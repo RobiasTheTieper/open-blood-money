@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "id": "openblood.hud_style",
+  "name": "HUD style",
+  "version": "1.0.0",
+  "author": "Open Blood Money",
+  "category": "ui",
+  "description": "Choose the in-game HUD style: Original Blood Money, Reprisal (minimap with health/suspicion ring and warnings), or World of Assassination (minimalist blueprint radar, Silent Assassin crossed-pistols indicator, status pills and weapon display).",
+  "toggle": "style",
+  "settings": [
+    {
+      "key": "style",
+      "label": "HUD STYLE",
+      "type": "choice",
+      "choices": ["Original", "Reprisal", "World of Assassination"],
+      "default": "Original",
+      "help": "Choose the in-game HUD: Original Blood Money, Reprisal (minimap ring and warnings), or World of Assassination (blueprint radar, Silent Assassin icon and weapon display).",
+      "tab": "gameplay"
+    },
+    {
+      "key": "reprisal_minimap",
+      "label": "MINIMAP",
+      "type": "bool",
+      "default": true,
+      "help": "Reprisal's live minimap in the bottom-left corner, ringed with health and suspicion. Replaces the compass and health display.",
+      "tab": "gameplay",
+      "requires": "style=Reprisal"
+    },
+    {
+      "key": "reprisal_warnings",
+      "label": "WARNINGS",
+      "type": "bool",
+      "default": true,
+      "help": "Reprisal's trespassing and suspicion notices above the health display (or inside the minimap ring).",
+      "tab": "gameplay",
+      "requires": "style=Reprisal"
+    },
+    {
+      "key": "woa_minimap",
+      "label": "MINIMAP",
+      "type": "bool",
+      "default": true,
+      "help": "World of Assassination's circular radar minimap in the bottom-left corner with live zone pills.",
+      "tab": "gameplay",
+      "requires": "style=World of Assassination"
+    },
+    {
+      "key": "woa_sa_icon",
+      "label": "SILENT ASSASSIN INDICATOR",
+      "type": "bool",
+      "default": true,
+      "help": "Crossed-pistols Silent Assassin indicator beside the minimap: green when intact, pulsing amber if caught on camera, red when lost.",
+      "tab": "gameplay",
+      "requires": "style=World of Assassination"
+    },
+    {
+      "key": "woa_weapon",
+      "label": "WEAPON DISPLAY",
+      "type": "bool",
+      "default": true,
+      "help": "World of Assassination's minimalist weapon, ammo and disguise panel in the bottom-right corner.",
+      "tab": "gameplay",
+      "requires": "style=World of Assassination"
+    }
+  ]
+}

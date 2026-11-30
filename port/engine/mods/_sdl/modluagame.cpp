@@ -1,0 +1,972 @@
+// obm.input (bindings, pad, mouse, look scale), obm.time (pausing, real
+// time), obm.debug, the rest of obm.ui's widgets, obm.cheats, obm.save,
+// obm.movies, obm.fx's highlights, and the pieces of obm.hud, obm.camera,
+// obm.player, obm.mission and obm.scene the built-in mods are made of
+// (port/builtin_mods, docs/modding/README.md).
+#include "engine/mods/_sdl/modluastate.h"
+#include "engine/system/_sdl/sysinputsdl.h"
+#include "engine/system/_sdl/touchcontrolssdl.h"
+#include "engine/system/sysinput.h"
+#include "engine/eventsbase/checkvisible.h"
+#include "engine/zwindows/xmlinterface/system/menuelements.h"
+#include "engine/zwindows/xmlinterface/system/xmlguisystem.h"
+#include "engine/geomsbase/zcamera.h"
+#include "engine/zstdlib/zmath.h"
+#include "engine/audio/soundengine/sound.h"
+#include "hitman3/gui/_sdl/quicksavesdl.h"
+
+extern int g_lGodMode;
+extern int g_iInfClip;
+
+enum {
+    // The objectives a level can have (ZHM3LevelControl::ObjectiveExists).
+    OBJECTIVE_FIRST = 1,
+    OBJECTIVE_LAST = 8
+};
+
+// The engine's own time multiplier (obm.cheats' time_multiplier), as the PC
+// version's cheat menu offers it.
+static const float CHEAT_TIME_MIN = 0.2f;
+static const float CHEAT_TIME_MAX = 10.0f;
+
+static ZSysInputSDL *Input()
+{
+    return static_cast<ZSysInputSDL *>(SysInput::instance);
+}
+
+static SDL_Gamepad *Gamepad()
+{
+    ZSysInputSDL *pInput = Input();
+    return pInput && pInput->m_pController ? pInput->m_pController->m_pGamepad : 0;
+}
+
+static ZHitman3 *Hitman()
+{
+    ZHM3GameData *pGame = HM3Game();
+    return pGame ? pGame->GetHitman() : 0;
+}
+
+// --- Scales ---
+
+void ModLuaUpdateScales()
+{
+    float fTime = 1.0f;
+    float fPitch = 1.0f;
+    float fLook = 1.0f;
+    for (int32 i = 0; i < g_ModLua.lModCount; i++) {
+        const SLuaModRecord &Mod = g_ModLua.aMods[i];
+        fTime *= Mod.fTimeScale;
+        if (Mod.bTimeScalePitch)
+            fPitch *= Mod.fTimeScale;
+        fLook *= Mod.fLookScale;
+    }
+    g_ModLua.fTimeScale = SDL_clamp(fTime, 0.02f, 10.0f);
+    g_ModLua.fPitchTimeScale = SDL_clamp(fPitch, 0.02f, 10.0f);
+    g_ModLua.fLookScale = SDL_clamp(fLook, 0.0f, 4.0f);
+}
+
+static SLuaModRecord *CallerRecord()
+{
+    return g_ModLua.lCurrentMod >= 0 && g_ModLua.lCurrentMod < g_ModLua.lModCount ? &g_ModLua.aMods[g_ModLua.lCurrentMod] : 0;
+}
+
+// --- Bindings ---
+
+static int32 ManagerIndex(const char *pszModId)
+{
+    const int32 lCount = ModManagerCount();
+    for (int32 i = 0; i < lCount; i++) {
+        const SModInfo *pMod = ModManagerGet(i);
+        if (pMod && SDL_strcasecmp(pMod->szId, pszModId) == 0)
+            return i;
+    }
+    return -1;
+}
+
+// The binding id at lArg of the calling mod, or of the mod named at lArg + 1.
+static bool FindBinding(lua_State *L, int lArg, int32 *plMod, int32 *plBinding)
+{
+    const char *pszId = luaL_checkstring(L, lArg);
+    const char *pszModId = luaL_optstring(L, lArg + 1, g_ModLua.szCurrentModId);
+    *plMod = ManagerIndex(pszModId);
+    const int32 lCount = ModManagerBindingCount(*plMod);
+    for (int32 b = 0; b < lCount; b++) {
+        if (SDL_strcasecmp(ModManagerBindingGet(*plMod, b)->szId, pszId) == 0) {
+            *plBinding = b;
+            return true;
+        }
+    }
+    return false;
+}
+
+static int LuaInputBindingState(lua_State *L, int32 lKind)
+{
+    int32 lMod = -1;
+    int32 lBinding = -1;
+    bool bState = false;
+    if (FindBinding(L, 1, &lMod, &lBinding) && lMod < MOD_MAX_COUNT) {
+        if (lKind == 0)
+            bState = g_ModLua.aabBindingDown[lMod][lBinding];
+        else if (lKind == 1)
+            bState = g_ModLua.aabBindingPressed[lMod][lBinding];
+        else
+            bState = g_ModLua.aabBindingReleased[lMod][lBinding];
+    }
+    lua_pushboolean(L, bState ? 1 : 0);
+    return 1;
+}
+
+static int LuaInputBindingDown(lua_State *L)
+{
+    return LuaInputBindingState(L, 0);
+}
+
+static int LuaInputBindingPressed(lua_State *L)
+{
+    return LuaInputBindingState(L, 1);
+}
+
+static int LuaInputBindingReleased(lua_State *L)
+{
+    return LuaInputBindingState(L, 2);
+}
+
+static int LuaInputBindingInfo(lua_State *L)
+{
+    int32 lMod = -1;
+    int32 lBinding = -1;
+    if (!FindBinding(L, 1, &lMod, &lBinding)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const SModBindingDef *pDef = ModManagerBindingGet(lMod, lBinding);
+    lua_createtable(L, 0, 4);
+    lua_pushstring(L, pDef->szId);
+    lua_setfield(L, -2, "id");
+    lua_pushstring(L, pDef->szLabel);
+    lua_setfield(L, -2, "label");
+    lua_newtable(L);
+    int lKey = 1;
+    for (int32 k = 0; k < MOD_BINDING_KEYS; k++) {
+        if (pDef->aKeys[k] == SDL_SCANCODE_UNKNOWN)
+            continue;
+        lua_pushstring(L, SDL_GetScancodeName(pDef->aKeys[k]));
+        lua_rawseti(L, -2, lKey++);
+    }
+    lua_setfield(L, -2, "keys");
+    if (pDef->lPad != GAMEPAD_BIND_NONE) {
+        lua_pushstring(L, SettingsGamepadBindName(pDef->lPad));
+        lua_setfield(L, -2, "pad");
+    }
+    return 1;
+}
+
+static int LuaInputMouseDelta(lua_State *L)
+{
+    ZSysInputSDL *pInput = Input();
+    const bool bMouse = pInput && pInput->m_pMouse && !DebugUiWantsKeyboard();
+    lua_pushnumber(L, bMouse ? pInput->m_pMouse->AnalogMotion(MOUSE_X) : 0.0);
+    lua_pushnumber(L, bMouse ? pInput->m_pMouse->AnalogMotion(MOUSE_Y) : 0.0);
+    return 2;
+}
+
+static int LuaInputPadConnected(lua_State *L)
+{
+    lua_pushboolean(L, Gamepad() ? 1 : 0);
+    return 1;
+}
+
+static int LuaInputPadAxis(lua_State *L)
+{
+    const char *pszName = luaL_checkstring(L, 1);
+    SDL_Gamepad *pGamepad = Gamepad();
+    const SDL_GamepadAxis Axis = SDL_GetGamepadAxisFromString(pszName);
+    if (!pGamepad || Axis == SDL_GAMEPAD_AXIS_INVALID) {
+        lua_pushnumber(L, 0.0);
+        return 1;
+    }
+    float fValue = static_cast<float>(SDL_GetGamepadAxis(pGamepad, Axis)) / 32767.0f;
+    // The sticks use the launcher's dead zone; the triggers run 0 to 1.
+    if (Axis <= SDL_GAMEPAD_AXIS_RIGHTY && SDL_fabsf(fValue) < Settings().fDeadZone)
+        fValue = 0.0f;
+    lua_pushnumber(L, SDL_clamp(fValue, -1.0f, 1.0f));
+    return 1;
+}
+
+static int LuaInputPadButton(lua_State *L, bool bPressed)
+{
+    const SDL_GamepadButton Button = SDL_GetGamepadButtonFromString(luaL_checkstring(L, 1));
+    bool bState = false;
+    if (Button > SDL_GAMEPAD_BUTTON_INVALID && Button < SDL_GAMEPAD_BUTTON_COUNT)
+        bState = bPressed ? g_ModLua.abPadPressed[Button] : g_ModLua.abPadDown[Button];
+    lua_pushboolean(L, bState ? 1 : 0);
+    return 1;
+}
+
+static int LuaInputPadDown(lua_State *L)
+{
+    return LuaInputPadButton(L, false);
+}
+
+static int LuaInputPadPressed(lua_State *L)
+{
+    return LuaInputPadButton(L, true);
+}
+
+static int LuaInputSetLookScale(lua_State *L)
+{
+    SLuaModRecord *pMod = CallerRecord();
+    if (pMod) {
+        pMod->fLookScale = SDL_clamp(static_cast<float>(ModCheckFinite(L, 1)), 0.0f, 4.0f);
+        ModLuaUpdateScales();
+    }
+    return 0;
+}
+
+static const luaL_Reg s_aObmInputGameFunctions[] = {
+    { "binding_down", LuaInputBindingDown },
+    { "binding_pressed", LuaInputBindingPressed },
+    { "binding_released", LuaInputBindingReleased },
+    { "binding_info", LuaInputBindingInfo },
+    { "mouse_delta", LuaInputMouseDelta },
+    { "pad_connected", LuaInputPadConnected },
+    { "pad_axis", LuaInputPadAxis },
+    { "pad_down", LuaInputPadDown },
+    { "pad_pressed", LuaInputPadPressed },
+    { "set_look_scale", LuaInputSetLookScale },
+    { 0, 0 }
+};
+
+// --- Time ---
+
+static void ReleasePause()
+{
+    if (!g_ModLua.bPausedByMods)
+        return;
+    g_ModLua.bPausedByMods = false;
+    if (g_pEngineData)
+        g_pEngineData->PauseScene(g_ModLua.bPauseWasPaused);
+    if (g_pSysInterface && g_pSysInterface->m_pSoundDll && !g_ModLua.bPauseWasPaused)
+        g_pSysInterface->m_pSoundDll->Pause(false, true);
+}
+
+static int LuaTimePause(lua_State *L)
+{
+    const bool bPause = lua_toboolean(L, 1) != 0;
+    if (!bPause) {
+        ReleasePause();
+        return 0;
+    }
+    if (g_ModLua.bPausedByMods || !g_pEngineData)
+        return 0;
+    g_ModLua.bPausedByMods = true;
+    g_ModLua.bPauseWasPaused = g_pEngineData->IsPaused();
+    g_pEngineData->PauseScene(true);
+    if (g_pSysInterface && g_pSysInterface->m_pSoundDll)
+        g_pSysInterface->m_pSoundDll->Pause(true, true);
+    return 0;
+}
+
+static int LuaTimeIsPaused(lua_State *L)
+{
+    lua_pushboolean(L, g_pEngineData && g_pEngineData->IsPaused() ? 1 : 0);
+    return 1;
+}
+
+static int LuaTimeRealDt(lua_State *L)
+{
+    float fSeconds = g_pSysInterface ? g_pSysInterface->ActualFrameTimeDelta() : 0.0f;
+    if (!(fSeconds > 0.0f))
+        fSeconds = 0.0f;
+    lua_pushnumber(L, SDL_min(fSeconds, 0.25f));
+    return 1;
+}
+
+static int LuaTimeNow(lua_State *L)
+{
+    lua_pushnumber(L, static_cast<double>(SDL_GetTicksNS()) / 1.0e9);
+    return 1;
+}
+
+static const luaL_Reg s_aObmTimeGameFunctions[] = {
+    { "pause", LuaTimePause },
+    { "is_paused", LuaTimeIsPaused },
+    { "real_dt", LuaTimeRealDt },
+    { "now", LuaTimeNow },
+    { 0, 0 }
+};
+
+// --- obm.ui: more widgets ---
+
+static int LuaUiTextDisabled(lua_State *L)
+{
+    if (g_ModLua.bInUiDraw)
+        ImGui::TextDisabled("%s", luaL_checkstring(L, 1));
+    return 0;
+}
+
+static int LuaUiTextWrapped(lua_State *L)
+{
+    if (g_ModLua.bInUiDraw)
+        ImGui::TextWrapped("%s", luaL_checkstring(L, 1));
+    return 0;
+}
+
+static int LuaUiSmallButton(lua_State *L)
+{
+    lua_pushboolean(L, (g_ModLua.bInUiDraw && ImGui::SmallButton(luaL_checkstring(L, 1))) ? 1 : 0);
+    return 1;
+}
+
+static int LuaUiSetNextItemWidth(lua_State *L)
+{
+    if (g_ModLua.bInUiDraw)
+        ImGui::SetNextItemWidth(static_cast<float>(luaL_checknumber(L, 1)));
+    return 0;
+}
+
+static int LuaUiSliderInt(lua_State *L)
+{
+    int v = static_cast<int>(luaL_checkinteger(L, 2));
+    const int lMin = static_cast<int>(luaL_checkinteger(L, 3));
+    const int lMax = static_cast<int>(luaL_checkinteger(L, 4));
+    const bool bChanged = g_ModLua.bInUiDraw && ImGui::SliderInt(luaL_checkstring(L, 1), &v, lMin, lMax);
+    lua_pushinteger(L, v);
+    lua_pushboolean(L, bChanged ? 1 : 0);
+    return 2;
+}
+
+// A slider's format string as ImGui gets it: one float conversion
+// (%[flags][width][.precision]f, e or g) with any text around it, and %% for a
+// percent sign. ImGui formats the value with it, so anything else ("%s", "%n")
+// would read or write through the float's slot; it falls back to "%.3f".
+static const char *UiFloatFormat(const char *pszFormat)
+{
+    int32 lConversions = 0;
+    for (const char *p = pszFormat; *p; p++) {
+        if (*p != '%')
+            continue;
+        if (p[1] == '%') {
+            p++;
+            continue;
+        }
+        p++;
+        while (*p && SDL_strchr("-+ #0", *p))
+            p++;
+        while (SDL_isdigit(static_cast<unsigned char>(*p)))
+            p++;
+        if (*p == '.') {
+            p++;
+            while (SDL_isdigit(static_cast<unsigned char>(*p)))
+                p++;
+        }
+        if (!*p || !SDL_strchr("fFeEgG", *p) || ++lConversions > 1)
+            return "%.3f";
+    }
+    return lConversions == 1 ? pszFormat : "%.3f";
+}
+
+static int LuaUiSliderFloatFormat(lua_State *L)
+{
+    float v = static_cast<float>(luaL_checknumber(L, 2));
+    const float fMin = static_cast<float>(luaL_checknumber(L, 3));
+    const float fMax = static_cast<float>(luaL_checknumber(L, 4));
+    const char *pszFormat = UiFloatFormat(luaL_optstring(L, 5, "%.3f"));
+    const bool bChanged = g_ModLua.bInUiDraw && ImGui::SliderFloat(luaL_checkstring(L, 1), &v, fMin, fMax, pszFormat);
+    lua_pushnumber(L, v);
+    lua_pushboolean(L, bChanged ? 1 : 0);
+    return 2;
+}
+
+// combo(label, index, { "A", "B", ... }): the chosen item's index (1-based)
+// and whether it changed.
+static int LuaUiCombo(lua_State *L)
+{
+    const char *pszLabel = luaL_checkstring(L, 1);
+    int lIndex = static_cast<int>(luaL_checkinteger(L, 2)) - 1;
+    luaL_checktype(L, 3, LUA_TTABLE);
+    const int lCount = static_cast<int>(SDL_min(lua_rawlen(L, 3), static_cast<size_t>(64)));
+    const char *apszItems[64];
+    for (int i = 0; i < lCount; i++) {
+        lua_rawgeti(L, 3, i + 1);
+        // Strings only: the table keeps them alive while Combo reads them,
+        // where a number converted here would be a new string nothing holds.
+        apszItems[i] = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : "";
+        lua_pop(L, 1);
+    }
+    bool bChanged = false;
+    if (g_ModLua.bInUiDraw && lCount > 0) {
+        lIndex = SDL_clamp(lIndex, 0, lCount - 1);
+        bChanged = ImGui::Combo(pszLabel, &lIndex, apszItems, lCount);
+    }
+    lua_pushinteger(L, lIndex + 1);
+    lua_pushboolean(L, bChanged ? 1 : 0);
+    return 2;
+}
+
+// input_text(label, text [, max_length=63]): the edited text and whether it
+// changed this frame.
+static int LuaUiInputText(lua_State *L)
+{
+    const char *pszLabel = luaL_checkstring(L, 1);
+    char szBuffer[256];
+    SDL_strlcpy(szBuffer, luaL_optstring(L, 2, ""), sizeof(szBuffer));
+    const int lMax = SDL_clamp(static_cast<int>(luaL_optinteger(L, 3, 63)), 1, static_cast<int>(sizeof(szBuffer)) - 1);
+    szBuffer[SDL_min(static_cast<int>(SDL_strlen(szBuffer)), lMax)] = 0;
+    const bool bChanged = g_ModLua.bInUiDraw && ImGui::InputText(pszLabel, szBuffer, static_cast<size_t>(lMax) + 1);
+    lua_pushstring(L, szBuffer);
+    lua_pushboolean(L, bChanged ? 1 : 0);
+    return 2;
+}
+
+// copy_to_clipboard(text): a seed code or a result the player can paste
+// elsewhere.
+static int LuaUiCopyToClipboard(lua_State *L)
+{
+    lua_pushboolean(L, SDL_SetClipboardText(luaL_checkstring(L, 1)) ? 1 : 0);
+    return 1;
+}
+
+static int LuaUiCollapsingHeader(lua_State *L)
+{
+    const char *pszLabel = luaL_checkstring(L, 1);
+    const bool bOpen = lua_toboolean(L, 2) != 0;
+    lua_pushboolean(L, (g_ModLua.bInUiDraw && ImGui::CollapsingHeader(pszLabel, bOpen ? ImGuiTreeNodeFlags_DefaultOpen : 0)) ? 1 : 0);
+    return 1;
+}
+
+static int LuaUiOpenPopup(lua_State *L)
+{
+    if (g_ModLua.bInUiDraw)
+        ImGui::OpenPopup(luaL_checkstring(L, 1));
+    return 0;
+}
+
+static int LuaUiBeginPopup(lua_State *L)
+{
+    const char *pszId = luaL_checkstring(L, 1);
+    if (g_ModLua.bInUiDraw)
+        ModUiScopeBegin(L, MOD_UI_POPUP);
+    const bool bOpen = g_ModLua.bInUiDraw && ImGui::BeginPopup(pszId);
+    if (g_ModLua.bInUiDraw && !bOpen)
+        g_ModLua.lUiScopeDepth--;
+    lua_pushboolean(L, bOpen ? 1 : 0);
+    return 1;
+}
+
+static int LuaUiEndPopup(lua_State *)
+{
+    if (g_ModLua.bInUiDraw)
+        ModUiScopeEnd(MOD_UI_POPUP);
+    return 0;
+}
+
+static int LuaUiClosePopup(lua_State *)
+{
+    if (g_ModLua.bInUiDraw && ModUiScopeContainer() == MOD_UI_POPUP)
+        ImGui::CloseCurrentPopup();
+    return 0;
+}
+
+static int LuaUiBeginDisabled(lua_State *L)
+{
+    if (g_ModLua.bInUiDraw) {
+        ModUiScopeBegin(L, MOD_UI_DISABLED);
+        ImGui::BeginDisabled(lua_isnoneornil(L, 1) || lua_toboolean(L, 1));
+    }
+    return 0;
+}
+
+static int LuaUiEndDisabled(lua_State *)
+{
+    // An end without its begin is ignored (ImGui's own stack would underflow).
+    if (g_ModLua.bInUiDraw)
+        ModUiScopeEndDisabled();
+    return 0;
+}
+
+static const luaL_Reg s_aObmUiGameFunctions[] = {
+    { "text_disabled", LuaUiTextDisabled },
+    { "text_wrapped", LuaUiTextWrapped },
+    { "small_button", LuaUiSmallButton },
+    { "set_next_item_width", LuaUiSetNextItemWidth },
+    { "slider_int", LuaUiSliderInt },
+    { "slider_float", LuaUiSliderFloatFormat },
+    { "combo", LuaUiCombo },
+    { "collapsing_header", LuaUiCollapsingHeader },
+    { "input_text", LuaUiInputText },
+    { "copy_to_clipboard", LuaUiCopyToClipboard },
+    { "open_popup", LuaUiOpenPopup },
+    { "begin_popup", LuaUiBeginPopup },
+    { "end_popup", LuaUiEndPopup },
+    { "close_popup", LuaUiClosePopup },
+    { "begin_disabled", LuaUiBeginDisabled },
+    { "end_disabled", LuaUiEndDisabled },
+    { 0, 0 }
+};
+
+// --- obm.debug: the F1 overlay ---
+
+static int LuaDebugAddTab(lua_State *L)
+{
+    const char *pszTitle = luaL_checkstring(L, 1);
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    SLuaDebugTab *pTab = 0;
+    for (int32 i = 0; i < g_ModLua.lDebugTabCount && !pTab; i++) {
+        SLuaDebugTab &Tab = g_ModLua.aDebugTabs[i];
+        if (SDL_strcmp(Tab.szTitle, pszTitle) == 0 && SDL_strcmp(Tab.Callback.szModId, g_ModLua.szCurrentModId) == 0) {
+            ReleaseCallback(L, &Tab.Callback);
+            pTab = &Tab;
+        }
+    }
+    if (!pTab) {
+        if (g_ModLua.lDebugTabCount >= MOD_LUA_MAX_DEBUG_TABS)
+            return luaL_error(L, "too many debug overlay tabs (limit %d)", MOD_LUA_MAX_DEBUG_TABS);
+        pTab = &g_ModLua.aDebugTabs[g_ModLua.lDebugTabCount++];
+    }
+    SDL_strlcpy(pTab->szTitle, pszTitle, sizeof(pTab->szTitle));
+    StoreCallback(L, 2, &pTab->Callback);
+    return 0;
+}
+
+static int LuaDebugOpen(lua_State *L)
+{
+    DebugUiOpenModTab(luaL_optstring(L, 1, ""));
+    return 0;
+}
+
+static int LuaDebugClose(lua_State *)
+{
+    DebugUiSetOpen(false);
+    return 0;
+}
+
+static int LuaDebugIsOpen(lua_State *L)
+{
+    lua_pushboolean(L, DebugUiIsOpen() ? 1 : 0);
+    return 1;
+}
+
+static const luaL_Reg s_aObmDebugFunctions[] = {
+    { "add_tab", LuaDebugAddTab },
+    { "open", LuaDebugOpen },
+    { "close", LuaDebugClose },
+    { "is_open", LuaDebugIsOpen },
+    { 0, 0 }
+};
+
+void ModRuntimeDebugTabs(const char *pszSelect)
+{
+    if (!g_ModLua.L)
+        return;
+    lua_State *L = g_ModLua.L;
+    for (int32 i = 0; i < g_ModLua.lDebugTabCount; i++) {
+        SLuaDebugTab &Tab = g_ModLua.aDebugTabs[i];
+        if (Tab.Callback.lRef == LUA_NOREF)
+            continue;
+        char szId[128];
+        SDL_snprintf(szId, sizeof(szId), "%s##%s", Tab.szTitle, Tab.Callback.szModId);
+        const ImGuiTabItemFlags lFlags = pszSelect && SDL_strcmp(pszSelect, Tab.szTitle) == 0 ? ImGuiTabItemFlags_SetSelected : 0;
+        if (!ImGui::BeginTabItem(szId, 0, lFlags))
+            continue;
+        SModLuaRuntimeTimer RuntimeTimer;
+        g_ModLua.bInUiDraw = true;
+        g_ModLua.lUiScopeDepth = 0;
+        if (PushCallback(L, Tab.Callback))
+            CallCallback(L, &Tab.Callback, 0, 0, "debug_tab");
+        ModUiScopeUnwind(0);
+        g_ModLua.bInUiDraw = false;
+        ImGui::EndTabItem();
+    }
+}
+
+// --- obm.cheats: the PC version's cheat menu entries ---
+
+static int LuaCheatsGet(lua_State *L)
+{
+    lua_createtable(L, 0, 5);
+    lua_pushboolean(L, g_lGodMode != 0);
+    lua_setfield(L, -2, "god_mode");
+    lua_pushboolean(L, g_lInvisible != 0);
+    lua_setfield(L, -2, "invisible");
+    lua_pushboolean(L, g_pEngineData && g_pEngineData->m_bInfAmmo);
+    lua_setfield(L, -2, "infinite_ammo");
+    lua_pushboolean(L, g_iInfClip != 0);
+    lua_setfield(L, -2, "infinite_clip");
+    lua_pushnumber(L, g_pSysInterface ? g_pSysInterface->Get_TimeMultiplier() : 1.0);
+    lua_setfield(L, -2, "time_multiplier");
+    return 1;
+}
+
+static int LuaCheatsSet(lua_State *L)
+{
+    luaL_checktype(L, 1, LUA_TTABLE);
+    if (lua_getfield(L, 1, "god_mode") != LUA_TNIL)
+        g_lGodMode = lua_toboolean(L, -1) ? 1 : 0;
+    lua_pop(L, 1);
+    if (lua_getfield(L, 1, "invisible") != LUA_TNIL)
+        g_lInvisible = lua_toboolean(L, -1) ? 1 : 0;
+    lua_pop(L, 1);
+    if (lua_getfield(L, 1, "infinite_ammo") != LUA_TNIL && g_pEngineData)
+        g_pEngineData->m_bInfAmmo = lua_toboolean(L, -1) != 0;
+    lua_pop(L, 1);
+    if (lua_getfield(L, 1, "infinite_clip") != LUA_TNIL)
+        g_iInfClip = lua_toboolean(L, -1) ? 1 : 0;
+    lua_pop(L, 1);
+    if (lua_getfield(L, 1, "time_multiplier") == LUA_TNUMBER && g_pSysInterface && ModIsFinite(lua_tonumber(L, -1)))
+        g_pSysInterface->m_fTimeMultiplier_override = SDL_clamp(static_cast<float>(lua_tonumber(L, -1)), CHEAT_TIME_MIN, CHEAT_TIME_MAX);
+    lua_pop(L, 1);
+    return 0;
+}
+
+static const luaL_Reg s_aObmCheatsFunctions[] = {
+    { "get", LuaCheatsGet },
+    { "set", LuaCheatsSet },
+    { 0, 0 }
+};
+
+// --- obm.save: quick save and quick load ---
+
+static int LuaSaveQuickSave(lua_State *L)
+{
+    const bool bAllowed = QuickSaveAllowed();
+    if (bAllowed)
+        QuickSaveRequest(false);
+    lua_pushboolean(L, bAllowed ? 1 : 0);
+    return 1;
+}
+
+static int LuaSaveQuickLoad(lua_State *L)
+{
+    const bool bAllowed = QuickSaveAllowed();
+    if (bAllowed)
+        QuickSaveRequest(true);
+    lua_pushboolean(L, bAllowed ? 1 : 0);
+    return 1;
+}
+
+static int LuaSaveCanQuickSave(lua_State *L)
+{
+    lua_pushboolean(L, QuickSaveAllowed() ? 1 : 0);
+    return 1;
+}
+
+static const luaL_Reg s_aObmSaveFunctions[] = {
+    { "quick_save", LuaSaveQuickSave },
+    { "quick_load", LuaSaveQuickLoad },
+    { "can_quick_save", LuaSaveCanQuickSave },
+    { 0, 0 }
+};
+
+// --- obm.movies ---
+
+static int LuaMoviesPlaying(lua_State *L)
+{
+    lua_pushboolean(L, g_pSysInterface && g_pSysInterface->m_bMoviePlaying ? 1 : 0);
+    return 1;
+}
+
+static int LuaMoviesSkipIntros(lua_State *L)
+{
+    g_ModLua.lSkipIntros = lua_isnoneornil(L, 1) ? -1 : (lua_toboolean(L, 1) ? 1 : 0);
+    return 0;
+}
+
+static int LuaMoviesSkip(lua_State *L)
+{
+    if (g_ModLua.bInMovieStart)
+        g_ModLua.bSkipMovie = true;
+    lua_pushboolean(L, g_ModLua.bInMovieStart ? 1 : 0);
+    return 1;
+}
+
+static const luaL_Reg s_aObmMoviesFunctions[] = {
+    { "playing", LuaMoviesPlaying },
+    { "skip_intros", LuaMoviesSkipIntros },
+    { "skip", LuaMoviesSkip },
+    { 0, 0 }
+};
+
+bool PortModMovieStart(const char *pszName, bool bIntro, bool bLauncherSkips)
+{
+    bool bSkip = bIntro && (g_ModLua.lSkipIntros >= 0 ? g_ModLua.lSkipIntros != 0 : bLauncherSkips);
+    if (!g_ModLua.L)
+        return bSkip;
+    const char *pszBase = pszName;
+    for (const char *p = pszName; *p; p++) {
+        if (*p == '/' || *p == '\\' || *p == ':')
+            pszBase = p + 1;
+    }
+    char szName[96];
+    SDL_strlcpy(szName, pszBase, sizeof(szName));
+    char *pDot = SDL_strrchr(szName, '.');
+    if (pDot)
+        *pDot = 0;
+    g_ModLua.bInMovieStart = true;
+    g_ModLua.bSkipMovie = bSkip;
+    lua_pushstring(g_ModLua.L, szName);
+    lua_pushboolean(g_ModLua.L, bIntro ? 1 : 0);
+    FireEvent("movie_start", 2);
+    g_ModLua.bInMovieStart = false;
+    return g_ModLua.bSkipMovie;
+}
+
+// --- obm.fx: character highlights ---
+
+static int LuaFxHighlight(lua_State *L)
+{
+    const lua_Integer lRef = luaL_checkinteger(L, 1);
+    const uint32 lColor = static_cast<uint32>(luaL_optinteger(L, 2, 0xffffff)) & 0xffffff;
+    bool bThroughWalls = false;
+    bool bOutlineOnly = false;
+    if (lua_istable(L, 3)) {
+        lua_getfield(L, 3, "through_walls");
+        bThroughWalls = lua_toboolean(L, -1) != 0;
+        lua_getfield(L, 3, "outline_only");
+        bOutlineOnly = lua_toboolean(L, -1) != 0;
+        lua_pop(L, 2);
+    }
+    ZGEOM *pGeom = ModRefToGeom(lRef);
+    if (pGeom && pGeom->m_pBaseGeom)
+        HighlightAdd(pGeom->m_pBaseGeom, lColor, bThroughWalls, bOutlineOnly);
+    lua_pushboolean(L, pGeom && pGeom->m_pBaseGeom ? 1 : 0);
+    return 1;
+}
+
+static int LuaFxSetHighlightStyle(lua_State *L)
+{
+    luaL_checktype(L, 1, LUA_TTABLE);
+    if (lua_getfield(L, 1, "pulse") == LUA_TNUMBER)
+        HighlightSetPulse(SDL_clamp(static_cast<float>(lua_tonumber(L, -1)), 0.0f, 1.0f));
+    lua_pop(L, 1);
+    float fDim = 0.0f;
+    float fVignette = 0.0f;
+    if (lua_getfield(L, 1, "dim") == LUA_TNUMBER)
+        fDim = SDL_clamp(static_cast<float>(lua_tonumber(L, -1)), 0.0f, 1.0f);
+    lua_pop(L, 1);
+    if (lua_getfield(L, 1, "vignette") == LUA_TNUMBER)
+        fVignette = SDL_clamp(static_cast<float>(lua_tonumber(L, -1)), 0.0f, 1.0f);
+    lua_pop(L, 1);
+    HighlightSetDim(fDim, fVignette);
+    if (lua_getfield(L, 1, "occluder") == LUA_TNUMBER) {
+        ZGEOM *pGeom = ModRefToGeom(lua_tointeger(L, -1));
+        HighlightSetOccluder(pGeom ? pGeom->m_pBaseGeom : 0);
+    }
+    lua_pop(L, 1);
+    return 0;
+}
+
+static const luaL_Reg s_aObmFxGameFunctions[] = {
+    { "highlight", LuaFxHighlight },
+    { "set_highlight_style", LuaFxSetHighlightStyle },
+    { 0, 0 }
+};
+
+// --- obm.hud: the game's whole OSD ---
+
+static int LuaHudSetOsdVisible(lua_State *L)
+{
+    g_lShowOsd = lua_toboolean(L, 1) ? 1 : 0;
+    return 0;
+}
+
+static int LuaHudOsdVisible(lua_State *L)
+{
+    lua_pushboolean(L, g_lShowOsd != 0);
+    return 1;
+}
+
+static int LuaHudVanillaVisible(lua_State *L)
+{
+    static const char *const s_apszElements[MOD_HUD_COUNT] = { "health", "weapon", "compass", "crosshair", "info", "actions", "rating" };
+    const char *pszElement = luaL_checkstring(L, 1);
+    for (int32 i = 0; i < MOD_HUD_COUNT; i++) {
+        if (SDL_strcasecmp(pszElement, s_apszElements[i]) == 0) {
+            lua_pushboolean(L, g_ModLua.abHudHidden[i] ? 0 : 1);
+            return 1;
+        }
+    }
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static const luaL_Reg s_aObmHudGameFunctions[] = {
+    { "set_osd_visible", LuaHudSetOsdVisible },
+    { "osd_visible", LuaHudOsdVisible },
+    { "vanilla_visible", LuaHudVanillaVisible },
+    { 0, 0 }
+};
+
+// --- obm.player, obm.mission, obm.scene ---
+
+static int LuaPlayerGiveDefaultWeapons(lua_State *L)
+{
+    ZHM3GameData *pGame = HM3Game();
+    const bool bGiven = pGame && pGame->GetHitman();
+    if (bGiven)
+        pGame->GiveDefaultWeapons();
+    lua_pushboolean(L, bGiven ? 1 : 0);
+    return 1;
+}
+
+// The living person under the crosshair while a weapon is aimed.
+static int LuaPlayerAimTarget(lua_State *L)
+{
+    ZHitman3 *pHitman = Hitman();
+    ZOSD *pOSD = HM3Game() ? HM3Game()->GetOSD() : 0;
+    if (!pHitman || pHitman->IsDead() || !pOSD || !PortOsdCrosshairShown(pOSD) || !pHitman->m_pSegAimColi) {
+        lua_pushnil(L);
+        return 1;
+    }
+    ZGEOM *pGeom = pHitman->m_pSegAimColi->GetColiGeom();
+    if (!pGeom || pGeom == pHitman || !IsGeomType<ZHM3Actor>(pGeom)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    ZHM3Actor *pActor = static_cast<ZHM3Actor *>(pGeom);
+    if (pActor->GetActorState() == ZActor::ACTORSTATE_DEAD || pActor->m_eActorSpecies != eHuman) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushinteger(L, static_cast<lua_Integer>(pActor->GetRef()));
+    return 1;
+}
+
+static const luaL_Reg s_aObmPlayerGameFunctions[] = {
+    { "give_default_weapons", LuaPlayerGiveDefaultWeapons },
+    { "aim_target", LuaPlayerAimTarget },
+    { 0, 0 }
+};
+
+// Every open objective completed and the mission ended, as the PC version's
+// cheat menu's Complete level does.
+static int LuaMissionCompleteAll(lua_State *L)
+{
+    ZHM3GameData *pGame = HM3Game();
+    ZHM3LevelControl *pLevel = pGame ? pGame->GetLevelControl() : 0;
+    if (pLevel) {
+        for (int32 i = OBJECTIVE_FIRST; i <= OBJECTIVE_LAST; i++) {
+            if (pLevel->ObjectiveExists(i, false) && !pLevel->IsObjectiveCompleted(i))
+                pLevel->CompleteObjective(i, true);
+        }
+        pLevel->MissionCompleted2();
+    }
+    lua_pushboolean(L, pLevel ? 1 : 0);
+    return 1;
+}
+
+static const luaL_Reg s_aObmMissionGameFunctions[] = {
+    { "complete_all", LuaMissionCompleteAll },
+    { 0, 0 }
+};
+
+// A menu of the game's is open (the pause menu, the inventory screens,
+// briefings): a window of its XML GUI.
+static int LuaSceneMenuOpen(lua_State *L)
+{
+    bool bOpen = false;
+    if (g_pGameData && g_pGameData->GetMenuElements()) {
+        ZXMLGUISystem *pGui = g_pGameData->GetMenuElements()->GetXMLGUISystem();
+        bOpen = pGui && pGui->GetNumOfWindows() > 0;
+    }
+    lua_pushboolean(L, bOpen ? 1 : 0);
+    return 1;
+}
+
+static const luaL_Reg s_aObmSceneGameFunctions[] = {
+    { "menu_open", LuaSceneMenuOpen },
+    { 0, 0 }
+};
+
+// --- Camera override that moves the game's camera ---
+
+bool PortModMoveMainCamera(ZCAMERA *pCamera)
+{
+    if (!g_ModLua.bCamOverride || !g_ModLua.bCamOvMove || !pCamera || !(pCamera->CameraCon & CAMERA_HM3_MAIN_CLASS))
+        return false;
+    float vPosition[3], m0[9];
+    if (!PortModGetCameraOverride(vPosition, m0))
+        return false;
+    pCamera->SetRootTM(m0, vPosition);
+    return true;
+}
+
+// --- Events from the game ---
+
+void PortModCheatMenuRequested()
+{
+    if (g_ModLua.L)
+        FireEvent("cheat_menu", 0);
+}
+
+// --- Frame, reset, registration ---
+
+void ModLuaGameFrameBegin()
+{
+    ModLuaEquipmentFrameBegin();
+    // The highlights are the mods' per frame: whoever wants them adds them
+    // again in "frame".
+    HighlightClear();
+    HighlightSetDim(0.0f, 0.0f);
+    HighlightSetOccluder(0);
+    HighlightSetPulse(1.0f);
+    const int32 lCount = SDL_min(ModManagerCount(), static_cast<int32>(MOD_MAX_COUNT));
+    for (int32 i = 0; i < lCount; i++) {
+        const SModInfo *pMod = ModManagerGet(i);
+        for (int32 b = 0; b < MOD_MAX_BINDINGS; b++) {
+            const SModBindingDef *pDef = pMod && pMod->bActive ? ModManagerBindingGet(i, b) : 0;
+            const bool bDown = pDef && (InputBindingHeld(pDef->aKeys, MOD_BINDING_KEYS, pDef->lPad) || TouchControlsModBindingHeld(pMod->szId, pDef->szId));
+            const bool bWas = g_ModLua.aabBindingDown[i][b];
+            g_ModLua.aabBindingPressed[i][b] = bDown && !bWas;
+            g_ModLua.aabBindingReleased[i][b] = !bDown && bWas;
+            g_ModLua.aabBindingDown[i][b] = bDown;
+        }
+    }
+    SDL_Gamepad *pGamepad = Gamepad();
+    for (int32 b = 0; b < SDL_GAMEPAD_BUTTON_COUNT; b++) {
+        const bool bDown = pGamepad && SDL_GetGamepadButton(pGamepad, static_cast<SDL_GamepadButton>(b));
+        g_ModLua.abPadPressed[b] = bDown && !g_ModLua.abPadDown[b];
+        g_ModLua.abPadDown[b] = bDown;
+    }
+    InputSetLookScale(g_ModLua.fLookScale);
+}
+
+void ModLuaGameReset()
+{
+    ModLuaEquipmentReset();
+    ReleasePause();
+    g_ModLua.bCamOvMove = false;
+    for (int32 i = 0; i < g_ModLua.lModCount; i++) {
+        g_ModLua.aMods[i].fTimeScale = 1.0f;
+        g_ModLua.aMods[i].bTimeScalePitch = true;
+        g_ModLua.aMods[i].fLookScale = 1.0f;
+    }
+    ModLuaUpdateScales();
+    InputSetLookScale(1.0f);
+}
+
+void ModLuaGameShutdown()
+{
+    ModLuaGameReset();
+    HighlightClear();
+    HighlightSetDim(0.0f, 0.0f);
+    for (int32 i = 0; i < g_ModLua.lDebugTabCount; i++)
+        ReleaseCallback(g_ModLua.L, &g_ModLua.aDebugTabs[i].Callback);
+    g_ModLua.lDebugTabCount = 0;
+}
+
+void ModLuaRegisterGame(lua_State *L)
+{
+    ModLuaAddNamespace(L, "input", s_aObmInputGameFunctions);
+    ModLuaAddNamespace(L, "time", s_aObmTimeGameFunctions);
+    ModLuaAddNamespace(L, "ui", s_aObmUiGameFunctions);
+    ModLuaAddNamespace(L, "debug", s_aObmDebugFunctions);
+    ModLuaAddNamespace(L, "cheats", s_aObmCheatsFunctions);
+    ModLuaAddNamespace(L, "save", s_aObmSaveFunctions);
+    ModLuaAddNamespace(L, "movies", s_aObmMoviesFunctions);
+    ModLuaAddNamespace(L, "fx", s_aObmFxGameFunctions);
+    ModLuaAddNamespace(L, "hud", s_aObmHudGameFunctions);
+    ModLuaAddNamespace(L, "player", s_aObmPlayerGameFunctions);
+    ModLuaAddNamespace(L, "mission", s_aObmMissionGameFunctions);
+    ModLuaAddNamespace(L, "scene", s_aObmSceneGameFunctions);
+}

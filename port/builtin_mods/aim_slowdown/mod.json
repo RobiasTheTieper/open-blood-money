@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "id": "openblood.aim_slowdown",
+  "name": "Slow aim over targets",
+  "version": "1.0.0",
+  "author": "Open Blood Money",
+  "description": "Hitman: Blood Money - Reprisal's Standard aim: the look input slows while the crosshair is over a person.",
+  "category": "gameplay",
+  "toggle": "enabled",
+  "settings": [
+    {
+      "key": "enabled", "label": "SLOW AIM OVER TARGETS", "type": "bool", "default": false,
+      "help": "The crosshair slows while it is over a person.",
+      "tab": "controls"
+    }
+  ]
+}

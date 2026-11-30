@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "id": "openblood.randomiser",
+  "name": "Randomiser",
+  "version": "2.0.0",
+  "author": "Open Blood Money",
+  "category": "gamemode",
+  "description": "Plays any main mission with randomised targets, kill conditions, complications, start points, exits, loadouts, items and guard weapons, from shareable seed codes.",
+  "gamemode": {
+    "id": "randomiser",
+    "title": "RANDOMISER",
+    "subtitle": "New targets, conditions and rules on any mission, from a shareable seed code",
+    "separate_save": true
+  },
+  "settings": [
+    { "key": "preset", "label": "Preset", "type": "choice",
+      "choices": ["Remix", "Contract", "Mystery", "Professional", "Chaos", "Custom"], "default": "Contract",
+      "help": "Remix keeps story targets and adds more; Contract and Professional pick new targets with conditions; Mystery hides one target among suspects; Chaos randomises everything. Custom reveals the settings below." },
+    { "key": "seed", "label": "Seed code", "type": "string", "default": "", "max_length": 32,
+      "help": "A code such as BM-M05-7F3A9C-P plays that exact contract on its mission. Empty generates a new contract each time." },
+    { "key": "markers", "label": "Target markers", "type": "choice",
+      "choices": ["Map and markers", "Map only", "None"], "default": "Map and markers",
+      "help": "Where targets appear: on the pause map and as HUD markers, on the map only, or nowhere." },
+    { "key": "targets", "label": "Targets", "type": "int", "default": 3, "min": 1, "max": 5,
+      "requires": "preset=Custom",
+      "help": "How many targets to pick (or extra targets alongside story targets in Story targets + extra mode)." },
+    { "key": "target_mode", "label": "Target mode", "type": "choice",
+      "choices": ["New targets", "Story targets + extra", "Mystery"], "default": "New targets",
+      "requires": "preset=Custom" },
+    { "key": "kill_conditions", "label": "Kill conditions", "type": "choice",
+      "choices": ["Off", "Bonus", "Required"], "default": "Bonus",
+      "requires": "preset=Custom",
+      "help": "Required also enforces every complication strictly: breaking one fails the contract at once." },
+    { "key": "complications", "label": "Complications", "type": "int", "default": 1, "min": 0, "max": 3,
+      "requires": "preset=Custom" },
+    { "key": "start_point", "label": "Random start", "type": "bool", "default": false,
+      "requires": "preset=Custom" },
+    { "key": "exit", "label": "One exit", "type": "bool", "default": true,
+      "requires": "preset=Custom" },
+    { "key": "loadout", "label": "Random loadout", "type": "bool", "default": false,
+      "requires": "preset=Custom" },
+    { "key": "items", "label": "Items", "type": "choice",
+      "choices": ["Off", "Shuffle", "Shuffle + extras"], "default": "Shuffle + extras",
+      "requires": "preset=Custom" },
+    { "key": "npc_weapons", "label": "Guards' guns", "type": "bool", "default": false,
+      "requires": "preset=Custom" }
+  ],
+  "bindings": [
+    { "id": "dossier", "label": "RANDOMISER DOSSIER", "help": "Show or hide the contract dossier on the HUD.", "key": "Tab" },
+    { "id": "briefing", "label": "RANDOMISER BRIEFING", "help": "Open or close the contract briefing and seed menu during play.", "key": "F7" }
+  ]
+}

@@ -1,0 +1,107 @@
+#ifndef OPENBLOOD_PORT_ENGINE_DRAWING_OLD__SDL_GPUSDL_H
+#define OPENBLOOD_PORT_ENGINE_DRAWING_OLD__SDL_GPUSDL_H
+
+#include "openblood/engine_types.h"
+#include <SDL3/SDL.h>
+
+// The game draws in the PS2's 512 x 448 picture: every screen-space value the
+// engine and the draw code produce is in these logical pixels. The render
+// targets are that picture times the render scale and, in widescreen, wider:
+// they cover fWidth logical pixels starting at fLeft, centred on the original
+// 512, so the 3D view extends past the 4:3 edges and 2D stays in the middle.
+enum {
+    GPU_TARGET_WIDTH = 512,
+    GPU_TARGET_HEIGHT = 448
+};
+
+struct SGpuViewSDL {
+    float fLeft;
+    float fWidth;
+    float fScaleX;
+    float fScaleY;
+    uint32 lWidth;
+    uint32 lHeight;
+    float fDisplayAspect;
+    bool bWide;
+};
+
+const SGpuViewSDL &GpuView();
+SDL_Window *GpuWindow();
+// The area the HUD is placed in: its left edge and width in logical screen
+// pixels (the 4:3 picture, or the whole widescreen picture with the HUD at the
+// screen edges) and its size in window pixels. False without a window size.
+bool GpuHudArea(float *pfLeft, float *pfWidth, float *pfPixelsW, float *pfPixelsH);
+// Logical screen pixels, offset by (fOriginX, fOriginY), to clip space over the
+// whole target.
+void GpuScreenToClip(float *pScreenToClip, float fOriginX, float fOriginY);
+// In widescreen, a left edge at or before the picture's left border moves to
+// the target's left edge, and a right edge at or past 512 to its right edge, so
+// full-screen fills, clears and scissors cover the wider picture.
+void GpuWidenScreenEdges(float *pfLeft, float *pfRight);
+// A logical scissor (left, top, right, bottom) in target pixels, widened the
+// same way when bWiden is set, and clamped to the target.
+void GpuScissorRect(int32 lLeft, int32 lTop, int32 lRight, int32 lBottom, bool bWiden, SDL_Rect *pRect);
+// A position in a window (SDL window coordinates) to logical screen pixels (512
+// x 448, beyond 0 and 512 in widescreen). False outside the picture.
+bool GpuWindowToLogical(SDL_Window *pWindow, float fWindowX, float fWindowY, float *pfX, float *pfY);
+// The reverse: logical screen pixels to a position in the window (the PC
+// version's centred mouse in the pause map). False without a picture.
+bool GpuLogicalToWindow(SDL_Window *pWindow, float fX, float fY, float *pfWindowX, float *pfWindowY);
+// Where the colour target is shown in a window of this many pixels: x, y,
+// width and height in pixels (the bars excluded).
+void GpuPictureRect(float fPixelsW, float fPixelsH, float *pRect);
+
+struct SGpuSDL {
+    SDL_Window *pWindow;
+    SDL_GPUDevice *pDevice;
+    SDL_GPUTexture *pColorTarget;
+    SDL_GPUTexture *pTempTarget;
+    SDL_GPUTexture *pCopyTarget;
+    // The frame with a water mirror group's reflected view drawn into it
+    // (PC-data water, zoldviewwatersdl.cpp); created on first use.
+    SDL_GPUTexture *pReflectTarget;
+    // The depth of the full-view water reflection drawn into pReflectTarget;
+    // created on first use.
+    SDL_GPUTexture *pReflectDepthTarget;
+    SDL_GPUTexture *pDepthTarget;
+    SDL_GPUTextureFormat ColorFormat;
+    SDL_GPUTextureFormat DepthFormat;
+    SDL_GPUTextureFormat SwapchainFormat;
+    bool bDepthSampler;
+    bool bStencil;
+    SDL_GPUCommandBuffer *pCommands;
+    bool bSwapchain;
+    uint32 lFrame;
+    uint32 lCaptureEvery;
+    uint32 lCaptureCount;
+    uint32 lCaptureLimit;
+    uint32 lCaptureRing;
+    const char *pszCaptureDirectory;
+};
+
+// The device every window here is claimed for (SPIR-V or MSL shaders).
+SDL_GPUDevice *GpuCreateDevice();
+SDL_Window *GpuCreateWindow();
+bool GpuCanDisableVSync(SDL_GPUDevice *pDevice, SDL_Window *pWindow);
+// Hands the launcher's window, already claimed for pDevice, to the next
+// GpuOpen, so the game keeps it.
+void GpuAdoptWindow(SDL_GPUDevice *pDevice, SDL_Window *pWindow);
+// Window mode, size or display mode, and present mode from Settings().
+void GpuApplyDisplaySettings(SDL_GPUDevice *pDevice, SDL_Window *pWindow);
+bool GpuOpen(SGpuSDL *pGpu);
+// pReflectTarget, created the first time it is asked for.
+SDL_GPUTexture *GpuReflectTarget(SGpuSDL *pGpu);
+// pReflectDepthTarget, created the first time it is asked for.
+SDL_GPUTexture *GpuReflectDepthTarget(SGpuSDL *pGpu);
+void GpuClose(SGpuSDL *pGpu);
+SDL_GPUCommandBuffer *GpuBeginFrame(SGpuSDL *pGpu);
+void GpuEndFrame(SGpuSDL *pGpu);
+bool GpuWritePNG(const char *pszPath, const uint8 *pPixels, uint32 lWidth, uint32 lHeight, bool bKeepAlpha = false);
+
+// Movie playback presents its decoded frame over the scene. The video player
+// stages one RGBA frame per game frame; the next GpuEndFrame uploads it and
+// composites it instead of the scene target. GpuMovieStop returns the scene.
+void GpuMovieFrame(const void *pPixels, uint32 lWidth, uint32 lHeight);
+void GpuMovieStop();
+
+#endif

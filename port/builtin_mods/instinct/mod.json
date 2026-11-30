@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "openblood.instinct",
+  "name": "Instinct",
+  "version": "1.0.0",
+  "author": "Open Blood Money",
+  "description": "Hitman: Blood Money - Reprisal's Instinct mode: time slows and the targets, guards, police and exits near 47 stand out.",
+  "category": "gameplay",
+  "toggle": "enabled",
+  "settings": [
+    {
+      "key": "enabled", "label": "INSTINCT", "type": "bool", "default": false,
+      "help": "Hold Left Alt or the touchpad (Buttons tab) to slow time and see targets, guards and exits nearby.",
+      "tab": "gameplay"
+    }
+  ],
+  "bindings": [
+    {
+      "id": "instinct", "label": "INSTINCT (HOLD)", "help": "Hold for Instinct mode.",
+      "key": "Left Alt", "pad": "touchpad"
+    }
+  ]
+}

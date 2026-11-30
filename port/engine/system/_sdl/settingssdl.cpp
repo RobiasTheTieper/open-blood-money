@@ -1,0 +1,1818 @@
+#include "engine/system/_sdl/settingssdl.h"
+#include "engine/system/_sdl/pczip.h"
+#include "engine/drawing/old/_sdl/viewportsdl.h"
+#include "engine/mods/_sdl/modjson.h"
+#include "engine/system/_sdl/userfiles.h"
+#include "openblood/crt.h"
+
+static const int32 CONFIG_SCHEMA_VERSION = 1;
+static const int32 DEFAULT_WINDOW_WIDTH = 1920;
+static const int32 DEFAULT_WINDOW_HEIGHT = 1080;
+static const float DEFAULT_DEAD_ZONE = 0.3f;
+static const float DEFAULT_MOUSE_SENSITIVITY = 1.0f;
+static const float MIN_MOUSE_SENSITIVITY = 0.1f;
+static const float MAX_MOUSE_SENSITIVITY = 5.0f;
+static const float DEFAULT_TOUCH_OPACITY = 0.72f;
+static const float MIN_TOUCH_OPACITY = 0.2f;
+static const float MAX_TOUCH_OPACITY = 1.0f;
+static const float DEFAULT_TOUCH_SCALE = 1.0f;
+static const float MIN_TOUCH_SCALE = 0.7f;
+static const float MAX_TOUCH_SCALE = 1.4f;
+static const float DEFAULT_TOUCH_LOOK_SENSITIVITY = 1.0f;
+static const float MIN_TOUCH_LOOK_SENSITIVITY = 0.25f;
+static const float MAX_TOUCH_LOOK_SENSITIVITY = 3.0f;
+static const int32 MIN_WINDOW_WIDTH = 320;
+static const int32 MIN_WINDOW_HEIGHT = 240;
+
+struct SActionInfo {
+    const char *pszId;
+    const char *pszName;
+    SDL_Scancode DefaultKeys[SETTINGS_KEYS_PER_ACTION];
+};
+
+// Indexed by EPadButton, then by the stick directions of EInputActionSDL.
+static const SActionInfo s_Actions[INPUT_ACTION_COUNT] = {
+    { "l2", "L2", { SDL_SCANCODE_M, SDL_SCANCODE_UNKNOWN } },
+    { "r2", "R2", { SDL_SCANCODE_R, SDL_SCANCODE_UNKNOWN } },
+    { "l1", "L1", { SDL_SCANCODE_LCTRL, SDL_SCANCODE_UNKNOWN } },
+    { "r1", "R1", { SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN } },
+    { "triangle", "Triangle", { SDL_SCANCODE_G, SDL_SCANCODE_UNKNOWN } },
+    { "circle", "Circle", { SDL_SCANCODE_SPACE, SDL_SCANCODE_UNKNOWN } },
+    { "cross", "Cross", { SDL_SCANCODE_E, SDL_SCANCODE_RETURN } },
+    { "square", "Square", { SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN } },
+    { "select", "Select", { SDL_SCANCODE_B, SDL_SCANCODE_UNKNOWN } },
+    { "l3", "L3 (left stick press)", { SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN } },
+    { "r3", "R3 (right stick press)", { SDL_SCANCODE_F1, SDL_SCANCODE_UNKNOWN } },
+    { "start", "Start", { SDL_SCANCODE_P, SDL_SCANCODE_UNKNOWN } },
+    { "up", "D-pad up", { SDL_SCANCODE_UP, SDL_SCANCODE_UNKNOWN } },
+    { "right", "D-pad right", { SDL_SCANCODE_RIGHT, SDL_SCANCODE_UNKNOWN } },
+    { "down", "D-pad down", { SDL_SCANCODE_DOWN, SDL_SCANCODE_UNKNOWN } },
+    { "left", "D-pad left", { SDL_SCANCODE_LEFT, SDL_SCANCODE_UNKNOWN } },
+    { "move_left", "Move left", { SDL_SCANCODE_A, SDL_SCANCODE_UNKNOWN } },
+    { "move_right", "Move right", { SDL_SCANCODE_D, SDL_SCANCODE_UNKNOWN } },
+    { "move_forward", "Move forward", { SDL_SCANCODE_W, SDL_SCANCODE_UNKNOWN } },
+    { "move_back", "Move back", { SDL_SCANCODE_S, SDL_SCANCODE_UNKNOWN } },
+    { "look_left", "Look left", { SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN } },
+    { "look_right", "Look right", { SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN } },
+    { "look_up", "Look up", { SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN } },
+    { "look_down", "Look down", { SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN } },
+    { "quick_save", "Quick save", { SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN } },
+    { "quick_load", "Quick load", { SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN } },
+    { "debug_menu", "Debug menu", { SDL_SCANCODE_F10, SDL_SCANCODE_UNKNOWN } },
+    { "mod_inspector", "Mod inspector", { SDL_SCANCODE_F12, SDL_SCANCODE_UNKNOWN } },
+    { "reload_mods", "Reload mods", { SDL_SCANCODE_F6, SDL_SCANCODE_UNKNOWN } },
+    { "fullscreen", "Toggle fullscreen", { SDL_SCANCODE_F11, SDL_SCANCODE_UNKNOWN } }
+};
+
+static const int32 s_DefaultGamepad[INPUT_ACTION_COUNT] = {
+    GAMEPAD_BIND_LEFT_TRIGGER,
+    GAMEPAD_BIND_RIGHT_TRIGGER,
+    SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,
+    SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,
+    SDL_GAMEPAD_BUTTON_NORTH,
+    SDL_GAMEPAD_BUTTON_EAST,
+    SDL_GAMEPAD_BUTTON_SOUTH,
+    SDL_GAMEPAD_BUTTON_WEST,
+    SDL_GAMEPAD_BUTTON_BACK,
+    SDL_GAMEPAD_BUTTON_LEFT_STICK,
+    SDL_GAMEPAD_BUTTON_RIGHT_STICK,
+    SDL_GAMEPAD_BUTTON_START,
+    SDL_GAMEPAD_BUTTON_DPAD_UP,
+    SDL_GAMEPAD_BUTTON_DPAD_RIGHT,
+    SDL_GAMEPAD_BUTTON_DPAD_DOWN,
+    SDL_GAMEPAD_BUTTON_DPAD_LEFT,
+    GAMEPAD_BIND_NONE,
+    GAMEPAD_BIND_NONE,
+    GAMEPAD_BIND_NONE,
+    GAMEPAD_BIND_NONE,
+    GAMEPAD_BIND_NONE,
+    GAMEPAD_BIND_NONE,
+    GAMEPAD_BIND_NONE,
+    GAMEPAD_BIND_NONE,
+    GAMEPAD_BIND_NONE,
+    GAMEPAD_BIND_NONE,
+    GAMEPAD_BIND_NONE,
+    GAMEPAD_BIND_NONE,
+    GAMEPAD_BIND_NONE,
+    GAMEPAD_BIND_NONE
+};
+
+static const char *s_WindowModes[WINDOW_MODE_COUNT] = { "windowed", "borderless", "fullscreen" };
+static const char *s_Aspects[ASPECT_COUNT] = { "original", "stretch", "widescreen" };
+static const char *s_ScaleFilters[SCALE_FILTER_COUNT] = { "smooth", "sharp" };
+static const char *s_AntiAliasing[ANTI_ALIASING_COUNT] = { "off", "fxaa" };
+static const char *s_ButtonIcons[BUTTON_ICONS_COUNT] = { "auto", "playstation", "xbox" };
+static const char *s_TouchControls[TOUCH_CONTROLS_COUNT] = { "auto", "on", "off" };
+static const char *s_PcLayouts[PC_LAYOUT_COUNT] = { "auto", "0", "1" };
+static const char *s_PcLighting[PC_LIGHTING_COUNT] = { "auto", "on", "off" };
+static const char *s_Versions[GAME_VERSION_COUNT] = { "pc" };
+
+static const char *const s_apszVersionKeys[] = { "pc_physics", "menu_mouse", "pc_mouse", "weapon_hotkeys", "pc_fixes", "pc_shading",
+    "pc_layout", "pc_tuning", "pc_lighting", "self_shadows", "pc_audio", "pc_sound_effects", "pc_loading_screens", "pc_models", "pc_text",
+    "pc_animations", "pc_hud_size", "pc_scripts" };
+
+enum {
+    SETTINGS_VERSION_OVERRIDES_MAX = SDL_arraysize(s_apszVersionKeys)
+};
+
+struct SVersionOverride {
+    const char *pszKey;
+    char szValue[32];
+    char szPersistedValue[32];
+    bool bPersist;
+};
+
+static SVersionOverride s_aVersionOverrides[SETTINGS_VERSION_OVERRIDES_MAX];
+static int32 s_lVersionOverrideCount;
+
+static SSettingsSDL s_Settings;
+static SSettingsSDL s_PreOverrideSettings;
+static SSettingsSDL s_PostOverrideSettings;
+static bool s_bHasOneOffOverrides;
+static SModJson *s_pModsJson;
+static SModJson *s_pPreOverrideModsJson;
+static bool s_bHasOneOffModsOverride;
+static FSettingsBuildModsJson s_fnBuildMods;
+static bool s_bConfigSchemaTooNew;
+static int32 s_lConfigSchemaVersion;
+static bool s_bConfigReadOnly;
+
+SSettingsSDL &Settings()
+{
+    return s_Settings;
+}
+
+void SettingsDefaultControls(SSettingsSDL *pSettings)
+{
+    for (int32 i = 0; i != INPUT_ACTION_COUNT; i++) {
+        for (int32 k = 0; k != SETTINGS_KEYS_PER_ACTION; k++)
+            pSettings->aKeys[i][k] = s_Actions[i].DefaultKeys[k];
+    }
+    for (int32 i = 0; i != INPUT_ACTION_COUNT; i++)
+        pSettings->aGamepad[i] = s_DefaultGamepad[i];
+    pSettings->fDeadZone = DEFAULT_DEAD_ZONE;
+    pSettings->bInvertLookY = false;
+    pSettings->fMouseSensitivity = DEFAULT_MOUSE_SENSITIVITY;
+    pSettings->bInvertMouseY = false;
+    pSettings->lTouchControls = TOUCH_CONTROLS_AUTO;
+    pSettings->fTouchOpacity = DEFAULT_TOUCH_OPACITY;
+    pSettings->fTouchScale = DEFAULT_TOUCH_SCALE;
+    pSettings->fTouchLookSensitivity = DEFAULT_TOUCH_LOOK_SENSITIVITY;
+    pSettings->bInvertTouchLookY = false;
+    pSettings->bTouchFloatingStick = true;
+    pSettings->bTouchHaptics = true;
+    pSettings->bTouchLeftFire = false;
+}
+
+// renderbase.h: the character detail distance for the engine's LOD choice,
+// unified with the draw distance setting.
+int32 PortCharacterDetail()
+{
+    return SDL_clamp(s_Settings.lDrawDistance, 1, static_cast<int>(CHARACTER_DETAIL_MAX));
+}
+
+int32 SettingsParseFrameRate(const char *pszValue)
+{
+    if (!pszValue || !pszValue[0])
+        return FRAME_RATE_DISPLAY;
+    if (SDL_strcasecmp(pszValue, "display") == 0)
+        return FRAME_RATE_DISPLAY;
+    return SDL_clamp(SDL_atoi(pszValue), static_cast<int>(FRAME_RATE_PS2), static_cast<int>(FRAME_RATE_MAX));
+}
+
+bool SettingsIsDefaultKey(int32 action, SDL_Scancode key)
+{
+    return s_Actions[action].DefaultKeys[0] == key || s_Actions[action].DefaultKeys[1] == key;
+}
+
+bool SettingsActionMatchesKey(int32 lAction, SDL_Scancode Key)
+{
+    if (lAction < 0 || lAction >= INPUT_ACTION_COUNT || Key == SDL_SCANCODE_UNKNOWN)
+        return false;
+    for (int32 k = 0; k != SETTINGS_KEYS_PER_ACTION; k++) {
+        if (s_Settings.aKeys[lAction][k] == Key)
+            return true;
+    }
+    return false;
+}
+
+bool SettingsActionMatchesGamepad(int32 lAction, int32 lBind)
+{
+    if (lAction < 0 || lAction >= INPUT_ACTION_COUNT || lBind == GAMEPAD_BIND_NONE)
+        return false;
+    return s_Settings.aGamepad[lAction] == lBind;
+}
+
+void SettingsApplyVersion(SSettingsSDL *pSettings)
+{
+    pSettings->lVersion = GAME_VERSION_PC;
+    pSettings->bPcPhysics = true;
+    pSettings->bMenuMouse = true;
+    pSettings->bPcMouse = true;
+    pSettings->bWeaponHotkeys = true;
+    pSettings->bPcFixes = true;
+    pSettings->bPcShading = true;
+    pSettings->lPcLayout = PC_LAYOUT_ON;
+    pSettings->bPcHudSize = true;
+    pSettings->bPcTuning = true;
+    pSettings->bPcScripts = true;
+    pSettings->lPcLighting = PC_LIGHTING_ON;
+    pSettings->bSelfShadows = false;
+    pSettings->bPcAudio = true;
+    pSettings->bPcSoundEffects = true;
+    pSettings->bPcLoadingScreens = true;
+    pSettings->bPcModels = true;
+    pSettings->bPcText = true;
+    pSettings->bPcAnimations = true;
+}
+
+const char *SettingsPcInstall()
+{
+    const SSettingsSDL &S = s_Settings;
+    SDL_PathInfo Info;
+    if (PcZipSource(S.szPcInstallPath) &&
+        !(SDL_GetPathInfo(S.szPcInstallPath, &Info) && Info.type == SDL_PATHTYPE_DIRECTORY))
+        return PcZipRoot(S.szPcInstallPath);
+    return S.szPcInstallPath;
+}
+
+static bool IsPcInstallFolder(const char *pszPath)
+{
+    if (!pszPath || !pszPath[0])
+        return false;
+    SDL_PathInfo Info;
+    if (!SDL_GetPathInfo(pszPath, &Info) || Info.type != SDL_PATHTYPE_DIRECTORY)
+        return false;
+    char szProbe[SETTINGS_PATH_MAX + 64];
+    // Must not be an extracted PS2 disc.
+    SDL_snprintf(szProbe, sizeof(szProbe), "%s/HITMAN3.ELF", pszPath);
+    if (SDL_GetPathInfo(szProbe, &Info) && Info.type == SDL_PATHTYPE_FILE)
+        return false;
+    static const char *const s_apszSceneFiles[] = {
+        "Scenes/HitmanBloodMoney.ZIP",
+        "Scenes/HitmanBloodMoney.zip",
+        "scenes/HitmanBloodMoney.ZIP",
+        "scenes/HitmanBloodMoney.zip"
+    };
+    for (size_t i = 0; i != SDL_arraysize(s_apszSceneFiles); i++) {
+        SDL_snprintf(szProbe, sizeof(szProbe), "%s/%s", pszPath, s_apszSceneFiles[i]);
+        if (SDL_GetPathInfo(szProbe, &Info) && Info.type == SDL_PATHTYPE_FILE)
+            return true;
+    }
+    return false;
+}
+
+static void NormalizeSlashes(char *pszPath)
+{
+    for (char *p = pszPath; *p; p++) {
+        if (*p == '\\')
+            *p = '/';
+    }
+    size_t lLen = SDL_strlen(pszPath);
+    while (lLen > 1 && pszPath[lLen - 1] == '/') {
+        if (lLen == 3 && pszPath[1] == ':')
+            break;
+        pszPath[--lLen] = 0;
+    }
+}
+
+static bool TryPcInstallCandidate(const char *pszPath)
+{
+    if (!pszPath || !pszPath[0])
+        return false;
+    char szClean[SETTINGS_PATH_MAX];
+    SDL_strlcpy(szClean, pszPath, sizeof(szClean));
+    NormalizeSlashes(szClean);
+    if (!IsPcInstallFolder(szClean))
+        return false;
+    SDL_strlcpy(s_Settings.szPcInstallPath, szClean, sizeof(s_Settings.szPcInstallPath));
+    SDL_Log("settings: auto-detected PC installation at %s", s_Settings.szPcInstallPath);
+    return true;
+}
+
+static bool TryPcInstallZipCandidate(const char *pszPath)
+{
+    if (!pszPath || !pszPath[0])
+        return false;
+    char szClean[SETTINGS_PATH_MAX];
+    SDL_strlcpy(szClean, pszPath, sizeof(szClean));
+    NormalizeSlashes(szClean);
+    SDL_PathInfo Info;
+    if (!SDL_GetPathInfo(szClean, &Info) || Info.type != SDL_PATHTYPE_FILE || !PcZipSource(szClean))
+        return false;
+    const char *pszRoot = PcZipRoot(szClean);
+    if (!pszRoot || !pszRoot[0])
+        return false;
+    SDL_strlcpy(s_Settings.szPcInstallPath, szClean, sizeof(s_Settings.szPcInstallPath));
+    SDL_Log("settings: auto-detected PC installation ZIP at %s", s_Settings.szPcInstallPath);
+    return true;
+}
+
+bool SettingsDetectPcInstallInDir(const char *pszDir)
+{
+    if (s_Settings.szPcInstallPath[0] || !pszDir || !pszDir[0])
+        return false;
+    char szDir[SETTINGS_PATH_MAX];
+    SDL_strlcpy(szDir, pszDir, sizeof(szDir));
+    NormalizeSlashes(szDir);
+    if (!szDir[0])
+        return false;
+
+    char szCandidate[SETTINGS_PATH_MAX];
+    const int lZip = SDL_snprintf(szCandidate, sizeof(szCandidate), "%s/Hitman Blood Money.zip", szDir);
+    if (lZip > 0 && static_cast<size_t>(lZip) < sizeof(szCandidate) && TryPcInstallZipCandidate(szCandidate))
+        return true;
+    int iCount = 0;
+    char **ppZipMatches = SDL_GlobDirectory(szDir, "Hitman Blood Money.zip", SDL_GLOB_CASEINSENSITIVE, &iCount);
+    bool bFound = false;
+    for (int i = 0; ppZipMatches && i < iCount && !bFound; ++i) {
+        const int lLen = SDL_snprintf(szCandidate, sizeof(szCandidate), "%s/%s", szDir, ppZipMatches[i]);
+        if (lLen > 0 && static_cast<size_t>(lLen) < sizeof(szCandidate) && TryPcInstallZipCandidate(szCandidate))
+            bFound = true;
+    }
+    SDL_free(ppZipMatches);
+    if (bFound)
+        return true;
+
+    const int lFolder = SDL_snprintf(szCandidate, sizeof(szCandidate), "%s/Hitman Blood Money", szDir);
+    if (lFolder > 0 && static_cast<size_t>(lFolder) < sizeof(szCandidate) && TryPcInstallCandidate(szCandidate))
+        return true;
+    iCount = 0;
+    char **ppFolderMatches = SDL_GlobDirectory(szDir, "Hitman Blood Money", SDL_GLOB_CASEINSENSITIVE, &iCount);
+    for (int i = 0; ppFolderMatches && i < iCount && !bFound; ++i) {
+        const int lLen = SDL_snprintf(szCandidate, sizeof(szCandidate), "%s/%s", szDir, ppFolderMatches[i]);
+        if (lLen > 0 && static_cast<size_t>(lLen) < sizeof(szCandidate) && TryPcInstallCandidate(szCandidate))
+            bFound = true;
+    }
+    SDL_free(ppFolderMatches);
+    return bFound;
+}
+
+static bool TrySteamLibraryFolder(const char *pszLibraryRoot)
+{
+    if (!pszLibraryRoot || !pszLibraryRoot[0])
+        return false;
+    char szGame[SETTINGS_PATH_MAX];
+    SDL_snprintf(szGame, sizeof(szGame), "%s/steamapps/common/Hitman Blood Money", pszLibraryRoot);
+    return TryPcInstallCandidate(szGame);
+}
+
+// Parses Steam's libraryfolders.vdf to locate Hitman: Blood Money across all
+// configured Steam library folders on any drive.
+static bool TrySteamRoot(const char *pszSteamRoot)
+{
+    if (!pszSteamRoot || !pszSteamRoot[0])
+        return false;
+    char szRoot[SETTINGS_PATH_MAX];
+    SDL_strlcpy(szRoot, pszSteamRoot, sizeof(szRoot));
+    NormalizeSlashes(szRoot);
+    if (TrySteamLibraryFolder(szRoot))
+        return true;
+
+    char szVdfPath[SETTINGS_PATH_MAX + 64];
+    SDL_snprintf(szVdfPath, sizeof(szVdfPath), "%s/steamapps/libraryfolders.vdf", szRoot);
+    size_t lSize = 0;
+    char *pData = static_cast<char *>(SDL_LoadFile(szVdfPath, &lSize));
+    if (!pData)
+        return false;
+
+    bool bFound = false;
+    const char *p = pData;
+    const char *const pEnd = pData + lSize;
+    while (p < pEnd && !bFound) {
+        while (p < pEnd && *p != '"')
+            p++;
+        if (p >= pEnd)
+            break;
+        const char *pKeyStart = ++p;
+        while (p < pEnd && *p != '"') {
+            if (*p == '\\' && p + 1 < pEnd)
+                p++;
+            p++;
+        }
+        if (p >= pEnd)
+            break;
+        const size_t lKeyLen = static_cast<size_t>(p - pKeyStart);
+        p++;
+        if (lKeyLen == 4 && SDL_strncasecmp(pKeyStart, "path", 4) == 0) {
+            while (p < pEnd && (*p == ' ' || *p == '\t'))
+                p++;
+            if (p < pEnd && *p == '"') {
+                p++;
+                char szLib[SETTINGS_PATH_MAX];
+                size_t lOut = 0;
+                while (p < pEnd && *p != '"') {
+                    if (*p == '\\' && p + 1 < pEnd) {
+                        p++;
+                        if (lOut + 1 < sizeof(szLib))
+                            szLib[lOut++] = (*p == '\\') ? '/' : *p;
+                    } else if (lOut + 1 < sizeof(szLib)) {
+                        szLib[lOut++] = *p;
+                    }
+                    p++;
+                }
+                szLib[lOut] = 0;
+                if (p < pEnd)
+                    p++;
+                if (TrySteamLibraryFolder(szLib))
+                    bFound = true;
+            }
+        }
+    }
+    SDL_free(pData);
+    return bFound;
+}
+
+#if defined(SDL_PLATFORM_WINDOWS)
+static bool ReadWindowsRegistryString(uintptr_t uRootKey, const char *pszSubKey, const char *pszValueName, char *pszOut, size_t lOutSize)
+{
+    typedef long(__stdcall * FRegOpenKeyExA)(void *, const char *, uint32, uint32, void **);
+    typedef long(__stdcall * FRegQueryValueExA)(void *, const char *, uint32 *, uint32 *, uint8 *, uint32 *);
+    typedef long(__stdcall * FRegCloseKey)(void *);
+
+    SDL_SharedObject *pLib = SDL_LoadObject("advapi32.dll");
+    if (!pLib)
+        return false;
+    FRegOpenKeyExA fnOpen = reinterpret_cast<FRegOpenKeyExA>(SDL_LoadFunction(pLib, "RegOpenKeyExA"));
+    FRegQueryValueExA fnQuery = reinterpret_cast<FRegQueryValueExA>(SDL_LoadFunction(pLib, "RegQueryValueExA"));
+    FRegCloseKey fnClose = reinterpret_cast<FRegCloseKey>(SDL_LoadFunction(pLib, "RegCloseKey"));
+    bool bOk = false;
+    if (fnOpen && fnQuery && fnClose) {
+        void *hKey = 0;
+        const uint32 KEY_READ_ACCESS = 0x20019u;
+        if (fnOpen(reinterpret_cast<void *>(uRootKey), pszSubKey, 0, KEY_READ_ACCESS, &hKey) == 0 && hKey) {
+            uint32 lType = 0;
+            uint32 lBytes = static_cast<uint32>(lOutSize);
+            if (fnQuery(hKey, pszValueName, 0, &lType, reinterpret_cast<uint8 *>(pszOut), &lBytes) == 0 && (lType == 1 || lType == 2) &&
+                lBytes > 0) {
+                pszOut[SDL_min(static_cast<size_t>(lBytes), lOutSize - 1)] = 0;
+                bOk = pszOut[0] != 0;
+            }
+            fnClose(hKey);
+        }
+    }
+    SDL_UnloadObject(pLib);
+    return bOk;
+}
+#endif
+
+bool SettingsDetectPcInstall()
+{
+    if (s_Settings.szPcInstallPath[0])
+        return false;
+#if !defined(SDL_PLATFORM_IOS) && !defined(SDL_PLATFORM_ANDROID)
+    if (const char *pszBase = SDL_GetBasePath()) {
+        if (SettingsDetectPcInstallInDir(pszBase))
+            return true;
+#if defined(SDL_PLATFORM_MACOS)
+        // Inside OpenBloodMoney.app/Contents/Resources/, also check beside the .app bundle.
+        char szBundleParent[SETTINGS_PATH_MAX];
+        SDL_strlcpy(szBundleParent, pszBase, sizeof(szBundleParent));
+        NormalizeSlashes(szBundleParent);
+        if (char *pszApp = SDL_strcasestr(szBundleParent, ".app/")) {
+            *pszApp = 0;
+            if (char *pszSlash = SDL_strrchr(szBundleParent, '/')) {
+                *pszSlash = 0;
+                if (SettingsDetectPcInstallInDir(szBundleParent))
+                    return true;
+            }
+        }
+#endif
+    }
+    if (char *pszCwd = SDL_GetCurrentDirectory()) {
+        const bool bFound = SettingsDetectPcInstallInDir(pszCwd);
+        SDL_free(pszCwd);
+        if (bFound)
+            return true;
+    }
+#endif
+#if defined(SDL_PLATFORM_WINDOWS)
+    const uintptr_t HKCU = static_cast<uintptr_t>(0x80000001u);
+    const uintptr_t HKLM = static_cast<uintptr_t>(0x80000002u);
+    char szRegPath[SETTINGS_PATH_MAX];
+    // Steam writes Hitman: Blood Money's direct InstallLocation for App ID 6860.
+    if (ReadWindowsRegistryString(HKLM, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Steam App 6860", "InstallLocation",
+            szRegPath, sizeof(szRegPath)) &&
+        TryPcInstallCandidate(szRegPath))
+        return true;
+    if (ReadWindowsRegistryString(HKLM, "SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Steam App 6860",
+            "InstallLocation", szRegPath, sizeof(szRegPath)) &&
+        TryPcInstallCandidate(szRegPath))
+        return true;
+    // Steam install path -> check main library + all libraryfolders.vdf entries.
+    if (ReadWindowsRegistryString(HKCU, "Software\\Valve\\Steam", "SteamPath", szRegPath, sizeof(szRegPath)) && TrySteamRoot(szRegPath))
+        return true;
+    if (ReadWindowsRegistryString(HKLM, "SOFTWARE\\WOW6432Node\\Valve\\Steam", "InstallPath", szRegPath, sizeof(szRegPath)) &&
+        TrySteamRoot(szRegPath))
+        return true;
+    if (ReadWindowsRegistryString(HKLM, "SOFTWARE\\Valve\\Steam", "InstallPath", szRegPath, sizeof(szRegPath)) && TrySteamRoot(szRegPath))
+        return true;
+    static const char *const s_apszSteamRoots[] = {
+        "C:/Program Files (x86)/Steam",
+        "C:/Program Files/Steam",
+        "D:/SteamLibrary",
+        "E:/SteamLibrary"
+    };
+    for (size_t i = 0; i != SDL_arraysize(s_apszSteamRoots); i++) {
+        if (TrySteamRoot(s_apszSteamRoots[i]))
+            return true;
+    }
+#else
+    const char *pszHome = SDL_getenv("HOME");
+    if (pszHome && pszHome[0]) {
+        static const char *const s_apszRelRoots[] = {
+            ".local/share/Steam",
+            ".steam/steam",
+            ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+            "Library/Application Support/Steam"
+        };
+        for (size_t i = 0; i != SDL_arraysize(s_apszRelRoots); i++) {
+            char szRoot[SETTINGS_PATH_MAX];
+            SDL_snprintf(szRoot, sizeof(szRoot), "%s/%s", pszHome, s_apszRelRoots[i]);
+            if (TrySteamRoot(szRoot))
+                return true;
+        }
+    }
+#endif
+    return false;
+}
+
+void SettingsDefaults(SSettingsSDL *pSettings)
+{
+    SDL_zerop(pSettings);
+    pSettings->lVersion = GAME_VERSION_PC;
+    pSettings->lWindowMode = DISPLAY_FULLSCREEN_ONLY ? WINDOW_MODE_BORDERLESS : WINDOW_MODE_WINDOWED;
+    pSettings->lWindowWidth = DEFAULT_WINDOW_WIDTH;
+    pSettings->lWindowHeight = DEFAULT_WINDOW_HEIGHT;
+    pSettings->bVSync = false;
+    pSettings->bFastLoads = true;
+    pSettings->bSkipIntros = true;
+    pSettings->bMipmaps = true;
+    pSettings->lAntiAliasing = ANTI_ALIASING_FXAA;
+    pSettings->bHudToEdges = true;
+    pSettings->bPixelLighting = false;
+    pSettings->bCharacterShadows = false;
+    pSettings->lAspect = ASPECT_WIDESCREEN;
+    pSettings->lScaleFilter = SCALE_FILTER_SMOOTH;
+    pSettings->lRenderScale = RENDER_SCALE_MIN;
+    pSettings->lDrawDistance = 1;
+    pSettings->lAnisotropy = 1;
+    pSettings->lFrameRate = FRAME_RATE_DISPLAY;
+    pSettings->lFieldOfView = FIELD_OF_VIEW_DEFAULT;
+    pSettings->lCharacterDetail = 1;
+    pSettings->lBrightness = BRIGHTNESS_DEFAULT;
+    pSettings->lShadowDetail = SHADOW_DETAIL_ALL;
+    pSettings->bSoftShadows = true;
+    pSettings->lReverb = REVERB_OFF;
+    SettingsApplyVersion(pSettings);
+    SettingsDefaultControls(pSettings);
+}
+
+const char *SettingsActionName(int32 lAction)
+{
+    return lAction >= 0 && lAction < INPUT_ACTION_COUNT ? s_Actions[lAction].pszName : "";
+}
+
+const char *SettingsGamepadBindName(int32 lBind)
+{
+    switch (lBind) {
+    case GAMEPAD_BIND_NONE:
+        return "none";
+    case GAMEPAD_BIND_LEFT_TRIGGER:
+        return SDL_GetGamepadStringForAxis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
+    case GAMEPAD_BIND_RIGHT_TRIGGER:
+        return SDL_GetGamepadStringForAxis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+    default:
+        return SDL_GetGamepadStringForButton(static_cast<SDL_GamepadButton>(lBind));
+    }
+}
+
+void SettingsActionAxis(int32 lAction, int32 *plAxis, float *pfSign)
+{
+    static const int32 s_Axes[] = { PAD_LEFTX, PAD_LEFTX, PAD_LEFTY, PAD_LEFTY, PAD_RIGHTX, PAD_RIGHTX, PAD_RIGHTY, PAD_RIGHTY };
+    int32 lIndex = lAction - INPUT_ACTION_MOVE_LEFT;
+    *plAxis = s_Axes[lIndex];
+    *pfSign = (lIndex & 1) ? 1.0f : -1.0f;
+}
+
+static int32 FindName(const char *const *ppNames, int32 lCount, const char *pszValue, int32 lDefault)
+{
+    if (!pszValue)
+        return lDefault;
+    for (int32 i = 0; i != lCount; i++) {
+        if (SDL_strcasecmp(ppNames[i], pszValue) == 0)
+            return i;
+    }
+    return lDefault;
+}
+
+int32 SettingsParseGamepadBind(const char *pszValue, int32 lDefault)
+{
+    if (!pszValue || !pszValue[0])
+        return lDefault;
+    if (SDL_strcasecmp(pszValue, "none") == 0)
+        return GAMEPAD_BIND_NONE;
+    SDL_GamepadButton Button = SDL_GetGamepadButtonFromString(pszValue);
+    if (Button != SDL_GAMEPAD_BUTTON_INVALID)
+        return Button;
+    SDL_GamepadAxis Axis = SDL_GetGamepadAxisFromString(pszValue);
+    if (Axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER)
+        return GAMEPAD_BIND_LEFT_TRIGGER;
+    if (Axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)
+        return GAMEPAD_BIND_RIGHT_TRIGGER;
+    return lDefault;
+}
+
+static int32 FindAction(const char *pszId)
+{
+    if (!pszId)
+        return -1;
+    for (int32 i = 0; i != INPUT_ACTION_COUNT; i++) {
+        if (SDL_strcasecmp(s_Actions[i].pszId, pszId) == 0)
+            return i;
+    }
+    return -1;
+}
+
+static bool ParseBool(const char *pszValue)
+{
+    if (!pszValue || !pszValue[0])
+        return false;
+    if (SDL_strcasecmp(pszValue, "true") == 0 || SDL_strcasecmp(pszValue, "on") == 0 || SDL_strcasecmp(pszValue, "yes") == 0)
+        return true;
+    if (SDL_strcasecmp(pszValue, "false") == 0 || SDL_strcasecmp(pszValue, "off") == 0 || SDL_strcasecmp(pszValue, "no") == 0)
+        return false;
+    return SDL_atoi(pszValue) != 0;
+}
+
+static SDL_Scancode ParseScancode(const char *pszValue)
+{
+    if (!pszValue || !pszValue[0] || SDL_strcasecmp(pszValue, "none") == 0)
+        return SDL_SCANCODE_UNKNOWN;
+    return SDL_GetScancodeFromName(pszValue);
+}
+
+static char *Trim(char *pszText)
+{
+    while (*pszText == ' ' || *pszText == '\t')
+        pszText++;
+    char *pszEnd = pszText + SDL_strlen(pszText);
+    while (pszEnd > pszText && (pszEnd[-1] == ' ' || pszEnd[-1] == '\t' || pszEnd[-1] == '\r'))
+        *--pszEnd = 0;
+    return pszText;
+}
+
+static const char *FindVersionKey(const char *pszKey)
+{
+    for (size_t k = 0; k != SDL_arraysize(s_apszVersionKeys); k++) {
+        if (SDL_strcasecmp(pszKey, s_apszVersionKeys[k]) == 0)
+            return s_apszVersionKeys[k];
+    }
+    return 0;
+}
+
+static void RecordVersionOverride(const char *pszKey, const char *pszValue, bool bPersist)
+{
+    int32 i = 0;
+    while (i != s_lVersionOverrideCount && s_aVersionOverrides[i].pszKey != pszKey)
+        i++;
+    if (i == s_lVersionOverrideCount) {
+        if (s_lVersionOverrideCount >= static_cast<int32>(SETTINGS_VERSION_OVERRIDES_MAX))
+            return;
+        SDL_zero(s_aVersionOverrides[i]);
+        s_aVersionOverrides[i].pszKey = pszKey;
+        s_lVersionOverrideCount++;
+    }
+    SDL_strlcpy(s_aVersionOverrides[i].szValue, pszValue, sizeof(s_aVersionOverrides[i].szValue));
+    if (bPersist) {
+        SDL_strlcpy(s_aVersionOverrides[i].szPersistedValue, pszValue, sizeof(s_aVersionOverrides[i].szPersistedValue));
+        s_aVersionOverrides[i].bPersist = true;
+    }
+}
+
+static SModJson *EnsureModsJson()
+{
+    if (!s_pModsJson) {
+        s_pModsJson = ModJsonNewObject();
+        ModJsonObjectSet(s_pModsJson, "active_gamemode", ModJsonNewString(""));
+        ModJsonObjectSet(s_pModsJson, "order", ModJsonNewArray());
+        ModJsonObjectSet(s_pModsJson, "enabled", ModJsonNewArray());
+        ModJsonObjectSet(s_pModsJson, "configs", ModJsonNewObject());
+    }
+    return s_pModsJson;
+}
+
+static SModJson *ParseScalarJsonValue(const char *pszValue)
+{
+    if (!pszValue)
+        return ModJsonNewNull();
+    if (SDL_strcasecmp(pszValue, "true") == 0)
+        return ModJsonNewBool(true);
+    if (SDL_strcasecmp(pszValue, "false") == 0)
+        return ModJsonNewBool(false);
+    if (SDL_strcasecmp(pszValue, "null") == 0)
+        return ModJsonNewNull();
+    // Try parsing as JSON literal (numbers, arrays, objects, quoted strings).
+    if (pszValue[0] == '[' || pszValue[0] == '{' || pszValue[0] == '"' || pszValue[0] == '-' ||
+        (pszValue[0] >= '0' && pszValue[0] <= '9')) {
+        SModJson *pParsed = ModJsonParse(pszValue, SDL_strlen(pszValue));
+        if (pParsed)
+            return pParsed;
+    }
+    return ModJsonNewString(pszValue);
+}
+
+static SModJson *ParseStringList(const char *pszValue)
+{
+    if (pszValue && pszValue[0] == '[') {
+        SModJson *pParsed = ModJsonParse(pszValue, SDL_strlen(pszValue));
+        if (pParsed && pParsed->eType == MOD_JSON_ARRAY)
+            return pParsed;
+        ModJsonFree(pParsed);
+    }
+    SModJson *pArr = ModJsonNewArray();
+    if (!pszValue || !pszValue[0])
+        return pArr;
+    char *pCopy = SDL_strdup(pszValue);
+    if (!pCopy)
+        return pArr;
+    char *pTok = pCopy;
+    while (pTok && *pTok) {
+        char *pComma = SDL_strchr(pTok, ',');
+        if (pComma)
+            *pComma = 0;
+        char *pItem = Trim(pTok);
+        if (pItem[0])
+            ModJsonArrayPush(pArr, ModJsonNewString(pItem));
+        pTok = pComma ? (pComma + 1) : 0;
+    }
+    SDL_free(pCopy);
+    return pArr;
+}
+
+static bool ApplyModsPath(const char *pszSubPath, const char *pszValue)
+{
+    SModJson *pMods = EnsureModsJson();
+    if (SDL_strcasecmp(pszSubPath, "active_gamemode") == 0) {
+        ModJsonObjectSet(pMods, "active_gamemode", ModJsonNewString(pszValue ? pszValue : ""));
+        return true;
+    }
+    if (SDL_strcasecmp(pszSubPath, "enabled") == 0) {
+        ModJsonObjectSet(pMods, "enabled", ParseStringList(pszValue));
+        return true;
+    }
+    if (SDL_strcasecmp(pszSubPath, "order") == 0) {
+        ModJsonObjectSet(pMods, "order", ParseStringList(pszValue));
+        return true;
+    }
+    if (SDL_strncasecmp(pszSubPath, "configs.", 8) == 0) {
+        // Format: configs.<mod_id>.<setting_key> OR configs.<mod_id>._bindings.<binding_id>.<field>
+        // Mod IDs may contain dots (e.g. openblood.rating), so split from the right.
+        const char *pRest = pszSubPath + 8;
+        SModJson *pConfigs = ModJsonGetMut(pMods, "configs");
+        if (!pConfigs || pConfigs->eType != MOD_JSON_OBJECT) {
+            pConfigs = ModJsonNewObject();
+            ModJsonObjectSet(pMods, "configs", pConfigs);
+        }
+        const char *pBindMarker = SDL_strstr(pRest, "._bindings.");
+        if (pBindMarker) {
+            char szModId[64];
+            size_t lModLen = static_cast<size_t>(pBindMarker - pRest);
+            if (lModLen == 0 || lModLen >= sizeof(szModId))
+                return false;
+            SDL_memcpy(szModId, pRest, lModLen);
+            szModId[lModLen] = 0;
+            const char *pBindRest = pBindMarker + 11; // after "._bindings."
+            const char *pDot = SDL_strrchr(pBindRest, '.');
+            if (!pDot || pDot == pBindRest || !pDot[1])
+                return false;
+            char szBindId[64];
+            size_t lBindLen = static_cast<size_t>(pDot - pBindRest);
+            if (lBindLen >= sizeof(szBindId))
+                return false;
+            SDL_memcpy(szBindId, pBindRest, lBindLen);
+            szBindId[lBindLen] = 0;
+            const char *pszField = pDot + 1;
+            if (SDL_strcmp(pszField, "key") != 0 && SDL_strcmp(pszField, "key2") != 0 && SDL_strcmp(pszField, "pad") != 0)
+                return false;
+            SModJson *pModObj = ModJsonGetMut(pConfigs, szModId);
+            if (!pModObj || pModObj->eType != MOD_JSON_OBJECT) {
+                pModObj = ModJsonNewObject();
+                ModJsonObjectSet(pConfigs, szModId, pModObj);
+            }
+            SModJson *pBinds = ModJsonGetMut(pModObj, "_bindings");
+            if (!pBinds || pBinds->eType != MOD_JSON_OBJECT) {
+                pBinds = ModJsonNewObject();
+                ModJsonObjectSet(pModObj, "_bindings", pBinds);
+            }
+            SModJson *pBind = ModJsonGetMut(pBinds, szBindId);
+            if (!pBind || pBind->eType != MOD_JSON_OBJECT) {
+                pBind = ModJsonNewObject();
+                ModJsonObjectSet(pBinds, szBindId, pBind);
+            }
+            ModJsonObjectSet(pBind, pszField, ModJsonNewString(pszValue ? pszValue : "none"));
+            return true;
+        }
+        const char *pLastDot = SDL_strrchr(pRest, '.');
+        if (!pLastDot || pLastDot == pRest || !pLastDot[1])
+            return false;
+        char szModId[64];
+        size_t lModLen = static_cast<size_t>(pLastDot - pRest);
+        if (lModLen >= sizeof(szModId))
+            return false;
+        SDL_memcpy(szModId, pRest, lModLen);
+        szModId[lModLen] = 0;
+        const char *pszKey = pLastDot + 1;
+        SModJson *pModObj = ModJsonGetMut(pConfigs, szModId);
+        if (!pModObj || pModObj->eType != MOD_JSON_OBJECT) {
+            pModObj = ModJsonNewObject();
+            ModJsonObjectSet(pConfigs, szModId, pModObj);
+        }
+        ModJsonObjectSet(pModObj, pszKey, ParseScalarJsonValue(pszValue));
+        return true;
+    }
+    return false;
+}
+
+static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char *pszValue, bool bApplyVersionNow)
+{
+    if (SDL_strcasecmp(pszKey, "version") == 0) {
+        // Legacy key: the port always runs the PC version.
+        pSettings->lVersion = GAME_VERSION_PC;
+        if (bApplyVersionNow)
+            SettingsApplyVersion(pSettings);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "disc") == 0) {
+        // Legacy key from older configs; ignored cleanly.
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "pc_install") == 0) {
+        SDL_strlcpy(pSettings->szPcInstallPath, pszValue, sizeof(pSettings->szPcInstallPath));
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "save_directory") == 0) {
+        SDL_strlcpy(pSettings->szSaveDirectory, pszValue, sizeof(pSettings->szSaveDirectory));
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "texture_pack") == 0) {
+        SDL_strlcpy(pSettings->szTexturePackPath, pszValue, sizeof(pSettings->szTexturePackPath));
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "window_mode") == 0) {
+        pSettings->lWindowMode = FindName(s_WindowModes, WINDOW_MODE_COUNT, pszValue, pSettings->lWindowMode);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "window_width") == 0) {
+        pSettings->lWindowWidth = SDL_atoi(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "window_height") == 0) {
+        pSettings->lWindowHeight = SDL_atoi(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "fullscreen_width") == 0) {
+        pSettings->lFullscreenWidth = SDL_atoi(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "fullscreen_height") == 0) {
+        pSettings->lFullscreenHeight = SDL_atoi(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "fullscreen_refresh") == 0) {
+        pSettings->fFullscreenRefresh = static_cast<float>(SDL_atof(pszValue));
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "fast_loads") == 0) {
+        pSettings->bFastLoads = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "mipmaps") == 0) {
+        pSettings->bMipmaps = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "anti_aliasing") == 0) {
+        pSettings->lAntiAliasing = FindName(s_AntiAliasing, ANTI_ALIASING_COUNT, pszValue, pSettings->lAntiAliasing);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "ambient_occlusion") == 0) {
+        pSettings->lAmbientOcclusion = SDL_clamp(SDL_atoi(pszValue), 0, static_cast<int>(AMBIENT_OCCLUSION_MAX));
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "field_of_view") == 0) {
+        pSettings->lFieldOfView = SDL_clamp(SDL_atoi(pszValue), static_cast<int>(FIELD_OF_VIEW_MIN), static_cast<int>(FIELD_OF_VIEW_MAX));
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "brightness") == 0) {
+        pSettings->lBrightness = SDL_clamp(SDL_atoi(pszValue), static_cast<int>(BRIGHTNESS_MIN), static_cast<int>(BRIGHTNESS_MAX));
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "hud_to_edges") == 0) {
+        pSettings->bHudToEdges = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "pixel_lighting") == 0) {
+        pSettings->bPixelLighting = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "character_shadows") == 0) {
+        pSettings->bCharacterShadows = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "hdr_bloom") == 0) {
+        pSettings->bHdrBloom = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "character_detail") == 0) {
+        pSettings->lCharacterDetail = SDL_clamp(SDL_atoi(pszValue), 1, static_cast<int>(CHARACTER_DETAIL_MAX));
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "skip_intros") == 0) {
+        pSettings->bSkipIntros = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "pc_physics") == 0) {
+        pSettings->bPcPhysics = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "menu_mouse") == 0) {
+        pSettings->bMenuMouse = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "pc_mouse") == 0) {
+        pSettings->bPcMouse = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "weapon_hotkeys") == 0) {
+        pSettings->bWeaponHotkeys = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "pc_fixes") == 0) {
+        pSettings->bPcFixes = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "pc_shading") == 0) {
+        pSettings->bPcShading = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "pc_layout") == 0) {
+        pSettings->lPcLayout = FindName(s_PcLayouts, PC_LAYOUT_COUNT, pszValue, pSettings->lPcLayout);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "pc_hud_size") == 0) {
+        pSettings->bPcHudSize = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "pc_tuning") == 0) {
+        pSettings->bPcTuning = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "pc_scripts") == 0) {
+        pSettings->bPcScripts = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "pc_lighting") == 0) {
+        if (SDL_strcmp(pszValue, "1") == 0 || SDL_strcmp(pszValue, "0") == 0)
+            pSettings->lPcLighting = SDL_atoi(pszValue) ? PC_LIGHTING_ON : PC_LIGHTING_OFF;
+        else
+            pSettings->lPcLighting = FindName(s_PcLighting, PC_LIGHTING_COUNT, pszValue, pSettings->lPcLighting);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "shadow_detail") == 0) {
+        pSettings->lShadowDetail = SDL_clamp(SDL_atoi(pszValue), 0, static_cast<int>(SHADOW_DETAIL_ALL));
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "soft_shadows") == 0) {
+        pSettings->bSoftShadows = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "self_shadows") == 0) {
+        pSettings->bSelfShadows = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "pc_audio") == 0) {
+        pSettings->bPcAudio = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "pc_sound_effects") == 0) {
+        pSettings->bPcSoundEffects = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "pc_loading_screens") == 0) {
+        pSettings->bPcLoadingScreens = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "pc_models") == 0) {
+        pSettings->bPcModels = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "pc_text") == 0) {
+        pSettings->bPcText = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "pc_animations") == 0) {
+        pSettings->bPcAnimations = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "reverb") == 0) {
+        pSettings->lReverb = SDL_strcasecmp(pszValue, "room") == 0 || ParseBool(pszValue) ? REVERB_ROOM : REVERB_OFF;
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "button_icons") == 0) {
+        pSettings->lButtonIcons = FindName(s_ButtonIcons, BUTTON_ICONS_COUNT, pszValue, pSettings->lButtonIcons);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "vsync") == 0) {
+        pSettings->bVSync = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "aspect") == 0) {
+        pSettings->lAspect = FindName(s_Aspects, ASPECT_COUNT, pszValue, pSettings->lAspect);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "scale_filter") == 0) {
+        pSettings->lScaleFilter = FindName(s_ScaleFilters, SCALE_FILTER_COUNT, pszValue, pSettings->lScaleFilter);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "draw_distance") == 0) {
+        pSettings->lDrawDistance = SDL_clamp(SDL_atoi(pszValue), 1, static_cast<int>(DRAW_DISTANCE_MAX));
+        pSettings->lCharacterDetail = SDL_clamp(pSettings->lDrawDistance, 1, static_cast<int>(CHARACTER_DETAIL_MAX));
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "resolution_scale") == 0) {
+        pSettings->lRenderScale = SDL_clamp(SDL_atoi(pszValue), static_cast<int>(RENDER_SCALE_MIN), static_cast<int>(RENDER_SCALE_MAX));
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "anisotropy") == 0) {
+        pSettings->lAnisotropy = SDL_clamp(SDL_atoi(pszValue), 1, static_cast<int>(ANISOTROPY_MAX));
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "frame_rate") == 0) {
+        pSettings->lFrameRate = SettingsParseFrameRate(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "allow_mod_networking") == 0) {
+        pSettings->bAllowModNetworking = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "dead_zone") == 0) {
+        pSettings->fDeadZone = SDL_clamp(static_cast<float>(SDL_atof(pszValue)), 0.0f, 0.9f);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "invert_look_y") == 0) {
+        pSettings->bInvertLookY = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "mouse_sensitivity") == 0) {
+        pSettings->fMouseSensitivity = SDL_clamp(static_cast<float>(SDL_atof(pszValue)), MIN_MOUSE_SENSITIVITY, MAX_MOUSE_SENSITIVITY);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "invert_mouse_y") == 0) {
+        pSettings->bInvertMouseY = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "touch_controls") == 0) {
+        pSettings->lTouchControls = FindName(s_TouchControls, TOUCH_CONTROLS_COUNT, pszValue, pSettings->lTouchControls);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "touch_opacity") == 0) {
+        pSettings->fTouchOpacity = SDL_clamp(static_cast<float>(SDL_atof(pszValue)), MIN_TOUCH_OPACITY, MAX_TOUCH_OPACITY);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "touch_scale") == 0) {
+        pSettings->fTouchScale = SDL_clamp(static_cast<float>(SDL_atof(pszValue)), MIN_TOUCH_SCALE, MAX_TOUCH_SCALE);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "touch_look_sensitivity") == 0) {
+        pSettings->fTouchLookSensitivity =
+            SDL_clamp(static_cast<float>(SDL_atof(pszValue)), MIN_TOUCH_LOOK_SENSITIVITY, MAX_TOUCH_LOOK_SENSITIVITY);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "invert_touch_look_y") == 0) {
+        pSettings->bInvertTouchLookY = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "touch_floating_stick") == 0) {
+        pSettings->bTouchFloatingStick = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "touch_haptics") == 0) {
+        pSettings->bTouchHaptics = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "touch_left_fire") == 0) {
+        pSettings->bTouchLeftFire = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "mission") == 0) {
+        pSettings->lLastMission = SDL_max(SDL_atoi(pszValue), 0);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "difficulty") == 0) {
+        pSettings->lLastDifficulty = SDL_max(SDL_atoi(pszValue), 0);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "loadout_slot") == 0) {
+        pSettings->lLoadoutSlot = SDL_clamp(SDL_atoi(pszValue) - 1, 0, static_cast<int>(LOADOUT_SLOTS) - 1);
+        return true;
+    }
+    return false;
+}
+
+static void ApplyVersionOverrides()
+{
+    SettingsApplyVersion(&s_Settings);
+    for (int32 i = 0; i != s_lVersionOverrideCount; i++) {
+        const SVersionOverride &Override = s_aVersionOverrides[i];
+        SDL_Log("settings: %s=%s over the %s version's", Override.pszKey, Override.szValue, s_Versions[s_Settings.lVersion]);
+        ApplyLeafKey(&s_Settings, Override.pszKey, Override.szValue, false);
+    }
+}
+
+#define OBM_SETTINGS_SCALAR_FIELDS(F) \
+    F(lVersion) \
+    F(lWindowMode) \
+    F(lWindowWidth) \
+    F(lWindowHeight) \
+    F(lFullscreenWidth) \
+    F(lFullscreenHeight) \
+    F(fFullscreenRefresh) \
+    F(bVSync) \
+    F(bFastLoads) \
+    F(bMipmaps) \
+    F(lAntiAliasing) \
+    F(lAmbientOcclusion) \
+    F(lBrightness) \
+    F(lFieldOfView) \
+    F(bHudToEdges) \
+    F(bPixelLighting) \
+    F(bCharacterShadows) \
+    F(bHdrBloom) \
+    F(lCharacterDetail) \
+    F(bSkipIntros) \
+    F(bPcPhysics) \
+    F(bMenuMouse) \
+    F(bWeaponHotkeys) \
+    F(bPcMouse) \
+    F(bPcFixes) \
+    F(lPcLayout) \
+    F(bPcHudSize) \
+    F(bPcTuning) \
+    F(bPcScripts) \
+    F(lPcLighting) \
+    F(bPcAudio) \
+    F(bPcSoundEffects) \
+    F(bPcLoadingScreens) \
+    F(bPcModels) \
+    F(bPcText) \
+    F(bPcAnimations) \
+    F(bPcShading) \
+    F(lReverb) \
+    F(lShadowDetail) \
+    F(bSoftShadows) \
+    F(bSelfShadows) \
+    F(bAllowModNetworking) \
+    F(lButtonIcons) \
+    F(lAspect) \
+    F(lScaleFilter) \
+    F(lRenderScale) \
+    F(lDrawDistance) \
+    F(lAnisotropy) \
+    F(lFrameRate) \
+    F(fDeadZone) \
+    F(bInvertLookY) \
+    F(fMouseSensitivity) \
+    F(bInvertMouseY) \
+    F(lTouchControls) \
+    F(fTouchOpacity) \
+    F(fTouchScale) \
+    F(fTouchLookSensitivity) \
+    F(bInvertTouchLookY) \
+    F(bTouchFloatingStick) \
+    F(bTouchHaptics) \
+    F(bTouchLeftFire) \
+    F(lLastMission) \
+    F(lLastDifficulty) \
+    F(lLoadoutSlot)
+
+#define OBM_SETTINGS_STRING_FIELDS(F) \
+    F(szSaveDirectory) \
+    F(szPcInstallPath) \
+    F(szTexturePackPath)
+
+static void SyncSettingsChange(const SSettingsSDL &Before, const SSettingsSDL &After, bool bFromOverride)
+{
+    if (!bFromOverride && !s_bHasOneOffOverrides)
+        return;
+    if (bFromOverride && !s_bHasOneOffOverrides) {
+        s_PreOverrideSettings = Before;
+        s_PostOverrideSettings = Before;
+        s_bHasOneOffOverrides = true;
+    }
+#define OBM_SYNC_SCALAR(Field) \
+    if (After.Field != Before.Field) { \
+        s_PostOverrideSettings.Field = After.Field; \
+        if (!bFromOverride) \
+            s_PreOverrideSettings.Field = After.Field; \
+    }
+    OBM_SETTINGS_SCALAR_FIELDS(OBM_SYNC_SCALAR)
+#undef OBM_SYNC_SCALAR
+#define OBM_SYNC_STRING(Field) \
+    if (SDL_strcmp(After.Field, Before.Field) != 0) { \
+        SDL_strlcpy(s_PostOverrideSettings.Field, After.Field, sizeof(s_PostOverrideSettings.Field)); \
+        if (!bFromOverride) \
+            SDL_strlcpy(s_PreOverrideSettings.Field, After.Field, sizeof(s_PreOverrideSettings.Field)); \
+    }
+    OBM_SETTINGS_STRING_FIELDS(OBM_SYNC_STRING)
+#undef OBM_SYNC_STRING
+    for (int32 i = 0; i != INPUT_ACTION_COUNT; i++) {
+        for (int32 k = 0; k != SETTINGS_KEYS_PER_ACTION; k++) {
+            if (After.aKeys[i][k] != Before.aKeys[i][k]) {
+                s_PostOverrideSettings.aKeys[i][k] = After.aKeys[i][k];
+                if (!bFromOverride)
+                    s_PreOverrideSettings.aKeys[i][k] = After.aKeys[i][k];
+            }
+        }
+        if (After.aGamepad[i] != Before.aGamepad[i]) {
+            s_PostOverrideSettings.aGamepad[i] = After.aGamepad[i];
+            if (!bFromOverride)
+                s_PreOverrideSettings.aGamepad[i] = After.aGamepad[i];
+        }
+    }
+    for (int32 i = 0; i != LOADOUT_SLOTS; i++) {
+        if (SDL_strcmp(After.aszLoadouts[i], Before.aszLoadouts[i]) != 0) {
+            SDL_strlcpy(s_PostOverrideSettings.aszLoadouts[i], After.aszLoadouts[i], sizeof(s_PostOverrideSettings.aszLoadouts[i]));
+            if (!bFromOverride)
+                SDL_strlcpy(s_PreOverrideSettings.aszLoadouts[i], After.aszLoadouts[i], sizeof(s_PreOverrideSettings.aszLoadouts[i]));
+        }
+    }
+}
+
+static void RestoreOneOffSettings(SSettingsSDL *pOut)
+{
+    if (!s_bHasOneOffOverrides)
+        return;
+#define OBM_RESTORE_SCALAR(Field) \
+    if (s_PostOverrideSettings.Field != s_PreOverrideSettings.Field && pOut->Field == s_PostOverrideSettings.Field) \
+        pOut->Field = s_PreOverrideSettings.Field;
+    OBM_SETTINGS_SCALAR_FIELDS(OBM_RESTORE_SCALAR)
+#undef OBM_RESTORE_SCALAR
+#define OBM_RESTORE_STRING(Field) \
+    if (SDL_strcmp(s_PostOverrideSettings.Field, s_PreOverrideSettings.Field) != 0 && \
+        SDL_strcmp(pOut->Field, s_PostOverrideSettings.Field) == 0) \
+        SDL_strlcpy(pOut->Field, s_PreOverrideSettings.Field, sizeof(pOut->Field));
+    OBM_SETTINGS_STRING_FIELDS(OBM_RESTORE_STRING)
+#undef OBM_RESTORE_STRING
+    for (int32 i = 0; i != INPUT_ACTION_COUNT; i++) {
+        for (int32 k = 0; k != SETTINGS_KEYS_PER_ACTION; k++) {
+            if (s_PostOverrideSettings.aKeys[i][k] != s_PreOverrideSettings.aKeys[i][k] &&
+                pOut->aKeys[i][k] == s_PostOverrideSettings.aKeys[i][k])
+                pOut->aKeys[i][k] = s_PreOverrideSettings.aKeys[i][k];
+        }
+        if (s_PostOverrideSettings.aGamepad[i] != s_PreOverrideSettings.aGamepad[i] &&
+            pOut->aGamepad[i] == s_PostOverrideSettings.aGamepad[i])
+            pOut->aGamepad[i] = s_PreOverrideSettings.aGamepad[i];
+    }
+    for (int32 i = 0; i != LOADOUT_SLOTS; i++) {
+        if (SDL_strcmp(s_PostOverrideSettings.aszLoadouts[i], s_PreOverrideSettings.aszLoadouts[i]) != 0 &&
+            SDL_strcmp(pOut->aszLoadouts[i], s_PostOverrideSettings.aszLoadouts[i]) == 0)
+            SDL_strlcpy(pOut->aszLoadouts[i], s_PreOverrideSettings.aszLoadouts[i], sizeof(pOut->aszLoadouts[i]));
+    }
+}
+
+#undef OBM_SETTINGS_SCALAR_FIELDS
+#undef OBM_SETTINGS_STRING_FIELDS
+
+static bool ApplyPathToSettings(const char *pszPath, const char *pszValue, bool bFromOverride)
+{
+    // controls.keys.<action>[.<slot>] or controls.pad.<action>
+    if (SDL_strncasecmp(pszPath, "controls.keys.", 14) == 0) {
+        const char *pRest = pszPath + 14;
+        char szAction[32];
+        int32 lSlot = 0;
+        const char *pDot = SDL_strchr(pRest, '.');
+        if (pDot) {
+            size_t lLen = static_cast<size_t>(pDot - pRest);
+            if (lLen >= sizeof(szAction))
+                return false;
+            SDL_memcpy(szAction, pRest, lLen);
+            szAction[lLen] = 0;
+            lSlot = SDL_atoi(pDot + 1);
+        } else {
+            SDL_strlcpy(szAction, pRest, sizeof(szAction));
+        }
+        int32 lAction = FindAction(szAction);
+        if (lAction < 0 || lSlot < 0 || lSlot >= SETTINGS_KEYS_PER_ACTION)
+            return false;
+        // Comma-separated pair "E,Return" sets both slots when no explicit slot index is given.
+        if (!pDot && SDL_strchr(pszValue, ',')) {
+            char szPair[128];
+            SDL_strlcpy(szPair, pszValue, sizeof(szPair));
+            char *pComma = SDL_strchr(szPair, ',');
+            *pComma = 0;
+            s_Settings.aKeys[lAction][0] = ParseScancode(Trim(szPair));
+            s_Settings.aKeys[lAction][1] = ParseScancode(Trim(pComma + 1));
+        } else {
+            s_Settings.aKeys[lAction][lSlot] = ParseScancode(pszValue);
+        }
+        return true;
+    }
+    if (SDL_strncasecmp(pszPath, "controls.pad.", 13) == 0) {
+        int32 lAction = FindAction(pszPath + 13);
+        if (lAction < 0 || SettingsActionIsStick(lAction))
+            return false;
+        s_Settings.aGamepad[lAction] = SettingsParseGamepadBind(pszValue, s_Settings.aGamepad[lAction]);
+        return true;
+    }
+    if (SDL_strncasecmp(pszPath, "launcher.loadouts.", 18) == 0) {
+        int32 lIndex = SDL_atoi(pszPath + 18);
+        if (lIndex >= 1 && lIndex <= LOADOUT_SLOTS)
+            lIndex -= 1;
+        if (lIndex < 0 || lIndex >= LOADOUT_SLOTS)
+            return false;
+        SDL_strlcpy(s_Settings.aszLoadouts[lIndex], pszValue, sizeof(s_Settings.aszLoadouts[0]));
+        return true;
+    }
+
+    // Strip known top-level section prefixes.
+    const char *pszLeaf = pszPath;
+    if (SDL_strncasecmp(pszPath, "game.", 5) == 0)
+        pszLeaf = pszPath + 5;
+    else if (SDL_strncasecmp(pszPath, "display.", 8) == 0)
+        pszLeaf = pszPath + 8;
+    else if (SDL_strncasecmp(pszPath, "graphics.", 9) == 0)
+        pszLeaf = pszPath + 9;
+    else if (SDL_strncasecmp(pszPath, "launcher.", 9) == 0)
+        pszLeaf = pszPath + 9;
+    else if (SDL_strncasecmp(pszPath, "controls.", 9) == 0)
+        pszLeaf = pszPath + 9;
+    else if (SDL_strncasecmp(pszPath, "overrides.", 10) == 0)
+        pszLeaf = pszPath + 10;
+
+    if (const char *pszVerKey = FindVersionKey(pszLeaf)) {
+        RecordVersionOverride(pszVerKey, pszValue, !bFromOverride);
+        ApplyLeafKey(&s_Settings, pszVerKey, pszValue, false);
+        return true;
+    }
+    if (ApplyLeafKey(&s_Settings, pszLeaf, pszValue, true)) {
+        if (SDL_strcasecmp(pszLeaf, "version") == 0)
+            ApplyVersionOverrides();
+        if (s_Settings.lWindowWidth < MIN_WINDOW_WIDTH || s_Settings.lWindowHeight < MIN_WINDOW_HEIGHT) {
+            s_Settings.lWindowWidth = DEFAULT_WINDOW_WIDTH;
+            s_Settings.lWindowHeight = DEFAULT_WINDOW_HEIGHT;
+        }
+        return true;
+    }
+    return false;
+}
+
+bool SettingsSetByPath(const char *pszPath, const char *pszValue, bool bFromOverride)
+{
+    if (!pszPath || !pszPath[0] || !pszValue)
+        return false;
+
+    // mods.* section
+    if (SDL_strncasecmp(pszPath, "mods.", 5) == 0) {
+        if (bFromOverride) {
+            if (!s_bHasOneOffModsOverride) {
+                ModJsonFree(s_pPreOverrideModsJson);
+                s_pPreOverrideModsJson = s_pModsJson ? ModJsonClone(s_pModsJson) : 0;
+                s_bHasOneOffModsOverride = true;
+            }
+        } else if (s_bHasOneOffModsOverride) {
+            ModJsonFree(s_pPreOverrideModsJson);
+            s_pPreOverrideModsJson = 0;
+            s_bHasOneOffModsOverride = false;
+        }
+        return ApplyModsPath(pszPath + 5, pszValue);
+    }
+
+    const SSettingsSDL Before = s_Settings;
+    const bool bOk = ApplyPathToSettings(pszPath, pszValue, bFromOverride);
+    if (bOk)
+        SyncSettingsChange(Before, s_Settings, bFromOverride);
+    return bOk;
+}
+
+// Reads a JSON scalar (string, bool, or number) as a text string for ApplyLeafKey.
+static bool JsonScalarToText(const SModJson *pVal, char *pszOut, size_t lOutSize)
+{
+    if (!pVal || !pszOut || !lOutSize)
+        return false;
+    switch (pVal->eType) {
+    case MOD_JSON_STRING:
+        SDL_strlcpy(pszOut, pVal->pszValue ? pVal->pszValue : "", lOutSize);
+        return true;
+    case MOD_JSON_BOOL:
+        SDL_strlcpy(pszOut, pVal->bValue ? "true" : "false", lOutSize);
+        return true;
+    case MOD_JSON_NUMBER:
+        if (pVal->fValue >= -9007199254740992.0 && pVal->fValue <= 9007199254740992.0 &&
+            static_cast<double>(static_cast<int64>(pVal->fValue)) == pVal->fValue) {
+            SDL_snprintf(pszOut, lOutSize, "%lld", static_cast<long long>(static_cast<int64>(pVal->fValue)));
+        } else {
+            SDL_snprintf(pszOut, lOutSize, "%.6g", pVal->fValue);
+        }
+        return true;
+    default:
+        return false;
+    }
+}
+
+static void LoadSectionScalars(const SModJson *pSection, bool bAsOverrides)
+{
+    if (!pSection || pSection->eType != MOD_JSON_OBJECT)
+        return;
+    char szVal[SETTINGS_PATH_MAX];
+    for (uint32 i = 0; i < pSection->lCount; i++) {
+        const char *pszKey = pSection->pMembers[i].pszKey;
+        const SModJson *pVal = pSection->pMembers[i].pValue;
+        if (!JsonScalarToText(pVal, szVal, sizeof(szVal)))
+            continue;
+        if (const char *pszVerKey = FindVersionKey(pszKey)) {
+            RecordVersionOverride(pszVerKey, szVal, true);
+        } else if (bAsOverrides) {
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "settings: unknown override key \"%s\"", pszKey);
+        } else if (!ApplyLeafKey(&s_Settings, pszKey, szVal, false)) {
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "settings: unknown config key \"%s\"", pszKey);
+        }
+    }
+}
+
+static void LoadConfigJson(const SModJson *pRoot)
+{
+    const SModJson *pSchema = ModJsonGet(pRoot, "schema_version");
+    if (pSchema && pSchema->eType == MOD_JSON_NUMBER && !SDL_isnan(pSchema->fValue) && !SDL_isinf(pSchema->fValue) &&
+        pSchema->fValue > static_cast<double>(CONFIG_SCHEMA_VERSION)) {
+        s_bConfigSchemaTooNew = true;
+        s_lConfigSchemaVersion = pSchema->fValue > 2147483647.0 ? 2147483647 : static_cast<int32>(pSchema->fValue);
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+            "settings: config schema_version %d is newer than supported version %d; loading known fields read-only",
+            s_lConfigSchemaVersion, CONFIG_SCHEMA_VERSION);
+    }
+
+    const SModJson *pGame = ModJsonGet(pRoot, "game");
+    const SModJson *pDisplay = ModJsonGet(pRoot, "display");
+    const SModJson *pGraphics = ModJsonGet(pRoot, "graphics");
+    const SModJson *pLauncher = ModJsonGet(pRoot, "launcher");
+    const SModJson *pControls = ModJsonGet(pRoot, "controls");
+    const SModJson *pOverrides = ModJsonGet(pRoot, "overrides");
+    const SModJson *pMods = ModJsonGet(pRoot, "mods");
+
+    // Apply PC version defaults before explicit settings so they don't clobber saved options.
+    s_Settings.lVersion = GAME_VERSION_PC;
+    SettingsApplyVersion(&s_Settings);
+
+    LoadSectionScalars(pGame, false);
+    LoadSectionScalars(pDisplay, false);
+    LoadSectionScalars(pGraphics, false);
+    LoadSectionScalars(pLauncher, false);
+    LoadSectionScalars(pControls, false);
+    LoadSectionScalars(pOverrides, true);
+
+    if (pLauncher && pLauncher->eType == MOD_JSON_OBJECT) {
+        const SModJson *pLoadouts = ModJsonGet(pLauncher, "loadouts");
+        if (pLoadouts && pLoadouts->eType == MOD_JSON_ARRAY) {
+            for (uint32 i = 0; i < pLoadouts->lCount && i < static_cast<uint32>(LOADOUT_SLOTS); i++) {
+                if (pLoadouts->ppItems[i] && pLoadouts->ppItems[i]->eType == MOD_JSON_STRING && pLoadouts->ppItems[i]->pszValue)
+                    SDL_strlcpy(s_Settings.aszLoadouts[i], pLoadouts->ppItems[i]->pszValue, sizeof(s_Settings.aszLoadouts[0]));
+            }
+        }
+    }
+
+    if (pControls && pControls->eType == MOD_JSON_OBJECT) {
+        const SModJson *pKeys = ModJsonGet(pControls, "keys");
+        if (pKeys && pKeys->eType == MOD_JSON_OBJECT) {
+            for (uint32 i = 0; i < pKeys->lCount; i++) {
+                const int32 lAction = FindAction(pKeys->pMembers[i].pszKey);
+                const SModJson *pVal = pKeys->pMembers[i].pValue;
+                if (lAction < 0 || !pVal)
+                    continue;
+                if (pVal->eType == MOD_JSON_ARRAY) {
+                    for (uint32 k = 0; k < pVal->lCount && k < static_cast<uint32>(SETTINGS_KEYS_PER_ACTION); k++) {
+                        if (pVal->ppItems[k] && pVal->ppItems[k]->eType == MOD_JSON_STRING)
+                            s_Settings.aKeys[lAction][k] = ParseScancode(pVal->ppItems[k]->pszValue);
+                    }
+                } else if (pVal->eType == MOD_JSON_STRING) {
+                    s_Settings.aKeys[lAction][0] = ParseScancode(pVal->pszValue);
+                }
+            }
+        }
+        const SModJson *pPad = ModJsonGet(pControls, "pad");
+        if (pPad && pPad->eType == MOD_JSON_OBJECT) {
+            for (uint32 i = 0; i < pPad->lCount; i++) {
+                const int32 lAction = FindAction(pPad->pMembers[i].pszKey);
+                const SModJson *pVal = pPad->pMembers[i].pValue;
+                if (lAction >= 0 && !SettingsActionIsStick(lAction) && pVal && pVal->eType == MOD_JSON_STRING)
+                    s_Settings.aGamepad[lAction] = SettingsParseGamepadBind(pVal->pszValue, s_Settings.aGamepad[lAction]);
+            }
+        }
+    }
+
+    ModJsonFree(s_pModsJson);
+    s_pModsJson = (pMods && pMods->eType == MOD_JSON_OBJECT) ? ModJsonClone(pMods) : 0;
+}
+
+static void ApplyEnvironment()
+{
+    const char *pszOverrides = SDL_getenv("OPENBLOOD_SETTINGS");
+    if (!pszOverrides || !pszOverrides[0])
+        return;
+    char *pText = SDL_strdup(pszOverrides);
+    if (!pText)
+        return;
+    char *pLine = pText;
+    while (pLine && *pLine) {
+        char *pNext = SDL_strchr(pLine, ';');
+        if (pNext)
+            *pNext++ = 0;
+        char *pEquals = SDL_strchr(pLine, '=');
+        if (pEquals && pLine[0] != '#' && pLine[0] != ';') {
+            *pEquals = 0;
+            const char *pszKey = Trim(pLine);
+            const char *pszVal = Trim(pEquals + 1);
+            if (!SettingsSetByPath(pszKey, pszVal, true))
+                SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "settings: unknown key \"%s\" in OPENBLOOD_SETTINGS", pszKey);
+        }
+        pLine = pNext;
+    }
+    SDL_free(pText);
+}
+
+void SettingsResetAll()
+{
+    SettingsDefaults(&s_Settings);
+    s_PreOverrideSettings = s_Settings;
+    s_PostOverrideSettings = s_Settings;
+    s_bHasOneOffOverrides = false;
+    s_lVersionOverrideCount = 0;
+    ModJsonFree(s_pModsJson);
+    s_pModsJson = 0;
+    ModJsonFree(s_pPreOverrideModsJson);
+    s_pPreOverrideModsJson = 0;
+    s_bHasOneOffModsOverride = false;
+    s_bConfigSchemaTooNew = false;
+    s_lConfigSchemaVersion = 0;
+    s_bConfigReadOnly = false;
+}
+
+bool SettingsLoad()
+{
+    SettingsResetAll();
+    char szPath[USER_FILE_MAX_PATH];
+    UserConfigPath(szPath);
+    SDL_PathInfo Info;
+    const bool bExists = SDL_GetPathInfo(szPath, &Info);
+    SModJson *pRoot = bExists ? ModJsonLoadFile(szPath, MOD_JSON_MAX_FILE_SIZE) : 0;
+    const bool bLoaded = pRoot && pRoot->eType == MOD_JSON_OBJECT;
+    if (bLoaded) {
+        LoadConfigJson(pRoot);
+    } else if (bExists) {
+        const char *pszReason = "invalid JSON";
+        if (Info.type != SDL_PATHTYPE_FILE)
+            pszReason = "not a regular file";
+        else if (static_cast<Uint64>(Info.size) > static_cast<Uint64>(MOD_JSON_MAX_FILE_SIZE))
+            pszReason = "file exceeds size limit";
+        else if (pRoot)
+            pszReason = "root value is not a JSON object";
+        char szDamaged[USER_FILE_MAX_PATH];
+        if (UserRenameDamagedFile(szPath, szDamaged, sizeof(szDamaged))) {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                "settings: failed to parse %s (%s); kept as %s and starting from defaults", szPath, pszReason, szDamaged);
+        } else {
+            s_bConfigReadOnly = true;
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                "settings: failed to parse %s (%s) and could not move it aside (%s); starting from defaults read-only",
+                szPath, pszReason, SDL_GetError());
+        }
+    }
+    ModJsonFree(pRoot);
+
+    // Re-apply recorded version overrides on top of version defaults.
+    for (int32 i = 0; i != s_lVersionOverrideCount; i++) {
+        const SVersionOverride &Override = s_aVersionOverrides[i];
+        SDL_Log("settings: %s=%s over the %s version's", Override.pszKey, Override.szValue, s_Versions[s_Settings.lVersion]);
+        ApplyLeafKey(&s_Settings, Override.pszKey, Override.szValue, false);
+    }
+    if (s_Settings.lWindowWidth < MIN_WINDOW_WIDTH || s_Settings.lWindowHeight < MIN_WINDOW_HEIGHT) {
+        s_Settings.lWindowWidth = DEFAULT_WINDOW_WIDTH;
+        s_Settings.lWindowHeight = DEFAULT_WINDOW_HEIGHT;
+    }
+
+    ApplyEnvironment();
+    if (s_Settings.lWindowWidth < MIN_WINDOW_WIDTH || s_Settings.lWindowHeight < MIN_WINDOW_HEIGHT) {
+        s_Settings.lWindowWidth = DEFAULT_WINDOW_WIDTH;
+        s_Settings.lWindowHeight = DEFAULT_WINDOW_HEIGHT;
+    }
+    return bLoaded;
+}
+
+const SModJson *SettingsModsJson()
+{
+    return s_pModsJson;
+}
+
+void SettingsSetModsProvider(FSettingsBuildModsJson fnBuildMods)
+{
+    s_fnBuildMods = fnBuildMods;
+}
+
+static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
+{
+    SModJson *pRoot = ModJsonNewObject();
+    if (!pRoot)
+        return 0;
+    ModJsonObjectSet(pRoot, "schema_version", ModJsonNewNumber(CONFIG_SCHEMA_VERSION));
+
+    SModJson *pGame = ModJsonNewObject();
+    ModJsonObjectSet(pGame, "version", ModJsonNewString(s_Versions[GAME_VERSION_PC]));
+    ModJsonObjectSet(pGame, "save_directory", ModJsonNewString(S.szSaveDirectory));
+    ModJsonObjectSet(pGame, "pc_install", ModJsonNewString(S.szPcInstallPath));
+    ModJsonObjectSet(pGame, "texture_pack", ModJsonNewString(S.szTexturePackPath));
+    ModJsonObjectSet(pGame, "fast_loads", ModJsonNewBool(S.bFastLoads));
+    ModJsonObjectSet(pGame, "skip_intros", ModJsonNewBool(S.bSkipIntros));
+    ModJsonObjectSet(pGame, "reverb", ModJsonNewString(S.lReverb == REVERB_ROOM ? "room" : "off"));
+    ModJsonObjectSet(pGame, "allow_mod_networking", ModJsonNewBool(S.bAllowModNetworking));
+    ModJsonObjectSet(pRoot, "game", pGame);
+
+    SModJson *pDisplay = ModJsonNewObject();
+    ModJsonObjectSet(pDisplay, "window_mode", ModJsonNewString(s_WindowModes[SDL_clamp(S.lWindowMode, 0, WINDOW_MODE_COUNT - 1)]));
+    ModJsonObjectSet(pDisplay, "window_width", ModJsonNewNumber(S.lWindowWidth));
+    ModJsonObjectSet(pDisplay, "window_height", ModJsonNewNumber(S.lWindowHeight));
+    ModJsonObjectSet(pDisplay, "fullscreen_width", ModJsonNewNumber(S.lFullscreenWidth));
+    ModJsonObjectSet(pDisplay, "fullscreen_height", ModJsonNewNumber(S.lFullscreenHeight));
+    ModJsonObjectSet(pDisplay, "fullscreen_refresh", ModJsonNewNumber(static_cast<double>(S.fFullscreenRefresh)));
+    ModJsonObjectSet(pDisplay, "vsync", ModJsonNewBool(S.bVSync));
+    ModJsonObjectSet(pDisplay, "aspect", ModJsonNewString(s_Aspects[SDL_clamp(S.lAspect, 0, ASPECT_COUNT - 1)]));
+    ModJsonObjectSet(pDisplay, "scale_filter", ModJsonNewString(s_ScaleFilters[SDL_clamp(S.lScaleFilter, 0, SCALE_FILTER_COUNT - 1)]));
+    if (S.lFrameRate == FRAME_RATE_DISPLAY)
+        ModJsonObjectSet(pDisplay, "frame_rate", ModJsonNewString("display"));
+    else
+        ModJsonObjectSet(pDisplay, "frame_rate", ModJsonNewNumber(S.lFrameRate));
+    ModJsonObjectSet(pDisplay, "brightness", ModJsonNewNumber(S.lBrightness));
+    ModJsonObjectSet(pDisplay, "field_of_view", ModJsonNewNumber(S.lFieldOfView));
+    ModJsonObjectSet(pDisplay, "hud_to_edges", ModJsonNewBool(S.bHudToEdges));
+    ModJsonObjectSet(pRoot, "display", pDisplay);
+
+    SModJson *pGraphics = ModJsonNewObject();
+    ModJsonObjectSet(pGraphics, "resolution_scale", ModJsonNewNumber(S.lRenderScale));
+    ModJsonObjectSet(pGraphics, "mipmaps", ModJsonNewBool(S.bMipmaps));
+    ModJsonObjectSet(pGraphics, "anti_aliasing", ModJsonNewString(s_AntiAliasing[SDL_clamp(S.lAntiAliasing, 0, ANTI_ALIASING_COUNT - 1)]));
+    ModJsonObjectSet(pGraphics, "ambient_occlusion", ModJsonNewNumber(S.lAmbientOcclusion));
+    ModJsonObjectSet(pGraphics, "anisotropy", ModJsonNewNumber(S.lAnisotropy));
+    ModJsonObjectSet(pGraphics, "draw_distance", ModJsonNewNumber(S.lDrawDistance));
+    ModJsonObjectSet(pGraphics, "character_detail", ModJsonNewNumber(S.lCharacterDetail));
+    ModJsonObjectSet(pGraphics, "pixel_lighting", ModJsonNewBool(S.bPixelLighting));
+    ModJsonObjectSet(pGraphics, "character_shadows", ModJsonNewBool(S.bCharacterShadows));
+    ModJsonObjectSet(pGraphics, "shadow_detail", ModJsonNewNumber(S.lShadowDetail));
+    ModJsonObjectSet(pGraphics, "soft_shadows", ModJsonNewBool(S.bSoftShadows));
+    ModJsonObjectSet(pGraphics, "hdr_bloom", ModJsonNewBool(S.bHdrBloom));
+    ModJsonObjectSet(pRoot, "graphics", pGraphics);
+
+    SModJson *pLauncher = ModJsonNewObject();
+    ModJsonObjectSet(pLauncher, "mission", ModJsonNewNumber(S.lLastMission));
+    ModJsonObjectSet(pLauncher, "difficulty", ModJsonNewNumber(S.lLastDifficulty));
+    ModJsonObjectSet(pLauncher, "loadout_slot", ModJsonNewNumber(S.lLoadoutSlot + 1));
+    SModJson *pLoadouts = ModJsonNewArray();
+    for (int32 i = 0; i != LOADOUT_SLOTS; i++)
+        ModJsonArrayPush(pLoadouts, ModJsonNewString(S.aszLoadouts[i]));
+    ModJsonObjectSet(pLauncher, "loadouts", pLoadouts);
+    ModJsonObjectSet(pRoot, "launcher", pLauncher);
+
+    SModJson *pControls = ModJsonNewObject();
+    ModJsonObjectSet(pControls, "button_icons", ModJsonNewString(s_ButtonIcons[SDL_clamp(S.lButtonIcons, 0, BUTTON_ICONS_COUNT - 1)]));
+    ModJsonObjectSet(pControls, "dead_zone", ModJsonNewNumber(static_cast<double>(static_cast<int32>(S.fDeadZone * 100.0f + 0.5f)) / 100.0));
+    ModJsonObjectSet(pControls, "invert_look_y", ModJsonNewBool(S.bInvertLookY));
+    ModJsonObjectSet(pControls, "mouse_sensitivity",
+        ModJsonNewNumber(static_cast<double>(static_cast<int32>(S.fMouseSensitivity * 100.0f + 0.5f)) / 100.0));
+    ModJsonObjectSet(pControls, "invert_mouse_y", ModJsonNewBool(S.bInvertMouseY));
+    ModJsonObjectSet(pControls, "touch_controls",
+        ModJsonNewString(s_TouchControls[SDL_clamp(S.lTouchControls, 0, TOUCH_CONTROLS_COUNT - 1)]));
+    ModJsonObjectSet(pControls, "touch_opacity",
+        ModJsonNewNumber(static_cast<double>(static_cast<int32>(S.fTouchOpacity * 100.0f + 0.5f)) / 100.0));
+    ModJsonObjectSet(pControls, "touch_scale",
+        ModJsonNewNumber(static_cast<double>(static_cast<int32>(S.fTouchScale * 100.0f + 0.5f)) / 100.0));
+    ModJsonObjectSet(pControls, "touch_look_sensitivity",
+        ModJsonNewNumber(static_cast<double>(static_cast<int32>(S.fTouchLookSensitivity * 100.0f + 0.5f)) / 100.0));
+    ModJsonObjectSet(pControls, "invert_touch_look_y", ModJsonNewBool(S.bInvertTouchLookY));
+    ModJsonObjectSet(pControls, "touch_floating_stick", ModJsonNewBool(S.bTouchFloatingStick));
+    ModJsonObjectSet(pControls, "touch_haptics", ModJsonNewBool(S.bTouchHaptics));
+    ModJsonObjectSet(pControls, "touch_left_fire", ModJsonNewBool(S.bTouchLeftFire));
+    SModJson *pKeys = ModJsonNewObject();
+    for (int32 i = 0; i != INPUT_ACTION_COUNT; i++) {
+        SModJson *pPair = ModJsonNewArray();
+        for (int32 k = 0; k != SETTINGS_KEYS_PER_ACTION; k++) {
+            SDL_Scancode Key = S.aKeys[i][k];
+            ModJsonArrayPush(pPair, ModJsonNewString(Key != SDL_SCANCODE_UNKNOWN ? SDL_GetScancodeName(Key) : "none"));
+        }
+        ModJsonObjectSet(pKeys, s_Actions[i].pszId, pPair);
+    }
+    ModJsonObjectSet(pControls, "keys", pKeys);
+    SModJson *pPad = ModJsonNewObject();
+    for (int32 i = 0; i != INPUT_ACTION_COUNT; i++) {
+        if (SettingsActionIsStick(i))
+            continue;
+        ModJsonObjectSet(pPad, s_Actions[i].pszId, ModJsonNewString(SettingsGamepadBindName(S.aGamepad[i])));
+    }
+    ModJsonObjectSet(pControls, "pad", pPad);
+    ModJsonObjectSet(pRoot, "controls", pControls);
+
+    // Optional explicit version overrides (only emitted when present).
+    int32 lOverrideCount = 0;
+    for (int32 i = 0; i != s_lVersionOverrideCount; i++) {
+        if (!bForSave || s_aVersionOverrides[i].bPersist)
+            lOverrideCount++;
+    }
+    if (lOverrideCount > 0) {
+        SModJson *pOverrides = ModJsonNewObject();
+        for (int32 i = 0; i != s_lVersionOverrideCount; i++) {
+            if (!bForSave || s_aVersionOverrides[i].bPersist) {
+                const char *pszOut = bForSave ? s_aVersionOverrides[i].szPersistedValue : s_aVersionOverrides[i].szValue;
+                ModJsonObjectSet(pOverrides, s_aVersionOverrides[i].pszKey, ParseScalarJsonValue(pszOut));
+            }
+        }
+        ModJsonObjectSet(pRoot, "overrides", pOverrides);
+    }
+
+    SModJson *pMods = 0;
+    if (bForSave && s_bHasOneOffModsOverride) {
+        pMods = s_pPreOverrideModsJson ? ModJsonClone(s_pPreOverrideModsJson) : 0;
+    } else {
+        pMods = s_fnBuildMods ? s_fnBuildMods() : 0;
+        if (!pMods && s_pModsJson)
+            pMods = ModJsonClone(s_pModsJson);
+    }
+    if (!pMods) {
+        pMods = ModJsonNewObject();
+        ModJsonObjectSet(pMods, "active_gamemode", ModJsonNewString(""));
+        ModJsonObjectSet(pMods, "order", ModJsonNewArray());
+        ModJsonObjectSet(pMods, "enabled", ModJsonNewArray());
+        ModJsonObjectSet(pMods, "configs", ModJsonNewObject());
+    }
+    ModJsonObjectSet(pRoot, "mods", pMods);
+    return pRoot;
+}
+
+char *SettingsSerializeJson(bool bPretty)
+{
+    SModJson *pRoot = BuildConfigDocument(s_Settings, false);
+    if (!pRoot)
+        return 0;
+    char *pszJson = ModJsonSerialize(pRoot, bPretty);
+    ModJsonFree(pRoot);
+    return pszJson;
+}
+
+static bool SaveConfigTo(const char *pszPath)
+{
+    if (s_bConfigSchemaTooNew) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+            "settings: refusing to overwrite %s (schema_version %d is newer than supported version %d)", pszPath,
+            s_lConfigSchemaVersion, CONFIG_SCHEMA_VERSION);
+        return false;
+    }
+    if (s_bConfigReadOnly) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+            "settings: refusing to overwrite %s because the damaged config could not be moved aside", pszPath);
+        return false;
+    }
+    SSettingsSDL Persisted = s_Settings;
+    RestoreOneOffSettings(&Persisted);
+    SModJson *pRoot = BuildConfigDocument(Persisted, true);
+    if (!pRoot)
+        return false;
+    // Keep cached mods JSON in sync for in-process reloads (e.g. safe-mode tests).
+    if (!s_bHasOneOffModsOverride) {
+        const SModJson *pMods = ModJsonGet(pRoot, "mods");
+        if (pMods && pMods->eType == MOD_JSON_OBJECT) {
+            SModJson *pClone = ModJsonClone(pMods);
+            if (pClone) {
+                ModJsonFree(s_pModsJson);
+                s_pModsJson = pClone;
+            }
+        }
+    }
+    char *pszJson = ModJsonSerialize(pRoot, true);
+    ModJsonFree(pRoot);
+    if (!pszJson)
+        return false;
+    const bool bOk = UserWriteFileBackup(pszPath, pszJson, SDL_strlen(pszJson));
+    if (!bOk)
+        SDL_Log("settings: cannot write %s: %s", pszPath, SDL_GetError());
+    SDL_free(pszJson);
+    return bOk;
+}
+
+bool SettingsSave()
+{
+    char szPath[USER_FILE_MAX_PATH];
+    UserConfigPath(szPath);
+    return SaveConfigTo(szPath);
+}
+
+bool SettingsMoveConfig(const char *pszDirectory)
+{
+    char szPath[USER_FILE_MAX_PATH];
+    return !UserConfigPathOverridden() && UserConfigDirectoryPath(pszDirectory, szPath) &&
+        SaveConfigTo(szPath) && UserRememberConfigDirectory(pszDirectory);
+}

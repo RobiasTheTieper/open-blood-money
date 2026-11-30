@@ -1,0 +1,2049 @@
+---@meta obm
+
+---An object reference (`ZGEOM` ref). `0` is no object.
+---@alias obm.Ref integer
+
+---A colour as `0xRRGGBB`, such as `0xc81822`.
+---@alias obm.Rgb integer
+
+---@alias obm.ItemClass
+---| "fiber_wire"
+---| "poison"
+---| "sedative"
+---| "explosive"
+---| "detonator"
+---| "pistol"
+---| "smg"
+---| "shotgun"
+---| "rifle"
+---| "sniper"
+---| "melee"
+---| "lockpick"
+---| "key"
+---| "ammo"
+---| "equipment"
+---| "coin"
+---| "food"
+---| "container"
+---| "mission"
+---| "other"
+---| "none"
+
+---@alias obm.ActorRole "target"|"optional_target"|"guard"|"police"|"vip"|"civilian"|"other"
+
+---@alias obm.Species "human"|"dog"|"rat"|"corpse"|"wheelchair"|"other"
+
+---@alias obm.SuspicionLevel "neutral"|"interesting"|"strange"|"suspicious"|"threatening"|"dangerous"
+
+---@alias obm.MapIconKind "person"|"dead"|"target"|"point_of_interest"|"exit"
+
+---@alias obm.MapIconRole "guard"|"police"|"civilian"|"vip"|"target"|"optional_target"|""
+
+---@alias obm.DoorAction "open"|"close"|"lock"|"unlock"
+
+---@alias obm.KillCause obm.ItemClass|"accident"|"unknown"
+
+---@alias obm.HudElement "health"|"weapon"|"compass"|"crosshair"|"info"|"actions"|"rating"|"all"
+
+---@alias obm.HudIcon "point_of_interest"|"exit"|"target"|"person"|"hitman"|"alert"|"trespass"|"health"
+
+---@alias obm.ShaderPreset "thermal"|"nightvision"|"nvg"|"sincity"|"crt"|"sonar"|"comic"
+
+---@alias obm.Weather "rain"|"snow"|"ash"|"none"
+
+---@alias obm.PadAxis "leftx"|"lefty"|"rightx"|"righty"|"lefttrigger"|"righttrigger"
+
+---@alias obm.TextKind "info"|"warning"|"subtitle"
+
+---@alias obm.ScriptValue integer|number|string
+
+---@class obm.Player
+---@field ref obm.Ref
+---@field x number
+---@field y number
+---@field z number
+---@field fx number Ground direction 47 faces (unit vector, x part).
+---@field fz number Ground direction 47 faces (unit vector, z part).
+---@field alive boolean
+---@field health number Hitpoints.
+---@field health_frac number The health bar as drawn, 0 to 1.
+---@field tension number The suspicion meter as drawn, 0 to 100.
+---@field tension_level integer The highest interest level a watching actor holds, 0 to 5.
+---@field suspicion_level obm.SuspicionLevel The name of `tension_level`.
+---@field trespassing boolean In a restricted area.
+---@field weapon string The right-hand item's template name, or `""`.
+---@field ammo_mag integer
+---@field ammo_reserve integer
+---@field suit_only boolean False once a disguise was used.
+---@field outfit string The outfit 47 wears (`HitmanTemplate` for his suit).
+---@field money integer
+---@field difficulty integer The profile's difficulty level.
+---@field room string The room 47 is in, or `""`.
+
+---@class obm.Actor
+---@field ref obm.Ref
+---@field name string
+---@field x number
+---@field y number
+---@field z number
+---@field alive boolean
+---@field dead boolean
+---@field sedated boolean
+---@field health number
+---@field role obm.ActorRole
+---@field species obm.Species
+---@field room string The current room's name, or `""`.
+---@field outfit string The outfit worn, `""` for ordinary clothes 47 cannot take.
+---@field weapon string The gun's template, or `""`.
+---@field weapon_class obm.ItemClass|""
+
+---@class obm.MapIcon
+---@field kind obm.MapIconKind
+---@field role obm.MapIconRole
+---@field ref obm.Ref The icon's object, or the person carrying an item the map marks.
+---@field x number
+---@field y number
+---@field z number
+---@field fx number
+---@field fz number
+
+---@class obm.InventoryItem
+---@field ref obm.Ref
+---@field name string
+---@field template string
+---@field type integer The game's item type number.
+---@field class obm.ItemClass
+
+---@class obm.Item: obm.InventoryItem
+---@field x number
+---@field y number
+---@field z number
+---@field is_weapon boolean
+---@field owned boolean
+---@field state integer
+
+---@class obm.ItemTemplate
+---@field ref obm.Ref
+---@field name string
+---@field type integer
+---@field class obm.ItemClass
+---@field is_weapon boolean
+
+---@class obm.Outfit
+---@field ref obm.Ref
+---@field name string
+---@field group integer The disguise group; guards of one group recognise each other.
+---@field quality integer The dress quality, 4 for 47's suit.
+---@field suit boolean True for 47's suit.
+
+---@class obm.NearbyGeom
+---@field name string
+---@field dist number
+---@field x number
+---@field y number
+---@field z number
+
+---@class obm.RaycastHit
+---@field hit true
+---@field x number
+---@field y number
+---@field z number
+---@field nx number
+---@field ny number
+---@field nz number
+---@field dist number
+---@field ref obm.Ref 0 for a prop.
+---@field name string `"prop:<id>"` for a prop.
+---@field is_actor boolean
+
+---@class obm.Door
+---@field ref obm.Ref
+---@field name string
+---@field x number
+---@field y number
+---@field z number
+---@field locked boolean
+---@field open boolean
+---@field openness number Signed swing fraction between -1 and 1.
+
+---@class obm.SecurityCamera
+---@field ref obm.Ref
+---@field name string
+---@field x number
+---@field y number
+---@field z number
+---@field online boolean
+---@field range number
+
+---@class obm.Kill
+---@field cause obm.KillCause
+---@field weapon string The weapon's template name, or `""`.
+---@field weapon_class obm.ItemClass|""
+---@field accident boolean The game counts the death as an accident.
+---@field by_47 boolean 47 caused it (his weapon, or an accident).
+---@field headshot boolean
+---@field disguise string The outfit 47 wore at that moment.
+---@field disguise_suit boolean Whether that outfit was his own suit.
+
+---@class obm.LevelInfo
+---@field id string
+---@field title string
+---@field base_scene string
+---@field briefing string
+---@field mod_id string
+---@field mission string The level's mission file, or `""`.
+
+---@class obm.RatingReason
+---@field name string
+---@field count integer
+
+---@class obm.Rating
+---@field rating string The current rating's name, or `"N/A"`.
+---@field silent_assassin boolean
+---@field suit_lost boolean
+---@field targets_killed integer
+---@field enemies_killed integer
+---@field innocents_killed integer
+---@field police_killed integer
+---@field accident_kills integer
+---@field fiberwire_kills integer
+---@field witnesses integer
+---@field bodies_found integer
+---@field target_bodies_found integer
+---@field sedated_bodies_found integer
+---@field caught_on_tape integer
+---@field cover_blown integer
+---@field alarms integer
+---@field disguises_used integer
+---@field shots_fired integer
+---@field notoriety integer
+---@field reasons obm.RatingReason[] What is costing the rating.
+
+---Values are in the units of the game's `DifficultySettings.xml`.
+---@class obm.DifficultyPatch
+---@field hitman_hp? integer
+---@field guard_hp? integer
+---@field civilian_hp? integer
+---@field target_hp? integer
+---@field accuracy_modifier? number
+---@field rof_multiplier? number
+---@field aim_speed? number
+---@field relaxed_vision_range? number
+---@field alert_vision_range? number
+---@field relaxed_fov? number
+---@field alert_fov? number
+---@field shot_hearing_range? number
+---@field scream_hearing_range? number
+---@field footsteps_behind_range? number
+---@field run_suspicious_range? number
+---@field see_through_disguise_distance? number
+---@field see_through_disguise_speed? number
+---@field stand_down_time? number
+---@field lockpick_time_multiplier? number
+---@field money_multiplier? number
+---@field headshots_against_hitman? boolean
+
+---@class obm.Difficulty
+---@field level integer
+---@field hitman_hp integer
+---@field guard_hp integer
+---@field civilian_hp integer
+---@field target_hp integer
+---@field accuracy_modifier number
+---@field rof_multiplier number
+---@field aim_speed number
+---@field relaxed_vision_range number
+---@field alert_vision_range number
+---@field relaxed_fov number
+---@field alert_fov number
+---@field shot_hearing_range number
+---@field scream_hearing_range number
+---@field footsteps_behind_range number
+---@field run_suspicious_range number
+---@field see_through_disguise_distance number
+---@field see_through_disguise_speed number
+---@field stand_down_time number
+---@field lockpick_time_multiplier number
+---@field money_multiplier number
+---@field headshots_against_hitman boolean
+
+---@class obm.WeaponTemplate
+---@field ref obm.Ref
+---@field name string
+---@field damage number
+---@field impact number
+---@field spread number
+---@field shot_time number
+---@field range number
+
+---@class obm.WeaponPatch
+---@field damage? number Damage multiplier.
+---@field impact? number
+---@field spread? number Precision in degrees.
+---@field shot_time? number Seconds between shots.
+---@field near_range? number
+---@field range? number Far range.
+---@field velocity? number Muzzle velocity.
+
+---@class obm.PatrolPoint
+---@field x number
+---@field y number
+---@field z number
+---@field wait? number Seconds to wait here, default 1.5.
+
+---@class obm.CameraPose
+---@field x number
+---@field y number
+---@field z number
+---@field fx number Forward unit vector.
+---@field fy number
+---@field fz number
+---@field rx number The picture's right as a unit vector.
+---@field ry number
+---@field rz number
+
+---@class obm.CameraOverrideOptions
+---@field horizontal_fov? number Horizontal field of view in degrees, from 5 to 150.
+---@field move_camera? boolean Move the game's own camera too, so rooms and visibility follow it.
+
+---@class obm.HighlightOptions
+---@field through_walls? boolean Draw the outline over geometry.
+---@field outline_only? boolean No tint.
+
+---@class obm.HighlightStyle
+---@field dim? number 0..1, darkens everything that is not highlighted.
+---@field vignette? number 0..1
+---@field pulse? number 0..1, the outline's brightness.
+---@field occluder? obm.Ref A ref, usually 47, whose model hides the outlines behind it.
+
+---@class obm.AtmosphereOptions
+---@field r? number Tint, default 1.
+---@field g? number
+---@field b? number
+---@field brightness? number Offset, default 0.
+---@field contrast? number Default 1.
+---@field saturation? number Default 1.
+---@field bloom? number Extra bloom, default 0.
+---@field noise? number Film grain, default 0.
+
+---@class obm.ModelStats
+---@field registered integer
+---@field overridden integer
+
+---@class obm.Prop
+---@field id string
+---@field glb string
+---@field x number
+---@field y number
+---@field z number
+---@field rx number
+---@field ry number
+---@field rz number
+---@field scale number
+---@field solid boolean
+
+---@class obm.ProjectileHit
+---@field id string
+---@field x number
+---@field y number
+---@field z number
+---@field ref obm.Ref
+---@field name string
+---@field is_actor boolean
+
+---@class obm.ProjectileOptions
+---@field id? string Default `"proj"`.
+---@field glb? string Model; a sphere without one.
+---@field x? number
+---@field y? number
+---@field z? number
+---@field vx? number
+---@field vy? number
+---@field vz? number
+---@field gravity? number Default -680.
+---@field bounce? number Default 0.35, clamped to 0..0.95.
+---@field radius? number Default 14.
+---@field life? number Seconds, default 5.
+---@field color? obm.Rgb Default `0xffaa20`.
+---@field on_hit? fun(hit: obm.ProjectileHit)
+
+---@class obm.ActionOptions
+---@field label? string Default: the action's id.
+---@field x? number
+---@field y? number
+---@field z? number
+---@field geom_ref? obm.Ref An object to follow instead of a fixed position.
+---@field radius? number Default 220.
+---@field key? string Default `"E"`.
+
+---@class obm.BindingInfo
+---@field id string
+---@field label string
+---@field keys string[] The player's current key names.
+---@field pad? string The gamepad button's name.
+
+---@class obm.HudSize
+---@field w number
+---@field h number
+---@field scale number
+
+---@class obm.HudImage
+---@field id integer
+---@field w integer
+---@field h integer
+
+---@class obm.HudIconOptions
+---@field alpha? number
+---@field color? obm.Rgb For `person` and the glyphs `alert`, `trespass`, `health`.
+---@field angle? number For `person` and `hitman`, degrees clockwise from up.
+---@field hollow? boolean For `person`.
+
+---@class obm.Cheats
+---@field god_mode boolean
+---@field invisible boolean
+---@field infinite_ammo boolean
+---@field infinite_clip boolean
+---@field time_multiplier number
+
+---@class obm.CheatsPatch
+---@field god_mode? boolean
+---@field invisible? boolean
+---@field infinite_ammo? boolean
+---@field infinite_clip? boolean
+---@field time_multiplier? number Clamped to 0.2..10.
+
+---@class obm.GhostFrame
+---@field t? number Seconds from the start; frames without `t` are 0.1 s apart.
+---@field x number
+---@field y number
+---@field z number
+
+---@class obm.GhostOptions
+---@field label? string Default: the ghost's id.
+---@field color? obm.Rgb Default `0x38d0ff`.
+---@field loop? boolean Default true.
+---@field armed? boolean Draws the figure holding a gun.
+
+---@class obm.Contract
+---@field id string
+---@field title string
+---@field author string
+---@field scene string
+---@field briefing string
+---@field kill_method string
+---@field disguise string
+---@field suit_only boolean
+---@field targets string[] Up to 4 names.
+
+---@class obm.ContractDraft
+---@field id? string Made from the title when missing.
+---@field title? string Default `"Custom Contract"`.
+---@field author? string Default `"Agent 47"`.
+---@field scene? string Default: the last scene.
+---@field briefing? string
+---@field kill_method? string Default `"Any Method"`.
+---@field disguise? string Default `"Any Disguise"`.
+---@field suit_only? boolean
+---@field targets? string[] Up to 4 names.
+
+---@class obm.SceneScript
+---@field ref obm.Ref
+---@field script string
+---@field geom string The object's name.
+
+---@class obm.ScriptMessage
+---@field target obm.Ref
+---@field script string
+---@field msg string `""` for a script message, whose id is in `msg_id`.
+---@field msg_id integer
+
+---@class obm.ScriptCall
+---@field api string
+---@field script string
+---@field object obm.Ref
+---@field args obm.ScriptValue[] Numbers for float parameters, strings for string parameters, unsigned 32-bit integers for integer and REF parameters, addresses for the rest.
+
+---@class obm.HookApiOptions
+---@field script? string Only calls from scripts with this name.
+
+---@class obm.ScriptSelf
+---@field ref obm.Ref
+---@field script string
+---@field imports (obm.ScriptValue|nil)[] The script's scene properties in order.
+local ScriptSelf = {}
+
+---Pauses the replaced script for that much game time.
+---@param seconds number
+function ScriptSelf:wait(seconds) end
+
+---@class obm.ScriptReplacement
+---@field run? fun(self: obm.ScriptSelf) Runs as a coroutine resumed at every script update.
+---@field on_message? table<string, fun(self: obm.ScriptSelf, msg: string)>
+
+---@class obm.MissionSound
+---@field file? string A WAV, relative to the mission's folder, then to the mod.
+---@field at? string|obm.Ref An object to play it at.
+---@field pos? number[] `{ x, y, z }` to play it at.
+---@field range? number Default 2500.
+---@field volume? number
+---@field loop? boolean
+---@field scene? integer A sound index of the scene's `.SND`, played by the engine.
+
+---@class obm.MissionSend
+---@field to string|obm.Ref
+---@field msg string
+
+---@class obm.MissionContext
+---@field name? string
+---@field index? integer
+---@field killed? integer
+---@field total? integer
+---@field remaining? integer
+---@field ref? obm.Ref
+---@field room? string
+---@field time? number
+---@field bodies? integer
+---@field source? string
+---@field reason? string
+
+---@alias obm.MissionHandler obm.MissionAction|obm.MissionAction[]|fun(mission: obm.Mission, ctx: obm.MissionContext)
+
+---@class obm.MissionAction
+---@field text? string An OSD info line; `{name}`-style fields are filled from the context.
+---@field warning? string An OSD warning line.
+---@field subtitle? string
+---@field seconds? number How long the subtitle shows, default 4.
+---@field sound? string|obm.MissionSound
+---@field objective? integer An objective to complete.
+---@field send? obm.MissionSend|obm.MissionSend[]
+---@field run? fun(mission: obm.Mission, ctx: obm.MissionContext)
+---@field fail? boolean|string Fail the mission, with this locale key if a string.
+---@field complete? boolean Complete the mission.
+
+---@class obm.MissionRoomEvent: obm.MissionAction
+---@field room string
+---@field once? boolean Default true; false repeats every time 47 enters.
+
+---@class obm.MissionTimeEvent: obm.MissionAction
+---@field at number Seconds after the start.
+
+---@class obm.MissionEvents
+---@field start? obm.MissionHandler
+---@field target_killed? obm.MissionHandler
+---@field all_targets_killed? obm.MissionHandler
+---@field actor_killed? obm.MissionHandler
+---@field protected_killed? obm.MissionHandler
+---@field enter_room? obm.MissionRoomEvent[]
+---@field time? obm.MissionTimeEvent[]
+---@field body_found? obm.MissionHandler
+---@field exit? obm.MissionHandler
+---@field complete? obm.MissionHandler
+---@field failed? obm.MissionHandler
+
+---@class obm.MissionTargetDef
+---@field name? string The name `obm.world.actors()` reports.
+---@field actor? string A different name or a scene path.
+---@field objective? integer Default: its position in the list.
+---@field on_killed? obm.MissionHandler
+
+---@class obm.MissionExitDef
+---@field objects? string|string[] The exits, names or paths.
+---@field message? string|string[] What the exits' actions send, default `"M01_ExitPlane"`.
+---@field cutsequence? string The escape sequence to start.
+---@field cutsequence_message? string Default `"CutSequence_StartScene2"`.
+---@field objective? integer Default: the highest target objective + 1.
+---@field show? "always"|"never" Default: shown when the last target dies.
+---@field at? string An object; 47 coming within `radius` of it uses the exit.
+---@field radius? number Default 150.
+
+---@class obm.MissionOptionalDef
+---@field type? "no_bodies_found"|"no_witnesses"|"suit_only"
+---@field check? fun(mission: obm.Mission): boolean
+---@field objective? integer Default: the exit objective + its position.
+
+---@class obm.MissionFailDef
+---@field protect? string[] Actors whose death fails the mission.
+---@field time_limit? number Seconds.
+---@field reason? string A locale key.
+
+---@class obm.MissionDef
+---@field targets (string|obm.MissionTargetDef)[] 1 to 8 targets.
+---@field exit? obm.MissionExitDef|false False completes the mission when the last target dies.
+---@field optional? obm.MissionOptionalDef[]
+---@field fail? obm.MissionFailDef
+---@field on? obm.MissionEvents
+---@field level? string Only act while this custom level is played.
+---@field scene? string Only act in this scene (base name).
+
+---@class obm.MissionTarget
+---@field index integer
+---@field name string
+---@field ref? obm.Ref
+---@field objective integer
+---@field dead boolean
+
+---@class obm.Mission
+---@field def obm.MissionDef
+---@field targets obm.MissionTarget[]
+---@field exits obm.Ref[]
+---@field exit_objective integer
+---@field time number
+---@field escaped boolean
+---@field ended boolean
+local Mission = {}
+
+---@param number integer
+function Mission:complete_objective(number) end
+
+function Mission:complete() end
+
+---@param reason? string
+function Mission:fail(reason) end
+
+function Mission:show_exits() end
+
+---@return integer
+function Mission:remaining() end
+
+---@alias obm.Event
+---| "init"
+---| "shutdown"
+---| "hot_reload"
+---| "scene_loaded"
+---| "scene_unload"
+---| "frame"
+---| "hud_draw"
+---| "ui_draw"
+---| "actor_killed"
+---| "weapon_fired"
+---| "mission_outcome"
+---| "cheat_menu"
+---| "movie_start"
+
+---@class obm
+obm = {}
+
+---Writes `[mod:<id>] text` to the SDL log.
+---@param text string
+function obm.log(text) end
+
+---Writes `[mod:<id>] text` to the SDL log as a warning.
+---@param text string
+function obm.warn(text) end
+
+---Registers a listener; listeners of one event run in the mods' load order.
+---@overload fun(event: "init", fn: fun())
+---@overload fun(event: "shutdown", fn: fun())
+---@overload fun(event: "hot_reload", fn: fun(scene: string))
+---@overload fun(event: "scene_loaded", fn: fun(scene: string))
+---@overload fun(event: "scene_unload", fn: fun(scene: string))
+---@overload fun(event: "frame", fn: fun(dt: number))
+---@overload fun(event: "hud_draw", fn: fun())
+---@overload fun(event: "ui_draw", fn: fun())
+---@overload fun(event: "actor_killed", fn: fun(actor: obm.Actor|obm.Ref, kill: obm.Kill?))
+---@overload fun(event: "weapon_fired", fn: fun(weapon: obm.Ref))
+---@overload fun(event: "mission_outcome", fn: fun(outcome: "complete"|"fail", reason: string))
+---@overload fun(event: "cheat_menu", fn: fun())
+---@overload fun(event: "movie_start", fn: fun(movie: string, is_intro: boolean))
+---@param event obm.Event
+---@param fn function
+function obm.on(event, fn) end
+
+---Reloads all mods at the start of the next frame.
+function obm.reload() end
+
+---Loads `scripts/<name>.lua`, then `<name>.lua`, from the calling mod's package; dots are folders.
+---@param name string
+---@return any
+function require(name) end
+
+---@class obm.scene
+obm.scene = {}
+
+---The scene's base name, such as `"M05_Main"`, or `""`.
+---@return string
+function obm.scene.name() end
+
+---True when a scene is loaded and its name contains `_main` and not `hideout`.
+---@return boolean
+function obm.scene.is_gameplay() end
+
+---Starts loading a scene, such as `"M05/M05_Main"`; a path of 260 bytes or more raises an error.
+---@param path string
+function obm.scene.load(path) end
+
+---True while one of the game's menus is open.
+---@return boolean
+function obm.scene.menu_open() end
+
+---@class obm.gamemode
+obm.gamemode = {}
+
+---The active gamemode's id, or nil for the campaign.
+---@return string?
+function obm.gamemode.active() end
+
+---@class obm.level
+obm.level = {}
+
+---The id of the custom level being played, or nil.
+---@return string?
+function obm.level.active() end
+
+---The custom level being played, or nil.
+---@return obm.LevelInfo?
+function obm.level.info() end
+
+---A JSON file from the mods as a Lua value, or nil.
+---@param path string
+---@return any
+function obm.level.load_json(path) end
+
+---@class obm.config
+obm.config = {}
+
+---The setting's current value (boolean, integer, number or string), or `default` when the mod declares no such setting.
+---@param key string
+---@param default? any
+---@return any
+function obm.config.get(key, default) end
+
+---Stores a setting and saves it; the value's type must match the setting's.
+---@param key string
+---@param value boolean|number|string
+---@return boolean stored
+function obm.config.set(key, value) end
+
+---@class obm.storage
+obm.storage = {}
+
+---The value stored under `key`, or nil.
+---@param key string
+---@return any
+function obm.storage.read(key) end
+
+---Writes `value` as JSON to `mod_saves/<id>/<key>.json`; raises an error above 1 MB, above 131,072 values or
+---with a table of more than 1,024 string keys.
+---@param key string 1 to 63 letters, digits, `_`, `-`, `.`, no `..`.
+---@param value any
+---@return boolean written
+function obm.storage.write(key, value) end
+
+---@class obm.world
+obm.world = {}
+
+---47, or nil without a player.
+---@return obm.Player?
+function obm.world.player() end
+
+---Every actor except 47.
+---@return obm.Actor[]
+function obm.world.actors() end
+
+---The pause map's live icons, as the map shows them on the current difficulty.
+---@return obm.MapIcon[]
+function obm.world.map_icons() end
+
+---@param ref obm.Ref
+---@return obm.Actor?
+function obm.world.actor(ref) end
+
+---Changes an actor's role (`enemy` means `guard`); the map icon and target table follow.
+---@param ref obm.Ref
+---@param role obm.ActorRole|"enemy"
+---@return boolean
+function obm.world.set_actor_role(ref, role) end
+
+---Sets an actor's hitpoints.
+---@param ref obm.Ref
+---@param hp number
+---@return boolean
+function obm.world.set_actor_hp(ref, hp) end
+
+---Every item outside containers.
+---@return obm.Item[]
+function obm.world.items() end
+
+---Every item template the scene loads.
+---@return obm.ItemTemplate[]
+function obm.world.item_templates() end
+
+---Places a new item as if placed in the level; nil when the scene has no such template.
+---@param template string
+---@param x number
+---@param y number
+---@param z number
+---@param yaw? number Degrees, default 0.
+---@return obm.Ref?
+function obm.world.spawn_item(template, x, y, z, yaw) end
+
+---Every outfit the scene defines, 47's suit included.
+---@return obm.Outfit[]
+function obm.world.outfits() end
+
+---Gives the person a gun of that template.
+---@param ref obm.Ref
+---@param template string
+---@return boolean
+function obm.world.set_actor_weapon(ref, template) end
+
+---Swaps the positions of two items no one carries.
+---@param ref_a obm.Ref
+---@param ref_b obm.Ref
+---@return boolean
+function obm.world.swap_items(ref_a, ref_b) end
+
+---The object with exactly that name, or at that scene path (`"ROOT\Level\Exit"`); nil when there is none.
+---@param name_or_path string
+---@return obm.Ref?
+function obm.world.ref(name_or_path) end
+
+---The first object whose name contains `pattern`; 0 when it has no game object, nil when none matches.
+---@param pattern string
+---@return obm.Ref?
+function obm.world.find_geom(pattern) end
+
+---The lights attached to a mesh or the geometry affected by a scene light.
+---@param ref obm.Ref
+---@return {ref: obm.Ref, name: string}[]?
+function obm.world.light_links(ref) end
+
+---Up to 64 named objects with a mesh within `max_dist` of 47.
+---@param max_dist? number Default 1500.
+---@return obm.NearbyGeom[]
+function obm.world.nearby_geoms(max_dist) end
+
+---The object's position, or nothing for an unknown ref: test `x`.
+---@param ref obm.Ref
+---@return number? x
+---@return number y
+---@return number z
+function obm.world.get_pos(ref) end
+
+---Moves an object; actors and 47 keep their path-following state.
+---@param ref obm.Ref
+---@param x number
+---@param y number
+---@param z number
+---@return boolean
+function obm.world.set_pos(ref, x, y, z) end
+
+---An explosion; returns the number of actors hit.
+---@param x number
+---@param y number
+---@param z number
+---@param radius? number Default 450.
+---@param damage? number Default 120.
+---@param force? number Default 35.
+---@return integer
+function obm.world.explode(x, y, z, radius, damage, force) end
+
+---Sends `Investigate` to living actors within `radius`; returns how many.
+---@param x number
+---@param y number
+---@param z number
+---@param radius? number Default 800.
+---@return integer
+function obm.world.distract(x, y, z, radius) end
+
+---The nearest hit against sight collision, actors and props, or nil.
+---@param x1 number
+---@param y1 number
+---@param z1 number
+---@param x2 number
+---@param y2 number
+---@param z2 number
+---@return obm.RaycastHit?
+function obm.world.raycast(x1, y1, z1, x2, y2, z2) end
+
+---@return obm.Door[]
+function obm.world.doors() end
+
+---@param ref obm.Ref
+---@return obm.Door?
+function obm.world.door(ref) end
+
+---@param ref obm.Ref
+---@param action obm.DoorAction
+---@param operator? obm.Ref Actor reference for the opening direction. Defaults to the player.
+---@return boolean
+function obm.world.set_door(ref, action, operator) end
+
+---Security cameras.
+---@return obm.SecurityCamera[]
+function obm.world.cameras() end
+
+---@param ref obm.Ref
+---@param disabled boolean
+---@return boolean
+function obm.world.set_camera_disabled(ref, disabled) end
+
+---Sends `FireAlarmOn` or `FireAlarmOff` to objects named `*alarm*` or `*siren*`; returns how many.
+---@param on boolean
+---@return integer
+function obm.world.trigger_alarm(on) end
+
+---@class obm.player
+obm.player = {}
+
+---The same as `obm.world.player()`.
+---@return obm.Player?
+function obm.player.get() end
+
+---47's hitpoints, or 0 without a player.
+---@return number
+function obm.player.get_health() end
+
+---@param hp number
+---@return boolean
+function obm.player.set_health(hp) end
+
+---Heals like the game's medkits.
+---@param amount? number Default 100.
+---@return boolean
+function obm.player.heal(amount) end
+
+---Adds money; returns the new balance (0 without a profile).
+---@param delta integer
+---@return integer
+function obm.player.give_money(delta) end
+
+---Queues an item by exact template name; it is added a moment later if the scene loads that template.
+---@param template string
+---@return boolean queued
+function obm.player.give_item(template) end
+
+---The items 47 carries.
+---@return obm.InventoryItem[]
+function obm.player.inventory() end
+
+---@param ref obm.Ref
+---@return boolean
+function obm.player.remove_item(ref) end
+
+---The outfit 47 wears, or nil.
+---@return obm.Outfit?
+function obm.player.outfit() end
+
+---47's facing as a unit vector, or nil without a player: test `fx`.
+---@return number? fx
+---@return number fy
+---@return number fz
+function obm.player.get_forward() end
+
+---Dresses 47 at once: an outfit's ref or name, or a person's ref for the outfit they wear.
+---@param ref_or_name obm.Ref|string
+---@return boolean
+function obm.player.set_disguise(ref_or_name) end
+
+---Gives 47 the mission's default weapons.
+---@return boolean
+function obm.player.give_default_weapons() end
+
+---The living person under the crosshair while 47 aims, or nil.
+---@return obm.Ref?
+function obm.player.aim_target() end
+
+---@class obm.mission
+obm.mission = {}
+
+---While on, the stock mission completion and failure are suppressed; reset at every scene unload.
+---@param on boolean
+function obm.mission.set_custom_rules(on) end
+
+---Completes the mission, even with custom rules on.
+function obm.mission.complete() end
+
+---Completes every open objective and then the mission.
+---@return boolean
+function obm.mission.complete_all() end
+
+---Fails the mission, even with custom rules on.
+---@param reason? string Default `"Mission Failed"`.
+function obm.mission.fail(reason) end
+
+---Seconds since `scene_loaded`.
+---@return number
+function obm.mission.level_time() end
+
+---@param index integer
+---@param text string
+function obm.mission.set_objective_text(index, text) end
+
+---@param index integer
+---@param tick? boolean Default true.
+function obm.mission.complete_objective(index, tick) end
+
+---@param text string
+---@param exclusive? boolean Default false.
+function obm.mission.show_info(text, exclusive) end
+
+---@param text string
+---@param exclusive? boolean Default false.
+function obm.mission.show_warning(text, exclusive) end
+
+---A mission from a table of targets, exits, objectives and events.
+---@param def obm.MissionDef
+---@return obm.Mission
+function obm.mission.define(def) end
+
+---The ref of an actor by the name `obm.world.actors()` gives it, or nil.
+---@param name string|obm.Ref
+---@return obm.Ref?
+function obm.mission.actor(name) end
+
+---The ref of an object by name or scene path, or nil.
+---@param name string|obm.Ref
+---@return obm.Ref?
+function obm.mission.object(name) end
+
+---The folder of the running level's mission file, or `""`.
+---@return string
+function obm.mission.dir() end
+
+---Plays a WAV (relative to the mission's folder, then the mod) or a scene sound.
+---@param sound string|obm.MissionSound
+---@return boolean|integer|nil
+function obm.mission.play(sound) end
+
+---Shows text on the OSD or as a subtitle.
+---@param text any
+---@param kind? obm.TextKind Default `"info"`.
+---@param seconds? number For a subtitle, default 4.
+function obm.mission.say(text, kind, seconds) end
+
+---@class obm.rating
+obm.rating = {}
+
+---The live rating, or nil outside a mission.
+---@return obm.Rating?
+function obm.rating.live() end
+
+---The built-in rating mod's settings.
+---@return boolean show
+---@return boolean details
+function obm.rating.display() end
+
+---@class obm.difficulty
+obm.difficulty = {}
+
+---The difficulty settings in effect, or nil without a profile.
+---@return obm.Difficulty?
+function obm.difficulty.get() end
+
+---Overrides the fields present in `patch`; one set shared by all mods.
+---@param patch obm.DifficultyPatch
+function obm.difficulty.set(patch) end
+
+---Removes all overrides, other mods' included.
+function obm.difficulty.reset() end
+
+---@class obm.weapons
+obm.weapons = {}
+
+---The weapon templates in the scene.
+---@return obm.WeaponTemplate[]
+function obm.weapons.list() end
+
+---Patches a template: a template ref, a weapon item ref, or part of a template name.
+---@param ref_or_name obm.Ref|string
+---@param patch obm.WeaponPatch
+---@return boolean
+function obm.weapons.set_stats(ref_or_name, patch) end
+
+---@class obm.ai
+obm.ai = {}
+
+---The same as `obm.world.set_pos`.
+---@param ref obm.Ref
+---@param x number
+---@param y number
+---@param z number
+---@return boolean
+function obm.ai.teleport(ref, x, y, z) end
+
+---Moves the actor straight between 2 to 12 points and loops; no path finding.
+---@param ref obm.Ref
+---@param points obm.PatrolPoint[]
+---@param speed? number Default 140.
+---@return boolean
+function obm.ai.set_patrol(ref, points, speed) end
+
+---@param ref obm.Ref
+function obm.ai.clear_patrol(ref) end
+
+---Marks an actor as an enforcer, with the port's suspicion meter above its head.
+---@param ref obm.Ref
+---@param on boolean
+function obm.ai.set_enforcer(ref, on) end
+
+---@param ref obm.Ref
+---@return boolean
+function obm.ai.is_enforcer(ref) end
+
+---Marks an actor as an ally that follows 47.
+---@param ref obm.Ref
+---@param on boolean
+function obm.ai.make_ally(ref, on) end
+
+---@param ref obm.Ref
+---@return boolean
+function obm.ai.is_ally(ref) end
+
+---Sets the enforcer meter, clamped to 0..1.
+---@param ref obm.Ref
+---@param value number
+function obm.ai.set_suspicion(ref, value) end
+
+---The enforcer meter, 0 for an untagged actor.
+---@param ref obm.Ref
+---@return number
+function obm.ai.get_suspicion(ref) end
+
+---The object's facing, or nil for an unknown ref: test `fx`.
+---@param ref obm.Ref
+---@return number? fx
+---@return number fy
+---@return number fz
+function obm.ai.get_forward(ref) end
+
+---@class obm.dialogue
+obm.dialogue = {}
+
+---Shows `SPEAKER:  text` as a subtitle bar and plays `wav_path` if given.
+---@param speaker string
+---@param text string
+---@param wav_path? string Default `""`.
+---@param duration? number Seconds, default 4.5.
+function obm.dialogue.say(speaker, text, wav_path, duration) end
+
+---@class obm.time
+obm.time = {}
+
+---Sets this mod's game time scale, clamped to 0.02..4; the game runs at every mod's product.
+---@param scale number
+---@param follow_pitch? boolean Default true.
+function obm.time.set_scale(scale, follow_pitch) end
+
+---The scale in effect, every mod's together.
+---@return number
+function obm.time.get_scale() end
+
+---Pauses the game and its sound without the pause menu, or releases this pause.
+---@param on boolean
+function obm.time.pause(on) end
+
+---@return boolean
+function obm.time.is_paused() end
+
+---Real seconds since the last frame, at most 0.25.
+---@return number
+function obm.time.real_dt() end
+
+---Real seconds since the port started.
+---@return number
+function obm.time.now() end
+
+---@class obm.physics
+obm.physics = {}
+
+---Kills an actor, credited to 47, and throws it along `(fx, fy, fz)`.
+---@param ref obm.Ref
+---@param fx? number Default 0.
+---@param fy? number Default 1.
+---@param fz? number Default 0.
+---@param force? number Default 25.
+---@return boolean
+function obm.physics.ragdoll(ref, fx, fy, fz, force) end
+
+---@class obm.camera
+obm.camera = {}
+
+---Scales the field of view, clamped to 0.5..1.75.
+---@param scale number
+function obm.camera.set_fov(scale) end
+
+---@param intensity number
+---@param duration? number Default 0.35.
+function obm.camera.shake(intensity, duration) end
+
+---The camera of the last frame drawn, or nil before the first.
+---@return obm.CameraPose?
+function obm.camera.get_pose() end
+
+---Puts the camera at `(px, py, pz)` looking at `(tx, ty, tz)` until cleared.
+---@param px number
+---@param py number
+---@param pz number
+---@param tx number
+---@param ty number
+---@param tz number
+---@param fov_scale? number Default 1.
+---@param opts? obm.CameraOverrideOptions
+function obm.camera.set_override(px, py, pz, tx, ty, tz, fov_scale, opts) end
+
+---Gives the camera back to the game.
+function obm.camera.clear_override() end
+
+---@class obm.lights
+obm.lights = {}
+
+---Multiplies the world lighting by `(r, g, b)`.
+---@param r number
+---@param g number
+---@param b number
+function obm.lights.set_global(r, g, b) end
+
+---@param on boolean
+function obm.lights.set_blackout(on) end
+
+---A glow at the centre of the screen, drawn only during a blackout.
+---@param on boolean
+---@param intensity? number Default 0.85.
+function obm.lights.set_flashlight(on, intensity) end
+
+---Places or updates a point light.
+---@param id string
+---@param x number
+---@param y number
+---@param z number
+---@param r? number Default 1.0.
+---@param g? number Default 0.92.
+---@param b? number Default 0.75.
+---@param radius? number Default 650, at least 20.
+---@param intensity? number Default 2.2.
+---@param surface? boolean Light each pixel of static geometry and hide the source marker.
+---@return boolean
+function obm.lights.add_point(id, x, y, z, r, g, b, radius, intensity, surface) end
+
+---Places or updates a spot light along `(dx, dy, dz)`.
+---@param id string
+---@param x number
+---@param y number
+---@param z number
+---@param dx number
+---@param dy number
+---@param dz number
+---@param r? number Default 1.0.
+---@param g? number Default 0.95.
+---@param b? number Default 0.85.
+---@param radius? number Default 1100, at least 40.
+---@param angle? number Half-angle in degrees, default 32, clamped to 5..85.
+---@param intensity? number Default 3.0.
+---@param surface? boolean Light each pixel of static geometry and hide the source marker.
+---@return boolean
+function obm.lights.add_spot(id, x, y, z, dx, dy, dz, r, g, b, radius, angle, intensity, surface) end
+
+---@param id string
+function obm.lights.remove(id) end
+
+---Removes all dynamic lights.
+function obm.lights.clear() end
+
+---Ends the tint, blackout and flashlight; dynamic lights stay.
+function obm.lights.reset() end
+
+---@class obm.fx
+obm.fx = {}
+
+---Outlines and tints a character this frame; call it from `frame` every frame.
+---@param ref obm.Ref
+---@param rgb? obm.Rgb Default `0xffffff`.
+---@param opts? obm.HighlightOptions
+---@return boolean
+function obm.fx.highlight(ref, rgb, opts) end
+
+---The highlight style for this frame.
+---@param opts obm.HighlightStyle
+function obm.fx.set_highlight_style(opts) end
+
+---Screen-space particles; any other kind stops them.
+---@param kind obm.Weather|string
+---@param intensity? number Default 1.0, clamped to 0..2.
+function obm.fx.set_weather(kind, intensity) end
+
+---@class obm.atmosphere
+obm.atmosphere = {}
+
+---A colour grade; each field is kept from the last call.
+---@param opts obm.AtmosphereOptions
+function obm.atmosphere.set(opts) end
+
+---Ends the grade.
+function obm.atmosphere.reset() end
+
+---@class obm.shader
+obm.shader = {}
+
+---A built-in post-process shader; any other name ends the shader.
+---@param name obm.ShaderPreset|string
+---@param params? number[] Up to 4 numbers.
+function obm.shader.set_preset(name, params) end
+
+---A fragment shader from the mods: SPIR-V on Vulkan, MSL on Metal (entry point `PSMain`).
+---@param spv_path? string
+---@param msl_path? string
+---@param params? number[] Up to 4 numbers.
+function obm.shader.load_custom(spv_path, msl_path, params) end
+
+---Ends the preset or custom shader.
+function obm.shader.clear() end
+
+---@class obm.audio
+obm.audio = {}
+
+---@param wav_path string
+---@param volume? number Default 0.85.
+---@param loop? boolean Default false.
+---@param emitter? string Scene-local voice name, up to 63 bytes.
+---@return boolean started
+function obm.audio.play(wav_path, volume, loop, emitter) end
+
+---Panned and attenuated against the listener; silent beyond `range`.
+---@param wav_path string
+---@param x number
+---@param y number
+---@param z number
+---@param range? number Default 1200.
+---@param volume? number Default 1.0.
+---@param loop? boolean Default false.
+---@param emitter? string Scene-local voice name, up to 63 bytes.
+---@return boolean started
+function obm.audio.play_3d(wav_path, x, y, z, range, volume, loop, emitter) end
+
+---@param emitter string
+---@param volume number
+---@param fade_seconds? number
+---@return boolean
+function obm.audio.emitter_gain(emitter, volume, fade_seconds) end
+
+---@param emitter string
+---@param fade_seconds? number
+---@return boolean
+function obm.audio.stop_emitter(emitter, fade_seconds) end
+
+---Pitch of game and mod audio, clamped to 0.25..2.5; it stops following the time scale.
+---@param scale? number Default 1.
+function obm.audio.set_pitch(scale) end
+
+---Starts a looping layer, or with `wav_path` `""` fades an existing layer to `volume`.
+---@param name string
+---@param wav_path? string Default `""`.
+---@param volume? number Default 1.0.
+---@param fade? number Seconds, default 1.5.
+---@return boolean
+function obm.audio.set_music_layer(name, wav_path, volume, fade) end
+
+---Stops all mod voices and layers and resets the pitch.
+function obm.audio.stop_all() end
+
+---@class obm.models
+obm.models = {}
+
+---Draws the meshes of the object `ref`, or of every object whose name contains `pattern`, with a `.glb`; returns how many.
+---@param ref_or_pattern obm.Ref|string
+---@param glb_path string
+---@return integer
+function obm.models.replace(ref_or_pattern, glb_path) end
+
+---Ends all replacements.
+function obm.models.clear() end
+
+---@return obm.ModelStats
+function obm.models.stats() end
+
+---@class obm.props
+obm.props = {}
+
+---Places a prop, or updates an existing `id`; rotations in degrees.
+---@param id string
+---@param glb_path string
+---@param x number
+---@param y number
+---@param z number
+---@param rx? number Default 0.
+---@param ry? number Default 0.
+---@param rz? number Default 0.
+---@param scale? number Default 1.
+---@param solid? boolean Default true.
+---@return boolean
+function obm.props.spawn(id, glb_path, x, y, z, rx, ry, rz, scale, solid) end
+
+---Moves an existing prop; omitted values take the defaults, not the old ones.
+---@param id string
+---@param x number
+---@param y number
+---@param z number
+---@param rx? number Default 0.
+---@param ry? number Default 0.
+---@param rz? number Default 0.
+---@param scale? number Default 1.
+---@param solid? boolean Default true.
+---@return boolean
+function obm.props.set_transform(id, x, y, z, rx, ry, rz, scale, solid) end
+
+---@param id string
+---@return boolean removed
+function obm.props.remove(id) end
+
+---Every prop in the scene: all mods' props, and projectiles drawn with a model.
+---@return obm.Prop[]
+function obm.props.list() end
+
+---@class obm.draw3d
+obm.draw3d = {}
+
+---Draws a line this frame; with `xray`, over geometry.
+---@param x1 number
+---@param y1 number
+---@param z1 number
+---@param x2 number
+---@param y2 number
+---@param z2 number
+---@param rgb? obm.Rgb Default `0xff3030`.
+---@param alpha? number Default 1.0.
+---@param xray? boolean Default false.
+function obm.draw3d.line(x1, y1, z1, x2, y2, z2, rgb, alpha, xray) end
+
+---A box with half-extents `hx, hy, hz`.
+---@param cx number
+---@param cy number
+---@param cz number
+---@param hx number
+---@param hy number
+---@param hz number
+---@param rgb? obm.Rgb Default `0x38d0ff`.
+---@param alpha? number Default 0.75.
+---@param xray? boolean Default false.
+function obm.draw3d.box(cx, cy, cz, hx, hy, hz, rgb, alpha, xray) end
+
+---@param cx number
+---@param cy number
+---@param cz number
+---@param radius number
+---@param rgb? obm.Rgb Default `0xffaa20`.
+---@param alpha? number Default 0.85.
+---@param xray? boolean Default false.
+function obm.draw3d.sphere(cx, cy, cz, radius, rgb, alpha, xray) end
+
+---A flat fan on the ground plane along the horizontal part of `(dx, dy, dz)`.
+---@param x number
+---@param y number
+---@param z number
+---@param dx number
+---@param dy number
+---@param dz number
+---@param length number
+---@param half_angle? number Degrees, default 35.
+---@param rgb? obm.Rgb Default `0x38e070`.
+---@param alpha? number Default 0.55.
+---@param xray? boolean Default false.
+function obm.draw3d.cone(x, y, z, dx, dy, dz, length, half_angle, rgb, alpha, xray) end
+
+---A horizontal ring.
+---@param cx number
+---@param cy number
+---@param cz number
+---@param radius number
+---@param rgb? obm.Rgb Default `0x38d0ff`.
+---@param alpha? number Default 0.9.
+---@param xray? boolean Default false.
+function obm.draw3d.circle(cx, cy, cz, radius, rgb, alpha, xray) end
+
+---A simple 175-unit figure.
+---@param x number
+---@param y number
+---@param z number
+---@param yaw? number Radians, default 0.
+---@param stride? number The walk phase, default 0.
+---@param suit_rgb? obm.Rgb Default `0x1c1e24`.
+---@param tie_rgb? obm.Rgb Default `0xc81822`.
+---@param gun? boolean Default false.
+function obm.draw3d.avatar(x, y, z, yaw, stride, suit_rgb, tie_rgb, gun) end
+
+---@class obm.projectiles
+obm.projectiles = {}
+
+---@param opts obm.ProjectileOptions
+---@return boolean spawned
+function obm.projectiles.spawn(opts) end
+
+---Removes all projectiles.
+function obm.projectiles.clear() end
+
+---@class obm.actions
+obm.actions = {}
+
+---Shows `[KEY]  LABEL` near the action and calls `fn(id)` when the key is pressed; the same id replaces it.
+---@param id string
+---@param opts obm.ActionOptions
+---@param fn fun(id: string)
+---@return boolean registered
+function obm.actions.register(id, opts, fn) end
+
+---@param id string
+function obm.actions.unregister(id) end
+
+---Removes all actions.
+function obm.actions.clear() end
+
+---@class obm.input
+obm.input = {}
+
+---True while the key is held; key names are SDL scancode names (`"F7"`, `"Left Shift"`).
+---@param key string
+---@return boolean
+function obm.input.is_down(key) end
+
+---True during the frame the key went down.
+---@param key string
+---@return boolean
+function obm.input.just_pressed(key) end
+
+---True while any key or the button of the binding is held.
+---@param id string
+---@param mod_id? string Another mod's binding.
+---@return boolean
+function obm.input.binding_down(id, mod_id) end
+
+---True during the frame the binding went down.
+---@param id string
+---@param mod_id? string
+---@return boolean
+function obm.input.binding_pressed(id, mod_id) end
+
+---True during the frame the binding came up.
+---@param id string
+---@param mod_id? string
+---@return boolean
+function obm.input.binding_released(id, mod_id) end
+
+---The binding with the player's current keys and button, or nil.
+---@param id string
+---@param mod_id? string
+---@return obm.BindingInfo?
+function obm.input.binding_info(id, mod_id) end
+
+---The mouse movement this frame, 0 while the debug overlay or mod UI takes the mouse.
+---@return number dx
+---@return number dy
+function obm.input.mouse_delta() end
+
+---@return boolean
+function obm.input.pad_connected() end
+
+---The axis: -1..1 for the sticks (with the dead zone), 0..1 for the triggers; 0 without a gamepad.
+---@param name obm.PadAxis
+---@return number
+function obm.input.pad_axis(name) end
+
+---True while an SDL gamepad button (`"a"`, `"leftshoulder"`) is held.
+---@param button string
+---@return boolean
+function obm.input.pad_down(button) end
+
+---True during the frame the gamepad button went down.
+---@param button string
+---@return boolean
+function obm.input.pad_pressed(button) end
+
+---Scales 47's look and aim speed, 0..4; each mod has its own and they multiply.
+---@param scale number
+function obm.input.set_look_scale(scale) end
+
+---@class obm.hud
+obm.hud = {}
+
+---The game picture's size in HUD pixels.
+---@return obm.HudSize
+function obm.hud.size() end
+
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@param rgb obm.Rgb
+---@param alpha? number Default 1.
+function obm.hud.rect(x, y, w, h, rgb, alpha) end
+
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@param rgb obm.Rgb
+---@param alpha? number Default 1.
+---@param thickness? number Default 1.5.
+function obm.hud.rect_outline(x, y, w, h, rgb, alpha, thickness) end
+
+---The game's dark band with red rules.
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@param alpha? number Default 1.
+function obm.hud.band(x, y, w, h, alpha) end
+
+---Text in the condensed or body HUD font.
+---@param x number
+---@param y number
+---@param size number Pixels.
+---@param rgb obm.Rgb
+---@param alpha number
+---@param text string
+---@param condensed? boolean Default true.
+---@param shadow? boolean Default true.
+function obm.hud.text(x, y, size, rgb, alpha, text, condensed, shadow) end
+
+---The text's size in pixels; works anywhere.
+---@param size number
+---@param text string
+---@param condensed? boolean Default true.
+---@return number w
+---@return number h
+function obm.hud.text_size(size, text, condensed) end
+
+---@param x1 number
+---@param y1 number
+---@param x2 number
+---@param y2 number
+---@param rgb obm.Rgb
+---@param alpha? number Default 1.
+---@param thickness? number Default 1.5.
+function obm.hud.line(x1, y1, x2, y2, rgb, alpha, thickness) end
+
+---@param cx number
+---@param cy number
+---@param radius number
+---@param rgb obm.Rgb
+---@param alpha? number Default 1.
+---@param filled? boolean Default true.
+---@param thickness? number Default 1.5.
+---@param segments? integer Default 0: the renderer chooses from the radius.
+function obm.hud.circle(cx, cy, radius, rgb, alpha, filled, thickness, segments) end
+
+---A stroked arc; angles in degrees, 0 to the right, growing clockwise.
+---@param cx number
+---@param cy number
+---@param radius number
+---@param from number
+---@param to number
+---@param rgb obm.Rgb
+---@param alpha? number Default 1.
+---@param thickness? number Default 1.5.
+---@param segments? integer Default 32.
+function obm.hud.arc(cx, cy, radius, from, to, rgb, alpha, thickness, segments) end
+
+---3 to 64 points; filled needs a convex polygon.
+---@param points number[] `{ x1, y1, x2, y2, ... }`
+---@param rgb obm.Rgb
+---@param alpha? number Default 1.
+---@param filled? boolean Default true.
+---@param thickness? number Default 1.5.
+function obm.hud.polygon(points, rgb, alpha, filled, thickness) end
+
+---A rectangle whose opacity runs from left to right.
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@param rgb obm.Rgb
+---@param left_alpha number
+---@param right_alpha number
+function obm.hud.gradient_rect(x, y, w, h, rgb, left_alpha, right_alpha) end
+
+---One of the port's HUD icons centred on `x, y`.
+---@param name obm.HudIcon
+---@param x number
+---@param y number
+---@param size number Half-size.
+---@param options? obm.HudIconOptions
+function obm.hud.icon(name, x, y, size, options) end
+
+---A bar filled to `frac` (0..1).
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@param frac number
+---@param fg? obm.Rgb Default `0xc81822`.
+---@param bg? obm.Rgb Default `0x18181b`.
+---@param alpha? number Default 0.9.
+function obm.hud.progress_bar(x, y, w, h, frac, fg, bg, alpha) end
+
+---Loads a PNG; the same path returns the same image. Works anywhere.
+---@param png_path string
+---@return obm.HudImage?
+function obm.hud.load_image(png_path) end
+
+---Draws a loaded image.
+---@param id integer
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@param alpha? number Default 1.
+function obm.hud.image(id, x, y, w, h, alpha) end
+
+---The game's target icon.
+---@param x number
+---@param y number
+---@param size number
+---@param alpha? number Default 1.
+function obm.hud.icon_target(x, y, size, alpha) end
+
+---The screen point of a world point: `sx, sy, true` on screen, `nil, nil, false` otherwise; test `on_screen`. Works anywhere.
+---@param x number
+---@param y number
+---@param z number
+---@return number sx
+---@return number sy
+---@return boolean on_screen
+function obm.hud.world_to_screen(x, y, z) end
+
+---A point of the game's 512 x 448 logical screen in HUD pixels. Works anywhere.
+---@param x number
+---@param y number
+---@return number sx
+---@return number sy
+function obm.hud.logical_to_screen(x, y) end
+
+---How far, in logical pixels, the corner HUD elements move out with widescreen anchoring.
+---@return number
+function obm.hud.edge_shift() end
+
+---True while the game draws its own HUD.
+---@return boolean
+function obm.hud.game_hud_shown() end
+
+---True when the port runs with `OPENBLOOD_HUD_PREVIEW=1`.
+---@return boolean
+function obm.hud.preview() end
+
+---Hides or shows a stock HUD element.
+---@param element obm.HudElement
+---@param visible boolean
+function obm.hud.set_vanilla_visible(element, visible) end
+
+---False when a mod has hidden the element.
+---@param element obm.HudElement
+---@return boolean
+function obm.hud.vanilla_visible(element) end
+
+---The game's whole on-screen display, as the cheat menu's Show OSD switches it.
+---@param on boolean
+function obm.hud.set_osd_visible(on) end
+
+---@return boolean
+function obm.hud.osd_visible() end
+
+---@class obm.ui
+obm.ui = {}
+
+---Shows or hides the mod UI (one switch for all mods).
+---@param on boolean
+function obm.ui.set_visible(on) end
+
+---@return boolean
+function obm.ui.is_visible() end
+
+---True when the window is open and not collapsed; call `end_window` whatever it returns.
+---@param title string
+---@param x? number Default 32.
+---@param y? number Default 32.
+---@param w? number Default 380.
+---@param h? number Default 420.
+---@return boolean
+function obm.ui.begin_window(title, x, y, w, h) end
+
+function obm.ui.end_window() end
+
+---@param text string
+function obm.ui.text(text) end
+
+function obm.ui.separator() end
+
+---@param text string
+function obm.ui.text_disabled(text) end
+
+---@param text string
+function obm.ui.text_wrapped(text) end
+
+---Puts the next widget on the same line.
+---@param offset? number Pixels from the window's left edge when not 0, default 0.
+---@param spacing? number Default -1.
+function obm.ui.same_line(offset, spacing) end
+
+---True the frame it is clicked.
+---@param label string
+---@return boolean
+function obm.ui.button(label) end
+
+---True the frame it is clicked.
+---@param label string
+---@return boolean
+function obm.ui.small_button(label) end
+
+---@param label string
+---@param value boolean
+---@return boolean new_value
+---@return boolean changed
+function obm.ui.checkbox(label, value) end
+
+---@param label string
+---@param value number
+---@param min number
+---@param max number
+---@param format? string Default `"%.3f"`; one float conversion (f, e or g), anything else is replaced by the default.
+---@return number new_value
+---@return boolean changed
+function obm.ui.slider_float(label, value, min, max, format) end
+
+---@param label string
+---@param value integer
+---@param min integer
+---@param max integer
+---@return integer new_value
+---@return boolean changed
+function obm.ui.slider_int(label, value, min, max) end
+
+---@param label string
+---@param index integer 1-based.
+---@param items string[]
+---@return integer new_index
+---@return boolean changed
+function obm.ui.combo(label, index, items) end
+
+---@param pixels number
+function obm.ui.set_next_item_width(pixels) end
+
+---True while the section is expanded.
+---@param label string
+---@param open? boolean The first state, default false.
+---@return boolean
+function obm.ui.collapsing_header(label, open) end
+
+---@param id string
+function obm.ui.open_popup(id) end
+
+---True while the popup is open; draw it before `end_popup`.
+---@param id string
+---@return boolean
+function obm.ui.begin_popup(id) end
+
+function obm.ui.end_popup() end
+
+function obm.ui.close_popup() end
+
+---Greys out and blocks the widgets until `end_disabled`.
+---@param disabled? boolean Default true.
+function obm.ui.begin_disabled(disabled) end
+
+function obm.ui.end_disabled() end
+
+---A text field.
+---@param label string
+---@param text? string
+---@param max_length? integer Default 63.
+---@return string new_text
+---@return boolean changed
+function obm.ui.input_text(label, text, max_length) end
+
+---True when the text is on the system clipboard.
+---@param text string
+---@return boolean
+function obm.ui.copy_to_clipboard(text) end
+
+---@class obm.debug
+obm.debug = {}
+
+---Adds a tab to the F1 debug overlay, drawn by `fn` each frame it is shown.
+---@param title string
+---@param fn fun()
+function obm.debug.add_tab(title, fn) end
+
+---Opens the overlay, on the mod tab named `title` if given.
+---@param title? string
+function obm.debug.open(title) end
+
+function obm.debug.close() end
+
+---@return boolean
+function obm.debug.is_open() end
+
+---@class obm.cheats
+obm.cheats = {}
+
+---The engine's cheat switches.
+---@return obm.Cheats
+function obm.cheats.get() end
+
+---Sets the fields present in `patch`; they stay until changed.
+---@param patch obm.CheatsPatch
+function obm.cheats.set(patch) end
+
+---@class obm.save
+obm.save = {}
+
+---True in a mission where the pause menu would allow a save.
+---@return boolean
+function obm.save.can_quick_save() end
+
+---Saves to the quick save slot at the start of the next frame.
+---@return boolean allowed
+function obm.save.quick_save() end
+
+---Loads the quick save slot at the start of the next frame.
+---@return boolean allowed
+function obm.save.quick_load() end
+
+---@class obm.movies
+obm.movies = {}
+
+---@return boolean
+function obm.movies.playing() end
+
+---Skips the logo movies before the main menu, plays them, or with nil follows the launcher's setting.
+---@param on boolean?
+function obm.movies.skip_intros(on) end
+
+---In a `movie_start` listener, skips that movie.
+---@return boolean
+function obm.movies.skip() end
+
+---@class obm.ghost
+obm.ghost = {}
+
+---Starts recording 47's position every 0.1 s, up to 3,600 frames.
+function obm.ghost.start_record() end
+
+---Stops recording and returns the frames.
+---@return obm.GhostFrame[]
+function obm.ghost.stop_record() end
+
+---Plays frames as a figure with a name plate.
+---@param id string
+---@param frames obm.GhostFrame[]
+---@param opts? obm.GhostOptions
+---@return boolean
+function obm.ghost.play(id, frames, opts) end
+
+---Places a figure; its facing and walk follow its movement between calls.
+---@param id string
+---@param x number
+---@param y number
+---@param z number
+---@param label? string Default: the id.
+---@param rgb? obm.Rgb Default `0x38d0ff`.
+---@param armed? boolean Default false.
+---@return boolean
+function obm.ghost.set_pose(id, x, y, z, label, rgb, armed) end
+
+---@param id string
+function obm.ghost.remove(id) end
+
+---@class obm.net
+obm.net = {}
+
+---True when the player allowed mod networking.
+---@return boolean
+function obm.net.allowed() end
+
+---Binds this mod's UDP socket to `port` on all interfaces.
+---@param port? integer Default 0.
+---@return boolean
+function obm.net.open(port) end
+
+---Sends a datagram of at most 1,400 bytes to a numeric IPv4 address or `"localhost"`.
+---@param host string
+---@param port integer
+---@param data string
+---@return boolean sent
+function obm.net.send(host, port, data) end
+
+---The next waiting packet, or nil when none is waiting: test `data`.
+---@return string? data
+---@return string host
+---@return integer port
+function obm.net.poll() end
+
+---Closes this mod's socket.
+function obm.net.close() end
+
+---@class obm.contracts
+obm.contracts = {}
+
+---The contracts in `contracts/*.json`.
+---@return obm.Contract[]
+function obm.contracts.list() end
+
+---The active contract, or nil.
+---@return obm.Contract?
+function obm.contracts.active() end
+
+---Makes a contract active.
+---@param id string
+---@return boolean
+function obm.contracts.start(id) end
+
+---No active contract.
+function obm.contracts.clear() end
+
+---Writes `contracts/<id>.json`.
+---@param contract obm.ContractDraft
+---@return boolean saved
+---@return string? id
+function obm.contracts.save(contract) end
+
+---@param id string
+---@return boolean deleted
+function obm.contracts.delete(id) end
+
+---@class obm.scripts
+obm.scripts = {}
+
+---What an `obm.scripts.hook_api` handler returns to skip the call with a result of 0.
+---@type string
+obm.scripts.BLOCK = "__OBM_BLOCK__"
+
+---The scripts loaded in the scene.
+---@return obm.SceneScript[]
+function obm.scripts.list() end
+
+---Sends the message named `msg` to the object. A new name is registered for the session; false once the
+---game's 1,024-name table is full.
+---@param ref obm.Ref
+---@param msg string
+---@param sender? obm.Ref Default 0.
+---@return boolean sent
+function obm.scripts.send(ref, msg, sender) end
+
+---Calls `fn` for each message named `msg` (`"*"` for all) delivered to a script; returning false blocks it.
+---@param msg string
+---@param fn fun(ev: obm.ScriptMessage): boolean?
+function obm.scripts.on_message(msg, fn) end
+
+---Calls `fn` each time a scene script calls the interface `name`. Return nil to let the call run, `obm.scripts.BLOCK` to skip it, or a value to use as its result.
+---@overload fun(name: string, fn: fun(call: obm.ScriptCall): any)
+---@param name string
+---@param opts obm.HookApiOptions
+---@param fn fun(call: obm.ScriptCall): any
+function obm.scripts.hook_api(name, opts, fn) end
+
+---Stops scripts with that name, or the script of that object, until the mods reload.
+---@param name_or_ref string|obm.Ref
+function obm.scripts.disable(name_or_ref) end
+
+---Runs Lua in place of each script with that name loaded from now on.
+---@param name string
+---@param def obm.ScriptReplacement
+function obm.scripts.replace(name, def) end
+
+---The result letter and one letter per parameter, and whether `obm.api` can call it; nil for an unknown name.
+---@param name string
+---@return string? letters
+---@return boolean? callable
+function obm.scripts.signature(name) end
+
+---The scene scripts' interfaces by name, such as `obm.api.Silevelcontrol__Getdifficulty()`.
+---@type table<string, fun(...: integer|number|string|boolean|nil): integer|number|nil>
+obm.api = {}

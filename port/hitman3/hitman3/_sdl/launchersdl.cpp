@@ -1,0 +1,3723 @@
+#include "hitman3/hitman3/_sdl/launchersdl.h"
+#include "hitman3/hitman3/_sdl/launchermodelsdl.h"
+#include "engine/drawing/old/_sdl/gpusdl.h"
+#include "engine/mods/_sdl/modmanager.h"
+#include "engine/mods/_sdl/modcontracts.h"
+#include "engine/system/_sdl/clisdl.h"
+#include "engine/system/_sdl/disc.h"
+#include "engine/system/_sdl/settingssdl.h"
+#include "engine/system/_sdl/touchcontrolssdl.h"
+#include "engine/system/_sdl/userfiles.h"
+#include "mobile/filepicker.h"
+#include "openblood/crt.h"
+#include "hitman3/levelcontrol/levellinking.h"
+#include "imgui.h"
+#include "launcher_assets.h"
+
+#ifndef OPENBLOOD_VERSION
+#define OPENBLOOD_VERSION "v0.1.0"
+#endif
+#include "backends/imgui_impl_sdl3.h"
+#include "backends/imgui_impl_sdlgpu3.h"
+#include <SDL3/SDL.h>
+
+enum ELauncherScreen {
+    LAUNCHER_SCREEN_MAIN,
+    LAUNCHER_SCREEN_QUICK_START,
+    LAUNCHER_SCREEN_CONTRACTS,
+    LAUNCHER_SCREEN_MODS,
+    LAUNCHER_SCREEN_SETTINGS,
+    LAUNCHER_SCREEN_COUNT
+};
+
+// What a click on a binding waits for: a key for one of the two keyboard
+// slots, or a gamepad button or trigger.
+enum ECaptureSlot {
+    CAPTURE_NONE = -1,
+    CAPTURE_KEY_PRIMARY = 0,
+    CAPTURE_KEY_ALTERNATE = 1,
+    CAPTURE_GAMEPAD = 2
+};
+
+enum {
+    LAUNCHER_MAX_MODES = 64,
+    LAUNCHER_MODE_NAME = 48
+};
+
+static const float FONT_SIZE = 18.0f;
+static const float CONDENSED_SIZE = 24.0f;
+static const int MENU_STICK_THRESHOLD = 16000;
+static const float TRIGGER_CAPTURE = 0.6f;
+static const float AXIS_SCALE = 1.0f / 32768.0f;
+static const int32 CAPTURE_FRAMES = 4;
+
+struct SWindowSize {
+    int32 lWidth;
+    int32 lHeight;
+};
+
+// Window sizes offered in windowed mode; the 4:3 ones show the game without
+// bars, the wide ones leave room for them.
+static const SWindowSize s_WindowSizes[] = {
+    { 640, 480 }, { 960, 720 }, { 1024, 768 }, { 1280, 960 }, { 1440, 1080 }, { 1600, 1200 }, { 1920, 1440 },
+    { 1280, 720 }, { 1600, 900 }, { 1920, 1080 }, { 2560, 1440 }, { 3840, 2160 }
+};
+
+static const int32 s_Anisotropies[] = { 1, 2, 4, 8, 16 };
+
+// What the open dialog is choosing; its answer goes to that setting.
+enum EDialogTarget {
+    DIALOG_PC_INSTALL = 1,
+    DIALOG_TEXTURE_PACK = 2,
+    DIALOG_PC_ZIP = 3
+};
+
+struct SLauncher {
+    SDL_GPUDevice *pDevice;
+    SDL_Window *pWindow;
+    bool bCanDisableVSync;
+    SDL_GPUTexture *pArtwork;
+    float fArtworkAspect;
+    // Inter Bold (labels, values, keycaps) and Inter Display Black (display headings & tabs).
+    ImFont *pBoldFont;
+    ImFont *pHeavyFont;
+    bool bRunning;
+    bool bPlay;
+    ELauncherScreen eScreen;
+    bool bPcGame;
+    char szCheckedPcPath[SETTINGS_PATH_MAX];
+    int32 lCaptureAction;
+    int32 lCaptureSlot;
+    SDL_JoystickID activePad;
+    Uint64 captureDeadline;
+    bool blockBack;
+    bool entering;
+    ELauncherScreen from;
+    ELauncherScreen lastDrawn;
+    SDL_DisplayMode aModes[LAUNCHER_MAX_MODES];
+    int32 lNrModes;
+    // The file dialog answers on its own thread: the path is written first,
+    // then the flag, which the main loop reads.
+    SDL_AtomicInt lDialogDone;
+    char szDialogPath[SETTINGS_PATH_MAX];
+    int32 lDialogTarget;
+    bool dialogOpen;
+    // OPENBLOOD_LAUNCHER_CAPTURE: draw a few frames into a texture, save the
+    // last one as a PNG and quit. OPENBLOOD_LAUNCHER_SCREEN=settings (with
+    // OPENBLOOD_LAUNCHER_TAB=display|graphics|gameplay|controls|buttons|files
+    // and OPENBLOOD_LAUNCHER_ROW), quick_start, setup, contracts, mods or bindings
+    // choose what it shows; OPENBLOOD_LAUNCHER_PLAY=1 presses Play and =quick
+    // starts OPENBLOOD_LAUNCHER_MISSION when the chosen version can be played.
+    const char *pszCapturePath;
+    bool bCaptureModel;
+    int32 lCaptureFrames;
+};
+
+static SLauncher s_Launcher;
+
+// In the campaign order used by ZLevelLinking::s_asLevelname.
+static const char *s_MissionNames[] = {
+    "Death of a Showman", "A Vintage Year", "Curtains Down", "Flatline",
+    "A New Life", "The Murder of Crows", "You Better Watch Out...",
+    "Death on the Mississippi", "Till Death Do Us Part", "A House of Cards",
+    "A Dance with the Devil", "Amendment XXV", "Requiem"
+};
+static const char *s_Difficulties[] = { "ROOKIE", "NORMAL", "EXPERT", "PROFESSIONAL" };
+static int s_iMission, s_iDifficulty;
+static bool s_bQuickStart;
+
+static bool IsCustomMissionIndex(int iMission)
+{
+    return iMission >= static_cast<int>(IM_ARRAYSIZE(s_MissionNames));
+}
+
+static const SModLevelDef *CustomMissionAt(int iMission)
+{
+    if (!IsCustomMissionIndex(iMission))
+        return 0;
+    return ModManagerLevelGet(iMission - static_cast<int>(IM_ARRAYSIZE(s_MissionNames)));
+}
+
+// The campaign slot a custom level plays in. A level with its own scenes
+// (scene_code) gets a row of the table renamed (SetCustomLevelRow), which is
+// never the training's (M00) or the last mission's (M13): those have no briefing
+// and news scenes to follow. Both the renamed row and everything that reads the
+// slot (the briefing scene, SetCurrentLevel, the loadout) use this one number;
+// they used to clamp differently, so a level based on M00 or M13 renamed slot 1
+// or 11 and started slot 0's or 12's briefing.
+static int CustomLevelSlot(const SModLevelDef *pCustom)
+{
+    const int iLast = static_cast<int>(IM_ARRAYSIZE(s_MissionNames)) - 1;
+    if (pCustom->szSceneCode[0])
+        return SDL_clamp(pCustom->lMissionIndex, 1, iLast - 1);
+    return SDL_clamp(pCustom->lMissionIndex, 0, iLast);
+}
+
+static int EffectiveMissionSlot()
+{
+    const SModLevelDef *pCustom = CustomMissionAt(s_iMission);
+    if (pCustom)
+        return CustomLevelSlot(pCustom);
+    return SDL_clamp(s_iMission, 0, static_cast<int>(IM_ARRAYSIZE(s_MissionNames)) - 1);
+}
+
+static bool HasLoadout()
+{
+    return ZLevelLinking::s_asLevelname[EffectiveMissionSlot()][WEAPONS][0] != 0;
+}
+
+// A custom level with a "scene_code" gets its own row of the level table while
+// it is the active level. The campaign slot it plays in keeps its number (the
+// loadout, statistics and profile), but the row's name becomes the code, so
+// GetNextSceneName builds the level's own scene names (<code>/<code>_main,
+// _postmission, _News) and the menus read its text under <code>/ in the LOC;
+// the premission column names <code>/<code>_Premission. The disc's scenes are
+// never replaced: the mod's raw/ files serve names the disc does not have
+// (docs/modding/levels/front-end-scenes.md).
+static void SetCustomLevelRow(const SModLevelDef *pCustom)
+{
+    static int s_iSavedSlot = -1;
+    static const char *s_apszSaved[2];
+    static char s_szCode[sizeof(SModLevelDef::szSceneCode)];
+    static char s_szPremission[2 * sizeof(SModLevelDef::szSceneCode) + 16];
+    if (s_iSavedSlot >= 0) {
+        ZLevelLinking::s_asLevelname[s_iSavedSlot][NAME] = s_apszSaved[0];
+        ZLevelLinking::s_asLevelname[s_iSavedSlot][INTERVIEW] = s_apszSaved[1];
+        s_iSavedSlot = -1;
+    }
+    if (!pCustom || !pCustom->szSceneCode[0])
+        return;
+    const int iSlot = CustomLevelSlot(pCustom);
+    SDL_strlcpy(s_szCode, pCustom->szSceneCode, sizeof(s_szCode));
+    SDL_snprintf(s_szPremission, sizeof(s_szPremission), "%s/%s_Premission", s_szCode, s_szCode);
+    s_iSavedSlot = iSlot;
+    s_apszSaved[0] = ZLevelLinking::s_asLevelname[iSlot][NAME];
+    s_apszSaved[1] = ZLevelLinking::s_asLevelname[iSlot][INTERVIEW];
+    ZLevelLinking::s_asLevelname[iSlot][NAME] = s_szCode;
+    ZLevelLinking::s_asLevelname[iSlot][INTERVIEW] = s_szPremission;
+    SDL_Log("launcher: level %s plays in slot %d as %s (briefing %s)", pCustom->szId, iSlot, s_szCode, s_szPremission);
+}
+
+static bool QuickStartUsesBriefing(const SModLevelDef *pCustom)
+{
+    const char *skip = SDL_getenv("OPENBLOOD_EDITOR_SKIP_BRIEFING");
+    return pCustom && pCustom->szSceneCode[0] && (!skip || SDL_strcmp(skip, "1") != 0);
+}
+
+const char *LauncherQuickStartScene()
+{
+    if (!s_bQuickStart)
+        return 0;
+    static char szScene[96];
+    if (const SModContract *pContract = ModContractsActive()) {
+        ModManagerSetActiveCustomLevel("");
+        SetCustomLevelRow(0);
+        SDL_strlcpy(szScene, pContract->szScene, sizeof(szScene));
+        return szScene;
+    }
+    const SModLevelDef *pCustom = CustomMissionAt(s_iMission);
+    if (pCustom) {
+        ModManagerSetActiveCustomLevel(pCustom->szId);
+        SetCustomLevelRow(pCustom);
+        // A level with its own scenes starts at its briefing, as a campaign
+        // mission does; LauncherApplyQuickStart sets the level table to match.
+        if (QuickStartUsesBriefing(pCustom))
+            SDL_strlcpy(szScene, ZLevelLinking::s_asLevelname[EffectiveMissionSlot()][INTERVIEW], sizeof(szScene));
+        else
+            SDL_strlcpy(szScene, pCustom->szBaseScene, sizeof(szScene));
+        return szScene;
+    }
+    ModManagerSetActiveCustomLevel("");
+    SetCustomLevelRow(0);
+    const char *pszId = ZLevelLinking::s_asLevelname[EffectiveMissionSlot()][NAME];
+    SDL_snprintf(szScene, sizeof(szScene), "%s/%s_Main", pszId, pszId);
+    return szScene;
+}
+
+void LauncherApplyQuickStart(ZLevelLinking *pLevel)
+{
+    if (!s_bQuickStart)
+        return;
+    s_bQuickStart = false;
+    pLevel->SetDifficulty(s_iDifficulty);
+    pLevel->SetCurrentLevel(EffectiveMissionSlot());
+    const SModLevelDef *pCustom = CustomMissionAt(s_iMission);
+    if (QuickStartUsesBriefing(pCustom) && !ModContractsActive()) {
+        // The quick start opened the briefing (the INTERVIEW scene) itself: its
+        // start button asks GetNextSceneName for what follows the briefing.
+        pLevel->GetProfileHeader()->GetHeader()->nextSceneNameType = BRIEFING;
+        pLevel->WriteGlobals();
+    }
+    if (HasLoadout())
+        ApplyLauncherLoadout(pLevel);
+}
+
+void LauncherSetCliQuickStart(int lMission, int lDifficulty, const char *pszLoadout, const char *pszContract)
+{
+    const SSettingsSDL &S = Settings();
+    const int iMaxMission = static_cast<int>(IM_ARRAYSIZE(s_MissionNames)) + ModManagerLevelCount() - 1;
+    s_iMission = SDL_clamp(lMission >= 0 ? lMission : S.lLastMission, 0, iMaxMission);
+    s_iDifficulty = SDL_clamp(lDifficulty >= 0 ? lDifficulty : S.lLastDifficulty, 0, static_cast<int>(IM_ARRAYSIZE(s_Difficulties)) - 1);
+    if (pszLoadout && pszLoadout[0]) {
+        if (pszLoadout[0] >= '1' && pszLoadout[0] < '1' + LOADOUT_SLOTS && !pszLoadout[1])
+            LoadoutFromText(S.aszLoadouts[pszLoadout[0] - '1']);
+        else
+            LoadoutFromText(pszLoadout);
+    } else {
+        LoadoutFromText(S.aszLoadouts[SDL_clamp(S.lLoadoutSlot, 0, LOADOUT_SLOTS - 1)]);
+    }
+    if (pszContract && pszContract[0]) {
+        ModContractsRefresh();
+        ModContractsSetActive(pszContract);
+    } else {
+        ModContractsSetActive("");
+    }
+    s_bQuickStart = true;
+}
+
+const unsigned char *LauncherFontData(int *plSize)
+{
+    *plSize = static_cast<int>(sizeof(BarlowMedium) - 1);
+    return BarlowMedium;
+}
+
+const unsigned char *LauncherCondensedFontData(int *plSize)
+{
+    *plSize = static_cast<int>(sizeof(BarlowCondensedSemiBold) - 1);
+    return BarlowCondensedSemiBold;
+}
+
+// True when the path is a valid Blood Money PC installation (folder or ZIP).
+static bool CheckPcInstall(const char *pszPath)
+{
+    if (!pszPath || !pszPath[0] || !DiscOpen(pszPath))
+        return false;
+    const bool bPc = DiscIsPcInstall();
+    DiscClose();
+    return bPc;
+}
+
+// Checks whether the configured PC installation is valid; re-checked whenever
+// its path changes.
+static bool PcGameAvailable()
+{
+    const SSettingsSDL &S = Settings();
+    if (SDL_strcmp(S.szPcInstallPath, s_Launcher.szCheckedPcPath) != 0) {
+        SDL_strlcpy(s_Launcher.szCheckedPcPath, S.szPcInstallPath, sizeof(s_Launcher.szCheckedPcPath));
+        s_Launcher.bPcGame = CheckPcInstall(S.szPcInstallPath);
+    }
+    return s_Launcher.bPcGame;
+}
+
+static bool CanPlay()
+{
+    return PcGameAvailable();
+}
+
+const char *LauncherGameSource()
+{
+    return Settings().szPcInstallPath;
+}
+
+static const char *BaseName(const char *pszPath)
+{
+    const char *pszName = pszPath;
+    for (const char *p = pszPath; *p; p++) {
+        if (*p == '/' || *p == '\\')
+            pszName = p + 1;
+    }
+    return pszName;
+}
+
+static void SDLCALL DialogDone(void *, const char *const *ppFiles, int)
+{
+    if (ppFiles && ppFiles[0] && SDL_strlen(ppFiles[0]) < sizeof(s_Launcher.szDialogPath))
+        SDL_strlcpy(s_Launcher.szDialogPath, ppFiles[0], sizeof(s_Launcher.szDialogPath));
+    else
+        s_Launcher.szDialogPath[0] = 0;
+    SDL_SetAtomicInt(&s_Launcher.lDialogDone, 1);
+}
+
+static void SelectGameFile(EDialogTarget eTarget)
+{
+    if (s_Launcher.dialogOpen)
+        return;
+    s_Launcher.dialogOpen = true;
+    s_Launcher.lDialogTarget = eTarget;
+#if defined(SDL_PLATFORM_IOS)
+    ShowIosGameFile(s_Launcher.pWindow, DialogDone);
+#else
+    static const SDL_DialogFileFilter s_Zip[] = { { "ZIP archives", "zip" } };
+    const char *pszStart = Settings().szPcInstallPath;
+    SDL_ShowOpenFileDialog(DialogDone, 0, s_Launcher.pWindow, s_Zip, SDL_arraysize(s_Zip), pszStart[0] ? pszStart : 0, false);
+#endif
+}
+
+static void SelectFolder(int32 lTarget, const char *pszCurrent)
+{
+    if (s_Launcher.dialogOpen)
+        return;
+    s_Launcher.dialogOpen = true;
+    s_Launcher.lDialogTarget = lTarget;
+    SDL_ShowOpenFolderDialog(DialogDone, 0, s_Launcher.pWindow, pszCurrent[0] ? pszCurrent : 0, false);
+}
+
+static int32 s_lSelectedMod = -1;
+
+static void PollDialog()
+{
+    if (!SDL_GetAtomicInt(&s_Launcher.lDialogDone))
+        return;
+    SDL_SetAtomicInt(&s_Launcher.lDialogDone, 0);
+    s_Launcher.dialogOpen = false;
+    if (!s_Launcher.szDialogPath[0])
+        return;
+    SSettingsSDL &Paths = Settings();
+    if ((s_Launcher.lDialogTarget == DIALOG_PC_INSTALL || s_Launcher.lDialogTarget == DIALOG_PC_ZIP)) {
+        UserRemoveContainerImport(Paths.szPcInstallPath, s_Launcher.szDialogPath);
+        SDL_strlcpy(Paths.szPcInstallPath, s_Launcher.szDialogPath, sizeof(Paths.szPcInstallPath));
+    } else if (s_Launcher.lDialogTarget == DIALOG_TEXTURE_PACK) {
+        SDL_strlcpy(Paths.szTexturePackPath, s_Launcher.szDialogPath, sizeof(Paths.szTexturePackPath));
+    }
+    SettingsSave();
+}
+
+static void LoadDisplayModes()
+{
+    s_Launcher.lNrModes = 0;
+    int iCount = 0;
+    SDL_DisplayMode **ppModes = SDL_GetFullscreenDisplayModes(SDL_GetDisplayForWindow(s_Launcher.pWindow), &iCount);
+    for (int i = 0; i < iCount && s_Launcher.lNrModes < LAUNCHER_MAX_MODES; i++)
+        s_Launcher.aModes[s_Launcher.lNrModes++] = *ppModes[i];
+    SDL_free(ppModes);
+}
+
+static ImVector<SDL_Gamepad *> s_Gamepads;
+
+static void CloseGamepads()
+{
+    for (SDL_Gamepad *pad : s_Gamepads)
+        SDL_CloseGamepad(pad);
+    s_Gamepads.clear();
+}
+
+static void RefreshGamepads()
+{
+    int count = 0;
+    SDL_JoystickID *ids = SDL_GetGamepads(&count);
+    // Keep open handles for input events from every attached controller.
+    for (int i = s_Gamepads.Size - 1; i >= 0; --i) {
+        if (!SDL_GamepadConnected(s_Gamepads[i])) {
+            SDL_CloseGamepad(s_Gamepads[i]);
+            s_Gamepads.erase(s_Gamepads.Data + i);
+        }
+    }
+    for (int i = 0; i < count; ++i) {
+        SDL_Gamepad *open = SDL_GetGamepadFromID(ids[i]);
+        if (!open || !s_Gamepads.contains(open)) {
+            if (SDL_Gamepad *pad = InputOpenGamepad(ids[i]))
+                s_Gamepads.push_back(pad);
+        }
+    }
+    if (!s_Gamepads.contains(SDL_GetGamepadFromID(s_Launcher.activePad))) {
+        s_Launcher.activePad = s_Gamepads.empty() ? 0 : SDL_GetGamepadID(s_Gamepads[0]);
+        if (s_Launcher.activePad)
+            ImGui::SetNavCursorVisible(true);
+    }
+    SDL_free(ids);
+}
+
+// ImGui normally uses the left stick for scrolling. Give it the same menu
+// directions as the D-pad so both inputs move focus and adjust sliders.
+static void UpdateMenuGamepad()
+{
+    ImGuiIO &io = ImGui::GetIO();
+    SDL_Gamepad *pad = SDL_GetGamepadFromID(s_Launcher.activePad);
+    if (pad)
+        io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
+    const bool active = pad && !s_Launcher.dialogOpen;
+    static const struct {
+        ImGuiKey key;
+        SDL_GamepadButton button;
+    } buttons[] = {
+        { ImGuiKey_GamepadFaceDown, SDL_GAMEPAD_BUTTON_SOUTH },
+        { ImGuiKey_GamepadFaceRight, SDL_GAMEPAD_BUTTON_EAST },
+        { ImGuiKey_GamepadFaceLeft, SDL_GAMEPAD_BUTTON_WEST },
+        { ImGuiKey_GamepadFaceUp, SDL_GAMEPAD_BUTTON_NORTH },
+        { ImGuiKey_GamepadL1, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER },
+        { ImGuiKey_GamepadR1, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER },
+        { ImGuiKey_GamepadStart, SDL_GAMEPAD_BUTTON_START }
+    };
+    for (const auto &binding : buttons)
+        io.AddKeyEvent(binding.key, active && SDL_GetGamepadButton(pad, binding.button));
+
+    const int x = active ? SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) : 0;
+    const int y = active ? SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY) : 0;
+    bool horizontal = SDL_abs(x) > SDL_abs(y);
+    const bool stick[] = { horizontal && x < -MENU_STICK_THRESHOLD, horizontal && x > MENU_STICK_THRESHOLD,
+        !horizontal && y < -MENU_STICK_THRESHOLD, !horizontal && y > MENU_STICK_THRESHOLD };
+    static const SDL_GamepadButton dpad[] = { SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT,
+        SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_DPAD_DOWN };
+    static const ImGuiKey directions[] = { ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadDpadRight,
+        ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadDpadDown };
+    for (int i = 0; i < IM_ARRAYSIZE(directions); ++i)
+        io.AddKeyEvent(directions[i], stick[i] || (active && SDL_GetGamepadButton(pad, dpad[i])));
+}
+
+static const char *PadLabel(SDL_GamepadButton button)
+{
+    SDL_Gamepad *pad = SDL_GetGamepadFromID(s_Launcher.activePad);
+    switch (SDL_GetGamepadButtonLabel(pad, button)) {
+    case SDL_GAMEPAD_BUTTON_LABEL_CROSS:
+        return "Cross";
+    case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE:
+        return "Circle";
+    case SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE:
+        return "Triangle";
+    case SDL_GAMEPAD_BUTTON_LABEL_A:
+        return "A";
+    case SDL_GAMEPAD_BUTTON_LABEL_B:
+        return "B";
+    case SDL_GAMEPAD_BUTTON_LABEL_X:
+        return "X";
+    case SDL_GAMEPAD_BUTTON_LABEL_Y:
+        return "Y";
+    default:
+        return button == SDL_GAMEPAD_BUTTON_SOUTH ? "Bottom button" : button == SDL_GAMEPAD_BUTTON_EAST ? "Right button"
+                                                                                                        : "Top button";
+    }
+}
+
+// What a binding row binds: one of the game's actions (EInputActionSDL), or
+// from BINDING_MOD_FIRST on a mod's binding, MOD_MAX_BINDINGS to a mod in the
+// ModManager's order.
+enum {
+    BINDING_MOD_FIRST = INPUT_ACTION_COUNT,
+    BINDING_ROW_COUNT = INPUT_ACTION_COUNT + MOD_MAX_COUNT * MOD_MAX_BINDINGS
+};
+
+static int32 ModBindingId(int32 lMod, int32 lBinding)
+{
+    return BINDING_MOD_FIRST + lMod * MOD_MAX_BINDINGS + lBinding;
+}
+
+// A key or gamepad input is bound to one action at a time, the game's or a
+// mod's: taking it for one clears it from every other.
+static void BindKey(int32 lAction, int32 lSlot, SDL_Scancode Key)
+{
+    SSettingsSDL &Bindings = Settings();
+    for (int32 i = 0; i != INPUT_ACTION_COUNT; i++) {
+        for (int32 k = 0; k != SETTINGS_KEYS_PER_ACTION; k++) {
+            if (Bindings.aKeys[i][k] == Key)
+                Bindings.aKeys[i][k] = SDL_SCANCODE_UNKNOWN;
+        }
+    }
+    ModManagerBindingsClearKey(Key);
+    if (lAction < BINDING_MOD_FIRST)
+        Bindings.aKeys[lAction][lSlot] = Key;
+    else
+        ModManagerBindingSetKey((lAction - BINDING_MOD_FIRST) / MOD_MAX_BINDINGS, (lAction - BINDING_MOD_FIRST) % MOD_MAX_BINDINGS, lSlot, Key);
+}
+
+static void BindGamepad(int32 lAction, int32 lBind)
+{
+    SSettingsSDL &Bindings = Settings();
+    for (int32 i = 0; i != INPUT_ACTION_COUNT; i++) {
+        if (Bindings.aGamepad[i] == lBind)
+            Bindings.aGamepad[i] = GAMEPAD_BIND_NONE;
+    }
+    ModManagerBindingsClearPad(lBind);
+    if (lAction < BINDING_MOD_FIRST)
+        Bindings.aGamepad[lAction] = lBind;
+    else
+        ModManagerBindingSetPad((lAction - BINDING_MOD_FIRST) / MOD_MAX_BINDINGS, (lAction - BINDING_MOD_FIRST) % MOD_MAX_BINDINGS, lBind);
+}
+
+static void StopCapture()
+{
+    s_Launcher.lCaptureAction = -1;
+    s_Launcher.lCaptureSlot = CAPTURE_NONE;
+}
+
+// While a binding waits for input, the input goes to the binding, not to
+// ImGui's keyboard or gamepad navigation. A mouse click cancels the wait.
+static bool CaptureEvent(const SDL_Event &Event)
+{
+    if (s_Launcher.lCaptureSlot == CAPTURE_NONE)
+        return false;
+    const int32 lAction = s_Launcher.lCaptureAction;
+    switch (Event.type) {
+    case SDL_EVENT_KEY_DOWN:
+        if (s_Launcher.lCaptureSlot != CAPTURE_GAMEPAD && !Event.key.repeat) {
+            BindKey(lAction, s_Launcher.lCaptureSlot, Event.key.scancode);
+            StopCapture();
+        }
+        return true;
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        if (s_Launcher.lCaptureSlot == CAPTURE_GAMEPAD) {
+            BindGamepad(lAction, Event.gbutton.button);
+            StopCapture();
+        }
+        return true;
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+        if (s_Launcher.lCaptureSlot == CAPTURE_GAMEPAD && Event.gaxis.value * AXIS_SCALE > TRIGGER_CAPTURE) {
+            if (Event.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || Event.gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) {
+                BindGamepad(lAction, Event.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ? GAMEPAD_BIND_LEFT_TRIGGER : GAMEPAD_BIND_RIGHT_TRIGGER);
+                StopCapture();
+            }
+        }
+        return true;
+    case SDL_EVENT_KEY_UP:
+        // A release goes on to ImGui: the Enter that started the wait is released
+        // during it, and ImGui, which saw it go down, would otherwise keep it held
+        // and miss the next press of Enter. A release of a key ImGui never saw go
+        // down does nothing there.
+        return false;
+    case SDL_EVENT_GAMEPAD_BUTTON_UP:
+        return true;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        StopCapture();
+        return true;
+    default:
+        return false;
+    }
+}
+
+static void ProcessEvents()
+{
+    SDL_Event Event;
+    while (SDL_PollEvent(&Event)) {
+        if (Event.type == SDL_EVENT_QUIT || Event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
+            s_Launcher.bRunning = false;
+            continue;
+        }
+        if (Event.type == SDL_EVENT_GAMEPAD_ADDED || Event.type == SDL_EVENT_GAMEPAD_REMOVED)
+            RefreshGamepads();
+        if (Event.type == SDL_EVENT_GAMEPAD_AXIS_MOTION &&
+            (Event.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX || Event.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY) &&
+            SDL_abs(Event.gaxis.value) > MENU_STICK_THRESHOLD)
+            s_Launcher.activePad = Event.gaxis.which;
+        if (Event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN)
+            s_Launcher.activePad = Event.gbutton.which;
+        if (CaptureEvent(Event))
+            continue;
+        ImGui_ImplSDL3_ProcessEvent(&Event);
+    }
+}
+
+// White Room backdrop: clean warm alabaster paper canvas. On the main menu
+// when the 3D Dual Silverballers are ready, DrawInto clears to the same colour
+// and draws the 3D model behind ImGui, so skip the opaque 2D fill here.
+static void DrawBackdrop(const ImVec2 &origin, const ImVec2 &size)
+{
+    if (size.x <= 0 || size.y <= 0)
+        return;
+    if (s_Launcher.eScreen == LAUNCHER_SCREEN_MAIN && LauncherModelReady())
+        return;
+    ImDrawList *draw = ImGui::GetBackgroundDrawList();
+    draw->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y), IM_COL32(243, 242, 238, 255));
+}
+
+// White Room aesthetic: warm alabaster canvas (#F3F2EE), crisp deep black ink
+// (#0B0B0C), solid flat Hitman crimson selection bars (#CE0C24) with white
+// type, neutral gray inactive navigation, and hairline row dividers.
+static const ImU32 COLOR_BG = IM_COL32(243, 242, 238, 255);
+static const ImU32 COLOR_TEXT = IM_COL32(11, 11, 12, 255);
+static const ImU32 COLOR_LABEL = IM_COL32(11, 11, 12, 255);
+static const ImU32 COLOR_BODY = IM_COL32(46, 45, 44, 255);
+static const ImU32 COLOR_VALUE_IDLE = IM_COL32(11, 11, 12, 255);
+static const ImU32 COLOR_MUTED = IM_COL32(115, 114, 112, 255);
+static const ImU32 COLOR_DISABLED = IM_COL32(174, 172, 165, 255);
+static const ImU32 COLOR_RULE = IM_COL32(215, 213, 206, 255);
+static const ImU32 COLOR_HOVER = IM_COL32(11, 11, 12, 14);
+static const ImU32 COLOR_TRACK = IM_COL32(207, 203, 195, 255);
+static const ImU32 COLOR_RED = IM_COL32(206, 12, 36, 255);
+static const ImU32 COLOR_ON_RED = IM_COL32(255, 255, 255, 255);
+static const ImU32 COLOR_VALUE = IM_COL32(255, 255, 255, 255);
+static const ImVec4 InkColor(0.043f, 0.043f, 0.047f, 1.0f);
+static const ImVec4 Muted(0.45f, 0.447f, 0.439f, 1.0f);
+static const ImVec4 Crimson(0.808f, 0.047f, 0.141f, 1.0f);
+
+enum ESettingsTab {
+    TAB_DISPLAY = 0,
+    TAB_GRAPHICS,
+    TAB_GAMEPLAY,
+    TAB_CONTROLS,
+    TAB_BUTTONS,
+    TAB_FILES,
+    TAB_COUNT
+};
+
+static const char *const s_apszTabs[TAB_COUNT] = { "DISPLAY", "GRAPHICS", "GAMEPLAY", "CONTROLS", "BUTTONS", "FILES" };
+static const char *const s_apszTabHelp[TAB_COUNT] = {
+    "Window mode, resolution, frame rate, draw distance and texture filtering.",
+    "Brightness, field of view, anti-aliasing, ambient occlusion and lighting.",
+    "Fast loads, intro movies, HUD style, Instinct and photo mode.",
+    "Controller status, mouse sensitivity, dead zone, aim assist and button icons.",
+    "Bindings for game actions and port shortcuts.",
+    "Game files and the directories used for saves and settings."
+};
+
+enum {
+    PAGE_MAX_ROWS = 64
+};
+
+// One frame's menu input, from the keyboard, the pad (fed to ImGui as keys by
+// UpdateMenuGamepad) and the mouse.
+struct SMenuInput {
+    bool bUp;
+    bool bDown;
+    bool bLeft;
+    bool bRight;
+    bool bAccept;
+    bool bBack;
+    bool bClear;
+    bool bReset;
+    bool bTabPrev;
+    bool bTabNext;
+    // Start the mission from anywhere on the quick start page.
+    bool bStart;
+    bool bMouseMoved;
+};
+
+// The rows of the page being drawn: which one has focus, which can take it,
+// and the width rows are drawn at.
+struct SPage {
+    int32 lFocus;
+    int32 lCount;
+    bool abEnabled[PAGE_MAX_ROWS];
+    bool bScrollToFocus;
+    // What the focused row takes, for the footer's prompts.
+    bool bFocusChanges;
+    bool bFocusClears;
+    const char *pszHelp;
+    // The chosen row's name, for the settings help card.
+    char szFocusLabel[96];
+    float fScale;
+    float fRowWidth;
+    float fTableLeft;
+    bool bPageActive;
+    bool bInScroll;
+    ImVec2 ScrollMin;
+    ImVec2 ScrollMax;
+};
+
+static SMenuInput s_Input;
+static SPage s_Page;
+static int32 s_alFocus[LAUNCHER_SCREEN_COUNT];
+static int32 s_alTabFocus[TAB_COUNT];
+static int32 s_lTab;
+static bool s_bSettingsInOptions;
+
+// Persistent animated crimson highlight block shared across the main menu,
+// settings sidebar tabs, and right-column rows.
+struct SFocusHighlightAnim {
+    bool bInit;
+    bool bHasTarget;
+    bool bSteppedThisFrame;
+    bool bHasClip;
+    float fX;
+    float fY;
+    float fW;
+    float fH;
+    float fTargetX;
+    float fTargetY;
+    float fTargetW;
+    float fTargetH;
+    ImVec2 ClipMin;
+    ImVec2 ClipMax;
+};
+
+static SFocusHighlightAnim s_FocusAnim;
+
+static void SetFocusTarget(const ImVec2 &Min, const ImVec2 &Max, bool bClip = false, const ImVec2 &ClipMin = ImVec2(0.0f, 0.0f),
+    const ImVec2 &ClipMax = ImVec2(0.0f, 0.0f))
+{
+    s_FocusAnim.fTargetX = Min.x;
+    s_FocusAnim.fTargetY = Min.y;
+    s_FocusAnim.fTargetW = Max.x - Min.x;
+    s_FocusAnim.fTargetH = Max.y - Min.y;
+    s_FocusAnim.bHasTarget = true;
+    s_FocusAnim.bHasClip = bClip;
+    s_FocusAnim.ClipMin = ClipMin;
+    s_FocusAnim.ClipMax = ClipMax;
+    if (!s_FocusAnim.bInit || s_Launcher.pszCapturePath) {
+        s_FocusAnim.bInit = true;
+        s_FocusAnim.fX = s_FocusAnim.fTargetX;
+        s_FocusAnim.fY = s_FocusAnim.fTargetY;
+        s_FocusAnim.fW = s_FocusAnim.fTargetW;
+        s_FocusAnim.fH = s_FocusAnim.fTargetH;
+        s_FocusAnim.bSteppedThisFrame = true;
+        return;
+    }
+    if (s_FocusAnim.bSteppedThisFrame)
+        return;
+    s_FocusAnim.bSteppedThisFrame = true;
+    const float fDt = SDL_clamp(ImGui::GetIO().DeltaTime, 0.001f, 0.05f);
+    const float fAlpha = 1.0f - SDL_expf(-22.0f * fDt);
+    s_FocusAnim.fX += (s_FocusAnim.fTargetX - s_FocusAnim.fX) * fAlpha;
+    s_FocusAnim.fY += (s_FocusAnim.fTargetY - s_FocusAnim.fY) * fAlpha;
+    s_FocusAnim.fW += (s_FocusAnim.fTargetW - s_FocusAnim.fW) * fAlpha;
+    s_FocusAnim.fH += (s_FocusAnim.fTargetH - s_FocusAnim.fH) * fAlpha;
+    if (SDL_fabsf(s_FocusAnim.fTargetX - s_FocusAnim.fX) < 0.25f)
+        s_FocusAnim.fX = s_FocusAnim.fTargetX;
+    if (SDL_fabsf(s_FocusAnim.fTargetY - s_FocusAnim.fY) < 0.25f)
+        s_FocusAnim.fY = s_FocusAnim.fTargetY;
+    if (SDL_fabsf(s_FocusAnim.fTargetW - s_FocusAnim.fW) < 0.25f)
+        s_FocusAnim.fW = s_FocusAnim.fTargetW;
+    if (SDL_fabsf(s_FocusAnim.fTargetH - s_FocusAnim.fH) < 0.25f)
+        s_FocusAnim.fH = s_FocusAnim.fTargetH;
+}
+
+static float FocusItemCoverage(const ImVec2 &Min, const ImVec2 &Max, bool bFocused)
+{
+    if (!s_FocusAnim.bInit || s_Launcher.pszCapturePath)
+        return bFocused ? 1.0f : 0.0f;
+    const float fOx = SDL_max(0.0f, SDL_min(Max.x, s_FocusAnim.fX + s_FocusAnim.fW) - SDL_max(Min.x, s_FocusAnim.fX));
+    const float fOy = SDL_max(0.0f, SDL_min(Max.y, s_FocusAnim.fY + s_FocusAnim.fH) - SDL_max(Min.y, s_FocusAnim.fY));
+    const float fArea = (Max.x - Min.x) * (Max.y - Min.y);
+    return fArea > 0.0f ? SDL_clamp((fOx * fOy) / fArea, 0.0f, 1.0f) : 0.0f;
+}
+
+static float Scaled(float fSize)
+{
+    return fSize * s_Page.fScale;
+}
+
+static ImFont *BodyFont()
+{
+    return ImGui::GetFont();
+}
+
+static ImFont *BoldFont()
+{
+    return s_Launcher.pBoldFont ? s_Launcher.pBoldFont : ImGui::GetFont();
+}
+
+static ImFont *HeavyFont()
+{
+    return s_Launcher.pHeavyFont ? s_Launcher.pHeavyFont : BoldFont();
+}
+
+static void ReadMenuInput()
+{
+    SDL_zero(s_Input);
+    if (s_Launcher.blockBack)
+        return;
+    // While a text field takes typing, Q, E, R, Backspace and the arrows belong
+    // to it, not to the menu.
+    if (ImGui::GetIO().WantTextInput) {
+        const ImVec2 Delta = ImGui::GetIO().MouseDelta;
+        s_Input.bMouseMoved = Delta.x != 0.0f || Delta.y != 0.0f;
+        return;
+    }
+    s_Input.bUp = ImGui::IsKeyPressed(ImGuiKey_UpArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp);
+    s_Input.bDown = ImGui::IsKeyPressed(ImGuiKey_DownArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadDown);
+    s_Input.bLeft = ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft);
+    s_Input.bRight = ImGui::IsKeyPressed(ImGuiKey_RightArrow) || ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight);
+    s_Input.bAccept = ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false) ||
+        ImGui::IsKeyPressed(ImGuiKey_Space, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false);
+    s_Input.bBack = ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false) ||
+        ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
+    s_Input.bClear = ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceUp, false);
+    s_Input.bReset = ImGui::IsKeyPressed(ImGuiKey_R, false);
+    s_Input.bTabPrev = ImGui::IsKeyPressed(ImGuiKey_Q, false) || ImGui::IsKeyPressed(ImGuiKey_PageUp, false) ||
+        ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false);
+    s_Input.bTabNext = ImGui::IsKeyPressed(ImGuiKey_E, false) || ImGui::IsKeyPressed(ImGuiKey_PageDown, false) ||
+        ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false);
+    s_Input.bStart = ImGui::IsKeyPressed(ImGuiKey_P, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadStart, false);
+    const ImVec2 Delta = ImGui::GetIO().MouseDelta;
+    s_Input.bMouseMoved = Delta.x != 0.0f || Delta.y != 0.0f;
+}
+
+static void BeginPage(int32 lScreenKey)
+{
+    s_Page.lCount = 0;
+    s_Page.bFocusChanges = false;
+    s_Page.bFocusClears = false;
+    s_Page.pszHelp = 0;
+    s_Page.bPageActive = lScreenKey >= 0 || s_bSettingsInOptions;
+    s_Page.lFocus = lScreenKey >= 0 ? s_alFocus[lScreenKey] : s_alTabFocus[s_lTab];
+}
+
+// Moves the focus with Up and Down over the rows that can take it, and keeps
+// it for the next visit.
+static void EndPage(int32 lScreenKey)
+{
+    const int32 lCount = s_Page.lCount;
+    if (lCount > 0) {
+        if (s_Page.lFocus >= lCount)
+            s_Page.lFocus = lCount - 1;
+        int32 lStep = s_Page.bPageActive ? (s_Input.bDown ? 1 : (s_Input.bUp ? -1 : 0)) : 0;
+        if (lStep) {
+            int32 lNext = s_Page.lFocus;
+            for (int32 i = 0; i != lCount; i++) {
+                lNext = (lNext + lStep + lCount) % lCount;
+                if (lNext < PAGE_MAX_ROWS && s_Page.abEnabled[lNext])
+                    break;
+            }
+            s_Page.lFocus = lNext;
+            s_Page.bScrollToFocus = true;
+        }
+    }
+    if (lScreenKey >= 0)
+        s_alFocus[lScreenKey] = s_Page.lFocus;
+    else
+        s_alTabFocus[s_lTab] = s_Page.lFocus;
+}
+
+static void TextAt(ImDrawList *pDraw, ImFont *pFont, float fSize, const ImVec2 &Position, ImU32 lColor, const char *pszText)
+{
+    pDraw->AddText(pFont ? pFont : ImGui::GetFont(), fSize, Position, lColor, pszText);
+}
+
+static ImVec2 TextSize(ImFont *pFont, float fSize, const char *pszText)
+{
+    return (pFont ? pFont : ImGui::GetFont())->CalcTextSizeA(fSize, FLT_MAX, 0.0f, pszText);
+}
+
+enum EFontWeight {
+    WEIGHT_REGULAR = 0,
+    WEIGHT_BOLD = 1,
+    WEIGHT_HEAVY = 2
+};
+
+static ImFont *FontForWeight(int32 lWeight)
+{
+    if (lWeight == WEIGHT_HEAVY)
+        return HeavyFont();
+    if (lWeight == WEIGHT_BOLD)
+        return BoldFont();
+    return BodyFont();
+}
+
+static ImU32 LerpColor(ImU32 lA, ImU32 lB, float t)
+{
+    t = SDL_clamp(t, 0.0f, 1.0f);
+    const int r = static_cast<int>((lA & 0xFF) + (static_cast<int>(lB & 0xFF) - static_cast<int>(lA & 0xFF)) * t + 0.5f);
+    const int g = static_cast<int>(((lA >> 8) & 0xFF) + (static_cast<int>((lB >> 8) & 0xFF) - static_cast<int>((lA >> 8) & 0xFF)) * t + 0.5f);
+    const int b = static_cast<int>(((lA >> 16) & 0xFF) + (static_cast<int>((lB >> 16) & 0xFF) - static_cast<int>((lA >> 16) & 0xFF)) * t + 0.5f);
+    const int a = static_cast<int>(((lA >> 24) & 0xFF) + (static_cast<int>((lB >> 24) & 0xFF) - static_cast<int>((lA >> 24) & 0xFF)) * t + 0.5f);
+    return IM_COL32(r, g, b, a);
+}
+
+// Native Inter weights: Medium (regular), Bold (labels/values/keycaps), Display Black (heavy).
+static void StyledTextAt(ImDrawList *pDraw, float fSize, const ImVec2 &Pos, ImU32 lColor, const char *pszText, int32 lWeight)
+{
+    pDraw->AddText(FontForWeight(lWeight), fSize, Pos, lColor, pszText);
+}
+
+static float TrackedTextWidth(float fSize, const char *pszText, float fTracking, int32 lWeight = WEIGHT_BOLD)
+{
+    ImFont *pFont = FontForWeight(lWeight);
+    float fTotal = 0.0f;
+    const char *p = pszText;
+    while (*p) {
+        const char *pNext = p + 1;
+        while ((*pNext & 0xC0) == 0x80)
+            pNext++;
+        fTotal += pFont->CalcTextSizeA(fSize, FLT_MAX, 0.0f, p, pNext).x;
+        if (*pNext)
+            fTotal += fTracking;
+        p = pNext;
+    }
+    return fTotal;
+}
+
+static void TrackedTextAt(ImDrawList *pDraw, float fSize, const ImVec2 &Pos, ImU32 lColor, const char *pszText, float fTracking, int32 lWeight)
+{
+    ImFont *pFont = FontForWeight(lWeight);
+    float x = Pos.x;
+    const char *p = pszText;
+    char szChar[8];
+    while (*p) {
+        const char *pNext = p + 1;
+        while ((*pNext & 0xC0) == 0x80)
+            pNext++;
+        const size_t lLen = SDL_min(static_cast<size_t>(pNext - p), sizeof(szChar) - 1);
+        SDL_memcpy(szChar, p, lLen);
+        szChar[lLen] = 0;
+        pDraw->AddText(pFont, fSize, ImVec2(x, Pos.y), lColor, szChar);
+        x += pFont->CalcTextSizeA(fSize, FLT_MAX, 0.0f, p, pNext).x + fTracking;
+        p = pNext;
+    }
+}
+
+// Clean stroked chevrons (< and >), matching the White Room UI.
+static void ChevronLeft(ImDrawList *pDraw, float x, float y, float s, ImU32 lColor, float fThick = 1.6f)
+{
+    const float t = Scaled(fThick);
+    pDraw->AddLine(ImVec2(x + s * 0.45f, y - s), ImVec2(x - s * 0.55f, y), lColor, t);
+    pDraw->AddLine(ImVec2(x - s * 0.55f, y), ImVec2(x + s * 0.45f, y + s), lColor, t);
+}
+
+static void ChevronRight(ImDrawList *pDraw, float x, float y, float s, ImU32 lColor, float fThick = 1.6f)
+{
+    const float t = Scaled(fThick);
+    pDraw->AddLine(ImVec2(x - s * 0.45f, y - s), ImVec2(x + s * 0.55f, y), lColor, t);
+    pDraw->AddLine(ImVec2(x + s * 0.55f, y), ImVec2(x - s * 0.45f, y + s), lColor, t);
+}
+
+static void ArrowLeft(ImDrawList *pDraw, float x, float y, float s, ImU32 lColor)
+{
+    ChevronLeft(pDraw, x, y, s, lColor);
+}
+
+static void ArrowRight(ImDrawList *pDraw, float x, float y, float s, ImU32 lColor)
+{
+    ChevronRight(pDraw, x, y, s, lColor);
+}
+
+// Converts ALL-CAPS mod labels (e.g. "PHOTO MODE") into clean Sentence case
+// ("Photo mode") while keeping mixed-case labels untouched.
+static const char *SentenceCase(const char *pszText)
+{
+    static char s_aszBuffers[4][96];
+    static int32 s_lNext;
+    if (!pszText)
+        return "";
+    bool bHasLower = false;
+    for (const char *p = pszText; *p; p++) {
+        if (*p >= 'a' && *p <= 'z') {
+            bHasLower = true;
+            break;
+        }
+    }
+    if (bHasLower)
+        return pszText;
+    char *pszOut = s_aszBuffers[s_lNext];
+    s_lNext = (s_lNext + 1) % 4;
+    bool bFirstLetter = true;
+    size_t i = 0;
+    for (; pszText[i] && i + 1 < sizeof(s_aszBuffers[0]); i++) {
+        unsigned char c = static_cast<unsigned char>(pszText[i]);
+        if (c >= 'A' && c <= 'Z') {
+            pszOut[i] = bFirstLetter ? static_cast<char>(c) : static_cast<char>(c + ('a' - 'A'));
+            bFirstLetter = false;
+        } else {
+            pszOut[i] = static_cast<char>(c);
+        }
+    }
+    pszOut[i] = 0;
+    return pszOut;
+}
+
+// A row the width of the table. Focused rows take a solid flat crimson bar
+// (#CE0C24) with white type; unfocused rows sit cleanly over 1px hairlines.
+struct SRow {
+    ImVec2 Min;
+    ImVec2 Max;
+    int32 lIndex;
+    bool bFocused;
+    bool bHovered;
+    bool bClicked;
+    bool bEnabled;
+};
+
+static SRow BeginRow(const char *pszLabel, const char *pszHelp, float fHeight, float fFontSize, bool bEnabled, const char *pszSubLabel = 0)
+{
+    SRow Row;
+    const int32 lIndex = s_Page.lCount++;
+    Row.lIndex = lIndex;
+    if (lIndex < PAGE_MAX_ROWS)
+        s_Page.abEnabled[lIndex] = bEnabled;
+    const float fWidth = s_Page.fRowWidth;
+    Row.Min = ImGui::GetCursorScreenPos();
+    Row.Max = ImVec2(Row.Min.x + fWidth, Row.Min.y + fHeight);
+    Row.bEnabled = bEnabled;
+    ImGui::PushID(lIndex);
+    ImGui::InvisibleButton("##row", ImVec2(fWidth, fHeight));
+    Row.bHovered = ImGui::IsItemHovered();
+    Row.bClicked = bEnabled && ImGui::IsItemClicked(ImGuiMouseButton_Left);
+    ImGui::PopID();
+    if (bEnabled && Row.bHovered && (s_Input.bMouseMoved || Row.bClicked)) {
+        s_Page.lFocus = lIndex;
+        if (!s_Page.bPageActive && s_Launcher.eScreen == LAUNCHER_SCREEN_SETTINGS) {
+            s_bSettingsInOptions = true;
+            s_Page.bPageActive = true;
+        }
+    }
+    Row.bFocused = s_Page.bPageActive && bEnabled && s_Page.lFocus == lIndex;
+    ImDrawList *pDraw = ImGui::GetWindowDrawList();
+    if (Row.bFocused) {
+        s_Page.pszHelp = pszHelp;
+        SDL_strlcpy(s_Page.szFocusLabel, pszLabel, sizeof(s_Page.szFocusLabel));
+        SetFocusTarget(Row.Min, Row.Max, s_Page.bInScroll, s_Page.ScrollMin, s_Page.ScrollMax);
+        if (s_Page.bScrollToFocus) {
+            const ImVec2 ClipMin = pDraw->GetClipRectMin();
+            const ImVec2 ClipMax = pDraw->GetClipRectMax();
+            if (Row.Min.y < ClipMin.y)
+                ImGui::SetScrollHereY(0.0f);
+            else if (Row.Max.y > ClipMax.y)
+                ImGui::SetScrollHereY(1.0f);
+            s_Page.bScrollToFocus = false;
+        }
+    } else {
+        if (Row.bHovered && bEnabled)
+            pDraw->AddRectFilled(Row.Min, Row.Max, COLOR_HOVER);
+        pDraw->AddLine(ImVec2(Row.Min.x, Row.Max.y), ImVec2(Row.Max.x, Row.Max.y), COLOR_RULE, 1.0f);
+    }
+    const ImVec2 Size = TextSize(BoldFont(), fFontSize, pszLabel);
+    const float fTextY = Row.Min.y + (fHeight - Size.y) * 0.5f;
+    const ImVec2 LabelPos(Row.Min.x + Scaled(18.0f), fTextY);
+    const float fLabelCover = FocusItemCoverage(LabelPos, ImVec2(LabelPos.x + Size.x, LabelPos.y + Size.y), Row.bFocused);
+    const ImU32 lBaseColor = !bEnabled ? COLOR_DISABLED : COLOR_LABEL;
+    const ImU32 lColor = LerpColor(lBaseColor, COLOR_ON_RED, fLabelCover);
+    StyledTextAt(pDraw, fFontSize, LabelPos, lColor, pszLabel, WEIGHT_BOLD);
+    if (pszSubLabel) {
+        const float fSub = fFontSize * 0.78f;
+        const ImVec2 SubSize = TextSize(BodyFont(), fSub, pszSubLabel);
+        const ImVec2 SubPos(Row.Min.x + Scaled(28.0f) + Size.x, fTextY + Size.y - SubSize.y - Scaled(1.0f));
+        const float fSubCover = FocusItemCoverage(SubPos, ImVec2(SubPos.x + SubSize.x, SubPos.y + SubSize.y), Row.bFocused);
+        TextAt(pDraw, BodyFont(), fSub, SubPos, LerpColor(COLOR_MUTED, IM_COL32(255, 255, 255, 195), fSubCover), pszSubLabel);
+    }
+    return Row;
+}
+
+static float SettingRowHeight()
+{
+    return Scaled(52.0f);
+}
+
+static float SettingFontSize()
+{
+    return Scaled(19.0f);
+}
+
+// Right-aligned value column inside the table.
+static float ValueRight(const SRow &Row)
+{
+    return Row.Max.x - Scaled(22.0f);
+}
+
+static const float SLIDER_TRACK = 160.0f;
+static const float SLIDER_FIELD = 68.0f;
+static const float VALUE_HALF_SPAN = 138.0f;
+
+static int32 s_lDraggingSliderRow = -1;
+static int32 s_lDraggingSliderPage = -1;
+
+// The value on the right of a setting row: fixed-width centered column flanked
+// by < and > chevrons so arrows never jump, or a mouse-draggable minimalist
+// slider track + value readout.
+static int32 RowValue(const SRow &Row, const char *pszValue, float fFraction, bool bArrows, float fDefault = -1.0f, bool bOff = false,
+    float *pfDragFraction = 0)
+{
+    if (pfDragFraction)
+        *pfDragFraction = -1.0f;
+    ImDrawList *pDraw = ImGui::GetWindowDrawList();
+    if (SDL_strcmp(pszValue, "OFF") == 0 || SDL_strcmp(pszValue, "NONE") == 0)
+        bOff = true;
+    const float fFont = Scaled(17.5f);
+    const ImVec2 Size = TextSize(BoldFont(), fFont, pszValue);
+    const float fCentreY = (Row.Min.y + Row.Max.y) * 0.5f;
+    const float fRight = ValueRight(Row);
+    const ImU32 lIdleColor = !Row.bEnabled ? COLOR_DISABLED : (bOff ? IM_COL32(96, 94, 90, 255) : COLOR_VALUE_IDLE);
+    if (Row.bFocused && bArrows)
+        s_Page.bFocusChanges = true;
+    const int32 lPageKey = (static_cast<int32>(s_Launcher.eScreen) << 4) | s_lTab;
+    bool bDraggedThisFrame = false;
+    if (fFraction >= 0.0f) {
+        // Minimalist slider: thin horizontal bar + right-aligned readout, draggable by mouse.
+        const ImVec2 ValPos(fRight - Size.x, fCentreY - Size.y * 0.5f);
+        const float fValCover = FocusItemCoverage(ValPos, ImVec2(ValPos.x + Size.x, ValPos.y + Size.y), Row.bFocused);
+        StyledTextAt(pDraw, fFont, ValPos, LerpColor(lIdleColor, COLOR_ON_RED, fValCover), pszValue, WEIGHT_BOLD);
+        const float fTrackW = Scaled(SLIDER_TRACK);
+        const float fTrackRight = fRight - Scaled(SLIDER_FIELD) - Scaled(14.0f);
+        const float fTrackLeft = fTrackRight - fTrackW;
+        const float fMouseX = ImGui::GetIO().MousePos.x;
+        const bool bOverTrack = Row.bHovered && fMouseX >= fTrackLeft - Scaled(12.0f) && fMouseX <= fTrackRight + Scaled(12.0f);
+        if (Row.bEnabled && pfDragFraction) {
+            if (bOverTrack && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                s_lDraggingSliderRow = Row.lIndex;
+                s_lDraggingSliderPage = lPageKey;
+                s_Page.lFocus = Row.lIndex;
+            }
+            if (s_lDraggingSliderRow == Row.lIndex && s_lDraggingSliderPage == lPageKey) {
+                if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                    const float fNewFrac = SDL_clamp((fMouseX - fTrackLeft) / fTrackW, 0.0f, 1.0f);
+                    *pfDragFraction = fNewFrac;
+                    fFraction = fNewFrac;
+                    bDraggedThisFrame = true;
+                } else {
+                    s_lDraggingSliderRow = -1;
+                }
+            }
+        }
+        const float h = Scaled(2.2f);
+        const float fFill = fTrackLeft + fTrackW * SDL_clamp(fFraction, 0.0f, 1.0f);
+        const float fTrackCover = FocusItemCoverage(ImVec2(fTrackLeft, fCentreY - h), ImVec2(fTrackRight, fCentreY + h), Row.bFocused);
+        const ImU32 lTrackBg = LerpColor(COLOR_TRACK, IM_COL32(255, 255, 255, 95), fTrackCover);
+        const ImU32 lTrackFill = LerpColor(COLOR_TEXT, COLOR_ON_RED, fTrackCover);
+        pDraw->AddRectFilled(ImVec2(fTrackLeft, fCentreY - h), ImVec2(fTrackRight, fCentreY + h), lTrackBg);
+        pDraw->AddRectFilled(ImVec2(fTrackLeft, fCentreY - h), ImVec2(fFill, fCentreY + h), lTrackFill);
+        if (fDefault >= 0.0f) {
+            const float x = fTrackLeft + fTrackW * fDefault;
+            pDraw->AddRectFilled(ImVec2(x - Scaled(1.0f), fCentreY - h * 2.4f), ImVec2(x + Scaled(1.0f), fCentreY + h * 2.4f),
+                LerpColor(COLOR_MUTED, IM_COL32(255, 255, 255, 190), fTrackCover));
+        }
+        // Subtle crisp handle pip when focused, hovered over track, or dragging.
+        if (Row.bFocused || bOverTrack || bDraggedThisFrame) {
+            const float fKnobW = Scaled(2.5f);
+            const float fKnobH = Scaled(7.5f);
+            pDraw->AddRectFilled(ImVec2(fFill - fKnobW, fCentreY - fKnobH), ImVec2(fFill + fKnobW, fCentreY + fKnobH), lTrackFill);
+        }
+    } else {
+        // Fixed-width centered value column so < and > chevrons always sit in the exact same position.
+        const float fHalfSpan = Scaled(VALUE_HALF_SPAN);
+        const float fValCentre = fRight - fHalfSpan;
+        const float fMaxTextW = fHalfSpan * 2.0f - Scaled(44.0f);
+        float fUseFont = fFont;
+        ImVec2 DrawSize = Size;
+        if (DrawSize.x > fMaxTextW && DrawSize.x > 1.0f) {
+            fUseFont = SDL_max(Scaled(12.0f), fFont * (fMaxTextW / DrawSize.x));
+            DrawSize = TextSize(BoldFont(), fUseFont, pszValue);
+        }
+        const ImVec2 ValPos(fValCentre - DrawSize.x * 0.5f, fCentreY - DrawSize.y * 0.5f);
+        const float fValCover = FocusItemCoverage(ValPos, ImVec2(ValPos.x + DrawSize.x, ValPos.y + DrawSize.y), Row.bFocused);
+        StyledTextAt(pDraw, fUseFont, ValPos, LerpColor(lIdleColor, COLOR_ON_RED, fValCover), pszValue, WEIGHT_BOLD);
+        if (bArrows && Row.bFocused) {
+            const float fArrow = Scaled(6.5f);
+            ChevronLeft(pDraw, fValCentre - fHalfSpan + Scaled(8.0f), fCentreY, fArrow, COLOR_ON_RED, 1.7f);
+            ChevronRight(pDraw, fValCentre + fHalfSpan - Scaled(8.0f), fCentreY, fArrow, COLOR_ON_RED, 1.7f);
+        }
+    }
+    if (!Row.bEnabled || bDraggedThisFrame)
+        return 0;
+    if (Row.bClicked) {
+        const float fMouseX = ImGui::GetIO().MousePos.x;
+        float fSplit = fRight - Scaled(VALUE_HALF_SPAN);
+        if (fFraction >= 0.0f) {
+            const float fTrackLeft = fRight - Scaled(SLIDER_FIELD) - Scaled(14.0f) - Scaled(SLIDER_TRACK);
+            fSplit = fTrackLeft + Scaled(SLIDER_TRACK) * SDL_clamp(fFraction, 0.0f, 1.0f);
+        }
+        if (bArrows && fMouseX < fSplit)
+            return -1;
+        return 1;
+    }
+    if (!Row.bFocused)
+        return 0;
+    if (s_Input.bLeft && bArrows)
+        return -1;
+    if (s_Input.bRight && bArrows)
+        return 1;
+    if (s_Input.bAccept)
+        return 1;
+    return 0;
+}
+
+static bool ToggleRow(const char *pszLabel, const char *pszHelp, bool *pbValue, bool bEnabled = true)
+{
+    SRow Row = BeginRow(pszLabel, pszHelp, SettingRowHeight(), SettingFontSize(), bEnabled);
+    // A row that cannot be changed shows a dash, not a state it does not have.
+    if (!RowValue(Row, !bEnabled ? "\xE2\x80\x94" : (*pbValue ? "ON" : "OFF"), -1.0f, true, -1.0f, !*pbValue))
+        return false;
+    *pbValue = !*pbValue;
+    return true;
+}
+
+static bool ChoiceRow(const char *pszLabel, const char *pszHelp, int32 *plIndex, int32 lCount, const char *const *ppszNames)
+{
+    SRow Row = BeginRow(pszLabel, pszHelp, SettingRowHeight(), SettingFontSize(), true);
+    const int32 lIndex = SDL_clamp(*plIndex, 0, lCount - 1);
+    const int32 lDelta = RowValue(Row, ppszNames[lIndex], -1.0f, true);
+    if (!lDelta)
+        return false;
+    *plIndex = (lIndex + lDelta + lCount) % lCount;
+    return true;
+}
+
+static bool IntRow(const char *pszLabel, const char *pszHelp, int32 *plValue, int32 lMin, int32 lMax, int32 lStep, const char *pszFormat,
+    const char *pszZero = 0, int32 lDefault = -1)
+{
+    SRow Row = BeginRow(pszLabel, pszHelp, SettingRowHeight(), SettingFontSize(), true);
+    char szValue[32];
+    if (*plValue == 0 && pszZero)
+        SDL_strlcpy(szValue, pszZero, sizeof(szValue));
+    else
+        SDL_snprintf(szValue, sizeof(szValue), pszFormat, *plValue);
+    const float fRange = static_cast<float>(lMax - lMin);
+    const float fDefault = lDefault >= lMin ? static_cast<float>(lDefault - lMin) / fRange : -1.0f;
+    float fDragFrac = -1.0f;
+    const int32 lDelta = RowValue(Row, szValue, static_cast<float>(*plValue - lMin) / fRange, true, fDefault, false, &fDragFrac);
+    if (fDragFrac >= 0.0f) {
+        const float fRaw = static_cast<float>(lMin) + fDragFrac * fRange;
+        const int32 lSteps = static_cast<int32>(SDL_floorf((fRaw - static_cast<float>(lMin)) / static_cast<float>(lStep) + 0.5f));
+        const int32 lNew = SDL_clamp(lMin + lSteps * lStep, lMin, lMax);
+        if (lNew != *plValue) {
+            *plValue = lNew;
+            return true;
+        }
+        return false;
+    }
+    if (!lDelta)
+        return false;
+    int32 lValue = *plValue + lDelta * lStep;
+    // Enter wraps from the top back to the bottom, as a list would.
+    if (lValue > lMax)
+        lValue = lDelta > 0 && !s_Input.bRight && !Row.bClicked ? lMin : lMax;
+    *plValue = SDL_clamp(lValue, lMin, lMax);
+    return true;
+}
+
+static bool FloatRow(const char *pszLabel, const char *pszHelp, float *pfValue, float fMin, float fMax, float fStep, const char *pszFormat,
+    float fDefault = -1.0f)
+{
+    SRow Row = BeginRow(pszLabel, pszHelp, SettingRowHeight(), SettingFontSize(), true);
+    char szValue[32];
+    SDL_snprintf(szValue, sizeof(szValue), pszFormat, static_cast<double>(*pfValue));
+    const float fMark = fDefault >= fMin ? (fDefault - fMin) / (fMax - fMin) : -1.0f;
+    float fDragFrac = -1.0f;
+    const int32 lDelta = RowValue(Row, szValue, (*pfValue - fMin) / (fMax - fMin), true, fMark, false, &fDragFrac);
+    if (fDragFrac >= 0.0f) {
+        const float fRaw = fMin + fDragFrac * (fMax - fMin);
+        const float fSnapped = fMin + SDL_floorf((fRaw - fMin) / fStep + 0.5f) * fStep;
+        const float fNew = SDL_clamp(fSnapped, fMin, fMax);
+        if (SDL_fabsf(fNew - *pfValue) > 0.0001f) {
+            *pfValue = fNew;
+            return true;
+        }
+        return false;
+    }
+    if (!lDelta)
+        return false;
+    float fValue = *pfValue + static_cast<float>(lDelta) * fStep;
+    if (fValue > fMax + fStep * 0.5f && !s_Input.bRight)
+        fValue = fMin;
+    *pfValue = SDL_clamp(fValue, fMin, fMax);
+    return true;
+}
+
+// A row with a text field in the value column (a mod's string setting). A
+// click on the field, or Enter on the row, starts typing; Enter or a click
+// elsewhere ends it. Returns true when the edit ends with the text changed,
+// with the new text in pszEdited.
+static bool TextRow(const char *pszLabel, const char *pszHelp, const char *pszValue, int32 lMaxBytes, char *pszEdited,
+    size_t lEditedSize, bool bEnabled = true)
+{
+    // Only one field is edited at a time; it keeps its text here meanwhile.
+    static char s_szEdit[SETTINGS_PATH_MAX];
+    static ImGuiID s_EditId = 0;
+    static ImGuiID s_FocusId = 0;
+    const ImVec2 Start = ImGui::GetCursorScreenPos();
+    const float fHeight = SettingRowHeight();
+    const float fFieldWidth = Scaled(250.0f);
+    const float fRight = Start.x + s_Page.fRowWidth - Scaled(42.0f);
+    ImGui::PushID(s_Page.lCount);
+    const ImGuiID Id = ImGui::GetID("##text");
+    char szShown[SETTINGS_PATH_MAX];
+    char *pszBuffer = szShown;
+    if (Id == s_EditId) {
+        pszBuffer = s_szEdit;
+    } else {
+        SDL_strlcpy(szShown, pszValue, sizeof(szShown));
+    }
+    if (s_FocusId == Id) {
+        ImGui::SetKeyboardFocusHere();
+        s_FocusId = 0;
+    }
+    // The field comes before the row's button so that it, not the row, takes
+    // the mouse.
+    ImGui::SetCursorScreenPos(ImVec2(fRight - fFieldWidth, Start.y + (fHeight - ImGui::GetFrameHeight()) * 0.5f));
+    ImGui::SetNextItemWidth(fFieldWidth);
+    ImGui::BeginDisabled(!bEnabled);
+    const size_t lBufferSize = SDL_min(static_cast<size_t>(lMaxBytes) + 1, sizeof(szShown));
+    ImGui::InputText("##text", pszBuffer, lBufferSize);
+    ImGui::EndDisabled();
+    if (ImGui::IsItemActivated() && Id != s_EditId) {
+        SDL_strlcpy(s_szEdit, pszBuffer, sizeof(s_szEdit));
+        s_EditId = Id;
+    }
+    bool bChanged = false;
+    if (ImGui::IsItemDeactivated() && Id == s_EditId) {
+        bChanged = ImGui::IsItemDeactivatedAfterEdit() && SDL_strcmp(s_szEdit, pszValue) != 0;
+        if (bChanged)
+            SDL_strlcpy(pszEdited, s_szEdit, lEditedSize);
+        s_EditId = 0;
+    }
+    const bool bActive = ImGui::IsItemActive();
+    ImGui::PopID();
+    ImGui::SetCursorScreenPos(Start);
+    SRow Row = BeginRow(pszLabel, pszHelp, fHeight, SettingFontSize(), bEnabled);
+    if (Row.bFocused && !bActive && s_Input.bAccept)
+        s_FocusId = Id;
+    return bChanged;
+}
+
+// A row that does something (a file dialog, a reset).
+static bool ActionRow(const char *pszLabel, const char *pszHelp, const char *pszValue, bool bEnabled = true)
+{
+    SRow Row = BeginRow(pszLabel, pszHelp, SettingRowHeight(), SettingFontSize(), bEnabled);
+    if (pszValue) {
+        RowValue(Row, pszValue, -1.0f, false);
+    } else {
+        const float fCentreY = (Row.Min.y + Row.Max.y) * 0.5f;
+        ChevronRight(ImGui::GetWindowDrawList(), ValueRight(Row) - Scaled(4.0f), fCentreY, Scaled(6.5f), Row.bFocused ? COLOR_ON_RED : COLOR_MUTED, 1.7f);
+    }
+    return Row.bEnabled && (Row.bClicked || (Row.bFocused && s_Input.bAccept));
+}
+
+// A row that only shows something (the connected controller).
+static void InfoRow(const char *pszLabel, const char *pszValue)
+{
+    ImDrawList *pDraw = ImGui::GetWindowDrawList();
+    const ImVec2 Min = ImGui::GetCursorScreenPos();
+    const float fHeight = SettingRowHeight();
+    ImGui::Dummy(ImVec2(s_Page.fRowWidth, fHeight));
+    pDraw->AddLine(ImVec2(Min.x, Min.y + fHeight), ImVec2(Min.x + s_Page.fRowWidth, Min.y + fHeight), COLOR_RULE, 1.0f);
+    const ImVec2 LabelSize = TextSize(BoldFont(), SettingFontSize(), pszLabel);
+    StyledTextAt(pDraw, SettingFontSize(), ImVec2(Min.x + Scaled(18.0f), Min.y + (fHeight - LabelSize.y) * 0.5f), COLOR_MUTED, pszLabel, WEIGHT_BOLD);
+    const float fValFont = Scaled(17.5f);
+    const ImVec2 ValueSize = TextSize(BoldFont(), fValFont, pszValue);
+    const float fValCentre = Min.x + s_Page.fRowWidth - Scaled(22.0f) - Scaled(VALUE_HALF_SPAN);
+    StyledTextAt(pDraw, fValFont, ImVec2(fValCentre - ValueSize.x * 0.5f, Min.y + (fHeight - ValueSize.y) * 0.5f),
+        COLOR_MUTED, pszValue, WEIGHT_BOLD);
+}
+
+// Prominent tracked uppercase section heading above right-column groups
+// (Quick Play, Mods, Contracts), with generous breathing room above it.
+// Returns 1 when an optional "ALL ON" quick button is clicked, -1 for "CLEAR",
+// or 0 otherwise.
+static int32 GroupLabelActions(const char *pszLabel, const char *pszQuickId)
+{
+    ImGui::Dummy(ImVec2(0.0f, s_Page.lCount == 0 ? Scaled(8.0f) : Scaled(34.0f)));
+    const ImVec2 Position = ImGui::GetCursorScreenPos();
+    ImDrawList *pDraw = ImGui::GetWindowDrawList();
+    const float fSize = Scaled(17.5f);
+    TrackedTextAt(pDraw, fSize, ImVec2(Position.x + Scaled(18.0f), Position.y), COLOR_TEXT, pszLabel, Scaled(2.2f), WEIGHT_HEAVY);
+    int32 lAction = 0;
+    if (pszQuickId) {
+        const float fBtnFont = Scaled(12.5f);
+        const float fBtnTrack = Scaled(1.8f);
+        const float fBtnH = Scaled(26.0f);
+        const float fPadX = Scaled(12.0f);
+        const float fGap = Scaled(8.0f);
+        const float fAllW = TrackedTextWidth(fBtnFont, "ALL ON", fBtnTrack) + fPadX * 2.0f;
+        const float fClearW = TrackedTextWidth(fBtnFont, "CLEAR", fBtnTrack) + fPadX * 2.0f;
+        const float fBtnY = Position.y + (fSize - fBtnH) * 0.5f - Scaled(1.0f);
+        const float fRight = Position.x + s_Page.fRowWidth - Scaled(10.0f);
+        const ImVec2 ClearMin(fRight - fClearW, fBtnY);
+        const ImVec2 ClearMax(fRight, fBtnY + fBtnH);
+        const ImVec2 AllMin(ClearMin.x - fGap - fAllW, fBtnY);
+        const ImVec2 AllMax(ClearMin.x - fGap, fBtnY + fBtnH);
+
+        ImGui::PushID(pszQuickId);
+        ImGui::SetCursorScreenPos(AllMin);
+        ImGui::InvisibleButton("##all", ImVec2(fAllW, fBtnH));
+        const bool bAllHover = ImGui::IsItemHovered();
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
+            lAction = 1;
+
+        ImGui::SetCursorScreenPos(ClearMin);
+        ImGui::InvisibleButton("##clear", ImVec2(fClearW, fBtnH));
+        const bool bClearHover = ImGui::IsItemHovered();
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
+            lAction = -1;
+        ImGui::PopID();
+
+        pDraw->AddRectFilled(AllMin, AllMax, bAllHover ? COLOR_RED : IM_COL32(255, 255, 255, 0));
+        pDraw->AddRect(AllMin, AllMax, bAllHover ? COLOR_RED : COLOR_TEXT, 0.0f, 0, Scaled(1.3f));
+        const float fAllTextW = TrackedTextWidth(fBtnFont, "ALL ON", fBtnTrack);
+        TrackedTextAt(pDraw, fBtnFont,
+            ImVec2(AllMin.x + (fAllW - fAllTextW) * 0.5f, AllMin.y + (fBtnH - fBtnFont) * 0.5f - Scaled(0.5f)),
+            bAllHover ? COLOR_ON_RED : COLOR_TEXT, "ALL ON", fBtnTrack, WEIGHT_BOLD);
+
+        pDraw->AddRectFilled(ClearMin, ClearMax, bClearHover ? COLOR_TEXT : IM_COL32(255, 255, 255, 0));
+        pDraw->AddRect(ClearMin, ClearMax, bClearHover ? COLOR_TEXT : COLOR_MUTED, 0.0f, 0, Scaled(1.3f));
+        const float fClearTextW = TrackedTextWidth(fBtnFont, "CLEAR", fBtnTrack);
+        TrackedTextAt(pDraw, fBtnFont,
+            ImVec2(ClearMin.x + (fClearW - fClearTextW) * 0.5f, ClearMin.y + (fBtnH - fBtnFont) * 0.5f - Scaled(0.5f)),
+            bClearHover ? COLOR_ON_RED : COLOR_MUTED, "CLEAR", fBtnTrack, WEIGHT_BOLD);
+
+        ImGui::SetCursorScreenPos(Position);
+    }
+    const float fRuleY = Position.y + fSize + Scaled(10.0f);
+    pDraw->AddLine(ImVec2(Position.x, fRuleY), ImVec2(Position.x + s_Page.fRowWidth, fRuleY), IM_COL32(11, 11, 12, 64), 1.5f);
+    ImGui::Dummy(ImVec2(0.0f, fSize + Scaled(12.0f)));
+    return lAction;
+}
+
+static void GroupLabel(const char *pszLabel)
+{
+    GroupLabelActions(pszLabel, 0);
+}
+
+static void Back();
+
+// White Room subpage top bar: clickable bordered "< BACK" box + wide-tracked page title.
+static void DrawSubpageHeader(const ImVec2 &Origin, float fMargin, const char *pszTitle)
+{
+    ImDrawList *pDraw = ImGui::GetWindowDrawList();
+    const float fY = Origin.y + Scaled(52.0f);
+    const float fBoxW = Scaled(118.0f);
+    const float fBoxH = Scaled(44.0f);
+    const ImVec2 Min(Origin.x + fMargin, fY);
+    const ImVec2 Max(Min.x + fBoxW, Min.y + fBoxH);
+    ImGui::SetCursorScreenPos(Min);
+    ImGui::PushID("back_btn");
+    ImGui::InvisibleButton("##back", ImVec2(fBoxW, fBoxH));
+    const bool bHover = ImGui::IsItemHovered();
+    const bool bClick = ImGui::IsItemClicked(ImGuiMouseButton_Left);
+    ImGui::PopID();
+    if (bHover)
+        pDraw->AddRectFilled(Min, Max, COLOR_HOVER);
+    pDraw->AddRect(Min, Max, COLOR_TEXT, 0.0f, 0, Scaled(1.6f));
+    const float fCentreY = (Min.y + Max.y) * 0.5f;
+    const float fBackSize = Scaled(15.0f);
+    const float fBackTrack = Scaled(2.2f);
+    const float fBackW = TrackedTextWidth(fBackSize, "BACK", fBackTrack);
+    const float fChevronGap = Scaled(12.0f);
+    const float fTotal = Scaled(10.0f) + fChevronGap + fBackW;
+    const float fStartX = Min.x + (fBoxW - fTotal) * 0.5f;
+    ChevronLeft(pDraw, fStartX + Scaled(5.0f), fCentreY, Scaled(5.5f), COLOR_TEXT, 1.7f);
+    TrackedTextAt(pDraw, fBackSize, ImVec2(fStartX + Scaled(10.0f) + fChevronGap, fCentreY - fBackSize * 0.52f), COLOR_TEXT, "BACK", fBackTrack, WEIGHT_BOLD);
+    if (bClick)
+        Back();
+    const float fTitleSize = Scaled(18.0f);
+    TrackedTextAt(pDraw, fTitleSize, ImVec2(Max.x + Scaled(24.0f), fCentreY - fTitleSize * 0.52f), COLOR_TEXT, pszTitle, Scaled(3.6f), WEIGHT_BOLD);
+}
+
+static void DrawMainEyebrow(const ImVec2 &Origin, const ImVec2 &Area, float fMargin)
+{
+    ImDrawList *pDraw = ImGui::GetWindowDrawList();
+    const float fSize = Scaled(19.0f);
+    const float fY = Origin.y + SDL_max(Area.y * 0.088f, Scaled(44.0f));
+    TrackedTextAt(pDraw, fSize, ImVec2(Origin.x + fMargin, fY), COLOR_TEXT, "OPEN BLOOD MONEY", Scaled(3.4f), WEIGHT_BOLD);
+}
+
+static const char *Upper(const char *pszText)
+{
+    static char s_aszBuffers[4][96];
+    static int32 s_lNext;
+    char *pszOut = s_aszBuffers[s_lNext];
+    s_lNext = (s_lNext + 1) % 4;
+    size_t i = 0;
+    for (; pszText[i] && i + 1 < sizeof(s_aszBuffers[0]); i++)
+        pszOut[i] = static_cast<char>(SDL_toupper(static_cast<unsigned char>(pszText[i])));
+    pszOut[i] = 0;
+    return pszOut;
+}
+
+static void ResetFocus(ELauncherScreen eScreen)
+{
+    s_alFocus[eScreen] = 0;
+}
+
+// Every page is one level below the main menu.
+static void Back()
+{
+    if (s_Launcher.eScreen == LAUNCHER_SCREEN_SETTINGS || s_Launcher.eScreen == LAUNCHER_SCREEN_QUICK_START)
+        SettingsSave();
+    s_lDraggingSliderRow = -1;
+    s_Launcher.eScreen = LAUNCHER_SCREEN_MAIN;
+}
+
+static void StartGame(bool bQuickStart)
+{
+    if (bQuickStart)
+        SettingsSave();
+    s_bQuickStart = bQuickStart;
+    s_Launcher.bPlay = true;
+    s_Launcher.bRunning = false;
+}
+
+struct SMainMenuItem {
+    char szLabel[64];
+    const char *pszHelp;
+    bool bEnabled;
+    int32 lAction;
+};
+
+enum EMainMenuAction {
+    MAIN_ACT_PLAY = 0,
+    MAIN_ACT_MISSIONS,
+    MAIN_ACT_CONTRACTS,
+    MAIN_ACT_MODS,
+    MAIN_ACT_SETTINGS,
+    MAIN_ACT_QUIT
+};
+
+static void DrawMainScreen()
+{
+    BeginPage(LAUNCHER_SCREEN_MAIN);
+    const bool bReady = CanPlay();
+    const bool bContracts = ModManagerContractsEnabled();
+    const char *pszChoose = "Choose a Blood Money PC installation first.";
+
+    SMainMenuItem aItems[6];
+    int32 lItemCount = 0;
+
+    SDL_strlcpy(aItems[lItemCount].szLabel, bReady ? "PLAY" : "SELECT PC ZIP", sizeof(aItems[0].szLabel));
+    aItems[lItemCount].pszHelp = bReady
+        ? "Start the game from the title screen, with your profile and saves."
+        : "Choose a ZIP of your Blood Money PC installation (or pick an install folder under Settings -> Files).";
+    aItems[lItemCount].bEnabled = true;
+    aItems[lItemCount].lAction = MAIN_ACT_PLAY;
+    lItemCount++;
+
+    SDL_strlcpy(aItems[lItemCount].szLabel, "QUICK PLAY", sizeof(aItems[0].szLabel));
+    aItems[lItemCount].pszHelp = bReady ? "Jump straight into any mission with the difficulty and loadout you choose." : pszChoose;
+    aItems[lItemCount].bEnabled = bReady;
+    aItems[lItemCount].lAction = MAIN_ACT_MISSIONS;
+    lItemCount++;
+
+    if (bContracts) {
+        const int32 lContracts = ModContractsCount();
+        if (lContracts > 0)
+            SDL_snprintf(aItems[lItemCount].szLabel, sizeof(aItems[0].szLabel), "CONTRACTS (%d)", lContracts);
+        else
+            SDL_strlcpy(aItems[lItemCount].szLabel, "CONTRACTS", sizeof(aItems[0].szLabel));
+        aItems[lItemCount].pszHelp = bReady ? "Play or manage community custom contracts with custom targets and complications." : pszChoose;
+        aItems[lItemCount].bEnabled = bReady;
+        aItems[lItemCount].lAction = MAIN_ACT_CONTRACTS;
+        lItemCount++;
+    }
+
+    const int32 lActiveMods = ModManagerUserActiveCount();
+    if (ModManagerSafeMode())
+        SDL_strlcpy(aItems[lItemCount].szLabel, "MODS (SAFE)", sizeof(aItems[0].szLabel));
+    else if (lActiveMods > 0)
+        SDL_snprintf(aItems[lItemCount].szLabel, sizeof(aItems[0].szLabel), "MODS (%d)", lActiveMods);
+    else
+        SDL_strlcpy(aItems[lItemCount].szLabel, "MODS", sizeof(aItems[0].szLabel));
+    aItems[lItemCount].pszHelp = "Enable, disable and reorder installed mods.";
+    aItems[lItemCount].bEnabled = true;
+    aItems[lItemCount].lAction = MAIN_ACT_MODS;
+    lItemCount++;
+
+    SDL_strlcpy(aItems[lItemCount].szLabel, "SETTINGS", sizeof(aItems[0].szLabel));
+    aItems[lItemCount].pszHelp = "Display, graphics, gameplay, controls and game files.";
+    aItems[lItemCount].bEnabled = true;
+    aItems[lItemCount].lAction = MAIN_ACT_SETTINGS;
+    lItemCount++;
+
+    SDL_strlcpy(aItems[lItemCount].szLabel, "QUIT", sizeof(aItems[0].szLabel));
+    aItems[lItemCount].pszHelp = "Close the launcher.";
+    aItems[lItemCount].bEnabled = true;
+    aItems[lItemCount].lAction = MAIN_ACT_QUIT;
+    lItemCount++;
+
+    const float fFontSize = lItemCount > 5 ? Scaled(78.0f) : Scaled(92.0f);
+    const float fStride = lItemCount > 5 ? Scaled(84.0f) : Scaled(96.0f);
+    const float fPadX = Scaled(22.0f);
+    const float fPadY = Scaled(3.0f);
+    const ImVec2 GroupOrigin = ImGui::GetCursorScreenPos();
+    const float fTextX = GroupOrigin.x + fPadX;
+
+    // Pass 1: hit buttons & input updates so focus is current before animating.
+    ImVec2 aTextSizes[6];
+    int32 lTriggered = -1;
+    for (int32 i = 0; i != lItemCount; i++) {
+        const int32 lIdx = s_Page.lCount++;
+        if (lIdx < PAGE_MAX_ROWS)
+            s_Page.abEnabled[lIdx] = aItems[i].bEnabled;
+        aTextSizes[i] = TextSize(HeavyFont(), fFontSize, aItems[i].szLabel);
+        const float fHitW = SDL_max(aTextSizes[i].x + fPadX * 2.0f, Scaled(360.0f));
+        ImGui::PushID(lIdx);
+        ImGui::InvisibleButton("##mainrow", ImVec2(fHitW, fStride));
+        const bool bHovered = ImGui::IsItemHovered();
+        const bool bClicked = aItems[i].bEnabled && ImGui::IsItemClicked(ImGuiMouseButton_Left);
+        ImGui::PopID();
+        if (aItems[i].bEnabled && bHovered && (s_Input.bMouseMoved || bClicked))
+            s_Page.lFocus = lIdx;
+        if (bClicked)
+            lTriggered = i;
+    }
+
+    // Apply Up/Down keyboard & pad navigation immediately so the animated bar
+    // starts gliding on the very frame the key is pressed.
+    EndPage(LAUNCHER_SCREEN_MAIN);
+
+    const int32 lFocus = SDL_clamp(s_Page.lFocus, 0, lItemCount - 1);
+    if (lTriggered < 0 && s_Input.bAccept && aItems[lFocus].bEnabled)
+        lTriggered = lFocus;
+
+    s_Page.pszHelp = aItems[lFocus].pszHelp;
+    SDL_strlcpy(s_Page.szFocusLabel, aItems[lFocus].szLabel, sizeof(s_Page.szFocusLabel));
+
+    // Target crimson highlight rectangle wrapping the focused item's text.
+    const float fTargetH = aTextSizes[lFocus].y + fPadY * 2.0f;
+    const float fTargetY = GroupOrigin.y + static_cast<float>(lFocus) * fStride + (fStride - fTargetH) * 0.5f;
+    const float fTargetW = aTextSizes[lFocus].x + fPadX * 2.0f;
+    SetFocusTarget(ImVec2(GroupOrigin.x, fTargetY), ImVec2(GroupOrigin.x + fTargetW, fTargetY + fTargetH));
+
+    ImDrawList *pDraw = ImGui::GetWindowDrawList();
+    // Pass 2: draw all menu labels on top, smoothly blending black -> white as
+    // the crimson block glides behind each item.
+    for (int32 i = 0; i != lItemCount; i++) {
+        const float fRowY = GroupOrigin.y + static_cast<float>(i) * fStride;
+        const float fTextY = fRowY + (fStride - aTextSizes[i].y) * 0.5f;
+        const ImVec2 TextMin(fTextX, fTextY);
+        const ImVec2 TextMax(fTextX + aTextSizes[i].x, fTextY + aTextSizes[i].y);
+        const float fCover = FocusItemCoverage(TextMin, TextMax, i == lFocus);
+        const ImU32 lBaseColor = aItems[i].bEnabled ? COLOR_TEXT : COLOR_DISABLED;
+        const ImU32 lColor = LerpColor(lBaseColor, COLOR_ON_RED, fCover);
+        StyledTextAt(pDraw, fFontSize, TextMin, lColor, aItems[i].szLabel, WEIGHT_HEAVY);
+    }
+
+    if (lTriggered >= 0) {
+        switch (aItems[lTriggered].lAction) {
+        case MAIN_ACT_PLAY:
+            if (bReady)
+                StartGame(false);
+            else
+                SelectGameFile(DIALOG_PC_ZIP);
+            break;
+        case MAIN_ACT_MISSIONS:
+            ModContractsClearActive();
+            ResetFocus(LAUNCHER_SCREEN_QUICK_START);
+            s_Launcher.eScreen = LAUNCHER_SCREEN_QUICK_START;
+            break;
+        case MAIN_ACT_CONTRACTS:
+            ModContractsRefresh();
+            ResetFocus(LAUNCHER_SCREEN_CONTRACTS);
+            s_Launcher.eScreen = LAUNCHER_SCREEN_CONTRACTS;
+            break;
+        case MAIN_ACT_MODS:
+            s_lSelectedMod = -1;
+            ModManagerRefresh();
+            ResetFocus(LAUNCHER_SCREEN_MODS);
+            s_Launcher.eScreen = LAUNCHER_SCREEN_MODS;
+            break;
+        case MAIN_ACT_SETTINGS:
+            s_bSettingsInOptions = false;
+            s_Launcher.eScreen = LAUNCHER_SCREEN_SETTINGS;
+            break;
+        case MAIN_ACT_QUIT:
+            s_Launcher.bRunning = false;
+            break;
+        }
+    }
+}
+
+// One weapon's upgrades as toggles under its name. Returns true if any changed.
+static bool UpgradeRows(int lWeapon)
+{
+    char szGroup[64];
+    char szQuickId[32];
+    SDL_snprintf(szGroup, sizeof(szGroup), "%s UPGRADES", Upper(LoadoutWeaponName(lWeapon)));
+    SDL_snprintf(szQuickId, sizeof(szQuickId), "upg_%d", lWeapon);
+    bool bChanged = false;
+    const int32 lQuick = GroupLabelActions(szGroup, szQuickId);
+    if (lQuick != 0) {
+        LoadoutSetAllUpgrades(lWeapon, lQuick > 0);
+        bChanged = true;
+    }
+    for (int i = 0; i != LoadoutUpgradeCount(lWeapon); i++) {
+        bool bOn = LoadoutUpgradeOn(lWeapon, i);
+        if (ToggleRow(SentenceCase(LoadoutUpgradeName(lWeapon, i)), "Upgrades are free. Required parts are fitted for you; parts that cannot go together replace each other.", &bOn)) {
+            LoadoutSetUpgrade(lWeapon, i, bOn);
+            bChanged = true;
+        }
+    }
+    return bChanged;
+}
+
+static int CountUpgrades(int lWeapon)
+{
+    int lCount = 0;
+    for (int i = 0; i != LoadoutUpgradeCount(lWeapon); i++)
+        lCount += LoadoutUpgradeOn(lWeapon, i) ? 1 : 0;
+    return lCount;
+}
+
+// The scrolling part of a page: a child the width of the column with a thin
+// red scrollbar and faded edges where more rows are hidden.
+static void BeginScrollList(const char *pszId, float fHeight)
+{
+    ImGui::BeginChild(pszId, ImVec2(s_Page.fRowWidth + Scaled(14.0f), fHeight), ImGuiChildFlags_None,
+        ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
+    s_Page.bInScroll = true;
+    s_Page.ScrollMin = ImGui::GetWindowPos();
+    const ImVec2 Size = ImGui::GetWindowSize();
+    s_Page.ScrollMax = ImVec2(s_Page.ScrollMin.x + Size.x, s_Page.ScrollMin.y + Size.y);
+}
+
+static void EndScrollList()
+{
+    s_Page.bInScroll = false;
+    const float fScroll = ImGui::GetScrollY();
+    const float fMax = ImGui::GetScrollMaxY();
+    const ImVec2 Min = ImGui::GetWindowPos();
+    const ImVec2 Size = ImGui::GetWindowSize();
+    ImDrawList *pDraw = ImGui::GetWindowDrawList();
+    pDraw->PushClipRect(Min, ImVec2(Min.x + Size.x, Min.y + Size.y), false);
+    const float fFade = Scaled(20.0f);
+    const ImVec2 Max(Min.x + Size.x, Min.y + Size.y);
+    const ImU32 lSolid = IM_COL32(243, 242, 238, 245);
+    const ImU32 lClear = IM_COL32(243, 242, 238, 0);
+    const bool bMore = fScroll < fMax - 1.0f;
+    if (bMore)
+        pDraw->AddRectFilledMultiColor(ImVec2(Min.x, Max.y - fFade), Max, lClear, lClear, lSolid, lSolid);
+    if (fScroll > 1.0f)
+        pDraw->AddRectFilledMultiColor(Min, ImVec2(Max.x, Min.y + fFade), lSolid, lSolid, lClear, lClear);
+    if (fMax > 0.0f) {
+        const float x = Max.x - Scaled(3.0f);
+        pDraw->AddRectFilled(ImVec2(x - Scaled(1.0f), Min.y), ImVec2(x + Scaled(1.0f), Max.y), IM_COL32(11, 11, 12, 24));
+        const float fThumb = SDL_max(Size.y * Size.y / (Size.y + fMax), Scaled(30.0f));
+        const float fTop = Min.y + (Size.y - fThumb) * (fScroll / fMax);
+        pDraw->AddRectFilled(ImVec2(x - Scaled(2.0f), fTop), ImVec2(x + Scaled(2.0f), fTop + fThumb), IM_COL32(11, 11, 12, 95));
+    }
+    pDraw->PopClipRect();
+    ImGui::EndChild();
+    if (bMore) {
+        const float cx = Min.x + Size.x * 0.5f;
+        const float cy = Max.y + Scaled(8.0f);
+        ImGui::GetWindowDrawList()->AddTriangleFilled(ImVec2(cx - Scaled(6.0f), cy - Scaled(3.0f)), ImVec2(cx + Scaled(6.0f), cy - Scaled(3.0f)),
+            ImVec2(cx, cy + Scaled(3.5f)), COLOR_MUTED);
+    }
+}
+
+static float DrawKeyCap(ImDrawList *pDraw, float x, float fCentreY, const char *pszKey, int32 lArrow);
+static void ModSettingRow(int32 lMod, int32 lSetting, const char *pszFallbackHelp);
+
+static int32 FindActiveGamemodeModIndex()
+{
+    const SModInfo *pMode = ModManagerActiveGamemodeMod();
+    if (!pMode)
+        return -1;
+    const int32 lCount = ModManagerCount();
+    for (int32 i = 0; i < lCount; i++) {
+        if (ModManagerGet(i) == pMode)
+            return i;
+    }
+    return -1;
+}
+
+static bool HasCardSettings(const SModInfo *pMod)
+{
+    if (!pMod)
+        return false;
+    for (int32 s = 0; s < pMod->lSettingCount; s++) {
+        if (!pMod->aSettings[s].szTab[0])
+            return true;
+    }
+    return false;
+}
+
+// Quick start, on one page: the mission and the difficulty, the loadout in a
+// scrolling list, and Start pinned under it. A card on the right sums it up.
+static void DrawMissionPage(float fListBottom)
+{
+    BeginPage(LAUNCHER_SCREEN_QUICK_START);
+    const int32 lStockCount = static_cast<int32>(IM_ARRAYSIZE(s_MissionNames));
+    const int32 lModLevels = ModManagerLevelCount();
+    const int32 lTotalMissions = SDL_min(lStockCount + lModLevels, 48);
+    static char s_aszMissions[48][96];
+    const char *apszMissions[48];
+    for (int32 i = 0; i < lStockCount; ++i) {
+        SDL_snprintf(s_aszMissions[i], sizeof(s_aszMissions[i]), "%02d  %s", i, Upper(s_MissionNames[i]));
+        apszMissions[i] = s_aszMissions[i];
+    }
+    for (int32 i = 0; i < lModLevels && (lStockCount + i) < 48; ++i) {
+        const SModLevelDef *pLvl = ModManagerLevelGet(i);
+        SDL_snprintf(s_aszMissions[lStockCount + i], sizeof(s_aszMissions[0]), "MOD  %s", pLvl ? Upper(pLvl->szTitle) : "CUSTOM");
+        apszMissions[lStockCount + i] = s_aszMissions[lStockCount + i];
+    }
+    if (s_iMission >= lTotalMissions)
+        s_iMission = lStockCount - 1;
+    bool bChanged = false;
+    int32 lMission = s_iMission;
+    if (ChoiceRow("Mission", "The mission to play, in campaign order, plus custom levels added by active mods.", &lMission, lTotalMissions, apszMissions)) {
+        s_iMission = lMission;
+        bChanged = true;
+    }
+    int32 lDifficulty = s_iDifficulty;
+    if (ChoiceRow("Difficulty", "Rookie and Normal show guards on the map; Expert and Professional allow fewer saves.", &lDifficulty,
+            IM_ARRAYSIZE(s_Difficulties), s_Difficulties)) {
+        s_iDifficulty = lDifficulty;
+        bChanged = true;
+    }
+    const int32 lModeChoices = ModManagerGamemodeChoiceCount();
+    if (lModeChoices > 1) {
+        static char s_aszModes[MOD_MAX_COUNT][64];
+        const char *apszModes[MOD_MAX_COUNT];
+        const int32 lCap = SDL_min(lModeChoices, static_cast<int32>(MOD_MAX_COUNT));
+        for (int32 i = 0; i < lCap; i++) {
+            SDL_strlcpy(s_aszModes[i], Upper(ModManagerGamemodeChoiceTitle(i)), sizeof(s_aszModes[i]));
+            apszModes[i] = s_aszModes[i];
+        }
+        int32 lMode = ModManagerActiveGamemodeChoice();
+        if (ChoiceRow("Gamemode", "Select Campaign, a built-in gamemode, or an enabled gamemode mod. Only one gamemode runs at a time.", &lMode, lCap, apszModes))
+            ModManagerSetActiveGamemodeChoice(lMode);
+    }
+    SSettingsSDL &S = Settings();
+    S.lLastMission = s_iMission;
+    S.lLastDifficulty = s_iDifficulty;
+    if (HasLoadout()) {
+        // Three saved loadouts: each change is kept in the chosen slot, and
+        // choosing another slot swaps the whole loadout.
+        static const char *const s_apszSlots[LOADOUT_SLOTS] = { "SLOT 1", "SLOT 2", "SLOT 3" };
+        int32 lSlot = S.lLoadoutSlot;
+        if (ChoiceRow("Loadout", "Three saved loadouts. Changes are kept in the chosen slot; choose another slot to swap the whole loadout.", &lSlot,
+                LOADOUT_SLOTS, s_apszSlots)) {
+            LoadoutToText(S.aszLoadouts[S.lLoadoutSlot], LOADOUT_TEXT_MAX);
+            S.lLoadoutSlot = lSlot;
+            LoadoutFromText(S.aszLoadouts[lSlot]);
+            bChanged = true;
+        }
+    }
+    const float fStart = Scaled(54.0f);
+    const float fListHeight = SDL_max(fListBottom - ImGui::GetCursorScreenPos().y - fStart - Scaled(22.0f), Scaled(80.0f));
+    BeginScrollList("Loadout", fListHeight);
+    const int32 lActiveModeMod = FindActiveGamemodeModIndex();
+    const SModInfo *pActiveMode = lActiveModeMod >= 0 ? ModManagerGet(lActiveModeMod) : 0;
+    if (pActiveMode && HasCardSettings(pActiveMode)) {
+        GroupLabel(Upper(pActiveMode->szGamemodeTitle));
+        for (int32 s = 0; s < pActiveMode->lSettingCount; s++) {
+            if (!pActiveMode->aSettings[s].szTab[0] && ModManagerSettingVisible(lActiveModeMod, s))
+                ModSettingRow(lActiveModeMod, s, pActiveMode->szDescription);
+        }
+    }
+    if (!HasLoadout()) {
+        ImGui::Dummy(ImVec2(0.0f, Scaled(16.0f)));
+        ImGui::SetCursorPosX(Scaled(18.0f));
+        ImGui::PushFont(0, Scaled(17.0f));
+        ImGui::TextColored(Muted, "This mission has a fixed loadout.");
+        ImGui::PopFont();
+    } else {
+        GroupLabel("WEAPONS");
+        if (ToggleRow("Silverballer", "Carry 47's pistol.", LoadoutCarrySilverballer()))
+            bChanged = true;
+        static char s_aszWeapons[8][48];
+        const char *apszWeapons[8];
+        const int lWeapons = SDL_min(LoadoutWeaponCount(), 8);
+        for (int i = 0; i < lWeapons; ++i) {
+            SDL_strlcpy(s_aszWeapons[i], i ? Upper(LoadoutWeaponName(i)) : "NONE", sizeof(s_aszWeapons[i]));
+            apszWeapons[i] = s_aszWeapons[i];
+        }
+        int32 lLongGun = *LoadoutLongGun();
+        if (ChoiceRow("Second weapon", "A shotgun, SMG, assault rifle or sniper rifle in the briefcase, or none.", &lLongGun, lWeapons, apszWeapons)) {
+            *LoadoutLongGun() = lLongGun;
+            bChanged = true;
+        }
+        static char s_aszExtraWeapons[32][48];
+        const char *apszExtraWeapons[32];
+        const int lExtraCount = SDL_min(LoadoutExtraWeaponCount(), 32);
+        for (int i = 0; i < lExtraCount; ++i) {
+            SDL_strlcpy(s_aszExtraWeapons[i], Upper(LoadoutExtraWeaponName(i)), sizeof(s_aszExtraWeapons[i]));
+            apszExtraWeapons[i] = s_aszExtraWeapons[i];
+        }
+        int32 lExtraWeapon = *LoadoutExtraWeapon();
+        if (ChoiceRow("Extra weapon", "Take any collectible weapon from the game (such as the Desert Eagle or MP5).", &lExtraWeapon, lExtraCount,
+                apszExtraWeapons)) {
+            *LoadoutExtraWeapon() = lExtraWeapon;
+            bChanged = true;
+        }
+        if (*LoadoutCarrySilverballer() && UpgradeRows(0))
+            bChanged = true;
+        if (*LoadoutLongGun() && UpgradeRows(*LoadoutLongGun()))
+            bChanged = true;
+        const int32 lEquipQuick = GroupLabelActions("EQUIPMENT", "equip_quick");
+        if (lEquipQuick != 0) {
+            LoadoutSetAllEquipment(lEquipQuick > 0);
+            bChanged = true;
+        }
+        for (int i = 0; i != LoadoutEquipmentCount(); i++) {
+            bool bOn = LoadoutEquipmentOn(i);
+            if (ToggleRow(SentenceCase(LoadoutEquipmentName(i)), "Equipment upgrades. Only one vest and one lockpick can be taken.", &bOn)) {
+                LoadoutSetEquipment(i, bOn);
+                bChanged = true;
+            }
+        }
+        ImGui::Dummy(ImVec2(0.0f, Scaled(24.0f)));
+        LoadoutToText(S.aszLoadouts[S.lLoadoutSlot], LOADOUT_TEXT_MAX);
+    }
+    if (bChanged)
+        SettingsSave();
+    EndScrollList();
+    ImGui::Dummy(ImVec2(0.0f, Scaled(14.0f)));
+    // Solid Start Mission bar pinned under the list.
+    ImDrawList *pDraw = ImGui::GetWindowDrawList();
+    {
+        const ImVec2 Min = ImGui::GetCursorScreenPos();
+        if (s_Page.lFocus != s_Page.lCount) {
+            const ImVec2 Max(Min.x + s_Page.fRowWidth, Min.y + fStart);
+            pDraw->AddRectFilled(Min, Max, COLOR_TEXT);
+        }
+    }
+    SRow Row = BeginRow("", "Play this mission now with this loadout.", fStart, Scaled(20.0f), CanPlay());
+    const char *pszStart = "START MISSION";
+    const float fStartSize = Scaled(19.0f);
+    const float fStartTrack = Scaled(3.2f);
+    const float fStartW = TrackedTextWidth(fStartSize, pszStart, fStartTrack);
+    const float fCentreY = (Row.Min.y + Row.Max.y) * 0.5f;
+    TrackedTextAt(pDraw, fStartSize, ImVec2((Row.Min.x + Row.Max.x - fStartW) * 0.5f, fCentreY - fStartSize * 0.52f), COLOR_ON_RED, pszStart,
+        fStartTrack, WEIGHT_BOLD);
+    if (Row.bEnabled && (Row.bClicked || (Row.bFocused && s_Input.bAccept) || s_Input.bStart))
+        StartGame(true);
+    EndPage(LAUNCHER_SCREEN_QUICK_START);
+}
+
+// Left sidebar summary on the Missions page in White Room style.
+static void DrawMissionCard(const ImVec2 &Min, float fWidth)
+{
+    ImDrawList *pDraw = ImGui::GetWindowDrawList();
+    char szLines[8][96];
+    int32 lLines = 0;
+    if (!HasLoadout()) {
+        SDL_strlcpy(szLines[lLines++], "Fixed loadout", sizeof(szLines[0]));
+    } else {
+        if (*LoadoutCarrySilverballer()) {
+            const int lCount = CountUpgrades(0);
+            SDL_snprintf(szLines[lLines++], sizeof(szLines[0]), "Silverballer  \xC2\xB7  %d upgrade%s", lCount, lCount == 1 ? "" : "s");
+        }
+        if (*LoadoutLongGun()) {
+            const int lCount = CountUpgrades(*LoadoutLongGun());
+            SDL_snprintf(szLines[lLines++], sizeof(szLines[0]), "%s  \xC2\xB7  %d upgrade%s", SentenceCase(LoadoutWeaponName(*LoadoutLongGun())),
+                lCount, lCount == 1 ? "" : "s");
+        }
+        if (*LoadoutExtraWeapon() && lLines != 8)
+            SDL_strlcpy(szLines[lLines++], LoadoutExtraWeaponName(*LoadoutExtraWeapon()), sizeof(szLines[0]));
+        for (int i = 0; i != LoadoutEquipmentCount() && lLines != 8; i++) {
+            if (LoadoutEquipmentOn(i))
+                SDL_strlcpy(szLines[lLines++], SentenceCase(LoadoutEquipmentName(i)), sizeof(szLines[0]));
+        }
+        if (!lLines)
+            SDL_strlcpy(szLines[lLines++], "Fibre wire and coin only", sizeof(szLines[0]));
+    }
+    float y = Min.y;
+    char szNumber[32];
+    const SModLevelDef *pCustomLvl = CustomMissionAt(s_iMission);
+    const int32 lContracts = static_cast<int32>(IM_ARRAYSIZE(s_MissionNames)) - 1;
+    if (pCustomLvl)
+        SDL_strlcpy(szNumber, "MOD MISSION", sizeof(szNumber));
+    else if (s_iMission == 0)
+        SDL_strlcpy(szNumber, "PROLOGUE", sizeof(szNumber));
+    else
+        SDL_snprintf(szNumber, sizeof(szNumber), "MISSION %02d OF %02d", s_iMission, static_cast<int>(lContracts));
+    TrackedTextAt(pDraw, Scaled(14.0f), ImVec2(Min.x, y), COLOR_RED, szNumber, Scaled(2.4f), WEIGHT_BOLD);
+    y += Scaled(26.0f);
+    // Clickable mission pips.
+    const float fGap = Scaled(5.0f);
+    const float fTick = SDL_min(Scaled(22.0f), (fWidth - static_cast<float>(lContracts - 1) * fGap) / static_cast<float>(lContracts));
+    float x = Min.x;
+    const ImVec2 Mouse = ImGui::GetIO().MousePos;
+    for (int32 i = 1; i <= lContracts; i++, x += fTick + fGap) {
+        const bool bHover = Mouse.x >= x - fGap * 0.5f && Mouse.x < x + fTick + fGap * 0.5f && Mouse.y > y - Scaled(8.0f) && Mouse.y < y + Scaled(12.0f);
+        if (bHover && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            s_iMission = i;
+            Settings().lLastMission = i;
+            SettingsSave();
+        }
+        const ImU32 lTick = i == s_iMission ? COLOR_RED : (bHover ? COLOR_TEXT : COLOR_TRACK);
+        const float h = i == s_iMission || bHover ? Scaled(4.0f) : Scaled(2.5f);
+        pDraw->AddRectFilled(ImVec2(x, y), ImVec2(x + fTick, y + h), lTick);
+    }
+    y += Scaled(22.0f);
+    const char *pszTitle = Upper(pCustomLvl ? pCustomLvl->szTitle : s_MissionNames[EffectiveMissionSlot()]);
+    const float fTitleSize = Scaled(30.0f);
+    const ImVec2 TitleSize = HeavyFont()->CalcTextSizeA(fTitleSize, FLT_MAX, fWidth, pszTitle);
+    pDraw->AddText(HeavyFont(), fTitleSize, ImVec2(Min.x, y), COLOR_TEXT, pszTitle, 0, fWidth);
+    y += TitleSize.y + Scaled(24.0f);
+    pDraw->AddLine(ImVec2(Min.x, y), ImVec2(Min.x + fWidth, y), COLOR_RULE, 1.0f);
+    y += Scaled(20.0f);
+    TrackedTextAt(pDraw, Scaled(13.0f), ImVec2(Min.x, y), COLOR_MUTED, "DIFFICULTY", Scaled(2.2f), WEIGHT_BOLD);
+    y += Scaled(20.0f);
+    StyledTextAt(pDraw, Scaled(19.0f), ImVec2(Min.x, y), COLOR_TEXT, s_Difficulties[s_iDifficulty], WEIGHT_BOLD);
+    y += Scaled(32.0f);
+    if (const SModInfo *pMode = ModManagerActiveGamemodeMod()) {
+        TrackedTextAt(pDraw, Scaled(13.0f), ImVec2(Min.x, y), COLOR_RED, "GAMEMODE", Scaled(2.2f), WEIGHT_BOLD);
+        y += Scaled(20.0f);
+        char szModeLine[96];
+        const SModSettingDef *pPreset = ModManagerFindSetting(pMode->szId, "preset");
+        if (pPreset && pPreset->eType == MOD_SETTING_CHOICE && pPreset->lValueChoice >= 0 && pPreset->lValueChoice < pPreset->lChoiceCount) {
+            char szPreset[48];
+            SDL_strlcpy(szPreset, Upper(pPreset->aszChoices[pPreset->lValueChoice]), sizeof(szPreset));
+            SDL_snprintf(szModeLine, sizeof(szModeLine), "%s  \xC2\xB7  %s", Upper(pMode->szGamemodeTitle), szPreset);
+        } else {
+            SDL_strlcpy(szModeLine, Upper(pMode->szGamemodeTitle), sizeof(szModeLine));
+        }
+        StyledTextAt(pDraw, Scaled(18.0f), ImVec2(Min.x, y), COLOR_TEXT, szModeLine, WEIGHT_BOLD);
+        y += Scaled(32.0f);
+    }
+    char szLoadout[32];
+    SDL_snprintf(szLoadout, sizeof(szLoadout), HasLoadout() ? "LOADOUT  \xC2\xB7  SLOT %d" : "LOADOUT", Settings().lLoadoutSlot + 1);
+    TrackedTextAt(pDraw, Scaled(13.0f), ImVec2(Min.x, y), COLOR_MUTED, szLoadout, Scaled(2.2f), WEIGHT_BOLD);
+    y += Scaled(22.0f);
+    for (int32 i = 0; i != lLines; i++) {
+        TextAt(pDraw, BodyFont(), Scaled(17.5f), ImVec2(Min.x, y), COLOR_BODY, szLines[i]);
+        y += Scaled(26.0f);
+    }
+}
+
+// Left sidebar text block for Mods/Contracts fallback info.
+static void DrawHelpCard(const ImVec2 &Min, float fWidth, const char *pszTitle, const char *pszHelp)
+{
+    ImDrawList *pDraw = ImGui::GetWindowDrawList();
+    float y = Min.y;
+    const float fTitle = Scaled(32.0f);
+    StyledTextAt(pDraw, fTitle, ImVec2(Min.x, y), COLOR_TEXT, pszTitle, WEIGHT_HEAVY);
+    y += fTitle + Scaled(18.0f);
+    pDraw->AddLine(ImVec2(Min.x, y), ImVec2(Min.x + fWidth, y), COLOR_RULE, 1.0f);
+    y += Scaled(18.0f);
+    pDraw->AddText(BodyFont(), Scaled(17.0f), ImVec2(Min.x, y), COLOR_BODY, pszHelp, 0, fWidth);
+}
+
+static void ModeName(const SDL_DisplayMode &Mode, char *pszName)
+{
+    SDL_snprintf(pszName, LAUNCHER_MODE_NAME, "%d x %d  %.0f HZ", Mode.w, Mode.h, static_cast<double>(Mode.refresh_rate));
+}
+
+static void DrawWindowSizeRow()
+{
+    SSettingsSDL &Display = Settings();
+    static char s_aszNames[SDL_arraysize(s_WindowSizes) + 1][LAUNCHER_MODE_NAME];
+    const char *apszNames[SDL_arraysize(s_WindowSizes) + 1];
+    SWindowSize aSizes[SDL_arraysize(s_WindowSizes) + 1];
+    int32 lCount = 0;
+    int32 lCurrent = -1;
+    for (uint32 i = 0; i != SDL_arraysize(s_WindowSizes); i++) {
+        const SWindowSize &Size = s_WindowSizes[i];
+        if (Size.lWidth == Display.lWindowWidth && Size.lHeight == Display.lWindowHeight)
+            lCurrent = lCount;
+        aSizes[lCount++] = Size;
+    }
+    if (lCurrent < 0) {
+        lCurrent = lCount;
+        aSizes[lCount].lWidth = Display.lWindowWidth;
+        aSizes[lCount++].lHeight = Display.lWindowHeight;
+    }
+    for (int32 i = 0; i != lCount; i++) {
+        SDL_snprintf(s_aszNames[i], LAUNCHER_MODE_NAME, "%d x %d%s", aSizes[i].lWidth, aSizes[i].lHeight,
+            aSizes[i].lWidth * 3 == aSizes[i].lHeight * 4 ? "  (4:3)" : "");
+        apszNames[i] = s_aszNames[i];
+    }
+    if (ChoiceRow("Window size", "Window size in pixels. Smaller displays fit the window to the available space.", &lCurrent, lCount,
+            apszNames)) {
+        Display.lWindowWidth = aSizes[lCurrent].lWidth;
+        Display.lWindowHeight = aSizes[lCurrent].lHeight;
+    }
+}
+
+static void DrawResolutionRow()
+{
+    SSettingsSDL &Display = Settings();
+    static char s_aszNames[LAUNCHER_MAX_MODES + 1][LAUNCHER_MODE_NAME];
+    const char *apszNames[LAUNCHER_MAX_MODES + 1];
+    SDL_strlcpy(s_aszNames[0], "DESKTOP", LAUNCHER_MODE_NAME);
+    apszNames[0] = s_aszNames[0];
+    int32 lCurrent = 0;
+    for (int32 i = 0; i != s_Launcher.lNrModes; i++) {
+        const SDL_DisplayMode &Mode = s_Launcher.aModes[i];
+        ModeName(Mode, s_aszNames[i + 1]);
+        apszNames[i + 1] = s_aszNames[i + 1];
+        if (Display.lFullscreenWidth > 0 && Mode.w == Display.lFullscreenWidth && Mode.h == Display.lFullscreenHeight &&
+            SDL_fabsf(Mode.refresh_rate - Display.fFullscreenRefresh) < 0.5f)
+            lCurrent = i + 1;
+    }
+    if (!ChoiceRow("Resolution", "The display mode in fullscreen. Desktop keeps the current one.", &lCurrent, s_Launcher.lNrModes + 1,
+            apszNames))
+        return;
+    if (lCurrent == 0) {
+        Display.lFullscreenWidth = 0;
+        Display.lFullscreenHeight = 0;
+        Display.fFullscreenRefresh = 0.0f;
+    } else {
+        const SDL_DisplayMode &Mode = s_Launcher.aModes[lCurrent - 1];
+        Display.lFullscreenWidth = Mode.w;
+        Display.lFullscreenHeight = Mode.h;
+        Display.fFullscreenRefresh = Mode.refresh_rate;
+    }
+}
+
+static const char *const s_apszWindowModes[WINDOW_MODE_COUNT] = { "WINDOWED", "BORDERLESS", "FULLSCREEN" };
+static const char *const s_apszScaleFilters[SCALE_FILTER_COUNT] = { "SMOOTH", "SHARP" };
+static const char *const s_apszRenderScales[RENDER_SCALE_MAX] = { "NATIVE", "2X", "3X", "4X" };
+static const char *const s_apszAnisotropy[] = { "OFF", "2X", "4X", "8X", "16X" };
+static const char *const s_apszAntiAliasing[ANTI_ALIASING_COUNT] = { "OFF", "FXAA" };
+static const char *const s_apszButtonIcons[BUTTON_ICONS_COUNT] = { "AUTOMATIC", "PLAYSTATION", "XBOX" };
+static const char *const s_apszTouchControls[TOUCH_CONTROLS_COUNT] = { "AUTOMATIC", "ON", "OFF" };
+static const int32 s_FrameRates[] = { FRAME_RATE_PS2, FRAME_RATE_HIGH, 120, 144, FRAME_RATE_MAX, FRAME_RATE_DISPLAY };
+static const char *const s_apszFrameRates[] = { "30", "60", "120", "144", "240", "MATCH DISPLAY" };
+
+// One of a mod's settings as a row: on the mod's card on the MODS page, and on
+// the Settings tab it names ("tab" in mod.json). A setting whose "requires" is
+// off (or a built-in mod's setting while the mod's toggle is off) shows but
+// cannot be changed.
+static void ModSettingRow(int32 lMod, int32 lSetting, const char *pszFallbackHelp)
+{
+    const SModSettingDef *pDef = ModManagerSettingGet(lMod, lSetting);
+    const SModInfo *pMod = ModManagerGet(lMod);
+    if (!pDef || !pMod)
+        return;
+    const bool bEnabled = (pMod->bBuiltin || !ModManagerSafeMode()) && ModManagerSettingEnabled(lMod, lSetting);
+    const char *pszHelp = pDef->szHelp[0] ? pDef->szHelp : pszFallbackHelp;
+    const char *pszLabel = SentenceCase(pDef->szLabel);
+    if (pDef->eType == MOD_SETTING_BOOL) {
+        bool bVal = pDef->bValueBool;
+        if (ToggleRow(pszLabel, pszHelp, &bVal, bEnabled))
+            ModManagerSettingSetBool(lMod, lSetting, bVal);
+    } else if (pDef->eType == MOD_SETTING_INT) {
+        int32 lVal = static_cast<int32>(pDef->dValueNum);
+        int32 lStep = SDL_max(1, static_cast<int32>(pDef->dStep));
+        if (IntRow(pszLabel, pszHelp, &lVal, static_cast<int32>(pDef->dMin), static_cast<int32>(pDef->dMax), lStep, "%d", 0,
+                static_cast<int32>(pDef->dDefaultNum)) &&
+            bEnabled)
+            ModManagerSettingSetNumber(lMod, lSetting, static_cast<double>(lVal));
+    } else if (pDef->eType == MOD_SETTING_FLOAT) {
+        float fVal = static_cast<float>(pDef->dValueNum);
+        float fStep = pDef->dStep > 0.0 ? static_cast<float>(pDef->dStep) : 0.1f;
+        if (FloatRow(pszLabel, pszHelp, &fVal, static_cast<float>(pDef->dMin), static_cast<float>(pDef->dMax), fStep, "%.2f",
+                static_cast<float>(pDef->dDefaultNum)) &&
+            bEnabled)
+            ModManagerSettingSetNumber(lMod, lSetting, static_cast<double>(fVal));
+    } else if (pDef->eType == MOD_SETTING_CHOICE && pDef->lChoiceCount > 0) {
+        static char s_aszSetChoices[MOD_MAX_SETTING_CHOICES][48];
+        const char *apszSetChoices[MOD_MAX_SETTING_CHOICES];
+        for (int32 c = 0; c < pDef->lChoiceCount; c++) {
+            SDL_strlcpy(s_aszSetChoices[c], Upper(pDef->aszChoices[c]), sizeof(s_aszSetChoices[c]));
+            apszSetChoices[c] = s_aszSetChoices[c];
+        }
+        int32 lChoice = pDef->lValueChoice;
+        if (ChoiceRow(pszLabel, pszHelp, &lChoice, pDef->lChoiceCount, apszSetChoices) && bEnabled)
+            ModManagerSettingSetChoice(lMod, lSetting, lChoice);
+    } else if (pDef->eType == MOD_SETTING_STRING) {
+        char szEdited[MOD_SETTING_STRING_MAX + 1];
+        if (TextRow(pszLabel, pszHelp, pDef->szValueStr, pDef->lMaxLength, szEdited, sizeof(szEdited), bEnabled))
+            ModManagerSettingSetString(lMod, lSetting, szEdited);
+    }
+}
+
+// The heading a mod's setting sits under on a Settings tab: its "group", or
+// for an installed mod that names none, the mod's name, so the player sees
+// where it comes from. A built-in mod's ungrouped settings sit with the tab's own.
+static const char *ModSettingGroup(const SModInfo *pMod, const SModSettingDef *pDef)
+{
+    if (pDef->szGroup[0])
+        return pDef->szGroup;
+    return pMod->bBuiltin ? "" : pMod->szName;
+}
+
+static bool ModSettingOnTab(const SModInfo *pMod, const SModSettingDef *pDef, const char *pszTab)
+{
+    return pMod && !pMod->bError && (pMod->bBuiltin || pMod->bActive) && SDL_strcmp(pDef->szTab, pszTab) == 0;
+}
+
+// The mods' settings for a tab's group (the tab draws the heading).
+static void DrawModSettings(const char *pszTab, const char *pszGroup)
+{
+    const int32 lCount = ModManagerCount();
+    for (int32 i = 0; i < lCount; i++) {
+        const SModInfo *pMod = ModManagerGet(i);
+        for (int32 s = 0; pMod && s < pMod->lSettingCount; s++) {
+            const SModSettingDef *pDef = &pMod->aSettings[s];
+            if (ModSettingOnTab(pMod, pDef, pszTab) && ModManagerSettingVisible(i, s) &&
+                SDL_strcasecmp(ModSettingGroup(pMod, pDef), pszGroup) == 0)
+                ModSettingRow(i, s, pMod->szDescription);
+        }
+    }
+}
+
+// The mods' settings for a tab in the groups the tab does not draw itself,
+// each under its heading.
+static void DrawOtherModSettings(const char *pszTab, const char *const *ppszDrawn, int32 lDrawn)
+{
+    const char *apszGroups[MOD_MAX_COUNT * MOD_MAX_SETTINGS];
+    int32 lGroups = 0;
+    const int32 lCount = ModManagerCount();
+    for (int32 i = 0; i < lCount; i++) {
+        const SModInfo *pMod = ModManagerGet(i);
+        for (int32 s = 0; pMod && s < pMod->lSettingCount; s++) {
+            const SModSettingDef *pDef = &pMod->aSettings[s];
+            if (!ModSettingOnTab(pMod, pDef, pszTab))
+                continue;
+            const char *pszGroup = ModSettingGroup(pMod, pDef);
+            bool bKnown = false;
+            for (int32 d = 0; d < lDrawn && !bKnown; d++)
+                bKnown = SDL_strcasecmp(ppszDrawn[d], pszGroup) == 0;
+            for (int32 g = 0; g < lGroups && !bKnown; g++)
+                bKnown = SDL_strcasecmp(apszGroups[g], pszGroup) == 0;
+            if (!bKnown)
+                apszGroups[lGroups++] = pszGroup;
+        }
+    }
+    for (int32 g = 0; g < lGroups; g++)
+        DrawModSettings(pszTab, apszGroups[g]);
+}
+
+static void ResetDisplay()
+{
+    SSettingsSDL &Display = Settings();
+    SSettingsSDL Defaults;
+    SettingsDefaults(&Defaults);
+    Display.lWindowMode = Defaults.lWindowMode;
+    Display.lWindowWidth = Defaults.lWindowWidth;
+    Display.lWindowHeight = Defaults.lWindowHeight;
+    Display.lFullscreenWidth = Defaults.lFullscreenWidth;
+    Display.lFullscreenHeight = Defaults.lFullscreenHeight;
+    Display.fFullscreenRefresh = Defaults.fFullscreenRefresh;
+    Display.bVSync = Defaults.bVSync;
+    Display.lAspect = Defaults.lAspect;
+    Display.lScaleFilter = Defaults.lScaleFilter;
+    Display.lRenderScale = Defaults.lRenderScale;
+    Display.lDrawDistance = Defaults.lDrawDistance;
+    Display.lAnisotropy = Defaults.lAnisotropy;
+    Display.lFrameRate = Defaults.lFrameRate;
+}
+
+static void DrawDisplayTab()
+{
+    SSettingsSDL &S = Settings();
+    if (DISPLAY_FULLSCREEN_ONLY) {
+        int lWidth = 0, lHeight = 0;
+        char szSize[LAUNCHER_MODE_NAME];
+        if (SDL_GetWindowSizeInPixels(s_Launcher.pWindow, &lWidth, &lHeight)) {
+            SDL_snprintf(szSize, sizeof(szSize), "%d X %d", lWidth, lHeight);
+            InfoRow("Fullscreen resolution", szSize);
+        }
+    } else {
+        ChoiceRow("Window mode", "Windowed, borderless fullscreen or exclusive fullscreen. F11 switches in game. Applies when the game starts.",
+            &S.lWindowMode, WINDOW_MODE_COUNT, s_apszWindowModes);
+        if (S.lWindowMode == WINDOW_MODE_WINDOWED)
+            DrawWindowSizeRow();
+        else if (S.lWindowMode == WINDOW_MODE_FULLSCREEN)
+            DrawResolutionRow();
+        int32 lScale = S.lRenderScale - RENDER_SCALE_MIN;
+        if (ChoiceRow("Render resolution",
+                "Native draws the game at the window's own resolution. 2X and up draw it larger and scale it down for smoother edges, at a "
+                "much higher cost on the graphics card.",
+                &lScale, RENDER_SCALE_MAX, s_apszRenderScales))
+            S.lRenderScale = lScale + RENDER_SCALE_MIN;
+    }
+    int32 lRate = 0;
+    for (uint32 i = 0; i != SDL_arraysize(s_FrameRates); i++) {
+        if (s_FrameRates[i] == S.lFrameRate ||
+            (S.lFrameRate != FRAME_RATE_DISPLAY && s_FrameRates[i] != FRAME_RATE_DISPLAY && s_FrameRates[i] < S.lFrameRate))
+            lRate = static_cast<int32>(i);
+    }
+    if (ChoiceRow("Frame rate", "Match Display runs at your monitor's refresh rate.", &lRate,
+            SDL_arraysize(s_FrameRates), s_apszFrameRates))
+        S.lFrameRate = s_FrameRates[lRate];
+    if (!DISPLAY_FULLSCREEN_ONLY || s_Launcher.bCanDisableVSync)
+        ToggleRow("Vertical sync", "Wait for the display's refresh to avoid tearing.", &S.bVSync);
+    if (!DISPLAY_FULLSCREEN_ONLY)
+        ChoiceRow("Scaling", "How the picture is scaled to the window: smooth or sharp pixels.", &S.lScaleFilter, SCALE_FILTER_COUNT,
+            s_apszScaleFilters);
+    if (IntRow("Draw distance", "Scenery, character detail, fog and grass reach further, within the rooms the mission already shows.",
+            &S.lDrawDistance, 1, DRAW_DISTANCE_MAX, 1, "%dX", 0, 1))
+        S.lCharacterDetail = SDL_clamp(S.lDrawDistance, 1, static_cast<int>(CHARACTER_DETAIL_MAX));
+    int32 lAnisotropy = 0;
+    for (uint32 i = 0; i != SDL_arraysize(s_Anisotropies); i++) {
+        if (s_Anisotropies[i] == S.lAnisotropy)
+            lAnisotropy = static_cast<int32>(i);
+    }
+    if (ChoiceRow("Texture filtering", "Anisotropic filtering keeps floors and walls sharp at an angle.", &lAnisotropy,
+            SDL_arraysize(s_Anisotropies), s_apszAnisotropy))
+        S.lAnisotropy = s_Anisotropies[lAnisotropy];
+    if (s_Page.bPageActive && s_Input.bReset)
+        ResetDisplay();
+    DrawOtherModSettings("display", 0, 0);
+}
+
+static void DrawGraphicsTab()
+{
+    SSettingsSDL &S = Settings();
+    IntRow("Brightness", "Adjust overall image brightness. The tick marks the default.", &S.lBrightness, BRIGHTNESS_MIN,
+        BRIGHTNESS_MAX, 5, "%d%%", 0, BRIGHTNESS_DEFAULT);
+    IntRow("Field of view", "Horizontal field of view in degrees for gameplay cameras. Cutscenes and scopes keep theirs.",
+        &S.lFieldOfView, FIELD_OF_VIEW_MIN, FIELD_OF_VIEW_MAX, 1, "%d\xC2\xB0", 0, FIELD_OF_VIEW_DEFAULT);
+    ChoiceRow("Anti-aliasing", "Smooth jagged edges after the game's post filter.", &S.lAntiAliasing, ANTI_ALIASING_COUNT, s_apszAntiAliasing);
+    IntRow("Ambient occlusion", "Darken corners and contact points. The levels have shading baked in, so keep it subtle.",
+        &S.lAmbientOcclusion, 0, AMBIENT_OCCLUSION_MAX, 10, "%d%%", "OFF", 0);
+    ToggleRow("Mipmaps", "Stop distant textures shimmering, most visible at high render resolutions.", &S.bMipmaps);
+    ToggleRow("High-precision bloom", "Remove the banding in bright halos and blurs.", &S.bHdrBloom);
+    ToggleRow("Per-pixel lighting", "Light non-bump-mapped characters per pixel instead of per vertex.", &S.bPixelLighting);
+    DrawModSettings("graphics", "CHARACTERS");
+    static const char *const s_apszDrawn[] = { "CHARACTERS" };
+    DrawOtherModSettings("graphics", s_apszDrawn, 1);
+}
+
+// Photo mode, Instinct, HUD style and slow aim are built-in mods
+// (port/builtin_mods); their settings come with them.
+static void DrawGameplayTab()
+{
+    SSettingsSDL &S = Settings();
+    ToggleRow("Fast loads", "Skip the loading animation once the mission is ready.", &S.bFastLoads);
+    ToggleRow("Skip intro movies", "Skip the logos and trailer at startup.", &S.bSkipIntros);
+    DrawModSettings("gameplay", "");
+    static const char *const s_apszDrawn[] = { "" };
+    DrawOtherModSettings("gameplay", s_apszDrawn, 1);
+}
+
+// A key's name, in the footer's short forms where SDL's is long.
+static const char *KeyText(SDL_Scancode Key)
+{
+    switch (Key) {
+    case SDL_SCANCODE_UNKNOWN:
+        return 0;
+    case SDL_SCANCODE_ESCAPE:
+        return "ESC";
+    case SDL_SCANCODE_RETURN:
+        return "ENTER";
+    case SDL_SCANCODE_BACKSPACE:
+        return "BKSP";
+    default:
+        return SDL_GetScancodeName(Key);
+    }
+}
+
+// The pad family the controller column names: the Button Icons setting, or
+// with Automatic the pad in use (Xbox names when there is none).
+static bool PlayStationNames()
+{
+    const int32 lIcons = Settings().lButtonIcons;
+    if (lIcons != BUTTON_ICONS_AUTO)
+        return lIcons == BUTTON_ICONS_PLAYSTATION;
+    SDL_Gamepad *pad = SDL_GetGamepadFromID(s_Launcher.activePad);
+    return pad && SDL_GetGamepadButtonLabel(pad, SDL_GAMEPAD_BUTTON_SOUTH) == SDL_GAMEPAD_BUTTON_LABEL_CROSS;
+}
+
+static const char *GamepadText(int32 lBind)
+{
+    if (const char *pszExtra = InputGamepadExtraButtonLabel(SDL_GetGamepadFromID(s_Launcher.activePad), lBind))
+        return pszExtra;
+    static const char *s_Xbox[GAMEPAD_BIND_COUNT] = {
+        "A", "B", "X", "Y", "VIEW", "GUIDE", "MENU", "LS",
+        "RS", "LB", "RB", "D-PAD UP", "D-PAD DOWN", "D-PAD LEFT", "D-PAD RIGHT",
+        "MISC 1", "PADDLE R1", "PADDLE L1", "PADDLE R2", "PADDLE L2", "TOUCHPAD", "MISC 2", "MISC 3",
+        "MISC 4", "MISC 5", "MISC 6", "LT", "RT"
+    };
+    static const char *s_PlayStation[GAMEPAD_BIND_COUNT] = {
+        "CROSS", "CIRCLE", "SQUARE", "TRIANGLE", "SELECT", "PS", "START", "L3",
+        "R3", "L1", "R1", "D-PAD UP", "D-PAD DOWN", "D-PAD LEFT", "D-PAD RIGHT",
+        "MISC 1", "PADDLE R1", "PADDLE L1", "PADDLE R2", "PADDLE L2", "TOUCHPAD", "MISC 2", "MISC 3",
+        "MISC 4", "MISC 5", "MISC 6", "L2", "R2"
+    };
+    if (lBind < 0 || lBind >= GAMEPAD_BIND_COUNT)
+        return 0;
+    return PlayStationNames() ? s_PlayStation[lBind] : s_Xbox[lBind];
+}
+
+// Action labels indexed by EInputActionSDL (gameplay controls + port utility hotkeys).
+static const char *const s_apszActionNames[INPUT_ACTION_COUNT] = {
+    "Map", "Reload", "Sneak", "Fire", "Drop / cancel", "Pick up", "Action", "Holster / inventory", "Objectives",
+    "Throw", "Camera", "Pause", "Zoom in", "Menu right", "Zoom out", "Menu left",
+    "Move left", "Move right", "Move forward", "Move back", "Look left", "Look right", "Look up", "Look down",
+    "Quick save", "Quick load", "Debug menu", "Mod inspector", "Reload mods", "Toggle fullscreen"
+};
+
+// What the PC version uses for the actions it gives no key, shown in their
+// empty key cell: the game reads the mouse and the G hold itself.
+static const char *const s_apszPcMouse[INPUT_ACTION_COUNT] = {
+    0, 0, 0, "LEFT MOUSE", 0, 0, 0, "RIGHT MOUSE", 0, "HOLD G", 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, "MOUSE", "MOUSE", "MOUSE", "MOUSE",
+    0, 0, 0, 0, 0, 0
+};
+
+// The cell of the focused binding row Left and Right have chosen: the key,
+// the alternate key or the controller button (ECaptureSlot's numbers).
+static int32 s_lBindingCell = CAPTURE_KEY_PRIMARY;
+
+static float BindingCellWidth()
+{
+    return Scaled(138.0f);
+}
+
+static float BindingCellRight(float fValueRight, int32 lCell)
+{
+    return fValueRight - static_cast<float>(CAPTURE_GAMEPAD - lCell) * BindingCellWidth();
+}
+
+// The column heads, pinned above the scrolling bindings.
+static void BindingHeader()
+{
+    ImDrawList *pDraw = ImGui::GetWindowDrawList();
+    const ImVec2 Position = ImGui::GetCursorScreenPos();
+    const float fValueRight = Position.x + s_Page.fRowWidth - Scaled(22.0f);
+    const float fHeadSize = Scaled(13.0f);
+    const float fTrack = Scaled(2.0f);
+    static const char *const s_apszHeads[3] = { "KEY", "ALTERNATE", "CONTROLLER" };
+    const int32 lFirst = InputHasKeyboard() ? CAPTURE_KEY_PRIMARY : CAPTURE_GAMEPAD;
+    for (int32 i = lFirst; i <= CAPTURE_GAMEPAD; i++) {
+        const float fW = TrackedTextWidth(fHeadSize, s_apszHeads[i], fTrack);
+        TrackedTextAt(pDraw, fHeadSize, ImVec2(BindingCellRight(fValueRight, i) - Scaled(64.0f) - fW * 0.5f, Position.y), COLOR_MUTED,
+            s_apszHeads[i], fTrack, WEIGHT_BOLD);
+    }
+    TrackedTextAt(pDraw, fHeadSize, ImVec2(Position.x + Scaled(18.0f), Position.y), COLOR_MUTED, "ACTION", fTrack, WEIGHT_BOLD);
+    pDraw->AddLine(ImVec2(Position.x, Position.y + fHeadSize + Scaled(10.0f)),
+        ImVec2(Position.x + s_Page.fRowWidth, Position.y + fHeadSize + Scaled(10.0f)), COLOR_RULE, 1.0f);
+    ImGui::Dummy(ImVec2(0.0f, fHeadSize + Scaled(12.0f)));
+}
+
+// A key cap centred on fCentreX: an outlined box with the key's name, or a
+// dashed one with a dash in it for an empty slot.
+static void BindingCap(ImDrawList *pDraw, float fCentreX, float fCentreY, const char *pszText, ImU32 lColor, ImU32 lOutline, bool bEmpty, bool bBox, bool bChosen)
+{
+    const float fSize = pszText[0] && !pszText[1] ? Scaled(16.0f) : Scaled(14.0f);
+    const float fHeight = Scaled(26.0f);
+    const ImVec2 Size = TextSize(BoldFont(), fSize, pszText);
+    const float fWidth = SDL_max(Scaled(42.0f), Size.x + Scaled(16.0f));
+    const ImVec2 Min(fCentreX - fWidth * 0.5f, fCentreY - fHeight * 0.5f);
+    const ImVec2 Max(fCentreX + fWidth * 0.5f, fCentreY + fHeight * 0.5f);
+    if (bEmpty) {
+        pDraw->AddLine(ImVec2(fCentreX - Scaled(5.0f), fCentreY), ImVec2(fCentreX + Scaled(5.0f), fCentreY), lColor, Scaled(1.5f));
+        if (!bBox)
+            return;
+        const float fDash = Scaled(4.0f);
+        for (float x = Min.x; x < Max.x; x += fDash * 2.0f) {
+            pDraw->AddLine(ImVec2(x, Min.y), ImVec2(SDL_min(x + fDash, Max.x), Min.y), lOutline, 1.2f);
+            pDraw->AddLine(ImVec2(x, Max.y), ImVec2(SDL_min(x + fDash, Max.x), Max.y), lOutline, 1.2f);
+        }
+        for (float y = Min.y; y < Max.y; y += fDash * 2.0f) {
+            pDraw->AddLine(ImVec2(Min.x, y), ImVec2(Min.x, SDL_min(y + fDash, Max.y)), lOutline, 1.2f);
+            pDraw->AddLine(ImVec2(Max.x, y), ImVec2(Max.x, SDL_min(y + fDash, Max.y)), lOutline, 1.2f);
+        }
+        return;
+    }
+    if (bChosen) {
+        pDraw->AddRectFilled(Min, Max, COLOR_ON_RED, Scaled(3.0f));
+        StyledTextAt(pDraw, fSize, ImVec2(Min.x + (fWidth - Size.x) * 0.5f, fCentreY - Size.y * 0.5f), COLOR_RED, pszText, WEIGHT_BOLD);
+    } else {
+        pDraw->AddRect(Min, Max, lOutline, Scaled(3.0f), 0, Scaled(1.4f));
+        StyledTextAt(pDraw, fSize, ImVec2(Min.x + (fWidth - Size.x) * 0.5f, fCentreY - Size.y * 0.5f), lColor, pszText, WEIGHT_BOLD);
+    }
+}
+
+// One control: what it does, its two keys and its controller button in three
+// cells (none for a stick direction). lId names the row for capture (BindKey).
+// Returns the cell the player cleared, or -1.
+static int32 BindingRowCells(int32 lId, const char *pszLabel, const char *pszHelpTail, const SDL_Scancode *pKeys, int32 lPad, bool bStick,
+    const char *pszPcMouse)
+{
+    const bool bKeyboard = InputHasKeyboard();
+    if (bStick && !bKeyboard)
+        return -1;
+    static char s_aszHelp[BINDING_ROW_COUNT][320];
+    if (!bKeyboard) {
+        const char *pszPad = GamepadText(lPad);
+        SDL_snprintf(s_aszHelp[lId], sizeof(s_aszHelp[lId]), "%s%sController: %s. Confirm to rebind or press Triangle / Y to clear.",
+            pszHelpTail ? pszHelpTail : "", pszHelpTail && pszHelpTail[0] ? " " : "", pszPad ? pszPad : "none");
+    } else {
+        const char *pszKey = KeyText(pKeys[CAPTURE_KEY_PRIMARY]);
+        const char *pszAlternate = KeyText(pKeys[CAPTURE_KEY_ALTERNATE]);
+        const char *pszPad = bStick ? 0 : GamepadText(lPad);
+        char szBound[96];
+        const char *pszFirst = pszKey ? pszKey : (pszPcMouse ? pszPcMouse : "none");
+        SDL_snprintf(szBound, sizeof(szBound), "%s %s%s%s%s%s.", pszKey || !pszPcMouse ? "Key" : "PC:", pszFirst, pszAlternate ? " or " : "",
+            pszAlternate ? pszAlternate : "",
+            bStick ? "" : ", controller ", bStick ? "" : (pszPad ? pszPad : "none"));
+        SDL_snprintf(s_aszHelp[lId], sizeof(s_aszHelp[lId]), "%s%s%s %s", pszHelpTail ? pszHelpTail : "", pszHelpTail && pszHelpTail[0] ? " " : "",
+            szBound,
+            bStick ? "Left and Right choose the key or the alternate, Enter rebinds it, Delete clears it."
+                   : "Left and Right choose the column, Enter rebinds it, Delete or Triangle / Y clears it.");
+    }
+    SRow Row = BeginRow(SentenceCase(pszLabel), s_aszHelp[lId], SettingRowHeight(), SettingFontSize(), true);
+    const int32 lFirst = bKeyboard ? CAPTURE_KEY_PRIMARY : CAPTURE_GAMEPAD;
+    const int32 lLast = bStick ? CAPTURE_KEY_ALTERNATE : CAPTURE_GAMEPAD;
+    if (Row.bFocused) {
+        if (s_Input.bLeft && s_lBindingCell > lFirst)
+            s_lBindingCell--;
+        if (s_Input.bRight && s_lBindingCell < lLast)
+            s_lBindingCell++;
+        s_lBindingCell = SDL_clamp(s_lBindingCell, lFirst, lLast);
+    }
+    ImDrawList *pDraw = ImGui::GetWindowDrawList();
+    const float fValueRight = ValueRight(Row);
+    const float fCentreY = (Row.Min.y + Row.Max.y) * 0.5f;
+    const float fMouseX = ImGui::GetIO().MousePos.x;
+    int32 lClickedCell = -1;
+    for (int32 i = lFirst; i <= lLast; i++) {
+        const float fCellRight = BindingCellRight(fValueRight, i);
+        const float fCellLeft = fCellRight - BindingCellWidth() + Scaled(10.0f);
+        if (Row.bClicked && fMouseX >= fCellLeft && fMouseX <= fCellRight + Scaled(8.0f))
+            lClickedCell = i;
+        const bool bWaiting = s_Launcher.lCaptureAction == lId && s_Launcher.lCaptureSlot == i;
+        const char *pszText = bWaiting ? "PRESS..." : (i == CAPTURE_GAMEPAD ? GamepadText(lPad) : KeyText(pKeys[i]));
+        const bool bEmpty = !pszText && !bWaiting;
+        if (!pszText)
+            pszText = "";
+        else if (!bWaiting && i != CAPTURE_GAMEPAD)
+            pszText = Upper(pszText);
+        const bool bChosen = Row.bFocused && s_lBindingCell == i;
+        ImU32 lColor = Row.bFocused ? COLOR_ON_RED : COLOR_TEXT;
+        ImU32 lOutline = Row.bFocused ? IM_COL32(255, 255, 255, 210) : COLOR_MUTED;
+        if (bEmpty && !bChosen) {
+            lColor = Row.bFocused ? IM_COL32(255, 255, 255, 130) : COLOR_DISABLED;
+            lOutline = lColor;
+        }
+        if (bEmpty && i == CAPTURE_KEY_PRIMARY && pszPcMouse && !bChosen) {
+            const ImVec2 HintSize = TextSize(BodyFont(), Scaled(13.5f), pszPcMouse);
+            TextAt(pDraw, BodyFont(), Scaled(13.5f), ImVec2(fCellRight - Scaled(64.0f) - HintSize.x * 0.5f, fCentreY - HintSize.y * 0.5f),
+                Row.bFocused ? IM_COL32(255, 255, 255, 190) : COLOR_MUTED, pszPcMouse);
+            continue;
+        }
+        BindingCap(pDraw, fCellRight - Scaled(64.0f), fCentreY, pszText, lColor, lOutline, bEmpty, Row.bFocused, bWaiting || bChosen);
+    }
+    if (lClickedCell >= 0)
+        s_lBindingCell = lClickedCell;
+    if (lClickedCell >= 0 || (Row.bFocused && s_Input.bAccept)) {
+        s_Launcher.captureDeadline = SDL_GetTicks() + 5000;
+        s_Launcher.lCaptureAction = lId;
+        s_Launcher.lCaptureSlot = s_lBindingCell;
+    }
+    if (Row.bFocused) {
+        s_Page.bFocusChanges = true;
+        s_Page.bFocusClears = true;
+    }
+    return Row.bFocused && s_Input.bClear ? s_lBindingCell : -1;
+}
+
+// One of the game's controls.
+static void BindingRow(int32 lAction)
+{
+    SSettingsSDL &S = Settings();
+    const bool bStick = SettingsActionIsStick(lAction);
+    const int32 lCleared = BindingRowCells(lAction, s_apszActionNames[lAction], 0, S.aKeys[lAction], S.aGamepad[lAction], bStick,
+        InputHasMouse() ? s_apszPcMouse[lAction] : nullptr);
+    if (lCleared == CAPTURE_GAMEPAD)
+        S.aGamepad[lAction] = GAMEPAD_BIND_NONE;
+    else if (lCleared >= 0)
+        S.aKeys[lAction][lCleared] = SDL_SCANCODE_UNKNOWN;
+}
+
+// One of a mod's actions ("bindings" in mod.json, obm.input.binding_down).
+static void ModBindingRow(int32 lMod, int32 lBinding)
+{
+    const SModBindingDef *pDef = ModManagerBindingGet(lMod, lBinding);
+    if (!pDef)
+        return;
+    const int32 lCleared = BindingRowCells(ModBindingId(lMod, lBinding), pDef->szLabel, pDef->szHelp, pDef->aKeys, pDef->lPad, false, 0);
+    if (lCleared == CAPTURE_GAMEPAD)
+        ModManagerBindingSetPad(lMod, lBinding, GAMEPAD_BIND_NONE);
+    else if (lCleared >= 0)
+        ModManagerBindingSetKey(lMod, lBinding, lCleared, SDL_SCANCODE_UNKNOWN);
+}
+
+static void DrawControlsTab()
+{
+    SSettingsSDL &S = Settings();
+    const char *pszPad = s_Launcher.activePad ? SDL_GetGamepadNameForID(s_Launcher.activePad) : 0;
+    InfoRow("Controller", pszPad ? Upper(pszPad) : "NOT CONNECTED");
+    if (InputHasMouse()) {
+        FloatRow("Mouse sensitivity", "How far the camera turns for the mouse's movement. The tick marks the default.", &S.fMouseSensitivity, 0.1f, 5.0f, 0.1f,
+            "%.1f", 1.0f);
+        ToggleRow("Invert mouse look", "Moving the mouse up looks down.", &S.bInvertMouseY);
+    }
+    FloatRow("Stick dead zone", "How far a stick moves before it counts. The tick marks the default.", &S.fDeadZone, 0.0f, 0.6f, 0.05f, "%.2f", 0.3f);
+    ToggleRow("Invert stick look", "Pushing the right stick up looks down.", &S.bInvertLookY);
+    ChoiceRow("Button icons", "The prompts shown with a controller. Automatic follows the pad.", &S.lButtonIcons, BUTTON_ICONS_COUNT,
+        s_apszButtonIcons);
+    if (TouchControlsSupported()) {
+        ChoiceRow("Touch controls", "On-screen touch controls. Automatic shows them when no controller is connected.",
+            &S.lTouchControls, TOUCH_CONTROLS_COUNT, s_apszTouchControls);
+        FloatRow("Touch opacity", "Transparency of the on-screen touch controls. The tick marks the default.", &S.fTouchOpacity, 0.2f, 1.0f, 0.05f,
+            "%.2f", 0.72f);
+        FloatRow("Touch button size", "Scale of the on-screen buttons and movement stick. The tick marks the default.", &S.fTouchScale, 0.7f, 1.4f, 0.05f,
+            "%.2f", 1.0f);
+        FloatRow("Touch look sensitivity", "How far the camera turns when dragging across the right side of the screen.", &S.fTouchLookSensitivity,
+            0.25f, 3.0f, 0.05f, "%.2f", 1.0f);
+        ToggleRow("Invert touch look", "Dragging up on the touch screen looks down.", &S.bInvertTouchLookY);
+        ToggleRow("Floating move stick", "Centers the movement stick wherever your left thumb touches down.", &S.bTouchFloatingStick);
+        ToggleRow("Left-side fire button", "Adds a second fire button above the movement stick for simultaneous aim and fire.",
+            &S.bTouchLeftFire);
+#if defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_ANDROID)
+        ToggleRow("Touch haptics", "Tactile feedback when tapping buttons or scrolling the inventory wheel.", &S.bTouchHaptics);
+#endif
+    }
+    if (s_Page.bPageActive && s_Input.bReset) {
+        SettingsDefaultControls(&S);
+        ModManagerBindingsReset();
+    }
+    DrawOtherModSettings("controls", 0, 0);
+}
+
+// The game's controls, then each mod's actions under the mod's name (the
+// built-in mods' as well as the active installed ones').
+static void DrawButtonsTab()
+{
+    for (int32 i = 0; i != INPUT_ACTION_COUNT; i++) {
+        if (!DISPLAY_FULLSCREEN_ONLY || i != INPUT_ACTION_FULLSCREEN)
+            BindingRow(i);
+    }
+    const int32 lCount = SDL_min(ModManagerCount(), static_cast<int32>(MOD_MAX_COUNT));
+    for (int32 i = 0; i < lCount; i++) {
+        const SModInfo *pMod = ModManagerGet(i);
+        if (!pMod || pMod->bError || pMod->lBindingCount == 0 || !(pMod->bBuiltin || pMod->bActive))
+            continue;
+        for (int32 b = 0; b < pMod->lBindingCount; b++)
+            ModBindingRow(i, b);
+    }
+}
+
+static void FileRow(const char *pszLabel, const char *pszHelp, char *pszPath, int32 lTarget)
+{
+    SRow Row = BeginRow(pszLabel, pszHelp, SettingRowHeight(), SettingFontSize(), true);
+    RowValue(Row, pszPath[0] ? Upper(BaseName(pszPath)) : "NONE", -1.0f, false);
+    ChevronRight(ImGui::GetWindowDrawList(), ValueRight(Row) - Scaled(4.0f), (Row.Min.y + Row.Max.y) * 0.5f, Scaled(6.5f),
+        Row.bFocused ? COLOR_ON_RED : COLOR_MUTED, 1.7f);
+    if (Row.bClicked || (Row.bFocused && s_Input.bAccept)) {
+        if (lTarget == DIALOG_PC_ZIP)
+            SelectGameFile(static_cast<EDialogTarget>(lTarget));
+        else
+            SelectFolder(lTarget, pszPath);
+    }
+    if (Row.bFocused)
+        s_Page.bFocusClears = true;
+    if (Row.bFocused && s_Input.bClear)
+        pszPath[0] = 0;
+}
+
+static void DrawFilesTab()
+{
+    SSettingsSDL &S = Settings();
+    FileRow("Browse PC ZIP", "Choose a ZIP of the Steam or retail installation. Delete or Triangle / Y clears the source.",
+        S.szPcInstallPath, DIALOG_PC_ZIP);
+#if !defined(SDL_PLATFORM_IOS) && !defined(SDL_PLATFORM_ANDROID)
+    if (ActionRow("Browse PC folder", "Select the Steam or retail installation directory.", 0))
+        SelectFolder(DIALOG_PC_INSTALL, S.szPcInstallPath);
+#endif
+    if (!PcGameAvailable())
+        InfoRow("", S.szPcInstallPath[0] ? "NOT A BLOOD MONEY INSTALLATION" : "NO INSTALLATION CHOSEN");
+#if !defined(SDL_PLATFORM_IOS) && !defined(SDL_PLATFORM_ANDROID)
+    FileRow("Texture pack", "A folder of replacement textures by scene and texture ID. Enter to choose, Delete or Triangle / Y to clear.",
+        S.szTexturePackPath, DIALOG_TEXTURE_PACK);
+#endif
+    char szEdited[SETTINGS_PATH_MAX];
+    static const char *pszPathError;
+    if (TextRow("Save directory", "Profiles and saved games use this directory. Paths can be absolute or relative to the default user directory. Leave blank for the default.",
+            S.szSaveDirectory, SETTINGS_PATH_MAX - 1, szEdited, sizeof(szEdited))) {
+        char szDirectory[USER_FILE_MAX_PATH];
+        if (UserResolveDirectory(szEdited, szDirectory) && SDL_CreateDirectory(szDirectory)) {
+            char szPrevious[SETTINGS_PATH_MAX];
+            SDL_strlcpy(szPrevious, S.szSaveDirectory, sizeof(szPrevious));
+            SDL_strlcpy(S.szSaveDirectory, szEdited, sizeof(S.szSaveDirectory));
+            if (SettingsSave()) {
+                pszPathError = 0;
+            } else {
+                SDL_strlcpy(S.szSaveDirectory, szPrevious, sizeof(S.szSaveDirectory));
+                pszPathError = "Unable to save the new directory.";
+            }
+        } else {
+            pszPathError = "Unable to open the save directory.";
+        }
+    }
+    const bool bConfigOverride = UserConfigPathOverridden();
+    if (TextRow("Settings directory", bConfigOverride ? "The settings file is selected by a startup override." : "Copy the current settings to this directory. Leave blank for the default user directory.",
+            UserConfigDirectory(), SETTINGS_PATH_MAX - 1, szEdited, sizeof(szEdited), !bConfigOverride))
+        pszPathError = SettingsMoveConfig(szEdited) ? 0 : "Unable to change the settings directory.";
+    if (pszPathError)
+        InfoRow("", pszPathError);
+    DrawOtherModSettings("files", 0, 0);
+}
+
+// Handles keyboard & controller navigation on the Settings category sidebar
+// before the right-hand options table is drawn so transitions happen on the
+// same frame with zero color desync.
+static void UpdateSettingsSidebarInput()
+{
+    if (s_Input.bTabPrev) {
+        s_lTab = (s_lTab + TAB_COUNT - 1) % TAB_COUNT;
+        s_Page.bScrollToFocus = true;
+    }
+    if (s_Input.bTabNext) {
+        s_lTab = (s_lTab + 1) % TAB_COUNT;
+        s_Page.bScrollToFocus = true;
+    }
+    if (s_bSettingsInOptions)
+        return;
+    const int32 lStep = s_Input.bDown ? 1 : (s_Input.bUp ? -1 : 0);
+    if (lStep) {
+        s_lTab = (s_lTab + lStep + TAB_COUNT) % TAB_COUNT;
+        s_Page.bScrollToFocus = true;
+    }
+    if (s_Input.bAccept || s_Input.bRight) {
+        s_bSettingsInOptions = true;
+        s_Page.bScrollToFocus = true;
+        s_Input.bAccept = false;
+        s_Input.bRight = false;
+    }
+}
+
+// Vertical left category sidebar on Settings: holds the persistent crimson
+// highlight block when navigating tabs, and switches to heavy black when focus
+// moves into the right-hand options.
+static void DrawSettingsSidebar(const ImVec2 &Origin, float fWidth)
+{
+    ImDrawList *pDraw = ImGui::GetWindowDrawList();
+    const float fSize = Scaled(34.0f);
+    const float fStride = Scaled(44.0f);
+    const float fPadX = Scaled(14.0f);
+    const float fPadY = Scaled(3.0f);
+    ImVec2 aSizes[TAB_COUNT];
+    bool abHovered[TAB_COUNT];
+    const bool bWasInOptions = s_bSettingsInOptions;
+    for (int32 i = 0; i != TAB_COUNT; i++) {
+        aSizes[i] = TextSize(HeavyFont(), fSize, s_apszTabs[i]);
+        const ImVec2 Pos(Origin.x - fPadX, Origin.y + static_cast<float>(i) * fStride);
+        ImGui::SetCursorScreenPos(Pos);
+        ImGui::PushID(i);
+        ImGui::InvisibleButton("##tab", ImVec2(fWidth + fPadX, fStride));
+        abHovered[i] = ImGui::IsItemHovered();
+        const bool bClicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
+        ImGui::PopID();
+        if (!s_bSettingsInOptions && abHovered[i] && s_Input.bMouseMoved) {
+            s_lTab = i;
+            s_Page.bScrollToFocus = true;
+        }
+        if (bClicked) {
+            s_lTab = i;
+            s_bSettingsInOptions = true;
+            s_Page.bScrollToFocus = true;
+        }
+    }
+    if (!s_bSettingsInOptions) {
+        const float fRowY = Origin.y + static_cast<float>(s_lTab) * fStride;
+        const float fBoxH = SDL_min(aSizes[s_lTab].y + fPadY * 2.0f, fStride - Scaled(4.0f));
+        const float fBoxY = fRowY + (fStride - fBoxH) * 0.5f;
+        SetFocusTarget(ImVec2(Origin.x - fPadX, fBoxY), ImVec2(Origin.x + aSizes[s_lTab].x + fPadX, fBoxY + fBoxH));
+        s_Page.pszHelp = s_apszTabHelp[s_lTab];
+    } else if (!bWasInOptions && s_FocusAnim.bInit) {
+        // Keep the highlight visible for this frame while transitioning into the clicked tab's options.
+        s_FocusAnim.bHasTarget = true;
+    }
+    for (int32 i = 0; i != TAB_COUNT; i++) {
+        const float fRowY = Origin.y + static_cast<float>(i) * fStride;
+        const ImVec2 TextPos(Origin.x, fRowY + (fStride - aSizes[i].y) * 0.5f);
+        const bool bSelected = i == s_lTab;
+        const ImU32 lBase = bSelected ? COLOR_TEXT : (abHovered[i] ? IM_COL32(60, 58, 56, 255) : COLOR_MUTED);
+        const float fCover = FocusItemCoverage(TextPos, ImVec2(TextPos.x + aSizes[i].x, TextPos.y + aSizes[i].y),
+            !s_bSettingsInOptions && bSelected);
+        StyledTextAt(pDraw, fSize, TextPos, LerpColor(lBase, COLOR_ON_RED, fCover), s_apszTabs[i], WEIGHT_HEAVY);
+    }
+}
+
+static void DrawSettingsTab(float fListBottom)
+{
+    BeginPage(-1);
+    if (s_lTab == TAB_BUTTONS)
+        BindingHeader();
+    BeginScrollList("Settings", SDL_max(fListBottom - ImGui::GetCursorScreenPos().y, Scaled(120.0f)));
+    switch (s_lTab) {
+    case TAB_DISPLAY:
+        DrawDisplayTab();
+        break;
+    case TAB_GRAPHICS:
+        DrawGraphicsTab();
+        break;
+    case TAB_GAMEPLAY:
+        DrawGameplayTab();
+        break;
+    case TAB_CONTROLS:
+        DrawControlsTab();
+        break;
+    case TAB_BUTTONS:
+        DrawButtonsTab();
+        break;
+    case TAB_FILES:
+        DrawFilesTab();
+        break;
+    }
+    ImGui::Dummy(ImVec2(0.0f, Scaled(16.0f)));
+    EndScrollList();
+    EndPage(-1);
+}
+
+static void DrawModsPage(float fListBottom)
+{
+    BeginPage(LAUNCHER_SCREEN_MODS);
+    s_lSelectedMod = -1;
+    const int32 lModeChoices = ModManagerGamemodeChoiceCount();
+    if (lModeChoices > 1) {
+        static char s_aszModes[MOD_MAX_COUNT][64];
+        const char *apszModes[MOD_MAX_COUNT];
+        const int32 lCap = SDL_min(lModeChoices, static_cast<int32>(MOD_MAX_COUNT));
+        for (int32 i = 0; i < lCap; i++) {
+            SDL_strlcpy(s_aszModes[i], Upper(ModManagerGamemodeChoiceTitle(i)), sizeof(s_aszModes[i]));
+            apszModes[i] = s_aszModes[i];
+        }
+        int32 lMode = ModManagerActiveGamemodeChoice();
+        if (ChoiceRow("Active gamemode", "Select Campaign, a built-in gamemode, or an enabled gamemode mod. Only one gamemode runs at a time.", &lMode, lCap, apszModes))
+            ModManagerSetActiveGamemodeChoice(lMode);
+    }
+    const float fListHeight = SDL_max(fListBottom - ImGui::GetCursorScreenPos().y, Scaled(120.0f));
+    BeginScrollList("Mods", fListHeight);
+    const int32 lModCount = ModManagerCount();
+    // Settings of an active built-in gamemode (such as the Randomiser).
+    for (int32 i = 0; i < lModCount; i++) {
+        const SModInfo *pMod = ModManagerGet(i);
+        if (!pMod || !pMod->bBuiltin || !pMod->bHasGamemode || !pMod->bActive || !HasCardSettings(pMod))
+            continue;
+        char szHeader[128];
+        SDL_snprintf(szHeader, sizeof(szHeader), "GAMEMODE  \xC2\xB7  %s", Upper(pMod->szName));
+        GroupLabel(szHeader);
+        for (int32 s = 0; s < pMod->lSettingCount; s++) {
+            if (pMod->aSettings[s].szTab[0] || !ModManagerSettingVisible(i, s))
+                continue;
+            const int32 lSetRow = s_Page.lCount;
+            ModSettingRow(i, s, pMod->szDescription);
+            if (s_Page.lFocus == lSetRow)
+                s_lSelectedMod = i;
+        }
+    }
+    if (ModManagerUserCount() == 0) {
+        GroupLabel("INSTALLED MODS");
+        ImGui::Dummy(ImVec2(0.0f, Scaled(14.0f)));
+        ImGui::SetCursorPosX(Scaled(18.0f));
+        ImGui::PushFont(0, Scaled(17.5f));
+        ImGui::TextColored(Muted, "No mods found. Drop .zip archives or mod folders into the mods folder.");
+        ImGui::PopFont();
+    } else {
+        GroupLabel("INSTALLED MODS");
+        for (int32 i = 0; i < lModCount; i++) {
+            const SModInfo *pMod = ModManagerGet(i);
+            if (!pMod || pMod->bBuiltin)
+                continue;
+            const int32 lRowIndex = s_Page.lCount;
+            bool bEnabled = pMod->bEnabled;
+            char szLabel[128];
+            if (pMod->bHasGamemode)
+                SDL_snprintf(szLabel, sizeof(szLabel), "%s  [MODE]", pMod->szName);
+            else
+                SDL_strlcpy(szLabel, pMod->szName, sizeof(szLabel));
+            const char *pszHelp = pMod->szDescription[0] ? pMod->szDescription : "Toggle this mod on or off. Use Q / E (or LB / RB) to change load order.";
+            if (pMod->bError)
+                ActionRow(szLabel, pMod->szWarning, "ERROR");
+            else if (ToggleRow(szLabel, pszHelp, &bEnabled, !ModManagerSafeMode()))
+                ModManagerToggle(i);
+            if (s_Page.lFocus == lRowIndex) {
+                s_lSelectedMod = i;
+                if (s_Input.bTabPrev && i > 0 && ModManagerMoveUp(i)) {
+                    s_Page.lFocus = lRowIndex - 1;
+                    s_Page.bScrollToFocus = true;
+                    s_lSelectedMod = i - 1;
+                } else if (s_Input.bTabNext && i + 1 < lModCount && ModManagerMoveDown(i)) {
+                    s_Page.lFocus = lRowIndex + 1;
+                    s_Page.bScrollToFocus = true;
+                    s_lSelectedMod = i + 1;
+                }
+            }
+        }
+        // Per-mod settings declared in mod.json for any active/enabled mod.
+        for (int32 i = 0; i < lModCount; i++) {
+            const SModInfo *pMod = ModManagerGet(i);
+            if (!pMod || pMod->bBuiltin || !pMod->bEnabled || pMod->lSettingCount == 0)
+                continue;
+            char szHeader[128];
+            SDL_snprintf(szHeader, sizeof(szHeader), "SETTINGS  \xC2\xB7  %s", Upper(pMod->szName));
+            GroupLabel(szHeader);
+            for (int32 s = 0; s < pMod->lSettingCount; s++) {
+                if (!ModManagerSettingVisible(i, s))
+                    continue;
+                const int32 lSetRow = s_Page.lCount;
+                ModSettingRow(i, s, pMod->szDescription);
+                if (s_Page.lFocus == lSetRow)
+                    s_lSelectedMod = i;
+            }
+        }
+    }
+    ImGui::Dummy(ImVec2(0.0f, Scaled(16.0f)));
+    EndScrollList();
+    EndPage(LAUNCHER_SCREEN_MODS);
+}
+
+static void DrawModCard(const ImVec2 &Min, float fWidth)
+{
+    const SModInfo *pMod = s_lSelectedMod >= 0 ? ModManagerGet(s_lSelectedMod) : 0;
+    if (!pMod) {
+        char szFolder[USER_FILE_MAX_PATH];
+        ModManagerModsFolder(szFolder, sizeof(szFolder));
+        char szSummary[512];
+        SDL_snprintf(szSummary, sizeof(szSummary),
+            "%s\n\nMods folder:\n%s\n\nHot-reload unpacked mods in game with F6.",
+            s_Page.pszHelp ? s_Page.pszHelp : "Manage Lua gameplay, HUD, and asset mods.", szFolder);
+        DrawHelpCard(Min, fWidth, "MODS", szSummary);
+        return;
+    }
+    ImDrawList *pDraw = ImGui::GetWindowDrawList();
+    float y = Min.y;
+
+    int32 lUserOrder = 0;
+    for (int32 i = 0; i <= s_lSelectedMod; i++) {
+        const SModInfo *pIt = ModManagerGet(i);
+        if (pIt && !pIt->bBuiltin)
+            lUserOrder++;
+    }
+    char szBadge[96];
+    if (pMod->bBuiltin)
+        SDL_snprintf(szBadge, sizeof(szBadge), "%s  \xC2\xB7  BUILT-IN", ModCategoryName(pMod->eCategory));
+    else
+        SDL_snprintf(szBadge, sizeof(szBadge), "%s  \xC2\xB7  ORDER #%d  \xC2\xB7  %s",
+            ModCategoryName(pMod->eCategory), lUserOrder, pMod->bArchive ? "ZIP" : "FOLDER");
+    TrackedTextAt(pDraw, Scaled(13.0f), ImVec2(Min.x, y), COLOR_RED, szBadge, Scaled(2.0f), WEIGHT_BOLD);
+    y += Scaled(26.0f);
+
+    const char *pszName = Upper(pMod->szName);
+    const float fTitle = Scaled(28.0f);
+    const ImVec2 TitleSize = HeavyFont()->CalcTextSizeA(fTitle, FLT_MAX, fWidth, pszName);
+    pDraw->AddText(HeavyFont(), fTitle, ImVec2(Min.x, y), COLOR_TEXT, pszName, 0, fWidth);
+    y += TitleSize.y + Scaled(12.0f);
+
+    char szLine[160];
+    SDL_snprintf(szLine, sizeof(szLine), "Version %s  \xC2\xB7  by %s", pMod->szVersion, pMod->szAuthor);
+    StyledTextAt(pDraw, Scaled(16.5f), ImVec2(Min.x, y), COLOR_BODY, szLine, WEIGHT_BOLD);
+    y += Scaled(26.0f);
+
+    const bool bSelected = pMod->bEnabled && (!pMod->bHasGamemode || SDL_strcasecmp(pMod->szGamemodeId, ModManagerActiveGamemodeId()) == 0);
+    const char *pszState = pMod->bError ? "NOT LOADED"
+        : ModManagerIsModActive(pMod)   ? "ACTIVE"
+        : bSelected                     ? "ENABLED, NOT LOADED"
+                                        : (pMod->bHasGamemode && pMod->bEnabled ? "ENABLED (SELECT IN GAMEMODE)" : "DISABLED");
+    SDL_snprintf(szLine, sizeof(szLine), "%s  \xC2\xB7  %s", pszState, pMod->szId);
+    StyledTextAt(pDraw, Scaled(14.5f), ImVec2(Min.x, y), ModManagerIsModActive(pMod) ? IM_COL32(22, 130, 62, 255) : COLOR_MUTED, szLine, WEIGHT_BOLD);
+    y += Scaled(28.0f);
+
+    pDraw->AddLine(ImVec2(Min.x, y), ImVec2(Min.x + fWidth, y), COLOR_RULE, 1.0f);
+    y += Scaled(18.0f);
+
+    const char *pszDesc = pMod->szDescription[0] ? pMod->szDescription : "No description provided.";
+    const ImVec2 DescSize = BodyFont()->CalcTextSizeA(Scaled(17.0f), FLT_MAX, fWidth, pszDesc);
+    pDraw->AddText(BodyFont(), Scaled(17.0f), ImVec2(Min.x, y), COLOR_BODY, pszDesc, 0, fWidth);
+    y += DescSize.y + Scaled(18.0f);
+
+    if (pMod->szWarning[0]) {
+        const float fWarnFont = Scaled(15.5f);
+        const float fWarnWrap = fWidth - Scaled(20.0f);
+        const float fWarnH = BodyFont()->CalcTextSizeA(fWarnFont, FLT_MAX, fWarnWrap, pMod->szWarning).y;
+        pDraw->AddRectFilled(ImVec2(Min.x, y), ImVec2(Min.x + fWidth, y + fWarnH + Scaled(16.0f)), COLOR_RED);
+        pDraw->AddText(BodyFont(), fWarnFont, ImVec2(Min.x + Scaled(10.0f), y + Scaled(8.0f)), COLOR_ON_RED, pMod->szWarning, 0, fWarnWrap);
+    }
+}
+
+static int32 s_lSelectedContract = 0;
+
+static void DrawContractsPage(float fListBottom)
+{
+    BeginPage(LAUNCHER_SCREEN_CONTRACTS);
+    const float fListHeight = SDL_max(fListBottom - ImGui::GetCursorScreenPos().y, Scaled(120.0f));
+    BeginScrollList("Contracts", fListHeight);
+    const int32 lCount = ModContractsCount();
+    if (s_lSelectedContract >= lCount)
+        s_lSelectedContract = lCount > 0 ? 0 : -1;
+    GroupLabel("COMMUNITY CONTRACTS");
+    if (lCount == 0) {
+        ActionRow("No contracts found", "Create contracts in-game via the [F12] Mod Inspector or Contracts mod.", 0);
+    } else {
+        for (int32 i = 0; i < lCount; i++) {
+            const SModContract *pC = ModContractsGet(i);
+            if (!pC)
+                continue;
+            char szRow[128];
+            SDL_snprintf(szRow, sizeof(szRow), "%s  [%s]", pC->szTitle, pC->szScene);
+            const int32 lRowIdx = s_Page.lCount;
+            if (ActionRow(szRow, pC->szBriefing[0] ? pC->szBriefing : "Click to launch this custom contract.", pC->bSuitOnly ? "SUIT ONLY" : "ANY DISGUISE")) {
+                ModContractsSetActive(pC->szId);
+                StartGame(true);
+            }
+            if (s_Page.lFocus == lRowIdx)
+                s_lSelectedContract = i;
+        }
+    }
+    GroupLabel("MANAGE");
+    if (ActionRow("Refresh contracts", "Reload contract JSON files from your user contracts directory.", 0))
+        ModContractsRefresh();
+    ImGui::Dummy(ImVec2(0.0f, Scaled(16.0f)));
+    EndScrollList();
+    EndPage(LAUNCHER_SCREEN_CONTRACTS);
+}
+
+static void DrawContractCard(const ImVec2 &Min, float fWidth)
+{
+    const SModContract *pC = s_lSelectedContract >= 0 ? ModContractsGet(s_lSelectedContract) : 0;
+    if (!pC) {
+        DrawHelpCard(Min, fWidth, "CONTRACTS", "Browse and launch custom Hitman: Blood Money contracts.\n\nCreate new contracts in-game by opening the [F12] Mod Inspector and clicking 'Add to Contract' on any NPC.");
+        return;
+    }
+    ImDrawList *pDraw = ImGui::GetWindowDrawList();
+    float y = Min.y;
+
+    char szMeta[128];
+    SDL_snprintf(szMeta, sizeof(szMeta), "CONTRACT  \xC2\xB7  %s  \xC2\xB7  BY %s", pC->szScene, Upper(pC->szAuthor));
+    TrackedTextAt(pDraw, Scaled(13.0f), ImVec2(Min.x, y), COLOR_RED, szMeta, Scaled(2.0f), WEIGHT_BOLD);
+    y += Scaled(26.0f);
+
+    const char *pszTitle = Upper(pC->szTitle);
+    const float fTitle = Scaled(28.0f);
+    const ImVec2 TitleSize = HeavyFont()->CalcTextSizeA(fTitle, FLT_MAX, fWidth, pszTitle);
+    pDraw->AddText(HeavyFont(), fTitle, ImVec2(Min.x, y), COLOR_TEXT, pszTitle, 0, fWidth);
+    y += TitleSize.y + Scaled(14.0f);
+
+    char szRules[160];
+    SDL_snprintf(szRules, sizeof(szRules), "Kill: %s  \xC2\xB7  Disguise: %s", pC->szKillMethod, pC->szDisguise);
+    StyledTextAt(pDraw, Scaled(16.5f), ImVec2(Min.x, y), COLOR_BODY, szRules, WEIGHT_BOLD);
+    y += Scaled(32.0f);
+
+    TrackedTextAt(pDraw, Scaled(13.0f), ImVec2(Min.x, y), COLOR_MUTED, "TARGETS", Scaled(2.2f), WEIGHT_BOLD);
+    y += Scaled(22.0f);
+    for (int32 i = 0; i < pC->lTargetCount; i++) {
+        char szT[128];
+        SDL_snprintf(szT, sizeof(szT), "\xE2\x80\xA2  %s", pC->aszTargets[i]);
+        StyledTextAt(pDraw, Scaled(17.5f), ImVec2(Min.x, y), COLOR_TEXT, szT, WEIGHT_BOLD);
+        y += Scaled(25.0f);
+    }
+    y += Scaled(12.0f);
+    pDraw->AddLine(ImVec2(Min.x, y), ImVec2(Min.x + fWidth, y), COLOR_RULE, 1.0f);
+    y += Scaled(16.0f);
+    pDraw->AddText(BodyFont(), Scaled(17.0f), ImVec2(Min.x, y), COLOR_BODY, pC->szBriefing, 0, fWidth);
+}
+
+static const char *PageTitle(ELauncherScreen screen)
+{
+    switch (screen) {
+    case LAUNCHER_SCREEN_QUICK_START:
+        return "QUICK PLAY";
+    case LAUNCHER_SCREEN_CONTRACTS:
+        return "CONTRACTS";
+    case LAUNCHER_SCREEN_MODS:
+        return "MODS";
+    case LAUNCHER_SCREEN_SETTINGS:
+        return "SETTINGS";
+    default:
+        return "";
+    }
+}
+
+// The footer's key caps: a label in a rounded box, or drawn arrows.
+enum EPromptCap {
+    PROMPT_TEXT = 0,
+    PROMPT_UP_DOWN,
+    PROMPT_LEFT_RIGHT
+};
+
+struct SPrompt {
+    int32 lCap;
+    const char *pszKey;
+    const char *pszAction;
+};
+
+// One White Room key cap: crisp dark outline, subtle 4px rounded corners, bold label.
+static float KeyCapWidth(const char *pszKey)
+{
+    const float fKeySize = Scaled(14.0f);
+    const float fPad = Scaled(8.0f);
+    const float fCapHeight = Scaled(28.0f);
+    return SDL_max(fCapHeight, TextSize(BoldFont(), fKeySize, pszKey).x + fPad * 2.0f);
+}
+
+static float DrawKeyCap(ImDrawList *pDraw, float x, float fCentreY, const char *pszKey, int32 lArrow)
+{
+    const float fKeySize = Scaled(14.0f);
+    const float fCapHeight = Scaled(28.0f);
+    const float fCapWidth = lArrow ? fCapHeight : KeyCapWidth(pszKey);
+    pDraw->AddRect(ImVec2(x, fCentreY - fCapHeight * 0.5f), ImVec2(x + fCapWidth, fCentreY + fCapHeight * 0.5f), COLOR_TEXT, Scaled(4.0f), 0,
+        Scaled(1.5f));
+    const float fMid = x + fCapWidth * 0.5f;
+    const float a = Scaled(4.5f);
+    if (lArrow == 1) {
+        ChevronLeft(pDraw, fMid, fCentreY, a, COLOR_TEXT, 1.6f);
+    } else if (lArrow == 2) {
+        ChevronRight(pDraw, fMid, fCentreY, a, COLOR_TEXT, 1.6f);
+    } else {
+        const ImVec2 KeySize = TextSize(BoldFont(), fKeySize, pszKey);
+        StyledTextAt(pDraw, fKeySize, ImVec2(fMid - KeySize.x * 0.5f, fCentreY - KeySize.y * 0.5f), COLOR_TEXT, pszKey, WEIGHT_BOLD);
+    }
+    return x + fCapWidth;
+}
+
+static float PromptWidth(const SPrompt &Prompt)
+{
+    const float fActionSize = Scaled(15.0f);
+    const float fTrack = Scaled(2.0f);
+    const float fGap = Scaled(5.0f);
+    float fCapW = 0.0f;
+    char szKeys[32];
+    SDL_strlcpy(szKeys, Prompt.pszKey, sizeof(szKeys));
+    char *pszKey = szKeys;
+    for (;;) {
+        char *pszSplit = SDL_strstr(pszKey, "  ");
+        if (pszSplit)
+            *pszSplit = 0;
+        fCapW += KeyCapWidth(pszKey);
+        if (!pszSplit)
+            break;
+        fCapW += fGap;
+        pszKey = pszSplit + 2;
+    }
+    return fCapW + Scaled(10.0f) + TrackedTextWidth(fActionSize, Prompt.pszAction, fTrack);
+}
+
+static float DrawPrompt(ImDrawList *pDraw, float x, float fCentreY, const SPrompt &Prompt)
+{
+    const float fActionSize = Scaled(15.0f);
+    const float fTrack = Scaled(2.0f);
+    const float fGap = Scaled(5.0f);
+    char szKeys[32];
+    SDL_strlcpy(szKeys, Prompt.pszKey, sizeof(szKeys));
+    char *pszKey = szKeys;
+    for (;;) {
+        char *pszSplit = SDL_strstr(pszKey, "  ");
+        if (pszSplit)
+            *pszSplit = 0;
+        x = DrawKeyCap(pDraw, x, fCentreY, pszKey, 0);
+        if (!pszSplit)
+            break;
+        x += fGap;
+        pszKey = pszSplit + 2;
+    }
+    const float fLabelW = TrackedTextWidth(fActionSize, Prompt.pszAction, fTrack);
+    TrackedTextAt(pDraw, fActionSize, ImVec2(x + Scaled(10.0f), fCentreY - fActionSize * 0.52f), COLOR_TEXT, Prompt.pszAction, fTrack, WEIGHT_BOLD);
+    return x + Scaled(10.0f) + fLabelW;
+}
+
+// White Room bottom bar: no dark backdrop, help copy aligned to the table left
+// edge, and crisp right-aligned keycap prompts.
+static void DrawFooter(const ImVec2 &Origin, const ImVec2 &Area, float fMargin, float fTableLeft)
+{
+    ImDrawList *pDraw = ImGui::GetWindowDrawList();
+    const bool bPad = s_Launcher.activePad != 0;
+    const ELauncherScreen screen = s_Launcher.eScreen;
+    const float fCentreY = Origin.y + Area.y - Scaled(52.0f);
+    const float fRightEdge = Origin.x + Area.x - fMargin;
+
+    enum EFooterAction {
+        FOOTER_NONE = 0,
+        FOOTER_RESET,
+        FOOTER_BACK,
+        FOOTER_START
+    };
+    struct SFooterPrompt {
+        SPrompt Prompt;
+        EFooterAction eAction;
+    };
+    SFooterPrompt aPrompts[5];
+    int32 lCount = 0;
+    const char *pszSelect = bPad ? PadLabel(SDL_GAMEPAD_BUTTON_SOUTH) : "Enter";
+    const char *pszBack = bPad ? PadLabel(SDL_GAMEPAD_BUTTON_EAST) : "Esc";
+    const char *pszClear = bPad ? PadLabel(SDL_GAMEPAD_BUTTON_NORTH) : "Del";
+
+    if (s_Launcher.lCaptureSlot != CAPTURE_NONE) {
+        aPrompts[lCount++] = { { PROMPT_TEXT, "...", "PRESS THE NEW INPUT" }, FOOTER_NONE };
+    } else if (screen == LAUNCHER_SCREEN_MAIN) {
+        aPrompts[lCount++] = { { PROMPT_TEXT, pszSelect, "SELECT" }, FOOTER_NONE };
+    } else if (screen == LAUNCHER_SCREEN_SETTINGS && !s_bSettingsInOptions) {
+        aPrompts[lCount++] = { { PROMPT_TEXT, pszSelect, "SELECT" }, FOOTER_NONE };
+        aPrompts[lCount++] = { { PROMPT_TEXT, pszBack, "BACK" }, FOOTER_BACK };
+    } else {
+        const bool bBindings = screen == LAUNCHER_SCREEN_SETTINGS && s_lTab == TAB_BUTTONS && s_Page.bFocusClears;
+        if (screen == LAUNCHER_SCREEN_SETTINGS && (s_lTab == TAB_DISPLAY || s_lTab == TAB_CONTROLS))
+            aPrompts[lCount++] = { { PROMPT_TEXT, "R", "DEFAULTS" }, FOOTER_RESET };
+        if (bBindings)
+            aPrompts[lCount++] = { { PROMPT_TEXT, pszSelect, "REBIND" }, FOOTER_NONE };
+        if (s_Page.bFocusClears)
+            aPrompts[lCount++] = { { PROMPT_TEXT, pszClear, "CLEAR" }, FOOTER_NONE };
+        if (screen == LAUNCHER_SCREEN_QUICK_START && CanPlay())
+            aPrompts[lCount++] = { { PROMPT_TEXT, bPad ? "Start" : "P", "START" }, FOOTER_START };
+        if (screen == LAUNCHER_SCREEN_MODS && s_lSelectedMod >= 0)
+            aPrompts[lCount++] = { { PROMPT_TEXT, bPad ? "LB  RB" : "Q  E", "ORDER" }, FOOTER_NONE };
+        aPrompts[lCount++] = { { PROMPT_TEXT, pszBack, "BACK" }, FOOTER_BACK };
+    }
+
+    const float fPromptGap = Scaled(28.0f);
+    float fPromptsW = 0.0f;
+    for (int32 i = 0; i != lCount; i++)
+        fPromptsW += PromptWidth(aPrompts[i].Prompt) + (i ? fPromptGap : 0.0f);
+
+    float x = fRightEdge - fPromptsW;
+    for (int32 i = 0; i != lCount; i++) {
+        const float fW = PromptWidth(aPrompts[i].Prompt);
+        if (aPrompts[i].eAction != FOOTER_NONE) {
+            ImGui::SetCursorScreenPos(ImVec2(x - Scaled(4.0f), fCentreY - Scaled(18.0f)));
+            ImGui::PushID(900 + i);
+            ImGui::InvisibleButton("##fp", ImVec2(fW + Scaled(8.0f), Scaled(36.0f)));
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
+                if (aPrompts[i].eAction == FOOTER_BACK) {
+                    StopCapture();
+                    if (screen == LAUNCHER_SCREEN_SETTINGS && s_bSettingsInOptions) {
+                        s_bSettingsInOptions = false;
+                        s_lDraggingSliderRow = -1;
+                    } else {
+                        Back();
+                    }
+                } else if (aPrompts[i].eAction == FOOTER_RESET) {
+                    if (s_lTab == TAB_DISPLAY)
+                        ResetDisplay();
+                    else if (s_lTab == TAB_CONTROLS) {
+                        SettingsDefaultControls(&Settings());
+                        ModManagerBindingsReset();
+                    }
+                } else if (aPrompts[i].eAction == FOOTER_START && CanPlay()) {
+                    StartGame(true);
+                }
+            }
+            ImGui::PopID();
+        }
+        DrawPrompt(pDraw, x, fCentreY, aPrompts[i].Prompt);
+        x += fW + fPromptGap;
+    }
+
+    // Bottom-left help line aligned directly under the right table on subpages.
+    if (screen != LAUNCHER_SCREEN_MAIN && s_Page.pszHelp && s_Page.pszHelp[0]) {
+        const float fHelpMaxW = SDL_max(Scaled(200.0f), fRightEdge - fPromptsW - Scaled(32.0f) - fTableLeft);
+        const float fHelpSize = Scaled(16.5f);
+        const ImVec2 HelpSize = BodyFont()->CalcTextSizeA(fHelpSize, FLT_MAX, fHelpMaxW, s_Page.pszHelp);
+        pDraw->AddText(BodyFont(), fHelpSize, ImVec2(fTableLeft, fCentreY - HelpSize.y * 0.5f), COLOR_BODY, s_Page.pszHelp, 0, fHelpMaxW);
+    } else if (screen == LAUNCHER_SCREEN_MAIN && !CanPlay()) {
+        const char *pszWarn = Settings().szPcInstallPath[0]
+            ? "Selected source is not a Blood Money PC installation."
+            : "No Blood Money PC installation found.";
+        TextAt(pDraw, BodyFont(), Scaled(16.0f), ImVec2(Origin.x + fMargin, fCentreY - Scaled(8.0f)), COLOR_RED, pszWarn);
+    }
+
+    if (screen == LAUNCHER_SCREEN_MAIN) {
+        const char *pszVersion = OPENBLOOD_VERSION;
+        const float fVerSize = Scaled(11.5f);
+        const ImVec2 VerSize = TextSize(BodyFont(), fVerSize, pszVersion);
+        TextAt(pDraw, BodyFont(), fVerSize, ImVec2(fRightEdge - VerSize.x, Origin.y + Area.y - VerSize.y - Scaled(10.0f)),
+            IM_COL32(107, 114, 128, 175), pszVersion);
+    }
+}
+
+static void DrawFrame()
+{
+    const ImGuiViewport *pViewport = ImGui::GetMainViewport();
+    const ImVec2 area = pViewport->WorkSize;
+    const ImVec2 origin = pViewport->WorkPos;
+    const ELauncherScreen screen = s_Launcher.eScreen;
+    s_Page.fScale = SDL_clamp(area.y / 900.0f, 0.40f, 1.5f);
+    DrawBackdrop(origin, area);
+    const float fMargin = SDL_clamp(area.x * 0.048f, Scaled(28.0f), Scaled(92.0f));
+    const float fSidebarW = SDL_clamp(area.x * 0.255f, Scaled(220.0f), Scaled(420.0f));
+    const float fTableLeft = origin.x + SDL_max(fMargin + fSidebarW + Scaled(48.0f), area.x * 0.355f);
+    const float fTableW = SDL_max(Scaled(320.0f), origin.x + area.x - fMargin - fTableLeft);
+    s_Page.fTableLeft = fTableLeft;
+    s_Page.fRowWidth = fTableW;
+
+    ImGui::SetNextWindowPos(origin);
+    ImGui::SetNextWindowSize(area);
+    ImGuiWindowFlags lFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+        ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoBackground;
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+    ImGui::Begin("##launcher", 0, lFlags);
+    s_Launcher.entering = screen != s_Launcher.lastDrawn || ImGui::GetFrameCount() == 1;
+    if (s_Launcher.entering) {
+        s_Launcher.from = s_Launcher.lastDrawn;
+        s_Launcher.lastDrawn = screen;
+        s_Page.bScrollToFocus = true;
+    }
+    ReadMenuInput();
+    s_FocusAnim.bHasTarget = false;
+    s_FocusAnim.bSteppedThisFrame = false;
+    s_FocusAnim.bHasClip = false;
+
+    if (screen == LAUNCHER_SCREEN_SETTINGS && s_Input.bBack && s_bSettingsInOptions) {
+        s_bSettingsInOptions = false;
+        s_lDraggingSliderRow = -1;
+        s_Input.bBack = false;
+    }
+
+    const float fListBottom = origin.y + area.y - Scaled(104.0f);
+    if (screen == LAUNCHER_SCREEN_MAIN) {
+        LauncherModelEnsureLoaded(CanPlay() ? LauncherGameSource() : 0, s_Launcher.pszCapturePath != 0);
+        DrawMainEyebrow(origin, area, fMargin);
+        ImGui::SetCursorScreenPos(ImVec2(origin.x + fMargin - Scaled(22.0f), origin.y + SDL_max(area.y * 0.165f, Scaled(108.0f))));
+        ImGui::BeginGroup();
+        DrawMainScreen();
+        ImGui::EndGroup();
+    } else {
+        DrawSubpageHeader(origin, fMargin, PageTitle(screen));
+        const float fSidebarTop = origin.y + Scaled(148.0f);
+        const float fTableTop = origin.y + Scaled(112.0f);
+        if (screen == LAUNCHER_SCREEN_SETTINGS) {
+            if (s_Launcher.entering && !DISPLAY_FULLSCREEN_ONLY)
+                LoadDisplayModes();
+            UpdateSettingsSidebarInput();
+            ImGui::SetCursorScreenPos(ImVec2(fTableLeft, fTableTop));
+            ImGui::BeginGroup();
+            DrawSettingsTab(fListBottom);
+            ImGui::EndGroup();
+            DrawSettingsSidebar(ImVec2(origin.x + fMargin, fSidebarTop), fSidebarW);
+        } else {
+            ImGui::SetCursorScreenPos(ImVec2(fTableLeft, fTableTop));
+            ImGui::BeginGroup();
+            if (screen == LAUNCHER_SCREEN_QUICK_START)
+                DrawMissionPage(fListBottom);
+            else if (screen == LAUNCHER_SCREEN_CONTRACTS)
+                DrawContractsPage(fListBottom);
+            else if (screen == LAUNCHER_SCREEN_MODS)
+                DrawModsPage(fListBottom);
+            ImGui::EndGroup();
+            if (screen == LAUNCHER_SCREEN_QUICK_START)
+                DrawMissionCard(ImVec2(origin.x + fMargin, fSidebarTop), fSidebarW);
+            else if (screen == LAUNCHER_SCREEN_CONTRACTS)
+                DrawContractCard(ImVec2(origin.x + fMargin, fSidebarTop), fSidebarW);
+            else if (screen == LAUNCHER_SCREEN_MODS)
+                DrawModCard(ImVec2(origin.x + fMargin, fSidebarTop), fSidebarW);
+        }
+    }
+
+    if (s_FocusAnim.bHasTarget) {
+        ImDrawList *pBg = ImGui::GetBackgroundDrawList();
+        const bool bApplyClip = s_FocusAnim.bHasClip && s_FocusAnim.fX >= s_FocusAnim.ClipMin.x - Scaled(4.0f);
+        if (bApplyClip)
+            pBg->PushClipRect(s_FocusAnim.ClipMin, s_FocusAnim.ClipMax, false);
+        pBg->AddRectFilled(ImVec2(s_FocusAnim.fX, s_FocusAnim.fY),
+            ImVec2(s_FocusAnim.fX + s_FocusAnim.fW, s_FocusAnim.fY + s_FocusAnim.fH), COLOR_RED);
+        if (bApplyClip)
+            pBg->PopClipRect();
+    }
+
+    DrawFooter(origin, area, fMargin, fTableLeft);
+    if (screen != LAUNCHER_SCREEN_MAIN && s_Input.bBack) {
+        StopCapture();
+        Back();
+    }
+    ImGui::End();
+    ImGui::PopStyleVar(2);
+}
+
+static void DrawInto(SDL_GPUCommandBuffer *pCommands, ImDrawData *pDrawData, SDL_GPUTexture *pTexture, uint32 lWidth, uint32 lHeight);
+// Draws the frame into a texture of the window's size and writes it as a PNG.
+static void CaptureFrame(SDL_GPUCommandBuffer *pCommands, ImDrawData *pDrawData, uint32 lWidth, uint32 lHeight);
+
+static void RenderFrame()
+{
+    ImGui_ImplSDLGPU3_NewFrame();
+    ImGui_ImplSDL3_NewFrame();
+    UpdateMenuGamepad();
+    ImGui::NewFrame();
+    DrawFrame();
+    ImGui::Render();
+    SDL_GPUCommandBuffer *pCommands = SDL_AcquireGPUCommandBuffer(s_Launcher.pDevice);
+    if (!pCommands)
+        return;
+    ImDrawData *pDrawData = ImGui::GetDrawData();
+    if (s_Launcher.pszCapturePath && ++s_Launcher.lCaptureFrames >= CAPTURE_FRAMES) {
+        int iWidth = 0;
+        int iHeight = 0;
+        SDL_GetWindowSizeInPixels(s_Launcher.pWindow, &iWidth, &iHeight);
+        CaptureFrame(pCommands, pDrawData, static_cast<uint32>(iWidth), static_cast<uint32>(iHeight));
+        s_Launcher.bRunning = false;
+        return;
+    }
+    SDL_GPUTexture *pSwapchain = 0;
+    uint32 lSwapW = 0;
+    uint32 lSwapH = 0;
+    if (!SDL_WaitAndAcquireGPUSwapchainTexture(pCommands, s_Launcher.pWindow, &pSwapchain, &lSwapW, &lSwapH) || !pSwapchain) {
+        SDL_SubmitGPUCommandBuffer(pCommands);
+        return;
+    }
+    DrawInto(pCommands, pDrawData, pSwapchain, lSwapW, lSwapH);
+    SDL_SubmitGPUCommandBuffer(pCommands);
+}
+
+static void DrawInto(SDL_GPUCommandBuffer *pCommands, ImDrawData *pDrawData, SDL_GPUTexture *pTexture, uint32 lWidth, uint32 lHeight)
+{
+    ImGui_ImplSDLGPU3_PrepareDrawData(pDrawData, pCommands);
+    const bool bDrawModel = s_Launcher.eScreen == LAUNCHER_SCREEN_MAIN && LauncherModelReady();
+    if (bDrawModel) {
+        const float fDt = s_Launcher.pszCapturePath ? 0.0f : SDL_clamp(ImGui::GetIO().DeltaTime, 0.0f, 0.05f);
+        LauncherModelDraw(pCommands, pTexture, lWidth, lHeight, fDt);
+    }
+    SDL_GPUColorTargetInfo Target;
+    SDL_zero(Target);
+    Target.texture = pTexture;
+    Target.load_op = bDrawModel ? SDL_GPU_LOADOP_LOAD : SDL_GPU_LOADOP_CLEAR;
+    Target.store_op = SDL_GPU_STOREOP_STORE;
+    Target.clear_color.r = 0.953f;
+    Target.clear_color.g = 0.949f;
+    Target.clear_color.b = 0.933f;
+    Target.clear_color.a = 1.0f;
+    SDL_GPURenderPass *pPass = SDL_BeginGPURenderPass(pCommands, &Target, 1, 0);
+    if (pPass) {
+        ImGui_ImplSDLGPU3_RenderDrawData(pDrawData, pCommands, pPass);
+        SDL_EndGPURenderPass(pPass);
+    }
+}
+
+static void CaptureFrame(SDL_GPUCommandBuffer *pCommands, ImDrawData *pDrawData, uint32 lWidth, uint32 lHeight)
+{
+    if (s_Launcher.bCaptureModel) {
+        if (!LauncherModelReady()) {
+            SDL_Log("launcher capture: select a game source with the Silverballers model");
+            SDL_CancelGPUCommandBuffer(pCommands);
+            return;
+        }
+        lWidth = lHeight = 1024;
+    }
+    const SDL_GPUTextureFormat Format = SDL_GetGPUSwapchainTextureFormat(s_Launcher.pDevice, s_Launcher.pWindow);
+    SDL_GPUTextureCreateInfo TextureInfo;
+    SDL_zero(TextureInfo);
+    TextureInfo.type = SDL_GPU_TEXTURETYPE_2D;
+    TextureInfo.format = Format;
+    TextureInfo.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+    TextureInfo.width = lWidth;
+    TextureInfo.height = lHeight;
+    TextureInfo.layer_count_or_depth = 1;
+    TextureInfo.num_levels = 1;
+    SDL_GPUTexture *pTexture = SDL_CreateGPUTexture(s_Launcher.pDevice, &TextureInfo);
+    SDL_GPUTransferBufferCreateInfo BufferInfo;
+    SDL_zero(BufferInfo);
+    BufferInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+    BufferInfo.size = lWidth * lHeight * 4;
+    SDL_GPUTransferBuffer *pReadback = SDL_CreateGPUTransferBuffer(s_Launcher.pDevice, &BufferInfo);
+    if (!pTexture || !pReadback) {
+        SDL_Log("launcher capture: %s", SDL_GetError());
+        SDL_SubmitGPUCommandBuffer(pCommands);
+        if (pReadback)
+            SDL_ReleaseGPUTransferBuffer(s_Launcher.pDevice, pReadback);
+        if (pTexture)
+            SDL_ReleaseGPUTexture(s_Launcher.pDevice, pTexture);
+        return;
+    }
+    if (s_Launcher.bCaptureModel)
+        LauncherModelDraw(pCommands, pTexture, lWidth, lHeight, 0.0f, true);
+    else
+        DrawInto(pCommands, pDrawData, pTexture, lWidth, lHeight);
+    SDL_GPUCopyPass *pCopy = SDL_BeginGPUCopyPass(pCommands);
+    SDL_GPUTextureRegion Region;
+    SDL_zero(Region);
+    Region.texture = pTexture;
+    Region.w = lWidth;
+    Region.h = lHeight;
+    Region.d = 1;
+    SDL_GPUTextureTransferInfo Destination;
+    SDL_zero(Destination);
+    Destination.transfer_buffer = pReadback;
+    SDL_DownloadFromGPUTexture(pCopy, &Region, &Destination);
+    SDL_EndGPUCopyPass(pCopy);
+    SDL_GPUFence *pFence = SDL_SubmitGPUCommandBufferAndAcquireFence(pCommands);
+    SDL_WaitForGPUFences(s_Launcher.pDevice, true, &pFence, 1);
+    SDL_ReleaseGPUFence(s_Launcher.pDevice, pFence);
+    uint8 *pPixels = static_cast<uint8 *>(SDL_MapGPUTransferBuffer(s_Launcher.pDevice, pReadback, false));
+    if (!pPixels) {
+        SDL_Log("launcher capture: %s", SDL_GetError());
+        SDL_ReleaseGPUTransferBuffer(s_Launcher.pDevice, pReadback);
+        SDL_ReleaseGPUTexture(s_Launcher.pDevice, pTexture);
+        return;
+    }
+    if (Format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM || Format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB) {
+        for (uint32 i = 0; i != lWidth * lHeight; i++) {
+            uint8 lBlue = pPixels[i * 4];
+            pPixels[i * 4] = pPixels[i * 4 + 2];
+            pPixels[i * 4 + 2] = lBlue;
+        }
+    }
+    if (!GpuWritePNG(s_Launcher.pszCapturePath, pPixels, lWidth, lHeight, s_Launcher.bCaptureModel))
+        SDL_Log("launcher capture: cannot write %s", s_Launcher.pszCapturePath);
+    SDL_UnmapGPUTransferBuffer(s_Launcher.pDevice, pReadback);
+    SDL_ReleaseGPUTransferBuffer(s_Launcher.pDevice, pReadback);
+    SDL_ReleaseGPUTexture(s_Launcher.pDevice, pTexture);
+}
+
+static void SetStyle()
+{
+    ImGui::StyleColorsLight();
+    ImGuiStyle &style = ImGui::GetStyle();
+    style.FontSizeBase = FONT_SIZE;
+    style.WindowBorderSize = 0;
+    style.FrameRounding = 0;
+    style.GrabRounding = 0;
+    style.TabRounding = 0;
+    style.ChildRounding = 0;
+    style.ScrollbarRounding = 0;
+    style.FramePadding = ImVec2(12, 6);
+    style.ItemSpacing = ImVec2(8, 7);
+    style.CellPadding = ImVec2(8, 3);
+    style.WindowPadding = ImVec2(17, 15);
+    style.ScrollbarSize = 11;
+    ImVec4 *c = style.Colors;
+    const ImVec4 paper(0.953f, 0.949f, 0.933f, 1.0f);
+    const ImVec4 surface(0.91f, 0.90f, 0.88f, 1.0f);
+    c[ImGuiCol_Text] = InkColor;
+    c[ImGuiCol_TextDisabled] = Muted;
+    c[ImGuiCol_WindowBg] = paper;
+    c[ImGuiCol_ChildBg] = paper;
+    c[ImGuiCol_PopupBg] = paper;
+    c[ImGuiCol_TitleBg] = c[ImGuiCol_TitleBgActive] = surface;
+    c[ImGuiCol_ModalWindowDimBg] = ImVec4(0.04f, 0.04f, 0.04f, 0.35f);
+    c[ImGuiCol_Separator] = c[ImGuiCol_Border] = ImVec4(0.84f, 0.83f, 0.80f, 1.0f);
+    c[ImGuiCol_Button] = surface;
+    c[ImGuiCol_FrameBg] = c[ImGuiCol_Tab] = ImVec4(1.0f, 1.0f, 1.0f, 0.85f);
+    c[ImGuiCol_FrameBgHovered] = c[ImGuiCol_ButtonHovered] = c[ImGuiCol_TabHovered] = ImVec4(0.88f, 0.87f, 0.84f, 1.0f);
+    c[ImGuiCol_FrameBgActive] = c[ImGuiCol_ButtonActive] = c[ImGuiCol_HeaderActive] = Crimson;
+    c[ImGuiCol_Header] = c[ImGuiCol_TabSelected] = Crimson;
+    c[ImGuiCol_HeaderHovered] = ImVec4(0.86f, 0.14f, 0.22f, 1.0f);
+    c[ImGuiCol_SliderGrab] = c[ImGuiCol_CheckMark] = c[ImGuiCol_TabSelectedOverline] = InkColor;
+    c[ImGuiCol_ScrollbarBg] = ImVec4(0, 0, 0, 0);
+    c[ImGuiCol_ScrollbarGrab] = ImVec4(0.04f, 0.04f, 0.05f, 0.35f);
+    c[ImGuiCol_TableRowBgAlt] = ImVec4(0, 0, 0, 0.03f);
+    c[ImGuiCol_NavCursor] = InkColor;
+    c[ImGuiCol_SliderGrabActive] = Crimson;
+    c[ImGuiCol_TableHeaderBg] = surface;
+}
+
+static void LoadArtwork() {}
+
+static bool Open()
+{
+    if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
+        SDL_Log("launcher: SDL video: %s", SDL_GetError());
+        return false;
+    }
+    s_Launcher.pDevice = GpuCreateDevice();
+    if (!s_Launcher.pDevice) {
+        SDL_Log("launcher: SDL_CreateGPUDevice: %s", SDL_GetError());
+        return false;
+    }
+    s_Launcher.pWindow = GpuCreateWindow();
+    if (!s_Launcher.pWindow || !SDL_ClaimWindowForGPUDevice(s_Launcher.pDevice, s_Launcher.pWindow)) {
+        SDL_Log("launcher: window: %s", SDL_GetError());
+        return false;
+    }
+    s_Launcher.bCanDisableVSync = GpuCanDisableVSync(s_Launcher.pDevice, s_Launcher.pWindow);
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO &Io = ImGui::GetIO();
+    Io.IniFilename = 0;
+    Io.LogFilename = 0;
+    Io.ConfigNavEscapeClearFocusItem = false;
+    // The menus read the keys and the pad themselves (ReadMenuInput).
+    ImFontConfig font;
+    font.FontDataOwnedByAtlas = false;
+    Io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char *>(InterMedium), sizeof(InterMedium) - 1, FONT_SIZE, &font);
+    s_Launcher.pBoldFont = Io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char *>(InterBold), sizeof(InterBold) - 1, FONT_SIZE, &font);
+    s_Launcher.pHeavyFont = Io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char *>(InterDisplayBlack), sizeof(InterDisplayBlack) - 1, CONDENSED_SIZE, &font);
+    SetStyle();
+    ImGui_ImplSDL3_InitForSDLGPU(s_Launcher.pWindow);
+    ImGui_ImplSDLGPU3_InitInfo Info;
+    SDL_zero(Info);
+    Info.Device = s_Launcher.pDevice;
+    Info.ColorTargetFormat = SDL_GetGPUSwapchainTextureFormat(s_Launcher.pDevice, s_Launcher.pWindow);
+    Info.MSAASamples = SDL_GPU_SAMPLECOUNT_1;
+    Info.SwapchainComposition = SDL_GPU_SWAPCHAINCOMPOSITION_SDR;
+    Info.PresentMode = SDL_GPU_PRESENTMODE_VSYNC;
+    ImGui_ImplSDLGPU3_Init(&Info);
+    ImGui_ImplSDLGPU3_CreateDeviceObjects();
+    LauncherModelInit(s_Launcher.pDevice, Info.ColorTargetFormat);
+    LoadArtwork();
+    ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_Manual, 0, 0);
+    RefreshGamepads();
+    return true;
+}
+
+static void Close(bool bKeepWindow)
+{
+    if (ImGui::GetCurrentContext()) {
+        SDL_WaitForGPUIdle(s_Launcher.pDevice);
+        LauncherModelShutdown();
+        SDL_ReleaseGPUTexture(s_Launcher.pDevice, s_Launcher.pArtwork);
+        ImGui_ImplSDLGPU3_Shutdown();
+        ImGui_ImplSDL3_Shutdown();
+        ImGui::DestroyContext();
+    } else {
+        LauncherModelShutdown();
+    }
+    CloseGamepads();
+    if (bKeepWindow) {
+        GpuAdoptWindow(s_Launcher.pDevice, s_Launcher.pWindow);
+        return;
+    }
+    if (s_Launcher.pWindow) {
+        if (s_Launcher.pDevice)
+            SDL_ReleaseWindowFromGPUDevice(s_Launcher.pDevice, s_Launcher.pWindow);
+        SDL_DestroyWindow(s_Launcher.pWindow);
+    }
+    if (s_Launcher.pDevice)
+        SDL_DestroyGPUDevice(s_Launcher.pDevice);
+}
+
+bool LauncherRun()
+{
+    SDL_zero(s_Launcher);
+    SDL_zero(s_FocusAnim);
+    s_bSettingsInOptions = false;
+    StopCapture();
+    s_Launcher.bRunning = true;
+    s_Launcher.eScreen = LAUNCHER_SCREEN_MAIN;
+    s_Launcher.pszCapturePath = SDL_getenv("OPENBLOOD_LAUNCHER_CAPTURE");
+    s_Launcher.bCaptureModel = SDL_getenv("OPENBLOOD_LAUNCHER_MODEL_ONLY") != 0;
+    if (!Open()) {
+        Close(false);
+        return false;
+    }
+    {
+        // The mission page opens as it was left: the mission, the difficulty
+        // and the loadout in the chosen slot.
+        const SSettingsSDL &S = Settings();
+        // The last choice may be a mod level, listed after the 13 missions.
+        s_iMission = SDL_clamp(S.lLastMission, 0, static_cast<int>(IM_ARRAYSIZE(s_MissionNames)) + ModManagerLevelCount() - 1);
+        s_iDifficulty = SDL_clamp(S.lLastDifficulty, 0, static_cast<int>(IM_ARRAYSIZE(s_Difficulties)) - 1);
+        LoadoutFromText(S.aszLoadouts[S.lLoadoutSlot]);
+    }
+    const SCliOptions &Cli = CliOptions();
+    char szScreenBuf[64] = "";
+    char szTabBuf[32] = "";
+    if (Cli.szLauncherScreen[0]) {
+        SDL_strlcpy(szScreenBuf, Cli.szLauncherScreen, sizeof(szScreenBuf));
+        if (char *pColon = SDL_strchr(szScreenBuf, ':')) {
+            *pColon = 0;
+            SDL_strlcpy(szTabBuf, pColon + 1, sizeof(szTabBuf));
+        }
+    }
+    if (Cli.szLauncherTab[0])
+        SDL_strlcpy(szTabBuf, Cli.szLauncherTab, sizeof(szTabBuf));
+    const char *pszScreen = szScreenBuf[0] ? szScreenBuf : SDL_getenv("OPENBLOOD_LAUNCHER_SCREEN");
+    const char *pszTab = szTabBuf[0] ? szTabBuf : SDL_getenv("OPENBLOOD_LAUNCHER_TAB");
+    if (pszScreen && SDL_strcasecmp(pszScreen, "settings") == 0) {
+        s_Launcher.eScreen = LAUNCHER_SCREEN_SETTINGS;
+        for (int32 i = 0; pszTab && i != TAB_COUNT; i++) {
+            if (SDL_strcasecmp(pszTab, s_apszTabs[i]) == 0)
+                s_lTab = i;
+        }
+        if (pszTab && SDL_strcasecmp(pszTab, "enhancements") == 0)
+            s_lTab = TAB_GRAPHICS;
+    } else if (pszTab && pszTab[0]) {
+        s_Launcher.eScreen = LAUNCHER_SCREEN_SETTINGS;
+        for (int32 i = 0; i != TAB_COUNT; i++) {
+            if (SDL_strcasecmp(pszTab, s_apszTabs[i]) == 0)
+                s_lTab = i;
+        }
+    }
+    if (pszScreen && (SDL_strcasecmp(pszScreen, "quick_start") == 0 || SDL_strcasecmp(pszScreen, "missions") == 0 || SDL_strcasecmp(pszScreen, "setup") == 0)) {
+        s_Launcher.eScreen = LAUNCHER_SCREEN_QUICK_START;
+    }
+    if (pszScreen && SDL_strcasecmp(pszScreen, "contracts") == 0) {
+        ModContractsRefresh();
+        s_Launcher.eScreen = LAUNCHER_SCREEN_CONTRACTS;
+    }
+    if (pszScreen && SDL_strcasecmp(pszScreen, "mods") == 0)
+        s_Launcher.eScreen = LAUNCHER_SCREEN_MODS;
+    if (const char *pszMission = SDL_getenv("OPENBLOOD_LAUNCHER_MISSION"))
+        s_iMission = SDL_clamp(SDL_atoi(pszMission), 0, static_cast<int>(IM_ARRAYSIZE(s_MissionNames)) + ModManagerLevelCount() - 1);
+    if (pszScreen && SDL_strcasecmp(pszScreen, "bindings") == 0) {
+        s_Launcher.eScreen = LAUNCHER_SCREEN_SETTINGS;
+        s_lTab = TAB_BUTTONS;
+    }
+    // Captures of a long settings tab: the row to choose (and scroll to) first.
+    if (Cli.bHasLauncherRow) {
+        s_alTabFocus[s_lTab] = Cli.lLauncherRow;
+        s_bSettingsInOptions = true;
+    } else if (const char *pszRow = SDL_getenv("OPENBLOOD_LAUNCHER_ROW")) {
+        s_alTabFocus[s_lTab] = SDL_max(SDL_atoi(pszRow), 0);
+        s_bSettingsInOptions = true;
+    }
+    // Test runs: OPENBLOOD_LAUNCHER_PLAY=1 presses Play, =quick starts the mission that
+    // OPENBLOOD_LAUNCHER_MISSION picks as QUICK START does. Neither saves the settings,
+    // so a scripted run leaves the player's obm.config.json as it was.
+    const char *pszPlay = SDL_getenv("OPENBLOOD_LAUNCHER_PLAY");
+    const bool bScriptedPlay = pszPlay && CanPlay();
+    if (bScriptedPlay)
+        StartGame(SDL_strcmp(pszPlay, "quick") == 0);
+    while (s_Launcher.bRunning) {
+        bool capturing = s_Launcher.lCaptureSlot != CAPTURE_NONE;
+        // ImGui consumes Back for a popup or active editor during NewFrame.
+        // Remember its owner before that happens so one press pops one level.
+        s_Launcher.blockBack = capturing || s_Launcher.dialogOpen || ImGui::IsAnyItemActive() ||
+            ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup);
+        if (capturing && SDL_GetTicks() >= s_Launcher.captureDeadline)
+            StopCapture();
+
+        ProcessEvents();
+        PollDialog();
+        if (SDL_GetWindowFlags(s_Launcher.pWindow) & SDL_WINDOW_MINIMIZED) {
+            SDL_Delay(16);
+            continue;
+        }
+        RenderFrame();
+    }
+    if (!bScriptedPlay && !s_Launcher.pszCapturePath)
+        SettingsSave();
+    Close(s_Launcher.bPlay);
+    return s_Launcher.bPlay;
+}

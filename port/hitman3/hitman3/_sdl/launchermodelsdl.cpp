@@ -1,0 +1,2110 @@
+// 3D rotating Dual Silverballers showcase on the launcher main screen.
+//
+// Extracts the Dual Silverballers pickup (Custom_Pistol_PICKUP: Ground01 and
+// Ground02) and its stock bones (frame, slide, barrel, clip, hammer) directly
+// from the user's Blood Money PC installation, uploads the
+// decoded meshes and textures to the launcher's SDL_GPU device, and renders
+// them with the port's pcmaterial shader and a White Room studio cubemap
+// behind the ImGui home screen.
+
+#include "hitman3/hitman3/_sdl/launchermodelsdl.h"
+#include "engine/drawing/old/_sdl/drawlistsdl.h"
+#include "engine/drawing/old/_sdl/primdecodesdl.h"
+#include "engine/drawing/old/_sdl/renderdllsdl.h"
+#include "engine/drawing/old/_sdl/shaderssdl.h"
+#include "engine/drawing/old/_sdl/texturedecodesdl.h"
+#include "engine/drawing/_ps2/zprimcontrolps2.h"
+#include "engine/drawing/zprimcontrolbase.h"
+#include "engine/drawing/old/_ps2/zolddrawps2.h"
+#include "engine/system/_sdl/disc.h"
+#include "engine/system/_sdl/pczip.h"
+#include "engine/system/_sdl/settingssdl.h"
+#include "engine/system/_sdl/pcdata/pcmaterialfx.h"
+#include "engine/system/_sdl/pcdata/pcprims.h"
+#include "engine/system/_sdl/pcdata/pctexture.h"
+#include "engine/zstdlib/zbasegeom.h"
+#include <SDL3/SDL.h>
+#include <zlib.h>
+#include <math.h>
+#include <stddef.h>
+#include <stdlib.h>
+#include <string.h>
+
+namespace {
+
+static const float PI_F = 3.14159265358979323846f;
+
+enum {
+    MODEL_MAX_TEXTURES = 32,
+    MODEL_MAX_SUBMESHES = 64,
+    MODEL_MAX_INSTANCES = 2,
+    ZIP_END_SIGNATURE = 0x06054b50,
+    ZIP_CENTRAL_SIGNATURE = 0x02014b50,
+    ZIP_LOCAL_SIGNATURE = 0x04034b50
+};
+
+struct SMat3 {
+    float m[9]; // row-major 3x3
+};
+
+struct SPistolInstance {
+    float vPos[3];
+    SMat3 Rot;
+    bool bValid;
+};
+
+struct SCpuTexture {
+    uint16 usTexId;
+    uint32 lWidth;
+    uint32 lHeight;
+    uint32 lMipCount;
+    STextureMip aMips[TEXTURE_MAX_MIPS];
+    uint8 *pPixels;
+    uint32 lPixelBytes;
+};
+
+struct SCpuSubMesh {
+    uint32 lFirstVertex;
+    uint32 lNrVertices;
+    uint32 lFirstIndex;
+    uint32 lNrIndices;
+    uint16 usDiffuseId;
+    uint16 usNormalId;
+    uint16 usSpecId;
+    uint16 usReflMaskId;
+    bool bHasNormal;
+    bool bHasSpec;
+    bool bHasRefl;
+    bool bTwoSided;
+    float vDiffuseColor[4];
+    float vSpecColor[4];
+    float fSpecPower;
+    float fSpecLevel;
+    float vReflColor[4];
+    float fReflLevel;
+    float vBumpScale[2];
+};
+
+struct SCpuModelData {
+    SDrawPcMaterialVertexSDL *pVertices;
+    uint32 lNrVertices;
+    uint16 *pIndices;
+    uint32 lNrIndices;
+    SCpuSubMesh aSubMeshes[MODEL_MAX_SUBMESHES];
+    uint32 lNrSubMeshes;
+    SCpuTexture aTextures[MODEL_MAX_TEXTURES];
+    uint32 lNrTextures;
+    float vCenter[3];
+    float fRadius;
+    bool bOk;
+};
+
+struct SLoadJob {
+    char szPath[512];
+    char szHostZip[SETTINGS_PATH_MAX];
+    bool bPcInstall;
+    // Pre-read raw members when loading from a PS2 ISO on main thread.
+    uint8 *pGms;
+    uint32 lGmsSize;
+    uint8 *pBuf;
+    uint32 lBufSize;
+    uint8 *pPrm;
+    uint32 lPrmSize;
+    uint8 *pTex;
+    uint32 lTexSize;
+    uint8 *pMat;
+    uint32 lMatSize;
+    SCpuModelData Result;
+};
+
+struct SGpuSubMesh {
+    uint32 lFirstIndex;
+    uint32 lNrIndices;
+    int32 lDiffuseTex;
+    int32 lNormalTex;
+    int32 lSpecTex;
+    int32 lReflMaskTex;
+    bool bHasNormal;
+    bool bHasSpec;
+    bool bHasRefl;
+    float vDiffuseColor[4];
+    float vSpecColor[4];
+    float fSpecPower;
+    float fSpecLevel;
+    float vReflColor[4];
+    float fReflLevel;
+    float vBumpScale[2];
+};
+
+struct SLauncherDofUniforms {
+    float ClipToCamera[16];
+    float CameraToClip[16];
+    float Target[4];    // width, height, 1/width, 1/height
+    float Occlusion[4]; // near, far, focusDist, focusHalfRange
+    float Fog[4];
+    float Blur[4];      // maxRadiusPx, farSpan, nearSpan, nearScale
+    float Grade[4];
+};
+
+struct SLauncherModelState {
+    SDL_GPUDevice *pDevice;
+    SDL_GPUTextureFormat SwapchainFormat;
+    SDL_GPUTextureFormat DepthFormat;
+    SDL_GPUSampleCount SampleCount;
+    SDL_GPUGraphicsPipeline *pPipeline;
+    SDL_GPUGraphicsPipeline *pDepthPipeline;
+    SDL_GPUGraphicsPipeline *pDofGather;
+    SDL_GPUGraphicsPipeline *pDofFinish;
+    SDL_GPUSampler *pSampler;
+    SDL_GPUSampler *pClampSampler;
+    SDL_GPUSampler *pPointSampler;
+    SDL_GPUTexture *pMsaaTarget;
+    SDL_GPUTexture *pMsaaDepth;
+    SDL_GPUTexture *pSceneColor;
+    SDL_GPUTexture *pDepthSample;
+    SDL_GPUTexture *pDofTemp;
+    uint32 lTargetW;
+    uint32 lTargetH;
+    bool bDofSupported;
+
+    SDL_GPUTexture *pWhiteTex;
+    SDL_GPUTexture *pFlatNormalTex;
+    SDL_GPUTexture *pDefaultSpecTex;
+    SDL_GPUTexture *pFallOffTex;
+    SDL_GPUTexture *pStudioCubeTex;
+
+    SDL_GPUBuffer *pVertexBuffer;
+    SDL_GPUBuffer *pIndexBuffer;
+    SDL_GPUTexture *apTextures[MODEL_MAX_TEXTURES];
+    uint32 lNrTextures;
+    SGpuSubMesh aSubMeshes[MODEL_MAX_SUBMESHES];
+    uint32 lNrSubMeshes;
+    float fRadius;
+    bool bGpuReady;
+
+    char szLoadedPath[512];
+    SDL_Thread *pWorker;
+    SLoadJob *pJob;
+    SDL_AtomicInt lWorkerDone;
+
+    float fAngle;
+    float fTime;
+};
+
+static SLauncherModelState s_Model;
+
+static uint16 ReadU16(const uint8 *p)
+{
+    return static_cast<uint16>(p[0] | (p[1] << 8));
+}
+
+static uint32 ReadU32(const uint8 *p)
+{
+    return static_cast<uint32>(p[0]) | (static_cast<uint32>(p[1]) << 8) |
+        (static_cast<uint32>(p[2]) << 16) | (static_cast<uint32>(p[3]) << 24);
+}
+
+static float ReadF32(const uint8 *p)
+{
+    float v;
+    memcpy(&v, p, 4);
+    return v;
+}
+
+static bool EndsWithIgnoreCase(const char *pszText, const char *pszSuffix)
+{
+    const size_t lText = strlen(pszText);
+    const size_t lSuffix = strlen(pszSuffix);
+    if (lText < lSuffix)
+        return false;
+    return SDL_strcasecmp(pszText + (lText - lSuffix), pszSuffix) == 0;
+}
+
+static void FreeCpuModel(SCpuModelData *pData)
+{
+    free(pData->pVertices);
+    free(pData->pIndices);
+    for (uint32 i = 0; i != pData->lNrTextures; i++)
+        free(pData->aTextures[i].pPixels);
+    SDL_zerop(pData);
+}
+
+static void FreeLoadJob(SLoadJob *pJob)
+{
+    if (!pJob)
+        return;
+    free(pJob->pGms);
+    free(pJob->pBuf);
+    free(pJob->pPrm);
+    free(pJob->pTex);
+    free(pJob->pMat);
+    FreeCpuModel(&pJob->Result);
+    free(pJob);
+}
+
+static void ReleaseModelGpuResources()
+{
+    if (!s_Model.pDevice)
+        return;
+    if (s_Model.pVertexBuffer) {
+        SDL_ReleaseGPUBuffer(s_Model.pDevice, s_Model.pVertexBuffer);
+        s_Model.pVertexBuffer = 0;
+    }
+    if (s_Model.pIndexBuffer) {
+        SDL_ReleaseGPUBuffer(s_Model.pDevice, s_Model.pIndexBuffer);
+        s_Model.pIndexBuffer = 0;
+    }
+    for (uint32 i = 0; i != s_Model.lNrTextures; i++) {
+        if (s_Model.apTextures[i]) {
+            SDL_ReleaseGPUTexture(s_Model.pDevice, s_Model.apTextures[i]);
+            s_Model.apTextures[i] = 0;
+        }
+    }
+    s_Model.lNrTextures = 0;
+    s_Model.lNrSubMeshes = 0;
+    s_Model.bGpuReady = false;
+}
+
+// ---------------------------------------------------------------------------
+// ZIP reading (host file via SDL_IOStream)
+
+typedef bool (*ReadRangeFn)(void *pCtx, uint32 lOffset, void *pDst, uint32 lSize);
+
+static bool ReadHostRange(void *pCtx, uint32 lOffset, void *pDst, uint32 lSize)
+{
+    SDL_IOStream *pIo = static_cast<SDL_IOStream *>(pCtx);
+    if (SDL_SeekIO(pIo, static_cast<Sint64>(lOffset), SDL_IO_SEEK_SET) < 0)
+        return false;
+    return SDL_ReadIO(pIo, pDst, lSize) == lSize;
+}
+
+static bool InflateRaw(const uint8 *pSrc, uint32 lSrcSize, uint8 *pDst, uint32 lDstSize)
+{
+    z_stream Stream;
+    SDL_zero(Stream);
+    Stream.next_in = const_cast<Bytef *>(pSrc);
+    Stream.avail_in = lSrcSize;
+    Stream.next_out = pDst;
+    Stream.avail_out = lDstSize;
+    if (inflateInit2(&Stream, -15) != Z_OK)
+        return false;
+    const int iRes = inflate(&Stream, Z_FINISH);
+    inflateEnd(&Stream);
+    return iRes == Z_STREAM_END || (iRes == Z_OK && Stream.avail_out == 0);
+}
+
+static bool ExtractZipMembers(ReadRangeFn pRead, void *pCtx, uint32 lZipSize, bool bNeedMat, SLoadJob *pJob)
+{
+    if (lZipSize < 22)
+        return false;
+    const uint32 lTailSize = lZipSize < 65557 ? lZipSize : 65557;
+    uint8 *pTail = static_cast<uint8 *>(malloc(lTailSize));
+    if (!pTail)
+        return false;
+    if (!pRead(pCtx, lZipSize - lTailSize, pTail, lTailSize)) {
+        free(pTail);
+        return false;
+    }
+    int32 lEocd = -1;
+    for (int32 i = static_cast<int32>(lTailSize) - 22; i >= 0; i--) {
+        if (ReadU32(pTail + i) == ZIP_END_SIGNATURE) {
+            lEocd = i;
+            break;
+        }
+    }
+    if (lEocd < 0) {
+        free(pTail);
+        return false;
+    }
+    const uint32 lEntries = ReadU16(pTail + lEocd + 10);
+    const uint32 lCentralSize = ReadU32(pTail + lEocd + 12);
+    const uint32 lCentralOffset = ReadU32(pTail + lEocd + 16);
+    free(pTail);
+    if (!lEntries || lCentralOffset > lZipSize || lCentralSize > lZipSize - lCentralOffset)
+        return false;
+
+    uint8 *pCentral = static_cast<uint8 *>(malloc(lCentralSize));
+    if (!pCentral)
+        return false;
+    if (!pRead(pCtx, lCentralOffset, pCentral, lCentralSize)) {
+        free(pCentral);
+        return false;
+    }
+
+    uint32 lOff = 0;
+    for (uint32 i = 0; i < lEntries && lOff + 46 <= lCentralSize; i++) {
+        if (ReadU32(pCentral + lOff) != ZIP_CENTRAL_SIGNATURE)
+            break;
+        const uint16 usMethod = ReadU16(pCentral + lOff + 10);
+        const uint32 lCompSize = ReadU32(pCentral + lOff + 20);
+        const uint32 lUncompSize = ReadU32(pCentral + lOff + 24);
+        const uint16 usNameLen = ReadU16(pCentral + lOff + 28);
+        const uint16 usExtraLen = ReadU16(pCentral + lOff + 30);
+        const uint16 usCommentLen = ReadU16(pCentral + lOff + 32);
+        const uint32 lLocalOffset = ReadU32(pCentral + lOff + 42);
+        if (lOff + 46 + usNameLen > lCentralSize)
+            break;
+        char szName[260];
+        const uint32 lCopy = usNameLen < sizeof(szName) - 1 ? usNameLen : static_cast<uint32>(sizeof(szName) - 1);
+        memcpy(szName, pCentral + lOff + 46, lCopy);
+        szName[lCopy] = 0;
+        lOff += 46 + usNameLen + usExtraLen + usCommentLen;
+
+        uint8 **ppOut = 0;
+        uint32 *plOut = 0;
+        if (!pJob->pGms && EndsWithIgnoreCase(szName, ".GMS")) {
+            ppOut = &pJob->pGms;
+            plOut = &pJob->lGmsSize;
+        } else if (!pJob->pBuf && EndsWithIgnoreCase(szName, ".BUF")) {
+            ppOut = &pJob->pBuf;
+            plOut = &pJob->lBufSize;
+        } else if (!pJob->pPrm && EndsWithIgnoreCase(szName, ".PRM")) {
+            ppOut = &pJob->pPrm;
+            plOut = &pJob->lPrmSize;
+        } else if (!pJob->pTex && EndsWithIgnoreCase(szName, ".TEX")) {
+            ppOut = &pJob->pTex;
+            plOut = &pJob->lTexSize;
+        } else if (bNeedMat && !pJob->pMat && EndsWithIgnoreCase(szName, ".MAT")) {
+            ppOut = &pJob->pMat;
+            plOut = &pJob->lMatSize;
+        }
+        if (!ppOut || lUncompSize == 0 || (usMethod != 0 && usMethod != 8))
+            continue;
+
+        uint8 aLocalHdr[30];
+        if (lLocalOffset + 30 > lZipSize || !pRead(pCtx, lLocalOffset, aLocalHdr, 30) ||
+            ReadU32(aLocalHdr) != ZIP_LOCAL_SIGNATURE)
+            continue;
+        const uint32 lDataOffset = lLocalOffset + 30 + ReadU16(aLocalHdr + 26) + ReadU16(aLocalHdr + 28);
+        if (lDataOffset > lZipSize || lCompSize > lZipSize - lDataOffset)
+            continue;
+
+        uint8 *pOut = static_cast<uint8 *>(malloc(lUncompSize));
+        if (!pOut)
+            continue;
+        bool bOk = false;
+        if (usMethod == 0 && lCompSize == lUncompSize) {
+            bOk = pRead(pCtx, lDataOffset, pOut, lUncompSize);
+        } else if (usMethod == 8) {
+            uint8 *pComp = static_cast<uint8 *>(malloc(lCompSize));
+            if (pComp) {
+                if (pRead(pCtx, lDataOffset, pComp, lCompSize))
+                    bOk = InflateRaw(pComp, lCompSize, pOut, lUncompSize);
+                free(pComp);
+            }
+        }
+        if (bOk) {
+            *ppOut = pOut;
+            *plOut = lUncompSize;
+        } else {
+            free(pOut);
+        }
+    }
+    free(pCentral);
+    return pJob->pGms && pJob->pBuf && pJob->pPrm && pJob->pTex && (!bNeedMat || pJob->pMat);
+}
+
+// ---------------------------------------------------------------------------
+// Find Hideout ZIP via DiscListDirectory
+
+struct SHideoutSearch {
+    char szZipName[128];
+};
+
+static void HideoutListCallback(void *pUserData, const char *pszName, bool bDirectory)
+{
+    SHideoutSearch *pSearch = static_cast<SHideoutSearch *>(pUserData);
+    if (bDirectory || !pszName || !EndsWithIgnoreCase(pszName, ".ZIP"))
+        return;
+    if (SDL_strcasestr(pszName, "loader"))
+        return;
+    if (!pSearch->szZipName[0] || SDL_strcasestr(pszName, "hideout"))
+        SDL_strlcpy(pSearch->szZipName, pszName, sizeof(pSearch->szZipName));
+}
+
+// ---------------------------------------------------------------------------
+// GMS parsing: locate Custom_Pistol_PICKUP (Ground01 & Ground02) or fallback
+
+static bool FindSilverballerInGms(const uint8 *pGmsRaw, uint32 lGmsRawSize, const uint8 *pBuf, uint32 lBufSize,
+    uint32 *plPrim, SPistolInstance aInstances[MODEL_MAX_INSTANCES], uint32 *plNrInstances)
+{
+    *plPrim = 0;
+    *plNrInstances = 0;
+    if (lGmsRawSize < 16)
+        return false;
+    const uint32 lRawLen = ReadU32(pGmsRaw);
+    const uint8 lStored = pGmsRaw[8];
+    if (lRawLen < 0x50 || lRawLen > 32 * 1024 * 1024)
+        return false;
+
+    uint8 *pGms = static_cast<uint8 *>(malloc(lRawLen));
+    if (!pGms)
+        return false;
+    bool bOk = false;
+    if (lStored) {
+        if (9 + lRawLen <= lGmsRawSize) {
+            memcpy(pGms, pGmsRaw + 9, lRawLen);
+            bOk = true;
+        }
+    } else {
+        bOk = InflateRaw(pGmsRaw + 9, lGmsRawSize - 9, pGms, lRawLen);
+    }
+    if (!bOk) {
+        free(pGms);
+        return false;
+    }
+
+    const uint32 lTreeOff = ReadU32(pGms);
+    if (lTreeOff + 4 > lRawLen) {
+        free(pGms);
+        return false;
+    }
+    const uint32 lNrGeoms = ReadU32(pGms + lTreeOff);
+    if (lTreeOff + 4 + lNrGeoms * 8 > lRawLen) {
+        free(pGms);
+        return false;
+    }
+
+    const char *apszStack[32];
+    int32 lDepth = 0;
+    uint32 lFallbackPrim = 0;
+    for (uint32 i = 0; i != lNrGeoms; i++) {
+        const uint32 lWord = ReadU32(pGms + lTreeOff + 4 + i * 8);
+        const uint32 lGeomOff = (lWord & 0x00ffffffu) * 4u;
+        const bool bOpens = ((lWord >> 24) & 1u) != 0;
+        const uint32 lCloses = (lWord >> 25) & 0x7fu;
+        for (uint32 c = 0; c != lCloses && lDepth > 0; c++)
+            lDepth--;
+        if (lGeomOff + 0x38 > lRawLen)
+            break;
+
+        const uint32 lNameOff = ReadU32(pGms + lGeomOff + 0x00);
+        const uint32 lMatOff = ReadU32(pGms + lGeomOff + 0x04);
+        const uint32 lPosOff = ReadU32(pGms + lGeomOff + 0x08);
+        const uint32 lPrim = ReadU32(pGms + lGeomOff + 0x0c);
+        const char *pszName = (lNameOff && lNameOff < lBufSize) ? reinterpret_cast<const char *>(pBuf + lNameOff) : "";
+        const char *pszParent = lDepth > 0 ? apszStack[lDepth - 1] : "";
+
+        if (lPrim && SDL_strcasecmp(pszParent, "Custom_Pistol_PICKUP") == 0 &&
+            (SDL_strcasecmp(pszName, "Ground01") == 0 || SDL_strcasecmp(pszName, "Ground02") == 0)) {
+            if (*plNrInstances < MODEL_MAX_INSTANCES && lPosOff + 12 <= lRawLen && lMatOff + 36 <= lRawLen) {
+                SPistolInstance &Inst = aInstances[*plNrInstances];
+                Inst.vPos[0] = ReadF32(pGms + lPosOff + 0);
+                Inst.vPos[1] = ReadF32(pGms + lPosOff + 4);
+                Inst.vPos[2] = ReadF32(pGms + lPosOff + 8);
+                for (int k = 0; k != 9; k++)
+                    Inst.Rot.m[k] = ReadF32(pGms + lMatOff + k * 4);
+                Inst.bValid = true;
+                (*plNrInstances)++;
+                *plPrim = lPrim;
+            }
+        } else if (lPrim && !lFallbackPrim && SDL_strcasecmp(pszParent, "Custom_Pistol") == 0 &&
+            SDL_strcasecmp(pszName, "Ground01") == 0) {
+            lFallbackPrim = lPrim;
+        }
+
+        if (bOpens && lDepth < 32)
+            apszStack[lDepth++] = pszName;
+    }
+
+    free(pGms);
+    if (*plPrim == 0 && lFallbackPrim != 0) {
+        *plPrim = lFallbackPrim;
+        *plNrInstances = 0;
+    }
+    return *plPrim != 0;
+}
+
+// ---------------------------------------------------------------------------
+// Texture buffer resolution (same as loadersequencesdl.cpp)
+
+static void ResolveTextureBuffer(uint8 *pBuffer)
+{
+    STextureBufferHeaderPS2 *pHeader = reinterpret_cast<STextureBufferHeaderPS2 *>(pBuffer);
+    const SHandleTableEntry *pHandles = reinterpret_cast<const SHandleTableEntry *>(pBuffer + pHeader->lHandleTableOffset);
+    pHeader->lTextureOffsets = pHandles[pHeader->lTextureOffsets].lOffset;
+    uint32 *pTextureList = reinterpret_cast<uint32 *>(pBuffer + pHeader->lTextureOffsets);
+    const uint32 lNrTextures = pTextureList[0];
+    uint32 *pTextureOffsets = pTextureList + 1;
+    for (uint32 i = 0; i != lNrTextures; i++) {
+        if (!pTextureOffsets[i])
+            continue;
+        pTextureOffsets[i] = pHandles[pTextureOffsets[i]].lOffset;
+        STextureRecordPS2 *pRecord = reinterpret_cast<STextureRecordPS2 *>(pBuffer + pTextureOffsets[i]);
+        pRecord->lUserData = pRecord->lUserData ? pHandles[pRecord->lUserData].lOffset : 0;
+        pRecord->lOffsetPaletteData = pRecord->lOffsetPaletteData ? pHandles[pRecord->lOffsetPaletteData].lOffset : 0;
+        pRecord->lOffsetTextureData = pRecord->lOffsetTextureData ? pHandles[pRecord->lOffsetTextureData].lOffset : 0;
+        pRecord->lAnimData = 0;
+    }
+}
+
+static int32 DecodeAndStoreTexture(uint16 usTexId, const uint8 *pTexBuf, SCpuModelData *pOut)
+{
+    if (!usTexId || !pTexBuf)
+        return -1;
+    for (uint32 i = 0; i != pOut->lNrTextures; i++) {
+        if (pOut->aTextures[i].usTexId == usTexId)
+            return static_cast<int32>(i);
+    }
+    if (pOut->lNrTextures >= MODEL_MAX_TEXTURES)
+        return -1;
+    const STextureBufferHeaderPS2 *pHeader = reinterpret_cast<const STextureBufferHeaderPS2 *>(pTexBuf);
+    const uint32 *pTextureOffsets = reinterpret_cast<const uint32 *>(pTexBuf + pHeader->lTextureOffsets);
+    const uint32 lNrTextures = *pTextureOffsets++;
+    const STextureRecordPS2 *pRecord = 0;
+    for (uint32 i = 0; i != lNrTextures; i++) {
+        if (!pTextureOffsets[i])
+            continue;
+        const STextureRecordPS2 *pCand = reinterpret_cast<const STextureRecordPS2 *>(pTexBuf + pTextureOffsets[i]);
+        if (pCand->lTextureId == usTexId) {
+            pRecord = pCand;
+            break;
+        }
+    }
+    if (!pRecord)
+        return -1;
+    const uint32 lSize = TextureDecodedSize(pRecord);
+    if (!lSize)
+        return -1;
+    uint8 *pPixels = static_cast<uint8 *>(malloc(lSize));
+    if (!pPixels)
+        return -1;
+    STextureDecoded Decoded;
+    if (!DecodeTexture(pRecord, reinterpret_cast<const char *>(pTexBuf), &Decoded, pPixels)) {
+        free(pPixels);
+        return -1;
+    }
+    SCpuTexture &Tex = pOut->aTextures[pOut->lNrTextures];
+    Tex.usTexId = usTexId;
+    Tex.lWidth = Decoded.lWidth;
+    Tex.lHeight = Decoded.lHeight;
+    Tex.lMipCount = Decoded.lMipCount;
+    for (uint32 m = 0; m != Decoded.lMipCount && m < TEXTURE_MAX_MIPS; m++)
+        Tex.aMips[m] = Decoded.aMips[m];
+    Tex.pPixels = pPixels;
+    Tex.lPixelBytes = lSize;
+    return static_cast<int32>(pOut->lNrTextures++);
+}
+
+static bool IsStockSilverballerBone(const char *pszName)
+{
+    return SDL_strcasecmp(pszName, "w_bone_frame") == 0 ||
+        SDL_strcasecmp(pszName, "w_bone_slide") == 0 ||
+        SDL_strcasecmp(pszName, "w_bone_barrel") == 0 ||
+        SDL_strcasecmp(pszName, "w_bone_clip") == 0 ||
+        SDL_strcasecmp(pszName, "w_bone_hammer") == 0 ||
+        SDL_strcasecmp(pszName, "GROUND") == 0;
+}
+
+static void Vec3Normalize(float v[3])
+{
+    const float fLen = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    if (fLen > 1e-6f) {
+        const float fInv = 1.0f / fLen;
+        v[0] *= fInv;
+        v[1] *= fInv;
+        v[2] *= fInv;
+    }
+}
+
+static float Mat3Det(const SMat3 &M)
+{
+    return M.m[0] * (M.m[4] * M.m[8] - M.m[5] * M.m[7]) -
+        M.m[1] * (M.m[3] * M.m[8] - M.m[5] * M.m[6]) +
+        M.m[2] * (M.m[3] * M.m[7] - M.m[4] * M.m[6]);
+}
+
+static void TransformPoint(const float vIn[3], const SMat3 &R, const float vT[3], float vOut[3])
+{
+    vOut[0] = vIn[0] * R.m[0] + vIn[1] * R.m[3] + vIn[2] * R.m[6] + vT[0];
+    vOut[1] = vIn[0] * R.m[1] + vIn[1] * R.m[4] + vIn[2] * R.m[7] + vT[1];
+    vOut[2] = vIn[0] * R.m[2] + vIn[1] * R.m[5] + vIn[2] * R.m[8] + vT[2];
+}
+
+static void TransformDir(const float vIn[3], const SMat3 &R, float vOut[3])
+{
+    vOut[0] = vIn[0] * R.m[0] + vIn[1] * R.m[3] + vIn[2] * R.m[6];
+    vOut[1] = vIn[0] * R.m[1] + vIn[1] * R.m[4] + vIn[2] * R.m[7];
+    vOut[2] = vIn[0] * R.m[2] + vIn[1] * R.m[5] + vIn[2] * R.m[8];
+    Vec3Normalize(vOut);
+}
+
+static const SPcMaterialExtension *FindPcMatExt(const void *pSubPrim, uint16 lType)
+{
+    if (!pSubPrim)
+        return 0;
+    uint32 lOff = 0;
+    if (lType == 6)
+        lOff = PCMATFX_OFFSET;
+    else if (lType == 0)
+        lOff = PCMATFX_STRIPS_OFFSET;
+    else if (lType == 1)
+        lOff = PCMATFX_BONE_OFFSET;
+    else
+        return 0;
+    const SPcMaterialExtension *pExt = reinterpret_cast<const SPcMaterialExtension *>(static_cast<const uint8 *>(pSubPrim) + lOff);
+    return pExt->lMagic == PCMATFX_MAGIC ? pExt : 0;
+}
+
+// ---------------------------------------------------------------------------
+// CPU-side build of the Dual Silverballers mesh & textures
+
+static void RunLoadJob(SLoadJob *pJob)
+{
+    if (pJob->bPcInstall && pJob->szHostZip[0]) {
+        SDL_IOStream *pIo = SDL_IOFromFile(pJob->szHostZip, "rb");
+        if (!pIo) {
+            SDL_Log("launcher model: cannot open %s", pJob->szHostZip);
+            return;
+        }
+        const Sint64 lSize = SDL_GetIOSize(pIo);
+        const bool bExtracted = lSize > 0 && lSize <= 0x7fffffff &&
+            ExtractZipMembers(ReadHostRange, pIo, static_cast<uint32>(lSize), true, pJob);
+        SDL_CloseIO(pIo);
+        if (!bExtracted) {
+            SDL_Log("launcher model: missing scene members in %s", pJob->szHostZip);
+            return;
+        }
+    }
+
+    if (!pJob->pGms || !pJob->pBuf || !pJob->pPrm || !pJob->pTex)
+        return;
+
+    uint32 lPrim = 0;
+    SPistolInstance aInstances[MODEL_MAX_INSTANCES];
+    SDL_zero(aInstances);
+    uint32 lNrInstances = 0;
+    if (!FindSilverballerInGms(pJob->pGms, pJob->lGmsSize, pJob->pBuf, pJob->lBufSize, &lPrim, aInstances, &lNrInstances)) {
+        SDL_Log("launcher model: Custom_Pistol_PICKUP not found");
+        return;
+    }
+
+    uint8 *pPs2Prm = pJob->pPrm;
+    uint8 *pConvPrm = 0;
+    size_t lConvPrmSize = 0;
+    uint8 *pPs2Tex = pJob->pTex;
+    uint8 *pConvTex = 0;
+    size_t lConvTexSize = 0;
+
+    if (pJob->bPcInstall) {
+        if (!pJob->pMat)
+            return;
+        PcPrimsSetPcShading(true);
+        SPcPrimsReport PrimsRep;
+        SDL_zero(PrimsRep);
+        if (!PcConvertPrims(pJob->pPrm, pJob->lPrmSize, pJob->pMat, pJob->lMatSize, 0, 0, 0, 0, &pConvPrm, &lConvPrmSize, &PrimsRep)) {
+            SDL_Log("launcher model: PcConvertPrims failed: %s", PrimsRep.szError);
+            return;
+        }
+        SPcTexturesReport TexRep;
+        SDL_zero(TexRep);
+        if (!PcConvertTextures(pJob->pTex, pJob->lTexSize, &pConvTex, &lConvTexSize, &TexRep)) {
+            SDL_Log("launcher model: PcConvertTextures failed: %s", TexRep.szError);
+            free(pConvPrm);
+            return;
+        }
+        pPs2Prm = pConvPrm;
+        pPs2Tex = pConvTex;
+    }
+
+    ResolveTextureBuffer(pPs2Tex);
+
+    // Temporarily install the PRM handle table so PrimDecode can resolve handles.
+    const uint32 lHtOff = ReadU32(pPs2Prm + 0);
+    const uint32 lNumHandles = ReadU32(pPs2Prm + 4);
+    const SHandleTableEntry *pEntries = reinterpret_cast<const SHandleTableEntry *>(pPs2Prm + lHtOff);
+    void **pSavedTable = static_cast<void **>(malloc(0xa000 * sizeof(void *)));
+    if (!pSavedTable) {
+        free(pConvPrm);
+        free(pConvTex);
+        return;
+    }
+    memcpy(pSavedTable, g_apPrimHandleToPointerTable, 0xa000 * sizeof(void *));
+    memset(g_apPrimHandleToPointerTable, 0, 0xa000 * sizeof(void *));
+    for (uint32 i = 1; i < lNumHandles && i < 0xa000; i++) {
+        if (pEntries[i].lSize)
+            g_apPrimHandleToPointerTable[i] = reinterpret_cast<SPrims *>(pPs2Prm + pEntries[i].lOffset);
+    }
+
+    // Build stock Silverballer bone filter (frame, slide, barrel, clip, hammer).
+    bool abKeepBone[256];
+    memset(abKeepBone, 1, sizeof(abKeepBone));
+    if (lPrim < 0xa000 && g_apPrimHandleToPointerTable[lPrim]) {
+        const SPrimStripsPS2 *pRoot = reinterpret_cast<const SPrimStripsPS2 *>(g_apPrimHandleToPointerTable[lPrim]);
+        if (pRoot->lType == 1) {
+            const SPrimBoneStripsPS2 *pBones = static_cast<const SPrimBoneStripsPS2 *>(pRoot);
+            if (pBones->lTotalNumBones > 0 && pBones->lTotalNumBones <= 255 &&
+                pBones->lBoneDefinitions > 0 && pBones->lBoneDefinitions < 0xa000 &&
+                g_apPrimHandleToPointerTable[pBones->lBoneDefinitions]) {
+                memset(abKeepBone, 0, sizeof(abKeepBone));
+                const uint8 *pDefs = reinterpret_cast<const uint8 *>(g_apPrimHandleToPointerTable[pBones->lBoneDefinitions]);
+                for (uint32 b = 0; b != pBones->lTotalNumBones; b++) {
+                    char szBone[33];
+                    memcpy(szBone, pDefs + b * 0x40 + 0x1c, 32);
+                    szBone[32] = 0;
+                    abKeepBone[b] = IsStockSilverballerBone(szBone);
+                }
+            }
+        }
+    }
+
+    SPrimDecodeSizes Sizes;
+    SDL_zero(Sizes);
+    if (!PrimDecodeQuery(lPrim, &Sizes) || !Sizes.lNrSubMeshes || !Sizes.lNrVertices || !Sizes.lNrIndices) {
+        SDL_Log("launcher model: PrimDecodeQuery failed for 0x%x", lPrim);
+        memcpy(g_apPrimHandleToPointerTable, pSavedTable, 0xa000 * sizeof(void *));
+        free(pSavedTable);
+        free(pConvPrm);
+        free(pConvTex);
+        return;
+    }
+
+    SPrimDecodeMesh Decoded;
+    SDL_zero(Decoded);
+    Decoded.Capacity = Sizes;
+    Decoded.pSubMeshes = static_cast<SPrimDecodeSubMesh *>(malloc(Sizes.lNrSubMeshes * sizeof(SPrimDecodeSubMesh)));
+    Decoded.pVertices = static_cast<SPrimDecodeVertex *>(malloc(Sizes.lNrVertices * sizeof(SPrimDecodeVertex)));
+    Decoded.pIndices = static_cast<uint16 *>(malloc(Sizes.lNrIndices * sizeof(uint16)));
+    Decoded.pKeyVertices = Sizes.lNrKeyVertices ? static_cast<SPrimDecodeVertex *>(malloc(Sizes.lNrKeyVertices * sizeof(SPrimDecodeVertex))) : 0;
+
+    if (Decoded.pSubMeshes && Decoded.pVertices && Decoded.pIndices && PrimDecode(lPrim, &Decoded)) {
+        // Compute single-pistol bounds first so we can compose an iconic Dual Silverballers pose.
+        float vMin[3] = { 1e9f, 1e9f, 1e9f };
+        float vMax[3] = { -1e9f, -1e9f, -1e9f };
+        uint32 lKeptSub = 0;
+        uint32 lKeptVerts = 0;
+        uint32 lKeptIndices = 0;
+        bool abKeepSub[MODEL_MAX_SUBMESHES];
+        SDL_zero(abKeepSub);
+
+        for (uint32 s = 0; s < Decoded.Used.lNrSubMeshes && s < MODEL_MAX_SUBMESHES; s++) {
+            const SPrimDecodeSubMesh &Sub = Decoded.pSubMeshes[s];
+            if ((Sub.lFlags & PRIMDECODE_HIDDEN) || Sub.lNrIndices == 0)
+                continue;
+            if ((Sub.lLODControl & 1u) == 0)
+                continue;
+            if ((Sub.lFlags & PRIMDECODE_RIGID_BONE) && !abKeepBone[Sub.lRigidBoneId])
+                continue;
+            abKeepSub[s] = true;
+            lKeptSub++;
+            lKeptVerts += Sub.lNrVertices;
+            lKeptIndices += Sub.lNrIndices;
+            for (uint32 v = 0; v != Sub.lNrVertices; v++) {
+                const float *pP = Decoded.pVertices[Sub.lFirstVertex + v].vPosition;
+                for (int k = 0; k != 3; k++) {
+                    if (pP[k] < vMin[k])
+                        vMin[k] = pP[k];
+                    if (pP[k] > vMax[k])
+                        vMax[k] = pP[k];
+                }
+            }
+        }
+
+        // Present the Dual Silverballers in an iconic paired showcase pose:
+        // opposing directions, cleanly separated and staggered so both gleaming
+        // stainless slides, iron sights, and Pachmayr grips read clearly.
+        const float fSpanX = vMax[0] - vMin[0];
+        const float fSpanY = vMax[1] - vMin[1];
+        const float fSpanZ = vMax[2] - vMin[2];
+        const float fMaxSpan = SDL_max(fSpanX, SDL_max(fSpanY, fSpanZ));
+        const float fSep = fMaxSpan * 0.36f;
+        const float fShiftLong = fMaxSpan * 0.14f;
+        const float fShiftY = fSpanY * 0.16f;
+        (void)aInstances;
+        (void)lNrInstances;
+
+        SPistolInstance aDual[2];
+        SDL_zero(aDual);
+        // Pistol 1 (front-left, pointing right, slight dynamic cant)
+        const float c1 = cosf(0.12f), s1 = sinf(0.12f);
+        aDual[0].Rot.m[0] = c1;
+        aDual[0].Rot.m[1] = 0.0f;
+        aDual[0].Rot.m[2] = s1;
+        aDual[0].Rot.m[3] = 0.0f;
+        aDual[0].Rot.m[4] = 1.0f;
+        aDual[0].Rot.m[5] = 0.0f;
+        aDual[0].Rot.m[6] = -s1;
+        aDual[0].Rot.m[7] = 0.0f;
+        aDual[0].Rot.m[8] = c1;
+        aDual[0].vPos[0] = -fShiftLong;
+        aDual[0].vPos[1] = -fShiftY;
+        aDual[0].vPos[2] = fSep;
+        aDual[0].bValid = true;
+
+        // Pistol 2 (back-right, rotated 180 deg opposing + elevated slightly)
+        const float c2 = cosf(PI_F + 0.12f), s2 = sinf(PI_F + 0.12f);
+        aDual[1].Rot.m[0] = c2;
+        aDual[1].Rot.m[1] = 0.0f;
+        aDual[1].Rot.m[2] = s2;
+        aDual[1].Rot.m[3] = 0.0f;
+        aDual[1].Rot.m[4] = 1.0f;
+        aDual[1].Rot.m[5] = 0.0f;
+        aDual[1].Rot.m[6] = -s2;
+        aDual[1].Rot.m[7] = 0.0f;
+        aDual[1].Rot.m[8] = c2;
+        aDual[1].vPos[0] = fShiftLong;
+        aDual[1].vPos[1] = fShiftY;
+        aDual[1].vPos[2] = -fSep;
+        aDual[1].bValid = true;
+
+        // Center each pistol around its own local centroid before placing.
+        const float vLocalCenter[3] = {
+            (vMin[0] + vMax[0]) * 0.5f,
+            (vMin[1] + vMax[1]) * 0.5f,
+            (vMin[2] + vMax[2]) * 0.5f
+        };
+
+        const uint32 lTotalVerts = lKeptVerts * 2;
+        const uint32 lTotalIndices = lKeptIndices * 2;
+        SCpuModelData &Out = pJob->Result;
+        if (lKeptSub > 0 && lTotalVerts > 0 && lTotalVerts < 65535 && lTotalIndices > 0) {
+            Out.pVertices = static_cast<SDrawPcMaterialVertexSDL *>(malloc(lTotalVerts * sizeof(SDrawPcMaterialVertexSDL)));
+            Out.pIndices = static_cast<uint16 *>(malloc(lTotalIndices * sizeof(uint16)));
+            if (Out.pVertices && Out.pIndices) {
+                uint32 lVertCursor = 0;
+                uint32 lIdxCursor = 0;
+                float vAllMin[3] = { 1e9f, 1e9f, 1e9f };
+                float vAllMax[3] = { -1e9f, -1e9f, -1e9f };
+
+                // Studio key light direction in world/model space (normalized later in VS).
+                // Upper-front-left studio softbox.
+                const float vKeyDir[3] = { -0.45f, 0.72f, 0.53f };
+
+                for (uint32 s = 0; s < Decoded.Used.lNrSubMeshes && s < MODEL_MAX_SUBMESHES; s++) {
+                    if (!abKeepSub[s] || Out.lNrSubMeshes >= MODEL_MAX_SUBMESHES)
+                        continue;
+                    const SPrimDecodeSubMesh &Sub = Decoded.pSubMeshes[s];
+                    const void *pSubRecord = (Sub.lPrim < 0xa000) ? g_apPrimHandleToPointerTable[Sub.lPrim] : 0;
+                    const SPcMaterialExtension *pExt = FindPcMatExt(pSubRecord, Sub.lType);
+
+                    SCpuSubMesh &DstSub = Out.aSubMeshes[Out.lNrSubMeshes++];
+                    SDL_zero(DstSub);
+                    DstSub.lFirstVertex = lVertCursor;
+                    DstSub.lFirstIndex = lIdxCursor;
+                    DstSub.usDiffuseId = Sub.lTextureId;
+                    DstSub.usNormalId = pExt && pExt->lNormalMap ? pExt->lNormalMap : Sub.lNormalMapId;
+                    DstSub.usSpecId = pExt && pExt->lSpecularMap ? pExt->lSpecularMap : Sub.lSpecularMapId;
+                    DstSub.usReflMaskId = pExt ? pExt->lReflectionMask : 0;
+                    DstSub.bHasNormal = DstSub.usNormalId != 0 && (!pExt || (pExt->lFlags & PCMATFX_BUMP) != 0);
+                    DstSub.bHasSpec = true;
+                    DstSub.bHasRefl = true;
+                    DstSub.bTwoSided = true;
+
+                    // Decode material textures immediately into CPU cache.
+                    if (DstSub.usDiffuseId)
+                        DecodeAndStoreTexture(DstSub.usDiffuseId, pPs2Tex, &Out);
+                    if (DstSub.bHasNormal && DstSub.usNormalId)
+                        DecodeAndStoreTexture(DstSub.usNormalId, pPs2Tex, &Out);
+                    if (DstSub.usSpecId)
+                        DecodeAndStoreTexture(DstSub.usSpecId, pPs2Tex, &Out);
+                    if (DstSub.usReflMaskId)
+                        DecodeAndStoreTexture(DstSub.usReflMaskId, pPs2Tex, &Out);
+
+                    const uint32 lDiff = Sub.lDiffuseColor ? Sub.lDiffuseColor : 0x80808080u;
+                    DstSub.vDiffuseColor[0] = SDL_clamp((lDiff & 0xff) / 128.0f, 0.25f, 1.0f);
+                    DstSub.vDiffuseColor[1] = SDL_clamp(((lDiff >> 8) & 0xff) / 128.0f, 0.25f, 1.0f);
+                    DstSub.vDiffuseColor[2] = SDL_clamp(((lDiff >> 16) & 0xff) / 128.0f, 0.25f, 1.0f);
+                    DstSub.vDiffuseColor[3] = 1.0f;
+
+                    if (pExt && (pExt->lFlags & PCMATFX_SPECULAR)) {
+                        DstSub.vSpecColor[0] = SDL_clamp(pExt->vSpecularColor[0], 0.5f, 1.5f);
+                        DstSub.vSpecColor[1] = SDL_clamp(pExt->vSpecularColor[1], 0.5f, 1.5f);
+                        DstSub.vSpecColor[2] = SDL_clamp(pExt->vSpecularColor[2], 0.5f, 1.5f);
+                        DstSub.vSpecColor[3] = 1.0f;
+                        DstSub.fSpecPower = SDL_clamp(pExt->fSpecularPower, 12.0f, 64.0f);
+                        DstSub.fSpecLevel = SDL_clamp(pExt->fSpecularLevel * 1.15f, 0.35f, 1.4f);
+                    } else {
+                        DstSub.vSpecColor[0] = 1.0f;
+                        DstSub.vSpecColor[1] = 0.99f;
+                        DstSub.vSpecColor[2] = 0.97f;
+                        DstSub.vSpecColor[3] = 1.0f;
+                        DstSub.fSpecPower = 28.0f;
+                        DstSub.fSpecLevel = 0.65f;
+                    }
+                    if (pExt && (pExt->lFlags & PCMATFX_REFLECTION)) {
+                        DstSub.vReflColor[0] = SDL_clamp(pExt->vReflectionColor[0], 0.4f, 1.2f);
+                        DstSub.vReflColor[1] = SDL_clamp(pExt->vReflectionColor[1], 0.4f, 1.2f);
+                        DstSub.vReflColor[2] = SDL_clamp(pExt->vReflectionColor[2], 0.4f, 1.2f);
+                        DstSub.vReflColor[3] = 1.0f;
+                        DstSub.fReflLevel = SDL_clamp(pExt->fReflectionLevel * 1.1f, 0.2f, 0.85f);
+                    } else {
+                        DstSub.vReflColor[0] = 0.95f;
+                        DstSub.vReflColor[1] = 0.95f;
+                        DstSub.vReflColor[2] = 0.96f;
+                        DstSub.vReflColor[3] = 1.0f;
+                        DstSub.fReflLevel = 0.32f;
+                    }
+                    DstSub.vBumpScale[0] = (pExt && pExt->vBumpScale[0] > 0.01f) ? pExt->vBumpScale[0] : 1.0f;
+                    DstSub.vBumpScale[1] = (pExt && pExt->vBumpScale[1] > 0.01f) ? pExt->vBumpScale[1] : 1.0f;
+
+                    // Emit both pistols of the Dual Silverballers into the combined buffers.
+                    // Blood Money's object space is left-handed; mirror Z to convert into
+                    // right-handed view space so slide engravings ("CUSTOM SLIDE", "CALIBER .45")
+                    // read forward and not mirrored.
+                    for (int p = 0; p != 2; p++) {
+                        const uint32 lBaseV = lVertCursor;
+                        const bool bFlipWinding = Mat3Det(aDual[p].Rot) > 0.0f;
+                        for (uint32 v = 0; v != Sub.lNrVertices; v++) {
+                            const SPrimDecodeVertex &Src = Decoded.pVertices[Sub.lFirstVertex + v];
+                            float vCentered[3] = {
+                                Src.vPosition[0] - vLocalCenter[0],
+                                Src.vPosition[1] - vLocalCenter[1],
+                                -(Src.vPosition[2] - vLocalCenter[2])
+                            };
+                            SDrawPcMaterialVertexSDL &Dst = Out.pVertices[lVertCursor++];
+                            SDL_zero(Dst);
+                            TransformPoint(vCentered, aDual[p].Rot, aDual[p].vPos, Dst.Position);
+                            Dst.Position[3] = 1.0f;
+                            for (int k = 0; k != 3; k++) {
+                                if (Dst.Position[k] < vAllMin[k])
+                                    vAllMin[k] = Dst.Position[k];
+                                if (Dst.Position[k] > vAllMax[k])
+                                    vAllMax[k] = Dst.Position[k];
+                            }
+                            Dst.UV[0] = Src.vUV[0];
+                            Dst.UV[1] = Src.vUV[1];
+                            Dst.Color[0] = 0x80;
+                            Dst.Color[1] = 0x80;
+                            Dst.Color[2] = 0x80;
+                            Dst.Color[3] = 0x80;
+
+                            float vNorm[3] = { Src.vNormal[0], Src.vNormal[1], -Src.vNormal[2] };
+                            TransformDir(vNorm, aDual[p].Rot, Dst.Normal);
+                            if (Sub.lFlags & PRIMDECODE_TANGENTS) {
+                                float vTan[3] = { Src.vTangent[0], Src.vTangent[1], -Src.vTangent[2] };
+                                float vBi[3] = { Src.vBiNormal[0], Src.vBiNormal[1], -Src.vBiNormal[2] };
+                                TransformDir(vTan, aDual[p].Rot, Dst.Tangent);
+                                TransformDir(vBi, aDual[p].Rot, Dst.Binormal);
+                            }
+                            Dst.LightDir[0] = vKeyDir[0];
+                            Dst.LightDir[1] = vKeyDir[1];
+                            Dst.LightDir[2] = vKeyDir[2];
+                            // Crisp White Room studio lighting: rich metallic contrast so
+                            // slide serrations and engravings stand out sharply on alabaster.
+                            Dst.Ambient[0] = 50;
+                            Dst.Ambient[1] = 50;
+                            Dst.Ambient[2] = 51;
+                            Dst.Ambient[3] = 128;
+                            Dst.LightColor[0] = 86;
+                            Dst.LightColor[1] = 85;
+                            Dst.LightColor[2] = 84;
+                            Dst.LightColor[3] = 128;
+                        }
+                        for (uint32 idx = 0; idx + 2 < Sub.lNrIndices; idx += 3) {
+                            const uint16 i0 = static_cast<uint16>(lBaseV + Decoded.pIndices[Sub.lFirstIndex + idx + 0]);
+                            const uint16 i1 = static_cast<uint16>(lBaseV + Decoded.pIndices[Sub.lFirstIndex + idx + 1]);
+                            const uint16 i2 = static_cast<uint16>(lBaseV + Decoded.pIndices[Sub.lFirstIndex + idx + 2]);
+                            Out.pIndices[lIdxCursor++] = i0;
+                            Out.pIndices[lIdxCursor++] = bFlipWinding ? i2 : i1;
+                            Out.pIndices[lIdxCursor++] = bFlipWinding ? i1 : i2;
+                        }
+                    }
+                    DstSub.lNrVertices = lVertCursor - DstSub.lFirstVertex;
+                    DstSub.lNrIndices = lIdxCursor - DstSub.lFirstIndex;
+                }
+
+                Out.lNrVertices = lVertCursor;
+                Out.lNrIndices = lIdxCursor;
+                Out.vCenter[0] = (vAllMin[0] + vAllMax[0]) * 0.5f;
+                Out.vCenter[1] = (vAllMin[1] + vAllMax[1]) * 0.5f;
+                Out.vCenter[2] = (vAllMin[2] + vAllMax[2]) * 0.5f;
+                float fMaxR2 = 1e-4f;
+                for (uint32 v = 0; v != Out.lNrVertices; v++) {
+                    Out.pVertices[v].Position[0] -= Out.vCenter[0];
+                    Out.pVertices[v].Position[1] -= Out.vCenter[1];
+                    Out.pVertices[v].Position[2] -= Out.vCenter[2];
+                    const float x = Out.pVertices[v].Position[0];
+                    const float y = Out.pVertices[v].Position[1];
+                    const float z = Out.pVertices[v].Position[2];
+                    const float r2 = x * x + y * y + z * z;
+                    if (r2 > fMaxR2)
+                        fMaxR2 = r2;
+                }
+                Out.fRadius = sqrtf(fMaxR2);
+                Out.bOk = Out.lNrSubMeshes > 0 && Out.lNrIndices > 0;
+                SDL_Log("launcher model: loaded Dual Silverballers (%u submeshes, %u verts, %u tris, %u textures, span=%.2fx%.2fx%.2f, r=%.2f)",
+                    Out.lNrSubMeshes, Out.lNrVertices, Out.lNrIndices / 3, Out.lNrTextures,
+                    fSpanX, fSpanY, fSpanZ, Out.fRadius);
+            }
+        }
+    }
+
+    free(Decoded.pSubMeshes);
+    free(Decoded.pVertices);
+    free(Decoded.pIndices);
+    free(Decoded.pKeyVertices);
+    memcpy(g_apPrimHandleToPointerTable, pSavedTable, 0xa000 * sizeof(void *));
+    free(pSavedTable);
+    free(pConvPrm);
+    free(pConvTex);
+}
+
+static int SDLCALL LoadWorkerThread(void *pArg)
+{
+    SLoadJob *pJob = static_cast<SLoadJob *>(pArg);
+    RunLoadJob(pJob);
+    SDL_SetAtomicInt(&s_Model.lWorkerDone, 1);
+    return 0;
+}
+
+// ---------------------------------------------------------------------------
+// GPU upload helpers (textures, White Room studio cubemap, vertex/index buffers)
+
+static SDL_GPUTexture *Upload2DTexture(SDL_GPUDevice *pDevice, SDL_GPUCommandBuffer *pCmd,
+    uint32 lWidth, uint32 lHeight, uint32 lMipCount, const STextureMip *pMips, const uint8 *pPixels, uint32 lTotalBytes)
+{
+    SDL_GPUTextureCreateInfo Info;
+    SDL_zero(Info);
+    Info.type = SDL_GPU_TEXTURETYPE_2D;
+    Info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    Info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    Info.width = lWidth;
+    Info.height = lHeight;
+    Info.layer_count_or_depth = 1;
+    Info.num_levels = lMipCount ? lMipCount : 1;
+    SDL_GPUTexture *pTex = SDL_CreateGPUTexture(pDevice, &Info);
+    if (!pTex)
+        return 0;
+
+    SDL_GPUTransferBufferCreateInfo TbInfo;
+    SDL_zero(TbInfo);
+    TbInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    TbInfo.size = lTotalBytes;
+    SDL_GPUTransferBuffer *pTb = SDL_CreateGPUTransferBuffer(pDevice, &TbInfo);
+    if (!pTb) {
+        SDL_ReleaseGPUTexture(pDevice, pTex);
+        return 0;
+    }
+    void *pMap = SDL_MapGPUTransferBuffer(pDevice, pTb, false);
+    if (pMap) {
+        memcpy(pMap, pPixels, lTotalBytes);
+        SDL_UnmapGPUTransferBuffer(pDevice, pTb);
+    }
+    SDL_GPUCopyPass *pCopy = SDL_BeginGPUCopyPass(pCmd);
+    for (uint32 m = 0; m != Info.num_levels; m++) {
+        SDL_GPUTextureTransferInfo Src;
+        SDL_zero(Src);
+        Src.transfer_buffer = pTb;
+        Src.offset = pMips ? pMips[m].lOffset : 0;
+        SDL_GPUTextureRegion Dst;
+        SDL_zero(Dst);
+        Dst.texture = pTex;
+        Dst.mip_level = m;
+        Dst.w = pMips ? pMips[m].lWidth : lWidth;
+        Dst.h = pMips ? pMips[m].lHeight : lHeight;
+        Dst.d = 1;
+        SDL_UploadToGPUTexture(pCopy, &Src, &Dst, false);
+    }
+    SDL_EndGPUCopyPass(pCopy);
+    SDL_ReleaseGPUTransferBuffer(pDevice, pTb);
+    return pTex;
+}
+
+static SDL_GPUTexture *CreateSolidTexture(SDL_GPUDevice *pDevice, SDL_GPUCommandBuffer *pCmd, uint8 r, uint8 g, uint8 b, uint8 a)
+{
+    uint8 aPixels[4 * 4 * 4];
+    for (int i = 0; i != 16; i++) {
+        aPixels[i * 4 + 0] = r;
+        aPixels[i * 4 + 1] = g;
+        aPixels[i * 4 + 2] = b;
+        aPixels[i * 4 + 3] = a;
+    }
+    return Upload2DTexture(pDevice, pCmd, 4, 4, 1, 0, aPixels, sizeof(aPixels));
+}
+
+static SDL_GPUTexture *CreateFallOffTexture(SDL_GPUDevice *pDevice, SDL_GPUCommandBuffer *pCmd)
+{
+    uint8 aPixels[64 * 4 * 4];
+    for (int y = 0; y != 4; y++) {
+        for (int x = 0; x != 64; x++) {
+            const float u = static_cast<float>(x) / 63.0f;
+            // Schlick-like Fresnel ramp: 0.32 head-on up to 0.95 at grazing angles.
+            const float f = 0.32f + 0.63f * (u * u * u);
+            const uint8 v = static_cast<uint8>(SDL_clamp(f * 255.0f, 0.0f, 255.0f));
+            const int i = (y * 64 + x) * 4;
+            aPixels[i + 0] = v;
+            aPixels[i + 1] = v;
+            aPixels[i + 2] = v;
+            aPixels[i + 3] = 255;
+        }
+    }
+    return Upload2DTexture(pDevice, pCmd, 64, 4, 1, 0, aPixels, sizeof(aPixels));
+}
+
+// Procedural 64x64 White Room studio reflection cubemap so brushed stainless
+// steel catches realistic studio softbox strips & architectural contrast.
+static SDL_GPUTexture *CreateStudioCubeTexture(SDL_GPUDevice *pDevice, SDL_GPUCommandBuffer *pCmd)
+{
+    const uint32 S = 64;
+    const uint32 lFaceBytes = S * S * 4;
+    const uint32 lTotal = lFaceBytes * 6;
+    uint8 *pPixels = static_cast<uint8 *>(malloc(lTotal));
+    if (!pPixels)
+        return 0;
+
+    for (uint32 face = 0; face != 6; face++) {
+        uint8 *pFace = pPixels + face * lFaceBytes;
+        for (uint32 py = 0; py != S; py++) {
+            for (uint32 px = 0; px != S; px++) {
+                const float u = (static_cast<float>(px) + 0.5f) / static_cast<float>(S) * 2.0f - 1.0f;
+                const float v = (static_cast<float>(py) + 0.5f) / static_cast<float>(S) * 2.0f - 1.0f;
+                float dx = 0.0f, dy = 0.0f, dz = 0.0f;
+                switch (face) {
+                case 0:
+                    dx = 1.0f;
+                    dy = -v;
+                    dz = -u;
+                    break; // +X
+                case 1:
+                    dx = -1.0f;
+                    dy = -v;
+                    dz = u;
+                    break; // -X
+                case 2:
+                    dx = u;
+                    dy = 1.0f;
+                    dz = v;
+                    break; // +Y
+                case 3:
+                    dx = u;
+                    dy = -1.0f;
+                    dz = -v;
+                    break; // -Y
+                case 4:
+                    dx = u;
+                    dy = -v;
+                    dz = 1.0f;
+                    break; // +Z
+                case 5:
+                    dx = -u;
+                    dy = -v;
+                    dz = -1.0f;
+                    break; // -Z
+                }
+                const float fInv = 1.0f / sqrtf(dx * dx + dy * dy + dz * dz);
+                dx *= fInv;
+                dy *= fInv;
+                dz *= fInv;
+
+                // Base White Room alabaster gradient: bright studio ceiling -> darker architectural floor.
+                float r = 0.72f, g = 0.71f, b = 0.69f;
+                if (dy > 0.0f) {
+                    const float t = SDL_clamp(dy, 0.0f, 1.0f);
+                    r = 0.78f + 0.22f * t;
+                    g = 0.77f + 0.23f * t;
+                    b = 0.75f + 0.24f * t;
+                } else {
+                    const float t = SDL_clamp(-dy, 0.0f, 1.0f);
+                    r = 0.50f - 0.34f * t;
+                    g = 0.49f - 0.34f * t;
+                    b = 0.48f - 0.33f * t;
+                }
+                // Crisp dark studio contrast band near horizon (makes chrome edges pop!).
+                if (dy > -0.18f && dy < 0.08f) {
+                    const float fBand = 1.0f - fabsf((dy + 0.05f) / 0.13f);
+                    const float fDark = 1.0f - 0.62f * fBand * fBand;
+                    r *= fDark;
+                    g *= fDark;
+                    b *= fDark;
+                }
+                // Two bright overhead studio softbox panels.
+                if (dy > 0.48f && fabsf(dx) < 0.55f) {
+                    r = 1.0f;
+                    g = 0.99f;
+                    b = 0.97f;
+                }
+                // Subtle Hitman crimson rim reflection accent low on one side.
+                if (dx < -0.55f && dy > -0.35f && dy < 0.05f) {
+                    const float fAccent = SDL_clamp((-dx - 0.55f) * 2.2f, 0.0f, 1.0f) * 0.25f;
+                    r = r * (1.0f - fAccent) + 0.81f * fAccent;
+                    g = g * (1.0f - fAccent) + 0.05f * fAccent;
+                    b = b * (1.0f - fAccent) + 0.14f * fAccent;
+                }
+
+                const uint32 idx = (py * S + px) * 4;
+                pFace[idx + 0] = static_cast<uint8>(SDL_clamp(r * 255.0f, 0.0f, 255.0f));
+                pFace[idx + 1] = static_cast<uint8>(SDL_clamp(g * 255.0f, 0.0f, 255.0f));
+                pFace[idx + 2] = static_cast<uint8>(SDL_clamp(b * 255.0f, 0.0f, 255.0f));
+                pFace[idx + 3] = 255;
+            }
+        }
+    }
+
+    SDL_GPUTextureCreateInfo Info;
+    SDL_zero(Info);
+    Info.type = SDL_GPU_TEXTURETYPE_CUBE;
+    Info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    Info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    Info.width = S;
+    Info.height = S;
+    Info.layer_count_or_depth = 6;
+    Info.num_levels = 1;
+    SDL_GPUTexture *pTex = SDL_CreateGPUTexture(pDevice, &Info);
+    if (!pTex) {
+        free(pPixels);
+        return 0;
+    }
+
+    SDL_GPUTransferBufferCreateInfo TbInfo;
+    SDL_zero(TbInfo);
+    TbInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    TbInfo.size = lTotal;
+    SDL_GPUTransferBuffer *pTb = SDL_CreateGPUTransferBuffer(pDevice, &TbInfo);
+    if (!pTb) {
+        free(pPixels);
+        SDL_ReleaseGPUTexture(pDevice, pTex);
+        return 0;
+    }
+    void *pMap = SDL_MapGPUTransferBuffer(pDevice, pTb, false);
+    if (pMap) {
+        memcpy(pMap, pPixels, lTotal);
+        SDL_UnmapGPUTransferBuffer(pDevice, pTb);
+    }
+    free(pPixels);
+
+    SDL_GPUCopyPass *pCopy = SDL_BeginGPUCopyPass(pCmd);
+    for (uint32 face = 0; face != 6; face++) {
+        SDL_GPUTextureTransferInfo Src;
+        SDL_zero(Src);
+        Src.transfer_buffer = pTb;
+        Src.offset = face * lFaceBytes;
+        SDL_GPUTextureRegion Dst;
+        SDL_zero(Dst);
+        Dst.texture = pTex;
+        Dst.layer = face;
+        Dst.w = S;
+        Dst.h = S;
+        Dst.d = 1;
+        SDL_UploadToGPUTexture(pCopy, &Src, &Dst, false);
+    }
+    SDL_EndGPUCopyPass(pCopy);
+    SDL_ReleaseGPUTransferBuffer(pDevice, pTb);
+    return pTex;
+}
+
+static SDL_GPUBuffer *UploadBuffer(SDL_GPUDevice *pDevice, SDL_GPUCommandBuffer *pCmd, SDL_GPUBufferUsageFlags Usage,
+    const void *pData, uint32 lSize)
+{
+    SDL_GPUBufferCreateInfo Info;
+    SDL_zero(Info);
+    Info.usage = Usage;
+    Info.size = lSize;
+    SDL_GPUBuffer *pBuf = SDL_CreateGPUBuffer(pDevice, &Info);
+    if (!pBuf)
+        return 0;
+    SDL_GPUTransferBufferCreateInfo TbInfo;
+    SDL_zero(TbInfo);
+    TbInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    TbInfo.size = lSize;
+    SDL_GPUTransferBuffer *pTb = SDL_CreateGPUTransferBuffer(pDevice, &TbInfo);
+    if (!pTb) {
+        SDL_ReleaseGPUBuffer(pDevice, pBuf);
+        return 0;
+    }
+    void *pMap = SDL_MapGPUTransferBuffer(pDevice, pTb, false);
+    if (pMap) {
+        memcpy(pMap, pData, lSize);
+        SDL_UnmapGPUTransferBuffer(pDevice, pTb);
+    }
+    SDL_GPUCopyPass *pCopy = SDL_BeginGPUCopyPass(pCmd);
+    SDL_GPUTransferBufferLocation Src = { pTb, 0 };
+    SDL_GPUBufferRegion Dst = { pBuf, 0, lSize };
+    SDL_UploadToGPUBuffer(pCopy, &Src, &Dst, false);
+    SDL_EndGPUCopyPass(pCopy);
+    SDL_ReleaseGPUTransferBuffer(pDevice, pTb);
+    return pBuf;
+}
+
+static int32 FindTextureSlot(const SCpuModelData &Data, uint16 usTexId)
+{
+    if (!usTexId)
+        return -1;
+    for (uint32 i = 0; i != Data.lNrTextures; i++) {
+        if (Data.aTextures[i].usTexId == usTexId)
+            return static_cast<int32>(i);
+    }
+    return -1;
+}
+
+static void UploadCpuModelToGpu(const SCpuModelData &Data)
+{
+    ReleaseModelGpuResources();
+    if (!Data.bOk || !s_Model.pDevice || !s_Model.pPipeline)
+        return;
+
+    SDL_GPUCommandBuffer *pCmd = SDL_AcquireGPUCommandBuffer(s_Model.pDevice);
+    if (!pCmd)
+        return;
+
+    s_Model.pVertexBuffer = UploadBuffer(s_Model.pDevice, pCmd, SDL_GPU_BUFFERUSAGE_VERTEX,
+        Data.pVertices, Data.lNrVertices * static_cast<uint32>(sizeof(SDrawPcMaterialVertexSDL)));
+    s_Model.pIndexBuffer = UploadBuffer(s_Model.pDevice, pCmd, SDL_GPU_BUFFERUSAGE_INDEX,
+        Data.pIndices, Data.lNrIndices * static_cast<uint32>(sizeof(uint16)));
+
+    s_Model.lNrTextures = Data.lNrTextures;
+    for (uint32 i = 0; i != Data.lNrTextures; i++) {
+        const SCpuTexture &T = Data.aTextures[i];
+        s_Model.apTextures[i] = Upload2DTexture(s_Model.pDevice, pCmd, T.lWidth, T.lHeight, T.lMipCount, T.aMips, T.pPixels, T.lPixelBytes);
+    }
+    SDL_SubmitGPUCommandBuffer(pCmd);
+
+    if (!s_Model.pVertexBuffer || !s_Model.pIndexBuffer) {
+        ReleaseModelGpuResources();
+        return;
+    }
+
+    s_Model.lNrSubMeshes = Data.lNrSubMeshes;
+    for (uint32 i = 0; i != Data.lNrSubMeshes; i++) {
+        const SCpuSubMesh &Src = Data.aSubMeshes[i];
+        SGpuSubMesh &Dst = s_Model.aSubMeshes[i];
+        Dst.lFirstIndex = Src.lFirstIndex;
+        Dst.lNrIndices = Src.lNrIndices;
+        Dst.lDiffuseTex = FindTextureSlot(Data, Src.usDiffuseId);
+        Dst.lNormalTex = FindTextureSlot(Data, Src.usNormalId);
+        Dst.lSpecTex = FindTextureSlot(Data, Src.usSpecId);
+        Dst.lReflMaskTex = FindTextureSlot(Data, Src.usReflMaskId);
+        Dst.bHasNormal = Src.bHasNormal && Dst.lNormalTex >= 0;
+        Dst.bHasSpec = Src.bHasSpec;
+        Dst.bHasRefl = Src.bHasRefl;
+        memcpy(Dst.vDiffuseColor, Src.vDiffuseColor, sizeof(Dst.vDiffuseColor));
+        memcpy(Dst.vSpecColor, Src.vSpecColor, sizeof(Dst.vSpecColor));
+        Dst.fSpecPower = Src.fSpecPower;
+        Dst.fSpecLevel = Src.fSpecLevel;
+        memcpy(Dst.vReflColor, Src.vReflColor, sizeof(Dst.vReflColor));
+        Dst.fReflLevel = Src.fReflLevel;
+        memcpy(Dst.vBumpScale, Src.vBumpScale, sizeof(Dst.vBumpScale));
+    }
+    s_Model.fRadius = Data.fRadius;
+    s_Model.fAngle = 0.62f;
+    s_Model.fTime = 0.0f;
+    s_Model.bGpuReady = true;
+}
+
+static void PollWorker()
+{
+    if (!s_Model.pWorker)
+        return;
+    if (!SDL_GetAtomicInt(&s_Model.lWorkerDone))
+        return;
+    SDL_WaitThread(s_Model.pWorker, 0);
+    s_Model.pWorker = 0;
+    if (s_Model.pJob) {
+        if (s_Model.pJob->Result.bOk)
+            UploadCpuModelToGpu(s_Model.pJob->Result);
+        FreeLoadJob(s_Model.pJob);
+        s_Model.pJob = 0;
+    }
+}
+
+static void WaitAndClearWorker()
+{
+    if (s_Model.pWorker) {
+        SDL_WaitThread(s_Model.pWorker, 0);
+        s_Model.pWorker = 0;
+    }
+    FreeLoadJob(s_Model.pJob);
+    s_Model.pJob = 0;
+    SDL_SetAtomicInt(&s_Model.lWorkerDone, 0);
+}
+
+// ---------------------------------------------------------------------------
+// 4x4 row-major matrix math (matching pcmaterial.hlsl mul(v, M))
+
+static void Mat4Identity(float m[16])
+{
+    memset(m, 0, 16 * sizeof(float));
+    m[0] = m[5] = m[10] = m[15] = 1.0f;
+}
+
+static void Mat4Mul(const float a[16], const float b[16], float out[16])
+{
+    float r[16];
+    for (int i = 0; i != 4; i++) {
+        for (int j = 0; j != 4; j++) {
+            r[i * 4 + j] = a[i * 4 + 0] * b[0 * 4 + j] + a[i * 4 + 1] * b[1 * 4 + j] +
+                a[i * 4 + 2] * b[2 * 4 + j] + a[i * 4 + 3] * b[3 * 4 + j];
+        }
+    }
+    memcpy(out, r, sizeof(r));
+}
+
+static void Mat4RotX(float a, float m[16])
+{
+    Mat4Identity(m);
+    const float c = cosf(a), s = sinf(a);
+    m[5] = c;
+    m[6] = s;
+    m[9] = -s;
+    m[10] = c;
+}
+
+static void Mat4RotY(float a, float m[16])
+{
+    Mat4Identity(m);
+    const float c = cosf(a), s = sinf(a);
+    m[0] = c;
+    m[2] = -s;
+    m[8] = s;
+    m[10] = c;
+}
+
+static void Mat4RotZ(float a, float m[16])
+{
+    Mat4Identity(m);
+    const float c = cosf(a), s = sinf(a);
+    m[0] = c;
+    m[1] = s;
+    m[4] = -s;
+    m[5] = c;
+}
+
+static void Mat4Translate(float tx, float ty, float tz, float m[16])
+{
+    Mat4Identity(m);
+    m[12] = tx;
+    m[13] = ty;
+    m[14] = tz;
+}
+
+static void Mat4PerspectiveRH(float fFovY, float fAspect, float fNear, float fFar, float fShiftX, float fShiftY, float m[16])
+{
+    memset(m, 0, 16 * sizeof(float));
+    const float fy = 1.0f / tanf(fFovY * 0.5f);
+    const float fx = fy / fAspect;
+    m[0] = fx;
+    m[5] = fy;
+    // Row 2 contributes z_view * m[8..11]; since w_clip = -z_view, m[8] = -fShiftX
+    // shifts the vanishing center horizontally to NDC +fShiftX with zero distortion.
+    m[8] = -fShiftX;
+    m[9] = -fShiftY;
+    m[10] = fFar / (fNear - fFar);
+    m[11] = -1.0f;
+    m[14] = (fNear * fFar) / (fNear - fFar);
+}
+
+static void ReleaseRenderTargets()
+{
+    if (!s_Model.pDevice)
+        return;
+    if (s_Model.pMsaaTarget) {
+        SDL_ReleaseGPUTexture(s_Model.pDevice, s_Model.pMsaaTarget);
+        s_Model.pMsaaTarget = 0;
+    }
+    if (s_Model.pMsaaDepth) {
+        SDL_ReleaseGPUTexture(s_Model.pDevice, s_Model.pMsaaDepth);
+        s_Model.pMsaaDepth = 0;
+    }
+    if (s_Model.pSceneColor) {
+        SDL_ReleaseGPUTexture(s_Model.pDevice, s_Model.pSceneColor);
+        s_Model.pSceneColor = 0;
+    }
+    if (s_Model.pDepthSample) {
+        SDL_ReleaseGPUTexture(s_Model.pDevice, s_Model.pDepthSample);
+        s_Model.pDepthSample = 0;
+    }
+    if (s_Model.pDofTemp) {
+        SDL_ReleaseGPUTexture(s_Model.pDevice, s_Model.pDofTemp);
+        s_Model.pDofTemp = 0;
+    }
+    s_Model.lTargetW = 0;
+    s_Model.lTargetH = 0;
+}
+
+static bool EnsureRenderTargets(uint32 lWidth, uint32 lHeight)
+{
+    if (s_Model.pMsaaDepth && s_Model.lTargetW == lWidth && s_Model.lTargetH == lHeight)
+        return true;
+    ReleaseRenderTargets();
+
+    const bool bNeedMsaa = s_Model.SampleCount > SDL_GPU_SAMPLECOUNT_1;
+    if (bNeedMsaa) {
+        SDL_GPUTextureCreateInfo MsaaInfo;
+        SDL_zero(MsaaInfo);
+        MsaaInfo.type = SDL_GPU_TEXTURETYPE_2D;
+        MsaaInfo.format = s_Model.SwapchainFormat;
+        MsaaInfo.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+        MsaaInfo.width = lWidth;
+        MsaaInfo.height = lHeight;
+        MsaaInfo.layer_count_or_depth = 1;
+        MsaaInfo.num_levels = 1;
+        MsaaInfo.sample_count = s_Model.SampleCount;
+        s_Model.pMsaaTarget = SDL_CreateGPUTexture(s_Model.pDevice, &MsaaInfo);
+        if (!s_Model.pMsaaTarget)
+            return false;
+    }
+
+    SDL_GPUTextureCreateInfo DepthInfo;
+    SDL_zero(DepthInfo);
+    DepthInfo.type = SDL_GPU_TEXTURETYPE_2D;
+    DepthInfo.format = s_Model.DepthFormat;
+    DepthInfo.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+    DepthInfo.width = lWidth;
+    DepthInfo.height = lHeight;
+    DepthInfo.layer_count_or_depth = 1;
+    DepthInfo.num_levels = 1;
+    DepthInfo.sample_count = s_Model.SampleCount;
+    s_Model.pMsaaDepth = SDL_CreateGPUTexture(s_Model.pDevice, &DepthInfo);
+    if (!s_Model.pMsaaDepth)
+        return false;
+
+    if (s_Model.bDofSupported) {
+        SDL_GPUTextureCreateInfo ColorInfo;
+        SDL_zero(ColorInfo);
+        ColorInfo.type = SDL_GPU_TEXTURETYPE_2D;
+        ColorInfo.format = s_Model.SwapchainFormat;
+        ColorInfo.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        ColorInfo.width = lWidth;
+        ColorInfo.height = lHeight;
+        ColorInfo.layer_count_or_depth = 1;
+        ColorInfo.num_levels = 1;
+        s_Model.pSceneColor = SDL_CreateGPUTexture(s_Model.pDevice, &ColorInfo);
+        s_Model.pDofTemp = SDL_CreateGPUTexture(s_Model.pDevice, &ColorInfo);
+
+        SDL_GPUTextureCreateInfo SampleDepthInfo;
+        SDL_zero(SampleDepthInfo);
+        SampleDepthInfo.type = SDL_GPU_TEXTURETYPE_2D;
+        SampleDepthInfo.format = s_Model.DepthFormat;
+        SampleDepthInfo.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        SampleDepthInfo.width = lWidth;
+        SampleDepthInfo.height = lHeight;
+        SampleDepthInfo.layer_count_or_depth = 1;
+        SampleDepthInfo.num_levels = 1;
+        s_Model.pDepthSample = SDL_CreateGPUTexture(s_Model.pDevice, &SampleDepthInfo);
+    }
+
+    s_Model.lTargetW = lWidth;
+    s_Model.lTargetH = lHeight;
+    return true;
+}
+
+static SDL_GPUGraphicsPipeline *CreateFullscreenPipeline(SDL_GPUDevice *pDevice, const char *pszShaderName, SDL_GPUTextureFormat Format)
+{
+    const SShaderBlobSDL *pBlob = ShaderBlobSDL(pszShaderName);
+    if (!pBlob)
+        return 0;
+    SDL_GPUShader *pVs = ShaderCreateSDL(pDevice, pBlob, SDL_GPU_SHADERSTAGE_VERTEX);
+    SDL_GPUShader *pFs = ShaderCreateSDL(pDevice, pBlob, SDL_GPU_SHADERSTAGE_FRAGMENT);
+    if (!pVs || !pFs) {
+        if (pVs)
+            SDL_ReleaseGPUShader(pDevice, pVs);
+        if (pFs)
+            SDL_ReleaseGPUShader(pDevice, pFs);
+        return 0;
+    }
+    SDL_GPUColorTargetDescription ColorDesc;
+    SDL_zero(ColorDesc);
+    ColorDesc.format = Format;
+    ColorDesc.blend_state.enable_color_write_mask = true;
+    ColorDesc.blend_state.color_write_mask = 0xF;
+
+    SDL_GPUGraphicsPipelineCreateInfo Info;
+    SDL_zero(Info);
+    Info.vertex_shader = pVs;
+    Info.fragment_shader = pFs;
+    Info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    Info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+    Info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    Info.target_info.color_target_descriptions = &ColorDesc;
+    Info.target_info.num_color_targets = 1;
+    SDL_GPUGraphicsPipeline *pPipe = SDL_CreateGPUGraphicsPipeline(pDevice, &Info);
+    SDL_ReleaseGPUShader(pDevice, pVs);
+    SDL_ReleaseGPUShader(pDevice, pFs);
+    return pPipe;
+}
+
+static void DrawDofPass(SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pTarget, SDL_GPUGraphicsPipeline *pPipe,
+    uint32 lW, uint32 lH, SDL_GPUTexture *pSrc, SDL_GPUTexture *pDepth, const SLauncherDofUniforms &U)
+{
+    SDL_GPUColorTargetInfo ColorTarget;
+    SDL_zero(ColorTarget);
+    ColorTarget.texture = pTarget;
+    ColorTarget.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    ColorTarget.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPURenderPass *pPass = SDL_BeginGPURenderPass(pCommands, &ColorTarget, 1, 0);
+    if (!pPass)
+        return;
+    SDL_GPUViewport Vp = { 0.0f, 0.0f, static_cast<float>(lW), static_cast<float>(lH), 0.0f, 1.0f };
+    SDL_SetGPUViewport(pPass, &Vp);
+    SDL_BindGPUGraphicsPipeline(pPass, pPipe);
+    SDL_PushGPUFragmentUniformData(pCommands, 0, &U, sizeof(U));
+    SDL_GPUTextureSamplerBinding aSamp[2] = {
+        { pSrc, s_Model.pClampSampler },
+        { pDepth ? pDepth : s_Model.pWhiteTex, s_Model.pPointSampler }
+    };
+    SDL_BindGPUFragmentSamplers(pPass, 0, aSamp, 2);
+    SDL_DrawGPUPrimitives(pPass, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(pPass);
+}
+
+static void DrawModelSubmeshes(SDL_GPUCommandBuffer *pCommands, SDL_GPURenderPass *pPass, SDL_GPUGraphicsPipeline *pPipe,
+    uint32 lWidth, uint32 lHeight, const float mModel[16], const float mMVP[16], float fDist)
+{
+    SDL_GPUViewport Viewport = { 0.0f, 0.0f, static_cast<float>(lWidth), static_cast<float>(lHeight), 0.0f, 1.0f };
+    SDL_SetGPUViewport(pPass, &Viewport);
+    SDL_BindGPUGraphicsPipeline(pPass, pPipe);
+
+    SDL_GPUBufferBinding VbBind = { s_Model.pVertexBuffer, 0 };
+    SDL_BindGPUVertexBuffers(pPass, 0, &VbBind, 1);
+    SDL_GPUBufferBinding IbBind = { s_Model.pIndexBuffer, 0 };
+    SDL_BindGPUIndexBuffer(pPass, &IbBind, SDL_GPU_INDEXELEMENTSIZE_16BIT);
+
+    SDrawUniformsSDL VertU;
+    SDL_zero(VertU);
+    memcpy(VertU.ObjectToClip, mMVP, sizeof(float) * 16);
+    VertU.ClipPlane[3] = 1.0f;
+    memcpy(&VertU.Material[0][0], mModel, sizeof(float) * 16);
+    VertU.Material[4][0] = 0.0f;
+    VertU.Material[4][1] = 0.0f;
+    VertU.Material[4][2] = fDist;
+    VertU.Material[4][3] = 1.0f;
+
+    for (uint32 i = 0; i != s_Model.lNrSubMeshes; i++) {
+        const SGpuSubMesh &Sub = s_Model.aSubMeshes[i];
+        VertU.ColorScale[0] = Sub.vDiffuseColor[0];
+        VertU.ColorScale[1] = Sub.vDiffuseColor[1];
+        VertU.ColorScale[2] = Sub.vDiffuseColor[2];
+        VertU.ColorScale[3] = 1.0f;
+
+        SFragmentUniformsSDL FragU;
+        SDL_zero(FragU);
+        FragU.Modulate[0] = Sub.lDiffuseTex >= 0 ? 1.0f : 0.0f;
+        FragU.Material[0][0] = Sub.vSpecColor[0];
+        FragU.Material[0][1] = Sub.vSpecColor[1];
+        FragU.Material[0][2] = Sub.vSpecColor[2];
+        FragU.Material[0][3] = Sub.fSpecPower;
+        FragU.Material[1][0] = Sub.vReflColor[0];
+        FragU.Material[1][1] = Sub.vReflColor[1];
+        FragU.Material[1][2] = Sub.vReflColor[2];
+        FragU.Material[1][3] = Sub.fReflLevel;
+        FragU.Material[3][0] = Sub.vBumpScale[0];
+        FragU.Material[3][1] = Sub.vBumpScale[1];
+        FragU.Material[5][0] = Sub.bHasNormal ? 1.0f : 0.0f;
+        FragU.Material[5][1] = Sub.bHasSpec ? 1.0f : 0.0f;
+        FragU.Material[5][2] = Sub.bHasRefl ? 1.0f : 0.0f;
+        FragU.Material[5][3] = 0.0f;
+        FragU.Material[6][3] = Sub.fSpecLevel;
+        FragU.Material[7][1] = 1.0f;
+        FragU.Material[7][2] = 0.28f;
+        FragU.Material[7][3] = 1.0f;
+        FragU.Material[8][0] = 1.0f;
+        FragU.Material[8][1] = 0.99f;
+        FragU.Material[8][2] = 0.97f;
+        FragU.Material[8][3] = 3.0f;
+
+        SDL_PushGPUVertexUniformData(pCommands, 0, &VertU, offsetof(SDrawUniformsSDL, ObjectToWorld));
+        SDL_PushGPUFragmentUniformData(pCommands, 0, &FragU, sizeof(FragU));
+
+        SDL_GPUTexture *pDiff = (Sub.lDiffuseTex >= 0 && s_Model.apTextures[Sub.lDiffuseTex]) ? s_Model.apTextures[Sub.lDiffuseTex] : s_Model.pWhiteTex;
+        SDL_GPUTexture *pNorm = (Sub.bHasNormal && Sub.lNormalTex >= 0 && s_Model.apTextures[Sub.lNormalTex]) ? s_Model.apTextures[Sub.lNormalTex] : s_Model.pFlatNormalTex;
+        SDL_GPUTexture *pSpec = (Sub.lSpecTex >= 0 && s_Model.apTextures[Sub.lSpecTex]) ? s_Model.apTextures[Sub.lSpecTex] : s_Model.pDefaultSpecTex;
+        SDL_GPUTexture *pReflMask = (Sub.lReflMaskTex >= 0 && s_Model.apTextures[Sub.lReflMaskTex]) ? s_Model.apTextures[Sub.lReflMaskTex] : pSpec;
+
+        SDL_GPUTextureSamplerBinding aBindings[9] = {
+            { pDiff, s_Model.pSampler },
+            { pNorm, s_Model.pSampler },
+            { pSpec, s_Model.pSampler },
+            { s_Model.pStudioCubeTex, s_Model.pClampSampler },
+            { pReflMask, s_Model.pSampler },
+            { s_Model.pFallOffTex, s_Model.pClampSampler },
+            { s_Model.pWhiteTex, s_Model.pSampler },
+            { s_Model.pWhiteTex, s_Model.pSampler },
+            { s_Model.pFlatNormalTex, s_Model.pSampler }
+        };
+        SDL_BindGPUFragmentSamplers(pPass, 0, aBindings, 9);
+        SDL_DrawGPUIndexedPrimitives(pPass, Sub.lNrIndices, 1, Sub.lFirstIndex, 0, 0);
+    }
+}
+
+} // namespace
+
+void LauncherModelInit(SDL_GPUDevice *pDevice, SDL_GPUTextureFormat SwapchainFormat)
+{
+    SDL_zero(s_Model);
+    s_Model.pDevice = pDevice;
+    s_Model.SwapchainFormat = SwapchainFormat;
+    if (!pDevice)
+        return;
+
+    // Prefer a depth format that also supports sampling for optical DoF.
+    static const SDL_GPUTextureFormat s_aDepths[] = {
+        SDL_GPU_TEXTUREFORMAT_D32_FLOAT,
+        SDL_GPU_TEXTUREFORMAT_D24_UNORM,
+        SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT,
+        SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT,
+        SDL_GPU_TEXTUREFORMAT_D16_UNORM
+    };
+    s_Model.DepthFormat = SDL_GPU_TEXTUREFORMAT_INVALID;
+    bool bDepthSampler = false;
+    for (uint32 i = 0; i != SDL_arraysize(s_aDepths); i++) {
+        if (SDL_GPUTextureSupportsFormat(pDevice, s_aDepths[i], SDL_GPU_TEXTURETYPE_2D,
+                SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER)) {
+            s_Model.DepthFormat = s_aDepths[i];
+            bDepthSampler = true;
+            break;
+        }
+    }
+    if (s_Model.DepthFormat == SDL_GPU_TEXTUREFORMAT_INVALID) {
+        for (uint32 i = 0; i != SDL_arraysize(s_aDepths); i++) {
+            if (SDL_GPUTextureSupportsFormat(pDevice, s_aDepths[i], SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET)) {
+                s_Model.DepthFormat = s_aDepths[i];
+                break;
+            }
+        }
+    }
+    if (s_Model.DepthFormat == SDL_GPU_TEXTUREFORMAT_INVALID)
+        return;
+
+    s_Model.SampleCount = SDL_GPU_SAMPLECOUNT_1;
+    if (SDL_GPUTextureSupportsSampleCount(pDevice, SwapchainFormat, SDL_GPU_SAMPLECOUNT_4) &&
+        SDL_GPUTextureSupportsSampleCount(pDevice, s_Model.DepthFormat, SDL_GPU_SAMPLECOUNT_4))
+        s_Model.SampleCount = SDL_GPU_SAMPLECOUNT_4;
+    else if (SDL_GPUTextureSupportsSampleCount(pDevice, SwapchainFormat, SDL_GPU_SAMPLECOUNT_2) &&
+        SDL_GPUTextureSupportsSampleCount(pDevice, s_Model.DepthFormat, SDL_GPU_SAMPLECOUNT_2))
+        s_Model.SampleCount = SDL_GPU_SAMPLECOUNT_2;
+
+    const SShaderBlobSDL *pBlob = ShaderBlobSDL("pcmaterial");
+    if (!pBlob)
+        return;
+    SDL_GPUShader *pVs = ShaderCreateSDL(pDevice, pBlob, SDL_GPU_SHADERSTAGE_VERTEX);
+    SDL_GPUShader *pFs = ShaderCreateSDL(pDevice, pBlob, SDL_GPU_SHADERSTAGE_FRAGMENT);
+    if (!pVs || !pFs) {
+        if (pVs)
+            SDL_ReleaseGPUShader(pDevice, pVs);
+        if (pFs)
+            SDL_ReleaseGPUShader(pDevice, pFs);
+        return;
+    }
+
+    SDL_GPUVertexBufferDescription VbDesc;
+    SDL_zero(VbDesc);
+    VbDesc.pitch = sizeof(SDrawPcMaterialVertexSDL);
+    VbDesc.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
+
+    SDL_GPUVertexAttribute Attrs[9];
+    SDL_zero(Attrs);
+    Attrs[0] = { 0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, offsetof(SDrawPcMaterialVertexSDL, Position) };
+    Attrs[1] = { 1, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, offsetof(SDrawPcMaterialVertexSDL, UV) };
+    Attrs[2] = { 2, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(SDrawPcMaterialVertexSDL, Color) };
+    Attrs[3] = { 3, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(SDrawPcMaterialVertexSDL, Tangent) };
+    Attrs[4] = { 4, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(SDrawPcMaterialVertexSDL, Binormal) };
+    Attrs[5] = { 5, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(SDrawPcMaterialVertexSDL, Normal) };
+    Attrs[6] = { 6, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(SDrawPcMaterialVertexSDL, LightDir) };
+    Attrs[7] = { 7, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(SDrawPcMaterialVertexSDL, Ambient) };
+    Attrs[8] = { 8, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(SDrawPcMaterialVertexSDL, LightColor) };
+
+    SDL_GPUColorTargetDescription ColorDesc;
+    SDL_zero(ColorDesc);
+    ColorDesc.format = SwapchainFormat;
+    ColorDesc.blend_state.enable_blend = false;
+    ColorDesc.blend_state.color_write_mask = 0xF;
+
+    SDL_GPUGraphicsPipelineCreateInfo PipeInfo;
+    SDL_zero(PipeInfo);
+    PipeInfo.vertex_shader = pVs;
+    PipeInfo.fragment_shader = pFs;
+    PipeInfo.vertex_input_state.vertex_buffer_descriptions = &VbDesc;
+    PipeInfo.vertex_input_state.num_vertex_buffers = 1;
+    PipeInfo.vertex_input_state.vertex_attributes = Attrs;
+    PipeInfo.vertex_input_state.num_vertex_attributes = 9;
+    PipeInfo.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    PipeInfo.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+    PipeInfo.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    PipeInfo.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
+    PipeInfo.multisample_state.sample_count = s_Model.SampleCount;
+    PipeInfo.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
+    PipeInfo.depth_stencil_state.enable_depth_test = true;
+    PipeInfo.depth_stencil_state.enable_depth_write = true;
+    PipeInfo.target_info.color_target_descriptions = &ColorDesc;
+    PipeInfo.target_info.num_color_targets = 1;
+    PipeInfo.target_info.depth_stencil_format = s_Model.DepthFormat;
+    PipeInfo.target_info.has_depth_stencil_target = true;
+    s_Model.pPipeline = SDL_CreateGPUGraphicsPipeline(pDevice, &PipeInfo);
+
+    // 1x depth-only pipeline for sampling depth in the DoF postfilter pass.
+    if (bDepthSampler) {
+        PipeInfo.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
+        ColorDesc.blend_state.enable_color_write_mask = true;
+        ColorDesc.blend_state.color_write_mask = 0;
+        s_Model.pDepthPipeline = SDL_CreateGPUGraphicsPipeline(pDevice, &PipeInfo);
+    }
+
+    SDL_ReleaseGPUShader(pDevice, pVs);
+    SDL_ReleaseGPUShader(pDevice, pFs);
+    if (!s_Model.pPipeline) {
+        SDL_Log("launcher model: pipeline failed: %s", SDL_GetError());
+        return;
+    }
+
+    // Full-resolution circular-aperture bokeh DoF pipelines (enhance.hlsl).
+    if (bDepthSampler && s_Model.pDepthPipeline) {
+        s_Model.pDofGather = CreateFullscreenPipeline(pDevice, "launcherdof", SwapchainFormat);
+        s_Model.pDofFinish = CreateFullscreenPipeline(pDevice, "launcherdoffinish", SwapchainFormat);
+        s_Model.bDofSupported = s_Model.pDofGather && s_Model.pDofFinish;
+    }
+
+    SDL_GPUSamplerCreateInfo SampInfo;
+    SDL_zero(SampInfo);
+    SampInfo.min_filter = SDL_GPU_FILTER_LINEAR;
+    SampInfo.mag_filter = SDL_GPU_FILTER_LINEAR;
+    SampInfo.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
+    SampInfo.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+    SampInfo.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+    SampInfo.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+    SampInfo.max_anisotropy = 8.0f;
+    SampInfo.enable_anisotropy = true;
+    s_Model.pSampler = SDL_CreateGPUSampler(pDevice, &SampInfo);
+
+    SampInfo.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    SampInfo.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    SampInfo.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    SampInfo.enable_anisotropy = false;
+    s_Model.pClampSampler = SDL_CreateGPUSampler(pDevice, &SampInfo);
+
+    SampInfo.min_filter = SDL_GPU_FILTER_NEAREST;
+    SampInfo.mag_filter = SDL_GPU_FILTER_NEAREST;
+    SampInfo.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+    s_Model.pPointSampler = SDL_CreateGPUSampler(pDevice, &SampInfo);
+
+    SDL_GPUCommandBuffer *pCmd = SDL_AcquireGPUCommandBuffer(pDevice);
+    if (pCmd) {
+        s_Model.pWhiteTex = CreateSolidTexture(pDevice, pCmd, 255, 255, 255, 255);
+        s_Model.pFlatNormalTex = CreateSolidTexture(pDevice, pCmd, 128, 128, 255, 255);
+        s_Model.pDefaultSpecTex = CreateSolidTexture(pDevice, pCmd, 190, 190, 190, 255);
+        s_Model.pFallOffTex = CreateFallOffTexture(pDevice, pCmd);
+        s_Model.pStudioCubeTex = CreateStudioCubeTexture(pDevice, pCmd);
+        SDL_SubmitGPUCommandBuffer(pCmd);
+    }
+}
+
+void LauncherModelShutdown()
+{
+    WaitAndClearWorker();
+    ReleaseModelGpuResources();
+    if (!s_Model.pDevice) {
+        SDL_zero(s_Model);
+        return;
+    }
+    ReleaseRenderTargets();
+    if (s_Model.pWhiteTex)
+        SDL_ReleaseGPUTexture(s_Model.pDevice, s_Model.pWhiteTex);
+    if (s_Model.pFlatNormalTex)
+        SDL_ReleaseGPUTexture(s_Model.pDevice, s_Model.pFlatNormalTex);
+    if (s_Model.pDefaultSpecTex)
+        SDL_ReleaseGPUTexture(s_Model.pDevice, s_Model.pDefaultSpecTex);
+    if (s_Model.pFallOffTex)
+        SDL_ReleaseGPUTexture(s_Model.pDevice, s_Model.pFallOffTex);
+    if (s_Model.pStudioCubeTex)
+        SDL_ReleaseGPUTexture(s_Model.pDevice, s_Model.pStudioCubeTex);
+    if (s_Model.pSampler)
+        SDL_ReleaseGPUSampler(s_Model.pDevice, s_Model.pSampler);
+    if (s_Model.pClampSampler)
+        SDL_ReleaseGPUSampler(s_Model.pDevice, s_Model.pClampSampler);
+    if (s_Model.pPointSampler)
+        SDL_ReleaseGPUSampler(s_Model.pDevice, s_Model.pPointSampler);
+    if (s_Model.pPipeline)
+        SDL_ReleaseGPUGraphicsPipeline(s_Model.pDevice, s_Model.pPipeline);
+    if (s_Model.pDepthPipeline)
+        SDL_ReleaseGPUGraphicsPipeline(s_Model.pDevice, s_Model.pDepthPipeline);
+    if (s_Model.pDofGather)
+        SDL_ReleaseGPUGraphicsPipeline(s_Model.pDevice, s_Model.pDofGather);
+    if (s_Model.pDofFinish)
+        SDL_ReleaseGPUGraphicsPipeline(s_Model.pDevice, s_Model.pDofFinish);
+    SDL_zero(s_Model);
+}
+
+void LauncherModelEnsureLoaded(const char *pszGamePath, bool bSync)
+{
+    if (!s_Model.pDevice || !s_Model.pPipeline)
+        return;
+    PollWorker();
+    if (!pszGamePath || !pszGamePath[0]) {
+        if (s_Model.szLoadedPath[0]) {
+            WaitAndClearWorker();
+            ReleaseModelGpuResources();
+            s_Model.szLoadedPath[0] = 0;
+        }
+        return;
+    }
+    if (SDL_strcmp(pszGamePath, s_Model.szLoadedPath) == 0)
+        return;
+
+    WaitAndClearWorker();
+    ReleaseModelGpuResources();
+    SDL_strlcpy(s_Model.szLoadedPath, pszGamePath, sizeof(s_Model.szLoadedPath));
+
+    if (!DiscOpen(pszGamePath) || !DiscIsPcInstall() || !DiscDirectory()[0]) {
+        DiscClose();
+        return;
+    }
+    SHideoutSearch Search;
+    SDL_zero(Search);
+    DiscListDirectory("SCENES/HIDEOUT", HideoutListCallback, &Search);
+    if (!Search.szZipName[0]) {
+        DiscClose();
+        return;
+    }
+
+    SLoadJob *pJob = static_cast<SLoadJob *>(calloc(1, sizeof(SLoadJob)));
+    if (!pJob) {
+        DiscClose();
+        return;
+    }
+    SDL_strlcpy(pJob->szPath, pszGamePath, sizeof(pJob->szPath));
+    pJob->bPcInstall = true;
+
+    char szScenes[SETTINGS_PATH_MAX];
+    char szHideout[SETTINGS_PATH_MAX];
+    const bool bPrepared = PcInstallFind(DiscDirectory(), "Scenes", szScenes, sizeof(szScenes)) &&
+        PcInstallFind(szScenes, "hideout", szHideout, sizeof(szHideout)) &&
+        PcInstallFind(szHideout, Search.szZipName, pJob->szHostZip, sizeof(pJob->szHostZip));
+    DiscClose();
+
+    if (!bPrepared) {
+        FreeLoadJob(pJob);
+        return;
+    }
+
+    if (bSync) {
+        RunLoadJob(pJob);
+        if (pJob->Result.bOk)
+            UploadCpuModelToGpu(pJob->Result);
+        FreeLoadJob(pJob);
+    } else {
+        s_Model.pJob = pJob;
+        SDL_SetAtomicInt(&s_Model.lWorkerDone, 0);
+        s_Model.pWorker = SDL_CreateThread(LoadWorkerThread, "obm_model", pJob);
+        if (!s_Model.pWorker) {
+            FreeLoadJob(pJob);
+            s_Model.pJob = 0;
+        }
+    }
+}
+
+bool LauncherModelReady()
+{
+    PollWorker();
+    return s_Model.bGpuReady && s_Model.pPipeline && s_Model.pVertexBuffer && s_Model.pIndexBuffer;
+}
+
+void LauncherModelDraw(SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pColorTarget,
+    uint32 lWidth, uint32 lHeight, float fDeltaSeconds, bool bIcon)
+{
+    if (!LauncherModelReady() || !lWidth || !lHeight)
+        return;
+    if (!EnsureRenderTargets(lWidth, lHeight))
+        return;
+
+    s_Model.fTime += fDeltaSeconds;
+    // Calm, steady rotation with no vertical bobbing.
+    s_Model.fAngle += fDeltaSeconds * 0.10f;
+
+    float mRotZ[16], mRotX[16], mRotY[16], mTmp[16], mModel[16];
+    Mat4RotZ(-0.14f, mRotZ);
+    Mat4RotX(0.22f, mRotX);
+    Mat4RotY(s_Model.fAngle, mRotY);
+    Mat4Mul(mRotZ, mRotX, mTmp);
+    Mat4Mul(mTmp, mRotY, mModel);
+
+    const float fDist = s_Model.fRadius * (bIcon ? 3.65f : 2.48f);
+    float mView[16];
+    Mat4Translate(0.0f, 0.0f, -fDist, mView);
+
+    const bool bUseDof = !bIcon && s_Model.bDofSupported && s_Model.pSceneColor && s_Model.pDepthSample && s_Model.pDofTemp;
+    const float fAspect = static_cast<float>(lWidth) / static_cast<float>(lHeight);
+    const float fNear = fDist - s_Model.fRadius * 1.25f;
+    const float fFar = fDist + s_Model.fRadius * 1.25f;
+    float mProj[16];
+    Mat4PerspectiveRH(34.0f * PI_F / 180.0f, fAspect, fNear, fFar, bIcon ? 0.0f : 0.34f, bIcon ? 0.0f : -0.01f, mProj);
+
+    float mMV[16], mMVP[16];
+    Mat4Mul(mModel, mView, mMV);
+    Mat4Mul(mMV, mProj, mMVP);
+
+    // Pass 1: 4x MSAA Dual Silverballers color -> pSceneColor (or directly pColorTarget if no DoF).
+    SDL_GPUTexture *pResolvedColor = bUseDof ? s_Model.pSceneColor : pColorTarget;
+    {
+        SDL_GPUColorTargetInfo ColorTarget;
+        SDL_zero(ColorTarget);
+        if (s_Model.SampleCount > SDL_GPU_SAMPLECOUNT_1 && s_Model.pMsaaTarget) {
+            ColorTarget.texture = s_Model.pMsaaTarget;
+            ColorTarget.resolve_texture = pResolvedColor;
+            ColorTarget.store_op = SDL_GPU_STOREOP_RESOLVE;
+        } else {
+            ColorTarget.texture = pResolvedColor;
+            ColorTarget.store_op = SDL_GPU_STOREOP_STORE;
+        }
+        ColorTarget.load_op = SDL_GPU_LOADOP_CLEAR;
+        ColorTarget.clear_color.r = 0.953f;
+        ColorTarget.clear_color.g = 0.949f;
+        ColorTarget.clear_color.b = 0.933f;
+        ColorTarget.clear_color.a = bIcon ? 0.0f : 1.0f;
+        if (bIcon)
+            SDL_zero(ColorTarget.clear_color);
+
+        SDL_GPUDepthStencilTargetInfo DepthTarget;
+        SDL_zero(DepthTarget);
+        DepthTarget.texture = s_Model.pMsaaDepth;
+        DepthTarget.clear_depth = 1.0f;
+        DepthTarget.load_op = SDL_GPU_LOADOP_CLEAR;
+        DepthTarget.store_op = SDL_GPU_STOREOP_DONT_CARE;
+        DepthTarget.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+        DepthTarget.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+
+        SDL_GPURenderPass *pPass = SDL_BeginGPURenderPass(pCommands, &ColorTarget, 1, &DepthTarget);
+        if (pPass) {
+            DrawModelSubmeshes(pCommands, pPass, s_Model.pPipeline, lWidth, lHeight, mModel, mMVP, fDist);
+            SDL_EndGPURenderPass(pPass);
+        }
+    }
+
+    if (!bUseDof)
+        return;
+
+    // Pass 2: 1x full-precision depth pass -> pDepthSample (color_write_mask = 0 preserves pSceneColor).
+    {
+        SDL_GPUColorTargetInfo ColorTarget;
+        SDL_zero(ColorTarget);
+        ColorTarget.texture = s_Model.pSceneColor;
+        ColorTarget.load_op = SDL_GPU_LOADOP_LOAD;
+        ColorTarget.store_op = SDL_GPU_STOREOP_STORE;
+
+        SDL_GPUDepthStencilTargetInfo DepthTarget;
+        SDL_zero(DepthTarget);
+        DepthTarget.texture = s_Model.pDepthSample;
+        DepthTarget.clear_depth = 1.0f;
+        DepthTarget.load_op = SDL_GPU_LOADOP_CLEAR;
+        DepthTarget.store_op = SDL_GPU_STOREOP_STORE;
+        DepthTarget.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+        DepthTarget.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+
+        SDL_GPURenderPass *pPass = SDL_BeginGPURenderPass(pCommands, &ColorTarget, 1, &DepthTarget);
+        if (pPass) {
+            DrawModelSubmeshes(pCommands, pPass, s_Model.pDepthPipeline, lWidth, lHeight, mModel, mMVP, fDist);
+            SDL_EndGPURenderPass(pPass);
+        }
+    }
+
+    // Pass 3 & 4: Full-resolution 64-tap circular-aperture bokeh DoF + velvety finish pass.
+    SLauncherDofUniforms DofU;
+    SDL_zero(DofU);
+    DofU.Target[0] = static_cast<float>(lWidth);
+    DofU.Target[1] = static_cast<float>(lHeight);
+    DofU.Target[2] = 1.0f / static_cast<float>(lWidth);
+    DofU.Target[3] = 1.0f / static_cast<float>(lHeight);
+    // Focus locked cleanly across the entire front Silverballer; rear Silverballer
+    // smoothly falls off into velvety circular optical bokeh.
+    DofU.Occlusion[0] = fNear;
+    DofU.Occlusion[1] = fFar;
+    DofU.Occlusion[2] = fDist - s_Model.fRadius * 0.50f;
+    DofU.Occlusion[3] = s_Model.fRadius * 0.30f;
+    const float fResScale = static_cast<float>(lHeight) / 1080.0f;
+    DofU.Blur[0] = SDL_clamp(16.0f * fResScale, 8.0f, 32.0f);
+    DofU.Blur[1] = s_Model.fRadius * 0.52f;
+    DofU.Blur[2] = s_Model.fRadius * 0.50f;
+    DofU.Blur[3] = 0.28f;
+
+    DrawDofPass(pCommands, s_Model.pDofTemp, s_Model.pDofGather, lWidth, lHeight,
+        s_Model.pSceneColor, s_Model.pDepthSample, DofU);
+    DrawDofPass(pCommands, pColorTarget, s_Model.pDofFinish, lWidth, lHeight,
+        s_Model.pDofTemp, 0, DofU);
+}

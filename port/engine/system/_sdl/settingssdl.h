@@ -1,0 +1,354 @@
+#ifndef OPENBLOOD_PORT_ENGINE_SYSTEM__SDL_SETTINGSSDL_H
+#define OPENBLOOD_PORT_ENGINE_SYSTEM__SDL_SETTINGSSDL_H
+
+#include "openblood/engine_types.h"
+#include "engine/system/_sdl/sysinputsdl.h"
+#include <SDL3/SDL.h>
+
+// The port's unified configuration: game source, display, graphics, controls,
+// launcher state, and mod configuration (enabled mods, load order, gamemode,
+// and per-mod settings/bindings). Stored in a single obm.config.json alongside
+// the executable (or at the path set by --config / OPENBLOOD_CONFIG).
+
+struct SModJson;
+
+enum {
+    SETTINGS_PATH_MAX = 1024,
+    SETTINGS_KEYS_PER_ACTION = 2
+};
+
+#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
+constexpr bool DISPLAY_FULLSCREEN_ONLY = true;
+#else
+constexpr bool DISPLAY_FULLSCREEN_ONLY = false;
+#endif
+
+enum EWindowModeSDL {
+    WINDOW_MODE_WINDOWED = 0,
+    WINDOW_MODE_BORDERLESS = 1,
+    WINDOW_MODE_FULLSCREEN = 2,
+    WINDOW_MODE_COUNT = 3
+};
+
+// Widescreen keeps the picture's height and widens the 3D view to the
+// window's shape (more scene at the sides); 2D stays in the centre 4:3.
+enum EAspectSDL {
+    ASPECT_ORIGINAL = 0,
+    ASPECT_STRETCH = 1,
+    ASPECT_WIDESCREEN = 2,
+    ASPECT_COUNT = 3
+};
+
+enum {
+    RENDER_SCALE_MIN = 1,
+    RENDER_SCALE_MAX = 4,
+    DRAW_DISTANCE_MAX = 8,
+    ANISOTROPY_MAX = 16,
+    // Game frames per second: 30 as on the PS2, up to 240, or the display's
+    // refresh rate (FRAME_RATE_DISPLAY, "frame_rate=display").
+    FRAME_RATE_DISPLAY = 0,
+    FRAME_RATE_PS2 = 30,
+    FRAME_RATE_HIGH = 60,
+    FRAME_RATE_MAX = 240
+};
+
+enum EAntiAliasingSDL {
+    ANTI_ALIASING_OFF = 0,
+    ANTI_ALIASING_FXAA = 1,
+    ANTI_ALIASING_COUNT = 2
+};
+
+// pc_layout: the PC version's HUD and menu layout (docs/guide/enhancements.md#pc-hud-and-menu-layout).
+// Automatic uses it while the PC installation's data is played, where the HUD
+// textures and fonts are the PC's, and not with the disc.
+enum EPcLayoutSDL {
+    PC_LAYOUT_AUTO = 0,
+    PC_LAYOUT_OFF = 1,
+    PC_LAYOUT_ON = 2,
+    PC_LAYOUT_COUNT = 3
+};
+
+// pc_lighting (docs/guide/enhancements.md, "PC lighting"): auto is on when
+// playing from a PC installation and off with the disc.
+enum EPcLightingSDL {
+    PC_LIGHTING_AUTO = 0,
+    PC_LIGHTING_ON = 1,
+    PC_LIGHTING_OFF = 2,
+    PC_LIGHTING_COUNT = 3
+};
+
+// The port always runs the PC version's data and feature set.
+enum EGameVersionSDL {
+    GAME_VERSION_PC = 0,
+    GAME_VERSION_COUNT = 1
+};
+
+enum EButtonIconsSDL {
+    BUTTON_ICONS_AUTO = 0,
+    BUTTON_ICONS_PLAYSTATION = 1,
+    BUTTON_ICONS_XBOX = 2,
+    BUTTON_ICONS_COUNT = 3
+};
+
+// On-screen touch controls for mobile builds (and desktop preview). Automatic
+// shows them when no physical controller is connected.
+enum ETouchControlsSDL {
+    TOUCH_CONTROLS_AUTO = 0,
+    TOUCH_CONTROLS_ON = 1,
+    TOUCH_CONTROLS_OFF = 2,
+    TOUCH_CONTROLS_COUNT = 3
+};
+
+enum {
+    AMBIENT_OCCLUSION_MAX = 100,
+    // Horizontal field of view in degrees (16:9 baseline: 83 deg matches the
+    // game's 67 deg 4:3 camera widened Hor+).
+    FIELD_OF_VIEW_MIN = 60,
+    FIELD_OF_VIEW_DEFAULT = 83,
+    FIELD_OF_VIEW_MAX = 120,
+    CHARACTER_DETAIL_MAX = 4,
+    // Brightness in percent: the PC version's GammaValue 0.5 to 1.5.
+    BRIGHTNESS_MIN = 50,
+    BRIGHTNESS_DEFAULT = 100,
+    BRIGHTNESS_MAX = 150
+};
+
+// Character shadows (ZShadowListBuild's ShadowDetail): none, Hitman only, or
+// every character, as the PS2 version draws them.
+enum EShadowDetailSDL {
+    SHADOW_DETAIL_NONE = 0,
+    SHADOW_DETAIL_HERO = 1,
+    SHADOW_DETAIL_ALL = 2,
+    SHADOW_DETAIL_COUNT = 3
+};
+
+// Room reverb: the PS2 game has none (its IOP synth leaves the SPU2 effect
+// off); the PC version gives every room an EAX environment.
+enum EReverbSDL {
+    REVERB_OFF = 0,
+    REVERB_ROOM = 1,
+    REVERB_COUNT = 2
+};
+
+enum EScaleFilterSDL {
+    SCALE_FILTER_SMOOTH = 0,
+    SCALE_FILTER_SHARP = 1,
+    SCALE_FILTER_COUNT = 2
+};
+
+// Input actions: one per PS2 pad button (same numbers as EPadButton), then one
+// per direction of the two analog sticks, which the keyboard drives.
+enum EInputActionSDL {
+    INPUT_ACTION_MOVE_LEFT = PAD_BUTTON_COUNT,
+    INPUT_ACTION_MOVE_RIGHT,
+    INPUT_ACTION_MOVE_FORWARD,
+    INPUT_ACTION_MOVE_BACK,
+    INPUT_ACTION_LOOK_LEFT,
+    INPUT_ACTION_LOOK_RIGHT,
+    INPUT_ACTION_LOOK_UP,
+    INPUT_ACTION_LOOK_DOWN,
+    // Port utility hotkeys (rebindable in Settings -> Buttons).
+    INPUT_ACTION_QUICK_SAVE,
+    INPUT_ACTION_QUICK_LOAD,
+    INPUT_ACTION_DEBUG_MENU,
+    INPUT_ACTION_MOD_INSPECTOR,
+    INPUT_ACTION_RELOAD_MODS,
+    INPUT_ACTION_FULLSCREEN,
+    INPUT_ACTION_COUNT
+};
+
+// The stick directions have no gamepad binding.
+inline bool SettingsActionIsStick(int32 lAction)
+{
+    return lAction >= INPUT_ACTION_MOVE_LEFT && lAction <= INPUT_ACTION_LOOK_DOWN;
+}
+
+// A gamepad binding is an SDL_GamepadButton, one of the two triggers, or none.
+enum EGamepadBindSDL {
+    GAMEPAD_BIND_NONE = -1,
+    GAMEPAD_BIND_LEFT_TRIGGER = SDL_GAMEPAD_BUTTON_COUNT,
+    GAMEPAD_BIND_RIGHT_TRIGGER,
+    GAMEPAD_BIND_COUNT
+};
+
+enum {
+    // The launcher's saved loadouts, each in launcherloadoutsdl.cpp's text form.
+    LOADOUT_SLOTS = 3,
+    LOADOUT_TEXT_MAX = 160
+};
+
+struct SSettingsSDL {
+    // EGameVersionSDL (always GAME_VERSION_PC).
+    int32 lVersion;
+    char szSaveDirectory[SETTINGS_PATH_MAX];
+    int32 lWindowMode;
+    int32 lWindowWidth;
+    int32 lWindowHeight;
+    int32 lFullscreenWidth;
+    int32 lFullscreenHeight;
+    float fFullscreenRefresh;
+    bool bVSync;
+    bool bFastLoads;
+    // Enhancements (docs/guide/enhancements.md); all off by default.
+    bool bMipmaps;
+    int32 lAntiAliasing;
+    // Screen-space ambient occlusion strength in percent, 0 for off.
+    int32 lAmbientOcclusion;
+    int32 lBrightness;
+    // Gameplay cameras' horizontal field of view in degrees.
+    int32 lFieldOfView;
+    bool bHudToEdges;
+    bool bPixelLighting;
+    bool bCharacterShadows;
+    bool bHdrBloom;
+    // Distance scale for character and crowd detail, 1 as on the PS2.
+    int32 lCharacterDetail;
+    bool bSkipIntros;
+    // Version: every field from here to bPcShading, and bSelfShadows.
+    // The PC version's finer ragdoll, rigid-body and cloth simulation
+    // (pc_physics; docs/guide/enhancements.md).
+    bool bPcPhysics;
+    // PC version features (docs/guide/enhancements.md).
+    bool bMenuMouse;
+    bool bWeaponHotkeys;
+    // The PC version's mouse in the pause map and the weapon screens, and its
+    // key rebinding that unbinds the other action (pc_mouse; docs/guide/enhancements.md).
+    // Each part acts only while the keyboard and mouse are in use.
+    bool bPcMouse;
+    // The bug fixes IOI made in the PC version (pc_fixes; docs/guide/enhancements.md
+    // and docs/development/pc-differences/README.md#classification). Off by default.
+    bool bPcFixes;
+    // The PC version's HUD and menu layout (pc_layout, EPcLayoutSDL).
+    int32 lPcLayout;
+    // The PC version's HUD size: one HUD unit per window pixel, placed from the
+    // window's edges (pc_hud_size; port/hitman3/gui/_sdl/pchudsdl.cpp).
+    bool bPcHudSize;
+    // The PC version's small gameplay and design tuning (pc_tuning;
+    // docs/guide/enhancements.md#pc-version-tuning). Off by default.
+    bool bPcTuning;
+    // The five changes the PC version made to the level scripts (pc_scripts;
+    // docs/development/port/pc-data.md#scene-scripts-with-the-pc-data), applied when a
+    // level's scripts attach (port/engine/zstdlib/_sdl/scriptpatchsdl.cpp).
+    bool bPcScripts;
+    // The PC version's character lighting from the static shadows
+    // (pc_lighting, EPcLightingSDL; staticshadowoverridesdl.cpp).
+    int32 lPcLighting;
+    // Speech, music and ambience streams from the PC installation's
+    // pc_eng.str when szPcInstallPath has one.
+    bool bPcAudio;
+    // Banked sound effects from the PC installation's scene banks
+    // (pc_sound_effects; pceffectssdl.cpp).
+    bool bPcSoundEffects;
+    // The PC installation's loading screens (pc_loading_screens;
+    // loadersequencesdl.cpp).
+    bool bPcLoadingScreens;
+    // The PC installation's finer LOD 0 character meshes (pc_models;
+    // pcmodelssdl.cpp).
+    bool bPcModels;
+    // The PC version's corrections of the disc's text (pc_text;
+    // localeoverridesdl.cpp, pcloc.h).
+    bool bPcText;
+    // The PC scenes' animations in the PS2 scenes: the finer state channels and
+    // the air rifle's reload and first-person hold (pc_animations;
+    // pcdata/pcanimations.h). Off by default.
+    bool bPcAnimations;
+    // The PC renderer's material effects in PC-data mode: per-pixel Standard
+    // lighting with the material's specular, cube-map reflections,
+    // self-illumination and parallax (pc_shading; pcmaterialsdl.cpp). On by
+    // default; 0 draws the PS2 look. Read when a scene is converted.
+    bool bPcShading;
+    int32 lReverb;
+    int32 lShadowDetail;
+    bool bSoftShadows;
+    bool bSelfShadows;
+    bool bAllowModNetworking;
+    int32 lButtonIcons;
+    int32 lAspect;
+    int32 lScaleFilter;
+    // The game's picture is drawn at its size in the window times this (1 to
+    // 4; resolution_scale), sized when the GPU opens (gpusdl.cpp).
+    int32 lRenderScale;
+    int32 lDrawDistance;
+    // Maximum anisotropy of the texture samplers: 1 (off), 2, 4, 8 or 16.
+    int32 lAnisotropy;
+    // Game frames per second: 30 to FRAME_RATE_MAX, or FRAME_RATE_DISPLAY.
+    int32 lFrameRate;
+    // A PC (Steam) install of the game: its Movies folder replaces the PS2
+    // movies when a file of the same name exists. Empty for none.
+    char szPcInstallPath[SETTINGS_PATH_MAX];
+    // A folder of replacement textures (docs/development/port/textures.md). Empty for none.
+    char szTexturePackPath[SETTINGS_PATH_MAX];
+    SDL_Scancode aKeys[INPUT_ACTION_COUNT][SETTINGS_KEYS_PER_ACTION];
+    // Indexed by EInputActionSDL; the stick directions stay GAMEPAD_BIND_NONE.
+    int32 aGamepad[INPUT_ACTION_COUNT];
+    float fDeadZone;
+    bool bInvertLookY;
+    float fMouseSensitivity;
+    bool bInvertMouseY;
+    // Touch screen controls (ETouchControlsSDL and ergonomics).
+    int32 lTouchControls;
+    float fTouchOpacity;
+    float fTouchScale;
+    float fTouchLookSensitivity;
+    bool bInvertTouchLookY;
+    bool bTouchFloatingStick;
+    bool bTouchHaptics;
+    bool bTouchLeftFire;
+    // The launcher's mission page: the mission and difficulty chosen last,
+    // and the saved loadouts with the one in use.
+    int32 lLastMission;
+    int32 lLastDifficulty;
+    int32 lLoadoutSlot;
+    char aszLoadouts[LOADOUT_SLOTS][LOADOUT_TEXT_MAX];
+};
+
+SSettingsSDL &Settings();
+void SettingsDefaults(SSettingsSDL *pSettings);
+// Enables the PC version's default feature set on pSettings.
+void SettingsApplyVersion(SSettingsSDL *pSettings);
+// Root for PC assets, including the virtual cache root of a ZIP source.
+const char *SettingsPcInstall();
+// Searches beside the executable (Hitman Blood Money.zip or Hitman Blood Money
+// folder), the working directory, and standard Steam libraries (Windows Registry
+// + libraryfolders.vdf + common paths) for a PC Blood Money installation when
+// szPcInstallPath is empty.
+bool SettingsDetectPcInstall();
+// Checks one directory for Hitman Blood Money.zip or a Hitman Blood Money folder
+// when szPcInstallPath is empty.
+bool SettingsDetectPcInstallInDir(const char *pszDir);
+void SettingsDefaultControls(SSettingsSDL *pSettings);
+bool SettingsLoad();
+// Resets all settings (including cached mod config and overrides) to defaults
+// without reading obm.config.json from disk.
+void SettingsResetAll();
+// Applies a single setting by dotted JSON path (e.g. "display.window_width",
+// "graphics.ambient_occlusion", "controls.keys.cross", "mods.active_gamemode",
+// "mods.configs.<id>.<key>", "overrides.pc_shading") or flat key name
+// ("window_width"). Returns true if recognized.
+bool SettingsSetByPath(const char *pszPath, const char *pszValue, bool bFromOverride);
+// Serializes the complete obm.config.json document (caller calls SDL_free).
+char *SettingsSerializeJson(bool bPretty);
+// The "mods" object loaded from obm.config.json (plus any CLI --set mods.*
+// overrides). Owned by settingssdl; do not free.
+const SModJson *SettingsModsJson();
+// Registers the callback ModManager uses to supply the live "mods" object when
+// SettingsSave() or SettingsSerializeJson() runs.
+typedef SModJson *(*FSettingsBuildModsJson)();
+void SettingsSetModsProvider(FSettingsBuildModsJson fnBuildMods);
+// Parses a gamepad binding's name ("touchpad", "lefttrigger", "none") as the
+// settings file writes it; lDefault when it names nothing.
+int32 SettingsParseGamepadBind(const char *pszValue, int32 lDefault);
+bool SettingsSave();
+bool SettingsMoveConfig(const char *pszDirectory);
+
+bool SettingsIsDefaultKey(int32 action, SDL_Scancode key);
+bool SettingsActionMatchesKey(int32 lAction, SDL_Scancode Key);
+bool SettingsActionMatchesGamepad(int32 lAction, int32 lBind);
+// "display" or a number of frames per second, clamped to 30 to FRAME_RATE_MAX.
+int32 SettingsParseFrameRate(const char *pszValue);
+const char *SettingsActionName(int32 lAction);
+const char *SettingsGamepadBindName(int32 lBind);
+// The analog axis and sign a stick-direction action drives.
+void SettingsActionAxis(int32 lAction, int32 *plAxis, float *pfSign);
+
+#endif
