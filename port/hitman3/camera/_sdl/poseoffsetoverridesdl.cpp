@@ -72,7 +72,8 @@ void ZHM3Camera1stPerson::AddPoseOffset(V3 &p0)
 }
 
 // 0x0030b58c: ZHM3CameraConsole::UpdateCameraPosition (316 bytes)
-void ZHM3CameraConsole::UpdateCameraPosition(M33 &mCam, V3 &vCam) {
+void ZHM3CameraConsole::UpdateCameraPosition(M33 &mCam, V3 &vCam)
+{
     if (FollowGeom()) {
         // The original dispatches the input update through the base class.
         static_cast<ZHM3CameraBase *>(this)->UpdateInput();

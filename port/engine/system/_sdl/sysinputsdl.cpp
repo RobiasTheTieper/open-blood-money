@@ -153,8 +153,10 @@ int32 InputPadBindingSlot(int32 button)
 {
     if ((button == PAD_RIGHT1 || button == PAD_RIGHT2) && BuiltinModOption("openblood.reprisal_aim", "modern")) {
         switch (button) {
-        case PAD_RIGHT1: return PAD_RIGHT2;
-        case PAD_RIGHT2: return PAD_RIGHT1;
+        case PAD_RIGHT1:
+            return PAD_RIGHT2;
+        case PAD_RIGHT2:
+            return PAD_RIGHT1;
         }
     }
     return button;

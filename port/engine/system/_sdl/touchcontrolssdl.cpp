@@ -414,14 +414,14 @@ static void DrawIconStrike(ImDrawList *pList, ImVec2 C, float r, ImU32 lCol, flo
 
 static void DrawReprisalCrouch(ImDrawList *draw, ImVec2 c, float r, ImU32 ink)
 {
-    auto point = [=](float x, float y) { return ImVec2(c.x + x*r, c.y + y*r); };
-    draw->AddCircleFilled(point(.37f, -.75f), r*.21f, ink, 16);
-    draw->AddQuadFilled(point(.22f,-.57f), point(.48f,-.33f), point(-.18f,.18f), point(-.61f,-.12f), ink);
-    draw->AddLine(point(-.42f,-.02f), point(.14f,.36f), ink, r*.34f);
-    draw->AddLine(point(.14f,.36f), point(-.16f,.80f), ink, r*.25f);
-    draw->AddLine(point(-.18f,.80f), point(-.55f,.80f), ink, r*.16f);
-    draw->AddLine(point(.25f,-.40f), point(.07f,.02f), ink, r*.16f);
-    draw->AddLine(point(.07f,.02f), point(.41f,.23f), ink, r*.14f);
+    auto point = [=](float x, float y) { return ImVec2(c.x + x * r, c.y + y * r); };
+    draw->AddCircleFilled(point(.37f, -.75f), r * .21f, ink, 16);
+    draw->AddQuadFilled(point(.22f, -.57f), point(.48f, -.33f), point(-.18f, .18f), point(-.61f, -.12f), ink);
+    draw->AddLine(point(-.42f, -.02f), point(.14f, .36f), ink, r * .34f);
+    draw->AddLine(point(.14f, .36f), point(-.16f, .80f), ink, r * .25f);
+    draw->AddLine(point(-.18f, .80f), point(-.55f, .80f), ink, r * .16f);
+    draw->AddLine(point(.25f, -.40f), point(.07f, .02f), ink, r * .16f);
+    draw->AddLine(point(.07f, .02f), point(.41f, .23f), ink, r * .14f);
 }
 
 // ImGui fills a concave polygon (and its anti-aliased fringe) only when it
@@ -997,8 +997,8 @@ static void DrawCircleTouchButton(ImDrawList *pList, const STouchButtonRectSDL &
     const uint32 lAccentRgb = bFire ? HUD_RED : (B.bActive ? HUD_YELLOW : HUD_RED);
 
     if (Snap.Context.bReprisalLayout) {
-        pList->AddCircleFilled(C, fR, HudColor(HUD_BLACK, (0.15f + fPress*0.22f)*fAlpha), 48);
-        pList->AddCircle(C, fR, HudColor(HUD_WHITE, (0.5f + fPress*0.45f)*fAlpha), 48, SDL_max(1.5f, fR*.064f));
+        pList->AddCircleFilled(C, fR, HudColor(HUD_BLACK, (0.15f + fPress * 0.22f) * fAlpha), 48);
+        pList->AddCircle(C, fR, HudColor(HUD_WHITE, (0.5f + fPress * 0.45f) * fAlpha), 48, SDL_max(1.5f, fR * .064f));
     } else {
         // Soft outer drop shadow for contrast on bright daylight levels.
         pList->AddCircleFilled(C, fR + 2.0f, HudColor(HUD_BLACK, 0.28f * fAlpha), 36);
@@ -1033,7 +1033,6 @@ static void DrawCircleTouchButton(ImDrawList *pList, const STouchButtonRectSDL &
         pList->AddCircle(C, fR, HudColor(lRimRgb, fRimAlpha * fAlpha), 36, fRimThick);
         if (B.bActive)
             pList->AddCircle(C, fR - fRimThick * 2.2f, HudColor(HUD_YELLOW, 0.42f * fAlpha), 32, 1.0f);
-
     }
     // Throw charging ring.
     if (B.eId == TOUCH_BTN_THROW && Snap.fThrowCharge > 0.01f) {
@@ -1073,7 +1072,7 @@ static void DrawCircleTouchButton(ImDrawList *pList, const STouchButtonRectSDL &
         break;
     case TOUCH_BTN_SNEAK:
         if (Snap.Context.bReprisalLayout)
-            DrawReprisalCrouch(pList, C, fR*.83f, lGlyphCol);
+            DrawReprisalCrouch(pList, C, fR * .83f, lGlyphCol);
         else
             DrawIconSneak(pList, C, fIconR, lGlyphCol, fIconThick);
         break;
@@ -1083,9 +1082,9 @@ static void DrawCircleTouchButton(ImDrawList *pList, const STouchButtonRectSDL &
             for (int i = -1; i <= 1; ++i) {
                 const float x = C.x + i * fR * .22f;
                 const float w = fR * .073f;
-                pList->AddRectFilled(ImVec2(x-w, C.y-fR*.12f), ImVec2(x+w, C.y+fR*.35f), lGlyphCol);
-                pList->AddTriangleFilled(ImVec2(x-w, C.y-fR*.14f), ImVec2(x, C.y-fR*.36f),
-                    ImVec2(x+w, C.y-fR*.14f), lGlyphCol);
+                pList->AddRectFilled(ImVec2(x - w, C.y - fR * .12f), ImVec2(x + w, C.y + fR * .35f), lGlyphCol);
+                pList->AddTriangleFilled(ImVec2(x - w, C.y - fR * .14f), ImVec2(x, C.y - fR * .36f),
+                    ImVec2(x + w, C.y - fR * .14f), lGlyphCol);
             }
         }
         break;
@@ -1171,16 +1170,16 @@ static void DrawPillTouchButton(ImDrawList *pList, const STouchButtonRectSDL &B,
             const float r = radius * 1.25f;
             for (int sheet = 0; sheet < 3; ++sheet) {
                 const float inset = sheet * r * .14f;
-                pList->AddQuadFilled(ImVec2(C.x-r+inset,C.y-r*.8f-inset*.5f), ImVec2(C.x+r,C.y-r*.48f-inset*.5f),
-                    ImVec2(C.x+r*.83f,C.y+r*.95f-inset), ImVec2(C.x-r*.72f+inset,C.y+r*.60f-inset), ink);
+                pList->AddQuadFilled(ImVec2(C.x - r + inset, C.y - r * .8f - inset * .5f), ImVec2(C.x + r, C.y - r * .48f - inset * .5f),
+                    ImVec2(C.x + r * .83f, C.y + r * .95f - inset), ImVec2(C.x - r * .72f + inset, C.y + r * .60f - inset), ink);
             }
-            pList->AddLine(ImVec2(C.x-r*.58f,C.y-r*.25f), ImVec2(C.x+r*.24f,C.y+r*.33f), HudColor(HUD_BLACK,.6f*fAlpha), stroke);
-            pList->AddLine(ImVec2(C.x-r*.11f,C.y+r*.25f), ImVec2(C.x+r*.32f,C.y-r*.09f), HudColor(HUD_BLACK,.6f*fAlpha), stroke);
+            pList->AddLine(ImVec2(C.x - r * .58f, C.y - r * .25f), ImVec2(C.x + r * .24f, C.y + r * .33f), HudColor(HUD_BLACK, .6f * fAlpha), stroke);
+            pList->AddLine(ImVec2(C.x - r * .11f, C.y + r * .25f), ImVec2(C.x + r * .32f, C.y - r * .09f), HudColor(HUD_BLACK, .6f * fAlpha), stroke);
         } else if (B.eId == TOUCH_BTN_MAP) {
-            const ImVec2 pin(C.x, C.y-radius*.35f);
-            pList->AddCircle(pin, radius*.42f, ink, 16, stroke);
-            pList->AddTriangleFilled(ImVec2(pin.x-radius*.40f,pin.y+stroke), ImVec2(pin.x+radius*.40f,pin.y+stroke), ImVec2(C.x,C.y+radius*.6f), ink);
-            pList->AddQuad(ImVec2(C.x-radius,C.y+radius*.45f), ImVec2(C.x,C.y), ImVec2(C.x+radius,C.y+radius*.45f), ImVec2(C.x,C.y+radius), ink, stroke);
+            const ImVec2 pin(C.x, C.y - radius * .35f);
+            pList->AddCircle(pin, radius * .42f, ink, 16, stroke);
+            pList->AddTriangleFilled(ImVec2(pin.x - radius * .40f, pin.y + stroke), ImVec2(pin.x + radius * .40f, pin.y + stroke), ImVec2(C.x, C.y + radius * .6f), ink);
+            pList->AddQuad(ImVec2(C.x - radius, C.y + radius * .45f), ImVec2(C.x, C.y), ImVec2(C.x + radius, C.y + radius * .45f), ImVec2(C.x, C.y + radius), ink, stroke);
         } else {
             DrawIconReticle(pList, C, radius, ink, stroke);
         }
@@ -1249,10 +1248,10 @@ static void DrawThumbstick(ImDrawList *pList, const STouchStickStateSDL &St, flo
         pList->AddCircleFilled(Thumb, fR * 0.54f, col, 40);
         for (int i = 0; i < 4; ++i) {
             float a = i * 1.5707963f, dx = SDL_cosf(a), dy = SDL_sinf(a);
-            ImVec2 tip(Origin.x + dx*fR, Origin.y + dy*fR);
-            float wing = fR*.12f;
-            pList->AddLine(ImVec2(tip.x-(dx+dy)*wing,tip.y-(dy-dx)*wing),tip,col,2);
-            pList->AddLine(tip,ImVec2(tip.x-(dx-dy)*wing,tip.y-(dy+dx)*wing),col,2);
+            ImVec2 tip(Origin.x + dx * fR, Origin.y + dy * fR);
+            float wing = fR * .12f;
+            pList->AddLine(ImVec2(tip.x - (dx + dy) * wing, tip.y - (dy - dx) * wing), tip, col, 2);
+            pList->AddLine(tip, ImVec2(tip.x - (dx - dy) * wing, tip.y - (dy + dx) * wing), col, 2);
         }
         return;
     }

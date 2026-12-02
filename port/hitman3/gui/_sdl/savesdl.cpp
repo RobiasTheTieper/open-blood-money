@@ -994,7 +994,8 @@ static bool WriteJsonAtomic(const char *pszPath, const SModJson *pRoot, bool bBa
 #if defined(SDL_PLATFORM_IOS)
         IosSharedPath(pszPath) ? IosWriteProfile(pszPath, pszJson, lLen, bBackupExisting) :
 #endif
-        bBackupExisting ? UserWriteFileBackup(pszPath, pszJson, lLen) : UserWriteFile(pszPath, pszJson, lLen);
+        bBackupExisting ? UserWriteFileBackup(pszPath, pszJson, lLen)
+                        : UserWriteFile(pszPath, pszJson, lLen);
     SDL_free(pszJson);
     if (!bOk)
         SDL_Log("save: cannot write %s: %s", pszPath, SDL_GetError());

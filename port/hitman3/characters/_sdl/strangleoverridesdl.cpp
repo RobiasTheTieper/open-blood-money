@@ -10,7 +10,8 @@
 #include "engine/mods/_sdl/modmanager.h"
 
 // 0x0033a2f4: ZHitmanActionStrangulate::Update (1612 bytes)
-bool ZHitmanActionStrangulate::Update() {
+bool ZHitmanActionStrangulate::Update()
+{
     m_pHitman->m_bTighteningFiberWire = false;
     if (m_eState == eTighten) {
         m_pHitman->m_bTighteningFiberWire = true;

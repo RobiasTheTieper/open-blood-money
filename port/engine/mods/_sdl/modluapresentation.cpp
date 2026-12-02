@@ -655,8 +655,7 @@ static int LuaHudWeaponIcon(lua_State *L)
     // CreateSprites uses the scene's sprite creator when present and the
     // OSD's own registered textures on PC levels without one.
     ZGEOM *geom = ZGEOM::RefToPtr(CComRead(g_pEngineData->GetSceneCom(), "rSpriteCreator"));
-    uint32 textureId = geom && IsGeomType<ZSpriteCreator>(geom) ?
-        static_cast<ZSpriteCreator *>(geom)->GetSpriteTextureId(id) : osd->GetSpriteTextureId(id);
+    uint32 textureId = geom && IsGeomType<ZSpriteCreator>(geom) ? static_cast<ZSpriteCreator *>(geom)->GetSpriteTextureId(id) : osd->GetSpriteTextureId(id);
     ZRenderDllSDL *renderer = static_cast<ZRenderDllSDL *>(g_pRenderDll);
     ZTextureBase *atlas = textureId ? renderer->GetTexture(textureId) : nullptr;
     if (!atlas || !atlas->GetSizeX() || !atlas->GetSizeY())
@@ -668,7 +667,7 @@ static int LuaHudWeaponIcon(lua_State *L)
         // the visible silhouette so a short pistol and a long rifle both center.
         if (texture != g_ModLua.weaponIconTexture) {
             g_ModLua.weaponIconTexture = texture;
-            g_ModLua.weaponIconUV = {0, 0, 1, 1};
+            g_ModLua.weaponIconUV = { 0, 0, 1, 1 };
             STextureImageSDL image;
             uint8 *pixels = TextureDecodeImage(atlas, &image);
             if (pixels) {
@@ -684,8 +683,8 @@ static int LuaHudWeaponIcon(lua_State *L)
                     }
                 }
                 if (left < right && top < bottom)
-                    g_ModLua.weaponIconUV = {float(left)/image.lWidth, float(top)/image.lHeight,
-                        float(right-left)/image.lWidth, float(bottom-top)/image.lHeight};
+                    g_ModLua.weaponIconUV = { float(left) / image.lWidth, float(top) / image.lHeight,
+                        float(right - left) / image.lWidth, float(bottom - top) / image.lHeight };
                 SDL_free(pixels);
             }
         }
@@ -694,7 +693,7 @@ static int LuaHudWeaponIcon(lua_State *L)
         float scale = SDL_min(width / w, height / h) * 0.5f;
         ImVec2 center(x + g_ModLua.HudPicture.fX, y + g_ModLua.HudPicture.fY);
         g_ModLua.pHudDrawList->AddImage((ImTextureID)(intptr_t)texture,
-            ImVec2(center.x - w*scale, center.y - h*scale), ImVec2(center.x + w*scale, center.y + h*scale),
+            ImVec2(center.x - w * scale, center.y - h * scale), ImVec2(center.x + w * scale, center.y + h * scale),
             ImVec2(uv.x, uv.y), ImVec2(uv.x + uv.w, uv.y + uv.h), HudColor(0xffffff, fAlpha));
     }
     lua_pushboolean(L, texture != nullptr);
@@ -791,10 +790,10 @@ static void AddRadarCell(RadarFloorplan &plan, const ImVec2 *cell, int count, co
             float side = dx * (pt.y - origin.y) - dy * (pt.x - origin.x);
             if ((last < 0 && side > 0) || (last > 0 && side < 0)) {
                 float t = last / (last - side);
-                buffers[1-buffer][output++] = ImVec2(prev.x + (pt.x-prev.x)*t, prev.y + (pt.y-prev.y)*t);
+                buffers[1 - buffer][output++] = ImVec2(prev.x + (pt.x - prev.x) * t, prev.y + (pt.y - prev.y) * t);
             }
             if ((area > 0 && side >= 0) || (area < 0 && side <= 0))
-                buffers[1-buffer][output++] = pt;
+                buffers[1 - buffer][output++] = pt;
             prev = pt;
             last = side;
         }
@@ -851,14 +850,14 @@ static int LuaHudFloorplan(lua_State *L)
         return 0;
     const auto &graph = data->m_pGraphs[loc.Graph()];
     const float scale = radius / range;
-    const float fr = SDL_sqrtf(forward[0]*forward[0] + forward[2]*forward[2]);
-    const float rr = SDL_sqrtf(right[0]*right[0] + right[2]*right[2]);
+    const float fr = SDL_sqrtf(forward[0] * forward[0] + forward[2] * forward[2]);
+    const float rr = SDL_sqrtf(right[0] * right[0] + right[2] * right[2]);
     if (fr < 0.0001f || rr < 0.0001f)
         return 0;
     ImVec2 disc[32];
     for (int i = 0; i < 32; ++i) {
         const float angle = i * (6.2831853f / 32);
-        disc[i] = ImVec2(cx + radius*SDL_cosf(angle), cy + radius*SDL_sinf(angle));
+        disc[i] = ImVec2(cx + radius * SDL_cosf(angle), cy + radius * SDL_sinf(angle));
     }
     for (int i = 0; i < graph.m_iComponents; ++i) {
         const auto &cell = data->m_pComponents[graph.m_iFirstComponent + i];
@@ -866,16 +865,19 @@ static int LuaHudFloorplan(lua_State *L)
         float minX = radius, maxX = -radius, minY = radius, maxY = -radius;
         float lowest = 1e30f, highest = -1e30f;
         for (int j = 0; j < cell.m_Corners; ++j) {
-            const auto &v = data->m_pVertices[data->m_pCorners[cell.m_FirstCorner+j].m_iVertex];
+            const auto &v = data->m_pVertices[data->m_pCorners[cell.m_FirstCorner + j].m_iVertex];
             float dx = v.m_kPos[0] - origin[0], dz = v.m_kPos[1] - origin[2];
-            ImVec2 pt((dx*right[0]+dz*right[2])*scale/rr + ox, -(dx*forward[0]+dz*forward[2])*scale/fr + oy);
+            ImVec2 pt((dx * right[0] + dz * right[2]) * scale / rr + ox, -(dx * forward[0] + dz * forward[2]) * scale / fr + oy);
             points[j] = ImVec2(cx + pt.x, cy + pt.y);
-            minX = SDL_min(minX,pt.x); maxX = SDL_max(maxX,pt.x);
-            minY = SDL_min(minY,pt.y); maxY = SDL_max(maxY,pt.y);
-            lowest = SDL_min(lowest,v.m_fHeight); highest = SDL_max(highest,v.m_fHeight);
+            minX = SDL_min(minX, pt.x);
+            maxX = SDL_max(maxX, pt.x);
+            minY = SDL_min(minY, pt.y);
+            maxY = SDL_max(maxY, pt.y);
+            lowest = SDL_min(lowest, v.m_fHeight);
+            highest = SDL_max(highest, v.m_fHeight);
         }
         if (minX >= radius || maxX <= -radius || minY >= radius || maxY <= -radius ||
-            origin[1] < lowest-150 || origin[1] > highest+150)
+            origin[1] < lowest - 150 || origin[1] > highest + 150)
             continue;
         AddRadarCell(plan, points, cell.m_Corners, disc);
     }

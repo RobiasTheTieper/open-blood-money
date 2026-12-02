@@ -1318,7 +1318,8 @@ void ZOldViewSDL::DrawStrips(const ZSortEntry *pEntry)
         if (pSubMesh->lFlags & PRIMDECODE_HIDDEN || !pSubMesh->lNrIndices)
             continue;
         if (DrawListAddMesh(DrawList(), &State, pTexture, lSampler, lUniforms, lFixAlpha, pVertexBuffer, pMesh->pIndexBuffer, true,
-                pSubMesh->lFirstIndex, pSubMesh->lNrIndices, pSubMesh->lFirstVertex) && !pGeomViewEntry->IsLocal())
+                pSubMesh->lFirstIndex, pSubMesh->lNrIndices, pSubMesh->lFirstVertex) &&
+            !pGeomViewEntry->IsLocal())
             HighlightRecordMesh(DrawList(), pGeomDraw->m_pBaseGeom, Vertex.ObjectToClip, pSubMesh->lFirstIndex, pSubMesh->lNrIndices,
                 pSubMesh->lFirstVertex, pCamera->m_RootToClip, pVertexBuffer, pMesh->pIndexBuffer);
     }

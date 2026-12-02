@@ -540,7 +540,10 @@ static void ComputeLayout()
             // The left column holds the contextual action and drop; pick up sits
             // beside the aim button. Holding Square (the holster button or a long
             // press on the weapon panel) opens the inventory, so it has no button.
-            struct Anchor { ETouchButtonIdSDL id; float x, y; };
+            struct Anchor {
+                ETouchButtonIdSDL id;
+                float x, y;
+            };
             static const Anchor anchors[] = {
                 { TOUCH_BTN_PAUSE, .127f, .026f }, { TOUCH_BTN_BRIEFING, .257f, .026f },
                 { TOUCH_BTN_MAP, -.229f, .211f }, { TOUCH_BTN_CAMERA, -.433f, .418f },
@@ -1428,9 +1431,7 @@ bool TouchControlsCoreFingerDown(SDL_FingerID FingerId, float fX, float fY, uint
                 const float fMaxX = SDL_max(fMinX, s_Touch.Viewport.fWidth * 0.42f);
                 const float fMinY = fTopExclude + fR * 0.65f;
                 const float fMaxY = SDL_max(fMinY, s_Touch.Viewport.fHeight - SDL_max(s_Touch.Viewport.fSafeBottom, 10.0f * u) - fR * 0.65f);
-                s_Touch.Stick.fOriginX = Settings().bTouchLeftHanded ?
-                    Clampf(fX, s_Touch.Viewport.fWidth - fMaxX, s_Touch.Viewport.fWidth - SDL_max(s_Touch.Viewport.fSafeRight, 10.0f * u) - fR * 0.65f) :
-                    Clampf(fX, fMinX, fMaxX);
+                s_Touch.Stick.fOriginX = Settings().bTouchLeftHanded ? Clampf(fX, s_Touch.Viewport.fWidth - fMaxX, s_Touch.Viewport.fWidth - SDL_max(s_Touch.Viewport.fSafeRight, 10.0f * u) - fR * 0.65f) : Clampf(fX, fMinX, fMaxX);
                 s_Touch.Stick.fOriginY = Clampf(fY, fMinY, fMaxY);
             } else {
                 s_Touch.Stick.fOriginX = s_Touch.Stick.fHomeX;

@@ -2722,7 +2722,8 @@ static void DrawFilesTab()
     char folderLabel[SETTINGS_PATH_MAX];
     IosSaveFolderLabel(S.szSaveDirectory, folderLabel, sizeof(folderLabel));
     if (ActionRow("Shared save folder", "Choose the same folder in iCloud Drive on each device. Existing local profiles stay in place.",
-            folderLabel) && !s_Launcher.dialogOpen) {
+            folderLabel) &&
+        !s_Launcher.dialogOpen) {
         s_Launcher.dialogOpen = true;
         s_Launcher.lDialogTarget = DIALOG_SAVE_FOLDER;
         ShowIosSaveFolder(s_Launcher.pWindow, DialogDone);
@@ -2734,8 +2735,8 @@ static void DrawFilesTab()
         }
     } else
 #endif
-    if (TextRow("Save directory", "Profiles and saved games use this directory. Paths can be absolute or relative to the default user directory. Leave blank for the default.",
-            S.szSaveDirectory, SETTINGS_PATH_MAX - 1, szEdited, sizeof(szEdited))) {
+        if (TextRow("Save directory", "Profiles and saved games use this directory. Paths can be absolute or relative to the default user directory. Leave blank for the default.",
+                S.szSaveDirectory, SETTINGS_PATH_MAX - 1, szEdited, sizeof(szEdited))) {
         char szDirectory[USER_FILE_MAX_PATH];
         if (UserResolveDirectory(szEdited, szDirectory) && SDL_CreateDirectory(szDirectory)) {
             char szPrevious[SETTINGS_PATH_MAX];

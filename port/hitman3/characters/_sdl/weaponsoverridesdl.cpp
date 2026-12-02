@@ -65,7 +65,8 @@ void ZHM3WeaponsControl::WeaponRoundFire(ZHM3ItemWeapon *pWeapon)
 }
 
 // 0x003686f8: ZHM3WeaponsControl::CheckReloadWeapon (596 bytes)
-void ZHM3WeaponsControl::CheckReloadWeapon(ZItemWeapon *pWeapon, bool bForce) {
+void ZHM3WeaponsControl::CheckReloadWeapon(ZItemWeapon *pWeapon, bool bForce)
+{
     if (!pWeapon) {
         ZItem *pItem = m_pHitman->GetRHandItem();
         if (!IsGeomType<ZItemWeapon>(pItem)) {
@@ -95,7 +96,8 @@ void ZHM3WeaponsControl::CheckReloadWeapon(ZItemWeapon *pWeapon, bool bForce) {
 }
 
 // 0x00322a74: ZHitman3::IsAutoAimEnabled (40 bytes)
-bool ZHitman3::IsAutoAimEnabled() const {
+bool ZHitman3::IsAutoAimEnabled() const
+{
     if (BuiltinModOption("openblood.aim_slowdown", "enabled")) {
         const SModSettingDef *mode = ModManagerFindSetting("openblood.aim_slowdown", "mode");
         if (!mode || mode->lValueChoice != 1)
