@@ -130,3 +130,11 @@ bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfSca
     *pfScaleY = fScaleY;
     return true;
 }
+
+bool PortPcMenuScale(float *pfScaleX, float *pfScaleY)
+{
+    if (!g_pGameData || !g_pGameData->GetMenuElements())
+        return false;
+    ZXMLGUISystem *pMenus = g_pGameData->GetMenuElements()->GetXMLGUISystem();
+    return pMenus && PortPcMenuCameraScale(pMenus->*OBM_PRIVATE(XmlGuiMenuCam), pfScaleX, pfScaleY);
+}

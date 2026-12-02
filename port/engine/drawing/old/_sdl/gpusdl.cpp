@@ -109,8 +109,17 @@ bool GpuHudArea(float *pfLeft, float *pfWidth, float *pfPixelsW, float *pfPixels
 {
     int iWindowWidth = 0;
     int iWindowHeight = 0;
-    if (s_pViewWindow)
-        SDL_GetWindowSizeInPixels(s_pViewWindow, &iWindowWidth, &iWindowHeight);
+    // The PC sizes its HUD, menus and credits in pixels of the resolution it
+    // runs at. A high-density window (a Retina display, display scaling) has
+    // more pixels than its size: counted in pixels, a 2560 x 1440 window on a
+    // display of twice the density drew them at half the PC's size at
+    // 2560 x 1440. They are measured in the window's size.
+    float fDensity = 1.0f;
+    if (s_pViewWindow && SDL_GetWindowSizeInPixels(s_pViewWindow, &iWindowWidth, &iWindowHeight) && iWindowWidth > 0 && iWindowHeight > 0) {
+        fDensity = SDL_GetWindowPixelDensity(s_pViewWindow);
+        if (!(fDensity > 0.0f))
+            fDensity = 1.0f;
+    }
     if (iWindowWidth <= 0 || iWindowHeight <= 0) {
         // Offscreen: the window the settings ask for.
         iWindowWidth = Settings().lWindowWidth;
@@ -125,8 +134,8 @@ bool GpuHudArea(float *pfLeft, float *pfWidth, float *pfPixelsW, float *pfPixels
     const float fEdge = PortHudEdgeShift();
     *pfLeft = -fEdge;
     *pfWidth = static_cast<float>(GPU_TARGET_WIDTH) + 2.0f * fEdge;
-    *pfPixelsW = SDL_floorf(Rect[2] * *pfWidth / s_View.fWidth + 0.5f);
-    *pfPixelsH = Rect[3];
+    *pfPixelsW = SDL_floorf(Rect[2] / fDensity * *pfWidth / s_View.fWidth + 0.5f);
+    *pfPixelsH = SDL_floorf(Rect[3] / fDensity + 0.5f);
     return true;
 }
 

@@ -45,24 +45,40 @@ static const float PC_CREDITS_Y = 155.0f;
 // GetTextGroup's shadow sits one unit right of and below the text.
 static const float CREDITS_SHADOW_OFFSET = 1.0f;
 
-// Logical pixels per window pixel across and down, and where the PC's credits
-// element is in logical pixels. False without the setting or a window.
-static bool PcCreditsLayout(float *pfScaleX, float *pfScaleY, float *pfX, float *pfY)
+// The credit lines' scale (logical pixels per window pixel across and down),
+// the logical position of window pixel 0 (fX, fY) as x fScaleX + fAddX and
+// y fScaleY + fAddY, and where the PC's credits element is in window pixels from
+// the 4:3 picture's top left. False without the setting or a window.
+static bool PcCreditsLayout(float *pfScaleX, float *pfScaleY, float *pfAddX, float *pfAddY, float *pfX, float *pfY)
 {
     if (!PortPcHudSize())
         return false;
     float fLeft, fWidth, fPixelsW, fPixelsH;
     if (!GpuHudArea(&fLeft, &fWidth, &fPixelsW, &fPixelsH))
         return false;
-    *pfScaleX = fWidth / fPixelsW;
-    *pfScaleY = static_cast<float>(GPU_TARGET_HEIGHT) / fPixelsH;
+    const float fPcScaleX = fWidth / fPixelsW;
+    const float fPcScaleY = static_cast<float>(GPU_TARGET_HEIGHT) / fPixelsH;
     // The PC centres the window in its picture; logical 0 is the 4:3 picture's
     // left edge. Whole pixels, as the PC's window position is.
-    float fPictureW = static_cast<float>(GPU_TARGET_WIDTH) / *pfScaleX;
+    float fPictureW = static_cast<float>(GPU_TARGET_WIDTH) / fPcScaleX;
     float fWindowLeft = SDL_floorf((fPictureW - PC_CREDITS_WINDOW_WIDTH) * 0.5f);
     float fWindowTop = SDL_floorf((fPixelsH - PC_CREDITS_WINDOW_HEIGHT) * 0.5f);
     *pfX = fWindowLeft + PC_CREDITS_X;
     *pfY = fWindowTop + PC_CREDITS_Y;
+    // The menus' camera may already draw the credits window at the PC's size
+    // (PortPcMenuCameraScale: a menu unit to a window pixel, about the
+    // picture's centre). Scaled again here, the credits came out at that
+    // scale squared: a third of the PC's size in a 1440-pixel-high window.
+    float fMenuX = 1.0f;
+    float fMenuY = 1.0f;
+    if (!PortPcMenuScale(&fMenuX, &fMenuY) || !(fMenuX > 0.0f) || !(fMenuY > 0.0f))
+        fMenuX = fMenuY = 1.0f;
+    const float fCentreX = static_cast<float>(GPU_TARGET_WIDTH) * 0.5f;
+    const float fCentreY = static_cast<float>(GPU_TARGET_HEIGHT) * 0.5f;
+    *pfScaleX = fPcScaleX / fMenuX;
+    *pfScaleY = fPcScaleY / fMenuY;
+    *pfAddX = fCentreX * (1.0f - 1.0f / fMenuX);
+    *pfAddY = fCentreY * (1.0f - 1.0f / fMenuY);
     return true;
 }
 
@@ -98,9 +114,11 @@ void ZTextCredits::Update(bool bPushed)
     // Port: the PC's size (pc_hud_size): the lines in window pixels.
     float fPcScaleX = 1.0f;
     float fPcScaleY = 1.0f;
+    float fPcAddX = 0.0f;
+    float fPcAddY = 0.0f;
     float fPcX = 0.0f;
     float fPcY = 0.0f;
-    const bool bPcSize = PcCreditsLayout(&fPcScaleX, &fPcScaleY, &fPcX, &fPcY);
+    const bool bPcSize = PcCreditsLayout(&fPcScaleX, &fPcScaleY, &fPcAddX, &fPcAddY, &fPcX, &fPcY);
     m_fTime += g_pSysInterface->m_fActualTimeDelta / g_pSysInterface->Get_TimeMultiplier();
     fTime = bPushed ? 0.0f : m_fTime;
     if (m_fTime < 0.0f && !m_bScrollForward) {
@@ -157,7 +175,7 @@ void ZTextCredits::Update(bool bPushed)
             // height and the line space, in texels, which are its pixels).
             int iPosX = static_cast<int>(fPcX - vSize[0] / fPcScaleX);
             int iPosY = static_cast<int>(fPcY + (static_cast<float>(i) + fPartM1) * static_cast<float>(m_iLineDistance));
-            m_pTextGroups[i]->SetPos(static_cast<float>(iPosX) * fPcScaleX, static_cast<float>(iPosY) * fPcScaleY, 0.0f);
+            m_pTextGroups[i]->SetPos(static_cast<float>(iPosX) * fPcScaleX + fPcAddX, static_cast<float>(iPosY) * fPcScaleY + fPcAddY, 0.0f);
             continue;
         }
         int iPosX = static_cast<int>(m_v2TextStartPos[0] - vSize[0]);

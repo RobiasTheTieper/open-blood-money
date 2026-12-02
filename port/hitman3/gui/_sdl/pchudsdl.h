@@ -37,5 +37,9 @@ bool PortPcHudCameraScale(const ZCAMERA *pCamera, float *pfLeft, float *pfScaleX
 // centred in the picture instead of stretched across the whole window.
 // Skipped for menus with 3D weapon viewports (Inventory, PreMiss).
 bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfScaleY);
+// The scale PortPcMenuCameraScale gives the menus' camera (MenuCam) now, for a
+// menu element that places itself in window pixels (the credits). False while
+// the menus are drawn at the game's size.
+bool PortPcMenuScale(float *pfScaleX, float *pfScaleY);
 
 #endif
