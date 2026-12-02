@@ -14,6 +14,7 @@
 #include "engine/drawing/old/_sdl/rendersdl.h"
 #include "engine/system/_sdl/clisdl.h"
 #include "engine/system/_sdl/crashsdl.h"
+#include "engine/debug/_sdl/profilersdl.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/cconfiguration.h"
 #include "engine/system/poolallocator.h"
@@ -278,6 +279,7 @@ int main(int argc, char **argv)
     if (Cli.bListConfig || Cli.bListMissions || Cli.bListMods || Cli.bListProfiles || Cli.bNoRun)
         SDL_SetLogPriorities(SDL_LOG_PRIORITY_ERROR);
     UserLogRootOnce();
+    ProfilerStart();
     if (!SDL_getenv("ASAN_OPTIONS"))
         CrashHandlerSetReportPath();
     if (Cli.bResetConfig)

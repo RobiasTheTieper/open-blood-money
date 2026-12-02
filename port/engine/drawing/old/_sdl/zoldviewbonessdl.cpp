@@ -23,6 +23,9 @@
 #include "engine/drawing/old/_sdl/pcmaterialsdl.h"
 #include "engine/system/_sdl/pcdata/pcmaterialfx.h"
 #include "engine/drawing/old/_sdl/staticprojectionsdl.h"
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 
 enum {
     BONE_PRIM_TYPE_STATIC_STRIPS = 0,
@@ -97,6 +100,9 @@ struct SBoneDrawSDL {
     // mesh's normals: a mesh lit per vertex writes them into a second copy
     // of its vertices (the per-pixel lighting's encoding).
     bool bNormalCopy;
+    // A crowd instance (DrawBoneArrays): its skinned positions and normals
+    // may come from the frame's skin cache (BoneSkinCacheFind).
+    bool bShareSkin;
 };
 
 static bool BoneDebugColors()
@@ -296,10 +302,219 @@ static void LightStaticVertex(uint8 *pColor, const float *pNormal, const uint8 *
 
 static void EncodeNormal(uint8 *pColor, const float *pNormal)
 {
-    float fLength = SDL_sqrtf(pNormal[0] * pNormal[0] + pNormal[1] * pNormal[1] + pNormal[2] * pNormal[2]);
+    // __builtin_sqrtf: the same correctly rounded square root as SDL_sqrtf,
+    // inline rather than a call into SDL for every vertex.
+    float fLength = __builtin_sqrtf(pNormal[0] * pNormal[0] + pNormal[1] * pNormal[1] + pNormal[2] * pNormal[2]);
     float fScale = fLength > 0.0f ? 127.5f / fLength : 0.0f;
     for (uint32 c = 0; c != 3; c++)
         pColor[c] = static_cast<uint8>(SDL_clamp(pNormal[c] * fScale + 127.5f, 0.0f, 255.0f));
+}
+
+// The crowd's skin cache. A crowd (ZHFlow) draws each of its people as an
+// instance of a bone array, and the instances share a few dozen animation
+// poses: in M06's hotel lobby the street's 250 people, 36,000 vertices a
+// frame, were 72 mesh and pose pairs, 9,500 vertices. A mesh skinned with a
+// pose gives the same object-space positions and normals for every instance
+// (each instance places them with its own ObjectToClip), so they are skinned
+// once a frame and kept here; only the lighting, which depends on the
+// instance's lights and facing, is done per instance. The entries live until
+// the draw list is reset, which every frame begins with, so a pose buffer the
+// game rewrites between frames is skinned again.
+struct SBoneSkinCacheEntry {
+    const SSkinMeshSDL *pMesh;
+    const float *pBones;
+    uint32 lNrBones;
+    // Into s_BoneSkinCache.pData: the vertices without their colour, then the
+    // normals' x, y and z, each lNormalStride floats.
+    size_t lVertices;
+    size_t lNormals;
+    uint32 lNormalStride;
+};
+
+enum {
+    BONE_SKIN_CACHE_ENTRIES = 256
+};
+
+static struct {
+    uint32 lGeneration;
+    bool bValid;
+    uint32 lNrEntries;
+    SBoneSkinCacheEntry aEntries[BONE_SKIN_CACHE_ENTRIES];
+    uint8 *pData;
+    size_t lSize;
+    size_t lUsed;
+} s_BoneSkinCache;
+
+static const SBoneSkinCacheEntry *BoneSkinCacheFind(const SDrawListSDL *pList, const SBoneDrawSDL *pDraw)
+{
+    if (!s_BoneSkinCache.bValid || s_BoneSkinCache.lGeneration != pList->lGeneration) {
+        s_BoneSkinCache.bValid = true;
+        s_BoneSkinCache.lGeneration = pList->lGeneration;
+        s_BoneSkinCache.lNrEntries = 0;
+        s_BoneSkinCache.lUsed = 0;
+    }
+    for (uint32 i = 0; i != s_BoneSkinCache.lNrEntries; i++) {
+        const SBoneSkinCacheEntry *pEntry = &s_BoneSkinCache.aEntries[i];
+        if (pEntry->pMesh == pDraw->pMesh && pEntry->pBones == pDraw->pBones && pEntry->lNrBones == pDraw->lNrBones)
+            return pEntry;
+    }
+    if (s_BoneSkinCache.lNrEntries == BONE_SKIN_CACHE_ENTRIES)
+        return 0;
+    const uint32 lNrVertices = pDraw->pMesh->SubMesh.lNrVertices;
+    const uint32 lNormalStride = (lNrVertices + 3) & ~3u;
+    const size_t lVertexBytes = (lNrVertices * sizeof(SDrawVertexSDL) + 15) & ~static_cast<size_t>(15);
+    const size_t lBytes = lVertexBytes + 3 * lNormalStride * sizeof(float);
+    if (s_BoneSkinCache.lUsed + lBytes > s_BoneSkinCache.lSize) {
+        // Entries hold offsets, so the buffer can move.
+        size_t lSize = s_BoneSkinCache.lSize ? s_BoneSkinCache.lSize : 256 * 1024;
+        while (s_BoneSkinCache.lUsed + lBytes > lSize)
+            lSize *= 2;
+        uint8 *pData = static_cast<uint8 *>(SDL_realloc(s_BoneSkinCache.pData, lSize));
+        if (!pData)
+            return 0;
+        s_BoneSkinCache.pData = pData;
+        s_BoneSkinCache.lSize = lSize;
+    }
+    SBoneSkinCacheEntry *pEntry = &s_BoneSkinCache.aEntries[s_BoneSkinCache.lNrEntries++];
+    pEntry->pMesh = pDraw->pMesh;
+    pEntry->pBones = pDraw->pBones;
+    pEntry->lNrBones = pDraw->lNrBones;
+    pEntry->lVertices = s_BoneSkinCache.lUsed;
+    pEntry->lNormals = s_BoneSkinCache.lUsed + lVertexBytes;
+    pEntry->lNormalStride = lNormalStride;
+    s_BoneSkinCache.lUsed += lBytes;
+    SDrawVertexSDL *pVertices = reinterpret_cast<SDrawVertexSDL *>(s_BoneSkinCache.pData + pEntry->lVertices);
+    float *pNormals = reinterpret_cast<float *>(s_BoneSkinCache.pData + pEntry->lNormals);
+    const SPrimDecodeVertex *pSource = pDraw->pMesh->pVertices;
+    for (uint32 v = 0; v != lNrVertices; v++) {
+        float vNormal[3];
+        SDrawVertexSDL *pVertex = &pVertices[v];
+        SkinVertex(pVertex->Position, vNormal, &pSource[v], pDraw->pBones, pDraw->lNrBones);
+        pVertex->Position[3] = 1.0f;
+        pVertex->UV[0] = pSource[v].vUV[0];
+        pVertex->UV[1] = pSource[v].vUV[1];
+        SDL_memset(pVertex->Color, 0, sizeof(pVertex->Color));
+        pNormals[v] = vNormal[0];
+        pNormals[lNormalStride + v] = vNormal[1];
+        pNormals[2 * lNormalStride + v] = vNormal[2];
+    }
+    return pEntry;
+}
+
+// LightVertex for a run of vertices whose normals are in three arrays (x, y
+// and z), writing each vertex's colour. With SSE2 four vertices are lit at a
+// time with LightVertex's operations in its order (no fused multiply-adds;
+// maxps, minps and cvttps2dq are the scalar code's comparisons and
+// conversion lane by lane), so the colours are the same to the bit.
+static void LightVerticesFromNormals(SDrawVertexSDL *pVertices, const float *pNx, const float *pNy, const float *pNz, uint32 lNrVertices,
+    const SBoneLightingSDL *pLighting)
+{
+    uint32 v = 0;
+#if defined(__SSE2__)
+    const __m128 Zero = _mm_setzero_ps();
+    const __m128 ColorMax = _mm_set1_ps(BONE_COLOR_MAX);
+    __m128 Directions[BONE_DIRECT_LIGHT_COUNT][3];
+    __m128 Colors[BONE_DIRECT_LIGHT_COUNT][3];
+    __m128 Ambient[3];
+    for (uint32 k = 0; k != BONE_DIRECT_LIGHT_COUNT; k++) {
+        for (uint32 c = 0; c != 3; c++) {
+            Directions[k][c] = _mm_set1_ps(pLighting->Directions[k][c]);
+            Colors[k][c] = _mm_set1_ps(pLighting->Colors[k][c]);
+        }
+    }
+    for (uint32 c = 0; c != 3; c++)
+        Ambient[c] = _mm_set1_ps(pLighting->Ambient[c]);
+    const __m128i Alpha = _mm_set1_epi32(static_cast<int32>(static_cast<uint32>(pLighting->lAlpha) << 24));
+    for (; v + 4 <= lNrVertices; v += 4) {
+        const __m128 nx = _mm_loadu_ps(pNx + v);
+        const __m128 ny = _mm_loadu_ps(pNy + v);
+        const __m128 nz = _mm_loadu_ps(pNz + v);
+        __m128 Dots[BONE_DIRECT_LIGHT_COUNT];
+        for (uint32 k = 0; k != BONE_DIRECT_LIGHT_COUNT; k++) {
+            const __m128 Dot = _mm_add_ps(_mm_add_ps(_mm_mul_ps(Directions[k][0], nx), _mm_mul_ps(Directions[k][1], ny)), _mm_mul_ps(Directions[k][2], nz));
+            Dots[k] = _mm_max_ps(Dot, Zero);
+        }
+        __m128i Channels[3];
+        for (uint32 c = 0; c != 3; c++) {
+            __m128 Color = Ambient[c];
+            for (uint32 k = 0; k != BONE_DIRECT_LIGHT_COUNT; k++)
+                Color = _mm_add_ps(Color, _mm_mul_ps(Colors[k][c], Dots[k]));
+            // fColor < max ? fColor : max, then fColor > 0 ? (int)fColor : 0.
+            Color = _mm_max_ps(_mm_min_ps(Color, ColorMax), Zero);
+            Channels[c] = _mm_cvttps_epi32(Color);
+        }
+        // The colour bytes red, green, blue and alpha, lowest first.
+        __m128i Packed = _mm_or_si128(Alpha, Channels[0]);
+        Packed = _mm_or_si128(Packed, _mm_slli_epi32(Channels[1], 8));
+        Packed = _mm_or_si128(Packed, _mm_slli_epi32(Channels[2], 16));
+        uint32 alColors[4];
+        _mm_storeu_si128(reinterpret_cast<__m128i *>(alColors), Packed);
+        for (uint32 i = 0; i != 4; i++)
+            SDL_memcpy(pVertices[v + i].Color, &alColors[i], sizeof(alColors[i]));
+    }
+#endif
+    for (; v != lNrVertices; v++) {
+        const float vNormal[3] = { pNx[v], pNy[v], pNz[v] };
+        LightVertex(pVertices[v].Color, vNormal, pLighting);
+    }
+}
+
+// A crowd instance from the skin cache: the cached vertices, then the
+// instance's colours.
+static void EmitSharedSkin(SDrawVertexSDL *pVertices, const SBoneSkinCacheEntry *pEntry, const SBoneDrawSDL *pDraw)
+{
+    const uint32 lNrVertices = pDraw->pMesh->SubMesh.lNrVertices;
+    SDL_memcpy(pVertices, s_BoneSkinCache.pData + pEntry->lVertices, lNrVertices * sizeof(SDrawVertexSDL));
+    const float *pNx = reinterpret_cast<const float *>(s_BoneSkinCache.pData + pEntry->lNormals);
+    const float *pNy = pNx + pEntry->lNormalStride;
+    const float *pNz = pNy + pEntry->lNormalStride;
+    if (!pDraw->bPixelLit) {
+        LightVerticesFromNormals(pVertices, pNx, pNy, pNz, lNrVertices, &pDraw->Lighting);
+        return;
+    }
+    for (uint32 v = 0; v != lNrVertices; v++) {
+        const float vNormal[3] = { pNx[v], pNy[v], pNz[v] };
+        EncodeNormal(pVertices[v].Color, vNormal);
+        pVertices[v].Color[3] = pDraw->Lighting.lAlpha;
+    }
+}
+
+// OPENBLOOD_CHECK_SKIN_CACHE=1: skin and light every instance the cache drew
+// the uncached way as well and compare the vertices bit for bit, logging the
+// totals at every power of two and every 100,000 instances, and every instance
+// that differs.
+static void BoneSkinCacheCheck(const SDrawVertexSDL *pVertices, const SBoneDrawSDL *pDraw)
+{
+    static const bool s_bCheck = SDL_getenv("OPENBLOOD_CHECK_SKIN_CACHE") != 0;
+    if (!s_bCheck)
+        return;
+    static uint32 s_lInstances, s_lVertices, s_lDifferent, s_lPixelLit;
+    const SPrimDecodeVertex *pSource = pDraw->pMesh->pVertices;
+    uint32 lDifferent = 0;
+    for (uint32 v = 0; v != pDraw->pMesh->SubMesh.lNrVertices; v++) {
+        SDrawVertexSDL Vertex;
+        float vNormal[3];
+        SkinVertex(Vertex.Position, vNormal, &pSource[v], pDraw->pBones, pDraw->lNrBones);
+        Vertex.Position[3] = 1.0f;
+        Vertex.UV[0] = pSource[v].vUV[0];
+        Vertex.UV[1] = pSource[v].vUV[1];
+        if (pDraw->bPixelLit) {
+            EncodeNormal(Vertex.Color, vNormal);
+            Vertex.Color[3] = pDraw->Lighting.lAlpha;
+        } else {
+            LightVertex(Vertex.Color, vNormal, &pDraw->Lighting);
+        }
+        if (SDL_memcmp(&Vertex, &pVertices[v], sizeof(Vertex)) != 0)
+            lDifferent++;
+    }
+    s_lInstances++;
+    s_lPixelLit += pDraw->bPixelLit ? 1 : 0;
+    s_lVertices += pDraw->pMesh->SubMesh.lNrVertices;
+    s_lDifferent += lDifferent;
+    if (lDifferent)
+        SDL_Log("skin cache: %u of %u vertices differ (pixel lit %d)", lDifferent, pDraw->pMesh->SubMesh.lNrVertices, pDraw->bPixelLit ? 1 : 0);
+    if (s_lInstances % 100000 == 0 || !(s_lInstances & (s_lInstances - 1)))
+        SDL_Log("skin cache: %u instances (%u lit per pixel), %u vertices checked, %u differ", s_lInstances, s_lPixelLit, s_lVertices, s_lDifferent);
 }
 
 // Returns the first vertex whose colour holds the normal (the mesh's own when
@@ -321,6 +536,17 @@ static uint32 EmitSkinnedMesh(SDrawListSDL *pList, const SBoneDrawSDL *pDraw)
         pCopy = DrawListReserveVertices(pList, pSubMesh->lNrVertices, &lNormals);
         if (!pCopy)
             lNormals = BONE_NO_NORMALS;
+    }
+    const uint16 *pSourceIndices = pDraw->pMesh->pIndices;
+    if (pDraw->bShareSkin && !pCopy && !pDraw->pRigidBone && !pDraw->bDebugColor && !pDraw->Lighting.pPretty) {
+        const SBoneSkinCacheEntry *pShared = BoneSkinCacheFind(pList, pDraw);
+        if (pShared) {
+            EmitSharedSkin(pVertices, pShared, pDraw);
+            for (uint32 i = 0; i != pSubMesh->lNrIndices; i++)
+                pIndices[i] = pSourceIndices[i];
+            BoneSkinCacheCheck(pVertices, pDraw);
+            return lNormals;
+        }
     }
     const SPrimDecodeVertex *pSource = pDraw->pMesh->pVertices;
     for (uint32 v = 0; v != pSubMesh->lNrVertices; v++) {
@@ -353,7 +579,6 @@ static uint32 EmitSkinnedMesh(SDrawListSDL *pList, const SBoneDrawSDL *pDraw)
             LightVertex(pVertex->Color, vNormal, &pDraw->Lighting);
         }
     }
-    const uint16 *pSourceIndices = pDraw->pMesh->pIndices;
     for (uint32 i = 0; i != pSubMesh->lNrIndices; i++)
         pIndices[i] = pSourceIndices[i];
     return lNormals;
@@ -427,6 +652,7 @@ static bool BoneDrawSetup(SBoneDrawSDL *pDraw, SDrawListSDL *pList, const ZSortE
     pDraw->bPixelLit = false;
     pDraw->lNrExtraTextures = 0;
     pDraw->bNormalCopy = false;
+    pDraw->bShareSkin = false;
     return true;
 }
 
@@ -715,6 +941,7 @@ void ZOldViewSDL::DrawBoneArrays(const ZSortEntry *pEntry)
         BoneLighting(&Draw.Lighting, pInstance->pLightInfo, &pInstance->ObjectToWorldMatrix, pPrim->lDiffuseColor);
         BoneUsePixelLighting(&Draw, DrawList());
         BoneUsePcMaterial(&Draw, DrawList(), pMesh, &pInstance->ObjectToWorldMatrix, pCamera);
+        Draw.bShareSkin = true;
         EmitSkinnedMesh(DrawList(), &Draw);
     }
 }

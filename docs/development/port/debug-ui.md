@@ -50,6 +50,56 @@ logged as a `perf: hitch` line with the same parts. With
 (`ZScheduledUpdate::m_lMaxCyclesToRun`) is counted in clock reads, so `update`
 is lower than in real time; compare runs in the same mode.
 
+## Profiling
+
+`OPENBLOOD_DETERMINISTIC=1` with `--frames N` also makes the best benchmark:
+every run plays the same frames (the same draw calls and vertices in each
+`perf:` line), and the frame limiter does not wait, so the `perf:` lines are
+the frame's whole cost. In real time the scripts' scheduler
+(`ZScheduledUpdate::ScheduleEvents`) runs scripts until its time budget is
+spent, so its share of `update` changes little when the rest gets faster.
+
+On Windows, `OPENBLOOD_PROFILE=FILE` samples the main thread's call stack
+(`port/engine/debug/_sdl/profilersdl.cpp`): it starts after
+`OPENBLOOD_PROFILE_DELAY` seconds (20 by default, to skip loading), samples
+for `OPENBLOOD_PROFILE_SECONDS` (30) at up to `OPENBLOOD_PROFILE_HZ` (1000)
+samples a second, and writes `FILE` while the game runs on, logging
+`profiler:` lines. Run it long enough to finish, as the samples are lost if
+the game quits first. `tools/port/profile_report.py` folds the file into self
+and inclusive time, a function's callers or callees, or its own samples by
+source line; it names the executable's functions with `llvm-symbolizer`, from
+the profiled `openbloodmoney.exe` and the `openbloodmoney.pdb` beside it:
+
+```
+OPENBLOOD_DETERMINISTIC=1 OPENBLOOD_PERF_LOG=500 OPENBLOOD_PROFILE=prof.txt \
+  OPENBLOOD_PROFILE_DELAY=12 OPENBLOOD_PROFILE_SECONDS=12 \
+  openbloodmoney.exe --pc-install "C:/.../Hitman Blood Money" --mission M06 --play --no-movies --frames 40000
+python3 tools/port/profile_report.py prof.txt --exe openbloodmoney.exe
+python3 tools/port/profile_report.py prof.txt --exe openbloodmoney.exe --callees EmitSkinnedMesh
+python3 tools/port/profile_report.py prof.txt --exe openbloodmoney.exe --lines LightVertex
+```
+
+Measured this way on 2 December 2026 (Ryzen 7 9700X, RTX 3070, 1920 x 1080,
+M06's hotel lobby, 15,000 frames) the main thread's frame went from 1.66 to
+1.28 ms (from 2.40 to 2.10 ms in real time at 240 fps):
+
+- Most of the skinning was the street's crowd, which the lobby's walls hide
+  but the crowd's map-cell culling keeps: about 250 people and 36,000 of the
+  frame's 45,000 vertices, skinned and lit on the CPU. The people share about
+  70 mesh and pose pairs, so `DrawBoneArrays` skins each pair once a frame and
+  lights each person from the cached normals, four vertices at a time with
+  SSE2. `OPENBLOOD_CHECK_SKIN_CACHE=1` found no vertex that differs from the
+  uncached path in 180 million (per-vertex, per-pixel and PC-material
+  lighting), and frames captured from both builds are the same to the byte.
+  Skinning fell from 41% to 25% of the frame.
+- The UCRT's `_stricmp`, which MinGW's `strcasecmp` is, compares through the
+  locale once any `setlocale` call has been made, and the game makes them (the
+  menus' `setlocale(0, "danish")`); every case-insensitive name lookup then
+  went through `towlower_l`, among them a configuration read each frame
+  (`ZHapticsBase::HapticsEnabled`, `VibrationMode`). The Windows build defines
+  its own ASCII `strcasecmp` and `strncasecmp`
+  (`port/engine/system/_sdl/strcasecmpsdl.cpp`): 3.5% of the frame.
+
 ## Scenarios
 
 - **Scene**: the list is read from `SCENES` on the mounted disc (ISO 9660 or an
@@ -160,6 +210,8 @@ timings are collected whether or not the window is open.
 | `OPENBLOOD_DEBUG_ITEM_TEST=1` | With tracing on, give one item template every 600 frames from frame 300: the scene's templates in turn, skipping the ones 47 already carries. |
 | `OPENBLOOD_DEBUG_WEAPON_TEST=1` | With tracing on, give the default weapons every 900 frames. |
 | `OPENBLOOD_PERF_LOG=<frames>` | Log the performance numbers averaged over every N frames, and every hitch (Performance, above). |
+| `OPENBLOOD_PROFILE=<file>` | Windows: sample the main thread's stack and write the samples to `<file>` (Profiling, above). |
+| `OPENBLOOD_CHECK_SKIN_CACHE=1` | Skin and light every crowd instance drawn from the skin cache the uncached way too and compare the vertices bit for bit, logging `skin cache:` totals and any instance that differs (`zoldviewbonessdl.cpp`). |
 | `OPENBLOOD_POOL_STATS=1` | Print every pool allocator's current, size and peak bytes at each scene unload and every 300 frames. |
 | `OPENBLOOD_PCANIM_TEST=airrifle` | Without tracing or the overlay: once 47 is in play, list the air rifles in the scene (frame 90 of play), give him the air rifle and its darts (frame 100 of play), put it in his hands (175), empty and reload it (300) and switch to the first-person camera (520), logging `pcanim test:` lines with the reload and first-person animations the game picks and whether the scene's templates have them (`port/engine/debug/_sdl/pcanimtestsdl.cpp`; [pc_animations](enhancements.md#pc-animations)). |
 

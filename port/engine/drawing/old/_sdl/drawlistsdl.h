@@ -280,6 +280,9 @@ struct SDrawListSDL {
     uint8 lColorMaskOverride;
     SDrawOverrideSDL Override;
     bool bKeepColor;
+    // Advances at every DrawListReset: the frame a cache of draw data (the
+    // crowd's skinned vertices, zoldviewbonessdl.cpp) belongs to.
+    uint32 lGeneration;
 };
 
 bool DrawListOpen(SDrawListSDL *pList, SGpuSDL *pGpu);

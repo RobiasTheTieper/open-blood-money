@@ -206,6 +206,7 @@ void DrawListClose(SDrawListSDL *pList)
 
 void DrawListReset(SDrawListSDL *pList)
 {
+    pList->lGeneration++;
     if (pList->pBufferUploads && !pList->pBufferUploads->lNrPending)
         MeshReleaseRetired(pList->pGpu->pDevice, pList->pBufferUploads);
     if (pList->bVertexOverflow) {
