@@ -18,6 +18,8 @@
 #include "engine/system/actions_new.h"
 #include "engine/system/cconfiguration.h"
 #include "engine/zstdlib/zmath.h"
+#include "hitman3/characters/_sdl/lookportsdl.h"
+#include "engine/system/_sdl/portoverride.h"
 
 // As in src/hitman3/characters/zhitman3movementcontrol.cpp.
 static const float STICK_DEAD_ZONE = 0.0001220703125f;
@@ -69,5 +71,44 @@ void ZHitman3ControlMouseStrafe::UpdateTurn()
         GetHM3GameData()->GetHitman()->m_CurrentStatus |= PLAYER_STATUS_TurnRight;
     } else if (vTurn[0] < -STICK_DEAD_ZONE) {
         GetHM3GameData()->GetHitman()->m_CurrentStatus |= PLAYER_STATUS_TurnLeft;
+    }
+}
+
+// CConfiguration's look settings are its friends' alone; these name them for the
+// port as OBM_PRIVATE_MEMBER does a member's.
+#define PORT_CONFIG_STATIC(tag, Type, member) \
+    struct tag { \
+        typedef Type MemberType; \
+        friend MemberType PortPrivate(tag); \
+    }; \
+    template struct PortPrivateMember<tag, &CConfiguration::member>
+PORT_CONFIG_STATIC(ConfigMouseSpeed, float *, m_fMouseSpeed);
+typedef bool PortConfigInvert[4];
+PORT_CONFIG_STATIC(ConfigInvertHorizontal, PortConfigInvert *, m_bInvertHorizontal);
+PORT_CONFIG_STATIC(ConfigInvertVertical, PortConfigInvert *, m_bInvertVertical);
+
+void PortLookSpeed(V2 &vSpeed)
+{
+    const float fSpeed = *OBM_PRIVATE(ConfigMouseSpeed);
+    vSpeed[0] = (*OBM_PRIVATE(ConfigInvertHorizontal))[0] ? -fSpeed : fSpeed;
+    vSpeed[1] = (*OBM_PRIVATE(ConfigInvertVertical))[0] ? -fSpeed : fSpeed;
+}
+
+float PortZoomInputScale()
+{
+    return g_fZoomInputScale > 1.0f || g_fZoomInputScale < 0.1f ? 1.0f : g_fZoomInputScale;
+}
+
+void PortMouseLook(bool bStrafe, V2 &vTurn)
+{
+    V2 vSpeed;
+    PortLookSpeed(vSpeed);
+    vTurn[0] = a_TurnHor.Analog() * vSpeed[0];
+    vTurn[1] = a_TurnVer.Analog() * vSpeed[1] * MOUSE_TURN_SCALE;
+    if (bStrafe) {
+        vTurn[0] *= PortZoomInputScale() * PC_MOUSE_TURN_SCALE_STRAFE_X;
+        vTurn[1] *= PortZoomInputScale();
+    } else {
+        vTurn[0] *= MOUSE_TURN_SCALE;
     }
 }

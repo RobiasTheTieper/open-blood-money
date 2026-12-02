@@ -5,6 +5,14 @@
 #include "engine/system/_sdl/sysinputsdl.h"
 #include "hitman3/gui/_sdl/hudanchorsdl.h"
 #include "engine/zstdlib/zmath.h"
+#include "engine/zstdlib/ccom.h"
+#include "engine/drawing/old/_sdl/renderdllsdl.h"
+#include "engine/drawing/old/_sdl/rendersdl.h"
+#include "engine/drawing/old/_sdl/texturesdl.h"
+#include "engine/pathfinder4/pf4runtime.h"
+#include "engine/system/_sdl/touchcontrolssdl.h"
+#include "hitman3/gui/spritecreator.h"
+#include "hitman3/gui/_sdl/itemsilhouettesdl.h"
 
 SDL_GPUDevice *g_pModLuaGpuDevice;
 
@@ -610,14 +618,269 @@ int LuaMissionShowWarning(lua_State *L)
 
 static int LuaHudSize(lua_State *L)
 {
-    lua_createtable(L, 0, 3);
+    const float fPixels = ImGui::GetIO().DisplayFramebufferScale.y;
+    lua_createtable(L, 0, 6);
     lua_pushnumber(L, g_ModLua.HudPicture.fWidth);
     lua_setfield(L, -2, "w");
     lua_pushnumber(L, g_ModLua.HudPicture.fHeight);
     lua_setfield(L, -2, "h");
     lua_pushnumber(L, g_ModLua.HudPicture.fScale);
     lua_setfield(L, -2, "scale");
+    lua_pushboolean(L, TouchControlsActive());
+    lua_setfield(L, -2, "touch");
+    lua_pushboolean(L, Settings().bTouchLeftHanded);
+    lua_setfield(L, -2, "left_handed");
+    // One screen pixel in HUD units, for snapping shapes to whole pixels.
+    lua_pushnumber(L, fPixels > 0.0f ? 1.0f / fPixels : 1.0f);
+    lua_setfield(L, -2, "pixel");
     return 1;
+}
+
+// obm.hud.weapon_icon(x, y, w, h [, template, alpha]): the right-hand item's
+// HUD sprite, or the named item template's (a holstered weapon's).
+static int LuaHudWeaponIcon(lua_State *L)
+{
+    const float x = ModCheckFinite(L, 1), y = ModCheckFinite(L, 2);
+    const float width = ModCheckFinite(L, 3), height = ModCheckFinite(L, 4);
+    const char *pszTemplate = luaL_optstring(L, 5, 0);
+    const float fAlpha = static_cast<float>(luaL_optnumber(L, 6, 1.0));
+    ZHitman3 *player = HM3Game() ? HM3Game()->GetHitman() : 0;
+    if (!player || (!pszTemplate && !player->GetRHandItem()) || !g_ModLua.bInHudDraw || width <= 0 || height <= 0)
+        return 0;
+    const EHM3ItemType type = pszTemplate ? ZHM3ItemTool::GetHM3Type(pszTemplate) : ZHM3ItemTool::GetHM3Type(player->GetRHandItem());
+    EOSD_SPRITE_ID id = ZHM3ItemTool::GetHM3OSDSpriteID(type);
+    ZOSD *osd = HM3Game()->GetOSD();
+    if (!osd || static_cast<unsigned>(id) >= SI_NUM_OF_SPRITES || id == SI_NOSPRITE)
+        return 0;
+    // CreateSprites uses the scene's sprite creator when present and the
+    // OSD's own registered textures on PC levels without one.
+    ZGEOM *geom = ZGEOM::RefToPtr(CComRead(g_pEngineData->GetSceneCom(), "rSpriteCreator"));
+    uint32 textureId = geom && IsGeomType<ZSpriteCreator>(geom) ?
+        static_cast<ZSpriteCreator *>(geom)->GetSpriteTextureId(id) : osd->GetSpriteTextureId(id);
+    ZRenderDllSDL *renderer = static_cast<ZRenderDllSDL *>(g_pRenderDll);
+    ZTextureBase *atlas = textureId ? renderer->GetTexture(textureId) : nullptr;
+    if (!atlas || !atlas->GetSizeX() || !atlas->GetSizeY())
+        return 0;
+    bool linear;
+    SDL_GPUTexture *texture = TextureForDraw(&renderer->m_pRender->m_DrawList, atlas, &linear);
+    if (texture) {
+        // The PC sprite sheets include transparent registration margins. Fit
+        // the visible silhouette so a short pistol and a long rifle both center.
+        if (texture != g_ModLua.weaponIconTexture) {
+            g_ModLua.weaponIconTexture = texture;
+            g_ModLua.weaponIconUV = {0, 0, 1, 1};
+            STextureImageSDL image;
+            uint8 *pixels = TextureDecodeImage(atlas, &image);
+            if (pixels) {
+                uint32 left = image.lWidth, top = image.lHeight, right = 0, bottom = 0;
+                for (uint32 row = 0; row < image.lHeight; ++row) {
+                    for (uint32 col = 0; col < image.lWidth; ++col) {
+                        if (pixels[(row * image.lWidth + col) * 4 + 3] > 16) {
+                            left = SDL_min(left, col);
+                            top = SDL_min(top, row);
+                            right = SDL_max(right, col + 1);
+                            bottom = SDL_max(bottom, row + 1);
+                        }
+                    }
+                }
+                if (left < right && top < bottom)
+                    g_ModLua.weaponIconUV = {float(left)/image.lWidth, float(top)/image.lHeight,
+                        float(right-left)/image.lWidth, float(bottom-top)/image.lHeight};
+                SDL_free(pixels);
+            }
+        }
+        const SDL_FRect &uv = g_ModLua.weaponIconUV;
+        float w = atlas->GetSizeX() * uv.w, h = atlas->GetSizeY() * uv.h;
+        float scale = SDL_min(width / w, height / h) * 0.5f;
+        ImVec2 center(x + g_ModLua.HudPicture.fX, y + g_ModLua.HudPicture.fY);
+        g_ModLua.pHudDrawList->AddImage((ImTextureID)(intptr_t)texture,
+            ImVec2(center.x - w*scale, center.y - h*scale), ImVec2(center.x + w*scale, center.y + h*scale),
+            ImVec2(uv.x, uv.y), ImVec2(uv.x + uv.w, uv.y + uv.h), HudColor(0xffffff, fAlpha));
+    }
+    lua_pushboolean(L, texture != nullptr);
+    return 1;
+}
+
+// obm.hud.item_silhouette(x, y, w, h [, template, alpha]): a white side view
+// of the held item's own model centred on x, y and fitted to the box, or of
+// the named template's once it has been held. True when drawn.
+static int LuaHudItemSilhouette(lua_State *L)
+{
+    const float x = ModCheckFinite(L, 1), y = ModCheckFinite(L, 2);
+    const float width = ModCheckFinite(L, 3), height = ModCheckFinite(L, 4);
+    const char *pszTemplate = luaL_optstring(L, 5, 0);
+    const float fAlpha = static_cast<float>(luaL_optnumber(L, 6, 1.0));
+    ZHitman3 *player = HM3Game() ? HM3Game()->GetHitman() : 0;
+    if (!player || !g_ModLua.bInHudDraw || width <= 0 || height <= 0) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    // The held item's own parts when it is the one asked for.
+    ZItem *pItem = player->GetRHandItem();
+    if (pItem && pszTemplate) {
+        ZItemTemplate *pTemplate = pItem->GetItemTemplate();
+        if (!pTemplate || SDL_strcmp(pTemplate->m_pBaseGeom->Name(), pszTemplate) != 0)
+            pItem = 0;
+    }
+    if (!pItem && !pszTemplate) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    // Made at the size it shows, in framebuffer pixels.
+    const ImVec2 &Scale = ImGui::GetIO().DisplayFramebufferScale;
+    const float sx = Scale.x > 0.0f ? Scale.x : 1.0f, sy = Scale.y > 0.0f ? Scale.y : 1.0f;
+    const SItemSilhouetteSDL *pImage = ItemSilhouette(g_pModLuaGpuDevice, pItem, pszTemplate, width * sx, height * sy);
+    if (!pImage) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const float w = pImage->lWidth / sx, h = pImage->lHeight / sy;
+    const ImVec2 Centre(x + g_ModLua.HudPicture.fX, y + g_ModLua.HudPicture.fY);
+    g_ModLua.pHudDrawList->AddImage((ImTextureID)(intptr_t)pImage->pTexture, ImVec2(Centre.x - w * 0.5f, Centre.y - h * 0.5f),
+        ImVec2(Centre.x + w * 0.5f, Centre.y + h * 0.5f), ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), HudColor(0xffffff, fAlpha));
+    lua_pushboolean(L, 1);
+    lua_pushnumber(L, w);
+    lua_pushnumber(L, h);
+    return 3;
+}
+
+// The Reprisal radar draws its notched disc in disjoint screen rectangles.
+// Project the navigation graph once per view and reuse the visible polygons.
+struct RadarPolygon {
+    int start, count;
+    ImVec2 min, max;
+};
+
+struct RadarFloorplan {
+    ImVector<ImVec2> points;
+    ImVector<RadarPolygon> polygons;
+
+    void Draw(ImDrawList *list, ImU32 color) const
+    {
+        const ImVec2 min = list->GetClipRectMin(), max = list->GetClipRectMax();
+        for (const RadarPolygon &poly : polygons) {
+            if (poly.min.x <= max.x && poly.max.x >= min.x && poly.min.y <= max.y && poly.max.y >= min.y)
+                list->AddConvexPolyFilled(points.Data + poly.start, poly.count, color);
+        }
+    }
+};
+
+// Clip the radar disc against a convex navigation cell. Starting with the
+// disc also covers large rooms whose corners all lie beyond the radar rim.
+static void AddRadarCell(RadarFloorplan &plan, const ImVec2 *cell, int count, const ImVec2 *disc)
+{
+    if (count < 3)
+        return;
+    ImVec2 buffers[2][32 + 256];
+    SDL_memcpy(buffers[0], disc, 32 * sizeof(ImVec2));
+    int vertices = 32, buffer = 0;
+    float area = 0;
+    for (int i = 0, j = count - 1; i < count; j = i++)
+        area += (cell[j].x - cell[0].x) * (cell[i].y - cell[0].y) -
+            (cell[j].y - cell[0].y) * (cell[i].x - cell[0].x);
+    if (SDL_fabsf(area) < 0.01f)
+        return;
+    for (int i = 0, j = count - 1; i < count && vertices >= 3; j = i++) {
+        const ImVec2 &origin = cell[j];
+        float dx = cell[i].x - origin.x, dy = cell[i].y - origin.y;
+        int output = 0;
+        ImVec2 prev = buffers[buffer][vertices - 1];
+        float last = dx * (prev.y - origin.y) - dy * (prev.x - origin.x);
+        for (int k = 0; k < vertices; ++k) {
+            const ImVec2 &pt = buffers[buffer][k];
+            float side = dx * (pt.y - origin.y) - dy * (pt.x - origin.x);
+            if ((last < 0 && side > 0) || (last > 0 && side < 0)) {
+                float t = last / (last - side);
+                buffers[1-buffer][output++] = ImVec2(prev.x + (pt.x-prev.x)*t, prev.y + (pt.y-prev.y)*t);
+            }
+            if ((area > 0 && side >= 0) || (area < 0 && side <= 0))
+                buffers[1-buffer][output++] = pt;
+            prev = pt;
+            last = side;
+        }
+        buffer = 1 - buffer;
+        vertices = output;
+    }
+    if (vertices < 3)
+        return;
+    const ImVec2 *pts = buffers[buffer];
+    RadarPolygon poly = { plan.points.Size, vertices, pts[0], pts[0] };
+    plan.points.resize(poly.start + vertices);
+    SDL_memcpy(plan.points.Data + poly.start, pts, vertices * sizeof(ImVec2));
+    for (int i = 1; i < vertices; ++i) {
+        poly.min.x = SDL_min(poly.min.x, pts[i].x);
+        poly.min.y = SDL_min(poly.min.y, pts[i].y);
+        poly.max.x = SDL_max(poly.max.x, pts[i].x);
+        poly.max.y = SDL_max(poly.max.y, pts[i].y);
+    }
+    plan.polygons.push_back(poly);
+}
+
+static int LuaHudFloorplan(lua_State *L)
+{
+    const float cx = ModCheckFinite(L, 1) + g_ModLua.HudPicture.fX;
+    const float cy = ModCheckFinite(L, 2) + g_ModLua.HudPicture.fY;
+    const float radius = ModCheckFinite(L, 3), range = ModCheckFinite(L, 4);
+    const ImU32 color = HudColor(luaL_checkinteger(L, 5), luaL_optnumber(L, 6, 1));
+    // Where 47 sits relative to the disc's centre, for a radar that looks ahead.
+    const float ox = static_cast<float>(luaL_optnumber(L, 7, 0)), oy = static_cast<float>(luaL_optnumber(L, 8, 0));
+    ZHitman3 *player = HM3Game() ? HM3Game()->GetHitman() : 0;
+    V3 forward, right, origin;
+    if (!g_ModLua.bInHudDraw || !player || !g_pEngineData->m_pPathfinder4Data || radius < 1 ||
+        radius > 512 || range < 1 || !ModLuaCameraAxes(forward, right))
+        return 0;
+    player->GetWorldPosition(origin);
+    PF4RunTime::ZData *data = static_cast<PF4RunTime::ZData *>(g_pEngineData->m_pPathfinder4Data);
+    static RadarFloorplan plan;
+    static int frame = -1;
+    static const PF4RunTime::ZData *lastData;
+    const float view[] = { cx, cy, radius, range, ox, oy, origin[0], origin[1], origin[2],
+        forward[0], forward[2], right[0], right[2] };
+    static float lastView[SDL_arraysize(view)];
+    if (frame == ImGui::GetFrameCount() && data == lastData && SDL_memcmp(lastView, view, sizeof(view)) == 0) {
+        plan.Draw(g_ModLua.pHudDrawList, color);
+        return 0;
+    }
+    frame = ImGui::GetFrameCount();
+    lastData = data;
+    SDL_memcpy(lastView, view, sizeof(view));
+    plan.points.resize(0);
+    plan.polygons.resize(0);
+    PF4::ZLocation loc;
+    if (!data->MapLocation(origin, loc) || loc.Graph() < 0 || loc.Graph() >= data->GraphCount())
+        return 0;
+    const auto &graph = data->m_pGraphs[loc.Graph()];
+    const float scale = radius / range;
+    const float fr = SDL_sqrtf(forward[0]*forward[0] + forward[2]*forward[2]);
+    const float rr = SDL_sqrtf(right[0]*right[0] + right[2]*right[2]);
+    if (fr < 0.0001f || rr < 0.0001f)
+        return 0;
+    ImVec2 disc[32];
+    for (int i = 0; i < 32; ++i) {
+        const float angle = i * (6.2831853f / 32);
+        disc[i] = ImVec2(cx + radius*SDL_cosf(angle), cy + radius*SDL_sinf(angle));
+    }
+    for (int i = 0; i < graph.m_iComponents; ++i) {
+        const auto &cell = data->m_pComponents[graph.m_iFirstComponent + i];
+        ImVec2 points[256];
+        float minX = radius, maxX = -radius, minY = radius, maxY = -radius;
+        float lowest = 1e30f, highest = -1e30f;
+        for (int j = 0; j < cell.m_Corners; ++j) {
+            const auto &v = data->m_pVertices[data->m_pCorners[cell.m_FirstCorner+j].m_iVertex];
+            float dx = v.m_kPos[0] - origin[0], dz = v.m_kPos[1] - origin[2];
+            ImVec2 pt((dx*right[0]+dz*right[2])*scale/rr + ox, -(dx*forward[0]+dz*forward[2])*scale/fr + oy);
+            points[j] = ImVec2(cx + pt.x, cy + pt.y);
+            minX = SDL_min(minX,pt.x); maxX = SDL_max(maxX,pt.x);
+            minY = SDL_min(minY,pt.y); maxY = SDL_max(maxY,pt.y);
+            lowest = SDL_min(lowest,v.m_fHeight); highest = SDL_max(highest,v.m_fHeight);
+        }
+        if (minX >= radius || maxX <= -radius || minY >= radius || maxY <= -radius ||
+            origin[1] < lowest-150 || origin[1] > highest+150)
+            continue;
+        AddRadarCell(plan, points, cell.m_Corners, disc);
+    }
+    plan.Draw(g_ModLua.pHudDrawList, color);
+    return 0;
 }
 
 static int LuaHudRect(lua_State *L)
@@ -663,6 +926,26 @@ static int LuaHudBand(lua_State *L)
     return 0;
 }
 
+// A HUD text call's font: true or nil for the condensed face, false for the
+// body face, or one of them by name ("condensed", "body", "heavy").
+static ImFont *LuaHudFontArg(lua_State *L, int lIndex)
+{
+    if (lua_isnoneornil(L, lIndex))
+        return HudCondensed();
+    if (lua_type(L, lIndex) == LUA_TSTRING) {
+        const char *pszName = lua_tostring(L, lIndex);
+        if (!SDL_strcmp(pszName, "condensed"))
+            return HudCondensed();
+        if (!SDL_strcmp(pszName, "body"))
+            return HudBody();
+        if (!SDL_strcmp(pszName, "heavy"))
+            return HudHeavy();
+        luaL_argerror(L, lIndex, "expected \"condensed\", \"body\" or \"heavy\"");
+        return 0;
+    }
+    return lua_toboolean(L, lIndex) ? HudCondensed() : HudBody();
+}
+
 static int LuaHudText(lua_State *L)
 {
     if (!g_ModLua.bInHudDraw || !g_ModLua.pHudDrawList)
@@ -673,9 +956,8 @@ static int LuaHudText(lua_State *L)
     uint32 lRgb = static_cast<uint32>(luaL_checkinteger(L, 4));
     float fAlpha = static_cast<float>(luaL_checknumber(L, 5));
     const char *pszText = luaL_checkstring(L, 6);
-    bool bCondensed = lua_isnoneornil(L, 7) ? true : (lua_toboolean(L, 7) != 0);
+    ImFont *pFont = LuaHudFontArg(L, 7);
     bool bShadow = lua_isnoneornil(L, 8) ? true : (lua_toboolean(L, 8) != 0);
-    ImFont *pFont = bCondensed ? HudCondensed() : HudBody();
     if (bShadow)
         HudText(g_ModLua.pHudDrawList, pFont, fSize, ImVec2(x + 1.0f, y + 1.0f), HudColor(HUD_BLACK, 0.75f * fAlpha), pszText);
     HudText(g_ModLua.pHudDrawList, pFont, fSize, ImVec2(x, y), HudColor(lRgb, fAlpha), pszText);
@@ -686,8 +968,7 @@ static int LuaHudTextSize(lua_State *L)
 {
     float fSize = static_cast<float>(luaL_checknumber(L, 1));
     const char *pszText = luaL_checkstring(L, 2);
-    bool bCondensed = lua_isnoneornil(L, 3) ? true : (lua_toboolean(L, 3) != 0);
-    ImFont *pFont = bCondensed ? HudCondensed() : HudBody();
+    ImFont *pFont = LuaHudFontArg(L, 3);
     ImVec2 Sz = HudTextSize(pFont, fSize, pszText);
     lua_pushnumber(L, Sz.x);
     lua_pushnumber(L, Sz.y);
@@ -867,9 +1148,9 @@ enum {
 };
 
 // obm.hud.polygon(points, rgb [, alpha [, filled [, thickness]]]): points is
-// {x1, y1, x2, y2, ...}; filled (the default) needs a convex polygon,
-// otherwise the closed outline is stroked inside the shape, as ImGui strokes
-// its rectangles and quads.
+// {x1, y1, x2, y2, ...}; filled (the default) takes any simple polygon, convex
+// or not, in either winding, otherwise the closed outline is stroked inside
+// the shape, as ImGui strokes its rectangles and quads.
 static int LuaHudPolygon(lua_State *L)
 {
     luaL_checktype(L, 1, LUA_TTABLE);
@@ -891,9 +1172,21 @@ static int LuaHudPolygon(lua_State *L)
             static_cast<float>(luaL_checknumber(L, -1)) + g_ModLua.HudPicture.fY);
         lua_pop(L, 2);
     }
-    if (bFilled)
-        g_ModLua.pHudDrawList->AddConvexPolyFilled(aPoints, lPoints, HudColor(lRgb, fAlpha));
-    else
+    if (bFilled) {
+        // ImGui's triangulation and anti-aliased edge expect the points
+        // clockwise on screen.
+        float fArea = 0.0f;
+        for (int i = 0, j = lPoints - 1; i < lPoints; j = i++)
+            fArea += aPoints[j].x * aPoints[i].y - aPoints[i].x * aPoints[j].y;
+        if (fArea < 0.0f) {
+            for (int i = 0, j = lPoints - 1; i < j; i++, j--) {
+                const ImVec2 Swap = aPoints[i];
+                aPoints[i] = aPoints[j];
+                aPoints[j] = Swap;
+            }
+        }
+        g_ModLua.pHudDrawList->AddConcavePolyFilled(aPoints, lPoints, HudColor(lRgb, fAlpha));
+    } else
         g_ModLua.pHudDrawList->AddPolyline(aPoints, lPoints, HudColor(lRgb, fAlpha), fThickness, ImDrawFlags_Closed | ImDrawFlags_StrokeInside);
     return 0;
 }
@@ -910,6 +1203,79 @@ static int LuaHudGradientRect(lua_State *L)
     const ImU32 lLeft = HudColor(lRgb, static_cast<float>(luaL_checknumber(L, 6)));
     const ImU32 lRight = HudColor(lRgb, static_cast<float>(luaL_checknumber(L, 7)));
     g_ModLua.pHudDrawList->AddRectFilledMultiColor(Min, Max, lLeft, lRight, lRight, lLeft);
+    return 0;
+}
+
+// obm.hud.radial_gradient(x, y, inner, outer, rgb, inner_alpha, outer_alpha
+// [, segments]): a ring between two radii whose opacity runs from the inner
+// edge to the outer one; inner 0 fills the disc.
+static int LuaHudRadialGradient(lua_State *L)
+{
+    if (!HudDrawing())
+        return 0;
+    const ImVec2 Centre = HudPoint(L, 1);
+    const float fInner = SDL_max(0.0f, ModCheckFinite(L, 3));
+    const float fOuter = ModCheckFinite(L, 4);
+    const uint32 lRgb = static_cast<uint32>(luaL_checkinteger(L, 5));
+    const ImU32 lIn = HudColor(lRgb, static_cast<float>(luaL_checknumber(L, 6)));
+    const ImU32 lOut = HudColor(lRgb, static_cast<float>(luaL_checknumber(L, 7)));
+    const int lSegments = static_cast<int>(SDL_clamp(luaL_optinteger(L, 8, 64), 8, 512));
+    if (fOuter <= fInner || fOuter > 8192.0f)
+        return 0;
+    ImDrawList *pList = g_ModLua.pHudDrawList;
+    const ImVec2 Uv = ImGui::GetFontTexUvWhitePixel();
+    pList->PrimReserve(lSegments * 6, (lSegments + 1) * 2);
+    const ImDrawIdx lBase = static_cast<ImDrawIdx>(pList->_VtxCurrentIdx);
+    for (int i = 0; i <= lSegments; i++) {
+        const float fAngle = i * (6.2831853f / lSegments);
+        const float c = SDL_cosf(fAngle), s = SDL_sinf(fAngle);
+        pList->PrimWriteVtx(ImVec2(Centre.x + c * fInner, Centre.y + s * fInner), Uv, lIn);
+        pList->PrimWriteVtx(ImVec2(Centre.x + c * fOuter, Centre.y + s * fOuter), Uv, lOut);
+    }
+    for (int i = 0; i < lSegments; i++) {
+        const ImDrawIdx a = static_cast<ImDrawIdx>(lBase + i * 2);
+        pList->PrimWriteIdx(a);
+        pList->PrimWriteIdx(static_cast<ImDrawIdx>(a + 1));
+        pList->PrimWriteIdx(static_cast<ImDrawIdx>(a + 3));
+        pList->PrimWriteIdx(a);
+        pList->PrimWriteIdx(static_cast<ImDrawIdx>(a + 3));
+        pList->PrimWriteIdx(static_cast<ImDrawIdx>(a + 2));
+    }
+    return 0;
+}
+
+// obm.hud.push_clip(x, y, w, h): later HUD drawing shows only inside the
+// rectangle (and any clip already pushed) until obm.hud.pop_clip().
+// A clip edge on the nearest framebuffer pixel, where the renderer's scissor
+// falls: clips that meet then share the edge, with no gap or overlap between.
+static float HudClipEdge(float fValue, float fScale)
+{
+    if (fScale <= 0.0f)
+        fScale = 1.0f;
+    return SDL_roundf(fValue * fScale) / fScale;
+}
+
+static int LuaHudPushClip(lua_State *L)
+{
+    if (!HudDrawing())
+        return 0;
+    const ImVec2 Corner = HudPoint(L, 1);
+    const float w = ModCheckFinite(L, 3), h = ModCheckFinite(L, 4);
+    const ImVec2 &Scale = ImGui::GetIO().DisplayFramebufferScale;
+    const ImVec2 Min(HudClipEdge(Corner.x, Scale.x), HudClipEdge(Corner.y, Scale.y));
+    const ImVec2 Max(HudClipEdge(Corner.x + w, Scale.x), HudClipEdge(Corner.y + h, Scale.y));
+    g_ModLua.pHudDrawList->PushClipRect(Min, Max, true);
+    g_ModLua.lHudClipDepth++;
+    return 0;
+}
+
+static int LuaHudPopClip(lua_State *L)
+{
+    (void)L;
+    if (HudDrawing() && g_ModLua.lHudClipDepth > 0) {
+        g_ModLua.pHudDrawList->PopClipRect();
+        g_ModLua.lHudClipDepth--;
+    }
     return 0;
 }
 
@@ -1623,6 +1989,7 @@ void PortModHudShutdownGpu()
     }
     SDL_zero(g_ModLua.aHudImages);
     g_ModLua.lHudImageCount = 0;
+    ItemSilhouetteShutdown(g_pModLuaGpuDevice);
 }
 
 bool PortModHudElementHidden(int32 lElement)
@@ -1833,7 +2200,11 @@ void ModRuntimeHudDraw()
     }
 
     g_ModLua.bInHudDraw = true;
+    g_ModLua.lHudClipDepth = 0;
     FireEvent("hud_draw", 0);
+    // A handler that failed between push_clip and pop_clip.
+    for (; g_ModLua.lHudClipDepth > 0; g_ModLua.lHudClipDepth--)
+        pList->PopClipRect();
     g_ModLua.bInHudDraw = false;
     g_ModLua.pHudDrawList = 0;
 }
@@ -1941,6 +2312,9 @@ static const luaL_Reg s_aObmModelsFunctions[] = {
 
 static const luaL_Reg s_aObmHudFunctions[] = {
     { "size", LuaHudSize },
+    { "weapon_icon", LuaHudWeaponIcon },
+    { "item_silhouette", LuaHudItemSilhouette },
+    { "floorplan", LuaHudFloorplan },
     { "rect", LuaHudRect },
     { "rect_outline", LuaHudRectOutline },
     { "band", LuaHudBand },
@@ -1961,6 +2335,9 @@ static const luaL_Reg s_aObmHudFunctions[] = {
     { "arc", LuaHudArc },
     { "polygon", LuaHudPolygon },
     { "gradient_rect", LuaHudGradientRect },
+    { "radial_gradient", LuaHudRadialGradient },
+    { "push_clip", LuaHudPushClip },
+    { "pop_clip", LuaHudPopClip },
     { "icon", LuaHudIcon },
     { 0, 0 }
 };

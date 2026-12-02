@@ -1,3 +1,4 @@
+#include "openblood/replaceable.h"
 #include "hitman3/camera/hm3cameraconsole.h"
 #include "hitman3/camera/hm3camera.h"
 #include "hitman3/levelcontrol/levelcontrolbase.h"
@@ -269,7 +270,7 @@ bool ZHM3CameraConsole::ReadLevelCameraAngles(const char *pLevelName) {
 void ZHM3CameraConsole::Update() {}
 
 // 0x0030b58c: ZHM3CameraConsole::UpdateCameraPosition (316 bytes)
-void ZHM3CameraConsole::UpdateCameraPosition(M33 &mCam, V3 &vCam) {
+OBM_FN void ZHM3CameraConsole::UpdateCameraPosition(M33 &mCam, V3 &vCam) {
     if (FollowGeom()) {
         // The original dispatches the input update through the base class.
         static_cast<ZHM3CameraBase *>(this)->UpdateInput();

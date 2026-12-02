@@ -178,6 +178,7 @@ public:
     void UpdateSecOverlay(ZDrawBuffer *pDrawBuffer);
     void ForceBriefing();
     void EnableOSDElement(OSD_ELEMENT eOsdElement);
+    uint32 GetSpriteTextureId(EOSD_SPRITE_ID id) const { return m_aiTextureIds[id]; }
 private:
     bool m_bFirstDraw; // 0x0f
     bool m_bModified; // 0x10

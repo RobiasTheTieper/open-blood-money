@@ -1673,6 +1673,12 @@ const SModSettingDef *ModManagerFindSetting(const char *pszModId, const char *ps
     return 0;
 }
 
+bool BuiltinModOption(const char *modId, const char *key)
+{
+    const SModSettingDef *setting = ModManagerFindSetting(modId, key);
+    return setting && setting->eType == MOD_SETTING_BOOL && setting->bValueBool;
+}
+
 static bool SettingRequirementMet(const SModInfo &Mod, const char *pszRequires)
 {
     if (!pszRequires || !pszRequires[0])

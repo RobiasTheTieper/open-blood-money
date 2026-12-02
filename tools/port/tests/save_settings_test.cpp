@@ -550,6 +550,15 @@ static void TestQuickLoadChecksAndCollisions() {
     CHECK(SDL_strstr(szCtrlUri, "quicksave:control") != 0);
     CHECK(SDL_strstr(szDataUri, "quicksave:data") != 0);
 
+    // Enumerating a different directory order and changing a binding must
+    // leave the save accessible when the same profile is reopened.
+    CHECK(SaveProfileLoadByName("Quick47", pHeader));
+    pHeader->lSaveID = 3;
+    pHeader->m_aiOptions[0]++;
+    ZHM3SavePS2 Restarted;
+    CHECK(Restarted.DoSaveDeviceCheck() == ZHM3SavePS2::SUCCESS);
+    CHECK(SaveQuickSaveLoad(szCtrlUri, sizeof(szCtrlUri), szDataUri, sizeof(szDataUri)));
+
     ZLoadGameInfoPS2 LoadInfo;
     LoadInfo.SetFilenames(szCtrlUri, szDataUri);
     IInputStream *pCtrlStream = ZLoadGameInfoBase::CreateControlStream();
@@ -559,6 +568,21 @@ static void TestQuickLoadChecksAndCollisions() {
     CHECK(SDL_memcmp(szCtrlRead, "CTRL", 4) == 0);
     delete pCtrlStream;
 
+    // Simulate a file from before campaign_key was recorded. Its original
+    // campaign must survive both a restart and a later profile-header write.
+    char path[USER_FILE_MAX_PATH];
+    SDL_snprintf(path, sizeof(path), "%s/Quick47.obmprofile.json", szDir);
+    size_t size = 0;
+    char *doc = static_cast<char *>(SDL_LoadFile(path, &size));
+    char *key = doc ? SDL_strstr(doc, "\"campaign_key\"") : 0;
+    CHECK(key != 0);
+    if (key) {
+        SDL_memcpy(key + 1, "unused_field", 12);
+        CHECK(SDL_SaveFile(path, doc, size));
+    }
+    SDL_free(doc);
+    CHECK(SaveQuickSaveLoad(szCtrlUri, sizeof(szCtrlUri), szDataUri, sizeof(szDataUri)));
+
     s_lStubLevelNum = 2;
     SDL_strlcpy(s_szStubLevelName, "M02", sizeof(s_szStubLevelName));
     CHECK(!SaveQuickSaveLoad(szCtrlUri, sizeof(szCtrlUri), szDataUri, sizeof(szDataUri)));
@@ -566,6 +590,7 @@ static void TestQuickLoadChecksAndCollisions() {
     s_lStubLevelNum = 1;
     SDL_strlcpy(s_szStubLevelName, "M01", sizeof(s_szStubLevelName));
     pHeader->aHeaders[1].lMoney = 999;
+    CHECK(SaveProfileWriteHeader(pHeader));
     ZHM3SavePS2 OtherSession;
     CHECK(!SaveQuickSaveLoad(szCtrlUri, sizeof(szCtrlUri), szDataUri, sizeof(szDataUri)));
 
@@ -596,6 +621,7 @@ static void TestDamagedConfigAndSchemaVersion() {
 
     SSettingsSDL Defaults;
     SettingsDefaults(&Defaults);
+    CHECK(Defaults.lLastMission == 1);
     CHECK(Settings().lWindowWidth == Defaults.lWindowWidth);
     CHECK(Settings().lBrightness == Defaults.lBrightness);
 
@@ -703,6 +729,9 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
         "    \"invert_touch_look_y\": true,\n"
         "    \"touch_floating_stick\": false,\n"
         "    \"touch_haptics\": false,\n"
+        "    \"touch_left_handed\": true,\n"
+        "    \"touch_stick_look\": true,\n"
+        "    \"touch_layout\": [[0.25, -0.5, true], [9, -3], false],\n"
         "    \"touch_left_fire\": true\n"
         "  },\n"
         "  \"overrides\": {\n"
@@ -792,6 +821,19 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     CHECK(!Loaded2.bTouchFloatingStick);
     CHECK(!Loaded2.bTouchHaptics);
     CHECK(Loaded2.bTouchLeftFire);
+    CHECK(Loaded2.bTouchLeftHanded && Loaded2.bTouchStickLook);
+    CHECK(Loaded2.touchHidden[0] && !Loaded2.touchHidden[1] && !Loaded2.touchHidden[2]);
+    CHECK(Loaded2.touchOffset[0][0] == 0.25f && Loaded2.touchOffset[0][1] == -0.5f);
+    CHECK(Loaded2.touchOffset[1][0] == 1 && Loaded2.touchOffset[1][1] == -1);
+    CHECK(Loaded2.touchOffset[2][0] == 0 && Loaded2.touchOffset[2][1] == 0);
+    // A config with only touch_layout loads it as the Default preset.
+    CHECK(Loaded1.lTouchPresetCount == 1 && Loaded1.lTouchPreset == 0);
+    CHECK(SDL_strcmp(Loaded1.touchPresets[0].szName, "Default") == 0);
+    CHECK(Loaded1.touchHidden[0] && Loaded1.touchOffset[0][0] == 0.25f && Loaded1.touchOffset[1][1] == -1);
+    CHECK(Loaded1.touchButtonScale[0] == 1 && Loaded1.touchButtonOpacity[TOUCH_BTN_PAUSE] == 1);
+    CHECK(Loaded2.lTouchPresetCount == 1 && Loaded2.lTouchPreset == 0);
+    CHECK(SDL_memcmp(Loaded1.touchButtonScale, Loaded2.touchButtonScale, sizeof(Loaded1.touchButtonScale)) == 0);
+    CHECK(SDL_memcmp(Loaded1.touchButtonOpacity, Loaded2.touchButtonOpacity, sizeof(Loaded1.touchButtonOpacity)) == 0);
     CHECK(!Loaded2.bPcPhysics);
     CHECK(!Loaded2.bMenuMouse);
     CHECK(!Loaded2.bPcMouse);
@@ -831,6 +873,8 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     CHECK(SettingsSetByPath("controls.keys.cross.0", "F", false));
     CHECK(SettingsSetByPath("controls.pad.cross", "b", false));
     CHECK(SettingsSetByPath("launcher.loadouts.1", "1,0", false));
+    CHECK(SettingsSetByPath("launcher.mission", "0", false));
+    CHECK(SettingsSetByPath("game.high_resolution_movies", "true", false));
     CHECK(SettingsSetByPath("mods.configs.openblood.rating.show", "true", false));
     CHECK(SettingsSetByPath("mods.configs.openblood.instinct._bindings.instinct.key", "F", false));
     CHECK(!SettingsSetByPath("mods.configs.openblood.instinct._bindings.instinct.bogus", "F", false));
@@ -840,10 +884,112 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     CHECK(Settings().aKeys[6][0] == SDL_SCANCODE_F);
     CHECK(Settings().aGamepad[6] == SDL_GAMEPAD_BUTTON_EAST);
     CHECK(SDL_strcmp(Settings().aszLoadouts[0], "1,0") == 0);
+    CHECK(Settings().lLastMission == 1);
+    CHECK(Settings().bHighResolutionMovies);
     const SModJson *pMods = SettingsModsJson();
     const SModJson *pConfigs = pMods ? ModJsonGet(pMods, "configs") : 0;
     const SModJson *pRating = pConfigs ? ModJsonGet(pConfigs, "openblood.rating") : 0;
     CHECK(pRating && ModJsonBool(pRating, "show", false));
+}
+
+// Named touch layouts: add, switch, delete, and the obm.config.json round trip.
+static void TestTouchPresets() {
+    char szDir[USER_FILE_MAX_PATH];
+    SubDir("touch_presets", szDir, sizeof(szDir));
+    UserSetRoot(szDir);
+    UserSetConfigPath(0);
+    SettingsResetAll();
+    SSettingsSDL &S = Settings();
+    CHECK(S.lTouchPresetCount == 1 && S.lTouchPreset == 0 && SDL_strcmp(S.touchPresets[0].szName, "Default") == 0);
+    CHECK(S.touchButtonScale[TOUCH_BTN_FIRE] == 1 && S.touchButtonOpacity[TOUCH_BTN_FIRE] == 1);
+
+    // Default: a bigger, fainter fire button.
+    S.touchButtonScale[TOUCH_BTN_FIRE] = 1.5f;
+    S.touchButtonOpacity[TOUCH_BTN_FIRE] = 0.4f;
+    S.touchOffset[TOUCH_BTN_FIRE][0] = 0.125f;
+    // Custom 1 starts as a copy, then hides drop and shrinks reload.
+    CHECK(SettingsAddTouchPreset(&S));
+    CHECK(S.lTouchPresetCount == 2 && S.lTouchPreset == 1 && SDL_strcmp(S.touchPresets[1].szName, "Custom 1") == 0);
+    CHECK(S.touchButtonScale[TOUCH_BTN_FIRE] == 1.5f && S.touchOffset[TOUCH_BTN_FIRE][0] == 0.125f);
+    S.touchHidden[TOUCH_BTN_DROP] = true;
+    S.touchButtonScale[TOUCH_BTN_RELOAD] = 0.7f;
+    S.touchOffset[TOUCH_BTN_RELOAD][1] = -0.005f;
+    // Custom 2 is added and deleted again: Custom 1 is selected.
+    CHECK(SettingsAddTouchPreset(&S));
+    CHECK(S.lTouchPresetCount == 3 && SDL_strcmp(S.touchPresets[2].szName, "Custom 2") == 0);
+    S.touchButtonOpacity[TOUCH_BTN_SNEAK] = 0.2f;
+    SettingsDeleteTouchPreset(&S);
+    CHECK(S.lTouchPresetCount == 2 && S.lTouchPreset == 1);
+    CHECK(S.touchHidden[TOUCH_BTN_DROP] && S.touchButtonScale[TOUCH_BTN_RELOAD] == 0.7f && S.touchButtonOpacity[TOUCH_BTN_SNEAK] == 1);
+
+    CHECK(SettingsSave());
+    char *pszJson = SettingsSerializeJson(true);
+    CHECK(pszJson && SDL_strstr(pszJson, "\"touch_presets\"") && SDL_strstr(pszJson, "\"touch_preset\": 1") && SDL_strstr(pszJson, "\"Custom 1\""));
+    SDL_free(pszJson);
+    CHECK(SettingsLoad());
+    {
+        const SSettingsSDL &L = Settings();
+        CHECK(L.lTouchPresetCount == 2 && L.lTouchPreset == 1);
+        CHECK(SDL_strcmp(L.touchPresets[0].szName, "Default") == 0 && SDL_strcmp(L.touchPresets[1].szName, "Custom 1") == 0);
+        CHECK(L.touchHidden[TOUCH_BTN_DROP] && !L.touchHidden[TOUCH_BTN_RELOAD]);
+        CHECK(L.touchButtonScale[TOUCH_BTN_RELOAD] == 0.7f && L.touchButtonScale[TOUCH_BTN_FIRE] == 1.5f);
+        CHECK(L.touchButtonOpacity[TOUCH_BTN_FIRE] == 0.4f && L.touchButtonOpacity[TOUCH_BTN_SNEAK] == 1);
+        CHECK(L.touchOffset[TOUCH_BTN_RELOAD][1] == -0.005f && L.touchOffset[TOUCH_BTN_FIRE][0] == 0.125f);
+    }
+
+    // Switching to Default brings back its layout; deleting Default resets it
+    // instead and keeps the other presets.
+    SettingsSelectTouchPreset(&S, 0);
+    CHECK(S.lTouchPreset == 0 && !S.touchHidden[TOUCH_BTN_DROP] && S.touchButtonScale[TOUCH_BTN_RELOAD] == 1);
+    CHECK(S.touchButtonScale[TOUCH_BTN_FIRE] == 1.5f);
+    SettingsDeleteTouchPreset(&S);
+    CHECK(S.lTouchPresetCount == 2 && S.lTouchPreset == 0 && S.touchButtonScale[TOUCH_BTN_FIRE] == 1);
+    CHECK(S.touchOffset[TOUCH_BTN_FIRE][0] == 0 && SDL_strcmp(S.touchPresets[0].szName, "Default") == 0);
+    SettingsSelectTouchPreset(&S, 5);
+    CHECK(S.lTouchPreset == 1 && S.touchHidden[TOUCH_BTN_DROP]);
+
+    // The reset on the controls page resets the active layout only.
+    SettingsDefaultControls(&S);
+    CHECK(S.lTouchPresetCount == 2 && S.lTouchPreset == 1 && !S.touchHidden[TOUCH_BTN_DROP]);
+
+    // At most TOUCH_PRESET_MAX presets, named after the lowest free number.
+    while (S.lTouchPresetCount < TOUCH_PRESET_MAX)
+        CHECK(SettingsAddTouchPreset(&S));
+    CHECK(!SettingsAddTouchPreset(&S));
+    CHECK(SDL_strcmp(S.touchPresets[TOUCH_PRESET_MAX - 1].szName, "Custom 7") == 0);
+
+    // Hand-written presets: bad entries are skipped, values clamped, the
+    // index clamped, and the active preset wins over touch_layout.
+    char szCfg[USER_FILE_MAX_PATH];
+    UserConfigPath(szCfg);
+    const char *pszConfig =
+        "{\n"
+        "  \"schema_version\": 1,\n"
+        "  \"controls\": {\n"
+        "    \"touch_layout\": [[0.5, 0.5, true]],\n"
+        "    \"touch_presets\": [\n"
+        "      { \"name\": \"Renamed\", \"layout\": [[0.1, 0.2, false, 3, 0.01]] },\n"
+        "      7,\n"
+        "      { \"layout\": [[0, 0], [0.25, 0, true, 0.5, 0.5, 9], [-0.3, 0.4, true, 1.2, 0.6]] },\n"
+        "      { \"name\": \"Thumbs\", \"layout\": [[0, 0, true, 0.6, 0.3]] }\n"
+        "    ],\n"
+        "    \"touch_preset\": 9\n"
+        "  }\n"
+        "}\n";
+    CHECK(SDL_SaveFile(szCfg, pszConfig, SDL_strlen(pszConfig)));
+    CHECK(SettingsLoad());
+    {
+        const SSettingsSDL &L = Settings();
+        CHECK(L.lTouchPresetCount == 3 && L.lTouchPreset == 2);
+        CHECK(SDL_strcmp(L.touchPresets[0].szName, "Default") == 0);
+        CHECK(SDL_strcmp(L.touchPresets[1].szName, "Custom 1") == 0 && SDL_strcmp(L.touchPresets[2].szName, "Thumbs") == 0);
+        CHECK(L.touchPresets[0].scale[0] == TOUCH_BUTTON_SCALE_MAX && L.touchPresets[0].opacity[0] == TOUCH_BUTTON_OPACITY_MIN);
+        CHECK(L.touchPresets[0].offset[0][0] == 0.1f && !L.touchPresets[0].hidden[0]);
+        CHECK(L.touchPresets[1].offset[1][0] == 0 && !L.touchPresets[1].hidden[1] && L.touchPresets[1].scale[1] == 1);
+        CHECK(L.touchPresets[1].hidden[2] && L.touchPresets[1].scale[2] == 1.2f && L.touchPresets[1].opacity[2] == 0.6f);
+        CHECK(L.touchHidden[0] && L.touchButtonScale[0] == 0.6f && L.touchButtonOpacity[0] == 0.3f);
+        CHECK(L.touchOffset[0][0] == 0 && L.touchOffset[0][1] == 0);
+    }
 }
 
 int main(int argc, char **argv) {
@@ -858,6 +1004,7 @@ int main(int argc, char **argv) {
     TestQuickLoadChecksAndCollisions();
     TestDamagedConfigAndSchemaVersion();
     TestAllKeysRoundTripAndOneOffOverrides();
+    TestTouchPresets();
 
     SDL_Log("save_settings_test: %d checks, %d failures", s_lChecks, s_lFailures);
     return s_lFailures ? 1 : 0;

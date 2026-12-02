@@ -26,6 +26,8 @@ static const float LITMESH_NORMAL_TO_VU = 63.0f / 64.0f;
 struct SLitPrimSDL {
     const SPrims *pPrim;
     bool bReady;
+    bool bDirty;
+    uint32 revision;
     SPrimDecodeVertex *pVertices;
     uint32 lNrVertices;
 };
@@ -37,6 +39,8 @@ struct SLitInstanceSDL {
     uint32 lNrVertices;
     SDL_GPUBuffer *pVertexBuffer;
     uint32 lBufferBytes;
+    uint32 lLastDrawFrame;
+    uint32 revision;
     bool bDirty;
 };
 
@@ -147,6 +151,15 @@ static bool DecodeLitPrim(SLitPrimSDL *pLitPrim)
     return true;
 }
 
+void LitMeshChanged(const SPrims *pPrim)
+{
+    if (!pPrim || !s_lLitPrimCapacity)
+        return;
+    SLitPrimSDL *entry = LitPrimSlot(s_pLitPrims, s_lLitPrimCapacity, pPrim);
+    if (entry->pPrim)
+        entry->bDirty = true;
+}
+
 static const SLitPrimSDL *LitPrimForPrim(const SPrims *pPrim)
 {
     if ((s_lLitPrimCount + 1) * 2 > s_lLitPrimCapacity)
@@ -155,6 +168,13 @@ static const SLitPrimSDL *LitPrimForPrim(const SPrims *pPrim)
     if (!pLitPrim->pPrim) {
         pLitPrim->pPrim = pPrim;
         s_lLitPrimCount++;
+        pLitPrim->bDirty = true;
+    }
+    if (pLitPrim->bDirty) {
+        SDL_free(pLitPrim->pVertices);
+        pLitPrim->pVertices = 0;
+        pLitPrim->revision++;
+        pLitPrim->bDirty = false;
         pLitPrim->bReady = DecodeLitPrim(pLitPrim);
     }
     return pLitPrim->bReady ? pLitPrim : 0;
@@ -227,14 +247,12 @@ void LitMeshForgetInstance(const ZPrimInstDrawEntry *pInstance)
     SLitInstanceSDL *pLit = LitInstanceSlot(s_pLitInstances, s_lLitInstanceCapacity, pInstance);
     if (!pLit->pInstance)
         return;
-    if (pLit->pVertexBuffer)
-        SDL_ReleaseGPUBuffer(RenderDeviceSDL(), pLit->pVertexBuffer);
+    // The draw list may still reference this buffer. Keep it in the pool
+    // slot for MeshUploadData to reuse or retire when the slot is reassigned.
     SDL_free(pLit->pLight);
     pLit->pPrim = 0;
     pLit->pLight = 0;
     pLit->lNrVertices = 0;
-    pLit->pVertexBuffer = 0;
-    pLit->lBufferBytes = 0;
     pLit->bDirty = false;
 }
 
@@ -252,11 +270,15 @@ SDL_GPUBuffer *LitMeshVertexBuffer(SDrawListSDL *pList, const ZPrimInstDrawEntry
     SLitInstanceSDL *pLit = LitInstanceSlot(s_pLitInstances, s_lLitInstanceCapacity, pInstance);
     if (!pLit->pInstance || pLit->pPrim != pPrim)
         return 0;
-    if (!pLit->bDirty)
-        return pLit->pVertexBuffer;
     const SLitPrimSDL *pLitPrim = LitPrimForPrim(pPrim);
     if (!pLitPrim || pLitPrim->lNrVertices != pLit->lNrVertices)
         return 0;
+    const bool drawnThisFrame = pLit->lLastDrawFrame == pList->pGpu->lFrame;
+    pLit->lLastDrawFrame = pList->pGpu->lFrame;
+    if (!pLit->bDirty && pLit->revision == pLitPrim->revision)
+        return pLit->pVertexBuffer;
+    pLit->bDirty = true;
+    pLit->revision = pLitPrim->revision;
     SDrawVertexSDL *pVertices = static_cast<SDrawVertexSDL *>(SDL_malloc(pLit->lNrVertices * sizeof(SDrawVertexSDL)));
     for (uint32 v = 0; v != pLit->lNrVertices; v++) {
         const SPrimDecodeVertex *pIn = &pLitPrim->pVertices[v];
@@ -272,19 +294,8 @@ SDL_GPUBuffer *LitMeshVertexBuffer(SDrawListSDL *pList, const ZPrimInstDrawEntry
         pOut->Color[3] = pIn->aColor[3];
     }
     const uint32 lBytes = pLit->lNrVertices * sizeof(SDrawVertexSDL);
-    if (pLit->pVertexBuffer && pLit->lBufferBytes == lBytes) {
-        if (MeshQueueUpdate(pList, pLit->pVertexBuffer, pVertices, lBytes, true))
-            pLit->bDirty = false;
-    } else {
-        SDL_GPUBuffer *pBuffer = 0;
-        if (MeshQueueUpload(pList, SDL_GPU_BUFFERUSAGE_VERTEX, pVertices, lBytes, &pBuffer)) {
-            if (pLit->pVertexBuffer)
-                SDL_ReleaseGPUBuffer(pList->pGpu->pDevice, pLit->pVertexBuffer);
-            pLit->pVertexBuffer = pBuffer;
-            pLit->lBufferBytes = lBytes;
-            pLit->bDirty = false;
-        }
-    }
+    pLit->bDirty = !MeshUploadData(pList, SDL_GPU_BUFFERUSAGE_VERTEX, pVertices, lBytes,
+        &pLit->pVertexBuffer, &pLit->lBufferBytes, drawnThisFrame);
     SDL_free(pVertices);
-    return pLit->pVertexBuffer;
+    return pLit->bDirty ? 0 : pLit->pVertexBuffer;
 }

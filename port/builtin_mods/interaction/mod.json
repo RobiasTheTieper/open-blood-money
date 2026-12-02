@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "openblood.interaction",
+  "name": "Interaction hints",
+  "version": "1.0.0",
+  "author": "Open Blood Money",
+  "category": "gameplay",
+  "description": "Outline objects in reach and mark the current interaction.",
+  "toggle": [
+    "outline",
+    "reticle"
+  ],
+  "settings": [
+    {
+      "key": "outline",
+      "label": "HIGHLIGHT INTERACTABLES",
+      "type": "bool",
+      "default": false,
+      "help": "Outline nearby objects listed in the action and pickup menus.",
+      "tab": "gameplay"
+    },
+    {
+      "key": "reticle",
+      "label": "INTERACTION RETICLE",
+      "type": "bool",
+      "default": false,
+      "help": "Mark the object under the current action or pickup prompt.",
+      "tab": "gameplay"
+    }
+  ]
+}

@@ -30,7 +30,7 @@ public:
     virtual void SetFmvVolume(int32 lVolume);
     virtual void PopScene();
 
-    void ReplyStreamStarted(uint32 lSoundRef);
+    void ReplyStreamStarted(uint32 lSoundRef, const struct SPcStreamEntry *entry);
 
     uint32 m_lReplySize;
 };

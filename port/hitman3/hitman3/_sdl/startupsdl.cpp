@@ -36,6 +36,7 @@
 extern ZSysInterface *g_pSysInterface;
 extern void *g_pGlobalCom;
 extern ZDVDSync g_DVDSync;
+extern bool g_bAddDefaultWeapons;
 
 static const uint32 HEAP_SIZE = 256 << 20;
 static const uint8 HEAP_FILL = 0x5a;
@@ -241,6 +242,13 @@ static void EndGameSession()
     g_pGlacierMem = 0;
     g_lGlacierMemSize = 0;
     g_GlobalCom.Clear();
+    // The profile ZLevelLinking keeps in the global COM ("dataProfile") is gone,
+    // so the next session's first ZLevelLinking must add the default weapons
+    // again, as at boot. The flag is one-shot: left false, a Quick play after
+    // returning to the launcher started with no fibre wire, coin or syringes,
+    // and the launcher loadout's Silverballer and equipment (which need an
+    // available item) were dropped, leaving only its collectible extra weapon.
+    g_bAddDefaultWeapons = true;
     g_lIniFileSize = 0;
     g_lConfigFileSize = 0;
 }
@@ -295,8 +303,11 @@ int main(int argc, char **argv)
         int32 lMission = -1;
         if (Cli.szMission[0]) {
             lMission = CliResolveMissionIndex(Cli.szMission);
-            if (lMission < 0) {
-                SDL_Log("cli: unknown mission \"%s\" (use --list-missions)", Cli.szMission);
+            if (lMission <= LEVEL_M00) {
+                if (lMission == LEVEL_M00)
+                    SDL_Log("cli: Death of a Showman is the campaign tutorial. Choose Play to start it.");
+                else
+                    SDL_Log("cli: unknown mission \"%s\" (use --list-missions)", Cli.szMission);
                 ModManagerShutdown();
                 SDL_Quit();
                 return 1;

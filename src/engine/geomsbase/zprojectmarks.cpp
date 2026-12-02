@@ -2,6 +2,9 @@
 #include "openblood/replaceable.h"
 #include "engine/geomsbase/zprojectmarks.h"
 #include "engine/drawing/renderdrawbase.h"
+#if !defined(OPENBLOOD_TARGET_PS2)
+#include "engine/drawing/watermanager.h"
+#endif
 #include "engine/fysix/fysix_vector.h"
 #include "engine/system/debugbreak.h"
 #include "engine/system/abs.h"
@@ -300,6 +303,10 @@ uint32 ZBloodSplatters::CreateBloodSplatter(const COLI *pColi, uint32 lSourcePri
         if (m_lWriteCount != oldWriteCount)
             m_fSlideCount[m_pActivePrims[oldWriteCount]] = 0.0f;
     }
+#if !defined(OPENBLOOD_TARGET_PS2)
+    if (lIndex >= m_lMaxNrMarks)
+        return lIndex;
+#endif
     float fSlideCount = m_fSlideCount[m_pActivePrims[oldWriteCount]];
     SBloodSplatterData &data = m_BloodSplatterData[lIndex];
     data = SBloodSplatterData(pColi->lp, pColi->ln, lSourcePrim, fSplatterSize, fSlideCount, fadeDown, bSlide, bOverrideVisibility);
@@ -313,11 +320,23 @@ uint32 ZBloodSplatters::CreateBloodSplatter(const COLI *pColi, uint32 lSourcePri
     return lIndex;
 }
 
+#if !defined(OPENBLOOD_TARGET_PS2)
+static bool FindBloodMarkSurface(COLI &coli, uint32 mask) {
+    if (!g_pEngineData->m_pRoot->ChkLineColi(&coli, GT_StdObjs, mask, -1, true, false))
+        return false;
+    return !g_pWaterManager || !g_pWaterManager->CrossesSurface(coli.lp, coli.cp);
+}
+#endif
+
 // 0x0018f2c8: ZBloodSplatters::MakeBloodSplatterColiCheck (132 bytes)
 bool ZBloodSplatters::MakeBloodSplatterColiCheck(const float *startPos, const float *dirAndLength, COLI &coli) const {
     vcopy(coli.lp, startPos);
     vcopy(coli.ln, dirAndLength);
+#if defined(OPENBLOOD_TARGET_PS2)
     return g_pEngineData->m_pRoot->ChkLineColi(&coli, GT_StdObjs, COLIMASK_Background | COLIMASK_Shot, -1, true, false);
+#else
+    return FindBloodMarkSurface(coli, COLIMASK_Background | COLIMASK_Shot);
+#endif
 }
 
 // 0x0018f34c: ZBloodSplatters::FadeMark (92 bytes)
@@ -489,6 +508,10 @@ uint32 ZBloodStains::CreateBloodStain(const COLI *pColi, uint32 lSourcePrim, flo
         return 0;
     uint32 oldWriteCount = m_lWriteCount;
     uint32 lIndex = CreateMark(pColi, lSourcePrim, fSize, 0.0f, 0.0f);
+#if !defined(OPENBLOOD_TARGET_PS2)
+    if (lIndex >= m_lMaxNrMarks)
+        return lIndex;
+#endif
     if (lIndex != static_cast<uint32>(-1))
         IDraw::Instance().SetMarkCallBack(m_pProjectMarksIds[lIndex], MarkCallBack, this, lIndex);
     if (m_bMakeVisible && IsTimeForSeeableDecal() && !bOverrideVisibility)
@@ -505,7 +528,11 @@ bool ZBloodStains::MakeBloodStainColiCheck(const float *pos, COLI &coli) const {
     vcopy(coli.lp, pos);
     float *pDir = coli.ln;
     zmath::vset(pDir, 0.0f, -200.0f, 0.0f);
+#if defined(OPENBLOOD_TARGET_PS2)
     return g_pEngineData->m_pRoot->ChkLineColi(&coli, GT_StdObjs, COLIMASK_All | COLIMASK_Background, -1, true, false);
+#else
+    return FindBloodMarkSurface(coli, COLIMASK_All | COLIMASK_Background);
+#endif
 }
 
 // 0x0018fe98: ZBloodStains::ClassFrameUpdate (64 bytes)
@@ -668,6 +695,10 @@ uint32 ZBloodTrails::CreateBloodTrail(const COLI *pColi, float fSize, float fRot
         uint32 lIndex = CreateMark(pColi, geom->m_pBaseGeom->GetPrimHandle(), fSize, fSize, fExtraTextureSize, fRot);
         if (m_lWriteCount != oldWriteCount)
             m_fRunFrameTime[m_pActivePrims[oldWriteCount]] = 15.0f;
+#if !defined(OPENBLOOD_TARGET_PS2)
+        if (lIndex >= m_lMaxNrMarks)
+            return lIndex;
+#endif
         vcopy(m_vTrailMarkPosition[lIndex], pColi->lp);
         m_fTrailMarkAngle[lIndex] = fRot;
         m_fTrailMarkSize[lIndex] = fSize;
@@ -681,7 +712,11 @@ bool ZBloodTrails::MakeBloodTrailColiCheck(const float *pos, COLI &coli) const {
     vcopy(coli.lp, pos);
     float *pDir = coli.ln;
     zmath::vset(pDir, 0.0f, -200.0f, 0.0f);
+#if defined(OPENBLOOD_TARGET_PS2)
     return g_pEngineData->m_pRoot->ChkLineColi(&coli, GT_StdObjs, COLIMASK_All | COLIMASK_Background, -1, true, false);
+#else
+    return FindBloodMarkSurface(coli, COLIMASK_All | COLIMASK_Background);
+#endif
 }
 
 // 0x001908b4: ZBloodTrails::RestoreLoadedMarks (312 bytes)

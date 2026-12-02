@@ -15,7 +15,19 @@ enum EMapIconKindSDL {
     MAP_ICON_DEAD,
     MAP_ICON_TARGET,
     MAP_ICON_POINT_OF_INTEREST,
-    MAP_ICON_EXIT
+    MAP_ICON_EXIT,
+    // The map's navigation symbols, gathered only on request.
+    MAP_ICON_STAIRS,
+    MAP_ICON_STAIRS_UP,
+    MAP_ICON_STAIRS_DOWN,
+    MAP_ICON_LADDER,
+    MAP_ICON_ELEVATOR,
+    MAP_ICON_SEWER,
+    MAP_ICON_POWER_SWITCH,
+    MAP_ICON_VEHICLE,
+    MAP_ICON_HELICOPTER,
+    MAP_ICON_PICKUP,
+    MAP_ICON_GUARD_QUARTERS
 };
 
 // Who a person or body icon stands for.
@@ -40,8 +52,19 @@ struct SMapIconSDL {
 
 // Fills pIcons with up to lMax icons and returns how many. Leaves out 47, the
 // map legend's sample icons, hidden or inactive icons and the kinds the list
-// has no use for.
-int32 MapIconsGather(SMapIconSDL *pIcons, int32 lMax);
+// has no use for. bNavigation adds the stairs, ladders, lifts and other
+// navigation symbols.
+int32 MapIconsGather(SMapIconSDL *pIcons, int32 lMax, bool bNavigation = false);
+// The pause map's text labels (room and area names) as the map shows them,
+// resolved to the current language, with their world position. bCurrent is
+// true for the labels of the map 47 is on (his floor).
+struct SMapLabelSDL {
+    char szText[128];
+    float vPosition[3];
+    bool bCurrent;
+};
+
+int32 MapLabelsGather(SMapLabelSDL *pLabels, int32 lMax);
 const char *MapIconKindName(int32 lKind);
 const char *MapIconRoleName(int32 lRole);
 

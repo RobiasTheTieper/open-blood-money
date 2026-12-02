@@ -24,13 +24,160 @@
 #include "engine/mods/_sdl/modlua.h"
 #include "engine/system/actions_new.h"
 #include "engine/system/_sdl/portoverride.h"
+#include "hitman3/characters/hm3items.h"
 
 // The copied game code below switches on enums without every value, as the game does.
 #pragma GCC diagnostic ignored "-Wswitch"
 
+static REF s_emptyWeapon;
+
+static bool SelectedWeaponsEmpty(ZHitman3 *player, REF fired)
+{
+    if (!player || !fired)
+        return false;
+    ZItemWeapon *right = player->GetRHandWeapon();
+    ZItemWeapon *left = player->GetLHandWeapon();
+    if ((!right || right->GetRef() != fired) && (!left || left->GetRef() != fired))
+        return false;
+    return (!right || (!right->GetProjectilesInMagazine() && !player->GetNumberOfAmmoClips(right))) &&
+        (!left || (!left->GetProjectilesInMagazine() && !player->GetNumberOfAmmoClips(left)));
+}
+
+void PortRequestAmmoInventory(REF weapon)
+{
+    s_emptyWeapon = weapon;
+}
+
+// Port: the modern controller layout's held and tapped buttons
+// (InputModernTakeRequests). They run one entry of the action or pickup list the
+// way the list's fast button does, or look through a weapon's scope.
+static int32 ModernFindEntry(ZActionMenuBase *pMenu, const int32 *plTypes, uint32 lTypes)
+{
+    for (uint32 t = 0; pMenu && t < lTypes; t++) {
+        for (uint32 i = 0; i < pMenu->m_ActionEntrys.Count(); i++) {
+            if (static_cast<int32>(pMenu->m_ActionEntrys[i].m_eActionType) == plTypes[t])
+                return static_cast<int32>(i);
+        }
+    }
+    return -1;
+}
+
+// Takes the entry out of its list as ZActionMenu::ActionFast and
+// ZPickupMenu::PickupFast take the first.
+static ZActionMenuBase::sActionEntry ModernTakeEntry(ZActionMenuBase *pMenu, int32 lIndex)
+{
+    pMenu->m_lCurrentFocused = static_cast<uint32>(lIndex);
+    return pMenu->GetFocused(true);
+}
+
+// The ActionMenuFast branch of ZGui::ClassFrameUpdate below, for one entry.
+static void ModernRunAction(ZOSD *pOSD, const ZActionMenuBase::sActionEntry &AEntry, sUIState &UIState, float &fContMenuOpenTime)
+{
+    ZHitman3 *pHitman = GetHM3GameData()->GetHitman();
+    const int32 lType = AEntry.m_eActionType;
+    if (lType == ZHM3ActionControl::ePlaceItem || lType == ZHM3ActionControl::eRetrieveItem) {
+        bool bPlaceAction = lType != ZHM3ActionControl::eRetrieveItem;
+        if (pOSD->ShowContainerMenu(true, bPlaceAction, static_cast<ZItemContainer *>(AEntry.pActionObject))) {
+            pOSD->SetDisplayedContainerAction(AEntry.pAction);
+            UIState.bContainerMenuOpen = true;
+            fContMenuOpenTime = g_pSysInterface->FrameTime;
+        } else {
+            UIState.bContainerMenuOpen = false;
+            pOSD->SetDisplayedContainerAction(0);
+        }
+    } else if (lType == ZHM3ActionControl::ePlace || lType == ZHM3ActionControl::eRetrieve) {
+        pHitman->SetCurrentAction(static_cast<ZHM3ActionControl::EHM3Action>(lType));
+        pHitman->SetCurrentZAction(0);
+        pHitman->SetCurrentActionObject(0);
+        pHitman->SetItemContainer(static_cast<ZItemContainer *>(AEntry.pActionObject));
+        pHitman->SetPlaceRetrieveItem(AEntry.pExtra);
+        pHitman->ActOnCurrentAction();
+    } else {
+        pHitman->SetCurrentAction(static_cast<ZHM3ActionControl::EHM3Action>(lType));
+        pHitman->SetCurrentZAction(AEntry.pAction);
+        pHitman->SetCurrentActionObject(AEntry.pActionObject);
+        if (!pHitman->ActOnCurrentAction()) {
+            if (pHitman->GetCurrentZAction())
+                pHitman->OperateObject(pHitman->GetCurrentZAction());
+        }
+    }
+}
+
+// Carries out the requests 47's controls answer; false when none applied.
+static bool ModernGameplayRequests(uint32 lRequests, ZOSD *pOSD, sUIState &UIState, float &fContMenuOpenTime, float &fContMenuCloseTime)
+{
+    ZHitman3 *pHitman = GetHM3GameData()->GetHitman();
+    ZHM3Camera *pCamera = pHitman->CameraControl();
+    const ZHM3Camera::ECameraMode eCamera = pCamera ? pCamera->GetCurrentCameraMode() : ZHM3Camera::eNoCamera;
+    if ((lRequests & INPUT_MODERN_SCOPE_OUT) && eCamera == ZHM3Camera::eSniperScopeCamera) {
+        // ZHM3WeaponsControl::ToggleSniperModeGC's way out.
+        if (pHitman->IsFiringWeapon())
+            pHitman->ResetFireWeapon();
+        pCamera->SetCurrentCameraMode(ZHM3Camera::e3rdPersonCamera);
+        return true;
+    }
+    if (lRequests & INPUT_MODERN_SCOPE_IN) {
+        // The pad's ToggleCamera way in (ZHitman3::ClassFrameUpdate), skipping
+        // first person.
+        ZHM3ItemWeapon *pWeapon = static_cast<ZHM3ItemWeapon *>(pHitman->GetRHandWeapon());
+        if (pWeapon && pWeapon->GetHM3WeaponTemplate()->HasSniperMode() && pHitman->m_bCameraToggleAllowed &&
+            !pHitman->IsInCutsequence() && pHitman->GetActiveMovementType() == PLAYER_MOVEMENT_BaseMove &&
+            !pHitman->CurrentLnkActionId() &&
+            (eCamera == ZHM3Camera::e3rdPersonCamera || eCamera == ZHM3Camera::e1stPersonCamera)) {
+            pHitman->SwitchToSniperMode(pWeapon->GetHM3WeaponTemplate());
+            return true;
+        }
+    }
+    if (pHitman->IsDoingLinkActions())
+        return false;
+    static const int32 s_alClothes[] = { ZHM3ActionControl::eChangeClothes };
+    if ((lRequests & INPUT_MODERN_CLOTHES) && !pHitman->GetHumanShieldTarget()) {
+        ZPickupMenu *pPickups = pOSD->GetPickupMenu();
+        const int32 lIndex = ModernFindEntry(pPickups, s_alClothes, sizeof(s_alClothes) / sizeof(s_alClothes[0]));
+        if (lIndex >= 0) {
+            ZActionMenuBase::sActionEntry Entry = ModernTakeEntry(pPickups, lIndex);
+            pPickups->ClearLastRetrieved();
+            if (Entry.pAction)
+                pHitman->OperateObject(Entry.pAction);
+            return true;
+        }
+    }
+    if (!(g_pSysInterface->FrameTime > fContMenuCloseTime + 0.5f))
+        return false;
+    static const int32 s_alDrag[] = { ZHM3ActionControl::eDragBody };
+    static const int32 s_alMelee[] = { ZHM3ActionControl::eStrangle, ZHM3ActionControl::ePushPerson, ZHM3ActionControl::eHumanShield,
+        ZHM3ActionControl::eHumanShieldRelease };
+    static const int32 s_alPlace[] = { ZHM3ActionControl::ePlaceItem, ZHM3ActionControl::eRetrieveItem, ZHM3ActionControl::ePlace,
+        ZHM3ActionControl::eRetrieve };
+    static const struct {
+        uint32 lRequest;
+        const int32 *plTypes;
+        uint32 lTypes;
+    } s_aEntries[] = {
+        { INPUT_MODERN_CLOTHES, s_alClothes, sizeof(s_alClothes) / sizeof(s_alClothes[0]) },
+        { INPUT_MODERN_DRAG, s_alDrag, sizeof(s_alDrag) / sizeof(s_alDrag[0]) },
+        { INPUT_MODERN_MELEE, s_alMelee, sizeof(s_alMelee) / sizeof(s_alMelee[0]) },
+        { INPUT_MODERN_PLACE, s_alPlace, sizeof(s_alPlace) / sizeof(s_alPlace[0]) },
+    };
+    ZActionMenu *pActions = pOSD->GetActionMenu();
+    for (uint32 i = 0; i < sizeof(s_aEntries) / sizeof(s_aEntries[0]); i++) {
+        if (!(lRequests & s_aEntries[i].lRequest))
+            continue;
+        const int32 lIndex = ModernFindEntry(pActions, s_aEntries[i].plTypes, s_aEntries[i].lTypes);
+        if (lIndex < 0)
+            continue;
+        fContMenuCloseTime = 0.0f;
+        ModernRunAction(pOSD, ModernTakeEntry(pActions, lIndex), UIState, fContMenuOpenTime);
+        return true;
+    }
+    return false;
+}
+
 // Port copy of ZGui::ClassFrameUpdate (src/hitman3/gui/gui.cpp, 0x003b5350).
 void ZGui::ClassFrameUpdate()
 {
+    const REF emptyWeapon = s_emptyWeapon;
+    s_emptyWeapon = 0;
     ZOSD *pOSD = GetHM3GameData()->GetOSD();
     if (!pOSD) {
         return;
@@ -229,9 +376,15 @@ void ZGui::ClassFrameUpdate()
     bool bIsTRCOpen = GetHM3GameData()->GetMenuElements()->GetXMLGUISystem()->IsTRCWindowOpen();
     if (MenusClosed()) {
         UpdateMenusClosedActions();
+        const bool ammoInventory = SelectedWeaponsEmpty(GetHM3GameData()->GetHitman(), emptyWeapon);
+        // Port: the modern controller layout's held and tapped buttons.
+        const uint32 lModern = ammoInventory ? 0 : InputModernTakeRequests();
+        if (lModern && ModernGameplayRequests(lModern, pOSD, m_sUIState, m_fContMenuOpenTime, m_fContMenuCloseTime)) {
+            return;
+        }
         if (Holster() && !m_bInventoryDisabled) {
             m_pInventoryMenu->Holster();
-        } else if (InventoryMenuOpen() && !m_bInventoryDisabled && !GetHM3GameData()->GetHitman()->IsDoingLinkActions()) {
+        } else if ((InventoryMenuOpen() || ammoInventory) && !m_bInventoryDisabled && !GetHM3GameData()->GetHitman()->IsDoingLinkActions()) {
             if (HasOtherThanAmmo()) {
                 MenuOpened(true, eHM3InventoryMenu);
                 GetHM3GameData()->GetMenuElements()->GetXMLGUISystem()->ActivateMenu("InventoryMenu", true);
@@ -311,6 +464,26 @@ void ZGui::ClassFrameUpdate()
         return;
     }
     UpdateMenusOpenActions();
+    // Port: the modern controller layout's B leaves the inventory unchanged and
+    // closes the action, pickup or container list without a choice.
+    if (!bIsTRCOpen && (InputModernTakeRequests() & INPUT_MODERN_CANCEL)) {
+        if (m_sUIState.bInventoryOpen) {
+            m_pInventoryMenu->SetForcedCancel();
+        } else if (m_sUIState.bContainerMenuOpen) {
+            ForceCloseContainerMenu(pOSD);
+            return;
+        } else if (m_sUIState.bActionMenuOpen) {
+            g_pGameData->GetAudioOSDInterface().StopCurrentSound();
+            g_pGameData->GetAudioOSDInterface().PlaySound(OSDSND_Cancel);
+            m_sUIState.bActionMenuOpen = false;
+            pOSD->ShowActionMenu(false);
+            return;
+        } else if (m_sUIState.bPickupOpen) {
+            pOSD->ShowPickupMenu(false);
+            m_sUIState.bPickupOpen = false;
+            return;
+        }
+    }
     if (m_sUIState.bInventoryOpen) {
         if (!bIsTRCOpen) {
             if (InventoryMenuClose() || m_pInventoryMenu->GetForcedCancel()) {

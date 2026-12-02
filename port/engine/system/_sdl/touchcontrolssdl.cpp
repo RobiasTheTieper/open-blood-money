@@ -23,6 +23,7 @@
 #include "engine/zwindows/xmlinterface/system/menuelements.h"
 #include "engine/zwindows/xmlinterface/system/xmlguisystem.h"
 #include "engine/zwindows/xmlinterface/windows/windowinterface.h"
+#include "hitman3/characters/hm3items.h"
 #include "hitman3/characters/zhitman3.h"
 #include "hitman3/gui/_sdl/hudstylesdl.h"
 #include "hitman3/gui/_sdl/menuportsdl.h"
@@ -308,6 +309,7 @@ static void QueryGameContext(STouchContextSDL *pCtx)
     pCtx->bCanThrow = (pRHand && pHitman->IsDropThrowItemAllowed(pRHand)) ||
         (pLHand && pHitman->IsDropThrowItemAllowed(pLHand));
     pCtx->bHasDrop = pCtx->bHasItem || pCtx->bDragging || pCtx->bHumanShield;
+    pCtx->bHasSyringe = pRHand && ZHM3ItemTool::GetItemCategory(ZHM3ItemTool::GetHM3Type(pRHand)) == SYRINGE;
 
     if (pOsd) {
         if (ZActionMenu *pActionMenu = pOsd->GetActionMenu()) {
@@ -316,6 +318,8 @@ static void QueryGameContext(STouchContextSDL *pCtx)
                 pCtx->bHasAction = true;
                 pCtx->bMultiAction = lCount > 2;
                 ZStackArrayInsert<42, ZActionMenuBase::sActionEntry, float>::iterator it = pActionMenu->m_ActionEntrys.begin();
+                if (it)
+                    pCtx->lActionType = static_cast<int32>((*it).m_eActionType);
                 if (it && (*it).m_pText && (*it).m_pText->GetText())
                     FormatPromptLabel((*it).m_pText->GetText(), pCtx->szActionLabel, sizeof(pCtx->szActionLabel));
             }
@@ -406,6 +410,287 @@ static void DrawIconStrike(ImDrawList *pList, ImVec2 C, float r, ImU32 lCol, flo
     pList->AddLine(ImVec2(C.x - s, C.y + s), ImVec2(C.x + s, C.y - s), lCol, fThick * 1.2f);
     pList->AddLine(ImVec2(C.x - s * 0.65f, C.y - s * 0.65f), ImVec2(C.x + s * 0.65f, C.y + s * 0.65f), lCol, fThick);
     pList->AddCircle(C, r * 0.24f, lCol, 16, fThick * 0.9f);
+}
+
+static void DrawReprisalCrouch(ImDrawList *draw, ImVec2 c, float r, ImU32 ink)
+{
+    auto point = [=](float x, float y) { return ImVec2(c.x + x*r, c.y + y*r); };
+    draw->AddCircleFilled(point(.37f, -.75f), r*.21f, ink, 16);
+    draw->AddQuadFilled(point(.22f,-.57f), point(.48f,-.33f), point(-.18f,.18f), point(-.61f,-.12f), ink);
+    draw->AddLine(point(-.42f,-.02f), point(.14f,.36f), ink, r*.34f);
+    draw->AddLine(point(.14f,.36f), point(-.16f,.80f), ink, r*.25f);
+    draw->AddLine(point(-.18f,.80f), point(-.55f,.80f), ink, r*.16f);
+    draw->AddLine(point(.25f,-.40f), point(.07f,.02f), ink, r*.16f);
+    draw->AddLine(point(.07f,.02f), point(.41f,.23f), ink, r*.14f);
+}
+
+// ImGui fills a concave polygon (and its anti-aliased fringe) only when it
+// winds clockwise on screen.
+static void FillPolygon(ImDrawList *pDraw, ImVec2 *pPoints, int32 lCount, ImU32 lCol)
+{
+    float fArea = 0.0f;
+    for (int32 i = 0; i < lCount; i++) {
+        const ImVec2 &A = pPoints[i];
+        const ImVec2 &B = pPoints[(i + 1) % lCount];
+        fArea += A.x * B.y - B.x * A.y;
+    }
+    if (fArea < 0.0f) {
+        for (int32 i = 0, j = lCount - 1; i < j; i++, j--) {
+            const ImVec2 T = pPoints[i];
+            pPoints[i] = pPoints[j];
+            pPoints[j] = T;
+        }
+    }
+    bool bConvex = true;
+    for (int32 i = 0; i < lCount && bConvex; i++) {
+        const ImVec2 &A = pPoints[i];
+        const ImVec2 &B = pPoints[(i + 1) % lCount];
+        const ImVec2 &D = pPoints[(i + 2) % lCount];
+        bConvex = (B.x - A.x) * (D.y - B.y) - (D.x - B.x) * (B.y - A.y) >= 0.0f;
+    }
+    if (bConvex)
+        pDraw->AddConvexPolyFilled(pPoints, lCount, lCol);
+    else
+        pDraw->AddConcavePolyFilled(pPoints, lCount, lCol);
+}
+
+// Reprisal glyphs. Coordinates are fractions of the button's radius; "cut"
+// draws in black at the glyph's alpha to separate overlapping shapes.
+struct SGlyph {
+    ImDrawList *pDraw;
+    ImVec2 C;
+    float r;
+    ImU32 lInk;
+    ImU32 lCut;
+    ImVec2 P(float x, float y) const { return ImVec2(C.x + x * r, C.y + y * r); }
+    void Fill(const ImVec2 *pPoints, int32 lCount, ImU32 lCol) const
+    {
+        ImVec2 aPts[16];
+        const int32 n = SDL_min(lCount, 16);
+        for (int32 i = 0; i < n; i++)
+            aPts[i] = P(pPoints[i].x, pPoints[i].y);
+        FillPolygon(pDraw, aPts, n, lCol);
+    }
+    void Line(float x0, float y0, float x1, float y1, float fThick, ImU32 lCol) const
+    {
+        pDraw->AddLine(P(x0, y0), P(x1, y1), lCol, fThick * r);
+    }
+    void Box(float x0, float y0, float x1, float y1, float fRound, ImU32 lCol) const
+    {
+        pDraw->AddRectFilled(P(x0, y0), P(x1, y1), lCol, fRound * r);
+    }
+    void Dot(float x, float y, float fRadius, ImU32 lCol) const { pDraw->AddCircleFilled(P(x, y), fRadius * r, lCol, 16); }
+};
+
+#define GLYPH_FILL(G, lCol, ...) \
+    do { \
+        const ImVec2 aGlyphPts[] = { __VA_ARGS__ }; \
+        (G).Fill(aGlyphPts, static_cast<int32>(SDL_arraysize(aGlyphPts)), (lCol)); \
+    } while (0)
+
+static SGlyph MakeGlyph(ImDrawList *pDraw, ImVec2 C, float r, ImU32 lInk)
+{
+    SGlyph G = { pDraw, C, r, lInk, lInk & IM_COL32_A_MASK };
+    return G;
+}
+
+// The cufflink's red dot, at the ink's alpha.
+static ImU32 CuffRed(ImU32 lInk)
+{
+    return (lInk & IM_COL32_A_MASK) | IM_COL32(200, 24, 34, 0);
+}
+
+static void DrawReprisalArrow(const SGlyph &G, float x, bool bUp)
+{
+    // A block arrow in the lower left: down from below the hand, or up toward it.
+    const float fHalf = 0.10f;
+    const float fHead = 0.30f;
+    if (bUp) {
+        GLYPH_FILL(G, G.lInk, ImVec2(x, 0.06f), ImVec2(x + fHead, 0.38f), ImVec2(x - fHead, 0.38f));
+        G.Box(x - fHalf, 0.36f, x + fHalf, 0.70f, 0.0f, G.lInk);
+    } else {
+        G.Box(x - fHalf, 0.02f, x + fHalf, 0.38f, 0.0f, G.lInk);
+        GLYPH_FILL(G, G.lInk, ImVec2(x - fHead, 0.36f), ImVec2(x + fHead, 0.36f), ImVec2(x, 0.70f));
+    }
+}
+
+// A gun dropping into (or drawn from) its holster.
+static void DrawReprisalHolster(ImDrawList *pDraw, ImVec2 C, float r, ImU32 lInk, bool bUp)
+{
+    const SGlyph G = MakeGlyph(pDraw, C, r, lInk);
+    G.Box(-0.58f, -0.78f, 0.56f, -0.50f, 0.04f, lInk);
+    G.Box(-0.56f, -0.86f, -0.46f, -0.76f, 0.0f, lInk);
+    G.Box(0.40f, -0.88f, 0.56f, -0.76f, 0.0f, lInk);
+    GLYPH_FILL(G, lInk, ImVec2(0.06f, -0.52f), ImVec2(0.48f, -0.52f), ImVec2(0.44f, -0.30f), ImVec2(0.10f, -0.30f));
+    GLYPH_FILL(G, lInk, ImVec2(0.02f, -0.36f), ImVec2(0.62f, -0.36f), ImVec2(0.58f, 0.10f), ImVec2(0.50f, 0.78f), ImVec2(0.24f, 0.78f),
+        ImVec2(0.12f, 0.22f), ImVec2(0.0f, -0.04f));
+    G.Line(0.0f, -0.39f, 0.64f, -0.39f, 0.05f, G.lCut);
+    G.Line(0.30f, -0.20f, 0.30f, 0.40f, 0.04f, G.lCut);
+    const float x = -0.46f;
+    if (bUp) {
+        GLYPH_FILL(G, lInk, ImVec2(x, -0.22f), ImVec2(x + 0.30f, 0.14f), ImVec2(x - 0.30f, 0.14f));
+        G.Box(x - 0.10f, 0.12f, x + 0.10f, 0.58f, 0.0f, lInk);
+    } else {
+        G.Box(x - 0.10f, -0.20f, x + 0.10f, 0.26f, 0.0f, lInk);
+        GLYPH_FILL(G, lInk, ImVec2(x - 0.30f, 0.24f), ImVec2(x + 0.30f, 0.24f), ImVec2(x, 0.62f));
+    }
+}
+
+// A flat hand, palm down, with an arrow: drop (down) or pick up (up).
+static void DrawReprisalHand(ImDrawList *pDraw, ImVec2 C, float r, ImU32 lInk, bool bUp)
+{
+    const SGlyph G = MakeGlyph(pDraw, C, r, lInk);
+    GLYPH_FILL(G, lInk, ImVec2(-0.72f, -0.34f), ImVec2(-0.30f, -0.46f), ImVec2(0.20f, -0.46f), ImVec2(0.62f, -0.42f), ImVec2(0.62f, 0.08f),
+        ImVec2(0.36f, 0.12f), ImVec2(0.08f, 0.16f), ImVec2(-0.04f, 0.04f), ImVec2(0.10f, -0.04f), ImVec2(-0.36f, -0.10f),
+        ImVec2(-0.70f, -0.22f));
+    G.Line(-0.62f, -0.28f, -0.14f, -0.31f, 0.035f, G.lCut);
+    G.Line(-0.48f, -0.17f, -0.06f, -0.18f, 0.035f, G.lCut);
+    G.Line(0.12f, -0.04f, 0.34f, 0.04f, 0.035f, G.lCut);
+    G.Box(0.66f, -0.46f, 0.84f, 0.20f, 0.03f, lInk);
+    G.Dot(0.75f, 0.06f, 0.045f, CuffRed(lInk));
+    DrawReprisalArrow(G, -0.34f, bUp);
+}
+
+// 47 subduing: his head in profile with a hand raised over it.
+static void DrawReprisalSubdue(ImDrawList *pDraw, ImVec2 C, float r, ImU32 lInk)
+{
+    const SGlyph G = MakeGlyph(pDraw, C, r, lInk);
+    GLYPH_FILL(G, lInk, ImVec2(-0.92f, 0.30f), ImVec2(-0.58f, 0.20f), ImVec2(-0.30f, 0.24f), ImVec2(-0.04f, 0.42f),
+        ImVec2(0.14f, 0.95f), ImVec2(-0.38f, 0.89f), ImVec2(-0.69f, 0.68f));
+    G.Box(-0.48f, 0.04f, -0.24f, 0.28f, 0.0f, lInk);
+    pDraw->AddEllipseFilled(G.P(-0.36f, -0.14f), ImVec2(0.36f * r, 0.42f * r), lInk, 0.0f, 28);
+    GLYPH_FILL(G, lInk, ImVec2(-0.70f, -0.14f), ImVec2(-0.84f, 0.04f), ImVec2(-0.66f, 0.08f));
+    // The flat of the raised hand across his brow, gripped by its fist.
+    G.Line(-0.80f, -0.20f, 0.46f, -0.52f, 0.17f, G.lCut);
+    G.Line(-0.76f, -0.21f, 0.42f, -0.51f, 0.09f, lInk);
+    GLYPH_FILL(G, lInk, ImVec2(0.04f, -0.48f), ImVec2(0.32f, -0.56f), ImVec2(0.46f, -0.34f), ImVec2(0.70f, -0.08f),
+        ImVec2(0.72f, 0.14f), ImVec2(0.50f, 0.16f), ImVec2(0.16f, -0.02f), ImVec2(0.02f, -0.26f));
+    G.Line(0.14f, -0.46f, 0.18f, -0.24f, 0.03f, G.lCut);
+    G.Line(0.24f, -0.48f, 0.30f, -0.24f, 0.03f, G.lCut);
+    G.Line(0.34f, -0.46f, 0.42f, -0.22f, 0.03f, G.lCut);
+    G.Line(0.68f, -0.10f, 0.70f, 0.18f, 0.04f, G.lCut);
+    G.Box(0.72f, -0.10f, 0.88f, 0.22f, 0.03f, lInk);
+    G.Dot(0.80f, 0.10f, 0.045f, CuffRed(lInk));
+}
+
+// A disguise: a suit jacket over shirt and tie.
+static void DrawReprisalDisguise(ImDrawList *pDraw, ImVec2 C, float r, ImU32 lInk)
+{
+    const SGlyph G = MakeGlyph(pDraw, C, r, lInk);
+    GLYPH_FILL(G, lInk, ImVec2(-0.62f, -0.36f), ImVec2(-0.24f, -0.56f), ImVec2(0.24f, -0.56f), ImVec2(0.62f, -0.36f), ImVec2(0.64f, 0.60f),
+        ImVec2(-0.64f, 0.60f));
+    GLYPH_FILL(G, G.lCut, ImVec2(-0.24f, -0.56f), ImVec2(0.24f, -0.56f), ImVec2(0.0f, 0.10f));
+    GLYPH_FILL(G, lInk, ImVec2(-0.07f, -0.50f), ImVec2(0.07f, -0.50f), ImVec2(0.05f, -0.40f), ImVec2(-0.05f, -0.40f));
+    GLYPH_FILL(G, lInk, ImVec2(-0.05f, -0.38f), ImVec2(0.05f, -0.38f), ImVec2(0.09f, -0.04f), ImVec2(0.0f, 0.06f), ImVec2(-0.09f, -0.04f));
+    G.Line(-0.24f, -0.56f, -0.36f, -0.10f, 0.04f, G.lCut);
+    G.Line(0.24f, -0.56f, 0.36f, -0.10f, 0.04f, G.lCut);
+    G.Line(0.0f, 0.10f, 0.0f, 0.60f, 0.035f, G.lCut);
+    G.Dot(0.12f, 0.26f, 0.04f, G.lCut);
+    G.Dot(0.12f, 0.44f, 0.04f, G.lCut);
+    G.Line(-0.44f, -0.30f, -0.44f, 0.60f, 0.03f, G.lCut);
+    G.Line(0.44f, -0.30f, 0.44f, 0.60f, 0.03f, G.lCut);
+}
+
+// Dragging a body: a figure lying down, pulled by the arms.
+static void DrawReprisalDrag(ImDrawList *pDraw, ImVec2 C, float r, ImU32 lInk)
+{
+    const SGlyph G = MakeGlyph(pDraw, C, r, lInk);
+    G.Dot(-0.54f, 0.16f, 0.15f, lInk);
+    G.Line(-0.38f, 0.22f, 0.18f, 0.34f, 0.22f, lInk);
+    G.Line(0.16f, 0.32f, 0.66f, 0.30f, 0.13f, lInk);
+    G.Line(0.16f, 0.36f, 0.62f, 0.50f, 0.12f, lInk);
+    G.Line(-0.30f, 0.14f, -0.60f, -0.22f, 0.09f, lInk);
+    G.Dot(-0.63f, -0.27f, 0.08f, lInk);
+    G.Line(0.50f, -0.40f, -0.10f, -0.40f, 0.08f, lInk);
+    GLYPH_FILL(G, lInk, ImVec2(-0.34f, -0.40f), ImVec2(-0.08f, -0.56f), ImVec2(-0.08f, -0.24f));
+}
+
+// Any other interaction: a hand pressing with its index finger.
+static void DrawReprisalInteract(ImDrawList *pDraw, ImVec2 C, float r, ImU32 lInk)
+{
+    const SGlyph G = MakeGlyph(pDraw, C, r, lInk);
+    G.Box(-0.13f, -0.56f, 0.07f, 0.06f, 0.10f, lInk);
+    G.Box(-0.30f, -0.06f, 0.42f, 0.52f, 0.14f, lInk);
+    G.Box(0.07f, -0.22f, 0.21f, 0.10f, 0.07f, lInk);
+    G.Box(0.18f, -0.16f, 0.32f, 0.10f, 0.07f, lInk);
+    G.Box(0.29f, -0.08f, 0.42f, 0.12f, 0.06f, lInk);
+    G.Line(0.07f, -0.20f, 0.07f, 0.06f, 0.03f, G.lCut);
+    G.Line(0.19f, -0.14f, 0.19f, 0.08f, 0.03f, G.lCut);
+    G.Line(0.30f, -0.06f, 0.30f, 0.10f, 0.03f, G.lCut);
+    G.Line(-0.26f, 0.30f, -0.44f, 0.02f, 0.14f, lInk);
+    G.Box(-0.22f, 0.56f, 0.38f, 0.76f, 0.03f, lInk);
+    G.Dot(0.26f, 0.66f, 0.04f, CuffRed(lInk));
+    for (int32 i = 0; i < 2; i++) {
+        pDraw->PathArcTo(G.P(-0.03f, -0.56f), (0.22f + 0.13f * i) * r, -PI_F * 0.82f, -PI_F * 0.18f, 16);
+        pDraw->PathStroke(lInk, 0, 0.045f * r);
+    }
+}
+
+static void DrawReprisalFist(ImDrawList *pDraw, ImVec2 C, float r, ImU32 lInk)
+{
+    // Knuckles toward the camera: four curled fingers, the thumb across the
+    // bottom two.
+    const SGlyph G = MakeGlyph(pDraw, C, r, lInk);
+    static const float s_afFinger[4][4] = {
+        { -0.70f, -0.50f, -0.33f, 0.40f },
+        { -0.37f, -0.60f, 0.02f, 0.47f },
+        { -0.02f, -0.60f, 0.36f, 0.47f },
+        { 0.32f, -0.52f, 0.68f, 0.38f },
+    };
+    for (int32 i = 0; i < 4; i++)
+        G.Box(s_afFinger[i][0], s_afFinger[i][1], s_afFinger[i][2], s_afFinger[i][3], 0.17f, lInk);
+    G.Box(-0.60f, -0.30f, 0.60f, 0.10f, 0.0f, lInk);
+    G.Line(-0.35f, -0.02f, -0.35f, 0.42f, 0.045f, G.lCut);
+    G.Line(0.0f, -0.06f, 0.0f, 0.48f, 0.045f, G.lCut);
+    G.Line(0.34f, -0.02f, 0.34f, 0.40f, 0.045f, G.lCut);
+    G.Box(0.06f, 0.28f, 0.72f, 0.60f, 0.14f, G.lCut);
+    G.Box(0.10f, 0.32f, 0.68f, 0.56f, 0.11f, lInk);
+}
+
+static void DrawReprisalSyringe(ImDrawList *pDraw, ImVec2 C, float r, ImU32 lInk)
+{
+    const SGlyph G = MakeGlyph(pDraw, C, r, lInk);
+    G.Line(-0.36f, 0.36f, 0.30f, -0.30f, 0.26f, lInk);
+    for (int32 i = 1; i <= 3; i++) {
+        const float t = -0.36f + 0.165f * i;
+        G.Line(t, -t, t + 0.08f, -t + 0.08f, 0.035f, G.lCut);
+    }
+    G.Line(0.28f, -0.28f, 0.42f, -0.42f, 0.12f, lInk);
+    G.Line(0.40f, -0.40f, 0.70f, -0.70f, 0.035f, lInk);
+    G.Line(-0.54f, 0.22f, -0.22f, 0.54f, 0.07f, lInk);
+    G.Line(-0.38f, 0.38f, -0.60f, 0.60f, 0.07f, lInk);
+    G.Line(-0.72f, 0.50f, -0.50f, 0.72f, 0.09f, lInk);
+}
+
+// The ICA emblem: a central blade between two hooked claws.
+static void DrawReprisalEmblem(ImDrawList *pDraw, ImVec2 C, float r, ImU32 lInk)
+{
+    const SGlyph G = MakeGlyph(pDraw, C, r, lInk);
+    for (int32 lSide = -1; lSide <= 1; lSide += 2) {
+        const float s = static_cast<float>(lSide);
+        pDraw->PathLineTo(G.P(0.08f * s, 0.0f));
+        pDraw->PathBezierQuadraticCurveTo(G.P(0.24f * s, -0.30f), G.P(0.56f * s, -0.46f), 8);
+        pDraw->PathBezierQuadraticCurveTo(G.P(0.36f * s, -0.24f), G.P(0.34f * s, -0.04f), 8);
+        pDraw->PathBezierQuadraticCurveTo(G.P(0.60f * s, -0.04f), G.P(0.88f * s, 0.10f), 8);
+        pDraw->PathBezierQuadraticCurveTo(G.P(0.50f * s, 0.14f), G.P(0.30f * s, 0.50f), 8);
+        pDraw->PathBezierQuadraticCurveTo(G.P(0.24f * s, 0.20f), G.P(0.10f * s, 0.06f), 8);
+        FillPolygon(pDraw, pDraw->_Path.Data, pDraw->_Path.Size, lInk);
+        pDraw->PathClear();
+    }
+    GLYPH_FILL(G, lInk, ImVec2(0.0f, -0.72f), ImVec2(0.05f, -0.52f), ImVec2(0.02f, -0.36f), ImVec2(0.06f, -0.10f), ImVec2(0.03f, 0.30f),
+        ImVec2(0.0f, 0.56f), ImVec2(-0.03f, 0.30f), ImVec2(-0.06f, -0.10f), ImVec2(-0.03f, -0.40f), ImVec2(-0.06f, -0.60f));
+}
+
+// The scope's magnification: bold "5X" / "2X".
+static void DrawReprisalZoomText(ImDrawList *pDraw, ImVec2 C, float r, ImU32 lInk, const char *pszText)
+{
+    ImFont *pFont = HudCondensed();
+    const float fSize = r * 1.05f;
+    const ImVec2 Size = HudTextSize(pFont, fSize, pszText);
+    const ImVec2 Pos(C.x - Size.x * 0.5f, C.y - Size.y * 0.5f);
+    const float fBold = SDL_max(0.6f, r * 0.025f);
+    for (int32 i = -1; i <= 1; i++)
+        HudText(pDraw, pFont, fSize, ImVec2(Pos.x + fBold * i, Pos.y), lInk, pszText);
 }
 
 static void DrawIconAction(ImDrawList *pList, ImVec2 C, float r, ImU32 lCol, float fThick, bool bMulti)
@@ -621,6 +906,83 @@ static void DrawContextPill(ImDrawList *pList, ImVec2 Anchor, float fFontSize, c
         pszText);
 }
 
+static bool ReprisalTouchLayout()
+{
+    const SModSettingDef *style = ModManagerFindSetting("openblood.hud_style", "style");
+    return style && style->eType == MOD_SETTING_CHOICE && style->lValueChoice >= 0 && style->lValueChoice < style->lChoiceCount &&
+        SDL_strcmp(style->aszChoices[style->lValueChoice], "Reprisal") == 0;
+}
+
+// The Reprisal layout's icon for a gameplay button, chosen from the context.
+// Returns false for buttons drawn the same in both layouts.
+static bool DrawReprisalGlyph(ImDrawList *pList, ETouchButtonIdSDL eId, ImVec2 C, float fR, ImU32 lInk, float fThick,
+    const STouchContextSDL &Ctx)
+{
+    switch (eId) {
+    case TOUCH_BTN_FIRE:
+    case TOUCH_BTN_FIRE_LEFT:
+        if (Ctx.bHasFirearm || Ctx.bScoped || Ctx.bLastStand) {
+            // A cartridge pointing up-right, with a separate case rim.
+            const float r = fR * 0.62f;
+            const ImVec2 aShape[] = { ImVec2(C.x - r * .82f, C.y + r * .32f), ImVec2(C.x + r * .24f, C.y - r * .72f),
+                ImVec2(C.x + r * .92f, C.y - r * .94f), ImVec2(C.x + r * .72f, C.y - r * .23f),
+                ImVec2(C.x - r * .35f, C.y + r * .82f) };
+            pList->AddConvexPolyFilled(aShape, 5, lInk);
+            pList->AddLine(ImVec2(C.x - r * .93f, C.y + r * .41f), ImVec2(C.x - r * .45f, C.y + r * .92f), lInk, fThick);
+        } else if (Ctx.bHasSyringe) {
+            DrawReprisalSyringe(pList, C, fR, lInk);
+        } else if (Ctx.bCanThrow && !Ctx.bHasWeapon) {
+            DrawIconThrow(pList, C, fR * 0.72f, lInk, fThick * 1.3f);
+        } else {
+            DrawReprisalFist(pList, C, fR, lInk);
+        }
+        return true;
+    case TOUCH_BTN_ACTION:
+        switch (Ctx.lActionType) {
+        case eGrab:
+        case eHumanShield:
+            DrawReprisalSubdue(pList, C, fR, lInk);
+            break;
+        case eChangeClothes:
+            DrawReprisalDisguise(pList, C, fR, lInk);
+            break;
+        case eDragBody:
+            DrawReprisalDrag(pList, C, fR, lInk);
+            break;
+        default:
+            DrawReprisalInteract(pList, C, fR, lInk);
+            break;
+        }
+        return true;
+    case TOUCH_BTN_PICKUP:
+        DrawReprisalHand(pList, C, fR, lInk, true);
+        return true;
+    case TOUCH_BTN_DROP:
+        if (Ctx.bKeyhole || Ctx.bInCloset)
+            DrawIconHolster(pList, C, fR * 0.62f, lInk, fThick, true);
+        else
+            DrawReprisalHand(pList, C, fR, lInk, false);
+        return true;
+    case TOUCH_BTN_HOLSTER:
+        if (Ctx.bScoped || Ctx.bBinoculars)
+            return false;
+        // Down puts away what is in hand; up draws a weapon.
+        DrawReprisalHolster(pList, C, fR, lInk, !Ctx.bHasWeapon && !Ctx.bHasItem);
+        return true;
+    case TOUCH_BTN_INSTINCT:
+        DrawReprisalEmblem(pList, C, fR * 0.98f, lInk);
+        return true;
+    case TOUCH_BTN_ZOOM_IN:
+        DrawReprisalZoomText(pList, C, fR, lInk, "5X");
+        return true;
+    case TOUCH_BTN_ZOOM_OUT:
+        DrawReprisalZoomText(pList, C, fR, lInk, "2X");
+        return true;
+    default:
+        return false;
+    }
+}
+
 static void DrawCircleTouchButton(ImDrawList *pList, const STouchButtonRectSDL &B, float fPress, float fGlobalOpacity,
     const STouchRenderSnapshotSDL &Snap)
 {
@@ -634,40 +996,45 @@ static void DrawCircleTouchButton(ImDrawList *pList, const STouchButtonRectSDL &
     const bool bFire = B.eId == TOUCH_BTN_FIRE || B.eId == TOUCH_BTN_FIRE_LEFT;
     const uint32 lAccentRgb = bFire ? HUD_RED : (B.bActive ? HUD_YELLOW : HUD_RED);
 
-    // Soft outer drop shadow for contrast on bright daylight levels.
-    pList->AddCircleFilled(C, fR + 2.0f, HudColor(HUD_BLACK, 0.28f * fAlpha), 36);
+    if (Snap.Context.bReprisalLayout) {
+        pList->AddCircleFilled(C, fR, HudColor(HUD_BLACK, (0.15f + fPress*0.22f)*fAlpha), 48);
+        pList->AddCircle(C, fR, HudColor(HUD_WHITE, (0.5f + fPress*0.45f)*fAlpha), 48, SDL_max(1.5f, fR*.064f));
+    } else {
+        // Soft outer drop shadow for contrast on bright daylight levels.
+        pList->AddCircleFilled(C, fR + 2.0f, HudColor(HUD_BLACK, 0.28f * fAlpha), 36);
 
-    // Obsidian translucent body (brightens subtly with accent on press).
-    pList->AddCircleFilled(C, fR, HudColor(HUD_BLACK, (0.48f + 0.24f * fPress) * fAlpha), 36);
-    if (fPress > 0.01f)
-        pList->AddCircleFilled(C, fR * 0.94f, HudColor(lAccentRgb, 0.26f * fPress * fAlpha), 36);
-    else if (B.bActive)
-        pList->AddCircleFilled(C, fR * 0.94f, HudColor(HUD_YELLOW, 0.14f * fAlpha), 36);
+        // Obsidian translucent body (brightens subtly with accent on press).
+        pList->AddCircleFilled(C, fR, HudColor(HUD_BLACK, (0.48f + 0.24f * fPress) * fAlpha), 36);
+        if (fPress > 0.01f)
+            pList->AddCircleFilled(C, fR * 0.94f, HudColor(lAccentRgb, 0.26f * fPress * fAlpha), 36);
+        else if (B.bActive)
+            pList->AddCircleFilled(C, fR * 0.94f, HudColor(HUD_YELLOW, 0.14f * fAlpha), 36);
 
-    // Crisp rim: crimson for Fire, gold for active toggles, ivory otherwise.
-    uint32 lRimRgb = HUD_WHITE;
-    float fRimAlpha = 0.42f;
-    float fRimThick = SDL_max(1.4f, fR * 0.055f);
-    if (fPress > 0.1f) {
-        lRimRgb = lAccentRgb;
-        fRimAlpha = 0.96f;
-        fRimThick = SDL_max(2.0f, fR * 0.08f);
-    } else if (B.bActive) {
-        lRimRgb = HUD_YELLOW;
-        fRimAlpha = 0.92f;
-        fRimThick = SDL_max(1.8f, fR * 0.075f);
-    } else if (bFire && B.bHighlighted) {
-        lRimRgb = HUD_RED;
-        fRimAlpha = 0.85f;
-        fRimThick = SDL_max(1.8f, fR * 0.075f);
-    } else if (B.bHighlighted) {
-        lRimRgb = HUD_WHITE;
-        fRimAlpha = 0.76f;
+        // Crisp rim: crimson for Fire, gold for active toggles, ivory otherwise.
+        uint32 lRimRgb = HUD_WHITE;
+        float fRimAlpha = 0.42f;
+        float fRimThick = SDL_max(1.4f, fR * 0.055f);
+        if (fPress > 0.1f) {
+            lRimRgb = lAccentRgb;
+            fRimAlpha = 0.96f;
+            fRimThick = SDL_max(2.0f, fR * 0.08f);
+        } else if (B.bActive) {
+            lRimRgb = HUD_YELLOW;
+            fRimAlpha = 0.92f;
+            fRimThick = SDL_max(1.8f, fR * 0.075f);
+        } else if (bFire && B.bHighlighted) {
+            lRimRgb = HUD_RED;
+            fRimAlpha = 0.85f;
+            fRimThick = SDL_max(1.8f, fR * 0.075f);
+        } else if (B.bHighlighted) {
+            lRimRgb = HUD_WHITE;
+            fRimAlpha = 0.76f;
+        }
+        pList->AddCircle(C, fR, HudColor(lRimRgb, fRimAlpha * fAlpha), 36, fRimThick);
+        if (B.bActive)
+            pList->AddCircle(C, fR - fRimThick * 2.2f, HudColor(HUD_YELLOW, 0.42f * fAlpha), 32, 1.0f);
+
     }
-    pList->AddCircle(C, fR, HudColor(lRimRgb, fRimAlpha * fAlpha), 36, fRimThick);
-    if (B.bActive)
-        pList->AddCircle(C, fR - fRimThick * 2.2f, HudColor(HUD_YELLOW, 0.42f * fAlpha), 32, 1.0f);
-
     // Throw charging ring.
     if (B.eId == TOUCH_BTN_THROW && Snap.fThrowCharge > 0.01f) {
         const float fStart = -PI_F * 0.5f;
@@ -681,6 +1048,9 @@ static void DrawCircleTouchButton(ImDrawList *pList, const STouchButtonRectSDL &
     const ImU32 lGlyphCol = HudColor(B.bActive ? HUD_YELLOW : HUD_WHITE, (0.88f + 0.12f * fPress) * fAlpha);
     const float fIconR = fR * 0.62f;
     const float fIconThick = SDL_max(1.6f, fR * 0.072f);
+    const STouchContextSDL &Ctx = Snap.Context;
+    if (Ctx.bReprisalLayout && DrawReprisalGlyph(pList, B.eId, C, fR, lGlyphCol, fIconThick, Ctx))
+        return;
     switch (B.eId) {
     case TOUCH_BTN_FIRE:
     case TOUCH_BTN_FIRE_LEFT:
@@ -689,6 +1059,12 @@ static void DrawCircleTouchButton(ImDrawList *pList, const STouchButtonRectSDL &
         else
             DrawIconStrike(pList, C, fIconR, lGlyphCol, fIconThick);
         break;
+    case TOUCH_BTN_CAMERA:
+        DrawIconReticle(pList, C, fR * .91f, lGlyphCol, fIconThick);
+        break;
+    case TOUCH_BTN_MAP:
+        DrawIconInventory(pList, C, fIconR, lGlyphCol, fIconThick);
+        break;
     case TOUCH_BTN_ACTION:
         DrawIconAction(pList, C, fIconR, lGlyphCol, fIconThick, Snap.Context.bMultiAction);
         break;
@@ -696,10 +1072,22 @@ static void DrawCircleTouchButton(ImDrawList *pList, const STouchButtonRectSDL &
         DrawIconPickup(pList, C, fIconR, lGlyphCol, fIconThick);
         break;
     case TOUCH_BTN_SNEAK:
-        DrawIconSneak(pList, C, fIconR, lGlyphCol, fIconThick);
+        if (Snap.Context.bReprisalLayout)
+            DrawReprisalCrouch(pList, C, fR*.83f, lGlyphCol);
+        else
+            DrawIconSneak(pList, C, fIconR, lGlyphCol, fIconThick);
         break;
     case TOUCH_BTN_RELOAD:
-        DrawIconReload(pList, C, fIconR, lGlyphCol, fIconThick);
+        DrawIconReload(pList, C, Snap.Context.bReprisalLayout ? fR * 1.28f : fIconR, lGlyphCol, fIconThick);
+        if (Snap.Context.bReprisalLayout) {
+            for (int i = -1; i <= 1; ++i) {
+                const float x = C.x + i * fR * .22f;
+                const float w = fR * .073f;
+                pList->AddRectFilled(ImVec2(x-w, C.y-fR*.12f), ImVec2(x+w, C.y+fR*.35f), lGlyphCol);
+                pList->AddTriangleFilled(ImVec2(x-w, C.y-fR*.14f), ImVec2(x, C.y-fR*.36f),
+                    ImVec2(x+w, C.y-fR*.14f), lGlyphCol);
+            }
+        }
         break;
     case TOUCH_BTN_HOLSTER:
         DrawIconHolster(pList, C, fIconR, lGlyphCol, fIconThick, Snap.Context.bScoped || Snap.Context.bBinoculars);
@@ -737,13 +1125,15 @@ static void DrawCircleTouchButton(ImDrawList *pList, const STouchButtonRectSDL &
     }
 
     // Live context action / pickup pill above the button when active.
+    if (Snap.Context.bReprisalLayout)
+        return;
     if (B.eId == TOUCH_BTN_ACTION && Snap.Context.bHasAction && Snap.Context.szActionLabel[0]) {
         DrawContextPill(pList, ImVec2(C.x, C.y - fR - 5.0f), SDL_max(10.0f, fR * 0.42f), Snap.Context.szActionLabel,
             fAlpha, HUD_RED);
     } else if (B.eId == TOUCH_BTN_PICKUP && Snap.Context.bHasPickup && Snap.Context.szPickupLabel[0]) {
         DrawContextPill(pList, ImVec2(C.x, C.y - fR - 5.0f), SDL_max(10.0f, fR * 0.42f), Snap.Context.szPickupLabel,
             fAlpha, HUD_YELLOW);
-    } else if (B.pszLabel && B.pszLabel[0] &&
+    } else if (!Snap.Context.bReprisalLayout && B.pszLabel && B.pszLabel[0] &&
         (B.eId == TOUCH_BTN_DROP || B.eId == TOUCH_BTN_THROW || B.eId == TOUCH_BTN_SNEAK || B.eId == TOUCH_BTN_INSTINCT ||
             B.eId == TOUCH_BTN_HOLSTER || B.eId == TOUCH_BTN_INVENTORY || B.eId == TOUCH_BTN_RELOAD)) {
         // Subtle compact condensed micro-caption under the disc.
@@ -757,7 +1147,7 @@ static void DrawCircleTouchButton(ImDrawList *pList, const STouchButtonRectSDL &
     }
 }
 
-static void DrawPillTouchButton(ImDrawList *pList, const STouchButtonRectSDL &B, float fPress, float fGlobalOpacity)
+static void DrawPillTouchButton(ImDrawList *pList, const STouchButtonRectSDL &B, float fPress, float fGlobalOpacity, bool reprisal)
 {
     const float fAlpha = SDL_clamp(B.fAlpha * fGlobalOpacity, 0.0f, 1.0f);
     if (fAlpha <= 0.01f)
@@ -769,6 +1159,33 @@ static void DrawPillTouchButton(ImDrawList *pList, const STouchButtonRectSDL &B,
     const ImVec2 C((Min.x + Max.x) * 0.5f, (Min.y + Max.y) * 0.5f);
     const float fH = Max.y - Min.y;
     const float fRound = 4.0f;
+    if (reprisal && (B.eId == TOUCH_BTN_PAUSE || B.eId == TOUCH_BTN_BRIEFING || B.eId == TOUCH_BTN_MAP || B.eId == TOUCH_BTN_CAMERA)) {
+        const ImU32 ink = HudColor(HUD_WHITE, (0.7f + fPress * 0.3f) * fAlpha);
+        const float radius = fH * 0.30f;
+        const float stroke = SDL_max(1.5f, fH * 0.045f);
+        pList->AddRectFilled(Min, Max, HudColor(HUD_BLACK, 0.4f * fAlpha), 2);
+        pList->AddRect(Min, Max, ink, 2, 0, stroke);
+        if (B.eId == TOUCH_BTN_PAUSE) {
+            DrawIconPause(pList, C, fH * 1.3f, ink);
+        } else if (B.eId == TOUCH_BTN_BRIEFING) {
+            const float r = radius * 1.25f;
+            for (int sheet = 0; sheet < 3; ++sheet) {
+                const float inset = sheet * r * .14f;
+                pList->AddQuadFilled(ImVec2(C.x-r+inset,C.y-r*.8f-inset*.5f), ImVec2(C.x+r,C.y-r*.48f-inset*.5f),
+                    ImVec2(C.x+r*.83f,C.y+r*.95f-inset), ImVec2(C.x-r*.72f+inset,C.y+r*.60f-inset), ink);
+            }
+            pList->AddLine(ImVec2(C.x-r*.58f,C.y-r*.25f), ImVec2(C.x+r*.24f,C.y+r*.33f), HudColor(HUD_BLACK,.6f*fAlpha), stroke);
+            pList->AddLine(ImVec2(C.x-r*.11f,C.y+r*.25f), ImVec2(C.x+r*.32f,C.y-r*.09f), HudColor(HUD_BLACK,.6f*fAlpha), stroke);
+        } else if (B.eId == TOUCH_BTN_MAP) {
+            const ImVec2 pin(C.x, C.y-radius*.35f);
+            pList->AddCircle(pin, radius*.42f, ink, 16, stroke);
+            pList->AddTriangleFilled(ImVec2(pin.x-radius*.40f,pin.y+stroke), ImVec2(pin.x+radius*.40f,pin.y+stroke), ImVec2(C.x,C.y+radius*.6f), ink);
+            pList->AddQuad(ImVec2(C.x-radius,C.y+radius*.45f), ImVec2(C.x,C.y), ImVec2(C.x+radius,C.y+radius*.45f), ImVec2(C.x,C.y+radius), ink, stroke);
+        } else {
+            DrawIconReticle(pList, C, radius, ink, stroke);
+        }
+        return;
+    }
 
     pList->AddRectFilled(ImVec2(Min.x - 1.0f, Min.y - 1.0f), ImVec2(Max.x + 1.0f, Max.y + 1.0f),
         HudColor(HUD_BLACK, 0.25f * fAlpha), fRound + 1.0f);
@@ -816,7 +1233,7 @@ static void DrawPillTouchButton(ImDrawList *pList, const STouchButtonRectSDL &B,
     }
 }
 
-static void DrawThumbstick(ImDrawList *pList, const STouchStickStateSDL &St, float fGlobalOpacity)
+static void DrawThumbstick(ImDrawList *pList, const STouchStickStateSDL &St, float fGlobalOpacity, bool reprisal)
 {
     if (!St.bVisible)
         return;
@@ -827,6 +1244,18 @@ static void DrawThumbstick(ImDrawList *pList, const STouchStickStateSDL &St, flo
     const ImVec2 Thumb(St.fThumbX, St.fThumbY);
     const float fR = St.fRadius;
 
+    if (reprisal) {
+        const ImU32 col = HudColor(HUD_WHITE, 0.74f * fGlobalOpacity);
+        pList->AddCircleFilled(Thumb, fR * 0.54f, col, 40);
+        for (int i = 0; i < 4; ++i) {
+            float a = i * 1.5707963f, dx = SDL_cosf(a), dy = SDL_sinf(a);
+            ImVec2 tip(Origin.x + dx*fR, Origin.y + dy*fR);
+            float wing = fR*.12f;
+            pList->AddLine(ImVec2(tip.x-(dx+dy)*wing,tip.y-(dy-dx)*wing),tip,col,2);
+            pList->AddLine(tip,ImVec2(tip.x-(dx-dy)*wing,tip.y-(dy+dx)*wing),col,2);
+        }
+        return;
+    }
     // Outer base disc & walk/run boundary rings.
     pList->AddCircleFilled(Origin, fR, HudColor(HUD_BLACK, (St.bActive ? 0.34f : 0.22f) * fAlpha), 48);
     pList->AddCircle(Origin, fR, HudColor(HUD_WHITE, (St.bActive ? 0.46f : 0.34f) * fAlpha), 48, 1.5f);
@@ -1020,6 +1449,7 @@ void TouchControlsBeginFrame(SDL_Window *pWindow)
     QueryViewport(pWindow, &Viewport);
     STouchContextSDL Context;
     QueryGameContext(&Context);
+    Context.bReprisalLayout = ReprisalTouchLayout();
 
     STouchMenuTapSDL MenuTap;
     SDL_zero(MenuTap);
@@ -1050,6 +1480,361 @@ bool TouchControlsModBindingHeld(const char *pszModId, const char *pszBindingId)
         SDL_strcmp(pszBindingId, "instinct") == 0;
 }
 
+// Layout editor names, indexed by ETouchButtonIdSDL up to TOUCH_BTN_PAUSE.
+static const char *const s_apszLayoutNames[TOUCH_BTN_PAUSE + 1] = { "Fire", "Extra fire", "Action", "Pick up", "Holster",
+    "Items", "Reload", "Drop", "Throw", "Sneak", "Instinct", "Camera", "Zoom in", "Zoom out", "Map", "Briefing", "Pause" };
+
+enum EEditIconSDL {
+    EDIT_ICON_LEFT,
+    EDIT_ICON_RIGHT,
+    EDIT_ICON_UP,
+    EDIT_ICON_DOWN,
+    EDIT_ICON_PLUS,
+    EDIT_ICON_MINUS,
+    EDIT_ICON_MENU,
+    EDIT_ICON_TRASH
+};
+
+static ImU32 Brighten(ImU32 lCol, float fAmount)
+{
+    ImVec4 V = ImGui::ColorConvertU32ToFloat4(lCol);
+    V.x = SDL_min(1.0f, V.x + fAmount);
+    V.y = SDL_min(1.0f, V.y + fAmount);
+    V.z = SDL_min(1.0f, V.z + fAmount);
+    return ImGui::ColorConvertFloat4ToU32(V);
+}
+
+// A button with a drawn icon, so the editor needs no symbol glyphs in the font.
+static bool EditIconButton(const char *pszId, ImVec2 Size, int32 lIcon, ImU32 lBackground = 0)
+{
+    if (lBackground) {
+        ImGui::PushStyleColor(ImGuiCol_Button, lBackground);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Brighten(lBackground, 0.1f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, Brighten(lBackground, 0.2f));
+    }
+    const bool bPressed = ImGui::Button(pszId, Size);
+    if (lBackground)
+        ImGui::PopStyleColor(3);
+    const ImVec2 Min = ImGui::GetItemRectMin();
+    const ImVec2 Max = ImGui::GetItemRectMax();
+    const ImVec2 C((Min.x + Max.x) * 0.5f, (Min.y + Max.y) * 0.5f);
+    const float s = SDL_min(Max.x - Min.x, Max.y - Min.y) * 0.28f;
+    const float t = SDL_max(1.5f, s * 0.32f);
+    const ImU32 lCol = ImGui::GetColorU32(ImGuiCol_Text);
+    ImDrawList *pDraw = ImGui::GetWindowDrawList();
+    auto P = [&](float x, float y) { return ImVec2(C.x + x * s, C.y + y * s); };
+    switch (lIcon) {
+    case EDIT_ICON_LEFT:
+        pDraw->AddTriangleFilled(P(-0.8f, 0.0f), P(0.6f, -1.0f), P(0.6f, 1.0f), lCol);
+        break;
+    case EDIT_ICON_RIGHT:
+        pDraw->AddTriangleFilled(P(0.8f, 0.0f), P(-0.6f, 1.0f), P(-0.6f, -1.0f), lCol);
+        break;
+    case EDIT_ICON_UP:
+        pDraw->AddTriangleFilled(P(0.0f, -0.8f), P(1.0f, 0.6f), P(-1.0f, 0.6f), lCol);
+        break;
+    case EDIT_ICON_DOWN:
+        pDraw->AddTriangleFilled(P(0.0f, 0.8f), P(-1.0f, -0.6f), P(1.0f, -0.6f), lCol);
+        break;
+    case EDIT_ICON_PLUS:
+        pDraw->AddRectFilled(P(-1.0f, -0.16f), P(1.0f, 0.16f), lCol);
+        pDraw->AddRectFilled(P(-0.16f, -1.0f), P(0.16f, 1.0f), lCol);
+        break;
+    case EDIT_ICON_MINUS:
+        pDraw->AddRectFilled(P(-1.0f, -0.16f), P(1.0f, 0.16f), lCol);
+        break;
+    case EDIT_ICON_MENU:
+        for (int32 i = -1; i <= 1; i++)
+            pDraw->AddRectFilled(P(-1.0f, i * 0.6f - 0.12f), P(1.0f, i * 0.6f + 0.12f), lCol, s * 0.1f);
+        break;
+    case EDIT_ICON_TRASH:
+        pDraw->AddRectFilled(P(-0.9f, -0.78f), P(0.9f, -0.6f), lCol);
+        pDraw->AddRect(P(-0.3f, -1.0f), P(0.3f, -0.74f), lCol, 0.0f, 0, t * 0.8f);
+        pDraw->AddRect(P(-0.68f, -0.46f), P(0.68f, 1.0f), lCol, s * 0.12f, 0, t);
+        for (int32 i = -1; i <= 1; i++)
+            pDraw->AddLine(P(i * 0.3f, -0.24f), P(i * 0.3f, 0.78f), lCol, t * 0.8f);
+        break;
+    default:
+        break;
+    }
+    return bPressed;
+}
+
+// Text vertically centred in a row lHeight tall.
+static void EditLabel(const char *pszText, float fHeight, ImU32 lCol)
+{
+    const ImVec2 Size = ImGui::CalcTextSize(pszText);
+    const ImVec2 Pos = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(ImVec2(Size.x, fHeight));
+    ImGui::GetWindowDrawList()->AddText(ImVec2(Pos.x, Pos.y + (fHeight - Size.y) * 0.5f), lCol, pszText);
+}
+
+static float StepTenth(float fValue, float fStep, float fMin, float fMax)
+{
+    return SDL_clamp(SDL_roundf((fValue + fStep) * 10.0f) / 10.0f, fMin, fMax);
+}
+
+// The launcher owns input while this full-size preview is open. The buttons
+// use the gameplay layout, safe area and renderer so the drag matches play.
+// The Reprisal layout adds Reprisal's editor: a preset carousel with new and
+// delete, a tray of every control, and the selected control's scale, opacity
+// and position nudges.
+bool TouchControlsEditLayout(SDL_Window *window)
+{
+    STouchViewportSDL view;
+    QueryViewport(window, &view);
+    STouchContextSDL context = {};
+    context.eMode = TOUCH_MODE_GAMEPLAY;
+    context.bReprisalLayout = ReprisalTouchLayout();
+    context.bHasItem = context.bHasWeapon = context.bHasFirearm = true;
+    context.bHasAction = context.bHasPickup = context.bHasDrop = true;
+    context.bFirstPerson = context.bFirstPersonAllowed = context.bCanThrow = context.bHasInstinct = true;
+    context.lActionType = eGrab;
+    TouchControlsCoreStepFrame(view, context, 0, nullptr);
+    STouchRenderSnapshotSDL snap;
+    TouchControlsCoreGetSnapshot(&snap);
+    ImDrawList *draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(ImVec2(0, 0), ImVec2(view.fWidth, view.fHeight), IM_COL32(53, 55, 57, 255));
+    DrawThumbstick(draw, snap.Stick, 1, snap.Context.bReprisalLayout);
+    static int dragging = TOUCH_BTN_NONE;
+    static bool palette = true;
+    static int selected = TOUCH_BTN_NONE;
+    // The preset panel and the selected control's strip, as last drawn.
+    static ImVec2 toolMin[2];
+    static ImVec2 toolMax[2];
+    const float iconSize = SDL_clamp(view.fHeight * 0.095f, 34.f, 74.f);
+    const float trayHeight = iconSize + ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ScrollbarSize + 10;
+    const float trayTop = view.fHeight - view.fSafeBottom - trayHeight;
+    const bool reprisal = context.bReprisalLayout;
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    bool inTools = reprisal && palette && mouse.y >= trayTop;
+    for (int k = 0; k < 2 && reprisal; ++k)
+        inTools |= mouse.x >= toolMin[k].x && mouse.y >= toolMin[k].y && mouse.x <= toolMax[k].x && mouse.y <= toolMax[k].y;
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
+        dragging = TOUCH_BTN_NONE;
+    for (int i = 0; i <= TOUCH_BTN_PAUSE; ++i) {
+        const STouchButtonRectSDL &b = snap.aButtons[i];
+        if (!b.bVisible)
+            continue;
+        const float dx = mouse.x - b.fX;
+        const float dy = mouse.y - b.fY;
+        const bool over = b.bCircle ? dx * dx + dy * dy <= b.fW * b.fW : dx >= 0 && dy >= 0 && dx <= b.fW && dy <= b.fH;
+        if (over && !inTools && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            dragging = i;
+            if (reprisal)
+                selected = i;
+        }
+        if (b.bCircle)
+            DrawCircleTouchButton(draw, b, dragging == i ? 1 : 0, 1, snap);
+        else
+            DrawPillTouchButton(draw, b, dragging == i ? 1 : 0, 1, reprisal);
+        if (reprisal && selected == i) {
+            const ImU32 mark = HudColor(HUD_YELLOW, 0.95f);
+            if (b.bCircle)
+                draw->AddCircle(ImVec2(b.fX, b.fY), b.fW + 4, mark, 40, 2.5f);
+            else
+                draw->AddRect(ImVec2(b.fX - 4, b.fY - 4), ImVec2(b.fX + b.fW + 4, b.fY + b.fH + 4), mark, 3.0f, 0, 2.5f);
+        }
+    }
+    if (dragging != TOUCH_BTN_NONE && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0)) {
+        const ImVec2 delta = ImGui::GetIO().MouseDelta;
+        const float unit = SDL_clamp(view.fHeight / 400.0f, 0.72f, 1.45f);
+        const float w = view.fWidth - SDL_max(view.fSafeLeft + 4 * unit, 10 * unit) - SDL_max(view.fSafeRight + 4 * unit, 10 * unit);
+        const float h = view.fHeight - SDL_max(view.fSafeTop + 4 * unit, 8 * unit) - SDL_max(view.fSafeBottom + 4 * unit, 10 * unit);
+        float *offset = Settings().touchOffset[dragging];
+        offset[0] = SDL_clamp(offset[0] + delta.x / SDL_max(w, 1.f), -1.f, 1.f);
+        offset[1] = SDL_clamp(offset[1] + delta.y / SDL_max(h, 1.f), -1.f, 1.f);
+    }
+    if (!reprisal) {
+        ImGui::SetCursorScreenPos(ImVec2(view.fWidth * 0.45f, view.fSafeTop + 8));
+        return ImGui::Button("Done");
+    }
+
+    SSettingsSDL &S = Settings();
+    const ImU32 text = IM_COL32(255, 255, 255, 255);
+    const ImU32 value = IM_COL32(236, 214, 40, 255);
+    const float row = SDL_clamp(view.fHeight * 0.07f, ImGui::GetFrameHeight(), ImGui::GetFrameHeight() * 2.2f);
+    const float gap = SDL_max(3.f, row * 0.15f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(gap * 1.5f, gap * 1.5f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(12, 12, 13, 235));
+
+    // Preset carousel: < name >, Done; then new, the control tray, delete.
+    const float panelW = SDL_min(row * 9.5f, view.fWidth - view.fSafeLeft - view.fSafeRight - 16);
+    ImGui::SetCursorScreenPos(ImVec2((view.fWidth - panelW) * 0.5f, view.fSafeTop + 6));
+    ImGui::BeginChild("##touch_presets", ImVec2(panelW, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
+        ImGuiWindowFlags_NoScrollbar);
+    const float inner = ImGui::GetContentRegionAvail().x;
+    const int32 count = SDL_max(S.lTouchPresetCount, 1);
+    if (EditIconButton("##previous", ImVec2(row, row), EDIT_ICON_LEFT))
+        SettingsSelectTouchPreset(&S, (S.lTouchPreset + count - 1) % count);
+    ImGui::SameLine();
+    const float doneW = ImGui::CalcTextSize("Done").x + row;
+    const float nameW = SDL_max(row, inner - row * 2 - doneW - gap * 3);
+    const ImVec2 namePos = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(ImVec2(nameW, row));
+    {
+        const char *name = S.lTouchPreset > 0 ? S.touchPresets[S.lTouchPreset].szName : "Default";
+        const ImVec2 size = ImGui::CalcTextSize(name);
+        ImDrawList *panel = ImGui::GetWindowDrawList();
+        panel->AddText(ImVec2(namePos.x + (nameW - size.x) * 0.5f, namePos.y + (row * 0.9f - size.y) * 0.5f), text, name);
+        // One dot per preset, filled for the active one.
+        const float dot = SDL_max(2.f, row * 0.07f);
+        const float x0 = namePos.x + nameW * 0.5f - (count - 1) * dot * 1.6f;
+        for (int32 i = 0; i < count; ++i) {
+            const ImVec2 at(x0 + i * dot * 3.2f, namePos.y + row - dot * 1.2f);
+            if (i == S.lTouchPreset)
+                panel->AddCircleFilled(at, dot, text, 12);
+            else
+                panel->AddCircle(at, dot, text, 12, 1.2f);
+        }
+    }
+    ImGui::SameLine();
+    if (EditIconButton("##next", ImVec2(row, row), EDIT_ICON_RIGHT))
+        SettingsSelectTouchPreset(&S, (S.lTouchPreset + 1) % count);
+    ImGui::SameLine();
+    const bool done = ImGui::Button("Done", ImVec2(doneW, row));
+    const ImVec2 tool((inner - gap * 2) / 3, row * 0.8f);
+    ImGui::BeginDisabled(count >= TOUCH_PRESET_MAX);
+    if (EditIconButton("##add", tool, EDIT_ICON_PLUS, IM_COL32(52, 146, 86, 255)))
+        SettingsAddTouchPreset(&S);
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("New preset from this layout");
+    ImGui::SameLine();
+    if (EditIconButton("##tray", tool, EDIT_ICON_MENU, IM_COL32(118, 118, 118, 255)))
+        palette = !palette;
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", palette ? "Hide the controls" : "Show all controls");
+    ImGui::SameLine();
+    if (EditIconButton("##delete", tool, EDIT_ICON_TRASH, IM_COL32(170, 22, 18, 255)))
+        SettingsDeleteTouchPreset(&S);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", S.lTouchPreset > 0 ? "Delete this preset" : "Reset the default layout");
+    toolMin[0] = ImGui::GetWindowPos();
+    toolMax[0] = ImVec2(toolMin[0].x + ImGui::GetWindowWidth(), toolMin[0].y + ImGui::GetWindowHeight());
+    ImGui::EndChild();
+
+    // The selected control's scale, opacity and position, on the other half
+    // of the screen so it never covers the control.
+    toolMin[1] = toolMax[1] = ImVec2(0, 0);
+    if (selected > TOUCH_BTN_NONE && selected <= TOUCH_BTN_PAUSE) {
+        static ImVec2 stripSize;
+        const STouchButtonRectSDL &b = snap.aButtons[selected];
+        const float centreY = b.bCircle ? b.fY : b.fY + b.fH * 0.5f;
+        const float bottom = palette ? trayTop : view.fHeight - view.fSafeBottom;
+        const float y = centreY > view.fHeight * 0.5f ? toolMax[0].y + gap : bottom - stripSize.y - gap;
+        ImGui::SetCursorScreenPos(ImVec2(SDL_max(view.fSafeLeft, (view.fWidth - stripSize.x) * 0.5f), y));
+        ImGui::BeginChild("##touch_button", ImVec2(0, 0),
+            ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
+            ImGuiWindowFlags_NoScrollbar);
+        char label[32];
+        float &scale = S.touchButtonScale[selected];
+        float &opacity = S.touchButtonOpacity[selected];
+        float *offset = S.touchOffset[selected];
+        if (scale <= 0)
+            scale = 1;
+        if (opacity <= 0)
+            opacity = 1;
+        const ImVec2 square(row, row);
+        EditLabel(s_apszLayoutNames[selected], row, value);
+        ImGui::SameLine(0, gap * 4);
+        EditLabel("Scale:", row, text);
+        ImGui::SameLine();
+        SDL_snprintf(label, sizeof(label), "%d%%", static_cast<int>(SDL_roundf(scale * 100)));
+        EditLabel(label, row, value);
+        ImGui::SameLine();
+        if (EditIconButton("##smaller", square, EDIT_ICON_MINUS))
+            scale = StepTenth(scale, -0.1f, TOUCH_BUTTON_SCALE_MIN, TOUCH_BUTTON_SCALE_MAX);
+        ImGui::SameLine();
+        if (EditIconButton("##larger", square, EDIT_ICON_PLUS))
+            scale = StepTenth(scale, 0.1f, TOUCH_BUTTON_SCALE_MIN, TOUCH_BUTTON_SCALE_MAX);
+        ImGui::SameLine(0, gap * 4);
+        EditLabel("Opacity:", row, text);
+        ImGui::SameLine();
+        SDL_snprintf(label, sizeof(label), "%d%%", static_cast<int>(SDL_roundf(opacity * 100)));
+        EditLabel(label, row, value);
+        ImGui::SameLine();
+        if (EditIconButton("##fainter", square, EDIT_ICON_MINUS))
+            opacity = StepTenth(opacity, -0.1f, TOUCH_BUTTON_OPACITY_MIN, TOUCH_BUTTON_OPACITY_MAX);
+        ImGui::SameLine();
+        if (EditIconButton("##stronger", square, EDIT_ICON_PLUS))
+            opacity = StepTenth(opacity, 0.1f, TOUCH_BUTTON_OPACITY_MIN, TOUCH_BUTTON_OPACITY_MAX);
+        ImGui::SameLine(0, gap * 4);
+        EditLabel("Position:", row, text);
+        ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
+        static const struct {
+            const char *id;
+            int32 icon;
+            int axis;
+            float step;
+        } nudges[] = {
+            { "##left", EDIT_ICON_LEFT, 0, -0.005f }, { "##up", EDIT_ICON_UP, 1, -0.005f },
+            { "##down", EDIT_ICON_DOWN, 1, 0.005f }, { "##right", EDIT_ICON_RIGHT, 0, 0.005f }
+        };
+        for (const auto &nudge : nudges) {
+            ImGui::SameLine();
+            if (EditIconButton(nudge.id, square, nudge.icon))
+                offset[nudge.axis] = SDL_clamp(offset[nudge.axis] + nudge.step, -1.f, 1.f);
+        }
+        ImGui::PopItemFlag();
+        toolMin[1] = ImGui::GetWindowPos();
+        stripSize = ImGui::GetWindowSize();
+        toolMax[1] = ImVec2(toolMin[1].x + stripSize.x, toolMin[1].y + stripSize.y);
+        ImGui::EndChild();
+    }
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(2);
+
+    // Every control (Items has none here): tap to select, double-tap to hide
+    // or restore.
+    if (palette) {
+        ImGui::SetCursorScreenPos(ImVec2(view.fSafeLeft, trayTop));
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(15, 15, 16, 240));
+        ImGui::BeginChild("Layout controls", ImVec2(view.fWidth - view.fSafeLeft - view.fSafeRight, trayHeight),
+            0, ImGuiWindowFlags_HorizontalScrollbar);
+        ImGui::TextColored(ImVec4(1, 1, 1, 1), "Tap a control to adjust it; double-tap to hide or restore it");
+        bool first = true;
+        for (int i = 0; i < TOUCH_BTN_PAUSE; ++i) {
+            if (i == TOUCH_BTN_INVENTORY)
+                continue;
+            if (!first)
+                ImGui::SameLine(0, 8);
+            first = false;
+            bool &hidden = S.touchHidden[i];
+            ImGui::InvisibleButton(s_apszLayoutNames[i], ImVec2(iconSize, iconSize));
+            const ImVec2 pos = ImGui::GetItemRectMin();
+            STouchButtonRectSDL item = snap.aButtons[i];
+            item.eId = static_cast<ETouchButtonIdSDL>(i);
+            item.fAlpha = hidden ? 0.44f : 1.f;
+            const bool utility = i == TOUCH_BTN_BRIEFING;
+            item.fW = item.fH = iconSize * (utility ? .85f : .43f);
+            item.fX = pos.x + iconSize * (utility ? .075f : .5f);
+            item.fY = pos.y + iconSize * (utility ? .075f : .5f);
+            if (utility)
+                DrawPillTouchButton(ImGui::GetWindowDrawList(), item, 0, 1, true);
+            else
+                DrawCircleTouchButton(ImGui::GetWindowDrawList(), item, 0, 1, snap);
+            if (selected == i)
+                ImGui::GetWindowDrawList()->AddRect(pos, ImVec2(pos.x + iconSize, pos.y + iconSize), HudColor(HUD_YELLOW, 0.9f), 4.0f, 0, 2.0f);
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
+                selected = i;
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("%s", s_apszLayoutNames[i]);
+                if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+                    hidden = !hidden;
+            }
+        }
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
+    }
+    if (done) {
+        palette = true;
+        selected = TOUCH_BTN_NONE;
+    }
+    return done;
+}
+
 void TouchControlsDraw()
 {
     if (!TouchControlsActive())
@@ -1067,17 +1852,22 @@ void TouchControlsDraw()
     const float fOpacity = SDL_clamp(Settings().fTouchOpacity, 0.2f, 1.0f);
 
     // 1. Movement thumbstick (gameplay).
-    DrawThumbstick(pList, Snap.Stick, fOpacity);
+    DrawThumbstick(pList, Snap.Stick, fOpacity, Snap.Context.bReprisalLayout);
+    DrawThumbstick(pList, Snap.LookStick, fOpacity, Snap.Context.bReprisalLayout);
 
     // 2. Context-aware buttons (circles and pills).
     for (int32 i = 0; i < TOUCH_BTN_COUNT; i++) {
         const STouchButtonRectSDL &B = Snap.aButtons[i];
         if (!B.bVisible)
             continue;
+        // The live radar is the map button when it occupies its default slot.
+        if (Snap.eMode == TOUCH_MODE_GAMEPLAY && Snap.Context.bReprisalLayout && B.eId == TOUCH_BTN_MAP &&
+            !Snap.Context.bCompassVisible && !Settings().touchOffset[TOUCH_BTN_MAP][0] && !Settings().touchOffset[TOUCH_BTN_MAP][1])
+            continue;
         if (B.bCircle)
             DrawCircleTouchButton(pList, B, Snap.afButtonPress[i], fOpacity, Snap);
         else
-            DrawPillTouchButton(pList, B, Snap.afButtonPress[i], fOpacity);
+            DrawPillTouchButton(pList, B, Snap.afButtonPress[i], fOpacity, Snap.Context.bReprisalLayout && Snap.eMode == TOUCH_MODE_GAMEPLAY);
     }
 
     // 3. Subtle mode guidance headers for Inventory and Pause Map.

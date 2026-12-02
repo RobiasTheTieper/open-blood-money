@@ -105,6 +105,7 @@ struct STouchContextSDL {
     bool bHasDrop;
     bool bHasInstinct;
     bool bCompassVisible;
+    bool bReprisalLayout;
     bool bActionListOpen;
     bool bPickupListOpen;
     bool bContainerListOpen;
@@ -114,6 +115,11 @@ struct STouchContextSDL {
     char szActionLabel[48];
     char szPickupLabel[48];
     char szDropLabel[48];
+    // A syringe (EHM3ItemCategory SYRINGE) is in the right hand.
+    bool bHasSyringe;
+    // The EHM3Action (hitman3/gui/ingamemenus.h) of the first action entry;
+    // the Reprisal layout picks the contextual action icon from it.
+    int32 lActionType;
 };
 
 struct STouchButtonRectSDL {
@@ -165,6 +171,7 @@ struct STouchRenderSnapshotSDL {
     STouchViewportSDL Viewport;
     STouchContextSDL Context;
     STouchStickStateSDL Stick;
+    STouchStickStateSDL LookStick;
     STouchButtonRectSDL aButtons[TOUCH_BTN_COUNT];
     float afButtonPress[TOUCH_BTN_COUNT];
     float fThrowCharge;
@@ -192,6 +199,7 @@ void TouchControlsApply(bool *pbButtons, float *pfAxes);
 bool TouchControlsDirectLookActive();
 bool TouchControlsModBindingHeld(const char *pszModId, const char *pszBindingId);
 void TouchControlsDraw();
+bool TouchControlsEditLayout(SDL_Window *window);
 
 // Core helpers shared between touchcontrolscore.cpp, touchcontrolssdl.cpp,
 // and the native unit tests (tools/port/tests/touch_controls_test.cpp).

@@ -18,6 +18,10 @@ enum {
 
 void PcMaterialCacheClose();
 
+// A prim's strips were rewritten after it was decoded (the cloth's
+// SetPrimExtraData, MeshChanged): its next draw decodes them again.
+void PcMaterialMeshChanged(const SPrims *pPrim);
+
 // When pMeshRecord (a bone strips record) carries the PC material terms:
 // switches pState to the pcskin program, fills the material rows of the
 // uniforms (the eye in object space from pEyeRoot and pObject) and the eight

@@ -84,6 +84,7 @@ void GsCalcMaterialState(SGsStateSDL *pGs, uint32 lFogColor, uint32 lDrawCon, ui
     pGs->bLines = lType == PRIM_TYPE_WIRE || lType == PRIM_TYPE_SPLINES;
     pGs->lFogColor = lFogColor;
     pGs->lFrameMask = GS_FRAME_MASK_ALPHA;
+    pGs->lBlendFactors = DRAW_BLEND_GS;
 }
 
 static uint8 ColorWriteMask(uint32 lFrameMask)
@@ -116,6 +117,7 @@ void GsToDrawState(const SGsStateSDL *pGs, SDrawStateSDL *pState, SFragmentUnifo
     uint64 lTest = pGs->lTest;
     uint64 lAlpha = pGs->lAlpha;
     pState->bBlend = pGs->bBlend;
+    pState->lBlendFactors = pGs->lBlendFactors;
     pState->lBlendA = static_cast<uint8>(lAlpha & 3);
     pState->lBlendB = static_cast<uint8>(lAlpha >> 2 & 3);
     pState->lBlendC = static_cast<uint8>(lAlpha >> 4 & 3);

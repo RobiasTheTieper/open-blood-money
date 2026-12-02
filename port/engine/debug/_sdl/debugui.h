@@ -31,6 +31,7 @@ bool DebugUiEnabled();
 struct ImFont;
 ImFont *DebugUiHudFont();
 ImFont *DebugUiHudCondensedFont();
+ImFont *DebugUiHudHeavyFont();
 bool DebugUiInitialize(SDL_GPUDevice *pDevice, SDL_Window *pWindow, SDL_GPUTextureFormat SwapchainFormat);
 void DebugUiShutdown();
 bool DebugUiIsOpen();

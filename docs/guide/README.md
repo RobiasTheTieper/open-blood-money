@@ -39,7 +39,7 @@ Choose **Play** if Steam or a local PC installation was detected, or **Select PC
 
 ## Step 3: Play
 
-The keyboard and mouse use the layout of the PC version: WASD moves, the mouse looks, left click fires, right click holsters (hold it for the inventory), E acts, Space picks up, G drops (hold it to throw), left Shift runs, left Ctrl sneaks, R reloads, M opens the map, B the objectives, 1 to 7 pick a weapon and Esc opens the in-game menu. A controller works at the same time; the prompts on screen follow whichever you used last. Settings, **Buttons** rebinds every control. [Launcher and Settings](launcher.md) has the full list.
+The keyboard and mouse use the layout of the PC version: WASD moves, the mouse looks, left click fires, right click holsters (hold it for the inventory), E acts, Space picks up, G drops (hold it to throw), left Shift runs, left Ctrl sneaks, R reloads, M opens the map, B the objectives, 1 to 7 pick a weapon and Esc opens the in-game menu. A controller works at the same time, so you can walk with the left stick and look with the mouse; the prompts on screen follow whichever you used last. Settings, **Buttons** rebinds every control. [Launcher and Settings](launcher.md) has the full list.
 
 Use `openbloodmoney --help` for startup and configuration options. For example, `openbloodmoney --pc-install "Hitman Blood Money" --mission M01 --difficulty normal` starts A Vintage Year directly. [Command-line options](../modding/tools.md#starting-from-the-command-line)
 

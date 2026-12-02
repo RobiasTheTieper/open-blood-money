@@ -35,7 +35,7 @@
 
 ---@alias obm.SuspicionLevel "neutral"|"interesting"|"strange"|"suspicious"|"threatening"|"dangerous"
 
----@alias obm.MapIconKind "person"|"dead"|"target"|"point_of_interest"|"exit"
+---@alias obm.MapIconKind "person"|"dead"|"target"|"point_of_interest"|"exit"|"stairs"|"stairs_up"|"stairs_down"|"ladder"|"elevator"|"sewer"|"power_switch"|"vehicle"|"helicopter"|"pickup"|"guard_quarters"
 
 ---@alias obm.MapIconRole "guard"|"police"|"civilian"|"vip"|"target"|"optional_target"|""
 
@@ -71,9 +71,14 @@
 ---@field tension_level integer The highest interest level a watching actor holds, 0 to 5.
 ---@field suspicion_level obm.SuspicionLevel The name of `tension_level`.
 ---@field trespassing boolean In a restricted area.
+---@field recorded boolean Security footage of the player still exists.
 ---@field weapon string The right-hand item's template name, or `""`.
----@field ammo_mag integer
----@field ammo_reserve integer
+---@field weapon_detectable boolean Whether the right-hand weapon is detectable in a search.
+---@field weapon_disallowed boolean Whether guards who see the weapon in hand (the fibre wire included) would take 47 as armed: his outfit allows no weapons.
+---@field firearm boolean Whether the drawn weapon can fire projectiles.
+---@field ammo_mag integer Rounds in the drawn firearm's magazine.
+---@field ammo_reserve integer Rounds carried for it besides.
+---@field ammo_capacity integer A full magazine of the drawn firearm, or 0.
 ---@field suit_only boolean False once a disguise was used.
 ---@field outfit string The outfit 47 wears (`HitmanTemplate` for his suit).
 ---@field money integer
@@ -309,12 +314,15 @@
 ---@class obm.HighlightOptions
 ---@field through_walls? boolean Draw the outline over geometry.
 ---@field outline_only? boolean No tint.
+---@field fill? boolean Tint the visible parts with the colour over their own shading, inside a solid outline.
 
 ---@class obm.HighlightStyle
 ---@field dim? number 0..1, darkens everything that is not highlighted.
+---@field saturation? number 0..1, the colour left in the scene (1 untouched, 0 grey); the highlights keep theirs.
 ---@field vignette? number 0..1
 ---@field pulse? number 0..1, the outline's brightness.
 ---@field occluder? obm.Ref A ref, usually 47, whose model hides the outlines behind it.
+---@field fill? number 0..1, default 1: how strongly `fill` highlights show, tint and outline. Fade them with it rather than with a darker colour.
 
 ---@class obm.AtmosphereOptions
 ---@field r? number Tint, default 1.
@@ -383,9 +391,12 @@
 ---@field pad? string The gamepad button's name.
 
 ---@class obm.HudSize
+---@field touch boolean Touch overlay is active.
+---@field left_handed boolean Touch layout is mirrored.
 ---@field w number
 ---@field h number
 ---@field scale number
+---@field pixel number One screen pixel in HUD units (0.5 on a 2x display).
 
 ---@class obm.HudImage
 ---@field id integer
@@ -741,8 +752,18 @@ function obm.world.player() end
 function obm.world.actors() end
 
 ---The pause map's live icons, as the map shows them on the current difficulty.
+---`{ navigation = true }` adds the stairs, ladders, lifts and other navigation symbols.
+---@param options? {navigation?: boolean}
 ---@return obm.MapIcon[]
-function obm.world.map_icons() end
+function obm.world.map_icons(options) end
+
+---The pause map's room and area names with their world positions; `current` for the labels on 47's map (his floor).
+---@return {text:string, x:number, y:number, z:number, current:boolean}[]
+function obm.world.map_labels() end
+
+---Active window and drainpipe guide centres in world coordinates.
+---@return {kind:string, x:number, y:number, z:number}[]
+function obm.world.traversal_guides() end
 
 ---@param ref obm.Ref
 ---@return obm.Actor?
@@ -813,12 +834,13 @@ function obm.world.light_links(ref) end
 ---@return obm.NearbyGeom[]
 function obm.world.nearby_geoms(max_dist) end
 
----The object's position, or nothing for an unknown ref: test `x`.
+---The object's world position. An unknown ref returns nothing.
 ---@param ref obm.Ref
+---@param center? boolean Use the centre of its bounds.
 ---@return number? x
 ---@return number y
 ---@return number z
-function obm.world.get_pos(ref) end
+function obm.world.get_pos(ref, center) end
 
 ---Moves an object; actors and 47 keep their path-following state.
 ---@param ref obm.Ref
@@ -943,6 +965,10 @@ function obm.player.give_default_weapons() end
 ---The living person under the crosshair while 47 aims, or nil.
 ---@return obm.Ref?
 function obm.player.aim_target() end
+
+---Objects in the current action and pickup lists, preferred action first.
+---@return obm.Ref[]
+function obm.player.interaction_targets() end
 
 ---@class obm.mission
 obm.mission = {}
@@ -1558,6 +1584,44 @@ obm.hud = {}
 ---@return obm.HudSize
 function obm.hud.size() end
 
+---Draw the current item sprite centered in the supplied box, or the named item template's. Returns true if available.
+---@param x number
+---@param y number
+---@param width number
+---@param height number
+---@param template? string An item template name, for an item 47 does not hold.
+---@param alpha? number Default 1.
+---@return boolean?
+function obm.hud.weapon_icon(x, y, width, height, template, alpha) end
+
+---A white side view of the held item's own 3D model, centred on `x, y` and
+---fitted to the box, or of the item template named once 47 has held it. Its
+---longest side runs across: a weapon with the muzzle right and the grip
+---down, anything else showing the side that fills the box best, with its
+---handle or thicker end left and a blade's back up. Returns true and the
+---picture's width and height when drawn.
+---@param x number
+---@param y number
+---@param width number
+---@param height number
+---@param template? string An item template name.
+---@param alpha? number Default 1.
+---@return boolean drawn
+---@return number? width
+---@return number? height
+function obm.hud.item_silhouette(x, y, width, height, template, alpha) end
+
+---Draw nearby walkable floor geometry on a camera-oriented circular radar.
+---@param x number
+---@param y number
+---@param radius number Screen pixels.
+---@param range number World units from 47 to the rim.
+---@param color integer RGB.
+---@param alpha? number
+---@param offset_x? number Where 47 sits relative to the centre, in pixels, for a radar that looks ahead. Default 0.
+---@param offset_y? number Default 0.
+function obm.hud.floorplan(x, y, radius, range, color, alpha, offset_x, offset_y) end
+
 ---@param x number
 ---@param y number
 ---@param w number
@@ -1583,24 +1647,28 @@ function obm.hud.rect_outline(x, y, w, h, rgb, alpha, thickness) end
 ---@param alpha? number Default 1.
 function obm.hud.band(x, y, w, h, alpha) end
 
----Text in the condensed or body HUD font.
+---@alias obm.HudFont boolean|"condensed"|"body"|"heavy"
+
+---Text in one of the HUD fonts: `true` or `"condensed"` (Barlow Condensed
+---SemiBold), `false` or `"body"` (Barlow Medium), or `"heavy"`, Reprisal's
+---lettering (Barlow Condensed Bold at nine tenths of its width).
 ---@param x number
 ---@param y number
 ---@param size number Pixels.
 ---@param rgb obm.Rgb
 ---@param alpha number
 ---@param text string
----@param condensed? boolean Default true.
+---@param font? obm.HudFont Default true.
 ---@param shadow? boolean Default true.
-function obm.hud.text(x, y, size, rgb, alpha, text, condensed, shadow) end
+function obm.hud.text(x, y, size, rgb, alpha, text, font, shadow) end
 
 ---The text's size in pixels; works anywhere.
 ---@param size number
 ---@param text string
----@param condensed? boolean Default true.
+---@param font? obm.HudFont Default true.
 ---@return number w
 ---@return number h
-function obm.hud.text_size(size, text, condensed) end
+function obm.hud.text_size(size, text, font) end
 
 ---@param x1 number
 ---@param y1 number
@@ -1633,7 +1701,8 @@ function obm.hud.circle(cx, cy, radius, rgb, alpha, filled, thickness, segments)
 ---@param segments? integer Default 32.
 function obm.hud.arc(cx, cy, radius, from, to, rgb, alpha, thickness, segments) end
 
----3 to 64 points; filled needs a convex polygon.
+---3 to 64 points. Filled takes any simple polygon, convex or not, in either
+---winding; an outline is closed and stroked inside the shape.
 ---@param points number[] `{ x1, y1, x2, y2, ... }`
 ---@param rgb obm.Rgb
 ---@param alpha? number Default 1.
@@ -1650,6 +1719,27 @@ function obm.hud.polygon(points, rgb, alpha, filled, thickness) end
 ---@param left_alpha number
 ---@param right_alpha number
 function obm.hud.gradient_rect(x, y, w, h, rgb, left_alpha, right_alpha) end
+
+---A ring between two radii whose opacity runs from the inner edge to the outer one; `inner` 0 fills the disc.
+---@param x number
+---@param y number
+---@param inner number
+---@param outer number
+---@param rgb obm.Rgb
+---@param inner_alpha number
+---@param outer_alpha number
+---@param segments? integer Default 64.
+function obm.hud.radial_gradient(x, y, inner, outer, rgb, inner_alpha, outer_alpha, segments) end
+
+---Shows later HUD drawing only inside the rectangle (and any clip already pushed) until `obm.hud.pop_clip()`. The edges snap to the nearest screen pixel, so clips that meet leave no gap.
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+function obm.hud.push_clip(x, y, w, h) end
+
+---Ends the latest `obm.hud.push_clip`. Clips still pushed when `hud_draw` returns are removed.
+function obm.hud.pop_clip() end
 
 ---One of the port's HUD icons centred on `x, y`.
 ---@param name obm.HudIcon
@@ -1714,6 +1804,26 @@ function obm.hud.edge_shift() end
 ---True while the game draws its own HUD.
 ---@return boolean
 function obm.hud.game_hud_shown() end
+
+---@class obm.HudPrompt
+---@field text string The prompt in capitals.
+---@field kind "action"|"pickup"|"drop"|"container"
+---@field action string What it does: "door", "strangle", "push", "keyhole", "pickup", "change_clothes", "human_shield", "release", "drag_body", "drop_body", "hide", "grab", "place", "retrieve", "exit_keyhole", "exit_closet", "talk", "cancel" or "action".
+---@field selected boolean The focused entry of an open list.
+---@field open boolean The list is held open.
+---@field more boolean A closed list with further choices.
+---@field key? string The key, with keyboard and mouse prompts.
+---@field pad? string The PS2 button name ("cross", "circle", "square", "triangle", ...).
+---@field button? string The controller's own label ("A", "RB"), or nil for a PlayStation symbol.
+---@field x? number The object's world position, when the prompt is about a person or an item.
+---@field y? number
+---@field z? number
+---@field person? boolean
+
+---The game's interaction prompts now: the action list (its first entry, or every entry while held open), the pickup list, the open container list, and the drop prompt while 47 drags a body.
+---@param all_drops? boolean Also the drop prompt for a held item.
+---@return obm.HudPrompt[]
+function obm.hud.actions(all_drops) end
 
 ---True when the port runs with `OPENBLOOD_HUD_PREVIEW=1`.
 ---@return boolean

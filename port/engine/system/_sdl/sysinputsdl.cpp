@@ -1,5 +1,14 @@
 #include "engine/system/_sdl/sysinputsdl.h"
 #include "engine/system/_sdl/inputportsdl.h"
+#include "engine/mods/_sdl/modmanager.h"
+#include "hitman3/levelcontrol/levelcontrolbase.h"
+#include "hitman3/characters/zhitman3.h"
+#include "hitman3/characters/hm3items.h"
+#include "hitman3/camera/hm3camera.h"
+#include "hitman3/gui/gui.h"
+#include "hitman3/gui/osd.h"
+#include "hitman3/gui/ingamemenus.h"
+#include "engine/zwindows/xmlinterface/system/menuelements.h"
 #include "engine/system/_sdl/portoverride.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
@@ -138,12 +147,176 @@ static bool GamepadBindPressed(SDL_Gamepad *pGamepad, int32 lBind)
     return lBind >= 0 && SDL_GetGamepadButton(pGamepad, static_cast<SDL_GamepadButton>(lBind));
 }
 
+// The modern layout permutes the player's configured slots without changing
+// the saved bindings. The action prompts use the same slot translation.
+int32 InputPadBindingSlot(int32 button)
+{
+    if ((button == PAD_RIGHT1 || button == PAD_RIGHT2) && BuiltinModOption("openblood.reprisal_aim", "modern")) {
+        switch (button) {
+        case PAD_RIGHT1: return PAD_RIGHT2;
+        case PAD_RIGHT2: return PAD_RIGHT1;
+        }
+    }
+    return button;
+}
+
+static bool s_focusHeld;
+
+bool InputShoulderFocusHeld()
+{
+    return s_focusHeld;
+}
+
+static bool GameplayControlsAvailable()
+{
+    if (!g_pGameData)
+        return false;
+    ZHM3GameData *game = GetHM3GameData();
+    return game->GetHitman() && game->GetGUI() && game->GetMenuElements() &&
+        game->GetMenuElements()->GetXMLGUISystem() && game->GetGUI()->MenusClosed();
+}
+
+// The modern controller layout (SModernPadSDL): the translator, its output for
+// this game frame, and the GUI's requests not yet taken.
+static SModernPadSDL s_Modern;
+static SModernPadOutputSDL s_ModernOut;
+static bool s_bModernStepped;
+static int32 s_lModernFrame;
+static Uint64 s_lModernStepMs;
+static uint32 s_lModernRequests;
+static Uint64 s_lModernRequestMs;
+
+bool InputModernLayout()
+{
+    return BuiltinModOption("openblood.reprisal_aim", "modern");
+}
+
+bool InputModernInstinctHeld()
+{
+    return s_ModernOut.bInstinct && InputModernLayout();
+}
+
+uint32 InputModernTakeRequests()
+{
+    const uint32 lRequests = SDL_GetTicks() - s_lModernRequestMs <= 250 ? s_lModernRequests : 0;
+    s_lModernRequests = 0;
+    return lRequests;
+}
+
+// Lets go of everything the layout holds: the pad was removed or the layout
+// turned off. An inventory opened by holding square closes unchanged.
+static void ModernPadReset()
+{
+    if (s_Modern.eInventory == SModernPadSDL::INVENTORY_OPEN) {
+        s_lModernRequests |= INPUT_MODERN_CANCEL;
+        s_lModernRequestMs = SDL_GetTicks();
+    }
+    s_Modern.Reset();
+    SDL_zero(s_ModernOut);
+    s_bModernStepped = false;
+    s_focusHeld = false;
+}
+
+static int32 ModernMenuFind(ZActionMenuBase *pMenu, const int32 *plTypes, uint32 lTypes)
+{
+    for (uint32 i = 0; pMenu && i < pMenu->m_ActionEntrys.Count(); i++) {
+        for (uint32 t = 0; t < lTypes; t++) {
+            if (static_cast<int32>(pMenu->m_ActionEntrys[i].m_eActionType) == plTypes[t])
+                return static_cast<int32>(i);
+        }
+    }
+    return -1;
+}
+
+// What 47 is doing, for the translator. The lists are only read: taking an entry
+// (GetFocused, ActionFast, PickupFast) removes it.
+static void ModernPadContext(SModernPadContextSDL *pContext)
+{
+    SDL_zerop(pContext);
+    if (!g_pGameData)
+        return;
+    ZHM3GameData *game = GetHM3GameData();
+    ZHitman3 *pHitman = game->GetHitman();
+    ZGui *pGui = game->GetGUI();
+    ZOSD *pOsd = game->GetOSD();
+    if (!pHitman || !pGui || !pOsd || !game->GetMenuElements() || !game->GetMenuElements()->GetXMLGUISystem() ||
+        pHitman->IsDead() || pHitman->m_bDeathSequenceActive || pHitman->IsInCutsequence())
+        return;
+    const sUIState &UI = pGui->GetUIState();
+    pContext->bGameplay = pGui->MenusClosed();
+    pContext->bInventoryOpen = UI.bInventoryOpen;
+    pContext->bListOpen = UI.bActionMenuOpen || UI.bPickupOpen;
+    pContext->bContainerOpen = UI.bContainerMenuOpen;
+    pContext->bMapOpen = UI.bMapOpen;
+    pContext->bCloset = pHitman->IsInCloset() || pHitman->IsKeyholeCamera();
+    const ZHM3Camera *pCamera = pHitman->CameraControl();
+    const ZHM3Camera::ECameraMode eCamera = pCamera ? pCamera->GetCurrentCameraMode() : ZHM3Camera::eNoCamera;
+    pContext->bScope = eCamera == ZHM3Camera::eSniperScopeCamera;
+    pContext->bBinoculars = eCamera == ZHM3Camera::eBinocularCamera;
+    ZItemWeapon *pWeapon = pHitman->GetRHandWeapon();
+    pContext->bFirearm = pWeapon && pWeapon->GetWeaponTemplate()->CanFireProjectiles();
+    pContext->bSniperWeapon = pWeapon && static_cast<ZHM3ItemWeapon *>(pWeapon)->GetHM3WeaponTemplate()->HasSniperMode();
+    pContext->bDragOrShield = pHitman->IsDragging() || pHitman->GetHumanShieldTarget();
+    // Each list ends with its cancel entry.
+    ZActionMenu *pActions = pOsd->GetActionMenu();
+    ZPickupMenu *pPickups = pOsd->GetPickupMenu();
+    pContext->bHasAction = pActions && pActions->m_ActionEntrys.Count() >= 2;
+    pContext->bHasPickup = pPickups && pPickups->m_ActionEntrys.Count() >= 2 && pPickups->m_ActionEntrys[0].m_eActionType != eChangeClothes;
+    static const int32 s_alMelee[] = { eStrangle, ePushPerson, eHumanShield, eHumanShieldRelease };
+    pContext->bHasMelee = ModernMenuFind(pActions, s_alMelee, SDL_arraysize(s_alMelee)) >= 0;
+}
+
+static void ReadModernGamepad(SDL_Gamepad *pGamepad, bool *pbButtons)
+{
+    // Once a game frame, so a pulse lasts through the frame's update; also when the
+    // game's clock stands still (loading), so nothing stays held.
+    const int32 lFrame = g_pSysInterface->m_fRealTime.secs;
+    const Uint64 lNowMs = SDL_GetTicks();
+    if (!s_bModernStepped || lFrame != s_lModernFrame || lNowMs - s_lModernStepMs >= 100) {
+        s_bModernStepped = true;
+        s_lModernFrame = lFrame;
+        s_lModernStepMs = lNowMs;
+        const SSettingsSDL &Bindings = Settings();
+        bool abPhysical[PAD_BUTTON_COUNT];
+        for (int32 i = 0; i != PAD_BUTTON_COUNT; i++)
+            abPhysical[i] = GamepadBindPressed(pGamepad, Bindings.aGamepad[i]);
+        SModernPadContextSDL Context;
+        ModernPadContext(&Context);
+        // The keyboard and mouse taking over end the pad's crouch.
+        if (!g_pSysInterface->m_bUseGameController)
+            s_Modern.bCrouch = false;
+        s_Modern.Step(abPhysical, Context, lNowMs, &s_ModernOut);
+        if (s_ModernOut.lRequests) {
+            s_lModernRequests |= s_ModernOut.lRequests;
+            s_lModernRequestMs = lNowMs;
+        }
+        // LT frames a drawn firearm. The game's weapon controller maintains the
+        // aiming pose while this timer is recent. Its normal firing, obstruction
+        // and reload checks apply.
+        ZHitman3 *player = Context.bGameplay ? GetHM3GameData()->GetHitman() : 0;
+        s_focusHeld = s_ModernOut.bFocus && (Context.bFirearm || s_focusHeld);
+        if (s_focusHeld && Context.bFirearm && player && !player->IsDoingLinkActions() && !player->m_bFireTargetCallBackWait)
+            player->UpdateLastAttackTime();
+    }
+    for (int32 i = 0; i != PAD_BUTTON_COUNT; i++) {
+        if (s_ModernOut.abPad[i])
+            pbButtons[i] = true;
+    }
+}
+
 static void ReadGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, float *pfAxes)
 {
     const SSettingsSDL &Bindings = Settings();
-    for (int32 i = 0; i != PAD_BUTTON_COUNT; i++) {
-        if (GamepadBindPressed(pGamepad, Bindings.aGamepad[i]))
-            pbButtons[i] = true;
+    const bool bModern = InputModernLayout();
+    if (bModern) {
+        ReadModernGamepad(pGamepad, pbButtons);
+    } else {
+        if (s_bModernStepped)
+            ModernPadReset();
+        for (int32 i = 0; i != PAD_BUTTON_COUNT; i++) {
+            if (GamepadBindPressed(pGamepad, Bindings.aGamepad[InputPadBindingSlot(i)]))
+                pbButtons[i] = true;
+        }
     }
     for (uint32 i = 0; i < SDL_arraysize(s_GamepadAxes); i++) {
         float fValue = SDL_GetGamepadAxis(pGamepad, s_GamepadAxes[i].Axis) * AXIS_SCALE;
@@ -152,6 +325,69 @@ static void ReadGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, float *pfAxes)
         if (s_GamepadAxes[i].iAxis == PAD_RIGHTX || s_GamepadAxes[i].iAxis == PAD_RIGHTY)
             fValue *= s_fLookScale;
         pfAxes[s_GamepadAxes[i].iAxis] = Larger(pfAxes[s_GamepadAxes[i].iAxis], fValue);
+    }
+    // The pad is read first, so the left stick is still the pad's alone.
+    if (bModern && s_ModernOut.bWalk)
+        ModernPadShapeStick(&pfAxes[PAD_LEFTX], &pfAxes[PAD_LEFTY], s_ModernOut.bSprint, Bindings.fDeadZone);
+}
+
+int32 InputModernPromptSlot(int32 lButton, const char *pszAction)
+{
+    if (lButton < 0 || lButton >= PAD_BUTTON_COUNT || !g_pGameData || !InputModernLayout())
+        return -1;
+    ZHM3GameData *game = GetHM3GameData();
+    ZHitman3 *pHitman = game->GetHitman();
+    ZGui *pGui = game->GetGUI();
+    if (!pHitman || !pGui || pHitman->IsDead() || pHitman->IsInCutsequence())
+        return -1;
+    const sUIState &UI = pGui->GetUIState();
+    const bool bLists = UI.bInventoryOpen || UI.bActionMenuOpen || UI.bPickupOpen || UI.bContainerMenuOpen;
+    if (UI.bMapOpen && !bLists) {
+        // The map keeps its plain buttons; B and View close it as well.
+        if (lButton == PAD_TRIANGLE)
+            return PAD_CIRCLE;
+        return lButton == PAD_LEFT2 ? PAD_SELECT : lButton;
+    }
+    if (!bLists && !pGui->MenusClosed())
+        return -1;
+    switch (lButton) {
+    case PAD_CROSS:
+    case PAD_CIRCLE:
+        return PAD_CROSS;
+    // Holster on D-up; the inventory on D-left or D-right.
+    case PAD_SQUARE:
+        return pszAction && (!SDL_strcmp(pszAction, "InventoryMenuOpen") || !SDL_strcmp(pszAction, "InventoryMenuClose")) ? PAD_LEFT : PAD_UP;
+    // B backs out and lets go of a body or human shield; D-down drops an item.
+    case PAD_TRIANGLE:
+        return pszAction && !SDL_strcmp(pszAction, "DropItem") && !pHitman->IsDragging() && !pHitman->GetHumanShieldTarget() ? PAD_DOWN : PAD_CIRCLE;
+    case PAD_SELECT:
+    case PAD_LEFT2:
+        return PAD_SELECT;
+    case PAD_RIGHT1:
+        return PAD_RIGHT2;
+    case PAD_RIGHT2:
+        return PAD_RIGHT1;
+    case PAD_LEFT1:
+        return PAD_RIGHTSTICK;
+    default:
+        return lButton;
+    }
+}
+
+static void ReadGyro(SDL_Gamepad *pGamepad, float *pfAxes)
+{
+    if (!SDL_GamepadHasSensor(pGamepad, SDL_SENSOR_GYRO))
+        return;
+    const bool gyro = BuiltinModOption("openblood.reprisal_aim", "gyro");
+    if (gyro != SDL_GamepadSensorEnabled(pGamepad, SDL_SENSOR_GYRO))
+        SDL_SetGamepadSensorEnabled(pGamepad, SDL_SENSOR_GYRO, gyro);
+    if (!gyro || !GameplayControlsAvailable() ||
+        (!GetHM3GameData()->GetHitman()->IsAiming() && !InputShoulderFocusHeld()))
+        return;
+    float rates[3];
+    if (SDL_GetGamepadSensorData(pGamepad, SDL_SENSOR_GYRO, rates, 3)) {
+        pfAxes[PAD_RIGHTX] = SDL_clamp(pfAxes[PAD_RIGHTX] - rates[1] * 0.55f, -1.0f, 1.0f);
+        pfAxes[PAD_RIGHTY] = SDL_clamp(pfAxes[PAD_RIGHTY] + rates[0] * (Settings().bInvertLookY ? 0.55f : -0.55f), -1.0f, 1.0f);
     }
 }
 
@@ -176,6 +412,7 @@ ZGameControlDeviceSDL::ZGameControlDeviceSDL()
 
 ZGameControlDeviceSDL::~ZGameControlDeviceSDL()
 {
+    ModernPadReset();
     if (m_pGamepad)
         SDL_CloseGamepad(m_pGamepad);
 }
@@ -280,6 +517,7 @@ void ZGameControlDeviceSDL::Close(SDL_JoystickID Id)
     if (!m_pGamepad || SDL_GetGamepadID(m_pGamepad) != Id)
         return;
     SDL_CloseGamepad(m_pGamepad);
+    ModernPadReset();
     m_pGamepad = 0;
     // Another connected pad takes over; SDL sends no second ADDED event for it.
     int iCount = 0;
@@ -453,7 +691,7 @@ bool InputActionHeld(int32 lAction)
         return false;
     const SSettingsSDL &Bindings = Settings();
     return InputBindingHeld(Bindings.aKeys[lAction], SETTINGS_KEYS_PER_ACTION,
-        SettingsActionIsStick(lAction) ? static_cast<int32>(GAMEPAD_BIND_NONE) : Bindings.aGamepad[lAction]);
+        SettingsActionIsStick(lAction) ? static_cast<int32>(GAMEPAD_BIND_NONE) : Bindings.aGamepad[InputPadBindingSlot(lAction)]);
 }
 
 void InputSetLookScale(float fScale)
@@ -565,6 +803,30 @@ static void ApplyInputScript(bool *pButtons, float *pAxes)
     }
 }
 
+// Which of 47's controls the game uses (m_bUseGameController) follows the device
+// moving him: the left stick picks the pad's, the movement keys the keyboard and
+// mouse's, and while neither moves him the device used last picks. The other
+// device's look adds in (movementoverridesdl.cpp), so the mouse can look while the
+// left stick walks without the stick dropping to the keyboard's walk.
+static bool s_bStickMoving;
+static Action::ZHandle s_ahMoveKeys[] = { Action::ZHandle("MoveUp"), Action::ZHandle("MoveDown"), Action::ZHandle("MoveLeft"),
+    Action::ZHandle("MoveRight") };
+
+static bool StickPast(float fX, float fY)
+{
+    const float fDeadZone = SDL_max(Settings().fDeadZone, 0.15f);
+    return SDL_fabsf(fX) > fDeadZone || SDL_fabsf(fY) > fDeadZone;
+}
+
+static bool KeysMoving()
+{
+    for (Action::ZHandle &Key : s_ahMoveKeys) {
+        if (Key.Digital())
+            return true;
+    }
+    return false;
+}
+
 void ZGameControlDeviceSDL::Update()
 {
     bool abButtons[PAD_BUTTON_COUNT];
@@ -574,6 +836,7 @@ void ZGameControlDeviceSDL::Update()
     if (m_pGamepad)
         ReadGamepad(m_pGamepad, abButtons, afAxes);
     ApplyInputScript(abButtons, afAxes);
+    const bool bStickMoving = StickPast(afAxes[PAD_LEFTX], afAxes[PAD_LEFTY]);
     // Menu bindings see every emulated pad button. Shared gameplay actions
     // exclude default keys that already have a native PC meaning (e.g. E).
     bool gameplayButtons[PAD_BUTTON_COUNT];
@@ -588,6 +851,8 @@ void ZGameControlDeviceSDL::Update()
         if (afAxes[axis] || afAxes[axis + 1])
             ApplyDeadZone(&afAxes[axis], &afAxes[axis + 1]);
     }
+    if (m_pGamepad)
+        ReadGyro(m_pGamepad, afAxes);
     bool abTouchButtons[PAD_BUTTON_COUNT];
     float afTouchAxes[PAD_AXIS_COUNT];
     memset(abTouchButtons, 0, sizeof(abTouchButtons));
@@ -613,6 +878,7 @@ void ZGameControlDeviceSDL::Update()
             }
         }
     }
+    s_bStickMoving = bStickMoving;
     TIMETYPE Now = g_pSysInterface->m_fRealTime;
     bool bActive = false;
     for (int i = 0; i < PAD_AXIS_COUNT; i++) {
@@ -983,12 +1249,16 @@ void ZSysInputSDL::BeginFrame()
     MenuTextInputFrame();
     if (!bTouchActive)
         MenuMouseFrame(bWheelUp, bWheelDown);
-    // A held stick keeps turning even if a keyboard button is pressed.
-    // Actual mouse motion takes priority when both look inputs arrive.
-    if (!bTouchActive && (m_pMouse->AnalogMotion(MOUSE_X) || m_pMouse->AnalogMotion(MOUSE_Y)))
+    if (bTouchActive)
+        return;
+    // The device moving 47 picks his controls; with neither moving him, the look
+    // used last does. A held stick keeps turning even if a key is pressed.
+    const bool bKeysMoving = KeysMoving();
+    if (s_bStickMoving != bKeysMoving)
+        g_pSysInterface->m_bUseGameController = s_bStickMoving;
+    else if (!s_bStickMoving && (m_pMouse->AnalogMotion(MOUSE_X) || m_pMouse->AnalogMotion(MOUSE_Y)))
         g_pSysInterface->m_bUseGameController = false;
-    else if (SDL_fabsf(m_pController->AnalogState(PAD_RIGHTX)) > 0.08f ||
-        SDL_fabsf(m_pController->AnalogState(PAD_RIGHTY)) > 0.08f)
+    else if (!bKeysMoving && (SDL_fabsf(m_pController->AnalogState(PAD_RIGHTX)) > 0.08f || SDL_fabsf(m_pController->AnalogState(PAD_RIGHTY)) > 0.08f))
         g_pSysInterface->m_bUseGameController = true;
 }
 
@@ -1133,13 +1403,16 @@ void InputHandleEvent(const SDL_Event &Event)
         if ((Event.type == SDL_EVENT_KEY_DOWN && !Event.key.repeat && Event.key.scancode != SDL_SCANCODE_AC_BACK) ||
             (!bTouchSynthMouse && (Event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || Event.type == SDL_EVENT_MOUSE_WHEEL))) {
             TouchControlsNotifyExternalInput();
-            if (!TouchControlsActive())
+            // Not while the left stick moves 47: a key or click then is the
+            // other hand's, as when firing with the mouse.
+            if (!TouchControlsActive() && !s_bStickMoving)
                 g_pSysInterface->m_bUseGameController = false;
         }
         SDL_JoystickID padId = pInput->m_pController->m_pGamepad ? SDL_GetGamepadID(pInput->m_pController->m_pGamepad) : 0;
-        if ((Event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && Event.gbutton.which == padId) ||
-            (Event.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && Event.gaxis.which == padId &&
-                SDL_abs(Event.gaxis.value) * AXIS_SCALE > SDL_max(Settings().fDeadZone, 0.15f)))
+        if (((Event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && Event.gbutton.which == padId) ||
+                (Event.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && Event.gaxis.which == padId &&
+                    SDL_abs(Event.gaxis.value) * AXIS_SCALE > SDL_max(Settings().fDeadZone, 0.15f))) &&
+            !KeysMoving())
             g_pSysInterface->m_bUseGameController = true;
     }
     if (Event.type == SDL_EVENT_GAMEPAD_ADDED) {
@@ -1151,7 +1424,10 @@ void InputHandleEvent(const SDL_Event &Event)
         if (!pInput->m_pController->m_pGamepad)
             g_pSysInterface->m_bUseGameController = TouchControlsActive();
     } else if (Event.type == SDL_EVENT_MOUSE_WHEEL) {
-        float fNotches = Event.wheel.y;
+        // macOS accelerates a wheel's notches, so a quick turn reports 2 or 3
+        // per click and the menus jumped several items. A click counts as one;
+        // a trackpad's fractions still add up.
+        float fNotches = SDL_clamp(Event.wheel.y, -1.0f, 1.0f);
         if (Event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED)
             fNotches = -fNotches;
         pInput->m_pMouse->AddWheel(fNotches);

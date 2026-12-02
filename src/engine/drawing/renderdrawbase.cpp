@@ -245,6 +245,14 @@ ZDecalMarkControllerBase::ZDecalMarkControllerBase() {
     memset(m_BoneDecalsLookup, 0, sizeof(m_BoneDecalsLookup));
 }
 
+#if !defined(OPENBLOOD_TARGET_PS2)
+void ZDecalMarkControllerBase::ClearBoneDecals() {
+    m_BoneDecals.Reset();
+    m_pBonesFirst = m_pBonesLast = 0;
+    memset(m_BoneDecalsLookup, 0, sizeof(m_BoneDecalsLookup));
+}
+#endif
+
 // 0x001380d8: ZDecalMarkControllerBase::AddBoneDecal (776 bytes)
 void ZDecalMarkControllerBase::AddBoneDecal(ZLNKOBJ *pLnkObj, const float *vPosition, const float *vDirection, float fRadius, uint32 lBoneId, uint32 lSourcePrim) {
     if (!pLnkObj->GetBoneModifier()) {
@@ -257,6 +265,10 @@ void ZDecalMarkControllerBase::AddBoneDecal(ZLNKOBJ *pLnkObj, const float *vPosi
     pLnkObj->GetRootTM(ObjectToWorld.m0[0], ObjectToWorld.p0);
     const ZBone *pGlobalBones = pLnkObj->m_pBoneModify->GetBones(pLnkObj);
     const uint8 *pIndexLookup = g_pRenderDll->m_pPrimControl->GetBoneIdToIndexLookup(pLnkObj->PrimHandle());
+#if !defined(OPENBLOOD_TARGET_PS2)
+    if (!pGlobalBones || !pIndexLookup || !pLnkObj->GetGlobalPrimBones() || lBoneId >= 256 || pIndexLookup[lBoneId] >= pLnkObj->NumActiveBones())
+        return;
+#endif
     uint32 lBoneIndex = pIndexLookup[lBoneId];
     vsub(vLocalPos, vPosition, ObjectToWorld.p0);
     vmtmul(vLocalPos, ObjectToWorld.m0[0]);
@@ -278,6 +290,10 @@ void ZDecalMarkControllerBase::AddBoneDecal(ZLNKOBJ *pLnkObj, const float *vPosi
     v3copy(pBonesDecal->m_vPosition, vLocalPos);
     vnorm(pBonesDecal->m_vDirection, vLocalDir);
     pBonesDecal->m_pLnkObj = pLnkObj;
+#if !defined(OPENBLOOD_TARGET_PS2)
+    pBonesDecal->ownerRef = pLnkObj->GetRef();
+    pBonesDecal->lookup = lLookup;
+#endif
     pBonesDecal->m_fRadius = fRadius;
     pBonesDecal->m_lBoneId = lBoneId;
     pBonesDecal->m_lSourcePrim = lSourcePrim;
@@ -300,7 +316,11 @@ void ZDecalMarkControllerBase::AddBoneDecal(ZLNKOBJ *pLnkObj, const float *vPosi
 ZDecalMarkControllerBase::ZBonesDecal *ZDecalMarkControllerBase::GetAvailBoneDecal() {
     ZBonesDecal *pPrevious = 0;
     ZBonesDecal *pDecal = m_pBonesLast;
+#if defined(OPENBLOOD_TARGET_PS2)
     uint8 lLookup = pDecal->m_pLnkObj->m_pBoneModify->DecalLookup();
+#else
+    uint8 lLookup = pDecal->lookup;
+#endif
     ZBonesDecal *pLookup = m_BoneDecalsLookup[lLookup];
     while (pLookup) {
         if (pLookup == pDecal) {
@@ -322,6 +342,9 @@ ZDecalMarkControllerBase::ZBonesDecal *ZDecalMarkControllerBase::GetAvailBoneDec
         }
         pLookup = pLookup->m_pNextSameLookup;
     }
+#if !defined(OPENBLOOD_TARGET_PS2)
+    bFound = bFound || ZGEOM::RefToPtr(pDecal->ownerRef) != pDecal->m_pLnkObj;
+#endif
     if (!bFound)
         pDecal->m_pLnkObj->m_pBaseGeom->SetControl(0, BoneDecalControl);
     if (pDecal == m_pBonesLast)

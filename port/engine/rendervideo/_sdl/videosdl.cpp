@@ -13,6 +13,7 @@
 #include "engine/system/_sdl/pczip.h"
 #include "engine/audio/soundengine/_sdl/soundsdl.h"
 #include "engine/system/_sdl/settingssdl.h"
+#include "engine/system/_sdl/userfiles.h"
 #include "engine/mods/_sdl/modlua.h"
 #include "engine/system/_sdl/sysinterfacesdl.h"
 #include "engine/system/sysinterface.h"
@@ -432,10 +433,10 @@ bool FindPcMovieIn(const char *pszFolder, const char *pszName, char *pszPath)
     return PcInstallFind(pszFolder, szPattern, pszPath, MOVIE_PATH_MAX);
 }
 
-bool FindPcMovie(const char *pszPssPath, char *pszPath)
+bool FindPcMovie(const char *pszPssPath, char *pszPath, bool replacement)
 {
     const char *pszInstall = SettingsPcInstall();
-    if (!pszInstall[0])
+    if (!replacement && !pszInstall[0])
         return false;
     // The movie's own name: after "Movies/<PAL|NTSC>/", up to ".pss".
     const char *pszName = pszPssPath;
@@ -455,6 +456,21 @@ bool FindPcMovie(const char *pszPssPath, char *pszPath)
         return false;
     char szShort[MOVIE_NAME_MAX];
     SDL_strlcpy(szShort, szName, PC_MOVIE_NAME_LENGTH + 1);
+    if (replacement) {
+        char folder[USER_FILE_MAX_PATH];
+        UserFilePath("Movies/4K", folder);
+        const char *names[] = { szName, szShort };
+        const char *extensions[] = { "bik", "mpg" };
+        for (const char *name : names) {
+            for (const char *extension : extensions) {
+                char pattern[MOVIE_NAME_MAX];
+                SDL_snprintf(pattern, sizeof(pattern), "%s.%s", name, extension);
+                if (PcInstallFind(folder, pattern, pszPath, MOVIE_PATH_MAX))
+                    return true;
+            }
+        }
+        return false;
+    }
     static const char *const s_aszFolders[] = { "Movies", "Movies/M00_M02P" };
     for (uint32 i = 0; i != SDL_arraysize(s_aszFolders); i++) {
         char szFolder[MOVIE_PATH_MAX];
@@ -600,14 +616,20 @@ float MovieVolume()
 bool InitPcMovie(ZPssDecoder *pMovie, const char *pszPssPath)
 {
     char szPath[MOVIE_PATH_MAX];
-    if (!FindPcMovie(pszPssPath, szPath))
-        return false;
-    if (!OpenPcMovie(pMovie, szPath)) {
-        SDL_Log("movie %s: cannot decode, playing the PS2 movie", szPath);
+    bool opened = false;
+    for (int attempt = Settings().bHighResolutionMovies ? 0 : 1; attempt < 2; ++attempt) {
+        if (!FindPcMovie(pszPssPath, szPath, attempt == 0))
+            continue;
+        if (OpenPcMovie(pMovie, szPath)) {
+            opened = true;
+            break;
+        }
+        SDL_Log("movie %s: cannot decode, trying the next source", szPath);
         CloseMovieStreams(pMovie);
         memset(pMovie, 0, sizeof(*pMovie));
-        return false;
     }
+    if (!opened)
+        return false;
     pMovie->bPcMovie = true;
     SDL_Log("movie %s: PC movie %s", pszPssPath, szPath);
     if (!OpenPcMovieAudio(pMovie, szPath)) {
@@ -629,7 +651,7 @@ bool InitPcMovie(ZPssDecoder *pMovie, const char *pszPssPath)
     SDL_SetAudioStreamGain(pMovie->pAudioStream, MovieVolume());
     // As with the PSS, the device stays paused until the first ShowNextFrame.
     FeedPcAudio(pMovie);
-    SDL_Log("movie audio: %d Hz, %d channels (Bink)", pMovie->lAudioRate, pMovie->lAudioChannels);
+    SDL_Log("movie audio: %d Hz, %d channels", pMovie->lAudioRate, pMovie->lAudioChannels);
     return true;
 }
 #endif

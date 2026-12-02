@@ -15,9 +15,9 @@ The window starts closed. Use **F10** or **Shift+F1** to open it.
   cost and of the draw-list submission. The engine update is
   `ZEngineDataBase::MainLoop` minus the flip it performs, so it excludes both
   the submission and the frame-limiter wait.
-- A table of the engine update, main loop total, render submit, frame-limiter
-  wait, script calls, draw calls, vertices, indices, uniforms and passes, live
-  GPU textures and cached GPU meshes.
+- A table of the engine update, main loop total, render submit, swapchain
+  wait, frame-limiter wait, script calls, draw calls, vertices, indices,
+  uniforms and passes, live GPU textures and cached GPU meshes.
 - Game heap use (the heap size `g_lGlacierMemSize` and what the `DEFAULT_MEM`
   allocator has free) and the engine frame counter.
 
@@ -26,9 +26,29 @@ renderer and the main loop feed every frame; the collector also runs when the
 window is closed, so opening it shows the frames that preceded it.
 
 `Render submit` includes the time `Present` spends waiting for the swapchain,
-so on a GPU-bound scene it is the largest entry. `Frame limit wait` is the
-30 Hz pacing delay in `ZRenderSDL::WaitForNextFrame`, and `Main loop total`
-contains both because the engine's `MainLoop` calls `Flip`.
+so on a GPU-bound scene it is the largest entry; `Swapchain wait` is that part
+on its own (`SDL_WaitAndAcquireGPUSwapchainTexture`: the display's refresh, or
+the GPU when it is the slower side). `Frame limit wait` is the pacing delay in
+`ZRenderSDL::WaitForNextFrame`, and `Main loop total` contains both because the
+engine's `MainLoop` calls `Flip`.
+
+`OPENBLOOD_PERF_LOG=N` logs the same numbers averaged over every N frames
+(`perf:` lines), for comparing builds from the command line:
+
+```
+perf: 600 frames, 16.67 ms a frame (60.0 fps, worst 17.73), update 2.92, overlay 0.43, render 0.87 (swapchain 0.03), wait 12.43, cpu 4.21 ms, 505 calls, 5720 vertices
+```
+
+`update` runs from the end of one flip to the start of the next (the engine's
+work for the frame, input and the mod frame hooks included), `overlay` is
+`DebugUiBeginFrame` (the debug window and the mods' HUD drawing), `render` is
+`Present` with its `swapchain` wait, `wait` the frame limiter, and `cpu` the
+frame less both waits: what the frame costs the main thread whatever the
+display's refresh. A frame three times the recent average and over 20 ms is
+logged as a `perf: hitch` line with the same parts. With
+`OPENBLOOD_DETERMINISTIC=1` the clock is virtual and the scripts' time budget
+(`ZScheduledUpdate::m_lMaxCyclesToRun`) is counted in clock reads, so `update`
+is lower than in real time; compare runs in the same mode.
 
 ## Scenarios
 
@@ -139,6 +159,7 @@ timings are collected whether or not the window is open.
 | `OPENBLOOD_DEBUG_STATE_TEST=<name>` | With tracing on, save a state named `<name>` on frame 60 and load it back on frame 180. `load:<name>` loads an existing state on frame 60 instead, and `cycle` saves a state named `cycle` every 600 frames from frame 60 and loads it back 120 frames later (`tools/port/stress_port.py` uses it). |
 | `OPENBLOOD_DEBUG_ITEM_TEST=1` | With tracing on, give one item template every 600 frames from frame 300: the scene's templates in turn, skipping the ones 47 already carries. |
 | `OPENBLOOD_DEBUG_WEAPON_TEST=1` | With tracing on, give the default weapons every 900 frames. |
+| `OPENBLOOD_PERF_LOG=<frames>` | Log the performance numbers averaged over every N frames, and every hitch (Performance, above). |
 | `OPENBLOOD_POOL_STATS=1` | Print every pool allocator's current, size and peak bytes at each scene unload and every 300 frames. |
 | `OPENBLOOD_PCANIM_TEST=airrifle` | Without tracing or the overlay: once 47 is in play, list the air rifles in the scene (frame 90 of play), give him the air rifle and its darts (frame 100 of play), put it in his hands (175), empty and reload it (300) and switch to the first-person camera (520), logging `pcanim test:` lines with the reload and first-person animations the game picks and whether the scene's templates have them (`port/engine/debug/_sdl/pcanimtestsdl.cpp`; [pc_animations](enhancements.md#pc-animations)). |
 

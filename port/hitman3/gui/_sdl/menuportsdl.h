@@ -33,4 +33,6 @@ class IGUIElement;
 bool PortElementMouseColiOnHidden(const IGUIElement *pElement);
 bool PortAnyMouseColiOnHidden();
 
+void PortRequestAmmoInventory(REF weapon);
+
 #endif

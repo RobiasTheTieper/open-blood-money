@@ -250,10 +250,15 @@ void ZOldDrawSDL::DrawShadow(const ZBaseGeom *pLight, const ZBaseGeom *pCaster, 
 {
     (void)pReceivers;
     (void)lNrReceivers;
+    QueueShadow(pLight, pCaster, 1.0f);
+}
+
+void ZOldDrawSDL::QueueShadow(const ZBaseGeom *pLight, const ZBaseGeom *pCaster, float alpha)
+{
     if (!m_Views.Count() || !pCaster || !pCaster->m_lDrawId)
         return;
     ZOldViewSDL *pView = static_cast<ZOldViewSDL *>(GetOldView(0));
-    ShadowMapDraw(pView->DrawList(), pLight, pCaster, GetDrawEntry(pCaster->m_lDrawId));
+    ShadowMapDraw(pView->DrawList(), pLight, pCaster, GetDrawEntry(pCaster->m_lDrawId), alpha);
 }
 
 void ZOldDrawSDL::EndShadows()

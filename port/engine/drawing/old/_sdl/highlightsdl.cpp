@@ -1,21 +1,25 @@
 // Instinct mode's character highlights. The bone drawing records each
 // highlighted character's meshes as it draws them (the mesh stays in the
 // frame's vertex buffer); at the view's post-filter point they are drawn
-// again into a mask, compared with the scene's depth, and one full-screen pass
-// tints, silhouettes and outlines them (shaders/highlight.hlsl).
+// again into a mask, compared with the scene's depth, and two full-screen
+// passes tint, silhouette and outline them (shaders/highlight.hlsl).
 
 #include "engine/drawing/old/_sdl/highlightsdl.h"
 #include "engine/drawing/old/_sdl/shaderssdl.h"
+#include "engine/zstdlib/zbasegeom.h"
 #include "engine/zstdlib/zmath.h"
 
 enum EHighlightProgramSDL {
     HIGHLIGHT_MASK = 0,
     HIGHLIGHT_APPLY = 1,
-    HIGHLIGHT_PROGRAM_COUNT = 2,
+    // Multiplies the picture: the filled characters' colour.
+    HIGHLIGHT_TINT = 2,
+    HIGHLIGHT_PROGRAM_COUNT = 3,
     // The mask program again, blending to zero: 47 clears the mask where he
     // is in front of a highlighted character.
-    HIGHLIGHT_CLEAR = 2,
-    HIGHLIGHT_PIPELINE_COUNT = 3,
+    HIGHLIGHT_CLEAR = 3,
+    HIGHLIGHT_PC_MASK = 4,
+    HIGHLIGHT_PIPELINE_COUNT = 5,
     HIGHLIGHT_OCCLUDER = 0xffff
 };
 
@@ -23,7 +27,7 @@ enum {
     HIGHLIGHT_MAX_MESHES = 256
 };
 
-static const char *const s_apszPrograms[HIGHLIGHT_PROGRAM_COUNT] = { "highlightmask", "highlightapply" };
+static const char *const s_apszPrograms[HIGHLIGHT_PROGRAM_COUNT] = { "highlightmask", "highlightapply", "highlighttint" };
 
 // A highlighted surface may lie this fraction of its depth behind the scene's
 // and still count as seen (the two draws of a mesh may round differently).
@@ -38,6 +42,9 @@ struct SHighlightSDL {
 struct SHighlightMeshSDL {
     uint32 lHighlight;
     float ObjectToClip[16];
+    SDL_GPUBuffer *vertices;
+    SDL_GPUBuffer *indices;
+    bool pcMaterial;
     uint32 lFirstIndex;
     uint32 lCount;
     uint32 lFirstVertex;
@@ -78,6 +85,8 @@ static uint32 s_lNrHighlights;
 static float s_fPulse;
 static float s_fDim;
 static float s_fVignette;
+static float s_fSaturation = 1.0f;
+static float s_fFill = 1.0f;
 static const ZBaseGeom *s_pOccluder;
 static SHighlightMeshSDL s_aMeshes[HIGHLIGHT_MAX_MESHES];
 static uint32 s_lNrMeshes;
@@ -118,7 +127,22 @@ void HighlightSetDim(float fDim, float fVignette)
     s_fVignette = fVignette;
 }
 
-void HighlightAdd(const ZBaseGeom *pGeom, uint32 lColor, bool bThroughWalls, bool bOutlineOnly)
+void HighlightSetSaturation(float fSaturation)
+{
+    s_fSaturation = SDL_clamp(fSaturation, 0.0f, 1.0f);
+}
+
+float HighlightSaturation()
+{
+    return s_fSaturation;
+}
+
+void HighlightSetFill(float fFill)
+{
+    s_fFill = SDL_clamp(fFill, 0.0f, 1.0f);
+}
+
+void HighlightAdd(const ZBaseGeom *pGeom, uint32 lColor, bool bThroughWalls, bool bOutlineOnly, bool bFill)
 {
     if (!pGeom || s_lNrHighlights == HIGHLIGHT_MAX)
         return;
@@ -128,7 +152,8 @@ void HighlightAdd(const ZBaseGeom *pGeom, uint32 lColor, bool bThroughWalls, boo
     pHighlight->Color[1] = static_cast<float>((lColor >> 8) & 0xff) / 255.0f;
     pHighlight->Color[2] = static_cast<float>(lColor & 0xff) / 255.0f;
     // The mask's alpha marks the style (highlight.hlsl).
-    pHighlight->Color[3] = bOutlineOnly ? 0.875f : 1.0f;
+    // The mask alpha names the look (shaders/highlight.hlsl).
+    pHighlight->Color[3] = bOutlineOnly ? 0.875f : (bFill ? 0.6875f : 1.0f);
     pHighlight->bThroughWalls = bThroughWalls;
 }
 
@@ -138,15 +163,25 @@ void HighlightSetPulse(float fPulse)
 }
 
 void HighlightRecordMesh(SDrawListSDL *pList, const ZBaseGeom *pOwner, const float *pObjectToClip, uint32 lFirstIndex, uint32 lCount,
-    uint32 lFirstVertex, const float *pRootToClip)
+    uint32 lFirstVertex, const float *pRootToClip, SDL_GPUBuffer *vertices, SDL_GPUBuffer *indices, bool pcMaterial)
 {
     if (!s_lNrHighlights || !pOwner || !lCount || s_bRecordingSuspended)
         return;
-    uint32 lHighlight = 0;
-    while (lHighlight != s_lNrHighlights && s_aHighlights[lHighlight].pGeom != pOwner)
-        lHighlight++;
+    // A pickup or door prompt refers to the whole object. Its visible meshes
+    // can belong to child nodes, for example the two panels of a double door.
+    uint32 lHighlight = s_lNrHighlights;
+    for (const ZBaseGeom *node = pOwner; node; node = vertices ? node->Parent() : 0) {
+        for (uint32 i = 0; i < s_lNrHighlights; ++i) {
+            if (s_aHighlights[i].pGeom == node) {
+                lHighlight = i;
+                break;
+            }
+        }
+        if (lHighlight != s_lNrHighlights)
+            break;
+    }
     if (lHighlight == s_lNrHighlights) {
-        if (pOwner != s_pOccluder)
+        if (pOwner != s_pOccluder || vertices)
             return;
         lHighlight = HIGHLIGHT_OCCLUDER;
     }
@@ -160,6 +195,9 @@ void HighlightRecordMesh(SDrawListSDL *pList, const ZBaseGeom *pOwner, const flo
     if (s_lNrMeshes == HIGHLIGHT_MAX_MESHES)
         return;
     SHighlightMeshSDL *pMesh = &s_aMeshes[s_lNrMeshes++];
+    pMesh->vertices = vertices;
+    pMesh->indices = indices;
+    pMesh->pcMaterial = pcMaterial;
     pMesh->lHighlight = lHighlight;
     SDL_memcpy(pMesh->ObjectToClip, pObjectToClip, sizeof(pMesh->ObjectToClip));
     pMesh->lFirstIndex = lFirstIndex;
@@ -172,7 +210,7 @@ void HighlightSuspendRecording(bool bSuspend)
     s_bRecordingSuspended = bSuspend;
 }
 
-static SDL_GPUGraphicsPipeline *CreatePipeline(SDL_GPUDevice *pDevice, uint32 lProgram, SDL_GPUTextureFormat Format, bool bClear = false)
+static SDL_GPUGraphicsPipeline *CreatePipeline(SDL_GPUDevice *pDevice, uint32 lProgram, SDL_GPUTextureFormat Format, bool bClear = false, bool pcMaterial = false)
 {
     SDL_GPUColorTargetDescription Target;
     SDL_zero(Target);
@@ -194,6 +232,16 @@ static SDL_GPUGraphicsPipeline *CreatePipeline(SDL_GPUDevice *pDevice, uint32 lP
         Target.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
         Target.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
         Target.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_MAX;
+    } else if (lProgram == HIGHLIGHT_TINT) {
+        // The picture times the output.
+        Target.blend_state.enable_color_write_mask = true;
+        Target.blend_state.color_write_mask = SDL_GPU_COLORCOMPONENT_R | SDL_GPU_COLORCOMPONENT_G | SDL_GPU_COLORCOMPONENT_B;
+        Target.blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_DST_COLOR;
+        Target.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+        Target.blend_state.color_blend_op = SDL_GPU_BLENDOP_ADD;
+        Target.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+        Target.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+        Target.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
     } else {
         Target.blend_state.enable_color_write_mask = true;
         Target.blend_state.color_write_mask = SDL_GPU_COLORCOMPONENT_R | SDL_GPU_COLORCOMPONENT_G | SDL_GPU_COLORCOMPONENT_B;
@@ -206,7 +254,7 @@ static SDL_GPUGraphicsPipeline *CreatePipeline(SDL_GPUDevice *pDevice, uint32 lP
     }
     SDL_GPUVertexBufferDescription Buffer;
     SDL_zero(Buffer);
-    Buffer.pitch = sizeof(SDrawVertexSDL);
+    Buffer.pitch = pcMaterial ? sizeof(SDrawPcMaterialVertexSDL) : sizeof(SDrawVertexSDL);
     Buffer.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
     SDL_GPUVertexAttribute Attributes[3];
     SDL_zero(Attributes);
@@ -284,7 +332,8 @@ static bool HighlightOpen(SGpuSDL *pGpu)
     }
     if (bReady) {
         s_Gpu.apPipelines[HIGHLIGHT_CLEAR] = CreatePipeline(pDevice, HIGHLIGHT_MASK, pGpu->ColorFormat, true);
-        bReady = s_Gpu.apPipelines[HIGHLIGHT_CLEAR] != 0;
+        s_Gpu.apPipelines[HIGHLIGHT_PC_MASK] = CreatePipeline(pDevice, HIGHLIGHT_MASK, pGpu->ColorFormat, false, true);
+        bReady = s_Gpu.apPipelines[HIGHLIGHT_CLEAR] && s_Gpu.apPipelines[HIGHLIGHT_PC_MASK];
     }
     if (bReady) {
         SDL_GPUTextureCreateInfo Info;
@@ -339,14 +388,6 @@ static void RunHighlight(void *pData, SDL_GPUCommandBuffer *pCommands)
         return;
     SDL_SetGPUScissor(pRenderPass, &Scissor);
     SDL_BindGPUGraphicsPipeline(pRenderPass, s_Gpu.apPipelines[HIGHLIGHT_MASK]);
-    SDL_GPUBufferBinding Vertices;
-    Vertices.buffer = pList->pVertexBuffer;
-    Vertices.offset = 0;
-    SDL_BindGPUVertexBuffers(pRenderPass, 0, &Vertices, 1);
-    SDL_GPUBufferBinding Indices;
-    Indices.buffer = pList->pIndexBuffer;
-    Indices.offset = 0;
-    SDL_BindGPUIndexBuffer(pRenderPass, &Indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
     SDL_GPUTextureSamplerBinding Sampler;
     Sampler.texture = s_Gpu.pGpu->pDepthTarget;
     Sampler.sampler = s_Gpu.pPointSampler;
@@ -355,6 +396,11 @@ static void RunHighlight(void *pData, SDL_GPUCommandBuffer *pCommands)
         const SHighlightMeshSDL *pMesh = &s_aMeshes[m];
         if (pMesh->lHighlight == HIGHLIGHT_OCCLUDER)
             continue;
+        SDL_BindGPUGraphicsPipeline(pRenderPass, s_Gpu.apPipelines[pMesh->pcMaterial ? HIGHLIGHT_PC_MASK : HIGHLIGHT_MASK]);
+        SDL_GPUBufferBinding vertices = { pMesh->vertices ? pMesh->vertices : pList->pVertexBuffer, 0 };
+        SDL_GPUBufferBinding indices = { pMesh->indices ? pMesh->indices : pList->pIndexBuffer, 0 };
+        SDL_BindGPUVertexBuffers(pRenderPass, 0, &vertices, 1);
+        SDL_BindGPUIndexBuffer(pRenderPass, &indices, pMesh->indices ? SDL_GPU_INDEXELEMENTSIZE_16BIT : SDL_GPU_INDEXELEMENTSIZE_32BIT);
         const SHighlightSDL *pHighlight = &s_aHighlights[pMesh->lHighlight];
         SHighlightMeshUniformsSDL MeshUniforms;
         SDL_memcpy(MeshUniforms.ObjectToClip, pMesh->ObjectToClip, sizeof(MeshUniforms.ObjectToClip));
@@ -374,6 +420,10 @@ static void RunHighlight(void *pData, SDL_GPUCommandBuffer *pCommands)
         const SHighlightMeshSDL *pMesh = &s_aMeshes[m];
         if (pMesh->lHighlight != HIGHLIGHT_OCCLUDER)
             continue;
+        SDL_GPUBufferBinding vertices = { pList->pVertexBuffer, 0 };
+        SDL_GPUBufferBinding indices = { pList->pIndexBuffer, 0 };
+        SDL_BindGPUVertexBuffers(pRenderPass, 0, &vertices, 1);
+        SDL_BindGPUIndexBuffer(pRenderPass, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
         SHighlightMeshUniformsSDL MeshUniforms;
         SDL_memcpy(MeshUniforms.ObjectToClip, pMesh->ObjectToClip, sizeof(MeshUniforms.ObjectToClip));
         SDL_PushGPUVertexUniformData(pCommands, 0, &MeshUniforms, sizeof(MeshUniforms));
@@ -394,16 +444,21 @@ static void RunHighlight(void *pData, SDL_GPUCommandBuffer *pCommands)
     if (!pRenderPass)
         return;
     SDL_SetGPUScissor(pRenderPass, &Scissor);
-    SDL_BindGPUGraphicsPipeline(pRenderPass, s_Gpu.apPipelines[HIGHLIGHT_APPLY]);
     Sampler.texture = s_Gpu.pMask;
-    SDL_BindGPUFragmentSamplers(pRenderPass, 0, &Sampler, 1);
     SHighlightUniformsSDL Uniforms;
     SDL_zero(Uniforms);
     Uniforms.Params[0] = s_fDim;
     Uniforms.Params[1] = s_fVignette;
     Uniforms.Params[2] = s_fPulse;
-    SDL_PushGPUFragmentUniformData(pCommands, 0, &Uniforms, sizeof(Uniforms));
-    SDL_DrawGPUPrimitives(pRenderPass, 3, 1, 0, 0);
+    Uniforms.Params[3] = s_fFill;
+    // The filled characters' colour first, then the outlines and darkening.
+    static const uint32 s_alPrograms[2] = { HIGHLIGHT_TINT, HIGHLIGHT_APPLY };
+    for (uint32 i = 0; i != 2; i++) {
+        SDL_BindGPUGraphicsPipeline(pRenderPass, s_Gpu.apPipelines[s_alPrograms[i]]);
+        SDL_BindGPUFragmentSamplers(pRenderPass, 0, &Sampler, 1);
+        SDL_PushGPUFragmentUniformData(pCommands, 0, &Uniforms, sizeof(Uniforms));
+        SDL_DrawGPUPrimitives(pRenderPass, 3, 1, 0, 0);
+    }
     SDL_EndGPURenderPass(pRenderPass);
 }
 

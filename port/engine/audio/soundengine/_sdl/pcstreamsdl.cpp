@@ -763,6 +763,37 @@ const SPcStreamEntry *PcStreamsFind(uint32 lOffset, uint32 lChannels, uint32 lRa
     return pPc && IsPlayable(pPc) ? pPc : 0;
 }
 
+bool PcStreamReadLipBlock(const SPcStreamEntry &entry, uint32 block, uint32 poses, void *out)
+{
+    if (!entry.bLip || !entry.lSize || (block && (!entry.lLipSpacing || block > (entry.lSize - 1) / STREAM_BLOCK_SIZE / entry.lLipSpacing)))
+        return false;
+    uint64 offset = entry.lOffset + static_cast<uint64>(block) * (static_cast<uint64>(entry.lLipSpacing) + 1) * STREAM_BLOCK_SIZE;
+    uint8 data[STREAM_BLOCK_SIZE];
+    if (offset < entry.lOffset || ReadPcData(offset, data, sizeof(data)) != sizeof(data))
+        return false;
+    uint32 pos = 0;
+    if (!block) {
+        if (SDL_memcmp(data, "LIP ", 4) != 0)
+            return false;
+        poses = data[8] | (static_cast<uint32>(data[9]) << 8);
+        float period;
+        SDL_memcpy(&period, data + 10, sizeof(period));
+        if (!poses || poses > 255 || (SDL_isnan(period) || SDL_isinf(period)) || period < 0)
+            return false;
+        pos = 16;
+    }
+    for (uint32 i = 0; i < poses; ++i) {
+        if (pos + 4 > sizeof(data))
+            return false;
+        uint32 keys = data[pos + 2] | (static_cast<uint32>(data[pos + 3]) << 8);
+        pos += 4 + keys * 3;
+        if (pos > sizeof(data))
+            return false;
+    }
+    SDL_memcpy(out, data, sizeof(data));
+    return true;
+}
+
 SPcStreamReader *PcStreamOpen(const SPcStreamEntry *pEntry)
 {
     if (!pEntry || !PcStreamsActive() || !IsPlayable(pEntry))

@@ -367,10 +367,23 @@ void REFTAB::RunDelRef(RefRun *RRun) {
     if (EleCount) {
         void *LastPtr = reinterpret_cast<REF *>(TabBlockPtr + 1) + TabBlockPtr->_Cou;
         void *CurPtr = reinterpret_cast<REF *>(RRun->_RunPtr + 1) + RRun->_RunCou;
+#if defined(OPENBLOOD_TARGET_PS2)
         if (LastPtr != CurPtr)
             memcpy(CurPtr, LastPtr, EleSize << 2);
         else
             memset(CurPtr, 0x55, EleSize << 2);
+#else
+        // An entry is EleSize REF slots (Add, NewBlock); the original's byte
+        // count assumes 4-byte REFs. With 8-byte REFs the last entry moved
+        // into the hole lost the back half of its user data: a map icon kept
+        // the deleted entry's iIconIndex (SIconInstance's sits past the first
+        // 16 bytes), so people killed earlier showed as alive on the map again
+        // once another icon was removed.
+        if (LastPtr != CurPtr)
+            memcpy(CurPtr, LastPtr, EleSize * sizeof(REF));
+        else
+            memset(CurPtr, 0x55, EleSize * sizeof(REF));
+#endif
     }
     if (TabBlockPtr->_Cou == 0) {
         TabBlk *pBlock = TabBlockPtr;

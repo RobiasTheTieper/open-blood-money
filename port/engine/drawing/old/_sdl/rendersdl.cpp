@@ -234,8 +234,10 @@ void ZRenderSDL::Flip()
 {
     DebugStatsBeginGameFrame(m_DrawList.lNrCalls, m_DrawList.lNrVertices, m_DrawList.lNrIndices, m_DrawList.lNrUniforms,
         m_DrawList.lNrPasses, m_DrawList.bOverflow);
-    DebugUiBeginFrame();
     double dStart = RenderMilliseconds();
+    DebugUiBeginFrame();
+    DebugStatsAddOverlay(static_cast<float>(RenderMilliseconds() - dStart));
+    dStart = RenderMilliseconds();
     Present();
     DebugStatsAddRender(static_cast<float>(RenderMilliseconds() - dStart));
     if (m_pRenderDraw)
@@ -246,6 +248,7 @@ void ZRenderSDL::Flip()
     if (SysInput::instance)
         SysInput::instance->Update();
     UpdateFlipCallBacks();
+    DebugStatsEndFlip();
 }
 
 void ZRenderSDL::ToggleMode(int) {}

@@ -1,4 +1,6 @@
 #include "engine/drawing/old/_sdl/meshsdl.h"
+#include "engine/drawing/old/_sdl/litmeshsdl.h"
+#include "engine/drawing/old/_sdl/pcmaterialsdl.h"
 #include "engine/drawing/old/_sdl/shadowmeshsdl.h"
 #include "engine/drawing/zprimcontrolbase.h"
 #include "engine/drawing/old/_sdl/drawtracesdl.h"
@@ -96,6 +98,7 @@ static bool GrowStaging(SBufferUploadsSDL *pUploads, uint32 lNeeded)
 
 void MeshUploadsFree(SDL_GPUDevice *pDevice, SBufferUploadsSDL *pUploads)
 {
+    MeshReleaseRetired(pDevice, pUploads);
     if (pUploads->pTransfer && pDevice)
         SDL_ReleaseGPUTransferBuffer(pDevice, pUploads->pTransfer);
     SDL_free(pUploads->pStaging);
@@ -142,6 +145,49 @@ bool MeshQueueUpload(SDrawListSDL *pList, SDL_GPUBufferUsageFlags Usage, const v
         return false;
     }
     *ppBuffer = pBuffer;
+    return true;
+}
+
+// A buffer referenced by an earlier draw in the same list must stay alive
+// until the list has been submitted, even if its prim has since changed.
+struct SRetiredMeshBufferSDL {
+    SRetiredMeshBufferSDL *pNext;
+    SDL_GPUBuffer *pBuffer;
+};
+
+void MeshReleaseRetired(SDL_GPUDevice *pDevice, SBufferUploadsSDL *pUploads)
+{
+    while (pUploads && pUploads->pRetired) {
+        SRetiredMeshBufferSDL *p = pUploads->pRetired;
+        pUploads->pRetired = p->pNext;
+        SDL_ReleaseGPUBuffer(pDevice, p->pBuffer);
+        SDL_free(p);
+    }
+}
+
+bool MeshUploadData(SDrawListSDL *pList, SDL_GPUBufferUsageFlags usage, const void *data, uint32 size,
+    SDL_GPUBuffer **buffer, uint32 *capacity, bool drawnThisFrame)
+{
+    if (*buffer && !drawnThisFrame && *capacity >= size)
+        return MeshQueueUpdate(pList, *buffer, data, size, true);
+    SRetiredMeshBufferSDL *old = 0;
+    if (*buffer) {
+        old = static_cast<SRetiredMeshBufferSDL *>(SDL_malloc(sizeof(*old)));
+        if (!old)
+            return false;
+        old->pBuffer = *buffer;
+    }
+    SDL_GPUBuffer *replacement = 0;
+    if (!MeshQueueUpload(pList, usage, data, size, &replacement)) {
+        SDL_free(old);
+        return false;
+    }
+    if (old) {
+        old->pNext = pList->pBufferUploads->pRetired;
+        pList->pBufferUploads->pRetired = old;
+    }
+    *buffer = replacement;
+    *capacity = size;
     return true;
 }
 
@@ -192,10 +238,14 @@ static bool BuildMesh(SDrawListSDL *pList, SMeshSDL *pMesh)
         pVertices = static_cast<SDrawVertexSDL *>(SDL_malloc(Decoded.Used.lNrVertices * sizeof(SDrawVertexSDL)));
         for (uint32 i = 0; i != Decoded.Used.lNrVertices; i++)
             ConvertVertex(&pVertices[i], &Decoded.pVertices[i]);
-        bUploaded = MeshQueueUpload(pList, SDL_GPU_BUFFERUSAGE_VERTEX, pVertices, Decoded.Used.lNrVertices * sizeof(SDrawVertexSDL), &pMesh->pVertexBuffer) &&
-            MeshQueueUpload(pList, SDL_GPU_BUFFERUSAGE_INDEX, Decoded.pIndices, Decoded.Used.lNrIndices * sizeof(uint16), &pMesh->pIndexBuffer);
+        const bool drawnThisFrame = pMesh->lLastDrawFrame == pList->pGpu->lFrame;
+        bUploaded = MeshUploadData(pList, SDL_GPU_BUFFERUSAGE_VERTEX, pVertices, Decoded.Used.lNrVertices * sizeof(SDrawVertexSDL),
+                        &pMesh->pVertexBuffer, &pMesh->lVertexBytes, drawnThisFrame) &&
+            MeshUploadData(pList, SDL_GPU_BUFFERUSAGE_INDEX, Decoded.pIndices, Decoded.Used.lNrIndices * sizeof(uint16),
+                &pMesh->pIndexBuffer, &pMesh->lIndexBytes, drawnThisFrame);
     }
     if (bUploaded) {
+        SDL_free(pMesh->pSubMeshes);
         pMesh->pSubMeshes = Decoded.pSubMeshes;
         pMesh->lNrSubMeshes = Decoded.Used.lNrSubMeshes;
         Decoded.pSubMeshes = 0;
@@ -208,6 +258,17 @@ static bool BuildMesh(SDrawListSDL *pList, SMeshSDL *pMesh)
     return bUploaded;
 }
 
+void MeshChanged(const SPrims *pPrim)
+{
+    if (pPrim && s_lMeshCapacity) {
+        SMeshSDL *pMesh = MeshSlot(s_pMeshes, s_lMeshCapacity, pPrim);
+        if (pMesh->pPrim)
+            pMesh->lState = MESH_STATE_EMPTY;
+    }
+    LitMeshChanged(pPrim);
+    PcMaterialMeshChanged(pPrim);
+}
+
 const SMeshSDL *MeshForDraw(SDrawListSDL *pList, const SPrims *pPrim)
 {
     if (!pPrim)
@@ -215,14 +276,16 @@ const SMeshSDL *MeshForDraw(SDrawListSDL *pList, const SPrims *pPrim)
     if ((s_lMeshCount + 1) * 2 > s_lMeshCapacity)
         GrowCache();
     SMeshSDL *pMesh = MeshSlot(s_pMeshes, s_lMeshCapacity, pPrim);
-    if (pMesh->pPrim) {
-        if (pMesh->lState != MESH_STATE_READY)
-            DrawTraceReason("mesh: failed in an earlier frame");
-        return pMesh->lState == MESH_STATE_READY ? pMesh : 0;
+    if (!pMesh->pPrim) {
+        pMesh->pPrim = pPrim;
+        s_lMeshCount++;
     }
-    pMesh->pPrim = pPrim;
-    s_lMeshCount++;
-    pMesh->lState = BuildMesh(pList, pMesh) ? MESH_STATE_READY : MESH_STATE_FAILED;
+    if (pMesh->lState == MESH_STATE_EMPTY)
+        pMesh->lState = BuildMesh(pList, pMesh) ? MESH_STATE_READY : MESH_STATE_FAILED;
+    if (pMesh->lState == MESH_STATE_READY)
+        pMesh->lLastDrawFrame = pList->pGpu->lFrame;
+    else
+        DrawTraceReason("mesh: decode or upload failed");
     return pMesh->lState == MESH_STATE_READY ? pMesh : 0;
 }
 

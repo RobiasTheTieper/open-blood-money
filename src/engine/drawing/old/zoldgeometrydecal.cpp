@@ -18,8 +18,6 @@ uint16 g_zoffset = 0;
 
 uint8 g_bias = 10;
 
-void AddSingleDecal(ZDecalMark *pDecalMark, const SDecalWorkIn *pIn, SDecalWorkOut *pOut);
-
 // 0x002824d8: ZGeometryDecal::ZGeometryDecal (128 bytes)
 ZGeometryDecal::ZGeometryDecal() {
     m_Active.m_lNrEntries = 0;
@@ -61,6 +59,9 @@ void ZGeometryDecal::Flush() {
 
 // 0x0028277c: ZGeometryDecal::Init (32 bytes)
 void ZGeometryDecal::Init() {
+#if !defined(OPENBLOOD_TARGET_PS2)
+    ClearBoneDecals();
+#endif
     m_Active.m_lNrEntries = 0;
     m_DecalMarks.Reset();
 }

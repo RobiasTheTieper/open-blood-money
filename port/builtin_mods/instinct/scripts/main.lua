@@ -1,41 +1,26 @@
--- Instinct mode, as Feral's Hitman: Blood Money - Reprisal describes it: while
--- the binding is held, time runs at 70 %, the screen edges darken, and the
--- targets (red), guards (yellow) and police (blue) within 25 metres of 47 are
--- tinted and outlined; bystanders within 12 metres get a faint grey outline
--- only. Targets, and anyone within 12 metres, also show through walls. The
--- pause map's targets, points of interest and exits within reach get a marker
--- chip with their distance. As in Reprisal it reaches only what is near 47.
+-- Instinct mode, as Feral's Hitman: Blood Money - Reprisal shows it: while
+-- the binding is held time slows a little and the picture turns grey.
+-- Targets turn red, their shading showing through, inside a red outline, and
+-- guards and police get a white outline. Objects 47 can use nearby, the ones in the action and pickup
+-- lists, keep a gold tint, and the windows and drainpipes he can climb are
+-- marked with a gold diamond. As in Reprisal it shows only what 47 can see:
+-- nothing through walls, and no labels.
 --
--- The outlines are the port's highlight renderer (obm.fx.highlight); this mod
--- chooses who, in which colour, and how strongly.
+-- The outlines are the port's highlight renderer (obm.fx.highlight), drawn
+-- after the grey picture so they keep their colours; this mod chooses who, in
+-- which colour, and how strongly.
 
 -- Root units are centimetres (47 is about 190 tall).
 local RANGE = 2500
-local WALL_RANGE = 1200
-local TIME_SCALE = 0.7
+local TIME_SCALE = 0.8
 local FADE_IN = 5
 local FADE_OUT = 3
-local HEAD_HEIGHT = 205
--- The darkening of the scene and of its corners.
-local DIM = 0.24
-local VIGNETTE = 0.4
+-- A faint darkening of the picture's corners.
+local VIGNETTE = 0.12
 
-local COLORS = {
-  target = 0xe0302a,
-  optional_target = 0xe0302a,
-  guard = 0xf0b428,
-  police = 0x3c82f0,
-  -- Bystanders: a thin cool grey outline, close by only, never through walls.
-  civilian = 0xc8c8c8,
-  vip = 0xc8c8c8,
-}
-local GREY = 0xc8c8c8
-
-local BLACK = 0x060607
-local WHITE = 0xf2eee6
-local RED = 0xc81822
-local YELLOW = 0xeeca4c
-local GOLD = 0xe8c547
+local TARGET = 0xd42a26
+local GUARD = 0xf4f4f0
+local GOLD = 0xe8c86a
 
 local level = 0
 
@@ -58,25 +43,29 @@ local function distance(a, b)
 end
 
 local function highlight(player)
+  -- Filled highlights tint what they cover, so they fade in with `fill`
+  -- rather than with a darker colour.
   obm.fx.set_highlight_style({
-    dim = DIM * level,
+    saturation = 1 - level,
     vignette = VIGNETTE * level,
     occluder = player.ref,
-    pulse = 0.5 + 0.5 * math.sin(obm.time.now() * 4),
+    pulse = 0,
+    fill = level,
   })
+  for _, ref in ipairs(obm.player.interaction_targets()) do
+    obm.fx.highlight(ref, GOLD, { fill = true })
+  end
   for _, actor in ipairs(obm.world.actors()) do
-    local color = actor.alive and COLORS[actor.role]
-    if color then
+    if actor.alive then
+      local target = actor.role == "target" or actor.role == "optional_target"
+      local guard = actor.role == "guard" or actor.role == "police"
       local d = distance(actor, player)
-      local bystander = color == GREY
-      if d <= (bystander and WALL_RANGE or RANGE) then
-        -- Fade in with the mode, and out towards the edge of its reach.
+      if target then
+        obm.fx.highlight(actor.ref, TARGET, { fill = true })
+      elseif guard and d <= RANGE then
+        -- Fade out towards the edge of its reach.
         local strength = level * math.max(0, math.min(1, (RANGE - d) / (RANGE * 0.2)))
-        local target = actor.role == "target" or actor.role == "optional_target"
-        obm.fx.highlight(actor.ref, scale_color(color, strength), {
-          through_walls = not bystander and (target or d < WALL_RANGE),
-          outline_only = bystander,
-        })
+        obm.fx.highlight(actor.ref, scale_color(GUARD, strength))
       end
     end
   end
@@ -94,60 +83,30 @@ obm.on("frame", function()
   if level > 0 then highlight(player) end
 end)
 
--- An Instinct marker: one black chip with the icon on the left, the label in
--- white and the distance in yellow, ruled in red underneath. A stem runs from
--- it down to a gold diamond on the place itself. It stays clear of the
--- picture's edges, where the game's HUD is.
-local function marker(hud, px, py, icon, size, label, dist, alpha)
-  local label_w, label_h = obm.hud.text_size(size, label)
-  local dist_w = obm.hud.text_size(size, dist)
-  local pad = size * 0.4
-  local icon_r = size * 0.5
-  local gap = size * 0.35
-  local height = label_h + pad
-  local rule = math.max(2, size * 0.08)
-  local width = pad + icon_r * 2 + pad + label_w + gap + dist_w + pad
-  local margin = hud.h * 0.125
-  local x = math.max(margin, math.min(px - width * 0.5, hud.w - margin - width))
-  local d = math.max(6, size * 0.26)
-  local stem = size * 1.2
-  local y = math.max(hud.h * 0.12, math.min(py - d - stem - height - rule, hud.h * 0.75 - height))
-  local top = y + height + rule
-  if py > top + d then
-    local sx = math.max(x + pad, math.min(px, x + width - pad))
-    obm.hud.line(sx, top, px, py - d, BLACK, 0.7 * alpha, 3.5)
-    obm.hud.line(sx, top, px, py - d, WHITE, 0.8 * alpha, 1.5)
-    local e = d + 2
-    obm.hud.polygon({ px, py - e, px + e, py, px, py + e, px - e, py }, 0x0d0d0d, 0.9 * alpha)
-    obm.hud.polygon({ px, py - d, px + d, py, px, py + d, px - d, py }, GOLD, alpha)
-  end
-  obm.hud.rect(x, y, width, height, BLACK, 0.8 * alpha)
-  obm.hud.rect(x, y + height, width, rule, RED, alpha)
-  local icon_size = icon == "target" and icon_r * 0.7 or (icon == "exit" and icon_r * 0.85 or icon_r)
-  obm.hud.icon(icon, x + pad + icon_r, y + height * 0.5, icon_size, { alpha = alpha })
-  local text_x = x + pad + icon_r * 2 + pad
-  local text_y = y + (height - label_h) * 0.5
-  obm.hud.text(text_x, text_y, size, WHITE, alpha, label, true, false)
-  obm.hud.text(text_x + label_w + gap, text_y, size, YELLOW, alpha, dist, true, false)
+-- Whether the camera sees the point, nothing solid in between.
+local function in_sight(pose, x, y, z)
+  local hit = obm.world.raycast(pose.x, pose.y, pose.z, x, y, z)
+  if not hit then return true end
+  local dx, dy, dz = hit.x - x, hit.y - y, hit.z - z
+  return dx * dx + dy * dy + dz * dz < 60 * 60
 end
 
-local LABELS = { target = "TARGET", point_of_interest = "POINT OF INTEREST", exit = "EXIT" }
-
+-- The climbable windows and drainpipes in reach and in sight: a gold diamond
+-- on each.
 obm.on("hud_draw", function()
   if level <= 0 or not obm.hud.game_hud_shown() then return end
   local player = obm.world.player()
   if not player or not player.alive then return end
   local hud = obm.hud.size()
-  local size = hud.h * 0.024
-  for _, icon in ipairs(obm.world.map_icons()) do
-    local label = LABELS[icon.kind]
-    if label then
-      local d = distance(icon, player)
-      if d <= RANGE then
-        local sx, sy, on = obm.hud.world_to_screen(icon.x, icon.y + (icon.kind == "target" and HEAD_HEIGHT or 40), icon.z)
-        if on then
-          marker(hud, sx, sy, icon.kind, size, label, string.format("%dM", math.floor(d / 100 + 0.5)), level)
-        end
+  local d = math.max(5, hud.h * 0.009)
+  local pose = obm.camera.get_pose()
+  for _, guide in ipairs(obm.world.traversal_guides()) do
+    if distance(guide, player) <= RANGE then
+      local px, py, visible = obm.hud.world_to_screen(guide.x, guide.y, guide.z)
+      if visible and (not pose or in_sight(pose, guide.x, guide.y, guide.z)) then
+        local e = d + 2
+        obm.hud.polygon({ px, py - e, px + e, py, px, py + e, px - e, py }, 0x0d0d0d, 0.8 * level)
+        obm.hud.polygon({ px, py - d, px + d, py, px, py + d, px - d, py }, GOLD, level)
       end
     end
   end

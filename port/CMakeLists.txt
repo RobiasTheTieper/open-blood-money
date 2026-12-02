@@ -220,6 +220,19 @@ target_compile_options(openblood_touch_controls_test PRIVATE "$<$<COMPILE_LANGUA
 target_link_libraries(openblood_touch_controls_test PRIVATE ${OB_SDL_TARGET} openblood_minizip ZLIB::ZLIB m)
 add_test(NAME openblood_touch_controls_test COMMAND openblood_touch_controls_test)
 
+# The modern controller layout's translator (sysinputsdl.h), header only.
+add_executable(openblood_modern_pad_test "${OB_ROOT}/tools/port/tests/modern_pad_test.cpp")
+target_include_directories(openblood_modern_pad_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(openblood_modern_pad_test SYSTEM PRIVATE "${OB_ROOT}/src")
+target_compile_definitions(openblood_modern_pad_test PRIVATE ${OB_DEFINES})
+target_compile_options(openblood_modern_pad_test PRIVATE ${OB_FLAGS} -Wall -Werror=return-type)
+foreach(flag ${OB_CXX_FLAGS})
+    target_compile_options(openblood_modern_pad_test PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${flag}>")
+endforeach()
+target_compile_options(openblood_modern_pad_test PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-std=gnu++14>")
+target_link_libraries(openblood_modern_pad_test PRIVATE ${OB_SDL_TARGET})
+add_test(NAME openblood_modern_pad_test COMMAND openblood_modern_pad_test)
+
 endif()
 
 # Each level's scene scripts, src/scripts/LEVEL, built into the executable
@@ -293,13 +306,14 @@ endif()
 list(APPEND OB_PLATFORM_SOURCES "${OB_SHADER_OUTPUT}")
 if(IOS)
     enable_language(OBJC)
-    list(APPEND OB_PLATFORM_SOURCES mobile/filepicker.m mobile/haptics.m)
-    set_source_files_properties(mobile/filepicker.m mobile/haptics.m PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+    list(APPEND OB_PLATFORM_SOURCES mobile/sharedsaves.m mobile/filepicker.m mobile/haptics.m)
+    set_source_files_properties(mobile/sharedsaves.m mobile/filepicker.m mobile/haptics.m PROPERTIES COMPILE_OPTIONS -fobjc-arc)
 endif()
 
 set(OB_LAUNCHER_ASSETS
     launcher/assets/Barlow-Medium.ttf
     launcher/assets/BarlowCondensed-SemiBold.ttf
+    launcher/assets/BarlowCondensed-Bold.ttf
     launcher/assets/Barlow-OFL.txt
     launcher/assets/Inter-Medium.ttf
     launcher/assets/Inter-Bold.ttf

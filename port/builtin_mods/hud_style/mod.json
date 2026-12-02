@@ -22,7 +22,7 @@
       "label": "MINIMAP",
       "type": "bool",
       "default": true,
-      "help": "Reprisal's live minimap in the bottom-left corner, ringed with health and suspicion. Replaces the compass and health display.",
+      "help": "Show the live minimap with tension and health arcs. Off shows health and tension bars and a compass.",
       "tab": "gameplay",
       "requires": "style=Reprisal"
     },
@@ -31,7 +31,7 @@
       "label": "WARNINGS",
       "type": "bool",
       "default": true,
-      "help": "Reprisal's trespassing and suspicion notices above the health display (or inside the minimap ring).",
+      "help": "Show alerts for suspicion, alerted guards, trespassing and camera footage, with the warning symbols.",
       "tab": "gameplay",
       "requires": "style=Reprisal"
     },

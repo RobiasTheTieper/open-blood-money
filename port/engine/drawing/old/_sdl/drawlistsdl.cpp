@@ -206,6 +206,8 @@ void DrawListClose(SDrawListSDL *pList)
 
 void DrawListReset(SDrawListSDL *pList)
 {
+    if (pList->pBufferUploads && !pList->pBufferUploads->lNrPending)
+        MeshReleaseRetired(pList->pGpu->pDevice, pList->pBufferUploads);
     if (pList->bVertexOverflow) {
         pList->bVertexOverflow = false;
         GrowGeometry(pList);
@@ -610,6 +612,11 @@ static void FillBlendState(const SDrawStateSDL *pState, SDL_GPUColorTargetBlendS
         pBlend->dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_COLOR;
         return;
     }
+    if (pState->lBlendFactors == DRAW_BLEND_MODULATE) {
+        pBlend->src_color_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+        pBlend->dst_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_COLOR;
+        return;
+    }
     if (pState->lBlendFactors == DRAW_BLEND_MAX) {
         pBlend->src_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
         pBlend->dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
@@ -678,6 +685,22 @@ static void AlphaFailState(const SDrawStateSDL *pState, SDrawStateSDL *pFail)
         pFail->lColorMask &= DRAW_COLOR_MASK_RGB;
 }
 
+struct SBoundResourcesSDL {
+    SDL_GPUBuffer *pVertexBuffer;
+    SDL_GPUBuffer *pIndexBuffer;
+    SDL_GPUIndexElementSize IndexSize;
+    uint32 lNrSamplers;
+    SDL_GPUTextureSamplerBinding aSamplers[1 + DRAW_MAX_EXTRA_TEXTURES];
+
+    void Reset()
+    {
+        pVertexBuffer = 0;
+        pIndexBuffer = 0;
+        IndexSize = SDL_GPU_INDEXELEMENTSIZE_16BIT;
+        lNrSamplers = 0;
+    }
+};
+
 static void DrawCallPrimitives(SDL_GPURenderPass *pPass, const SDrawCallSDL *pCall)
 {
     if (pCall->bIndexed)
@@ -692,11 +715,22 @@ static float InvertedAlphaTest(float fMethod)
     return static_cast<float>(Inverse[static_cast<uint32>(fMethod) & 7]);
 }
 
+static uint32 PipelineHash(const SDrawStateSDL *pState)
+{
+    const uint8 *pBytes = reinterpret_cast<const uint8 *>(pState);
+    uint32 lHash = 2166136261u;
+    for (uint32 i = 0; i != sizeof(*pState); i++)
+        lHash = (lHash ^ pBytes[i]) * 16777619u;
+    return lHash & (DRAWLIST_PIPELINE_HASH - 1);
+}
+
 static SDL_GPUGraphicsPipeline *FindPipeline(SDrawListSDL *pList, const SDrawStateSDL *pState)
 {
-    for (uint32 i = 0; i != pList->lNrPipelines; i++) {
-        if (SDL_memcmp(&pList->aPipelineStates[i], pState, sizeof(*pState)) == 0)
-            return pList->apPipelines[i];
+    uint32 lSlot = PipelineHash(pState);
+    for (; pList->aPipelineHash[lSlot]; lSlot = (lSlot + 1) & (DRAWLIST_PIPELINE_HASH - 1)) {
+        const uint32 lIndex = pList->aPipelineHash[lSlot] - 1u;
+        if (SDL_memcmp(&pList->aPipelineStates[lIndex], pState, sizeof(*pState)) == 0)
+            return pList->apPipelines[lIndex];
     }
     if (pList->lNrPipelines == DRAWLIST_MAX_PIPELINES)
         return 0;
@@ -777,6 +811,7 @@ static SDL_GPUGraphicsPipeline *FindPipeline(SDrawListSDL *pList, const SDrawSta
     // every draw can spend the entire frame in the graphics driver.
     pList->aPipelineStates[pList->lNrPipelines] = *pState;
     pList->apPipelines[pList->lNrPipelines++] = pPipeline;
+    pList->aPipelineHash[lSlot] = static_cast<uint16>(pList->lNrPipelines);
     return pPipeline;
 }
 
@@ -873,7 +908,13 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
     SDL_GPUTexture *pMainTarget = pList->pGpu->pColorTarget;
     SDL_GPUTexture *pOpenTarget = pMainTarget;
     SDL_GPUTexture *pMainDepth = 0;
-    SDL_GPURenderPass *pPass = BeginTarget(pList, pCommands, pOpenTarget, !pList->bKeepColor, true);
+    // A render pass begins at the first call that draws into it. One between
+    // two pass callbacks with nothing to draw (the shadow and post-filter
+    // passes follow each other) is begun only to clear, so it costs neither an
+    // encoder nor, on tiled GPUs, a load and store of the whole frame.
+    SDL_GPURenderPass *pPass = 0;
+    bool bPendingClearColor = !pList->bKeepColor;
+    bool bPendingClearDepth = true;
     SDL_GPUGraphicsPipeline *pBoundPipeline = 0;
     uint32 lBoundUniforms = 0xffffffff;
     bool bHaveVertexUniform = false;
@@ -884,6 +925,21 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
     bool bLightsBound = false;
     const uint8 lSurfaceShader = DrawSurfaceLightShader();
     int32 BoundScissor[DRAW_SCISSOR_WORDS] = { -1, -1, -1, -1, -1 };
+    // What the open render pass has bound. SDL's backends track every buffer
+    // and texture a command buffer uses with a linear search, and Metal's
+    // index buffer bind does not skip a repeat, so binding only what changes
+    // saves most of the submission's driver time.
+    SBoundResourcesSDL Bound;
+    Bound.Reset();
+    auto ClosePass = [&]() {
+        if (!pPass && (bPendingClearColor || bPendingClearDepth))
+            pPass = BeginTarget(pList, pCommands, pOpenTarget, bPendingClearColor, bPendingClearDepth, pMainDepth);
+        if (pPass)
+            SDL_EndGPURenderPass(pPass);
+        pPass = 0;
+        bPendingClearColor = false;
+        bPendingClearDepth = false;
+    };
     bool bSkipping = false;
     for (uint32 i = 0; i != pList->lNrCalls; i++) {
         const SDrawCallSDL *pCall = &pList->pCalls[i];
@@ -893,13 +949,14 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
         }
         if (pCall->pPass) {
             bSkipping = false;
-            SDL_EndGPURenderPass(pPass);
+            ClosePass();
             if (pCall->pPass->pRun)
                 pCall->pPass->pRun(pCall->pPass->pData, pCommands);
             pMainTarget = pCall->pPass->pColorTarget ? pCall->pPass->pColorTarget : pList->pGpu->pColorTarget;
             pMainDepth = pCall->pPass->pDepthTarget;
             pOpenTarget = pMainTarget;
-            pPass = BeginTarget(pList, pCommands, pOpenTarget, pCall->pPass->bClearColor, pCall->pPass->bClearDepth, pMainDepth);
+            bPendingClearColor = pCall->pPass->bClearColor;
+            bPendingClearDepth = pCall->pPass->bClearDepth;
             pBoundPipeline = 0;
             bLightsBound = false;
             lBoundUniforms = 0xffffffff;
@@ -907,6 +964,7 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
             bHaveFragmentUniform = false;
             lBoundFix = 0xffffffff;
             SDL_memset(BoundScissor, 0xff, sizeof(BoundScissor));
+            Bound.Reset();
             continue;
         }
         if (bSkipping)
@@ -918,14 +976,21 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
             continue;
         SDL_GPUTexture *pTarget = pCall->lTarget == DRAW_TARGET_TEMP ? pList->pGpu->pTempTarget : pMainTarget;
         if (pTarget != pOpenTarget) {
-            SDL_EndGPURenderPass(pPass);
+            ClosePass();
             pOpenTarget = pTarget;
-            pPass = BeginTarget(pList, pCommands, pOpenTarget, false, false, pMainDepth);
-            pBoundPipeline = 0;
             bLightsBound = false;
             lBoundUniforms = 0xffffffff;
+        }
+        if (!pPass) {
+            pPass = BeginTarget(pList, pCommands, pOpenTarget, bPendingClearColor, bPendingClearDepth, pMainDepth);
+            bPendingClearColor = false;
+            bPendingClearDepth = false;
+            if (!pPass)
+                continue;
+            pBoundPipeline = 0;
             lBoundFix = 0xffffffff;
             SDL_memset(BoundScissor, 0xff, sizeof(BoundScissor));
+            Bound.Reset();
         }
         if (pPipeline != pBoundPipeline) {
             SDL_BindGPUGraphicsPipeline(pPass, pPipeline);
@@ -973,22 +1038,44 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
             lBoundUniforms = pCall->lUniforms;
         }
         SDL_GPUTextureSamplerBinding Samplers[1 + DRAW_MAX_EXTRA_TEXTURES];
+        const uint32 lNrSamplers = 1 + pCall->lNrExtraTextures;
         Samplers[0].texture = pCall->pTexture;
         Samplers[0].sampler = pList->apSamplers[pCall->lSampler];
         for (uint32 t = 0; t != pCall->lNrExtraTextures; t++) {
             Samplers[1 + t].texture = pCall->apExtraTextures[t];
             Samplers[1 + t].sampler = pList->apSamplers[pCall->aExtraSamplers[t]];
         }
-        SDL_BindGPUFragmentSamplers(pPass, 0, Samplers, 1 + pCall->lNrExtraTextures);
-        SDL_GPUBufferBinding Vertices;
-        Vertices.buffer = pCall->pVertexBuffer ? pCall->pVertexBuffer : pList->pVertexBuffer;
-        Vertices.offset = 0;
-        SDL_BindGPUVertexBuffers(pPass, 0, &Vertices, 1);
+        // Slots past this call's last stay bound from an earlier call; its
+        // program does not read them.
+        uint32 lFirstChanged = 0;
+        while (lFirstChanged != lNrSamplers && lFirstChanged < Bound.lNrSamplers &&
+            Bound.aSamplers[lFirstChanged].texture == Samplers[lFirstChanged].texture &&
+            Bound.aSamplers[lFirstChanged].sampler == Samplers[lFirstChanged].sampler)
+            lFirstChanged++;
+        if (lFirstChanged != lNrSamplers) {
+            SDL_BindGPUFragmentSamplers(pPass, lFirstChanged, Samplers + lFirstChanged, lNrSamplers - lFirstChanged);
+            SDL_memcpy(Bound.aSamplers + lFirstChanged, Samplers + lFirstChanged, (lNrSamplers - lFirstChanged) * sizeof(Samplers[0]));
+            Bound.lNrSamplers = SDL_max(Bound.lNrSamplers, lNrSamplers);
+        }
+        SDL_GPUBuffer *pVertexBuffer = pCall->pVertexBuffer ? pCall->pVertexBuffer : pList->pVertexBuffer;
+        if (pVertexBuffer != Bound.pVertexBuffer) {
+            SDL_GPUBufferBinding Vertices;
+            Vertices.buffer = pVertexBuffer;
+            Vertices.offset = 0;
+            SDL_BindGPUVertexBuffers(pPass, 0, &Vertices, 1);
+            Bound.pVertexBuffer = pVertexBuffer;
+        }
         if (pCall->bIndexed) {
-            SDL_GPUBufferBinding Indices;
-            Indices.buffer = pCall->pIndexBuffer ? pCall->pIndexBuffer : pList->pIndexBuffer;
-            Indices.offset = 0;
-            SDL_BindGPUIndexBuffer(pPass, &Indices, pCall->bIndex16 ? SDL_GPU_INDEXELEMENTSIZE_16BIT : SDL_GPU_INDEXELEMENTSIZE_32BIT);
+            SDL_GPUBuffer *pIndexBuffer = pCall->pIndexBuffer ? pCall->pIndexBuffer : pList->pIndexBuffer;
+            const SDL_GPUIndexElementSize IndexSize = pCall->bIndex16 ? SDL_GPU_INDEXELEMENTSIZE_16BIT : SDL_GPU_INDEXELEMENTSIZE_32BIT;
+            if (pIndexBuffer != Bound.pIndexBuffer || IndexSize != Bound.IndexSize) {
+                SDL_GPUBufferBinding Indices;
+                Indices.buffer = pIndexBuffer;
+                Indices.offset = 0;
+                SDL_BindGPUIndexBuffer(pPass, &Indices, IndexSize);
+                Bound.pIndexBuffer = pIndexBuffer;
+                Bound.IndexSize = IndexSize;
+            }
         }
         DrawCallPrimitives(pPass, pCall);
         if (!pCall->State.lAlphaFail)
@@ -1008,5 +1095,5 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
         lBoundUniforms = 0xffffffff;
         DrawCallPrimitives(pPass, pCall);
     }
-    SDL_EndGPURenderPass(pPass);
+    ClosePass();
 }

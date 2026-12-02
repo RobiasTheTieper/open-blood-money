@@ -210,6 +210,7 @@ struct SDecodedWave {
     uint32 lSourceLeft;
     // A PC stream entry still being decoded; null for PS2 data.
     SPcStreamReader *pPcReader;
+    const SPcStreamEntry *pLipEntry;
     SDecodedWave *pNext;
 };
 
@@ -237,6 +238,7 @@ struct SVoice {
 
 char s_CmdFrameBuffer[SYNTH_CMD_FRAME_SIZE];
 SSynthReplyBuffer s_SynthReplies;
+uint32 s_aPoseOwners[SYNTH_METADATA_BUFFER_COUNT];
 
 uint8 *s_pWaveData;
 uint32 s_lWaveDataSize;
@@ -841,6 +843,7 @@ SDecodedWave *StartPcStreamedWave(uint32 lHeaderOffset, const SWaveHeaderRecord 
     }
     pWave->bComplete = false;
     pWave->pPcReader = pReader;
+    pWave->pLipEntry = pEntry->bLip ? pEntry : 0;
     if (SDL_getenv("OPENBLOOD_SOUND_LOG"))
         SDL_Log("sound: wave %06x from pc_eng.str: %s (codec %u, %u Hz, %u ch, %u frames; PS2 %u Hz, %u ch)",
             lHeaderOffset, pEntry->pszName, pEntry->lCodec, pEntry->lRate, pEntry->lChannels, pEntry->lFrames,
@@ -2061,7 +2064,7 @@ bool ZDllSoundSDL::SendCmdFrameBuffer()
             // SYNTHCD reserves these replies for streams. The EE adds two
             // seconds while a stream is pending and subtracts them on start.
             if (pStarted && pStarted->pWave->bStreamed && (pStart->m_lFlags & 1)) {
-                ReplyStreamStarted(pStart->m_lSndRef);
+                ReplyStreamStarted(pStart->m_lSndRef, pStarted->pWave->pLipEntry);
             }
             break;
         }
@@ -2263,7 +2266,10 @@ int32 ZSoundGraph::GetPathOcclusion(int32 lPath) const
 
 void ZDllSoundSDL::AddListenerCommands() {}
 
-void ZDllSoundSDL::FreeSynth() {}
+void ZDllSoundSDL::FreeSynth()
+{
+    SDL_zeroa(s_aPoseOwners);
+}
 
 char *ZDllSoundSDL::GetSynthCmdArray()
 {
@@ -2288,10 +2294,40 @@ bool ZDllSoundSDL::FrameReady()
     return m_lReplySize != 0;
 }
 
-void ZDllSoundSDL::ReplyStreamStarted(uint32 lSoundRef)
+bool SoundAdvanceSpeechPose(uint32 soundRef, uint32 block, uint32 poses, char *buffer)
+{
+    SVoice *voice = FindVoice(soundRef);
+    if (!voice || !voice->pWave->pLipEntry)
+        return false;
+    for (uint32 i = 0; i < SYNTH_METADATA_BUFFER_COUNT; ++i) {
+        if (s_aPoseOwners[i] == soundRef && buffer == s_SynthReplies.metadata[i])
+            return PcStreamReadLipBlock(*voice->pWave->pLipEntry, block, poses, buffer);
+    }
+    return false;
+}
+
+void ZDllSoundSDL::ReplyStreamStarted(uint32 lSoundRef, const SPcStreamEntry *entry)
 {
     if (m_lReplySize + 2 * sizeof(SCmdSourceRef) + sizeof(SSynthCmdBase) > sizeof(s_SynthReplies.commands))
         return;
+    // The metadata notification uses the started-listeners chain. The
+    // SOURCE_STARTED reply frees that chain, so publish the poses first.
+    if (entry && m_lReplySize + sizeof(SCmdSourceMetadata) + 2 * sizeof(SCmdSourceRef) + sizeof(SSynthCmdBase) <= sizeof(s_SynthReplies.commands)) {
+        for (uint32 i = 0; i < SYNTH_METADATA_BUFFER_COUNT; ++i) {
+            if (s_aPoseOwners[i] && g_pEngineData->SRefToPtr(s_aPoseOwners[i]))
+                continue;
+            if (PcStreamReadLipBlock(*entry, 0, 0, s_SynthReplies.metadata[i])) {
+                s_aPoseOwners[i] = lSoundRef;
+                SCmdSourceMetadata *meta = reinterpret_cast<SCmdSourceMetadata *>(s_SynthReplies.commands + m_lReplySize);
+                meta->m_lType = SYNTH_CMD_SOURCE_METADATA_READY;
+                meta->m_lSize = sizeof(*meta);
+                meta->m_lGeomRef = lSoundRef;
+                meta->m_lBufferIndex = i;
+                m_lReplySize += sizeof(*meta);
+            }
+            break;
+        }
+    }
     SCmdSourceRef *pReply = reinterpret_cast<SCmdSourceRef *>(s_SynthReplies.commands + m_lReplySize);
     pReply[0].m_lType = SYNTH_CMD_SOURCE_UPDATED;
     pReply[0].m_lSize = sizeof(SCmdSourceRef);

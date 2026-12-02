@@ -3,6 +3,8 @@
 
 #include "engine/mods/_sdl/modluastate.h"
 #include "engine/enginedata/listuser.h"
+#include "engine/geomsbase/zlist.h"
+#include "hitman3/background/hitmanguide.h"
 
 // --- Actor / Item helpers ---
 
@@ -353,6 +355,8 @@ static const char *SuspicionLevelName(int lLevel)
     }
 }
 
+static bool OutfitAllowsWeapon(ZHitman3 *pHitman, ZItemWeapon *pWeapon);
+
 static int LuaWorldPlayer(lua_State *L)
 {
     ZHM3GameData *pGame = HM3Game();
@@ -375,11 +379,11 @@ static int LuaWorldPlayer(lua_State *L)
         ZItemTemplate *pTpl = pRItem->GetItemTemplate();
         pszWeapon = pTpl ? BaseGeomName(pTpl->m_pBaseGeom) : BaseGeomName(pRItem->m_pBaseGeom);
     }
+    bool recorded = false;
     bool bSuitLost = false;
     if (pGame->GetLevelControl()) {
-        sStatStruct Stats;
-        PortLiveRatingStats(pGame->GetLevelControl(), Stats);
-        bSuitLost = Stats.lDisguisesUsed != 0;
+        bSuitLost = PortPlayerUsedDisguise(pGame->GetLevelControl());
+        recorded = PortPlayerCaughtOnTape();
     }
     lua_createtable(L, 0, 21);
     lua_pushinteger(L, static_cast<lua_Integer>(pHitman->GetRef()));
@@ -388,6 +392,8 @@ static int LuaWorldPlayer(lua_State *L)
     lua_setfield(L, -2, "alive");
     lua_pushboolean(L, pHitman->IsInUnallowedZone() ? 1 : 0);
     lua_setfield(L, -2, "trespassing");
+    lua_pushboolean(L, recorded);
+    lua_setfield(L, -2, "recorded");
     lua_pushnumber(L, fHealth);
     lua_setfield(L, -2, "health");
     lua_pushnumber(L, fHealthFrac);
@@ -400,10 +406,19 @@ static int LuaWorldPlayer(lua_State *L)
     lua_setfield(L, -2, "suspicion_level");
     lua_pushstring(L, pszWeapon);
     lua_setfield(L, -2, "weapon");
+    ZItemWeapon *firearm = pHitman->GetRHandWeapon();
+    lua_pushboolean(L, firearm && firearm->GetWeaponTemplate()->CanFireProjectiles());
+    lua_setfield(L, -2, "firearm");
+    lua_pushboolean(L, firearm && IsGeomType<ZHM3ItemWeapon>(firearm) && !static_cast<ZHM3ItemWeapon *>(firearm)->IsUndetectable());
+    lua_setfield(L, -2, "weapon_detectable");
+    lua_pushboolean(L, firearm && !OutfitAllowsWeapon(pHitman, firearm));
+    lua_setfield(L, -2, "weapon_disallowed");
     lua_pushinteger(L, pHitman->m_iProjectilesInMagazine);
     lua_setfield(L, -2, "ammo_mag");
     lua_pushinteger(L, pHitman->m_iNrAmmoProjectiles);
     lua_setfield(L, -2, "ammo_reserve");
+    lua_pushinteger(L, firearm && firearm->GetWeaponTemplate() ? firearm->GetWeaponTemplate()->GetDefaultProjectilesPerMagazine() : 0);
+    lua_setfield(L, -2, "ammo_capacity");
     lua_pushboolean(L, !bSuitLost ? 1 : 0);
     lua_setfield(L, -2, "suit_only");
     lua_pushstring(L, pHitman->GetCurrentSuit() ? BaseGeomName(pHitman->GetCurrentSuit()->m_pBaseGeom) : "");
@@ -576,6 +591,8 @@ static int LuaWorldGetPos(lua_State *L)
     if (!pGeom)
         return 0;
     float vPos[3] = { 0.0f, 0.0f, 0.0f };
+    if (lua_toboolean(L, 2) && pGeom->m_pBaseGeom)
+        SDL_memcpy(vPos, pGeom->m_pBaseGeom->m_vCen, sizeof(vPos));
     pGeom->GetRootPoint(vPos);
     lua_pushnumber(L, vPos[0]);
     lua_pushnumber(L, vPos[1]);
@@ -764,16 +781,62 @@ enum {
     MOD_LUA_MAX_MAP_ICONS = 256
 };
 
+// Windows and drainpipes are represented by invisible movement guides. Use the
+// registered guides and their world-space bounds even when there is no draw mesh.
+static int LuaWorldTraversalGuides(lua_State *L)
+{
+    lua_newtable(L);
+    if (!HM3Game() || !HM3Game()->GetHitman() || !g_pEngineData || !g_pEngineData->m_pRoot)
+        return 1;
+    ZLIST *list = static_cast<ZLIST *>(g_pEngineData->m_pRoot->FindGeom("MovementGuideList", 0));
+    if (!list || !list->m_pZList)
+        return 1;
+    RefRun run;
+    list->m_pZList->RunInitNxtRef(&run);
+    int count = 0;
+    for (REF ref = list->m_pZList->RunNxtRef(&run); run._RunPtr; ref = list->m_pZList->RunNxtRef(&run)) {
+        ZGEOM *geom = ZGEOM::RefToPtr(ref);
+        if (!geom || !IsGeomType<ZHM3HitmanMovementGuide>(geom) || !geom->m_pBaseGeom || !geom->m_pBaseGeom->IsActive())
+            continue;
+        ZHM3HitmanMovementGuide *guide = static_cast<ZHM3HitmanMovementGuide *>(geom);
+        if (guide->m_eGuideType != guide->eWindow && guide->m_eGuideType != guide->eDrainPipe)
+            continue;
+        V3 pos;
+        SDL_memcpy(pos, guide->m_pBaseGeom->m_vCen, sizeof(pos));
+        guide->GetRootPoint(pos);
+        lua_createtable(L, 0, 4);
+        lua_pushstring(L, guide->m_eGuideType == guide->eWindow ? "window" : "drainpipe");
+        lua_setfield(L, -2, "kind");
+        lua_pushnumber(L, pos[0]);
+        lua_setfield(L, -2, "x");
+        lua_pushnumber(L, pos[1]);
+        lua_setfield(L, -2, "y");
+        lua_pushnumber(L, pos[2]);
+        lua_setfield(L, -2, "z");
+        lua_rawseti(L, -2, ++count);
+    }
+    return 1;
+}
+
 // obm.world.map_icons(): the pause map's live icons (what the map shows on
 // the current difficulty, 47 and the legend left out): an array of { kind,
 // role, ref, x, y, z, fx, fz }. kind is "person", "dead", "target",
-// "point_of_interest" or "exit"; role, for people and bodies, "guard",
+// "point_of_interest" or "exit" (with { navigation = true } also "stairs",
+// "stairs_up", "stairs_down", "ladder", "elevator", "sewer", "power_switch",
+// "vehicle", "helicopter", "pickup" and "guard_quarters"); role, for people
+// and bodies, "guard",
 // "police", "civilian", "vip", "target" or "optional_target"; fx, fz the
 // ground direction the icon's object faces.
 static int LuaWorldMapIcons(lua_State *L)
 {
     static SMapIconSDL s_aIcons[MOD_LUA_MAX_MAP_ICONS];
-    const int32 lCount = MapIconsGather(s_aIcons, MOD_LUA_MAX_MAP_ICONS);
+    bool bNavigation = false;
+    if (lua_istable(L, 1)) {
+        lua_getfield(L, 1, "navigation");
+        bNavigation = lua_toboolean(L, -1) != 0;
+        lua_pop(L, 1);
+    }
+    const int32 lCount = MapIconsGather(s_aIcons, MOD_LUA_MAX_MAP_ICONS, bNavigation);
     lua_createtable(L, lCount, 0);
     for (int32 i = 0; i < lCount; i++) {
         const SMapIconSDL &Icon = s_aIcons[i];
@@ -797,6 +860,51 @@ static int LuaWorldMapIcons(lua_State *L)
         lua_setfield(L, -2, "fx");
         lua_pushnumber(L, fZ);
         lua_setfield(L, -2, "fz");
+        lua_rawseti(L, -2, i + 1);
+    }
+    return 1;
+}
+
+// Whether 47's outfit carries the weapon openly, as ZHitman3::
+// DressPropertyIsWeaponsAllowed asks, but without that check's exemption for
+// the fibre wire: Reprisal marks the wire as illegal too. The remote control
+// is never a weapon.
+static bool OutfitAllowsWeapon(ZHitman3 *pHitman, ZItemWeapon *pWeapon)
+{
+    if (ZHM3ItemTool::GetHM3Type(pWeapon) == eHM3RemoteControl)
+        return true;
+    ZHM3HmAs *pSuit = pHitman->GetCurrentSuit();
+    if (!pSuit)
+        return false;
+    RefRun RRun;
+    pSuit->GetWeaponsAllowed().RunInitNxtRef(&RRun);
+    for (REF rRef = pSuit->GetWeaponsAllowed().RunNxtRef(&RRun); RRun._RunPtr; rRef = pSuit->GetWeaponsAllowed().RunNxtRef(&RRun)) {
+        if (ZGEOM::RefToPtr(rRef) == pWeapon->GetWeaponTemplate())
+            return true;
+    }
+    return false;
+}
+
+// obm.world.map_labels(): the pause map's room and area names: an array of
+// { text, x, y, z, current }, current for the labels on 47's map (floor).
+static int LuaWorldMapLabels(lua_State *L)
+{
+    static SMapLabelSDL s_aLabels[MOD_LUA_MAX_MAP_ICONS];
+    const int32 lCount = MapLabelsGather(s_aLabels, MOD_LUA_MAX_MAP_ICONS);
+    lua_createtable(L, lCount, 0);
+    for (int32 i = 0; i < lCount; i++) {
+        const SMapLabelSDL &Label = s_aLabels[i];
+        lua_createtable(L, 0, 5);
+        lua_pushstring(L, Label.szText);
+        lua_setfield(L, -2, "text");
+        lua_pushnumber(L, Label.vPosition[0]);
+        lua_setfield(L, -2, "x");
+        lua_pushnumber(L, Label.vPosition[1]);
+        lua_setfield(L, -2, "y");
+        lua_pushnumber(L, Label.vPosition[2]);
+        lua_setfield(L, -2, "z");
+        lua_pushboolean(L, Label.bCurrent ? 1 : 0);
+        lua_setfield(L, -2, "current");
         lua_rawseti(L, -2, i + 1);
     }
     return 1;
@@ -1959,6 +2067,8 @@ static const luaL_Reg s_aObmWorldFunctions[] = {
     { "actors", LuaWorldActors },
     { "light_links", LuaWorldLightLinks },
     { "map_icons", LuaWorldMapIcons },
+    { "map_labels", LuaWorldMapLabels },
+    { "traversal_guides", LuaWorldTraversalGuides },
     { "actor", LuaWorldActor },
     { "set_actor_role", LuaWorldSetActorRole },
     { "set_actor_hp", LuaWorldSetActorHp },

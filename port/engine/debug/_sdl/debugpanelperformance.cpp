@@ -155,6 +155,7 @@ void DebugPanelPerformance()
         StatRow("Engine update", "%.2f ms", ReadEngineUpdateMs(Stats));
         StatRow("Main loop total", "%.2f ms", Stats.fMainLoopMs);
         StatRow("Render submit", "%.2f ms", Stats.fRenderMs);
+        StatRow("Swapchain wait", "%.2f ms", Stats.fSwapchainMs);
         StatRow("Frame limit wait", "%.2f ms", Stats.fWaitMs);
         StatRow("Script calls", "%.0f", Stats.lScriptCalls);
         StatRow("Draw calls", "%.0f", Stats.lDrawCalls);

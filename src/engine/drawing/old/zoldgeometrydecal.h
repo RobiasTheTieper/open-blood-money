@@ -98,6 +98,8 @@ struct ZDecalMark : ZDecalCallBack {
     uint32 m_lCallBackValue;
 };
 
+void AddSingleDecal(ZDecalMark *pDecalMark, const SDecalWorkIn *pIn, SDecalWorkOut *pOut);
+
 typedef char check_zdecalmark_size[(sizeof(void *) != 4 || (sizeof(ZDecalMark) == 0x9c)) ? 1 : -1];
 
 class ZArrayPrimAlloc {

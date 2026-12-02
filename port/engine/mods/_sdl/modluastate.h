@@ -396,7 +396,11 @@ struct SModLuaState {
     SLuaLevelMission LevelMission;
     SHudPicture HudPicture;
     ImDrawList *pHudDrawList;
+    // Clip rectangles obm.hud.push_clip left pushed on pHudDrawList.
+    int32 lHudClipDepth;
     bool abHudHidden[MOD_HUD_COUNT];
+    SDL_GPUTexture *weaponIconTexture;
+    SDL_FRect weaponIconUV;
     SLuaHudImage aHudImages[MOD_LUA_MAX_HUD_IMAGES];
     int32 lHudImageCount;
     SDifficultyOverride Difficulty;

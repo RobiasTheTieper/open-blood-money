@@ -168,6 +168,16 @@ OBM_PRIVATE_MEMBER(LevelControlNormalStorage, ZHM3LevelControl, ZHitmanWeaponSto
 OBM_PRIVATE_MEMBER(LevelControlSmuggleStorage, ZHM3LevelControl, ZHitmanWeaponStorage *, m_pSmuggleWeaponStorage);
 OBM_PRIVATE_MEMBER(LevelControlWeaponsUsedToKill, ZHM3LevelControl, ZIntHash<uint32>, m_WeaponsUsedToKill);
 
+bool PortPlayerUsedDisguise(ZHM3LevelControl *level)
+{
+    return (level->*OBM_PRIVATE(LevelControlDisguisesUsed)) != 0;
+}
+
+bool PortPlayerCaughtOnTape()
+{
+    return ZHM3LevelControl::m_stats.lCaughtOnTape != 0;
+}
+
 // The end-of-mission counters as they stand now, without emptying the inventory
 // or the weapon storage as the game does when the mission ends.
 void PortLiveRatingStats(ZHM3LevelControl *pLevelControl, sStatStruct &stats)

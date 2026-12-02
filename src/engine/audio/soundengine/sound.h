@@ -1025,5 +1025,8 @@ protected:
 // and animation loaders validate their packed buffers against them.
 extern uintptr lStartMetaData;
 extern uintptr lEndMetaData;
+#if !defined(OPENBLOOD_TARGET_PS2)
+bool SoundAdvanceSpeechPose(uint32 soundRef, uint32 block, uint32 poses, char *buffer);
+#endif
 
 #endif

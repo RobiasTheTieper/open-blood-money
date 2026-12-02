@@ -1815,6 +1815,10 @@ bool ZPoseAnim::UpdateData(char *pPoseData) {
 
     char *pDataPtr;
     for (int32 nPose = 0; nPose < Count(); nPose++) {
+#if !defined(OPENBLOOD_TARGET_PS2)
+        if (lEndMetaData - reinterpret_cast<uintptr>(pPoseData) < 4)
+            return false;
+#endif
         char dwPoseID = *pPoseData;
         uint16 dwPoseDataSize = static_cast<uint16>((static_cast<uint8>(pPoseData[3]) << 8) | static_cast<uint8>(pPoseData[2]));
         pDataPtr = pPoseData + 4;
@@ -1837,7 +1841,11 @@ bool ZPoseAnim::UpdateData(char *pPoseData) {
         pPoseData = pDataPtr + dwPoseDataSize * 3;
         if (reinterpret_cast<uintptr>(pPoseData) < lStartMetaData)
             return false;
+#if defined(OPENBLOOD_TARGET_PS2)
         if (reinterpret_cast<uintptr>(pPoseData) >= lEndMetaData)
+#else
+        if (reinterpret_cast<uintptr>(pPoseData) > lEndMetaData)
+#endif
             return false;
     }
     return true;
@@ -1853,6 +1861,12 @@ bool ZPoseAnim::UpdateFrame() {
             if (pSound) {
                 char *pPoseData = pSound->m_pPoseData;
                 if (pPoseData) {
+#if !defined(OPENBLOOD_TARGET_PS2)
+                    if (!SoundAdvanceSpeechPose(m_rHost, static_cast<uint32>(m_iUpdate) + 1, Count(), pPoseData)) {
+                        m_fFrameTime = 0.0f;
+                        return true;
+                    }
+#endif
                     if (!UpdateData(pPoseData))
                         return false;
                     m_fFrameStartTime = g_pSysInterface->RealTime();
@@ -1928,7 +1942,11 @@ ZPoseModel::ZPoseModel() {
 // 0x001bc90c: ZPoseModel::~ZPoseModel (52 bytes)
 ZPoseModel::~ZPoseModel() {
     if (m_bLoaded) {
+#if defined(OPENBLOOD_TARGET_PS2)
         delete m_pPoseKeys;
+#else
+        delete[] m_pPoseKeys;
+#endif
         m_pPoseKeys = 0;
     }
 }
@@ -1948,20 +1966,33 @@ float ZPoseModel::GetWeight(const float fTime) {
     if (!pPoseKeys)
         return fWeight;
 
+#if !defined(OPENBLOOD_TARGET_PS2)
+    const unsigned stride = m_bLoaded ? sizeof(SPoseKey) : 3;
+    if (m_dwSize == 0 || fFrame < (pPoseKeys[0] | (pPoseKeys[1] << 8)))
+        return 0.0f;
+    if (m_dwSize == 1)
+        return pPoseKeys[2] / 256.0f;
+    const uint8 *last = pPoseKeys + (m_dwSize - 1) * stride;
+    if (fFrame >= (last[0] | (last[1] << 8)))
+        return last[2] / 256.0f;
+    while (m_dwIndex + 1 < m_dwSize) {
+#else
+    const unsigned stride = 3;
     while (m_dwIndex <= m_dwSize) {
         if (m_dwSize == 1) {
-            uint8 *pKey = pPoseKeys + m_dwIndex * 3;
+            uint8 *pKey = pPoseKeys + m_dwIndex * stride;
             fWeight = pKey[2];
             return fWeight / 256.0f;
         }
 
         if (m_dwIndex == m_dwSize) {
-            uint8 *pKey = pPoseKeys + m_dwIndex * 3;
+            uint8 *pKey = pPoseKeys + m_dwIndex * stride;
             fWeight = pKey[2];
             fWeight = fWeight / 256.0f;
             break;
         }
 
+#endif
         int8 lModel;
         if (m_dwSize - m_dwIndex >= 4 && m_dwIndex)
             lModel = 2;
@@ -1970,8 +2001,8 @@ float ZPoseModel::GetWeight(const float fTime) {
         else
             lModel = 0;
 
-        uint8 *pKey0 = pPoseKeys + m_dwIndex * 3;
-        uint8 *pKey1 = pKey0 + 3;
+        uint8 *pKey0 = pPoseKeys + m_dwIndex * stride;
+        uint8 *pKey1 = pKey0 + stride;
         uint16 Frame0 = pKey0[0] | (pKey0[1] << 8);
         uint16 Frame1 = pKey1[0] | (pKey1[1] << 8);
 
@@ -1980,8 +2011,8 @@ float ZPoseModel::GetWeight(const float fTime) {
                 return pKey1[2] / 256.0f;
 
             if (lModel == 2) {
-                uint8 *pKeyZ = pKey0 - 3;
-                uint8 *pKey2 = pKey0 + 6;
+                uint8 *pKeyZ = pKey0 - stride;
+                uint8 *pKey2 = pKey0 + 2 * stride;
                 float fDiff = Frame1 - Frame0;
                 float fmu = fFrame - Frame0;
                 if (fDiff != 0.0f)
@@ -1997,7 +2028,7 @@ float ZPoseModel::GetWeight(const float fTime) {
                               + (P1 * 3.0f - P0 - P2 * 3.0f + P3) * fmu3)
                     * 0.5f;
             } else if (lModel == 1) {
-                uint8 *pKey2 = pKey0 + 6;
+                uint8 *pKey2 = pKey0 + 2 * stride;
                 uint16 Frame2 = pKey2[0] | (pKey2[1] << 8);
                 float fDiff = Frame2 - Frame0;
                 float fmu = fFrame - Frame0;
@@ -2027,7 +2058,11 @@ float ZPoseModel::GetWeight(const float fTime) {
 // 0x001bcc98: ZPoseModel::DeleteKeys (60 bytes)
 void ZPoseModel::DeleteKeys() {
     if (m_pPoseKeys) {
+#if defined(OPENBLOOD_TARGET_PS2)
         delete m_pPoseKeys;
+#else
+        delete[] m_pPoseKeys;
+#endif
         m_pPoseKeys = 0;
     }
     m_bLoaded = false;
@@ -2051,8 +2086,17 @@ void ZPoseModel::Exchange(ISerializerStream &stream) {
         m_pPoseKeys = new SPoseKey[m_dwSize];
     }
     if (bLoaded) {
-        for (uint32 i = 0; i < m_dwSize; i++)
+        for (uint32 i = 0; i < m_dwSize; i++) {
+#if !defined(OPENBLOOD_TARGET_PS2)
+            if (stream.IsSaving() && !m_bLoaded) {
+                const uint8 *raw = reinterpret_cast<const uint8 *>(m_pPoseKeys) + i * 3;
+                SPoseKey key = { static_cast<uint16>(raw[0] | (raw[1] << 8)), raw[2] };
+                key.Exchange(stream);
+                continue;
+            }
+#endif
             m_pPoseKeys[i].Exchange(stream);
+        }
     }
 }
 

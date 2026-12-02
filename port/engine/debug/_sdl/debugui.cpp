@@ -87,6 +87,7 @@ static ZHM3GameData *GameData()
 static const float HUD_FONT_SIZE = 32.0f;
 static ImFont *s_pHudFont;
 static ImFont *s_pHudCondensedFont;
+static ImFont *s_pHudHeavyFont;
 
 ImFont *DebugUiHudFont()
 {
@@ -96,6 +97,11 @@ ImFont *DebugUiHudFont()
 ImFont *DebugUiHudCondensedFont()
 {
     return s_pHudCondensedFont;
+}
+
+ImFont *DebugUiHudHeavyFont()
+{
+    return s_pHudHeavyFont;
 }
 
 bool DebugUiEnabled()
@@ -149,6 +155,8 @@ bool DebugUiInitialize(SDL_GPUDevice *pDevice, SDL_Window *pWindow, SDL_GPUTextu
     s_pHudFont = Io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char *>(pFont), lFontSize, HUD_FONT_SIZE, &FontConfig);
     pFont = LauncherCondensedFontData(&lFontSize);
     s_pHudCondensedFont = Io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char *>(pFont), lFontSize, HUD_FONT_SIZE, &FontConfig);
+    pFont = LauncherHeavyFontData(&lFontSize);
+    s_pHudHeavyFont = Io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char *>(pFont), lFontSize, HUD_FONT_SIZE, &FontConfig);
     ImGui::StyleColorsDark();
     ImGuiStyle &Style = ImGui::GetStyle();
     Style.WindowRounding = 4.0f;

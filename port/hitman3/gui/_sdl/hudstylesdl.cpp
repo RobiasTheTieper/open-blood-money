@@ -74,14 +74,34 @@ ImFont *HudBody()
     return pFont ? pFont : ImGui::GetFont();
 }
 
+ImFont *HudHeavy()
+{
+    ImFont *pFont = DebugUiHudHeavyFont();
+    return pFont ? pFont : HudCondensed();
+}
+
+// Reprisal sets its HUD in a narrower cut of Barlow Condensed Bold.
+static float HudFontWidth(const ImFont *pFont)
+{
+    return pFont && pFont == DebugUiHudHeavyFont() ? 0.9f : 1.0f;
+}
+
 ImVec2 HudTextSize(ImFont *pFont, float fSize, const char *pszText)
 {
-    return pFont->CalcTextSizeA(fSize, FLT_MAX, 0.0f, pszText);
+    ImVec2 Size = pFont->CalcTextSizeA(fSize, FLT_MAX, 0.0f, pszText);
+    Size.x *= HudFontWidth(pFont);
+    return Size;
 }
 
 void HudText(ImDrawList *pList, ImFont *pFont, float fSize, const ImVec2 &Position, ImU32 lColor, const char *pszText)
 {
+    const float fWidth = HudFontWidth(pFont);
+    const int lFirst = pList->VtxBuffer.Size;
     pList->AddText(pFont, fSize, Position, lColor, pszText);
+    if (fWidth != 1.0f) {
+        for (int i = lFirst; i < pList->VtxBuffer.Size; ++i)
+            pList->VtxBuffer[i].pos.x = Position.x + (pList->VtxBuffer[i].pos.x - Position.x) * fWidth;
+    }
 }
 
 void HudBand(ImDrawList *pList, const ImVec2 &Min, const ImVec2 &Max, float fRule, float fAlpha)

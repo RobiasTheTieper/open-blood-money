@@ -39,6 +39,10 @@
 #include "engine/drawing/zprimcontrolbase.h"
 #include "engine/drawing/old/_ps2/zolddrawps2.h"
 #include "engine/drawing/_ps2/zprimcontrolps2.h"
+#include "engine/drawing/old/_sdl/primdecodesdl.h"
+#include "engine/drawing/zbonemodifybase.h"
+#include "engine/geomsextend/zlnkobj.h"
+#include <SDL3/SDL.h>
 
 namespace {
 // CRigidBody::AddVertex and GetVertices keep at most 80 vertices on the PS2 and
@@ -79,6 +83,57 @@ bool PrimStripsFitUnpackBuffer(uint32 lPrim)
             : 0;
     }
     return true;
+}
+
+// The vertices of the sub-meshes of a bone-strip part that the game draws as
+// solid (shown, the most detailed level, not blended as light, not on a bone
+// the item hides), in the part's frame; SDL_free them. As the HUD's item
+// silhouettes read them (itemsilhouettesdl.cpp).
+float *BoneStripPoints(const ZBaseGeom *pPart, uint32 *plNrPoints)
+{
+    *plNrPoints = 0;
+    const uint32 lPrim = pPart->GetPrimHandle();
+    SPrimDecodeSizes Sizes;
+    if (!PrimDecodeQuery(lPrim, &Sizes) || !Sizes.lNrSubMeshes || !Sizes.lNrVertices || !Sizes.lNrIndices)
+        return 0;
+    SPrimDecodeMesh Mesh;
+    SDL_zero(Mesh);
+    Mesh.Capacity = Sizes;
+    Mesh.pSubMeshes = static_cast<SPrimDecodeSubMesh *>(SDL_calloc(Sizes.lNrSubMeshes, sizeof(SPrimDecodeSubMesh)));
+    Mesh.pVertices = static_cast<SPrimDecodeVertex *>(SDL_calloc(Sizes.lNrVertices, sizeof(SPrimDecodeVertex)));
+    Mesh.pIndices = static_cast<uint16 *>(SDL_calloc(Sizes.lNrIndices, sizeof(uint16)));
+    Mesh.pKeyVertices = static_cast<SPrimDecodeVertex *>(SDL_calloc(Sizes.lNrKeyVertices ? Sizes.lNrKeyVertices : 1, sizeof(SPrimDecodeVertex)));
+    float *pPoints = static_cast<float *>(SDL_malloc(Sizes.lNrVertices * 3 * sizeof(float)));
+    uint32 lHiddenBones = 0;
+    ZGEOM *pGeom = pPart->GetGeom();
+    if (pGeom && IsGeomType<ZLNKOBJ>(pGeom)) {
+        ZBoneModifyBase *pBones = static_cast<ZLNKOBJ *>(pGeom)->GetBoneModifier();
+        lHiddenBones = pBones ? pBones->GetHiddenBoneIds() : 0;
+    }
+    if (pPoints && Mesh.pSubMeshes && Mesh.pVertices && Mesh.pIndices && Mesh.pKeyVertices && PrimDecode(lPrim, &Mesh)) {
+        for (uint32 s = 0; s != Mesh.Used.lNrSubMeshes; s++) {
+            const SPrimDecodeSubMesh &Sub = Mesh.pSubMeshes[s];
+            if ((Sub.lFlags & PRIMDECODE_HIDDEN) || !(Sub.lLODControl & 1u))
+                continue;
+            if (Sub.lDrawMode & (PRIMDRAWMODE_ADDITIVE | PRIMDRAWMODE_UNLIT_ADDITIVE | PRIMDRAWMODE_SUBTRACTIVE | PRIMDRAWMODE_MULTIPLY))
+                continue;
+            if ((Sub.lFlags & PRIMDECODE_RIGID_BONE) && Sub.lRigidBoneId < 32 && (lHiddenBones & (1u << Sub.lRigidBoneId)))
+                continue;
+            for (uint32 v = 0; v != Sub.lNrVertices && Sub.lFirstVertex + v < Mesh.Used.lNrVertices; v++) {
+                vcopy(&pPoints[*plNrPoints * 3], Mesh.pVertices[Sub.lFirstVertex + v].vPosition);
+                (*plNrPoints)++;
+            }
+        }
+    }
+    SDL_free(Mesh.pSubMeshes);
+    SDL_free(Mesh.pVertices);
+    SDL_free(Mesh.pIndices);
+    SDL_free(Mesh.pKeyVertices);
+    if (!*plNrPoints) {
+        SDL_free(pPoints);
+        return 0;
+    }
+    return pPoints;
 }
 } // namespace
 
@@ -145,6 +200,47 @@ bool CRigidBody::AddVertex(V3 *pVertices, const float *v0, uint32 &lNumVertices,
 bool CRigidBody::AddVertices(const ZBaseGeom *pBaseGeom, V3 *pVertices, uint32 &lNumVertices) const
 {
     bool res = true;
+    // Port: the PC data draws its weapons with bone strips, which
+    // GetStripsFromPrim cannot read (it takes plain and dot3 strips only), so a
+    // dropped weapon fell back to the bounding box of its part. A rifle dropped
+    // muzzle down then stood on the box's end (32 by 28 units under 104 for
+    // M01's Custom_AssaultRifle) and stayed standing. The bone strips are
+    // decoded instead; their meshes are far over the 500 vertices (7,321 for
+    // that rifle), so the body takes the mesh's extreme points in 124
+    // directions, an outline of its hull on which the rifle falls over.
+    const uint32 lPrim = pBaseGeom->GetPrimHandle();
+    const SPrims *pPrim = lPrim ? static_cast<const SPrims *>(g_pRenderDll->m_pPrimControl->GetPrimData(lPrim)) : 0;
+    if (pPrim && pPrim->lType == PRIMTYPE_BONE_STRIPS) {
+        uint32 lNrPoints;
+        float *pPoints = BoneStripPoints(pBaseGeom, &lNrPoints);
+        if (!pPoints)
+            return false;
+        for (uint32 i = 0; i != lNrPoints; i++) {
+            pBaseGeom->GetRootPoint(&pPoints[i * 3]);
+            m_pBaseGeom->GetLocalPoint(&pPoints[i * 3]);
+        }
+        for (int32 x = -2; x <= 2 && res; x++) {
+            for (int32 y = -2; y <= 2 && res; y++) {
+                for (int32 z = -2; z <= 2 && res; z++) {
+                    if (!x && !y && !z)
+                        continue;
+                    uint32 lBest = 0;
+                    float fBest = -1e38f;
+                    for (uint32 i = 0; i != lNrPoints; i++) {
+                        const float *p = &pPoints[i * 3];
+                        const float fAlong = p[0] * x + p[1] * y + p[2] * z;
+                        if (fAlong > fBest) {
+                            fBest = fAlong;
+                            lBest = i;
+                        }
+                    }
+                    res = AddVertex(pVertices, &pPoints[lBest * 3], lNumVertices, 0.001f);
+                }
+            }
+        }
+        SDL_free(pPoints);
+        return res;
+    }
     // Port: the PS2 never reads a body's mesh (Setup2 always asks for the
     // bounding boxes), and ZCollisionPS2::GetStripsFromPrim unpacks each sub-prim
     // into a stack buffer of 512 vertices, which a larger mesh overruns. A mesh

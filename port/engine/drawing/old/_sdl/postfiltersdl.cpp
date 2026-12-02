@@ -1,4 +1,5 @@
 #include "engine/drawing/old/_sdl/postfiltersdl.h"
+#include "engine/drawing/old/_sdl/highlightsdl.h"
 #include "engine/drawing/old/_sdl/zoldviewsdl.h"
 #include "engine/drawing/old/_sdl/shaderssdl.h"
 #include "engine/drawing/old/zolddrawbase.h"
@@ -9,6 +10,10 @@
 #include "engine/system/sysinterface.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/pcdata/pcdata.h"
+#include "engine/system/_sdl/portoverride.h"
+#include "engine/eventsbase/postfilter.h"
+#include "engine/geomsbase/zcamera.h"
+#include "hitman3/hitman3/_sdl/reprisaloptionssdl.h"
 
 extern ZSysInterface *g_pSysInterface;
 
@@ -1238,6 +1243,44 @@ void ZPostFilterSDL::AddNoiseGeometry(SPostFrameSDL *pFrame)
     }
 }
 
+// The view ZPostFilterSDL::Update prepares a frame for: COLOUR CORRECTION looks
+// at its camera.
+static ZRenderViewBase *s_pPrepareView;
+
+typedef ZStackArray<32, ZPostFilterInfo *> TPostFiltersToMix;
+OBM_PRIVATE_MEMBER(PostFiltersToMix, ZPostFilterEvent, TPostFiltersToMix, m_PostFiltersToMix);
+
+// How much of each palette ZPostFilterEvent::MixPalettes took from the post
+// filters above SCENE priority, the scripted looks such as 47's dying look and
+// the cut sequences' cameras, for the view's camera. The rest is the level's
+// own grading: the camera's curves and the SCENE post filter boxes.
+static void ScriptedLookShares(ZRenderViewBase *pView, float *pfShares)
+{
+    for (uint32 p = 0; p != POST_PALETTE_COUNT; p++)
+        pfShares[p] = 0.0f;
+    ZCAMERA *pCamera = pView ? static_cast<ZOldViewBase *>(pView)->GetDefaultCamera() : 0;
+    ZPostFilterEvent *pEvent = pCamera ? static_cast<ZPostFilterEvent *>(pCamera->FindEvent("PostFilter")) : 0;
+    if (!pEvent)
+        return;
+    const TPostFiltersToMix &Mix = pEvent->*OBM_PRIVATE(PostFiltersToMix);
+    for (uint32 p = 0; p != POST_PALETTE_COUNT; p++) {
+        // As MixPalettes blends a stage: each priority from the highest takes
+        // its share of what the ones above left.
+        float fLeft = 1.0f;
+        for (int32 lPriority = CAMERAEFFECT; lPriority > SCENE && lPriority >= ZPostFilterEvent::m_lLowestPriority; lPriority--) {
+            float fValue = 0.0f;
+            for (uint32 i = 0; i != Mix.Count(); i++) {
+                const ZPostFilterInfo *pInfo = Mix[i];
+                if (pInfo->m_Priority == lPriority && pInfo->m_pData &&
+                    pInfo->m_pData->m_PalettesUsed[p * POSTFILTER_PALETTES_PER_STAGE] != POSTFILTER_NO_PALETTE)
+                    fValue += pInfo->m_fValue;
+            }
+            fLeft -= fLeft * SDL_min(fValue, 1.0f);
+        }
+        pfShares[p] = 1.0f - fLeft;
+    }
+}
+
 void ZPostFilterSDL::PrepareFrame(SPostFrameSDL *pFrame)
 {
     bool bZBlurList = m_ZBlurSortList.Count() != 0;
@@ -1284,12 +1327,46 @@ void ZPostFilterSDL::PrepareFrame(SPostFrameSDL *pFrame)
     }
     SDL_memcpy(pFrame->Lut[POST_LUT_DEPTH], m_BlendAlphaRemap, sizeof(m_BlendAlphaRemap));
     SDL_memcpy(pFrame->Lut[POST_LUT_BLUR], m_BlurPalette, sizeof(m_BlurPalette));
+    // COLOUR CORRECTION off (openblood.reprisal_graphics): the level's grading
+    // goes and its curves become the identity. The scripted looks keep their
+    // share, so 47's dying look still fades in. The atmosphere and saturation
+    // below work on the result.
+    if (!m_bCurveMenuOverride && !ReprisalGraphicsOption("colour_correction")) {
+        float afShares[POST_PALETTE_COUNT];
+        ScriptedLookShares(s_pPrepareView, afShares);
+        for (uint32 p = 0; p != POST_PALETTE_COUNT; p++) {
+            const float fShare = afShares[p];
+            if (fShare <= 0.0f)
+                pFrame->bCurves[p] = false;
+            for (uint32 c = 0; c != POST_CHANNELS; c++) {
+                uint32 *pRow = pFrame->Lut[p * POST_CHANNELS + c];
+                for (uint32 i = 0; i != POST_PALETTE_SIZE; i++) {
+                    uint32 lPacked = 0;
+                    for (uint32 k = 0; k != POST_CHANNELS; k++) {
+                        const float fIdentity = k == c ? static_cast<float>(i) : 0.0f;
+                        const float fGame = static_cast<float>((pRow[i] >> (8 * k)) & 0xffu);
+                        lPacked |= static_cast<uint32>(fIdentity + (fGame - fIdentity) * fShare + 0.5f) << (8 * k);
+                    }
+                    pRow[i] = lPacked;
+                }
+            }
+        }
+        // The finish only runs with curves of its own (above).
+        pFrame->bFinish = pFrame->bFinish && pFrame->bCurves[3];
+        if (PostTrace() && m_Gpu.pGpu->lFrame % 50 == 0)
+            SDL_Log("post filter colour correction off: scripted shares %.3f %.3f %.3f %.3f", afShares[0], afShares[1], afShares[2],
+                afShares[3]);
+    }
     // The mod atmosphere and shader presets raise the noise for this frame
     // only: the game's own values come back once the geometry is built, or a
     // preset's grain stayed after the preset was turned off.
     const float fGameNoiseMax = m_fNoiseMax;
     const float fGameNoiseScale = m_fNoiseScale;
+    // Zeroed: PortModGetAtmosphere leaves it untouched when no mod sets one,
+    // and the saturation below reads it either way (an uninitialised
+    // bActive and fSaturation 0 turned the picture grey in some builds).
     SModAtmosphere ModAtmo;
+    SDL_zero(ModAtmo);
     if (PortModGetAtmosphere(&ModAtmo) && ModAtmo.bActive) {
         pFrame->bCurves[0] = true;
         const float afTint[3] = { ModAtmo.fTintR, ModAtmo.fTintG, ModAtmo.fTintB };
@@ -1314,6 +1391,34 @@ void ZPostFilterSDL::PrepareFrame(SPostFrameSDL *pFrame)
                 m_fNoiseMax = ModAtmo.fNoise;
                 if (m_fNoiseScale <= 0.0f)
                     m_fNoiseScale = 1.0f;
+            }
+        }
+    }
+    // Saturation: the mod atmosphere's and Instinct's. Each channel's curve
+    // feeds the others through the cross-channel LUT, towards Rec. 601 luma.
+    float fSaturation = HighlightSaturation();
+    if (ModAtmo.bActive)
+        fSaturation *= SDL_clamp(ModAtmo.fSaturation, 0.0f, 1.0f);
+    if (fSaturation < 0.999f) {
+        // Every palette: the depth blur and the last-frame blend copy the
+        // picture through their own, and would bring its colour back.
+        static const float afLuma[3] = { 0.299f, 0.587f, 0.114f };
+        static const uint32 alShift[3] = { 0, 8, 16 };
+        for (uint32 p = 0; p != POST_PALETTE_COUNT; p++) {
+            if (p != 3)
+                pFrame->bCurves[p] = true;
+            for (uint32 c = 0; c < 3; c++) {
+                uint32 *pRow = pFrame->Lut[p * POST_CHANNELS + c];
+                for (uint32 i = 0; i < POST_PALETTE_SIZE; i++) {
+                    const float v = static_cast<float>((pRow[i] >> alShift[c]) & 0xffu) / 255.0f;
+                    const float fGrey = (1.0f - fSaturation) * afLuma[c] * v;
+                    float afOut[3] = { fGrey, fGrey, fGrey };
+                    afOut[c] += fSaturation * v;
+                    uint32 lPacked = 0;
+                    for (uint32 k = 0; k < 3; k++)
+                        lPacked |= static_cast<uint32>(SDL_clamp(afOut[k], 0.0f, 1.0f) * 255.0f + 0.5f) << alShift[k];
+                    pRow[i] = lPacked;
+                }
             }
         }
     }
@@ -1442,7 +1547,9 @@ void ZPostFilterSDL::Update(ZRenderViewBase *pViewBase)
         return;
     m_pList = pList;
     SPostFrameSDL *pFrame = &m_Frame;
+    s_pPrepareView = pViewBase;
     PrepareFrame(pFrame);
+    s_pPrepareView = 0;
     // A comparison switch: the frame as the scene draws it, without the bloom
     // and the grade (pc-data.md "Post filters").
     static const bool s_bNoPostFilter = SDL_getenv("OPENBLOOD_NO_POSTFILTER") != 0;

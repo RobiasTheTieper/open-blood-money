@@ -1,9 +1,10 @@
 // Instinct mode's character highlights (docs/guide/enhancements.md). The
 // characters drawn this frame are drawn again into a mask: their colour where
 // they are the nearest surface (alpha 1), and where a wall hides them (alpha
-// 0.5) when they are close enough to be seen through it. One full-screen pass
-// then tints the visible parts, shows the hidden parts as a silhouette and
-// draws a glowing outline around both.
+// 0.5) when they are close enough to be seen through it. Two full-screen
+// passes then tint the filled characters' visible parts (PSTint), show the
+// hidden parts as a silhouette and draw a glowing outline around both
+// (PSApply).
 
 struct MeshInput
 {
@@ -42,7 +43,8 @@ cbuffer HighlightUniforms
     float4 Color;
     // Mask: x 1 to show the character through walls, 2 for 47 (who clears
     // the mask where he is in front); y the depth tolerance.
-    // Apply: x how far the scene darkens, y the vignette, z the pulse (0 to 1).
+    // Apply and tint: x how far the scene darkens, y the vignette, z the pulse
+    // (0 to 1), w how strongly filled characters show (0 to 1).
     float4 Params;
 };
 
@@ -65,7 +67,7 @@ float4 PSMask(MeshOutput Input) : SV_Target0
         return float4(0.0, 0.0, 0.0, 0.0);
     }
     // Color.a: 1 for a highlighted character, 0.875 for a bystander who gets
-    // only a thin outline.
+    // only a thin outline, 0.6875 for one filled with the colour.
     if (Visible)
         return float4(Color.rgb, Color.a);
     if (Params.x < 0.5)
@@ -111,29 +113,37 @@ float4 PSApply(FullOutput Input) : SV_Target0
     float Dim = saturate(Params.x + Params.y * smoothstep(0.25, 0.85, length(FromCentre)));
     // The edge of a highlighted shape: a pixel inside it with an empty
     // neighbour next to it gets the solid outline, one texel wide so it stays
-    // crisp when the picture is scaled up. Only highlighted characters glow,
-    // and only two texels out.
+    // crisp when the picture is scaled up (two for a filled one, as Reprisal
+    // draws its Instinct target). Only highlighted characters glow, and only
+    // two texels out.
+    bool Bystander = Centre.a > 0.75 && Centre.a < 0.95;
+    bool Fill = Centre.a > 0.625 && Centre.a < 0.75;
+    int Reach = Fill ? 2 : 1;
     bool Edge = false;
     float4 Near = float4(0.0, 0.0, 0.0, 0.0);
     for (int y = -2; y <= 2; y++) {
         for (int x = -2; x <= 2; x++) {
             float4 Sample = Source.Load(int3(Pixel + int2(x, y), 0));
             if (Sample.a <= 0.0) {
-                if (abs(x) <= 1 && abs(y) <= 1 && !Edge && !Inside(Pixel + int2(x, y)))
+                if (abs(x) <= Reach && abs(y) <= Reach && !Edge && !Inside(Pixel + int2(x, y)))
                     Edge = true;
             } else if (Sample.a > Near.a) {
                 Near = Sample;
             }
         }
     }
-    bool Bystander = Centre.a > 0.75 && Centre.a < 0.95;
     if (Centre.a > 0.0 && Edge) {
         if (Bystander)
             return float4(Centre.rgb * 0.55, 0.55 + Dim * 0.45);
+        if (Fill)
+            return float4(Centre.rgb * Params.w, Params.w);
         return float4(Centre.rgb, 1.0);
     }
     if (Bystander)
         return float4(0.0, 0.0, 0.0, Dim);
+    // The tint pass has coloured a filled character's visible parts.
+    if (Fill)
+        return float4(0.0, 0.0, 0.0, 0.0);
     if (Centre.a > 0.75)
         return float4(Centre.rgb * (0.04 + 0.04 * Pulse), 0.0);
     if (Centre.a > 0.25)
@@ -141,4 +151,16 @@ float4 PSApply(FullOutput Input) : SV_Target0
     if (Near.a > 0.95)
         return float4(Near.rgb * (0.22 + 0.1 * Pulse), 0.25 + Dim * 0.75);
     return float4(0.0, 0.0, 0.0, Dim);
+}
+
+// Source is the mask here. Drawn before PSApply with the picture multiplying
+// the output: a filled character's visible parts take the colour over their
+// own shading, as Reprisal's Instinct shows its target; the rest stays as it
+// is.
+float4 PSTint(FullOutput Input) : SV_Target0
+{
+    float4 Centre = Source.Load(int3(int2(Input.Position.xy), 0));
+    if (Centre.a > 0.625 && Centre.a < 0.75)
+        return float4(lerp(float3(1.0, 1.0, 1.0), Centre.rgb, Params.w), 1.0);
+    return float4(1.0, 1.0, 1.0, 1.0);
 }

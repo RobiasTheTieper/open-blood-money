@@ -15,9 +15,11 @@ enum {
 // The characters to highlight this frame: cleared by HighlightClear, set
 // before the scene is drawn. lColor is 0xRRGGBB; bThroughWalls shows the
 // parts a wall hides as a silhouette; bOutlineOnly draws only a thin, faint
-// outline with no glow (bystanders).
+// outline with no glow (bystanders); bFill tints the visible parts with the
+// colour over their own shading, inside a solid outline (Reprisal's Instinct
+// target).
 void HighlightClear();
-void HighlightAdd(const ZBaseGeom *pGeom, uint32 lColor, bool bThroughWalls, bool bOutlineOnly);
+void HighlightAdd(const ZBaseGeom *pGeom, uint32 lColor, bool bThroughWalls, bool bOutlineOnly, bool bFill = false);
 // 0 to 1, a slow pulse of the outline.
 void HighlightSetPulse(float fPulse);
 // The character whose nearest surfaces hide the highlights behind him (47).
@@ -25,6 +27,12 @@ void HighlightSetOccluder(const ZBaseGeom *pGeom);
 // Instinct's darkening of the rest of the main view (0 to 1), and how much
 // more the corners darken.
 void HighlightSetDim(float fDim, float fVignette);
+// Instinct's colour saturation of the scene (1 untouched, 0 grey). The post
+// filter applies it; the highlights, drawn after it, keep their colours.
+void HighlightSetSaturation(float fSaturation);
+float HighlightSaturation();
+// How strongly filled highlights show, tint and outline (0 to 1).
+void HighlightSetFill(float fFill);
 
 // From the bone drawing: one character mesh just drawn, as for the shadows
 // (ShadowMapRecordMesh). pOwner is the character's base geom (the owner's,
@@ -32,7 +40,7 @@ void HighlightSetDim(float fDim, float fVignette);
 // the transform the mesh was drawn with (its depth bias included), so the
 // highlight's depth matches the scene's; pRootToClip names the camera.
 void HighlightRecordMesh(SDrawListSDL *pList, const ZBaseGeom *pOwner, const float *pObjectToClip, uint32 lFirstIndex, uint32 lCount,
-    uint32 lFirstVertex, const float *pRootToClip);
+    uint32 lFirstVertex, const float *pRootToClip, SDL_GPUBuffer *vertices = 0, SDL_GPUBuffer *indices = 0, bool pcMaterial = false);
 void HighlightSuspendRecording(bool bSuspend);
 
 // From the view's post-filter point: draws the highlights for the camera the

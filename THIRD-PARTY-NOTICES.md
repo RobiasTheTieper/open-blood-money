@@ -6,7 +6,7 @@ This file records the notices for third-party files tracked in this repository, 
 
 ### Barlow fonts
 
-Files: `port/launcher/assets/Barlow-Medium.ttf`, `port/launcher/assets/BarlowCondensed-SemiBold.ttf`.
+Files: `port/launcher/assets/Barlow-Medium.ttf`, `port/launcher/assets/BarlowCondensed-SemiBold.ttf`, `port/launcher/assets/BarlowCondensed-Bold.ttf`.
 
 Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow). Licensed under the SIL Open Font License, Version 1.1. The full licence text is in [`port/launcher/assets/Barlow-OFL.txt`](port/launcher/assets/Barlow-OFL.txt).
 

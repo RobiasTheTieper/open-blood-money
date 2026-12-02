@@ -1580,6 +1580,12 @@ void Zhm3Actor__Playactorspeech(REF Ref, eAudioType type, eAudioEvent ev) {
         return;
     if (pHM3Actor->flags2.bits.m_bInContainer)
         return;
+#if !defined(OPENBLOOD_TARGET_PS2)
+    // A pending injury or unconscious-state callback can run after death.
+    // Suppress its voice and the sound event heard by nearby NPCs.
+    if (pHM3Actor->IsDead() && (type == eAudioType_MOANING || type == eAudioType_PAIN || type == eAudioType_PAINSEVERE || type == eAudioType_SUFFERING))
+        return;
+#endif
     if (ev)
         Zhm3Actor__Generateaudioevent(Ref, ev);
     bool bValid = true;

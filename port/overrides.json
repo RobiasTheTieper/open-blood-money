@@ -404,6 +404,10 @@
       "ZHM3WeaponsControl::WeaponRoundFire": {
         "port": "port/hitman3/characters/_sdl/weaponsoverridesdl.cpp",
         "source_hash": "dda13a0a1c1b9469"
+      },
+      "ZHM3WeaponsControl::CheckReloadWeapon": {
+        "port": "port/hitman3/characters/_sdl/weaponsoverridesdl.cpp",
+        "source_hash": "0bf17e70ebb9a663"
       }
     },
     "src/hitman3/levelcontrol/levelcontrolbase.cpp": {
@@ -532,6 +536,18 @@
       "ZHitman3::LocalStateIK": {
         "port": "port/hitman3/characters/_sdl/pctuningoverridesdl.cpp",
         "source_hash": "9d03cacd0a2548d6"
+      },
+      "ZHitman3::IsAutoAimEnabled": {
+        "port": "port/hitman3/characters/_sdl/weaponsoverridesdl.cpp",
+        "source_hash": "04d64eed912df440"
+      },
+      "ZHitman3::UpdateDeathSequence": {
+        "port": "port/hitman3/characters/_sdl/reprisaloverridesdl.cpp",
+        "source_hash": "9f741f018ee2477d"
+      },
+      "ZHitman3::UpdateBloodTrails": {
+        "port": "port/hitman3/characters/_sdl/reprisaloverridesdl.cpp",
+        "source_hash": "6d36b777c8995a25"
       }
     },
     "src/hitman3/levelcontrol/levelcontrolm13.cpp": {
@@ -728,6 +744,18 @@
       "ZWINOBJ::CalcPosScale": {
         "port": "port/engine/zwindows/_sdl/interfaceoverridesdl.cpp",
         "source_hash": "0c8a0603416c2a7b"
+      }
+    },
+    "src/hitman3/characters/zhitman3actions.cpp": {
+      "ZHitmanActionStrangulate::Update": {
+        "port": "port/hitman3/characters/_sdl/strangleoverridesdl.cpp",
+        "source_hash": "d891fd273b6eba5c"
+      }
+    },
+    "src/hitman3/camera/hm3cameraconsole.cpp": {
+      "ZHM3CameraConsole::UpdateCameraPosition": {
+        "port": "port/hitman3/camera/_sdl/poseoffsetoverridesdl.cpp",
+        "source_hash": "d8a54e08b44e46b2"
       }
     }
   }

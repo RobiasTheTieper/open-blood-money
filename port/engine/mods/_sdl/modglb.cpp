@@ -185,6 +185,66 @@ bool ModModelsHasOverride(const SPrims *pPrim)
     return FindOverridePath(pPrim) != 0;
 }
 
+SDL_GPUTexture *ModUploadRgbaTexture(SDL_GPUDevice *pDevice, const void *pPixels, int32 lPitch, int32 lWidth, int32 lHeight)
+{
+    if (!pDevice || !pPixels || lWidth <= 0 || lHeight <= 0 || lWidth > MOD_GLB_MAX_TEXTURE_SIZE || lHeight > MOD_GLB_MAX_TEXTURE_SIZE ||
+        lPitch < lWidth * 4)
+        return 0;
+    const uint32 lW = static_cast<uint32>(lWidth);
+    const uint32 lH = static_cast<uint32>(lHeight);
+    SDL_GPUTextureCreateInfo TexInfo;
+    SDL_zero(TexInfo);
+    TexInfo.type = SDL_GPU_TEXTURETYPE_2D;
+    TexInfo.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    TexInfo.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    TexInfo.width = lW;
+    TexInfo.height = lH;
+    TexInfo.layer_count_or_depth = 1;
+    TexInfo.num_levels = 1;
+    SDL_GPUTexture *pTex = SDL_CreateGPUTexture(pDevice, &TexInfo);
+    SDL_GPUTransferBufferCreateInfo BufInfo;
+    SDL_zero(BufInfo);
+    BufInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    BufInfo.size = lW * lH * 4;
+    SDL_GPUTransferBuffer *pTransfer = pTex ? SDL_CreateGPUTransferBuffer(pDevice, &BufInfo) : 0;
+    uint8 *pDst = pTransfer ? static_cast<uint8 *>(SDL_MapGPUTransferBuffer(pDevice, pTransfer, false)) : 0;
+    if (!pDst) {
+        if (pTransfer)
+            SDL_ReleaseGPUTransferBuffer(pDevice, pTransfer);
+        if (pTex)
+            SDL_ReleaseGPUTexture(pDevice, pTex);
+        return 0;
+    }
+    for (uint32 y = 0; y < lH; y++)
+        SDL_memcpy(pDst + static_cast<size_t>(y) * lW * 4, static_cast<const uint8 *>(pPixels) + static_cast<size_t>(y) * lPitch, lW * 4);
+    SDL_UnmapGPUTransferBuffer(pDevice, pTransfer);
+
+    SDL_GPUCommandBuffer *pCmd = SDL_AcquireGPUCommandBuffer(pDevice);
+    SDL_GPUCopyPass *pCopy = pCmd ? SDL_BeginGPUCopyPass(pCmd) : 0;
+    if (!pCopy) {
+        // Without the upload the texture would sample uninitialised memory.
+        if (pCmd)
+            SDL_CancelGPUCommandBuffer(pCmd);
+        SDL_ReleaseGPUTransferBuffer(pDevice, pTransfer);
+        SDL_ReleaseGPUTexture(pDevice, pTex);
+        return 0;
+    }
+    SDL_GPUTextureTransferInfo Src;
+    SDL_zero(Src);
+    Src.transfer_buffer = pTransfer;
+    SDL_GPUTextureRegion Dst;
+    SDL_zero(Dst);
+    Dst.texture = pTex;
+    Dst.w = lW;
+    Dst.h = lH;
+    Dst.d = 1;
+    SDL_UploadToGPUTexture(pCopy, &Src, &Dst, false);
+    SDL_EndGPUCopyPass(pCopy);
+    SDL_SubmitGPUCommandBuffer(pCmd);
+    SDL_ReleaseGPUTransferBuffer(pDevice, pTransfer);
+    return pTex;
+}
+
 SDL_GPUTexture *ModUploadPngTexture(SDL_GPUDevice *pDevice, const void *pBytes, size_t lSize, int32 *plWidth, int32 *plHeight)
 {
     const uint8 *pPng = static_cast<const uint8 *>(pBytes);
@@ -213,64 +273,14 @@ SDL_GPUTexture *ModUploadPngTexture(SDL_GPUDevice *pDevice, const void *pBytes, 
         SDL_DestroySurface(pSurf);
         return 0;
     }
-    const uint32 lW = static_cast<uint32>(pSurf->w);
-    const uint32 lH = static_cast<uint32>(pSurf->h);
-    SDL_GPUTextureCreateInfo TexInfo;
-    SDL_zero(TexInfo);
-    TexInfo.type = SDL_GPU_TEXTURETYPE_2D;
-    TexInfo.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
-    TexInfo.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
-    TexInfo.width = lW;
-    TexInfo.height = lH;
-    TexInfo.layer_count_or_depth = 1;
-    TexInfo.num_levels = 1;
-    SDL_GPUTexture *pTex = SDL_CreateGPUTexture(pDevice, &TexInfo);
-    SDL_GPUTransferBufferCreateInfo BufInfo;
-    SDL_zero(BufInfo);
-    BufInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-    BufInfo.size = lW * lH * 4;
-    SDL_GPUTransferBuffer *pTransfer = pTex ? SDL_CreateGPUTransferBuffer(pDevice, &BufInfo) : 0;
-    uint8 *pDst = pTransfer ? static_cast<uint8 *>(SDL_MapGPUTransferBuffer(pDevice, pTransfer, false)) : 0;
-    if (!pDst) {
-        if (pTransfer)
-            SDL_ReleaseGPUTransferBuffer(pDevice, pTransfer);
-        if (pTex)
-            SDL_ReleaseGPUTexture(pDevice, pTex);
-        SDL_DestroySurface(pSurf);
-        return 0;
-    }
-    for (uint32 y = 0; y < lH; y++)
-        SDL_memcpy(pDst + static_cast<size_t>(y) * lW * 4, static_cast<const uint8 *>(pSurf->pixels) + static_cast<size_t>(y) * pSurf->pitch, lW * 4);
-    SDL_UnmapGPUTransferBuffer(pDevice, pTransfer);
+    const int32 lW = pSurf->w;
+    const int32 lH = pSurf->h;
+    SDL_GPUTexture *pTex = ModUploadRgbaTexture(pDevice, pSurf->pixels, pSurf->pitch, lW, lH);
     SDL_DestroySurface(pSurf);
-
-    SDL_GPUCommandBuffer *pCmd = SDL_AcquireGPUCommandBuffer(pDevice);
-    SDL_GPUCopyPass *pCopy = pCmd ? SDL_BeginGPUCopyPass(pCmd) : 0;
-    if (!pCopy) {
-        // Without the upload the texture would sample uninitialised memory.
-        if (pCmd)
-            SDL_CancelGPUCommandBuffer(pCmd);
-        SDL_ReleaseGPUTransferBuffer(pDevice, pTransfer);
-        SDL_ReleaseGPUTexture(pDevice, pTex);
-        return 0;
-    }
-    SDL_GPUTextureTransferInfo Src;
-    SDL_zero(Src);
-    Src.transfer_buffer = pTransfer;
-    SDL_GPUTextureRegion Dst;
-    SDL_zero(Dst);
-    Dst.texture = pTex;
-    Dst.w = lW;
-    Dst.h = lH;
-    Dst.d = 1;
-    SDL_UploadToGPUTexture(pCopy, &Src, &Dst, false);
-    SDL_EndGPUCopyPass(pCopy);
-    SDL_SubmitGPUCommandBuffer(pCmd);
-    SDL_ReleaseGPUTransferBuffer(pDevice, pTransfer);
-    if (plWidth)
-        *plWidth = static_cast<int32>(lW);
-    if (plHeight)
-        *plHeight = static_cast<int32>(lH);
+    if (pTex && plWidth)
+        *plWidth = lW;
+    if (pTex && plHeight)
+        *plHeight = lH;
     return pTex;
 }
 

@@ -6,6 +6,7 @@
 #include "engine/system/_sdl/clisdl.h"
 #include "engine/system/_sdl/disc.h"
 #include "engine/system/_sdl/settingssdl.h"
+#include "engine/system/_sdl/inputportsdl.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
 #include "engine/system/_sdl/userfiles.h"
 #include "mobile/filepicker.h"
@@ -69,7 +70,8 @@ static const int32 s_Anisotropies[] = { 1, 2, 4, 8, 16 };
 enum EDialogTarget {
     DIALOG_PC_INSTALL = 1,
     DIALOG_TEXTURE_PACK = 2,
-    DIALOG_PC_ZIP = 3
+    DIALOG_PC_ZIP = 3,
+    DIALOG_SAVE_FOLDER
 };
 
 struct SLauncher {
@@ -105,8 +107,8 @@ struct SLauncher {
     // OPENBLOOD_LAUNCHER_CAPTURE: draw a few frames into a texture, save the
     // last one as a PNG and quit. OPENBLOOD_LAUNCHER_SCREEN=settings (with
     // OPENBLOOD_LAUNCHER_TAB=display|graphics|gameplay|controls|buttons|files
-    // and OPENBLOOD_LAUNCHER_ROW), quick_start, setup, contracts, mods or bindings
-    // choose what it shows; OPENBLOOD_LAUNCHER_PLAY=1 presses Play and =quick
+    // and OPENBLOOD_LAUNCHER_ROW), quick_start, setup, contracts, mods, bindings
+    // or touch_layout (with touch controls supported) choose what it shows; OPENBLOOD_LAUNCHER_PLAY=1 presses Play and =quick
     // starts OPENBLOOD_LAUNCHER_MISSION when the chosen version can be played.
     const char *pszCapturePath;
     bool bCaptureModel;
@@ -123,7 +125,7 @@ static const char *s_MissionNames[] = {
     "A Dance with the Devil", "Amendment XXV", "Requiem"
 };
 static const char *s_Difficulties[] = { "ROOKIE", "NORMAL", "EXPERT", "PROFESSIONAL" };
-static int s_iMission, s_iDifficulty;
+static int s_iMission = LEVEL_M01, s_iDifficulty;
 static bool s_bQuickStart;
 
 static bool IsCustomMissionIndex(int iMission)
@@ -158,7 +160,7 @@ static int EffectiveMissionSlot()
     const SModLevelDef *pCustom = CustomMissionAt(s_iMission);
     if (pCustom)
         return CustomLevelSlot(pCustom);
-    return SDL_clamp(s_iMission, 0, static_cast<int>(IM_ARRAYSIZE(s_MissionNames)) - 1);
+    return SDL_clamp(s_iMission, LEVEL_M01, static_cast<int>(IM_ARRAYSIZE(s_MissionNames)) - 1);
 }
 
 static bool HasLoadout()
@@ -256,7 +258,7 @@ void LauncherSetCliQuickStart(int lMission, int lDifficulty, const char *pszLoad
 {
     const SSettingsSDL &S = Settings();
     const int iMaxMission = static_cast<int>(IM_ARRAYSIZE(s_MissionNames)) + ModManagerLevelCount() - 1;
-    s_iMission = SDL_clamp(lMission >= 0 ? lMission : S.lLastMission, 0, iMaxMission);
+    s_iMission = SDL_clamp(lMission >= 0 ? lMission : S.lLastMission, LEVEL_M01, iMaxMission);
     s_iDifficulty = SDL_clamp(lDifficulty >= 0 ? lDifficulty : S.lLastDifficulty, 0, static_cast<int>(IM_ARRAYSIZE(s_Difficulties)) - 1);
     if (pszLoadout && pszLoadout[0]) {
         if (pszLoadout[0] >= '1' && pszLoadout[0] < '1' + LOADOUT_SLOTS && !pszLoadout[1])
@@ -285,6 +287,12 @@ const unsigned char *LauncherCondensedFontData(int *plSize)
 {
     *plSize = static_cast<int>(sizeof(BarlowCondensedSemiBold) - 1);
     return BarlowCondensedSemiBold;
+}
+
+const unsigned char *LauncherHeavyFontData(int *plSize)
+{
+    *plSize = static_cast<int>(sizeof(BarlowCondensedBold) - 1);
+    return BarlowCondensedBold;
 }
 
 // True when the path is a valid Blood Money PC installation (folder or ZIP).
@@ -376,6 +384,8 @@ static void PollDialog()
     if ((s_Launcher.lDialogTarget == DIALOG_PC_INSTALL || s_Launcher.lDialogTarget == DIALOG_PC_ZIP)) {
         UserRemoveContainerImport(Paths.szPcInstallPath, s_Launcher.szDialogPath);
         SDL_strlcpy(Paths.szPcInstallPath, s_Launcher.szDialogPath, sizeof(Paths.szPcInstallPath));
+    } else if (s_Launcher.lDialogTarget == DIALOG_SAVE_FOLDER) {
+        SDL_strlcpy(Paths.szSaveDirectory, s_Launcher.szDialogPath, sizeof(Paths.szSaveDirectory));
     } else if (s_Launcher.lDialogTarget == DIALOG_TEXTURE_PACK) {
         SDL_strlcpy(Paths.szTexturePackPath, s_Launcher.szDialogPath, sizeof(Paths.szTexturePackPath));
     }
@@ -528,7 +538,7 @@ static void BindGamepad(int32 lAction, int32 lBind)
     }
     ModManagerBindingsClearPad(lBind);
     if (lAction < BINDING_MOD_FIRST)
-        Bindings.aGamepad[lAction] = lBind;
+        Bindings.aGamepad[InputPadBindingSlot(lAction)] = lBind;
     else
         ModManagerBindingSetPad((lAction - BINDING_MOD_FIRST) / MOD_MAX_BINDINGS, (lAction - BINDING_MOD_FIRST) % MOD_MAX_BINDINGS, lBind);
 }
@@ -1556,7 +1566,7 @@ static void DrawMainScreen()
     lItemCount++;
 
     SDL_strlcpy(aItems[lItemCount].szLabel, "QUICK PLAY", sizeof(aItems[0].szLabel));
-    aItems[lItemCount].pszHelp = bReady ? "Jump straight into any mission with the difficulty and loadout you choose." : pszChoose;
+    aItems[lItemCount].pszHelp = bReady ? "Choose a mission, difficulty and loadout. Start the tutorial through Play." : pszChoose;
     aItems[lItemCount].bEnabled = bReady;
     aItems[lItemCount].lAction = MAIN_ACT_MISSIONS;
     lItemCount++;
@@ -1805,7 +1815,7 @@ static void DrawMissionPage(float fListBottom)
     const int32 lTotalMissions = SDL_min(lStockCount + lModLevels, 48);
     static char s_aszMissions[48][96];
     const char *apszMissions[48];
-    for (int32 i = 0; i < lStockCount; ++i) {
+    for (int32 i = LEVEL_M01; i < lStockCount; ++i) {
         SDL_snprintf(s_aszMissions[i], sizeof(s_aszMissions[i]), "%02d  %s", i, Upper(s_MissionNames[i]));
         apszMissions[i] = s_aszMissions[i];
     }
@@ -1817,9 +1827,11 @@ static void DrawMissionPage(float fListBottom)
     if (s_iMission >= lTotalMissions)
         s_iMission = lStockCount - 1;
     bool bChanged = false;
-    int32 lMission = s_iMission;
-    if (ChoiceRow("Mission", "The mission to play, in campaign order, plus custom levels added by active mods.", &lMission, lTotalMissions, apszMissions)) {
-        s_iMission = lMission;
+    // The tutorial is campaign-only. Keep persisted mission IDs and mod IDs stable.
+    int32 choice = s_iMission - LEVEL_M01;
+    if (ChoiceRow("Mission", "The mission to play, in campaign order, plus custom levels added by active mods.", &choice,
+            lTotalMissions - LEVEL_M01, apszMissions + LEVEL_M01)) {
+        s_iMission = choice + LEVEL_M01;
         bChanged = true;
     }
     int32 lDifficulty = s_iDifficulty;
@@ -1982,8 +1994,6 @@ static void DrawMissionCard(const ImVec2 &Min, float fWidth)
     const int32 lContracts = static_cast<int32>(IM_ARRAYSIZE(s_MissionNames)) - 1;
     if (pCustomLvl)
         SDL_strlcpy(szNumber, "MOD MISSION", sizeof(szNumber));
-    else if (s_iMission == 0)
-        SDL_strlcpy(szNumber, "PROLOGUE", sizeof(szNumber));
     else
         SDL_snprintf(szNumber, sizeof(szNumber), "MISSION %02d OF %02d", s_iMission, static_cast<int>(lContracts));
     TrackedTextAt(pDraw, Scaled(14.0f), ImVec2(Min.x, y), COLOR_RED, szNumber, Scaled(2.4f), WEIGHT_BOLD);
@@ -2087,6 +2097,7 @@ static void DrawWindowSizeRow()
             apszNames)) {
         Display.lWindowWidth = aSizes[lCurrent].lWidth;
         Display.lWindowHeight = aSizes[lCurrent].lHeight;
+        GpuApplyDisplaySettings(0, s_Launcher.pWindow);
     }
 }
 
@@ -2119,6 +2130,7 @@ static void DrawResolutionRow()
         Display.lFullscreenHeight = Mode.h;
         Display.fFullscreenRefresh = Mode.refresh_rate;
     }
+    GpuApplyDisplaySettings(0, s_Launcher.pWindow);
 }
 
 static const char *const s_apszWindowModes[WINDOW_MODE_COUNT] = { "WINDOWED", "BORDERLESS", "FULLSCREEN" };
@@ -2254,6 +2266,7 @@ static void ResetDisplay()
     Display.lDrawDistance = Defaults.lDrawDistance;
     Display.lAnisotropy = Defaults.lAnisotropy;
     Display.lFrameRate = Defaults.lFrameRate;
+    GpuApplyDisplaySettings(0, s_Launcher.pWindow);
 }
 
 static void DrawDisplayTab()
@@ -2267,8 +2280,9 @@ static void DrawDisplayTab()
             InfoRow("Fullscreen resolution", szSize);
         }
     } else {
-        ChoiceRow("Window mode", "Windowed, borderless fullscreen or exclusive fullscreen. F11 switches in game. Applies when the game starts.",
-            &S.lWindowMode, WINDOW_MODE_COUNT, s_apszWindowModes);
+        if (ChoiceRow("Window mode", "Windowed, borderless fullscreen or exclusive fullscreen. F11 switches in game.",
+                &S.lWindowMode, WINDOW_MODE_COUNT, s_apszWindowModes))
+            GpuApplyDisplaySettings(0, s_Launcher.pWindow);
         if (S.lWindowMode == WINDOW_MODE_WINDOWED)
             DrawWindowSizeRow();
         else if (S.lWindowMode == WINDOW_MODE_FULLSCREEN)
@@ -2334,6 +2348,7 @@ static void DrawGameplayTab()
 {
     SSettingsSDL &S = Settings();
     ToggleRow("Fast loads", "Skip the loading animation once the mission is ready.", &S.bFastLoads);
+    ToggleRow("High-resolution cutscenes", "Play replacement .bik or MPEG-2 .mpg files from Movies/4K in the user directory. Use the original movie names.", &S.bHighResolutionMovies);
     ToggleRow("Skip intro movies", "Skip the logos and trailer at startup.", &S.bSkipIntros);
     DrawModSettings("gameplay", "");
     static const char *const s_apszDrawn[] = { "" };
@@ -2563,10 +2578,11 @@ static void BindingRow(int32 lAction)
 {
     SSettingsSDL &S = Settings();
     const bool bStick = SettingsActionIsStick(lAction);
-    const int32 lCleared = BindingRowCells(lAction, s_apszActionNames[lAction], 0, S.aKeys[lAction], S.aGamepad[lAction], bStick,
+    int32 &padBinding = S.aGamepad[InputPadBindingSlot(lAction)];
+    const int32 lCleared = BindingRowCells(lAction, s_apszActionNames[lAction], 0, S.aKeys[lAction], padBinding, bStick,
         InputHasMouse() ? s_apszPcMouse[lAction] : nullptr);
     if (lCleared == CAPTURE_GAMEPAD)
-        S.aGamepad[lAction] = GAMEPAD_BIND_NONE;
+        padBinding = GAMEPAD_BIND_NONE;
     else if (lCleared >= 0)
         S.aKeys[lAction][lCleared] = SDL_SCANCODE_UNKNOWN;
 }
@@ -2583,6 +2599,8 @@ static void ModBindingRow(int32 lMod, int32 lBinding)
     else if (lCleared >= 0)
         ModManagerBindingSetKey(lMod, lBinding, lCleared, SDL_SCANCODE_UNKNOWN);
 }
+
+static bool s_editingTouchLayout;
 
 static void DrawControlsTab()
 {
@@ -2605,10 +2623,35 @@ static void DrawControlsTab()
             "%.2f", 0.72f);
         FloatRow("Touch button size", "Scale of the on-screen buttons and movement stick. The tick marks the default.", &S.fTouchScale, 0.7f, 1.4f, 0.05f,
             "%.2f", 1.0f);
-        FloatRow("Touch look sensitivity", "How far the camera turns when dragging across the right side of the screen.", &S.fTouchLookSensitivity,
+        FloatRow("Touch look sensitivity", "Adjust the speed of touch aiming.", &S.fTouchLookSensitivity,
             0.25f, 3.0f, 0.05f, "%.2f", 1.0f);
+        ToggleRow("Left-handed layout", "Move with the right thumb and aim with the left.", &S.bTouchLeftHanded);
+        ToggleRow("Virtual look stick", "Hold your thumb away from its starting point to keep turning.", &S.bTouchStickLook);
+        if (ActionRow("Edit touch layout", "Drag a button to move it, then select Done.", "EDIT"))
+            s_editingTouchLayout = true;
+        // Switching presets stores the active layout and loads the chosen one.
+        const char *presets[TOUCH_PRESET_MAX];
+        const int32 presetCount = SDL_clamp(S.lTouchPresetCount, 1, static_cast<int32>(TOUCH_PRESET_MAX));
+        for (int32 i = 0; i < presetCount; ++i)
+            presets[i] = i ? S.touchPresets[i].szName : "Default";
+        int32 preset = S.lTouchPreset;
+        if (ChoiceRow("Touch layout preset", "The saved layout in use. Add or delete presets in the layout editor.", &preset, presetCount,
+                presets))
+            SettingsSelectTouchPreset(&S, preset);
+        static int32 layoutButton;
+        static const char *const buttons[TOUCH_BTN_PAUSE + 1] = {
+            "Fire", "Extra fire", "Action", "Pick up", "Holster", "Inventory", "Reload", "Drop", "Throw", "Sneak",
+            "Instinct", "Camera", "Zoom in", "Zoom out", "Map", "Briefing", "Pause"
+        };
+        ChoiceRow("Position button", "Select the gameplay control to reposition.", &layoutButton, SDL_arraysize(buttons), buttons);
+        FloatRow("Horizontal offset", "Move this button across the safe screen area.", &S.touchOffset[layoutButton][0], -1, 1, 0.02f, "%.2f", 0);
+        FloatRow("Vertical offset", "Move this button up or down.", &S.touchOffset[layoutButton][1], -1, 1, 0.02f, "%.2f", 0);
+        FloatRow("Button scale", "Size of this button in the Reprisal HUD's layout.", &S.touchButtonScale[layoutButton],
+            TOUCH_BUTTON_SCALE_MIN, TOUCH_BUTTON_SCALE_MAX, 0.1f, "%.1f", 1);
+        FloatRow("Button opacity", "Opacity of this button in the Reprisal HUD's layout.", &S.touchButtonOpacity[layoutButton],
+            TOUCH_BUTTON_OPACITY_MIN, TOUCH_BUTTON_OPACITY_MAX, 0.1f, "%.1f", 1);
         ToggleRow("Invert touch look", "Dragging up on the touch screen looks down.", &S.bInvertTouchLookY);
-        ToggleRow("Floating move stick", "Centers the movement stick wherever your left thumb touches down.", &S.bTouchFloatingStick);
+        ToggleRow("Floating move stick", "Center the movement stick wherever your movement thumb touches down.", &S.bTouchFloatingStick);
         ToggleRow("Left-side fire button", "Adds a second fire button above the movement stick for simultaneous aim and fire.",
             &S.bTouchLeftFire);
 #if defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_ANDROID)
@@ -2675,6 +2718,22 @@ static void DrawFilesTab()
 #endif
     char szEdited[SETTINGS_PATH_MAX];
     static const char *pszPathError;
+#if defined(SDL_PLATFORM_IOS)
+    char folderLabel[SETTINGS_PATH_MAX];
+    IosSaveFolderLabel(S.szSaveDirectory, folderLabel, sizeof(folderLabel));
+    if (ActionRow("Shared save folder", "Choose the same folder in iCloud Drive on each device. Existing local profiles stay in place.",
+            folderLabel) && !s_Launcher.dialogOpen) {
+        s_Launcher.dialogOpen = true;
+        s_Launcher.lDialogTarget = DIALOG_SAVE_FOLDER;
+        ShowIosSaveFolder(s_Launcher.pWindow, DialogDone);
+    }
+    if (IosSharedPath(S.szSaveDirectory)) {
+        if (ActionRow("Use local saves", "Return to this device's default save directory.", 0)) {
+            S.szSaveDirectory[0] = 0;
+            SettingsSave();
+        }
+    } else
+#endif
     if (TextRow("Save directory", "Profiles and saved games use this directory. Paths can be absolute or relative to the default user directory. Leave blank for the default.",
             S.szSaveDirectory, SETTINGS_PATH_MAX - 1, szEdited, sizeof(szEdited))) {
         char szDirectory[USER_FILE_MAX_PATH];
@@ -3296,6 +3355,16 @@ static void DrawFrame()
         s_Page.bScrollToFocus = true;
     }
     ReadMenuInput();
+    if (s_editingTouchLayout) {
+        if (TouchControlsEditLayout(s_Launcher.pWindow) || s_Input.bBack || s_Input.bAccept) {
+            s_editingTouchLayout = false;
+            TouchControlsCoreReset();
+            SettingsSave();
+        }
+        ImGui::End();
+        ImGui::PopStyleVar(2);
+        return;
+    }
     s_FocusAnim.bHasTarget = false;
     s_FocusAnim.bSteppedThisFrame = false;
     s_FocusAnim.bHasClip = false;
@@ -3636,7 +3705,7 @@ bool LauncherRun()
         // and the loadout in the chosen slot.
         const SSettingsSDL &S = Settings();
         // The last choice may be a mod level, listed after the 13 missions.
-        s_iMission = SDL_clamp(S.lLastMission, 0, static_cast<int>(IM_ARRAYSIZE(s_MissionNames)) + ModManagerLevelCount() - 1);
+        s_iMission = SDL_clamp(S.lLastMission, LEVEL_M01, static_cast<int>(IM_ARRAYSIZE(s_MissionNames)) + ModManagerLevelCount() - 1);
         s_iDifficulty = SDL_clamp(S.lLastDifficulty, 0, static_cast<int>(IM_ARRAYSIZE(s_Difficulties)) - 1);
         LoadoutFromText(S.aszLoadouts[S.lLoadoutSlot]);
     }
@@ -3679,10 +3748,16 @@ bool LauncherRun()
     if (pszScreen && SDL_strcasecmp(pszScreen, "mods") == 0)
         s_Launcher.eScreen = LAUNCHER_SCREEN_MODS;
     if (const char *pszMission = SDL_getenv("OPENBLOOD_LAUNCHER_MISSION"))
-        s_iMission = SDL_clamp(SDL_atoi(pszMission), 0, static_cast<int>(IM_ARRAYSIZE(s_MissionNames)) + ModManagerLevelCount() - 1);
+        s_iMission = SDL_max(CliResolveMissionIndex(pszMission), static_cast<int>(LEVEL_M01));
     if (pszScreen && SDL_strcasecmp(pszScreen, "bindings") == 0) {
         s_Launcher.eScreen = LAUNCHER_SCREEN_SETTINGS;
         s_lTab = TAB_BUTTONS;
+    }
+    // The touch layout editor, over the controls tab.
+    if (pszScreen && SDL_strcasecmp(pszScreen, "touch_layout") == 0 && TouchControlsSupported()) {
+        s_Launcher.eScreen = LAUNCHER_SCREEN_SETTINGS;
+        s_lTab = TAB_CONTROLS;
+        s_editingTouchLayout = true;
     }
     // Captures of a long settings tab: the row to choose (and scroll to) first.
     if (Cli.bHasLauncherRow) {

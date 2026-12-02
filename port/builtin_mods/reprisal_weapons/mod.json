@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "id": "openblood.reprisal_weapons",
+  "name": "Reprisal weapon handling",
+  "version": "1.0.0",
+  "author": "Open Blood Money",
+  "category": "gameplay",
+  "description": "Choose reload, empty weapon, fibre-wire and last stand behaviour.",
+  "toggle": [
+    "manual_reload",
+    "hot_swap",
+    "simple_wire",
+    "last_stand"
+  ],
+  "settings": [
+    {
+      "key": "manual_reload",
+      "label": "MANUAL RELOAD ONLY",
+      "type": "bool",
+      "default": false,
+      "help": "Wait for reload input when the magazine is empty.",
+      "tab": "gameplay"
+    },
+    {
+      "key": "hot_swap",
+      "label": "OUT-OF-AMMO HOT-SWAP",
+      "type": "bool",
+      "default": false,
+      "help": "Open the inventory after firing the last available round.",
+      "tab": "gameplay"
+    },
+    {
+      "key": "simple_wire",
+      "label": "SIMPLIFIED STRANGLE",
+      "type": "bool",
+      "default": false,
+      "help": "Tap fire with the fibre wire to strangle a target you are behind at once, with auto-crouch on. Off, hold fire to tighten the wire as in the original.",
+      "tab": "gameplay"
+    },
+    {
+      "key": "last_stand",
+      "label": "SCALED LAST STAND",
+      "type": "bool",
+      "default": false,
+      "help": "The last stand revives 47 after one head shot on Rookie, two on Normal and three on Expert and Pro, as in Reprisal.",
+      "tab": "gameplay"
+    }
+  ]
+}

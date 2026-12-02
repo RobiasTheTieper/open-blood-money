@@ -1,11 +1,12 @@
 // Port versions of ZOldDrawBase functions (docs/development/port/overrides.md).
 
-#include "engine/drawing/old/zolddrawbase.h"
+#include "engine/drawing/old/_sdl/zolddrawsdl.h"
 #include "engine/drawing/shadowlist.h"
 #include "engine/drawing/zprimcontrolbase.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/enginedata/listuser.h"
 #include "engine/geomsextend/zlnkobj.h"
+#include "engine/geomsextend/zplayer.h"
 #include "engine/system/debugbreak.h"
 #include "engine/system/minmax.h"
 #include "engine/system/scratchpad.h"
@@ -74,15 +75,11 @@ void ZOldDrawBase::HandleShadows()
     tShadowListCompiled.Init(reinterpret_cast<void *>(g_Scratchpad));
     int lNumSets = tShadowListCompiled.GetNumSets();
     struct tmp_shadow {
-        tmp_shadow() {}
-        tmp_shadow(const ZBaseGeom *pCaster, const ZBaseGeom *pLight, const ZBaseGeom **pBaseReceivers, const int32 lNumRec, const float fIntensity)
-            : pCaster(pCaster), pLight(pLight), pBaseReceivers(pBaseReceivers), lNumReceivers(lNumRec), fIntensity(fIntensity) {}
-
         const ZBaseGeom *pCaster;
         const ZBaseGeom *pLight;
-        const ZBaseGeom **pBaseReceivers;
         int32 lNumReceivers;
         float fIntensity;
+        bool playerPair;
     };
     int32 num_shadows = 0;
     const bool bPcShadows = PcLightingActive();
@@ -105,7 +102,7 @@ void ZOldDrawBase::HandleShadows()
         }
         for (int iCaster = 0; iCaster < pSetHeader->lNumCasters; iCaster++) {
             CasterHeader *pCasterHeader = tShadowListCompiled.GetCasterHeader();
-            const ZBaseGeom **pBaseReceivers = tShadowListCompiled.GetReceiverBase(pCasterHeader->lNumReceivers);
+            tShadowListCompiled.GetReceiverBase(pCasterHeader->lNumReceivers);
             m_lNrShadowCasters++;
             m_lNrShadowRecievers += pCasterHeader->lNumReceivers;
             const ZBaseGeom *pCaster = pCasterHeader->pCaster;
@@ -129,41 +126,38 @@ void ZOldDrawBase::HandleShadows()
                 }
                 fCalculatedDistIntensity = ZMin(fCalculatedDistIntensity, 64.0f);
             }
-            float fShadowInts = CalculateShadowIntensity(pLight, pCaster) * fCalculatedDistIntensity;
+            const bool environment = pLightPrim && (pLightPrim->lLightType == LIGHTTYPE_ENVIRONMENT || pLightPrim->lLightType == LIGHTTYPE_ENVIRONMENT_DIRECTIONAL);
+            float fShadowInts = (environment ? 1.0f : CalculateShadowIntensity(pLight, pCaster)) * fCalculatedDistIntensity;
+            bool playerPair = false;
             if (bPcShadows) {
                 fShadowInts *= fColorWeight;
-                const char *pszName = pCaster->Name();
-                if (pszName && strcasecmp(pszName, "Hitman") == 0) {
-                    fShadowInts = 64.0f;
-                } else if (fShadowInts <= 0.0f) {
+                if (!(fShadowInts > 0.0f))
                     continue;
-                }
+                playerPair = IsGeomType<ZPlayer>(pCaster);
             }
             int j = num_shadows - 1;
-            while (j >= 0 && pArray[j].fIntensity < fShadowInts) {
+            while (j >= 0 && ((playerPair && !pArray[j].playerPair) || (playerPair == pArray[j].playerPair && pArray[j].fIntensity < fShadowInts))) {
                 j--;
             }
             j++;
-            if (j == num_shadows) {
-                if (num_shadows < max_shadows) {
-                    pArray[num_shadows++] = tmp_shadow(pCaster, pLight, pBaseReceivers, pCasterHeader->lNumReceivers, fShadowInts);
-                }
-            } else {
-                if (num_shadows >= max_shadows - 1) {
-                    num_shadows = max_shadows - 1;
-                }
-                for (int32 k = num_shadows; k > j; k--) {
-                    pArray[k] = pArray[k - 1];
-                }
-                pArray[j] = tmp_shadow(pCaster, pLight, pBaseReceivers, pCasterHeader->lNumReceivers, fShadowInts);
-                num_shadows++;
-            }
+            if (j == max_shadows)
+                continue;
+            if (num_shadows < max_shadows)
+                ++num_shadows;
+            for (int32 k = num_shadows - 1; k > j; --k)
+                pArray[k] = pArray[k - 1];
+            pArray[j] = { pCaster, pLight, pCasterHeader->lNumReceivers, fShadowInts, playerPair };
         }
     }
     for (int k = num_shadows - 1; k >= 0; k--) {
         m_lNrShadowCastersDrawn++;
         m_lNrShadowRecieversDrawn += pArray[k].lNumReceivers;
-        DrawShadow(pArray[k].pLight, pArray[k].pCaster, pArray[k].pBaseReceivers, pArray[k].lNumReceivers);
+        // PC draw command 7 packs the ranked pair's strength into its alpha.
+        // Keep the primary player shadow at full opacity. Secondary lights
+        // keep their own contribution even though the player has priority.
+        const bool primaryPlayer = k == 0 && pArray[k].playerPair;
+        const float alpha = bPcShadows && !primaryPlayer ? ZMin(pArray[k].fIntensity * (4.24f / 255.0f), 1.0f) : 1.0f;
+        static_cast<ZOldDrawSDL *>(this)->QueueShadow(pArray[k].pLight, pArray[k].pCaster, alpha);
     }
     EndShadows();
 }

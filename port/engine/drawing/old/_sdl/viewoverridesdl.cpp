@@ -859,6 +859,12 @@ void ZOldViewBase::CalcCameraExit(float *pFarCorners, SRenderExit *pExit, const 
 // its Blend layer after the opaque one; at the dot3 records' 4 such a window
 // wrote its depth before the people behind it were drawn and hid them (M03's
 // glass entrance doors; pc-data.md "Blended windows").
+// Port: in PC-data mode the sky's blended layers that write depth come after
+// the ones that do not, as the scenery's do (5 before 19 below), and the
+// additive ones after both. In one priority the order was the texture ids',
+// and M05's hills (LosAngelesView_01c, TRANS: depth written over the whole
+// card) came before the clouds (M05_Clouds_01, TRANS_ON_OPAQUE: depth tested),
+// which they cut along the cards' straight edges (pc-rendering.md "Sky layers").
 uint32 ZOldViewBase::CalcTexturePrioity(const SPrims *pPrim, ZPrimInstViewEntry *pPrimInstViewEntry) const
 {
     uint32 lTexturePriority;
@@ -868,8 +874,10 @@ uint32 ZOldViewBase::CalcTexturePrioity(const SPrims *pPrim, ZPrimInstViewEntry 
             uint32 lDrawMode = static_cast<const SPrimDrawSetup *>(pPrim)->lDrawMode;
             if (lDrawMode & 0x8400201) {
                 lTexturePriority = 1;
+                if (PcDataActive() && !(lDrawMode & (PRIMDRAWMODE_NO_ZWRITE | PRIMDRAWMODE_FORCE_NO_ZWRITE)))
+                    lTexturePriority = 2;
             } else if (lDrawMode & PRIMDRAWMODE_ADDITIVE) {
-                lTexturePriority = 2;
+                lTexturePriority = PcDataActive() ? 3 : 2;
             }
         }
     } else {

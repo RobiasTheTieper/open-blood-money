@@ -2,6 +2,9 @@
 #include "engine/system/_sdl/settingssdl.h"
 #include "openblood/crt.h"
 #include <SDL3/SDL.h>
+#if defined(SDL_PLATFORM_IOS)
+#include "mobile/filepicker.h"
+#endif
 
 static char s_szOverrideRoot[USER_FILE_MAX_PATH];
 static char s_szRoot[USER_FILE_MAX_PATH];
@@ -395,6 +398,14 @@ bool UserRememberConfigDirectory(const char *pszDirectory)
 
 void UserSaveRootDir(char *pszPath)
 {
+#if defined(SDL_PLATFORM_IOS)
+    // Only the profile store resolves Files bookmarks. Raw memory-card and
+    // debug state paths still require a normal local filesystem directory.
+    if (IosSharedPath(Settings().szSaveDirectory)) {
+        UserRootDir(pszPath);
+        return;
+    }
+#endif
     if (!UserResolveDirectory(Settings().szSaveDirectory, pszPath))
         UserRootDir(pszPath);
 }

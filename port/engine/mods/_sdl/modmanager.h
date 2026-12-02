@@ -245,6 +245,7 @@ bool ModManagerSettingSetString(int32 lModIndex, int32 lSettingIndex, const char
 const SModSettingDef *ModManagerFindSetting(const char *pszModId, const char *pszKey);
 // Whether a mod's setting can be changed now: its "requires" condition holds
 // and, for a built-in mod, so is its toggle (unless it is the toggle).
+bool BuiltinModOption(const char *modId, const char *key);
 bool ModManagerSettingEnabled(int32 lModIndex, int32 lSettingIndex);
 // Whether a mod's setting should be shown in the launcher: false when a
 // value-gated "requires" ("key=Value", such as "preset=Custom") does not match.

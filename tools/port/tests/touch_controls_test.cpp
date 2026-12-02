@@ -158,6 +158,384 @@ static void TestSafeAreaAndLayout() {
     }
 }
 
+static void TestMirroredLayoutAndLookStick() {
+    SettingsResetAll();
+    TouchControlsCoreReset();
+    TouchControlsCoreSetForceSupported(1);
+    TouchControlsCoreSetGamepadConnected(false);
+    const STouchViewportSDL view = PhoneViewport();
+    const STouchContextSDL context = GameplayContext();
+    bool buttons[PAD_BUTTON_COUNT];
+    float axes[PAD_AXIS_COUNT];
+    bool direct;
+    STouchRenderSnapshotSDL layout;
+    SampleFrame(view, context, buttons, axes);
+    TouchControlsCoreGetSnapshot(&layout);
+    float originalY = layout.aButtons[TOUCH_BTN_FIRE].fY;
+    Settings().bTouchLeftHanded = true;
+    Settings().bTouchStickLook = true;
+    Settings().touchOffset[TOUCH_BTN_FIRE][1] = -0.08f;
+    SampleFrame(view, context, buttons, axes);
+    TouchControlsCoreGetSnapshot(&layout);
+    CHECK(layout.Stick.fHomeX > view.fWidth / 2);
+    auto fire = layout.aButtons[TOUCH_BTN_FIRE];
+    CHECK(fire.fX < view.fWidth / 2 && fire.fY < originalY);
+    TouchControlsCoreFingerDown(1, fire.fX, fire.fY, 100);
+    SampleFrame(view, context, buttons, axes);
+    CHECK(buttons[PAD_RIGHT1]);
+    TouchControlsCoreFingerUp(1, fire.fX, fire.fY, false, 120);
+    TouchControlsCoreFingerDown(2, 310, 145, 140);
+    TouchControlsCoreFingerMotion(2, 345, 145, 35, 0, 156);
+    SampleFrame(view, context, buttons, axes, &direct);
+    CHECK(axes[PAD_RIGHTX] > 0.3f && !direct);
+    SampleFrame(view, context, buttons, axes, &direct);
+    CHECK(axes[PAD_RIGHTX] > 0.3f && !direct);
+    TouchControlsCoreFingerUp(2, 345, 145, false, 180);
+    SampleFrame(view, context, buttons, axes);
+    CHECK(axes[PAD_RIGHTX] == 0);
+}
+
+static void TestReprisalLayout() {
+    SettingsResetAll();
+    TouchControlsCoreReset();
+    const STouchViewportSDL view = PhoneViewport();
+    STouchContextSDL context = GameplayContext();
+    context.bReprisalLayout = true;
+    STouchRenderSnapshotSDL layout;
+    TouchControlsCoreStepFrame(view, context, 0, nullptr);
+    TouchControlsCoreGetSnapshot(&layout);
+    const auto &fire = layout.aButtons[TOUCH_BTN_FIRE];
+    CHECK(fire.bVisible && fire.fX > view.fWidth * 0.75f);
+    CHECK(fire.fY > view.fHeight * 0.40f && fire.fY < view.fHeight * 0.55f);
+    // No firearm throw in Reprisal; a throwable item without a gun keeps it.
+    CHECK(!layout.aButtons[TOUCH_BTN_THROW].bVisible);
+    STouchContextSDL coin = context;
+    coin.bHasFirearm = false;
+    TouchControlsCoreStepFrame(view, coin, 0, nullptr);
+    TouchControlsCoreGetSnapshot(&layout);
+    CHECK(layout.aButtons[TOUCH_BTN_THROW].bVisible);
+    TouchControlsCoreStepFrame(view, context, 0, nullptr);
+    TouchControlsCoreGetSnapshot(&layout);
+    STouchViewportSDL wider = view;
+    wider.fWidth += 160;
+    const float fireDistanceFromEdge = view.fWidth - fire.fX;
+    TouchControlsCoreStepFrame(wider, context, 0, nullptr);
+    TouchControlsCoreGetSnapshot(&layout);
+    CHECK(SDL_fabsf(wider.fWidth - fire.fX - fireDistanceFromEdge) < 0.1f);
+    Settings().touchHidden[TOUCH_BTN_FIRE] = true;
+    Settings().touchHidden[TOUCH_BTN_PAUSE] = true;
+    TouchControlsCoreStepFrame(view, context, 0, nullptr);
+    TouchControlsCoreGetSnapshot(&layout);
+    CHECK(!fire.bVisible && layout.aButtons[TOUCH_BTN_PAUSE].bVisible);
+    context.bReprisalLayout = false;
+    TouchControlsCoreStepFrame(view, context, 0, nullptr);
+    TouchControlsCoreGetSnapshot(&layout);
+    CHECK(fire.bVisible);
+}
+
+static STouchContextSDL ReprisalContext() {
+    STouchContextSDL context = GameplayContext();
+    context.bReprisalLayout = true;
+    return context;
+}
+
+static bool NearPoint(const STouchButtonRectSDL &button, float x, float y) {
+    return SDL_fabsf(button.fX - x) < 0.5f && SDL_fabsf(button.fY - y) < 0.5f;
+}
+
+static void TestReprisalContextualButtons() {
+    SettingsResetAll();
+    TouchControlsCoreReset();
+    const STouchViewportSDL view = PhoneViewport();
+    const float w = view.fWidth;
+    const float h = view.fHeight;
+    STouchContextSDL context = ReprisalContext();
+    bool buttons[PAD_BUTTON_COUNT];
+    float axes[PAD_AXIS_COUNT];
+    STouchRenderSnapshotSDL layout;
+    SampleFrame(view, context, buttons, axes);
+    TouchControlsCoreGetSnapshot(&layout);
+
+    // The contextual action takes the left column's top slot; drop sits beside
+    // it, pick up beside the aim button, and holster at the bottom right.
+    CHECK(layout.aButtons[TOUCH_BTN_ACTION].bVisible && NearPoint(layout.aButtons[TOUCH_BTN_ACTION], .32f * h, .34f * h));
+    CHECK(layout.aButtons[TOUCH_BTN_DROP].bVisible && NearPoint(layout.aButtons[TOUCH_BTN_DROP], .48f * h, .436f * h));
+    CHECK(layout.aButtons[TOUCH_BTN_PICKUP].bVisible && NearPoint(layout.aButtons[TOUCH_BTN_PICKUP], w - .593f * h, .444f * h));
+    CHECK(layout.aButtons[TOUCH_BTN_HOLSTER].bVisible && NearPoint(layout.aButtons[TOUCH_BTN_HOLSTER], w - .217f * h, .872f * h));
+    CHECK(!layout.aButtons[TOUCH_BTN_INVENTORY].bVisible);
+
+    // Holding the action button holds Cross.
+    const STouchButtonRectSDL action = layout.aButtons[TOUCH_BTN_ACTION];
+    TouchControlsCoreFingerDown(1, action.fX, action.fY, 1000);
+    SampleFrame(view, context, buttons, axes);
+    CHECK(buttons[PAD_CROSS]);
+    TouchControlsCoreFingerUp(1, action.fX, action.fY, true, 1400);
+    SampleFrame(view, context, buttons, axes);
+    CHECK(!buttons[PAD_CROSS]);
+
+    // With nothing to do the action button is gone, and nothing invisible is
+    // left mid-screen: a finger there looks around instead of holding Cross.
+    context.bHasAction = false;
+    context.bHasPickup = false;
+    SampleFrame(view, context, buttons, axes);
+    TouchControlsCoreGetSnapshot(&layout);
+    CHECK(!layout.aButtons[TOUCH_BTN_ACTION].bVisible);
+    for (int i = 0; i < TOUCH_BTN_COUNT; i++) {
+        const STouchButtonRectSDL &button = layout.aButtons[i];
+        CHECK(!button.bVisible || button.fAlpha > 0.01f);
+    }
+    const float midX = w - .50f * h;
+    const float midY = .61f * h;
+    TouchControlsCoreFingerDown(2, midX, midY, 2000);
+    TouchControlsCoreFingerMotion(2, midX + 30, midY, 30, 0, 2016);
+    SampleFrame(view, context, buttons, axes);
+    CHECK(!buttons[PAD_CROSS] && axes[PAD_RIGHTX] > 0.3f);
+    TouchControlsCoreFingerUp(2, midX + 30, midY, false, 2400);
+    SampleFrame(view, context, buttons, axes);
+    CHECK(!buttons[PAD_CROSS]);
+
+    // The non-Reprisal layout keeps its mid-screen action button.
+    context = GameplayContext();
+    context.bHasAction = false;
+    SampleFrame(view, context, buttons, axes);
+    TouchControlsCoreGetSnapshot(&layout);
+    CHECK(layout.aButtons[TOUCH_BTN_ACTION].bVisible && layout.aButtons[TOUCH_BTN_INVENTORY].bVisible);
+    CHECK(layout.aButtons[TOUCH_BTN_ACTION].fX > w / 2);
+}
+
+static void TestReprisalTapToInteract() {
+    SettingsResetAll();
+    TouchControlsCoreReset();
+    const STouchViewportSDL view = PhoneViewport();
+    const float x = view.fWidth * 0.7f;
+    const float y = view.fHeight * 0.3f;
+    STouchContextSDL context = ReprisalContext();
+    bool buttons[PAD_BUTTON_COUNT];
+    float axes[PAD_AXIS_COUNT];
+    SampleFrame(view, context, buttons, axes);
+
+    // A quick tap on the right side performs the highlighted action.
+    TouchControlsCoreFingerDown(1, x, y, 1000);
+    SampleFrame(view, context, buttons, axes);
+    CHECK(!buttons[PAD_CROSS]);
+    TouchControlsCoreFingerUp(1, x + 2, y + 1, false, 1120);
+    SampleFrame(view, context, buttons, axes);
+    CHECK(buttons[PAD_CROSS] && !buttons[PAD_CIRCLE]);
+    for (int i = 0; i < 4; i++)
+        SampleFrame(view, context, buttons, axes);
+    CHECK(!buttons[PAD_CROSS]);
+
+    // Without an action it picks up.
+    context.bHasAction = false;
+    SampleFrame(view, context, buttons, axes);
+    TouchControlsCoreFingerDown(2, x, y, 2000);
+    TouchControlsCoreFingerUp(2, x, y, false, 2080);
+    SampleFrame(view, context, buttons, axes);
+    CHECK(buttons[PAD_CIRCLE] && !buttons[PAD_CROSS]);
+    for (int i = 0; i < 4; i++)
+        SampleFrame(view, context, buttons, axes);
+
+    // A slow press or a drag does nothing.
+    context.bHasAction = true;
+    SampleFrame(view, context, buttons, axes);
+    TouchControlsCoreFingerDown(3, x, y, 3000);
+    TouchControlsCoreFingerUp(3, x, y, false, 3300);
+    TouchControlsCoreFingerDown(4, x, y, 4000);
+    TouchControlsCoreFingerMotion(4, x + 40, y, 40, 0, 4050);
+    TouchControlsCoreFingerUp(4, x + 40, y, false, 4100);
+    SampleFrame(view, context, buttons, axes);
+    CHECK(!buttons[PAD_CROSS] && !buttons[PAD_CIRCLE]);
+
+    // The non-Reprisal layout ignores taps on the camera side.
+    context = GameplayContext();
+    SampleFrame(view, context, buttons, axes);
+    TouchControlsCoreFingerDown(5, x, y, 5000);
+    TouchControlsCoreFingerUp(5, x, y, false, 5080);
+    SampleFrame(view, context, buttons, axes);
+    CHECK(!buttons[PAD_CROSS] && !buttons[PAD_CIRCLE]);
+}
+
+static void TestReprisalWeaponPanel() {
+    SettingsResetAll();
+    TouchControlsCoreReset();
+    const STouchViewportSDL view = PhoneViewport();
+    STouchContextSDL context = ReprisalContext();
+    bool buttons[PAD_BUTTON_COUNT];
+    float axes[PAD_AXIS_COUNT];
+    SampleFrame(view, context, buttons, axes);
+    // The panel is 0.42 heights wide, centred, from 0.804 heights down on this phone.
+    const float x = view.fWidth * 0.5f + view.fHeight * 0.15f;
+    const float y = view.fHeight * 0.85f;
+
+    // A tap holsters (one Square pulse) and never turns the camera.
+    TouchControlsCoreFingerDown(1, x, y, 1000);
+    TouchControlsCoreFingerMotion(1, x + 6, y, 6, 0, 1030);
+    SampleFrame(view, context, buttons, axes);
+    CHECK(!buttons[PAD_SQUARE] && axes[PAD_RIGHTX] == 0 && axes[PAD_LEFTX] == 0);
+    TouchControlsCoreFingerUp(1, x + 6, y, false, 1100);
+    SampleFrame(view, context, buttons, axes);
+    CHECK(buttons[PAD_SQUARE]);
+    for (int i = 0; i < 4; i++)
+        SampleFrame(view, context, buttons, axes);
+    CHECK(!buttons[PAD_SQUARE]);
+
+    // A long press holds Square for the inventory, through its opening, and
+    // lifting releases it without another pulse.
+    TouchControlsCoreFingerDown(2, x, y, 2000);
+    for (int i = 0; i < 18; i++) {
+        SampleFrame(view, context, buttons, axes);
+        CHECK(!buttons[PAD_SQUARE]);
+    }
+    for (int i = 0; i < 6; i++)
+        SampleFrame(view, context, buttons, axes);
+    CHECK(buttons[PAD_SQUARE]);
+    context.eMode = TOUCH_MODE_INVENTORY;
+    SampleFrame(view, context, buttons, axes);
+    CHECK(buttons[PAD_SQUARE]);
+    TouchControlsCoreFingerMotion(2, x + 60, y, 60, 0, 2500);
+    SampleFrame(view, context, buttons, axes);
+    CHECK(buttons[PAD_SQUARE] && buttons[PAD_RIGHT]);
+    TouchControlsCoreFingerUp(2, x + 60, y, false, 2600);
+    for (int i = 0; i < 4; i++) {
+        SampleFrame(view, context, buttons, axes);
+        CHECK(!buttons[PAD_SQUARE]);
+    }
+
+    // The non-Reprisal layout has no panel there.
+    context = GameplayContext();
+    SampleFrame(view, context, buttons, axes);
+    TouchControlsCoreFingerDown(3, x, y, 3000);
+    TouchControlsCoreFingerUp(3, x, y, false, 3080);
+    for (int i = 0; i < 3; i++) {
+        SampleFrame(view, context, buttons, axes);
+        CHECK(!buttons[PAD_SQUARE]);
+    }
+}
+
+static void TestReprisalThreeFingerPause() {
+    SettingsResetAll();
+    TouchControlsCoreReset();
+    const STouchViewportSDL view = PhoneViewport();
+    STouchContextSDL context = ReprisalContext();
+    bool buttons[PAD_BUTTON_COUNT];
+    float axes[PAD_AXIS_COUNT];
+    STouchRenderSnapshotSDL layout;
+    SampleFrame(view, context, buttons, axes);
+    TouchControlsCoreGetSnapshot(&layout);
+    const STouchButtonRectSDL fire = layout.aButtons[TOUCH_BTN_FIRE];
+
+    // Stick, fire and look fingers landing together: no movement, fire or
+    // look once the third arrives, and a quick release pauses.
+    TouchControlsCoreFingerDown(1, 180, 260, 1000);
+    TouchControlsCoreFingerMotion(1, 220, 260, 40, 0, 1010);
+    TouchControlsCoreFingerDown(2, fire.fX, fire.fY, 1060);
+    TouchControlsCoreFingerDown(3, view.fWidth * 0.62f, view.fHeight * 0.25f, 1120);
+    TouchControlsCoreFingerMotion(3, view.fWidth * 0.62f + 20, view.fHeight * 0.25f, 20, 0, 1130);
+    SampleFrame(view, context, buttons, axes);
+    CHECK(!buttons[PAD_RIGHT1] && !buttons[PAD_START]);
+    CHECK(axes[PAD_LEFTX] == 0 && axes[PAD_RIGHTX] == 0);
+    TouchControlsCoreFingerUp(1, 220, 260, false, 1200);
+    TouchControlsCoreFingerUp(2, fire.fX, fire.fY, false, 1210);
+    SampleFrame(view, context, buttons, axes);
+    CHECK(!buttons[PAD_START]);
+    TouchControlsCoreFingerUp(3, view.fWidth * 0.62f + 20, view.fHeight * 0.25f, false, 1220);
+    SampleFrame(view, context, buttons, axes);
+    CHECK(buttons[PAD_START] && !buttons[PAD_CROSS]);
+    for (int i = 0; i < 4; i++)
+        SampleFrame(view, context, buttons, axes);
+    CHECK(!buttons[PAD_START]);
+
+    // A three-finger swipe pauses as soon as it travels 8% of the height,
+    // once, and lifting afterwards does not pause again.
+    const float startY = view.fHeight * 0.3f;
+    const float drop = view.fHeight * 0.1f;
+    for (int i = 0; i < 3; i++)
+        TouchControlsCoreFingerDown(10 + i, view.fWidth * (0.55f + 0.1f * i), startY, 2000 + i * 40);
+    for (int i = 0; i < 3; i++)
+        TouchControlsCoreFingerMotion(10 + i, view.fWidth * (0.55f + 0.1f * i), startY + drop, 0, drop, 2200);
+    SampleFrame(view, context, buttons, axes);
+    CHECK(buttons[PAD_START] && axes[PAD_RIGHTY] == 0);
+    for (int i = 0; i < 4; i++)
+        SampleFrame(view, context, buttons, axes);
+    for (int i = 0; i < 3; i++)
+        TouchControlsCoreFingerUp(10 + i, view.fWidth * (0.55f + 0.1f * i), startY + drop, false, 2300);
+    for (int i = 0; i < 3; i++) {
+        SampleFrame(view, context, buttons, axes);
+        CHECK(!buttons[PAD_START]);
+    }
+
+    // Fingers further apart than 250 ms are separate touches.
+    TouchControlsCoreFingerDown(20, 180, 260, 3000);
+    TouchControlsCoreFingerDown(21, view.fWidth * 0.6f, view.fHeight * 0.25f, 3200);
+    TouchControlsCoreFingerDown(22, view.fWidth * 0.7f, view.fHeight * 0.25f, 3400);
+    TouchControlsCoreFingerMotion(20, 230, 260, 50, 0, 3410);
+    SampleFrame(view, context, buttons, axes);
+    CHECK(axes[PAD_LEFTX] > 0.3f);
+    TouchControlsCoreFingerUp(20, 230, 260, false, 3500);
+    TouchControlsCoreFingerUp(21, view.fWidth * 0.6f, view.fHeight * 0.25f, true, 3500);
+    TouchControlsCoreFingerUp(22, view.fWidth * 0.7f, view.fHeight * 0.25f, true, 3500);
+    SampleFrame(view, context, buttons, axes);
+    CHECK(!buttons[PAD_START]);
+
+    // The non-Reprisal layout has no three-finger pause.
+    context = GameplayContext();
+    SampleFrame(view, context, buttons, axes);
+    for (int i = 0; i < 3; i++)
+        TouchControlsCoreFingerDown(30 + i, view.fWidth * (0.55f + 0.1f * i), startY, 4000 + i * 10);
+    for (int i = 0; i < 3; i++)
+        TouchControlsCoreFingerUp(30 + i, view.fWidth * (0.55f + 0.1f * i), startY, false, 4100);
+    for (int i = 0; i < 3; i++) {
+        SampleFrame(view, context, buttons, axes);
+        CHECK(!buttons[PAD_START]);
+    }
+}
+
+static void TestReprisalButtonScaleAndOpacity() {
+    SettingsResetAll();
+    TouchControlsCoreReset();
+    const STouchViewportSDL view = PhoneViewport();
+    STouchContextSDL context = ReprisalContext();
+    STouchRenderSnapshotSDL layout;
+    TouchControlsCoreStepFrame(view, context, 0, nullptr);
+    TouchControlsCoreGetSnapshot(&layout);
+    const STouchButtonRectSDL fire = layout.aButtons[TOUCH_BTN_FIRE];
+    const STouchButtonRectSDL briefing = layout.aButtons[TOUCH_BTN_BRIEFING];
+    Settings().touchButtonScale[TOUCH_BTN_FIRE] = 1.5f;
+    Settings().touchButtonOpacity[TOUCH_BTN_FIRE] = 0.4f;
+    Settings().touchButtonScale[TOUCH_BTN_BRIEFING] = 1.5f;
+    TouchControlsCoreStepFrame(view, context, 0, nullptr);
+    TouchControlsCoreGetSnapshot(&layout);
+    const STouchButtonRectSDL &bigFire = layout.aButtons[TOUCH_BTN_FIRE];
+    CHECK(SDL_fabsf(bigFire.fW - fire.fW * 1.5f) < 0.01f && SDL_fabsf(bigFire.fAlpha - fire.fAlpha * 0.4f) < 0.001f);
+    CHECK(SDL_fabsf(bigFire.fY - fire.fY) < 0.5f);
+    // Pills grow about their centre (vertically the safe area may push them down).
+    const STouchButtonRectSDL &bigBriefing = layout.aButtons[TOUCH_BTN_BRIEFING];
+    CHECK(SDL_fabsf(bigBriefing.fW - briefing.fW * 1.5f) < 0.01f);
+    CHECK(SDL_fabsf(bigBriefing.fX + bigBriefing.fW * 0.5f - (briefing.fX + briefing.fW * 0.5f)) < 0.5f);
+    // A touch beyond the old edge reaches the larger button.
+    bool buttons[PAD_BUTTON_COUNT];
+    float axes[PAD_AXIS_COUNT];
+    const float edgeY = bigFire.fY + bigFire.fW * 0.9f;
+    CHECK(edgeY - fire.fY > fire.fW + 10.0f);
+    TouchControlsCoreFingerDown(1, bigFire.fX, edgeY, 1000);
+    SampleFrame(view, context, buttons, axes);
+    CHECK(buttons[PAD_RIGHT1]);
+    TouchControlsCoreFingerUp(1, bigFire.fX, edgeY, false, 1100);
+
+    // Per-button scale and opacity belong to the Reprisal layout only.
+    context.bReprisalLayout = false;
+    TouchControlsCoreStepFrame(view, context, 0, nullptr);
+    STouchRenderSnapshotSDL plain;
+    TouchControlsCoreGetSnapshot(&plain);
+    Settings().touchButtonScale[TOUCH_BTN_FIRE] = 1.0f;
+    Settings().touchButtonOpacity[TOUCH_BTN_FIRE] = 1.0f;
+    STouchRenderSnapshotSDL reference;
+    TouchControlsCoreStepFrame(view, context, 0, nullptr);
+    TouchControlsCoreGetSnapshot(&reference);
+    CHECK(plain.aButtons[TOUCH_BTN_FIRE].fW == reference.aButtons[TOUCH_BTN_FIRE].fW);
+    CHECK(plain.aButtons[TOUCH_BTN_FIRE].fAlpha == reference.aButtons[TOUCH_BTN_FIRE].fAlpha);
+}
+
 static void TestMultiTouchMoveAimFire() {
     SettingsResetAll();
     TouchControlsCoreReset();
@@ -379,6 +757,13 @@ static void TestActionHoldAndSlideAndMenuTap() {
 int main() {
     TestControllerAutoHandoff();
     TestSafeAreaAndLayout();
+    TestMirroredLayoutAndLookStick();
+    TestReprisalLayout();
+    TestReprisalContextualButtons();
+    TestReprisalTapToInteract();
+    TestReprisalWeaponPanel();
+    TestReprisalThreeFingerPause();
+    TestReprisalButtonScaleAndOpacity();
     TestMultiTouchMoveAimFire();
     TestSneakToggleAndInstinctHybrid();
     TestInventoryLatchAndSwipe();

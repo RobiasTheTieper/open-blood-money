@@ -837,7 +837,7 @@ bool ZHM3WeaponsControl::IsHitmanStatusWeaponHandlingAllowed() const {
 }
 
 // 0x003686f8: ZHM3WeaponsControl::CheckReloadWeapon (596 bytes)
-void ZHM3WeaponsControl::CheckReloadWeapon(ZItemWeapon *pWeapon, bool bForce) {
+OBM_FN void ZHM3WeaponsControl::CheckReloadWeapon(ZItemWeapon *pWeapon, bool bForce) {
     if (!pWeapon) {
         ZItem *pItem = m_pHitman->GetRHandItem();
         if (!IsGeomType<ZItemWeapon>(pItem)) {

@@ -756,15 +756,17 @@ void ZOldViewSDL::DrawPostFilter(ZCameraViewEntrySDL *pCamera)
     BlobShadowDraw(DrawList(), g_pSysInterface->m_lFrameCount, pCamera, RootToClip, pCamera->m_fFogScale, pCamera->m_fFogAdd);
     ModPropsDraw3D(DrawList(), RootToClip, pCamera->m_fFogScale, pCamera->m_fFogAdd);
     ShadowMapFlush(DrawList(), pCamera->m_RootToClip, aViewport);
-    // Instinct's highlights need the scene's depth as the characters left it.
-    HighlightFlush(DrawList(), pCamera->m_RootToClip, aViewport);
     EnhanceBeforePostFilter(DrawList(), CameraToClip, pCamera->m_fFogScale, pCamera->m_fFogAdd, aViewport);
     if (!m_pPostFilter) {
+        HighlightFlush(DrawList(), pCamera->m_RootToClip, aViewport);
         EnhanceAfterPostFilter(DrawList(), aViewport);
         return;
     }
     m_pPostFilter->SetViewport(aViewport[0], aViewport[1], aViewport[2] - aViewport[0], aViewport[3] - aViewport[1]);
     m_pPostFilter->Update(this);
+    // Instinct's highlights after the post filter, so its grey picture leaves
+    // them their colours; the scene's depth is still as the characters left it.
+    HighlightFlush(DrawList(), pCamera->m_RootToClip, aViewport);
     EnhanceAfterPostFilter(DrawList(), aViewport);
     if (pCamera->Camera()->CameraCon & CAMERA_FULL_VIEWPORT)
         FillCameraViewBorder(pCamera);
@@ -812,6 +814,19 @@ void ZOldViewSDL::SpriteState(const ZSortEntry *pEntry, SGsStateSDL *pGs)
     GsCalcMaterialState(pGs, pCamera->m_lFogColor, pPrim->lDrawMode, pPrim->lType, pPrim->lTextureId, 0xff, true);
     uint32 lRequestedMask = pPrimInst->m_pSpriteArray->lDrawMask;
     pGs->lFrameMask = lRequestedMask ? lRequestedMask : m_lRGBAMask;
+    // The security camera's picture-in-picture overlay (ZOSD::UpdateSecOverlay,
+    // the only multiply sprite) is drawn with the frame mask 0xff00ff00: on
+    // the PS2 it scales red and blue by the texel's alpha and leaves green,
+    // which from the PC installation's texture made the picture bright green.
+    // The PC game's picture is dark with a faint green in every channel (its
+    // floor about (11, 23, 16)): the frame times the texel colour times the
+    // sprite's grey 0x80 (texture 1093, mean (69, 158, 110), halved: 0.14,
+    // 0.31, 0.22, the same proportions), so the PC multiplies by the colour
+    // and writes red, green and blue (pc-rendering.md "Picture-in-picture").
+    if (PcDataActive() && (pPrim->lDrawMode & PRIMDRAWMODE_MULTIPLY)) {
+        pGs->lBlendFactors = DRAW_BLEND_MODULATE;
+        pGs->lFrameMask = GS_FRAME_MASK_ALPHA;
+    }
 }
 
 void ZOldViewSDL::SpriteTransforms(ZPrimInstViewEntry *pPrimInst, float *pObjectToScreen, float *pRight, float *pUp)
@@ -1090,9 +1105,16 @@ static float BiasToScale(uint8 lBias, uint32 lDrawMode)
 // the bias 0 depth less a quarter of one bias step: coplanar with a bias 0
 // strip the dot3 surface still wins, as on the PS2, but anything in front of
 // it by more than 0.02% of the distance stays in front.
-static float Dot3BiasScale()
+// PC data is different: the converter makes every bump-mapped PC material a
+// dot3 record (a quarter of the sub-prims, where the disc has 2%), and lBias
+// is the material's ZBIA. M05's lawn strips (bias 1) lie level with the
+// pavement slab under them (bias 0); without the bias the two fought. A PC
+// dot3 surface therefore takes its bias, still a quarter step nearer than a
+// strip with the same bias.
+static float Dot3BiasScale(uint8 lBias)
 {
-    return g_zbiaspercent * 9.75f / 255.0f + 1.0f;
+    const float fSteps = Settings().lVersion == GAME_VERSION_PC ? static_cast<float>(SDL_min(lBias, 10)) : 0.0f;
+    return g_zbiaspercent * (9.75f - fSteps) / 255.0f + 1.0f;
 }
 
 static void ApplyDepthBias(float *pToScreen, const float *pSource, float fScale, float fDepthConstant)
@@ -1193,7 +1215,7 @@ void ZOldViewSDL::StripsUniforms(ZGeomViewEntry *pGeomViewEntry, ZCameraViewEntr
     GsScreenToClip(ScreenToClip);
     float ToScreen[16];
     ApplyDepthBias(ToScreen, pGeomViewEntry->IsLocal() ? pCamera->m_CameraToScreen : pCamera->m_RootToScreen,
-        bDot3 ? Dot3BiasScale() : BiasToScale(pPrim->lBias, pPrim->lDrawMode), pCamera->m_CameraToScreen[14]);
+        bDot3 ? Dot3BiasScale(pPrim->lBias) : BiasToScale(pPrim->lBias, pPrim->lDrawMode), pCamera->m_CameraToScreen[14]);
     float ObjectToScreen[16];
     mmmul44(ObjectToScreen, ObjectToRoot, ToScreen);
     DrawUniformsDefault(pVertex);
@@ -1295,8 +1317,10 @@ void ZOldViewSDL::DrawStrips(const ZSortEntry *pEntry)
         const SPrimDecodeSubMesh *pSubMesh = &pMesh->pSubMeshes[i];
         if (pSubMesh->lFlags & PRIMDECODE_HIDDEN || !pSubMesh->lNrIndices)
             continue;
-        DrawListAddMesh(DrawList(), &State, pTexture, lSampler, lUniforms, lFixAlpha, pVertexBuffer, pMesh->pIndexBuffer, true,
-            pSubMesh->lFirstIndex, pSubMesh->lNrIndices, pSubMesh->lFirstVertex);
+        if (DrawListAddMesh(DrawList(), &State, pTexture, lSampler, lUniforms, lFixAlpha, pVertexBuffer, pMesh->pIndexBuffer, true,
+                pSubMesh->lFirstIndex, pSubMesh->lNrIndices, pSubMesh->lFirstVertex) && !pGeomViewEntry->IsLocal())
+            HighlightRecordMesh(DrawList(), pGeomDraw->m_pBaseGeom, Vertex.ObjectToClip, pSubMesh->lFirstIndex, pSubMesh->lNrIndices,
+                pSubMesh->lFirstVertex, pCamera->m_RootToClip, pVertexBuffer, pMesh->pIndexBuffer);
     }
 }
 

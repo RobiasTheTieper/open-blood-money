@@ -2,6 +2,7 @@
 #include "hitman3/gui/_sdl/hudanchorsdl.h"
 #include "engine/drawing/old/_sdl/enhancesdl.h"
 #include "engine/debug/_sdl/debugui.h"
+#include "engine/debug/_sdl/debugstats.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/sysinterfacesdl.h"
 #include <zlib.h>
@@ -184,6 +185,29 @@ static SDL_GPUTexture *CreateTarget(SDL_GPUDevice *pDevice, SDL_GPUTextureFormat
     return SDL_CreateGPUTexture(pDevice, &Info);
 }
 
+// A new texture holds whatever its memory held before, and the game presents
+// its picture for many frames while it boots without drawing into it. After
+// Play that memory is often the launcher's Silverballer render, freed a moment
+// earlier (in fullscreen, coloured blocks), so the targets start black.
+static void ClearTargets(SGpuSDL *pGpu)
+{
+    SDL_GPUCommandBuffer *pCommands = SDL_AcquireGPUCommandBuffer(pGpu->pDevice);
+    if (!pCommands)
+        return;
+    SDL_GPUTexture *const apTargets[] = { pGpu->pColorTarget, pGpu->pTempTarget, pGpu->pCopyTarget };
+    for (SDL_GPUTexture *pTarget : apTargets) {
+        SDL_GPUColorTargetInfo Color;
+        SDL_zero(Color);
+        Color.texture = pTarget;
+        Color.clear_color.a = 1.0f;
+        Color.load_op = SDL_GPU_LOADOP_CLEAR;
+        Color.store_op = SDL_GPU_STOREOP_STORE;
+        if (SDL_GPURenderPass *pPass = SDL_BeginGPURenderPass(pCommands, &Color, 1, 0))
+            SDL_EndGPURenderPass(pPass);
+    }
+    SDL_SubmitGPUCommandBuffer(pCommands);
+}
+
 SDL_GPUTexture *GpuReflectTarget(SGpuSDL *pGpu)
 {
     if (!pGpu->pReflectTarget)
@@ -350,7 +374,10 @@ SDL_Window *GpuCreateWindow()
         return pWindow;
     }
     const SDL_Point Size = DesktopWindowSize(DisplayId);
-    SDL_Window *pWindow = SDL_CreateWindow(pszTitle, Size.x, Size.y, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    SDL_Window *pWindow = SDL_CreateWindow(pszTitle, Size.x, Size.y,
+        SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    if (pWindow && Settings().lWindowMode != WINDOW_MODE_WINDOWED)
+        GpuApplyDisplaySettings(0, pWindow);
 #if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
     // The Cocoa window setter replaces the application's Dock icon. Use the
     // bundle's native appearance variants when launched from OpenBloodMoney.app.
@@ -483,6 +510,7 @@ bool GpuOpen(SGpuSDL *pGpu)
         SDL_Log("render targets: %s", SDL_GetError());
         return false;
     }
+    ClearTargets(pGpu);
     pGpu->pszCaptureDirectory = SDL_getenv("OPENBLOOD_CAPTURE_DIR");
     pGpu->lCaptureEvery = EnvironmentNumber("OPENBLOOD_CAPTURE_EVERY", CAPTURE_EVERY_DEFAULT);
     pGpu->lCaptureLimit = EnvironmentNumber("OPENBLOOD_CAPTURE_LIMIT", CAPTURE_LIMIT_DEFAULT);
@@ -691,7 +719,11 @@ static SDL_GPUTexture *Composite(SGpuSDL *pGpu, SDL_GPUTexture *pComposed)
     const SDL_WindowFlags lFlags = SDL_GetWindowFlags(pGpu->pWindow);
     if (lFlags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED))
         return 0;
-    if (!SDL_WaitAndAcquireGPUSwapchainTexture(pGpu->pCommands, pGpu->pWindow, &pSwapchain, &lWidth, &lHeight) || !pSwapchain)
+    const uint64 lAcquireStart = SDL_GetPerformanceCounter();
+    const bool bAcquired = SDL_WaitAndAcquireGPUSwapchainTexture(pGpu->pCommands, pGpu->pWindow, &pSwapchain, &lWidth, &lHeight);
+    DebugStatsAddSwapchainWait(static_cast<float>(static_cast<double>(SDL_GetPerformanceCounter() - lAcquireStart) * 1000.0 /
+        static_cast<double>(SDL_GetPerformanceFrequency())));
+    if (!bAcquired || !pSwapchain)
         return 0;
     if (!pComposed) {
         BlitPicture(pGpu, pSwapchain, lWidth, lHeight);

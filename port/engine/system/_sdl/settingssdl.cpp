@@ -142,6 +142,90 @@ SSettingsSDL &Settings()
     return s_Settings;
 }
 
+static void TouchPresetDefaults(STouchPresetSDL *pPreset, const char *pszName)
+{
+    SDL_zerop(pPreset);
+    SDL_strlcpy(pPreset->szName, pszName, sizeof(pPreset->szName));
+    for (int32 i = 0; i <= TOUCH_BTN_PAUSE; i++) {
+        pPreset->scale[i] = 1.0f;
+        pPreset->opacity[i] = 1.0f;
+    }
+}
+
+static void StoreTouchLayout(const SSettingsSDL &S, STouchPresetSDL *pPreset)
+{
+    SDL_memcpy(pPreset->hidden, S.touchHidden, sizeof(pPreset->hidden));
+    SDL_memcpy(pPreset->offset, S.touchOffset, sizeof(pPreset->offset));
+    SDL_memcpy(pPreset->scale, S.touchButtonScale, sizeof(pPreset->scale));
+    SDL_memcpy(pPreset->opacity, S.touchButtonOpacity, sizeof(pPreset->opacity));
+}
+
+static void LoadTouchLayout(SSettingsSDL *pSettings, const STouchPresetSDL &Preset)
+{
+    SDL_memcpy(pSettings->touchHidden, Preset.hidden, sizeof(pSettings->touchHidden));
+    SDL_memcpy(pSettings->touchOffset, Preset.offset, sizeof(pSettings->touchOffset));
+    SDL_memcpy(pSettings->touchButtonScale, Preset.scale, sizeof(pSettings->touchButtonScale));
+    SDL_memcpy(pSettings->touchButtonOpacity, Preset.opacity, sizeof(pSettings->touchButtonOpacity));
+}
+
+// A zeroed SSettingsSDL has no presets: the active layout becomes Default.
+static void EnsureTouchPresets(SSettingsSDL *pSettings)
+{
+    if (pSettings->lTouchPresetCount > 0 && pSettings->lTouchPresetCount <= TOUCH_PRESET_MAX) {
+        pSettings->lTouchPreset = SDL_clamp(pSettings->lTouchPreset, 0, pSettings->lTouchPresetCount - 1);
+        return;
+    }
+    TouchPresetDefaults(&pSettings->touchPresets[0], "Default");
+    StoreTouchLayout(*pSettings, &pSettings->touchPresets[0]);
+    pSettings->lTouchPresetCount = 1;
+    pSettings->lTouchPreset = 0;
+}
+
+void SettingsSelectTouchPreset(SSettingsSDL *pSettings, int32 lIndex)
+{
+    EnsureTouchPresets(pSettings);
+    StoreTouchLayout(*pSettings, &pSettings->touchPresets[pSettings->lTouchPreset]);
+    pSettings->lTouchPreset = SDL_clamp(lIndex, 0, pSettings->lTouchPresetCount - 1);
+    LoadTouchLayout(pSettings, pSettings->touchPresets[pSettings->lTouchPreset]);
+}
+
+bool SettingsAddTouchPreset(SSettingsSDL *pSettings)
+{
+    EnsureTouchPresets(pSettings);
+    if (pSettings->lTouchPresetCount >= TOUCH_PRESET_MAX)
+        return false;
+    StoreTouchLayout(*pSettings, &pSettings->touchPresets[pSettings->lTouchPreset]);
+    STouchPresetSDL &Preset = pSettings->touchPresets[pSettings->lTouchPresetCount];
+    StoreTouchLayout(*pSettings, &Preset);
+    // The lowest "Custom N" not in use; at most TOUCH_PRESET_MAX names are taken.
+    for (int32 n = 1; n <= TOUCH_PRESET_MAX; n++) {
+        SDL_snprintf(Preset.szName, sizeof(Preset.szName), "Custom %d", n);
+        bool bTaken = false;
+        for (int32 i = 0; i < pSettings->lTouchPresetCount && !bTaken; i++)
+            bTaken = SDL_strcmp(pSettings->touchPresets[i].szName, Preset.szName) == 0;
+        if (!bTaken)
+            break;
+    }
+    pSettings->lTouchPreset = pSettings->lTouchPresetCount++;
+    return true;
+}
+
+void SettingsDeleteTouchPreset(SSettingsSDL *pSettings)
+{
+    EnsureTouchPresets(pSettings);
+    const int32 lCurrent = pSettings->lTouchPreset;
+    if (lCurrent == 0) {
+        TouchPresetDefaults(&pSettings->touchPresets[0], "Default");
+        LoadTouchLayout(pSettings, pSettings->touchPresets[0]);
+        return;
+    }
+    for (int32 i = lCurrent; i + 1 < pSettings->lTouchPresetCount; i++)
+        pSettings->touchPresets[i] = pSettings->touchPresets[i + 1];
+    pSettings->lTouchPresetCount--;
+    pSettings->lTouchPreset = lCurrent - 1;
+    LoadTouchLayout(pSettings, pSettings->touchPresets[pSettings->lTouchPreset]);
+}
+
 void SettingsDefaultControls(SSettingsSDL *pSettings)
 {
     for (int32 i = 0; i != INPUT_ACTION_COUNT; i++) {
@@ -162,6 +246,13 @@ void SettingsDefaultControls(SSettingsSDL *pSettings)
     pSettings->bTouchFloatingStick = true;
     pSettings->bTouchHaptics = true;
     pSettings->bTouchLeftFire = false;
+    pSettings->bTouchLeftHanded = false;
+    pSettings->bTouchStickLook = false;
+    // Resets the active preset's layout; other saved presets are kept.
+    STouchPresetSDL Layout;
+    TouchPresetDefaults(&Layout, "Default");
+    LoadTouchLayout(pSettings, Layout);
+    EnsureTouchPresets(pSettings);
 }
 
 // renderbase.h: the character detail distance for the engine's LOD choice,
@@ -565,6 +656,7 @@ void SettingsDefaults(SSettingsSDL *pSettings)
     pSettings->bSoftShadows = true;
     pSettings->lReverb = REVERB_OFF;
     SettingsApplyVersion(pSettings);
+    pSettings->lLastMission = 1;
     SettingsDefaultControls(pSettings);
 }
 
@@ -927,6 +1019,10 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
         pSettings->lCharacterDetail = SDL_clamp(SDL_atoi(pszValue), 1, static_cast<int>(CHARACTER_DETAIL_MAX));
         return true;
     }
+    if (SDL_strcasecmp(pszKey, "high_resolution_movies") == 0) {
+        pSettings->bHighResolutionMovies = ParseBool(pszValue);
+        return true;
+    }
     if (SDL_strcasecmp(pszKey, "skip_intros") == 0) {
         pSettings->bSkipIntros = ParseBool(pszValue);
         return true;
@@ -1100,12 +1196,24 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
         pSettings->bTouchHaptics = ParseBool(pszValue);
         return true;
     }
+    if (SDL_strcasecmp(pszKey, "touch_left_handed") == 0) {
+        pSettings->bTouchLeftHanded = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "touch_stick_look") == 0) {
+        pSettings->bTouchStickLook = ParseBool(pszValue);
+        return true;
+    }
     if (SDL_strcasecmp(pszKey, "touch_left_fire") == 0) {
         pSettings->bTouchLeftFire = ParseBool(pszValue);
         return true;
     }
+    if (SDL_strcasecmp(pszKey, "touch_preset") == 0) {
+        SettingsSelectTouchPreset(pSettings, SDL_atoi(pszValue));
+        return true;
+    }
     if (SDL_strcasecmp(pszKey, "mission") == 0) {
-        pSettings->lLastMission = SDL_max(SDL_atoi(pszValue), 0);
+        pSettings->lLastMission = SDL_max(SDL_atoi(pszValue), 1);
         return true;
     }
     if (SDL_strcasecmp(pszKey, "difficulty") == 0) {
@@ -1149,6 +1257,7 @@ static void ApplyVersionOverrides()
     F(bCharacterShadows) \
     F(bHdrBloom) \
     F(lCharacterDetail) \
+    F(bHighResolutionMovies) \
     F(bSkipIntros) \
     F(bPcPhysics) \
     F(bMenuMouse) \
@@ -1190,6 +1299,8 @@ static void ApplyVersionOverrides()
     F(bInvertTouchLookY) \
     F(bTouchFloatingStick) \
     F(bTouchHaptics) \
+    F(bTouchLeftHanded) \
+    F(bTouchStickLook) \
     F(bTouchLeftFire) \
     F(lLastMission) \
     F(lLastDifficulty) \
@@ -1439,6 +1550,74 @@ static void LoadSectionScalars(const SModJson *pSection, bool bAsOverrides)
     }
 }
 
+static bool JsonFinite(const SModJson *pVal)
+{
+    return pVal && pVal->eType == MOD_JSON_NUMBER && !SDL_isnan(pVal->fValue) && !SDL_isinf(pVal->fValue);
+}
+
+// One [x, y] entry per button, then an optional hidden flag, and in a preset
+// (lMaxItems 5) the button's scale and opacity.
+static void ParseTouchLayout(const SModJson *pLayout, uint32 lMaxItems, STouchPresetSDL *pOut)
+{
+    if (!pLayout || pLayout->eType != MOD_JSON_ARRAY)
+        return;
+    for (uint32 i = 0; i < pLayout->lCount && i <= TOUCH_BTN_PAUSE; ++i) {
+        const SModJson *pEntry = pLayout->ppItems[i];
+        if (!pEntry || pEntry->eType != MOD_JSON_ARRAY || pEntry->lCount < 2 || pEntry->lCount > lMaxItems)
+            continue;
+        const SModJson *const *ppItems = pEntry->ppItems;
+        pOut->hidden[i] = i != TOUCH_BTN_PAUSE && pEntry->lCount >= 3 && ppItems[2] && ppItems[2]->eType == MOD_JSON_BOOL &&
+            ppItems[2]->bValue;
+        for (int axis = 0; axis < 2; ++axis) {
+            if (JsonFinite(ppItems[axis]))
+                pOut->offset[i][axis] = static_cast<float>(SDL_clamp(ppItems[axis]->fValue, -1.0, 1.0));
+        }
+        if (pEntry->lCount >= 4 && JsonFinite(ppItems[3]))
+            pOut->scale[i] = SDL_clamp(static_cast<float>(ppItems[3]->fValue), TOUCH_BUTTON_SCALE_MIN, TOUCH_BUTTON_SCALE_MAX);
+        if (pEntry->lCount >= 5 && JsonFinite(ppItems[4]))
+            pOut->opacity[i] =
+                SDL_clamp(static_cast<float>(ppItems[4]->fValue), TOUCH_BUTTON_OPACITY_MIN, TOUCH_BUTTON_OPACITY_MAX);
+    }
+}
+
+// controls.touch_layout holds the active layout's offsets and hidden flags (the
+// only touch layout key older configs have). controls.touch_presets, when
+// present, holds every preset with its scales and opacities and wins over it.
+static void LoadTouchLayouts(const SModJson *pControls)
+{
+    if (!pControls || pControls->eType != MOD_JSON_OBJECT)
+        return;
+    STouchPresetSDL Active;
+    TouchPresetDefaults(&Active, "Default");
+    StoreTouchLayout(s_Settings, &Active);
+    ParseTouchLayout(ModJsonGet(pControls, "touch_layout"), 3, &Active);
+    s_Settings.touchPresets[0] = Active;
+    s_Settings.lTouchPresetCount = 1;
+    s_Settings.lTouchPreset = 0;
+
+    const SModJson *pPresets = ModJsonGet(pControls, "touch_presets");
+    int32 lCount = 0;
+    for (uint32 i = 0; pPresets && pPresets->eType == MOD_JSON_ARRAY && i < pPresets->lCount && lCount < TOUCH_PRESET_MAX; i++) {
+        const SModJson *pItem = pPresets->ppItems[i];
+        if (!pItem || pItem->eType != MOD_JSON_OBJECT)
+            continue;
+        STouchPresetSDL &Preset = s_Settings.touchPresets[lCount];
+        TouchPresetDefaults(&Preset, "Default");
+        const SModJson *pName = ModJsonGet(pItem, "name");
+        if (lCount > 0) {
+            if (pName && pName->eType == MOD_JSON_STRING && pName->pszValue && pName->pszValue[0])
+                SDL_strlcpy(Preset.szName, pName->pszValue, sizeof(Preset.szName));
+            else
+                SDL_snprintf(Preset.szName, sizeof(Preset.szName), "Custom %d", static_cast<int>(lCount));
+        }
+        ParseTouchLayout(ModJsonGet(pItem, "layout"), 5, &Preset);
+        lCount++;
+    }
+    if (lCount > 0)
+        s_Settings.lTouchPresetCount = lCount;
+    LoadTouchLayout(&s_Settings, s_Settings.touchPresets[0]);
+}
+
 static void LoadConfigJson(const SModJson *pRoot)
 {
     const SModJson *pSchema = ModJsonGet(pRoot, "schema_version");
@@ -1467,6 +1646,8 @@ static void LoadConfigJson(const SModJson *pRoot)
     LoadSectionScalars(pDisplay, false);
     LoadSectionScalars(pGraphics, false);
     LoadSectionScalars(pLauncher, false);
+    // Before the scalars: controls.touch_preset selects one of these presets.
+    LoadTouchLayouts(pControls);
     LoadSectionScalars(pControls, false);
     LoadSectionScalars(pOverrides, true);
 
@@ -1630,6 +1811,7 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
     ModJsonObjectSet(pGame, "pc_install", ModJsonNewString(S.szPcInstallPath));
     ModJsonObjectSet(pGame, "texture_pack", ModJsonNewString(S.szTexturePackPath));
     ModJsonObjectSet(pGame, "fast_loads", ModJsonNewBool(S.bFastLoads));
+    ModJsonObjectSet(pGame, "high_resolution_movies", ModJsonNewBool(S.bHighResolutionMovies));
     ModJsonObjectSet(pGame, "skip_intros", ModJsonNewBool(S.bSkipIntros));
     ModJsonObjectSet(pGame, "reverb", ModJsonNewString(S.lReverb == REVERB_ROOM ? "room" : "off"));
     ModJsonObjectSet(pGame, "allow_mod_networking", ModJsonNewBool(S.bAllowModNetworking));
@@ -1697,6 +1879,43 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
     ModJsonObjectSet(pControls, "invert_touch_look_y", ModJsonNewBool(S.bInvertTouchLookY));
     ModJsonObjectSet(pControls, "touch_floating_stick", ModJsonNewBool(S.bTouchFloatingStick));
     ModJsonObjectSet(pControls, "touch_haptics", ModJsonNewBool(S.bTouchHaptics));
+    ModJsonObjectSet(pControls, "touch_left_handed", ModJsonNewBool(S.bTouchLeftHanded));
+    ModJsonObjectSet(pControls, "touch_stick_look", ModJsonNewBool(S.bTouchStickLook));
+    SModJson *layout = ModJsonNewArray();
+    for (int i = 0; i <= TOUCH_BTN_PAUSE; ++i) {
+        SModJson *pair = ModJsonNewArray();
+        ModJsonArrayPush(pair, ModJsonNewNumber(S.touchOffset[i][0]));
+        ModJsonArrayPush(pair, ModJsonNewNumber(S.touchOffset[i][1]));
+        if (S.touchHidden[i])
+            ModJsonArrayPush(pair, ModJsonNewBool(true));
+        ModJsonArrayPush(layout, pair);
+    }
+    ModJsonObjectSet(pControls, "touch_layout", layout);
+    // Every preset; the active one comes from the fields above.
+    SModJson *pPresets = ModJsonNewArray();
+    const int32 lPresetCount = SDL_clamp(S.lTouchPresetCount, 1, static_cast<int32>(TOUCH_PRESET_MAX));
+    const int32 lActivePreset = SDL_clamp(S.lTouchPreset, 0, lPresetCount - 1);
+    for (int32 p = 0; p < lPresetCount; p++) {
+        STouchPresetSDL Preset = S.touchPresets[p];
+        if (p == lActivePreset)
+            StoreTouchLayout(S, &Preset);
+        SModJson *pPreset = ModJsonNewObject();
+        ModJsonObjectSet(pPreset, "name", ModJsonNewString(p == 0 || !Preset.szName[0] ? "Default" : Preset.szName));
+        SModJson *pLayout = ModJsonNewArray();
+        for (int32 i = 0; i <= TOUCH_BTN_PAUSE; i++) {
+            SModJson *pEntry = ModJsonNewArray();
+            ModJsonArrayPush(pEntry, ModJsonNewNumber(Preset.offset[i][0]));
+            ModJsonArrayPush(pEntry, ModJsonNewNumber(Preset.offset[i][1]));
+            ModJsonArrayPush(pEntry, ModJsonNewBool(i != TOUCH_BTN_PAUSE && Preset.hidden[i]));
+            ModJsonArrayPush(pEntry, ModJsonNewNumber(static_cast<double>(static_cast<int32>(Preset.scale[i] * 100.0f + 0.5f)) / 100.0));
+            ModJsonArrayPush(pEntry, ModJsonNewNumber(static_cast<double>(static_cast<int32>(Preset.opacity[i] * 100.0f + 0.5f)) / 100.0));
+            ModJsonArrayPush(pLayout, pEntry);
+        }
+        ModJsonObjectSet(pPreset, "layout", pLayout);
+        ModJsonArrayPush(pPresets, pPreset);
+    }
+    ModJsonObjectSet(pControls, "touch_presets", pPresets);
+    ModJsonObjectSet(pControls, "touch_preset", ModJsonNewNumber(lActivePreset));
     ModJsonObjectSet(pControls, "touch_left_fire", ModJsonNewBool(S.bTouchLeftFire));
     SModJson *pKeys = ModJsonNewObject();
     for (int32 i = 0; i != INPUT_ACTION_COUNT; i++) {

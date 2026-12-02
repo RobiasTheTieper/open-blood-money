@@ -47,5 +47,7 @@ const char *LauncherGameSource();
 const unsigned char *LauncherFontData(int *plSize);
 // Barlow Condensed SemiBold: the launcher's titles and the HUD's labels.
 const unsigned char *LauncherCondensedFontData(int *plSize);
+// Barlow Condensed Bold: the HUD's heavy lettering.
+const unsigned char *LauncherHeavyFontData(int *plSize);
 
 #endif

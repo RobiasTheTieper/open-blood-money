@@ -139,8 +139,8 @@ Capture the first gameplay view at the same resolution, camera position and poin
 Checked on 24 November 2026 with the Steam release:
 
 - The title scene runs from the installation alone: meshes, textures, animation, sound, streams and movies.
-- M00 (the training mission) loads through Quick Play and plays: the loading-screen sequence, the level, 47, the HUD and the objectives.
-- All 13 campaign missions load through Quick Play and run 2,000 frames each without a crash or a rejected member (no input, so this covers loading, scripts, AI and drawing, not play-throughs).
+- M00 (the campaign tutorial) loads and plays: the loading-screen sequence, the level, 47, the HUD and the objectives.
+- All 13 campaign missions ran for 2,000 frames each without a crash or a rejected member in the original Quick Play load test. Quick Play now starts at M01. Start M00 through **Play**.
 - Converter tests over all 68 PC archives: every member converts; 9,128,191 mesh triangles and 2,583,885 collision triangles match the PC data vertex by vertex; 27,669 textures decode; every banked wave decodes and every stream resolves. See each format page for the numbers and the tests in `tools/port/tests/pc_*_test.cpp`.
 
 The same 13-mission load test passed from both the installation and the disc. Playback of Ogg Vorbis streams requires FFmpeg.

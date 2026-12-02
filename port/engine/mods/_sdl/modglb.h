@@ -20,6 +20,9 @@ void ModGlbReleaseDeferred();
 // MOD_GLB_MAX_TEXTURE_SIZE on a side, or the upload fails; the .glb textures
 // and the HUD images (obm.hud.load_image) both come through here.
 SDL_GPUTexture *ModUploadPngTexture(SDL_GPUDevice *pDevice, const void *pBytes, size_t lSize, int32 *plWidth, int32 *plHeight);
+// Straight RGBA pixels (lPitch bytes a row) as a sampled texture, 0 when the
+// size is out of range or the upload fails.
+SDL_GPUTexture *ModUploadRgbaTexture(SDL_GPUDevice *pDevice, const void *pPixels, int32 lPitch, int32 lWidth, int32 lHeight);
 bool ModModelsRegisterPrim(const SPrims *pPrim, const char *pszGlbPath);
 bool ModModelsRegisterName(const char *pszKey, const char *pszGlbPath);
 bool ModModelsHasOverride(const SPrims *pPrim);

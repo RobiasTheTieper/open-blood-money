@@ -15,6 +15,8 @@ struct SGsStateSDL {
     bool bLines;
     uint32 lFogColor;
     uint32 lFrameMask;
+    // EDrawBlendFactorsSDL: DRAW_BLEND_GS, or a PC blend the GS cannot express.
+    uint8 lBlendFactors;
 };
 
 enum {

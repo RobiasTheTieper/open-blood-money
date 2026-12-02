@@ -1,6 +1,7 @@
 #include "engine/drawing/old/_sdl/zoldviewsdl.h"
 #include "engine/drawing/old/_sdl/drawtracesdl.h"
 #include "engine/drawing/old/_sdl/rendersdl.h"
+#include "engine/drawing/old/_sdl/gpusdl.h"
 #include "engine/drawing/old/_sdl/gsstatesdl.h"
 #include "engine/drawing/old/_sdl/texturesdl.h"
 #include "engine/drawing/old/particle_asmps2.h"
@@ -361,9 +362,15 @@ static void BoxSpace(const ZOldViewSDL *pView, const ZPrimInstViewEntry *pPrimIn
     int32 lHalfHeight = static_cast<int32>(pViewPort[3] - pViewPort[1]) >> 1;
     float fCenterX = pCamera->m_CameraToScreen[8];
     float fCenterY = pCamera->m_CameraToScreen[9];
-    pSpace->fLeft = fCenterX - lHalfWidth;
+    // In widescreen a view across the whole 4:3 picture reaches the wider
+    // picture's edges: bounded by the 4:3 viewport, the snow and rain stopped
+    // at its sides.
+    float fViewLeft = static_cast<float>(pViewPort[0]);
+    float fViewRight = static_cast<float>(pViewPort[2]);
+    GpuWidenScreenEdges(&fViewLeft, &fViewRight);
+    pSpace->fLeft = fCenterX - lHalfWidth + (fViewLeft - static_cast<float>(pViewPort[0]));
     pSpace->fTop = fCenterY - lHalfHeight;
-    pSpace->fRight = fCenterX + lHalfWidth - 1.0f;
+    pSpace->fRight = fCenterX + lHalfWidth - 1.0f + (fViewRight - static_cast<float>(pViewPort[2]));
     pSpace->fBottom = fCenterY + lHalfHeight - 1.0f;
     pSpace->fHalfHeight = static_cast<float>(lHalfHeight);
     pSpace->fFocalY = -pCamera->m_CameraToScreen[5];

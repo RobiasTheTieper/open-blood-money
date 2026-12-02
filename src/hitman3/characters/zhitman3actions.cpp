@@ -1,3 +1,4 @@
+#include "openblood/replaceable.h"
 #include "hitman3/characters/zhitman3actions.h"
 #include "hitman3/characters/zhitman3.h"
 #include "hitman3/characters/zhitman3movement.h"
@@ -1899,7 +1900,7 @@ void ZHitmanActionStrangulate::Terminate() {
 }
 
 // 0x0033a2f4: ZHitmanActionStrangulate::Update (1612 bytes)
-bool ZHitmanActionStrangulate::Update() {
+OBM_FN bool ZHitmanActionStrangulate::Update() {
     m_pHitman->m_bTighteningFiberWire = false;
     if (m_eState == eTighten) {
         m_pHitman->m_bTighteningFiberWire = true;

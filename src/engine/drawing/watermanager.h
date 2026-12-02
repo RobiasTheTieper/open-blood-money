@@ -74,6 +74,9 @@ public:
     void FrameUpdate(float fTime);
     const int GetNumPatches();
     SWaterPatchInst *GetWaterPatch(int iPatch) const;
+#if !defined(OPENBLOOD_TARGET_PS2)
+    bool CrossesSurface(const float *start, const float *end) const;
+#endif
     SWaterPatchInst *CheckInside(float x, float z);
 
 private:

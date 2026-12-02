@@ -9,6 +9,8 @@ class ZActionMapTree;
 // Button prompts. The port shows keyboard and mouse controls while no gamepad is
 // connected or the keyboard or mouse was used last (inputpromptsdl.cpp).
 bool InputKeyboardPrompts();
+int32 InputPadBindingSlot(int32 button);
+bool InputShoulderFocusHeld();
 // The text a prompt shows for an action or pad button ("[ENTER]") in keyboard
 // mode, or 0 to show the pad icon.
 const char *InputPromptKeyText(const char *pszAction);
@@ -20,6 +22,36 @@ const char *InputPromptPadName(const char *pszAction);
 const char *InputPromptPadLabel(const char *pszPadName);
 // The keyboard text or the pad label for an action, or 0 for the PS2 picture.
 const char *InputPromptLabel(const char *pszAction);
+// The modern controller layout (openblood.reprisal_aim "modern"): Feral's "Modern
+// (Enhanced Camera)" layout of Hitman: Blood Money - Reprisal, laid over the
+// launcher's bindings (sysinputsdl.cpp, SModernPadSDL). Its Instinct button (RB
+// held), which the Instinct mod reads beside its own binding.
+bool InputModernLayout();
+bool InputModernInstinctHeld();
+// The label of the button that runs an action or pickup list entry
+// (ZHM3ActionControl::EHM3Action) under the modern layout: "B" drags a body, "Y"
+// takes clothes, "X" strangles, pushes, takes or knocks out a human shield and
+// places or retrieves an item, "A" does the rest. The player's bindings and the
+// pad's own lettering apply; PlayStation glyphs give "CROSS" and the like.
+const char *InputModernActionButton(int32 eActionType);
+// What the modern layout's buttons ask of the GUI, carried out by
+// ZGui::ClassFrameUpdate: an action or pickup list entry, the scope, or leaving the
+// inventory, list or container unchanged. Taking them clears them; they lapse
+// unless taken within a quarter of a second.
+enum EInputModernRequest {
+    INPUT_MODERN_CANCEL = 1,
+    INPUT_MODERN_DRAG = 2,
+    INPUT_MODERN_CLOTHES = 4,
+    INPUT_MODERN_MELEE = 8,
+    INPUT_MODERN_PLACE = 16,
+    INPUT_MODERN_SCOPE_IN = 32,
+    INPUT_MODERN_SCOPE_OUT = 64
+};
+uint32 InputModernTakeRequests();
+// The PS2 slot whose bound button does the given PS2 button's job under the modern
+// layout (the action, such as "DropItem", may be 0), or -1 where the plain mapping
+// applies: menus, cut sequences, or the layout off.
+int32 InputModernPromptSlot(int32 lButton, const char *pszAction);
 // The PC version's extra movie skip key (Video.DropVideo, hold(kb,esc)).
 bool InputVideoSkipKey();
 // Suppresses held movie-skip keys/buttons until released so skipping a movie

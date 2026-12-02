@@ -9,6 +9,9 @@ enum {
     DRAWLIST_MAX_CALLS = 16384,
     DRAWLIST_MAX_UNIFORMS = 8192,
     DRAWLIST_MAX_PIPELINES = 256,
+    // Open-addressed index into the pipelines by draw state (a power of two
+    // above DRAWLIST_MAX_PIPELINES, so a probe always ends at an empty slot).
+    DRAWLIST_PIPELINE_HASH = 1024,
     DRAWLIST_MAX_PASSES = 64,
     DRAWLIST_GROWTH = 8
 };
@@ -39,7 +42,8 @@ enum EDrawBlendFactorsSDL {
     DRAW_BLEND_GS = 0,
     DRAW_BLEND_PREMULTIPLIED = 1,   // One, InvSrcAlpha
     DRAW_BLEND_INVERSE_COLOR = 2,   // Zero, InvSrcColor
-    DRAW_BLEND_MAX = 3              // max(source, destination): the PC's shadow buffer
+    DRAW_BLEND_MAX = 3,             // max(source, destination): the PC's shadow buffer
+    DRAW_BLEND_MODULATE = 4         // Zero, SrcColor: the PC's multiply (ZOldViewSDL::SpriteState)
 };
 
 enum EDrawDepthSDL {
@@ -268,6 +272,7 @@ struct SDrawListSDL {
     SDrawStateSDL aPipelineStates[DRAWLIST_MAX_PIPELINES];
     SDL_GPUGraphicsPipeline *apPipelines[DRAWLIST_MAX_PIPELINES];
     uint32 lNrPipelines;
+    uint16 aPipelineHash[DRAWLIST_PIPELINE_HASH];   // pipeline index + 1, 0 empty
     SDL_GPUTexture *pWhiteTexture;
     SDL_GPUSampler *apSamplers[DRAW_SAMPLER_COUNT];
     SDrawPassSDL aPasses[DRAWLIST_MAX_PASSES];

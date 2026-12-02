@@ -200,7 +200,7 @@ static void PrintHelp()
         "                               options, profile, new_profile, difficulty, missions,\n"
         "                               credits, pause, briefing, inventory, map, save, load,\n"
         "                               or any raw XML window name)\n"
-        "  --mission <id|code|name>     Quick-start a mission (0..12, M00..M13, title, or mod id)\n"
+        "  --mission <id|code|name>     Quick-start a mission (1..12, M01..M13, title, or mod id)\n"
         "  --difficulty <level>         rookie | normal | expert | professional | 0..3\n"
         "  --loadout <slot|spec>        Loadout slot (1..3) or loadout specification text\n"
         "  --scene <path>               Start directly in a scene (e.g. M01/M01_Main, Hideout/Hideout_Main)\n"
@@ -602,8 +602,8 @@ int32 CliResolveMissionIndex(const char *pszMission)
 
 static void PrintMissions()
 {
-    CliPrint("Campaign missions:\n");
-    for (int32 i = 0; i < CAMPAIGN_LEVEL_COUNT; i++)
+    CliPrint("Quick Play missions (start the tutorial through Play):\n");
+    for (int32 i = LEVEL_M01; i < CAMPAIGN_LEVEL_COUNT; i++)
         CliPrint("  %2d  %-4s  %s\n", static_cast<int>(i), ZLevelLinking::s_asLevelname[i][NAME], s_apszCampaignNames[i]);
     const int32 lCustom = ModManagerLevelCount();
     if (lCustom > 0) {

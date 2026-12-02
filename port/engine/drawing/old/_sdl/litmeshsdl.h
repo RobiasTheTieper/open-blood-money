@@ -13,6 +13,7 @@ bool LitMeshLightEnabled(const SPrims *pPrim);
 uint32 LitMeshStaticLight(const SPrims *pPrim, const ZGeomDrawEntry *pGeomDraw);
 void LitMeshUpdate(const ZPrimInstDrawEntry *pInstance, const SPrims *pPrim, const ZGeomDrawEntry *pGeomDraw, const SLightSetSDL *pSet);
 SDL_GPUBuffer *LitMeshVertexBuffer(SDrawListSDL *pList, const ZPrimInstDrawEntry *pInstance, const SPrims *pPrim);
+void LitMeshChanged(const SPrims *pPrim);
 void LitMeshForgetInstance(const ZPrimInstDrawEntry *pInstance);
 void LitMeshCacheClear(SDL_GPUDevice *pDevice);
 

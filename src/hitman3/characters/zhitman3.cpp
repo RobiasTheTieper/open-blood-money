@@ -5064,7 +5064,7 @@ bool ZHitman3::IsInOutsideLocation() const {
 }
 
 // 0x00322a74: ZHitman3::IsAutoAimEnabled (40 bytes)
-bool ZHitman3::IsAutoAimEnabled() const {
+OBM_FN bool ZHitman3::IsAutoAimEnabled() const {
     return m_bAutoAimEnabled || g_lEnableAutoAim != 0;
 }
 
@@ -7433,7 +7433,7 @@ void ZHitman3::CleanupBloodTrail() {
 }
 
 // 0x0032a11c: ZHitman3::UpdateBloodTrails (604 bytes)
-void ZHitman3::UpdateBloodTrails() {
+OBM_FN void ZHitman3::UpdateBloodTrails() {
     if (!m_iNumTrailsInCurrentTrail) {
         return;
     }
@@ -10029,7 +10029,7 @@ void ZHitman3::AbortDeathSequence() {
 }
 
 // 0x00333024: ZHitman3::UpdateDeathSequence (340 bytes)
-void ZHitman3::UpdateDeathSequence() {
+OBM_FN void ZHitman3::UpdateDeathSequence() {
     if (!m_bDeathSequenceActive) {
         return;
     }

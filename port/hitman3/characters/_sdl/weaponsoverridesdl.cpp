@@ -23,6 +23,8 @@
 #include "engine/globals/globals.h"
 #include "engine/system/_ps2/dot.h"
 #include "engine/mods/_sdl/modhooks.h"
+#include "engine/mods/_sdl/modmanager.h"
+#include "hitman3/gui/_sdl/menuportsdl.h"
 
 // Port copy of 0x00365f20: ZHM3WeaponsControl::WeaponRoundFire (376 bytes) (src/hitman3/characters/zhitman3weaponscontrol.cpp)
 void ZHM3WeaponsControl::WeaponRoundFire(ZHM3ItemWeapon *pWeapon)
@@ -54,6 +56,63 @@ void ZHM3WeaponsControl::WeaponRoundFire(ZHM3ItemWeapon *pWeapon)
             ->StartHaptic(HE_FIRESHOT, 0.0f, 1.0f, false);
         break;
     }
-    // Port: the Lua mods hear of the round.
+    // The weapon removes this round from its magazine after the callback.
+    if (pWeapon->GetProjectilesInMagazine() <= 1 && !g_pEngineData->m_bInfAmmo &&
+        BuiltinModOption("openblood.reprisal_weapons", "hot_swap") &&
+        pWeapon->GetWeaponTemplate()->CanFireProjectiles() && !GetNumberOfAmmoClips(pWeapon))
+        PortRequestAmmoInventory(pWeapon->GetRef());
     PortModOnWeaponFired(pWeapon->GetRef());
+}
+
+// 0x003686f8: ZHM3WeaponsControl::CheckReloadWeapon (596 bytes)
+void ZHM3WeaponsControl::CheckReloadWeapon(ZItemWeapon *pWeapon, bool bForce) {
+    if (!pWeapon) {
+        ZItem *pItem = m_pHitman->GetRHandItem();
+        if (!IsGeomType<ZItemWeapon>(pItem)) {
+            return;
+        }
+        pWeapon = static_cast<ZItemWeapon *>(pItem);
+    }
+    const bool autoReload = !pWeapon->GetProjectilesInMagazine() && !BuiltinModOption("openblood.reprisal_weapons", "manual_reload");
+    if ((bForce || autoReload) && (GetNumberOfAmmoClips(pWeapon) || g_pEngineData->m_bInfAmmo)) {
+        if (m_pHitman->m_pHumanShieldTarget && !m_pHitman->GetMovementHumanShield()->IsReloading()) {
+            m_pHitman->GetMovementHumanShield()->ActivateReload();
+            return;
+        }
+        if (m_pHitman->CurrentLnkActionId() == LNKACTION_ReloadItem || m_pHitman->CurrentLnkActionId() == LNKACTION_ReloadWeapon) {
+            return;
+        }
+        if ((bForce && m_pHitman->m_pHumanShieldTarget) || !m_pHitman->m_pHumanShieldTarget) {
+            if (!pWeapon->GetProjectilesInMagazine()) {
+                m_bReloadCausedByEmptyWeapon = true;
+            }
+            m_pHitman->Reload(pWeapon);
+            UpdateWeaponInfo(pWeapon);
+        }
+    } else if (!pWeapon->GetBulletInChamber() && m_iProjectilesInMagazine && m_pHitman->CurrentLnkActionId() != LNKACTION_ChamberItem && m_pHitman->CurrentLnkActionId() != LNKACTION_ChamberItemAlt) {
+        m_pHitman->Chamber(pWeapon);
+    }
+}
+
+// 0x00322a74: ZHitman3::IsAutoAimEnabled (40 bytes)
+bool ZHitman3::IsAutoAimEnabled() const {
+    if (BuiltinModOption("openblood.aim_slowdown", "enabled")) {
+        const SModSettingDef *mode = ModManagerFindSetting("openblood.aim_slowdown", "mode");
+        if (!mode || mode->lValueChoice != 1)
+            return false;
+        // A profile with stock auto-aim disabled skips the game's per-frame
+        // target scan. Supply it when the mod explicitly selects Auto aim.
+        if (!m_bAutoAimEnabled && m_pAutoAim) {
+            static const ZHitman3AutoAim *lastAim;
+            static uint32 lastFrame;
+            const uint32 frame = g_pSysInterface->m_lFrameCount;
+            if (lastAim != m_pAutoAim || lastFrame != frame) {
+                lastAim = m_pAutoAim;
+                lastFrame = frame;
+                m_pAutoAim->Update();
+            }
+        }
+        return true;
+    }
+    return m_bAutoAimEnabled || g_lEnableAutoAim != 0;
 }

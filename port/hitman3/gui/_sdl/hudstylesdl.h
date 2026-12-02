@@ -44,6 +44,9 @@ ImVec2 HudLogicalToScreen(const SHudPicture &Picture, float fX, float fY);
 ImU32 HudColor(uint32 lRgb, float fAlpha);
 ImFont *HudCondensed();
 ImFont *HudBody();
+// Reprisal's lettering: Barlow Condensed Bold, which HudText and HudTextSize
+// draw and measure at nine tenths of its width.
+ImFont *HudHeavy();
 ImVec2 HudTextSize(ImFont *pFont, float fSize, const char *pszText);
 void HudText(ImDrawList *pList, ImFont *pFont, float fSize, const ImVec2 &Position, ImU32 lColor, const char *pszText);
 

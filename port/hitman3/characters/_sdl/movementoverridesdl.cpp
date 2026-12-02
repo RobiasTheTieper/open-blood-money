@@ -23,6 +23,7 @@
 #include "engine/system/_sdl/touchcontrolssdl.h"
 #include "hitman3/gui/_sdl/menuportsdl.h"
 #include "engine/system/_sdl/portoverride.h"
+#include "hitman3/characters/_sdl/lookportsdl.h"
 
 // The copied game code below switches on enums without every value, as the game does.
 #pragma GCC diagnostic ignored "-Wswitch"
@@ -38,9 +39,47 @@ static inline bool UsesGamepadMovement()
 
 static const float GAMEPAD_RECOIL_SCALE = 0.5f; // as in src/hitman3/characters/zhitman3movementcontrol.cpp
 
+extern Action::ZHandle a_Stick2h;
+extern Action::ZHandle a_Stick2v;
+
+// ZHM3MovementControl::Update's count, and the one whose turn took the other
+// device's look.
+static uint32 s_lControlUpdate;
+static uint32 s_lOtherLookUpdate;
+
+// The look of the device the current controls do not read: the mouse under the
+// stick controls (as the mouse controls turn), the right stick under the mouse
+// controls (as ZHitman3ControlConsole and ZHitman3ControlConsoleStrafe::UpdateTurn
+// turn, a deflection taking the frame's share of a 1/30 s frame). Both need 47
+// active; the third-person stick also turns in a closet, as on the PS2.
+static bool OtherDeviceLook(const ZHM3MovementControl *pControl, V2 &vTurn)
+{
+    ZHitman3 *pHitman = GetHM3GameData()->GetHitman();
+    const ZHitman3ControlBase *pCurrent = pControl->m_pCurrentControl;
+    if (!pHitman || !pCurrent || TouchControlsActive())
+        return false;
+    const bool bStrafe = pCurrent == pControl->m_pControlConsoleStrafe || pCurrent == pControl->m_pControlMouseStrafe;
+    if (!pHitman->m_bActive) {
+        ZHM3Camera *pCamera = pHitman->m_pCameraControl;
+        if (bStrafe || !UsesGamepadMovement() || !pCamera || pCamera->GetCurrentCameraMode() != ZHM3Camera::eClosetCamera)
+            return false;
+    }
+    if (UsesGamepadMovement()) {
+        PortMouseLook(bStrafe, vTurn);
+    } else {
+        V2 vSpeed;
+        PortLookSpeed(vSpeed);
+        const float fScale = PS2FrameFraction() * (bStrafe ? PortZoomInputScale() : 1.0f);
+        vTurn[0] = a_Stick2h.Analog() * vSpeed[0] * fScale;
+        vTurn[1] = a_Stick2v.Analog() * vSpeed[1] * fScale;
+    }
+    return vTurn[0] != 0.0f || vTurn[1] != 0.0f;
+}
+
 // Port copy of ZHM3MovementControl::Update (src/hitman3/characters/zhitman3movementcontrol.cpp, 0x00362a40).
 void ZHM3MovementControl::Update()
 {
+    s_lControlUpdate++;
     m_pTurnEaseInOut->Update();
     if (m_pCurrentControl) {
         bool console = m_pCurrentControl == m_pControlConsole || m_pCurrentControl == m_pControlConsoleStrafe;
@@ -64,6 +103,16 @@ void ZHM3MovementControl::SetTurn(V2 &v0)
         float fFraction = PS2FrameFraction();
         m_vTurn[0] *= fFraction;
         m_vTurn[1] *= fFraction;
+    }
+    // Port: the controls follow the device moving 47 (sysinputsdl.cpp), and the
+    // other device's look adds in, so the mouse turns while the left stick walks
+    // and the right stick turns while the keys do. Once a frame: the mouse
+    // controls' smart camera takes the turn at once and sets it again to 0.
+    V2 vOther;
+    if (s_lOtherLookUpdate != s_lControlUpdate && OtherDeviceLook(this, vOther)) {
+        s_lOtherLookUpdate = s_lControlUpdate;
+        m_vTurn[0] += vOther[0] * m_vTurnMultiplier[0];
+        m_vTurn[1] += vOther[1] * m_vTurnMultiplier[1];
     }
 }
 

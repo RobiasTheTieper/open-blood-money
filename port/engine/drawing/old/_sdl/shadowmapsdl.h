@@ -14,16 +14,17 @@ class ZBaseGeom;
 // drawn again from its light without skinning it twice. pKey is the
 // character's geom draw entry (the owner for attached geoms),
 // pObjectToRoot44 the mesh's object-to-root transform (row vectors), and the
-// range the indexed call the mesh was drawn with. pRootToClip and
+// range the indexed call the mesh was drawn with; its lNrVertices vertices
+// from lFirstVertex bound the shadow's depth along the light. pRootToClip and
 // pCameraPosition describe the camera that drew it (the first of the frame
 // is the one shadows are drawn for); pViewport is its view's logical area.
 void ShadowMapRecordMesh(SDrawListSDL *pList, const void *pKey, const float *pObjectToRoot44, uint32 lFirstIndex, uint32 lCount,
-    uint32 lFirstVertex, const float *pRootToClip, const float *pCameraPosition, const uint32 *pViewport);
+    uint32 lFirstVertex, uint32 lNrVertices, const float *pRootToClip, const float *pCameraPosition, const uint32 *pViewport);
 
 // One caster and light pair, kept until ShadowMapFlush. pCasterKey is the
 // caster's geom draw entry. HandleShadows runs at the shadow break, before the
 // characters (sorted after it) are drawn.
-void ShadowMapDraw(SDrawListSDL *pList, const ZBaseGeom *pLight, const ZBaseGeom *pCaster, const void *pCasterKey);
+void ShadowMapDraw(SDrawListSDL *pList, const ZBaseGeom *pLight, const ZBaseGeom *pCaster, const void *pCasterKey, float alpha);
 
 // From the view's post-filter point, once its characters are drawn: draws
 // each pair's tile, accumulates the shadows into the mask and multiplies the

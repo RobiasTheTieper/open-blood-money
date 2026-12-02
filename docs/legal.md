@@ -45,7 +45,7 @@ The port builds against pinned third-party libraries defined in [`port/port.json
 | Lua | 5.5.1 | MIT License | Linked statically on all targets |
 | zlib and minizip | 1.3.1 | zlib License | `minizip` (`contrib/minizip/ioapi.c`, `unzip.c`) is linked statically on all targets; `zlib` is linked statically on Windows and dynamically against the system library on Linux, macOS, Android and iOS |
 | FFmpeg (`libavformat`, `libavcodec`, `libswscale`, `libavutil`) | 9.0.2 | GNU LGPL 2.1 or later | Linked statically on all targets with LGPL-only options (`FFMPEG_OPTIONS` in `tools/port/setup_port.py`) |
-| Barlow fonts | — | SIL Open Font License 1.1 | `Barlow-Medium.ttf` and `BarlowCondensed-SemiBold.ttf`, embedded in the binary on all targets |
+| Barlow fonts | — | SIL Open Font License 1.1 | `Barlow-Medium.ttf`, `BarlowCondensed-SemiBold.ttf` and `BarlowCondensed-Bold.ttf`, embedded in the binary on all targets |
 | Inter fonts | — | SIL Open Font License 1.1 | `Inter-Medium.ttf`, `Inter-Bold.ttf` and `InterDisplay-Black.ttf`, embedded in the binary on all targets |
 | STLport / SGI / HP STL | 4.6.1 | STLport / HP / SGI notices | Reconstructed template headers in `src/common/zstl/` and `src/libraries/STLport-4.6.1/` compiled into the port (`THIRD-PARTY-NOTICES.md`) |
 

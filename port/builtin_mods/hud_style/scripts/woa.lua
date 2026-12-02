@@ -512,7 +512,6 @@ function Woa.hud_draw()
   if not player or not player.alive then return end
   local h = obm.hud.size().h
   local preview = obm.hud.preview()
-  local live = obm.rating.live()
 
   local left, top, r
   if enabled("woa_minimap") then
@@ -532,7 +531,7 @@ function Woa.hud_draw()
       local cx, cy = obm.hud.logical_to_screen(HUD_MARGIN_X - obm.hud.edge_shift(), 448 - HUD_BOTTOM)
       sa_x, sa_y = cx + sa_r, cy - sa_r
     end
-    draw_sa_indicator(sa_x, sa_y, sa_r, live, preview)
+    draw_sa_indicator(sa_x, sa_y, sa_r, obm.rating.live(), preview)
   end
 
   if enabled("woa_weapon") then

@@ -5,6 +5,10 @@
 // (port/builtin_mods, docs/modding/README.md).
 #include "engine/mods/_sdl/modluastate.h"
 #include "engine/system/_sdl/sysinputsdl.h"
+#include "engine/system/_sdl/inputportsdl.h"
+#include "hitman3/gui/ingamemenus.h"
+#include "engine/zwindows/zlineobj.h"
+#include "engine/zwindows/wingfx.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
 #include "engine/system/sysinput.h"
 #include "engine/eventsbase/checkvisible.h"
@@ -14,6 +18,7 @@
 #include "engine/zstdlib/zmath.h"
 #include "engine/audio/soundengine/sound.h"
 #include "hitman3/gui/_sdl/quicksavesdl.h"
+#include "hitman3/gui/_sdl/itemsilhouettesdl.h"
 
 extern int g_lGodMode;
 extern int g_iInfClip;
@@ -719,16 +724,19 @@ static int LuaFxHighlight(lua_State *L)
     const uint32 lColor = static_cast<uint32>(luaL_optinteger(L, 2, 0xffffff)) & 0xffffff;
     bool bThroughWalls = false;
     bool bOutlineOnly = false;
+    bool bFill = false;
     if (lua_istable(L, 3)) {
         lua_getfield(L, 3, "through_walls");
         bThroughWalls = lua_toboolean(L, -1) != 0;
         lua_getfield(L, 3, "outline_only");
         bOutlineOnly = lua_toboolean(L, -1) != 0;
-        lua_pop(L, 2);
+        lua_getfield(L, 3, "fill");
+        bFill = lua_toboolean(L, -1) != 0;
+        lua_pop(L, 3);
     }
     ZGEOM *pGeom = ModRefToGeom(lRef);
     if (pGeom && pGeom->m_pBaseGeom)
-        HighlightAdd(pGeom->m_pBaseGeom, lColor, bThroughWalls, bOutlineOnly);
+        HighlightAdd(pGeom->m_pBaseGeom, lColor, bThroughWalls, bOutlineOnly, bFill);
     lua_pushboolean(L, pGeom && pGeom->m_pBaseGeom ? 1 : 0);
     return 1;
 }
@@ -748,6 +756,12 @@ static int LuaFxSetHighlightStyle(lua_State *L)
         fVignette = SDL_clamp(static_cast<float>(lua_tonumber(L, -1)), 0.0f, 1.0f);
     lua_pop(L, 1);
     HighlightSetDim(fDim, fVignette);
+    if (lua_getfield(L, 1, "saturation") == LUA_TNUMBER)
+        HighlightSetSaturation(static_cast<float>(lua_tonumber(L, -1)));
+    lua_pop(L, 1);
+    if (lua_getfield(L, 1, "fill") == LUA_TNUMBER)
+        HighlightSetFill(static_cast<float>(lua_tonumber(L, -1)));
+    lua_pop(L, 1);
     if (lua_getfield(L, 1, "occluder") == LUA_TNUMBER) {
         ZGEOM *pGeom = ModRefToGeom(lua_tointeger(L, -1));
         HighlightSetOccluder(pGeom ? pGeom->m_pBaseGeom : 0);
@@ -790,10 +804,213 @@ static int LuaHudVanillaVisible(lua_State *L)
     return 1;
 }
 
+// --- obm.hud.actions: the game's interaction prompts ---
+
+OBM_PRIVATE_MEMBER(LuaOsdDropDisplay, ZOSD, ZDropDisplay *, m_pDropDisplay);
+
+// The menu text as one line of capitals: {tokens} dropped, white space
+// collapsed (as the touch controls show it).
+static void PromptText(const char *pszRaw, char *pszOut, size_t lOutSize)
+{
+    size_t lOut = 0;
+    bool bInBrace = false;
+    bool bPrevSpace = true;
+    for (const char *p = pszRaw ? pszRaw : ""; *p && lOut + 1 < lOutSize; p++) {
+        const unsigned char c = static_cast<unsigned char>(*p);
+        if (c == '{' || c == '}') {
+            bInBrace = c == '{';
+            continue;
+        }
+        if (bInBrace || (c < 0x20 && c != '\t' && c != '\n' && c != '\r'))
+            continue;
+        if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+            if (!bPrevSpace)
+                pszOut[lOut++] = ' ';
+            bPrevSpace = true;
+            continue;
+        }
+        pszOut[lOut++] = static_cast<char>(SDL_toupper(c));
+        bPrevSpace = false;
+    }
+    while (lOut > 0 && pszOut[lOut - 1] == ' ')
+        lOut--;
+    pszOut[lOut] = 0;
+}
+
+// A prompt's key or button text without its brackets ("[E]" -> "E").
+static void PushBare(lua_State *L, const char *pszText, const char *pszField)
+{
+    if (!pszText || !pszText[0])
+        return;
+    char szOut[48];
+    size_t lOut = 0;
+    for (const char *p = pszText; *p && lOut + 1 < sizeof(szOut); p++) {
+        if (*p != '[' && *p != ']')
+            szOut[lOut++] = *p;
+    }
+    szOut[lOut] = 0;
+    lua_pushstring(L, szOut);
+    lua_setfield(L, -2, pszField);
+}
+
+static const char *ActionTypeName(int32 eType)
+{
+    switch (eType) {
+    case eCancel:
+        return "cancel";
+    case eOpenDoor:
+    case eCloseDoor:
+    case eLockDoor:
+    case eUnLockDoor:
+    case ePickLock:
+        return "door";
+    case eStrangle:
+    case eStrangleInElevator:
+        return "strangle";
+    case ePushPerson:
+        return "push";
+    case eLookKeyhole:
+        return "keyhole";
+    case ePickup:
+        return "pickup";
+    case eChangeClothes:
+        return "change_clothes";
+    case eHumanShield:
+        return "human_shield";
+    case eHumanShieldRelease:
+    case eRelease:
+        return "release";
+    case eDragBody:
+        return "drag_body";
+    case eDropBody:
+        return "drop_body";
+    case eHideInCloset:
+        return "hide";
+    case eGrab:
+        return "grab";
+    case ePlaceItem:
+    case ePlace:
+    case ePlaceBomb:
+    case ePlaceItemToPos:
+        return "place";
+    case eRetrieveItem:
+    case eRetrieve:
+        return "retrieve";
+    case eExitKeyhole:
+        return "exit_keyhole";
+    case eExitCloset:
+        return "exit_closet";
+    case eTalk:
+        return "talk";
+    default:
+        return "action";
+    }
+}
+
+// One prompt row: its text, kind and the input that performs it.
+static void PushPrompt(lua_State *L, int32 *plCount, const char *pszRaw, const char *pszKind, const char *pszAction,
+    int32 eType, ZGEOM *pObject, bool bSelected, bool bOpen, bool bMore)
+{
+    char szText[160];
+    PromptText(pszRaw, szText, sizeof(szText));
+    if (!szText[0])
+        return;
+    lua_createtable(L, 0, 14);
+    lua_pushstring(L, szText);
+    lua_setfield(L, -2, "text");
+    lua_pushstring(L, pszKind);
+    lua_setfield(L, -2, "kind");
+    lua_pushstring(L, ActionTypeName(eType));
+    lua_setfield(L, -2, "action");
+    lua_pushboolean(L, bSelected ? 1 : 0);
+    lua_setfield(L, -2, "selected");
+    lua_pushboolean(L, bOpen ? 1 : 0);
+    lua_setfield(L, -2, "open");
+    lua_pushboolean(L, bMore ? 1 : 0);
+    lua_setfield(L, -2, "more");
+    if (InputKeyboardPrompts())
+        PushBare(L, InputPromptKeyText(pszAction), "key");
+    const char *pszPad = InputPromptPadName(pszAction);
+    if (pszPad) {
+        lua_pushstring(L, pszPad);
+        lua_setfield(L, -2, "pad");
+    }
+    // The modern controller layout gives each kind of action its own button.
+    if (!InputKeyboardPrompts() && InputModernLayout()) {
+        const char *pszModern = InputModernActionButton(eType);
+        PushBare(L, pszModern ? pszModern : InputPromptPadLabel(pszPad), "button");
+    } else {
+        PushBare(L, InputPromptPadLabel(pszPad), "button");
+    }
+    if (pObject && pObject != Hitman()) {
+        V3 vPos;
+        vreset(vPos);
+        pObject->GetRootPoint(vPos);
+        lua_pushnumber(L, vPos[0]);
+        lua_setfield(L, -2, "x");
+        lua_pushnumber(L, vPos[1]);
+        lua_setfield(L, -2, "y");
+        lua_pushnumber(L, vPos[2]);
+        lua_setfield(L, -2, "z");
+        lua_pushboolean(L, IsGeomType<ZHM3Actor>(pObject) ? 1 : 0);
+        lua_setfield(L, -2, "person");
+    }
+    lua_rawseti(L, -2, ++*plCount);
+}
+
+// obm.hud.actions([all_drops]): the action list, pickup list, drop prompt and
+// container list the game would show now, read without changing them.
+static int LuaHudActions(lua_State *L)
+{
+    const bool bAllDrops = lua_toboolean(L, 1) != 0;
+    lua_settop(L, 0);
+    lua_newtable(L);
+    ZOSD *pOsd = HM3Game() ? HM3Game()->GetOSD() : 0;
+    if (!pOsd || !Hitman())
+        return 1;
+    int32 lCount = 0;
+    ZContainerMenu *pContainer = pOsd->GetContainerMenu();
+    if (pContainer && pContainer->m_bMenuOpen && !pContainer->m_bDisabled) {
+        for (uint32 i = 0; i < pContainer->m_ContainerEntrys.Count(); i++) {
+            ZContainerMenu::sContainerEntry &Entry = pContainer->m_ContainerEntrys[i];
+            PushPrompt(L, &lCount, Entry.m_pText ? Entry.m_pText->GetText() : 0, "container", "ActionMenuOpen",
+                Entry.m_eActionType, 0, i == pContainer->m_lCurrentFocused, true, false);
+        }
+        return 1;
+    }
+    struct {
+        ZActionMenuBase *pMenu;
+        const char *pszKind;
+        const char *pszAction;
+    } aMenus[] = { { pOsd->GetActionMenu(), "action", "ActionMenuOpen" },
+        { pOsd->GetPickupMenu(), "pickup", "PickupMenuOpen" } };
+    for (uint32 m = 0; m < SDL_arraysize(aMenus); m++) {
+        ZActionMenuBase *pMenu = aMenus[m].pMenu;
+        // The list always ends with its cancel entry.
+        if (!pMenu || pMenu->m_bDisabled || pMenu->m_ActionEntrys.Count() < 2)
+            continue;
+        const uint32 lEntries = pMenu->m_bMenuOpen ? pMenu->m_ActionEntrys.Count() : 1;
+        for (uint32 i = 0; i < lEntries; i++) {
+            ZActionMenuBase::sActionEntry &Entry = pMenu->m_ActionEntrys[i];
+            PushPrompt(L, &lCount, Entry.m_pText ? Entry.m_pText->GetText() : 0, aMenus[m].pszKind, aMenus[m].pszAction,
+                Entry.m_eActionType, Entry.pActionObject, pMenu->m_bMenuOpen && i == pMenu->m_lCurrentFocused,
+                pMenu->m_bMenuOpen, !pMenu->m_bMenuOpen && pMenu->m_ActionEntrys.Count() > 2);
+        }
+    }
+    // The drop prompt while 47 drags a body or holds a human shield; with
+    // all_drops also the held item's, which Reprisal leaves out.
+    ZDropDisplay *pDrop = pOsd->*OBM_PRIVATE(LuaOsdDropDisplay);
+    if (pDrop && pDrop->m_bDisplayingDrop && pDrop->m_pText && (bAllDrops || pDrop->m_bDragging))
+        PushPrompt(L, &lCount, pDrop->m_pText->GetText(), "drop", "DropItem", pDrop->m_bDragging ? eDropBody : eDrop, 0, false,
+            false, false);
+    return 1;
+}
+
 static const luaL_Reg s_aObmHudGameFunctions[] = {
     { "set_osd_visible", LuaHudSetOsdVisible },
     { "osd_visible", LuaHudOsdVisible },
     { "vanilla_visible", LuaHudVanillaVisible },
+    { "actions", LuaHudActions },
     { 0, 0 }
 };
 
@@ -832,7 +1049,33 @@ static int LuaPlayerAimTarget(lua_State *L)
     return 1;
 }
 
+// Read the displayed entries directly. GetFocused consumes an action.
+static int LuaPlayerInteractionTargets(lua_State *L)
+{
+    lua_newtable(L);
+    ZOSD *osd = HM3Game() ? HM3Game()->GetOSD() : 0;
+    if (!osd)
+        return 1;
+    ZActionMenuBase *menus[] = { osd->GetActionMenu(), osd->GetPickupMenu() };
+    int count = 0;
+    for (unsigned i = 0; i < SDL_arraysize(menus); ++i) {
+        ZActionMenuBase *menu = menus[i];
+        if (!menu || menu->m_bDisabled || !menu->m_ActionEntrys.Count())
+            continue;
+        unsigned focus = menu->m_bMenuOpen ? menu->m_lCurrentFocused : 0;
+        for (unsigned n = 0; n < menu->m_ActionEntrys.Count(); ++n) {
+            ZActionMenuBase::sActionEntry &entry = menu->m_ActionEntrys[(focus + n) % menu->m_ActionEntrys.Count()];
+            if (entry.m_eActionType == eCancel || !entry.pActionObject || entry.pActionObject == Hitman())
+                continue;
+            lua_pushinteger(L, entry.pActionObject->GetRef());
+            lua_rawseti(L, -2, ++count);
+        }
+    }
+    return 1;
+}
+
 static const luaL_Reg s_aObmPlayerGameFunctions[] = {
+    { "interaction_targets", LuaPlayerInteractionTargets },
     { "give_default_weapons", LuaPlayerGiveDefaultWeapons },
     { "aim_target", LuaPlayerAimTarget },
     { 0, 0 }
@@ -908,6 +1151,8 @@ void ModLuaGameFrameBegin()
     // again in "frame".
     HighlightClear();
     HighlightSetDim(0.0f, 0.0f);
+    HighlightSetSaturation(1.0f);
+    HighlightSetFill(1.0f);
     HighlightSetOccluder(0);
     HighlightSetPulse(1.0f);
     const int32 lCount = SDL_min(ModManagerCount(), static_cast<int32>(MOD_MAX_COUNT));
@@ -915,7 +1160,10 @@ void ModLuaGameFrameBegin()
         const SModInfo *pMod = ModManagerGet(i);
         for (int32 b = 0; b < MOD_MAX_BINDINGS; b++) {
             const SModBindingDef *pDef = pMod && pMod->bActive ? ModManagerBindingGet(i, b) : 0;
-            const bool bDown = pDef && (InputBindingHeld(pDef->aKeys, MOD_BINDING_KEYS, pDef->lPad) || TouchControlsModBindingHeld(pMod->szId, pDef->szId));
+            // The modern controller layout holds Instinct on RB.
+            const bool bModernInstinct = InputModernInstinctHeld() && pDef && !SDL_strcmp(pMod->szId, "openblood.instinct") &&
+                !SDL_strcmp(pDef->szId, "instinct");
+            const bool bDown = pDef && (InputBindingHeld(pDef->aKeys, MOD_BINDING_KEYS, pDef->lPad) || TouchControlsModBindingHeld(pMod->szId, pDef->szId) || bModernInstinct);
             const bool bWas = g_ModLua.aabBindingDown[i][b];
             g_ModLua.aabBindingPressed[i][b] = bDown && !bWas;
             g_ModLua.aabBindingReleased[i][b] = !bDown && bWas;
@@ -933,6 +1181,8 @@ void ModLuaGameFrameBegin()
 
 void ModLuaGameReset()
 {
+    g_ModLua.weaponIconTexture = nullptr;
+    ItemSilhouetteForget();
     ModLuaEquipmentReset();
     ReleasePause();
     g_ModLua.bCamOvMove = false;
@@ -950,6 +1200,8 @@ void ModLuaGameShutdown()
     ModLuaGameReset();
     HighlightClear();
     HighlightSetDim(0.0f, 0.0f);
+    HighlightSetSaturation(1.0f);
+    HighlightSetFill(1.0f);
     for (int32 i = 0; i < g_ModLua.lDebugTabCount; i++)
         ReleaseCallback(g_ModLua.L, &g_ModLua.aDebugTabs[i].Callback);
     g_ModLua.lDebugTabCount = 0;

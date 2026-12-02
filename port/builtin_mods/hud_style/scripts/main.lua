@@ -11,6 +11,7 @@ local function restore_vanilla()
   obm.hud.set_vanilla_visible("health", true)
   obm.hud.set_vanilla_visible("compass", true)
   obm.hud.set_vanilla_visible("weapon", true)
+  obm.hud.set_vanilla_visible("actions", true)
   obm.hud.set_vanilla_visible("rating", true)
 end
 

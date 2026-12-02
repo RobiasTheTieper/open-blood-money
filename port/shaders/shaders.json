@@ -16,6 +16,7 @@
   {"name": "bonepixel", "source": "general.hlsl", "vertex": {"entry": "VSMain", "uniform_buffers": 1}, "fragment": {"entry": "PSBonePixel", "samplers": 1, "uniform_buffers": 1}},
   {"name": "highlightmask", "source": "highlight.hlsl", "vertex": {"entry": "VSMesh", "uniform_buffers": 1}, "fragment": {"entry": "PSMask", "samplers": 1, "uniform_buffers": 1}},
   {"name": "highlightapply", "source": "highlight.hlsl", "vertex": {"entry": "VSFull"}, "fragment": {"entry": "PSApply", "samplers": 1, "uniform_buffers": 1}},
+  {"name": "highlighttint", "source": "highlight.hlsl", "vertex": {"entry": "VSFull"}, "fragment": {"entry": "PSTint", "samplers": 1, "uniform_buffers": 1}},
   {"name": "waterpc", "source": "water.hlsl", "vertex": {"entry": "VSWaterPc", "uniform_buffers": 1}, "fragment": {"entry": "PSWaterPc", "samplers": 3, "uniform_buffers": 1}},
   {"name": "pcmaterial", "source": "pcmaterial.hlsl", "vertex": {"entry": "VSPcMaterial", "uniform_buffers": 1}, "fragment": {"entry": "PSPcMaterial", "samplers": 9, "uniform_buffers": 1}},
   {"name": "pcskin", "source": "pcmaterial.hlsl", "vertex": {"entry": "VSPcSkin", "uniform_buffers": 1}, "fragment": {"entry": "PSPcSkin", "samplers": 9, "uniform_buffers": 1}},

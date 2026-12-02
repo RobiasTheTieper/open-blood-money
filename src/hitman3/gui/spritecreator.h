@@ -21,6 +21,7 @@ public:
     virtual void CopyData(const ZGEOM *pSource);
     virtual void ClassInit();
     const SSpriteInfo *GetSpriteInfoPtr() { return m_aSpriteInfo; }
+    uint32 GetSpriteTextureId(EOSD_SPRITE_ID id) const { return m_aiTextureIds[id]; }
     static ZPropertyInfo Info;
     static TypeID m_Id;
     static TypeID m_Mask;

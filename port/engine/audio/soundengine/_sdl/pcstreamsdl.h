@@ -67,5 +67,7 @@ SPcStreamReader *PcStreamOpen(const SPcStreamEntry *pEntry);
 // *pbEnd is set once the entry is exhausted or cannot be read further.
 uint32 PcStreamRead(SPcStreamReader *pReader, int16 *pOut, uint32 lMaxFrames, bool *pbEnd);
 void PcStreamClose(SPcStreamReader *pReader);
+// A validated 4096-byte facial animation block. The first carries a LIP header.
+bool PcStreamReadLipBlock(const SPcStreamEntry &entry, uint32 block, uint32 poses, void *out);
 
 #endif

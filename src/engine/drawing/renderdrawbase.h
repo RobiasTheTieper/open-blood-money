@@ -121,10 +121,18 @@ public:
         ZBonesDecal *m_pNextSameLookup; // 0x2c
         ZBonesDecal *m_pNext; // 0x30
         ZBonesDecal *m_pPrev; // 0x34
+#if !defined(OPENBLOOD_TARGET_PS2)
+        REF ownerRef;
+        uint8 lookup;
+#endif
     };
 
     enum { BoneDecalControl = 0x400000 };
     ZDecalMarkControllerBase();
+#if !defined(OPENBLOOD_TARGET_PS2)
+    void ClearBoneDecals();
+    const ZBonesDecal *BoneDecals(uint8 lookup) const { return m_BoneDecalsLookup[lookup]; }
+#endif
     ZBonesDecal *GetAvailBoneDecal();
     void AddBoneDecal(ZLNKOBJ *pLnkObj, const float *vPosition, const float *vDirection, float fRadius, uint32 lBoneId, uint32 lSourcePrim);
 

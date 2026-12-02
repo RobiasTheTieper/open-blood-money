@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "id": "openblood.reprisal_aim",
+  "name": "Reprisal aiming",
+  "version": "1.0.0",
+  "author": "Open Blood Money",
+  "category": "gameplay",
+  "description": "Choose the controller layout, shoulder camera and gyro aiming.",
+  "toggle": [
+    "shoulder",
+    "gyro",
+    "modern"
+  ],
+  "settings": [
+    {
+      "key": "modern",
+      "label": "MODERN CONTROLLER LAYOUT",
+      "type": "bool",
+      "default": false,
+      "help": "LT aim, RT fire, LB sprint, RS crouch. Tap/hold: RB reload/Instinct, B back/drag, X melee/place, View map/goals. Y disguise. D-pad: holster, drop, inventory.",
+      "tab": "controls"
+    },
+    {
+      "key": "shoulder",
+      "label": "OVER-THE-SHOULDER AIM",
+      "type": "bool",
+      "default": false,
+      "help": "Shift the third-person camera to the shoulder when aiming.",
+      "tab": "controls"
+    },
+    {
+      "key": "gyro",
+      "label": "GYRO AIM",
+      "type": "bool",
+      "default": false,
+      "help": "Use a compatible controller’s motion sensor to aim.",
+      "tab": "controls"
+    }
+  ]
+}

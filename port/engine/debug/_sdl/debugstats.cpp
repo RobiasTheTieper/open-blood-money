@@ -18,6 +18,7 @@ struct SDebugStatBuffer {
     uint32 lWrite;
     uint32 lCount;
     uint64 lLastFlip;
+    uint64 lLastFlipEnd;
     uint64 lLastScriptCalls;
     uint64 lFrequency;
     uint32 lFrames;
@@ -33,6 +34,69 @@ extern uint32 g_ScriptMessageCounts[0x10000];
 #endif
 
 static SDebugStatBuffer s_Stats;
+
+// OPENBLOOD_PERF_LOG=N: every N frames, one line with the frames' averages and
+// worst case, for comparing builds from the command line (the performance
+// panel shows the same numbers in the debug overlay).
+struct SPerfLog {
+    int32 lEvery;
+    uint32 lFrames;
+    double dFrame;
+    double dUpdate;
+    double dRender;
+    double dWait;
+    double dSwapchain;
+    double dOverlay;
+    float fWorst;
+    uint64 lCalls;
+    uint64 lVertices;
+};
+
+static SPerfLog s_PerfLog = { -1 };
+
+static void PerfLogSample(const SDebugFrameStats &Sample)
+{
+    if (s_PerfLog.lEvery < 0) {
+        const char *pszEvery = SDL_getenv("OPENBLOOD_PERF_LOG");
+        s_PerfLog.lEvery = pszEvery ? SDL_max(SDL_atoi(pszEvery), 1) : 0;
+    }
+    if (!s_PerfLog.lEvery || !Sample.lDrawCalls || Sample.fFrameMs <= 0.0f)
+        return;
+    s_PerfLog.lFrames++;
+    s_PerfLog.dFrame += Sample.fFrameMs;
+    s_PerfLog.dUpdate += Sample.fBetweenMs;
+    s_PerfLog.dRender += Sample.fRenderMs;
+    s_PerfLog.dWait += Sample.fWaitMs;
+    s_PerfLog.dSwapchain += Sample.fSwapchainMs;
+    s_PerfLog.dOverlay += Sample.fOverlayMs;
+    s_PerfLog.fWorst = SDL_max(s_PerfLog.fWorst, Sample.fFrameMs);
+    s_PerfLog.lCalls += Sample.lDrawCalls;
+    s_PerfLog.lVertices += Sample.lVertices;
+    // A hitch: a frame three times the recent average. A sample runs from the
+    // start of one flip to the start of the next: that flip's render and
+    // waits, then the next frame's update.
+    static float s_fAverage = 0.0f;
+    if (s_fAverage > 0.0f && Sample.fFrameMs > 3.0f * s_fAverage && Sample.fFrameMs > 20.0f)
+        SDL_Log("perf: hitch at frame %u: %.2f ms (average %.2f), update %.2f, render %.2f (swapchain %.2f), wait %.2f",
+            s_Stats.lFrames, static_cast<double>(Sample.fFrameMs), static_cast<double>(s_fAverage),
+            static_cast<double>(Sample.fBetweenMs), static_cast<double>(Sample.fRenderMs),
+            static_cast<double>(Sample.fSwapchainMs), static_cast<double>(Sample.fWaitMs));
+    s_fAverage = s_fAverage > 0.0f ? s_fAverage * 0.95f + Sample.fFrameMs * 0.05f : Sample.fFrameMs;
+    if (s_PerfLog.lFrames < static_cast<uint32>(s_PerfLog.lEvery))
+        return;
+    const double dFrames = static_cast<double>(s_PerfLog.lFrames);
+    // cpu: the frame less the limiter's sleep and the wait for a drawable.
+    SDL_Log("perf: %u frames, %.2f ms a frame (%.1f fps, worst %.2f), update %.2f, overlay %.2f, render %.2f (swapchain %.2f), "
+            "wait %.2f, cpu %.2f ms, %.0f calls, %.0f vertices",
+        s_PerfLog.lFrames, s_PerfLog.dFrame / dFrames, 1000.0 * dFrames / s_PerfLog.dFrame, static_cast<double>(s_PerfLog.fWorst),
+        s_PerfLog.dUpdate / dFrames, s_PerfLog.dOverlay / dFrames, s_PerfLog.dRender / dFrames, s_PerfLog.dSwapchain / dFrames,
+        s_PerfLog.dWait / dFrames,
+        (s_PerfLog.dFrame - s_PerfLog.dWait - s_PerfLog.dSwapchain) / dFrames, static_cast<double>(s_PerfLog.lCalls) / dFrames,
+        static_cast<double>(s_PerfLog.lVertices) / dFrames);
+    const int32 lEvery = s_PerfLog.lEvery;
+    SDL_zero(s_PerfLog);
+    s_PerfLog.lEvery = lEvery;
+}
 
 static double StatsSeconds(uint64 lTicks)
 {
@@ -68,6 +132,7 @@ void DebugStatsBeginGameFrame(uint32 lDrawCalls, uint32 lVertices, uint32 lIndic
         Sample.fFrameMs = 0.0f;
     else
         Sample.fFrameMs = static_cast<float>((StatsSeconds(lNow) - StatsSeconds(s_Stats.lLastFlip)) * 1000.0);
+    Sample.fBetweenMs = s_Stats.lLastFlipEnd ? static_cast<float>((StatsSeconds(lNow) - StatsSeconds(s_Stats.lLastFlipEnd)) * 1000.0) : 0.0f;
     Sample.lDrawCalls = lDrawCalls;
     Sample.lVertices = lVertices;
     Sample.lIndices = lIndices;
@@ -84,7 +149,9 @@ void DebugStatsBeginGameFrame(uint32 lDrawCalls, uint32 lVertices, uint32 lIndic
         s_Stats.lCount++;
     s_Stats.lWrite = (s_Stats.lWrite + 1) % DEBUG_STATS_SAMPLES;
     memset(&CurrentSample(), 0, sizeof(SDebugFrameStats));
-    if (SDL_getenv("OPENBLOOD_DEBUG_UI_TRACE") && Sample.lDrawCalls && s_Stats.lFrames % 50 == 0)
+    PerfLogSample(Sample);
+    static const bool s_bTrace = SDL_getenv("OPENBLOOD_DEBUG_UI_TRACE") != 0;
+    if (s_bTrace && Sample.lDrawCalls && s_Stats.lFrames % 50 == 0)
         SDL_Log("debug stats: %.2f ms, engine update %.2f ms, %u draw calls, %u script calls, heap %.1f of %.1f MB, "
                 "%d items, %d free stacks, %d state refs, frame time %.3f",
             Sample.fFrameMs, Sample.fMainLoopMs - Sample.fRenderMs - Sample.fWaitMs, Sample.lDrawCalls, Sample.lScriptCalls,
@@ -139,6 +206,21 @@ void DebugStatsAddRender(float fMs)
 void DebugStatsAddWait(float fMs)
 {
     CurrentSample().fWaitMs += fMs;
+}
+
+void DebugStatsAddOverlay(float fMs)
+{
+    CurrentSample().fOverlayMs += fMs;
+}
+
+void DebugStatsEndFlip()
+{
+    s_Stats.lLastFlipEnd = SDL_GetPerformanceCounter();
+}
+
+void DebugStatsAddSwapchainWait(float fMs)
+{
+    CurrentSample().fSwapchainMs += fMs;
 }
 
 const SDebugFrameStats &DebugStatsAt(uint32 lAge)

@@ -13,6 +13,33 @@
 #include "engine/system/debugbreak.h"
 #include "openblood/crt.h"
 
+// Cloth and decals rewrite strips after the renderer has decoded them.
+class ZPrimControlSDL : public ZPrimControlPS2 {
+public:
+    ZPrimControlSDL() : ZPrimControlPS2(false) {}
+    void SetPrimExtraData(uint32 prim, uint32 flag, const void *data, uint32 count) override
+    {
+        // The PS2 writes only plain strips. The PC data's bump-mapped cloth
+        // (47's tie) is converted to dot3 strips (pcprims.cpp), whose record
+        // starts with the same fields (SPrimStripsDot3PS2), so the cloth's
+        // vertices and normals are written as for plain strips; skipped, the
+        // tie stayed in the pose it was first drawn in.
+        SPrimStripsPS2 *pStrips = static_cast<SPrimStripsPS2 *>(const_cast<void *>(GetPrimData(prim)));
+        const bool bDot3 = pStrips && pStrips->lType == PRIMTYPE_STRIPS_DOT3;
+        if (bDot3)
+            pStrips->lType = PRIMTYPE_STRIPS;
+        ZPrimControlPS2::SetPrimExtraData(prim, flag, data, count);
+        if (bDot3)
+            pStrips->lType = PRIMTYPE_STRIPS_DOT3;
+        MeshChanged(static_cast<const SPrims *>(GetPrimData(prim)));
+    }
+    void SetActiveNrTriangles(uint32 prim, uint32 count) override
+    {
+        ZPrimControlPS2::SetActiveNrTriangles(prim, count);
+        MeshChanged(static_cast<const SPrims *>(GetPrimData(prim)));
+    }
+};
+
 static uint32 TextureSlot(uint32 lTextureId)
 {
     return lTextureId >= RENDER_MAX_TEXTURES ? lTextureId - RENDER_MAX_TEXTURES : lTextureId;
@@ -124,7 +151,7 @@ void ZRenderDllSDL::InitPrimPack()
 void ZRenderDllSDL::CreatePrimControl()
 {
     if (!m_pPrimControl)
-        m_pPrimControl = new ZPrimControlPS2(false);
+        m_pPrimControl = new ZPrimControlSDL;
 }
 
 void ZRenderDllSDL::InstallPrimBuffer(void *pPrimBuffer, uint32 lPrimBufferSize)

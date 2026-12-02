@@ -4,6 +4,10 @@
 // (or in UserRoot / mod_saves/<gamemode>/).
 
 #include "hitman3/gui/_sdl/savesdl.h"
+#if defined(__APPLE__)
+#include "mobile/filepicker.h"
+#include "engine/system/_sdl/settingssdl.h"
+#endif
 #include "hitman3/gui/saveps2.h"
 #include "hitman3/levelcontrol/levelcontrolbase.h"
 #include "hitman3/levelcontrol/levellinking.h"
@@ -71,6 +75,7 @@ static char s_szPendingLoadPath[USER_FILE_MAX_PATH];
 static bool s_bPendingLoadOptions;
 static uint32 s_lSessionProfileCRC;
 static uint64 s_lSessionProfileFileTime;
+static char s_szCampaignKey[160];
 
 // --- In-memory streams for ZEngineDataBase::SaveGame / LoadGame ---
 
@@ -378,7 +383,12 @@ static int32 JsonReadI32(const SModJson *pObj, const char *pszKey, int32 lDefaul
 static void SaveRootDir(char *pszDir, size_t lDirSize)
 {
     char szRoot[USER_FILE_MAX_PATH];
-    UserSaveRootDir(szRoot);
+#if defined(SDL_PLATFORM_IOS)
+    if (IosSharedPath(Settings().szSaveDirectory))
+        SDL_snprintf(szRoot, sizeof(szRoot), "%s/", Settings().szSaveDirectory);
+    else
+#endif
+        UserSaveRootDir(szRoot);
     const char *pszModSave = ModManagerSaveFolder();
     if (pszModSave && pszModSave[0]) {
         SDL_snprintf(pszDir, lDirSize, "%s%s", szRoot, pszModSave);
@@ -823,11 +833,64 @@ static SModJson *NewEmptyProfileDoc()
     return pRoot;
 }
 
-static SModJson *LoadProfileDocFromFile(const char *pszPath)
+// A slot belongs to a profile, difficulty and campaign starting point. Only
+// stable progression fields belong in its key: save counts, options and the
+// index assigned while listing profiles can all change during a mission.
+static void CampaignKey(const sProfileHeader &profile, char (&key)[160])
 {
-    SModJson *pRoot = ModJsonLoadFile(pszPath, OBM_PROFILE_MAX_FILE_SIZE);
-    if (pRoot && pRoot->eType == MOD_JSON_OBJECT)
+    const int32 difficulty = SDL_clamp(profile.lDifficulty, 0, OBM_DIFFICULTY_COUNT - 1);
+    const sHeader &h = profile.aHeaders[difficulty];
+    SDL_snprintf(key, sizeof(key), "%d/%d/%d/%d/%u/%u", difficulty, h.lCompletedLevelsFlags,
+        h.lUnlockedLevelsFlags, h.lLastCompletedLevel, h.lMoney, h.lNotoriety);
+}
+
+// Legacy slots stored only a checksum of the in-memory profile. The newest
+// save's profile is embedded alongside the slots. Remember that association
+// before a later write replaces the embedded profile with newer progress.
+static void IdentifyLegacyCampaign(SModJson *doc)
+{
+    if (ModJsonGet(doc, "legacy_campaign_key"))
+        return;
+    const SModJson *latest = ModJsonGet(doc, "quicksave");
+    const SModJson *slots = ModJsonGet(doc, "saves");
+    if (slots && slots->eType == MOD_JSON_ARRAY) {
+        for (uint32 i = 0; i < slots->lCount; ++i) {
+            const SModJson *slot = slots->ppItems[i];
+            if (slot->eType == MOD_JSON_OBJECT && (!latest || latest->eType != MOD_JSON_OBJECT || JsonReadU64(slot, "file_time", 0) > JsonReadU64(latest, "file_time", 0)))
+                latest = slot;
+        }
+    }
+    if (!latest || !ModJsonGet(latest, "profile_crc") || ModJsonGet(latest, "campaign_key"))
+        return;
+    sProfileHeader stored;
+    if (!ReadProfileHeaderFields(doc, stored))
+        return;
+    char key[160];
+    CampaignKey(stored, key);
+    ModJsonObjectSet(doc, "legacy_campaign_key", ModJsonNewString(key));
+    ModJsonObjectSet(doc, "legacy_profile_crc", ModJsonNewNumber(JsonReadU32(latest, "profile_crc", 0)));
+}
+
+static SModJson *LoadProfileDocFromFile(const char *pszPath, bool *missing = 0, bool forUpdate = false)
+{
+    SModJson *pRoot;
+#if defined(SDL_PLATFORM_IOS)
+    if (IosSharedPath(pszPath)) {
+        size_t size = 0;
+        char *bytes = IosReadProfile(pszPath, OBM_PROFILE_MAX_FILE_SIZE, &size, missing, forUpdate);
+        pRoot = bytes ? ModJsonParse(bytes, size) : 0;
+        SDL_free(bytes);
+    } else
+#endif
+    {
+        if (missing)
+            *missing = !SDL_GetPathInfo(pszPath, 0);
+        pRoot = ModJsonLoadFile(pszPath, OBM_PROFILE_MAX_FILE_SIZE);
+    }
+    if (pRoot && pRoot->eType == MOD_JSON_OBJECT) {
+        IdentifyLegacyCampaign(pRoot);
         return pRoot;
+    }
     ModJsonFree(pRoot);
     return 0;
 }
@@ -851,15 +914,19 @@ static SModJson *LoadProfileDocWithBackup(const char *pszPath, bool *pbUsedBacku
     return 0;
 }
 
-static SModJson *LoadProfileHeaderWithBackup(const char *pszPath, sProfileHeader *pHeader)
+static SModJson *LoadProfileHeaderWithBackup(const char *pszPath, sProfileHeader *pHeader, bool *missing = 0)
 {
-    SModJson *pRoot = LoadProfileDocFromFile(pszPath);
+    bool mainMissing = false;
+    SModJson *pRoot = LoadProfileDocFromFile(pszPath, missing ? &mainMissing : 0);
     if (pRoot && ReadProfileHeaderFields(pRoot, *pHeader))
         return pRoot;
     ModJsonFree(pRoot);
     char szBackup[USER_FILE_MAX_PATH];
     if (ProfileBackupPath(pszPath, szBackup, sizeof(szBackup))) {
-        pRoot = LoadProfileDocFromFile(szBackup);
+        bool backupMissing = false;
+        pRoot = LoadProfileDocFromFile(szBackup, missing ? &backupMissing : 0);
+        if (missing)
+            *missing = mainMissing && backupMissing;
         if (pRoot && ReadProfileHeaderFields(pRoot, *pHeader))
             return pRoot;
         ModJsonFree(pRoot);
@@ -871,9 +938,10 @@ static SModJson *LoadOrCreateProfileDoc(const char *pszPath, bool *pbRecoveredFr
 {
     if (pbRecoveredFromBackup)
         *pbRecoveredFromBackup = false;
-    if (!SDL_GetPathInfo(pszPath, 0))
+    bool missing = false;
+    SModJson *pRoot = LoadProfileDocFromFile(pszPath, &missing, true);
+    if (missing)
         return NewEmptyProfileDoc();
-    SModJson *pRoot = LoadProfileDocFromFile(pszPath);
     if (pRoot) {
         int32 lSchemaVersion = 0;
         if (IsProfileSchemaTooNew(pRoot, &lSchemaVersion)) {
@@ -903,6 +971,10 @@ static SModJson *LoadOrCreateProfileDoc(const char *pszPath, bool *pbRecoveredFr
             return pRoot;
         }
     }
+#if defined(SDL_PLATFORM_IOS)
+    if (IosSharedPath(pszPath))
+        return 0; // An unavailable provider or damaged shared profile must never be replaced.
+#endif
     char szDamaged[USER_FILE_MAX_PATH];
     if (!UserRenameDamagedFile(pszPath, szDamaged, sizeof(szDamaged))) {
         SDL_Log("save: %s is damaged and could not be moved aside: %s", pszPath, SDL_GetError());
@@ -918,7 +990,11 @@ static bool WriteJsonAtomic(const char *pszPath, const SModJson *pRoot, bool bBa
     if (!pszJson)
         return false;
     const size_t lLen = SDL_strlen(pszJson);
-    const bool bOk = bBackupExisting ? UserWriteFileBackup(pszPath, pszJson, lLen) : UserWriteFile(pszPath, pszJson, lLen);
+    const bool bOk =
+#if defined(SDL_PLATFORM_IOS)
+        IosSharedPath(pszPath) ? IosWriteProfile(pszPath, pszJson, lLen, bBackupExisting) :
+#endif
+        bBackupExisting ? UserWriteFileBackup(pszPath, pszJson, lLen) : UserWriteFile(pszPath, pszJson, lLen);
     SDL_free(pszJson);
     if (!bOk)
         SDL_Log("save: cannot write %s: %s", pszPath, SDL_GetError());
@@ -959,7 +1035,15 @@ int32 SaveProfileList(SObmProfileSummary *pOut, int32 lMaxCount)
     SaveRootDir(szDir, sizeof(szDir));
     SScanProfiles Scan;
     SDL_zero(Scan);
-    SDL_EnumerateDirectory(szDir, CollectProfileFile, &Scan);
+#if defined(SDL_PLATFORM_IOS)
+    if (IosSharedPath(szDir))
+        IosListProfiles(szDir, CollectProfileFile, &Scan);
+    else
+#endif
+        // A directory that cannot be listed would otherwise read as "no
+        // profiles" with nothing in the log to say why.
+        if (!SDL_EnumerateDirectory(szDir, CollectProfileFile, &Scan) && SDL_GetPathInfo(szDir, 0))
+            SDL_Log("save: cannot list profiles in %s: %s", szDir, SDL_GetError());
     if (Scan.lCount > 1)
         SDL_qsort(Scan.apszNames, static_cast<size_t>(Scan.lCount), sizeof(Scan.apszNames[0]), CompareProfileNames);
 
@@ -1107,6 +1191,20 @@ static void RegisterSlot(int32 lId, const char *pszName, const char *pszPath)
 
 // --- Quick-save (F5/F9) inside the active .obmprofile.json ---
 
+static bool SlotMatchesCampaign(const SModJson *slot, const SModJson *profileDoc)
+{
+    const char *key = ModJsonString(slot, "campaign_key", "");
+    if (*key)
+        return SDL_strcmp(key, s_szCampaignKey) == 0;
+    // Old slots only have a checksum over the raw in-memory profile header.
+    if (!ModJsonGet(slot, "profile_crc") || !ModJsonGet(slot, "profile_file_time"))
+        return false;
+    if (JsonReadU32(slot, "profile_crc", 0) == s_lSessionProfileCRC)
+        return true;
+    return JsonReadU32(slot, "profile_crc", 0) == JsonReadU32(profileDoc, "legacy_profile_crc", 0) &&
+        SDL_strcmp(ModJsonString(profileDoc, "legacy_campaign_key", ""), s_szCampaignKey) == 0;
+}
+
 bool SaveQuickSaveWrite(const void *pControl, size_t lControlSize, const void *pData, size_t lDataSize, int32 lLevelNum, const char *pszLevelName)
 {
     const sProfileHeader *pHeader = (g_pGameData && GetHM3GameData()->GetLevelLinking())
@@ -1135,6 +1233,7 @@ bool SaveQuickSaveWrite(const void *pControl, size_t lControlSize, const void *p
     ModJsonObjectSet(pQuick, "level", ModJsonNewNumber(lLevelNum));
     ModJsonObjectSet(pQuick, "level_name", ModJsonNewString(pszLevelName ? pszLevelName : ""));
     ModJsonObjectSet(pQuick, "file_time", JsonNewU64Dec(g_pSysFile ? g_pSysFile->GetCurrentFileTime() : 0));
+    ModJsonObjectSet(pQuick, "campaign_key", ModJsonNewString(s_szCampaignKey));
     ModJsonObjectSet(pQuick, "profile_crc", ModJsonNewNumber(static_cast<double>(s_lSessionProfileCRC)));
     ModJsonObjectSet(pQuick, "profile_file_time", JsonNewU64Dec(s_lSessionProfileFileTime));
     ModJsonObjectSet(pQuick, "control_size", ModJsonNewNumber(static_cast<double>(lControlSize)));
@@ -1188,15 +1287,10 @@ bool SaveQuickSaveLoad(char *pszControlUri, size_t lControlSize, char *pszDataUr
         }
     }
     const bool bDisableFilter = g_pSysInterface && g_pSysInterface->GetOption("DisableSaveGameFilter", 0);
-    if (!bDisableFilter) {
-        const uint32 lSavedCRC = JsonReadU32(pQuick, "profile_crc", 0);
-        const uint64 lSavedProfileTime = JsonReadU64(pQuick, "profile_file_time", 0);
-        if (!ModJsonGet(pQuick, "profile_crc") || !ModJsonGet(pQuick, "profile_file_time") ||
-            lSavedCRC != s_lSessionProfileCRC || lSavedProfileTime != s_lSessionProfileFileTime) {
-            SDL_Log("quick load: refused quick save from another session");
-            ModJsonFree(pDoc);
-            return false;
-        }
+    if (!bDisableFilter && !SlotMatchesCampaign(pQuick, pDoc)) {
+        SDL_Log("quick load: refused quick save from another campaign");
+        ModJsonFree(pDoc);
+        return false;
     }
     ModJsonFree(pDoc);
     SDL_strlcpy(s_szPendingLoadPath, szPath, sizeof(s_szPendingLoadPath));
@@ -1282,7 +1376,7 @@ ZHM3SavePS2::ZHM3SavePS2()
 {
     m_bProgressBarActive = false;
     m_iFreeSpace = 1000000;
-    m_bSaveDeviceCheckFrontEnd = g_pGameData->IsFrontEnd();
+    m_bSaveDeviceCheckFrontEnd = true; // This instance has yet to enumerate its directory.
     MakeTitleInfo(m_sInfo);
     m_pSysfilePS2 = 0;
     m_szFileDir[0] = 0;
@@ -1291,6 +1385,7 @@ ZHM3SavePS2::ZHM3SavePS2()
         sProfileHeader *pHeader = GetHM3GameData()->GetLevelLinking()->GetProfileHeader();
         m_iProfileCRC = static_cast<uint32>(crc32(0, reinterpret_cast<const unsigned char *>(pHeader), sizeof(sProfileHeader)));
         m_iProfileFileTime = g_pSysFile ? g_pSysFile->GetCurrentFileTime() : 0;
+        CampaignKey(*pHeader, s_szCampaignKey);
         s_lSessionProfileCRC = m_iProfileCRC;
         s_lSessionProfileFileTime = m_iProfileFileTime;
         if (pHeader && pHeader->sProfileName[0]) {
@@ -1486,15 +1581,10 @@ int ZHM3SavePS2::LoadProfile(sProfileHeader *pProfileHeader, bool)
     else
         return MISSING_FILE;
 
-    char szBackup[USER_FILE_MAX_PATH];
-    const bool bHasMain = SDL_GetPathInfo(szPath, 0);
-    const bool bHasBackup = ProfileBackupPath(szPath, szBackup, sizeof(szBackup)) && SDL_GetPathInfo(szBackup, 0);
-    if (!bHasMain && !bHasBackup)
-        return MISSING_FILE;
-
-    SModJson *pDoc = LoadProfileHeaderWithBackup(szPath, pProfileHeader);
+    bool missing = false;
+    SModJson *pDoc = LoadProfileHeaderWithBackup(szPath, pProfileHeader, &missing);
     if (!pDoc)
-        return CORRUPTED_DATA;
+        return missing ? MISSING_FILE : CORRUPTED_DATA;
     ModJsonFree(pDoc);
     pProfileHeader->lSaveID = iProfileId;
     if (iProfileId >= 0 && iProfileId < OBM_MAX_PROFILES)
@@ -1585,15 +1675,23 @@ int ZHM3SavePS2::DeleteProfile()
     char szPath[USER_FILE_MAX_PATH];
     ResolveProfilePathForHeader(pProfileHeader, szPath, sizeof(szPath));
     SaveProgress_Init(1, false, 1.0f);
-    bool bRemoved = !SDL_GetPathInfo(szPath, 0) || SDL_RemovePath(szPath);
+    bool bRemoved;
+#if defined(SDL_PLATFORM_IOS)
+    if (IosSharedPath(szPath)) {
+        bRemoved = IosDeleteProfile(szPath);
+    } else
+#endif
+    {
+        bRemoved = !SDL_GetPathInfo(szPath, 0) || SDL_RemovePath(szPath);
+        char szBackup[USER_FILE_MAX_PATH];
+        if (bRemoved && ProfileBackupPath(szPath, szBackup, sizeof(szBackup)) && SDL_GetPathInfo(szBackup, 0))
+            SDL_RemovePath(szBackup);
+    }
     if (!bRemoved) {
         m_bCheckSaveDevice = true;
         SaveProgress_End();
         return DELETE_ERROR;
     }
-    char szBackup[USER_FILE_MAX_PATH];
-    if (ProfileBackupPath(szPath, szBackup, sizeof(szBackup)) && SDL_GetPathInfo(szBackup, 0))
-        SDL_RemovePath(szBackup);
     if (pProfileHeader->lSaveID >= 0 && pProfileHeader->lSaveID < OBM_MAX_PROFILES)
         SDL_zero(s_aProfileSlots[pProfileHeader->lSaveID]);
     SProfileInfo ProfileInfo;
@@ -1668,6 +1766,7 @@ int ZHM3SavePS2::SaveGame(bool bCheck)
     ModJsonObjectSet(pSlot, "level", ModJsonNewNumber(lLevelNum));
     ModJsonObjectSet(pSlot, "level_name", ModJsonNewString(pszLevelName ? pszLevelName : ""));
     ModJsonObjectSet(pSlot, "file_time", JsonNewU64Dec(lFileTime));
+    ModJsonObjectSet(pSlot, "campaign_key", ModJsonNewString(s_szCampaignKey));
     ModJsonObjectSet(pSlot, "profile_crc", ModJsonNewNumber(static_cast<double>(m_iProfileCRC)));
     ModJsonObjectSet(pSlot, "profile_file_time", JsonNewU64Dec(m_iProfileFileTime));
     ModJsonObjectSet(pSlot, "control_size", ModJsonNewNumber(static_cast<double>(ControlStream.Size())));
@@ -1776,10 +1875,8 @@ int ZHM3SavePS2::EnumerateGames(bool bCheck)
                 lDataSize > static_cast<uint32>(OBM_SAVE_MAX_STREAM_SIZE) || !ModJsonString(pSlot, "control_zlib_b64", "")[0] ||
                 !ModJsonString(pSlot, "data_zlib_b64", "")[0])
                 continue;
-            const uint32 lCRC = JsonReadU32(pSlot, "profile_crc", 0);
-            const uint64 lProfileTime = JsonReadU64(pSlot, "profile_file_time", 0);
             const uint64 lFileTime = JsonReadU64(pSlot, "file_time", 0);
-            if ((lLevel == pLevelLinking->GetCurrentLevelNum() && lCRC == m_iProfileCRC && lProfileTime == m_iProfileFileTime) ||
+            if ((lLevel == pLevelLinking->GetCurrentLevelNum() && SlotMatchesCampaign(pSlot, pDoc)) ||
                 bDisableFilter) {
                 SGameInfo GameInfo;
                 GameInfo.iLevelNum = lLevel;

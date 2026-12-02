@@ -19,6 +19,9 @@ enum EMeshStateSDL {
 struct SMeshSDL {
     const SPrims *pPrim;
     uint8 lState;
+    uint32 lLastDrawFrame;
+    uint32 lVertexBytes;
+    uint32 lIndexBytes;
     SDL_GPUBuffer *pVertexBuffer;
     SDL_GPUBuffer *pIndexBuffer;
     SPrimDecodeSubMesh *pSubMeshes;
@@ -32,7 +35,9 @@ struct SBufferUploadSDL {
     bool bCycle;
 };
 
+struct SRetiredMeshBufferSDL;
 struct SBufferUploadsSDL {
+    SRetiredMeshBufferSDL *pRetired;
     SBufferUploadSDL *pPending;
     uint32 lNrPending;
     uint32 lCapacity;
@@ -46,6 +51,10 @@ struct SBufferUploadsSDL {
 const SMeshSDL *MeshForDraw(SDrawListSDL *pList, const SPrims *pPrim);
 bool MeshQueueUpload(SDrawListSDL *pList, SDL_GPUBufferUsageFlags Usage, const void *pData, uint32 lSize, SDL_GPUBuffer **ppBuffer);
 bool MeshQueueUpdate(SDrawListSDL *pList, SDL_GPUBuffer *pBuffer, const void *pData, uint32 lSize, bool bCycle);
+bool MeshUploadData(SDrawListSDL *pList, SDL_GPUBufferUsageFlags usage, const void *data, uint32 size,
+    SDL_GPUBuffer **buffer, uint32 *capacity, bool drawnThisFrame);
+void MeshChanged(const SPrims *pPrim);
+void MeshReleaseRetired(SDL_GPUDevice *pDevice, SBufferUploadsSDL *pUploads);
 void MeshCacheClear(SDL_GPUDevice *pDevice);
 uint32 MeshCacheGeneration();
 uint32 MeshCacheCount();

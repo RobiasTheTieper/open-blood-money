@@ -19,6 +19,7 @@
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/actions_new.h"
 #include "engine/system/sysinterface.h"
+#include "hitman3/characters/zhitman3actioncontrol.h"
 #include "openblood/crt.h"
 
 extern ZSysInterface *g_pSysInterface;
@@ -62,11 +63,15 @@ static const char *const s_apszPadNames[PAD_BUTTON_COUNT] = {
 };
 
 static char s_szPrompt[PROMPT_TEXT_MAX];
+// The action InputPromptPadName looked up last and the pad button it gave, so the
+// label of that button can follow the action (InputModernPromptSlot).
+static char s_szPadNameAction[PROMPT_TEXT_MAX];
+static const char *s_pszPadNameResult;
 
 // m_bUseGameController is the game's own switch between the pad and the PC
 // version's keyboard and mouse handling. The port clears it when there is no
-// gamepad or the keyboard or mouse is used, and sets it on gamepad input
-// (sysinputsdl.cpp). OPENBLOOD_PROMPTS=keyboard or =pad fixes the prompts
+// gamepad or the keyboard or mouse is used, and sets it on gamepad input; while
+// 47 moves, the device moving him keeps it (sysinputsdl.cpp). OPENBLOOD_PROMPTS=keyboard or =pad fixes the prompts
 // alone, so a scripted pad run can show keyboard prompts.
 bool InputKeyboardPrompts()
 {
@@ -224,18 +229,128 @@ static const char *ButtonLabel(SDL_GamepadType eType, int32 lBind)
     }
 }
 
-const char *InputPromptPadLabel(const char *pszPadName)
+// The PlayStation name of a bound button, for a PS2 button whose job moved to it.
+static const char *PlayStationLabel(int32 lBind)
+{
+    switch (lBind) {
+    case GAMEPAD_BIND_LEFT_TRIGGER:
+        return "L2";
+    case GAMEPAD_BIND_RIGHT_TRIGGER:
+        return "R2";
+    case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
+        return "L1";
+    case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
+        return "R1";
+    case SDL_GAMEPAD_BUTTON_LEFT_STICK:
+        return "L3";
+    case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
+        return "R3";
+    case SDL_GAMEPAD_BUTTON_SOUTH:
+        return "CROSS";
+    case SDL_GAMEPAD_BUTTON_EAST:
+        return "CIRCLE";
+    case SDL_GAMEPAD_BUTTON_WEST:
+        return "SQUARE";
+    case SDL_GAMEPAD_BUTTON_NORTH:
+        return "TRIANGLE";
+    case SDL_GAMEPAD_BUTTON_BACK:
+        return "SELECT";
+    case SDL_GAMEPAD_BUTTON_START:
+        return "START";
+    case SDL_GAMEPAD_BUTTON_DPAD_UP:
+        return "UP";
+    case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
+        return "DOWN";
+    case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
+        return "LEFT";
+    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
+        return "RIGHT";
+    case SDL_GAMEPAD_BUTTON_TOUCHPAD:
+        return "TOUCHPAD";
+    default:
+        return 0;
+    }
+}
+
+static SDL_Gamepad *PromptGamepad()
 {
     ZSysInputSDL *pInput = static_cast<ZSysInputSDL *>(SysInput::instance);
-    SDL_Gamepad *pGamepad = pInput ? pInput->m_pController->m_pGamepad : 0;
-    if (!pszPadName || !UsePadLabels(pGamepad))
+    return pInput ? pInput->m_pController->m_pGamepad : 0;
+}
+
+const char *InputPromptPadLabel(const char *pszPadName)
+{
+    SDL_Gamepad *pGamepad = PromptGamepad();
+    if (!pszPadName)
         return 0;
     const int32 lButton = PadButtonFromName(pszPadName);
     if (lButton < 0)
         return 0;
+    // The modern layout names the button that does the job in gameplay.
+    const int32 lModernSlot = InputModernPromptSlot(lButton, pszPadName == s_pszPadNameResult ? s_szPadNameAction : 0);
+    const int32 slot = lModernSlot >= 0 ? lModernSlot : InputPadBindingSlot(lButton);
+    if (!UsePadLabels(pGamepad)) {
+        // For an unchanged slot the caller already has the original PS glyph.
+        if (slot == lButton)
+            return 0;
+        if (const char *pszName = PlayStationLabel(Settings().aGamepad[slot]))
+            return Prompt(pszName);
+    }
+    // Feral's name for the back button.
+    if (lModernSlot >= 0 && Settings().aGamepad[slot] == SDL_GAMEPAD_BUTTON_BACK)
+        return Prompt("VIEW");
     const SDL_GamepadType eType = pGamepad ? SDL_GetGamepadType(pGamepad) : SDL_GAMEPAD_TYPE_XBOXONE;
-    const char *pszLabel = ButtonLabel(eType, Settings().aGamepad[lButton]);
+    const char *pszLabel = ButtonLabel(eType, Settings().aGamepad[slot]);
     return pszLabel ? Prompt(pszLabel) : 0;
+}
+
+const char *InputModernActionButton(int32 eActionType)
+{
+    int32 lSlot = PAD_CROSS;
+    const char *pszDefault = "A";
+    switch (eActionType) {
+    case ZHM3ActionControl::eCancel:
+    case ZHM3ActionControl::eDragBody:
+    case ZHM3ActionControl::eDropBody:
+        lSlot = PAD_CIRCLE;
+        pszDefault = "B";
+        break;
+    case ZHM3ActionControl::eChangeClothes:
+        lSlot = PAD_TRIANGLE;
+        pszDefault = "Y";
+        break;
+    case ZHM3ActionControl::eStrangle:
+    case ZHM3ActionControl::ePushPerson:
+    case ZHM3ActionControl::eHumanShield:
+    case ZHM3ActionControl::eHumanShieldRelease:
+    case ZHM3ActionControl::ePlaceItem:
+    case ZHM3ActionControl::eRetrieveItem:
+    case ZHM3ActionControl::ePlace:
+    case ZHM3ActionControl::eRetrieve:
+        lSlot = PAD_SQUARE;
+        pszDefault = "X";
+        break;
+    case ZHM3ActionControl::eDrop:
+        lSlot = PAD_DOWN;
+        pszDefault = "DOWN";
+        break;
+    case ZHM3ActionControl::eHolster:
+        lSlot = PAD_UP;
+        pszDefault = "UP";
+        break;
+    case ZHM3ActionControl::eReload:
+        lSlot = PAD_RIGHT1;
+        pszDefault = "RB";
+        break;
+    }
+    SDL_Gamepad *pGamepad = PromptGamepad();
+    const int32 lBind = Settings().aGamepad[lSlot];
+    const char *pszLabel = 0;
+    if (!UsePadLabels(pGamepad))
+        pszLabel = PlayStationLabel(lBind);
+    else
+        pszLabel = ButtonLabel(pGamepad ? SDL_GetGamepadType(pGamepad) : SDL_GAMEPAD_TYPE_XBOXONE, lBind);
+    return pszLabel ? pszLabel : pszDefault;
 }
 
 const char *InputPromptLabel(const char *pszAction)
@@ -249,7 +364,12 @@ const char *InputPromptPadName(const char *pszAction)
 {
     ZActionMapTree *pTree = ActionTree(pszAction);
     int iControl;
+    const char *pszName;
     if (pTree && PortTreeFindDigitalControl(pTree, PrimaryDevice(SysInput::eGAMECONTROL_TYPE), &iControl))
-        return s_apszPadNames[iControl % PAD_BUTTON_COUNT];
-    return Action::instance->GetSystemKeyName(pszAction, true);
+        pszName = s_apszPadNames[iControl % PAD_BUTTON_COUNT];
+    else
+        pszName = Action::instance->GetSystemKeyName(pszAction, true);
+    SDL_strlcpy(s_szPadNameAction, pszAction ? pszAction : "", sizeof(s_szPadNameAction));
+    s_pszPadNameResult = pszName;
+    return pszName;
 }

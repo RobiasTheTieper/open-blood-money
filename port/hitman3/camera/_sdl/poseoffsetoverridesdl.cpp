@@ -2,6 +2,9 @@
 // (port/overrides.json, docs/development/port/overrides.md): the camera eases to
 // them as fast per second at any frame rate (docs/guide/frame-rate.md).
 #include "hitman3/camera/hm3camerabase.h"
+#include "hitman3/camera/hm3cameraconsole.h"
+#include "engine/mods/_sdl/modmanager.h"
+#include "engine/system/_sdl/inputportsdl.h"
 #include "openblood/replaceable.h"
 #include "hitman3/camera/hm3camera.h"
 #include "engine/geomsbase/zcamera.h"
@@ -66,4 +69,43 @@ void ZHM3Camera1stPerson::AddPoseOffset(V3 &p0)
         vpul(m_vPoseOffset, m_vPoseOffset, vOrigo, PS2FrameLerp(0.4f));
     }
     vadd(p0, p0, m_vPoseOffset);
+}
+
+// 0x0030b58c: ZHM3CameraConsole::UpdateCameraPosition (316 bytes)
+void ZHM3CameraConsole::UpdateCameraPosition(M33 &mCam, V3 &vCam) {
+    if (FollowGeom()) {
+        // The original dispatches the input update through the base class.
+        static_cast<ZHM3CameraBase *>(this)->UpdateInput();
+        UpdateFocalPoint();
+        V3 p0;
+        V3 p1;
+        CalculateCameraPosition(p0, p1);
+        if ((InputShoulderFocusHeld() && Hitman()->GetRHandWeapon()) ||
+            (Hitman()->IsAiming() && BuiltinModOption("openblood.reprisal_aim", "shoulder"))) {
+            // Move in before the normal wall collision check. Slide the focal
+            // point towards the same shoulder, keeping the aim direction.
+            CalcCameraMatFromPosPos(mCam, p0, p1);
+            const float *right = &mCam[6];
+            V3 offset, shoulder;
+            for (int i = 0; i < 3; ++i)
+                offset[i] = right[i] * 33.0f;
+            // Lower the focal point to frame the head just above the reticle.
+            offset[1] -= 14.0f;
+            vadd(shoulder, p1, offset);
+            if (m_CamColi.CheckColi(p1, shoulder))
+                vsetlen(offset, m_CamColi.GetColiLength());
+            for (int i = 0; i < 3; ++i) {
+                p0[i] = p1[i] + (p0[i] - p1[i]) * 0.54f + offset[i];
+                p1[i] += offset[i];
+            }
+        }
+        if (m_CamColi.CheckColi(p1, p0)) {
+            V3 v0;
+            vsub(v0, p0, p1);
+            vsetlen(v0, m_CamColi.GetColiLength());
+            vadd(p0, p1, v0);
+        }
+        vcopy(vCam, p0);
+        CalcCameraMatFromPosPos(mCam, p0, p1);
+    }
 }

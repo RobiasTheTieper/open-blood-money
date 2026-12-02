@@ -516,6 +516,95 @@ static void RecordProjected(SDrawListSDL *pList, const ZGeomDrawEntry *pEntry, c
     StaticProjectionRecordMesh(pList, pEntry, pOwner, &Mesh, pCamera->m_RootToClip, pViewport, pCamera->m_fFogScale, pCamera->m_fFogAdd);
 }
 
+// Project the mark onto the current skinned triangles. The impact is stored in
+// bind pose and follows the struck bone through animation and ragdoll motion.
+static void DrawBoneMarks(SDrawListSDL *list, const SBoneDrawSDL &draw, uint32 firstVertex,
+    ZLNKOBJ *actor, const ZDecalMarkControllerBase &decals)
+{
+    if (!actor->GetBoneModifier())
+        return;
+    const auto *mark = decals.BoneDecals(actor->GetBoneModifier()->DecalLookup());
+    const SPrimDecodeSubMesh &mesh = draw.pMesh->SubMesh;
+    for (; mark; mark = mark->m_pNextSameLookup) {
+        if (mark->m_pLnkObj != actor || mark->ownerRef != actor->GetRef())
+            continue;
+        const int index = actor->GetBoneNrFromId(mark->m_lBoneId);
+        if (index < 0 || static_cast<uint32>(index) >= draw.lNrBones)
+            continue;
+        const auto *source = static_cast<const SPrimStripsPS2 *>(ResolvePrim(mark->m_lSourcePrim));
+        if (!source || (source->lType != PRIMTYPE_BONE_STRIPS && source->lType != PRIMTYPE_STRIPS))
+            continue;
+        const float *bone = draw.pBones + index * BONE_MATRIX_FLOATS;
+        SDecalWorkIn setup = {};
+        setup.fRadiusX = setup.fRadiusY = mark->m_fRadius;
+        vmmul(setup.vColiPoint, mark->m_vPosition, bone);
+        vadd(setup.vColiPoint, bone + 9);
+        vmmul(setup.vColiVect, mark->m_vDirection, bone);
+        vnorm(setup.vShootDir, setup.vColiVect);
+        setup.vGlobalUp[1] = 1;
+        ZDecalMark projection = {};
+        projection.m_fRotation = mark->m_fRandomAngle;
+        SDecalWorkOut output = {};
+        float positions[32 * 9], uv[32 * 6], normals[32 * 9];
+        output.pTriangleVertices = positions;
+        output.pTriangleUVCds = uv;
+        output.pTriangleNormals = normals;
+        const uint16 *indices = draw.pMesh->pIndices;
+        const SDrawVertexSDL *vertices = list->pVertices + firstVertex;
+        for (uint32 i = 0; i + 2 < mesh.lNrIndices && output.lNrTrisInMark < 32; i += 3) {
+            const float *a = vertices[indices[i]].Position;
+            const float *b = vertices[indices[i + 1]].Position;
+            const float *c = vertices[indices[i + 2]].Position;
+            bool nearby = true;
+            for (int axis = 0; axis < 3; ++axis) {
+                float low = SDL_min(a[axis], SDL_min(b[axis], c[axis])) - mark->m_fRadius;
+                float high = SDL_max(a[axis], SDL_max(b[axis], c[axis])) + mark->m_fRadius;
+                if (setup.vColiPoint[axis] < low || setup.vColiPoint[axis] > high) {
+                    nearby = false;
+                    break;
+                }
+            }
+            if (nearby) {
+                vcopy(output.FaceVerts, a);
+                vcopy(output.FaceVerts + 3, c);
+                vcopy(output.FaceVerts + 6, b);
+                AddSingleDecal(&projection, &setup, &output);
+            }
+        }
+        if (!output.lNrTrisInMark)
+            continue;
+        bool linear = true;
+        ZTextureBase *texture = g_pRenderDll->GetTexture(source->lTextureId);
+        SDL_GPUTexture *gpuTexture = texture ? TextureForDraw(list, texture, &linear) : 0;
+        if (!gpuTexture)
+            continue;
+        SGsStateSDL gs;
+        GsCalcMaterialState(&gs, BoneRoomFogColor(), source->lDrawMode, source->lType, source->lTextureId, source->lAlphaCutoff, true);
+        SDrawStateSDL state;
+        SFragmentUniformsSDL fragment = {};
+        uint32 fixAlpha;
+        GsToDrawState(&gs, &state, &fragment, &fixAlpha);
+        state.bDepthWrite = false;
+        state.lDepthTest = DRAW_DEPTH_GEQUAL;
+        state.lCull = DRAW_CULL_NONE;
+        SDrawUniformsSDL vertex;
+        DrawUniformsDefault(&vertex);
+        SDL_memcpy(vertex.ObjectToClip, draw.Vertex.ObjectToClip, sizeof(vertex.ObjectToClip));
+        SDL_memcpy(vertex.FogDepth, draw.Vertex.FogDepth, 2 * sizeof(float));
+        uint32 count = output.lNrTrisInMark * 3;
+        SDrawVertexSDL *out = DrawListAddVertices(list, &state, gpuTexture, DrawSampler(linear, true, true),
+            DrawListAddUniforms(list, &vertex, &fragment), fixAlpha, count);
+        if (!out)
+            return;
+        for (uint32 i = 0; i < count; ++i) {
+            vaddscalar(out[i].Position, positions + i * 3, normals + i * 3, 0.05f);
+            out[i].Position[3] = 1;
+            v2copy(out[i].UV, uv + i * 2);
+            SDL_memset(out[i].Color, 0x80, sizeof(out[i].Color));
+        }
+    }
+}
+
 void ZOldViewSDL::DrawBoneStrips(const ZSortEntry *pEntry)
 {
     ZPrimInstViewEntry *pPrimInst = pEntry->m_pPrimInstViewEntry;
@@ -573,14 +662,17 @@ void ZOldViewSDL::DrawBoneStrips(const ZSortEntry *pEntry)
         uint32 aViewport[4];
         CameraViewport(pCamera, aViewport);
         ZGeomDrawEntry *pOwner = pGeomDraw->Owner() ? pGeomDraw->Owner() : pGeomDraw;
-        ShadowMapRecordMesh(pList, pOwner, ObjectToRoot, pCall->lFirstIndex, pCall->lCount, pCall->lFirstVertex, pCamera->m_RootToClip,
-            pCamera->m_CameraToRoot.p0, aViewport);
+        ShadowMapRecordMesh(pList, pOwner, ObjectToRoot, pCall->lFirstIndex, pCall->lCount, pCall->lFirstVertex, Draw.pMesh->SubMesh.lNrVertices,
+            pCamera->m_RootToClip, pCamera->m_CameraToRoot.p0, aViewport);
         // Instinct mode's highlights draw it again too (highlightsdl.cpp).
         HighlightRecordMesh(pList, pOwner->m_pBaseGeom, Draw.Vertex.ObjectToClip, pCall->lFirstIndex, pCall->lCount, pCall->lFirstVertex,
             pCamera->m_RootToClip);
         // So do the projected static shadows, with the normals.
         if (bProjected && lNormals != BONE_NO_NORMALS)
             RecordProjected(pList, pGeomDraw, pOwnerEntry, &Draw, ObjectToRoot, pCall, lNormals, true, pCamera, aViewport);
+        ZBaseGeom *base = pGeomDraw->m_pBaseGeom;
+        if (base && (base->m_lControl & ZDecalMarkControllerBase::BoneDecalControl) && IsGeomType<ZLNKOBJ>(base))
+            DrawBoneMarks(pList, Draw, pCall->lFirstVertex, static_cast<ZLNKOBJ *>(base->m_pExtraGeom), m_pDrawBase->m_GeometryDecal);
     }
 }
 

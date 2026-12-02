@@ -15,6 +15,9 @@ struct SDebugFrameStats {
     float fMainLoopMs;   // ZEngineDataBase::MainLoop
     float fRenderMs;     // ZRenderSDL::Present, the draw list submission
     float fWaitMs;       // ZRenderSDL::WaitForNextFrame
+    float fSwapchainMs;  // part of fRenderMs waiting for a drawable (display refresh or GPU)
+    float fBetweenMs;    // the end of the previous Flip to the start of this one: the frame's update
+    float fOverlayMs;    // DebugUiBeginFrame in Flip: the debug overlay and the mods' HUD drawing
     uint32 lDrawCalls;
     uint32 lVertices;
     uint32 lIndices;
@@ -32,6 +35,9 @@ void DebugStatsBeginGameFrame(uint32 lDrawCalls, uint32 lVertices, uint32 lIndic
 void DebugStatsAddMainLoop(float fMs);
 void DebugStatsAddRender(float fMs);
 void DebugStatsAddWait(float fMs);
+void DebugStatsAddSwapchainWait(float fMs);
+void DebugStatsEndFlip();
+void DebugStatsAddOverlay(float fMs);
 
 const SDebugFrameStats &DebugStatsAt(uint32 lAge);
 uint32 DebugStatsCount();

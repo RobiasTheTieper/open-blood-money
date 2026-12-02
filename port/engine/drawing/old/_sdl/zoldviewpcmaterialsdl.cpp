@@ -14,6 +14,7 @@
 // SDrawPcMaterialVertexSDL with the decoded tangent frame. Everything that
 // depends on the eye is done on the GPU.
 
+#include "engine/drawing/old/_sdl/highlightsdl.h"
 #include "engine/drawing/old/_sdl/zoldviewsdl.h"
 #include "engine/drawing/old/_sdl/pcmaterialsdl.h"
 #include "engine/drawing/old/_sdl/drawtracesdl.h"
@@ -104,18 +105,27 @@ static const float PCMAT_BONES_REFLECTION_SCALE = 1.0f;
 struct SPcMatPrimSDL {
     const SPrims *pPrim;
     bool bReady;
+    // The prim's strips were rewritten (cloth, MeshChanged): decode them
+    // again at the next draw.
+    bool bStale;
+    // Counts the decodes; an instance lit from an older one is lit again.
+    uint32 lVersion;
+    uint32 lLastDrawFrame;
     SPrimDecodeVertex *pVertices;
     SPrimDecodeSubMesh *pSubMeshes;
     uint32 lNrSubMeshes;
     uint32 lNrVertices;
     SDL_GPUBuffer *pIndexBuffer;
+    uint32 lIndexBytes;
 };
 
 struct SPcMatInstanceSDL {
     const ZPrimInstDrawEntry *pInstance;
     const SPrims *pPrim;
     uint32 lHash;
+    uint32 lPrimVersion;
     SDL_GPUBuffer *pVertexBuffer;
+    uint32 lVertexBytes;
 };
 
 struct SPcMatCubeSDL {
@@ -249,6 +259,9 @@ static void GrowPrims()
     s_lPrimCapacity = lCapacity;
 }
 
+// Decodes pOut's prim, again when it is stale: the index buffer is updated in
+// place, or replaced when a draw of this frame already reads it
+// (MeshUploadData).
 static bool DecodePrim(SDrawListSDL *pList, SPcMatPrimSDL *pOut)
 {
     const SPrimStripsPS2 *pStrips = reinterpret_cast<const SPrimStripsPS2 *>(pOut->pPrim);
@@ -264,20 +277,22 @@ static bool DecodePrim(SDrawListSDL *pList, SPcMatPrimSDL *pOut)
     Decoded.Capacity = Sizes;
     bool bDecoded = PrimDecodeStrips(pStrips, 0, &Decoded);
     SDL_free(Decoded.pKeyVertices);
-    SDL_GPUBuffer *pIndexBuffer = 0;
     if (bDecoded)
-        bDecoded = MeshQueueUpload(pList, SDL_GPU_BUFFERUSAGE_INDEX, Decoded.pIndices, Decoded.Used.lNrIndices * sizeof(uint16), &pIndexBuffer);
+        bDecoded = MeshUploadData(pList, SDL_GPU_BUFFERUSAGE_INDEX, Decoded.pIndices, Decoded.Used.lNrIndices * sizeof(uint16), &pOut->pIndexBuffer,
+            &pOut->lIndexBytes, pOut->lLastDrawFrame == pList->pGpu->lFrame);
     SDL_free(Decoded.pIndices);
     if (!bDecoded) {
         SDL_free(Decoded.pSubMeshes);
         SDL_free(Decoded.pVertices);
         return false;
     }
+    SDL_free(pOut->pVertices);
+    SDL_free(pOut->pSubMeshes);
     pOut->pVertices = Decoded.pVertices;
     pOut->pSubMeshes = Decoded.pSubMeshes;
     pOut->lNrSubMeshes = Decoded.Used.lNrSubMeshes;
     pOut->lNrVertices = Decoded.Used.lNrVertices;
-    pOut->pIndexBuffer = pIndexBuffer;
+    pOut->lVersion++;
     return true;
 }
 
@@ -290,8 +305,24 @@ static const SPcMatPrimSDL *PrimForDraw(SDrawListSDL *pList, const SPrims *pPrim
         pSlot->pPrim = pPrim;
         s_lPrimCount++;
         pSlot->bReady = DecodePrim(pList, pSlot);
+    } else if (pSlot->bStale) {
+        // A failed decode keeps the strips the prim had.
+        pSlot->bReady = DecodePrim(pList, pSlot) || pSlot->bReady;
     }
-    return pSlot->bReady ? pSlot : 0;
+    pSlot->bStale = false;
+    if (!pSlot->bReady)
+        return 0;
+    pSlot->lLastDrawFrame = pList->pGpu->lFrame;
+    return pSlot;
+}
+
+void PcMaterialMeshChanged(const SPrims *pPrim)
+{
+    if (!pPrim || !s_lPrimCapacity)
+        return;
+    SPcMatPrimSDL *pSlot = PrimSlot(s_pPrims, s_lPrimCapacity, pPrim);
+    if (pSlot->pPrim)
+        pSlot->bStale = true;
 }
 
 // ---------------------------------------------------------------------------
@@ -340,6 +371,29 @@ static void Normalize3(float *v)
     }
 }
 
+// Cloth rewrites a prim's positions and normals but not the dot3 record's
+// tangents and binormals, which stay those of the pose it was converted in:
+// the tangent is made perpendicular to the new normal and the binormal
+// rebuilt from both with its old handedness, so the normal map follows the
+// cloth.
+static void FollowNormal(const float *pNormal, float *pTangent, float *pBinormal)
+{
+    float Tangent[3];
+    const float fAlong = Dot3f(pTangent, pNormal);
+    for (uint32 c = 0; c != 3; c++)
+        Tangent[c] = pTangent[c] - pNormal[c] * fAlong;
+    if (Dot3f(Tangent, Tangent) < 1e-8f)
+        return;
+    Normalize3(Tangent);
+    const float Cross[3] = { pNormal[1] * Tangent[2] - pNormal[2] * Tangent[1], pNormal[2] * Tangent[0] - pNormal[0] * Tangent[2],
+        pNormal[0] * Tangent[1] - pNormal[1] * Tangent[0] };
+    const float fHand = Dot3f(Cross, pBinormal) < 0.0f ? -1.0f : 1.0f;
+    for (uint32 c = 0; c != 3; c++) {
+        pTangent[c] = Tangent[c];
+        pBinormal[c] = Cross[c] * fHand;
+    }
+}
+
 static uint8 LightByte(float fValue)
 {
     float fByte = fValue + 0.5f;
@@ -368,7 +422,7 @@ static SDL_GPUBuffer *InstanceBuffer(SDrawListSDL *pList, const ZPrimInstDrawEnt
     }
     uint32 lHash = HashBytes(2166136261u, pSet, sizeof(*pSet));
     lHash = HashBytes(lHash, pObjectToRoot, sizeof(*pObjectToRoot));
-    if (pSlot->pPrim == pPrim->pPrim && pSlot->lHash == lHash && pSlot->pVertexBuffer)
+    if (pSlot->pPrim == pPrim->pPrim && pSlot->lHash == lHash && pSlot->lPrimVersion == pPrim->lVersion && pSlot->pVertexBuffer)
         return pSlot->pVertexBuffer;
     // OPENBLOOD_TRACE_PCMATERIAL=2: each instance as it is first lit.
     if (TraceInstances() && pSlot->pPrim != pPrim->pPrim)
@@ -395,6 +449,9 @@ static SDL_GPUBuffer *InstanceBuffer(SDrawListSDL *pList, const ZPrimInstDrawEnt
         }
         pOut->Position[3] = 1.0f;
         Normalize3(pOut->Normal);
+        // Decoded again after a change: the cloth moved it.
+        if (pPrim->lVersion > 1)
+            FollowNormal(pOut->Normal, pOut->Tangent, pOut->Binormal);
         pOut->UV[0] = pIn->vUV[0];
         pOut->UV[1] = pIn->vUV[1];
         SDL_memcpy(pOut->Color, pIn->aColor, 4);
@@ -417,9 +474,11 @@ static SDL_GPUBuffer *InstanceBuffer(SDrawListSDL *pList, const ZPrimInstDrawEnt
         pOut->LightColor[3] = 0xff;
     }
     const uint32 lBytes = pPrim->lNrVertices * sizeof(SDrawPcMaterialVertexSDL);
-    if (pSlot->pPrim == pPrim->pPrim && pSlot->pVertexBuffer) {
+    // A prim decoded again may have more vertices than the buffer holds.
+    if (pSlot->pPrim == pPrim->pPrim && pSlot->pVertexBuffer && lBytes <= pSlot->lVertexBytes) {
         if (MeshQueueUpdate(pList, pSlot->pVertexBuffer, pVertices, lBytes, true)) {
             pSlot->lHash = lHash;
+            pSlot->lPrimVersion = pPrim->lVersion;
             s_lFrameRebuilds++;
         }
     } else {
@@ -428,8 +487,10 @@ static SDL_GPUBuffer *InstanceBuffer(SDrawListSDL *pList, const ZPrimInstDrawEnt
             if (pSlot->pVertexBuffer)
                 SDL_ReleaseGPUBuffer(pList->pGpu->pDevice, pSlot->pVertexBuffer);
             pSlot->pVertexBuffer = pBuffer;
+            pSlot->lVertexBytes = lBytes;
             pSlot->pPrim = pPrim->pPrim;
             pSlot->lHash = lHash;
+            pSlot->lPrimVersion = pPrim->lVersion;
             s_lFrameRebuilds++;
         }
     }
@@ -936,6 +997,9 @@ static bool DrawPcMaterialEntry(ZOldViewSDL *pView, const ZSortEntry *pEntry, ui
         if (!DrawListAddMesh(pList, &State, pDiffuse, lDiffuseSampler, lUniforms, lFixAlpha, pVertexBuffer, pMesh->pIndexBuffer, true,
                 pSubMesh->lFirstIndex, pSubMesh->lNrIndices, pSubMesh->lFirstVertex))
             break;
+        if (lMode == PCMAT_DRAW_NORMAL && !pGeomViewEntry->IsLocal())
+            HighlightRecordMesh(pList, pGeomDraw->m_pBaseGeom, Vertex.ObjectToClip, pSubMesh->lFirstIndex, pSubMesh->lNrIndices,
+                pSubMesh->lFirstVertex, pCamera->m_RootToClip, pVertexBuffer, pMesh->pIndexBuffer, true);
         DrawListSetExtraTextures(pList, PCMAT_EXTRA_TEXTURES, apExtra, alSamplers);
         if (bProjected) {
             uint32 aViewport[4];

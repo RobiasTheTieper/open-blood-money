@@ -31,6 +31,7 @@
 #include "engine/system/sysinterface.h"
 #include "openblood/crt.h"
 #include "engine/system/_sdl/settingssdl.h"
+#include "hitman3/hitman3/_sdl/reprisaloptionssdl.h"
 
 // The copied game code below switches on enums without every value, as the game does.
 #pragma GCC diagnostic ignored "-Wswitch"
@@ -228,12 +229,15 @@ int32 ZHM3CameraEventCameraClass::PushEvent(ZGEOM *pGeom, eEventCameraType eType
         bM00 = strcmp(pCurrentLevel, "M00") == 0;
     }
     ZFightController *pFightController = static_cast<ZFightController *>(ZEventBuffer::Instance().ConvEventRefToPtr(GetHM3GameData()->GetFightController()));
+    // Port: PIP CAM off (openblood.reprisal_graphics) acts as the Graphics
+    // menu's Pip Cam off: the HUD only shows the exclamation mark.
+    const bool bEnabled = m_bEnabled && ReprisalGraphicsOption("pip_cam");
     if (bM00) {
-        if ((pFightController && 0.0f < pFightController->GetAttackerStrength(GetHM3GameData()->GetHitmanRef())) || g_lDisableEventCamera || !m_bEnabled || bHasHumanshieldTarget) {
+        if ((pFightController && 0.0f < pFightController->GetAttackerStrength(GetHM3GameData()->GetHitmanRef())) || g_lDisableEventCamera || !bEnabled || bHasHumanshieldTarget) {
             return 0;
         }
     } else {
-        if ((pFightController && 0.0f < pFightController->GetAttackerStrength(GetHM3GameData()->GetHitmanRef())) || g_lDisableEventCamera || !m_bEnabled || fFPS < 25.0f || bHasHumanshieldTarget) {
+        if ((pFightController && 0.0f < pFightController->GetAttackerStrength(GetHM3GameData()->GetHitmanRef())) || g_lDisableEventCamera || !bEnabled || fFPS < 25.0f || bHasHumanshieldTarget) {
             GetHM3GameData()->GetOSD()->PIPTriedToStartUp(eType);
             return 0;
         }

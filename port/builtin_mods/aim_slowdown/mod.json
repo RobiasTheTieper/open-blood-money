@@ -1,17 +1,34 @@
 {
   "schema_version": 1,
   "id": "openblood.aim_slowdown",
-  "name": "Slow aim over targets",
+  "name": "Custom aim assist",
   "version": "1.0.0",
   "author": "Open Blood Money",
-  "description": "Hitman: Blood Money - Reprisal's Standard aim: the look input slows while the crosshair is over a person.",
+  "description": "Choose crosshair slowdown, auto aim or unassisted aiming.",
   "category": "gameplay",
   "toggle": "enabled",
   "settings": [
     {
-      "key": "enabled", "label": "SLOW AIM OVER TARGETS", "type": "bool", "default": false,
-      "help": "The crosshair slows while it is over a person.",
+      "key": "enabled",
+      "label": "CUSTOM AIM ASSIST",
+      "type": "bool",
+      "default": false,
+      "help": "Choose how aiming assistance works.",
       "tab": "controls"
+    },
+    {
+      "key": "mode",
+      "label": "AIM ASSIST MODE",
+      "type": "choice",
+      "choices": [
+        "Slowdown",
+        "Auto aim",
+        "None"
+      ],
+      "default": "Slowdown",
+      "tab": "controls",
+      "requires": "enabled",
+      "help": "Slow over people, use the original auto-aim, or turn off assistance."
     }
   ]
 }

@@ -4,6 +4,7 @@
 #include "openblood/engine_types.h"
 #include "engine/system/_sdl/sysinputsdl.h"
 #include <SDL3/SDL.h>
+#include "engine/system/_sdl/touchcontrolssdl.h"
 
 // The port's unified configuration: game source, display, graphics, controls,
 // launcher state, and mod configuration (enabled mods, load order, gamemode,
@@ -98,6 +99,26 @@ enum ETouchControlsSDL {
     TOUCH_CONTROLS_OFF = 2,
     TOUCH_CONTROLS_COUNT = 3
 };
+
+// A named touch layout (controls.touch_presets). Arrays are indexed by
+// ETouchButtonIdSDL up to TOUCH_BTN_PAUSE.
+enum {
+    TOUCH_PRESET_MAX = 8,
+    TOUCH_PRESET_NAME_MAX = 32
+};
+
+struct STouchPresetSDL {
+    char szName[TOUCH_PRESET_NAME_MAX];
+    bool hidden[TOUCH_BTN_PAUSE + 1];
+    float offset[TOUCH_BTN_PAUSE + 1][2];
+    float scale[TOUCH_BTN_PAUSE + 1];
+    float opacity[TOUCH_BTN_PAUSE + 1];
+};
+
+constexpr float TOUCH_BUTTON_SCALE_MIN = 0.5f;
+constexpr float TOUCH_BUTTON_SCALE_MAX = 2.0f;
+constexpr float TOUCH_BUTTON_OPACITY_MIN = 0.1f;
+constexpr float TOUCH_BUTTON_OPACITY_MAX = 1.0f;
 
 enum {
     AMBIENT_OCCLUSION_MAX = 100,
@@ -204,6 +225,7 @@ struct SSettingsSDL {
     // Distance scale for character and crowd detail, 1 as on the PS2.
     int32 lCharacterDetail;
     bool bSkipIntros;
+    bool bHighResolutionMovies;
     // Version: every field from here to bPcShading, and bSelfShadows.
     // The PC version's finer ragdoll, rigid-body and cloth simulation
     // (pc_physics; docs/guide/enhancements.md).
@@ -294,6 +316,20 @@ struct SSettingsSDL {
     bool bTouchFloatingStick;
     bool bTouchHaptics;
     bool bTouchLeftFire;
+    bool bTouchLeftHanded;
+    bool bTouchStickLook;
+    // The active preset's gameplay layout, indexed by ETouchButtonIdSDL up to
+    // TOUCH_BTN_PAUSE. Scale and opacity multiply each button's size and alpha
+    // in the Reprisal layout (1 = default).
+    bool touchHidden[TOUCH_BTN_PAUSE + 1];
+    float touchOffset[TOUCH_BTN_PAUSE + 1][2];
+    float touchButtonScale[TOUCH_BTN_PAUSE + 1];
+    float touchButtonOpacity[TOUCH_BTN_PAUSE + 1];
+    // Named layouts. Preset 0 is the built-in "Default". The entry at
+    // lTouchPreset is stale while it is active: the fields above hold it.
+    STouchPresetSDL touchPresets[TOUCH_PRESET_MAX];
+    int32 lTouchPresetCount;
+    int32 lTouchPreset;
     // The launcher's mission page: the mission and difficulty chosen last,
     // and the saved loadouts with the one in use.
     int32 lLastMission;
@@ -317,6 +353,15 @@ bool SettingsDetectPcInstall();
 // when szPcInstallPath is empty.
 bool SettingsDetectPcInstallInDir(const char *pszDir);
 void SettingsDefaultControls(SSettingsSDL *pSettings);
+// Touch layout presets. Selecting stores the active layout in its preset
+// and loads lIndex (clamped). Adding copies the active layout into a new
+// "Custom N" preset and selects it; it returns false when TOUCH_PRESET_MAX
+// presets exist. Deleting removes the active preset and selects the one
+// before it; the built-in Default preset is reset to the default layout
+// instead.
+void SettingsSelectTouchPreset(SSettingsSDL *pSettings, int32 lIndex);
+bool SettingsAddTouchPreset(SSettingsSDL *pSettings);
+void SettingsDeleteTouchPreset(SSettingsSDL *pSettings);
 bool SettingsLoad();
 // Resets all settings (including cached mod config and overrides) to defaults
 // without reading obm.config.json from disk.

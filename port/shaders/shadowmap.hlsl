@@ -120,15 +120,52 @@ float ShadowTap(float2 UV, float Depth)
     return 0.0;
 }
 
+// The root position of the scene at a pixel's centre (reversed depth: the
+// clear value 0 is the far plane).
+float3 RootAt(int2 Pixel, float D)
+{
+    float2 Centre = float2(Pixel) + 0.5;
+    float2 Ndc = float2(Centre.x * Target.z * 2.0 - 1.0, 1.0 - Centre.y * Target.w * 2.0);
+    float4 Root = mul(float4(Ndc, D, 1.0), ClipToRoot);
+    return Root.xyz / Root.w;
+}
+
+// The step to the neighbour at Offset, or a very long one when it is the far
+// plane or off the target, so that the other side is taken.
+float3 NeighbourStep(int2 Pixel, int2 Offset, float3 Position)
+{
+    int2 Other = clamp(Pixel + Offset, int2(0, 0), int2(Target.xy) - 1);
+    float D = SceneDepth.Load(int3(Other, 0)).r;
+    if (D <= FAR_DEPTH || all(Other == Pixel))
+        return float3(1e6, 1e6, 1e6);
+    return (RootAt(Other, D) - Position) * float(Offset.x + Offset.y);
+}
+
+// The surface normal from the depth. The neighbour on each axis nearer to
+// the pixel gives the slope, so a pixel beside a depth jump (a character's
+// outline, a kerb, a stair edge) keeps its own surface's normal; ddx and ddy
+// take the other pixel of the 2 x 2 quad, which may lie on the far side of
+// the jump, and the garbage normal faded the shadow off every other pixel
+// there (a dashed bright line along the edges inside a character shadow).
+float3 SurfaceNormal(int2 Pixel, float3 Position)
+{
+    float3 Right = NeighbourStep(Pixel, int2(1, 0), Position);
+    float3 Left = NeighbourStep(Pixel, int2(-1, 0), Position);
+    float3 Down = NeighbourStep(Pixel, int2(0, 1), Position);
+    float3 Up = NeighbourStep(Pixel, int2(0, -1), Position);
+    float3 X = dot(Right, Right) < dot(Left, Left) ? Right : Left;
+    float3 Y = dot(Down, Down) < dot(Up, Up) ? Down : Up;
+    float3 Cross = cross(X, Y);
+    return Cross * rsqrt(max(dot(Cross, Cross), 1e-12));
+}
+
 float4 PSMask(FullOutput Input) : SV_Target0
 {
     int2 Pixel = int2(Input.Position.xy);
     float D = SceneDepth.Load(int3(Pixel, 0)).r;
     if (D <= FAR_DEPTH)
         return float4(0.0, 0.0, 0.0, 0.0);
-    float2 Ndc = float2(Input.Position.x * Target.z * 2.0 - 1.0, 1.0 - Input.Position.y * Target.w * 2.0);
-    float4 Root = mul(float4(Ndc, D, 1.0), ClipToRoot);
-    float3 Position = Root.xyz / Root.w;
+    float3 Position = RootAt(Pixel, D);
     float4 Projected = mul(float4(Position, 1.0), RootToLight);
     if (Projected.w <= 1.0)
         return float4(0.0, 0.0, 0.0, 0.0);
@@ -160,8 +197,7 @@ float4 PSMask(FullOutput Input) : SV_Target0
         return float4(0.0, 0.0, 0.0, 0.0);
     // Surfaces facing away from the light are dark already (the PC version's
     // clamp(8 N.L) fade); the normal comes from the depth.
-    float3 Cross = cross(ddx(Position), ddy(Position));
-    float3 Normal = Cross * rsqrt(max(dot(Cross, Cross), 1e-12));
+    float3 Normal = SurfaceNormal(Pixel, Position);
     if (dot(Normal, Camera.xyz - Position) < 0.0)
         Normal = -Normal;
     float3 LightDelta = Light.xyz - Position;

@@ -207,7 +207,8 @@ bool ZOSD::DrawBufferViewUpdate(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraS
                 DrawCompass(pDrawBuffer, pCameraSpace);
                 HudSide.Left();
             }
-            if (m_bDrawContainerMenu) {
+            // Port: a HUD mod that hides the action prompts draws this list too.
+            if (m_bDrawContainerMenu && !PortModHudElementHidden(MOD_HUD_ACTIONS)) {
                 m_pContainerMenu->Draw(pDrawBuffer, pCameraSpace, mReset, m_pContainerMenuPos);
             }
             HudSide.Centre();
@@ -247,6 +248,9 @@ bool ZOSD::DrawBufferViewUpdate(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraS
                 HudSide.Left();
             switch (m_eActiveOSDElement) {
             case OSDELEM_ACTIONDISPLAY:
+                // Port: not when a HUD mod draws the prompts itself.
+                if (PortModHudElementHidden(MOD_HUD_ACTIONS))
+                    break;
                 m_pPickupMenu->Draw(pDrawBuffer, pCameraSpace, mReset, m_pPickupMenuPos);
                 m_pActionMenu->Draw(pDrawBuffer, pCameraSpace, mReset, m_pActionMenuPos);
                 m_pDropDisplay->Draw(pDrawBuffer, pCameraSpace, mReset, m_pDropDisplayPos);
