@@ -62,6 +62,21 @@ static int32 ModernFindEntry(ZActionMenuBase *pMenu, const int32 *plTypes, uint3
     return -1;
 }
 
+// The first entry of the list that is none of the given types (nor the list's
+// cancel entry), or -1.
+static int32 ModernFindOtherEntry(ZActionMenuBase *pMenu, const int32 *plTypes, uint32 lTypes)
+{
+    for (uint32 i = 0; pMenu && i < pMenu->m_ActionEntrys.Count(); i++) {
+        const int32 lType = static_cast<int32>(pMenu->m_ActionEntrys[i].m_eActionType);
+        bool bOther = lType != ZHM3ActionControl::eCancel;
+        for (uint32 t = 0; bOther && t < lTypes; t++)
+            bOther = lType != plTypes[t];
+        if (bOther)
+            return static_cast<int32>(i);
+    }
+    return -1;
+}
+
 // Takes the entry out of its list as ZActionMenu::ActionFast and
 // ZPickupMenu::PickupFast take the first.
 static ZActionMenuBase::sActionEntry ModernTakeEntry(ZActionMenuBase *pMenu, int32 lIndex)
@@ -160,6 +175,29 @@ static bool ModernGameplayRequests(uint32 lRequests, ZOSD *pOSD, sUIState &UISta
         { INPUT_MODERN_PLACE, s_alPlace, sizeof(s_alPlace) / sizeof(s_alPlace[0]) },
     };
     ZActionMenu *pActions = pOSD->GetActionMenu();
+    if (lRequests & INPUT_MODERN_INTERACT) {
+        // A: what its prompt shows, never what B, X or Y do (the drag a body's
+        // list puts first, before the weapon lying beside it).
+        static const int32 s_alNotA[] = { ZHM3ActionControl::eDragBody, ZHM3ActionControl::eStrangle, ZHM3ActionControl::ePushPerson,
+            ZHM3ActionControl::eHumanShield, ZHM3ActionControl::eHumanShieldRelease, ZHM3ActionControl::ePlaceItem,
+            ZHM3ActionControl::eRetrieveItem, ZHM3ActionControl::ePlace, ZHM3ActionControl::eRetrieve, ZHM3ActionControl::eChangeClothes };
+        const uint32 lNotA = sizeof(s_alNotA) / sizeof(s_alNotA[0]);
+        const int32 lAction = ModernFindOtherEntry(pActions, s_alNotA, lNotA);
+        if (lAction >= 0) {
+            fContMenuCloseTime = 0.0f;
+            ModernRunAction(pOSD, ModernTakeEntry(pActions, lAction), UIState, fContMenuOpenTime);
+            return true;
+        }
+        ZPickupMenu *pPickups = pOSD->GetPickupMenu();
+        const int32 lPickup = ModernFindOtherEntry(pPickups, s_alNotA, lNotA);
+        if (lPickup >= 0) {
+            ZActionMenuBase::sActionEntry Entry = ModernTakeEntry(pPickups, lPickup);
+            pPickups->ClearLastRetrieved();
+            if (Entry.pAction)
+                pHitman->OperateObject(Entry.pAction);
+            return true;
+        }
+    }
     for (uint32 i = 0; i < sizeof(s_aEntries) / sizeof(s_aEntries[0]); i++) {
         if (!(lRequests & s_aEntries[i].lRequest))
             continue;
@@ -380,6 +418,15 @@ void ZGui::ClassFrameUpdate()
         // Port: the modern controller layout's held and tapped buttons.
         const uint32 lModern = ammoInventory ? 0 : InputModernTakeRequests();
         if (lModern && ModernGameplayRequests(lModern, pOSD, m_sUIState, m_fContMenuOpenTime, m_fContMenuCloseTime)) {
+            return;
+        }
+        // The D-pad's inventory opens at once, as InventoryMenuOpen below opens it
+        // once square has been held for 0.2 s; the layout holds square while it is
+        // open, and lets go of it to take the chosen item.
+        if ((lModern & INPUT_MODERN_INVENTORY) && !m_bInventoryDisabled && !GetHM3GameData()->GetHitman()->IsDoingLinkActions() &&
+            HasOtherThanAmmo()) {
+            MenuOpened(true, eHM3InventoryMenu);
+            GetHM3GameData()->GetMenuElements()->GetXMLGUISystem()->ActivateMenu("InventoryMenu", true);
             return;
         }
         if (Holster() && !m_bInventoryDisabled) {

@@ -334,10 +334,9 @@ inline void SModernPadSDL::Press(int32 lButton, const SModernPadContextSDL &Cont
             else
                 Pulse(PAD_SQUARE, lNowMs, PULSE_MS);
             Button.bDone = true;
-        } else {
-            // Interact, else pick up; held, the list opens for a choice as before.
-            Button.lTarget = Context.bHasAction || !Context.bHasPickup ? PAD_CROSS : PAD_CIRCLE;
         }
+        // Otherwise A waits: tapped it interacts or picks up (Release), held the
+        // list opens for a choice (Hold).
         break;
     case PAD_CIRCLE:
         if (Context.bInventoryOpen) {
@@ -376,9 +375,14 @@ inline void SModernPadSDL::Press(int32 lButton, const SModernPadContextSDL &Cont
         break;
     case PAD_LEFT:
     case PAD_RIGHT:
+        // A tap opens the inventory at once (INPUT_MODERN_INVENTORY). Square,
+        // held meanwhile, opens it as the plain layout does should the GUI not
+        // take the request (a menu just closed), and never lets go before the
+        // 0.2 s that would make it a holster tap.
         if (eInventory == INVENTORY_IDLE) {
             eInventory = INVENTORY_OPENING;
             lInventoryMs = lNowMs;
+            pOut->lRequests |= INPUT_MODERN_INVENTORY;
         }
         break;
     }
@@ -399,6 +403,13 @@ inline void SModernPadSDL::Hold(int32 lButton, const SModernPadContextSDL &Conte
         // View held: the objectives (Briefing).
         if (lHeld >= VIEW_HOLD_MS && Context.bGameplay) {
             Pulse(PAD_SELECT, lNowMs, PULSE_MS);
+            Button.bDone = true;
+        }
+        return;
+    case PAD_CROSS:
+        // A held: the action list, or the pickup list, opens for a choice.
+        if (lHeld >= HOLD_MS) {
+            Button.lTarget = Context.bHasAction || !Context.bHasPickup ? PAD_CROSS : PAD_CIRCLE;
             Button.bDone = true;
         }
         return;
@@ -431,6 +442,11 @@ inline void SModernPadSDL::Release(int32 lButton, const SModernPadContextSDL &Co
     if (aButtons[lButton].bDone)
         return;
     switch (lButton) {
+    case PAD_CROSS:
+        // A tapped: interact or pick up, as its prompt says (never a drag).
+        if (Context.bGameplay)
+            pOut->lRequests |= INPUT_MODERN_INTERACT;
+        break;
     case PAD_SELECT:
         // View tapped: the map, opened or closed.
         if (Context.bGameplay || Context.bMapOpen)

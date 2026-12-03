@@ -268,7 +268,7 @@ static void ModernPadContext(SModernPadContextSDL *pContext)
     pContext->bHasMelee = ModernMenuFind(pActions, s_alMelee, SDL_arraysize(s_alMelee)) >= 0;
 }
 
-static void ReadModernGamepad(SDL_Gamepad *pGamepad, bool *pbButtons)
+static void ReadModernGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, const bool *pbScript)
 {
     // Once a game frame, so a pulse lasts through the frame's update; also when the
     // game's clock stands still (loading), so nothing stays held.
@@ -281,13 +281,32 @@ static void ReadModernGamepad(SDL_Gamepad *pGamepad, bool *pbButtons)
         const SSettingsSDL &Bindings = Settings();
         bool abPhysical[PAD_BUTTON_COUNT];
         for (int32 i = 0; i != PAD_BUTTON_COUNT; i++)
-            abPhysical[i] = GamepadBindPressed(pGamepad, Bindings.aGamepad[i]);
+            abPhysical[i] = (pGamepad && GamepadBindPressed(pGamepad, Bindings.aGamepad[i])) || pbScript[i];
         SModernPadContextSDL Context;
         ModernPadContext(&Context);
         // The keyboard and mouse taking over end the pad's crouch.
         if (!g_pSysInterface->m_bUseGameController)
             s_Modern.bCrouch = false;
         s_Modern.Step(abPhysical, Context, lNowMs, &s_ModernOut);
+        // OPENBLOOD_TRACE_MODERN=1 logs each change of what the layout holds, its
+        // requests and the context they were made in.
+        if (SDL_getenv("OPENBLOOD_TRACE_MODERN")) {
+            static uint32 s_lLastIn, s_lLastOut, s_lLastContext;
+            uint32 lIn = 0, lOut = 0;
+            for (int32 i = 0; i != PAD_BUTTON_COUNT; i++) {
+                lIn |= abPhysical[i] ? 1u << i : 0u;
+                lOut |= s_ModernOut.abPad[i] ? 1u << i : 0u;
+            }
+            const uint32 lContext = Context.bGameplay | Context.bInventoryOpen << 1 | Context.bListOpen << 2 | Context.bContainerOpen << 3 |
+                Context.bMapOpen << 4 | Context.bFirearm << 5 | Context.bDragOrShield << 6 | Context.bHasAction << 7 |
+                Context.bHasPickup << 8 | Context.bHasMelee << 9 | Context.bScope << 10;
+            if (lIn != s_lLastIn || lOut != s_lLastOut || lContext != s_lLastContext || s_ModernOut.lRequests)
+                SDL_Log("modern pad: tick %u in %06x out %06x requests %x context %03x focus %d", InputScriptTick(), lIn, lOut,
+                    s_ModernOut.lRequests, lContext, s_ModernOut.bFocus);
+            s_lLastIn = lIn;
+            s_lLastOut = lOut;
+            s_lLastContext = lContext;
+        }
         if (s_ModernOut.lRequests) {
             s_lModernRequests |= s_ModernOut.lRequests;
             s_lModernRequestMs = lNowMs;
@@ -296,9 +315,21 @@ static void ReadModernGamepad(SDL_Gamepad *pGamepad, bool *pbButtons)
         // aiming pose while this timer is recent. Its normal firing, obstruction
         // and reload checks apply.
         ZHitman3 *player = Context.bGameplay ? GetHM3GameData()->GetHitman() : 0;
+        const bool bWasFocus = s_focusHeld;
         s_focusHeld = s_ModernOut.bFocus && (Context.bFirearm || s_focusHeld);
         if (s_focusHeld && Context.bFirearm && player && !player->IsDoingLinkActions() && !player->m_bFireTargetCallBackWait)
             player->UpdateLastAttackTime();
+        // LT let go lowers the gun at once, as in Reprisal, rather than a second
+        // later as after a shot (ZHM3WeaponsControl's aim time); not while RT fires.
+        if (bWasFocus && !s_focusHeld && player && !player->IsHoldingFire() && !player->GetHumanShieldTarget()) {
+            player->ZHM3WeaponsControl::m_ttLastAttackTime = TIMETYPE(0);
+            if (player->IsAiming())
+                player->RemoveAimTarget(0.0f, 0);
+        }
+        // Once the inventory is open, a D-pad request not yet taken must not open
+        // it again when it closes.
+        if (Context.bInventoryOpen)
+            s_lModernRequests &= ~static_cast<uint32>(INPUT_MODERN_INVENTORY);
     }
     for (int32 i = 0; i != PAD_BUTTON_COUNT; i++) {
         if (s_ModernOut.abPad[i])
@@ -306,21 +337,23 @@ static void ReadModernGamepad(SDL_Gamepad *pGamepad, bool *pbButtons)
     }
 }
 
-static void ReadGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, float *pfAxes)
+// The controller (may be null with the modern layout and an input script) and
+// the input script's pad buttons.
+static void ReadGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, float *pfAxes, const bool *pbScript)
 {
     const SSettingsSDL &Bindings = Settings();
     const bool bModern = InputModernLayout();
     if (bModern) {
-        ReadModernGamepad(pGamepad, pbButtons);
+        ReadModernGamepad(pGamepad, pbButtons, pbScript);
     } else {
         if (s_bModernStepped)
             ModernPadReset();
         for (int32 i = 0; i != PAD_BUTTON_COUNT; i++) {
-            if (GamepadBindPressed(pGamepad, Bindings.aGamepad[InputPadBindingSlot(i)]))
+            if (pbScript[i] || GamepadBindPressed(pGamepad, Bindings.aGamepad[InputPadBindingSlot(i)]))
                 pbButtons[i] = true;
         }
     }
-    for (uint32 i = 0; i < SDL_arraysize(s_GamepadAxes); i++) {
+    for (uint32 i = 0; pGamepad && i < SDL_arraysize(s_GamepadAxes); i++) {
         float fValue = SDL_GetGamepadAxis(pGamepad, s_GamepadAxes[i].Axis) * AXIS_SCALE;
         if (s_GamepadAxes[i].iAxis == PAD_RIGHTY && Bindings.bInvertLookY)
             fValue = -fValue;
@@ -328,7 +361,8 @@ static void ReadGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, float *pfAxes)
             fValue *= s_fLookScale;
         pfAxes[s_GamepadAxes[i].iAxis] = Larger(pfAxes[s_GamepadAxes[i].iAxis], fValue);
     }
-    // The pad is read first, so the left stick is still the pad's alone.
+    // The pad (and the input script) is read first, so the left stick is still
+    // theirs alone.
     if (bModern && s_ModernOut.bWalk)
         ModernPadShapeStick(&pfAxes[PAD_LEFTX], &pfAxes[PAD_LEFTY], s_ModernOut.bSprint, Bindings.fDeadZone);
 }
@@ -840,9 +874,15 @@ void ZGameControlDeviceSDL::Update()
     float afAxes[PAD_AXIS_COUNT];
     memset(abButtons, 0, sizeof(abButtons));
     memset(afAxes, 0, sizeof(afAxes));
-    if (m_pGamepad)
-        ReadGamepad(m_pGamepad, abButtons, afAxes);
-    ApplyInputScript(abButtons, afAxes);
+    // An input script's pad buttons are pressed as the controller's are: with the
+    // modern layout, through its translator.
+    bool abScript[PAD_BUTTON_COUNT];
+    memset(abScript, 0, sizeof(abScript));
+    ApplyInputScript(abScript, afAxes);
+    if (m_pGamepad || InputModernLayout())
+        ReadGamepad(m_pGamepad, abButtons, afAxes, abScript);
+    else
+        memcpy(abButtons, abScript, sizeof(abButtons));
     const bool bStickMoving = StickPast(afAxes[PAD_LEFTX], afAxes[PAD_LEFTY]);
     // Menu bindings see every emulated pad button. Shared gameplay actions
     // exclude default keys that already have a native PC meaning (e.g. E).

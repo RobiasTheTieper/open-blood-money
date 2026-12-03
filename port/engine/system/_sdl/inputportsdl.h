@@ -45,7 +45,12 @@ enum EInputModernRequest {
     INPUT_MODERN_MELEE = 8,
     INPUT_MODERN_PLACE = 16,
     INPUT_MODERN_SCOPE_IN = 32,
-    INPUT_MODERN_SCOPE_OUT = 64
+    INPUT_MODERN_SCOPE_OUT = 64,
+    // The inventory, opened at once (D-left or D-right tapped).
+    INPUT_MODERN_INVENTORY = 128,
+    // A tapped: the first action list entry that is not a drag or melee move,
+    // else the pickup list's first entry.
+    INPUT_MODERN_INTERACT = 256
 };
 uint32 InputModernTakeRequests();
 // The PS2 slot whose bound button does the given PS2 button's job under the modern

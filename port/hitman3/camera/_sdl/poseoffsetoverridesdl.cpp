@@ -20,6 +20,8 @@
 #include "engine/system/abs.h"
 #include "engine/system/minmaxoperator.h"
 #include "engine/system/_sdl/frameratesdl.h"
+#include "engine/system/sysinterface.h"
+#include <SDL3/SDL.h>
 
 // The copied game code below switches on enums without every value, as the game does.
 #pragma GCC diagnostic ignored "-Wswitch"
@@ -81,8 +83,15 @@ void ZHM3CameraConsole::UpdateCameraPosition(M33 &mCam, V3 &vCam)
         V3 p0;
         V3 p1;
         CalculateCameraPosition(p0, p1);
-        if ((InputShoulderFocusHeld() && Hitman()->GetRHandWeapon()) ||
-            (Hitman()->IsAiming() && BuiltinModOption("openblood.reprisal_aim", "shoulder"))) {
+        // Port: the over-the-shoulder view (LT held with the modern layout, or
+        // aiming with the shoulder option). The camera moves there and back over
+        // a fifth of a second, as Reprisal's does, rather than cutting.
+        static float s_fShoulder = 0.0f;
+        const bool bShoulder = (InputShoulderFocusHeld() && Hitman()->GetRHandWeapon()) ||
+            (Hitman()->IsAiming() && BuiltinModOption("openblood.reprisal_aim", "shoulder"));
+        const float fStep = SDL_clamp(g_pSysInterface->GetRealTimeDelta(), 0.0f, 0.1f) / 0.2f;
+        s_fShoulder = bShoulder ? SDL_min(s_fShoulder + fStep, 1.0f) : SDL_max(s_fShoulder - fStep, 0.0f);
+        if (s_fShoulder > 0.0f) {
             // Move in before the normal wall collision check. Slide the focal
             // point towards the same shoulder, keeping the aim direction.
             CalcCameraMatFromPosPos(mCam, p0, p1);
@@ -95,9 +104,12 @@ void ZHM3CameraConsole::UpdateCameraPosition(M33 &mCam, V3 &vCam)
             vadd(shoulder, p1, offset);
             if (m_CamColi.CheckColi(p1, shoulder))
                 vsetlen(offset, m_CamColi.GetColiLength());
+            // Smoothstep of the ramp: no jolt at either end.
+            const float t = s_fShoulder * s_fShoulder * (3.0f - 2.0f * s_fShoulder);
             for (int i = 0; i < 3; ++i) {
-                p0[i] = p1[i] + (p0[i] - p1[i]) * 0.54f + offset[i];
-                p1[i] += offset[i];
+                const float fShoulderCam = p1[i] + (p0[i] - p1[i]) * 0.54f + offset[i];
+                p0[i] += (fShoulderCam - p0[i]) * t;
+                p1[i] += offset[i] * t;
             }
         }
         if (m_CamColi.CheckColi(p1, p0)) {

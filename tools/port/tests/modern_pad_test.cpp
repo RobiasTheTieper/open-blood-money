@@ -367,14 +367,16 @@ static void TestDpad() {
     CHECK(!bWas);
 }
 
-// D-left or D-right opens the inventory by holding square; D-left and D-right
-// turn it; A takes the item, B leaves it unchanged; square never stays held.
+// D-left or D-right opens the inventory at once (INPUT_MODERN_INVENTORY), holding
+// square meanwhile; D-left and D-right turn it; A takes the item, B leaves it
+// unchanged; square never stays held.
 static void TestInventory() {
     SPad P;
     P.Press(PAD_LEFT);
     P.Frame();
     CHECK(P.Out.abPad[PAD_SQUARE]);
     CHECK(!P.Out.abPad[PAD_LEFT]);
+    CHECK(P.TakeRequests() == INPUT_MODERN_INVENTORY);
     P.Frames(4);
     CHECK(P.Out.abPad[PAD_SQUARE]);
     P.Let(PAD_LEFT);
@@ -411,6 +413,7 @@ static void TestInventory() {
     // until the inventory has closed, and the request repeats until then.
     P.Press(PAD_RIGHT);
     P.Frames(8);
+    CHECK(P.TakeRequests() == INPUT_MODERN_INVENTORY);
     P.Let(PAD_RIGHT);
     P.Context.bGameplay = false;
     P.Context.bInventoryOpen = true;
@@ -527,29 +530,42 @@ static void TestReloadInstinct() {
     CHECK(Quiet(P.Out));
 }
 
-// A interacts (cross) or picks up (circle), held through the list it opens; B
-// closes the list without a choice.
+// A tapped asks the GUI to interact or pick up (INPUT_MODERN_INTERACT, which
+// never drags); held, cross (or circle) holds the list it opens; B closes the
+// list without a choice.
 static void TestInteract() {
     SPad P;
     P.Context.bHasAction = true;
     P.Context.bHasPickup = true;
     P.Press(PAD_CROSS);
-    CHECK(P.Frame().abPad[PAD_CROSS]);
+    CHECK(!P.Frame().abPad[PAD_CROSS]);
     CHECK(!P.Out.abPad[PAD_CIRCLE]);
     P.Let(PAD_CROSS);
     CHECK(!P.Frame().abPad[PAD_CROSS]);
+    CHECK(P.TakeRequests() == INPUT_MODERN_INTERACT);
 
     P.Context.bHasAction = false;
     P.Press(PAD_CROSS);
-    CHECK(P.Frame().abPad[PAD_CIRCLE]);
-    CHECK(!P.Out.abPad[PAD_CROSS]);
+    P.Frames(3);
+    CHECK(!P.Out.abPad[PAD_CROSS] && !P.Out.abPad[PAD_CIRCLE]);
     P.Let(PAD_CROSS);
     CHECK(!P.Frame().abPad[PAD_CIRCLE]);
+    CHECK(P.TakeRequests() == INPUT_MODERN_INTERACT);
+    // Not in a menu.
+    P.Context.bGameplay = false;
+    P.Press(PAD_CROSS);
+    P.Frame();
+    P.Context.bGameplay = true;
+    P.Let(PAD_CROSS);
+    P.Frame();
+    CHECK(P.TakeRequests() == 0);
 
     // Held: the action list opens and stays open while A is held; D-pad chooses.
     P.Context.bHasAction = true;
     P.Press(PAD_CROSS);
     P.Frames(8);
+    CHECK(!P.Out.abPad[PAD_CROSS]);
+    P.Frames(4);
     CHECK(P.Out.abPad[PAD_CROSS]);
     P.Context.bGameplay = false;
     P.Context.bListOpen = true;
@@ -575,7 +591,7 @@ static void TestInteract() {
     // the list has closed, even if A is let go first; then A is quiet until pressed
     // again.
     P.Press(PAD_CROSS);
-    P.Frames(8);
+    P.Frames(12);
     P.Context.bGameplay = false;
     P.Context.bListOpen = true;
     P.Frame();
@@ -601,7 +617,7 @@ static void TestInteract() {
     // The same with the pickup list, which A holds open with circle.
     P.Context.bHasAction = false;
     P.Press(PAD_CROSS);
-    P.Frames(8);
+    P.Frames(12);
     CHECK(P.Out.abPad[PAD_CIRCLE]);
     P.Context.bGameplay = false;
     P.Context.bListOpen = true;
@@ -745,8 +761,9 @@ static void TestNothingStuck() {
     P.Press(PAD_RIGHT2);
     P.Press(PAD_SQUARE);
     P.Frame();
-    CHECK(P.Out.abPad[PAD_CROSS] && P.Out.abPad[PAD_RIGHT1] && P.Out.bFocus);
-    // The pause menu.
+    // A waits to tell a tap from a hold.
+    CHECK(!P.Out.abPad[PAD_CROSS] && P.Out.abPad[PAD_RIGHT1] && P.Out.bFocus);
+    // The pause menu: A let go after it is no tap.
     P.Context.bGameplay = false;
     P.Frame();
     CHECK(!P.Out.abPad[PAD_CROSS] && !P.Out.bFocus);
