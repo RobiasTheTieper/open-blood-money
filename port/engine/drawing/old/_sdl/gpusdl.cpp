@@ -105,21 +105,45 @@ float PortHudEdgeShift()
     return Settings().bHudToEdges && s_View.bWide ? -s_View.fLeft : 0.0f;
 }
 
+// The PC game at 1920 x 1080: a picture taller than this draws the HUD, menus
+// and credits as large as the PC's at this height, as the PC game run at 1080p
+// and scaled up by the display looks on a larger screen.
+static const float HUD_REFERENCE_HEIGHT = 1080.0f;
+// The PC's smallest resolution, 640 x 480: the HUD area is not made smaller
+// than it by a display's scale.
+static const float HUD_MIN_SCALED_HEIGHT = 480.0f;
+
+// Window pixels to a HUD pixel: the window's display scale, which is the pixel
+// density (a Retina display) times the desktop's content scale (Windows display
+// scaling, which leaves the density at 1), or the picture's height over
+// HUD_REFERENCE_HEIGHT if larger, held so that the picture keeps at least
+// HUD_MIN_SCALED_HEIGHT HUD pixels and never below 1.
+static float HudPixelScale(SDL_Window *pWindow, float fPictureHeight)
+{
+    float fScale = SDL_GetWindowDisplayScale(pWindow);
+    if (!(fScale > 0.0f))
+        fScale = SDL_GetWindowPixelDensity(pWindow);
+    if (!(fScale > 0.0f))
+        fScale = 1.0f;
+    fScale = SDL_max(fScale, fPictureHeight / HUD_REFERENCE_HEIGHT);
+    fScale = SDL_min(fScale, fPictureHeight / HUD_MIN_SCALED_HEIGHT);
+    return SDL_max(fScale, 1.0f);
+}
+
 bool GpuHudArea(float *pfLeft, float *pfWidth, float *pfPixelsW, float *pfPixelsH)
 {
     int iWindowWidth = 0;
     int iWindowHeight = 0;
     // The PC sizes its HUD, menus and credits in pixels of the resolution it
-    // runs at. A high-density window (a Retina display, display scaling) has
-    // more pixels than its size: counted in pixels, a 2560 x 1440 window on a
-    // display of twice the density drew them at half the PC's size at
-    // 2560 x 1440. They are measured in the window's size.
-    float fDensity = 1.0f;
-    if (s_pViewWindow && SDL_GetWindowSizeInPixels(s_pViewWindow, &iWindowWidth, &iWindowHeight) && iWindowWidth > 0 && iWindowHeight > 0) {
-        fDensity = SDL_GetWindowPixelDensity(s_pViewWindow);
-        if (!(fDensity > 0.0f))
-            fDensity = 1.0f;
-    }
+    // runs at, which at 3840 x 2160 makes them a quarter of their area at
+    // 1920 x 1080. They are measured in pixels at the display's scale, and at
+    // least as large as the PC's at 1080 lines (HudPixelScale): a fullscreen
+    // 3840 x 2160 window has the PC's size at 1920 x 1080, as the PC game run at
+    // 1080p looks on that screen, and on a Retina display, where a 2560 x 1440
+    // window has twice the pixels of its size, the PC's size at 2560 x 1440.
+    bool bWindow = false;
+    if (s_pViewWindow && SDL_GetWindowSizeInPixels(s_pViewWindow, &iWindowWidth, &iWindowHeight) && iWindowWidth > 0 && iWindowHeight > 0)
+        bWindow = true;
     if (iWindowWidth <= 0 || iWindowHeight <= 0) {
         // Offscreen: the window the settings ask for.
         iWindowWidth = Settings().lWindowWidth;
@@ -131,11 +155,12 @@ bool GpuHudArea(float *pfLeft, float *pfWidth, float *pfPixelsW, float *pfPixels
     GpuPictureRect(static_cast<float>(iWindowWidth), static_cast<float>(iWindowHeight), Rect);
     if (Rect[2] <= 0.0f || Rect[3] <= 0.0f)
         return false;
+    const float fScale = bWindow ? HudPixelScale(s_pViewWindow, Rect[3]) : 1.0f;
     const float fEdge = PortHudEdgeShift();
     *pfLeft = -fEdge;
     *pfWidth = static_cast<float>(GPU_TARGET_WIDTH) + 2.0f * fEdge;
-    *pfPixelsW = SDL_floorf(Rect[2] / fDensity * *pfWidth / s_View.fWidth + 0.5f);
-    *pfPixelsH = SDL_floorf(Rect[3] / fDensity + 0.5f);
+    *pfPixelsW = SDL_floorf(Rect[2] / fScale * *pfWidth / s_View.fWidth + 0.5f);
+    *pfPixelsH = SDL_floorf(Rect[3] / fScale + 0.5f);
     return true;
 }
 

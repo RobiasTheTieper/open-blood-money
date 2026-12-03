@@ -29,9 +29,10 @@ const SGpuViewSDL &GpuView();
 SDL_Window *GpuWindow();
 // The area the HUD is placed in: its left edge and width in logical screen
 // pixels (the 4:3 picture, or the whole widescreen picture with the HUD at the
-// screen edges) and its size in window pixels at standard density: on a
-// high-density display the window's size in points, so the PC's pixel-sized HUD,
-// menus and credits keep their size there. False without a window size.
+// screen edges) and its size in window pixels at the display's scale (Windows
+// display scaling, a Retina display's density), or at most 1080 high, and at
+// least 480 high, so the PC's pixel-sized HUD, menus and credits keep a readable
+// size on large and dense screens. False without a window size.
 bool GpuHudArea(float *pfLeft, float *pfWidth, float *pfPixelsW, float *pfPixelsH);
 // Logical screen pixels, offset by (fOriginX, fOriginY), to clip space over the
 // whole target.
