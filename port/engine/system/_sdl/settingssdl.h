@@ -44,6 +44,10 @@ enum {
     RENDER_SCALE_MIN = 1,
     RENDER_SCALE_MAX = 4,
     DRAW_DISTANCE_MAX = 8,
+    // Bodies that fall as ragdolls at once (ragdoll_limit): the game's 4, or
+    // more; past the limit a body plays a canned death animation.
+    RAGDOLL_LIMIT_ORIGINAL = 4,
+    RAGDOLL_LIMIT_MAX = 32,
     ANISOTROPY_MAX = 16,
     // Game frames per second: 30 as on the PS2, up to 240, or the display's
     // refresh rate (FRAME_RATE_DISPLAY, "frame_rate=display").
@@ -300,6 +304,8 @@ struct SSettingsSDL {
     // 4; resolution_scale), sized when the GPU opens (gpusdl.cpp).
     int32 lRenderScale;
     int32 lDrawDistance;
+    // RAGDOLL_LIMIT_ORIGINAL to RAGDOLL_LIMIT_MAX.
+    int32 lRagdollLimit;
     // Maximum anisotropy of the texture samplers: 1 (off), 2, 4, 8 or 16.
     int32 lAnisotropy;
     // Game frames per second: 30 to FRAME_RATE_MAX, or FRAME_RATE_DISPLAY.

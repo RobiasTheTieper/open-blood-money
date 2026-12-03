@@ -653,6 +653,7 @@ void SettingsDefaults(SSettingsSDL *pSettings)
     pSettings->lScaleFilter = SCALE_FILTER_SMOOTH;
     pSettings->lRenderScale = RENDER_SCALE_MIN;
     pSettings->lDrawDistance = 1;
+    pSettings->lRagdollLimit = RAGDOLL_LIMIT_ORIGINAL;
     pSettings->lAnisotropy = 1;
     pSettings->lFrameRate = FRAME_RATE_DISPLAY;
     pSettings->lFieldOfView = FIELD_OF_VIEW_DEFAULT;
@@ -1147,6 +1148,10 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
         pSettings->lCharacterDetail = SDL_clamp(pSettings->lDrawDistance, 1, static_cast<int>(CHARACTER_DETAIL_MAX));
         return true;
     }
+    if (SDL_strcasecmp(pszKey, "ragdoll_limit") == 0) {
+        pSettings->lRagdollLimit = SDL_clamp(SDL_atoi(pszValue), static_cast<int>(RAGDOLL_LIMIT_ORIGINAL), static_cast<int>(RAGDOLL_LIMIT_MAX));
+        return true;
+    }
     if (SDL_strcasecmp(pszKey, "resolution_scale") == 0) {
         pSettings->lRenderScale = SDL_clamp(SDL_atoi(pszValue), static_cast<int>(RENDER_SCALE_MIN), static_cast<int>(RENDER_SCALE_MAX));
         return true;
@@ -1304,6 +1309,7 @@ static void ApplyVersionOverrides()
     F(lScaleFilter) \
     F(lRenderScale) \
     F(lDrawDistance) \
+    F(lRagdollLimit) \
     F(lAnisotropy) \
     F(lFrameRate) \
     F(fDeadZone) \
@@ -1866,6 +1872,7 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
     ModJsonObjectSet(pGraphics, "ambient_occlusion", ModJsonNewNumber(S.lAmbientOcclusion));
     ModJsonObjectSet(pGraphics, "anisotropy", ModJsonNewNumber(S.lAnisotropy));
     ModJsonObjectSet(pGraphics, "draw_distance", ModJsonNewNumber(S.lDrawDistance));
+    ModJsonObjectSet(pGraphics, "ragdoll_limit", ModJsonNewNumber(S.lRagdollLimit));
     ModJsonObjectSet(pGraphics, "character_detail", ModJsonNewNumber(S.lCharacterDetail));
     ModJsonObjectSet(pGraphics, "pixel_lighting", ModJsonNewBool(S.bPixelLighting));
     ModJsonObjectSet(pGraphics, "character_shadows", ModJsonNewBool(S.bCharacterShadows));

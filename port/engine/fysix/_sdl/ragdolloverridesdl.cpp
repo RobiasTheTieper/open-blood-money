@@ -5,7 +5,9 @@
 //   and their per-step counters do not run faster (docs/guide/frame-rate.md);
 // - with the launcher's PC physics, ConstrainedParticleSystem::MoveRagdoll takes
 //   the PC version's 4 sub-steps (3 while dragged) instead of 2
-//   (docs/guide/enhancements.md).
+//   (docs/guide/enhancements.md);
+// - the container holds RAGDOLL_LIMIT_MAX ragdolls and lends out as many at once
+//   as the launcher's ragdoll limit allows (4 in the game).
 #include "openblood/refcast.h"
 #include "engine/geomsbase/zgeom.h"
 #include "engine/geomsextend/zlnkobj.h"
@@ -37,7 +39,8 @@ extern int g_lGravity;
 
 // The PC version's frame guard (CRagdoll2::Move, PC 0x571d30) keeps a counter
 // in a field the PS2 class does not have (+0x218 on the PC). The port keeps one
-// per ragdoll here; the container makes four ragdolls and one dragdoll.
+// per ragdoll here; the container makes up to RAGDOLL_LIMIT_MAX ragdolls and one
+// dragdoll.
 // Each scene makes its own container (ZRenderBaseDll::PushScene) and nothing
 // removes the old ragdolls' entries, so a new ragdoll takes the entry used
 // longest ago; the ragdolls in use touch theirs every frame. (The table used to
@@ -50,14 +53,17 @@ struct SRagdollGuard {
     uint32 lCounter;
     uint32 lLastUse;
 };
-SRagdollGuard s_aGuards[8];
+// Room for every ragdoll of the largest limit and the dragdoll, and a few of
+// the scenes before.
+const int RAGDOLL_GUARDS = RAGDOLL_LIMIT_MAX + 8;
+SRagdollGuard s_aGuards[RAGDOLL_GUARDS];
 uint32 s_lGuardUses;
 
 uint32 &GuardCounter(const CRagdoll2 *pRagdoll)
 {
     SRagdollGuard *pOldest = &s_aGuards[0];
     s_lGuardUses++;
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < RAGDOLL_GUARDS; i++) {
         if (s_aGuards[i].pRagdoll == pRagdoll) {
             s_aGuards[i].lLastUse = s_lGuardUses;
             return s_aGuards[i].lCounter;
@@ -71,6 +77,39 @@ uint32 &GuardCounter(const CRagdoll2 *pRagdoll)
     return pOldest->lCounter;
 }
 } // namespace
+
+// Port copy of ZRagdollContainer::ZRagdollContainer (src/engine/fysix/ragdoll.cpp, 0x00248a18).
+// Port: RAGDOLL_LIMIT_MAX ragdolls rather than 4, so the limit can change at any
+// time; MaxNumberOfRagdolls says how many are lent out.
+ZRagdollContainer::ZRagdollContainer()
+{
+    m_pRagdolls = new CRagdoll2[RAGDOLL_LIMIT_MAX];
+    m_pDragRagdoll = new CRagdoll2(true);
+    m_pUsed = new bool[RAGDOLL_LIMIT_MAX];
+    for (int i = 0; i < RAGDOLL_LIMIT_MAX; i++)
+        m_pUsed[i] = false;
+}
+
+// Port copy of ZRagdollContainer::MaxNumberOfRagdolls (src/engine/fysix/ragdoll.cpp, 0x00248b64).
+// Port: the launcher's ragdoll limit (4, as the game, by default).
+int ZRagdollContainer::MaxNumberOfRagdolls() const
+{
+    return SDL_clamp(Settings().lRagdollLimit, static_cast<int>(RAGDOLL_LIMIT_ORIGINAL), static_cast<int>(RAGDOLL_LIMIT_MAX));
+}
+
+// Port copy of ZRagdollContainer::DeactivateRagdoll (src/engine/fysix/ragdoll.cpp, 0x00248ce8).
+// Port: frees any of the container's ragdolls, not only those below the current
+// limit, so one lent out before the limit was lowered comes back.
+void ZRagdollContainer::DeactivateRagdoll(CRagdoll2 *pRagdoll)
+{
+    if (pRagdoll == m_pDragRagdoll) {
+        pRagdoll->Deactivate();
+        return;
+    }
+    int index = pRagdoll - m_pRagdolls;
+    if (index >= 0 && index < RAGDOLL_LIMIT_MAX)
+        m_pUsed[index] = false;
+}
 
 // Port copy of CRagdoll2::Activate (src/engine/fysix/ragdoll.cpp, 0x00244be8).
 void CRagdoll2::Activate(const ZBone *bones, bool bFromAnim)

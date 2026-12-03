@@ -2275,6 +2275,7 @@ static void ResetDisplay()
     Display.lScaleFilter = Defaults.lScaleFilter;
     Display.lRenderScale = Defaults.lRenderScale;
     Display.lDrawDistance = Defaults.lDrawDistance;
+    Display.lRagdollLimit = Defaults.lRagdollLimit;
     Display.lAnisotropy = Defaults.lAnisotropy;
     Display.lFrameRate = Defaults.lFrameRate;
     Display.lUiScale = Defaults.lUiScale;
@@ -2331,6 +2332,10 @@ static void DrawDisplayTab()
     if (IntRow("Draw distance", "Scenery, character detail, fog and grass reach further, within the rooms the mission already shows.",
             &S.lDrawDistance, 1, DRAW_DISTANCE_MAX, 1, "%dX", 0, 1))
         S.lCharacterDetail = SDL_clamp(S.lDrawDistance, 1, static_cast<int>(CHARACTER_DETAIL_MAX));
+    IntRow("Ragdoll limit",
+        "How many bodies fall as ragdolls at once. The game's 4 runs out in a big shootout, and the rest fall in a canned "
+        "death pose. The tick marks the original.",
+        &S.lRagdollLimit, RAGDOLL_LIMIT_ORIGINAL, RAGDOLL_LIMIT_MAX, 4, "%d", 0, RAGDOLL_LIMIT_ORIGINAL);
     int32 lAnisotropy = 0;
     for (uint32 i = 0; i != SDL_arraysize(s_Anisotropies); i++) {
         if (s_Anisotropies[i] == S.lAnisotropy)

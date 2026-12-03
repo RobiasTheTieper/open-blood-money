@@ -623,6 +623,7 @@ static void TestDamagedConfigAndSchemaVersion() {
     SettingsDefaults(&Defaults);
     CHECK(Defaults.lLastMission == 1);
     CHECK(Defaults.fStickLookSensitivity == 2.0f);
+    CHECK(Defaults.lRagdollLimit == RAGDOLL_LIMIT_ORIGINAL);
     CHECK(Settings().lWindowWidth == Defaults.lWindowWidth);
     CHECK(Settings().lBrightness == Defaults.lBrightness);
 
@@ -706,6 +707,7 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
         "    \"ambient_occlusion\": 65,\n"
         "    \"anisotropy\": 8,\n"
         "    \"draw_distance\": 3,\n"
+        "    \"ragdoll_limit\": 40,\n"
         "    \"character_detail\": 2,\n"
         "    \"pixel_lighting\": true,\n"
         "    \"character_shadows\": false,\n"
@@ -803,6 +805,7 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     CHECK(Loaded2.lAmbientOcclusion == 65);
     CHECK(Loaded2.lAnisotropy == 8);
     CHECK(Loaded2.lDrawDistance == 3);
+    CHECK(Loaded2.lRagdollLimit == RAGDOLL_LIMIT_MAX);
     CHECK(Loaded2.lCharacterDetail == 2);
     CHECK(Loaded2.bPixelLighting);
     CHECK(!Loaded2.bCharacterShadows);

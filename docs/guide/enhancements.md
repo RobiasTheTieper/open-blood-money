@@ -9,6 +9,7 @@ Use these controls to change how far you can see and how the frame is drawn.
 | Setting | Key | Effect |
 | --- | --- | --- |
 | Draw distance | `graphics.draw_distance` | 1–8×. Extends scenery detail and also increases character detail up to 4×. |
+| Ragdoll limit | `graphics.ragdoll_limit` | 4–32, default 4 as in the game. How many bodies fall as ragdolls at once. The game has 4; in a big shootout the rest fall in one of its canned death poses (forward or backward) and lie stiffly in it. Each ragdoll costs about 2 ms of processor time a second while it moves. |
 
 ## Graphics
 

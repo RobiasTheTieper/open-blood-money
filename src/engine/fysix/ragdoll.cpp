@@ -916,7 +916,7 @@ void CRagdoll2::HandleCalcMatsMsg(ZBone *pGlobalBones, bool doLocal, int m_lNumB
 }
 
 // 0x00248a18: ZRagdollContainer::ZRagdollContainer (192 bytes)
-ZRagdollContainer::ZRagdollContainer() {
+OBM_FN ZRagdollContainer::ZRagdollContainer() {
     m_pRagdolls = new CRagdoll2[4];
     m_pDragRagdoll = new CRagdoll2(true);
     m_pUsed = new bool[4];
@@ -933,7 +933,7 @@ ZRagdollContainer::~ZRagdollContainer() {
 }
 
 // 0x00248b64: ZRagdollContainer::MaxNumberOfRagdolls (24 bytes)
-int ZRagdollContainer::MaxNumberOfRagdolls() const {
+OBM_FN int ZRagdollContainer::MaxNumberOfRagdolls() const {
     return g_lMaxRagdolls < 5 ? g_lMaxRagdolls : 4;
 }
 
@@ -982,7 +982,7 @@ bool ZRagdollContainer::IsDragdollAvailable() const {
 }
 
 // 0x00248ce8: ZRagdollContainer::DeactivateRagdoll (120 bytes)
-void ZRagdollContainer::DeactivateRagdoll(CRagdoll2 *pRagdoll) {
+OBM_FN void ZRagdollContainer::DeactivateRagdoll(CRagdoll2 *pRagdoll) {
     if (pRagdoll == m_pDragRagdoll) {
         pRagdoll->Deactivate();
         return;

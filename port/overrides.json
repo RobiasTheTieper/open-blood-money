@@ -442,6 +442,18 @@
       "CRagdoll2::Move": {
         "port": "port/engine/fysix/_sdl/ragdolloverridesdl.cpp",
         "source_hash": "b7d20d84195454f3"
+      },
+      "ZRagdollContainer::ZRagdollContainer": {
+        "port": "port/engine/fysix/_sdl/ragdolloverridesdl.cpp",
+        "source_hash": "e382ba0d5b725f10"
+      },
+      "ZRagdollContainer::MaxNumberOfRagdolls": {
+        "port": "port/engine/fysix/_sdl/ragdolloverridesdl.cpp",
+        "source_hash": "bc94310d9d5dd2ff"
+      },
+      "ZRagdollContainer::DeactivateRagdoll": {
+        "port": "port/engine/fysix/_sdl/ragdolloverridesdl.cpp",
+        "source_hash": "1f76b4c89e1aa24f"
       }
     },
     "src/engine/fysix/particle.cpp": {
