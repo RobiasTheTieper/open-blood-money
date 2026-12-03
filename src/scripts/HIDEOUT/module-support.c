@@ -45,7 +45,6 @@ extern const SCRIPTCREATOR __ob_script_Alllevels_Armed;
 extern const SCRIPTCREATOR __ob_script_Alllevels_Baseboid;
 extern const STATECONTROLLER Alllevels_Basefunc_FollowPathState;
 extern const SCRIPTCREATOR __ob_script_Alllevels_Basefunc;
-extern const STATECONTROLLER Alllevels_Basefunc_EventCameraState;
 extern const SCRIPTCREATOR __ob_script_Alllevels_Bird;
 extern const SCRIPTCREATOR __ob_script_Alllevels_Civilian;
 extern const SCRIPTCREATOR __ob_script_Alllevels_Guard;
@@ -68,7 +67,6 @@ extern REF Alllevels_Basefunc_savedEventCameraSubject;
 extern REF Alllevels_Perceptionconverter_savedHitman;
 
 const FUNCTIONCONTROLLER Alllevels_Baseboid_PlaySecondaryAnimationClipUntilDone_fc;
-extern const FUNCTIONCONTROLLER Alllevels_Basefunc_StartEventCameraWithAnimation_fc;
 const FUNCTIONCONTROLLER Alllevels_Basefunc_WaitForMovementToFinish_fc;
 const FUNCTIONCONTROLLER HIDEOUT_FollowExternalWaypoints_fc;
 const FUNCTIONCONTROLLER HIDEOUT_ReportCharacterKilled_fc;
