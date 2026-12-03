@@ -947,7 +947,7 @@ repeat_relaxed_sit_animation:
         }
     case 6:
     case 7:
-        vframe->index = vframe->index + 1;
+        vframe->index++;
         if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
@@ -979,7 +979,7 @@ repeat_writing_animation:
         return SC_CONTINUE;
     case 19:
     case 20:
-        vframe->index = vframe->index + 1;
+        vframe->index++;
         if (__ob_rt_check_timeout(pSS, 0x15)) {
             return 0.0f;
         }

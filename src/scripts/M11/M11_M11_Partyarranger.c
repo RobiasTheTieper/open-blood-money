@@ -4176,7 +4176,7 @@ void M11_M11_Partyarranger_on_evm11_projectorturnedoff(ScriptState *pSS, ZMSG ms
     M11_M11_Partyarranger_Variables *pScriptVariables;
 
     pScriptVariables = pSS->m_pScriptVariables;
-    pScriptVariables->arrangerFlags = pScriptVariables->arrangerFlags & 0xFFF7FFFF;
+    pScriptVariables->arrangerFlags &= 0xFFF7FFFF;
 }
 
 void M11_M11_Partyarranger_on_evm11_projectorturnedon(ScriptState *pSS, ZMSG msg, void *pData) {
@@ -4805,7 +4805,7 @@ f32 M11_M11_Partyarranger_PyroAccidentState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->flags = pStateVariables->flags & 0xFE;
+        pStateVariables->flags &= 0xFE;
         ScriptImports.Silevelcontrol__Incaccidentkill(pSS->m_rThis);
     }
     return __ob_rt_return(pSS);
@@ -5860,7 +5860,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F193(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->arrangerFlags = pScriptVariables->arrangerFlags & 0xFFEFFFFF;
+        pScriptVariables->arrangerFlags &= 0xFFEFFFFF;
         if (*(volatile u8 *)&frame->frameFlags & 1) {
             next = pFrame->m_pNextVariables;
             {
@@ -5959,7 +5959,7 @@ f32 M11_M11_Partyarranger_PlayFireballLeftPyro(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->arrangerFlags = pScriptVariables->arrangerFlags & 0xFFEFFFFF;
+        pScriptVariables->arrangerFlags &= 0xFFEFFFFF;
         if (*(volatile u8 *)&frame->frameFlags & 1) {
             next = pFrame->m_pNextVariables;
             {
@@ -7940,7 +7940,7 @@ f32 M11_M11_Partyarranger_WaitForShowReadyState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->readyFlags = pStateVariables->readyFlags & 0xFE;
+        pStateVariables->readyFlags &= 0xFE;
         pScriptVariables->idleState = (const STATECONTROLLER *)pSS->m_pStateController;
         if (pScriptVariables->showReadyProgress == 0) {
             pScriptVariables->showReadyProgress = 1;
@@ -7967,7 +7967,7 @@ check_show_ready_cleanup:
         if (pScriptVariables->showReadyProgress == 1 && (pStateVariables->readyFlags & 1)) {
             pScriptVariables->showReadyProgress = 0;
             pSS->m_Flags |= SC_KEEP_RUNNING;
-            pStateVariables->readyFlags = pStateVariables->readyFlags & 0xFE;
+            pStateVariables->readyFlags &= 0xFE;
             pSS->m_Flags &= ~SC_KEEP_RUNNING;
         }
         break;
@@ -8165,7 +8165,7 @@ check_target_distance:
             {
                 volatile Alllevels_Human_TurnToFaceObject_Frame *vargs = (volatile Alllevels_Human_TurnToFaceObject_Frame *)next2;
                 vargs->target = Alllevels_Perceptionconverter_savedHitman;
-                vargs->quickTurnByte = vargs->quickTurnByte & 0xFE;
+                vargs->quickTurnByte &= 0xFE;
             }
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
             __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_TurnToFaceObject_fc);

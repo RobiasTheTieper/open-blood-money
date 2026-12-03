@@ -1789,7 +1789,7 @@ try_next_outbound_patrol_animation:
         return SC_CONTINUE;
     case 3:
     case 4:
-        vframe->index = vframe->index + 1;
+        vframe->index++;
         if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
@@ -1812,7 +1812,7 @@ try_next_return_patrol_animation:
         break;
     case 9:
     case 10:
-        vframe->index = vframe->index + 1;
+        vframe->index++;
         if (__ob_rt_check_timeout(pSS, 0xB)) {
             return 0.0f;
         }

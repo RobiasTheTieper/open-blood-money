@@ -1285,7 +1285,7 @@ f32 M10_M10_Waitress_Buzzgirl_DisableItemPickups(ScriptState *pSS) {
             }
             ScriptImports.Item__Enablepickup(ScriptImports.Zlist__Getref(pScriptVariables->itemList1, vframe->nr), 0);
         case 3:
-            vframe->nr = vframe->nr + 1;
+            vframe->nr++;
             if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
@@ -1300,7 +1300,7 @@ f32 M10_M10_Waitress_Buzzgirl_DisableItemPickups(ScriptState *pSS) {
             }
             ScriptImports.Item__Enablepickup(ScriptImports.Zlist__Getref(pScriptVariables->itemList2, vframe->nr), 0);
         case 7:
-            vframe->nr = vframe->nr + 1;
+            vframe->nr++;
             if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
@@ -1315,7 +1315,7 @@ f32 M10_M10_Waitress_Buzzgirl_DisableItemPickups(ScriptState *pSS) {
             }
             ScriptImports.Item__Enablepickup(ScriptImports.Zlist__Getref(pScriptVariables->itemList3, vframe->nr), 0);
         case 11:
-            vframe->nr = vframe->nr + 1;
+            vframe->nr++;
             if (__ob_rt_check_timeout(pSS, 0xC)) {
                 return 0.0f;
             }
@@ -1330,7 +1330,7 @@ f32 M10_M10_Waitress_Buzzgirl_DisableItemPickups(ScriptState *pSS) {
             }
             ScriptImports.Item__Enablepickup(ScriptImports.Zlist__Getref(pScriptVariables->itemList4, vframe->nr), 0);
         case 15:
-            vframe->nr = vframe->nr + 1;
+            vframe->nr++;
             if (__ob_rt_check_timeout(pSS, 0x10)) {
                 return 0.0f;
             }

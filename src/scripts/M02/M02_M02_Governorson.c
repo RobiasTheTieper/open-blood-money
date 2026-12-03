@@ -1968,7 +1968,7 @@ idle_loop:
         return SC_CONTINUE;
     case 21:
     case 22:
-        frame->idleCycles = frame->idleCycles + 1;
+        frame->idleCycles++;
         if (__ob_rt_check_timeout(pSS, 23)) {
             return 0.0f;
         }

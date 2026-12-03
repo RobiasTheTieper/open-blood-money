@@ -810,7 +810,7 @@ check_next_list_object:
         return 0.0f;
     case 5:
         vframe->walkResult = ((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
-        vframe->nr = vframe->nr + 1;
+        vframe->nr++;
         goto check_next_list_object;
     case SC_EXIT:
         SF.Free(pFrame->m_pNextVariables);

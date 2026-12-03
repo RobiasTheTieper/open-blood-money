@@ -151,7 +151,7 @@ position_next_boid:
         break;
     case 3:
     case 4:
-        vframe->nr = vframe->nr + 1;
+        vframe->nr++;
         if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         } else {

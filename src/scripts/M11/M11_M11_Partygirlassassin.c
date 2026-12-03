@@ -2533,7 +2533,7 @@ f32 M11_M11_Partygirlassassin_root_enter(ScriptState *pSS) {
                 ScriptImports.Item__Setowner(pSS->m_rThis, ScriptImports.Zlist__Getref(vars->knifeList, frame->itemIndex));
             }
         case 5:
-            frame->itemIndex = frame->itemIndex + 1;
+            frame->itemIndex++;
             if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
@@ -2925,7 +2925,7 @@ f32 M11_M11_Partygirlassassin_KaraokeState_destroy(ScriptState *pSS) {
         }
     case 2:
         next = (M11_M11_Partygirlassassin_SetTriggersActive_Frame *)pFrame->m_pNextVariables;
-        next->frameFlags = next->frameFlags & 0xFE;
+        next->frameFlags &= 0xFE;
         __ob_rt_call(pSS, pFrame, 3, &M11_M11_Partygirlassassin_SetTriggersActive_fc);
         return SC_CONTINUE;
     case 3:
@@ -3808,7 +3808,7 @@ f32 M11_M11_Partygirlassassin_PhoneCallState_enter(ScriptState *pSS) {
     case 1: {
         M11_M11_Partygirlassassin_Variables *variables = pScriptVariables;
         variables->idleState = pSS->m_pStateController;
-        variables->checkAreaFlags = variables->checkAreaFlags | 4;
+        variables->checkAreaFlags |= 4;
     }
     }
     return __ob_rt_return(pSS);
@@ -4451,7 +4451,7 @@ f32 M11_M11_Partygirlassassin_WalkToPhoneState_enter(ScriptState *pSS) {
     case 1: {
         M11_M11_Partygirlassassin_Variables *variables = pScriptVariables;
         variables->idleState = pSS->m_pStateController;
-        variables->checkAreaFlags = variables->checkAreaFlags & ~0x100;
+        variables->checkAreaFlags &= ~0x100;
     }
     }
     return __ob_rt_return(pSS);
@@ -4564,7 +4564,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next2 = (M11_M11_Partygirlassassin_DrawKnife_Frame *)pFrame->m_pNextVariables;
-        next2->waitAfterDrawingByte = next2->waitAfterDrawingByte & 0xFE;
+        next2->waitAfterDrawingByte &= 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &M11_M11_Partygirlassassin_DrawKnife_fc);
         return SC_CONTINUE;
     case 2:
@@ -5374,9 +5374,9 @@ f32 M11_M11_Partygirlassassin_ChooseFleeSpot(ScriptState *pSS) {
         state->lastSpot = search->bestSpot;
         ScriptImports.Math__Vaddscalar((v3 *)&search->destination, &search->hitmanPosition, &search->bestDirection,
             search->bestDistance);
-        search->destination.y = search->destination.y - 40.0f;
+        search->destination.y -= 40.0f;
         search->lineEnd = search->destination;
-        search->lineEnd.y = search->lineEnd.y + 150.0f;
+        search->lineEnd.y += 150.0f;
         ScriptImports.Debugfunctions__Displaypermanentscriptlinefrompos((v3 *)&search->destination, (v3 *)&search->lineEnd, -1);
         search->result = search->destination;
     }
@@ -5793,7 +5793,7 @@ f32 M11_M11_Partygirlassassin_MoveMarkerToSelf(ScriptState *pSS) {
         ScriptImports.Math__Vreset((v3 *)&frame->direction);
         ScriptImports.Zgeom__Setposdir(variables->marker, position, (v3 *)&frame->direction);
         frame->lineEnd = frame->position;
-        frame->lineEnd.y = frame->lineEnd.y + 150.0f;
+        frame->lineEnd.y += 150.0f;
         ScriptImports.Debugfunctions__Displaypermanentscriptlinefrompos(position, (v3 *)&frame->lineEnd, DebugLineForever);
     }
     return __ob_rt_return(pSS);
@@ -7051,7 +7051,7 @@ f32 M11_M11_Partygirlassassin_DrawKnife(ScriptState *pSS) {
                 frame->localFlags.bits.b0 = 0;
 pull_knife_loop:
                 if (vars->currentKnifeIndex < vars->knifeCount && !frame->localFlags.bits.b0) {
-                    vars->currentKnifeIndex = vars->currentKnifeIndex + 1;
+                    vars->currentKnifeIndex++;
                     if (ScriptImports.Item__Getowner(ScriptImports.Zlist__Getref(vars->knifeList, vars->currentKnifeIndex)) == pSS->m_rThis) {
                         ScriptImports.M11Levelcontrol__Additemforcolicheck(
                             ScriptImports.Zlist__Getref(vars->knifeList, vars->currentKnifeIndex), pSS->m_rThis, 28.0f);
@@ -7190,7 +7190,7 @@ f32 M11_M11_Partygirlassassin_StartAudienceClapping(ScriptState *pSS) {
             }
         case 3:
         case 4:
-            frame->audienceIndex = frame->audienceIndex + 1;
+            frame->audienceIndex++;
             if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }

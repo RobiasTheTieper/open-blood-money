@@ -1317,7 +1317,7 @@ f32 M06_M06_Socializingtourist_ChoosePrimarySpot(ScriptState *pSS) {
                 s32 idx;
                 s8 *slot;
                 for (;;) {
-                    vframe->remaining = vframe->remaining - 1;
+                    vframe->remaining--;
                     if (vframe->remaining < 0) {
                         break;
                     }
@@ -1496,13 +1496,13 @@ f32 M06_M06_Socializingtourist_ChooseAlternateSpot(ScriptState *pSS) {
                 vframe->idx = 0;
                 while (vframe->idx < vframe->remaining) {
                     M06_M06_Socializingtourist_savedSpotSelectionOrder[frame->idx] = (s8)vframe->idx;
-                    vframe->idx = vframe->idx + 1;
+                    vframe->idx++;
                 }
                 {
                     s32 idx;
                     u8 *slot;
                     for (;;) {
-                        vframe->remaining = vframe->remaining - 1;
+                        vframe->remaining--;
                         if (vframe->remaining < 0) {
                             break;
                         }
@@ -2142,7 +2142,7 @@ release_active:
                         M06_M06_Socializingtourist_savedActiveTouristIndex = 99;
                     }
                 case 16:
-                    vframe->scanIdx = vframe->scanIdx + 1;
+                    vframe->scanIdx++;
                     if (__ob_rt_check_timeout(pSS, 17)) {
                         return 0.0f;
                     }

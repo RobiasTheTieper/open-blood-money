@@ -1157,7 +1157,7 @@ resume:
             volatile Alllevels_Human_SitDown_Frame *vargs = (volatile Alllevels_Human_SitDown_Frame *)next2;
             vargs->duration = 0x14;
             vargs->postureArg = 0;
-            vargs->staySeatedByte = vargs->staySeatedByte & 0xFE;
+            vargs->staySeatedByte &= 0xFE;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_SitDown_fc);
         return SC_CONTINUE;
@@ -1236,7 +1236,7 @@ resume:
             volatile Alllevels_Human_SitDown_Frame *vargs = (volatile Alllevels_Human_SitDown_Frame *)next2;
             vargs->duration = 0x14;
             vargs->postureArg = 0;
-            vargs->staySeatedByte = vargs->staySeatedByte & 0xFE;
+            vargs->staySeatedByte &= 0xFE;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_SitDown_fc);
         return SC_CONTINUE;

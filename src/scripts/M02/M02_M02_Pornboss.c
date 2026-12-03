@@ -1207,7 +1207,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M02_M02_Pornboss_FindPatTargetState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->listIndex = pStateVariables->listIndex + 1;
+        pStateVariables->listIndex++;
         *(s32 *)&pScriptVariables->patTargetIndex = *(s32 *)&pScriptVariables->patTargetIndex + 1;
         if (*(s32 *)&pScriptVariables->patTargetIndex >= ScriptImports.Zlist__Getcount(*(u32 *)&pScriptVariables->targetList)) {
             *(s32 *)&pScriptVariables->patTargetIndex = 0;
@@ -1254,7 +1254,7 @@ list_loop_check:
         }
         goto list_loop_check;
     case 6:
-        pStateVariables->attemptsLeft = pStateVariables->attemptsLeft - 1;
+        pStateVariables->attemptsLeft--;
         goto retry_check;
     case SC_EXIT:
         SF.Free(pFrame->m_pNextVariables);

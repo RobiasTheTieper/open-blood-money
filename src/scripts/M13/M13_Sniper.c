@@ -868,7 +868,7 @@ finish_check:
             return 0.0f;
         }
     case 5:
-        variables->targetIndex = variables->targetIndex + 1;
+        variables->targetIndex++;
         goto finish_check;
     case 7:
         break;

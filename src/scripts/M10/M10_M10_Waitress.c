@@ -1180,7 +1180,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         frame->callResult = ((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
-        pScriptVariables->waitressFlags = pScriptVariables->waitressFlags | 8;
+        pScriptVariables->waitressFlags |= 8;
         __ob_rt_call(pSS, pFrame, 3, &M10_M10_Waitress_UpdateActionAvailability_fc);
         return SC_CONTINUE;
     case 3:

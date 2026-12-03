@@ -1609,7 +1609,7 @@ resume:
         frame->callResult = (vframe->callResult & 0xFE) | (next->result & 1);
         if (vframe->callResult & 1) {
             next->speech = "/M06/Oneliners/FemaleAssassinOnTheMove/M06_FAOTM_01AssassinFem";
-            next->speechFlags = next->speechFlags | 1;
+            next->speechFlags |= 1;
             __ob_rt_call(pSS, pFrame, 3, &M06_M06_Armedwalkie_PlayWalkieSpeech_fc);
             return SC_CONTINUE;
         case 3:

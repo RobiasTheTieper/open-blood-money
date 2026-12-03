@@ -961,8 +961,8 @@ f32 M00_Druggirl_PatrolAfterRepairState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         pScriptVariables->idleState = &M00_Druggirl_PatrolAfterRepairState;
-        pScriptVariables->flags = pScriptVariables->flags & ~0x200;
-        pScriptVariables->civFlags = pScriptVariables->civFlags | 4;
+        pScriptVariables->flags &= ~0x200;
+        pScriptVariables->civFlags |= 4;
     }
     return __ob_rt_return(pSS);
 }

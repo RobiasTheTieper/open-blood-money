@@ -519,14 +519,14 @@ f32 M08_M08_Useable_Randomtalk_StartTouristConversation(ScriptState *pSS) {
             return SC_TERMINATE;
         }
         if (((const struct CivilianGenderVars *)state1->m_pScriptVariables)->gender == 1) {
-            vframe->femaleCount = vframe->femaleCount + 1;
+            vframe->femaleCount++;
         }
         state2 = SF.GetAlienScriptState(vframe->actor2SS);
         if (state2 == NULL) {
             return SC_TERMINATE;
         }
         if (((const struct CivilianGenderVars *)state2->m_pScriptVariables)->gender == 1) {
-            vframe->femaleCount = vframe->femaleCount + 1;
+            vframe->femaleCount++;
         }
         femaleCount = vframe->femaleCount;
         switch (femaleCount) {

@@ -437,7 +437,7 @@ f32 Alllevels_Bird_ShotDownFallState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->stateFlags = pStateVariables->stateFlags & 0xFE;
+        pStateVariables->stateFlags &= 0xFE;
     }
     return __ob_rt_return(pSS);
 }

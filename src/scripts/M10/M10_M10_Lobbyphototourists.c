@@ -1405,7 +1405,7 @@ f32 M10_M10_Lobbyphototourists_TakePictureState_destroy(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         ScriptImports.Zhm3Actor__Lockubanim(pSS->m_rThis, 1);
-        pScriptVariables->photoPointIndex = pScriptVariables->photoPointIndex + 1;
+        pScriptVariables->photoPointIndex++;
         if (pScriptVariables->photoPointIndex >= ScriptImports.Zlist__Getcount(pScriptVariables->photographerPoints)) {
             pScriptVariables->photoPointIndex = 0;
         }

@@ -702,7 +702,7 @@ resume:
     case 1:
         next2 = (volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
         next2->target = Alllevels_Perceptionconverter_savedHitman;
-        next2->quickTurnByte = next2->quickTurnByte | 1;
+        next2->quickTurnByte |= 1;
         ((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;

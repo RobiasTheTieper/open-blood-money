@@ -218,7 +218,7 @@ f32 Alllevels_Useable_Useable_Riflestandguard_PlayInterpolatedAnimation(ScriptSt
             return 0.0f;
         }
     case 4:
-        vframe->iteration = vframe->iteration + 1;
+        vframe->iteration++;
         if (vframe->iteration == 6) {
             vframe->iteration = 0;
             *(volatile u32 *)&((Alllevels_Useable_Useable_Riflestandguard_IsHitmanNearAndVisible_Frame *)pFrame->m_pNextVariables)->user = vframe->user;
@@ -484,7 +484,7 @@ nextRound:
     case 5:
     case 8:
 roundDone:
-        frame->round = frame->round + 1;
+        frame->round++;
         if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }

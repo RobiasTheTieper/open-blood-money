@@ -763,7 +763,7 @@ f32 M11_M11_Guardbartenderassasin_GuardDuelState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (Alllevels_Human_DrawWeapon_Frame *)pFrame->m_pNextVariables;
-        next->frameFlags = next->frameFlags & 0xFE;
+        next->frameFlags &= 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_DrawWeapon_fc);
         return SC_CONTINUE;
     case 2:

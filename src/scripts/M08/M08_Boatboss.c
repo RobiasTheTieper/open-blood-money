@@ -1852,7 +1852,7 @@ resume_following_path:
     case 4:
         frame->speechResult = ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
         pScriptVariables->lastCallTime = ScriptImports.Engine__Gettime();
-        pScriptVariables->callCount = pScriptVariables->callCount + 1;
+        pScriptVariables->callCount++;
         goto resume_following_path;
     case 5:
     default:

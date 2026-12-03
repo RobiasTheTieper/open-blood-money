@@ -859,8 +859,8 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M02_M02_Studiophotographer_PickPhotoModelState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->listIndex = pStateVariables->listIndex + 1;
-        pScriptVariables->targetIndex = pScriptVariables->targetIndex + 1;
+        pStateVariables->listIndex++;
+        pScriptVariables->targetIndex++;
         if (pScriptVariables->targetIndex >= ScriptImports.Zlist__Getcount(pScriptVariables->photoTargets)) {
             pScriptVariables->targetIndex = 0;
         }
@@ -907,7 +907,7 @@ list_loop_check:
         }
         goto list_loop_check;
     case 6:
-        pStateVariables->attemptsLeft = pStateVariables->attemptsLeft - 1;
+        pStateVariables->attemptsLeft--;
         goto retry_check;
     case SC_EXIT:
         SF.Free(pFrame->m_pNextVariables);

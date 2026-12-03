@@ -114,7 +114,7 @@ f32 M12_Useable_Hammerwithnailgun_root_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->hammerFlags = pScriptVariables->hammerFlags & 0xFE;
+        pScriptVariables->hammerFlags &= 0xFE;
     }
     return __ob_rt_return(pSS);
 }

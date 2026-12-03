@@ -1342,7 +1342,7 @@ f32 M05_M05_Backupguard_StandAlertState_enter(ScriptState *pSS) {
         pStateVariables->alertFlags |= 1;
         if (pScriptVariables->weaponType != 0 && !(pScriptVariables->actorFlags & HUMAN_FLAG_WEAPON_DRAWN)) {
             next = (Alllevels_Human_DrawWeapon_Frame *)pFrame->m_pNextVariables;
-            next->frameFlags = next->frameFlags & 0xFE;
+            next->frameFlags &= 0xFE;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_DrawWeapon_fc);
             return SC_CONTINUE;
         }

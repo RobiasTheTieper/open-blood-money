@@ -963,12 +963,12 @@ f32 M02_M02_Laserbeamguard_LaserAlarmResponseState_enter(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(M02_SetAlertLevel_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->flags = pStateVariables->flags & 0xFD;
+        pStateVariables->flags &= 0xFD;
         ((M02_SetAlertLevel_Frame *)pFrame->m_pNextVariables)->alertLevel = eInterestlevel_Suspicious;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Perceptionconverter_SetMinInterestLevel_fc);
         return SC_CONTINUE;
     case 2:
-        pStateVariables->flags = pStateVariables->flags & 0xFC;
+        pStateVariables->flags &= 0xFC;
         pScriptVariables->idleState = &M02_M02_Laserbeamguard_WalkToPostState;
         pScriptVariables->flag300_3 = 0;
     }

@@ -879,7 +879,7 @@ f32 M12_M12_Tourist_NoteSecurityState_enter(ScriptState *pSS) {
     case 1: {
         M12_M12_Tourist_Variables *variables = pScriptVariables;
         variables->idleState = pSS->m_pStateController;
-        variables->touristStateFlags = variables->touristStateFlags | 1;
+        variables->touristStateFlags |= 1;
     }
     }
     return __ob_rt_return(pSS);
@@ -2249,7 +2249,7 @@ resume:
     case 5:
         next2 = (volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
         next2->target = (s32)pScriptVariables->faceTarget;
-        next2->quickTurnByte = next2->quickTurnByte & 0xFE;
+        next2->quickTurnByte &= 0xFE;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;

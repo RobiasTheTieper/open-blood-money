@@ -2547,7 +2547,7 @@ resume:
         next = (volatile Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables;
         next->duration = 0;
         next->postureArg = 0;
-        next->staySeatedByte = next->staySeatedByte & 0xFE;
+        next->staySeatedByte &= 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_SitDown_fc);
         return SC_CONTINUE;
     case 2:
@@ -3825,7 +3825,7 @@ resume:
             ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, "M10/Oneliners/AfrikanerHitsOnChicks/M10_AHOC_04Afrikaner");
             break;
         }
-        stateVars->lineIndex = stateVars->lineIndex + 1;
+        stateVars->lineIndex++;
         if (stateVars->lineIndex >= 4) {
             stateVars->lineIndex = 0;
         }

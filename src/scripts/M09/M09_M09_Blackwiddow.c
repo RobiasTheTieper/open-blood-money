@@ -2346,7 +2346,7 @@ f32 M09_M09_Blackwiddow_ReactToDangerousPerception(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (M09_M09_Blackwiddow_ToggleGreetAction_Frame *)pFrame->m_pNextVariables;
-        next->greetFlags = next->greetFlags & 0xFE;
+        next->greetFlags &= 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &M09_M09_Blackwiddow_ToggleGreetAction_fc);
         return SC_CONTINUE;
     case 2:
@@ -2457,7 +2457,7 @@ f32 M09_M09_Blackwiddow_ReactToStrangePerception(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (M09_M09_Blackwiddow_ToggleGreetAction_Frame *)pFrame->m_pNextVariables;
-        next->greetFlags = next->greetFlags & 0xFE;
+        next->greetFlags &= 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &M09_M09_Blackwiddow_ToggleGreetAction_fc);
         return SC_CONTINUE;
     case 2:
@@ -2494,7 +2494,7 @@ f32 M09_M09_Blackwiddow_ReactToSuspiciousPerception(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (M09_M09_Blackwiddow_ToggleGreetAction_Frame *)pFrame->m_pNextVariables;
-        next->greetFlags = next->greetFlags & 0xFE;
+        next->greetFlags &= 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &M09_M09_Blackwiddow_ToggleGreetAction_fc);
         return SC_CONTINUE;
     case 2:
@@ -2531,7 +2531,7 @@ f32 M09_M09_Blackwiddow_ReactToThreateningPerception(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (M09_M09_Blackwiddow_ToggleGreetAction_Frame *)pFrame->m_pNextVariables;
-        next->greetFlags = next->greetFlags & 0xFE;
+        next->greetFlags &= 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &M09_M09_Blackwiddow_ToggleGreetAction_fc);
         return SC_CONTINUE;
     case 2:
@@ -3440,7 +3440,7 @@ f32 M09_M09_Blackwiddow_WeddingState_enter(ScriptState *pSS) {
     case 1:
         pStateVariables->speechPhase = 0;
         next = (M09_M09_Blackwiddow_ToggleGreetAction_Frame *)pFrame->m_pNextVariables;
-        next->greetFlags = next->greetFlags & 0xFE;
+        next->greetFlags &= 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &M09_M09_Blackwiddow_ToggleGreetAction_fc);
         return SC_CONTINUE;
     case 2:

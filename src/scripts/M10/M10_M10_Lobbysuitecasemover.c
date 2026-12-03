@@ -1063,7 +1063,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         pSS->m_Flags |= SC_KEEP_RUNNING;
-        variables->suitcaseIndex = variables->suitcaseIndex + 1;
+        variables->suitcaseIndex++;
         if (variables->suitcaseIndex >= ScriptImports.Zlist__Getcount(variables->suitcases)) {
             variables->suitcaseIndex = 0;
             variables->forwardRoute = !variables->forwardRoute;

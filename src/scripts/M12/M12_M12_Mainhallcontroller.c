@@ -157,7 +157,7 @@ void M12_M12_Mainhallcontroller_on_m12_mainhall(ScriptState *pSS, ZMSG msg, void
     M12_M12_Mainhallcontroller_Variables *pScriptVariables;
 
     pScriptVariables = pSS->m_pScriptVariables;
-    pScriptVariables->mainHallMessageCount = pScriptVariables->mainHallMessageCount + 1;
+    pScriptVariables->mainHallMessageCount++;
 }
 
 void M12_M12_Mainhallcontroller_on_m12_mainhallactivate(ScriptState *pSS, ZMSG msg, void *pData) {
@@ -173,7 +173,7 @@ void M12_M12_Mainhallcontroller_on_m12_mainhallactivate(ScriptState *pSS, ZMSG m
     activateCount = pScriptVariables->activateCount + 1;
     pScriptVariables->activateCount = activateCount;
     if (activateCount == pScriptVariables->mainHallMessageCount) {
-        callFrame->frameFlags = callFrame->frameFlags & 0xFE;
+        callFrame->frameFlags &= 0xFE;
         __ob_rt_call(pSS, &callFrame->header, 4, &M12_M12_Mainhallcontroller_SendMainHallCommandsToListedObjects_fc);
     }
     SF.Free(callFrame);
@@ -215,7 +215,7 @@ f32 M12_M12_Mainhallcontroller_SendMainHallCommandsToListedObjects(ScriptState *
             } else {
                 SF.SendScriptCommand(vframe->ref, MSG_m12_mainhallactivate, NULL, pSS->m_rThis);
             }
-            vframe->nr = vframe->nr + 1;
+            vframe->nr++;
         }
         pSS->m_Flags &= ~SC_KEEP_RUNNING;
     }

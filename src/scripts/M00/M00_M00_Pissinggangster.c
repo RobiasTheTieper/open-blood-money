@@ -1126,7 +1126,7 @@ f32 M00_M00_Pissinggangster_PlayUrinationSpeech(ScriptState *pSS) {
         ((volatile struct SpeechFrame *)frame)->res4 = ((Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
 advance_line:
         if (vars->lineIndex < 5) {
-            vars->lineIndex = vars->lineIndex + 1;
+            vars->lineIndex++;
         } else {
             vars->lineIndex = 1;
         }

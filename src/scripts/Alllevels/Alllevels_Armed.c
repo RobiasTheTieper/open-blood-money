@@ -930,7 +930,7 @@ checkTrespass:
             if (pFrame->nextWarningTime < ScriptImports.Engine__Gettime()) {
                 if (pFrame->warnings < MaximumWarnings) {
                     pFrame->nextWarningTime = pFrame->nextWarningTime + pFrame->warningInterval;
-                    pFrame->warnings = pFrame->warnings + 1;
+                    pFrame->warnings++;
                     ((Alllevels_Civilian_SpeakTrespassWarning_Frame *)pFrame->header.m_pNextVariables)->warning = pFrame->warnings;
                     __ob_rt_call(pSS, &pFrame->header, 17, SC_VIRTUAL_FUNCTION(pSS, SpeakWarning));
                     return SC_CONTINUE;

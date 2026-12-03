@@ -2724,7 +2724,7 @@ resume:
         footstep->turnResults = (current->turnResults & ~TurnedAgain) |
             ((((const Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->result & 1) * TurnedAgain);
         if (current->turnResults & TurnedAgain) {
-            state->suspicion = state->suspicion + 0.2f;
+            state->suspicion += 0.2f;
         }
         if (!ScriptImports.Zlink__Checkanimrunning(pSS->m_rThis, variables->idleAnimation)) {
             footstep->now = ScriptImports.Engine__Gettime();
@@ -5367,7 +5367,7 @@ watch_hitman:
             }
         case 11:
             vframe->nextWarnTime = vframe->warnCheckTime + 3.5f;
-            vframe->warnCount = vframe->warnCount + 1;
+            vframe->warnCount++;
             if (Alllevels_Civilian_savedLockpickingWarner == pSS->m_rThis) {
                 switch (vframe->warnCount) {
                 case 2:

@@ -734,7 +734,7 @@ retry_exit:
             const FUNCTIONCONTROLLER *destroy = cur->m_pDestroy;
             if (destroy == NULL) {
                 pSS->m_pStateController = cur->m_pParent;
-                frame->exitCount = frame->exitCount - 1;
+                frame->exitCount--;
                 goto retry_exit;
             }
             if (frame->header.m_pNextVariables == NULL) {
@@ -800,7 +800,7 @@ finish:
     case 5: {
         AsyncCall_Struct *async;
         const STATECONTROLLER *parent = pSS->m_pStateController->m_pParent;
-        frame->exitCount = frame->exitCount - 1;
+        frame->exitCount--;
         pSS->m_pStateController = parent;
         for (async = pSS->m_pAsyncCall; async != NULL; async = async->m_pNext) {
             if (async->m_pLVE->m_pFunctionController == &__ob_rt_change_state) {
@@ -1127,7 +1127,7 @@ f32 M01_KeepNearTarget(ScriptState *pSS) {
             {
                 volatile Alllevels_Human_TurnToFaceObject_Frame *vargs = (volatile Alllevels_Human_TurnToFaceObject_Frame *)next2;
                 vargs->target = (u32)pScriptVariables->followTarget;
-                vargs->quickTurnByte = vargs->quickTurnByte & 0xFE;
+                vargs->quickTurnByte &= 0xFE;
             }
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);

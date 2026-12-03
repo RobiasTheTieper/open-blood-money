@@ -437,42 +437,42 @@ ub_loop2:
         break;
     case 6:
     case 7:
-        frame->loopCount = frame->loopCount + 1;
+        frame->loopCount++;
         if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
         goto fb_loop0;
     case 11:
     case 12:
-        frame->loopCount = frame->loopCount + 1;
+        frame->loopCount++;
         if (__ob_rt_check_timeout(pSS, 13)) {
             return 0.0f;
         }
         goto fb_loop1;
     case 16:
     case 17:
-        frame->loopCount = frame->loopCount + 1;
+        frame->loopCount++;
         if (__ob_rt_check_timeout(pSS, 18)) {
             return 0.0f;
         }
         goto fb_loop2;
     case 21:
     case 22:
-        frame->loopCount = frame->loopCount + 1;
+        frame->loopCount++;
         if (__ob_rt_check_timeout(pSS, 23)) {
             return 0.0f;
         }
         goto ub_loop0;
     case 26:
     case 27:
-        frame->loopCount = frame->loopCount + 1;
+        frame->loopCount++;
         if (__ob_rt_check_timeout(pSS, 28)) {
             return 0.0f;
         }
         goto ub_loop1;
     case 31:
     case 32:
-        frame->loopCount = frame->loopCount + 1;
+        frame->loopCount++;
         if (__ob_rt_check_timeout(pSS, 33)) {
             return 0.0f;
         }

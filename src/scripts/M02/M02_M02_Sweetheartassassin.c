@@ -834,7 +834,7 @@ resume:
         return 1.4f;
     case 2:
         next2 = (M02_M02_Sweetheartassassin_PullItemFromRightPocket_Frame *)pFrame->m_pNextVariables;
-        next2->pullFlags = next2->pullFlags & 0xFE;
+        next2->pullFlags &= 0xFE;
         __ob_rt_call(pSS, pFrame, 3, &M02_M02_Sweetheartassassin_PullItemFromRightPocket_fc);
         return SC_CONTINUE;
     case 3:

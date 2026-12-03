@@ -593,7 +593,7 @@ f32 M10_M10_Guard_Viplounge_SpeakTrespassWarning(ScriptState *pSS) {
             break;
         }
         if (variables->warningsGiven < LastWarning) {
-            variables->warningsGiven = variables->warningsGiven + 1;
+            variables->warningsGiven++;
         }
     }
     return __ob_rt_return(pSS);

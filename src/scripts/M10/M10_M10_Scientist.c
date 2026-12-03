@@ -1101,13 +1101,13 @@ f32 M10_M10_Scientist_root_enter(ScriptState *pSS) {
         anim2 = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Get_Suitcase");
         pScriptVariables->passengerArrivalTarget = 0;
         pScriptVariables->levelControlScript = 0;
-        pScriptVariables->scientistFlags = pScriptVariables->scientistFlags | 1;
+        pScriptVariables->scientistFlags |= 1;
         pScriptVariables->playbackClip = anim2;
         pScriptVariables->phoneTakeOutAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Phone_Take_Out");
         pScriptVariables->phoneAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Phone_Talk");
         pScriptVariables->phonePutAwayAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Phone_Put_Away");
         pScriptVariables->suitcase = 0;
-        pScriptVariables->scientistFlags = pScriptVariables->scientistFlags & ~2;
+        pScriptVariables->scientistFlags &= ~2;
         pScriptVariables->rejection = 0;
         levelcontrol = ScriptImports.Silevelcontrol__Getlevelcontrol();
         pScriptVariables->passengerArrivalTarget = levelcontrol;

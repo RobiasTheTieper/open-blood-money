@@ -965,7 +965,7 @@ f32 M10_M10_Drunkenfemale_GetUpWhenHitmanNearState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->stateFlags = pStateVariables->stateFlags & 0xFE;
+        pStateVariables->stateFlags &= 0xFE;
         pScriptVariables->perception.level = eInterestlevel_Interesting;
     }
     return __ob_rt_return(pSS);
@@ -982,7 +982,7 @@ void M10_M10_Drunkenfemale_GetUpWhenHitmanNearState_on_checkdistanceleave(Script
     M10_M10_Drunkenfemale_GetUpWhenHitmanNearState_Variables *pStateVariables;
 
     pStateVariables = pSS->m_pStateVariables;
-    pStateVariables->stateFlags = pStateVariables->stateFlags & 0xFE;
+    pStateVariables->stateFlags &= 0xFE;
 }
 
 void M10_M10_Drunkenfemale_GetUpWhenHitmanNearState_messages(ScriptState *pSS, ZMSG msg, void *pData) {

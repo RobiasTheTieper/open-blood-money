@@ -682,7 +682,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         frame->callResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
-        pScriptVariables->flags = pScriptVariables->flags | 0x10;
+        pScriptVariables->flags |= 0x10;
     case 3:
     case 4:
     case 6:
@@ -743,7 +743,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         frame->callResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
-        pScriptVariables->flags = pScriptVariables->flags & ~0x10;
+        pScriptVariables->flags &= ~0x10;
     case 3:
     case 4:
     case 6:

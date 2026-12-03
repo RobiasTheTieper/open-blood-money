@@ -1467,7 +1467,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         position = (v3 *)&frame->positionX;
-        pScriptVariables->flags = pScriptVariables->flags | 6;
+        pScriptVariables->flags |= 6;
         direction = (LocalVarEntry *)&frame->directionX;
         frame->waypoint = pScriptVariables->waypoint;
         ScriptImports.Zgeom__Getposdir(vframe->waypoint, position, (v3 *)direction);

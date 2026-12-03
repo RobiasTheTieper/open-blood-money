@@ -2808,9 +2808,9 @@ void Alllevels_Human_EngageTargetState_on_hm3underfire(ScriptState *pSS, ZMSG ms
     pStateVariables = pSS->m_pStateVariables;
     if (payload->attacker == Alllevels_Perceptionconverter_savedHitman) {
         if (payload->firedToTheLeft != 0) {
-            pStateVariables->flags = pStateVariables->flags | 2;
+            pStateVariables->flags |= 2;
         } else {
-            pStateVariables->flags = pStateVariables->flags | 1;
+            pStateVariables->flags |= 1;
         }
     }
 }
@@ -4094,7 +4094,7 @@ nextRound:
         if (state->mask & Fired) {
             state->missedShots = 0;
         } else {
-            state->missedShots = state->missedShots + 1;
+            state->missedShots++;
         }
         if ((state->mask & CoverBad) || state->missedShots >= MaxMissedShots) {
             ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &Alllevels_Human_FindCoverState;
@@ -8717,7 +8717,7 @@ f32 Alllevels_Human_RepositionAndFireState_F163(ScriptState *pSS) {
     case 1:
         ScriptImports.Zactor__Setshootintogroundinfullbody(pSS->m_rThis, 1);
         pSS->m_Flags &= ~SC_DEFER_ASYNC_CALLS;
-        vframe->callFlags = vframe->callFlags & ~REPOSITION_CALL_FLAG_PLAYED_MOVE;
+        vframe->callFlags &= ~REPOSITION_CALL_FLAG_PLAYED_MOVE;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (s32)pScriptVariables->target;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 1;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
@@ -9298,7 +9298,7 @@ f32 Alllevels_Human_ConsumeItem(ScriptState *pSS) {
             case 10:;
             }
         }
-        vframe->bitesTaken = vframe->bitesTaken + 1;
+        vframe->bitesTaken++;
         if (vframe->bitesRemaining <= 0 || vframe->bitesTaken >= vframe->totalBites) {
             if (vframe->options.clearAnim) {
                 variables->eatDrinkAnim = 0;
@@ -10120,7 +10120,7 @@ resume:
         return SC_CONTINUE;
     case 16:
     case 18:
-        state->line = state->line + 2;
+        state->line += 2;
         SF.SendCommand(variables->partner, MSG_nextdialog, NULL, pSS->m_rThis);
         if (__ob_rt_check_timeout(pSS, 19)) {
             return 0.0f;
@@ -10890,7 +10890,7 @@ nextShot:
         goto nextShot;
     case 6:
         fire->timeLeft = fire->timeLeft - variables->fireInterval;
-        fire->precision = fire->precision + 0.4f;
+        fire->precision += 0.4f;
         if (!(variables->flags & StopFiring)) {
             goto nextShot;
         }
@@ -10958,10 +10958,10 @@ nextShot:
                 return interval;
             }
         case 4:
-            burst->precision = burst->precision + 0.2f;
+            burst->precision += 0.2f;
             if (!(variables->flags & StopFiring)) {
             case 5:
-                burst->shotsFired = burst->shotsFired + 1;
+                burst->shotsFired++;
                 if (__ob_rt_check_timeout(pSS, 6)) {
                     return 0.0f;
                 }
@@ -16184,7 +16184,7 @@ f32 Alllevels_Human_AimWeaponAtObject(ScriptState *pSS) {
             if (!ScriptImports.Zhm3Actor__Isweapondrawn(pSS->m_rThis)) {
                 (*(ScriptFlagWord *)&pScriptVariables->actorFlags).signedWord = (*(ScriptFlagWord *)&pScriptVariables->actorFlags).signedWord & ~HUMAN_FLAG_WEAPON_DRAWN;
                 next = (Alllevels_Human_DrawWeapon_Frame *)pFrame->m_pNextVariables;
-                next->frameFlags = next->frameFlags & 0xFE;
+                next->frameFlags &= 0xFE;
                 __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_DrawWeapon_fc);
                 return SC_CONTINUE;
             }
@@ -24646,7 +24646,7 @@ f32 Alllevels_Human_RunIdleBehaviour(ScriptState *pSS) {
     case 2:
         frame->activityRoll = ScriptImports.Engine__Random();
         if (variables->actorFlags & RadioChatterEnabled) {
-            frame->activityRoll = frame->activityRoll + 0.3f;
+            frame->activityRoll += 0.3f;
         }
         frame->animationRoll = frame->activityRoll;
         if (frame->animationRoll < 0.5f) {
@@ -25487,7 +25487,7 @@ f32 Alllevels_Human_WalkToAndToggleLightSwitch(ScriptState *pSS) {
         {
             volatile Alllevels_Human_TurnToFaceObject_Frame *vargs = (volatile Alllevels_Human_TurnToFaceObject_Frame *)next2;
             vargs->target = vframe->lightSwitch;
-            vargs->quickTurnByte = vargs->quickTurnByte & 0xFE;
+            vargs->quickTurnByte &= 0xFE;
         }
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);
@@ -26653,7 +26653,7 @@ checkWakeup:
         }
     case 6:
         random = ScriptImports.Engine__Random();
-        stunned->moanDelay = stunned->moanDelay + random;
+        stunned->moanDelay += random;
         if (20.0f < stunned->moanDelay) {
             stunned->moanDelay = 0.0f;
             ScriptImports.Zhm3Actor__Playactorspeech(pSS->m_rThis, eAudioType_MOANING, eAudioEvent_MOANING);
@@ -27028,7 +27028,7 @@ resume:
     case 1:
         next = (volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
         next->target = Alllevels_Perceptionconverter_savedHitman;
-        next->quickTurnByte = next->quickTurnByte & 0xFE;
+        next->quickTurnByte &= 0xFE;
         ((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
@@ -27079,7 +27079,7 @@ void Alllevels_Human_ZombieRiseState_on_actordamage(ScriptState *pSS, ZMSG msg, 
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pStateVariables->wakeTicks = pStateVariables->wakeTicks - payload->idamage;
+    pStateVariables->wakeTicks -= payload->idamage;
     if (payload->ihitlink == 1) {
         ((ScriptStateChangeArguments *)stateFrame)->target = SC_VIRTUAL_STATE(pSS, VState_DeadState);
         __ob_rt_call_state(pSS, stateFrame, 0xA, &__ob_rt_change_state);
@@ -27387,7 +27387,7 @@ f32 Alllevels_Human_RagdollWaitState_enter(ScriptState *pSS) {
         if (ScriptImports.Zhm3Actor__Enableubholdanim(pSS->m_rThis) != 0) {
             ScriptImports.Zhm3Actor__Disableubholdanims(pSS->m_rThis);
         } else {
-            pStateVariables->stateFlags = pStateVariables->stateFlags & 0xFE;
+            pStateVariables->stateFlags &= 0xFE;
         }
     }
     return __ob_rt_return(pSS);

@@ -1898,7 +1898,7 @@ void M09_M09_Drinkwaiter_WaitForDrinkAnswerState_on_m09_yesplease(ScriptState *p
     ScriptImports.Item__Removeitemfromcontainer(pScriptVariables->drink, pScriptVariables->currentTray);
     ScriptImports.Zlist__Remove(pScriptVariables->currentTrayList, pScriptVariables->drink);
     ScriptImports.Zlist__Add(pScriptVariables->activeGlassList, pScriptVariables->drink);
-    pScriptVariables->drinksLeft = pScriptVariables->drinksLeft - 1;
+    pScriptVariables->drinksLeft--;
     ScriptImports.Zlist__Add(pScriptVariables->declinedDrinkList, pScriptVariables->currentTarget);
     SF.SendCommand(pScriptVariables->currentTarget, MSG_m09_takethedrink, NULL, pSS->m_rThis);
     pStateVariables->answerFlags |= 1;
@@ -2089,7 +2089,7 @@ offerDrink:
                     __ob_rt_call_state(pSS, pFrame, 9, &__ob_rt_change_state);
                     return SC_CONTINUE;
                 } else {
-                    frame->drinkIndex = frame->drinkIndex + 1;
+                    frame->drinkIndex++;
                     goto nextDrink;
                 }
             }

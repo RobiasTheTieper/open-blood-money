@@ -946,7 +946,7 @@ waitForHitman:
             return 1.0f;
         case 11:
         case 12:
-            frame->attempt = frame->attempt + 1;
+            frame->attempt++;
             if (__ob_rt_check_timeout(pSS, 13)) {
                 return 0.0f;
             }

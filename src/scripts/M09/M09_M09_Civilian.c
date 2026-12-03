@@ -3330,7 +3330,7 @@ resume:
     case 1:
         next = (volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
         next->target = pScriptVariables->lookAtTarget;
-        next->quickTurnByte = next->quickTurnByte & 0xFE;
+        next->quickTurnByte &= 0xFE;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;

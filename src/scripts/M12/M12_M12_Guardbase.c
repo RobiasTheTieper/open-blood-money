@@ -969,7 +969,7 @@ nextStep:
         } else {
         case 8:
         case 9:
-            sweep->pass = sweep->pass + 1;
+            sweep->pass++;
             if (__ob_rt_check_timeout(pSS, 10)) {
                 return 0.0f;
             }
@@ -1017,7 +1017,7 @@ shout:
             }
         }
     case 6:
-        sweep->step = sweep->step + 1;
+        sweep->step++;
         if (!__ob_rt_check_timeout(pSS, 7)) {
             goto nextStep;
         }

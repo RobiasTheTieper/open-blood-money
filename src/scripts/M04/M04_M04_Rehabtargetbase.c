@@ -1711,7 +1711,7 @@ resume:
         next = (volatile Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables;
         next->duration = 0;
         next->postureArg = 0;
-        next->staySeatedByte = next->staySeatedByte & 0xFE;
+        next->staySeatedByte &= 0xFE;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_SitDown_fc);
         return SC_CONTINUE;
     case 3:

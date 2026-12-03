@@ -491,7 +491,7 @@ void Alllevels_Dog_BarkForHelpState_on_helprequestaccepted(ScriptState *pSS, ZMS
     Alllevels_Dog_BarkForHelpState_Variables *pStateVariables;
 
     pStateVariables = pSS->m_pStateVariables;
-    pStateVariables->stateFlags = pStateVariables->stateFlags & 0xFE;
+    pStateVariables->stateFlags &= 0xFE;
 }
 
 void Alllevels_Dog_BarkForHelpState_messages(ScriptState *pSS, ZMSG msg, void *pData) {

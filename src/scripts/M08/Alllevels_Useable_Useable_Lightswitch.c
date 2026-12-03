@@ -74,7 +74,7 @@ f32 Alllevels_Useable_Useable_Lightswitch_root_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->lightSwitchFlags = pScriptVariables->lightSwitchFlags & 0xFD;
+        pScriptVariables->lightSwitchFlags &= 0xFD;
     }
     return __ob_rt_return(pSS);
 }

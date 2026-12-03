@@ -2327,7 +2327,7 @@ use_loop:
             return __ob_rt_alien_call(pSS, vframe->useableSS, pFrame, 5, fc);
         case 5:
         case 6:
-            vframe->useLoops = vframe->useLoops + 1;
+            vframe->useLoops++;
             if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }

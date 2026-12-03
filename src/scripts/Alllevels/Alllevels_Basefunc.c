@@ -872,7 +872,7 @@ void Alllevels_Basefunc_FallingState_on_resumescript(ScriptState *pSS, ZMSG msg,
             ScriptImports.Silevelcontrol__Incpusheddeath();
         }
         ScriptImports.Silevelcontrol__Incaccidentkill(pSS->m_rThis);
-        pStateVariables->fallDamage = pStateVariables->fallDamage + 0x3E8;
+        pStateVariables->fallDamage += 0x3E8;
     }
     pStateVariables->fallLanded = 1;
     Alllevels_Basefunc_WaitForPushEndState_messages(pSS, msg, pData);
@@ -5530,7 +5530,7 @@ f32 Alllevels_Basefunc_DelayedCommandState_destroy(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->commandCount = pScriptVariables->commandCount - 1;
+        pScriptVariables->commandCount--;
     }
     return __ob_rt_return(pSS);
 }
@@ -6567,7 +6567,7 @@ checkWakeup:
         }
     case 6:
         random = ScriptImports.Engine__Random();
-        stunned->moanDelay = stunned->moanDelay + random;
+        stunned->moanDelay += random;
         if (20.0f < stunned->moanDelay) {
             stunned->moanDelay = 0.0f;
             ScriptImports.Zhm3Actor__Playactorspeech(pSS->m_rThis, eAudioType_MOANING, eAudioEvent_MOANING);

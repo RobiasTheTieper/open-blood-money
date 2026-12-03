@@ -861,7 +861,7 @@ resume:
             volatile Alllevels_Human_SitDown_Frame *sit = (volatile Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables;
             sit->duration = 15;
             sit->postureArg = 0;
-            sit->staySeatedByte = sit->staySeatedByte & 0xFE;
+            sit->staySeatedByte &= 0xFE;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_SitDown_fc);
         return SC_CONTINUE;

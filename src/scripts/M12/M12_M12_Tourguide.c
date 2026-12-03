@@ -861,7 +861,7 @@ void M12_M12_Tourguide_AnnounceTourStopState_on_m12_attourpoint(ScriptState *pSS
     M12_M12_Tourguide_Variables *pScriptVariables;
 
     pScriptVariables = pSS->m_pScriptVariables;
-    pScriptVariables->touristCount = pScriptVariables->touristCount + 1;
+    pScriptVariables->touristCount++;
     ScriptImports.Zlist__Add(pScriptVariables->tourists, payload->geom);
 }
 

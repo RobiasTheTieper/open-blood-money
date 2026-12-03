@@ -234,7 +234,7 @@ f32 Alllevels_Useable_Useable_Playanim_PlayInterpolatedAnimation(ScriptState *pS
             return 0.0f;
         }
     case 4:
-        vframe->checkCounter = vframe->checkCounter + 1;
+        vframe->checkCounter++;
         if (vframe->checkCounter == 6) {
             vframe->checkCounter = 0;
             ((volatile Alllevels_Useable_Useable_Playanim_IsHitmanNearAndVisible_Frame *)pFrame->m_pNextVariables)->actorScript = vframe->actorScriptRef;
@@ -555,7 +555,7 @@ finishPlayback:
     case 7:
     case 9:
 advanceFirst:
-        play->repeatIndex = play->repeatIndex + 1;
+        play->repeatIndex++;
         if (__ob_rt_check_timeout(pSS, 10)) {
             return 0.0f;
         }
@@ -583,7 +583,7 @@ advanceFirst:
     case 14:
     case 16:
 advanceSecond:
-        play->repeatIndex = play->repeatIndex + 1;
+        play->repeatIndex++;
         if (__ob_rt_check_timeout(pSS, 17)) {
             return 0.0f;
         }
@@ -611,7 +611,7 @@ advanceSecond:
     case 21:
     case 23:
 advanceThird:
-        play->repeatIndex = play->repeatIndex + 1;
+        play->repeatIndex++;
         if (__ob_rt_check_timeout(pSS, 24)) {
             return 0.0f;
         }

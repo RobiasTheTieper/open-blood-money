@@ -1069,7 +1069,7 @@ void M01_M01_Cellartourguide_LeadTourStopState_on_m01_attourpoint(ScriptState *p
     M01_M01_Cellartourguide_Variables *pScriptVariables;
 
     pScriptVariables = pSS->m_pScriptVariables;
-    pScriptVariables->visitorsAtPoint = pScriptVariables->visitorsAtPoint + 1;
+    pScriptVariables->visitorsAtPoint++;
 }
 
 void M01_M01_Cellartourguide_LeadTourStopState_messages(ScriptState *pSS, ZMSG msg, void *pData) {

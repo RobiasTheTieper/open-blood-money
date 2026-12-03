@@ -1058,7 +1058,7 @@ resume:
     case 2:
         frame->callResult = ((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         frame->currenthitmansuit = ScriptImports.Silevelcontrol__Getcurrenthitmansuit();
-        pScriptVariables->checkInFlags = pScriptVariables->checkInFlags | 4;
+        pScriptVariables->checkInFlags |= 4;
         __ob_rt_call(pSS, pFrame, 3, &M10_M10_Receptionist_UpdateCheckInAction_fc);
         return SC_CONTINUE;
     case 3:

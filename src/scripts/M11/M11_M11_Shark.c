@@ -223,7 +223,7 @@ resume:
         volatile ScriptAnimationSegmentFrame *playback;
         ScriptImports.Zhm3Boid__Disableallbehaviors(pSS->m_rThis);
         ScriptImports.Scene__Getobjectposition(&attack->seekPosition, variables->prey);
-        liveAttack->y = liveAttack->y - 200.0f;
+        liveAttack->y -= 200.0f;
         ScriptImports.Zhm3Boid__Enableseekpos(pSS->m_rThis, &attack->seekPosition, 1);
         ScriptImports.Zhm3Boid__Setminmaxspeed(pSS->m_rThis, 10.0f, 300.0f);
         ScriptImports.Zhm3Boid__Setminmaxforce(pSS->m_rThis, 0.0f, 300.0f);
@@ -298,7 +298,7 @@ seek:
         }
     case 7:
         ScriptImports.Scene__Getobjectposition(&attack->seekPosition, variables->prey);
-        liveAttack->y = liveAttack->y - 200.0f;
+        liveAttack->y -= 200.0f;
         ScriptImports.Zhm3Boid__Enableseekpos(pSS->m_rThis, &attack->seekPosition, 1);
         goto seek;
     case 10: {

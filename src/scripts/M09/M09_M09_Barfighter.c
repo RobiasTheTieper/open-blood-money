@@ -1041,7 +1041,7 @@ void M09_M09_Barfighter_FallingAfterPushState_on_resumescript(ScriptState *pSS, 
             ScriptImports.Silevelcontrol__Incpusheddeath();
         }
         ScriptImports.Silevelcontrol__Incaccidentkill(pSS->m_rThis);
-        pStateVariables->fallDamage = pStateVariables->fallDamage + 0x3E8;
+        pStateVariables->fallDamage += 0x3E8;
     }
     pStateVariables->resumed = 1;
     M09_M09_Barfighter_BarFightState_messages(pSS, msg, pData);
@@ -3451,7 +3451,7 @@ f32 M09_M09_Barfighter_DamageReactionState_enter(ScriptState *pSS) {
         if (ScriptImports.Zhm3Actor__Enableubholdanim(pSS->m_rThis) != 0) {
             ScriptImports.Zhm3Actor__Disableubholdanims(pSS->m_rThis);
         } else {
-            pStateVariables->reactionFlags = pStateVariables->reactionFlags & 0xFE;
+            pStateVariables->reactionFlags &= 0xFE;
         }
     }
     return __ob_rt_return(pSS);

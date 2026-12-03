@@ -157,7 +157,7 @@ spotLoop:
                 ScriptImports.Zlist__Getref(frame->spots, frame->tourist), SpotLabelOffset, SpotLabelRed, "%d",
                 frame->spot + ((SocializingTouristVariables *)tourist->m_pScriptVariables)->groupFirstTourist);
         case 4:
-            frame->spot = frame->spot + 1;
+            frame->spot++;
             if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
@@ -167,7 +167,7 @@ spotsFreed:
             registeredSpots += frame->spotCount;
         }
     case 7:
-        frame->tourist = frame->tourist + 1;
+        frame->tourist++;
         if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }

@@ -928,7 +928,7 @@ loop_bc:
                 return SC_CONTINUE;
             case 27:
                 vframeBits->playedAnim = 1;
-                vframe->count = vframe->count - 1;
+                vframe->count--;
                 goto loop_bc;
             }
         case 28:
@@ -1858,7 +1858,7 @@ f32 Alllevels_Poodle_MoveRandomlyAroundOwner(ScriptState *pSS) {
             next = (volatile Alllevels_Poodle_ChooseRandomPositionNearOwner_Frame *)pFrame->m_pNextVariables;
             next->owner = pScriptVariables->owner;
             next->b = pScriptVariables->leashRange * 0x32;
-            next->forceRun = next->forceRun | 1;
+            next->forceRun |= 1;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Poodle_ChooseRandomPositionNearOwner_fc);
             return SC_CONTINUE;
         }

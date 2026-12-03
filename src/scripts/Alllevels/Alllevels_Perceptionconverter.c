@@ -1123,7 +1123,7 @@ f32 Alllevels_Perceptionconverter_root_enter(ScriptState *pSS) {
             Alllevels_Perceptionconverter_savedBloodTrails[frame->trailIndex].finishedInvestigations = 0;
             Alllevels_Perceptionconverter_savedBloodTrails[frame->trailIndex].skipped = 0;
         case 3:
-            frame->trailIndex = frame->trailIndex + 1;
+            frame->trailIndex++;
             if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }

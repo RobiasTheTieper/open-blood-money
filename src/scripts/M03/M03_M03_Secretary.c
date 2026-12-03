@@ -924,7 +924,7 @@ f32 M03_M03_Secretary_ChooseApproachPosition(ScriptState *pSS) {
             vframe->bestDist = vframe->candDist;
             vframe->bestPos = *(const volatile v3 *)&frame->targetPos;
             vframe->debugTopPos = *(const volatile v3 *)&frame->bestPos;
-            vframe->debugTopPos.y = vframe->debugTopPos.y + 150.0f;
+            vframe->debugTopPos.y += 150.0f;
             ScriptImports.Debugfunctions__Displaypermanentscriptlinefrompos(&frame->bestPos, &frame->debugTopPos, -1);
         }
         vframe->actorCopy = vars->actorTarget;
@@ -933,7 +933,7 @@ f32 M03_M03_Secretary_ChooseApproachPosition(ScriptState *pSS) {
             vframe->bestDist = vframe->candDist;
             vframe->bestPos = *(const volatile v3 *)&frame->candidatePos;
             vframe->debugTopPos = *(const volatile v3 *)&frame->bestPos;
-            vframe->debugTopPos.y = vframe->debugTopPos.y + 150.0f;
+            vframe->debugTopPos.y += 150.0f;
             ScriptImports.Debugfunctions__Displaypermanentscriptlinefrompos(&frame->bestPos, &frame->debugTopPos, -1);
         }
         ScriptImports.Math__Vneg(&frame->sideOffset);
@@ -943,7 +943,7 @@ f32 M03_M03_Secretary_ChooseApproachPosition(ScriptState *pSS) {
             vframe->bestDist = vframe->candDist;
             vframe->bestPos = *(const volatile v3 *)&frame->candidatePos;
             vframe->debugTopPos = *(const volatile v3 *)&frame->bestPos;
-            vframe->debugTopPos.y = vframe->debugTopPos.y + 150.0f;
+            vframe->debugTopPos.y += 150.0f;
             ScriptImports.Debugfunctions__Displaypermanentscriptlinefrompos(&frame->bestPos, &frame->debugTopPos, -1);
         }
         frame->resultPos = *(const volatile v3 *)&frame->bestPos;

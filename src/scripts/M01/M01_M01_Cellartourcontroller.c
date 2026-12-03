@@ -124,7 +124,7 @@ void M01_M01_Cellartourcontroller_on_m01_touristready(ScriptState *pSS, ZMSG msg
     M01_M01_Cellartourcontroller_Variables *pScriptVariables;
 
     pScriptVariables = pSS->m_pScriptVariables;
-    pScriptVariables->touristCount = pScriptVariables->touristCount + 1;
+    pScriptVariables->touristCount++;
 }
 
 void M01_M01_Cellartourcontroller_ProcessMessage(ScriptState *pSS, ZMSG msg, void *pData) {

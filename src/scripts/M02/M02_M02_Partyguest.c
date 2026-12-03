@@ -3066,7 +3066,7 @@ resume:
     case 4:
     case 24:
 check_turns:
-        state->turnsRemaining = state->turnsRemaining - 1;
+        state->turnsRemaining--;
         if (state->turnsRemaining != -1) {
             if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;

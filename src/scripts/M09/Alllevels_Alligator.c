@@ -503,7 +503,7 @@ void Alllevels_Alligator_EatChickenState_on_checkinsideenter(ScriptState *pSS, Z
     Alllevels_Alligator_EatChickenState_Variables *pStateVariables;
 
     pStateVariables = pSS->m_pStateVariables;
-    pStateVariables->stateFlags = pStateVariables->stateFlags & 0xFE;
+    pStateVariables->stateFlags &= 0xFE;
 }
 
 void Alllevels_Alligator_EatChickenState_messages(ScriptState *pSS, ZMSG msg, void *pData) {

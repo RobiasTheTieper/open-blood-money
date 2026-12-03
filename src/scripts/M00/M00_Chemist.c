@@ -1330,7 +1330,7 @@ loop_check:
         return SC_CONTINUE;
     case 5:
     case 6:
-        vframe->iteration = vframe->iteration + 1;
+        vframe->iteration++;
         if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }

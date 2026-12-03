@@ -3208,7 +3208,7 @@ f32 M10_M10_Sheik_RideInCarState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->rideFlags = pStateVariables->rideFlags & 0xFE;
+        pStateVariables->rideFlags &= 0xFE;
     }
     return __ob_rt_return(pSS);
 }

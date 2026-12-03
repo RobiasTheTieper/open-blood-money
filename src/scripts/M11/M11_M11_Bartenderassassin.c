@@ -1707,9 +1707,9 @@ f32 M11_M11_Bartenderassassin_ChooseDuelSpot(ScriptState *pSS) {
     case 5:
         state->chosenSpot = live->bestSpot;
         ScriptImports.Math__Vaddscalar(&search->lineStart, &search->hitmanPosition, &search->bestDirection, live->bestDistance + 200.0f);
-        live->lineStart.y = live->lineStart.y - 40.0f;
+        live->lineStart.y -= 40.0f;
         live->lineEnd = live->lineStart;
-        live->lineEnd.y = live->lineEnd.y + 150.0f;
+        live->lineEnd.y += 150.0f;
         ScriptImports.Debugfunctions__Displaypermanentscriptlinefrompos(&search->lineStart, &search->lineEnd, -1);
         search->standPosition = live->lineStart;
     }
@@ -2249,7 +2249,7 @@ f32 M11_M11_Bartenderassassin_DuelBeginDialogState_enter(ScriptState *pSS) {
         }
     case 4:
         next = (M11_M11_Bartenderassassin_NotifyGuardsNextToDuelRoom_Frame *)pFrame->m_pNextVariables;
-        next->frameFlags = next->frameFlags & 0xFE;
+        next->frameFlags &= 0xFE;
         __ob_rt_call(pSS, pFrame, 5, &M11_M11_Bartenderassassin_NotifyGuardsNextToDuelRoom_fc);
         return SC_CONTINUE;
         return 0.0f;
@@ -2884,7 +2884,7 @@ loop_check:
         return SC_CONTINUE;
     case 4:
     case 5:
-        vframe->index = vframe->index + 1;
+        vframe->index++;
         if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
@@ -3305,7 +3305,7 @@ check_target_distance:
             {
                 volatile Alllevels_Human_TurnToFaceObject_Frame *vargs = (volatile Alllevels_Human_TurnToFaceObject_Frame *)next2;
                 vargs->target = Alllevels_Perceptionconverter_savedHitman;
-                vargs->quickTurnByte = vargs->quickTurnByte & 0xFE;
+                vargs->quickTurnByte &= 0xFE;
             }
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
             __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_TurnToFaceObject_fc);

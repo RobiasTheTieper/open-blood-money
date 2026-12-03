@@ -1228,7 +1228,7 @@ void M09_M09_Guardweddingbell_on_activate(ScriptState *pSS, ZMSG msg, void *pDat
         ZDebugBreak();
     }
     if (!(variables->bellFlags & BELL_ACTIVE)) {
-        variables->bellFlags = variables->bellFlags | BELL_REQUEST_ACTIVE;
+        variables->bellFlags |= BELL_REQUEST_ACTIVE;
         if (ScriptImports.Silevelcontrol__Getcurrenthitmansuit() != variables->excludedSuit) {
             ((ScriptStateChangeArguments *)frame)->target = &M09_M09_Guardweddingbell_BellActiveState;
             __ob_rt_call_state(pSS, frame, 7, &__ob_rt_change_state);
@@ -1248,7 +1248,7 @@ void M09_M09_Guardweddingbell_on_deactivate(ScriptState *pSS, ZMSG msg, void *pD
         ZDebugBreak();
     }
     if (variables->bellFlags & BELL_ACTIVE) {
-        variables->bellFlags = variables->bellFlags & ~BELL_REQUEST_ACTIVE;
+        variables->bellFlags &= ~BELL_REQUEST_ACTIVE;
         if (ScriptImports.Silevelcontrol__Getcurrenthitmansuit() != variables->excludedSuit) {
             ((ScriptStateChangeArguments *)frame)->target = &M09_M09_Guardweddingbell_BellInactiveState;
             __ob_rt_call_state(pSS, frame, 8, &__ob_rt_change_state);

@@ -998,7 +998,7 @@ retry_exit:
             const FUNCTIONCONTROLLER *destroy = cur->m_pDestroy;
             if (destroy == NULL) {
                 pSS->m_pStateController = cur->m_pParent;
-                frame->exitCount = frame->exitCount - 1;
+                frame->exitCount--;
                 goto retry_exit;
             }
             if (frame->header.m_pNextVariables == NULL) {
@@ -1064,7 +1064,7 @@ finish:
     case 5: {
         AsyncCall_Struct *async;
         const STATECONTROLLER *parent = pSS->m_pStateController->m_pParent;
-        frame->exitCount = frame->exitCount - 1;
+        frame->exitCount--;
         pSS->m_pStateController = parent;
         for (async = pSS->m_pAsyncCall; async != NULL; async = async->m_pNext) {
             if (async->m_pLVE->m_pFunctionController == &__ob_rt_change_state) {

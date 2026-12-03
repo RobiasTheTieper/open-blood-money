@@ -156,7 +156,7 @@ alternateSpotLoop:
             M06_M06_Socializingtourist_savedAlternateSpotOwners[touristVariables->alternateSpotBase + frame->alternateSpot] =
                 NoSpotOwner;
         case 4:
-            frame->alternateSpot = frame->alternateSpot + 1;
+            frame->alternateSpot++;
             if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
@@ -186,7 +186,7 @@ primarySpotLoop:
             M06_M06_Socializingtourist_savedPrimarySpotOwners[touristVariables->primarySpotBase + frame->primarySpot] =
                 NoSpotOwner;
         case 8:
-            frame->primarySpot = frame->primarySpot + 1;
+            frame->primarySpot++;
             if (__ob_rt_check_timeout(pSS, 9)) {
                 return 0.0f;
             }
@@ -196,7 +196,7 @@ primarySpotsFreed:
             M06_M06_Socializingtourist_savedPrimarySpotCount += frame->primarySpotCount;
         }
     case 11:
-        frame->tourist = frame->tourist + 1;
+        frame->tourist++;
         if (__ob_rt_check_timeout(pSS, 12)) {
             return 0.0f;
         }

@@ -1042,14 +1042,14 @@ void M09_M09_Priestredneck_on_checkinsideenter(ScriptState *pSS, ZMSG msg, void 
     M09_M09_Priestredneck_Variables *pScriptVariables;
 
     pScriptVariables = pSS->m_pScriptVariables;
-    pScriptVariables->insideAreaCount = pScriptVariables->insideAreaCount + 1;
+    pScriptVariables->insideAreaCount++;
 }
 
 void M09_M09_Priestredneck_on_checkinsideleave(ScriptState *pSS, ZMSG msg, void *pData) {
     M09_M09_Priestredneck_Variables *pScriptVariables;
 
     pScriptVariables = pSS->m_pScriptVariables;
-    pScriptVariables->insideAreaCount = pScriptVariables->insideAreaCount - 1;
+    pScriptVariables->insideAreaCount--;
 }
 
 void M09_M09_Priestredneck_on_m09_abortwedding(ScriptState *pSS, ZMSG msg, void *pData) {

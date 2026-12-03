@@ -790,7 +790,7 @@ resume:
         {
             Alllevels_Human_TurnToFaceObject_Frame *args = (Alllevels_Human_TurnToFaceObject_Frame *)next2;
             args->target = pScriptVariables->destination2;
-            args->quickTurnByte = args->quickTurnByte & 0xFE;
+            args->quickTurnByte &= 0xFE;
         }
         ((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);

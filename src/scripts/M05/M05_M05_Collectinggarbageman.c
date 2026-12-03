@@ -1441,7 +1441,7 @@ resume_case_7:
                     *(s8 *)&frame->resultFlags = 1;
                     break;
                 }
-                pScriptVariables->routeIndex = pScriptVariables->routeIndex + 1;
+                pScriptVariables->routeIndex++;
                 *(s8 *)&frame->resultFlags = 0;
                 break;
             }

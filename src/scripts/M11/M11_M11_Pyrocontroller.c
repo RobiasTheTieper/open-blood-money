@@ -498,7 +498,7 @@ check_first_firework_index:
         return SC_CONTINUE;
     case 4:
     case 5:
-        vframe->index = vframe->index + 2;
+        vframe->index += 2;
         if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
@@ -609,7 +609,7 @@ check_first_firework_index:
         return 0.1f;
     case 5:
     case 6:
-        vframe->index = vframe->index + 2;
+        vframe->index += 2;
         if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
@@ -677,7 +677,7 @@ check_first_firework_index:
         return 0.1f;
     case 5:
     case 6:
-        vframe->index = vframe->index + 2;
+        vframe->index += 2;
         if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
@@ -805,7 +805,7 @@ check_first_firework_index:
         return SC_CONTINUE;
     case 4:
     case 5:
-        vframe->index = vframe->index + 2;
+        vframe->index += 2;
         if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
@@ -826,7 +826,7 @@ check_first_firework_index:
         return SC_CONTINUE;
     case 10:
     case 11:
-        vframe->index = vframe->index + 2;
+        vframe->index += 2;
         if (__ob_rt_check_timeout(pSS, 0xC)) {
             return 0.0f;
         }
@@ -986,7 +986,7 @@ nextSecond:
         case 4:
             pFrame->launchNext = !pFrame->launchNext;
         case 5:
-            pFrame->step = pFrame->step + 2;
+            pFrame->step += 2;
             if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
@@ -1005,7 +1005,7 @@ nextFirst:
         case 10:
             pFrame->launchNext = !pFrame->launchNext;
         case 11:
-            pFrame->step = pFrame->step + 2;
+            pFrame->step += 2;
             if (__ob_rt_check_timeout(pSS, 12)) {
                 return 0.0f;
             }
@@ -1068,7 +1068,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (M11_M11_Pyrocontroller_LaunchAlternatingSides_Frame *)pFrame->m_pNextVariables;
-        next->frameFlags = next->frameFlags & 0xFE;
+        next->frameFlags &= 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &M11_M11_Pyrocontroller_LaunchAlternatingSides_fc);
         return SC_CONTINUE;
     case 2:
@@ -1254,7 +1254,7 @@ check_second_firework_index:
         return SC_CONTINUE;
     case 4:
     case 5:
-        vframe->index = vframe->index + 2;
+        vframe->index += 2;
         if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
@@ -1365,7 +1365,7 @@ check_second_firework_index:
         return 0.1f;
     case 5:
     case 6:
-        vframe->index = vframe->index + 2;
+        vframe->index += 2;
         if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
@@ -1433,7 +1433,7 @@ check_second_firework_index:
         return 0.1f;
     case 5:
     case 6:
-        vframe->index = vframe->index + 2;
+        vframe->index += 2;
         if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
@@ -1655,7 +1655,7 @@ nextVolley:
         return 0.1f;
     case 11:
     case 12:
-        pFrame->step = pFrame->step + 2;
+        pFrame->step += 2;
         if (__ob_rt_check_timeout(pSS, 13)) {
             return 0.0f;
         }
@@ -1775,7 +1775,7 @@ nextLaunch:
     }
     case 4:
     case 5:
-        pFrame->step = pFrame->step + 2;
+        pFrame->step += 2;
         if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
@@ -1852,7 +1852,7 @@ nextLaunch:
     }
     case 4:
     case 5:
-        pFrame->step = pFrame->step + 2;
+        pFrame->step += 2;
         if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
@@ -2244,7 +2244,7 @@ nextVolley:
         return 0.1f;
     case 11:
     case 12:
-        pFrame->step = pFrame->step + 2;
+        pFrame->step += 2;
         if (__ob_rt_check_timeout(pSS, 13)) {
             return 0.0f;
         }
@@ -2583,7 +2583,7 @@ nextLaunch:
     }
     case 4:
     case 5:
-        pFrame->step = pFrame->step + 2;
+        pFrame->step += 2;
         if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
@@ -2660,7 +2660,7 @@ nextLaunch:
     }
     case 4:
     case 5:
-        pFrame->step = pFrame->step + 2;
+        pFrame->step += 2;
         if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }

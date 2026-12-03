@@ -992,7 +992,7 @@ resume:
             volatile Alllevels_Human_SitDown_Frame *vargs = (volatile Alllevels_Human_SitDown_Frame *)next;
             vargs->duration = 0;
             vargs->postureArg = 0;
-            vargs->staySeatedByte = vargs->staySeatedByte & 0xFE;
+            vargs->staySeatedByte &= 0xFE;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_SitDown_fc);
         return SC_CONTINUE;

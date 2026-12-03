@@ -1051,7 +1051,7 @@ resume:
     case 4: {
         const STATECONTROLLER *nextState;
         ((FlagBits8 *)&frame->flags)->b0 = ((volatile FlagBits8 *)&((volatile struct TurnArgs *)pFrame->m_pNextVariables)->result)->b0;
-        M12_M12_Marinebase_savedStatic0 = M12_M12_Marinebase_savedStatic0 + 1;
+        M12_M12_Marinebase_savedStatic0++;
         if ((s8)M12_M12_Marinebase_savedStatic0 < 3) {
             nextState = vars->savedPatrolState;
         } else {

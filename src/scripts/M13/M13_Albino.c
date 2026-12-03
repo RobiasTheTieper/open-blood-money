@@ -1069,7 +1069,7 @@ void M13_Albino_on_checkinsideenter(ScriptState *pSS, ZMSG msg, void *pData) {
 
     pScriptVariables = pSS->m_pScriptVariables;
     ScriptImports.Pathfollower__Setwaypointlist(pScriptVariables->controller, pScriptVariables->waypointListIndex);
-    pScriptVariables->waypointListIndex = pScriptVariables->waypointListIndex + 1;
+    pScriptVariables->waypointListIndex++;
 }
 
 typedef union {

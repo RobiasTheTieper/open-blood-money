@@ -568,7 +568,7 @@ f32 M06_M06_Waitertrash_ThrowAwayTrashState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->trashFlags = pStateVariables->trashFlags & 0xFE;
+        pStateVariables->trashFlags &= 0xFE;
     }
     return __ob_rt_return(pSS);
 }

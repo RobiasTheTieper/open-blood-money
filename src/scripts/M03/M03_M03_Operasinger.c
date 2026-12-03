@@ -2514,7 +2514,7 @@ check_report_repetitions:
         return SC_CONTINUE;
     case 7:
     case 8:
-        vframe->repetitionIndex = vframe->repetitionIndex + 1;
+        vframe->repetitionIndex++;
         if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
@@ -2593,7 +2593,7 @@ check_singing_repetitions:
         return SC_CONTINUE;
     case 7:
     case 8:
-        vframe->repetitionIndex = vframe->repetitionIndex + 1;
+        vframe->repetitionIndex++;
         if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }

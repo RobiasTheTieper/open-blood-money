@@ -1519,7 +1519,7 @@ f32 M12_M12_Securitycheckpointguard_WatchSuspectState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->stateFlags = pStateVariables->stateFlags & 0xFE;
+        pStateVariables->stateFlags &= 0xFE;
     }
     return __ob_rt_return(pSS);
 }
@@ -1542,7 +1542,7 @@ f32 M12_M12_Securitycheckpointguard_WatchSuspectState_destroy(ScriptState *pSS) 
         pFrame->m_lNextVariablesSize = sizeof(M12_LookAtTarget_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->stateFlags = pStateVariables->stateFlags & 0xFE;
+        pStateVariables->stateFlags &= 0xFE;
         ScriptImports.Zlink__Lockfacing(pSS->m_rThis, 0);
         ((M12_LookAtTarget_Frame *)pFrame->m_pNextVariables)->refObject = 0;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);

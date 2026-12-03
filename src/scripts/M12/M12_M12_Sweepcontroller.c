@@ -248,7 +248,7 @@ sweep_loop:
             }
         case 4:
         case 5:
-            vframe->guardIdx = vframe->guardIdx + 1;
+            vframe->guardIdx++;
             if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }

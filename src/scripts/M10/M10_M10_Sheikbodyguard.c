@@ -740,7 +740,7 @@ warn:
         return SC_CONTINUE;
     case 5:
     case 6:
-        vframe->warnings = vframe->warnings + 1;
+        vframe->warnings++;
         if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }

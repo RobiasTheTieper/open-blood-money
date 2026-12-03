@@ -610,7 +610,7 @@ f32 M01_M01_Cellaraffaircouple_KissingState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->flags = pScriptVariables->flags | 6;
+        pScriptVariables->flags |= 6;
         if (pScriptVariables->partnerAnchor != 0) {
             direction = &frame->direction;
             position = (v3 *)&frame->positionX;

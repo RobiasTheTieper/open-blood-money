@@ -942,7 +942,7 @@ f32 M11_M11_Barfingguy_PlayBarfSequence(ScriptState *pSS) {
         }
     case 11:
         pScriptVariables->barfPlayed = 1;
-        pScriptVariables->barfCount = pScriptVariables->barfCount + 1;
+        pScriptVariables->barfCount++;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;

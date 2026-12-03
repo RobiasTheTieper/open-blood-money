@@ -813,7 +813,7 @@ f32 M02_M02_Studiogirl_PoseForPhotoState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         pScriptVariables->idleState = &M02_M02_Studiogirl_ApproachPhotographerState;
-        pStateVariables->stateFlags = pStateVariables->stateFlags & 0xFE;
+        pStateVariables->stateFlags &= 0xFE;
     }
     return __ob_rt_return(pSS);
 }

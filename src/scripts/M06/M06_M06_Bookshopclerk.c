@@ -756,7 +756,7 @@ f32 M06_M06_Bookshopclerk_WatchTargetForDuration(ScriptState *pSS) {
             }
             next = (volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
             next->target = vframe->target;
-            next->quickTurnByte = next->quickTurnByte & 0xFE;
+            next->quickTurnByte &= 0xFE;
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
             __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_TurnToFaceObject_fc);
             return SC_CONTINUE;
@@ -1787,7 +1787,7 @@ resume:
     case 1: {
         TimedApproachArguments *approach;
         clerk->warning = 1;
-        clerk->staircaseWarnings = clerk->staircaseWarnings + 1;
+        clerk->staircaseWarnings++;
         approach = (TimedApproachArguments *)pFrame->m_pNextVariables;
         {
             volatile Alllevels_Basefunc_FollowObjectRunning_Frame *vargs = (volatile Alllevels_Basefunc_FollowObjectRunning_Frame *)approach;

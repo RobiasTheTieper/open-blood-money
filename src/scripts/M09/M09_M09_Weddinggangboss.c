@@ -1072,7 +1072,7 @@ resume:
             volatile Alllevels_Human_SitDown_Frame *vargs = (volatile Alllevels_Human_SitDown_Frame *)next2;
             vargs->duration = 0;
             vargs->postureArg = 0;
-            vargs->staySeatedByte = vargs->staySeatedByte & 0xFE;
+            vargs->staySeatedByte &= 0xFE;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_SitDown_fc);
         return SC_CONTINUE;
@@ -1719,7 +1719,7 @@ f32 M09_M09_Weddinggangboss_WalkingState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->walkFlags = pStateVariables->walkFlags & 0xFE;
+        pStateVariables->walkFlags &= 0xFE;
         pScriptVariables->idleState = &Alllevels_Basefunc_FollowPathState;
     }
     return __ob_rt_return(pSS);

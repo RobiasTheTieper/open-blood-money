@@ -899,7 +899,7 @@ f32 M10_M10_Civilian_Dialog_MasterWalkToMeetingState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->stateFlags = pStateVariables->stateFlags & 0xFE;
+        pStateVariables->stateFlags &= 0xFE;
     }
     return __ob_rt_return(pSS);
 }

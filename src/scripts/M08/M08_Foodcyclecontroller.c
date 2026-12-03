@@ -83,7 +83,7 @@ f32 M08_Foodcyclecontroller_root_enter(ScriptState *pSS) {
     case 1:
         pScriptVariables->trackedItem = 0;
         pScriptVariables->firstItem = 0;
-        pScriptVariables->controllerFlags = pScriptVariables->controllerFlags | 3;
+        pScriptVariables->controllerFlags |= 3;
         pScriptVariables->secondItem = 0;
         vframe->nr = 0;
         for (;;) {
@@ -95,7 +95,7 @@ f32 M08_Foodcyclecontroller_root_enter(ScriptState *pSS) {
             vframe->ref2 = ScriptImports.Zlist__Getref(pScriptVariables->itemList, vframe->nr);
             ScriptImports.Item__Hideitem(vframe->ref2);
         case 3:
-            vframe->nr = vframe->nr + 1;
+            vframe->nr++;
             if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
@@ -111,7 +111,7 @@ f32 M08_Foodcyclecontroller_root_enter(ScriptState *pSS) {
             vframe->ref = ScriptImports.Zlist__Getref(pScriptVariables->objectList, vframe->nr2);
             ScriptImports.Item__Hideitem(vframe->ref);
         case 7:
-            vframe->nr2 = vframe->nr2 + 1;
+            vframe->nr2++;
             if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }

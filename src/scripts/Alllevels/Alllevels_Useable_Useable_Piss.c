@@ -346,7 +346,7 @@ repeat_loop:
         }
     case 7:
     case 8:
-        frame->loopCount = frame->loopCount + 1;
+        frame->loopCount++;
         if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }

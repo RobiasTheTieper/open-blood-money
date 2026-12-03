@@ -1090,7 +1090,7 @@ f32 M08_M08_Pokerplayer_PlaySeatedAnimation(ScriptState *pSS) {
             return SC_TERMINATE;
         }
         ((struct PokerPlayerVars *)partnerState->m_pScriptVariables)->pokerFlags.bits.b3 = 1;
-        vframe->turnCount = vframe->turnCount + 1;
+        vframe->turnCount++;
         if (vframe->turnCount >= 8) {
             vframe->turnCount = 0;
             vars->pokerFlags.bits.b2 = 1;

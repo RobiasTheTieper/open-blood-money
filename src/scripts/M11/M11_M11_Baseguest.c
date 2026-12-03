@@ -1280,7 +1280,7 @@ void M11_M11_Baseguest_WatchPerformanceState_on_evm11_startclap(ScriptState *pSS
         ScriptImports.Item__Getlhanditem(pSS->m_rThis) == 0) {
         volatile struct PlayUpperAnimArgs *args = (volatile struct PlayUpperAnimArgs *)child;
         args->clip = vars->danceClip;
-        args->mirrorFlag = args->mirrorFlag & 0xFE;
+        args->mirrorFlag &= 0xFE;
         __ob_rt_call(pSS, child, 5, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
     }
     SF.Free(child);

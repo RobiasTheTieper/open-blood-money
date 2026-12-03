@@ -1319,7 +1319,7 @@ f32 Alllevels_Guard_PlayLookWatchAnimation(ScriptState *pSS) {
         }
         break;
     case 2:
-        pStateVariables->flags1 = pStateVariables->flags1 & 0xFE;
+        pStateVariables->flags1 &= 0xFE;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -1355,7 +1355,7 @@ f32 Alllevels_Guard_DragBodyToBagState_destroy(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         ScriptImports.Zhm3Actor__Dragbody(pSS->m_rThis, 0);
-        pStateVariables->stateFlags = pStateVariables->stateFlags & ~DRAG_BODY_FLAG_DRAGGING;
+        pStateVariables->stateFlags &= ~DRAG_BODY_FLAG_DRAGGING;
         if (!ScriptImports.Zhm3Actor__Isactor(pSS->m_rThis, Alllevels_Guard_savedBodyToBag)) {
             pScriptVariables->moveSet = eMoveSet_NORMAL;
             break;
@@ -1591,7 +1591,7 @@ f32 Alllevels_Guard_WalkToBodyToBagState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->stateFlags = pStateVariables->stateFlags & 0xFC;
+        pStateVariables->stateFlags &= 0xFC;
     }
     return __ob_rt_return(pSS);
 }
@@ -1618,7 +1618,7 @@ void Alllevels_Guard_WalkToBodyToBagState_on_pathcanceled(ScriptState *pSS, ZMSG
     Alllevels_Guard_WalkToBodyToBagState_Variables *pStateVariables;
 
     pStateVariables = pSS->m_pStateVariables;
-    pStateVariables->stateFlags = pStateVariables->stateFlags & ~WALK_TO_BODY_FLAG_BODY_HIDDEN;
+    pStateVariables->stateFlags &= ~WALK_TO_BODY_FLAG_BODY_HIDDEN;
     while (pSS->m_pMessageHandler != NULL) {
         const SCRIPTCREATOR *pCreator = pSS->m_pMessageHandler;
         const SCRIPTCREATOR *pParent = pCreator->m_pParentCreator;
@@ -1635,7 +1635,7 @@ void Alllevels_Guard_WalkToBodyToBagState_on_patherror(ScriptState *pSS, ZMSG ms
     Alllevels_Guard_WalkToBodyToBagState_Variables *pStateVariables;
 
     pStateVariables = pSS->m_pStateVariables;
-    pStateVariables->stateFlags = pStateVariables->stateFlags & ~WALK_TO_BODY_FLAG_BODY_HIDDEN;
+    pStateVariables->stateFlags &= ~WALK_TO_BODY_FLAG_BODY_HIDDEN;
     while (pSS->m_pMessageHandler != NULL) {
         const SCRIPTCREATOR *pCreator = pSS->m_pMessageHandler;
         const SCRIPTCREATOR *pParent = pCreator->m_pParentCreator;
@@ -4400,7 +4400,7 @@ keyhole_watch:
             }
         case 9:
             watch->nextWarningTime = watch->now + 3.5f;
-            watch->warnings = watch->warnings + 1;
+            watch->warnings++;
             if (Alllevels_Civilian_savedLockpickingWarner == pSS->m_rThis) {
                 switch (watch->warnings) {
                 case 2:
@@ -4671,7 +4671,7 @@ turn_after:
         return SC_CONTINUE;
     }
     case 13:
-        vframe->warnCount = vframe->warnCount + 1;
+        vframe->warnCount++;
         vframe->totalWait = 30.0f;
         vframe->stepInterval = vframe->totalWait * SC_FOLDED(1.0f / 3.0f, 0.333333313f);
         vframe->startTime = ScriptImports.Engine__Gettime();
@@ -4690,7 +4690,7 @@ outer_loop:
             if (vframe->nextWarnTime < ScriptImports.Engine__Gettime()) {
                 if (vframe->warnCount < 3) {
                     vframe->nextWarnTime = vframe->nextWarnTime + vframe->stepInterval;
-                    vframe->warnCount = vframe->warnCount + 1;
+                    vframe->warnCount++;
                     ((volatile IntArg *)pFrame->m_pNextVariables)->value = vframe->warnCount;
                     __ob_rt_call(pSS, pFrame, 17, SC_VIRTUAL_FUNCTION(pSS, SlotSetWarn));
                     return SC_CONTINUE;
@@ -4791,7 +4791,7 @@ yield_wait:
     case 28:
         if (ScriptImports.Engine__Gettime() > vframe->lastMoveTime + 3.0f) {
             f32 sub = ((f32)vframe->warnCount * 0.05f) + 0.2f;
-            vframe->nextWarnTime = vframe->nextWarnTime - sub;
+            vframe->nextWarnTime -= sub;
         }
         goto yield_wait;
     case 33:
@@ -9365,7 +9365,7 @@ reset_aim:
             }
         case 10:
             vframe->nextWarnTime = vframe->warnCheckTime + 3.5f;
-            vframe->warnCount = vframe->warnCount + 1;
+            vframe->warnCount++;
             if (Alllevels_Civilian_savedLockpickingWarner == pSS->m_rThis) {
                 switch (vframe->warnCount) {
                 case 2:

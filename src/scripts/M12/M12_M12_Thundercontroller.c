@@ -274,7 +274,7 @@ void M12_M12_Thundercontroller_on_message_868(ScriptState *pSS, ZMSG msg, void *
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->thunderLevel = pScriptVariables->thunderLevel + 1;
+    pScriptVariables->thunderLevel++;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M12_M12_Thundercontroller_StrikeLightningState;
     __ob_rt_call_state(pSS, stateFrame, 8, &__ob_rt_change_state);
     SF.Free(stateFrame);

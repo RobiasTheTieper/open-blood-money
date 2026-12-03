@@ -967,7 +967,7 @@ f32 M00_M00_Testergangster_01_SitDownState_enter(ScriptState *pSS) {
         pScriptVariables->idleState = &M00_M00_Testergangster_01_WaitState;
         next->duration = 0;
         next->postureArg = 1;
-        next->staySeatedByte = next->staySeatedByte | 1;
+        next->staySeatedByte |= 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_SitDown_fc);
         return SC_CONTINUE;
     case 2:

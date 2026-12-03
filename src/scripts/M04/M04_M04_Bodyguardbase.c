@@ -1113,7 +1113,7 @@ f32 M04_M04_Bodyguardbase_FindNearestPointInList(ScriptState *pSS) {
                 vframe->distancetoobject = vframe->distancetoobject2;
             }
         case 3:
-            vframe->nr = vframe->nr + 1;
+            vframe->nr++;
             if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }

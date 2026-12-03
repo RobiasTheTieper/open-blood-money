@@ -1207,7 +1207,7 @@ candidate_loop:
                 }
             case 15:
 next_candidate:
-                vframe->candidateIndex = vframe->candidateIndex + 1;
+                vframe->candidateIndex++;
                 if (__ob_rt_check_timeout(pSS, 16)) {
                     return 0.0f;
                 }
@@ -1467,7 +1467,7 @@ f32 M08_Socializingtourist_TurnToFacePartner(ScriptState *pSS) {
             }
             next = (volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
             next->target = alien->m_rThis;
-            next->quickTurnByte = next->quickTurnByte & 0xFE;
+            next->quickTurnByte &= 0xFE;
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
             return SC_CONTINUE;

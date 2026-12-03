@@ -1310,7 +1310,7 @@ f32 M12_M12_Albinoassassin_ChooseEscapePoint(ScriptState *pSS) {
                 }
             }
         case 3:
-            escape->point = escape->point + 1;
+            escape->point++;
             if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
@@ -2465,7 +2465,7 @@ resume:
         if (variables->routeWaypoint < frame->waypointCount) {
             frame->waypoint = ScriptImports.Zlist__Getref(frame->route, variables->routeWaypoint);
             frame->destination = frame->waypoint;
-            variables->routeWaypoint = variables->routeWaypoint + 1;
+            variables->routeWaypoint++;
             if (variables->currentRoute == variables->escapeRoute) {
                 {
                     volatile Alllevels_Basefunc_RunToWaypoint_Frame *args = (volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
