@@ -152,11 +152,10 @@ void ZOldDrawBase::HandleShadows()
     for (int k = num_shadows - 1; k >= 0; k--) {
         m_lNrShadowCastersDrawn++;
         m_lNrShadowRecieversDrawn += pArray[k].lNumReceivers;
-        // PC draw command 7 packs the ranked pair's strength into its alpha.
-        // Keep the primary player shadow at full opacity. Secondary lights
-        // keep their own contribution even though the player has priority.
-        const bool primaryPlayer = k == 0 && pArray[k].playerPair;
-        const float alpha = bPcShadows && !primaryPlayer ? ZMin(pArray[k].fIntensity * (4.24f / 255.0f), 1.0f) : 1.0f;
+        // PC draw command 7 packs the ranked pair's strength into its alpha,
+        // min(4.24 x strength, 255). Every pair of 47 ranks 64 there, so each
+        // of his shadows is drawn at full strength, from every light.
+        const float alpha = bPcShadows && !pArray[k].playerPair ? ZMin(pArray[k].fIntensity * (4.24f / 255.0f), 1.0f) : 1.0f;
         static_cast<ZOldDrawSDL *>(this)->QueueShadow(pArray[k].pLight, pArray[k].pCaster, alpha);
     }
     EndShadows();
