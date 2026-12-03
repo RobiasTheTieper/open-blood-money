@@ -1451,8 +1451,8 @@ f32 M11_M11_Agentcia_ExplodeBombInSuitcase(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(M11_M11_Agentcia_ExplodeBombInSuitcase_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->anim2 = ScriptImports.Item__Getanim(((u32)pScriptVariables->currentSuitcase), "/Movement/Put_Suitcase");
-        frame->anim = ScriptImports.Item__Getanim(((u32)pScriptVariables->currentSuitcase), "/Movement/Get_Suitcase");
+        frame->anim2 = ScriptImports.Item__Getanim((pScriptVariables->currentSuitcase), "/Movement/Put_Suitcase");
+        frame->anim = ScriptImports.Item__Getanim((pScriptVariables->currentSuitcase), "/Movement/Get_Suitcase");
         ScriptImports.Zhm3Actor__Lockubanim(pSS->m_rThis, 0);
         ScriptImports.Zactor__Addtoforcedrawoffscreenlist(pSS->m_rThis);
         next2 = pFrame->m_pNextVariables;
@@ -1475,7 +1475,7 @@ f32 M11_M11_Agentcia_ExplodeBombInSuitcase(ScriptState *pSS) {
         firstSpeed = 1.0f;
         frame->frameFlags = (frame->frameFlags & ~1) | (*(volatile u8 *)&((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ScriptImports.Zactor__Removefromforcedrawoffscreenlist(pSS->m_rThis);
-        ScriptImports.Item__Playanimsegment(((u32)pScriptVariables->currentSuitcase), (s16)(u16) * (volatile s16 *)&frame->anim2, 0x801, 0.0f, -1.0f, firstSpeed);
+        ScriptImports.Item__Playanimsegment((pScriptVariables->currentSuitcase), (s16)(u16) * (volatile s16 *)&frame->anim2, 0x801, 0.0f, -1.0f, firstSpeed);
         next3 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
@@ -1488,7 +1488,7 @@ f32 M11_M11_Agentcia_ExplodeBombInSuitcase(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        *(volatile u32 *)&frame->itemincontainer = ScriptImports.Item__Getitemincontainer(((u32)pScriptVariables->currentSuitcase), "Equip_Bomb_01");
+        *(volatile u32 *)&frame->itemincontainer = ScriptImports.Item__Getitemincontainer((pScriptVariables->currentSuitcase), "Equip_Bomb_01");
         next4 = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next4->clip = pScriptVariables->clip6;
         *(volatile s32 *)&next4->playbackMode = ANIMCON_StopMatching;
@@ -1503,7 +1503,7 @@ f32 M11_M11_Agentcia_ExplodeBombInSuitcase(ScriptState *pSS) {
         }
     case 6:
         secondSpeed = 1.0f;
-        ScriptImports.Item__Playanimsegment(((u32)pScriptVariables->currentSuitcase), (s16)(u16) * (volatile s16 *)&frame->anim, 0x801, 0.0f, -1.0f, secondSpeed);
+        ScriptImports.Item__Playanimsegment((pScriptVariables->currentSuitcase), (s16)(u16) * (volatile s16 *)&frame->anim, 0x801, 0.0f, -1.0f, secondSpeed);
         next5 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next5;

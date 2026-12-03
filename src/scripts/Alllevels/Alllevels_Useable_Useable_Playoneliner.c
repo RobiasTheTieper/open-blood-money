@@ -276,7 +276,7 @@ f32 Alllevels_Useable_Useable_Playoneliner_PlayOneLiner(ScriptState *pSS) {
         goto apply_volume;
 apply_volume:
         if (changeVolume && playback->playingSource != 0) {
-            ScriptImports.Audio__Setvolume(saved->playingSource, (f32)variables->volume);
+            ScriptImports.Audio__Setvolume(saved->playingSource, variables->volume);
         }
         pSS->m_Flags &= ~SC_KEEP_RUNNING;
         goto cleanup;

@@ -725,7 +725,7 @@ f32 M08_M08_Buffetwaiter_PlayAnimationAlignedToTarget(ScriptState *pSS) {
         vframe->directionY = -vframe->directionY;
         vframe->directionZ = -vframe->directionZ;
         pScriptVariables->animationFinished = 0;
-        playbackId = ScriptImports.Zlink__Playaniminterpolated(pSS->m_rThis, (s16)vframe->burgerPlateUpAnim, position, direction, vframe->land, vframe->start, vframe->end, vframe->speed, vframe->playbackMode);
+        playbackId = ScriptImports.Zlink__Playaniminterpolated(pSS->m_rThis, vframe->burgerPlateUpAnim, position, direction, vframe->land, vframe->start, vframe->end, vframe->speed, vframe->playbackMode);
         pScriptVariables->playback = playbackId;
         pSS->m_Flags &= ~SC_DEFER_ASYNC_CALLS;
         if (playbackId != 0) {

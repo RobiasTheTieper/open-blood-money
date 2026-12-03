@@ -415,7 +415,7 @@ f32 Alllevels_Useable_Useable_Sitdown_UseObject(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = 4;
     case 1:
         if (pScriptVariables->anim == 0 && ScriptImports.Istring__Isempty(pScriptVariables->animName) == 0) {
-            alien = SF.GetAlienScriptState(((u32)vframe->actor));
+            alien = SF.GetAlienScriptState((vframe->actor));
             result = SC_TERMINATE;
             if (alien == NULL) {
                 return result;
@@ -424,7 +424,7 @@ f32 Alllevels_Useable_Useable_Sitdown_UseObject(ScriptState *pSS) {
         }
         pSS->m_Flags &= ~SC_DEFER_ASYNC_CALLS;
         if (!ScriptImports.Istring__Isempty(pScriptVariables->animName)) {
-            alien = SF.GetAlienScriptState(((u32)vframe->actor));
+            alien = SF.GetAlienScriptState((vframe->actor));
             result = SC_TERMINATE;
             if (alien == NULL) {
                 return result;
@@ -432,7 +432,7 @@ f32 Alllevels_Useable_Useable_Sitdown_UseObject(ScriptState *pSS) {
             (*(u16 *)&((Alllevels_Human_Variables *)alien->m_pScriptVariables)->savedClip) = pScriptVariables->anim;
         }
         if (pScriptVariables->sitdownFlags & SITDOWN_FLAG_LEAN_RELAXED) {
-            alien = SF.GetAlienScriptState(((u32)vframe->actor));
+            alien = SF.GetAlienScriptState((vframe->actor));
             result = SC_TERMINATE;
             if (alien == NULL) {
                 return result;
@@ -443,20 +443,20 @@ f32 Alllevels_Useable_Useable_Sitdown_UseObject(ScriptState *pSS) {
             (*(u16 *)&alienVariables2->seatedClip) = Alllevels_Human_savedAnim_Sit_SitRelaxed_Lean;
         }
         if (pScriptVariables->sitdownFlags & SITDOWN_FLAG_USE_HUMAN_SIT_DOWN) {
-            alien = SF.GetAlienScriptState(((u32)vframe->actor));
+            alien = SF.GetAlienScriptState((vframe->actor));
             result = SC_TERMINATE;
             if (alien == NULL) {
                 return result;
             }
             alienVariables = alien->m_pScriptVariables;
-            (*(ScriptFlagWord *)&alienVariables->actorFlags).word = ((*(ScriptFlagWord *)&alienVariables->actorFlags).word & ~((u32)HUMAN_FLAG_PULL_CHAIR)) | (((pScriptVariables->sitdownFlags >> 3) & 1U) << 17);
+            (*(ScriptFlagWord *)&alienVariables->actorFlags).word = ((*(ScriptFlagWord *)&alienVariables->actorFlags).word & ~(HUMAN_FLAG_PULL_CHAIR)) | (((pScriptVariables->sitdownFlags >> 3) & 1U) << 17);
             firstArgument = pScriptVariables->sitDuration;
             secondArgument = pScriptVariables->bodyPosition;
             next2 = (Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables;
             *(volatile ScriptArgumentWord *)&next2->duration = *(const ScriptArgumentWord *)&firstArgument;
             *(volatile s32 *)&next2->postureArg = secondArgument;
             ((volatile Alllevels_Human_SitDown_Frame *)next2)->staySeatedByte = (((volatile Alllevels_Human_SitDown_Frame *)next2)->staySeatedByte & 0xFE) | ((pScriptVariables->sitdownFlags & (SITDOWN_FLAG_STAY_SEATED | SITDOWN_FLAG_IS_AVAILABLE)) == (SITDOWN_FLAG_STAY_SEATED | SITDOWN_FLAG_IS_AVAILABLE));
-            return __ob_rt_alien_call(pSS, ((u32)vframe->actor), pFrame, 2, &Alllevels_Human_SitDown_fc);
+            return __ob_rt_alien_call(pSS, (vframe->actor), pFrame, 2, &Alllevels_Human_SitDown_fc);
         }
         firstArgument = pScriptVariables->sitDuration;
         secondArgument = pScriptVariables->bodyPosition;
@@ -465,7 +465,7 @@ f32 Alllevels_Useable_Useable_Sitdown_UseObject(ScriptState *pSS) {
         *(volatile u32 *)&next->usePoint = pSS->m_rThis;
         *(volatile s32 *)&next->bodyPosition = secondArgument;
         *(volatile u8 *)&next->frameFlags = (*(volatile u8 *)&next->frameFlags & 0xFE) | ((pScriptVariables->sitdownFlags & (SITDOWN_FLAG_STAY_SEATED | SITDOWN_FLAG_IS_AVAILABLE)) == (SITDOWN_FLAG_STAY_SEATED | SITDOWN_FLAG_IS_AVAILABLE));
-        return __ob_rt_alien_call(pSS, ((u32)vframe->actor), pFrame, 3, &Alllevels_Human_SitDownWithAnimations_fc);
+        return __ob_rt_alien_call(pSS, (vframe->actor), pFrame, 3, &Alllevels_Human_SitDownWithAnimations_fc);
     case 2:
         vframe->sitResult = (frame->sitResult & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
     case 3:

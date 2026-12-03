@@ -1112,7 +1112,7 @@ f32 M09_M09_Crapganggroom_SetIdleStateAndChangeState(ScriptState *pSS) {
     case 1:
         pSS->m_Flags |= SC_KEEP_RUNNING;
         variables->idleState = frame->target;
-        if (((u32)variables->perception.level) < 4U) {
+        if ((variables->perception.level) < 4U) {
             __ob_rt_call(pSS, pFrame, 2, SC_VIRTUAL_FUNCTION(pSS, ChangeStateSlot));
             return SC_CONTINUE;
         }
@@ -3275,7 +3275,7 @@ resume:
             return SC_CONTINUE;
         case 2:
             child = (Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
-            frame->approachResult = ((s32)child->result);
+            frame->approachResult = (child->result);
             play = (volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *)child;
             play->clip = variables->relaxedClip;
             play->spot = variables->standSpot;

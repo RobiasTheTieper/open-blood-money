@@ -6460,7 +6460,7 @@ f32 Alllevels_Human_HuntTargetState_enter(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 3:
-        ScriptImports.Fightcontroller__Huntingtarget(pSS->m_rThis, (s32)pScriptVariables->combatChannel, pScriptVariables->target);
+        ScriptImports.Fightcontroller__Huntingtarget(pSS->m_rThis, pScriptVariables->combatChannel, pScriptVariables->target);
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_ConsiderJoiningFight_fc);
         return SC_CONTINUE;
     case 4:
@@ -8454,7 +8454,7 @@ f32 Alllevels_Human_StandbyForFightState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         pStateVariables->deadline = (f32)(ScriptImports.Engine__Gettime() + 45.0f);
-        ScriptImports.Fightcontroller__Standby(pSS->m_rThis, (s32)pScriptVariables->combatChannel, pScriptVariables->target);
+        ScriptImports.Fightcontroller__Standby(pSS->m_rThis, pScriptVariables->combatChannel, pScriptVariables->target);
     }
     return __ob_rt_return(pSS);
 }
@@ -16440,7 +16440,7 @@ void Alllevels_Human_SleepingState_on_message_921(ScriptState *pSS, ZMSG msg, vo
     if ((payload->hitResult == 1) && (payload->hp > 0) && (payload->damageType != Alllevels_Basefunc_savedDamageAnesthetic)) {
         payload->hp = 0x3E8;
     }
-    if (ScriptImports.Zhm3Actor__Takedamage(pSS->m_rThis, (f32)payload->hp) < 0.0f) {
+    if (ScriptImports.Zhm3Actor__Takedamage(pSS->m_rThis, payload->hp) < 0.0f) {
         ((ScriptStateChangeArguments *)stateFrame)->target = SC_VIRTUAL_STATE(pSS, VState_DeadState);
         __ob_rt_call_state(pSS, &stateFrame->header, 2, &__ob_rt_change_state);
     } else {
@@ -16933,7 +16933,7 @@ resume:
         s32 flags = variables->actorFlags;
         if (!(flags & ClearSittingFlag)) {
             if (state->wakeFast) {
-                if (((u32)variables->perception.level) >= InterestLevelRelevant) {
+                if ((variables->perception.level) >= InterestLevelRelevant) {
                     if (flags & SittingFlag) {
                         BlendAnimArgs *args = (BlendAnimArgs *)pFrame->m_pNextVariables;
                         {
@@ -17000,7 +17000,7 @@ stand_up3:
 stand_up6:
 stand_up:
                 if (state->standUp) {
-                    if (((u32)variables->perception.level) >= InterestLevelRelevant) {
+                    if ((variables->perception.level) >= InterestLevelRelevant) {
                         if (variables->actorFlags & SittingFlag) {
                             {
                                 volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables;
@@ -17168,7 +17168,7 @@ approach12:
         goto yawn5;
 yawn4:
 yawn5:
-        if (((u32)variables->perception.level) < InterestLevelCalm) {
+        if ((variables->perception.level) < InterestLevelCalm) {
             YawnArgs *args = (YawnArgs *)pFrame->m_pNextVariables;
             args->clip = Alllevels_Human_savedAnim_UpperBody_Yawn;
             ((volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)args)->rightHand = 0;
@@ -18103,7 +18103,7 @@ f32 Alllevels_Human_IsHitmanVisible(ScriptState *pSS) {
     case 0:
         inputSize = SC_VIRTUAL_FUNCTION(pSS, VSlot_TurnByAngle)->m_lInputSize;
         if (inputSize != 0) {
-            child = SF.Alloc((u32)inputSize);
+            child = SF.Alloc(inputSize);
             pFrame->m_pNextVariables = child;
             if (child == NULL) {
                 pFrame->m_lFunctionIndex = 0;
@@ -18405,7 +18405,7 @@ f32 Alllevels_Human_PickUpDrinkWithLeftHand(ScriptState *pSS) {
         if (ScriptImports.Item__Isitemhidden(vframe->item)) {
             goto store_pickup_result;
         }
-        vframe->metakeyframenr = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, (s16)vframe->clip, eMeta_PICKUP);
+        vframe->metakeyframenr = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, vframe->clip, eMeta_PICKUP);
         if (vframe->metakeyframenr < 0) {
             vframe->metakeyframenr = 0x12;
         }
@@ -20353,7 +20353,7 @@ f32 Alllevels_Human_PutDownDrinkFromLeftHand(ScriptState *pSS) {
             animationClip = pScriptVariables->putDownChampagne;
         }
         frame->clip = animationClip;
-        frame->metakeyframenr = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, (s16)vframe->clip, eMeta_PUT_DOWN);
+        frame->metakeyframenr = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, vframe->clip, eMeta_PUT_DOWN);
         if (vframe->metakeyframenr == -1) {
             frame->metakeyframenr = 0x12;
         }
@@ -22643,7 +22643,7 @@ f32 Alllevels_Human_SendRadioMessage(ScriptState *pSS) {
         }
         break;
     case 2:
-        ScriptImports.Actorcommunication__Sendradiomessage_with_event(pSS->m_rThis, (s32)pScriptVariables->combatChannel, ((Alllevels_Human_SendRadioMessage_Frame *)pFrame)->event);
+        ScriptImports.Actorcommunication__Sendradiomessage_with_event(pSS->m_rThis, pScriptVariables->combatChannel, ((Alllevels_Human_SendRadioMessage_Frame *)pFrame)->event);
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -23724,7 +23724,7 @@ void Alllevels_Human_SitState_on_message_921(ScriptState *pSS, ZMSG msg, void *p
     if ((payload->hitResult == 1) && (payload->hp > 0) && (payload->damageType != Alllevels_Basefunc_savedDamageAnesthetic)) {
         payload->hp = 0x3E8;
     }
-    if (ScriptImports.Zhm3Actor__Takedamage(pSS->m_rThis, (f32)payload->hp) < 0.0f) {
+    if (ScriptImports.Zhm3Actor__Takedamage(pSS->m_rThis, payload->hp) < 0.0f) {
         ((ScriptStateChangeArguments *)stateFrame)->target = SC_VIRTUAL_STATE(pSS, VState_DeadState);
         __ob_rt_call_state(pSS, &stateFrame->header, 3, &__ob_rt_change_state);
     } else {

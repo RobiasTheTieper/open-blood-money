@@ -2956,7 +2956,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M03_M03_Lobbyphototourists_CoordinateTouristsState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        vframe->ref = ScriptImports.Zlist__Getref(pScriptVariables->photoPoints, (s32)pScriptVariables->photoPointIndex);
+        vframe->ref = ScriptImports.Zlist__Getref(pScriptVariables->photoPoints, pScriptVariables->photoPointIndex);
         ((volatile M03_M03_Lobbyphototourists_MoveToPhotoPoint_Frame *)pFrame->m_pNextVariables)->lateralDistance = 90.5f;
         __ob_rt_call(pSS, pFrame, 2, &M03_M03_Lobbyphototourists_MoveToPhotoPoint_fc);
         return SC_CONTINUE;

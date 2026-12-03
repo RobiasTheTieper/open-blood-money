@@ -1135,7 +1135,7 @@ f32 M09_M09_Guardteahouse_WarnHitmanToLeaveDogAlone(ScriptState *pSS) {
     case 2: {
         frame->faceResult.b0 = ((const struct FaceHitmanArgs *)pFrame->m_pNextVariables)->result.b0;
         ScriptImports.Zactor__Lookat(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman);
-        switch ((s8)M09_M09_Guardteahouse_savedStatic2) {
+        switch (M09_M09_Guardteahouse_savedStatic2) {
         case 0:
             ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(
                 pSS->m_rThis, "/M09/Oneliners/LeaveDogAlongInTeaRoom/M09_LDAITR_01WGM");
@@ -1838,7 +1838,7 @@ resume:
         if (frameSize < inputSize) {
             frameSize = inputSize;
         }
-        child = SF.Alloc((u32)frameSize);
+        child = SF.Alloc(frameSize);
         pFrame->m_pNextVariables = child;
         if (child == NULL) {
             pFrame->m_lFunctionIndex = 0;

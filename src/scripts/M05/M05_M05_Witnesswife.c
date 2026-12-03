@@ -2865,7 +2865,7 @@ void M05_M05_Witnesswife_on_perception(ScriptState *pSS, ZMSG msg, void *pData) 
         ZDebugBreak();
     }
     if (perception->type == ePerceptionType_HitmanVisible &&
-        ((u32)vars->perception.level) < 2U &&
+        (vars->perception.level) < 2U &&
         (vars->wifeFlags & FlagCanGreetHitman)) {
         if (ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman) < 800.0f) {
             s32 suit = ScriptImports.Silevelcontrol__Getcurrenthitmansuit();
@@ -3835,7 +3835,7 @@ f32 M05_M05_Witnesswife_StartFollowingHitman(ScriptState *pSS) {
     case 3:
     case 15:
 check_follow_distance:
-        if (ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, ((u32)vframe->target)) <= vframe->stopDistance) {
+        if (ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, (vframe->target)) <= vframe->stopDistance) {
             break;
         }
         if (__ob_rt_check_timeout(pSS, 4)) {
@@ -3861,7 +3861,7 @@ check_distance_to_hitman:
             }
         case 8:
             if ((s8)vframe->loopIndex >= 5) {
-                ScriptImports.Friskbox__Setenabled(((u32)pScriptVariables->friskBox), 1);
+                ScriptImports.Friskbox__Setenabled((pScriptVariables->friskBox), 1);
                 *(uptr *)&((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = (uptr)&M05_M05_Witnesswife_WalkToPlantsState;
                 __ob_rt_call_state(pSS, pFrame, 9, &__ob_rt_change_state);
                 return SC_CONTINUE;

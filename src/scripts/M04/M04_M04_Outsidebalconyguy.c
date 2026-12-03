@@ -714,7 +714,7 @@ void M04_M04_Outsidebalconyguy_on_m04_hitmanpickedupadmissionpaper(ScriptState *
         ZDebugBreak();
     }
     if (event->admissionPaper == variables->admissionPaper && ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) &&
-        ((u32)variables->perception.level) < 4U) {
+        (variables->perception.level) < 4U) {
         if (!variables->reactedToPaper) {
             StateArguments *arguments = (StateArguments *)frame;
             variables->reactedToPaper = 1;

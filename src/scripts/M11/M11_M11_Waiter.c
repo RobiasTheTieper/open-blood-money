@@ -978,7 +978,7 @@ f32 M11_M11_Waiter_PlayTrayPickupAnimation(ScriptState *pSS) {
         frame->checkFlags = (frame->checkFlags & ~1) | (*(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ScriptImports.Zactor__Lockmovement(pSS->m_rThis);
         ScriptImports.Zhm3Actor__Lockubanim(pSS->m_rThis, 0);
-        if (ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, ((u32)vframe->tray)) < 150.0f && ScriptImports.Item__Getowner(((u32)vframe->tray)) == 0) {
+        if (ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, (vframe->tray)) < 150.0f && ScriptImports.Item__Getowner((vframe->tray)) == 0) {
             ((u16 *)&frame->checkFlags)[1] = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, pScriptVariables->pickupMetaKeyframe, eMeta_PICKUP);
             ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->clip = pScriptVariables->pickupMetaKeyframe;
             ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching;

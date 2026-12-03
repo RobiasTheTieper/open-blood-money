@@ -531,7 +531,7 @@ f32 M01_M01_Useable_Tastewine_UseObject(ScriptState *pSS) {
                 if (frame->userScript != 0) {
                     u16 need = turnFn->m_lInputSize;
                     if (pFrame->m_lNextVariablesSize < need) {
-                        __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, (u32)need);
+                        __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, need);
                     }
                 }
                 turn = (volatile TurnArguments *)pFrame->m_pNextVariables;
@@ -550,7 +550,7 @@ f32 M01_M01_Useable_Tastewine_UseObject(ScriptState *pSS) {
                     if (frame->userScript != 0) {
                         u16 need = turnFn->m_lInputSize;
                         if (pFrame->m_lNextVariablesSize < need) {
-                            __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, (u32)need);
+                            __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, need);
                         }
                     }
                     turn = (volatile TurnArguments *)pFrame->m_pNextVariables;
@@ -586,7 +586,7 @@ f32 M01_M01_Useable_Tastewine_UseObject(ScriptState *pSS) {
         if (frame->userScript != 0) {
             u16 need = turnFn->m_lInputSize;
             if (pFrame->m_lNextVariablesSize < need) {
-                __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, (u32)need);
+                __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, need);
             }
         }
         turn = (volatile TurnArguments *)pFrame->m_pNextVariables;
@@ -647,7 +647,7 @@ finish_cleanup:
         if (alien == NULL) {
             return SC_TERMINATE;
         }
-        vframe->pickupFrame = ScriptImports.Zlink__Getmetakeyframenr(alien->m_rThis, (s16)M01_M01_Useable_Tastewine_savedAnim_Special_TasteWine_PickUp, eMeta_PICKUP);
+        vframe->pickupFrame = ScriptImports.Zlink__Getmetakeyframenr(alien->m_rThis, M01_M01_Useable_Tastewine_savedAnim_Special_TasteWine_PickUp, eMeta_PICKUP);
         vframe->pickupActor = alien->m_rThis;
         ScriptImports.Zhm3Actor__Lockubanim(vframe->pickupActor, 0);
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
@@ -693,7 +693,7 @@ finish_cleanup:
         if (frame->userScript != 0) {
             u16 need = turnFn->m_lInputSize;
             if (pFrame->m_lNextVariablesSize < need) {
-                __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, (u32)need);
+                __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, need);
             }
         }
         turn = (volatile TurnArguments *)pFrame->m_pNextVariables;
@@ -709,7 +709,7 @@ finish_cleanup:
         if (alien == NULL) {
             return SC_TERMINATE;
         }
-        vframe->putDownFrame = ScriptImports.Zlink__Getmetakeyframenr(alien->m_rThis, (s16)M01_M01_Useable_Tastewine_savedAnim_Special_TasteWine_PutDown, eMeta_END);
+        vframe->putDownFrame = ScriptImports.Zlink__Getmetakeyframenr(alien->m_rThis, M01_M01_Useable_Tastewine_savedAnim_Special_TasteWine_PutDown, eMeta_END);
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = M01_M01_Useable_Tastewine_savedAnim_Special_TasteWine_PutDown;
         seg->mode = PlayOnce;

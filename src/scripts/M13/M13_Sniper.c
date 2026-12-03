@@ -1175,7 +1175,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
-        next->target = ScriptImports.Zlist__Getref(((u32)pScriptVariables->pathNodes), 0);
+        next->target = ScriptImports.Zlist__Getref((pScriptVariables->pathNodes), 0);
         *(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte = *(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte & 0xFE;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
@@ -1199,8 +1199,8 @@ resume:
             return SC_CONTINUE;
         }
     case 5:
-        count = (f32)ScriptImports.Zlist__Getcount(((u32)pScriptVariables->pathNodes));
-        vframe->ref = ScriptImports.Zlist__Getref(((u32)pScriptVariables->pathNodes), (s32)(count * ScriptImports.Engine__Random()));
+        count = (f32)ScriptImports.Zlist__Getcount((pScriptVariables->pathNodes));
+        vframe->ref = ScriptImports.Zlist__Getref((pScriptVariables->pathNodes), (s32)(count * ScriptImports.Engine__Random()));
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = vframe->ref;
         *(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte = *(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte & 0xFE;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
@@ -1431,7 +1431,7 @@ f32 M13_Sniper_HandlePerceptionEvent(ScriptState *pSS) {
         }
         if (vframe->eventType == 0x13 && vframe->eventTarget != Alllevels_Perceptionconverter_savedHitman) {
             REF hitman;
-            frame->queriedTarget = ScriptImports.Fightcontroller__Querytarget(vframe->eventTarget, (s32)variables->combatChannel);
+            frame->queriedTarget = ScriptImports.Fightcontroller__Querytarget(vframe->eventTarget, variables->combatChannel);
             hitman = Alllevels_Perceptionconverter_savedHitman;
             if (vframe->queriedTarget == hitman) {
                 volatile EscalateArguments *escArgs = (volatile EscalateArguments *)pFrame->m_pNextVariables;
@@ -1735,7 +1735,7 @@ resume:
         pFrame->m_lFunctionIndex = 6;
         return 1.0f;
     case 6:
-        ScriptImports.Fightcontroller__Attackingtarget(pSS->m_rThis, (s32)variables->radioChannel, (uptr)variables->target);
+        ScriptImports.Fightcontroller__Attackingtarget(pSS->m_rThis, variables->radioChannel, (uptr)variables->target);
     case 7:
     case 8:
     case 11:
@@ -1863,7 +1863,7 @@ resume:
             REF self = ((volatile ScriptState *)pSS)->m_rThis;
             vframe->packet.payload = &frame->payload;
             vframe->packet.messageId = MSG_perception;
-            sendRadio(self, (s32)variables->radioChannel, *(const volatile RadioMessagePacket *)&frame->packet);
+            sendRadio(self, variables->radioChannel, *(const volatile RadioMessagePacket *)&frame->packet);
         }
         __ob_rt_call(pSS, pFrame, 3, SC_VIRTUAL_FUNCTION(pSS, VSlot_EnterIdle));
         return SC_CONTINUE;
@@ -1978,7 +1978,7 @@ f32 M13_Sniper_InvestigatePerceptionEvent(ScriptState *pSS) {
                 REF lastTarget = variables->lastPerception.source;
                 if (lastTarget != Alllevels_Perceptionconverter_savedHitman) {
                     REF hitman;
-                    frame->queriedTarget = ScriptImports.Fightcontroller__Querytarget(lastTarget, (s32)variables->combatChannel);
+                    frame->queriedTarget = ScriptImports.Fightcontroller__Querytarget(lastTarget, variables->combatChannel);
                     hitman = Alllevels_Perceptionconverter_savedHitman;
                     if (vframe->queriedTarget == hitman &&
                         ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) != 0) {

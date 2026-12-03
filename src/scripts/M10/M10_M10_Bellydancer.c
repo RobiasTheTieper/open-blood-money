@@ -1111,7 +1111,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M10_M10_Bellydancer_WalkBackToStageState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (1000.0f < ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, ((u32)pScriptVariables->wp1))) {
+        if (1000.0f < ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, (pScriptVariables->wp1))) {
             next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
             *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->wp1);
             *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;

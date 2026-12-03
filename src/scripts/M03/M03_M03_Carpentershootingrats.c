@@ -683,7 +683,7 @@ f32 M03_M03_Carpentershootingrats_FireGunAtTarget(ScriptState *pSS) {
                 return SC_CONTINUE;
             }
 play_gunshot_sound:
-            frame->sourceRef = ScriptImports.Audio__Playsound3D(pScriptVariables->resourceId, (s32)pSS->m_rThis);
+            frame->sourceRef = ScriptImports.Audio__Playsound3D(pScriptVariables->resourceId, pSS->m_rThis);
         case 8:
         case 9:
         case 11:

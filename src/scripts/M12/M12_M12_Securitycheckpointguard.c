@@ -1633,7 +1633,7 @@ resume:
         calleeController = &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc;
         frame->turnResult = (frame->turnResult & ~1) | (*(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         pStateVariables->stateFlags &= ~1;
-        suspect = ((u32)pScriptVariables->suspect);
+        suspect = (pScriptVariables->suspect);
         *(uptr *)&((M12_LookAtTarget_Frame *)pFrame->m_pNextVariables)->refObject = suspect;
         __ob_rt_call(pSS, pFrame, 4, calleeController);
         return SC_CONTINUE;
@@ -1645,7 +1645,7 @@ resume:
             return SC_CONTINUE;
         }
     case 5:
-        ScriptImports.Zlink__Lockfacing(pSS->m_rThis, ((u32)pScriptVariables->suspect));
+        ScriptImports.Zlink__Lockfacing(pSS->m_rThis, (pScriptVariables->suspect));
     case 6:
     case 7:
     case 10:
@@ -1653,7 +1653,7 @@ resume:
             return 0.0f;
         }
     case 8:
-        if (200.0f < ScriptImports.Scene__Getdistancebetweenobjects(pSS->m_rThis, ((u32)pScriptVariables->suspect))) {
+        if (200.0f < ScriptImports.Scene__Getdistancebetweenobjects(pSS->m_rThis, (pScriptVariables->suspect))) {
             *(uptr *)&((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = (uptr)&M12_M12_Securitycheckpointguard_WalkBackToPostState;
             __ob_rt_call_state(pSS, pFrame, 9, &__ob_rt_change_state);
             return SC_CONTINUE;

@@ -1368,7 +1368,7 @@ f32 Alllevels_Perceptionconverter_ClassifyPerceptionLevel(ScriptState *pSS) {
         vframeBits->isAttacking = (vframe->flagsLo & VISIBLE_Attacking) != 0;
         vframeBits->urgentFlag =
             (vframe->flagsLo & (VISIBLE_DraggingBody | VISIBLE_ChangingClothes | VISIBLE_IntrudedFriskBox | VISIBLE_VisiblyArmed)) != 0 || vframeBits->isAttacking;
-        if (((u32)variables->alertLevel) >= 3 && (vframe->flagsLo & VISIBLE_WeaponsNotAllowed)) {
+        if ((variables->alertLevel) >= 3 && (vframe->flagsLo & VISIBLE_WeaponsNotAllowed)) {
             vframeBits->urgentFlag = 1;
         }
         if (vframe->flagsLo & VISIBLE_InCloset) {

@@ -802,7 +802,7 @@ resume:
         if (frameSize < inputSize) {
             frameSize = inputSize;
         }
-        child = SF.Alloc((u32)frameSize);
+        child = SF.Alloc(frameSize);
         pFrame->m_pNextVariables = child;
         if (child == NULL) {
             pFrame->m_lFunctionIndex = 0;
@@ -937,13 +937,13 @@ void M09_M09_Guard_on_perception(ScriptState *pSS, ZMSG msg, void *pData) {
                     }
                     vars->lastTrespassTime = ScriptImports.Engine__Gettime();
                     if (perception->distance < 200.0f) {
-                        if (((u32)vars->perception.level) < 3U &&
+                        if ((vars->perception.level) < 3U &&
                             3.0f < ScriptImports.Engine__Gettime() - M09_M09_Guard_savedStatic7) {
                             M09_M09_Guard_savedStatic7 = ScriptImports.Engine__Gettime();
                             ((ScriptStateTransitionFrame *)callFrame)->target = &M09_M09_Guard_WarnHitmanState;
                             __ob_rt_call_state(pSS, callFrame, 3, &__ob_rt_change_state);
                         }
-                    } else if (((u32)vars->perception.level) < 2U) {
+                    } else if ((vars->perception.level) < 2U) {
                         if ((s8)vars->trespassCount >= 3) {
                             ((ScriptStateTransitionFrame *)callFrame)->target = &M09_M09_Guard_LookAtHitmanState;
                             __ob_rt_call_state(pSS, callFrame, 4, &__ob_rt_change_state);
@@ -1001,7 +1001,7 @@ void M09_M09_Guard_on_perception(ScriptState *pSS, ZMSG msg, void *pData) {
                         ScriptImports.Silevelcontrol__Ishitmaninoutsidelocation() == 0 &&
                         !((const struct LevelControlVars *)levelCtrlState->m_pScriptVariables)->flags.bits.b7)) {
                     if (ScriptImports.Engine__Gettime() - M09_M09_Guard_savedHitmanPerception.time < 5.0f) {
-                        if (((u32)vars->perception.level) < 3U &&
+                        if ((vars->perception.level) < 3U &&
                             3.0f < ScriptImports.Engine__Gettime() - M09_M09_Guard_savedStatic7) {
                             M09_M09_Guard_savedStatic7 = ScriptImports.Engine__Gettime();
                             ((ScriptStateTransitionFrame *)callFrame)->target = &M09_M09_Guard_WarnHitmanState;
@@ -1010,7 +1010,7 @@ void M09_M09_Guard_on_perception(ScriptState *pSS, ZMSG msg, void *pData) {
                     } else {
                         vars->warningLevel = 0;
                     }
-                    if (((u32)vars->perception.level) < 2U) {
+                    if ((vars->perception.level) < 2U) {
                         ((volatile M09_M09_Guard_LookAtTargetUnlessInCombat_Frame *)callFrame)->target = perception->source;
                         __ob_rt_call_any(pSS, callFrame, 8, &M09_M09_Guard_LookAtTargetUnlessInCombat_fc);
                     }
@@ -1018,7 +1018,7 @@ void M09_M09_Guard_on_perception(ScriptState *pSS, ZMSG msg, void *pData) {
             }
         }
     } else if ((percType == ePerceptionType_TargetVisible || percType == ePerceptionType_HitmanVisible) && perception->info == PERC_SubtypeAlert) {
-        if (((u32)vars->perception.level) >= 3U) {
+        if ((vars->perception.level) >= 3U) {
             while (pSS->m_pMessageHandler != NULL) {
                 const SCRIPTCREATOR *handler = pSS->m_pMessageHandler;
                 void (*fn)(ScriptState *, ZMSG, void *) = handler->ProcessMessage;
@@ -1107,7 +1107,7 @@ f32 M09_M09_Guard_MockHitmanInSuit(ScriptState *pSS) {
         }
         break;
     case 2:
-        switch ((s8)mockCount) {
+        switch (mockCount) {
         case 0:
             ((OneLinerArguments *)pFrame->m_pNextVariables)->line = "/M09/Oneliners/RednecksMockHMSuit/M09_RMHMS_01WGM";
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlaySpeechLine_fc);

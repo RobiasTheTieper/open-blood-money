@@ -522,7 +522,7 @@ void Alllevels_Tvcontroller_on_tvcontroller_hmarriving(ScriptState *pSS, ZMSG ms
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    if (((s32)pScriptVariables->channels[8]) != 0) {
+    if ((pScriptVariables->channels[8]) != 0) {
         pScriptVariables->hitmanArrived = 1;
         ((ScriptStateChangeArguments *)stateFrame)->target = &Alllevels_Tvcontroller_HitmanArrivingState;
         __ob_rt_call_state(pSS, stateFrame, 5, &__ob_rt_change_state);

@@ -1341,7 +1341,7 @@ f32 Alllevels_Basefunc_TryPlayAnimationSegment(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         if (ScriptImports.Zlink__Canplayanim(pSS->m_rThis, (s16)vframe->clip, vframe->playbackMode)) {
-            ScriptImports.Zlink__Playanimsegment(pSS->m_rThis, (s16)vframe->clip, vframe->playbackMode, 0.0f, -1.0f, 1.0f);
+            ScriptImports.Zlink__Playanimsegment(pSS->m_rThis, vframe->clip, vframe->playbackMode, 0.0f, -1.0f, 1.0f);
             frame->played = 1;
         } else {
             frame->played = 0;
@@ -1363,7 +1363,7 @@ f32 Alllevels_Basefunc_TryPlayAnimationSegmentPf(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         if (ScriptImports.Zhm3Actor__Canplayanimpf(pSS->m_rThis, (s16)vframe->clip, vframe->playbackMode)) {
-            ScriptImports.Zlink__Playanimsegment(pSS->m_rThis, (s16)vframe->clip, vframe->playbackMode, 0.0f, -1.0f, 1.0f);
+            ScriptImports.Zlink__Playanimsegment(pSS->m_rThis, vframe->clip, vframe->playbackMode, 0.0f, -1.0f, 1.0f);
             frame->played = 1;
         } else {
             frame->played = 0;
@@ -4563,7 +4563,7 @@ f32 Alllevels_Basefunc_PlayScriptUbAnimation(ScriptState *pSS) {
         pScriptVariables->firstScriptAnim = 0;
         pScriptVariables->firstScriptAnimEnded = 0;
         pScriptVariables->secondScriptAnimEnded = 1;
-        pScriptVariables->firstScriptAnim = ScriptImports.Zhm3Actor__Playscriptubanim(pSS->m_rThis, (s16)vframe->clip, *(volatile u8 *)&frame->frameFlags & 1);
+        pScriptVariables->firstScriptAnim = ScriptImports.Zhm3Actor__Playscriptubanim(pSS->m_rThis, vframe->clip, *(volatile u8 *)&frame->frameFlags & 1);
         pSS->m_Flags &= ~SC_DEFER_ASYNC_CALLS;
     }
     return __ob_rt_return(pSS);
@@ -4587,7 +4587,7 @@ f32 Alllevels_Basefunc_PlayScriptUbAnimationLooped(ScriptState *pSS) {
         pScriptVariables->firstScriptAnim = 0;
         pScriptVariables->firstScriptAnimEnded = 0;
         pScriptVariables->secondScriptAnimEnded = 1;
-        pScriptVariables->firstScriptAnim = ScriptImports.Zhm3Actor__Playscriptubanimloop(pSS->m_rThis, (s16)vframe->clip, *(volatile u8 *)&frame->frameFlags & 1);
+        pScriptVariables->firstScriptAnim = ScriptImports.Zhm3Actor__Playscriptubanimloop(pSS->m_rThis, vframe->clip, *(volatile u8 *)&frame->frameFlags & 1);
         pSS->m_Flags &= ~SC_DEFER_ASYNC_CALLS;
     }
     return __ob_rt_return(pSS);
@@ -4621,7 +4621,7 @@ f32 Alllevels_Basefunc_PlayScriptUbAnimationAndWait(ScriptState *pSS) {
         pScriptVariables->secondScriptAnim = 0;
         pScriptVariables->secondScriptAnimEnded = 0;
         pScriptVariables->firstScriptAnimEnded = 1;
-        playbackId = ScriptImports.Zhm3Actor__Playscriptubanim(pSS->m_rThis, (s16)vframe->clip, vframe->animationFlags & 1);
+        playbackId = ScriptImports.Zhm3Actor__Playscriptubanim(pSS->m_rThis, vframe->clip, vframe->animationFlags & 1);
         pScriptVariables->secondScriptAnim = playbackId;
         pSS->m_Flags &= ~SC_DEFER_ASYNC_CALLS;
         if (playbackId != 0) {
@@ -6081,7 +6081,7 @@ f32 Alllevels_Basefunc_ApplyDamage(ScriptState *pSS) {
         pSS->m_Flags &= ~SC_KEEP_RUNNING;
         break;
     case 2:
-        state->health = ScriptImports.Zhm3Actor__Takedamage(pSS->m_rThis, (f32)state->damage);
+        state->health = ScriptImports.Zhm3Actor__Takedamage(pSS->m_rThis, state->damage);
         if (state->health <= 0.0f) {
             variables->killer = state->attacker;
             pSS->m_Flags |= SuppressScriptMessages;
@@ -6633,7 +6633,7 @@ f32 Alllevels_Basefunc_UseWaypointObject(ScriptState *pSS) {
         if (vframe->alienScript != 0) {
             inputSize = alienFunction->m_lInputSize;
             if ((u16)pFrame->m_lNextVariablesSize < inputSize) {
-                __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, (u32)inputSize);
+                __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, inputSize);
             }
         }
         next = (Alllevels_Useable_Useable_Object_TryReserveUsePoint_Frame *)pFrame->m_pNextVariables;
@@ -6648,7 +6648,7 @@ f32 Alllevels_Basefunc_UseWaypointObject(ScriptState *pSS) {
         if (vframe->alienScript != 0) {
             inputSize2 = alienFunction2->m_lInputSize;
             if ((u16)pFrame->m_lNextVariablesSize < inputSize2) {
-                __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, (u32)inputSize2);
+                __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, inputSize2);
             }
         }
         next2 = (Alllevels_Useable_Useable_Object_UseObject_Frame *)pFrame->m_pNextVariables;

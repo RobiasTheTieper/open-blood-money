@@ -742,7 +742,7 @@ resume:
             M09_M09_Guardhangar_savedGunTalkCount = 0;
         }
         M09_M09_Guardhangar_savedLastGunTalkTime = ScriptImports.Engine__Gettime();
-        switch ((s8)M09_M09_Guardhangar_savedGunTalkCount) {
+        switch (M09_M09_Guardhangar_savedGunTalkCount) {
         case 0: {
             struct DialogueArgs *dlgArgs = (struct DialogueArgs *)pFrame->m_pNextVariables;
             struct DialogueArgs *tail;

@@ -1309,7 +1309,7 @@ void M10_M10_Checkpointguard_on_checkinsideenter(ScriptState *pSS, ZMSG msg, voi
             __ob_rt_call(pSS, frame, 10, &M10_M10_Checkpointguard_CheckHitmanMayPass_fc);
             permitted = *(const s8 *)&((M10_M10_Checkpointguard_SetIdleState_Frame *)frame)->nextState;
             variables->mayPass = permitted;
-            if (!variables->mayPass && ((u32)variables->perception.level) < WarnBelowAlertLevel) {
+            if (!variables->mayPass && (variables->perception.level) < WarnBelowAlertLevel) {
                 ((NextStateArguments *)frame)->nextState = &M10_M10_Checkpointguard_DenyAccessState;
                 __ob_rt_call(pSS, frame, 11, &M10_M10_Checkpointguard_SetIdleState_fc);
             }
@@ -1360,7 +1360,7 @@ void M10_M10_Checkpointguard_on_checkinsideleave(ScriptState *pSS, ZMSG msg, voi
         insideBackArea = *(u8 *)&((M10_M10_Checkpointguard_SetIdleState_Frame *)frame)->nextState;
         if (!insideBackArea) {
             variables->mayPass = 0;
-            if (((u32)variables->perception.level) < ReturnBelowAlertLevel) {
+            if ((variables->perception.level) < ReturnBelowAlertLevel) {
                 ((NextStateArguments *)frame)->nextState = &M10_M10_Checkpointguard_WatchTargetState;
                 __ob_rt_call(pSS, frame, 16, &M10_M10_Checkpointguard_SetIdleState_fc);
             }

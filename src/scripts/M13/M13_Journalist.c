@@ -1670,7 +1670,7 @@ f32 M13_Journalist_AskForHelp(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (((u32)variables->perception.level) >= 4U) {
+        if ((variables->perception.level) >= 4U) {
             if (0.5f < ScriptImports.Engine__Random()) {
                 frame->roll = ScriptImports.Engine__Random();
                 if (vframe->roll < 0.5f) {

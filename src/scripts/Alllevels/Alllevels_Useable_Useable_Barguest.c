@@ -162,7 +162,7 @@ f32 Alllevels_Human_PickUpDrinkWithLeftHand(ScriptState *pSS) {
         if (ScriptImports.Item__Isitemhidden(vframe->item)) {
             goto copy_drink_pickup_result;
         }
-        vframe->metakeyframenr = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, (s16)vframe->clip, eMeta_PICKUP);
+        vframe->metakeyframenr = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, vframe->clip, eMeta_PICKUP);
         if (vframe->metakeyframenr < 0) {
             vframe->metakeyframenr = 0x12;
         }

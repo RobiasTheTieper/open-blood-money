@@ -1401,7 +1401,7 @@ resume:
             vframe->packet.payload = &frame->knownSuspect;
             self = *(const volatile REF *)&pSS->m_rThis;
             vframe->packet.messageId = MSG_wcgpanic;
-            sendRadio(self, (s32)variables->radioChannel, *(const volatile RadioMessagePacket *)&frame->packet);
+            sendRadio(self, variables->radioChannel, *(const volatile RadioMessagePacket *)&frame->packet);
         } else {
             SendRadioMessageFn sendRadio;
             vframe->unknownSuspect.suspect = 0;
@@ -1409,7 +1409,7 @@ resume:
             vframe->unknownSuspect.suitId = 0;
             vframe->packet.payload = &frame->unknownSuspect;
             vframe->packet.messageId = MSG_wcgpanic;
-            sendRadio(pSS->m_rThis, (s32)variables->radioChannel, *(const volatile RadioMessagePacket *)&frame->packet);
+            sendRadio(pSS->m_rThis, variables->radioChannel, *(const volatile RadioMessagePacket *)&frame->packet);
         }
         {
             volatile MoveWaypointArguments *moveArgs = (volatile MoveWaypointArguments *)pFrame->m_pNextVariables;
@@ -2415,7 +2415,7 @@ f32 M13_Wheelchairguy_ApplyDamage(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 2, SC_VIRTUAL_FUNCTION(pSS, VSlot_ReactToHit));
         return SC_CONTINUE;
     case 2:
-        frame->remainingHealth = ScriptImports.Zhm3Actor__Takedamage(pSS->m_rThis, (f32)vframe->damage);
+        frame->remainingHealth = ScriptImports.Zhm3Actor__Takedamage(pSS->m_rThis, vframe->damage);
         if (vframe->remainingHealth <= 0.0f) {
             variables->killer = vframe->attacker;
             pSS->m_Flags |= SC_NO_MESSAGES;
@@ -2543,7 +2543,7 @@ f32 M13_Wheelchairguy_TurnByAngle(ScriptState *pSS) {
         if (variables->wheelchairScript != 0) {
             u16 neededSize = alienFn->m_lInputSize;
             if ((u16)pFrame->m_lNextVariablesSize < neededSize) {
-                __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, (u32)neededSize);
+                __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, neededSize);
             }
         }
         {

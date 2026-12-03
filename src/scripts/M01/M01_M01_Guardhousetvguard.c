@@ -766,7 +766,7 @@ resume:
             if (state->useableScript != 0) {
                 u16 need = alienFn->m_lInputSize;
                 if (pFrame->m_lNextVariablesSize < need) {
-                    __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, (u32)need);
+                    __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, need);
                 }
             }
             ((UseableReserveArgs *)pFrame->m_pNextVariables)->userScript =
@@ -778,7 +778,7 @@ resume:
             if (state->useableScript != 0) {
                 u16 need = alienFn->m_lInputSize;
                 if (pFrame->m_lNextVariablesSize < need) {
-                    __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, (u32)need);
+                    __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, need);
                 }
             }
             ((UseableExecuteArgs *)pFrame->m_pNextVariables)->rootScript = SF.GetRootScriptStateRef();

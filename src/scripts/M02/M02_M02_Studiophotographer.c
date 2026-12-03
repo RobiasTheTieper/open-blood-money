@@ -1350,7 +1350,7 @@ resume:
         if (frameSize < turnInputSize) {
             frameSize = turnInputSize;
         }
-        allocated = SF.Alloc((u32)frameSize);
+        allocated = SF.Alloc(frameSize);
         pFrame->m_pNextVariables = allocated;
         if (allocated == NULL) {
             pFrame->m_lFunctionIndex = 0;

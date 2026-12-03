@@ -675,9 +675,9 @@ resume:
         return SC_CONTINUE;
     case 3:
         frame->resultFlags = (frame->resultFlags & ~1) | (*(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        if (ScriptImports.Item__Iscontainercontainsitem(((u32)pScriptVariables->donutBox), pScriptVariables->donutItem)) {
+        if (ScriptImports.Item__Iscontainercontainsitem((pScriptVariables->donutBox), pScriptVariables->donutItem)) {
             pScriptVariables->idleState = &Alllevels_Cameraguard_SitDownState;
-            ScriptImports.Item__Removeitemfromcontainer(pScriptVariables->donutItem, ((u32)pScriptVariables->donutBox));
+            ScriptImports.Item__Removeitemfromcontainer(pScriptVariables->donutItem, (pScriptVariables->donutBox));
             ((volatile Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->item = pScriptVariables->donutItem;
             __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PickUpItemWithLeftHand_fc);
             return SC_CONTINUE;

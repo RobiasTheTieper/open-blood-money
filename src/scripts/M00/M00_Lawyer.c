@@ -1245,7 +1245,7 @@ f32 M00_Lawyer_SittingLockedState_enter(ScriptState *pSS) {
         ScriptImports.Zactor__Setshootintoground(pSS->m_rThis, 0);
         ScriptImports.Zactor__Copytoref(pSS->m_rThis, pScriptVariables->target3);
         ScriptImports.Zactor__Lockmovement(pSS->m_rThis);
-        ScriptImports.Zhm3Actor__Setbodyposition(pSS->m_rThis, (s32)pScriptVariables->previousBodyPosition);
+        ScriptImports.Zhm3Actor__Setbodyposition(pSS->m_rThis, pScriptVariables->previousBodyPosition);
     }
     return __ob_rt_return(pSS);
 }

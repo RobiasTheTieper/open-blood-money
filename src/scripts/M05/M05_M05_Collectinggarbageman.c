@@ -1413,12 +1413,12 @@ f32 M05_M05_Collectinggarbageman_CollectNearbyRubbish(ScriptState *pSS) {
 check_collection_state:
         if (!(pScriptVariables->garbageFlags & 2)) {
             rubbishIndex = pScriptVariables->rubbishIndex;
-            if (rubbishIndex < ScriptImports.Zlist__Getcount(((u32)pScriptVariables->rubbishList))) {
+            if (rubbishIndex < ScriptImports.Zlist__Getcount((pScriptVariables->rubbishList))) {
                 if (__ob_rt_check_timeout(pSS, 4)) {
                     return 0.0f;
                 }
             case 4:
-                ref = ScriptImports.Zlist__Getref(((u32)pScriptVariables->rubbishList), (s32)pScriptVariables->rubbishIndex);
+                ref = ScriptImports.Zlist__Getref((pScriptVariables->rubbishList), pScriptVariables->rubbishIndex);
                 pScriptVariables->rubbish = ref;
                 if (ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, ref) < pScriptVariables->pickupDistance) {
                     {

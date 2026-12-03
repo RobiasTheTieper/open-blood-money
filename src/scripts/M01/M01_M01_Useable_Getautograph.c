@@ -546,7 +546,7 @@ f32 M01_M01_Useable_Getautograph_UseObject(ScriptState *pSS) {
             if (frame->userScript != 0) {
                 u16 need = turnFn->m_lInputSize;
                 if (pFrame->m_lNextVariablesSize < need) {
-                    __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, (u32)need);
+                    __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, need);
                 }
             }
             turn = (volatile TurnArguments *)pFrame->m_pNextVariables;
@@ -565,7 +565,7 @@ f32 M01_M01_Useable_Getautograph_UseObject(ScriptState *pSS) {
             if (frame->userScript != 0) {
                 u16 need = turnFn->m_lInputSize;
                 if (pFrame->m_lNextVariablesSize < need) {
-                    __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, (u32)need);
+                    __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, need);
                 }
             }
             turn = (volatile TurnArguments *)pFrame->m_pNextVariables;
@@ -650,7 +650,7 @@ exit_cleanup:
             if (vframe->movieStarScript != 0) {
                 u16 need = turnFn->m_lInputSize;
                 if (pFrame->m_lNextVariablesSize < need) {
-                    __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, (u32)need);
+                    __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, need);
                 }
             }
             turn = (volatile TurnArguments *)pFrame->m_pNextVariables;
@@ -668,7 +668,7 @@ exit_cleanup:
         if (vframe->touristScript != 0) {
             u16 need = turnFn->m_lInputSize;
             if (pFrame->m_lNextVariablesSize < need) {
-                __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, (u32)need);
+                __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, need);
             }
         }
         turn = (volatile TurnArguments *)pFrame->m_pNextVariables;
@@ -691,8 +691,8 @@ exit_cleanup:
         if (scripts.primary == NULL) {
             return SC_TERMINATE;
         }
-        vframe->starLeftHandFrame = ScriptImports.Zlink__Getmetakeyframenr(scripts.primary->m_rThis, (s16)M01_M01_Useable_Getautograph_savedAnim_Special_WriteAutograph, eMeta_LEFT_HAND);
-        vframe->starEndFrame = ScriptImports.Zlink__Getmetakeyframenr(scripts.primary->m_rThis, (s16)M01_M01_Useable_Getautograph_savedAnim_Special_WriteAutograph, eMeta_END);
+        vframe->starLeftHandFrame = ScriptImports.Zlink__Getmetakeyframenr(scripts.primary->m_rThis, M01_M01_Useable_Getautograph_savedAnim_Special_WriteAutograph, eMeta_LEFT_HAND);
+        vframe->starEndFrame = ScriptImports.Zlink__Getmetakeyframenr(scripts.primary->m_rThis, M01_M01_Useable_Getautograph_savedAnim_Special_WriteAutograph, eMeta_END);
         if (vframe->starLeftHandFrame == -1) {
             vframe->starLeftHandFrame = DefaultHandFrame;
         }
@@ -703,8 +703,8 @@ exit_cleanup:
         if (scripts.primary == NULL) {
             return SC_TERMINATE;
         }
-        vframe->touristPutDownFrame = ScriptImports.Zlink__Getmetakeyframenr(scripts.primary->m_rThis, (s16)M01_M01_Useable_Getautograph_savedAnim_Special_Ask_Autograph, eMeta_PUT_DOWN);
-        vframe->touristPickupFrame = ScriptImports.Zlink__Getmetakeyframenr(scripts.primary->m_rThis, (s16)M01_M01_Useable_Getautograph_savedAnim_Special_Ask_Autograph, eMeta_PICKUP);
+        vframe->touristPutDownFrame = ScriptImports.Zlink__Getmetakeyframenr(scripts.primary->m_rThis, M01_M01_Useable_Getautograph_savedAnim_Special_Ask_Autograph, eMeta_PUT_DOWN);
+        vframe->touristPickupFrame = ScriptImports.Zlink__Getmetakeyframenr(scripts.primary->m_rThis, M01_M01_Useable_Getautograph_savedAnim_Special_Ask_Autograph, eMeta_PICKUP);
         if (vframe->touristPutDownFrame == -1) {
             vframe->touristPutDownFrame = DefaultHandFrame;
         }

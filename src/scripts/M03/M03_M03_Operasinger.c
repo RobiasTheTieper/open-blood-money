@@ -1731,7 +1731,7 @@ void M03_M03_Operasinger_on_evm03_actorgobackyouarelate(ScriptState *pSS, ZMSG m
     if (frame == NULL) {
         ZDebugBreak();
     }
-    if (!(variables->singerFlags & STAGE_CUE_BLOCKED) && ((u32)variables->perception.level) < 2u) {
+    if (!(variables->singerFlags & STAGE_CUE_BLOCKED) && (variables->perception.level) < 2u) {
         variables->hitmanPlayingMauser = 0;
         variables->hitmanPlayingActor = 0;
         ((ScriptStateChangeArguments *)frame)->target = &M03_M03_Operasinger_LeaveStageState;
@@ -1748,7 +1748,7 @@ void M03_M03_Operasinger_on_evm03_actorleavestage(ScriptState *pSS, ZMSG msg, vo
     if (frame == NULL) {
         ZDebugBreak();
     }
-    if (!(variables->singerFlags & STAGE_CUE_BLOCKED) && ((u32)variables->perception.level) < 2u) {
+    if (!(variables->singerFlags & STAGE_CUE_BLOCKED) && (variables->perception.level) < 2u) {
         variables->hitmanPlayingMauser = 0;
         variables->hitmanPlayingActor = 0;
         ((ScriptStateChangeArguments *)frame)->target = &M03_M03_Operasinger_LeaveStageState;
@@ -1769,7 +1769,7 @@ void M03_M03_Operasinger_on_evm03_cometostage(ScriptState *pSS, ZMSG msg, void *
     if (frame == NULL) {
         ZDebugBreak();
     }
-    if (!(variables->singerFlags & STAGE_CUE_BLOCKED) && ((u32)variables->perception.level) < 2u) {
+    if (!(variables->singerFlags & STAGE_CUE_BLOCKED) && (variables->perception.level) < 2u) {
         variables->runToStage = ((const ComeToStageMessage *)pData)->run;
         ((ScriptStateChangeArguments *)frame)->target = &M03_M03_Operasinger_ComeToStageState;
         __ob_rt_call_state(pSS, frame, 3, &__ob_rt_change_state);

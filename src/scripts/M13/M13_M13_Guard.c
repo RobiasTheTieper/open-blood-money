@@ -2006,7 +2006,7 @@ f32 M13_M13_Guard_F121(ScriptState *pSS) {
             break;
         }
         if (((s32)M13_M13_Guard_savedPostingGuardCount) < ((s32)M13_M13_Guard_savedGuardPostCount) && (*(s32 *)&M13_M13_Guard_savedWaitingGuardCount) > 0) {
-            if (((s32)pScriptVariables->bombObject) == 0) {
+            if ((pScriptVariables->bombObject) == 0) {
                 ((ScriptStateChangeArguments *)next)->target = &M13_M13_Guard_GuardPostState;
                 __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
                 return SC_CONTINUE;

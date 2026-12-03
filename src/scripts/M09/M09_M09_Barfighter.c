@@ -1646,7 +1646,7 @@ resume:
         if (frameSize < inputSize) {
             frameSize = inputSize;
         }
-        child = SF.Alloc((u32)frameSize);
+        child = SF.Alloc(frameSize);
         pFrame->m_pNextVariables = child;
         if (child == NULL) {
             pFrame->m_lFunctionIndex = 0;
@@ -2435,7 +2435,7 @@ resume:
         if (frameSize < inputSize) {
             frameSize = inputSize;
         }
-        child = SF.Alloc((u32)frameSize);
+        child = SF.Alloc(frameSize);
         pFrame->m_pNextVariables = child;
         if (child == NULL) {
             pFrame->m_lFunctionIndex = 0;

@@ -745,7 +745,7 @@ resume:
         if (vframe->machineState != 0) {
             inputSize = alienFunction->m_lInputSize;
             if ((u16)pFrame->m_lNextVariablesSize < inputSize) {
-                __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, (u32)inputSize);
+                __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, inputSize);
                 return __ob_rt_alien_call(pSS, vframe->machineState, pFrame, 6U, alienFunction);
             }
         }

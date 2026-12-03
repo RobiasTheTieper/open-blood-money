@@ -717,7 +717,7 @@ float __ob_rt_transition_function(ScriptState *pSS) {
             if (frame->header.m_pNextVariables != NULL) {
                 SF.Free(frame->header.m_pNextVariables);
             }
-            frame->header.m_pNextVariables = SF.Alloc((u32)frame->header.m_lNextVariablesSize);
+            frame->header.m_pNextVariables = SF.Alloc(frame->header.m_lNextVariablesSize);
             if (frame->header.m_pNextVariables == NULL) {
                 frame->header.m_lFunctionIndex = 2;
                 return 0.0f;
@@ -739,7 +739,7 @@ retry_exit:
             }
             if (frame->header.m_pNextVariables == NULL) {
                 frame->header.m_lNextVariablesSize = destroy->m_lInputSize;
-                frame->header.m_pNextVariables = SF.Alloc((u32)frame->header.m_lNextVariablesSize);
+                frame->header.m_pNextVariables = SF.Alloc(frame->header.m_lNextVariablesSize);
                 if (frame->header.m_pNextVariables == NULL) {
                     frame->header.m_lFunctionIndex = 4;
                     return 0.0f;
@@ -1157,7 +1157,7 @@ f32 M01_KeepNearTarget(ScriptState *pSS) {
         pFrame->m_lFunctionIndex = 6;
         return 3.0f;
     case 6:
-        if (450.0f < ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, (u32)pScriptVariables->followTarget)) {
+        if (450.0f < ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, pScriptVariables->followTarget)) {
             next6 = pFrame->m_pNextVariables;
             {
                 volatile Alllevels_Basefunc_FollowObjectRunning_Frame *vargs = (volatile Alllevels_Basefunc_FollowObjectRunning_Frame *)next6;

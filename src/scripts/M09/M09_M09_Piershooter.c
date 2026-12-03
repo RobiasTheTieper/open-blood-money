@@ -795,7 +795,7 @@ f32 Alllevels_Human_PickUpDrinkWithLeftHand(ScriptState *pSS) {
         if (ScriptImports.Item__Isitemhidden(vframe->item)) {
             goto copy_drink_pickup_result;
         }
-        vframe->metakeyframenr = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, (s16)vframe->clip, eMeta_PICKUP);
+        vframe->metakeyframenr = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, vframe->clip, eMeta_PICKUP);
         if (vframe->metakeyframenr < 0) {
             vframe->metakeyframenr = 0x12;
         }
@@ -1035,13 +1035,13 @@ f32 M09_M09_Piershooter_PlayGestureAnimations(ScriptState *pSS) {
         M09_M09_Piershooter_savedAnim_UpperBody_Shrug_Shoulder = frame->shrug;
         if (existingKey == 0) {
             M09_M09_Piershooter_savedShootCrocs01StartFrame = ScriptImports.Zlink__Getmetakeyframenr(
-                pSS->m_rThis, (s16)M09_M09_Piershooter_savedAnim__Special_Shoot_Crocs_01, eMeta_SHOOT_START);
+                pSS->m_rThis, M09_M09_Piershooter_savedAnim__Special_Shoot_Crocs_01, eMeta_SHOOT_START);
             M09_M09_Piershooter_savedShootCrocs02StartFrame = ScriptImports.Zlink__Getmetakeyframenr(
-                pSS->m_rThis, (s16)M09_M09_Piershooter_savedAnim__Special_Shoot_Crocs_02, eMeta_SHOOT_START);
+                pSS->m_rThis, M09_M09_Piershooter_savedAnim__Special_Shoot_Crocs_02, eMeta_SHOOT_START);
             M09_M09_Piershooter_savedShootCrocs03StartFrame = ScriptImports.Zlink__Getmetakeyframenr(
-                pSS->m_rThis, (s16)M09_M09_Piershooter_savedAnim__Special_Shoot_Crocs_03, eMeta_SHOOT_START);
+                pSS->m_rThis, M09_M09_Piershooter_savedAnim__Special_Shoot_Crocs_03, eMeta_SHOOT_START);
             M09_M09_Piershooter_savedShootCrocs03SecondShotFrame = ScriptImports.Zlink__Getmetakeynrframenr(
-                pSS->m_rThis, (s16)M09_M09_Piershooter_savedAnim__Special_Shoot_Crocs_03, eMeta_SHOOT_START, 1);
+                pSS->m_rThis, M09_M09_Piershooter_savedAnim__Special_Shoot_Crocs_03, eMeta_SHOOT_START, 1);
         }
         break;
     }
@@ -1647,7 +1647,7 @@ resume:
     case 2: {
         volatile struct PlayAnimArgs *animArgs;
         frame->flags.b0 = ((const struct FaceTargetArgs *)pFrame->m_pNextVariables)->result.b0;
-        switch ((s8)M09_M09_Piershooter_savedStatic11) {
+        switch (M09_M09_Piershooter_savedStatic11) {
         case 0:
             ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(
                 pSS->m_rThis, "/M09/Oneliners/RandomRedneckWhoops/M09_RRW_01WGM");

@@ -1050,7 +1050,7 @@ f32 Alllevels_Civilian_ReportDeadBody(ScriptState *pSS) {
         if (frameSize < inputSize) {
             frameSize = inputSize;
         }
-        child = SF.Alloc((u32)frameSize);
+        child = SF.Alloc(frameSize);
         pFrame->m_pNextVariables = child;
         if (child == NULL) {
             pFrame->m_lFunctionIndex = 0;
@@ -6156,7 +6156,7 @@ case3_entry:
             if (frame->finder != 0) {
                 u16 required = reactFn->m_lInputSize;
                 if ((u16)pFrame->m_lNextVariablesSize < required) {
-                    __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, (u32)required);
+                    __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, required);
                 }
             }
             ((AlienBodyArgs *)pFrame->m_pNextVariables)->body = pSS->m_rThis;
@@ -6185,7 +6185,7 @@ waitCleanup:
             if (frame->finder != 0) {
                 u16 required = wakeFn->m_lInputSize;
                 if ((u16)pFrame->m_lNextVariablesSize < required) {
-                    __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, (u32)required);
+                    __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, required);
                 }
             }
             ((AlienBodyArgs *)pFrame->m_pNextVariables)->body = pSS->m_rThis;

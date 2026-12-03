@@ -760,7 +760,7 @@ resume:
         if (frameSize < inputSize) {
             frameSize = inputSize;
         }
-        child = SF.Alloc((u32)frameSize);
+        child = SF.Alloc(frameSize);
         pFrame->m_pNextVariables = child;
         if (child == NULL) {
             pFrame->m_lFunctionIndex = 0;
@@ -1257,7 +1257,7 @@ void M05_M05_Dog_on_perception(ScriptState *pSS, ZMSG msg, void *pData) {
         ZDebugBreak();
     }
     if (perception->type == ePerceptionType_HitmanVisible &&
-        ((u32)vars->perception.level) < 2U &&
+        (vars->perception.level) < 2U &&
         !(vars->dogFlags2 & FlagIgnoreHitman)) {
         ((ScriptStateTransitionFrame *)frame)->target = &M05_M05_Dog_ChaseHitmanState;
         __ob_rt_call_state(pSS, frame, 8, &__ob_rt_change_state);

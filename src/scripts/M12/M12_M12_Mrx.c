@@ -931,7 +931,7 @@ resume:
     case 1:
         pScriptVariables->idleState = (const STATECONTROLLER *)pSS->m_pStateController;
         ScriptImports.Zactor__Stoppath(pSS->m_rThis);
-        SF.SendScriptCommand(((u32)pScriptVariables->meetingPoint), MSG_m12_firstladyfoundmrx, NULL, pSS->m_rThis);
+        SF.SendScriptCommand((pScriptVariables->meetingPoint), MSG_m12_firstladyfoundmrx, NULL, pSS->m_rThis);
         if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
@@ -944,8 +944,8 @@ resume:
         return SC_CONTINUE;
     case 3:
         frame->turnResult = (frame->turnResult & ~1) | (*(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        ScriptImports.Zlink__Lockfacing(pSS->m_rThis, ((u32)pScriptVariables->meetingPoint));
-        meetingPoint = ((u32)pScriptVariables->meetingPoint);
+        ScriptImports.Zlink__Lockfacing(pSS->m_rThis, (pScriptVariables->meetingPoint));
+        meetingPoint = (pScriptVariables->meetingPoint);
         *(uptr *)&((M12_LookAtTarget_Frame *)pFrame->m_pNextVariables)->refObject = meetingPoint;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
@@ -1050,7 +1050,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M12_M12_Mrx_AnswerFirstLadyCallState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        justiceScript = ((u32)pScriptVariables->justiceScript);
+        justiceScript = (pScriptVariables->justiceScript);
         return __ob_rt_alien_call(pSS, justiceScript, pFrame, 2, &M12_M12_Justice_IsSelfDead_fc);
     case 2:
         next = pFrame->m_pNextVariables;
@@ -1090,7 +1090,7 @@ resume:
         next4 = (Alllevels_Basefunc_FollowWaypointListOnce_Frame *)pFrame->m_pNextVariables;
         calleeController = &Alllevels_Poodle_F73_fc;
         *(u8 *)&next4->waypoints = (u8) * (u8 *)&((M12_LookAtTarget_Frame *)next4)->refObject & 0xFE;
-        justiceScript = ((u32)pStateVariables->justiceScript);
+        justiceScript = (pStateVariables->justiceScript);
         return __ob_rt_alien_call(pSS, justiceScript, pFrame, 9, calleeController);
     case 9:
         next3 = (volatile Alllevels_Basefunc_FollowWaypointListOnce_Frame *)pFrame->m_pNextVariables;

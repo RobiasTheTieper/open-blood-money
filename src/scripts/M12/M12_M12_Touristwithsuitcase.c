@@ -2000,7 +2000,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         *(ScriptArgumentWord *)&frame->moveResult = *(volatile ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
-        if (ScriptImports.Item__Getowner(((u32)pScriptVariables->suitcase)) == 0 && ScriptImports.Scene__Getdistancebetweenobjects(((u32)pScriptVariables->xrayWaitPoint), ((u32)pScriptVariables->suitcase)) < 150.0f) {
+        if (ScriptImports.Item__Getowner((pScriptVariables->suitcase)) == 0 && ScriptImports.Scene__Getdistancebetweenobjects((pScriptVariables->xrayWaitPoint), (pScriptVariables->suitcase)) < 150.0f) {
             next3 = pFrame->m_pNextVariables;
             *(volatile uptr *)&((Alllevels_Human_TurnToFaceObject_Frame *)next3)->target = (uptr)pScriptVariables->suitcase;
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next3)->quickTurnByte = ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next3)->quickTurnByte & 0xFE;
@@ -2011,7 +2011,7 @@ resume:
 notify_checkpoint:
         self = pSS->m_rThis;
         messageData = self;
-        SF.SendScriptCommand(((u32)pScriptVariables->checkpoint), MSG_m12_imin, &messageData, self);
+        SF.SendScriptCommand((pScriptVariables->checkpoint), MSG_m12_imin, &messageData, self);
         if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
@@ -2027,7 +2027,7 @@ notify_checkpoint:
         return SC_CONTINUE;
     case 4:
         frame->frameFlags = (frame->frameFlags & ~2) | ((*(volatile u8 *)&((Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1) << 1);
-        ScriptImports.Item__Setowner(((u32)pScriptVariables->suitcase), pSS->m_rThis);
+        ScriptImports.Item__Setowner((pScriptVariables->suitcase), pSS->m_rThis);
         goto notify_checkpoint;
     case 6:
     default:

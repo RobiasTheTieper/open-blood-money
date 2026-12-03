@@ -1071,7 +1071,7 @@ f32 M03_M03_Cratemover_FetchCrateState_destroy(ScriptState *pSS) {
     case 1:
         if ((u32)(pScriptVariables->perception.level - 4) < 2U && ScriptImports.Item__Getrhanditem(pSS->m_rThis) != 0) {
             pSS->m_Flags |= SC_KEEP_RUNNING;
-            pScriptVariables->pendingCrate = ScriptImports.Zlist__Getref(pScriptVariables->crates, (s32)pScriptVariables->crateIndex);
+            pScriptVariables->pendingCrate = ScriptImports.Zlist__Getref(pScriptVariables->crates, pScriptVariables->crateIndex);
             ScriptImports.Item__Sliprighthanditem(pSS->m_rThis);
             pSS->m_Flags &= ~SC_KEEP_RUNNING;
         }

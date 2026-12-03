@@ -1442,7 +1442,7 @@ float __ob_rt_transition_function(ScriptState *pSS) {
             if (frame->header.m_pNextVariables != NULL) {
                 SF.Free(frame->header.m_pNextVariables);
             }
-            frame->header.m_pNextVariables = SF.Alloc((u32)frame->header.m_lNextVariablesSize);
+            frame->header.m_pNextVariables = SF.Alloc(frame->header.m_lNextVariablesSize);
             if (frame->header.m_pNextVariables == NULL) {
                 frame->header.m_lFunctionIndex = 2;
                 return 0.0f;
@@ -1464,7 +1464,7 @@ retry_exit:
             }
             if (frame->header.m_pNextVariables == NULL) {
                 frame->header.m_lNextVariablesSize = destroy->m_lInputSize;
-                frame->header.m_pNextVariables = SF.Alloc((u32)frame->header.m_lNextVariablesSize);
+                frame->header.m_pNextVariables = SF.Alloc(frame->header.m_lNextVariablesSize);
                 if (frame->header.m_pNextVariables == NULL) {
                     frame->header.m_lFunctionIndex = 4;
                     return 0.0f;
