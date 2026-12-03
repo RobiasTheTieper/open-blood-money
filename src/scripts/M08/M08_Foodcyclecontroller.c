@@ -117,7 +117,7 @@ f32 M08_Foodcyclecontroller_root_enter(ScriptState *pSS) {
             }
         }
     case 9:
-        __ob_rt_call(pSS, pFrame, 0xA, &M08_Foodcyclecontroller_HideTrays_fc);
+        __ob_rt_call(pSS, pFrame, 10, &M08_Foodcyclecontroller_HideTrays_fc);
         return SC_CONTINUE;
     case 10:
         break;

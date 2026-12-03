@@ -690,11 +690,11 @@ play_gunshot_sound:
             if (ScriptImports.Audio__Gettimeleft(vframe->sourceRef) <= 0.0f) {
                 break;
             }
-            if (__ob_rt_check_timeout(pSS, 0xA)) {
+            if (__ob_rt_check_timeout(pSS, 10)) {
                 return 0.0f;
             }
         case 10:
-            pFrame->m_lFunctionIndex = 0xB;
+            pFrame->m_lFunctionIndex = 11;
             return 0.1f;
         }
         return 0.0f;
@@ -1469,11 +1469,11 @@ loop_check:
         *(SC_POINTER_TYPED_WORD(STATECONTROLLER *)volatile *)&((Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->from = 0;
         ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->to = -1.0f;
         ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->speed = 2.0f;
-        __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
+        __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 10:
         ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M03_M03_Carpentershootingrats_PutAwayGunState;
-        __ob_rt_call_state(pSS, pFrame, 0xB, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 11, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 11:
     default:

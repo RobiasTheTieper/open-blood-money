@@ -6815,7 +6815,7 @@ find_seated_agent:
             return SC_CONTINUE;
         }
     case 13:
-        pFrame->m_lFunctionIndex = 0xE;
+        pFrame->m_lFunctionIndex = 14;
         return 1.0f;
     case 2:
         ((volatile Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)pFrame->m_pNextVariables)->target = 0;
@@ -6847,7 +6847,7 @@ check_animation_repetitions:
         }
     case 12:
         ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M11_M11_Partyarranger_PrepareShowState;
-        __ob_rt_call_state(pSS, pFrame, 0xD, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 13, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 8:
         __ob_rt_call(pSS, pFrame, 9, &Alllevels_Human_SaveInterruptedState_fc);
@@ -6856,14 +6856,14 @@ check_animation_repetitions:
     case 10:
         vframe->loopIndex = vframe->loopIndex + 1;
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 0xB)) {
+        if (__ob_rt_check_timeout(pSS, 11)) {
             return result;
         }
         goto check_animation_repetitions;
     case 14:
         if (pScriptVariables->agentCheckTime < ScriptImports.Engine__Gettime()) {
             ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M11_M11_Partyarranger_PrepareShowState;
-            __ob_rt_call_state(pSS, pFrame, 0xF, &__ob_rt_change_state);
+            __ob_rt_call_state(pSS, pFrame, 15, &__ob_rt_change_state);
             return SC_CONTINUE;
         }
         break;

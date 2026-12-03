@@ -2510,7 +2510,7 @@ check_report_repetitions:
             args->clip = animationClip;
             args->playbackMode = ANIMCON_StopMatching;
         }
-        __ob_rt_call(pSS, pFrame, 0xB, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
+        __ob_rt_call(pSS, pFrame, 11, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 7:
     case 8:
@@ -2589,7 +2589,7 @@ check_singing_repetitions:
             args->clip = animationClip;
             args->playbackMode = ANIMCON_StopMatching;
         }
-        __ob_rt_call(pSS, pFrame, 0xB, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
+        __ob_rt_call(pSS, pFrame, 11, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 7:
     case 8:
@@ -2879,7 +2879,7 @@ loop_check:
         }
     case 9:
         ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M03_M03_Operasinger_LeaveStageState;
-        __ob_rt_call_state(pSS, pFrame, 0xA, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 10, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 6:
     case 7:
@@ -3697,7 +3697,7 @@ resume:
     case 4:
     case 9:
         ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M03_M03_Operasinger_StageControllerStandState;
-        __ob_rt_call_state(pSS, pFrame, 0xA, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 10, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 5:
         pFrame->m_lFunctionIndex = 6;

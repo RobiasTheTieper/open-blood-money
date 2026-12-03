@@ -1032,7 +1032,7 @@ check_witness_response:
             nextState = pScriptVariables->idleState;
             if (nextState != NULL) {
                 ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = nextState;
-                __ob_rt_call_state(pSS, pFrame, 0xF, &__ob_rt_change_state);
+                __ob_rt_call_state(pSS, pFrame, 15, &__ob_rt_change_state);
                 return SC_CONTINUE;
             }
         case 15:
@@ -1077,11 +1077,11 @@ check_witness_response:
     case 10:
     case 12:
         if (!(300.0f <= ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, pScriptVariables->repairReceiver))) {
-            if (__ob_rt_check_timeout(pSS, 0xB)) {
+            if (__ob_rt_check_timeout(pSS, 11)) {
                 return 0.0f;
             }
         case 11:
-            pFrame->m_lFunctionIndex = 0xC;
+            pFrame->m_lFunctionIndex = 12;
             return 1.0f;
         } else {
             goto check_witness_response;
@@ -1331,12 +1331,12 @@ resume:
     case 9:
         *(volatile u16 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Human_savedAnim_UpperBody_HeadLook;
         *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror = *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror & 0xFE;
-        __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
+        __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 10:
         *(volatile u16 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Human_savedAnim_UpperBody_ScratchHead;
         *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror = *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror & 0xFE;
-        __ob_rt_call(pSS, pFrame, 0xB, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
+        __ob_rt_call(pSS, pFrame, 11, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 11:
     default:

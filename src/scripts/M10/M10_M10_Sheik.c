@@ -1956,7 +1956,7 @@ resume:
         }
     case 9:
         ((M10_M10_Sheik_SetIdleState_Frame *)pFrame->m_pNextVariables)->state = &M10_M10_Sheik_MeetingWithHitmanDialogState;
-        __ob_rt_call(pSS, pFrame, 0xA, &M10_M10_Sheik_SetIdleState_fc);
+        __ob_rt_call(pSS, pFrame, 10, &M10_M10_Sheik_SetIdleState_fc);
         return SC_CONTINUE;
         return 0.0f;
     case 10:
@@ -2334,13 +2334,13 @@ resume:
                 return 0.0f;
             }
         case 9:
-            __ob_rt_call(pSS, pFrame, 0xA, &M10_M10_Sheik_WalkToSeatAndSitDown_fc);
+            __ob_rt_call(pSS, pFrame, 10, &M10_M10_Sheik_WalkToSeatAndSitDown_fc);
             return SC_CONTINUE;
         }
         return 0.0f;
     case 10:
         ((M10_M10_Sheik_SetIdleState_Frame *)pFrame->m_pNextVariables)->state = &M10_M10_Sheik_SetCourierIdleState;
-        __ob_rt_call(pSS, pFrame, 0xB, &M10_M10_Sheik_SetIdleState_fc);
+        __ob_rt_call(pSS, pFrame, 11, &M10_M10_Sheik_SetIdleState_fc);
         return SC_CONTINUE;
     case 11:
     default:

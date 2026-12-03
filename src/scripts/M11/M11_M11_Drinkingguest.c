@@ -729,29 +729,29 @@ drink:
         if (guest->gender == VariantOne) {
             if (guest->chatter) {
                 if (ScriptImports.Engine__Random() > 0.7f) {
-                    __ob_rt_call(pSS, pFrame, 0xA, SC_VIRTUAL_FUNCTION(pSS, VariantIdle));
+                    __ob_rt_call(pSS, pFrame, 10, SC_VIRTUAL_FUNCTION(pSS, VariantIdle));
                     return SC_CONTINUE;
-                case 0xA:;
+                case 10:;
                 }
             } else {
                 if (ScriptImports.Engine__Random() > 0.7f) {
-                    __ob_rt_call(pSS, pFrame, 0xB, SC_VIRTUAL_FUNCTION(pSS, VariantChatter));
+                    __ob_rt_call(pSS, pFrame, 11, SC_VIRTUAL_FUNCTION(pSS, VariantChatter));
                     return SC_CONTINUE;
-                case 0xB:;
+                case 11:;
                 }
             }
         } else {
             if (guest->chatter) {
                 if (ScriptImports.Engine__Random() > 0.7f) {
-                    __ob_rt_call(pSS, pFrame, 0xC, &M11_M11_Drinkingguest_PlayMaleHeavenChatter_fc);
+                    __ob_rt_call(pSS, pFrame, 12, &M11_M11_Drinkingguest_PlayMaleHeavenChatter_fc);
                     return SC_CONTINUE;
-                case 0xC:;
+                case 12:;
                 }
             } else {
                 if (ScriptImports.Engine__Random() > 0.7f) {
-                    __ob_rt_call(pSS, pFrame, 0xD, SC_VIRTUAL_FUNCTION(pSS, PlainIdle));
+                    __ob_rt_call(pSS, pFrame, 13, SC_VIRTUAL_FUNCTION(pSS, PlainIdle));
                     return SC_CONTINUE;
-                case 0xD:;
+                case 13:;
                 }
             }
         }

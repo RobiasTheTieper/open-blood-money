@@ -1824,11 +1824,11 @@ loop_check:
         return SC_CONTINUE;
     case 9:
         ((Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
-        __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Human_PlayStandAnimationByTension_fc);
+        __ob_rt_call(pSS, pFrame, 10, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
     case 10:
         ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M12_M12_Firstlady_ReturnAfterKissState;
-        __ob_rt_call_state(pSS, pFrame, 0xB, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 11, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 11:
     default:

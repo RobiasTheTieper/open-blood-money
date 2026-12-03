@@ -1322,12 +1322,12 @@ resume:
             if (!__ob_rt_check_timeout(pSS, 8)) {
             case 12:
 check_timeout:
-                if (__ob_rt_check_timeout(pSS, 0xB)) {
+                if (__ob_rt_check_timeout(pSS, 11)) {
                     return 0.0f;
                 }
             case 11:
                 ((volatile Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
-                __ob_rt_call(pSS, pFrame, 0xC, &Alllevels_Human_PlayStandAnimationByTension_fc);
+                __ob_rt_call(pSS, pFrame, 12, &Alllevels_Human_PlayStandAnimationByTension_fc);
                 return SC_CONTINUE;
             }
         }

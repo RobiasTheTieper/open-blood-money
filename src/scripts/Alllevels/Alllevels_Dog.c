@@ -3495,11 +3495,11 @@ playSleep:
             ((volatile SleepFrame *)sleep)->selectionRoll = ScriptImports.Engine__Random();
             if (sleep->selectionRoll < 0.5f) {
                 ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &Alllevels_Dog_StandIdleState;
-                __ob_rt_call_state(pSS, pFrame, 0xA, &__ob_rt_change_state);
+                __ob_rt_call_state(pSS, pFrame, 10, &__ob_rt_change_state);
                 return SC_CONTINUE;
             }
             ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &Alllevels_Dog_SitIdleState;
-            __ob_rt_call_state(pSS, pFrame, 0xB, &__ob_rt_change_state);
+            __ob_rt_call_state(pSS, pFrame, 11, &__ob_rt_change_state);
             return SC_CONTINUE;
         } else {
             goto awaitAnimation;

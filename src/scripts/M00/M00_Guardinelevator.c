@@ -754,7 +754,7 @@ resume:
             args->clip = animationClip;
             args->playbackMode = ANIMCON_StopMatching;
         }
-        __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
+        __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 10:
         ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, "M00/Oneliners/GangBangerElevatorIdles/M00_GBEI_04GB");

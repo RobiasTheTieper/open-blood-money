@@ -349,16 +349,16 @@ resume:
     case 11:
     case 13:
         if (!(pScriptVariables->levelFlags & 0x200) && ScriptImports.Zactor__Isawake(pScriptVariables->secondTarget)) {
-            if (__ob_rt_check_timeout(pSS, 0xC)) {
+            if (__ob_rt_check_timeout(pSS, 12)) {
                 return 0.0f;
             }
         case 12:
-            pFrame->m_lFunctionIndex = 0xD;
+            pFrame->m_lFunctionIndex = 13;
             return 0.0f;
         }
     case 14:
         pScriptVariables->passengerArrived = 0;
-        pFrame->m_lFunctionIndex = 0xF;
+        pFrame->m_lFunctionIndex = 15;
         return 5.0f;
     case 15:
         self7 = pSS->m_rThis;
@@ -367,22 +367,22 @@ resume:
         followPath.speedMultiplier = 1.0f;
         followPath.initDirPos = 0;
         SF.SendCommand(pScriptVariables->secondCar, MSG_car_follow_path, &followPath, self7);
-        if (__ob_rt_check_timeout(pSS, 0x10)) {
+        if (__ob_rt_check_timeout(pSS, 16)) {
             return 0.0f;
         }
     case 16:
     case 17:
         if (!((*(ScriptFlagWord *)&pScriptVariables->levelFlags).word & 4) && !(pSS->m_Flags & SC_IN_MESSAGE)) {
-            pFrame->m_lFunctionIndex = 0x11;
+            pFrame->m_lFunctionIndex = 17;
             return SC_YIELD;
         }
         (*(ScriptFlagWord *)&pScriptVariables->levelFlags).word &= ~4;
-        pFrame->m_lFunctionIndex = 0x12;
+        pFrame->m_lFunctionIndex = 18;
         return 20.0f;
     case 18:
         messageData = pScriptVariables->firstCar;
         SF.SendCommand(pScriptVariables->firstBodyguard, MSG_m10_teleportintocar, &messageData, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 0x13)) {
+        if (__ob_rt_check_timeout(pSS, 19)) {
             return 0.0f;
         }
     case 19:
@@ -392,18 +392,18 @@ resume:
         followPath.speedMultiplier = 1.0f;
         followPath.initDirPos = 0;
         SF.SendCommand(pScriptVariables->firstCar, MSG_car_follow_path, &followPath, self8);
-        if (__ob_rt_check_timeout(pSS, 0x14)) {
+        if (__ob_rt_check_timeout(pSS, 20)) {
             return 0.0f;
         }
     case 20:
     case 21:
         if (!((*(ScriptFlagWord *)&pScriptVariables->levelFlags).word & 4) && !(pSS->m_Flags & SC_IN_MESSAGE)) {
-            pFrame->m_lFunctionIndex = 0x15;
+            pFrame->m_lFunctionIndex = 21;
             return SC_YIELD;
         }
         (*(ScriptFlagWord *)&pScriptVariables->levelFlags).word &= ~4;
         SF.SendCommand(pScriptVariables->firstBodyguard, MSG_m10_getoutofcar, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 0x16)) {
+        if (__ob_rt_check_timeout(pSS, 22)) {
             return 0.0f;
         }
     case 22:
@@ -411,16 +411,16 @@ resume:
     case 24:
     case 26:
         if (!(pScriptVariables->levelFlags & 0x200) && ScriptImports.Zactor__Isawake(pScriptVariables->firstBodyguard)) {
-            if (__ob_rt_check_timeout(pSS, 0x19)) {
+            if (__ob_rt_check_timeout(pSS, 25)) {
                 return 0.0f;
             }
         case 25:
-            pFrame->m_lFunctionIndex = 0x1A;
+            pFrame->m_lFunctionIndex = 26;
             return 0.0f;
         }
     case 27:
         pScriptVariables->passengerArrived = 0;
-        pFrame->m_lFunctionIndex = 0x1C;
+        pFrame->m_lFunctionIndex = 28;
         return 5.0f;
     case 28:
         self = pSS->m_rThis;
@@ -429,22 +429,22 @@ resume:
         followPath.speedMultiplier = 1.0f;
         followPath.initDirPos = 0;
         SF.SendCommand(pScriptVariables->firstCar, MSG_car_follow_path, &followPath, self);
-        if (__ob_rt_check_timeout(pSS, 0x1D)) {
+        if (__ob_rt_check_timeout(pSS, 29)) {
             return 0.0f;
         }
     case 29:
     case 30:
         if (!((*(ScriptFlagWord *)&pScriptVariables->levelFlags).word & 4) && !(pSS->m_Flags & SC_IN_MESSAGE)) {
-            pFrame->m_lFunctionIndex = 0x1E;
+            pFrame->m_lFunctionIndex = 30;
             return SC_YIELD;
         }
         (*(ScriptFlagWord *)&pScriptVariables->levelFlags).word &= ~4;
-        pFrame->m_lFunctionIndex = 0x1F;
+        pFrame->m_lFunctionIndex = 31;
         return 20.0f;
     case 31:
         messageData2 = pScriptVariables->firstCar;
         SF.SendCommand(pScriptVariables->secondBodyguard, MSG_m10_teleportintocar, &messageData2, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 0x20)) {
+        if (__ob_rt_check_timeout(pSS, 32)) {
             return 0.0f;
         }
     case 32:
@@ -454,18 +454,18 @@ resume:
         followPath.speedMultiplier = 1.0f;
         followPath.initDirPos = 0;
         SF.SendCommand(pScriptVariables->firstCar, MSG_car_follow_path, &followPath, self2);
-        if (__ob_rt_check_timeout(pSS, 0x21)) {
+        if (__ob_rt_check_timeout(pSS, 33)) {
             return 0.0f;
         }
     case 33:
     case 34:
         if (!((*(ScriptFlagWord *)&pScriptVariables->levelFlags).word & 4) && !(pSS->m_Flags & SC_IN_MESSAGE)) {
-            pFrame->m_lFunctionIndex = 0x22;
+            pFrame->m_lFunctionIndex = 34;
             return SC_YIELD;
         }
         (*(ScriptFlagWord *)&pScriptVariables->levelFlags).word &= ~4;
         SF.SendCommand(pScriptVariables->secondBodyguard, MSG_m10_getoutofcar, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 0x23)) {
+        if (__ob_rt_check_timeout(pSS, 35)) {
             return 0.0f;
         }
     case 35:
@@ -473,16 +473,16 @@ resume:
     case 37:
     case 39:
         if (!(pScriptVariables->levelFlags & 0x200) && ScriptImports.Zactor__Isawake(pScriptVariables->secondBodyguard)) {
-            if (__ob_rt_check_timeout(pSS, 0x26)) {
+            if (__ob_rt_check_timeout(pSS, 38)) {
                 return 0.0f;
             }
         case 38:
-            pFrame->m_lFunctionIndex = 0x27;
+            pFrame->m_lFunctionIndex = 39;
             return 0.0f;
         }
     case 40:
         pScriptVariables->passengerArrived = 0;
-        pFrame->m_lFunctionIndex = 0x29;
+        pFrame->m_lFunctionIndex = 41;
         return 5.0f;
     case 41:
         self4 = pSS->m_rThis;
@@ -491,25 +491,25 @@ resume:
         followPath.speedMultiplier = 1.0f;
         followPath.initDirPos = 0;
         SF.SendCommand(pScriptVariables->firstCar, MSG_car_follow_path, &followPath, self4);
-        if (__ob_rt_check_timeout(pSS, 0x2A)) {
+        if (__ob_rt_check_timeout(pSS, 42)) {
             return 0.0f;
         }
     case 42:
     case 43:
         if (!((*(ScriptFlagWord *)&pScriptVariables->levelFlags).word & 4) && !(pSS->m_Flags & SC_IN_MESSAGE)) {
-            pFrame->m_lFunctionIndex = 0x2B;
+            pFrame->m_lFunctionIndex = 43;
             return SC_YIELD;
         }
         (*(ScriptFlagWord *)&pScriptVariables->levelFlags).word &= ~4;
-        pFrame->m_lFunctionIndex = 0x2C;
+        pFrame->m_lFunctionIndex = 44;
         return 10.0f;
     case 44:
         SF.SendCommand(pScriptVariables->sheikArrivalTarget, MSG_evm10_sheikarrivalimminent, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 0x2D)) {
+        if (__ob_rt_check_timeout(pSS, 45)) {
             return 0.0f;
         }
     case 45:
-        pFrame->m_lFunctionIndex = 0x2E;
+        pFrame->m_lFunctionIndex = 46;
         return 10.0f;
     case 46:
         self3 = pSS->m_rThis;
@@ -518,30 +518,30 @@ resume:
         followPath.speedMultiplier = 1.0f;
         followPath.initDirPos = 0;
         SF.SendCommand(pScriptVariables->thirdCar, MSG_car_follow_path, &followPath, self3);
-        if (__ob_rt_check_timeout(pSS, 0x2F)) {
+        if (__ob_rt_check_timeout(pSS, 47)) {
             return 0.0f;
         }
     case 47:
-        pFrame->m_lFunctionIndex = 0x30;
+        pFrame->m_lFunctionIndex = 48;
         return 31.0f;
     case 48:
         SF.SendCommand(pScriptVariables->firstTarget, MSG_evm10_showeventcam, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 0x31)) {
+        if (__ob_rt_check_timeout(pSS, 49)) {
             return 0.0f;
         }
     case 49:
     case 50:
         if (!((*(ScriptFlagWord *)&pScriptVariables->levelFlags).word & 4) && !(pSS->m_Flags & SC_IN_MESSAGE)) {
-            pFrame->m_lFunctionIndex = 0x32;
+            pFrame->m_lFunctionIndex = 50;
             return SC_YIELD;
         }
         (*(ScriptFlagWord *)&pScriptVariables->levelFlags).word &= ~4;
         SF.SendCommand(pScriptVariables->firstTarget, MSG_m10_getoutofcar, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 0x33)) {
+        if (__ob_rt_check_timeout(pSS, 51)) {
             return 0.0f;
         }
     case 51:
-        pFrame->m_lFunctionIndex = 0x34;
+        pFrame->m_lFunctionIndex = 52;
         return SC_SUSPEND;
     case SC_EXIT:
         pSS->m_pVariables->m_pFunctionController = NULL;

@@ -822,7 +822,7 @@ check_escort_progress:
             pScriptVariables->idleState = stateBeforeArming2;
             if (stateBeforeArming2 != NULL) {
                 *(uptr *)&((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = (uptr)stateBeforeArming2;
-                __ob_rt_call_state(pSS, pFrame, 0x12, &__ob_rt_change_state);
+                __ob_rt_call_state(pSS, pFrame, 18, &__ob_rt_change_state);
                 return SC_CONTINUE;
             }
         case 18:
@@ -850,18 +850,18 @@ check_escort_progress:
             args->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
             args->playbackMode = ANIMCON_StopMatching;
         }
-        __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
+        __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
         return SC_CONTINUE;
     case 10:
     case 11:
     case 12:
     case 14:
         if (!(500.0f <= ScriptImports.Zgeom__Getdistancetoobject((*(ScriptReference *)&pSS->m_rThis), pScriptVariables->firstLadyRef))) {
-            if (__ob_rt_check_timeout(pSS, 0xD)) {
+            if (__ob_rt_check_timeout(pSS, 13)) {
                 return 0.0f;
             }
         case 13:
-            pFrame->m_lFunctionIndex = 0xE;
+            pFrame->m_lFunctionIndex = 14;
             return 1.0f;
         } else {
         case 15:
@@ -869,7 +869,7 @@ check_escort_progress:
                 next = (Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
                 *(volatile u16 *)&next->clip = Alllevels_Human_savedAnim_UpperBody_LookWatch;
                 *(volatile u8 *)&next->mirror = *(volatile u8 *)&next->mirror & 0xFE;
-                __ob_rt_call(pSS, pFrame, 0x10, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
+                __ob_rt_call(pSS, pFrame, 16, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
                 return SC_CONTINUE;
             } else {
                 goto check_escort_progress;
@@ -1489,7 +1489,7 @@ resume:
                 return 0.0f;
             }
         case 9:
-            pFrame->m_lFunctionIndex = 0xA;
+            pFrame->m_lFunctionIndex = 10;
             return 1.0f;
         }
         return 0.0f;

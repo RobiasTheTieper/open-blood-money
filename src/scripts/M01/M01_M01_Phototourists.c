@@ -2876,12 +2876,12 @@ resume:
     case 9:
     case 10:
     case 12:
-        if (__ob_rt_check_timeout(pSS, 0xB)) {
+        if (__ob_rt_check_timeout(pSS, 11)) {
             return 0.0f;
         }
     case 11:
         ((Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
-        __ob_rt_call(pSS, pFrame, 0xC, &Alllevels_Human_PlayStandAnimationByTension_fc);
+        __ob_rt_call(pSS, pFrame, 12, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
     case 13:
     default:

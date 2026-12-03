@@ -1198,7 +1198,7 @@ f32 M01_M01_Guardhousetvguard_PlaySeatedAnimation(ScriptState *pSS) {
     case 9:
         calleeController = &Alllevels_Basefunc_StopScriptUbAnimation_fc;
         pSS->m_Flags |= SC_DEFER_ASYNC_CALLS;
-        __ob_rt_call(pSS, pFrame, 0xA, calleeController);
+        __ob_rt_call(pSS, pFrame, 10, calleeController);
         return SC_CONTINUE;
     case 10:
         pScriptVariables->isSeated = 0;

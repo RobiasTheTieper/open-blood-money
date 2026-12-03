@@ -2108,7 +2108,7 @@ resume:
     case 9:
         ScriptImports.Zactor__Usereservations(pSS->m_rThis);
         ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M11_M11_Agentcia_WalkToElevatorState;
-        __ob_rt_call_state(pSS, pFrame, 0xA, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 10, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 10:
     default:

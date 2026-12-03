@@ -925,7 +925,7 @@ check_ragdoll_fall:
                 }
             case 9:
                 ScriptImports.Zgeom__Getposition(&pStateVariables->landPosition, pSS->m_rThis);
-                pFrame->m_lFunctionIndex = 0xA;
+                pFrame->m_lFunctionIndex = 10;
                 pStateVariables->fallHeight = pStateVariables->startPosition.y - pStateVariables->landPosition.y;
                 return 0.05f;
             }
@@ -933,19 +933,19 @@ check_ragdoll_fall:
 resume_script:
             self = pSS->m_rThis;
             SF.SendScriptCommand(self, MSG_resumescript, NULL, self);
-            if (__ob_rt_check_timeout(pSS, 0xC)) {
+            if (__ob_rt_check_timeout(pSS, 12)) {
                 return 0.0f;
             }
         case 12:
         case 13:
         case 14:
         case 16:
-            if (__ob_rt_check_timeout(pSS, 0xF)) {
+            if (__ob_rt_check_timeout(pSS, 15)) {
                 return 0.0f;
             }
         case 15:
             result = 1e+07f;
-            pFrame->m_lFunctionIndex = 0x10;
+            pFrame->m_lFunctionIndex = 16;
             return result;
             return 0.0f;
         }
@@ -3205,7 +3205,7 @@ f32 Alllevels_Basefunc_MoveToLocationWaitingForElevator(ScriptState *pSS) {
             frame->moveResult = ScriptImports.Zactor__Movetolocationq(pSS->m_rThis, vframe->location, vframe->speed, vframe->moveSetID, vframe->moveState);
             pSS->m_Flags &= ~SC_KEEP_RUNNING;
             if (vframe->moveResult == 0) {
-                pFrame->m_lFunctionIndex = 0xA;
+                pFrame->m_lFunctionIndex = 10;
                 return 0.001f;
             }
         case 11:
@@ -3256,7 +3256,7 @@ f32 Alllevels_Basefunc_MoveToPositionWaitingForElevator(ScriptState *pSS) {
             frame->moveResult = ScriptImports.Zactor__Movetoposq(pSS->m_rThis, &frame->vector, vframe->speed, vframe->moveSet, vframe->moveState);
             pSS->m_Flags &= ~SC_KEEP_RUNNING;
             if (vframe->moveResult == 0) {
-                pFrame->m_lFunctionIndex = 0xA;
+                pFrame->m_lFunctionIndex = 10;
                 return 0.001f;
             }
         case 11:

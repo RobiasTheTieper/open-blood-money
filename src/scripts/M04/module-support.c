@@ -438,7 +438,7 @@ f32 Alllevels_Basefunc_MoveToPositionWaitingForElevator(ScriptState *pSS) {
             frame->result = ScriptImports.Zactor__Movetoposq(pSS->m_rThis, &frame->targetPosition, vframe->speed, vframe->moveSet, vframe->moveState);
             pSS->m_Flags &= ~SC_KEEP_RUNNING;
             if (vframe->result == 0) {
-                pFrame->m_lFunctionIndex = 0xA;
+                pFrame->m_lFunctionIndex = 10;
                 return 0.001f;
             }
         case 11:

@@ -1813,7 +1813,7 @@ try_next_return_patrol_animation:
     case 9:
     case 10:
         vframe->index++;
-        if (__ob_rt_check_timeout(pSS, 0xB)) {
+        if (__ob_rt_check_timeout(pSS, 11)) {
             return 0.0f;
         }
         goto try_next_return_patrol_animation;

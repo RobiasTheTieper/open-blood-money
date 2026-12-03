@@ -871,7 +871,7 @@ resume:
         if (!ScriptImports.Zgeom__Isinview(pSS->m_rThis)) {
             ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Human_savedAnim_Crouch_Rise_Hide_Crouch_Up;
             ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching;
-            __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
+            __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
         }
         if (__ob_rt_check_timeout(pSS, 7)) {
@@ -885,11 +885,11 @@ resume:
     case 9:
         ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Human_savedAnim_Crouch_Rise_Hide_Crouch_Up;
         ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching;
-        __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
+        __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 10:
         ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &Alllevels_Human_FleeFromThreatState;
-        __ob_rt_call_state(pSS, pFrame, 0xB, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 11, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 11:
     default:

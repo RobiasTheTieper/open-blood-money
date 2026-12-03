@@ -1411,7 +1411,7 @@ resume:
 check_watch_deadline:
         if (pStateVariables->watchUntil <= ScriptImports.Engine__Gettime()) {
             ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M11_M11_Entranceguard_WalkRouteUntilBreakState;
-            __ob_rt_call_state(pSS, pFrame, 0xE, &__ob_rt_change_state);
+            __ob_rt_call_state(pSS, pFrame, 14, &__ob_rt_change_state);
             return SC_CONTINUE;
         }
         if (__ob_rt_check_timeout(pSS, 4)) {
@@ -1447,20 +1447,20 @@ check_watch_deadline:
         __ob_rt_call(pSS, pFrame, 9, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 9:
-        __ob_rt_call(pSS, pFrame, 0xA, &M11_M11_Entranceguard_RemarkOnHitmanAsNobody_fc);
+        __ob_rt_call(pSS, pFrame, 10, &M11_M11_Entranceguard_RemarkOnHitmanAsNobody_fc);
         return SC_CONTINUE;
     case 10:
         now = ScriptImports.Engine__Gettime();
-        pFrame->m_lFunctionIndex = 0xB;
+        pFrame->m_lFunctionIndex = 11;
         pStateVariables->watchUntil = (f32)(now + 20.0f);
         return 5.0f;
     case 11:
         ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M11_M11_Entranceguard_WalkToWatchPostState;
-        __ob_rt_call_state(pSS, pFrame, 0xC, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 12, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 13:
         ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M11_M11_Entranceguard_WalkRouteUntilBreakState;
-        __ob_rt_call_state(pSS, pFrame, 0xE, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 14, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 14:
     default:

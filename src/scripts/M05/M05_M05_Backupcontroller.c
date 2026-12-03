@@ -351,12 +351,12 @@ resume:
         }
     case 9:
         SF.SendCommand(pScriptVariables->secondGate, MSG_doorforceclose, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 0xA)) {
+        if (__ob_rt_check_timeout(pSS, 10)) {
             return 0.0f;
         }
     case 10:
         ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M05_M05_Backupcontroller_state1;
-        __ob_rt_call_state(pSS, pFrame, 0xB, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 11, &__ob_rt_change_state);
         return SC_CONTINUE;
         return 0.0f;
     case 11:

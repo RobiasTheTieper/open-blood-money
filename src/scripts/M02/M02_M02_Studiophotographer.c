@@ -1416,7 +1416,7 @@ resume:
         }
     case 10:
         ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M02_M02_Studiophotographer_PickPhotoModelState;
-        __ob_rt_call_state(pSS, pFrame, 0xB, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 11, &__ob_rt_change_state);
         return SC_CONTINUE;
     case SC_EXIT:
         SF.Free(pFrame->m_pNextVariables);

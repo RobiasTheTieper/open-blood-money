@@ -227,15 +227,15 @@ resume:
                 vargs->speed = 1.0f;
             }
         }
-        __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Alligator_PlaySecondaryAnimationSegmentUntilDone_fc);
+        __ob_rt_call(pSS, pFrame, 10, &Alllevels_Alligator_PlaySecondaryAnimationSegmentUntilDone_fc);
         return SC_CONTINUE;
     case 10:
         ((Alllevels_Alligator_PlaySecondaryAnimationClipUntilDone_Frame *)pFrame->m_pNextVariables)->clip = pScriptVariables->shakeVictimAnim;
-        __ob_rt_call(pSS, pFrame, 0xB, &Alllevels_Alligator_PlaySecondaryAnimationClipUntilDone_fc);
+        __ob_rt_call(pSS, pFrame, 11, &Alllevels_Alligator_PlaySecondaryAnimationClipUntilDone_fc);
         return SC_CONTINUE;
     case 11:
         ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &Alllevels_Alligator_SwimBackToLairState;
-        __ob_rt_call_state(pSS, pFrame, 0xC, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 12, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 12:
     default:

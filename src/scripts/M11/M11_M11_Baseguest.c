@@ -900,7 +900,7 @@ f32 M11_M11_Baseguest_WonderAboutArranger(ScriptState *pSS) {
             return 0.0f;
         }
         pFrame->m_lNextVariablesSize = sizeof(M11_M11_Baseguest_WonderAboutArranger_Children);
-        pFrame->m_lExitFunctionIndex = 0xC;
+        pFrame->m_lExitFunctionIndex = 12;
     case 1:
         ((volatile TargetArguments *)pFrame->m_pNextVariables)->target = Alllevels_Perceptionconverter_savedHitman;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
@@ -925,7 +925,7 @@ f32 M11_M11_Baseguest_WonderAboutArranger(ScriptState *pSS) {
         }
     case 9:
         ((volatile PlayStandAnimationByTensionArgs *)pFrame->m_pNextVariables)->mode = IdleMode;
-        __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Human_PlayStandAnimationByTension_fc);
+        __ob_rt_call(pSS, pFrame, 10, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
     case 6:
         ((volatile WonderFrame *)pFrame)->reachedHitman = ((const ApproachPointArguments *)pFrame->m_pNextVariables)->reached;
@@ -940,16 +940,16 @@ f32 M11_M11_Baseguest_WonderAboutArranger(ScriptState *pSS) {
     case 10:
         ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target =
             SC_VIRTUAL_STATE(pSS, DefaultStateSlot);
-        __ob_rt_call_state(pSS, pFrame, 0xB, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 11, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 11:
-        if (__ob_rt_check_timeout(pSS, 0xC)) {
+        if (__ob_rt_check_timeout(pSS, 12)) {
             return 0.0f;
         }
     case 12:
         pSS->m_Flags |= SC_DEFER_ASYNC_CALLS;
         ((volatile TargetArguments *)pFrame->m_pNextVariables)->target = 0;
-        __ob_rt_call(pSS, pFrame, 0xD, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
+        __ob_rt_call(pSS, pFrame, 13, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 13:
         break;

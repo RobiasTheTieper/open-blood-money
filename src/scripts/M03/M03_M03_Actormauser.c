@@ -3053,7 +3053,7 @@ loop_check:
         }
     case 9:
         ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M03_M03_Actormauser_LeaveStageState;
-        __ob_rt_call_state(pSS, pFrame, 0xA, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 10, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 6:
     case 7:

@@ -1563,7 +1563,7 @@ resume:
         }
     case 9:
         ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M03_M03_Carpenter_WorkState;
-        __ob_rt_call_state(pSS, pFrame, 0xA, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 10, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 2:
         vframe->limit = 4;
@@ -1980,7 +1980,7 @@ f32 M03_M03_Carpenter_PickUpToolboxWhenNear(ScriptState *pSS) {
             __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_WalkToWaypoint_fc);
             return SC_CONTINUE;
         }
-        __ob_rt_call(pSS, pFrame, 0xB, &M03_M03_Carpenter_WonderAboutToolbox_fc);
+        __ob_rt_call(pSS, pFrame, 11, &M03_M03_Carpenter_WonderAboutToolbox_fc);
         return SC_CONTINUE;
     case 6:
         *(volatile ScriptArgumentWord *)&frame->moveResult = *(ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
@@ -2003,13 +2003,13 @@ f32 M03_M03_Carpenter_PickUpToolboxWhenNear(ScriptState *pSS) {
         }
     case 9:
         if (vframe->remarkHeavy & 1) {
-            __ob_rt_call(pSS, pFrame, 0xA, &M03_M03_Carpenter_RemarkToolboxIsHeavy_fc);
+            __ob_rt_call(pSS, pFrame, 10, &M03_M03_Carpenter_RemarkToolboxIsHeavy_fc);
             return SC_CONTINUE;
         }
         break;
     case 11:
         ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M03_M03_Carpenter_ShowToolboxState;
-        __ob_rt_call_state(pSS, pFrame, 0xC, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 12, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 4:
     case 10:
@@ -3272,7 +3272,7 @@ loop_check:
                 args->clip = clip;
                 args->playbackMode = ANIMCON_StopMatching;
             }
-            __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
+            __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
         }
         clip = pScriptVariables->startAnim;
@@ -3297,11 +3297,11 @@ loop_check:
             args->clip = clip;
             args->playbackMode = ANIMCON_StopMatching;
         }
-        __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
+        __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 10:
         ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M03_M03_Carpenter_WalkToToolboxState;
-        __ob_rt_call_state(pSS, pFrame, 0xB, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 11, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 11:
     default:

@@ -901,10 +901,10 @@ play_guard_dialogue:
     case 11:
         if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             result = 0.0f;
-            if (__ob_rt_check_timeout(pSS, 0xA)) {
+            if (__ob_rt_check_timeout(pSS, 10)) {
                 return result;
             }
-            pFrame->m_lFunctionIndex = 0xB;
+            pFrame->m_lFunctionIndex = 11;
             return 0.3f;
         }
     case 12:
@@ -925,10 +925,10 @@ play_guard_dialogue:
             }
             if (ScriptImports.Zhm3Actor__Isspeechplaying(alien3->m_rThis)) {
                 result = 0.0f;
-                if (__ob_rt_check_timeout(pSS, 0xF)) {
+                if (__ob_rt_check_timeout(pSS, 15)) {
                     return result;
                 }
-                pFrame->m_lFunctionIndex = 0x10;
+                pFrame->m_lFunctionIndex = 16;
                 return 0.3f;
             }
         }
@@ -950,11 +950,11 @@ play_guard_dialogue:
             }
             if (ScriptImports.Zhm3Actor__Isspeechplaying(alien5->m_rThis)) {
                 result = 0.0f;
-                if (__ob_rt_check_timeout(pSS, 0x14)) {
+                if (__ob_rt_check_timeout(pSS, 20)) {
                     return result;
                 }
             case 20:
-                pFrame->m_lFunctionIndex = 0x15;
+                pFrame->m_lFunctionIndex = 21;
                 return 0.3f;
             }
         }
@@ -965,26 +965,26 @@ play_guard_dialogue:
     case 26:
         if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             result = 0.0f;
-            if (__ob_rt_check_timeout(pSS, 0x19)) {
+            if (__ob_rt_check_timeout(pSS, 25)) {
                 return result;
             }
-            pFrame->m_lFunctionIndex = 0x1A;
+            pFrame->m_lFunctionIndex = 26;
             return 0.3f;
         }
     case 27:
         ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M12_M12_Securitycheckpointguard_NotifySuspectState;
-        __ob_rt_call_state(pSS, pFrame, 0x1C, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 28, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 7:
         goto play_guard_dialogue;
     case 10:
-        pFrame->m_lFunctionIndex = 0xB;
+        pFrame->m_lFunctionIndex = 11;
         return 0.3f;
     case 15:
-        pFrame->m_lFunctionIndex = 0x10;
+        pFrame->m_lFunctionIndex = 16;
         return 0.3f;
     case 25:
-        pFrame->m_lFunctionIndex = 0x1A;
+        pFrame->m_lFunctionIndex = 26;
         return 0.3f;
     case 28:
     default:
@@ -1659,7 +1659,7 @@ resume:
             return SC_CONTINUE;
         }
     case 9:
-        pFrame->m_lFunctionIndex = 0xA;
+        pFrame->m_lFunctionIndex = 10;
         return 1.0f;
     case 11:
     default:

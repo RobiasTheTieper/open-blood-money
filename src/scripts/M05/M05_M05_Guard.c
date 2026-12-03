@@ -746,7 +746,7 @@ resume:
             nextState = pScriptVariables->idleState;
             if (nextState != NULL) {
                 ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = nextState;
-                __ob_rt_call_state(pSS, pFrame, 0xA, &__ob_rt_change_state);
+                __ob_rt_call_state(pSS, pFrame, 10, &__ob_rt_change_state);
                 return SC_CONTINUE;
             }
         case 10:

@@ -3871,7 +3871,7 @@ check_distance_to_hitman:
             *(volatile uptr *)&next3->target = (uptr)Alllevels_Perceptionconverter_savedHitman;
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next3)->quickTurnByte = ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next3)->quickTurnByte & 0xFE;
             *(volatile f32 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
-            __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Human_TurnToFaceObject_fc);
+            __ob_rt_call(pSS, pFrame, 10, &Alllevels_Human_TurnToFaceObject_fc);
             return SC_CONTINUE;
         } else {
             goto check_follow_distance;
@@ -3881,30 +3881,30 @@ check_distance_to_hitman:
         next = (Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)pFrame->m_pNextVariables;
         vframe->turnResult = (vframe->turnResult & 0xFE) | ((u8) * (u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)next)->frameFlags & 1);
         next->target = Alllevels_Perceptionconverter_savedHitman;
-        __ob_rt_call(pSS, pFrame, 0xB, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
+        __ob_rt_call(pSS, pFrame, 11, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 11:
         next4 = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         next4->clip = pScriptVariables->uBGreeting01Anim;
         next4->playbackMode = 1;
-        __ob_rt_call(pSS, pFrame, 0xC, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
+        __ob_rt_call(pSS, pFrame, 12, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 12:
         next5 = (Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next5->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         *(volatile u32 *)&next5->playbackMode = 5;
-        __ob_rt_call(pSS, pFrame, 0xD, &Alllevels_Basefunc_StartAnimationSegment_fc);
+        __ob_rt_call(pSS, pFrame, 13, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
     case 13:
         if (0.5f < ScriptImports.Engine__Random()) {
             speechResource = "/M05/Oneliners/WifeFollowMe/M05_WFM_01Wife";
             ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, speechResource);
-            pFrame->m_lFunctionIndex = 0xE;
+            pFrame->m_lFunctionIndex = 14;
             return 3.0f;
         }
         speechResource = "/M05/Oneliners/WifeFollowMe/M05_WFM_02Wife";
         ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, speechResource);
-        pFrame->m_lFunctionIndex = 0xE;
+        pFrame->m_lFunctionIndex = 14;
         return 3.0f;
     case 14:
         vframe->loopIndex = vframe->loopIndex + 1;

@@ -817,7 +817,7 @@ resume:
     case 14:
 change_state:
         ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M11_M11_Topfloorbartender_WaitForHitmanTalkState;
-        __ob_rt_call_state(pSS, pFrame, 0xF, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 15, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 2:
         ScriptImports.Dialog__Startdialog(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman, "/M11/Dialogue/HeavenBartenderTalk1/M11_HBT1_", "ChefAsBar", "HM");
@@ -840,17 +840,17 @@ change_state:
     case 10:
     case 12:
         if (ScriptImports.Dialog__Isplaying()) {
-            if (__ob_rt_check_timeout(pSS, 0xB)) {
+            if (__ob_rt_check_timeout(pSS, 11)) {
                 return 0.0f;
             }
         case 11:
-            pFrame->m_lFunctionIndex = 0xC;
+            pFrame->m_lFunctionIndex = 12;
             return 0.2f;
         } else {
         case 13:
             self = pSS->m_rThis;
             SF.SendCommand(self, MSG_actionhide, NULL, self);
-            if (__ob_rt_check_timeout(pSS, 0xE)) {
+            if (__ob_rt_check_timeout(pSS, 14)) {
                 return 0.0f;
             }
             goto change_state;

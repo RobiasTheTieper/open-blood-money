@@ -1448,12 +1448,12 @@ resume:
     case 10:
     case 12:
         timeoutSeconds = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 0xB)) {
+        if (__ob_rt_check_timeout(pSS, 11)) {
             return 0.0f;
         }
     case 11:
         ScriptImports.Zhm3Actor__M12_Albinofireweapon(pSS->m_rThis, 1, 0.01f, 1);
-        pFrame->m_lFunctionIndex = 0xC;
+        pFrame->m_lFunctionIndex = 12;
         timeoutSeconds = (ScriptImports.Engine__Random() * 0.3f) + 0.3f;
         return timeoutSeconds;
     case 13:

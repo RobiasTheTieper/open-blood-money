@@ -1570,7 +1570,7 @@ idle:
             return SC_CONTINUE;
         }
     case 9:
-        __ob_rt_call(pSS, pFrame, 0xA, &M02_M02_Partymember_GetUpFromFront_fc);
+        __ob_rt_call(pSS, pFrame, 10, &M02_M02_Partymember_GetUpFromFront_fc);
         return SC_CONTINUE;
     case 6:
         if (ScriptImports.Engine__Gettime() < vframe->idleDeadline) {
@@ -1588,7 +1588,7 @@ idle:
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 10:
-        __ob_rt_call(pSS, pFrame, 0xB, &M02_M02_Partygirl_NotifyPartyControllerActionFinished_fc);
+        __ob_rt_call(pSS, pFrame, 11, &M02_M02_Partygirl_NotifyPartyControllerActionFinished_fc);
         return SC_CONTINUE;
     case 11:
     default:
@@ -1828,11 +1828,11 @@ idle:
             }
 idleTension:
             ((TensionArguments *)pFrame->m_pNextVariables)->seconds = 0;
-            __ob_rt_call(pSS, pFrame, 0xF, &Alllevels_Human_PlayStandAnimationByTension_fc);
+            __ob_rt_call(pSS, pFrame, 15, &Alllevels_Human_PlayStandAnimationByTension_fc);
             return SC_CONTINUE;
         }
     case 18:
-        __ob_rt_call(pSS, pFrame, 0x13, &M02_M02_Partygirl_NotifyPartyControllerActionFinished_fc);
+        __ob_rt_call(pSS, pFrame, 19, &M02_M02_Partygirl_NotifyPartyControllerActionFinished_fc);
         return SC_CONTINUE;
     case 6:
         switch (((SuitReaction)variables->suitReaction)) {
@@ -1854,7 +1854,7 @@ idleTension:
                     return SC_CONTINUE;
                 }
                 ((SpeechArguments *)pFrame->m_pNextVariables)->line = "/M02/Oneliners/SwimsuitSweetheartLikesHM/M02_SSLHM_02SwimSweet";
-                __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Human_PlaySpeechLine_fc);
+                __ob_rt_call(pSS, pFrame, 10, &Alllevels_Human_PlaySpeechLine_fc);
                 return SC_CONTINUE;
             }
         case SuitIgnored:
@@ -1864,20 +1864,20 @@ idleTension:
             if (((volatile WaitFrame *)wait)->lineRoll < 2.0f) {
                 if (((volatile WaitFrame *)wait)->lineRoll < 1.0f) {
                     ((SpeechArguments *)pFrame->m_pNextVariables)->line = "/M02/Oneliners/SweetheartLikesHMAsPhotographer/M02_SLHMAP_01Sweet";
-                    __ob_rt_call(pSS, pFrame, 0xB, &Alllevels_Human_PlaySpeechLine_fc);
+                    __ob_rt_call(pSS, pFrame, 11, &Alllevels_Human_PlaySpeechLine_fc);
                     return SC_CONTINUE;
                 }
                 ((SpeechArguments *)pFrame->m_pNextVariables)->line = "/M02/Oneliners/SweetheartLikesHMAsPhotographer/M02_SLHMAP_02Sweet";
-                __ob_rt_call(pSS, pFrame, 0xC, &Alllevels_Human_PlaySpeechLine_fc);
+                __ob_rt_call(pSS, pFrame, 12, &Alllevels_Human_PlaySpeechLine_fc);
                 return SC_CONTINUE;
             } else {
                 if (((volatile WaitFrame *)wait)->lineRoll < 3.0f) {
                     ((SpeechArguments *)pFrame->m_pNextVariables)->line = "/M02/Oneliners/SwimsuitSweetheartLikesHMAsPhotographer/M02_SSLHMAP_01SwimSweet";
-                    __ob_rt_call(pSS, pFrame, 0xD, &Alllevels_Human_PlaySpeechLine_fc);
+                    __ob_rt_call(pSS, pFrame, 13, &Alllevels_Human_PlaySpeechLine_fc);
                     return SC_CONTINUE;
                 }
                 ((SpeechArguments *)pFrame->m_pNextVariables)->line = "/M02/Oneliners/SwimsuitSweetheartLikesHMAsPhotographer/M02_SSLHMAP_02SwimSweet";
-                __ob_rt_call(pSS, pFrame, 0xE, &Alllevels_Human_PlaySpeechLine_fc);
+                __ob_rt_call(pSS, pFrame, 14, &Alllevels_Human_PlaySpeechLine_fc);
                 return SC_CONTINUE;
             }
         }
@@ -1910,7 +1910,7 @@ flirted:
         goto flirted;
     case 15:
         if (ScriptImports.Engine__Gettime() < ((volatile WaitFrame *)wait)->idleDeadline) {
-            __ob_rt_call(pSS, pFrame, 0x11, &M02_M02_Partymember_ChooseIdleAnimation_fc);
+            __ob_rt_call(pSS, pFrame, 17, &M02_M02_Partymember_ChooseIdleAnimation_fc);
             return SC_CONTINUE;
         }
         goto idle;
@@ -1921,7 +1921,7 @@ flirted:
             args->clip = ((volatile WaitFrame *)wait)->idleClip;
             args->mode = StopMatchingAnimation;
         }
-        __ob_rt_call(pSS, pFrame, 0x10, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
+        __ob_rt_call(pSS, pFrame, 16, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 19:
     default:

@@ -1144,7 +1144,7 @@ resume:
     case 8:
     case 9:
     case 11:
-        if (__ob_rt_check_timeout(pSS, 0xA)) {
+        if (__ob_rt_check_timeout(pSS, 10)) {
             return 0.0f;
         }
     case 10: {
@@ -1152,7 +1152,7 @@ resume:
         args->clip = pScriptVariables->takeMoneyCycleAnim;
         args->playbackMode = ANIMCON_StopMatching;
     }
-        __ob_rt_call(pSS, pFrame, 0xB, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
+        __ob_rt_call(pSS, pFrame, 11, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 12:
     default:

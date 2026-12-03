@@ -1156,13 +1156,13 @@ f32 M10_M10_Pokerplayer_PlaySeatedAnimation(ScriptState *pSS) {
             __ob_rt_call(pSS, pFrame, resumeIndex, &M10_M10_Pokerplayer_ReactToLosingHand_fc);
             return SC_CONTINUE;
         }
-        pFrame->m_lFunctionIndex = 0xB;
+        pFrame->m_lFunctionIndex = 11;
         return 1.0f;
     case 8:
         pFrame->m_lFunctionIndex = 9;
         return 1.0f;
     case 9:
-        __ob_rt_call(pSS, pFrame, 0xA, &M10_M10_Pokerplayer_TakeCardFromDealer_fc);
+        __ob_rt_call(pSS, pFrame, 10, &M10_M10_Pokerplayer_TakeCardFromDealer_fc);
         return SC_CONTINUE;
     case 10:
     case 12:
@@ -1173,13 +1173,13 @@ f32 M10_M10_Pokerplayer_PlaySeatedAnimation(ScriptState *pSS) {
         }
         alienVariables = alien->m_pScriptVariables;
         alienVariables->flag2B0_1 = 1;
-        __ob_rt_call(pSS, pFrame, 0xD, &Alllevels_Human_SaveInterruptedState_fc);
+        __ob_rt_call(pSS, pFrame, 13, &Alllevels_Human_SaveInterruptedState_fc);
         return SC_CONTINUE;
     case 11:
         next2 = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         next2->clip = pScriptVariables->cardsBetAnim;
         next2->playbackMode = ANIMCON_StopMatching;
-        __ob_rt_call(pSS, pFrame, 0xC, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
+        __ob_rt_call(pSS, pFrame, 12, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 14:
         break;

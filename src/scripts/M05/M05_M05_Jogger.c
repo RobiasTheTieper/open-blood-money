@@ -1165,7 +1165,7 @@ resume:
         return SC_CONTINUE;
     case 9:
         ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &Alllevels_Basefunc_FollowPathState;
-        __ob_rt_call_state(pSS, pFrame, 0xA, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 10, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 10:
     default:

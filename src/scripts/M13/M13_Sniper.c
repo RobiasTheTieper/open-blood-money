@@ -985,7 +985,7 @@ f32 M13_Sniper_MoveObjectAlongPathNodes(ScriptState *pSS) {
             return 0.0f;
         }
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Human_AimWeaponAtObject_Frame);
-        pFrame->m_lExitFunctionIndex = 0x15;
+        pFrame->m_lExitFunctionIndex = 21;
     case 1:
         wait = (Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables;
         wait->duration = 0.3f;
@@ -1019,7 +1019,7 @@ forward_step:
             ScriptImports.Math__Vcpy(&path->from, &path->to);
         case 9:
             path->node = current->count + 1;
-            if (__ob_rt_check_timeout(pSS, 0xA)) {
+            if (__ob_rt_check_timeout(pSS, 10)) {
                 return 0.0f;
             }
             goto forward;
@@ -1039,7 +1039,7 @@ backward_step:
                 if (!(1.0f <= current->blend)) {
                     ScriptImports.Math__Vpul(&path->position, &path->from, &path->to, current->blend);
                     ScriptImports.Zgeom__Setposition(current->object, current->x, current->y, current->z);
-                    pFrame->m_lFunctionIndex = 0xE;
+                    pFrame->m_lFunctionIndex = 14;
                     return 0.1f;
                 }
             case 17:
@@ -1047,20 +1047,20 @@ backward_step:
                 ScriptImports.Math__Vcpy(&path->from, &path->to);
             case 18:
                 path->node = current->count - 1;
-                if (__ob_rt_check_timeout(pSS, 0x13)) {
+                if (__ob_rt_check_timeout(pSS, 19)) {
                     return 0.0f;
                 }
                 goto backward;
             } else {
             case 20:
-                if (__ob_rt_check_timeout(pSS, 0x15)) {
+                if (__ob_rt_check_timeout(pSS, 21)) {
                     return 0.0f;
                 }
             case 21:
                 ((volatile Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables)->target = 0;
                 pSS->m_Flags |= SC_DEFER_ASYNC_CALLS;
                 ((volatile Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables)->duration = 0.0f;
-                __ob_rt_call(pSS, pFrame, 0x16, &Alllevels_Human_AimWeaponAtObject_fc);
+                __ob_rt_call(pSS, pFrame, 22, &Alllevels_Human_AimWeaponAtObject_fc);
                 return SC_CONTINUE;
             }
         }
@@ -1075,7 +1075,7 @@ backward_step:
     case 14:
     case 15:
         path->blend = current->blend + 0.03f;
-        if (!__ob_rt_check_timeout(pSS, 0x10)) {
+        if (!__ob_rt_check_timeout(pSS, 16)) {
             goto backward_step;
         }
         return 0.0f;

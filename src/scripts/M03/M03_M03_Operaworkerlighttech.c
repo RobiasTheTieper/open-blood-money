@@ -982,10 +982,10 @@ void M03_M03_Operaworkerlighttech_on_waypointnotify(ScriptState *pSS, ZMSG msg, 
     change = (ScriptStateChangeArguments *)pFrame;
     if (status == SwipeKeyCardStatus) {
         change->target = &M03_M03_Operaworkerlighttech_SwipeKeyCardState;
-        __ob_rt_call_state(pSS, pFrame, 0x13, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 19, &__ob_rt_change_state);
     } else if (status == RepairTelecomStatus) {
         change->target = &M03_M03_Operaworkerlighttech_ToiletProblemState;
-        __ob_rt_call_state(pSS, pFrame, 0x14, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 20, &__ob_rt_change_state);
     }
     SF.Free(pFrame);
 }

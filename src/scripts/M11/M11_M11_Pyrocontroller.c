@@ -822,12 +822,12 @@ check_first_firework_index:
             args->sound = clip;
             args->geomRef = vframe->ref2;
         }
-        __ob_rt_call(pSS, pFrame, 0xA, &M11_M11_Pyrocontroller_PlayFireworkSound_fc);
+        __ob_rt_call(pSS, pFrame, 10, &M11_M11_Pyrocontroller_PlayFireworkSound_fc);
         return SC_CONTINUE;
     case 10:
     case 11:
         vframe->index += 2;
-        if (__ob_rt_check_timeout(pSS, 0xC)) {
+        if (__ob_rt_check_timeout(pSS, 12)) {
             return 0.0f;
         }
         goto check_first_firework_index;
@@ -2823,7 +2823,7 @@ loop_check:
         return SC_CONTINUE;
     case 9:
         ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M11_M11_Pyrocontroller_IdleState;
-        __ob_rt_call_state(pSS, pFrame, 0xA, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 10, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 10:
     default:

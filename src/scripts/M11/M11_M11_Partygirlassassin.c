@@ -2680,7 +2680,7 @@ wait_check:
                 args->clip = animationClip;
                 args->playbackMode = ANIMCON_StopMatching | ANIMCON_Mirror;
             }
-            __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
+            __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
         }
     case 11:
@@ -2692,7 +2692,7 @@ wait_check:
         return 0.0f;
     case 10:
         ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M11_M11_Partygirlassassin_WalkToStageState;
-        __ob_rt_call_state(pSS, pFrame, 0xB, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 11, &__ob_rt_change_state);
         return SC_CONTINUE;
     case SC_EXIT:
         SF.Free(pFrame->m_pNextVariables);
@@ -3311,11 +3311,11 @@ check_prayer_target_time:
             if (vframe->targetTime <= ScriptImports.M11Levelcontrol__Karoketimeplayed()) {
                 break;
             }
-            if (__ob_rt_check_timeout(pSS, 0xB)) {
+            if (__ob_rt_check_timeout(pSS, 11)) {
                 return 0.0f;
             }
         case 11:
-            pFrame->m_lFunctionIndex = 0xC;
+            pFrame->m_lFunctionIndex = 12;
             return 0.1f;
         }
         return 0.0f;
@@ -3330,7 +3330,7 @@ check_prayer_target_time:
     case 12:
         if (*(f32 *)&pStateVariables->deadline < ScriptImports.Engine__Gettime()) {
             ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M11_M11_Partygirlassassin_PutDownMicState;
-            __ob_rt_call_state(pSS, pFrame, 0xD, &__ob_rt_change_state);
+            __ob_rt_call_state(pSS, pFrame, 13, &__ob_rt_change_state);
             return SC_CONTINUE;
         } else {
             goto check_prayer_target_time;

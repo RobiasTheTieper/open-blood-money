@@ -914,10 +914,10 @@ f32 M00_M00_Scoopsguards_ShootVictimInBurst(ScriptState *pSS) {
         args->shotCount = 1;
         args->precision = 999.0f;
     }
-        __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Human_FireWeaponWithPrecision_fc);
+        __ob_rt_call(pSS, pFrame, 10, &Alllevels_Human_FireWeaponWithPrecision_fc);
         return SC_CONTINUE;
     case 10:
-        pFrame->m_lFunctionIndex = 0xB;
+        pFrame->m_lFunctionIndex = 11;
         timeoutSeconds = (ScriptImports.Engine__Random() * 0.25f) + 0.1f;
         return timeoutSeconds;
     case 11: {
@@ -925,10 +925,10 @@ f32 M00_M00_Scoopsguards_ShootVictimInBurst(ScriptState *pSS) {
         args->shotCount = 1;
         args->precision = 999.0f;
     }
-        __ob_rt_call(pSS, pFrame, 0xC, &Alllevels_Human_FireWeaponWithPrecision_fc);
+        __ob_rt_call(pSS, pFrame, 12, &Alllevels_Human_FireWeaponWithPrecision_fc);
         return SC_CONTINUE;
     case 12:
-        pFrame->m_lFunctionIndex = 0xD;
+        pFrame->m_lFunctionIndex = 13;
         timeoutSeconds = (ScriptImports.Engine__Random() * 0.25f) + 0.1f;
         return timeoutSeconds;
     case 13: {
@@ -936,15 +936,15 @@ f32 M00_M00_Scoopsguards_ShootVictimInBurst(ScriptState *pSS) {
         args->shotCount = 1;
         args->precision = 999.0f;
     }
-        __ob_rt_call(pSS, pFrame, 0xE, &Alllevels_Human_FireWeaponWithPrecision_fc);
+        __ob_rt_call(pSS, pFrame, 14, &Alllevels_Human_FireWeaponWithPrecision_fc);
         return SC_CONTINUE;
     case 14:
-        pFrame->m_lFunctionIndex = 0xF;
+        pFrame->m_lFunctionIndex = 15;
         timeoutSeconds = (ScriptImports.Engine__Random() * 0.25f) + 0.1f;
         return timeoutSeconds;
     case 15:
         if (0.5f < ScriptImports.Engine__Random()) {
-            pFrame->m_lFunctionIndex = 0x10;
+            pFrame->m_lFunctionIndex = 16;
             timeoutSeconds = (ScriptImports.Engine__Random() * 0.25f) + 1.0f;
             return timeoutSeconds;
         }
@@ -953,14 +953,14 @@ f32 M00_M00_Scoopsguards_ShootVictimInBurst(ScriptState *pSS) {
         args->target = 0;
         args->duration = 0;
     }
-        __ob_rt_call(pSS, pFrame, 0x12, &Alllevels_Human_AimWeaponAtObject_fc);
+        __ob_rt_call(pSS, pFrame, 18, &Alllevels_Human_AimWeaponAtObject_fc);
         return SC_CONTINUE;
     case 16: {
         volatile Alllevels_Human_FireWeaponWithPrecision_Frame *args = (volatile Alllevels_Human_FireWeaponWithPrecision_Frame *)pFrame->m_pNextVariables;
         args->shotCount = 1;
         args->precision = 999.0f;
     }
-        __ob_rt_call(pSS, pFrame, 0x11, &Alllevels_Human_FireWeaponWithPrecision_fc);
+        __ob_rt_call(pSS, pFrame, 17, &Alllevels_Human_FireWeaponWithPrecision_fc);
         return SC_CONTINUE;
     case 18:
         break;

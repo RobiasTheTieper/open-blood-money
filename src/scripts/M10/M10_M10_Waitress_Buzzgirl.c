@@ -1316,7 +1316,7 @@ f32 M10_M10_Waitress_Buzzgirl_DisableItemPickups(ScriptState *pSS) {
             ScriptImports.Item__Enablepickup(ScriptImports.Zlist__Getref(pScriptVariables->itemList3, vframe->nr), 0);
         case 11:
             vframe->nr++;
-            if (__ob_rt_check_timeout(pSS, 0xC)) {
+            if (__ob_rt_check_timeout(pSS, 12)) {
                 return 0.0f;
             }
         }
@@ -1331,7 +1331,7 @@ f32 M10_M10_Waitress_Buzzgirl_DisableItemPickups(ScriptState *pSS) {
             ScriptImports.Item__Enablepickup(ScriptImports.Zlist__Getref(pScriptVariables->itemList4, vframe->nr), 0);
         case 15:
             vframe->nr++;
-            if (__ob_rt_check_timeout(pSS, 0x10)) {
+            if (__ob_rt_check_timeout(pSS, 16)) {
                 return 0.0f;
             }
         }

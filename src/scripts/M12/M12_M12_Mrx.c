@@ -1096,7 +1096,7 @@ resume:
         next3 = (volatile Alllevels_Basefunc_FollowWaypointListOnce_Frame *)pFrame->m_pNextVariables;
         next3->waypoints = pScriptVariables->waypointList2;
         next3->nextState = &M12_M12_Mrx_StartWalkTheDogState;
-        __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Basefunc_FollowWaypointListOnce_fc);
+        __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_FollowWaypointListOnce_fc);
         return SC_CONTINUE;
     case 10:
     default:

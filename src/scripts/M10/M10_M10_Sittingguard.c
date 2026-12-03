@@ -844,7 +844,7 @@ f32 M10_M10_Sittingguard_PlaySeatedAnimation(ScriptState *pSS) {
             return 0.0f;
         }
         pFrame->m_lNextVariablesSize = sizeof(M10_M10_Sittingguard_PlaySeatedAnimation_Children);
-        pFrame->m_lExitFunctionIndex = 0x19;
+        pFrame->m_lExitFunctionIndex = 25;
     case 1:
         pScriptVariables->perception.level = eInterestlevel_Interesting;
         pSS->m_Flags &= ~SC_DEFER_ASYNC_CALLS;
@@ -880,7 +880,7 @@ repeat_relaxed_sit_animation:
                         args->clip = animationClip;
                         args->playbackMode = ANIMCON_StopMatching;
                     }
-                    __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
+                    __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
                     return SC_CONTINUE;
                 }
                 {
@@ -888,7 +888,7 @@ repeat_relaxed_sit_animation:
                     args->clip = Alllevels_Human_savedAnim_UpperBody_HeadLook;
                     args->playbackMode = ANIMCON_StopMatching;
                 }
-                __ob_rt_call(pSS, pFrame, 0xB, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
+                __ob_rt_call(pSS, pFrame, 11, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
                 return SC_CONTINUE;
             } else {
                 if (vframe->randomValue < 0.375f) {
@@ -897,7 +897,7 @@ repeat_relaxed_sit_animation:
                         args->clip = Alllevels_Human_savedAnim_UpperBody_LookLeftRight;
                         args->playbackMode = ANIMCON_StopMatching;
                     }
-                    __ob_rt_call(pSS, pFrame, 0xC, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
+                    __ob_rt_call(pSS, pFrame, 12, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
                     return SC_CONTINUE;
                 }
                 {
@@ -905,7 +905,7 @@ repeat_relaxed_sit_animation:
                     args->clip = Alllevels_Human_savedAnim_UpperBody_LookWatch;
                     args->playbackMode = ANIMCON_StopMatching;
                 }
-                __ob_rt_call(pSS, pFrame, 0xD, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
+                __ob_rt_call(pSS, pFrame, 13, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
                 return SC_CONTINUE;
             }
         } else {
@@ -916,7 +916,7 @@ repeat_relaxed_sit_animation:
                         args->clip = Alllevels_Human_savedAnim_UpperBody_Cough;
                         args->playbackMode = ANIMCON_StopMatching;
                     }
-                    __ob_rt_call(pSS, pFrame, 0xE, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
+                    __ob_rt_call(pSS, pFrame, 14, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
                     return SC_CONTINUE;
                 }
                 {
@@ -924,7 +924,7 @@ repeat_relaxed_sit_animation:
                     args->clip = Alllevels_Human_savedAnim_UpperBody_Yawn;
                     args->playbackMode = ANIMCON_StopMatching;
                 }
-                __ob_rt_call(pSS, pFrame, 0xF, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
+                __ob_rt_call(pSS, pFrame, 15, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
                 return SC_CONTINUE;
             } else {
                 if (vframe->randomValue < 0.875f) {
@@ -933,7 +933,7 @@ repeat_relaxed_sit_animation:
                         args->clip = Alllevels_Human_savedAnim_UpperBody_Grumble;
                         args->playbackMode = ANIMCON_StopMatching;
                     }
-                    __ob_rt_call(pSS, pFrame, 0x10, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
+                    __ob_rt_call(pSS, pFrame, 16, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
                     return SC_CONTINUE;
                 }
                 {
@@ -941,7 +941,7 @@ repeat_relaxed_sit_animation:
                     args->clip = Alllevels_Human_savedAnim_UpperBody_ScratchHead;
                     args->playbackMode = ANIMCON_StopMatching;
                 }
-                __ob_rt_call(pSS, pFrame, 0x11, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
+                __ob_rt_call(pSS, pFrame, 17, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
                 return SC_CONTINUE;
             }
         }
@@ -971,21 +971,21 @@ repeat_writing_animation:
                 args->clip = animationClip;
                 args->playbackMode = ANIMCON_StopMatching;
             }
-            __ob_rt_call(pSS, pFrame, 0x13, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
+            __ob_rt_call(pSS, pFrame, 19, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
         }
     case 22:
-        __ob_rt_call(pSS, pFrame, 0x17, &Alllevels_Human_SaveInterruptedState_fc);
+        __ob_rt_call(pSS, pFrame, 23, &Alllevels_Human_SaveInterruptedState_fc);
         return SC_CONTINUE;
     case 19:
     case 20:
         vframe->index++;
-        if (__ob_rt_check_timeout(pSS, 0x15)) {
+        if (__ob_rt_check_timeout(pSS, 21)) {
             return 0.0f;
         }
         goto repeat_writing_animation;
     case 24:
-        if (__ob_rt_check_timeout(pSS, 0x19)) {
+        if (__ob_rt_check_timeout(pSS, 25)) {
             return 0.0f;
         }
     case 25:

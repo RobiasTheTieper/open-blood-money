@@ -930,14 +930,14 @@ f32 M11_M11_Barfingguy_PlayBarfSequence(ScriptState *pSS) {
         }
     case 9:
         ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->line = "/M11/Oneliners/GaragePukingMan/M11_GPM_03GMC";
-        __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Human_PlaySpeechLine_fc);
+        __ob_rt_call(pSS, pFrame, 10, &Alllevels_Human_PlaySpeechLine_fc);
         return SC_CONTINUE;
     case 10:
         vframe->callResult = ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
         messageData6 = pScriptVariables->activateArg;
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m11_sendacticaterecursive, &messageData6, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 0xB)) {
+        if (__ob_rt_check_timeout(pSS, 11)) {
             return 0.0f;
         }
     case 11:

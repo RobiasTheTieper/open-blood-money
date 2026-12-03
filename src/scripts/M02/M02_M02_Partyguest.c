@@ -2039,7 +2039,7 @@ resume:
 wait_check:
         if (vframe->waitUntil <= ScriptImports.Engine__Gettime()) {
             ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M02_M02_Partyguest_ActionFinishedIdleState;
-            __ob_rt_call_state(pSS, pFrame, 0xA, &__ob_rt_change_state);
+            __ob_rt_call_state(pSS, pFrame, 10, &__ob_rt_change_state);
             return SC_CONTINUE;
         }
         if (__ob_rt_check_timeout(pSS, 5)) {
@@ -2068,7 +2068,7 @@ wait_check:
         return SC_CONTINUE;
     case 9:
         ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M02_M02_Partyguest_ActionFinishedIdleState;
-        __ob_rt_call_state(pSS, pFrame, 0xA, &__ob_rt_change_state);
+        __ob_rt_call_state(pSS, pFrame, 10, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 10:
     default:
