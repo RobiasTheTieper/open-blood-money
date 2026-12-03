@@ -155,6 +155,7 @@ bool DrawListOpen(SDrawListSDL *pList, SGpuSDL *pGpu)
     pList->pFragmentUniforms = static_cast<SFragmentUniformsSDL *>(SDL_malloc(DRAWLIST_MAX_UNIFORMS * sizeof(SFragmentUniformsSDL)));
     pList->pTextureUploads = static_cast<STextureUploadsSDL *>(SDL_calloc(1, sizeof(STextureUploadsSDL)));
     pList->pBufferUploads = static_cast<SBufferUploadsSDL *>(SDL_calloc(1, sizeof(SBufferUploadsSDL)));
+    MeshRetireInto(pList->pBufferUploads);
     for (uint32 i = 0; i != g_lNrShaderBlobs && i != SDL_arraysize(pList->apVertexShaders); i++) {
         const SShaderBlobSDL *pBlob = &g_aShaderBlobs[i];
         pList->apVertexShaders[i] = ShaderCreateSDL(pDevice, pBlob, SDL_GPU_SHADERSTAGE_VERTEX);

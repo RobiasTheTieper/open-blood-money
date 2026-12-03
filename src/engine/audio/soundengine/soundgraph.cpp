@@ -14,6 +14,7 @@
 #include "engine/system/debugbreak.h"
 #include "engine/system/abs.h"
 #include "openblood/crt.h"
+#include "openblood/replaceable.h"
 
 namespace {
 
@@ -580,7 +581,7 @@ bool ZSoundGraph::TestGraph(uint32 lId1, uint32 lId2, uint32 &lConnectionIdx, SP
 }
 
 // 0x00163124: ZSoundGraph::TestRooms (452 bytes)
-bool ZSoundGraph::TestRooms(uint32 lId1, uint32 lId2, bool bProbe) {
+OBM_FN bool ZSoundGraph::TestRooms(uint32 lId1, uint32 lId2, bool bProbe) {
     if (lId1 == lId2)
         return true;
     bool bPlay = false;
@@ -708,7 +709,7 @@ static inline void CalculatePlaneNormals(float *vc0, float *vc1, float *vc2, flo
 }
 
 // 0x00163394: ZSoundGraph::TestRooms (2068 bytes)
-bool ZSoundGraph::TestRooms(float *vListenerPos, float *vSourcePos, uint32 lId1, uint32 lId2, uint32 lTestFlags, V1 &vDistance) {
+OBM_FN bool ZSoundGraph::TestRooms(float *vListenerPos, float *vSourcePos, uint32 lId1, uint32 lId2, uint32 lTestFlags, V1 &vDistance) {
     if (lId1 == lId2)
         return true;
     uint32 lRuns = 1;

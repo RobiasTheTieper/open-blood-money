@@ -538,8 +538,23 @@ TIMETYPE ZSysInterfaceSDL::StepTime()
         const char *pszFrames = SDL_getenv("OPENBLOOD_FRAMES");
         s_lFramesLeft = pszFrames ? SDL_strtoll(pszFrames, 0, 10) : -1;
     }
-    if (s_lFramesLeft >= 0 && s_lFramesLeft-- == 0)
+    if (s_lFramesLeft >= 0 && s_lFramesLeft-- == 0) {
         m_bQuit = true;
+        // OPENBLOOD_RETURN_TO_LAUNCHER=N: the first N sessions that --frames
+        // ends go back to the launcher instead, as its Quit to launcher does,
+        // and the next session counts its frames again (with
+        // OPENBLOOD_LAUNCHER_PLAY=quick the launcher starts the mission again).
+        static int32 s_lReturnsLeft = -2;
+        if (s_lReturnsLeft == -2) {
+            const char *pszReturns = SDL_getenv("OPENBLOOD_RETURN_TO_LAUNCHER");
+            s_lReturnsLeft = pszReturns ? SDL_atoi(pszReturns) : 0;
+        }
+        if (s_lReturnsLeft > 0) {
+            s_lReturnsLeft--;
+            LauncherRequestReturn();
+            s_lFramesLeft = -2;
+        }
+    }
     if (DeterministicSDL()) {
         lTimePassed = static_cast<int64>(EE_CYCLES_PER_SECOND / FrameRateSDL());
         s_lVirtualFrame += lTimePassed;

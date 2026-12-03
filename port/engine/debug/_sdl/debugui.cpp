@@ -89,6 +89,16 @@ static ImFont *s_pHudFont;
 static ImFont *s_pHudCondensedFont;
 static ImFont *s_pHudHeavyFont;
 
+// The fonts belong to the ImGui context: once it is destroyed they are gone,
+// and a launcher run after Quit to launcher (the touch layout editor's HUD
+// style) took a freed font for one that is there.
+static void ForgetHudFonts()
+{
+    s_pHudFont = 0;
+    s_pHudCondensedFont = 0;
+    s_pHudHeavyFont = 0;
+}
+
 ImFont *DebugUiHudFont()
 {
     return s_pHudFont;
@@ -165,6 +175,7 @@ bool DebugUiInitialize(SDL_GPUDevice *pDevice, SDL_Window *pWindow, SDL_GPUTextu
     if (!ImGui_ImplSDL3_InitForSDLGPU(pWindow)) {
         SDL_Log("debug overlay: SDL3 platform backend failed (%s)", SDL_GetError());
         ImGui::DestroyContext();
+        ForgetHudFonts();
         return true;
     }
     ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_Manual, 0, 0);
@@ -178,6 +189,7 @@ bool DebugUiInitialize(SDL_GPUDevice *pDevice, SDL_Window *pWindow, SDL_GPUTextu
         SDL_Log("debug overlay: SDL_GPU renderer backend failed (%s)", SDL_GetError());
         ImGui_ImplSDL3_Shutdown();
         ImGui::DestroyContext();
+        ForgetHudFonts();
         return true;
     }
     PortModRegisterDevice(pDevice);
@@ -198,14 +210,17 @@ void DebugUiShutdown()
     s_Ui.pRatingLocale = 0;
     s_Ui.bReadRatingLocale = false;
     s_Ui.bFrameReady = false;
+    // Mods' models hold textures and buffers of the device the session closes
+    // (their own device pointer, so a no-op when none was made).
+    ModModelsShutdownGpu();
     if (s_Ui.bOverlay) {
-        ModModelsShutdownGpu();
         PortModHudShutdownGpu();
         PortModRegisterDevice(0);
         ImGui_ImplSDLGPU3_Shutdown();
         ImGui_ImplSDL3_Shutdown();
         ImGui::DestroyContext();
     }
+    ForgetHudFonts();
     s_Ui.bInitialized = false;
     s_Ui.bOverlay = false;
 }

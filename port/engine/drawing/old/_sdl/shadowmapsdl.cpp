@@ -292,6 +292,15 @@ void ShadowMapClose(SDL_GPUDevice *pDevice)
     if (s_Gpu.pPointSampler)
         SDL_ReleaseGPUSampler(pDevice, s_Gpu.pPointSampler);
     SDL_zero(s_Gpu);
+    // The next session counts its frames from 0 again (highlightsdl.cpp's
+    // HighlightClose): this frame's casters and passes are not its.
+    s_lFrame = 0xffffffff;
+    s_lStaticFrame = 0xffffffff;
+    s_lNrMeshes = 0;
+    s_lNrPasses = 0;
+    s_lNrBatches = 0;
+    s_lNrRequests = 0;
+    s_bHaveCamera = false;
 }
 
 static bool ShadowOpen(SGpuSDL *pGpu)

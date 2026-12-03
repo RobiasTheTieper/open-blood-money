@@ -712,6 +712,24 @@
         "source_hash": "959d0d6292593f1c"
       }
     },
+    "src/engine/audio/soundengine/soundgraph.cpp": {
+      "ZSoundGraph::TestRooms": {
+        "port": "port/engine/audio/soundengine/_sdl/soundgraphoverridesdl.cpp",
+        "signature": "uint32 lId1, uint32 lId2, bool bProbe",
+        "source_hash": "270be668e21bb3b5"
+      },
+      "ZSoundGraph::TestRooms#2": {
+        "port": "port/engine/audio/soundengine/_sdl/soundgraphoverridesdl.cpp",
+        "signature": "float *vListenerPos",
+        "source_hash": "ebe87d6978d74975"
+      }
+    },
+    "src/engine/audio/soundengine/sound.cpp": {
+      "ZDllSound::GetMapping": {
+        "port": "port/engine/audio/soundengine/_sdl/soundmappingoverridesdl.cpp",
+        "source_hash": "019ced2f72b6e406"
+      }
+    },
     "src/engine/zwindows/xmlinterface/windows/windowinterface.cpp": {
       "IWindowInterface::OpenWindow": {
         "port": "port/engine/zwindows/xmlinterface/windows/_sdl/windowinterfaceoverridesdl.cpp",

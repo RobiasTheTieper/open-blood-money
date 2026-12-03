@@ -5,6 +5,8 @@
 #include "engine/drawing/old/_sdl/zolddrawsdl.h"
 #include "engine/drawing/old/_sdl/texturesdl.h"
 #include "engine/drawing/old/_sdl/meshsdl.h"
+#include "engine/drawing/old/_sdl/litmeshsdl.h"
+#include "engine/drawing/old/_sdl/postfiltersdl.h"
 #include "engine/drawing/old/_sdl/pcmaterialsdl.h"
 #include "engine/drawing/old/_sdl/enhancesdl.h"
 #include "engine/drawing/old/_sdl/highlightsdl.h"
@@ -50,6 +52,13 @@ void RenderShutdownSDL()
     PcMaterialCacheClose();
     TextureReleaseAll(s_Gpu.pDevice);
     MeshCacheClear(s_Gpu.pDevice);
+    // The lit meshes' buffers belong to this device, which GpuClose destroys.
+    // Left in the cache, the next session's first draw (CheckGeneration)
+    // released them on its new device: after Quit to launcher and Play again
+    // the game crashed in the Vulkan backend a few frames in, freeing memory
+    // the old device had already freed.
+    LitMeshCacheClear(s_Gpu.pDevice);
+    PostFilterCustomShaderClose();
     EnhanceClose(s_Gpu.pDevice);
     ShadowMapClose(s_Gpu.pDevice);
     StaticProjectionClose(s_Gpu.pDevice);

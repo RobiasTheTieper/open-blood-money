@@ -304,6 +304,14 @@ void HighlightClose(SDL_GPUDevice *pDevice)
     if (s_Gpu.pPointSampler)
         SDL_ReleaseGPUSampler(pDevice, s_Gpu.pPointSampler);
     SDL_zero(s_Gpu);
+    // The recorded meshes are the mesh cache's buffers on this device. The next
+    // session counts its frames from 0 again: on the frame number this one ended
+    // on, NewFrame took the frame as begun and drew these.
+    s_lNrMeshes = 0;
+    s_lFrame = 0xffffffff;
+    s_bHaveCamera = false;
+    s_lCameraFrame = 0xffffffff;
+    s_bHaveMainCamera = false;
 }
 
 static bool HighlightOpen(SGpuSDL *pGpu)

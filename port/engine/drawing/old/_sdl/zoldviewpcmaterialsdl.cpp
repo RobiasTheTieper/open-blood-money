@@ -169,11 +169,11 @@ static void ReleaseAll()
         SDL_free(pPrim->pVertices);
         SDL_free(pPrim->pSubMeshes);
         if (pPrim->pIndexBuffer && pDevice)
-            SDL_ReleaseGPUBuffer(pDevice, pPrim->pIndexBuffer);
+            MeshRetireBuffer(pDevice, pPrim->pIndexBuffer);
     }
     for (uint32 i = 0; i != s_lInstanceCapacity; i++) {
         if (s_pInstances[i].pVertexBuffer && pDevice)
-            SDL_ReleaseGPUBuffer(pDevice, s_pInstances[i].pVertexBuffer);
+            MeshRetireBuffer(pDevice, s_pInstances[i].pVertexBuffer);
     }
     for (uint32 i = 0; i != s_lNrCubes; i++) {
         if (s_aCubes[i].pTexture && pDevice)
@@ -503,8 +503,8 @@ static SDL_GPUBuffer *InstanceBuffer(SDrawListSDL *pList, const ZPrimInstDrawEnt
     } else {
         SDL_GPUBuffer *pBuffer = 0;
         if (MeshQueueUpload(pList, SDL_GPU_BUFFERUSAGE_VERTEX, pVertices, lBytes, &pBuffer)) {
-            if (pSlot->pVertexBuffer)
-                SDL_ReleaseGPUBuffer(pList->pGpu->pDevice, pSlot->pVertexBuffer);
+            // An earlier draw this frame may bind the old buffer.
+            MeshRetireBuffer(pList->pGpu->pDevice, pSlot->pVertexBuffer);
             pSlot->pVertexBuffer = pBuffer;
             pSlot->lVertexBytes = lBytes;
             pSlot->pPrim = pPrim->pPrim;

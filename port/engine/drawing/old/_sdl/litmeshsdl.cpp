@@ -81,7 +81,7 @@ void LitMeshCacheClear(SDL_GPUDevice *pDevice)
     for (uint32 i = 0; i != s_lLitInstanceCapacity; i++) {
         SLitInstanceSDL *pLit = &s_pLitInstances[i];
         if (pLit->pVertexBuffer && pDevice)
-            SDL_ReleaseGPUBuffer(pDevice, pLit->pVertexBuffer);
+            MeshRetireBuffer(pDevice, pLit->pVertexBuffer);
         SDL_free(pLit->pLight);
     }
     if (s_pLitPrims)

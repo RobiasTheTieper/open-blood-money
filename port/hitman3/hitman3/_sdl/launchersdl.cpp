@@ -3780,10 +3780,25 @@ bool LauncherRun()
     // Test runs: OPENBLOOD_LAUNCHER_PLAY=1 presses Play, =quick starts the mission that
     // OPENBLOOD_LAUNCHER_MISSION picks as QUICK START does. Neither saves the settings,
     // so a scripted run leaves the player's obm.config.json as it was.
+    // A comma list (1,quick) gives each return to the launcher the next entry,
+    // the last one from then on (OPENBLOOD_RETURN_TO_LAUNCHER).
     const char *pszPlay = SDL_getenv("OPENBLOOD_LAUNCHER_PLAY");
+    static int32 s_lScriptedRuns;
+    bool bQuickPlay = false;
+    if (pszPlay) {
+        const char *pszEntry = pszPlay;
+        for (int32 i = 0; i != s_lScriptedRuns; i++) {
+            const char *pszComma = SDL_strchr(pszEntry, ',');
+            if (!pszComma)
+                break;
+            pszEntry = pszComma + 1;
+        }
+        bQuickPlay = SDL_strncmp(pszEntry, "quick", 5) == 0;
+        s_lScriptedRuns++;
+    }
     const bool bScriptedPlay = pszPlay && CanPlay();
     if (bScriptedPlay)
-        StartGame(SDL_strcmp(pszPlay, "quick") == 0);
+        StartGame(bQuickPlay);
     while (s_Launcher.bRunning) {
         bool capturing = s_Launcher.lCaptureSlot != CAPTURE_NONE;
         // ImGui consumes Back for a popup or active editor during NewFrame.

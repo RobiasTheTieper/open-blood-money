@@ -221,6 +221,12 @@ void StaticProjectionClose(SDL_GPUDevice *pDevice)
             SDL_ReleaseGPUSampler(pDevice, s_Gpu.apSamplers[i]);
     }
     SDL_zero(s_Gpu);
+    // The recorded meshes are the mesh cache's buffers on this device; the next
+    // session counts its frames from 0 again (highlightsdl.cpp's HighlightClose).
+    s_lNrMeshes = 0;
+    s_lFrame = 0xffffffff;
+    s_bHaveCamera = false;
+    s_bFlushed = false;
 }
 
 static SDL_GPUSampler *CreateSampler(SDL_GPUDevice *pDevice, bool bLinear, bool bWrapU, bool bWrapV)

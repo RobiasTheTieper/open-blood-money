@@ -55,6 +55,15 @@ bool MeshUploadData(SDrawListSDL *pList, SDL_GPUBufferUsageFlags usage, const vo
     SDL_GPUBuffer **buffer, uint32 *capacity, bool drawnThisFrame);
 void MeshChanged(const SPrims *pPrim);
 void MeshReleaseRetired(SDL_GPUDevice *pDevice, SBufferUploadsSDL *pUploads);
+// A cache's buffer goes when the draw list no longer needs it: a draw recorded
+// earlier in the frame may still bind it, or an upload queued for the frame
+// still write it, and SDL destroyed a buffer released before then while they
+// still used it (the crashes at a mission's start in the Vulkan backend's
+// VULKAN_INTERNAL_RemoveMemoryUsedRegion). MeshRetireBuffer adds it to the
+// retired list MeshRetireInto names, which DrawListReset releases once no
+// upload is pending; without one it is released at once.
+void MeshRetireInto(SBufferUploadsSDL *pUploads);
+void MeshRetireBuffer(SDL_GPUDevice *pDevice, SDL_GPUBuffer *pBuffer);
 void MeshCacheClear(SDL_GPUDevice *pDevice);
 uint32 MeshCacheGeneration();
 uint32 MeshCacheCount();

@@ -24,6 +24,7 @@
 #include "engine/system/sqrt.h"
 #include "engine/collision/old/zcollisionbaseold.h"
 #include "openblood/crt.h"
+#include "openblood/replaceable.h"
 
 enum {
     WAVE_HEADER_FLAG = 0x1,
@@ -485,7 +486,7 @@ ZPackedBase *ZDllSound::GetPackedObjectTypeAt(ZAudioTypes::EType eType, int32 iI
 }
 
 // 0x0015c4ac: ZDllSound::GetMapping (356 bytes)
-uint32 ZDllSound::GetMapping(uint32 lResourceIdx1, uint32 lResourceIdx2) {
+OBM_FN uint32 ZDllSound::GetMapping(uint32 lResourceIdx1, uint32 lResourceIdx2) {
     if (!m_PackedData.m_pData)
         return 0;
     SSoundDataInfo *pInfo = GetPackedInfo();

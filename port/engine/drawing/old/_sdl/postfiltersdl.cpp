@@ -144,6 +144,27 @@ static bool PostTrace()
 
 static const float s_aQuadCorners[POST_QUAD_VERTICES][2] = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 0 }, { 1, 1 }, { 0, 1 } };
 
+// A mod's custom post-process shader: its pipeline and fragment shader, the
+// device they were made on and the shader paths they were made from.
+static char s_szCustomShaderKey[384];
+static SDL_GPUShader *s_pCustomFrag;
+static SDL_GPUGraphicsPipeline *s_pCustomPipe;
+static SDL_GPUDevice *s_pCustomDev;
+
+void PostFilterCustomShaderClose()
+{
+    if (s_pCustomDev) {
+        if (s_pCustomPipe)
+            SDL_ReleaseGPUGraphicsPipeline(s_pCustomDev, s_pCustomPipe);
+        if (s_pCustomFrag)
+            SDL_ReleaseGPUShader(s_pCustomDev, s_pCustomFrag);
+    }
+    s_pCustomPipe = 0;
+    s_pCustomFrag = 0;
+    s_pCustomDev = 0;
+    s_szCustomShaderKey[0] = 0;
+}
+
 static SDL_GPUSampler *CreatePostSampler(SDL_GPUDevice *pDevice, SDL_GPUSamplerAddressMode Mode)
 {
     SDL_GPUSamplerCreateInfo Info;
@@ -771,10 +792,6 @@ static void RunMain(void *pData, SDL_GPUCommandBuffer *pCommands)
         PostRun(pPost, pCommands, &Pass);
     }
     // Optional custom mod-supplied SPIR-V / MSL post-process fragment shader (#7).
-    static char s_szCustomShaderKey[384];
-    static SDL_GPUShader *s_pCustomFrag;
-    static SDL_GPUGraphicsPipeline *s_pCustomPipe;
-    static SDL_GPUDevice *s_pCustomDev;
     SModShaderConfig ShaderCfg;
     if (PortModGetShader(&ShaderCfg) && ShaderCfg.bCustom && (ShaderCfg.szSpvPath[0] || ShaderCfg.szMslPath[0])) {
         char szKey[384];

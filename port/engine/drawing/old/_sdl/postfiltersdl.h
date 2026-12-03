@@ -160,4 +160,9 @@ public:
     SPostFrameSDL m_Frame;
 };
 
+// Releases a mod's custom post-process shader while its device is open; kept
+// past the session it was destroyed with the device, and the next session
+// released its pipeline and shader on that destroyed device (RenderShutdownSDL).
+void PostFilterCustomShaderClose();
+
 #endif

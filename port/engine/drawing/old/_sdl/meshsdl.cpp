@@ -12,6 +12,8 @@ static SMeshSDL *s_pMeshes;
 static uint32 s_lMeshCapacity;
 static uint32 s_lMeshCount;
 static uint32 s_lMeshGeneration;
+// The draw list's uploads, whose retired list MeshRetireBuffer adds to.
+static SBufferUploadsSDL *s_pRetireUploads;
 
 static uint32 MeshHash(const SPrims *pPrim, uint32 lCapacity)
 {
@@ -42,10 +44,8 @@ static void GrowCache()
 
 static void ReleaseMesh(SDL_GPUDevice *pDevice, SMeshSDL *pMesh)
 {
-    if (pMesh->pVertexBuffer)
-        SDL_ReleaseGPUBuffer(pDevice, pMesh->pVertexBuffer);
-    if (pMesh->pIndexBuffer)
-        SDL_ReleaseGPUBuffer(pDevice, pMesh->pIndexBuffer);
+    MeshRetireBuffer(pDevice, pMesh->pVertexBuffer);
+    MeshRetireBuffer(pDevice, pMesh->pIndexBuffer);
     SDL_free(pMesh->pSubMeshes);
     SDL_zerop(pMesh);
 }
@@ -99,6 +99,8 @@ static bool GrowStaging(SBufferUploadsSDL *pUploads, uint32 lNeeded)
 void MeshUploadsFree(SDL_GPUDevice *pDevice, SBufferUploadsSDL *pUploads)
 {
     MeshReleaseRetired(pDevice, pUploads);
+    if (pUploads == s_pRetireUploads)
+        s_pRetireUploads = 0;
     if (pUploads->pTransfer && pDevice)
         SDL_ReleaseGPUTransferBuffer(pDevice, pUploads->pTransfer);
     SDL_free(pUploads->pStaging);
@@ -154,6 +156,26 @@ struct SRetiredMeshBufferSDL {
     SRetiredMeshBufferSDL *pNext;
     SDL_GPUBuffer *pBuffer;
 };
+
+void MeshRetireInto(SBufferUploadsSDL *pUploads)
+{
+    s_pRetireUploads = pUploads;
+}
+
+void MeshRetireBuffer(SDL_GPUDevice *pDevice, SDL_GPUBuffer *pBuffer)
+{
+    if (!pBuffer)
+        return;
+    SRetiredMeshBufferSDL *pRetired = s_pRetireUploads ? static_cast<SRetiredMeshBufferSDL *>(SDL_malloc(sizeof(*pRetired))) : 0;
+    if (!pRetired) {
+        if (pDevice)
+            SDL_ReleaseGPUBuffer(pDevice, pBuffer);
+        return;
+    }
+    pRetired->pBuffer = pBuffer;
+    pRetired->pNext = s_pRetireUploads->pRetired;
+    s_pRetireUploads->pRetired = pRetired;
+}
 
 void MeshReleaseRetired(SDL_GPUDevice *pDevice, SBufferUploadsSDL *pUploads)
 {

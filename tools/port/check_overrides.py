@@ -43,11 +43,12 @@ def _ps2_braces(text):
     return "\n".join(out)
 
 
-def function_text(source, name):
+def function_text(source, name, signature=None):
     """The text of the game function NAME ("ZScriptC::SchedUpdate") in SOURCE: from its
     signature line (or the address comment above it) to its closing brace, with line
     endings normalised. Of several definitions (one for the PS2, one portable) the
-    one marked OBM_FN."""
+    one marked OBM_FN. SIGNATURE, for an overloaded name, is text only the wanted
+    overload's declaration contains."""
     text = source.replace("\r\n", "\n")
     pattern = re.compile(r"^[^\n;{}]*\b" + re.escape(name) + r"\s*\([^;{]*\)\s*(const\s*)?\{", re.M)
     ps2_braces = _ps2_braces(text)
@@ -65,6 +66,8 @@ def function_text(source, name):
                 if depth == 0:
                     pieces.append(text[match.start():i + 1])
                     break
+    if signature:
+        pieces = [piece for piece in pieces if signature in piece.split("{", 1)[0]]
     if not pieces:
         raise KeyError(name)
     return next((piece for piece in pieces if MARKERS[0] in piece.split("{", 1)[0]), pieces[0])
@@ -102,7 +105,10 @@ def main(argv):
                 print(f"{unit}: {name}: no port source {entry['port']}")
                 problems += 1
             try:
-                piece = variable_text(text, name) if entry.get("variable") else function_text(text, name)
+                # An overloaded function's entries are "Name#2" and so on, each with
+                # the "signature" text that tells its overload apart.
+                base = name.split("#", 1)[0]
+                piece = variable_text(text, base) if entry.get("variable") else function_text(text, base, entry.get("signature"))
             except KeyError:
                 print(f"{unit}: {name} not found (replaced in {entry['port']})")
                 problems += 1
