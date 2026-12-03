@@ -256,9 +256,9 @@ static void EndGameSession()
 
 int main(int argc, char **argv)
 {
-#if defined(SDL_PLATFORM_LINUX)
+    // The name titles every window (GpuCreateWindow) and the macOS application
+    // menu; the identifier is the Linux desktop entry's StartupWMClass.
     SDL_SetAppMetadata("Open Blood Money", 0, "io.github.robiasthetieper.openbloodmoney");
-#endif
     if (!SDL_getenv("ASAN_OPTIONS"))
         InstallCrashHandler();
     if (!SDL_Init(SDL_INIT_EVENTS | SDL_INIT_GAMEPAD)) {
