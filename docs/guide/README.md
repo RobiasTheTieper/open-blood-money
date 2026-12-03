@@ -11,7 +11,7 @@ Download the package for your system from [GitHub Releases](https://github.com/R
 | Windows | `openbloodmoney-VERSION-windows-x86_64.zip` | 64-bit Windows 10 or later |
 | macOS | `openbloodmoney-VERSION-macos-arm64.zip` | Apple silicon, macOS 11 or later |
 | Linux | `openbloodmoney-VERSION-linux-x86_64.tar.gz` | x86-64 with glibc 2.39 or later (Ubuntu 24.04 or newer) |
-| Android | `openbloodmoney-VERSION-android-arm64-unsigned.apk` | Android 11 or later, arm64 |
+| Android | `openbloodmoney-VERSION-android-arm64.apk` | Android 11 or later, arm64 |
 | iOS | `openbloodmoney-VERSION-ios-arm64-unsigned.ipa` | iOS 16 or later, arm64 |
 
 ## Step 1: Install
@@ -19,7 +19,7 @@ Download the package for your system from [GitHub Releases](https://github.com/R
 - **Windows**: extract the zip anywhere and start `openbloodmoney.exe`.
 - **macOS**: unzip `OpenBloodMoney.app`. It is not signed by an Apple developer, so macOS blocks its first start: open it from Finder with Control-click, **Open**, or clear the download flag in Terminal with `xattr -dr com.apple.quarantine OpenBloodMoney.app`.
 - **Linux**: extract the archive and start `./openbloodmoney`. `libSDL3.so.0` sits beside it and is found through the executable's `$ORIGIN` run path.
-- **Android** Sign the unsigned APK with your Android signing key using `apksigner`, then install the signed APK.
+- **Android**: open the APK on the device and allow your browser or file manager to install unknown apps when Android asks. Updates install over the previous version and keep its settings.
 - **iOS** Sign the app with a certificate and provisioning profile for your device before installing the IPA. Select the game files in the launcher after installation.
 
 ## Step 2: Choose your game

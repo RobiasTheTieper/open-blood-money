@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Build an unsigned Open Blood Money IPA or APK using the pinned port dependencies."""
+"""Build an Open Blood Money IPA (unsigned) or APK (signed) using the pinned port dependencies.
+
+Android refuses to install an unsigned APK ("package appears to be invalid"), so the APK is
+signed with apksigner. Set OB_ANDROID_KEYSTORE, OB_ANDROID_KEYSTORE_PASSWORD, OB_ANDROID_KEY_ALIAS
+and optionally OB_ANDROID_KEY_PASSWORD (defaults to the keystore password) to sign with the
+release key; without them the APK is signed with the local Android debug key. Every release must
+use the same key, or Android refuses to install it over the previous one.
+"""
 import argparse
 import os
 from pathlib import Path
@@ -16,6 +23,8 @@ from setup_port import (
 )
 
 NDK_VERSION = "28.2.13676358"
+BUILD_TOOLS_VERSION = "35.0.0"
+DEBUG_KEYSTORE = Path.home() / ".android/debug.keystore"
 ANDROID_API = 30
 IOS_VERSION = "16.0"
 BUILD = ROOT / "build/port/mobile"
@@ -53,6 +62,54 @@ def android_flags(ndk):
     ], f"android-{version}"
 
 
+def android_build_tools():
+    sdk_root = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
+    if not sdk_root:
+        raise SystemExit("Set ANDROID_HOME to sign the APK with the SDK's apksigner")
+    tools = Path(sdk_root) / "build-tools" / BUILD_TOOLS_VERSION
+    if not (tools / "apksigner").is_file():
+        raise SystemExit(f"Android build-tools {BUILD_TOOLS_VERSION} missing at {tools}")
+    return tools
+
+
+def android_signing_arguments(require_release_key):
+    """apksigner's key options; passwords are passed through the environment, not the command line."""
+    keystore = os.environ.get("OB_ANDROID_KEYSTORE")
+    if keystore:
+        missing = [name for name in ("OB_ANDROID_KEYSTORE_PASSWORD", "OB_ANDROID_KEY_ALIAS") if not os.environ.get(name)]
+        if missing:
+            raise SystemExit(f"OB_ANDROID_KEYSTORE is set but {' and '.join(missing)} is not")
+        if not Path(keystore).is_file():
+            raise SystemExit(f"Android release keystore missing at {keystore}")
+        key_password = "OB_ANDROID_KEY_PASSWORD" if os.environ.get("OB_ANDROID_KEY_PASSWORD") else "OB_ANDROID_KEYSTORE_PASSWORD"
+        return ["--ks", keystore, "--ks-key-alias", os.environ["OB_ANDROID_KEY_ALIAS"],
+                "--ks-pass", "env:OB_ANDROID_KEYSTORE_PASSWORD", "--key-pass", f"env:{key_password}"]
+    if require_release_key:
+        raise SystemExit("--require-release-key: set OB_ANDROID_KEYSTORE, OB_ANDROID_KEYSTORE_PASSWORD and OB_ANDROID_KEY_ALIAS")
+    if not DEBUG_KEYSTORE.is_file():
+        DEBUG_KEYSTORE.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run([
+            "keytool", "-genkeypair", "-keystore", str(DEBUG_KEYSTORE), "-storepass", "android",
+            "-alias", "androiddebugkey", "-keypass", "android", "-keyalg", "RSA", "-keysize", "2048",
+            "-validity", "10000", "-dname", "CN=Android Debug,O=Android,C=US",
+        ], check=True)
+    print(f"Signing the APK with the debug key in {DEBUG_KEYSTORE}; it will not install over a release build")
+    return ["--ks", str(DEBUG_KEYSTORE), "--ks-key-alias", "androiddebugkey",
+            "--ks-pass", "pass:android", "--key-pass", "pass:android"]
+
+
+def sign_android(unsigned, destination, require_release_key):
+    tools = android_build_tools()
+    key = android_signing_arguments(require_release_key)
+    with tempfile.TemporaryDirectory(prefix="apk-") as temporary:
+        aligned = Path(temporary) / "aligned.apk"
+        # Keep the uncompressed native libraries on 16 KB page boundaries for Android 15+.
+        subprocess.run([str(tools / "zipalign"), "-f", "-P", "16", "4", str(unsigned), str(aligned)], check=True)
+        subprocess.run([str(tools / "apksigner"), "sign", *key, "--out", str(destination), str(aligned)], check=True)
+    destination.with_name(destination.name + ".idsig").unlink(missing_ok=True)
+    subprocess.run([str(tools / "apksigner"), "verify", str(destination)], check=True)
+
+
 def write_licences(destination, target):
     config = load_port_config()
     if not (PORT_TOOLS / "src" / f"ffmpeg-{config['ffmpeg']['version']}" / "COPYING.LGPLv2.1").is_file():
@@ -88,7 +145,7 @@ def android_version(version):
     return cleaned, code
 
 
-def package_android(build, sdl, destination, ndk_version, version):
+def package_android(build, sdl, destination, ndk_version, version, require_release_key):
     project = build / "apk"
     main = project / "src/main"
     sdl_project = sdl / "android-project"
@@ -128,7 +185,7 @@ def package_android(build, sdl, destination, ndk_version, version):
         "assembleRelease",
     ], cwd=project, check=True)
     apk, = (project / "build/outputs/apk/release").glob("*-unsigned.apk")
-    shutil.copyfile(apk, destination)
+    sign_android(apk, destination, require_release_key)
 
 
 def main():
@@ -137,6 +194,8 @@ def main():
     parser.add_argument("--version", default=None)
     parser.add_argument("--ndk", help="Override the Android NDK directory")
     parser.add_argument("--build-only", action="store_true", help="Compile the native target and skip packaging")
+    parser.add_argument("--require-release-key", action="store_true",
+                        help="android: fail instead of signing with the debug key when no release key is set")
     args = parser.parse_args()
 
     config = load_port_config()
@@ -147,6 +206,11 @@ def main():
     install_imgui(config)
     install_lua(config)
     ios = args.platform == "ios"
+    if not ios and not args.build_only:
+        # Fail before the long native build when the APK could not be signed.
+        android_build_tools()
+        if args.require_release_key and not os.environ.get("OB_ANDROID_KEYSTORE"):
+            android_signing_arguments(True)
     cmake_flags, ffmpeg_flags, target = ios_flags() if ios else android_flags(args.ndk)
     prefix = PORT_TOOLS / "mobile" / target / f"ffmpeg-{config['ffmpeg']['version']}"
     build_ffmpeg(config, prefix, prefix.parent / "ffmpeg-build", ["--enable-cross-compile", "--enable-pic", *ffmpeg_flags])
@@ -165,11 +229,12 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     extension = "ipa" if ios else "apk"
     version = re.sub(r"[^A-Za-z0-9._-]", "-", raw_version)
-    destination = output / f"openbloodmoney-{version}-{args.platform}-arm64-unsigned.{extension}"
+    suffix = "-unsigned" if ios else ""
+    destination = output / f"openbloodmoney-{version}-{args.platform}-arm64{suffix}.{extension}"
     if ios:
         package_ios(build, destination)
     else:
-        package_android(build, sdl, destination, target.removeprefix("android-"), raw_version)
+        package_android(build, sdl, destination, target.removeprefix("android-"), raw_version, args.require_release_key)
     print(destination)
 
 

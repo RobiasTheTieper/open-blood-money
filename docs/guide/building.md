@@ -51,7 +51,7 @@ The result is `build/port/windows/openbloodmoney.exe`. It needs only the system 
 
 ## Packaging a release
 
-`python3 tools/port/package_release.py linux --version v0.1.0` (or `windows`, or `macos`) writes the same desktop archive the release workflow publishes into `build/release/`, with `LICENSE`, `LICENSE-SCOPE.md`, `THIRD-PARTY-NOTICES.md` and the licences of SDL3, Dear ImGui, Lua, zlib, minizip, FFmpeg and the Barlow and Inter fonts. `python3 tools/port/build_mobile.py android --version v0.1.0` (on Linux with Android NDK) and `ios` (on macOS with Xcode) build the unsigned mobile packages with the same licence files. Pushing a tag that starts with `v` builds all desktop and mobile targets on GitHub Actions, writes `SHA256SUMS`, and publishes the release ([CI and Releases](../development/ci.md)).
+`python3 tools/port/package_release.py linux --version v0.1.0` (or `windows`, or `macos`) writes the same desktop archive the release workflow publishes into `build/release/`, with `LICENSE`, `LICENSE-SCOPE.md`, `THIRD-PARTY-NOTICES.md` and the licences of SDL3, Dear ImGui, Lua, zlib, minizip, FFmpeg and the Barlow and Inter fonts. `python3 tools/port/build_mobile.py android --version v0.1.0` (on Linux with Android NDK) and `ios` (on macOS with Xcode) build the mobile packages (a signed APK and an unsigned IPA) with the same licence files. Pushing a tag that starts with `v` builds all desktop and mobile targets on GitHub Actions, writes `SHA256SUMS`, and publishes the release ([CI and Releases](../development/ci.md)).
 
 ## Running a build
 
@@ -59,4 +59,4 @@ The result is `build/port/windows/openbloodmoney.exe`. It needs only the system 
 
 ## Mobile builds
 
-Run `python3 tools/port/build_mobile.py android` with JDK 17, Android SDK 36, NDK r28c, CMake and Ninja. Set `ANDROID_HOME` to the SDK directory. On macOS with Xcode and Ninja, run `python3 tools/port/build_mobile.py ios`. Unsigned packages are written to `build/release/`.
+Run `python3 tools/port/build_mobile.py android` with JDK 17, Android SDK 36, NDK r28c, CMake and Ninja. Set `ANDROID_HOME` to the SDK directory. On macOS with Xcode and Ninja, run `python3 tools/port/build_mobile.py ios`. Packages are written to `build/release/`. The APK is signed with `apksigner` from Android build-tools 35.0.0, using the release key when `OB_ANDROID_KEYSTORE`, `OB_ANDROID_KEYSTORE_PASSWORD` and `OB_ANDROID_KEY_ALIAS` (and `OB_ANDROID_KEY_PASSWORD` if it differs) are set, and otherwise the local debug key in `~/.android/debug.keystore`, which it creates if needed. A debug-signed APK does not install over a release one, so uninstall the release app first.

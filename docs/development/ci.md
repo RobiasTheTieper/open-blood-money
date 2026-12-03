@@ -48,7 +48,7 @@ Pushing a tag that starts with `v` (`git tag v0.1.0 && git push origin v0.1.0`) 
 | `openbloodmoney-TAG-windows-x86_64.zip` | `openbloodmoney.exe` with SDL3, zlib and FFmpeg linked in (it needs only system DLLs and the Universal CRT of Windows 10 and later), licences, README |
 | `openbloodmoney-TAG-windows-x86_64-pdb.zip` | `openbloodmoney.pdb`, which the crash handler reads to name a backtrace |
 | `openbloodmoney-TAG-macos-arm64.zip` | `OpenBloodMoney.app`, signed ad hoc: `openbloodmoney` without debug information, with FFmpeg linked in, and `libSDL3.0.dylib` in `Contents/Frameworks` (the executable's rpath starts with `@executable_path/../Frameworks`); licences, README |
-| `openbloodmoney-TAG-android-arm64-unsigned.apk` | Unsigned Android APK for ARM64 |
+| `openbloodmoney-TAG-android-arm64.apk` | Android APK for ARM64, signed with the project's release key |
 | `openbloodmoney-TAG-ios-arm64-unsigned.ipa` | Unsigned iOS IPA for ARM64 |
 | `ffmpeg-VERSION.tar.xz` | The FFmpeg source the executables link, as `port/port.json` pins it |
 | `SHA256SUMS` | SHA-256 checksums of all release assets |
@@ -62,6 +62,7 @@ All desktop and mobile setups build the same FFmpeg 9.0.2 from source as static 
 Limits:
 
 - The macOS release runs on Apple silicon only. `OpenBloodMoney.app` is not signed with a Developer ID or notarized, so macOS blocks its first start after a download; the README in the archive says how to open it (Control-click, Open, or `xattr -dr com.apple.quarantine OpenBloodMoney.app`).
+- Android will not install an unsigned APK (it reports the package as invalid), so the Android job signs the APK with `apksigner` (`zipalign -P 16`, then the v3 scheme, which covers Android 11 and later). The key comes from four repository secrets: `OB_ANDROID_KEYSTORE_BASE64` (the keystore file, base64-encoded), `OB_ANDROID_KEYSTORE_PASSWORD`, `OB_ANDROID_KEY_ALIAS` and, when it differs from the keystore password, `OB_ANDROID_KEY_PASSWORD`. Without them the job fails rather than publish an APK that cannot be installed. Every release must be signed with the same key: Android installs an update only over an app signed with the same key, and a lost key means players have to uninstall (losing their settings) to install the next release. Keep a copy of the keystore and its passwords outside GitHub.
 - The Windows executable is compiled and linked in CI, and each level's script data lies between its markers in it, but no runner starts it. Its game units are force-included with `port/engine/system/_sdl/mingwmemicmp.h`, which keeps MinGW's `memicmp(const void *, const void *, size_t)` out of them. With it in scope, a call to the game's `memicmp(..., int)` with an unsigned length is ambiguous.
 
 ## Documentation: `docs.yml`
