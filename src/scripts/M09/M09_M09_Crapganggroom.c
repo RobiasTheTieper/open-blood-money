@@ -1735,7 +1735,7 @@ f32 M09_M09_Crapganggroom_SendPerceptionState_F187(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(ScriptStateTransitionFrame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->distancetoobject = ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, ((uptr)pScriptVariables->state7NextState));
+        frame->distancetoobject = ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, (REF)pScriptVariables->state7NextState);
         if (vframe->distancetoobject < 500.0f) {
             ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M09_M09_Crapganggroom_WalkToShowOffSpotState;
             __ob_rt_call_state(pSS, pFrame, 2, &__ob_rt_change_state);
@@ -3006,7 +3006,7 @@ wait_wakeup:
     case 7:
         if (vars->attackerRef != 0) {
             frame->guardScript = SF.FindScriptStateByRef(state->guardRef, "alllevels.guard");
-            if (frame->guardScript != NULL) {
+            if (frame->guardScript != 0) {
                 struct NotifyGuardArgs *args =
                     (struct NotifyGuardArgs *)pFrame->m_pNextVariables;
                 args->attackerRef = vars->attackerRef;

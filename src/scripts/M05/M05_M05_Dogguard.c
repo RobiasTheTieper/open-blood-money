@@ -1165,7 +1165,7 @@ f32 M05_M05_Dogguard_RunToDogState_destroy(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        SF.SendScriptCommand(((uptr)pScriptVariables->attackDog), MSG_m05_guardorderdogrelax, NULL, pSS->m_rThis);
+        SF.SendScriptCommand((REF)pScriptVariables->attackDog, MSG_m05_guardorderdogrelax, NULL, pSS->m_rThis);
         if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
@@ -1299,7 +1299,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     }
     case 1:
-        SF.SendScriptCommand(((uptr)vars->attackDog), MSG_m05_guardorderdogattack, NULL, pSS->m_rThis);
+        SF.SendScriptCommand((REF)vars->attackDog, MSG_m05_guardorderdogattack, NULL, pSS->m_rThis);
         if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }

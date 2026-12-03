@@ -1287,7 +1287,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M05_M05_Backupguard_RideInCarState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->carScript = SF.FindScriptStateByRef(((uptr)pScriptVariables->backupCar), "alllevels.vehicles.car");
+        frame->carScript = SF.FindScriptStateByRef((REF)pScriptVariables->backupCar, "alllevels.vehicles.car");
         return __ob_rt_alien_call(pSS, vframe->carScript, pFrame, 2, &Alllevels_Vehicles_Car_WaitUntilCarStartsMoving_fc);
     case 2:
         return __ob_rt_alien_call(pSS, vframe->carScript, pFrame, 3, &Alllevels_Vehicles_Car_WaitUntilCarArrives_fc);

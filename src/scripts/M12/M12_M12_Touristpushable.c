@@ -1553,7 +1553,7 @@ moan_loop:
     case 7:
         if (vars->alertTarget != 0) {
             frame->guardSS = SF.FindScriptStateByRef(state->guardRef, "alllevels.guard");
-            if (vframe->guardSS != NULL) {
+            if (vframe->guardSS != 0) {
                 volatile struct ReportAlertArgs *rep = (volatile struct ReportAlertArgs *)pFrame->m_pNextVariables;
                 rep->target = vars->alertTarget;
                 rep->reason = vars->disguise;

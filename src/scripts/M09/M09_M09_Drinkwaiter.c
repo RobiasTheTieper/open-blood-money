@@ -1360,7 +1360,7 @@ resume:
     }
     case 1:
         frame->civilianScript = SF.FindScriptStateByRef(vars->currentTarget, "m09.m09_civilian");
-        if (frame->civilianScript == NULL) {
+        if (frame->civilianScript == 0) {
             volatile struct MoveToTargetArgs *moveArgs;
             ScriptImports.Zactor__Setstopdistance(pSS->m_rThis, -100.0f);
             moveArgs = (volatile struct MoveToTargetArgs *)pFrame->m_pNextVariables;

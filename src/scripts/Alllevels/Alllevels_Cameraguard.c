@@ -1214,7 +1214,7 @@ resume:
     }
     case 1: {
         SC_POINTER_TYPED_WORD(const STATECONTROLLER *)primary = variables->primaryState;
-        if (primary != NULL) {
+        if (primary != 0) {
             SelectArgs *args = (SelectArgs *)pFrame->m_pNextVariables;
             args->state = (uptr)primary;
             args->other = NULL;
@@ -1267,7 +1267,7 @@ resume:
         LocalVarEntry *next = pFrame->m_pNextVariables;
         SC_POINTER_TYPED_WORD(const STATECONTROLLER *)secondary = variables->secondaryState;
         frame->savedSecond = ((SelectArgs *)next)->result;
-        if (secondary != NULL) {
+        if (secondary != 0) {
             {
                 ReactArgs *args = (ReactArgs *)next;
                 args->state = secondary;

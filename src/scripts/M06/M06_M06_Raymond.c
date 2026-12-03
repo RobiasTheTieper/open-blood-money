@@ -1431,7 +1431,7 @@ resume:
         return SC_CONTINUE;
     }
     case 10:
-        ScriptImports.Zlink__Lockfacing(pSS->m_rThis, (uptr)variables->victim);
+        ScriptImports.Zlink__Lockfacing(pSS->m_rThis, (REF)variables->victim);
         {
             volatile AimArgs *args = (volatile AimArgs *)pFrame->m_pNextVariables;
             args->target = variables->victim;
@@ -1444,7 +1444,7 @@ resume:
         return 2.0f;
     case 12: {
         volatile EventCamArgs *args = (volatile EventCamArgs *)pFrame->m_pNextVariables;
-        args->focus = (uptr)variables->victim;
+        args->focus = (REF)variables->victim;
         args->mode = 11;
         args->camType = 7;
         args->duration = 20.0f;
@@ -1469,7 +1469,7 @@ resume:
         pFrame->m_lFunctionIndex = 16;
         return 2.0f;
     case 16:
-        frame->targetCheck = (uptr)variables->victim;
+        frame->targetCheck = (REF)variables->victim;
         if (!ScriptImports.Zactor__Isdead(vframe->targetCheck)) {
             volatile FireArgs *args = (volatile FireArgs *)pFrame->m_pNextVariables;
             args->target = (uptr)variables->victim;
@@ -1480,7 +1480,7 @@ resume:
             return SC_CONTINUE;
         case 17:
             vframeBits->shot2Res = ((const AimAtTargetOrPositionArgs *)pFrame->m_pNextVariables)->status.result;
-            SF.SendScriptCommand((uptr)variables->victim, MSG_m06_die, NULL, pSS->m_rThis);
+            SF.SendScriptCommand((REF)variables->victim, MSG_m06_die, NULL, pSS->m_rThis);
             if (__ob_rt_check_timeout(pSS, 18)) {
                 return 0.0f;
             }

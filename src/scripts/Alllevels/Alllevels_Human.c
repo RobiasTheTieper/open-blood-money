@@ -2692,7 +2692,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_AimWeaponAtObject_fc);
         return SC_CONTINUE;
     case 5:
-        ScriptImports.Zlink__Lockfacing(pSS->m_rThis, (uptr) * (SC_POINTER_TYPED_WORD(const FUNCTIONCONTROLLER *)*)&pScriptVariables->target);
+        ScriptImports.Zlink__Lockfacing(pSS->m_rThis, (REF) * (SC_POINTER_TYPED_WORD(const FUNCTIONCONTROLLER *)*)&pScriptVariables->target);
         ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &Alllevels_Human_EngageTargetState;
         __ob_rt_call_state(pSS, pFrame, 6, &__ob_rt_change_state);
         return SC_CONTINUE;

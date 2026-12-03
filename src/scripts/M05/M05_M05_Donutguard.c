@@ -775,7 +775,7 @@ f32 M05_M05_Donutguard_ResumeGuardingWhenTargetFarAway(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(ScriptStateTransitionFrame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->distancebetweenobjects = (s32)ScriptImports.Scene__Getdistancebetweenobjects(pSS->m_rThis, ((uptr)pScriptVariables->target4));
+        frame->distancebetweenobjects = (s32)ScriptImports.Scene__Getdistancebetweenobjects(pSS->m_rThis, (REF)pScriptVariables->target4);
         if (vframe->distancebetweenobjects >= 0x321) {
             ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &Alllevels_Cameraguard_SitDownState;
             __ob_rt_call_state(pSS, pFrame, 2, &__ob_rt_change_state);
@@ -832,7 +832,7 @@ void M05_M05_Donutguard_CloseDoorState_on_perception(ScriptState *pSS, ZMSG msg,
     }
     if (perception->type == ePerceptionType_HitmanVisible &&
         ScriptImports.Scene__Getdistancebetweenobjects(
-            ((uptr)vars->closeDoorWaypoint), ScriptImports.Silevelcontrol__Gethitman()) < 300.0f) {
+            (REF)vars->closeDoorWaypoint, ScriptImports.Silevelcontrol__Gethitman()) < 300.0f) {
         if (ScriptImports.Item__Getowner(vars->donutBox) == Alllevels_Perceptionconverter_savedHitman) {
             s32 suit;
             vars->currentHitmanSuit = ScriptImports.Silevelcontrol__Getcurrenthitmansuit();

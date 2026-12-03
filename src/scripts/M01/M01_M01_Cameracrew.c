@@ -1452,7 +1452,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 24, &Alllevels_Basefunc_WaitForIdleAnimation_fc);
         return SC_CONTINUE;
     case 24:
-        if (200.0f < ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, ((uptr)vars->moveTarget))) {
+        if (200.0f < ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, (REF)vars->moveTarget)) {
             volatile MoveToObjectArgs *moveArgs = (volatile MoveToObjectArgs *)pFrame->m_pNextVariables;
             moveArgs->target = ((uptr)vars->moveTarget);
             moveArgs->followUp = NULL;

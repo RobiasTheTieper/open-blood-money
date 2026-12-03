@@ -1505,13 +1505,13 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         direction = (LocalVarEntry *)&frame->directionX;
-        ScriptImports.Zgeom__Getposdir(((uptr)pScriptVariables->kissPoint), (v3 *)&frame->positionX, (v3 *)direction);
+        ScriptImports.Zgeom__Getposdir((REF)pScriptVariables->kissPoint, (v3 *)&frame->positionX, (v3 *)direction);
         ScriptImports.Math__Vneg((v3 *)direction);
         ((Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)pFrame->m_pNextVariables)->target = 0;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 2:
-        ScriptImports.Zlink__Getanimendpoint(pSS->m_rThis, pScriptVariables->kissStartAnim, ((uptr)pScriptVariables->kissPoint), (v3 *)&frame->positionX);
+        ScriptImports.Zlink__Getanimendpoint(pSS->m_rThis, pScriptVariables->kissStartAnim, (REF)pScriptVariables->kissPoint, (v3 *)&frame->positionX);
         next = (Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->clip = pScriptVariables->kissStartAnim;
         *(volatile s32 *)&next->pos.x = vframe->positionX;

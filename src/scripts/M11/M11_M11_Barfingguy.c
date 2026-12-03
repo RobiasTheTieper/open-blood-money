@@ -715,7 +715,7 @@ resume:
         if (frame->flags.b1) {
             volatile struct AlignAnimArgs *alignArgs;
             frame->flags.b1 = 0;
-            frame->pointRef = (uptr)vars->toiletPoint;
+            frame->pointRef = (REF)vars->toiletPoint;
             ScriptImports.Zgeom__Getposdir(frame->pointRef, &frame->pos, &frame->dir);
             ScriptImports.Math__Vneg(&frame->dir);
             ((volatile v3 *)&frame->dir)->y = 0.0f;

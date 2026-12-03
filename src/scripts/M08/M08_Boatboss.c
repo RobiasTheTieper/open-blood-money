@@ -1845,7 +1845,7 @@ resume_following_path:
         return SC_CONTINUE;
     case 3:
         vframe->turnFlags = (frame->turnFlags & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        ScriptImports.Zlink__Lockfacing(pSS->m_rThis, (uptr)((STATECONTROLLER *)Alllevels_Perceptionconverter_savedHitman));
+        ScriptImports.Zlink__Lockfacing(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman);
         ((Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->line = "/M08/Oneliners/HMComeToBoss/M08_HMCTB_04Boss";
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PlaySpeechLine_fc);
         return SC_CONTINUE;

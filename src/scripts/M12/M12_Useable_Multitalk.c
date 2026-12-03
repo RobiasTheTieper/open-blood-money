@@ -590,7 +590,7 @@ after_wait:
             vframe->turn1SS = SF.FindScriptStateByRef(vframe->speaker1, "alllevels.human");
             vframe->turn2SS = SF.FindScriptStateByRef(vframe->speaker2, "alllevels.human");
             fc = SF.GetAlienVirtualTableEntry(vframe->turn1SS, AlienCopyActorToReferenceOffset);
-            if (vframe->turn1SS != NULL) {
+            if (vframe->turn1SS != 0) {
                 u16 need = fc->m_lInputSize;
                 if ((u16)pFrame->m_lNextVariablesSize < need) {
                     __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, need);
@@ -606,7 +606,7 @@ after_wait:
             volatile struct TurnArgs *turn;
             ((volatile FlagBits8 *)&frame->flags)->b1 = ((FlagBits8 *)&((struct TurnArgs *)pFrame->m_pNextVariables)->result)->b0;
             fc = SF.GetAlienVirtualTableEntry(vframe->turn2SS, AlienCopyActorToReferenceOffset);
-            if (vframe->turn2SS != NULL) {
+            if (vframe->turn2SS != 0) {
                 u16 need = fc->m_lInputSize;
                 if ((u16)pFrame->m_lNextVariablesSize < need) {
                     __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, need);

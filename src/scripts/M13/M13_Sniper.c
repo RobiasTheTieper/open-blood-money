@@ -1735,11 +1735,11 @@ resume:
         pFrame->m_lFunctionIndex = 6;
         return 1.0f;
     case 6:
-        ScriptImports.Fightcontroller__Attackingtarget(pSS->m_rThis, variables->radioChannel, (uptr)variables->target);
+        ScriptImports.Fightcontroller__Attackingtarget(pSS->m_rThis, variables->radioChannel, (REF)variables->target);
     case 7:
     case 8:
     case 11:
-        if (ScriptImports.Zactor__Isdead((uptr)variables->target)) {
+        if (ScriptImports.Zactor__Isdead((REF)variables->target)) {
             goto loop_done;
         }
         if (__ob_rt_check_timeout(pSS, 9)) {

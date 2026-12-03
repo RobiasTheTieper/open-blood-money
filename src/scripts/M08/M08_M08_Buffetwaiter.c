@@ -893,7 +893,7 @@ f32 M08_M08_Buffetwaiter_ShowActionForState(ScriptState *pSS) {
         pSS->m_Flags |= SC_KEEP_RUNNING;
         if (vframe->action == pScriptVariables->lastVisualFlags) {
             *(s32 *)&pScriptVariables->moveSpeedMultiplier = 0;
-            if (ScriptImports.Silevelcontrol__Isitemtemplateinhminventory(((uptr)pScriptVariables->objectInteraction))) {
+            if (ScriptImports.Silevelcontrol__Isitemtemplateinhminventory((REF)pScriptVariables->objectInteraction)) {
                 commandTarget = pScriptVariables->lastVisualKind;
 show_action_prompt:
                 SF.SendCommand(commandTarget, MSG_actionshow, NULL, pSS->m_rThis);
@@ -901,7 +901,7 @@ show_action_prompt:
         } else {
             if (vframe->action == *(s32 *)&pScriptVariables->lastHitmanSeen) {
                 pScriptVariables->dress = 0;
-                if (ScriptImports.Silevelcontrol__Isitemtemplateinhminventory(((uptr)pScriptVariables->objectInteraction))) {
+                if (ScriptImports.Silevelcontrol__Isitemtemplateinhminventory((REF)pScriptVariables->objectInteraction)) {
                     commandTarget = *(u32 *)&pScriptVariables->lastInterestTime;
                     goto show_action_prompt;
                 }

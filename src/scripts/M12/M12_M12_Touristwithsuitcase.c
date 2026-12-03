@@ -2301,7 +2301,7 @@ resume:
         vframe->moveResult = ((volatile struct MoveObjArgs *)pFrame->m_pNextVariables)->result;
         vframe->useableSS = SF.FindScriptStateByRef(vars->useablePointRef, "alllevels.useable.useable_object");
         fc = SF.GetAlienVirtualTableEntry(vframe->useableSS, AlienUseableTryReserveOffset);
-        if (vframe->useableSS != NULL) {
+        if (vframe->useableSS != 0) {
             u16 need = fc->m_lInputSize;
             if ((u16)pFrame->m_lNextVariablesSize < need) {
                 __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, need);
@@ -2317,7 +2317,7 @@ resume:
 use_loop:
         if (ScriptImports.Item__Iscontainerisempty(vars->suitcase) != 0 && vframe->useLoops < 3) {
             fc = SF.GetAlienVirtualTableEntry(vframe->useableSS, AlienUseableUseObjectOffset);
-            if (vframe->useableSS != NULL) {
+            if (vframe->useableSS != 0) {
                 u16 need = fc->m_lInputSize;
                 if ((u16)pFrame->m_lNextVariablesSize < need) {
                     __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, need);

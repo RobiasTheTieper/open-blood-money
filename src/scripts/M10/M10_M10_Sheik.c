@@ -1669,7 +1669,7 @@ f32 M10_M10_Sheik_GoToSeatsState_enter(ScriptState *pSS) {
             SF.SendCommand(pScriptVariables->thirdBodyguard, MSG_m10_kemalout, NULL, pSS->m_rThis);
             if (!__ob_rt_check_timeout(pSS, 3)) {
             case 3:
-                SF.SendCommand(((uptr)pScriptVariables->bodyguard), MSG_evm10_fetchdiamonds, NULL, pSS->m_rThis);
+                SF.SendCommand((REF)pScriptVariables->bodyguard, MSG_evm10_fetchdiamonds, NULL, pSS->m_rThis);
                 if (!__ob_rt_check_timeout(pSS, 4)) {
                     break;
                 }
@@ -2329,7 +2329,7 @@ resume:
         } else {
         case 8:
             pScriptVariables->africanDialogStarted = 0;
-            SF.SendCommand(((uptr)pScriptVariables->bodyguard), MSG_evm10_fetchdiamonds, NULL, pSS->m_rThis);
+            SF.SendCommand((REF)pScriptVariables->bodyguard, MSG_evm10_fetchdiamonds, NULL, pSS->m_rThis);
             if (__ob_rt_check_timeout(pSS, 9)) {
                 return 0.0f;
             }

@@ -657,7 +657,7 @@ f32 M09_M09_Kissingcouple_root_enter(ScriptState *pSS) {
         variables->armedResponse = 0;
         variables->idleState = &M09_M09_Kissingcouple_WalkToKissSpotState;
         if (variables->positionedActor != 0) {
-            ScriptImports.Zgeom__Getposdir(((uptr)variables->kissSpot), (v3 *)&frame->position, &frame->direction);
+            ScriptImports.Zgeom__Getposdir((REF)variables->kissSpot, (v3 *)&frame->position, &frame->direction);
             ScriptImports.Zgeom__Setposition(variables->positionedActor, 0.0f, 0.0f, 0.0f);
             frame->placedPosition = frame->position;
             ScriptImports.Math__Vcpy(&frame->offset, &frame->direction);
@@ -1004,13 +1004,13 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         direction = (LocalVarEntry *)&frame->directionX;
-        ScriptImports.Zgeom__Getposdir(((uptr)pScriptVariables->kissSpot), (v3 *)&frame->positionX, (v3 *)direction);
+        ScriptImports.Zgeom__Getposdir((REF)pScriptVariables->kissSpot, (v3 *)&frame->positionX, (v3 *)direction);
         ScriptImports.Math__Vneg((v3 *)direction);
         ((Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)pFrame->m_pNextVariables)->target = 0;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 2:
-        ScriptImports.Zlink__Getanimendpoint(pSS->m_rThis, pScriptVariables->kissStart, ((uptr)pScriptVariables->kissSpot), (v3 *)&frame->positionX);
+        ScriptImports.Zlink__Getanimendpoint(pSS->m_rThis, pScriptVariables->kissStart, (REF)pScriptVariables->kissSpot, (v3 *)&frame->positionX);
         next = (Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->clip = pScriptVariables->kissStart;
         *(volatile s32 *)&next->pos.x = vframe->positionX;

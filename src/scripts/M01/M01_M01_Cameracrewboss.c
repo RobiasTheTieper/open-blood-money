@@ -615,7 +615,7 @@ f32 M01_M01_Cameracrewboss_CallCrewState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        SF.SendScriptCommand(((uptr)pScriptVariables->target3), MSG_m01_startfilmingstar, NULL, pSS->m_rThis);
+        SF.SendScriptCommand((REF)pScriptVariables->target3, MSG_m01_startfilmingstar, NULL, pSS->m_rThis);
         if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }

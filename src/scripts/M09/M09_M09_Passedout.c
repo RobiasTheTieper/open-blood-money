@@ -1082,7 +1082,7 @@ next_attempt:
         volatile AlignedAnimationArguments *animation =
             (volatile AlignedAnimationArguments *)pFrame->m_pNextVariables;
         animation->clip = variables->throwUpFirst;
-        animation->alignTo = ((uptr)variables->state6NextState);
+        animation->alignTo = (REF)variables->state6NextState;
         animation->blendTime = 10.0f;
         animation->mode = PlayOnce;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayIdleInterpolatedAnimationAtObject_fc);

@@ -627,7 +627,7 @@ stop_upper_body:
             return SC_CONTINUE;
         } else {
             volatile ClosestPointArguments *args = (volatile ClosestPointArguments *)pFrame->m_pNextVariables;
-            args->pointList = ((uptr)vars->target3);
+            args->pointList = (REF)vars->target3;
             args->target = Alllevels_Perceptionconverter_savedHitman;
             __ob_rt_call(pSS, pFrame, 6, &M05_M05_Dog_FindClosestObjectInList_fc);
             return SC_CONTINUE;
