@@ -811,6 +811,11 @@ static void ApplyInputScript(bool *pButtons, float *pAxes)
 // device's look adds in (movementoverridesdl.cpp), so the mouse can look while the
 // left stick walks without the stick dropping to the keyboard's walk.
 static bool s_bStickMoving;
+// When the mouse's and the right stick's looks were last used (SDL_GetTicks),
+// and how long a look holds the controls against the other device's look.
+static Uint64 s_lMouseLookMs;
+static Uint64 s_lStickLookMs;
+static const Uint64 LOOK_DEVICE_HOLD_MS = 300;
 static Action::ZHandle s_ahMoveKeys[] = { Action::ZHandle("MoveUp"), Action::ZHandle("MoveDown"), Action::ZHandle("MoveLeft"),
     Action::ZHandle("MoveRight") };
 
@@ -1255,12 +1260,26 @@ void ZSysInputSDL::BeginFrame()
         return;
     // The device moving 47 picks his controls; with neither moving him, the look
     // used last does. A held stick keeps turning even if a key is pressed.
+    // The other device's look adds in under either controls
+    // (movementoverridesdl.cpp), so while both looks are in use the controls
+    // stay as they are: the mouse reports motion only on some frames, and
+    // switching back and forth between them re-activated 47's controls every
+    // few frames, which made the right stick's turn choppy.
     const bool bKeysMoving = KeysMoving();
+    const Uint64 lNowMs = SDL_GetTicks();
+    const bool bMouseLook = m_pMouse->AnalogMotion(MOUSE_X) || m_pMouse->AnalogMotion(MOUSE_Y);
+    const bool bStickLook = SDL_fabsf(m_pController->AnalogState(PAD_RIGHTX)) > 0.08f || SDL_fabsf(m_pController->AnalogState(PAD_RIGHTY)) > 0.08f;
+    if (bMouseLook)
+        s_lMouseLookMs = lNowMs;
+    if (bStickLook)
+        s_lStickLookMs = lNowMs;
+    const bool bMouseLookRecent = s_lMouseLookMs && lNowMs - s_lMouseLookMs < LOOK_DEVICE_HOLD_MS;
+    const bool bStickLookRecent = s_lStickLookMs && lNowMs - s_lStickLookMs < LOOK_DEVICE_HOLD_MS;
     if (s_bStickMoving != bKeysMoving)
         g_pSysInterface->m_bUseGameController = s_bStickMoving;
-    else if (!s_bStickMoving && (m_pMouse->AnalogMotion(MOUSE_X) || m_pMouse->AnalogMotion(MOUSE_Y)))
+    else if (!s_bStickMoving && bMouseLook && !bStickLookRecent)
         g_pSysInterface->m_bUseGameController = false;
-    else if (!bKeysMoving && (SDL_fabsf(m_pController->AnalogState(PAD_RIGHTX)) > 0.08f || SDL_fabsf(m_pController->AnalogState(PAD_RIGHTY)) > 0.08f))
+    else if (!bKeysMoving && bStickLook && !bMouseLookRecent)
         g_pSysInterface->m_bUseGameController = true;
 }
 
