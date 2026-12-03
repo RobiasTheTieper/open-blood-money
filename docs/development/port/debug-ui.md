@@ -117,6 +117,22 @@ captured from both builds in all three missions are the same to the byte, and
   time with SSE2 (`EncodeNormals4`), with the scalar code's operations and
   rounding.
 
+The launcher, the same day (3840 x 2160, borderless, without vsync:
+`OPENBLOOD_LAUNCHER_FRAMES=1500 OPENBLOOD_PERF_LOG=500
+OPENBLOOD_LAUNCHER_UNCAPPED=1`): the main page from 12.1 to 2.7 ms a frame,
+nearly all of it the GPU's. The settings pages, without the model, took 0.5 ms.
+
+- The model's depth of field (`PSLauncherDof`, `enhance.hlsl`) took 11 ms: 64
+  taps on every pixel of the picture, each with a square root, a sine and a
+  cosine. The passes now cover only the rectangle the model can reach.
+- Two tile passes (`PSLauncherDofTile`, `PSLauncherDofTileReach`) record for
+  each 8 x 8 block whether any geometry, and how much near blur, lies within
+  the taps' reach. Background with no geometry in reach and sharp pixels with
+  no near blur in reach keep their colour without the taps. The taps' offsets
+  fold to constants, turned by the jitter angle. Against the old passes, 777
+  of the 8.3 million pixels differ, by at most 3 of 255; the skipped pixels
+  are unchanged.
+
 ## Scenarios
 
 - **Scene**: the list is read from `SCENES` on the mounted disc (ISO 9660 or an
@@ -317,6 +333,8 @@ units keep the original `gnu++98`.
 - `OPENBLOOD_PROMPTS=keyboard` or `pad` fixes the prompt style without changing input handling. An `OPENBLOOD_INPUT_SCRIPT` line naming `keyboard` or `pad` switches the input handling for its frames, one naming `mouseleft`, `mouseright` or `mousemiddle` holds that mouse button, and one naming `mousex` or `mousey` with a value moves the mouse by that many counts each game frame, before `mouse_sensitivity` (`1500 2000 mousex 10`); scripted runs otherwise use the pad. For the menus and the pause map, `mouseposx` and `mouseposy` with a value place the cursor in the game's 512 by 448 picture (the position holds until another such line moves it: `1400 1500 mouseposx 256`), and `mousewheel` with 1 or -1 turns the wheel one notch up or down on each tick it is active, so give it a period and a pulse (`1600 1700 mousewheel 1 20 1`). A line is `FROM TO NAME [VALUE [PERIOD PULSE]]` in ticks of the script, one per update of the pad: about one per game frame in play, two while the pause map runs at 60 frames a second, and many more while a menu pauses the game. `OPENBLOOD_TRACE_INPUT_SCRIPT=1` logs the tick at which each line starts.
 - `OPENBLOOD_TRACE_PCMOUSE=1` logs what the PC mouse controls do (`pc mouse:` lines: map drags and zooms, the weapon details' turns, pans and zooms, the keys the keyboard configuration binds and takes). `OPENBLOOD_MENU_TEST_WINDOW=<window>` opens a window of the scene's menu XML (`ButtonConfiguration`, the keyboard configuration) after `OPENBLOOD_MENU_TEST_FRAME` frames (600 by default) and logs the input script's tick then.
 - `OPENBLOOD_LAUNCHER_CAPTURE=FILE.png` draws a few frames, writes the last one as a PNG and quits.
+- `OPENBLOOD_LAUNCHER_MODEL_ANGLE=RADIANS` holds the main page's guns at that turn, so captures of one angle can be compared, or of angles a frame apart (about 0.0017 at 60 frames a second) to find flicker.
+- `OPENBLOOD_LAUNCHER_FRAMES=N` closes the launcher after N frames without saving the settings, and quits. With `OPENBLOOD_PERF_LOG=N` it logs `launcher perf:` every N frames: the time a frame, the worst frame, the wait for the swapchain (the GPU's share when the frame rate is not held) and the CPU's. `OPENBLOOD_LAUNCHER_UNCAPPED=1` presents without vsync, where the GPU allows it.
 - `OPENBLOOD_LAUNCHER_SCREEN=quick_start` captures the mission page (`OPENBLOOD_LAUNCHER_MISSION=N` picks the mission); `bindings` opens the Buttons tab.
 - `OPENBLOOD_LAUNCHER_SCREEN=settings` with `OPENBLOOD_LAUNCHER_TAB=display`, `graphics`, `gameplay`, `reprisal`, `controls`, `buttons` or `files` chooses the tab (`enhancements` picks Graphics).
 - `OPENBLOOD_LAUNCHER_PLAY=1` presses Play at once when the saved disc is valid; `OPENBLOOD_LAUNCHER_PLAY=quick` starts the mission `OPENBLOOD_LAUNCHER_MISSION` picks (custom levels follow the 13 stock missions) as Quick Play does. A scripted Play does not save the settings. A comma list (`1,quick,1`) gives each opening of the launcher the next entry, and the last from then on.

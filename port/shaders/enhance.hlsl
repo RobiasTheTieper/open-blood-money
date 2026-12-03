@@ -305,6 +305,59 @@ float DofSignedCoC(float d, out float zLinear, out bool bBg)
     return 0.0;
 }
 
+// The DoF tiles: LAUNCHER_DOF_TILE square blocks of the picture. For each,
+// whether any geometry lies within the gather's reach of it and the most
+// negative circle of confusion there (the nearest blur), so PSLauncherDof can
+// skip the 64 taps where they could only return the pixel unchanged.
+static const int LAUNCHER_DOF_TILE = 8;
+
+[[vk::combinedImageSampler]] [[vk::binding(2, 2)]]
+Texture2D<float4> Tiles;
+[[vk::combinedImageSampler]] [[vk::binding(2, 2)]]
+SamplerState TilesSampler;
+
+// Pass 1, one fragment a tile: (geometry in it, its smallest signed CoC).
+float4 PSLauncherDofTile(VSOutput Input) : SV_Target0
+{
+    int2 First = int2(Input.Position.xy) * LAUNCHER_DOF_TILE;
+    int2 Last = int2(Target.xy) - 1;
+    float fGeometry = 0.0;
+    float fMinCoC = 1e9;
+    for (int y = 0; y != LAUNCHER_DOF_TILE; y++) {
+        for (int x = 0; x != LAUNCHER_DOF_TILE; x++) {
+            float d = Depth.Load(int3(min(First + int2(x, y), Last), 0)).r;
+            float z = 0.0;
+            bool bBg = false;
+            float coc = DofSignedCoC(d, z, bBg);
+            if (!bBg) {
+                fGeometry = 1.0;
+                fMinCoC = min(fMinCoC, coc);
+            }
+        }
+    }
+    return float4(fGeometry, fMinCoC, 0.0, 0.0);
+}
+
+// Pass 2: each tile takes in the tiles within the gather's reach of any of
+// its pixels: a tap lands at most Blur.x away, and its colour's bilinear
+// footprint a pixel further.
+float4 PSLauncherDofTileReach(VSOutput Input) : SV_Target0
+{
+    int2 Tile = int2(Input.Position.xy);
+    int2 Last = (int2(Target.xy) + LAUNCHER_DOF_TILE - 1) / LAUNCHER_DOF_TILE - 1;
+    int Reach = int(ceil((max(Blur.x, 1.0) + 2.0) / float(LAUNCHER_DOF_TILE)));
+    float fGeometry = 0.0;
+    float fMinCoC = 1e9;
+    for (int y = -Reach; y <= Reach; y++) {
+        for (int x = -Reach; x <= Reach; x++) {
+            float2 T = Tiles.Load(int3(clamp(Tile + int2(x, y), int2(0, 0), Last), 0)).rg;
+            fGeometry = max(fGeometry, T.x);
+            fMinCoC = min(fMinCoC, T.y);
+        }
+    }
+    return float4(fGeometry, fMinCoC, 0.0, 0.0);
+}
+
 float4 PSLauncherDof(VSOutput Input) : SV_Target0
 {
     float2 UV = Input.UV;
@@ -318,8 +371,18 @@ float4 PSLauncherDof(VSOutput Input) : SV_Target0
     float fMaxR = max(Blur.x, 1.0);
     float fDepthEps = max(Occlusion.w * 0.15, 0.25);
 
+    // Where the taps cannot change the pixel, skip them: background with no
+    // geometry in reach averages only the background colour, and a sharp
+    // pixel takes only nearer geometry blurred past 0.75 pixels.
+    float2 Reach = Tiles.Load(int3(int2(Input.Position.xy) / LAUNCHER_DOF_TILE, 0)).rg;
+    if (bBgC && Reach.x == 0.0)
+        return float4(cCenter, 0.0);
+    if (!bBgC && rC < 0.75 && Reach.y >= -0.75)
+        return float4(cCenter, saturate(rC / fMaxR));
+
     // Angle jitter breaks concentric rings; PSLauncherDofFinish polishes any micro-noise.
     float fBaseAngle = InterleavedNoise(Input.Position.xy) * 6.2831853;
+    float2 Turn = float2(cos(fBaseAngle), sin(fBaseAngle));
 
     // Fast path for clean interior sharp foreground pixels (still check for near-blurred overlap).
     float fCenterW = (!bBgC && rC < 0.75) ? 4.0 : 1.0;
@@ -327,11 +390,14 @@ float4 PSLauncherDof(VSOutput Input) : SV_Target0
     float TotalW = fCenterW;
     float fBlurPresence = bBgC ? 0.0 : saturate(rC / fMaxR);
 
-    for (uint i = 0; i != LAUNCHER_DOF_TAPS; i++) {
-        float fFrac = (float(i) + 0.5) / float(LAUNCHER_DOF_TAPS);
-        float fDistPx = sqrt(fFrac) * fMaxR;
-        float fTheta = fBaseAngle + float(i) * GOLDEN_ANGLE;
-        float2 OffsetUV = float2(cos(fTheta), sin(fTheta)) * (fDistPx * Texel);
+    // Unrolled, each tap's place on the unit disk folds to constants; the
+    // jitter turns them all by the same angle.
+    [unroll] for (uint i = 0; i != LAUNCHER_DOF_TAPS; i++) {
+        float fRadius = sqrt((float(i) + 0.5) / float(LAUNCHER_DOF_TAPS));
+        float2 Disk = float2(cos(float(i) * GOLDEN_ANGLE), sin(float(i) * GOLDEN_ANGLE)) * fRadius;
+        float fDistPx = fRadius * fMaxR;
+        float2 Dir = float2(Disk.x * Turn.x - Disk.y * Turn.y, Disk.x * Turn.y + Disk.y * Turn.x);
+        float2 OffsetUV = Dir * (fMaxR * Texel);
         float2 SampleUV = clamp(UV + OffsetUV, Texel * 0.5, 1.0 - Texel * 0.5);
 
         float dS = Depth.SampleLevel(DepthSampler, SampleUV, 0.0).r;

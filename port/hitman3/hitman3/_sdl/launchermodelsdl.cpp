@@ -134,7 +134,26 @@ struct SGpuSubMesh {
     float vReflColor[4];
     float fReflLevel;
     float vBumpScale[2];
+    // Lies on another submesh's faces (the rear sight's dots on the slide's
+    // sight): drawn after the rest, pulled towards the camera (AnalyseModel).
+    bool bOverlay;
 };
+
+// The showcase's pose and lens: the guns lean by MODEL_TILT_Z and MODEL_TILT_X
+// and turn about the vertical; the picture's centre moves right by
+// MODEL_SHIFT_X and down by -MODEL_SHIFT_Y (in NDC) to clear the menu.
+static const float MODEL_TILT_Z = -0.14f;
+static const float MODEL_TILT_X = 0.22f;
+static const float MODEL_FOV_Y = 34.0f * PI_F / 180.0f;
+static const float MODEL_SHIFT_X = 0.34f;
+static const float MODEL_SHIFT_Y = -0.01f;
+// The camera's distance in model radii, nearer than which the guns may not
+// come, and the NDC margin they keep from the picture's edges.
+static const float MODEL_DIST = 2.48f;
+static const float MODEL_EDGE_MARGIN = 0.03f;
+
+// enhance.hlsl LAUNCHER_DOF_TILE: the DoF tile passes' block size in pixels.
+static const uint32 DOF_TILE = 8;
 
 struct SLauncherDofUniforms {
     float ClipToCamera[16];
@@ -155,6 +174,8 @@ struct SLauncherModelState {
     SDL_GPUGraphicsPipeline *pDepthPipeline;
     SDL_GPUGraphicsPipeline *pDofGather;
     SDL_GPUGraphicsPipeline *pDofFinish;
+    SDL_GPUGraphicsPipeline *pDofTile;
+    SDL_GPUGraphicsPipeline *pDofTileReach;
     SDL_GPUSampler *pSampler;
     SDL_GPUSampler *pClampSampler;
     SDL_GPUSampler *pPointSampler;
@@ -163,9 +184,12 @@ struct SLauncherModelState {
     SDL_GPUTexture *pSceneColor;
     SDL_GPUTexture *pDepthSample;
     SDL_GPUTexture *pDofTemp;
+    SDL_GPUTexture *pDofTiles; // PSLauncherDofTile
+    SDL_GPUTexture *pDofReach; // PSLauncherDofTileReach
     uint32 lTargetW;
     uint32 lTargetH;
     bool bDofSupported;
+    SDL_GPUGraphicsPipeline *pOverlayPipeline;
 
     SDL_GPUTexture *pWhiteTex;
     SDL_GPUTexture *pFlatNormalTex;
@@ -180,6 +204,11 @@ struct SLauncherModelState {
     SGpuSubMesh aSubMeshes[MODEL_MAX_SUBMESHES];
     uint32 lNrSubMeshes;
     float fRadius;
+    // AnalyseModel: the camera distance that keeps every vertex within the
+    // picture's height at any turn, and the largest distance from the axis
+    // of the turn (for its width, which follows the window's aspect).
+    float fFitDistY;
+    float fSpinRadius;
     bool bGpuReady;
 
     char szLoadedPath[512];
@@ -1326,6 +1355,8 @@ static int32 FindTextureSlot(const SCpuModelData &Data, uint16 usTexId)
     return -1;
 }
 
+static void AnalyseModel(const SCpuModelData &Data);
+
 static void UploadCpuModelToGpu(const SCpuModelData &Data)
 {
     ReleaseModelGpuResources();
@@ -1375,6 +1406,7 @@ static void UploadCpuModelToGpu(const SCpuModelData &Data)
         memcpy(Dst.vBumpScale, Src.vBumpScale, sizeof(Dst.vBumpScale));
     }
     s_Model.fRadius = Data.fRadius;
+    AnalyseModel(Data);
     s_Model.fAngle = 0.62f;
     s_Model.fTime = 0.0f;
     s_Model.bGpuReady = true;
@@ -1482,6 +1514,143 @@ static void Mat4PerspectiveRH(float fFovY, float fAspect, float fNear, float fFa
     m[14] = (fNear * fFar) / (fNear - fFar);
 }
 
+struct SModelTri {
+    float vNormal[3];
+    float fPlane;
+    float vCentroid[3];
+    float vMin[3];
+    float vMax[3];
+    const float *apCorners[3];
+    uint32 lSubMesh;
+};
+
+static void Sub3(const float *a, const float *b, float *out)
+{
+    out[0] = a[0] - b[0];
+    out[1] = a[1] - b[1];
+    out[2] = a[2] - b[2];
+}
+
+static float Dot3(const float *a, const float *b)
+{
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+// Whether P, on the triangle's plane, lies within it.
+static bool InTriangle(const SModelTri &T, const float *p)
+{
+    float e0[3], e1[3], e2[3];
+    Sub3(T.apCorners[1], T.apCorners[0], e0);
+    Sub3(T.apCorners[2], T.apCorners[0], e1);
+    Sub3(p, T.apCorners[0], e2);
+    const float d00 = Dot3(e0, e0), d01 = Dot3(e0, e1), d11 = Dot3(e1, e1);
+    const float d20 = Dot3(e2, e0), d21 = Dot3(e2, e1);
+    const float fDenom = d00 * d11 - d01 * d01;
+    if (fDenom <= 0.0f)
+        return false;
+    const float u = (d11 * d20 - d01 * d21) / fDenom;
+    const float v = (d00 * d21 - d01 * d20) / fDenom;
+    return u >= 0.0f && v >= 0.0f && u + v <= 1.0f;
+}
+
+// Fits the camera to the model and finds its overlays.
+static void AnalyseModel(const SCpuModelData &Data)
+{
+    // The fit: the turn about the vertical keeps each vertex's height and
+    // takes it round the axis at its distance r from it, so the vertex stands
+    // highest or lowest in the picture where it comes nearest the camera, at
+    // the camera's distance less r.
+    float mRotZ[16], mRotX[16], mTilt[16];
+    Mat4RotZ(MODEL_TILT_Z, mRotZ);
+    Mat4RotX(MODEL_TILT_X, mRotX);
+    Mat4Mul(mRotZ, mRotX, mTilt);
+    const float fy = 1.0f / tanf(MODEL_FOV_Y * 0.5f);
+    const float fTop = 1.0f - MODEL_EDGE_MARGIN - MODEL_SHIFT_Y;
+    const float fBottom = 1.0f - MODEL_EDGE_MARGIN + MODEL_SHIFT_Y;
+    float fFit = 0.0f;
+    float fSpin = 0.0f;
+    for (uint32 v = 0; v != Data.lNrVertices; v++) {
+        const float *p = Data.pVertices[v].Position;
+        float q[3];
+        for (int j = 0; j != 3; j++)
+            q[j] = p[0] * mTilt[j] + p[1] * mTilt[4 + j] + p[2] * mTilt[8 + j];
+        const float r = sqrtf(q[0] * q[0] + q[2] * q[2]);
+        const float fNeed = r + fy * (q[1] > 0.0f ? q[1] / fTop : -q[1] / fBottom);
+        fFit = SDL_max(fFit, fNeed);
+        fSpin = SDL_max(fSpin, r);
+    }
+    s_Model.fFitDistY = fFit;
+    s_Model.fSpinRadius = fSpin;
+
+    // The overlays: a submesh with faces on a larger submesh's faces (the rear
+    // sight with its dots sits on the slide's own sight). Both write the same
+    // depths, so which shows flickered pixel by pixel as the guns turned.
+    const uint32 lNrTris = Data.lNrIndices / 3;
+    SModelTri *pTris = static_cast<SModelTri *>(malloc(SDL_max(lNrTris, 1u) * sizeof(SModelTri)));
+    if (!pTris)
+        return;
+    uint32 aTris[MODEL_MAX_SUBMESHES] = {};
+    uint32 lTri = 0;
+    for (uint32 s = 0; s != Data.lNrSubMeshes; s++) {
+        const SCpuSubMesh &Sub = Data.aSubMeshes[s];
+        for (uint32 i = 0; i + 2 < Sub.lNrIndices; i += 3) {
+            SModelTri &T = pTris[lTri];
+            for (int k = 0; k != 3; k++)
+                T.apCorners[k] = Data.pVertices[Data.pIndices[Sub.lFirstIndex + i + k]].Position;
+            float e0[3], e1[3];
+            Sub3(T.apCorners[1], T.apCorners[0], e0);
+            Sub3(T.apCorners[2], T.apCorners[0], e1);
+            T.vNormal[0] = e0[1] * e1[2] - e0[2] * e1[1];
+            T.vNormal[1] = e0[2] * e1[0] - e0[0] * e1[2];
+            T.vNormal[2] = e0[0] * e1[1] - e0[1] * e1[0];
+            const float fLen = sqrtf(Dot3(T.vNormal, T.vNormal));
+            if (fLen < 1e-12f)
+                continue;
+            for (int k = 0; k != 3; k++) {
+                T.vNormal[k] /= fLen;
+                T.vCentroid[k] = (T.apCorners[0][k] + T.apCorners[1][k] + T.apCorners[2][k]) / 3.0f;
+                T.vMin[k] = SDL_min(SDL_min(T.apCorners[0][k], T.apCorners[1][k]), T.apCorners[2][k]);
+                T.vMax[k] = SDL_max(SDL_max(T.apCorners[0][k], T.apCorners[1][k]), T.apCorners[2][k]);
+            }
+            T.fPlane = Dot3(T.vNormal, T.apCorners[0]);
+            T.lSubMesh = s;
+            aTris[s]++;
+            lTri++;
+        }
+    }
+    const float fEps = Data.fRadius * 1e-3f;
+    for (uint32 s = 0; s != Data.lNrSubMeshes; s++)
+        s_Model.aSubMeshes[s].bOverlay = false;
+    for (uint32 a = 0; a != lTri; a++) {
+        const SModelTri &A = pTris[a];
+        if (s_Model.aSubMeshes[A.lSubMesh].bOverlay)
+            continue;
+        for (uint32 b = 0; b != lTri; b++) {
+            const SModelTri &B = pTris[b];
+            if (B.lSubMesh == A.lSubMesh)
+                continue;
+            // The smaller submesh is the overlay; of two the same, the later.
+            if (aTris[B.lSubMesh] < aTris[A.lSubMesh] || (aTris[B.lSubMesh] == aTris[A.lSubMesh] && B.lSubMesh > A.lSubMesh))
+                continue;
+            const float *c = A.vCentroid;
+            bool bOutside = false;
+            for (int k = 0; k != 3; k++)
+                bOutside = bOutside || c[k] < B.vMin[k] - fEps || c[k] > B.vMax[k] + fEps;
+            if (bOutside)
+                continue;
+            if (SDL_fabsf(Dot3(A.vNormal, B.vNormal)) < 0.999f || SDL_fabsf(Dot3(B.vNormal, c) - B.fPlane) > fEps)
+                continue;
+            if (InTriangle(B, c)) {
+                s_Model.aSubMeshes[A.lSubMesh].bOverlay = true;
+                SDL_Log("launcher model: submesh %u lies on submesh %u; drawn over it", A.lSubMesh, B.lSubMesh);
+                break;
+            }
+        }
+    }
+    free(pTris);
+    SDL_Log("launcher model: camera at least %.2f radii away to keep the picture's height", fFit / SDL_max(Data.fRadius, 1e-3f));
+}
+
 static void ReleaseRenderTargets()
 {
     if (!s_Model.pDevice)
@@ -1505,6 +1674,14 @@ static void ReleaseRenderTargets()
     if (s_Model.pDofTemp) {
         SDL_ReleaseGPUTexture(s_Model.pDevice, s_Model.pDofTemp);
         s_Model.pDofTemp = 0;
+    }
+    if (s_Model.pDofTiles) {
+        SDL_ReleaseGPUTexture(s_Model.pDevice, s_Model.pDofTiles);
+        s_Model.pDofTiles = 0;
+    }
+    if (s_Model.pDofReach) {
+        SDL_ReleaseGPUTexture(s_Model.pDevice, s_Model.pDofReach);
+        s_Model.pDofReach = 0;
     }
     s_Model.lTargetW = 0;
     s_Model.lTargetH = 0;
@@ -1570,6 +1747,18 @@ static bool EnsureRenderTargets(uint32 lWidth, uint32 lHeight)
         SampleDepthInfo.layer_count_or_depth = 1;
         SampleDepthInfo.num_levels = 1;
         s_Model.pDepthSample = SDL_CreateGPUTexture(s_Model.pDevice, &SampleDepthInfo);
+
+        SDL_GPUTextureCreateInfo TileInfo;
+        SDL_zero(TileInfo);
+        TileInfo.type = SDL_GPU_TEXTURETYPE_2D;
+        TileInfo.format = SDL_GPU_TEXTUREFORMAT_R32G32_FLOAT;
+        TileInfo.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        TileInfo.width = (lWidth + DOF_TILE - 1) / DOF_TILE;
+        TileInfo.height = (lHeight + DOF_TILE - 1) / DOF_TILE;
+        TileInfo.layer_count_or_depth = 1;
+        TileInfo.num_levels = 1;
+        s_Model.pDofTiles = SDL_CreateGPUTexture(s_Model.pDevice, &TileInfo);
+        s_Model.pDofReach = SDL_CreateGPUTexture(s_Model.pDevice, &TileInfo);
     }
 
     s_Model.lTargetW = lWidth;
@@ -1612,36 +1801,49 @@ static SDL_GPUGraphicsPipeline *CreateFullscreenPipeline(SDL_GPUDevice *pDevice,
     return pPipe;
 }
 
+// A DoF pass over Scissor of the lW x lH target. bClear clears the rest of it
+// to the background colour first (the finish pass, into the picture). The
+// fragment shader reads pSrc, pDepth and, when given, pTiles (enhance.hlsl).
 static void DrawDofPass(SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pTarget, SDL_GPUGraphicsPipeline *pPipe,
-    uint32 lW, uint32 lH, SDL_GPUTexture *pSrc, SDL_GPUTexture *pDepth, const SLauncherDofUniforms &U)
+    uint32 lW, uint32 lH, SDL_GPUTexture *pSrc, SDL_GPUTexture *pDepth, SDL_GPUTexture *pTiles,
+    const SLauncherDofUniforms &U, const SDL_Rect &Scissor, bool bClear)
 {
     SDL_GPUColorTargetInfo ColorTarget;
     SDL_zero(ColorTarget);
     ColorTarget.texture = pTarget;
-    ColorTarget.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    ColorTarget.load_op = bClear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_DONT_CARE;
+    ColorTarget.clear_color.r = 0.953f;
+    ColorTarget.clear_color.g = 0.949f;
+    ColorTarget.clear_color.b = 0.933f;
+    ColorTarget.clear_color.a = 1.0f;
     ColorTarget.store_op = SDL_GPU_STOREOP_STORE;
     SDL_GPURenderPass *pPass = SDL_BeginGPURenderPass(pCommands, &ColorTarget, 1, 0);
     if (!pPass)
         return;
     SDL_GPUViewport Vp = { 0.0f, 0.0f, static_cast<float>(lW), static_cast<float>(lH), 0.0f, 1.0f };
     SDL_SetGPUViewport(pPass, &Vp);
+    SDL_SetGPUScissor(pPass, &Scissor);
     SDL_BindGPUGraphicsPipeline(pPass, pPipe);
     SDL_PushGPUFragmentUniformData(pCommands, 0, &U, sizeof(U));
-    SDL_GPUTextureSamplerBinding aSamp[2] = {
-        { pSrc, s_Model.pClampSampler },
-        { pDepth ? pDepth : s_Model.pWhiteTex, s_Model.pPointSampler }
+    SDL_GPUTextureSamplerBinding aSamp[3] = {
+        { pSrc ? pSrc : s_Model.pWhiteTex, s_Model.pClampSampler },
+        { pDepth ? pDepth : s_Model.pWhiteTex, s_Model.pPointSampler },
+        { pTiles, s_Model.pPointSampler }
     };
-    SDL_BindGPUFragmentSamplers(pPass, 0, aSamp, 2);
+    SDL_BindGPUFragmentSamplers(pPass, 0, aSamp, pTiles ? 3 : 2);
     SDL_DrawGPUPrimitives(pPass, 3, 1, 0, 0);
     SDL_EndGPURenderPass(pPass);
 }
 
+// The submeshes with pPipe, then the overlays with pOverlayPipe.
 static void DrawModelSubmeshes(SDL_GPUCommandBuffer *pCommands, SDL_GPURenderPass *pPass, SDL_GPUGraphicsPipeline *pPipe,
-    uint32 lWidth, uint32 lHeight, const float mModel[16], const float mMVP[16], float fDist)
+    SDL_GPUGraphicsPipeline *pOverlayPipe, uint32 lWidth, uint32 lHeight, const float mModel[16], const float mMVP[16], float fDist)
 {
     SDL_GPUViewport Viewport = { 0.0f, 0.0f, static_cast<float>(lWidth), static_cast<float>(lHeight), 0.0f, 1.0f };
     SDL_SetGPUViewport(pPass, &Viewport);
     SDL_BindGPUGraphicsPipeline(pPass, pPipe);
+    if (!pOverlayPipe)
+        pOverlayPipe = pPipe;
 
     SDL_GPUBufferBinding VbBind = { s_Model.pVertexBuffer, 0 };
     SDL_BindGPUVertexBuffers(pPass, 0, &VbBind, 1);
@@ -1658,8 +1860,13 @@ static void DrawModelSubmeshes(SDL_GPUCommandBuffer *pCommands, SDL_GPURenderPas
     VertU.Material[4][2] = fDist;
     VertU.Material[4][3] = 1.0f;
 
-    for (uint32 i = 0; i != s_Model.lNrSubMeshes; i++) {
-        const SGpuSubMesh &Sub = s_Model.aSubMeshes[i];
+    for (uint32 n = 0; n != 2 * s_Model.lNrSubMeshes; n++) {
+        const bool bOverlays = n >= s_Model.lNrSubMeshes;
+        const SGpuSubMesh &Sub = s_Model.aSubMeshes[n % s_Model.lNrSubMeshes];
+        if (n == s_Model.lNrSubMeshes)
+            SDL_BindGPUGraphicsPipeline(pPass, pOverlayPipe);
+        if (Sub.bOverlay != bOverlays)
+            continue;
         VertU.ColorScale[0] = Sub.vDiffuseColor[0];
         VertU.ColorScale[1] = Sub.vDiffuseColor[1];
         VertU.ColorScale[2] = Sub.vDiffuseColor[2];
@@ -1819,6 +2026,15 @@ void LauncherModelInit(SDL_GPUDevice *pDevice, SDL_GPUTextureFormat SwapchainFor
     PipeInfo.target_info.depth_stencil_format = s_Model.DepthFormat;
     PipeInfo.target_info.has_depth_stencil_target = true;
     s_Model.pPipeline = SDL_CreateGPUGraphicsPipeline(pDevice, &PipeInfo);
+    // The overlays' (SGpuSubMesh::bOverlay): their depth pulled a little
+    // towards the camera, so they win over the faces they lie on.
+    PipeInfo.rasterizer_state.enable_depth_bias = true;
+    PipeInfo.rasterizer_state.depth_bias_constant_factor = -8.0f;
+    PipeInfo.rasterizer_state.depth_bias_slope_factor = -1.5f;
+    s_Model.pOverlayPipeline = SDL_CreateGPUGraphicsPipeline(pDevice, &PipeInfo);
+    PipeInfo.rasterizer_state.enable_depth_bias = false;
+    PipeInfo.rasterizer_state.depth_bias_constant_factor = 0.0f;
+    PipeInfo.rasterizer_state.depth_bias_slope_factor = 0.0f;
 
     // 1x depth-only pipeline for sampling depth in the DoF postfilter pass.
     if (bDepthSampler) {
@@ -1839,7 +2055,12 @@ void LauncherModelInit(SDL_GPUDevice *pDevice, SDL_GPUTextureFormat SwapchainFor
     if (bDepthSampler && s_Model.pDepthPipeline) {
         s_Model.pDofGather = CreateFullscreenPipeline(pDevice, "launcherdof", SwapchainFormat);
         s_Model.pDofFinish = CreateFullscreenPipeline(pDevice, "launcherdoffinish", SwapchainFormat);
-        s_Model.bDofSupported = s_Model.pDofGather && s_Model.pDofFinish;
+        if (SDL_GPUTextureSupportsFormat(pDevice, SDL_GPU_TEXTUREFORMAT_R32G32_FLOAT, SDL_GPU_TEXTURETYPE_2D,
+                SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER)) {
+            s_Model.pDofTile = CreateFullscreenPipeline(pDevice, "launcherdoftile", SDL_GPU_TEXTUREFORMAT_R32G32_FLOAT);
+            s_Model.pDofTileReach = CreateFullscreenPipeline(pDevice, "launcherdoftilereach", SDL_GPU_TEXTUREFORMAT_R32G32_FLOAT);
+        }
+        s_Model.bDofSupported = s_Model.pDofGather && s_Model.pDofFinish && s_Model.pDofTile && s_Model.pDofTileReach;
     }
 
     SDL_GPUSamplerCreateInfo SampInfo;
@@ -1903,12 +2124,18 @@ void LauncherModelShutdown()
         SDL_ReleaseGPUSampler(s_Model.pDevice, s_Model.pPointSampler);
     if (s_Model.pPipeline)
         SDL_ReleaseGPUGraphicsPipeline(s_Model.pDevice, s_Model.pPipeline);
+    if (s_Model.pOverlayPipeline)
+        SDL_ReleaseGPUGraphicsPipeline(s_Model.pDevice, s_Model.pOverlayPipeline);
     if (s_Model.pDepthPipeline)
         SDL_ReleaseGPUGraphicsPipeline(s_Model.pDevice, s_Model.pDepthPipeline);
     if (s_Model.pDofGather)
         SDL_ReleaseGPUGraphicsPipeline(s_Model.pDevice, s_Model.pDofGather);
     if (s_Model.pDofFinish)
         SDL_ReleaseGPUGraphicsPipeline(s_Model.pDevice, s_Model.pDofFinish);
+    if (s_Model.pDofTile)
+        SDL_ReleaseGPUGraphicsPipeline(s_Model.pDevice, s_Model.pDofTile);
+    if (s_Model.pDofTileReach)
+        SDL_ReleaseGPUGraphicsPipeline(s_Model.pDevice, s_Model.pDofTileReach);
     SDL_zero(s_Model);
 }
 
@@ -1997,24 +2224,38 @@ void LauncherModelDraw(SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pColorTa
     s_Model.fTime += fDeltaSeconds;
     // Calm, steady rotation with no vertical bobbing.
     s_Model.fAngle += fDeltaSeconds * 0.10f;
+    // OPENBLOOD_LAUNCHER_MODEL_ANGLE: hold the turn at that many radians (captures).
+    if (const char *pszAngle = SDL_getenv("OPENBLOOD_LAUNCHER_MODEL_ANGLE"))
+        s_Model.fAngle = static_cast<float>(SDL_atof(pszAngle));
 
     float mRotZ[16], mRotX[16], mRotY[16], mTmp[16], mModel[16];
-    Mat4RotZ(-0.14f, mRotZ);
-    Mat4RotX(0.22f, mRotX);
+    Mat4RotZ(MODEL_TILT_Z, mRotZ);
+    Mat4RotX(MODEL_TILT_X, mRotX);
     Mat4RotY(s_Model.fAngle, mRotY);
     Mat4Mul(mRotZ, mRotX, mTmp);
     Mat4Mul(mTmp, mRotY, mModel);
 
-    const float fDist = s_Model.fRadius * (bIcon ? 3.65f : 2.48f);
+    // Near enough to fill the picture, but never so near that the guns leave
+    // it as they turn: at 2.48 radii their muzzles and grips crossed the top,
+    // bottom and right edges for part of each turn. Across, a vertex circling
+    // the axis at r reaches at most fx * r / sqrt(fDist^2 - r^2) from the
+    // centre.
+    const float fAspect = static_cast<float>(lWidth) / static_cast<float>(lHeight);
+    float fDist = s_Model.fRadius * 3.65f;
+    if (!bIcon) {
+        const float fx = 1.0f / (tanf(MODEL_FOV_Y * 0.5f) * fAspect);
+        const float fAcross = (1.0f - MODEL_EDGE_MARGIN - MODEL_SHIFT_X) / fx;
+        const float fFitX = s_Model.fSpinRadius * sqrtf(1.0f + 1.0f / (fAcross * fAcross));
+        fDist = SDL_max(SDL_max(s_Model.fRadius * MODEL_DIST, s_Model.fFitDistY), fFitX);
+    }
     float mView[16];
     Mat4Translate(0.0f, 0.0f, -fDist, mView);
 
-    const bool bUseDof = !bIcon && s_Model.bDofSupported && s_Model.pSceneColor && s_Model.pDepthSample && s_Model.pDofTemp;
-    const float fAspect = static_cast<float>(lWidth) / static_cast<float>(lHeight);
+    const bool bUseDof = !bIcon && s_Model.bDofSupported && s_Model.pSceneColor && s_Model.pDepthSample && s_Model.pDofTemp && s_Model.pDofTiles && s_Model.pDofReach;
     const float fNear = fDist - s_Model.fRadius * 1.25f;
     const float fFar = fDist + s_Model.fRadius * 1.25f;
     float mProj[16];
-    Mat4PerspectiveRH(34.0f * PI_F / 180.0f, fAspect, fNear, fFar, bIcon ? 0.0f : 0.34f, bIcon ? 0.0f : -0.01f, mProj);
+    Mat4PerspectiveRH(MODEL_FOV_Y, fAspect, fNear, fFar, bIcon ? 0.0f : MODEL_SHIFT_X, bIcon ? 0.0f : MODEL_SHIFT_Y, mProj);
 
     float mMV[16], mMVP[16];
     Mat4Mul(mModel, mView, mMV);
@@ -2052,7 +2293,7 @@ void LauncherModelDraw(SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pColorTa
 
         SDL_GPURenderPass *pPass = SDL_BeginGPURenderPass(pCommands, &ColorTarget, 1, &DepthTarget);
         if (pPass) {
-            DrawModelSubmeshes(pCommands, pPass, s_Model.pPipeline, lWidth, lHeight, mModel, mMVP, fDist);
+            DrawModelSubmeshes(pCommands, pPass, s_Model.pPipeline, s_Model.pOverlayPipeline, lWidth, lHeight, mModel, mMVP, fDist);
             SDL_EndGPURenderPass(pPass);
         }
     }
@@ -2079,12 +2320,13 @@ void LauncherModelDraw(SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pColorTa
 
         SDL_GPURenderPass *pPass = SDL_BeginGPURenderPass(pCommands, &ColorTarget, 1, &DepthTarget);
         if (pPass) {
-            DrawModelSubmeshes(pCommands, pPass, s_Model.pDepthPipeline, lWidth, lHeight, mModel, mMVP, fDist);
+            DrawModelSubmeshes(pCommands, pPass, s_Model.pDepthPipeline, 0, lWidth, lHeight, mModel, mMVP, fDist);
             SDL_EndGPURenderPass(pPass);
         }
     }
 
-    // Pass 3 & 4: Full-resolution 64-tap circular-aperture bokeh DoF + velvety finish pass.
+    // Passes 3 to 6: the DoF tiles and their reach, full-resolution 64-tap
+    // circular-aperture bokeh DoF where the tiles call for it, velvety finish.
     SLauncherDofUniforms DofU;
     SDL_zero(DofU);
     DofU.Target[0] = static_cast<float>(lWidth);
@@ -2103,8 +2345,64 @@ void LauncherModelDraw(SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pColorTa
     DofU.Blur[2] = s_Model.fRadius * 0.50f;
     DofU.Blur[3] = 0.28f;
 
+    // The passes cover only the model's part of the picture. Of every other
+    // pixel no geometry is within the blur's reach, so the gather averaged the
+    // background colour 65 times and the finish kept it: at 3840 x 2160 the two
+    // full-picture passes took about 11 of the launcher's 12 ms a frame. The
+    // model, centred on the origin, lies within fRadius of it, at least
+    // fDist - fRadius in front of the camera: in NDC within the lens shift plus
+    // or minus f * fRadius / (fDist - fRadius) (Mat4PerspectiveRH). The finish
+    // pass reads 2 pixels around each, and the gather Blur.x around each.
+    const float fNearest = SDL_max(fDist - s_Model.fRadius, 1e-3f);
+    const float fHalfX = mProj[0] * s_Model.fRadius / fNearest;
+    const float fHalfY = mProj[5] * s_Model.fRadius / fNearest;
+    const float fShiftX = -mProj[8];
+    const float fShiftY = -mProj[9];
+    const float fW = static_cast<float>(lWidth);
+    const float fH = static_cast<float>(lHeight);
+    const float fMargin = 4.0f;
+    const float fLeft = ((fShiftX - fHalfX) * 0.5f + 0.5f) * fW - fMargin;
+    const float fRight = ((fShiftX + fHalfX) * 0.5f + 0.5f) * fW + fMargin;
+    const float fTop = (0.5f - (fShiftY + fHalfY) * 0.5f) * fH - fMargin;
+    const float fBottom = (0.5f - (fShiftY - fHalfY) * 0.5f) * fH + fMargin;
+    const float fReach = SDL_ceilf(DofU.Blur[0]) + 2.0f;
+    SDL_Rect Finish;
+    Finish.x = static_cast<int>(SDL_clamp(SDL_floorf(fLeft - fReach), 0.0f, fW));
+    Finish.y = static_cast<int>(SDL_clamp(SDL_floorf(fTop - fReach), 0.0f, fH));
+    Finish.w = static_cast<int>(SDL_clamp(SDL_ceilf(fRight + fReach), 0.0f, fW)) - Finish.x;
+    Finish.h = static_cast<int>(SDL_clamp(SDL_ceilf(fBottom + fReach), 0.0f, fH)) - Finish.y;
+    SDL_Rect Gather;
+    Gather.x = SDL_max(Finish.x - 3, 0);
+    Gather.y = SDL_max(Finish.y - 3, 0);
+    Gather.w = SDL_min(Finish.x + Finish.w + 3, static_cast<int>(lWidth)) - Gather.x;
+    Gather.h = SDL_min(Finish.y + Finish.h + 3, static_cast<int>(lHeight)) - Gather.y;
+    if (Finish.w <= 0 || Finish.h <= 0) {
+        Finish.x = Finish.y = Gather.x = Gather.y = 0;
+        Finish.w = Finish.h = Gather.w = Gather.h = 1;
+    }
+
+    // The tiles the gather reads, and the tiles within reach of those that
+    // the reach pass reads (PSLauncherDofTileReach).
+    const int lTilesW = static_cast<int>((lWidth + DOF_TILE - 1) / DOF_TILE);
+    const int lTilesH = static_cast<int>((lHeight + DOF_TILE - 1) / DOF_TILE);
+    const int lTileReach = static_cast<int>(SDL_ceilf((SDL_max(DofU.Blur[0], 1.0f) + 2.0f) / DOF_TILE));
+    SDL_Rect ReachTiles;
+    ReachTiles.x = Gather.x / static_cast<int>(DOF_TILE);
+    ReachTiles.y = Gather.y / static_cast<int>(DOF_TILE);
+    ReachTiles.w = (Gather.x + Gather.w + static_cast<int>(DOF_TILE) - 1) / static_cast<int>(DOF_TILE) - ReachTiles.x;
+    ReachTiles.h = (Gather.y + Gather.h + static_cast<int>(DOF_TILE) - 1) / static_cast<int>(DOF_TILE) - ReachTiles.y;
+    SDL_Rect Tiles;
+    Tiles.x = SDL_max(ReachTiles.x - lTileReach, 0);
+    Tiles.y = SDL_max(ReachTiles.y - lTileReach, 0);
+    Tiles.w = SDL_min(ReachTiles.x + ReachTiles.w + lTileReach, lTilesW) - Tiles.x;
+    Tiles.h = SDL_min(ReachTiles.y + ReachTiles.h + lTileReach, lTilesH) - Tiles.y;
+
+    DrawDofPass(pCommands, s_Model.pDofTiles, s_Model.pDofTile, lTilesW, lTilesH,
+        s_Model.pSceneColor, s_Model.pDepthSample, 0, DofU, Tiles, false);
+    DrawDofPass(pCommands, s_Model.pDofReach, s_Model.pDofTileReach, lTilesW, lTilesH,
+        s_Model.pSceneColor, s_Model.pDepthSample, s_Model.pDofTiles, DofU, ReachTiles, false);
     DrawDofPass(pCommands, s_Model.pDofTemp, s_Model.pDofGather, lWidth, lHeight,
-        s_Model.pSceneColor, s_Model.pDepthSample, DofU);
+        s_Model.pSceneColor, s_Model.pDepthSample, s_Model.pDofReach, DofU, Gather, false);
     DrawDofPass(pCommands, pColorTarget, s_Model.pDofFinish, lWidth, lHeight,
-        s_Model.pDofTemp, 0, DofU);
+        s_Model.pDofTemp, 0, 0, DofU, Finish, true);
 }

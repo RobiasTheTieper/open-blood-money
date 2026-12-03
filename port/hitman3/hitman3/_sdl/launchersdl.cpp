@@ -112,6 +112,17 @@ struct SLauncher {
     // starts OPENBLOOD_LAUNCHER_MISSION when the chosen version can be played.
     const char *pszCapturePath;
     bool bCaptureModel;
+    // Benchmarks: OPENBLOOD_LAUNCHER_FRAMES=N closes the launcher after N frames
+    // (without playing or saving the settings), OPENBLOOD_PERF_LOG=N logs every N
+    // frames' time, the part spent waiting for the swapchain and the rest (the
+    // CPU's), and OPENBLOOD_LAUNCHER_UNCAPPED presents without vsync, so the
+    // wait is the GPU's.
+    int64 lFramesLeft;
+    uint32 lPerfEvery;
+    uint32 lPerfFrames;
+    Uint64 lPerfStartNs;
+    Uint64 lPerfWaitNs;
+    Uint64 lPerfWorstNs;
     int32 lCaptureFrames;
 };
 
@@ -3472,7 +3483,10 @@ static void RenderFrame()
     SDL_GPUTexture *pSwapchain = 0;
     uint32 lSwapW = 0;
     uint32 lSwapH = 0;
-    if (!SDL_WaitAndAcquireGPUSwapchainTexture(pCommands, s_Launcher.pWindow, &pSwapchain, &lSwapW, &lSwapH) || !pSwapchain) {
+    const Uint64 lWaitStart = SDL_GetTicksNS();
+    const bool bAcquired = SDL_WaitAndAcquireGPUSwapchainTexture(pCommands, s_Launcher.pWindow, &pSwapchain, &lSwapW, &lSwapH);
+    s_Launcher.lPerfWaitNs += SDL_GetTicksNS() - lWaitStart;
+    if (!bAcquired || !pSwapchain) {
         SDL_SubmitGPUCommandBuffer(pCommands);
         return;
     }
@@ -3799,7 +3813,23 @@ bool LauncherRun()
     const bool bScriptedPlay = pszPlay && CanPlay();
     if (bScriptedPlay)
         StartGame(bQuickPlay);
+    const char *pszFrames = SDL_getenv("OPENBLOOD_LAUNCHER_FRAMES");
+    s_Launcher.lFramesLeft = pszFrames ? SDL_strtoll(pszFrames, 0, 10) : -1;
+    const char *pszPerf = SDL_getenv("OPENBLOOD_PERF_LOG");
+    s_Launcher.lPerfEvery = pszPerf ? static_cast<uint32>(SDL_max(SDL_atoi(pszPerf), 1)) : 0;
+    if (SDL_getenv("OPENBLOOD_LAUNCHER_UNCAPPED") && s_Launcher.bCanDisableVSync) {
+        const SDL_GPUPresentMode Mode = SDL_WindowSupportsGPUPresentMode(s_Launcher.pDevice, s_Launcher.pWindow, SDL_GPU_PRESENTMODE_IMMEDIATE)
+            ? SDL_GPU_PRESENTMODE_IMMEDIATE
+            : SDL_GPU_PRESENTMODE_MAILBOX;
+        SDL_SetGPUSwapchainParameters(s_Launcher.pDevice, s_Launcher.pWindow, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, Mode);
+    }
+    s_Launcher.lPerfStartNs = SDL_GetTicksNS();
     while (s_Launcher.bRunning) {
+        if (s_Launcher.lFramesLeft >= 0 && s_Launcher.lFramesLeft-- == 0) {
+            s_Launcher.bRunning = false;
+            break;
+        }
+        const Uint64 lFrameStartNs = SDL_GetTicksNS();
         bool capturing = s_Launcher.lCaptureSlot != CAPTURE_NONE;
         // ImGui consumes Back for a popup or active editor during NewFrame.
         // Remember its owner before that happens so one press pops one level.
@@ -3815,8 +3845,23 @@ bool LauncherRun()
             continue;
         }
         RenderFrame();
+        if (s_Launcher.lPerfEvery) {
+            const Uint64 lNowNs = SDL_GetTicksNS();
+            s_Launcher.lPerfWorstNs = SDL_max(s_Launcher.lPerfWorstNs, lNowNs - lFrameStartNs);
+            if (++s_Launcher.lPerfFrames == s_Launcher.lPerfEvery) {
+                const double fFrames = static_cast<double>(s_Launcher.lPerfFrames);
+                const double fFrameMs = static_cast<double>(lNowNs - s_Launcher.lPerfStartNs) / 1e6 / fFrames;
+                const double fWaitMs = static_cast<double>(s_Launcher.lPerfWaitNs) / 1e6 / fFrames;
+                SDL_Log("launcher perf: %u frames, %.2f ms a frame (%.1f fps, worst %.2f), wait %.2f, cpu %.2f ms, screen %d", s_Launcher.lPerfFrames, fFrameMs,
+                    1000.0 / fFrameMs, static_cast<double>(s_Launcher.lPerfWorstNs) / 1e6, fWaitMs, fFrameMs - fWaitMs, static_cast<int>(s_Launcher.eScreen));
+                s_Launcher.lPerfFrames = 0;
+                s_Launcher.lPerfWaitNs = 0;
+                s_Launcher.lPerfWorstNs = 0;
+                s_Launcher.lPerfStartNs = lNowNs;
+            }
+        }
     }
-    if (!bScriptedPlay && !s_Launcher.pszCapturePath)
+    if (!bScriptedPlay && !s_Launcher.pszCapturePath && !pszFrames)
         SettingsSave();
     Close(s_Launcher.bPlay);
     return s_Launcher.bPlay;
