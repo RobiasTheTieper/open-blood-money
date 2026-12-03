@@ -10,7 +10,17 @@ class ZActionMapTree;
 // connected or the keyboard or mouse was used last (inputpromptsdl.cpp).
 bool InputKeyboardPrompts();
 int32 InputPadBindingSlot(int32 button);
+// LT held with the modern layout: the shoulder camera, armed or not.
 bool InputShoulderFocusHeld();
+// LT let go of a throw it was winding up, and no throw has been wound up since:
+// the throw is called off (ZHitmanActionThrowItem::Update, throwoverridesdl.cpp).
+bool InputModernThrowCancelled();
+// The shoulder camera's and its aim assist's factor for the look input, beside
+// the aim slowdown mod's (InputSetLookScale).
+void InputSetAimLookScale(float fScale);
+// The right stick (or the input script's) is tilted past the dead zone: it
+// breaks the aim assist's lock.
+bool InputLookStickMoved();
 // The text a prompt shows for an action or pad button ("[ENTER]") in keyboard
 // mode, or 0 to show the pad icon.
 const char *InputPromptKeyText(const char *pszAction);

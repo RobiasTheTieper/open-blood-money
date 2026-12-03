@@ -761,9 +761,14 @@ function obm.world.map_icons(options) end
 ---@return {text:string, x:number, y:number, z:number, current:boolean}[]
 function obm.world.map_labels() end
 
----Active window and drainpipe guide centres in world coordinates.
----@return {kind:string, x:number, y:number, z:number}[]
+---Active window and drainpipe guides in world coordinates: the centre, the face 47 climbs (four corners; a window's opening) and the pipe's or window's own models, empty where the level draws the window as part of a wall.
+---@return {kind:string, x:number, y:number, z:number, corners:{x:number, y:number, z:number}[], models:obm.Ref[]}[]
 function obm.world.traversal_guides() end
+
+---The objects with an action 47 could use within `max_dist` of him (doors, switches, elevator panels, bomb and item spots, items to pick up); people, 47 and carried items left out.
+---@param max_dist? number Default 1000.
+---@return {ref:obm.Ref, x:number, y:number, z:number, dist:number, pickup:boolean}[]
+function obm.world.interactables(max_dist) end
 
 ---@param ref obm.Ref
 ---@return obm.Actor?
@@ -966,6 +971,17 @@ function obm.player.give_default_weapons() end
 ---@return obm.Ref?
 function obm.player.aim_target() end
 
+---@class obm.WeaponState
+---@field magazine integer Rounds in the magazine.
+---@field capacity integer Rounds in a full magazine.
+---@field spare boolean 47 carries rounds for it, or ammunition is infinite.
+---@field reloading boolean He is reloading.
+---@field auto_reload boolean An empty magazine reloads by itself (false with Manual reload only).
+
+---The firearm in 47's right hand, or nil without one.
+---@return obm.WeaponState?
+function obm.player.weapon_state() end
+
 ---Objects in the current action and pickup lists, preferred action first.
 ---@return obm.Ref[]
 function obm.player.interaction_targets() end
@@ -1151,6 +1167,10 @@ obm.time = {}
 ---@param follow_pitch? boolean Default true.
 function obm.time.set_scale(scale, follow_pitch) end
 
+---Sets this mod's ceiling on the game time scale, clamped to 0.02..1: the game runs at the lower of it and the scales' product. The audio pitch does not follow it.
+---@param scale? number Default 1, which takes it back.
+function obm.time.set_scale_cap(scale) end
+
 ---The scale in effect, every mod's together.
 ---@return number
 function obm.time.get_scale() end
@@ -1283,6 +1303,13 @@ function obm.fx.highlight(ref, rgb, opts) end
 ---@param opts obm.HighlightStyle
 function obm.fx.set_highlight_style(opts) end
 
+---Highlights a character or object this frame as Reprisal does: `fill` blended over its visible parts inside a 2-pixel (at 1080 lines) `outline`. Up to 8 colour pairs a frame.
+---@param ref obm.Ref
+---@param fill number[] `{ r, g, b, a }`, 0..1.
+---@param outline number[] `{ r, g, b, a }`, 0..1.
+---@return boolean
+function obm.fx.highlight_overlay(ref, fill, outline) end
+
 ---Screen-space particles; any other kind stops them.
 ---@param kind obm.Weather|string
 ---@param intensity? number Default 1.0, clamped to 0..2.
@@ -1362,6 +1389,18 @@ function obm.audio.set_music_layer(name, wav_path, volume, fade) end
 
 ---Stops all mod voices and layers and resets the pitch.
 function obm.audio.stop_all() end
+
+---Scales the level's music and the music its emitters play (a club's, a radio's) until called again; music that starts later plays at full volume, so call it every frame while lowered.
+---@param music? number 0..1, default 1.
+---@param emitters? number 0..1, default `music`.
+---@return boolean
+function obm.audio.duck_music(music, emitters) end
+
+---Lowers the highs of the game's sounds to `gain` (1 is unchanged), as an OpenAL
+---low-pass filter's high-frequency gain, easing there over 0.05 s. It lasts until
+---called again.
+---@param gain number
+function obm.audio.set_high_gain(gain) end
 
 ---@class obm.models
 obm.models = {}
@@ -1579,6 +1618,14 @@ function obm.input.set_look_scale(scale) end
 
 ---@class obm.hud
 obm.hud = {}
+
+---The game's suspicion bar, 0 to 100, as its health and suspicion display fills it.
+---@return number
+function obm.hud.suspicion_meter() end
+
+---Whether the game shows its crosshair.
+---@return boolean
+function obm.hud.crosshair_shown() end
 
 ---The game picture's size in HUD pixels.
 ---@return obm.HudSize

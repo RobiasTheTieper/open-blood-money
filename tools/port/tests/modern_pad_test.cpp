@@ -135,6 +135,130 @@ static void TestAimAndFire() {
     CHECK(P.TakeRequests() == 0);
 }
 
+// The game's side of a throw, one frame: L3 held 0.7 s starts the wind-up
+// (ZHM3InputControl::UpdateBaseActions with a controller); letting go throws,
+// unless the layout called it off.
+struct SThrowGame {
+    uint64 lDownMs;
+    bool bDown;
+    bool bThrown;
+    bool bCancelled;
+    SThrowGame() : lDownMs(0), bDown(false), bThrown(false), bCancelled(false) {}
+    void Frame(SPad &P) {
+        P.Frame();
+        const bool bThrowButton = P.Out.abPad[PAD_LEFTSTICK];
+        if (bThrowButton && !bDown)
+            lDownMs = P.lNowMs;
+        if (bThrowButton && P.lNowMs - lDownMs >= 700)
+            P.Context.bThrowing = true;
+        if (!bThrowButton && P.Context.bThrowing) {
+            P.Context.bThrowing = false;
+            if (!P.Out.bThrowCancel && !bCancelled) {
+                bThrown = true;
+                P.Context.bThrowable = false;
+            }
+        }
+        if (P.Out.bThrowCancel)
+            bCancelled = true;
+        if (bThrowButton && !bDown && !P.Out.bThrowCancel)
+            bCancelled = false;
+        bDown = bThrowButton;
+    }
+};
+
+// Something throwable in hand: LT winds up (L3 held, ThrowItem) and RT
+// throws; LT let go first calls it off; RT alone winds up and throws on release.
+// L3 never goes up before THROW_MIN_MS, a throw waits
+// for the game's wind-up, and RT never fires.
+static void TestThrow() {
+    SPad P;
+    P.Context.bThrowable = true;
+    // LT held, then RT: wind up, then throw once wound up.
+    SThrowGame G;
+    P.Press(PAD_LEFT2);
+    for (int32 i = 0; i < 40; i++) {
+        G.Frame(P);
+        CHECK(P.Out.abPad[PAD_LEFTSTICK] && P.Out.bFocus && !P.Out.bThrowCancel);
+    }
+    CHECK(P.Context.bThrowing);
+    P.Press(PAD_RIGHT2);
+    G.Frame(P);
+    CHECK(!P.Out.abPad[PAD_LEFTSTICK] && !P.Out.abPad[PAD_RIGHT1]);
+    CHECK(G.bThrown);
+    P.Let(PAD_RIGHT2);
+    P.Let(PAD_LEFT2);
+    for (int32 i = 0; i < 10; i++) {
+        G.Frame(P);
+        CHECK(!P.Out.abPad[PAD_LEFTSTICK] && !P.Out.bThrowCancel && !P.Out.abPad[PAD_RIGHT1]);
+    }
+    // LT let go first, wound up or not: the throw is called off.
+    for (int32 lHold = 3; lHold <= 40; lHold += 37) {
+        SPad Q;
+        SThrowGame H;
+        Q.Context.bThrowable = true;
+        const uint64 lStart = Q.lNowMs + FRAME_MS;
+        Q.Press(PAD_LEFT2);
+        for (int32 i = 0; i < lHold; i++)
+            H.Frame(Q);
+        Q.Let(PAD_LEFT2);
+        H.Frame(Q);
+        CHECK(Q.Out.bThrowCancel);
+        while (Q.Out.abPad[PAD_LEFTSTICK])
+            H.Frame(Q);
+        CHECK(Q.lNowMs - lStart >= SModernPadSDL::THROW_MIN_MS);
+        CHECK(!H.bThrown && Q.Context.bThrowable);
+    }
+    // RT tapped alone: L3 held until the game winds up, then thrown.
+    {
+        SPad Q;
+        SThrowGame H;
+        Q.Context.bThrowable = true;
+        Q.Press(PAD_RIGHT2);
+        H.Frame(Q);
+        Q.Let(PAD_RIGHT2);
+        int32 lFrames = 0;
+        while (!H.bThrown && lFrames < 100) {
+            H.Frame(Q);
+            CHECK(!Q.Out.abPad[PAD_RIGHT1] && !Q.Out.bThrowCancel && !Q.Out.bFocus);
+            lFrames++;
+        }
+        CHECK(H.bThrown);
+        CHECK(lFrames * FRAME_MS >= 700 + SModernPadSDL::THROW_CHARGE_MS - FRAME_MS * 2);
+    }
+    // The game never winding up: L3 lets go after THROW_WAIT_MS.
+    {
+        SPad Q;
+        Q.Context.bThrowable = true;
+        Q.Press(PAD_RIGHT2);
+        Q.Frame();
+        Q.Let(PAD_RIGHT2);
+        int32 lFrames = 0;
+        while (Q.Frame().abPad[PAD_LEFTSTICK] && lFrames < 200)
+            lFrames++;
+        CHECK(lFrames * FRAME_MS <= SModernPadSDL::THROW_WAIT_MS + FRAME_MS);
+    }
+    // A menu opening during a wind-up calls it off.
+    P.Context.bThrowable = true;
+    P.Press(PAD_LEFT2);
+    P.Frames(15);
+    P.Context.bGameplay = false;
+    CHECK(P.Frame().bThrowCancel);
+    P.Let(PAD_LEFT2);
+    P.Context.bGameplay = true;
+    P.Frames(10);
+    CHECK(!P.Out.abPad[PAD_LEFTSTICK]);
+    // Without anything throwable RT fires and LT only frames.
+    P.Context.bThrowable = false;
+    P.Press(PAD_LEFT2);
+    P.Press(PAD_RIGHT2);
+    P.Frame();
+    CHECK(P.Out.abPad[PAD_RIGHT1] && !P.Out.abPad[PAD_LEFTSTICK] && P.Out.bFocus);
+    P.Let(PAD_LEFT2);
+    P.Let(PAD_RIGHT2);
+    CHECK(Quiet(P.Frame()));
+    CHECK(P.TakeRequests() == 0);
+}
+
 // A scoped weapon: LT looks through the scope and letting go leaves it.
 static void TestScope() {
     SPad P;
@@ -799,6 +923,7 @@ int main(int argc, char **argv) {
     (void)argv;
     TestPlainInMenus();
     TestAimAndFire();
+    TestThrow();
     TestScope();
     TestSprint();
     TestView();

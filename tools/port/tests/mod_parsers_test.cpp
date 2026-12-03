@@ -840,7 +840,10 @@ static void TestBuiltins() {
     // Choice-toggled built-in mod (index 0 = off, index > 0 = active).
     WriteScratchText("builtin/d_hud/mod.json",
         "{\"id\":\"obmtest.hud\",\"name\":\"HUD Style\",\"toggle\":\"style\","
-        "\"settings\":[{\"key\":\"style\",\"type\":\"choice\",\"choices\":[\"Original\",\"Reprisal\",\"World of Assassination\"],\"default\":\"Original\",\"tab\":\"gameplay\"},"
+        "\"settings\":[{\"key\":\"style\",\"type\":\"choice\",\"choices\":[\"Original\",\"Reprisal\",\"World of Assassination\"],\"default\":\"Original\",\"tab\":\"gameplay\","
+        "\"presets\":{\"Original\":{\"obmtest.pair\":{\"one\":false}},"
+        "\"Reprisal\":{\"obmtest.pair\":{\"one\":true,\"extra\":true},\"obmtest.bmode\":{\"preset\":\"B\",\"only_b\":5},"
+        "\"obmtest.user\":{\"x\":true}}}},"
         "{\"key\":\"woa_opt\",\"type\":\"bool\",\"default\":true,\"tab\":\"gameplay\",\"requires\":\"style=World of Assassination\"}]}");
     WriteManifest("a_user", "{\"id\":\"obmtest.user\",\"name\":\"User\","
                             "\"bindings\":[{\"id\":\"fire\",\"key\":\"F8\",\"key2\":\"G\"}]}");
@@ -919,6 +922,21 @@ static void TestBuiltins() {
     CHECK(ModManagerIsModActive(pHud) && ModManagerSettingVisible(lHud, 1) && ModManagerSettingEnabled(lHud, 1));
     CHECK(ModManagerSettingSetChoice(lHud, 0, 0));
     CHECK(!ModManagerIsModActive(pHud) && !ModManagerSettingVisible(lHud, 1));
+
+    // A choice's "presets" set other built-in mods' settings once, when it is
+    // picked; the player's later changes stand, and user mods are left alone.
+    const int32 lOne = SettingIndex(lPair, "one");
+    const int32 lExtra = SettingIndex(lPair, "extra");
+    CHECK(ModManagerSettingSetChoice(lHud, 0, 1));
+    CHECK(ModManagerSettingGet(lPair, lOne)->bValueBool && ModManagerSettingGet(lPair, lExtra)->bValueBool);
+    CHECK(ModManagerSettingGet(lMode, 0)->lValueChoice == 1 && ModManagerSettingGet(lMode, 1)->dValueNum == 5.0);
+    CHECK(ModManagerSettingSetBool(lPair, lOne, false));
+    CHECK(ModManagerSettingSetChoice(lHud, 0, 1));
+    CHECK(!ModManagerSettingGet(lPair, lOne)->bValueBool);
+    CHECK(ModManagerSettingSetBool(lPair, lOne, true));
+    CHECK(ModManagerSettingSetChoice(lHud, 0, 0));
+    CHECK(!ModManagerSettingGet(lPair, lOne)->bValueBool && ModManagerSettingGet(lPair, lExtra)->bValueBool);
+    CHECK(ModManagerSettingSetChoice(lMode, 0, 0));
 
     // A built-in mod cannot be toggled, moved or disabled like a user mod.
     CHECK(!ModManagerToggle(lFeature));

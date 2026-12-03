@@ -4,13 +4,13 @@
   "name": "Instinct",
   "version": "1.0.0",
   "author": "Open Blood Money",
-  "description": "Hitman: Blood Money - Reprisal's Instinct mode: time slows a little, the picture turns grey, targets turn red, guards are outlined in white and usable objects are tinted gold.",
+  "description": "Hitman: Blood Money - Reprisal's Instinct mode: time slows, the picture turns grey, the music quietens, and nearby targets, guards and usable objects are highlighted in their own colours.",
   "category": "gameplay",
   "toggle": "enabled",
   "settings": [
     {
       "key": "enabled", "label": "INSTINCT", "type": "bool", "default": false,
-      "help": "Hold Left Alt or the touchpad (Buttons tab) to slow time a little, turn the picture grey, show targets in red, outline guards and tint objects, windows and drainpipes 47 can use.",
+      "help": "Hold Left Alt or the touchpad (Buttons tab), or tap the touch button, to slow time, turn the picture grey and highlight the targets, guards and objects, windows and drainpipes 47 can use near him.",
       "tab": "gameplay"
     }
   ],

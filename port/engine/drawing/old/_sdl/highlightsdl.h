@@ -5,11 +5,14 @@
 
 class ZBaseGeom;
 
-// Instinct mode's character highlights (hitman3/gui/_sdl/reprisalsdl.cpp
-// chooses them; shaders/highlight.hlsl draws them).
+// Instinct mode's and the interaction hints' highlights of characters and
+// objects (the mods choose them through obm.fx; shaders/highlight.hlsl draws
+// them).
 
 enum {
-    HIGHLIGHT_MAX = 64
+    HIGHLIGHT_MAX = 128,
+    // Distinct fill and outline pairs of HighlightAddOverlay in one frame.
+    HIGHLIGHT_PALETTE_MAX = 8
 };
 
 // The characters to highlight this frame: cleared by HighlightClear, set
@@ -20,6 +23,11 @@ enum {
 // target).
 void HighlightClear();
 void HighlightAdd(const ZBaseGeom *pGeom, uint32 lColor, bool bThroughWalls, bool bOutlineOnly, bool bFill = false);
+// Reprisal's highlight: the visible parts covered by pFill (RGBA, 0 to 1,
+// blended over the picture) inside an outline in pOutline, two pixels wide
+// at 1080p. Nothing shows through walls. False when the frame already holds
+// HIGHLIGHT_PALETTE_MAX other colour pairs or HIGHLIGHT_MAX highlights.
+bool HighlightAddOverlay(const ZBaseGeom *pGeom, const float *pFill, const float *pOutline);
 // 0 to 1, a slow pulse of the outline.
 void HighlightSetPulse(float fPulse);
 // The character whose nearest surfaces hide the highlights behind him (47).

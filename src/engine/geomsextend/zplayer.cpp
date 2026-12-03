@@ -1,3 +1,4 @@
+#include "openblood/replaceable.h"
 #include "engine/geomsextend/zmovement.h"
 #include "engine/geomsextend/zlnkwhandsactions.h"
 #include "engine/shared/vehicles/zvehicle.h"
@@ -1043,7 +1044,7 @@ bool CheckPointInsideBox(const float *vPoint, const float *m0, const float *p0, 
 }
 
 // 0x001cff68: ZPlayer::GetNearestEnemy (876 bytes)
-REF ZPlayer::GetNearestEnemy(const float *v0, const float *s0) {
+OBM_FN REF ZPlayer::GetNearestEnemy(const float *v0, const float *s0) {
     REF rNearest = 0;
     V1 fNearestDistance = 1e38f;
     M33 m0;

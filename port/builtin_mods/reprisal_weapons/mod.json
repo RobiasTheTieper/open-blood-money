@@ -5,12 +5,13 @@
   "version": "1.0.0",
   "author": "Open Blood Money",
   "category": "gameplay",
-  "description": "Choose reload, empty weapon, fibre-wire and last stand behaviour.",
+  "description": "Choose reload, empty weapon, fibre-wire, last stand and handling behaviour.",
   "toggle": [
     "manual_reload",
     "hot_swap",
     "simple_wire",
-    "last_stand"
+    "last_stand",
+    "handling"
   ],
   "settings": [
     {
@@ -26,7 +27,7 @@
       "label": "OUT-OF-AMMO HOT-SWAP",
       "type": "bool",
       "default": false,
-      "help": "Open the inventory after firing the last available round.",
+      "help": "Open the inventory 0.8 s after firing the last available round, as Reprisal does.",
       "tab": "gameplay"
     },
     {
@@ -34,7 +35,7 @@
       "label": "SIMPLIFIED STRANGLE",
       "type": "bool",
       "default": false,
-      "help": "Tap fire with the fibre wire to strangle a target you are behind at once, with auto-crouch on. Off, hold fire to tighten the wire as in the original.",
+      "help": "As in Reprisal: the fibre wire takes a target you are behind from further away and more angles, following the camera, with auto-crouch on. Hold fire to tighten as usual.",
       "tab": "gameplay"
     },
     {
@@ -42,7 +43,15 @@
       "label": "SCALED LAST STAND",
       "type": "bool",
       "default": false,
-      "help": "The last stand revives 47 after one head shot on Rookie, two on Normal and three on Expert and Pro, as in Reprisal.",
+      "help": "As in Reprisal, the last stand revives 47 after one head shot on Rookie and Normal, two on Expert and three on Pro, lasts longer on Rookie, and leaves him unhurt for 5 s after.",
+      "tab": "gameplay"
+    },
+    {
+      "key": "handling",
+      "label": "REPRISAL HANDLING",
+      "type": "bool",
+      "default": false,
+      "help": "As in Reprisal: 47 crouch-walks faster, picks up items from further away and can push or grab people from wider around him.",
       "tab": "gameplay"
     }
   ]

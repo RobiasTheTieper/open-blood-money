@@ -4,7 +4,8 @@
 // 0.5) when they are close enough to be seen through it. Two full-screen
 // passes then tint the filled characters' visible parts (PSTint), show the
 // hidden parts as a silhouette and draw a glowing outline around both
-// (PSApply).
+// (PSApply). Overlay highlights (Reprisal's Instinct and interaction
+// highlights) take their fill and outline colours from a palette instead.
 
 struct MeshInput
 {
@@ -46,6 +47,10 @@ cbuffer HighlightUniforms
     // Apply and tint: x how far the scene darkens, y the vignette, z the pulse
     // (0 to 1), w how strongly filled characters show (0 to 1).
     float4 Params;
+    // Apply: x the overlay outline's width in pixels.
+    float4 Overlay;
+    // Apply: the overlay highlights' colours, fill then outline per entry.
+    float4 Palette[16];
 };
 
 MeshOutput VSMesh(MeshInput Input)
@@ -67,7 +72,8 @@ float4 PSMask(MeshOutput Input) : SV_Target0
         return float4(0.0, 0.0, 0.0, 0.0);
     }
     // Color.a: 1 for a highlighted character, 0.875 for a bystander who gets
-    // only a thin outline, 0.6875 for one filled with the colour.
+    // only a thin outline, 0.6875 for one filled with the colour, 0.375 for
+    // an overlay (its red names the palette entry).
     if (Visible)
         return float4(Color.rgb, Color.a);
     if (Params.x < 0.5)
@@ -108,6 +114,23 @@ float4 PSApply(FullOutput Input) : SV_Target0
 {
     int2 Pixel = int2(Input.Position.xy);
     float4 Centre = Source.Load(int3(Pixel, 0));
+    // An overlay, as Reprisal draws its highlights: the fill blended over the
+    // visible parts, and the outline over the shape's edge, Overlay.x pixels
+    // wide. The rest of the picture is not darkened under it.
+    if (Centre.a > 0.3 && Centre.a < 0.45) {
+        int Entry = clamp(int(Centre.r * 7.0 + 0.5), 0, 7);
+        int Width = int(Overlay.x);
+        bool OverlayEdge = false;
+        [loop] for (int oy = -Width; oy <= Width && !OverlayEdge; oy++) {
+            [loop] for (int ox = -Width; ox <= Width && !OverlayEdge; ox++) {
+                int2 Neighbour = Pixel + int2(ox, oy);
+                if (Source.Load(int3(Neighbour, 0)).a <= 0.0 && !Inside(Neighbour))
+                    OverlayEdge = true;
+            }
+        }
+        float4 Colour = OverlayEdge ? Palette[Entry * 2 + 1] : Palette[Entry * 2];
+        return float4(Colour.rgb * Colour.a, Colour.a);
+    }
     float Pulse = Params.z;
     float2 FromCentre = (Input.UV - 0.5) * float2(1.6, 1.0);
     float Dim = saturate(Params.x + Params.y * smoothstep(0.25, 0.85, length(FromCentre)));

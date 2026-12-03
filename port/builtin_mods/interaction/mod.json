@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "author": "Open Blood Money",
   "category": "gameplay",
-  "description": "Outline objects in reach and mark the current interaction.",
+  "description": "Highlight the object the current action or pickup prompt is for, or mark it with a ring.",
   "toggle": [
     "outline",
     "reticle"
@@ -16,7 +16,7 @@
       "label": "HIGHLIGHT INTERACTABLES",
       "type": "bool",
       "default": false,
-      "help": "Outline nearby objects listed in the action and pickup menus.",
+      "help": "Highlight the object the action or pickup prompt is for in white, as Reprisal does.",
       "tab": "gameplay"
     },
     {

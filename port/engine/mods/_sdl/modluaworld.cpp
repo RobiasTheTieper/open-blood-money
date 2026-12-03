@@ -5,6 +5,8 @@
 #include "engine/enginedata/listuser.h"
 #include "engine/geomsbase/zlist.h"
 #include "hitman3/background/hitmanguide.h"
+#include "engine/eventsbase/action.h"
+#include "engine/enginedata/eventbuffer.h"
 
 // --- Actor / Item helpers ---
 
@@ -781,30 +783,243 @@ enum {
     MOD_LUA_MAX_MAP_ICONS = 256
 };
 
+enum {
+    GUIDE_MAX = 256,
+    GUIDE_MAX_MESHES = 8
+};
+
+// A window or drainpipe guide, the face 47 climbs (four corners in root
+// space) and the level's models of it, found by name where they lie: a
+// drainpipe's pipe, a window's frame and glass. Most levels draw windows as
+// part of their walls, with no model of their own.
+struct SGuideModelsSDL {
+    REF guide;
+    float aCorners[4][3];
+    uint32 lNrMeshes;
+    REF aMeshes[GUIDE_MAX_MESHES];
+};
+
+static struct {
+    const ZBaseGeom *pRoot;
+    const ZLIST *pList;
+    uint32 lNrGuides;
+    SGuideModelsSDL aGuides[GUIDE_MAX];
+} s_GuideModels;
+
+// How far a model's centre may stand off the guide's bounds (a pipe's
+// thickness), and how much bigger than the guide it may be.
+static const float GUIDE_MODEL_MARGIN = 40.0f;
+static const float GUIDE_MODEL_RADIUS_SCALE = 1.5f;
+static const float GUIDE_MODEL_RADIUS_EXTRA = 150.0f;
+
+static ZLIST *GuideList()
+{
+    if (!g_pEngineData || !g_pEngineData->m_pRoot)
+        return 0;
+    ZLIST *list = static_cast<ZLIST *>(g_pEngineData->m_pRoot->FindGeom("MovementGuideList", 0));
+    return list && list->m_pZList ? list : 0;
+}
+
+static bool IsClimbGuide(ZGEOM *geom)
+{
+    if (!geom || !IsGeomType<ZHM3HitmanMovementGuide>(geom) || !geom->m_pBaseGeom)
+        return false;
+    const ZHM3HitmanMovementGuide *guide = static_cast<ZHM3HitmanMovementGuide *>(geom);
+    return guide->m_eGuideType == guide->eWindow || guide->m_eGuideType == guide->eDrainPipe;
+}
+
+// The guide's local box: its four vertices, or for a guide made from a model
+// (windows) its bounds.
+static void GuideLocalBox(const ZHM3HitmanMovementGuide *guide, float *vMin, float *vMax)
+{
+    const ZBaseGeom *pBase = guide->m_pBaseGeom;
+    for (uint32 c = 0; c != 3; c++) {
+        vMin[c] = vMax[c] = guide->m_Vertices[c];
+        for (uint32 i = 1; i != 4; i++) {
+            vMin[c] = SDL_min(vMin[c], guide->m_Vertices[i * 3 + c]);
+            vMax[c] = SDL_max(vMax[c], guide->m_Vertices[i * 3 + c]);
+        }
+    }
+    if (vMax[0] - vMin[0] + vMax[1] - vMin[1] + vMax[2] - vMin[2] > 1.0f)
+        return;
+    for (uint32 c = 0; c != 3; c++) {
+        vMin[c] = pBase->m_vCen[c] - pBase->m_vSize[c];
+        vMax[c] = pBase->m_vCen[c] + pBase->m_vSize[c];
+    }
+}
+
+// The box a guide's models stand in, in root space, with its half diagonal,
+// and the face 47 climbs: the upright plane through the middle of the box,
+// across its thinner horizontal side. A drainpipe's box is the guide's; a
+// window guide's is the wall below the sill, so a window's is the opening of
+// the same size above it.
+static float GuideRootBounds(const ZHM3HitmanMovementGuide *guide, float *vMin, float *vMax, float (*pCorners)[3])
+{
+    const ZBaseGeom *pBase = guide->m_pBaseGeom;
+    float vLocalMin[3];
+    float vLocalMax[3];
+    GuideLocalBox(guide, vLocalMin, vLocalMax);
+    // The local axis nearest the root's up.
+    float vOrigin[3];
+    SDL_memcpy(vOrigin, vLocalMin, sizeof(vOrigin));
+    pBase->GetRootPoint(vOrigin);
+    float afLength[3];
+    uint32 lUp = 1;
+    float fBestUp = -1.0f;
+    for (uint32 c = 0; c != 3; c++) {
+        float v[3];
+        SDL_memcpy(v, vLocalMin, sizeof(v));
+        v[c] += 1.0f;
+        pBase->GetRootPoint(v);
+        const float dx = v[0] - vOrigin[0];
+        const float dy = v[1] - vOrigin[1];
+        const float dz = v[2] - vOrigin[2];
+        afLength[c] = (vLocalMax[c] - vLocalMin[c]) * SDL_sqrtf(dx * dx + dy * dy + dz * dz);
+        const float fUp = SDL_fabsf(dy) / SDL_max(SDL_sqrtf(dx * dx + dy * dy + dz * dz), 1e-6f);
+        if (fUp > fBestUp) {
+            fBestUp = fUp;
+            lUp = c;
+        }
+    }
+    if (guide->m_eGuideType == guide->eWindow) {
+        const float fHeight = vLocalMax[lUp] - vLocalMin[lUp];
+        vLocalMin[lUp] = vLocalMax[lUp];
+        vLocalMax[lUp] += fHeight;
+    }
+    for (uint32 i = 0; i != 8; i++) {
+        float v[3];
+        for (uint32 c = 0; c != 3; c++)
+            v[c] = (i >> c) & 1 ? vLocalMax[c] : vLocalMin[c];
+        pBase->GetRootPoint(v);
+        for (uint32 c = 0; c != 3; c++) {
+            vMin[c] = i ? SDL_min(vMin[c], v[c]) : v[c];
+            vMax[c] = i ? SDL_max(vMax[c], v[c]) : v[c];
+        }
+    }
+    const uint32 a = (lUp + 1) % 3;
+    const uint32 b = (lUp + 2) % 3;
+    const uint32 lThin = afLength[a] <= afLength[b] ? a : b;
+    const uint32 lAcross = lThin == a ? b : a;
+    for (uint32 i = 0; i != 4; i++) {
+        float *v = pCorners[i];
+        v[lThin] = 0.5f * (vLocalMin[lThin] + vLocalMax[lThin]);
+        v[lAcross] = (i == 1 || i == 2) ? vLocalMax[lAcross] : vLocalMin[lAcross];
+        v[lUp] = i >= 2 ? vLocalMax[lUp] : vLocalMin[lUp];
+        pBase->GetRootPoint(v);
+    }
+    const float dx = vMax[0] - vMin[0];
+    const float dy = vMax[1] - vMin[1];
+    const float dz = vMax[2] - vMin[2];
+    return 0.5f * SDL_sqrtf(dx * dx + dy * dy + dz * dz);
+}
+
+// Which guides a level model may belong to, by its name: a pipe's to
+// drainpipes; a window's, its frame's or its glass to windows (not the wall
+// pieces with a window in them, nor lights or chimes). -1 for neither.
+static int32 GuideModelKind(const char *pszName)
+{
+    if (SDL_strcasestr(pszName, "pipe"))
+        return ZHM3HitmanMovementGuide::eDrainPipe;
+    if (!SDL_strcasestr(pszName, "win") || SDL_strcasestr(pszName, "wind") || SDL_strcasestr(pszName, "wall") ||
+        SDL_strcasestr(pszName, "spot") || SDL_strcasestr(pszName, "omni") || SDL_strcasestr(pszName, "light"))
+        return -1;
+    return ZHM3HitmanMovementGuide::eWindow;
+}
+
+static void FindGuideModels(ZLIST *list)
+{
+    const bool bTrace = SDL_getenv("OPENBLOOD_TRACE_GUIDE_MODELS") != 0;
+    s_GuideModels.pRoot = g_pEngineData->m_pRoot->m_pBaseGeom;
+    s_GuideModels.pList = list;
+    s_GuideModels.lNrGuides = 0;
+    float aMin[GUIDE_MAX][3];
+    float aMax[GUIDE_MAX][3];
+    float aRadius[GUIDE_MAX];
+    RefRun run;
+    list->m_pZList->RunInitNxtRef(&run);
+    for (REF ref = list->m_pZList->RunNxtRef(&run); run._RunPtr && s_GuideModels.lNrGuides < GUIDE_MAX;
+        ref = list->m_pZList->RunNxtRef(&run)) {
+        ZGEOM *geom = ZGEOM::RefToPtr(ref);
+        if (!IsClimbGuide(geom))
+            continue;
+        const uint32 g = s_GuideModels.lNrGuides++;
+        SDL_zero(s_GuideModels.aGuides[g]);
+        s_GuideModels.aGuides[g].guide = ref;
+        aRadius[g] = GuideRootBounds(static_cast<ZHM3HitmanMovementGuide *>(geom), aMin[g], aMax[g], s_GuideModels.aGuides[g].aCorners);
+    }
+    for (const ZBaseGeom *pBase = g_pEngineData->m_pRoot->m_pBaseGeom; pBase; g_pEngineData->m_pRoot->RecurGetNext(&pBase)) {
+        if (!pBase->GetPrimHandle() || !pBase->m_pExtraGeom || !pBase->m_Name)
+            continue;
+        const int32 lKind = GuideModelKind(pBase->m_Name);
+        if (lKind < 0)
+            continue;
+        ZGEOM *pGeom = pBase->m_pExtraGeom;
+        if (IsGeomType<ZActor>(pGeom) || IsGeomType<ZItem>(pGeom) || IsGeomType<ZHM3HitmanMovementGuide>(pGeom))
+            continue;
+        float vCen[3];
+        SDL_memcpy(vCen, pBase->m_vCen, sizeof(vCen));
+        pBase->GetRootPoint(vCen);
+        for (uint32 g = 0; g != s_GuideModels.lNrGuides; g++) {
+            SGuideModelsSDL *pModels = &s_GuideModels.aGuides[g];
+            const ZHM3HitmanMovementGuide *guide = static_cast<ZHM3HitmanMovementGuide *>(ZGEOM::RefToPtr(pModels->guide));
+            bool bOn = guide->m_eGuideType == lKind && pModels->lNrMeshes < GUIDE_MAX_MESHES &&
+                pBase->m_fRadius <= aRadius[g] * GUIDE_MODEL_RADIUS_SCALE + GUIDE_MODEL_RADIUS_EXTRA;
+            for (uint32 c = 0; c != 3 && bOn; c++)
+                bOn = vCen[c] >= aMin[g][c] - GUIDE_MODEL_MARGIN && vCen[c] <= aMax[g][c] + GUIDE_MODEL_MARGIN;
+            if (!bOn)
+                continue;
+            pModels->aMeshes[pModels->lNrMeshes++] = pGeom->GetRef();
+            if (bTrace)
+                SDL_Log("guide models: %s %u model %s", lKind == guide->eWindow ? "window" : "drainpipe", g, pBase->m_Name);
+        }
+    }
+    if (bTrace)
+        for (uint32 g = 0; g != s_GuideModels.lNrGuides; g++)
+            SDL_Log("guide models: guide %u at %.0f %.0f %.0f size %.0f %.0f %.0f: %u models", g, 0.5f * (aMin[g][0] + aMax[g][0]),
+                0.5f * (aMin[g][1] + aMax[g][1]), 0.5f * (aMin[g][2] + aMax[g][2]), aMax[g][0] - aMin[g][0], aMax[g][1] - aMin[g][1],
+                aMax[g][2] - aMin[g][2], s_GuideModels.aGuides[g].lNrMeshes);
+}
+
+static void UpdateGuideModels(ZLIST *list)
+{
+    if (s_GuideModels.pRoot != g_pEngineData->m_pRoot->m_pBaseGeom || s_GuideModels.pList != list ||
+        (s_GuideModels.lNrGuides && !IsClimbGuide(ZGEOM::RefToPtr(s_GuideModels.aGuides[0].guide))))
+        FindGuideModels(list);
+}
+
+static const SGuideModelsSDL *GuideModels(REF guide)
+{
+    for (uint32 g = 0; g != s_GuideModels.lNrGuides; g++)
+        if (s_GuideModels.aGuides[g].guide == guide)
+            return &s_GuideModels.aGuides[g];
+    return 0;
+}
+
 // Windows and drainpipes are represented by invisible movement guides. Use the
-// registered guides and their world-space bounds even when there is no draw mesh.
+// registered guides and their world-space bounds even when there is no draw
+// mesh; `corners` is the face 47 climbs, `models` the drainpipe's own meshes,
+// for highlights.
 static int LuaWorldTraversalGuides(lua_State *L)
 {
     lua_newtable(L);
-    if (!HM3Game() || !HM3Game()->GetHitman() || !g_pEngineData || !g_pEngineData->m_pRoot)
+    if (!HM3Game() || !HM3Game()->GetHitman())
         return 1;
-    ZLIST *list = static_cast<ZLIST *>(g_pEngineData->m_pRoot->FindGeom("MovementGuideList", 0));
-    if (!list || !list->m_pZList)
+    ZLIST *list = GuideList();
+    if (!list)
         return 1;
+    UpdateGuideModels(list);
     RefRun run;
     list->m_pZList->RunInitNxtRef(&run);
     int count = 0;
     for (REF ref = list->m_pZList->RunNxtRef(&run); run._RunPtr; ref = list->m_pZList->RunNxtRef(&run)) {
         ZGEOM *geom = ZGEOM::RefToPtr(ref);
-        if (!geom || !IsGeomType<ZHM3HitmanMovementGuide>(geom) || !geom->m_pBaseGeom || !geom->m_pBaseGeom->IsActive())
+        if (!IsClimbGuide(geom) || !geom->m_pBaseGeom->IsActive())
             continue;
         ZHM3HitmanMovementGuide *guide = static_cast<ZHM3HitmanMovementGuide *>(geom);
-        if (guide->m_eGuideType != guide->eWindow && guide->m_eGuideType != guide->eDrainPipe)
-            continue;
         V3 pos;
         SDL_memcpy(pos, guide->m_pBaseGeom->m_vCen, sizeof(pos));
         guide->GetRootPoint(pos);
-        lua_createtable(L, 0, 4);
+        lua_createtable(L, 0, 5);
         lua_pushstring(L, guide->m_eGuideType == guide->eWindow ? "window" : "drainpipe");
         lua_setfield(L, -2, "kind");
         lua_pushnumber(L, pos[0]);
@@ -813,6 +1028,94 @@ static int LuaWorldTraversalGuides(lua_State *L)
         lua_setfield(L, -2, "y");
         lua_pushnumber(L, pos[2]);
         lua_setfield(L, -2, "z");
+        const SGuideModelsSDL *pModels = GuideModels(ref);
+        const uint32 lNrModels = pModels ? pModels->lNrMeshes : 0;
+        lua_createtable(L, static_cast<int>(lNrModels), 0);
+        for (uint32 i = 0; i != lNrModels; i++) {
+            lua_pushinteger(L, static_cast<lua_Integer>(pModels->aMeshes[i]));
+            lua_rawseti(L, -2, static_cast<lua_Integer>(i + 1));
+        }
+        lua_setfield(L, -2, "models");
+        lua_createtable(L, pModels ? 4 : 0, 0);
+        for (uint32 i = 0; pModels && i != 4; i++) {
+            lua_createtable(L, 0, 3);
+            lua_pushnumber(L, pModels->aCorners[i][0]);
+            lua_setfield(L, -2, "x");
+            lua_pushnumber(L, pModels->aCorners[i][1]);
+            lua_setfield(L, -2, "y");
+            lua_pushnumber(L, pModels->aCorners[i][2]);
+            lua_setfield(L, -2, "z");
+            lua_rawseti(L, -2, static_cast<lua_Integer>(i + 1));
+        }
+        lua_setfield(L, -2, "corners");
+        lua_rawseti(L, -2, ++count);
+    }
+    return 1;
+}
+
+OBM_PRIVATE_MEMBER(LuaActionControllerList, ZActionController, ZDistCheck, m_DistCheck);
+OBM_PRIVATE_MEMBER(LuaActionArray, ZAction, ActionArray, m_ActionArray);
+
+// obm.world.interactables([max_dist=1000]): the objects with an action 47
+// could use, wherever he stands, within max_dist of him: doors, switches,
+// elevator panels, the places to put a bomb or an item, items to pick up.
+// People, 47 and the items someone carries are left out. An array of
+// { ref, x, y, z, dist, pickup }, the position the object's centre.
+static int LuaWorldInteractables(lua_State *L)
+{
+    const float fMaxDist = static_cast<float>(luaL_optnumber(L, 1, 1000.0));
+    lua_newtable(L);
+    ZHitman3 *pHitman = HM3Game() ? HM3Game()->GetHitman() : 0;
+    ZActionController *pController = pHitman && g_pEngineData ? ZActionController::GetCurrentController(false) : 0;
+    if (!pController)
+        return 1;
+    float vHitman[3] = { 0.0f, 0.0f, 0.0f };
+    pHitman->GetRootPoint(vHitman);
+    const ZDistCheck &List = pController->*OBM_PRIVATE(LuaActionControllerList);
+    int count = 0;
+    for (int32 i = 0; i < List.Count(); i++) {
+        ZAction *pAction = static_cast<ZAction *>(ZEventBuffer::Instance().ConvEventRefToPtr(List.Get(i)));
+        ZGEOM *pGeom = pAction ? pAction->GetBaseGeom() : 0;
+        if (!pGeom || !pGeom->m_pBaseGeom || !pGeom->m_pBaseGeom->IsActive() || IsGeomType<ZActor>(pGeom) ||
+            IsGeomType<ZHM3Actor>(pGeom) || IsGeomType<ZHitman3>(pGeom))
+            continue;
+        if (IsGeomType<ZItem>(pGeom) && static_cast<ZItem *>(pGeom)->GetItemOwner())
+            continue;
+        // The object's actions, any of them shown and enabled.
+        ActionArray &Actions = pAction->*OBM_PRIVATE(LuaActionArray);
+        bool bUsable = false;
+        bool bPickup = false;
+        for (uint32 a = 0; a < Actions.Count(); a++) {
+            const ZAction *pEntry = Actions[a];
+            if (!pEntry || (pEntry->GetActionControl() & (ACTIONCONTROL_Hidden | ACTIONCONTROL_Disabled)))
+                continue;
+            bUsable = true;
+            bPickup = bPickup || pEntry->GetType() == AT_PICKUP || pEntry->GetType() == AT_PICKUP_NOINIT;
+        }
+        if (!bUsable)
+            continue;
+        float vPos[3];
+        SDL_memcpy(vPos, pGeom->m_pBaseGeom->m_vCen, sizeof(vPos));
+        pGeom->GetRootPoint(vPos);
+        const float dx = vPos[0] - vHitman[0];
+        const float dy = vPos[1] - vHitman[1];
+        const float dz = vPos[2] - vHitman[2];
+        const float fDist = SDL_sqrtf(dx * dx + dy * dy + dz * dz);
+        if (!(fDist <= fMaxDist))
+            continue;
+        lua_createtable(L, 0, 6);
+        lua_pushinteger(L, static_cast<lua_Integer>(pGeom->GetRef()));
+        lua_setfield(L, -2, "ref");
+        lua_pushnumber(L, vPos[0]);
+        lua_setfield(L, -2, "x");
+        lua_pushnumber(L, vPos[1]);
+        lua_setfield(L, -2, "y");
+        lua_pushnumber(L, vPos[2]);
+        lua_setfield(L, -2, "z");
+        lua_pushnumber(L, fDist);
+        lua_setfield(L, -2, "dist");
+        lua_pushboolean(L, bPickup ? 1 : 0);
+        lua_setfield(L, -2, "pickup");
         lua_rawseti(L, -2, ++count);
     }
     return 1;
@@ -2069,6 +2372,7 @@ static const luaL_Reg s_aObmWorldFunctions[] = {
     { "map_icons", LuaWorldMapIcons },
     { "map_labels", LuaWorldMapLabels },
     { "traversal_guides", LuaWorldTraversalGuides },
+    { "interactables", LuaWorldInteractables },
     { "actor", LuaWorldActor },
     { "set_actor_role", LuaWorldSetActorRole },
     { "set_actor_hp", LuaWorldSetActorHp },

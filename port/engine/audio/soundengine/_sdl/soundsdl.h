@@ -44,6 +44,10 @@ bool SoundModPlayWav(const void *pWavData, size_t lSize, float fVolume, bool bLo
 bool SoundModPlayWav3D(const void *pWavData, size_t lSize, float x, float y, float z, float fRange, float fVolume, bool bLoop, const char *pszEmitter = 0);
 bool SoundModSetMusicLayer(const char *pszLayer, const void *pWavData, size_t lSize, float fTargetVolume, float fFadeSeconds);
 void SoundModSetPitchScale(float fPitchScale);
+// The game's sounds with their highs at fGainHF (1 is unchanged): a shelf above
+// about 5 kHz, as OpenAL's low-pass filter's high-frequency gain, eased there over
+// 0.05 s (Reprisal's Instinct mode, 0.67).
+void SoundModSetHighGain(float fGainHF);
 bool SoundModEmitterGain(const char *pszEmitter, float fVolume, float fSeconds, bool bStop);
 void SoundModStopEmitters();
 void SoundModStopAll();

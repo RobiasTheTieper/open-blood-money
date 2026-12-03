@@ -17,6 +17,8 @@
 #include "engine/geomsbase/zcamera.h"
 #include "engine/zstdlib/zmath.h"
 #include "engine/audio/soundengine/sound.h"
+#include "engine/audio/soundengine/_sdl/soundsdl.h"
+#include "hitman3/levelcontrol/musiccontroller.h"
 #include "hitman3/gui/_sdl/quicksavesdl.h"
 #include "hitman3/gui/_sdl/itemsilhouettesdl.h"
 
@@ -53,6 +55,10 @@ static ZHitman3 *Hitman()
 
 // --- Scales ---
 
+// Each mod's ceiling on the game time scale (obm.time.set_scale_cap), 0 for
+// none.
+static float s_afTimeScaleCap[MOD_LUA_MAX_MODS];
+
 void ModLuaUpdateScales()
 {
     float fTime = 1.0f;
@@ -64,6 +70,11 @@ void ModLuaUpdateScales()
         if (Mod.bTimeScalePitch)
             fPitch *= Mod.fTimeScale;
         fLook *= Mod.fLookScale;
+    }
+    // A cap is a minimum against the other scales, not a factor.
+    for (int32 i = 0; i < g_ModLua.lModCount; i++) {
+        if (s_afTimeScaleCap[i] > 0.0f && fTime > s_afTimeScaleCap[i])
+            fTime = s_afTimeScaleCap[i];
     }
     g_ModLua.fTimeScale = SDL_clamp(fTime, 0.02f, 10.0f);
     g_ModLua.fPitchTimeScale = SDL_clamp(fPitch, 0.02f, 10.0f);
@@ -293,11 +304,26 @@ static int LuaTimeNow(lua_State *L)
     return 1;
 }
 
+// This mod's ceiling on the game time scale: the game runs at the lower of it
+// and the other mods' scales, as Reprisal's Instinct slows time. The audio
+// pitch does not follow it. 1 or nil takes it back.
+static int LuaTimeSetScaleCap(lua_State *L)
+{
+    SLuaModRecord *pMod = CallerRecord();
+    if (!pMod)
+        return 0;
+    const float fCap = lua_isnoneornil(L, 1) ? 1.0f : SDL_clamp(static_cast<float>(ModCheckFinite(L, 1)), 0.02f, 1.0f);
+    s_afTimeScaleCap[pMod - g_ModLua.aMods] = fCap < 1.0f ? fCap : 0.0f;
+    ModLuaUpdateScales();
+    return 0;
+}
+
 static const luaL_Reg s_aObmTimeGameFunctions[] = {
     { "pause", LuaTimePause },
     { "is_paused", LuaTimeIsPaused },
     { "real_dt", LuaTimeRealDt },
     { "now", LuaTimeNow },
+    { "set_scale_cap", LuaTimeSetScaleCap },
     { 0, 0 }
 };
 
@@ -770,9 +796,87 @@ static int LuaFxSetHighlightStyle(lua_State *L)
     return 0;
 }
 
+// An { r, g, b, a } array of 0 to 1 at lIndex; transparent when it is not a
+// table, alpha 1 when it has none.
+static void ReadHighlightRgba(lua_State *L, int lIndex, float *pRgba)
+{
+    for (int i = 0; i < 4; i++) {
+        pRgba[i] = 0.0f;
+        if (!lua_istable(L, lIndex))
+            continue;
+        lua_rawgeti(L, lIndex, i + 1);
+        pRgba[i] = lua_isnumber(L, -1) ? static_cast<float>(lua_tonumber(L, -1)) : (i == 3 ? 1.0f : 0.0f);
+        lua_pop(L, 1);
+    }
+}
+
+// Reprisal's highlight of a character or object: a translucent fill over its
+// visible parts inside an outline, each its own colour.
+static int LuaFxHighlightOverlay(lua_State *L)
+{
+    const lua_Integer lRef = luaL_checkinteger(L, 1);
+    float Fill[4];
+    float Outline[4];
+    ReadHighlightRgba(L, 2, Fill);
+    ReadHighlightRgba(L, 3, Outline);
+    ZGEOM *pGeom = ModRefToGeom(lRef);
+    const bool bAdded = pGeom && pGeom->m_pBaseGeom && HighlightAddOverlay(pGeom->m_pBaseGeom, Fill, Outline);
+    lua_pushboolean(L, bAdded ? 1 : 0);
+    return 1;
+}
+
 static const luaL_Reg s_aObmFxGameFunctions[] = {
     { "highlight", LuaFxHighlight },
     { "set_highlight_style", LuaFxSetHighlightStyle },
+    { "highlight_overlay", LuaFxHighlightOverlay },
+    { 0, 0 }
+};
+
+// --- obm.audio: the level's music ---
+
+// The sound's second volume attenuation: the music controller fades with the
+// first, and nothing else in the game uses this one.
+static void DuckSound(ZSoundObject *pSound, float fVolume)
+{
+    if (pSound)
+        pSound->SetVolumeAttenuation(fVolume, 1);
+}
+
+// Scales the level's music to music and the music its emitters play in the
+// level (a club's or a radio's, the music controller's other sources) to
+// emitters, until called again, as Reprisal's Instinct quietens them.
+static int LuaAudioDuckMusic(lua_State *L)
+{
+    const float fMusic = SDL_clamp(static_cast<float>(luaL_optnumber(L, 1, 1.0)), 0.0f, 1.0f);
+    const float fEmitters = SDL_clamp(static_cast<float>(luaL_optnumber(L, 2, fMusic)), 0.0f, 1.0f);
+    ZHM3GameData *pGame = HM3Game();
+    ZHM3LevelControl *pLevel = pGame ? pGame->GetLevelControl() : 0;
+    ZMusicController *pMusic = pLevel ? pLevel->GetMusicController() : 0;
+    if (!pMusic || !g_pEngineData) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    DuckSound(g_pEngineData->SRefToPtr(pMusic->m_rMusic), fMusic);
+    RefRun Run;
+    pMusic->m_rtExternalSources.RunInitNxtRef(&Run);
+    for (SREF rSource = pMusic->m_rtExternalSources.RunNxtRef(&Run); Run._RunPtr; rSource = pMusic->m_rtExternalSources.RunNxtRef(&Run))
+        DuckSound(g_pEngineData->SRefToPtr(rSource), fEmitters);
+    for (int i = 0; i != 3; i++)
+        DuckSound(pMusic->Get3DMusicZSoundObject(i), fEmitters);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+// The game's sounds with their highs lowered (SoundModSetHighGain).
+static int LuaAudioSetHighGain(lua_State *L)
+{
+    SoundModSetHighGain(static_cast<float>(luaL_checknumber(L, 1)));
+    return 0;
+}
+
+static const luaL_Reg s_aObmAudioGameFunctions[] = {
+    { "duck_music", LuaAudioDuckMusic },
+    { "set_high_gain", LuaAudioSetHighGain },
     { 0, 0 }
 };
 
@@ -1006,11 +1110,33 @@ static int LuaHudActions(lua_State *L)
     return 1;
 }
 
+// --- obm.hud.suspicion_meter, obm.hud.crosshair_shown ---
+
+OBM_PRIVATE_MEMBER(LuaOsdDisguiseValue, ZOSD, float, m_fCurrentDisguiseValue);
+
+// The suspicion bar's value as the game's display fills it: it jumps up with
+// the tension and falls back half a point each game frame.
+static int LuaHudSuspicionMeter(lua_State *L)
+{
+    ZOSD *pOsd = HM3Game() ? HM3Game()->GetOSD() : 0;
+    lua_pushnumber(L, pOsd ? SDL_clamp(pOsd->*OBM_PRIVATE(LuaOsdDisguiseValue), 0.0f, 100.0f) : 0.0f);
+    return 1;
+}
+
+static int LuaHudCrosshairShown(lua_State *L)
+{
+    ZOSD *pOsd = HM3Game() ? HM3Game()->GetOSD() : 0;
+    lua_pushboolean(L, pOsd && PortOsdCrosshairShown(pOsd) ? 1 : 0);
+    return 1;
+}
+
 static const luaL_Reg s_aObmHudGameFunctions[] = {
     { "set_osd_visible", LuaHudSetOsdVisible },
     { "osd_visible", LuaHudOsdVisible },
     { "vanilla_visible", LuaHudVanillaVisible },
     { "actions", LuaHudActions },
+    { "suspicion_meter", LuaHudSuspicionMeter },
+    { "crosshair_shown", LuaHudCrosshairShown },
     { 0, 0 }
 };
 
@@ -1074,10 +1200,38 @@ static int LuaPlayerInteractionTargets(lua_State *L)
     return 1;
 }
 
+// The firearm in 47's right hand, for ammunition warnings: its magazine,
+// whether there is ammunition to reload it with, and whether it reloads.
+static int LuaPlayerWeaponState(lua_State *L)
+{
+    ZHitman3 *pHitman = Hitman();
+    ZItemWeapon *pWeapon = pHitman ? pHitman->GetRHandWeapon() : 0;
+    if (!pWeapon || !pWeapon->GetWeaponTemplate() || !pWeapon->GetWeaponTemplate()->CanFireProjectiles()) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const bool bInfinite = g_pEngineData && g_pEngineData->m_bInfAmmo;
+    lua_createtable(L, 0, 5);
+    lua_pushinteger(L, pWeapon->GetProjectilesInMagazine());
+    lua_setfield(L, -2, "magazine");
+    lua_pushinteger(L, pWeapon->GetProjectilesPerMagazine());
+    lua_setfield(L, -2, "capacity");
+    lua_pushboolean(L, bInfinite || pHitman->GetInventoryAmmo(pWeapon) > 0 ? 1 : 0);
+    lua_setfield(L, -2, "spare");
+    lua_pushboolean(L, pHitman->IsReloadingOnProgress() ? 1 : 0);
+    lua_setfield(L, -2, "reloading");
+    // The Reprisal weapons mod's manual reload stops an empty magazine
+    // reloading by itself (ZHM3WeaponsControl::CheckReloadWeapon).
+    lua_pushboolean(L, !BuiltinModOption("openblood.reprisal_weapons", "manual_reload") ? 1 : 0);
+    lua_setfield(L, -2, "auto_reload");
+    return 1;
+}
+
 static const luaL_Reg s_aObmPlayerGameFunctions[] = {
     { "interaction_targets", LuaPlayerInteractionTargets },
     { "give_default_weapons", LuaPlayerGiveDefaultWeapons },
     { "aim_target", LuaPlayerAimTarget },
+    { "weapon_state", LuaPlayerWeaponState },
     { 0, 0 }
 };
 
@@ -1191,6 +1345,7 @@ void ModLuaGameReset()
         g_ModLua.aMods[i].bTimeScalePitch = true;
         g_ModLua.aMods[i].fLookScale = 1.0f;
     }
+    SDL_zeroa(s_afTimeScaleCap);
     ModLuaUpdateScales();
     InputSetLookScale(1.0f);
 }
@@ -1217,6 +1372,7 @@ void ModLuaRegisterGame(lua_State *L)
     ModLuaAddNamespace(L, "save", s_aObmSaveFunctions);
     ModLuaAddNamespace(L, "movies", s_aObmMoviesFunctions);
     ModLuaAddNamespace(L, "fx", s_aObmFxGameFunctions);
+    ModLuaAddNamespace(L, "audio", s_aObmAudioGameFunctions);
     ModLuaAddNamespace(L, "hud", s_aObmHudGameFunctions);
     ModLuaAddNamespace(L, "player", s_aObmPlayerGameFunctions);
     ModLuaAddNamespace(L, "mission", s_aObmMissionGameFunctions);

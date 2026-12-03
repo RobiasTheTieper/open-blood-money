@@ -450,7 +450,7 @@ void ZHitmanActionThrowItem::Terminate() {
 }
 
 // 0x00334fe0: ZHitmanActionThrowItem::Update (1496 bytes)
-bool ZHitmanActionThrowItem::Update() {
+OBM_FN bool ZHitmanActionThrowItem::Update() {
     if (g_pSysInterface->FrameTime < m_fTimeThrowStart) {
         return true;
     }

@@ -21,6 +21,7 @@
 #include "engine/system/sysinterface.h"
 #include "openblood/crt.h"
 #include "engine/system/_sdl/settingssdl.h"
+#include "hitman3/hitman3/_sdl/reprisaloptionssdl.h"
 
 // The copied game code below switches on enums without every value, as the game does.
 #pragma GCC diagnostic ignored "-Wswitch"
@@ -28,6 +29,11 @@
 // Port copy of 0x00316900: ZHitman3::IsItemActionInRange (1732 bytes) (src/hitman3/characters/zhitman3.cpp)
 bool ZHitman3::IsItemActionInRange(ZAction *pAction, int iRadius) const
 {
+    // Port: REPRISAL HANDLING picks up loose items from 140 away (70 off to the
+    // side), where CanOperateObject asks for 80 (40); ammunition (60, 45) and
+    // items taken from people (140, 70) keep the game's reach.
+    if (pAction->GetType() == AT_PICKUP && (iRadius == 80 || iRadius == 40) && ReprisalHandling())
+        iRadius = iRadius == 80 ? 140 : 70;
     ZGEOM *pObject = pAction->m_pBaseGeom;
     ZItem *pZItem;
     M33 m0;

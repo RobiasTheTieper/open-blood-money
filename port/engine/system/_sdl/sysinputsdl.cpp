@@ -35,8 +35,21 @@ static const float TRIGGER_PRESSED = 0.5f;
 static const float SMALL_MOTOR_THRESHOLD = 1.0f / 8192.0f;
 static const Uint32 RUMBLE_REFRESH_MS = 100;
 
-// The aim slowdown's factor for the look input (InputSetLookScale).
+// The aim slowdown's factor for the look input (InputSetLookScale), and the
+// shoulder camera's and its aim assist's (InputSetAimLookScale).
 static float s_fLookScale = 1.0f;
+static float s_fAimLookScale = 1.0f;
+static Uint64 s_lAimLookMs;
+
+// The camera sets the aim factor each frame it runs; another camera (the scope,
+// first person) leaves the look input alone.
+static float LookScale()
+{
+    return s_fLookScale * (SDL_GetTicks() - s_lAimLookMs <= 100 ? s_fAimLookScale : 1.0f);
+}
+
+// The right stick's raw tilt at the last read (InputLookStickMoved).
+static float s_fLookStick;
 
 static ZInputDevice::CtrlInfo s_DigitalNames[] = {
     { (char *)"left2", PAD_LEFT2 },
@@ -132,7 +145,7 @@ static void ReadKeyboard(bool *pbButtons, bool *gameplayButtons, float *pfAxes)
         int32 lAxis;
         float fSign;
         SettingsActionAxis(i, &lAxis, &fSign);
-        afKeyAxes[lAxis] += i >= INPUT_ACTION_LOOK_LEFT ? fSign * s_fLookScale : fSign;
+        afKeyAxes[lAxis] += i >= INPUT_ACTION_LOOK_LEFT ? fSign * LookScale() : fSign;
     }
     for (int32 i = 0; i != PAD_AXIS_COUNT; i++)
         pfAxes[i] = Larger(pfAxes[i], afKeyAxes[i]);
@@ -163,10 +176,32 @@ int32 InputPadBindingSlot(int32 button)
 }
 
 static bool s_focusHeld;
+// LT held with a firearm: 47 aims (the weapon controller's aim time).
+static bool s_bFocusAimed;
+// When LT last called a throw off (InputModernThrowCancelled).
+static Uint64 s_lThrowCancelMs;
 
 bool InputShoulderFocusHeld()
 {
     return s_focusHeld;
+}
+
+// Until a new wind-up, or a second after: by then the layout has let go of
+// triangle (THROW_MIN_MS).
+bool InputModernThrowCancelled()
+{
+    return s_lThrowCancelMs && SDL_GetTicks() - s_lThrowCancelMs <= 1000;
+}
+
+void InputSetAimLookScale(float fScale)
+{
+    s_fAimLookScale = fScale;
+    s_lAimLookMs = SDL_GetTicks();
+}
+
+bool InputLookStickMoved()
+{
+    return s_fLookStick > Settings().fDeadZone;
 }
 
 static bool GameplayControlsAvailable()
@@ -213,10 +248,13 @@ static void ModernPadReset()
         s_lModernRequests |= INPUT_MODERN_CANCEL;
         s_lModernRequestMs = SDL_GetTicks();
     }
+    if (s_Modern.eThrow == SModernPadSDL::THROW_WINDUP)
+        s_lThrowCancelMs = SDL_GetTicks();
     s_Modern.Reset();
     SDL_zero(s_ModernOut);
     s_bModernStepped = false;
     s_focusHeld = false;
+    s_bFocusAimed = false;
 }
 
 static int32 ModernMenuFind(ZActionMenuBase *pMenu, const int32 *plTypes, uint32 lTypes)
@@ -266,6 +304,14 @@ static void ModernPadContext(SModernPadContextSDL *pContext)
     pContext->bHasPickup = pPickups && pPickups->m_ActionEntrys.Count() >= 2 && pPickups->m_ActionEntrys[0].m_eActionType != eChangeClothes;
     static const int32 s_alMelee[] = { eStrangle, ePushPerson, eHumanShield, eHumanShieldRelease };
     pContext->bHasMelee = ModernMenuFind(pActions, s_alMelee, SDL_arraysize(s_alMelee)) >= 0;
+    // What ThrowItem would throw (ZHitman3's input control): the right hand's
+    // item, else the left hand's.
+    ZItem *pThrow = pHitman->GetRHandItem();
+    if (!pThrow || !pHitman->IsDropThrowItemAllowed(pThrow))
+        pThrow = pHitman->GetLHandItem();
+    pContext->bThrowable = !pContext->bFirearm && !pContext->bDragOrShield && pThrow && pHitman->IsDropThrowItemAllowed(pThrow) &&
+        pHitman->IsItemThrowable(pThrow);
+    pContext->bThrowing = pHitman->IsThrowingStuff();
 }
 
 static void ReadModernGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, const bool *pbScript)
@@ -299,7 +345,7 @@ static void ReadModernGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, const bool
             }
             const uint32 lContext = Context.bGameplay | Context.bInventoryOpen << 1 | Context.bListOpen << 2 | Context.bContainerOpen << 3 |
                 Context.bMapOpen << 4 | Context.bFirearm << 5 | Context.bDragOrShield << 6 | Context.bHasAction << 7 |
-                Context.bHasPickup << 8 | Context.bHasMelee << 9 | Context.bScope << 10;
+                Context.bHasPickup << 8 | Context.bHasMelee << 9 | Context.bScope << 10 | Context.bThrowable << 11;
             if (lIn != s_lLastIn || lOut != s_lLastOut || lContext != s_lLastContext || s_ModernOut.lRequests)
                 SDL_Log("modern pad: tick %u in %06x out %06x requests %x context %03x focus %d", InputScriptTick(), lIn, lOut,
                     s_ModernOut.lRequests, lContext, s_ModernOut.bFocus);
@@ -311,17 +357,23 @@ static void ReadModernGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, const bool
             s_lModernRequests |= s_ModernOut.lRequests;
             s_lModernRequestMs = lNowMs;
         }
-        // LT frames a drawn firearm. The game's weapon controller maintains the
-        // aiming pose while this timer is recent. Its normal firing, obstruction
-        // and reload checks apply.
+        if (s_ModernOut.bThrowCancel)
+            s_lThrowCancelMs = lNowMs;
+        else if (s_Modern.eThrow == SModernPadSDL::THROW_WINDUP)
+            s_lThrowCancelMs = 0;
+        // LT held moves the camera to the shoulder, armed or not, as in Reprisal
+        // (poseoffsetoverridesdl.cpp). With a firearm it frames the weapon: the
+        // game's weapon controller maintains the aiming pose while this timer is
+        // recent. Its normal firing, obstruction and reload checks apply.
         ZHitman3 *player = Context.bGameplay ? GetHM3GameData()->GetHitman() : 0;
-        const bool bWasFocus = s_focusHeld;
-        s_focusHeld = s_ModernOut.bFocus && (Context.bFirearm || s_focusHeld);
-        if (s_focusHeld && Context.bFirearm && player && !player->IsDoingLinkActions() && !player->m_bFireTargetCallBackWait)
+        const bool bWasAimed = s_bFocusAimed;
+        s_focusHeld = s_ModernOut.bFocus;
+        s_bFocusAimed = s_focusHeld && (Context.bFirearm || s_bFocusAimed);
+        if (s_bFocusAimed && Context.bFirearm && player && !player->IsDoingLinkActions() && !player->m_bFireTargetCallBackWait)
             player->UpdateLastAttackTime();
         // LT let go lowers the gun at once, as in Reprisal, rather than a second
         // later as after a shot (ZHM3WeaponsControl's aim time); not while RT fires.
-        if (bWasFocus && !s_focusHeld && player && !player->IsHoldingFire() && !player->GetHumanShieldTarget()) {
+        if (bWasAimed && !s_bFocusAimed && player && !player->IsHoldingFire() && !player->GetHumanShieldTarget()) {
             player->ZHM3WeaponsControl::m_ttLastAttackTime = TIMETYPE(0);
             if (player->IsAiming())
                 player->RemoveAimTarget(0.0f, 0);
@@ -358,9 +410,11 @@ static void ReadGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, float *pfAxes, c
         if (s_GamepadAxes[i].iAxis == PAD_RIGHTY && Bindings.bInvertLookY)
             fValue = -fValue;
         if (s_GamepadAxes[i].iAxis == PAD_RIGHTX || s_GamepadAxes[i].iAxis == PAD_RIGHTY)
-            fValue *= s_fLookScale;
+            fValue *= LookScale();
         pfAxes[s_GamepadAxes[i].iAxis] = Larger(pfAxes[s_GamepadAxes[i].iAxis], fValue);
     }
+    // The right stick's tilt before the look scale, the input script's included.
+    s_fLookStick = SDL_max(SDL_fabsf(pfAxes[PAD_RIGHTX]), SDL_fabsf(pfAxes[PAD_RIGHTY])) / LookScale();
     // The pad (and the input script) is read first, so the left stick is still
     // theirs alone.
     if (bModern && s_ModernOut.bWalk)
@@ -905,8 +959,8 @@ void ZGameControlDeviceSDL::Update()
     memset(abTouchButtons, 0, sizeof(abTouchButtons));
     memset(afTouchAxes, 0, sizeof(afTouchAxes));
     TouchControlsApply(abTouchButtons, afTouchAxes);
-    afTouchAxes[PAD_RIGHTX] *= s_fLookScale;
-    afTouchAxes[PAD_RIGHTY] *= s_fLookScale;
+    afTouchAxes[PAD_RIGHTX] *= LookScale();
+    afTouchAxes[PAD_RIGHTY] *= LookScale();
     for (int i = 0; i < PAD_BUTTON_COUNT; i++) {
         if (abTouchButtons[i]) {
             abButtons[i] = true;
@@ -1082,8 +1136,8 @@ void ZMouseDeviceSDL::SampleFrame(bool enabled)
     fX += s_afScriptMouseMotion[0];
     fY += s_afScriptMouseMotion[1];
     const SSettingsSDL &Controls = Settings();
-    fX *= Controls.fMouseSensitivity * s_fLookScale;
-    fY *= Controls.fMouseSensitivity * s_fLookScale;
+    fX *= Controls.fMouseSensitivity * LookScale();
+    fY *= Controls.fMouseSensitivity * LookScale();
     if (Controls.bInvertMouseY)
         fY = -fY;
     Move(MOUSE_X, fX);

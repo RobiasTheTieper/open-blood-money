@@ -366,6 +366,12 @@
         "source_hash": "838b04c8662ed0e7"
       }
     },
+    "src/engine/geomsextend/zplayer.cpp": {
+      "ZPlayer::GetNearestEnemy": {
+        "port": "port/hitman3/characters/_sdl/reprisalhandlingsdl.cpp",
+        "source_hash": "61025a745241c2c1"
+      }
+    },
     "src/engine/geomsextend/zitem.cpp": {
       "ZItem::ZItem": {
         "port": "port/engine/system/_sdl/diagnosticsoverridesdl.cpp",
@@ -774,6 +780,10 @@
       "ZHitmanActionStrangulate::Update": {
         "port": "port/hitman3/characters/_sdl/strangleoverridesdl.cpp",
         "source_hash": "d891fd273b6eba5c"
+      },
+      "ZHitmanActionThrowItem::Update": {
+        "port": "port/hitman3/characters/_sdl/throwoverridesdl.cpp",
+        "source_hash": "4289bef776a3ae37"
       }
     },
     "src/hitman3/camera/hm3cameraconsole.cpp": {

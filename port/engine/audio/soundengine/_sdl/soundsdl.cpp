@@ -72,6 +72,10 @@ struct SModSoundVoice {
 
 SModSoundVoice s_aModVoices[MOD_SOUND_VOICES];
 float s_fModPitchScale = 1.0f;
+// SoundModSetHighGain: the target, the gain now, and the low band's state.
+static float s_fHighGainTarget = 1.0f;
+static float s_fHighGain = 1.0f;
+static float s_afHighShelfLow[2];
 float s_vModListenerPos[3] = { 0.0f, 0.0f, 0.0f };
 float s_mModListener[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
 
@@ -1542,6 +1546,25 @@ void MixVoices(int16 *pOut, uint32 lFrames)
     }
     if (bWet)
         ReverbProcess(s_afWetBus, aMix, lFrames);
+    // The game's sounds' highs at SoundModSetHighGain's gain: a one-pole low band
+    // at 5 kHz, the rest scaled, the gain moving 1 in 0.05 s.
+    if (s_fHighGain != 1.0f || s_fHighGainTarget != 1.0f) {
+        const float fCoef = 1.0f - SDL_expf(-6.2831853f * 5000.0f / static_cast<float>(MIX_OUTPUT_RATE));
+        const float fStep = 1.0f / (0.05f * static_cast<float>(MIX_OUTPUT_RATE));
+        for (uint32 i = 0; i != lFrames; i++) {
+            if (s_fHighGain < s_fHighGainTarget)
+                s_fHighGain = SDL_min(s_fHighGainTarget, s_fHighGain + fStep);
+            else if (s_fHighGain > s_fHighGainTarget)
+                s_fHighGain = SDL_max(s_fHighGainTarget, s_fHighGain - fStep);
+            for (int c = 0; c != 2; c++) {
+                const float fIn = static_cast<float>(aMix[i * 2 + c]);
+                s_afHighShelfLow[c] += fCoef * (fIn - s_afHighShelfLow[c]);
+                aMix[i * 2 + c] = static_cast<int32>(s_afHighShelfLow[c] + (fIn - s_afHighShelfLow[c]) * s_fHighGain);
+            }
+        }
+    } else {
+        s_afHighShelfLow[0] = s_afHighShelfLow[1] = 0.0f;
+    }
     // Mix active custom mod sound voices (obm.audio.play / play_3d / music_layer).
     const float fFrameSec = static_cast<float>(lFrames) / static_cast<float>(MIX_OUTPUT_RATE);
     for (uint32 m = 0; m != MOD_SOUND_VOICES; m++) {
@@ -1832,8 +1855,15 @@ void SoundModSetPitchScale(float fPitchScale)
     s_fModPitchScale = SDL_clamp(fPitchScale, 0.25f, 2.5f);
 }
 
+void SoundModSetHighGain(float fGainHF)
+{
+    s_fHighGainTarget = SDL_clamp(fGainHF, 0.0f, 1.0f);
+}
+
 void SoundModStopAll()
 {
+    // The mods are going: their filter on the game's sounds ends with them.
+    s_fHighGainTarget = 1.0f;
     s_fModPitchScale = 1.0f;
     for (int32 i = 0; i < MOD_SOUND_VOICES; i++) {
         SDL_free(s_aModVoices[i].pPcm);

@@ -21,6 +21,19 @@
       "tab": "controls"
     },
     {
+      "key": "aim_assist",
+      "label": "AIM ASSIST",
+      "type": "choice",
+      "choices": [
+        "Off",
+        "Auto aim",
+        "Lock-on"
+      ],
+      "default": "Lock-on",
+      "help": "As in Reprisal. Auto aim slows aiming over people; Lock-on also turns to the nearest person when LT is pressed (modern layout only). Off while gyro aim is on.",
+      "tab": "controls"
+    },
+    {
       "key": "shoulder",
       "label": "OVER-THE-SHOULDER AIM",
       "type": "bool",

@@ -23,14 +23,17 @@ void ZHitman3::UpdateDeathSequence()
     if (!m_bDeathSequenceActive) {
         return;
     }
-    // Port: SCALED LAST STAND takes one to three head shots, by difficulty.
+    // Port: SCALED LAST STAND takes one to three head shots, by difficulty, and
+    // leaves 47 unhurt for longer after (ReprisalLastStandGrace).
     if (ReprisalLastStandKills(m_fDeathSequenceNrKillsAbortSequence) <= m_iDeathSequenceNrKills) {
         AbortDeathSequence();
+        m_ttDamageGraceTime = g_pSysInterface->FrameTime + ReprisalLastStandGrace(2.0f);
         return;
     }
     if (!(m_CurrentStatus & PLAYER_STATUS_Dead)) {
         // Port: the game's unused "FrameTime - m_ttDeathSequenceStartTime;" is left out.
-        float fDieTime = m_ttDeathSequenceStartTime + m_fDeathSequenceTimeToDie;
+        // Port: SCALED LAST STAND lasts longer on Rookie.
+        float fDieTime = m_ttDeathSequenceStartTime + ReprisalLastStandTimeToDie(m_fDeathSequenceTimeToDie);
         float fPostFilterTime = m_ttDeathSequenceStartTime + 0.5f;
         if (fPostFilterTime < g_pSysInterface->FrameTime && !m_bDiePostfilterEnabled) {
             ActivateDeathSequencePostFilter();

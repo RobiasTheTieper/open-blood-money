@@ -1635,16 +1635,67 @@ bool ModManagerSettingSetNumber(int32 lModIndex, int32 lSettingIndex, double dVa
     return true;
 }
 
+// A built-in mod's choice setting may carry "presets": for each choice, the
+// values it gives other built-in mods' settings ({ mod id: { key: value } }).
+// Picking that choice applies them once; the player can change any of them
+// after. Read from mod.json again, as it happens only on a player's change.
+static void ApplyChoicePreset(const SModInfo *pMod, const SModSettingDef *pDef)
+{
+    static bool s_bApplying = false;
+    if (!pMod->bBuiltin || s_bApplying)
+        return;
+    SModPackage *pPackage = ModPackageOpen(pMod->szPath);
+    if (!pPackage)
+        return;
+    size_t lSize = 0;
+    void *pData = ModPackageReadFile(pPackage, "mod.json", &lSize);
+    ModPackageClose(pPackage);
+    if (!pData)
+        return;
+    SModJson *pRoot = ModJsonParse(static_cast<const char *>(pData), lSize);
+    SDL_free(pData);
+    const SModJson *pSettings = ModJsonGet(pRoot, "settings");
+    const SModJson *pPreset = 0;
+    for (uint32 i = 0; pSettings && pSettings->eType == MOD_JSON_ARRAY && i < pSettings->lCount && !pPreset; i++) {
+        const SModJson *pItem = pSettings->ppItems[i];
+        if (pItem->eType == MOD_JSON_OBJECT && SDL_strcasecmp(ModJsonString(pItem, "key", ""), pDef->szKey) == 0)
+            pPreset = ModJsonGet(ModJsonGet(pItem, "presets"), pDef->aszChoices[pDef->lValueChoice]);
+    }
+    s_bApplying = true;
+    for (uint32 m = 0; pPreset && pPreset->eType == MOD_JSON_OBJECT && m < pPreset->lCount; m++) {
+        const char *pszModId = pPreset->pMembers[m].pszKey;
+        const SModJson *pValues = pPreset->pMembers[m].pValue;
+        const int32 lTarget = FindModIndex(pszModId);
+        if (lTarget < 0 || !s_Mods.aMods[lTarget].bBuiltin || pValues->eType != MOD_JSON_OBJECT)
+            continue;
+        for (uint32 v = 0; v < pValues->lCount; v++) {
+            const char *pszKey = pValues->pMembers[v].pszKey;
+            const SModJson *pValue = pValues->pMembers[v].pValue;
+            if (pValue->eType == MOD_JSON_BOOL)
+                ModManagerSetSettingByKey(pszModId, pszKey, pValue->bValue, 0.0, 0, 0);
+            else if (pValue->eType == MOD_JSON_NUMBER)
+                ModManagerSetSettingByKey(pszModId, pszKey, false, pValue->fValue, 0, 1);
+            else if (pValue->eType == MOD_JSON_STRING)
+                ModManagerSetSettingByKey(pszModId, pszKey, false, 0.0, pValue->pszValue, 2);
+        }
+    }
+    s_bApplying = false;
+    ModJsonFree(pRoot);
+}
+
 bool ModManagerSettingSetChoice(int32 lModIndex, int32 lSettingIndex, int32 lChoice)
 {
     SModInfo *pMod = 0;
     SModSettingDef *pDef = SettingAt(lModIndex, lSettingIndex, &pMod);
     if (!pDef || pDef->lChoiceCount <= 0)
         return false;
+    const int32 lOld = pDef->lValueChoice;
     pDef->lValueChoice = SDL_clamp(lChoice, 0, pDef->lChoiceCount - 1);
     SaveModSettings(pMod);
     if (pMod->bBuiltin && IsToggle(*pMod, pDef->szKey))
         RecomputeActivation();
+    if (pDef->lValueChoice != lOld)
+        ApplyChoicePreset(pMod, pDef);
     return true;
 }
 

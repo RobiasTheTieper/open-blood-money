@@ -193,15 +193,21 @@ struct SModernPadContextSDL {
     bool bHasAction;
     bool bHasPickup;
     bool bHasMelee;
+    // 47 holds something he can throw (a coin, a knife), and no firearm; he is
+    // winding up or making a throw (ThrowItem).
+    bool bThrowable;
+    bool bThrowing;
 };
 
 struct SModernPadOutputSDL {
     bool abPad[PAD_BUTTON_COUNT];
     // EInputModernRequest, new this frame.
     uint32 lRequests;
-    // LT held: frame the weapon. RB held: Instinct.
+    // LT held: the shoulder camera, and frame the weapon. RB held: Instinct.
     bool bFocus;
     bool bInstinct;
+    // LT let go of a throw it was winding up: the throw is called off.
+    bool bThrowCancel;
     // The left stick walks (ModernPadShapeStick), or runs while LB is held.
     bool bWalk;
     bool bSprint;
@@ -214,7 +220,11 @@ struct SModernPadSDL {
         PULSE_MS = 50,
         MELEE_PULSE_MS = 100,
         INVENTORY_TIMEOUT_MS = 750,
-        CANCEL_RETRY_MS = 200
+        CANCEL_RETRY_MS = 200,
+        // L3 held at least this long reads as held (ThrowItem is holddown).
+        THROW_MIN_MS = 260,
+        THROW_CHARGE_MS = 450,
+        THROW_WAIT_MS = 2000
     };
     enum EOwner {
         OWNER_NONE = 0,
@@ -239,6 +249,19 @@ struct SModernPadSDL {
         CANCEL_INVENTORY = 1,
         CANCEL_LIST = 2
     };
+    // With something throwable in hand, LT or RT held holds L3: 47 winds up the
+    // throw (ThrowItem, holddown(leftstick); triangle would drop the item). RT
+    // pressed during LT's wind-up, or RT let go after its own, lets go: he throws.
+    // LT let go first calls the throw off (bThrowCancel). L3 stays down at least
+    // THROW_MIN_MS either way, and for a throw until the game has started it: with a controller the
+    // game starts ThrowItem only after 0.5 s more (ZHM3InputControl::
+    // UpdateBaseActions), and has wound it up THROW_CHARGE_MS, so a quick press
+    // still throws well; THROW_WAIT_MS at most.
+    enum EThrow {
+        THROW_IDLE = 0,
+        THROW_WINDUP = 1,
+        THROW_LETGO = 2
+    };
     struct SButton {
         bool bDown;
         uint8 eOwner;
@@ -260,12 +283,27 @@ struct SModernPadSDL {
     uint64 lCancelMs;
     // RS toggles crouching (CrouchSneak, left1 held).
     bool bCrouch;
+    uint8 eThrow;
+    int32 lThrowButton;
+    uint64 lThrowMs;
+    // The throw (not called off) waits for the game to start it; when 47 began
+    // winding up.
+    bool bThrowWait;
+    bool bWasThrowing;
+    uint64 lThrowingMs;
 
     void Reset() { SDL_zerop(this); }
     void Step(const bool *pbPhysical, const SModernPadContextSDL &Context, uint64 lNowMs, SModernPadOutputSDL *pOut);
     bool Owns(int32 lButton, const SModernPadContextSDL &Context) const;
     void Pulse(int32 lButton, uint64 lNowMs, uint64 lMs);
     bool PulseDown(int32 lButton, uint64 lNowMs) const { return lNowMs >= alPulseFrom[lButton] && lNowMs < alPulseUntil[lButton]; }
+    void StartThrow(int32 lButton, uint64 lNowMs)
+    {
+        eThrow = THROW_WINDUP;
+        lThrowButton = lButton;
+        lThrowMs = lNowMs;
+        bThrowWait = false;
+    }
     void Press(int32 lButton, const SModernPadContextSDL &Context, uint64 lNowMs, SModernPadOutputSDL *pOut);
     void Hold(int32 lButton, const SModernPadContextSDL &Context, uint64 lNowMs, SModernPadOutputSDL *pOut);
     void Release(int32 lButton, const SModernPadContextSDL &Context, uint64 lNowMs, SModernPadOutputSDL *pOut);
@@ -275,8 +313,10 @@ struct SModernPadSDL {
 inline bool SModernPadSDL::Owns(int32 lButton, const SModernPadContextSDL &Context) const
 {
     switch (lButton) {
-    // RT fires (right1) everywhere, through the plain mapping's swap.
+    // RT fires (right1) everywhere, through the plain mapping's swap; with
+    // something throwable in hand it throws.
     case PAD_RIGHT2:
+        return Context.bGameplay && Context.bThrowable;
     case PAD_START:
     case PAD_LEFTSTICK:
         return false;
@@ -318,9 +358,21 @@ inline void SModernPadSDL::Press(int32 lButton, const SModernPadContextSDL &Cont
     SButton &Button = aButtons[lButton];
     switch (lButton) {
     case PAD_LEFT2:
-        // LT looks through a scoped weapon's scope.
+        // LT looks through a scoped weapon's scope, or winds up a throw.
         if (Context.bSniperWeapon && !Context.bScope)
             pOut->lRequests |= INPUT_MODERN_SCOPE_IN;
+        else if (Context.bThrowable && eThrow == THROW_IDLE)
+            StartThrow(PAD_LEFT2, lNowMs);
+        break;
+    case PAD_RIGHT2:
+        // RT throws what LT winds up, or winds up a throw of its own.
+        if (eThrow == THROW_WINDUP && lThrowButton == PAD_LEFT2) {
+            eThrow = THROW_LETGO;
+            bThrowWait = true;
+            aButtons[PAD_LEFT2].bDone = true;
+        } else if (eThrow == THROW_IDLE) {
+            StartThrow(PAD_RIGHT2, lNowMs);
+        }
         break;
     case PAD_RIGHTSTICK:
         bCrouch = !bCrouch;
@@ -434,6 +486,12 @@ inline void SModernPadSDL::Hold(int32 lButton, const SModernPadContextSDL &Conte
 
 inline void SModernPadSDL::Release(int32 lButton, const SModernPadContextSDL &Context, uint64 lNowMs, SModernPadOutputSDL *pOut)
 {
+    if (eThrow == THROW_WINDUP && lButton == lThrowButton) {
+        // LT let go calls its throw off; RT let go throws.
+        eThrow = THROW_LETGO;
+        pOut->bThrowCancel = lButton == PAD_LEFT2;
+        bThrowWait = lButton != PAD_LEFT2;
+    }
     if (lButton == PAD_LEFT2) {
         if (Context.bScope)
             pOut->lRequests |= INPUT_MODERN_SCOPE_OUT;
@@ -500,6 +558,13 @@ inline void SModernPadSDL::Step(const bool *pbPhysical, const SModernPadContextS
         eInventory = INVENTORY_IDLE;
         eCancel = CANCEL_NONE;
         bCrouch = false;
+        // A menu or cut sequence calls a throw off; L3 still waits out
+        // THROW_MIN_MS below.
+        if (eThrow == THROW_WINDUP) {
+            eThrow = THROW_LETGO;
+            pOut->bThrowCancel = true;
+        }
+        bThrowWait = false;
     }
     for (int32 i = 0; i < PAD_BUTTON_COUNT; i++) {
         SButton &Button = aButtons[i];
@@ -564,6 +629,15 @@ inline void SModernPadSDL::Step(const bool *pbPhysical, const SModernPadContextS
         pOut->abPad[lCancelHold] = true;
     if (bCrouch)
         pOut->abPad[PAD_LEFT1] = true;
+    if (Context.bThrowing && !bWasThrowing)
+        lThrowingMs = lNowMs;
+    bWasThrowing = Context.bThrowing;
+    const bool bCharged = Context.bThrowing && lNowMs - lThrowingMs >= THROW_CHARGE_MS;
+    if (eThrow == THROW_LETGO && lNowMs - lThrowMs >= THROW_MIN_MS &&
+        (!bThrowWait || bCharged || !Context.bThrowable || lNowMs - lThrowMs >= THROW_WAIT_MS))
+        eThrow = THROW_IDLE;
+    if (eThrow != THROW_IDLE)
+        pOut->abPad[PAD_LEFTSTICK] = true;
     if (PulseDown(PAD_LEFT2, lNowMs))
         pOut->abPad[PAD_RIGHT2] = false;
     const SButton &Aim = aButtons[PAD_LEFT2];

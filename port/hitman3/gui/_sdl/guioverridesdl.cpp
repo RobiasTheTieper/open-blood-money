@@ -43,9 +43,17 @@ static bool SelectedWeaponsEmpty(ZHitman3 *player, REF fired)
         (!left || (!left->GetProjectilesInMagazine() && !player->GetNumberOfAmmoClips(left)));
 }
 
+// Reprisal opens the inventory OutOfAmmoHotSwapDelay (0.8 s of game time)
+// after the last round, and starts that wait only when none is running.
+static const float AMMO_INVENTORY_DELAY = 0.8f;
+static float s_fEmptyWeaponDue;
+
 void PortRequestAmmoInventory(REF weapon)
 {
+    if (s_emptyWeapon)
+        return;
     s_emptyWeapon = weapon;
+    s_fEmptyWeaponDue = static_cast<float>(g_pSysInterface->FrameTime) + AMMO_INVENTORY_DELAY;
 }
 
 // Port: the modern controller layout's held and tapped buttons
@@ -214,8 +222,13 @@ static bool ModernGameplayRequests(uint32 lRequests, ZOSD *pOSD, sUIState &UISta
 // Port copy of ZGui::ClassFrameUpdate (src/hitman3/gui/gui.cpp, 0x003b5350).
 void ZGui::ClassFrameUpdate()
 {
-    const REF emptyWeapon = s_emptyWeapon;
-    s_emptyWeapon = 0;
+    // The hot-swap's wait over, or the game clock reset (a new scene).
+    REF emptyWeapon = 0;
+    const float fNow = static_cast<float>(g_pSysInterface->FrameTime);
+    if (s_emptyWeapon && (fNow >= s_fEmptyWeaponDue || fNow < s_fEmptyWeaponDue - AMMO_INVENTORY_DELAY * 2.0f)) {
+        emptyWeapon = fNow >= s_fEmptyWeaponDue ? s_emptyWeapon : 0;
+        s_emptyWeapon = 0;
+    }
     ZOSD *pOSD = GetHM3GameData()->GetOSD();
     if (!pOSD) {
         return;

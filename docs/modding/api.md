@@ -67,6 +67,8 @@ Conventions:
 | `obm.world.find_geom(pattern)` | The ref of the first object whose name contains `pattern` (case-insensitive), `0` if that object has no game object, or `nil` |
 | `obm.world.light_links(ref)` | Current scene lighting links as an array of `{ ref, name }`. A mesh lists its lights and a light lists the geometry it affects. An unknown ref returns `nil`. |
 | `obm.world.nearby_geoms([max_dist=1500])` | Up to 64 `{ name, dist, x, y, z }` for named objects with a mesh within `max_dist` of 47 |
+| `obm.world.interactables([max_dist=1000])` | The objects with an action 47 could use, wherever he stands, within `max_dist` of him: an array of `{ ref, x, y, z, dist, pickup }`. Doors, switches, elevator panels, the places to put a bomb or an item, items to pick up (`pickup` true) and the like; people, 47 and items someone carries are left out. `x, y, z` is the object's centre. |
+| `obm.world.traversal_guides()` | The active climbable windows and drainpipes: an array of `{ kind, x, y, z, corners, models }`, `kind` `"window"` or `"drainpipe"`, `x, y, z` the centre, `corners` the four world-space corners of the face 47 climbs, and `models` the refs of the drainpipe's or window's own meshes (pipe; frame, glass and shutters), for `obm.fx.highlight_overlay`; empty where the level draws the window as part of a wall. A window's face and models are its opening, above the guide's box (which is the wall under the sill). |
 | `obm.world.get_pos(ref)` | `x, y, z`, or nothing for an unknown ref |
 | `obm.world.set_pos(ref, x, y, z)` | `true` when the object exists; moves it. A NaN or infinite coordinate raises an error. Actors and 47 are moved with their path-following state, as the game's own teleports do, so they stay where they are put. |
 | `obm.world.explode(x, y, z [, radius=450, damage=120, force=35])` | Number of actors hit. Damage falls off to 0 at `radius`; an actor whose hitpoints it exceeds dies and is thrown with `force`. Shakes the camera. |
@@ -101,6 +103,7 @@ Conventions:
 | `obm.player.set_disguise(ref_or_name)` | `true` when 47 now wears the outfit: an outfit's ref or name (`obm.world.outfits()`), or a person's ref for the outfit they wear. The change is instant, without the animation, and counts for the guards as any change of clothes does. |
 | `obm.player.give_default_weapons()` | Gives 47 the mission's default weapons; `true` when there is a player |
 | `obm.player.aim_target()` | The ref of the living person under the crosshair while 47 aims, or `nil` |
+| `obm.player.weapon_state()` | `nil` unless 47's right hand holds a firearm, else `{ magazine, capacity, spare, reloading, auto_reload }`: the rounds in its magazine and a full magazine, `spare` true when he carries rounds for it (or ammunition is infinite), `reloading` true while he reloads, and `auto_reload` false when the Reprisal weapons mod's **Manual reload only** keeps an empty magazine from reloading by itself |
 
 ## obm.mission, obm.rating, obm.difficulty
 
@@ -157,6 +160,7 @@ Tags and patrols end when the actor dies or the scene unloads.
 | Function | Returns and description |
 | --- | --- |
 | `obm.time.set_scale(scale [, follow_pitch=true])` | Sets this mod's game time scale, clamped to 0.02..4. Each mod has its own; the game runs at their product (at most 10). Below 0.98, and until `obm.audio.set_pitch` is called, the audio pitch follows the product of the scales set with `follow_pitch` (0.48 + 0.52 × scale, at least 0.45); pass `false` for a slowdown that should not deepen the sound. `set_scale(1)` takes this mod's scale back. |
+| `obm.time.set_scale_cap([scale=1])` | Sets a ceiling on the game time scale, clamped to 0.02..1: the game runs at the lower of it and the product of the scales, so a slow-motion mod slower still is not slowed further. The audio pitch does not follow it. `set_scale_cap(1)` takes it back; it also ends at scene unload. |
 | `obm.time.get_scale()` | The scale in effect, every mod's together |
 | `obm.time.pause(on)` | Pauses the game and its sound without the pause menu, or releases this pause (the game stays paused if it already was). Released at scene unload. |
 | `obm.time.is_paused()` | `true` while the game is paused, by a mod or by the game |
@@ -183,6 +187,7 @@ Tags and patrols end when the actor dies or the scene unloads.
 | `obm.lights.reset()` | Ends the tint, blackout and flashlight; dynamic lights stay |
 | `obm.fx.highlight(ref, rgb [, opts])` | Outlines and tints a character this frame; call it from `frame` every frame. `opts`: `through_walls` (draw the outline over geometry), `outline_only` (no tint), `fill` (tint the visible parts with the colour over their own shading, inside a solid outline). `true` when the object has a model. |
 | `obm.fx.set_highlight_style(opts)` | For this frame: `dim` (0..1, darkens everything that is not highlighted), `vignette` (0..1), `pulse` (0..1, the outline's brightness), `occluder` (a ref, usually 47, whose model hides the outlines behind it), `saturation` (0..1, the colour left in the scene; the highlights, drawn after it, keep theirs), `fill` (0..1, default 1, how strongly `fill` highlights show, tint and outline: fade them with it rather than with a darker colour) |
+| `obm.fx.highlight_overlay(ref, fill, outline)` | Highlights a character or object this frame as Reprisal does; call it from `frame` every frame. `fill` and `outline` are `{ r, g, b, a }` from 0 to 1 (alpha 1 when left out): the fill is blended over the parts 47's camera sees, and the outline over the shape's edge, 2 pixels wide at 1080 lines. Nothing shows through walls. Up to 8 different colour pairs a frame. `true` when the highlight was added. |
 | `obm.fx.set_weather(kind [, intensity=1.0])` | `"rain"`, `"snow"` or `"ash"` draws screen-space particles; anything else, such as `"none"`, stops them. `intensity` is clamped to 0..2; 0.1 to 1 sets the particle count. |
 | `obm.atmosphere.set(opts)` | Colour grade. `opts` fields, each optional and kept from the last call: `r`, `g`, `b` (tint, default 1), `brightness` (offset, default 0), `contrast` (default 1), `saturation` (default 1), `bloom` (extra bloom, default 0), `noise` (film grain, default 0) |
 | `obm.atmosphere.reset()` | Ends the grade |
@@ -201,6 +206,8 @@ Tags and patrols end when the actor dies or the scene unloads.
 | `obm.audio.set_pitch([scale=1])` | Pitch of game and mod audio, clamped to 0.25..2.5. Stops the pitch from following the time scale. |
 | `obm.audio.set_music_layer(name [, wav_path="", volume=1.0, fade=1.5])` | `true` on success. Starts a looping layer, or with `wav_path` `""` fades an existing layer to `volume` over `fade` seconds. |
 | `obm.audio.stop_all()` | Stops all mod voices and layers and resets the pitch |
+| `obm.audio.duck_music([music=1, emitters=music])` | Scales the volume of the level's music by `music` and of the music its emitters play (a club's or a radio's) by `emitters`, 0..1, on top of the game's own fades. It lasts until called again, but music that starts later plays at full volume: call it every frame while it is lowered, and once with `1` to end it. `true` when the level has music. |
+| `obm.audio.set_high_gain(gain)` | Lowers the highs of the game's sounds (not mod sounds) above about 5 kHz to `gain`, 0..1, easing there over 0.05 s, as an OpenAL low-pass filter's high-frequency gain; `1` ends it. It lasts until called again. |
 
 ## obm.models, obm.props, obm.draw3d, obm.projectiles
 
@@ -275,6 +282,8 @@ The drawing functions draw only inside `hud_draw`; elsewhere they do nothing.
 | `obm.hud.logical_to_screen(x, y)` | `sx, sy`: a point of the game's 512 x 448 logical screen, the coordinates of the PS2 HUD, in HUD pixels; use it to line drawings up with the game's own HUD. In widescreen the logical screen runs past 0 and 512 (works anywhere) |
 | `obm.hud.edge_shift()` | How far, in logical pixels, the game's corner HUD elements move out with the launcher's widescreen HUD anchoring; 0 when it is off (works anywhere) |
 | `obm.hud.game_hud_shown()` | `true` while the game draws its own HUD: not in menus, the pause map, cutscenes or the pause, and with 47 in the scene. HUD additions that belong to play should draw only then (works anywhere) |
+| `obm.hud.suspicion_meter()` | The game's suspicion bar, 0 to 100, as its health and suspicion display fills it: it jumps up with the tension (`obm.world.player().tension`) and falls back half a point each game frame; 0 without the overlay (works anywhere) |
+| `obm.hud.crosshair_shown()` | `true` while the game shows its crosshair (works anywhere) |
 | `obm.hud.preview()` | `true` when the port runs with `OPENBLOOD_HUD_PREVIEW=1` for test captures, when HUD mods should show their warnings whatever the game state (works anywhere) |
 | `obm.hud.set_vanilla_visible(element, visible)` | Hides or shows a stock HUD element: `health` (the health and suspicion display), `weapon`, `compass`, `crosshair`, `info`, `actions`, `rating` (the band of the built-in rating mod) or `all` (works anywhere) |
 | `obm.hud.actions([all_drops])` | The game's interaction prompts now, read without changing them: the action list (its first entry, or every entry while it is held open), the pickup list, the open container list, and the drop prompt while 47 drags a body or holds a human shield (`all_drops` adds the held item's). Each `{ text, kind, action, selected, open, more, key, pad, button, x, y, z, person }`: `kind` is `action`, `pickup`, `drop` or `container`; `action` names what it does (`door`, `strangle`, `drag_body`, `change_clothes`, `place`, `retrieve`, `exit_keyhole`, ...); `key` is the key with keyboard and mouse prompts, `pad` the PS2 button and `button` the controller's own label (nil for a PlayStation symbol); `x, y, z` place the person or item the prompt is about. Hide the game's own prompts with `set_vanilla_visible("actions", false)` |

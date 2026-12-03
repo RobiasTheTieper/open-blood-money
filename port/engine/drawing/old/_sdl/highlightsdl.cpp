@@ -1,8 +1,9 @@
-// Instinct mode's character highlights. The bone drawing records each
-// highlighted character's meshes as it draws them (the mesh stays in the
-// frame's vertex buffer); at the view's post-filter point they are drawn
-// again into a mask, compared with the scene's depth, and two full-screen
-// passes tint, silhouette and outline them (shaders/highlight.hlsl).
+// Instinct mode's and the interaction hints' highlights. The drawing records
+// each highlighted character's or object's meshes as it draws them (the mesh
+// stays in the frame's vertex buffer or the mesh cache); at the view's
+// post-filter point they are drawn again into a mask, compared with the
+// scene's depth, and two full-screen passes tint, silhouette and outline them
+// (shaders/highlight.hlsl).
 
 #include "engine/drawing/old/_sdl/highlightsdl.h"
 #include "engine/drawing/old/_sdl/shaderssdl.h"
@@ -24,8 +25,15 @@ enum EHighlightProgramSDL {
 };
 
 enum {
-    HIGHLIGHT_MAX_MESHES = 256
+    HIGHLIGHT_MAX_MESHES = 512
 };
+
+// The mask alpha of an overlay highlight (HighlightAddOverlay); its red names
+// the palette entry, in sevenths so the value survives the mask's format.
+static const float OVERLAY_MASK_ALPHA = 0.375f;
+
+// Reprisal's outline is 2 wide, taken as pixels of a 1080-line picture.
+static const float OVERLAY_OUTLINE_PIXELS = 2.0f;
 
 static const char *const s_apszPrograms[HIGHLIGHT_PROGRAM_COUNT] = { "highlightmask", "highlightapply", "highlighttint" };
 
@@ -59,6 +67,8 @@ struct SHighlightMeshUniformsSDL {
 struct SHighlightUniformsSDL {
     float Color[4];
     float Params[4];
+    float Overlay[4];
+    float Palette[HIGHLIGHT_PALETTE_MAX * 2][4];
 };
 
 struct SHighlightGpuSDL {
@@ -82,6 +92,9 @@ struct SHighlightPassSDL {
 static SHighlightGpuSDL s_Gpu;
 static SHighlightSDL s_aHighlights[HIGHLIGHT_MAX];
 static uint32 s_lNrHighlights;
+// The overlay highlights' fill and outline colours, a pair per entry.
+static float s_aPalette[HIGHLIGHT_PALETTE_MAX * 2][4];
+static uint32 s_lNrPalette;
 static float s_fPulse;
 static float s_fDim;
 static float s_fVignette;
@@ -113,6 +126,7 @@ static void NewFrame(SDrawListSDL *pList)
 void HighlightClear()
 {
     s_lNrHighlights = 0;
+    s_lNrPalette = 0;
     s_pOccluder = 0;
 }
 
@@ -151,10 +165,40 @@ void HighlightAdd(const ZBaseGeom *pGeom, uint32 lColor, bool bThroughWalls, boo
     pHighlight->Color[0] = static_cast<float>((lColor >> 16) & 0xff) / 255.0f;
     pHighlight->Color[1] = static_cast<float>((lColor >> 8) & 0xff) / 255.0f;
     pHighlight->Color[2] = static_cast<float>(lColor & 0xff) / 255.0f;
-    // The mask's alpha marks the style (highlight.hlsl).
     // The mask alpha names the look (shaders/highlight.hlsl).
     pHighlight->Color[3] = bOutlineOnly ? 0.875f : (bFill ? 0.6875f : 1.0f);
     pHighlight->bThroughWalls = bThroughWalls;
+}
+
+bool HighlightAddOverlay(const ZBaseGeom *pGeom, const float *pFill, const float *pOutline)
+{
+    if (!pGeom || s_lNrHighlights == HIGHLIGHT_MAX)
+        return false;
+    float Fill[4];
+    float Outline[4];
+    for (uint32 c = 0; c != 4; c++) {
+        Fill[c] = SDL_clamp(pFill[c], 0.0f, 1.0f);
+        Outline[c] = SDL_clamp(pOutline[c], 0.0f, 1.0f);
+    }
+    uint32 lEntry = 0;
+    while (lEntry < s_lNrPalette &&
+        (SDL_memcmp(s_aPalette[lEntry * 2], Fill, sizeof(Fill)) != 0 || SDL_memcmp(s_aPalette[lEntry * 2 + 1], Outline, sizeof(Outline)) != 0))
+        lEntry++;
+    if (lEntry == s_lNrPalette) {
+        if (s_lNrPalette == HIGHLIGHT_PALETTE_MAX)
+            return false;
+        SDL_memcpy(s_aPalette[lEntry * 2], Fill, sizeof(Fill));
+        SDL_memcpy(s_aPalette[lEntry * 2 + 1], Outline, sizeof(Outline));
+        s_lNrPalette++;
+    }
+    SHighlightSDL *pHighlight = &s_aHighlights[s_lNrHighlights++];
+    pHighlight->pGeom = pGeom;
+    pHighlight->Color[0] = static_cast<float>(lEntry) / static_cast<float>(HIGHLIGHT_PALETTE_MAX - 1);
+    pHighlight->Color[1] = 0.0f;
+    pHighlight->Color[2] = 0.0f;
+    pHighlight->Color[3] = OVERLAY_MASK_ALPHA;
+    pHighlight->bThroughWalls = false;
+    return true;
 }
 
 void HighlightSetPulse(float fPulse)
@@ -459,6 +503,10 @@ static void RunHighlight(void *pData, SDL_GPUCommandBuffer *pCommands)
     Uniforms.Params[1] = s_fVignette;
     Uniforms.Params[2] = s_fPulse;
     Uniforms.Params[3] = s_fFill;
+    // The overlay outline's width in the colour target's pixels.
+    const float fHeight = static_cast<float>(pPass->Viewport[3] - pPass->Viewport[1]);
+    Uniforms.Overlay[0] = SDL_clamp(SDL_roundf(OVERLAY_OUTLINE_PIXELS * fHeight / 1080.0f), 1.0f, 4.0f);
+    SDL_memcpy(Uniforms.Palette, s_aPalette, sizeof(Uniforms.Palette));
     // The filled characters' colour first, then the outlines and darkening.
     static const uint32 s_alPrograms[2] = { HIGHLIGHT_TINT, HIGHLIGHT_APPLY };
     for (uint32 i = 0; i != 2; i++) {
