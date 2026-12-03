@@ -349,12 +349,32 @@ static void GrowInstances()
     s_lInstanceCapacity = lCapacity;
 }
 
-static uint32 HashBytes(uint32 lHash, const void *pData, size_t lSize)
+// FNV-1a over 8-byte words (the bytes that do not fill a word one at a time):
+// the lit instances' key, compared against the last frame's for every PC
+// material draw. Hashed a byte at a time it was an eighth of the main thread's
+// work in M01.
+static uint64 HashWords(uint64 lHash, const void *pData, size_t lSize)
 {
     const uint8 *p = static_cast<const uint8 *>(pData);
-    for (size_t i = 0; i != lSize; i++)
-        lHash = (lHash ^ p[i]) * 16777619u;
+    for (; lSize >= 8; p += 8, lSize -= 8) {
+        uint64 lWord;
+        SDL_memcpy(&lWord, p, sizeof(lWord));
+        lHash = (lHash ^ lWord) * 1099511628211ull;
+    }
+    for (; lSize; p++, lSize--)
+        lHash = (lHash ^ *p) * 1099511628211ull;
     return lHash;
+}
+
+// The light set's key: what lights the instance (the set's header, the lights
+// in use and the fields after them); the unused light slots are left out.
+static uint32 HashLighting(const SLightSetSDL *pSet, const ZMatrix *pObjectToRoot)
+{
+    const uint32 lNrLights = pSet->lNrLights < LIGHTS_MAX ? pSet->lNrLights : LIGHTS_MAX;
+    uint64 lHash = HashWords(14695981039346656037ull, pSet, offsetof(SLightSetSDL, Lights) + lNrLights * sizeof(SLightSDL));
+    lHash = HashWords(lHash, &pSet->lNrLights, sizeof(*pSet) - offsetof(SLightSetSDL, lNrLights));
+    lHash = HashWords(lHash, pObjectToRoot, sizeof(*pObjectToRoot));
+    return static_cast<uint32>(lHash ^ (lHash >> 32));
 }
 
 static float Dot3f(const float *a, const float *b)
@@ -420,8 +440,7 @@ static SDL_GPUBuffer *InstanceBuffer(SDrawListSDL *pList, const ZPrimInstDrawEnt
         pSlot->pInstance = pInstance;
         s_lInstanceCount++;
     }
-    uint32 lHash = HashBytes(2166136261u, pSet, sizeof(*pSet));
-    lHash = HashBytes(lHash, pObjectToRoot, sizeof(*pObjectToRoot));
+    const uint32 lHash = HashLighting(pSet, pObjectToRoot);
     if (pSlot->pPrim == pPrim->pPrim && pSlot->lHash == lHash && pSlot->lPrimVersion == pPrim->lVersion && pSlot->pVertexBuffer)
         return pSlot->pVertexBuffer;
     // OPENBLOOD_TRACE_PCMATERIAL=2: each instance as it is first lit.

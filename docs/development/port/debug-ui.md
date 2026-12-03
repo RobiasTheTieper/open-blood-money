@@ -100,6 +100,23 @@ M06's hotel lobby, 15,000 frames) the main thread's frame went from 1.66 to
   its own ASCII `strcasecmp` and `strncasecmp`
   (`port/engine/system/_sdl/strcasecmpsdl.cpp`): 3.5% of the frame.
 
+A second pass on 3 December 2026, the same machine and recipe (M01's
+courtyard, M05 and M06; 1920 x 1080; the frame rate held at twice the
+display's 144 Hz, so these are the main thread's `cpu` times): M01 from 1.69
+to 1.40 ms, M05 from 1.54 to 1.22 ms, M06 from 1.33 to 1.22 ms. Frames
+captured from both builds in all three missions are the same to the byte, and
+`OPENBLOOD_CHECK_SKIN_CACHE=1` found no differing vertex in 61 million.
+
+- Each PC material draw keyed its lit vertices (`InstanceBuffer`,
+  `zoldviewpcmaterialsdl.cpp`) by an FNV hash of the whole light set, twelve
+  lights of which most were unused, a byte at a time: an eighth of M01's main
+  thread. The key now takes the lights in use, eight bytes at a time.
+- Characters lit per pixel carry their normal in the vertex colour
+  (`EncodeNormal`, `zoldviewbonessdl.cpp`): a square root, a division and three
+  clamps a vertex, a tenth of M01's main thread. Four normals are encoded at a
+  time with SSE2 (`EncodeNormals4`), with the scalar code's operations and
+  rounding.
+
 ## Scenarios
 
 - **Scene**: the list is read from `SCENES` on the mounted disc (ISO 9660 or an

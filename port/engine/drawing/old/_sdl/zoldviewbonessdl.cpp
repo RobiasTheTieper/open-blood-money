@@ -310,6 +310,43 @@ static void EncodeNormal(uint8 *pColor, const float *pNormal)
         pColor[c] = static_cast<uint8>(SDL_clamp(pNormal[c] * fScale + 127.5f, 0.0f, 255.0f));
 }
 
+// EncodeNormal for four vertices whose normals are in three arrays, with the
+// colour's alpha. With SSE2 the four are encoded at once with EncodeNormal's
+// operations in its order (sqrtps and divps round as sqrtss and divss do, no
+// fused multiply-adds, the clamp as maxps and minps, cvttps2dq the cast), so
+// the bytes are the same; the lights per pixel made this a tenth of the main
+// thread's work in M01.
+static void EncodeNormals4(SDrawVertexSDL *pVertices, const float *pNx, const float *pNy, const float *pNz, uint8 lAlpha)
+{
+#if defined(__SSE2__)
+    const __m128 nx = _mm_loadu_ps(pNx);
+    const __m128 ny = _mm_loadu_ps(pNy);
+    const __m128 nz = _mm_loadu_ps(pNz);
+    const __m128 Half = _mm_set1_ps(127.5f);
+    const __m128 Zero = _mm_setzero_ps();
+    const __m128 Max = _mm_set1_ps(255.0f);
+    const __m128 Length = _mm_sqrt_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(nx, nx), _mm_mul_ps(ny, ny)), _mm_mul_ps(nz, nz)));
+    const __m128 Scale = _mm_and_ps(_mm_cmpgt_ps(Length, Zero), _mm_div_ps(Half, Length));
+    const __m128i Red = _mm_cvttps_epi32(_mm_max_ps(_mm_min_ps(_mm_add_ps(_mm_mul_ps(nx, Scale), Half), Max), Zero));
+    const __m128i Green = _mm_cvttps_epi32(_mm_max_ps(_mm_min_ps(_mm_add_ps(_mm_mul_ps(ny, Scale), Half), Max), Zero));
+    const __m128i Blue = _mm_cvttps_epi32(_mm_max_ps(_mm_min_ps(_mm_add_ps(_mm_mul_ps(nz, Scale), Half), Max), Zero));
+    __m128i Packed = _mm_set1_epi32(static_cast<int32>(static_cast<uint32>(lAlpha) << 24));
+    Packed = _mm_or_si128(Packed, Red);
+    Packed = _mm_or_si128(Packed, _mm_slli_epi32(Green, 8));
+    Packed = _mm_or_si128(Packed, _mm_slli_epi32(Blue, 16));
+    uint32 alColors[4];
+    _mm_storeu_si128(reinterpret_cast<__m128i *>(alColors), Packed);
+    for (uint32 i = 0; i != 4; i++)
+        SDL_memcpy(pVertices[i].Color, &alColors[i], sizeof(alColors[i]));
+#else
+    for (uint32 i = 0; i != 4; i++) {
+        const float vNormal[3] = { pNx[i], pNy[i], pNz[i] };
+        EncodeNormal(pVertices[i].Color, vNormal);
+        pVertices[i].Color[3] = lAlpha;
+    }
+#endif
+}
+
 // The crowd's skin cache. A crowd (ZHFlow) draws each of its people as an
 // instance of a bone array, and the instances share a few dozen animation
 // poses: in M06's hotel lobby the street's 250 people, 36,000 vertices a
@@ -472,7 +509,10 @@ static void EmitSharedSkin(SDrawVertexSDL *pVertices, const SBoneSkinCacheEntry 
         LightVerticesFromNormals(pVertices, pNx, pNy, pNz, lNrVertices, &pDraw->Lighting);
         return;
     }
-    for (uint32 v = 0; v != lNrVertices; v++) {
+    uint32 v = 0;
+    for (; v + 4 <= lNrVertices; v += 4)
+        EncodeNormals4(&pVertices[v], pNx + v, pNy + v, pNz + v, pDraw->Lighting.lAlpha);
+    for (; v != lNrVertices; v++) {
         const float vNormal[3] = { pNx[v], pNy[v], pNz[v] };
         EncodeNormal(pVertices[v].Color, vNormal);
         pVertices[v].Color[3] = pDraw->Lighting.lAlpha;
@@ -549,6 +589,12 @@ static uint32 EmitSkinnedMesh(SDrawListSDL *pList, const SBoneDrawSDL *pDraw)
         }
     }
     const SPrimDecodeVertex *pSource = pDraw->pMesh->pVertices;
+    // The normals encoded into colours (the copy's, and the mesh's own when lit
+    // per pixel) go four at a time (EncodeNormals4): each vertex's normal waits
+    // here until its group of four is skinned, the last group's below the loop.
+    const bool bPixelLit = pDraw->bPixelLit && !pDraw->bDebugColor;
+    const bool bEncode = pCopy || bPixelLit;
+    float aNx[4], aNy[4], aNz[4];
     for (uint32 v = 0; v != pSubMesh->lNrVertices; v++) {
         float vNormal[3];
         SDrawVertexSDL *pVertex = &pVertices[v];
@@ -559,24 +605,43 @@ static uint32 EmitSkinnedMesh(SDrawListSDL *pList, const SBoneDrawSDL *pDraw)
         pVertex->Position[3] = 1.0f;
         pVertex->UV[0] = pSource[v].vUV[0];
         pVertex->UV[1] = pSource[v].vUV[1];
+        if (bEncode) {
+            aNx[v & 3] = vNormal[0];
+            aNy[v & 3] = vNormal[1];
+            aNz[v & 3] = vNormal[2];
+        }
         if (pCopy) {
             SDL_memcpy(pCopy[v].Position, pVertex->Position, sizeof(pCopy[v].Position));
             pCopy[v].UV[0] = pVertex->UV[0];
             pCopy[v].UV[1] = pVertex->UV[1];
-            EncodeNormal(pCopy[v].Color, vNormal);
-            pCopy[v].Color[3] = 0xff;
+            if ((v & 3) == 3)
+                EncodeNormals4(&pCopy[v - 3], aNx, aNy, aNz, 0xff);
         }
         if (pDraw->bDebugColor) {
             SDL_memcpy(pVertex->Color, pDraw->DebugColor, 4);
         } else if (pDraw->bPixelLit) {
-            EncodeNormal(pVertex->Color, vNormal);
-            pVertex->Color[3] = pDraw->Lighting.lAlpha;
+            if ((v & 3) == 3)
+                EncodeNormals4(&pVertices[v - 3], aNx, aNy, aNz, pDraw->Lighting.lAlpha);
         } else if (pDraw->pRigidBone) {
             LightStaticVertex(pVertex->Color, vNormal, pSource[v].aColor, pDraw->lDiffuse, &pDraw->Lighting);
         } else if (pDraw->Lighting.pPretty) {
             PrettyVertex(pVertex->Color, pVertex->Position, vNormal, &pDraw->Lighting);
         } else {
             LightVertex(pVertex->Color, vNormal, &pDraw->Lighting);
+        }
+    }
+    // The last vertices short of a group of four.
+    if (bEncode) {
+        for (uint32 v = pSubMesh->lNrVertices & ~3u; v != pSubMesh->lNrVertices; v++) {
+            const float vNormal[3] = { aNx[v & 3], aNy[v & 3], aNz[v & 3] };
+            if (pCopy) {
+                EncodeNormal(pCopy[v].Color, vNormal);
+                pCopy[v].Color[3] = 0xff;
+            }
+            if (bPixelLit) {
+                EncodeNormal(pVertices[v].Color, vNormal);
+                pVertices[v].Color[3] = pDraw->Lighting.lAlpha;
+            }
         }
     }
     for (uint32 i = 0; i != pSubMesh->lNrIndices; i++)
