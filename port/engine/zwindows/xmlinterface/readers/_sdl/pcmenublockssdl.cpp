@@ -249,7 +249,10 @@ static const char s_szPcSaveAndCLegends[] =
 // input with blinking cursor) and ZCreateProfile in 512x448 SaveLoadWindow
 // coordinates, paired with EnterProfileNamePadMenu (on-screen virtual keyboard)
 // so MenuTextInputFrame() can switch dynamically between keyboard/mouse and
-// controller/touch input.
+// controller/touch input. Back and Create Profile sit in the frame's bottom bar
+// as on the PC: its block puts them at (240, 623) and (782, 623) right-aligned,
+// 8 in from the left and 10 in from the right of its frame (232 to 792, bottom
+// 630); the PS2 frame (SaveLoadBackground) is 76 to 436 with its bottom at 303.
 static const char s_szPcEnterProfileNameMenu[] =
     "<Window Name=\"EnterProfileNameMenu\" Background=\"HitmanBackgroundFaded\" Template=\"SaveLoadWindow\" Navigation=\"Vertical\">"
     "<GuiElement Template=\"SaveLoadBackground\" />"
@@ -258,8 +261,8 @@ static const char s_szPcEnterProfileNameMenu[] =
     "<GuiElement Template=\"SaveLoadTop\" />"
     "<GuiElement Type=\"EnterProfileName\" InfoText=\"SaveLoad/EnterProfileName\" Cursor=\"OnlineKeyboardCursor00\" ColorSet=\"Profile\" Template=\"SaveLoadButtonTop\" CreateProfileMenu=\"CreateNewProfileCheckMenu\" EmptyProfileNameMenu=\"EmptyProfileNameMenu\" UseCharList=\"True\" TextLimit=\"20\" Name=\"EnterProfileName\" />"
     "<Navigation Navigation=\"Horizontal\">"
-    "<GuiElement X=\"90\" Y=\"323\" Type=\"CloseWindow\" Text=\"Buttons/Back\" ColorSet=\"Profile\" />"
-    "<GuiElement X=\"422\" Y=\"323\" Type=\"CreateProfile\" Text=\"CreateProfile\" Window=\"CreateNewProfileCheckMenu\" EmptyProfileNameMenu=\"EmptyProfileNameMenu\" Alignment=\"Right\" ColorSet=\"Profile\" />"
+    "<GuiElement X=\"84\" Y=\"296\" Type=\"CloseWindow\" Text=\"Buttons/Back\" ColorSet=\"Profile\" />"
+    "<GuiElement X=\"426\" Y=\"296\" Type=\"CreateProfile\" Text=\"CreateProfile\" Window=\"CreateNewProfileCheckMenu\" EmptyProfileNameMenu=\"EmptyProfileNameMenu\" Alignment=\"Right\" ColorSet=\"Profile\" />"
     "</Navigation>"
     "</Window>"
     "<Window Name=\"EnterProfileNamePadMenu\" Background=\"HitmanBackgroundFaded\" Template=\"Window\">"
@@ -268,6 +271,14 @@ static const char s_szPcEnterProfileNameMenu[] =
     "<GuiElement Type=\"EnterProfileNameConsole\" EmptyProfileNameMenu=\"EmptyProfileNameMenu\" NextMenu=\"CreateNewProfileCheckMenu\" X=\"76\" Y=\"40\" />"
     "<GuiElement Template=\"SaveLoadLegend2\" />"
     "</Window>";
+
+// The difficulty select's list with the PC block's spacing, in the PS2 window:
+// the PC puts the list 75 below the header (HeaderElement Y 151, BrowserY 226)
+// with 11 between rows (its Window template's LineSpace), where the PS2 has 30
+// (Y 100, BrowserY 130) and 3. The PC fonts are as many units high as the
+// PC's pixels, so the PC's numbers carry over.
+static const char s_szPcDifficultySelectWindow[] =
+    "<Template Name=\"DifficultySelectWindow\" Template=\"Window\" BrowserY=\"175\" LineSpace=\"11\" />";
 
 // When skipping intros, LegalScreenMenu advances immediately to ProfileMenu
 // (skipping the copyright delay and PressStartMenu's Continue screen).
@@ -693,6 +704,11 @@ static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
     }
     if (!(PcDataActive() && Settings().lVersion == GAME_VERSION_PC))
         return pCur;
+    if (bFrontEnd) {
+        pCur = ReplaceInPs2Platform(pCur, piSize, "<Template Name=\"DifficultySelectWindow\"",
+            "<Template Name=\"DifficultySelectWindow\"", "/>", s_szPcDifficultySelectWindow, pCur != pBuffer);
+        pEnd = pCur + *piSize;
+    }
     if (bFrontEnd || bInGame) {
         pCur = ReplaceInPs2Platform(pCur, piSize, "<Template Name=\"Legend\">", "<Template Name=\"Legend6\">", "</Template>",
             bFrontEnd ? s_szPcFrontendLegends : s_szPcIngameLegends, pCur != pBuffer);

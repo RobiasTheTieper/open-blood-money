@@ -712,6 +712,12 @@
         "source_hash": "959d0d6292593f1c"
       }
     },
+    "src/engine/zwindows/xmlinterface/windows/windowinterface.cpp": {
+      "IWindowInterface::OpenWindow": {
+        "port": "port/engine/zwindows/xmlinterface/windows/_sdl/windowinterfaceoverridesdl.cpp",
+        "source_hash": "03915b51c5f510d0"
+      }
+    },
     "src/engine/zwindows/xmlinterface/system/resourcemanager.cpp": {
       "ZResourceManager::SetupResourceGroups": {
         "port": "port/engine/zwindows/xmlinterface/system/_sdl/resourcemanageroverridesdl.cpp",

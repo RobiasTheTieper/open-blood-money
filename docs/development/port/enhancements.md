@@ -228,6 +228,12 @@ The PS2 disc's menu XML still contains the PC version's blocks (`<Platform PC="T
 
 The texts (EXIT GAME, KEYBOARD CONFIGURATION, PRESS NEW BUTTON) are in the PS2 disc's locale.
 
+From the PC installation, the front end keeps the PS2 windows but takes three things from the PC (3 December 2026, compared with the real PC game in a 1920 x 1080 window):
+
+- **Background pictures.** The PC's `HitmanBackground` and `HitmanBackgroundFaded` (47 in front of the Las Vegas sign) are 1024 x 768, made for the PC's 1024 x 768 windows, where the whole picture shows centred on the screen. A window places its picture at its top left at the picture's size, so in the PS2's 512 x 448 windows the profile screens showed only the picture's top left quarter, 47's head. `IWindowInterface::OpenWindow` (`port/engine/zwindows/xmlinterface/windows/_sdl/windowinterfaceoverridesdl.cpp`) scales a one-object picture taller than its window to the window's height and centres it; the disc's pictures fit their windows and are unchanged.
+- **Create Profile's buttons** (`EnterProfileNameMenu`, `pcmenublockssdl.cpp`): Back and Create Profile sit in the frame's bottom bar, as the PC block puts them 8 in from the frame's left and 10 in from its right, 7 above its bottom; they were 20 below the frame.
+- **Difficulty select's spacing**: the list starts 75 below the header with 11 between rows, the PC block's numbers (`BrowserY` 226 against the header's 151, and its `Window` template's `LineSpace`), where the PS2's are 30 and 3. The PC fonts are as many units high as the PC's pixels, so the numbers carry over.
+
 ## Movies
 
 Escape skips a movie as on the PC (`Video.DropVideo`); Enter already does, as Cross. `InputVideoSkipKey`, checked beside the PS2 `DropVideo` action in `ZVideoPlayer::FrameUpdate`.

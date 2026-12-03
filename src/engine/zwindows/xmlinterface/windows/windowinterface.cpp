@@ -3,6 +3,7 @@
 #include "engine/zwindows/xmlinterface/elements/colorset.h"
 #include "engine/zwindows/interface.h"
 #include "engine/zwindows/zcontrol.h"
+#include "openblood/replaceable.h"
 
 // 0x00225040: IWindowInterface::IWindowInterface (164 bytes)
 IWindowInterface::IWindowInterface(ZMenuElements *pMenuElements)
@@ -231,7 +232,7 @@ void IWindowInterface::SetFirstFocus(std::vectorS<IGUIElement *, 44> &vecGUIElem
 }
 
 // 0x00225be0: IWindowInterface::OpenWindow (268 bytes)
-void IWindowInterface::OpenWindow(ZResourceManager *pResourceManager, bool bPushWindow, ZWINGROUP *pParent, bool bGrapFocus) {
+OBM_FN void IWindowInterface::OpenWindow(ZResourceManager *pResourceManager, bool bPushWindow, ZWINGROUP *pParent, bool bGrapFocus) {
     m_bOpen = true;
     V2 v2Pos = { 0.0f, 0.0f };
     ZWINGROUP *pBackgroundParent = pParent;
