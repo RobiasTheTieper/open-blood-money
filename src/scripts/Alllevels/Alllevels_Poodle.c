@@ -473,7 +473,7 @@ f32 Alllevels_Poodle_F73(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->poodleFlags = (s32)((pScriptVariables->poodleFlags & ~2) | ((*(volatile u8 *)&frame->frameFlags & 1) * 2));
+        pScriptVariables->poodleFlags = (pScriptVariables->poodleFlags & ~2) | ((*(volatile u8 *)&frame->frameFlags & 1) * 2);
     }
     return __ob_rt_return(pSS);
 }
@@ -540,7 +540,7 @@ f32 Alllevels_Poodle_PlayBarkAnimationOnly(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (Alllevels_Poodle_PlayBark_Frame *)pFrame->m_pNextVariables;
-        *(u8 *)&next->frameFlags = (u8)(*(u8 *)&next->frameFlags & 0xFE);
+        *(u8 *)&next->frameFlags = *(u8 *)&next->frameFlags & 0xFE;
         ((Alllevels_Poodle_PlayBark_Frame *)pFrame->m_pNextVariables)->sound = 0;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Poodle_PlayBark_fc);
         return SC_CONTINUE;
@@ -738,7 +738,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -835,7 +835,7 @@ f32 Alllevels_Poodle_PlayIdleBehavior(ScriptState *pSS) {
             case 11:
 sit_loop:
                 if (vframe->count > 0) {
-                    if (__ob_rt_check_timeout(pSS, 12) != 0) {
+                    if (__ob_rt_check_timeout(pSS, 12)) {
                         return 0.0f;
                     }
                 case 12:
@@ -850,7 +850,7 @@ sit_loop:
                         }
                     case 13:
                         ScriptImports.Zactor__Setshootintogroundinfullbody(pSS->m_rThis, 0);
-                    } else if (ScriptImports.Zlink__Canplayanim(pSS->m_rThis, variables->sitAnimB, 1) != 0) {
+                    } else if (ScriptImports.Zlink__Canplayanim(pSS->m_rThis, variables->sitAnimB, 1)) {
                         ScriptImports.Zactor__Setshootintogroundinfullbody(pSS->m_rThis, 1);
                         {
                             PlayAnimArgs *args = (PlayAnimArgs *)pFrame->m_pNextVariables;
@@ -892,7 +892,7 @@ sit_loop:
                 return SC_CONTINUE;
             }
             case 20:;
-            } else if (ScriptImports.Zlink__Canplayanim(pSS->m_rThis, variables->idleAnimB4, 1) != 0) {
+            } else if (ScriptImports.Zlink__Canplayanim(pSS->m_rThis, variables->idleAnimB4, 1)) {
                 PlayAnimArgs *args = (PlayAnimArgs *)pFrame->m_pNextVariables;
                 args->mode = ANIMCON_StopMatching;
                 args->clip = variables->idleAnimB4;
@@ -910,7 +910,7 @@ sit_loop:
         case 24:
 loop_bc:
             if (vframe->count > 0 && ScriptImports.Zlink__Canplayanim(pSS->m_rThis, variables->loopAnimBC, 1) != 0) {
-                if (__ob_rt_check_timeout(pSS, 25) != 0) {
+                if (__ob_rt_check_timeout(pSS, 25)) {
                     return 0.0f;
                 }
             case 25:
@@ -1135,7 +1135,7 @@ f32 Alllevels_Poodle_GetOwner(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->owner = (s32)pScriptVariables->owner;
+        frame->owner = pScriptVariables->owner;
     }
     return __ob_rt_return(pSS);
 }
@@ -1267,7 +1267,7 @@ resume:
         }
         if (eat->food != 0) {
             SF.SendCommand(eat->food, MSG_deactivateinterestpoint, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         }
@@ -1286,7 +1286,7 @@ resume:
     case 5:
     case 7:
         if (eat->bitesLeft > 0) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -1314,7 +1314,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         } else {
             goto resume;
@@ -1422,7 +1422,7 @@ loop4:
 loop8:
         if (!(vframe->endTime <= ScriptImports.Engine__Gettime()) &&
             !(ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, variables->perception.source) >= 150.0f)) {
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
         case 7:
@@ -1451,7 +1451,7 @@ loop8:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1608,7 +1608,7 @@ resume:
     case 5:
     case 9:
         if (!(vframe->endTime <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -1639,7 +1639,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1856,9 +1856,9 @@ f32 Alllevels_Poodle_MoveRandomlyAroundOwner(ScriptState *pSS) {
     case 1:
         if (0.5f < ScriptImports.Engine__Random()) {
             next = (volatile Alllevels_Poodle_ChooseRandomPositionNearOwner_Frame *)pFrame->m_pNextVariables;
-            next->owner = (s32)pScriptVariables->owner;
-            next->b = (s32)(pScriptVariables->leashRange * 0x32);
-            next->forceRun = (u8)(next->forceRun | 1);
+            next->owner = pScriptVariables->owner;
+            next->b = pScriptVariables->leashRange * 0x32;
+            next->forceRun = next->forceRun | 1;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Poodle_ChooseRandomPositionNearOwner_fc);
             return SC_CONTINUE;
         }
@@ -1922,12 +1922,12 @@ f32 Alllevels_Poodle_ChooseRandomPositionNearOwner(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_WalkToPositionWithFollowUp_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->runResult = (s32)((volatile Alllevels_Basefunc_RunToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->runResult = ((volatile Alllevels_Basefunc_RunToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
 record_time:
         pScriptVariables->time = ScriptImports.Engine__Gettime();
         break;
     case 3:
-        vframe->walkResult = (s32)((volatile Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->walkResult = ((volatile Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
         goto record_time;
     }
     SF.Free(pFrame->m_pNextVariables);
@@ -2170,7 +2170,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         } else {
             goto resume;
@@ -2207,7 +2207,7 @@ resume:
         variables->pickupRequested = 1;
         request.dog = pSS->m_rThis;
         SF.SendCommand(variables->owner, MSG_evsmdog_canyoupickmeup, &request, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -2216,7 +2216,7 @@ resume:
     case 4:
 poll:
         if (observed->remainingPolls > 0) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -2233,7 +2233,7 @@ poll:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2287,7 +2287,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2336,15 +2336,15 @@ resume:
         ScriptImports.Zgeom__Getobjectrelpos(positionBehindOwner, vframe->owner, 0.0f, 0.0f, -300.0f);
         ScriptImports.Pathfinder__Getclosestwallpos((v3 *)&frame->targetPosX, pScriptVariables->owner, positionBehindOwner);
         next = (Alllevels_Basefunc_RunToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables;
-        *(volatile s32 *)&next->targetPos.x = (s32)vframe->targetPosX;
-        *(volatile s32 *)&next->targetPos.y = (s32)vframe->targetPosY;
-        *(volatile s32 *)&next->targetPos.z = (s32)vframe->targetPosZ;
+        *(volatile s32 *)&next->targetPos.x = vframe->targetPosX;
+        *(volatile s32 *)&next->targetPos.y = vframe->targetPosY;
+        *(volatile s32 *)&next->targetPos.z = vframe->targetPosZ;
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_RunToPositionWithFollowUp_fc);
         return SC_CONTINUE;
     case 2:
         virtualFunction = SC_VIRTUAL_FUNCTION(pSS, VSlot_EnterIdle);
-        frame->runResult = (s32)((volatile Alllevels_Basefunc_RunToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
+        frame->runResult = ((volatile Alllevels_Basefunc_RunToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
         __ob_rt_call(pSS, pFrame, 3, virtualFunction);
         return SC_CONTINUE;
     case SC_EXIT:
@@ -2355,7 +2355,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -2497,7 +2497,7 @@ resume:
     case 4:
 loop_head:
         if (vframe->count > 0) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5: {
@@ -2538,7 +2538,7 @@ loop_head:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2601,7 +2601,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         follow->approachResult = ((volatile MoveFrame *)pFrame->m_pNextVariables)->result;
-        if (ScriptImports.Zactor__Isonstairs(variables->owner) != 0) {
+        if (ScriptImports.Zactor__Isonstairs(variables->owner)) {
             goto finish;
         }
         if (ScriptImports.Zactor__Getboidspeed(variables->owner) != 0.0f) {
@@ -2614,7 +2614,7 @@ idlePoll:
         if (follow->animationsLeft <= 0) {
             goto finish;
         }
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5: {
@@ -2637,7 +2637,7 @@ movingPoll:
         if (follow->animationsLeft <= 0) {
             goto finish;
         }
-        if (__ob_rt_check_timeout(pSS, 11) != 0) {
+        if (__ob_rt_check_timeout(pSS, 11)) {
             return 0.0f;
         }
     case 11: {
@@ -2669,7 +2669,7 @@ movingPoll:
     case 15:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2713,7 +2713,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2865,7 +2865,7 @@ after6:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2943,7 +2943,7 @@ f32 Alllevels_Poodle_ReactToDamageStatus(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zlink__Canplayanim(pSS->m_rThis, pScriptVariables->idleAnimB4, 1) != 0) {
+        if (ScriptImports.Zlink__Canplayanim(pSS->m_rThis, pScriptVariables->idleAnimB4, 1)) {
             animationClip = pScriptVariables->idleAnimB4;
             {
                 volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
@@ -2954,7 +2954,7 @@ f32 Alllevels_Poodle_ReactToDamageStatus(ScriptState *pSS) {
             return SC_CONTINUE;
         }
     case 2:
-        if (ScriptImports.Zlink__Canplayanim(pSS->m_rThis, pScriptVariables->idleAnimB4, 1) != 0) {
+        if (ScriptImports.Zlink__Canplayanim(pSS->m_rThis, pScriptVariables->idleAnimB4, 1)) {
             animationClip = pScriptVariables->idleAnimB4;
             {
                 volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
@@ -2965,7 +2965,7 @@ f32 Alllevels_Poodle_ReactToDamageStatus(ScriptState *pSS) {
             return SC_CONTINUE;
         }
     case 3:
-        if (ScriptImports.Zlink__Canplayanim(pSS->m_rThis, pScriptVariables->barkAnim, 1) != 0) {
+        if (ScriptImports.Zlink__Canplayanim(pSS->m_rThis, pScriptVariables->barkAnim, 1)) {
             animationClip = pScriptVariables->barkAnim;
             {
                 volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
@@ -2976,7 +2976,7 @@ f32 Alllevels_Poodle_ReactToDamageStatus(ScriptState *pSS) {
             return SC_CONTINUE;
         }
     case 4:
-        if (ScriptImports.Zlink__Canplayanim(pSS->m_rThis, pScriptVariables->sitAnimB, 1) != 0) {
+        if (ScriptImports.Zlink__Canplayanim(pSS->m_rThis, pScriptVariables->sitAnimB, 1)) {
             animationClip = pScriptVariables->sitAnimB;
             {
                 volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
@@ -2987,7 +2987,7 @@ f32 Alllevels_Poodle_ReactToDamageStatus(ScriptState *pSS) {
             return SC_CONTINUE;
         }
     case 5:
-        if (ScriptImports.Zlink__Canplayanim(pSS->m_rThis, pScriptVariables->idleAnimB4, 1) != 0) {
+        if (ScriptImports.Zlink__Canplayanim(pSS->m_rThis, pScriptVariables->idleAnimB4, 1)) {
             animationClip = pScriptVariables->idleAnimB4;
             {
                 volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
@@ -3459,11 +3459,11 @@ resume:
     case 7:
 loop_head:
         if (vframe->barkCount > 0 && (variables->flags & PERCEPTION_FLAG_UPPER_BODY_LOCKED)) {
-            if (__ob_rt_check_timeout(pSS, 8) != 0) {
+            if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
         case 8: {
-            ((volatile Alllevels_Poodle_PlayBark_Frame *)pFrame->m_pNextVariables)->playSound = (u8)(variables->flags >> 4);
+            ((volatile Alllevels_Poodle_PlayBark_Frame *)pFrame->m_pNextVariables)->playSound = variables->flags >> 4;
             ((volatile Alllevels_Poodle_PlayBark_Frame *)pFrame->m_pNextVariables)->sound = 15;
             __ob_rt_call(pSS, pFrame, 9, &Alllevels_Poodle_PlayBark_fc);
             return SC_CONTINUE;
@@ -3481,7 +3481,7 @@ loop_head:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3622,7 +3622,7 @@ f32 Alllevels_Poodle_SetCanRelieveSelf(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->poodleFlags = (s32)((pScriptVariables->poodleFlags & ~0x40) | ((vframe->flag & 1) << 6));
+        pScriptVariables->poodleFlags = (pScriptVariables->poodleFlags & ~0x40) | ((vframe->flag & 1) << 6);
     }
     return __ob_rt_return(pSS);
 }
@@ -3690,7 +3690,7 @@ f32 Alllevels_Poodle_PerformPoopingSequence(ScriptState *pSS) {
     Alllevels_Poodle_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
     vframe = (volatile Alllevels_Poodle_PerformPoopingSequence_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -3703,9 +3703,9 @@ f32 Alllevels_Poodle_PerformPoopingSequence(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        vframe->ref = 0U;
+        vframe->ref = 0;
         if (ScriptImports.Zlist__Getcount(*(u32 *)&pScriptVariables->poopPoints) != 0) {
-            *(s32 *)&pScriptVariables->poopPointIndex = (s32)(*(s32 *)&pScriptVariables->poopPointIndex + 1);
+            *(s32 *)&pScriptVariables->poopPointIndex = *(s32 *)&pScriptVariables->poopPointIndex + 1;
             if (*(s32 *)&pScriptVariables->poopPointIndex >= ScriptImports.Zlist__Getcount(*(u32 *)&pScriptVariables->poopPoints)) {
                 *(s32 *)&pScriptVariables->poopPointIndex = 0;
             }
@@ -3716,7 +3716,7 @@ f32 Alllevels_Poodle_PerformPoopingSequence(ScriptState *pSS) {
             messageData = self;
             SF.SendCommand(*(u32 *)&pScriptVariables->owner, MSG_evsmdog_startshitting, &messageData, self);
             result = 0.0f;
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         }
@@ -3755,7 +3755,7 @@ f32 Alllevels_Poodle_PerformPoopingSequence(ScriptState *pSS) {
         messageData2 = vframe->ref;
         SF.SendCommand(*(u32 *)&pScriptVariables->owner, MSG_evsmdog_endshitting, &messageData2, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 5) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 5)) {
             break;
         } else {
             return 0.0f;
@@ -4117,7 +4117,7 @@ checkFood:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4320,7 +4320,7 @@ f32 Alllevels_Poodle_TurnTowardsObject(ScriptState *pSS) {
                 if (vframe->angletoobject < 337.5f) {
                     {
                         volatile Alllevels_Poodle_PlayTurnAnimation_Frame *args = (volatile Alllevels_Poodle_PlayTurnAnimation_Frame *)pFrame->m_pNextVariables;
-                        args->inputAngle = (f32)vframe->angletoobject;
+                        args->inputAngle = vframe->angletoobject;
                         args->runFlag = vframe->runFlagByte;
                     }
                     __ob_rt_call(pSS, pFrame, 2, SC_VIRTUAL_FUNCTION(pSS, VSlot_PlayTurnAnimation));
@@ -4407,7 +4407,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

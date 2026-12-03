@@ -754,7 +754,7 @@ f32 M09_M09_Guardteahouse_ReactIfDogIsDead(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         frame->deadDog = pScriptVariables->deadDog;
-        if (ScriptImports.Zactor__Isdead(vframe->deadDog) != 0) {
+        if (ScriptImports.Zactor__Isdead(vframe->deadDog)) {
             __ob_rt_call(pSS, pFrame, 2, &M09_M09_Guardteahouse_ReportDeadDogFound_fc);
             return SC_CONTINUE;
         }
@@ -820,13 +820,13 @@ resume:
         {
             volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
             args->target = waypointTarget;
-            args->followUp = (const FUNCTIONCONTROLLER *)0;
+            args->followUp = NULL;
             args->runFollowUp = 1;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->walkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         ((volatile Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
@@ -835,13 +835,13 @@ resume:
         {
             volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
             args->target = waypointTarget;
-            args->followUp = (const FUNCTIONCONTROLLER *)0;
+            args->followUp = NULL;
             args->runFollowUp = 1;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 4:
-        frame->secondWalkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->secondWalkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         ((volatile Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
@@ -857,7 +857,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -967,7 +967,7 @@ resume:
     default:
 loop_next:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1059,7 +1059,7 @@ f32 M09_M09_Guardteahouse_CheckHitmanVisible(ScriptState *pSS) {
             }
         }
         frame->time = ScriptImports.Engine__Gettime();
-        frame->elapsed = (f32)(vframe->time - M09_M09_Guardteahouse_savedStatic0);
+        frame->elapsed = vframe->time - M09_M09_Guardteahouse_savedStatic0;
         if (10.0f < vframe->elapsed) {
             __ob_rt_call(pSS, pFrame, 2, SC_VIRTUAL_FUNCTION(pSS, VSlot_EnterIdle));
             return SC_CONTINUE;
@@ -1314,7 +1314,7 @@ resume:
             ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(
                 pSS->m_rThis, "/M09/Oneliners/RedNeckWarningLevel3/M09_RNWS3_02WGM");
             SF.SendCommand(vars->windowActor, MSG_m09_staybythewindow, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         case 3: {
@@ -1379,7 +1379,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1501,7 +1501,7 @@ f32 M09_M09_Guardteahouse_ReportDeadDogFound(ScriptState *pSS) {
         break;
     case 2:
         SF.SendCommand(pScriptVariables->friendGuard, MSG_m09_friendguardfounddeaddog, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -1790,7 +1790,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1850,12 +1850,12 @@ resume:
         next2 = (Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next2->target = SC_ARGUMENT_WORD(pScriptVariables->postWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next2->followUp = 0;
-        *(volatile u8 *)&next2->seatIndex = (u8)(*(volatile u8 *)&next2->seatIndex & 0xFE);
+        *(volatile u8 *)&next2->seatIndex = *(volatile u8 *)&next2->seatIndex & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_RunToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         next = pFrame->m_pNextVariables;
-        frame->runResult = (s32)((Alllevels_Basefunc_RunToWaypoint_Frame *)next)->result;
+        frame->runResult = ((Alllevels_Basefunc_RunToWaypoint_Frame *)next)->result;
         ((Alllevels_Human_PlayStandAnimationByTension_Frame *)next)->duration = 0;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
@@ -1875,7 +1875,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;

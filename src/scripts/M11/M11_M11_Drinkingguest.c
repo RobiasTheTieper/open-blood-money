@@ -695,7 +695,7 @@ resume:
     case 4:
 drink:
         if (!(guest->nextDrinkTime <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -757,7 +757,7 @@ drink:
         }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -807,7 +807,7 @@ f32 M11_M11_Drinkingguest_root_enter(ScriptState *pSS) {
         pScriptVariables->drinkClip = anim;
         next = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
         next->actor = (u32)pSS->m_rThis;
-        next->item = (s32)pScriptVariables->item2;
+        next->item = pScriptVariables->item2;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
     case 3:
@@ -887,7 +887,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1027,7 +1027,7 @@ arrived:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

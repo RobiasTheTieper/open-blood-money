@@ -721,7 +721,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -851,7 +851,7 @@ resume:
     case 6:
     case 7:
     case 9:
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     case 8:
@@ -860,7 +860,7 @@ resume:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -989,7 +989,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1069,7 +1069,7 @@ resume:
         return SC_CONTINUE;
     case 6:
         SF.SendScriptCommand(variables->partnerRef, MSG_m00_distractdialog01, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -1079,7 +1079,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1193,7 +1193,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1357,7 +1357,7 @@ resume:
     case 6:
     case 8:
 wait_loop:
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -1366,7 +1366,7 @@ wait_loop:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1544,7 +1544,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->followUpState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -1552,13 +1552,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M00_M00_Talkinggangstac_IdleState;
-        frame->walkToWaypointResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->walkToWaypointResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

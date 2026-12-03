@@ -568,7 +568,7 @@ f32 M06_M06_Waitertrash_ThrowAwayTrashState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->trashFlags = (u8)(pStateVariables->trashFlags & 0xFE);
+        pStateVariables->trashFlags = pStateVariables->trashFlags & 0xFE;
     }
     return __ob_rt_return(pSS);
 }
@@ -629,7 +629,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->container, MSG_containeropen, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -639,7 +639,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 3:
-        frame->callFlags = (u8)((vframe->callFlags & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->callFlags = (vframe->callFlags & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         {
             typedef struct {
                 u8 unknown[SC_MEMBER_OFFSET(M06_M06_Waitertrash_Variables, turnTarget)];
@@ -658,7 +658,7 @@ resume:
     case 4:
         pStateVariables->trashFlags |= 1;
         SF.SendCommand(pScriptVariables->container, MSG_containerclose, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -671,7 +671,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -779,13 +779,13 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->actionFlags = (u8)((vframe->actionFlags & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
-        ((volatile Alllevels_Human_PickUpItemLeftHand100Animation_Frame *)pFrame->m_pNextVariables)->item = (s32)pScriptVariables->object;
+        frame->actionFlags = (vframe->actionFlags & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
+        ((volatile Alllevels_Human_PickUpItemLeftHand100Animation_Frame *)pFrame->m_pNextVariables)->item = pScriptVariables->object;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PickUpItemLeftHand100Animation_fc);
         return SC_CONTINUE;
     case 3:
         next = pFrame->m_pNextVariables;
-        frame->actionFlags = (u8)((vframe->actionFlags & 0xFD) | ((((Alllevels_Human_PickUpItemLeftHand100Animation_Frame *)next)->pickedUp & 1) * 2));
+        frame->actionFlags = (vframe->actionFlags & 0xFD) | ((((Alllevels_Human_PickUpItemLeftHand100Animation_Frame *)next)->pickedUp & 1) * 2);
         idleState = ((sptr)pScriptVariables->idleState);
         if (idleState != 0) {
             *(sptr *)&((ScriptStateChangeArguments *)next)->target = idleState;
@@ -795,7 +795,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

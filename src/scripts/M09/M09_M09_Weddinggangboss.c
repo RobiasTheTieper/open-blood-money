@@ -748,7 +748,7 @@ f32 M09_M09_Weddinggangboss_PlayChickenBucketAnimation(ScriptState *pSS) {
         if (pScriptVariables->weddingFlags & 2) {
             next = (Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
             *(volatile u16 *)&next->clip = pScriptVariables->chickenBucketAnimation;
-            *(volatile u8 *)&next->mirror = (u8)(*(volatile u8 *)&next->mirror & 0xFE);
+            *(volatile u8 *)&next->mirror = *(volatile u8 *)&next->mirror & 0xFE;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
             return SC_CONTINUE;
         }
@@ -763,13 +763,13 @@ f32 M09_M09_Weddinggangboss_PlayChickenBucketAnimation(ScriptState *pSS) {
     case 3:
         next = (Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next->clip = pScriptVariables->chickenBucketAnimation;
-        *(volatile u8 *)&next->mirror = (u8)(*(volatile u8 *)&next->mirror & 0xFE);
+        *(volatile u8 *)&next->mirror = *(volatile u8 *)&next->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 4:
         next = (Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next->clip = pScriptVariables->chickenBucketAnimation;
-        *(volatile u8 *)&next->mirror = (u8)(*(volatile u8 *)&next->mirror & 0xFE);
+        *(volatile u8 *)&next->mirror = *(volatile u8 *)&next->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 5:
@@ -779,7 +779,7 @@ f32 M09_M09_Weddinggangboss_PlayChickenBucketAnimation(ScriptState *pSS) {
     case 6:
         next = (Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next->clip = pScriptVariables->chickenBucketAnimation;
-        *(volatile u8 *)&next->mirror = (u8)(*(volatile u8 *)&next->mirror & 0xFE);
+        *(volatile u8 *)&next->mirror = *(volatile u8 *)&next->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 8:
@@ -816,7 +816,7 @@ f32 M09_M09_Weddinggangboss_MournAtGrave(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(M09_M09_Weddinggangboss_MournAtGrave_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (s32)pScriptVariables->grave;
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = pScriptVariables->grave;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 0;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
@@ -1008,7 +1008,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         next = (Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
-        frame->turnFlags = (u8)((vframe->turnFlags & 0xFE) | (next->frameFlags & 1));
+        frame->turnFlags = (vframe->turnFlags & 0xFE) | (next->frameFlags & 1);
         ((ScriptStateChangeArguments *)next)->target = &M09_M09_Weddinggangboss_WalkingState;
         pScriptVariables->idleCallback = 0;
         pScriptVariables->startWalkingCallback = &M09_M09_Weddinggangboss_PlayChickenBucketAnimation_fc;
@@ -1017,7 +1017,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1062,25 +1062,25 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->sitDownWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user & 0xFE);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         next2 = (Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables;
-        vframe->walkResult = (s32)((u32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result);
+        vframe->walkResult = (u32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
         {
             volatile Alllevels_Human_SitDown_Frame *vargs = (volatile Alllevels_Human_SitDown_Frame *)next2;
             vargs->duration = 0;
             vargs->postureArg = 0;
-            vargs->staySeatedByte = (u8)(vargs->staySeatedByte & 0xFE);
+            vargs->staySeatedByte = vargs->staySeatedByte & 0xFE;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_SitDown_fc);
         return SC_CONTINUE;
     case 3:
-        vframe->sitFlags = (u8)((frame->sitFlags & 0xFE) | (((Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        vframe->sitFlags = (frame->sitFlags & 0xFE) | (((Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1151,7 +1151,7 @@ resume:
     case 3:
     default:
         frame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1419,7 +1419,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1465,7 +1465,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1595,7 +1595,7 @@ resume:
 state_loop_3:
 state_loop_4:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1677,15 +1677,15 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->repairWaitWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user | 1);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->walkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
     case 3:
     case 4:
     case 6:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -1695,7 +1695,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1719,7 +1719,7 @@ f32 M09_M09_Weddinggangboss_WalkingState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->walkFlags = (u8)(pStateVariables->walkFlags & 0xFE);
+        pStateVariables->walkFlags = pStateVariables->walkFlags & 0xFE;
         pScriptVariables->idleState = &Alllevels_Basefunc_FollowPathState;
     }
     return __ob_rt_return(pSS);
@@ -1821,7 +1821,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1922,7 +1922,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2073,7 +2073,7 @@ f32 M09_M09_Weddinggangboss_PutDownBucket(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         if (pScriptVariables->weddingFlags & 2) {
-            ((Alllevels_Human_PlaceLeftHandItem_Frame *)pFrame->m_pNextVariables)->glass = (s32)pScriptVariables->bucket;
+            ((Alllevels_Human_PlaceLeftHandItem_Frame *)pFrame->m_pNextVariables)->glass = pScriptVariables->bucket;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_PlaceLeftHandItem_fc);
             return SC_CONTINUE;
         }

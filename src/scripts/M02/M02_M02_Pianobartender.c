@@ -691,7 +691,7 @@ f32 M02_M02_Pianobartender_BehindBarIdleState_enter(ScriptState *pSS) {
             break;
         }
         SF.SendCommand(pScriptVariables->actionTarget, MSG_actionshow, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -712,7 +712,7 @@ f32 M02_M02_Pianobartender_BehindBarIdleState_destroy(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->actionTarget, MSG_actionhide, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -758,7 +758,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1040,7 +1040,7 @@ resume:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1170,8 +1170,8 @@ resume:
     case 4:
     case 5:
     case 7:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -1194,8 +1194,8 @@ return_to_bar:
     case 10:
     case 11:
     case 13:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 12) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 12)) {
                 return 0.0f;
             }
         case 12:
@@ -1210,8 +1210,8 @@ return_to_bar:
     case 16:
     case 17:
     case 19:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 18) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 18)) {
                 return 0.0f;
             }
         case 18:
@@ -1226,8 +1226,8 @@ return_to_bar:
     case 22:
     case 23:
     case 25:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 24) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 24)) {
                 return 0.0f;
             }
         case 24:
@@ -1242,8 +1242,8 @@ return_to_bar:
     case 28:
     case 29:
     case 31:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 30) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 30)) {
                 return 0.0f;
             }
         case 30:
@@ -1278,8 +1278,8 @@ return_to_bar:
         case 49:
         case 51:
 wait_random_line:
-            if (ScriptImports.Dialog__Isplaying() != 0) {
-                if (__ob_rt_check_timeout(pSS, 50) != 0) {
+            if (ScriptImports.Dialog__Isplaying()) {
+                if (__ob_rt_check_timeout(pSS, 50)) {
                     return 0.0f;
                 }
             case 50:
@@ -1301,8 +1301,8 @@ wait_random_line:
     case 37:
     case 38:
     case 40:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 39) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 39)) {
                 return 0.0f;
             }
         case 39:
@@ -1317,8 +1317,8 @@ wait_random_line:
     case 43:
     case 44:
     case 46:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 45) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 45)) {
                 return 0.0f;
             }
         case 45:
@@ -1329,7 +1329,7 @@ wait_random_line:
     case 53:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1402,13 +1402,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M02_M02_Pianobartender_BehindBarIdleState;
-        frame->speechResult = (s32)((Alllevels_Human_PlaySpeechLine_Frame *)next)->result;
+        frame->speechResult = ((Alllevels_Human_PlaySpeechLine_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1486,7 +1486,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1609,7 +1609,7 @@ void M02_M02_Pianobartender_on_evm02_govsoninjacuzzi(ScriptState *pSS, ZMSG msg,
     M02_M02_Pianobartender_Variables *pScriptVariables;
 
     pScriptVariables = pSS->m_pScriptVariables;
-    pScriptVariables->bartenderFlags = (s32)((pScriptVariables->bartenderFlags & ~4) | ((payload->inJacuzzi & 1) * 4) | 2);
+    pScriptVariables->bartenderFlags = (pScriptVariables->bartenderFlags & ~4) | ((payload->inJacuzzi & 1) * 4) | 2;
 }
 
 f32 M02_M02_Pianobartender_TeleportToFirstMarker(ScriptState *pSS) {
@@ -1764,7 +1764,7 @@ f32 M02_M02_Pianobartender_TurnToFaceObjectDirection(ScriptState *pSS) {
         *(volatile s32 *)&next->direction.x = *(volatile s32 *)&frameView->dirX;
         *(volatile s32 *)&next->direction.y = *(volatile s32 *)&frameView->dirY;
         *(volatile s32 *)&next->direction.z = *(volatile s32 *)&frameView->dirZ;
-        ((volatile Alllevels_Human_TurnToFaceDirection_Frame *)next)->quickTurnByte = (u8)(((volatile Alllevels_Human_TurnToFaceDirection_Frame *)next)->quickTurnByte & 0xFE);
+        ((volatile Alllevels_Human_TurnToFaceDirection_Frame *)next)->quickTurnByte = ((volatile Alllevels_Human_TurnToFaceDirection_Frame *)next)->quickTurnByte & 0xFE;
         *(volatile f32 *)&((Alllevels_Human_TurnToFaceDirection_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceDirection_fc);
         return SC_CONTINUE;

@@ -621,9 +621,9 @@ f32 M04_M04_Rehabtarget_Small_PlayAnimationAlignedToTarget(ScriptState *pSS) {
         vframe->targetCopy = vframe->target;
         ScriptImports.Zgeom__Getposdir(vframe->targetCopy, position, direction);
         pScriptVariables->playback = 0;
-        vframe->directionX = (f32)-vframe->directionX;
-        vframe->directionY = (f32)-vframe->directionY;
-        vframe->directionZ = (f32)-vframe->directionZ;
+        vframe->directionX = -vframe->directionX;
+        vframe->directionY = -vframe->directionY;
+        vframe->directionZ = -vframe->directionZ;
         pScriptVariables->animationFinished = 0;
         playbackId = ScriptImports.Zlink__Playaniminterpolated(pSS->m_rThis, vframe->clip, position, direction, vframe->land, vframe->start, vframe->end, vframe->speed, vframe->playbackMode);
         pScriptVariables->playback = playbackId;
@@ -656,7 +656,7 @@ f32 M04_M04_Rehabtarget_Small_CloseGlobe(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->globeController, MSG_m04_closeglobe, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -781,7 +781,7 @@ f32 M04_M04_Rehabtarget_Small_OperateGlobe(ScriptState *pSS) {
         ScriptImports.Zgeom__Getposdir(variables->globe, &variables->globePosition, &variables->globeDirection);
         disableOperating.enabled = 0;
         SF.SendCommand(variables->globeController, MSG_m04_enableoperateglobe, &disableOperating, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2: {
@@ -890,7 +890,7 @@ f32 M04_M04_Rehabtarget_Small_OperateGlobe(ScriptState *pSS) {
         return SC_CONTINUE;
     }
     case 13:
-        if (__ob_rt_check_timeout(pSS, ExitIndex) == 0) {
+        if (!__ob_rt_check_timeout(pSS, ExitIndex)) {
         case ExitIndex:
             pSS->m_Flags |= SC_DEFER_ASYNC_CALLS;
             ScriptImports.Zactor__Enablelookat(pSS->m_rThis, 1);
@@ -898,7 +898,7 @@ f32 M04_M04_Rehabtarget_Small_OperateGlobe(ScriptState *pSS) {
             ScriptImports.Zgeom__Setposdir(variables->globe, &variables->globePosition, &variables->globeDirection);
             enableOperating.enabled = 1;
             SF.SendCommand(variables->globeController, MSG_m04_enableoperateglobe, &enableOperating, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 15) != 0) {
+            if (__ob_rt_check_timeout(pSS, 15)) {
                 return 0.0f;
             }
         case 15:
@@ -1083,7 +1083,7 @@ resume:
     case 5:
     case 7:
         if (!(ScriptImports.Engine__Gettime() >= variables->poolStartTime + 60.0f)) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6: {
@@ -1125,7 +1125,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         } else {
             goto resume;
@@ -1148,7 +1148,7 @@ f32 M04_M04_Rehabtarget_Small_OperateGlobeState_enter(ScriptState *pSS) {
         self = pSS->m_rThis;
         pScriptVariables->idleState = &M04_M04_Rehabtarget_Small_OperateGlobeState;
         SF.SendCommand(self, MSG_deactivate, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -1255,7 +1255,7 @@ resume:
     }
     case 2:
         frame->approachResult = ((volatile struct MoveObjArgs *)pFrame->m_pNextVariables)->result;
-        if (ScriptImports.M04Levelcontrol__Isglobeopen() == 0) {
+        if (!ScriptImports.M04Levelcontrol__Isglobeopen()) {
             __ob_rt_call(pSS, pFrame, 3, &M04_M04_Rehabtarget_Small_OperateGlobe_fc);
             return SC_CONTINUE;
         } else {
@@ -1314,7 +1314,7 @@ resume:
     case 9:
         ((volatile struct RehabSmallFrame *)pFrame)->leaveResult = ((struct MoveObjArgs *)pFrame->m_pNextVariables)->result;
         SF.SendCommand(pSS->m_rThis, MSG_activate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 10) != 0) {
+        if (__ob_rt_check_timeout(pSS, 10)) {
             return 0.0f;
         }
     case 10:
@@ -1323,7 +1323,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1432,7 +1432,7 @@ resume:
         return __ob_rt_alien_call(pSS, vframe->chairScript, pFrame, 4, chairFunction);
     case 4:
         SF.SendCommand(pSS->m_rThis, MSG_activate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -1446,7 +1446,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         } else {
             goto resume;
@@ -1533,7 +1533,7 @@ f32 M04_M04_Rehabtarget_Small_OpenGlobe(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->globeController, MSG_m04_openglobe, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;

@@ -252,8 +252,8 @@ f32 M01_M01_Useable_Moviestar_PlayOneLiner(ScriptState *pSS) {
         if (alien == NULL) {
             return SC_TERMINATE;
         }
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(alien->m_rThis) != 0) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (ScriptImports.Zhm3Actor__Isspeechplaying(alien->m_rThis)) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -533,7 +533,7 @@ f32 M01_M01_Useable_Moviestar_UseObject(ScriptState *pSS) {
     case 10:
     case 12:
         if (!(vars->endTime <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 11) != 0) {
+            if (__ob_rt_check_timeout(pSS, 11)) {
                 return 0.0f;
             }
         case 11:
@@ -544,7 +544,7 @@ f32 M01_M01_Useable_Moviestar_UseObject(ScriptState *pSS) {
         ScriptImports.Zusepoint__Changeprobability(frame->selfUsepoint, 0.1f);
     case 23:
         pSS->m_Flags &= (u16)~SC_DEFER_ASYNC_CALLS;
-        if (__ob_rt_check_timeout(pSS, ExitIndex) != 0) {
+        if (__ob_rt_check_timeout(pSS, ExitIndex)) {
             return 0.0f;
         }
     case ExitIndex: {
@@ -584,7 +584,7 @@ f32 M01_M01_Useable_Moviestar_UseObject(ScriptState *pSS) {
     case 21: {
         f32 now = ScriptImports.Engine__Gettime();
         if (!(vars->endTime + frame->extraWait <= now)) {
-            if (__ob_rt_check_timeout(pSS, 20) != 0) {
+            if (__ob_rt_check_timeout(pSS, 20)) {
                 return 0.0f;
             }
         case 20:

@@ -804,10 +804,10 @@ void M12_M12_Marinecameraguard_on_securitycamera_objectvisible(ScriptState *pSS,
     if (pScriptVariables->perception.level == eInterestlevel_Neutral) {
         {
             Alllevels_Perceptionconverter_ClassifyVisualPerception_Frame *args = (Alllevels_Perceptionconverter_ClassifyVisualPerception_Frame *)callFrame;
-            args->subject = (s32)payload->subject;
-            args->flags = (s32)payload->flags;
-            args->extraFlags = (s32)payload->extraFlags;
-            args->cameraRef = (s32)payload->cameraRef;
+            args->subject = payload->subject;
+            args->flags = payload->flags;
+            args->extraFlags = payload->extraFlags;
+            args->cameraRef = payload->cameraRef;
         }
         __ob_rt_call(pSS, &callFrame->header, 5, &Alllevels_Perceptionconverter_ClassifyVisualPerception_fc);
     }
@@ -827,10 +827,10 @@ void M12_M12_Marinecameraguard_on_securitycamera_objectvisibleupdate(ScriptState
     if (pScriptVariables->perception.level == eInterestlevel_Neutral) {
         {
             Alllevels_Perceptionconverter_ClassifyVisualPerception_Frame *args = (Alllevels_Perceptionconverter_ClassifyVisualPerception_Frame *)callFrame;
-            args->subject = (s32)payload->subject;
-            args->flags = (s32)payload->flags;
-            args->extraFlags = (s32)payload->extraFlags;
-            args->cameraRef = (s32)payload->cameraRef;
+            args->subject = payload->subject;
+            args->flags = payload->flags;
+            args->extraFlags = payload->extraFlags;
+            args->cameraRef = payload->cameraRef;
         }
         __ob_rt_call(pSS, &callFrame->header, 6, &Alllevels_Perceptionconverter_ClassifyVisualPerception_fc);
     }
@@ -988,13 +988,13 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->followUpState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->callResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         ((volatile Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0x14;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
@@ -1005,7 +1005,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1137,7 +1137,7 @@ resume:
     default:
 restart:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

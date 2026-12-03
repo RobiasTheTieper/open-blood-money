@@ -360,7 +360,7 @@ f32 Alllevels_Perceptionconverter_HandleBloodStainPerception(ScriptState *pSS) {
     ScriptPerception packet;
     ScriptPerception report;
     LocalVarEntry *pFrame = __ob_rt_frame(pSS);
-    u16 resumeIndex = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    u16 resumeIndex = pFrame->m_lFunctionIndex & SC_EXIT;
     const Alllevels_Perceptionconverter_Variables *variables = pSS->m_pScriptVariables;
     Alllevels_Perceptionconverter_HandleBloodStainPerception_Frame *frame = (Alllevels_Perceptionconverter_HandleBloodStainPerception_Frame *)pFrame;
     volatile Alllevels_Perceptionconverter_HandleBloodStainPerception_Frame *saved = (volatile Alllevels_Perceptionconverter_HandleBloodStainPerception_Frame *)pFrame;
@@ -408,7 +408,7 @@ f32 Alllevels_Perceptionconverter_HandleBloodStainPerception(ScriptState *pSS) {
         }
         packet = report;
         send(actor, MSG_perception, &packet, actor);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -423,7 +423,7 @@ f32 Alllevels_Perceptionconverter_HandleLostPerceptionSource(ScriptState *pSS) {
     ScriptPerception packet;
     ScriptPerception report;
     LocalVarEntry *pFrame = __ob_rt_frame(pSS);
-    u16 resumeIndex = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    u16 resumeIndex = pFrame->m_lFunctionIndex & SC_EXIT;
     Alllevels_Perceptionconverter_Variables *variables = pSS->m_pScriptVariables;
     Alllevels_Perceptionconverter_HandleLostPerceptionSource_Frame *frame = (Alllevels_Perceptionconverter_HandleLostPerceptionSource_Frame *)pFrame;
     volatile Alllevels_Perceptionconverter_HandleLostPerceptionSource_Frame *saved = (volatile Alllevels_Perceptionconverter_HandleLostPerceptionSource_Frame *)pFrame;
@@ -506,7 +506,7 @@ f32 Alllevels_Perceptionconverter_HandleLostPerceptionSource(ScriptState *pSS) {
         }
         packet = report;
         SF.SendScriptCommand(actor, MSG_perception, &packet, actor);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -686,32 +686,32 @@ f32 Alllevels_Perceptionconverter_ClassifyVisualPerception(ScriptState *pSS) {
         } else if (vframe->flags & VISIBLE_Body) {
             vframe->perception.type = ePerceptionType_CorpseVisible;
             if (!(variables->flags & 0x400)) {
-                if (ScriptImports.Zhm3Actor__Isbodybag(pSS->m_rThis, vframe->subject) != 0) {
+                if (ScriptImports.Zhm3Actor__Isbodybag(pSS->m_rThis, vframe->subject)) {
                     break;
                 }
             }
         } else if (vframe->flags & VISIBLE_Weapon) {
-            if (ScriptImports.Item__Isitemontopofelevator(vframe->subject) != 0) {
+            if (ScriptImports.Item__Isitemontopofelevator(vframe->subject)) {
                 break;
             }
-            if (ScriptImports.Zhm3Actor__Isinorusingelevator(pSS->m_rThis) != 0) {
+            if (ScriptImports.Zhm3Actor__Isinorusingelevator(pSS->m_rThis)) {
                 break;
             }
             vframe->perception.type = ePerceptionType_WeaponVisible;
         } else if (vframe->flags < 0) {
-            if (ScriptImports.Item__Isitemcontainer(vframe->subject) == 0) {
+            if (!ScriptImports.Item__Isitemcontainer(vframe->subject)) {
                 break;
             }
             if (variables->flags & PERCEPTION_FLAG_NO_RAGDOLL_DEATH) {
                 break;
             }
-            if (ScriptImports.Item__Isitemontopofelevator(vframe->subject) != 0) {
+            if (ScriptImports.Item__Isitemontopofelevator(vframe->subject)) {
                 break;
             }
-            if (ScriptImports.Zhm3Actor__Isinorusingelevator(pSS->m_rThis) != 0) {
+            if (ScriptImports.Zhm3Actor__Isinorusingelevator(pSS->m_rThis)) {
                 break;
             }
-            if (ScriptImports.Silevelcontrol__Iscontainerallowedhere(vframe->subject) != 0) {
+            if (ScriptImports.Silevelcontrol__Iscontainerallowedhere(vframe->subject)) {
                 ScriptImports.Zhm3Actor__Makeiteminvisible(pSS->m_rThis, vframe->subject);
                 break;
             }
@@ -722,7 +722,7 @@ f32 Alllevels_Perceptionconverter_ClassifyVisualPerception(ScriptState *pSS) {
                 return SC_CONTINUE;
             }
             vframe->perception.type = ePerceptionType_ItemVisible;
-        } else if (ScriptImports.Bloodtrail__Isbloodtrail(vframe->subject) != 0) {
+        } else if (ScriptImports.Bloodtrail__Isbloodtrail(vframe->subject)) {
             vframe->trailNum = ScriptImports.Bloodtrail__Gettrailnumber(vframe->subject);
             if (Alllevels_Perceptionconverter_savedBloodTrails[vframe->trailNum].investigators >= 3) {
                 break;
@@ -738,7 +738,7 @@ check_body:
             if (vframe->flags & VISIBLE_HitmanNearBody) {
                 vframe->hitmanSuit1 = ScriptImports.Silevelcontrol__Getcurrenthitmansuit();
                 vframe->bodyOrigSuit2 = ScriptImports.Zhm3Actor__Getoriginalsuit(pSS->m_rThis, vframe->subject);
-                if (ScriptImports.Zhm3Actor__Ishitmandraggingactor(pSS->m_rThis, vframe->subject) != 0) {
+                if (ScriptImports.Zhm3Actor__Ishitmandraggingactor(pSS->m_rThis, vframe->subject)) {
                     vframe->alienCiv = SF.FindScriptStateByRef(vframe->subject, "alllevels.civilian");
                     if (vframe->alienCiv != 0) {
                         ScriptState *alien = SF.GetAlienScriptState(vframe->alienCiv);
@@ -763,7 +763,7 @@ check_body:
                         return SC_CONTINUE;
                     }
                 }
-                if (ScriptImports.Zhm3Actor__Isactorbeingkilled(pSS->m_rThis, vframe->subject) != 0) {
+                if (ScriptImports.Zhm3Actor__Isactorbeingkilled(pSS->m_rThis, vframe->subject)) {
                     vframe->subject = Alllevels_Perceptionconverter_savedHitman;
                     vframe->perception.type = ePerceptionType_TargetVisible;
                     vframe->perception.dress = vframe->hitmanSuit1;
@@ -902,7 +902,7 @@ classify_perc:
             copy->perception.time = time;
             msg.perception.info = info;
             (*sendCmd)(pSS->m_rThis, MSG_cameraperception, &msg, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 11) != 0) {
+            if (__ob_rt_check_timeout(pSS, 11)) {
                 return 0.0f;
             }
         } else {
@@ -940,7 +940,7 @@ classify_perc:
             copy->info = info;
             packet.snapshot = msg;
             SF.SendScriptCommand(actor, MSG_perception, &packet.payload, actor);
-            if (__ob_rt_check_timeout(pSS, 12) != 0) {
+            if (__ob_rt_check_timeout(pSS, 12)) {
                 return 0.0f;
             }
         }
@@ -968,7 +968,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1124,7 +1124,7 @@ f32 Alllevels_Perceptionconverter_root_enter(ScriptState *pSS) {
             Alllevels_Perceptionconverter_savedBloodTrails[frame->trailIndex].skipped = 0;
         case 3:
             frame->trailIndex = frame->trailIndex + 1;
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -1173,7 +1173,7 @@ f32 Alllevels_Perceptionconverter_ClassifySoundPerception(ScriptState *pSS) {
     enum { ClassifySoundSlot = 9,
         FootstepsIgnored = 0x10 };
     LocalVarEntry *pFrame = __ob_rt_frame(pSS);
-    u16 resumeIndex = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    u16 resumeIndex = pFrame->m_lFunctionIndex & SC_EXIT;
     const Alllevels_Perceptionconverter_Variables *variables = pSS->m_pScriptVariables;
     Alllevels_Perceptionconverter_ClassifySoundPerception_Frame *frame = (Alllevels_Perceptionconverter_ClassifySoundPerception_Frame *)pFrame;
     volatile Alllevels_Perceptionconverter_ClassifySoundPerception_Frame *saved = (volatile Alllevels_Perceptionconverter_ClassifySoundPerception_Frame *)pFrame;
@@ -1533,19 +1533,19 @@ f32 Alllevels_Perceptionconverter_RollRecognitionLevel(ScriptState *pSS) {
             break;
         }
         *lastCheck = saved->perception.time;
-        if (ScriptImports.Silevelcontrol__Ishitmanrecognizable() == 0) {
+        if (!ScriptImports.Silevelcontrol__Ishitmanrecognizable()) {
             frame->result = eInterestlevel_Neutral;
             break;
         }
         saved->recognitionRoll = ScriptImports.Engine__Random();
-        if (ScriptImports.Silevelcontrol__Ishitmanwearinghitmansuit() != 0) {
+        if (ScriptImports.Silevelcontrol__Ishitmanwearinghitmansuit()) {
             saved->recognitionRoll *= 0.5f;
         }
         if (0.03f < saved->recognitionRoll) {
             frame->result = eInterestlevel_Neutral;
             break;
         }
-        saved->notoriety = (f32)*notoriety;
+        saved->notoriety = *notoriety;
         if (saved->notoriety < 40.0f) {
             if (saved->notoriety < 20.0f) {
                 if (saved->notoriety < 10.0f) {
@@ -1604,7 +1604,7 @@ f32 Alllevels_Perceptionconverter_RollRecognitionLevel(ScriptState *pSS) {
                     }
                 } else {
                     if (saved->recognitionRoll <= 0.03f) {
-                        extraNotoriety = (f32)(*notoriety - 70);
+                        extraNotoriety = *notoriety - 70;
                         saved->threateningChance = extraNotoriety * 0.024999999f;
                         saved->suspiciousChance = 0.75f - extraNotoriety * 0.018333333f;
                         saved->interestingChance = 0.25f - extraNotoriety * 0.0066666664f;
@@ -1823,7 +1823,7 @@ f32 Alllevels_Perceptionconverter_HasLastVisualKindBit25(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->isSet = (s8)(((s32)pScriptVariables->lastVisualKind >> 0x19) & 1);
+        frame->isSet = ((s32)pScriptVariables->lastVisualKind >> 0x19) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -1840,7 +1840,7 @@ f32 Alllevels_Perceptionconverter_HasLastVisualKindBit22(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->isSet = (s8)(((s32)pScriptVariables->lastVisualKind >> 0x16) & 1);
+        frame->isSet = ((s32)pScriptVariables->lastVisualKind >> 0x16) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -1857,7 +1857,7 @@ f32 Alllevels_Perceptionconverter_HasLastVisualKindBit18(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        *(s8 *)&frame->frameFlags = (s8)(((s32)pScriptVariables->lastVisualKind >> 0x12) & 1);
+        *(s8 *)&frame->frameFlags = ((s32)pScriptVariables->lastVisualKind >> 0x12) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -1876,7 +1876,7 @@ f32 Alllevels_Perceptionconverter_HasLastVisualKindBit16(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         resultFlags = ((s16 *)&pScriptVariables->lastVisualKind)[1];
-        frame->isSet = (s8)(resultFlags & 1);
+        frame->isSet = resultFlags & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -1893,7 +1893,7 @@ f32 Alllevels_Perceptionconverter_HasLastVisualKindBit26(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->isSet = (s8)(((s32)pScriptVariables->lastVisualKind >> 0x1A) & 1);
+        frame->isSet = ((s32)pScriptVariables->lastVisualKind >> 0x1A) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -1910,7 +1910,7 @@ f32 Alllevels_Perceptionconverter_HasLastVisualKindBit20(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->isSet = (s8)(((s32)pScriptVariables->lastVisualKind >> 0x14) & 1);
+        frame->isSet = ((s32)pScriptVariables->lastVisualKind >> 0x14) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -1928,7 +1928,7 @@ f32 Alllevels_Perceptionconverter_HasLastVisualKindBit17(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->isSet = (s8)(((s32)pScriptVariables->lastVisualKind >> 0x11) & 1);
+        frame->isSet = ((s32)pScriptVariables->lastVisualKind >> 0x11) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -1945,7 +1945,7 @@ f32 Alllevels_Perceptionconverter_HasLastVisualKindBit23(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->result = (s8)(((s32)pScriptVariables->lastVisualKind >> 0x17) & 1);
+        frame->result = ((s32)pScriptVariables->lastVisualKind >> 0x17) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -1962,7 +1962,7 @@ f32 Alllevels_Perceptionconverter_HasLastVisualKindBit27(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        *(s8 *)&frame->frameFlags = (s8)(((s32)pScriptVariables->lastVisualKind >> 0x1B) & 1);
+        *(s8 *)&frame->frameFlags = ((s32)pScriptVariables->lastVisualKind >> 0x1B) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -1979,7 +1979,7 @@ f32 Alllevels_Perceptionconverter_HasLastVisualKindBit19(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->isSet = (s8)(((s32)pScriptVariables->lastVisualKind >> 0x13) & 1);
+        frame->isSet = ((s32)pScriptVariables->lastVisualKind >> 0x13) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -1996,7 +1996,7 @@ f32 Alllevels_Perceptionconverter_HasLastVisualKindBit11(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->isSet = (s8)(((s32)pScriptVariables->lastVisualKind >> 0xB) & 1);
+        frame->isSet = ((s32)pScriptVariables->lastVisualKind >> 0xB) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -2254,12 +2254,12 @@ void Alllevels_Perceptionconverter_on_objectvisible(ScriptState *pSS, ZMSG msg, 
     }
     {
         Alllevels_Perceptionconverter_ClassifyVisualPerception_Frame *args = (Alllevels_Perceptionconverter_ClassifyVisualPerception_Frame *)callFrame;
-        args->subject = (s32)payload->subject;
-        args->flags = (s32)payload->flags;
+        args->subject = payload->subject;
+        args->flags = payload->flags;
     }
     {
         volatile Alllevels_Perceptionconverter_ClassifyVisualPerception_Frame *vargs = (volatile Alllevels_Perceptionconverter_ClassifyVisualPerception_Frame *)callFrame;
-        vargs->extraFlags = (s32)payload->extraFlags;
+        vargs->extraFlags = payload->extraFlags;
         vargs->cameraRef = 0;
     }
     __ob_rt_call(pSS, &callFrame->header, 4, &Alllevels_Perceptionconverter_ClassifyVisualPerception_fc);
@@ -2276,12 +2276,12 @@ void Alllevels_Perceptionconverter_on_objectvisibleupdate(ScriptState *pSS, ZMSG
     }
     {
         Alllevels_Perceptionconverter_ClassifyVisualPerception_Frame *args = (Alllevels_Perceptionconverter_ClassifyVisualPerception_Frame *)callFrame;
-        args->subject = (s32)payload->subject;
-        args->flags = (s32)payload->flags;
+        args->subject = payload->subject;
+        args->flags = payload->flags;
     }
     {
         volatile Alllevels_Perceptionconverter_ClassifyVisualPerception_Frame *vargs = (volatile Alllevels_Perceptionconverter_ClassifyVisualPerception_Frame *)callFrame;
-        vargs->extraFlags = (s32)payload->extraFlags;
+        vargs->extraFlags = payload->extraFlags;
         vargs->cameraRef = 0;
     }
     __ob_rt_call(pSS, &callFrame->header, 5, &Alllevels_Perceptionconverter_ClassifyVisualPerception_fc);
@@ -2411,7 +2411,7 @@ void Alllevels_Perceptionconverter_on_perception(ScriptState *pSS, ZMSG msg, voi
                 if (incoming->dress != 0) {
                     ScriptImports.Zhm3Actor__Setsuspectedsuit(pSS->m_rThis, incoming->dress);
                 }
-                if (ScriptImports.Zhm3Actor__Isbodyknownandunchanged(pSS->m_rThis, incoming->source) == 0) {
+                if (!ScriptImports.Zhm3Actor__Isbodyknownandunchanged(pSS->m_rThis, incoming->source)) {
                     ScriptImports.Zhm3Actor__Registerdeadbody(pSS->m_rThis, incoming->source);
                 } else {
                     incoming->level = eInterestlevel_Neutral;
@@ -2461,7 +2461,7 @@ void Alllevels_Perceptionconverter_on_perception(ScriptState *pSS, ZMSG msg, voi
                     variables->perception.level == eInterestlevel_Threatening) {
                     ScriptImports.Zhm3Actor__Blowhitmandisguise(pSS->m_rThis);
                 }
-                if (ScriptImports.Zactor__Isdead(Alllevels_Perceptionconverter_savedHitmanActor) == 0) {
+                if (!ScriptImports.Zactor__Isdead(Alllevels_Perceptionconverter_savedHitmanActor)) {
                     ((Alllevels_Perceptionconverter_DispatchPerceptionToHandler_Frame *)child)->perception = variables->perception;
                     __ob_rt_call(pSS, child, 26, SC_VIRTUAL_FUNCTION(pSS, SlotDispatch));
                 }
@@ -2481,8 +2481,8 @@ void Alllevels_Perceptionconverter_on_settarget(ScriptState *pSS, ZMSG msg, void
     }
     {
         Alllevels_Perceptionconverter_SetFightTarget_Frame *args = (Alllevels_Perceptionconverter_SetFightTarget_Frame *)callFrame;
-        args->target = (s32)payload->target;
-        args->dress = (s32)payload->dress;
+        args->target = payload->target;
+        args->dress = payload->dress;
     }
     __ob_rt_call(pSS, &callFrame->header, 0x1C, &Alllevels_Perceptionconverter_SetFightTarget_fc);
     SF.Free(callFrame);
@@ -2555,7 +2555,7 @@ f32 Alllevels_Perceptionconverter_DispatchPerceptionToHandler(ScriptState *pSS) 
     u16 frameSize;
     u16 requiredSize;
     LocalVarEntry *allocated;
-    u16 resumeIndex = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    u16 resumeIndex = pFrame->m_lFunctionIndex & SC_EXIT;
 
     switch (resumeIndex) {
     case 0:
@@ -2670,7 +2670,7 @@ f32 Alllevels_Perceptionconverter_F13(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->result = (s32)vframe->value;
+        frame->result = vframe->value;
     }
     return __ob_rt_return(pSS);
 }
@@ -2687,7 +2687,7 @@ f32 Alllevels_Perceptionconverter_AdjustSoundPerceptionLevel(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->result = (s32)vframe->level;
+        frame->result = vframe->level;
     }
     return __ob_rt_return(pSS);
 }
@@ -2704,7 +2704,7 @@ f32 Alllevels_Perceptionconverter_AdjustFinalPerceptionLevel(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->result = (s32)vframe->level;
+        frame->result = vframe->level;
     }
     return __ob_rt_return(pSS);
 }
@@ -2848,7 +2848,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3063,7 +3063,7 @@ f32 Alllevels_Perceptionconverter_StorePerception(ScriptState *pSS) {
         pScriptVariables->perception.level = perceptionArgs->level;
         pScriptVariables->perception.distance = ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, perceptionArgs->target);
         ScriptImports.Scene__Getobjectposition(&pScriptVariables->perception.pos, perceptionArgs->target);
-        pScriptVariables->perception.dress = 0U;
+        pScriptVariables->perception.dress = 0;
         pScriptVariables->perception.source = perceptionArgs->target;
         if (perceptionArgs->target == Alllevels_Perceptionconverter_savedHitman) {
             pScriptVariables->perception.dress = ScriptImports.Silevelcontrol__Getcurrenthitmansuit();
@@ -3079,7 +3079,7 @@ f32 Alllevels_Perceptionconverter_ComputePerceptionPriority(ScriptState *pSS) {
         NoAlertBonus = 0x400,
         FixedPriority = 0x2000 };
     LocalVarEntry *pFrame = __ob_rt_frame(pSS);
-    u16 resumeIndex = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    u16 resumeIndex = pFrame->m_lFunctionIndex & SC_EXIT;
     const Alllevels_Perceptionconverter_Variables *variables = pSS->m_pScriptVariables;
     Alllevels_Perceptionconverter_ComputePerceptionPriority_Frame *frame = (Alllevels_Perceptionconverter_ComputePerceptionPriority_Frame *)pFrame;
     volatile Alllevels_Perceptionconverter_ComputePerceptionPriority_Frame *saved = (volatile Alllevels_Perceptionconverter_ComputePerceptionPriority_Frame *)pFrame;
@@ -3214,7 +3214,7 @@ f32 Alllevels_Perceptionconverter_SetAlertLevel(ScriptState *pSS) {
     case 1:
         ScriptImports.Zhm3Actor__Releasetension(pSS->m_rThis, pScriptVariables->alertLevel);
         ScriptImports.Zhm3Actor__Settension(pSS->m_rThis, vframe->tension);
-        pScriptVariables->alertLevel = (s32)vframe->tension;
+        pScriptVariables->alertLevel = vframe->tension;
     }
     return __ob_rt_return(pSS);
 }
@@ -3238,7 +3238,7 @@ f32 Alllevels_Perceptionconverter_SetMinInterestLevel(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->speechContext = (s32)vframe->animArg;
+        pScriptVariables->speechContext = vframe->animArg;
     }
     return __ob_rt_return(pSS);
 }
@@ -3254,8 +3254,8 @@ f32 Alllevels_Human_HideVisibleTypes(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         vframe->visibletypes = ScriptImports.Zhm3Actor__Getvisibletypes(pSS->m_rThis);
-        vframe->visibleMask = (s32)(SEEABLE_All - vframe->hiddenTypes);
-        vframe->visibletypes = (s32)(vframe->visibletypes & vframe->visibleMask);
+        vframe->visibleMask = SEEABLE_All - vframe->hiddenTypes;
+        vframe->visibletypes = vframe->visibletypes & vframe->visibleMask;
         ScriptImports.Zhm3Actor__Setvisibletypes(pSS->m_rThis, vframe->visibletypes);
     }
     return __ob_rt_return(pSS);

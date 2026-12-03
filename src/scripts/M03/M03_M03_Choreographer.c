@@ -873,7 +873,7 @@ f32 M03_M03_Choreographer_HoldDialogueWithAssistant(ScriptState *pSS) {
         return SC_CONTINUE;
     case 2:
         SF.SendScriptCommand(vars->assistant, MSG_evm03_choreographerassistantgototalk, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -885,7 +885,7 @@ f32 M03_M03_Choreographer_HoldDialogueWithAssistant(ScriptState *pSS) {
     case 32:
 dialog_loop:
         if (vars->dialog.fields.lineIndex <= vars->dialog.fields.maxLines) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -893,7 +893,7 @@ dialog_loop:
             return 0.1f;
         }
     case 33:
-        if (__ob_rt_check_timeout(pSS, ExitCase) != 0) {
+        if (__ob_rt_check_timeout(pSS, ExitCase)) {
             return 0.0f;
         }
     case ExitCase:
@@ -972,7 +972,7 @@ dialog_loop:
         cueMessage.lineIndex = vars->dialog.fields.lineIndex;
         cueMessage.maxLines = vars->dialog.fields.maxLines;
         SF.SendScriptCommand(assistant, MSG_evm03_dialogchoreassis, &cueMessage, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 26) != 0) {
+        if (__ob_rt_check_timeout(pSS, 26)) {
             return 0.0f;
         }
     }
@@ -996,7 +996,7 @@ after_wait:
                 cueMessage.lineIndex = vars->dialog.fields.lineIndex;
                 cueMessage.maxLines = vars->dialog.fields.maxLines;
                 SF.SendScriptCommand(assistant, MSG_evm03_dialogchoreassis, &cueMessage, pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 32) != 0) {
+                if (__ob_rt_check_timeout(pSS, 32)) {
                     return 0.0f;
                 }
             }
@@ -1062,7 +1062,7 @@ after_wait:
         }
     case 29:
         frame->waitTicks++;
-        if (__ob_rt_check_timeout(pSS, 30) != 0) {
+        if (__ob_rt_check_timeout(pSS, 30)) {
             return 0.0f;
         }
         goto wait_assistant;
@@ -1091,7 +1091,7 @@ f32 M03_M03_Choreographer_ComeToStageState_run(ScriptState *pSS) {
     frame = (M03_M03_Choreographer_ComeToStageState_run_Frame *)pFrame;
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(M03_M03_Choreographer_ComeToStageState_run_Children));
@@ -1105,7 +1105,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)*(const STATECONTROLLER **)&pScriptVariables->comeToStageWaypoint;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -1115,7 +1115,7 @@ resume:
         messageData = self;
         *(ScriptArgumentWord *)&frame->moveResult = *(volatile ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         SF.SendScriptCommand(*(u32 *)&pScriptVariables->stageController, MSG_evm03_actorarrived, &messageData, self);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -1128,7 +1128,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1203,7 +1203,7 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->target3);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (s8)(*(volatile u8 *)&next->user | 1);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -1214,7 +1214,7 @@ resume:
         next2 = (volatile Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables;
         next2->duration = 0;
         next2->postureArg = 0;
-        next2->staySeatedByte = (u8)(next2->staySeatedByte & 0xFE);
+        next2->staySeatedByte = next2->staySeatedByte & 0xFE;
         __ob_rt_call(pSS, pFrame, 3, calleeController);
         return SC_CONTINUE;
     case 3:
@@ -1223,7 +1223,7 @@ resume:
     case 4:
     case 5:
     case 7:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -1233,7 +1233,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1255,7 +1255,7 @@ f32 M03_M03_Choreographer_LeaveStageState_run(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(ScriptStateTransitionFrame));
@@ -1270,7 +1270,7 @@ resume:
         self = pSS->m_rThis;
         messageData = self;
         SF.SendScriptCommand(pScriptVariables->stageController, MSG_evm03_tellalltoleavestage, &messageData, self);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1280,7 +1280,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1544,7 +1544,7 @@ f32 M03_M03_Choreographer_SayCallFive(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             frame->roll = ScriptImports.Engine__Random() * 3.0f;
             if (saved->roll < 2.0f) {
                 if (saved->roll < 1.0f) {
@@ -1569,7 +1569,7 @@ f32 M03_M03_Choreographer_SaySilenceToHitman(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             frame->roll = ScriptImports.Engine__Random() * 3.0f;
             if (saved->roll < 2.0f) {
                 if (saved->roll < 1.0f) {
@@ -1594,7 +1594,7 @@ f32 M03_M03_Choreographer_SayWantsQuiet(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             frame->roll = ScriptImports.Engine__Random() * 6.0f;
             if (saved->roll < 2.0f) {
                 if (saved->roll < 1.0f) {
@@ -1725,7 +1725,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         vframe->turnResult = (frame->turnResult & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        vframe->counter = 0U;
+        vframe->counter = 0;
     case 3:
     case 6:
 loop_check:
@@ -1741,15 +1741,15 @@ loop_check:
         return SC_CONTINUE;
     case 4:
     case 5:
-        vframe->counter = (u8)(vframe->counter + 1);
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        vframe->counter = vframe->counter + 1;
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
         goto loop_check;
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1915,7 +1915,7 @@ after_speech:
         vars->dialogLineIndex++;
         lineMessage = vars->dialogLineIndex;
         SF.SendScriptCommand(vars->freakoutPartner, MSG_evm03_dialogchoreactor, &lineMessage, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 10) != 0) {
+        if (__ob_rt_check_timeout(pSS, 10)) {
             return 0.0f;
         }
     case 10:
@@ -1939,7 +1939,7 @@ after_speech:
     case 14:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1979,7 +1979,7 @@ f32 M03_M03_Choreographer_AdjustFinalPerceptionLevel(ScriptState *pSS) {
                 return SC_CONTINUE;
             }
         }
-        frame->result = (s32)vframe->level;
+        frame->result = vframe->level;
         break;
     case 2:
         break;
@@ -2099,7 +2099,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2223,7 +2223,7 @@ resume:
         return SC_CONTINUE;
     case 4:
         calleeController = &Alllevels_Human_SitDown_fc;
-        frame->walkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         pSS->m_Flags |= SC_KEEP_RUNNING;
         pScriptVariables->flag290_2 = 0;
         pScriptVariables->shootingLegal = 0;
@@ -2242,7 +2242,7 @@ resume:
         pSS->m_Flags &= ~SC_KEEP_RUNNING;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2310,19 +2310,19 @@ f32 M03_M03_Choreographer_MoveToTargetIfEnabled(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->firstWalkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->firstWalkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         break;
     case 3:
-        vframe->secondWalkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->secondWalkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         break;
     case 4:
-        vframe->thirdWalkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->thirdWalkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         break;
     case 5:
-        vframe->fourthWalkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->fourthWalkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         break;
     case 6:
-        vframe->fifthWalkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->fifthWalkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -2571,7 +2571,7 @@ checkWaits:
     case 7:
     case 8:
         wait->waitCount++;
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
         goto checkWaits;
@@ -2582,7 +2582,7 @@ checkWaits:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

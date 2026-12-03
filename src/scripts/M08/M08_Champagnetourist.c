@@ -578,7 +578,7 @@ f32 Alllevels_Basefunc_GetStatusBit8(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        *(s8 *)&frame->frameFlags = (s8)(((u32)pScriptVariables->status >> 8) & 1);
+        *(s8 *)&frame->frameFlags = ((u32)pScriptVariables->status >> 8) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -624,14 +624,14 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->waypoint = SC_ARGUMENT_WORD(pScriptVariables->spotUsePoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->callFlags = (u8)(*(volatile u8 *)&next->callFlags & 0xFE);
+        *(volatile u8 *)&next->callFlags = *(volatile u8 *)&next->callFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->walkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->walkResult = ((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -885,7 +885,7 @@ f32 M08_Champagnetourist_PlaySeatedAnimation(ScriptState *pSS) {
         if (((volatile FlagBits8 *)&frame->statusBits)->b1) {
             break;
         }
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -929,7 +929,7 @@ wait_next:
             animArgs->clip = (u16)vars->pickupGlassAnim;
             animArgs->mode = ANIMCON_StopMatching;
             animArgs->startFrame = 0.0f;
-            animArgs->endFrame = (f32)vframe->pickupKeyFrame;
+            animArgs->endFrame = vframe->pickupKeyFrame;
             animArgs->speed = 1.0f;
             __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
             return SC_CONTINUE;
@@ -947,7 +947,7 @@ wait_next:
         animArgs = (volatile struct PlayAnimSegmentArgs *)pFrame->m_pNextVariables;
         animArgs->clip = (u16)vars->pickupGlassAnim;
         animArgs->mode = ANIMCON_StopMatching;
-        animArgs->startFrame = (f32)vframe->pickupKeyFrame;
+        animArgs->startFrame = vframe->pickupKeyFrame;
         animArgs->endFrame = -1.0f;
         animArgs->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 9, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -964,8 +964,8 @@ wait_next:
     case 11:
     case 12:
     case 14:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 13) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 13)) {
                 return 0.0f;
             }
         case 13:
@@ -989,7 +989,7 @@ wait_next:
         animArgs->clip = (u16)vars->putDownGlassAnim;
         animArgs->mode = ANIMCON_StopMatching;
         animArgs->startFrame = 0.0f;
-        animArgs->endFrame = (f32)vframe->putDownKeyFrame;
+        animArgs->endFrame = vframe->putDownKeyFrame;
         animArgs->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 17, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1008,7 +1008,7 @@ wait_next:
         animArgs = (volatile struct PlayAnimSegmentArgs *)pFrame->m_pNextVariables;
         animArgs->clip = (u16)vars->putDownGlassAnim;
         animArgs->mode = ANIMCON_StopMatching;
-        animArgs->startFrame = (f32)vframe->putDownKeyFrame;
+        animArgs->startFrame = vframe->putDownKeyFrame;
         animArgs->endFrame = 34.0f;
         animArgs->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 19, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -1040,8 +1040,8 @@ wait_next:
     case 23:
     case 24:
     case 26:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 25) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 25)) {
                 return 0.0f;
             }
         case 25:

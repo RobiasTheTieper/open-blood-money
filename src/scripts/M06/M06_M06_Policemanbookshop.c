@@ -570,7 +570,7 @@ void M06_M06_Policemanbookshop_on_m06_bookshopclerk_gethelp(ScriptState *pSS, ZM
     }
     *(s32 *)&callFrame->type = ePerceptionType_HitmanVisible;
     *(s32 *)&callFrame->level = eInterestlevel_Threatening;
-    *(volatile s32 *)&callFrame->obj = (s32)Alllevels_Perceptionconverter_savedHitman;
+    *(volatile s32 *)&callFrame->obj = Alllevels_Perceptionconverter_savedHitman;
     *(volatile s32 *)&callFrame->info = ePerceptionInfo_NONE;
     __ob_rt_call(pSS, &callFrame->header, 3, &SendPerception_fc);
     SF.Free(callFrame);

@@ -649,7 +649,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -884,7 +884,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->turnFlags = (u8)((vframe->turnFlags & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->turnFlags = (vframe->turnFlags & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 3;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
@@ -901,13 +901,13 @@ resume:
         next = pFrame->m_pNextVariables;
         pScriptVariables->idleState = &Alllevels_Basefunc_FollowPathState;
         ((ScriptStateChangeArguments *)next)->target = &Alllevels_Basefunc_FollowPathState;
-        frame->speechResult = (s32)((u32)((Alllevels_Human_PlaySpeechLine_Frame *)next)->result);
+        frame->speechResult = (u32)((Alllevels_Human_PlaySpeechLine_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 6, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1032,7 +1032,7 @@ resume:
         ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, "/M06/Oneliners/GuardWhenSuitcaseIsDelivered/M06_GWSID_01Guard");
         if (!(variables->officeFlags & HitmanInsideInSuit)) {
             SF.SendScriptCommand(variables->deliveryGuy, MSG_putdownsuitcase, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -1059,7 +1059,7 @@ resume:
         case 8:
         case 9:
         case 11:
-            if (__ob_rt_check_timeout(pSS, 10) != 0) {
+            if (__ob_rt_check_timeout(pSS, 10)) {
                 return 0.0f;
             }
         case 10:
@@ -1075,7 +1075,7 @@ resume:
         }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

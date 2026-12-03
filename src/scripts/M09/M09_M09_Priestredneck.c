@@ -823,12 +823,12 @@ f32 M09_M09_Priestredneck_AbortWedding(ScriptState *pSS) {
         }
         vframe->abortTarget = (u32)((M09_M09_Levelcontrol_Variables *)alien->m_pScriptVariables)->firstTarget;
         SF.SendCommand(vframe->abortTarget, MSG_m09_abortwedding, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
         SF.SendCommand(pScriptVariables->abortTarget, MSG_m09_abortwedding, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -938,7 +938,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -991,19 +991,19 @@ f32 M09_M09_Priestredneck_root_enter(ScriptState *pSS) {
         pScriptVariables->drinkAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Drink");
         pScriptVariables->uBCarryBibleAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/UB_Carry_Bible");
         pScriptVariables->declineClip = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/RefuseDrink");
-        pScriptVariables->levelControl = 0U;
+        pScriptVariables->levelControl = 0;
         pScriptVariables->activeGuest = 0;
         pScriptVariables->insideAreaCount = 0;
         pScriptVariables->reactionChance = 0;
         pScriptVariables->levelControl = ScriptImports.Silevelcontrol__Getlevelcontrol();
         next2 = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
         next2->actor = pSS->m_rThis;
-        next2->item = (s32)pScriptVariables->carriedItem;
+        next2->item = pScriptVariables->carriedItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
     case 3:
         next = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
-        frame->actionFlags = (u8)((vframe->actionFlags & 0xFE) | (next->frameFlags & 1));
+        frame->actionFlags = (vframe->actionFlags & 0xFE) | (next->frameFlags & 1);
         ((ScriptStateChangeArguments *)next)->target = &M09_M09_Priestredneck_ArriveState;
         __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
         return SC_CONTINUE;
@@ -1042,14 +1042,14 @@ void M09_M09_Priestredneck_on_checkinsideenter(ScriptState *pSS, ZMSG msg, void 
     M09_M09_Priestredneck_Variables *pScriptVariables;
 
     pScriptVariables = pSS->m_pScriptVariables;
-    pScriptVariables->insideAreaCount = (s32)(pScriptVariables->insideAreaCount + 1);
+    pScriptVariables->insideAreaCount = pScriptVariables->insideAreaCount + 1;
 }
 
 void M09_M09_Priestredneck_on_checkinsideleave(ScriptState *pSS, ZMSG msg, void *pData) {
     M09_M09_Priestredneck_Variables *pScriptVariables;
 
     pScriptVariables = pSS->m_pScriptVariables;
-    pScriptVariables->insideAreaCount = (s32)(pScriptVariables->insideAreaCount - 1);
+    pScriptVariables->insideAreaCount = pScriptVariables->insideAreaCount - 1;
 }
 
 void M09_M09_Priestredneck_on_m09_abortwedding(ScriptState *pSS, ZMSG msg, void *pData) {
@@ -1297,7 +1297,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1453,7 +1453,7 @@ post_chat:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1541,12 +1541,12 @@ resume:
         ScriptImports.Item__Playanimsegment(pScriptVariables->carriedItem, (s16)(u16)vframe->anim, ANIMCON_StopMatching, 0.0f, -1.0f, 1.0f);
         next2 = (volatile Alllevels_Human_AttachItemToRightHand_Frame *)pFrame->m_pNextVariables;
         next2->actor = pSS->m_rThis;
-        next2->item = (s32)pScriptVariables->itemContainer;
+        next2->item = pScriptVariables->itemContainer;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_AttachItemToRightHand_fc);
         return SC_CONTINUE;
     case 2:
         next = (Alllevels_Human_AttachItemToRightHand_Frame *)pFrame->m_pNextVariables;
-        frame->actionFlags = (u8)((vframe->actionFlags & 0xFE) | (next->frameFlags & 1));
+        frame->actionFlags = (vframe->actionFlags & 0xFE) | (next->frameFlags & 1);
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next;
             vargs->clip = (u16)pScriptVariables->drinkAnim;
@@ -1566,7 +1566,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1713,7 +1713,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 3:
-        frame->turnFlags = (u8)((*(volatile u8 *)&frame->turnFlags & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->turnFlags = (*(volatile u8 *)&frame->turnFlags & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->item = (s32)pScriptVariables->carriedItem;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PickUpItemWithLeftHand_fc);
         return SC_CONTINUE;
@@ -1730,7 +1730,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1867,7 +1867,7 @@ resume:
     case 5:
         frame->speechResult = ((Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
         SF.SendCommand(variables->bellRinger, MSG_m09_ringthebell, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 6) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 6)) {
         case 6:
             self = pSS->m_rThis;
             SF.SendCommand(self, MSG_m09_weddingbell, NULL, self);
@@ -1887,7 +1887,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         } else {
             goto resume;
@@ -1933,7 +1933,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -2155,42 +2155,42 @@ idle_loop:
     case 2:
         frame->speechResult1 = ((struct SpeakResourceArgs *)pFrame->m_pNextVariables)->result;
         SF.SendCommand(vars->levelControl, MSG_m09_speechdone, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
         goto start_idle;
     case 4:
         frame->speechResult3 = ((struct SpeakResourceArgs *)pFrame->m_pNextVariables)->result;
         SF.SendCommand(vars->levelControl, MSG_m09_speechdone, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
         goto start_idle;
     case 6:
         frame->speechResult5 = ((struct SpeakResourceArgs *)pFrame->m_pNextVariables)->result;
         SF.SendCommand(vars->levelControl, MSG_m09_speechdone, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
         goto start_idle;
     case 8:
         frame->speechResult7 = ((struct SpeakResourceArgs *)pFrame->m_pNextVariables)->result;
         SF.SendCommand(vars->levelControl, MSG_m09_speechdone, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
         goto start_idle;
     case 11:
     case 12:
-        frame->idleLoops = (u8)(frame->idleLoops + 1);
-        if (__ob_rt_check_timeout(pSS, 13) != 0) {
+        frame->idleLoops = frame->idleLoops + 1;
+        if (__ob_rt_check_timeout(pSS, 13)) {
             return 0.0f;
         }
         goto idle_loop;
     case 15:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2261,7 +2261,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->spot;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -2269,13 +2269,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M09_M09_Priestredneck_WaitAtWeddingSpotState;
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2307,7 +2307,7 @@ f32 M09_M09_Priestredneck_WaitAtWeddingSpotState_enter(ScriptState *pSS) {
     case 1:
         pScriptVariables->idleState = &M09_M09_Priestredneck_WaitAtWeddingSpotState;
         SF.SendCommand(pScriptVariables->levelControl, MSG_m09_priestarrived, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -2409,7 +2409,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M09_M09_Priestredneck_WaitAtWeddingSpotState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->loopIndex = 0U;
+        frame->loopIndex = 0;
     case 2:
     case 5:
 loop_check:
@@ -2423,15 +2423,15 @@ loop_check:
         return SC_CONTINUE;
     case 3:
     case 4:
-        frame->loopIndex = (u8)(vframe->loopIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        frame->loopIndex = vframe->loopIndex + 1;
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
         goto loop_check;
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

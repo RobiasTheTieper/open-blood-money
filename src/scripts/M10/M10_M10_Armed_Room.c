@@ -490,7 +490,7 @@ f32 M10_M10_Armed_Room_root_enter(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 2, &M10_M10_Armed_root_enter_fc);
         return SC_CONTINUE;
     case 2:
-        pScriptVariables->levelControl = 0U;
+        pScriptVariables->levelControl = 0;
         pScriptVariables->levelControl = SF.FindScriptStateByRef(ScriptImports.Silevelcontrol__Getlevelcontrol(), "m10.m10_levelcontrol");
     }
     SF.Free(pFrame->m_pNextVariables);

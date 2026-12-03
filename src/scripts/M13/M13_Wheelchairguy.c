@@ -843,7 +843,7 @@ f32 M13_Wheelchairguy_SetMoveSpeedMultiplier(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->moveSpeedMultiplier = (f32)vframe->multiplier;
+        pScriptVariables->moveSpeedMultiplier = vframe->multiplier;
         ScriptImports.Zactor__Setmovespeedmultiplier(pSS->m_rThis, vframe->multiplier);
     }
     return __ob_rt_return(pSS);
@@ -908,7 +908,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -951,7 +951,7 @@ f32 M13_Wheelchairguy_DieWithChairState_enter(ScriptState *pSS) {
     case 1:
         self = pSS->m_rThis;
         SF.SendCommand(self, MSG_disablewheelchairlock, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1027,7 +1027,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1067,7 +1067,7 @@ f32 M13_Wheelchairguy_ChaseTargetRunningAndShoot(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1: {
         volatile Alllevels_Basefunc_FollowObjectRunning_Frame *args = (volatile Alllevels_Basefunc_FollowObjectRunning_Frame *)pFrame->m_pNextVariables;
-        args->target = (s32)pScriptVariables->target;
+        args->target = pScriptVariables->target;
         args->stopDistance = (f32)(-pScriptVariables->attackRange * 0.8f);
         args->followUp = &M13_Wheelchairguy_AimAndFireAtTarget_fc;
         args->angleTol = 20.0f;
@@ -1075,7 +1075,7 @@ f32 M13_Wheelchairguy_ChaseTargetRunningAndShoot(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_FollowObjectRunning_fc);
         return SC_CONTINUE;
     case 2:
-        frame->chaseResult = (s32)((volatile Alllevels_Basefunc_FollowObjectRunning_Frame *)pFrame->m_pNextVariables)->result;
+        frame->chaseResult = ((volatile Alllevels_Basefunc_FollowObjectRunning_Frame *)pFrame->m_pNextVariables)->result;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -1151,7 +1151,7 @@ resume:
     case 3:
     case 4:
 combat_loop:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5: {
@@ -1164,7 +1164,7 @@ combat_loop:
     }
     case 6:
         vframe->flags.b0 = ((const FaceTargetArguments *)pFrame->m_pNextVariables)->result.b0;
-        if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) != 0) {
+        if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis)) {
             frame->distanceToTarget = ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, variables->target);
             if (variables->attackRange < vframe->distanceToTarget) {
                 __ob_rt_call(pSS, pFrame, 7, &M13_Wheelchairguy_ChaseTargetRunningAndShoot_fc);
@@ -1194,7 +1194,7 @@ combat_loop:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1404,9 +1404,9 @@ resume:
             sendRadio(self, (s32)variables->radioChannel, *(const volatile RadioMessagePacket *)&frame->packet);
         } else {
             SendRadioMessageFn sendRadio;
-            vframe->unknownSuspect.suspect = 0U;
+            vframe->unknownSuspect.suspect = 0;
             sendRadio = *(SendRadioMessageFn volatile *)&ScriptImports.Actorcommunication__Sendradiomessage;
-            vframe->unknownSuspect.suitId = 0U;
+            vframe->unknownSuspect.suitId = 0;
             vframe->packet.payload = &frame->unknownSuspect;
             vframe->packet.messageId = MSG_wcgpanic;
             sendRadio(pSS->m_rThis, (s32)variables->radioChannel, *(const volatile RadioMessagePacket *)&frame->packet);
@@ -1424,7 +1424,7 @@ resume:
         frame->moveResult = ((const MoveWaypointArguments *)pFrame->m_pNextVariables)->result;
         if (ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, carWaypoint) < 300.0f) {
             SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_wcreachedcar, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -1435,7 +1435,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1460,7 +1460,7 @@ f32 M13_Wheelchairguy_WalkToCarState_enter(ScriptState *pSS) {
     WaypointPayload message;
     LocalVarEntry *pFrame = __ob_rt_frame(pSS);
     const M13_Wheelchairguy_Variables *variables = pSS->m_pScriptVariables;
-    s32 resumeIndex = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    s32 resumeIndex = pFrame->m_lFunctionIndex & SC_EXIT;
 
     switch (resumeIndex) {
     case 0:
@@ -1468,7 +1468,7 @@ f32 M13_Wheelchairguy_WalkToCarState_enter(ScriptState *pSS) {
     case 1:
         message.bits = 0;
         SF.SendScriptCommand(variables->waypointListener, MSG_waypointnotify, &message.notice, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -1509,7 +1509,7 @@ resume:
         frame->moveResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         if (ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, carWaypoint) < 300.0f) {
             SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_wcreachedcar, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         }
@@ -1521,7 +1521,7 @@ resume:
     case 5:
     case 7:
 wait_loop:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -1530,7 +1530,7 @@ wait_loop:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1582,7 +1582,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1697,7 +1697,7 @@ resume:
     case 1:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1718,7 +1718,7 @@ f32 M13_Wheelchairguy_UseAtWaypoint(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendScriptCommand(pScriptVariables->waypointListener, MSG_talkpointreached, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -1807,7 +1807,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1886,7 +1886,7 @@ f32 M13_Wheelchairguy_RunToPosition(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     frame = (Alllevels_Basefunc_RunToPosition_Frame *)pFrame;
     vframe = (const volatile Alllevels_Basefunc_RunToPosition_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -1918,7 +1918,7 @@ f32 M13_Wheelchairguy_RunToPosition(ScriptState *pSS) {
         messageData.word1 = vframe->destination.y;
         messageData.word2 = vframe->destination.z;
         SF.SendCommand(pScriptVariables->waypointListener, MSG_walktoposcommand, &messageData, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -1950,7 +1950,7 @@ f32 M13_Wheelchairguy_RunToLocation(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     frame = (Alllevels_Basefunc_RunToLocation_Frame *)pFrame;
     vframe = (const volatile Alllevels_Basefunc_RunToLocation_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -1970,15 +1970,15 @@ f32 M13_Wheelchairguy_RunToLocation(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_ResetPathStatus_fc);
         return SC_CONTINUE;
     case 3:
-        messageData = (s32)vframe->target;
+        messageData = vframe->target;
         SF.SendCommand(*(u32 *)&pScriptVariables->chairGeom, MSG_walktorefcommand, &messageData, pSS->m_rThis);
         if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
-        messageData2 = (s32)vframe->target;
+        messageData2 = vframe->target;
         SF.SendCommand(*(u32 *)&pScriptVariables->waypointListener, MSG_walktorefcommand, &messageData2, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -2024,11 +2024,11 @@ resume:
     case 3:
     case 6:
         timeoutSeconds = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
-        ((volatile Alllevels_Human_TurnByAngle_Frame *)pFrame->m_pNextVariables)->angleArg = (f32)ScriptImports.Engine__Randomrange(-0x5A, 0x5A);
+        ((volatile Alllevels_Human_TurnByAngle_Frame *)pFrame->m_pNextVariables)->angleArg = ScriptImports.Engine__Randomrange(-0x5A, 0x5A);
         ((volatile Alllevels_Human_TurnByAngle_Frame *)pFrame->m_pNextVariables)->quick = 0;
         __ob_rt_call(pSS, pFrame, 5, SC_VIRTUAL_FUNCTION(pSS, VSlot_TurnByAngle));
         return SC_CONTINUE;
@@ -2040,7 +2040,7 @@ resume:
     default:
         pFrame->m_lFunctionIndex = 1;
         timeoutSeconds = 0.0f;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -2225,7 +2225,7 @@ f32 M13_Wheelchairguy_WalkToWheelchairState_run(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         inputSize = SC_VIRTUAL_FUNCTION(pSS, VSlot_EnterIdle)->m_lInputSize;
@@ -2245,7 +2245,7 @@ resume:
     case 2:
         messageData = 0;
         SF.SendCommand(pScriptVariables->walkTarget, MSG_walktorefcommand, &messageData, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -2254,7 +2254,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2280,7 +2280,7 @@ f32 M13_Wheelchairguy_StopMovement(ScriptState *pSS) {
     case 1:
         pScriptVariables->runToPositionActive = 0;
         SF.SendCommand(pScriptVariables->chairGeom, MSG_pathcanceled, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -2313,7 +2313,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2348,7 +2348,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2492,7 +2492,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2613,7 +2613,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->approachTarget;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -2629,7 +2629,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2713,7 +2713,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -2742,7 +2742,7 @@ f32 M13_Wheelchairguy_WalkToPosition(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     frame = (Alllevels_Basefunc_WalkToPosition_Frame *)pFrame;
     vframe = (const volatile Alllevels_Basefunc_WalkToPosition_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -2774,7 +2774,7 @@ f32 M13_Wheelchairguy_WalkToPosition(ScriptState *pSS) {
         messageData.word1 = vframe->destination.y;
         messageData.word2 = vframe->destination.z;
         SF.SendCommand(pScriptVariables->waypointListener, MSG_walktoposcommand, &messageData, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -2806,7 +2806,7 @@ f32 M13_Wheelchairguy_WalkToLocation(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     frame = (Alllevels_Basefunc_WalkToLocation_Frame *)pFrame;
     vframe = (const volatile Alllevels_Basefunc_WalkToLocation_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -2826,15 +2826,15 @@ f32 M13_Wheelchairguy_WalkToLocation(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_ResetPathStatus_fc);
         return SC_CONTINUE;
     case 3:
-        messageData = (s32)vframe->target;
+        messageData = vframe->target;
         SF.SendCommand(*(u32 *)&pScriptVariables->chairGeom, MSG_walktorefcommand, &messageData, pSS->m_rThis);
         if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
-        messageData2 = (s32)vframe->target;
+        messageData2 = vframe->target;
         SF.SendCommand(*(u32 *)&pScriptVariables->waypointListener, MSG_walktorefcommand, &messageData2, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:

@@ -549,12 +549,12 @@ resume:
         next3 = (Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)next3)->target = SC_ARGUMENT_WORD(pScriptVariables->danceWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)next3)->followUp = 0;
-        *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)next3)->user = (s8)(*(volatile u8 *)&next3->endTime & 0xFE);
+        *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)next3)->user = *(volatile u8 *)&next3->endTime & 0xFE;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 3:
         next2 = pFrame->m_pNextVariables;
-        vframe->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
+        vframe->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
         {
             volatile Alllevels_Basefunc_StartAnimationSegment_Frame *vargs = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next2;
             vargs->clip = (u16)pScriptVariables->dance01Anim;
@@ -566,7 +566,7 @@ resume:
     case 5:
     case 6:
     case 8:
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -575,7 +575,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

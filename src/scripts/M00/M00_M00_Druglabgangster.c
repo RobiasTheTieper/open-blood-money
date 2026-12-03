@@ -767,7 +767,7 @@ f32 M00_M00_Druglabgangster_AdjustFinalPerceptionLevel(ScriptState *pSS) {
             frame->result = 4;
             break;
         }
-        frame->result = (s32)vframe->level;
+        frame->result = vframe->level;
     }
     return __ob_rt_return(pSS);
 }
@@ -882,7 +882,7 @@ f32 M00_M00_Druglabgangster_ReportCorpseVisible(ScriptState *pSS) {
     u32 self;
     pFrame = __ob_rt_frame(pSS);
     frame = (M00_M00_Druglabgangster_ReportCorpseVisible_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
@@ -891,7 +891,7 @@ f32 M00_M00_Druglabgangster_ReportCorpseVisible(ScriptState *pSS) {
         messageData = self;
         SF.SendScriptCommand(*(volatile u32 *)&frame->body, MSG_revive, &messageData, self);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -1088,7 +1088,7 @@ resume:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1226,11 +1226,11 @@ resume:
         if (vars->utilBox != 0 && vars->timeoutTime <= ScriptImports.Engine__Gettime()) {
             goto check_utilbox;
         }
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     case 8:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             if (95.0f < ScriptImports.Engine__Random() * 100.0f) {
                 __ob_rt_call(pSS, pFrame, 9, &M00_M00_Druglabgangster_PlayBlackoutReactionSpeech_fc);
                 return SC_CONTINUE;
@@ -1257,7 +1257,7 @@ restart_12:
 restart_13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1321,19 +1321,19 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->returnPostWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user | 1);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         next2 = pFrame->m_pNextVariables;
-        frame->walkToWaypointResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
+        frame->walkToWaypointResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
         ((Alllevels_Human_PlayStandAnimationByTension_Frame *)next2)->duration = 0;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

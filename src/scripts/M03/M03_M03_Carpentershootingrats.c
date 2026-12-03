@@ -663,7 +663,7 @@ f32 M03_M03_Carpentershootingrats_FireGunAtTarget(ScriptState *pSS) {
     case 3:
     case 5:
         if ((pScriptVariables->actorFlags & HUMAN_FLAG_AIM_WEAPON) && ScriptImports.Zhm3Actor__Isaiminposition(pSS->m_rThis) == 0) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -673,7 +673,7 @@ f32 M03_M03_Carpentershootingrats_FireGunAtTarget(ScriptState *pSS) {
         case 6:
             frame->angletoobject = ScriptImports.Zgeom__Getangletoobject(pSS->m_rThis, vframe->target);
             if (vframe->angletoobject < 0.0f) {
-                frame->angletoobject = (f32)-vframe->angletoobject;
+                frame->angletoobject = -vframe->angletoobject;
             }
             if (60.0f < vframe->angletoobject) {
                 ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (u32)vframe->target;
@@ -690,7 +690,7 @@ play_gunshot_sound:
             if (ScriptImports.Audio__Gettimeleft(vframe->sourceRef) <= 0.0f) {
                 break;
             }
-            if (__ob_rt_check_timeout(pSS, 0xA) != 0) {
+            if (__ob_rt_check_timeout(pSS, 0xA)) {
                 return 0.0f;
             }
         case 10:
@@ -817,7 +817,7 @@ f32 M03_M03_Carpentershootingrats_PutAwayGun(ScriptState *pSS) {
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->gunPosition);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user | 1);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -1041,7 +1041,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &M03_M03_Carpentershootingrats_FindTargetRat_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->nr = 0U;
+        vframe->nr = 0;
     case 3:
     case 7:
 check_next_rat_waypoint:
@@ -1060,7 +1060,7 @@ check_next_rat_waypoint:
         __ob_rt_call_state(pSS, pFrame, 9, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 4:
-        vframe->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables;
             args->clip = (u16)Alllevels_Human_savedAnim_UpperBody_LookLeftRight;
@@ -1073,15 +1073,15 @@ check_next_rat_waypoint:
         return SC_CONTINUE;
     case 5:
     case 6:
-        vframe->nr = (u8)(vframe->nr + 1);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        vframe->nr = vframe->nr + 1;
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
         goto check_next_rat_waypoint;
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1195,7 +1195,7 @@ resume:
     case 2: {
         volatile Alllevels_Basefunc_RunToWaypoint_Frame *args = (volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state2NextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_RunToWaypoint_fc);
@@ -1203,13 +1203,13 @@ resume:
     case 3:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M03_M03_Carpentershootingrats_ShootRatsState;
-        frame->runResult = (s32)((Alllevels_Basefunc_RunToWaypoint_Frame *)next)->result;
+        frame->runResult = ((Alllevels_Basefunc_RunToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1270,7 +1270,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1434,13 +1434,13 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->turnResult = (u8)((vframe->turnResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->turnResult = (vframe->turnResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables)->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state4Target;
         ((volatile Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables)->duration = 0.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AimWeaponAtObject_fc);
         return SC_CONTINUE;
     case 3:
-        frame->counter = 0U;
+        frame->counter = 0;
     case 4:
     case 7:
 loop_check:
@@ -1458,8 +1458,8 @@ loop_check:
         return SC_CONTINUE;
     case 5:
     case 6:
-        frame->counter = (u8)(vframe->counter + 1);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        frame->counter = vframe->counter + 1;
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
         goto loop_check;
@@ -1478,7 +1478,7 @@ loop_check:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

@@ -74,7 +74,7 @@ f32 Alllevels_Useable_Useable_Lightswitch_root_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->lightSwitchFlags = (u8)(pScriptVariables->lightSwitchFlags & 0xFD);
+        pScriptVariables->lightSwitchFlags = pScriptVariables->lightSwitchFlags & 0xFD;
     }
     return __ob_rt_return(pSS);
 }
@@ -86,7 +86,7 @@ void Alllevels_Useable_Useable_Lightswitch_Imports(ScriptState *pSS) {
     pScriptVariables = pSS->m_pScriptVariables;
     Alllevels_Useable_Useable_Object_Imports(pSS);
     SF.Input(&importedValue, sizeof(importedValue));
-    pScriptVariables->lightSwitchFlags = (u8)((pScriptVariables->lightSwitchFlags & 0xFE) | (importedValue & 1));
+    pScriptVariables->lightSwitchFlags = (pScriptVariables->lightSwitchFlags & 0xFE) | (importedValue & 1);
 }
 
 f32 Alllevels_Useable_Useable_Lightswitch_IdleState_run(ScriptState *pSS) {
@@ -103,7 +103,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -134,7 +134,7 @@ f32 Alllevels_Useable_Useable_Lightswitch_TryReserveUsePoint(ScriptState *pSS) {
             frame->result = 0;
             break;
         }
-        pScriptVariables->lightSwitchFlags = (u8)(lightSwitchFlags2 | 2);
+        pScriptVariables->lightSwitchFlags = lightSwitchFlags2 | 2;
         frame->m_rThis = pSS->m_rThis;
         ScriptImports.Zusepoint__Lock(vframe->m_rThis);
         frame->result = 1;

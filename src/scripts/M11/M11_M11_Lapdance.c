@@ -762,7 +762,7 @@ idle:
         }
 call:
         SF.SendScriptCommand(variables->customer, MSG_evm11_comeandlapdancewoman, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     case 8:
@@ -772,7 +772,7 @@ call:
     case 4:
     case 5:
         frame->idleWaits = vframe->idleWaits + 1;
-        if (__ob_rt_check_timeout(pSS, 6) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 6)) {
             goto idle;
         }
         return 0.0f;
@@ -783,7 +783,7 @@ call:
     default:
 advance:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -876,7 +876,7 @@ resume:
         return SC_CONTINUE;
     case 3:
         SF.SendScriptCommand(variables->customer, MSG_evm11_comeandlapdancewoman, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -888,7 +888,7 @@ resume:
     default:
 advance:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1013,7 +1013,7 @@ resume:
         dance->moveResult = ((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
         ScriptImports.Zactor__Lockmovement(pSS->m_rThis);
         SF.SendScriptCommand(variables->customer, MSG_evm11_comeandlapdancewoman, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -1032,7 +1032,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1097,7 +1097,7 @@ f32 M11_M11_Lapdance_OnStandUp(ScriptState *pSS) {
         pScriptVariables->inPosition = 0;
         pScriptVariables->flag290_0 = 0;
         SF.SendScriptCommand(pScriptVariables->customer, MSG_evm11_abortlapdance, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1268,7 +1268,7 @@ poll:
             return 0.1f;
         } else {
             SF.SendScriptCommand(variables->customer, MSG_evm11_lapdancenow, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 9) != 0) {
+            if (__ob_rt_check_timeout(pSS, 9)) {
                 return 0.0f;
             }
         case 9: {

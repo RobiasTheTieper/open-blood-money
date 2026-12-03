@@ -661,7 +661,7 @@ resume:
             ((const DialogueArguments *)pFrame->m_pNextVariables)->result;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -686,7 +686,7 @@ f32 M10_M10_Drunkenmale_root_enter(ScriptState *pSS) {
     M10_M10_Drunkenmale_Variables *pScriptVariables;
 
     pFrame = __ob_rt_frame(pSS);
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -801,7 +801,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->callResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             {
                 volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
@@ -814,7 +814,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -842,9 +842,9 @@ f32 M10_M10_Drunkenmale_RandomIntInRange(ScriptState *pSS) {
         minSec2 = vframe->minSec;
         frame->randomValue = (s32)((f32)minSec2 + (ScriptImports.Engine__Random() * (f32)((vframe->maxSec - vframe->minSec) + 1)));
         if (vframe->randomValue > vframe->maxSec) {
-            frame->randomValue = (s32)vframe->maxSec;
+            frame->randomValue = vframe->maxSec;
         }
-        frame->result = (s32)vframe->randomValue;
+        frame->result = vframe->randomValue;
     }
     return __ob_rt_return(pSS);
 }

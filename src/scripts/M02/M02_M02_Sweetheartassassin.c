@@ -723,7 +723,7 @@ f32 M02_M02_Sweetheartassassin_PullItemOnHitmanState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->levelControl, MSG_m02_bunnytarget, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -816,7 +816,7 @@ f32 M02_M02_Sweetheartassassin_PullItemOnHitmanState_run(ScriptState *pSS) {
     vframe = (const volatile M02_M02_Sweetheartassassin_PullItemOnHitmanState_run_Frame *)pFrame;
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(M02_M02_Sweetheartassassin_PullItemOnHitmanState_run_Children));
@@ -834,12 +834,12 @@ resume:
         return 1.4f;
     case 2:
         next2 = (M02_M02_Sweetheartassassin_PullItemFromRightPocket_Frame *)pFrame->m_pNextVariables;
-        next2->pullFlags = (u8)(next2->pullFlags & 0xFE);
+        next2->pullFlags = next2->pullFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 3, &M02_M02_Sweetheartassassin_PullItemFromRightPocket_fc);
         return SC_CONTINUE;
     case 3:
         next = pFrame->m_pNextVariables;
-        frame->pullResult = (u8)((vframe->pullResult & 0xFE) | (((M02_M02_Sweetheartassassin_PullItemFromRightPocket_Frame *)next)->result & 1));
+        frame->pullResult = (vframe->pullResult & 0xFE) | (((M02_M02_Sweetheartassassin_PullItemFromRightPocket_Frame *)next)->result & 1);
         {
             volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *vargs = (volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)next;
             vargs->clip = (u16)pScriptVariables->standRelaxedAnim;
@@ -880,7 +880,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -933,7 +933,7 @@ f32 M02_M02_Sweetheartassassin_root_enter(ScriptState *pSS) {
         pScriptVariables->kissEndAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Kiss_End");
         pScriptVariables->idleClip = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Flirt");
         pScriptVariables->standRelaxedAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/Movement/Ambient/Stand_Relaxed");
-        pScriptVariables->couplePartnerScript = 0U;
+        pScriptVariables->couplePartnerScript = 0;
         pScriptVariables->isKissing = 0;
         pScriptVariables->flag2A0_9 = 0;
         pScriptVariables->flag2A0_7 = 0;
@@ -994,14 +994,14 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->waypoint = SC_ARGUMENT_WORD(pScriptVariables->spotUsePoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->callFlags = (u8)(*(volatile u8 *)&next->callFlags & 0xFE);
+        *(volatile u8 *)&next->callFlags = *(volatile u8 *)&next->callFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->walkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->walkResult = ((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1060,7 +1060,7 @@ resume:
     case 1: {
         volatile M02_MoveToTarget_Frame *args = (volatile M02_MoveToTarget_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->kissPoint;
-        args->followCallback = (const FUNCTIONCONTROLLER *)0;
+        args->followCallback = NULL;
         args->flag18_0 = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -1074,7 +1074,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1140,7 +1140,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1196,7 +1196,7 @@ f32 M02_M02_Sweetheartassassin_KissingState_destroy(ScriptState *pSS) {
     case 1:
         if (!(pScriptVariables->assassinFlags & 8)) {
             SF.SendScriptCommand(pScriptVariables->partner2, MSG_evkissinterrupt, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         }
@@ -1311,7 +1311,7 @@ resume:
         s32 limit = vars->maxCycles;
         if (state->cycleCount >= limit && limit != 0) {
             SF.SendScriptCommand(vars->partner2, PartnerDoneMessage, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         case 2:
@@ -1330,7 +1330,7 @@ resume:
         }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1394,7 +1394,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1514,12 +1514,12 @@ resume:
         ScriptImports.Zlink__Getanimendpoint(pSS->m_rThis, pScriptVariables->kissStartAnim, ((uptr)pScriptVariables->kissPoint), (v3 *)&frame->positionX);
         next = (Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->clip = (u16)pScriptVariables->kissStartAnim;
-        *(volatile s32 *)&next->pos.x = (s32)vframe->positionX;
-        *(volatile s32 *)&next->pos.y = (s32)vframe->positionY;
-        *(volatile s32 *)&next->pos.z = (s32)vframe->positionZ;
-        *(volatile s32 *)&next->dir.x = (s32)vframe->directionX;
-        *(volatile s32 *)&next->dir.y = (s32)vframe->directionY;
-        *(volatile s32 *)&next->dir.z = (s32)vframe->directionZ;
+        *(volatile s32 *)&next->pos.x = vframe->positionX;
+        *(volatile s32 *)&next->pos.y = vframe->positionY;
+        *(volatile s32 *)&next->pos.z = vframe->positionZ;
+        *(volatile s32 *)&next->dir.x = vframe->directionX;
+        *(volatile s32 *)&next->dir.y = vframe->directionY;
+        *(volatile s32 *)&next->dir.z = vframe->directionZ;
         {
             volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next;
             vargs->blendOut = -1.0f;
@@ -1538,7 +1538,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1646,7 +1646,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1911,7 +1911,7 @@ f32 M02_M02_Sweetheartassassin_KillHitmanCutsceneState_run(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(M02_M02_Sweetheartassassin_KillHitmanCutsceneState_run_Children));
@@ -1929,7 +1929,7 @@ resume:
         self = pSS->m_rThis;
         messageData = self;
         SF.SendCommand(pScriptVariables->secondCutsceneTarget, MSG_cutsequence_startscene, &messageData, self);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1956,7 +1956,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2086,7 +2086,7 @@ resume:
     case 3:
 loop_check:
         if (vframe->counter < 0x1388) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -2102,13 +2102,13 @@ loop_check:
         case 7:
         default:
             pFrame->m_lFunctionIndex = 1;
-            if (SF.CheckTimeout() == 0) {
+            if (!SF.CheckTimeout()) {
                 goto resume;
             }
         }
         return 0.0f;
     case 6:
-        frame->counter = (s32)(vframe->counter + 1);
+        frame->counter = vframe->counter + 1;
         goto loop_check;
     case SC_EXIT:
         SF.Free(pFrame->m_pNextVariables);
@@ -2209,7 +2209,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -2323,7 +2323,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

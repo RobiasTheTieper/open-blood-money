@@ -85,7 +85,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -171,12 +171,12 @@ f32 Alllevels_Useable_Useable_Liedown_UseObject(ScriptState *pSS) {
         pSS->m_Flags &= ~SC_DEFER_ASYNC_CALLS;
         {
             volatile Alllevels_Human_LieDown_Frame *args = (volatile Alllevels_Human_LieDown_Frame *)pFrame->m_pNextVariables;
-            args->sleepSeconds = (s32)pScriptVariables->sleepSeconds;
+            args->sleepSeconds = pScriptVariables->sleepSeconds;
             args->fromLeft_0 = pScriptVariables->liedownFlags;
         }
         return __ob_rt_alien_call(pSS, vframe->actor, pFrame, 2U, &Alllevels_Human_LieDown_fc);
     case 2:
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:

@@ -573,13 +573,13 @@ resume:
     case 3: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->followUpState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 4:
-        vframe->walkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->walkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *args = (volatile Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)pFrame->m_pNextVariables;
             args->clip = Alllevels_Human_savedAnim_UpperBody_Grumble;
@@ -600,7 +600,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -752,12 +752,12 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->cleanTableWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (s8)(*(volatile u8 *)&next->user | 1);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         next3 = pFrame->m_pNextVariables;
-        vframe->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next3)->result;
+        vframe->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next3)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next3;
             vargs->clip = (u16)pScriptVariables->cleanKneelDownAnim;
@@ -775,7 +775,7 @@ resume:
     case 5:
     case 6:
     case 8:
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -784,7 +784,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -912,7 +912,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;

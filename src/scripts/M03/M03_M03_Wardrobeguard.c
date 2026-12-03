@@ -710,8 +710,8 @@ f32 M03_M03_Wardrobeguard_UpdateWatchTarget(ScriptState *pSS) {
         return SC_CONTINUE;
     case 2:
         next = (M03_M03_Wardrobeguard_FindNearestWatchPoint_Frame *)pFrame->m_pNextVariables;
-        frame->nearestPoint = (s32)((u32)next->nearestPoint);
-        frame->watchPoint = (s32)vframe->nearestPoint;
+        frame->nearestPoint = (u32)next->nearestPoint;
+        frame->watchPoint = vframe->nearestPoint;
         if (pScriptVariables->watchTarget != vframe->watchPoint) {
             watchPoint = vframe->watchPoint;
             pScriptVariables->watchTarget = watchPoint;
@@ -758,7 +758,7 @@ f32 M03_M03_Wardrobeguard_root_enter(ScriptState *pSS) {
         pScriptVariables->cutSceneEnded = 0;
         self = pSS->m_rThis;
         SF.SendCommand(self, MSG_actionhide, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 3) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 3)) {
         case 3:
             ScriptImports.Scene__Makeinactive(pScriptVariables->hiddenItem);
             pScriptVariables->idleState = &M03_M03_Wardrobeguard_StartFollowPathState;
@@ -1035,7 +1035,7 @@ restore_clothes_owner:
         pSS->m_Flags &= ~SC_KEEP_RUNNING;
         break;
     case 2:
-        frame->detachResult = (u8)((frame->detachResult & 0xFE) | (((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->detachResult = (frame->detachResult & 0xFE) | (((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         goto restore_clothes_owner;
     }
     SF.Free(pFrame->m_pNextVariables);
@@ -1102,7 +1102,7 @@ resume:
         self = pSS->m_rThis;
         sceneActor = self;
         SF.SendCommand(variables->cutSequence, MSG_cutsequence_startscene, &sceneActor, self);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1117,7 +1117,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1171,7 +1171,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1244,7 +1244,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1311,10 +1311,10 @@ resume:
     case 2:
     case 3:
     case 5:
-        if (ScriptImports.Dialog__Isplaying() == 0) {
+        if (!ScriptImports.Dialog__Isplaying()) {
             goto dialog_finished;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -1328,7 +1328,7 @@ dialog_finished:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1360,7 +1360,7 @@ f32 M03_M03_Wardrobeguard_WatchNearestPointState_enter(ScriptState *pSS) {
     case 1:
         self = pSS->m_rThis;
         SF.SendCommand(self, MSG_actionshow, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1388,7 +1388,7 @@ f32 M03_M03_Wardrobeguard_WatchNearestPointState_destroy(ScriptState *pSS) {
     case 1:
         self = pSS->m_rThis;
         SF.SendCommand(self, MSG_actionhide, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -1435,7 +1435,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 3, &M03_M03_Wardrobeguard_FindNearestWatchPoint_fc);
         return SC_CONTINUE;
     case 3:
-        frame->nearestPoint = (s32)((volatile M03_M03_Wardrobeguard_FindNearestWatchPoint_Frame *)pFrame->m_pNextVariables)->nearestPoint;
+        frame->nearestPoint = ((volatile M03_M03_Wardrobeguard_FindNearestWatchPoint_Frame *)pFrame->m_pNextVariables)->nearestPoint;
         if (vframe->nearestPoint != pScriptVariables->watchTarget) {
             pScriptVariables->isWatching = 1;
             ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M03_M03_Wardrobeguard_UpdateWatchTargetState;
@@ -1445,7 +1445,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1575,7 +1575,7 @@ resume:
         if (vars->abortFlag != 0) {
             goto finish_watch;
         }
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
     case 9:
@@ -1599,7 +1599,7 @@ finish_watch:
     case 13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

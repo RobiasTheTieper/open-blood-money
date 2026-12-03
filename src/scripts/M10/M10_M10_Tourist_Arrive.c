@@ -591,7 +591,7 @@ f32 M10_M10_Tourist_Arrive_PassengerArrivedState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m10_passengerarrived, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -617,7 +617,7 @@ resume:
     case 1:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -703,7 +703,7 @@ resume:
             (((const volatile ArrivalFrame *)pFrame->m_pNextVariables)->resultFlags & DialogueSucceeded);
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -779,7 +779,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -815,9 +815,9 @@ f32 M10_M10_Tourist_Arrive_RandomIntInRange(ScriptState *pSS) {
         minSec2 = vframe->minSec;
         frame->randomValue = (s32)((f32)minSec2 + (ScriptImports.Engine__Random() * (f32)((vframe->maxSec - vframe->minSec) + 1)));
         if (vframe->randomValue > vframe->maxSec) {
-            frame->randomValue = (s32)vframe->maxSec;
+            frame->randomValue = vframe->maxSec;
         }
-        frame->result = (s32)vframe->randomValue;
+        frame->result = vframe->randomValue;
     }
     return __ob_rt_return(pSS);
 }
@@ -1011,7 +1011,7 @@ void M10_M10_Tourist_Arrive_RideInCarState_on_m10_teleportintocar(ScriptState *p
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pStateVariables->car = (s32)payload->car;
+    pStateVariables->car = payload->car;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M10_M10_Tourist_Arrive_TeleportIntoCarState;
     __ob_rt_call_state(pSS, stateFrame, 3, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -1067,7 +1067,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1097,7 +1097,7 @@ f32 M10_M10_Tourist_Arrive_TeleportIntoCarState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (volatile Alllevels_Human_EnterCarSeat_Frame *)pFrame->m_pNextVariables;
-        next->vehicle = (s32)pStateVariables->vehicle;
+        next->vehicle = pStateVariables->vehicle;
         next->seatIndex = 3;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_EnterCarSeat_fc);
         return SC_CONTINUE;
@@ -1148,7 +1148,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

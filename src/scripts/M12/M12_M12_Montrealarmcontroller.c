@@ -134,21 +134,21 @@ resume:
             alarm.culprit = variables->culprit;
             alarm.suspect = pFrame->suspect;
             SF.SendScriptCommand(variables->alarmReceiver, MSG_m12_montrealarm, &alarm, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         case 2:
             alarm.culprit = variables->culprit;
             alarm.suspect = pFrame->suspect;
             SF.SendCommand(variables->firstGuard, MSG_m12_montrealarm, &alarm, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         case 3:
             alarm.culprit = variables->culprit;
             alarm.suspect = pFrame->suspect;
             SF.SendCommand(variables->secondGuard, MSG_m12_montrealarm, &alarm, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -160,7 +160,7 @@ resume:
     case 5:
     default:
         pFrame->header.m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -207,7 +207,7 @@ resume:
         pScriptVariables->alarmReady = 1;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -248,7 +248,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

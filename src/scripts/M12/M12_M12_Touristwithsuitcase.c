@@ -903,7 +903,7 @@ f32 M12_M12_Touristwithsuitcase_root_enter(ScriptState *pSS) {
         next = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
         pScriptVariables->idleState = &M12_M12_Touristwithsuitcase_IdleState;
         next->actor = (u32)pSS->m_rThis;
-        next->item = (s32)pScriptVariables->suitcase;
+        next->item = pScriptVariables->suitcase;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
     case 3:
@@ -948,7 +948,7 @@ f32 M12_M12_Touristwithsuitcase_HandleWeaponPickup(ScriptState *pSS) {
         }
         {
             volatile Alllevels_Human_HandleWeaponPickup_Frame *args = (volatile Alllevels_Human_HandleWeaponPickup_Frame *)pFrame->m_pNextVariables;
-            args->weapon = (s32)vframe->weapon;
+            args->weapon = vframe->weapon;
             args->flag = *(volatile u8 *)&frame->frameFlags;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_HandleWeaponPickup_fc);
@@ -1160,7 +1160,7 @@ resume:
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
             return SC_CONTINUE;
         case 3:
-            if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) == 0) {
+            if (!ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
                 frame->speechRoll = ScriptImports.Engine__Random();
                 if (vframe->speechRoll < 0.66f) {
                     if (vframe->speechRoll < 0.33f) {
@@ -1182,15 +1182,15 @@ resume:
     case 5:
 follow_loop:
         if (ScriptImports.Item__Getowner(vars->suitcaseRef) == Alllevels_Perceptionconverter_savedHitman) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
             if (vframe->alertDeadline < ScriptImports.Engine__Gettime()) {
                 volatile struct ReportArgs *rep = (volatile struct ReportArgs *)pFrame->m_pNextVariables;
-                rep->info = 15U;
+                rep->info = 15;
                 pSS->m_Flags |= SC_KEEP_RUNNING;
-                rep->interest = 4U;
+                rep->interest = 4;
                 vars->returnState = &Alllevels_Basefunc_FollowPathState;
                 rep->target = Alllevels_Perceptionconverter_savedHitman;
                 rep->dist = 0.0f;
@@ -1250,7 +1250,7 @@ follow_loop:
     case 14:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1492,7 +1492,7 @@ f32 M12_M12_Touristwithsuitcase_PutDownSuitcase(ScriptState *pSS) {
         pAnimation->clip = pScriptVariables->putDownClip;
         pAnimation->mode = LoopAnimation;
         pAnimation->from = 0.0f;
-        pAnimation->to = (f32)pLivePutDown->putDownFrame;
+        pAnimation->to = pLivePutDown->putDownFrame;
         pAnimation->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1510,13 +1510,13 @@ f32 M12_M12_Touristwithsuitcase_PutDownSuitcase(ScriptState *pSS) {
         pAnimation = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         pAnimation->clip = pScriptVariables->putDownClip;
         pAnimation->mode = LoopAnimation;
-        pAnimation->from = (f32)pLivePutDown->putDownFrame;
+        pAnimation->from = pLivePutDown->putDownFrame;
         pAnimation->to = -1.0f;
         pAnimation->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, CleanupIndex) != 0) {
+        if (__ob_rt_check_timeout(pSS, CleanupIndex)) {
             return 0.0f;
         }
     case CleanupIndex:
@@ -1663,7 +1663,7 @@ f32 M12_M12_Touristwithsuitcase_PickUpSuitcase(ScriptState *pSS) {
         pAnimation->clip = pScriptVariables->pickUpLeft100;
         pAnimation->mode = LoopAnimation;
         pAnimation->from = 0.0f;
-        pAnimation->to = (f32)pLivePickUp->pickUpFrame;
+        pAnimation->to = pLivePickUp->pickUpFrame;
         pAnimation->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1679,7 +1679,7 @@ f32 M12_M12_Touristwithsuitcase_PickUpSuitcase(ScriptState *pSS) {
         request.suitcase = pScriptVariables->suitcase;
         request.carrier = pSS->m_rThis;
         SF.SendScriptCommand(pScriptVariables->xrayReceiver, MSG_m12_doxray, &request, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -1692,13 +1692,13 @@ f32 M12_M12_Touristwithsuitcase_PickUpSuitcase(ScriptState *pSS) {
         pAnimation = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         pAnimation->clip = pScriptVariables->pickUpLeft100;
         pAnimation->mode = LoopAnimation;
-        pAnimation->from = (f32)pLivePickUp->pickUpFrame;
+        pAnimation->from = pLivePickUp->pickUpFrame;
         pAnimation->to = 38.0f;
         pAnimation->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 5:
-        if (__ob_rt_check_timeout(pSS, CleanupIndex) != 0) {
+        if (__ob_rt_check_timeout(pSS, CleanupIndex)) {
             return 0.0f;
         }
     case CleanupIndex:
@@ -1824,7 +1824,7 @@ resume:
             case 5: {
                 struct MoveObjArgs *prev = (struct MoveObjArgs *)pFrame->m_pNextVariables;
                 vframe->approachResult = prev->result;
-                ((volatile struct LookAtArgs *)prev)->target = 0U;
+                ((volatile struct LookAtArgs *)prev)->target = 0;
                 __ob_rt_call(pSS, pFrame, 6, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
                 return SC_CONTINUE;
             }
@@ -1844,7 +1844,7 @@ resume:
     default:
 do_restart:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1916,7 +1916,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state4NextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -1924,13 +1924,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M12_M12_Touristwithsuitcase_FollowTourState;
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1979,7 +1979,7 @@ f32 M12_M12_Touristwithsuitcase_CollectSuitcaseFromXrayState_run(ScriptState *pS
     frame = (M12_M12_Touristwithsuitcase_CollectSuitcaseFromXrayState_run_Frame *)pFrame;
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(M12_M12_Touristwithsuitcase_CollectSuitcaseFromXrayState_run_Children));
@@ -1995,7 +1995,7 @@ resume:
         next2 = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next2->target = SC_ARGUMENT_WORD(pScriptVariables->xrayWaitPoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next2->followUp = 0;
-        *(volatile u8 *)&next2->user = (s8)(*(volatile u8 *)&next2->user | 1);
+        *(volatile u8 *)&next2->user = *(volatile u8 *)&next2->user | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -2003,7 +2003,7 @@ resume:
         if (ScriptImports.Item__Getowner(((u32)pScriptVariables->suitcase)) == 0 && ScriptImports.Scene__Getdistancebetweenobjects(((u32)pScriptVariables->xrayWaitPoint), ((u32)pScriptVariables->suitcase)) < 150.0f) {
             next3 = pFrame->m_pNextVariables;
             *(volatile uptr *)&((Alllevels_Human_TurnToFaceObject_Frame *)next3)->target = (uptr)pScriptVariables->suitcase;
-            ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next3)->quickTurnByte = (u8)(((volatile Alllevels_Human_TurnToFaceObject_Frame *)next3)->quickTurnByte & 0xFE);
+            ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next3)->quickTurnByte = ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next3)->quickTurnByte & 0xFE;
             *(volatile f32 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);
             return SC_CONTINUE;
@@ -2012,7 +2012,7 @@ notify_checkpoint:
         self = pSS->m_rThis;
         messageData = self;
         SF.SendScriptCommand(((u32)pScriptVariables->checkpoint), MSG_m12_imin, &messageData, self);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -2021,7 +2021,7 @@ notify_checkpoint:
         return SC_CONTINUE;
     case 3:
         next = (Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables;
-        *(u8 *)&frame->frameFlags = (u8)((*(volatile u8 *)&frame->frameFlags & 0xFE) | ((u8) * (u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)next)->frameFlags & 1));
+        *(u8 *)&frame->frameFlags = (*(volatile u8 *)&frame->frameFlags & 0xFE) | ((u8) * (u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)next)->frameFlags & 1);
         next->item = (u32)pScriptVariables->suitcase;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PickUpItemWithLeftHand_fc);
         return SC_CONTINUE;
@@ -2032,7 +2032,7 @@ notify_checkpoint:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2075,7 +2075,7 @@ resume:
         pScriptVariables->idleState = &M12_M12_Touristwithsuitcase_GoToGuardQuarterState;
         ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->target = (s32)pScriptVariables->suitcase2;
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user | 1);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -2091,7 +2091,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2167,7 +2167,7 @@ resume:
         }
         arrival = pSS->m_rThis;
         SF.SendScriptCommand(variables->checkpoint, MSG_m12_imin, &arrival, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -2193,7 +2193,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2327,8 +2327,8 @@ use_loop:
             return __ob_rt_alien_call(pSS, vframe->useableSS, pFrame, 5, fc);
         case 5:
         case 6:
-            vframe->useLoops = (s8)(vframe->useLoops + 1);
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            vframe->useLoops = vframe->useLoops + 1;
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
             goto use_loop;
@@ -2340,7 +2340,7 @@ use_loop:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2420,7 +2420,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2485,7 +2485,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2580,7 +2580,7 @@ resume:
     case 2: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state12NextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 0;
     }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -2589,13 +2589,13 @@ resume:
         next2 = pFrame->m_pNextVariables;
         frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
         ((Alllevels_Human_TurnToFaceObject_TargetWord *)next2)->target = (SC_POINTER_TYPED_WORD(const STATECONTROLLER *))pScriptVariables->state12Target;
-        ((Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte = (u8)(((Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte & 0xFE);
+        ((Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte = ((Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte & 0xFE;
         ((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 4:
         next = (Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
-        frame->turnResult = (u8)((vframe->turnResult & 0xFE) | (next->frameFlags & 1));
+        frame->turnResult = (vframe->turnResult & 0xFE) | (next->frameFlags & 1);
         ((M12_LookAtTarget_Frame *)next)->refObject = ((uptr)pScriptVariables->state12Target);
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
@@ -2607,7 +2607,7 @@ resume:
     default:
         pFrame->m_lFunctionIndex = 1;
         roll = 0.0f;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2749,7 +2749,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2825,14 +2825,14 @@ resume:
         {
             volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
             args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state3Target;
-            args->followUp = (const FUNCTIONCONTROLLER *)0;
+            args->followUp = NULL;
             args->runFollowUp = 1;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         *(volatile ScriptArgumentWord *)&frame->moveResult = *(ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
-        ((volatile M12_M12_Touristwithsuitcase_PutDownSuitcase_Frame *)pFrame->m_pNextVariables)->item = (s32)pScriptVariables->suitcase;
+        ((volatile M12_M12_Touristwithsuitcase_PutDownSuitcase_Frame *)pFrame->m_pNextVariables)->item = pScriptVariables->suitcase;
         __ob_rt_call(pSS, pFrame, 3, &M12_M12_Touristwithsuitcase_PutDownSuitcase_fc);
         return SC_CONTINUE;
     case 3:
@@ -2842,7 +2842,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2892,7 +2892,7 @@ f32 M12_M12_Touristwithsuitcase_AskToEnterCheckpointState_run(ScriptState *pSS) 
     frame = (M12_M12_Touristwithsuitcase_AskToEnterCheckpointState_run_Frame *)pFrame;
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(Alllevels_Basefunc_WalkToWaypoint_Frame));
@@ -2906,18 +2906,18 @@ resume:
     case 1:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         pScriptVariables->idleState = &M12_M12_Touristwithsuitcase_AskToEnterCheckpointState;
-        ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->target = (s32)pScriptVariables->target3;
+        ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->target = pScriptVariables->target3;
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user & 0xFE);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->walkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
     case 3:
     case 4:
     case 7:
 check_timeout:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -2927,14 +2927,14 @@ check_timeout:
         self = pSS->m_rThis;
         messageData = self;
         SF.SendScriptCommand(pScriptVariables->checkpoint, MSG_m12_iwanttoenter, &messageData, self);
-        if (__ob_rt_check_timeout(pSS, 7) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 7)) {
             goto check_timeout;
         }
         return 0.0f;
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2979,7 +2979,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3048,7 +3048,7 @@ resume:
         }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3165,7 +3165,7 @@ resume:
     case 6:
         if (!(variables->touristFlags & XrayOk) &&
             !(xrayWaitSeconds <= ScriptImports.Engine__Gettime() - frame->waitStart)) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -3180,7 +3180,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

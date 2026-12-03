@@ -587,7 +587,7 @@ f32 M11_M11_Baseguest_PlayStrikingOutDialogue(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(M11_M11_Baseguest_PlayStrikingOutDialogue_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             volatile AmbientArguments *ambient = (volatile AmbientArguments *)pFrame->m_pNextVariables;
             ambient->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
             ambient->mode = AmbientPlaybackMode;
@@ -723,7 +723,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -747,7 +747,7 @@ void M11_M11_Baseguest_on_evm11_guystrikingout(ScriptState *pSS, ZMSG msg, void 
     }
     if ((pScriptVariables->gender == 1) && !(pScriptVariables->guestFlags & 2) && (pScriptVariables->perception.level == eInterestlevel_Neutral)) {
         callFrame->strikingOutGuy = (u8)payload->strikingOutGuy;
-        callFrame->target = (s32)payload->target;
+        callFrame->target = payload->target;
         __ob_rt_call_any(pSS, &callFrame->header, 7, &M11_M11_Baseguest_ReactToStrikingOutGuy_fc);
     }
     SF.Free(callFrame);
@@ -912,8 +912,8 @@ f32 M11_M11_Baseguest_WonderAboutArranger(ScriptState *pSS) {
     case 4:
     case 7:
     case 8:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) != 0) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -943,7 +943,7 @@ f32 M11_M11_Baseguest_WonderAboutArranger(ScriptState *pSS) {
         __ob_rt_call_state(pSS, pFrame, 0xB, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 11:
-        if (__ob_rt_check_timeout(pSS, 0xC) != 0) {
+        if (__ob_rt_check_timeout(pSS, 0xC)) {
             return 0.0f;
         }
     case 12:
@@ -1191,7 +1191,7 @@ f32 M11_M11_Baseguest_WatchPerformanceState_enter(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        ((Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)pFrame->m_pNextVariables)->target = (s32)pScriptVariables->target3;
+        ((Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)pFrame->m_pNextVariables)->target = pScriptVariables->target3;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 2:
@@ -1280,7 +1280,7 @@ void M11_M11_Baseguest_WatchPerformanceState_on_evm11_startclap(ScriptState *pSS
         ScriptImports.Item__Getlhanditem(pSS->m_rThis) == 0) {
         volatile struct PlayUpperAnimArgs *args = (volatile struct PlayUpperAnimArgs *)child;
         args->clip = vars->danceClip;
-        args->mirrorFlag = (u8)(args->mirrorFlag & 0xFE);
+        args->mirrorFlag = args->mirrorFlag & 0xFE;
         __ob_rt_call(pSS, child, 5, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
     }
     SF.Free(child);
@@ -1358,7 +1358,7 @@ resume:
     default:
         pFrame->m_lFunctionIndex = 1;
         timeoutSeconds = 0.0f;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1462,7 +1462,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->stateAfterSee;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -1470,13 +1470,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M11_M11_Baseguest_WatchPerformanceState;
-        frame->callResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1507,7 +1507,7 @@ f32 M11_M11_Baseguest_ReactToStrikingOutGuy(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         ((M11_M11_Baseguest_FaceTargetAndPlayStrikingOutDialogue_Frame *)pFrame->m_pNextVariables)->strikingOutGuy = (u8)vframe->strikingOutGuy;
-        ((M11_M11_Baseguest_FaceTargetAndPlayStrikingOutDialogue_Frame *)pFrame->m_pNextVariables)->target = (s32)vframe->target;
+        ((M11_M11_Baseguest_FaceTargetAndPlayStrikingOutDialogue_Frame *)pFrame->m_pNextVariables)->target = vframe->target;
         __ob_rt_call(pSS, pFrame, 2, &M11_M11_Baseguest_FaceTargetAndPlayStrikingOutDialogue_fc);
         return SC_CONTINUE;
     case 2:
@@ -1546,30 +1546,30 @@ f32 M11_M11_Baseguest_FaceTargetAndPlayStrikingOutDialogue(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(M11_M11_Baseguest_FaceTargetAndPlayStrikingOutDialogue_Children);
         pFrame->m_lExitFunctionIndex = 6;
     case 1:
-        ((volatile Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)pFrame->m_pNextVariables)->target = (s32)vframe->target;
+        ((volatile Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)pFrame->m_pNextVariables)->target = vframe->target;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 2:
         pSS->m_Flags &= ~SC_DEFER_ASYNC_CALLS;
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (s32)vframe->target;
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = vframe->target;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 0;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 3:
-        vframe->callResult = (u8)((vframe->callResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        vframe->callResult = (vframe->callResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile M11_M11_Baseguest_PlayStrikingOutDialogue_Frame *)pFrame->m_pNextVariables)->strikingOutGuy = (u8)vframe->strikingOutGuy;
         __ob_rt_call(pSS, pFrame, 4, &M11_M11_Baseguest_PlayStrikingOutDialogue_fc);
         return SC_CONTINUE;
     case 4:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             ((volatile Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
             __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_PlayStandAnimationByTension_fc);
             return SC_CONTINUE;
         }
         break;
     case 5:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:

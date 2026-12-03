@@ -769,7 +769,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -968,7 +968,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1158,7 +1158,7 @@ resume:
         frame->flags.b1 = ((const struct FaceGuestArgs *)pFrame->m_pNextVariables)->result.b0;
         if (frame->flags.b1) {
             SF.SendScriptCommand(vars->bar, MSG_evm11_agenttalktofemaleheaven, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -1169,7 +1169,7 @@ resume:
     case 11:
 check_deadline:
         if (!(state->deadline <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 8) != 0) {
+            if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
         case 8:
@@ -1193,7 +1193,7 @@ check_deadline:
     case 13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1303,7 +1303,7 @@ resume:
             if (vars->nextTalkTime <= ScriptImports.Engine__Gettime()) {
                 break;
             }
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -1364,7 +1364,7 @@ resume:
     }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1440,7 +1440,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1496,7 +1496,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->barSpot;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -1504,13 +1504,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M11_M11_Bargirl_WalkToWaitBarState;
-        frame->callResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

@@ -95,7 +95,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -124,7 +124,7 @@ void M01_M01_Cellartourcontroller_on_m01_touristready(ScriptState *pSS, ZMSG msg
     M01_M01_Cellartourcontroller_Variables *pScriptVariables;
 
     pScriptVariables = pSS->m_pScriptVariables;
-    pScriptVariables->touristCount = (s32)(pScriptVariables->touristCount + 1);
+    pScriptVariables->touristCount = pScriptVariables->touristCount + 1;
 }
 
 void M01_M01_Cellartourcontroller_ProcessMessage(ScriptState *pSS, ZMSG msg, void *pData) {

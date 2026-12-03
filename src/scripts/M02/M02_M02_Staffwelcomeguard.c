@@ -615,8 +615,8 @@ f32 M02_M02_Staffwelcomeguard_CheckCanWelcomeHitman(ScriptState *pSS) {
             pFrame->m_pNextVariables = NULL;
             return __ob_rt_return(pSS);
         }
-        if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) != 0) {
-            ((Alllevels_Human_MakeActorVisible_Frame *)pFrame->m_pNextVariables)->actor = (s32)Alllevels_Perceptionconverter_savedHitman;
+        if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis)) {
+            ((Alllevels_Human_MakeActorVisible_Frame *)pFrame->m_pNextVariables)->actor = Alllevels_Perceptionconverter_savedHitman;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_MakeActorVisible_fc);
             return SC_CONTINUE;
         }
@@ -729,7 +729,7 @@ wait_at_post:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1064,7 +1064,7 @@ move_to_post:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

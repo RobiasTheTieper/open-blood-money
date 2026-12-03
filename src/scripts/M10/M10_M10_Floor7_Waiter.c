@@ -794,7 +794,7 @@ visit_alternate_waypoint:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -951,7 +951,7 @@ walk_route_position:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1071,7 +1071,7 @@ f32 M10_M10_Floor7_Waiter_root_enter(ScriptState *pSS) {
             pVariables->routeOrder[pEntry->routeIndex] = pEntry->routeIndex;
         case 4:
             ++pEntry->routeIndex;
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -1287,9 +1287,9 @@ f32 M10_M10_Floor7_Waiter_WalkToObject(ScriptState *pSS) {
         frame->positionSource = vframe->waypoint;
         ScriptImports.Zgeom__Getposdir(vframe->positionSource, (v3 *)&frame->targetPositionX, &frame->targetDirection);
         next = (M10_M10_Floor7_Waiter_WalkToPositionPlayingIdleGestures_Frame *)pFrame->m_pNextVariables;
-        *(s32 *)&next->targetPosition.x = (s32)vframe->targetPositionX;
-        *(s32 *)&next->targetPosition.y = (s32)vframe->targetPositionY;
-        *(s32 *)&next->targetPosition.z = (s32)vframe->targetPositionZ;
+        *(s32 *)&next->targetPosition.x = vframe->targetPositionX;
+        *(s32 *)&next->targetPosition.y = vframe->targetPositionY;
+        *(s32 *)&next->targetPosition.z = vframe->targetPositionZ;
         __ob_rt_call(pSS, pFrame, 2, &M10_M10_Floor7_Waiter_WalkToPositionPlayingIdleGestures_fc);
         return SC_CONTINUE;
     case 2:
@@ -1389,7 +1389,7 @@ resume:
     case 4:
     case 5:
     case 7:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -1399,7 +1399,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1427,9 +1427,9 @@ f32 M10_M10_Floor7_Waiter_RandomIntInRange(ScriptState *pSS) {
         minSec2 = vframe->minSec;
         frame->randomValue = (s32)((f32)minSec2 + (ScriptImports.Engine__Random() * (f32)((vframe->maxSec - vframe->minSec) + 1)));
         if (vframe->randomValue > vframe->maxSec) {
-            frame->randomValue = (s32)vframe->maxSec;
+            frame->randomValue = vframe->maxSec;
         }
-        frame->result = (s32)vframe->randomValue;
+        frame->result = vframe->randomValue;
     }
     return __ob_rt_return(pSS);
 }
@@ -1479,8 +1479,8 @@ f32 M10_M10_Floor7_Waiter_ShuffleIdleAnimationOrder(ScriptState *pSS) {
                 pScriptVariables->routeOrder[*(volatile s32 *)&frame->loopIndex + 1] = *(volatile s32 *)&frame->swappedValue;
             }
         case 3:
-            *(volatile s32 *)&frame->loopIndex = (s32)(*(volatile s32 *)&frame->loopIndex + 1);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            *(volatile s32 *)&frame->loopIndex = *(volatile s32 *)&frame->loopIndex + 1;
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -1580,14 +1580,14 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->followUpState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         *(volatile ScriptArgumentWord *)&frame->moveResult = *(ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
-        ((volatile Alllevels_Human_PlaceRightHandItem_Frame *)pFrame->m_pNextVariables)->waypoint = (s32)pScriptVariables->initialWaypoint;
+        ((volatile Alllevels_Human_PlaceRightHandItem_Frame *)pFrame->m_pNextVariables)->waypoint = pScriptVariables->initialWaypoint;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlaceRightHandItem_fc);
         return SC_CONTINUE;
     case 3:
@@ -1597,7 +1597,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

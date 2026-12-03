@@ -792,7 +792,7 @@ f32 Alllevels_Human_PickUpDrinkWithLeftHand(ScriptState *pSS) {
         if (ScriptImports.Item__Getowner(vframe->item) != 0) {
             goto copy_drink_pickup_result;
         }
-        if (ScriptImports.Item__Isitemhidden(vframe->item) != 0) {
+        if (ScriptImports.Item__Isitemhidden(vframe->item)) {
             goto copy_drink_pickup_result;
         }
         vframe->metakeyframenr = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, (s16)vframe->clip, eMeta_PICKUP);
@@ -805,13 +805,13 @@ f32 Alllevels_Human_PickUpDrinkWithLeftHand(ScriptState *pSS) {
             playback->clip = (u16)vframe->clip;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
 copy_drink_pickup_result:
-        *(volatile s8 *)&frame->frameFlags = (s8)(((u32)(*(volatile u8 *)&frame->extraFlags & 0xFF) >> 1) & 1);
+        *(volatile s8 *)&frame->frameFlags = ((u32)(*(volatile u8 *)&frame->extraFlags & 0xFF) >> 1) & 1;
         break;
     case 2:
         next3 = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
@@ -827,14 +827,14 @@ copy_drink_pickup_result:
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
             playback->clip = (u16)vframe->clip;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = -1.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -881,7 +881,7 @@ f32 M09_M09_Piershooter_root_enter(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 2, &M09_M09_Civilian_root_enter_fc);
         return SC_CONTINUE;
     case 2:
-        pScriptVariables->weaponItem = 0U;
+        pScriptVariables->weaponItem = 0;
         pScriptVariables->shootCrocsStarted = 0;
         pScriptVariables->holdsLeftHandItem = 0;
         __ob_rt_call(pSS, pFrame, 3, &M09_M09_Piershooter_PlayGestureAnimations_fc);
@@ -1521,7 +1521,7 @@ eat_food:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1676,7 +1676,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1937,7 +1937,7 @@ loop_next_14:
     default:
 loop_next:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2118,7 +2118,7 @@ move_to_weapon_spot:
         }
     case 5:
         frame->spotMoveResult = ((const struct MoveToSpotArgs *)pFrame->m_pNextVariables)->result;
-        frame->flags.b3 = (u8)(ScriptImports.Item__Getowner(vars->weaponItem) & 1U);
+        frame->flags.b3 = ScriptImports.Item__Getowner(vars->weaponItem) & 1U;
         frame->weaponDist = ScriptImports.Scene__Getdistancebetweenobjects(pSS->m_rThis, vars->weaponItem);
         if (!frame->flags.b3 && frame->weaponDist < 1000.0f) {
             if (125.0f < frame->weaponDist) {
@@ -2196,7 +2196,7 @@ finish_return:
     case 13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2714,7 +2714,7 @@ f32 M09_M09_Piershooter_FireWeaponIfInView(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Human_FireWeaponWithPrecision_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zgeom__Isinview(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zgeom__Isinview(pSS->m_rThis)) {
             ScriptImports.Zhm3Actor__Playfireweaponsound(pSS->m_rThis, vars->weaponItem);
             break;
         } else {

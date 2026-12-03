@@ -99,7 +99,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -215,8 +215,8 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     }
     case 1:
-        vframe->guardCount = (f32)ScriptImports.Zlist__Getcount(vars->guardsList);
-        vframe->waypointCount = (f32)ScriptImports.Zlist__Getcount(vars->waypointsList);
+        vframe->guardCount = ScriptImports.Zlist__Getcount(vars->guardsList);
+        vframe->waypointCount = ScriptImports.Zlist__Getcount(vars->waypointsList);
         if (vframe->guardCount == 0.0f || vframe->waypointCount == 0.0f) {
             ((volatile struct ChangeStateArgs *)pFrame->m_pNextVariables)->state = &M12_M12_Sweepcontroller_IdleState;
             __ob_rt_call_state(pSS, pFrame, 2, &__ob_rt_change_state);
@@ -234,7 +234,7 @@ sweep_loop:
             vframe->payload.count = (s8)(s32)(vframe->pointsPerGuard + 1.0f);
             vframe->payload.startIndex = (s8)(s32)((f32)vframe->guardIdx * vframe->pointsPerGuard);
             vframe->msgPayload = (void *)&vframe->payload;
-            vframe->msgId = 0xB2FU;
+            vframe->msgId = 0xB2F;
             vframe->guardSS = SF.FindScriptStateByRef(
                 ScriptImports.Zlist__Getref(vars->guardsList, vframe->guardIdx),
                 "m12.m12_guardbase");
@@ -243,13 +243,13 @@ sweep_loop:
                 return SC_TERMINATE;
             }
             SF.SendCommand(guardAlien->m_rThis, vframe->msgId, vframe->msgPayload, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
         case 5:
-            vframe->guardIdx = (s8)(vframe->guardIdx + 1);
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            vframe->guardIdx = vframe->guardIdx + 1;
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
             goto sweep_loop;
@@ -264,7 +264,7 @@ sweep_loop:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -317,7 +317,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

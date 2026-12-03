@@ -698,7 +698,7 @@ cut_vegetables:
     case 7:
     case 8:
         run->cutsCompleted += 1;
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
         goto cut_vegetables;
@@ -737,7 +737,7 @@ cut_vegetables:
     case 14:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

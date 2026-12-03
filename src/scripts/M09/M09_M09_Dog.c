@@ -299,7 +299,7 @@ void M09_M09_Dog_on_checkinsideenter(ScriptState *pSS, ZMSG msg, void *pData) {
     if ((payload->area != pScriptVariables->preferredArea) && ((u32)pScriptVariables->perception.level < eInterestlevel_Strange)) {
         *(s32 *)&callFrame->type = ePerceptionType_HitmanVisible;
         *(s32 *)&callFrame->level = eInterestlevel_Threatening;
-        *(volatile s32 *)&callFrame->obj = (s32)(*(s32 *)&Alllevels_Perceptionconverter_savedHitman);
+        *(volatile s32 *)&callFrame->obj = *(s32 *)&Alllevels_Perceptionconverter_savedHitman;
         *(volatile s32 *)&callFrame->info = ePerceptionInfo_NONE;
         __ob_rt_call(pSS, &callFrame->header, 2, &SendPerception_fc);
     }

@@ -1249,7 +1249,7 @@ turn_to_target_7:
     case 16:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1340,22 +1340,22 @@ resume:
         {
             volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
             args->target = (uptr)(const STATECONTROLLER *)Alllevels_Perceptionconverter_savedHitman;
-            args->followUp = (const FUNCTIONCONTROLLER *)0;
+            args->followUp = NULL;
             args->runFollowUp = 0;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         next2 = pFrame->m_pNextVariables;
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
         ((Alllevels_Human_TurnToFaceObject_TargetWord *)next2)->target = (SC_POINTER_TYPED_WORD(const STATECONTROLLER *))Alllevels_Perceptionconverter_savedHitman;
-        ((Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte = (u8)(((Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte & 0xFE);
+        ((Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte = ((Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte & 0xFE;
         ((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 3:
         next = (Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
-        frame->turnFlags = (u8)((vframe->turnFlags & 0xFE) | ((u8)next->frameFlags & 1));
+        frame->turnFlags = (vframe->turnFlags & 0xFE) | ((u8)next->frameFlags & 1);
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next;
             vargs->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
@@ -1371,7 +1371,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1566,7 +1566,7 @@ loop_continue_3:
 loop_continue_7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1716,7 +1716,7 @@ countCall:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1837,9 +1837,9 @@ resume_following_path:
         return SC_CONTINUE;
     case 2:
         next = pFrame->m_pNextVariables;
-        frame->followResult = (s32)((Alllevels_Basefunc_FollowObjectWalking_Frame *)next)->result;
+        frame->followResult = ((Alllevels_Basefunc_FollowObjectWalking_Frame *)next)->result;
         ((Alllevels_Human_TurnToFaceObject_TargetWord *)next)->target = (SC_POINTER_TYPED_WORD(const STATECONTROLLER *))Alllevels_Perceptionconverter_savedHitman;
-        ((Alllevels_Human_TurnToFaceObject_Frame *)next)->quickTurnByte = (u8)(((Alllevels_Human_TurnToFaceObject_Frame *)next)->quickTurnByte & 0xFE);
+        ((Alllevels_Human_TurnToFaceObject_Frame *)next)->quickTurnByte = ((Alllevels_Human_TurnToFaceObject_Frame *)next)->quickTurnByte & 0xFE;
         ((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
@@ -1850,14 +1850,14 @@ resume_following_path:
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PlaySpeechLine_fc);
         return SC_CONTINUE;
     case 4:
-        frame->speechResult = (s32)((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
+        frame->speechResult = ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
         pScriptVariables->lastCallTime = ScriptImports.Engine__Gettime();
-        pScriptVariables->callCount = (s32)(pScriptVariables->callCount + 1);
+        pScriptVariables->callCount = pScriptVariables->callCount + 1;
         goto resume_following_path;
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2000,7 +2000,7 @@ resume:
     }
     case 2:
         ((FlagBits8 *)&frame->turnResults)->b0 = ((FlagBits8 *)&((struct StateChangeArgs *)pFrame->m_pNextVariables)->result)->b0;
-        if (ScriptImports.Silevelcontrol__Isdooropen(vars->safeDoor) != 0) {
+        if (ScriptImports.Silevelcontrol__Isdooropen(vars->safeDoor)) {
             if (110.0f < ScriptImports.Scene__Getdistancebetweenobjects(vars->safeDoor, vars->safeItem) || ScriptImports.Item__Getowner(vars->safeItem) != 0) {
                 ((struct ChangeStateArgs *)pFrame->m_pNextVariables)->state = &M08_Boatboss_RunAndCloseDoorState;
                 __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
@@ -2023,7 +2023,7 @@ resume:
             *(ScriptArgumentWord *)&frame->moveResult =
                 *(const volatile ScriptArgumentWord *)&((const struct MoveArgs *)pFrame->m_pNextVariables)->result;
             SF.SendCommand(vars->safeDoor, MSG_doorclose, &messageData, self);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -2063,7 +2063,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2132,7 +2132,7 @@ resume:
     case 1:
         if (pScriptVariables->bossFlags & 0x100) {
             SF.SendCommand(pScriptVariables->hallWaiter, MSG_m08_staythereillspankyou, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         }
@@ -2152,7 +2152,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2377,7 +2377,7 @@ resume:
     case 14: {
         REF messageData = pSS->m_rThis;
         SF.SendCommand(vars->safeDoor, MSG_doorclose, &messageData, messageData);
-        if (__ob_rt_check_timeout(pSS, 15) != 0) {
+        if (__ob_rt_check_timeout(pSS, 15)) {
             return 0.0f;
         }
     }
@@ -2389,7 +2389,7 @@ resume:
     case 16:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2489,7 +2489,7 @@ void M08_Boatboss_on_itemwatch(ScriptState *pSS, ZMSG msg, void *pData) {
     } else if (event->item == vars->safeItem && ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) != 0) {
         volatile struct AlertArgs *alert = (volatile struct AlertArgs *)frame;
         alert->extra = 2;
-        alert->level = 4U;
+        alert->level = 4;
         alert->target = Alllevels_Perceptionconverter_savedHitman;
         alert->info = 0;
         __ob_rt_call(pSS, frame, 5, &SendPerception_fc);
@@ -2564,7 +2564,7 @@ void M08_Boatboss_on_objectvisible(ScriptState *pSS, ZMSG msg, void *pData) {
         if (ScriptImports.Item__Getowner(vars->safeItem) != 0 && ScriptImports.Item__Getlhanditem(Alllevels_Perceptionconverter_savedHitman) == vars->safeItem) {
             volatile struct AlertArgs *alert = (volatile struct AlertArgs *)frame;
             alert->extra = 2;
-            alert->level = 4U;
+            alert->level = 4;
             alert->target = Alllevels_Perceptionconverter_savedHitman;
             alert->info = 0;
             __ob_rt_call(pSS, frame, 6, &SendPerception_fc);
@@ -3045,7 +3045,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         next = pFrame->m_pNextVariables;
-        vframe->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        vframe->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         if ((pScriptVariables->bossFlags & 0x80) && !(pScriptVariables->flags & 0x8000)) {
             {
                 volatile Alllevels_Basefunc_StartEventCamera_Frame *vargs = (volatile Alllevels_Basefunc_StartEventCamera_Frame *)next;
@@ -3053,7 +3053,7 @@ resume:
                 vargs->type = eEventCameraType_FrontView;
                 vargs->priority = 1;
                 vargs->duration = 8.0f;
-                vargs->lookAt = 0U;
+                vargs->lookAt = 0;
             }
             __ob_rt_call_any(pSS, pFrame, 3, &Alllevels_Basefunc_StartEventCamera_fc);
             return SC_CONTINUE;
@@ -3070,12 +3070,12 @@ resume:
         ScriptImports.Zgeom__Getposdir(vframe->target3, (v3 *)&frame->positionX, (v3 *)&frame->directionX);
         vframe->hallWaiterScript = SF.FindScriptStateByRef(pScriptVariables->hallWaiter, "m08.bosshallwaiter");
         ((volatile M08_PlayInterpolatedAnimation_Frame *)pFrame->m_pNextVariables)->clip = (u16)pScriptVariables->spankWaiterAnim;
-        *(volatile s32 *)&((M08_PlayInterpolatedAnimation_Frame *)pFrame->m_pNextVariables)->position.x = (s32)vframe->positionX;
-        *(volatile s32 *)&((M08_PlayInterpolatedAnimation_Frame *)pFrame->m_pNextVariables)->position.y = (s32)vframe->positionY;
-        *(volatile s32 *)&((M08_PlayInterpolatedAnimation_Frame *)pFrame->m_pNextVariables)->position.z = (s32)vframe->positionZ;
-        *(volatile s32 *)&((M08_PlayInterpolatedAnimation_Frame *)pFrame->m_pNextVariables)->direction.x = (s32)vframe->directionX;
-        *(volatile s32 *)&((M08_PlayInterpolatedAnimation_Frame *)pFrame->m_pNextVariables)->direction.y = (s32)vframe->directionY;
-        *(volatile s32 *)&((M08_PlayInterpolatedAnimation_Frame *)pFrame->m_pNextVariables)->direction.z = (s32)vframe->directionZ;
+        *(volatile s32 *)&((M08_PlayInterpolatedAnimation_Frame *)pFrame->m_pNextVariables)->position.x = vframe->positionX;
+        *(volatile s32 *)&((M08_PlayInterpolatedAnimation_Frame *)pFrame->m_pNextVariables)->position.y = vframe->positionY;
+        *(volatile s32 *)&((M08_PlayInterpolatedAnimation_Frame *)pFrame->m_pNextVariables)->position.z = vframe->positionZ;
+        *(volatile s32 *)&((M08_PlayInterpolatedAnimation_Frame *)pFrame->m_pNextVariables)->direction.x = vframe->directionX;
+        *(volatile s32 *)&((M08_PlayInterpolatedAnimation_Frame *)pFrame->m_pNextVariables)->direction.y = vframe->directionY;
+        *(volatile s32 *)&((M08_PlayInterpolatedAnimation_Frame *)pFrame->m_pNextVariables)->direction.z = vframe->directionZ;
         {
             volatile M08_PlayInterpolatedAnimation_Frame *args = (volatile M08_PlayInterpolatedAnimation_Frame *)pFrame->m_pNextVariables;
             args->land = -1.0f;
@@ -3089,7 +3089,7 @@ resume:
     case 5:
         return __ob_rt_alien_call(pSS, vframe->hallWaiterScript, pFrame, 6U, &M08_Bosshallwaiter_PlayGetSpankedAnimation_fc);
     case 6:
-        ((volatile Alllevels_Basefunc_WaitForIdleAnimation_Frame *)pFrame->m_pNextVariables)->followUp = (const FUNCTIONCONTROLLER *)0;
+        ((volatile Alllevels_Basefunc_WaitForIdleAnimation_Frame *)pFrame->m_pNextVariables)->followUp = NULL;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_WaitForIdleAnimation_fc);
         return SC_CONTINUE;
     case 7:
@@ -3099,7 +3099,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3215,13 +3215,13 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendScriptCommand(pScriptVariables->vipWaiter, MSG_m08_impissingcomeandsee, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2: {
         volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
         args->waypoint = (uptr)(const STATECONTROLLER *)pScriptVariables->state10NextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->faceWaypoint = 1;
     }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
@@ -3230,13 +3230,13 @@ resume:
         next = pFrame->m_pNextVariables;
         pScriptVariables->idleState = &Alllevels_Basefunc_FollowPathState;
         ((ScriptStateChangeArguments *)next)->target = &Alllevels_Basefunc_FollowPathState;
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3265,7 +3265,7 @@ f32 M08_Boatboss_SendWaiterSpankCanceled(ScriptState *pSS) {
     case 1:
         self = pSS->m_rThis;
         SF.SendCommand(self, MSG_m08_waiterspankcanceled, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;

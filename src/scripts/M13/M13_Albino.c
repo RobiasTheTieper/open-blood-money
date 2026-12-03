@@ -662,7 +662,7 @@ f32 M13_Albino_root_enter(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Guard_root_enter_fc);
         return SC_CONTINUE;
     case 2:
-        pScriptVariables->positionController = 0U;
+        pScriptVariables->positionController = 0;
         controllerName = "M13PosController";
         pScriptVariables->waypointListIndex = 0;
         if (ScriptImports.Scene__Objecthascontroller(pScriptVariables->leader, controllerName) != 0) {
@@ -771,10 +771,10 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &M13_Albino_FollowLeader_fc);
         return SC_CONTINUE;
     case 2:
-        frame->followResult = (s32)((volatile M13_Albino_FollowLeader_Frame *)pFrame->m_pNextVariables)->result;
+        frame->followResult = ((volatile M13_Albino_FollowLeader_Frame *)pFrame->m_pNextVariables)->result;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -822,7 +822,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         next3 = (Alllevels_Basefunc_FollowObjectRunning_Frame *)pFrame->m_pNextVariables;
-        *(volatile s32 *)&next3->target = (s32)pScriptVariables->panicTarget;
+        *(volatile s32 *)&next3->target = pScriptVariables->panicTarget;
         *(volatile f32 *)&next3->stopDistance = -300.0f;
         *(volatile SC_POINTER_SLOT(s32) *)&next3->followUp = 0;
         *(volatile f32 *)&next3->angleTol = 20.0f;
@@ -837,7 +837,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -920,7 +920,7 @@ f32 M13_Albino_FollowLeader(ScriptState *pSS) {
     case 4:
     case 9:
 poll_loop:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -1038,7 +1038,7 @@ resume:
         pathFollowerName = "PathFollower";
         if (ScriptImports.Scene__Objecthascontroller(pSS->m_rThis, pathFollowerName) != 0) {
             frame->pathFollower = ScriptImports.Zgeom__Getcontroller(pSS->m_rThis, pathFollowerName);
-            if (ScriptImports.Pathfollower__Ispathfollowervalid(vframe->pathFollower) != 0) {
+            if (ScriptImports.Pathfollower__Ispathfollowervalid(vframe->pathFollower)) {
                 pScriptVariables->idleState = &Alllevels_Basefunc_FollowPathState;
             }
             __ob_rt_call(pSS, pFrame, 2, SC_VIRTUAL_FUNCTION(pSS, VSlot_EnterIdle));
@@ -1056,7 +1056,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1069,7 +1069,7 @@ void M13_Albino_on_checkinsideenter(ScriptState *pSS, ZMSG msg, void *pData) {
 
     pScriptVariables = pSS->m_pScriptVariables;
     ScriptImports.Pathfollower__Setwaypointlist(pScriptVariables->controller, pScriptVariables->waypointListIndex);
-    pScriptVariables->waypointListIndex = (s32)(pScriptVariables->waypointListIndex + 1);
+    pScriptVariables->waypointListIndex = pScriptVariables->waypointListIndex + 1;
 }
 
 typedef union {
@@ -1259,7 +1259,7 @@ resume:
     case 3:
     case 5:
         if (!(*idleUntil <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -1274,7 +1274,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;

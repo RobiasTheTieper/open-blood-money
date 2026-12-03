@@ -889,7 +889,7 @@ find_partner:
             return SC_TERMINATE;
         }
         SF.SendScriptCommand(dancePartner->m_rThis, MSG_evm06imhereletsdance, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     case 8:
@@ -899,7 +899,7 @@ find_partner:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1136,7 +1136,7 @@ resume:
     case 10:
     case 12:
         if (!(vframe->endTime <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 11) != 0) {
+            if (__ob_rt_check_timeout(pSS, 11)) {
                 return 0.0f;
             }
         case 11:
@@ -1149,7 +1149,7 @@ resume:
             return SC_TERMINATE;
         }
         SF.SendScriptCommand(alien->m_rThis, MSG_evm06donedancingwithyou, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 14) != 0) {
+        if (__ob_rt_check_timeout(pSS, 14)) {
             return 0.0f;
         }
     }
@@ -1159,7 +1159,7 @@ resume:
     case 15:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1322,7 +1322,7 @@ f32 M06_M06_Socializingtourist_ChoosePrimarySpot(ScriptState *pSS) {
                         break;
                     }
                     vframe->pick = (s32)(ScriptImports.Engine__Random() * (f32)vframe->remaining);
-                    variables->primarySpot = (s8)(((const u8 *)M06_M06_Socializingtourist_savedSpotSelectionOrder)[vframe->pick] + variables->u290.g.primaryBase);
+                    variables->primarySpot = ((const u8 *)M06_M06_Socializingtourist_savedSpotSelectionOrder)[vframe->pick] + variables->u290.g.primaryBase;
                     if ((s8)M06_M06_Socializingtourist_savedPrimarySpotOwners[variables->primarySpot] == -1) {
                         break;
                     }
@@ -1507,7 +1507,7 @@ f32 M06_M06_Socializingtourist_ChooseAlternateSpot(ScriptState *pSS) {
                             break;
                         }
                         vframe->pick = (s32)(ScriptImports.Engine__Random() * (f32)vframe->remaining);
-                        variables->alternateSpot = (s8)(((const u8 *)M06_M06_Socializingtourist_savedSpotSelectionOrder)[vframe->pick] + variables->alternateBase);
+                        variables->alternateSpot = ((const u8 *)M06_M06_Socializingtourist_savedSpotSelectionOrder)[vframe->pick] + variables->alternateBase;
                         if ((s8)M06_M06_Socializingtourist_savedAlternateSpotOwners[variables->alternateSpot] == -1) {
                             break;
                         }
@@ -2127,7 +2127,7 @@ scan_loop:
                                     return SC_TERMINATE;
                                 }
                                 SF.SendScriptCommand(alien->m_rThis, MSG_evm06cometomefordancing, NULL, pSS->m_rThis);
-                                if (__ob_rt_check_timeout(pSS, 15) != 0) {
+                                if (__ob_rt_check_timeout(pSS, 15)) {
                                     return 0.0f;
                                 }
                             }
@@ -2143,7 +2143,7 @@ release_active:
                     }
                 case 16:
                     vframe->scanIdx = vframe->scanIdx + 1;
-                    if (__ob_rt_check_timeout(pSS, 17) != 0) {
+                    if (__ob_rt_check_timeout(pSS, 17)) {
                         return 0.0f;
                     }
                     goto scan_loop;
@@ -2172,7 +2172,7 @@ release_active:
         }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2245,7 +2245,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2401,7 +2401,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2581,7 +2581,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

@@ -623,7 +623,7 @@ resume:
     case 5:
     case 7:
         if (!(ScriptImports.Engine__Gettime() >= frame->arrivalTime + 30.0f)) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -638,7 +638,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -792,7 +792,7 @@ resume:
     case 5:
     case 7:
         if (!(ScriptImports.Engine__Gettime() >= frame->arrivalTime + 120.0f)) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -807,7 +807,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

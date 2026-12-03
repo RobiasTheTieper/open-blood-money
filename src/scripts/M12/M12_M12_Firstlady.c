@@ -738,7 +738,7 @@ f32 M12_M12_Firstlady_root_enter(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Civilian_root_enter_fc);
         return SC_CONTINUE;
     case 2:
-        pScriptVariables->justiceScript = 0U;
+        pScriptVariables->justiceScript = 0;
         pScriptVariables->flag290_4 = 0;
         pScriptVariables->flag290_3 = 0;
         pScriptVariables->flag290_6 = 0;
@@ -761,8 +761,8 @@ f32 M12_M12_Firstlady_root_enter(ScriptState *pSS) {
     case 4:
         next = (Alllevels_Poodle_GetOwner_Frame *)pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M12_M12_Firstlady_IdleState;
-        vframe->justiceOwner = (s32)next->owner;
-        vframe->savedOwner = (s32)vframe->justiceOwner;
+        vframe->justiceOwner = next->owner;
+        vframe->savedOwner = vframe->justiceOwner;
         __ob_rt_call_state(pSS, pFrame, 5, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 5:
@@ -925,7 +925,7 @@ resume:
     default:
 waitForTimeout:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1042,7 +1042,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1100,7 +1100,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1174,20 +1174,20 @@ resume:
             return 0.0f;
         }
     case 3:
-        ((Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0U;
+        ((Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
         return 0.0f;
     case 4:
-        ((Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0U;
+        ((Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
     case 5:
-        ((Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0U;
+        ((Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
     case 6:
-        ((Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0U;
+        ((Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
     case 7:
@@ -1197,7 +1197,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1341,7 +1341,7 @@ resume:
     case 4:
         vframe->moveResult = ((volatile struct ApproachArgs *)pFrame->m_pNextVariables)->result;
         SF.SendScriptCommand(vars->nsaGuyRef, MSG_m12_firstladyfoundmrx, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5: {
@@ -1366,7 +1366,7 @@ resume:
     case 9:
     case 11:
         if (!vars->ladyFlags.bits.b2) {
-            if (__ob_rt_check_timeout(pSS, 10) != 0) {
+            if (__ob_rt_check_timeout(pSS, 10)) {
                 return 0.0f;
             }
         case 10:
@@ -1399,7 +1399,7 @@ resume:
 restart_15:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1473,7 +1473,7 @@ resume:
         return __ob_rt_alien_call(pSS, pScriptVariables->justiceScript, pFrame, 2U, &M12_M12_Justice_IsSelfDead_fc);
     case 2:
         next = pFrame->m_pNextVariables;
-        vframe->justiceDead = (u8)((vframe->justiceDead & 0xFE) | (((M12_M12_Justice_IsSelfDead_Frame *)next)->result & 1));
+        vframe->justiceDead = (vframe->justiceDead & 0xFE) | (((M12_M12_Justice_IsSelfDead_Frame *)next)->result & 1);
         if (vframe->justiceDead & 1) {
             ((ScriptStateChangeArguments *)next)->target = &M12_M12_Firstlady_WalkRouteState;
             __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
@@ -1485,7 +1485,7 @@ resume:
         {
             volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
             args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state7NextState;
-            args->followUp = (const FUNCTIONCONTROLLER *)0;
+            args->followUp = NULL;
             args->runFollowUp = 1;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -1506,7 +1506,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1596,7 +1596,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1629,7 +1629,7 @@ resume:
     case 1: {
         {
             volatile Alllevels_Basefunc_FollowWaypointListOnce_Frame *args = (volatile Alllevels_Basefunc_FollowWaypointListOnce_Frame *)pFrame->m_pNextVariables;
-            args->waypoints = (s32)pScriptVariables->state8Argument;
+            args->waypoints = pScriptVariables->state8Argument;
             args->nextState = &M12_M12_Firstlady_WaitForNsaGuyState;
         }
     }
@@ -1638,7 +1638,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1784,7 +1784,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 3:
-        vframe->index = 0U;
+        vframe->index = 0;
     case 4:
     case 7:
 loop_check:
@@ -1808,8 +1808,8 @@ loop_check:
         return SC_CONTINUE;
     case 5:
     case 6:
-        vframe->index = (u8)(vframe->index + 1);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        vframe->index = vframe->index + 1;
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
         goto loop_check;
@@ -1833,7 +1833,7 @@ loop_check:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1906,7 +1906,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1959,7 +1959,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2054,7 +2054,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendScriptCommand(pScriptVariables->conversationPartner, MSG_m12_readyforkiss, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -2076,7 +2076,7 @@ resume:
         return SC_CONTINUE;
     case 6: {
         volatile Alllevels_Basefunc_FollowWaypointListOnce_Frame *args = (volatile Alllevels_Basefunc_FollowWaypointListOnce_Frame *)pFrame->m_pNextVariables;
-        args->waypoints = (s32)pScriptVariables->returnWaypoints;
+        args->waypoints = pScriptVariables->returnWaypoints;
         args->nextState = &M12_M12_Firstlady_IdleState;
     }
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_FollowWaypointListOnce_fc);
@@ -2085,7 +2085,7 @@ resume:
         pSS->m_Flags &= ~SC_KEEP_RUNNING;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2131,7 +2131,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2364,7 +2364,7 @@ f32 M12_M12_Firstlady_CallNsaGuyOnTelecom(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendScriptCommand(pScriptVariables->nsaGuyRef, MSG_m12_intercom, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -2379,7 +2379,7 @@ f32 M12_M12_Firstlady_CallNsaGuyOnTelecom(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PlaySpeechLine_fc);
         return SC_CONTINUE;
     case 4:
-        frame->speechResult = (s32)((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
+        frame->speechResult = ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;

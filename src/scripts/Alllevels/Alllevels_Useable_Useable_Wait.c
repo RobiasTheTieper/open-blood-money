@@ -116,7 +116,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -348,7 +348,7 @@ f32 Alllevels_Useable_Useable_Wait_UseObject(ScriptState *pSS) {
     case 9:
 wait_loop:
         if (!(frame->endTime <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -356,7 +356,7 @@ wait_loop:
             return __ob_rt_alien_call(pSS, frame->actor, pFrame, 6, &Alllevels_Human_PlayStandAnimationByTension_fc);
         }
     case 10:
-        if (__ob_rt_check_timeout(pSS, 11) != 0) {
+        if (__ob_rt_check_timeout(pSS, 11)) {
             return 0.0f;
         }
     case 11:

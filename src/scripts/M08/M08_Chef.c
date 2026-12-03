@@ -1016,22 +1016,22 @@ resume:
         animArgs->clip = (u16)vars->cookAnim;
         animArgs->mode = ANIMCON_StopMatching;
         animArgs->startFrame = 1.0f;
-        animArgs->endFrame = (f32)vframe->frame1;
+        animArgs->endFrame = vframe->frame1;
         animArgs->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     }
     case 3:
         SF.SendCommand(vars->ovenObject, MSG_activate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4: {
         volatile struct PlayAnimSegmentArgs *animArgs = (volatile struct PlayAnimSegmentArgs *)pFrame->m_pNextVariables;
         animArgs->clip = (u16)vars->cookAnim;
         animArgs->mode = ANIMCON_StopMatching;
-        animArgs->startFrame = (f32)vframe->frame1;
-        animArgs->endFrame = (f32)vframe->frame2;
+        animArgs->startFrame = vframe->frame1;
+        animArgs->endFrame = vframe->frame2;
         animArgs->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1056,8 +1056,8 @@ resume:
         animArgs = (volatile struct PlayAnimSegmentArgs *)pFrame->m_pNextVariables;
         animArgs->clip = (u16)vars->cookAnim;
         animArgs->mode = ANIMCON_StopMatching;
-        animArgs->startFrame = (f32)vframe->frame2;
-        animArgs->endFrame = (f32)vframe->frame3;
+        animArgs->startFrame = vframe->frame2;
+        animArgs->endFrame = vframe->frame3;
         animArgs->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1066,7 +1066,7 @@ resume:
         volatile struct PlayAnimSegmentArgs *animArgs = (volatile struct PlayAnimSegmentArgs *)pFrame->m_pNextVariables;
         animArgs->clip = (u16)vars->cookAnim;
         animArgs->mode = ANIMCON_StopMatching;
-        animArgs->startFrame = (f32)vframe->frame3;
+        animArgs->startFrame = vframe->frame3;
         animArgs->endFrame = -1.0f;
         animArgs->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 9, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -1084,7 +1084,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1104,7 +1104,7 @@ f32 M08_Chef_ChaseHitmanState_enter(ScriptState *pSS) {
     u32 inputSize;
 
     pFrame = __ob_rt_frame(pSS);
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume) {
     case 0:
         inputSize = SC_VIRTUAL_FUNCTION(pSS, VSlot_SetAlertLevel)->m_lInputSize;
@@ -1299,7 +1299,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 3:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(
                 pSS->m_rThis,
                 "/AllLevels/Oneliners/Generic/Civilians/Audios/Suspicious/All_G_C_A_Sus_01C");
@@ -1311,7 +1311,7 @@ chase_loop:
         if (ScriptImports.Item__Getowner(vars->burgerTray) != Alllevels_Perceptionconverter_savedHitman) {
             goto finish_chase;
         }
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -1330,8 +1330,8 @@ chase_loop:
             volatile struct ReportArgs *report = (volatile struct ReportArgs *)pFrame->m_pNextVariables;
             pSS->m_Flags |= SC_KEEP_RUNNING;
             vars->returnState = &M08_Chef_ShowBurgerTrayState;
-            report->reason = 15U;
-            report->priority = 4U;
+            report->reason = 15;
+            report->priority = 4;
             report->target = Alllevels_Perceptionconverter_savedHitman;
             report->duration = 0.0f;
             __ob_rt_call(pSS, pFrame, 8, &Alllevels_Perceptionconverter_StorePerception_fc);
@@ -1405,7 +1405,7 @@ finish_chase:
     case 16:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1540,7 +1540,7 @@ advance_station:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1812,7 +1812,7 @@ resume:
     case 13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1858,7 +1858,7 @@ f32 M08_Chef_DecideNextOrderState_enter(ScriptState *pSS) {
         return __ob_rt_alien_call(pSS, pScriptVariables->foodControllerSS, pFrame, 3, &M08_Chef_CountItems_fc);
     case 3:
         next = (M08_Chef_CountItems_Frame *)pFrame->m_pNextVariables;
-        vframe->count = (s32)next->count;
+        vframe->count = next->count;
         if (vframe->lastInterestSource != 0 || vframe->count == 0) {
             ((ScriptStateChangeArguments *)next)->target = &M08_Chef_IdleAtCounterState;
             __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
@@ -1896,7 +1896,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2073,14 +2073,14 @@ resume:
         s32 startFrameVal = 0xB0;
         vframe->moveResult = ((volatile struct MoveArgs *)pFrame->m_pNextVariables)->result;
         SF.SendCommand(vars->microDoor, MSG_framestart, &startFrameVal, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     }
     case 3: {
         s32 endFrameVal = 0xDC;
         SF.SendCommand(vars->microDoor, MSG_frameend, &endFrameVal, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     }
@@ -2122,8 +2122,8 @@ resume:
         align->dirWords[1] = wframe->dirWords[1];
         align->dirWords[2] = wframe->dirWords[2];
         align->blendTime = 5.0f;
-        align->flags = 0U;
-        align->startFrame = (f32)vframe->startFrame;
+        align->flags = 0;
+        align->startFrame = vframe->startFrame;
         align->speed = 1.0f;
         align->mode = ANIMCON_StopMatching;
         align->extra = 0;
@@ -2132,22 +2132,22 @@ resume:
     }
     case 7:
         SF.SendCommand(vars->microDoor, MSG_activate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     case 8: {
         volatile struct PlayAnimSegmentArgs *animArgs = (volatile struct PlayAnimSegmentArgs *)pFrame->m_pNextVariables;
         animArgs->clip = (u16)vars->microAnim;
         animArgs->mode = ANIMCON_StopMatching;
-        animArgs->startFrame = (f32)vframe->startFrame;
-        animArgs->endFrame = (f32)vframe->putDownFrame;
+        animArgs->startFrame = vframe->startFrame;
+        animArgs->endFrame = vframe->putDownFrame;
         animArgs->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 9, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     }
     case 9:
         SF.SendCommand(vars->microDoor, MSG_forcestopanim, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 10) != 0) {
+        if (__ob_rt_check_timeout(pSS, 10)) {
             return 0.0f;
         }
     case 10: {
@@ -2166,28 +2166,28 @@ resume:
         startFrameVal = 0xDC;
         pSS->m_Flags &= ~SC_KEEP_RUNNING;
         SF.SendCommand(vars->microDoor, MSG_framestart, &startFrameVal, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 12) != 0) {
+        if (__ob_rt_check_timeout(pSS, 12)) {
             return 0.0f;
         }
     }
     case 12: {
         s32 endFrameVal = 0x117;
         SF.SendCommand(vars->microDoor, MSG_frameend, &endFrameVal, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 13) != 0) {
+        if (__ob_rt_check_timeout(pSS, 13)) {
             return 0.0f;
         }
     }
     case 13:
         SF.SendCommand(vars->microDoor, MSG_activate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 14) != 0) {
+        if (__ob_rt_check_timeout(pSS, 14)) {
             return 0.0f;
         }
     case 14: {
         volatile struct PlayAnimSegmentArgs *animArgs = (volatile struct PlayAnimSegmentArgs *)pFrame->m_pNextVariables;
         animArgs->clip = (u16)vars->microAnim;
         animArgs->mode = ANIMCON_StopMatching;
-        animArgs->startFrame = (f32)vframe->putDownFrame;
-        animArgs->endFrame = (f32)vframe->rigidBodyFrame;
+        animArgs->startFrame = vframe->putDownFrame;
+        animArgs->endFrame = vframe->rigidBodyFrame;
         animArgs->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 15, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -2196,7 +2196,7 @@ resume:
         volatile struct PlayAnimSegmentArgs *animArgs = (volatile struct PlayAnimSegmentArgs *)pFrame->m_pNextVariables;
         animArgs->clip = (u16)vars->microAnim;
         animArgs->mode = ANIMCON_StopMatching;
-        animArgs->startFrame = (f32)vframe->rigidBodyFrame;
+        animArgs->startFrame = vframe->rigidBodyFrame;
         animArgs->endFrame = -1.0f;
         animArgs->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 16, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -2226,7 +2226,7 @@ resume:
     case 18:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2356,7 +2356,7 @@ f32 M08_Chef_FetchMealState_run(ScriptState *pSS) {
     frame = (MicrowaveFrame *)pFrame;
     live = frame;
 resume:
-    resumeIndex = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resumeIndex = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resumeIndex) {
     case 0:
         child = SF.Alloc(ChildFrameSize);
@@ -2395,7 +2395,7 @@ resume:
     case 4:
         microwaveEnd = 0xdc;
         SF.SendCommand(chef->microwave, MSG_frameend, &microwaveEnd, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -2418,7 +2418,7 @@ resume:
         return SC_CONTINUE;
     case 6:
         SF.SendCommand(chef->microwave, MSG_activate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -2444,7 +2444,7 @@ resume:
         }
     case 10:
         SF.SendCommand(chef->microwave, MSG_activate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 11) != 0) {
+        if (__ob_rt_check_timeout(pSS, 11)) {
             return 0.0f;
         }
     case 11:
@@ -2478,7 +2478,7 @@ resume:
     case 15:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2543,7 +2543,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2675,7 +2675,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2766,7 +2766,7 @@ cleanup_next_frame:
         pFrame->m_pNextVariables = NULL;
         return __ob_rt_return(pSS);
     case 2:
-        pScriptVariables->burgerTray = 0U;
+        pScriptVariables->burgerTray = 0;
         goto cleanup_next_frame;
     }
     goto cleanup_next_frame;
@@ -2828,7 +2828,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2872,7 +2872,7 @@ f32 M08_Chef_root_enter(ScriptState *pSS) {
         pScriptVariables->burgerWalkAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Burger_Walk");
         pScriptVariables->holdAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/UB_Burger_Plate");
         pScriptVariables->scratchHeadAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/UpperBody/ScratchHead");
-        pScriptVariables->foodControllerSS = 0U;
+        pScriptVariables->foodControllerSS = 0;
         pScriptVariables->mealSlipped = 0;
         pScriptVariables->idleState = &M08_Chef_DecideNextOrderState;
         scriptState = SF.FindScriptStateByRef(pScriptVariables->foodController, "m08.foodcyclecontroller");
@@ -3105,7 +3105,7 @@ f32 M08_Chef_PutDownItem(ScriptState *pSS) {
         return SC_CONTINUE;
     }
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:

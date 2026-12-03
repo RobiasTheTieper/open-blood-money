@@ -125,7 +125,7 @@ f32 Alllevels_Useable_Useable_Riflestandguard_IsHitmanNearAndVisible(ScriptState
         if (!(ScriptImports.Scene__Getdistancebetweenobjects(alien->m_rThis, ScriptImports.Silevelcontrol__Gethitman()) < pScriptVariables->triggerDistance)) {
             goto result_false;
         }
-        if (ScriptImports.Zhm3Actor__Ishitmanvisible(alien->m_rThis) != 0) {
+        if (ScriptImports.Zhm3Actor__Ishitmanvisible(alien->m_rThis)) {
             *(s8 *)&frame->frameFlags = 1;
             break;
         }
@@ -214,18 +214,18 @@ f32 Alllevels_Useable_Useable_Riflestandguard_PlayInterpolatedAnimation(ScriptSt
         if (((Alllevels_Basefunc_Variables *)alien2->m_pScriptVariables)->status & BASEFUNC_STATUS_ANIMATION_FINISHED) {
             break;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
-        vframe->iteration = (s32)(vframe->iteration + 1);
+        vframe->iteration = vframe->iteration + 1;
         if (vframe->iteration == 6) {
             vframe->iteration = 0;
             *(volatile u32 *)&((Alllevels_Useable_Useable_Riflestandguard_IsHitmanNearAndVisible_Frame *)pFrame->m_pNextVariables)->user = (u32)vframe->user;
             __ob_rt_call(pSS, pFrame, 5, &Alllevels_Useable_Useable_Riflestandguard_IsHitmanNearAndVisible_fc);
             return SC_CONTINUE;
         case 5:
-            vframe->hitmanNearAndVisible = (u8)((frame->hitmanNearAndVisible & 0xFE) | (*(volatile u8 *)&((Alllevels_Useable_Useable_Riflestandguard_IsHitmanNearAndVisible_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+            vframe->hitmanNearAndVisible = (frame->hitmanNearAndVisible & 0xFE) | (*(volatile u8 *)&((Alllevels_Useable_Useable_Riflestandguard_IsHitmanNearAndVisible_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
             if (vframe->hitmanNearAndVisible & 1) {
                 break;
             }
@@ -451,7 +451,7 @@ nextRound:
             return SC_CONTINUE;
         }
     case 10:
-        if (__ob_rt_check_timeout(pSS, Finish) != 0) {
+        if (__ob_rt_check_timeout(pSS, Finish)) {
             return 0.0f;
         }
     case Finish:
@@ -485,7 +485,7 @@ nextRound:
     case 8:
 roundDone:
         frame->round = frame->round + 1;
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
         goto nextRound;

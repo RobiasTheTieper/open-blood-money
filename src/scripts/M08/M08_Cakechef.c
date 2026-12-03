@@ -583,7 +583,7 @@ f32 M08_Cakechef_root_enter(ScriptState *pSS) {
         if (pScriptVariables->item2 != 0) {
             next = (Alllevels_Human_AttachItemToRightHand_Frame *)pFrame->m_pNextVariables;
             next->actor = (u32)pSS->m_rThis;
-            next->item = (s32)pScriptVariables->item2;
+            next->item = pScriptVariables->item2;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToRightHand_fc);
             return SC_CONTINUE;
         }
@@ -804,7 +804,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

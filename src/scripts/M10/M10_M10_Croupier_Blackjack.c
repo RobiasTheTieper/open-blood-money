@@ -642,7 +642,7 @@ resume:
         case 34:
         default:
             pFrame->m_lFunctionIndex = 1;
-            if (SF.CheckTimeout() == 0) {
+            if (!SF.CheckTimeout()) {
                 goto resume;
             }
             return 0.0f;
@@ -838,17 +838,17 @@ resume:
     }
     case 24:
         SF.SendScriptCommand(variables->firstPlayer, MSG_evm10_startplaying, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 25) != 0) {
+        if (__ob_rt_check_timeout(pSS, 25)) {
             return 0.0f;
         }
     case 25:
         SF.SendScriptCommand(variables->secondPlayer, MSG_evm10_startplaying, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 26) != 0) {
+        if (__ob_rt_check_timeout(pSS, 26)) {
             return 0.0f;
         }
     case 26:
         SF.SendScriptCommand(variables->commandTarget, MSG_evm10_startplaying, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 27) != 0) {
+        if (__ob_rt_check_timeout(pSS, 27)) {
             return 0.0f;
         }
     case 27: {
@@ -1029,9 +1029,9 @@ f32 M10_M10_Croupier_Blackjack_RandomIntInRange(ScriptState *pSS) {
         minVal2 = vframe->minVal;
         frame->randomValue = (s32)((f32)minVal2 + (ScriptImports.Engine__Random() * (f32)((vframe->maxVal - vframe->minVal) + 1)));
         if (vframe->randomValue > vframe->maxVal) {
-            frame->randomValue = (s32)vframe->maxVal;
+            frame->randomValue = vframe->maxVal;
         }
-        frame->result = (s32)vframe->randomValue;
+        frame->result = vframe->randomValue;
     }
     return __ob_rt_return(pSS);
 }

@@ -598,7 +598,7 @@ f32 M09_M09_Postweddingshooter_root_enter(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 2, &M09_M09_Civilian_root_enter_fc);
         return SC_CONTINUE;
     case 2:
-        pScriptVariables->weapon2 = 0U;
+        pScriptVariables->weapon2 = 0;
         __ob_rt_call(pSS, pFrame, 3, &M09_M09_Postweddingshooter_PlayGestureAnimations_fc);
         return SC_CONTINUE;
     case 3:
@@ -1043,7 +1043,7 @@ resume:
             }
             frame->notifyTarget = ((const struct LevelControlVars *)levelCtrlState->m_pScriptVariables)->weddingNotifyTarget;
             SF.SendScriptCommand(frame->notifyTarget, MSG_m09_weddingover, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         }
@@ -1149,7 +1149,7 @@ loop_next_10:
     default:
 loop_next:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1228,7 +1228,7 @@ f32 M09_M09_Postweddingshooter_PostWeddingShootingState_destroy(ScriptState *pSS
         return SC_CONTINUE;
     case 2:
         pScriptVariables->upperBodyLocked = 0;
-        pScriptVariables->fireInterval = (f32)pStateVariables->savedFireInterval;
+        pScriptVariables->fireInterval = pStateVariables->savedFireInterval;
         ScriptImports.Zactor__Lookat(pSS->m_rThis, 0);
         pScriptVariables->lookAtEnabled = 1;
     }
@@ -1271,7 +1271,7 @@ resume:
     case 2: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state3NextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -1279,13 +1279,13 @@ resume:
     case 3:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M09_M09_Postweddingshooter_ShootPartyState;
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

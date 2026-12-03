@@ -789,7 +789,7 @@ f32 M06_M06_Assassinleader_root_enter(ScriptState *pSS) {
         pScriptVariables->briefcasePickedUp = 0;
         next = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
         next->actor = (u32)pSS->m_rThis;
-        next->item = (s32)pScriptVariables->walkieItem;
+        next->item = pScriptVariables->walkieItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
     case 3:
@@ -839,7 +839,7 @@ resume:
     case 2:
         next2 = pFrame->m_pNextVariables;
         idleState = ((s32 *)pScriptVariables->idleState);
-        vframe->speechResult = (s32)((M06_M06_Armedwalkie_PlayWalkieSpeech_Frame *)next2)->result;
+        vframe->speechResult = ((M06_M06_Armedwalkie_PlayWalkieSpeech_Frame *)next2)->result;
         if (idleState != NULL) {
             *(s32 **)&((ScriptStateChangeArguments *)next2)->target = idleState;
             __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
@@ -848,7 +848,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -911,7 +911,7 @@ resume:
         }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1067,7 +1067,7 @@ f32 M06_M06_Assassinleader_HandleDeath(ScriptState *pSS) {
     f32 result;
     s32 resume;
     pFrame = __ob_rt_frame(pSS);
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
@@ -1075,7 +1075,7 @@ f32 M06_M06_Assassinleader_HandleDeath(ScriptState *pSS) {
         messageData = 0;
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m06_assassininmeeting, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -1175,15 +1175,15 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->waypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user | 1);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->walkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
     case 3:
     case 4:
     case 6:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -1195,7 +1195,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1287,7 +1287,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1354,7 +1354,7 @@ resume:
     case 3:
         next = pFrame->m_pNextVariables;
         idleState = ((s32 *)pScriptVariables->idleState);
-        vframe->speechResult = (s32)((M06_M06_Armedwalkie_PlayWalkieSpeech_Frame *)next)->result;
+        vframe->speechResult = ((M06_M06_Armedwalkie_PlayWalkieSpeech_Frame *)next)->result;
         if (idleState != NULL) {
             *(s32 **)&((ScriptStateChangeArguments *)next)->target = idleState;
             __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
@@ -1363,7 +1363,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1430,7 +1430,7 @@ resume:
     case 3:
         next = pFrame->m_pNextVariables;
         idleState = ((s32 *)pScriptVariables->idleState);
-        vframe->speechResult = (s32)((M06_M06_Armedwalkie_PlayWalkieSpeech_Frame *)next)->result;
+        vframe->speechResult = ((M06_M06_Armedwalkie_PlayWalkieSpeech_Frame *)next)->result;
         if (idleState != NULL) {
             *(s32 **)&((ScriptStateChangeArguments *)next)->target = idleState;
             __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
@@ -1439,7 +1439,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1506,7 +1506,7 @@ resume:
     case 3:
         next = pFrame->m_pNextVariables;
         idleState = ((s32 *)pScriptVariables->idleState);
-        vframe->speechResult = (s32)((M06_M06_Armedwalkie_PlayWalkieSpeech_Frame *)next)->result;
+        vframe->speechResult = ((M06_M06_Armedwalkie_PlayWalkieSpeech_Frame *)next)->result;
         if (idleState != NULL) {
             *(s32 **)&((ScriptStateChangeArguments *)next)->target = idleState;
             __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
@@ -1515,7 +1515,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1582,7 +1582,7 @@ resume:
     case 3:
         next = pFrame->m_pNextVariables;
         idleState = ((s32 *)pScriptVariables->idleState);
-        vframe->speechResult = (s32)((M06_M06_Armedwalkie_PlayWalkieSpeech_Frame *)next)->result;
+        vframe->speechResult = ((M06_M06_Armedwalkie_PlayWalkieSpeech_Frame *)next)->result;
         if (idleState != NULL) {
             *(s32 **)&((ScriptStateChangeArguments *)next)->target = idleState;
             __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
@@ -1591,7 +1591,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1746,7 +1746,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendScriptCommand(variables->deliveryGuy, MSG_telldeliveryguytoputdownsuitcase, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1785,7 +1785,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1839,7 +1839,7 @@ f32 M06_M06_Assassinleader_ReceiveMoneyState_enter(ScriptState *pSS) {
             break;
         }
         SF.SendScriptCommand(variables->moneyReceiver, MSG_m06_moneydelivered, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 3)) {
         case 3:
             ScriptImports.Silevelcontrol__Incimpersonations();
             break;
@@ -1884,10 +1884,10 @@ f32 M06_M06_Assassinleader_ReceiveMoneyState_destroy(ScriptState *pSS) {
             break;
         }
         SF.SendScriptCommand(pScriptVariables->secondNotifiedScript, MSG_m06_moneydelivered, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 3) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 3)) {
         case 3:
             SF.SendScriptCommand(pScriptVariables->firstNotifiedScript, MSG_m06_moneydelivered, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 4) == 0) {
+            if (!__ob_rt_check_timeout(pSS, 4)) {
                 break;
             }
         }
@@ -2035,7 +2035,7 @@ leave:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2065,7 +2065,7 @@ f32 M06_M06_Levelcontrol_IsObjective3TargetKilled(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->visualFlag = (s8)(pScriptVariables->lastVisualFlags & 1);
+        frame->visualFlag = pScriptVariables->lastVisualFlags & 1;
     }
     return __ob_rt_return(pSS);
 }

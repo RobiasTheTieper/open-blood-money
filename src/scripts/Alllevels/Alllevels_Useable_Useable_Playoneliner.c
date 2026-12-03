@@ -98,7 +98,7 @@ f32 Alllevels_Useable_Useable_Playoneliner_IsVolumeInRange(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        *(s8 *)&frame->playingSource = (s8)((u32)pScriptVariables->volume < 0x65U);
+        *(s8 *)&frame->playingSource = (u32)pScriptVariables->volume < 0x65U;
     }
     return __ob_rt_return(pSS);
 }
@@ -217,8 +217,8 @@ f32 Alllevels_Useable_Useable_Playoneliner_PlayOneLiner(ScriptState *pSS) {
                 if (speaker == NULL) {
                     return SC_TERMINATE;
                 }
-                if (ScriptImports.Zhm3Actor__Isspeechplaying(speaker->m_rThis) != 0) {
-                    if (__ob_rt_check_timeout(pSS, 4) != 0) {
+                if (ScriptImports.Zhm3Actor__Isspeechplaying(speaker->m_rThis)) {
+                    if (__ob_rt_check_timeout(pSS, 4)) {
                         return 0.0f;
                     }
                 case 4:
@@ -239,8 +239,8 @@ f32 Alllevels_Useable_Useable_Playoneliner_PlayOneLiner(ScriptState *pSS) {
                 if (speaker == NULL) {
                     return SC_TERMINATE;
                 }
-                if (ScriptImports.Zhm3Actor__Isspeechplaying(speaker->m_rThis) != 0) {
-                    if (__ob_rt_check_timeout(pSS, 11) != 0) {
+                if (ScriptImports.Zhm3Actor__Isspeechplaying(speaker->m_rThis)) {
+                    if (__ob_rt_check_timeout(pSS, 11)) {
                         return 0.0f;
                     }
                 case 11:
@@ -447,19 +447,19 @@ f32 Alllevels_Useable_Useable_Playoneliner_UseObject(ScriptState *pSS) {
         }
 build_lines:
         vframe->lineCount = 0;
-        if (ScriptImports.Istring__Isempty(variables->lines[0]) == 0) {
+        if (!ScriptImports.Istring__Isempty(variables->lines[0])) {
             variables->activeLines[vframe->lineCount] = variables->lines[0];
             vframe->lineCount++;
         }
-        if (ScriptImports.Istring__Isempty(variables->lines[1]) == 0) {
+        if (!ScriptImports.Istring__Isempty(variables->lines[1])) {
             variables->activeLines[vframe->lineCount] = variables->lines[1];
             vframe->lineCount++;
         }
-        if (ScriptImports.Istring__Isempty(variables->lines[2]) == 0) {
+        if (!ScriptImports.Istring__Isempty(variables->lines[2])) {
             variables->activeLines[vframe->lineCount] = variables->lines[2];
             vframe->lineCount++;
         }
-        if (ScriptImports.Istring__Isempty(variables->lines[3]) == 0) {
+        if (!ScriptImports.Istring__Isempty(variables->lines[3])) {
             variables->activeLines[vframe->lineCount] = variables->lines[3];
             vframe->lineCount++;
         }
@@ -496,7 +496,7 @@ next_line:
     case 14:
 done_lines:
         pSS->m_Flags &= ~SC_DEFER_ASYNC_CALLS;
-        if (__ob_rt_check_timeout(pSS, 15) != 0) {
+        if (__ob_rt_check_timeout(pSS, 15)) {
             return 0.0f;
         }
     case 15:
@@ -520,8 +520,8 @@ done_lines:
                 if (actorState == NULL) {
                     return SC_TERMINATE;
                 }
-                if (ScriptImports.Zhm3Actor__Isspeechplaying(actorState->m_rThis) != 0) {
-                    if (__ob_rt_check_timeout(pSS, 9) != 0) {
+                if (ScriptImports.Zhm3Actor__Isspeechplaying(actorState->m_rThis)) {
+                    if (__ob_rt_check_timeout(pSS, 9)) {
                         return 0.0f;
                     }
                 case 9:
@@ -533,7 +533,7 @@ done_lines:
         case 11:
         case 12:
             vframe->lineIndex++;
-            if (__ob_rt_check_timeout(pSS, 13) != 0) {
+            if (__ob_rt_check_timeout(pSS, 13)) {
                 return 0.0f;
             }
             goto next_line;

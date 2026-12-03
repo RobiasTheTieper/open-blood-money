@@ -1101,15 +1101,15 @@ loop_check:
         return SC_CONTINUE;
     case 3:
     case 4:
-        frame->counter = (s32)(vframe->counter + 1);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        frame->counter = vframe->counter + 1;
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
         goto loop_check;
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1236,7 +1236,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1296,7 +1296,7 @@ f32 M01_M01_Phototourists_TakePictureState_destroy(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         ScriptImports.Zhm3Actor__Lockubanim(pSS->m_rThis, 1);
-        pScriptVariables->spotIndex = (s32)(pScriptVariables->spotIndex + 1);
+        pScriptVariables->spotIndex = pScriptVariables->spotIndex + 1;
         if (pScriptVariables->spotIndex >= ScriptImports.Zlist__Getcount(pScriptVariables->spotList)) {
             pScriptVariables->spotIndex = 0;
         }
@@ -1384,12 +1384,12 @@ resume:
         picture->result = (picture->result & ~TurnSucceeded) |
             (((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->result & TurnSucceeded);
         SF.SendScriptCommand(variables->partnerB, MSG_evm10_takepicture, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
         SF.SendScriptCommand(variables->secondGuest, MSG_evm10_takepicture, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4: {
@@ -1408,7 +1408,7 @@ resume:
             pFrame->m_lFunctionIndex = 11;
             return 2.2f;
         }
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     case 8:
@@ -1444,21 +1444,21 @@ resume:
         ScriptImports.Zactor__Setmovepoolweight(pSS->m_rThis, 1.0f);
         first.finishedGroupPhoto = livePicture->finishedGroupPhoto;
         SF.SendScriptCommand(variables->partnerB, MSG_evm10_picturedone, &first, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 15) != 0) {
+        if (__ob_rt_check_timeout(pSS, 15)) {
             return 0.0f;
         }
     }
     case 15: {
         second.finishedGroupPhoto = livePicture->finishedGroupPhoto;
         SF.SendScriptCommand(variables->secondGuest, MSG_evm10_picturedone, &second, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 16) != 0) {
+        if (__ob_rt_check_timeout(pSS, 16)) {
             return 0.0f;
         }
     }
     case 16: {
         other.finishedGroupPhoto = livePicture->finishedGroupPhoto;
         SF.SendScriptCommand(variables->thirdCompanion, MSG_evm10_picturedone, &other, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 17) != 0) {
+        if (__ob_rt_check_timeout(pSS, 17)) {
             return 0.0f;
         }
     }
@@ -1479,7 +1479,7 @@ resume:
     case 20:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1588,7 +1588,7 @@ resume:
         ScriptImports.Zactor__Lockmovement(pSS->m_rThis);
         messageData = vars->spotIndex;
         SF.SendScriptCommand(vars->secondGuest, SpotSelectedMsg, &messageData, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     }
@@ -1611,7 +1611,7 @@ resume:
     case 7:
     case 9:
         if ((vars->photoFlags & BothReadyMask) != BothReadyMask) {
-            if (__ob_rt_check_timeout(pSS, 8) != 0) {
+            if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
         case 8:
@@ -1620,12 +1620,12 @@ resume:
         }
     case 10:
         SF.SendScriptCommand(vars->secondGuest, TakePoseMsg, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 11) != 0) {
+        if (__ob_rt_check_timeout(pSS, 11)) {
             return 0.0f;
         }
     case 11:
         SF.SendScriptCommand(vars->partnerB, TakePoseMsg, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 12) != 0) {
+        if (__ob_rt_check_timeout(pSS, 12)) {
             return 0.0f;
         }
     case 12:
@@ -1633,7 +1633,7 @@ resume:
     case 14:
     case 16:
         if (!(vars->photoFlags & PhotoDoneMask)) {
-            if (__ob_rt_check_timeout(pSS, 15) != 0) {
+            if (__ob_rt_check_timeout(pSS, 15)) {
                 return 0.0f;
             }
         case 15:
@@ -1647,7 +1647,7 @@ resume:
     case 18:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1711,7 +1711,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1859,7 +1859,7 @@ resume:
     case 6:
     case 8:
 poll_loop:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -1893,7 +1893,7 @@ poll_loop:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1943,12 +1943,12 @@ resume:
         return SC_CONTINUE;
     case 2:
         SF.SendScriptCommand(pScriptVariables->photographer, MSG_evm10_movecloser, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 3)) {
         case 3:
         case 4:
         case 5:
         case 7:
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -1960,7 +1960,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2049,7 +2049,7 @@ resume:
     case 2:
     case 3:
     case 5:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -2059,7 +2059,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -2192,9 +2192,9 @@ resume:
         self = ((const volatile ScriptState *)pSS)->m_rThis;
         frame->readyValue = PoseReady;
         photographer = ((const volatile PhotoState12Variables *)vars)->photographer;
-        messageData = (s32)vframe->readyValue;
+        messageData = vframe->readyValue;
         SF.SendScriptCommand(photographer, PoseReadyMsg, &messageData, self);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     }
@@ -2264,7 +2264,7 @@ resume:
     case 9:
     case 10:
     case 12:
-        if (__ob_rt_check_timeout(pSS, 11) != 0) {
+        if (__ob_rt_check_timeout(pSS, 11)) {
             return 0.0f;
         }
     case 11:
@@ -2274,7 +2274,7 @@ resume:
     case 13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2304,7 +2304,7 @@ f32 M01_M01_Phototourists_TouristAWalkToPoseSpotState_run(ScriptState *pSS) {
     vframe = (volatile M01_M01_Phototourists_TouristAWalkToPoseSpotState_run_Frame *)pFrame;
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(M01_M01_Phototourists_TouristAWalkToPoseSpotState_run_Children));
@@ -2330,12 +2330,12 @@ resume:
         vframe->messageData = 1;
         messageData = vframe->messageData;
         SF.SendScriptCommand(pScriptVariables->photographer, MSG_evm10_atpoint, &messageData, (*(ScriptReference *)&pSS->m_rThis));
-        if (__ob_rt_check_timeout(pSS, 3) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 3)) {
         case 3:
         case 4:
         case 5:
         case 7:
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6: {
@@ -2348,7 +2348,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2449,7 +2449,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2471,7 +2471,7 @@ void M01_M01_Phototourists_TouristBIdleState_on_evm10_comesowecantakepicture(Scr
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->spotIndex = (s32)payload->pointIndex;
+    pScriptVariables->spotIndex = payload->pointIndex;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M01_M01_Phototourists_TouristBPlaceAtPhotoPointState;
     __ob_rt_call_state(pSS, stateFrame, 5, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -2577,7 +2577,7 @@ resume:
     case 3:
     case 4:
 poll_loop:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -2598,7 +2598,7 @@ poll_loop:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2687,7 +2687,7 @@ resume:
     case 2:
     case 3:
     case 5:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -2697,7 +2697,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -2789,7 +2789,7 @@ f32 M01_M01_Phototourists_TouristBPoseState_run(ScriptState *pSS) {
     vframe = (volatile M01_M01_Phototourists_TouristBPoseState_run_Frame *)pFrame;
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(M01_M01_Phototourists_TouristBPoseState_run_Children));
@@ -2808,19 +2808,19 @@ resume:
         frame->messageData = 2;
         messageData = vframe->messageData;
         SF.SendScriptCommand((*(ScriptReference *)&pScriptVariables->photographer), MSG_evm10_readyforpicture, &messageData, (*(ScriptReference *)&pSS->m_rThis));
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
         ScriptImports.Zlink__Getanimendpoint((*(ScriptReference *)&pSS->m_rThis), pScriptVariables->poseStartClip, vframe->ref, (v3 *)&frame->positionX);
         next = (Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->clip = pScriptVariables->poseStartClip;
-        *(volatile s32 *)&next->pos.x = (s32)vframe->positionX;
-        *(volatile s32 *)&next->pos.y = (s32)vframe->positionY;
-        *(volatile s32 *)&next->pos.z = (s32)vframe->positionZ;
-        *(volatile s32 *)&next->dir.x = (s32)vframe->directionX;
-        *(volatile s32 *)&next->dir.y = (s32)vframe->directionY;
-        *(volatile s32 *)&next->dir.z = (s32)vframe->directionZ;
+        *(volatile s32 *)&next->pos.x = vframe->positionX;
+        *(volatile s32 *)&next->pos.y = vframe->positionY;
+        *(volatile s32 *)&next->pos.z = vframe->positionZ;
+        *(volatile s32 *)&next->dir.x = vframe->directionX;
+        *(volatile s32 *)&next->dir.y = vframe->directionY;
+        *(volatile s32 *)&next->dir.z = vframe->directionZ;
         ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->blendOut = 3.0f;
         *(volatile s32 *)&next->start = 0;
         {
@@ -2876,7 +2876,7 @@ resume:
     case 9:
     case 10:
     case 12:
-        if (__ob_rt_check_timeout(pSS, 0xB) != 0) {
+        if (__ob_rt_check_timeout(pSS, 0xB)) {
             return 0.0f;
         }
     case 11:
@@ -2886,7 +2886,7 @@ resume:
     case 13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3008,7 +3008,7 @@ resume:
     case 7:
     case 8:
     case 10:
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
     case 9:
@@ -3018,7 +3018,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3068,7 +3068,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3139,15 +3139,15 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->waitSpot);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user & 0xFE);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->walkToWaypointResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkToWaypointResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
     case 3:
     case 4:
     case 6:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -3157,7 +3157,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3240,7 +3240,7 @@ resume:
     case 2:
     case 3:
     case 5:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -3250,7 +3250,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -3320,7 +3320,7 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->secondMarker);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user | 1);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -3334,7 +3334,7 @@ resume:
     case 4:
     case 5:
     case 7:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -3344,7 +3344,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

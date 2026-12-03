@@ -816,7 +816,7 @@ resume:
     }
     case 3: {
         struct RunUseableArgs *runArgs;
-        frame->flags = (u8)((frame->flags & 0xFEU) | (((volatile struct LockUseableArgs *)pFrame->m_pNextVariables)->result & 1U));
+        frame->flags = (frame->flags & 0xFEU) | (((volatile struct LockUseableArgs *)pFrame->m_pNextVariables)->result & 1U);
         fc = SF.GetAlienVirtualTableEntry(stateVars->useableScriptRef, AlienUseableUseObjectOffset);
         if (stateVars->useableScriptRef != 0) {
             u16 req = fc->m_lInputSize;
@@ -834,7 +834,7 @@ resume:
     default:
 done4:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -869,7 +869,7 @@ void M04_M04_Metaldoorguard_on_breakutilbox(ScriptState *pSS, ZMSG msg, void *pD
     }
     mask = pScriptVariables->mask;
     pScriptVariables->mask = mask & ~4;
-    pScriptVariables->utilBox = (s32)payload->utilityBox;
+    pScriptVariables->utilBox = payload->utilityBox;
     if (mask & 8) {
         ((ScriptStateChangeArguments *)stateFrame)->target = &M04_M04_Metaldoorguard_RepairUtilBoxState;
         __ob_rt_call_state(pSS, stateFrame, 3, &__ob_rt_change_state);
@@ -1039,7 +1039,7 @@ f32 M04_M04_Metaldoorguard_PlayIdleAnimation(ScriptState *pSS) {
     case 6:
     case 7:
         if (!(ScriptImports.Engine__Gettime() >= liveFrame->startTime + liveFrame->duration)) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -1073,7 +1073,7 @@ f32 M04_M04_Metaldoorguard_PlayIdleAnimation(ScriptState *pSS) {
             }
         } else {
         case 8:
-            if (__ob_rt_check_timeout(pSS, FinishIdle) != 0) {
+            if (__ob_rt_check_timeout(pSS, FinishIdle)) {
                 return 0.0f;
             }
         case FinishIdle:
@@ -1216,7 +1216,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1278,7 +1278,7 @@ f32 M04_M04_Metaldoorguard_PlaySeatedAnimation(ScriptState *pSS) {
     case 2:
     case 3:
     case 8:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -1306,7 +1306,7 @@ f32 M04_M04_Metaldoorguard_PlaySeatedAnimation(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Human_SaveInterruptedState_fc);
         return SC_CONTINUE;
     case 9:
-        if (__ob_rt_check_timeout(pSS, RestoreVision) != 0) {
+        if (__ob_rt_check_timeout(pSS, RestoreVision)) {
             return 0.0f;
         }
     case RestoreVision:

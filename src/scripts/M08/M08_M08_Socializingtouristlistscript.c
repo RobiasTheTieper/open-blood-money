@@ -158,7 +158,7 @@ spotLoop:
                 frame->spot + ((SocializingTouristVariables *)tourist->m_pScriptVariables)->groupFirstTourist);
         case 4:
             frame->spot = frame->spot + 1;
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
             goto spotLoop;
@@ -168,7 +168,7 @@ spotsFreed:
         }
     case 7:
         frame->tourist = frame->tourist + 1;
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
         goto touristLoop;

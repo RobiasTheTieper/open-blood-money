@@ -692,7 +692,7 @@ resume:
             const char *pathFollowerName = "PathFollower";
             if (ScriptImports.Scene__Objecthascontroller(pSS->m_rThis, pathFollowerName) != 0) {
                 frame->pathFollower = ScriptImports.Zgeom__Getcontroller(pSS->m_rThis, pathFollowerName);
-                if (ScriptImports.Pathfollower__Ispathfollowervalid(vframe->pathFollower) != 0) {
+                if (ScriptImports.Pathfollower__Ispathfollowervalid(vframe->pathFollower)) {
                     vars->idleState = &Alllevels_Basefunc_FollowPathState;
                 }
                 __ob_rt_call(pSS, pFrame, 4, SC_VIRTUAL_FUNCTION(pSS, VSlot_EnterIdle));
@@ -702,7 +702,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

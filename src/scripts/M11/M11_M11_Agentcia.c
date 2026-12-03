@@ -1282,7 +1282,7 @@ f32 M11_M11_Agentcia_SendCommandToListedScripts(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         frame->count = ScriptImports.Zlist__Getcount(pScriptVariables->listedScripts);
-        frame->nr = 0U;
+        frame->nr = 0;
         for (;;) {
         case 2:
         case 5:
@@ -1291,13 +1291,13 @@ f32 M11_M11_Agentcia_SendCommandToListedScripts(ScriptState *pSS) {
             }
             frame->ref = ScriptImports.Zlist__Getref(pScriptVariables->listedScripts, (s32)(s8)vframe->nr);
             SF.SendScriptCommand(vframe->ref, MSG_evm11projectorturnedonhelparrangerandcia, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         case 3:
         case 4:
-            frame->nr = (u8)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            frame->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -1376,7 +1376,7 @@ f32 M11_M11_Agentcia_RecoverSuitcase(ScriptState *pSS) {
 loop_recover:
         if (ScriptImports.Item__Getowner(vars->currentSuitcase) == 0 &&
             !(ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, vars->currentSuitcase) <= 100.0f)) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4: {
@@ -1497,7 +1497,7 @@ f32 M11_M11_Agentcia_ExplodeBombInSuitcase(ScriptState *pSS) {
     case 5:
         if (*(volatile u32 *)&frame->itemincontainer != 0) {
             SF.SendCommand(*(volatile u32 *)&frame->itemincontainer, MSG_hm3explodebombnodelay, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         }
@@ -1522,7 +1522,7 @@ f32 M11_M11_Agentcia_ExplodeBombInSuitcase(ScriptState *pSS) {
         return SC_CONTINUE;
     case 8:
         next = pFrame->m_pNextVariables;
-        *(u8 *)&frame->frameFlags = (u8)((*(volatile u8 *)&frame->frameFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)next)->frameFlags & 1) * 2));
+        *(u8 *)&frame->frameFlags = (*(volatile u8 *)&frame->frameFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)next)->frameFlags & 1) * 2);
         *(volatile u16 *)&((Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next)->clip = (u16)pScriptVariables->clip2;
         *(volatile u32 *)&((Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next)->playbackMode = ANIMCON_StopMatching;
         *(volatile f32 *)&((Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next)->from = 31.0f;
@@ -1826,16 +1826,16 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->briefcase);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user | 1);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->callResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->callResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         __ob_rt_call(pSS, pFrame, 3, &M11_M11_Agentcia_PickUpSuitcase_fc);
         return SC_CONTINUE;
     case 3:
         idleState = ((sptr)pScriptVariables->idleState);
-        pScriptVariables->subState = (u8)((u8)pScriptVariables->subState + 1);
+        pScriptVariables->subState = (u8)pScriptVariables->subState + 1;
         if (idleState != 0) {
             *(sptr *)&((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = idleState;
             __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
@@ -1844,7 +1844,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1879,14 +1879,14 @@ f32 M11_M11_Agentcia_SpeakToFemaleGuest(ScriptState *pSS) {
         return SC_CONTINUE;
     case 2:
         pFrame->m_lFunctionIndex = 3;
-        vframe->callResult = (s32)((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->callResult = ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
         return 0.3f;
     case 3:
         ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->line = "/M11/Dialogue/CIAGuyGuestFemale/M11_CGGF_03CIAGuy";
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PlaySpeechLine_fc);
         return SC_CONTINUE;
     case 4:
-        vframe->secondCallResult = (s32)((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->secondCallResult = ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -1937,13 +1937,13 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->lookLeftRightWaypoint;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->callResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
             args->clip = (u16)Alllevels_Human_savedAnim_UpperBody_LookLeftRight;
@@ -1958,7 +1958,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2113,7 +2113,7 @@ resume:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2264,7 +2264,7 @@ resume:
     }
     case 5:
         SF.SendScriptCommand(vars->controllerRef, MSG_evm11_agentapproachingfemaleheaven, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -2299,7 +2299,7 @@ resume:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2341,7 +2341,7 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->waypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user | 1);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -2352,7 +2352,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2417,7 +2417,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2453,7 +2453,7 @@ f32 M11_M11_Agentcia_PutDownSuitcaseAndWaitState_enter(ScriptState *pSS) {
         }
         counter = pScriptVariables->projectorCheckCounter;
         if ((s8)counter > 0) {
-            pScriptVariables->projectorCheckCounter = (u8)(counter - 1);
+            pScriptVariables->projectorCheckCounter = counter - 1;
         }
         if (pScriptVariables->projectorFlags & 0x10) {
             ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M11_M11_Agentcia_PutDownSuitcaseAndSearchState;
@@ -2574,7 +2574,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -2612,7 +2612,7 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->waypoint2);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user | 1);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -2623,7 +2623,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2732,7 +2732,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -2777,7 +2777,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2833,13 +2833,13 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->preSuitcaseWaypoint;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->callResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
             args->clip = (u16)Alllevels_Human_savedAnim_UpperBody_LookLeftRight;
@@ -2854,7 +2854,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2893,7 +2893,7 @@ f32 M11_M11_Agentcia_WalkToElevatorState_destroy(ScriptState *pSS) {
             break;
         }
         SF.SendScriptCommand(Alllevels_Basefunc_savedEventCameraSubject, MSG_canceleventcamera, NULL, Alllevels_Basefunc_savedEventCameraSubject);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -2915,7 +2915,7 @@ void M11_M11_Agentcia_WalkToElevatorState_on_evm11_enteringelevatorheaven(Script
     {
         volatile Alllevels_Basefunc_StartEventCameraWithPosition_Frame *vargs = (volatile Alllevels_Basefunc_StartEventCameraWithPosition_Frame *)callFrame;
         vargs->subject = pSS->m_rThis;
-        vargs->lookAt = (s32)pScriptVariables->lookAt;
+        vargs->lookAt = pScriptVariables->lookAt;
         vargs->priority = 1;
         vargs->duration = 8.0f;
         vargs->position = eEventCameraPosition_DefaultPosition;
@@ -2975,7 +2975,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->signalElevatorWaypoint;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -2983,13 +2983,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M11_M11_Agentcia_SignalArrangerAtElevatorState;
-        frame->callResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3026,7 +3026,7 @@ next:
         }
     case 3:
         check->suitIndex = liveCheck->suitIndex + 1;
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
         goto next;
@@ -3082,9 +3082,9 @@ f32 M11_M11_Agentcia_RandomIntInRange(ScriptState *pSS) {
         minSec2 = vframe->minSec;
         frame->randomValue = (s32)((f32)minSec2 + (ScriptImports.Engine__Random() * (f32)((vframe->maxSec - vframe->minSec) + 1)));
         if (vframe->randomValue > vframe->maxSec) {
-            frame->randomValue = (s32)vframe->maxSec;
+            frame->randomValue = vframe->maxSec;
         }
-        frame->result = (s32)vframe->randomValue;
+        frame->result = vframe->randomValue;
     }
     return __ob_rt_return(pSS);
 }
@@ -3105,7 +3105,7 @@ f32 M11_M11_Agentcia_IsHoldingSuitcase(ScriptState *pSS) {
     case 1:
         frame->owner = ScriptImports.Item__Getowner(pScriptVariables->currentSuitcase);
         vframe->ownerIsSelf = vframe->owner == pSS->m_rThis;
-        frame->result = (s8)(*(volatile u8 *)&frame->callFlags & 1);
+        frame->result = *(volatile u8 *)&frame->callFlags & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -3373,7 +3373,7 @@ f32 M11_M11_Agentcia_SignalArrangerAtElevatorState_enter(ScriptState *pSS) {
     case 1:
         pScriptVariables->idleState = &M11_M11_Agentcia_WalkToProjectorSpotState;
         SF.SendScriptCommand(pScriptVariables->arrangerScript, MSG_evm11_agentarrived, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -3413,13 +3413,13 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->elevatorWaypoint;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->callResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         ((volatile M11_M11_Agentcia_PlayIdleOneLiner_Frame *)pFrame->m_pNextVariables)->flag14_0 = 0;
         __ob_rt_call(pSS, pFrame, 3, &M11_M11_Agentcia_PlayIdleOneLiner_fc);
         return SC_CONTINUE;
@@ -3437,7 +3437,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3480,7 +3480,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3604,7 +3604,7 @@ f32 M11_M11_Agentcia_EnterIdle(ScriptState *pSS) {
     case 1:
         if (pScriptVariables->weaponType != 0 && (pScriptVariables->actorFlags & 0x10000000)) {
             next = (Alllevels_Human_HolsterWeapon_Frame *)pFrame->m_pNextVariables;
-            *(u8 *)&next->frameFlags = (u8)(*(u8 *)&next->frameFlags & 0xFE);
+            *(u8 *)&next->frameFlags = *(u8 *)&next->frameFlags & 0xFE;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_HolsterWeapon_fc);
             return SC_CONTINUE;
         }
@@ -3852,7 +3852,7 @@ f32 M11_M11_Agentcia_PickUpSuitcase(ScriptState *pSS) {
         playback->clip = vars->pickupSuitcaseAnim;
         playback->mode = ANIMCON_StopMatching;
         playback->from = 0.0f;
-        playback->to = (f32)frame->pickupKeyFrame;
+        playback->to = frame->pickupKeyFrame;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -3870,14 +3870,14 @@ f32 M11_M11_Agentcia_PickUpSuitcase(ScriptState *pSS) {
         frame->flags.b0 = pickupArgs->result.b0;
         playback->clip = vars->pickupSuitcaseAnim;
         playback->mode = ANIMCON_StopMatching;
-        playback->from = (f32)frame->pickupKeyFrame;
+        playback->from = frame->pickupKeyFrame;
         playback->to = -1.0f;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     }
     case 5:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -3997,7 +3997,7 @@ f32 M11_M11_Agentcia_PutDownSuitcase(ScriptState *pSS) {
         playback->clip = variables->putDownClip;
         playback->mode = UpperBodySegment;
         playback->from = 0.0f;
-        playback->to = (f32)live->putDownFrame;
+        playback->to = live->putDownFrame;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -4015,13 +4015,13 @@ f32 M11_M11_Agentcia_PutDownSuitcase(ScriptState *pSS) {
         playback = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         playback->clip = variables->putDownClip;
         playback->mode = UpperBodySegment;
-        playback->from = (f32)live->putDownFrame;
+        playback->from = live->putDownFrame;
         playback->to = -1.0f;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -4201,7 +4201,7 @@ f32 M11_M11_Agentcia_WaitForProjectorState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendScriptCommand(pScriptVariables->arrangerScript, MSG_evm11_agentinviproom, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -4372,7 +4372,7 @@ resume:
         return 3.0f;
     case 3:
         SF.SendScriptCommand(vars->arrangerRef, MSG_evm11_agentcuddle, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -4401,7 +4401,7 @@ resume:
         pSS->m_Flags &= ~SC_KEEP_RUNNING;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4479,7 +4479,7 @@ resume:
     case 1:
         next2 = (Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next2->clip = (u16)Alllevels_Human_savedAnim_UpperBody_Grumble;
-        *(volatile u8 *)&next2->mirror = (u8)(*(volatile u8 *)&next2->mirror & 0xFE);
+        *(volatile u8 *)&next2->mirror = *(volatile u8 *)&next2->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 2:
@@ -4488,11 +4488,11 @@ resume:
     case 4:
     case 10:
 check_timeout:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
-        vframe->nr = 0U;
+        vframe->nr = 0;
     case 6:
     case 9:
 check_next_waypoint:
@@ -4501,23 +4501,23 @@ check_next_waypoint:
             next->waypoint = ScriptImports.Zlist__Getref(pScriptVariables->waypointList2, (s32)(s8)vframe->nr);
             next3 = (Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
             *(volatile SC_POINTER_SLOT(s32) *)&next3->followUp = 0;
-            *(volatile u8 *)&next3->callFlags = (u8)(*(volatile u8 *)&next3->callFlags & 0xFE);
+            *(volatile u8 *)&next3->callFlags = *(volatile u8 *)&next3->callFlags & 0xFE;
             __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
             return SC_CONTINUE;
         }
         goto check_timeout;
     case 7:
-        vframe->callResult = (s32)((u32)((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result);
+        vframe->callResult = (u32)((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
     case 8:
-        vframe->nr = (u8)(vframe->nr + 1);
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        vframe->nr = vframe->nr + 1;
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
         goto check_next_waypoint;
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4610,7 +4610,7 @@ resume:
     case 4: {
         s8 messageData = 1;
         SF.SendScriptCommand(vars->arrangerRef, MSG_evm11_agentdialog, &messageData, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     }
@@ -4633,7 +4633,7 @@ resume:
         frame->flags.b0 = ((const struct DialogArgs *)pFrame->m_pNextVariables)->result.b0;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4726,7 +4726,7 @@ resume:
     case 4: {
         s8 messageData = 2;
         SF.SendScriptCommand(vars->arrangerRef, MSG_evm11_agentdialog, &messageData, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     }
@@ -4749,7 +4749,7 @@ resume:
         frame->flags.b0 = ((const struct DialogArgs *)pFrame->m_pNextVariables)->result.b0;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4794,7 +4794,7 @@ f32 M11_M11_Agentcia_SignalArrangerAndWaitState_run(ScriptState *pSS) {
     vframe = (const volatile M11_M11_Agentcia_SignalArrangerAndWaitState_run_Frame *)pFrame;
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(M11_M11_Agentcia_SignalArrangerAndWaitState_run_Children));
@@ -4808,11 +4808,11 @@ resume:
     case 1:
         messageData = 3;
         SF.SendScriptCommand(pScriptVariables->arrangerScript, MSG_evm11_agentdialog, &messageData, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
-        frame->index = 0U;
+        frame->index = 0;
     case 3:
     case 6:
 loop_check:
@@ -4827,15 +4827,15 @@ loop_check:
         return SC_CONTINUE;
     case 4:
     case 5:
-        frame->index = (u8)(vframe->index + 1);
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        frame->index = vframe->index + 1;
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
         goto loop_check;
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4899,7 +4899,7 @@ resume:
     case 4:
     case 6:
         if (!vars->ciaFlags.bits.b1) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -4913,7 +4913,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -5113,7 +5113,7 @@ resume:
         }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -5396,7 +5396,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -5502,7 +5502,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->projectorWaypoint;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -5510,13 +5510,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M11_M11_Agentcia_StartRelaxedStandState;
-        frame->callResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

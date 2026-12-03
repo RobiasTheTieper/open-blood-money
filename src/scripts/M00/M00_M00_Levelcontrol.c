@@ -248,7 +248,7 @@ void M00_M00_Levelcontrol_on_m00_physicstweak(ScriptState *pSS, ZMSG msg, void *
     f32 rotationZ;
 
     ScriptImports.Math__Vreset(&velocity);
-    rotationZ = (f32)ScriptImports.Engine__Randomrange(5, 15);
+    rotationZ = ScriptImports.Engine__Randomrange(5, 15);
     if (rotationZ < 10.0f) {
         rotationZ = -rotationZ;
     }
@@ -279,7 +279,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -316,7 +316,7 @@ f32 M00_M00_Levelcontrol_MissionBriefingState_destroy(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendScriptCommand(pScriptVariables->gateGuard, MSG_m00_missionbriefingdone, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -443,7 +443,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

@@ -674,7 +674,7 @@ f32 Alllevels_Basefunc_WaitForMovementToFinish(ScriptState *pSS) {
             case 4:
             case 6:
                 if (pScriptVariables->pathStatus == 0) {
-                    if (__ob_rt_check_timeout(pSS, 5) != 0) {
+                    if (__ob_rt_check_timeout(pSS, 5)) {
                         return 0.0f;
                     }
                 case 5:
@@ -900,7 +900,7 @@ f32 SendDamagePerception(ScriptState *pSS) {
         }
         packet.snapshot = report;
         SF.SendScriptCommand(actor, MSG_perception, &packet.payload, actor);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     }
@@ -926,7 +926,7 @@ f32 Alllevels_Perceptionconverter_SetMinInterestLevel(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->speechContext = (s32)vframe->dialogueMode;
+        pScriptVariables->speechContext = vframe->dialogueMode;
     }
     return __ob_rt_return(pSS);
 }
@@ -989,7 +989,7 @@ f32 SendPerception(ScriptState *pSS) {
         }
         packet.snapshot = report;
         SF.SendScriptCommand(actor, MSG_perception, &packet.payload, actor);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     }
@@ -1474,7 +1474,7 @@ float __ob_rt_alien_call(ScriptState *pSS, REF rAlien, LocalVarEntry *pFrame, un
     alien->m_pFunctionsVirtualTable = target->m_pCreator->m_pStateController->m_pFunctionsVirtualTable;
     alien->m_Flags |= SC_WAITING_ON_ALIEN_CALL;
     pFrame->m_pNextVariables = NULL;
-    if (SF.CheckTimeout() != 0) {
+    if (SF.CheckTimeout()) {
         return 0.0f;
     }
     return SC_CONTINUE;
@@ -1765,7 +1765,7 @@ f32 M10_RetrieveItem(ScriptState *pSS) {
 approach_loop:
         if (ScriptImports.Item__Getowner(variables->item) == 0 &&
             !(ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, variables->item) <= 100.0f)) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4: {
@@ -1890,7 +1890,7 @@ f32 M10_ExplodeBombInSuitcase(ScriptState *pSS) {
     case 5:
         if (vframe->itemincontainer != 0) {
             SF.SendCommand(vframe->itemincontainer, MSG_hm3explodebombnodelay, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         }
@@ -1917,7 +1917,7 @@ f32 M10_ExplodeBombInSuitcase(ScriptState *pSS) {
         return SC_CONTINUE;
     case 8:
         next = pFrame->m_pNextVariables;
-        *(u8 *)&frame->frameFlags = (u8)((*(volatile u8 *)&frame->frameFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)next)->frameFlags & 1) * 2));
+        *(u8 *)&frame->frameFlags = (*(volatile u8 *)&frame->frameFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)next)->frameFlags & 1) * 2);
         {
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next;
             vargs->clip = (u16)pScriptVariables->getSuitcase;
@@ -2048,7 +2048,7 @@ f32 M10_RetrieveItem2(ScriptState *pSS) {
 approach_loop:
         if (ScriptImports.Item__Getowner(variables->item) == 0 &&
             !(ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, variables->item) <= 100.0f)) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4: {
@@ -2163,7 +2163,7 @@ f32 M10_FetchItem(ScriptState *pSS) {
 approach_loop:
         if (ScriptImports.Item__Getowner(variables->item) == 0 &&
             !(ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, variables->item) <= 100.0f)) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4: {
@@ -2288,7 +2288,7 @@ f32 M10_PlantAndDetonateSuitcaseBomb(ScriptState *pSS) {
     case 5:
         if (vframe->itemincontainer != 0) {
             SF.SendCommand(vframe->itemincontainer, MSG_hm3explodebombnodelay, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         }
@@ -2315,7 +2315,7 @@ f32 M10_PlantAndDetonateSuitcaseBomb(ScriptState *pSS) {
         return SC_CONTINUE;
     case 8:
         next = pFrame->m_pNextVariables;
-        *(u8 *)&frame->frameFlags = (u8)((*(volatile u8 *)&frame->frameFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)next)->frameFlags & 1) * 2));
+        *(u8 *)&frame->frameFlags = (*(volatile u8 *)&frame->frameFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)next)->frameFlags & 1) * 2);
         {
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next;
             vargs->clip = (u16)pScriptVariables->animation;
@@ -2408,7 +2408,7 @@ f32 M10_GoPickUpItem(ScriptState *pSS) {
 approach_loop:
         if (ScriptImports.Item__Getowner(variables->item) == 0 &&
             !(ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, variables->item) <= 100.0f)) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4: {
@@ -2533,7 +2533,7 @@ f32 M10_SetOffSuitcaseBomb(ScriptState *pSS) {
     case 5:
         if (vframe->itemincontainer != 0) {
             SF.SendCommand(vframe->itemincontainer, MSG_hm3explodebombnodelay, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         }
@@ -2560,7 +2560,7 @@ f32 M10_SetOffSuitcaseBomb(ScriptState *pSS) {
         return SC_CONTINUE;
     case 8:
         next = pFrame->m_pNextVariables;
-        *(u8 *)&frame->frameFlags = (u8)((*(volatile u8 *)&frame->frameFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)next)->frameFlags & 1) * 2));
+        *(u8 *)&frame->frameFlags = (*(volatile u8 *)&frame->frameFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)next)->frameFlags & 1) * 2);
         {
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next;
             vargs->clip = (u16)pScriptVariables->animation;

@@ -836,7 +836,7 @@ playAlertAnimation:
     case 5:
     case 6:
         intercept->alertAnimationCount += 1;
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
         goto playAlertAnimation;
@@ -848,7 +848,7 @@ playAlertAnimation:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -961,7 +961,7 @@ f32 M11_M11_Friskguardvip_AfterFriskTurn(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         if (!((M11_M11_Friskguardvip_savedArrangerInVipRoom) & 0xFF) && 350.0f < ScriptImports.Scene__Getdistancebetweenobjects(Alllevels_Perceptionconverter_savedHitman, pScriptVariables->distanceCheckTarget)) {
-            if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) != 0) {
+            if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
                 break;
             }
             ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, "/M11/Oneliners/FriskSearchSuitcase/M11_FSS_02PG");
@@ -1186,7 +1186,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

@@ -725,7 +725,7 @@ enter_idle:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -923,7 +923,7 @@ turnAgain:
     case 29:
 checkTrespass:
         if (ScriptImports.Silevelcontrol__Ishitmantrespassing()) {
-            if (__ob_rt_check_timeout(pSS, 16) != 0) {
+            if (__ob_rt_check_timeout(pSS, 16)) {
                 return 0.0f;
             }
         case 16:
@@ -953,7 +953,7 @@ checkWarningTime:
             if (pFrame->nextWarningTime <= ScriptImports.Engine__Gettime()) {
                 goto checkTrespass;
             }
-            if (__ob_rt_check_timeout(pSS, 22) != 0) {
+            if (__ob_rt_check_timeout(pSS, 22)) {
                 return 0.0f;
             }
         case 22:
@@ -1019,7 +1019,7 @@ waitBeforeChecking:
         __ob_rt_call(pSS, &pFrame->header, 33, SC_VIRTUAL_FUNCTION(pSS, EnterIdle));
         return SC_CONTINUE;
     case 33:
-        if (__ob_rt_check_timeout(pSS, 34) != 0) {
+        if (__ob_rt_check_timeout(pSS, 34)) {
             return 0.0f;
         }
     case 34:
@@ -1368,7 +1368,7 @@ f32 Alllevels_Armed_FightFromCoverState_run(ScriptState *pSS) {
     frame = (ArmedCoverFrame *)pFrame;
     vframe = (volatile ArmedCoverFrame *)pFrame;
 resume:
-    resumeIndex = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resumeIndex = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resumeIndex) {
     case 0: {
         u16 requiredSize = SC_VIRTUAL_FUNCTION(pSS, EnterIdle)->m_lInputSize;
@@ -1444,7 +1444,7 @@ checkReachedCover:
             __ob_rt_call(pSS, pFrame, 11, &Alllevels_Human_DrawWeapon_fc);
             return SC_CONTINUE;
         }
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     case 8:
@@ -1516,7 +1516,7 @@ lowerTension:
     case 18:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1587,7 +1587,7 @@ f32 Alllevels_Armed_HolsterAfterCombatState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->deadline = (f32)(ScriptImports.Engine__Gettime() + Alllevels_Perceptionconverter_savedDifficultySettings.fcivilianhidetime);
+        pStateVariables->deadline = ScriptImports.Engine__Gettime() + Alllevels_Perceptionconverter_savedDifficultySettings.fcivilianhidetime;
     }
     return __ob_rt_return(pSS);
 }
@@ -1626,22 +1626,22 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         flagsByte = *(u8 *)&((Alllevels_Human_DrawWeapon_Frame *)pFrame->m_pNextVariables)->frameFlags;
-        *(s8 *)&((Alllevels_Human_DrawWeapon_Frame *)pFrame->m_pNextVariables)->frameFlags = (s8)(flagsByte | 1);
+        *(s8 *)&((Alllevels_Human_DrawWeapon_Frame *)pFrame->m_pNextVariables)->frameFlags = flagsByte | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_DrawWeapon_fc);
         return SC_CONTINUE;
     case 2:
     case 3:
     case 4:
     case 6:
-        if (ScriptImports.Fightcontroller__Iscombathappening() == 0) {
+        if (!ScriptImports.Fightcontroller__Iscombathappening()) {
             if (pStateVariables->deadline <= ScriptImports.Engine__Gettime()) {
                 flagsByte = *(u8 *)&((Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration;
-                *(s8 *)&((Alllevels_Human_HolsterWeapon_Frame *)pFrame->m_pNextVariables)->frameFlags = (s8)(flagsByte | 1);
+                *(s8 *)&((Alllevels_Human_HolsterWeapon_Frame *)pFrame->m_pNextVariables)->frameFlags = flagsByte | 1;
                 __ob_rt_call(pSS, pFrame, 8, &Alllevels_Human_HolsterWeapon_fc);
                 return SC_CONTINUE;
             }
         }
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -1650,7 +1650,7 @@ resume:
         return SC_CONTINUE;
     case 7:
         flagsByte = *(u8 *)&((Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration;
-        *(s8 *)&((Alllevels_Human_HolsterWeapon_Frame *)pFrame->m_pNextVariables)->frameFlags = (s8)(flagsByte | 1);
+        *(s8 *)&((Alllevels_Human_HolsterWeapon_Frame *)pFrame->m_pNextVariables)->frameFlags = flagsByte | 1;
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Human_HolsterWeapon_fc);
         return SC_CONTINUE;
     case 8:
@@ -1665,7 +1665,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         } else {
             goto resume;
@@ -1839,7 +1839,7 @@ resume:
     }
 retry:
     pFrame->m_lFunctionIndex = 1;
-    if (SF.CheckTimeout() == 0) {
+    if (!SF.CheckTimeout()) {
         goto resume;
     }
     return 0.0f;

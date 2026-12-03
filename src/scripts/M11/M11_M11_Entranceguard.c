@@ -696,7 +696,7 @@ f32 Alllevels_Perceptionconverter_HasLastVisualKindBit16(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         resultFlags = ((s16 *)&pScriptVariables->lastVisualKind)[1];
-        frame->result = (s8)(resultFlags & 1);
+        frame->result = resultFlags & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -888,14 +888,14 @@ f32 M11_M11_Entranceguard_WaitSeconds(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Human_PlayStandAnimationByTension_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->waitUntil = (f32)(ScriptImports.Engine__Gettime() + vframe->duration);
+        frame->waitUntil = ScriptImports.Engine__Gettime() + vframe->duration;
     case 2:
     case 3:
     case 5:
         if (vframe->waitUntil <= ScriptImports.Engine__Gettime()) {
             break;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -934,7 +934,7 @@ f32 M11_M11_Entranceguard_ConfrontHitmanState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (Alllevels_Human_DrawWeapon_Frame *)pFrame->m_pNextVariables;
-        next->frameFlags = (u8)(next->frameFlags & 0xFE);
+        next->frameFlags = next->frameFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_DrawWeapon_fc);
         return SC_CONTINUE;
     case 2:
@@ -1011,7 +1011,7 @@ resume:
     case 5:
     case 8:
         if (!(ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman) >= 1000.0f)) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -1041,7 +1041,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1075,7 +1075,7 @@ f32 M11_M11_Entranceguard_WalkRouteUntilBreakState_enter(ScriptState *pSS) {
         pScriptVariables->idleState = &M11_M11_Entranceguard_WalkRouteUntilBreakState;
         if (pScriptVariables->weaponType != 0 && (pScriptVariables->actorFlags & 0x10000000)) {
             next = (Alllevels_Human_HolsterWeapon_Frame *)pFrame->m_pNextVariables;
-            *(u8 *)&next->frameFlags = (u8)(*(u8 *)&next->frameFlags & 0xFE);
+            *(u8 *)&next->frameFlags = *(u8 *)&next->frameFlags & 0xFE;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_HolsterWeapon_fc);
             return SC_CONTINUE;
         }
@@ -1147,7 +1147,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1181,7 +1181,7 @@ f32 M11_M11_Entranceguard_WalkToWatchPostState_enter(ScriptState *pSS) {
         pScriptVariables->idleState = &M11_M11_Entranceguard_WalkToWatchPostState;
         if (pScriptVariables->weaponType != 0 && (pScriptVariables->actorFlags & 0x10000000)) {
             next = (Alllevels_Human_HolsterWeapon_Frame *)pFrame->m_pNextVariables;
-            *(u8 *)&next->frameFlags = (u8)(*(u8 *)&next->frameFlags & 0xFE);
+            *(u8 *)&next->frameFlags = *(u8 *)&next->frameFlags & 0xFE;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_HolsterWeapon_fc);
             return SC_CONTINUE;
         }
@@ -1223,7 +1223,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->watchPost;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -1231,13 +1231,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M11_M11_Entranceguard_WatchEntranceState;
-        frame->callResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1414,7 +1414,7 @@ check_watch_deadline:
             __ob_rt_call_state(pSS, pFrame, 0xE, &__ob_rt_change_state);
             return SC_CONTINUE;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -1465,7 +1465,7 @@ check_watch_deadline:
     case 14:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;

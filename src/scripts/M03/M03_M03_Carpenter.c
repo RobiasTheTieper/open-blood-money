@@ -1019,13 +1019,13 @@ f32 M03_M03_Carpenter_PlayScratchHeadAnimation(ScriptState *pSS) {
     case 1:
         next = (Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next->clip = pScriptVariables->scratchHeadAnim;
-        *(volatile u8 *)&next->mirror = (u8)(*(volatile u8 *)&next->mirror & 0xFE);
+        *(volatile u8 *)&next->mirror = *(volatile u8 *)&next->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 2:
         next = (Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next->clip = pScriptVariables->scratchHeadAnim;
-        *(volatile u8 *)&next->mirror = (u8)(*(volatile u8 *)&next->mirror & 0xFE);
+        *(volatile u8 *)&next->mirror = *(volatile u8 *)&next->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 3:
@@ -1144,7 +1144,7 @@ resume:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1261,7 +1261,7 @@ resume:
         }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1317,15 +1317,15 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->workTarget;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         ((volatile M03_M03_Carpenter_PickUpToolboxWhenNear_Frame *)pFrame->m_pNextVariables)->alignRef = ((ScriptReference)pScriptVariables->workTarget);
-        ((volatile M03_M03_Carpenter_PickUpToolboxWhenNear_Frame *)pFrame->m_pNextVariables)->remarkHeavy = (s8)(*(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result & 0xFE);
+        ((volatile M03_M03_Carpenter_PickUpToolboxWhenNear_Frame *)pFrame->m_pNextVariables)->remarkHeavy = *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result & 0xFE;
         __ob_rt_call(pSS, pFrame, 3, &M03_M03_Carpenter_PickUpToolboxWhenNear_fc);
         return SC_CONTINUE;
     case 3:
@@ -1335,7 +1335,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1408,7 +1408,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1464,17 +1464,17 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->workTarget;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile M03_M03_Carpenter_PutDownToolbox_Frame *args = (volatile M03_M03_Carpenter_PutDownToolbox_Frame *)pFrame->m_pNextVariables;
             args->targetWaypoint = (const STATECONTROLLER *)pScriptVariables->workTarget;
-            args->dropSpot = (s32)pScriptVariables->putDownSpot;
+            args->dropSpot = pScriptVariables->putDownSpot;
             args->carryAfterwards = 0;
         }
         __ob_rt_call(pSS, pFrame, 3, &M03_M03_Carpenter_PutDownToolbox_fc);
@@ -1486,7 +1486,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1543,12 +1543,12 @@ resume:
             vframe->directionY = 0;
             next = (Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables;
             ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->clip = (u16)pScriptVariables->nailGunGetdownAnim;
-            *(volatile s32 *)&next->pos.x = (s32)vframe->positionX;
-            *(volatile s32 *)&next->pos.y = (s32)vframe->positionY;
-            *(volatile s32 *)&next->pos.z = (s32)vframe->positionZ;
-            *(volatile s32 *)&next->dir.x = (s32)vframe->directionX;
-            *(volatile s32 *)&next->dir.y = (s32)vframe->directionY;
-            *(volatile s32 *)&next->dir.z = (s32)vframe->directionZ;
+            *(volatile s32 *)&next->pos.x = vframe->positionX;
+            *(volatile s32 *)&next->pos.y = vframe->positionY;
+            *(volatile s32 *)&next->pos.z = vframe->positionZ;
+            *(volatile s32 *)&next->dir.x = vframe->directionX;
+            *(volatile s32 *)&next->dir.y = vframe->directionY;
+            *(volatile s32 *)&next->dir.z = vframe->directionZ;
             {
                 volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next;
                 vargs->blendOut = -1.0f;
@@ -1566,11 +1566,11 @@ resume:
         __ob_rt_call_state(pSS, pFrame, 0xA, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 2:
-        vframe->limit = 4U;
+        vframe->limit = 4;
         if (!(pScriptVariables->carpenterFlags & 4)) {
-            vframe->limit = 1U;
+            vframe->limit = 1;
         }
-        vframe->index = 0U;
+        vframe->index = 0;
     case 3:
     case 7:
 loop_check:
@@ -1606,8 +1606,8 @@ loop_check:
         return SC_CONTINUE;
     case 5:
     case 6:
-        vframe->index = (u8)(vframe->index + 1);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        vframe->index = vframe->index + 1;
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
         goto loop_check;
@@ -1623,7 +1623,7 @@ loop_check:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1766,7 +1766,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1820,7 +1820,7 @@ f32 M03_M03_Carpenter_root_enter(ScriptState *pSS) {
         if (pScriptVariables->toolbox != 0) {
             next = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
             next->actor = (u32)pSS->m_rThis;
-            next->item = (s32)pScriptVariables->toolbox;
+            next->item = pScriptVariables->toolbox;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
             return SC_CONTINUE;
         }
@@ -1873,7 +1873,7 @@ f32 M03_M03_Carpenter_PickUpHammerWhenNear(ScriptState *pSS) {
     case 1:
         vframe->distancebetweenobjects = ScriptImports.Scene__Getdistancebetweenobjects(pSS->m_rThis, pScriptVariables->hammerItem);
         if (vframe->distancebetweenobjects < 150.0f) {
-            ((volatile M03_M03_Carpenter_PickUpHammer_Frame *)pFrame->m_pNextVariables)->alignRef = (s32)vframe->workSpot;
+            ((volatile M03_M03_Carpenter_PickUpHammer_Frame *)pFrame->m_pNextVariables)->alignRef = vframe->workSpot;
             __ob_rt_call(pSS, pFrame, 2, &M03_M03_Carpenter_PickUpHammer_fc);
             return SC_CONTINUE;
         }
@@ -1901,7 +1901,7 @@ f32 M03_M03_Carpenter_PickUpHammerWhenNear(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 5:
-        vframe->turnResult = (u8)((vframe->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        vframe->turnResult = (vframe->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile M03_M03_Carpenter_PickUpHammer_Frame *)pFrame->m_pNextVariables)->alignRef = 0;
         __ob_rt_call(pSS, pFrame, 6, &M03_M03_Carpenter_PickUpHammer_fc);
         return SC_CONTINUE;
@@ -1949,7 +1949,7 @@ f32 M03_M03_Carpenter_PickUpToolboxWhenNear(ScriptState *pSS) {
     case 1:
         vframe->distancebetweenobjects = ScriptImports.Scene__Getdistancebetweenobjects(pSS->m_rThis, pScriptVariables->toolbox);
         if (vframe->distancebetweenobjects < 150.0f) {
-            ((volatile M03_M03_Carpenter_PickUpToolbox_Frame *)pFrame->m_pNextVariables)->alignRef = (s32)vframe->alignRef;
+            ((volatile M03_M03_Carpenter_PickUpToolbox_Frame *)pFrame->m_pNextVariables)->alignRef = vframe->alignRef;
             __ob_rt_call(pSS, pFrame, 2, &M03_M03_Carpenter_PickUpToolbox_fc);
             return SC_CONTINUE;
         }
@@ -1958,7 +1958,7 @@ f32 M03_M03_Carpenter_PickUpToolboxWhenNear(ScriptState *pSS) {
     case 2:
         if (!(vframe->remarkHeavy & 1)) {
             SF.SendScriptCommand(pScriptVariables->object2, MSG_evm03_cartentercometalktome, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         }
@@ -1990,14 +1990,14 @@ f32 M03_M03_Carpenter_PickUpToolboxWhenNear(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 7:
-        vframe->turnResult = (u8)((vframe->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        vframe->turnResult = (vframe->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile M03_M03_Carpenter_PickUpToolbox_Frame *)pFrame->m_pNextVariables)->alignRef = 0;
         __ob_rt_call(pSS, pFrame, 8, &M03_M03_Carpenter_PickUpToolbox_fc);
         return SC_CONTINUE;
     case 8:
         if (!(vframe->remarkHeavy & 1)) {
             SF.SendScriptCommand(pScriptVariables->object2, MSG_evm03_cartentercometalktome, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 9) != 0) {
+            if (__ob_rt_check_timeout(pSS, 9)) {
                 return 0.0f;
             }
         }
@@ -2042,13 +2042,13 @@ f32 M03_M03_Carpenter_LookAroundTwiceAlternate(ScriptState *pSS) {
     case 1:
         next = (Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next->clip = pScriptVariables->lookAnimation;
-        *(volatile u8 *)&next->mirror = (u8)(*(volatile u8 *)&next->mirror & 0xFE);
+        *(volatile u8 *)&next->mirror = *(volatile u8 *)&next->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 2:
         next = (Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next->clip = pScriptVariables->lookAnimation;
-        *(volatile u8 *)&next->mirror = (u8)(*(volatile u8 *)&next->mirror & 0xFE);
+        *(volatile u8 *)&next->mirror = *(volatile u8 *)&next->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 3:
@@ -2080,13 +2080,13 @@ f32 M03_M03_Carpenter_LookAroundTwice(ScriptState *pSS) {
     case 1:
         next = (Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next->clip = pScriptVariables->lookAnimation;
-        *(volatile u8 *)&next->mirror = (u8)(*(volatile u8 *)&next->mirror & 0xFE);
+        *(volatile u8 *)&next->mirror = *(volatile u8 *)&next->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 2:
         next = (Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next->clip = pScriptVariables->lookAnimation;
-        *(volatile u8 *)&next->mirror = (u8)(*(volatile u8 *)&next->mirror & 0xFE);
+        *(volatile u8 *)&next->mirror = *(volatile u8 *)&next->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 3:
@@ -2294,10 +2294,10 @@ f32 M03_M03_Carpenter_PutDownHammer(ScriptState *pSS) {
             vframe->objectCopy = vframe->object;
             ScriptImports.Zgeom__Getposdir(vframe->objectCopy, &frame->objectPosition, (v3 *)&frame->directionX);
             next2 = (Alllevels_Human_TurnToFaceDirection_Frame *)pFrame->m_pNextVariables;
-            *(volatile s32 *)&next2->direction.x = (s32)vframe->directionX;
-            *(volatile s32 *)&next2->direction.y = (s32)vframe->directionY;
-            *(volatile s32 *)&next2->direction.z = (s32)vframe->directionZ;
-            ((volatile Alllevels_Human_TurnToFaceDirection_Frame *)next2)->quickTurnByte = (u8)(((volatile Alllevels_Human_TurnToFaceDirection_Frame *)next2)->quickTurnByte & 0xFE);
+            *(volatile s32 *)&next2->direction.x = vframe->directionX;
+            *(volatile s32 *)&next2->direction.y = vframe->directionY;
+            *(volatile s32 *)&next2->direction.z = vframe->directionZ;
+            ((volatile Alllevels_Human_TurnToFaceDirection_Frame *)next2)->quickTurnByte = ((volatile Alllevels_Human_TurnToFaceDirection_Frame *)next2)->quickTurnByte & 0xFE;
             ((volatile Alllevels_Human_TurnToFaceDirection_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceDirection_fc);
             return SC_CONTINUE;
@@ -2305,7 +2305,7 @@ f32 M03_M03_Carpenter_PutDownHammer(ScriptState *pSS) {
         break;
     case 2:
         next = (Alllevels_Human_TurnToFaceDirection_Frame *)pFrame->m_pNextVariables;
-        vframe->turnResult = (u8)((vframe->turnResult & 0xFE) | (next->frameFlags & 1));
+        vframe->turnResult = (vframe->turnResult & 0xFE) | (next->frameFlags & 1);
         ((Alllevels_Human_PlaceRightHandItemDefaultAnimation_Frame *)next)->crateTarget = pScriptVariables->hammerItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlaceRightHandItemDefaultAnimation_fc);
         return SC_CONTINUE;
@@ -2589,15 +2589,15 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(SC_POINTER_TYPED_WORD(const STATECONTROLLER *))*(SC_POINTER_TYPED_WORD(const STATECONTROLLER *)*)&pScriptVariables->toolbox;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         ((volatile M03_M03_Carpenter_PickUpToolboxWhenNear_Frame *)pFrame->m_pNextVariables)->alignRef = 0;
-        ((volatile M03_M03_Carpenter_PickUpToolboxWhenNear_Frame *)pFrame->m_pNextVariables)->remarkHeavy = (s8)(*(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result | 1);
+        ((volatile M03_M03_Carpenter_PickUpToolboxWhenNear_Frame *)pFrame->m_pNextVariables)->remarkHeavy = *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result | 1;
         __ob_rt_call(pSS, pFrame, 3, &M03_M03_Carpenter_PickUpToolboxWhenNear_fc);
         return SC_CONTINUE;
     case 3:
@@ -2607,7 +2607,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2717,8 +2717,8 @@ patrol_loop:
         case 4:
             frame->moveResult = ((const struct MoveToArgs *)pFrame->m_pNextVariables)->result;
         case 5:
-            frame->patrolIndex = (u8)(frame->patrolIndex + 1);
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            frame->patrolIndex = frame->patrolIndex + 1;
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
             goto patrol_loop;
@@ -2730,7 +2730,7 @@ patrol_loop:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2996,7 +2996,7 @@ resume:
             return SC_CONTINUE;
         }
         case 3:
-            if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) == 0) {
+            if (!ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
                 ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(
                     pSS->m_rThis, "/AllLevels/Oneliners/French/Civilians/Audios/Suspicious/All_F_C_A_Sus_01C");
             }
@@ -3015,7 +3015,7 @@ resume:
     case 6:
 confront_loop:
         if (ScriptImports.Item__Getowner(vars->toolboxItem) == Alllevels_Perceptionconverter_savedHitman) {
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
         case 7:
@@ -3093,7 +3093,7 @@ confront_loop:
     case 17:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3169,15 +3169,15 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state13NextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         ((volatile M03_M03_Carpenter_PickUpToolboxWhenNear_Frame *)pFrame->m_pNextVariables)->alignRef = ((ScriptReference)pScriptVariables->state13NextState);
-        ((volatile M03_M03_Carpenter_PickUpToolboxWhenNear_Frame *)pFrame->m_pNextVariables)->remarkHeavy = (s8)(*(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result | 1);
+        ((volatile M03_M03_Carpenter_PickUpToolboxWhenNear_Frame *)pFrame->m_pNextVariables)->remarkHeavy = *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result | 1;
         __ob_rt_call(pSS, pFrame, 3, &M03_M03_Carpenter_PickUpToolboxWhenNear_fc);
         return SC_CONTINUE;
     case 3:
@@ -3188,7 +3188,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3260,8 +3260,8 @@ resume:
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 4:
-        vframe->result = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
-        vframe->counter = 0U;
+        vframe->result = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->counter = 0;
     case 5:
     case 8:
 loop_check:
@@ -3285,8 +3285,8 @@ loop_check:
         return SC_CONTINUE;
     case 6:
     case 7:
-        vframe->counter = (u8)(vframe->counter + 1);
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        vframe->counter = vframe->counter + 1;
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
         goto loop_check;
@@ -3306,7 +3306,7 @@ loop_check:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3362,17 +3362,17 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state13NextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile M03_M03_Carpenter_PutDownToolbox_Frame *args = (volatile M03_M03_Carpenter_PutDownToolbox_Frame *)pFrame->m_pNextVariables;
             args->targetWaypoint = (const STATECONTROLLER *)pScriptVariables->state13NextState;
-            args->dropSpot = (s32)pScriptVariables->deliverSpot;
+            args->dropSpot = pScriptVariables->deliverSpot;
             args->carryAfterwards = 1;
         }
         __ob_rt_call(pSS, pFrame, 3, &M03_M03_Carpenter_PutDownToolbox_fc);
@@ -3391,7 +3391,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3568,7 +3568,7 @@ resume:
             case 6:
                 frame->speechResult = ((const volatile struct SpeechArgs *)pFrame->m_pNextVariables)->result;
                 SF.SendScriptCommand(vars->wardrobeGuy, MSG_evm03pissoneliner, NULL, pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 7) != 0) {
+                if (__ob_rt_check_timeout(pSS, 7)) {
                     return 0.0f;
                 }
             case 7:
@@ -3589,7 +3589,7 @@ resume:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3717,7 +3717,7 @@ f32 M03_M03_Carpenter_WonderAboutToolboxFinal(ScriptState *pSS) {
         ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, "/M03/Oneliners/CarpenterWondersToolbox/M03_CWT_03Carpenter");
         next = (Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next->clip = (u16)pScriptVariables->lookAnimation;
-        *(volatile u8 *)&next->mirror = (u8)(*(volatile u8 *)&next->mirror & 0xFE);
+        *(volatile u8 *)&next->mirror = *(volatile u8 *)&next->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 2:

@@ -553,7 +553,7 @@ f32 M06_M06_Pianobackyardguy_root_enter(ScriptState *pSS) {
         pScriptVariables->idleState = &M06_M06_Pianobackyardguy_SitAtPianoState;
         next = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
         next->actor = (u32)pSS->m_rThis;
-        next->item = (s32)pScriptVariables->item2;
+        next->item = pScriptVariables->item2;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
     case 3:
@@ -595,13 +595,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M06_M06_Pianobackyardguy_SitAtPianoState;
-        frame->speechResult = (s32)((Alllevels_Human_PlaySpeechLine_Frame *)next)->result;
+        frame->speechResult = ((Alllevels_Human_PlaySpeechLine_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -747,7 +747,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->walkResult = (s32)((u32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result);
+        frame->walkResult = (u32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             {
                 volatile Alllevels_Human_SitDown_Frame *args = (volatile Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables;
@@ -762,7 +762,7 @@ resume:
         vframe->sitFlags = (frame->sitFlags & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

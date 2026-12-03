@@ -115,7 +115,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -278,7 +278,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -304,7 +304,7 @@ f32 M12_M12_Wwbombcontroller_ActivateBombs(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         vframe->bombList = pScriptVariables->bombList;
-        vframe->nr = 0U;
+        vframe->nr = 0;
         for (;;) {
         case 2:
         case 5:
@@ -314,13 +314,13 @@ f32 M12_M12_Wwbombcontroller_ActivateBombs(ScriptState *pSS) {
             }
             vframe->ref = ScriptImports.Zlist__Getref(vframe->bombList, (s32)(s8)vframe->nr);
             SF.SendCommand(vframe->ref, MSG_activate, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         case 3:
         case 4:
-            vframe->nr = (u8)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            vframe->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -346,7 +346,7 @@ f32 M12_M12_Wwbombcontroller_DeactivateBomb(ScriptState *pSS) {
             break;
         }
         SF.SendCommand(deactivateTarget, MSG_deactivate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -371,7 +371,7 @@ f32 M12_M12_Wwbombcontroller_PlaySoundAtEachListedObject(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->nr = 0U;
+        frame->nr = 0;
         for (;;) {
         case 2:
         case 4:
@@ -382,8 +382,8 @@ f32 M12_M12_Wwbombcontroller_PlaySoundAtEachListedObject(ScriptState *pSS) {
             frame->ref = ScriptImports.Zlist__Getref(pScriptVariables->soundObjectList, (s32)(s8)vframe->nr);
             ScriptImports.Audio__Playsound3D(pScriptVariables->resourceId, (s32)vframe->ref);
         case 3:
-            frame->nr = (u8)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            frame->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }

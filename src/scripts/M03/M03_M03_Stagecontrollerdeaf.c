@@ -92,13 +92,13 @@ f32 M03_M03_Stagecontrollerdeaf_MakeObjectsDeaf(ScriptState *pSS) {
             }
             frame->ref = ScriptImports.Zlist__Getref(pScriptVariables->objectList, vframe->nr);
             SF.SendScriptCommand(vframe->ref, MSG_makedeaf, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         case 3:
         case 4:
-            frame->nr = (s32)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            frame->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -136,7 +136,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -261,13 +261,13 @@ f32 M03_M03_Stagecontrollerdeaf_MakeObjectsUndeaf(ScriptState *pSS) {
             }
             frame->ref = ScriptImports.Zlist__Getref(pScriptVariables->objectList, vframe->nr);
             SF.SendScriptCommand(vframe->ref, MSG_unmakedeaf, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         case 3:
         case 4:
-            frame->nr = (s32)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            frame->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }

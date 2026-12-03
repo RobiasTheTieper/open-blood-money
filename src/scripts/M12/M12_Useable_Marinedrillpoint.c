@@ -155,7 +155,7 @@ f32 M12_Useable_Marinedrillpoint_IsWearingRequiredSuit(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->isWearingRequiredSuit = (s8)(ScriptImports.Silevelcontrol__Getcurrenthitmansuit() == pScriptVariables->requiredSuit);
+        frame->isWearingRequiredSuit = ScriptImports.Silevelcontrol__Getcurrenthitmansuit() == pScriptVariables->requiredSuit;
     }
     return __ob_rt_return(pSS);
 }
@@ -202,7 +202,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -535,7 +535,7 @@ drill_mode_1:
     case 14:
 hold_loop:
         if (!(ScriptImports.Engine__Gettime() - vframe->holdStart >= vars->holdDuration) || vars->holdDuration == 0.0f) {
-            if (__ob_rt_check_timeout(pSS, 9) != 0) {
+            if (__ob_rt_check_timeout(pSS, 9)) {
                 return 0.0f;
             }
         case 9:
@@ -595,7 +595,7 @@ hold_loop:
 after_drill_mode:
     case 3:
     case 18:
-        if (__ob_rt_check_timeout(pSS, 19) != 0) {
+        if (__ob_rt_check_timeout(pSS, 19)) {
             return 0.0f;
         }
     case 19:

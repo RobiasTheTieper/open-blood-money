@@ -719,7 +719,7 @@ f32 M03_M03_Cratemover_PickUpCrateLeft100(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -731,14 +731,14 @@ f32 M03_M03_Cratemover_PickUpCrateLeft100(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 33.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 3:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -790,7 +790,7 @@ f32 Alllevels_Human_PlaceRightHandItem120Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -802,14 +802,14 @@ f32 Alllevels_Human_PlaceRightHandItem120Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 39.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 3:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -861,7 +861,7 @@ f32 M03_M03_Cratemover_PickUpCrateLeft75(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -873,14 +873,14 @@ f32 M03_M03_Cratemover_PickUpCrateLeft75(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 38.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 3:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -1270,7 +1270,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1378,7 +1378,7 @@ resume:
         pSS->m_Flags &= (u16)~SC_KEEP_RUNNING;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1477,7 +1477,7 @@ change_state:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1631,7 +1631,7 @@ change_state:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1682,7 +1682,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1717,7 +1717,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1789,7 +1789,7 @@ f32 M03_M03_Cratemover_PickUpBox(ScriptState *pSS) {
         if (ScriptImports.Item__Getowner(vframe->crate) != 0) {
             goto copy_pickup_result;
         }
-        if (ScriptImports.Item__Isitemhidden(vframe->crate) != 0) {
+        if (ScriptImports.Item__Isitemhidden(vframe->crate)) {
             goto copy_pickup_result;
         }
         *(volatile s32 *)&frame->metakeyframenr = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, pScriptVariables->pickUpBox, eMeta_PICKUP);
@@ -1802,13 +1802,13 @@ f32 M03_M03_Cratemover_PickUpBox(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpBox;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
 copy_pickup_result:
-        *(volatile s8 *)&frame->resultFlags = (s8)(((u32)(*(volatile u8 *)&frame->extraFlags & 0xFF) >> 1) & 1);
+        *(volatile s8 *)&frame->resultFlags = ((u32)(*(volatile u8 *)&frame->extraFlags & 0xFF) >> 1) & 1;
         break;
     case 2:
         next3 = (Alllevels_Human_AttachItemToRightHand_Frame *)pFrame->m_pNextVariables;
@@ -1824,14 +1824,14 @@ copy_pickup_result:
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
             playback->clip = pScriptVariables->pickUpBox;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 45.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -1884,7 +1884,7 @@ f32 M03_M03_Cratemover_PutDownBox(ScriptState *pSS) {
             playback->clip = pScriptVariables->putDownBox;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -1896,14 +1896,14 @@ f32 M03_M03_Cratemover_PutDownBox(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = pScriptVariables->putDownBox;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 45.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 3:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:

@@ -103,7 +103,7 @@ f32 M05_M05_Phonecontroller_root_enter(ScriptState *pSS) {
         pScriptVariables->maxRings = 0xC;
         pScriptVariables->ringCount = 0;
         SF.SendCommand(pScriptVariables->phoneAction, MSG_actionhide, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -140,7 +140,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -345,10 +345,10 @@ f32 M05_M05_Phonecontroller_PhoneRingingState_enter(ScriptState *pSS) {
         pScriptVariables->isRinging = 1;
         self = pSS->m_rThis;
         SF.SendScriptCommand(self, MSG_m05_hidephoneaction, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
         case 2:
             SF.SendScriptCommand(pScriptVariables->witness, MSG_m05_hmcallswitness, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
             return __ob_rt_return(pSS);
@@ -445,7 +445,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

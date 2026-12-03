@@ -554,23 +554,23 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->sleepWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user | 1);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         next2 = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-        frame->walkResult = (s32)next2->result;
+        frame->walkResult = next2->result;
         {
             volatile Alllevels_Human_LieDown_Frame *vargs = (volatile Alllevels_Human_LieDown_Frame *)next2;
             vargs->sleepSeconds = 0;
-            vargs->fromLeft = (s8)(*(volatile u8 *)&next2->result & 0xFE);
+            vargs->fromLeft = *(volatile u8 *)&next2->result & 0xFE;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_LieDown_fc);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

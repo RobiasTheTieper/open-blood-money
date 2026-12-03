@@ -733,17 +733,17 @@ resume:
         next = (Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->trespassWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->seatIndex = (u8)(*(volatile u8 *)&next->seatIndex | 1);
+        *(volatile u8 *)&next->seatIndex = *(volatile u8 *)&next->seatIndex | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_RunToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         pFrame->m_lFunctionIndex = 3;
-        vframe->runResult = (s32)((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->runResult = ((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         return 54.0f;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

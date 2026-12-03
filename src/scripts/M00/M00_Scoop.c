@@ -877,7 +877,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -936,7 +936,7 @@ f32 M00_Scoop_EnjoyShowState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendScriptCommand(pScriptVariables->showScript, MSG_m00_startblowjob, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -993,7 +993,7 @@ resume:
     case 3:
     case 4:
     case 7:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -1009,7 +1009,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1065,7 +1065,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state3NextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -1073,13 +1073,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M00_Scoop_EnjoyShowState;
-        frame->walkToWaypointResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->walkToWaypointResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1136,14 +1136,14 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state4NextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         next = pFrame->m_pNextVariables;
-        vframe->walkToWaypointResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        vframe->walkToWaypointResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         {
             volatile Alllevels_Basefunc_StartAnimationSegment_Frame *vargs = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next;
             vargs->clip = (u16)Alllevels_Human_savedAnim_Movement_Ambient_Stand_Tense;
@@ -1161,7 +1161,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1343,7 +1343,7 @@ f32 M00_Scoop_AdjustSoundPerceptionLevel(ScriptState *pSS) {
             frame->result = 0;
             break;
         }
-        frame->result = (s32)vframe->level;
+        frame->result = vframe->level;
     }
     return __ob_rt_return(pSS);
 }
@@ -1364,7 +1364,7 @@ f32 M00_Scoop_AdjustFinalPerceptionLevel(ScriptState *pSS) {
             frame->result = 4;
             break;
         }
-        frame->result = (s32)vframe->level;
+        frame->result = vframe->level;
     }
     return __ob_rt_return(pSS);
 }
@@ -1510,7 +1510,7 @@ f32 M00_Scoop_PlayRandomTalkGesture(ScriptState *pSS) {
     case 1:
         next = (Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next->clip = (u16)pScriptVariables->idleClip;
-        *(volatile u8 *)&next->frameFlags = (u8)(*(volatile u8 *)&next->frameFlags & 0xFE);
+        *(volatile u8 *)&next->frameFlags = *(volatile u8 *)&next->frameFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
         return SC_CONTINUE;
     case 2:
@@ -1542,7 +1542,7 @@ f32 M00_Scoop_PlayTalkingAnimation(ScriptState *pSS) {
     case 1:
         next = (Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next->clip = (u16)pScriptVariables->talkUbClip;
-        *(volatile u8 *)&next->frameFlags = (u8)(*(volatile u8 *)&next->frameFlags & 0xFE);
+        *(volatile u8 *)&next->frameFlags = *(volatile u8 *)&next->frameFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
         return SC_CONTINUE;
     case 2:
@@ -1766,13 +1766,13 @@ resume:
         frame->pickupFrame = (s16)ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, vars->shootClip, eMeta_PICKUP);
         frame->putDownFrame = (s16)ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, vars->shootClip, eMeta_PUT_DOWN);
         frame->shootFrame1 = (s16)ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, vars->shootClip, eMeta_SHOOT_START);
-        frame->shootFrame2 = (s16)(frame->shootFrame1 + 7);
-        frame->shootFrame3 = (s16)(frame->shootFrame1 + 17);
+        frame->shootFrame2 = frame->shootFrame1 + 7;
+        frame->shootFrame3 = frame->shootFrame1 + 17;
         seg = (volatile PlaySegmentArguments *)pFrame->m_pNextVariables;
         seg->clip = vars->shootClip;
         seg->mode = ANIMCON_StopMatching;
         seg->startFrame = 0.0f;
-        seg->endFrame = (f32)frame->pickupFrame;
+        seg->endFrame = frame->pickupFrame;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1796,15 +1796,15 @@ resume:
         frame->stepResults.b4 = ((const HandWeaponArguments *)seg)->result.b0;
         seg->clip = vars->shootClip;
         seg->mode = ANIMCON_StopMatching;
-        seg->startFrame = (f32)frame->pickupFrame;
-        seg->endFrame = (f32)frame->shootFrame1;
+        seg->startFrame = frame->pickupFrame;
+        seg->endFrame = frame->shootFrame1;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     }
     case 8:
         SF.SendScriptCommand(vars->targetActor, MSG_m00_scoopshoot, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
     case 9: {
@@ -1821,8 +1821,8 @@ resume:
         frame->stepResults.b0 = ((const FireArguments *)seg)->result.b0;
         seg->clip = vars->shootClip;
         seg->mode = ANIMCON_StopMatching;
-        seg->startFrame = (f32)(frame->shootFrame1 + 1);
-        seg->endFrame = (f32)frame->shootFrame2;
+        seg->startFrame = frame->shootFrame1 + 1;
+        seg->endFrame = frame->shootFrame2;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 11, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1841,8 +1841,8 @@ resume:
         frame->stepResults.b1 = ((const FireArguments *)seg)->result.b0;
         seg->clip = vars->shootClip;
         seg->mode = ANIMCON_StopMatching;
-        seg->startFrame = (f32)(frame->shootFrame2 + 1);
-        seg->endFrame = (f32)frame->shootFrame3;
+        seg->startFrame = frame->shootFrame2 + 1;
+        seg->endFrame = frame->shootFrame3;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 13, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1861,8 +1861,8 @@ resume:
         frame->stepResults.b2 = ((const FireArguments *)seg)->result.b0;
         seg->clip = vars->shootClip;
         seg->mode = ANIMCON_StopMatching;
-        seg->startFrame = (f32)(frame->shootFrame3 + 1);
-        seg->endFrame = (f32)frame->putDownFrame;
+        seg->startFrame = frame->shootFrame3 + 1;
+        seg->endFrame = frame->putDownFrame;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 15, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1893,7 +1893,7 @@ resume:
         volatile PlaySegmentArguments *seg = (volatile PlaySegmentArguments *)pFrame->m_pNextVariables;
         seg->clip = vars->shootClip;
         seg->mode = ANIMCON_StopMatching;
-        seg->startFrame = (f32)(frame->putDownFrame + 1);
+        seg->startFrame = frame->putDownFrame + 1;
         seg->endFrame = -1.0f;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 18, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -1906,7 +1906,7 @@ resume:
     case 19:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1929,7 +1929,7 @@ f32 M00_Scoop_PrepareShootState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendScriptCommand(pScriptVariables->showScript, MSG_m00_stopblowjob, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1973,7 +1973,7 @@ resume:
     case 3:
     case 4:
     case 6:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -1986,7 +1986,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

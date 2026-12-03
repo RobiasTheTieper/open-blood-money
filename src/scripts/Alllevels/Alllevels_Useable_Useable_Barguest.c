@@ -159,7 +159,7 @@ f32 Alllevels_Human_PickUpDrinkWithLeftHand(ScriptState *pSS) {
         if (ScriptImports.Item__Getowner(vframe->item) != 0) {
             goto copy_drink_pickup_result;
         }
-        if (ScriptImports.Item__Isitemhidden(vframe->item) != 0) {
+        if (ScriptImports.Item__Isitemhidden(vframe->item)) {
             goto copy_drink_pickup_result;
         }
         vframe->metakeyframenr = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, (s16)vframe->clip, eMeta_PICKUP);
@@ -172,13 +172,13 @@ f32 Alllevels_Human_PickUpDrinkWithLeftHand(ScriptState *pSS) {
             playback->clip = (u16)vframe->clip;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
 copy_drink_pickup_result:
-        vframe->pickedUp = (s8)(((u32)(*(volatile u8 *)&frame->drinkFlags & 0xFF) >> 1) & 1);
+        vframe->pickedUp = ((u32)(*(volatile u8 *)&frame->drinkFlags & 0xFF) >> 1) & 1;
         break;
     case 2:
         next3 = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
@@ -194,14 +194,14 @@ copy_drink_pickup_result:
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
             playback->clip = (u16)vframe->clip;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = -1.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -309,7 +309,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -570,7 +570,7 @@ f32 Alllevels_Useable_Useable_Barguest_TakeDrinkState_destroy(ScriptState *pSS) 
         }
         break;
     case 2:
-        vframe->detachedFlags = (u8)((frame->detachedFlags & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        vframe->detachedFlags = (frame->detachedFlags & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         vframe->drink = (u32)pScriptVariables->drink;
         ScriptImports.Zgeom__Copyobjectposdir(vframe->drink, pScriptVariables->drinkPosition);
     }
@@ -771,7 +771,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -972,7 +972,7 @@ f32 Alllevels_Useable_Useable_Barguest_UseObject(ScriptState *pSS) {
         variables->bartenderReady = 0;
         variables->guestScript = guestRef;
         SF.SendScriptCommand(variables->bartenderScript, MSG_ev_bartenderallready, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -1003,13 +1003,13 @@ f32 Alllevels_Useable_Useable_Barguest_UseObject(ScriptState *pSS) {
     case 7:
     case 10:
         if (!variables->drinkServed && !variables->bartenderReady) {
-            if (__ob_rt_check_timeout(pSS, 8) != 0) {
+            if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
         case 8:
             if (ScriptImports.Engine__Gettime() - frame->waitStart > 40.0f) {
                 SF.SendScriptCommand(variables->bartenderScript, MSG_evguestleavingbar, NULL, pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 9) != 0) {
+                if (__ob_rt_check_timeout(pSS, 9)) {
                     return 0.0f;
                 }
                 break;
@@ -1035,7 +1035,7 @@ f32 Alllevels_Useable_Useable_Barguest_UseObject(ScriptState *pSS) {
         request.guest = guest->m_rThis;
         request.option = frame->requestedOption;
         SF.SendScriptCommand(variables->bartenderScript, MSG_ev_giveglass, &request, sender);
-        if (__ob_rt_check_timeout(pSS, 14) != 0) {
+        if (__ob_rt_check_timeout(pSS, 14)) {
             return 0.0f;
         }
     case 14:
@@ -1044,7 +1044,7 @@ f32 Alllevels_Useable_Useable_Barguest_UseObject(ScriptState *pSS) {
     case 16:
     case 18:
         if (!variables->drinkServed && !(ScriptImports.Engine__Gettime() - frame->waitStart >= 40.0f)) {
-            if (__ob_rt_check_timeout(pSS, 17) != 0) {
+            if (__ob_rt_check_timeout(pSS, 17)) {
                 return 0.0f;
             }
         case 17:
@@ -1053,7 +1053,7 @@ f32 Alllevels_Useable_Useable_Barguest_UseObject(ScriptState *pSS) {
         }
     case 19:
         vframe->results &= ~Waiting;
-        if (__ob_rt_check_timeout(pSS, Leave) != 0) {
+        if (__ob_rt_check_timeout(pSS, Leave)) {
             return 0.0f;
         }
     case Leave:
@@ -1090,7 +1090,7 @@ f32 Alllevels_Useable_Useable_Barguest_UseObject(ScriptState *pSS) {
                 ScriptImports.Zgeom__Copyobjectposdir(frame->drink, variables->drinkPosition);
             }
             SF.SendScriptCommand(variables->bartenderScript, MSG_evguestleavingbar, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 23) != 0) {
+            if (__ob_rt_check_timeout(pSS, 23)) {
                 return 0.0f;
             }
         }
@@ -1100,7 +1100,7 @@ f32 Alllevels_Useable_Useable_Barguest_UseObject(ScriptState *pSS) {
         variables->guestScript = 0;
         ScriptImports.Zusepoint__Unlock(frame->usePoint);
         SF.SendScriptCommand(pSS->m_rThis, MSG_evswitchtoidle, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 24) != 0) {
+        if (__ob_rt_check_timeout(pSS, 24)) {
             return 0.0f;
         }
     case 9:

@@ -834,7 +834,7 @@ f32 M10_M10_Scientist_InspectSuitcase(ScriptState *pSS) {
     case 5:
         if (*(volatile u32 *)&frame->itemincontainer != 0) {
             SF.SendCommand(*(volatile u32 *)&frame->itemincontainer, MSG_hm3explodebombnodelay, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         }
@@ -859,7 +859,7 @@ f32 M10_M10_Scientist_InspectSuitcase(ScriptState *pSS) {
         return SC_CONTINUE;
     case 8:
         next = pFrame->m_pNextVariables;
-        frame->itemResultFlags = (u8)((*(volatile u8 *)&frame->itemResultFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)next)->frameFlags & 1) * 2));
+        frame->itemResultFlags = (*(volatile u8 *)&frame->itemResultFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)next)->frameFlags & 1) * 2);
         *(volatile u16 *)&((Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next)->clip = (u16)pScriptVariables->playbackClip;
         *(volatile u32 *)&((Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next)->playbackMode = ANIMCON_StopMatching;
         *(volatile f32 *)&((Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next)->from = 31.0f;
@@ -1007,13 +1007,13 @@ resume:
     case 7:
         if (variables->suitcase == variables->realSuitcase) {
             SF.SendCommand(variables->bodyguard, MSG_m10_suitcase_dna_checked, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 8) != 0) {
+            if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
             goto after_send;
         } else {
             SF.SendCommand(variables->bodyguard, MSG_m10_suitcase_dna_checked_bad, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 9) != 0) {
+            if (__ob_rt_check_timeout(pSS, 9)) {
                 return 0.0f;
             }
             goto after_send;
@@ -1051,7 +1051,7 @@ after_send9:
     case 13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1099,20 +1099,20 @@ f32 M10_M10_Scientist_root_enter(ScriptState *pSS) {
         pScriptVariables->putSuitcaseAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Put_Suitcase");
         pScriptVariables->checkSuitcaseAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Check_Suitcase");
         anim2 = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Get_Suitcase");
-        pScriptVariables->passengerArrivalTarget = 0U;
-        pScriptVariables->levelControlScript = 0U;
-        pScriptVariables->scientistFlags = (s32)(pScriptVariables->scientistFlags | 1);
+        pScriptVariables->passengerArrivalTarget = 0;
+        pScriptVariables->levelControlScript = 0;
+        pScriptVariables->scientistFlags = pScriptVariables->scientistFlags | 1;
         pScriptVariables->playbackClip = anim2;
         pScriptVariables->phoneTakeOutAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Phone_Take_Out");
         pScriptVariables->phoneAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Phone_Talk");
         pScriptVariables->phonePutAwayAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Phone_Put_Away");
         pScriptVariables->suitcase = 0;
-        pScriptVariables->scientistFlags = (s32)(pScriptVariables->scientistFlags & ~2);
+        pScriptVariables->scientistFlags = pScriptVariables->scientistFlags & ~2;
         pScriptVariables->rejection = 0;
         levelcontrol = ScriptImports.Silevelcontrol__Getlevelcontrol();
         pScriptVariables->passengerArrivalTarget = levelcontrol;
         pScriptVariables->levelControlScript = SF.FindScriptStateByRef(levelcontrol, "m10.m10_levelcontrol");
-        pScriptVariables->activeSuitcase = (s32)pScriptVariables->initialSuitcase;
+        pScriptVariables->activeSuitcase = pScriptVariables->initialSuitcase;
         pScriptVariables->carExitClips[0] = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Car_Out_Front_Left");
         pScriptVariables->carExitClips[2] = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Car_Out_Back_Left");
         pScriptVariables->seatedAnimation = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Car_SitPose_LeftFront");
@@ -1166,7 +1166,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->callResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->callResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         __ob_rt_call(pSS, pFrame, 3, &M10_M10_Scientist_IsCarryingSuitcase_fc);
         return SC_CONTINUE;
     case 3:
@@ -1186,7 +1186,7 @@ wait_for_suitcase_check:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1228,7 +1228,7 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->releaseSecondBodyguardWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user & 0xFE);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -1244,7 +1244,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1286,7 +1286,7 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->releaseFirstBodyguardWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user & 0xFE);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -1302,7 +1302,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1344,7 +1344,7 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->notifyFirstBodyguardWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user & 0xFE);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -1360,7 +1360,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1454,7 +1454,7 @@ resume:
     case 1: {
         volatile Alllevels_Human_AttachItemToLeftHand_Frame *args = (volatile Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
         args->actor = (u32)pSS->m_rThis;
-        args->item = (s32)pScriptVariables->activeSuitcase;
+        args->item = pScriptVariables->activeSuitcase;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
@@ -1480,7 +1480,7 @@ resume:
     default:
         pFrame->m_lFunctionIndex = 1;
         result = 0.0f;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return result;
@@ -1508,9 +1508,9 @@ f32 M10_M10_Scientist_RandomIntInRange(ScriptState *pSS) {
         minSec2 = vframe->minSec;
         frame->randomValue = (s32)((f32)minSec2 + (ScriptImports.Engine__Random() * (f32)((vframe->maxSec - vframe->minSec) + 1)));
         if (vframe->randomValue > vframe->maxSec) {
-            frame->randomValue = (s32)vframe->maxSec;
+            frame->randomValue = vframe->maxSec;
         }
-        frame->result = (s32)vframe->randomValue;
+        frame->result = vframe->randomValue;
     }
     return __ob_rt_return(pSS);
 }
@@ -1531,7 +1531,7 @@ f32 M10_M10_Scientist_IsCarryingSuitcase(ScriptState *pSS) {
     case 1:
         frame->owner = ScriptImports.Item__Getowner(pScriptVariables->activeSuitcase);
         vframe->ownerIsSelf = vframe->owner == pSS->m_rThis;
-        frame->result = (s8)(*(volatile u8 *)&frame->carryFlags & 1);
+        frame->result = *(volatile u8 *)&frame->carryFlags & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -1681,7 +1681,7 @@ f32 M10_M10_Scientist_PickUpSuitcase(ScriptState *pSS) {
         pReachForItem->clip = pScriptVariables->pickUpClip;
         pReachForItem->mode = UpperBodySegment;
         pReachForItem->from = 0.0f;
-        pReachForItem->to = (f32)pLivePickUp->pickUpFrame;
+        pReachForItem->to = pLivePickUp->pickUpFrame;
         pReachForItem->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1697,13 +1697,13 @@ f32 M10_M10_Scientist_PickUpSuitcase(ScriptState *pSS) {
         pLiftItem = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         pLiftItem->clip = pScriptVariables->pickUpClip;
         pLiftItem->mode = UpperBodySegment;
-        pLiftItem->from = (f32)pLivePickUp->pickUpFrame;
+        pLiftItem->from = pLivePickUp->pickUpFrame;
         pLiftItem->to = -1.0f;
         pLiftItem->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 5:
-        if (__ob_rt_check_timeout(pSS, CleanupIndex) != 0) {
+        if (__ob_rt_check_timeout(pSS, CleanupIndex)) {
             return 0.0f;
         }
     case CleanupIndex:
@@ -1980,8 +1980,8 @@ void M10_M10_Scientist_RideInCarState_on_evm10_showeventcam(ScriptState *pSS, ZM
     } else {
         {
             volatile Alllevels_Basefunc_StartEventCameraWithPosition_Frame *vargs = (volatile Alllevels_Basefunc_StartEventCameraWithPosition_Frame *)callFrame;
-            vargs->subject = (s32)((M10_M10_Levelcontrol_Variables *)alien->m_pScriptVariables)->secondCar;
-            vargs->lookAt = (s32)pScriptVariables->lookAt;
+            vargs->subject = ((M10_M10_Levelcontrol_Variables *)alien->m_pScriptVariables)->secondCar;
+            vargs->lookAt = pScriptVariables->lookAt;
             vargs->priority = 0x2A;
             vargs->duration = 9.0f;
             vargs->position = eEventCameraPosition_Bottom;
@@ -2068,7 +2068,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2090,7 +2090,7 @@ f32 M10_M10_Scientist_ArrivedAsPassengerState_enter(ScriptState *pSS) {
     case 1:
         if (!(pScriptVariables->scientistFlags & 2)) {
             SF.SendCommand(pScriptVariables->passengerArrivalTarget, MSG_m10_passengerarrived, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         case 2:
@@ -2161,7 +2161,7 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->arrivalWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user & 0xFE);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -2179,7 +2179,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2200,7 +2200,7 @@ void M10_M10_Scientist_WaitForSuitcaseCheckState_on_m10_checksuitcase(ScriptStat
     if (callFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->suitcase = (s32)pScriptVariables->realSuitcase;
+    pScriptVariables->suitcase = pScriptVariables->realSuitcase;
     callFrame->state = &M10_M10_Scientist_InspectSuitcaseState;
     __ob_rt_call(pSS, &callFrame->header, 7, &M10_M10_Scientist_SetIdleState_fc);
     SF.Free(callFrame);
@@ -2259,7 +2259,7 @@ resume:
     case 2:
         *(volatile ScriptArgumentWord *)&frame->moveResult = *(volatile ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         SF.SendCommand(pScriptVariables->firstBodyguard, MSG_m10_stopfollow, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -2279,7 +2279,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

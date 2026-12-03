@@ -622,7 +622,7 @@ f32 M06_M06_Deliveryguy_ActivateObjectsAtPosition(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->nr = 0U;
+        frame->nr = 0;
         for (;;) {
         case 2:
         case 5:
@@ -633,13 +633,13 @@ f32 M06_M06_Deliveryguy_ActivateObjectsAtPosition(ScriptState *pSS) {
             frame->ref = ScriptImports.Zlist__Getref(pScriptVariables->activationList, (s32)(s16)vframe->nr);
             ScriptImports.Zgeom__Setposition(vframe->ref, vframe->x, vframe->y, vframe->z);
             SF.SendCommand(ScriptImports.Zlist__Getref(pScriptVariables->activationList, (s32)(s16)vframe->nr), MSG_activate, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         case 3:
         case 4:
-            frame->nr = (u16)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            frame->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -680,12 +680,12 @@ f32 M06_M06_Deliveryguy_PickUpSuitcase(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->actionFlags = (u8)((frame->actionFlags & 0xFE) | (*(u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->actionFlags = (frame->actionFlags & 0xFE) | (*(u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->item = (s32)pScriptVariables->suitcase;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PickUpItemWithLeftHand_fc);
         return SC_CONTINUE;
     case 3:
-        frame->actionFlags = (u8)((frame->actionFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1) * 2));
+        frame->actionFlags = (frame->actionFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1) * 2);
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -848,7 +848,7 @@ resume:
     case 4:
         inMeeting = 0;
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m06_assassininmeeting, &inMeeting, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -858,7 +858,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -885,7 +885,7 @@ f32 M06_M06_Deliveryguy_WalkDeliveryRouteState_run(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(M06_M06_Deliveryguy_WalkDeliveryRouteState_run_Children));
@@ -898,7 +898,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         if (ScriptImports.Item__Getowner(pScriptVariables->suitcase) != pSS->m_rThis) {
-            ((Alllevels_Basefunc_SetPathFollowerWaypointList_Frame *)pFrame->m_pNextVariables)->waypoints = (s32)pScriptVariables->deliveryRoute;
+            ((Alllevels_Basefunc_SetPathFollowerWaypointList_Frame *)pFrame->m_pNextVariables)->waypoints = pScriptVariables->deliveryRoute;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_SetPathFollowerWaypointList_fc);
             return SC_CONTINUE;
         }
@@ -917,7 +917,7 @@ resume:
     case 6:
     case 7:
     case 9:
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     case 8:
@@ -932,7 +932,7 @@ resume:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1021,7 +1021,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1048,9 +1048,9 @@ void M06_M06_Deliveryguy_on_actordamage(ScriptState *pSS, ZMSG msg, void *pData)
     if ((payload->idamagetype == 1) && ((hitLink = payload->ihitlink, (((u32)(hitLink - 1) < 2U) != 0)) || (hitLink == 4) || (hitLink == 3))) {
         {
             M06_M06_Deliveryguy_ActivateObjectsAtPosition_Frame *args = (M06_M06_Deliveryguy_ActivateObjectsAtPosition_Frame *)callFrame;
-            args->x = (f32)payload->vhitlocationx;
-            args->y = (f32)payload->vhitlocationy;
-            args->z = (f32)payload->vhitlocationz;
+            args->x = payload->vhitlocationx;
+            args->y = payload->vhitlocationy;
+            args->z = payload->vhitlocationz;
         }
         __ob_rt_call(pSS, &callFrame->header, 7, &M06_M06_Deliveryguy_ActivateObjectsAtPosition_fc);
     }
@@ -1144,7 +1144,7 @@ f32 M06_M06_Deliveryguy_HandleDeath(ScriptState *pSS) {
     f32 result;
     s32 resume;
     pFrame = __ob_rt_frame(pSS);
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
@@ -1152,7 +1152,7 @@ f32 M06_M06_Deliveryguy_HandleDeath(ScriptState *pSS) {
         messageData = 0;
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m06_assassininmeeting, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -1266,7 +1266,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1428,7 +1428,7 @@ resume:
         break;
     }
     pFrame->m_lFunctionIndex = 1;
-    if (SF.CheckTimeout() != 0) {
+    if (SF.CheckTimeout()) {
         return 0.0f;
     }
     goto resume;
@@ -1491,7 +1491,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

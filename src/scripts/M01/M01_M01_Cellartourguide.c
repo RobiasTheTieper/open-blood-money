@@ -662,7 +662,7 @@ f32 M01_M01_Cellartourguide_GetNextTourStop(ScriptState *pSS) {
     case 1:
         tourStopIndex2 = pScriptVariables->tourStopIndex;
         if (tourStopIndex2 < (pScriptVariables->count - 1)) {
-            pScriptVariables->tourStopIndex = (s32)(tourStopIndex2 + 1);
+            pScriptVariables->tourStopIndex = tourStopIndex2 + 1;
         } else {
             pScriptVariables->tourStopIndex = 1;
         }
@@ -929,7 +929,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state2NextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -937,12 +937,12 @@ resume:
     case 2:
         next2 = pFrame->m_pNextVariables;
         ((Alllevels_Human_PlaySpeechLine_Frame *)next2)->line = (s8 *)"/M01/Oneliners/TourGuideAnnouncesTour/M01_TGAT_01DrugLabWorker";
-        frame->walkToWaypointResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
+        frame->walkToWaypointResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlaySpeechLine_fc);
         return SC_CONTINUE;
     case 3:
         next = pFrame->m_pNextVariables;
-        vframe->firstPlaySpeechLineResult = (s32)((Alllevels_Human_PlaySpeechLine_Frame *)next)->result;
+        vframe->firstPlaySpeechLineResult = ((Alllevels_Human_PlaySpeechLine_Frame *)next)->result;
         {
             volatile Alllevels_Basefunc_StartAnimationSegment_Frame *vargs = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next;
             vargs->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
@@ -952,7 +952,7 @@ resume:
         return SC_CONTINUE;
     case 4:
         SF.SendCommand(pScriptVariables->tourWaitTarget, MSG_m01_waitfortour, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5: {
@@ -974,13 +974,13 @@ resume:
     case 8:
         next3 = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next3)->target = &M01_M01_Cellartourguide_WaitForTouristCountState;
-        frame->secondPlaySpeechLineResult = (s32)((Alllevels_Human_PlaySpeechLine_Frame *)next3)->result;
+        frame->secondPlaySpeechLineResult = ((Alllevels_Human_PlaySpeechLine_Frame *)next3)->result;
         __ob_rt_call_state(pSS, pFrame, 9, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1069,7 +1069,7 @@ void M01_M01_Cellartourguide_LeadTourStopState_on_m01_attourpoint(ScriptState *p
     M01_M01_Cellartourguide_Variables *pScriptVariables;
 
     pScriptVariables = pSS->m_pScriptVariables;
-    pScriptVariables->visitorsAtPoint = (s32)(pScriptVariables->visitorsAtPoint + 1);
+    pScriptVariables->visitorsAtPoint = pScriptVariables->visitorsAtPoint + 1;
 }
 
 void M01_M01_Cellartourguide_LeadTourStopState_messages(ScriptState *pSS, ZMSG msg, void *pData) {
@@ -1165,7 +1165,7 @@ resume:
         variables->visitorsAtPoint = 0;
         message.lookPoint = frame->lookPoint;
         SF.SendCommand(variables->tourGroup, MSG_m01_nexttourpoint, &message, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     }
@@ -1204,7 +1204,7 @@ resume:
     case 10:
         if (!(frame->waitingSince <= ScriptImports.Engine__Gettime() - 15.0f) &&
             variables->visitorsAtPoint < VisitorCount) {
-            if (__ob_rt_check_timeout(pSS, 9) != 0) {
+            if (__ob_rt_check_timeout(pSS, 9)) {
                 return 0.0f;
             }
         case 9:
@@ -1227,7 +1227,7 @@ resume:
     case 14:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1312,7 +1312,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1370,7 +1370,7 @@ resume:
         }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1461,7 +1461,7 @@ f32 M01_M01_Cellartourguide_WaitForTouristCountState_run(ScriptState *pSS) {
     pScriptVariables = pSS->m_pScriptVariables;
     pStateVariables = pSS->m_pStateVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(M01_M01_Cellartourguide_WaitForTouristCountState_run_Children));
@@ -1494,7 +1494,7 @@ resume:
             SF.SendScriptCommand(pScriptVariables->tourScript, MSG_m01_resettouristcount, NULL, pSS->m_rThis);
             messageData2 = 0;
             SF.SendCommand(pScriptVariables->tourGroup, MSG_m01_nexttourpoint, &messageData2, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -1505,7 +1505,7 @@ resume:
         case 6:
         default:
             pFrame->m_lFunctionIndex = 1;
-            if (SF.CheckTimeout() == 0) {
+            if (!SF.CheckTimeout()) {
                 goto resume;
             }
         }

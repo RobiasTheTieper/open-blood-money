@@ -609,7 +609,7 @@ f32 M00_Druggirl_RunToHideState_destroy(ScriptState *pSS) {
             break;
         }
         SF.SendCommand(hideObject, MSG_deactivate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -702,19 +702,19 @@ resume:
             next = (Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
             *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->distanceTarget);
             *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-            *(volatile u8 *)&next->seatIndex = (s8)((u8) * (volatile u8 *)&next->seatIndex | 1);
+            *(volatile u8 *)&next->seatIndex = (u8) * (volatile u8 *)&next->seatIndex | 1;
             __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_RunToWaypoint_fc);
             return SC_CONTINUE;
         }
     default:
 loop_continue:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
     case 4:
-        vframe->runToWaypointResult = (s32)((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->runToWaypointResult = ((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         goto loop_continue;
     case SC_EXIT:
         SF.Free(pFrame->m_pNextVariables);
@@ -879,7 +879,7 @@ resume:
     case 4:
     case 5:
     case 7:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -888,7 +888,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -961,8 +961,8 @@ f32 M00_Druggirl_PatrolAfterRepairState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         pScriptVariables->idleState = &M00_Druggirl_PatrolAfterRepairState;
-        pScriptVariables->flags = (s32)(pScriptVariables->flags & ~0x200);
-        pScriptVariables->civFlags = (s32)(pScriptVariables->civFlags | 4);
+        pScriptVariables->flags = pScriptVariables->flags & ~0x200;
+        pScriptVariables->civFlags = pScriptVariables->civFlags | 4;
     }
     return __ob_rt_return(pSS);
 }
@@ -1028,7 +1028,7 @@ resume:
         vframe->res2 = ((const struct MoveToArgs *)pFrame->m_pNextVariables)->result;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1219,7 +1219,7 @@ resume:
     case 5:
     case 8:
         if (!(vframe->endTime <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -1243,7 +1243,7 @@ resume:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1415,7 +1415,7 @@ resume:
     case 3:
     case 4:
     case 7:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -1429,7 +1429,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

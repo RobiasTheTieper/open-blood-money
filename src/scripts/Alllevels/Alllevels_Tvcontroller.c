@@ -195,7 +195,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -225,14 +225,14 @@ f32 Alllevels_Tvcontroller_root_enter(ScriptState *pSS) {
         pScriptVariables->isDestroyed = 0;
         pScriptVariables->currentChannel = -1;
         now = ScriptImports.Engine__Gettime();
-        pScriptVariables->channel4 = (s32)pScriptVariables->channels[4];
-        pScriptVariables->channel5 = (s32)pScriptVariables->channels[5];
-        pScriptVariables->channel6 = (s32)pScriptVariables->channels[6];
-        pScriptVariables->channel7 = (s32)pScriptVariables->channels[7];
-        pScriptVariables->channels[0] = (s32)pScriptVariables->channels[9];
-        pScriptVariables->channels[1] = (s32)pScriptVariables->channels[10];
-        pScriptVariables->channels[2] = (s32)pScriptVariables->channels[11];
-        pScriptVariables->channels[3] = (s32)pScriptVariables->channels[12];
+        pScriptVariables->channel4 = pScriptVariables->channels[4];
+        pScriptVariables->channel5 = pScriptVariables->channels[5];
+        pScriptVariables->channel6 = pScriptVariables->channels[6];
+        pScriptVariables->channel7 = pScriptVariables->channels[7];
+        pScriptVariables->channels[0] = pScriptVariables->channels[9];
+        pScriptVariables->channels[1] = pScriptVariables->channels[10];
+        pScriptVariables->channels[2] = pScriptVariables->channels[11];
+        pScriptVariables->channels[3] = pScriptVariables->channels[12];
         pScriptVariables->hitmanArrived = 0;
         pScriptVariables->lastSwitchTime = now;
         frame->channelIndex = 0;
@@ -245,7 +245,7 @@ f32 Alllevels_Tvcontroller_root_enter(ScriptState *pSS) {
             frame->channelObject = (u32)pScriptVariables->channels[vframe->channelIndex];
             if (vframe->channelObject != 0) {
                 SF.SendCommand(vframe->channelObject, MSG_deactivate, NULL, pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 3) != 0) {
+                if (__ob_rt_check_timeout(pSS, 3)) {
                     return 0.0f;
                 }
             case 3:
@@ -253,8 +253,8 @@ f32 Alllevels_Tvcontroller_root_enter(ScriptState *pSS) {
                 ScriptImports.Audio__Setsoundobjectautodelete(vframe->sndobjsoundobjectref, 0);
             }
         case 4:
-            frame->channelIndex = (s32)(vframe->channelIndex + 1);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            frame->channelIndex = vframe->channelIndex + 1;
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -303,7 +303,7 @@ f32 Alllevels_Tvcontroller_ChooseRandomAvailableChannel(ScriptState *pSS) {
         case 3:
 retry:
             if (!frame->foundChannel && (s16)frame->attempts < 10) {
-                if (__ob_rt_check_timeout(pSS, 4) != 0) {
+                if (__ob_rt_check_timeout(pSS, 4)) {
                     return 0.0f;
                 }
             case 4:
@@ -401,8 +401,8 @@ resume:
                 ScriptImports.Zgeom__Hide(vframe->channelObject, 1);
             }
         case 3:
-            frame->channelIndex = (s32)(vframe->channelIndex + 1);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            frame->channelIndex = vframe->channelIndex + 1;
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -420,7 +420,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -465,7 +465,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -540,7 +540,7 @@ void Alllevels_Tvcontroller_on_tvcontroller_switchchannel(ScriptState *pSS, ZMSG
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->queuedChannel = (s32)payload->queuedChannel;
+    pScriptVariables->queuedChannel = payload->queuedChannel;
     ((ScriptStateChangeArguments *)stateFrame)->target = &Alllevels_Tvcontroller_ShowChannelState;
     __ob_rt_call_state(pSS, stateFrame, 4, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -701,11 +701,11 @@ f32 Alllevels_Tvcontroller_ChooseNextChannelState_destroy(ScriptState *pSS) {
             return __ob_rt_return(pSS);
         }
         SF.SendCommand(activeSoundObject, MSG_deactivate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
-        pStateVariables->activeSoundObj = 0U;
+        pStateVariables->activeSoundObj = 0;
         return __ob_rt_return(pSS);
     }
     return __ob_rt_return(pSS);
@@ -770,7 +770,7 @@ resume:
         }
         if (state->activeSoundObj != 0) {
             SF.SendCommand(state->activeSoundObj, MSG_activate, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         case 2:
@@ -784,7 +784,7 @@ resume:
                         goto deactivate_tv;
                     }
                 }
-                if (__ob_rt_check_timeout(pSS, 5) != 0) {
+                if (__ob_rt_check_timeout(pSS, 5)) {
                     return 0.0f;
                 }
             case 5:
@@ -794,7 +794,7 @@ resume:
         case 7:
 deactivate_tv:
             SF.SendCommand(state->activeSoundObj, MSG_deactivate, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 8) != 0) {
+            if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
         }
@@ -837,7 +837,7 @@ finish_cycle:
         return 0.0f;
     }
     pFrame->m_lFunctionIndex = 1;
-    if (SF.CheckTimeout() != 0) {
+    if (SF.CheckTimeout()) {
         return 0.0f;
     }
     goto resume;
@@ -887,7 +887,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         if (pScriptVariables->queuedChannel != pScriptVariables->currentChannel) {
-            frame->channelGeom = 0U;
+            frame->channelGeom = 0;
             frame->channelIndex = 0;
             for (;;) {
             case 2:
@@ -900,8 +900,8 @@ resume:
                     ScriptImports.Zgeom__Hide(vframe->channelGeom, 1);
                 }
             case 3:
-                frame->channelIndex = (s32)(vframe->channelIndex + 1);
-                if (__ob_rt_check_timeout(pSS, 4) != 0) {
+                frame->channelIndex = vframe->channelIndex + 1;
+                if (__ob_rt_check_timeout(pSS, 4)) {
                     return 0.0f;
                 }
             }
@@ -926,7 +926,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -956,7 +956,7 @@ f32 Alllevels_Tvcontroller_DeactivateCurrentChannel(ScriptState *pSS) {
         currentChannel = pScriptVariables->channels[pScriptVariables->currentChannel];
         if (currentChannel != 0) {
             SF.SendCommand(currentChannel, MSG_deactivate, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         }

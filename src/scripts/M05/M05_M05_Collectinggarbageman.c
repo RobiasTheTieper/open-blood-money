@@ -700,19 +700,19 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->idleWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user & 0xFE);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         next2 = pFrame->m_pNextVariables;
-        vframe->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
+        vframe->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
         ((Alllevels_Human_PlayStandAnimationByTension_Frame *)next2)->duration = 0;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -832,7 +832,7 @@ resume:
     case 3:
         frame->turnResult = (frame->turnResult & ~TurnComplete) | ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->result;
         SF.SendCommand(variables->container, MSG_containeropen, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4: {
@@ -854,7 +854,7 @@ resume:
         return SC_CONTINUE;
     case 7:
         SF.SendCommand(variables->container, MSG_containerclose, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     case 8: {
@@ -875,7 +875,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1116,7 +1116,7 @@ loop_continue:
 loop_next:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1247,7 +1247,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToPositionWithFollowUp_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->walkToPositionResult = (s32)((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->walkToPositionResult = ((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
             args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->walkToRubbishWaypoint;
@@ -1257,7 +1257,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 3:
-        vframe->firstWalkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->firstWalkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         ((volatile Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 5;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
@@ -1270,7 +1270,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 5:
-        vframe->secondWalkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->secondWalkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         ((volatile Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 5;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
@@ -1281,7 +1281,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1414,7 +1414,7 @@ check_collection_state:
         if (!(pScriptVariables->garbageFlags & 2)) {
             rubbishIndex = pScriptVariables->rubbishIndex;
             if (rubbishIndex < ScriptImports.Zlist__Getcount(((u32)pScriptVariables->rubbishList))) {
-                if (__ob_rt_check_timeout(pSS, 4) != 0) {
+                if (__ob_rt_check_timeout(pSS, 4)) {
                     return 0.0f;
                 }
             case 4:
@@ -1432,7 +1432,7 @@ check_collection_state:
                     return SC_CONTINUE;
                 }
 advance_rubbish_index:
-                pScriptVariables->rubbishIndex = (s8)((u8)pScriptVariables->rubbishIndex + 1);
+                pScriptVariables->rubbishIndex = (u8)pScriptVariables->rubbishIndex + 1;
                 goto check_collection_state;
             } else {
             case 7:
@@ -1441,7 +1441,7 @@ resume_case_7:
                     *(s8 *)&frame->resultFlags = 1;
                     break;
                 }
-                pScriptVariables->routeIndex = (s32)(pScriptVariables->routeIndex + 1);
+                pScriptVariables->routeIndex = pScriptVariables->routeIndex + 1;
                 *(s8 *)&frame->resultFlags = 0;
                 break;
             }
@@ -1513,22 +1513,22 @@ resume:
         {
             volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
             args->target = (uptr)(SC_POINTER_TYPED_WORD(const STATECONTROLLER *))*(SC_POINTER_TYPED_WORD(const STATECONTROLLER *)*)&pScriptVariables->rubbish;
-            args->followUp = (const FUNCTIONCONTROLLER *)0;
+            args->followUp = NULL;
             args->runFollowUp = 0;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         next2 = pFrame->m_pNextVariables;
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
         ((Alllevels_Human_TurnToFaceObject_TargetWord *)next2)->target = (SC_POINTER_TYPED_WORD(const STATECONTROLLER *))*(SC_POINTER_TYPED_WORD(const STATECONTROLLER *)*)&pScriptVariables->rubbish;
-        ((Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte = (u8)(((Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte & 0xFE);
+        ((Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte = ((Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte & 0xFE;
         ((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 3:
         next = (Alllevels_Human_PickUpItemLeftHandDefaultAnimation_Frame *)pFrame->m_pNextVariables;
-        frame->rubbishFlags = (u8)((*(volatile u8 *)&frame->rubbishFlags & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)next)->frameFlags & 1));
+        frame->rubbishFlags = (*(volatile u8 *)&frame->rubbishFlags & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)next)->frameFlags & 1);
         *(SC_POINTER_TYPED_WORD(const STATECONTROLLER *)*)&next->item = (SC_POINTER_TYPED_WORD(const STATECONTROLLER *))*(SC_POINTER_TYPED_WORD(const STATECONTROLLER *)*)&pScriptVariables->rubbish;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PickUpItemLeftHandDefaultAnimation_fc);
         return SC_CONTINUE;
@@ -1543,7 +1543,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

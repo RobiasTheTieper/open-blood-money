@@ -886,7 +886,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -984,7 +984,7 @@ after_approach:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1039,7 +1039,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1114,7 +1114,7 @@ f32 M05_M05_Backupguard_IdleWaitState_enter(ScriptState *pSS) {
         earliestDeadline = ScriptImports.Engine__Gettime() + maxDelay;
         randomDelay = ScriptImports.Engine__Random() * maxDelay;
         pScriptVariables->idleState = &M05_M05_Backupguard_IdleWaitState;
-        pScriptVariables->stateDeadline = (f32)(earliestDeadline + randomDelay);
+        pScriptVariables->stateDeadline = earliestDeadline + randomDelay;
     }
     return __ob_rt_return(pSS);
 }
@@ -1155,7 +1155,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1298,7 +1298,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1338,11 +1338,11 @@ f32 M05_M05_Backupguard_StandAlertState_enter(ScriptState *pSS) {
         earliestDeadline = ScriptImports.Engine__Gettime() + maxDelay;
         randomDelay = ScriptImports.Engine__Random() * maxDelay;
         pScriptVariables->idleState = &M05_M05_Backupguard_RunToSupportState;
-        pScriptVariables->stateDeadline = (f32)(earliestDeadline + randomDelay);
+        pScriptVariables->stateDeadline = earliestDeadline + randomDelay;
         pStateVariables->alertFlags |= 1;
         if (pScriptVariables->weaponType != 0 && !(pScriptVariables->actorFlags & HUMAN_FLAG_WEAPON_DRAWN)) {
             next = (Alllevels_Human_DrawWeapon_Frame *)pFrame->m_pNextVariables;
-            next->frameFlags = (u8)(next->frameFlags & 0xFE);
+            next->frameFlags = next->frameFlags & 0xFE;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_DrawWeapon_fc);
             return SC_CONTINUE;
         }
@@ -1385,7 +1385,7 @@ resume:
     case 1:
         stateFlags = pStateVariables->alertFlags;
         if (stateFlags & 1) {
-            pStateVariables->alertFlags = (u8)(stateFlags & 0xFE);
+            pStateVariables->alertFlags = stateFlags & 0xFE;
             next = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
             next->clip = (u16)Alllevels_Human_savedAnim_Movement_Ambient_Stand_Alert;
             next->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
@@ -1404,7 +1404,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1507,7 +1507,7 @@ resume:
     case 2: {
         volatile Alllevels_Basefunc_RunToWaypoint_Frame *args = (volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->runToSupportWaypoint;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_RunToWaypoint_fc);
@@ -1521,7 +1521,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1612,7 +1612,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1668,7 +1668,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->runToSupportWaypoint;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -1676,13 +1676,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M05_M05_Backupguard_IdleWaitState;
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

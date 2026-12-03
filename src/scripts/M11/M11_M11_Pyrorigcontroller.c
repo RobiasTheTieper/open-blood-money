@@ -78,7 +78,7 @@ f32 M11_M11_Pyrorigcontroller_root_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->rig, MSG_deactivate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -106,7 +106,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -147,7 +147,7 @@ f32 M11_M11_Pyrorigcontroller_ActivateRigState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->rig, MSG_activate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -175,7 +175,7 @@ f32 M11_M11_Pyrorigcontroller_ActivateRigState_destroy(ScriptState *pSS) {
         vframe->y = (f32)(vframe->y - 1000.0f);
         ScriptImports.Zgeom__Setposition(pScriptVariables->rig, vframe->x, vframe->y, vframe->z);
         SF.SendCommand(pScriptVariables->rig, MSG_deactivate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -211,7 +211,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

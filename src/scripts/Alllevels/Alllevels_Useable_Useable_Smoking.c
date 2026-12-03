@@ -223,7 +223,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -684,7 +684,7 @@ idleLoop:
                 ((CivilianPocketVariables *)scripts.civilian->m_pScriptVariables)->leftPocketItem = 0;
             }
         }
-        if (__ob_rt_check_timeout(pSS, CleanUp) != 0) {
+        if (__ob_rt_check_timeout(pSS, CleanUp)) {
             return 0.0f;
         }
     case CleanUp:
@@ -731,7 +731,7 @@ puffLoop:
                 frame->smokeToShow = frame->smoke;
                 ScriptImports.Zgeom__Hide(frame->smokeToShow, 0);
                 SF.SendCommand(frame->smoke, MSG_activate, NULL, pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 8) != 0) {
+                if (__ob_rt_check_timeout(pSS, 8)) {
                     return 0.0f;
                 }
             } else {
@@ -752,14 +752,14 @@ puffLoop:
     case 9:
     case 10:
         ++frame->puffs;
-        if (__ob_rt_check_timeout(pSS, 11) != 0) {
+        if (__ob_rt_check_timeout(pSS, 11)) {
             return 0.0f;
         }
         goto puffLoop;
     case 15:
     case 16:
         ++frame->idleRepeats;
-        if (__ob_rt_check_timeout(pSS, 17) != 0) {
+        if (__ob_rt_check_timeout(pSS, 17)) {
             return 0.0f;
         }
         goto idleLoop;

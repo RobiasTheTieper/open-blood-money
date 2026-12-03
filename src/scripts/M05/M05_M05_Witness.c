@@ -1018,8 +1018,8 @@ f32 M05_M05_Witness_DisableUpperBodyHoldAnimations(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(LocalVarEntry);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->couchStartSeconds = (s32)ScriptImports.Engine__Gettime();
-        time = (s32)ScriptImports.Engine__Gettime();
+        pScriptVariables->couchStartSeconds = ScriptImports.Engine__Gettime();
+        time = ScriptImports.Engine__Gettime();
         pScriptVariables->savedClip = 0;
         pScriptVariables->busy = 1;
         pScriptVariables->lastCouchLineSeconds = time;
@@ -1205,7 +1205,7 @@ f32 M05_M05_Witness_RunToSafeSpotState_enter(ScriptState *pSS) {
     M05_M05_Witness_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
     pScriptVariables = pSS->m_pScriptVariables;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
@@ -1217,7 +1217,7 @@ f32 M05_M05_Witness_RunToSafeSpotState_enter(ScriptState *pSS) {
         messageData = 1;
         SF.SendScriptCommand(pScriptVariables->routePartner, MSG_m05_followwitness, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -1239,7 +1239,7 @@ f32 M05_M05_Witness_RunToSafeSpotState_destroy(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendScriptCommand(pScriptVariables->routePartner, MSG_m05_stopfollowdownstairs, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -1357,11 +1357,11 @@ start_scared_holster:
     case 8:
     case 9:
 loop_scared:
-        if (__ob_rt_check_timeout(pSS, 10) != 0) {
+        if (__ob_rt_check_timeout(pSS, 10)) {
             return 0.0f;
         }
     case 10:
-        if (ScriptImports.Zlink__Checkanimrunning(pSS->m_rThis, frame->scaredAnimHandle) != 0) {
+        if (ScriptImports.Zlink__Checkanimrunning(pSS->m_rThis, frame->scaredAnimHandle)) {
             pFrame->m_lFunctionIndex = 11;
             return 0.5f;
         case 11:
@@ -1379,7 +1379,7 @@ loop_scared_next:
     case 13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1559,7 +1559,7 @@ resumeTelevision:
             return SC_CONTINUE;
         }
     case 10:
-        variables->lastCouchLineSeconds = (s32)ScriptImports.Engine__Gettime();
+        variables->lastCouchLineSeconds = ScriptImports.Engine__Gettime();
         goto updateWitnessWife;
     case 11:
         break;
@@ -1669,7 +1669,7 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
         seg->clip = (u16)vars->tvRemoteAnim;
         seg->mode = ANIMCON_StopMatching;
         seg->from = 1.0f;
-        seg->to = (f32)frame->pickupFrame;
+        seg->to = frame->pickupFrame;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1687,17 +1687,17 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
         frame->itemFlags.b1 = ((const ItemHandArguments *)pFrame->m_pNextVariables)->result.b0;
         seg->clip = (u16)vars->tvRemoteAnim;
         seg->mode = ANIMCON_StopMatching;
-        seg->from = (f32)frame->pickupFrame;
-        seg->to = (f32)frame->clickFrame1;
+        seg->from = frame->pickupFrame;
+        seg->to = frame->clickFrame1;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     }
     case 4:
         if (!(vars->witnessFlags & FlagSkipChannelSwitch)) {
-            channelId1 = (s32)frame->channel1;
+            channelId1 = frame->channel1;
             SF.SendCommand(vars->tvController, MSG_tvcontroller_switchchannel, &channelId1, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -1706,17 +1706,17 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
             (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = (u16)vars->tvRemoteAnim;
         seg->mode = ANIMCON_StopMatching;
-        seg->from = (f32)frame->clickFrame1;
-        seg->to = (f32)frame->clickFrame2;
+        seg->from = frame->clickFrame1;
+        seg->to = frame->clickFrame2;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     }
     case 6:
         if (!(vars->witnessFlags & FlagSkipChannelSwitch)) {
-            channelId2 = (s32)frame->channel2;
+            channelId2 = frame->channel2;
             SF.SendCommand(vars->tvController, MSG_tvcontroller_switchchannel, &channelId2, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
         }
@@ -1725,17 +1725,17 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
             (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = (u16)vars->tvRemoteAnim;
         seg->mode = ANIMCON_StopMatching;
-        seg->from = (f32)frame->clickFrame2;
-        seg->to = (f32)frame->clickFrame3;
+        seg->from = frame->clickFrame2;
+        seg->to = frame->clickFrame3;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     }
     case 8:
         if (!(vars->witnessFlags & FlagSkipChannelSwitch)) {
-            channelId3 = (s32)frame->channel3;
+            channelId3 = frame->channel3;
             SF.SendCommand(vars->tvController, MSG_tvcontroller_switchchannel, &channelId3, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 9) != 0) {
+            if (__ob_rt_check_timeout(pSS, 9)) {
                 return 0.0f;
             }
         }
@@ -1744,17 +1744,17 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
             (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = (u16)vars->tvRemoteAnim;
         seg->mode = ANIMCON_StopMatching;
-        seg->from = (f32)frame->clickFrame3;
-        seg->to = (f32)frame->clickFrame4;
+        seg->from = frame->clickFrame3;
+        seg->to = frame->clickFrame4;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     }
     case 10:
         if (!(vars->witnessFlags & FlagSkipChannelSwitch)) {
-            channelId4 = (s32)frame->channel4;
+            channelId4 = frame->channel4;
             SF.SendCommand(vars->tvController, MSG_tvcontroller_switchchannel, &channelId4, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 11) != 0) {
+            if (__ob_rt_check_timeout(pSS, 11)) {
                 return 0.0f;
             }
         }
@@ -1763,17 +1763,17 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
             (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = (u16)vars->tvRemoteAnim;
         seg->mode = ANIMCON_StopMatching;
-        seg->from = (f32)frame->clickFrame4;
-        seg->to = (f32)frame->clickFrame5;
+        seg->from = frame->clickFrame4;
+        seg->to = frame->clickFrame5;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 12, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     }
     case 12:
         if (!(vars->witnessFlags & FlagSkipChannelSwitch)) {
-            channelId5 = (s32)frame->channel5;
+            channelId5 = frame->channel5;
             SF.SendCommand(vars->tvController, MSG_tvcontroller_switchchannel, &channelId5, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 13) != 0) {
+            if (__ob_rt_check_timeout(pSS, 13)) {
                 return 0.0f;
             }
         }
@@ -1782,17 +1782,17 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
             (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = (u16)vars->tvRemoteAnim;
         seg->mode = ANIMCON_StopMatching;
-        seg->from = (f32)frame->clickFrame5;
-        seg->to = (f32)frame->clickFrame6;
+        seg->from = frame->clickFrame5;
+        seg->to = frame->clickFrame6;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 14, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     }
     case 14:
         if (!(vars->witnessFlags & FlagSkipChannelSwitch)) {
-            channelId6 = (s32)frame->channel6;
+            channelId6 = frame->channel6;
             SF.SendCommand(vars->tvController, MSG_tvcontroller_switchchannel, &channelId6, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 15) != 0) {
+            if (__ob_rt_check_timeout(pSS, 15)) {
                 return 0.0f;
             }
         }
@@ -1801,8 +1801,8 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
             (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = (u16)vars->tvRemoteAnim;
         seg->mode = ANIMCON_StopMatching;
-        seg->from = (f32)frame->clickFrame6;
-        seg->to = (f32)frame->putdownFrame;
+        seg->from = frame->clickFrame6;
+        seg->to = frame->putdownFrame;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 16, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1821,7 +1821,7 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = (u16)vars->tvRemoteAnim;
         seg->mode = ANIMCON_StopMatching;
-        seg->from = (f32)frame->putdownFrame;
+        seg->from = frame->putdownFrame;
         seg->to = -1.0f;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 18, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -1920,7 +1920,7 @@ resume:
         return 1.8f;
     case 3:
         flagsByte = *(u8 *)&((Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->playbackMode;
-        *(s8 *)&((Alllevels_Human_DrawWeapon_Frame *)pFrame->m_pNextVariables)->frameFlags = (s8)(flagsByte | 1);
+        *(s8 *)&((Alllevels_Human_DrawWeapon_Frame *)pFrame->m_pNextVariables)->frameFlags = flagsByte | 1;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_DrawWeapon_fc);
         return SC_CONTINUE;
     case 4:
@@ -1928,7 +1928,7 @@ resume:
         return 3.0f;
     case 5:
         flagsByte = *(u8 *)&((Alllevels_Human_DrawWeapon_Frame *)pFrame->m_pNextVariables)->frameFlags;
-        *(s8 *)&((Alllevels_Human_HolsterWeapon_Frame *)pFrame->m_pNextVariables)->frameFlags = (s8)(flagsByte | 1);
+        *(s8 *)&((Alllevels_Human_HolsterWeapon_Frame *)pFrame->m_pNextVariables)->frameFlags = flagsByte | 1;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_HolsterWeapon_fc);
         return SC_CONTINUE;
     case 6:
@@ -1938,7 +1938,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2006,7 +2006,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2095,7 +2095,7 @@ f32 M05_M05_Witness_GoUpstairsState_run(ScriptState *pSS) {
     upstairs = (WitnessUpstairsFrame *)pFrame;
 
 resume:
-    resumeIndex = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resumeIndex = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resumeIndex) {
     case 0:
         nextFrame = SF.Alloc(ChildFrameSize);
@@ -2108,7 +2108,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         upstairs->partner = variables->routePartner;
-        if (ScriptImports.Zactor__Isdead(((volatile WitnessUpstairsFrame *)upstairs)->partner) == 0) {
+        if (!ScriptImports.Zactor__Isdead(((volatile WitnessUpstairsFrame *)upstairs)->partner)) {
             volatile TurnArguments *turn = (volatile TurnArguments *)pFrame->m_pNextVariables;
             turn->target = variables->routePartner;
             turn->quickTurn = 0;
@@ -2121,7 +2121,7 @@ setUpstairsPath:
         ScriptImports.Pathfollower__Setexternalwaypointlist(((volatile WitnessUpstairsFrame *)upstairs)->pathFollower, variables->upstairsWaypoints);
         followMessage = 0;
         SF.SendScriptCommand(variables->routePartner, MSG_m05_followwitness, &followMessage, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     case 8:
@@ -2175,7 +2175,7 @@ setUpstairsPath:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2213,7 +2213,7 @@ f32 M05_M05_Witness_AnswerPhoneState_destroy(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendScriptCommand(pScriptVariables->phoneObject, MSG_m05_phonecanringagain, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -2287,12 +2287,12 @@ resume:
     case 2:
         frame->approachResult = ((const ApproachArguments *)pFrame->m_pNextVariables)->moveResult;
         SF.SendScriptCommand(vars->routePartner, MSG_m05_stopfollowdownstairs, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
         SF.SendScriptCommand(vars->phoneObject, MSG_m05_phonestopringing, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -2427,7 +2427,7 @@ answer_phone:
     case 15:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2468,7 +2468,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2600,7 +2600,7 @@ walkToCouch:
         vframe->satDown = ((BodyPositionArguments *)pFrame->m_pNextVariables)->succeeded;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2728,7 +2728,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;

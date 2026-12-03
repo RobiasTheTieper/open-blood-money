@@ -886,7 +886,7 @@ f32 Alllevels_Armedbartender_CleanGlassWithCloth(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 6:
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -997,7 +997,7 @@ f32 Alllevels_Armedbartender_CleanTableWithCloth(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 6:
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -1146,7 +1146,7 @@ f32 Alllevels_Armedbartender_RequestGlass(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->glassRequester = (s32)vframe->glassRequester;
+        pScriptVariables->glassRequester = vframe->glassRequester;
         pScriptVariables->glassRequestOption = (u8)vframe->hasGlass;
         pScriptVariables->glassRequested = 1;
     }
@@ -1509,7 +1509,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1570,7 +1570,7 @@ void Alllevels_Armedbartender_on_ev_giveglass(ScriptState *pSS, ZMSG msg, void *
     if ((pScriptVariables->perception.level == eInterestlevel_Neutral) && (pScriptVariables->bartenderFlags & 4)) {
         {
             Alllevels_Armedbartender_RequestGlass_Frame *args = (Alllevels_Armedbartender_RequestGlass_Frame *)callFrame;
-            args->glassRequester = (s32)payload->requester;
+            args->glassRequester = payload->requester;
             args->hasGlass = (u8)payload->hasGlass;
         }
         __ob_rt_call_any(pSS, &callFrame->header, 3, &Alllevels_Armedbartender_RequestGlass_fc);
@@ -1614,7 +1614,7 @@ f32 Alllevels_Armedbartender_SignalGuestTrigger(ScriptState *pSS) {
         return SC_CONTINUE;
     case 2:
         SF.SendScriptCommand(pScriptVariables->guestTrigger, MSG_ev_bartenderallready, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
         break;
@@ -1763,10 +1763,10 @@ f32 Alllevels_Armedbartender_PlaceSubjectRelativeToBarMarker(ScriptState *pSS) {
     case 1:
         ScriptImports.Zgeom__Getposdir(variables->barMarker, &positionFrame->position, &positionFrame->direction);
         ScriptImports.Zgeom__Getposdir(saved->subject, &positionFrame->subjectPosition, &positionFrame->subjectDirection);
-        saved->right.z = (f32)saved->direction.x;
-        saved->right.x = (f32)saved->direction.z;
-        saved->right.y = (f32)saved->direction.y;
-        saved->right.z = (f32)-saved->right.z;
+        saved->right.z = saved->direction.x;
+        saved->right.x = saved->direction.z;
+        saved->right.y = saved->direction.y;
+        saved->right.z = -saved->right.z;
         ScriptImports.Math__Vreset(&positionFrame->offset);
         ScriptImports.Math__Vscalar(&positionFrame->offset, &positionFrame->direction, saved->forward);
         ScriptImports.Math__Vreset(&positionFrame->sideOffset);
@@ -1776,7 +1776,7 @@ f32 Alllevels_Armedbartender_PlaceSubjectRelativeToBarMarker(ScriptState *pSS) {
         if (saved->reverse & 1) {
             ScriptImports.Math__Vneg(&positionFrame->direction);
         }
-        saved->position.y = (f32)saved->subjectPosition.y;
+        saved->position.y = saved->subjectPosition.y;
         ScriptImports.Zgeom__Setposdir(saved->subject, &positionFrame->position, &positionFrame->direction);
     }
     return __ob_rt_return(pSS);

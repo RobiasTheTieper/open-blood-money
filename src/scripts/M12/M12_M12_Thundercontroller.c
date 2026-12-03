@@ -128,7 +128,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M12_M12_Thundercontroller_PlayThunderStrike_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->nr = 0U;
+        frame->nr = 0;
     case 2:
     case 6:
 check_next_lightning_object:
@@ -149,7 +149,7 @@ wait_for_next_strike:
         default:
             pFrame->m_lFunctionIndex = 1;
             timeoutSeconds = 0.0f;
-            if (SF.CheckTimeout() == 0) {
+            if (!SF.CheckTimeout()) {
                 goto resume;
             }
             return 0.0f;
@@ -159,9 +159,9 @@ wait_for_next_strike:
         goto wait_for_next_strike;
     case 4:
     case 5:
-        frame->nr = (u8)(vframe->nr + 1);
+        frame->nr = vframe->nr + 1;
         timeoutSeconds = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 6) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 6)) {
             goto check_next_lightning_object;
         }
         return 0.0f;
@@ -198,7 +198,7 @@ f32 M12_M12_Thundercontroller_root_enter(ScriptState *pSS) {
     case 1:
         pScriptVariables->thunderLevel = 0;
         pScriptVariables->lightningIndex = -1;
-        frame->nr = 0U;
+        frame->nr = 0;
         for (;;) {
         case 2:
         case 4:
@@ -209,8 +209,8 @@ f32 M12_M12_Thundercontroller_root_enter(ScriptState *pSS) {
             frame->ref = ScriptImports.Zlist__Getref(pScriptVariables->lightningList, (s32)(s8)vframe->nr);
             ScriptImports.Zgeom__Hide(vframe->ref, 1);
         case 3:
-            frame->nr = (u8)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            frame->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -240,7 +240,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -274,7 +274,7 @@ void M12_M12_Thundercontroller_on_message_868(ScriptState *pSS, ZMSG msg, void *
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->thunderLevel = (u8)(pScriptVariables->thunderLevel + 1);
+    pScriptVariables->thunderLevel = pScriptVariables->thunderLevel + 1;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M12_M12_Thundercontroller_StrikeLightningState;
     __ob_rt_call_state(pSS, stateFrame, 8, &__ob_rt_change_state);
     SF.Free(stateFrame);

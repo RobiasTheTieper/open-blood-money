@@ -780,13 +780,13 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state1Waypoint;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->result = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->result = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_StartAnimationSegment_Frame *args = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
             args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
@@ -818,7 +818,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -910,7 +910,7 @@ resume:
     case 3:
     case 6:
         if (pScriptVariables->witnessGuardFlags & 2) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -918,7 +918,7 @@ resume:
             {
                 Alllevels_Basefunc_FollowObjectWalking_Frame *args = (Alllevels_Basefunc_FollowObjectWalking_Frame *)next;
                 args->stopDistance = -150.0f;
-                args->target = (s32)pScriptVariables->repairReceiver;
+                args->target = pScriptVariables->repairReceiver;
             }
             *(SC_POINTER_SLOT(s32) *)&next->followUp = 0;
             __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_FollowObjectWalking_fc);
@@ -934,14 +934,14 @@ resume:
         case 8:
         default:
             pFrame->m_lFunctionIndex = 1;
-            if (SF.CheckTimeout() == 0) {
+            if (!SF.CheckTimeout()) {
                 goto resume;
             }
         }
         return 0.0f;
     case 5:
         pFrame->m_lFunctionIndex = 6;
-        vframe->followResult = (s32)((volatile Alllevels_Basefunc_FollowObjectWalking_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->followResult = ((volatile Alllevels_Basefunc_FollowObjectWalking_Frame *)pFrame->m_pNextVariables)->result;
         return 1.0f;
     case SC_EXIT:
         SF.Free(pFrame->m_pNextVariables);
@@ -1016,7 +1016,7 @@ resume:
     case 13:
 check_witness_response:
         if (pScriptVariables->witnessGuardFlags & 2) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -1038,7 +1038,7 @@ check_witness_response:
         case 15:
         default:
             pFrame->m_lFunctionIndex = 1;
-            if (SF.CheckTimeout() == 0) {
+            if (!SF.CheckTimeout()) {
                 goto resume;
             }
         }
@@ -1055,16 +1055,16 @@ check_witness_response:
         ScriptImports.Math__Vnorm((v3 *)directionToReceiver);
         ScriptImports.Math__Vneg((v3 *)directionToReceiver);
         next3 = (Alllevels_Human_TurnToFaceDirection_Frame *)pFrame->m_pNextVariables;
-        *(volatile s32 *)&next3->direction.x = (s32)vframe->directionX;
+        *(volatile s32 *)&next3->direction.x = vframe->directionX;
         *(volatile u32 *)&next3->direction.y = vframe->directionY;
-        *(volatile s32 *)&next3->direction.z = (s32)vframe->directionZ;
-        ((volatile Alllevels_Human_TurnToFaceDirection_Frame *)next3)->quickTurnByte = (u8)(((volatile Alllevels_Human_TurnToFaceDirection_Frame *)next3)->quickTurnByte & 0xFE);
+        *(volatile s32 *)&next3->direction.z = vframe->directionZ;
+        ((volatile Alllevels_Human_TurnToFaceDirection_Frame *)next3)->quickTurnByte = ((volatile Alllevels_Human_TurnToFaceDirection_Frame *)next3)->quickTurnByte & 0xFE;
         ((volatile Alllevels_Human_TurnToFaceDirection_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Human_TurnToFaceDirection_fc);
         return SC_CONTINUE;
     case 7:
         next = pFrame->m_pNextVariables;
-        frame->turnResult = (u8)((vframe->turnResult & 0xFE) | (((Alllevels_Human_TurnToFaceDirection_Frame *)next)->frameFlags & 1));
+        frame->turnResult = (vframe->turnResult & 0xFE) | (((Alllevels_Human_TurnToFaceDirection_Frame *)next)->frameFlags & 1);
         {
             volatile Alllevels_Basefunc_StartAnimationSegment_Frame *vargs = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next;
             vargs->clip = (u16)Alllevels_Human_savedAnim_Movement_Ambient_Stand_Tense;
@@ -1077,7 +1077,7 @@ check_witness_response:
     case 10:
     case 12:
         if (!(300.0f <= ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, pScriptVariables->repairReceiver))) {
-            if (__ob_rt_check_timeout(pSS, 0xB) != 0) {
+            if (__ob_rt_check_timeout(pSS, 0xB)) {
                 return 0.0f;
             }
         case 11:
@@ -1152,7 +1152,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1226,7 +1226,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1284,11 +1284,11 @@ resume:
         waypointTarget = ((sptr)pScriptVariables->state9Waypoint);
         ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->target = waypointTarget;
         *(volatile SC_POINTER_SLOT(s32) *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->followUp = 0;
-        *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user = (u8)(*(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user & 0xFE);
+        *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user = *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->result = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->result = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_StartAnimationSegment_Frame *args = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
             args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
@@ -1301,23 +1301,23 @@ resume:
         return 5.0f;
     case 4:
         *(volatile u16 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Human_savedAnim_UpperBody_HeadLook;
-        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror = (u8)(*(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror & 0xFE);
+        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror = *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 5:
         *(volatile u16 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Human_savedAnim_UpperBody_ScratchHead;
-        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror = (u8)(*(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror & 0xFE);
+        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror = *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 6:
         waypointTarget = pScriptVariables->post;
         ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->target = waypointTarget;
         *(volatile SC_POINTER_SLOT(s32) *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->followUp = 0;
-        *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user = (u8)(*(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user & 0xFE);
+        *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user = *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 7:
-        frame->result2 = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->result2 = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_StartAnimationSegment_Frame *args = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
             args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
@@ -1330,18 +1330,18 @@ resume:
         return 5.0f;
     case 9:
         *(volatile u16 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Human_savedAnim_UpperBody_HeadLook;
-        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror = (u8)(*(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror & 0xFE);
+        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror = *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 10:
         *(volatile u16 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Human_savedAnim_UpperBody_ScratchHead;
-        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror = (u8)(*(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror & 0xFE);
+        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror = *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 0xB, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1365,8 +1365,8 @@ void M05_M05_Witnessguard_on_breakutilbox(ScriptState *pSS, ZMSG msg, void *pDat
     pScriptVariables->utilityBoxBreakSeen = 1;
     {
         volatile Alllevels_Basefunc_StartEventCameraWithPosition_Frame *vargs = (volatile Alllevels_Basefunc_StartEventCameraWithPosition_Frame *)callFrame;
-        vargs->subject = (s32)pScriptVariables->watchTarget;
-        vargs->lookAt = (s32)pScriptVariables->lookAt;
+        vargs->subject = pScriptVariables->watchTarget;
+        vargs->lookAt = pScriptVariables->lookAt;
         vargs->priority = 2;
         vargs->duration = 10.0f;
         vargs->position = eEventCameraPosition_DefaultPosition;
@@ -1542,7 +1542,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->returnToPostWaypoint;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -1550,13 +1550,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M05_M05_Witnessguard_GuardPostState;
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1804,7 +1804,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         } else {
             goto resume;
@@ -1941,7 +1941,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
         args->waypoint = (uptr)(const STATECONTROLLER *)pScriptVariables->state9Waypoint;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->faceWaypoint = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
@@ -1949,13 +1949,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M05_M05_Witnessguard_WalkAndScratchHeadState;
-        frame->result = (s32)((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next)->result;
+        frame->result = ((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

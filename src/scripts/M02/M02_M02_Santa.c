@@ -663,7 +663,7 @@ resume:
     case 1: {
         volatile M02_MoveToTarget_Frame *args = (volatile M02_MoveToTarget_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->moveTarget;
-        args->followCallback = (const FUNCTIONCONTROLLER *)0;
+        args->followCallback = NULL;
         args->flag18_0 = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -671,13 +671,13 @@ resume:
     case 2:
         next = (M02_MoveToTarget_Frame *)pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &Alllevels_Basefunc_FollowPathState;
-        frame->walkResult = (s32)next->result;
+        frame->walkResult = next->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -923,7 +923,7 @@ resume:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -943,7 +943,7 @@ f32 M02_M02_Santa_root_enter(ScriptState *pSS) {
     M02_M02_Santa_Variables *pScriptVariables;
 
     pFrame = __ob_rt_frame(pSS);
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -1059,7 +1059,7 @@ resume:
     default:
 restart_loop:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1143,7 +1143,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         vframe->portRequestTarget = pScriptVariables->portRequestTarget;
-        if (ScriptImports.Zactor__Isdead(vframe->portRequestTarget) == 0) {
+        if (!ScriptImports.Zactor__Isdead(vframe->portRequestTarget)) {
             ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->line = "/M02/Dialogue/SantaWantsPort/M02_SWP_01Santa";
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_PlaySpeechLine_fc);
             return SC_CONTINUE;
@@ -1152,9 +1152,9 @@ resume:
         __ob_rt_call(pSS, pFrame, 5, &M02_M02_Santa_PlaySantaSpeech_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->speechResult = (s32)((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->speechResult = ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
         SF.SendCommand(pScriptVariables->portRequestTarget, MSG_evm02_wantport, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -1169,7 +1169,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1196,7 +1196,7 @@ void M02_M02_Santa_on_perception(ScriptState *pSS, ZMSG msg, void *pData) {
     }
     if (payload->type == ePerceptionType_InterestPoint_Drink) {
         ((ScriptStateChangeArguments *)stateFrame)->target = &M02_M02_Santa_PickUpDrinkState;
-        pScriptVariables->perceivedActor = (s32)payload->source;
+        pScriptVariables->perceivedActor = payload->source;
         __ob_rt_call_state(pSS, stateFrame, 2, &__ob_rt_change_state);
     }
     if (pSS->m_pMessageHandler != NULL) {
@@ -1402,7 +1402,7 @@ f32 M02_M02_Santa_AdjustFinalPerceptionLevel(ScriptState *pSS) {
             }
         }
     case 2:
-        frame->result = (s32)vframe->level;
+        frame->result = vframe->level;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -1566,11 +1566,11 @@ f32 M02_M02_Santa_HoldDrinkState_enter(ScriptState *pSS) {
         next = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
         pScriptVariables->idleState = &M02_M02_Santa_HoldDrinkState;
         next->actor = pSS->m_rThis;
-        next->item = (s32)pScriptVariables->drinkItem;
+        next->item = pScriptVariables->drinkItem;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
     case 2:
-        frame->attachResult = (u8)((frame->attachResult & 0xFE) | (((Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->attachResult = (frame->attachResult & 0xFE) | (((Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -1664,7 +1664,7 @@ resume:
     case 4:
     case 6:
         if (!(vars->santaFlags & FlagReadyToDrink)) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -1710,7 +1710,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

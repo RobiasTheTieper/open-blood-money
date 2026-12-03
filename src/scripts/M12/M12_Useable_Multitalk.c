@@ -290,7 +290,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -553,7 +553,7 @@ f32 M12_Useable_Multitalk_UseObject(ScriptState *pSS) {
         if ((vframe->waitDeadline <= ScriptImports.Engine__Gettime()) | ((vars->head.bits.word & 6) == 6)) {
             goto after_wait;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -586,7 +586,7 @@ after_wait:
             vframe->groupIdx = (u8)vars->groupIndex;
             vframe->baseIdx = vars->head.tables.baseIndex[(s8)vframe->groupIdx];
             vframe->randOffset = (u8)ScriptImports.Engine__Randomrange(0, vars->head.tables.countTable[(s8)vframe->groupIdx] - 1);
-            vframe->chosenIdx = (u8)(vframe->baseIdx + vframe->randOffset);
+            vframe->chosenIdx = vframe->baseIdx + vframe->randOffset;
             vframe->turn1SS = SF.FindScriptStateByRef(vframe->speaker1, "alllevels.human");
             vframe->turn2SS = SF.FindScriptStateByRef(vframe->speaker2, "alllevels.human");
             fc = SF.GetAlienVirtualTableEntry(vframe->turn1SS, AlienCopyActorToReferenceOffset);
@@ -686,8 +686,8 @@ after_wait:
             if (alien == NULL) {
                 return SC_TERMINATE;
             }
-            if (ScriptImports.Zhm3Actor__Isspeechplaying(alien->m_rThis) != 0) {
-                if (__ob_rt_check_timeout(pSS, 13) != 0) {
+            if (ScriptImports.Zhm3Actor__Isspeechplaying(alien->m_rThis)) {
+                if (__ob_rt_check_timeout(pSS, 13)) {
                     return 0.0f;
                 }
             case 13:
@@ -707,8 +707,8 @@ after_wait:
             if (alien == NULL) {
                 return SC_TERMINATE;
             }
-            if (ScriptImports.Zhm3Actor__Isspeechplaying(alien->m_rThis) != 0) {
-                if (__ob_rt_check_timeout(pSS, 18) != 0) {
+            if (ScriptImports.Zhm3Actor__Isspeechplaying(alien->m_rThis)) {
+                if (__ob_rt_check_timeout(pSS, 18)) {
                     return 0.0f;
                 }
             case 18:
@@ -728,8 +728,8 @@ after_wait:
             if (alien == NULL) {
                 return SC_TERMINATE;
             }
-            if (ScriptImports.Zhm3Actor__Isspeechplaying(alien->m_rThis) != 0) {
-                if (__ob_rt_check_timeout(pSS, 23) != 0) {
+            if (ScriptImports.Zhm3Actor__Isspeechplaying(alien->m_rThis)) {
+                if (__ob_rt_check_timeout(pSS, 23)) {
                     return 0.0f;
                 }
             case 23:
@@ -738,7 +738,7 @@ after_wait:
             }
         }
     case 25:
-        if (__ob_rt_check_timeout(pSS, 26) != 0) {
+        if (__ob_rt_check_timeout(pSS, 26)) {
             return 0.0f;
         }
     case 26:

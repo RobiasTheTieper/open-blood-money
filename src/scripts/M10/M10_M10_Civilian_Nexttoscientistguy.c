@@ -616,9 +616,9 @@ f32 M10_M10_Civilian_Nexttoscientistguy_RandomIntInRange(ScriptState *pSS) {
         minVal2 = vframe->minVal;
         frame->randomValue = (s32)((f32)minVal2 + (ScriptImports.Engine__Random() * (f32)((vframe->maxVal - vframe->minVal) + 1)));
         if (vframe->randomValue > vframe->maxVal) {
-            frame->randomValue = (s32)vframe->maxVal;
+            frame->randomValue = vframe->maxVal;
         }
-        frame->result = (s32)vframe->randomValue;
+        frame->result = vframe->randomValue;
     }
     return __ob_rt_return(pSS);
 }
@@ -691,18 +691,18 @@ resume:
         return SC_CONTINUE;
     case 2:
         *(volatile ScriptArgumentWord *)&frame->moveResult = *(ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (s32)pScriptVariables->destination2;
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = pScriptVariables->destination2;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 0;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 3:
-        frame->actionFlags = (u8)((vframe->actionFlags & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->actionFlags = (vframe->actionFlags & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->item = (s32)pScriptVariables->foodItem;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PickUpItemWithLeftHand_fc);
         return SC_CONTINUE;
     case 4:
-        frame->actionFlags = (u8)((vframe->actionFlags & 0xFD) | (((u8)((Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1) * 2));
+        frame->actionFlags = (vframe->actionFlags & 0xFD) | (((u8)((Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1) * 2);
         {
             typedef volatile struct {
                 LocalVarEntry header;
@@ -723,7 +723,7 @@ resume:
     case 5:
         *(volatile ScriptArgumentWord *)&frame->moveResult2 = *(ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         ((volatile Alllevels_Human_SitDownWithAnimations_Frame *)pFrame->m_pNextVariables)->duration = 0;
-        ((volatile Alllevels_Human_SitDownWithAnimations_Frame *)pFrame->m_pNextVariables)->usePoint = (s32)pScriptVariables->usePoint;
+        ((volatile Alllevels_Human_SitDownWithAnimations_Frame *)pFrame->m_pNextVariables)->usePoint = pScriptVariables->usePoint;
         ((volatile Alllevels_Human_SitDownWithAnimations_Frame *)pFrame->m_pNextVariables)->bodyPosition = 0;
         ((volatile Alllevels_Human_SitDownWithAnimations_Frame *)pFrame->m_pNextVariables)->staySeated = 0;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_SitDownWithAnimations_fc);
@@ -731,7 +731,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -781,7 +781,7 @@ resume:
         waypointTarget = pScriptVariables->target3;
         ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->target = waypointTarget;
         *(volatile SC_POINTER_SLOT(s32) *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->followUp = 0;
-        *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user = (u8)(*(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user & 0xFE);
+        *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user = *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -789,21 +789,21 @@ resume:
         frame->secondWalkResult = (const STATECONTROLLER *)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
         {
             Alllevels_Human_TurnToFaceObject_Frame *args = (Alllevels_Human_TurnToFaceObject_Frame *)next2;
-            args->target = (s32)pScriptVariables->destination2;
-            args->quickTurnByte = (u8)(args->quickTurnByte & 0xFE);
+            args->target = pScriptVariables->destination2;
+            args->quickTurnByte = args->quickTurnByte & 0xFE;
         }
         ((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 3:
         next = (Alllevels_Human_PlaceLeftHandItemAtObject_Frame *)pFrame->m_pNextVariables;
-        frame->turnFlags = (u8)((vframe->turnFlags & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)next)->frameFlags & 1));
+        frame->turnFlags = (vframe->turnFlags & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)next)->frameFlags & 1);
         {
             volatile Alllevels_Human_PlaceLeftHandItemAtObject_Frame *vargs = (volatile Alllevels_Human_PlaceLeftHandItemAtObject_Frame *)next;
             vargs->item = (u32)pScriptVariables->foodItem;
-            vargs->destination = (s32)pScriptVariables->destination2;
+            vargs->destination = pScriptVariables->destination2;
         }
-        *(volatile u8 *)&next->frameFlags = (s8)(*(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)next)->frameFlags | 1);
+        *(volatile u8 *)&next->frameFlags = *(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)next)->frameFlags | 1;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PlaceLeftHandItemAtObject_fc);
         return SC_CONTINUE;
     case 4:
@@ -811,7 +811,7 @@ resume:
         waypointTarget = pScriptVariables->foodReturnSpot;
         ((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->waypoint = waypointTarget;
         *(volatile SC_POINTER_SLOT(s32) *)&((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->followUp = 0;
-        *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->callFlags = (u8)(*(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->callFlags & 0xFE);
+        *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->callFlags = *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->callFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
         return SC_CONTINUE;
     case 5:
@@ -823,7 +823,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -954,7 +954,7 @@ f32 M10_M10_Civilian_Nexttoscientistguy_PlaySeatedAnimation(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
     case 2:
-        ((volatile Alllevels_Human_ConsumeItem_Frame *)pFrame->m_pNextVariables)->itemArg = (s32)pScriptVariables->foodItem;
+        ((volatile Alllevels_Human_ConsumeItem_Frame *)pFrame->m_pNextVariables)->itemArg = pScriptVariables->foodItem;
         ((volatile Alllevels_Human_ConsumeItem_Frame *)pFrame->m_pNextVariables)->biteLimit = 5;
         ((volatile Alllevels_Human_ConsumeItem_Frame *)pFrame->m_pNextVariables)->biteDelay = 0xA;
         ((volatile Alllevels_Human_ConsumeItem_Frame *)pFrame->m_pNextVariables)->checkInfection = 1;

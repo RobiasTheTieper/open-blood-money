@@ -716,7 +716,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -773,7 +773,7 @@ f32 M06_M06_Politician_FloatState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m06_startfloats, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -853,7 +853,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -925,7 +925,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -983,15 +983,15 @@ apply_damage_override:
     }
     {
         volatile Alllevels_Basefunc_ApplyDamage_Frame *vargs = (volatile Alllevels_Basefunc_ApplyDamage_Frame *)stateFrame;
-        vargs->attacker = (s32)payload->rowner;
-        vargs->damage = (s32)payload->idamage;
-        vargs->damageType = (s32)payload->idamagetype;
+        vargs->attacker = payload->rowner;
+        vargs->damage = payload->idamage;
+        vargs->damageType = payload->idamagetype;
         vargs->hitClip = ScriptImports.Zlink__Getanim(pSS->m_rThis, *(const char **)&payload->shitanim);
     }
     {
         volatile Alllevels_Basefunc_ApplyDamage_Frame *vargs = (volatile Alllevels_Basefunc_ApplyDamage_Frame *)stateFrame;
-        vargs->weapon = (s32)payload->rweapon;
-        vargs->playbackMode = (s32)payload->ianimmode;
+        vargs->weapon = payload->rweapon;
+        vargs->playbackMode = payload->ianimmode;
         vargs->reaction = 0;
     }
     __ob_rt_call(pSS, stateFrame, 6, SC_VIRTUAL_FUNCTION(pSS, VSlot_ApplyDamage));
@@ -1125,7 +1125,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1251,7 +1251,7 @@ f32 M06_M06_Politician_BigSpeechFirstLineState_run(ScriptState *pSS) {
     frame = (M06_M06_Politician_BigSpeechFirstLineState_run_Frame *)pFrame;
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(M06_M06_Politician_BigSpeechFirstLineState_run_Children));
@@ -1274,7 +1274,7 @@ resume:
         return SC_CONTINUE;
     case 3:
         next2 = (Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables;
-        frame->speechResult = (s32)((Alllevels_Human_PlaySpeechLine_Frame *)next2)->result;
+        frame->speechResult = ((Alllevels_Human_PlaySpeechLine_Frame *)next2)->result;
         *(sptr *)&next2->duration = resume2;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
@@ -1288,7 +1288,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1336,7 +1336,7 @@ f32 M06_M06_Politician_BigSpeechSecondLineState_run(ScriptState *pSS) {
     frame = (M06_M06_Politician_BigSpeechSecondLineState_run_Frame *)pFrame;
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(M06_M06_Politician_BigSpeechSecondLineState_run_Children));
@@ -1359,7 +1359,7 @@ resume:
         return SC_CONTINUE;
     case 3:
         next2 = (Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables;
-        frame->speechResult = (s32)((Alllevels_Human_PlaySpeechLine_Frame *)next2)->result;
+        frame->speechResult = ((Alllevels_Human_PlaySpeechLine_Frame *)next2)->result;
         *(sptr *)&next2->duration = resume2;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
@@ -1373,7 +1373,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1421,7 +1421,7 @@ f32 M06_M06_Politician_BigSpeechThirdLineState_run(ScriptState *pSS) {
     frame = (M06_M06_Politician_BigSpeechThirdLineState_run_Frame *)pFrame;
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(M06_M06_Politician_BigSpeechThirdLineState_run_Children));
@@ -1444,7 +1444,7 @@ resume:
         return SC_CONTINUE;
     case 3:
         next2 = (Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables;
-        frame->speechResult = (s32)((Alllevels_Human_PlaySpeechLine_Frame *)next2)->result;
+        frame->speechResult = ((Alllevels_Human_PlaySpeechLine_Frame *)next2)->result;
         *(sptr *)&next2->duration = resume2;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
@@ -1458,7 +1458,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

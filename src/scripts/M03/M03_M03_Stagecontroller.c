@@ -326,11 +326,11 @@ f32 M03_M03_Stagecontroller_ChooseCueTime(ScriptState *pSS) {
 choose_rehearsal_cue:
         if (pScriptVariables->rehearsalPhase == 1) {
             vframe->cueTime2 = 171.3f;
-            frame->cueTime = (f32)vframe->cueTime2;
+            frame->cueTime = vframe->cueTime2;
             break;
         }
         vframe->cueTime2 = 38.5f;
-        frame->cueTime = (f32)vframe->cueTime2;
+        frame->cueTime = vframe->cueTime2;
         break;
     case 1:
         goto choose_rehearsal_cue;
@@ -370,7 +370,7 @@ f32 M03_M03_Stagecontroller_root_enter(ScriptState *pSS) {
         pScriptVariables->arrivalChecks = 0;
         pScriptVariables->musicSound = 0;
         pScriptVariables->rehearsalPhase = 1;
-        frame->performerIndex = 0U;
+        frame->performerIndex = 0;
         for (;;) {
         case 2:
         case 4:
@@ -379,25 +379,25 @@ f32 M03_M03_Stagecontroller_root_enter(ScriptState *pSS) {
             }
             ((StageControllerVariables *)pScriptVariables)->arrivedPerformers[(s8)vframe->performerIndex] = 0;
         case 3:
-            frame->performerIndex = (u8)(vframe->performerIndex + 1);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            frame->performerIndex = vframe->performerIndex + 1;
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
     case 5:
-        pScriptVariables->performerScripts[0] = (s32)pScriptVariables->operaSinger;
-        pScriptVariables->performerScripts[1] = (s32)pScriptVariables->assistant;
-        pScriptVariables->performerScripts[2] = (s32)pScriptVariables->choreographer;
-        pScriptVariables->performerScripts[3] = (s32)pScriptVariables->fourthPerformerScript;
-        pScriptVariables->performerScripts[4] = (s32)pScriptVariables->fifthPerformerScript;
-        pScriptVariables->performerScripts[5] = (s32)pScriptVariables->sixthPerformerScript;
+        pScriptVariables->performerScripts[0] = pScriptVariables->operaSinger;
+        pScriptVariables->performerScripts[1] = pScriptVariables->assistant;
+        pScriptVariables->performerScripts[2] = pScriptVariables->choreographer;
+        pScriptVariables->performerScripts[3] = pScriptVariables->fourthPerformerScript;
+        pScriptVariables->performerScripts[4] = pScriptVariables->fifthPerformerScript;
+        pScriptVariables->performerScripts[5] = pScriptVariables->sixthPerformerScript;
         pScriptVariables->scheduledPerformer0 = 1;
         pScriptVariables->scheduledPerformer1 = 1;
         pScriptVariables->scheduledPerformer2 = 1;
         pScriptVariables->scheduledPerformer3 = 0;
         pScriptVariables->scheduledPerformer4 = 0;
         pScriptVariables->scheduledPerformer5 = 0;
-        frame->noiseIndex = 0U;
+        frame->noiseIndex = 0;
         for (;;) {
         case 6:
         case 8:
@@ -406,8 +406,8 @@ f32 M03_M03_Stagecontroller_root_enter(ScriptState *pSS) {
             }
             ((StageControllerVariables *)pScriptVariables)->savedNoiseLevels[(s8)vframe->noiseIndex] = -1;
         case 7:
-            frame->noiseIndex = (u8)(vframe->noiseIndex + 1);
-            if (__ob_rt_check_timeout(pSS, 8) != 0) {
+            frame->noiseIndex = vframe->noiseIndex + 1;
+            if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
         }
@@ -431,7 +431,7 @@ f32 M03_M03_Stagecontroller_CallMissingPerformers(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->performerIndex = 0U;
+        frame->performerIndex = 0;
         for (;;) {
         case 2:
         case 5:
@@ -440,14 +440,14 @@ f32 M03_M03_Stagecontroller_CallMissingPerformers(ScriptState *pSS) {
             }
             if (pScriptVariables->arrivedPerformers[(s8)vframe->performerIndex] == 0) {
                 SF.SendScriptCommand(pScriptVariables->performerScripts[(s8)vframe->performerIndex], MSG_evm03_actorgobackyouarelate, NULL, pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 3) != 0) {
+                if (__ob_rt_check_timeout(pSS, 3)) {
                     return 0.0f;
                 }
             }
         case 3:
         case 4:
-            frame->performerIndex = (u8)(vframe->performerIndex + 1);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            frame->performerIndex = vframe->performerIndex + 1;
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -542,7 +542,7 @@ resume:
         return 5.0f;
     case 2:
         SF.SendScriptCommand(pScriptVariables->choreographer, MSG_evm03_choreographerareyouinneutralstate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -554,7 +554,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -774,14 +774,14 @@ clear_loop:
         }
         SF.SendScriptCommand(vars->performerScripts[(s8)frame->performerIndex],
             MSG_evm03_actorleavestage, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
         vars->arrivedPerformers[(s8)frame->performerIndex] = 0;
     case 4:
-        frame->performerIndex = (u8)(frame->performerIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        frame->performerIndex = frame->performerIndex + 1;
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
         goto clear_loop;
@@ -793,7 +793,7 @@ reset_counts:
         return 20.0f;
     case 7:
         SF.SendScriptCommand(vars->secretary, MSG_evm03_secrerarygetup, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     case 8:
@@ -801,7 +801,7 @@ reset_counts:
         return 60.0f;
     case 9:
         SF.SendScriptCommand(vars->secretary, MSG_evm03_secrerarygetup, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 10) != 0) {
+        if (__ob_rt_check_timeout(pSS, 10)) {
             return 0.0f;
         }
     case 10:
@@ -814,7 +814,7 @@ reset_counts:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1011,7 +1011,7 @@ void M03_M03_Stagecontroller_on_msg_soundnotifystarted(ScriptState *pSS, ZMSG ms
     M03_M03_Stagecontroller_Variables *pScriptVariables;
 
     pScriptVariables = pSS->m_pScriptVariables;
-    pScriptVariables->musicSound = (s32)payload->musicSound;
+    pScriptVariables->musicSound = payload->musicSound;
     pScriptVariables->musicStarted = 1;
 }
 
@@ -1154,36 +1154,36 @@ call_loop:
             s8 urgent = 1;
             SF.SendScriptCommand(vars->performerScripts[(s8)frame->callIndex],
                 MSG_evm03_cometostage, &urgent, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
         }
     case 7:
-        frame->callIndex = (u8)(frame->callIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        frame->callIndex = frame->callIndex + 1;
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
         goto call_loop;
     case 8:
-        frame->callIndex = (u8)(frame->callIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        frame->callIndex = frame->callIndex + 1;
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
         goto call_loop;
     case 10:
 notify_look:
         SF.SendScriptCommand(vars->operaSinger, MSG_evm03_lookforlastactor, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 11) != 0) {
+        if (__ob_rt_check_timeout(pSS, 11)) {
             return 0.0f;
         }
     case 11:
         SF.SendScriptCommand(vars->choreographer, MSG_evm03_lookforlastactor, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 12) != 0) {
+        if (__ob_rt_check_timeout(pSS, 12)) {
             return 0.0f;
         }
     case 12:
         SF.SendScriptCommand(vars->assistant, MSG_evm03_lookforlastactor, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 13) != 0) {
+        if (__ob_rt_check_timeout(pSS, 13)) {
             return 0.0f;
         }
     case 13:
@@ -1204,14 +1204,14 @@ check_loop:
             return SC_CONTINUE;
         }
     case 16:
-        frame->checkIndex = (u8)(frame->checkIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 18) != 0) {
+        frame->checkIndex = frame->checkIndex + 1;
+        if (__ob_rt_check_timeout(pSS, 18)) {
             return 0.0f;
         }
         goto check_loop;
     case 17:
-        frame->checkIndex = (u8)(frame->checkIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 18) != 0) {
+        frame->checkIndex = frame->checkIndex + 1;
+        if (__ob_rt_check_timeout(pSS, 18)) {
             return 0.0f;
         }
         goto check_loop;
@@ -1223,7 +1223,7 @@ start_rehearsal:
     case 20:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1299,19 +1299,19 @@ summon_loop:
             s8 urgent = 0;
             SF.SendScriptCommand(vars->performerScripts[(s8)frame->performerIndex],
                 MSG_evm03_cometostage, &urgent, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
     case 5:
-        frame->performerIndex = (u8)(frame->performerIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        frame->performerIndex = frame->performerIndex + 1;
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
         goto summon_loop;
     case 6:
-        frame->performerIndex = (u8)(frame->performerIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        frame->performerIndex = frame->performerIndex + 1;
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
         goto summon_loop;
@@ -1326,7 +1326,7 @@ wait_for_actors:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1502,7 +1502,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1528,7 +1528,7 @@ f32 M03_M03_Stagecontroller_CallArrivedPerformers(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->performerIndex = 0U;
+        frame->performerIndex = 0;
         for (;;) {
         case 2:
         case 5:
@@ -1537,14 +1537,14 @@ f32 M03_M03_Stagecontroller_CallArrivedPerformers(ScriptState *pSS) {
             }
             if (pScriptVariables->arrivedPerformers[(s8)vframe->performerIndex] != 0) {
                 SF.SendScriptCommand(pScriptVariables->performerScripts[(s8)vframe->performerIndex], MSG_evm03_actboys, NULL, pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 3) != 0) {
+                if (__ob_rt_check_timeout(pSS, 3)) {
                     return 0.0f;
                 }
             }
         case 3:
         case 4:
-            frame->performerIndex = (u8)(vframe->performerIndex + 1);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            frame->performerIndex = vframe->performerIndex + 1;
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -1758,19 +1758,19 @@ start_loop:
             phasePayload = (u8)vars->rehearsalPhase;
             SF.SendScriptCommand(vars->performerScripts[(s8)frame->startIndex],
                 MSG_evm03_rehearsal, &phasePayload, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
     case 4:
-        frame->startIndex = (u8)(frame->startIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        frame->startIndex = frame->startIndex + 1;
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
         goto start_loop;
     case 5:
-        frame->startIndex = (u8)(frame->startIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        frame->startIndex = frame->startIndex + 1;
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
         goto start_loop;
@@ -1780,7 +1780,7 @@ wait_for_quiet:
         return 19.0f;
     case 8:
         SF.SendScriptCommand(vars->choreographer, MSG_evm03_choreographerwantsquiet, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
     case 9:
@@ -1811,7 +1811,7 @@ wait_for_quiet:
         if (frame->cueTime <= ScriptImports.Audio__Getplayposition(vars->musicSound)) {
             goto begin_shooting;
         }
-        if (__ob_rt_check_timeout(pSS, 18) != 0) {
+        if (__ob_rt_check_timeout(pSS, 18)) {
             return 0.0f;
         }
     case 18:
@@ -1835,26 +1835,26 @@ shoot_loop:
         if (vars->arrivedPerformers[(s8)frame->shootIndex] != 0) {
             SF.SendScriptCommand(vars->performerScripts[(s8)frame->shootIndex],
                 MSG_evm03_actorshootingnow, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 23) != 0) {
+            if (__ob_rt_check_timeout(pSS, 23)) {
                 return 0.0f;
             }
         }
     case 23:
-        frame->shootIndex = (u8)(frame->shootIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 25) != 0) {
+        frame->shootIndex = frame->shootIndex + 1;
+        if (__ob_rt_check_timeout(pSS, 25)) {
             return 0.0f;
         }
         goto shoot_loop;
     case 24:
-        frame->shootIndex = (u8)(frame->shootIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 25) != 0) {
+        frame->shootIndex = frame->shootIndex + 1;
+        if (__ob_rt_check_timeout(pSS, 25)) {
             return 0.0f;
         }
         goto shoot_loop;
     case 26:
 notify_deaf:
         SF.SendScriptCommand(vars->deafController, MSG_evm03_makedeaf, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 27) != 0) {
+        if (__ob_rt_check_timeout(pSS, 27)) {
             return 0.0f;
         }
     case 27:
@@ -1864,12 +1864,12 @@ notify_deaf:
         legalOnPayload.value = 1;
         SF.SendScriptCommand(vars->operaSinger, MSG_evm03_legalforhmtoshootnow,
             &legalOnPayload, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 29) != 0) {
+        if (__ob_rt_check_timeout(pSS, 29)) {
             return 0.0f;
         }
     case 29:
         SF.SendScriptCommand(vars->choreographer, MSG_evm03_legalforhmtoshootnow, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 30) != 0) {
+        if (__ob_rt_check_timeout(pSS, 30)) {
             return 0.0f;
         }
     case 30:
@@ -1877,12 +1877,12 @@ notify_deaf:
             ignoreOnPayload.value = 1;
             SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(),
                 MSG_evm03_ignoreweapons, &ignoreOnPayload, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 31) != 0) {
+            if (__ob_rt_check_timeout(pSS, 31)) {
                 return 0.0f;
             }
         } else {
             SF.SendScriptCommand(vars->operaSinger, MSG_evm03_singerstartrehearsalcamera, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 32) != 0) {
+            if (__ob_rt_check_timeout(pSS, 32)) {
                 return 0.0f;
             }
         case 32:
@@ -1895,19 +1895,19 @@ notify_deaf:
         ignoreOffPayload.value = 0;
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(),
             MSG_evm03_ignoreweapons, &ignoreOffPayload, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 34) != 0) {
+        if (__ob_rt_check_timeout(pSS, 34)) {
             return 0.0f;
         }
     case 34:
         legalOffPayload.value = 0;
         SF.SendScriptCommand(vars->operaSinger, MSG_evm03_legalforhmtoshootnow,
             &legalOffPayload, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 35) != 0) {
+        if (__ob_rt_check_timeout(pSS, 35)) {
             return 0.0f;
         }
     case 35:
         SF.SendScriptCommand(vars->operaSinger, MSG_evm03_hmshouldhavefiredshootnow, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 36) != 0) {
+        if (__ob_rt_check_timeout(pSS, 36)) {
             return 0.0f;
         }
     case 36:
@@ -1915,7 +1915,7 @@ notify_deaf:
         return 4.5f;
     case 37:
         SF.SendScriptCommand(vars->deafController, MSG_evm03_makeundeaf, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 38) != 0) {
+        if (__ob_rt_check_timeout(pSS, 38)) {
             return 0.0f;
         }
     case 38:
@@ -1928,7 +1928,7 @@ notify_deaf:
     case 40:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1991,7 +1991,7 @@ resume:
     case 1:
         if (flagVars->performancesComplete) {
             SF.SendScriptCommand(vars->choreographer, MSG_evm03_choreographercallsfive, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         case 2:
@@ -2007,7 +2007,7 @@ resume:
             askFirstPayload.value = 1;
             SF.SendScriptCommand(vars->choreographer, MSG_evm03_choreographerasksactors,
                 &askFirstPayload, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -2025,8 +2025,8 @@ count_loop:
                 vars->arrivedCount++;
             }
         case 8:
-            frame->performerIndex = (u8)(frame->performerIndex + 1);
-            if (__ob_rt_check_timeout(pSS, 9) != 0) {
+            frame->performerIndex = frame->performerIndex + 1;
+            if (__ob_rt_check_timeout(pSS, 9)) {
                 return 0.0f;
             }
             goto count_loop;
@@ -2042,7 +2042,7 @@ enter_rehearsal:
             askLaterPayload.value = 0;
             SF.SendScriptCommand(vars->choreographer, MSG_evm03_choreographerasksactors,
                 &askLaterPayload, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 13) != 0) {
+            if (__ob_rt_check_timeout(pSS, 13)) {
                 return 0.0f;
             }
         case 13:
@@ -2057,7 +2057,7 @@ enter_rehearsal:
     case 15:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2190,14 +2190,14 @@ f32 M03_M03_Stagecontroller_ActivateListedObjects(ScriptState *pSS) {
     case 1:
         pSS->m_Flags |= SC_KEEP_RUNNING;
         frame->count = ScriptImports.Zlist__Getcount(pScriptVariables->objectList);
-        frame->nr = 0U;
+        frame->nr = 0;
         for (;;) {
             if ((s8)vframe->nr >= (s8)vframe->count) {
                 break;
             }
             frame->ref = ScriptImports.Zlist__Getref(pScriptVariables->objectList, (s32)(s8)vframe->nr);
             SF.SendCommand(vframe->ref, MSG_activate, NULL, pSS->m_rThis);
-            frame->nr = (u8)(vframe->nr + 1);
+            frame->nr = vframe->nr + 1;
         }
         pSS->m_Flags &= ~SC_KEEP_RUNNING;
     }
@@ -2273,7 +2273,7 @@ f32 M03_M03_Stagecontroller_StartOperaMusic(ScriptState *pSS) {
         if (vars->stageFlags.word & 4U) {
             goto music_started;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:

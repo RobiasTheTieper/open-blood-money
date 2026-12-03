@@ -721,9 +721,9 @@ f32 M08_M08_Buffetwaiter_PlayAnimationAlignedToTarget(ScriptState *pSS) {
         vframe->positionSource = vframe->pickupPoint;
         ScriptImports.Zgeom__Getposdir(vframe->positionSource, position, direction);
         pScriptVariables->playback = 0;
-        vframe->directionX = (f32)-vframe->directionX;
-        vframe->directionY = (f32)-vframe->directionY;
-        vframe->directionZ = (f32)-vframe->directionZ;
+        vframe->directionX = -vframe->directionX;
+        vframe->directionY = -vframe->directionY;
+        vframe->directionZ = -vframe->directionZ;
         pScriptVariables->animationFinished = 0;
         playbackId = ScriptImports.Zlink__Playaniminterpolated(pSS->m_rThis, (s16)vframe->burgerPlateUpAnim, position, direction, vframe->land, vframe->start, vframe->end, vframe->speed, vframe->playbackMode);
         pScriptVariables->playback = playbackId;
@@ -893,7 +893,7 @@ f32 M08_M08_Buffetwaiter_ShowActionForState(ScriptState *pSS) {
         pSS->m_Flags |= SC_KEEP_RUNNING;
         if (vframe->action == pScriptVariables->lastVisualFlags) {
             *(s32 *)&pScriptVariables->moveSpeedMultiplier = 0;
-            if (ScriptImports.Silevelcontrol__Isitemtemplateinhminventory(((uptr)pScriptVariables->objectInteraction)) != 0) {
+            if (ScriptImports.Silevelcontrol__Isitemtemplateinhminventory(((uptr)pScriptVariables->objectInteraction))) {
                 commandTarget = pScriptVariables->lastVisualKind;
 show_action_prompt:
                 SF.SendCommand(commandTarget, MSG_actionshow, NULL, pSS->m_rThis);
@@ -901,7 +901,7 @@ show_action_prompt:
         } else {
             if (vframe->action == *(s32 *)&pScriptVariables->lastHitmanSeen) {
                 pScriptVariables->dress = 0;
-                if (ScriptImports.Silevelcontrol__Isitemtemplateinhminventory(((uptr)pScriptVariables->objectInteraction)) != 0) {
+                if (ScriptImports.Silevelcontrol__Isitemtemplateinhminventory(((uptr)pScriptVariables->objectInteraction))) {
                     commandTarget = *(u32 *)&pScriptVariables->lastInterestTime;
                     goto show_action_prompt;
                 }
@@ -1082,13 +1082,13 @@ resume:
         return SC_CONTINUE;
     case 8:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1262,7 +1262,7 @@ done_placed:
 done_occupied:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1349,13 +1349,13 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->destinationWaypoint;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         ((volatile Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
@@ -1366,7 +1366,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1454,7 +1454,7 @@ f32 M08_M08_Buffetwaiter_PickUpBurgerPlateState_destroy(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         if (ScriptImports.Item__Getowner(pScriptVariables->plate) == pSS->m_rThis) {
-            ((M08_M08_Buffetwaiter_ShowActionForState_Frame *)pFrame->m_pNextVariables)->action = (s32)pScriptVariables->serviceAction;
+            ((M08_M08_Buffetwaiter_ShowActionForState_Frame *)pFrame->m_pNextVariables)->action = pScriptVariables->serviceAction;
             return __ob_rt_alien_call(pSS, pScriptVariables->foodCycle, pFrame, 2U, &M08_M08_Buffetwaiter_ShowActionForState_fc);
         }
         break;
@@ -1584,7 +1584,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1792,19 +1792,19 @@ finish_pickup:
         return SC_CONTINUE;
     case 8:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
     case 9:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1855,13 +1855,13 @@ f32 M08_M08_Buffetwaiter_PickUpBurgerPlate(ScriptState *pSS) {
         {
             volatile M08_M08_Buffetwaiter_PlayAnimationAlignedToTarget_Frame *vargs = (volatile M08_M08_Buffetwaiter_PlayAnimationAlignedToTarget_Frame *)next2;
             vargs->burgerPlateUpAnim = (u16)pScriptVariables->burgerPlateUpAnim;
-            vargs->pickupPoint = (s32)vframe->pickupPoint;
+            vargs->pickupPoint = vframe->pickupPoint;
             vargs->land = 5.0f;
         }
         *(volatile s32 *)&next2->start = 0;
         {
             volatile M08_M08_Buffetwaiter_PlayAnimationAlignedToTarget_Frame *vargs = (volatile M08_M08_Buffetwaiter_PlayAnimationAlignedToTarget_Frame *)next2;
-            vargs->end = (f32)vframe->metakeyframenr;
+            vargs->end = vframe->metakeyframenr;
             vargs->speed = 1.0f;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
@@ -1870,18 +1870,18 @@ f32 M08_M08_Buffetwaiter_PickUpBurgerPlate(ScriptState *pSS) {
     case 2:
         next3 = (volatile Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
         next3->actor = pSS->m_rThis;
-        next3->item = (s32)vframe->plate;
+        next3->item = vframe->plate;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
     case 3:
         next = pFrame->m_pNextVariables;
-        frame->attachFlags = (u8)((vframe->attachFlags & 0xFE) | (((Alllevels_Human_AttachItemToLeftHand_Frame *)next)->frameFlags & 1));
+        frame->attachFlags = (vframe->attachFlags & 0xFE) | (((Alllevels_Human_AttachItemToLeftHand_Frame *)next)->frameFlags & 1);
         {
             volatile M08_M08_Buffetwaiter_PlayAnimationAlignedToTarget_Frame *vargs = (volatile M08_M08_Buffetwaiter_PlayAnimationAlignedToTarget_Frame *)next;
             vargs->burgerPlateUpAnim = (u16)pScriptVariables->burgerPlateUpAnim;
-            vargs->pickupPoint = (s32)vframe->pickupPoint;
+            vargs->pickupPoint = vframe->pickupPoint;
             vargs->land = 0;
-            vargs->start = (f32)vframe->metakeyframenr;
+            vargs->start = vframe->metakeyframenr;
             vargs->end = -1.0f;
             vargs->speed = 1.0f;
             vargs->playbackMode = ANIMCON_StopMatching;
@@ -2090,7 +2090,7 @@ cleanup_next_frame:
         pFrame->m_pNextVariables = NULL;
         return __ob_rt_return(pSS);
     case 2:
-        pScriptVariables->plate = 0U;
+        pScriptVariables->plate = 0;
         goto cleanup_next_frame;
     }
     goto cleanup_next_frame;
@@ -2179,7 +2179,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

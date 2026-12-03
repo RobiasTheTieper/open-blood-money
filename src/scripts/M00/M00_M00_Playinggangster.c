@@ -663,7 +663,7 @@ f32 M00_M00_Playinggangster_F205(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->isSet = (s8)(((u32)pScriptVariables->gangsterFlags >> 1) & 1);
+        frame->isSet = ((u32)pScriptVariables->gangsterFlags >> 1) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -831,14 +831,14 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->waypoint = SC_ARGUMENT_WORD(pScriptVariables->useObjectWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->callFlags = (u8)(*(volatile u8 *)&next->callFlags & 0xFE);
+        *(volatile u8 *)&next->callFlags = *(volatile u8 *)&next->callFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->result = (s32)((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->result = ((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1051,7 +1051,7 @@ f32 M00_M00_Playinggangster_AdjustFinalPerceptionLevel(ScriptState *pSS) {
             frame->result = 4;
             break;
         }
-        frame->result = (s32)vframe->level;
+        frame->result = vframe->level;
     }
     return __ob_rt_return(pSS);
 }
@@ -1123,7 +1123,7 @@ f32 M00_M00_Playinggangster_PlayGetCardAnimation(ScriptState *pSS) {
                 playback->clip = (u16)pScriptVariables->cardsGetCardAnim;
                 playback->playbackMode = ANIMCON_StopMatching;
                 playback->from = 0.0f;
-                playback->to = (f32)vframe->metakeyframenr;
+                playback->to = vframe->metakeyframenr;
                 playback->speed = 1.0f;
             }
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -1132,17 +1132,17 @@ f32 M00_M00_Playinggangster_PlayGetCardAnimation(ScriptState *pSS) {
     case 2:
         next3 = (Alllevels_Human_AttachItemToRightHand_Frame *)pFrame->m_pNextVariables;
         next3->actor = pSS->m_rThis;
-        next3->item = (s32)pScriptVariables->watchedItem;
+        next3->item = pScriptVariables->watchedItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToRightHand_fc);
         return SC_CONTINUE;
     case 3:
         next = (Alllevels_Human_AttachItemToRightHand_Frame *)pFrame->m_pNextVariables;
-        vframe->turnResult = (u8)((vframe->turnResult & 0xFE) | (next->frameFlags & 1));
+        vframe->turnResult = (vframe->turnResult & 0xFE) | (next->frameFlags & 1);
         {
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next;
             vargs->clip = (u16)pScriptVariables->cardsGetCardAnim;
             vargs->playbackMode = ANIMCON_StopMatching;
-            vargs->from = (f32)(vframe->metakeyframenr + 1);
+            vargs->from = vframe->metakeyframenr + 1;
             vargs->to = -1.0f;
             vargs->speed = 1.0f;
         }
@@ -1295,7 +1295,7 @@ f32 M00_M00_Playinggangster_PlaySeatedAnimation(ScriptState *pSS) {
         ((volatile FlagBits8 *)&frame->flags)->b0 =
             ((const FlagBits8 *)&((const struct BoolResultArgs *)pFrame->m_pNextVariables)->result)->b0;
         if (!((volatile FlagBits8 *)&frame->flags)->b0 && vframe->waitRetries < 5) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -1318,7 +1318,7 @@ f32 M00_M00_Playinggangster_PlaySeatedAnimation(ScriptState *pSS) {
     case 11:
     case 24:
         if (!vars->pokerFlags.bits.b0) {
-            if (__ob_rt_check_timeout(pSS, 12) != 0) {
+            if (__ob_rt_check_timeout(pSS, 12)) {
                 return 0.0f;
             }
         case 12: {

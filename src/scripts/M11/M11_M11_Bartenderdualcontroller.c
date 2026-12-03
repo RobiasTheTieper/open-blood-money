@@ -224,7 +224,7 @@ f32 M11_M11_Bartenderdualcontroller_OpenOrCloseDoors(ScriptState *pSS) {
             case 4:
             case 5:
                 frame->loopIndex++;
-                if (__ob_rt_check_timeout(pSS, 6) != 0) {
+                if (__ob_rt_check_timeout(pSS, 6)) {
                     return 0.0f;
                 }
             }
@@ -292,14 +292,14 @@ f32 M11_M11_Bartenderdualcontroller_ToggleObjectList(ScriptState *pSS) {
                 frame->command.zmsg,
                 frame->command.pData,
                 pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         }
         case 3:
         case 4:
             frame->index++;
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -360,14 +360,14 @@ f32 M11_M11_Bartenderdualcontroller_ToggleZoneLists(ScriptState *pSS) {
                     frame->command.zmsg,
                     frame->command.pData,
                     pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 3) != 0) {
+                if (__ob_rt_check_timeout(pSS, 3)) {
                     return 0.0f;
                 }
             }
             case 3:
             case 4:
                 frame->index++;
-                if (__ob_rt_check_timeout(pSS, 5) != 0) {
+                if (__ob_rt_check_timeout(pSS, 5)) {
                     return 0.0f;
                 }
             }
@@ -387,14 +387,14 @@ f32 M11_M11_Bartenderdualcontroller_ToggleZoneLists(ScriptState *pSS) {
                     frame->command.zmsg,
                     frame->command.pData,
                     pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 8) != 0) {
+                if (__ob_rt_check_timeout(pSS, 8)) {
                     return 0.0f;
                 }
             }
             case 8:
             case 9:
                 frame->index++;
-                if (__ob_rt_check_timeout(pSS, 10) != 0) {
+                if (__ob_rt_check_timeout(pSS, 10)) {
                     return 0.0f;
                 }
             }
@@ -414,14 +414,14 @@ f32 M11_M11_Bartenderdualcontroller_ToggleZoneLists(ScriptState *pSS) {
                     frame->command.zmsg,
                     frame->command.pData,
                     pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 13) != 0) {
+                if (__ob_rt_check_timeout(pSS, 13)) {
                     return 0.0f;
                 }
             }
             case 13:
             case 14:
                 frame->index++;
-                if (__ob_rt_check_timeout(pSS, 15) != 0) {
+                if (__ob_rt_check_timeout(pSS, 15)) {
                     return 0.0f;
                 }
             }
@@ -441,14 +441,14 @@ f32 M11_M11_Bartenderdualcontroller_ToggleZoneLists(ScriptState *pSS) {
                     frame->command.zmsg,
                     frame->command.pData,
                     pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 18) != 0) {
+                if (__ob_rt_check_timeout(pSS, 18)) {
                     return 0.0f;
                 }
             }
             case 18:
             case 19:
                 frame->index++;
-                if (__ob_rt_check_timeout(pSS, 20) != 0) {
+                if (__ob_rt_check_timeout(pSS, 20)) {
                     return 0.0f;
                 }
             }
@@ -468,14 +468,14 @@ f32 M11_M11_Bartenderdualcontroller_ToggleZoneLists(ScriptState *pSS) {
                     frame->command.zmsg,
                     frame->command.pData,
                     pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 23) != 0) {
+                if (__ob_rt_check_timeout(pSS, 23)) {
                     return 0.0f;
                 }
             }
             case 23:
             case 24:
                 frame->index++;
-                if (__ob_rt_check_timeout(pSS, 25) != 0) {
+                if (__ob_rt_check_timeout(pSS, 25)) {
                     return 0.0f;
                 }
             }
@@ -530,7 +530,7 @@ f32 M11_M11_Bartenderdualcontroller_OpenOrCloseDoor(ScriptState *pSS) {
                 MSG_msg_lockdoor,
                 NULL,
                 pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         } else {
@@ -539,7 +539,7 @@ f32 M11_M11_Bartenderdualcontroller_OpenOrCloseDoor(ScriptState *pSS) {
                 MSG_msg_unlockdoor,
                 NULL,
                 pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         }
@@ -552,7 +552,7 @@ f32 M11_M11_Bartenderdualcontroller_OpenOrCloseDoor(ScriptState *pSS) {
                 MSG_dooropen,
                 &openArg,
                 pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         } else {
@@ -562,7 +562,7 @@ f32 M11_M11_Bartenderdualcontroller_OpenOrCloseDoor(ScriptState *pSS) {
                 MSG_doorclose,
                 &closeArg,
                 pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -609,7 +609,7 @@ resume:
     case 1:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -820,7 +820,7 @@ void M11_M11_Bartenderdualcontroller_on_evm11_dual_controlenvironmentlight(Scrip
     if (callFrame == NULL) {
         ZDebugBreak();
     }
-    *(u8 *)&callFrame->toggleFlags = (u8)((*(u8 *)&callFrame->toggleFlags & 0xFE) | (payload->enabled != 0));
+    *(u8 *)&callFrame->toggleFlags = (*(u8 *)&callFrame->toggleFlags & 0xFE) | (payload->enabled != 0);
     __ob_rt_call(pSS, &callFrame->header, 7, &M11_M11_Bartenderdualcontroller_ToggleObjectList_fc);
     SF.Free(callFrame);
 }
@@ -834,7 +834,7 @@ void M11_M11_Bartenderdualcontroller_on_evm11_dual_controlspotlight(ScriptState 
         ZDebugBreak();
     }
     ((volatile M11_M11_Bartenderdualcontroller_ToggleZoneLists_Frame *)callFrame)->zoneIndex = (u8)payload->zoneIndex;
-    *(volatile u8 *)&callFrame->toggleFlags = (u8)((*(volatile u8 *)&callFrame->toggleFlags & 0xFE) | (payload->enabled != 0));
+    *(volatile u8 *)&callFrame->toggleFlags = (*(volatile u8 *)&callFrame->toggleFlags & 0xFE) | (payload->enabled != 0);
     __ob_rt_call(pSS, &callFrame->header, 6, &M11_M11_Bartenderdualcontroller_ToggleZoneLists_fc);
     SF.Free(callFrame);
 }

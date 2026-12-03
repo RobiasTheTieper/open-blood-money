@@ -723,7 +723,7 @@ resume:
         next = (Alllevels_Basefunc_FollowObjectWalking_Frame *)pFrame->m_pNextVariables;
         {
             Alllevels_Basefunc_FollowObjectWalking_Frame *args = (Alllevels_Basefunc_FollowObjectWalking_Frame *)next;
-            args->target = (s32)pScriptVariables->followTarget;
+            args->target = pScriptVariables->followTarget;
             args->stopDistance = -100.0f;
         }
         *(SC_POINTER_SLOT(s32) *)&next->followUp = 0;
@@ -731,12 +731,12 @@ resume:
         return SC_CONTINUE;
     case 2:
         pFrame->m_lFunctionIndex = 3;
-        vframe->followObjectWalkingResult = (s32)((volatile Alllevels_Basefunc_FollowObjectWalking_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->followObjectWalkingResult = ((volatile Alllevels_Basefunc_FollowObjectWalking_Frame *)pFrame->m_pNextVariables)->result;
         return 1.0f;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -827,7 +827,7 @@ resume:
     case 5:
     case 7:
         if (!(vframe->waitUntil <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -846,7 +846,7 @@ resume:
         vframe->moveBackResult = ((const MoveArguments *)pFrame->m_pNextVariables)->moveResult;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -923,19 +923,19 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->waypoint = SC_ARGUMENT_WORD(pScriptVariables->idlePostUsePoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->callFlags = (u8)(*(volatile u8 *)&next->callFlags & 0xFE);
+        *(volatile u8 *)&next->callFlags = *(volatile u8 *)&next->callFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
         return SC_CONTINUE;
     case 2:
         next2 = pFrame->m_pNextVariables;
-        vframe->walkToWaypointAndUseObjectResult = (s32)((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next2)->result;
+        vframe->walkToWaypointAndUseObjectResult = ((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next2)->result;
         ((Alllevels_Human_PlayStandAnimationByTension_Frame *)next2)->duration = 0;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

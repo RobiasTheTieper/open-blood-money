@@ -251,7 +251,7 @@ f32 Alllevels_Basefunc_WaitForMovementToFinish(ScriptState *pSS) {
             case 4:
             case 6:
                 if (pScriptVariables->pathStatus == 0) {
-                    if (__ob_rt_check_timeout(pSS, 5) != 0) {
+                    if (__ob_rt_check_timeout(pSS, 5)) {
                         return 0.0f;
                     }
                 case 5:
@@ -349,8 +349,8 @@ f32 Alllevels_Human_PickUpItemWithRightHand(ScriptState *pSS) {
     case 1:
         ScriptImports.Scene__Getobjectposition(&frame->actorPosition, pSS->m_rThis);
         ScriptImports.Scene__Getobjectposition(&frame->objectPosition, vframe->targetObject);
-        *(volatile u8 *)&frame->extraFlags = (u8)(*(volatile u8 *)&frame->extraFlags & 0xEF);
-        vframe->heightDifference = (f32)(*(volatile f32 *)&frame->objectPosition.y - *(volatile f32 *)&frame->actorPosition.y);
+        *(volatile u8 *)&frame->extraFlags = *(volatile u8 *)&frame->extraFlags & 0xEF;
+        vframe->heightDifference = *(volatile f32 *)&frame->objectPosition.y - *(volatile f32 *)&frame->actorPosition.y;
         if (150.0f < vframe->heightDifference) {
             vframe->heightDifference = 150.0f;
         }
@@ -377,22 +377,22 @@ f32 Alllevels_Human_PickUpItemWithRightHand(ScriptState *pSS) {
     case 2:
         *(volatile u8 *)&frame->extraFlags = (frame->extraFlags & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_PickUpItemRightHandDefaultAnimation_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         vframe->playedResult = vframe->playedDefault;
-        vframe->pickedUp = (s8)(((u32)(*(volatile u8 *)&frame->extraFlags & 0xFF) >> 4) & 1);
+        vframe->pickedUp = ((u32)(*(volatile u8 *)&frame->extraFlags & 0xFF) >> 4) & 1;
         break;
     case 3:
         *(volatile u8 *)&frame->extraFlags = (frame->extraFlags & 0xFD) | ((*(volatile u8 *)&((Alllevels_Human_PickUpItemRightHand75Animation_Frame *)pFrame->m_pNextVariables)->pickedUp & 1) << 1);
         vframe->playedResult = vframe->playedLow;
-        vframe->pickedUp = (s8)(((u32)(*(volatile u8 *)&frame->extraFlags & 0xFF) >> 4) & 1);
+        vframe->pickedUp = ((u32)(*(volatile u8 *)&frame->extraFlags & 0xFF) >> 4) & 1;
         break;
     case 4:
         *(volatile u8 *)&frame->extraFlags = (frame->extraFlags & 0xFB) | ((*(volatile u8 *)&((Alllevels_Human_PickUpItemRightHand100Animation_Frame *)pFrame->m_pNextVariables)->pickedUp & 1) << 2);
         vframe->playedResult = vframe->playedMedium;
-        vframe->pickedUp = (s8)(((u32)(*(volatile u8 *)&frame->extraFlags & 0xFF) >> 4) & 1);
+        vframe->pickedUp = ((u32)(*(volatile u8 *)&frame->extraFlags & 0xFF) >> 4) & 1;
         break;
     case 5:
         *(volatile u8 *)&frame->extraFlags = (frame->extraFlags & 0xF7) | ((*(volatile u8 *)&((Alllevels_Human_PickUpItemRightHand120Animation_Frame *)pFrame->m_pNextVariables)->pickedUp & 1) << 3);
         vframe->playedResult = vframe->playedHigh;
-        vframe->pickedUp = (s8)(((u32)(*(volatile u8 *)&frame->extraFlags & 0xFF) >> 4) & 1);
+        vframe->pickedUp = ((u32)(*(volatile u8 *)&frame->extraFlags & 0xFF) >> 4) & 1;
         break;
     }
     SF.Free(pFrame->m_pNextVariables);
@@ -625,7 +625,7 @@ f32 SendDamagePerception(ScriptState *pSS) {
         }
         packet.snapshot = report;
         SF.SendScriptCommand(actor, MSG_perception, &packet.payload, actor);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     }
@@ -651,7 +651,7 @@ f32 Alllevels_Perceptionconverter_SetMinInterestLevel(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->speechContext = (s32)vframe->speechContext;
+        pScriptVariables->speechContext = vframe->speechContext;
     }
     return __ob_rt_return(pSS);
 }
@@ -701,7 +701,7 @@ f32 Alllevels_Perceptionconverter_HasLastVisualKindBit25(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->isSet = (s8)(((s32)pScriptVariables->lastVisualKind >> 0x19) & 1);
+        frame->isSet = ((s32)pScriptVariables->lastVisualKind >> 0x19) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -718,7 +718,7 @@ f32 Alllevels_Perceptionconverter_HasLastVisualKindBit22(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->isSet = (s8)(((s32)pScriptVariables->lastVisualKind >> 0x16) & 1);
+        frame->isSet = ((s32)pScriptVariables->lastVisualKind >> 0x16) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -735,7 +735,7 @@ f32 Alllevels_Perceptionconverter_HasLastVisualKindBit18(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->isSet = (s8)(((s32)pScriptVariables->lastVisualKind >> 0x12) & 1);
+        frame->isSet = ((s32)pScriptVariables->lastVisualKind >> 0x12) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -754,7 +754,7 @@ f32 Alllevels_Perceptionconverter_HasLastVisualKindBit16(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         resultFlags = ((s16 *)&pScriptVariables->lastVisualKind)[1];
-        frame->isSet = (s8)(resultFlags & 1);
+        frame->isSet = resultFlags & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -771,7 +771,7 @@ f32 Alllevels_Perceptionconverter_HasLastVisualKindBit20(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->isSet = (s8)(((s32)pScriptVariables->lastVisualKind >> 0x14) & 1);
+        frame->isSet = ((s32)pScriptVariables->lastVisualKind >> 0x14) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -834,7 +834,7 @@ f32 SendPerception(ScriptState *pSS) {
         }
         packet.snapshot = report;
         SF.SendScriptCommand(actor, MSG_perception, &packet.payload, actor);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     }
@@ -1319,7 +1319,7 @@ float __ob_rt_alien_call(ScriptState *pSS, REF rAlien, LocalVarEntry *pFrame, un
     alien->m_pFunctionsVirtualTable = target->m_pCreator->m_pStateController->m_pFunctionsVirtualTable;
     alien->m_Flags |= SC_WAITING_ON_ALIEN_CALL;
     pFrame->m_pNextVariables = NULL;
-    if (SF.CheckTimeout() != 0) {
+    if (SF.CheckTimeout()) {
         return 0.0f;
     }
     return SC_CONTINUE;

@@ -815,7 +815,7 @@ f32 M11_M11_Friskguard_WalkToFriskPostState_enter(ScriptState *pSS) {
         pScriptVariables->idleState = &M11_M11_Friskguard_WalkToFriskPostState;
         if (pScriptVariables->weaponType != 0 && (pScriptVariables->actorFlags & 0x10000000)) {
             next = (Alllevels_Human_HolsterWeapon_Frame *)pFrame->m_pNextVariables;
-            *(u8 *)&next->frameFlags = (u8)(*(u8 *)&next->frameFlags & 0xFE);
+            *(u8 *)&next->frameFlags = *(u8 *)&next->frameFlags & 0xFE;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_HolsterWeapon_fc);
             return SC_CONTINUE;
         }
@@ -862,7 +862,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToPositionWithFollowUp_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->secondCallResult = (s32)((u32)((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result);
+        vframe->secondCallResult = (u32)((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
         {
             ((volatile Alllevels_Human_TurnToFaceDirection_Frame *)pFrame->m_pNextVariables)->direction = pScriptVariables->vector2;
             ((volatile Alllevels_Human_TurnToFaceDirection_Frame *)pFrame->m_pNextVariables)->quickTurn = 0;
@@ -871,14 +871,14 @@ resume:
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceDirection_fc);
         return SC_CONTINUE;
     case 3:
-        frame->callResult = (u8)((vframe->callResult & 0xFE) | (((Alllevels_Human_TurnToFaceDirection_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->callResult = (vframe->callResult & 0xFE) | (((Alllevels_Human_TurnToFaceDirection_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M11_M11_Friskguard_GuardFriskPostState;
         __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -962,7 +962,7 @@ resume:
     default:
 loop_continue:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1045,7 +1045,7 @@ f32 M11_M11_Friskguard_PlayHitmanAsGuardLine(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) != 0) {
+        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             break;
         }
         ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, "/M11/Oneliners/HmAsGuard/M11_HAG_01PG");
@@ -1158,7 +1158,7 @@ f32 M11_M11_Friskguard_PlayHitmanBackstageLine(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) != 0) {
+        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             break;
         }
         ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, "/M11/Oneliners/HmBackStage/M11_HBS_01PG");

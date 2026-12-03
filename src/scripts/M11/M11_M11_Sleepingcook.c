@@ -633,7 +633,7 @@ resume:
         ((volatile SleepingFrame *)sleeping)->sitting = ((const SitResultFrame *)pFrame->m_pNextVariables)->sitting;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -774,7 +774,7 @@ f32 M11_M11_Sleepingcook_PlaySeatedAnimation(ScriptState *pSS) {
         ScriptImports.Zhm3Actor__Disablevision(self, self);
         next = (Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next->clip = (u16)pScriptVariables->sitSleepingAnim;
-        *(volatile u8 *)&next->mirror = (u8)(*(volatile u8 *)&next->mirror & 0xFE);
+        *(volatile u8 *)&next->mirror = *(volatile u8 *)&next->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 2:

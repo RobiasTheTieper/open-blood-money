@@ -145,14 +145,14 @@ f32 M08_M08_Levelcontrol_root_enter(ScriptState *pSS) {
         pScriptVariables->picturesPickedUp = 0;
         pScriptVariables->trigger2Fired = 0;
         SF.SendCommand(pScriptVariables->action, MSG_actionhide, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 3)) {
         case 3:
             ScriptImports.Silevelcontrol__Settargetnum(pScriptVariables->boatBoss, 1);
             ScriptImports.Silevelcontrol__Settargetnum(pScriptVariables->targetCountControl, 2);
             ScriptImports.Item__Setvisibletonpcs(pScriptVariables->firstHiddenItem, 0);
             ScriptImports.Item__Setvisibletonpcs(pScriptVariables->secondHiddenItem, 0);
             SF.SendCommand(pScriptVariables->toggledObject, MSG_actionhide, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 4) == 0) {
+            if (!__ob_rt_check_timeout(pSS, 4)) {
                 break;
             }
         }
@@ -204,7 +204,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -523,12 +523,12 @@ f32 M08_M08_Levelcontrol_UpdateActionVisibility(ScriptState *pSS) {
     case 1:
         if ((variables->objectiveFlags & ActionRequirements) == ActionRequirements) {
             SF.SendCommand(variables->action, MSG_actionshow, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         } else {
             SF.SendCommand(variables->action, MSG_actionhide, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         }

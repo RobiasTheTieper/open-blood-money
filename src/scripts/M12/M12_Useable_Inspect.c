@@ -150,7 +150,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -350,7 +350,7 @@ f32 M12_Useable_Inspect_UseObject(ScriptState *pSS) {
         pFrame->m_lFunctionIndex = 5;
         return variables->inspectDuration;
     case 5:
-        if (__ob_rt_check_timeout(pSS, Finish) != 0) {
+        if (__ob_rt_check_timeout(pSS, Finish)) {
             return 0.0f;
         }
     case Finish:

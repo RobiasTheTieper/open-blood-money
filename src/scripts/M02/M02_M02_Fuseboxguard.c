@@ -722,7 +722,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -793,7 +793,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -817,7 +817,7 @@ void M02_M02_Fuseboxguard_on_breakutilbox(ScriptState *pSS, ZMSG msg, void *pDat
         ZDebugBreak();
     }
     if ((pScriptVariables->perception.level == eInterestlevel_Neutral) && (fuseFlags = pScriptVariables->fuseFlags, ((fuseFlags & 1) != 0))) {
-        pScriptVariables->utilityBox = (s32)payload->utilityBox;
+        pScriptVariables->utilityBox = payload->utilityBox;
         pScriptVariables->fuseFlags = fuseFlags & ~2;
         ((ScriptStateChangeArguments *)stateFrame)->target = &M02_M02_Fuseboxguard_FuseBoxEventCameraState;
         __ob_rt_call_state(pSS, stateFrame, 7, &__ob_rt_change_state);
@@ -974,7 +974,7 @@ resume:
     case 1:
         *(volatile sptr *)&((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->target = (sptr)pScriptVariables->firstPostWaypoint;
         *(volatile sptr *)&((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->followCallback = 0;
-        *(volatile u8 *)&((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->callFlags = (u8)(*(volatile u8 *)&((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->callFlags & 0xFE);
+        *(volatile u8 *)&((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->callFlags = *(volatile u8 *)&((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->callFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -982,17 +982,17 @@ resume:
         pScriptVariables->inspectPending = 1;
         *(volatile sptr *)&((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->target = (sptr)pScriptVariables->secondPostWaypoint;
         *(volatile sptr *)&((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->followCallback = 0;
-        *(volatile u8 *)&((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->callFlags = (u8)(*(volatile u8 *)&((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->callFlags & 0xFE);
+        *(volatile u8 *)&((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->callFlags = *(volatile u8 *)&((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->callFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 3:
         next = (Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables;
-        frame->walkResult = (s32)((M02_MoveToTarget_Frame *)next)->result;
+        frame->walkResult = ((M02_MoveToTarget_Frame *)next)->result;
         {
             volatile Alllevels_Human_SitDown_Frame *vargs = (volatile Alllevels_Human_SitDown_Frame *)next;
             vargs->duration = 0;
             vargs->postureArg = 0;
-            vargs->staySeatedByte = (u8)(vargs->staySeatedByte & 0xFE);
+            vargs->staySeatedByte = vargs->staySeatedByte & 0xFE;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_SitDown_fc);
         return SC_CONTINUE;
@@ -1000,7 +1000,7 @@ resume:
         vframe->sitResult = (frame->sitResult & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

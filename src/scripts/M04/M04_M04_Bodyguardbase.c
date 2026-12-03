@@ -871,16 +871,16 @@ check_turn:
         return 0.2f;
     }
     case 3:
-        vframe->flags = (u8)((vframe->flags & 0xFEU) | (((struct SetSpeedArgs *)pFrame->m_pNextVariables)->ok & 1U));
+        vframe->flags = (vframe->flags & 0xFEU) | (((struct SetSpeedArgs *)pFrame->m_pNextVariables)->ok & 1U);
         goto check_turn;
     case 4:
-        vframe->flags = (u8)((vframe->flags & 0xFDU) | ((((struct TurnArgs *)pFrame->m_pNextVariables)->result & 1U) << 1));
+        vframe->flags = (vframe->flags & 0xFDU) | ((((struct TurnArgs *)pFrame->m_pNextVariables)->result & 1U) << 1);
         pFrame->m_lFunctionIndex = 5;
         return 1.0f;
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -934,7 +934,7 @@ f32 M04_M04_Bodyguardbase_MoveToPosition(ScriptState *pSS) {
             ((Arguments *)pFrame->m_pNextVariables)->vector = vframe->vector;
             {
                 volatile M04_MoveToPositionUnlessUsingElevator_Frame *args = (volatile M04_MoveToPositionUnlessUsingElevator_Frame *)pFrame->m_pNextVariables;
-                args->speed = (f32)pScriptVariables->moveSpeedMultiplier;
+                args->speed = pScriptVariables->moveSpeedMultiplier;
                 args->moveSet = eMoveSet_SLOW;
                 args->moveState = -1;
             }
@@ -943,7 +943,7 @@ f32 M04_M04_Bodyguardbase_MoveToPosition(ScriptState *pSS) {
         return SC_CONTINUE;
     case 3:
         frame->optionFlags = (frame->optionFlags & ~1) | (((volatile M04_MoveToPositionUnlessUsingElevator_Frame *)pFrame->m_pNextVariables)->notUsingElevator & 1);
-        frame->result = (s8)(*(volatile u8 *)&frame->optionFlags & 1);
+        frame->result = *(volatile u8 *)&frame->optionFlags & 1;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -1072,7 +1072,7 @@ done2:
 done3:
 done4:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1110,11 +1110,11 @@ f32 M04_M04_Bodyguardbase_FindNearestPointInList(ScriptState *pSS) {
             vframe->distancetoobject2 = ScriptImports.Zgeom__Getdistancetoobject(vframe->target, vframe->ref2);
             if (vframe->distancetoobject2 < vframe->distancetoobject) {
                 vframe->ref = vframe->ref2;
-                vframe->distancetoobject = (f32)vframe->distancetoobject2;
+                vframe->distancetoobject = vframe->distancetoobject2;
             }
         case 3:
-            vframe->nr = (s32)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            vframe->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -1164,14 +1164,14 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->waypoint = SC_ARGUMENT_WORD(pScriptVariables->currentGuardPoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->callFlags = (u8)(*(volatile u8 *)&next->callFlags | 1);
+        *(volatile u8 *)&next->callFlags = *(volatile u8 *)&next->callFlags | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->walkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkResult = ((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1215,7 +1215,7 @@ void M04_M04_Bodyguardbase_on_guardpoint1(ScriptState *pSS, ZMSG msg, void *pDat
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->currentGuardPoint = (s32)pScriptVariables->guardPoint1;
+    pScriptVariables->currentGuardPoint = pScriptVariables->guardPoint1;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M04_M04_Bodyguardbase_WalkToGuardPointState;
     __ob_rt_call_state(pSS, stateFrame, 4, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -1230,7 +1230,7 @@ void M04_M04_Bodyguardbase_on_guardpoint2(ScriptState *pSS, ZMSG msg, void *pDat
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->currentGuardPoint = (s32)pScriptVariables->guardPoint2;
+    pScriptVariables->currentGuardPoint = pScriptVariables->guardPoint2;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M04_M04_Bodyguardbase_WalkToGuardPointState;
     __ob_rt_call_state(pSS, stateFrame, 5, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -1403,7 +1403,7 @@ notify_vip:
         {
             REF sender = pSS->m_rThis;
             SF.SendCommand(vars->vipTarget, MSG_onformation, &sender, sender);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -1414,7 +1414,7 @@ notify_vip:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

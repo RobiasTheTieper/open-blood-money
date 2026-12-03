@@ -1058,7 +1058,7 @@ idle:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1209,7 +1209,7 @@ resume:
     case 5:
     case 9:
 wait:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -1236,7 +1236,7 @@ wait:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1286,7 +1286,7 @@ f32 M03_M03_Screamingciviliangirl_RunToShowerAndScreamState_F181(ScriptState *pS
             break;
         }
         M03_M03_Screamingciviliangirl_savedRunGirlsPending = 0;
-        frame->counter = 0U;
+        frame->counter = 0;
         for (;;) {
         case 2:
         case 5:
@@ -1296,14 +1296,14 @@ f32 M03_M03_Screamingciviliangirl_RunToShowerAndScreamState_F181(ScriptState *pS
             self = pSS->m_rThis;
             if (M03_M03_Screamingciviliangirl_savedGirls[(s8)vframe->counter] != self) {
                 SF.SendScriptCommand(M03_M03_Screamingciviliangirl_savedGirls[(s8)vframe->counter], MSG_evm03_rungirls, NULL, self);
-                if (__ob_rt_check_timeout(pSS, 3) != 0) {
+                if (__ob_rt_check_timeout(pSS, 3)) {
                     return 0.0f;
                 }
             }
         case 3:
         case 4:
-            frame->counter = (u8)(vframe->counter + 1);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            frame->counter = vframe->counter + 1;
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }

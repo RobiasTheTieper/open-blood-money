@@ -649,7 +649,7 @@ f32 M01_M01_Cellartourist_root_enter(ScriptState *pSS) {
         if (pScriptVariables->cameraFlashTrigger != 0) {
             next = (Alllevels_Human_AttachItemToRightHand_Frame *)pFrame->m_pNextVariables;
             next->actor = (u32)pSS->m_rThis;
-            next->item = (s32)pScriptVariables->cameraFlashTrigger;
+            next->item = pScriptVariables->cameraFlashTrigger;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToRightHand_fc);
             return SC_CONTINUE;
         }
@@ -908,7 +908,7 @@ resume:
     case 1:
         if (ScriptImports.Scene__Objecthascontroller(pSS->m_rThis, "PathFollower") != 0) {
             frame->pathFollower = ScriptImports.Zgeom__Getcontroller(pSS->m_rThis, "PathFollower");
-            if (ScriptImports.Pathfollower__Ispathfollowervalid(vframe->pathFollower) != 0) {
+            if (ScriptImports.Pathfollower__Ispathfollowervalid(vframe->pathFollower)) {
                 vars->idleState = &Alllevels_Basefunc_FollowPathState;
             }
             __ob_rt_call(pSS, pFrame, 2, SC_VIRTUAL_FUNCTION(pSS, SlotFollowPath));
@@ -926,7 +926,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1043,7 +1043,7 @@ resume:
                 playback->clip = vars->photoClip;
                 playback->mode = ANIMCON_StopMatching;
                 playback->from = 0.0f;
-                playback->to = (f32)vframe->flashKeyFrame;
+                playback->to = vframe->flashKeyFrame;
                 playback->speed = 1.0f;
                 __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
                 return SC_CONTINUE;
@@ -1094,7 +1094,7 @@ resume:
         playback->clip = vars->photoClip;
         playback->mode = ANIMCON_StopMatching;
         playback->from = 0.0f;
-        playback->to = (f32)vframe->flashKeyFrame;
+        playback->to = vframe->flashKeyFrame;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1103,7 +1103,7 @@ resume:
         REF trigger = vars->cameraFlashTrigger;
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(),
             MSG_m01_sendacticaterecursive, &trigger, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     }
@@ -1114,7 +1114,7 @@ resume:
         volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         playback->clip = vars->photoClip;
         playback->mode = ANIMCON_StopMatching;
-        playback->from = (f32)vframe->flashKeyFrame;
+        playback->from = vframe->flashKeyFrame;
         playback->to = -1.0f;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -1130,7 +1130,7 @@ resume:
         REF trigger = vars->cameraFlashTrigger;
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(),
             MSG_m01_sendacticaterecursive, &trigger, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     }
@@ -1141,7 +1141,7 @@ resume:
         volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         playback->clip = vars->photoClip;
         playback->mode = ANIMCON_StopMatching;
-        playback->from = (f32)vframe->flashKeyFrame;
+        playback->from = vframe->flashKeyFrame;
         playback->to = -1.0f;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -1150,7 +1150,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1281,7 +1281,7 @@ resume:
     case 4: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state5NextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 0;
     }
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -1289,14 +1289,14 @@ resume:
     case 5:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M01_M01_Cellartourist_FollowPathState;
-        frame->walkToWaypointResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->walkToWaypointResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 6, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
         timeoutSeconds = 0.0f;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1414,7 +1414,7 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->photoSpotWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user & 0xFE);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -1428,27 +1428,27 @@ resume:
     case 4:
     case 5:
     case 8:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
         next2 = (volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
         next2->target = (u32)pScriptVariables->photoTarget;
-        next2->quickTurnByte = (u8)(next2->quickTurnByte & 0xFE);
+        next2->quickTurnByte = next2->quickTurnByte & 0xFE;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
         return 0.0f;
     case 7:
         next3 = (Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
-        frame->turnResult = (u8)((vframe->turnResult & 0xFE) | ((u8)next3->frameFlags & 1));
+        frame->turnResult = (vframe->turnResult & 0xFE) | ((u8)next3->frameFlags & 1);
         ((Alllevels_Human_PlayStandAnimationByTension_Frame *)next3)->duration = 0;
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1524,7 +1524,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         *(volatile u16 *)&((Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
-        *(volatile s32 *)&((Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->playbackMode = 5U;
+        *(volatile s32 *)&((Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->playbackMode = 5;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
     case 2:
@@ -1545,14 +1545,14 @@ resume:
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 5:
-        vframe->turnToFaceObjectResult = (u8)((vframe->turnToFaceObjectResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        vframe->turnToFaceObjectResult = (vframe->turnToFaceObjectResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)pFrame->m_pNextVariables)->target = (u32)pScriptVariables->photoTarget;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 6:
         SF.SendScriptCommand(pScriptVariables->photoTarget, MSG_m01_attourpoint, NULL, pSS->m_rThis);
         timeoutSeconds = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -1563,7 +1563,7 @@ resume:
     default:
         pFrame->m_lFunctionIndex = 1;
         timeoutSeconds = 0.0f;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1617,7 +1617,7 @@ resume:
         }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

@@ -833,7 +833,7 @@ resume:
         case 4:
         case 6:
             if (ScriptImports.Dialog__Isplaying() != 0 && !(ScriptImports.Engine__Gettime() >= vframe->dialogStart + 14.0f)) {
-                if (__ob_rt_check_timeout(pSS, 5) != 0) {
+                if (__ob_rt_check_timeout(pSS, 5)) {
                     return 0.0f;
                 }
             case 5:
@@ -861,8 +861,8 @@ resume:
         case 11:
         case 12:
         case 14:
-            if (ScriptImports.Dialog__Isplaying() != 0) {
-                if (__ob_rt_check_timeout(pSS, 13) != 0) {
+            if (ScriptImports.Dialog__Isplaying()) {
+                if (__ob_rt_check_timeout(pSS, 13)) {
                     return 0.0f;
                 }
             case 13:
@@ -896,7 +896,7 @@ resume:
         case 19:
         case 21:
             if (ScriptImports.Dialog__Isplaying() != 0 && !(ScriptImports.Engine__Gettime() >= vframe->dialogStart + 14.0f)) {
-                if (__ob_rt_check_timeout(pSS, 20) != 0) {
+                if (__ob_rt_check_timeout(pSS, 20)) {
                     return 0.0f;
                 }
             case 20:
@@ -975,8 +975,8 @@ resume:
         case 31:
         case 32:
         case 34:
-            if (ScriptImports.Dialog__Isplaying() != 0) {
-                if (__ob_rt_check_timeout(pSS, 33) != 0) {
+            if (ScriptImports.Dialog__Isplaying()) {
+                if (__ob_rt_check_timeout(pSS, 33)) {
                     return 0.0f;
                 }
             case 33:
@@ -995,7 +995,7 @@ resume:
         return SC_CONTINUE;
     case 37:
         SF.SendScriptCommand(variables->notifyTarget, MSG_m10_triggerdrunkmandrink, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 38) != 0) {
+        if (__ob_rt_check_timeout(pSS, 38)) {
             return 0.0f;
         }
     case 38:
@@ -1009,7 +1009,7 @@ resume:
     case 40:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1175,19 +1175,19 @@ resume:
         next = (Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->stationWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->seatIndex = (u8)(*(volatile u8 *)&next->seatIndex | 1);
+        *(volatile u8 *)&next->seatIndex = *(volatile u8 *)&next->seatIndex | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_RunToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->callResult = (s32)((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
-        pScriptVariables->waitressFlags = (s32)(pScriptVariables->waitressFlags | 8);
+        frame->callResult = ((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        pScriptVariables->waitressFlags = pScriptVariables->waitressFlags | 8;
         __ob_rt_call(pSS, pFrame, 3, &M10_M10_Waitress_UpdateActionAvailability_fc);
         return SC_CONTINUE;
     case 3:
     case 4:
     case 5:
     case 7:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -1197,7 +1197,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1225,9 +1225,9 @@ f32 M10_M10_Waitress_RandomIntInRange(ScriptState *pSS) {
         minSec2 = vframe->minSec;
         frame->randomValue = (s32)((f32)minSec2 + (ScriptImports.Engine__Random() * (f32)((vframe->maxSec - vframe->minSec) + 1)));
         if (vframe->randomValue > vframe->maxSec) {
-            frame->randomValue = (s32)vframe->maxSec;
+            frame->randomValue = vframe->maxSec;
         }
-        frame->result = (s32)vframe->randomValue;
+        frame->result = vframe->randomValue;
     }
     return __ob_rt_return(pSS);
 }
@@ -1515,10 +1515,10 @@ f32 M10_M10_Waitress_PlayIdleAnimationRangeUntilDialogueEnds(ScriptState *pSS) {
         {
             volatile Alllevels_Basefunc_PlayIdleAnimationRange_Frame *playback = (volatile Alllevels_Basefunc_PlayIdleAnimationRange_Frame *)next;
             playback->clip = (u16)vframe->clip;
-            playback->playbackMode = (s32)vframe->seat;
-            playback->from = (f32)vframe->from;
-            playback->to = (f32)vframe->to;
-            playback->speed = (f32)vframe->speed;
+            playback->playbackMode = vframe->seat;
+            playback->from = vframe->from;
+            playback->to = vframe->to;
+            playback->speed = vframe->speed;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayIdleAnimationRange_fc);
         return SC_CONTINUE;
@@ -1528,7 +1528,7 @@ f32 M10_M10_Waitress_PlayIdleAnimationRangeUntilDialogueEnds(ScriptState *pSS) {
         case 4:
         case 6:
             if (!(pScriptVariables->status & BASEFUNC_STATUS_LINK_ANIM_ENDED) && ScriptImports.Dialog__Isplaying() != 0) {
-                if (__ob_rt_check_timeout(pSS, 5) != 0) {
+                if (__ob_rt_check_timeout(pSS, 5)) {
                     return 0.0f;
                 }
             case 5:

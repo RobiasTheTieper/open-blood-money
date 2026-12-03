@@ -601,7 +601,7 @@ f32 M10_M10_Drunkmaninbar_PickUpBarDrink(ScriptState *pSS) {
             playback->clip = (u16)pScriptVariables->barDrinkAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -618,8 +618,8 @@ f32 M10_M10_Drunkmaninbar_PickUpBarDrink(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
             playback->clip = (u16)pScriptVariables->barDrinkAnim;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
-            playback->to = (f32)vframe->metakeyframenr2;
+            playback->from = vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr2;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -639,7 +639,7 @@ f32 M10_M10_Drunkmaninbar_PickUpBarDrink(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             playback->clip = (u16)pScriptVariables->barDrinkAnim;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr2;
+            playback->from = vframe->metakeyframenr2;
             playback->to = 124.0f;
             playback->speed = 1.0f;
         }
@@ -730,14 +730,14 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->waypoint = SC_ARGUMENT_WORD(pScriptVariables->barSpotUsePoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->callFlags = (u8)(*(volatile u8 *)&next->callFlags & 0xFE);
+        *(volatile u8 *)&next->callFlags = *(volatile u8 *)&next->callFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->callResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->callResult = ((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -765,9 +765,9 @@ f32 M10_M10_Drunkmaninbar_RandomIntInRange(ScriptState *pSS) {
         minSec2 = vframe->minSec;
         frame->randomValue = (s32)((f32)minSec2 + (ScriptImports.Engine__Random() * (f32)((vframe->maxSec - vframe->minSec) + 1)));
         if (vframe->randomValue > vframe->maxSec) {
-            frame->randomValue = (s32)vframe->maxSec;
+            frame->randomValue = vframe->maxSec;
         }
-        frame->result = (s32)vframe->randomValue;
+        frame->result = vframe->randomValue;
     }
     return __ob_rt_return(pSS);
 }

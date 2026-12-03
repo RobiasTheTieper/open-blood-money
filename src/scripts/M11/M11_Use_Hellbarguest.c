@@ -250,7 +250,7 @@ f32 M11_Use_Hellbarguest_PlayDrinkAnimation(ScriptState *pSS) {
             }
             spitter = lookup.spitter->m_rThis;
             SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m11_spittingperson, &spitter, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         case 2:
@@ -263,7 +263,7 @@ f32 M11_Use_Hellbarguest_PlayDrinkAnimation(ScriptState *pSS) {
             segment->clip = frame->complainClip;
             segment->mode = ComplainSegmentMode;
             segment->from = 0.0f;
-            segment->to = (f32)frame->spitKeyframe;
+            segment->to = frame->spitKeyframe;
             segment->speed = 1.0f;
             return __ob_rt_alien_call(pSS, frame->guest, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         }
@@ -274,20 +274,20 @@ f32 M11_Use_Hellbarguest_PlayDrinkAnimation(ScriptState *pSS) {
     case 3:
         activationTarget = variables->activationTarget;
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m11_sendacticaterecursive, &activationTarget, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
         segment = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         segment->clip = frame->complainClip;
         segment->mode = ComplainSegmentMode;
-        segment->from = (f32)frame->spitKeyframe;
+        segment->from = frame->spitKeyframe;
         segment->to = -1.0f;
         segment->speed = 1.0f;
         return __ob_rt_alien_call(pSS, frame->guest, pFrame, 5, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
     case 5:
     case 6:
-        if (__ob_rt_check_timeout(pSS, LeaveIndex) != 0) {
+        if (__ob_rt_check_timeout(pSS, LeaveIndex)) {
             return 0.0f;
         }
     case LeaveIndex:

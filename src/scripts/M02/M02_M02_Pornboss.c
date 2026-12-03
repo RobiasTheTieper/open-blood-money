@@ -744,7 +744,7 @@ resume:
     case 8:
     case 10:
         if (!(state->endTime <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 9) != 0) {
+            if (__ob_rt_check_timeout(pSS, 9)) {
                 return 0.0f;
             }
         case 9:
@@ -759,7 +759,7 @@ resume:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -918,7 +918,7 @@ f32 M02_M02_Pornboss_PrepareForDeath(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->lookoutSpot, MSG_m02_idied, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1023,7 +1023,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         frame->bunnyRef = vars->bunny;
-        if (ScriptImports.Zactor__Isdead(frame->bunnyRef) != 0) {
+        if (ScriptImports.Zactor__Isdead(frame->bunnyRef)) {
             ((ScriptStateTransitionFrame *)pFrame->m_pNextVariables)->target = &Alllevels_Basefunc_FollowPathState;
             __ob_rt_call_state(pSS, pFrame, 2, &__ob_rt_change_state);
             return SC_CONTINUE;
@@ -1060,7 +1060,7 @@ resume:
         }
         messageSender = pSS->m_rThis;
         SF.SendCommand(vars->bunny, MSG_evm02_patbunny, &messageSender, messageSender);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     }
@@ -1097,7 +1097,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1195,7 +1195,7 @@ f32 M02_M02_Pornboss_FindPatTargetState_run(ScriptState *pSS) {
     pScriptVariables = pSS->m_pScriptVariables;
     pStateVariables = pSS->m_pStateVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(M02_M02_Pornboss_FindPatTargetState_run_Children));
@@ -1207,15 +1207,15 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M02_M02_Pornboss_FindPatTargetState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->listIndex = (s32)(pStateVariables->listIndex + 1);
-        *(s32 *)&pScriptVariables->patTargetIndex = (s32)(*(s32 *)&pScriptVariables->patTargetIndex + 1);
+        pStateVariables->listIndex = pStateVariables->listIndex + 1;
+        *(s32 *)&pScriptVariables->patTargetIndex = *(s32 *)&pScriptVariables->patTargetIndex + 1;
         if (*(s32 *)&pScriptVariables->patTargetIndex >= ScriptImports.Zlist__Getcount(*(u32 *)&pScriptVariables->targetList)) {
             *(s32 *)&pScriptVariables->patTargetIndex = 0;
         }
         ref = ScriptImports.Zlist__Getref(*(u32 *)&pScriptVariables->targetList, *(s32 *)&pScriptVariables->patTargetIndex);
         *(u32 *)&pScriptVariables->patTarget = ref;
         frame->actor = ref;
-        if (ScriptImports.Zactor__Isdead(vframe->actor) == 0) {
+        if (!ScriptImports.Zactor__Isdead(vframe->actor)) {
             pStateVariables->attemptsLeft = 5;
             self = pSS->m_rThis;
             messageData = self;
@@ -1228,7 +1228,7 @@ resume:
         case 4:
 retry_check:
             if (pStateVariables->attemptsLeft > 0) {
-                if (__ob_rt_check_timeout(pSS, 5) != 0) {
+                if (__ob_rt_check_timeout(pSS, 5)) {
                     return 0.0f;
                 }
             case 5:
@@ -1246,7 +1246,7 @@ list_loop_check:
             case 8:
             default:
                 pFrame->m_lFunctionIndex = 1;
-                if (SF.CheckTimeout() == 0) {
+                if (!SF.CheckTimeout()) {
                     goto resume;
                 }
             }
@@ -1254,7 +1254,7 @@ list_loop_check:
         }
         goto list_loop_check;
     case 6:
-        pStateVariables->attemptsLeft = (s32)(pStateVariables->attemptsLeft - 1);
+        pStateVariables->attemptsLeft = pStateVariables->attemptsLeft - 1;
         goto retry_check;
     case SC_EXIT:
         SF.Free(pFrame->m_pNextVariables);
@@ -1410,7 +1410,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

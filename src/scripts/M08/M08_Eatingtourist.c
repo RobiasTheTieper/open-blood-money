@@ -725,7 +725,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -804,7 +804,7 @@ f32 M08_Eatingtourist_TakeBurgerFromElevatorState_destroy(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         if (pScriptVariables->eatingFlags & 1) {
-            ((M08_Foodcyclecontroller_EnablePickupForKey_Frame *)pFrame->m_pNextVariables)->pickupKey = (s32)pScriptVariables->elevatorSlot;
+            ((M08_Foodcyclecontroller_EnablePickupForKey_Frame *)pFrame->m_pNextVariables)->pickupKey = pScriptVariables->elevatorSlot;
             return __ob_rt_alien_call(pSS, pScriptVariables->foodControllerSS, pFrame, 2U, &M08_Foodcyclecontroller_EnablePickupForKey_fc);
         }
         break;
@@ -932,7 +932,7 @@ resume:
             animArgs->clip = (u16)vars->pickUpLeft75;
             animArgs->mode = ANIMCON_StopMatching;
             animArgs->startFrame = 0.0f;
-            animArgs->endFrame = (f32)vframe->pickupFrame;
+            animArgs->endFrame = vframe->pickupFrame;
             animArgs->speed = 1.0f;
             __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
             return SC_CONTINUE;
@@ -960,7 +960,7 @@ resume:
                 animArgs = (volatile struct PlayAnimSegmentArgs *)pFrame->m_pNextVariables;
                 animArgs->clip = (u16)vars->pickUpLeft75;
                 animArgs->mode = ANIMCON_StopMatching;
-                animArgs->startFrame = (f32)vframe->pickupFrame;
+                animArgs->startFrame = vframe->pickupFrame;
                 animArgs->endFrame = 38.0f;
                 animArgs->speed = 1.0f;
                 __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -981,7 +981,7 @@ resume:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

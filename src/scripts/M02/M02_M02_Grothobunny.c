@@ -618,7 +618,7 @@ f32 M02_M02_Grothobunny_WalkToTargetState_enter(ScriptState *pSS) {
     u32 selfRef;
     M02_M02_Grothobunny_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -631,7 +631,7 @@ f32 M02_M02_Grothobunny_WalkToTargetState_enter(ScriptState *pSS) {
             messageData = delayedMessageHandle;
             SF.SendCommand(selfRef, MSG_killthread, &messageData, selfRef);
             result = 0.0f;
-            if (__ob_rt_check_timeout(pSS, 2) == 0) {
+            if (!__ob_rt_check_timeout(pSS, 2)) {
                 pScriptVariables->delayedMessageHandle = 0;
 return_frame:
                 result = __ob_rt_return(pSS);
@@ -676,7 +676,7 @@ resume:
     case 1: {
         volatile M02_MoveToTarget_Frame *args = (volatile M02_MoveToTarget_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->walkToTargetWaypoint;
-        args->followCallback = (const FUNCTIONCONTROLLER *)0;
+        args->followCallback = NULL;
         args->flag18_0 = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -684,13 +684,13 @@ resume:
     case 2:
         next = (M02_MoveToTarget_Frame *)pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M02_M02_Grothobunny_WalkToApproachSpotState;
-        frame->walkResult = (s32)next->result;
+        frame->walkResult = next->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -794,7 +794,7 @@ resume:
         GrothoBunnyState2Frame *frame = (GrothoBunnyState2Frame *)pFrame;
         frame->moveResult = ((const MoveArguments *)pFrame->m_pNextVariables)->moveResult;
         frame->partnerRef = partner;
-        if (ScriptImports.Zactor__Isdead(frame->partnerRef) != 0) {
+        if (ScriptImports.Zactor__Isdead(frame->partnerRef)) {
             volatile AnimArguments *animArgs = (volatile AnimArguments *)pFrame->m_pNextVariables;
             animArgs->clip = vars->mournClipA;
             animArgs->mode = ANIMCON_StopMatching;
@@ -842,7 +842,7 @@ resume:
     default:
 restart_loop:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -928,7 +928,7 @@ f32 M02_M02_Grothobunny_DisableUpperBodyHoldAnimations(ScriptState *pSS) {
     s32 resume;
     M02_M02_Grothobunny_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -950,7 +950,7 @@ f32 M02_M02_Grothobunny_DisableUpperBodyHoldAnimations(ScriptState *pSS) {
         messageData = 0;
         SF.SendCommand(pScriptVariables->grottoDoor, MSG_doorclose, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 3) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 3)) {
             break;
         }
         return 0.0f;
@@ -985,7 +985,7 @@ f32 M02_M02_Grothobunny_OnStandUp(ScriptState *pSS) {
             vars->lapDanceRequested = 0;
             if (!vars->isSeated) {
                 SF.SendScriptCommand(vars->partner2, MsgEndGrottoScene, NULL, pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 2) != 0) {
+                if (__ob_rt_check_timeout(pSS, 2)) {
                     return 0.0f;
                 }
             } else {
@@ -1047,7 +1047,7 @@ f32 M02_M02_Grothobunny_PlayOrgyRoomComment(ScriptState *pSS) {
     case 0:
         frame->header.m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             switch (frame->comment) {
             case 1:
                 ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, "/M11/Oneliners/OrgyRoomComments/M11_ORC_01GF");
@@ -1188,7 +1188,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1319,7 +1319,7 @@ f32 M02_M02_Grothobunny_PlaySeatedAnimation(ScriptState *pSS) {
     case 1:
         if (vars->grottoFlags & FlagReadyForGrotto) {
             SF.SendScriptCommand(vars->partner2, MsgStartGrottoScene, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         } else {
@@ -1415,14 +1415,14 @@ f32 M02_M02_Grothobunny_PlaySeatedAnimation(ScriptState *pSS) {
 notify_partner:
         messageSender = pSS->m_rThis;
         SF.SendScriptCommand(vars->partner2, MsgCallGovernorSon, &messageSender, messageSender);
-        if (__ob_rt_check_timeout(pSS, 14) != 0) {
+        if (__ob_rt_check_timeout(pSS, 14)) {
             return 0.0f;
         }
     case 14:
     case 15:
     case 16:
     case 22:
-        if (__ob_rt_check_timeout(pSS, 17) != 0) {
+        if (__ob_rt_check_timeout(pSS, 17)) {
             return 0.0f;
         }
     case 17:

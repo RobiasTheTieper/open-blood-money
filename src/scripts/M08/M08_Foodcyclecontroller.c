@@ -83,7 +83,7 @@ f32 M08_Foodcyclecontroller_root_enter(ScriptState *pSS) {
     case 1:
         pScriptVariables->trackedItem = 0;
         pScriptVariables->firstItem = 0;
-        pScriptVariables->controllerFlags = (s32)(pScriptVariables->controllerFlags | 3);
+        pScriptVariables->controllerFlags = pScriptVariables->controllerFlags | 3;
         pScriptVariables->secondItem = 0;
         vframe->nr = 0;
         for (;;) {
@@ -95,8 +95,8 @@ f32 M08_Foodcyclecontroller_root_enter(ScriptState *pSS) {
             vframe->ref2 = ScriptImports.Zlist__Getref(pScriptVariables->itemList, vframe->nr);
             ScriptImports.Item__Hideitem(vframe->ref2);
         case 3:
-            vframe->nr = (s32)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            vframe->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -111,8 +111,8 @@ f32 M08_Foodcyclecontroller_root_enter(ScriptState *pSS) {
             vframe->ref = ScriptImports.Zlist__Getref(pScriptVariables->objectList, vframe->nr2);
             ScriptImports.Item__Hideitem(vframe->ref);
         case 7:
-            vframe->nr2 = (s32)(vframe->nr2 + 1);
-            if (__ob_rt_check_timeout(pSS, 8) != 0) {
+            vframe->nr2 = vframe->nr2 + 1;
+            if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
         }
@@ -164,7 +164,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -185,10 +185,10 @@ f32 M08_Foodcyclecontroller_HideTrays(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->firstTray, MSG_actionhide, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
         case 2:
             SF.SendCommand(pScriptVariables->secondTray, MSG_actionhide, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
             return __ob_rt_return(pSS);
@@ -226,14 +226,14 @@ void M08_Foodcyclecontroller_on_itemplaced(ScriptState *pSS, ZMSG msg, void *pDa
     }
     trayObject = payload->trayObject;
     if (trayObject == pScriptVariables->firstTray) {
-        pScriptVariables->firstItem = (s32)payload->item;
+        pScriptVariables->firstItem = payload->item;
         __ob_rt_call(pSS, callFrame, 5, &M08_Foodcyclecontroller_HideTrays_fc);
 free_call_frame:
         SF.Free(callFrame);
         return;
     }
     if (trayObject == pScriptVariables->secondTray) {
-        pScriptVariables->secondItem = (s32)payload->item;
+        pScriptVariables->secondItem = payload->item;
         __ob_rt_call(pSS, callFrame, 6, &M08_Foodcyclecontroller_HideTrays_fc);
     }
     goto free_call_frame;

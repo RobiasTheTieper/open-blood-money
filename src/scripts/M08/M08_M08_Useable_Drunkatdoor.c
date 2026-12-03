@@ -153,17 +153,17 @@ f32 M08_M08_Useable_Drunkatdoor_PlayInterpolatedAnimationAtDoor(ScriptState *pSS
         ScriptImports.Math__Vneg(direction);
         next = (Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next->clip = (u16)vframe->animation;
-        *(volatile s32 *)&next->pos.x = (s32)vframe->positionX;
-        *(volatile s32 *)&next->pos.y = (s32)vframe->positionY;
-        *(volatile s32 *)&next->pos.z = (s32)vframe->positionZ;
-        *(volatile s32 *)&next->dir.x = (s32)vframe->directionX;
-        *(volatile s32 *)&next->dir.y = (s32)vframe->directionY;
-        *(volatile s32 *)&next->dir.z = (s32)vframe->directionZ;
-        *(volatile f32 *)&next->blendOut = (f32)vframe->speed;
+        *(volatile s32 *)&next->pos.x = vframe->positionX;
+        *(volatile s32 *)&next->pos.y = vframe->positionY;
+        *(volatile s32 *)&next->pos.z = vframe->positionZ;
+        *(volatile s32 *)&next->dir.x = vframe->directionX;
+        *(volatile s32 *)&next->dir.y = vframe->directionY;
+        *(volatile s32 *)&next->dir.z = vframe->directionZ;
+        *(volatile f32 *)&next->blendOut = vframe->speed;
         *(volatile s32 *)&next->start = 0;
         *(volatile f32 *)&next->blendIn = -1.0f;
         *(volatile f32 *)&next->blendInFrames = 1.0f;
-        *(volatile s32 *)&next->flags = (s32)vframe->playbackMode;
+        *(volatile s32 *)&next->flags = vframe->playbackMode;
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_fc);
         return SC_CONTINUE;
@@ -230,7 +230,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -487,7 +487,7 @@ f32 M08_M08_Useable_Drunkatdoor_UseObject(ScriptState *pSS) {
         return __ob_rt_alien_call(pSS, frame->user, pFrame, 5, &Alllevels_Human_PlayStandAnimationByTension_fc);
     case 5:
     case 6:
-        if (__ob_rt_check_timeout(pSS, Finish) != 0) {
+        if (__ob_rt_check_timeout(pSS, Finish)) {
             return 0.0f;
         }
     case Finish:

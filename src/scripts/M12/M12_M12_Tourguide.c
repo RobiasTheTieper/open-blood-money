@@ -861,7 +861,7 @@ void M12_M12_Tourguide_AnnounceTourStopState_on_m12_attourpoint(ScriptState *pSS
     M12_M12_Tourguide_Variables *pScriptVariables;
 
     pScriptVariables = pSS->m_pScriptVariables;
-    pScriptVariables->touristCount = (u8)(pScriptVariables->touristCount + 1);
+    pScriptVariables->touristCount = pScriptVariables->touristCount + 1;
     ScriptImports.Zlist__Add(pScriptVariables->tourists, payload->geom);
 }
 
@@ -1044,7 +1044,7 @@ resume:
     case 16:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1085,7 +1085,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state1NextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -1093,13 +1093,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M12_M12_Tourguide_CountTouristsState;
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1219,7 +1219,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1255,17 +1255,17 @@ f32 M12_M12_Tourguide_CountLivingTourists(ScriptState *pSS) {
             }
             frame->ref = ScriptImports.Zlist__Getref(pScriptVariables->tourists, vframe->nr);
             frame->tourist = vframe->ref;
-            if (ScriptImports.Zactor__Isdead(vframe->tourist) == 0) {
-                frame->activeTourists2 = (s32)(vframe->activeTourists2 + 1);
+            if (!ScriptImports.Zactor__Isdead(vframe->tourist)) {
+                frame->activeTourists2 = vframe->activeTourists2 + 1;
             }
         case 3:
-            frame->nr = (s32)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            frame->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
     case 5:
-        frame->activeTourists = (s32)vframe->activeTourists2;
+        frame->activeTourists = vframe->activeTourists2;
     }
     return __ob_rt_return(pSS);
 }

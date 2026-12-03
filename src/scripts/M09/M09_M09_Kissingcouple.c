@@ -728,7 +728,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->kissSpot;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -749,7 +749,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -823,7 +823,7 @@ f32 M09_M09_Kissingcouple_KissLoopState_destroy(ScriptState *pSS) {
             break;
         }
         SF.SendScriptCommand(pScriptVariables->partner2, MSG_evm09kissnotready, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -916,7 +916,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1013,12 +1013,12 @@ resume:
         ScriptImports.Zlink__Getanimendpoint(pSS->m_rThis, pScriptVariables->kissStart, ((uptr)pScriptVariables->kissSpot), (v3 *)&frame->positionX);
         next = (Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->clip = pScriptVariables->kissStart;
-        *(volatile s32 *)&next->pos.x = (s32)vframe->positionX;
-        *(volatile s32 *)&next->pos.y = (s32)vframe->positionY;
-        *(volatile s32 *)&next->pos.z = (s32)vframe->positionZ;
-        *(volatile s32 *)&next->dir.x = (s32)vframe->directionX;
-        *(volatile s32 *)&next->dir.y = (s32)vframe->directionY;
-        *(volatile s32 *)&next->dir.z = (s32)vframe->directionZ;
+        *(volatile s32 *)&next->pos.x = vframe->positionX;
+        *(volatile s32 *)&next->pos.y = vframe->positionY;
+        *(volatile s32 *)&next->pos.z = vframe->positionZ;
+        *(volatile s32 *)&next->dir.x = vframe->directionX;
+        *(volatile s32 *)&next->dir.y = vframe->directionY;
+        *(volatile s32 *)&next->dir.z = vframe->directionZ;
         {
             volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next;
             vargs->blendOut = -1.0f;
@@ -1037,7 +1037,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1149,7 +1149,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

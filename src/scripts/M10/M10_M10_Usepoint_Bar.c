@@ -153,7 +153,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -404,7 +404,7 @@ f32 M10_M10_Usepoint_Bar_UseObject(ScriptState *pSS) {
                     variables->glassPos,
                     pSS->m_rThis },
                 pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         case 3:
@@ -413,7 +413,7 @@ f32 M10_M10_Usepoint_Bar_UseObject(ScriptState *pSS) {
         case 5:
         case 7:
             if (!variables->orderPending && !(20.0f <= ScriptImports.Engine__Gettime() - vframe->orderTime)) {
-                if (__ob_rt_check_timeout(pSS, 6) != 0) {
+                if (__ob_rt_check_timeout(pSS, 6)) {
                     return 0.0f;
                 }
             case 6:
@@ -462,7 +462,7 @@ f32 M10_M10_Usepoint_Bar_UseObject(ScriptState *pSS) {
         }
     case 11:
     case 12:
-        if (__ob_rt_check_timeout(pSS, 13) != 0) {
+        if (__ob_rt_check_timeout(pSS, 13)) {
             return 0.0f;
         }
     case 13:

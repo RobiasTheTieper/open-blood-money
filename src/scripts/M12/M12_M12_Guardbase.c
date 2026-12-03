@@ -598,7 +598,7 @@ void M12_M12_Guardbase_on_m12_sweepcommand(ScriptState *pSS, ZMSG msg, void *pDa
     if (((sptr)pScriptVariables->sweepWaypointsState) != currentStateController) {
         pScriptVariables->sweepState = currentStateController;
     }
-    pScriptVariables->sweepCommandData = (s32)payload->sweepCommandData;
+    pScriptVariables->sweepCommandData = payload->sweepCommandData;
     pScriptVariables->startWaypoint = (u8)payload->startWaypoint;
     pScriptVariables->sweepLength = (u8)payload->sweepLength;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M12_M12_Guardbase_SweepWaypointsState;
@@ -874,7 +874,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (M12_M12_Guardbase_SweepWaypoints_Frame *)pFrame->m_pNextVariables;
-        next->waypoints = (s32)pScriptVariables->sweepCommandData;
+        next->waypoints = pScriptVariables->sweepCommandData;
         next->startWaypoint = (u8)pScriptVariables->startWaypoint;
         ((M12_M12_Guardbase_SweepWaypoints_Frame *)pFrame->m_pNextVariables)->sweepLength = (u8)pScriptVariables->sweepLength;
         __ob_rt_call(pSS, pFrame, 2, &M12_M12_Guardbase_SweepWaypoints_fc);
@@ -890,7 +890,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -970,7 +970,7 @@ nextStep:
         case 8:
         case 9:
             sweep->pass = sweep->pass + 1;
-            if (__ob_rt_check_timeout(pSS, 10) != 0) {
+            if (__ob_rt_check_timeout(pSS, 10)) {
                 return 0.0f;
             }
             goto nextPass;
@@ -1018,7 +1018,7 @@ shout:
         }
     case 6:
         sweep->step = sweep->step + 1;
-        if (__ob_rt_check_timeout(pSS, 7) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 7)) {
             goto nextStep;
         }
         return 0.0f;

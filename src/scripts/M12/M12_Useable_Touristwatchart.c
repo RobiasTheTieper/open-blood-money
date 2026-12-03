@@ -142,7 +142,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -282,18 +282,18 @@ f32 M12_Useable_Touristwatchart_UseObject(ScriptState *pSS) {
                 __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, (u32)inputSize);
                 next2 = (Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
                 *(volatile uptr *)&next2->target = (uptr)pSS->m_rThis;
-                ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte = (u8)(((volatile Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte & 0xFE);
+                ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte = ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte & 0xFE;
                 ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
                 return __ob_rt_alien_call(pSS, vframe->actor, pFrame, 2, alienFunction);
             }
         }
         next2 = (Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
         *(volatile uptr *)&next2->target = (uptr)pSS->m_rThis;
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte = (u8)(((volatile Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte & 0xFE);
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte = ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte & 0xFE;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         return __ob_rt_alien_call(pSS, vframe->actor, pFrame, 2, alienFunction);
     case 2:
-        vframe->turnResult = (u8)((frame->turnResult & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        vframe->turnResult = (frame->turnResult & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         alien = SF.GetAlienScriptState(vframe->actor);
         result = SC_TERMINATE;
         if (alien == NULL) {
@@ -305,7 +305,7 @@ f32 M12_Useable_Touristwatchart_UseObject(ScriptState *pSS) {
         return __ob_rt_alien_call(pSS, vframe->actor, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
     case 3:
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return result;
         }
     case 4:

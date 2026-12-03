@@ -604,7 +604,7 @@ f32 Alllevels_Basefunc_WaitForMovementToFinish(ScriptState *pSS) {
             case 4:
             case 6:
                 if (pScriptVariables->pathStatus == 0) {
-                    if (__ob_rt_check_timeout(pSS, 5) != 0) {
+                    if (__ob_rt_check_timeout(pSS, 5)) {
                         return 0.0f;
                     }
                 case 5:
@@ -898,7 +898,7 @@ f32 SendDamagePerception(ScriptState *pSS) {
         }
         packet.snapshot = report;
         SF.SendScriptCommand(actor, MSG_perception, &packet.payload, actor);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     }
@@ -924,7 +924,7 @@ f32 Alllevels_Perceptionconverter_SetMinInterestLevel(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->speechContext = (s32)vframe->dialogueMode;
+        pScriptVariables->speechContext = vframe->dialogueMode;
     }
     return __ob_rt_return(pSS);
 }
@@ -974,7 +974,7 @@ f32 Alllevels_Perceptionconverter_HasLastVisualKindBit25(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->isSet = (s8)(((s32)pScriptVariables->lastVisualKind >> 0x19) & 1);
+        frame->isSet = ((s32)pScriptVariables->lastVisualKind >> 0x19) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -991,7 +991,7 @@ f32 Alllevels_Perceptionconverter_HasLastVisualKindBit22(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->isSet = (s8)(((s32)pScriptVariables->lastVisualKind >> 0x16) & 1);
+        frame->isSet = ((s32)pScriptVariables->lastVisualKind >> 0x16) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -1008,7 +1008,7 @@ f32 Alllevels_Perceptionconverter_HasLastVisualKindBit18(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        *(s8 *)&frame->frameFlags = (s8)(((s32)pScriptVariables->lastVisualKind >> 0x12) & 1);
+        *(s8 *)&frame->frameFlags = ((s32)pScriptVariables->lastVisualKind >> 0x12) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -1025,7 +1025,7 @@ f32 Alllevels_Perceptionconverter_HasLastVisualKindBit26(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->isSet = (s8)(((s32)pScriptVariables->lastVisualKind >> 0x1A) & 1);
+        frame->isSet = ((s32)pScriptVariables->lastVisualKind >> 0x1A) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -1042,7 +1042,7 @@ f32 Alllevels_Perceptionconverter_HasLastVisualKindBit20(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->isSet = (s8)(((s32)pScriptVariables->lastVisualKind >> 0x14) & 1);
+        frame->isSet = ((s32)pScriptVariables->lastVisualKind >> 0x14) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -1105,7 +1105,7 @@ f32 SendPerception(ScriptState *pSS) {
         }
         packet.snapshot = report;
         SF.SendScriptCommand(actor, MSG_perception, &packet.payload, actor);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     }
@@ -1629,7 +1629,7 @@ float __ob_rt_alien_call(ScriptState *pSS, REF rAlien, LocalVarEntry *pFrame, un
     alien->m_pFunctionsVirtualTable = target->m_pCreator->m_pStateController->m_pFunctionsVirtualTable;
     alien->m_Flags |= SC_WAITING_ON_ALIEN_CALL;
     pFrame->m_pNextVariables = NULL;
-    if (SF.CheckTimeout() != 0) {
+    if (SF.CheckTimeout()) {
         return 0.0f;
     }
     return SC_CONTINUE;
@@ -1877,14 +1877,14 @@ f32 M11_WaitSeconds(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->waitUntil = (f32)(ScriptImports.Engine__Gettime() + vframe->duration);
+        frame->waitUntil = ScriptImports.Engine__Gettime() + vframe->duration;
     case 2:
     case 3:
     case 5:
         if (vframe->waitUntil <= ScriptImports.Engine__Gettime()) {
             break;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -1929,7 +1929,7 @@ f32 M11_PlaceAndActivateTarget(ScriptState *pSS) {
             ScriptImports.Math__Vaddscalar(&frame->placedPos, &frame->originPos, &frame->towardHitman, 150.0f);
             ScriptImports.Zgeom__Setposition(vars->targetRef, vframe->placedPos.x, vframe->placedPos.y, vframe->placedPos.z);
             SF.SendCommand(vars->targetRef, MSG_activate, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         }

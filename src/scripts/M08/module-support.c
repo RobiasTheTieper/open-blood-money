@@ -158,7 +158,7 @@ f32 Alllevels_Basefunc_GetStatusBit10(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->isSet = (s8)(((u32)pScriptVariables->status >> 0xA) & 1);
+        frame->isSet = ((u32)pScriptVariables->status >> 0xA) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -232,7 +232,7 @@ f32 Alllevels_Basefunc_WaitForMovementToFinish(ScriptState *pSS) {
             case 4:
             case 6:
                 if (pScriptVariables->pathStatus == 0) {
-                    if (__ob_rt_check_timeout(pSS, 5) != 0) {
+                    if (__ob_rt_check_timeout(pSS, 5)) {
                         return 0.0f;
                     }
                 case 5:
@@ -436,7 +436,7 @@ f32 SendDamagePerception(ScriptState *pSS) {
         }
         packet.snapshot = report;
         SF.SendScriptCommand(actor, MSG_perception, &packet.payload, actor);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     }
@@ -462,7 +462,7 @@ f32 Alllevels_Perceptionconverter_SetMinInterestLevel(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->speechContext = (s32)vframe->alertLevel;
+        pScriptVariables->speechContext = vframe->alertLevel;
     }
     return __ob_rt_return(pSS);
 }
@@ -525,7 +525,7 @@ f32 SendPerception(ScriptState *pSS) {
         }
         packet.snapshot = report;
         SF.SendScriptCommand(actor, MSG_perception, &packet.payload, actor);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     }
@@ -1020,7 +1020,7 @@ float __ob_rt_alien_call(ScriptState *pSS, REF rAlien, LocalVarEntry *pFrame, un
     alien->m_pFunctionsVirtualTable = target->m_pCreator->m_pStateController->m_pFunctionsVirtualTable;
     alien->m_Flags |= SC_WAITING_ON_ALIEN_CALL;
     pFrame->m_pNextVariables = NULL;
-    if (SF.CheckTimeout() != 0) {
+    if (SF.CheckTimeout()) {
         return 0.0f;
     }
     return SC_CONTINUE;
@@ -1331,7 +1331,7 @@ f32 M08_SetTrackedItem(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->trackedItem = (s32)vframe->trackedItem;
+        pScriptVariables->trackedItem = vframe->trackedItem;
         pSS->m_Flags = (pSS->m_Flags | SC_KEEP_RUNNING) & ~SC_KEEP_RUNNING;
     }
     return __ob_rt_return(pSS);

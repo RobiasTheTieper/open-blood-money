@@ -1070,7 +1070,7 @@ follow_loop:
         case 5:
         case 10:
             if (!(ScriptImports.Scene__Getdistbetweenobjectandpos2D(pSS->m_rThis, &frame->goalPos) < vframe->stopRadius)) {
-                if (__ob_rt_check_timeout(pSS, 6) != 0) {
+                if (__ob_rt_check_timeout(pSS, 6)) {
                     return 0.0f;
                 }
             case 6:
@@ -1279,7 +1279,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1313,13 +1313,13 @@ f32 Alllevels_Guard_PlayLookWatchAnimation(ScriptState *pSS) {
         if (pStateVariables->flags1 & 1) {
             next = (Alllevels_Basefunc_PlayScriptUbAnimation_Frame *)pFrame->m_pNextVariables;
             *(volatile u16 *)&next->clip = (u16)Alllevels_Human_savedAnim_UpperBody_LookWatch;
-            *(volatile u8 *)&next->frameFlags = (u8)(*(volatile u8 *)&next->frameFlags & 0xFE);
+            *(volatile u8 *)&next->frameFlags = *(volatile u8 *)&next->frameFlags & 0xFE;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimation_fc);
             return SC_CONTINUE;
         }
         break;
     case 2:
-        pStateVariables->flags1 = (u8)(pStateVariables->flags1 & 0xFE);
+        pStateVariables->flags1 = pStateVariables->flags1 & 0xFE;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -1355,8 +1355,8 @@ f32 Alllevels_Guard_DragBodyToBagState_destroy(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         ScriptImports.Zhm3Actor__Dragbody(pSS->m_rThis, 0);
-        pStateVariables->stateFlags = (u8)(pStateVariables->stateFlags & ~DRAG_BODY_FLAG_DRAGGING);
-        if (ScriptImports.Zhm3Actor__Isactor(pSS->m_rThis, Alllevels_Guard_savedBodyToBag) == 0) {
+        pStateVariables->stateFlags = pStateVariables->stateFlags & ~DRAG_BODY_FLAG_DRAGGING;
+        if (!ScriptImports.Zhm3Actor__Isactor(pSS->m_rThis, Alllevels_Guard_savedBodyToBag)) {
             pScriptVariables->moveSet = eMoveSet_NORMAL;
             break;
         }
@@ -1517,7 +1517,7 @@ resume:
             pickUp->clip = variables->pickUpLeft;
             pickUp->playbackMode = PlayOnce;
             pickUp->from = 0.0f;
-            pickUp->to = (f32)bag->pickUpFrame;
+            pickUp->to = bag->pickUpFrame;
             pickUp->speed = 1.0f;
             __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
             return SC_CONTINUE;
@@ -1569,7 +1569,7 @@ drag:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1591,7 +1591,7 @@ f32 Alllevels_Guard_WalkToBodyToBagState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->stateFlags = (u8)(pStateVariables->stateFlags & 0xFC);
+        pStateVariables->stateFlags = pStateVariables->stateFlags & 0xFC;
     }
     return __ob_rt_return(pSS);
 }
@@ -1618,7 +1618,7 @@ void Alllevels_Guard_WalkToBodyToBagState_on_pathcanceled(ScriptState *pSS, ZMSG
     Alllevels_Guard_WalkToBodyToBagState_Variables *pStateVariables;
 
     pStateVariables = pSS->m_pStateVariables;
-    pStateVariables->stateFlags = (u8)(pStateVariables->stateFlags & ~WALK_TO_BODY_FLAG_BODY_HIDDEN);
+    pStateVariables->stateFlags = pStateVariables->stateFlags & ~WALK_TO_BODY_FLAG_BODY_HIDDEN;
     while (pSS->m_pMessageHandler != NULL) {
         const SCRIPTCREATOR *pCreator = pSS->m_pMessageHandler;
         const SCRIPTCREATOR *pParent = pCreator->m_pParentCreator;
@@ -1635,7 +1635,7 @@ void Alllevels_Guard_WalkToBodyToBagState_on_patherror(ScriptState *pSS, ZMSG ms
     Alllevels_Guard_WalkToBodyToBagState_Variables *pStateVariables;
 
     pStateVariables = pSS->m_pStateVariables;
-    pStateVariables->stateFlags = (u8)(pStateVariables->stateFlags & ~WALK_TO_BODY_FLAG_BODY_HIDDEN);
+    pStateVariables->stateFlags = pStateVariables->stateFlags & ~WALK_TO_BODY_FLAG_BODY_HIDDEN;
     while (pSS->m_pMessageHandler != NULL) {
         const SCRIPTCREATOR *pCreator = pSS->m_pMessageHandler;
         const SCRIPTCREATOR *pParent = pCreator->m_pParentCreator;
@@ -1729,7 +1729,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -2210,7 +2210,7 @@ check_owner:
     case 16:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2282,7 +2282,7 @@ use_actor_controller:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2448,12 +2448,12 @@ f32 Alllevels_Guard_StartConfiscatingWeapon(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         if (vframe->offerType == eGQCTaskType_PickUpWeapon) {
-            pScriptVariables->confiscatedWeapon = (s32)vframe->weapon;
+            pScriptVariables->confiscatedWeapon = vframe->weapon;
             {
                 volatile Alllevels_Perceptionconverter_StorePerception_Frame *args = (volatile Alllevels_Perceptionconverter_StorePerception_Frame *)pFrame->m_pNextVariables;
                 args->type = ePerceptionType_WeaponVisible;
                 args->level = eInterestlevel_Strange;
-                args->target = (s32)vframe->weapon;
+                args->target = vframe->weapon;
                 args->info = ePerceptionInfo_NONE;
             }
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Perceptionconverter_StorePerception_fc);
@@ -2461,12 +2461,12 @@ f32 Alllevels_Guard_StartConfiscatingWeapon(ScriptState *pSS) {
         }
     case 3:
         if (vframe->offerType == eGQCTaskType_PickUpSuitcase) {
-            pScriptVariables->carryItem = (s32)vframe->weapon;
+            pScriptVariables->carryItem = vframe->weapon;
             {
                 volatile Alllevels_Perceptionconverter_StorePerception_Frame *args = (volatile Alllevels_Perceptionconverter_StorePerception_Frame *)pFrame->m_pNextVariables;
                 args->type = ePerceptionType_ItemVisible;
                 args->level = eInterestlevel_Strange;
-                args->target = (s32)vframe->weapon;
+                args->target = vframe->weapon;
                 args->info = ePerceptionInfo_NONE;
             }
             __ob_rt_call(pSS, pFrame, 4, &Alllevels_Perceptionconverter_StorePerception_fc);
@@ -2612,7 +2612,7 @@ f32 Alllevels_Guard_AttachSecurityDevice(ScriptState *pSS) {
         return SC_CONTINUE;
     }
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -2904,8 +2904,8 @@ f32 Alllevels_Guard_ReactToPerceivedEvent(ScriptState *pSS) {
         if (vframe->perception.type == ePerceptionType_HitmanHidingInCloset) {
             {
                 volatile AlertArgs *args = (volatile AlertArgs *)pFrame->m_pNextVariables;
-                args->target = (s32)Alllevels_Perceptionconverter_savedHitman;
-                args->dress = (s32)vframe->perception.dress;
+                args->target = Alllevels_Perceptionconverter_savedHitman;
+                args->dress = vframe->perception.dress;
             }
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Perceptionconverter_SetFightTarget_fc);
             return SC_CONTINUE;
@@ -3182,7 +3182,7 @@ check_weapon_storage:
                 __ob_rt_call(pSS, pFrame, 11, SC_VIRTUAL_FUNCTION(pSS, EnterIdle));
                 return SC_CONTINUE;
             }
-            if (ScriptImports.Guardquartercontroller__Isweaponinstorage(quartersController, retrieve->weaponTemplate) != 0) {
+            if (ScriptImports.Guardquartercontroller__Isweaponinstorage(quartersController, retrieve->weaponTemplate)) {
                 ScriptImports.Guardquartercontroller__Getstorageposdirref(variables->quartersController,
                     &retrieve->storagePosition, &retrieve->storageDirection, &retrieve->storage);
                 volatile MoveToStorageArguments *move = (volatile MoveToStorageArguments *)pFrame->m_pNextVariables;
@@ -3269,7 +3269,7 @@ use_alternate_storage:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -3347,7 +3347,7 @@ f32 Alllevels_Guard_RetrieveStoredWeapon(ScriptState *pSS) {
             playback->clip = (u16)variables->pickupAnimation;
             playback->mode = MirrorPlayback | LoopPlayback;
             playback->from = 0.0f;
-            playback->to = (f32)pickup->pickupFrame;
+            playback->to = pickup->pickupFrame;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -3382,7 +3382,7 @@ f32 Alllevels_Guard_RetrieveStoredWeapon(ScriptState *pSS) {
             (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         playback->clip = (u16)variables->pickupAnimation;
         playback->mode = MirrorPlayback | LoopPlayback;
-        playback->from = (f32)pickup->pickupFrame;
+        playback->from = pickup->pickupFrame;
         playback->to = 45.0f;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -3396,7 +3396,7 @@ f32 Alllevels_Guard_RetrieveStoredWeapon(ScriptState *pSS) {
             return SC_CONTINUE;
         }
     case 6:
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -3497,9 +3497,9 @@ resume:
     case 3:
     case 4:
     case 6:
-        if (ScriptImports.Guardquartercontroller__Isweaponinstorage(variables->quartersController,
-                variables->startingWeapon) == 0) {
-            if (__ob_rt_check_timeout(pSS, RetryWhenAvailable) != 0) {
+        if (!ScriptImports.Guardquartercontroller__Isweaponinstorage(variables->quartersController,
+                variables->startingWeapon)) {
+            if (__ob_rt_check_timeout(pSS, RetryWhenAvailable)) {
                 return 0.0f;
             }
         case RetryWhenAvailable:
@@ -3545,7 +3545,7 @@ resume:
         break;
     }
     pFrame->m_lFunctionIndex = 1;
-    if (SF.CheckTimeout() != 0) {
+    if (SF.CheckTimeout()) {
         return 0.0f;
     }
     goto resume;
@@ -3578,7 +3578,7 @@ f32 Alllevels_Guard_SetupFriskOperation(ScriptState *pSS) {
             ScriptImports.Silevelcontrol__Setactorfriskinghm(pSS->m_rThis);
         }
         ScriptImports.Silevelcontrol__Setfriskoperation(vframe->op);
-        ((Alllevels_Guard_BeginSuitcaseCheck_Frame *)pFrame->m_pNextVariables)->actor = (s32)vframe->actor;
+        ((Alllevels_Guard_BeginSuitcaseCheck_Frame *)pFrame->m_pNextVariables)->actor = vframe->actor;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Guard_BeginSuitcaseCheck_fc);
         return SC_CONTINUE;
     case 2:
@@ -3630,7 +3630,7 @@ f32 Alllevels_Guard_FriskSearchState_destroy(ScriptState *pSS) {
         pScriptVariables->weaponSurrendered = 0;
         self = pSS->m_rThis;
         SF.SendCommand(self, MSG_hidesurrendweaponaction, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -3903,7 +3903,7 @@ resume:
     case 7:
 search_loop:
         if (!(variables->moveFlags & BASEFUNC_STATUS_LINK_ANIM_ENDED)) {
-            if (__ob_rt_check_timeout(pSS, 8) != 0) {
+            if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
         case 8:
@@ -3945,7 +3945,7 @@ search_loop:
             if (vframe->friskBox != 0) {
                 REF msg = variables->friskTarget;
                 SF.SendCommand(vframe->friskBox, MSG_friskaccessgranted, &msg, pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 17) != 0) {
+                if (__ob_rt_check_timeout(pSS, 17)) {
                     return 0.0f;
                 }
             }
@@ -3965,7 +3965,7 @@ search_loop:
             if (vframe->friskBox != 0) {
                 REF msg = variables->friskTarget;
                 SF.SendCommand(vframe->friskBox, MSG_friskaccessgranted, &msg, pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 21) != 0) {
+                if (__ob_rt_check_timeout(pSS, 21)) {
                     return 0.0f;
                 }
             }
@@ -4014,7 +4014,7 @@ unlock_finish:
     case 24:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4357,7 +4357,7 @@ turn_to_hitman:
     case 11:
 keyhole_watch:
         if (ScriptImports.Silevelcontrol__Ishitmanloookingthroughkeyhole()) {
-            if (__ob_rt_check_timeout(pSS, KeyholeTimeout) != 0) {
+            if (__ob_rt_check_timeout(pSS, KeyholeTimeout)) {
                 return 0.0f;
             }
         case KeyholeTimeout: {
@@ -4425,7 +4425,7 @@ keyhole_watch:
     case 14:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -4582,7 +4582,7 @@ f32 Alllevels_Guard_RespondToTrespassingHitman(ScriptState *pSS) {
     }
     case 4:
         frameBits->turnInitRes = ((const BitResultArgs *)pFrame->m_pNextVariables)->status.result;
-        if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis)) {
             ScriptImports.Zactor__Setstopdistance(pSS->m_rThis, -150.0f);
             {
                 volatile Alllevels_Basefunc_RunToPositionWithFollowUp_Frame *args = (volatile Alllevels_Basefunc_RunToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables;
@@ -4610,7 +4610,7 @@ f32 Alllevels_Guard_RespondToTrespassingHitman(ScriptState *pSS) {
     }
     case 7:
         vframe->followRes1 = ((const volatile Alllevels_Basefunc_FollowObjectRunning_Frame *)pFrame->m_pNextVariables)->result;
-        if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis)) {
             volatile Alllevels_Basefunc_FollowObjectRunning_Frame *args = (volatile Alllevels_Basefunc_FollowObjectRunning_Frame *)pFrame->m_pNextVariables;
             args->target = vframe->perception.source;
             args->stopDistance = -50.0f;
@@ -4682,8 +4682,8 @@ turn_after:
     case 15:
     case 30:
 outer_loop:
-        if (ScriptImports.Silevelcontrol__Ishitmantrespassing() != 0) {
-            if (__ob_rt_check_timeout(pSS, 16) != 0) {
+        if (ScriptImports.Silevelcontrol__Ishitmantrespassing()) {
+            if (__ob_rt_check_timeout(pSS, 16)) {
                 return 0.0f;
             }
         case 16:
@@ -4712,11 +4712,11 @@ inner_loop:
             if (vframe->nextWarnTime <= ScriptImports.Engine__Gettime()) {
                 goto outer_loop;
             }
-            if (__ob_rt_check_timeout(pSS, 22) != 0) {
+            if (__ob_rt_check_timeout(pSS, 22)) {
                 return 0.0f;
             }
         case 22:
-            if (ScriptImports.Silevelcontrol__Ishitmantrespassing() == 0) {
+            if (!ScriptImports.Silevelcontrol__Ishitmantrespassing()) {
                 goto outer_loop;
             }
             vframe->hitmanDist = ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman);
@@ -4781,7 +4781,7 @@ yield_wait:
         vframe->lastMoveTime = ScriptImports.Engine__Gettime();
         goto yield_wait;
     case 27:
-        if (ScriptImports.Zlink__Checkanimrunning(pSS->m_rThis, variables->animHandle) == 0) {
+        if (!ScriptImports.Zlink__Checkanimrunning(pSS->m_rThis, variables->animHandle)) {
             volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *args = (volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables;
             args->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
             args->playbackMode = ANIMCON_StopMatching;
@@ -4798,7 +4798,7 @@ yield_wait:
         __ob_rt_call(pSS, pFrame, 34, SC_VIRTUAL_FUNCTION(pSS, SlotFinish));
         return SC_CONTINUE;
     case 34:
-        if (__ob_rt_check_timeout(pSS, 35) != 0) {
+        if (__ob_rt_check_timeout(pSS, 35)) {
             return 0.0f;
         }
     case 35:
@@ -4892,7 +4892,7 @@ f32 Alllevels_Guard_ApproachTrespasser(ScriptState *pSS) {
     case 11:
         if (ScriptImports.Silevelcontrol__Ishitmantrespassing() != 0 &&
             Alllevels_Guard_savedTrespassResponder != 0) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -4940,7 +4940,7 @@ waitPoll:
             ((((const volatile ApproachArgs *)pFrame->m_pNextVariables)->moved & 1) << 1));
         goto waitPoll;
     case 9:
-        if (ScriptImports.Zlink__Checkanimrunning(pSS->m_rThis, variables->idleAnimation) == 0) {
+        if (!ScriptImports.Zlink__Checkanimrunning(pSS->m_rThis, variables->idleAnimation)) {
             PlayAnimArgs *animArgs = (PlayAnimArgs *)pFrame->m_pNextVariables;
             animArgs->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
             animArgs->mode = AnimModePlay;
@@ -5027,7 +5027,7 @@ f32 Alllevels_Guard_PutAwaySecurityDevice(ScriptState *pSS) {
         return SC_CONTINUE;
     }
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -5254,7 +5254,7 @@ void Alllevels_Guard_on_accessgranted(ScriptState *pSS, ZMSG msg, void *pData) {
         ZDebugBreak();
     }
     if ((u32)pScriptVariables->perception.level < eInterestlevel_Strange) {
-        pScriptVariables->friskTarget = (s32)payload->friskTarget;
+        pScriptVariables->friskTarget = payload->friskTarget;
         pScriptVariables->friskAccessGranted = payload->friskAccessGranted;
         ((ScriptStateChangeArguments *)stateFrame)->target = SC_VIRTUAL_STATE(pSS, VState_FriskHitmanState);
         __ob_rt_call_state(pSS, stateFrame, 7, &__ob_rt_change_state);
@@ -5290,8 +5290,8 @@ void Alllevels_Guard_on_gqcoffertask(ScriptState *pSS, ZMSG msg, void *pData) {
         ScriptImports.Guardquartercontroller__Accepttask(pScriptVariables->quartersController, payload->rawTask.value);
         {
             Alllevels_Guard_StartConfiscatingWeapon_Frame *args = (Alllevels_Guard_StartConfiscatingWeapon_Frame *)callFrame;
-            args->offerType = (s32)payload->offerType;
-            args->weapon = (s32)payload->weapon;
+            args->offerType = payload->offerType;
+            args->weapon = payload->weapon;
         }
         __ob_rt_call(pSS, &callFrame->header, 8, &Alllevels_Guard_StartConfiscatingWeapon_fc);
     }
@@ -5512,7 +5512,7 @@ face_destination:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -5837,7 +5837,7 @@ f32 Alllevels_Guard_HandleItemPickedUp(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(ScriptStateTransitionFrame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->carryItem = (s32)vframe->item;
+        pScriptVariables->carryItem = vframe->item;
         if (pScriptVariables->quarters != 0) {
             quartersController = pScriptVariables->quartersController;
             if (quartersController != 0 && (pScriptVariables->guardOptions & 1)) {
@@ -6230,7 +6230,7 @@ restore_assigned_task:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -6353,7 +6353,7 @@ restore_assignment:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -6616,7 +6616,7 @@ f32 Alllevels_Guard_BeginSuitcaseCheck(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         if (!(pScriptVariables->guardOptions & 8)) {
-            pScriptVariables->warnedActor = (s32)vframe->actor;
+            pScriptVariables->warnedActor = vframe->actor;
             pScriptVariables->suitcaseRef = ScriptImports.Silevelcontrol__Getsuitcaseinhitmanshand();
             ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &Alllevels_Guard_FriskSearchState;
             __ob_rt_call_state(pSS, pFrame, 2, &__ob_rt_change_state);
@@ -6664,7 +6664,7 @@ f32 Alllevels_Guard_StoreConfiscatedWeapon(ScriptState *pSS) {
     case 1:
         ScriptImports.Zactor__Lockmovement(pSS->m_rThis);
         pSS->m_Flags &= ~SC_DEFER_ASYNC_CALLS;
-        if (ScriptImports.Guardquartercontroller__Canaddweapontostorage(pScriptVariables->quartersController, vframe->weapon) != 0) {
+        if (ScriptImports.Guardquartercontroller__Canaddweapontostorage(pScriptVariables->quartersController, vframe->weapon)) {
             frame->metakeyframenr = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, pScriptVariables->pickUpLeft, eMeta_PICKUP);
             if (vframe->metakeyframenr == -1) {
                 frame->metakeyframenr = 0x19;
@@ -6675,7 +6675,7 @@ f32 Alllevels_Guard_StoreConfiscatedWeapon(ScriptState *pSS) {
                 playback->clip = pScriptVariables->pickUpLeft;
                 playback->mode = ANIMCON_StopMatching;
                 playback->from = 0.0f;
-                playback->to = (f32)vframe->metakeyframenr;
+                playback->to = vframe->metakeyframenr;
                 playback->speed = 1.0f;
             }
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -6686,7 +6686,7 @@ f32 Alllevels_Guard_StoreConfiscatedWeapon(ScriptState *pSS) {
             ScriptImports.Zhm3Actor__Makeiteminvisible(pSS->m_rThis, pScriptVariables->confiscatedWeapon);
             pSS->m_Flags &= ~SC_KEEP_RUNNING;
         case 4:
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -6713,7 +6713,7 @@ f32 Alllevels_Guard_StoreConfiscatedWeapon(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 45.0f;
             playback->speed = 1.0f;
         }
@@ -6830,7 +6830,7 @@ f32 Alllevels_Guard_ReportDeadBody(ScriptState *pSS) {
     case 2:
         ScriptImports.Scene__Getobjectposition(&arguments->position, pSS->m_rThis);
         arguments->suspectedSuit = 0;
-        if (ScriptImports.Zhm3Actor__Iswearingclothes(pSS->m_rThis, saved->body) == 0) {
+        if (!ScriptImports.Zhm3Actor__Iswearingclothes(pSS->m_rThis, saved->body)) {
             arguments->suspectedSuit = ScriptImports.Zhm3Actor__Getoriginalsuit(pSS->m_rThis, saved->body);
             ScriptImports.Zhm3Actor__Setsuspectedsuit(pSS->m_rThis, saved->suspectedSuit);
         }
@@ -6882,7 +6882,7 @@ f32 Alllevels_Guard_ReportCorpseVisible(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     frame = (Alllevels_Guard_ReportCorpseVisible_Frame *)pFrame;
     vframe = (volatile Alllevels_Guard_ReportCorpseVisible_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume) {
     case 0:
         child = SF.Alloc(sizeof(Alllevels_Human_FindSearchPosition_Frame));
@@ -6898,19 +6898,19 @@ f32 Alllevels_Guard_ReportCorpseVisible(ScriptState *pSS) {
         messageData = self;
         SF.SendScriptCommand(vframe->body, MSG_revive, &messageData, self);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
         ScriptImports.Scene__Getobjectposition((v3 *)&frame->positionX, pSS->m_rThis);
         next = (Alllevels_Human_FindSearchPosition_Frame *)pFrame->m_pNextVariables;
-        *(volatile s32 *)&next->center.x = (s32)vframe->positionX;
-        *(volatile s32 *)&next->center.y = (s32)vframe->positionY;
-        *(volatile s32 *)&next->center.z = (s32)vframe->positionZ;
+        *(volatile s32 *)&next->center.x = vframe->positionX;
+        *(volatile s32 *)&next->center.y = vframe->positionY;
+        *(volatile s32 *)&next->center.z = vframe->positionZ;
         {
             volatile Alllevels_Human_FindSearchPosition_Frame *vargs = (volatile Alllevels_Human_FindSearchPosition_Frame *)next;
             vargs->points = 3;
-            vargs->movementOptions = (u8)(((volatile Alllevels_Human_FindSearchPosition_Frame *)next)->movementOptions & 0xFE);
+            vargs->movementOptions = ((volatile Alllevels_Human_FindSearchPosition_Frame *)next)->movementOptions & 0xFE;
         }
         ((volatile Alllevels_Human_FindSearchPosition_Frame *)pFrame->m_pNextVariables)->radius = 250.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_FindSearchPosition_fc);
@@ -6975,7 +6975,7 @@ f32 Alllevels_Guard_ReactToDroppedWeapon(ScriptState *pSS) {
             delegateTask(variables->quartersController, pickup->task.taskArgument);
             ScriptImports.Zhm3Actor__Makeiteminvisible(pSS->m_rThis, pickup->weapon);
         }
-        if (__ob_rt_check_timeout(pSS, EndRadioCall) != 0) {
+        if (__ob_rt_check_timeout(pSS, EndRadioCall)) {
             return 0.0f;
         }
     case EndRadioCall:
@@ -7159,7 +7159,7 @@ check_owner:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -7218,7 +7218,7 @@ resume:
             next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
             *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->quarters);
             *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-            *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user & 0xFE);
+            *(volatile u8 *)&next->user = *(volatile u8 *)&next->user & 0xFE;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_WalkToWaypoint_fc);
             return SC_CONTINUE;
         }
@@ -7253,7 +7253,7 @@ check_confiscated_weapon_owner:
             if (quartersController != 0) {
                 ScriptImports.Guardquartercontroller__Taskdone(quartersController, pSS->m_rThis);
             }
-            pScriptVariables->confiscatedWeapon = 0U;
+            pScriptVariables->confiscatedWeapon = 0;
             pScriptVariables->returnToAssignedTask = 0;
             *(sptr *)&pScriptVariables->idleState = (sptr)pScriptVariables->assignedTaskReturnState;
             virtualFunction = SC_VIRTUAL_FUNCTION(pSS, VSlot_EnterIdle);
@@ -7274,7 +7274,7 @@ check_confiscated_weapon_owner:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -7651,7 +7651,7 @@ finish_task:
     case 15:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -7851,7 +7851,7 @@ f32 Alllevels_Guard_ReactToPerceptionState_destroy(ScriptState *pSS) {
     Alllevels_Guard_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
     pScriptVariables = pSS->m_pScriptVariables;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
@@ -7863,7 +7863,7 @@ f32 Alllevels_Guard_ReactToPerceptionState_destroy(ScriptState *pSS) {
         messageData = self;
         SF.SendCommand(*(u32 *)&pScriptVariables->pickedDoor, MSG_doorunprotect, &messageData, self);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -8027,7 +8027,7 @@ resume:
             !(vframe->options & MovedToPerception)) {
             goto holster_weapon;
         }
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -8081,7 +8081,7 @@ holster_weapon:
         break;
     }
     pFrame->m_lFunctionIndex = 1;
-    if (SF.CheckTimeout() != 0) {
+    if (SF.CheckTimeout()) {
         return 0.0f;
     } else {
         goto resume;
@@ -8466,7 +8466,7 @@ turn_to_hitman:
     case 11:
         watch->stillClimbing = ((const ClimbCheckArguments *)pFrame->m_pNextVariables)->stillClimbing;
         if (watch->stillClimbing) {
-            if (__ob_rt_check_timeout(pSS, ClimbCheckTimeout) != 0) {
+            if (__ob_rt_check_timeout(pSS, ClimbCheckTimeout)) {
                 return 0.0f;
             }
         case 12:
@@ -8508,7 +8508,7 @@ wait:
     case 18:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -8612,7 +8612,7 @@ f32 Alllevels_Guard_ApproachHitmanGrumbling(ScriptState *pSS) {
             return SC_CONTINUE;
         }
     case 9:
-        if (__ob_rt_check_timeout(pSS, EndReaction) != 0) {
+        if (__ob_rt_check_timeout(pSS, EndReaction)) {
             return 0.0f;
         }
     case EndReaction:
@@ -8813,7 +8813,7 @@ stand_down:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -8960,7 +8960,7 @@ resume:
                 variables->protectingDoor = 1;
                 payload.protector = pSS->m_rThis;
                 SF.SendCommand(variables->pickedDoor, MSG_doorprotect, &payload, payload.protector);
-                if (__ob_rt_check_timeout(pSS, 3) != 0) {
+                if (__ob_rt_check_timeout(pSS, 3)) {
                     return 0.0f;
                 }
             }
@@ -8979,7 +8979,7 @@ resume:
             target = vframe->alertTarget;
             sendCmd = &SF.SendScriptCommand;
             (*sendCmd)(target, MSG_helprequestaccepted, (void *)&alert, sender);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -9038,7 +9038,7 @@ resume:
     case 13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -9292,7 +9292,7 @@ resume:
         }
     case 3:
         frameBits->turnInitial = ((const BitResultArgs *)pFrame->m_pNextVariables)->status.result;
-        if (ScriptImports.Silevelcontrol__Ishitmanlockpicking() != 0) {
+        if (ScriptImports.Silevelcontrol__Ishitmanlockpicking()) {
             if (!(variables->civFlags.word & CIVILIAN_FLAG_PROTECTING_DOOR)) {
                 variables->pickedDoor = ScriptImports.Silevelcontrol__Getdoorpickedbyhm();
                 if (variables->pickedDoor != 0) {
@@ -9308,7 +9308,7 @@ resume:
                     variables->civFlags.bits.doorProtected = 1;
                     self = pSS->m_rThis;
                     SF.SendCommand(*(REF *)&variables->pickedDoor, MSG_doorprotect, &self, self);
-                    if (__ob_rt_check_timeout(pSS, 5) != 0) {
+                    if (__ob_rt_check_timeout(pSS, 5)) {
                         return 0.0f;
                     }
                 }
@@ -9323,7 +9323,7 @@ resume:
             if (300.0f <= ScriptImports.Scene__Getdistancebetweenobjects(Alllevels_Perceptionconverter_savedHitman, variables->pickedDoor)) {
                 goto reset_aim;
             }
-            if (__ob_rt_check_timeout(pSS, 8) != 0) {
+            if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
         case 8: {
@@ -9398,7 +9398,7 @@ watch_loop:
             Alllevels_Civilian_savedLockpickingWarner != pSS->m_rThis) {
             goto finish_watch;
         }
-        if (__ob_rt_check_timeout(pSS, 18) != 0) {
+        if (__ob_rt_check_timeout(pSS, 18)) {
             return 0.0f;
         }
     case 18:
@@ -9428,7 +9428,7 @@ finish_watch:
         return SC_CONTINUE;
     case 19:
         frameBits->turnHitman = ((const BitResultArgs *)pFrame->m_pNextVariables)->status.result;
-        if (ScriptImports.Zlink__Checkanimrunning(pSS->m_rThis, variables->animHandle) != 0) {
+        if (ScriptImports.Zlink__Checkanimrunning(pSS->m_rThis, variables->animHandle)) {
             goto wait_anim;
         }
         vframe->currentTime = ScriptImports.Engine__Gettime();
@@ -9453,7 +9453,7 @@ wait_anim:
     case 22:
         frameBits->turnSource = ((const BitResultArgs *)pFrame->m_pNextVariables)->status.result;
         if (((volatile FrameBitFlags *)pFrame)->turnSource) {
-            if (__ob_rt_check_timeout(pSS, 23) != 0) {
+            if (__ob_rt_check_timeout(pSS, 23)) {
                 return 0.0f;
             }
         case 23:
@@ -9513,7 +9513,7 @@ play_relaxed:
     case 32:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -9837,7 +9837,7 @@ resume:
     default:
 wait:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -10096,7 +10096,7 @@ resume:
     case 8:
 wait_cover:
         if (variables->coverState != 2) {
-            if (__ob_rt_check_timeout(pSS, 9) != 0) {
+            if (__ob_rt_check_timeout(pSS, 9)) {
                 return 0.0f;
             }
         case 9: {
@@ -10187,7 +10187,7 @@ after_cover:
     case 20:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -10224,7 +10224,7 @@ f32 Alllevels_Guard_CheckTrespassPeriodically(ScriptState *pSS) {
         frame->time = ScriptImports.Engine__Gettime();
         if (((*(volatile f32 *)&Alllevels_Guard_savedLastTrespassCheckTime) + 1.0f) < vframe->time) {
             Alllevels_Guard_savedLastTrespassCheckTime = vframe->time;
-            if (ScriptImports.Silevelcontrol__Ishitmantrespassing() == 0) {
+            if (!ScriptImports.Silevelcontrol__Ishitmantrespassing()) {
                 __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_StopMovement_fc);
                 return SC_CONTINUE;
             }
@@ -10271,13 +10271,13 @@ f32 Alllevels_Guard_HandleSurrenderWeapon(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Human_TurnToFaceObject_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Friskbox__Issurrendweaponenabled(frame->friskbox) == 0) {
+        if (!ScriptImports.Friskbox__Issurrendweaponenabled(frame->friskbox)) {
             frame->resultByte = 0;
             break;
         } else {
             REF self = pSS->m_rThis;
             SF.SendCommand(self, MSG_showsurrendweaponaction, NULL, self);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         }
@@ -10298,7 +10298,7 @@ f32 Alllevels_Guard_HandleSurrenderWeapon(ScriptState *pSS) {
             __ob_rt_call(pSS, pFrame, 14, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
             return SC_CONTINUE;
         }
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -10314,7 +10314,7 @@ f32 Alllevels_Guard_HandleSurrenderWeapon(ScriptState *pSS) {
             __ob_rt_call(pSS, pFrame, 8, &Alllevels_Human_TurnToFaceObject_fc);
             return SC_CONTINUE;
         }
-        if (ScriptImports.Zlink__Checkanimrunning(pSS->m_rThis, variables->idleAnimation) == 0) {
+        if (!ScriptImports.Zlink__Checkanimrunning(pSS->m_rThis, variables->idleAnimation)) {
             volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *animArgs = (volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables;
             animArgs->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
             animArgs->playbackMode = IdleAnimMode;
@@ -10354,7 +10354,7 @@ checkSurrendered:
     case 14: {
         REF self = pSS->m_rThis;
         SF.SendCommand(self, MSG_hidesurrendweaponaction, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 15) != 0) {
+        if (__ob_rt_check_timeout(pSS, 15)) {
             return 0.0f;
         }
     }

@@ -884,9 +884,9 @@ resume:
             if (alien == NULL) {
                 return result;
             }
-            if (ScriptImports.Zhm3Actor__Isspeechplaying(alien->m_rThis) != 0) {
+            if (ScriptImports.Zhm3Actor__Isspeechplaying(alien->m_rThis)) {
                 result = 0.0f;
-                if (__ob_rt_check_timeout(pSS, 5) != 0) {
+                if (__ob_rt_check_timeout(pSS, 5)) {
                     return result;
                 }
             case 5:
@@ -899,9 +899,9 @@ play_guard_dialogue:
     case 8:
     case 9:
     case 11:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) != 0) {
+        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             result = 0.0f;
-            if (__ob_rt_check_timeout(pSS, 0xA) != 0) {
+            if (__ob_rt_check_timeout(pSS, 0xA)) {
                 return result;
             }
             pFrame->m_lFunctionIndex = 0xB;
@@ -923,9 +923,9 @@ play_guard_dialogue:
             if (alien3 == NULL) {
                 return result;
             }
-            if (ScriptImports.Zhm3Actor__Isspeechplaying(alien3->m_rThis) != 0) {
+            if (ScriptImports.Zhm3Actor__Isspeechplaying(alien3->m_rThis)) {
                 result = 0.0f;
-                if (__ob_rt_check_timeout(pSS, 0xF) != 0) {
+                if (__ob_rt_check_timeout(pSS, 0xF)) {
                     return result;
                 }
                 pFrame->m_lFunctionIndex = 0x10;
@@ -948,9 +948,9 @@ play_guard_dialogue:
             if (alien5 == NULL) {
                 return result;
             }
-            if (ScriptImports.Zhm3Actor__Isspeechplaying(alien5->m_rThis) != 0) {
+            if (ScriptImports.Zhm3Actor__Isspeechplaying(alien5->m_rThis)) {
                 result = 0.0f;
-                if (__ob_rt_check_timeout(pSS, 0x14) != 0) {
+                if (__ob_rt_check_timeout(pSS, 0x14)) {
                     return result;
                 }
             case 20:
@@ -963,9 +963,9 @@ play_guard_dialogue:
     case 23:
     case 24:
     case 26:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) != 0) {
+        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             result = 0.0f;
-            if (__ob_rt_check_timeout(pSS, 0x19) != 0) {
+            if (__ob_rt_check_timeout(pSS, 0x19)) {
                 return result;
             }
             pFrame->m_lFunctionIndex = 0x1A;
@@ -990,7 +990,7 @@ play_guard_dialogue:
     default:
         pFrame->m_lFunctionIndex = 1;
         result = 0.0f;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return result;
@@ -1140,7 +1140,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1186,7 +1186,7 @@ void M12_M12_Securitycheckpointguard_BustTouristState_on_m12_takesuitcase(Script
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->suitcaseItem = (s32)payload->suitcaseItem;
+    pScriptVariables->suitcaseItem = payload->suitcaseItem;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M12_M12_Securitycheckpointguard_RetrieveSuitcaseState;
     __ob_rt_call_state(pSS, stateFrame, 5, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -1215,7 +1215,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1303,14 +1303,14 @@ resume:
         {
             volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
             args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state5NextState;
-            args->followUp = (const FUNCTIONCONTROLLER *)0;
+            args->followUp = NULL;
             args->runFollowUp = 1;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         *(volatile ScriptArgumentWord *)&frame->moveResult = *(ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
-        ((volatile Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->item = (s32)pScriptVariables->suitcaseItem;
+        ((volatile Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->item = pScriptVariables->suitcaseItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PickUpItemWithLeftHand_fc);
         return SC_CONTINUE;
     case 3:
@@ -1318,7 +1318,7 @@ resume:
         pScriptVariables->idleState = &M12_M12_Securitycheckpointguard_WalkToCheckpointState;
         pSS->m_Flags |= SC_KEEP_RUNNING;
         pScriptVariables->retrievingSuitcase = 1;
-        pScriptVariables->carryItem = (s32)pScriptVariables->suitcaseItem;
+        pScriptVariables->carryItem = pScriptVariables->suitcaseItem;
         ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &Alllevels_Guard_DeliverItemToStorageState;
         __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
         return SC_CONTINUE;
@@ -1326,7 +1326,7 @@ resume:
         pSS->m_Flags &= ~SC_KEEP_RUNNING;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1367,7 +1367,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state1NextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -1375,13 +1375,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M12_M12_Securitycheckpointguard_StandGuardState;
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1480,13 +1480,13 @@ resume:
     case 2: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state6NextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 0;
     }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 3:
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         ((volatile Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
@@ -1497,7 +1497,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1519,7 +1519,7 @@ f32 M12_M12_Securitycheckpointguard_WatchSuspectState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->stateFlags = (u8)(pStateVariables->stateFlags & 0xFE);
+        pStateVariables->stateFlags = pStateVariables->stateFlags & 0xFE;
     }
     return __ob_rt_return(pSS);
 }
@@ -1542,7 +1542,7 @@ f32 M12_M12_Securitycheckpointguard_WatchSuspectState_destroy(ScriptState *pSS) 
         pFrame->m_lNextVariablesSize = sizeof(M12_LookAtTarget_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->stateFlags = (u8)(pStateVariables->stateFlags & 0xFE);
+        pStateVariables->stateFlags = pStateVariables->stateFlags & 0xFE;
         ScriptImports.Zlink__Lockfacing(pSS->m_rThis, 0);
         ((M12_LookAtTarget_Frame *)pFrame->m_pNextVariables)->refObject = 0;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
@@ -1625,7 +1625,7 @@ resume:
         pStateVariables->stateFlags |= 1;
         next = (Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
         *(volatile uptr *)&next->target = (uptr)pScriptVariables->suspect;
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next)->quickTurnByte = (u8)(((volatile Alllevels_Human_TurnToFaceObject_Frame *)next)->quickTurnByte & 0xFE);
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next)->quickTurnByte = ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next)->quickTurnByte & 0xFE;
         *(volatile f32 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
@@ -1649,7 +1649,7 @@ resume:
     case 6:
     case 7:
     case 10:
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     case 8:
@@ -1664,7 +1664,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1687,7 +1687,7 @@ f32 M12_M12_Securitycheckpointguard_NotifySuspectState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendScriptCommand(pScriptVariables->suspect, MSG_m12_gotoguardquarter, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -1735,7 +1735,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

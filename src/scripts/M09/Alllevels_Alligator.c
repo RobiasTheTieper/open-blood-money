@@ -165,7 +165,7 @@ resume:
     case 6:
         if (!(ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, pScriptVariables->prey) <= 270.0f)) {
             result = 0.0f;
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return result;
             }
         case 5:
@@ -180,7 +180,7 @@ resume:
                 return result;
             }
             if (ScriptImports.Zhm3Actor__Activateragdoll(alien->m_rThis) == 0) {
-                pScriptVariables->prey = 0U;
+                pScriptVariables->prey = 0;
                 ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &Alllevels_Alligator_SwimAroundState;
                 __ob_rt_call_state(pSS, pFrame, 8, &__ob_rt_change_state);
                 return SC_CONTINUE;
@@ -191,7 +191,7 @@ resume:
             vframe->dragTarget.y = 0.0f;
             vframe->dragTarget.z = -20.0f;
             vframe->prey = pScriptVariables->prey;
-            if (ScriptImports.Zactor__Isdead(vframe->prey) == 0) {
+            if (!ScriptImports.Zactor__Isdead(vframe->prey)) {
                 ScriptImports.Silevelcontrol__Incaccidentkill(pScriptVariables->prey);
                 ScriptImports.Zhm3Actor__Die(vframe->prey);
             }
@@ -241,7 +241,7 @@ resume:
     default:
         pFrame->m_lFunctionIndex = 1;
         result = 0.0f;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return result;
@@ -318,7 +318,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -378,7 +378,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -427,7 +427,7 @@ resume:
     case 3:
     case 4:
     case 6:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -437,7 +437,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -503,7 +503,7 @@ void Alllevels_Alligator_EatChickenState_on_checkinsideenter(ScriptState *pSS, Z
     Alllevels_Alligator_EatChickenState_Variables *pStateVariables;
 
     pStateVariables = pSS->m_pStateVariables;
-    pStateVariables->stateFlags = (u8)(pStateVariables->stateFlags & 0xFE);
+    pStateVariables->stateFlags = pStateVariables->stateFlags & 0xFE;
 }
 
 void Alllevels_Alligator_EatChickenState_messages(ScriptState *pSS, ZMSG msg, void *pData) {
@@ -571,7 +571,7 @@ resume:
         state->waitingForInsideEnter = 1;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -676,7 +676,7 @@ play_swimming_animation:
     case 3:
     case 4:
     case 6:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -685,7 +685,7 @@ play_swimming_animation:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

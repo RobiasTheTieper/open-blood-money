@@ -556,7 +556,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -605,7 +605,7 @@ f32 M08_Bosshallwaiter_WaitToBeSpankedState_destroy(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->spanker, MSG_m08_waiterspankcanceled, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -672,7 +672,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -710,7 +710,7 @@ f32 M08_Bosshallwaiter_root_enter(ScriptState *pSS) {
         return SC_CONTINUE;
     case 2:
         pScriptVariables->getSpankedAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Get_Spanked");
-        *(volatile u8 *)&frame->frameFlags = (u8)(*(volatile u8 *)&frame->frameFlags & 0xFD);
+        *(volatile u8 *)&frame->frameFlags = *(volatile u8 *)&frame->frameFlags & 0xFD;
         vframe->flag14_0 = 1;
         pScriptVariables->idleState = &M08_Bosshallwaiter_StandIdleState;
     }
@@ -747,7 +747,7 @@ f32 M08_Bosshallwaiter_PlayGetSpankedAnimation(ScriptState *pSS) {
     case 2:
         self = pSS->m_rThis;
         SF.SendCommand(self, MSG_m08_waiterspankcanceled, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 3) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 3)) {
             break;
         }
         return 0.0f;

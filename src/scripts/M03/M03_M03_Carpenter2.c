@@ -667,34 +667,34 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state2NextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         vframe->walkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
-        vframe->duration = 0x1EU;
+        vframe->duration = 0x1E;
         if (ScriptImports.Item__Getowner(pScriptVariables->hammer) != pSS->m_rThis) {
-            vframe->duration = 0U;
+            vframe->duration = 0;
         }
         {
             volatile Alllevels_Human_SitDown_Frame *sit = (volatile Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables;
             sit->duration = (s8)vframe->duration;
             sit->postureArg = 0;
-            sit->staySeatedByte = (u8)(sit->staySeatedByte & 0xFE);
+            sit->staySeatedByte = sit->staySeatedByte & 0xFE;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_SitDown_fc);
         return SC_CONTINUE;
     case 3:
-        vframe->sitResult = (u8)((vframe->sitResult & 0xFE) | (((Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        vframe->sitResult = (vframe->sitResult & 0xFE) | (((Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M03_M03_Carpenter2_HammeringState;
         __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -910,7 +910,7 @@ next_round:
     case 19:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -963,7 +963,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M03_M03_Carpenter2_WaitForComeTalkState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->counter = 0U;
+        frame->counter = 0;
     case 2:
     case 5:
 loop_check:
@@ -978,15 +978,15 @@ loop_check:
         return SC_CONTINUE;
     case 3:
     case 4:
-        frame->counter = (u8)(vframe->counter + 1);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        frame->counter = vframe->counter + 1;
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
         goto loop_check;
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1155,7 +1155,7 @@ resume:
         return SC_CONTINUE;
     case 3:
         pFrame->m_lFunctionIndex = 4;
-        vframe->speechResult = (s32)((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->speechResult = ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
         return 8.0f;
     case 4:
         ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &Alllevels_Basefunc_FollowPathState;
@@ -1164,7 +1164,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1402,7 +1402,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1464,7 +1464,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state7NextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -1472,13 +1472,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M03_M03_Carpenter2_WalkToToiletApproachState;
-        frame->result = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->result = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1534,7 +1534,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state8NextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -1542,13 +1542,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M03_M03_Carpenter2_WalkToToiletState;
-        frame->result = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->result = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

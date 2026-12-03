@@ -182,7 +182,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -265,7 +265,7 @@ f32 Alllevels_Radiocontroller_ChooseRandomAvailableTrack(ScriptState *pSS) {
         case 3:
 retry:
             if (!frame->foundTrack && (s16)frame->attempts < 10) {
-                if (__ob_rt_check_timeout(pSS, 4) != 0) {
+                if (__ob_rt_check_timeout(pSS, 4)) {
                     return 0.0f;
                 }
             case 4:
@@ -311,7 +311,7 @@ f32 Alllevels_Radiocontroller_HitmanArrivingState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         pScriptVariables->selectedTrack = 0;
-        pScriptVariables->currentTrackIndex = (s32)pScriptVariables->trackIndex;
+        pScriptVariables->currentTrackIndex = pScriptVariables->trackIndex;
     }
     return __ob_rt_return(pSS);
 }
@@ -339,7 +339,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -387,7 +387,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -463,7 +463,7 @@ void Alllevels_Radiocontroller_on_radiocontroller_switchchannel(ScriptState *pSS
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->selectedTrack = (s32)payload->selectedTrack;
+    pScriptVariables->selectedTrack = payload->selectedTrack;
     ((ScriptStateChangeArguments *)stateFrame)->target = &Alllevels_Radiocontroller_PlayTrackState;
     __ob_rt_call_state(pSS, stateFrame, 4, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -654,7 +654,7 @@ resume:
 wait_timed:
                 if (!(ScriptImports.Audio__Gettimeleft(variables->sound) <= 0.0f) &&
                     !(frame->endTime <= ScriptImports.Engine__Gettime())) {
-                    if (__ob_rt_check_timeout(pSS, 4) != 0) {
+                    if (__ob_rt_check_timeout(pSS, 4)) {
                         return 0.0f;
                     }
                 case 4:
@@ -682,7 +682,7 @@ next_delay:
             case 8:
             case 10:
                 if (!(ScriptImports.Audio__Gettimeleft(variables->sound) <= 0.0f)) {
-                    if (__ob_rt_check_timeout(pSS, 9) != 0) {
+                    if (__ob_rt_check_timeout(pSS, 9)) {
                         return 0.0f;
                     }
                 case 9:
@@ -727,7 +727,7 @@ advance13:
     default:
 again:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -878,7 +878,7 @@ play_sound:
                 case 3:
                 case 5:
                     if (!(ScriptImports.Audio__Gettimeleft(vframe->sourceRef) <= 0.0f)) {
-                        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+                        if (__ob_rt_check_timeout(pSS, 4)) {
                             return 0.0f;
                         }
                     case 4:
@@ -902,7 +902,7 @@ check_track_change:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

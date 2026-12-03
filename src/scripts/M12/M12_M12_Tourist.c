@@ -811,7 +811,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -896,7 +896,7 @@ f32 M12_M12_Tourist_NoteSecurityState_destroy(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendScriptCommand(pScriptVariables->entranceController, MSG_m12_imin, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -965,7 +965,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1011,7 +1011,7 @@ f32 M12_M12_Tourist_HandleWeaponPickup(ScriptState *pSS) {
         }
         {
             volatile Alllevels_Human_HandleWeaponPickup_Frame *args = (volatile Alllevels_Human_HandleWeaponPickup_Frame *)pFrame->m_pNextVariables;
-            args->weapon = (s32)vframe->weapon;
+            args->weapon = vframe->weapon;
             args->flag = *(volatile u8 *)&frame->frameFlags;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_HandleWeaponPickup_fc);
@@ -1140,7 +1140,7 @@ wave_loop:
         case 6:
 after_ub4:
 after_ub5:
-            ((struct LookAtArgs *)pFrame->m_pNextVariables)->target = 0U;
+            ((struct LookAtArgs *)pFrame->m_pNextVariables)->target = 0;
             __ob_rt_call(pSS, pFrame, 7, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
             return SC_CONTINUE;
         case 7:
@@ -1149,7 +1149,7 @@ after_ub5:
         case 8:
         case 9:
             frame->count = vframe->count + 1;
-            if (__ob_rt_check_timeout(pSS, 10) != 0) {
+            if (__ob_rt_check_timeout(pSS, 10)) {
                 return 0.0f;
             }
             goto wave_loop;
@@ -1163,7 +1163,7 @@ after_ub5:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1248,7 +1248,7 @@ void M12_M12_Tourist_on_nexttourpoint(ScriptState *pSS, ZMSG msg, void *pData) {
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->target3 = (s32)payload->target3;
+    pScriptVariables->target3 = payload->target3;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M12_M12_Tourist_WalkToTourPointState;
     __ob_rt_call_state(pSS, stateFrame, 0xD, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -1348,7 +1348,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1438,7 +1438,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1516,7 +1516,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1623,7 +1623,7 @@ after_attach:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1672,7 +1672,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1825,14 +1825,14 @@ resume:
                 seg->clip = vars->cameraAnim;
                 seg->mode = ANIMCON_StopMatching;
                 seg->fromFrame = 0.0f;
-                seg->toFrame = (f32)vframe->pickupFrame;
+                seg->toFrame = vframe->pickupFrame;
                 seg->speed = 1.0f;
                 __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
                 return SC_CONTINUE;
             case 7: {
                 REF cam = vars->cameraObj;
                 SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m12_sendacticaterecursive, &cam, pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 8) != 0) {
+                if (__ob_rt_check_timeout(pSS, 8)) {
                     return 0.0f;
                 }
             }
@@ -1843,7 +1843,7 @@ resume:
                 volatile struct AnimSegArgs *seg = (volatile struct AnimSegArgs *)pFrame->m_pNextVariables;
                 seg->clip = vars->cameraAnim;
                 seg->mode = ANIMCON_StopMatching;
-                seg->fromFrame = (f32)vframe->pickupFrame;
+                seg->fromFrame = vframe->pickupFrame;
                 seg->toFrame = -1.0f;
                 seg->speed = 1.0f;
                 __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -1866,7 +1866,7 @@ resume:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1904,7 +1904,7 @@ f32 M12_M12_Tourist_SpeakIfSilent(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     }
     case 1:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             ((struct LookAtArgs *)pFrame->m_pNextVariables)->target = Alllevels_Perceptionconverter_savedHitman;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
             return SC_CONTINUE;
@@ -1921,8 +1921,8 @@ f32 M12_M12_Tourist_SpeakIfSilent(ScriptState *pSS) {
     case 3:
     case 4:
     case 6:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) != 0) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -1930,7 +1930,7 @@ f32 M12_M12_Tourist_SpeakIfSilent(ScriptState *pSS) {
             return 0.3f;
         }
     case 7:
-        ((struct LookAtArgs *)pFrame->m_pNextVariables)->target = 0U;
+        ((struct LookAtArgs *)pFrame->m_pNextVariables)->target = 0;
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 8:
@@ -1972,7 +1972,7 @@ check_completed_activities:
         if (((s32)M12_M12_Tourist_savedCompletedActivities) >= vframe->stopId) {
             break;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -2056,7 +2056,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2166,7 +2166,7 @@ resume:
     default:
         pFrame->m_lFunctionIndex = 1;
         halfRoll2 = 0.0f;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2235,34 +2235,34 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->entranceWaitWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user & 0xFE);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->walkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
     case 3:
     case 4:
     case 7:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
         next2 = (volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
         next2->target = (s32)pScriptVariables->faceTarget;
-        next2->quickTurnByte = (u8)(next2->quickTurnByte & 0xFE);
+        next2->quickTurnByte = next2->quickTurnByte & 0xFE;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 6:
         next3 = (Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
-        frame->turnResult = (u8)((vframe->turnResult & 0xFE) | ((u8)next3->frameFlags & 1));
+        frame->turnResult = (vframe->turnResult & 0xFE) | ((u8)next3->frameFlags & 1);
         ((Alllevels_Human_PlayStandAnimationByTension_Frame *)next3)->duration = 0;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2382,7 +2382,7 @@ resume:
     case 5:
     case 8:
 askToEnter:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -2391,14 +2391,14 @@ askToEnter:
     case 7:
         entering = pSS->m_rThis;
         SF.SendScriptCommand(variables->entranceController, MSG_m12_iwanttoenter, &entering, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 8) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 8)) {
             goto askToEnter;
         }
         return 0.0f;
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2464,7 +2464,7 @@ f32 M12_M12_Tourist_WalkToTourPointState_run(ScriptState *pSS) {
     vframe = (volatile M12_M12_Tourist_WalkToTourPointState_run_Frame *)pFrame;
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(M12_M12_Tourist_WalkToTourPointState_run_Children));
@@ -2498,7 +2498,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 4:
-        frame->turnResult = (u8)((vframe->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->turnResult = (vframe->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile M12_LookAtTarget_Frame *)pFrame->m_pNextVariables)->refObject = (u32)pScriptVariables->faceTarget;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
@@ -2507,7 +2507,7 @@ resume:
         messageData = self;
         SF.SendScriptCommand(pScriptVariables->faceTarget, MSG_m12_attourpoint, &messageData, self);
         timeoutSeconds = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -2518,7 +2518,7 @@ resume:
     default:
         pFrame->m_lFunctionIndex = 1;
         timeoutSeconds = 0.0f;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

@@ -377,7 +377,7 @@ f32 Alllevels_Bird_ActivateListedObjectsAtOwnPosition(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->nr = 0U;
+        frame->nr = 0;
         for (;;) {
         case 2:
         case 5:
@@ -389,13 +389,13 @@ f32 Alllevels_Bird_ActivateListedObjectsAtOwnPosition(ScriptState *pSS) {
             frame->ref = ScriptImports.Zlist__Getref(pScriptVariables->activationList, (s32)(s16)vframe->nr);
             ScriptImports.Zgeom__Setposition(vframe->ref, vframe->x, vframe->y, vframe->z);
             SF.SendCommand(ScriptImports.Zlist__Getref(pScriptVariables->activationList, (s32)(s16)vframe->nr), MSG_activate, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         case 3:
         case 4:
-            frame->nr = (u16)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            frame->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -437,7 +437,7 @@ f32 Alllevels_Bird_ShotDownFallState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->stateFlags = (u8)(pStateVariables->stateFlags & 0xFE);
+        pStateVariables->stateFlags = pStateVariables->stateFlags & 0xFE;
     }
     return __ob_rt_return(pSS);
 }
@@ -533,7 +533,7 @@ resume:
     case 5:
     case 7:
         if (!(state->grounded || birdFrame->deadline <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -549,7 +549,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -667,15 +667,15 @@ resume:
         pFrame->m_lNextVariablesSize = inputSize;
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        ((Alllevels_Bird_WaitThenChooseNextBehavior_Frame *)pFrame->m_pNextVariables)->chance = (f32)pStateVariables->chance;
+        ((Alllevels_Bird_WaitThenChooseNextBehavior_Frame *)pFrame->m_pNextVariables)->chance = pStateVariables->chance;
         __ob_rt_call(pSS, pFrame, 2, SC_VIRTUAL_FUNCTION(pSS, VSlot_WaitThenChooseNextBehavior));
         return SC_CONTINUE;
     case 2:
-        frame->nextChance = (f32)((volatile Alllevels_Bird_WaitThenChooseNextBehavior_Frame *)pFrame->m_pNextVariables)->nextChance;
-        pStateVariables->chance = (f32)vframe->nextChance;
+        frame->nextChance = ((volatile Alllevels_Bird_WaitThenChooseNextBehavior_Frame *)pFrame->m_pNextVariables)->nextChance;
+        pStateVariables->chance = vframe->nextChance;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -753,7 +753,7 @@ resume:
         }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -850,7 +850,7 @@ resume:
     default:
         pFrame->m_lFunctionIndex = 1;
         timeoutSeconds = 0.0f;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -996,7 +996,7 @@ resume:
     case 7:
 check_distance:
         if (!(frame->distance <= 250.0f)) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -1085,7 +1085,7 @@ check_distance:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1180,7 +1180,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1309,7 +1309,7 @@ resume:
     case 4:
     case 6:
         if (!(birdFrame->distance <= 200.0f)) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -1328,7 +1328,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1398,7 +1398,7 @@ resume:
         if (((const volatile AlertFrame *)alert)->distance < variables->playerAlarmDistance) {
             bird = pSS->m_rThis;
             SF.SendCommand(bird, MSG_stopcheckforhitmanthread, NULL, bird);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         case 2:
@@ -1413,7 +1413,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1654,7 +1654,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1718,7 +1718,7 @@ f32 Alllevels_Bird_LandedWatchState_destroy(ScriptState *pSS) {
     s32 resume;
     u32 self;
     pFrame = __ob_rt_frame(pSS);
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
@@ -1727,7 +1727,7 @@ f32 Alllevels_Bird_LandedWatchState_destroy(ScriptState *pSS) {
         messageData = 0;
         SF.SendCommand(self, MSG_killthread, &messageData, self);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -1846,7 +1846,7 @@ resume:
         state->animationProbability += 0.05f;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -2009,7 +2009,7 @@ resume:
         state->animationProbability += 0.05f;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2066,13 +2066,13 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         ScriptImports.Zhm3Boid__Disableallbehaviors(pSS->m_rThis);
-        if (ScriptImports.Scene__Isbox(variables->destination) != 0) {
+        if (ScriptImports.Scene__Isbox(variables->destination)) {
             ScriptImports.Zhm3Boid__Shootintoground(pSS->m_rThis);
         }
         ScriptImports.Zhm3Boid__Enablebanking(pSS->m_rThis, 0);
         ScriptImports.Zhm3Boid__Setminmaxspeed(pSS->m_rThis, 0.0f, 0.0f);
         ScriptImports.Zhm3Boid__Resetspeed(pSS->m_rThis);
-        if (ScriptImports.Scene__Isbox(variables->destination) != 0) {
+        if (ScriptImports.Scene__Isbox(variables->destination)) {
             ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &Alllevels_Bird_LandedWatchState;
             __ob_rt_call_state(pSS, pFrame, 2, &__ob_rt_change_state);
             return SC_CONTINUE;
@@ -2085,7 +2085,7 @@ resume:
         }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2231,7 +2231,7 @@ f32 Alllevels_Bird_ConfigureBoidFlockingWithClip(ScriptState *pSS) {
         return timeoutSeconds;
     case 3:
         timeoutSeconds = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -2319,7 +2319,7 @@ f32 Alllevels_Bird_PeckAtGroundRandomly(ScriptState *pSS) {
         if (0.8f <= ScriptImports.Engine__Random()) {
             break;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -2536,7 +2536,7 @@ f32 Alllevels_Bird_ConfigureBoidFlocking(ScriptState *pSS) {
         return timeoutSeconds;
     case 3:
         timeoutSeconds = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:

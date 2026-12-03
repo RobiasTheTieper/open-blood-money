@@ -617,7 +617,7 @@ stop_upper_body:
         return SC_CONTINUE;
     case 3:
         ScriptImports.Scene__Getobjectposition(&hitmanPos, Alllevels_Perceptionconverter_savedHitman);
-        if (ScriptImports.Scene__Isposinsidebox(vars->yardBox, &hitmanPos) != 0) {
+        if (ScriptImports.Scene__Isposinsidebox(vars->yardBox, &hitmanPos)) {
             volatile ChaseArguments *args = (volatile ChaseArguments *)pFrame->m_pNextVariables;
             args->target = Alllevels_Perceptionconverter_savedHitman;
             args->stopDistance = -200.0f;
@@ -652,9 +652,9 @@ stop_upper_body:
             ScriptImports.Engine__Gettime() > (f32)vars->nextAlertTime) {
             f32 nextTime = ScriptImports.Engine__Gettime() + 30.0f;
             vars->chasingHitman = 1;
-            vars->nextAlertTime = (s32)nextTime;
+            vars->nextAlertTime = nextTime;
             SF.SendScriptCommand(vars->dogGuard, MSG_m05_lookfordog, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 8) != 0) {
+            if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
         }
@@ -673,7 +673,7 @@ stop_upper_body:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -786,7 +786,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -971,7 +971,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1039,7 +1039,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1102,8 +1102,8 @@ f32 M05_M05_Dog_FindClosestObjectInList(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         vframe->ref = ScriptImports.Zlist__Getref(vframe->pointList, 0);
-        vframe->distancebetweenobjects2 = 0x7D00U;
-        vframe->nr = 0U;
+        vframe->distancebetweenobjects2 = 0x7D00;
+        vframe->nr = 0;
         for (;;) {
         case 2:
         case 4:
@@ -1111,14 +1111,14 @@ f32 M05_M05_Dog_FindClosestObjectInList(ScriptState *pSS) {
             if (nr2 >= ScriptImports.Zlist__Getcount(vframe->pointList)) {
                 break;
             }
-            vframe->distancebetweenobjects = (s32)ScriptImports.Scene__Getdistancebetweenobjects(vframe->target, ScriptImports.Zlist__Getref(vframe->pointList, (s32)(s8)vframe->nr));
+            vframe->distancebetweenobjects = ScriptImports.Scene__Getdistancebetweenobjects(vframe->target, ScriptImports.Zlist__Getref(vframe->pointList, (s32)(s8)vframe->nr));
             if (vframe->distancebetweenobjects < (s16)vframe->distancebetweenobjects2) {
                 vframe->distancebetweenobjects2 = (u16)vframe->distancebetweenobjects;
                 vframe->ref = ScriptImports.Zlist__Getref(vframe->pointList, (s32)(s8)vframe->nr);
             }
         case 3:
-            vframe->nr = (u8)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            vframe->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -1334,7 +1334,7 @@ f32 M05_M05_Dog_EnterIdle(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Dog_EnterIdle_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, CleanupIndex) != 0) {
+        if (__ob_rt_check_timeout(pSS, CleanupIndex)) {
             return 0.0f;
         }
     case CleanupIndex:
@@ -1453,13 +1453,13 @@ resume:
         frame->target = (SC_POINTER_TYPED_WORD(const STATECONTROLLER *))next2->closest;
         ((volatile Alllevels_Basefunc_RunToWaypoint_TargetWord *)next2)->target = (SC_POINTER_TYPED_WORD(const STATECONTROLLER *))vframe->target;
         *(volatile SC_POINTER_SLOT(s32) *)&((Alllevels_Basefunc_RunToWaypoint_Frame *)next2)->followUp = 0;
-        *(volatile u8 *)&((Alllevels_Basefunc_RunToWaypoint_Frame *)next2)->seatIndex = (s8)(*(volatile u8 *)&next2->target | 1);
+        *(volatile u8 *)&((Alllevels_Basefunc_RunToWaypoint_Frame *)next2)->seatIndex = *(volatile u8 *)&next2->target | 1;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_RunToWaypoint_fc);
         return SC_CONTINUE;
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

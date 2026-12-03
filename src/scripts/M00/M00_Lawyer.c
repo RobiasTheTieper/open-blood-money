@@ -538,7 +538,7 @@ f32 M00_Lawyer_BurningState_enter(ScriptState *pSS) {
         pScriptVariables->visionSuppressed = 1;
         pScriptVariables->hearingSuppressed = 1;
         pScriptVariables->upperBodyLocked = 1;
-        *(s32 *)&pScriptVariables->lawyerFlags = (s32)(pScriptVariables->lawyerFlags | 2);
+        *(s32 *)&pScriptVariables->lawyerFlags = pScriptVariables->lawyerFlags | 2;
         ScriptImports.Zactor__Enablelookat((*(ScriptReference *)&pSS->m_rThis), 0);
         ((M00_SetSpeechContext_Frame *)pFrame->m_pNextVariables)->speechContext = 5;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Perceptionconverter_SetMinInterestLevel_fc);
@@ -594,7 +594,7 @@ resume:
     case 1:
         next = (Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next->clip = (u16)pScriptVariables->lawyerSitBurnAnim;
-        *(volatile u8 *)&next->frameFlags = (u8)(*(volatile u8 *)&next->frameFlags & 0xFE);
+        *(volatile u8 *)&next->frameFlags = *(volatile u8 *)&next->frameFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
         return SC_CONTINUE;
     case 2:
@@ -604,7 +604,7 @@ resume:
         return SC_CONTINUE;
     case 3:
         pFrame->m_lFunctionIndex = 4;
-        vframe->playSpeechLineResult = (s32)((u32)((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result);
+        vframe->playSpeechLineResult = (u32)((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
         return 1.0f;
     case 4:
         ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M00_Lawyer_BurnDeathState;
@@ -613,7 +613,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -654,7 +654,7 @@ resume:
     case 1:
         next = (Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next->clip = (u16)pScriptVariables->lawyerSitDieAnim;
-        *(volatile u8 *)&next->mirror = (u8)(*(volatile u8 *)&next->mirror & 0xFE);
+        *(volatile u8 *)&next->mirror = *(volatile u8 *)&next->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 2:
@@ -675,7 +675,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -804,7 +804,7 @@ resume:
     case 1:
         next = (Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next->clip = (u16)pScriptVariables->lawyerSitTalkAnim;
-        *(volatile u8 *)&next->frameFlags = (u8)(*(volatile u8 *)&next->frameFlags & 0xFE);
+        *(volatile u8 *)&next->frameFlags = *(volatile u8 *)&next->frameFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
         return SC_CONTINUE;
     case 2:
@@ -814,13 +814,13 @@ resume:
     case 3:
         next2 = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next2)->target = &M00_Lawyer_SittingLockedState;
-        vframe->playSpeechLineResult = (s32)((u32)((Alllevels_Human_PlaySpeechLine_Frame *)next2)->result);
+        vframe->playSpeechLineResult = (u32)((Alllevels_Human_PlaySpeechLine_Frame *)next2)->result;
         __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -943,7 +943,7 @@ f32 M00_Lawyer_HandleDeath(ScriptState *pSS) {
 swap_body_model_if_needed:
         if (pScriptVariables->lawyerFlags & 2) {
             SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m00_swaplawyermodel, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         }
@@ -1050,7 +1050,7 @@ f32 M00_Lawyer_PlayTalkingAnimation(ScriptState *pSS) {
     case 1:
         next = (Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next->clip = (u16)pScriptVariables->lawyerSitTalkAnim;
-        *(volatile u8 *)&next->frameFlags = (u8)(*(volatile u8 *)&next->frameFlags & 0xFE);
+        *(volatile u8 *)&next->frameFlags = *(volatile u8 *)&next->frameFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
         return SC_CONTINUE;
     case 2:
@@ -1148,7 +1148,7 @@ resume:
     case 3:
     case 4:
     case 8:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -1163,12 +1163,12 @@ resume:
         return SC_CONTINUE;
     case 7:
         pFrame->m_lFunctionIndex = 8;
-        vframe->playSpeechLineResult = (s32)((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->playSpeechLineResult = ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
         return 10.0f;
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1264,7 +1264,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

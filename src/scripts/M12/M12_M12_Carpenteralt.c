@@ -838,7 +838,7 @@ resume:
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
             return SC_CONTINUE;
         case 3:
-            if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) == 0) {
+            if (!ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
                 frame->speechRoll = ScriptImports.Engine__Random();
                 if (vframe->speechRoll < 0.66f) {
                     if (vframe->speechRoll < 0.33f) {
@@ -868,15 +868,15 @@ resume:
     case 6:
 follow_loop:
         if (ScriptImports.Item__Getowner(vars->stolenItem) == Alllevels_Perceptionconverter_savedHitman) {
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
         case 7:
             if (vframe->alertDeadline < ScriptImports.Engine__Gettime()) {
                 volatile struct ReportArgs *rep = (volatile struct ReportArgs *)pFrame->m_pNextVariables;
-                rep->info = 15U;
+                rep->info = 15;
                 pSS->m_Flags |= SC_KEEP_RUNNING;
-                rep->interest = 4U;
+                rep->interest = 4;
                 vars->returnState = &Alllevels_Basefunc_FollowPathState;
                 rep->target = Alllevels_Perceptionconverter_savedHitman;
                 rep->dist = 0.0f;
@@ -945,7 +945,7 @@ after_deny:
     case 16:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1154,7 +1154,7 @@ f32 M12_M12_Carpenteralt_ChatWithPartnerState_enter(ScriptState *pSS) {
     case 1:
         pScriptVariables->idleState = &Alllevels_Basefunc_FollowPathState;
         SF.SendScriptCommand(pScriptVariables->partner2, MSG_m12_carpentertalkready, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1213,7 +1213,7 @@ resume:
         case 3:
         case 5:
             if ((variables->chatFlags & ReadyToChat) != ReadyToChat) {
-                if (__ob_rt_check_timeout(pSS, 4) != 0) {
+                if (__ob_rt_check_timeout(pSS, 4)) {
                     return 0.0f;
                 }
             case 4:
@@ -1241,7 +1241,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1306,7 +1306,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

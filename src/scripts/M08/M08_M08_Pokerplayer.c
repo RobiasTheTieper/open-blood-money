@@ -579,7 +579,7 @@ f32 M08_M08_Pokerplayer_HasActorFlagBit20(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->result = (s8)(((u32)pScriptVariables->actorFlags >> 0x14) & 1);
+        frame->result = ((u32)pScriptVariables->actorFlags >> 0x14) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -637,7 +637,7 @@ f32 M08_M08_Pokerplayer_root_enter(ScriptState *pSS) {
         return SC_CONTINUE;
     case 2:
         flagWord = (*(ScriptFlagWord *)&pScriptVariables->pokerFlags).word;
-        (*(ScriptFlagWord *)&pScriptVariables->pokerFlags).word = (u32)((flagWord & ~1) | ((flagWord >> 3) & 1));
+        (*(ScriptFlagWord *)&pScriptVariables->pokerFlags).word = (flagWord & ~1) | ((flagWord >> 3) & 1);
         pScriptVariables->cardsGetCardAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Cards_GetCard");
         pScriptVariables->playCardAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Cards_Bet");
         pScriptVariables->cardsLoseAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Cards_Lose");
@@ -679,9 +679,9 @@ f32 M08_M08_Pokerplayer_RandomIntInRange(ScriptState *pSS) {
         minVal2 = vframe->minVal;
         frame->randomValue = (s32)((f32)minVal2 + (ScriptImports.Engine__Random() * (f32)((vframe->maxVal - vframe->minVal) + 1)));
         if (vframe->randomValue > vframe->maxVal) {
-            frame->randomValue = (s32)vframe->maxVal;
+            frame->randomValue = vframe->maxVal;
         }
-        frame->result = (s32)vframe->randomValue;
+        frame->result = vframe->randomValue;
     }
     return __ob_rt_return(pSS);
 }
@@ -811,7 +811,7 @@ f32 M08_M08_Pokerplayer_PlayGetCardAnimation(ScriptState *pSS) {
                 playback->clip = (u16)pScriptVariables->cardsGetCardAnim;
                 playback->mode = ANIMCON_StopMatching;
                 playback->from = 0.0f;
-                playback->to = (f32)vframe->metakeyframenr;
+                playback->to = vframe->metakeyframenr;
                 playback->speed = 1.0f;
             }
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -820,7 +820,7 @@ f32 M08_M08_Pokerplayer_PlayGetCardAnimation(ScriptState *pSS) {
     case 2:
         next3 = (Alllevels_Human_AttachItemToRightHand_Frame *)pFrame->m_pNextVariables;
         next3->actor = pSS->m_rThis;
-        next3->item = (s32)pScriptVariables->cardItem;
+        next3->item = pScriptVariables->cardItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToRightHand_fc);
         return SC_CONTINUE;
     case 3:
@@ -830,7 +830,7 @@ f32 M08_M08_Pokerplayer_PlayGetCardAnimation(ScriptState *pSS) {
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next;
             vargs->clip = (u16)pScriptVariables->cardsGetCardAnim;
             vargs->playbackMode = ANIMCON_StopMatching;
-            vargs->from = (f32)(vframe->metakeyframenr + 1);
+            vargs->from = vframe->metakeyframenr + 1;
             vargs->to = -1.0f;
             vargs->speed = 1.0f;
         }
@@ -994,7 +994,7 @@ f32 M08_M08_Pokerplayer_PlaySeatedAnimation(ScriptState *pSS) {
     case 4:
     case 8:
         if (!((volatile FlagBits8 *)&frame->readyBits)->b2 && !(vframe->waitDeadline <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5: {
@@ -1028,7 +1028,7 @@ f32 M08_M08_Pokerplayer_PlaySeatedAnimation(ScriptState *pSS) {
     case 12:
     case 25:
         if (!vars->pokerFlags.bits.b2) {
-            if (__ob_rt_check_timeout(pSS, 13) != 0) {
+            if (__ob_rt_check_timeout(pSS, 13)) {
                 return 0.0f;
             }
         case 13: {

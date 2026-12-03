@@ -876,7 +876,7 @@ f32 Alllevels_Human_SitDownWithAnimations(ScriptState *pSS) {
     case 5: {
         REF self = pSS->m_rThis;
         SF.SendCommand(self, MSG_sitdown, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 6) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 6)) {
             break;
         }
         return 0.0f;
@@ -937,7 +937,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_RunToWaypoint_Frame *args = (volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->alertState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_RunToWaypoint_fc);
@@ -945,13 +945,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M13_Secretservice_PatrolState;
-        frame->runResult = (s32)((Alllevels_Basefunc_RunToWaypoint_Frame *)next)->result;
+        frame->runResult = ((Alllevels_Basefunc_RunToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1031,7 +1031,7 @@ initialize_radio_checks:
             radioCheckEnabled[resumableInitFrame->radioCheckIndex] = 1;
         case 4:
             initFrame->radioCheckIndex = resumableInitFrame->radioCheckIndex + 1;
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
             goto initialize_radio_checks;
@@ -1190,10 +1190,10 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &M13_Secretservice_FollowLeader_fc);
         return SC_CONTINUE;
     case 2:
-        frame->followResult = (s32)((volatile M13_Secretservice_FollowLeader_Frame *)pFrame->m_pNextVariables)->result;
+        frame->followResult = ((volatile M13_Secretservice_FollowLeader_Frame *)pFrame->m_pNextVariables)->result;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1241,7 +1241,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         next3 = (Alllevels_Basefunc_FollowObjectRunning_Frame *)pFrame->m_pNextVariables;
-        *(volatile s32 *)&next3->target = (s32)pScriptVariables->panicTarget;
+        *(volatile s32 *)&next3->target = pScriptVariables->panicTarget;
         *(volatile f32 *)&next3->stopDistance = -300.0f;
         *(volatile SC_POINTER_SLOT(s32) *)&next3->followUp = 0;
         *(volatile f32 *)&next3->angleTol = 20.0f;
@@ -1256,7 +1256,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1339,7 +1339,7 @@ f32 M13_Secretservice_FollowLeader(ScriptState *pSS) {
     case 4:
     case 9:
 poll_loop:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -1505,7 +1505,7 @@ resume:
             const char *pathFollowerName = "PathFollower";
             if (ScriptImports.Scene__Objecthascontroller(pSS->m_rThis, pathFollowerName) != 0) {
                 frame->pathFollower = ScriptImports.Zgeom__Getcontroller(pSS->m_rThis, pathFollowerName);
-                if (ScriptImports.Pathfollower__Ispathfollowervalid(vframe->pathFollower) != 0) {
+                if (ScriptImports.Pathfollower__Ispathfollowervalid(vframe->pathFollower)) {
                     variables->idleState = &Alllevels_Basefunc_FollowPathState;
                 }
                 __ob_rt_call(pSS, pFrame, 3, SC_VIRTUAL_FUNCTION(pSS, VSlot_EnterIdle));
@@ -1518,7 +1518,7 @@ resume:
     case 5:
     case 7:
 patrol_loop:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -1527,7 +1527,7 @@ patrol_loop:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1581,7 +1581,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1789,8 +1789,8 @@ try_next_outbound_patrol_animation:
         return SC_CONTINUE;
     case 3:
     case 4:
-        vframe->index = (s32)(vframe->index + 1);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        vframe->index = vframe->index + 1;
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
         goto try_next_outbound_patrol_animation;
@@ -1812,8 +1812,8 @@ try_next_return_patrol_animation:
         break;
     case 9:
     case 10:
-        vframe->index = (s32)(vframe->index + 1);
-        if (__ob_rt_check_timeout(pSS, 0xB) != 0) {
+        vframe->index = vframe->index + 1;
+        if (__ob_rt_check_timeout(pSS, 0xB)) {
             return 0.0f;
         }
         goto try_next_return_patrol_animation;
@@ -1900,7 +1900,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &M13_Secretservice_PerformRadioCheck_fc);
         return SC_CONTINUE;
     case 2:
-        frame->radioCheckResult = (u8)((frame->radioCheckResult & 0xFE) | (((M13_Secretservice_PerformRadioCheck_Frame *)pFrame->m_pNextVariables)->result & 1));
+        frame->radioCheckResult = (frame->radioCheckResult & 0xFE) | (((M13_Secretservice_PerformRadioCheck_Frame *)pFrame->m_pNextVariables)->result & 1);
         virtualFunction = SC_VIRTUAL_FUNCTION(pSS, VSlot_EnterIdle);
         __ob_rt_call(pSS, pFrame, 3, virtualFunction);
         return SC_CONTINUE;
@@ -1912,7 +1912,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1982,7 +1982,7 @@ advance_slot:
         {
             s32 nextIndex = *(s32 *)&M13_Secretservice_savedRadioCheckIndex + 1;
             *(u32 *)&M13_Secretservice_savedRadioCheckIndex = (u32)(nextIndex >= *(s32 *)&M13_Secretservice_savedRadioCheckActorCount ? 0 : nextIndex);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -1997,9 +1997,9 @@ advance_slot:
         break;
     case 2:
         frame->awakeCheckActor = vframe->checkedActor;
-        if (ScriptImports.Zactor__Isawake(vframe->awakeCheckActor) != 0) {
+        if (ScriptImports.Zactor__Isawake(vframe->awakeCheckActor)) {
             SF.SendCommand(vframe->checkedActor, MSG_radiocheck, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
             goto advance_slot;
@@ -2155,7 +2155,7 @@ resume:
         if (M13_Secretservice_savedStatic6 <= ScriptImports.Engine__Gettime()) {
             goto transition_to_patrol;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -2170,7 +2170,7 @@ transition_to_patrol:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;

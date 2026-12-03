@@ -643,14 +643,14 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
         args->waypoint = (uptr)(const STATECONTROLLER *)pScriptVariables->state1NextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->faceWaypoint = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
         return SC_CONTINUE;
     case 2:
         next = pFrame->m_pNextVariables;
-        frame->walkToWaypointAndUseObjectResult = (s32)((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next)->result;
+        frame->walkToWaypointAndUseObjectResult = ((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next)->result;
         if (pScriptVariables->cokeGuardFlags & 1) {
             {
                 volatile Alllevels_Basefunc_StartAnimationSegment_Frame *vargs = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next;
@@ -673,7 +673,7 @@ change_state:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -706,7 +706,7 @@ void M01_M01_Guardnotwatchingcoke_on_checkinsideenter(ScriptState *pSS, ZMSG msg
     }
     cokeGuardFlags2 = pScriptVariables->cokeGuardFlags;
     if (!(cokeGuardFlags2 & 1)) {
-        (*(ScriptFlagWord *)&pScriptVariables->cokeGuardFlags).word = (u32)(cokeGuardFlags2 | 1);
+        (*(ScriptFlagWord *)&pScriptVariables->cokeGuardFlags).word = cokeGuardFlags2 | 1;
         ((ScriptStateChangeArguments *)stateFrame)->target = &M01_M01_Guardnotwatchingcoke_IdleState;
         __ob_rt_call_state(pSS, stateFrame, 6, &__ob_rt_change_state);
     }
@@ -831,7 +831,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
         args->waypoint = (uptr)(const STATECONTROLLER *)pScriptVariables->followUpState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->faceWaypoint = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
@@ -839,13 +839,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M01_M01_Guardnotwatchingcoke_IdleState;
-        frame->walkToWaypointAndUseObjectResult = (s32)((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next)->result;
+        frame->walkToWaypointAndUseObjectResult = ((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

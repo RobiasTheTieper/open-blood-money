@@ -690,7 +690,7 @@ resume:
     case 5:
     case 7:
         if (!(vframe->danceEnd <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -709,7 +709,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -799,7 +799,7 @@ resume:
     case 5:
     case 7:
         if (!(vframe->danceEnd <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -818,7 +818,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -910,7 +910,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->followUpState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -925,7 +925,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1017,21 +1017,21 @@ resume:
         return SC_CONTINUE;
     case 2:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-        vframe->walkResult = (s32)next->result;
+        vframe->walkResult = next->result;
         *(volatile u16 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)next)->clip = (u16)pScriptVariables->yawnAnim;
-        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror = (u8)(*(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror & 0xFE);
+        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror = *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 3:
         clip = pScriptVariables->coughAnim;
         *(volatile u16 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->clip = clip;
-        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror = (u8)(*(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror & 0xFE);
+        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror = *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 4:
         clip = pScriptVariables->yawnAnim;
         *(volatile u16 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->clip = clip;
-        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror = (u8)(*(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror & 0xFE);
+        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror = *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 5:
@@ -1044,13 +1044,13 @@ resume:
     case 6:
         next2 = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next2)->target = &M10_M10_Bellydancer_WalkBackToStageState;
-        vframe->secondWalkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
+        vframe->secondWalkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
         __ob_rt_call_state(pSS, pFrame, 7, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1115,11 +1115,11 @@ resume:
             next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
             *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->wp1);
             *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-            *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user | 1);
+            *(volatile u8 *)&next->user = *(volatile u8 *)&next->user | 1;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
             return SC_CONTINUE;
         case 2:
-            vframe->walkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+            vframe->walkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         }
         *(uptr *)&((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = (uptr)&M10_M10_Bellydancer_DanceRoutineState;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
@@ -1127,7 +1127,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1313,7 +1313,7 @@ resume:
     case 3:
         vframe->res40 = ((const volatile MoveTargetArgs *)pFrame->m_pNextVariables)->result;
         SF.SendCommand(variables->dancingReceiver1, MSG_m10_dancingstart, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4: {
@@ -1328,7 +1328,7 @@ resume:
     }
     case 5:
         SF.SendCommand(variables->dancingReceiver1, MSG_m10_dancingstop, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6: {
@@ -1365,7 +1365,7 @@ resume:
     case 9:
         vframe->res4C = ((const volatile MoveTargetArgs *)pFrame->m_pNextVariables)->result;
         SF.SendCommand(variables->dancingReceiver2, MSG_m10_dancingstart, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 10) != 0) {
+        if (__ob_rt_check_timeout(pSS, 10)) {
             return 0.0f;
         }
     case 10: {
@@ -1380,7 +1380,7 @@ resume:
     }
     case 11:
         SF.SendCommand(variables->dancingReceiver2, MSG_m10_dancingstop, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 12) != 0) {
+        if (__ob_rt_check_timeout(pSS, 12)) {
             return 0.0f;
         }
     case 12: {
@@ -1437,7 +1437,7 @@ resume:
     case 17:
         vframe->res28 = ((const volatile MoveTargetArgs *)pFrame->m_pNextVariables)->result;
         SF.SendCommand(variables->dancingReceiver3, MSG_m10_dancingstart, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 18) != 0) {
+        if (__ob_rt_check_timeout(pSS, 18)) {
             return 0.0f;
         }
     case 18: {
@@ -1452,7 +1452,7 @@ resume:
     }
     case 19:
         SF.SendCommand(variables->dancingReceiver3, MSG_m10_dancingstop, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 20) != 0) {
+        if (__ob_rt_check_timeout(pSS, 20)) {
             return 0.0f;
         }
     case 20: {
@@ -1489,12 +1489,12 @@ resume:
     case 23:
         vframe->res34 = ((const volatile MoveTargetArgs *)pFrame->m_pNextVariables)->result;
         SF.SendCommand(variables->dancingReceiver4, MSG_m10_dancingstart, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 24) != 0) {
+        if (__ob_rt_check_timeout(pSS, 24)) {
             return 0.0f;
         }
     case 24:
         SF.SendCommand(variables->dancingReceiver5, MSG_m10_dancingstart, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 25) != 0) {
+        if (__ob_rt_check_timeout(pSS, 25)) {
             return 0.0f;
         }
     case 25: {
@@ -1509,12 +1509,12 @@ resume:
     }
     case 26:
         SF.SendCommand(variables->dancingReceiver4, MSG_m10_dancingstop, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 27) != 0) {
+        if (__ob_rt_check_timeout(pSS, 27)) {
             return 0.0f;
         }
     case 27:
         SF.SendCommand(variables->dancingReceiver5, MSG_m10_dancingstop, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 28) != 0) {
+        if (__ob_rt_check_timeout(pSS, 28)) {
             return 0.0f;
         }
     case 28: {
@@ -1535,7 +1535,7 @@ resume:
     case 30:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

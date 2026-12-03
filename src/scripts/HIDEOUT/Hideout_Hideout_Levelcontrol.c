@@ -92,7 +92,7 @@ f32 Hideout_Hideout_Levelcontrol_CheckCustomWeaponStates(ScriptState *pSS) {
             }
         case 3:
             frame->index = vframe->index + 1;
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -168,7 +168,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

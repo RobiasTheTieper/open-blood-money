@@ -785,7 +785,7 @@ f32 M02_M02_Governorson_RespondToGrothoCall(ScriptState *pSS) {
             if (!(vars->sonFlags & FlagAcceptCall)) {
                 responseDeclined[0] = 0;
                 SF.SendCommand(caller, MSG_evm02_grothocallresponse, responseDeclined, pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 2) != 0) {
+                if (__ob_rt_check_timeout(pSS, 2)) {
                     return 0.0f;
                 }
             case 2: {
@@ -801,7 +801,7 @@ f32 M02_M02_Governorson_RespondToGrothoCall(ScriptState *pSS) {
             } else {
                 responseAccepted[0] = 1;
                 SF.SendCommand(caller, MSG_evm02_grothocallresponse, responseAccepted, pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 5) != 0) {
+                if (__ob_rt_check_timeout(pSS, 5)) {
                     return 0.0f;
                 }
             case 5:
@@ -895,7 +895,7 @@ f32 M02_M02_Governorson_SpeakIdleLineOrCallForDrink(ScriptState *pSS) {
 request_drink:
         messageSender = pSS->m_rThis;
         SF.SendCommand(vars->bartender, MSG_evm02_servedrink, &messageSender, messageSender);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
         break;
@@ -1001,7 +1001,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
         args->waypoint = (uptr)(const STATECONTROLLER *)pScriptVariables->walkToTargetWaypoint;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->faceWaypoint = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
@@ -1009,13 +1009,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M02_M02_Governorson_SitDownState;
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1071,7 +1071,7 @@ resume:
     case 1: {
         volatile M02_MoveToTarget_Frame *args = (volatile M02_MoveToTarget_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->respondToCallWaypoint;
-        args->followCallback = (const FUNCTIONCONTROLLER *)0;
+        args->followCallback = NULL;
         args->flag18_0 = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -1079,13 +1079,13 @@ resume:
     case 2:
         next = (M02_MoveToTarget_Frame *)pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M02_M02_Governorson_LapDanceState;
-        frame->callResult = (s32)next->result;
+        frame->callResult = next->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1178,7 +1178,7 @@ resume:
     default:
 restart_loop:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1209,12 +1209,12 @@ void M02_M02_Governorson_Imports(ScriptState *pSS) {
 
 void M02_M02_Governorson_on_evm02_cometogrotho(ScriptState *pSS, ZMSG msg, void *pData) {
     const MSG_evm02_cometogrotho_Payload *payload = pData;
-    ((M02_M02_Governorson_Variables *)pSS->m_pScriptVariables)->bunnyCaller = (s32)payload->bunnyCaller;
+    ((M02_M02_Governorson_Variables *)pSS->m_pScriptVariables)->bunnyCaller = payload->bunnyCaller;
 }
 
 void M02_M02_Governorson_on_evm02_drinkserved(ScriptState *pSS, ZMSG msg, void *pData) {
     const MSG_evm02_drinkserved_Payload *payload = pData;
-    ((M02_M02_Governorson_Variables *)pSS->m_pScriptVariables)->drinkGlass = (s32)payload->drinkGlass;
+    ((M02_M02_Governorson_Variables *)pSS->m_pScriptVariables)->drinkGlass = payload->drinkGlass;
 }
 
 void M02_M02_Governorson_on_evm11_abortlapdance(ScriptState *pSS, ZMSG msg, void *pData) {
@@ -1327,7 +1327,7 @@ f32 M02_M02_Governorson_DisableUpperBodyHoldAnimations(ScriptState *pSS) {
     s32 resume;
     M02_M02_Governorson_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -1385,7 +1385,7 @@ f32 M02_M02_Governorson_OnStandUp(ScriptState *pSS) {
             vars->lapDanceActive = 0;
             if (!vars->lapDanceFinishPending) {
                 SF.SendScriptCommand(vars->bunny, MsgEndGrottoScene, NULL, pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 2) != 0) {
+                if (__ob_rt_check_timeout(pSS, 2)) {
                     return 0.0f;
                 }
             } else {
@@ -1394,7 +1394,7 @@ f32 M02_M02_Governorson_OnStandUp(ScriptState *pSS) {
         } else {
             inJacuzzi = 0;
             SF.SendCommand(vars->jacuzziController, MSG_evm02_govsoninjacuzzi, &inJacuzzi, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         }
@@ -1477,7 +1477,7 @@ f32 M02_M02_Governorson_PlayOrgyRoomComment(ScriptState *pSS) {
     case 0:
         frame->header.m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             switch (frame->comment) {
             case 1:
                 ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, "/M11/Oneliners/OrgyRoomComments/M11_ORC_01GMC");
@@ -1660,7 +1660,7 @@ resume:
     case 2:
         lapDance->approachResult = ((MoveArguments *)pFrame->m_pNextVariables)->result;
         SF.SendScriptCommand(variables->bunny, MSG_evm11_comeandlapdancewoman, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -1679,7 +1679,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1837,7 +1837,7 @@ f32 M02_M02_Governorson_PlaySeatedAnimation(ScriptState *pSS) {
 after_wait:
             if (vars->sonFlags & FlagSwitchToGrotto) {
                 SF.SendScriptCommand(vars->bunny, MsgEndGrottoScene, NULL, pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 5) != 0) {
+                if (__ob_rt_check_timeout(pSS, 5)) {
                     return 0.0f;
                 }
             case 5:
@@ -1969,7 +1969,7 @@ idle_loop:
     case 21:
     case 22:
         frame->idleCycles = frame->idleCycles + 1;
-        if (__ob_rt_check_timeout(pSS, 23) != 0) {
+        if (__ob_rt_check_timeout(pSS, 23)) {
             return 0.0f;
         }
         goto idle_loop;

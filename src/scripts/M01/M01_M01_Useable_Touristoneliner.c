@@ -247,8 +247,8 @@ f32 M01_M01_Useable_Touristoneliner_PlayOneLiner(ScriptState *pSS) {
         if (alien == NULL) {
             return SC_TERMINATE;
         }
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(alien->m_rThis) != 0) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (ScriptImports.Zhm3Actor__Isspeechplaying(alien->m_rThis)) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -481,7 +481,7 @@ f32 M01_M01_Useable_Touristoneliner_UseObject(ScriptState *pSS) {
     case 5:
     case 7:
         if (!(vars->halfTime <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -508,7 +508,7 @@ f32 M01_M01_Useable_Touristoneliner_UseObject(ScriptState *pSS) {
     case 12:
     case 14:
         if (!(vars->endTime <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 13) != 0) {
+            if (__ob_rt_check_timeout(pSS, 13)) {
                 return 0.0f;
             }
         case 13:
@@ -517,7 +517,7 @@ f32 M01_M01_Useable_Touristoneliner_UseObject(ScriptState *pSS) {
         }
     case 15:
         pSS->m_Flags &= (u16)~SC_DEFER_ASYNC_CALLS;
-        if (__ob_rt_check_timeout(pSS, ExitIndex) != 0) {
+        if (__ob_rt_check_timeout(pSS, ExitIndex)) {
             return 0.0f;
         }
     case ExitIndex: {

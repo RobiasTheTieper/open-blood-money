@@ -97,7 +97,7 @@ f32 M04_Use_Waitforformation_root_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->waitFlags = (u8)(pScriptVariables->waitFlags & 0xFE);
+        pScriptVariables->waitFlags = pScriptVariables->waitFlags & 0xFE;
     }
     return __ob_rt_return(pSS);
 }
@@ -212,12 +212,12 @@ f32 M04_Use_Waitforformation_UseObject(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = 2;
     case 1:
         pSS->m_Flags &= ~SC_DEFER_ASYNC_CALLS;
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
         pSS->m_Flags |= SC_DEFER_ASYNC_CALLS;
-        pScriptVariables->waitFlags = (u8)(pScriptVariables->waitFlags & 0xFE);
+        pScriptVariables->waitFlags = pScriptVariables->waitFlags & 0xFE;
         frame->m_rThis = pSS->m_rThis;
         ScriptImports.Zusepoint__Unlock(vframe->m_rThis);
         return __ob_rt_return(pSS);

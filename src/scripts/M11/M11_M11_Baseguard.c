@@ -838,7 +838,7 @@ resume:
             ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(
                 pSS->m_rThis, "/M11/Oneliners/LobbyGuardHM/M11_LGHM_04ST");
         }
-        ((volatile struct WarnActionArgs *)pFrame->m_pNextVariables)->level = 3U;
+        ((volatile struct WarnActionArgs *)pFrame->m_pNextVariables)->level = 3;
         __ob_rt_call(pSS, pFrame, 14, SC_VIRTUAL_FUNCTION(pSS, VSlot_SetAlertLevel));
         return SC_CONTINUE;
     case 14:
@@ -901,7 +901,7 @@ resume:
     case 23:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -946,7 +946,7 @@ f32 M11_M11_Baseguard_IsHitmanSuitAllowed(ScriptState *pSS) {
                 }
             case 3:
                 frame->index = saved->index + 1;
-                if (__ob_rt_check_timeout(pSS, 4) != 0) {
+                if (__ob_rt_check_timeout(pSS, 4)) {
                     return 0.0f;
                 }
             }

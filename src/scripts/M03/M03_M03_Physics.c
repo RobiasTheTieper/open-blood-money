@@ -71,7 +71,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -87,7 +87,7 @@ void M03_M03_Physics_on_m03_physicvelocity(ScriptState *pSS, ZMSG msg, void *pDa
     f32 rotationZ;
 
     ScriptImports.Math__Vreset(&velocity);
-    rotationZ = (f32)ScriptImports.Engine__Randomrange(5, 15);
+    rotationZ = ScriptImports.Engine__Randomrange(5, 15);
     if (rotationZ < 10.0f) {
         rotationZ = -rotationZ;
     }

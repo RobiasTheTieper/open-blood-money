@@ -813,7 +813,7 @@ f32 M03_M03_Bodyguardclosetosecretary_WalkToPostState_enter(ScriptState *pSS) {
         pScriptVariables->idleState = &M03_M03_Bodyguardclosetosecretary_WalkToPostState;
         if (pScriptVariables->weaponType != 0 && (pScriptVariables->actorFlags & HUMAN_FLAG_WEAPON_DRAWN)) {
             next = (Alllevels_Human_HolsterWeapon_Frame *)pFrame->m_pNextVariables;
-            *(u8 *)&next->frameFlags = (u8)(*(u8 *)&next->frameFlags & 0xFE);
+            *(u8 *)&next->frameFlags = *(u8 *)&next->frameFlags & 0xFE;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_HolsterWeapon_fc);
             return SC_CONTINUE;
         }
@@ -899,7 +899,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToPositionWithFollowUp_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->walkToPositionResult = (s32)((u32)((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result);
+        vframe->walkToPositionResult = (u32)((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
         {
             ((volatile Alllevels_Human_TurnToFaceDirection_Frame *)pFrame->m_pNextVariables)->direction = pScriptVariables->vector2;
             ((volatile Alllevels_Human_TurnToFaceDirection_Frame *)pFrame->m_pNextVariables)->quickTurn = 0;
@@ -908,14 +908,14 @@ resume:
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceDirection_fc);
         return SC_CONTINUE;
     case 3:
-        frame->turnResult = (u8)((vframe->turnResult & 0xFE) | (((Alllevels_Human_TurnToFaceDirection_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->turnResult = (vframe->turnResult & 0xFE) | (((Alllevels_Human_TurnToFaceDirection_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M03_M03_Bodyguardclosetosecretary_WaitToChatState;
         __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1002,7 +1002,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1172,7 +1172,7 @@ clear_look:
         vars->chatLine++;
         if (vars->chatLine >= 4) {
             vars->chatLine = 1;
-            vars->chatId = (s8)(vars->chatId != 1);
+            vars->chatId = vars->chatId != 1;
             vars->lastChatTime = ScriptImports.Engine__Gettime();
         } else {
             REF partner;
@@ -1184,7 +1184,7 @@ clear_look:
             selfRef = ((const volatile ScriptState *)pSS)->m_rThis;
             chatMsg.chatLine = (s8)line;
             SF.SendScriptCommand(partner, MSG_evm03_dialogbodyguards, &chatMsg, selfRef);
-            if (__ob_rt_check_timeout(pSS, 13) != 0) {
+            if (__ob_rt_check_timeout(pSS, 13)) {
                 return 0.0f;
             }
         }
@@ -1196,7 +1196,7 @@ clear_look:
     case 14:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1613,7 +1613,7 @@ resume:
     default:
 wait:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1827,7 +1827,7 @@ resume:
         if (400.0f <= ScriptImports.Scene__Getdistancebetweenobjects(pSS->m_rThis, vars->vipTarget)) {
             goto loop_done;
         }
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -1863,7 +1863,7 @@ resume:
     default:
 loop_done:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

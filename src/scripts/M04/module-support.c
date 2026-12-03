@@ -377,10 +377,10 @@ f32 Alllevels_Human_PlayAnimationIfAllowed(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zhm3Actor__Canplayanimpf(pSS->m_rThis, (s16)vframe->clip, vframe->mode) != 0) {
+        if (ScriptImports.Zhm3Actor__Canplayanimpf(pSS->m_rThis, (s16)vframe->clip, vframe->mode)) {
             next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             *(volatile u16 *)&next->clip = (u16)vframe->clip;
-            *(volatile s32 *)&next->playbackMode = (s32)vframe->mode;
+            *(volatile s32 *)&next->playbackMode = vframe->mode;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
         } else {
@@ -417,8 +417,8 @@ f32 Alllevels_Basefunc_MoveToPositionWaitingForElevator(ScriptState *pSS) {
     case 2:
     case 3:
     case 5:
-        if (ScriptImports.Zhm3Actor__Isenteringorleavingelevator(pSS->m_rThis) != 0) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (ScriptImports.Zhm3Actor__Isenteringorleavingelevator(pSS->m_rThis)) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -429,7 +429,7 @@ f32 Alllevels_Basefunc_MoveToPositionWaitingForElevator(ScriptState *pSS) {
         case 7:
         case 8:
         case 10:
-            if (__ob_rt_check_timeout(pSS, 9) != 0) {
+            if (__ob_rt_check_timeout(pSS, 9)) {
                 return 0.0f;
             }
         case 9:
@@ -442,7 +442,7 @@ f32 Alllevels_Basefunc_MoveToPositionWaitingForElevator(ScriptState *pSS) {
                 return 0.001f;
             }
         case 11:
-            frame->notUsingElevator = (s8)(pScriptVariables->pathStatus == 0);
+            frame->notUsingElevator = pScriptVariables->pathStatus == 0;
             break;
         }
         return 0.0f;
@@ -607,7 +607,7 @@ f32 SendDamagePerception(ScriptState *pSS) {
         }
         packet.snapshot = report;
         SF.SendScriptCommand(actor, MSG_perception, &packet.payload, actor);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     }
@@ -633,7 +633,7 @@ f32 Alllevels_Perceptionconverter_SetMinInterestLevel(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->speechContext = (s32)vframe->alertLevel;
+        pScriptVariables->speechContext = vframe->alertLevel;
     }
     return __ob_rt_return(pSS);
 }
@@ -696,7 +696,7 @@ f32 SendPerception(ScriptState *pSS) {
         }
         packet.snapshot = report;
         SF.SendScriptCommand(actor, MSG_perception, &packet.payload, actor);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     }
@@ -1181,7 +1181,7 @@ float __ob_rt_alien_call(ScriptState *pSS, REF rAlien, LocalVarEntry *pFrame, un
     alien->m_pFunctionsVirtualTable = target->m_pCreator->m_pStateController->m_pFunctionsVirtualTable;
     alien->m_Flags |= SC_WAITING_ON_ALIEN_CALL;
     pFrame->m_pNextVariables = NULL;
-    if (SF.CheckTimeout() != 0) {
+    if (SF.CheckTimeout()) {
         return 0.0f;
     }
     return SC_CONTINUE;

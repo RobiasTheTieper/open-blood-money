@@ -1144,14 +1144,14 @@ f32 M11_M11_Bartenderassassin_StartDuelSpotlights(ScriptState *pSS) {
             SpotlightMessage message = { 1, 0 };
             SF.SendScriptCommand(variables->spotlightController, MSG_evm11_dual_controlspotlight, &message, pSS->m_rThis);
         }
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     }
     case 2: {
         SpotlightMessage message = { 3, 1 };
         SF.SendScriptCommand(variables->spotlightController, MSG_evm11_dual_controlspotlight, &message, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     }
@@ -1179,7 +1179,7 @@ f32 M11_M11_Bartenderassassin_DuelState_F194(ScriptState *pSS) {
         variables->doorSignalled = 0;
         message = *(const volatile SpotlightMessage *)&kCue;
         SF.SendScriptCommand(variables->spotlightController, MSG_evm11_dual_controlspotlight, &message, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1206,7 +1206,7 @@ f32 M11_M11_Bartenderassassin_SwitchDuelSpotlightToFinalCue(ScriptState *pSS) {
         variables->doorSignalled = 0;
         message = *(const volatile SpotlightMessage *)&kCue;
         SF.SendScriptCommand(variables->spotlightController, MSG_evm11_dual_controlspotlight, &message, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1700,7 +1700,7 @@ f32 M11_M11_Bartenderassassin_ChooseDuelSpot(ScriptState *pSS) {
             }
         case 3:
             live->spot++;
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -1751,7 +1751,7 @@ f32 M11_M11_Bartenderassassin_PullWeaponAndCueSpotlight(ScriptState *pSS) {
     case 4:
         message = *(const volatile SpotlightMessage *)&kCue;
         SF.SendScriptCommand(variables->spotlightController, MSG_evm11_dual_controlspotlight, &message, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -1781,9 +1781,9 @@ f32 M11_M11_Bartenderassassin_DuelState_F195(ScriptState *pSS) {
         first2 = vframe->first;
         frame->last2 = (s32)((f32)first2 + (ScriptImports.Engine__Random() * (f32)((vframe->last - vframe->first) + 1)));
         if (vframe->last2 > vframe->last) {
-            frame->last2 = (s32)vframe->last;
+            frame->last2 = vframe->last;
         }
-        frame->pickedPoint = (s32)vframe->last2;
+        frame->pickedPoint = vframe->last2;
     }
     return __ob_rt_return(pSS);
 }
@@ -1899,7 +1899,7 @@ resume:
     default:
 nextPhase:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2071,7 +2071,7 @@ f32 M11_M11_Bartenderassassin_DuelState_F196(ScriptState *pSS) {
             if (state->flags.b1 || frame->distance <= vars->closeDistance) {
                 break;
             }
-            if (__ob_rt_check_timeout(pSS, 10) != 0) {
+            if (__ob_rt_check_timeout(pSS, 10)) {
                 return 0.0f;
             }
         case 10: {
@@ -2209,7 +2209,7 @@ f32 M11_M11_Bartenderassassin_DuelBeginDialogState_enter(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     frame = (M11_M11_Bartenderassassin_DuelBeginDialogState_enter_Frame *)pFrame;
     vframe = (const volatile M11_M11_Bartenderassassin_DuelBeginDialogState_enter_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -2244,12 +2244,12 @@ f32 M11_M11_Bartenderassassin_DuelBeginDialogState_enter(ScriptState *pSS) {
         }
     case 3:
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_evm11_startduelmusic, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
         next = (M11_M11_Bartenderassassin_NotifyGuardsNextToDuelRoom_Frame *)pFrame->m_pNextVariables;
-        next->frameFlags = (u8)(next->frameFlags & 0xFE);
+        next->frameFlags = next->frameFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 5, &M11_M11_Bartenderassassin_NotifyGuardsNextToDuelRoom_fc);
         return SC_CONTINUE;
         return 0.0f;
@@ -2328,8 +2328,8 @@ resume:
     case 2:
     case 3:
     case 5:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -2339,7 +2339,7 @@ resume:
     case 6: {
         REF self = pSS->m_rThis;
         SF.SendCommand(variables->cutSequence, MSG_cutsequence_startscene, &self, self);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     }
@@ -2363,7 +2363,7 @@ resume:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2383,7 +2383,7 @@ f32 M11_M11_Bartenderassassin_root_enter(ScriptState *pSS) {
     u32 resume;
     M11_M11_Bartenderassassin_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -2418,7 +2418,7 @@ f32 M11_M11_Bartenderassassin_root_enter(ScriptState *pSS) {
         }
     case 3:
         SF.SendCommand(pScriptVariables->duelDoor, MSG_msg_lockdoor, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -2468,7 +2468,7 @@ f32 M11_M11_Bartenderassassin_BartenderRoutineState_enter(ScriptState *pSS) {
     case 1:
         pScriptVariables->idleState = (const STATECONTROLLER *)pSS->m_pStateController;
         SF.SendCommand(pScriptVariables->secondCheckArea, MSG_activate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -2510,7 +2510,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2608,7 +2608,7 @@ f32 M11_M11_Bartenderassassin_DeactivateCheckAreaState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->secondCheckArea, MSG_deactivate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -2789,7 +2789,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2862,13 +2862,13 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->serveGuestWaypoint;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->callResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->callResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         vframe->index = 0;
     case 3:
     case 6:
@@ -2884,15 +2884,15 @@ loop_check:
         return SC_CONTINUE;
     case 4:
     case 5:
-        vframe->index = (s32)(vframe->index + 1);
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        vframe->index = vframe->index + 1;
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
         goto loop_check;
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3082,13 +3082,13 @@ f32 M11_M11_Bartenderassassin_NotifyGuardsNextToDuelRoom(ScriptState *pSS) {
     frame = (M11_M11_Bartenderassassin_NotifyGuardsNextToDuelRoom_Frame *)pFrame;
     vframe = (volatile M11_M11_Bartenderassassin_NotifyGuardsNextToDuelRoom_Frame *)pFrame;
     pScriptVariables = pSS->m_pScriptVariables;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         vframe->duelRoomGuards = pScriptVariables->duelRoomGuards;
-        vframe->nr = 0U;
+        vframe->nr = 0;
         for (;;) {
         case 2:
         case 5:
@@ -3100,14 +3100,14 @@ f32 M11_M11_Bartenderassassin_NotifyGuardsNextToDuelRoom(ScriptState *pSS) {
             messageData = *(volatile u8 *)&frame->frameFlags & 1;
             SF.SendCommand(vframe->ref, MSG_evm11_guardsnexttodualroom, &messageData, pSS->m_rThis);
             result = 0.0f;
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         case 3:
         case 4:
-            vframe->nr = (u8)(vframe->nr + 1);
+            vframe->nr = vframe->nr + 1;
             result = 0.0f;
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -3150,7 +3150,7 @@ f32 M11_M11_Bartenderassassin_ChallengeHitmanState_enter(ScriptState *pSS) {
         }
     case 2:
         SF.SendCommand(pScriptVariables->secondCheckArea, MSG_deactivate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -3209,7 +3209,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         SF.SendScriptCommand(variables->lapDancer, MSG_evm11_startlabdancenowifyoucan, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -3218,8 +3218,8 @@ resume:
     case 4:
     case 5:
     case 7:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -3233,7 +3233,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3287,7 +3287,7 @@ check_target_distance:
         if (ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, vframe->target) <= 1000.0f) {
             break;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -3295,7 +3295,7 @@ check_target_distance:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->target = (u32)vframe->target;
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user & 0xFE);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 5:
@@ -3305,7 +3305,7 @@ check_target_distance:
             {
                 volatile Alllevels_Human_TurnToFaceObject_Frame *vargs = (volatile Alllevels_Human_TurnToFaceObject_Frame *)next2;
                 vargs->target = (u32)Alllevels_Perceptionconverter_savedHitman;
-                vargs->quickTurnByte = (u8)(vargs->quickTurnByte & 0xFE);
+                vargs->quickTurnByte = vargs->quickTurnByte & 0xFE;
             }
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
             __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_TurnToFaceObject_fc);
@@ -3336,7 +3336,7 @@ f32 M11_M11_Bartenderassassin_WalkToDuelRoomState_enter(ScriptState *pSS) {
     case 1:
         pScriptVariables->idleState = (const STATECONTROLLER *)pSS->m_pStateController;
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_evm11_dualwalktoroom, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -3485,7 +3485,7 @@ resume:
         }
     case 4:
         SF.SendCommand(vars->doorRef, MSG_msg_unlockdoor, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5: {
@@ -3511,7 +3511,7 @@ resume:
     case 9:
     case 11:
 wait_loop:
-        if (__ob_rt_check_timeout(pSS, 10) != 0) {
+        if (__ob_rt_check_timeout(pSS, 10)) {
             return 0.0f;
         }
     case 10:
@@ -3521,7 +3521,7 @@ wait_loop:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

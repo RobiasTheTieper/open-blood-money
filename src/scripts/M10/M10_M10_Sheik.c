@@ -940,19 +940,19 @@ f32 M10_M10_Sheik_PlayInterpolatedAnimationFromAnchor(ScriptState *pSS) {
         ScriptImports.Math__Vneg(direction);
         next = (Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->clip = (u16)vframe->clip;
-        *(volatile s32 *)&next->pos.x = (s32)vframe->positionX;
-        *(volatile s32 *)&next->pos.y = (s32)vframe->positionY;
-        *(volatile s32 *)&next->pos.z = (s32)vframe->positionZ;
-        *(volatile s32 *)&next->dir.x = (s32)vframe->directionX;
-        *(volatile s32 *)&next->dir.y = (s32)vframe->directionY;
-        *(volatile s32 *)&next->dir.z = (s32)vframe->directionZ;
-        ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->blendOut = (f32)vframe->landing;
+        *(volatile s32 *)&next->pos.x = vframe->positionX;
+        *(volatile s32 *)&next->pos.y = vframe->positionY;
+        *(volatile s32 *)&next->pos.z = vframe->positionZ;
+        *(volatile s32 *)&next->dir.x = vframe->directionX;
+        *(volatile s32 *)&next->dir.y = vframe->directionY;
+        *(volatile s32 *)&next->dir.z = vframe->directionZ;
+        ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->blendOut = vframe->landing;
         *(volatile s32 *)&next->start = 0;
         {
             volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next;
             vargs->blendIn = -1.0f;
             vargs->blendInFrames = 1.0f;
-            vargs->flags = (s32)vframe->playbackMode;
+            vargs->flags = vframe->playbackMode;
         }
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_fc);
@@ -992,8 +992,8 @@ f32 M10_M10_Sheik_root_enter(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Civilian_root_enter_fc);
         return SC_CONTINUE;
     case 2:
-        pScriptVariables->levelControl = 0U;
-        pScriptVariables->levelControl2 = 0U;
+        pScriptVariables->levelControl = 0;
+        pScriptVariables->levelControl2 = 0;
         pScriptVariables->flag290_1 = 1;
         pScriptVariables->clapAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Clap");
         pScriptVariables->pullPhoneAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Phone_Take_Out");
@@ -1097,7 +1097,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1188,7 +1188,7 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->firstWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user & 0xFE);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -1200,7 +1200,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1243,7 +1243,7 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->meetingWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user & 0xFE);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -1259,7 +1259,7 @@ resume:
         }
     case 4:
         SF.SendCommand(pScriptVariables->secondBodyguard, MSG_m10_stopfollow, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -1268,7 +1268,7 @@ resume:
         return 0.0f;
     case 6:
         SF.SendCommand(pScriptVariables->afrikaaner, MSG_evm10_sheikarrived, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -1278,7 +1278,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1335,7 +1335,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1454,7 +1454,7 @@ resume:
     default:
         pFrame->m_lFunctionIndex = 1;
         result = 0.0f;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return result;
@@ -1482,9 +1482,9 @@ f32 M10_M10_Sheik_RandomIntInRange(ScriptState *pSS) {
         minSec2 = vframe->minSec;
         frame->randomValue = (s32)((f32)minSec2 + (ScriptImports.Engine__Random() * (f32)((vframe->maxSec - vframe->minSec) + 1)));
         if (vframe->randomValue > vframe->maxSec) {
-            frame->randomValue = (s32)vframe->maxSec;
+            frame->randomValue = vframe->maxSec;
         }
-        frame->result = (s32)vframe->randomValue;
+        frame->result = vframe->randomValue;
     }
     return __ob_rt_return(pSS);
 }
@@ -1543,7 +1543,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->afrikaaner, MSG_evm10_dna_ok, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1553,7 +1553,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1641,7 +1641,7 @@ resume:
             (((const volatile MeetingFrame *)pFrame->m_pNextVariables)->resultFlags & DialogueSucceeded);
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1664,13 +1664,13 @@ f32 M10_M10_Sheik_GoToSeatsState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->afrikaaner, MSG_evm10_gotoseat, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
         case 2:
             SF.SendCommand(pScriptVariables->thirdBodyguard, MSG_m10_kemalout, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) == 0) {
+            if (!__ob_rt_check_timeout(pSS, 3)) {
             case 3:
                 SF.SendCommand(((uptr)pScriptVariables->bodyguard), MSG_evm10_fetchdiamonds, NULL, pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 4) == 0) {
+                if (!__ob_rt_check_timeout(pSS, 4)) {
                     break;
                 }
             }
@@ -1713,7 +1713,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1784,7 +1784,7 @@ resume:
             (((const volatile MeetingFrame *)pFrame->m_pNextVariables)->resultFlags & DialogueSucceeded);
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1859,7 +1859,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->afrikaaner, MSG_evm10_gotoseat, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1868,7 +1868,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1934,8 +1934,8 @@ resume:
     case 3:
     case 4:
     case 6:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -1951,7 +1951,7 @@ resume:
         }
     case 8:
         SF.SendCommand(pScriptVariables->thirdBodyguard, MSG_m10_kemalout, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
     case 9:
@@ -1962,7 +1962,7 @@ resume:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2016,7 +2016,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2110,7 +2110,7 @@ resume:
     case 6:
     case 9:
         if (!(vframe->endTime <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
         case 7: {
@@ -2147,7 +2147,7 @@ done12:
 done13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2250,7 +2250,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2319,8 +2319,8 @@ resume:
     case 4:
     case 5:
     case 7:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -2330,7 +2330,7 @@ resume:
         case 8:
             pScriptVariables->africanDialogStarted = 0;
             SF.SendCommand(((uptr)pScriptVariables->bodyguard), MSG_evm10_fetchdiamonds, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 9) != 0) {
+            if (__ob_rt_check_timeout(pSS, 9)) {
                 return 0.0f;
             }
         case 9:
@@ -2345,7 +2345,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2384,17 +2384,17 @@ resume:
         return SC_CONTINUE;
     case 3:
         pFrame->m_lFunctionIndex = 4;
-        vframe->callResult = (s32)((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->callResult = ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
         return 8.0f;
     case 4:
         ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->line = "/M10/Dialogue/SheikAfrikanerMeetingInProgress/M10_SAMIP_05Sheik";
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_PlaySpeechLine_fc);
         return SC_CONTINUE;
     case 5:
-        vframe->secondCallResult = (s32)((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->secondCallResult = ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2467,7 +2467,7 @@ f32 M10_M10_Sheik_CourierOnHisWayState_destroy(ScriptState *pSS) {
         return SC_CONTINUE;
     case 3:
         SF.SendScriptCommand(pScriptVariables->target3, MSG_m10_bellydancerstopdancing, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 4)) {
             break;
         }
         return 0.0f;
@@ -2505,11 +2505,11 @@ resume:
         if (ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, pScriptVariables->target3) <= 400.0f) {
             next = (Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)pFrame->m_pNextVariables;
             *(volatile u16 *)&next->clip = pScriptVariables->clapAnim;
-            *(volatile u8 *)&next->frameFlags = (u8)(*(volatile u8 *)&next->frameFlags & 0xFE);
+            *(volatile u8 *)&next->frameFlags = *(volatile u8 *)&next->frameFlags & 0xFE;
             __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
             return SC_CONTINUE;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -2518,7 +2518,7 @@ resume:
     case 6:
         next = (Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next->clip = pScriptVariables->clapAnim;
-        *(volatile u8 *)&next->frameFlags = (u8)(*(volatile u8 *)&next->frameFlags & 0xFE);
+        *(volatile u8 *)&next->frameFlags = *(volatile u8 *)&next->frameFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
         return SC_CONTINUE;
     case 7:
@@ -2527,7 +2527,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2587,7 +2587,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2697,7 +2697,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2720,7 +2720,7 @@ f32 M10_M10_Sheik_HandleDeath(ScriptState *pSS) {
     case 1:
         self = pSS->m_rThis;
         SF.SendCommand(self, MSG_deactivate, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -2916,7 +2916,7 @@ resume:
             args->clip = variables->pullPhoneAnim;
             args->mode = ANIMCON_StopMatching;
             args->from = 0.0f;
-            args->to = (f32)vframe->keyframe;
+            args->to = vframe->keyframe;
             args->speed = 1.0f;
             __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
             return SC_CONTINUE;
@@ -2935,7 +2935,7 @@ resume:
             volatile AnimSegArgs *args = (volatile AnimSegArgs *)pFrame->m_pNextVariables;
             args->clip = variables->pullPhoneAnim;
             args->mode = ANIMCON_StopMatching;
-            args->from = (f32)vframe->keyframe;
+            args->from = vframe->keyframe;
             args->to = -1.0f;
             args->speed = 1.0f;
             __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -2978,7 +2978,7 @@ resume:
             args->clip = variables->putPhoneAnim;
             args->mode = ANIMCON_StopMatching;
             args->from = 0.0f;
-            args->to = (f32)vframe->keyframe;
+            args->to = vframe->keyframe;
             args->speed = 1.0f;
             __ob_rt_call(pSS, pFrame, 12, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
             return SC_CONTINUE;
@@ -2997,7 +2997,7 @@ resume:
         vframeBits->unequipRes = ((const EquipItemArgs *)args)->status.result;
         args->clip = variables->putPhoneAnim;
         args->mode = ANIMCON_StopMatching;
-        args->from = (f32)vframe->keyframe;
+        args->from = vframe->keyframe;
         args->to = -1.0f;
         args->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 14, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -3013,7 +3013,7 @@ resume:
     case 16:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3160,7 +3160,7 @@ f32 M10_M10_Sheik_WalkToSeatAndSitDown(ScriptState *pSS) {
             next2 = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
             *(volatile SC_ARGUMENT_SLOT *)&next2->target = SC_ARGUMENT_WORD(pScriptVariables->seat);
             *(volatile SC_POINTER_SLOT(s32) *)&next2->followUp = 0;
-            *(volatile u8 *)&next2->user = (u8)(*(volatile u8 *)&next2->user & 0xFE);
+            *(volatile u8 *)&next2->user = *(volatile u8 *)&next2->user & 0xFE;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
             return SC_CONTINUE;
         }
@@ -3171,15 +3171,15 @@ f32 M10_M10_Sheik_WalkToSeatAndSitDown(ScriptState *pSS) {
         pScriptVariables->isSeated = 1;
         next3 = pFrame->m_pNextVariables;
         *(volatile sptr *)&((Alllevels_Human_TurnToFaceObject_Frame *)next3)->target = (sptr)pScriptVariables->seatAnchor;
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next3)->quickTurnByte = (u8)(((volatile Alllevels_Human_TurnToFaceObject_Frame *)next3)->quickTurnByte & 0xFE);
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next3)->quickTurnByte = ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next3)->quickTurnByte & 0xFE;
         *(volatile f32 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 3:
         next = pFrame->m_pNextVariables;
-        frame->callResult = (u8)((vframe->callResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)next)->frameFlags & 1));
+        frame->callResult = (vframe->callResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)next)->frameFlags & 1);
         *(volatile u16 *)&((M10_M10_Sheik_PlayInterpolatedAnimationFromAnchor_Frame *)next)->clip = (u16)Alllevels_Human_savedAnim_Sit_SitDownFront;
-        *(volatile s32 *)&((M10_M10_Sheik_PlayInterpolatedAnimationFromAnchor_Frame *)next)->anchor = (s32)pScriptVariables->seatAnchor;
+        *(volatile s32 *)&((M10_M10_Sheik_PlayInterpolatedAnimationFromAnchor_Frame *)next)->anchor = pScriptVariables->seatAnchor;
         *(volatile f32 *)&((M10_M10_Sheik_PlayInterpolatedAnimationFromAnchor_Frame *)next)->landing = -1.0f;
         *(volatile s32 *)&((M10_M10_Sheik_PlayInterpolatedAnimationFromAnchor_Frame *)next)->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 4, &M10_M10_Sheik_PlayInterpolatedAnimationFromAnchor_fc);
@@ -3208,7 +3208,7 @@ f32 M10_M10_Sheik_RideInCarState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->rideFlags = (u8)(pStateVariables->rideFlags & 0xFE);
+        pStateVariables->rideFlags = pStateVariables->rideFlags & 0xFE;
     }
     return __ob_rt_return(pSS);
 }
@@ -3232,8 +3232,8 @@ void M10_M10_Sheik_RideInCarState_on_evm10_showeventcam(ScriptState *pSS, ZMSG m
     } else {
         {
             volatile Alllevels_Basefunc_StartEventCameraWithPosition_Frame *vargs = (volatile Alllevels_Basefunc_StartEventCameraWithPosition_Frame *)callFrame;
-            vargs->subject = (s32)((M10_M10_Levelcontrol_Variables *)alien->m_pScriptVariables)->thirdCar;
-            vargs->lookAt = (s32)pScriptVariables->lookAt;
+            vargs->subject = ((M10_M10_Levelcontrol_Variables *)alien->m_pScriptVariables)->thirdCar;
+            vargs->lookAt = pScriptVariables->lookAt;
             vargs->priority = 0x2A;
             vargs->duration = 15.0f;
             vargs->position = eEventCameraPosition_Bottom;
@@ -3334,7 +3334,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3374,7 +3374,7 @@ resume:
         self = pSS->m_rThis;
         pScriptVariables->pathNotifyDist = -30.0f;
         SF.SendCommand(self, MSG_activate, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -3385,7 +3385,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3465,7 +3465,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3599,7 +3599,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

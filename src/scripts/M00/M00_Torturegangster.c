@@ -700,7 +700,7 @@ f32 M00_Torturegangster_OnKnockedUnconscious(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m00_psychobobunconscious, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -776,7 +776,7 @@ f32 M00_Torturegangster_TortureLawyerState_destroy(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->gasEmitter, MSG_deactivate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -906,7 +906,7 @@ resume:
             seg->clip = vars->pourClip;
             seg->mode = ANIMCON_StopMatching;
             seg->startFrame = 1.0f;
-            seg->endFrame = (f32)frame->pourStartFrame;
+            seg->endFrame = frame->pourStartFrame;
             seg->speed = 1.0f;
             __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
             return SC_CONTINUE;
@@ -918,40 +918,40 @@ resume:
             MSG_m00_sendacticaterecursive,
             &emitter,
             pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     }
     case 7:
         SF.SendCommand(vars->gasEmitter, MSG_activate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     case 8:
         SF.SendScriptCommand(vars->lawyerActor, MSG_evm00_gasolinepouredonlawyer, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
     case 9: {
         volatile PlaySegmentArguments *seg = (volatile PlaySegmentArguments *)pFrame->m_pNextVariables;
         seg->clip = vars->pourClip;
         seg->mode = ANIMCON_StopMatching;
-        seg->startFrame = (f32)(frame->pourStartFrame + 1);
-        seg->endFrame = (f32)frame->pourEndFrame;
+        seg->startFrame = frame->pourStartFrame + 1;
+        seg->endFrame = frame->pourEndFrame;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     }
     case 10:
         SF.SendCommand(vars->gasEmitter, MSG_deactivate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 11) != 0) {
+        if (__ob_rt_check_timeout(pSS, 11)) {
             return 0.0f;
         }
     case 11: {
         volatile PlaySegmentArguments *seg = (volatile PlaySegmentArguments *)pFrame->m_pNextVariables;
         seg->clip = vars->pourClip;
         seg->mode = ANIMCON_StopMatching;
-        seg->startFrame = (f32)(frame->pourEndFrame + 1);
+        seg->startFrame = frame->pourEndFrame + 1;
         seg->endFrame = -1.0f;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 12, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -969,26 +969,26 @@ resume:
         seg->clip = vars->pickUpLeft75;
         seg->mode = ANIMCON_StopMatching;
         seg->startFrame = 0.0f;
-        seg->endFrame = (f32)frame->lighterFrame;
+        seg->endFrame = frame->lighterFrame;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 13, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     }
     case 13:
         SF.SendScriptCommand(vars->lawyerActor, MSG_evm00_burnlawyer, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 14) != 0) {
+        if (__ob_rt_check_timeout(pSS, 14)) {
             return 0.0f;
         }
     case 14:
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_evm00_burnlawyer, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 15) != 0) {
+        if (__ob_rt_check_timeout(pSS, 15)) {
             return 0.0f;
         }
     case 15: {
         volatile PlaySegmentArguments *seg = (volatile PlaySegmentArguments *)pFrame->m_pNextVariables;
         seg->clip = vars->pickUpLeft75;
         seg->mode = ANIMCON_StopMatching;
-        seg->startFrame = (f32)frame->lighterFrame;
+        seg->startFrame = frame->lighterFrame;
         seg->endFrame = -1.0f;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 16, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -998,7 +998,7 @@ resume:
         volatile SetAnimArguments *animArgs = (volatile SetAnimArguments *)pFrame->m_pNextVariables;
         vars->idleState = &M00_Torturegangster_WalkToWaypointState;
         animArgs->clip = (anim)(*(const u16 *)&Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed);
-        animArgs->mode = 5U;
+        animArgs->mode = 5;
         __ob_rt_call(pSS, pFrame, 17, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
     }
@@ -1012,7 +1012,7 @@ resume:
     case 19:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1104,7 +1104,7 @@ resume:
     case 5:
     case 6:
     case 8:
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -1113,7 +1113,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1217,7 +1217,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
         args->waypoint = (uptr)(const STATECONTROLLER *)pScriptVariables->followUpState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->faceWaypoint = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
@@ -1225,13 +1225,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M00_Torturegangster_WalkToWaypointState;
-        frame->walkToWaypointAndUseObjectResult = (s32)((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next)->result;
+        frame->walkToWaypointAndUseObjectResult = ((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1305,7 +1305,7 @@ f32 M00_Torturegangster_HandleDeath(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendScriptCommand(pScriptVariables->lawyerActor, MSG_psychobobdies, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1431,7 +1431,7 @@ f32 M00_Torturegangster_AdjustFinalPerceptionLevel(ScriptState *pSS) {
             frame->result = 4;
             break;
         }
-        frame->result = (s32)vframe->level;
+        frame->result = vframe->level;
     }
     return __ob_rt_return(pSS);
 }
@@ -1681,7 +1681,7 @@ resume:
         volatile SetAnimArguments *animArgs = (volatile SetAnimArguments *)pFrame->m_pNextVariables;
         frame->moveTargetResult = ((const MoveArguments *)animArgs)->moveResult;
         animArgs->clip = (anim)(*(const u16 *)&Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed);
-        animArgs->mode = 5U;
+        animArgs->mode = 5;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
     }
@@ -1692,7 +1692,7 @@ resume:
     case 7:
     case 8:
     case 10:
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
     case 9:
@@ -1701,7 +1701,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

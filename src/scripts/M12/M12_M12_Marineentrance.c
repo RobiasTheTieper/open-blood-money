@@ -637,7 +637,7 @@ f32 M12_M12_Marineentrance_IsSuitNotAllowed(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         pSS->m_Flags |= SC_KEEP_RUNNING;
-        vframe->index = 0U;
+        vframe->index = 0;
 loop_top:
         if ((s8)vframe->index < ScriptImports.Zlist__Getcount(vars->allowedSuitsList2)) {
             if (ScriptImports.Silevelcontrol__Getcurrenthitmansuit() ==
@@ -646,7 +646,7 @@ loop_top:
                 pSS->m_Flags &= ~SC_KEEP_RUNNING;
                 break;
             }
-            vframe->index = (u8)(vframe->index + 1);
+            vframe->index = vframe->index + 1;
             goto loop_top;
         }
         frame->notAllowed = 1;
@@ -746,7 +746,7 @@ void M12_M12_Marineentrance_on_m12_informthetourists(ScriptState *pSS, ZMSG msg,
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    if (ScriptImports.Fightcontroller__Iscombathappening() == 0) {
+    if (!ScriptImports.Fightcontroller__Iscombathappening()) {
         pScriptVariables->pendingResponse = 0;
         ((ScriptStateChangeArguments *)stateFrame)->target = &M12_M12_Marineentrance_InformTouristsState;
         __ob_rt_call_state(pSS, stateFrame, 6, &__ob_rt_change_state);
@@ -900,7 +900,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M12_M12_Marineentrance_InformTouristsState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        ((M12_M12_Marineentrance_AdviseTouristWithSpeech_Frame *)pFrame->m_pNextVariables)->tourist = (s32)pScriptVariables->pendingResponse;
+        ((M12_M12_Marineentrance_AdviseTouristWithSpeech_Frame *)pFrame->m_pNextVariables)->tourist = pScriptVariables->pendingResponse;
         __ob_rt_call(pSS, pFrame, 2, &M12_M12_Marineentrance_AdviseTouristWithSpeech_fc);
         return SC_CONTINUE;
     case 2:
@@ -910,7 +910,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

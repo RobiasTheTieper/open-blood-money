@@ -426,7 +426,7 @@ f32 M11_M11_Pyrocontroller_PlayFireworkSound(ScriptState *pSS) {
     s32 resume;
     pFrame = __ob_rt_frame(pSS);
     vframe = (const volatile M11_M11_Pyrocontroller_PlayFireworkSound_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
@@ -434,7 +434,7 @@ f32 M11_M11_Pyrocontroller_PlayFireworkSound(ScriptState *pSS) {
         messageData = vframe->messageRef;
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m11_sendacticaterecursive, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -476,7 +476,7 @@ f32 M11_M11_Pyrocontroller_LaunchFirstFireworks(ScriptState *pSS) {
         if (!(pScriptVariables->pyroFlags & 1)) {
             break;
         }
-        vframe->index = 0U;
+        vframe->index = 0;
     case 2:
     case 6:
 check_first_firework_index:
@@ -492,14 +492,14 @@ check_first_firework_index:
         vframe->ref2 = ScriptImports.Zlist__Getref(pScriptVariables->firstEmitters, (s32)(emitterIndex + (emitterIndex >> 0x1F)) >> 1);
         next = (M11_M11_Pyrocontroller_PlayFireworkSound_Frame *)pFrame->m_pNextVariables;
         next->messageRef = vframe->ref;
-        next->sound = (s32)pScriptVariables->firstSound;
+        next->sound = pScriptVariables->firstSound;
         next->geomRef = vframe->ref2;
         __ob_rt_call(pSS, pFrame, 4, &M11_M11_Pyrocontroller_PlayFireworkSound_fc);
         return SC_CONTINUE;
     case 4:
     case 5:
-        vframe->index = (u8)(vframe->index + 2);
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        vframe->index = vframe->index + 2;
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
         goto check_first_firework_index;
@@ -542,7 +542,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -584,7 +584,7 @@ f32 M11_M11_Pyrocontroller_LaunchFirstFireworks2(ScriptState *pSS) {
         if (!(pScriptVariables->pyroFlags & 1)) {
             break;
         }
-        vframe->index = 0U;
+        vframe->index = 0;
     case 2:
     case 7:
 check_first_firework_index:
@@ -600,7 +600,7 @@ check_first_firework_index:
         vframe->ref2 = ScriptImports.Zlist__Getref(pScriptVariables->firstEmitters, (s32)((s8)index2 + ((u32)(s8)index2 >> 0x1F)) >> 1);
         next = (M11_M11_Pyrocontroller_PlayFireworkSound_Frame *)pFrame->m_pNextVariables;
         next->messageRef = vframe->ref;
-        next->sound = (s32)pScriptVariables->firstSound;
+        next->sound = pScriptVariables->firstSound;
         next->geomRef = vframe->ref2;
         __ob_rt_call(pSS, pFrame, 4, &M11_M11_Pyrocontroller_PlayFireworkSound_fc);
         return SC_CONTINUE;
@@ -609,8 +609,8 @@ check_first_firework_index:
         return 0.1f;
     case 5:
     case 6:
-        vframe->index = (u8)(vframe->index + 2);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        vframe->index = vframe->index + 2;
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
         goto check_first_firework_index;
@@ -652,7 +652,7 @@ f32 M11_M11_Pyrocontroller_LaunchFirstFireworksWithSecondSound(ScriptState *pSS)
         if (!(pScriptVariables->pyroFlags & 1)) {
             break;
         }
-        vframe->index = 0U;
+        vframe->index = 0;
     case 2:
     case 7:
 check_first_firework_index:
@@ -668,7 +668,7 @@ check_first_firework_index:
         vframe->ref2 = ScriptImports.Zlist__Getref(pScriptVariables->firstEmitters, (s32)(emitterIndex + (emitterIndex >> 0x1F)) >> 1);
         next = (M11_M11_Pyrocontroller_PlayFireworkSound_Frame *)pFrame->m_pNextVariables;
         next->messageRef = vframe->ref;
-        next->sound = (s32)pScriptVariables->secondSound;
+        next->sound = pScriptVariables->secondSound;
         next->geomRef = vframe->ref2;
         __ob_rt_call(pSS, pFrame, 4, &M11_M11_Pyrocontroller_PlayFireworkSound_fc);
         return SC_CONTINUE;
@@ -677,8 +677,8 @@ check_first_firework_index:
         return 0.1f;
     case 5:
     case 6:
-        vframe->index = (u8)(vframe->index + 2);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        vframe->index = vframe->index + 2;
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
         goto check_first_firework_index;
@@ -728,7 +728,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -771,7 +771,7 @@ f32 M11_M11_Pyrocontroller_LaunchBothFireworkSets(ScriptState *pSS) {
         if (!(pScriptVariables->pyroFlags & 1)) {
             break;
         }
-        vframe->index = 0U;
+        vframe->index = 0;
     case 2:
     case 6:
 check_second_firework_index:
@@ -780,7 +780,7 @@ check_second_firework_index:
             return SC_CONTINUE;
         }
     case 7:
-        vframe->index = 0U;
+        vframe->index = 0;
     case 8:
     case 12:
 check_first_firework_index:
@@ -805,8 +805,8 @@ check_first_firework_index:
         return SC_CONTINUE;
     case 4:
     case 5:
-        vframe->index = (u8)(vframe->index + 2);
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        vframe->index = vframe->index + 2;
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
         goto check_second_firework_index;
@@ -826,8 +826,8 @@ check_first_firework_index:
         return SC_CONTINUE;
     case 10:
     case 11:
-        vframe->index = (u8)(vframe->index + 2);
-        if (__ob_rt_check_timeout(pSS, 0xC) != 0) {
+        vframe->index = vframe->index + 2;
+        if (__ob_rt_check_timeout(pSS, 0xC)) {
             return 0.0f;
         }
         goto check_first_firework_index;
@@ -870,7 +870,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -916,7 +916,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1068,7 +1068,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (M11_M11_Pyrocontroller_LaunchAlternatingSides_Frame *)pFrame->m_pNextVariables;
-        next->frameFlags = (u8)(next->frameFlags & 0xFE);
+        next->frameFlags = next->frameFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &M11_M11_Pyrocontroller_LaunchAlternatingSides_fc);
         return SC_CONTINUE;
     case 2:
@@ -1078,7 +1078,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1143,7 +1143,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1190,7 +1190,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1232,7 +1232,7 @@ f32 M11_M11_Pyrocontroller_LaunchSecondFireworks(ScriptState *pSS) {
         if (!(pScriptVariables->pyroFlags & 1)) {
             break;
         }
-        vframe->index = 0U;
+        vframe->index = 0;
     case 2:
     case 6:
 check_second_firework_index:
@@ -1248,14 +1248,14 @@ check_second_firework_index:
         vframe->ref2 = ScriptImports.Zlist__Getref(pScriptVariables->secondEmitters, (s32)(emitterIndex + (emitterIndex >> 0x1F)) >> 1);
         next = (M11_M11_Pyrocontroller_PlayFireworkSound_Frame *)pFrame->m_pNextVariables;
         next->messageRef = vframe->ref;
-        next->sound = (s32)pScriptVariables->secondSound;
+        next->sound = pScriptVariables->secondSound;
         next->geomRef = vframe->ref2;
         __ob_rt_call(pSS, pFrame, 4, &M11_M11_Pyrocontroller_PlayFireworkSound_fc);
         return SC_CONTINUE;
     case 4:
     case 5:
-        vframe->index = (u8)(vframe->index + 2);
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        vframe->index = vframe->index + 2;
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
         goto check_second_firework_index;
@@ -1298,7 +1298,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1340,7 +1340,7 @@ f32 M11_M11_Pyrocontroller_LaunchSecondFireworks2(ScriptState *pSS) {
         if (!(pScriptVariables->pyroFlags & 1)) {
             break;
         }
-        vframe->index = 0U;
+        vframe->index = 0;
     case 2:
     case 7:
 check_second_firework_index:
@@ -1356,7 +1356,7 @@ check_second_firework_index:
         vframe->ref2 = ScriptImports.Zlist__Getref(pScriptVariables->secondEmitters, (s32)((s8)index2 + ((u32)(s8)index2 >> 0x1F)) >> 1);
         next = (M11_M11_Pyrocontroller_PlayFireworkSound_Frame *)pFrame->m_pNextVariables;
         next->messageRef = vframe->ref;
-        next->sound = (s32)pScriptVariables->secondSound;
+        next->sound = pScriptVariables->secondSound;
         next->geomRef = vframe->ref2;
         __ob_rt_call(pSS, pFrame, 4, &M11_M11_Pyrocontroller_PlayFireworkSound_fc);
         return SC_CONTINUE;
@@ -1365,8 +1365,8 @@ check_second_firework_index:
         return 0.1f;
     case 5:
     case 6:
-        vframe->index = (u8)(vframe->index + 2);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        vframe->index = vframe->index + 2;
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
         goto check_second_firework_index;
@@ -1408,7 +1408,7 @@ f32 M11_M11_Pyrocontroller_LaunchSecondFireworksWithFirstSound(ScriptState *pSS)
         if (!(pScriptVariables->pyroFlags & 1)) {
             break;
         }
-        vframe->index = 0U;
+        vframe->index = 0;
     case 2:
     case 7:
 check_second_firework_index:
@@ -1424,7 +1424,7 @@ check_second_firework_index:
         vframe->ref2 = ScriptImports.Zlist__Getref(pScriptVariables->secondEmitters, (s32)(emitterIndex + (emitterIndex >> 0x1F)) >> 1);
         next = (M11_M11_Pyrocontroller_PlayFireworkSound_Frame *)pFrame->m_pNextVariables;
         next->messageRef = vframe->ref;
-        next->sound = (s32)pScriptVariables->firstSound;
+        next->sound = pScriptVariables->firstSound;
         next->geomRef = vframe->ref2;
         __ob_rt_call(pSS, pFrame, 4, &M11_M11_Pyrocontroller_PlayFireworkSound_fc);
         return SC_CONTINUE;
@@ -1433,8 +1433,8 @@ check_second_firework_index:
         return 0.1f;
     case 5:
     case 6:
-        vframe->index = (u8)(vframe->index + 2);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        vframe->index = vframe->index + 2;
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
         goto check_second_firework_index;
@@ -1471,7 +1471,7 @@ f32 M11_M11_Pyrocontroller_IdleState_enter(ScriptState *pSS) {
     s32 resume;
     pFrame = __ob_rt_frame(pSS);
     pScriptVariables = pSS->m_pScriptVariables;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
@@ -1479,7 +1479,7 @@ f32 M11_M11_Pyrocontroller_IdleState_enter(ScriptState *pSS) {
         messageData = 1;
         SF.SendScriptCommand(pScriptVariables->center, MSG_evm11_pyrodone, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -1499,7 +1499,7 @@ f32 M11_M11_Pyrocontroller_IdleState_destroy(ScriptState *pSS) {
     s32 resume;
     pFrame = __ob_rt_frame(pSS);
     pScriptVariables = pSS->m_pScriptVariables;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
@@ -1507,7 +1507,7 @@ f32 M11_M11_Pyrocontroller_IdleState_destroy(ScriptState *pSS) {
         messageData = 0;
         SF.SendScriptCommand(pScriptVariables->center, MSG_evm11_pyrodone, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -1532,7 +1532,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1699,7 +1699,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1884,7 +1884,7 @@ void M11_M11_Pyrocontroller_on_message_af9(ScriptState *pSS, ZMSG msg, void *pDa
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->sideMode = (s32)payload->sideMode;
+    pScriptVariables->sideMode = payload->sideMode;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M11_M11_Pyrocontroller_LaunchFirstFireworksState;
     __ob_rt_call_state(pSS, stateFrame, 0xE, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -1900,7 +1900,7 @@ void M11_M11_Pyrocontroller_on_message_afb(ScriptState *pSS, ZMSG msg, void *pDa
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->sideMode = (s32)payload->sideMode;
+    pScriptVariables->sideMode = payload->sideMode;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M11_M11_Pyrocontroller_LaunchFirstFireworksWithSecondSoundState;
     __ob_rt_call_state(pSS, stateFrame, 4, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -1916,7 +1916,7 @@ void M11_M11_Pyrocontroller_on_message_afe(ScriptState *pSS, ZMSG msg, void *pDa
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->sideMode = (s32)payload->sideMode;
+    pScriptVariables->sideMode = payload->sideMode;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M11_M11_Pyrocontroller_LaunchBothFireworkSetsState;
     __ob_rt_call_state(pSS, stateFrame, 9, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -1932,7 +1932,7 @@ void M11_M11_Pyrocontroller_on_message_aff(ScriptState *pSS, ZMSG msg, void *pDa
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->sideMode = (s32)payload->sideMode;
+    pScriptVariables->sideMode = payload->sideMode;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M11_M11_Pyrocontroller_LaunchAlternatingSidesState;
     __ob_rt_call_state(pSS, stateFrame, 0xA, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -1948,7 +1948,7 @@ void M11_M11_Pyrocontroller_on_message_b00(ScriptState *pSS, ZMSG msg, void *pDa
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->sideMode = (s32)payload->sideMode;
+    pScriptVariables->sideMode = payload->sideMode;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M11_M11_Pyrocontroller_LaunchAlternatingSidesFlippedState;
     __ob_rt_call_state(pSS, stateFrame, 0xB, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -1972,7 +1972,7 @@ void M11_M11_Pyrocontroller_on_message_af7(ScriptState *pSS, ZMSG msg, void *pDa
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->sideMode = (s32)payload->sideMode;
+    pScriptVariables->sideMode = payload->sideMode;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M11_M11_Pyrocontroller_LaunchBothRowsState;
     __ob_rt_call_state(pSS, stateFrame, 0xC, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -1988,7 +1988,7 @@ void M11_M11_Pyrocontroller_on_message_af8(ScriptState *pSS, ZMSG msg, void *pDa
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->sideMode = (s32)payload->sideMode;
+    pScriptVariables->sideMode = payload->sideMode;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M11_M11_Pyrocontroller_LaunchBothRowsCrossSoundsState;
     __ob_rt_call_state(pSS, stateFrame, 0xD, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -2027,7 +2027,7 @@ void M11_M11_Pyrocontroller_on_message_afa(ScriptState *pSS, ZMSG msg, void *pDa
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->sideMode = (s32)payload->sideMode;
+    pScriptVariables->sideMode = payload->sideMode;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M11_M11_Pyrocontroller_LaunchSecondFireworksState;
     __ob_rt_call_state(pSS, stateFrame, 0xF, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -2043,7 +2043,7 @@ void M11_M11_Pyrocontroller_on_message_b02(ScriptState *pSS, ZMSG msg, void *pDa
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->sideMode = (s32)payload->sideMode;
+    pScriptVariables->sideMode = payload->sideMode;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M11_M11_Pyrocontroller_LaunchSideVolleyState;
     __ob_rt_call_state(pSS, stateFrame, 6, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -2059,7 +2059,7 @@ void M11_M11_Pyrocontroller_on_message_b01(ScriptState *pSS, ZMSG msg, void *pDa
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->sideMode = (s32)payload->sideMode;
+    pScriptVariables->sideMode = payload->sideMode;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M11_M11_Pyrocontroller_LaunchSideVolleyWithMiddleState;
     __ob_rt_call_state(pSS, stateFrame, 5, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -2075,7 +2075,7 @@ void M11_M11_Pyrocontroller_on_message_afc(ScriptState *pSS, ZMSG msg, void *pDa
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->sideMode = (s32)payload->sideMode;
+    pScriptVariables->sideMode = payload->sideMode;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M11_M11_Pyrocontroller_RepeatBothFireworkSetsState;
     __ob_rt_call_state(pSS, stateFrame, 7, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -2091,7 +2091,7 @@ void M11_M11_Pyrocontroller_on_message_af5(ScriptState *pSS, ZMSG msg, void *pDa
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->sideMode = (s32)payload->sideMode;
+    pScriptVariables->sideMode = payload->sideMode;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M11_M11_Pyrocontroller_LaunchSecondFireworksState2;
     __ob_rt_call_state(pSS, stateFrame, 2, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -2107,7 +2107,7 @@ void M11_M11_Pyrocontroller_on_message_af6(ScriptState *pSS, ZMSG msg, void *pDa
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->sideMode = (s32)payload->sideMode;
+    pScriptVariables->sideMode = payload->sideMode;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M11_M11_Pyrocontroller_LaunchSecondFireworksWithFirstSoundState;
     __ob_rt_call_state(pSS, stateFrame, 3, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -2123,7 +2123,7 @@ void M11_M11_Pyrocontroller_on_message_afd(ScriptState *pSS, ZMSG msg, void *pDa
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->sideMode = (s32)payload->sideMode;
+    pScriptVariables->sideMode = payload->sideMode;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M11_M11_Pyrocontroller_RepeatBothFireworkSetsLongState;
     __ob_rt_call_state(pSS, stateFrame, 8, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -2288,7 +2288,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2482,7 +2482,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M11_M11_Pyrocontroller_RepeatBothFireworkSetsState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->index = 0U;
+        frame->index = 0;
     case 2:
     case 6:
 loop_check:
@@ -2499,15 +2499,15 @@ loop_check:
         return 0.4f;
     case 4:
     case 5:
-        frame->index = (u8)(vframe->index + 1);
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        frame->index = vframe->index + 1;
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
         goto loop_check;
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2713,7 +2713,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2759,7 +2759,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2797,7 +2797,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M11_M11_Pyrocontroller_RepeatBothFireworkSetsLongState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->index = 0U;
+        frame->index = 0;
     case 2:
     case 6:
 loop_check:
@@ -2813,8 +2813,8 @@ loop_check:
         return 0.2f;
     case 4:
     case 5:
-        frame->index = (u8)(vframe->index + 1);
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        frame->index = vframe->index + 1;
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
         goto loop_check;
@@ -2828,7 +2828,7 @@ loop_check:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

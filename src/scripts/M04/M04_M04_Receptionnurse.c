@@ -646,7 +646,7 @@ f32 M04_M04_Receptionnurse_CheckInHitmanState_enter(ScriptState *pSS) {
         pStateVariables->checkedIn = 0;
         pScriptVariables->upperBodyLocked = 1;
         SF.SendCommand(pScriptVariables->doorObj, MSG_msg_unlockdoor, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -699,7 +699,7 @@ restore_clipboard_pickup:
         pScriptVariables->upperBodyLocked = 0;
         break;
     case 2:
-        frame->detachResult = (u8)((frame->detachResult & 0xFE) | (((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->detachResult = (frame->detachResult & 0xFE) | (((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ScriptImports.Zgeom__Copyobjectposdir(pScriptVariables->clipboardItem, pScriptVariables->deskContainer);
         goto restore_clipboard_pickup;
     }
@@ -897,7 +897,7 @@ resume:
     case 7:
 speech_loop:
         if (vars->speechHandle != 0 && !(ScriptImports.Engine__Gettime() >= stateVars->speechStartTime + 20.0f)) {
-            if (__ob_rt_check_timeout(pSS, 8) != 0) {
+            if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
         case 8:
@@ -932,7 +932,7 @@ speech_loop:
             __ob_rt_call(pSS, pFrame, 12, &Alllevels_Human_TurnToFaceObject_fc);
             return SC_CONTINUE;
         case 12:
-            vframe->flags = (u8)((vframe->flags & 0xFEU) | (((struct TurnArgs *)pFrame->m_pNextVariables)->result & 1U));
+            vframe->flags = (vframe->flags & 0xFEU) | (((struct TurnArgs *)pFrame->m_pNextVariables)->result & 1U);
             goto speech_loop;
         }
     case 13:
@@ -973,7 +973,7 @@ speech_loop:
     case 17: {
         REF opener = pSS->m_rThis;
         SF.SendCommand(vars->doorObj, MSG_dooropen, &opener, opener);
-        if (__ob_rt_check_timeout(pSS, 18) != 0) {
+        if (__ob_rt_check_timeout(pSS, 18)) {
             return 0.0f;
         }
     }
@@ -995,7 +995,7 @@ speech_loop:
     case 20:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1092,7 +1092,7 @@ f32 M04_M04_Receptionnurse_WaitAtDeskState_enter(ScriptState *pSS) {
         }
         frame->deskContainer = pScriptVariables->deskContainer;
         SF.SendCommand(vframe->deskContainer, MSG_actionshow, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -1119,7 +1119,7 @@ f32 M04_M04_Receptionnurse_WaitAtDeskState_destroy(ScriptState *pSS) {
         if (!(pScriptVariables->nurseFlags & 1)) {
             frame->deskContainer = pScriptVariables->deskContainer;
             SF.SendCommand(vframe->deskContainer, MSG_actionhide, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         }
@@ -1229,7 +1229,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

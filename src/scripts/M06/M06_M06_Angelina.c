@@ -869,7 +869,7 @@ after_step:
         return 0.0f;
     }
     pFrame->m_lFunctionIndex = 1;
-    if (SF.CheckTimeout() == 0) {
+    if (!SF.CheckTimeout()) {
         goto resume;
     }
     return 0.0f;
@@ -907,7 +907,7 @@ f32 M06_M06_Angelina_StartMeetingCutsceneState_run(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(M06_M06_Angelina_StartMeetingCutsceneState_run_Children));
@@ -941,7 +941,7 @@ resume:
     default:
 loop_continue:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -993,7 +993,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1028,7 +1028,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1077,7 +1077,7 @@ f32 M06_M06_Angelina_root_enter(ScriptState *pSS) {
         pScriptVariables->cutSequenceEnded = 0;
         next = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
         next->actor = (u32)pSS->m_rThis;
-        next->item = (s32)pScriptVariables->walkieItem;
+        next->item = pScriptVariables->walkieItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
     case 3:
@@ -1128,7 +1128,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1173,7 +1173,7 @@ f32 M06_M06_Angelina_MeetingApproachState_enter(ScriptState *pSS) {
         return __ob_rt_alien_call(pSS, pScriptVariables->coordinator, pFrame, 2U, &M06_M06_Levelcontrol_IsMoneyDelivered_fc);
     case 2:
         next = pFrame->m_pNextVariables;
-        frame->callResult = (u8)((vframe->callResult & 0xFE) | (((M06_M06_Levelcontrol_IsMoneyDelivered_Frame *)next)->result & 1));
+        frame->callResult = (vframe->callResult & 0xFE) | (((M06_M06_Levelcontrol_IsMoneyDelivered_Frame *)next)->result & 1);
         if (vframe->callResult & 1) {
             break;
         }
@@ -1289,7 +1289,7 @@ resume:
         variables->meetingFlags &= ~CutSequenceEnded;
         victim = variables->victim;
         SF.SendScriptCommand(victim, MSG_m06_die, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
     case 9:
@@ -1299,7 +1299,7 @@ resume:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1339,7 +1339,7 @@ f32 M06_M06_Angelina_WaitBeforePlayingAnimation(ScriptState *pSS) {
         if (vframe->waitUntil <= ScriptImports.Engine__Gettime()) {
             break;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -1389,7 +1389,7 @@ void M06_M06_Angelina_on_m06_politicianat(ScriptState *pSS, ZMSG msg, void *pDat
 
 void M06_M06_Angelina_on_m06_raymondat(ScriptState *pSS, ZMSG msg, void *pData) {
     const MSG_m06_raymondat_Payload *payload = pData;
-    ((M06_M06_Angelina_Variables *)pSS->m_pScriptVariables)->raymondLocation = (s32)payload->raymondLocation;
+    ((M06_M06_Angelina_Variables *)pSS->m_pScriptVariables)->raymondLocation = payload->raymondLocation;
 }
 
 void M06_M06_Angelina_on_m06_tease(ScriptState *pSS, ZMSG msg, void *pData) {
@@ -1606,10 +1606,10 @@ resume:
         return __ob_rt_alien_call(pSS, pScriptVariables->coordinator, pFrame, 2U, &M06_M06_Levelcontrol_IsMoneyDelivered_fc);
     case 2:
         next = (M06_M06_Armedwalkie_PlayWalkieSpeech_Frame *)pFrame->m_pNextVariables;
-        frame->callResult = (u8)((vframe->callResult & 0xFE) | (next->result & 1));
+        frame->callResult = (vframe->callResult & 0xFE) | (next->result & 1);
         if (vframe->callResult & 1) {
             next->speech = "/M06/Oneliners/FemaleAssassinOnTheMove/M06_FAOTM_01AssassinFem";
-            next->speechFlags = (u8)(next->speechFlags | 1);
+            next->speechFlags = next->speechFlags | 1;
             __ob_rt_call(pSS, pFrame, 3, &M06_M06_Armedwalkie_PlayWalkieSpeech_fc);
             return SC_CONTINUE;
         case 3:
@@ -1628,7 +1628,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1709,7 +1709,7 @@ return_to_previous_state:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

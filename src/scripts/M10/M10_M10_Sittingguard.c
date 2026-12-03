@@ -747,7 +747,7 @@ resume:
         vframe->satDown = ((const BodyPositionArguments *)pFrame->m_pNextVariables)->succeeded;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -851,7 +851,7 @@ f32 M10_M10_Sittingguard_PlaySeatedAnimation(ScriptState *pSS) {
     case 2:
     case 3:
     case 23:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -947,8 +947,8 @@ repeat_relaxed_sit_animation:
         }
     case 6:
     case 7:
-        vframe->index = (s32)(vframe->index + 1);
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        vframe->index = vframe->index + 1;
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
         goto repeat_relaxed_sit_animation;
@@ -979,13 +979,13 @@ repeat_writing_animation:
         return SC_CONTINUE;
     case 19:
     case 20:
-        vframe->index = (s32)(vframe->index + 1);
-        if (__ob_rt_check_timeout(pSS, 0x15) != 0) {
+        vframe->index = vframe->index + 1;
+        if (__ob_rt_check_timeout(pSS, 0x15)) {
             return 0.0f;
         }
         goto repeat_writing_animation;
     case 24:
-        if (__ob_rt_check_timeout(pSS, 0x19) != 0) {
+        if (__ob_rt_check_timeout(pSS, 0x19)) {
             return 0.0f;
         }
     case 25:

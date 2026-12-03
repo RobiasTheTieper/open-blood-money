@@ -702,13 +702,13 @@ resume:
     case 1:
         next2 = (volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
         next2->target = Alllevels_Perceptionconverter_savedHitman;
-        next2->quickTurnByte = (u8)(next2->quickTurnByte | 1);
+        next2->quickTurnByte = next2->quickTurnByte | 1;
         ((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
         next = (Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
-        frame->turnResult = (u8)((vframe->turnResult & 0xFE) | (next->frameFlags & 1));
+        frame->turnResult = (vframe->turnResult & 0xFE) | (next->frameFlags & 1);
         ((Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)next)->target = Alllevels_Perceptionconverter_savedHitman;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
@@ -730,7 +730,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

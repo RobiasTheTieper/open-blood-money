@@ -924,7 +924,7 @@ resume:
     case 1: {
         {
             volatile Alllevels_Basefunc_FollowWaypointListOnce_Frame *args = (volatile Alllevels_Basefunc_FollowWaypointListOnce_Frame *)pFrame->m_pNextVariables;
-            args->waypoints = (s32)pScriptVariables->patrolWaypoints;
+            args->waypoints = pScriptVariables->patrolWaypoints;
             args->nextState = &M12_M12_Albinoassassin_PatrolWaypointsState;
         }
     }
@@ -933,7 +933,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1072,7 +1072,7 @@ resume:
     }
     case 1: {
         volatile Alllevels_Human_AimWeaponAtObject_Frame *aim = (volatile Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables;
-        aim->target = 0U;
+        aim->target = 0;
         aim->duration = 0.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_AimWeaponAtObject_fc);
         return SC_CONTINUE;
@@ -1087,8 +1087,8 @@ resume:
     case 4:
     case 5:
     case 7:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -1127,7 +1127,7 @@ resume:
         return SC_CONTINUE;
     }
     case 10:
-        ((volatile struct LookAtArgs *)pFrame->m_pNextVariables)->target = 0U;
+        ((volatile struct LookAtArgs *)pFrame->m_pNextVariables)->target = 0;
         __ob_rt_call(pSS, pFrame, 11, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 11:
@@ -1138,7 +1138,7 @@ resume:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1197,7 +1197,7 @@ f32 M12_M12_Albinoassassin_root_enter(ScriptState *pSS) {
         ScriptImports.Zhm3Actor__Setvisionrangesandfovs(pSS->m_rThis, 2.0f * Alllevels_Perceptionconverter_savedDifficultySettings.factorrelaxedvisionrange, 270.0f, 2.0f * Alllevels_Perceptionconverter_savedDifficultySettings.factoralertvisionrange, 270.0f);
         next = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
         next->actor = (u32)pSS->m_rThis;
-        next->item = (s32)pScriptVariables->carriedItem;
+        next->item = pScriptVariables->carriedItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
     case 3:
@@ -1423,14 +1423,14 @@ resume:
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_FollowObjectRunning_fc);
         return SC_CONTINUE;
     case 4:
-        frame->moveResult = (s32)((Alllevels_Basefunc_FollowObjectRunning_Frame *)pFrame->m_pNextVariables)->result;
+        frame->moveResult = ((Alllevels_Basefunc_FollowObjectRunning_Frame *)pFrame->m_pNextVariables)->result;
         *(volatile sptr *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (sptr)(Alllevels_Perceptionconverter_savedHitman);
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 1;
         *(volatile f32 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 5:
-        frame->callResult = (u8)((vframe->callResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->callResult = (vframe->callResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         *(volatile sptr *)&((Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables)->target = (sptr)(Alllevels_Perceptionconverter_savedHitman);
         *(volatile s32 *)&((Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables)->duration = 0;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_AimWeaponAtObject_fc);
@@ -1448,7 +1448,7 @@ resume:
     case 10:
     case 12:
         timeoutSeconds = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 0xB) != 0) {
+        if (__ob_rt_check_timeout(pSS, 0xB)) {
             return 0.0f;
         }
     case 11:
@@ -1460,7 +1460,7 @@ resume:
     default:
         pFrame->m_lFunctionIndex = 1;
         timeoutSeconds = 0.0f;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1503,7 +1503,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_RunToWaypoint_Frame *args = (volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pStateVariables->item;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_RunToWaypoint_fc);
@@ -1516,14 +1516,14 @@ resume:
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PickUpItemWithLeftHand_fc);
         return SC_CONTINUE;
     case 3:
-        frame->callResult = (u8)((vframe->callResult & 0xFE) | (((Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->callResult = (vframe->callResult & 0xFE) | (((Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M12_M12_Albinoassassin_FightFromCoverState;
         __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1655,7 +1655,7 @@ void M12_M12_Albinoassassin_AttackHitmanState_on_perception(ScriptState *pSS, ZM
         }
     } else {
         state->remoteBomb = 0;
-        if (ScriptImports.M12Levelcontrol__Isweaponremotebomb(perception->source) != 0) {
+        if (ScriptImports.M12Levelcontrol__Isweaponremotebomb(perception->source)) {
             ((ScriptStateTransitionFrame *)frame)->target = &M12_M12_Albinoassassin_PickUpItemState;
             state->remoteBomb = perception->source;
             __ob_rt_call_state(pSS, frame, 5, &__ob_rt_change_state);
@@ -1751,7 +1751,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1902,11 +1902,11 @@ resume:
     case 6:
     case 7:
     case 11:
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     case 8:
-        if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) != 0) {
+        if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis)) {
             ((volatile FireArguments *)pFrame->m_pNextVariables)->target = Alllevels_Perceptionconverter_savedHitman;
             ((volatile FireArguments *)pFrame->m_pNextVariables)->maxAimAngle = 0.0f;
             ((volatile FireArguments *)pFrame->m_pNextVariables)->skipAimCheck = 0;
@@ -1923,7 +1923,7 @@ waitForTarget:
             (((const volatile FireArguments *)pFrame->m_pNextVariables)->fired * Fired);
         if (0.3f < ScriptImports.Engine__Random()) {
             SF.SendCommand(Alllevels_Perceptionconverter_savedHitman, MSG_forcedie, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 10) != 0) {
+            if (__ob_rt_check_timeout(pSS, 10)) {
                 return 0.0f;
             }
         }
@@ -1931,7 +1931,7 @@ waitForTarget:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1993,7 +1993,7 @@ f32 M12_M12_Albinoassassin_DeactivateListedItems(ScriptState *pSS) {
             break;
         }
         frame->list = itemList;
-        frame->nr = 0U;
+        frame->nr = 0;
         for (;;) {
         case 2:
         case 4:
@@ -2004,8 +2004,8 @@ f32 M12_M12_Albinoassassin_DeactivateListedItems(ScriptState *pSS) {
             ScriptImports.Item__Setvisibletonpcs(ScriptImports.Zlist__Getref(vframe->list, (s32)(s8)vframe->nr), 0);
             ScriptImports.Item__Setitemstate(ScriptImports.Zlist__Getref(vframe->list, (s32)(s8)vframe->nr), 2);
         case 3:
-            frame->nr = (u8)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            frame->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -2130,7 +2130,7 @@ f32 M12_M12_Albinoassassin_ActivateListedItems(ScriptState *pSS) {
             break;
         }
         frame->list = itemList;
-        frame->nr = 0U;
+        frame->nr = 0;
         for (;;) {
         case 2:
         case 4:
@@ -2142,8 +2142,8 @@ f32 M12_M12_Albinoassassin_ActivateListedItems(ScriptState *pSS) {
             ScriptImports.Item__Setitemstate(vframe->ref, 1);
             ScriptImports.Zlist__Add(pScriptVariables->listedObjects, vframe->ref);
         case 3:
-            frame->nr = (u8)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            frame->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -2198,7 +2198,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->greetingNextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -2206,7 +2206,7 @@ resume:
     case 2:
         *(ScriptArgumentWord *)&frame->moveResult = *(volatile ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         SF.SendScriptCommand(pScriptVariables->greetingTarget, MSG_m12_mrxalbinonod, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3: {
@@ -2223,7 +2223,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2490,7 +2490,7 @@ resume:
     default:
 nextWaypoint:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2551,7 +2551,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         pScriptVariables->target = (s32)(Alllevels_Perceptionconverter_savedHitman);
-        pScriptVariables->currentRoute = (s32)pScriptVariables->escapeRoute;
+        pScriptVariables->currentRoute = pScriptVariables->escapeRoute;
         pScriptVariables->stateAfterRoute = &M12_M12_Albinoassassin_FightFromCoverState;
         ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M12_M12_Albinoassassin_RunAlongRouteState;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
@@ -2559,7 +2559,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2605,7 +2605,7 @@ f32 M12_M12_Albinoassassin_DetonateNearbyBombs(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(M12_M12_Albinoassassin_DetonateNearbyBombs_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        vframe->nr = 0U;
+        vframe->nr = 0;
     case 2:
     case 9:
 check_next_bomb:
@@ -2625,8 +2625,8 @@ check_next_bomb:
         }
     case 8:
 resume_case_8:
-        vframe->nr = (u8)(vframe->nr + 1);
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        vframe->nr = vframe->nr + 1;
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
         goto check_next_bomb;
@@ -2647,7 +2647,7 @@ resume_case_8:
         return SC_CONTINUE;
     case 6:
         SF.SendCommand(vframe->ref, MSG_hm3explodebomb, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 7) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 7)) {
         case 7:
             ScriptImports.Zlist__Remove(pScriptVariables->listedObjects, vframe->ref);
             goto resume_case_8;
@@ -2824,14 +2824,14 @@ f32 M12_M12_Albinoassassin_FightFromCover(ScriptState *pSS) {
     case 9:
 fight_loop:
         if (!vars->assassinFlags.bits.b2 && !(vframe->distToHitman <= vars->minDist)) {
-            if (__ob_rt_check_timeout(pSS, 10) != 0) {
+            if (__ob_rt_check_timeout(pSS, 10)) {
                 return 0.0f;
             }
         case 10:
             __ob_rt_call(pSS, pFrame, 11, &M12_M12_Albinoassassin_DetonateNearbyBombs_fc);
             return SC_CONTINUE;
         case 11:
-            if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) != 0) {
+            if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis)) {
                 if (!((volatile FlagBits8 *)&frame->flags)->b5) {
                     vframe->firstSeenTime = ScriptImports.Engine__Gettime();
                     ((volatile FlagBits8 *)&frame->flags)->b5 = 1;
@@ -2869,7 +2869,7 @@ fight_loop:
                 ((volatile FlagBits8 *)&frame->flags)->b1 = ((FlagBits8 *)&((struct FireArgs *)pFrame->m_pNextVariables)->result)->b0;
                 if (vframe->distToHitman < 800.0f) {
                     SF.SendCommand(Alllevels_Perceptionconverter_savedHitman, MSG_forcedie, NULL, pSS->m_rThis);
-                    if (__ob_rt_check_timeout(pSS, 16) != 0) {
+                    if (__ob_rt_check_timeout(pSS, 16)) {
                         return 0.0f;
                     }
                 }
@@ -2898,7 +2898,7 @@ fight_loop:
                     __ob_rt_call(pSS, pFrame, 19, &Alllevels_Human_AimAtTargetOrPosition_fc);
                     return SC_CONTINUE;
                 case 19:
-                    frame->flags = (u8)((frame->flags & 0xFBU) | ((((struct FireArgs *)pFrame->m_pNextVariables)->result & 1U) << 2));
+                    frame->flags = (frame->flags & 0xFBU) | ((((struct FireArgs *)pFrame->m_pNextVariables)->result & 1U) << 2);
                     pFrame->m_lFunctionIndex = 20;
                     return ScriptImports.Engine__Random() * 0.5f + 0.1f;
                 } else {
@@ -2916,12 +2916,12 @@ fight_loop:
             goto fight_loop;
         }
     case 22:
-        ((volatile struct LookAtArgs *)pFrame->m_pNextVariables)->target = 0U;
+        ((volatile struct LookAtArgs *)pFrame->m_pNextVariables)->target = 0;
         __ob_rt_call(pSS, pFrame, 23, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 23: {
         volatile struct AimArgs *aim = (volatile struct AimArgs *)pFrame->m_pNextVariables;
-        aim->target = 0U;
+        aim->target = 0;
         aim->aimTime = 0.0f;
         __ob_rt_call(pSS, pFrame, 24, &Alllevels_Human_AimWeaponAtObject_fc);
         return SC_CONTINUE;
@@ -3015,15 +3015,15 @@ resume:
         next = (Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->showdownPoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->seatIndex = (u8)(*(volatile u8 *)&next->seatIndex | 1);
+        *(volatile u8 *)&next->seatIndex = *(volatile u8 *)&next->seatIndex | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_RunToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->callResult = (s32)((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->callResult = ((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
     case 3:
     case 4:
     case 6:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -3033,7 +3033,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3075,15 +3075,15 @@ resume:
         next = (Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->alternatePositionWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->seatIndex = (u8)(*(volatile u8 *)&next->seatIndex | 1);
+        *(volatile u8 *)&next->seatIndex = *(volatile u8 *)&next->seatIndex | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_RunToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->callResult = (s32)((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->callResult = ((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
     case 3:
     case 4:
     case 6:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -3093,7 +3093,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3149,7 +3149,7 @@ draw_weapon:
         pScriptVariables->weaponDrawn2 = 1;
         goto draw_weapon;
     case 3:
-        if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) != 0) {
+        if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis)) {
             ((volatile Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables)->target = (u32)Alllevels_Perceptionconverter_savedHitman;
             ((volatile Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables)->duration = 0.5f;
             __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_AimWeaponAtObject_fc);

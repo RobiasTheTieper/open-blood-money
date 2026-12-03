@@ -631,7 +631,7 @@ finish:
             }
         case 3:
             frame->slot = saved->slot + 1;
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -726,7 +726,7 @@ resume:
     case 3:
         next = pFrame->m_pNextVariables;
         *(volatile u16 *)&((Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)next)->clip = (u16)pScriptVariables->upperBodyAnim;
-        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)next)->frameFlags = (u8)(*(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)next)->frameFlags & 0xFE);
+        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)next)->frameFlags = *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)next)->frameFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
         return SC_CONTINUE;
     case 4:
@@ -735,7 +735,7 @@ resume:
     case 8:
         if (!(pStateVariables->waitUntil <= ScriptImports.Engine__Gettime())) {
             timeoutSeconds = 0.0f;
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
         case 7:
@@ -753,7 +753,7 @@ resume:
         default:
             pFrame->m_lFunctionIndex = 1;
             timeoutSeconds = 0.0f;
-            if (SF.CheckTimeout() == 0) {
+            if (!SF.CheckTimeout()) {
                 goto resume;
             }
         }
@@ -796,7 +796,7 @@ f32 M05_M05_Guard_root_enter(ScriptState *pSS) {
         pScriptVariables->wifeAlive = 1;
         pScriptVariables->upperBodyAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Clap");
         pScriptVariables->backupController = ScriptImports.Silevelcontrol__Getlevelcontrol();
-        frame->actorIndex = 0U;
+        frame->actorIndex = 0;
     case 3:
     case 5:
 check_actor_index:
@@ -805,8 +805,8 @@ check_actor_index:
         }
         M05_M05_Guard_savedRegisteredActors[(s8)vframe->actorIndex] = 0;
     case 4:
-        frame->actorIndex = (u8)(vframe->actorIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        frame->actorIndex = vframe->actorIndex + 1;
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
         goto check_actor_index;
@@ -854,7 +854,7 @@ finish:
             }
         case 3:
             frame->slot = saved->slot + 1;
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -946,13 +946,13 @@ f32 M05_M05_Guard_HandleDeath(ScriptState *pSS) {
         if (flagWord & 1) {
             (*(ScriptFlagWord *)&pScriptVariables->guardFlags).signedWord = flagWord & ~1;
             SF.SendCommand(pScriptVariables->backupController, MSG_m05_decsuspiciousguard, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) == 0) {
+            if (!__ob_rt_check_timeout(pSS, 2)) {
             case 2:
 resume_case_2:
                 if ((*(ScriptFlagWord *)&pScriptVariables->guardFlags).signedWord & 2) {
                     (*(ScriptFlagWord *)&pScriptVariables->guardFlags).bits.b1 = 0;
                     SF.SendCommand(pScriptVariables->backupController, MSG_m05_decthreateningguard, NULL, pSS->m_rThis);
-                    if (__ob_rt_check_timeout(pSS, 3) != 0) {
+                    if (__ob_rt_check_timeout(pSS, 3)) {
                         return 0.0f;
                     }
                 }
@@ -994,13 +994,13 @@ f32 M05_M05_Guard_EnterIdle(ScriptState *pSS) {
         if (flagWord & 1) {
             (*(ScriptFlagWord *)&pScriptVariables->guardFlags).signedWord = flagWord & ~1;
             SF.SendCommand(pScriptVariables->backupController, MSG_m05_decsuspiciousguard, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) == 0) {
+            if (!__ob_rt_check_timeout(pSS, 2)) {
             case 2:
 resume_case_2:
                 if ((*(ScriptFlagWord *)&pScriptVariables->guardFlags).signedWord & 2) {
                     (*(ScriptFlagWord *)&pScriptVariables->guardFlags).bits.b1 = 0;
                     SF.SendCommand(pScriptVariables->backupController, MSG_m05_decthreateningguard, NULL, pSS->m_rThis);
-                    if (__ob_rt_check_timeout(pSS, 3) != 0) {
+                    if (__ob_rt_check_timeout(pSS, 3)) {
                         return 0.0f;
                     }
                 }
@@ -1042,7 +1042,7 @@ f32 M05_M05_Guard_ReactToSuspiciousPerception(ScriptState *pSS) {
         if (!(guardFlags2 & 1)) {
             pScriptVariables->guardFlags = guardFlags2 | 1;
             SF.SendCommand(pScriptVariables->backupController, MSG_m05_addsuspiciousguard, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         }
@@ -1080,7 +1080,7 @@ f32 M05_M05_Guard_ReactToThreateningPerception(ScriptState *pSS) {
         if (!(guardFlags2 & 2)) {
             pScriptVariables->guardFlags = guardFlags2 | 2;
             SF.SendCommand(pScriptVariables->backupController, MSG_m05_addthreateningguard, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         }
@@ -1431,7 +1431,7 @@ resume:
     case 7:
     case 9:
         if (!(state->waitEndTime <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 8) != 0) {
+            if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
         case 8:
@@ -1498,7 +1498,7 @@ start_crouch_loop:
     case 19:
         if ((vars->guardFlags & FlagStayCrouched) &&
             !(state->phaseEndTime <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 18) != 0) {
+            if (__ob_rt_check_timeout(pSS, 18)) {
                 return 0.0f;
             }
         case 18:
@@ -1537,7 +1537,7 @@ start_crouch_loop:
     case 25:
     case 27:
         if (!(state->phaseEndTime <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 26) != 0) {
+            if (__ob_rt_check_timeout(pSS, 26)) {
                 return 0.0f;
             }
         case 26:
@@ -1573,7 +1573,7 @@ after_idle_gesture:
     case 32:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1686,12 +1686,12 @@ report:
         frame->results = (frame->results & ~BodyReserved) | ((((u8)((M05_M05_Guard_RegisterActor_Frame *)pFrame->m_pNextVariables)->result) & RegistryResult) * BodyReserved);
         if (frame->body == pScriptVariables->witness || frame->body == pScriptVariables->lookTarget) {
             SF.SendCommand(pScriptVariables->backupController, MSG_m05_immediatebackup, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         } else {
             SF.SendCommand(pScriptVariables->backupController, MSG_m05_adddeadbodyfound, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -1737,7 +1737,7 @@ f32 M05_M05_Guard_RunToDogState_destroy(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendScriptCommand(pScriptVariables->dog, MSG_m05_guardorderdogrelax, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1797,14 +1797,14 @@ resume:
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 3:
-        frame->turnResult = (u8)((vframe->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->turnResult = (vframe->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->line = "/M05/Oneliners/GuardToDog/M05_GTD_03FBIOut";
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PlaySpeechLine_fc);
         return SC_CONTINUE;
     case 4:
         next = pFrame->m_pNextVariables;
         idleState = ((sptr)pScriptVariables->idleState);
-        vframe->speechResult = (s32)((Alllevels_Human_PlaySpeechLine_Frame *)next)->result;
+        vframe->speechResult = ((Alllevels_Human_PlaySpeechLine_Frame *)next)->result;
         if (idleState != 0) {
             *(sptr *)&((ScriptStateChangeArguments *)next)->target = idleState;
             __ob_rt_call_state(pSS, pFrame, 5, &__ob_rt_change_state);
@@ -1813,7 +1813,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

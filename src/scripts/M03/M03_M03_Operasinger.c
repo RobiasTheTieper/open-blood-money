@@ -1188,7 +1188,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1358,7 +1358,7 @@ resume:
         pFrame->m_lNextVariablesSize = CallFrameSize;
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             frame->speechRoll = ScriptImports.Engine__Random() * 4.0f;
             if (frame->speechRoll < 2.0f) {
                 if (frame->speechRoll < 1.0f) {
@@ -1379,7 +1379,7 @@ resume:
             }
         }
         SF.SendScriptCommand(vars->bodyguard, MSG_evm03_bodyguardfollowme, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2: {
@@ -1397,7 +1397,7 @@ resume:
         arrivedActor.actor = self;
         frame->walkResult = ((const MoveArguments *)pFrame->m_pNextVariables)->result;
         SF.SendScriptCommand(vars->stageController, MSG_evm03_actorarrived, &arrivedActor, self);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     }
@@ -1415,7 +1415,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1493,7 +1493,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1642,7 +1642,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1677,7 +1677,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1891,7 +1891,7 @@ f32 M03_M03_Operasinger_SayComplaint(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     }
     case 1:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) != 0) {
+        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             break;
         }
         frame->roll = ScriptImports.Engine__Random() * 3.0f;
@@ -1931,7 +1931,7 @@ f32 M03_M03_Operasinger_SayDressingRoomComplaint(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             frame->roll = ScriptImports.Engine__Random() * 3.0f;
             if (saved->roll < 2.0f) {
                 if (saved->roll < 1.0f) {
@@ -2057,7 +2057,7 @@ f32 M03_M03_Operasinger_AdjustFinalPerceptionLevel(ScriptState *pSS) {
             __ob_rt_call_state(pSS, pFrame, 2, &__ob_rt_change_state);
             return SC_CONTINUE;
         }
-        frame->result = (s32)vframe->level;
+        frame->result = vframe->level;
         break;
     case 2:
         break;
@@ -2188,14 +2188,14 @@ f32 M03_M03_Operasinger_PlayAmbientAnimationForDuration(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->endTime = (f32)(ScriptImports.Engine__Gettime() + vframe->duration);
+        frame->endTime = ScriptImports.Engine__Gettime() + vframe->duration;
     case 2:
     case 3:
     case 5:
         if (vframe->endTime <= ScriptImports.Engine__Gettime()) {
             break;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -2305,7 +2305,7 @@ f32 M03_M03_Operasinger_ReportHitmanState_F9(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         if (vframe->soundType != 0x16) {
-            frame->result = (s32)vframe->level;
+            frame->result = vframe->level;
         }
     }
     return __ob_rt_return(pSS);
@@ -2372,7 +2372,7 @@ resume:
     case 3:
     case 13:
 wait_for_cue:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4: {
@@ -2434,7 +2434,7 @@ wait_for_cue:
     case 14:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -2469,14 +2469,14 @@ f32 M03_M03_Operasinger_ReportHitmanState_F184(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        vframe->endTime = (f32)(ScriptImports.Engine__Gettime() + vframe->duration);
+        vframe->endTime = ScriptImports.Engine__Gettime() + vframe->duration;
     case 2:
     case 3:
     case 11:
         if (vframe->endTime <= ScriptImports.Engine__Gettime()) {
             break;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -2514,8 +2514,8 @@ check_report_repetitions:
         return SC_CONTINUE;
     case 7:
     case 8:
-        vframe->repetitionIndex = (s32)(vframe->repetitionIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        vframe->repetitionIndex = vframe->repetitionIndex + 1;
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
         goto check_report_repetitions;
@@ -2548,14 +2548,14 @@ f32 M03_M03_Operasinger_PlaySingingAnimationForDuration(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        vframe->endTime = (f32)(ScriptImports.Engine__Gettime() + vframe->duration);
+        vframe->endTime = ScriptImports.Engine__Gettime() + vframe->duration;
     case 2:
     case 3:
     case 11:
         if (vframe->endTime <= ScriptImports.Engine__Gettime()) {
             break;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -2593,8 +2593,8 @@ check_singing_repetitions:
         return SC_CONTINUE;
     case 7:
     case 8:
-        vframe->repetitionIndex = (s32)(vframe->repetitionIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        vframe->repetitionIndex = vframe->repetitionIndex + 1;
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
         goto check_singing_repetitions;
@@ -2742,7 +2742,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2868,7 +2868,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 4, &M03_M03_Operasinger_MoveToTargetIfEnabled_fc);
         return SC_CONTINUE;
     case 4:
-        frame->counter = 0U;
+        frame->counter = 0;
     case 5:
     case 8:
 loop_check:
@@ -2883,15 +2883,15 @@ loop_check:
         return SC_CONTINUE;
     case 6:
     case 7:
-        frame->counter = (u8)(vframe->counter + 1);
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        frame->counter = vframe->counter + 1;
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
         goto loop_check;
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3026,7 +3026,7 @@ f32 M03_M03_Operasinger_LeaveStagePerceptionState_enter(ScriptState *pSS) {
         pScriptVariables->warningCount = 0;
         pScriptVariables->perception.type = ePerceptionType_Sound_FootStep;
         pScriptVariables->perception.level = eInterestlevel_Interesting;
-        pScriptVariables->singerFlags = (s32)((pScriptVariables->singerFlags & ~2) | 0x200);
+        pScriptVariables->singerFlags = (pScriptVariables->singerFlags & ~2) | 0x200;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -3199,7 +3199,7 @@ notify_arrived:
         {
             REF arrivedActor = pSS->m_rThis;
             SF.SendScriptCommand(vars->stageController, MSG_evm03_actorarrived, &arrivedActor, arrivedActor);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -3217,7 +3217,7 @@ notify_arrived:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3241,7 +3241,7 @@ f32 M03_M03_Operasinger_LeaveStageState_enter(ScriptState *pSS) {
     case 1:
         pScriptVariables->runToStage = 0;
         SF.SendScriptCommand(pScriptVariables->bodyguard, MSG_evm03_bodyguardfollowme, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -3266,7 +3266,7 @@ f32 M03_M03_Operasinger_LeaveStageState_run(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(M03_M03_Operasinger_LeaveStageState_run_Children));
@@ -3281,7 +3281,7 @@ resume:
         self = pSS->m_rThis;
         messageData = self;
         SF.SendScriptCommand(pScriptVariables->stageController, MSG_evm03_tellalltoleavestage, &messageData, self);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -3294,7 +3294,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3375,7 +3375,7 @@ void M03_M03_Operasinger_ReturnToStageState_on_evm03_actorshotsinger(ScriptState
     }
     singerFlags = pScriptVariables->singerFlags;
     if (!(singerFlags & 2)) {
-        pScriptVariables->singerFlags = (s32)((singerFlags & ~2) | ((payload->isShot & 1) * 2));
+        pScriptVariables->singerFlags = (singerFlags & ~2) | ((payload->isShot & 1) * 2);
     }
     if ((pScriptVariables->singerFlags & 3) == 3) {
         ((ScriptStateChangeArguments *)stateFrame)->target = SC_VIRTUAL_STATE(pSS, VState_DeadState);
@@ -3432,7 +3432,7 @@ void M03_M03_Operasinger_ReturnToStageState_on_evm03_singerstartrehearsalcamera(
     {
         volatile Alllevels_Basefunc_StartEventCameraWithPosition_Frame *vargs = (volatile Alllevels_Basefunc_StartEventCameraWithPosition_Frame *)callFrame;
         vargs->subject = pSS->m_rThis;
-        vargs->lookAt = (s32)pScriptVariables->lookAt;
+        vargs->lookAt = pScriptVariables->lookAt;
         vargs->priority = 1;
         vargs->duration = 9.0f;
         vargs->position = eEventCameraPosition_DefaultPosition;
@@ -3556,7 +3556,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3591,7 +3591,7 @@ f32 M03_M03_Operasinger_TheatricalDeathState_enter(ScriptState *pSS) {
             next = (Alllevels_Perceptionconverter_StorePerception_Frame *)pFrame->m_pNextVariables;
             *(s32 *)&next->type = ePerceptionType_HitmanVisible;
             *(s32 *)&next->level = eInterestlevel_Dangerous;
-            *(volatile s32 *)&next->target = (s32)(*(s32 *)&Alllevels_Perceptionconverter_savedHitman);
+            *(volatile s32 *)&next->target = *(s32 *)&Alllevels_Perceptionconverter_savedHitman;
             *(volatile s32 *)&next->info = ePerceptionInfo_NONE;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Perceptionconverter_StorePerception_fc);
             return SC_CONTINUE;
@@ -3599,7 +3599,7 @@ f32 M03_M03_Operasinger_TheatricalDeathState_enter(ScriptState *pSS) {
         break;
     case 2:
         SF.SendScriptCommand(pScriptVariables->stageController, MSG_evm03_operasingerisdead, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 3)) {
             break;
         }
         return 0.0f;
@@ -3713,7 +3713,7 @@ resume:
         return SC_CONTINUE;
     case 7:
         SF.SendScriptCommand(pScriptVariables->rehearsalController, MSG_evm03_secretaryapplaudactor, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     case 8:
@@ -3722,7 +3722,7 @@ resume:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3746,7 +3746,7 @@ f32 M03_M03_Operasinger_AccidentKillNotifyState_enter(ScriptState *pSS) {
     case 1:
         ScriptImports.Silevelcontrol__Incaccidentkillignoredamage(pSS->m_rThis);
         SF.SendScriptCommand(pScriptVariables->accidentNotifyTarget, MSG_evm03_singerdead, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -3802,7 +3802,7 @@ f32 M03_M03_Operasinger_AccidentKillNotifyState_run(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(ScriptStateTransitionFrame));
@@ -3829,7 +3829,7 @@ resume:
         }
     case 4:
         SF.SendScriptCommand(pScriptVariables->rehearsalController, MSG_evm03_singerdead, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -3840,7 +3840,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3872,7 +3872,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendScriptCommand(pScriptVariables->stageController, MSG_evm03_rehersalover, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -3882,7 +3882,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3999,7 +3999,7 @@ checkWaits:
     case 7:
     case 8:
         wait->waitCount++;
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
         goto checkWaits;
@@ -4010,7 +4010,7 @@ checkWaits:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4078,19 +4078,19 @@ f32 M03_M03_Operasinger_MoveToTargetIfEnabled(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->firstWalkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->firstWalkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         break;
     case 3:
-        vframe->secondWalkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->secondWalkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         break;
     case 4:
-        vframe->thirdWalkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->thirdWalkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         break;
     case 5:
-        vframe->fourthWalkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->fourthWalkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         break;
     case 6:
-        vframe->fifthWalkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->fifthWalkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;

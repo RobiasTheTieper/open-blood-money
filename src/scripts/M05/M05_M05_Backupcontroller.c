@@ -154,7 +154,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -293,7 +293,7 @@ f32 M05_M05_Backupcontroller_BackupArrivesState_run(ScriptState *pSS) {
     pScriptVariables = pSS->m_pScriptVariables;
     pStateVariables = pSS->m_pStateVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(ScriptStateTransitionFrame));
@@ -323,7 +323,7 @@ resume:
         followPath.speedMultiplier = 2.0f;
         followPath.initDirPos = 0;
         SF.SendCommand(pScriptVariables->firstCar, MSG_car_follow_path, &followPath, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -338,7 +338,7 @@ resume:
         followPath.speedMultiplier = 2.0f;
         followPath.initDirPos = 0;
         SF.SendCommand(pScriptVariables->secondCar, MSG_car_follow_path, &followPath, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -351,7 +351,7 @@ resume:
         }
     case 9:
         SF.SendCommand(pScriptVariables->secondGate, MSG_doorforceclose, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 0xA) != 0) {
+        if (__ob_rt_check_timeout(pSS, 0xA)) {
             return 0.0f;
         }
     case 10:
@@ -362,7 +362,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

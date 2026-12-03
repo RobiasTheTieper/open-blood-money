@@ -687,7 +687,7 @@ resume:
     case 3:
         if (vars->routeIndex == 1) {
             SF.SendCommand(vars->partnerA, MSG_m05_startgardenconversation, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -698,7 +698,7 @@ resume:
             return SC_CONTINUE;
         } else {
             SF.SendCommand(vars->partnerB, MSG_m05_startgardenconversation, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -764,7 +764,7 @@ wait_after_speech:
     case 14:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -897,7 +897,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1026,7 +1026,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1170,7 +1170,7 @@ resume:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1301,7 +1301,7 @@ void M05_M05_Jogger_on_waypointnotify(ScriptState *pSS, ZMSG msg, void *pData) {
     } else {
         partner = pScriptVariables->partnerB;
     }
-    if (ScriptImports.Zactor__Isdead(partner) == 0) {
+    if (!ScriptImports.Zactor__Isdead(partner)) {
         ((ScriptStateChangeArguments *)stateFrame)->target = &M05_M05_Jogger_StretchAndSaluteState;
         __ob_rt_call_state(pSS, stateFrame, 3, &__ob_rt_change_state);
     }

@@ -645,7 +645,7 @@ f32 M04_M04_Wardenbase_FollowTargetAtRelativePosition(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 2, SC_VIRTUAL_FUNCTION(pSS, VSlot_RunToPosition));
         return SC_CONTINUE;
     case 2:
-        frame->flags = (u8)((frame->flags & 0xFEU) | (((volatile struct MoveToPosArgs *)pFrame->m_pNextVariables)->result & 1U));
+        frame->flags = (frame->flags & 0xFEU) | (((volatile struct MoveToPosArgs *)pFrame->m_pNextVariables)->result & 1U);
         if (!(vframe->flags & 1U)) {
             goto fail_exit;
         }
@@ -656,7 +656,7 @@ track_loop:
         if (ScriptImports.Scene__Getdistbetweenobjectandpos(pSS->m_rThis, &frame->goalPos) < vframe->stopRadius) {
             goto finish;
         }
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -690,7 +690,7 @@ fail_exit:
         frame->result = vframe->failedCode;
         break;
     case 6:
-        frame->flags = (u8)((frame->flags & 0xFDU) | ((((volatile struct MoveToPosArgs *)pFrame->m_pNextVariables)->result & 1U) << 1));
+        frame->flags = (frame->flags & 0xFDU) | ((((volatile struct MoveToPosArgs *)pFrame->m_pNextVariables)->result & 1U) << 1);
         if (!(vframe->flags & 2U)) {
             goto fail_exit;
         }
@@ -848,14 +848,14 @@ resume:
     case 5:
     case 6:
 fight_loop:
-        if (ScriptImports.Zactor__Isdead(vars->targetActor) != 0) {
+        if (ScriptImports.Zactor__Isdead(vars->targetActor)) {
             goto do_clear;
         }
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
-        if (ScriptImports.Silevelcontrol__Hashmweaponinhand() != 0) {
+        if (ScriptImports.Silevelcontrol__Hashmweaponinhand()) {
             ((volatile struct ChangeStateArgs *)pFrame->m_pNextVariables)->state = &Alllevels_Human_FleeFromThreatState;
             __ob_rt_call_state(pSS, pFrame, 8, &__ob_rt_change_state);
             return SC_CONTINUE;
@@ -935,7 +935,7 @@ do_clear:
     case 16:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1203,7 +1203,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1297,7 +1297,7 @@ f32 M04_M04_Wardenbase_StrafeSideways(ScriptState *pSS) {
         }
         }
 wait_exit:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -1328,7 +1328,7 @@ void M04_M04_Wardenbase_on_stungunfinished(ScriptState *pSS, ZMSG msg, void *pDa
     pScriptVariables = pSS->m_pScriptVariables;
     updatedWardenFlags = pScriptVariables->wardenFlags | 2;
     pScriptVariables->wardenFlags = updatedWardenFlags;
-    pScriptVariables->wardenFlags = (s32)((updatedWardenFlags & ~1) | (payload->stunGunFinished & 1));
+    pScriptVariables->wardenFlags = (updatedWardenFlags & ~1) | (payload->stunGunFinished & 1);
 }
 
 typedef union {

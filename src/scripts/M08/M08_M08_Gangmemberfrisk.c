@@ -596,7 +596,7 @@ void M08_M08_Gangmemberfrisk_on_waypointnotify(ScriptState *pSS, ZMSG msg, void 
         ZDebugBreak();
     }
     if (payload->event == 9) {
-        pScriptVariables->waypoint = (s32)payload->waypoint;
+        pScriptVariables->waypoint = payload->waypoint;
         ((ScriptStateChangeArguments *)stateFrame)->target = &M08_M08_Gangmemberfrisk_FaceWaypointState;
         __ob_rt_call_state(pSS, stateFrame, 6, &__ob_rt_change_state);
     }
@@ -761,7 +761,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;

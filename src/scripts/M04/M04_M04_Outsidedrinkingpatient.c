@@ -681,7 +681,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -817,7 +817,7 @@ f32 M04_M04_Outsidedrinkingpatient_DrinkFromGlass(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 8:
-        if (__ob_rt_check_timeout(pSS, ExitIndex) != 0) {
+        if (__ob_rt_check_timeout(pSS, ExitIndex)) {
             return 0.0f;
         }
     case ExitIndex:
@@ -964,7 +964,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         next2 = pFrame->m_pNextVariables;
-        vframe->firstRunResult = (s32)((Alllevels_Basefunc_RunToWaypoint_Frame *)next2)->result;
+        vframe->firstRunResult = ((Alllevels_Basefunc_RunToWaypoint_Frame *)next2)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next2;
             vargs->clip = (u16)pScriptVariables->leanLeftAnim;
@@ -990,13 +990,13 @@ resume:
         return SC_CONTINUE;
     case 6:
         pScriptVariables->idleState = &M04_M04_Outsidedrinkingpatient_DrinkFromGlassState;
-        vframe->secondRunResult = (s32)((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->secondRunResult = ((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         __ob_rt_call(pSS, pFrame, 7, &M04_M04_Outsidedrinkingpatient_CallEnterIdle_fc);
         return SC_CONTINUE;
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1066,7 +1066,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         next2 = pFrame->m_pNextVariables;
-        vframe->firstRunResult = (s32)((Alllevels_Basefunc_RunToWaypoint_Frame *)next2)->result;
+        vframe->firstRunResult = ((Alllevels_Basefunc_RunToWaypoint_Frame *)next2)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next2;
             vargs->clip = (u16)pScriptVariables->leanRightAnim;
@@ -1092,13 +1092,13 @@ resume:
         return SC_CONTINUE;
     case 6:
         pScriptVariables->idleState = &M04_M04_Outsidedrinkingpatient_DrinkFromGlassState;
-        vframe->secondRunResult = (s32)((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->secondRunResult = ((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         __ob_rt_call(pSS, pFrame, 7, &M04_M04_Outsidedrinkingpatient_CallEnterIdle_fc);
         return SC_CONTINUE;
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

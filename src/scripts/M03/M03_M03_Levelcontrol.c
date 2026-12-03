@@ -138,7 +138,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -174,7 +174,7 @@ f32 M03_M03_Levelcontrol_root_enter(ScriptState *pSS) {
         pScriptVariables->objectiveTwoDone = 0;
         pScriptVariables->objectiveOneDone = 0;
         SF.SendCommand(pScriptVariables->actionReceiver, MSG_actionhide, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 3)) {
         case 3:
             ScriptImports.Silevelcontrol__Settargetnum(pScriptVariables->objectiveTwoTarget, 2);
             ScriptImports.Silevelcontrol__Settargetnum(pScriptVariables->objectiveOneTarget, 1);
@@ -216,7 +216,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -264,7 +264,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

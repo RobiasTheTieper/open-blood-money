@@ -808,7 +808,7 @@ void M11_M11_Waiter_PatrolWithTrayState_on_checkinsideenter(ScriptState *pSS, ZM
     if (callFrame == NULL) {
         ZDebugBreak();
     }
-    ((volatile Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)callFrame)->target = (s32)payload->object;
+    ((volatile Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)callFrame)->target = payload->object;
     __ob_rt_call(pSS, &callFrame->header, 3, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
     pScriptVariables->checkDeadline = (f32)(ScriptImports.Engine__Gettime() + 4.0f);
     __ob_rt_call(pSS, &callFrame->header, 4, &M11_M11_Waiter_PlayPoliteWaiterLine_fc);
@@ -908,7 +908,7 @@ resume:
         }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -998,7 +998,7 @@ f32 M11_M11_Waiter_PlayTrayPickupAnimation(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
     case 4:
-        frame->checkFlags = (u8)((*(volatile u8 *)&frame->checkFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1) * 2));
+        frame->checkFlags = (*(volatile u8 *)&frame->checkFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1) * 2);
         ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->clip = (u16)pScriptVariables->pickupMetaKeyframe;
         ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching;
         ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->from = (f32)(s16)((volatile u16 *)&frame->checkFlags)[1];
@@ -1053,7 +1053,7 @@ f32 M11_M11_Waiter_PlaceTrayOnMarker(ScriptState *pSS) {
     LocalVarEntry *pFrame = __ob_rt_frame(pSS);
     M11_M11_Waiter_PlaceTrayOnMarker_Frame *placement = (M11_M11_Waiter_PlaceTrayOnMarker_Frame *)pFrame;
     volatile TrayPlacementFrame *livePlacement = (volatile TrayPlacementFrame *)pFrame;
-    u32 resumeIndex = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    u32 resumeIndex = pFrame->m_lFunctionIndex & SC_EXIT;
     const M11_M11_Waiter_Variables *waiter = pSS->m_pScriptVariables;
     LocalVarEntry *allocated;
     volatile ApproachPointArguments *approach;
@@ -1092,14 +1092,14 @@ f32 M11_M11_Waiter_PlaceTrayOnMarker(ScriptState *pSS) {
             segment->from = 0.0f;
             {
                 volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables;
-                args->to = (f32)livePlacement->placementKeyframe;
+                args->to = livePlacement->placementKeyframe;
                 args->speed = 1.0f;
             }
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
             return SC_CONTINUE;
         }
     case 5:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -1124,7 +1124,7 @@ f32 M11_M11_Waiter_PlaceTrayOnMarker(ScriptState *pSS) {
         segment = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables;
         segment->clip = waiter->trayDown;
         segment->playbackMode = UpperBodySegment;
-        segment->from = (f32)livePlacement->placementKeyframe;
+        segment->from = livePlacement->placementKeyframe;
         {
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables;
             args->to = -1.0f;

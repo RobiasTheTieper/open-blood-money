@@ -610,13 +610,13 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->walkTarget;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->walkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         pScriptVariables->lookAtEnabled = 0;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
@@ -635,7 +635,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -705,7 +705,7 @@ f32 M05_M05_Garbageman_ComplainAboutCarState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         pScriptVariables->idleState = &M05_M05_Garbageman_ComplainAboutCarState;
-        time = (s32)ScriptImports.Engine__Gettime();
+        time = ScriptImports.Engine__Gettime();
         *(sptr *)&pScriptVariables->walkTarget = (sptr)pScriptVariables->complainTarget;
         pScriptVariables->lastComplaintSeconds = time;
     }
@@ -783,7 +783,7 @@ resume:
                     ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, "/M05/Oneliners/GarbageManComplain/M05_GMC_04GM");
                 }
             }
-            pScriptVariables->lastComplaintSeconds = (s32)ScriptImports.Engine__Gettime();
+            pScriptVariables->lastComplaintSeconds = ScriptImports.Engine__Gettime();
         }
         pScriptVariables->lookAtEnabled = 0;
         ((volatile Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)pFrame->m_pNextVariables)->target = 0;
@@ -840,7 +840,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

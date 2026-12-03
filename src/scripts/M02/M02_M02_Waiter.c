@@ -593,7 +593,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
         args->waypoint = (uptr)(const STATECONTROLLER *)pScriptVariables->walkToPositionWaypoint;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->faceWaypoint = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
@@ -601,13 +601,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M02_M02_Waiter_IdleState;
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -631,7 +631,7 @@ f32 M02_M02_Waiter_root_enter(ScriptState *pSS) {
     M02_M02_Waiter_Variables *pScriptVariables;
 
     pFrame = __ob_rt_frame(pSS);
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -873,7 +873,7 @@ resume:
     case 5:
         if (!(variables->eventFlags & DrankAphrodisiac)) {
             SF.SendCommand(variables->glass, MSG_actionshow, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         }
@@ -884,7 +884,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1058,7 +1058,7 @@ resume:
         service->serviceFlags = (service->serviceFlags & ~GlassPickedUp) |
             ((((const DrinkServiceFrame *)pFrame->m_pNextVariables)->serviceFlags & ChildSucceeded) << 1);
         SF.SendCommand(variables->glass, MSG_actionhide, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -1091,14 +1091,14 @@ resume:
             DrinkServedMessage message = { variables->glass };
             SF.SendCommand(variables->drinkRecipient, MSG_evm02_drinkserved, &message, pSS->m_rThis);
         }
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
     case 9:
     case 10:
     case 11:
     case 13:
-        if (__ob_rt_check_timeout(pSS, 12) != 0) {
+        if (__ob_rt_check_timeout(pSS, 12)) {
             return 0.0f;
         }
     case 12:
@@ -1108,7 +1108,7 @@ resume:
     case 14:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1153,7 +1153,7 @@ void M02_M02_Waiter_IdleState_on_evm02_servedrink(ScriptState *pSS, ZMSG msg, vo
         ZDebugBreak();
     }
     if (!(pScriptVariables->eventFlags & 2)) {
-        pScriptVariables->drinkRecipient = (s32)payload->drinkRecipient;
+        pScriptVariables->drinkRecipient = payload->drinkRecipient;
         ((ScriptStateChangeArguments *)stateFrame)->target = &M02_M02_Waiter_ServeDrinkState;
         __ob_rt_call_state(pSS, stateFrame, 3, &__ob_rt_change_state);
     }
@@ -1205,7 +1205,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

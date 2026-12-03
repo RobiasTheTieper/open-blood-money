@@ -249,7 +249,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -576,7 +576,7 @@ f32 M01_M01_Useable_Getautograph_UseObject(ScriptState *pSS) {
         }
     case 40:
 exit_cleanup:
-        if (__ob_rt_check_timeout(pSS, ExitIndex) != 0) {
+        if (__ob_rt_check_timeout(pSS, ExitIndex)) {
             return 0.0f;
         }
     case ExitIndex: {
@@ -631,7 +631,7 @@ exit_cleanup:
     case 6:
     case 8:
         if (!vars->autographFlags.bits.b4 && !(vframe->starWaitUntil <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
         case 7:
@@ -732,7 +732,7 @@ exit_cleanup:
         seg->clip = M01_M01_Useable_Getautograph_savedAnim_Special_Ask_Autograph;
         seg->mode = PlayOnce;
         seg->from = 0.0f;
-        seg->to = (f32)vframe->touristPutDownFrame;
+        seg->to = vframe->touristPutDownFrame;
         seg->speed = 1.0f;
         return __ob_rt_alien_call(pSS, vframe->touristScript, pFrame, 15, &Alllevels_Basefunc_PlayIdleAnimationRange_fc);
     }
@@ -741,7 +741,7 @@ exit_cleanup:
         seg->clip = M01_M01_Useable_Getautograph_savedAnim_Special_WriteAutograph;
         seg->mode = PlayOnce;
         seg->from = 0.0f;
-        seg->to = (f32)vframe->starLeftHandFrame;
+        seg->to = vframe->starLeftHandFrame;
         seg->speed = 1.0f;
         return __ob_rt_alien_call(pSS, vframe->movieStarScript, pFrame, 16, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
     }
@@ -773,8 +773,8 @@ exit_cleanup:
         vframe->handFlags.b4 = ((const HandPropArguments *)seg)->result.bits.b0;
         seg->clip = M01_M01_Useable_Getautograph_savedAnim_Special_Ask_Autograph;
         seg->mode = PlayOnce;
-        seg->from = (f32)vframe->touristPutDownFrame;
-        seg->to = (f32)vframe->touristPickupFrame;
+        seg->from = vframe->touristPutDownFrame;
+        seg->to = vframe->touristPickupFrame;
         seg->speed = 1.0f;
         return __ob_rt_alien_call(pSS, vframe->touristScript, pFrame, 19, &Alllevels_Basefunc_PlayIdleAnimationRange_fc);
     }
@@ -782,8 +782,8 @@ exit_cleanup:
         volatile ScriptAnimationSegmentFrame *seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = M01_M01_Useable_Getautograph_savedAnim_Special_WriteAutograph;
         seg->mode = PlayOnce;
-        seg->from = (f32)vframe->starLeftHandFrame;
-        seg->to = (f32)vframe->starEndFrame;
+        seg->from = vframe->starLeftHandFrame;
+        seg->to = vframe->starEndFrame;
         seg->speed = 1.0f;
         return __ob_rt_alien_call(pSS, vframe->movieStarScript, pFrame, 20, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
     }
@@ -815,7 +815,7 @@ exit_cleanup:
         vframe->handFlags.b6 = ((const HandPropArguments *)seg)->result.bits.b0;
         seg->clip = M01_M01_Useable_Getautograph_savedAnim_Special_Ask_Autograph;
         seg->mode = PlayOnce;
-        seg->from = (f32)vframe->starEndFrame;
+        seg->from = vframe->starEndFrame;
         seg->to = -1.0f;
         seg->speed = 1.0f;
         return __ob_rt_alien_call(pSS, vframe->touristScript, pFrame, 23, &Alllevels_Basefunc_PlayIdleAnimationRange_fc);
@@ -824,7 +824,7 @@ exit_cleanup:
         volatile ScriptAnimationSegmentFrame *seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = M01_M01_Useable_Getautograph_savedAnim_Special_WriteAutograph;
         seg->mode = PlayOnce;
-        seg->from = (f32)vframe->starEndFrame;
+        seg->from = vframe->starEndFrame;
         seg->to = -1.0f;
         seg->speed = 1.0f;
         return __ob_rt_alien_call(pSS, vframe->movieStarScript, pFrame, 24, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -874,7 +874,7 @@ exit_cleanup:
     case 31:
     case 33:
         if (!vars->autographFlags.bits.b3 && !(vframe->touristWaitUntil <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 32) != 0) {
+            if (__ob_rt_check_timeout(pSS, 32)) {
                 return 0.0f;
             }
         case 32:
@@ -891,7 +891,7 @@ exit_cleanup:
     case 37:
     case 39:
         if (vars->autographFlags.bits.b0) {
-            if (__ob_rt_check_timeout(pSS, 38) != 0) {
+            if (__ob_rt_check_timeout(pSS, 38)) {
                 return 0.0f;
             }
         case 38:

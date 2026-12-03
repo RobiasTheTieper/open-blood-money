@@ -1994,7 +1994,7 @@ f32 M11_M11_Partyarranger_SendCommandToListedScripts(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         frame->count = ScriptImports.Zlist__Getcount(pScriptVariables->listedScripts);
-        frame->nr = 0U;
+        frame->nr = 0;
         for (;;) {
         case 2:
         case 5:
@@ -2003,13 +2003,13 @@ f32 M11_M11_Partyarranger_SendCommandToListedScripts(ScriptState *pSS) {
             }
             frame->ref = ScriptImports.Zlist__Getref(pScriptVariables->listedScripts, (s32)(s8)vframe->nr);
             SF.SendScriptCommand(vframe->ref, MSG_evm11projectorturnedonhelparrangerandcia, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         case 3:
         case 4:
-            frame->nr = (u8)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            frame->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -2107,7 +2107,7 @@ resume:
         args->clip = vars->drawPropsAnim;
         args->mode = ANIMCON_StopMatching;
         args->startFrame = 0.0f;
-        args->endFrame = (f32)frame->pickupFrame;
+        args->endFrame = frame->pickupFrame;
         args->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -2148,7 +2148,7 @@ resume:
         args = (volatile struct PlayRangeAnimArgs *)pFrame->m_pNextVariables;
         args->clip = vars->drawPropsAnim;
         args->mode = ANIMCON_StopMatching;
-        args->startFrame = (f32)frame->pickupFrame;
+        args->startFrame = frame->pickupFrame;
         args->endFrame = -1.0f;
         args->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -2161,7 +2161,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2281,11 +2281,11 @@ resume:
             if ((s8)frame->stepsRemaining <= 0) {
                 break;
             }
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
-            frame->stepsRemaining = (u8)(frame->stepsRemaining - 1);
+            frame->stepsRemaining = frame->stepsRemaining - 1;
             ScriptImports.Zgeom__Getposdir(pSS->m_rThis, &frame->actorPos, &frame->actorDir);
             ScriptImports.Zlink__Getanimendpoint(
                 pSS->m_rThis, Alllevels_Human_savedAnim_Movement_Walk_Backwards, pSS->m_rThis, &frame->endPos);
@@ -2302,7 +2302,7 @@ resume:
                 args->clip = Alllevels_Human_savedAnim_Movement_Walk_Backwards;
                 args->mode = ANIMCON_StopMatching;
                 args->startFrame = 0.0f;
-                args->endFrame = (f32)frame->endFrame;
+                args->endFrame = frame->endFrame;
                 args->speed = 1.5f;
                 __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
                 return SC_CONTINUE;
@@ -2317,7 +2317,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2406,13 +2406,13 @@ resume:
         TurnToHitmanArguments *turn = (TurnToHitmanArguments *)pFrame->m_pNextVariables;
         pScriptVariables->returnState3 = (const STATECONTROLLER *)pSS->m_pStateController;
         turn->target = (const STATECONTROLLER *)Alllevels_Perceptionconverter_savedHitman;
-        turn->quickTurnByte = (u8)(((volatile Alllevels_Human_TurnToFaceObject_Frame *)turn)->quickTurnByte | 1);
+        turn->quickTurnByte = ((volatile Alllevels_Human_TurnToFaceObject_Frame *)turn)->quickTurnByte | 1;
     }
         ((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->callResult = (u8)((vframe->callResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->callResult = (vframe->callResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile M11_M11_Partyarranger_BackStepState_F194_Frame *)pFrame->m_pNextVariables)->clip = (u16)pScriptVariables->attack01Anim;
         __ob_rt_call(pSS, pFrame, 3, &M11_M11_Partyarranger_BackStepState_F194_fc);
         return SC_CONTINUE;
@@ -2421,7 +2421,7 @@ resume:
         args->clip = (u16)pScriptVariables->attack01Anim;
         args->blendOutFrames = 0;
         args->endFrame = -1;
-        args->blendInFrames = (s32)pScriptVariables->attackSpeed;
+        args->blendInFrames = pScriptVariables->attackSpeed;
         args->reach = 50.0f;
     }
         __ob_rt_call(pSS, pFrame, 4, &M11_M11_Partyarranger_PlayApproachAnimation_fc);
@@ -2433,7 +2433,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2519,7 +2519,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2605,7 +2605,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2655,7 +2655,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2703,7 +2703,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->callResult = (u8)((vframe->callResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->callResult = (vframe->callResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile M11_M11_Partyarranger_BackStepState_F194_Frame *)pFrame->m_pNextVariables)->clip = (u16)pScriptVariables->comboAnim;
         __ob_rt_call(pSS, pFrame, 3, &M11_M11_Partyarranger_BackStepState_F194_fc);
         return SC_CONTINUE;
@@ -2711,7 +2711,7 @@ resume:
         ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->clip = (u16)pScriptVariables->comboAnim;
         ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->blendOutFrames = 0;
         ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->endFrame = 0x34;
-        ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->blendInFrames = (s32)pScriptVariables->attackSpeed;
+        ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->blendInFrames = pScriptVariables->attackSpeed;
         ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->reach = 150.0f;
         __ob_rt_call(pSS, pFrame, 4, &M11_M11_Partyarranger_PlayApproachAnimation_fc);
         return SC_CONTINUE;
@@ -2722,7 +2722,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2770,7 +2770,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->callResult = (u8)((vframe->callResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->callResult = (vframe->callResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile M11_M11_Partyarranger_BackStepState_F194_Frame *)pFrame->m_pNextVariables)->clip = (u16)pScriptVariables->comboAnim;
         __ob_rt_call(pSS, pFrame, 3, &M11_M11_Partyarranger_BackStepState_F194_fc);
         return SC_CONTINUE;
@@ -2778,7 +2778,7 @@ resume:
         ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->clip = (u16)pScriptVariables->comboAnim;
         ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->blendOutFrames = 0;
         ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->endFrame = -1;
-        ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->blendInFrames = (s32)pScriptVariables->attackSpeed;
+        ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->blendInFrames = pScriptVariables->attackSpeed;
         ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->reach = 250.0f;
         __ob_rt_call(pSS, pFrame, 4, &M11_M11_Partyarranger_PlayApproachAnimation_fc);
         return SC_CONTINUE;
@@ -2789,7 +2789,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2837,7 +2837,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->callResult = (u8)((vframe->callResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->callResult = (vframe->callResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile M11_M11_Partyarranger_BackStepState_F194_Frame *)pFrame->m_pNextVariables)->clip = (u16)pScriptVariables->comboAnim;
         __ob_rt_call(pSS, pFrame, 3, &M11_M11_Partyarranger_BackStepState_F194_fc);
         return SC_CONTINUE;
@@ -2845,7 +2845,7 @@ resume:
         ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->clip = (u16)pScriptVariables->comboAnim;
         ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->blendOutFrames = 53;
         ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->endFrame = 159;
-        ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->blendInFrames = (s32)pScriptVariables->attackSpeed;
+        ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->blendInFrames = pScriptVariables->attackSpeed;
         ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->reach = 150.0f;
     }
         __ob_rt_call(pSS, pFrame, 4, &M11_M11_Partyarranger_PlayApproachAnimation_fc);
@@ -2857,7 +2857,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2905,7 +2905,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->callResult = (u8)((vframe->callResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->callResult = (vframe->callResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile M11_M11_Partyarranger_BackStepState_F194_Frame *)pFrame->m_pNextVariables)->clip = (u16)pScriptVariables->combo02Anim;
         __ob_rt_call(pSS, pFrame, 3, &M11_M11_Partyarranger_BackStepState_F194_fc);
         return SC_CONTINUE;
@@ -2913,7 +2913,7 @@ resume:
         ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->clip = (u16)pScriptVariables->combo02Anim;
         ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->blendOutFrames = 0;
         ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->endFrame = -1;
-        ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->blendInFrames = (s32)pScriptVariables->attackSpeed;
+        ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->blendInFrames = pScriptVariables->attackSpeed;
         ((volatile M11_M11_Partyarranger_PlayApproachAnimation_Frame *)pFrame->m_pNextVariables)->reach = 300.0f;
         __ob_rt_call(pSS, pFrame, 4, &M11_M11_Partyarranger_PlayApproachAnimation_fc);
         return SC_CONTINUE;
@@ -2924,7 +2924,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2969,7 +2969,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->callResult = (u8)((frame->callResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->callResult = (frame->callResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         virtualFunction = SC_VIRTUAL_FUNCTION(pSS, VSlot_EnterIdle);
         __ob_rt_call(pSS, pFrame, 3, virtualFunction);
         return SC_CONTINUE;
@@ -2981,7 +2981,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -3121,7 +3121,7 @@ resume:
     case 3:
     case 6:
         if (ScriptImports.Zhm3Actor__Calculatestopdistancetoavoidobstacle(pSS->m_rThis) != 0.0f) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -3142,11 +3142,11 @@ resume:
                 frame->distToHitman <= vars->maxAttackDist[(s8)frame->scanIndex] &&
                 vars->attackStates[(s8)frame->scanIndex] != NULL) {
                 vars->validAttackIndices[(s8)frame->validCount] = (s8)frame->scanIndex;
-                frame->validCount = (u8)(frame->validCount + 1);
+                frame->validCount = frame->validCount + 1;
             }
         case 9:
-            frame->scanIndex = (u8)(frame->scanIndex + 1);
-            if (__ob_rt_check_timeout(pSS, 10) != 0) {
+            frame->scanIndex = frame->scanIndex + 1;
+            if (__ob_rt_check_timeout(pSS, 10)) {
                 return 0.0f;
             }
         }
@@ -3154,7 +3154,7 @@ resume:
         if ((s8)frame->validCount != 0) {
             s32 pick;
             frame->randomPick = (f32)ScriptImports.Engine__Randomrange(0, (s8)frame->validCount - 1);
-            pick = (s32)frame->randomPick;
+            pick = frame->randomPick;
             vars->plannedMoveDist = 0.0f;
             vars->chosenAttackIndex = pick;
             ScriptImports.Zgeom__Copyobjectposdir(vars->anchorRef, pSS->m_rThis);
@@ -3176,16 +3176,16 @@ resume:
     case 14:
     case 15:
 retry_pick_loop:
-        if (__ob_rt_check_timeout(pSS, 16) != 0) {
+        if (__ob_rt_check_timeout(pSS, 16)) {
             return 0.0f;
         }
     case 16: {
         s32 pick;
-        frame->randomPick = (f32)ScriptImports.Engine__Randomrange(0, 8);
-        pick = (s32)frame->randomPick;
+        frame->randomPick = ScriptImports.Engine__Randomrange(0, 8);
+        pick = frame->randomPick;
         vars->chosenAttackIndex = pick;
         if (vars->attackStates[pick] == NULL && (s8)frame->retryCount < 11) {
-            frame->retryCount = (u8)(frame->retryCount + 1);
+            frame->retryCount = frame->retryCount + 1;
             goto retry_pick_loop;
         }
     }
@@ -3193,7 +3193,7 @@ retry_pick_loop:
         s32 idx = vars->chosenAttackIndex;
         f32 dist;
         frame->randomDist = ScriptImports.Engine__Randomrange((s32)vars->minAttackDist[idx], (s32)vars->maxAttackDist[idx]);
-        dist = (f32)frame->randomDist;
+        dist = frame->randomDist;
         vars->plannedMoveDist = dist;
         ((struct ApproachDistArgs *)pFrame->m_pNextVariables)->distance = dist;
         __ob_rt_call(pSS, pFrame, 18, &M11_M11_Partyarranger_OffsetSceneMarkerFromHitman_fc);
@@ -3213,7 +3213,7 @@ retry_pick_loop:
     case 19:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3330,7 +3330,7 @@ loop_3:
         __ob_rt_call(pSS, &callFrame->header, 2, &M11_M11_Partyarranger_BackStepState_F197_fc);
         *(s32 *)&callFrame->type = ePerceptionType_HitmanVisible;
         *(s32 *)&callFrame->level = eInterestlevel_Threatening;
-        *(volatile s32 *)&callFrame->obj = (s32)(*(s32 *)&Alllevels_Perceptionconverter_savedHitman);
+        *(volatile s32 *)&callFrame->obj = *(s32 *)&Alllevels_Perceptionconverter_savedHitman;
         *(volatile s32 *)&callFrame->info = ePerceptionInfo_NONE;
         __ob_rt_call(pSS, &callFrame->header, 3, &SendPerception_fc);
     }
@@ -3358,7 +3358,7 @@ void M11_M11_Partyarranger_BackStepState_on_evm11_hitmanviproomleave(ScriptState
     __ob_rt_call(pSS, &callFrame->header, 5, &M11_M11_Partyarranger_BackStepState_F197_fc);
     *(s32 *)&callFrame->type = ePerceptionType_HitmanVisible;
     *(s32 *)&callFrame->level = eInterestlevel_Threatening;
-    *(volatile s32 *)&callFrame->obj = (s32)(*(s32 *)&Alllevels_Perceptionconverter_savedHitman);
+    *(volatile s32 *)&callFrame->obj = *(s32 *)&Alllevels_Perceptionconverter_savedHitman;
     *(volatile s32 *)&callFrame->info = ePerceptionInfo_NONE;
     __ob_rt_call(pSS, &callFrame->header, 6, &SendPerception_fc);
     SF.Free(callFrame);
@@ -3446,7 +3446,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3591,9 +3591,9 @@ f32 M11_M11_Partyarranger_PlayApproachAnimation(ScriptState *pSS) {
         args->pos = *(const volatile v3 *)&frame->hitmanPos;
         args->dir = *(const volatile v3 *)&frame->dirToHitman;
         args->blendOut = -1.0f;
-        args->start = (f32)frame->blendOutFrames;
-        args->blendIn = (f32)frame->startFrame;
-        args->blendInFrames = (f32)frame->blendInFrames;
+        args->start = frame->blendOutFrames;
+        args->blendIn = frame->startFrame;
+        args->blendInFrames = frame->blendInFrames;
         args->flags = 1;
         args->followUp = &M11_M11_Partyarranger_BackStepState_F196_fc;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_fc);
@@ -3780,7 +3780,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendScriptCommand(pScriptVariables->agentciaRef, MSG_evm11_arrangercommingbackforcuddle, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -3790,10 +3790,10 @@ resume:
         ScriptImports.Zgeom__Getposdir(vframe->usePointRef, (v3 *)position, direction);
         ScriptImports.Math__Vscalar(direction, direction, -130.0f);
         ScriptImports.Math__Vadd((v3 *)position, (v3 *)position, direction);
-        *(volatile s32 *)&((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->destination.x = (s32)vframe->destinationX;
+        *(volatile s32 *)&((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->destination.x = vframe->destinationX;
         *(volatile u32 *)&((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->destination.y = (u32)vframe->destinationY;
-        *(volatile s32 *)&((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->destination.z = (s32)vframe->destinationZ;
-        ((volatile Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->followUp = (const FUNCTIONCONTROLLER *)0;
+        *(volatile s32 *)&((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->destination.z = vframe->destinationZ;
+        ((volatile Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->followUp = NULL;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_WalkToPositionWithFollowUp_fc);
         return SC_CONTINUE;
     case 3:
@@ -3811,14 +3811,14 @@ resume:
         }
         pScriptVariables->agentCheckTime = (f32)(now + 60.0f);
         next->bodyPosition = 0;
-        *(u8 *)&next->frameFlags = (s8)((u8) * (u8 *)&((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)next)->result & 0xFE);
+        *(u8 *)&next->frameFlags = (u8) * (u8 *)&((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)next)->result & 0xFE;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_SitDownWithAnimations_fc);
         return SC_CONTINUE;
     case 4:
         pSS->m_Flags &= ~SC_KEEP_RUNNING;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3926,7 +3926,7 @@ f32 M11_M11_Partyarranger_root_enter(ScriptState *pSS) {
         pScriptVariables->pyroStartAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Pyro_Start");
         pScriptVariables->pyro360Anim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Pyro_360");
         pScriptVariables->attackSpeed = 2.0f;
-        pScriptVariables->agentciaScript = 0U;
+        pScriptVariables->agentciaScript = 0;
         pScriptVariables->returnState2 = 0;
         pScriptVariables->showReadyProgress = 0;
         pScriptVariables->agentDialogLine = 0;
@@ -3968,7 +3968,7 @@ f32 M11_M11_Partyarranger_root_enter(ScriptState *pSS) {
         ScriptImports.Item__Hideitem(pScriptVariables->rightPropItem);
         next = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
         next->actor = (u32)pSS->m_rThis;
-        next->item = (s32)pScriptVariables->combinedPropItem;
+        next->item = pScriptVariables->combinedPropItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
     case 3:
@@ -4009,7 +4009,7 @@ checkDisguise:
         }
     case 3:
         frame->disguiseIndex = saved->disguiseIndex + 1;
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
         goto checkDisguise;
@@ -4134,7 +4134,7 @@ void M11_M11_Partyarranger_on_evm11_agentcuddle(ScriptState *pSS, ZMSG msg, void
 
 void M11_M11_Partyarranger_on_evm11_agentdialog(ScriptState *pSS, ZMSG msg, void *pData) {
     const MSG_evm11_agentdialog_Payload *payload = pData;
-    ((M11_M11_Partyarranger_Variables *)pSS->m_pScriptVariables)->agentDialogLine = (s32)payload->agentDialogLine;
+    ((M11_M11_Partyarranger_Variables *)pSS->m_pScriptVariables)->agentDialogLine = payload->agentDialogLine;
 }
 
 void M11_M11_Partyarranger_on_evm11_agentinviproom(ScriptState *pSS, ZMSG msg, void *pData) {
@@ -4176,7 +4176,7 @@ void M11_M11_Partyarranger_on_evm11_projectorturnedoff(ScriptState *pSS, ZMSG ms
     M11_M11_Partyarranger_Variables *pScriptVariables;
 
     pScriptVariables = pSS->m_pScriptVariables;
-    pScriptVariables->arrangerFlags = (s32)(pScriptVariables->arrangerFlags & 0xFFF7FFFF);
+    pScriptVariables->arrangerFlags = pScriptVariables->arrangerFlags & 0xFFF7FFFF;
 }
 
 void M11_M11_Partyarranger_on_evm11_projectorturnedon(ScriptState *pSS, ZMSG msg, void *pData) {
@@ -4204,7 +4204,7 @@ void M11_M11_Partyarranger_on_evm11_pyrodone(ScriptState *pSS, ZMSG msg, void *p
     M11_M11_Partyarranger_Variables *pScriptVariables;
 
     pScriptVariables = pSS->m_pScriptVariables;
-    pScriptVariables->arrangerFlags = (s32)((pScriptVariables->arrangerFlags & 0xFFEFFFFF) | ((payload->isDone & 1) << 0x14));
+    pScriptVariables->arrangerFlags = (pScriptVariables->arrangerFlags & 0xFFEFFFFF) | ((payload->isDone & 1) << 0x14);
 }
 
 void M11_M11_Partyarranger_on_evm11_pyrovalvefixed(ScriptState *pSS, ZMSG msg, void *pData) {
@@ -4296,7 +4296,7 @@ f32 M11_M11_Partyarranger_EnterIdle(ScriptState *pSS) {
     case 1:
         if (pScriptVariables->weaponType != 0 && (pScriptVariables->actorFlags & HUMAN_FLAG_WEAPON_DRAWN)) {
             next = (Alllevels_Human_HolsterWeapon_Frame *)pFrame->m_pNextVariables;
-            *(u8 *)&next->frameFlags = (u8)(*(u8 *)&next->frameFlags & 0xFE);
+            *(u8 *)&next->frameFlags = *(u8 *)&next->frameFlags & 0xFE;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_HolsterWeapon_fc);
             return SC_CONTINUE;
         }
@@ -4331,7 +4331,7 @@ f32 M11_M11_Partyarranger_OnStandUp(ScriptState *pSS) {
     case 1:
         pScriptVariables->flag2A0_22 = 0;
         SF.SendScriptCommand(pScriptVariables->agentciaRef, MSG_evm11_arrangerdonecuddle, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -4553,7 +4553,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M11_M11_Partyarranger_WalkRandomWaypointsState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        vframe->index = 0U;
+        vframe->index = 0;
     case 2:
     case 6:
 loop_check:
@@ -4563,7 +4563,7 @@ loop_check:
             {
                 volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
                 args->target = vframe->rndref;
-                args->followUp = (const FUNCTIONCONTROLLER *)0;
+                args->followUp = NULL;
                 args->runFollowUp = 1;
             }
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -4574,21 +4574,21 @@ loop_check:
         __ob_rt_call_state(pSS, pFrame, 8, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
-        vframe->callResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         ((volatile Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
     case 4:
     case 5:
-        vframe->index = (u8)(vframe->index + 1);
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        vframe->index = vframe->index + 1;
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
         goto loop_check;
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4728,7 +4728,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F189(ScriptState *pSS) {
     M11_M11_Partyarranger_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
     vframe = (const volatile M11_M11_Partyarranger_DrawPropsState_F189_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -4748,7 +4748,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F189(ScriptState *pSS) {
             playback->clip = (u16)pScriptVariables->pyroStartAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)pScriptVariables->metakeyframenr4;
+            playback->to = pScriptVariables->metakeyframenr4;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -4757,7 +4757,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F189(ScriptState *pSS) {
         messageData = vframe->cueId;
         SF.SendScriptCommand(pScriptVariables->pyroScript, MSG_ev_m11pyrobackburst, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -4766,7 +4766,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F189(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = (u16)pScriptVariables->pyroStartAnim;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)pScriptVariables->metakeyframenr4;
+            playback->from = pScriptVariables->metakeyframenr4;
             playback->to = -1.0f;
             playback->speed = 1.0f;
         }
@@ -4780,7 +4780,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F189(ScriptState *pSS) {
             break;
         }
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -4805,7 +4805,7 @@ f32 M11_M11_Partyarranger_PyroAccidentState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->flags = (u8)(pStateVariables->flags & 0xFE);
+        pStateVariables->flags = pStateVariables->flags & 0xFE;
         ScriptImports.Silevelcontrol__Incaccidentkill(pSS->m_rThis);
     }
     return __ob_rt_return(pSS);
@@ -4818,7 +4818,7 @@ void M11_M11_Partyarranger_PyroAccidentState_on_evm11hminpyroshow(ScriptState *p
     M11_M11_Partyarranger_Variables *pScriptVariables;
 
     pScriptVariables = pSS->m_pScriptVariables;
-    *(s32 *)&pScriptVariables->arrangerFlags = (s32)(pScriptVariables->arrangerFlags | 0x800);
+    *(s32 *)&pScriptVariables->arrangerFlags = pScriptVariables->arrangerFlags | 0x800;
     if (((M11_M11_Partyarranger_PyroAccidentState_Variables *)pSS->m_pStateVariables)->flags & 1) {
         SF.SendCommand(Alllevels_Perceptionconverter_savedHitman, MSG_forcedie, NULL, pSS->m_rThis);
     }
@@ -4953,7 +4953,7 @@ resume:
         }
     case 2:
         SF.SendScriptCommand(vars->pyroController, MSG_ev_m11pyrofixshow, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -4964,7 +4964,7 @@ resume:
         stateVars->flags |= 1U;
         if ((vars->flags & 0x800U) != 0) {
             SF.SendCommand(Alllevels_Perceptionconverter_savedHitman, MSG_forcedie, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -4974,7 +4974,7 @@ resume:
         return SC_CONTINUE;
     case 6:
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_evm11_burnarranger, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7: {
@@ -5019,7 +5019,7 @@ resume:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -5071,7 +5071,7 @@ resume:
         return SC_CONTINUE;
     case 3:
         next = pFrame->m_pNextVariables;
-        *(u8 *)&((M11_M11_Partyarranger_StartGuestsClapping_Frame *)next)->frameFlags = (s8)((u8) * (u8 *)&((M11_M11_Partyarranger_StartGuestsClapping_Frame *)next)->frameFlags & 0xFE);
+        *(u8 *)&((M11_M11_Partyarranger_StartGuestsClapping_Frame *)next)->frameFlags = (u8) * (u8 *)&((M11_M11_Partyarranger_StartGuestsClapping_Frame *)next)->frameFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 4, &M11_M11_Partyarranger_StartGuestsClapping_fc);
         return SC_CONTINUE;
     case 4:
@@ -5084,7 +5084,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -5411,7 +5411,7 @@ resume:
 done33:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -5431,7 +5431,7 @@ f32 M11_M11_Partyarranger_state18_destroy(ScriptState *pSS) {
     M11_M11_Partyarranger_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
     pScriptVariables = pSS->m_pScriptVariables;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
@@ -5441,7 +5441,7 @@ f32 M11_M11_Partyarranger_state18_destroy(ScriptState *pSS) {
         messageData = 0;
         SF.SendScriptCommand(pScriptVariables->showController, MSG_evm11_pyroshowonnow, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -5464,7 +5464,7 @@ f32 M11_M11_Partyarranger_PlayRaiseHellPyro(ScriptState *pSS) {
     M11_M11_Partyarranger_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
     vframe = (const volatile M11_M11_Partyarranger_PlayRaiseHellPyro_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -5484,7 +5484,7 @@ f32 M11_M11_Partyarranger_PlayRaiseHellPyro(ScriptState *pSS) {
             playback->clip = (u16)pScriptVariables->pyroRaiseHellAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)pScriptVariables->metakeyframenr;
+            playback->to = pScriptVariables->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -5493,7 +5493,7 @@ f32 M11_M11_Partyarranger_PlayRaiseHellPyro(ScriptState *pSS) {
         messageData = vframe->cueId;
         SF.SendScriptCommand(pScriptVariables->pyroScript, MSG_ev_m11pyrofrontburst, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -5502,7 +5502,7 @@ f32 M11_M11_Partyarranger_PlayRaiseHellPyro(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = (u16)pScriptVariables->pyroRaiseHellAnim;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)pScriptVariables->metakeyframenr;
+            playback->from = pScriptVariables->metakeyframenr;
             playback->to = -1.0f;
             playback->speed = 1.0f;
         }
@@ -5516,7 +5516,7 @@ f32 M11_M11_Partyarranger_PlayRaiseHellPyro(ScriptState *pSS) {
             break;
         }
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -5542,7 +5542,7 @@ f32 M11_M11_Partyarranger_PlayPyro360(ScriptState *pSS) {
     M11_M11_Partyarranger_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
     vframe = (const volatile M11_M11_Partyarranger_PlayPyro360_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -5559,7 +5559,7 @@ f32 M11_M11_Partyarranger_PlayPyro360(ScriptState *pSS) {
         messageData = vframe->cueId;
         SF.SendScriptCommand(pScriptVariables->pyroScript, MSG_ev_m11pyroburnaround, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -5576,7 +5576,7 @@ f32 M11_M11_Partyarranger_PlayPyro360(ScriptState *pSS) {
             break;
         }
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -5603,7 +5603,7 @@ f32 M11_M11_Partyarranger_PlayRaiseHellPyroAlternate(ScriptState *pSS) {
     M11_M11_Partyarranger_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
     vframe = (const volatile M11_M11_Partyarranger_PlayRaiseHellPyroAlternate_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -5623,7 +5623,7 @@ f32 M11_M11_Partyarranger_PlayRaiseHellPyroAlternate(ScriptState *pSS) {
             playback->clip = (u16)pScriptVariables->pyroRaiseHellAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)pScriptVariables->metakeyframenr;
+            playback->to = pScriptVariables->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -5632,7 +5632,7 @@ f32 M11_M11_Partyarranger_PlayRaiseHellPyroAlternate(ScriptState *pSS) {
         messageData = vframe->cueId;
         SF.SendScriptCommand(pScriptVariables->pyroScript, MSG_ev_m11pyroburstall, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -5641,7 +5641,7 @@ f32 M11_M11_Partyarranger_PlayRaiseHellPyroAlternate(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = (u16)pScriptVariables->pyroRaiseHellAnim;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)pScriptVariables->metakeyframenr;
+            playback->from = pScriptVariables->metakeyframenr;
             playback->to = -1.0f;
             playback->speed = 1.0f;
         }
@@ -5655,7 +5655,7 @@ f32 M11_M11_Partyarranger_PlayRaiseHellPyroAlternate(ScriptState *pSS) {
             break;
         }
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -5682,7 +5682,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F192(ScriptState *pSS) {
     M11_M11_Partyarranger_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
     vframe = (const volatile M11_M11_Partyarranger_DrawPropsState_F192_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -5702,7 +5702,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F192(ScriptState *pSS) {
             playback->clip = (u16)pScriptVariables->pyroFireballLeftAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)pScriptVariables->metakeyframenr2;
+            playback->to = pScriptVariables->metakeyframenr2;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -5711,7 +5711,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F192(ScriptState *pSS) {
         messageData = vframe->cueId;
         SF.SendScriptCommand(pScriptVariables->pyroScript, MSG_ev_m11pyrobursteven, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -5720,7 +5720,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F192(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = (u16)pScriptVariables->pyroFireballLeftAnim;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)pScriptVariables->metakeyframenr2;
+            playback->from = pScriptVariables->metakeyframenr2;
             playback->to = -1.0f;
             playback->speed = 1.0f;
         }
@@ -5734,7 +5734,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F192(ScriptState *pSS) {
             break;
         }
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -5761,7 +5761,7 @@ f32 M11_M11_Partyarranger_PlayFireballRightPyro(ScriptState *pSS) {
     M11_M11_Partyarranger_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
     vframe = (const volatile M11_M11_Partyarranger_PlayFireballRightPyro_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -5781,7 +5781,7 @@ f32 M11_M11_Partyarranger_PlayFireballRightPyro(ScriptState *pSS) {
             playback->clip = (u16)pScriptVariables->pyroFireballRightAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)pScriptVariables->metakeyframenr3;
+            playback->to = pScriptVariables->metakeyframenr3;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -5790,7 +5790,7 @@ f32 M11_M11_Partyarranger_PlayFireballRightPyro(ScriptState *pSS) {
         messageData = vframe->cueId;
         SF.SendScriptCommand(pScriptVariables->pyroScript, MSG_ev_m11pyroburstodd, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -5799,7 +5799,7 @@ f32 M11_M11_Partyarranger_PlayFireballRightPyro(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = (u16)pScriptVariables->pyroFireballRightAnim;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)pScriptVariables->metakeyframenr3;
+            playback->from = pScriptVariables->metakeyframenr3;
             playback->to = -1.0f;
             playback->speed = 1.0f;
         }
@@ -5813,7 +5813,7 @@ f32 M11_M11_Partyarranger_PlayFireballRightPyro(ScriptState *pSS) {
             break;
         }
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -5847,7 +5847,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F193(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     frame = (M11_M11_Partyarranger_DrawPropsState_F193_Frame *)pFrame;
     vframe = (const volatile M11_M11_Partyarranger_DrawPropsState_F193_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -5860,7 +5860,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F193(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->arrangerFlags = (s32)(pScriptVariables->arrangerFlags & 0xFFEFFFFF);
+        pScriptVariables->arrangerFlags = pScriptVariables->arrangerFlags & 0xFFEFFFFF;
         if (*(volatile u8 *)&frame->frameFlags & 1) {
             next = pFrame->m_pNextVariables;
             {
@@ -5868,7 +5868,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F193(ScriptState *pSS) {
                 playback->clip = (u16)pScriptVariables->pyroFireballRightAnim;
                 playback->mode = ANIMCON_StopMatching;
                 playback->from = 0.0f;
-                playback->to = (f32)pScriptVariables->metakeyframenr3;
+                playback->to = pScriptVariables->metakeyframenr3;
                 playback->speed = 1.0f;
             }
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -5881,7 +5881,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F193(ScriptState *pSS) {
             SF.SendScriptCommand(((const volatile PartyVariables *)pScriptVariables)->pyroScript, MSG_ev_m11pyrofireleft, (void *)&cueWithoutPlayback, sender);
         }
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 5) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 5)) {
         case 4:
         case 5:
         case 6:
@@ -5891,7 +5891,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F193(ScriptState *pSS) {
                 break;
             }
             result = 0.0f;
-            if (__ob_rt_check_timeout(pSS, 8) != 0) {
+            if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
         case 8:
@@ -5903,7 +5903,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F193(ScriptState *pSS) {
         cueAfterPlayback = vframe->cueId;
         SF.SendScriptCommand(pScriptVariables->pyroScript, MSG_ev_m11pyrofireleft, (void *)&cueAfterPlayback, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -5912,7 +5912,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F193(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = (u16)pScriptVariables->pyroFireballRightAnim;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)pScriptVariables->metakeyframenr3;
+            playback->from = pScriptVariables->metakeyframenr3;
             playback->to = -1.0f;
             playback->speed = 1.0f;
         }
@@ -5946,7 +5946,7 @@ f32 M11_M11_Partyarranger_PlayFireballLeftPyro(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     frame = (M11_M11_Partyarranger_PlayFireballLeftPyro_Frame *)pFrame;
     vframe = (const volatile M11_M11_Partyarranger_PlayFireballLeftPyro_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -5959,7 +5959,7 @@ f32 M11_M11_Partyarranger_PlayFireballLeftPyro(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->arrangerFlags = (s32)(pScriptVariables->arrangerFlags & 0xFFEFFFFF);
+        pScriptVariables->arrangerFlags = pScriptVariables->arrangerFlags & 0xFFEFFFFF;
         if (*(volatile u8 *)&frame->frameFlags & 1) {
             next = pFrame->m_pNextVariables;
             {
@@ -5967,7 +5967,7 @@ f32 M11_M11_Partyarranger_PlayFireballLeftPyro(ScriptState *pSS) {
                 playback->clip = (u16)pScriptVariables->pyroFireballLeftAnim;
                 playback->mode = ANIMCON_StopMatching;
                 playback->from = 0.0f;
-                playback->to = (f32)pScriptVariables->metakeyframenr2;
+                playback->to = pScriptVariables->metakeyframenr2;
                 playback->speed = 1.0f;
             }
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -5980,7 +5980,7 @@ f32 M11_M11_Partyarranger_PlayFireballLeftPyro(ScriptState *pSS) {
             SF.SendScriptCommand(((const volatile PartyVariables *)pScriptVariables)->pyroScript, MSG_ev_m11pyrofireright, (void *)&cueWithoutPlayback, sender);
         }
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 5) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 5)) {
         case 4:
         case 5:
         case 6:
@@ -5990,7 +5990,7 @@ f32 M11_M11_Partyarranger_PlayFireballLeftPyro(ScriptState *pSS) {
                 break;
             }
             result = 0.0f;
-            if (__ob_rt_check_timeout(pSS, 8) != 0) {
+            if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
         case 8:
@@ -6002,7 +6002,7 @@ f32 M11_M11_Partyarranger_PlayFireballLeftPyro(ScriptState *pSS) {
         cueAfterPlayback = vframe->cueId;
         SF.SendScriptCommand(pScriptVariables->pyroScript, MSG_ev_m11pyrofireright, (void *)&cueAfterPlayback, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -6011,7 +6011,7 @@ f32 M11_M11_Partyarranger_PlayFireballLeftPyro(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = (u16)pScriptVariables->pyroFireballLeftAnim;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)pScriptVariables->metakeyframenr2;
+            playback->from = pScriptVariables->metakeyframenr2;
             playback->to = -1.0f;
             playback->speed = 1.0f;
         }
@@ -6038,7 +6038,7 @@ f32 M11_M11_Partyarranger_PlayPyroStart(ScriptState *pSS) {
     M11_M11_Partyarranger_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
     vframe = (const volatile M11_M11_Partyarranger_PlayPyroStart_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -6058,7 +6058,7 @@ f32 M11_M11_Partyarranger_PlayPyroStart(ScriptState *pSS) {
             playback->clip = (u16)pScriptVariables->pyroStartAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)pScriptVariables->metakeyframenr4;
+            playback->to = pScriptVariables->metakeyframenr4;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -6067,7 +6067,7 @@ f32 M11_M11_Partyarranger_PlayPyroStart(ScriptState *pSS) {
         messageData = vframe->cueId;
         SF.SendScriptCommand(pScriptVariables->pyroScript, MSG_ev_m11pyroinvmoses, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -6076,7 +6076,7 @@ f32 M11_M11_Partyarranger_PlayPyroStart(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = (u16)pScriptVariables->pyroStartAnim;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)pScriptVariables->metakeyframenr4;
+            playback->from = pScriptVariables->metakeyframenr4;
             playback->to = -1.0f;
             playback->speed = 1.0f;
         }
@@ -6090,7 +6090,7 @@ f32 M11_M11_Partyarranger_PlayPyroStart(ScriptState *pSS) {
             break;
         }
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -6117,7 +6117,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F188(ScriptState *pSS) {
     M11_M11_Partyarranger_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
     vframe = (const volatile M11_M11_Partyarranger_DrawPropsState_F188_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -6137,7 +6137,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F188(ScriptState *pSS) {
             playback->clip = (u16)pScriptVariables->pyroRaiseHellAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)pScriptVariables->metakeyframenr;
+            playback->to = pScriptVariables->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -6146,7 +6146,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F188(ScriptState *pSS) {
         messageData = vframe->cueId;
         SF.SendScriptCommand(pScriptVariables->pyroScript, MSG_ev_m11pyromoses, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -6155,7 +6155,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F188(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = (u16)pScriptVariables->pyroRaiseHellAnim;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)pScriptVariables->metakeyframenr;
+            playback->from = pScriptVariables->metakeyframenr;
             playback->to = -1.0f;
             playback->speed = 1.0f;
         }
@@ -6169,7 +6169,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F188(ScriptState *pSS) {
             break;
         }
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -6196,7 +6196,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F190(ScriptState *pSS) {
     M11_M11_Partyarranger_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
     vframe = (const volatile M11_M11_Partyarranger_DrawPropsState_F190_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -6216,7 +6216,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F190(ScriptState *pSS) {
             playback->clip = (u16)pScriptVariables->pyroRaiseHellAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)pScriptVariables->metakeyframenr;
+            playback->to = pScriptVariables->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -6225,7 +6225,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F190(ScriptState *pSS) {
         messageData = vframe->cueId;
         SF.SendScriptCommand(pScriptVariables->pyroScript, MSG_ev_m11pyroraisehell, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -6234,7 +6234,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F190(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = (u16)pScriptVariables->pyroRaiseHellAnim;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)pScriptVariables->metakeyframenr;
+            playback->from = pScriptVariables->metakeyframenr;
             playback->to = -1.0f;
             playback->speed = 1.0f;
         }
@@ -6248,7 +6248,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F190(ScriptState *pSS) {
             break;
         }
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -6274,7 +6274,7 @@ f32 M11_M11_Partyarranger_PlaySweepLeftPyro(ScriptState *pSS) {
     M11_M11_Partyarranger_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
     vframe = (const volatile M11_M11_Partyarranger_PlaySweepLeftPyro_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -6291,7 +6291,7 @@ f32 M11_M11_Partyarranger_PlaySweepLeftPyro(ScriptState *pSS) {
         messageData = vframe->cueId;
         SF.SendScriptCommand(pScriptVariables->pyroScript, MSG_ev_m11pyrosweepleft, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -6308,7 +6308,7 @@ f32 M11_M11_Partyarranger_PlaySweepLeftPyro(ScriptState *pSS) {
             break;
         }
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -6334,7 +6334,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F187(ScriptState *pSS) {
     M11_M11_Partyarranger_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
     vframe = (const volatile M11_M11_Partyarranger_DrawPropsState_F187_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -6351,7 +6351,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F187(ScriptState *pSS) {
         messageData = vframe->cueId;
         SF.SendScriptCommand(pScriptVariables->pyroScript, MSG_ev_m11pyrosweepright, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -6368,7 +6368,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F187(ScriptState *pSS) {
             break;
         }
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -6395,7 +6395,7 @@ f32 M11_M11_Partyarranger_PlayRaiseHellPyroEarly(ScriptState *pSS) {
     M11_M11_Partyarranger_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
     vframe = (const volatile M11_M11_Partyarranger_PlayRaiseHellPyroEarly_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -6415,7 +6415,7 @@ f32 M11_M11_Partyarranger_PlayRaiseHellPyroEarly(ScriptState *pSS) {
             playback->clip = (u16)pScriptVariables->pyroRaiseHellAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)pScriptVariables->metakeyframenr;
+            playback->to = pScriptVariables->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -6424,7 +6424,7 @@ f32 M11_M11_Partyarranger_PlayRaiseHellPyroEarly(ScriptState *pSS) {
         messageData = vframe->messageData;
         SF.SendScriptCommand(pScriptVariables->pyroScript, MSG_ev_m11pyrothegrandfinal, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -6433,7 +6433,7 @@ f32 M11_M11_Partyarranger_PlayRaiseHellPyroEarly(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = (u16)pScriptVariables->pyroRaiseHellAnim;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)pScriptVariables->metakeyframenr;
+            playback->from = pScriptVariables->metakeyframenr;
             playback->to = -1.0f;
             playback->speed = 1.0f;
         }
@@ -6459,7 +6459,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F191(ScriptState *pSS) {
     M11_M11_Partyarranger_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
     vframe = (const volatile M11_M11_Partyarranger_DrawPropsState_F191_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -6477,7 +6477,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F191(ScriptState *pSS) {
         next->clip = (u16)pScriptVariables->pyroRaiseHellAnim;
         next->playbackMode = ANIMCON_StopMatching;
         next->from = 0.0f;
-        next->to = (f32)pScriptVariables->metakeyframenr;
+        next->to = pScriptVariables->metakeyframenr;
         next->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -6485,7 +6485,7 @@ f32 M11_M11_Partyarranger_DrawPropsState_F191(ScriptState *pSS) {
         messageData = vframe->messageData;
         SF.SendScriptCommand(pScriptVariables->pyroScript, MSG_ev_m11pyrothegrandfinal, &messageData, pSS->m_rThis);
         result2 = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 3) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 3)) {
             break;
         }
         return 0.0f;
@@ -6531,7 +6531,7 @@ f32 M11_M11_Partyarranger_PrepareShowState_run(ScriptState *pSS) {
     frame = (M11_M11_Partyarranger_PrepareShowState_run_Frame *)pFrame;
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(M11_M11_Partyarranger_PrepareShowState_run_Children));
@@ -6580,7 +6580,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -6690,13 +6690,13 @@ f32 M11_M11_Partyarranger_StartGuestsClapping(ScriptState *pSS) {
                 selfRef = ((const volatile ScriptState *)pSS)->m_rThis;
                 SF.SendCommand(frame->currentGuest, MSG_evm11_startclap, &payload, selfRef);
             }
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         case 3:
         case 4:
-            frame->guestIndex = (u8)(frame->guestIndex + 1);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            frame->guestIndex = frame->guestIndex + 1;
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -6721,7 +6721,7 @@ f32 M11_M11_Partyarranger_SendShowGoToSeeToListed(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         vframe->showGoToSeeList = pScriptVariables->showGoToSeeList;
-        vframe->nr = 0U;
+        vframe->nr = 0;
         for (;;) {
         case 2:
         case 5:
@@ -6731,13 +6731,13 @@ f32 M11_M11_Partyarranger_SendShowGoToSeeToListed(ScriptState *pSS) {
             }
             vframe->ref = ScriptImports.Zlist__Getref(vframe->showGoToSeeList, (s32)(s8)vframe->nr);
             SF.SendCommand(vframe->ref, MSG_evm11_showgotosee, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         case 3:
         case 4:
-            vframe->nr = (u8)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            vframe->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -6801,7 +6801,7 @@ find_seated_agent:
             ScriptImports.Zlink__Stopallanims(pSS->m_rThis);
             SF.SendScriptCommand(pScriptVariables->agentciaRef, MSG_evm11cuddlestart, NULL, pSS->m_rThis);
             result = 0.0f;
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return result;
             }
         case 4:
@@ -6827,11 +6827,11 @@ find_seated_agent:
     case 5:
         SF.SendScriptCommand(pScriptVariables->agentciaRef, MSG_evm11cuddleloop, NULL, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return result;
         }
     case 6:
-        vframe->loopIndex = 0U;
+        vframe->loopIndex = 0;
     case 7:
     case 11:
 check_animation_repetitions:
@@ -6854,9 +6854,9 @@ check_animation_repetitions:
         return SC_CONTINUE;
     case 9:
     case 10:
-        vframe->loopIndex = (u8)(vframe->loopIndex + 1);
+        vframe->loopIndex = vframe->loopIndex + 1;
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 0xB) != 0) {
+        if (__ob_rt_check_timeout(pSS, 0xB)) {
             return result;
         }
         goto check_animation_repetitions;
@@ -6895,14 +6895,14 @@ f32 M11_M11_Partyarranger_WaitSeconds(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Human_PlayStandAnimationByTension_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->waitUntil = (f32)(ScriptImports.Engine__Gettime() + vframe->duration);
+        frame->waitUntil = ScriptImports.Engine__Gettime() + vframe->duration;
     case 2:
     case 3:
     case 5:
         if (vframe->waitUntil <= ScriptImports.Engine__Gettime()) {
             break;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -6982,8 +6982,8 @@ resume:
         case 2:
         case 3:
         case 5:
-            if (ScriptImports.Dialog__Isplaying() != 0) {
-                if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (ScriptImports.Dialog__Isplaying()) {
+                if (__ob_rt_check_timeout(pSS, 4)) {
                     return 0.0f;
                 }
             case 4:
@@ -7016,8 +7016,8 @@ stage_1:
     case 8:
     case 9:
     case 11:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 10) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 10)) {
                 return 0.0f;
             }
         case 10:
@@ -7033,8 +7033,8 @@ stage_4:
     case 23:
     case 24:
     case 26:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 25) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 25)) {
                 return 0.0f;
             }
         case 25:
@@ -7057,8 +7057,8 @@ stage_3:
     case 18:
     case 19:
     case 21:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 20) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 20)) {
                 return 0.0f;
             }
         case 20:
@@ -7074,8 +7074,8 @@ stage_2:
     case 13:
     case 14:
     case 16:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 15) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 15)) {
                 return 0.0f;
             }
         case 15:
@@ -7112,7 +7112,7 @@ after_dialog:
     case 32:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -7265,7 +7265,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -7329,7 +7329,7 @@ void M11_M11_Partyarranger_TalkToCiaAgentState_on_evm11_agentdialog(ScriptState 
     }
     agentDialogLine2 = payload->agentDialogLine;
     if (agentDialogLine2 == 3) {
-        pScriptVariables->agentDialogLine = (s32)agentDialogLine2;
+        pScriptVariables->agentDialogLine = agentDialogLine2;
         ((ScriptStateChangeArguments *)stateFrame)->target = &M11_M11_Partyarranger_TalkToCiaAgentState;
         __ob_rt_call_state(pSS, stateFrame, 0xE, &__ob_rt_change_state);
     }
@@ -7547,14 +7547,14 @@ listen_loop:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
     case 9:
     case 10:
-        frame->listenCount = (u8)(frame->listenCount + 1);
-        if (__ob_rt_check_timeout(pSS, 11) == 0) {
+        frame->listenCount = frame->listenCount + 1;
+        if (!__ob_rt_check_timeout(pSS, 11)) {
             goto listen_loop;
         }
         return 0.0f;
@@ -7838,7 +7838,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -7902,7 +7902,7 @@ wait_loop:
         if ((vars->arrangerFlags & 0x1000U) == 0) {
             break;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -7940,7 +7940,7 @@ f32 M11_M11_Partyarranger_WaitForShowReadyState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->readyFlags = (u8)(pStateVariables->readyFlags & 0xFE);
+        pStateVariables->readyFlags = pStateVariables->readyFlags & 0xFE;
         pScriptVariables->idleState = (const STATECONTROLLER *)pSS->m_pStateController;
         if (pScriptVariables->showReadyProgress == 0) {
             pScriptVariables->showReadyProgress = 1;
@@ -7967,7 +7967,7 @@ check_show_ready_cleanup:
         if (pScriptVariables->showReadyProgress == 1 && (pStateVariables->readyFlags & 1)) {
             pScriptVariables->showReadyProgress = 0;
             pSS->m_Flags |= SC_KEEP_RUNNING;
-            pStateVariables->readyFlags = (u8)(pStateVariables->readyFlags & 0xFE);
+            pStateVariables->readyFlags = pStateVariables->readyFlags & 0xFE;
             pSS->m_Flags &= ~SC_KEEP_RUNNING;
         }
         break;
@@ -8065,7 +8065,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendScriptCommand(vars->showController, MSG_evm11_arrangerreadyshow, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -8084,7 +8084,7 @@ resume:
         }
     case 5:
         SF.SendScriptCommand(vars->showController, MSG_evm11_arrangernotreadyshow, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -8097,7 +8097,7 @@ resume:
 done4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -8146,7 +8146,7 @@ check_target_distance:
         if (ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, vframe->target) <= 1000.0f) {
             break;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -8154,7 +8154,7 @@ check_target_distance:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->target = (u32)vframe->target;
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user & 0xFE);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 5:
@@ -8165,7 +8165,7 @@ check_target_distance:
             {
                 volatile Alllevels_Human_TurnToFaceObject_Frame *vargs = (volatile Alllevels_Human_TurnToFaceObject_Frame *)next2;
                 vargs->target = (u32)Alllevels_Perceptionconverter_savedHitman;
-                vargs->quickTurnByte = (u8)(vargs->quickTurnByte & 0xFE);
+                vargs->quickTurnByte = vargs->quickTurnByte & 0xFE;
             }
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
             __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_TurnToFaceObject_fc);

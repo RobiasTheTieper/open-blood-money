@@ -415,7 +415,7 @@ playThird:
             return __ob_rt_alien_call(pSS, pickup->actorScript, pFrame, 20, approach);
         } else {
         case 21:
-            if (__ob_rt_check_timeout(pSS, 22) != 0) {
+            if (__ob_rt_check_timeout(pSS, 22)) {
                 return 0.0f;
             }
         case 22:
@@ -428,21 +428,21 @@ playThird:
     case 6:
     case 7:
         ++pickup->repeatIndex;
-        if (__ob_rt_check_timeout(pSS, 8) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 8)) {
             goto playFirst;
         }
         return 0.0f;
     case 11:
     case 12:
         ++pickup->repeatIndex;
-        if (__ob_rt_check_timeout(pSS, 13) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 13)) {
             goto playSecond;
         }
         return 0.0f;
     case 16:
     case 17:
         ++pickup->repeatIndex;
-        if (__ob_rt_check_timeout(pSS, 18) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 18)) {
             goto playThird;
         }
         return 0.0f;

@@ -535,7 +535,7 @@ resume:
     case 1:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -813,7 +813,7 @@ next_line:
             variables->currentLine = NoLine;
         }
         SF.SendCommand(variables->listener, MSG_m10_nextline, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 5)) {
             break;
         }
         return 0.0f;
@@ -878,7 +878,7 @@ loop:
     case 2:
     case 3:
     case 15:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -946,7 +946,7 @@ finish_iter:
         return SC_CONTINUE;
     case 5:
         SF.SendCommand(variables->listener, MSG_m10_initdialog, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -965,7 +965,7 @@ finish_iter:
         __ob_rt_call(pSS, pFrame, 11, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 16:
-        if (__ob_rt_check_timeout(pSS, 17) != 0) {
+        if (__ob_rt_check_timeout(pSS, 17)) {
             return 0.0f;
         }
     case 17:

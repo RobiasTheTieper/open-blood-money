@@ -91,7 +91,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -278,14 +278,14 @@ repeatAfterTurning:
     case 5:
     case 6:
         ++frame->repeats;
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
         goto repeatAfterTurning;
     case 10:
     case 11:
         ++frame->repeats;
-        if (__ob_rt_check_timeout(pSS, 12) != 0) {
+        if (__ob_rt_check_timeout(pSS, 12)) {
             return 0.0f;
         }
         goto repeatWithoutTurning;

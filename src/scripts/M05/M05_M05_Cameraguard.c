@@ -661,13 +661,13 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->target = (uptr)(const STATECONTROLLER *)pScriptVariables->target4;
-        ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->followUp = (const FUNCTIONCONTROLLER *)0U;
+        ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->followUp = NULL;
         ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->runFollowUp = 0;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         next3 = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-        frame->callResult = (s32)next3->result;
+        frame->callResult = next3->result;
         ((Alllevels_Human_TurnToFaceObject_TargetWord *)next3)->target = (SC_POINTER_TYPED_WORD(const STATECONTROLLER *))pScriptVariables->target4;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next3)->quickTurn = 1;
         *(f32 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
@@ -675,7 +675,7 @@ resume:
         return SC_CONTINUE;
     case 3:
         frame->resultFlags = (frame->resultFlags & ~1) | (*(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        if (ScriptImports.Item__Iscontainercontainsitem(((u32)pScriptVariables->donutBox), pScriptVariables->donutItem) != 0) {
+        if (ScriptImports.Item__Iscontainercontainsitem(((u32)pScriptVariables->donutBox), pScriptVariables->donutItem)) {
             pScriptVariables->idleState = &Alllevels_Cameraguard_SitDownState;
             ScriptImports.Item__Removeitemfromcontainer(pScriptVariables->donutItem, ((u32)pScriptVariables->donutBox));
             ((volatile Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->item = (u32)pScriptVariables->donutItem;
@@ -688,13 +688,13 @@ resume:
         return SC_CONTINUE;
     case 4:
         next = pFrame->m_pNextVariables;
-        frame->resultFlags = (u8)((vframe->resultFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_PickUpItemWithLeftHand_Frame *)next)->frameFlags & 1) * 2));
-        *(u32 *)&((M05_M05_Cameraguard_IsItemHarmful_Frame *)next)->item = (s32)pScriptVariables->checkedItem;
+        frame->resultFlags = (vframe->resultFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_PickUpItemWithLeftHand_Frame *)next)->frameFlags & 1) * 2);
+        *(u32 *)&((M05_M05_Cameraguard_IsItemHarmful_Frame *)next)->item = pScriptVariables->checkedItem;
         __ob_rt_call(pSS, pFrame, 5, &M05_M05_Cameraguard_IsItemHarmful_fc);
         return SC_CONTINUE;
     case 5:
         next2 = pFrame->m_pNextVariables;
-        frame->resultFlags = (u8)((vframe->resultFlags & 0xFB) | ((((u8)((M05_M05_Cameraguard_IsItemHarmful_Frame *)next2)->harmful) & 1) * 4));
+        frame->resultFlags = (vframe->resultFlags & 0xFB) | ((((u8)((M05_M05_Cameraguard_IsItemHarmful_Frame *)next2)->harmful) & 1) * 4);
         if (vframe->resultFlags & 4) {
             *(u32 *)&((Alllevels_Basefunc_BeginInfectionCountdown_Frame *)next2)->delaySeconds = 4;
             __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_BeginInfectionCountdown_fc);
@@ -715,7 +715,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -962,7 +962,7 @@ f32 M05_M05_Cameraguard_PlaySeatedAnimation(ScriptState *pSS) {
         } else {
         case 4:
         case 7:
-            if (ScriptImports.Zhm3Actor__Isanimubanim(pSS->m_rThis, vars->seatedClip) != 0) {
+            if (ScriptImports.Zhm3Actor__Isanimubanim(pSS->m_rThis, vars->seatedClip)) {
                 volatile UpperBodyArguments *args = (volatile UpperBodyArguments *)pFrame->m_pNextVariables;
                 args->clip = (u16)vars->seatedClip;
                 args->mirror = 0;

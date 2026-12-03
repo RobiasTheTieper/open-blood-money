@@ -688,7 +688,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -717,7 +717,7 @@ void M02_M02_Studiogirl_on_evm02_phototime(ScriptState *pSS, ZMSG msg, void *pDa
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->poseSpot = (s32)payload->poseSpot;
+    pScriptVariables->poseSpot = payload->poseSpot;
     messageData = 1;
     pScriptVariables->photographer2 = (u32)payload->photographer2;
     SF.SendCommand(payload->photographer2, MSG_evm02_photoresponse, &messageData, pSS->m_rThis);
@@ -813,7 +813,7 @@ f32 M02_M02_Studiogirl_PoseForPhotoState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         pScriptVariables->idleState = &M02_M02_Studiogirl_ApproachPhotographerState;
-        pStateVariables->stateFlags = (u8)(pStateVariables->stateFlags & 0xFE);
+        pStateVariables->stateFlags = pStateVariables->stateFlags & 0xFE;
     }
     return __ob_rt_return(pSS);
 }
@@ -940,7 +940,7 @@ resume:
     case 3:
         frame->poseMoveResult = (MoveStatus)((const MoveArguments *)pFrame->m_pNextVariables)->moveResult;
         SF.SendCommand(vars->photographer2, MSG_evm02_takephoto, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4: {
@@ -961,7 +961,7 @@ resume:
     case 7:
     case 9:
         if (!state->photoDone.b0 && !(ScriptImports.Engine__Gettime() >= frame->poseStartTime + 20.0f)) {
-            if (__ob_rt_check_timeout(pSS, 8) != 0) {
+            if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
         case 8:
@@ -998,7 +998,7 @@ resume:
     case 13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

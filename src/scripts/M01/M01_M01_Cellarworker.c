@@ -491,7 +491,7 @@ f32 M01_M01_Cellarworker_root_enter(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Civilian_root_enter_fc);
         return SC_CONTINUE;
     case 2:
-        pScriptVariables->flags = (s32)((pScriptVariables->flags & ~0x200) | ((pScriptVariables->workerFlags << 8) & 0x200));
+        pScriptVariables->flags = (pScriptVariables->flags & ~0x200) | ((pScriptVariables->workerFlags << 8) & 0x200);
         pScriptVariables->armedResponse = (u8)pScriptVariables->workerFlags;
     }
     SF.Free(pFrame->m_pNextVariables);

@@ -708,7 +708,7 @@ resume:
     case 4:
     case 5:
     case 13:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -755,7 +755,7 @@ resume:
             vars->soundHandle = ScriptImports.Audio__Playsound3D(vars->barfSound, pSS->m_rThis);
             msgData = vars->activateArg;
             SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m11_sendacticaterecursive, &msgData, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 10) != 0) {
+            if (__ob_rt_check_timeout(pSS, 10)) {
                 return 0.0f;
             }
         case 10:
@@ -764,7 +764,7 @@ resume:
         case 11: {
             s32 msgData2 = vars->activateArg;
             SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m11_sendacticaterecursive, &msgData2, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 12) != 0) {
+            if (__ob_rt_check_timeout(pSS, 12)) {
                 return 0.0f;
             }
         }
@@ -777,7 +777,7 @@ resume:
     case 14:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -863,7 +863,7 @@ f32 M11_M11_Barfingguy_PlayBarfSequence(ScriptState *pSS) {
     M11_M11_Barfingguy_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
     vframe = (volatile M11_M11_Barfingguy_PlayBarfSequence_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -876,13 +876,13 @@ f32 M11_M11_Barfingguy_PlayBarfSequence(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Human_PlaySpeechLine_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) != 0) {
+        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             break;
         }
         messageData = pScriptVariables->activateArg;
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m11_sendacticaterecursive, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -890,11 +890,11 @@ f32 M11_M11_Barfingguy_PlayBarfSequence(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlaySpeechLine_fc);
         return SC_CONTINUE;
     case 3:
-        vframe->secondCallResult = (s32)((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->secondCallResult = ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
         messageData2 = pScriptVariables->activateArg;
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m11_sendacticaterecursive, &messageData2, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -902,16 +902,16 @@ f32 M11_M11_Barfingguy_PlayBarfSequence(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_PlaySpeechLine_fc);
         return SC_CONTINUE;
     case 5:
-        vframe->thirdCallResult = (s32)((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->thirdCallResult = ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
         messageData3 = pScriptVariables->activateArg;
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m11_sendacticaterecursive, &messageData3, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 6) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 6)) {
         case 6:
             messageData4 = pScriptVariables->activateArg;
             SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m11_sendacticaterecursive, &messageData4, pSS->m_rThis);
             result = 0.0f;
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
         case 7:
@@ -921,11 +921,11 @@ f32 M11_M11_Barfingguy_PlayBarfSequence(ScriptState *pSS) {
         }
         return 0.0f;
     case 8:
-        vframe->fourthCallResult = (s32)((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->fourthCallResult = ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
         messageData5 = pScriptVariables->activateArg;
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m11_sendacticaterecursive, &messageData5, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
     case 9:
@@ -933,16 +933,16 @@ f32 M11_M11_Barfingguy_PlayBarfSequence(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Human_PlaySpeechLine_fc);
         return SC_CONTINUE;
     case 10:
-        vframe->callResult = (s32)((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->callResult = ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
         messageData6 = pScriptVariables->activateArg;
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m11_sendacticaterecursive, &messageData6, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 0xB) != 0) {
+        if (__ob_rt_check_timeout(pSS, 0xB)) {
             return 0.0f;
         }
     case 11:
         pScriptVariables->barfPlayed = 1;
-        pScriptVariables->barfCount = (s32)(pScriptVariables->barfCount + 1);
+        pScriptVariables->barfCount = pScriptVariables->barfCount + 1;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;

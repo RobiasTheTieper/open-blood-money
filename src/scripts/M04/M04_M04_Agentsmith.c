@@ -819,7 +819,7 @@ resume:
     case 2:
     case 3:
 check_timeout:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -835,7 +835,7 @@ check_timeout:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1039,7 +1039,7 @@ resume:
     case 4:
     case 8:
 wait_loop:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -1077,7 +1077,7 @@ wait_loop:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1156,7 +1156,7 @@ resume:
             {
                 {
                     volatile Alllevels_Basefunc_MoveToOffsetFromObjectByDistance_Frame *args = (volatile Alllevels_Basefunc_MoveToOffsetFromObjectByDistance_Frame *)pFrame->m_pNextVariables;
-                    args->targetArg = (s32)Alllevels_Perceptionconverter_savedHitman;
+                    args->targetArg = Alllevels_Perceptionconverter_savedHitman;
                     args->x = 0.0f;
                     args->y = 0.0f;
                     args->z = followDistance;
@@ -1171,12 +1171,12 @@ wait_retry:
         pFrame->m_lFunctionIndex = 3;
         return 1.0f;
     case 2:
-        vframe->moveStatus = (s32)((volatile Alllevels_Basefunc_MoveToOffsetFromObjectByDistance_Frame *)pFrame->m_pNextVariables)->returnStatus;
+        vframe->moveStatus = ((volatile Alllevels_Basefunc_MoveToOffsetFromObjectByDistance_Frame *)pFrame->m_pNextVariables)->returnStatus;
         goto wait_retry;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1289,18 +1289,18 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_RunToWaypoint_Frame *args = (volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->runWaypoint;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_RunToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->runResult = (s32)((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->runResult = ((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
     case 3:
     case 4:
     case 7:
 check_timeout:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5: {
@@ -1321,7 +1321,7 @@ check_timeout:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1378,7 +1378,7 @@ void M04_M04_Agentsmith_on_enterboxexit(ScriptState *pSS, ZMSG msg, void *pData)
 
 void M04_M04_Agentsmith_on_m04_settargetphoto(ScriptState *pSS, ZMSG msg, void *pData) {
     const MSG_m04_settargetphoto_Payload *payload = pData;
-    ((M04_M04_Agentsmith_Variables *)pSS->m_pScriptVariables)->rewardItem = (s32)payload->rewardItem;
+    ((M04_M04_Agentsmith_Variables *)pSS->m_pScriptVariables)->rewardItem = payload->rewardItem;
 }
 
 void M04_M04_Agentsmith_ProcessMessage(ScriptState *pSS, ZMSG msg, void *pData) {
@@ -1485,7 +1485,7 @@ f32 M04_M04_Agentsmith_LieDownOnBedState_enter(ScriptState *pSS) {
         ScriptImports.Zactor__Setshootintoground(pSS->m_rThis, 0);
         self = pSS->m_rThis;
         SF.SendCommand(self, MSG_actionhide, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1545,12 +1545,12 @@ resume:
         ScriptImports.Zgeom__Getposdir(pScriptVariables->bed, (v3 *)&frame->positionX, (v3 *)&frame->directionX);
         next = (Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->clip = (u16)pScriptVariables->sitDopedBed;
-        *(volatile s32 *)&next->pos.x = (s32)vframe->positionX;
-        *(volatile s32 *)&next->pos.y = (s32)vframe->positionY;
-        *(volatile s32 *)&next->pos.z = (s32)vframe->positionZ;
-        *(volatile s32 *)&next->dir.x = (s32)vframe->directionX;
-        *(volatile s32 *)&next->dir.y = (s32)vframe->directionY;
-        *(volatile s32 *)&next->dir.z = (s32)vframe->directionZ;
+        *(volatile s32 *)&next->pos.x = vframe->positionX;
+        *(volatile s32 *)&next->pos.y = vframe->positionY;
+        *(volatile s32 *)&next->pos.z = vframe->positionZ;
+        *(volatile s32 *)&next->dir.x = vframe->directionX;
+        *(volatile s32 *)&next->dir.y = vframe->directionY;
+        *(volatile s32 *)&next->dir.z = vframe->directionZ;
         ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->blendOut = 3.0f;
         *(volatile s32 *)&next->start = 0;
         {
@@ -1572,7 +1572,7 @@ resume:
     default:
         pFrame->m_lFunctionIndex = 1;
         result = 0.0f;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return result;
@@ -1731,8 +1731,8 @@ resume:
     case 2:
     case 3:
 dialog_loop:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -1744,13 +1744,13 @@ dialog_loop:
         vars->metHitman = 1;
         self = pSS->m_rThis;
         SF.SendCommand(self, MSG_actionshow, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 12) != 0) {
+        if (__ob_rt_check_timeout(pSS, 12)) {
             return 0.0f;
         }
     }
     case 12:
         SF.SendCommand(vars->notifyTarget, MSG_m04_talktoagent, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 13) != 0) {
+        if (__ob_rt_check_timeout(pSS, 13)) {
             return 0.0f;
         }
     case 13:
@@ -1820,7 +1820,7 @@ dialog_loop:
     case 14:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1849,7 +1849,7 @@ f32 M04_M04_Agentsmith_WakeUpState_enter(ScriptState *pSS) {
     case 1:
         self = pSS->m_rThis;
         SF.SendCommand(self, MSG_actionhide, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1900,7 +1900,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

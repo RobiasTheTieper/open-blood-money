@@ -560,7 +560,7 @@ resume:
             return SC_CONTINUE;
         }
         case 4:
-            ((struct LookAtArgs *)pFrame->m_pNextVariables)->target = 0U;
+            ((struct LookAtArgs *)pFrame->m_pNextVariables)->target = 0;
             __ob_rt_call(pSS, pFrame, 5, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
             return SC_CONTINUE;
         }
@@ -573,7 +573,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

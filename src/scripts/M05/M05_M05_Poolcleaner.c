@@ -722,7 +722,7 @@ f32 M05_M05_Poolcleaner_CleanPoolState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        *(u8 *)&pStateVariables->stateFlags = (u8)(*(u8 *)&pStateVariables->stateFlags & 0xFE);
+        *(u8 *)&pStateVariables->stateFlags = *(u8 *)&pStateVariables->stateFlags & 0xFE;
         pScriptVariables->idleState = &M05_M05_Poolcleaner_CleanPoolState;
     }
     return __ob_rt_return(pSS);
@@ -738,7 +738,7 @@ f32 M05_M05_Poolcleaner_CleanPoolState_destroy(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        *(u8 *)&pStateVariables->stateFlags = (u8)(*(u8 *)&pStateVariables->stateFlags & 0xFE);
+        *(u8 *)&pStateVariables->stateFlags = *(u8 *)&pStateVariables->stateFlags & 0xFE;
         ScriptImports.Zhm3Actor__Lockubanim(pSS->m_rThis, 1);
     }
     return __ob_rt_return(pSS);
@@ -905,7 +905,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1029,7 +1029,7 @@ resume:
             pAnimation->clip = pScriptVariables->dropSweeper;
             pAnimation->playbackMode = LoopAnimation;
             pAnimation->from = 0.0f;
-            pAnimation->to = (f32)((volatile PutDownSweeperFrame *)pPutDown)->putDownFrame;
+            pAnimation->to = ((volatile PutDownSweeperFrame *)pPutDown)->putDownFrame;
             pAnimation->speed = 1.0f;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
             return SC_CONTINUE;
@@ -1048,7 +1048,7 @@ resume:
             pAnimation = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables;
             pAnimation->clip = pScriptVariables->dropSweeper;
             pAnimation->playbackMode = LoopAnimation;
-            pAnimation->from = (f32)((volatile PutDownSweeperFrame *)pPutDown)->putDownFrame;
+            pAnimation->from = ((volatile PutDownSweeperFrame *)pPutDown)->putDownFrame;
             pAnimation->to = -1.0f;
             pAnimation->speed = 1.0f;
             __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -1066,7 +1066,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1187,7 +1187,7 @@ check_owner:
             seg->clip = (u16)vars->pickupAnim;
             seg->mode = ANIMCON_StopMatching;
             seg->from = 0.0f;
-            seg->to = (f32)frame->pickupFrame;
+            seg->to = frame->pickupFrame;
             seg->speed = 1.0f;
             __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
             return SC_CONTINUE;
@@ -1216,7 +1216,7 @@ check_owner:
         frame->pickupResult.b0 = ((const AttachItemToLeftHandArgs *)pFrame->m_pNextVariables)->result.b0;
         seg->clip = (u16)vars->pickupAnim;
         seg->mode = ANIMCON_StopMatching;
-        seg->from = (f32)frame->pickupFrame;
+        seg->from = frame->pickupFrame;
         seg->to = -1.0f;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -1231,7 +1231,7 @@ check_owner:
 loop_continue:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1287,7 +1287,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
         args->waypoint = (uptr)(const STATECONTROLLER *)pScriptVariables->walkToSweeperWaypoint;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->faceWaypoint = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
@@ -1295,13 +1295,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M05_M05_Poolcleaner_PickUpSweeperState;
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1464,7 +1464,7 @@ resume:
     case 5:
     case 7:
         if (!(pStateVariables->waitUntil <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -1486,7 +1486,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1543,13 +1543,13 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->yawnWaypoint;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_StartAnimationSegment_Frame *args = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
             args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
@@ -1577,7 +1577,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

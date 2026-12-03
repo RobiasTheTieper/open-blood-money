@@ -622,16 +622,16 @@ f32 M08_Socializingtourist_ClaimChatSpot(ScriptState *pSS) {
         if (pScriptVariables->spotIndex != -1) {
             break;
         }
-        pScriptVariables->spotIndex = (s32)pScriptVariables->firstSpotIndex;
+        pScriptVariables->spotIndex = pScriptVariables->firstSpotIndex;
         pSS->m_Flags |= SC_KEEP_RUNNING;
-        frame->lastSpotIndex = (s32)(ScriptImports.Zlist__Getcount(pScriptVariables->spotList) - 1);
+        frame->lastSpotIndex = ScriptImports.Zlist__Getcount(pScriptVariables->spotList) - 1;
         for (;;) {
             firstSpotIndex2 = pScriptVariables->firstSpotIndex;
             spotIndex2 = pScriptVariables->spotIndex;
             if (spotIndex2 >= (vframe->lastSpotIndex + firstSpotIndex2) || M08_Socializingtourist_savedSpotOwners[spotIndex2] == -1) {
                 break;
             }
-            pScriptVariables->spotIndex = (s32)(spotIndex2 + 1);
+            pScriptVariables->spotIndex = spotIndex2 + 1;
         }
         if (spotIndex2 == (vframe->lastSpotIndex + firstSpotIndex2)) {
             pScriptVariables->spotIndex = -1;
@@ -666,7 +666,7 @@ f32 M08_Socializingtourist_ClaimChatSpot(ScriptState *pSS) {
         }
         break;
     case 3:
-        frame->walkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkResult = ((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -833,7 +833,7 @@ f32 M08_Socializingtourist_ResetGroupPartnerStates(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->memberOffset = (s32)pScriptVariables->groupStart;
+        frame->memberOffset = pScriptVariables->groupStart;
         for (;;) {
         case 2:
         case 4:
@@ -842,8 +842,8 @@ f32 M08_Socializingtourist_ResetGroupPartnerStates(ScriptState *pSS) {
             }
             pScriptVariables->talkedTo[vframe->memberOffset] = 0;
         case 3:
-            frame->memberOffset = (s32)(vframe->memberOffset + 1);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            frame->memberOffset = vframe->memberOffset + 1;
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -1208,7 +1208,7 @@ candidate_loop:
             case 15:
 next_candidate:
                 vframe->candidateIndex = vframe->candidateIndex + 1;
-                if (__ob_rt_check_timeout(pSS, 16) != 0) {
+                if (__ob_rt_check_timeout(pSS, 16)) {
                     return 0.0f;
                 }
                 goto candidate_loop;
@@ -1239,7 +1239,7 @@ next_candidate:
             volatile struct ApproachArgs *approach;
             vars->partnerIndex = vframe->candidateIndex;
             *(_Bool *)&M08_Socializingtourist_savedSocialAnimationActive = 0;
-            M08_Socializingtourist_savedSocialAnimationTourist = 49U;
+            M08_Socializingtourist_savedSocialAnimationTourist = 49;
             if (vars->debugLineHandle == -1) {
                 partnerState = SF.GetAlienScriptState(vframe->partnerSS);
                 if (partnerState == NULL) {
@@ -1271,10 +1271,10 @@ next_candidate:
             return SC_CONTINUE;
         }
         *(_Bool *)&M08_Socializingtourist_savedSocialAnimationActive = 0;
-        M08_Socializingtourist_savedSocialAnimationTourist = 49U;
+        M08_Socializingtourist_savedSocialAnimationTourist = 49;
     case 14:
         *(_Bool *)&M08_Socializingtourist_savedSocialAnimationActive = 0;
-        M08_Socializingtourist_savedSocialAnimationTourist = 49U;
+        M08_Socializingtourist_savedSocialAnimationTourist = 49;
         goto next_candidate;
     case 12:
         vframe->approachResult = ((volatile struct ApproachArgs *)pFrame->m_pNextVariables)->result;
@@ -1287,7 +1287,7 @@ next_candidate:
     case 19:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1421,7 +1421,7 @@ resume:
         }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1467,14 +1467,14 @@ f32 M08_Socializingtourist_TurnToFacePartner(ScriptState *pSS) {
             }
             next = (volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
             next->target = (u32)alien->m_rThis;
-            next->quickTurnByte = (u8)(next->quickTurnByte & 0xFE);
+            next->quickTurnByte = next->quickTurnByte & 0xFE;
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
             return SC_CONTINUE;
         }
         break;
     case 2:
-        vframe->turnFlags = (u8)((frame->turnFlags & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        vframe->turnFlags = (frame->turnFlags & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         pScriptVariables->facingPartner = 1;
     }
     SF.Free(pFrame->m_pNextVariables);
@@ -1741,7 +1741,7 @@ resume:
     default:
 loop_continue:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1774,7 +1774,7 @@ f32 M08_Socializingtourist_UpdateDebugLineToPartner(ScriptState *pSS) {
     case 1:
         debugLineHandle2 = pScriptVariables->debugLineHandle;
         if (debugLineHandle2 == -1) {
-            frame->updateResult = 0U;
+            frame->updateResult = 0;
             break;
         }
         frame->updateResult = ScriptImports.Debugfunctions__Modifypermanentscriptline(debugLineHandle2, pSS->m_rThis, pScriptVariables->partnerActor, pScriptVariables->debugLineColor);

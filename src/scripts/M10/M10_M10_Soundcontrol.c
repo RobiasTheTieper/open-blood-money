@@ -125,8 +125,8 @@ f32 M10_M10_Soundcontrol_root_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         pScriptVariables->zone2State = 1;
-        pScriptVariables->listener = 0U;
-        pScriptVariables->levelControlScript = 0U;
+        pScriptVariables->listener = 0;
+        pScriptVariables->levelControlScript = 0;
         pScriptVariables->zone1State = 0;
         pScriptVariables->elevatorA = 0;
         pScriptVariables->elevatorB = 0;
@@ -164,7 +164,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -219,38 +219,38 @@ void M10_M10_Soundcontrol_on_checkinsideenter(ScriptState *pSS, ZMSG msg, void *
         REF trigger = ((const TriggerMessage *)pData)->trigger;
         if (trigger == variables->boxA || trigger == variables->boxB) {
             ScriptImports.Scene__Getobjectposition(&variables->tempPos, variables->objA);
-            if (ScriptImports.Scene__Isposinsidebox(variables->boxA, &variables->tempPos) != 0) {
+            if (ScriptImports.Scene__Isposinsidebox(variables->boxA, &variables->tempPos)) {
                 variables->flags.bits.elevatorA = 1;
             } else {
                 variables->flags.bits.elevatorA = 0;
             }
             ScriptImports.Scene__Getobjectposition(&variables->tempPos, variables->objZone2);
-            if (ScriptImports.Scene__Isposinsidebox(variables->boxA, &variables->tempPos) != 0) {
+            if (ScriptImports.Scene__Isposinsidebox(variables->boxA, &variables->tempPos)) {
                 variables->zone2State = 1;
             } else {
                 variables->zone2State = 0;
             }
             ScriptImports.Scene__Getobjectposition(&variables->tempPos, variables->objZone1);
-            if (ScriptImports.Scene__Isposinsidebox(variables->boxA, &variables->tempPos) != 0) {
+            if (ScriptImports.Scene__Isposinsidebox(variables->boxA, &variables->tempPos)) {
                 variables->zone1State = 2;
             } else {
                 variables->zone1State = 0;
             }
         } else if (trigger == variables->boxC) {
             ScriptImports.Scene__Getobjectposition(&variables->tempPos, variables->objC);
-            if (ScriptImports.Scene__Isposinsidebox(variables->boxC, &variables->tempPos) != 0) {
+            if (ScriptImports.Scene__Isposinsidebox(variables->boxC, &variables->tempPos)) {
                 variables->flags.bits.elevatorB = 1;
             } else {
                 variables->flags.bits.elevatorB = 0;
             }
             ScriptImports.Scene__Getobjectposition(&variables->tempPos, variables->objZone2);
-            if (ScriptImports.Scene__Isposinsidebox(variables->boxC, &variables->tempPos) != 0) {
+            if (ScriptImports.Scene__Isposinsidebox(variables->boxC, &variables->tempPos)) {
                 variables->zone2State = 2;
             } else {
                 variables->zone2State = 0;
             }
             ScriptImports.Scene__Getobjectposition(&variables->tempPos, variables->objZone1);
-            if (ScriptImports.Scene__Isposinsidebox(variables->boxC, &variables->tempPos) != 0) {
+            if (ScriptImports.Scene__Isposinsidebox(variables->boxC, &variables->tempPos)) {
                 variables->zone1State = 1;
             } else {
                 variables->zone1State = 0;
@@ -369,7 +369,7 @@ f32 M10_M10_Soundcontrol_ReportSuitcaseDiamonds(ScriptState *pSS) {
     M10_M10_Soundcontrol_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
     pScriptVariables = pSS->m_pScriptVariables;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
@@ -377,7 +377,7 @@ f32 M10_M10_Soundcontrol_ReportSuitcaseDiamonds(ScriptState *pSS) {
         messageData = *(s32 *)&pScriptVariables->zone1State;
         SF.SendCommand(*(u32 *)&pScriptVariables->listener, MSG_m10_suitcasediamonds, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -396,7 +396,7 @@ f32 M10_M10_Soundcontrol_ReportSuitcaseDna(ScriptState *pSS) {
     M10_M10_Soundcontrol_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
     pScriptVariables = pSS->m_pScriptVariables;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
@@ -404,7 +404,7 @@ f32 M10_M10_Soundcontrol_ReportSuitcaseDna(ScriptState *pSS) {
         messageData = *(s32 *)&pScriptVariables->zone2State;
         SF.SendCommand(*(u32 *)&pScriptVariables->listener, MSG_m10_suitcasedna, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;

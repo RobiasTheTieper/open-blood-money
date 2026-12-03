@@ -679,19 +679,19 @@ void M01_M01_Sittingguard_WalkToPostState_on_actordamage(ScriptState *pSS, ZMSG 
     if (sittingFlags2 & 2) {
         pScriptVariables->getUpAnim = 0;
         hitClipName = "/Hit/TorsoFront";
-        (*(ScriptFlagWord *)&pScriptVariables->sittingFlags).word = (u32)(sittingFlags2 & ~2);
+        (*(ScriptFlagWord *)&pScriptVariables->sittingFlags).word = sittingFlags2 & ~2;
         *(const char **)&payload->shitanim = hitClipName;
         {
             volatile Alllevels_Basefunc_ApplyDamage_Frame *vargs = (volatile Alllevels_Basefunc_ApplyDamage_Frame *)stateFrame;
-            vargs->attacker = (s32)payload->rowner;
-            vargs->damage = (s32)payload->idamage;
-            vargs->damageType = (s32)payload->idamagetype;
+            vargs->attacker = payload->rowner;
+            vargs->damage = payload->idamage;
+            vargs->damageType = payload->idamagetype;
             vargs->hitClip = ScriptImports.Zlink__Getanim(pSS->m_rThis, hitClipName);
         }
         {
             volatile Alllevels_Basefunc_ApplyDamage_Frame *vargs = (volatile Alllevels_Basefunc_ApplyDamage_Frame *)stateFrame;
-            vargs->weapon = (s32)payload->rweapon;
-            vargs->playbackMode = (s32)payload->ianimmode;
+            vargs->weapon = payload->rweapon;
+            vargs->playbackMode = payload->ianimmode;
             vargs->reaction = 0;
         }
         __ob_rt_call(pSS, stateFrame, 3, SC_VIRTUAL_FUNCTION(pSS, VSlot_ApplyDamage));
@@ -763,14 +763,14 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->waypoint = SC_ARGUMENT_WORD(pScriptVariables->postUsePoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->callFlags = (u8)(*(volatile u8 *)&next->callFlags & 0xFE);
+        *(volatile u8 *)&next->callFlags = *(volatile u8 *)&next->callFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->walkToWaypointAndUseObjectResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkToWaypointAndUseObjectResult = ((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -978,7 +978,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1021,7 +1021,7 @@ f32 M01_M01_Sittingguard_PlaySeatedAnimation(ScriptState *pSS) {
         ScriptImports.Zhm3Actor__Disablevision(self, self);
         next = (Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next->clip = (u16)pScriptVariables->sleepAmbientAnim;
-        *(volatile u8 *)&next->frameFlags = (u8)(*(volatile u8 *)&next->frameFlags & 0xFE);
+        *(volatile u8 *)&next->frameFlags = *(volatile u8 *)&next->frameFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
         return SC_CONTINUE;
     case 2:
@@ -1093,7 +1093,7 @@ resume:
     case 3:
         next = pFrame->m_pNextVariables;
         *(volatile u16 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)next)->clip = (u16)pScriptVariables->yawnAnim;
-        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)next)->mirror = (s8)((u8) * (volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)next)->mirror & 0xFE);
+        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)next)->mirror = (u8) * (volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)next)->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 4:
@@ -1103,7 +1103,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

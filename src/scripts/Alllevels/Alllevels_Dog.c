@@ -491,7 +491,7 @@ void Alllevels_Dog_BarkForHelpState_on_helprequestaccepted(ScriptState *pSS, ZMS
     Alllevels_Dog_BarkForHelpState_Variables *pStateVariables;
 
     pStateVariables = pSS->m_pStateVariables;
-    pStateVariables->stateFlags = (u8)(pStateVariables->stateFlags & 0xFE);
+    pStateVariables->stateFlags = pStateVariables->stateFlags & 0xFE;
 }
 
 void Alllevels_Dog_BarkForHelpState_messages(ScriptState *pSS, ZMSG msg, void *pData) {
@@ -556,7 +556,7 @@ resume:
         if (frame->deadline <= ScriptImports.Engine__Gettime()) {
             goto change_state;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -575,7 +575,7 @@ change_state:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -705,7 +705,7 @@ resume:
             ScriptImports.Math__Vscalar(&frame->delta, &frame->delta, 1.0f / vframe->dist);
             frame->stepDist = vframe->dist - 80.0f;
             ScriptImports.Math__Vaddscalar(&frame->targetPos, &frame->selfPos, &frame->delta, vframe->stepDist);
-            if (ScriptImports.Pathfinder__Isvectinside(&frame->targetPos) != 0) {
+            if (ScriptImports.Pathfinder__Isvectinside(&frame->targetPos)) {
                 ScriptImports.Zhm3Actor__Bite(pSS->m_rThis, variables->biteAnim, &frame->targetPos, &frame->delta, 10.0f, 5.0f);
                 goto wait_sec;
             }
@@ -726,7 +726,7 @@ resume:
             const FUNCTIONCONTROLLER *bark;
             args->sound = eAudioEvent_HELPREQUEST;
             bark = SC_VIRTUAL_FUNCTION(pSS, SlotBark);
-            args->mode = (s32)mode;
+            args->mode = mode;
             __ob_rt_call(pSS, pFrame, 4, bark);
             return SC_CONTINUE;
         }
@@ -745,7 +745,7 @@ wait_sec:
     case 5:
     default:
         vpFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1112,7 +1112,7 @@ resume:
     case 3:
     case 13:
         if (!(state->endTime <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -1214,7 +1214,7 @@ do_bark:
     case 15:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1460,7 +1460,7 @@ loop9:
 loop10:
 loop16:
         if (!(state->endTime <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -1590,7 +1590,7 @@ loop16:
     case 18:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1797,7 +1797,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1864,7 +1864,7 @@ f32 Alllevels_Dog_root_enter(ScriptState *pSS) {
         anim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/Movement/Walk");
         pScriptVariables->nextPathWalk = 0.0f;
         pScriptVariables->hasPathFollower = 0;
-        pScriptVariables->areaObject = (s32)pScriptVariables->preferredArea;
+        pScriptVariables->areaObject = pScriptVariables->preferredArea;
         pScriptVariables->pissClip = anim;
         pScriptVariables->damageAnimation = (u16)pScriptVariables->standDoNothingAnim;
         pScriptVariables->lieStage = 0;
@@ -1984,7 +1984,7 @@ resume:
     case 3:
     case 7:
         if (vframe->bitesRemaining > 0) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -2025,7 +2025,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2394,7 +2394,7 @@ loop4:
 loop8:
 loop9:
         if (!(vframe->endTime <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
         case 7:
@@ -2435,7 +2435,7 @@ loop9:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2588,7 +2588,7 @@ resume:
     case 4:
 loop_check:
         if (!(vframe->now >= state->endTime)) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -2637,7 +2637,7 @@ call_f74_7:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2778,7 +2778,7 @@ resume:
         if (vframe->endTime <= ScriptImports.Engine__Gettime()) {
             goto do_finish;
         }
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -2817,7 +2817,7 @@ do_finish:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3012,7 +3012,7 @@ resume:
         next2 = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next2->target = SC_ARGUMENT_WORD(pScriptVariables->food);
         *(volatile SC_POINTER_SLOT(s32) *)&next2->followUp = 0;
-        *(volatile u8 *)&next2->user = (u8)(*(volatile u8 *)&next2->user | 1);
+        *(volatile u8 *)&next2->user = *(volatile u8 *)&next2->user | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2: {
@@ -3036,7 +3036,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -3135,7 +3135,7 @@ resume:
 wait_for_resume:
         pFrame->m_lFunctionIndex = 1;
 check_timeout:
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -3188,7 +3188,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -3216,7 +3216,7 @@ resume:
     case 2:
     case 3:
     case 5:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -3226,7 +3226,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -3366,7 +3366,7 @@ check_idle:
     default:
 wait:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3471,7 +3471,7 @@ resume:
     case 5:
     case 6:
 awaitAnimation:
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -3505,12 +3505,12 @@ playSleep:
             goto awaitAnimation;
         }
     case 10:
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
         goto playSleep;
     case 11:
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
         goto playSleep;
@@ -3522,7 +3522,7 @@ playSleep:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         } else {
             goto resume;
@@ -3677,7 +3677,7 @@ after_bark2:
 restart7:
 restart8:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4557,7 +4557,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4718,7 +4718,7 @@ resume:
         if (state->endTime <= ScriptImports.Engine__Gettime()) {
             goto do_finish;
         }
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -4738,7 +4738,7 @@ do_finish:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4809,7 +4809,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

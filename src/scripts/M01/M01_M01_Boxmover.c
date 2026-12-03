@@ -838,7 +838,7 @@ preparePickup:
         playback->clip = variables->carryClip;
         playback->mode = ANIMCON_StopMatching;
         playback->from = 0.0f;
-        playback->to = (f32)saved->pickupKeyFrame;
+        playback->to = saved->pickupKeyFrame;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -863,7 +863,7 @@ preparePickup:
         volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         playback->clip = variables->carryClip;
         playback->mode = ANIMCON_StopMatching;
-        playback->from = (f32)saved->pickupKeyFrame;
+        playback->from = saved->pickupKeyFrame;
         playback->to = -1.0f;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 9, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -877,7 +877,7 @@ preparePickup:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1134,7 +1134,7 @@ check_box_available:
         playback->clip = vars->pickupClip;
         playback->mode = ANIMCON_StopMatching;
         playback->from = 0.0f;
-        playback->to = (f32)frame->pickupKeyFrame;
+        playback->to = frame->pickupKeyFrame;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1154,7 +1154,7 @@ check_box_available:
         playback = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         playback->clip = vars->pickupClip;
         playback->mode = ANIMCON_StopMatching;
-        playback->from = (f32)frame->pickupKeyFrame;
+        playback->from = frame->pickupKeyFrame;
         playback->to = -1.0f;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 12, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -1168,7 +1168,7 @@ check_box_available:
     case 20:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1250,7 +1250,7 @@ resume:
         }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;

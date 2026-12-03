@@ -337,7 +337,7 @@ f32 SendDamagePerception(ScriptState *pSS) {
         }
         packet.snapshot = report;
         SF.SendScriptCommand(actor, MSG_perception, &packet.payload, actor);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     }
@@ -409,7 +409,7 @@ f32 SendPerception(ScriptState *pSS) {
         }
         packet.snapshot = report;
         SF.SendScriptCommand(actor, MSG_perception, &packet.payload, actor);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     }
@@ -904,7 +904,7 @@ float __ob_rt_alien_call(ScriptState *pSS, REF rAlien, LocalVarEntry *pFrame, un
     alien->m_pFunctionsVirtualTable = target->m_pCreator->m_pStateController->m_pFunctionsVirtualTable;
     alien->m_Flags |= SC_WAITING_ON_ALIEN_CALL;
     pFrame->m_pNextVariables = NULL;
-    if (SF.CheckTimeout() != 0) {
+    if (SF.CheckTimeout()) {
         return 0.0f;
     }
     return SC_CONTINUE;
@@ -1127,7 +1127,7 @@ f32 M01_KeepNearTarget(ScriptState *pSS) {
             {
                 volatile Alllevels_Human_TurnToFaceObject_Frame *vargs = (volatile Alllevels_Human_TurnToFaceObject_Frame *)next2;
                 vargs->target = (u32)pScriptVariables->followTarget;
-                vargs->quickTurnByte = (u8)(vargs->quickTurnByte & 0xFE);
+                vargs->quickTurnByte = vargs->quickTurnByte & 0xFE;
             }
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
@@ -1136,7 +1136,7 @@ f32 M01_KeepNearTarget(ScriptState *pSS) {
         break;
     case 2:
         next = pFrame->m_pNextVariables;
-        frame->turnResult = (u8)((vframe->turnResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)next)->frameFlags & 1));
+        frame->turnResult = (vframe->turnResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)next)->frameFlags & 1);
         ((Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)next)->target = (u32)pScriptVariables->followTarget;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
@@ -1173,18 +1173,18 @@ f32 M01_KeepNearTarget(ScriptState *pSS) {
         next3 = pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)next3)->target = SC_ARGUMENT_WORD(pScriptVariables->currentTarget);
         ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)next3)->followUp = &M01_KeepNearTarget_fc;
-        *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)next3)->user = (u8)(*(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)next3)->user & 0xFE);
+        *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)next3)->user = *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)next3)->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 9, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 7:
         next4 = pFrame->m_pNextVariables;
-        vframe->followResult = (s32)((Alllevels_Basefunc_FollowObjectRunning_Frame *)next4)->result;
+        vframe->followResult = ((Alllevels_Basefunc_FollowObjectRunning_Frame *)next4)->result;
         ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next4)->clip = (u16)pScriptVariables->uBGreeting01Anim;
         ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching | ANIMCON_Mirror;
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 9:
-        vframe->walkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->walkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;

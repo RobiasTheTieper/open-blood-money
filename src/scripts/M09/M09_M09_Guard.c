@@ -612,7 +612,7 @@ f32 M09_M09_Guard_LookAtTargetUnlessInCombat(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Basefunc_SendDelayedMessageInFork_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Fightcontroller__Iscombathappening() != 0) {
+        if (ScriptImports.Fightcontroller__Iscombathappening()) {
             break;
         }
         ScriptImports.Zactor__Lookat(pSS->m_rThis, vframe->target);
@@ -818,7 +818,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->turnFlags = (u8)((vframe->turnFlags & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->turnFlags = (vframe->turnFlags & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
@@ -835,7 +835,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -894,7 +894,7 @@ void M09_M09_Guard_on_perception(ScriptState *pSS, ZMSG msg, void *pData) {
     percType = perception->type;
     if (percType == PERC_WeaponA || percType == PERC_WeaponB) {
         REF source;
-        if (ScriptImports.Fightcontroller__Iscombathappening() != 0) {
+        if (ScriptImports.Fightcontroller__Iscombathappening()) {
             while (pSS->m_pMessageHandler != NULL) {
                 const SCRIPTCREATOR *handler = pSS->m_pMessageHandler;
                 void (*fn)(ScriptState *, ZMSG, void *) = handler->ProcessMessage;
@@ -961,7 +961,7 @@ void M09_M09_Guard_on_perception(ScriptState *pSS, ZMSG msg, void *pData) {
         }
     } else if (percType == PERC_Trespass) {
         ScriptState *levelCtrlState;
-        if (ScriptImports.Fightcontroller__Iscombathappening() != 0) {
+        if (ScriptImports.Fightcontroller__Iscombathappening()) {
             while (pSS->m_pMessageHandler != NULL) {
                 const SCRIPTCREATOR *handler = pSS->m_pMessageHandler;
                 void (*fn)(ScriptState *, ZMSG, void *) = handler->ProcessMessage;
@@ -1346,7 +1346,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1622,15 +1622,15 @@ next_cycle_3:
 next_cycle_4:
 next_cycle_5:
 next_cycle_67:
-        frame->cycleCount = (u8)(frame->cycleCount + 1);
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        frame->cycleCount = frame->cycleCount + 1;
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
         goto idle_loop;
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

@@ -917,10 +917,10 @@ resume:
     case 4:
     case 5:
 strafe_loop:
-        if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) != 0) {
+        if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis)) {
             goto enter_combat;
         }
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6: {
@@ -966,7 +966,7 @@ enter_combat:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1118,7 +1118,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1206,7 +1206,7 @@ loop_check:
         case 4:
 next_entry:
             frame->listIndex = vframe->listIndex + 1;
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
             goto loop_check;
@@ -1636,7 +1636,7 @@ resume:
     default:
 loop_done:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1752,7 +1752,7 @@ f32 M13_M13_Guard_PlayStrafeAnimation(ScriptState *pSS) {
         }
         }
 finish_strafe:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -1813,7 +1813,7 @@ void M13_M13_Guard_ReactToBombThrownState_on_pathnotify(ScriptState *pSS, ZMSG m
     if (callFrame == NULL) {
         ZDebugBreak();
     }
-    if (ScriptImports.Zhm3Actor__Canplayanimpf(pSS->m_rThis, Alllevels_Human_savedAnim_Movement_Run_Barrelroll, 1) != 0) {
+    if (ScriptImports.Zhm3Actor__Canplayanimpf(pSS->m_rThis, Alllevels_Human_savedAnim_Movement_Run_Barrelroll, 1)) {
         __ob_rt_call_any(pSS, callFrame, 6, &M13_M13_Guard_PlayBarrelRollAnimation_fc);
     }
     SF.Free(callFrame);
@@ -1932,7 +1932,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1956,7 +1956,7 @@ f32 M13_M13_Guard_PickRandomObjectFromList(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        vframe->ref = 0U;
+        vframe->ref = 0;
         vframe->nr = 1;
         vframe->count = ScriptImports.Zlist__Getcount(vframe->zoneList);
         if (vframe->count >= 3) {
@@ -2001,7 +2001,7 @@ f32 M13_M13_Guard_F121(ScriptState *pSS) {
         return SC_CONTINUE;
     case 2:
         next = (M13_M13_Guard_CheckHitmanInAmbushZone_Frame *)pFrame->m_pNextVariables;
-        frame->frameFlags = (u8)((vframe->frameFlags & 0xFE) | (*(u8 *)&next->frameFlags & 1));
+        frame->frameFlags = (vframe->frameFlags & 0xFE) | (*(u8 *)&next->frameFlags & 1);
         if (!(vframe->frameFlags & 1)) {
             break;
         }
@@ -2079,13 +2079,13 @@ f32 M13_M13_Guard_IsObjectInsideZoneBox(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (M13_M13_Guard_IsObjectInsideBox_Frame *)pFrame->m_pNextVariables;
-        *(s32 *)&next->box = (s32)pScriptVariables->zoneBox;
-        *(s32 *)&next->obj = (s32)vframe->actor;
+        *(s32 *)&next->box = pScriptVariables->zoneBox;
+        *(s32 *)&next->obj = vframe->actor;
         __ob_rt_call(pSS, pFrame, 2, &M13_M13_Guard_IsObjectInsideBox_fc);
         return SC_CONTINUE;
     case 2:
         frame->boxResultFlags = (frame->boxResultFlags & ~1) | (((volatile M13_M13_Guard_IsObjectInsideBox_Frame *)pFrame->m_pNextVariables)->isInside & 1);
-        *(s8 *)&frame->isInside = (s8)(vframe->boxResultFlags & 1);
+        *(s8 *)&frame->isInside = vframe->boxResultFlags & 1;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -2223,7 +2223,7 @@ f32 M13_M13_Guard_RemoveShatteredObjectFromList(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Scene__Isshattered(vframe->ambushPoint) == 0) {
+        if (!ScriptImports.Scene__Isshattered(vframe->ambushPoint)) {
             break;
         }
         ScriptImports.Zlist__Remove(vframe->zoneList, vframe->ambushPoint);
@@ -2325,7 +2325,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2454,11 +2454,11 @@ resume:
     }
     case 8:
         SF.SendCommand(variables->bombObject, MSG_hm3explodebomb, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
     case 9:
-        variables->bombObject = 0U;
+        variables->bombObject = 0;
         ((ScriptStateTransitionFrame *)pFrame->m_pNextVariables)->target =
             ((STATECONTROLLER *const *)pSS->m_pCreator->m_pStatesVirtualTable)[VState_AttackTargetState];
         __ob_rt_call_state(pSS, pFrame, 10, &__ob_rt_change_state);
@@ -2466,7 +2466,7 @@ resume:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2518,7 +2518,7 @@ f32 M13_M13_Guard_ThrowBombAtTarget(ScriptState *pSS) {
             playback->clip = (u16)pScriptVariables->uBThrowItemReleaseStraightAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -2537,7 +2537,7 @@ f32 M13_M13_Guard_ThrowBombAtTarget(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             playback->clip = (u16)pScriptVariables->uBThrowItemReleaseStraightAnim;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 15.0f;
             playback->speed = 1.0f;
         }
@@ -2583,7 +2583,7 @@ f32 M13_M13_Guard_TurnAndStrafeLeft(ScriptState *pSS) {
     case 1:
         ScriptImports.Zactor__Setshootintogroundinfullbody(pSS->m_rThis, 1);
         pSS->m_Flags &= ~SC_DEFER_ASYNC_CALLS;
-        *(volatile u8 *)&frame->frameFlags = (u8)(*(volatile u8 *)&frame->frameFlags & 0xFD);
+        *(volatile u8 *)&frame->frameFlags = *(volatile u8 *)&frame->frameFlags & 0xFD;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (s32)pScriptVariables->target;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 1;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
@@ -2604,7 +2604,7 @@ f32 M13_M13_Guard_TurnAndStrafeLeft(ScriptState *pSS) {
         return SC_CONTINUE;
     case 3:
         next = (M13_PlayAnimationIfPossible_Frame *)pFrame->m_pNextVariables;
-        *(volatile s32 *)&frame->firstCanPlay = (s32)next->canPlay;
+        *(volatile s32 *)&frame->firstCanPlay = next->canPlay;
         vframe->flag14_1 = vframe->firstCanPlay & 1;
         if (!(*(volatile u8 *)&frame->frameFlags & 2)) {
             *(volatile u16 *)&next->clip = (u16)Alllevels_Human_savedAnim_Movement_Walk_Left;
@@ -2613,7 +2613,7 @@ f32 M13_M13_Guard_TurnAndStrafeLeft(ScriptState *pSS) {
             return SC_CONTINUE;
         }
 check_timeout:
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -2625,7 +2625,7 @@ check_timeout:
         goto check_timeout;
     case 5:
         next2 = (M13_PlayAnimationIfPossible_Frame *)pFrame->m_pNextVariables;
-        *(volatile s32 *)&frame->thirdCanPlay = (s32)next2->canPlay;
+        *(volatile s32 *)&frame->thirdCanPlay = next2->canPlay;
         vframe->flag14_1 = vframe->thirdCanPlay & 1;
         if (!(*(volatile u8 *)&frame->frameFlags & 2)) {
             *(volatile u16 *)&next2->clip = (u16)Alllevels_Human_savedAnim_Movement_Walk_Left;

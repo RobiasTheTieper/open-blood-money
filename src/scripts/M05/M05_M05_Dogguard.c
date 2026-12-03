@@ -934,7 +934,7 @@ look_around:
         frame->relaxSpeechResult = ((const SpeechArguments *)pFrame->m_pNextVariables)->result;
         SF.SendScriptCommand((REF)((const volatile DogGuardVariables *)vars)->dogRef,
             MSG_m05_guardorderdogrelax, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 11) != 0) {
+        if (__ob_rt_check_timeout(pSS, 11)) {
             return 0.0f;
         }
     case 11:
@@ -944,7 +944,7 @@ look_around:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1026,7 +1026,7 @@ resume:
         ((volatile PatrolFrame *)pFrame)->secondWalkResult = ((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1166,7 +1166,7 @@ f32 M05_M05_Dogguard_RunToDogState_destroy(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendScriptCommand(((uptr)pScriptVariables->attackDog), MSG_m05_guardorderdogrelax, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -1213,35 +1213,35 @@ resume:
         {
             volatile Alllevels_Basefunc_RunToWaypoint_Frame *args = (volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
             args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->attackDog;
-            args->followUp = (const FUNCTIONCONTROLLER *)0;
+            args->followUp = NULL;
             args->runFollowUp = 0;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_RunToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         next2 = pFrame->m_pNextVariables;
-        frame->runResult = (s32)((Alllevels_Basefunc_RunToWaypoint_Frame *)next2)->result;
+        frame->runResult = ((Alllevels_Basefunc_RunToWaypoint_Frame *)next2)->result;
         ((Alllevels_Human_TurnToFaceObject_TargetWord *)next2)->target = (SC_POINTER_TYPED_WORD(const STATECONTROLLER *))pScriptVariables->attackDog;
-        ((Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte = (u8)(((Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte & 0xFE);
+        ((Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte = ((Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte & 0xFE;
         ((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 3:
         next = (Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
-        frame->turnResult = (u8)((vframe->turnResult & 0xFE) | ((u8)next->frameFlags & 1));
+        frame->turnResult = (vframe->turnResult & 0xFE) | ((u8)next->frameFlags & 1);
         ((Alllevels_Human_PlaySpeechLine_Frame *)next)->line = "/M05/Oneliners/GuardToDog/M05_GTD_03FBIOut";
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PlaySpeechLine_fc);
         return SC_CONTINUE;
     case 4:
         next3 = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next3)->target = &M05_M05_Dogguard_PatrolBetweenWaypointsState;
-        frame->speechResult = (s32)((Alllevels_Human_PlaySpeechLine_Frame *)next3)->result;
+        frame->speechResult = ((Alllevels_Human_PlaySpeechLine_Frame *)next3)->result;
         __ob_rt_call_state(pSS, pFrame, 5, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1300,7 +1300,7 @@ resume:
     }
     case 1:
         SF.SendScriptCommand(((uptr)vars->attackDog), MSG_m05_guardorderdogattack, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2: {
@@ -1329,7 +1329,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

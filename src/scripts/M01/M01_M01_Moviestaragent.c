@@ -919,11 +919,11 @@ walk_to_drug_use_spot:
     case 1:
         goto walk_to_drug_use_spot;
     case 2:
-        vframe->walkToWaypointResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->walkToWaypointResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
     case 3:
     case 4:
     case 8:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -951,7 +951,7 @@ walk_to_drug_use_spot:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1100,7 +1100,7 @@ resume:
     case 5:
     case 9:
         if (!(vars->agentFlags.signedWord & StopFollowMask)) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6: {
@@ -1144,7 +1144,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1189,7 +1189,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1316,7 +1316,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1377,7 +1377,7 @@ f32 M01_M01_Moviestaragent_MeetSonAnimationState_destroy(ScriptState *pSS) {
     case 1:
         if (!vars->agentFlags.bits.b3) {
             SF.SendScriptCommand(vars->son, NotifySonAbortMsg, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         case 2:
@@ -1467,7 +1467,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         position = (v3 *)&frame->positionX;
-        pScriptVariables->flags = (s32)(pScriptVariables->flags | 6);
+        pScriptVariables->flags = pScriptVariables->flags | 6;
         direction = (LocalVarEntry *)&frame->directionX;
         frame->waypoint = pScriptVariables->waypoint;
         ScriptImports.Zgeom__Getposdir(vframe->waypoint, position, (v3 *)direction);
@@ -1476,12 +1476,12 @@ resume:
         ScriptImports.Zactor__Setmovepoolweight(pSS->m_rThis, 0.0f);
         next = (Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->clip = (u16)pScriptVariables->meetSonAnim;
-        *(volatile s32 *)&next->pos.x = (s32)vframe->positionX;
-        *(volatile s32 *)&next->pos.y = (s32)vframe->positionY;
-        *(volatile s32 *)&next->pos.z = (s32)vframe->positionZ;
-        *(volatile s32 *)&next->dir.x = (s32)vframe->directionX;
-        *(volatile s32 *)&next->dir.y = (s32)vframe->directionY;
-        *(volatile s32 *)&next->dir.z = (s32)vframe->directionZ;
+        *(volatile s32 *)&next->pos.x = vframe->positionX;
+        *(volatile s32 *)&next->pos.y = vframe->positionY;
+        *(volatile s32 *)&next->pos.z = vframe->positionZ;
+        *(volatile s32 *)&next->dir.x = vframe->directionX;
+        *(volatile s32 *)&next->dir.y = vframe->directionY;
+        *(volatile s32 *)&next->dir.z = vframe->directionZ;
         {
             volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next;
             vargs->blendOut = 3.0f;
@@ -1501,7 +1501,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1569,9 +1569,9 @@ resume:
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PlaySpeechLine_fc);
         return SC_CONTINUE;
     case 4:
-        frame->playSpeechLineResult = (s32)((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
+        frame->playSpeechLineResult = ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
         SF.SendScriptCommand(pScriptVariables->movieStar, MSG_m01_agentisleaving, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -1581,7 +1581,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1689,7 +1689,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1724,7 +1724,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1815,7 +1815,7 @@ resume:
         vframe->dialogueResult.b0 = ((FlagBits8 *)&((DialogueArguments *)pFrame->m_pNextVariables)->result)->b0;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1844,7 +1844,7 @@ f32 M01_M01_Moviestaragent_WaitForDonSonState_enter(ScriptState *pSS) {
         waitRange = 10.0f;
         pScriptVariables->idleState = &M01_M01_Moviestaragent_WalkToMeetingPointState;
         earliestWaitEnd = ScriptImports.Engine__Gettime() + waitRange;
-        pStateVariables->waitUntil = (f32)(earliestWaitEnd + (ScriptImports.Engine__Random() * waitRange));
+        pStateVariables->waitUntil = earliestWaitEnd + (ScriptImports.Engine__Random() * waitRange);
     }
     return __ob_rt_return(pSS);
 }
@@ -1930,7 +1930,7 @@ resume:
             deadline = ScriptImports.Engine__Gettime() + 20.0f;
             randomDelay = ScriptImports.Engine__Random() * 10.0f;
             *(SC_POINTER_SLOT(s32) *)&((Alllevels_Basefunc_WaitForIdleAnimation_Frame *)pFrame->m_pNextVariables)->followUp = 0;
-            pStateVariables->waitUntil = (f32)(deadline + randomDelay);
+            pStateVariables->waitUntil = deadline + randomDelay;
             __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_WaitForIdleAnimation_fc);
             return SC_CONTINUE;
         }
@@ -1941,13 +1941,13 @@ resume:
     case 4:
         next = (Alllevels_Basefunc_PlayScriptUbAnimation_Frame *)pFrame->m_pNextVariables;
         ((volatile Alllevels_Basefunc_PlayScriptUbAnimation_Frame *)next)->clip = (u16)pScriptVariables->lookWatchAnim;
-        *(volatile u8 *)&next->frameFlags = (s8)((u8) * (volatile u8 *)&((Alllevels_Basefunc_WaitForIdleAnimation_Frame *)next)->followUp & 0xFE);
+        *(volatile u8 *)&next->frameFlags = (u8) * (volatile u8 *)&((Alllevels_Basefunc_WaitForIdleAnimation_Frame *)next)->followUp & 0xFE;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayScriptUbAnimation_fc);
         return SC_CONTINUE;
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2059,7 +2059,7 @@ resume:
     case 5:
     case 7:
         if (!(vframe->waitUntil <= ScriptImports.Engine__Gettime()) && !(vars->agentFlags & FlagReady)) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -2073,7 +2073,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

@@ -759,7 +759,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1194,7 +1194,7 @@ pickup_target:
         seg->clip = (u16)vars->inspectAnim;
         seg->mode = ANIMCON_StopMatching;
         seg->from = 1.0f;
-        seg->to = (f32)frame->inspectMidFrame;
+        seg->to = frame->inspectMidFrame;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 14, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1208,7 +1208,7 @@ pickup_target:
             (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = (u16)vars->inspectAnim;
         seg->mode = ANIMCON_StopMatching;
-        seg->from = (f32)frame->inspectMidFrame;
+        seg->from = frame->inspectMidFrame;
         seg->to = -1.0f;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 16, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -1266,7 +1266,7 @@ turn_to_destination:
     case 23:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

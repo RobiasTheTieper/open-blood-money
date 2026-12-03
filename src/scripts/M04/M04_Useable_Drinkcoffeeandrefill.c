@@ -243,7 +243,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -631,7 +631,7 @@ use_machine:
         if (((volatile FlagBits8 *)&frame->flags)->b0) {
             goto use_machine;
         }
-        if (__ob_rt_check_timeout(pSS, 11) != 0) {
+        if (__ob_rt_check_timeout(pSS, 11)) {
             return 0.0f;
         }
     case 11:
@@ -676,8 +676,8 @@ use_machine:
     case 18:
         vframe->drinkMoveResult = ((struct MoveObjArgs *)pFrame->m_pNextVariables)->result;
         ((volatile struct DrinkArgs *)pFrame->m_pNextVariables)->item = vars->cupItem;
-        ((volatile struct DrinkArgs *)pFrame->m_pNextVariables)->minBites = 2U;
-        ((volatile struct DrinkArgs *)pFrame->m_pNextVariables)->maxBites = 5U;
+        ((volatile struct DrinkArgs *)pFrame->m_pNextVariables)->minBites = 2;
+        ((volatile struct DrinkArgs *)pFrame->m_pNextVariables)->maxBites = 5;
         ((volatile struct DrinkArgs *)pFrame->m_pNextVariables)->flag0 = 1;
         ((volatile struct DrinkArgs *)pFrame->m_pNextVariables)->flag1 = 0;
         return __ob_rt_alien_call(pSS, vframe->actorScriptRef, pFrame, 19, &Alllevels_Human_ConsumeItem_fc);
@@ -700,7 +700,7 @@ use_machine:
             return __ob_rt_alien_call(pSS, vframe->actorScriptRef, pFrame, 22, &Alllevels_Basefunc_FollowObjectWalking_fc);
         }
     case 24:
-        if (__ob_rt_check_timeout(pSS, 25) != 0) {
+        if (__ob_rt_check_timeout(pSS, 25)) {
             return 0.0f;
         }
     case 25:

@@ -854,7 +854,7 @@ resume:
             pip->type = eEventCameraType_SideView;
             pip->priority = 1;
             pip->duration = 10.0f;
-            pip->lookAt = 0U;
+            pip->lookAt = 0;
             __ob_rt_call_any(pSS, pFrame, 4, &Alllevels_Basefunc_StartEventCamera_fc);
             return SC_CONTINUE;
         }
@@ -884,7 +884,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -938,7 +938,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1105,7 +1105,7 @@ resume:
         return SC_CONTINUE;
     }
     case 3:
-        vframe->loopCount = 0U;
+        vframe->loopCount = 0;
     case 4:
     case 7:
 anim_loop:
@@ -1125,8 +1125,8 @@ anim_loop:
             return SC_CONTINUE;
         case 5:
         case 6:
-            vframe->loopCount = (u8)(vframe->loopCount + 1);
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            vframe->loopCount = vframe->loopCount + 1;
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
             goto anim_loop;
@@ -1162,7 +1162,7 @@ anim_loop:
         ((volatile FlagBits8 *)&frame->flags)->b0 = ((FlagBits8 *)&((struct TwoActorDialogArgs *)pFrame->m_pNextVariables)->result)->b0;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1301,7 +1301,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1356,7 +1356,7 @@ resume:
     case 1:
         pScriptVariables->idleState = (const STATECONTROLLER *)pSS->m_pStateController;
         SF.SendScriptCommand(pScriptVariables->firstLadyRef, MSG_m12_letsgokissing, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1366,7 +1366,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1415,13 +1415,13 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendScriptCommand(pScriptVariables->firstLadyRef, MSG_m12_letsgoback, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2: {
         {
             volatile Alllevels_Basefunc_FollowWaypointListOnce_Frame *args = (volatile Alllevels_Basefunc_FollowWaypointListOnce_Frame *)pFrame->m_pNextVariables;
-            args->waypoints = (s32)pScriptVariables->patrolWaypoints;
+            args->waypoints = pScriptVariables->patrolWaypoints;
             args->nextState = &M12_M12_Ssaffairguy_StartPatrolState;
         }
     }
@@ -1430,7 +1430,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1524,7 +1524,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1570,7 +1570,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

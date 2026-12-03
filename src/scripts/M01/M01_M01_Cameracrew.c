@@ -999,7 +999,7 @@ f32 M01_M01_Cameracrew_root_enter(ScriptState *pSS) {
         pScriptVariables->sidestepLeftAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/Movement/Walk/Sidestep_Left");
         pScriptVariables->sidestepRightAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/Movement/Walk/Sidestep_Right");
         pScriptVariables->gestureClip = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/UB_Fix_Camera");
-        hitpoints = (s32)ScriptImports.Zhm3Actor__Gethitpoints(pSS->m_rThis);
+        hitpoints = ScriptImports.Zhm3Actor__Gethitpoints(pSS->m_rThis);
         pScriptVariables->filmingPriority = 1;
         pScriptVariables->currentPriority = 1;
         pScriptVariables->maxHitPoints = hitpoints;
@@ -1011,7 +1011,7 @@ f32 M01_M01_Cameracrew_root_enter(ScriptState *pSS) {
         return SC_CONTINUE;
     case 3:
         SF.SendCommand(pScriptVariables->cameraDropPoint, MSG_actionhide, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 4)) {
             break;
         }
         return 0.0f;
@@ -1194,7 +1194,7 @@ resume:
     }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1471,7 +1471,7 @@ resume:
     case 27:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1639,7 +1639,7 @@ resume:
     case 13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1774,7 +1774,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1907,7 +1907,7 @@ resume:
     case 6:
     case 8:
         if (!(ScriptImports.Engine__Gettime() >= (f32)vars->waitUntilTime)) {
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
         case 7:
@@ -1938,7 +1938,7 @@ resume:
         }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1996,7 +1996,7 @@ resume:
             {
                 volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
                 args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->moveTarget;
-                args->followUp = (const FUNCTIONCONTROLLER *)0;
+                args->followUp = NULL;
                 args->runFollowUp = 0;
             }
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -2007,13 +2007,13 @@ resume:
         __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 2:
-        frame->walkToWaypointResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkToWaypointResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         __ob_rt_call(pSS, pFrame, 3, &M01_M01_Cameracrew_LowerCamera_fc);
         return SC_CONTINUE;
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2036,7 +2036,7 @@ f32 M01_M01_Cameracrew_HandleDeath(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->cameraDropPoint, MSG_actionshow, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -2101,7 +2101,7 @@ f32 M01_M01_Cameracrew_LiftCamera(ScriptState *pSS) {
     case 1:
         if (pScriptVariables->crewFlags & 2) {
             SF.SendCommand(pScriptVariables->cameraDropPoint, MSG_actionhide, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         }
@@ -2117,7 +2117,7 @@ f32 M01_M01_Cameracrew_LiftCamera(ScriptState *pSS) {
             playback->clip = (u16)pScriptVariables->liftCameraAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -2135,7 +2135,7 @@ f32 M01_M01_Cameracrew_LiftCamera(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
             playback->clip = (u16)pScriptVariables->liftCameraAnim;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = -1.0f;
             playback->speed = 1.0f;
         }
@@ -2204,7 +2204,7 @@ f32 M01_M01_Cameracrew_LowerCamera(ScriptState *pSS) {
         ScriptImports.Zgeom__Copyobjectposdir(pScriptVariables->cameraDropPoint, pScriptVariables->cameraDropSource);
         if (pScriptVariables->crewFlags & 2) {
             SF.SendCommand(pScriptVariables->cameraDropPoint, MSG_actionshow, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -2414,7 +2414,7 @@ f32 M01_M01_Cameracrew_SidestepWhileFilming(ScriptState *pSS) {
         return SC_CONTINUE;
     case 2:
         *(volatile sptr *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = pScriptVariables->filmTargetA;
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte = (u8)(((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte | 1);
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte = ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte | 1;
         *(volatile f32 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
@@ -2426,7 +2426,7 @@ f32 M01_M01_Cameracrew_SidestepWhileFilming(ScriptState *pSS) {
         return SC_CONTINUE;
     case 5:
         *(volatile sptr *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = pScriptVariables->filmTargetA;
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte = (u8)(((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte | 1);
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte = ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte | 1;
         *(volatile f32 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
@@ -2598,7 +2598,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2781,7 +2781,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2972,7 +2972,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3004,7 +3004,7 @@ void M01_M01_Cameracrew_FindCoverState_on_objectvisible(ScriptState *pSS, ZMSG m
         ScriptImports.Scene__Getobjectposition(&pScriptVariables->lastTargetPos, visibleObject);
         crewFlags2 = pScriptVariables->crewFlags;
         if (crewFlags2 & 8) {
-            (*(ScriptFlagWord *)&pScriptVariables->crewFlags).word = (u32)(crewFlags2 & ~8);
+            (*(ScriptFlagWord *)&pScriptVariables->crewFlags).word = crewFlags2 & ~8;
             ((ScriptStateChangeArguments *)stateFrame)->target = &M01_M01_Cameracrew_FocusOnTargetState;
             __ob_rt_call_state(pSS, stateFrame, 0x16, &__ob_rt_change_state);
         }
@@ -3406,7 +3406,7 @@ resume:
     }
     case 3:
         frame->flags.b0 = ((const TurnToObjectArgs *)pFrame->m_pNextVariables)->result.b0;
-        if (ScriptImports.Zhm3Actor__Isobjectvisible(pSS->m_rThis, vars->focusTarget) != 0) {
+        if (ScriptImports.Zhm3Actor__Isobjectvisible(pSS->m_rThis, vars->focusTarget)) {
             switch (vars->actionMode) {
             case 0:
                 __ob_rt_call(pSS, pFrame, 4, &M01_M01_Cameracrew_SidestepWhileFilming_fc);
@@ -3606,7 +3606,7 @@ wait_case_11:
     default:
 loop_end:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3726,7 +3726,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -3867,7 +3867,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3912,7 +3912,7 @@ resume:
         if (ScriptImports.Item__Getrhanditem(pSS->m_rThis) == 0) {
             ScriptImports.Zactor__Setstopdistance(pSS->m_rThis, -25.0f);
             ((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->target = (uptr)(SC_POINTER_TYPED_WORD(const STATECONTROLLER *))*(SC_POINTER_TYPED_WORD(const STATECONTROLLER *)*)&pScriptVariables->cameraDropPoint;
-            ((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->followUp = (const FUNCTIONCONTROLLER *)0;
+            ((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->followUp = NULL;
             ((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->runFollowUp = 0;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_RunToWaypoint_fc);
             return SC_CONTINUE;
@@ -3925,18 +3925,18 @@ resume:
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->runToWaypointResult = (s32)((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->runToWaypointResult = ((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         __ob_rt_call(pSS, pFrame, 3, &M01_M01_Cameracrew_LiftCamera_fc);
         return SC_CONTINUE;
     case 4:
-        frame->turnToFaceObjectResult = (u8)((vframe->turnToFaceObjectResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->turnToFaceObjectResult = (vframe->turnToFaceObjectResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M01_M01_Cameracrew_FocusOnTargetState;
         __ob_rt_call_state(pSS, pFrame, 5, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

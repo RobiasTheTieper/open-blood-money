@@ -610,7 +610,7 @@ f32 M01_M01_Cellaraffaircouple_KissingState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->flags = (s32)(pScriptVariables->flags | 6);
+        pScriptVariables->flags = pScriptVariables->flags | 6;
         if (pScriptVariables->partnerAnchor != 0) {
             direction = &frame->direction;
             position = (v3 *)&frame->positionX;
@@ -621,17 +621,17 @@ f32 M01_M01_Cellaraffaircouple_KissingState_enter(ScriptState *pSS) {
             ScriptImports.Math__Vcpy((v3 *)&frame->directionX, direction);
             ScriptImports.Zhm3Actor__Setposdiractor(pSS->m_rThis, position, direction);
             ScriptImports.Zgeom__Setposition(pScriptVariables->partnerAnchor, 0.0f, 0.0f, 0.0f);
-            vframe->partnerPositionX = (s32)vframe->positionX;
-            vframe->partnerPositionY = (s32)vframe->positionY;
-            vframe->partnerPositionZ = (s32)vframe->positionZ;
+            vframe->partnerPositionX = vframe->positionX;
+            vframe->partnerPositionY = vframe->positionY;
+            vframe->partnerPositionZ = vframe->positionZ;
             ScriptImports.Math__Vcpy(partnerOffset, direction);
             ScriptImports.Math__Vscalar(partnerOffset, partnerOffset, -17.0f);
             ScriptImports.Math__Vadd(partnerPosition, partnerPosition, partnerOffset);
             ScriptImports.Math__Vneg(direction);
-            vframe->kissOffsetZ = (f32)vframe->directionX;
-            vframe->kissOffsetX = (f32)vframe->directionZ;
-            vframe->kissOffsetY = (f32)vframe->directionY;
-            vframe->kissOffsetZ = (f32)-vframe->kissOffsetZ;
+            vframe->kissOffsetZ = vframe->directionX;
+            vframe->kissOffsetX = vframe->directionZ;
+            vframe->kissOffsetY = vframe->directionY;
+            vframe->kissOffsetZ = -vframe->kissOffsetZ;
             ScriptImports.Math__Vscalar(kissOffset, kissOffset, 15.0f);
             ScriptImports.Math__Vadd(partnerPosition, partnerPosition, kissOffset);
             ScriptImports.Zgeom__Setposdir(pScriptVariables->partnerAnchor, partnerPosition, direction);
@@ -733,7 +733,7 @@ wait_retry:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -858,7 +858,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(SC_POINTER_TYPED_WORD(const STATECONTROLLER *))*(SC_POINTER_TYPED_WORD(const STATECONTROLLER *)*)&pScriptVariables->kissPoint;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -878,7 +878,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1025,7 +1025,7 @@ resume:
     case 5:
 kiss_wait_check:
         if (!(ScriptImports.Engine__Gettime() >= vars->kissEndTime)) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -1043,7 +1043,7 @@ kiss_wait_check:
     case 9:
         if (vars->partnerAnchor != 0) {
             SF.SendCommand(vars->partner2, MSG_evm01_kissinterrupt, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 10) != 0) {
+            if (__ob_rt_check_timeout(pSS, 10)) {
                 return 0.0f;
             }
         case 10:
@@ -1055,7 +1055,7 @@ kiss_wait_check:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1104,7 +1104,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1219,7 +1219,7 @@ resume:
     case 1:
         if (vars->affairFlags & FlagReadyToKiss) {
             SF.SendCommand(vars->partner2, MSG_evm01_kissgo, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         case 2:
@@ -1233,7 +1233,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

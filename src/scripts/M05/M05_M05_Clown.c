@@ -680,7 +680,7 @@ f32 M05_M05_Clown_NoticeHitmanNearby(ScriptState *pSS) {
         if (!(pScriptVariables->clownFlags & 1) || !(ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman) < 250.0f)) {
             break;
         }
-        if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) != 0) {
+        if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis)) {
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (u32)Alllevels_Perceptionconverter_savedHitman;
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 0;
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
@@ -790,7 +790,7 @@ f32 M05_M05_Clown_PullBalloonFromPocket(ScriptState *pSS) {
         seg->clip = (u16)vars->balloonAnim;
         seg->mode = ANIMCON_StopMatching;
         seg->from = 0.0f;
-        seg->to = (f32)vars->inflateFrame0;
+        seg->to = vars->inflateFrame0;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -802,8 +802,8 @@ f32 M05_M05_Clown_PullBalloonFromPocket(ScriptState *pSS) {
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = (u16)vars->balloonAnim;
         seg->mode = ANIMCON_StopMatching;
-        seg->from = (f32)vars->inflateFrame0;
-        seg->to = (f32)vars->inflateFrame1;
+        seg->from = vars->inflateFrame0;
+        seg->to = vars->inflateFrame1;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -814,8 +814,8 @@ f32 M05_M05_Clown_PullBalloonFromPocket(ScriptState *pSS) {
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = (u16)vars->balloonAnim;
         seg->mode = ANIMCON_StopMatching;
-        seg->from = (f32)vars->inflateFrame1;
-        seg->to = (f32)vars->inflateFrame2;
+        seg->from = vars->inflateFrame1;
+        seg->to = vars->inflateFrame2;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -826,8 +826,8 @@ f32 M05_M05_Clown_PullBalloonFromPocket(ScriptState *pSS) {
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = (u16)vars->balloonAnim;
         seg->mode = ANIMCON_StopMatching;
-        seg->from = (f32)vars->inflateFrame2;
-        seg->to = (f32)vars->inflateFrame3;
+        seg->from = vars->inflateFrame2;
+        seg->to = vars->inflateFrame3;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -838,8 +838,8 @@ f32 M05_M05_Clown_PullBalloonFromPocket(ScriptState *pSS) {
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = (u16)vars->balloonAnim;
         seg->mode = ANIMCON_StopMatching;
-        seg->from = (f32)vars->inflateFrame3;
-        seg->to = (f32)vars->inflateFrame4;
+        seg->from = vars->inflateFrame3;
+        seg->to = vars->inflateFrame4;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -865,8 +865,8 @@ f32 M05_M05_Clown_PullBalloonFromPocket(ScriptState *pSS) {
         frame->itemFlags.b0 = ((const ItemHandArguments *)pFrame->m_pNextVariables)->result.b0;
         seg->clip = (u16)vars->balloonAnim;
         seg->mode = ANIMCON_StopMatching;
-        seg->from = (f32)vars->inflateFrame4;
-        seg->to = (f32)vars->tieFrame;
+        seg->from = vars->inflateFrame4;
+        seg->to = vars->tieFrame;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 11, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -881,7 +881,7 @@ f32 M05_M05_Clown_PullBalloonFromPocket(ScriptState *pSS) {
     case 12:
         frame->itemFlags.b1 = ((const ItemHandArguments *)pFrame->m_pNextVariables)->result.b0;
         SF.SendCommand(vars->balloonItem, MSG_objectmoveractivate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 13) != 0) {
+        if (__ob_rt_check_timeout(pSS, 13)) {
             return 0.0f;
         }
     case 13: {
@@ -889,7 +889,7 @@ f32 M05_M05_Clown_PullBalloonFromPocket(ScriptState *pSS) {
             (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = (u16)vars->balloonAnim;
         seg->mode = ANIMCON_StopMatching;
-        seg->from = (f32)vars->tieFrame;
+        seg->from = vars->tieFrame;
         seg->to = 357.0f;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 14, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -908,7 +908,7 @@ f32 M05_M05_Clown_PullBalloonFromPocket(ScriptState *pSS) {
         return SC_CONTINUE;
     case 16:
         frame->speechResult = ((const volatile SpeechArguments *)pFrame->m_pNextVariables)->result;
-        if (__ob_rt_check_timeout(pSS, ExitCleanupIndex) != 0) {
+        if (__ob_rt_check_timeout(pSS, ExitCleanupIndex)) {
             return 0.0f;
         }
     case ExitCleanupIndex:
@@ -917,7 +917,7 @@ f32 M05_M05_Clown_PullBalloonFromPocket(ScriptState *pSS) {
         if (ScriptImports.Item__Getrhanditem(pSS->m_rThis) != 0) {
             ScriptImports.Item__Detachrhand(pSS->m_rThis, vars->balloonItem);
             SF.SendCommand(vars->balloonItem, MSG_objectmoveractivate, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 18) != 0) {
+            if (__ob_rt_check_timeout(pSS, 18)) {
                 return 0.0f;
             }
         }
@@ -1000,7 +1000,7 @@ f32 M05_M05_Clown_PlayDrinkAnimation(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 5:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -1083,7 +1083,7 @@ f32 M05_M05_Clown_PlayTrickAnimation(ScriptState *pSS) {
         return SC_CONTINUE;
     case 4:
         ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, variables->doneSpeech);
-        if (__ob_rt_check_timeout(pSS, AnimationExit) != 0) {
+        if (__ob_rt_check_timeout(pSS, AnimationExit)) {
             return 0.0f;
         }
     case AnimationExit:
@@ -1138,11 +1138,11 @@ f32 M05_M05_Clown_PlayMourningAnimation(ScriptState *pSS) {
     case 3:
         next = pFrame->m_pNextVariables;
         *(volatile u16 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)next)->clip = (u16)pScriptVariables->mourningAnim;
-        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)next)->mirror = (s8)((u8) * (volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)next)->mirror & 0xFE);
+        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)next)->mirror = (u8) * (volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)next)->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -1205,7 +1205,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->walkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         __ob_rt_call(pSS, pFrame, 3, &M05_M05_Clown_PlayDrinkAnimation_fc);
         return SC_CONTINUE;
     case 3:
@@ -1215,7 +1215,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1326,7 +1326,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         next = (Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables;
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         if (pScriptVariables->clownFlags & 2) {
             __ob_rt_call(pSS, pFrame, 3, &M05_M05_Clown_PlayMourningAnimation_fc);
             return SC_CONTINUE;
@@ -1343,7 +1343,7 @@ resume:
         __ob_rt_call_state(pSS, pFrame, 9, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 5:
-        frame->speechResult = (s32)((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
+        frame->speechResult = ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
         SF.SendCommand(pScriptVariables->firstSpectator, MSG_m05_clownentertaining, NULL, pSS->m_rThis);
         if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
@@ -1360,7 +1360,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1445,13 +1445,13 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state3Waypoint;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->result = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->result = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_StartAnimationSegment_Frame *args = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
             args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
@@ -1487,7 +1487,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1615,7 +1615,7 @@ returnToPatrol:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1731,7 +1731,7 @@ resume:
         {
             volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
             args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->balloonTrickWaypoint;
-            args->followUp = (const FUNCTIONCONTROLLER *)0;
+            args->followUp = NULL;
             args->runFollowUp = 0;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -1739,13 +1739,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M05_M05_Clown_BalloonTrickState;
-        frame->result = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->result = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

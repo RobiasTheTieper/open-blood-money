@@ -141,7 +141,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -180,7 +180,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -200,9 +200,9 @@ void M12_M12_Securityxray_on_message_b2d(ScriptState *pSS, ZMSG msg, void *pData
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->item = (s32)payload->item;
+    pScriptVariables->item = payload->item;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M12_M12_Securityxray_ScanItemState;
-    pScriptVariables->carrier = (s32)payload->carrier;
+    pScriptVariables->carrier = payload->carrier;
     __ob_rt_call_state(pSS, stateFrame, 9, &__ob_rt_change_state);
     SF.Free(stateFrame);
 }

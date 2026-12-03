@@ -288,7 +288,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -747,15 +747,15 @@ f32 M08_M08_Useable_Randomtalk_UseObject(ScriptState *pSS) {
     case 5:
     case 7:
         if (!(vframe->endTime <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
-            ((volatile struct IdleStepArgs *)pFrame->m_pNextVariables)->mode = 0U;
+            ((volatile struct IdleStepArgs *)pFrame->m_pNextVariables)->mode = 0;
             return __ob_rt_alien_call(pSS, vframe->callerSS, pFrame, 7, &Alllevels_Human_PlayStandAnimationByTension_fc);
         }
     case 8:
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
     case 9:

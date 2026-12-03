@@ -672,7 +672,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -723,7 +723,7 @@ f32 M13_Priest_root_enter(ScriptState *pSS) {
         pScriptVariables->podium = ScriptImports.Silevelcontrol__Getlevelcontrol();
         next = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
         next->actor = (u32)pSS->m_rThis;
-        next->item = (s32)pScriptVariables->heldItem;
+        next->item = pScriptVariables->heldItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
     case 3:
@@ -840,7 +840,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         next2 = pFrame->m_pNextVariables;
-        vframe->firstWalkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
+        vframe->firstWalkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next2;
             vargs->clip = (u16)pScriptVariables->lowerPodiumClip;
@@ -857,7 +857,7 @@ resume:
         return SC_CONTINUE;
     case 4:
         next = pFrame->m_pNextVariables;
-        vframe->secondWalkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        vframe->secondWalkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next;
             vargs->clip = (u16)pScriptVariables->lowerPodiumClip;
@@ -875,13 +875,13 @@ resume:
     case 6:
         next3 = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next3)->target = &M13_Priest_StandAtPodiumState;
-        vframe->thirdWalkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next3)->result;
+        vframe->thirdWalkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next3)->result;
         __ob_rt_call_state(pSS, pFrame, 7, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -990,7 +990,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1044,7 +1044,7 @@ resume:
         }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

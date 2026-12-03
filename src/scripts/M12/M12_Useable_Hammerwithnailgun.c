@@ -114,7 +114,7 @@ f32 M12_Useable_Hammerwithnailgun_root_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->hammerFlags = (u8)(pScriptVariables->hammerFlags & 0xFE);
+        pScriptVariables->hammerFlags = pScriptVariables->hammerFlags & 0xFE;
     }
     return __ob_rt_return(pSS);
 }
@@ -137,7 +137,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -349,12 +349,12 @@ next_step:
     case 5:
     case 6:
         frame->step++;
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
         goto next_step;
     case 9:
-        if (__ob_rt_check_timeout(pSS, Finish) != 0) {
+        if (__ob_rt_check_timeout(pSS, Finish)) {
             return 0.0f;
         }
     case Finish:

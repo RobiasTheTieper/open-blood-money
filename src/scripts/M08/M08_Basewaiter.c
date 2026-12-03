@@ -475,7 +475,7 @@ f32 M08_Basewaiter_root_enter(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Civilian_root_enter_fc);
         return SC_CONTINUE;
     case 2:
-        pScriptVariables->flags = (s32)((pScriptVariables->flags & ~0x200) | ((pScriptVariables->waiterFlags << 8) & 0x200));
+        pScriptVariables->flags = (pScriptVariables->flags & ~0x200) | ((pScriptVariables->waiterFlags << 8) & 0x200);
         pScriptVariables->armedResponse = (u8)pScriptVariables->waiterFlags;
         ScriptImports.Zhm3Actor__Setignoredisguise(pSS->m_rThis, 0);
     }

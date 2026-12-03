@@ -1015,7 +1015,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1078,7 +1078,7 @@ f32 Alllevels_Civilian_ReportDeadBody(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 5:
-        frame->turnResult = (u8)((vframe->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->turnResult = (vframe->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Human_savedAnim_Ambient_02_Spot_Body_Kneel;
         ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -1115,7 +1115,7 @@ f32 Alllevels_Civilian_PullItemsFromPockets(ScriptState *pSS) {
         case 3:
         case 5:
             if (ScriptImports.Zhm3Actor__Pullitemfromleftpocket(pSS->m_rThis, pockets->leftPocketItem) == 0) {
-                if (__ob_rt_check_timeout(pSS, 4) != 0) {
+                if (__ob_rt_check_timeout(pSS, 4)) {
                     return 0.0f;
                 }
             case 4:
@@ -1130,7 +1130,7 @@ f32 Alllevels_Civilian_PullItemsFromPockets(ScriptState *pSS) {
         case 8:
         case 10:
             if (ScriptImports.Zhm3Actor__Pullitemfromrightpocket(pSS->m_rThis, pockets->rightPocketItem) == 0) {
-                if (__ob_rt_check_timeout(pSS, 9) != 0) {
+                if (__ob_rt_check_timeout(pSS, 9)) {
                     return 0.0f;
                 }
             case 9:
@@ -1302,7 +1302,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1349,7 +1349,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         next2 = pFrame->m_pNextVariables;
-        frame->runResult = (s32)((Alllevels_Basefunc_RunToPositionWithFollowUp_Frame *)next2)->result;
+        frame->runResult = ((Alllevels_Basefunc_RunToPositionWithFollowUp_Frame *)next2)->result;
         ((Alllevels_Human_PlayStandAnimationByTension_Frame *)next2)->duration = 0;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
@@ -1360,7 +1360,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1579,7 +1579,7 @@ f32 Alllevels_Civilian_ReactToPerceivedEvent(ScriptState *pSS) {
             __ob_rt_call(pSS, pFrame, 6, SC_VIRTUAL_FUNCTION(pSS, ReactToDroppedWeaponSlot));
             return SC_CONTINUE;
         }
-        if (ScriptImports.Zhm3Actor__Hasfreehand(pSS->m_rThis) != 0) {
+        if (ScriptImports.Zhm3Actor__Hasfreehand(pSS->m_rThis)) {
             volatile Alllevels_Human_HandleWeaponPickup_Frame *args = (volatile Alllevels_Human_HandleWeaponPickup_Frame *)pFrame->m_pNextVariables;
             args->weapon = vframe->perception.source;
             args->flag = (variables->civFlags >> 4) & 1;
@@ -1778,7 +1778,7 @@ f32 Alllevels_Civilian_SpeakWarningForPerceptionLevel(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = inputSize;
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        ((Alllevels_Civilian_SpeakWarning_Frame *)pFrame->m_pNextVariables)->level = (s32)pScriptVariables->perception.level;
+        ((Alllevels_Civilian_SpeakWarning_Frame *)pFrame->m_pNextVariables)->level = pScriptVariables->perception.level;
         __ob_rt_call(pSS, pFrame, 2, SC_VIRTUAL_FUNCTION(pSS, VSlot_SpeakWarning));
         return SC_CONTINUE;
     case 2:
@@ -1935,7 +1935,7 @@ resume:
     case 6:
 checkTrail:
         if (progress->nextTrailPoint != 0) {
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
         case 7: {
@@ -1982,7 +1982,7 @@ checkTrail:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2046,7 +2046,7 @@ f32 Alllevels_Civilian_InvestigateDistractionSound(ScriptState *pSS) {
     case 4: {
         REF actor = pSS->m_rThis;
         retreat->moveResult = ((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
-        if (ScriptImports.Zhm3Actor__Isubanimlocked(actor) == 0) {
+        if (!ScriptImports.Zhm3Actor__Isubanimlocked(actor)) {
             if (ScriptImports.Item__Getrhanditem(pSS->m_rThis) == 0) {
                 volatile GestureArguments *gesture = (volatile GestureArguments *)pFrame->m_pNextVariables;
                 gesture->clip = (u16)Alllevels_Human_savedAnim_UpperBody_Grumble;
@@ -2123,7 +2123,7 @@ resume:
         return SC_CONTINUE;
     case 3:
         frame->approachResult = ((s32)((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result);
-        if (ScriptImports.Silevelcontrol__Ishitmanloookingthroughkeyhole() != 0) {
+        if (ScriptImports.Silevelcontrol__Ishitmanloookingthroughkeyhole()) {
             ScriptImports.Zhm3Actor__Playactorspeech(pSS->m_rThis, eAudioType_HMPICKLOCK, eAudioEvent_NONE);
             if (ScriptImports.Item__Getrhanditem(pSS->m_rThis) == 0) {
                 volatile UpperBodyArguments *gesture = (volatile UpperBodyArguments *)pFrame->m_pNextVariables;
@@ -2140,7 +2140,7 @@ resume:
                 return SC_CONTINUE;
             }
         case 5:
-            if (ScriptImports.Silevelcontrol__Ishitmanloookingthroughkeyhole() != 0) {
+            if (ScriptImports.Silevelcontrol__Ishitmanloookingthroughkeyhole()) {
                 ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &Alllevels_Human_HideFromThreatState;
                 __ob_rt_call_state(pSS, pFrame, 6, &__ob_rt_change_state);
                 return SC_CONTINUE;
@@ -2176,7 +2176,7 @@ react:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2381,7 +2381,7 @@ waitWhileWatched:
     case 9:
     case 11:
         if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) && !(variables->humanFlags & SkipFacingHitman)) {
-            if (__ob_rt_check_timeout(pSS, 10) != 0) {
+            if (__ob_rt_check_timeout(pSS, 10)) {
                 return 0.0f;
             }
             goto waitWhileWatched;
@@ -2410,7 +2410,7 @@ waitWhileWatched:
     case 15:
 checkTrespass:
         if (pFrame->keepWarning) {
-            if (__ob_rt_check_timeout(pSS, 16) != 0) {
+            if (__ob_rt_check_timeout(pSS, 16)) {
                 return 0.0f;
             }
         case 16:
@@ -2433,7 +2433,7 @@ checkTrespass:
     case 20:
 checkWarningTime:
         if (!(pFrame->nextWarningTime <= ScriptImports.Engine__Gettime()) && pFrame->keepWarning) {
-            if (__ob_rt_check_timeout(pSS, 21) != 0) {
+            if (__ob_rt_check_timeout(pSS, 21)) {
                 return 0.0f;
             }
         case 21:
@@ -2492,7 +2492,7 @@ updateTrespass:
     case 31:
         if (!(300.0f <= ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman)) &&
             !(variables->humanFlags & SkipFacingHitman)) {
-            if (__ob_rt_check_timeout(pSS, 28) != 0) {
+            if (__ob_rt_check_timeout(pSS, 28)) {
                 return 0.0f;
             }
         case 28:
@@ -2512,7 +2512,7 @@ updateTrespass:
         pFrame->header.m_lFunctionIndex = 31;
         return 0.25f;
     case 36:
-        if (__ob_rt_check_timeout(pSS, 37) != 0) {
+        if (__ob_rt_check_timeout(pSS, 37)) {
             return 0.0f;
         }
     case 37:
@@ -2705,7 +2705,7 @@ resume:
     case 6:
     case 18:
         if (!(200.0f <= ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman)) && !(state->lookAtDeadline <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
         case 7:
@@ -2726,7 +2726,7 @@ resume:
         if (current->turnResults & TurnedAgain) {
             state->suspicion = state->suspicion + 0.2f;
         }
-        if (ScriptImports.Zlink__Checkanimrunning(pSS->m_rThis, variables->idleAnimation) == 0) {
+        if (!ScriptImports.Zlink__Checkanimrunning(pSS->m_rThis, variables->idleAnimation)) {
             footstep->now = ScriptImports.Engine__Gettime();
             if (state->nextLookTime + 30.0f < current->now || (state->nextLookTime < current->now && 1.0f < state->suspicion) || 2.0f < state->suspicion) {
                 state->nextLookTime = current->now + 10.0f;
@@ -2743,7 +2743,7 @@ resume:
                 footstep->turnResults = (current->turnResults & ~StillTurning) |
                     (((const Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->result & 1);
                 if (current->turnResults & StillTurning) {
-                    if (__ob_rt_check_timeout(pSS, 12) != 0) {
+                    if (__ob_rt_check_timeout(pSS, 12)) {
                         return 0.0f;
                     }
                 case 12:
@@ -2782,7 +2782,7 @@ resume:
     case 20:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2890,7 +2890,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2943,7 +2943,7 @@ f32 Alllevels_Civilian_ReactToInterestingNotoriety(ScriptState *pSS) {
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->target = (s32)Alllevels_Perceptionconverter_savedHitman;
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user & 0xFE);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -2955,7 +2955,7 @@ f32 Alllevels_Civilian_ReactToInterestingNotoriety(ScriptState *pSS) {
         return SC_CONTINUE;
     case 3:
         virtualFunction = SC_VIRTUAL_FUNCTION(pSS, VSlot_PlayHandGesture);
-        frame->walkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         __ob_rt_call(pSS, pFrame, 4, virtualFunction);
         return SC_CONTINUE;
     case 5:
@@ -2978,7 +2978,7 @@ f32 Alllevels_Civilian_F154(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        *(s8 *)&frame->frameFlags = (s8)(pScriptVariables->gender == 1);
+        *(s8 *)&frame->frameFlags = pScriptVariables->gender == 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -3129,7 +3129,7 @@ face_destination:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3608,7 +3608,7 @@ f32 Alllevels_Civilian_PlayHandGesture(ScriptState *pSS) {
     case 1:
         gesture->useRightHand = 0;
         if (ScriptImports.Item__Getlhanditem(pSS->m_rThis) != 0) {
-            if (ScriptImports.Item__Isitemlarge(ScriptImports.Item__Getlhanditem(pSS->m_rThis)) != 0) {
+            if (ScriptImports.Item__Isitemlarge(ScriptImports.Item__Getlhanditem(pSS->m_rThis))) {
                 break;
             }
             gesture->useRightHand = 1;
@@ -3798,7 +3798,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3888,7 +3888,7 @@ f32 Alllevels_Civilian_ApproachHitmanIfFar(ScriptState *pSS) {
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_FollowObjectRunning_fc);
             return SC_CONTINUE;
         case 2:
-            vframe->followResult = (s32)((volatile Alllevels_Basefunc_FollowObjectRunning_Frame *)pFrame->m_pNextVariables)->result;
+            vframe->followResult = ((volatile Alllevels_Basefunc_FollowObjectRunning_Frame *)pFrame->m_pNextVariables)->result;
         }
         pFrame->m_lFunctionIndex = 3;
         return 0.2f;
@@ -3971,7 +3971,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4125,7 +4125,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4286,7 +4286,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4409,7 +4409,7 @@ resume:
         if (ScriptImports.Silevelcontrol__Ishitmanthrowingstuff() != 0 &&
             (!(500.0f <= ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman)) ||
                 ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) != 0)) {
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
         } else {
@@ -4437,7 +4437,7 @@ exitTurn:
         if (vframe->turnFlags & TurnedWait) {
             state->suspicion += 0.2f;
         }
-        if (ScriptImports.Zlink__Checkanimrunning(pSS->m_rThis, variables->idleAnimation) == 0) {
+        if (!ScriptImports.Zlink__Checkanimrunning(pSS->m_rThis, variables->idleAnimation)) {
             frame->now = ScriptImports.Engine__Gettime();
             if ((state->nextWarningTime + 30.0f) < frame->now ||
                 (state->nextWarningTime < frame->now && 1.0f < state->suspicion) ||
@@ -4484,7 +4484,7 @@ exitTurn:
         vframe->turnFlags = (u8)((frame->turnFlags & ~TurnedWarning) |
             (((const volatile TurnArgs *)pFrame->m_pNextVariables)->turned & TurnedWarning));
         if (frame->turnFlags & TurnedWarning) {
-            if (__ob_rt_check_timeout(pSS, 12) != 0) {
+            if (__ob_rt_check_timeout(pSS, 12)) {
                 return 0.0f;
             }
         case 12:
@@ -4521,7 +4521,7 @@ exitTurn:
     case 22:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4597,7 +4597,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4649,7 +4649,7 @@ f32 Alllevels_Civilian_ProtectDoorState_destroy(ScriptState *pSS) {
     Alllevels_Civilian_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
     pScriptVariables = pSS->m_pScriptVariables;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
@@ -4661,7 +4661,7 @@ f32 Alllevels_Civilian_ProtectDoorState_destroy(ScriptState *pSS) {
         messageData = self;
         SF.SendCommand(*(u32 *)&pScriptVariables->pickedDoor, MSG_doorunprotect, &messageData, self);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -4877,7 +4877,7 @@ resume:
     }
 restart:
     pFrame->m_lFunctionIndex = 1;
-    if (SF.CheckTimeout() != 0) {
+    if (SF.CheckTimeout()) {
         return 0.0f;
     }
     goto resume;
@@ -4985,7 +4985,7 @@ resume:
                 variables->protectingDoor = 1;
                 payload.protector = pSS->m_rThis;
                 SF.SendCommand(variables->pickedDoor, MSG_doorprotect, &payload, payload.protector);
-                if (__ob_rt_check_timeout(pSS, 4) != 0) {
+                if (__ob_rt_check_timeout(pSS, 4)) {
                     return 0.0f;
                 }
             }
@@ -5012,7 +5012,7 @@ resume:
             sender = pSS->m_rThis;
             alert.target = sender;
             (*send)(frame->alertTarget, MSG_helprequestaccepted, (void *)&alert, sender);
-            if (__ob_rt_check_timeout(pSS, 8) != 0) {
+            if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
         }
@@ -5057,7 +5057,7 @@ restart11:
 restart12:
 restart13:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -5305,7 +5305,7 @@ resume:
         }
     case 4:
         frameBits->turnInitial = ((const BitResultArgs *)pFrame->m_pNextVariables)->status.result;
-        if (ScriptImports.Silevelcontrol__Ishitmanlockpicking() != 0) {
+        if (ScriptImports.Silevelcontrol__Ishitmanlockpicking()) {
             if (!(variables->civFlags.word & CIVILIAN_FLAG_PROTECTING_DOOR)) {
                 variables->pickedDoor = ScriptImports.Silevelcontrol__Getdoorpickedbyhm();
                 if (variables->pickedDoor != 0) {
@@ -5324,7 +5324,7 @@ case6_cont:
             if (300.0f <= ScriptImports.Scene__Getdistancebetweenobjects(Alllevels_Perceptionconverter_savedHitman, variables->pickedDoor)) {
                 goto watch_hitman;
             }
-            if (__ob_rt_check_timeout(pSS, 9) != 0) {
+            if (__ob_rt_check_timeout(pSS, 9)) {
                 return 0.0f;
             }
         case 9: {
@@ -5352,7 +5352,7 @@ watch_hitman:
         variables->civFlags.bits.doorProtected = 1;
         self = pSS->m_rThis;
         SF.SendCommand(*(REF *)&variables->pickedDoor, MSG_doorprotect, &self, self);
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
         goto case6_cont;
@@ -5392,7 +5392,7 @@ watch_loop:
             Alllevels_Civilian_savedLockpickingWarner != pSS->m_rThis) {
             goto finish_watch;
         }
-        if (__ob_rt_check_timeout(pSS, 17) != 0) {
+        if (__ob_rt_check_timeout(pSS, 17)) {
             return 0.0f;
         }
     case 17: {
@@ -5409,7 +5409,7 @@ finish_watch:
         return SC_CONTINUE;
     case 18:
         frameBits->turnHitman = ((const BitResultArgs *)pFrame->m_pNextVariables)->status.result;
-        if (ScriptImports.Zlink__Checkanimrunning(pSS->m_rThis, variables->animHandle) != 0) {
+        if (ScriptImports.Zlink__Checkanimrunning(pSS->m_rThis, variables->animHandle)) {
             goto wait_anim;
         }
         vframe->currentTime = ScriptImports.Engine__Gettime();
@@ -5451,7 +5451,7 @@ play_relaxed:
     case 21:
         frameBits->turnSource = ((const BitResultArgs *)pFrame->m_pNextVariables)->status.result;
         if (((volatile FrameBitFlags *)pFrame)->turnSource) {
-            if (__ob_rt_check_timeout(pSS, 22) != 0) {
+            if (__ob_rt_check_timeout(pSS, 22)) {
                 return 0.0f;
             }
         case 22:
@@ -5494,7 +5494,7 @@ play_relaxed:
     case 30:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -5683,7 +5683,7 @@ f32 Alllevels_Civilian_ReactToPoster(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 12, SC_VIRTUAL_FUNCTION(pSS, VirtualResumeSlot));
         return SC_CONTINUE;
     case 12:
-        if (__ob_rt_check_timeout(pSS, 13) != 0) {
+        if (__ob_rt_check_timeout(pSS, 13)) {
             return 0.0f;
         }
     case 13:
@@ -5957,7 +5957,7 @@ resume:
     case 13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -6164,7 +6164,7 @@ case3_entry:
         }
     case 4:
 waitCleanup:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5: {
@@ -6249,7 +6249,7 @@ f32 Alllevels_Civilian_InvestigateBody(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 2:
-        if (ScriptImports.Zhm3Actor__Isbodybag(pSS->m_rThis, vframe->body) == 0) {
+        if (!ScriptImports.Zhm3Actor__Isbodybag(pSS->m_rThis, vframe->body)) {
             __ob_rt_call(pSS, pFrame, 3, SC_VIRTUAL_FUNCTION(pSS, VirtualReactSlot));
             return SC_CONTINUE;
         }
@@ -6263,7 +6263,7 @@ f32 Alllevels_Civilian_InvestigateBody(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_TakePositionInCover_fc);
         return SC_CONTINUE;
     case 4:
-        if (ScriptImports.Pathfinder__Isposinside(vframe->checkPos.x, vframe->checkPos.y, vframe->checkPos.z) == 0) {
+        if (!ScriptImports.Pathfinder__Isposinside(vframe->checkPos.x, vframe->checkPos.y, vframe->checkPos.z)) {
             break;
         }
         vframe->bodyDistance = ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, vframe->body);

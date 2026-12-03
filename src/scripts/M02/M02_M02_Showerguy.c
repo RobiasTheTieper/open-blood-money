@@ -584,7 +584,7 @@ f32 M02_M02_Showerguy_ReactToHitmanSuit(ScriptState *pSS) {
             next = (Alllevels_Perceptionconverter_StorePerception_Frame *)pFrame->m_pNextVariables;
             *(s32 *)&next->type = ePerceptionType_HitmanVisible;
             *(s32 *)&next->level = eInterestlevel_Threatening;
-            *(volatile s32 *)&next->target = (s32)(*(s32 *)&Alllevels_Perceptionconverter_savedHitman);
+            *(volatile s32 *)&next->target = *(s32 *)&Alllevels_Perceptionconverter_savedHitman;
             *(volatile s32 *)&next->info = ePerceptionInfo_NONE;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Perceptionconverter_StorePerception_fc);
             return SC_CONTINUE;
@@ -766,7 +766,7 @@ resume:
     default:
 wait:
         pFrame->header.m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0)
+        if (!SF.CheckTimeout())
             goto resume;
         return 0.0f;
     case SC_EXIT:
@@ -806,7 +806,7 @@ resume:
     case 1: {
         volatile M02_MoveToTarget_Frame *args = (volatile M02_MoveToTarget_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->walkToShowerWaypoint;
-        args->followCallback = (const FUNCTIONCONTROLLER *)0;
+        args->followCallback = NULL;
         args->flag18_0 = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -814,13 +814,13 @@ resume:
     case 2:
         next = (M02_MoveToTarget_Frame *)pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M02_M02_Showerguy_ShoweringState;
-        frame->walkResult = (s32)next->result;
+        frame->walkResult = next->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

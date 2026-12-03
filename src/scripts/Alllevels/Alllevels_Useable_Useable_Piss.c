@@ -107,7 +107,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -313,7 +313,7 @@ f32 Alllevels_Useable_Useable_Piss_UseObject(ScriptState *pSS) {
             if (aliens[0] == NULL) {
                 return SC_TERMINATE;
             }
-            if (ScriptImports.Zhm3Actor__Ishitmanvisible(aliens[0]->m_rThis) != 0) {
+            if (ScriptImports.Zhm3Actor__Ishitmanvisible(aliens[0]->m_rThis)) {
                 ((volatile Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
                 return __ob_rt_alien_call(pSS, frame->civStateRef, pFrame, 5, &Alllevels_Human_PlayStandAnimationByTension_fc);
             }

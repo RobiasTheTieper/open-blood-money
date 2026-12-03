@@ -808,7 +808,7 @@ f32 M05_M05_Gardener_root_enter(ScriptState *pSS) {
         break;
     case 3:
         next = (M05_M05_Gardener_PlayScriptUpperBodyAnimation_Frame *)pFrame->m_pNextVariables;
-        *(u8 *)&frame->resultFlags = (u8)((*(volatile u8 *)&frame->resultFlags & 0xFE) | (*(u8 *)&((Alllevels_Human_AttachItemToRightHand_Frame *)next)->frameFlags & 1));
+        *(u8 *)&frame->resultFlags = (*(volatile u8 *)&frame->resultFlags & 0xFE) | (*(u8 *)&((Alllevels_Human_AttachItemToRightHand_Frame *)next)->frameFlags & 1);
         ((u16 *)&next->resultFlags)[1] = (u16) * (s16 *)&pScriptVariables->carryAnim;
         __ob_rt_call(pSS, pFrame, 4, &M05_M05_Gardener_PlayScriptUpperBodyAnimation_fc);
         return SC_CONTINUE;
@@ -1027,7 +1027,7 @@ f32 M05_M05_Gardener_WarnAboutTrespassing(ScriptState *pSS) {
     case 8:
 checkTrespass:
         if (pFrame->keepWarning) {
-            if (__ob_rt_check_timeout(pSS, 9) != 0) {
+            if (__ob_rt_check_timeout(pSS, 9)) {
                 return 0.0f;
             }
         case 9:
@@ -1050,7 +1050,7 @@ checkTrespass:
     case 13:
 checkWarningTime:
         if (!(pFrame->nextWarningTime <= ScriptImports.Engine__Gettime()) && pFrame->keepWarning) {
-            if (__ob_rt_check_timeout(pSS, 14) != 0) {
+            if (__ob_rt_check_timeout(pSS, 14)) {
                 return 0.0f;
             }
         case 14:
@@ -1109,7 +1109,7 @@ updateTrespass:
     case 24:
         if (!(300.0f <= ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman)) &&
             !(variables->humanFlags & SkipFacingHitman)) {
-            if (__ob_rt_check_timeout(pSS, 21) != 0) {
+            if (__ob_rt_check_timeout(pSS, 21)) {
                 return 0.0f;
             }
         case 21:
@@ -1129,7 +1129,7 @@ updateTrespass:
         pFrame->header.m_lFunctionIndex = 24;
         return 0.25f;
     case 29:
-        if (__ob_rt_check_timeout(pSS, 30) != 0) {
+        if (__ob_rt_check_timeout(pSS, 30)) {
             return 0.0f;
         }
     case 30:
@@ -1423,7 +1423,7 @@ after_turn:
         }
     case 12:
         SF.SendCommand(vars->hedgeObject, MSG_activate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 13) != 0) {
+        if (__ob_rt_check_timeout(pSS, 13)) {
             return 0.0f;
         }
     case 13: {
@@ -1454,7 +1454,7 @@ after_turn:
         return SC_CONTINUE;
     case 14:
         SF.SendCommand(vars->hedgeObject, MSG_activate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 15) != 0) {
+        if (__ob_rt_check_timeout(pSS, 15)) {
             return 0.0f;
         }
     case 15: {
@@ -1468,7 +1468,7 @@ after_turn:
     }
     case 16:
         SF.SendCommand(vars->hedgeObject, MSG_activate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 17) != 0) {
+        if (__ob_rt_check_timeout(pSS, 17)) {
             return 0.0f;
         }
     case 17: {
@@ -1484,7 +1484,7 @@ after_turn:
     case 23:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1567,7 +1567,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 4:
-        frame->resultFlags = (u8)((vframe->resultFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1) * 2));
+        frame->resultFlags = (vframe->resultFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1) * 2);
         ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_StartAnimationSegment_fc);
@@ -1588,7 +1588,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1685,7 +1685,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1854,7 +1854,7 @@ return_to_trimming:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

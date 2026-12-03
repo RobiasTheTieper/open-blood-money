@@ -635,14 +635,14 @@ resume:
         {
             Alllevels_Basefunc_FollowObjectWalking_Frame *args = (Alllevels_Basefunc_FollowObjectWalking_Frame *)next;
             args->stopDistance = -200.0f;
-            args->target = (s32)Alllevels_Perceptionconverter_savedHitman;
+            args->target = Alllevels_Perceptionconverter_savedHitman;
         }
         *(SC_POINTER_SLOT(s32) *)&next->followUp = 0;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_FollowObjectWalking_fc);
         return SC_CONTINUE;
     case 2:
-        frame->followResult = (s32)((volatile Alllevels_Basefunc_FollowObjectWalking_Frame *)pFrame->m_pNextVariables)->result;
-        if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) != 0) {
+        frame->followResult = ((volatile Alllevels_Basefunc_FollowObjectWalking_Frame *)pFrame->m_pNextVariables)->result;
+        if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis)) {
             pScriptVariables->time2 = ScriptImports.Engine__Gettime();
             ((Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->line = "M04/Oneliners/TherapistInvitesHMTherapy/M04_TIHMT_01Therapist";
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlaySpeechLine_fc);
@@ -658,12 +658,12 @@ resume_previous_state:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
     case 3:
-        frame->speechResult = (s32)((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
+        frame->speechResult = ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
         goto resume_previous_state;
     case SC_EXIT:
         SF.Free(pFrame->m_pNextVariables);
@@ -885,18 +885,18 @@ leave_state:
         }
     }
     case 3:
-        vframe->flags = (u8)((vframe->flags & 0xFEU) | (((struct TwoActorDialogArgs *)pFrame->m_pNextVariables)->result & 1U));
+        vframe->flags = (vframe->flags & 0xFEU) | (((struct TwoActorDialogArgs *)pFrame->m_pNextVariables)->result & 1U);
         goto leave_state;
     case 4:
-        vframe->flags = (u8)((vframe->flags & 0xFDU) | ((((struct TwoActorDialogArgs *)pFrame->m_pNextVariables)->result & 1U) << 1));
+        vframe->flags = (vframe->flags & 0xFDU) | ((((struct TwoActorDialogArgs *)pFrame->m_pNextVariables)->result & 1U) << 1);
         goto leave_state;
     case 5:
-        vframe->flags = (u8)((vframe->flags & 0xFBU) | ((((struct TwoActorDialogArgs *)pFrame->m_pNextVariables)->result & 1U) << 2));
+        vframe->flags = (vframe->flags & 0xFBU) | ((((struct TwoActorDialogArgs *)pFrame->m_pNextVariables)->result & 1U) << 2);
         goto leave_state;
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1075,18 +1075,18 @@ leave_state:
         }
     }
     case 3:
-        vframe->flags = (u8)((vframe->flags & 0xFEU) | (((struct TwoActorDialogArgs *)pFrame->m_pNextVariables)->result & 1U));
+        vframe->flags = (vframe->flags & 0xFEU) | (((struct TwoActorDialogArgs *)pFrame->m_pNextVariables)->result & 1U);
         goto leave_state;
     case 4:
-        vframe->flags = (u8)((vframe->flags & 0xFDU) | ((((struct TwoActorDialogArgs *)pFrame->m_pNextVariables)->result & 1U) << 1));
+        vframe->flags = (vframe->flags & 0xFDU) | ((((struct TwoActorDialogArgs *)pFrame->m_pNextVariables)->result & 1U) << 1);
         goto leave_state;
     case 5:
-        vframe->flags = (u8)((vframe->flags & 0xFBU) | ((((struct TwoActorDialogArgs *)pFrame->m_pNextVariables)->result & 1U) << 2));
+        vframe->flags = (vframe->flags & 0xFBU) | ((((struct TwoActorDialogArgs *)pFrame->m_pNextVariables)->result & 1U) << 2);
         goto leave_state;
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1146,7 +1146,7 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->wardenChatSeat);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user & 0xFE);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -1157,15 +1157,15 @@ resume:
             volatile Alllevels_Human_SitDown_Frame *vargs = (volatile Alllevels_Human_SitDown_Frame *)next2;
             vargs->duration = 0x14;
             vargs->postureArg = 0;
-            vargs->staySeatedByte = (u8)(vargs->staySeatedByte & 0xFE);
+            vargs->staySeatedByte = vargs->staySeatedByte & 0xFE;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_SitDown_fc);
         return SC_CONTINUE;
     case 3:
-        vframe->sitResult = (u8)((frame->sitResult & 0xFE) | (*(u8 *)&((Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        vframe->sitResult = (frame->sitResult & 0xFE) | (*(u8 *)&((Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1225,7 +1225,7 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->nurseChatSeat);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user & 0xFE);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -1236,15 +1236,15 @@ resume:
             volatile Alllevels_Human_SitDown_Frame *vargs = (volatile Alllevels_Human_SitDown_Frame *)next2;
             vargs->duration = 0x14;
             vargs->postureArg = 0;
-            vargs->staySeatedByte = (u8)(vargs->staySeatedByte & 0xFE);
+            vargs->staySeatedByte = vargs->staySeatedByte & 0xFE;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_SitDown_fc);
         return SC_CONTINUE;
     case 3:
-        vframe->sitResult = (u8)((frame->sitResult & 0xFE) | (*(u8 *)&((Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        vframe->sitResult = (frame->sitResult & 0xFE) | (*(u8 *)&((Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1340,7 +1340,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1492,7 +1492,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

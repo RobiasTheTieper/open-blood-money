@@ -1053,7 +1053,7 @@ void M02_M02_Partyguest_on_evm02_partycontroller_init(ScriptState *pSS, ZMSG msg
 
     pScriptVariables = pSS->m_pScriptVariables;
     pScriptVariables->flag2C0_2 = payload->partyActive;
-    pScriptVariables->controller = (s32)payload->controller;
+    pScriptVariables->controller = payload->controller;
 }
 
 void M02_M02_Partyguest_on_evm02_party_changetodrunken(ScriptState *pSS, ZMSG msg, void *pData) {
@@ -1184,7 +1184,7 @@ resume:
         request.guest = guest;
         frame->moveResult = ((const WaypointArguments *)pFrame->m_pNextVariables)->result;
         SF.SendCommand(variables->bartender, MSG_evm02_serveguestreq, &request, guest);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     }
@@ -1195,7 +1195,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1316,7 +1316,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1368,7 +1368,7 @@ resume:
     case 1: {
         ServeGuestRequest request = { 0, 0 };
         SF.SendCommand(variables->bartender, MSG_evm02_serveguestreq, &request, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     }
@@ -1379,7 +1379,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1440,7 +1440,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1502,7 +1502,7 @@ resume:
         vframe->anchor = (u32)pScriptVariables->bartender;
         ScriptImports.Zgeom__Getposdir(vframe->anchor, &frame->anchorPosition, &frame->anchorDirection);
         ((volatile M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->target = (uptr)(SC_POINTER_TYPED_WORD(const STATECONTROLLER *))*(SC_POINTER_TYPED_WORD(const STATECONTROLLER *)*)&pScriptVariables->drinkSpot;
-        ((volatile M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->followCallback = (const FUNCTIONCONTROLLER *)0U;
+        ((volatile M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->followCallback = NULL;
         ((volatile M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->flag18_0 = 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
@@ -1512,13 +1512,13 @@ resume:
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PickUpItemWithLeftHand_fc);
         return SC_CONTINUE;
     case 3:
-        vframe->pickUpResult = (u8)((vframe->pickUpResult & 0xFE) | (((Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        vframe->pickUpResult = (vframe->pickUpResult & 0xFE) | (((Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)pFrame->m_pNextVariables)->target = 0;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 4:
         ((volatile Alllevels_Human_ConsumeItem_Frame *)pFrame->m_pNextVariables)->itemArg = (u32)pScriptVariables->bartender;
-        ((volatile Alllevels_Human_ConsumeItem_Frame *)pFrame->m_pNextVariables)->biteLimit = 2U;
+        ((volatile Alllevels_Human_ConsumeItem_Frame *)pFrame->m_pNextVariables)->biteLimit = 2;
         ((volatile Alllevels_Human_ConsumeItem_Frame *)pFrame->m_pNextVariables)->biteDelay = (sptr)(const STATECONTROLLER *)3;
         ((volatile Alllevels_Human_ConsumeItem_Frame *)pFrame->m_pNextVariables)->checkInfection = 1;
         ((volatile Alllevels_Human_ConsumeItem_Frame *)pFrame->m_pNextVariables)->clearAnim = 0;
@@ -1536,7 +1536,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1655,7 +1655,7 @@ resume:
     case 7:
 check_timer:
         if (!(frame->endTime <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5: {
@@ -1692,7 +1692,7 @@ check_timer:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1748,13 +1748,13 @@ resume:
     case 1: {
         volatile M02_MoveToTarget_Frame *args = (volatile M02_MoveToTarget_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(SC_POINTER_TYPED_WORD(const STATECONTROLLER *))*(SC_POINTER_TYPED_WORD(const STATECONTROLLER *)*)&pScriptVariables->drinkSpot;
-        args->followCallback = (const FUNCTIONCONTROLLER *)0;
+        args->followCallback = NULL;
         args->flag18_0 = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->moveResult = (s32)((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->moveResult = ((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             args->clip = (u16)pScriptVariables->startAnim;
@@ -1776,7 +1776,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1859,7 +1859,7 @@ resume:
         frame->turnFlags = (frame->turnFlags & ~Turned) |
             (((const volatile GuestFrame *)pFrame->m_pNextVariables)->turnFlags & Turned);
         SF.SendCommand(variables->drinkSpot, MSG_evm02_slapbuttstart, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4: {
@@ -1882,7 +1882,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1934,13 +1934,13 @@ resume:
     case 1: {
         volatile M02_MoveToTarget_Frame *args = (volatile M02_MoveToTarget_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(SC_POINTER_TYPED_WORD(const STATECONTROLLER *))*(SC_POINTER_TYPED_WORD(const STATECONTROLLER *)*)&pScriptVariables->drinkSpot;
-        args->followCallback = (const FUNCTIONCONTROLLER *)0;
+        args->followCallback = NULL;
         args->flag18_0 = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->moveResult = (s32)((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->moveResult = ((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             args->clip = (u16)pScriptVariables->smoking;
@@ -1962,7 +1962,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2026,7 +2026,7 @@ resume:
         next = (M02_MoveToTarget_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->drinkSpot);
         *(volatile sptr *)&next->followCallback = 0;
-        *(volatile u8 *)&next->callFlags = (u8)(*(volatile u8 *)&next->callFlags | 1);
+        *(volatile u8 *)&next->callFlags = *(volatile u8 *)&next->callFlags | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -2042,7 +2042,7 @@ wait_check:
             __ob_rt_call_state(pSS, pFrame, 0xA, &__ob_rt_change_state);
             return SC_CONTINUE;
         }
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -2073,7 +2073,7 @@ wait_check:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2096,7 +2096,7 @@ f32 M02_M02_Partyguest_ActionFinishedIdleState_enter(ScriptState *pSS) {
     case 1:
         messageSender = pSS->m_rThis;
         SF.SendCommand(vars->controller, MSG_evm02_actionfinished, &messageSender, messageSender);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -2149,7 +2149,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2286,7 +2286,7 @@ after_speech:
     default:
 restart_loop:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2423,7 +2423,7 @@ start_pose:
     case 4:
     case 5:
     case 7:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6: {
@@ -2436,7 +2436,7 @@ start_pose:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2485,7 +2485,7 @@ void M02_M02_Partyguest_ConsumeItemState_on_message_9a3(ScriptState *pSS, ZMSG m
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->drinkSpot = (s32)payload->spot;
+    pScriptVariables->drinkSpot = payload->spot;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M02_M02_Partyguest_GreetGuestState;
     __ob_rt_call_state(pSS, stateFrame, 8, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -2501,7 +2501,7 @@ void M02_M02_Partyguest_ConsumeItemState_on_message_9a4(ScriptState *pSS, ZMSG m
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->drinkSpot = (s32)payload->spot;
+    pScriptVariables->drinkSpot = payload->spot;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M02_M02_Partyguest_SmokeAtSpotState;
     __ob_rt_call_state(pSS, stateFrame, 6, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -2517,7 +2517,7 @@ void M02_M02_Partyguest_ConsumeItemState_on_message_9a2(ScriptState *pSS, ZMSG m
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->drinkSpot = (s32)payload->spot;
+    pScriptVariables->drinkSpot = payload->spot;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M02_M02_Partyguest_WanderToWaypointState;
     __ob_rt_call_state(pSS, stateFrame, 7, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -2533,7 +2533,7 @@ void M02_M02_Partyguest_ConsumeItemState_on_message_9a9(ScriptState *pSS, ZMSG m
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->drinkSpot = (s32)payload->drinkSpot;
+    pScriptVariables->drinkSpot = payload->drinkSpot;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M02_M02_Partyguest_PatPartnerState;
     __ob_rt_call_state(pSS, stateFrame, 9, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -2549,7 +2549,7 @@ void M02_M02_Partyguest_ConsumeItemState_on_message_9a6(ScriptState *pSS, ZMSG m
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->drinkSpot = (s32)payload->drinkSpot;
+    pScriptVariables->drinkSpot = payload->drinkSpot;
     pScriptVariables->pattedPartner = payload->pattedPartner;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M02_M02_Partyguest_GuestTalkState;
     __ob_rt_call_state(pSS, stateFrame, 0xA, &__ob_rt_change_state);
@@ -2566,7 +2566,7 @@ void M02_M02_Partyguest_ConsumeItemState_on_message_9a7(ScriptState *pSS, ZMSG m
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->drinkSpot = (s32)payload->drinkSpot;
+    pScriptVariables->drinkSpot = payload->drinkSpot;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M02_M02_Partyguest_IdleSpeechState;
     __ob_rt_call_state(pSS, stateFrame, 0xB, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -2582,7 +2582,7 @@ void M02_M02_Partyguest_ConsumeItemState_on_message_9a5(ScriptState *pSS, ZMSG m
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->drinkSpot = (s32)payload->drinkSpot;
+    pScriptVariables->drinkSpot = payload->drinkSpot;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M02_M02_Partyguest_DrinkAtSpotState;
     __ob_rt_call_state(pSS, stateFrame, 5, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -2598,9 +2598,9 @@ void M02_M02_Partyguest_ConsumeItemState_on_message_9a0(ScriptState *pSS, ZMSG m
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->drinkSpot = (s32)payload->drinkSpot;
+    pScriptVariables->drinkSpot = payload->drinkSpot;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M02_M02_Partyguest_PushButtonState;
-    pScriptVariables->bartender = (s32)payload->bartender;
+    pScriptVariables->bartender = payload->bartender;
     __ob_rt_call_state(pSS, stateFrame, 2, &__ob_rt_change_state);
     SF.Free(stateFrame);
 }
@@ -2687,7 +2687,7 @@ resume:
     default:
 restart_loop:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2765,7 +2765,7 @@ resume:
     default:
 restart_loop:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2834,7 +2834,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         next2 = pFrame->m_pNextVariables;
-        frame->callResult = (s32)((M02_MoveToTarget_Frame *)next2)->result;
+        frame->callResult = ((M02_MoveToTarget_Frame *)next2)->result;
         ((Alllevels_Human_TurnToFaceObject_TargetWord *)next2)->target = (SC_POINTER_TYPED_WORD(const STATECONTROLLER *))*(SC_POINTER_TYPED_WORD(const STATECONTROLLER *)*)&pScriptVariables->drinkSpot;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurn = 1;
         ((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
@@ -2842,14 +2842,14 @@ resume:
         return SC_CONTINUE;
     case 3:
         next = (Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
-        frame->turnResult = (u8)((vframe->turnResult & 0xFE) | (next->frameFlags & 1));
+        frame->turnResult = (vframe->turnResult & 0xFE) | (next->frameFlags & 1);
         ((ScriptStateChangeArguments *)next)->target = &M02_M02_Partyguest_TalkToPartnerState;
         __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2963,7 +2963,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3068,7 +3068,7 @@ resume:
 check_turns:
         state->turnsRemaining = state->turnsRemaining - 1;
         if (state->turnsRemaining != -1) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -3088,7 +3088,7 @@ check_turns:
         message.sender = pSS->m_rThis;
         message.dialogueIndex = 0;
         SF.SendCommand(vars->drinkSpot, MSG_evm02_guesttalk, &message, message.sender);
-        if (__ob_rt_check_timeout(pSS, 27) != 0) {
+        if (__ob_rt_check_timeout(pSS, 27)) {
             return 0.0f;
         }
     case 27:
@@ -3170,7 +3170,7 @@ notify_partner:
         message.sender = pSS->m_rThis;
         message.dialogueIndex = state->dialogueIndex;
         SF.SendCommand(vars->drinkSpot, MSG_evm02_guesttalk, &message, message.sender);
-        if (__ob_rt_check_timeout(pSS, 20) != 0) {
+        if (__ob_rt_check_timeout(pSS, 20)) {
             return 0.0f;
         }
     case 20:
@@ -3238,7 +3238,7 @@ notify_partner:
     case 28:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3302,7 +3302,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3380,7 +3380,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         next = (M02_MoveToTarget_Frame *)pFrame->m_pNextVariables;
-        vframe->firstCallResult = (s32)next->result;
+        vframe->firstCallResult = next->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next;
             vargs->clip = (u16)pScriptVariables->pushButtonLeftAnim;
@@ -3401,13 +3401,13 @@ resume:
     case 4:
         next2 = (M02_MoveToTarget_Frame *)pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next2)->target = &M02_M02_Partyguest_ActionFinishedIdleState;
-        vframe->secondCallResult = (s32)next2->result;
+        vframe->secondCallResult = next2->result;
         __ob_rt_call_state(pSS, pFrame, 5, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

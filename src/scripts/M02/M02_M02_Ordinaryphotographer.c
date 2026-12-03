@@ -547,7 +547,7 @@ f32 M02_M02_Ordinaryphotographer_OnKnockedUnconscious(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->talkAction, MSG_actionhide, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -675,7 +675,7 @@ f32 M02_M02_Ordinaryphotographer_HandleDeath(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->talkAction, MSG_actionhide, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -704,7 +704,7 @@ f32 M02_M02_Ordinaryphotographer_DisableUpperBodyHoldAnimations(ScriptState *pSS
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->talkAction, MSG_actionshow, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -741,7 +741,7 @@ f32 M02_M02_Ordinaryphotographer_OnStandUp(ScriptState *pSS) {
         return SC_CONTINUE;
     case 2:
         SF.SendCommand(pScriptVariables->talkAction, MSG_actionhide, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 3)) {
             break;
         }
         return 0.0f;
@@ -841,7 +841,7 @@ f32 M02_M02_Ordinaryphotographer_SpeakToHitman(ScriptState *pSS) {
         talk->header.m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(variables->talkAction, MSG_actionhide, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -918,7 +918,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->walkResult = (s32)((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkResult = ((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->result;
         {
             {
                 volatile Alllevels_Human_SitDown_Frame *args = (volatile Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables;
@@ -933,7 +933,7 @@ resume:
         vframe->sitResult = (frame->sitResult & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

@@ -1424,7 +1424,7 @@ resume:
         pFrame->m_lNextVariablesSize = frameSize;
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->counter = 0U;
+        frame->counter = 0;
     case 2:
     case 6:
 loop_check:
@@ -1442,8 +1442,8 @@ loop_check:
         return SC_CONTINUE;
     case 4:
     case 5:
-        frame->counter = (u8)(vframe->counter + 1);
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        frame->counter = vframe->counter + 1;
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
         goto loop_check;
@@ -1455,7 +1455,7 @@ loop_check:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         } else {
             goto resume;
@@ -1913,9 +1913,9 @@ f32 M03_M03_Operatourist_FindFarthestPointFromHitman(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        vframe->nr = 0U;
+        vframe->nr = 0;
         vframe->distancebetweenobjects2 = 0.0f;
-        vframe->nr2 = 0U;
+        vframe->nr2 = 0;
         for (;;) {
         case 2:
         case 4:
@@ -1925,12 +1925,12 @@ f32 M03_M03_Operatourist_FindFarthestPointFromHitman(ScriptState *pSS) {
             }
             vframe->distancebetweenobjects = ScriptImports.Scene__Getdistancebetweenobjects(ScriptImports.Zlist__Getref(pScriptVariables->pointList, (s32)(s8)vframe->nr2), Alllevels_Perceptionconverter_savedHitman);
             if (vframe->distancebetweenobjects > vframe->distancebetweenobjects2) {
-                vframe->distancebetweenobjects2 = (f32)vframe->distancebetweenobjects;
+                vframe->distancebetweenobjects2 = vframe->distancebetweenobjects;
                 vframe->nr = (u8)vframe->nr2;
             }
         case 3:
-            vframe->nr2 = (u8)(vframe->nr2 + 1);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            vframe->nr2 = vframe->nr2 + 1;
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -2024,7 +2024,7 @@ changeState:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2056,7 +2056,7 @@ f32 M03_M03_Operatourist_NotifyTourGuide(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendScriptCommand(pScriptVariables->tourGuide, MSG_m03_touristsdied, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -2212,7 +2212,7 @@ f32 M03_M03_Operatourist_FollowHitmanState_enter(ScriptState *pSS) {
     M03_M03_Operatourist_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
     pScriptVariables = pSS->m_pScriptVariables;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
@@ -2222,7 +2222,7 @@ f32 M03_M03_Operatourist_FollowHitmanState_enter(ScriptState *pSS) {
         messageData = 1;
         SF.SendScriptCommand(pScriptVariables->tourGuide, MSG_m03_touristsfollowinghitman, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -2270,7 +2270,7 @@ f32 M03_M03_Operatourist_WaitForHitmanNearState_F67(ScriptState *pSS) {
     u32 resume;
     M03_M03_Operatourist_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -2286,7 +2286,7 @@ f32 M03_M03_Operatourist_WaitForHitmanNearState_F67(ScriptState *pSS) {
         messageData = 0;
         SF.SendScriptCommand(pScriptVariables->tourGuide, MSG_m03_touristsfollowinghitman, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -2395,7 +2395,7 @@ resume:
         if (750.0f <= vframe->distToHitman) {
             goto leave_to_state6;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -2425,7 +2425,7 @@ resume:
             vframe->flags.b2 = 0;
         }
         if (500.0f < vframe->distToHitman) {
-            vframe->farCount = (u8)(vframe->farCount + 1);
+            vframe->farCount = vframe->farCount + 1;
             if ((s8)vframe->farCount >= 7) {
                 ((ScriptStateTransitionFrame *)pFrame->m_pNextVariables)->target = &M03_M03_Operatourist_WalkToNextTourStopState;
                 __ob_rt_call_state(pSS, pFrame, 6, &__ob_rt_change_state);
@@ -2462,7 +2462,7 @@ stop_and_idle:
         vframe->flags.b3 = 0;
         goto stop_and_idle;
     case 12:
-        if (ScriptImports.Zlink__Checkanimrunning(pSS->m_rThis, vframe->idleAnimHandle) == 0) {
+        if (!ScriptImports.Zlink__Checkanimrunning(pSS->m_rThis, vframe->idleAnimHandle)) {
             frame->idleAnimHandle = ScriptImports.Zlink__Playanimsegment(
                 pSS->m_rThis,
                 (anim)(*(const u16 *)&Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed),
@@ -2478,7 +2478,7 @@ leave_to_state6:
     case 15:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2689,7 +2689,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2763,12 +2763,12 @@ resume:
         next2 = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next2->target = SC_ARGUMENT_WORD(pScriptVariables->state6NextState);
         *(volatile SC_POINTER_SLOT(s32) *)&next2->followUp = 0;
-        *(volatile u8 *)&next2->user = (u8)(*(volatile u8 *)&next2->user & 0xFE);
+        *(volatile u8 *)&next2->user = *(volatile u8 *)&next2->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         next = pFrame->m_pNextVariables;
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         ((Alllevels_Human_PlayStandAnimationByTension_Frame *)next)->duration = 0;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
@@ -2783,7 +2783,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2842,7 +2842,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state6NextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -2850,13 +2850,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M03_M03_Operatourist_WalkToWaypointState;
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2969,20 +2969,20 @@ resume:
         next->target = ScriptImports.Zlist__Getref(pScriptVariables->tourPointList, (s32)((s16 *)&pScriptVariables->operaTouristFlags)[1]);
         next5 = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_POINTER_SLOT(s32) *)&next5->followUp = 0;
-        *(volatile u8 *)&next5->user = (s8)(*(volatile u8 *)&next5->user & 0xFE);
+        *(volatile u8 *)&next5->user = *(volatile u8 *)&next5->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 5:
         next4 = pFrame->m_pNextVariables;
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next4)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next4)->result;
         ((Alllevels_Human_TurnToFaceObject_TargetWord *)next4)->target = (SC_POINTER_TYPED_WORD(const STATECONTROLLER *))*(SC_POINTER_TYPED_WORD(const STATECONTROLLER *)*)&pScriptVariables->tourGuide;
-        ((Alllevels_Human_TurnToFaceObject_Frame *)next4)->quickTurnByte = (u8)(((Alllevels_Human_TurnToFaceObject_Frame *)next4)->quickTurnByte & 0xFE);
+        ((Alllevels_Human_TurnToFaceObject_Frame *)next4)->quickTurnByte = ((Alllevels_Human_TurnToFaceObject_Frame *)next4)->quickTurnByte & 0xFE;
         ((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 6:
         next2 = (Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
-        frame->turnResult = (u8)((vframe->turnResult & 0xFE) | ((u8)next2->frameFlags & 1));
+        frame->turnResult = (vframe->turnResult & 0xFE) | ((u8)next2->frameFlags & 1);
         ((ScriptStateChangeArguments *)next2)->target = &M03_M03_Operatourist_WaitAtTourStopState;
         __ob_rt_call_state(pSS, pFrame, 7, &__ob_rt_change_state);
         return SC_CONTINUE;
@@ -2990,7 +2990,7 @@ resume:
     default:
         pFrame->m_lFunctionIndex = 1;
         roll = 0.0f;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

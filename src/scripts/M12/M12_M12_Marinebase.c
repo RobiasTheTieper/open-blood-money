@@ -788,7 +788,7 @@ resume:
         ScriptImports.Zlink__Setholdweaponubanim((*(ScriptReference *)&pSS->m_rThis), pScriptVariables->readyHold);
         pScriptVariables->moveSet = eMoveSet_NORMAL;
         SF.SendScriptCommand(pScriptVariables->firstLadyRef, MSG_m12_escortpushladyout, NULL, (*(ScriptReference *)&pSS->m_rThis));
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -809,7 +809,7 @@ resume:
     case 16:
 check_escort_progress:
         if (pScriptVariables->marineFlags & 1) {
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
         case 7:
@@ -828,7 +828,7 @@ check_escort_progress:
         case 18:
         default:
             pFrame->m_lFunctionIndex = 1;
-            if (SF.CheckTimeout() == 0) {
+            if (!SF.CheckTimeout()) {
                 goto resume;
             }
         }
@@ -857,7 +857,7 @@ check_escort_progress:
     case 12:
     case 14:
         if (!(500.0f <= ScriptImports.Zgeom__Getdistancetoobject((*(ScriptReference *)&pSS->m_rThis), pScriptVariables->firstLadyRef))) {
-            if (__ob_rt_check_timeout(pSS, 0xD) != 0) {
+            if (__ob_rt_check_timeout(pSS, 0xD)) {
                 return 0.0f;
             }
         case 13:
@@ -868,7 +868,7 @@ check_escort_progress:
             if (ScriptImports.Engine__Random() < 0.1f) {
                 next = (Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
                 *(volatile u16 *)&next->clip = (u16)Alllevels_Human_savedAnim_UpperBody_LookWatch;
-                *(volatile u8 *)&next->mirror = (s8)(*(volatile u8 *)&next->mirror & 0xFE);
+                *(volatile u8 *)&next->mirror = *(volatile u8 *)&next->mirror & 0xFE;
                 __ob_rt_call(pSS, pFrame, 0x10, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
                 return SC_CONTINUE;
             } else {
@@ -1051,7 +1051,7 @@ resume:
     case 4: {
         const STATECONTROLLER *nextState;
         ((FlagBits8 *)&frame->flags)->b0 = ((volatile FlagBits8 *)&((volatile struct TurnArgs *)pFrame->m_pNextVariables)->result)->b0;
-        M12_M12_Marinebase_savedStatic0 = (u8)(M12_M12_Marinebase_savedStatic0 + 1);
+        M12_M12_Marinebase_savedStatic0 = M12_M12_Marinebase_savedStatic0 + 1;
         if ((s8)M12_M12_Marinebase_savedStatic0 < 3) {
             nextState = vars->savedPatrolState;
         } else {
@@ -1062,7 +1062,7 @@ resume:
             vars->returnState = nextState;
             SF.SendScriptCommand(vars->firstLadyRef, MSG_m12_montrealarmtalk, &payload, pSS->m_rThis);
         }
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     }
@@ -1072,7 +1072,7 @@ resume:
     case 7:
     case 9:
         if (!(15.0f <= ScriptImports.Engine__Gettime() - vframe->waitStart)) {
-            if (__ob_rt_check_timeout(pSS, 8) != 0) {
+            if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
         case 8: {
@@ -1092,7 +1092,7 @@ resume:
         case 11:
         default:
             pFrame->m_lFunctionIndex = 1;
-            if (SF.CheckTimeout() == 0) {
+            if (!SF.CheckTimeout()) {
                 goto resume;
             }
             return 0.0f;
@@ -1168,7 +1168,7 @@ void M12_M12_Marinebase_on_m12_mainhall(ScriptState *pSS, ZMSG msg, void *pData)
     pScriptVariables->mainHallRef = (u32)payload->mainHallRef;
     pScriptVariables->savedMainHallState = (const STATECONTROLLER *)pScriptVariables->idleState;
     pScriptVariables->idleState = &M12_M12_Marinebase_GoToMainHallState;
-    pScriptVariables->destination2 = (s32)payload->destination2;
+    pScriptVariables->destination2 = payload->destination2;
     self = pSS->m_rThis;
     messageData.word0 = self;
     messageData.word1 = pScriptVariables->destination2;
@@ -1343,7 +1343,7 @@ resume:
     case 3:
     case 5:
         if (!(20.0f <= ScriptImports.Engine__Gettime() - vframe->waitStart)) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -1387,7 +1387,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1480,12 +1480,12 @@ resume:
         return SC_CONTINUE;
     case 5:
         SF.SendScriptCommand(pScriptVariables->mainHallRef, MSG_m12_mainhallactivate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 6) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 6)) {
         case 6:
         case 7:
         case 8:
         case 10:
-            if (__ob_rt_check_timeout(pSS, 9) != 0) {
+            if (__ob_rt_check_timeout(pSS, 9)) {
                 return 0.0f;
             }
         case 9:
@@ -1496,7 +1496,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1820,7 +1820,7 @@ after_idle9:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

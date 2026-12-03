@@ -728,12 +728,12 @@ resume:
         delivery->deliveredBeer = girlfriend->currentBeer;
         ScriptImports.Zgeom__Copyobjectposdir(delivery->deliveredBeer, girlfriend->beerSource);
         SF.SendScriptCommand(girlfriend->boyfriend, MSG_evm06beerishere, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 5)) {
         case 5:
         case 6:
         case 7:
         case 9:
-            if (__ob_rt_check_timeout(pSS, 8) != 0) {
+            if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
         case 8:
@@ -745,7 +745,7 @@ resume:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -792,28 +792,28 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->targetController;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         next3 = pFrame->m_pNextVariables;
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next3)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next3)->result;
         ((Alllevels_Human_TurnToFaceObject_TargetWord *)next3)->target = (SC_POINTER_TYPED_WORD(const STATECONTROLLER *))pScriptVariables->target3;
-        ((Alllevels_Human_TurnToFaceObject_Frame *)next3)->quickTurnByte = (u8)(((Alllevels_Human_TurnToFaceObject_Frame *)next3)->quickTurnByte & 0xFE);
+        ((Alllevels_Human_TurnToFaceObject_Frame *)next3)->quickTurnByte = ((Alllevels_Human_TurnToFaceObject_Frame *)next3)->quickTurnByte & 0xFE;
         ((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 3:
         next2 = (Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables;
-        frame->actionFlags = (u8)((vframe->actionFlags & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)next2)->frameFlags & 1));
+        frame->actionFlags = (vframe->actionFlags & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)next2)->frameFlags & 1);
         *(SC_POINTER_TYPED_WORD(const STATECONTROLLER *)*)&next2->item = (SC_POINTER_TYPED_WORD(const STATECONTROLLER *))pScriptVariables->target3;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PickUpItemWithLeftHand_fc);
         return SC_CONTINUE;
     case 4:
         next = (Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables;
-        frame->actionFlags = (u8)((vframe->actionFlags & 0xFD) | (((u8)next->frameFlags & 1) * 2));
+        frame->actionFlags = (vframe->actionFlags & 0xFD) | (((u8)next->frameFlags & 1) * 2);
         pScriptVariables->idleState = &M06_M06_Hotelroom2Girlfriend_PlaceBeerState;
         if (&M06_M06_Hotelroom2Girlfriend_PlaceBeerState != NULL) {
             ((ScriptStateChangeArguments *)next)->target = &M06_M06_Hotelroom2Girlfriend_PlaceBeerState;
@@ -823,7 +823,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -860,14 +860,14 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->waypoint = SC_ARGUMENT_WORD(pScriptVariables->postUsePoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->callFlags = (u8)(*(volatile u8 *)&next->callFlags & 0xFE);
+        *(volatile u8 *)&next->callFlags = *(volatile u8 *)&next->callFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->walkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->walkResult = ((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -974,7 +974,7 @@ resume:
         break;
     }
     pFrame->m_lFunctionIndex = 1;
-    if (SF.CheckTimeout() != 0) {
+    if (SF.CheckTimeout()) {
         return 0.0f;
     }
     goto resume;

@@ -769,7 +769,7 @@ resume:
     case 9:
     case 10:
     case 12:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
             if (__ob_rt_check_timeout(pSS, 11)) {
                 return 0.0f;
             }
@@ -789,7 +789,7 @@ resume:
     case 14:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -842,7 +842,7 @@ f32 M10_M10_Drunkenfemale_root_enter(ScriptState *pSS) {
         pScriptVariables->hitmanEnteredArea = 0;
         pScriptVariables->moveSet = eMoveSet_DRUNK;
         SF.SendCommand(pScriptVariables->sound, MSG_deactivatesound, NULL, (*(ScriptReference *)&pSS->m_rThis));
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -941,7 +941,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -965,7 +965,7 @@ f32 M10_M10_Drunkenfemale_GetUpWhenHitmanNearState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->stateFlags = (u8)(pStateVariables->stateFlags & 0xFE);
+        pStateVariables->stateFlags = pStateVariables->stateFlags & 0xFE;
         pScriptVariables->perception.level = eInterestlevel_Interesting;
     }
     return __ob_rt_return(pSS);
@@ -982,7 +982,7 @@ void M10_M10_Drunkenfemale_GetUpWhenHitmanNearState_on_checkdistanceleave(Script
     M10_M10_Drunkenfemale_GetUpWhenHitmanNearState_Variables *pStateVariables;
 
     pStateVariables = pSS->m_pStateVariables;
-    pStateVariables->stateFlags = (u8)(pStateVariables->stateFlags & 0xFE);
+    pStateVariables->stateFlags = pStateVariables->stateFlags & 0xFE;
 }
 
 void M10_M10_Drunkenfemale_GetUpWhenHitmanNearState_messages(ScriptState *pSS, ZMSG msg, void *pData) {
@@ -1062,7 +1062,7 @@ resume:
         }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1140,7 +1140,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1280,7 +1280,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         next2 = pFrame->m_pNextVariables;
-        vframe->callResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
+        vframe->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next2;
             vargs->clip = (u16)pScriptVariables->standAnim;
@@ -1297,7 +1297,7 @@ resume:
         return SC_CONTINUE;
     case 4:
         next = pFrame->m_pNextVariables;
-        vframe->secondCallResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        vframe->secondCallResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next;
             vargs->clip = (u16)pScriptVariables->standAnim;
@@ -1308,7 +1308,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1336,9 +1336,9 @@ f32 M10_M10_Drunkenfemale_RandomIntInRange(ScriptState *pSS) {
         minVal2 = vframe->minVal;
         frame->randomValue = (s32)((f32)minVal2 + (ScriptImports.Engine__Random() * (f32)((vframe->maxVal - vframe->minVal) + 1)));
         if (vframe->randomValue > vframe->maxVal) {
-            frame->randomValue = (s32)vframe->maxVal;
+            frame->randomValue = vframe->maxVal;
         }
-        frame->result = (s32)vframe->randomValue;
+        frame->result = vframe->randomValue;
     }
     return __ob_rt_return(pSS);
 }
@@ -1476,7 +1476,7 @@ f32 M10_M10_Drunkenfemale_PlayIdleAnimationUnlessInDialog(ScriptState *pSS) {
         case 4:
         case 6:
             if (!(pScriptVariables->status & BASEFUNC_STATUS_LINK_ANIM_ENDED) && ScriptImports.Dialog__Isplaying() != 0) {
-                if (__ob_rt_check_timeout(pSS, 5) != 0) {
+                if (__ob_rt_check_timeout(pSS, 5)) {
                     return 0.0f;
                 }
             case 5:
@@ -1693,7 +1693,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1792,7 +1792,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

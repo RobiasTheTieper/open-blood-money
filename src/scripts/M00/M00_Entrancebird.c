@@ -224,7 +224,7 @@ f32 M00_Entrancebird_GroundIdleState_destroy(ScriptState *pSS) {
     s32 resume;
     u32 self;
     pFrame = __ob_rt_frame(pSS);
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
@@ -233,7 +233,7 @@ f32 M00_Entrancebird_GroundIdleState_destroy(ScriptState *pSS) {
         messageData = 0;
         SF.SendCommand(self, MSG_killthread, &messageData, self);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -388,7 +388,7 @@ next_iter6:
 next_iter7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -452,7 +452,7 @@ f32 M00_Entrancebird_StartBoidFlight(ScriptState *pSS) {
         return timeoutSeconds;
     case 3:
         timeoutSeconds = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -519,7 +519,7 @@ f32 M00_Entrancebird_StartBoidFlightFromInitialClip(ScriptState *pSS) {
         return timeoutSeconds;
     case 3:
         timeoutSeconds = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:

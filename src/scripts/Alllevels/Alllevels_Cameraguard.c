@@ -710,7 +710,7 @@ void Alllevels_Cameraguard_on_securitycamera_deactivate(ScriptState *pSS, ZMSG m
         ZDebugBreak();
     }
     if ((pScriptVariables->cameraGuardFlags & 8) && (pScriptVariables->perception.level == eInterestlevel_Neutral)) {
-        ((volatile Alllevels_Cameraguard_ReportBrokenCamera_Frame *)callFrame)->camera = (s32)payload->camera;
+        ((volatile Alllevels_Cameraguard_ReportBrokenCamera_Frame *)callFrame)->camera = payload->camera;
         __ob_rt_call(pSS, &callFrame->header, 4, &Alllevels_Cameraguard_ReportBrokenCamera_fc);
     }
     SF.Free(callFrame);
@@ -732,10 +732,10 @@ void Alllevels_Cameraguard_on_securitycamera_objectvisible(ScriptState *pSS, ZMS
     if ((pScriptVariables->cameraGuardFlags & 8) && (pScriptVariables->perception.level == eInterestlevel_Neutral)) {
         {
             Alllevels_Perceptionconverter_ClassifyVisualPerception_Frame *args = (Alllevels_Perceptionconverter_ClassifyVisualPerception_Frame *)callFrame;
-            args->subject = (s32)payload->subject;
-            args->flags = (s32)payload->flags;
-            args->extraFlags = (s32)payload->extraFlags;
-            args->cameraRef = (s32)payload->cameraRef;
+            args->subject = payload->subject;
+            args->flags = payload->flags;
+            args->extraFlags = payload->extraFlags;
+            args->cameraRef = payload->cameraRef;
         }
         __ob_rt_call(pSS, &callFrame->header, 2, &Alllevels_Perceptionconverter_ClassifyVisualPerception_fc);
     }
@@ -755,10 +755,10 @@ void Alllevels_Cameraguard_on_securitycamera_objectvisibleupdate(ScriptState *pS
     if ((pScriptVariables->cameraGuardFlags & 8) && (pScriptVariables->perception.level == eInterestlevel_Neutral)) {
         {
             Alllevels_Perceptionconverter_ClassifyVisualPerception_Frame *args = (Alllevels_Perceptionconverter_ClassifyVisualPerception_Frame *)callFrame;
-            args->subject = (s32)payload->subject;
-            args->flags = (s32)payload->flags;
-            args->extraFlags = (s32)payload->extraFlags;
-            args->cameraRef = (s32)payload->cameraRef;
+            args->subject = payload->subject;
+            args->flags = payload->flags;
+            args->extraFlags = payload->extraFlags;
+            args->cameraRef = payload->cameraRef;
         }
         __ob_rt_call(pSS, &callFrame->header, 3, &Alllevels_Perceptionconverter_ClassifyVisualPerception_fc);
     }
@@ -1112,7 +1112,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1302,7 +1302,7 @@ tail5:
 tail8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

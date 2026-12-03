@@ -2335,10 +2335,10 @@ f32 Alllevels_Human_PlayAnimationIfAllowed(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zhm3Actor__Canplayanimpf(pSS->m_rThis, vframe->clip, vframe->playbackMode) != 0) {
+        if (ScriptImports.Zhm3Actor__Canplayanimpf(pSS->m_rThis, vframe->clip, vframe->playbackMode)) {
             next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             next->clip = (u16)vframe->clip;
-            next->playbackMode = (s32)vframe->playbackMode;
+            next->playbackMode = vframe->playbackMode;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
         } else {
@@ -2372,7 +2372,7 @@ f32 Alllevels_Human_CheckCoverAtPosition(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         ScriptImports.Coverlist__Checkcoverfrompos(&frame->cover, Alllevels_Basefunc_savedCoverList, pSS->m_rThis, &frame->targetPos, vframe->radius, vframe->coverDirection);
-        *(s8 *)&frame->frameFlags = (s8)(~vframe->cover.indx != 0);
+        *(s8 *)&frame->frameFlags = ~vframe->cover.indx != 0;
     }
     return __ob_rt_return(pSS);
 }
@@ -2485,8 +2485,8 @@ f32 Alllevels_Basefunc_WaitForIdleAnimation(ScriptState *pSS) {
             case 3:
             case 4:
             case 6:
-                if (ScriptImports.Zlink__Checkanimrunning(pSS->m_rThis, pScriptVariables->idleAnimation) != 0) {
-                    if (__ob_rt_check_timeout(pSS, 5) != 0) {
+                if (ScriptImports.Zlink__Checkanimrunning(pSS->m_rThis, pScriptVariables->idleAnimation)) {
+                    if (__ob_rt_check_timeout(pSS, 5)) {
                         return 0.0f;
                     }
                 case 5:
@@ -2679,14 +2679,14 @@ resume:
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_RunToPositionWithFollowUp_fc);
         return SC_CONTINUE;
     case 3:
-        vframe->runResult = (s32)((Alllevels_Basefunc_RunToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->runResult = ((Alllevels_Basefunc_RunToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (uptr)(const STATECONTROLLER *)*(SC_POINTER_TYPED_WORD(const FUNCTIONCONTROLLER *)*)&pScriptVariables->target;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 1;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 4:
-        frame->turnResult = (u8)((vframe->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->turnResult = (vframe->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables)->target = (uptr)(const FUNCTIONCONTROLLER *)*(SC_POINTER_TYPED_WORD(const FUNCTIONCONTROLLER *)*)&pScriptVariables->target;
         ((volatile Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables)->duration = 0.0f;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_AimWeaponAtObject_fc);
@@ -2704,7 +2704,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -2793,10 +2793,10 @@ void Alllevels_Human_EngageTargetState_on_fightcontroller_changeposition(ScriptS
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pStateVariables->positionX = (s32)payload->positionX;
+    pStateVariables->positionX = payload->positionX;
     ((ScriptStateChangeArguments *)stateFrame)->target = &Alllevels_Human_RepositionAndFireState;
-    pStateVariables->positionY = (s32)payload->positionY;
-    pStateVariables->positionZ = (s32)payload->positionZ;
+    pStateVariables->positionY = payload->positionY;
+    pStateVariables->positionZ = payload->positionZ;
     __ob_rt_call_state(pSS, stateFrame, 4, &__ob_rt_change_state);
     SF.Free(stateFrame);
 }
@@ -3094,8 +3094,8 @@ resume:
     case 6:
     case 31:
 outer_loop:
-        if (ScriptImports.Zactor__Isdead(variables->targetActor) == 0) {
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (!ScriptImports.Zactor__Isdead(variables->targetActor)) {
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
         case 7:
@@ -3147,7 +3147,7 @@ start_engage13:
 engage_loop:
         if (ScriptImports.Zactor__Isdead(variables->targetActor) == 0 && !(vframe->targetDist <= 100.0f)) {
             if (variables->combatMode != 0 || !(vframe->targetDist >= variables->attackRange)) {
-                if (__ob_rt_check_timeout(pSS, 16) != 0) {
+                if (__ob_rt_check_timeout(pSS, 16)) {
                     return 0.0f;
                 }
             case 16:
@@ -3326,7 +3326,7 @@ clear_strafe:
     default:
 restart34:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3359,7 +3359,7 @@ f32 Alllevels_Human_KillHitmanInClosetState_run(ScriptState *pSS) {
     vframe = (volatile Alllevels_Human_KillHitmanInClosetState_run_Frame *)pFrame;
     pStateVariables = pSS->m_pStateVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(Alllevels_Human_KillHitmanInClosetState_run_Children));
@@ -3377,7 +3377,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->turnResult = (u8)((vframe->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->turnResult = (vframe->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile Alllevels_Human_FaceTargetAndSpeak_Frame *)pFrame->m_pNextVariables)->target = (u32)Alllevels_Perceptionconverter_savedHitman;
         ((volatile Alllevels_Human_FaceTargetAndSpeak_Frame *)pFrame->m_pNextVariables)->warningLevel = resume2;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_FaceTargetAndSpeak_fc);
@@ -3394,11 +3394,11 @@ resume:
     case 6:
     case 11:
 check_timeout:
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
-        if (ScriptImports.Silevelcontrol__Ishitmanincloset(pStateVariables->closet) != 0) {
+        if (ScriptImports.Silevelcontrol__Ishitmanincloset(pStateVariables->closet)) {
             pFrame->m_lFunctionIndex = 8;
             return 1.0f;
         }
@@ -3407,7 +3407,7 @@ check_timeout:
         __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Human_AimWeaponAtObject_fc);
         return SC_CONTINUE;
     case 8:
-        ((volatile Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables)->target = 0U;
+        ((volatile Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables)->target = 0;
         ((volatile Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables)->aimTolerance = 999.0f;
         ((volatile Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables)->skipAimCheck = 0;
         ((volatile Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables)->turnToTarget = 1;
@@ -3424,7 +3424,7 @@ check_timeout:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3528,7 +3528,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         hitmanhidecloset2 = pStateVariables->hitmanhidecloset;
-        vframe->runResult = (s32)((volatile Alllevels_Basefunc_RunToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->runResult = ((volatile Alllevels_Basefunc_RunToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
         if (hitmanhidecloset2 != 0 && ScriptImports.Silevelcontrol__Ishitmanincloset(hitmanhidecloset2) != 0) {
             ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &Alllevels_Human_KillHitmanInClosetState;
             __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
@@ -3541,7 +3541,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3694,7 +3694,7 @@ resume:
 check_target:
         if (ScriptImports.Zactor__Isdead(variables->target) == 0 &&
             ScriptImports.Zhm3Actor__Numberofshotsleft(pSS->m_rThis) >= 2) {
-            if (__ob_rt_check_timeout(pSS, 9) != 0) {
+            if (__ob_rt_check_timeout(pSS, 9)) {
                 return 0.0f;
             }
         case 9:
@@ -3717,7 +3717,7 @@ check_target:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3765,15 +3765,15 @@ f32 Alllevels_Human_RepositionAndFireState_F162(ScriptState *pSS) {
         ScriptImports.Zactor__Setstopdistance(pSS->m_rThis, -pScriptVariables->attackRange * stopDistanceScale);
         {
             volatile Alllevels_Basefunc_FollowObjectRunning_Frame *args = (volatile Alllevels_Basefunc_FollowObjectRunning_Frame *)pFrame->m_pNextVariables;
-            args->target = (s32)pScriptVariables->target;
-            args->stopDistance = (f32)(-pScriptVariables->attackRange * stopDistanceScale);
+            args->target = pScriptVariables->target;
+            args->stopDistance = -pScriptVariables->attackRange * stopDistanceScale;
             args->followUp = &Alllevels_Human_AimAndFireAtTarget_fc;
             args->angleTol = 20.0f;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_FollowObjectRunning_fc);
         return SC_CONTINUE;
     case 3:
-        frame->followResult = (s32)((volatile Alllevels_Basefunc_FollowObjectRunning_Frame *)pFrame->m_pNextVariables)->result;
+        frame->followResult = ((volatile Alllevels_Basefunc_FollowObjectRunning_Frame *)pFrame->m_pNextVariables)->result;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -3915,7 +3915,7 @@ f32 Alllevels_Human_SideStep(ScriptState *pSS) {
             return SC_CONTINUE;
         }
 finish:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -4075,7 +4075,7 @@ resume:
         }
     case 4:
 nextRound:
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7: {
@@ -4126,7 +4126,7 @@ nextRound:
     case 14:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4251,7 +4251,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4624,7 +4624,7 @@ wait:
                 }
             }
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -4667,7 +4667,7 @@ wait:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4746,14 +4746,14 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_AimAtTargetOrPosition_fc);
         return SC_CONTINUE;
     case 2:
-        frame->aimResult = (u8)((vframe->aimResult & 0xFE) | (((Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->aimResult = (vframe->aimResult & 0xFE) | (((Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &Alllevels_Human_WaitInCoverState;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4969,7 +4969,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -5143,7 +5143,7 @@ resume:
     case 4:
 checkPath:
         if (variables->pathStatus != PathFailed) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5: {
@@ -5166,7 +5166,7 @@ checkPath:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -5236,7 +5236,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -5275,10 +5275,10 @@ resume:
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_AimAtTargetOrPosition_fc);
         return SC_CONTINUE;
     case 5:
-        ((Alllevels_Human_FindCoverState_run_Frame *)pFrame)->aimResult = (u8)((((volatile Alllevels_Human_FindCoverState_run_Frame *)pFrame)->aimResult & 0xFE) | (((Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        ((Alllevels_Human_FindCoverState_run_Frame *)pFrame)->aimResult = (((volatile Alllevels_Human_FindCoverState_run_Frame *)pFrame)->aimResult & 0xFE) | (((Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         {
             volatile Alllevels_Human_AimWeaponAtObject_Frame *args = (volatile Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables;
-            args->target = 0U;
+            args->target = 0;
             args->duration = 0.0f;
         }
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_AimWeaponAtObject_fc);
@@ -5308,7 +5308,7 @@ f32 Alllevels_Human_AttackHumanShieldState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         pStateVariables->extraShots = 0;
-        pStateVariables->shieldTargetScript = 0U;
+        pStateVariables->shieldTargetScript = 0;
         pStateVariables->shieldHeld = 1;
         humanshieldtarget = ScriptImports.Silevelcontrol__Gethumanshieldtarget();
         pStateVariables->shieldTarget = humanshieldtarget;
@@ -5495,7 +5495,7 @@ resume:
     case 5:
     case 10:
         if (state->shieldHeld && ScriptImports.Silevelcontrol__Gethumanshieldtarget() != 0) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -5538,7 +5538,7 @@ wait:
     case 13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -5562,8 +5562,8 @@ f32 Alllevels_Human_FlankTargetState_enter(ScriptState *pSS) {
         Alllevels_Human_FlankTargetState_Variables *reaction = pStateVariables;
         u32 *leftResponders = &Alllevels_Human_savedLeftFlankerCount;
         u32 *rightResponders = &Alllevels_Human_savedRightFlankerCount;
-        s32 leftCount = (s32)*leftResponders;
-        s32 rightCount = (s32)*rightResponders;
+        s32 leftCount = *leftResponders;
+        s32 rightCount = *rightResponders;
         reaction->moveRightPending = 0;
         reaction->moveLeftPending = 0;
         reaction->cameraEnded = 0;
@@ -5736,7 +5736,7 @@ resume:
         if ((state->flags & FlagBlocked) || ScriptImports.Silevelcontrol__Gethumanshieldtarget() == 0) {
             goto approach_target;
         }
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -5765,11 +5765,11 @@ flank7:
             s32 flags = state->flags;
             if (flags & FlagFlankMask) {
                 if (flags & FlagFlankRight) {
-                    ((ModeArgs *)pFrame->m_pNextVariables)->mode = 1U;
+                    ((ModeArgs *)pFrame->m_pNextVariables)->mode = 1;
                     __ob_rt_call(pSS, pFrame, 8, &Alllevels_Human_SideStep_fc);
                     return SC_CONTINUE;
                 }
-                ((ModeArgs *)pFrame->m_pNextVariables)->mode = 0U;
+                ((ModeArgs *)pFrame->m_pNextVariables)->mode = 0;
                 __ob_rt_call(pSS, pFrame, 9, &Alllevels_Human_SideStep_fc);
                 return SC_CONTINUE;
             }
@@ -5780,7 +5780,7 @@ after_flank:
         }
         frame->results.flankFound = ScriptImports.Zhm3Actor__Getflankingpos(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman, state->direction, (v3 *)&frame->flankPosition);
         if (frame->results.flankFound) {
-            ((FlankArgs *)pFrame->m_pNextVariables)->second = 0U;
+            ((FlankArgs *)pFrame->m_pNextVariables)->second = 0;
             ((FlankArgs *)pFrame->m_pNextVariables)->first = 0;
             __ob_rt_call(pSS, pFrame, 10, &Alllevels_Human_AimWeaponAtObject_fc);
             return SC_CONTINUE;
@@ -5801,7 +5801,7 @@ flank_join:
         goto flank_join;
     case 10:
         ((MoveArgs *)pFrame->m_pNextVariables)->position = frame->flankPosition;
-        ((MoveArgs *)pFrame->m_pNextVariables)->mode = 0U;
+        ((MoveArgs *)pFrame->m_pNextVariables)->mode = 0;
         __ob_rt_call(pSS, pFrame, 11, &Alllevels_Basefunc_RunToPositionWithFollowUp_fc);
         return SC_CONTINUE;
     case 11: {
@@ -5856,7 +5856,7 @@ approach_target:
     case 19:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -6016,14 +6016,14 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToPositionWithFollowUp_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->walkResult = (s32)((u32)((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result);
+        vframe->walkResult = (u32)((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (uptr)(const FUNCTIONCONTROLLER *)*(SC_POINTER_TYPED_WORD(const FUNCTIONCONTROLLER *)*)&pScriptVariables->target;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 1;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 3:
-        vframe->frameFlags = (u8)((vframe->frameFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1) * 2));
+        vframe->frameFlags = (vframe->frameFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1) * 2);
         ((volatile Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables)->target = (uptr)(const FUNCTIONCONTROLLER *)*(SC_POINTER_TYPED_WORD(const FUNCTIONCONTROLLER *)*)&pScriptVariables->target;
         ((volatile Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables)->duration = 0.0f;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_AimWeaponAtObject_fc);
@@ -6059,7 +6059,7 @@ resume:
     case 7:
     case 11:
 check_timeout:
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     case 8:
@@ -6069,7 +6069,7 @@ check_timeout:
         __ob_rt_call(pSS, pFrame, 9, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 9:
-        vframe->frameFlags = (u8)((vframe->frameFlags & 0xFB) | ((*(u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1) * 4));
+        vframe->frameFlags = (vframe->frameFlags & 0xFB) | ((*(u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1) * 4);
         ((volatile Alllevels_Human_SideStep_Frame *)pFrame->m_pNextVariables)->direction = (eDirection)(SC_POINTER_TYPED_WORD(const FUNCTIONCONTROLLER *))*(SC_POINTER_TYPED_WORD(const FUNCTIONCONTROLLER *)volatile *)&frame->sideStepDirection;
         __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Human_SideStep_fc);
         return SC_CONTINUE;
@@ -6078,7 +6078,7 @@ check_timeout:
         if (!(vframe->frameFlags & 1)) {
             if (0.3f < ScriptImports.Engine__Random()) {
                 SF.SendCommand(pStateVariables->door, MSG_doorforceclose, NULL, pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 0xB) == 0) {
+                if (!__ob_rt_check_timeout(pSS, 0xB)) {
                     goto check_timeout;
                 }
                 return 0.0f;
@@ -6107,12 +6107,12 @@ check_timeout:
         }
         goto check_timeout;
     case 12:
-        vframe->runResult = (s32)((u32)((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result);
+        vframe->runResult = (u32)((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         goto check_timeout;
     case 13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -6403,7 +6403,7 @@ finishSearch:
     case 15:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -6447,7 +6447,7 @@ f32 Alllevels_Human_HuntTargetState_enter(ScriptState *pSS) {
         pStateVariables->pursuing = 1;
         pStateVariables->lastMoveTime = ScriptImports.Engine__Gettime();
         ScriptImports.Scene__Getobjectposition(&pStateVariables->targetPosition, pScriptVariables->target);
-        if (ScriptImports.Silevelcontrol__Ishitmanincloset(0) != 0) {
+        if (ScriptImports.Silevelcontrol__Ishitmanincloset(0)) {
             currentroom = ScriptImports.Zgeom__Getcurrentroom(pSS->m_rThis);
             if (currentroom == ScriptImports.Zgeom__Getcurrentroom(Alllevels_Perceptionconverter_savedHitmanActor)) {
                 ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &Alllevels_Human_ApproachHidingClosetState;
@@ -6761,7 +6761,7 @@ resume:
             return SC_CONTINUE;
         }
     case 2:
-        if (ScriptImports.Zactor__Isdead(Alllevels_Perceptionconverter_savedHitmanActor) != 0) {
+        if (ScriptImports.Zactor__Isdead(Alllevels_Perceptionconverter_savedHitmanActor)) {
             ((volatile FloatArg *)pFrame->m_pNextVariables)->radius = 70.0f;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_StopMovingAtDistance_fc);
             return SC_CONTINUE;
@@ -6807,7 +6807,7 @@ chase_loop:
             }
         }
         if (!(state->flags.word & 4)) {
-            if (__ob_rt_check_timeout(pSS, 11) != 0) {
+            if (__ob_rt_check_timeout(pSS, 11)) {
                 return 0.0f;
             }
         case 11:
@@ -6836,13 +6836,13 @@ end_chase:
         vframeBits->retryMoveSucceeded = ((const BitResultArgs *)pFrame->m_pNextVariables)->status.result;
         goto start_chase;
     case 12:
-        if (ScriptImports.Zactor__Isdead(Alllevels_Perceptionconverter_savedHitmanActor) != 0) {
+        if (ScriptImports.Zactor__Isdead(Alllevels_Perceptionconverter_savedHitmanActor)) {
             ((volatile FloatArg *)pFrame->m_pNextVariables)->radius = 70.0f;
             __ob_rt_call(pSS, pFrame, 13, &Alllevels_Human_StopMovingAtDistance_fc);
             return SC_CONTINUE;
         }
     case 14:
-        if (ScriptImports.Silevelcontrol__Ishitmanincloset(0) == 0) {
+        if (!ScriptImports.Silevelcontrol__Ishitmanincloset(0)) {
             ScriptImports.Silevelcontrol__Getreachablehitmanpfpos(&state->curHitmanPos);
             vframe->hitmanMoveDist = ScriptImports.Math__Vdist(&state->prevHitmanPos, &state->curHitmanPos);
             vframeBits->movedThisTick = 0;
@@ -7009,7 +7009,7 @@ call_after_search:
         break;
     }
     pFrame->m_lFunctionIndex = 1;
-    if (SF.CheckTimeout() != 0) {
+    if (SF.CheckTimeout()) {
         return 0.0f;
     }
     goto resume;
@@ -7314,7 +7314,7 @@ resume:
     case 4:
     case 5:
     case 11:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -7371,7 +7371,7 @@ resume:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -7477,7 +7477,7 @@ f32 Alllevels_Human_RetreatFromTarget(ScriptState *pSS) {
         return SC_CONTINUE;
     case 6:
         frame->facedAfter = ((const TurnArguments *)pFrame->m_pNextVariables)->turned;
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -7503,7 +7503,7 @@ void Alllevels_Human_AimAndShootState_on_cam_entercamera(ScriptState *pSS, ZMSG 
     }
     humanshieldtarget = ScriptImports.Silevelcontrol__Gethumanshieldtarget();
     if (humanshieldtarget != 0 && humanshieldtarget != pScriptVariables->shieldTarget) {
-        if (ScriptImports.Zhm3Actor__Isobjectvisible(pSS->m_rThis, pScriptVariables->target) != 0) {
+        if (ScriptImports.Zhm3Actor__Isobjectvisible(pSS->m_rThis, pScriptVariables->target)) {
             if ((u32)(ScriptImports.Zhm3Actor__Getcharactertype(pSS->m_rThis, humanshieldtarget) - 2) < 2U) {
                 ((ScriptStateChangeArguments *)stateFrame)->target = &Alllevels_Human_FlankTargetState;
                 __ob_rt_call_state(pSS, stateFrame, 6, &__ob_rt_change_state);
@@ -7746,9 +7746,9 @@ f32 Alllevels_Human_RepositionAndFireState_F161(ScriptState *pSS) {
         if (pScriptVariables->combatChannel == -1) {
             break;
         }
-        *(volatile u8 *)&frame->frameFlags = (u8)(*(volatile u8 *)&frame->frameFlags & 0xFE);
+        *(volatile u8 *)&frame->frameFlags = *(volatile u8 *)&frame->frameFlags & 0xFE;
         if ((Alllevels_Human_savedBackupRequested & 0xFF) && (*(s32 *)&pScriptVariables->flags & 0x400)) {
-            if (ScriptImports.Zgeom__Isinview(pSS->m_rThis) != 0) {
+            if (ScriptImports.Zgeom__Isinview(pSS->m_rThis)) {
                 vframe->time = ScriptImports.Engine__Gettime();
                 if (((*(volatile f32 *)&Alllevels_Human_savedLastBackupResponseTime) + 3.0f) < vframe->time) {
                     *(s8 *)&Alllevels_Human_savedBackupRequested = 0;
@@ -7779,7 +7779,7 @@ f32 Alllevels_Human_RepositionAndFireState_F161(ScriptState *pSS) {
                 } else {
                 case 4:
 resume_case_4:
-                    if (__ob_rt_check_timeout(pSS, 5) != 0) {
+                    if (__ob_rt_check_timeout(pSS, 5)) {
                         return 0.0f;
                     }
                 case 5:
@@ -7800,7 +7800,7 @@ resume_case_4:
         ScriptImports.Zhm3Actor__Playactorspeech(pSS->m_rThis, eAudioType_RADIOCHATTER, eAudioEvent_NONE);
         next2 = pFrame->m_pNextVariables;
         *(volatile u16 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)next2)->clip = (u16)Alllevels_Human_savedAnim_UpperBody_Headset;
-        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)next2)->mirror = (s8)(*(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)next2)->mirror & 0xFE);
+        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)next2)->mirror = *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)next2)->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 6:
@@ -8200,7 +8200,7 @@ restart20:
 restart21:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -8238,7 +8238,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -8571,7 +8571,7 @@ resume:
     case 3:
     case 6:
         if (!(state->deadline <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -8595,7 +8595,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -8654,7 +8654,7 @@ resume:
     case 3:
     case 5:
         if (!(frame->deadline <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -8673,7 +8673,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -8717,7 +8717,7 @@ f32 Alllevels_Human_RepositionAndFireState_F163(ScriptState *pSS) {
     case 1:
         ScriptImports.Zactor__Setshootintogroundinfullbody(pSS->m_rThis, 1);
         pSS->m_Flags &= ~SC_DEFER_ASYNC_CALLS;
-        vframe->callFlags = (u8)(vframe->callFlags & ~REPOSITION_CALL_FLAG_PLAYED_MOVE);
+        vframe->callFlags = vframe->callFlags & ~REPOSITION_CALL_FLAG_PLAYED_MOVE;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (s32)pScriptVariables->target;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 1;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
@@ -8738,7 +8738,7 @@ f32 Alllevels_Human_RepositionAndFireState_F163(ScriptState *pSS) {
         return SC_CONTINUE;
     case 3:
         next = (Alllevels_Human_PlayAnimationIfAllowed_Frame *)pFrame->m_pNextVariables;
-        vframe->playedFirst = (s32)((u32)next->played);
+        vframe->playedFirst = (u32)next->played;
         vframe->playedMove = vframe->playedFirst & 1;
         if (!(vframe->callFlags & REPOSITION_CALL_FLAG_PLAYED_MOVE)) {
             *(volatile u16 *)&next->clip = (u16)Alllevels_Human_savedAnim_Movement_Walk_Left;
@@ -8747,23 +8747,23 @@ f32 Alllevels_Human_RepositionAndFireState_F163(ScriptState *pSS) {
             return SC_CONTINUE;
         }
 check_timeout:
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
         pSS->m_Flags |= SC_DEFER_ASYNC_CALLS;
         ScriptImports.Zactor__Setshootintogroundinfullbody(pSS->m_rThis, 0);
-        *(s8 *)&frame->frameFlags = (s8)(((u32)(vframe->callFlags & 0xFF) >> 1) & 1);
+        *(s8 *)&frame->frameFlags = ((u32)(vframe->callFlags & 0xFF) >> 1) & 1;
         break;
     case 4:
-        vframe->playedSecond = (s32)((u32)((volatile Alllevels_Human_PlayAnimationIfAllowed_Frame *)pFrame->m_pNextVariables)->played);
+        vframe->playedSecond = (u32)((volatile Alllevels_Human_PlayAnimationIfAllowed_Frame *)pFrame->m_pNextVariables)->played;
         played = vframe->playedSecond;
 record_anim_played:
-        vframe->callFlags = (u8)((vframe->callFlags & ~REPOSITION_CALL_FLAG_PLAYED_MOVE) | ((played & 1) * REPOSITION_CALL_FLAG_PLAYED_MOVE));
+        vframe->callFlags = (vframe->callFlags & ~REPOSITION_CALL_FLAG_PLAYED_MOVE) | ((played & 1) * REPOSITION_CALL_FLAG_PLAYED_MOVE);
         goto check_timeout;
     case 5:
         next2 = (Alllevels_Human_PlayAnimationIfAllowed_Frame *)pFrame->m_pNextVariables;
-        vframe->playedThird = (s32)((u32)next2->played);
+        vframe->playedThird = (u32)next2->played;
         vframe->playedMove = vframe->playedThird & 1;
         if (!(vframe->callFlags & REPOSITION_CALL_FLAG_PLAYED_MOVE)) {
             *(volatile u16 *)&next2->clip = (u16)Alllevels_Human_savedAnim_Movement_Walk_Left;
@@ -8774,7 +8774,7 @@ record_anim_played:
             goto check_timeout;
         }
     case 6:
-        vframe->playedFourth = (s32)((u32)((volatile Alllevels_Human_PlayAnimationIfAllowed_Frame *)pFrame->m_pNextVariables)->played);
+        vframe->playedFourth = (u32)((volatile Alllevels_Human_PlayAnimationIfAllowed_Frame *)pFrame->m_pNextVariables)->played;
         played = vframe->playedFourth;
         goto record_anim_played;
     }
@@ -9230,11 +9230,11 @@ f32 Alllevels_Human_ConsumeItem(ScriptState *pSS) {
     case 2:
     case 3:
     case 11:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
-        if (ScriptImports.Zhm3Actor__Isitemedible(pSS->m_rThis, vframe->item) != 0) {
+        if (ScriptImports.Zhm3Actor__Isitemedible(pSS->m_rThis, vframe->item)) {
             if (variables->eatDrinkAnim == 0) {
                 variables->eatDrinkAnim = Alllevels_Human_savedAnim_Eat_Drink_UB_Stand_Eat;
             }
@@ -9254,7 +9254,7 @@ f32 Alllevels_Human_ConsumeItem(ScriptState *pSS) {
                 playback->clip = variables->eatDrinkAnim;
                 playback->mode = UpperBodyMode;
                 playback->from = 0.0f;
-                playback->to = (f32)vframe->keyframe;
+                playback->to = vframe->keyframe;
                 playback->speed = 1.0f;
                 __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
                 return SC_CONTINUE;
@@ -9263,14 +9263,14 @@ f32 Alllevels_Human_ConsumeItem(ScriptState *pSS) {
                 playback = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
                 playback->clip = variables->eatDrinkAnim;
                 playback->mode = UpperBodyMode;
-                playback->from = (f32)vframe->keyframe;
+                playback->from = vframe->keyframe;
                 playback->to = -1.0f;
                 playback->speed = 1.0f;
                 __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
                 return SC_CONTINUE;
             case 7:;
             }
-        } else if (ScriptImports.Zhm3Actor__Isitemdrinkable(pSS->m_rThis, vframe->item) != 0) {
+        } else if (ScriptImports.Zhm3Actor__Isitemdrinkable(pSS->m_rThis, vframe->item)) {
             if (variables->eatDrinkAnim == 0) {
                 variables->eatDrinkAnim = Alllevels_Human_savedAnim_Eat_Drink_UB_Stand_Drink;
             }
@@ -9304,7 +9304,7 @@ f32 Alllevels_Human_ConsumeItem(ScriptState *pSS) {
                 variables->eatDrinkAnim = 0;
             }
         case 12:
-            if (__ob_rt_check_timeout(pSS, 13) != 0) {
+            if (__ob_rt_check_timeout(pSS, 13)) {
                 return 0.0f;
             }
         case 13:
@@ -9385,7 +9385,7 @@ resume:
         }
         actor = pSS->m_rThis;
         SF.SendCommand(actor, MSG_consumeobjectthreadinterrupted, NULL, actor);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -9398,7 +9398,7 @@ wait_for_next_bite:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -9448,7 +9448,7 @@ f32 Alllevels_Human_WalkToCoverPosition(ScriptState *pSS) {
     case 3:
 loop_check:
         if (!(vframe->targetDistance <= vframe->stepDistance)) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4: {
@@ -9637,7 +9637,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -9686,7 +9686,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -9820,7 +9820,7 @@ f32 Alllevels_Human_DialogueState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(variables->partner, MSG_dialogready, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -9879,7 +9879,7 @@ f32 Alllevels_Human_DialogueState_destroy(ScriptState *pSS) {
     ScriptPerception report;
     LocalVarEntry *pFrame = __ob_rt_frame(pSS);
     DialogDestroyVariables *variables = pSS->m_pScriptVariables;
-    u16 resumeIndex = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    u16 resumeIndex = pFrame->m_lFunctionIndex & SC_EXIT;
     Alllevels_Human_DialogueState_Variables *state = pSS->m_pStateVariables;
 
     switch (resumeIndex) {
@@ -9904,7 +9904,7 @@ f32 Alllevels_Human_DialogueState_destroy(ScriptState *pSS) {
     case 3:
         if (!(state->flags & SkipDialogEnd)) {
             SF.SendCommand(variables->dialogPartner, MSG_enddialog, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -9930,7 +9930,7 @@ f32 Alllevels_Human_DialogueState_destroy(ScriptState *pSS) {
             }
             packet = report;
             SF.SendScriptCommand(variables->dialogPartner, MSG_perception, &packet, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:;
@@ -10070,7 +10070,7 @@ resume:
     case 4:
     case 7:
         if (!(state->flags & TurnPending)) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -10096,7 +10096,7 @@ resume:
             return SC_CONTINUE;
         }
         SF.SendCommand(variables->partner, MSG_nextdialog, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 17) != 0) {
+        if (__ob_rt_check_timeout(pSS, 17)) {
             return 0.0f;
         }
     case 17:
@@ -10108,7 +10108,7 @@ resume:
     case 12:
     case 14:
         if (!(variables->actorFlags & HumanDialogueLineFinished)) {
-            if (__ob_rt_check_timeout(pSS, 13) != 0) {
+            if (__ob_rt_check_timeout(pSS, 13)) {
                 return 0.0f;
             }
         case 13:
@@ -10122,13 +10122,13 @@ resume:
     case 18:
         state->line = state->line + 2;
         SF.SendCommand(variables->partner, MSG_nextdialog, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 19) != 0) {
+        if (__ob_rt_check_timeout(pSS, 19)) {
             return 0.0f;
         }
     case 19:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -10219,7 +10219,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->partner, MSG_dialogready, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -10228,7 +10228,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -10274,30 +10274,30 @@ try_next_search_position:
         ScriptImports.Pathfinder__Getsearchposaroundpos((v3 *)&frame->searchPositionX, &frame->center, vframe->radius, vframe->points, vframe->posNr);
         if (vframe->movementOptions & 1) {
             *(volatile s32 *)&((Alllevels_Basefunc_RunToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->targetPos.x = vframe->searchPositionX;
-            *(volatile s32 *)&((Alllevels_Basefunc_RunToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->targetPos.y = (s32)vframe->searchPositionY;
-            *(volatile s32 *)&((Alllevels_Basefunc_RunToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->targetPos.z = (s32)vframe->searchPositionZ;
+            *(volatile s32 *)&((Alllevels_Basefunc_RunToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->targetPos.y = vframe->searchPositionY;
+            *(volatile s32 *)&((Alllevels_Basefunc_RunToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->targetPos.z = vframe->searchPositionZ;
             *(volatile SC_POINTER_SLOT(s32) *)&((Alllevels_Basefunc_RunToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->followUp = 0;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_RunToPositionWithFollowUp_fc);
             return SC_CONTINUE;
         }
         *(volatile s32 *)&((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->destination.x = vframe->searchPositionX;
-        *(volatile s32 *)&((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->destination.y = (s32)vframe->searchPositionY;
-        *(volatile s32 *)&((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->destination.z = (s32)vframe->searchPositionZ;
+        *(volatile s32 *)&((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->destination.y = vframe->searchPositionY;
+        *(volatile s32 *)&((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->destination.z = vframe->searchPositionZ;
         *(volatile SC_POINTER_SLOT(s32) *)&((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->followUp = 0;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_WalkToPositionWithFollowUp_fc);
         return SC_CONTINUE;
     case 3:
-        frame->runResult = (s32)((volatile Alllevels_Basefunc_RunToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
+        frame->runResult = ((volatile Alllevels_Basefunc_RunToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
 play_tense_stand:
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_PlayTenseStandAnimation_fc);
         return SC_CONTINUE;
     case 4:
-        vframe->walkResult = (s32)((volatile Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->walkResult = ((volatile Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
         goto play_tense_stand;
     case 5:
     case 6:
-        frame->posNr = (s32)(vframe->posNr + 1);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        frame->posNr = vframe->posNr + 1;
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
         goto try_next_search_position;
@@ -10351,7 +10351,7 @@ f32 Alllevels_Human_DrawWeapon(ScriptState *pSS) {
         if (pSS->m_Flags & SC_KEEP_RUNNING) {
             break;
         }
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -10623,7 +10623,7 @@ f32 Alllevels_Human_root_enter(ScriptState *pSS) {
             variables->carExitClips[vframe->seat] = 0;
         case 4:
             frame->seat = vframe->seat + 1;
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -10658,7 +10658,7 @@ f32 Alllevels_Human_FindSitDownPosition(ScriptState *pSS) {
     case 1:
         vframe->sitGeomFound = ScriptImports.Zhm3Actor__Findsitdowngeom(pSS->m_rThis, &pScriptVariables->sitPos, &pScriptVariables->sitDir, &frame->isBarChair, vframe->posture, vframe->checkMode);
         pScriptVariables->hasSitPosition = vframe->isBarChair & 1;
-        *(s8 *)&frame->frameFlags = (s8)(*(volatile u8 *)&frame->checkFlags & 1);
+        *(s8 *)&frame->frameFlags = *(volatile u8 *)&frame->checkFlags & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -10773,14 +10773,14 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1: {
         volatile Alllevels_Basefunc_RunToWaypoint_Frame *args = (volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
-        args->target = (s32)pScriptVariables->alarmTarget;
+        args->target = pScriptVariables->alarmTarget;
         args->followUp = &Alllevels_Human_ShoutForHelp_fc;
         args->runFollowUp = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_RunToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->runResult = (s32)((Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->runResult = ((Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             args->clip = (u16)Alllevels_Human_savedAnim_Movement_Ambient_Stand_Scared;
@@ -10791,7 +10791,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -11049,7 +11049,7 @@ f32 Alllevels_Human_AimAtTargetOrPosition(ScriptState *pSS) {
     case 5:
         if ((variables->actorFlags & AimingActive) &&
             ScriptImports.Zhm3Actor__Isaiminposition(pSS->m_rThis) == 0) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -11065,9 +11065,9 @@ f32 Alllevels_Human_AimAtTargetOrPosition(ScriptState *pSS) {
 afterTolerance:
         variables->collisionRef = 0;
         if (frame->target != 0 && !(frame->fireFlags & SkipAimCheck)) {
-            if (ScriptImports.Zhm3Actor__Isaimingattarget(
+            if (!ScriptImports.Zhm3Actor__Isaimingattarget(
                     pSS->m_rThis, frame->target, frame->effectiveTolerance,
-                    &variables->collisionRef, &variables->collisionPos) == 0) {
+                    &variables->collisionRef, &variables->collisionPos)) {
                 frame->result = 0;
                 break;
             }
@@ -11152,7 +11152,7 @@ f32 Alllevels_Human_AimQuietlyAtTarget(ScriptState *pSS) {
         pSS->m_Flags &= ~SC_DEFER_ASYNC_CALLS;
         next = (Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables;
         *(volatile sptr *)&next->target = (sptr)vframe->target;
-        next->aimTolerance = (f32)vframe->aimTolerance;
+        next->aimTolerance = vframe->aimTolerance;
         ((volatile Alllevels_Human_AimAtTargetOrPosition_Frame *)next)->skipAimCheck = vframe->skipAimCheck;
         next2 = (volatile Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables;
         next2->turnToTarget = 1;
@@ -11160,7 +11160,7 @@ f32 Alllevels_Human_AimQuietlyAtTarget(ScriptState *pSS) {
         return SC_CONTINUE;
     case 2:
         frame->aimResult = (frame->aimResult & ~1) | (*(volatile u8 *)&((Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        frame->result = (s8)(vframe->aimResult & 1);
+        frame->result = vframe->aimResult & 1;
         break;
     case 3:
         pSS->m_Flags |= SC_DEFER_ASYNC_CALLS;
@@ -11195,7 +11195,7 @@ f32 Alllevels_Human_ChooseRandomProjectileWeapon(ScriptState *pSS) {
             frame->weaponIndex = (s32)(ScriptImports.Engine__Random() * (f32)pStateVariables->visibleWeaponCount);
             pScriptVariables->weapon = (u32)pStateVariables->visibleWeapons[vframe->weaponIndex];
         }
-        frame->resultFlags = (u8)(pStateVariables->visibleWeaponCount > 0);
+        frame->resultFlags = pStateVariables->visibleWeaponCount > 0;
     }
     return __ob_rt_return(pSS);
 }
@@ -11330,7 +11330,7 @@ crouch_loop:
         if (frame->endTime <= ScriptImports.Engine__Gettime()) {
             goto stand_up_crouch;
         }
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     case 8: {
@@ -11414,7 +11414,7 @@ surrender_loop:
         if (frame->endTime <= ScriptImports.Engine__Gettime()) {
             goto stand_up_surrender;
         }
-        if (__ob_rt_check_timeout(pSS, 22) != 0) {
+        if (__ob_rt_check_timeout(pSS, 22)) {
             return 0.0f;
         }
     case 22: {
@@ -11639,8 +11639,8 @@ resume:
     case 2:
     case 3:
     case 5:
-        if (ScriptImports.Fightcontroller__Iscombathappening() != 0) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (ScriptImports.Fightcontroller__Iscombathappening()) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -11662,7 +11662,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         } else {
             goto resume;
@@ -11910,7 +11910,7 @@ loop_head:
             }
         case 4:
             frame->closestActor = 0;
-            if (ScriptImports.Fightcontroller__Iscombathappening() == 0) {
+            if (!ScriptImports.Fightcontroller__Iscombathappening()) {
                 frame->closestActor = ScriptImports.Zhm3Actor__Findclosestcharactertype(
                     pSS->m_rThis, CharacterTypeGuardMask, &frame->fleeDirection, 3000.0f);
             }
@@ -12028,7 +12028,7 @@ restart_17:
         pFrame->m_lFunctionIndex = 1;
         {
             f32 ret = 0.0f;
-            if (SF.CheckTimeout() == 0) {
+            if (!SF.CheckTimeout()) {
                 goto resume;
             }
             return ret;
@@ -12074,7 +12074,7 @@ f32 Alllevels_Human_state26_F166(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     }
     case 1:
-        if (ScriptImports.Zhm3Actor__Isholdingitem(pSS->m_rThis) != 0) {
+        if (ScriptImports.Zhm3Actor__Isholdingitem(pSS->m_rThis)) {
             frame->resultFlags = 0;
             break;
         }
@@ -12095,7 +12095,7 @@ f32 Alllevels_Human_state26_F166(ScriptState *pSS) {
             frame->resultFlags = 0;
             break;
         }
-        if (ScriptImports.Zhm3Actor__Isobjectvisible(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman) == 0) {
+        if (!ScriptImports.Zhm3Actor__Isobjectvisible(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman)) {
             frame->resultFlags = 0;
             break;
         }
@@ -12149,8 +12149,8 @@ void Alllevels_Human_GrabWeaponState_on_pathnotify(ScriptState *pSS, ZMSG msg, v
     if (callFrame == NULL) {
         ZDebugBreak();
     }
-    if (ScriptImports.Zhm3Actor__Canplayanimpf(pSS->m_rThis, Alllevels_Human_savedAnim_Movement_Run_Barrelroll, 1) != 0) {
-        callFrame->item = (s32)pScriptVariables->weapon;
+    if (ScriptImports.Zhm3Actor__Canplayanimpf(pSS->m_rThis, Alllevels_Human_savedAnim_Movement_Run_Barrelroll, 1)) {
+        callFrame->item = pScriptVariables->weapon;
         __ob_rt_call_any(pSS, &callFrame->header, 9, &Alllevels_Human_EquipWeaponFromItem_fc);
     }
     SF.Free(callFrame);
@@ -12286,7 +12286,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -12571,7 +12571,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -12644,7 +12644,7 @@ void Alllevels_Human_HelpRequestAcceptedState_on_helprequestaccepted(ScriptState
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pStateVariables->target = (s32)payload->target;
+    pStateVariables->target = payload->target;
     if (payload->accepted != 0) {
         pStateVariables->helpAccepted = 1;
         ((ScriptStateChangeArguments *)stateFrame)->target = &Alllevels_Human_RunToHelperState;
@@ -12652,7 +12652,7 @@ void Alllevels_Human_HelpRequestAcceptedState_on_helprequestaccepted(ScriptState
     } else if ((pScriptVariables->perception.source == Alllevels_Perceptionconverter_savedHitman) && ((u32)pScriptVariables->perception.level >= eInterestlevel_Threatening)) {
         perceptionInfo = pScriptVariables->perception.info;
         if ((perceptionInfo != 6) && (perceptionInfo != 4) && ((ScriptImports.Engine__Gettime() - 30.0f) < pScriptVariables->perception.time)) {
-            ((Alllevels_Human_ForwardPerceptionToTarget_Frame *)stateFrame)->target = (s32)pStateVariables->target;
+            ((Alllevels_Human_ForwardPerceptionToTarget_Frame *)stateFrame)->target = pStateVariables->target;
             __ob_rt_call(pSS, stateFrame, 4, &Alllevels_Human_ForwardPerceptionToTarget_fc);
         }
     }
@@ -12821,7 +12821,7 @@ crouch_down:
             ScriptImports.Zgeom__Isinview(pSS->m_rThis) != 0) {
             goto stand_up_crouch;
         }
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     case 8: {
@@ -12852,7 +12852,7 @@ stand_up_crouch:
             ScriptImports.Zgeom__Isinview(pSS->m_rThis) != 0) {
             goto stand_up_surrender;
         }
-        if (__ob_rt_check_timeout(pSS, 15) != 0) {
+        if (__ob_rt_check_timeout(pSS, 15)) {
             return 0.0f;
         }
     case 15: {
@@ -12927,13 +12927,13 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (Alllevels_Human_state26_F167_Frame *)pFrame->m_pNextVariables;
-        next->endTime = (f32)(ScriptImports.Engine__Gettime() + Alllevels_Perceptionconverter_savedDifficultySettings.fcivilianhidetime);
+        next->endTime = ScriptImports.Engine__Gettime() + Alllevels_Perceptionconverter_savedDifficultySettings.fcivilianhidetime;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_state26_F167_fc);
         return SC_CONTINUE;
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -12968,7 +12968,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -12997,7 +12997,7 @@ f32 Alllevels_Human_ForwardPerceptionToTarget(ScriptState *pSS) {
     ScriptPerception packet;
     ScriptPerception report;
     LocalVarEntry *pFrame = __ob_rt_frame(pSS);
-    u16 resumeIndex = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    u16 resumeIndex = pFrame->m_lFunctionIndex & SC_EXIT;
     PerceptionVariables *variables = pSS->m_pScriptVariables;
     Alllevels_Human_ForwardPerceptionToTarget_Frame *frame = (Alllevels_Human_ForwardPerceptionToTarget_Frame *)pFrame;
     volatile Alllevels_Human_ForwardPerceptionToTarget_Frame *saved = frame;
@@ -13031,7 +13031,7 @@ f32 Alllevels_Human_ForwardPerceptionToTarget(ScriptState *pSS) {
         report.info = (ePerceptionInfo)variables->perceptionInfo;
         packet = report;
         SF.SendScriptCommand(saved->target, MSG_perception, &packet, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     }
@@ -13109,7 +13109,7 @@ void Alllevels_Human_RunToHelperState_on_helprequestaccepted(ScriptState *pSS, Z
         ZDebugBreak();
     }
     if (payload->accepted != 0) {
-        callFrame->target = (s32)payload->target;
+        callFrame->target = payload->target;
         __ob_rt_call(pSS, &callFrame->header, 7, &Alllevels_Human_ForwardPerceptionToTarget_fc);
 free_call_frame:
         SF.Free(callFrame);
@@ -13119,7 +13119,7 @@ free_call_frame:
         perceptionInfo = pScriptVariables->perception.info;
         if (perceptionInfo != 6 && perceptionInfo != 4) {
             if ((ScriptImports.Engine__Gettime() - 30.0f) < pScriptVariables->perception.time) {
-                callFrame->target = (s32)pStateVariables->recipient;
+                callFrame->target = pStateVariables->recipient;
                 __ob_rt_call(pSS, &callFrame->header, 8, &Alllevels_Human_ForwardPerceptionToTarget_fc);
             }
         }
@@ -13238,7 +13238,7 @@ face_interest:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -13261,7 +13261,7 @@ f32 Alllevels_Human_GetAimDelay(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->precision = (f32)((pScriptVariables->aimCooldown + pScriptVariables->rangeDivisor + pScriptVariables->aimDelayScale) * Alllevels_Perceptionconverter_savedDifficultySettings.faccuracymodifier);
+        frame->precision = (pScriptVariables->aimCooldown + pScriptVariables->rangeDivisor + pScriptVariables->aimDelayScale) * Alllevels_Perceptionconverter_savedDifficultySettings.faccuracymodifier;
     }
     return __ob_rt_return(pSS);
 }
@@ -13348,7 +13348,7 @@ f32 Alllevels_Human_ReserveSeatAndEnterCar(ScriptState *pSS) {
         return __ob_rt_alien_call(pSS, vframe->carScript, pFrame, 2U, &Alllevels_Human_ReserveCarSeat_fc);
     case 2:
         next = (Alllevels_Human_StartWalkingToCar_Frame *)pFrame->m_pNextVariables;
-        frame->reservedSeat = (s32)next->frameFlags;
+        frame->reservedSeat = next->frameFlags;
         frame->seat = vframe->reservedSeat;
         if (vframe->seat != -1) {
             *(volatile sptr *)&next->stateBeforeCar = vframe->stateBeforeCar;
@@ -13679,7 +13679,7 @@ resume:
         }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -13749,7 +13749,7 @@ resume:
     case 1:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -13836,7 +13836,7 @@ resume_reservations:
     default:
         pFrame->m_lFunctionIndex = 1;
         wait = 0.0f;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return wait;
@@ -14096,7 +14096,7 @@ standUp:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -14212,7 +14212,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -14308,7 +14308,7 @@ nextWaypoint:
         if (saved->flags & StopPatrol) {
             break;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4: {
@@ -14470,7 +14470,7 @@ f32 Alllevels_Human_RetrieveItem(ScriptState *pSS) {
         ScriptImports.Zhm3Actor__Makeiteminvisible(pSS->m_rThis, saved->item);
     case 14:
 pickupFinished:
-        if (__ob_rt_check_timeout(pSS, PickupExit) != 0) {
+        if (__ob_rt_check_timeout(pSS, PickupExit)) {
             return 0.0f;
         }
     case 15:
@@ -14490,7 +14490,7 @@ pickupFinished:
     case 5:
     case 9:
         if (variables->pathStatus == 0) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -14681,7 +14681,7 @@ f32 Alllevels_Human_HandleWeaponPickup(ScriptState *pSS) {
         return SC_CONTINUE;
     case 2:
 finishPickup:
-        if (__ob_rt_check_timeout(pSS, 17) != 0) {
+        if (__ob_rt_check_timeout(pSS, 17)) {
             return 0.0f;
         }
     case 17:
@@ -14729,8 +14729,8 @@ afterGrab:
         case 9:
         case 10:
         case 12:
-            if (ScriptImports.Zhm3Actor__Islinkactionrunning(pSS->m_rThis) != 0) {
-                if (__ob_rt_check_timeout(pSS, 11) != 0) {
+            if (ScriptImports.Zhm3Actor__Islinkactionrunning(pSS->m_rThis)) {
+                if (__ob_rt_check_timeout(pSS, 11)) {
                     return 0.0f;
                 }
             case 11:
@@ -14847,7 +14847,7 @@ f32 Alllevels_Human_HolsterWeapon(ScriptState *pSS) {
         if (pSS->m_Flags & SC_KEEP_RUNNING) {
             break;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -14968,11 +14968,11 @@ f32 Alllevels_Human_AttachItemToHand(ScriptState *pSS) {
         return SC_CONTINUE;
     case 2:
         frame->attachResultFlags = (frame->attachResultFlags & ~1) | ((volatile Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables)->result;
-        pScriptVariables->actorFlags = (s32)((pScriptVariables->actorFlags & ~HUMAN_FLAG_ITEM_PICKED_UP) | ((vframe->attachResultFlags & 1) << 9));
+        pScriptVariables->actorFlags = (pScriptVariables->actorFlags & ~HUMAN_FLAG_ITEM_PICKED_UP) | ((vframe->attachResultFlags & 1) << 9);
         break;
     case 3:
         frame->attachResultFlags = (frame->attachResultFlags & ~2) | (((volatile Alllevels_Human_AttachItemToRightHand_Frame *)pFrame->m_pNextVariables)->result << 1);
-        pScriptVariables->actorFlags = (s32)((pScriptVariables->actorFlags & ~HUMAN_FLAG_ITEM_PICKED_UP) | (((vframe->attachResultFlags & 0xFF) << 8) & 0x200));
+        pScriptVariables->actorFlags = (pScriptVariables->actorFlags & ~HUMAN_FLAG_ITEM_PICKED_UP) | (((vframe->attachResultFlags & 0xFF) << 8) & 0x200);
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -15023,7 +15023,7 @@ f32 Alllevels_Human_PickUpItemWithDistanceAnimation(ScriptState *pSS) {
             *(s8 *)&frame->frameFlags = 0;
             break;
         }
-        if (ScriptImports.Item__Isitemhidden(vframe->item) != 0) {
+        if (ScriptImports.Item__Isitemhidden(vframe->item)) {
             *(s8 *)&frame->frameFlags = 0;
             break;
         }
@@ -15032,23 +15032,23 @@ f32 Alllevels_Human_PickUpItemWithDistanceAnimation(ScriptState *pSS) {
         {
             volatile Alllevels_Basefunc_PlayAnimationWithHandTarget_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationWithHandTarget_Frame *)pFrame->m_pNextVariables;
             args->clip = (u16)vframe->clip;
-            args->pickUpMode = 1U;
+            args->pickUpMode = 1;
             args->hand = 0;
             args->target = vframe->item;
-            args->blendFrames = (s32)vframe->metakeyframenr;
+            args->blendFrames = vframe->metakeyframenr;
             args->whileHeld = &Alllevels_Human_AttachItemToHand_fc;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationWithHandTarget_fc);
         return SC_CONTINUE;
     case 3:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
         pSS->m_Flags |= SC_DEFER_ASYNC_CALLS;
         ScriptImports.Zactor__Unlockmovement(pSS->m_rThis);
         ScriptImports.Zhm3Actor__Lockubanim(pSS->m_rThis, 1);
-        *(s8 *)&frame->frameFlags = (s8)(((u32)pScriptVariables->actorFlags >> 9) & 1);
+        *(s8 *)&frame->frameFlags = ((u32)pScriptVariables->actorFlags >> 9) & 1;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -15099,7 +15099,7 @@ f32 Alllevels_Human_PickUpItemWithDistanceAnimationDirect(ScriptState *pSS) {
             *(s8 *)&frame->frameFlags = 0;
             break;
         }
-        if (ScriptImports.Item__Isitemhidden(vframe->weapon) != 0) {
+        if (ScriptImports.Item__Isitemhidden(vframe->weapon)) {
             *(s8 *)&frame->frameFlags = 0;
             break;
         }
@@ -15108,23 +15108,23 @@ f32 Alllevels_Human_PickUpItemWithDistanceAnimationDirect(ScriptState *pSS) {
         {
             volatile Alllevels_Basefunc_PlayAnimationWithHandTarget_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationWithHandTarget_Frame *)pFrame->m_pNextVariables;
             args->clip = (u16)vframe->clip;
-            args->pickUpMode = 0x8001U;
+            args->pickUpMode = 0x8001;
             args->hand = 1;
             args->target = vframe->weapon;
-            args->blendFrames = (s32)vframe->metakeyframenr;
+            args->blendFrames = vframe->metakeyframenr;
             args->whileHeld = &Alllevels_Human_AttachItemToHand_fc;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationWithHandTarget_fc);
         return SC_CONTINUE;
     case 3:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
         pSS->m_Flags |= SC_DEFER_ASYNC_CALLS;
         ScriptImports.Zactor__Unlockmovement(pSS->m_rThis);
         ScriptImports.Zhm3Actor__Lockubanim(pSS->m_rThis, 1);
-        *(s8 *)&frame->frameFlags = (s8)(((u32)pScriptVariables->actorFlags >> 9) & 1);
+        *(s8 *)&frame->frameFlags = ((u32)pScriptVariables->actorFlags >> 9) & 1;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -16049,7 +16049,7 @@ f32 Alllevels_Human_InterruptConsumeObjectThread(ScriptState *pSS) {
     case 1:
         self = pSS->m_rThis;
         SF.SendCommand(self, MSG_consumeobjectthreadinterrupted, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -16128,7 +16128,7 @@ sendLieDown:
             REF actor = pSS->m_rThis;
             SF.SendCommand(actor, MSG_liedown, NULL, actor);
         }
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     }
@@ -16181,10 +16181,10 @@ f32 Alllevels_Human_AimWeaponAtObject(ScriptState *pSS) {
             pFrame->m_pNextVariables = NULL;
             return __ob_rt_return(pSS);
         } else {
-            if (ScriptImports.Zhm3Actor__Isweapondrawn(pSS->m_rThis) == 0) {
-                (*(ScriptFlagWord *)&pScriptVariables->actorFlags).signedWord = (s32)((*(ScriptFlagWord *)&pScriptVariables->actorFlags).signedWord & ~HUMAN_FLAG_WEAPON_DRAWN);
+            if (!ScriptImports.Zhm3Actor__Isweapondrawn(pSS->m_rThis)) {
+                (*(ScriptFlagWord *)&pScriptVariables->actorFlags).signedWord = (*(ScriptFlagWord *)&pScriptVariables->actorFlags).signedWord & ~HUMAN_FLAG_WEAPON_DRAWN;
                 next = (Alllevels_Human_DrawWeapon_Frame *)pFrame->m_pNextVariables;
-                next->frameFlags = (u8)(next->frameFlags & 0xFE);
+                next->frameFlags = next->frameFlags & 0xFE;
                 __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_DrawWeapon_fc);
                 return SC_CONTINUE;
             }
@@ -16225,9 +16225,9 @@ f32 Alllevels_Human_AimWeaponAtPosition(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         if (!(vframe->aimTime != 0.0f)) {
-            frame->aimTime = (f32)Alllevels_Perceptionconverter_savedDifficultySettings.faimspeed;
+            frame->aimTime = Alllevels_Perceptionconverter_savedDifficultySettings.faimspeed;
         }
-        if (ScriptImports.Zhm3Actor__Isweapondrawn(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zhm3Actor__Isweapondrawn(pSS->m_rThis)) {
             pScriptVariables->weaponDrawn = 0;
             next = (volatile Alllevels_Human_DrawWeapon_Frame *)pFrame->m_pNextVariables;
             next->waitForLinkAction = 0;
@@ -16368,7 +16368,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -16444,7 +16444,7 @@ void Alllevels_Human_SleepingState_on_message_921(ScriptState *pSS, ZMSG msg, vo
         ((ScriptStateChangeArguments *)stateFrame)->target = SC_VIRTUAL_STATE(pSS, VState_DeadState);
         __ob_rt_call_state(pSS, &stateFrame->header, 2, &__ob_rt_change_state);
     } else {
-        stateFrame->damageSource = (s32)payload->damageSource;
+        stateFrame->damageSource = payload->damageSource;
         __ob_rt_call(pSS, &stateFrame->header, 3, &SendDamagePerception_fc);
     }
     SF.Free(stateFrame);
@@ -16571,7 +16571,7 @@ f32 Alllevels_Human_LieDownState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        *(u8 *)&pStateVariables->stateFlags = (u8)(*(u8 *)&pStateVariables->stateFlags & 0xFC);
+        *(u8 *)&pStateVariables->stateFlags = *(u8 *)&pStateVariables->stateFlags & 0xFC;
         pScriptVariables->pendingState = 0;
         pScriptVariables->standingUp = 1;
     }
@@ -16748,7 +16748,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -17180,7 +17180,7 @@ yawn5:
     case 16:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -17239,7 +17239,7 @@ void Alllevels_Human_on_firealarm(ScriptState *pSS, ZMSG msg, void *pData) {
         ZDebugBreak();
     }
     if ((payload->active != 0) && ((u32)pScriptVariables->perception.level < eInterestlevel_Suspicious)) {
-        pScriptVariables->alarmTarget = (s32)payload->alarmTarget;
+        pScriptVariables->alarmTarget = payload->alarmTarget;
         ((ScriptStateChangeArguments *)stateFrame)->target = &Alllevels_Human_ShoutForHelpState;
         __ob_rt_call_state(pSS, stateFrame, 0xE, &__ob_rt_change_state);
     }
@@ -17287,7 +17287,7 @@ void Alllevels_Human_on_lightbroken(ScriptState *pSS, ZMSG msg, void *pData) {
         ZDebugBreak();
     }
     pScriptVariables->activeSwitch = 0;
-    pScriptVariables->lightSwitch = (s32)payload->lightSwitch;
+    pScriptVariables->lightSwitch = payload->lightSwitch;
     if ((u32)pScriptVariables->perception.level < eInterestlevel_Suspicious) {
         ((ScriptStateChangeArguments *)stateFrame)->target = &Alllevels_Human_ReactToBrokenLightState;
         __ob_rt_call_state(pSS, stateFrame, 0xD, &__ob_rt_change_state);
@@ -17311,7 +17311,7 @@ void Alllevels_Human_on_lightswitchchanged(ScriptState *pSS, ZMSG msg, void *pDa
         actorFlags2 = pScriptVariables->actorFlags;
         if (!(actorFlags2 & HUMAN_FLAG_SKIP_FACING_HITMAN) && (payload->lightSwitch != pScriptVariables->activeSwitch)) {
             pScriptVariables->activeSwitch = 0;
-            pScriptVariables->lightSwitch = (s32)payload->lightSwitch;
+            pScriptVariables->lightSwitch = payload->lightSwitch;
             updatedActorFlags = (actorFlags2 & ~HUMAN_FLAG_LIGHT_SWITCH_SEEN) | ((payload->isOn & 1) << 0xE);
             pScriptVariables->actorFlags = updatedActorFlags;
             if (((updatedActorFlags >> 0xE) & 1) != ((updatedActorFlags >> 0x1A) & 1)) {
@@ -17379,7 +17379,7 @@ void Alllevels_Human_on_togglelightswitchonenterroom(ScriptState *pSS, ZMSG msg,
     }
     if (((u32)pScriptVariables->perception.level < eInterestlevel_Suspicious) && (payload->lightSwitch != pScriptVariables->activeSwitch)) {
         pScriptVariables->activeSwitch = 0;
-        pScriptVariables->lightSwitch = (s32)payload->lightSwitch;
+        pScriptVariables->lightSwitch = payload->lightSwitch;
         pScriptVariables->turnOn = 1;
         pScriptVariables->nextState = pSS->m_pStateController;
         ((ScriptStateChangeArguments *)stateFrame)->target = &Alllevels_Human_ToggleLightOnEnterRoomState;
@@ -17643,7 +17643,7 @@ f32 Alllevels_Human_NearDeathState_enter(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Human_NearDeathState_enter_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->deadline = (f32)(ScriptImports.Engine__Gettime() + Alllevels_Perceptionconverter_savedDifficultySettings.fbleedtodeathtime);
+        pStateVariables->deadline = ScriptImports.Engine__Gettime() + Alllevels_Perceptionconverter_savedDifficultySettings.fbleedtodeathtime;
         ScriptImports.Zhm3Actor__Setneardeath(pSS->m_rThis, 1);
         ((Alllevels_Human_StopMovingAtDistance_Frame *)pFrame->m_pNextVariables)->radius = 70.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_StopMovingAtDistance_fc);
@@ -17869,7 +17869,7 @@ die:
     case 5:
     case 7:
         if (!(state->deadline <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -17890,7 +17890,7 @@ die:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -17999,7 +17999,7 @@ f32 Alllevels_Human_ReactToDamageStatus(ScriptState *pSS) {
         if (damageStatus == 1) {
             next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             next->clip = (u16)Alllevels_Human_savedAnim_Sit_SitSedated_Fall;
-            next->playbackMode = (s32)damageStatus;
+            next->playbackMode = damageStatus;
             __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
         }
@@ -18013,7 +18013,7 @@ f32 Alllevels_Human_ReactToDamageStatus(ScriptState *pSS) {
         if (damageStatus != 3) {
             next3 = (Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
             ((volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)next3)->clip = (u16)Alllevels_Human_savedAnim_UpperBody_Sedated;
-            *(volatile u8 *)&next3->mirror = (s8)(*(volatile u8 *)&next3->mirror & 0xFE);
+            *(volatile u8 *)&next3->mirror = *(volatile u8 *)&next3->mirror & 0xFE;
             __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
             return SC_CONTINUE;
         }
@@ -18118,14 +18118,14 @@ f32 Alllevels_Human_IsHitmanVisible(ScriptState *pSS) {
     case 2:
         next = (Alllevels_Human_TurnByAngle_Frame *)pFrame->m_pNextVariables;
         ((volatile Alllevels_Human_TurnByAngle_Frame *)next)->angleArg = 180.0f;
-        *(volatile u8 *)&next->frameFlags = (u8)(*(volatile u8 *)&next->frameFlags & 0xFE);
+        *(volatile u8 *)&next->frameFlags = *(volatile u8 *)&next->frameFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 3, SC_VIRTUAL_FUNCTION(pSS, VSlot_TurnByAngle));
         return SC_CONTINUE;
     case 3:
         pFrame->m_lFunctionIndex = 4;
         return 2.0f;
     case 4:
-        if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) != 0) {
+        if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis)) {
             frame->isVisible = 1;
         } else {
             frame->isVisible = 0;
@@ -18155,7 +18155,7 @@ f32 Alllevels_Human_EnterNearDeathState(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(ScriptStateTransitionFrame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zactor__Isonstairs(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zactor__Isonstairs(pSS->m_rThis)) {
             Alllevels_Basefunc_savedLastNearDeathTime = ScriptImports.Engine__Gettime();
             ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &Alllevels_Human_NearDeathState;
             __ob_rt_call_state(pSS, pFrame, 2, &__ob_rt_change_state);
@@ -18402,7 +18402,7 @@ f32 Alllevels_Human_PickUpDrinkWithLeftHand(ScriptState *pSS) {
         if (ScriptImports.Item__Getowner(vframe->item) != 0) {
             goto store_pickup_result;
         }
-        if (ScriptImports.Item__Isitemhidden(vframe->item) != 0) {
+        if (ScriptImports.Item__Isitemhidden(vframe->item)) {
             goto store_pickup_result;
         }
         vframe->metakeyframenr = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, (s16)vframe->clip, eMeta_PICKUP);
@@ -18415,13 +18415,13 @@ f32 Alllevels_Human_PickUpDrinkWithLeftHand(ScriptState *pSS) {
             playback->clip = (u16)vframe->clip;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
 store_pickup_result:
-        *(volatile s8 *)&frame->frameFlags = (s8)(((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 1) & 1);
+        *(volatile s8 *)&frame->frameFlags = ((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 1) & 1;
         break;
     case 2:
         next3 = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
@@ -18437,14 +18437,14 @@ store_pickup_result:
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
             playback->clip = (u16)vframe->clip;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = -1.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -18497,7 +18497,7 @@ f32 Alllevels_Human_PickUpItemLeftHand100Animation(ScriptState *pSS) {
         if (ScriptImports.Item__Getowner(vframe->item) != 0) {
             goto store_pickup_result;
         }
-        if (ScriptImports.Item__Isitemhidden(vframe->item) != 0) {
+        if (ScriptImports.Item__Isitemhidden(vframe->item)) {
             goto store_pickup_result;
         }
         vframe->metakeyframenr = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, pScriptVariables->pickUpLeft100, eMeta_PICKUP);
@@ -18510,13 +18510,13 @@ f32 Alllevels_Human_PickUpItemLeftHand100Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
 store_pickup_result:
-        *(volatile s8 *)&frame->pickedUp = (s8)(((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 1) & 1);
+        *(volatile s8 *)&frame->pickedUp = ((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 1) & 1;
         break;
     case 2:
         next3 = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
@@ -18532,14 +18532,14 @@ store_pickup_result:
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 33.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -18591,7 +18591,7 @@ f32 Alllevels_Human_PickUpItemRightHand100Animation(ScriptState *pSS) {
         if (ScriptImports.Item__Getowner(vframe->item) != 0) {
             goto store_pickup_result;
         }
-        if (ScriptImports.Item__Isitemhidden(vframe->item) != 0) {
+        if (ScriptImports.Item__Isitemhidden(vframe->item)) {
             goto store_pickup_result;
         }
         frame->metakeyframenr = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, pScriptVariables->pickUpLeft100, eMeta_PICKUP);
@@ -18604,13 +18604,13 @@ f32 Alllevels_Human_PickUpItemRightHand100Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
 store_pickup_result:
-        frame->pickedUp = (s8)(((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 1) & 1);
+        frame->pickedUp = ((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 1) & 1;
         break;
     case 2:
         next3 = (volatile Alllevels_Human_AttachItemToRightHand_Frame *)pFrame->m_pNextVariables;
@@ -18626,14 +18626,14 @@ store_pickup_result:
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next;
             vargs->clip = pScriptVariables->pickUpLeft100;
             vargs->playbackMode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            vargs->from = (f32)vframe->metakeyframenr;
+            vargs->from = vframe->metakeyframenr;
             vargs->to = 33.0f;
             vargs->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -18685,7 +18685,7 @@ f32 Alllevels_Human_PickUpItemLeftHand120Animation(ScriptState *pSS) {
         if (ScriptImports.Item__Getowner(vframe->item) != 0) {
             goto store_pickup_result;
         }
-        if (ScriptImports.Item__Isitemhidden(vframe->item) != 0) {
+        if (ScriptImports.Item__Isitemhidden(vframe->item)) {
             goto store_pickup_result;
         }
         vframe->metakeyframenr = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, pScriptVariables->pickUpLeft120, eMeta_PICKUP);
@@ -18698,13 +18698,13 @@ f32 Alllevels_Human_PickUpItemLeftHand120Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
 store_pickup_result:
-        vframe->pickedUp = (s8)(((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 1) & 1);
+        vframe->pickedUp = ((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 1) & 1;
         break;
     case 2:
         next3 = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
@@ -18720,14 +18720,14 @@ store_pickup_result:
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 39.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -18779,7 +18779,7 @@ f32 Alllevels_Human_PickUpItemRightHand120Animation(ScriptState *pSS) {
         if (ScriptImports.Item__Getowner(vframe->item) != 0) {
             goto store_pickup_result;
         }
-        if (ScriptImports.Item__Isitemhidden(vframe->item) != 0) {
+        if (ScriptImports.Item__Isitemhidden(vframe->item)) {
             goto store_pickup_result;
         }
         frame->metakeyframenr = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, pScriptVariables->pickUpLeft120, eMeta_PICKUP);
@@ -18792,13 +18792,13 @@ f32 Alllevels_Human_PickUpItemRightHand120Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
 store_pickup_result:
-        frame->pickedUp = (s8)(((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 1) & 1);
+        frame->pickedUp = ((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 1) & 1;
         break;
     case 2:
         next3 = (volatile Alllevels_Human_AttachItemToRightHand_Frame *)pFrame->m_pNextVariables;
@@ -18814,14 +18814,14 @@ store_pickup_result:
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next;
             vargs->clip = pScriptVariables->pickUpLeft120;
             vargs->playbackMode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            vargs->from = (f32)vframe->metakeyframenr;
+            vargs->from = vframe->metakeyframenr;
             vargs->to = 39.0f;
             vargs->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -18873,7 +18873,7 @@ f32 Alllevels_Human_PickUpItemLeftHand75Animation(ScriptState *pSS) {
         if (ScriptImports.Item__Getowner(vframe->item) != 0) {
             goto store_pickup_result;
         }
-        if (ScriptImports.Item__Isitemhidden(vframe->item) != 0) {
+        if (ScriptImports.Item__Isitemhidden(vframe->item)) {
             goto store_pickup_result;
         }
         vframe->metakeyframenr = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, pScriptVariables->pickUpLeft75, eMeta_PICKUP);
@@ -18886,13 +18886,13 @@ f32 Alllevels_Human_PickUpItemLeftHand75Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
 store_pickup_result:
-        vframe->pickedUp = (s8)(((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 1) & 1);
+        vframe->pickedUp = ((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 1) & 1;
         break;
     case 2:
         next3 = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
@@ -18908,14 +18908,14 @@ store_pickup_result:
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 38.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -18967,7 +18967,7 @@ f32 Alllevels_Human_PickUpItemRightHand75Animation(ScriptState *pSS) {
         if (ScriptImports.Item__Getowner(vframe->item) != 0) {
             goto store_pickup_result;
         }
-        if (ScriptImports.Item__Isitemhidden(vframe->item) != 0) {
+        if (ScriptImports.Item__Isitemhidden(vframe->item)) {
             goto store_pickup_result;
         }
         frame->metakeyframenr = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, pScriptVariables->pickUpLeft75, eMeta_PICKUP);
@@ -18980,13 +18980,13 @@ f32 Alllevels_Human_PickUpItemRightHand75Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
 store_pickup_result:
-        frame->pickedUp = (s8)(((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 1) & 1);
+        frame->pickedUp = ((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 1) & 1;
         break;
     case 2:
         next3 = (volatile Alllevels_Human_AttachItemToRightHand_Frame *)pFrame->m_pNextVariables;
@@ -19002,14 +19002,14 @@ store_pickup_result:
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next;
             vargs->clip = pScriptVariables->pickUpLeft75;
             vargs->playbackMode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            vargs->from = (f32)vframe->metakeyframenr;
+            vargs->from = vframe->metakeyframenr;
             vargs->to = 38.0f;
             vargs->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -19061,7 +19061,7 @@ f32 Alllevels_Human_PickUpItemLeftHandDefaultAnimation(ScriptState *pSS) {
         if (ScriptImports.Item__Getowner(vframe->item) != 0) {
             goto store_pickup_result;
         }
-        if (ScriptImports.Item__Isitemhidden(vframe->item) != 0) {
+        if (ScriptImports.Item__Isitemhidden(vframe->item)) {
             goto store_pickup_result;
         }
         vframe->metakeyframenr = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, pScriptVariables->pickUpLeft, eMeta_PICKUP);
@@ -19074,13 +19074,13 @@ f32 Alllevels_Human_PickUpItemLeftHandDefaultAnimation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
 store_pickup_result:
-        *(volatile s8 *)&frame->frameFlags = (s8)(((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 1) & 1);
+        *(volatile s8 *)&frame->frameFlags = ((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 1) & 1;
         break;
     case 2:
         next3 = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
@@ -19096,14 +19096,14 @@ store_pickup_result:
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 45.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -19155,7 +19155,7 @@ f32 Alllevels_Human_PickUpItemRightHandDefaultAnimation(ScriptState *pSS) {
         if (ScriptImports.Item__Getowner(vframe->item) != 0) {
             goto store_pickup_result;
         }
-        if (ScriptImports.Item__Isitemhidden(vframe->item) != 0) {
+        if (ScriptImports.Item__Isitemhidden(vframe->item)) {
             goto store_pickup_result;
         }
         frame->metakeyframenr = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, pScriptVariables->pickUpLeft, eMeta_PICKUP);
@@ -19168,13 +19168,13 @@ f32 Alllevels_Human_PickUpItemRightHandDefaultAnimation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
 store_pickup_result:
-        *(s8 *)&frame->frameFlags = (s8)(((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 1) & 1);
+        *(s8 *)&frame->frameFlags = ((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 1) & 1;
         break;
     case 2:
         next3 = (volatile Alllevels_Human_AttachItemToRightHand_Frame *)pFrame->m_pNextVariables;
@@ -19190,14 +19190,14 @@ store_pickup_result:
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next;
             vargs->clip = pScriptVariables->pickUpLeft;
             vargs->playbackMode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            vargs->from = (f32)vframe->metakeyframenr;
+            vargs->from = vframe->metakeyframenr;
             vargs->to = 45.0f;
             vargs->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -19240,8 +19240,8 @@ f32 Alllevels_Human_PickUpItemWithLeftHand(ScriptState *pSS) {
     case 1:
         ScriptImports.Scene__Getobjectposition(&frame->actorPosition, pSS->m_rThis);
         ScriptImports.Scene__Getobjectposition(&frame->objectPosition, *(volatile u32 *)&frame->item);
-        *(volatile u8 *)&frame->pickUpFlags = (u8)(*(volatile u8 *)&frame->pickUpFlags & 0xEF);
-        vframe->heightDifference = (f32)(*(volatile f32 *)&frame->objectPosition.y - *(volatile f32 *)&frame->actorPosition.y);
+        *(volatile u8 *)&frame->pickUpFlags = *(volatile u8 *)&frame->pickUpFlags & 0xEF;
+        vframe->heightDifference = *(volatile f32 *)&frame->objectPosition.y - *(volatile f32 *)&frame->actorPosition.y;
         if (150.0f < vframe->heightDifference) {
             vframe->heightDifference = 150.0f;
         }
@@ -19268,22 +19268,22 @@ f32 Alllevels_Human_PickUpItemWithLeftHand(ScriptState *pSS) {
     case 2:
         *(volatile u8 *)&frame->pickUpFlags = (frame->pickUpFlags & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_PickUpItemLeftHandDefaultAnimation_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         vframe->pickUpResult = vframe->attached;
-        *(volatile s8 *)&frame->frameFlags = (s8)(((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 4) & 1);
+        *(volatile s8 *)&frame->frameFlags = ((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 4) & 1;
         break;
     case 3:
         *(volatile u8 *)&frame->pickUpFlags = (frame->pickUpFlags & 0xFD) | ((*(volatile u8 *)&((Alllevels_Human_PickUpItemLeftHand75Animation_Frame *)pFrame->m_pNextVariables)->pickedUp & 1) << 1);
         vframe->pickUpResult = vframe->pickUpSucceeded;
-        *(volatile s8 *)&frame->frameFlags = (s8)(((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 4) & 1);
+        *(volatile s8 *)&frame->frameFlags = ((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 4) & 1;
         break;
     case 4:
         *(volatile u8 *)&frame->pickUpFlags = (frame->pickUpFlags & 0xFB) | ((*(volatile u8 *)&((Alllevels_Human_PickUpItemLeftHand100Animation_Frame *)pFrame->m_pNextVariables)->pickedUp & 1) << 2);
         vframe->pickUpResult = vframe->pickedUpMedium;
-        *(volatile s8 *)&frame->frameFlags = (s8)(((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 4) & 1);
+        *(volatile s8 *)&frame->frameFlags = ((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 4) & 1;
         break;
     case 5:
         *(volatile u8 *)&frame->pickUpFlags = (frame->pickUpFlags & 0xF7) | ((*(volatile u8 *)&((Alllevels_Human_PickUpItemLeftHand120Animation_Frame *)pFrame->m_pNextVariables)->pickedUp & 1) << 3);
         vframe->pickUpResult = vframe->pickedUpHigh;
-        *(volatile s8 *)&frame->frameFlags = (s8)(((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 4) & 1);
+        *(volatile s8 *)&frame->frameFlags = ((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 4) & 1;
         break;
     }
     SF.Free(pFrame->m_pNextVariables);
@@ -19394,7 +19394,7 @@ lookAround:
     case 6:
 checkDistance:
         if (!saved->owner && !(saved->distance <= 110.0f)) {
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
         case 7: {
@@ -19472,8 +19472,8 @@ f32 Alllevels_Human_PickUpItemWithRightHand(ScriptState *pSS) {
     case 1:
         ScriptImports.Scene__Getobjectposition(&frame->actorPosition, pSS->m_rThis);
         ScriptImports.Scene__Getobjectposition(&frame->objectPosition, vframe->item);
-        *(volatile u8 *)&frame->pickUpFlags = (u8)(*(volatile u8 *)&frame->pickUpFlags & 0xEF);
-        vframe->heightDifference = (f32)(*(volatile f32 *)&frame->objectPosition.y - *(volatile f32 *)&frame->actorPosition.y);
+        *(volatile u8 *)&frame->pickUpFlags = *(volatile u8 *)&frame->pickUpFlags & 0xEF;
+        vframe->heightDifference = *(volatile f32 *)&frame->objectPosition.y - *(volatile f32 *)&frame->actorPosition.y;
         if (150.0f < vframe->heightDifference) {
             vframe->heightDifference = 150.0f;
         }
@@ -19500,22 +19500,22 @@ f32 Alllevels_Human_PickUpItemWithRightHand(ScriptState *pSS) {
     case 2:
         *(volatile u8 *)&frame->pickUpFlags = (frame->pickUpFlags & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_PickUpItemRightHandDefaultAnimation_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         vframe->pickUpResult = vframe->attached;
-        *(volatile s8 *)&frame->frameFlags = (s8)(((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 4) & 1);
+        *(volatile s8 *)&frame->frameFlags = ((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 4) & 1;
         break;
     case 3:
         *(volatile u8 *)&frame->pickUpFlags = (frame->pickUpFlags & 0xFD) | ((*(volatile u8 *)&((Alllevels_Human_PickUpItemRightHand75Animation_Frame *)pFrame->m_pNextVariables)->pickedUp & 1) << 1);
         vframe->pickUpResult = vframe->pickUpSucceeded;
-        *(volatile s8 *)&frame->frameFlags = (s8)(((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 4) & 1);
+        *(volatile s8 *)&frame->frameFlags = ((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 4) & 1;
         break;
     case 4:
         *(volatile u8 *)&frame->pickUpFlags = (frame->pickUpFlags & 0xFB) | ((*(volatile u8 *)&((Alllevels_Human_PickUpItemRightHand100Animation_Frame *)pFrame->m_pNextVariables)->pickedUp & 1) << 2);
         vframe->pickUpResult = vframe->pickedUpMedium;
-        *(volatile s8 *)&frame->frameFlags = (s8)(((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 4) & 1);
+        *(volatile s8 *)&frame->frameFlags = ((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 4) & 1;
         break;
     case 5:
         *(volatile u8 *)&frame->pickUpFlags = (frame->pickUpFlags & 0xF7) | ((*(volatile u8 *)&((Alllevels_Human_PickUpItemRightHand120Animation_Frame *)pFrame->m_pNextVariables)->pickedUp & 1) << 3);
         vframe->pickUpResult = vframe->pickedUpHigh;
-        *(volatile s8 *)&frame->frameFlags = (s8)(((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 4) & 1);
+        *(volatile s8 *)&frame->frameFlags = ((u32)(*(volatile u8 *)&frame->pickUpFlags & 0xFF) >> 4) & 1;
         break;
     }
     SF.Free(pFrame->m_pNextVariables);
@@ -19626,7 +19626,7 @@ lookAround:
     case 6:
 checkDistance:
         if (!saved->owner && !(saved->distance <= 110.0f)) {
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
         case 7: {
@@ -19975,7 +19975,7 @@ f32 Alllevels_Human_PlayDialogueLine2D(ScriptState *pSS) {
                 }
             }
         }
-        frame->speechId = (s32)pScriptVariables->activeSpeechId;
+        frame->speechId = pScriptVariables->activeSpeechId;
     }
     return __ob_rt_return(pSS);
 }
@@ -20073,7 +20073,7 @@ f32 Alllevels_Human_PushButtonWithLeftHand(ScriptState *pSS) {
             *(volatile s32 *)&next->from = 0;
             {
                 volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next;
-                vargs->to = (f32)vframe->metakeyframenr;
+                vargs->to = vframe->metakeyframenr;
                 vargs->speed = 1.0f;
             }
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -20111,7 +20111,7 @@ f32 Alllevels_Human_PressButton(ScriptState *pSS) {
         next = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables;
         next->clip = (u16)Alllevels_Human_savedAnim_Hero_Generic_PushButtonLeft;
         next->playbackMode = ANIMCON_StopMatching;
-        next->from = (f32)vframe->metakeyframenr;
+        next->from = vframe->metakeyframenr;
         next->to = -1.0f;
         next->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -20330,7 +20330,7 @@ f32 Alllevels_Human_PutDownDrinkFromLeftHand(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     frame = (Alllevels_Human_PutDownDrinkFromLeftHand_Frame *)pFrame;
     vframe = (volatile Alllevels_Human_PutDownDrinkFromLeftHand_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -20363,7 +20363,7 @@ f32 Alllevels_Human_PutDownDrinkFromLeftHand(ScriptState *pSS) {
             playback->clip = (u16)vframe->clip;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -20387,14 +20387,14 @@ f32 Alllevels_Human_PutDownDrinkFromLeftHand(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             playback->clip = (u16)vframe->clip;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = -1.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -20446,7 +20446,7 @@ f32 Alllevels_Human_PlaceLeftHandItem100Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -20458,14 +20458,14 @@ f32 Alllevels_Human_PlaceLeftHandItem100Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 33.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 3:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -20496,7 +20496,7 @@ f32 Alllevels_Human_PlaceLeftHandItemAtObject100Animation(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     frame = (Alllevels_Human_PlaceLeftHandItemAtObject100Animation_Frame *)pFrame;
     vframe = (volatile Alllevels_Human_PlaceLeftHandItemAtObject100Animation_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -20523,7 +20523,7 @@ f32 Alllevels_Human_PlaceLeftHandItemAtObject100Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -20547,14 +20547,14 @@ f32 Alllevels_Human_PlaceLeftHandItemAtObject100Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 33.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -20607,7 +20607,7 @@ f32 Alllevels_Human_PlaceRightHandItem100Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -20619,14 +20619,14 @@ f32 Alllevels_Human_PlaceRightHandItem100Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 33.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 3:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -20658,7 +20658,7 @@ f32 Alllevels_Human_PlaceRightHandItemAtObject100Animation(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     frame = (Alllevels_Human_PlaceRightHandItemAtObject100Animation_Frame *)pFrame;
     vframe = (volatile Alllevels_Human_PlaceRightHandItemAtObject100Animation_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -20685,7 +20685,7 @@ f32 Alllevels_Human_PlaceRightHandItemAtObject100Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -20709,14 +20709,14 @@ f32 Alllevels_Human_PlaceRightHandItemAtObject100Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 33.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -20768,7 +20768,7 @@ f32 Alllevels_Human_PlaceLeftHandItem120Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -20780,14 +20780,14 @@ f32 Alllevels_Human_PlaceLeftHandItem120Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 39.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 3:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -20844,7 +20844,7 @@ f32 Alllevels_Human_PlaceLeftHandItemAtPose(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -20868,14 +20868,14 @@ f32 Alllevels_Human_PlaceLeftHandItemAtPose(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 39.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -20906,7 +20906,7 @@ f32 Alllevels_Human_PlaceLeftHandItemAtObject120Animation(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     frame = (Alllevels_Human_PlaceLeftHandItemAtObject120Animation_Frame *)pFrame;
     vframe = (volatile Alllevels_Human_PlaceLeftHandItemAtObject120Animation_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -20933,7 +20933,7 @@ f32 Alllevels_Human_PlaceLeftHandItemAtObject120Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -20957,14 +20957,14 @@ f32 Alllevels_Human_PlaceLeftHandItemAtObject120Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 39.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -21017,7 +21017,7 @@ f32 Alllevels_Human_PlaceRightHandItem120Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -21029,14 +21029,14 @@ f32 Alllevels_Human_PlaceRightHandItem120Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 39.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 3:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -21068,7 +21068,7 @@ f32 Alllevels_Human_PlaceRightHandItemAtObject120Animation(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     frame = (Alllevels_Human_PlaceRightHandItemAtObject120Animation_Frame *)pFrame;
     vframe = (volatile Alllevels_Human_PlaceRightHandItemAtObject120Animation_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -21095,7 +21095,7 @@ f32 Alllevels_Human_PlaceRightHandItemAtObject120Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -21119,14 +21119,14 @@ f32 Alllevels_Human_PlaceRightHandItemAtObject120Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 39.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -21178,7 +21178,7 @@ f32 Alllevels_Human_PlaceLeftHandItem75Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -21190,14 +21190,14 @@ f32 Alllevels_Human_PlaceLeftHandItem75Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 38.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 3:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -21228,7 +21228,7 @@ f32 Alllevels_Human_PlaceLeftHandItemAtObject75Animation(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     frame = (Alllevels_Human_PlaceLeftHandItemAtObject75Animation_Frame *)pFrame;
     vframe = (volatile Alllevels_Human_PlaceLeftHandItemAtObject75Animation_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -21255,7 +21255,7 @@ f32 Alllevels_Human_PlaceLeftHandItemAtObject75Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -21279,14 +21279,14 @@ f32 Alllevels_Human_PlaceLeftHandItemAtObject75Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 38.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -21339,7 +21339,7 @@ f32 Alllevels_Human_PlaceRightHandItem75Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -21351,14 +21351,14 @@ f32 Alllevels_Human_PlaceRightHandItem75Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 38.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 3:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -21390,7 +21390,7 @@ f32 Alllevels_Human_PlaceRightHandItemAtObject75Animation(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     frame = (Alllevels_Human_PlaceRightHandItemAtObject75Animation_Frame *)pFrame;
     vframe = (volatile Alllevels_Human_PlaceRightHandItemAtObject75Animation_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -21417,7 +21417,7 @@ f32 Alllevels_Human_PlaceRightHandItemAtObject75Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -21441,14 +21441,14 @@ f32 Alllevels_Human_PlaceRightHandItemAtObject75Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 38.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -21500,7 +21500,7 @@ f32 Alllevels_Human_PlaceLeftHandItemDefaultAnimation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -21512,14 +21512,14 @@ f32 Alllevels_Human_PlaceLeftHandItemDefaultAnimation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 45.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 3:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -21550,7 +21550,7 @@ f32 Alllevels_Human_PlaceLeftHandItemAtObjectDefaultAnimation(ScriptState *pSS) 
     pFrame = __ob_rt_frame(pSS);
     frame = (Alllevels_Human_PlaceLeftHandItemAtObjectDefaultAnimation_Frame *)pFrame;
     vframe = (volatile Alllevels_Human_PlaceLeftHandItemAtObjectDefaultAnimation_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -21577,7 +21577,7 @@ f32 Alllevels_Human_PlaceLeftHandItemAtObjectDefaultAnimation(ScriptState *pSS) 
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -21601,14 +21601,14 @@ f32 Alllevels_Human_PlaceLeftHandItemAtObjectDefaultAnimation(ScriptState *pSS) 
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 45.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -21660,7 +21660,7 @@ f32 Alllevels_Human_PlaceRightHandItemDefaultAnimation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -21672,14 +21672,14 @@ f32 Alllevels_Human_PlaceRightHandItemDefaultAnimation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 45.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 3:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -21710,7 +21710,7 @@ f32 Alllevels_Human_PlaceRightHandItemAtObjectDefaultAnimation(ScriptState *pSS)
     pFrame = __ob_rt_frame(pSS);
     frame = (Alllevels_Human_PlaceRightHandItemAtObjectDefaultAnimation_Frame *)pFrame;
     vframe = (volatile Alllevels_Human_PlaceRightHandItemAtObjectDefaultAnimation_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -21737,7 +21737,7 @@ f32 Alllevels_Human_PlaceRightHandItemAtObjectDefaultAnimation(ScriptState *pSS)
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -21761,14 +21761,14 @@ f32 Alllevels_Human_PlaceRightHandItemAtObjectDefaultAnimation(ScriptState *pSS)
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = 45.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -22300,7 +22300,7 @@ f32 Alllevels_Human_ReportDeadBody(ScriptState *pSS) {
         packet = report;
         SF.SendScriptCommand(actor, MSG_perception, &packet, actor);
     }
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
         break;
@@ -22356,7 +22356,7 @@ f32 Alllevels_Human_ReportCorpseVisible(ScriptState *pSS) {
             packet = report;
             SF.SendScriptCommand(actor, MSG_perception, &packet, actor);
         }
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
         break;
@@ -22541,13 +22541,13 @@ try_next_cover_position:
             *(volatile s32 *)&next2->center.y = *(volatile s32 *)&frame->pos.y;
             *(volatile s32 *)&next2->center.z = *(volatile s32 *)&frame->pos.z;
             *(volatile s32 *)&next2->points = 5;
-            *(volatile u8 *)&next2->movementOptions = (u8)(*(volatile u8 *)&next2->movementOptions | 1);
+            *(volatile u8 *)&next2->movementOptions = *(volatile u8 *)&next2->movementOptions | 1;
             *(volatile f32 *)&((Alllevels_Human_FindSearchPosition_Frame *)pFrame->m_pNextVariables)->radius = 500.0f;
             __ob_rt_call(pSS, pFrame, 7, &Alllevels_Human_FindSearchPosition_fc);
             return SC_CONTINUE;
         }
     case 7:
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     case 8:
@@ -22562,8 +22562,8 @@ try_next_cover_position:
     case 3:
         frame->runResult = *(volatile s32 *)&((Alllevels_Basefunc_RunToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
     case 4:
-        frame->coverIndex = (s32)(vframe->coverIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 5) == 0) {
+        frame->coverIndex = vframe->coverIndex + 1;
+        if (!__ob_rt_check_timeout(pSS, 5)) {
             goto try_next_cover_position;
         }
         return 0.0f;
@@ -22590,11 +22590,11 @@ f32 Alllevels_Human_ChoosePickUpAnimationByDistance(ScriptState *pSS) {
     case 1:
         ScriptImports.Scene__Getobjectposition(&frame->actorPosition, pSS->m_rThis);
         ScriptImports.Scene__Getobjectposition(&frame->objectPosition, vframe->obj);
-        frame->heightDifference = (f32)(vframe->objectPosition.y - vframe->actorPosition.y);
+        frame->heightDifference = vframe->objectPosition.y - vframe->actorPosition.y;
         if (150.0f < vframe->heightDifference) {
             frame->heightDifference = 150.0f;
         }
-        frame->clampedHeight = (f32)vframe->heightDifference;
+        frame->clampedHeight = vframe->heightDifference;
         if (vframe->clampedHeight < 88.0f) {
             if (vframe->clampedHeight < 40.0f) {
                 animationClip = pScriptVariables->pickUpLeft;
@@ -23321,7 +23321,7 @@ f32 Alllevels_Human_SitDown(ScriptState *pSS) {
     case 5: {
         REF self = pSS->m_rThis;
         SF.SendCommand(self, MSG_sitdown, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     }
@@ -23459,7 +23459,7 @@ f32 Alllevels_Human_SitDownWithAnimations(ScriptState *pSS) {
     case 5:
         self = pSS->m_rThis;
         SF.SendCommand(self, MSG_sitdown, NULL, self);
-        if (__ob_rt_check_timeout(pSS, SitDownExitCheck) == 0) {
+        if (!__ob_rt_check_timeout(pSS, SitDownExitCheck)) {
             break;
         }
         return 0.0f;
@@ -23663,7 +23663,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -23728,7 +23728,7 @@ void Alllevels_Human_SitState_on_message_921(ScriptState *pSS, ZMSG msg, void *p
         ((ScriptStateChangeArguments *)stateFrame)->target = SC_VIRTUAL_STATE(pSS, VState_DeadState);
         __ob_rt_call_state(pSS, &stateFrame->header, 3, &__ob_rt_change_state);
     } else {
-        stateFrame->damageSource = (s32)payload->damageSource;
+        stateFrame->damageSource = payload->damageSource;
         __ob_rt_call(pSS, &stateFrame->header, 4, &SendDamagePerception_fc);
     }
     SF.Free(stateFrame);
@@ -23997,7 +23997,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -24389,7 +24389,7 @@ resumed9:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -24499,7 +24499,7 @@ f32 Alllevels_Human_PlayStandAnimationByTension(ScriptState *pSS) {
             if (vframe->endTime <= ScriptImports.Engine__Gettime()) {
                 break;
             }
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -24707,7 +24707,7 @@ f32 Alllevels_Human_RunIdleBehaviour(ScriptState *pSS) {
         }
     case 3:
     case 7:
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     case 8:
@@ -24759,7 +24759,7 @@ f32 Alllevels_Human_PlayScaredStandAnimation(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Human_PlayScaredStandAnimation_Children);
         pFrame->m_lExitFunctionIndex = 4;
     case 1:
-        frame->savedActorFlag = (u8)((vframe->savedActorFlag & 0xFE) | (((u32)(*(ScriptFlagWord *)&pScriptVariables->flags).word >> 0xC) & 1));
+        frame->savedActorFlag = (vframe->savedActorFlag & 0xFE) | (((u32)(*(ScriptFlagWord *)&pScriptVariables->flags).word >> 0xC) & 1);
         pScriptVariables->lookAtEnabled = 0;
         ((Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)pFrame->m_pNextVariables)->target = 0;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
@@ -24773,12 +24773,12 @@ f32 Alllevels_Human_PlayScaredStandAnimation(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 3, calleeController);
         return SC_CONTINUE;
     case 3:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
         pSS->m_Flags |= SC_DEFER_ASYNC_CALLS;
-        (*(ScriptFlagWord *)&pScriptVariables->flags).word = (u32)(((*(ScriptFlagWord *)&pScriptVariables->flags).word & ~0x1000) | ((vframe->savedActorFlag & 1) << 0xC));
+        (*(ScriptFlagWord *)&pScriptVariables->flags).word = ((*(ScriptFlagWord *)&pScriptVariables->flags).word & ~0x1000) | ((vframe->savedActorFlag & 1) << 0xC);
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -24911,7 +24911,7 @@ face_destination:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -24972,7 +24972,7 @@ f32 Alllevels_Human_MoveToSitPositionAndSit(ScriptState *pSS) {
         TurnOkBit = 1
     };
     LocalVarEntry *pFrame = __ob_rt_frame(pSS);
-    u16 resumeIndex = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    u16 resumeIndex = pFrame->m_lFunctionIndex & SC_EXIT;
     SitVariables *variables = pSS->m_pScriptVariables;
     Alllevels_Human_MoveToSitPositionAndSit_Frame *frame = (Alllevels_Human_MoveToSitPositionAndSit_Frame *)pFrame;
 
@@ -25237,13 +25237,13 @@ f32 Alllevels_Human_ReserveCarSeatAndEnter(ScriptState *pSS) {
         return __ob_rt_alien_call(pSS, vframe->carScript, pFrame, 2U, &Alllevels_Human_ReserveCarSeat_fc);
     case 2:
         next = (Alllevels_Human_EnterCarSeat_Frame *)pFrame->m_pNextVariables;
-        frame->reservedSeat = (s32)next->seatIndex;
-        frame->seatIndex = (s32)vframe->reservedSeat;
+        frame->reservedSeat = next->seatIndex;
+        frame->seatIndex = vframe->reservedSeat;
         if (vframe->seatIndex != -1) {
             {
                 Alllevels_Human_EnterCarSeat_Frame *args = (Alllevels_Human_EnterCarSeat_Frame *)next;
                 args->vehicle = vframe->vehicle;
-                args->seatIndex = (s32)vframe->seatIndex;
+                args->seatIndex = vframe->seatIndex;
             }
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_EnterCarSeat_fc);
             return SC_CONTINUE;
@@ -25430,7 +25430,7 @@ f32 Alllevels_Human_FaceTargetAndSpeak(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 14, SC_VIRTUAL_FUNCTION(pSS, VirtualAfterSpeechSlot));
         return SC_CONTINUE;
     case 14:
-        if (__ob_rt_check_timeout(pSS, 15) != 0) {
+        if (__ob_rt_check_timeout(pSS, 15)) {
             return 0.0f;
         }
     case 15:
@@ -25478,16 +25478,16 @@ f32 Alllevels_Human_WalkToAndToggleLightSwitch(ScriptState *pSS) {
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->target = (u32)vframe->lightSwitch;
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user & 0xFE);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         next2 = pFrame->m_pNextVariables;
-        vframe->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
+        vframe->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
         {
             volatile Alllevels_Human_TurnToFaceObject_Frame *vargs = (volatile Alllevels_Human_TurnToFaceObject_Frame *)next2;
             vargs->target = (u32)vframe->lightSwitch;
-            vargs->quickTurnByte = (u8)(vargs->quickTurnByte & 0xFE);
+            vargs->quickTurnByte = vargs->quickTurnByte & 0xFE;
         }
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);
@@ -25617,7 +25617,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -25745,7 +25745,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -26109,7 +26109,7 @@ f32 Alllevels_Human_TurnToFaceDirection(ScriptState *pSS) {
             if (vframe->angletodir < (360.0f - vframe->angleTolerance)) {
                 {
                     volatile Alllevels_Human_TurnByAngle_Frame *args = (volatile Alllevels_Human_TurnByAngle_Frame *)pFrame->m_pNextVariables;
-                    args->angleArg = (f32)vframe->angletodir;
+                    args->angleArg = vframe->angletodir;
                     args->quick = vframe->quickTurnByte;
                 }
                 __ob_rt_call(pSS, pFrame, 2, SC_VIRTUAL_FUNCTION(pSS, VSlot_TurnByAngle));
@@ -26236,7 +26236,7 @@ f32 Alllevels_Human_CopyActorToReference(ScriptState *pSS) {
                 if (vframe->angletogeomdir < (360.0f - vframe->duration)) {
                     {
                         volatile Alllevels_Human_TurnByAngle_Frame *args = (volatile Alllevels_Human_TurnByAngle_Frame *)pFrame->m_pNextVariables;
-                        args->angleArg = (f32)vframe->angletogeomdir;
+                        args->angleArg = vframe->angletogeomdir;
                         args->quick = vframe->quickTurnByte;
                     }
                     __ob_rt_call(pSS, pFrame, 2, SC_VIRTUAL_FUNCTION(pSS, VSlot_TurnByAngle));
@@ -26438,7 +26438,7 @@ void Alllevels_Human_UnconsciousState_on_revive(ScriptState *pSS, ZMSG msg, void
 
     pStateVariables = pSS->m_pStateVariables;
     pStateVariables->isRevived = 1;
-    pStateVariables->revivingActor = (s32)payload->revivingActor;
+    pStateVariables->revivingActor = payload->revivingActor;
 }
 
 void Alllevels_Human_UnconsciousState_on_scriptlnkubanimend(ScriptState *pSS, ZMSG msg, void *pData) {
@@ -26584,7 +26584,7 @@ resume:
     case 7:
 checkWakeup:
         if (!(state->flags & ReadyToWake)) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -26628,7 +26628,7 @@ checkWakeup:
                 ScriptImports.Zactor__Setshootintoground(pSS->m_rThis, 1);
             } else {
                 ScriptImports.Zactor__Setshootintoground(pSS->m_rThis, 1);
-                if (ScriptImports.Zhm3Actor__Isonback(pSS->m_rThis) != 0) {
+                if (ScriptImports.Zhm3Actor__Isonback(pSS->m_rThis)) {
                     {
                         volatile PlaybackArguments *args = (volatile PlaybackArguments *)pFrame->m_pNextVariables;
                         args->clip = Alllevels_Human_savedAnim_Crouch_Rise_From_Back;
@@ -26658,7 +26658,7 @@ checkWakeup:
             stunned->moanDelay = 0.0f;
             ScriptImports.Zhm3Actor__Playactorspeech(pSS->m_rThis, eAudioType_MOANING, eAudioEvent_MOANING);
         }
-        if (ScriptImports.Silevelcontrol__Isactorinwaterbox(pSS->m_rThis) != 0) {
+        if (ScriptImports.Silevelcontrol__Isactorinwaterbox(pSS->m_rThis)) {
             const STATECONTROLLER *const *states;
             ScriptImports.Silevelcontrol__Incaccidentkill(pSS->m_rThis);
             states = pSS->m_pCreator->m_pStatesVirtualTable;
@@ -26679,7 +26679,7 @@ checkWakeup:
     case 16:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -26703,7 +26703,7 @@ f32 Alllevels_Human_ReactToLightSwitchChangedState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->secondsSinceLastLightPlay = (f32)(ScriptImports.Engine__Gettime() - pScriptVariables->time);
+        pStateVariables->secondsSinceLastLightPlay = ScriptImports.Engine__Gettime() - pScriptVariables->time;
         pScriptVariables->time = ScriptImports.Engine__Gettime();
         if (30.0f < pStateVariables->secondsSinceLastLightPlay) {
             if (pScriptVariables->lightWarnings > 0) {
@@ -26854,7 +26854,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -26989,7 +26989,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -27028,12 +27028,12 @@ resume:
     case 1:
         next = (volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
         next->target = Alllevels_Perceptionconverter_savedHitman;
-        next->quickTurnByte = (u8)(next->quickTurnByte & 0xFE);
+        next->quickTurnByte = next->quickTurnByte & 0xFE;
         ((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->turnResult = (u8)((frame->turnResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->turnResult = (frame->turnResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ScriptImports.Zhm3Actor__Punch(pSS->m_rThis);
         pFrame->m_lFunctionIndex = 3;
         return 1.0f;
@@ -27044,7 +27044,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -27079,7 +27079,7 @@ void Alllevels_Human_ZombieRiseState_on_actordamage(ScriptState *pSS, ZMSG msg, 
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pStateVariables->wakeTicks = (s32)(pStateVariables->wakeTicks - payload->idamage);
+    pStateVariables->wakeTicks = pStateVariables->wakeTicks - payload->idamage;
     if (payload->ihitlink == 1) {
         ((ScriptStateChangeArguments *)stateFrame)->target = SC_VIRTUAL_STATE(pSS, VState_DeadState);
         __ob_rt_call_state(pSS, stateFrame, 0xA, &__ob_rt_change_state);
@@ -27126,7 +27126,7 @@ resume:
     case 3:
 checkWakeup:
         if (state->wakeTicks < WakeAfterTicks) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -27136,7 +27136,7 @@ checkWakeup:
         case 6:
             ScriptImports.Zactor__Setawake(pSS->m_rThis);
             ScriptImports.Zactor__Setshootintoground(pSS->m_rThis, 1);
-            if (ScriptImports.Zhm3Actor__Isonback(pSS->m_rThis) != 0) {
+            if (ScriptImports.Zhm3Actor__Isonback(pSS->m_rThis)) {
                 volatile RiseArguments *rise = (volatile RiseArguments *)pFrame->m_pNextVariables;
                 rise->clip = Alllevels_Human_savedAnim_Crouch_Rise_From_Back;
                 rise->mode = PlayOnce;
@@ -27162,7 +27162,7 @@ finishRising:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -27198,7 +27198,7 @@ f32 Alllevels_Human_FollowHitmanCarryingBoxState_enter(ScriptState *pSS) {
         pStateVariables->animation = anim;
         next = (Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)pFrame->m_pNextVariables;
         *(volatile s16 *)&next->clip = anim;
-        *(volatile u8 *)&next->frameFlags = (u8)(*(volatile u8 *)&next->frameFlags & 0xFE);
+        *(volatile u8 *)&next->frameFlags = *(volatile u8 *)&next->frameFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
         return SC_CONTINUE;
     case 2:
@@ -27244,13 +27244,13 @@ resume:
     case 2:
         next2 = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next2)->target = &Alllevels_Human_PunchTargetState;
-        frame->followResult = (s32)((Alllevels_Basefunc_FollowObjectWalking_Frame *)next2)->result;
+        frame->followResult = ((Alllevels_Basefunc_FollowObjectWalking_Frame *)next2)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -27354,7 +27354,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -27387,7 +27387,7 @@ f32 Alllevels_Human_RagdollWaitState_enter(ScriptState *pSS) {
         if (ScriptImports.Zhm3Actor__Enableubholdanim(pSS->m_rThis) != 0) {
             ScriptImports.Zhm3Actor__Disableubholdanims(pSS->m_rThis);
         } else {
-            pStateVariables->stateFlags = (u8)(pStateVariables->stateFlags & 0xFE);
+            pStateVariables->stateFlags = pStateVariables->stateFlags & 0xFE;
         }
     }
     return __ob_rt_return(pSS);
@@ -27473,7 +27473,7 @@ void Alllevels_Human_RagdollWaitState_on_actorpushed(ScriptState *pSS, ZMSG msg,
     if ((u32)pScriptVariables->perception.level < eInterestlevel_Threatening) {
         *(s32 *)&stateFrame->type = ePerceptionType_HitmanVisible;
         *(s32 *)&stateFrame->level = eInterestlevel_Threatening;
-        *(volatile s32 *)&stateFrame->target = (s32)Alllevels_Perceptionconverter_savedHitman;
+        *(volatile s32 *)&stateFrame->target = Alllevels_Perceptionconverter_savedHitman;
         *(volatile s32 *)&stateFrame->info = ePerceptionInfo_NONE;
         __ob_rt_call(pSS, &stateFrame->header, 6, &Alllevels_Perceptionconverter_StorePerception_fc);
     }
@@ -27499,7 +27499,7 @@ void Alllevels_Human_RagdollWaitState_on_actorpushedfalling(ScriptState *pSS, ZM
     if ((u32)pScriptVariables->perception.level < eInterestlevel_Threatening) {
         *(s32 *)&stateFrame->type = ePerceptionType_HitmanVisible;
         ((Alllevels_Perceptionconverter_StorePerception_TargetWord *)stateFrame)->target = (SC_POINTER_TYPED_WORD(const STATECONTROLLER *))4;
-        *(volatile s32 *)&stateFrame->target = (s32)Alllevels_Perceptionconverter_savedHitman;
+        *(volatile s32 *)&stateFrame->target = Alllevels_Perceptionconverter_savedHitman;
         *(volatile s32 *)&stateFrame->info = ePerceptionInfo_NONE;
         __ob_rt_call(pSS, &stateFrame->header, 8, &Alllevels_Perceptionconverter_StorePerception_fc);
     }
@@ -27744,7 +27744,7 @@ poll_ragdoll:
             ScriptImports.Zactor__Isragdollactive(pSS->m_rThis, pSS->m_rThis) == 0) {
             goto leave_ragdoll;
         }
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -27762,7 +27762,7 @@ leave_ragdoll:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -27794,7 +27794,7 @@ f32 Alllevels_Human_HeldAsHumanShieldState_enter(ScriptState *pSS) {
         next = (Alllevels_Perceptionconverter_StorePerception_Frame *)pFrame->m_pNextVariables;
         *(s32 *)&next->type = ePerceptionType_HitmanVisible;
         *(s32 *)&next->level = eInterestlevel_Threatening;
-        *(volatile s32 *)&next->target = (s32)Alllevels_Perceptionconverter_savedHitman;
+        *(volatile s32 *)&next->target = Alllevels_Perceptionconverter_savedHitman;
         *(volatile s32 *)&next->info = ePerceptionInfo_NONE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Perceptionconverter_StorePerception_fc);
         return SC_CONTINUE;
@@ -27881,7 +27881,7 @@ resume:
         pSS->m_Flags &= ~RelaxedPlaybackActive;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -27904,8 +27904,8 @@ f32 Alllevels_Human_HideVisibleTypes(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         vframe->visibletypes = ScriptImports.Zhm3Actor__Getvisibletypes(pSS->m_rThis);
-        vframe->visibleMask = (s32)(SEEABLE_All - vframe->hiddenTypes);
-        vframe->visibletypes = (s32)(vframe->visibletypes & vframe->visibleMask);
+        vframe->visibleMask = SEEABLE_All - vframe->hiddenTypes;
+        vframe->visibletypes = vframe->visibletypes & vframe->visibleMask;
         ScriptImports.Zhm3Actor__Setvisibletypes(pSS->m_rThis, vframe->visibletypes);
     }
     return __ob_rt_return(pSS);
@@ -27956,7 +27956,7 @@ f32 Alllevels_Human_GetCarSeatPose(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->seatPose = (s32)((s32 *)&pScriptVariables->poseInFrontLeft)[vframe->seat];
+        frame->seatPose = ((s32 *)&pScriptVariables->poseInFrontLeft)[vframe->seat];
     }
     return __ob_rt_return(pSS);
 }
@@ -27975,7 +27975,7 @@ f32 Alllevels_Human_GetCarSeatExit(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->seatExit = (s32)((s32 *)&pScriptVariables->poseOutFrontLeft)[vframe->seat];
+        frame->seatExit = ((s32 *)&pScriptVariables->poseOutFrontLeft)[vframe->seat];
     }
     return __ob_rt_return(pSS);
 }

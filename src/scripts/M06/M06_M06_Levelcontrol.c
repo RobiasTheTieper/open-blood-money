@@ -101,7 +101,7 @@ f32 M06_M06_Levelcontrol_root_enter(ScriptState *pSS) {
         pScriptVariables->moneyDelivered = 0;
         pScriptVariables->flag4_4 = 0;
         SF.SendCommand(pScriptVariables->exitAction, MSG_actionhide, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 3)) {
         case 3:
             ScriptImports.Silevelcontrol__Settargetnum(pScriptVariables->objective1Target, 1);
             ScriptImports.Silevelcontrol__Settargetnum(pScriptVariables->objective2Target, 2);
@@ -127,7 +127,7 @@ f32 M06_M06_Levelcontrol_IsObjectiveTargetKilled(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->result = (s8)(((u32)pScriptVariables->flags >> 1) & 1);
+        frame->result = ((u32)pScriptVariables->flags >> 1) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -144,7 +144,7 @@ f32 M06_M06_Levelcontrol_IsMoneyDelivered(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->result = (s8)(((u32)pScriptVariables->flags >> 3) & 1);
+        frame->result = ((u32)pScriptVariables->flags >> 3) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -161,7 +161,7 @@ f32 M06_M06_Levelcontrol_GetGuardSuit(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->result = (s32)pScriptVariables->guardSuit;
+        frame->result = pScriptVariables->guardSuit;
     }
     return __ob_rt_return(pSS);
 }
@@ -178,7 +178,7 @@ f32 M06_M06_Levelcontrol_F1(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->result = (s32)pScriptVariables->result;
+        frame->result = pScriptVariables->result;
     }
     return __ob_rt_return(pSS);
 }
@@ -218,7 +218,7 @@ resume:
         case 2:
             if (!(variables->flags & Objective2TargetKilled)) {
                 SF.SendScriptCommand(variables->objective2Target, MSG_m06_tease, NULL, pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 3) != 0) {
+                if (__ob_rt_check_timeout(pSS, 3)) {
                     return 0.0f;
                 }
             case 3:;
@@ -228,7 +228,7 @@ resume:
         case 4:
             if (!(variables->flags & Objective3TargetKilled)) {
                 SF.SendScriptCommand(variables->objective3Target, MSG_m06_tease, NULL, pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 5) != 0) {
+                if (__ob_rt_check_timeout(pSS, 5)) {
                     return 0.0f;
                 }
             case 5:;
@@ -240,7 +240,7 @@ resume:
         }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -353,7 +353,7 @@ resume:
         ScriptImports.Silevelcontrol__Missionfailed("AllLevels/Interface/MissionFailed/m06_politiciandied");
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

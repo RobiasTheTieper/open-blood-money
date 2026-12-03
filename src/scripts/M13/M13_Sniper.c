@@ -745,7 +745,7 @@ f32 M13_Sniper_AimAtTargetWithoutSoundEvents(ScriptState *pSS) {
         pSS->m_Flags &= ~SC_DEFER_ASYNC_CALLS;
         next = (Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables;
         *(volatile sptr *)&next->target = (sptr)vframe->target;
-        next->aimTolerance = (f32)vframe->duration;
+        next->aimTolerance = vframe->duration;
         ((volatile Alllevels_Human_AimAtTargetOrPosition_Frame *)next)->skipAimCheck = vframe->skipAimCheckByte;
         next2 = (volatile Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables;
         next2->turnToTarget = 1;
@@ -753,7 +753,7 @@ f32 M13_Sniper_AimAtTargetWithoutSoundEvents(ScriptState *pSS) {
         return SC_CONTINUE;
     case 2:
         frame->checkFlags = (frame->checkFlags & ~1) | (*(volatile u8 *)&((Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        *(s8 *)&frame->frameFlags = (s8)(*(volatile u8 *)&frame->checkFlags & 1);
+        *(s8 *)&frame->frameFlags = *(volatile u8 *)&frame->checkFlags & 1;
         break;
     case 3:
         pSS->m_Flags |= SC_DEFER_ASYNC_CALLS;
@@ -846,7 +846,7 @@ f32 M13_Sniper_AimAndShootListedTarget(ScriptState *pSS) {
             return SC_CONTINUE;
         }
 finish_check:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6: {
@@ -855,7 +855,7 @@ finish_check:
         pSS->m_Flags |= SC_DEFER_ASYNC_CALLS;
         nextCheck = ScriptImports.Engine__Gettime() + 180.0f;
         lookArgs = (volatile LookAtArguments *)pFrame->m_pNextVariables;
-        lookArgs->target = 0U;
+        lookArgs->target = 0;
         *(volatile f32 *)&variables->nextCheckTime = nextCheck;
         lookArgs->mode = 0;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Human_AimWeaponAtObject_fc);
@@ -864,7 +864,7 @@ finish_check:
     case 4:
         vframe->shootResult.b0 = ((const ShootTargetArguments *)pFrame->m_pNextVariables)->result.b0;
         SF.SendScriptCommand(vframe->currentTarget, MSG_actordead, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -1019,7 +1019,7 @@ forward_step:
             ScriptImports.Math__Vcpy(&path->from, &path->to);
         case 9:
             path->node = current->count + 1;
-            if (__ob_rt_check_timeout(pSS, 0xA) != 0) {
+            if (__ob_rt_check_timeout(pSS, 0xA)) {
                 return 0.0f;
             }
             goto forward;
@@ -1047,13 +1047,13 @@ backward_step:
                 ScriptImports.Math__Vcpy(&path->from, &path->to);
             case 18:
                 path->node = current->count - 1;
-                if (__ob_rt_check_timeout(pSS, 0x13) != 0) {
+                if (__ob_rt_check_timeout(pSS, 0x13)) {
                     return 0.0f;
                 }
                 goto backward;
             } else {
             case 20:
-                if (__ob_rt_check_timeout(pSS, 0x15) != 0) {
+                if (__ob_rt_check_timeout(pSS, 0x15)) {
                     return 0.0f;
                 }
             case 21:
@@ -1068,14 +1068,14 @@ backward_step:
     case 5:
     case 6:
         path->blend = current->blend + 0.03f;
-        if (__ob_rt_check_timeout(pSS, 7) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 7)) {
             goto forward_step;
         }
         return 0.0f;
     case 14:
     case 15:
         path->blend = current->blend + 0.03f;
-        if (__ob_rt_check_timeout(pSS, 0x10) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 0x10)) {
             goto backward_step;
         }
         return 0.0f;
@@ -1128,7 +1128,7 @@ found_match:
             }
         case 3:
             frame->index = vframe->index + 1;
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -1176,13 +1176,13 @@ resume:
     case 1:
         next = (Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
         next->target = ScriptImports.Zlist__Getref(((u32)pScriptVariables->pathNodes), 0);
-        *(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte = (u8)(*(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte & 0xFE);
+        *(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte = *(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte & 0xFE;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
         next2 = (Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
-        vframe->turnResult = (u8)((vframe->turnResult & 0xFE) | (*(u8 *)&next2->frameFlags & 1));
+        vframe->turnResult = (vframe->turnResult & 0xFE) | (*(u8 *)&next2->frameFlags & 1);
         {
             volatile Alllevels_Basefunc_StartAnimationSegment_Frame *vargs = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next2;
             vargs->clip = (u16)Alllevels_Human_savedAnim_Weapon_ShootPoseRifle_Kneel;
@@ -1202,13 +1202,13 @@ resume:
         count = (f32)ScriptImports.Zlist__Getcount(((u32)pScriptVariables->pathNodes));
         vframe->ref = ScriptImports.Zlist__Getref(((u32)pScriptVariables->pathNodes), (s32)(count * ScriptImports.Engine__Random()));
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (u32)vframe->ref;
-        *(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte = (u8)(*(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte & 0xFE);
+        *(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte = *(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte & 0xFE;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 6:
         next3 = (Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
-        vframe->turnResult = (u8)((vframe->turnResult & 0xFD) | ((*(u8 *)&next3->frameFlags & 1) * 2));
+        vframe->turnResult = (vframe->turnResult & 0xFD) | ((*(u8 *)&next3->frameFlags & 1) * 2);
         ((Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)next3)->target = (u32)vframe->ref;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
@@ -1223,7 +1223,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1354,7 +1354,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1575,7 +1575,7 @@ done_4:
 done_5:
 done_6:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1713,7 +1713,7 @@ resume:
         args->cameraType = eEventCameraType_Sniper;
         args->priority = 10;
         args->duration = 4.0f;
-        args->lookAt = 0U;
+        args->lookAt = 0;
         __ob_rt_call_any(pSS, pFrame, 2, &Alllevels_Basefunc_StartEventCamera_fc);
         return SC_CONTINUE;
     }
@@ -1739,10 +1739,10 @@ resume:
     case 7:
     case 8:
     case 11:
-        if (ScriptImports.Zactor__Isdead((uptr)variables->target) != 0) {
+        if (ScriptImports.Zactor__Isdead((uptr)variables->target)) {
             goto loop_done;
         }
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
     case 9: {
@@ -1762,7 +1762,7 @@ resume:
     default:
 loop_done:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1871,7 +1871,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1998,7 +1998,7 @@ f32 M13_Sniper_InvestigatePerceptionEvent(ScriptState *pSS) {
                 vframe->startleDuration = (ScriptImports.Engine__Random() * 10.0f) + 2.0f;
                 animArgs = (volatile PlayStartleArguments *)pFrame->m_pNextVariables;
                 animArgs->clip = (u16)Alllevels_Human_savedAnim_Ambient_02_Startle;
-                animArgs->mode = 1U;
+                animArgs->mode = 1;
                 animArgs->fadeIn = 0.0f;
                 animArgs->duration = vframe->startleDuration;
                 animArgs->speed = 1.0f;
@@ -2024,7 +2024,7 @@ f32 M13_Sniper_InvestigatePerceptionEvent(ScriptState *pSS) {
     }
     case 5:
         vframe->flags.b1 = ((const FaceTargetArguments *)pFrame->m_pNextVariables)->result.b0;
-        ((IdleArguments *)pFrame->m_pNextVariables)->idleMode = 0U;
+        ((IdleArguments *)pFrame->m_pNextVariables)->idleMode = 0;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
     case 6:

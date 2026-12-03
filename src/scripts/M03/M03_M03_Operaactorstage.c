@@ -749,7 +749,7 @@ f32 M03_M03_Operaactorstage_root_enter(ScriptState *pSS) {
         if (pScriptVariables->heldItem != 0) {
             next = (Alllevels_Human_AttachItemToRightHand_Frame *)pFrame->m_pNextVariables;
             next->actor = (u32)pSS->m_rThis;
-            next->item = (s32)pScriptVariables->heldItem;
+            next->item = pScriptVariables->heldItem;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToRightHand_fc);
             return SC_CONTINUE;
         }
@@ -819,7 +819,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->walkResult = (s32)((u32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result);
+        frame->walkResult = (u32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             {
                 volatile Alllevels_Human_SitDown_Frame *args = (volatile Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables;
@@ -834,7 +834,7 @@ resume:
         vframe->sitResult = (frame->sitResult & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -897,7 +897,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1228,7 +1228,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1250,7 +1250,7 @@ f32 M03_M03_Operaactorstage_AimRifleState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->aimsLeft = (u8)(pStateVariables->aimsLeft - 1);
+        pStateVariables->aimsLeft = pStateVariables->aimsLeft - 1;
         pStateVariables->flag0_0 = 1;
     }
     return __ob_rt_return(pSS);
@@ -1410,7 +1410,7 @@ resume:
     case 13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1526,7 +1526,7 @@ resume:
 arrived:
         arrivedActor = pSS->m_rThis;
         SF.SendScriptCommand(variables->stageController, MSG_evm03_actorarrived, &arrivedActor, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -1542,7 +1542,7 @@ arrived:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1564,7 +1564,7 @@ f32 M03_M03_Operaactorstage_LeaveStageState_run(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(ScriptStateTransitionFrame));
@@ -1579,7 +1579,7 @@ resume:
         self = pSS->m_rThis;
         messageData = self;
         SF.SendScriptCommand(pScriptVariables->stageController, MSG_evm03_tellalltoleavestage, &messageData, self);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1589,7 +1589,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1720,7 +1720,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         vframe->walkResult = (const STATECONTROLLER *)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
-        vframe->counter = 0U;
+        vframe->counter = 0;
     case 4:
     case 7:
 loop_check:
@@ -1738,22 +1738,22 @@ loop_check:
         {
             volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
             args->target = (uptr)(const STATECONTROLLER *)vframe->targetObject;
-            args->followUp = (const FUNCTIONCONTROLLER *)0;
+            args->followUp = NULL;
             args->runFollowUp = 1;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 5:
     case 6:
-        vframe->counter = (u8)(vframe->counter + 1);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        vframe->counter = vframe->counter + 1;
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
         goto loop_check;
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1791,7 +1791,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M03_M03_Operaactorstage_WaitOnStageState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->counter = 0U;
+        frame->counter = 0;
     case 2:
     case 5:
 loop_check:
@@ -1806,15 +1806,15 @@ loop_check:
         return SC_CONTINUE;
     case 3:
     case 4:
-        frame->counter = (u8)(vframe->counter + 1);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        frame->counter = vframe->counter + 1;
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
         goto loop_check;
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1894,7 +1894,7 @@ f32 M03_M03_Operaactorstage_GetObject(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->object = (s32)pScriptVariables->object;
+        frame->object = pScriptVariables->object;
     }
     return __ob_rt_return(pSS);
 }

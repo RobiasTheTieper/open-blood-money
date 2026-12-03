@@ -161,7 +161,7 @@ f32 Alllevels_Human_SitDownWithAnimations(ScriptState *pSS) {
     case 5:
         self = pSS->m_rThis;
         SF.SendCommand(self, MSG_sitdown, NULL, self);
-        if (__ob_rt_check_timeout(pSS, SitDownExitCheck) == 0) {
+        if (!__ob_rt_check_timeout(pSS, SitDownExitCheck)) {
             break;
         }
         return 0.0f;
@@ -228,7 +228,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -251,7 +251,7 @@ f32 Alllevels_Useable_Useable_Sitdown_IsReserved(ScriptState *pSS) {
         pSS->m_Flags |= SC_DEFER_ASYNC_CALLS;
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->result = (s8)(((u32)pScriptVariables->sitdownFlags >> 5) & 1);
+        frame->result = ((u32)pScriptVariables->sitdownFlags >> 5) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -423,7 +423,7 @@ f32 Alllevels_Useable_Useable_Sitdown_UseObject(ScriptState *pSS) {
             pScriptVariables->anim = ScriptImports.Zlink__Getanim(alien->m_rThis, pScriptVariables->animName);
         }
         pSS->m_Flags &= ~SC_DEFER_ASYNC_CALLS;
-        if (ScriptImports.Istring__Isempty(pScriptVariables->animName) == 0) {
+        if (!ScriptImports.Istring__Isempty(pScriptVariables->animName)) {
             alien = SF.GetAlienScriptState(((u32)vframe->actor));
             result = SC_TERMINATE;
             if (alien == NULL) {
@@ -455,7 +455,7 @@ f32 Alllevels_Useable_Useable_Sitdown_UseObject(ScriptState *pSS) {
             next2 = (Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables;
             *(volatile ScriptArgumentWord *)&next2->duration = *(const ScriptArgumentWord *)&firstArgument;
             *(volatile s32 *)&next2->postureArg = secondArgument;
-            ((volatile Alllevels_Human_SitDown_Frame *)next2)->staySeatedByte = (u8)((((volatile Alllevels_Human_SitDown_Frame *)next2)->staySeatedByte & 0xFE) | ((pScriptVariables->sitdownFlags & (SITDOWN_FLAG_STAY_SEATED | SITDOWN_FLAG_IS_AVAILABLE)) == (SITDOWN_FLAG_STAY_SEATED | SITDOWN_FLAG_IS_AVAILABLE)));
+            ((volatile Alllevels_Human_SitDown_Frame *)next2)->staySeatedByte = (((volatile Alllevels_Human_SitDown_Frame *)next2)->staySeatedByte & 0xFE) | ((pScriptVariables->sitdownFlags & (SITDOWN_FLAG_STAY_SEATED | SITDOWN_FLAG_IS_AVAILABLE)) == (SITDOWN_FLAG_STAY_SEATED | SITDOWN_FLAG_IS_AVAILABLE));
             return __ob_rt_alien_call(pSS, ((u32)vframe->actor), pFrame, 2, &Alllevels_Human_SitDown_fc);
         }
         firstArgument = pScriptVariables->sitDuration;
@@ -464,13 +464,13 @@ f32 Alllevels_Useable_Useable_Sitdown_UseObject(ScriptState *pSS) {
         *(volatile ScriptArgumentWord *)&next->duration = *(const ScriptArgumentWord *)&firstArgument;
         *(volatile u32 *)&next->usePoint = (u32)pSS->m_rThis;
         *(volatile s32 *)&next->bodyPosition = secondArgument;
-        *(volatile u8 *)&next->frameFlags = (u8)((*(volatile u8 *)&next->frameFlags & 0xFE) | ((pScriptVariables->sitdownFlags & (SITDOWN_FLAG_STAY_SEATED | SITDOWN_FLAG_IS_AVAILABLE)) == (SITDOWN_FLAG_STAY_SEATED | SITDOWN_FLAG_IS_AVAILABLE)));
+        *(volatile u8 *)&next->frameFlags = (*(volatile u8 *)&next->frameFlags & 0xFE) | ((pScriptVariables->sitdownFlags & (SITDOWN_FLAG_STAY_SEATED | SITDOWN_FLAG_IS_AVAILABLE)) == (SITDOWN_FLAG_STAY_SEATED | SITDOWN_FLAG_IS_AVAILABLE));
         return __ob_rt_alien_call(pSS, ((u32)vframe->actor), pFrame, 3, &Alllevels_Human_SitDownWithAnimations_fc);
     case 2:
-        vframe->sitResult = (u8)((frame->sitResult & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        vframe->sitResult = (frame->sitResult & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
     case 3:
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return result;
         }
     case 4:

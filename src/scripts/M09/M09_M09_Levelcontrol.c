@@ -191,14 +191,14 @@ f32 M09_M09_Levelcontrol_ShowCeremonyActionWhenReady(ScriptState *pSS) {
     case 1:
         if ((vars->listeners & CeremonyReadyMask) == CeremonyReadyValue) {
             SF.SendCommand(vars->ceremonyAction, MSG_actionshow, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         case 2:
             break;
         } else {
             SF.SendCommand(vars->ceremonyAction, MSG_actionhide, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         case 3:
@@ -253,10 +253,10 @@ f32 M09_M09_Levelcontrol_ShowBothActionsWhenReady(ScriptState *pSS) {
     case 1:
         if ((pScriptVariables->listeners & 0x8004) == 0x8004) {
             SF.SendCommand(pScriptVariables->firstActionTarget, MSG_actionshow, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) == 0) {
+            if (!__ob_rt_check_timeout(pSS, 2)) {
             case 2:
                 SF.SendCommand(pScriptVariables->secondActionTarget, MSG_actionshow, NULL, pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 3) != 0) {
+                if (__ob_rt_check_timeout(pSS, 3)) {
                     return 0.0f;
                 }
                 return __ob_rt_return(pSS);
@@ -291,8 +291,8 @@ f32 M09_M09_Levelcontrol_root_enter(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Levelcontrol_root_enter_fc);
         return SC_CONTINUE;
     case 2:
-        pScriptVariables->weddingBellScript = 0U;
-        pScriptVariables->hitman = 0U;
+        pScriptVariables->weddingBellScript = 0;
+        pScriptVariables->hitman = 0;
         pScriptVariables->unknown54 = 0;
         pScriptVariables->weddingStarted = 0;
         pScriptVariables->flag4_5 = 0;
@@ -312,10 +312,10 @@ f32 M09_M09_Levelcontrol_root_enter(ScriptState *pSS) {
         pScriptVariables->priestArrived = 0;
         pScriptVariables->ceremonyStep = 0;
         SF.SendCommand(pScriptVariables->firstActionTarget, MSG_actionhide, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 3)) {
         case 3:
             SF.SendCommand(pScriptVariables->secondActionTarget, MSG_actionhide, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -323,7 +323,7 @@ f32 M09_M09_Levelcontrol_root_enter(ScriptState *pSS) {
             ScriptImports.Silevelcontrol__Settargetnum(pScriptVariables->secondTarget, 2);
             pScriptVariables->weddingBellScript = SF.FindScriptStateByRef(pScriptVariables->weddingBellScriptRef, "m09.m09_weddingbellscript");
             pScriptVariables->hitman = ScriptImports.Silevelcontrol__Gethitman();
-            pScriptVariables->time = (s32)ScriptImports.Engine__Gettime();
+            pScriptVariables->time = ScriptImports.Engine__Gettime();
             ScriptImports.Silevelcontrol__Completeobjectivenotickoffmark(3);
             break;
         }
@@ -382,7 +382,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -425,7 +425,7 @@ f32 M09_M09_Levelcontrol_IsSuitMatching(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->result = (s8)(vframe->suit == pScriptVariables->suitToMatch);
+        frame->result = vframe->suit == pScriptVariables->suitToMatch;
     }
     return __ob_rt_return(pSS);
 }
@@ -444,7 +444,7 @@ f32 M09_M09_Levelcontrol_IsSuitTheWatchedSuit(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->result = (s8)(vframe->suit == pScriptVariables->watchedSuit);
+        frame->result = vframe->suit == pScriptVariables->watchedSuit;
     }
     return __ob_rt_return(pSS);
 }
@@ -752,7 +752,7 @@ resume:
         ScriptImports.Silevelcontrol__Missionfailed("M09/MissionFailed/BlackWiddowDied");
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -943,7 +943,7 @@ f32 M09_M09_Levelcontrol_WeddingCeremonyState_enter(ScriptState *pSS) {
         }
     case 4:
         SF.SendCommand(pScriptVariables->weddingTarget, MSG_m09_weddingbegin, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 5)) {
             break;
         }
         return 0.0f;
@@ -964,7 +964,7 @@ void M09_M09_Levelcontrol_WeddingCeremonyState_on_m09_speechdone(ScriptState *pS
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->ceremonyStep = (u8)((u8)pScriptVariables->ceremonyStep + 1);
+    pScriptVariables->ceremonyStep = (u8)pScriptVariables->ceremonyStep + 1;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M09_M09_Levelcontrol_WeddingCeremonyState;
     __ob_rt_call_state(pSS, stateFrame, 8, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -1046,7 +1046,7 @@ resume:
     case 2:
         if (vars->ceremonyStep == 8) {
             SF.SendCommand(vars->kissTrigger, MSG_activate, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         case 3:
@@ -1078,7 +1078,7 @@ resume:
             frame->stepPayload = vars->ceremonyStep;
             frame->messageData = (void *)&frame->stepPayload;
             SF.SendCommand(frame->targetActor, (frame->message = MSG_m09_ceremonyspeech, frame->message), frame->messageData, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -1091,7 +1091,7 @@ wait_after_step:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1121,7 +1121,7 @@ f32 M09_M09_Levelcontrol_WeddingByHitmanState_run(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(M09_M09_Levelcontrol_WeddingByHitmanState_run_Children));
@@ -1150,7 +1150,7 @@ resume:
         self = pSS->m_rThis;
         messageData = self;
         SF.SendCommand(pScriptVariables->cutSequence, MSG_cutsequence_startscene, &messageData, self);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -1171,7 +1171,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

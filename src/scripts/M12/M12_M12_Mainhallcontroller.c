@@ -117,7 +117,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -157,7 +157,7 @@ void M12_M12_Mainhallcontroller_on_m12_mainhall(ScriptState *pSS, ZMSG msg, void
     M12_M12_Mainhallcontroller_Variables *pScriptVariables;
 
     pScriptVariables = pSS->m_pScriptVariables;
-    pScriptVariables->mainHallMessageCount = (s32)(pScriptVariables->mainHallMessageCount + 1);
+    pScriptVariables->mainHallMessageCount = pScriptVariables->mainHallMessageCount + 1;
 }
 
 void M12_M12_Mainhallcontroller_on_m12_mainhallactivate(ScriptState *pSS, ZMSG msg, void *pData) {
@@ -173,7 +173,7 @@ void M12_M12_Mainhallcontroller_on_m12_mainhallactivate(ScriptState *pSS, ZMSG m
     activateCount = pScriptVariables->activateCount + 1;
     pScriptVariables->activateCount = activateCount;
     if (activateCount == pScriptVariables->mainHallMessageCount) {
-        callFrame->frameFlags = (u8)(callFrame->frameFlags & 0xFE);
+        callFrame->frameFlags = callFrame->frameFlags & 0xFE;
         __ob_rt_call(pSS, &callFrame->header, 4, &M12_M12_Mainhallcontroller_SendMainHallCommandsToListedObjects_fc);
     }
     SF.Free(callFrame);
@@ -193,7 +193,7 @@ f32 M12_M12_Mainhallcontroller_SendMainHallCommandsToListedObjects(ScriptState *
     pFrame = __ob_rt_frame(pSS);
     frame = (M12_M12_Mainhallcontroller_SendMainHallCommandsToListedObjects_Frame *)pFrame;
     vframe = (volatile M12_M12_Mainhallcontroller_SendMainHallCommandsToListedObjects_Frame *)pFrame;
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -215,7 +215,7 @@ f32 M12_M12_Mainhallcontroller_SendMainHallCommandsToListedObjects(ScriptState *
             } else {
                 SF.SendScriptCommand(vframe->ref, MSG_m12_mainhallactivate, NULL, pSS->m_rThis);
             }
-            vframe->nr = (s32)(vframe->nr + 1);
+            vframe->nr = vframe->nr + 1;
         }
         pSS->m_Flags &= ~SC_KEEP_RUNNING;
     }
@@ -321,7 +321,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

@@ -215,7 +215,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -608,7 +608,7 @@ f32 M01_M01_Useable_Tastewine_UseObject(ScriptState *pSS) {
     case 22:
     case 23:
 finish_cleanup:
-        if (__ob_rt_check_timeout(pSS, ExitIndex) != 0) {
+        if (__ob_rt_check_timeout(pSS, ExitIndex)) {
             return 0.0f;
         }
     case ExitIndex: {
@@ -654,7 +654,7 @@ finish_cleanup:
         seg->clip = M01_M01_Useable_Tastewine_savedAnim_Special_TasteWine_PickUp;
         seg->mode = PlayOnce;
         seg->from = 0.0f;
-        seg->to = (f32)vframe->pickupFrame;
+        seg->to = vframe->pickupFrame;
         seg->speed = 1.0f;
         return __ob_rt_alien_call(pSS, frame->userScript, pFrame, 12, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
     }
@@ -674,7 +674,7 @@ finish_cleanup:
         vframe->actionFlags.b1 = ((const HandPropArguments *)seg)->result.b0;
         seg->clip = M01_M01_Useable_Tastewine_savedAnim_Special_TasteWine_PickUp;
         seg->mode = PlayOnce;
-        seg->from = (f32)vframe->pickupFrame;
+        seg->from = vframe->pickupFrame;
         seg->to = -1.0f;
         seg->speed = 1.0f;
         return __ob_rt_alien_call(pSS, frame->userScript, pFrame, 14, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -714,7 +714,7 @@ finish_cleanup:
         seg->clip = M01_M01_Useable_Tastewine_savedAnim_Special_TasteWine_PutDown;
         seg->mode = PlayOnce;
         seg->from = 0.0f;
-        seg->to = (f32)vframe->putDownFrame;
+        seg->to = vframe->putDownFrame;
         seg->speed = 1.0f;
         return __ob_rt_alien_call(pSS, frame->userScript, pFrame, 19, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
     }
@@ -736,7 +736,7 @@ finish_cleanup:
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = M01_M01_Useable_Tastewine_savedAnim_Special_TasteWine_PutDown;
         seg->mode = PlayOnce;
-        seg->from = (f32)vframe->putDownFrame;
+        seg->from = vframe->putDownFrame;
         seg->to = -1.0f;
         seg->speed = 1.0f;
         return __ob_rt_alien_call(pSS, frame->userScript, pFrame, 21, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);

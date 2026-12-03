@@ -790,7 +790,7 @@ f32 M09_M09_Squaredancer_DanceState_destroy(ScriptState *pSS) {
         ScriptImports.Zactor__Usereservations(pSS->m_rThis);
         ScriptImports.Zactor__Setmovepoolweight(pSS->m_rThis, 1.0f);
         SF.SendCommand(pScriptVariables->dancePartner, MSG_m09_stopdancing, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 3)) {
             break;
         }
         return 0.0f;
@@ -881,7 +881,7 @@ resume:
         {
             volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *vargs = (volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *)next;
             vargs->clip = (u16)pScriptVariables->squareDance01Anim;
-            vargs->spot = (s32)pScriptVariables->spot2;
+            vargs->spot = pScriptVariables->spot2;
         }
         *(volatile s32 *)&next->landing = 0;
         ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *)next)->playbackMode = ANIMCON_StopMatching;
@@ -895,7 +895,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -997,18 +997,18 @@ resume:
     case 1:
         frame->levelcontrol = ScriptImports.Silevelcontrol__Getlevelcontrol();
         SF.SendCommand(vframe->levelcontrol, MSG_m09_hitmandancenow, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
         next = (Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->clip = (u16)pScriptVariables->squareDance01Anim;
-        *(volatile s32 *)&next->pos.x = (s32)pStateVariables->positionX;
-        *(volatile s32 *)&next->pos.y = (s32)pStateVariables->positionY;
-        *(volatile s32 *)&next->pos.z = (s32)pStateVariables->positionZ;
-        *(volatile s32 *)&next->dir.x = (s32)pStateVariables->directionX;
-        *(volatile s32 *)&next->dir.y = (s32)pStateVariables->directionY;
-        *(volatile s32 *)&next->dir.z = (s32)pStateVariables->directionZ;
+        *(volatile s32 *)&next->pos.x = pStateVariables->positionX;
+        *(volatile s32 *)&next->pos.y = pStateVariables->positionY;
+        *(volatile s32 *)&next->pos.z = pStateVariables->positionZ;
+        *(volatile s32 *)&next->dir.x = pStateVariables->directionX;
+        *(volatile s32 *)&next->dir.y = pStateVariables->directionY;
+        *(volatile s32 *)&next->dir.z = pStateVariables->directionZ;
         {
             volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next;
             vargs->blendOut = 10.0f;
@@ -1023,7 +1023,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1081,7 +1081,7 @@ f32 M09_M09_Squaredancer_HitmanWantsToDanceState_destroy(ScriptState *pSS) {
         pScriptVariables->dancing = 0;
         frame->levelcontrol = ScriptImports.Silevelcontrol__Getlevelcontrol();
         SF.SendCommand(vframe->levelcontrol, MSG_m09_stopdancing, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -1240,7 +1240,7 @@ resume:
     }
     case 3:
         frame->flags.b0 = ((const struct FaceHitmanArgs *)pFrame->m_pNextVariables)->result.b0;
-        if (ScriptImports.Scene__Isposinsidebox(vars->danceFloorBox, &state->dancePos) != 0) {
+        if (ScriptImports.Scene__Isposinsidebox(vars->danceFloorBox, &state->dancePos)) {
             ((ScriptStateTransitionFrame *)pFrame->m_pNextVariables)->target = &M09_M09_Squaredancer_DanceWithHitmanState;
             __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
             return SC_CONTINUE;
@@ -1256,7 +1256,7 @@ resume:
 state_loop_4:
 state_loop_5:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1530,7 +1530,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1575,7 +1575,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->turnFlags = (u8)((vframe->turnFlags & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->turnFlags = (vframe->turnFlags & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
@@ -1588,7 +1588,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1912,7 +1912,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1954,7 +1954,7 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->spot2);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user | 1);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -1970,7 +1970,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2046,7 +2046,7 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->spot2);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user | 1);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -2062,7 +2062,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

@@ -606,7 +606,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -736,7 +736,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -831,7 +831,7 @@ resume:
     case 1: {
         volatile M02_MoveToTarget_Frame *args = (volatile M02_MoveToTarget_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->walkToSpotWaypoint;
-        args->followCallback = (const FUNCTIONCONTROLLER *)0;
+        args->followCallback = NULL;
         args->flag18_0 = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -852,15 +852,15 @@ loop_check:
         return SC_CONTINUE;
     case 4:
     case 5:
-        frame->counter = (s32)(vframe->counter + 1);
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        frame->counter = vframe->counter + 1;
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
         goto loop_check;
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -903,7 +903,7 @@ void M02_M02_Studiogirlpat_WaitToBePattedState_on_evm02_patbunny(ScriptState *pS
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->patTargetBunny = (s32)payload->patTargetBunny;
+    pScriptVariables->patTargetBunny = payload->patTargetBunny;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M02_M02_Studiogirlpat_GettingPattedState;
     __ob_rt_call_state(pSS, stateFrame, 5, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -1026,7 +1026,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;

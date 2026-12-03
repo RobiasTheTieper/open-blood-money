@@ -651,7 +651,7 @@ f32 M03_M03_Painter_root_enter(ScriptState *pSS) {
         subscribe->data = (void *)&subscribe->subscriber;
         subscribe->message = MSG_subscribelightswitch;
         SF.SendCommand(variables->lightSwitch2, subscribe->message, subscribe->data, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 3)) {
             break;
         }
         return 0.0f;
@@ -767,10 +767,10 @@ f32 M03_M03_Painter_PutDownPaintItem(ScriptState *pSS) {
             vframe->objectCopy = vframe->object;
             ScriptImports.Zgeom__Getposdir(vframe->objectCopy, &frame->objectPosition, (v3 *)&frame->directionX);
             next2 = (Alllevels_Human_TurnToFaceDirection_Frame *)pFrame->m_pNextVariables;
-            *(volatile s32 *)&next2->direction.x = (s32)vframe->directionX;
-            *(volatile s32 *)&next2->direction.y = (s32)vframe->directionY;
-            *(volatile s32 *)&next2->direction.z = (s32)vframe->directionZ;
-            ((volatile Alllevels_Human_TurnToFaceDirection_Frame *)next2)->quickTurnByte = (u8)(((volatile Alllevels_Human_TurnToFaceDirection_Frame *)next2)->quickTurnByte & 0xFE);
+            *(volatile s32 *)&next2->direction.x = vframe->directionX;
+            *(volatile s32 *)&next2->direction.y = vframe->directionY;
+            *(volatile s32 *)&next2->direction.z = vframe->directionZ;
+            ((volatile Alllevels_Human_TurnToFaceDirection_Frame *)next2)->quickTurnByte = ((volatile Alllevels_Human_TurnToFaceDirection_Frame *)next2)->quickTurnByte & 0xFE;
             ((volatile Alllevels_Human_TurnToFaceDirection_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceDirection_fc);
             return SC_CONTINUE;
@@ -778,7 +778,7 @@ f32 M03_M03_Painter_PutDownPaintItem(ScriptState *pSS) {
         break;
     case 2:
         next = (Alllevels_Human_TurnToFaceDirection_Frame *)pFrame->m_pNextVariables;
-        vframe->turnResult = (u8)((vframe->turnResult & 0xFE) | (next->frameFlags & 1));
+        vframe->turnResult = (vframe->turnResult & 0xFE) | (next->frameFlags & 1);
         ((Alllevels_Human_PlaceLeftHandItemDefaultAnimation_Frame *)next)->paintItem = pScriptVariables->paintItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlaceLeftHandItemDefaultAnimation_fc);
         return SC_CONTINUE;
@@ -1038,7 +1038,7 @@ chase_loop:
         if (ScriptImports.Item__Getowner(vars->paintItem) != Alllevels_Perceptionconverter_savedHitman) {
             goto retrieve_item;
         }
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -1094,7 +1094,7 @@ retrieve_item:
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 3:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(
                 pSS->m_rThis,
                 "/AllLevels/Oneliners/French/Civilians/Audios/Suspicious/All_F_C_A_Sus_01C");
@@ -1139,7 +1139,7 @@ retrieve_item:
     case 17:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1224,7 +1224,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1392,7 +1392,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M03_M03_Painter_WaitForHitmanVisibleState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) != 0) {
+        if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis)) {
             ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M03_M03_Painter_TurnToFaceHitmanState;
             __ob_rt_call_state(pSS, pFrame, 2, &__ob_rt_change_state);
             return SC_CONTINUE;
@@ -1400,20 +1400,20 @@ resume:
     case 2: {
         volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
         args->waypoint = (uptr)(const STATECONTROLLER *)pScriptVariables->state3NextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->faceWaypoint = 1;
     }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
         return SC_CONTINUE;
     case 3:
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
         ((volatile Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1487,7 +1487,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

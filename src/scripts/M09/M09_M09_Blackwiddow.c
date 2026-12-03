@@ -957,12 +957,12 @@ f32 M09_M09_Blackwiddow_AbortWedding(ScriptState *pSS) {
         }
         vframe->abortTarget = (u32)((M09_M09_Levelcontrol_Variables *)alien->m_pScriptVariables)->firstTarget;
         SF.SendCommand(vframe->abortTarget, MSG_m09_abortwedding, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
         SF.SendCommand(pScriptVariables->refObject, MSG_m09_abortwedding, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -1034,13 +1034,13 @@ f32 M09_M09_Blackwiddow_SyncCoupleChat(ScriptState *pSS) {
         frame->msgId = MSG_CoupleChatSync;
         if (vars->coupleChatIndex == 1) {
             SF.SendScriptCommand(vars->couplePartnerB, frame->msgId, frame->msgData, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         case 2:;
         } else {
             SF.SendScriptCommand(vars->couplePartnerA, frame->msgId, frame->msgData, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         case 3:;
@@ -1051,13 +1051,13 @@ f32 M09_M09_Blackwiddow_SyncCoupleChat(ScriptState *pSS) {
         frame->msgId = MSG_CoupleChatSync;
         if (vars->coupleChatIndex == 1) {
             SF.SendScriptCommand(vars->couplePartnerA, frame->msgId, frame->msgData, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:;
         } else {
             SF.SendScriptCommand(vars->couplePartnerB, frame->msgId, frame->msgData, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:;
@@ -1299,7 +1299,7 @@ f32 M09_M09_Blackwiddow_ChatWithCoupleState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        *(u8 *)&pStateVariables->stateFlags = (u8)(*(u8 *)&pStateVariables->stateFlags & 0xFE);
+        *(u8 *)&pStateVariables->stateFlags = *(u8 *)&pStateVariables->stateFlags & 0xFE;
     }
     return __ob_rt_return(pSS);
 }
@@ -1550,13 +1550,13 @@ send_reply:
             frame->msgId = MSG_CoupleChatSync;
             if (vars->coupleChatIndex == 2) {
                 SF.SendScriptCommand(vars->couplePartnerA, frame->msgId, frame->msgData, pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 8) != 0) {
+                if (__ob_rt_check_timeout(pSS, 8)) {
                     return 0.0f;
                 }
             case 8:;
             } else {
                 SF.SendScriptCommand(vars->couplePartnerB, frame->msgId, frame->msgData, pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 9) != 0) {
+                if (__ob_rt_check_timeout(pSS, 9)) {
                     return 0.0f;
                 }
             case 9:;
@@ -1564,7 +1564,7 @@ send_reply:
         }
     case 10:
         frame->tickCount++;
-        if (__ob_rt_check_timeout(pSS, 11) != 0) {
+        if (__ob_rt_check_timeout(pSS, 11)) {
             return 0.0f;
         }
         goto wait_loop;
@@ -1580,7 +1580,7 @@ send_reply:
     case 13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1600,7 +1600,7 @@ f32 M09_M09_Blackwiddow_GreetHitmanState_destroy(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Dialog__Isplaying() == 0) {
+        if (!ScriptImports.Dialog__Isplaying()) {
             break;
         }
         ScriptImports.Dialog__Stopdialog();
@@ -1653,8 +1653,8 @@ resume:
     case 3:
     case 4:
     case 6:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -1668,7 +1668,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1715,7 +1715,7 @@ f32 M09_M09_Blackwiddow_root_enter(ScriptState *pSS) {
         pScriptVariables->standRelaxedAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/Movement/Ambient/Stand_Relaxed");
         pScriptVariables->kissGroomAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Kiss_Groom");
         anim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/Movement/Ambient/Stand_Tense");
-        pScriptVariables->levelControl = 0U;
+        pScriptVariables->levelControl = 0;
         pScriptVariables->animation = anim;
         pScriptVariables->flag2CC_0 = 1;
         pScriptVariables->flag2CC_3 = 0;
@@ -1928,14 +1928,14 @@ watch_loop:
     case 9: {
         REF self = pSS->m_rThis;
         SF.SendCommand(self, MSG_m09_fireworksend, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 10) != 0) {
+        if (__ob_rt_check_timeout(pSS, 10)) {
             return 0.0f;
         }
     }
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1953,7 +1953,7 @@ watch_loop:
         }
         frame->groomRef = ((const struct LevelControlVars *)levelControl->m_pScriptVariables)->groomRef;
         frame->groomCheckRef = frame->groomRef;
-        if (ScriptImports.Zactor__Isdead(frame->groomCheckRef) == 0) {
+        if (!ScriptImports.Zactor__Isdead(frame->groomCheckRef)) {
             ScriptImports.Zactor__Lookat(pSS->m_rThis, frame->groomRef);
         } else {
             ScriptImports.Zactor__Lookat(pSS->m_rThis, vars->fireworkTarget);
@@ -1965,7 +1965,7 @@ watch_loop:
     case 6:
     case 7:
         frame->watchCount++;
-        if (__ob_rt_check_timeout(pSS, 8) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 8)) {
             goto watch_loop;
         }
         return 0.0f;
@@ -2076,7 +2076,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M09_M09_Blackwiddow_WaitForFireworksState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->loopIndex = 0U;
+        frame->loopIndex = 0;
     case 2:
     case 6:
 loop_check:
@@ -2096,19 +2096,19 @@ loop_check:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
     case 3:
-        frame->turnFlags = (u8)((vframe->turnFlags & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->turnFlags = (vframe->turnFlags & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
     case 4:
     case 5:
-        frame->loopIndex = (u8)(vframe->loopIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 6) == 0) {
+        frame->loopIndex = vframe->loopIndex + 1;
+        if (!__ob_rt_check_timeout(pSS, 6)) {
             goto loop_check;
         }
         return 0.0f;
@@ -2151,7 +2151,7 @@ void M09_M09_Blackwiddow_on_hitmanchangeclothes(ScriptState *pSS, ZMSG msg, void
     if (callFrame == NULL) {
         ZDebugBreak();
     }
-    callFrame->greetFlags = (u8)((callFrame->greetFlags & 0xFE) | (pScriptVariables->widowFlags & 1));
+    callFrame->greetFlags = (callFrame->greetFlags & 0xFE) | (pScriptVariables->widowFlags & 1);
     __ob_rt_call(pSS, &callFrame->header, 0xB, &M09_M09_Blackwiddow_ToggleGreetAction_fc);
     SF.Free(callFrame);
 }
@@ -2346,7 +2346,7 @@ f32 M09_M09_Blackwiddow_ReactToDangerousPerception(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (M09_M09_Blackwiddow_ToggleGreetAction_Frame *)pFrame->m_pNextVariables;
-        next->greetFlags = (u8)(next->greetFlags & 0xFE);
+        next->greetFlags = next->greetFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &M09_M09_Blackwiddow_ToggleGreetAction_fc);
         return SC_CONTINUE;
     case 2:
@@ -2457,7 +2457,7 @@ f32 M09_M09_Blackwiddow_ReactToStrangePerception(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (M09_M09_Blackwiddow_ToggleGreetAction_Frame *)pFrame->m_pNextVariables;
-        next->greetFlags = (u8)(next->greetFlags & 0xFE);
+        next->greetFlags = next->greetFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &M09_M09_Blackwiddow_ToggleGreetAction_fc);
         return SC_CONTINUE;
     case 2:
@@ -2494,7 +2494,7 @@ f32 M09_M09_Blackwiddow_ReactToSuspiciousPerception(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (M09_M09_Blackwiddow_ToggleGreetAction_Frame *)pFrame->m_pNextVariables;
-        next->greetFlags = (u8)(next->greetFlags & 0xFE);
+        next->greetFlags = next->greetFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &M09_M09_Blackwiddow_ToggleGreetAction_fc);
         return SC_CONTINUE;
     case 2:
@@ -2531,7 +2531,7 @@ f32 M09_M09_Blackwiddow_ReactToThreateningPerception(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (M09_M09_Blackwiddow_ToggleGreetAction_Frame *)pFrame->m_pNextVariables;
-        next->greetFlags = (u8)(next->greetFlags & 0xFE);
+        next->greetFlags = next->greetFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &M09_M09_Blackwiddow_ToggleGreetAction_fc);
         return SC_CONTINUE;
     case 2:
@@ -2789,7 +2789,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2909,7 +2909,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3038,7 +3038,7 @@ f32 M09_M09_Blackwiddow_ToggleGreetAction(ScriptState *pSS) {
                     if (frame->checkFlags.b0 || frame->checkFlags.b1) {
                         REF self = pSS->m_rThis;
                         SF.SendCommand(self, MSG_actionshow, NULL, self);
-                        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+                        if (__ob_rt_check_timeout(pSS, 2)) {
                             return 0.0f;
                         }
                     case 2:
@@ -3050,7 +3050,7 @@ f32 M09_M09_Blackwiddow_ToggleGreetAction(ScriptState *pSS) {
         {
             REF self = pSS->m_rThis;
             SF.SendCommand(self, MSG_actionhide, NULL, self);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         }
@@ -3089,7 +3089,7 @@ f32 M09_M09_Blackwiddow_ReactToBodyFound(ScriptState *pSS) {
         if (SF.GetAlienScriptState(vframe->finder) == NULL) {
             return SC_TERMINATE;
         }
-        if (ScriptImports.Zactor__Isdead(pSS->m_rThis) != 0) {
+        if (ScriptImports.Zactor__Isdead(pSS->m_rThis)) {
             pScriptVariables->bodyFound = 1;
         }
         ((Alllevels_Civilian_ReactToBodyFound_Frame *)pFrame->m_pNextVariables)->finder = vframe->finder;
@@ -3321,28 +3321,28 @@ wait_loop:
     case 4:
         frame->speech1Result = ((const struct PlaySpeechArgs *)pFrame->m_pNextVariables)->result;
         SF.SendCommand(vars->levelControl, MSG_m09_speechdone, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
         goto start_wait;
     case 6:
         frame->speech2Result = ((const struct PlaySpeechArgs *)pFrame->m_pNextVariables)->result;
         SF.SendCommand(vars->levelControl, MSG_m09_speechdone, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
         goto start_wait;
     case 9:
     case 10:
         frame->waitCount++;
-        if (__ob_rt_check_timeout(pSS, 11) != 0) {
+        if (__ob_rt_check_timeout(pSS, 11)) {
             return 0.0f;
         }
         goto wait_loop;
     case 13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3402,7 +3402,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3440,7 +3440,7 @@ f32 M09_M09_Blackwiddow_WeddingState_enter(ScriptState *pSS) {
     case 1:
         pStateVariables->speechPhase = 0;
         next = (M09_M09_Blackwiddow_ToggleGreetAction_Frame *)pFrame->m_pNextVariables;
-        next->greetFlags = (u8)(next->greetFlags & 0xFE);
+        next->greetFlags = next->greetFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &M09_M09_Blackwiddow_ToggleGreetAction_fc);
         return SC_CONTINUE;
     case 2:
@@ -3481,7 +3481,7 @@ f32 M09_M09_Blackwiddow_WeddingState_destroy(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (M09_M09_Blackwiddow_ToggleGreetAction_Frame *)pFrame->m_pNextVariables;
-        next->greetFlags = (s8)((u8)next->greetFlags | 1);
+        next->greetFlags = (u8)next->greetFlags | 1;
         __ob_rt_call(pSS, pFrame, 2, &M09_M09_Blackwiddow_ToggleGreetAction_fc);
         return SC_CONTINUE;
     case 2:
@@ -3556,7 +3556,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->spot;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -3564,13 +3564,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M09_M09_Blackwiddow_WaitAtWeddingSpotState;
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3637,7 +3637,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3661,7 +3661,7 @@ f32 M09_M09_Blackwiddow_WaitAtWeddingSpotState_enter(ScriptState *pSS) {
     case 1:
         pScriptVariables->idleState = &M09_M09_Blackwiddow_WaitAtWeddingSpotState;
         SF.SendCommand(pScriptVariables->levelControl, MSG_m09_blackwiddowarrived, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -3759,7 +3759,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M09_M09_Blackwiddow_WaitAtWeddingSpotState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->loopIndex = 0U;
+        frame->loopIndex = 0;
     case 2:
     case 5:
 loop_check:
@@ -3777,15 +3777,15 @@ loop_check:
         return SC_CONTINUE;
     case 3:
     case 4:
-        frame->loopIndex = (u8)(vframe->loopIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        frame->loopIndex = vframe->loopIndex + 1;
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
         goto loop_check;
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

@@ -383,13 +383,13 @@ resume:
         return SC_CONTINUE;
     case 2:
         flagsByte = ((Alllevels_Poodle_PlayBark_Frame *)pFrame->m_pNextVariables)->frameFlags;
-        *(volatile s8 *)&((Alllevels_Poodle_PlayBark_Frame *)pFrame->m_pNextVariables)->frameFlags = (s8)(flagsByte & 0xFE);
+        *(volatile s8 *)&((Alllevels_Poodle_PlayBark_Frame *)pFrame->m_pNextVariables)->frameFlags = flagsByte & 0xFE;
         ((volatile Alllevels_Poodle_PlayBark_Frame *)pFrame->m_pNextVariables)->sound = 0xF;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Poodle_PlayBark_fc);
         return SC_CONTINUE;
     case 3:
         flagsByte = ((Alllevels_Poodle_PlayBark_Frame *)pFrame->m_pNextVariables)->frameFlags;
-        *(volatile s8 *)&((Alllevels_Poodle_PlayBark_Frame *)pFrame->m_pNextVariables)->frameFlags = (s8)(flagsByte & 0xFE);
+        *(volatile s8 *)&((Alllevels_Poodle_PlayBark_Frame *)pFrame->m_pNextVariables)->frameFlags = flagsByte & 0xFE;
         ((volatile Alllevels_Poodle_PlayBark_Frame *)pFrame->m_pNextVariables)->sound = 0xF;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Poodle_PlayBark_fc);
         return SC_CONTINUE;
@@ -400,14 +400,14 @@ resume:
         }
     case 5:
         flagsByte = ((Alllevels_Poodle_PlayBark_Frame *)pFrame->m_pNextVariables)->frameFlags;
-        *(volatile s8 *)&((Alllevels_Poodle_PlayBark_Frame *)pFrame->m_pNextVariables)->frameFlags = (s8)(flagsByte & 0xFE);
+        *(volatile s8 *)&((Alllevels_Poodle_PlayBark_Frame *)pFrame->m_pNextVariables)->frameFlags = flagsByte & 0xFE;
         ((volatile Alllevels_Poodle_PlayBark_Frame *)pFrame->m_pNextVariables)->sound = 0xF;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Poodle_PlayBark_fc);
         return SC_CONTINUE;
     case 6: {
         volatile Alllevels_Basefunc_RunToWaypoint_Frame *args = (volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(SC_POINTER_TYPED_WORD(const STATECONTROLLER *))*(SC_POINTER_TYPED_WORD(const STATECONTROLLER *)*)&pScriptVariables->companion;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 0;
     }
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_RunToWaypoint_fc);
@@ -415,13 +415,13 @@ resume:
     case 7:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M02_M02_Casanova_SitState;
-        frame->runResult = (s32)((u32)((Alllevels_Basefunc_RunToWaypoint_Frame *)next)->result);
+        frame->runResult = (u32)((Alllevels_Basefunc_RunToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 8, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -568,7 +568,7 @@ resume:
             ((SearchFrame *)pFrame->header.m_pNextVariables)->found;
     default:
         pFrame->header.m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0)
+        if (!SF.CheckTimeout())
             goto resume;
         return 0.0f;
     case SC_EXIT:
@@ -647,7 +647,7 @@ f32 M02_M02_Casanova_HandleDeath(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->companion, MSG_m02casanovadead, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -861,7 +861,7 @@ resume:
     case 10:
     default:
         pFrame->header.m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0)
+        if (!SF.CheckTimeout())
             goto resume;
         return 0.0f;
     case SC_EXIT:
@@ -922,7 +922,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

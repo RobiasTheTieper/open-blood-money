@@ -401,10 +401,10 @@ f32 Alllevels_Human_PlayAnimationIfAllowed(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zhm3Actor__Canplayanimpf(pSS->m_rThis, (s16)vframe->clip, vframe->playbackMode) != 0) {
+        if (ScriptImports.Zhm3Actor__Canplayanimpf(pSS->m_rThis, (s16)vframe->clip, vframe->playbackMode)) {
             next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             *(volatile u16 *)&next->clip = (u16)vframe->clip;
-            *(volatile s32 *)&next->playbackMode = (s32)vframe->playbackMode;
+            *(volatile s32 *)&next->playbackMode = vframe->playbackMode;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
         } else {
@@ -471,7 +471,7 @@ f32 Alllevels_Basefunc_WaitForMovementToFinish(ScriptState *pSS) {
             case 4:
             case 6:
                 if (pScriptVariables->pathStatus == 0) {
-                    if (__ob_rt_check_timeout(pSS, 5) != 0) {
+                    if (__ob_rt_check_timeout(pSS, 5)) {
                         return 0.0f;
                     }
                 case 5:
@@ -570,7 +570,7 @@ f32 M13_ReserveCarSeatThenEnterCar(ScriptState *pSS) {
         return __ob_rt_alien_call(pSS, *(volatile u32 *)&frame->carScript, pFrame, 2U, &Alllevels_Human_ReserveCarSeat_fc);
     case 2:
         next = pFrame->m_pNextVariables;
-        frame->reserveResult = (s32)((Alllevels_Human_ReserveCarSeat_Frame *)next)->reservedSeat;
+        frame->reserveResult = ((Alllevels_Human_ReserveCarSeat_Frame *)next)->reservedSeat;
         frame->seat = *(volatile s32 *)&frame->reserveResult;
         if (*(volatile s32 *)&frame->seat != -1) {
             *(volatile sptr *)&((Alllevels_Human_StartWalkingToCar_Frame *)next)->stateBeforeCar = *(volatile sptr *)&frame->stateBeforeCar;
@@ -724,7 +724,7 @@ f32 SendDamagePerception(ScriptState *pSS) {
         }
         packet.snapshot = report;
         SF.SendScriptCommand(actor, MSG_perception, &packet.payload, actor);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     }
@@ -750,7 +750,7 @@ f32 Alllevels_Perceptionconverter_SetMinInterestLevel(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->speechContext = (s32)vframe->dialogueMode;
+        pScriptVariables->speechContext = vframe->dialogueMode;
     }
     return __ob_rt_return(pSS);
 }
@@ -813,7 +813,7 @@ f32 SendPerception(ScriptState *pSS) {
         }
         packet.snapshot = report;
         SF.SendScriptCommand(actor, MSG_perception, &packet.payload, actor);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     }
@@ -1298,7 +1298,7 @@ float __ob_rt_alien_call(ScriptState *pSS, REF rAlien, LocalVarEntry *pFrame, un
     alien->m_pFunctionsVirtualTable = target->m_pCreator->m_pStateController->m_pFunctionsVirtualTable;
     alien->m_Flags |= SC_WAITING_ON_ALIEN_CALL;
     pFrame->m_pNextVariables = NULL;
-    if (SF.CheckTimeout() != 0) {
+    if (SF.CheckTimeout()) {
         return 0.0f;
     }
     return SC_CONTINUE;

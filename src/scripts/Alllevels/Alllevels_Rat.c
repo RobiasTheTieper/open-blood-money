@@ -279,7 +279,7 @@ f32 Alllevels_Rat_DeathState_enter(ScriptState *pSS) {
     s32 resume;
     u32 self;
     pFrame = __ob_rt_frame(pSS);
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
@@ -288,7 +288,7 @@ f32 Alllevels_Rat_DeathState_enter(ScriptState *pSS) {
         messageData = 0;
         SF.SendCommand(self, MSG_killthread, &messageData, self);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -405,7 +405,7 @@ waitForDeath:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -536,7 +536,7 @@ f32 Alllevels_Rat_MoveToWaypointAwayFromPoint(ScriptState *pSS) {
             }
         case 4:
             scan->waypointIndex = saved->waypointIndex + 1;
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -572,9 +572,9 @@ f32 Alllevels_Rat_MoveAwayFromObject(ScriptState *pSS) {
     case 1:
         ScriptImports.Scene__Getobjectposition((v3 *)&frame->objectPositionX, vframe->obj);
         next = (Alllevels_Rat_MoveToWaypointAwayFromPoint_Frame *)pFrame->m_pNextVariables;
-        next->pointX = (s32)vframe->objectPositionX;
-        next->pointY = (s32)vframe->objectPositionY;
-        next->pointZ = (s32)vframe->objectPositionZ;
+        next->pointX = vframe->objectPositionX;
+        next->pointY = vframe->objectPositionY;
+        next->pointZ = vframe->objectPositionZ;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Rat_MoveToWaypointAwayFromPoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -690,7 +690,7 @@ resume:
     case 3:
     case 5:
 waitForPatrol:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -706,7 +706,7 @@ waitForPatrol:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1113,7 +1113,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1162,7 +1162,7 @@ resume:
         frame->distancetoobject = ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, pScriptVariables->perception.source);
         if (300.0f < vframe->distancetoobject) {
             next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-            next->playbackMode = 1U;
+            next->playbackMode = 1;
             next->clip = (u16)pScriptVariables->rareClip;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
@@ -1171,7 +1171,7 @@ resume:
     default:
 loop_continue:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1215,7 +1215,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

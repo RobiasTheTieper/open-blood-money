@@ -223,7 +223,7 @@ f32 M10_M10_Levelcontrol_root_enter(ScriptState *pSS) {
         ScriptImports.Silevelcontrol__Settargetnum(pScriptVariables->secondTarget, 2);
         ScriptImports.Silevelcontrol__Settargetnum(pScriptVariables->sheikArrivalTarget, 3);
         SF.SendCommand(pScriptVariables->levelcontrol, MSG_m10_start, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 4)) {
             break;
         }
         return 0.0f;
@@ -292,7 +292,7 @@ f32 M10_M10_Levelcontrol_SendCarsAlongPathsState_run(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
@@ -303,7 +303,7 @@ resume:
         followPath.speedMultiplier = 1.0f;
         followPath.initDirPos = 1;
         SF.SendCommand(pScriptVariables->firstCar, MSG_car_follow_path, &followPath, self5);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -322,7 +322,7 @@ resume:
         followPath.speedMultiplier = 1.0f;
         followPath.initDirPos = 0;
         SF.SendCommand(pScriptVariables->secondCar, MSG_car_follow_path, &followPath, self6);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -367,7 +367,7 @@ resume:
         followPath.speedMultiplier = 1.0f;
         followPath.initDirPos = 0;
         SF.SendCommand(pScriptVariables->secondCar, MSG_car_follow_path, &followPath, self7);
-        if (__ob_rt_check_timeout(pSS, 0x10) != 0) {
+        if (__ob_rt_check_timeout(pSS, 0x10)) {
             return 0.0f;
         }
     case 16:
@@ -429,7 +429,7 @@ resume:
         followPath.speedMultiplier = 1.0f;
         followPath.initDirPos = 0;
         SF.SendCommand(pScriptVariables->firstCar, MSG_car_follow_path, &followPath, self);
-        if (__ob_rt_check_timeout(pSS, 0x1D) != 0) {
+        if (__ob_rt_check_timeout(pSS, 0x1D)) {
             return 0.0f;
         }
     case 29:
@@ -491,7 +491,7 @@ resume:
         followPath.speedMultiplier = 1.0f;
         followPath.initDirPos = 0;
         SF.SendCommand(pScriptVariables->firstCar, MSG_car_follow_path, &followPath, self4);
-        if (__ob_rt_check_timeout(pSS, 0x2A) != 0) {
+        if (__ob_rt_check_timeout(pSS, 0x2A)) {
             return 0.0f;
         }
     case 42:
@@ -505,7 +505,7 @@ resume:
         return 10.0f;
     case 44:
         SF.SendCommand(pScriptVariables->sheikArrivalTarget, MSG_evm10_sheikarrivalimminent, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 0x2D) != 0) {
+        if (__ob_rt_check_timeout(pSS, 0x2D)) {
             return 0.0f;
         }
     case 45:
@@ -518,7 +518,7 @@ resume:
         followPath.speedMultiplier = 1.0f;
         followPath.initDirPos = 0;
         SF.SendCommand(pScriptVariables->thirdCar, MSG_car_follow_path, &followPath, self3);
-        if (__ob_rt_check_timeout(pSS, 0x2F) != 0) {
+        if (__ob_rt_check_timeout(pSS, 0x2F)) {
             return 0.0f;
         }
     case 47:
@@ -537,7 +537,7 @@ resume:
         }
         (*(ScriptFlagWord *)&pScriptVariables->levelFlags).word &= ~4;
         SF.SendCommand(pScriptVariables->firstTarget, MSG_m10_getoutofcar, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 0x33) != 0) {
+        if (__ob_rt_check_timeout(pSS, 0x33)) {
             return 0.0f;
         }
     case 51:
@@ -549,7 +549,7 @@ resume:
     case 52:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         } else {
             goto resume;
@@ -644,7 +644,7 @@ f32 M10_M10_Levelcontrol_IsSuitMatching(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->result = (s8)(vframe->suit == pScriptVariables->matchingSuit);
+        frame->result = vframe->suit == pScriptVariables->matchingSuit;
     }
     return __ob_rt_return(pSS);
 }
@@ -1060,7 +1060,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

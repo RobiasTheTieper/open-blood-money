@@ -991,7 +991,7 @@ resume:
     case 25:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1027,7 +1027,7 @@ f32 M11_M11_Receptionofficeguard_root_enter(ScriptState *pSS) {
         pScriptVariables->idleState = &M11_M11_Receptionofficeguard_ReturnToPostState;
         pScriptVariables->flag2E4_4 = 1;
         SF.SendCommand(pScriptVariables->actionMarker, MSG_actionhide, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 3)) {
         case 3:
             pScriptVariables->flag2E4_3 = 0;
             pScriptVariables->diversionDialogStarted = 0;
@@ -1161,7 +1161,7 @@ to_state5:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1207,7 +1207,7 @@ f32 M11_M11_Receptionofficeguard_DoNotEnterWarningState_run(ScriptState *pSS) {
     vframe = (volatile M11_M11_Receptionofficeguard_DoNotEnterWarningState_run_Frame *)pFrame;
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(M11_M11_Receptionofficeguard_DoNotEnterWarningState_run_Children));
@@ -1226,7 +1226,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->callResult = (u8)((vframe->callResult & 0xFE) | (*(u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->callResult = (vframe->callResult & 0xFE) | (*(u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_StartAnimationSegment_fc);
@@ -1241,7 +1241,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 5:
-        frame->callResult = (u8)((vframe->callResult & 0xFD) | ((*(u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1) * 2));
+        frame->callResult = (vframe->callResult & 0xFD) | ((*(u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1) * 2);
         ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->playbackMode = resume2;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_StartAnimationSegment_fc);
@@ -1251,7 +1251,7 @@ resume:
         return 2.0f;
     case 7:
         if (pScriptVariables->receptionFlags & 8) {
-            ((volatile Alllevels_Human_MakeActorVisible_Frame *)pFrame->m_pNextVariables)->actor = (s32)Alllevels_Perceptionconverter_savedHitman;
+            ((volatile Alllevels_Human_MakeActorVisible_Frame *)pFrame->m_pNextVariables)->actor = Alllevels_Perceptionconverter_savedHitman;
             __ob_rt_call(pSS, pFrame, 8, &Alllevels_Human_MakeActorVisible_fc);
             return SC_CONTINUE;
         }
@@ -1262,7 +1262,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1369,7 +1369,7 @@ f32 M11_M11_Receptionofficeguard_HandleDeath(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->actionMarker, MSG_actionhide, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1431,7 +1431,7 @@ f32 M11_M11_Receptionofficeguard_PlayBoredLobbyGuardLine(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             frame->randomRoll = ScriptImports.Engine__Random() * 3.0f;
             if (frame->randomRoll < 2.0f) {
                 if (frame->randomRoll < 1.0f) {
@@ -1488,7 +1488,7 @@ f32 M11_M11_Receptionofficeguard_PlayLobbyWarningLines(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(M11_M11_Receptionofficeguard_PlayLobbyWarningLines_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             volatile AmbientArguments *ambient = (volatile AmbientArguments *)pFrame->m_pNextVariables;
             ambient->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
             ambient->mode = AmbientPlaybackMode;
@@ -1574,7 +1574,7 @@ f32 M11_M11_Receptionofficeguard_DiversionDialogState_enter(ScriptState *pSS) {
     case 1:
         pScriptVariables->diversionDialogStarted = 1;
         SF.SendCommand(pScriptVariables->actionMarker, MSG_actionhide, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1593,7 +1593,7 @@ f32 M11_M11_Receptionofficeguard_DiversionDialogState_destroy(ScriptState *pSS) 
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->lobbyWarnings = (u8)(pScriptVariables->lobbyWarnings + 1);
+        pScriptVariables->lobbyWarnings = pScriptVariables->lobbyWarnings + 1;
         pScriptVariables->upperBodyLocked = 0;
         pScriptVariables->diversionDialogStarted = 0;
     }
@@ -1657,8 +1657,8 @@ resume:
         case 2:
         case 3:
         case 5:
-            if (ScriptImports.Dialog__Isplaying() != 0) {
-                if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (ScriptImports.Dialog__Isplaying()) {
+                if (__ob_rt_check_timeout(pSS, 4)) {
                     return 0.0f;
                 }
             case 4:
@@ -1719,7 +1719,7 @@ resume:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1788,7 +1788,7 @@ f32 M11_M11_Receptionofficeguard_IdleState_enter(ScriptState *pSS) {
             break;
         }
         SF.SendCommand(pScriptVariables->actionMarker, MSG_actionshow, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -1809,7 +1809,7 @@ f32 M11_M11_Receptionofficeguard_IdleState_destroy(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->actionMarker, MSG_actionhide, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -1902,7 +1902,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

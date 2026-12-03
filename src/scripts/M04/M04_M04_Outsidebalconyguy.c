@@ -896,7 +896,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 3, SC_VIRTUAL_FUNCTION(pSS, VSlot_CopyActorToReference));
         return SC_CONTINUE;
     case 3:
-        frame->flags = (u8)((frame->flags & 0xFEU) | (((volatile struct TurnArgs *)pFrame->m_pNextVariables)->result & 1U));
+        frame->flags = (frame->flags & 0xFEU) | (((volatile struct TurnArgs *)pFrame->m_pNextVariables)->result & 1U);
         if (vars->waitStartTime == 0.0f) {
             vars->waitStartTime = ScriptImports.Engine__Gettime();
         }
@@ -914,7 +914,7 @@ resume:
     case 7:
     case 9:
         if (!(ScriptImports.Engine__Gettime() >= vars->waitStartTime + 20.0f)) {
-            if (__ob_rt_check_timeout(pSS, 8) != 0) {
+            if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
         case 8:
@@ -930,7 +930,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1063,7 +1063,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1322,7 +1322,7 @@ resume:
         }
     case 3: {
         struct RunUseableArgs *runArgs;
-        frame->flags = (u8)((frame->flags & 0xFEU) | (((volatile struct LockUseableArgs *)pFrame->m_pNextVariables)->result & 1U));
+        frame->flags = (frame->flags & 0xFEU) | (((volatile struct LockUseableArgs *)pFrame->m_pNextVariables)->result & 1U);
         fc = SF.GetAlienVirtualTableEntry(stateVars->useableScriptRef, AlienUseableUseObjectOffset);
         if (stateVars->useableScriptRef != 0) {
             u16 req = fc->m_lInputSize;
@@ -1344,7 +1344,7 @@ next_state:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1479,7 +1479,7 @@ resume:
     case 3:
     case 8:
         if (!(ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman) >= 300.0f)) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -1503,7 +1503,7 @@ resume:
             __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_TurnToFaceObject_fc);
             return SC_CONTINUE;
         }
-        if (ScriptImports.Zlink__Checkanimrunning(pSS->m_rThis, vars->idleAnimation) == 0) {
+        if (!ScriptImports.Zlink__Checkanimrunning(pSS->m_rThis, vars->idleAnimation)) {
             volatile struct IdleAnimArgs *idle = (volatile struct IdleAnimArgs *)pFrame->m_pNextVariables;
             idle->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
             idle->mode = ANIMCON_StopMatching;
@@ -1515,12 +1515,12 @@ wait_tick:
         pFrame->m_lFunctionIndex = 8;
         return 0.01f;
     case 6:
-        vframe->flags = (u8)((vframe->flags & 0xFEU) | (((struct TurnArgs *)pFrame->m_pNextVariables)->result & 1U));
+        vframe->flags = (vframe->flags & 0xFEU) | (((struct TurnArgs *)pFrame->m_pNextVariables)->result & 1U);
         goto wait_tick;
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

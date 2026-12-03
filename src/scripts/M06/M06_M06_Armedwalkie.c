@@ -522,7 +522,7 @@ f32 M06_M06_Armedwalkie_ActivateObjectsAtPosition(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->nr = 0U;
+        frame->nr = 0;
         for (;;) {
         case 2:
         case 5:
@@ -533,13 +533,13 @@ f32 M06_M06_Armedwalkie_ActivateObjectsAtPosition(ScriptState *pSS) {
             frame->ref = ScriptImports.Zlist__Getref(pScriptVariables->activationList, (s32)(s16)vframe->nr);
             ScriptImports.Zgeom__Setposition(vframe->ref, vframe->x, vframe->y, vframe->z);
             SF.SendCommand(ScriptImports.Zlist__Getref(pScriptVariables->activationList, (s32)(s16)vframe->nr), MSG_activate, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         case 3:
         case 4:
-            frame->nr = (u16)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            frame->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -633,14 +633,14 @@ f32 M06_M06_Armedwalkie_IsPointInRoom(ScriptState *pSS) {
                 break;
             }
             frame->ref = ScriptImports.Zlist__Getref(variables->roomAreas, saved->index);
-            if (ScriptImports.Zgeom__Checkworldpointinside(saved->ref, &frame->point) != 0) {
+            if (ScriptImports.Zgeom__Checkworldpointinside(saved->ref, &frame->point)) {
                 frame->inRoomArea = 1;
 finish:
                 return __ob_rt_return(pSS);
             }
         case 3:
             frame->index = saved->index + 1;
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -666,9 +666,9 @@ void M06_M06_Armedwalkie_on_actordamage(ScriptState *pSS, ZMSG msg, void *pData)
     if ((payload->idamagetype == 1) && ((hitLink = payload->ihitlink, (((u32)(hitLink - 1) < 2U) != 0)) || (hitLink == 4) || (hitLink == 3))) {
         {
             M06_M06_Armedwalkie_ActivateObjectsAtPosition_Frame *args = (M06_M06_Armedwalkie_ActivateObjectsAtPosition_Frame *)callFrame;
-            args->x = (f32)payload->vhitlocationx;
-            args->y = (f32)payload->vhitlocationy;
-            args->z = (f32)payload->vhitlocationz;
+            args->x = payload->vhitlocationx;
+            args->y = payload->vhitlocationy;
+            args->z = payload->vhitlocationz;
         }
         __ob_rt_call(pSS, &callFrame->header, 8, &M06_M06_Armedwalkie_ActivateObjectsAtPosition_fc);
     }
@@ -705,7 +705,7 @@ void M06_M06_Armedwalkie_on_checkinsideroomleave(ScriptState *pSS, ZMSG msg, voi
 
 void M06_M06_Armedwalkie_on_m06_walkiespeechref(ScriptState *pSS, ZMSG msg, void *pData) {
     const MSG_m06_walkiespeechref_Payload *payload = pData;
-    ((M06_M06_Armedwalkie_Variables *)pSS->m_pScriptVariables)->activeSpeechId = (s32)payload->activeSpeechId;
+    ((M06_M06_Armedwalkie_Variables *)pSS->m_pScriptVariables)->activeSpeechId = payload->activeSpeechId;
 }
 
 void M06_M06_Armedwalkie_on_msg_soundnotifystopped(ScriptState *pSS, ZMSG msg, void *pData) {
@@ -814,7 +814,7 @@ f32 M06_M06_Armedwalkie_AdjustSoundPerceptionLevel(ScriptState *pSS) {
             return SC_CONTINUE;
         }
 store_perception_level:
-        frame->result = (s32)vframe->level;
+        frame->result = vframe->level;
         break;
     case 2:
         frame->inRoomArea = (frame->inRoomArea & ~1) | (((u8)((volatile M06_M06_Armedwalkie_IsPointInRoom_Frame *)pFrame->m_pNextVariables)->inRoomArea) & 1);
@@ -1026,7 +1026,7 @@ f32 M06_M06_Armedwalkie_PlayWalkieSpeech(ScriptState *pSS) {
                 M06_M06_Armedwalkie_savedWalkieChannelBusy = 1;
                 ((volatile WalkieAnimArgs *)pFrame->m_pNextVariables)->clip = variables->walkieAnim;
                 M06_M06_Armedwalkie_savedWalkieSpeaker = pSS->m_rThis;
-                ((volatile Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)pFrame->m_pNextVariables)->mirror = (u8)((variables->walkieFlags.bits >> 2) & 1);
+                ((volatile Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)pFrame->m_pNextVariables)->mirror = (variables->walkieFlags.bits >> 2) & 1;
             }
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
             return SC_CONTINUE;
@@ -1039,7 +1039,7 @@ f32 M06_M06_Armedwalkie_PlayWalkieSpeech(ScriptState *pSS) {
         packet.walkieItem = variables->walkieItem;
         packet.channel = variables->channel;
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m06_playwalkiespeech, &packet, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -1056,7 +1056,7 @@ f32 M06_M06_Armedwalkie_PlayWalkieSpeech(ScriptState *pSS) {
         return SC_CONTINUE;
     case 6:
 cleanup_wait:
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -1154,7 +1154,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M06_M06_Armedwalkie_PickUpWalkieState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        ((Alllevels_Human_WalkToAndPickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->item = (s32)pScriptVariables->walkieItem;
+        ((Alllevels_Human_WalkToAndPickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->item = pScriptVariables->walkieItem;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_WalkToAndPickUpItemWithLeftHand_fc);
         return SC_CONTINUE;
     case 2:
@@ -1169,7 +1169,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

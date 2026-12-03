@@ -615,7 +615,7 @@ resume:
             if (vframe->doorstatus != 3 && vframe->doorstatus != 4) {
                 if (vframe->doorstatus == 5) {
 check_hitman_visibility:
-                    if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) != 0) {
+                    if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis)) {
                         frame->levelControlScript = SF.FindScriptStateByRef(ScriptImports.Silevelcontrol__Getlevelcontrol(), "m09.m09_levelcontrol");
                         alien = SF.GetAlienScriptState(vframe->levelControlScript);
                         result = SC_TERMINATE;
@@ -626,7 +626,7 @@ check_hitman_visibility:
                             next = (ScriptSendPerceptionFrame *)pFrame->m_pNextVariables;
                             *(s32 *)&next->type = ePerceptionType_HitmanVisible;
                             ((M09_SendPerception_TargetWord *)next)->target = (SC_POINTER_TYPED_WORD(const STATECONTROLLER *))4;
-                            *(volatile s32 *)&next->obj = (s32)(*(s32 *)&Alllevels_Perceptionconverter_savedHitman);
+                            *(volatile s32 *)&next->obj = *(s32 *)&Alllevels_Perceptionconverter_savedHitman;
                             *(volatile s32 *)&next->info = ePerceptionInfo_NONE;
                             __ob_rt_call(pSS, pFrame, 3, &SendPerception_fc);
                             return SC_CONTINUE;
@@ -643,7 +643,7 @@ check_hitman_visibility:
     default:
         pFrame->m_lFunctionIndex = 1;
         result = 0.0f;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return result;

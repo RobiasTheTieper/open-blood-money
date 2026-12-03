@@ -143,16 +143,16 @@ position_next_boid:
             vframe->ref = ScriptImports.Zlist__Getref(pScriptVariables->boidList, vframe->nr);
             vframe->boidScript = SF.FindScriptStateByRef(vframe->ref, "m00.entrancebird");
             next = (M00_Entrancebirdsgroundbox_SetBoidPosition_Frame *)pFrame->m_pNextVariables;
-            *(s32 *)&next->position.x = (s32)vframe->positionX;
-            *(s32 *)&next->position.y = (s32)vframe->positionY;
-            *(s32 *)&next->position.z = (s32)vframe->positionZ;
+            *(s32 *)&next->position.x = vframe->positionX;
+            *(s32 *)&next->position.y = vframe->positionY;
+            *(s32 *)&next->position.z = vframe->positionZ;
             return __ob_rt_alien_call(pSS, vframe->boidScript, pFrame, 3U, &M00_Entrancebirdsgroundbox_SetBoidPosition_fc);
         }
         break;
     case 3:
     case 4:
-        vframe->nr = (s32)(vframe->nr + 1);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        vframe->nr = vframe->nr + 1;
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         } else {
             goto position_next_boid;
@@ -179,7 +179,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

@@ -669,13 +669,13 @@ resume:
         }
     case 2:
         ScriptImports.Zgeom__Getposdir(pScriptVariables->stoveMarker, (v3 *)&frame->stovePositionX, &frame->vector);
-        vframe->vector.x = (f32)-vframe->vector.x;
-        vframe->vector.y = (f32)-vframe->vector.y;
-        vframe->vector.z = (f32)-vframe->vector.z;
+        vframe->vector.x = -vframe->vector.x;
+        vframe->vector.y = -vframe->vector.y;
+        vframe->vector.z = -vframe->vector.z;
         ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables)->clip = (u16)pScriptVariables->cookStartAnim;
-        *(volatile s32 *)&((Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables)->pos.x = (s32)vframe->stovePositionX;
-        *(volatile s32 *)&((Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables)->pos.y = (s32)vframe->stovePositionY;
-        *(volatile s32 *)&((Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables)->pos.z = (s32)vframe->stovePositionZ;
+        *(volatile s32 *)&((Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables)->pos.x = vframe->stovePositionX;
+        *(volatile s32 *)&((Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables)->pos.y = vframe->stovePositionY;
+        *(volatile s32 *)&((Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables)->pos.z = vframe->stovePositionZ;
         {
             volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables;
             args->dir = vframe->vector;
@@ -684,7 +684,7 @@ resume:
             args->blendIn = 30.0f;
             args->blendInFrames = 1.0f;
             args->flags = 1;
-            args->followUp = (const FUNCTIONCONTROLLER *)0;
+            args->followUp = NULL;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_fc);
         return SC_CONTINUE;
@@ -700,7 +700,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -768,7 +768,7 @@ f32 M04_M04_Rehabtarget_Tall_DrinkSecretFloorState_enter(ScriptState *pSS) {
     case 1:
         self = pSS->m_rThis;
         SF.SendCommand(self, MSG_deactivate, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -870,7 +870,7 @@ resume:
         vframe->returnApproachResult =
             ((const volatile InteractionResult *)pFrame->m_pNextVariables)->result;
         SF.SendCommand(pSS->m_rThis, MSG_activate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -884,7 +884,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         } else {
             goto resume;
@@ -906,7 +906,7 @@ f32 M04_M04_Rehabtarget_Tall_UsePanState_enter(ScriptState *pSS) {
     case 1:
         self = pSS->m_rThis;
         SF.SendCommand(self, MSG_deactivate, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -953,7 +953,7 @@ restore_pan_transform:
         pScriptVariables->upperBodyLocked = 0;
         break;
     case 2:
-        frame->detachResult = (u8)((frame->detachResult & 0xFE) | (((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->detachResult = (frame->detachResult & 0xFE) | (((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         goto restore_pan_transform;
     }
     SF.Free(pFrame->m_pNextVariables);
@@ -1151,7 +1151,7 @@ start_cook:
     case 9:
     case 11:
         if (!(ScriptImports.Engine__Gettime() >= vars->cookStartTime + 60.0f)) {
-            if (__ob_rt_check_timeout(pSS, 10) != 0) {
+            if (__ob_rt_check_timeout(pSS, 10)) {
                 return 0.0f;
             }
         case 10: {
@@ -1206,7 +1206,7 @@ start_cook:
     case 16:
         vframe->leaveMoveResult = ((struct MoveObjArgs *)pFrame->m_pNextVariables)->result;
         SF.SendCommand(pSS->m_rThis, MSG_activate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 17) != 0) {
+        if (__ob_rt_check_timeout(pSS, 17)) {
             return 0.0f;
         }
     case 17:
@@ -1215,7 +1215,7 @@ start_cook:
     case 18:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1269,7 +1269,7 @@ resume:
     case 3:
         ((volatile ApproachResultFrame *)pFrame)->approachResult = ((ApproachResult)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result);
         SF.SendCommand(pSS->m_rThis, MSG_activate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -1278,7 +1278,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

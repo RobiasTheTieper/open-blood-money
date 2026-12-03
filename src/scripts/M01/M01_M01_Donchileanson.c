@@ -814,7 +814,7 @@ f32 M01_M01_Donchileanson_WaitForAgentToCatchUp(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = CallFrameSize;
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zactor__Isdead(vars->agent) != 0) {
+        if (ScriptImports.Zactor__Isdead(vars->agent)) {
             vars->flag2A0_1 = 0;
             vars->idleState = &M01_M01_Donchileanson_WalkToAgentState;
             break;
@@ -963,7 +963,7 @@ void M01_M01_Donchileanson_on_perception(ScriptState *pSS, ZMSG msg, void *pData
         ZDebugBreak();
     }
     if ((payload->type == ePerceptionType_HitmanTrespasing) && (payload->level == eInterestlevel_Threatening)) {
-        callFrame->actor = (s32)Alllevels_Perceptionconverter_savedHitman;
+        callFrame->actor = Alllevels_Perceptionconverter_savedHitman;
         __ob_rt_call(pSS, &callFrame->header, 9, &Alllevels_Human_MakeActorVisible_fc);
     }
     if (pSS->m_pMessageHandler != NULL) {
@@ -1107,7 +1107,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
         args->waypoint = (uptr)(const STATECONTROLLER *)pScriptVariables->state2NextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->faceWaypoint = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
@@ -1115,13 +1115,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M01_M01_Donchileanson_SniffCokeState;
-        frame->walkToWaypointAndUseObjectResult = (s32)((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next)->result;
+        frame->walkToWaypointAndUseObjectResult = ((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1187,12 +1187,12 @@ resume:
         next2 = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next2->target = SC_ARGUMENT_WORD(pScriptVariables->cokeSpotWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next2->followUp = 0;
-        *(volatile u8 *)&next2->user = (u8)(*(volatile u8 *)&next2->user | 1);
+        *(volatile u8 *)&next2->user = *(volatile u8 *)&next2->user | 1;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 3:
         next = pFrame->m_pNextVariables;
-        frame->walkToWaypointResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->walkToWaypointResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         ((Alllevels_Perceptionconverter_SetMinInterestLevel_Frame *)next)->animArg = 0;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Perceptionconverter_SetMinInterestLevel_fc);
         return SC_CONTINUE;
@@ -1234,7 +1234,7 @@ resume:
         return SC_CONTINUE;
     case 9:
         SF.SendCommand(pScriptVariables->levelController, MSG_m01_donsonsniffscoke, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 0xA) != 0) {
+        if (__ob_rt_check_timeout(pSS, 0xA)) {
             return 0.0f;
         }
         ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M01_M01_Donchileanson_LookLeftRightState;
@@ -1247,7 +1247,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1325,7 +1325,7 @@ resume:
         }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1481,7 +1481,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1636,7 +1636,7 @@ resume:
     case 1:
         if (ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman) < 150.0f) {
             SF.SendScriptCommand(vars->agent, NotifyHitmanNearMsg, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         case 2:
@@ -1678,7 +1678,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1740,7 +1740,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1800,7 +1800,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->turnToFaceObjectResult = (u8)((vframe->turnToFaceObjectResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->turnToFaceObjectResult = (vframe->turnToFaceObjectResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_StartAnimationSegment_fc);
@@ -1821,7 +1821,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1954,7 +1954,7 @@ resume:
             return SC_CONTINUE;
         case 3:
             SF.SendScriptCommand(vars->agent, NotifyAgentWaitingMsg, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -1974,7 +1974,7 @@ check_timer:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2009,7 +2009,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2072,7 +2072,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(vars->agent, MSG_m01_arrivedatdruglab, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2: {
@@ -2095,7 +2095,7 @@ resume:
     case 4:
     case 5:
     case 7:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -2104,7 +2104,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2165,13 +2165,13 @@ resume:
         {
             volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
             args->target = waypointTarget;
-            args->followUp = (const FUNCTIONCONTROLLER *)0;
+            args->followUp = NULL;
             args->runFollowUp = 1;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->firstWalkToWaypointResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->firstWalkToWaypointResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
             args->clip = (u16)pScriptVariables->lookLeftRightAnim;
@@ -2184,13 +2184,13 @@ resume:
         {
             volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
             args->target = waypointTarget;
-            args->followUp = (const FUNCTIONCONTROLLER *)0;
+            args->followUp = NULL;
             args->runFollowUp = 1;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 4:
-        vframe->secondWalkToWaypointResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->secondWalkToWaypointResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             args->clip = (u16)pScriptVariables->clip;
@@ -2214,7 +2214,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -2240,7 +2240,7 @@ f32 M01_M01_Donchileanson_WalkAheadOfAgentState_enter(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(ScriptStateTransitionFrame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zactor__Isdead(pScriptVariables->agent) != 0) {
+        if (ScriptImports.Zactor__Isdead(pScriptVariables->agent)) {
             pScriptVariables->flag2A0_1 = 0;
             ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M01_M01_Donchileanson_WalkToAgentState;
             __ob_rt_call_state(pSS, pFrame, 2, &__ob_rt_change_state);
@@ -2299,7 +2299,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         next = pFrame->m_pNextVariables;
-        frame->firstWalkToWaypointResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->firstWalkToWaypointResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         ((Alllevels_Human_PlayStandAnimationByTension_Frame *)next)->duration = 0;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
@@ -2323,13 +2323,13 @@ resume:
     case 5:
         next3 = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next3)->target = &M01_M01_Donchileanson_ShowOperationDialogueState;
-        frame->secondWalkToWaypointResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next3)->result;
+        frame->secondWalkToWaypointResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next3)->result;
         __ob_rt_call_state(pSS, pFrame, 6, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2359,7 +2359,7 @@ f32 M01_M01_Donchileanson_AgentChatDialogueState_enter(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(ScriptStateTransitionFrame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zactor__Isdead(pScriptVariables->agent) != 0) {
+        if (ScriptImports.Zactor__Isdead(pScriptVariables->agent)) {
             pScriptVariables->flag2A0_1 = 0;
             ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M01_M01_Donchileanson_WalkToAgentState;
             __ob_rt_call_state(pSS, pFrame, 2, &__ob_rt_change_state);
@@ -2475,7 +2475,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

@@ -638,7 +638,7 @@ f32 M12_M12_Touristpushable_OnKnockedUnconscious(ScriptState *pSS) {
         }
         pScriptVariables->alertTarget = 0;
         SF.SendScriptCommand(pScriptVariables->alertNotifyTarget, MSG_m12_beingpushed, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 3)) {
             break;
         }
         return 0.0f;
@@ -734,7 +734,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -767,19 +767,19 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendScriptCommand(pScriptVariables->savedGuardRef, MSG_m12_doneescorting, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
         next = (Alllevels_Basefunc_FollowWaypointListOnce_Frame *)pFrame->m_pNextVariables;
-        next->waypoints = (s32)pScriptVariables->escortWaypoints;
+        next->waypoints = pScriptVariables->escortWaypoints;
         next->nextState = (const STATECONTROLLER *)pSS->m_pStateController;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_FollowWaypointListOnce_fc);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -825,7 +825,7 @@ f32 M12_M12_Touristpushable_HandleWeaponPickup(ScriptState *pSS) {
         }
         {
             volatile Alllevels_Human_HandleWeaponPickup_Frame *args = (volatile Alllevels_Human_HandleWeaponPickup_Frame *)pFrame->m_pNextVariables;
-            args->weapon = (s32)vframe->weapon;
+            args->weapon = vframe->weapon;
             args->flag = *(volatile u8 *)&frame->frameFlags;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_HandleWeaponPickup_fc);
@@ -929,7 +929,7 @@ resume:
     default:
 nextGesture:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -975,7 +975,7 @@ void M12_M12_Touristpushable_on_actorpushed(ScriptState *pSS, ZMSG msg, void *pD
     if (!(pScriptVariables->pushableFlags & 1) && ((u32)pScriptVariables->perception.level < eInterestlevel_Threatening)) {
         *(s32 *)&stateFrame->type = ePerceptionType_HitmanVisible;
         *(s32 *)&stateFrame->level = eInterestlevel_Threatening;
-        *(volatile s32 *)&stateFrame->target = (s32)(*(s32 *)&Alllevels_Perceptionconverter_savedHitman);
+        *(volatile s32 *)&stateFrame->target = *(s32 *)&Alllevels_Perceptionconverter_savedHitman;
         *(volatile s32 *)&stateFrame->info = ePerceptionInfo_NONE;
         __ob_rt_call(pSS, &stateFrame->header, 4, &Alllevels_Perceptionconverter_StorePerception_fc);
     }
@@ -1014,7 +1014,7 @@ void M12_M12_Touristpushable_on_m12_montrealarmtalk(ScriptState *pSS, ZMSG msg, 
 
     pScriptVariables = pSS->m_pScriptVariables;
     pScriptVariables->alarmTalkState = (u8)payload->alarmTalkState;
-    pScriptVariables->pendingGuardRef = (s32)payload->pendingGuardRef;
+    pScriptVariables->pendingGuardRef = payload->pendingGuardRef;
 }
 
 f32 M12_M12_Touristpushable_RecoverFromUnconsciousness(ScriptState *pSS) {
@@ -1206,7 +1206,7 @@ resume:
     case 1: {
         volatile struct TurnArgs *turn = (volatile struct TurnArgs *)pFrame->m_pNextVariables;
         vframe->guardRef = vars->pendingGuardRef;
-        vars->pendingGuardRef = 0U;
+        vars->pendingGuardRef = 0;
         vars->returnState = pSS->m_pStateController;
         (void)vframe->guardRef;
         turn->target = vframe->guardRef;
@@ -1266,7 +1266,7 @@ after_dialog:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1386,8 +1386,8 @@ void M12_M12_Touristpushable_KnockedOutState_on_m12_montrealarmtalk(ScriptState 
     pStateVariables = pSS->m_pStateVariables;
     pScriptVariables = pSS->m_pScriptVariables;
     pScriptVariables->alarmTalkState = (u8)payload->alarmTalkState;
-    pScriptVariables->pendingGuardRef = (s32)payload->pendingGuardRef;
-    *(s32 *)&pStateVariables->knockoutFlags = (s32)(pStateVariables->knockoutFlags | 1);
+    pScriptVariables->pendingGuardRef = payload->pendingGuardRef;
+    *(s32 *)&pStateVariables->knockoutFlags = pStateVariables->knockoutFlags | 1;
 }
 
 void M12_M12_Touristpushable_KnockedOutState_on_ragdollinwater(ScriptState *pSS, ZMSG msg, void *pData) {
@@ -1408,7 +1408,7 @@ void M12_M12_Touristpushable_KnockedOutState_on_revive(ScriptState *pSS, ZMSG ms
 
     pStateVariables = pSS->m_pStateVariables;
     pStateVariables->revived = 1;
-    pStateVariables->guardRef = (s32)payload->revivingActor;
+    pStateVariables->guardRef = payload->revivingActor;
 }
 
 void M12_M12_Touristpushable_KnockedOutState_on_scriptlnkubanimend(ScriptState *pSS, ZMSG msg, void *pData) {
@@ -1536,7 +1536,7 @@ resume:
     case 4:
 moan_loop:
         if (!state->revived) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -1571,7 +1571,7 @@ moan_loop:
         vars->isRagdollWaiting = 0;
         ScriptImports.Zactor__Setawake(pSS->m_rThis);
         ScriptImports.Zactor__Setshootintoground(pSS->m_rThis, 1);
-        if (ScriptImports.Zhm3Actor__Isonback(pSS->m_rThis) != 0) {
+        if (ScriptImports.Zhm3Actor__Isonback(pSS->m_rThis)) {
             volatile struct PlayAnimArgs *animArgs = (volatile struct PlayAnimArgs *)pFrame->m_pNextVariables;
             animArgs->clip = Alllevels_Human_savedAnim_Crouch_Rise_From_Back;
             animArgs->mode = ANIMCON_StopMatching;
@@ -1596,7 +1596,7 @@ after_rise:
     case 13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

@@ -530,8 +530,8 @@ f32 M10_M10_Welcomegirl_root_enter(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Civilian_root_enter_fc);
         return SC_CONTINUE;
     case 2:
-        pScriptVariables->levelControlRef = 0U;
-        pScriptVariables->levelControl = 0U;
+        pScriptVariables->levelControlRef = 0;
+        pScriptVariables->levelControl = 0;
         levelcontrol = ScriptImports.Silevelcontrol__Getlevelcontrol();
         pScriptVariables->levelControlRef = levelcontrol;
         pScriptVariables->levelControl = SF.FindScriptStateByRef(levelcontrol, "m10.m10_levelcontrol");
@@ -723,7 +723,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -835,13 +835,13 @@ resume:
         {
             volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
             args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->followUpState;
-            args->followUp = (const FUNCTIONCONTROLLER *)0;
+            args->followUp = NULL;
             args->runFollowUp = 0;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 3:
-        vframe->callResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             args->clip = (u16)pScriptVariables->welcomeAnim;
@@ -881,7 +881,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

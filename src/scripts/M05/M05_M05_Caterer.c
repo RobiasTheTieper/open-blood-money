@@ -1046,7 +1046,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1140,7 +1140,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     }
     case 1:
-        if (ScriptImports.Zhm3Actor__Isinoutsidelocation(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zhm3Actor__Isinoutsidelocation(pSS->m_rThis)) {
             volatile ApproachArguments *args = (volatile ApproachArguments *)pFrame->m_pNextVariables;
             args->target = vars->doorPoint;
             args->callback = NULL;
@@ -1186,7 +1186,7 @@ change_to_state6:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1356,7 +1356,7 @@ resume:
         seg->clip = (u16)vars->putdownAnim;
         seg->mode = ANIMCON_StopMatching;
         seg->from = 0.0f;
-        seg->to = (f32)frame->putdownFrame;
+        seg->to = frame->putdownFrame;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1376,7 +1376,7 @@ resume:
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = (u16)vars->putdownAnim;
         seg->mode = ANIMCON_StopMatching;
-        seg->from = (f32)frame->putdownFrame;
+        seg->from = frame->putdownFrame;
         seg->to = -1.0f;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -1419,7 +1419,7 @@ loop_from_break:
 loop_from_work:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1499,7 +1499,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         *(volatile ScriptArgumentWord *)&frame->moveResult = *(ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
-        ((volatile Alllevels_Human_PlaceLeftHandItem_Frame *)pFrame->m_pNextVariables)->glass = (s32)pScriptVariables->trayItem;
+        ((volatile Alllevels_Human_PlaceLeftHandItem_Frame *)pFrame->m_pNextVariables)->glass = pScriptVariables->trayItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlaceLeftHandItem_fc);
         return SC_CONTINUE;
     case 3:
@@ -1515,7 +1515,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1624,7 +1624,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1713,19 +1713,19 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &M05_M05_Caterer_CheckTrayForWeaponsOrPoison_fc);
         return SC_CONTINUE;
     case 2:
-        ((volatile Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)pFrame->m_pNextVariables)->target = (s32)pScriptVariables->target3;
+        ((volatile Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)pFrame->m_pNextVariables)->target = pScriptVariables->target3;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 3:
         waypointTarget = pScriptVariables->doorTrayWaypoint;
         ((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->waypoint = waypointTarget;
         *(volatile SC_POINTER_SLOT(s32) *)&((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->followUp = 0;
-        *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->callFlags = (u8)(*(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->callFlags & 0xFE);
+        *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->callFlags = *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->callFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
         return SC_CONTINUE;
     case 4:
         next = pFrame->m_pNextVariables;
-        vframe->result = (s32)((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next)->result;
+        vframe->result = ((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next)->result;
         ((Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)next)->target = 0;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
@@ -1736,19 +1736,19 @@ resume:
         waypointTarget = pScriptVariables->doorPoint;
         ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->target = waypointTarget;
         *(volatile SC_POINTER_SLOT(s32) *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->followUp = 0;
-        *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user = (u8)(*(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user & 0xFE);
+        *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user = *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 7:
         next2 = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next2)->target = &M05_M05_Caterer_WalkRouteWithTrayState;
-        vframe->result2 = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
+        vframe->result2 = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
         __ob_rt_call_state(pSS, pFrame, 8, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1768,7 +1768,7 @@ f32 M05_M05_Caterer_TrayAlertReactionState_enter(ScriptState *pSS) {
     u32 inputSize;
 
     pFrame = __ob_rt_frame(pSS);
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume) {
     case 0:
         inputSize = SC_VIRTUAL_FUNCTION(pSS, VSlot_SetAlertLevel)->m_lInputSize;
@@ -1954,7 +1954,7 @@ resume:
             vars->catererFlags.bits.b1 = 1;
             ScriptImports.Item__Sliplefthanditem(pSS->m_rThis);
         }
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(
                 pSS->m_rThis,
                 "/AllLevels/Oneliners/Generic/Civilians/Audios/Suspicious/All_G_C_A_Sus_01C");
@@ -1963,8 +1963,8 @@ resume:
     case 4:
     case 5:
 check_inventory:
-        if (ScriptImports.Silevelcontrol__Isitemtemplateinhminventory(vars->trackedTemplate) != 0) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (ScriptImports.Silevelcontrol__Isitemtemplateinhminventory(vars->trackedTemplate)) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -2058,7 +2058,7 @@ return_to_previous:
     case 16:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2130,12 +2130,12 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->knockDoorWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (s8)((u8) * (volatile u8 *)&next->user | 1);
+        *(volatile u8 *)&next->user = (u8) * (volatile u8 *)&next->user | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         *(ScriptArgumentWord *)&frame->moveResult = *(volatile ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
-        if (ScriptImports.Silevelcontrol__Isdooropen(pScriptVariables->door) != 0) {
+        if (ScriptImports.Silevelcontrol__Isdooropen(pScriptVariables->door)) {
             ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M05_M05_Caterer_WalkRouteWithTrayState;
             __ob_rt_call_state(pSS, pFrame, 5, &__ob_rt_change_state);
             return SC_CONTINUE;
@@ -2148,7 +2148,7 @@ resume:
     case 3:
         next2 = (Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next2->clip = (u16)pScriptVariables->knockOnDoor;
-        *(volatile u8 *)&next2->mirror = (s8)((u8) * (volatile u8 *)&next2->mirror & 0xFE);
+        *(volatile u8 *)&next2->mirror = (u8) * (volatile u8 *)&next2->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 4:
@@ -2158,7 +2158,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2395,7 +2395,7 @@ resume:
     case 16:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2589,7 +2589,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     }
     case 1:
-        if (ScriptImports.Zhm3Actor__Isinoutsidelocation(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zhm3Actor__Isinoutsidelocation(pSS->m_rThis)) {
             volatile ApproachArguments *args = (volatile ApproachArguments *)pFrame->m_pNextVariables;
             args->target = vars->doorPoint;
             args->callback = NULL;
@@ -2669,7 +2669,7 @@ leave_kitchen:
         seg->clip = (u16)vars->pickupAnim;
         seg->mode = ANIMCON_StopMatching;
         seg->from = 0.0f;
-        seg->to = (f32)frame->pickupFrame;
+        seg->to = frame->pickupFrame;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 11, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -2687,7 +2687,7 @@ leave_kitchen:
             frame->stepFlags.b1 = ((const ItemHandArguments *)pFrame->m_pNextVariables)->result.b0;
             seg->clip = (u16)vars->pickupAnim;
             seg->mode = ANIMCON_StopMatching;
-            seg->from = (f32)frame->pickupFrame;
+            seg->from = frame->pickupFrame;
             seg->to = -1.0f;
             seg->speed = 1.0f;
             __ob_rt_call(pSS, pFrame, 13, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -2719,7 +2719,7 @@ to_state4_b:
     case 17:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2854,7 +2854,7 @@ resume:
             seg->clip = (u16)vars->groundPickupAnim;
             seg->mode = ANIMCON_StopMatching;
             seg->from = 0.0f;
-            seg->to = (f32)frame->pickupFrame;
+            seg->to = frame->pickupFrame;
             seg->speed = 1.0f;
             __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
             return SC_CONTINUE;
@@ -2872,7 +2872,7 @@ resume:
                 seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
                 seg->clip = (u16)vars->groundPickupAnim;
                 seg->mode = ANIMCON_StopMatching;
-                seg->from = (f32)frame->pickupFrame;
+                seg->from = frame->pickupFrame;
                 seg->to = -1.0f;
                 seg->speed = 1.0f;
                 __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -2909,7 +2909,7 @@ loop_from_8:
 loop_from_3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

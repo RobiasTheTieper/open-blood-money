@@ -774,7 +774,7 @@ resume:
     case 4:
     case 6:
         if (ScriptImports.Dialog__Isplaying() != 0 && !(ScriptImports.Engine__Gettime() >= vframe->dialogStart + 5.0f)) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -853,8 +853,8 @@ resume:
     case 16:
     case 17:
     case 19:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 18) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 18)) {
                 return 0.0f;
             }
         case 18:
@@ -863,7 +863,7 @@ resume:
         }
     case 20:
         SF.SendCommand(variables->triggerObj, MSG_activate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 21) != 0) {
+        if (__ob_rt_check_timeout(pSS, 21)) {
             return 0.0f;
         }
     case 21:
@@ -877,7 +877,7 @@ resume:
     case 23:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1052,20 +1052,20 @@ resume:
         next = (Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->deskWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->seatIndex = (u8)(*(volatile u8 *)&next->seatIndex | 1);
+        *(volatile u8 *)&next->seatIndex = *(volatile u8 *)&next->seatIndex | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_RunToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->callResult = (s32)((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->callResult = ((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         frame->currenthitmansuit = ScriptImports.Silevelcontrol__Getcurrenthitmansuit();
-        pScriptVariables->checkInFlags = (s32)(pScriptVariables->checkInFlags | 4);
+        pScriptVariables->checkInFlags = pScriptVariables->checkInFlags | 4;
         __ob_rt_call(pSS, pFrame, 3, &M10_M10_Receptionist_UpdateCheckInAction_fc);
         return SC_CONTINUE;
     case 3:
     case 4:
     case 5:
     case 7:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -1075,7 +1075,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1103,9 +1103,9 @@ f32 M10_M10_Receptionist_RandomIntInRange(ScriptState *pSS) {
         minSec2 = vframe->minSec;
         frame->randomValue = (s32)((f32)minSec2 + (ScriptImports.Engine__Random() * (f32)((vframe->maxSec - vframe->minSec) + 1)));
         if (vframe->randomValue > vframe->maxSec) {
-            frame->randomValue = (s32)vframe->maxSec;
+            frame->randomValue = vframe->maxSec;
         }
-        frame->result = (s32)vframe->randomValue;
+        frame->result = vframe->randomValue;
     }
     return __ob_rt_return(pSS);
 }
@@ -1188,10 +1188,10 @@ f32 M10_M10_Receptionist_PlayIdleAnimationUnlessInDialog(ScriptState *pSS) {
         {
             volatile Alllevels_Basefunc_PlayIdleAnimationRange_Frame *playback = (volatile Alllevels_Basefunc_PlayIdleAnimationRange_Frame *)next;
             playback->clip = (u16)vframe->clip;
-            playback->playbackMode = (s32)vframe->seat;
-            playback->from = (f32)vframe->from;
-            playback->to = (f32)vframe->to;
-            playback->speed = (f32)vframe->speed;
+            playback->playbackMode = vframe->seat;
+            playback->from = vframe->from;
+            playback->to = vframe->to;
+            playback->speed = vframe->speed;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayIdleAnimationRange_fc);
         return SC_CONTINUE;
@@ -1201,7 +1201,7 @@ f32 M10_M10_Receptionist_PlayIdleAnimationUnlessInDialog(ScriptState *pSS) {
         case 4:
         case 6:
             if (!(pScriptVariables->status & BASEFUNC_STATUS_LINK_ANIM_ENDED) && ScriptImports.Dialog__Isplaying() != 0) {
-                if (__ob_rt_check_timeout(pSS, 5) != 0) {
+                if (__ob_rt_check_timeout(pSS, 5)) {
                     return 0.0f;
                 }
             case 5:

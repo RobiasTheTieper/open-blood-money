@@ -914,7 +914,7 @@ resume:
         case 4: {
             volatile struct MetaAnimArgs *animArgs = (volatile struct MetaAnimArgs *)pFrame->m_pNextVariables;
             animArgs->clip = vars->pickupAnim;
-            animArgs->mode = 0x8001U;
+            animArgs->mode = 0x8001;
             animArgs->startFrame = 0.0f;
             animArgs->endFrame = (f32)(s16)frame->pickupFrame;
             animArgs->speed = 1.0f;
@@ -944,7 +944,7 @@ resume:
                 case 8:
                 case 9:
                     frame->retryCount++;
-                    if (__ob_rt_check_timeout(pSS, 10) != 0) {
+                    if (__ob_rt_check_timeout(pSS, 10)) {
                         return 0.0f;
                     }
                 }
@@ -958,7 +958,7 @@ resume:
             ScriptImports.Item__Showitem(vars->dishItem);
             animArgs = (volatile struct MetaAnimArgs *)pFrame->m_pNextVariables;
             animArgs->clip = vars->pickupAnim;
-            animArgs->mode = 0x8001U;
+            animArgs->mode = 0x8001;
             animArgs->startFrame = (f32)(s16)frame->pickupFrame;
             animArgs->endFrame = -1.0f;
             animArgs->speed = 1.0f;
@@ -979,7 +979,7 @@ resume:
                 {
                     volatile struct MetaAnimArgs *animArgs = (volatile struct MetaAnimArgs *)pFrame->m_pNextVariables;
                     animArgs->clip = vars->stirAnim;
-                    animArgs->mode = 0x8001U;
+                    animArgs->mode = 0x8001;
                     animArgs->startFrame = 0.0f;
                     animArgs->endFrame = -1.0f;
                     animArgs->speed = 1.0f;
@@ -989,14 +989,14 @@ resume:
             case 16:
             case 17:
                 frame->stirCount++;
-                if (__ob_rt_check_timeout(pSS, 18) != 0) {
+                if (__ob_rt_check_timeout(pSS, 18)) {
                     return 0.0f;
                 }
             }
         case 19: {
             volatile struct MetaAnimArgs *animArgs = (volatile struct MetaAnimArgs *)pFrame->m_pNextVariables;
             animArgs->clip = vars->putdownAnim;
-            animArgs->mode = 0x8001U;
+            animArgs->mode = 0x8001;
             animArgs->startFrame = 0.0f;
             animArgs->endFrame = (f32)(s16)frame->putdownFrame;
             animArgs->speed = 1.0f;
@@ -1020,7 +1020,7 @@ resume:
             ScriptImports.Zgeom__Copyobjectposdir(frame->itemRef, vars->dishSpot);
             animArgs = (volatile struct MetaAnimArgs *)pFrame->m_pNextVariables;
             animArgs->clip = vars->putdownAnim;
-            animArgs->mode = 1U;
+            animArgs->mode = 1;
             animArgs->startFrame = (f32)(s16)frame->putdownFrame;
             animArgs->endFrame = -1.0f;
             animArgs->speed = 1.0f;
@@ -1050,7 +1050,7 @@ resume:
     case 26:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1085,7 +1085,7 @@ f32 M11_M11_Chef_PutMeatOnTray(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Human_DetachItemFromRightHand_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Item__Iscontainercontainsitem(pScriptVariables->tray, pScriptVariables->meat) != 0) {
+        if (ScriptImports.Item__Iscontainercontainsitem(pScriptVariables->tray, pScriptVariables->meat)) {
             break;
         }
         frame->owner = ScriptImports.Item__Getowner(pScriptVariables->meat);
@@ -1346,7 +1346,7 @@ resume:
         frame->putdownFrame = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, vars->serveAnim, eMeta_PUT_DOWN);
         animArgs = (volatile struct MetaAnimArgs *)pFrame->m_pNextVariables;
         animArgs->clip = vars->serveAnim;
-        animArgs->mode = 1U;
+        animArgs->mode = 1;
         animArgs->startFrame = 0.0f;
         animArgs->endFrame = (f32)(s16)frame->pickupFrame;
         animArgs->speed = 1.0f;
@@ -1383,7 +1383,7 @@ resume:
             volatile struct MetaAnimArgs *animArgs = (volatile struct MetaAnimArgs *)useArgs2;
             frame->flags.b3 = useArgs2->result.b0;
             animArgs->clip = vars->serveAnim;
-            animArgs->mode = 1U;
+            animArgs->mode = 1;
             animArgs->startFrame = (f32)(s16)frame->pickupFrame;
             animArgs->endFrame = (f32)(s16)frame->putdownFrame;
             animArgs->speed = 1.0f;
@@ -1414,7 +1414,7 @@ resume:
             ScriptImports.Zgeom__Copyobjectposdir(frame->itemRef, vars->tableSpot);
             animArgs = (volatile struct MetaAnimArgs *)pFrame->m_pNextVariables;
             animArgs->clip = vars->serveAnim;
-            animArgs->mode = 1U;
+            animArgs->mode = 1;
             animArgs->startFrame = (f32)(s16)frame->putdownFrame;
             animArgs->endFrame = -1.0f;
             animArgs->speed = 1.0f;
@@ -1444,7 +1444,7 @@ resume:
     case 17:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1509,7 +1509,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

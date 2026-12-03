@@ -366,14 +366,14 @@ resume:
         state->attackCount++;
         if (state->attackCount >= AttacksBeforeSync && variables->opponent != 0) {
             SF.SendScriptCommand(variables->opponent, MSG_evm03ratsync, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         }
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

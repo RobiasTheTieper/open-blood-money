@@ -751,7 +751,7 @@ resume:
         vframe->workResult = ((volatile struct MoveToUsePointArgs *)pFrame->m_pNextVariables)->result;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

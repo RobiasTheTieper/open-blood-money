@@ -896,7 +896,7 @@ void M02_M02_Partygirl_Imports(ScriptState *pSS) {
 
 void M02_M02_Partygirl_on_evm02_partycontroller_init(ScriptState *pSS, ZMSG msg, void *pData) {
     const MSG_evm02_partycontroller_init_Payload *payload = pData;
-    ((M02_M02_Partygirl_Variables *)pSS->m_pScriptVariables)->partyController = (s32)payload->controller;
+    ((M02_M02_Partygirl_Variables *)pSS->m_pScriptVariables)->partyController = payload->controller;
 }
 
 void M02_M02_Partygirl_on_evm02_party_changetodrunken(ScriptState *pSS, ZMSG msg, void *pData) {
@@ -1037,7 +1037,7 @@ resume:
         request.guest = pSS->m_rThis;
         request.useRandomOffer = 0;
         SF.SendCommand(state->bartender, MSG_evm02_serveguestreq, &request, request.guest);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     }
@@ -1048,7 +1048,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1165,7 +1165,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1216,7 +1216,7 @@ resume:
     case 1: {
         ServeGuestRequest request = { 0, 0 };
         SF.SendCommand(state->bartender, MSG_evm02_serveguestreq, &request, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     }
@@ -1226,7 +1226,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1286,7 +1286,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1395,7 +1395,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1462,7 +1462,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1558,7 +1558,7 @@ resume:
     case 7:
 idle:
         if (!(vframe->idleDeadline <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5: {
@@ -1593,7 +1593,7 @@ idle:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1691,7 +1691,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1816,7 +1816,7 @@ resume:
     case 16:
 idle:
         if (!(((volatile WaitFrame *)wait)->idleDeadline <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -1926,7 +1926,7 @@ flirted:
     case 19:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1990,7 +1990,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2039,7 +2039,7 @@ void M02_M02_Partygirl_PartyIdleState_on_message_9a3(ScriptState *pSS, ZMSG msg,
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pStateVariables->waypoint = (s32)payload->spot;
+    pStateVariables->waypoint = payload->spot;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M02_M02_Partygirl_PartyIdleState;
     __ob_rt_call_state(pSS, stateFrame, 5, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -2055,7 +2055,7 @@ void M02_M02_Partygirl_PartyIdleState_on_message_9a4(ScriptState *pSS, ZMSG msg,
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pStateVariables->waypoint = (s32)payload->spot;
+    pStateVariables->waypoint = payload->spot;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M02_M02_Partygirl_SmokingState;
     __ob_rt_call_state(pSS, stateFrame, 3, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -2071,7 +2071,7 @@ void M02_M02_Partygirl_PartyIdleState_on_message_9a2(ScriptState *pSS, ZMSG msg,
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pStateVariables->waypoint = (s32)payload->spot;
+    pStateVariables->waypoint = payload->spot;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M02_M02_Partygirl_FlirtWithHitmanState;
     __ob_rt_call_state(pSS, stateFrame, 4, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -2213,7 +2213,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2358,7 +2358,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2422,7 +2422,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2453,7 +2453,7 @@ f32 M02_M02_Partygirl_NotifyPartyControllerActionFinished(ScriptState *pSS) {
     u32 self;
     M02_M02_Partygirl_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -2470,7 +2470,7 @@ f32 M02_M02_Partygirl_NotifyPartyControllerActionFinished(ScriptState *pSS) {
         messageData = self;
         SF.SendCommand(pScriptVariables->partyController, MSG_evm02_actionfinished, &messageData, self);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:

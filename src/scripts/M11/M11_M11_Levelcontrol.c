@@ -227,7 +227,7 @@ f32 M11_M11_Levelcontrol_root_enter(ScriptState *pSS) {
         pScriptVariables->pyroShowOn = 0;
         pScriptVariables->flag4_5 = 0;
         SF.SendCommand(pScriptVariables->exitAction, MSG_actionhide, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 3)) {
         case 3:
             ScriptImports.Silevelcontrol__Hideobjective(4);
             ScriptImports.Silevelcontrol__Hideobjective(5);
@@ -428,7 +428,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -538,8 +538,8 @@ void M11_M11_Levelcontrol_on_evm11_confettiatriumexit(ScriptState *pSS, ZMSG msg
     if (callFrame == NULL) {
         ZDebugBreak();
     }
-    ((volatile M11_M11_Levelcontrol_SetConfettiActive_Frame *)callFrame)->confetti = (s32)pScriptVariables->atriumConfetti;
-    *(volatile u8 *)&callFrame->frameFlags = (u8)(*(volatile u8 *)&callFrame->frameFlags & 0xFE);
+    ((volatile M11_M11_Levelcontrol_SetConfettiActive_Frame *)callFrame)->confetti = pScriptVariables->atriumConfetti;
+    *(volatile u8 *)&callFrame->frameFlags = *(volatile u8 *)&callFrame->frameFlags & 0xFE;
     __ob_rt_call(pSS, &callFrame->header, 0x11, &M11_M11_Levelcontrol_SetConfettiActive_fc);
     SF.Free(callFrame);
 }
@@ -577,8 +577,8 @@ void M11_M11_Levelcontrol_on_evm11_confettipanoramaexit(ScriptState *pSS, ZMSG m
     if (callFrame == NULL) {
         ZDebugBreak();
     }
-    ((volatile M11_M11_Levelcontrol_SetConfettiActive_Frame *)callFrame)->confetti = (s32)pScriptVariables->panoramaConfetti;
-    *(volatile u8 *)&callFrame->frameFlags = (u8)(*(volatile u8 *)&callFrame->frameFlags & 0xFE);
+    ((volatile M11_M11_Levelcontrol_SetConfettiActive_Frame *)callFrame)->confetti = pScriptVariables->panoramaConfetti;
+    *(volatile u8 *)&callFrame->frameFlags = *(volatile u8 *)&callFrame->frameFlags & 0xFE;
     __ob_rt_call(pSS, &callFrame->header, 0xF, &M11_M11_Levelcontrol_SetConfettiActive_fc);
     SF.Free(callFrame);
 }
@@ -690,8 +690,8 @@ void M11_M11_Levelcontrol_on_evm11_leaveheaven(ScriptState *pSS, ZMSG msg, void 
     if (callFrame == NULL) {
         ZDebugBreak();
     }
-    ((volatile M11_M11_Levelcontrol_SendEventToActorsInBox_Frame *)callFrame)->target = (s32)pScriptVariables->heavenBox;
-    *(volatile u8 *)&callFrame->frameFlags = (u8)(*(volatile u8 *)&callFrame->frameFlags & 0xFE);
+    ((volatile M11_M11_Levelcontrol_SendEventToActorsInBox_Frame *)callFrame)->target = pScriptVariables->heavenBox;
+    *(volatile u8 *)&callFrame->frameFlags = *(volatile u8 *)&callFrame->frameFlags & 0xFE;
     __ob_rt_call(pSS, &callFrame->header, 0xA, &M11_M11_Levelcontrol_SendEventToActorsInBox_fc);
     SF.Free(callFrame);
 }
@@ -705,8 +705,8 @@ void M11_M11_Levelcontrol_on_evm11_leavehell(ScriptState *pSS, ZMSG msg, void *p
     if (callFrame == NULL) {
         ZDebugBreak();
     }
-    ((volatile M11_M11_Levelcontrol_SendEventToActorsInBox_Frame *)callFrame)->target = (s32)pScriptVariables->hellBox;
-    *(volatile u8 *)&callFrame->frameFlags = (u8)(*(volatile u8 *)&callFrame->frameFlags & 0xFE);
+    ((volatile M11_M11_Levelcontrol_SendEventToActorsInBox_Frame *)callFrame)->target = pScriptVariables->hellBox;
+    *(volatile u8 *)&callFrame->frameFlags = *(volatile u8 *)&callFrame->frameFlags & 0xFE;
     __ob_rt_call(pSS, &callFrame->header, 0xD, &M11_M11_Levelcontrol_SendEventToActorsInBox_fc);
     SF.Free(callFrame);
 }

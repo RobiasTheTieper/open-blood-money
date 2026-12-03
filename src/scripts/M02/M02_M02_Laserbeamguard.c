@@ -706,7 +706,7 @@ resume:
     case 1: {
         volatile M02_MoveToTarget_Frame *args = (volatile M02_MoveToTarget_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->walkToPostWaypoint;
-        args->followCallback = (const FUNCTIONCONTROLLER *)0;
+        args->followCallback = NULL;
         args->flag18_0 = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -714,13 +714,13 @@ resume:
     case 2:
         next = (M02_MoveToTarget_Frame *)pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &Alllevels_Cameraguard_SitDownState;
-        frame->walkResult = (s32)next->result;
+        frame->walkResult = next->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -818,7 +818,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->callResult = (s32)((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->callResult = ((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
             args->clip = (u16)Alllevels_Human_savedAnim_UpperBody_ScratchHead;
@@ -835,7 +835,7 @@ resume:
         return SC_CONTINUE;
     case 4:
         SF.SendCommand(pScriptVariables->laserTurnTarget, MSG_m02_guardturnlaseron, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -845,7 +845,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -901,7 +901,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
         args->waypoint = (uptr)(const STATECONTROLLER *)pScriptVariables->state3Waypoint;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->faceWaypoint = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
@@ -909,13 +909,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &Alllevels_Cameraguard_SitDownState;
-        frame->result = (s32)((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next)->result;
+        frame->result = ((Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -963,12 +963,12 @@ f32 M02_M02_Laserbeamguard_LaserAlarmResponseState_enter(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(M02_SetAlertLevel_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->flags = (u8)(pStateVariables->flags & 0xFD);
+        pStateVariables->flags = pStateVariables->flags & 0xFD;
         ((M02_SetAlertLevel_Frame *)pFrame->m_pNextVariables)->alertLevel = eInterestlevel_Suspicious;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Perceptionconverter_SetMinInterestLevel_fc);
         return SC_CONTINUE;
     case 2:
-        pStateVariables->flags = (u8)(pStateVariables->flags & 0xFC);
+        pStateVariables->flags = pStateVariables->flags & 0xFC;
         pScriptVariables->idleState = &M02_M02_Laserbeamguard_WalkToPostState;
         pScriptVariables->flag300_3 = 0;
     }
@@ -1011,7 +1011,7 @@ void M02_M02_Laserbeamguard_LaserAlarmResponseState_on_m02_laserbeamalarmon(Scri
     pStateVariables = pSS->m_pStateVariables;
     flags2 = pStateVariables->flags;
     if (flags2 & 2) {
-        pStateVariables->flags = (u8)(flags2 | 1);
+        pStateVariables->flags = flags2 | 1;
     }
     while (pSS->m_pMessageHandler != NULL) {
         const SCRIPTCREATOR *pCreator = pSS->m_pMessageHandler;
@@ -1143,7 +1143,7 @@ resume:
     case 7:
     case 9:
         if (!(state->flags & StateFlagInterrupted) && !(frame->waitStartTime <= ScriptImports.Engine__Gettime() - 8.0f)) {
-            if (__ob_rt_check_timeout(pSS, 8) != 0) {
+            if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
         case 8:
@@ -1184,7 +1184,7 @@ resume:
     case 15:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

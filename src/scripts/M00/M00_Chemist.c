@@ -594,7 +594,7 @@ f32 M00_Chemist_OnKnockedUnconscious(ScriptState *pSS) {
     f32 result;
     s32 resume;
     pFrame = __ob_rt_frame(pSS);
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume) {
     case 0:
         child = SF.Alloc(sizeof(LocalVarEntry));
@@ -609,7 +609,7 @@ f32 M00_Chemist_OnKnockedUnconscious(ScriptState *pSS) {
         messageData = pSS->m_rThis;
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m00_cokeguardunconscious, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -660,7 +660,7 @@ f32 M00_Chemist_root_enter(ScriptState *pSS) {
         pScriptVariables->countdownStarted = 0;
         next = (Alllevels_Human_AttachItemToRightHand_Frame *)pFrame->m_pNextVariables;
         next->actor = (u32)pSS->m_rThis;
-        next->item = (s32)pScriptVariables->heldItem;
+        next->item = pScriptVariables->heldItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToRightHand_fc);
         return SC_CONTINUE;
     case 3:
@@ -791,7 +791,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -823,7 +823,7 @@ f32 M00_Chemist_KnockOnDoor(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->soundEmitter, MSG_activatesound, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -862,7 +862,7 @@ f32 M00_Chemist_HandleDeath(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->door, MSG_dooropen, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -892,7 +892,7 @@ f32 M00_Chemist_AdjustFinalPerceptionLevel(ScriptState *pSS) {
             frame->result = 4;
             break;
         }
-        frame->result = (s32)vframe->level;
+        frame->result = vframe->level;
     }
     return __ob_rt_return(pSS);
 }
@@ -1016,7 +1016,7 @@ f32 M00_Chemist_EnterRoomState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(pScriptVariables->knockTarget, MSG_m00_knockknock, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1094,7 +1094,7 @@ resume:
         {
             volatile Alllevels_Basefunc_RunToWaypoint_Frame *args = (volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
             args->target = waypointTarget;
-            args->followUp = (const FUNCTIONCONTROLLER *)0;
+            args->followUp = NULL;
             args->runFollowUp = 1;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_RunToWaypoint_fc);
@@ -1124,7 +1124,7 @@ resume:
         {
             volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
             args->target = waypointTarget;
-            args->followUp = (const FUNCTIONCONTROLLER *)0;
+            args->followUp = NULL;
             args->runFollowUp = 1;
         }
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -1134,7 +1134,7 @@ resume:
         {
             volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *args = (volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *)pFrame->m_pNextVariables;
             args->clip = (u16)pScriptVariables->takeMoneyStartAnim;
-            args->spot = (s32)pScriptVariables->spot;
+            args->spot = pScriptVariables->spot;
             args->landing = 0.0f;
             args->playbackMode = ANIMCON_StopMatching;
         }
@@ -1144,7 +1144,7 @@ resume:
     case 8:
     case 9:
     case 11:
-        if (__ob_rt_check_timeout(pSS, 0xA) != 0) {
+        if (__ob_rt_check_timeout(pSS, 0xA)) {
             return 0.0f;
         }
     case 10: {
@@ -1157,7 +1157,7 @@ resume:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1303,14 +1303,14 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->followUpState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         *(volatile ScriptArgumentWord *)&frame->moveResult = *(volatile ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
-        if (ScriptImports.Silevelcontrol__Isdooropen(pScriptVariables->door) == 0) {
+        if (!ScriptImports.Silevelcontrol__Isdooropen(pScriptVariables->door)) {
             vframe->iteration = 0;
         case 3:
         case 7:
@@ -1330,15 +1330,15 @@ loop_check:
         return SC_CONTINUE;
     case 5:
     case 6:
-        vframe->iteration = (s32)(vframe->iteration + 1);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        vframe->iteration = vframe->iteration + 1;
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
         goto loop_check;
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

@@ -780,7 +780,7 @@ f32 M09_M09_Loungingguest_root_enter(ScriptState *pSS) {
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
-        frame->loopIndex = 0U;
+        frame->loopIndex = 0;
     case 4:
     case 6:
 check_activity_index:
@@ -789,8 +789,8 @@ check_activity_index:
         }
         M09_M09_Loungingguest_savedLoungeSpotOwners[(s8)vframe->loopIndex] = 0;
     case 5:
-        frame->loopIndex = (u8)(vframe->loopIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        frame->loopIndex = vframe->loopIndex + 1;
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
         goto check_activity_index;
@@ -1066,7 +1066,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1322,7 +1322,7 @@ resume:
     case 14:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1528,7 +1528,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1822,7 +1822,7 @@ f32 M09_M09_Loungingguest_LookAtWhileStandingRelaxed(ScriptState *pSS) {
     case 3:
     case 4:
     case 6:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:

@@ -747,7 +747,7 @@ changeState:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -946,7 +946,7 @@ placeRaymond:
             REF raymond;
         } positionMessage = { variables->startChoice, pSS->m_rThis };
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m06_raymondpos, &positionMessage, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     }
@@ -1034,14 +1034,14 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->waypoint = SC_ARGUMENT_WORD(pScriptVariables->postUsePoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->callFlags = (u8)(*(volatile u8 *)&next->callFlags | 1);
+        *(volatile u8 *)&next->callFlags = *(volatile u8 *)&next->callFlags | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->walkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkResult = ((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1344,7 +1344,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         frame->snipeRef = variables->sniperArea;
-        frame->dist = (s32)ScriptImports.Zgeom__Getdistancetoitem(vframe->snipeRef, variables->rifle);
+        frame->dist = ScriptImports.Zgeom__Getdistancetoitem(vframe->snipeRef, variables->rifle);
         if (vframe->dist >= 501) {
             ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M06_M06_Raymond_WalkToPostState;
             __ob_rt_call_state(pSS, pFrame, 2, &__ob_rt_change_state);
@@ -1470,7 +1470,7 @@ resume:
         return 2.0f;
     case 16:
         frame->targetCheck = (uptr)variables->victim;
-        if (ScriptImports.Zactor__Isdead(vframe->targetCheck) == 0) {
+        if (!ScriptImports.Zactor__Isdead(vframe->targetCheck)) {
             volatile FireArgs *args = (volatile FireArgs *)pFrame->m_pNextVariables;
             args->target = (uptr)variables->victim;
             args->mode = 0;
@@ -1481,7 +1481,7 @@ resume:
         case 17:
             vframeBits->shot2Res = ((const AimAtTargetOrPositionArgs *)pFrame->m_pNextVariables)->status.result;
             SF.SendScriptCommand((uptr)variables->victim, MSG_m06_die, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 18) != 0) {
+            if (__ob_rt_check_timeout(pSS, 18)) {
                 return 0.0f;
             }
         }
@@ -1495,7 +1495,7 @@ resume:
     case 19:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1811,7 +1811,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1857,7 +1857,7 @@ resume:
     case 2: {
         volatile Alllevels_Basefunc_RunToWaypoint_Frame *args = (volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(SC_POINTER_TYPED_WORD(const STATECONTROLLER *))*(SC_POINTER_TYPED_WORD(const STATECONTROLLER *)*)&pScriptVariables->startSpot;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_RunToWaypoint_fc);
@@ -1872,7 +1872,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1962,7 +1962,7 @@ changeState:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

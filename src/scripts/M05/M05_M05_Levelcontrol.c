@@ -187,7 +187,7 @@ f32 M05_M05_Levelcontrol_root_enter(ScriptState *pSS) {
         }
     case 4:
         SF.SendCommand(pScriptVariables->actionTargetB, MSG_actionhide, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -243,13 +243,13 @@ resume:
     case 4:
     case 7:
         if (pStateVariables->listener < ScriptImports.Zlist__Getcount(pScriptVariables->poolDeathListeners)) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
             SF.SendCommand(ScriptImports.Zlist__Getref(pScriptVariables->poolDeathListeners, pStateVariables->listener),
                 MSG_m05_wifedeadinpool, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -265,7 +265,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -325,7 +325,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -402,7 +402,7 @@ void M05_M05_Levelcontrol_on_evm05_burnwife(ScriptState *pSS, ZMSG msg, void *pD
         ((ScriptStateChangeArguments *)stateFrame)->target = &M05_M05_Levelcontrol_NotifyWifeDeadInPoolState;
         __ob_rt_call_state(pSS, stateFrame, 0xA, &__ob_rt_change_state);
     } else {
-        ((volatile M05_M05_Levelcontrol_SendExplosionAlarm_Frame *)stateFrame)->alarmBox = (s32)pScriptVariables->alarmBox;
+        ((volatile M05_M05_Levelcontrol_SendExplosionAlarm_Frame *)stateFrame)->alarmBox = pScriptVariables->alarmBox;
         __ob_rt_call(pSS, stateFrame, 0xB, &M05_M05_Levelcontrol_SendExplosionAlarm_fc);
     }
     SF.Free(stateFrame);
@@ -414,7 +414,7 @@ void M05_M05_Levelcontrol_on_itemplaced(ScriptState *pSS, ZMSG msg, void *pData)
 
     pScriptVariables = pSS->m_pScriptVariables;
     SF.SendScriptCommand(pScriptVariables->itemPlacedReceiver, MSG_m05_donutsplaced, NULL, pSS->m_rThis);
-    if (ScriptImports.Silevelcontrol__Isdooropen(pScriptVariables->door) == 0) {
+    if (!ScriptImports.Silevelcontrol__Isdooropen(pScriptVariables->door)) {
         messageData = pScriptVariables->knockDoorTarget;
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m05_knockondoor, &messageData, pSS->m_rThis);
     }

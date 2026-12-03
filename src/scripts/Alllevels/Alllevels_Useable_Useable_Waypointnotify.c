@@ -86,7 +86,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -166,7 +166,7 @@ f32 Alllevels_Useable_Useable_Waypointnotify_UseObject(ScriptState *pSS) {
     pFrame = __ob_rt_frame(pSS);
     frame = (volatile Alllevels_Useable_Useable_Waypointnotify_UseObject_Frame *)pFrame;
     vars = pSS->m_pScriptVariables;
-    resumeIndex = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resumeIndex = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resumeIndex) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
@@ -182,7 +182,7 @@ f32 Alllevels_Useable_Useable_Waypointnotify_UseObject(ScriptState *pSS) {
         messageData.notifyCode = vars->notifyCode;
         SF.SendCommand(frame->actorGeom, MSG_waypointnotify, &messageData, selfRef);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return result;
         }
         break;

@@ -650,7 +650,7 @@ f32 M10_M10_Civilian_Dialog_DialogFinishedState_enter(ScriptState *pSS) {
     case 1:
         if (pScriptVariables->master == 0) {
             SF.SendCommand(pScriptVariables->partner2, MSG_m10_dialogfinished, NULL, (*(ScriptReference *)&pSS->m_rThis));
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         }
@@ -687,7 +687,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -799,7 +799,7 @@ resume:
         }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -840,9 +840,9 @@ f32 M10_M10_Civilian_Dialog_RandomIntInRange(ScriptState *pSS) {
         minVal2 = vframe->minVal;
         frame->randomValue = (s32)((f32)minVal2 + (ScriptImports.Engine__Random() * (f32)((vframe->maxVal - vframe->minVal) + 1)));
         if (vframe->randomValue > vframe->maxVal) {
-            frame->randomValue = (s32)vframe->maxVal;
+            frame->randomValue = vframe->maxVal;
         }
-        frame->result = (s32)vframe->randomValue;
+        frame->result = vframe->randomValue;
     }
     return __ob_rt_return(pSS);
 }
@@ -877,7 +877,7 @@ void M10_M10_Civilian_Dialog_on_activate(ScriptState *pSS, ZMSG msg, void *pData
     if (callFrame == NULL) {
         ZDebugBreak();
     }
-    if (ScriptImports.Zactor__Isawake(pScriptVariables->partner2) != 0) {
+    if (ScriptImports.Zactor__Isawake(pScriptVariables->partner2)) {
         dialogFlags2 = pScriptVariables->dialogFlags;
         if (!(dialogFlags2 & 1)) {
             pScriptVariables->dialogFlags = dialogFlags2 | 1;
@@ -899,7 +899,7 @@ f32 M10_M10_Civilian_Dialog_MasterWalkToMeetingState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->stateFlags = (u8)(pStateVariables->stateFlags & 0xFE);
+        pStateVariables->stateFlags = pStateVariables->stateFlags & 0xFE;
     }
     return __ob_rt_return(pSS);
 }
@@ -1024,7 +1024,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1180,7 +1180,7 @@ void M10_M10_Civilian_Dialog_PartnerWalkToMeetingState_on_m10_masterarrived(Scri
     M10_M10_Civilian_Dialog_PartnerWalkToMeetingState_Variables *pStateVariables;
 
     pStateVariables = pSS->m_pStateVariables;
-    pStateVariables->master = (s32)payload->master;
+    pStateVariables->master = payload->master;
     pStateVariables->masterArrived = 1;
 }
 
@@ -1241,11 +1241,11 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->meetingPoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user & 0xFE);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->walkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->walkResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
     case 3:
     case 4:
     case 6:
@@ -1261,10 +1261,10 @@ resume:
         case 7:
             pScriptVariables->idleState = &M10_M10_Civilian_Dialog_DialogFinishedState;
             SF.SendCommand(pStateVariables->master, MSG_m10_arrived, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 8) == 0) {
+            if (!__ob_rt_check_timeout(pSS, 8)) {
             case 12:
 check_timeout:
-                if (__ob_rt_check_timeout(pSS, 0xB) != 0) {
+                if (__ob_rt_check_timeout(pSS, 0xB)) {
                     return 0.0f;
                 }
             case 11:
@@ -1281,7 +1281,7 @@ check_timeout:
     case 13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1349,7 +1349,7 @@ resume:
             (((const volatile ConversationFrame *)pFrame->m_pNextVariables)->resultFlags & DialogueSucceeded);
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

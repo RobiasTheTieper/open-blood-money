@@ -550,7 +550,7 @@ f32 M06_M06_Costumeguard_ActivateObjectsAtPosition(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->nr = 0U;
+        frame->nr = 0;
         for (;;) {
         case 2:
         case 5:
@@ -561,13 +561,13 @@ f32 M06_M06_Costumeguard_ActivateObjectsAtPosition(ScriptState *pSS) {
             frame->ref = ScriptImports.Zlist__Getref(pScriptVariables->activationList, (s32)(s16)vframe->nr);
             ScriptImports.Zgeom__Setposition(vframe->ref, vframe->x, vframe->y, vframe->z);
             SF.SendCommand(ScriptImports.Zlist__Getref(pScriptVariables->activationList, (s32)(s16)vframe->nr), MSG_activate, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         case 3:
         case 4:
-            frame->nr = (u16)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            frame->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -658,14 +658,14 @@ f32 M06_M06_Costumeguard_IsPointInRoom(ScriptState *pSS) {
                 break;
             }
             frame->area = ScriptImports.Zlist__Getref(variables->roomAreas, saved->index);
-            if (ScriptImports.Zgeom__Checkworldpointinside(saved->ref, &frame->point) != 0) {
+            if (ScriptImports.Zgeom__Checkworldpointinside(saved->ref, &frame->point)) {
                 frame->inside = 1;
 finish:
                 return __ob_rt_return(pSS);
             }
         case 3:
             frame->index = saved->index + 1;
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -691,9 +691,9 @@ void M06_M06_Costumeguard_on_actordamage(ScriptState *pSS, ZMSG msg, void *pData
     if ((payload->idamagetype == 1) && ((hitLink = payload->ihitlink, (((u32)(hitLink - 1) < 2U) != 0)) || (hitLink == 4) || (hitLink == 3))) {
         {
             M06_M06_Costumeguard_ActivateObjectsAtPosition_Frame *args = (M06_M06_Costumeguard_ActivateObjectsAtPosition_Frame *)callFrame;
-            args->x = (f32)payload->vhitlocationx;
-            args->y = (f32)payload->vhitlocationy;
-            args->z = (f32)payload->vhitlocationz;
+            args->x = payload->vhitlocationx;
+            args->y = payload->vhitlocationy;
+            args->z = payload->vhitlocationz;
         }
         __ob_rt_call(pSS, &callFrame->header, 7, &M06_M06_Costumeguard_ActivateObjectsAtPosition_fc);
     }

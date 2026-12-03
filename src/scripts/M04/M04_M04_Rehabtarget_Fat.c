@@ -711,7 +711,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -780,7 +780,7 @@ f32 M04_M04_Rehabtarget_Fat_DrinkSecretFloorState_enter(ScriptState *pSS) {
     case 1:
         self = pSS->m_rThis;
         SF.SendCommand(self, MSG_deactivate, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -882,7 +882,7 @@ resume:
         vframe->returnApproachResult =
             ((const InteractionResult *)pFrame->m_pNextVariables)->result;
         SF.SendCommand(pSS->m_rThis, MSG_activate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -896,7 +896,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         } else {
             goto resume;
@@ -1020,7 +1020,7 @@ resume:
     case 4: {
         REF self = pSS->m_rThis;
         SF.SendCommand(self, MSG_activate, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     }
@@ -1030,7 +1030,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1062,10 +1062,10 @@ f32 M04_M04_Rehabtarget_Fat_LiftWeightState_enter(ScriptState *pSS) {
     case 1:
         variables->inSession = 1;
         SF.SendCommand(pSS->m_rThis, MSG_deactivate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
         case 2:
             SF.SendCommand(pSS->m_rThis, MSG_m04_protectwintergarden, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         case 3:
@@ -1128,12 +1128,12 @@ f32 M04_M04_Rehabtarget_Fat_LiftWeightState_destroy(ScriptState *pSS) {
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_DetachItemFromRightHand_fc);
             return SC_CONTINUE;
         case 2:
-            vframe->flags = (u8)((vframe->flags & 0xFEU) | (((struct DetachItemArgs *)pFrame->m_pNextVariables)->result & 1U));
+            vframe->flags = (vframe->flags & 0xFEU) | (((struct DetachItemArgs *)pFrame->m_pNextVariables)->result & 1U);
         }
         if (!(vars->gymFlags & 1U)) {
             ScriptImports.Zgeom__Setposdir(vars->weightObj, &vars->weightPos, &vars->weightDir);
             SF.SendCommand(vars->weightObj, MSG_m04_hidedropweightaction, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         case 3:
@@ -1396,7 +1396,7 @@ start_lift:
             ((volatile FlagBits8 *)&((struct ItemAttachArgs *)pFrame->m_pNextVariables)->result)->b0;
         ScriptImports.Zgeom__Setposdir(vars->weightObj, &vars->weightPos, &vars->weightDir);
         SF.SendCommand(vars->weightObj, MSG_m04_showdropweightaction, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 10) != 0) {
+        if (__ob_rt_check_timeout(pSS, 10)) {
             return 0.0f;
         }
     case 10: {
@@ -1439,7 +1439,7 @@ start_lift:
     }
     case 15:
         SF.SendCommand(vars->weightObj, MSG_m04_hidedropweightaction, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 16) != 0) {
+        if (__ob_rt_check_timeout(pSS, 16)) {
             return 0.0f;
         }
     case 16: {
@@ -1472,7 +1472,7 @@ start_lift:
     case 19:
         vframe->leaveMoveResult = ((struct MoveObjArgs *)pFrame->m_pNextVariables)->result;
         SF.SendCommand(pSS->m_rThis, MSG_activate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 20) != 0) {
+        if (__ob_rt_check_timeout(pSS, 20)) {
             return 0.0f;
         }
     case 20:
@@ -1481,7 +1481,7 @@ start_lift:
     case 21:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1680,7 +1680,7 @@ resume:
     case 4: {
         REF self = pSS->m_rThis;
         SF.SendCommand(self, MSG_activate, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     }
@@ -1690,7 +1690,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1808,7 +1808,7 @@ f32 M04_M04_Rehabtarget_Fat_PlayRandomIdleAnimation(ScriptState *pSS) {
     case 7:
     case 8:
         if (!(ScriptImports.Engine__Gettime() >= vframe->startTime + vframe->duration)) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -1844,7 +1844,7 @@ f32 M04_M04_Rehabtarget_Fat_PlayRandomIdleAnimation(ScriptState *pSS) {
             }
         }
     case 9:
-        if (__ob_rt_check_timeout(pSS, 10) != 0) {
+        if (__ob_rt_check_timeout(pSS, 10)) {
             return 0.0f;
         }
     case 10:

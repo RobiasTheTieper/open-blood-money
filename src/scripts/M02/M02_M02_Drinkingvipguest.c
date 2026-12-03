@@ -636,7 +636,7 @@ void M02_M02_Drinkingvipguest_on_message_9cd(ScriptState *pSS, ZMSG msg, void *p
         ZDebugBreak();
     }
     ((volatile M02_M02_Drinkingvipguest_HoldGuestConversation_Frame *)callFrame)->topicIndex = 1;
-    *(volatile u8 *)&callFrame->conversationFlags = (u8)(*(volatile u8 *)&callFrame->conversationFlags & 0xFE);
+    *(volatile u8 *)&callFrame->conversationFlags = *(volatile u8 *)&callFrame->conversationFlags & 0xFE;
     __ob_rt_call(pSS, &callFrame->header, 0xB, &M02_M02_Drinkingvipguest_HoldGuestConversation_fc);
     SF.Free(callFrame);
 }
@@ -649,7 +649,7 @@ void M02_M02_Drinkingvipguest_on_message_9ce(ScriptState *pSS, ZMSG msg, void *p
         ZDebugBreak();
     }
     ((volatile M02_M02_Drinkingvipguest_HoldGuestConversation_Frame *)callFrame)->topicIndex = 2;
-    *(volatile u8 *)&callFrame->conversationFlags = (u8)(*(volatile u8 *)&callFrame->conversationFlags & 0xFE);
+    *(volatile u8 *)&callFrame->conversationFlags = *(volatile u8 *)&callFrame->conversationFlags & 0xFE;
     __ob_rt_call(pSS, &callFrame->header, 0xC, &M02_M02_Drinkingvipguest_HoldGuestConversation_fc);
     SF.Free(callFrame);
 }
@@ -662,7 +662,7 @@ void M02_M02_Drinkingvipguest_on_message_9cf(ScriptState *pSS, ZMSG msg, void *p
         ZDebugBreak();
     }
     ((volatile M02_M02_Drinkingvipguest_HoldGuestConversation_Frame *)callFrame)->topicIndex = 3;
-    *(volatile u8 *)&callFrame->conversationFlags = (u8)(*(volatile u8 *)&callFrame->conversationFlags & 0xFE);
+    *(volatile u8 *)&callFrame->conversationFlags = *(volatile u8 *)&callFrame->conversationFlags & 0xFE;
     __ob_rt_call(pSS, &callFrame->header, 0xD, &M02_M02_Drinkingvipguest_HoldGuestConversation_fc);
     SF.Free(callFrame);
 }
@@ -675,7 +675,7 @@ void M02_M02_Drinkingvipguest_on_message_9d0(ScriptState *pSS, ZMSG msg, void *p
         ZDebugBreak();
     }
     ((volatile M02_M02_Drinkingvipguest_HoldGuestConversation_Frame *)callFrame)->topicIndex = 4;
-    *(volatile u8 *)&callFrame->conversationFlags = (u8)(*(volatile u8 *)&callFrame->conversationFlags & 0xFE);
+    *(volatile u8 *)&callFrame->conversationFlags = *(volatile u8 *)&callFrame->conversationFlags & 0xFE;
     __ob_rt_call(pSS, &callFrame->header, 0xE, &M02_M02_Drinkingvipguest_HoldGuestConversation_fc);
     SF.Free(callFrame);
 }
@@ -688,7 +688,7 @@ void M02_M02_Drinkingvipguest_on_message_9d1(ScriptState *pSS, ZMSG msg, void *p
         ZDebugBreak();
     }
     ((volatile M02_M02_Drinkingvipguest_HoldGuestConversation_Frame *)callFrame)->topicIndex = 5;
-    *(volatile u8 *)&callFrame->conversationFlags = (u8)(*(volatile u8 *)&callFrame->conversationFlags & 0xFE);
+    *(volatile u8 *)&callFrame->conversationFlags = *(volatile u8 *)&callFrame->conversationFlags & 0xFE;
     __ob_rt_call(pSS, &callFrame->header, 0xF, &M02_M02_Drinkingvipguest_HoldGuestConversation_fc);
     SF.Free(callFrame);
 }
@@ -1160,7 +1160,7 @@ f32 M02_M02_Drinkingvipguest_ConversationState_enter(ScriptState *pSS) {
 
 void M02_M02_Drinkingvipguest_ConversationState_on_evm02_viptalk(ScriptState *pSS, ZMSG msg, void *pData) {
     const MSG_evm02_viptalk_Payload *payload = pData;
-    ((M02_M02_Drinkingvipguest_ConversationState_Variables *)pSS->m_pStateVariables)->topicIndex = (s32)payload->topicIndex;
+    ((M02_M02_Drinkingvipguest_ConversationState_Variables *)pSS->m_pStateVariables)->topicIndex = payload->topicIndex;
 }
 
 void M02_M02_Drinkingvipguest_ConversationState_messages(ScriptState *pSS, ZMSG msg, void *pData) {
@@ -1226,7 +1226,7 @@ resume:
     case 6:
     case 8:
         if (state->topicIndex == 0) {
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
         case 7:
@@ -1245,7 +1245,7 @@ resume:
         message.sender = pSS->m_rThis;
         message.topicIndex = state->topicIndex;
         SF.SendCommand(vars->partner2, MSG_evm02_viptalk, &message, message.sender);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -1256,7 +1256,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1308,14 +1308,14 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->waypoint = SC_ARGUMENT_WORD(pScriptVariables->waypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->callFlags = (u8)(*(volatile u8 *)&next->callFlags & 0xFE);
+        *(volatile u8 *)&next->callFlags = *(volatile u8 *)&next->callFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->walkResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->walkResult = ((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

@@ -792,7 +792,7 @@ resume:
         }
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -826,7 +826,7 @@ void M01_M01_Guardhousetvguard_on_breakutilbox(ScriptState *pSS, ZMSG msg, void 
     }
     tvGuardFlags2 = pScriptVariables->tvGuardFlags;
     pScriptVariables->tvGuardFlags = tvGuardFlags2 & ~1;
-    pScriptVariables->utilityBox = (s32)payload->utilityBox;
+    pScriptVariables->utilityBox = payload->utilityBox;
     if (tvGuardFlags2 & 2) {
         ((ScriptStateChangeArguments *)stateFrame)->target = &M01_M01_Guardhousetvguard_RepairUtilBoxState;
         __ob_rt_call_state(pSS, stateFrame, 2, &__ob_rt_change_state);
@@ -925,7 +925,7 @@ f32 M01_M01_Guardhousetvguard_LookAround(ScriptState *pSS) {
     case 7: {
         f32 now = ScriptImports.Engine__Gettime();
         if (!(frame->startTime + frame->duration <= now)) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -954,7 +954,7 @@ f32 M01_M01_Guardhousetvguard_LookAround(ScriptState *pSS) {
         }
     }
     case 8:
-        if (__ob_rt_check_timeout(pSS, ExitIndex) != 0) {
+        if (__ob_rt_check_timeout(pSS, ExitIndex)) {
             return 0.0f;
         }
     case ExitIndex:
@@ -1121,7 +1121,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1173,7 +1173,7 @@ f32 M01_M01_Guardhousetvguard_PlaySeatedAnimation(ScriptState *pSS) {
     case 2:
     case 3:
     case 7:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -1192,7 +1192,7 @@ f32 M01_M01_Guardhousetvguard_PlaySeatedAnimation(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Human_SaveInterruptedState_fc);
         return SC_CONTINUE;
     case 8:
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
     case 9:

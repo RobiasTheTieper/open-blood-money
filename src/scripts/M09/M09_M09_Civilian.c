@@ -909,7 +909,7 @@ resume:
             }
         }
         SF.SendCommand(vars->drinkWaiter, MSG_m09_yesplease, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -924,7 +924,7 @@ wait_loop:
         }
     case 9:
         SF.SendScriptCommand(vars->drinkWaiter, MSG_DrinkAcceptDone, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 10) != 0) {
+        if (__ob_rt_check_timeout(pSS, 10)) {
             return 0.0f;
         }
     case 10:
@@ -933,14 +933,14 @@ wait_loop:
     case 6:
     case 7:
         frame->waitCount++;
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
         goto wait_loop;
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1123,7 +1123,7 @@ resume:
     case 3:
     case 4:
 wait_tick:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -1155,7 +1155,7 @@ reply_phase1:
             frame->msgData = &frame->replyPhase1;
             frame->msgId = MSG_CoupleChatSync;
             SF.SendCommand(M09_M09_Civilian_savedBlackWidow, frame->msgId, frame->msgData, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 10) != 0) {
+            if (__ob_rt_check_timeout(pSS, 10)) {
                 return 0.0f;
             }
             goto clear_phase;
@@ -1183,7 +1183,7 @@ reply_phase3:
             frame->msgData = &frame->replyPhase3;
             frame->msgId = MSG_CoupleChatSync;
             SF.SendCommand(M09_M09_Civilian_savedBlackWidow, frame->msgId, frame->msgData, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 14) != 0) {
+            if (__ob_rt_check_timeout(pSS, 14)) {
                 return 0.0f;
             }
             goto clear_phase;
@@ -1221,7 +1221,7 @@ reply_phase3:
         frame->msgData = &frame->replyPhase5;
         frame->msgId = MSG_CoupleChatSync;
         SF.SendCommand(M09_M09_Civilian_savedBlackWidow, frame->msgId, frame->msgData, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 16) != 0) {
+        if (__ob_rt_check_timeout(pSS, 16)) {
             return 0.0f;
         }
     case 10:
@@ -1233,7 +1233,7 @@ clear_phase:
     case 17:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1346,7 +1346,7 @@ resume:
             }
         }
         SF.SendCommand(vars->drinkWaiter, MSG_m09_nothanks, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1355,7 +1355,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1392,7 +1392,7 @@ f32 M09_M09_Civilian_LookAtTargetUnlessFighting(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Basefunc_SendDelayedMessageInFork_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Fightcontroller__Iscombathappening() != 0) {
+        if (ScriptImports.Fightcontroller__Iscombathappening()) {
             break;
         }
         ScriptImports.Zactor__Lookat(pSS->m_rThis, vframe->target);
@@ -1672,7 +1672,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1796,7 +1796,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1939,7 +1939,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->turnFlags = (u8)((vframe->turnFlags & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->turnFlags = (vframe->turnFlags & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
@@ -1956,7 +1956,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -2096,14 +2096,14 @@ clap_loop:
     case 6:
     case 7:
         frame->clapCount++;
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
         goto clap_loop;
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2271,7 +2271,7 @@ void M09_M09_Civilian_on_m09_waitforme(ScriptState *pSS, ZMSG msg, void *pData) 
         ZDebugBreak();
     }
     if ((u32)pScriptVariables->perception.level < eInterestlevel_Suspicious) {
-        pScriptVariables->lookAtTarget = (s32)payload->lookAtTarget;
+        pScriptVariables->lookAtTarget = payload->lookAtTarget;
         ((ScriptStateChangeArguments *)stateFrame)->target = &M09_M09_Civilian_WaitForWaiterState;
         __ob_rt_call_state(pSS, stateFrame, 0x10, &__ob_rt_change_state);
     }
@@ -2406,7 +2406,7 @@ void M09_M09_Civilian_on_perception(ScriptState *pSS, ZMSG msg, void *pData) {
     percType = ev->type;
     if (percType == PERC_WeaponA || percType == PERC_WeaponB) {
         REF actor;
-        if (ScriptImports.Fightcontroller__Iscombathappening() != 0) {
+        if (ScriptImports.Fightcontroller__Iscombathappening()) {
             while (pSS->m_pMessageHandler != NULL) {
                 const SCRIPTCREATOR *handler = pSS->m_pMessageHandler;
                 void (*processMsg)(ScriptState *, ZMSG, void *) = handler->ProcessMessage;
@@ -2473,7 +2473,7 @@ void M09_M09_Civilian_on_perception(ScriptState *pSS, ZMSG msg, void *pData) {
         }
     } else if (percType == PERC_Trespass) {
         ScriptState *levelControl;
-        if (ScriptImports.Fightcontroller__Iscombathappening() != 0) {
+        if (ScriptImports.Fightcontroller__Iscombathappening()) {
             while (pSS->m_pMessageHandler != NULL) {
                 const SCRIPTCREATOR *handler = pSS->m_pMessageHandler;
                 void (*processMsg)(ScriptState *, ZMSG, void *) = handler->ProcessMessage;
@@ -2872,7 +2872,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -3048,7 +3048,7 @@ f32 M09_M09_Civilian_UseObjectState_enter(ScriptState *pSS) {
         stateFlags = *(u8 *)&pStateVariables->useFlags | 1;
         *(u8 *)&pStateVariables->useFlags = stateFlags;
         if (pScriptVariables->loungeSpot != 0) {
-            *(u8 *)&pStateVariables->useFlags = (u8)(stateFlags | 1);
+            *(u8 *)&pStateVariables->useFlags = stateFlags | 1;
             break;
         }
     }
@@ -3142,7 +3142,7 @@ call_use:
     default:
 loop_end:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3206,7 +3206,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -3330,13 +3330,13 @@ resume:
     case 1:
         next = (volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
         next->target = (u32)pScriptVariables->lookAtTarget;
-        next->quickTurnByte = (u8)(next->quickTurnByte & 0xFE);
+        next->quickTurnByte = next->quickTurnByte & 0xFE;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
         vframe->turnFlags = (frame->turnFlags & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        vframe->loopIndex = 0U;
+        vframe->loopIndex = 0;
     case 3:
     case 6:
 loop_check:
@@ -3347,7 +3347,7 @@ loop_check:
         }
     case 7:
         SF.SendScriptCommand(pScriptVariables->lookAtTarget, MSG_m09_nevermind, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     case 8:
@@ -3356,8 +3356,8 @@ loop_check:
         return SC_CONTINUE;
     case 4:
     case 5:
-        vframe->loopIndex = (u8)(vframe->loopIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 6) == 0) {
+        vframe->loopIndex = vframe->loopIndex + 1;
+        if (!__ob_rt_check_timeout(pSS, 6)) {
             goto loop_check;
         }
         return 0.0f;
@@ -3369,7 +3369,7 @@ loop_check:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         } else {
             goto resume;
@@ -3501,7 +3501,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             ((volatile Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
         }
@@ -3510,7 +3510,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3576,13 +3576,13 @@ resume:
     case 1:
         next = (Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next->clip = (u16)M09_M09_Civilian_savedAnim__Special_Clap;
-        *(volatile u8 *)&next->mirror = (u8)(*(volatile u8 *)&next->mirror & 0xFE);
+        *(volatile u8 *)&next->mirror = *(volatile u8 *)&next->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3754,7 +3754,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3864,7 +3864,7 @@ resume:
     case 3:
     case 4:
     case 7:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -3881,7 +3881,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

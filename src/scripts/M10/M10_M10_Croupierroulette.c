@@ -578,7 +578,7 @@ f32 M10_M10_Croupierroulette_root_enter(ScriptState *pSS) {
         pScriptVariables->idleState = &M10_M10_Croupierroulette_FetchRakeState;
         next2 = (Alllevels_Human_AttachItemToRightHand_Frame *)pFrame->m_pNextVariables;
         next2->actor = pSS->m_rThis;
-        next2->item = (s32)pScriptVariables->rakeItem;
+        next2->item = pScriptVariables->rakeItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToRightHand_fc);
         return SC_CONTINUE;
     case 3:
@@ -626,7 +626,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_RunToWaypoint_Frame *args = (volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(SC_POINTER_TYPED_WORD(const STATECONTROLLER *))*(SC_POINTER_TYPED_WORD(const STATECONTROLLER *)*)&pScriptVariables->rakeItem;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_RunToWaypoint_fc);
@@ -639,14 +639,14 @@ resume:
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PickUpItemWithRightHand_fc);
         return SC_CONTINUE;
     case 3:
-        frame->pickupFlags = (u8)((vframe->pickupFlags & 0xFE) | (((Alllevels_Human_PickUpItemWithRightHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->pickupFlags = (vframe->pickupFlags & 0xFE) | (((Alllevels_Human_PickUpItemWithRightHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M10_M10_Croupierroulette_SpinRouletteState;
         __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -828,7 +828,7 @@ resume:
         if (ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, variables->player1) < 500.0f &&
             ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, variables->player2) < 500.0f) {
             SF.SendCommand(variables->player1, MSG_evm10_startplaying, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -836,7 +836,7 @@ resume:
             return 0.0f;
         case 5:
             SF.SendCommand(variables->player2, MSG_evm10_startplaying, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6: {
@@ -964,19 +964,19 @@ resume:
             case 21:;
             }
             SF.SendCommand(variables->player1, MSG_evm10_lostgamble, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 22) != 0) {
+            if (__ob_rt_check_timeout(pSS, 22)) {
                 return 0.0f;
             }
         case 22:
             SF.SendCommand(variables->player2, MSG_evm10_lostgamble, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 23) != 0) {
+            if (__ob_rt_check_timeout(pSS, 23)) {
                 return 0.0f;
             }
         }
     case 23:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

@@ -615,20 +615,20 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->turnResult = (u8)((vframe->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->turnResult = (vframe->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->line = (const char *)(sptr)pScriptVariables->therapistGreeting;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlaySpeechLine_fc);
         return SC_CONTINUE;
     case 3:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M04_M04_Rehabtargetbase_SitDownState;
-        frame->speechResult = (s32)((Alllevels_Human_PlaySpeechLine_Frame *)next)->result;
+        frame->speechResult = ((Alllevels_Human_PlaySpeechLine_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -840,7 +840,7 @@ f32 M04_M04_Rehabtargetbase_PlayDrinkSecretFloorAnimation(ScriptState *pSS) {
         return SC_CONTINUE;
     }
     case 7:
-        if (__ob_rt_check_timeout(pSS, ExitIndex) != 0) {
+        if (__ob_rt_check_timeout(pSS, ExitIndex)) {
             return 0.0f;
         }
     case ExitIndex:
@@ -926,7 +926,7 @@ f32 M04_M04_Rehabtargetbase_root_enter(ScriptState *pSS) {
         return SC_CONTINUE;
     case 2: {
         REF levelControl;
-        vars->levelControlRef = 0U;
+        vars->levelControlRef = 0;
         vars->lastTherapyTime = -1000.0f;
         vars->lastDrinkTime = -1000.0f;
         vars->levelControlSS = 0;
@@ -1103,14 +1103,14 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->turnResult = (u8)((vframe->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->turnResult = (vframe->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->line = (const char *)(sptr)pScriptVariables->seekingTherapist;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlaySpeechLine_fc);
         return SC_CONTINUE;
     case 3:
         next = pFrame->m_pNextVariables;
         returnState2 = ((sptr)pScriptVariables->returnState2);
-        vframe->speechResult = (s32)((Alllevels_Human_PlaySpeechLine_Frame *)next)->result;
+        vframe->speechResult = ((Alllevels_Human_PlaySpeechLine_Frame *)next)->result;
         if (returnState2 != 0) {
             *(sptr *)&((ScriptStateChangeArguments *)next)->target = returnState2;
             __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
@@ -1119,7 +1119,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1141,7 +1141,7 @@ void M04_M04_Rehabtargetbase_on_checkdistanceenter(ScriptState *pSS, ZMSG msg, v
         ZDebugBreak();
     }
     pScriptVariables->hitmanNearby = 1;
-    if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) != 0) {
+    if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis)) {
         __ob_rt_call(pSS, callFrame, 6, &M04_M04_Rehabtargetbase_CheckAtTherapist_fc);
     }
     SF.Free(callFrame);
@@ -1706,19 +1706,19 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->walkResult = (s32)((u32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result);
+        frame->walkResult = (u32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         pScriptVariables->atTherapist = 1;
         next = (volatile Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables;
         next->duration = 0;
         next->postureArg = 0;
-        next->staySeatedByte = (u8)(next->staySeatedByte & 0xFE);
+        next->staySeatedByte = next->staySeatedByte & 0xFE;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_SitDown_fc);
         return SC_CONTINUE;
     case 3:
         vframe->sitResult = (frame->sitResult & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1809,7 +1809,7 @@ resume:
     case 4:
     case 5:
     case 7:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -1819,7 +1819,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

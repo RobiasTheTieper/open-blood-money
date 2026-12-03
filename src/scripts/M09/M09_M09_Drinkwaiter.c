@@ -999,7 +999,7 @@ void M09_M09_Drinkwaiter_on_checkinsideleave(ScriptState *pSS, ZMSG msg, void *p
     currentTarget = pScriptVariables->currentTarget;
     if (currentTarget == payload->object) {
         SF.SendScriptCommand(currentTarget, MSG_m09_nevermind, NULL, pSS->m_rThis);
-        pScriptVariables->currentTarget = 0U;
+        pScriptVariables->currentTarget = 0;
         if (pScriptVariables->perception.level == eInterestlevel_Neutral) {
             __ob_rt_call(pSS, frame, 0xB, SC_VIRTUAL_FUNCTION(pSS, VSlot_EnterIdle));
         }
@@ -1063,7 +1063,7 @@ f32 M09_M09_Drinkwaiter_CallGuestForGlassState_destroy(ScriptState *pSS) {
     case 1:
         if (!(*(u8 *)&pStateVariables->stateFlags & 1)) {
             SF.SendScriptCommand(pScriptVariables->currentTarget, MSG_m09_nevermind, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         }
@@ -1220,7 +1220,7 @@ resume:
         pFrame->m_lNextVariablesSize = frameSize;
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->loopIndex = 0U;
+        frame->loopIndex = 0;
     case 2:
     case 5:
 loop_check:
@@ -1231,7 +1231,7 @@ loop_check:
         }
     case 6:
         SF.SendScriptCommand(pScriptVariables->currentTarget, MSG_m09_nevermind, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -1242,8 +1242,8 @@ loop_check:
         return SC_CONTINUE;
     case 3:
     case 4:
-        frame->loopIndex = (u8)(vframe->loopIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 5) == 0) {
+        frame->loopIndex = vframe->loopIndex + 1;
+        if (!__ob_rt_check_timeout(pSS, 5)) {
             goto loop_check;
         }
         return 0.0f;
@@ -1255,7 +1255,7 @@ loop_check:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         } else {
             goto resume;
@@ -1436,7 +1436,7 @@ resume:
     case 9:
         frame->actionFlags.b3 = ((const struct LookAtTargetArgs *)pFrame->m_pNextVariables)->result.b0;
         SF.SendCommand(vars->currentTarget, MSG_m09_heretopickupemptyglass, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 10) != 0) {
+        if (__ob_rt_check_timeout(pSS, 10)) {
             return 0.0f;
         }
     case 10:
@@ -1446,7 +1446,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1584,8 +1584,8 @@ resume:
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 3:
-        frame->turnFlags = (u8)((vframe->turnFlags & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
-        ((volatile M09_M09_Drinkwaiter_PickUpPlate_Frame *)pFrame->m_pNextVariables)->tray = (s32)pScriptVariables->currentTray;
+        frame->turnFlags = (vframe->turnFlags & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
+        ((volatile M09_M09_Drinkwaiter_PickUpPlate_Frame *)pFrame->m_pNextVariables)->tray = pScriptVariables->currentTray;
         __ob_rt_call(pSS, pFrame, 4, &M09_M09_Drinkwaiter_PickUpPlate_fc);
         return SC_CONTINUE;
     case 4:
@@ -1600,7 +1600,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1722,7 +1722,7 @@ resume:
     case 6:
 refill_loop:
         if ((s8)frame->loopIndex < (s8)frame->glassCount) {
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
         case 7:
@@ -1751,7 +1751,7 @@ refill_loop:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1812,7 +1812,7 @@ f32 M09_M09_Drinkwaiter_OfferDrinkState_destroy(ScriptState *pSS) {
     case 1:
         if (!(*(u8 *)&pStateVariables->stateFlags & 1)) {
             SF.SendScriptCommand(pScriptVariables->currentTarget, MSG_m09_nevermind, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         }
@@ -1898,7 +1898,7 @@ void M09_M09_Drinkwaiter_WaitForDrinkAnswerState_on_m09_yesplease(ScriptState *p
     ScriptImports.Item__Removeitemfromcontainer(pScriptVariables->drink, pScriptVariables->currentTray);
     ScriptImports.Zlist__Remove(pScriptVariables->currentTrayList, pScriptVariables->drink);
     ScriptImports.Zlist__Add(pScriptVariables->activeGlassList, pScriptVariables->drink);
-    pScriptVariables->drinksLeft = (u8)(pScriptVariables->drinksLeft - 1);
+    pScriptVariables->drinksLeft = pScriptVariables->drinksLeft - 1;
     ScriptImports.Zlist__Add(pScriptVariables->declinedDrinkList, pScriptVariables->currentTarget);
     SF.SendCommand(pScriptVariables->currentTarget, MSG_m09_takethedrink, NULL, pSS->m_rThis);
     pStateVariables->answerFlags |= 1;
@@ -1954,7 +1954,7 @@ resume:
         pFrame->m_lNextVariablesSize = frameSize;
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->loopIndex = 0U;
+        frame->loopIndex = 0;
     case 2:
     case 5:
 loop_check:
@@ -1965,7 +1965,7 @@ loop_check:
         }
     case 6:
         SF.SendScriptCommand(pScriptVariables->currentTarget, MSG_m09_nevermind, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -1974,8 +1974,8 @@ loop_check:
         return SC_CONTINUE;
     case 3:
     case 4:
-        frame->loopIndex = (u8)(vframe->loopIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 5) == 0) {
+        frame->loopIndex = vframe->loopIndex + 1;
+        if (!__ob_rt_check_timeout(pSS, 5)) {
             goto loop_check;
         }
         return 0.0f;
@@ -1987,7 +1987,7 @@ loop_check:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         } else {
             goto resume;
@@ -2069,7 +2069,7 @@ resume:
     case 5:
 nextDrink:
         if (frame->drinkIndex < ScriptImports.Zlist__Getcount(variables->currentTrayList)) {
-            if (__ob_rt_check_timeout(pSS, 6) == 0) {
+            if (!__ob_rt_check_timeout(pSS, 6)) {
             case 6:
                 frame->candidate = ScriptImports.Zlist__Getref(variables->currentTrayList, frame->drinkIndex);
                 if (ScriptImports.Zhm3Actor__Getitemnumbites(pSS->m_rThis, frame->candidate) > 0) {
@@ -2081,7 +2081,7 @@ offerDrink:
                     frame->messageData = (void *)&frame->offer;
                     frame->message = MSG_m09_drinkoffer;
                     SF.SendCommand(variables->currentTarget, frame->message, frame->messageData, pSS->m_rThis);
-                    if (__ob_rt_check_timeout(pSS, 8) != 0) {
+                    if (__ob_rt_check_timeout(pSS, 8)) {
                         return 0.0f;
                     }
                 case 8:
@@ -2104,7 +2104,7 @@ offerDrink:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         } else {
             goto resume;
@@ -2243,7 +2243,7 @@ resume:
         case 4:
 guest_loop:
             if ((s8)frame->loopIndex < (s8)frame->guestCount) {
-                if (__ob_rt_check_timeout(pSS, 5) != 0) {
+                if (__ob_rt_check_timeout(pSS, 5)) {
                     return 0.0f;
                 }
             case 5:
@@ -2271,7 +2271,7 @@ guest_loop:
     case 10:
 glass_loop:
         if ((s8)frame->loopIndex < ScriptImports.Zlist__Getcount(vars->activeGlassList)) {
-            if (__ob_rt_check_timeout(pSS, 11) != 0) {
+            if (__ob_rt_check_timeout(pSS, 11)) {
                 return 0.0f;
             }
         case 11:
@@ -2308,7 +2308,7 @@ glass_loop:
     case 15:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2432,7 +2432,7 @@ f32 M09_M09_Drinkwaiter_PickUpPlate(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickupPlateClip;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = (f32)vframe->metakeyframenr;
+            playback->to = vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -2440,7 +2440,7 @@ f32 M09_M09_Drinkwaiter_PickUpPlate(ScriptState *pSS) {
     case 2:
         next3 = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
         next3->actor = pSS->m_rThis;
-        next3->item = (s32)vframe->tray;
+        next3->item = vframe->tray;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
     case 3:
@@ -2450,14 +2450,14 @@ f32 M09_M09_Drinkwaiter_PickUpPlate(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
             playback->clip = pScriptVariables->pickupPlateClip;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = (f32)vframe->metakeyframenr;
+            playback->from = vframe->metakeyframenr;
             playback->to = -1.0f;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -2568,7 +2568,7 @@ f32 M09_M09_Drinkwaiter_PlaceTray(ScriptState *pSS) {
         } else {
             ScriptImports.Zgeom__Copyobjectpos(frame->placedTray, frame->placeSpot);
         }
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:

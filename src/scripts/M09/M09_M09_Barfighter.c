@@ -1041,7 +1041,7 @@ void M09_M09_Barfighter_FallingAfterPushState_on_resumescript(ScriptState *pSS, 
             ScriptImports.Silevelcontrol__Incpusheddeath();
         }
         ScriptImports.Silevelcontrol__Incaccidentkill(pSS->m_rThis);
-        pStateVariables->fallDamage = (s32)(pStateVariables->fallDamage + 0x3E8);
+        pStateVariables->fallDamage = pStateVariables->fallDamage + 0x3E8;
     }
     pStateVariables->resumed = 1;
     M09_M09_Barfighter_BarFightState_messages(pSS, msg, pData);
@@ -1076,8 +1076,8 @@ resume:
     case 2:
     case 3:
     case 5:
-        if (ScriptImports.Zactor__Isragdollactive(pSS->m_rThis, pSS->m_rThis) == 0) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (!ScriptImports.Zactor__Isragdollactive(pSS->m_rThis, pSS->m_rThis)) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -1087,13 +1087,13 @@ resume:
 check_ragdoll_fall:
         if (ScriptImports.Zactor__Isragdollactive(pSS->m_rThis, pSS->m_rThis) != 0 && !(pStateVariables->fallFlags & 2)) {
             if (!(200.0f <= pStateVariables->fallDistance)) {
-                if (__ob_rt_check_timeout(pSS, 9) != 0) {
+                if (__ob_rt_check_timeout(pSS, 9)) {
                     return 0.0f;
                 }
             case 9:
                 ScriptImports.Zgeom__Getposition(&pStateVariables->endPosition, pSS->m_rThis);
                 pFrame->m_lFunctionIndex = 0xA;
-                pStateVariables->fallDistance = (f32)(pStateVariables->startPosition.y - pStateVariables->endPosition.y);
+                pStateVariables->fallDistance = pStateVariables->startPosition.y - pStateVariables->endPosition.y;
                 return 0.05f;
             }
         case 11:
@@ -1107,7 +1107,7 @@ resume_script:
         case 13:
         case 14:
         case 16:
-            if (__ob_rt_check_timeout(pSS, 0xF) != 0) {
+            if (__ob_rt_check_timeout(pSS, 0xF)) {
                 return 0.0f;
             }
         case 15:
@@ -1123,14 +1123,14 @@ resume_script:
     case 8:
         goto check_ragdoll_fall;
     case 10:
-        if (ScriptImports.Silevelcontrol__Isactorinwaterbox(pSS->m_rThis) != 0) {
+        if (ScriptImports.Silevelcontrol__Isactorinwaterbox(pSS->m_rThis)) {
             pStateVariables->ragdollHandled = 1;
         }
         goto check_ragdoll_fall;
     case 17:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1191,7 +1191,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1254,7 +1254,7 @@ void M09_M09_Barfighter_BarFightState_on_actorunconscious(ScriptState *pSS, ZMSG
     if (pScriptVariables->provocationCount < 2) {
         ((ScriptStateChangeArguments *)stateFrame)->target = &M09_M09_Barfighter_GetUpAfterKnockoutState;
         __ob_rt_call_state(pSS, stateFrame, 0x12, &__ob_rt_change_state);
-        pScriptVariables->provocationCount = (s8)((u8)pScriptVariables->provocationCount + 1);
+        pScriptVariables->provocationCount = (u8)pScriptVariables->provocationCount + 1;
     } else {
         pScriptVariables->provocationCount = 0;
         ((Alllevels_Basefunc_SetAlertTarget_Frame *)stateFrame)->actor = (s32)(Alllevels_Perceptionconverter_savedHitman);
@@ -1412,7 +1412,7 @@ resume:
     case 3:
     case 5:
         if (ScriptImports.Zhm3Actor__Actorbeingpushed(pSS->m_rThis) != 0) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -1425,13 +1425,13 @@ resume:
         }
     case 7:
         SF.SendScriptCommand(pSS->m_rThis, MSG_resumescript, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1657,7 +1657,7 @@ resume:
     case 1:
         next2 = (Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next2->clip = (u16)M09_M09_Barfighter_savedAnim__Special_Clap;
-        *(volatile u8 *)&next2->frameFlags = (s8)(*(volatile u8 *)&next2->frameFlags & 0xFE);
+        *(volatile u8 *)&next2->frameFlags = *(volatile u8 *)&next2->frameFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
         return SC_CONTINUE;
     case 2:
@@ -1666,7 +1666,7 @@ resume:
         return SC_CONTINUE;
     case 3:
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = Alllevels_Perceptionconverter_savedHitman;
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte = (u8)(((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte & 0xFE);
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte = ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte & 0xFE;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
@@ -1676,19 +1676,19 @@ resume:
         next3 = pFrame->m_pNextVariables;
         ((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)next3)->target = (s32)(Alllevels_Perceptionconverter_savedHitman);
         *(volatile SC_POINTER_SLOT(s32) *)&((Alllevels_Basefunc_RunToWaypoint_Frame *)next3)->followUp = 0;
-        *(volatile u8 *)&((Alllevels_Basefunc_RunToWaypoint_Frame *)next3)->seatIndex = (s8)(*(volatile u8 *)&((Alllevels_Basefunc_RunToWaypoint_Frame *)next3)->seatIndex & ~1);
+        *(volatile u8 *)&((Alllevels_Basefunc_RunToWaypoint_Frame *)next3)->seatIndex = *(volatile u8 *)&((Alllevels_Basefunc_RunToWaypoint_Frame *)next3)->seatIndex & ~1;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_RunToWaypoint_fc);
         return SC_CONTINUE;
     case 5:
         *(volatile ScriptArgumentWord *)&frame->moveResult = *(volatile ScriptArgumentWord *)&((Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = Alllevels_Perceptionconverter_savedHitman;
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte = (u8)(((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte & 0xFE);
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte = ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte & 0xFE;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 6:
         next = (Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables;
-        frame->turnFlags = (u8)((*(volatile u8 *)&frame->turnFlags & 0xFD) | (((u8)((Alllevels_Human_TurnToFaceObject_Frame *)next)->frameFlags & 1) * 2));
+        frame->turnFlags = (*(volatile u8 *)&frame->turnFlags & 0xFD) | (((u8)((Alllevels_Human_TurnToFaceObject_Frame *)next)->frameFlags & 1) * 2);
         next->duration = 0;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
@@ -1704,7 +1704,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1949,7 +1949,7 @@ resume:
     case 3:
         if (vars->flags.bits.b0) {
             SF.SendCommand(vars->fightPartner, MSG_m09_begindance, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4: {
@@ -1986,7 +1986,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2133,7 +2133,7 @@ f32 M09_M09_Barfighter_PunchTarget(ScriptState *pSS) {
     case 1:
         next = (Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
         *(volatile sptr *)&next->target = (sptr)vframe->target;
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next)->quickTurnByte = (u8)(((volatile Alllevels_Human_TurnToFaceObject_Frame *)next)->quickTurnByte | 1);
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next)->quickTurnByte = ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next)->quickTurnByte | 1;
         *(volatile f32 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
@@ -2265,7 +2265,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2471,7 +2471,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -2678,7 +2678,7 @@ resume:
     case 2: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state8NextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -2686,13 +2686,13 @@ resume:
     case 3:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M09_M09_Barfighter_WaitForPartnerReadyState;
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2877,12 +2877,12 @@ resume:
         next2 = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next2->target = SC_ARGUMENT_WORD(pScriptVariables->loungeSpot);
         *(volatile SC_POINTER_SLOT(s32) *)&next2->followUp = 0;
-        *(volatile u8 *)&next2->user = (u8)(*(volatile u8 *)&next2->user | 1);
+        *(volatile u8 *)&next2->user = *(volatile u8 *)&next2->user | 1;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 3:
         next = pFrame->m_pNextVariables;
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         ((Alllevels_Human_PlayStandAnimationByTension_Frame *)next)->duration = 0;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
@@ -2898,7 +2898,7 @@ resume:
     case 6:
     case 7:
     case 9:
-        if (__ob_rt_check_timeout(pSS, 8) != 0) {
+        if (__ob_rt_check_timeout(pSS, 8)) {
             return 0.0f;
         }
     case 8:
@@ -2908,7 +2908,7 @@ resume:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3057,7 +3057,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3189,7 +3189,7 @@ resume:
 retry_loop:
         if ((s8)frame->retryCount < 20) {
             SF.SendScriptCommand(vars->fightPartner, MSG_m09_readytodance, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -3202,14 +3202,14 @@ retry_loop:
     case 7:
     case 8:
         frame->retryCount++;
-        if (__ob_rt_check_timeout(pSS, 9) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 9)) {
             goto retry_loop;
         }
         return 0.0f;
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3380,7 +3380,7 @@ resume:
     case 4:
     case 5:
     case 11:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -3420,7 +3420,7 @@ resume:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3451,7 +3451,7 @@ f32 M09_M09_Barfighter_DamageReactionState_enter(ScriptState *pSS) {
         if (ScriptImports.Zhm3Actor__Enableubholdanim(pSS->m_rThis) != 0) {
             ScriptImports.Zhm3Actor__Disableubholdanims(pSS->m_rThis);
         } else {
-            pStateVariables->reactionFlags = (u8)(pStateVariables->reactionFlags & 0xFE);
+            pStateVariables->reactionFlags = pStateVariables->reactionFlags & 0xFE;
         }
     }
     return __ob_rt_return(pSS);
@@ -3680,7 +3680,7 @@ poll_ragdoll:
             ScriptImports.Zactor__Isragdollactive(pSS->m_rThis, pSS->m_rThis) == 0) {
             goto leave_ragdoll;
         }
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -3698,7 +3698,7 @@ leave_ragdoll:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3788,7 +3788,7 @@ resume:
         pSS->m_Flags &= ~SC_KEEP_RUNNING;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

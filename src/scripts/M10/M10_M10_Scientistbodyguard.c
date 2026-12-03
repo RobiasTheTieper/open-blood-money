@@ -954,18 +954,18 @@ resume:
         pScriptVariables->item2 = item;
         ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->target = item;
         *(volatile SC_POINTER_SLOT(s32) *)&next2->followUp = 0;
-        *(volatile u8 *)&next2->user = (s8)(*(volatile u8 *)&next2->user & 0xFE);
+        *(volatile u8 *)&next2->user = *(volatile u8 *)&next2->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         next3 = pFrame->m_pNextVariables;
         vframe->callResult = (const STATECONTROLLER *)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next3)->result;
-        ((volatile M10_M10_Guard_Room_IsObjectInArea_Frame *)next3)->object = (s32)pScriptVariables->item2;
+        ((volatile M10_M10_Guard_Room_IsObjectInArea_Frame *)next3)->object = pScriptVariables->item2;
         __ob_rt_call(pSS, pFrame, 3, &M10_M10_Guard_Room_IsObjectInArea_fc);
         return SC_CONTINUE;
     case 3:
         next = pFrame->m_pNextVariables;
-        frame->actionFlags = (u8)((vframe->actionFlags & 0xFE) | ((u8)((M10_M10_Guard_Room_IsObjectInArea_Frame *)next)->insideArea & 1));
+        frame->actionFlags = (vframe->actionFlags & 0xFE) | ((u8)((M10_M10_Guard_Room_IsObjectInArea_Frame *)next)->insideArea & 1);
         if (!(vframe->actionFlags & 1)) {
             ((M10_M10_Scientistbodyguard_SetIdleState_Frame *)next)->nextState = &M10_M10_Scientistbodyguard_RunToWaypointState;
             __ob_rt_call(pSS, pFrame, 4, &M10_M10_Scientistbodyguard_SetIdleState_fc);
@@ -981,7 +981,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1031,7 +1031,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1074,7 +1074,7 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->courierWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user & 0xFE);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -1086,7 +1086,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1188,7 +1188,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1276,7 +1276,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1319,11 +1319,11 @@ resume:
         next = (Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->suitcaseCheckWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->seatIndex = (u8)(*(volatile u8 *)&next->seatIndex & 0xFE);
+        *(volatile u8 *)&next->seatIndex = *(volatile u8 *)&next->seatIndex & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_RunToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->callResult = (s32)((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->callResult = ((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         __ob_rt_call(pSS, pFrame, 3, &M10_M10_Scientistbodyguard_PutDownItem_fc);
         return SC_CONTINUE;
     case 3:
@@ -1338,7 +1338,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1392,7 +1392,7 @@ resume:
     default:
 loop_continue:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1471,9 +1471,9 @@ void M10_M10_Scientistbodyguard_FollowFormationState_on_updateposition(ScriptSta
     M10_M10_Scientistbodyguard_FollowFormationState_Variables *pStateVariables;
 
     pStateVariables = pSS->m_pStateVariables;
-    pStateVariables->x = (f32)payload->position.x;
-    pStateVariables->y = (f32)payload->position.y;
-    pStateVariables->z = (f32)payload->position.z;
+    pStateVariables->x = payload->position.x;
+    pStateVariables->y = payload->position.y;
+    pStateVariables->z = payload->position.z;
     pStateVariables->positionUpdated = 1;
 }
 
@@ -1580,7 +1580,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1688,7 +1688,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1733,9 +1733,9 @@ f32 M10_M10_Scientistbodyguard_RandomIntInRange(ScriptState *pSS) {
         minSec2 = vframe->minSec;
         frame->randomValue = (s32)((f32)minSec2 + (ScriptImports.Engine__Random() * (f32)((vframe->maxSec - vframe->minSec) + 1)));
         if (vframe->randomValue > vframe->maxSec) {
-            frame->randomValue = (s32)vframe->maxSec;
+            frame->randomValue = vframe->maxSec;
         }
-        frame->result = (s32)vframe->randomValue;
+        frame->result = vframe->randomValue;
     }
     return __ob_rt_return(pSS);
 }
@@ -1756,7 +1756,7 @@ f32 M10_M10_Scientistbodyguard_IsCarryingItem(ScriptState *pSS) {
     case 1:
         frame->owner = ScriptImports.Item__Getowner(pScriptVariables->item2);
         vframe->ownerIsSelf = vframe->owner == pSS->m_rThis;
-        frame->result = (s8)(*(volatile u8 *)&frame->carryFlags & 1);
+        frame->result = *(volatile u8 *)&frame->carryFlags & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -1826,14 +1826,14 @@ resume:
         next = (Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->runWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->seatIndex = (u8)(*(volatile u8 *)&next->seatIndex & 0xFE);
+        *(volatile u8 *)&next->seatIndex = *(volatile u8 *)&next->seatIndex & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_RunToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->callResult = (s32)((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->callResult = ((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1863,7 +1863,7 @@ f32 M10_M10_Scientistbodyguard_AdjustSoundPerceptionLevel(ScriptState *pSS) {
             frame->result = 0;
             break;
         }
-        frame->result = (s32)vframe->level;
+        frame->result = vframe->level;
     }
     return __ob_rt_return(pSS);
 }
@@ -1973,7 +1973,7 @@ f32 M10_M10_Scientistbodyguard_PickUpItem(ScriptState *pSS) {
         pReachForItem->clip = pScriptVariables->pickUpClip;
         pReachForItem->mode = UpperBodySegment;
         pReachForItem->from = 0.0f;
-        pReachForItem->to = (f32)pLivePickUp->pickUpFrame;
+        pReachForItem->to = pLivePickUp->pickUpFrame;
         pReachForItem->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1989,13 +1989,13 @@ f32 M10_M10_Scientistbodyguard_PickUpItem(ScriptState *pSS) {
         pLiftItem = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         pLiftItem->clip = pScriptVariables->pickUpClip;
         pLiftItem->mode = UpperBodySegment;
-        pLiftItem->from = (f32)pLivePickUp->pickUpFrame;
+        pLiftItem->from = pLivePickUp->pickUpFrame;
         pLiftItem->to = -1.0f;
         pLiftItem->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 5:
-        if (__ob_rt_check_timeout(pSS, CleanupIndex) != 0) {
+        if (__ob_rt_check_timeout(pSS, CleanupIndex)) {
             return 0.0f;
         }
     case CleanupIndex:
@@ -2369,7 +2369,7 @@ face_destination:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

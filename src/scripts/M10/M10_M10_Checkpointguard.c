@@ -785,14 +785,14 @@ f32 M10_M10_Checkpointguard_HasAnyKeycard(ScriptState *pSS) {
                 break;
             }
             if (ScriptImports.Silevelcontrol__Isiteminhminventory(
-                    ScriptImports.Zlist__Getref(variables->keycards, saved->index)) != 0) {
+                    ScriptImports.Zlist__Getref(variables->keycards, saved->index))) {
                 frame->found = 1;
 finish:
                 return __ob_rt_return(pSS);
             }
         case 3:
             frame->index = saved->index + 1;
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -828,7 +828,7 @@ finish:
             }
         case 3:
             frame->index = saved->index + 1;
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -904,8 +904,8 @@ f32 M10_M10_Checkpointguard_DenyAccess(ScriptState *pSS) {
     case 3:
     case 4:
 waitForHitman:
-        if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) == 0) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (!ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis)) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -947,7 +947,7 @@ waitForHitman:
         case 11:
         case 12:
             frame->attempt = frame->attempt + 1;
-            if (__ob_rt_check_timeout(pSS, 13) != 0) {
+            if (__ob_rt_check_timeout(pSS, 13)) {
                 return 0.0f;
             }
         }
@@ -987,7 +987,7 @@ f32 M10_M10_Checkpointguard_root_enter(ScriptState *pSS) {
         return SC_CONTINUE;
     case 2:
         pScriptVariables->flag2DC_1 = 1;
-        pScriptVariables->watchTarget = (s32)pScriptVariables->firstWatchPost;
+        pScriptVariables->watchTarget = pScriptVariables->firstWatchPost;
         pScriptVariables->sitRelaxedAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/Sit/SitRelaxed");
         pScriptVariables->mayPass = 0;
         pScriptVariables->hitmanSeen = 0;
@@ -1035,7 +1035,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->turnFlags = (u8)((vframe->turnFlags & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->turnFlags = (vframe->turnFlags & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
@@ -1051,7 +1051,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1113,7 +1113,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_RunToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->runResult = (s32)((Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->runResult = ((Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             ((volatile Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
         }
@@ -1122,7 +1122,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1157,7 +1157,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1185,9 +1185,9 @@ f32 M10_M10_Checkpointguard_RandomIntInRange(ScriptState *pSS) {
         minVal2 = vframe->minVal;
         frame->randomValue = (s32)((f32)minVal2 + (ScriptImports.Engine__Random() * (f32)((vframe->maxVal - vframe->minVal) + 1)));
         if (vframe->randomValue > vframe->maxVal) {
-            frame->randomValue = (s32)vframe->maxVal;
+            frame->randomValue = vframe->maxVal;
         }
-        frame->result = (s32)vframe->randomValue;
+        frame->result = vframe->randomValue;
     }
     return __ob_rt_return(pSS);
 }
@@ -1280,7 +1280,7 @@ void M10_M10_Checkpointguard_on_checkinsideenter(ScriptState *pSS, ZMSG msg, voi
     if (frame == NULL) {
         ZDebugBreak();
     }
-    if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) != 0) {
+    if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis)) {
         variables->hitmanSeen = 1;
     }
     watchState = &M10_M10_Checkpointguard_WatchTargetState;
@@ -1546,7 +1546,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

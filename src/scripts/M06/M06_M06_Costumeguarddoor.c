@@ -610,19 +610,19 @@ resume:
     case 1:
         next2 = (volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
         next2->target = (s32)(Alllevels_Perceptionconverter_savedHitman);
-        next2->quickTurnByte = (u8)(next2->quickTurnByte | 1);
+        next2->quickTurnByte = next2->quickTurnByte | 1;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
         next = (Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
-        frame->turnFlags = (u8)((vframe->turnFlags & 0xFE) | ((u8)next->frameFlags & 1));
+        frame->turnFlags = (vframe->turnFlags & 0xFE) | ((u8)next->frameFlags & 1);
         ((Alllevels_Human_PlaySpeechLine_Frame *)next)->line = "/M06/Oneliners/GuardRejectsHMAsBirdTerrorist/M06_GRHMABT_01Guard";
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlaySpeechLine_fc);
         return SC_CONTINUE;
     case 3:
         virtualFunction = SC_VIRTUAL_FUNCTION(pSS, VSlot_EnterIdle);
-        frame->speechResult = (s32)((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
+        frame->speechResult = ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
         __ob_rt_call(pSS, pFrame, 4, virtualFunction);
         return SC_CONTINUE;
     case SC_EXIT:
@@ -633,7 +633,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -745,7 +745,7 @@ f32 M06_M06_Costumeguarddoor_AfterFriskTurn(ScriptState *pSS) {
         }
         break;
     case 2:
-        frame->speechResult = (s32)((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
+        frame->speechResult = ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
         ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, "/M06/Oneliners/HMEntersAsDeliveryGuy/M06_HMEADG_01Guard");
     }
     SF.Free(pFrame->m_pNextVariables);

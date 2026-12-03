@@ -605,14 +605,14 @@ f32 M06_M06_Puker_SayPartyIdleLine(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Human_PlaySpeechLine_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) == 0) {
+        if (!ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             ((Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->line = "/M06/Oneliners/PartyGuestMaleIdles/M06_PGMI_04CPGM";
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_PlaySpeechLine_fc);
             return SC_CONTINUE;
         }
         break;
     case 2:
-        frame->speechResult = (s32)((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
+        frame->speechResult = ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
         pScriptVariables->saidPartyIdleLine = 1;
     }
     SF.Free(pFrame->m_pNextVariables);
@@ -814,7 +814,7 @@ resume:
     case 4:
     case 5:
     case 13:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -855,7 +855,7 @@ pukeCheck:
             activateMessage = variables->activationTarget;
             SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m06_sendactivaterecursive,
                 &activateMessage, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 10) != 0) {
+            if (__ob_rt_check_timeout(pSS, 10)) {
                 return 0.0f;
             }
         case 10:
@@ -882,7 +882,7 @@ wait:
         repeatedActivateMessage = variables->activationTarget;
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m06_sendactivaterecursive,
             &repeatedActivateMessage, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 12) != 0) {
+        if (__ob_rt_check_timeout(pSS, 12)) {
             return 0.0f;
         }
     case 12:
@@ -896,7 +896,7 @@ wait:
     case 14:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         } else {
             goto resume;

@@ -101,7 +101,7 @@ f32 M11_M11_Limo_HideSelfAndListedObjects(ScriptState *pSS) {
     case 1:
         ScriptImports.Zgeom__Hide(pSS->m_rThis, 1);
         frame->count = ScriptImports.Zlist__Getcount(pScriptVariables->listedObjects);
-        frame->nr = 0U;
+        frame->nr = 0;
         for (;;) {
         case 2:
         case 4:
@@ -111,8 +111,8 @@ f32 M11_M11_Limo_HideSelfAndListedObjects(ScriptState *pSS) {
             frame->ref = ScriptImports.Zlist__Getref(pScriptVariables->listedObjects, (s32)(s8)vframe->nr);
             ScriptImports.Zgeom__Hide(vframe->ref, 1);
         case 3:
-            frame->nr = (u8)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            frame->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -155,7 +155,7 @@ resume:
     case 2:
         carPath = pScriptVariables->arrivalCarPath;
         *(volatile s32 *)&((M11_SetCarPathAndDriveToPathEnd_Frame *)pFrame->m_pNextVariables)->path = carPath;
-        *(volatile u8 *)&((M11_SetCarPathAndDriveToPathEnd_Frame *)pFrame->m_pNextVariables)->initDirPos = (u8)(*(volatile u8 *)&((M11_SetCarSpeedMultiplier_Frame *)pFrame->m_pNextVariables)->multiplier & 0xFE);
+        *(volatile u8 *)&((M11_SetCarPathAndDriveToPathEnd_Frame *)pFrame->m_pNextVariables)->initDirPos = *(volatile u8 *)&((M11_SetCarSpeedMultiplier_Frame *)pFrame->m_pNextVariables)->multiplier & 0xFE;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Vehicles_Car_FollowPath_fc);
         return SC_CONTINUE;
     case 3:
@@ -164,7 +164,7 @@ resume:
     case 4:
         carPath = pScriptVariables->departureCarPath;
         *(volatile s32 *)&((M11_SetCarPathAndDriveToPathEnd_Frame *)pFrame->m_pNextVariables)->path = carPath;
-        *(volatile u8 *)&((M11_SetCarPathAndDriveToPathEnd_Frame *)pFrame->m_pNextVariables)->initDirPos = (u8)(((volatile M11_M11_Limo_HideSelfAndListedObjects_Frame *)pFrame->m_pNextVariables)->nr & 0xFE);
+        *(volatile u8 *)&((M11_SetCarPathAndDriveToPathEnd_Frame *)pFrame->m_pNextVariables)->initDirPos = ((volatile M11_M11_Limo_HideSelfAndListedObjects_Frame *)pFrame->m_pNextVariables)->nr & 0xFE;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Vehicles_Car_FollowPath_fc);
         return SC_CONTINUE;
     case 5:
@@ -174,7 +174,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

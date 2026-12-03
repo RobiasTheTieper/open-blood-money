@@ -122,7 +122,7 @@ f32 M12_M12_Levelcontrol_root_enter(ScriptState *pSS) {
         civilianRef2 = pScriptVariables->civilianRef;
         if (civilianRef2 != 0) {
             SF.SendScriptCommand(civilianRef2, MSG_actordead, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
         }
@@ -185,7 +185,7 @@ resume:
     case 6:
 check_idle_timeout:
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return result;
         }
     case 5:
@@ -205,7 +205,7 @@ check_idle_timeout:
     default:
         pFrame->m_lFunctionIndex = 1;
         result = 0.0f;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return result;
@@ -316,18 +316,18 @@ f32 M12_M12_Levelcontrol_ShowdownState_destroy(ScriptState *pSS) {
     case 1:
         if (pScriptVariables->levelFlags & 8) {
             SF.SendScriptCommand(pScriptVariables->firstTarget, MSG_m12_startshowdown, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) == 0) {
+            if (!__ob_rt_check_timeout(pSS, 2)) {
             case 2:
                 pScriptVariables->doorLocked = 0;
 unlock_showdown_door:
                 SF.SendCommand(pScriptVariables->lockedDoor, MSG_msg_unlockdoor, NULL, pSS->m_rThis);
-                if (__ob_rt_check_timeout(pSS, 3) == 0) {
+                if (!__ob_rt_check_timeout(pSS, 3)) {
                 case 3:
                     SF.SendCommand(pScriptVariables->lockedDoor, MSG_actionshow, NULL, pSS->m_rThis);
-                    if (__ob_rt_check_timeout(pSS, 4) == 0) {
+                    if (!__ob_rt_check_timeout(pSS, 4)) {
                     case 4:
                         SF.SendCommand(pScriptVariables->thirdActionMarker, MSG_actionhide, NULL, pSS->m_rThis);
-                        if (__ob_rt_check_timeout(pSS, 5) == 0) {
+                        if (!__ob_rt_check_timeout(pSS, 5)) {
                             break;
                         }
                     }

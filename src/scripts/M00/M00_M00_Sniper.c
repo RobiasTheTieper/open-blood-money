@@ -743,7 +743,7 @@ void M00_M00_Sniper_on_waypointnotify(ScriptState *pSS, ZMSG msg, void *pData) {
         ZDebugBreak();
     }
     if (payload->event == 9) {
-        pScriptVariables->turnTarget = (s32)payload->waypoint;
+        pScriptVariables->turnTarget = payload->waypoint;
         ((ScriptStateChangeArguments *)stateFrame)->target = &M00_M00_Sniper_IdleState;
         __ob_rt_call_state(pSS, stateFrame, 4, &__ob_rt_change_state);
     }
@@ -762,7 +762,7 @@ f32 M00_M00_Sniper_HandleDeath(ScriptState *pSS) {
             break;
         }
         SF.SendScriptCommand(Alllevels_Basefunc_savedEventCameraSubject, MSG_canceleventcamera, NULL, Alllevels_Basefunc_savedEventCameraSubject);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -1004,7 +1004,7 @@ resume:
     case 8:
     case 12:
         if (!ScriptImports.Zactor__Isdead(vars->target)) {
-            if (__ob_rt_check_timeout(pSS, 9) != 0) {
+            if (__ob_rt_check_timeout(pSS, 9)) {
                 return 0.0f;
             }
         case 9:
@@ -1038,7 +1038,7 @@ resume:
     case 13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1075,7 +1075,7 @@ f32 M00_M00_Sniper_IdleState_enter(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 2, &M00_M00_Sniper_SetScriptAnimation_fc);
         return SC_CONTINUE;
     case 2:
-        frame->animSetResult = (u8)((frame->animSetResult & 0xFE) | (((u8)((M00_M00_Sniper_SetScriptAnimation_Frame *)pFrame->m_pNextVariables)->applied) & 1));
+        frame->animSetResult = (frame->animSetResult & 0xFE) | (((u8)((M00_M00_Sniper_SetScriptAnimation_Frame *)pFrame->m_pNextVariables)->applied) & 1);
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -1163,7 +1163,7 @@ resume:
     case 4:
     case 5:
     case 7:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -1177,7 +1177,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1217,7 +1217,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

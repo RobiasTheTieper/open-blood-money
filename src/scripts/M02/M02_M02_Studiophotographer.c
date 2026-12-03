@@ -653,7 +653,7 @@ resume:
         waypointTarget = pScriptVariables->paceWaypoint;
         *(volatile sptr *)&((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->target = waypointTarget;
         *(volatile sptr *)&((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->followCallback = 0;
-        *(volatile u8 *)&((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->callFlags = (u8)(*(volatile u8 *)&((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->callFlags & 0xFE);
+        *(volatile u8 *)&((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->callFlags = *(volatile u8 *)&((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->callFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
@@ -669,7 +669,7 @@ resume:
         waypointTarget = ((sptr)pScriptVariables->spotWaypoint);
         *(volatile sptr *)&((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->target = waypointTarget;
         *(volatile sptr *)&((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->followCallback = 0;
-        *(volatile u8 *)&((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->callFlags = (u8)(*(volatile u8 *)&((Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->endTime & 0xFE);
+        *(volatile u8 *)&((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->callFlags = *(volatile u8 *)&((Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->endTime & 0xFE;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 5:
@@ -684,7 +684,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -751,7 +751,7 @@ f32 M02_M02_Studiophotographer_root_enter(ScriptState *pSS) {
         pScriptVariables->denyAccessClip = anim;
         next = (Alllevels_Human_AttachItemToRightHand_Frame *)pFrame->m_pNextVariables;
         next->actor = (u32)pSS->m_rThis;
-        next->item = (s32)pScriptVariables->heldItem;
+        next->item = pScriptVariables->heldItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToRightHand_fc);
         return SC_CONTINUE;
     case 3:
@@ -847,7 +847,7 @@ f32 M02_M02_Studiophotographer_PickPhotoModelState_run(ScriptState *pSS) {
     pScriptVariables = pSS->m_pScriptVariables;
     pStateVariables = pSS->m_pStateVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(M02_M02_Studiophotographer_PickPhotoModelState_run_Children));
@@ -859,15 +859,15 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M02_M02_Studiophotographer_PickPhotoModelState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pStateVariables->listIndex = (s32)(pStateVariables->listIndex + 1);
-        pScriptVariables->targetIndex = (s32)(pScriptVariables->targetIndex + 1);
+        pStateVariables->listIndex = pStateVariables->listIndex + 1;
+        pScriptVariables->targetIndex = pScriptVariables->targetIndex + 1;
         if (pScriptVariables->targetIndex >= ScriptImports.Zlist__Getcount(pScriptVariables->photoTargets)) {
             pScriptVariables->targetIndex = 0;
         }
         ref = ScriptImports.Zlist__Getref(pScriptVariables->photoTargets, pScriptVariables->targetIndex);
         pScriptVariables->model = ref;
         frame->actor = ref;
-        if (ScriptImports.Zactor__Isdead(vframe->actor) == 0) {
+        if (!ScriptImports.Zactor__Isdead(vframe->actor)) {
             pStateVariables->attemptsLeft = 5;
             self = pSS->m_rThis;
             messageData.word0 = self;
@@ -881,7 +881,7 @@ resume:
         case 4:
 retry_check:
             if (pStateVariables->attemptsLeft > 0) {
-                if (__ob_rt_check_timeout(pSS, 5) != 0) {
+                if (__ob_rt_check_timeout(pSS, 5)) {
                     return 0.0f;
                 }
             case 5:
@@ -899,7 +899,7 @@ list_loop_check:
             case 8:
             default:
                 pFrame->m_lFunctionIndex = 1;
-                if (SF.CheckTimeout() == 0) {
+                if (!SF.CheckTimeout()) {
                     goto resume;
                 }
             }
@@ -907,7 +907,7 @@ list_loop_check:
         }
         goto list_loop_check;
     case 6:
-        pStateVariables->attemptsLeft = (s32)(pStateVariables->attemptsLeft - 1);
+        pStateVariables->attemptsLeft = pStateVariables->attemptsLeft - 1;
         goto retry_check;
     case SC_EXIT:
         SF.Free(pFrame->m_pNextVariables);
@@ -946,7 +946,7 @@ resume:
     case 1: {
         volatile M02_MoveToTarget_Frame *args = (volatile M02_MoveToTarget_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->spotWaypoint;
-        args->followCallback = (const FUNCTIONCONTROLLER *)0;
+        args->followCallback = NULL;
         args->flag18_0 = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -954,13 +954,13 @@ resume:
     case 2:
         next = (M02_MoveToTarget_Frame *)pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M02_M02_Studiophotographer_PaceBetweenSpotsState;
-        frame->walkResult = (s32)next->result;
+        frame->walkResult = next->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1171,7 +1171,7 @@ resume:
         return SC_CONTINUE;
     case 5:
         SF.SendCommand(variables->model, MSG_evm02_endofphoto, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -1186,7 +1186,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1228,7 +1228,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1406,7 +1406,7 @@ resume:
     case 7:
     case 9:
         if (!(ScriptImports.Engine__Gettime() >= directions->startTime + 60.0f)) {
-            if (__ob_rt_check_timeout(pSS, 8) != 0) {
+            if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
         case 8:
@@ -1426,7 +1426,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         } else {
             goto resume;

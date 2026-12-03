@@ -543,7 +543,7 @@ void M12_M12_Officebase_on_firealarm(ScriptState *pSS, ZMSG msg, void *pData) {
         pScriptVariables->fireAlarmRaised = 1;
         SF.SetPriority(pSS, 0xA);
         pScriptVariables->idleState = &Alllevels_Human_ShoutForHelpState;
-        pScriptVariables->alarmTarget = (s32)payload->alarmTarget;
+        pScriptVariables->alarmTarget = payload->alarmTarget;
         ((ScriptStateChangeArguments *)stateFrame)->target = &Alllevels_Human_ShoutForHelpState;
         __ob_rt_call_state(pSS, stateFrame, 9, &__ob_rt_change_state);
     }
@@ -754,7 +754,7 @@ keepWriting:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

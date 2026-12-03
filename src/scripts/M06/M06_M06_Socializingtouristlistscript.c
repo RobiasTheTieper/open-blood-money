@@ -157,7 +157,7 @@ alternateSpotLoop:
                 NoSpotOwner;
         case 4:
             frame->alternateSpot = frame->alternateSpot + 1;
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
             goto alternateSpotLoop;
@@ -187,7 +187,7 @@ primarySpotLoop:
                 NoSpotOwner;
         case 8:
             frame->primarySpot = frame->primarySpot + 1;
-            if (__ob_rt_check_timeout(pSS, 9) != 0) {
+            if (__ob_rt_check_timeout(pSS, 9)) {
                 return 0.0f;
             }
             goto primarySpotLoop;
@@ -197,7 +197,7 @@ primarySpotsFreed:
         }
     case 11:
         frame->tourist = frame->tourist + 1;
-        if (__ob_rt_check_timeout(pSS, 12) != 0) {
+        if (__ob_rt_check_timeout(pSS, 12)) {
             return 0.0f;
         }
         goto touristLoop;

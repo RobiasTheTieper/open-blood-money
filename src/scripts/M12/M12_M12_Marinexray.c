@@ -732,7 +732,7 @@ change_state:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -831,7 +831,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -869,7 +869,7 @@ f32 M12_M12_Marinexray_QueryCheckpointFirstFlag(ScriptState *pSS) {
         return 0.0f;
     case 2:
         frame->queryFlags = (frame->queryFlags & ~1) | (((volatile M12_M12_Marinexray_IsFirstFlagSet_Frame *)pFrame->m_pNextVariables)->result & 1);
-        frame->callResult = (s8)(vframe->queryFlags & 1);
+        frame->callResult = vframe->queryFlags & 1;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -920,7 +920,7 @@ f32 M12_M12_Marinexray_GetDistanceToHitman(ScriptState *pSS) {
         *(volatile CoordinateWord *)&marine->position.x = *(const volatile CoordinateWord *)&distanceFrame->position.x;
         *(volatile CoordinateWord *)&marine->position.y = *(const volatile CoordinateWord *)&distanceFrame->position.y;
         *(volatile CoordinateWord *)&marine->position.z = *(const volatile CoordinateWord *)&distanceFrame->position.z;
-        vframe->dist = (f32)vframe->dist2;
+        vframe->dist = vframe->dist2;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -949,7 +949,7 @@ f32 M12_M12_Marinexray_IsSuitNotAllowed(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         pSS->m_Flags |= SC_KEEP_RUNNING;
-        vframe->index = 0U;
+        vframe->index = 0;
 loop_top:
         if ((s8)vframe->index < ScriptImports.Zlist__Getcount(vars->allowedSuitsList)) {
             if (ScriptImports.Silevelcontrol__Getcurrenthitmansuit() ==
@@ -958,7 +958,7 @@ loop_top:
                 pSS->m_Flags &= ~SC_KEEP_RUNNING;
                 break;
             }
-            vframe->index = (u8)(vframe->index + 1);
+            vframe->index = vframe->index + 1;
             goto loop_top;
         }
         frame->notAllowed = 1;
@@ -1004,7 +1004,7 @@ f32 M12_M12_Marinexray_QueryCheckpointSecondFlag(ScriptState *pSS) {
         return 0.0f;
     case 2:
         frame->queryFlags = (frame->queryFlags & ~1) | (((volatile M12_M12_Marinexray_IsSecondFlagSet_Frame *)pFrame->m_pNextVariables)->result & 1);
-        *(s8 *)&frame->callResult = (s8)(vframe->queryFlags & 1);
+        *(s8 *)&frame->callResult = vframe->queryFlags & 1;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -1077,7 +1077,7 @@ f32 M12_M12_Marinexray_MoveToWarnedActor(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Guard_FollowTargetWithOffset_fc);
         return SC_CONTINUE;
     case 3:
-        frame->moveResult = (s32)((volatile Alllevels_Basefunc_MoveToOffsetFromObjectByDistance_Frame *)pFrame->m_pNextVariables)->returnStatus;
+        frame->moveResult = ((volatile Alllevels_Basefunc_MoveToOffsetFromObjectByDistance_Frame *)pFrame->m_pNextVariables)->returnStatus;
         __ob_rt_call(pSS, pFrame, 4, &M12_M12_Marinexray_NoticeHitmanWhenFarAway_fc);
         return SC_CONTINUE;
     case 4:
@@ -1288,7 +1288,7 @@ f32 M12_M12_Marinexray_StartFrisk(ScriptState *pSS) {
             pip->camType = 4;
             pip->show = 1;
             pip->duration = 3.0f;
-            pip->target = 0U;
+            pip->target = 0;
             __ob_rt_call_any(pSS, pFrame, 4, &Alllevels_Basefunc_StartEventCamera_fc);
             return SC_CONTINUE;
         }
@@ -1424,7 +1424,7 @@ f32 M12_M12_Marinexray_IsFirstFlagSet(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->result = (s8)(pScriptVariables->flags & 1);
+        frame->result = pScriptVariables->flags & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -1441,7 +1441,7 @@ f32 M12_M12_Marinexray_IsSecondFlagSet(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->result = (s8)(((u32)pScriptVariables->flags >> 1) & 1);
+        frame->result = ((u32)pScriptVariables->flags >> 1) & 1;
     }
     return __ob_rt_return(pSS);
 }

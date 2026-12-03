@@ -313,7 +313,7 @@ resume:
         pSS->m_Flags |= SC_NO_MESSAGES;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -372,7 +372,7 @@ resume:
     case 2:
     case 3:
     case 5:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -381,7 +381,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -488,9 +488,9 @@ void M13_Wheelchair_on_walktoposcommand(ScriptState *pSS, ZMSG msg, void *pData)
     if (callFrame == NULL) {
         ZDebugBreak();
     }
-    callFrame->positionX = (s32)payload->positionX;
-    callFrame->positionY = (s32)payload->positionY;
-    callFrame->positionZ = (s32)payload->positionZ;
+    callFrame->positionX = payload->positionX;
+    callFrame->positionY = payload->positionY;
+    callFrame->positionZ = payload->positionZ;
     __ob_rt_call_any(pSS, &callFrame->header, 3, &M13_Wheelchair_WalkToPositionThenFollowPath_fc);
     SF.Free(callFrame);
 }
@@ -503,7 +503,7 @@ void M13_Wheelchair_on_walktorefcommand(ScriptState *pSS, ZMSG msg, void *pData)
     if (callFrame == NULL) {
         ZDebugBreak();
     }
-    ((volatile M13_Wheelchair_WalkToLocationThenFollowPath_Frame *)callFrame)->target = (s32)payload->followTarget;
+    ((volatile M13_Wheelchair_WalkToLocationThenFollowPath_Frame *)callFrame)->target = payload->followTarget;
     __ob_rt_call_any(pSS, &callFrame->header, 4, &M13_Wheelchair_WalkToLocationThenFollowPath_fc);
     SF.Free(callFrame);
 }
@@ -538,7 +538,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -579,14 +579,14 @@ f32 M13_Wheelchair_WalkToPositionThenFollowPath(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next2 = (Alllevels_Basefunc_WalkToPosition_Frame *)pFrame->m_pNextVariables;
-        *(s32 *)&next2->destination.x = (s32)vframe->positionX;
-        *(s32 *)&next2->destination.y = (s32)vframe->positionY;
-        *(s32 *)&next2->destination.z = (s32)vframe->positionZ;
+        *(s32 *)&next2->destination.x = vframe->positionX;
+        *(s32 *)&next2->destination.y = vframe->positionY;
+        *(s32 *)&next2->destination.z = vframe->positionZ;
         __ob_rt_call(pSS, pFrame, 2, SC_VIRTUAL_FUNCTION(pSS, VSlot_WalkToPosition));
         return SC_CONTINUE;
     case 2:
         next = (Alllevels_Basefunc_WalkToPosition_Frame *)pFrame->m_pNextVariables;
-        frame->turnResult = (u8)((vframe->turnResult & 0xFE) | (*(u8 *)&next->frameFlags & 1));
+        frame->turnResult = (vframe->turnResult & 0xFE) | (*(u8 *)&next->frameFlags & 1);
         ((ScriptStateChangeArguments *)next)->target = &M13_Wheelchair_FollowPathState;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
@@ -625,12 +625,12 @@ f32 M13_Wheelchair_WalkToLocationThenFollowPath(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = frameSize;
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        ((Alllevels_Basefunc_WalkToLocation_Frame *)pFrame->m_pNextVariables)->target = (s32)vframe->target;
+        ((Alllevels_Basefunc_WalkToLocation_Frame *)pFrame->m_pNextVariables)->target = vframe->target;
         __ob_rt_call(pSS, pFrame, 2, SC_VIRTUAL_FUNCTION(pSS, VSlot_WalkToLocation));
         return SC_CONTINUE;
     case 2:
         next = (Alllevels_Basefunc_WalkToLocation_Frame *)pFrame->m_pNextVariables;
-        frame->turnResult = (u8)((vframe->turnResult & 0xFE) | (next->frameFlags & 1));
+        frame->turnResult = (vframe->turnResult & 0xFE) | (next->frameFlags & 1);
         ((ScriptStateChangeArguments *)next)->target = &M13_Wheelchair_FollowPathState;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
@@ -757,16 +757,16 @@ f32 M13_Wheelchair_TurnActorByAngle(ScriptState *pSS) {
         if (vframe->turnedAngle > vframe->targetAngle) {
             break;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
-        vframe->deltaTime = (f32)(ScriptImports.Engine__Gettime() - vframe->time);
-        vframe->time = (f32)(vframe->time + vframe->deltaTime);
-        vframe->stepAngle = (f32)(vframe->turnSpeed * vframe->deltaTime);
-        vframe->turnedAngle = (f32)(vframe->turnedAngle + vframe->stepAngle);
+        vframe->deltaTime = ScriptImports.Engine__Gettime() - vframe->time;
+        vframe->time = vframe->time + vframe->deltaTime;
+        vframe->stepAngle = vframe->turnSpeed * vframe->deltaTime;
+        vframe->turnedAngle = vframe->turnedAngle + vframe->stepAngle;
         if (vframe->targetAngle < (vframe->turnedAngle + vframe->stepAngle)) {
-            vframe->stepAngle = (f32)(vframe->targetAngle - vframe->turnedAngle);
+            vframe->stepAngle = vframe->targetAngle - vframe->turnedAngle;
         }
         ScriptImports.Zactor__Turnactor(pSS->m_rThis, vframe->stepAngle * vframe->direction);
         pFrame->m_lFunctionIndex = 5;

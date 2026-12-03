@@ -200,7 +200,7 @@ resume:
         ScriptImports.Zhm3Boid__Enablefallbehavior(pSS->m_rThis, 0.0f, -982.0f, 0.0f, 1);
         ScriptImports.Zhm3Boid__Setminmaxforce(pSS->m_rThis, 0.0f, 0.0f);
         ScriptImports.Zhm3Boid__Setminmaxspeed(pSS->m_rThis, 0.0f, 0.0f);
-        if (ScriptImports.Scene__Isbox(vars->destination) != 0) {
+        if (ScriptImports.Scene__Isbox(vars->destination)) {
             if (vars->deathMode == 1) {
                 ((struct SimpleAnimArgs *)pFrame->m_pNextVariables)->clip = vars->landingClip;
                 __ob_rt_call(pSS, pFrame, 4, &Alllevels_Baseboid_PlaySecondaryAnimationClipUntilDone_fc);
@@ -244,7 +244,7 @@ disable_boid6:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -657,7 +657,7 @@ resume:
     case 5:
 ascend_loop:
         if (!(600.0f <= vframe->distbetweenobjectandpos)) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -686,7 +686,7 @@ ascend_loop:
     case 11:
     case 13:
         if (!(vframe->distbetweenobjectandpos <= 200.0f)) {
-            if (__ob_rt_check_timeout(pSS, 12) != 0) {
+            if (__ob_rt_check_timeout(pSS, 12)) {
                 return 0.0f;
             }
         case 12:
@@ -703,7 +703,7 @@ ascend_loop:
     case 15:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

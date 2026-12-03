@@ -621,7 +621,7 @@ f32 M11_M11_Topfloorbartender_WaitForHitmanTalkState_enter(ScriptState *pSS) {
         self = pSS->m_rThis;
         pScriptVariables->idleState = (const STATECONTROLLER *)pSS->m_pStateController;
         SF.SendCommand(self, MSG_actionshow, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -642,7 +642,7 @@ f32 M11_M11_Topfloorbartender_WaitForHitmanTalkState_destroy(ScriptState *pSS) {
     case 1:
         self = pSS->m_rThis;
         SF.SendCommand(self, MSG_actionhide, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -708,7 +708,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -824,8 +824,8 @@ change_state:
     case 3:
     case 4:
     case 6:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -839,8 +839,8 @@ change_state:
     case 9:
     case 10:
     case 12:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 0xB) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 0xB)) {
                 return 0.0f;
             }
         case 11:
@@ -850,7 +850,7 @@ change_state:
         case 13:
             self = pSS->m_rThis;
             SF.SendCommand(self, MSG_actionhide, NULL, self);
-            if (__ob_rt_check_timeout(pSS, 0xE) != 0) {
+            if (__ob_rt_check_timeout(pSS, 0xE)) {
                 return 0.0f;
             }
             goto change_state;
@@ -859,7 +859,7 @@ change_state:
     case 15:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -916,7 +916,7 @@ f32 M11_M11_Topfloorbartender_HandleDeath(ScriptState *pSS) {
     case 1:
         self = pSS->m_rThis;
         SF.SendCommand(self, MSG_actionhide, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -968,7 +968,7 @@ f32 M11_M11_Topfloorbartender_PlayPoliteBartenderLine(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(struct PlayOnelinerArgs);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis) != 0) {
+        if (ScriptImports.Zhm3Actor__Isspeechplaying(pSS->m_rThis)) {
             break;
         }
         frame->randomRoll = ScriptImports.Engine__Random() * 3.0f;
@@ -1034,7 +1034,7 @@ f32 M11_M11_Topfloorbartender_FinishServing(ScriptState *pSS) {
     case 1:
         self = pSS->m_rThis;
         SF.SendCommand(self, MSG_actionshow, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -1055,7 +1055,7 @@ f32 M11_M11_Topfloorbartender_GreetGuest(ScriptState *pSS) {
     case 1:
         self = pSS->m_rThis;
         SF.SendCommand(self, MSG_actionhide, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;

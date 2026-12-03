@@ -523,7 +523,7 @@ f32 M10_M10_Flirters_root_enter(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Civilian_root_enter_fc);
         return SC_CONTINUE;
     case 2:
-        pScriptVariables->partnerScript = 0U;
+        pScriptVariables->partnerScript = 0;
         pScriptVariables->flag290_1 = 0;
         pScriptVariables->flag290_0 = 0;
         pScriptVariables->partnerScript = SF.FindScriptStateByRef(pScriptVariables->partnerRef, "m10.m10_flirters");
@@ -601,7 +601,7 @@ resume:
             }
             if (!(((M10_M10_Flirters_Variables *)alien->m_pScriptVariables)->flags290 & 2)) {
                 result = 0.0f;
-                if (__ob_rt_check_timeout(pSS, 5) != 0) {
+                if (__ob_rt_check_timeout(pSS, 5)) {
                     return result;
                 }
             case 5:
@@ -622,7 +622,7 @@ resume:
     default:
         pFrame->m_lFunctionIndex = 1;
         result = 0.0f;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return result;

@@ -744,7 +744,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -919,7 +919,7 @@ resume:
     }
     case 1:
         frame->savedGuard = vars->guardRef;
-        if (ScriptImports.Zactor__Isdead(vframe->savedGuard) != 0) {
+        if (ScriptImports.Zactor__Isdead(vframe->savedGuard)) {
             ((struct StateChangeArgs *)pFrame->m_pNextVariables)->state = &M00_M00_Scoopsvictim_RelaxedStandState;
             __ob_rt_call_state(pSS, pFrame, 2, &__ob_rt_change_state);
             return SC_CONTINUE;
@@ -980,21 +980,21 @@ resume:
     case 7:
     case 8:
 wait_loop:
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
     case 9:
         pFrame->m_lFunctionIndex = 10;
         return 1.0f;
     case 10:
-        if (ScriptImports.Zactor__Isdead(vframe->savedGuard) != 0) {
+        if (ScriptImports.Zactor__Isdead(vframe->savedGuard)) {
             vars->baseFlags.bits.b2 = 0;
         }
         goto wait_loop;
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1108,7 +1108,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1183,7 +1183,7 @@ f32 M00_M00_Scoopsvictim_AdjustFinalPerceptionLevel(ScriptState *pSS) {
             frame->result = 4;
             break;
         }
-        frame->result = (s32)vframe->level;
+        frame->result = vframe->level;
     }
     return __ob_rt_return(pSS);
 }
@@ -1307,7 +1307,7 @@ start_animation:
     case 3:
     case 4:
     case 6:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -1316,7 +1316,7 @@ start_animation:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1439,7 +1439,7 @@ resume:
     }
     case 1:
         frame->savedGuard = vars->guardRef;
-        if (ScriptImports.Zactor__Isdead(vframe->savedGuard) != 0) {
+        if (ScriptImports.Zactor__Isdead(vframe->savedGuard)) {
             ((struct StateChangeArgs *)pFrame->m_pNextVariables)->state = &M00_M00_Scoopsvictim_RelaxedStandState;
             __ob_rt_call_state(pSS, pFrame, 2, &__ob_rt_change_state);
             return SC_CONTINUE;
@@ -1468,7 +1468,7 @@ resume:
     case 6:
 wait_loop:
         if (!(vframe->endTime <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
         case 7:
@@ -1480,14 +1480,14 @@ wait_loop:
         __ob_rt_call_state(pSS, pFrame, 10, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 8:
-        if (ScriptImports.Zactor__Isdead(vframe->savedGuard) != 0) {
+        if (ScriptImports.Zactor__Isdead(vframe->savedGuard)) {
             vars->baseFlags.bits.b2 = 0;
         }
         goto wait_loop;
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1621,7 +1621,7 @@ resume:
         vars->returnState = &M00_M00_Scoopsvictim_WalkToWaypointState;
         sendCmd = SF.SendScriptCommand;
         (*sendCmd)(vars->guardRef, MSG_m00_scoopshoot, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     }
@@ -1643,21 +1643,21 @@ resume:
     case 7:
     case 8:
 wait_loop:
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
     case 9:
         pFrame->m_lFunctionIndex = 10;
         return 1.0f;
     case 10:
-        if (ScriptImports.Zactor__Isdead(vframe->savedGuard) != 0) {
+        if (ScriptImports.Zactor__Isdead(vframe->savedGuard)) {
             vars->baseFlags.bits.b2 = 0;
         }
         goto wait_loop;
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

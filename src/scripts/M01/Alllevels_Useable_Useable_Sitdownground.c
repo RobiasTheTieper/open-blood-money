@@ -106,7 +106,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -310,7 +310,7 @@ f32 Alllevels_Useable_Useable_Sitdownground_UseObject(ScriptState *pSS) {
         return __ob_rt_alien_call(pSS, frame->actor, pFrame, 3, &Alllevels_Human_SitDownWithAnimations_fc);
     }
     case 3:
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:

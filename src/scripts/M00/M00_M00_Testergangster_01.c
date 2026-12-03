@@ -641,7 +641,7 @@ f32 M00_M00_Testergangster_01_OnKnockedUnconscious(ScriptState *pSS) {
     f32 result;
     s32 resume;
     pFrame = __ob_rt_frame(pSS);
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume) {
     case 0:
         child = SF.Alloc(sizeof(LocalVarEntry));
@@ -656,7 +656,7 @@ f32 M00_M00_Testergangster_01_OnKnockedUnconscious(ScriptState *pSS) {
         messageData = pSS->m_rThis;
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m00_cokeguardunconscious, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -699,7 +699,7 @@ f32 M00_M00_Testergangster_01_PlaySniffAnimation(ScriptState *pSS) {
     case 1:
         clip = pScriptVariables->sniffStartAnim;
         *(volatile u16 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->clip = clip;
-        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror = (u8)(*(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror & 0xFE);
+        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror = *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 2:
@@ -716,7 +716,7 @@ f32 M00_M00_Testergangster_01_PlaySniffAnimation(ScriptState *pSS) {
         ScriptImports.Zlink__Stopubanims(pSS->m_rThis);
         clip = pScriptVariables->sniffEndAnim;
         *(volatile u16 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->clip = clip;
-        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror = (u8)(*(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror & 0xFE);
+        *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror = *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 5:
@@ -811,14 +811,14 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->waypoint = SC_ARGUMENT_WORD(pScriptVariables->waitUsePoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->callFlags = (u8)(*(volatile u8 *)&next->callFlags & 0xFE);
+        *(volatile u8 *)&next->callFlags = *(volatile u8 *)&next->callFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypointAndUseObject_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->walkToWaypointAndUseObjectResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->walkToWaypointAndUseObjectResult = ((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -932,7 +932,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -967,7 +967,7 @@ f32 M00_M00_Testergangster_01_SitDownState_enter(ScriptState *pSS) {
         pScriptVariables->idleState = &M00_M00_Testergangster_01_WaitState;
         next->duration = 0;
         next->postureArg = 1;
-        next->staySeatedByte = (u8)(next->staySeatedByte | 1);
+        next->staySeatedByte = next->staySeatedByte | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_SitDown_fc);
         return SC_CONTINUE;
     case 2:
@@ -1035,7 +1035,7 @@ f32 M00_M00_Testergangster_01_RecoverFromUnconsciousness(ScriptState *pSS) {
     f32 result;
     s32 resume;
     pFrame = __ob_rt_frame(pSS);
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume) {
     case 0:
         child = SF.Alloc(sizeof(LocalVarEntry));
@@ -1050,7 +1050,7 @@ f32 M00_M00_Testergangster_01_RecoverFromUnconsciousness(ScriptState *pSS) {
         messageData = pSS->m_rThis;
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m00_cokeguardwakeup, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1081,7 +1081,7 @@ f32 M00_M00_Testergangster_01_AdjustFinalPerceptionLevel(ScriptState *pSS) {
             frame->result = 4;
             break;
         }
-        frame->result = (s32)vframe->level;
+        frame->result = vframe->level;
     }
     return __ob_rt_return(pSS);
 }
@@ -1213,7 +1213,7 @@ f32 M00_M00_Testergangster_01_PlaySeatedAnimation(ScriptState *pSS) {
         {
             volatile Alllevels_Basefunc_StartAnimationSegment_Frame *vargs = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)args;
             vargs->clip = vars->sitRelaxedAnim;
-            vargs->playbackMode = 5U;
+            vargs->playbackMode = 5;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
@@ -1224,7 +1224,7 @@ f32 M00_M00_Testergangster_01_PlaySeatedAnimation(ScriptState *pSS) {
     case 4:
     case 7:
         if (vars->flag2DC_0) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -1277,7 +1277,7 @@ f32 M00_M00_Testergangster_01_PlaySeatedAnimation(ScriptState *pSS) {
     }
     case 12:
         SF.SendScriptCommand(vars->partner2, MSG_say, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 13) != 0) {
+        if (__ob_rt_check_timeout(pSS, 13)) {
             return 0.0f;
         }
     case 13:

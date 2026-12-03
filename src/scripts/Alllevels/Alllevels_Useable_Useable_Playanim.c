@@ -143,7 +143,7 @@ f32 Alllevels_Useable_Useable_Playanim_IsHitmanNearAndVisible(ScriptState *pSS) 
         if (!(ScriptImports.Scene__Getdistancebetweenobjects(actorState->m_rThis, ScriptImports.Silevelcontrol__Gethitman()) < vars->hitmanVisibleRange)) {
             goto result_false;
         }
-        if (ScriptImports.Zhm3Actor__Ishitmanvisible(actorState->m_rThis) != 0) {
+        if (ScriptImports.Zhm3Actor__Ishitmanvisible(actorState->m_rThis)) {
             frame->visible = 1;
             break;
         }
@@ -230,7 +230,7 @@ f32 Alllevels_Useable_Useable_Playanim_PlayInterpolatedAnimation(ScriptState *pS
         if (((const Alllevels_Human_Variables *)pollState->m_pScriptVariables)->status & BASEFUNC_STATUS_ANIMATION_FINISHED) {
             break;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -241,7 +241,7 @@ f32 Alllevels_Useable_Useable_Playanim_PlayInterpolatedAnimation(ScriptState *pS
             __ob_rt_call(pSS, pFrame, 5, &Alllevels_Useable_Useable_Playanim_IsHitmanNearAndVisible_fc);
             return SC_CONTINUE;
         case 5:
-            vframe->hitmanVisibleFlags = (u8)((frame->hitmanVisibleFlags & 0xFE) | (((volatile Alllevels_Useable_Useable_Playanim_IsHitmanNearAndVisible_Frame *)pFrame->m_pNextVariables)->visible & 1));
+            vframe->hitmanVisibleFlags = (frame->hitmanVisibleFlags & 0xFE) | (((volatile Alllevels_Useable_Useable_Playanim_IsHitmanNearAndVisible_Frame *)pFrame->m_pNextVariables)->visible & 1);
             if (vframe->hitmanVisibleFlags & 1) {
                 break;
             }
@@ -518,7 +518,7 @@ playThird:
             return __ob_rt_alien_call(pSS, play->actor, pFrame, 27, &Alllevels_Human_AttachItemToRightHand_fc);
         } else {
 finishPlayback:
-            if (__ob_rt_check_timeout(pSS, 28) != 0) {
+            if (__ob_rt_check_timeout(pSS, 28)) {
                 return 0.0f;
             }
         case 28:
@@ -556,7 +556,7 @@ finishPlayback:
     case 9:
 advanceFirst:
         play->repeatIndex = play->repeatIndex + 1;
-        if (__ob_rt_check_timeout(pSS, 10) != 0) {
+        if (__ob_rt_check_timeout(pSS, 10)) {
             return 0.0f;
         }
         goto playFirst;
@@ -584,7 +584,7 @@ advanceFirst:
     case 16:
 advanceSecond:
         play->repeatIndex = play->repeatIndex + 1;
-        if (__ob_rt_check_timeout(pSS, 17) != 0) {
+        if (__ob_rt_check_timeout(pSS, 17)) {
             return 0.0f;
         }
         goto playSecond;
@@ -612,7 +612,7 @@ advanceSecond:
     case 23:
 advanceThird:
         play->repeatIndex = play->repeatIndex + 1;
-        if (__ob_rt_check_timeout(pSS, 24) != 0) {
+        if (__ob_rt_check_timeout(pSS, 24)) {
             return 0.0f;
         }
         goto playThird;

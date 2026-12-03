@@ -731,7 +731,7 @@ resume:
         case 2:
             frame->rndref = ScriptImports.Zlist__Getrndref(vframe->machineList);
         case 3:
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -752,24 +752,24 @@ resume:
         return __ob_rt_alien_call(pSS, vframe->machineState, pFrame, 6U, alienFunction);
     case 6:
         next = (Alllevels_Basefunc_F22_Frame *)pFrame->m_pNextVariables;
-        frame->actionFlags = (u8)((vframe->actionFlags & 0xFE) | ((u8)next->result & 1));
+        frame->actionFlags = (vframe->actionFlags & 0xFE) | ((u8)next->result & 1);
         if (!(vframe->actionFlags & 1)) {
             pScriptVariables->slotMachine = (u32)vframe->rndref;
             ((volatile Alllevels_Basefunc_F22_Frame *)next)->object = (u32)vframe->rndref;
             *(volatile sptr *)&next->callback = 0;
-            *(volatile u8 *)&next->callFlags = (u8)(*(volatile u8 *)&next->callFlags | 1);
+            *(volatile u8 *)&next->callFlags = *(volatile u8 *)&next->callFlags | 1;
             __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_F22_fc);
             return SC_CONTINUE;
         }
     default:
 loop_continue:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
     case 7:
-        vframe->callResult = (s32)((volatile Alllevels_Basefunc_F22_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->callResult = ((volatile Alllevels_Basefunc_F22_Frame *)pFrame->m_pNextVariables)->result;
         goto loop_continue;
     case SC_EXIT:
         SF.Free(pFrame->m_pNextVariables);
@@ -973,12 +973,12 @@ nextRound:
     case 7:
     case 8:
         gambler->round = rounds->round + 1;
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
         goto nextRound;
     case 11:
-        if (__ob_rt_check_timeout(pSS, 12) != 0) {
+        if (__ob_rt_check_timeout(pSS, 12)) {
             return 0.0f;
         }
     case 12:

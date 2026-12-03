@@ -1161,7 +1161,7 @@ f32 M09_M09_Crapganggroom_AbortWedding(ScriptState *pSS) {
         }
     case 2:
         SF.SendCommand(pScriptVariables->refObject, MSG_m09_abortwedding, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -1210,7 +1210,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1252,7 +1252,7 @@ f32 M09_M09_Crapganggroom_root_enter(ScriptState *pSS) {
         pScriptVariables->startAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/Piss/Start");
         pScriptVariables->stopAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/Piss/Stop");
         pScriptVariables->shootIntoAirAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Shoot_Into_Air");
-        pScriptVariables->levelControl = 0U;
+        pScriptVariables->levelControl = 0;
         pScriptVariables->shootStarted = 0;
         pScriptVariables->unknown2D0 = 0;
         pScriptVariables->levelControl = ScriptImports.Silevelcontrol__Getlevelcontrol();
@@ -1362,7 +1362,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -1528,14 +1528,14 @@ watch_loop:
     case 9: {
         REF self = pSS->m_rThis;
         SF.SendCommand(self, MSG_m09_fireworksend, NULL, self);
-        if (__ob_rt_check_timeout(pSS, 10) != 0) {
+        if (__ob_rt_check_timeout(pSS, 10)) {
             return 0.0f;
         }
     }
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1548,7 +1548,7 @@ watch_loop:
     case 6:
     case 7:
         frame->watchCount++;
-        if (__ob_rt_check_timeout(pSS, 8) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 8)) {
             goto watch_loop;
         }
         return 0.0f;
@@ -1669,7 +1669,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M09_M09_Crapganggroom_WaitForFireworksState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->loopIndex = 0U;
+        frame->loopIndex = 0;
     case 2:
     case 6:
 loop_check:
@@ -1689,19 +1689,19 @@ loop_check:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
     case 3:
-        frame->turnFlags = (u8)((vframe->turnFlags & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->turnFlags = (vframe->turnFlags & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
     case 4:
     case 5:
-        frame->loopIndex = (u8)(vframe->loopIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 6) == 0) {
+        frame->loopIndex = vframe->loopIndex + 1;
+        if (!__ob_rt_check_timeout(pSS, 6)) {
             goto loop_check;
         }
         return 0.0f;
@@ -1839,7 +1839,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state7NextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -1847,13 +1847,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M09_M09_Crapganggroom_ShowOffState;
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1904,7 +1904,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 3:
-        frame->turnFlags = (u8)((vframe->turnFlags & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->turnFlags = (vframe->turnFlags & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_StartAnimationSegment_fc);
@@ -1913,7 +1913,7 @@ resume:
     case 5:
     case 6:
     case 9:
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -1929,7 +1929,7 @@ resume:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1983,13 +1983,13 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M09_M09_Crapganggroom_FollowBrideWalkingState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        ((volatile Alllevels_Basefunc_FollowObjectWalking_Frame *)pFrame->m_pNextVariables)->target = (s32)pScriptVariables->bride;
+        ((volatile Alllevels_Basefunc_FollowObjectWalking_Frame *)pFrame->m_pNextVariables)->target = pScriptVariables->bride;
         ((volatile Alllevels_Basefunc_FollowObjectWalking_Frame *)pFrame->m_pNextVariables)->stopDistance = -50.0f;
         ((volatile Alllevels_Basefunc_FollowObjectWalking_Frame *)pFrame->m_pNextVariables)->followUp = &M09_M09_Crapganggroom_SetSpeedFromDistanceToTarget_fc;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_FollowObjectWalking_fc);
         return SC_CONTINUE;
     case 2:
-        frame->followResult = (s32)((u32)((Alllevels_Basefunc_FollowObjectWalking_Frame *)pFrame->m_pNextVariables)->result);
+        frame->followResult = (u32)((Alllevels_Basefunc_FollowObjectWalking_Frame *)pFrame->m_pNextVariables)->result;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (s32)pScriptVariables->bride;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 0;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
@@ -1999,7 +1999,7 @@ resume:
         vframe->turnFlags = (frame->turnFlags & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2062,7 +2062,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -2281,7 +2281,7 @@ f32 M09_M09_Crapganggroom_ShootState_destroy(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         pScriptVariables->shootStarted = 0;
-        pScriptVariables->fireInterval = (f32)pStateVariables->shotInterval;
+        pScriptVariables->fireInterval = pStateVariables->shotInterval;
     }
     return __ob_rt_return(pSS);
 }
@@ -2338,7 +2338,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -2516,7 +2516,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2874,7 +2874,7 @@ void M09_M09_Crapganggroom_UnconsciousState_on_revive(ScriptState *pSS, ZMSG msg
 
     pStateVariables = pSS->m_pStateVariables;
     pStateVariables->revived = 1;
-    pStateVariables->guardRef = (s32)payload->revivingActor;
+    pStateVariables->guardRef = payload->revivingActor;
 }
 
 void M09_M09_Crapganggroom_UnconsciousState_on_scriptlnkubanimend(ScriptState *pSS, ZMSG msg, void *pData) {
@@ -2996,7 +2996,7 @@ resume:
     case 4:
 wait_wakeup:
         if (!state->revived) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -3017,7 +3017,7 @@ wait_wakeup:
     case 9: {
         ScriptImports.Zactor__Setawake(pSS->m_rThis);
         ScriptImports.Zactor__Setshootintoground(pSS->m_rThis, 1);
-        if (ScriptImports.Zhm3Actor__Isonback(pSS->m_rThis) != 0) {
+        if (ScriptImports.Zhm3Actor__Isonback(pSS->m_rThis)) {
             volatile struct RiseAnimArgs *riseArgs =
                 (volatile struct RiseAnimArgs *)pFrame->m_pNextVariables;
             riseArgs->clip = Alllevels_Human_savedAnim_Crouch_Rise_From_Back;
@@ -3059,7 +3059,7 @@ wait_wakeup:
     case 13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3110,7 +3110,7 @@ f32 M09_M09_Crapganggroom_ReactToBodyFound(ScriptState *pSS) {
         if (SF.GetAlienScriptState(frame->source) == NULL) {
             return SC_TERMINATE;
         }
-        if (ScriptImports.Zactor__Isdead(pSS->m_rThis) != 0) {
+        if (ScriptImports.Zactor__Isdead(pSS->m_rThis)) {
             if (frame->source != SF.FindScriptStateByRef(variables->bride, "alllevels.civilian")) {
                 variables->sourceNotBride = 1;
                 ((volatile Alllevels_Civilian_ReactToBodyFound_Frame *)pFrame->m_pNextVariables)->finder = frame->source;
@@ -3121,7 +3121,7 @@ f32 M09_M09_Crapganggroom_ReactToBodyFound(ScriptState *pSS) {
             frame->payload = (void *)&frame->sourceNotBride;
             frame->message = MSG_m09_groomdead;
             SF.SendCommand(variables->bride, frame->message, frame->payload, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         }
@@ -3321,7 +3321,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3381,7 +3381,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3510,7 +3510,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->standSpot;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -3518,13 +3518,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M09_M09_Crapganggroom_WaitAtWeddingSpotState;
-        frame->walkResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3594,7 +3594,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3618,7 +3618,7 @@ f32 M09_M09_Crapganggroom_WaitAtWeddingSpotState_enter(ScriptState *pSS) {
     case 1:
         pScriptVariables->idleState = &M09_M09_Crapganggroom_WaitAtWeddingSpotState;
         SF.SendCommand(pScriptVariables->levelControl, MSG_m09_crapganggroomarrived, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -3716,7 +3716,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M09_M09_Crapganggroom_WaitAtWeddingSpotState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->loopIndex = 0U;
+        frame->loopIndex = 0;
     case 2:
     case 5:
 loop_check:
@@ -3734,15 +3734,15 @@ loop_check:
         return SC_CONTINUE;
     case 3:
     case 4:
-        frame->loopIndex = (u8)(vframe->loopIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        frame->loopIndex = vframe->loopIndex + 1;
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
         goto loop_check;
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

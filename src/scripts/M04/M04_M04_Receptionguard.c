@@ -849,7 +849,7 @@ f32 M04_M04_Receptionguard_OnFriskWeaponWaitFailed(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Silevelcontrol__Isdoorlocked(pScriptVariables->doorObj) != 0) {
+        if (ScriptImports.Silevelcontrol__Isdoorlocked(pScriptVariables->doorObj)) {
             pScriptVariables->idleState = &M04_M04_Receptionguard_WantsChangeState;
         }
     }
@@ -956,13 +956,13 @@ resume:
         ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(
             pSS->m_rThis, "/M04/Oneliners/GuardWantsChange/M04_GWC_02GHM");
         SF.SendCommand(vars->doorObj, MSG_msg_unlockdoor, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3: {
         REF opener = pSS->m_rThis;
         SF.SendCommand(vars->doorObj, MSG_dooropen, &opener, opener);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     }
@@ -980,7 +980,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

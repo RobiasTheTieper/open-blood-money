@@ -770,7 +770,7 @@ f32 Alllevels_Perceptionconverter_HasLastVisualKindBit26(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        *(s8 *)&frame->frameFlags = (s8)(((s32)pScriptVariables->lastVisualKind >> 0x1A) & 1);
+        *(s8 *)&frame->frameFlags = ((s32)pScriptVariables->lastVisualKind >> 0x1A) & 1;
     }
     return __ob_rt_return(pSS);
 }
@@ -796,7 +796,7 @@ f32 M00_Swingking_BegForLifeState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_m00_killtargethint, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -1011,7 +1011,7 @@ wait_beg:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1072,7 +1072,7 @@ resume:
 restart2:
 restart3:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1262,7 +1262,7 @@ resume:
     case 7:
     case 8:
     case 10:
-        if (__ob_rt_check_timeout(pSS, 9) != 0) {
+        if (__ob_rt_check_timeout(pSS, 9)) {
             return 0.0f;
         }
     case 9:
@@ -1331,7 +1331,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1389,12 +1389,12 @@ resume:
         next2 = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next2->target = SC_ARGUMENT_WORD(pScriptVariables->followUpState);
         *(volatile SC_POINTER_SLOT(s32) *)&next2->followUp = 0;
-        *(volatile u8 *)&next2->user = (s8)(*(volatile u8 *)&next2->user | 1);
+        *(volatile u8 *)&next2->user = *(volatile u8 *)&next2->user | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         next = pFrame->m_pNextVariables;
-        vframe->walkToWaypointResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        vframe->walkToWaypointResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         {
             volatile Alllevels_Basefunc_StartAnimationSegment_Frame *vargs = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next;
             vargs->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
@@ -1406,7 +1406,7 @@ resume:
     case 4:
     case 5:
     case 7:
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -1415,7 +1415,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1495,14 +1495,14 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->followUpState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         next = pFrame->m_pNextVariables;
-        vframe->walkToWaypointResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        vframe->walkToWaypointResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         {
             volatile Alllevels_Basefunc_StartAnimationSegment_Frame *vargs = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next;
             vargs->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
@@ -1517,7 +1517,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1537,7 +1537,7 @@ void M00_Swingking_on_checkinsideroomenter(ScriptState *pSS, ZMSG msg, void *pDa
         ZDebugBreak();
     }
     vars->hitmanEnteredRoom = 1;
-    if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) != 0) {
+    if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis)) {
         if ((vars->kingFlags & 3U) == 0 && ScriptImports.Silevelcontrol__Gethumanshieldtarget() == 0) {
             frame->target = &M00_Swingking_PerceptionReactionState;
             __ob_rt_call_state(pSS, &frame->header, 8, &__ob_rt_change_state);
@@ -1799,7 +1799,7 @@ f32 M00_Swingking_AdjustFinalPerceptionLevel(ScriptState *pSS) {
             }
         }
     case 2:
-        vframe->result = (s32)vframe->level;
+        vframe->result = vframe->level;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -1949,7 +1949,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1980,7 +1980,7 @@ f32 M00_Swingking_PlayTalkingAnimation(ScriptState *pSS) {
     case 1:
         next = (Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)pFrame->m_pNextVariables;
         *(volatile u16 *)&next->clip = (u16)Alllevels_Human_savedAnim_Talk_Listen_Talk_02;
-        *(volatile u8 *)&next->frameFlags = (u8)(*(volatile u8 *)&next->frameFlags & 0xFE);
+        *(volatile u8 *)&next->frameFlags = *(volatile u8 *)&next->frameFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
         return SC_CONTINUE;
     case 2:
@@ -2139,7 +2139,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2399,10 +2399,10 @@ resume:
     case 8:
     case 9:
 dialog_loop:
-        if (ScriptImports.Dialog__Isplaying() == 0) {
+        if (!ScriptImports.Dialog__Isplaying()) {
             goto dialog_done;
         }
-        if (__ob_rt_check_timeout(pSS, 10) != 0) {
+        if (__ob_rt_check_timeout(pSS, 10)) {
             return 0.0f;
         }
     case 10:
@@ -2440,9 +2440,9 @@ dialog_done:
     case 14:
         vars->flags.bits.b1 = 1;
         frame->deadCheckTarget = vars->secretaryActor;
-        if (ScriptImports.Zactor__Isdead(frame->deadCheckTarget) == 0) {
+        if (!ScriptImports.Zactor__Isdead(frame->deadCheckTarget)) {
             SF.SendScriptCommand(vars->secretaryActor, MSG_m00_callsecretary, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 15) != 0) {
+            if (__ob_rt_check_timeout(pSS, 15)) {
                 return 0.0f;
             }
         }
@@ -2453,7 +2453,7 @@ dialog_done:
     case 16:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

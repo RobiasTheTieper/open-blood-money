@@ -317,7 +317,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -539,7 +539,7 @@ prepare_consume:
             return __ob_rt_alien_call(pSS, frame->actor, pFrame, 9, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         }
     case 9:
-        if (ScriptImports.Istring__Isempty(vars->consumeAnimName) == 0) {
+        if (!ScriptImports.Istring__Isempty(vars->consumeAnimName)) {
             Alllevels_Human_Variables *alienVars;
             alien = SF.GetAlienScriptState(frame->actor);
             if (alien == NULL) {

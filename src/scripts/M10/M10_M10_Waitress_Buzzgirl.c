@@ -668,7 +668,7 @@ f32 M10_M10_Waitress_Buzzgirl_CollectTrayItemsState_run(ScriptState *pSS) {
     REF items;
 
 resume:
-    resumeIndex = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resumeIndex = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resumeIndex) {
     case 0:
         allocated = SF.Alloc(sizeof(M10_M10_Waitress_Buzzgirl_CollectTrayItemsState_run_Children));
@@ -733,7 +733,7 @@ resume:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -823,7 +823,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->callResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             ((volatile Alllevels_Human_PlayStandAnimationByTension_Frame *)pFrame->m_pNextVariables)->duration = 0;
         }
@@ -832,7 +832,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -884,7 +884,7 @@ f32 M10_M10_Waitress_Buzzgirl_root_enter(ScriptState *pSS) {
     case 3:
         next = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
         next->actor = (u32)pSS->m_rThis;
-        next->item = (s32)pScriptVariables->tray;
+        next->item = pScriptVariables->tray;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
     case 4:
@@ -939,8 +939,8 @@ check_remaining_tray_items:
         ScriptImports.Item__Sliprighthanditem(pSS->m_rThis);
         pSS->m_Flags &= ~SC_KEEP_RUNNING;
     case 4:
-        frame->count = (s32)(vframe->count - 1);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        frame->count = vframe->count - 1;
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
         goto check_remaining_tray_items;
@@ -998,7 +998,7 @@ resume:
             {
                 volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
                 args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->followUpState;
-                args->followUp = (const FUNCTIONCONTROLLER *)0;
+                args->followUp = NULL;
                 args->runFollowUp = 1;
             }
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -1007,12 +1007,12 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
     case 2:
-        frame->callResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->callResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         __ob_rt_call(pSS, pFrame, 3, &M10_M10_Waitress_Buzzgirl_ClearTrayItems_fc);
         return SC_CONTINUE;
     case 3:
@@ -1080,7 +1080,7 @@ f32 M10_M10_Waitress_Buzzgirl_CollectItemOntoTray(ScriptState *pSS) {
     case 3:
 nextItem:
         if (ScriptImports.Zlist__Getcount(variables->trayItems) < TrayCapacity && ScriptImports.Zlist__Getcount(frame->items) != 0) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -1252,7 +1252,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1285,8 +1285,8 @@ f32 M10_M10_Waitress_Buzzgirl_DisableItemPickups(ScriptState *pSS) {
             }
             ScriptImports.Item__Enablepickup(ScriptImports.Zlist__Getref(pScriptVariables->itemList1, vframe->nr), 0);
         case 3:
-            vframe->nr = (s32)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            vframe->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         }
@@ -1300,8 +1300,8 @@ f32 M10_M10_Waitress_Buzzgirl_DisableItemPickups(ScriptState *pSS) {
             }
             ScriptImports.Item__Enablepickup(ScriptImports.Zlist__Getref(pScriptVariables->itemList2, vframe->nr), 0);
         case 7:
-            vframe->nr = (s32)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 8) != 0) {
+            vframe->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
             }
         }
@@ -1315,8 +1315,8 @@ f32 M10_M10_Waitress_Buzzgirl_DisableItemPickups(ScriptState *pSS) {
             }
             ScriptImports.Item__Enablepickup(ScriptImports.Zlist__Getref(pScriptVariables->itemList3, vframe->nr), 0);
         case 11:
-            vframe->nr = (s32)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 0xC) != 0) {
+            vframe->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 0xC)) {
                 return 0.0f;
             }
         }
@@ -1330,8 +1330,8 @@ f32 M10_M10_Waitress_Buzzgirl_DisableItemPickups(ScriptState *pSS) {
             }
             ScriptImports.Item__Enablepickup(ScriptImports.Zlist__Getref(pScriptVariables->itemList4, vframe->nr), 0);
         case 15:
-            vframe->nr = (s32)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 0x10) != 0) {
+            vframe->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 0x10)) {
                 return 0.0f;
             }
         }
@@ -1357,9 +1357,9 @@ f32 M10_M10_Waitress_Buzzgirl_RandomIntInRange(ScriptState *pSS) {
         minSec2 = vframe->minSec;
         frame->randomValue = (s32)((f32)minSec2 + (ScriptImports.Engine__Random() * (f32)((vframe->maxSec - vframe->minSec) + 1)));
         if (vframe->randomValue > vframe->maxSec) {
-            frame->randomValue = (s32)vframe->maxSec;
+            frame->randomValue = vframe->maxSec;
         }
-        frame->result = (s32)vframe->randomValue;
+        frame->result = vframe->randomValue;
     }
     return __ob_rt_return(pSS);
 }

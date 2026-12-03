@@ -2213,13 +2213,13 @@ f32 M11_M11_Partygirlassassin_SetTriggersActive(ScriptState *pSS) {
                 frame->commandMsg,
                 frame->commandData,
                 pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         case 3:
         case 4:
-            frame->index = (u8)(frame->index + 1);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            frame->index = frame->index + 1;
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -2345,12 +2345,12 @@ resume:
         waypointTarget = ((sptr)pScriptVariables->stageWalkNextState);
         ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->target = waypointTarget;
         *(volatile SC_POINTER_SLOT(s32) *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->followUp = 0;
-        *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user = (u8)(*(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user & 0xFE);
+        *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user = *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
         next2 = pFrame->m_pNextVariables;
-        vframe->callResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
+        vframe->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next2;
             vargs->clip = (u16)pScriptVariables->prayer;
@@ -2362,12 +2362,12 @@ resume:
         waypointTarget = pScriptVariables->prayWaypoint;
         ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->target = waypointTarget;
         *(volatile SC_POINTER_SLOT(s32) *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->followUp = 0;
-        *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user = (u8)(*(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user & 0xFE);
+        *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user = *(volatile u8 *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 4:
         next = pFrame->m_pNextVariables;
-        vframe->secondCallResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        vframe->secondCallResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next;
             vargs->clip = (u16)pScriptVariables->prayer;
@@ -2382,7 +2382,7 @@ resume:
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2510,7 +2510,7 @@ f32 M11_M11_Partygirlassassin_root_enter(ScriptState *pSS) {
         vars->flags.bits.b11 = 0;
         vars->nextState = &M11_M11_Partygirlassassin_WatchForHitmanState;
         SF.SendCommand(vars->deactivateTarget, MSG_deactivate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -2534,7 +2534,7 @@ f32 M11_M11_Partygirlassassin_root_enter(ScriptState *pSS) {
             }
         case 5:
             frame->itemIndex = frame->itemIndex + 1;
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         }
@@ -2619,16 +2619,16 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->spot);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (s8)(*(volatile u8 *)&next->user | 1);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->callResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->callResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         frame->waitUntil = (f32)(ScriptImports.Engine__Gettime() + 40.0f);
         pScriptVariables->barExitPending = 1;
         next2 = (volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *)pFrame->m_pNextVariables;
         next2->clip = (u16)pScriptVariables->clip;
-        next2->spot = (s32)pScriptVariables->spot;
+        next2->spot = pScriptVariables->spot;
         next2->landing = 5.0f;
         ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching | ANIMCON_Mirror;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_fc);
@@ -2646,7 +2646,7 @@ wait_check:
             __ob_rt_call(pSS, pFrame, 9, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
         }
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -2672,7 +2672,7 @@ wait_check:
         return SC_CONTINUE;
     case 9:
         checkAreaFlags = pScriptVariables->checkAreaFlags;
-        pScriptVariables->checkAreaFlags = (s32)(checkAreaFlags & ~0x20);
+        pScriptVariables->checkAreaFlags = checkAreaFlags & ~0x20;
         if ((checkAreaFlags & 0x40) || ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) != 0) {
             animationClip = pScriptVariables->barExit;
             {
@@ -2686,7 +2686,7 @@ wait_check:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2813,7 +2813,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->stageWalkNextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -2821,13 +2821,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M11_M11_Partygirlassassin_PickUpMicrophoneState;
-        frame->callResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -2884,7 +2884,7 @@ f32 M11_M11_Partygirlassassin_KaraokeState_enter(ScriptState *pSS) {
     case 1:
         pScriptVariables->flag2A0_2 = 0;
         SF.SendCommand(pScriptVariables->karaokeDeactivateTarget, MSG_deactivate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 2)) {
             break;
         }
         return 0.0f;
@@ -2903,7 +2903,7 @@ f32 M11_M11_Partygirlassassin_KaraokeState_destroy(ScriptState *pSS) {
     s32 resume;
     M11_M11_Partygirlassassin_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -2920,12 +2920,12 @@ f32 M11_M11_Partygirlassassin_KaraokeState_destroy(ScriptState *pSS) {
         messageData = 0;
         SF.SendScriptCommand(pScriptVariables->karaokeScriptTarget, MSG_evm11_karaokeonnow, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
         next = (M11_M11_Partygirlassassin_SetTriggersActive_Frame *)pFrame->m_pNextVariables;
-        next->frameFlags = (u8)(next->frameFlags & 0xFE);
+        next->frameFlags = next->frameFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 3, &M11_M11_Partygirlassassin_SetTriggersActive_fc);
         return SC_CONTINUE;
     case 3:
@@ -2953,7 +2953,7 @@ f32 M11_M11_Partygirlassassin_PickUpMicrophoneState_enter(ScriptState *pSS) {
     u32 resume;
     M11_M11_Partygirlassassin_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
-    resume = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume = pFrame->m_lFunctionIndex & SC_EXIT;
     pScriptVariables = pSS->m_pScriptVariables;
     switch (resume) {
     case 0:
@@ -2978,7 +2978,7 @@ f32 M11_M11_Partygirlassassin_PickUpMicrophoneState_enter(ScriptState *pSS) {
         messageData = 1;
         SF.SendScriptCommand(pScriptVariables->karaokeScriptTarget, MSG_evm11_karaokeonnow, &messageData, pSS->m_rThis);
         result = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -3057,7 +3057,7 @@ resume:
     case 3:
     case 5:
         if (!(frame->waitDeadline <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 4) != 0) {
+            if (__ob_rt_check_timeout(pSS, 4)) {
                 return 0.0f;
             }
         case 4:
@@ -3092,7 +3092,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3202,7 +3202,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3246,7 +3246,7 @@ f32 M11_M11_Partygirlassassin_SingKaraokeState_destroy(ScriptState *pSS) {
         ScriptImports.Zhm3Actor__Setvisionrangesandfovs(pSS->m_rThis, Alllevels_Perceptionconverter_savedDifficultySettings.factorrelaxedvisionrange, Alllevels_Perceptionconverter_savedDifficultySettings.factorrelaxedfov, Alllevels_Perceptionconverter_savedDifficultySettings.factoralertvisionrange, Alllevels_Perceptionconverter_savedDifficultySettings.factoralertfov);
         pScriptVariables->checkAreaOccupied = 0;
         SF.SendCommand(pScriptVariables->karaokeStopTarget, MSG_evm11_stopkaraoke, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -3297,7 +3297,7 @@ check_karaoke_window:
             if (ScriptImports.M11Levelcontrol__Karoketimeplayed() == 0.0f || 145.0f <= ScriptImports.M11Levelcontrol__Karoketimeplayed()) {
                 break;
             }
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -3311,7 +3311,7 @@ check_prayer_target_time:
             if (vframe->targetTime <= ScriptImports.M11Levelcontrol__Karoketimeplayed()) {
                 break;
             }
-            if (__ob_rt_check_timeout(pSS, 0xB) != 0) {
+            if (__ob_rt_check_timeout(pSS, 0xB)) {
                 return 0.0f;
             }
         case 11:
@@ -3434,7 +3434,7 @@ resume:
         frame->moveResult = ((const struct MoveToSpotArgs *)pFrame->m_pNextVariables)->result;
         startMsgA.singer = pSS->m_rThis;
         SF.SendCommand(vars->karaokeSpeakerA, MSG_evm11_startkaraoke, &startMsgA, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3: {
@@ -3458,7 +3458,7 @@ resume:
     case 5:
         startMsgB.singer = pSS->m_rThis;
         SF.SendCommand(vars->karaokeSpeakerB, MSG_evm11_startkaraoke, &startMsgB, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 6) != 0) {
+        if (__ob_rt_check_timeout(pSS, 6)) {
             return 0.0f;
         }
     case 6:
@@ -3467,7 +3467,7 @@ resume:
     case 11:
 wait_karaoke:
         if (!(15.5f <= ScriptImports.M11Levelcontrol__Karoketimeplayed())) {
-            if (__ob_rt_check_timeout(pSS, 9) != 0) {
+            if (__ob_rt_check_timeout(pSS, 9)) {
                 return 0.0f;
             }
         case 9:
@@ -3522,7 +3522,7 @@ wait_karaoke:
     case 20:
         onNowMsg.enabled = 0;
         SF.SendScriptCommand(vars->karaokeSpeakerA, MSG_evm11_karaokeonnow, &onNowMsg, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 21) != 0) {
+        if (__ob_rt_check_timeout(pSS, 21)) {
             return 0.0f;
         }
     case 21:
@@ -3532,7 +3532,7 @@ wait_karaoke:
     case 22:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -3622,7 +3622,7 @@ sing_loop:
         args->clip = vars->singAnim;
         args->mode = ANIMCON_StopMatching;
         args->startFrame = 0.0f;
-        args->endFrame = (f32)stateVars->swapFrame1;
+        args->endFrame = stateVars->swapFrame1;
         args->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -3651,8 +3651,8 @@ sing_loop:
         args = (volatile struct PlayRangeAnimArgs *)pFrame->m_pNextVariables;
         args->clip = vars->singAnim;
         args->mode = ANIMCON_StopMatching;
-        args->startFrame = (f32)stateVars->swapFrame1;
-        args->endFrame = (f32)stateVars->swapFrame2;
+        args->startFrame = stateVars->swapFrame1;
+        args->endFrame = stateVars->swapFrame2;
         args->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -3681,7 +3681,7 @@ sing_loop:
         args = (volatile struct PlayRangeAnimArgs *)pFrame->m_pNextVariables;
         args->clip = vars->singAnim;
         args->mode = ANIMCON_StopMatching;
-        args->startFrame = (f32)stateVars->swapFrame2;
+        args->startFrame = stateVars->swapFrame2;
         args->endFrame = -1.0f;
         args->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -3689,8 +3689,8 @@ sing_loop:
     }
     case 10:
     case 11:
-        frame->loopIndex = (u8)(frame->loopIndex + 1);
-        if (__ob_rt_check_timeout(pSS, 12) != 0) {
+        frame->loopIndex = frame->loopIndex + 1;
+        if (__ob_rt_check_timeout(pSS, 12)) {
             return 0.0f;
         }
         goto sing_loop;
@@ -3731,7 +3731,7 @@ void M11_M11_Partygirlassassin_on_checkinsideroomenter(ScriptState *pSS, ZMSG ms
     pScriptVariables = pSS->m_pScriptVariables;
     pScriptVariables->insideRoom = 1;
     ScriptImports.Zgeom__Getposition(&position, Alllevels_Perceptionconverter_savedHitman);
-    if (ScriptImports.Scene__Isposinsidebox(pScriptVariables->checkArea, &position) != 0) {
+    if (ScriptImports.Scene__Isposinsidebox(pScriptVariables->checkArea, &position)) {
         pScriptVariables->insideCheckArea = 1;
     }
 }
@@ -3765,7 +3765,7 @@ void M11_M11_Partygirlassassin_on_msg_soundnotifystarted(ScriptState *pSS, ZMSG 
     M11_M11_Partygirlassassin_Variables *pScriptVariables;
 
     pScriptVariables = pSS->m_pScriptVariables;
-    pScriptVariables->musicSound = (s32)payload->musicSound;
+    pScriptVariables->musicSound = payload->musicSound;
     pScriptVariables->soundNotifyStarted = 1;
 }
 
@@ -3859,7 +3859,7 @@ f32 M11_M11_Partygirlassassin_PutDownPhoneState_destroy(ScriptState *pSS) {
         }
         break;
     case 2:
-        frame->callResult = (u8)((frame->callResult & 0xFE) | (((Alllevels_Human_DetachItemFromRightHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->callResult = (frame->callResult & 0xFE) | (((Alllevels_Human_DetachItemFromRightHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ScriptImports.Item__Setowner(pSS->m_rThis, pScriptVariables->phone);
         ScriptImports.Item__Hideitem(pScriptVariables->phone);
     }
@@ -3944,7 +3944,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4097,7 +4097,7 @@ resume:
             {
                 volatile Alllevels_Basefunc_RunToWaypoint_Frame *args = (volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
                 args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->phoneCallNextState;
-                args->followUp = (const FUNCTIONCONTROLLER *)0;
+                args->followUp = NULL;
                 args->runFollowUp = 0;
             }
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_RunToWaypoint_fc);
@@ -4108,12 +4108,12 @@ change_state:
         }
         return SC_CONTINUE;
     case 2:
-        vframe->callResult = (s32)((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->callResult = ((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         goto change_state;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4287,14 +4287,14 @@ waitForPhone:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
     case 8:
     case 9:
         frame->attempts = frame->attempts + 1;
-        if (__ob_rt_check_timeout(pSS, 10) != 0) {
+        if (__ob_rt_check_timeout(pSS, 10)) {
             return 0.0f;
         }
         goto waitForPhone;
@@ -4351,13 +4351,13 @@ resume:
     case 3:
         next2 = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next2)->target = &M11_M11_Partygirlassassin_PutDownPhoneState;
-        frame->callResult = (s32)((Alllevels_Human_PlaySpeechLine_Frame *)next2)->result;
+        frame->callResult = ((Alllevels_Human_PlaySpeechLine_Frame *)next2)->result;
         __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4413,7 +4413,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->phoneCallNextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -4421,13 +4421,13 @@ resume:
     case 2:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M11_M11_Partygirlassassin_WatchForHitmanState;
-        frame->callResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
+        frame->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4486,13 +4486,13 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->phoneWalkNextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 1;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->callResult = (s32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             args->clip = (u16)Alllevels_Human_savedAnim_UpperBody_LookLeftRight;
@@ -4507,7 +4507,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4564,19 +4564,19 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next2 = (M11_M11_Partygirlassassin_DrawKnife_Frame *)pFrame->m_pNextVariables;
-        next2->waitAfterDrawingByte = (u8)(next2->waitAfterDrawingByte & 0xFE);
+        next2->waitAfterDrawingByte = next2->waitAfterDrawingByte & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &M11_M11_Partygirlassassin_DrawKnife_fc);
         return SC_CONTINUE;
     case 2:
         next = (M11_M11_Partygirlassassin_DrawKnife_Frame *)pFrame->m_pNextVariables;
-        frame->callResult = (u8)((vframe->callResult & 0xFE) | (next->frameFlags & 1));
+        frame->callResult = (vframe->callResult & 0xFE) | (next->frameFlags & 1);
         ((ScriptStateChangeArguments *)next)->target = &M11_M11_Partygirlassassin_KnifeFightState;
         __ob_rt_call_state(pSS, pFrame, 3, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4622,7 +4622,7 @@ f32 M11_M11_Partygirlassassin_RevealAsAssassinState_enter(ScriptState *pSS) {
         pScriptVariables->moveSet = 0xE;
         pScriptVariables->isRevealing = 1;
         SF.SendCommand(ScriptImports.Silevelcontrol__Getlevelcontrol(), MSG_evm11_femaleassassinattacking, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) == 0) {
+        if (!__ob_rt_check_timeout(pSS, 4)) {
             break;
         }
         return 0.0f;
@@ -4721,14 +4721,14 @@ resume:
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 5:
-        *(volatile u8 *)&frameView->turnResult = (u8)((*(volatile u8 *)&frameView->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        *(volatile u8 *)&frameView->turnResult = (*(volatile u8 *)&frameView->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M11_M11_Partygirlassassin_ThrowKnifeState;
         __ob_rt_call_state(pSS, pFrame, 6, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 6:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4777,7 +4777,7 @@ resume:
         args->clip = (u16)pScriptVariables->clip3;
         args->followUpState = NULL;
         args->startFrame = -1;
-        args->blendInFrames = (s32)pScriptVariables->blendInFrames;
+        args->blendInFrames = pScriptVariables->blendInFrames;
         args->maxAnchorDistance = 100.0f;
     }
         __ob_rt_call(pSS, pFrame, 4, &M11_M11_Partygirlassassin_FleeFromHitmanState_F190_fc);
@@ -4789,7 +4789,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4838,7 +4838,7 @@ resume:
         args->clip = (u16)pScriptVariables->clip4;
         args->followUpState = NULL;
         args->startFrame = -1;
-        args->blendInFrames = (s32)pScriptVariables->blendInFrames;
+        args->blendInFrames = pScriptVariables->blendInFrames;
         args->maxAnchorDistance = 100.0f;
     }
         __ob_rt_call(pSS, pFrame, 4, &M11_M11_Partygirlassassin_FleeFromHitmanState_F190_fc);
@@ -4850,7 +4850,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4899,7 +4899,7 @@ resume:
         args->clip = (u16)pScriptVariables->clip5;
         args->followUpState = NULL;
         args->startFrame = -1;
-        args->blendInFrames = (s32)pScriptVariables->blendInFrames;
+        args->blendInFrames = pScriptVariables->blendInFrames;
         args->maxAnchorDistance = 150.0f;
     }
         __ob_rt_call(pSS, pFrame, 4, &M11_M11_Partygirlassassin_FleeFromHitmanState_F190_fc);
@@ -4911,7 +4911,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -4956,7 +4956,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
-        frame->callResult = (u8)((frame->callResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1));
+        frame->callResult = (frame->callResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         virtualFunction = SC_VIRTUAL_FUNCTION(pSS, VSlot_EnterIdle);
         __ob_rt_call(pSS, pFrame, 3, virtualFunction);
         return SC_CONTINUE;
@@ -4968,7 +4968,7 @@ resume:
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         }
         goto resume;
@@ -5163,7 +5163,7 @@ check_dist:
     case 5:
     case 8:
         if (ScriptImports.Zhm3Actor__Calculatestopdistancetoavoidobstacle(pSS->m_rThis) != 0.0f) {
-            if (__ob_rt_check_timeout(pSS, 6) != 0) {
+            if (__ob_rt_check_timeout(pSS, 6)) {
                 return 0.0f;
             }
         case 6:
@@ -5179,7 +5179,7 @@ check_dist:
         case 11:
         case 14:
             if (ScriptImports.Zhm3Actor__Calculatestopdistancetoavoidobstacle(pSS->m_rThis) != 0.0f) {
-                if (__ob_rt_check_timeout(pSS, 12) != 0) {
+                if (__ob_rt_check_timeout(pSS, 12)) {
                     return 0.0f;
                 }
             case 12:
@@ -5202,11 +5202,11 @@ check_dist:
                 frame->distToHitman <= vars->maxAttackDist[(s8)frame->scanIndex] &&
                 vars->attackStates[(s8)frame->scanIndex] != NULL) {
                 vars->validAttackIndices[(s8)frame->validCount] = (s8)frame->scanIndex;
-                frame->validCount = (u8)(frame->validCount + 1);
+                frame->validCount = frame->validCount + 1;
             }
         case 17:
-            frame->scanIndex = (u8)(frame->scanIndex + 1);
-            if (__ob_rt_check_timeout(pSS, 18) != 0) {
+            frame->scanIndex = frame->scanIndex + 1;
+            if (__ob_rt_check_timeout(pSS, 18)) {
                 return 0.0f;
             }
         }
@@ -5214,7 +5214,7 @@ check_dist:
         if ((s8)frame->validCount != 0) {
             s32 pick;
             frame->randomPick = (f32)ScriptImports.Engine__Randomrange(0, (s8)frame->validCount - 1);
-            pick = (s32)frame->randomPick;
+            pick = frame->randomPick;
             vars->plannedMoveDist = 0.0f;
             vars->chosenAttackIndex = pick;
             ScriptImports.Zgeom__Copyobjectposdir(vars->anchorRef, pSS->m_rThis);
@@ -5230,23 +5230,23 @@ check_dist:
     case 21:
     case 22:
 retry_pick_loop:
-        if (__ob_rt_check_timeout(pSS, 23) != 0) {
+        if (__ob_rt_check_timeout(pSS, 23)) {
             return 0.0f;
         }
     case 23: {
         s32 pick;
-        frame->randomPick = (f32)ScriptImports.Engine__Randomrange(0, 3);
-        pick = (s32)frame->randomPick;
+        frame->randomPick = ScriptImports.Engine__Randomrange(0, 3);
+        pick = frame->randomPick;
         vars->chosenAttackIndex = pick;
         if (vars->attackStates[pick] == NULL && (s8)frame->retryCount < 11) {
-            frame->retryCount = (u8)(frame->retryCount + 1);
+            frame->retryCount = frame->retryCount + 1;
             goto retry_pick_loop;
         }
     }
     case 24: {
         s32 idx = vars->chosenAttackIndex;
         frame->randomDist = ScriptImports.Engine__Randomrange((s32)vars->minAttackDist[idx], (s32)vars->maxAttackDist[idx]);
-        vars->plannedMoveDist = (f32)frame->randomDist;
+        vars->plannedMoveDist = frame->randomDist;
         frame->chosenState = vars->attackStates[vars->chosenAttackIndex];
         if (frame->chosenState != NULL) {
             ((ScriptStateTransitionFrame *)pFrame->m_pNextVariables)->target = frame->chosenState;
@@ -5257,7 +5257,7 @@ retry_pick_loop:
     case 25:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -5411,7 +5411,7 @@ f32 M11_M11_Partygirlassassin_FleeFromHitmanState_F191(ScriptState *pSS) {
         if (ScriptImports.Scene__Getdistancebetweenobjects(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman) <= pScriptVariables->triggerDistance) {
             break;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -5566,7 +5566,7 @@ resume:
             args->clip = vars->throwKnifeAnim;
             args->mode = ANIMCON_StopMatching;
             args->startFrame = 0.0f;
-            args->endFrame = (f32)frame->putDownFrame;
+            args->endFrame = frame->putDownFrame;
             args->speed = 1.0f;
             __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
             return SC_CONTINUE;
@@ -5585,7 +5585,7 @@ resume:
                 volatile struct PlayRangeAnimArgs *args2 = (volatile struct PlayRangeAnimArgs *)pFrame->m_pNextVariables;
                 args2->clip = vars->throwKnifeAnim;
                 args2->mode = ANIMCON_StopMatching;
-                args2->startFrame = (f32)frame->putDownFrame;
+                args2->startFrame = frame->putDownFrame;
                 args2->endFrame = -1.0f;
                 args2->speed = 1.0f;
                 __ob_rt_call(pSS, pFrame, 9, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -5599,7 +5599,7 @@ resume:
     case 10:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -5656,7 +5656,7 @@ void M11_M11_Partygirlassassin_FleeFromHitmanState_on_actordamage(ScriptState *p
         *(s32 *)&pScriptVariables->perception.level = eInterestlevel_Dangerous;
         *(s32 *)&callFrame->type = ePerceptionType_HitmanVisible;
         *(s32 *)&callFrame->level = eInterestlevel_Threatening;
-        *(volatile s32 *)&callFrame->obj = (s32)(*(s32 *)&Alllevels_Perceptionconverter_savedHitman);
+        *(volatile s32 *)&callFrame->obj = *(s32 *)&Alllevels_Perceptionconverter_savedHitman;
         *(volatile s32 *)&callFrame->info = ePerceptionInfo_NONE;
         __ob_rt_call(pSS, &callFrame->header, 7, &SendPerception_fc);
     }
@@ -5688,7 +5688,7 @@ void M11_M11_Partygirlassassin_FleeFromHitmanState_on_checkinsideleave(ScriptSta
         *(s32 *)&pScriptVariables->perception.level = eInterestlevel_Dangerous;
         *(s32 *)&callFrame->type = ePerceptionType_HitmanVisible;
         *(s32 *)&callFrame->level = eInterestlevel_Threatening;
-        *(volatile s32 *)&callFrame->obj = (s32)(*(s32 *)&Alllevels_Perceptionconverter_savedHitman);
+        *(volatile s32 *)&callFrame->obj = *(s32 *)&Alllevels_Perceptionconverter_savedHitman;
         *(volatile s32 *)&callFrame->info = ePerceptionInfo_NONE;
         __ob_rt_call(pSS, &callFrame->header, 0xA, &SendPerception_fc);
     }
@@ -5758,7 +5758,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -5898,9 +5898,9 @@ f32 M11_M11_Partygirlassassin_FleeFromHitmanState_F190(ScriptState *pSS) {
         args->pos = *(const volatile v3 *)&frame->hitmanPos;
         args->dir = *(const volatile v3 *)&frame->dirToHitman;
         args->blendOut = -1.0f;
-        args->start = (f32)frame->blendOutFrames;
-        args->blendIn = (f32)frame->startFrame;
-        args->blendInFrames = (f32)frame->blendInFrames;
+        args->start = frame->blendOutFrames;
+        args->blendIn = frame->startFrame;
+        args->blendInFrames = frame->blendInFrames;
         args->flags = 1;
         args->followUp = &M11_M11_Partygirlassassin_ClampApproachToAnchor_fc;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_fc);
@@ -5998,7 +5998,7 @@ resume:
     case 1:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -6025,7 +6025,7 @@ f32 M11_M11_Partygirlassassin_DrawKnifeState_F188(ScriptState *pSS) {
         vframe->secondFriskBox = (u32)pScriptVariables->secondFriskBox;
         if (vframe->disableFrisk & 1) {
             SF.SendCommand(pScriptVariables->chapelObject, MSG_activate, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         case 2:
@@ -6033,9 +6033,9 @@ f32 M11_M11_Partygirlassassin_DrawKnifeState_F188(ScriptState *pSS) {
             ScriptImports.Friskbox__Setenabled(vframe->secondFriskBox, 0);
             break;
         } else {
-            if (ScriptImports.Friskbox__Isenabled(vframe->firstFriskBox) == 0) {
+            if (!ScriptImports.Friskbox__Isenabled(vframe->firstFriskBox)) {
                 nextFunctionIndex = 3;
-                if (ScriptImports.Friskbox__Isenabled(vframe->secondFriskBox) == 0) {
+                if (!ScriptImports.Friskbox__Isenabled(vframe->secondFriskBox)) {
                     pFrame->m_lFunctionIndex = nextFunctionIndex;
                     return 2.0f;
                 }
@@ -6047,7 +6047,7 @@ f32 M11_M11_Partygirlassassin_DrawKnifeState_F188(ScriptState *pSS) {
                 return 2.0f;
             }
             SF.SendCommand(pScriptVariables->chapelObject, MSG_activate, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -6109,7 +6109,7 @@ f32 M11_M11_Partygirlassassin_WaitInChapelState_destroy(ScriptState *pSS) {
         vframe->y = (f32)(vframe->y - 1000.0f);
         ScriptImports.Zgeom__Setposition(vframe->chapelObject, vframe->x, vframe->y, vframe->z);
         SF.SendCommand(pScriptVariables->chapelObject, MSG_deactivate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 2) != 0) {
+        if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
         }
     case 2:
@@ -6216,7 +6216,7 @@ resume:
         REF self = pSS->m_rThis;
         REF sceneActor = self;
         SF.SendCommand(variables->cutSequence, MSG_cutsequence_startscene, &sceneActor, self);
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     }
@@ -6227,7 +6227,7 @@ resume:
             return waitForEvent;
         }
         SF.SendCommand(Alllevels_Perceptionconverter_savedHitman, MSG_forcedie, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 7) != 0) {
+        if (__ob_rt_check_timeout(pSS, 7)) {
             return 0.0f;
         }
     case 7:
@@ -6237,7 +6237,7 @@ resume:
     case 8:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -6273,7 +6273,7 @@ void M11_M11_Partygirlassassin_LockDoorState_on_checkinsideleave(ScriptState *pS
         *(s32 *)&pScriptVariables->perception.level = eInterestlevel_Dangerous;
         *(s32 *)&callFrame->type = ePerceptionType_HitmanVisible;
         *(s32 *)&callFrame->level = eInterestlevel_Threatening;
-        *(volatile s32 *)&callFrame->obj = (s32)(*(s32 *)&Alllevels_Perceptionconverter_savedHitman);
+        *(volatile s32 *)&callFrame->obj = *(s32 *)&Alllevels_Perceptionconverter_savedHitman;
         *(volatile s32 *)&callFrame->info = ePerceptionInfo_NONE;
         __ob_rt_call(pSS, &callFrame->header, 8, &SendPerception_fc);
     } else {
@@ -6311,7 +6311,7 @@ f32 M11_M11_Partygirlassassin_LockDoorState_run(ScriptState *pSS) {
     frame = (M11_M11_Partygirlassassin_LockDoorState_run_Frame *)pFrame;
     pScriptVariables = pSS->m_pScriptVariables;
 resume:
-    resume2 = (u16)(pFrame->m_lFunctionIndex & SC_EXIT);
+    resume2 = pFrame->m_lFunctionIndex & SC_EXIT;
     switch (resume2) {
     case 0:
         child = SF.Alloc(sizeof(M11_M11_Partygirlassassin_LockDoorState_run_Children));
@@ -6325,7 +6325,7 @@ resume:
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->phoneWalkNextState;
-        args->followUp = (const FUNCTIONCONTROLLER *)0;
+        args->followUp = NULL;
         args->runFollowUp = 0;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -6339,7 +6339,7 @@ resume:
         }
     case 3:
         SF.SendCommand(pScriptVariables->lockedDoor, MSG_msg_lockdoor, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -6350,7 +6350,7 @@ resume:
     case 5:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -6548,7 +6548,7 @@ resume:
     case 3:
         frame->prayMoveResult = ((void *)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result);
         SF.SendCommand(vars->chapelDoor, MSG_msg_unlockdoor, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -6557,7 +6557,7 @@ resume:
     case 6:
     case 9:
         if (!(frame->waitDeadline <= ScriptImports.Engine__Gettime())) {
-            if (__ob_rt_check_timeout(pSS, 7) != 0) {
+            if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
             }
         case 7:
@@ -6597,7 +6597,7 @@ resume:
     case 12:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -6644,7 +6644,7 @@ check_target_distance:
         if (ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, vframe->target) <= 1000.0f) {
             break;
         }
-        if (__ob_rt_check_timeout(pSS, 4) != 0) {
+        if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
         }
     case 4:
@@ -6794,7 +6794,7 @@ resume:
     case 10:
         if (!(ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman) <= 140.0f &&
                 ScriptImports.Zhm3Actor__Calculatestopdistancetoavoidobstacle(pSS->m_rThis) == 0.0f)) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -6833,7 +6833,7 @@ resume:
         ScriptImports.Zgeom__Getposdir(frame->hitmanRef, &frame->behindPos, &frame->hitmanDir);
         ScriptImports.Math__Vscalar(&frame->hitmanDir, &frame->hitmanDir, -100.0f);
         ScriptImports.Math__Vadd(&frame->behindPos, &frame->behindPos, &frame->hitmanDir);
-        if (ScriptImports.Pathfinder__Isposinside(vframe->behindPos.x, vframe->behindPos.y, vframe->behindPos.z) != 0) {
+        if (ScriptImports.Pathfinder__Isposinside(vframe->behindPos.x, vframe->behindPos.y, vframe->behindPos.z)) {
             volatile struct MoveToPosArgs *args = (volatile struct MoveToPosArgs *)pFrame->m_pNextVariables;
             args->pos = *(const volatile v3 *)&frame->behindPos;
             args->mode = 0;
@@ -6863,7 +6863,7 @@ resume:
     case 15:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -6902,7 +6902,7 @@ f32 M11_M11_Partygirlassassin_HandleDeath(ScriptState *pSS) {
         return SC_CONTINUE;
     case 2:
         SF.SendCommand(pScriptVariables->deathDeactivateObject, MSG_deactivate, NULL, pSS->m_rThis);
-        if (__ob_rt_check_timeout(pSS, 3) != 0) {
+        if (__ob_rt_check_timeout(pSS, 3)) {
             return 0.0f;
         }
     case 3:
@@ -7036,8 +7036,8 @@ f32 M11_M11_Partygirlassassin_DrawKnife(ScriptState *pSS) {
                         frame->localFlags.raw |= 2U;
                     }
                 case 3:
-                    frame->scanIndex = (u8)(frame->scanIndex + 1);
-                    if (__ob_rt_check_timeout(pSS, 4) != 0) {
+                    frame->scanIndex = frame->scanIndex + 1;
+                    if (__ob_rt_check_timeout(pSS, 4)) {
                         return 0.0f;
                     }
                 }
@@ -7165,13 +7165,13 @@ f32 M11_M11_Partygirlassassin_StartAudienceClapping(ScriptState *pSS) {
 
     ClapFrame *frame = (ClapFrame *)__ob_rt_frame(pSS);
     const M11_M11_Partygirlassassin_Variables *variables = pSS->m_pScriptVariables;
-    resumeIndex = (u16)(frame->header.m_lFunctionIndex & SC_EXIT);
+    resumeIndex = frame->header.m_lFunctionIndex & SC_EXIT;
     switch (resumeIndex) {
     case 0:
         frame->header.m_lExitFunctionIndex = SC_EXIT;
     case 1:
         frame->audience = variables->audience;
-        frame->audienceIndex = 0U;
+        frame->audienceIndex = 0;
         for (;;) {
         case 2:
         case 5:
@@ -7185,13 +7185,13 @@ f32 M11_M11_Partygirlassassin_StartAudienceClapping(ScriptState *pSS) {
             recipient = frame->audienceMember;
             applauseMessage = 0;
             sendCommand(recipient, MSG_evm11_startclap, (void *)&applauseMessage, sender);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         case 3:
         case 4:
             frame->audienceIndex = frame->audienceIndex + 1;
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -7216,7 +7216,7 @@ f32 M11_M11_Partygirlassassin_ShowGoToSeeToAudience(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         vframe->audienceList = (u32)pScriptVariables->audience;
-        vframe->nr = 0U;
+        vframe->nr = 0;
         for (;;) {
         case 2:
         case 5:
@@ -7226,13 +7226,13 @@ f32 M11_M11_Partygirlassassin_ShowGoToSeeToAudience(ScriptState *pSS) {
             }
             vframe->ref = ScriptImports.Zlist__Getref(vframe->audienceList, (s32)(s8)vframe->nr);
             SF.SendCommand(vframe->ref, MSG_evm11_showgotosee, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 3) != 0) {
+            if (__ob_rt_check_timeout(pSS, 3)) {
                 return 0.0f;
             }
         case 3:
         case 4:
-            vframe->nr = (u8)(vframe->nr + 1);
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+            vframe->nr = vframe->nr + 1;
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         }
@@ -7340,11 +7340,11 @@ checkDistance:
             __ob_rt_call(pSS, pFrame, 12, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
         }
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
             ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M11_M11_Partygirlassassin_WatchForHitmanState;
             __ob_rt_call_state(pSS, pFrame, 6, &__ob_rt_change_state);
             return SC_CONTINUE;
@@ -7394,7 +7394,7 @@ checkDistance:
     case 13:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() != 0) {
+        if (SF.CheckTimeout()) {
             return 0.0f;
         } else {
             goto resume;
@@ -7434,7 +7434,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(ScriptStateTransitionFrame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
             volatile struct PlayAnimArgs *args = (volatile struct PlayAnimArgs *)pFrame->m_pNextVariables;
             args->clip = vars->waitPrayAnim;
             args->mode = ANIMCON_StopMatching | ANIMCON_Loop;
@@ -7447,8 +7447,8 @@ resume:
     case 4:
     case 6:
 wait_dialog_0:
-        if (ScriptImports.Dialog__Isplaying() != 0) {
-            if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (ScriptImports.Dialog__Isplaying()) {
+            if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
             }
         case 5:
@@ -7465,8 +7465,8 @@ wait_dialog_0:
             case 8:
             case 9:
             case 11:
-                if (ScriptImports.Dialog__Isplaying() != 0) {
-                    if (__ob_rt_check_timeout(pSS, 10) != 0) {
+                if (ScriptImports.Dialog__Isplaying()) {
+                    if (__ob_rt_check_timeout(pSS, 10)) {
                         return 0.0f;
                     }
                 case 10:
@@ -7481,8 +7481,8 @@ wait_dialog_0:
             case 13:
             case 14:
             case 16:
-                if (ScriptImports.Dialog__Isplaying() != 0) {
-                    if (__ob_rt_check_timeout(pSS, 15) != 0) {
+                if (ScriptImports.Dialog__Isplaying()) {
+                    if (__ob_rt_check_timeout(pSS, 15)) {
                         return 0.0f;
                     }
                 case 15:
@@ -7498,8 +7498,8 @@ wait_dialog_0:
         case 18:
         case 19:
         case 21:
-            if (ScriptImports.Dialog__Isplaying() != 0) {
-                if (__ob_rt_check_timeout(pSS, 20) != 0) {
+            if (ScriptImports.Dialog__Isplaying()) {
+                if (__ob_rt_check_timeout(pSS, 20)) {
                     return 0.0f;
                 }
             case 20:
@@ -7514,7 +7514,7 @@ wait_dialog_0:
     case 23:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;

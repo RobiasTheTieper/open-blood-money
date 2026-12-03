@@ -668,9 +668,9 @@ f32 M10_M10_Pokerplayer_RandomIntInRange(ScriptState *pSS) {
         minSec2 = vframe->minSec;
         frame->randomValue = (s32)((f32)minSec2 + (ScriptImports.Engine__Random() * (f32)((vframe->maxSec - vframe->minSec) + 1)));
         if (vframe->randomValue > vframe->maxSec) {
-            frame->randomValue = (s32)vframe->maxSec;
+            frame->randomValue = vframe->maxSec;
         }
-        frame->result = (s32)vframe->randomValue;
+        frame->result = vframe->randomValue;
     }
     return __ob_rt_return(pSS);
 }
@@ -1078,7 +1078,7 @@ resume:
     case 4:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1134,7 +1134,7 @@ f32 M10_M10_Pokerplayer_PlaySeatedAnimation(ScriptState *pSS) {
     case 4:
     case 13:
         result2 = 0.0f;
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return result2;
         }
     case 5:
@@ -1150,7 +1150,7 @@ f32 M10_M10_Pokerplayer_PlaySeatedAnimation(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 7, &M10_M10_Pokerplayer_RandomIntInRange_fc);
         return SC_CONTINUE;
     case 7:
-        frame->randomChoice = (s32)((volatile M10_M10_Pokerplayer_RandomIntInRange_Frame *)pFrame->m_pNextVariables)->result;
+        frame->randomChoice = ((volatile M10_M10_Pokerplayer_RandomIntInRange_Frame *)pFrame->m_pNextVariables)->result;
         resumeIndex = 8;
         if (vframe->randomChoice == 0) {
             __ob_rt_call(pSS, pFrame, resumeIndex, &M10_M10_Pokerplayer_ReactToLosingHand_fc);

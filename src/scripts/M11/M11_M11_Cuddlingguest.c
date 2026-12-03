@@ -599,7 +599,7 @@ f32 M11_M11_Cuddlingguest_RestartCuddleAnimation(ScriptState *pSS) {
     case 1:
         ScriptImports.Zlink__Stopallanims(pSS->m_rThis);
         next = (volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        next->clip = (u16)(u16)M11_M11_Cuddlingguest_savedAnim__Special_Cuddle_Start;
+        next->clip = (u16)M11_M11_Cuddlingguest_savedAnim__Special_Cuddle_Start;
         next->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
         return SC_CONTINUE;
@@ -647,7 +647,7 @@ f32 M11_M11_Cuddlingguest_root_enter(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 2, &M11_M11_Baseguest_root_enter_fc);
         return SC_CONTINUE;
     case 2:
-        pScriptVariables->partnerScript = 0U;
+        pScriptVariables->partnerScript = 0;
         pScriptVariables->flag2A0_3 = 0;
         pScriptVariables->flag2A0_1 = 1;
         pScriptVariables->flag2A0_2 = 1;
@@ -682,10 +682,10 @@ f32 M11_M11_Cuddlingguest_root_enter(ScriptState *pSS) {
             ScriptImports.Zgeom__Getposdir(pScriptVariables->usePoint, position, direction);
             placedPosition = &frame->placedPosition;
             ScriptImports.Math__Vcpy((v3 *)directionOffset, direction);
-            vframe->savedDirX = (f32)vframe->dirOffsetX;
-            vframe->dirOffsetX = (f32)vframe->dirOffsetZ;
-            vframe->dirOffsetZ = (f32)vframe->savedDirX;
-            vframe->dirOffsetX = (f32)-vframe->dirOffsetX;
+            vframe->savedDirX = vframe->dirOffsetX;
+            vframe->dirOffsetX = vframe->dirOffsetZ;
+            vframe->dirOffsetZ = vframe->savedDirX;
+            vframe->dirOffsetX = -vframe->dirOffsetX;
             ScriptImports.Math__Vscalar(placedPosition, (v3 *)directionOffset, -54.7f);
             ScriptImports.Math__Vcpy((v3 *)directionOffset, direction);
             ScriptImports.Math__Vscalar((v3 *)directionOffset, (v3 *)directionOffset, 8.35f);
@@ -752,9 +752,9 @@ resume:
         ScriptImports.Math__Vscalar(direction, direction, -130.0f);
         ScriptImports.Math__Vadd(position, position, direction);
         next = (Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables;
-        *(volatile s32 *)&next->destination.x = (s32)vframe->destinationX;
+        *(volatile s32 *)&next->destination.x = vframe->destinationX;
         *(volatile u32 *)&next->destination.y = (u32)vframe->destinationY;
-        *(volatile s32 *)&next->destination.z = (s32)vframe->destinationZ;
+        *(volatile s32 *)&next->destination.z = vframe->destinationZ;
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToPositionWithFollowUp_fc);
         return SC_CONTINUE;
@@ -771,13 +771,13 @@ resume:
             vargs->usePoint = (u32)pScriptVariables->usePoint;
             vargs->bodyPosition = 0;
         }
-        *(volatile u8 *)&next2->frameFlags = (s8)(*(volatile u8 *)&((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)next2)->result & ~1);
+        *(volatile u8 *)&next2->frameFlags = *(volatile u8 *)&((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)next2)->result & ~1;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_SitDownWithAnimations_fc);
         return SC_CONTINUE;
     case 3:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -852,7 +852,7 @@ resume:
     case 2:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -920,7 +920,7 @@ f32 M11_M11_Cuddlingguest_OnStandUp(ScriptState *pSS) {
         pScriptVariables->cuddleFlags = cuddleFlags2 & ~8;
         if (!(cuddleFlags2 & 1)) {
             SF.SendScriptCommand(pScriptVariables->partnerRef, MSG_evm11cuddleinterrupt, NULL, pSS->m_rThis);
-            if (__ob_rt_check_timeout(pSS, 2) != 0) {
+            if (__ob_rt_check_timeout(pSS, 2)) {
                 return 0.0f;
             }
         }

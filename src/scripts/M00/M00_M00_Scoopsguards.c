@@ -711,15 +711,15 @@ resume:
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
         *(volatile SC_ARGUMENT_SLOT *)&next->target = SC_ARGUMENT_WORD(pScriptVariables->postWaypoint);
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
-        *(volatile u8 *)&next->user = (u8)(*(volatile u8 *)&next->user | 1);
+        *(volatile u8 *)&next->user = *(volatile u8 *)&next->user | 1;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->walkToWaypointResult = (s32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkToWaypointResult = ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
     case 3:
     case 4:
     case 6:
-        if (__ob_rt_check_timeout(pSS, 5) != 0) {
+        if (__ob_rt_check_timeout(pSS, 5)) {
             return 0.0f;
         }
     case 5:
@@ -729,7 +729,7 @@ resume:
     case 7:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -809,7 +809,7 @@ f32 M00_M00_Scoopsguards_AdjustFinalPerceptionLevel(ScriptState *pSS) {
             frame->result = 4;
             break;
         }
-        frame->result = (s32)vframe->level;
+        frame->result = vframe->level;
     }
     return __ob_rt_return(pSS);
 }
@@ -1072,7 +1072,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_RunToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->firstRunToWaypointResult = (s32)((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->firstRunToWaypointResult = ((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         ((volatile Alllevels_Human_DrawWeapon_Frame *)pFrame->m_pNextVariables)->waitForLinkAction = 1;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_DrawWeapon_fc);
         return SC_CONTINUE;
@@ -1094,7 +1094,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_RunToWaypoint_fc);
         return SC_CONTINUE;
     case 6:
-        vframe->secondRunToWaypointResult = (s32)((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->secondRunToWaypointResult = ((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         ((volatile Alllevels_Human_DrawWeapon_Frame *)pFrame->m_pNextVariables)->waitForLinkAction = 1;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Human_DrawWeapon_fc);
         return SC_CONTINUE;
@@ -1111,7 +1111,7 @@ resume:
     case 9:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
@@ -1170,7 +1170,7 @@ f32 M00_M00_Scoopsguards_SearchAreaState_destroy(ScriptState *pSS) {
         next = (volatile Alllevels_Perceptionconverter_StorePerception_Frame *)pFrame->m_pNextVariables;
         next->type = ePerceptionType_Sound_Distraction;
         next->level = eInterestlevel_Neutral;
-        next->target = (u32)(*(ScriptReference *)&pSS->m_rThis);
+        next->target = *(ScriptReference *)&pSS->m_rThis;
         next->info = ePerceptionInfo_NONE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Perceptionconverter_StorePerception_fc);
         return SC_CONTINUE;
@@ -1178,7 +1178,7 @@ f32 M00_M00_Scoopsguards_SearchAreaState_destroy(ScriptState *pSS) {
         ScriptImports.Zhm3Actor__Setvisionrangesandfovs((*(ScriptReference *)&pSS->m_rThis), Alllevels_Perceptionconverter_savedDifficultySettings.factorrelaxedvisionrange, Alllevels_Perceptionconverter_savedDifficultySettings.factorrelaxedfov, Alllevels_Perceptionconverter_savedDifficultySettings.factoralertvisionrange, Alllevels_Perceptionconverter_savedDifficultySettings.factoralertfov);
         next2 = (Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables;
         ((volatile Alllevels_Human_AimWeaponAtObject_Frame *)next2)->target = 0;
-        *(volatile u32 *)&next2->duration = 0U;
+        *(volatile u32 *)&next2->duration = 0;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AimWeaponAtObject_fc);
         return SC_CONTINUE;
     case 3:
@@ -1335,7 +1335,7 @@ resume:
     case 11:
     default:
         pFrame->m_lFunctionIndex = 1;
-        if (SF.CheckTimeout() == 0) {
+        if (!SF.CheckTimeout()) {
             goto resume;
         }
         return 0.0f;
