@@ -1177,7 +1177,7 @@ f32 M10_M10_Pokerplayer_PlaySeatedAnimation(ScriptState *pSS) {
         return SC_CONTINUE;
     case 11:
         next2 = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        next2->clip = (u16)pScriptVariables->cardsBetAnim;
+        next2->clip = pScriptVariables->cardsBetAnim;
         next2->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 0xC, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;

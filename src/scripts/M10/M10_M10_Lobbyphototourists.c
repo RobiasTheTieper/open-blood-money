@@ -2089,7 +2089,7 @@ resume:
         ScriptImports.Math__Vneg(direction);
         next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching | ANIMCON_Mirror;
-        next->clip = (u16)pScriptVariables->sidestepAnim;
+        next->clip = pScriptVariables->sidestepAnim;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 2:
@@ -2994,7 +2994,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        clip = (u16)variables->poseLoopAnim;
+        clip = variables->poseLoopAnim;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             args->clip = clip;
@@ -3003,7 +3003,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 5:
-        clip = (u16)variables->poseLoopAnim;
+        clip = variables->poseLoopAnim;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             args->clip = clip;
@@ -3012,7 +3012,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 6:
-        clip = (u16)variables->poseStopAnim;
+        clip = variables->poseStopAnim;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             args->clip = clip;

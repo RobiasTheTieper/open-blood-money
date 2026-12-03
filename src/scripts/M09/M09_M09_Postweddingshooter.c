@@ -676,7 +676,7 @@ f32 M09_M09_Postweddingshooter_PlayGestureAnimations(ScriptState *pSS) {
         args->name = "/_Special/Shoot_Into_Air";
         frame->laugh3 = args->result;
         M09_M09_Postweddingshooter_savedAnim__Special_Laugh_03 = frame->laugh3;
-        args->cached = (u16)M09_M09_Postweddingshooter_savedAnim__Special_Shoot_Into_Air;
+        args->cached = M09_M09_Postweddingshooter_savedAnim__Special_Shoot_Into_Air;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_ResolveAnimationId_fc);
         return SC_CONTINUE;
     }

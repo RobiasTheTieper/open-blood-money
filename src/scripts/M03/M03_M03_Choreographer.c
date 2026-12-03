@@ -1343,7 +1343,7 @@ void M03_M03_Choreographer_on_evm03_choreographerasksactors(ScriptState *pSS, ZM
     if (callFrame == NULL) {
         ZDebugBreak();
     }
-    ((volatile M03_M03_Choreographer_SayAskActors_Frame *)callFrame)->requestNumber = (u8)payload->requestNumber;
+    ((volatile M03_M03_Choreographer_SayAskActors_Frame *)callFrame)->requestNumber = payload->requestNumber;
     __ob_rt_call(pSS, &callFrame->header, 0x29, &M03_M03_Choreographer_SayAskActors_fc);
     SF.Free(callFrame);
 }
@@ -1424,7 +1424,7 @@ void M03_M03_Choreographer_on_evm03_dialogchoreassis(ScriptState *pSS, ZMSG msg,
     M03_M03_Choreographer_Variables *pScriptVariables;
 
     pScriptVariables = pSS->m_pScriptVariables;
-    pScriptVariables->dialogLineIndex = (u8)payload->lineIndex;
+    pScriptVariables->dialogLineIndex = payload->lineIndex;
     pScriptVariables->assistantDialogStarted = 1;
 }
 
@@ -1446,7 +1446,7 @@ void M03_M03_Choreographer_on_evm03_rehearsal(ScriptState *pSS, ZMSG msg, void *
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->moveEnabled = (u8)payload->moveEnabled;
+    pScriptVariables->moveEnabled = payload->moveEnabled;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M03_M03_Choreographer_RehearsalState;
     __ob_rt_call_state(pSS, stateFrame, 0x2C, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -1661,7 +1661,7 @@ void M03_M03_Choreographer_TurnAndWaitState_on_evm03_dialogchoreactor(ScriptStat
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->dialogLineIndex = (u8)payload->dialogState;
+    pScriptVariables->dialogLineIndex = payload->dialogState;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M03_M03_Choreographer_FreakoutDialogState;
     __ob_rt_call_state(pSS, stateFrame, 9, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -1730,7 +1730,7 @@ resume:
     case 6:
 loop_check:
         if ((s8)vframe->counter < 6) {
-            ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Human_savedAnim_Movement_Ambient_Stand_Tense;
+            ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Human_savedAnim_Movement_Ambient_Stand_Tense;
             ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching;
             __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
@@ -2081,7 +2081,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        next->clip = (u16)Alllevels_Human_savedAnim_Movement_Ambient_Stand_Scared_2;
+        next->clip = Alllevels_Human_savedAnim_Movement_Ambient_Stand_Scared_2;
         next->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -2207,7 +2207,7 @@ resume:
         return SC_CONTINUE;
     case 2: {
         volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)pScriptVariables->pointAnim;
+        args->clip = pScriptVariables->pointAnim;
         args->playbackMode = ANIMCON_StopMatching;
     }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);

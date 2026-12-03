@@ -1103,7 +1103,7 @@ resume:
     case 1:
         next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching;
-        next->clip = (u16)pScriptVariables->rareClip;
+        next->clip = pScriptVariables->rareClip;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 2:
@@ -1155,7 +1155,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Rat_MoveAwayFromObjectState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        ((Alllevels_Rat_MoveAwayFromObject_Frame *)pFrame->m_pNextVariables)->obj = (u32)pScriptVariables->perception.source;
+        ((Alllevels_Rat_MoveAwayFromObject_Frame *)pFrame->m_pNextVariables)->obj = pScriptVariables->perception.source;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Rat_MoveAwayFromObject_fc);
         return SC_CONTINUE;
     case 2:
@@ -1163,7 +1163,7 @@ resume:
         if (300.0f < vframe->distancetoobject) {
             next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             next->playbackMode = 1;
-            next->clip = (u16)pScriptVariables->rareClip;
+            next->clip = pScriptVariables->rareClip;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
         }

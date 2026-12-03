@@ -681,7 +681,7 @@ f32 M05_M05_Clown_NoticeHitmanNearby(ScriptState *pSS) {
             break;
         }
         if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis)) {
-            ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (u32)Alllevels_Perceptionconverter_savedHitman;
+            ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = Alllevels_Perceptionconverter_savedHitman;
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 0;
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
@@ -787,10 +787,10 @@ f32 M05_M05_Clown_PullBalloonFromPocket(ScriptState *pSS) {
         ScriptImports.Item__Setscale(balloon, 0.2f);
         ScriptImports.Zhm3Actor__Stopspeech(pSS->m_rThis);
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->balloonAnim;
+        seg->clip = vars->balloonAnim;
         seg->mode = ANIMCON_StopMatching;
         seg->from = 0.0f;
-        seg->to = vars->inflateFrame0;
+        seg->to = (f32)vars->inflateFrame0;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -800,10 +800,10 @@ f32 M05_M05_Clown_PullBalloonFromPocket(ScriptState *pSS) {
         ScriptImports.Zhm3Actor__Pullitemfromrightpocket(pSS->m_rThis, vars->balloonItem);
         ScriptImports.Item__Showitem(vars->balloonItem);
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->balloonAnim;
+        seg->clip = vars->balloonAnim;
         seg->mode = ANIMCON_StopMatching;
-        seg->from = vars->inflateFrame0;
-        seg->to = vars->inflateFrame1;
+        seg->from = (f32)vars->inflateFrame0;
+        seg->to = (f32)vars->inflateFrame1;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -812,10 +812,10 @@ f32 M05_M05_Clown_PullBalloonFromPocket(ScriptState *pSS) {
         volatile ScriptAnimationSegmentFrame *seg;
         ScriptImports.Item__Setscale(vars->balloonItem, 0.6f);
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->balloonAnim;
+        seg->clip = vars->balloonAnim;
         seg->mode = ANIMCON_StopMatching;
-        seg->from = vars->inflateFrame1;
-        seg->to = vars->inflateFrame2;
+        seg->from = (f32)vars->inflateFrame1;
+        seg->to = (f32)vars->inflateFrame2;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -824,10 +824,10 @@ f32 M05_M05_Clown_PullBalloonFromPocket(ScriptState *pSS) {
         volatile ScriptAnimationSegmentFrame *seg;
         ScriptImports.Item__Setscale(vars->balloonItem, 0.8f);
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->balloonAnim;
+        seg->clip = vars->balloonAnim;
         seg->mode = ANIMCON_StopMatching;
-        seg->from = vars->inflateFrame2;
-        seg->to = vars->inflateFrame3;
+        seg->from = (f32)vars->inflateFrame2;
+        seg->to = (f32)vars->inflateFrame3;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -836,10 +836,10 @@ f32 M05_M05_Clown_PullBalloonFromPocket(ScriptState *pSS) {
         volatile ScriptAnimationSegmentFrame *seg;
         ScriptImports.Item__Setscale(vars->balloonItem, 0.99f);
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->balloonAnim;
+        seg->clip = vars->balloonAnim;
         seg->mode = ANIMCON_StopMatching;
-        seg->from = vars->inflateFrame3;
-        seg->to = vars->inflateFrame4;
+        seg->from = (f32)vars->inflateFrame3;
+        seg->to = (f32)vars->inflateFrame4;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -863,10 +863,10 @@ f32 M05_M05_Clown_PullBalloonFromPocket(ScriptState *pSS) {
         volatile ScriptAnimationSegmentFrame *seg =
             (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         frame->itemFlags.b0 = ((const ItemHandArguments *)pFrame->m_pNextVariables)->result.b0;
-        seg->clip = (u16)vars->balloonAnim;
+        seg->clip = vars->balloonAnim;
         seg->mode = ANIMCON_StopMatching;
-        seg->from = vars->inflateFrame4;
-        seg->to = vars->tieFrame;
+        seg->from = (f32)vars->inflateFrame4;
+        seg->to = (f32)vars->tieFrame;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 11, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -887,9 +887,9 @@ f32 M05_M05_Clown_PullBalloonFromPocket(ScriptState *pSS) {
     case 13: {
         volatile ScriptAnimationSegmentFrame *seg =
             (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->balloonAnim;
+        seg->clip = vars->balloonAnim;
         seg->mode = ANIMCON_StopMatching;
-        seg->from = vars->tieFrame;
+        seg->from = (f32)vars->tieFrame;
         seg->to = 357.0f;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 14, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -962,7 +962,7 @@ f32 M05_M05_Clown_PlayDrinkAnimation(ScriptState *pSS) {
         next = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
-            playback->clip = (u16)pScriptVariables->drinkAnim;
+            playback->clip = pScriptVariables->drinkAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
             playback->to = 112.0f;
@@ -977,7 +977,7 @@ f32 M05_M05_Clown_PlayDrinkAnimation(ScriptState *pSS) {
         next = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
-            playback->clip = (u16)pScriptVariables->drinkAnim;
+            playback->clip = pScriptVariables->drinkAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 112.0f;
             playback->to = 270.0f;
@@ -991,7 +991,7 @@ f32 M05_M05_Clown_PlayDrinkAnimation(ScriptState *pSS) {
         next = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
-            playback->clip = (u16)pScriptVariables->drinkAnim;
+            playback->clip = pScriptVariables->drinkAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 270.0f;
             playback->to = 300.0f;
@@ -1137,7 +1137,7 @@ f32 M05_M05_Clown_PlayMourningAnimation(ScriptState *pSS) {
         return SC_CONTINUE;
     case 3:
         next = pFrame->m_pNextVariables;
-        *(volatile u16 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)next)->clip = (u16)pScriptVariables->mourningAnim;
+        *(volatile u16 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)next)->clip = pScriptVariables->mourningAnim;
         *(volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)next)->mirror = (u8) * (volatile u8 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)next)->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
@@ -1454,7 +1454,7 @@ resume:
         vframe->result = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_StartAnimationSegment_Frame *args = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+            args->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
             args->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_StartAnimationSegment_fc);
@@ -1472,7 +1472,7 @@ resume:
         return SC_CONTINUE;
     case 6: {
         volatile Alllevels_Basefunc_StartAnimationSegment_Frame *args = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        args->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         args->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
     }
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_StartAnimationSegment_fc);

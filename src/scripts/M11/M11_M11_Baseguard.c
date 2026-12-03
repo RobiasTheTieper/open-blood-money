@@ -982,7 +982,7 @@ void M11_M11_Baseguard_on_evm11_specialrestrictedzoneenter(ScriptState *pSS, ZMS
     }
     M11_M11_Baseguard_savedHitmanInRestrictedZone = 1;
     __ob_rt_call(pSS, &frame->header, 6, &M11_M11_Baseguard_IsHitmanSuitAllowed_fc);
-    suitAllowed = (u8)frame->suitAllowed;
+    suitAllowed = frame->suitAllowed;
     if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) && !(u8)suitAllowed) {
         frame->target = &M11_M11_Baseguard_ConfrontIntruderState;
         __ob_rt_call_state(pSS, &frame->header, 7, &__ob_rt_change_state);
@@ -1016,7 +1016,7 @@ void M11_M11_Baseguard_on_perception(ScriptState *pSS, ZMSG msg, void *pData) {
         ZDebugBreak();
     }
     __ob_rt_call(pSS, &frame->header, 8, &M11_M11_Baseguard_IsHitmanSuitAllowed_fc);
-    suitAllowed = (u8)frame->suitAllowed;
+    suitAllowed = frame->suitAllowed;
     if (perception->type == ePerceptionType_HitmanVisible && !(u8)suitAllowed) {
         frame->target = &M11_M11_Baseguard_ConfrontIntruderState;
         __ob_rt_call_state(pSS, &frame->header, 9, &__ob_rt_change_state);

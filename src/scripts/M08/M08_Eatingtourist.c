@@ -929,10 +929,10 @@ resume:
                 frame->pickupFrame = 21;
             }
             animArgs = (volatile struct PlayAnimSegmentArgs *)pFrame->m_pNextVariables;
-            animArgs->clip = (u16)vars->pickUpLeft75;
+            animArgs->clip = vars->pickUpLeft75;
             animArgs->mode = ANIMCON_StopMatching;
             animArgs->startFrame = 0.0f;
-            animArgs->endFrame = vframe->pickupFrame;
+            animArgs->endFrame = (f32)vframe->pickupFrame;
             animArgs->speed = 1.0f;
             __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
             return SC_CONTINUE;
@@ -958,9 +958,9 @@ resume:
                 pSS->m_Flags &= ~SC_KEEP_RUNNING;
                 vars->food = vframe->takenBurger;
                 animArgs = (volatile struct PlayAnimSegmentArgs *)pFrame->m_pNextVariables;
-                animArgs->clip = (u16)vars->pickUpLeft75;
+                animArgs->clip = vars->pickUpLeft75;
                 animArgs->mode = ANIMCON_StopMatching;
-                animArgs->startFrame = vframe->pickupFrame;
+                animArgs->startFrame = (f32)vframe->pickupFrame;
                 animArgs->endFrame = 38.0f;
                 animArgs->speed = 1.0f;
                 __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);

@@ -1185,7 +1185,7 @@ resume:
         vframe->turnResult = (vframe->turnResult & 0xFE) | (*(u8 *)&next2->frameFlags & 1);
         {
             volatile Alllevels_Basefunc_StartAnimationSegment_Frame *vargs = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next2;
-            vargs->clip = (u16)Alllevels_Human_savedAnim_Weapon_ShootPoseRifle_Kneel;
+            vargs->clip = Alllevels_Human_savedAnim_Weapon_ShootPoseRifle_Kneel;
             vargs->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_StartAnimationSegment_fc);
@@ -1201,7 +1201,7 @@ resume:
     case 5:
         count = (f32)ScriptImports.Zlist__Getcount(((u32)pScriptVariables->pathNodes));
         vframe->ref = ScriptImports.Zlist__Getref(((u32)pScriptVariables->pathNodes), (s32)(count * ScriptImports.Engine__Random()));
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (u32)vframe->ref;
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = vframe->ref;
         *(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte = *(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurnByte & 0xFE;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_TurnToFaceObject_fc);
@@ -1209,7 +1209,7 @@ resume:
     case 6:
         next3 = (Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
         vframe->turnResult = (vframe->turnResult & 0xFD) | ((*(u8 *)&next3->frameFlags & 1) * 2);
-        ((Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)next3)->target = (u32)vframe->ref;
+        ((Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)next3)->target = vframe->ref;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 7:
@@ -1843,7 +1843,7 @@ resume:
         }
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *animArgs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-            animArgs->clip = (u16)Alllevels_Human_savedAnim_UpperBody_Headset;
+            animArgs->clip = Alllevels_Human_savedAnim_UpperBody_Headset;
             animArgs->playbackMode = ANIMCON_StopMatching;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
@@ -1997,7 +1997,7 @@ f32 M13_Sniper_InvestigatePerceptionEvent(ScriptState *pSS) {
                 volatile PlayStartleArguments *animArgs;
                 vframe->startleDuration = (ScriptImports.Engine__Random() * 10.0f) + 2.0f;
                 animArgs = (volatile PlayStartleArguments *)pFrame->m_pNextVariables;
-                animArgs->clip = (u16)Alllevels_Human_savedAnim_Ambient_02_Startle;
+                animArgs->clip = Alllevels_Human_savedAnim_Ambient_02_Startle;
                 animArgs->mode = 1;
                 animArgs->fadeIn = 0.0f;
                 animArgs->duration = vframe->startleDuration;

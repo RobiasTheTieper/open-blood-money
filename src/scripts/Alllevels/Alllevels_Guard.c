@@ -1517,7 +1517,7 @@ resume:
             pickUp->clip = variables->pickUpLeft;
             pickUp->playbackMode = PlayOnce;
             pickUp->from = 0.0f;
-            pickUp->to = bag->pickUpFrame;
+            pickUp->to = (f32)bag->pickUpFrame;
             pickUp->speed = 1.0f;
             __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
             return SC_CONTINUE;
@@ -3344,10 +3344,10 @@ f32 Alllevels_Guard_RetrieveStoredWeapon(ScriptState *pSS) {
         {
             volatile ScriptAnimationSegmentFrame *playback =
                 (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-            playback->clip = (u16)variables->pickupAnimation;
+            playback->clip = variables->pickupAnimation;
             playback->mode = MirrorPlayback | LoopPlayback;
             playback->from = 0.0f;
-            playback->to = pickup->pickupFrame;
+            playback->to = (f32)pickup->pickupFrame;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -3380,9 +3380,9 @@ f32 Alllevels_Guard_RetrieveStoredWeapon(ScriptState *pSS) {
     case 4: {
         volatile ScriptAnimationSegmentFrame *playback =
             (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        playback->clip = (u16)variables->pickupAnimation;
+        playback->clip = variables->pickupAnimation;
         playback->mode = MirrorPlayback | LoopPlayback;
-        playback->from = pickup->pickupFrame;
+        playback->from = (f32)pickup->pickupFrame;
         playback->to = 45.0f;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -5804,7 +5804,7 @@ f32 Alllevels_Guard_StartFrisk(ScriptState *pSS) {
         return SC_CONTINUE;
     case 4:
         next2 = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        next2->clip = (u16)Alllevels_Human_savedAnim_AI_Deny_Access_01;
+        next2->clip = Alllevels_Human_savedAnim_AI_Deny_Access_01;
         next2->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -6675,7 +6675,7 @@ f32 Alllevels_Guard_StoreConfiscatedWeapon(ScriptState *pSS) {
                 playback->clip = pScriptVariables->pickUpLeft;
                 playback->mode = ANIMCON_StopMatching;
                 playback->from = 0.0f;
-                playback->to = vframe->metakeyframenr;
+                playback->to = (f32)vframe->metakeyframenr;
                 playback->speed = 1.0f;
             }
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -6713,7 +6713,7 @@ f32 Alllevels_Guard_StoreConfiscatedWeapon(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = 45.0f;
             playback->speed = 1.0f;
         }
@@ -7264,7 +7264,7 @@ check_confiscated_weapon_owner:
         frame->walkResult = (u32)((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         goto store_confiscated_weapon;
     case 4:
-        frame->faceWalkResult = (u32)((volatile Alllevels_Basefunc_WalkToPositionAndFace_Frame *)pFrame->m_pNextVariables)->result;
+        frame->faceWalkResult = ((volatile Alllevels_Basefunc_WalkToPositionAndFace_Frame *)pFrame->m_pNextVariables)->result;
         goto check_confiscated_weapon_owner;
     case SC_EXIT:
         SF.Free(pFrame->m_pNextVariables);

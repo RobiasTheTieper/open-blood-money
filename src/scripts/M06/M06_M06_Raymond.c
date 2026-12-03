@@ -1344,7 +1344,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         frame->snipeRef = variables->sniperArea;
-        frame->dist = ScriptImports.Zgeom__Getdistancetoitem(vframe->snipeRef, variables->rifle);
+        frame->dist = (s32)ScriptImports.Zgeom__Getdistancetoitem(vframe->snipeRef, variables->rifle);
         if (vframe->dist >= 501) {
             ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M06_M06_Raymond_WalkToPostState;
             __ob_rt_call_state(pSS, pFrame, 2, &__ob_rt_change_state);

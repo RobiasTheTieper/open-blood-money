@@ -2353,7 +2353,7 @@ resume:
         vframe->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next2;
-            vargs->clip = (u16)pScriptVariables->prayer;
+            vargs->clip = pScriptVariables->prayer;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -2370,7 +2370,7 @@ resume:
         vframe->secondCallResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next;
-            vargs->clip = (u16)pScriptVariables->prayer;
+            vargs->clip = pScriptVariables->prayer;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -2627,7 +2627,7 @@ resume:
         frame->waitUntil = (f32)(ScriptImports.Engine__Gettime() + 40.0f);
         pScriptVariables->barExitPending = 1;
         next2 = (volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *)pFrame->m_pNextVariables;
-        next2->clip = (u16)pScriptVariables->clip;
+        next2->clip = pScriptVariables->clip;
         next2->spot = pScriptVariables->spot;
         next2->landing = 5.0f;
         ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching | ANIMCON_Mirror;
@@ -3285,7 +3285,7 @@ f32 M11_M11_Partygirlassassin_PrayState_F187(ScriptState *pSS) {
     case 1:
         next = (Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
         *(s32 *)&next->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
-        next->clip = (u16)pScriptVariables->prayer;
+        next->clip = pScriptVariables->prayer;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
     case 2:
@@ -3852,8 +3852,8 @@ f32 M11_M11_Partygirlassassin_PutDownPhoneState_destroy(ScriptState *pSS) {
     case 1:
         if (ScriptImports.Item__Getrhanditem(pSS->m_rThis) == pScriptVariables->phone) {
             next = (Alllevels_Human_DetachItemFromRightHand_Frame *)pFrame->m_pNextVariables;
-            next->actor = (u32)pSS->m_rThis;
-            next->item = (u32)pScriptVariables->phone;
+            next->actor = pSS->m_rThis;
+            next->item = pScriptVariables->phone;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_DetachItemFromRightHand_fc);
             return SC_CONTINUE;
         }
@@ -4341,7 +4341,7 @@ resume:
     case 1:
         next = (Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
         *(s32 *)&next->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
-        next->clip = (u16)pScriptVariables->radioLineClip;
+        next->clip = pScriptVariables->radioLineClip;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
     case 2:
@@ -4495,7 +4495,7 @@ resume:
         vframe->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)Alllevels_Human_savedAnim_UpperBody_LookLeftRight;
+            args->clip = Alllevels_Human_savedAnim_UpperBody_LookLeftRight;
             args->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -4769,15 +4769,15 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &M11_M11_Partygirlassassin_FleeFromHitmanState_F191_fc);
         return SC_CONTINUE;
     case 2:
-        ((volatile M11_M11_Partygirlassassin_MoveMarkerToSelf_Frame *)pFrame->m_pNextVariables)->clip = (u16)pScriptVariables->clip3;
+        ((volatile M11_M11_Partygirlassassin_MoveMarkerToSelf_Frame *)pFrame->m_pNextVariables)->clip = pScriptVariables->clip3;
         __ob_rt_call(pSS, pFrame, 3, &M11_M11_Partygirlassassin_MoveMarkerToSelf_fc);
         return SC_CONTINUE;
     case 3: {
         volatile M11_M11_Partygirlassassin_FleeFromHitmanState_F190_Frame *args = (volatile M11_M11_Partygirlassassin_FleeFromHitmanState_F190_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)pScriptVariables->clip3;
+        args->clip = pScriptVariables->clip3;
         args->followUpState = NULL;
         args->startFrame = -1;
-        args->blendInFrames = pScriptVariables->blendInFrames;
+        args->blendInFrames = (s32)pScriptVariables->blendInFrames;
         args->maxAnchorDistance = 100.0f;
     }
         __ob_rt_call(pSS, pFrame, 4, &M11_M11_Partygirlassassin_FleeFromHitmanState_F190_fc);
@@ -4830,15 +4830,15 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &M11_M11_Partygirlassassin_FleeFromHitmanState_F191_fc);
         return SC_CONTINUE;
     case 2:
-        ((volatile M11_M11_Partygirlassassin_MoveMarkerToSelf_Frame *)pFrame->m_pNextVariables)->clip = (u16)pScriptVariables->clip4;
+        ((volatile M11_M11_Partygirlassassin_MoveMarkerToSelf_Frame *)pFrame->m_pNextVariables)->clip = pScriptVariables->clip4;
         __ob_rt_call(pSS, pFrame, 3, &M11_M11_Partygirlassassin_MoveMarkerToSelf_fc);
         return SC_CONTINUE;
     case 3: {
         volatile M11_M11_Partygirlassassin_FleeFromHitmanState_F190_Frame *args = (volatile M11_M11_Partygirlassassin_FleeFromHitmanState_F190_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)pScriptVariables->clip4;
+        args->clip = pScriptVariables->clip4;
         args->followUpState = NULL;
         args->startFrame = -1;
-        args->blendInFrames = pScriptVariables->blendInFrames;
+        args->blendInFrames = (s32)pScriptVariables->blendInFrames;
         args->maxAnchorDistance = 100.0f;
     }
         __ob_rt_call(pSS, pFrame, 4, &M11_M11_Partygirlassassin_FleeFromHitmanState_F190_fc);
@@ -4891,15 +4891,15 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &M11_M11_Partygirlassassin_FleeFromHitmanState_F191_fc);
         return SC_CONTINUE;
     case 2:
-        ((volatile M11_M11_Partygirlassassin_MoveMarkerToSelf_Frame *)pFrame->m_pNextVariables)->clip = (u16)pScriptVariables->clip5;
+        ((volatile M11_M11_Partygirlassassin_MoveMarkerToSelf_Frame *)pFrame->m_pNextVariables)->clip = pScriptVariables->clip5;
         __ob_rt_call(pSS, pFrame, 3, &M11_M11_Partygirlassassin_MoveMarkerToSelf_fc);
         return SC_CONTINUE;
     case 3: {
         volatile M11_M11_Partygirlassassin_FleeFromHitmanState_F190_Frame *args = (volatile M11_M11_Partygirlassassin_FleeFromHitmanState_F190_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)pScriptVariables->clip5;
+        args->clip = pScriptVariables->clip5;
         args->followUpState = NULL;
         args->startFrame = -1;
-        args->blendInFrames = pScriptVariables->blendInFrames;
+        args->blendInFrames = (s32)pScriptVariables->blendInFrames;
         args->maxAnchorDistance = 150.0f;
     }
         __ob_rt_call(pSS, pFrame, 4, &M11_M11_Partygirlassassin_FleeFromHitmanState_F190_fc);
@@ -5214,7 +5214,7 @@ check_dist:
         if ((s8)frame->validCount != 0) {
             s32 pick;
             frame->randomPick = (f32)ScriptImports.Engine__Randomrange(0, (s8)frame->validCount - 1);
-            pick = frame->randomPick;
+            pick = (s32)frame->randomPick;
             vars->plannedMoveDist = 0.0f;
             vars->chosenAttackIndex = pick;
             ScriptImports.Zgeom__Copyobjectposdir(vars->anchorRef, pSS->m_rThis);
@@ -5235,8 +5235,8 @@ retry_pick_loop:
         }
     case 23: {
         s32 pick;
-        frame->randomPick = ScriptImports.Engine__Randomrange(0, 3);
-        pick = frame->randomPick;
+        frame->randomPick = (f32)ScriptImports.Engine__Randomrange(0, 3);
+        pick = (s32)frame->randomPick;
         vars->chosenAttackIndex = pick;
         if (vars->attackStates[pick] == NULL && (s8)frame->retryCount < 11) {
             frame->retryCount = frame->retryCount + 1;
@@ -5246,7 +5246,7 @@ retry_pick_loop:
     case 24: {
         s32 idx = vars->chosenAttackIndex;
         frame->randomDist = ScriptImports.Engine__Randomrange((s32)vars->minAttackDist[idx], (s32)vars->maxAttackDist[idx]);
-        vars->plannedMoveDist = frame->randomDist;
+        vars->plannedMoveDist = (f32)frame->randomDist;
         frame->chosenState = vars->attackStates[vars->chosenAttackIndex];
         if (frame->chosenState != NULL) {
             ((ScriptStateTransitionFrame *)pFrame->m_pNextVariables)->target = frame->chosenState;
@@ -5416,7 +5416,7 @@ f32 M11_M11_Partygirlassassin_FleeFromHitmanState_F191(ScriptState *pSS) {
         }
     case 4:
         ScriptImports.Zactor__Setstopdistance(pSS->m_rThis, -100.0f);
-        ((Alllevels_Basefunc_WalkToLocation_Frame *)pFrame->m_pNextVariables)->target = (u32)Alllevels_Perceptionconverter_savedHitman;
+        ((Alllevels_Basefunc_WalkToLocation_Frame *)pFrame->m_pNextVariables)->target = Alllevels_Perceptionconverter_savedHitman;
         __ob_rt_call(pSS, pFrame, 5, SC_VIRTUAL_FUNCTION(pSS, VSlot_WalkToLocation));
         return SC_CONTINUE;
     case 5: {
@@ -5898,9 +5898,9 @@ f32 M11_M11_Partygirlassassin_FleeFromHitmanState_F190(ScriptState *pSS) {
         args->pos = *(const volatile v3 *)&frame->hitmanPos;
         args->dir = *(const volatile v3 *)&frame->dirToHitman;
         args->blendOut = -1.0f;
-        args->start = frame->blendOutFrames;
-        args->blendIn = frame->startFrame;
-        args->blendInFrames = frame->blendInFrames;
+        args->start = (f32)frame->blendOutFrames;
+        args->blendIn = (f32)frame->startFrame;
+        args->blendInFrames = (f32)frame->blendInFrames;
         args->flags = 1;
         args->followUp = &M11_M11_Partygirlassassin_ClampApproachToAnchor_fc;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_fc);
@@ -6021,8 +6021,8 @@ f32 M11_M11_Partygirlassassin_DrawKnifeState_F188(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        vframe->firstFriskBox = (u32)pScriptVariables->firstFriskBox;
-        vframe->secondFriskBox = (u32)pScriptVariables->secondFriskBox;
+        vframe->firstFriskBox = pScriptVariables->firstFriskBox;
+        vframe->secondFriskBox = pScriptVariables->secondFriskBox;
         if (vframe->disableFrisk & 1) {
             SF.SendCommand(pScriptVariables->chapelObject, MSG_activate, NULL, pSS->m_rThis);
             if (__ob_rt_check_timeout(pSS, 2)) {
@@ -6104,7 +6104,7 @@ f32 M11_M11_Partygirlassassin_WaitInChapelState_destroy(ScriptState *pSS) {
         if (!(pStateVariables->stateFlags & 1)) {
             return __ob_rt_return(pSS);
         }
-        vframe->chapelObject = (u32)pScriptVariables->chapelObject;
+        vframe->chapelObject = pScriptVariables->chapelObject;
         ScriptImports.Zgeom__Getposition((v3 *)&frame->x, vframe->chapelObject);
         vframe->y = (f32)(vframe->y - 1000.0f);
         ScriptImports.Zgeom__Setposition(vframe->chapelObject, vframe->x, vframe->y, vframe->z);
@@ -6115,8 +6115,8 @@ f32 M11_M11_Partygirlassassin_WaitInChapelState_destroy(ScriptState *pSS) {
     case 2:
         vframe->y = (f32)(vframe->y + 1000.0f);
         ScriptImports.Zgeom__Setposition(vframe->chapelObject, vframe->x, vframe->y, vframe->z);
-        vframe->firstFriskBox = (u32)pScriptVariables->firstFriskBox;
-        vframe->secondFriskBox = (u32)pScriptVariables->secondFriskBox;
+        vframe->firstFriskBox = pScriptVariables->firstFriskBox;
+        vframe->secondFriskBox = pScriptVariables->secondFriskBox;
         ScriptImports.Friskbox__Setenabled(vframe->firstFriskBox, 1);
         ScriptImports.Friskbox__Setenabled(vframe->secondFriskBox, 1);
     }
@@ -6649,7 +6649,7 @@ check_target_distance:
         }
     case 4:
         ScriptImports.Zactor__Setstopdistance(pSS->m_rThis, 1000.0f);
-        ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->target = (u32)vframe->target;
+        ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->target = vframe->target;
         ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->followUp = &M11_M11_Partygirlassassin_DrawKnifeState_F188_fc;
         ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->runFollowUp = 0;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -6657,7 +6657,7 @@ check_target_distance:
     case 5:
         *(ScriptArgumentWord *)&frame->moveResult = *(volatile ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         if (500.0f < ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman) && ScriptImports.Zhm3Actor__Objectisinfront(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman) == 0) {
-            ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (u32)Alllevels_Perceptionconverter_savedHitman;
+            ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = Alllevels_Perceptionconverter_savedHitman;
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 0;
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
             __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_TurnToFaceObject_fc);
@@ -7137,7 +7137,7 @@ f32 M11_M11_Partygirlassassin_RevealAsTarget(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         ScriptImports.Silevelcontrol__Unhideobjective(4);
-        frame->m_rThis = (u32)pSS->m_rThis;
+        frame->m_rThis = pSS->m_rThis;
         ScriptImports.Zhm3Actor__Changemapiconandcharactertype(vframe->m_rThis, eCharacterType_Target, 0);
     }
     return __ob_rt_return(pSS);
@@ -7215,7 +7215,7 @@ f32 M11_M11_Partygirlassassin_ShowGoToSeeToAudience(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        vframe->audienceList = (u32)pScriptVariables->audience;
+        vframe->audienceList = pScriptVariables->audience;
         vframe->nr = 0;
         for (;;) {
         case 2:

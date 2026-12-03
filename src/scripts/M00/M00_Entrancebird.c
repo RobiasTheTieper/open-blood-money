@@ -135,7 +135,7 @@ f32 M00_Entrancebird_WaitThenChooseNextBehavior(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(ScriptStateTransitionFrame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->hitman = (u32)Alllevels_Baseboid_savedHitman;
+        frame->hitman = Alllevels_Baseboid_savedHitman;
         frame->distancetopos = ScriptImports.Zgeom__Getdistancetopos(vframe->hitman, &pScriptVariables->stayPosition);
         if (400.0f < vframe->distancetopos) {
             ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &Alllevels_Bird_FlyToLandingSpotState;
@@ -438,7 +438,7 @@ f32 M00_Entrancebird_StartBoidFlight(ScriptState *pSS) {
         pSS->m_Flags &= ~SC_DEFER_ASYNC_CALLS;
         {
             volatile Alllevels_Baseboid_PlayPrimaryAnimationSegment_Frame *playback = (volatile Alllevels_Baseboid_PlayPrimaryAnimationSegment_Frame *)next;
-            playback->clip = (u16)pScriptVariables->clip;
+            playback->clip = pScriptVariables->clip;
             playback->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
             playback->from = 0.0f;
             playback->to = -1.0f;
@@ -505,7 +505,7 @@ f32 M00_Entrancebird_StartBoidFlightFromInitialClip(ScriptState *pSS) {
         pSS->m_Flags &= ~SC_DEFER_ASYNC_CALLS;
         {
             volatile Alllevels_Baseboid_PlayPrimaryAnimationSegment_Frame *playback = (volatile Alllevels_Baseboid_PlayPrimaryAnimationSegment_Frame *)next;
-            playback->clip = (u16)pScriptVariables->initialClip;
+            playback->clip = pScriptVariables->initialClip;
             playback->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
             playback->from = 0.0f;
             playback->to = -1.0f;

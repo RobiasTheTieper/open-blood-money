@@ -1110,7 +1110,7 @@ resume:
     case 7:
 anim_loop:
         if ((s8)vframe->loopCount < 3) {
-            u16 clip = (u16)vars->loopAnim;
+            u16 clip = vars->loopAnim;
             volatile struct PosAnimArgs *pa = (volatile struct PosAnimArgs *)pFrame->m_pNextVariables;
             pa->clip = (anim)clip;
             pa->pos = vframe->spotPos;
@@ -1132,7 +1132,7 @@ anim_loop:
             goto anim_loop;
         }
     case 8: {
-        u16 clip = (u16)vars->endAnim;
+        u16 clip = vars->endAnim;
         volatile struct PosAnimArgs *pa = (volatile struct PosAnimArgs *)pFrame->m_pNextVariables;
         pa->clip = (anim)clip;
         pa->pos = vframe->spotPos;

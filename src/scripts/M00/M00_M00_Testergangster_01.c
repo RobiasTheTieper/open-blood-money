@@ -705,7 +705,7 @@ f32 M00_M00_Testergangster_01_PlaySniffAnimation(ScriptState *pSS) {
     case 2:
         next = (Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
         *(s32 *)&next->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
-        *(u16 *)&next->clip = (u16)pScriptVariables->sniffLoopAnim;
+        *(u16 *)&next->clip = pScriptVariables->sniffLoopAnim;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
     case 3:

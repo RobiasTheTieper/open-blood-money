@@ -722,7 +722,7 @@ f32 M13_Priest_root_enter(ScriptState *pSS) {
         pScriptVariables->creditsEnded = 0;
         pScriptVariables->podium = ScriptImports.Silevelcontrol__Getlevelcontrol();
         next = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
-        next->actor = (u32)pSS->m_rThis;
+        next->actor = pSS->m_rThis;
         next->item = pScriptVariables->heldItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
@@ -843,7 +843,7 @@ resume:
         vframe->firstWalkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next2;
-            vargs->clip = (u16)pScriptVariables->lowerPodiumClip;
+            vargs->clip = pScriptVariables->lowerPodiumClip;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -860,7 +860,7 @@ resume:
         vframe->secondWalkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next;
-            vargs->clip = (u16)pScriptVariables->lowerPodiumClip;
+            vargs->clip = pScriptVariables->lowerPodiumClip;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);

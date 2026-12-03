@@ -1322,13 +1322,13 @@ f32 M06_M06_Socializingtourist_ChoosePrimarySpot(ScriptState *pSS) {
                         break;
                     }
                     vframe->pick = (s32)(ScriptImports.Engine__Random() * (f32)vframe->remaining);
-                    variables->primarySpot = ((const u8 *)M06_M06_Socializingtourist_savedSpotSelectionOrder)[vframe->pick] + variables->u290.g.primaryBase;
+                    variables->primarySpot = (s8)(((const u8 *)M06_M06_Socializingtourist_savedSpotSelectionOrder)[vframe->pick] + variables->u290.g.primaryBase);
                     if ((s8)M06_M06_Socializingtourist_savedPrimarySpotOwners[variables->primarySpot] == -1) {
                         break;
                     }
                     idx = vframe->pick;
                     slot = &M06_M06_Socializingtourist_savedSpotSelectionOrder[idx];
-                    *slot = (s8)((const u8 *)M06_M06_Socializingtourist_savedSpotSelectionOrder)[vframe->remaining];
+                    *slot = ((const u8 *)M06_M06_Socializingtourist_savedSpotSelectionOrder)[vframe->remaining];
                 }
                 slot = &M06_M06_Socializingtourist_savedPrimarySpotOwners[variables->primarySpot];
                 if (*slot != -1) {
@@ -1507,7 +1507,7 @@ f32 M06_M06_Socializingtourist_ChooseAlternateSpot(ScriptState *pSS) {
                             break;
                         }
                         vframe->pick = (s32)(ScriptImports.Engine__Random() * (f32)vframe->remaining);
-                        variables->alternateSpot = ((const u8 *)M06_M06_Socializingtourist_savedSpotSelectionOrder)[vframe->pick] + variables->alternateBase;
+                        variables->alternateSpot = (s8)(((const u8 *)M06_M06_Socializingtourist_savedSpotSelectionOrder)[vframe->pick] + variables->alternateBase);
                         if ((s8)M06_M06_Socializingtourist_savedAlternateSpotOwners[variables->alternateSpot] == -1) {
                             break;
                         }
@@ -1523,7 +1523,7 @@ f32 M06_M06_Socializingtourist_ChooseAlternateSpot(ScriptState *pSS) {
                     case 4:
                         pSS->m_Flags &= ~SC_KEEP_RUNNING;
                     } else {
-                        M06_M06_Socializingtourist_savedAlternateSpotOwners[variables->alternateSpot] = (u8)variables->selfIndex;
+                        M06_M06_Socializingtourist_savedAlternateSpotOwners[variables->alternateSpot] = variables->selfIndex;
                         ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M06_M06_Socializingtourist_WalkToAlternateSpotState;
                         pSS->m_Flags &= ~SC_KEEP_RUNNING;
                         __ob_rt_call_state(pSS, pFrame, 5, &__ob_rt_change_state);

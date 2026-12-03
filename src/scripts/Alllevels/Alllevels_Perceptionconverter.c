@@ -1154,7 +1154,7 @@ f32 Alllevels_Perceptionconverter_root_enter(ScriptState *pSS) {
             }
         }
     case 7:
-        Alllevels_Perceptionconverter_savedNotoriety = (u32)ScriptImports.Silevelcontrol__Getnotoriety();
+        Alllevels_Perceptionconverter_savedNotoriety = ScriptImports.Silevelcontrol__Getnotoriety();
         ScriptImports.Zhm3Actor__Setvisionrangesandfovs(
             pSS->m_rThis,
             Alllevels_Perceptionconverter_savedDifficultySettings.factorrelaxedvisionrange,
@@ -1545,7 +1545,7 @@ f32 Alllevels_Perceptionconverter_RollRecognitionLevel(ScriptState *pSS) {
             frame->result = eInterestlevel_Neutral;
             break;
         }
-        saved->notoriety = *notoriety;
+        saved->notoriety = (f32)*notoriety;
         if (saved->notoriety < 40.0f) {
             if (saved->notoriety < 20.0f) {
                 if (saved->notoriety < 10.0f) {
@@ -1604,7 +1604,7 @@ f32 Alllevels_Perceptionconverter_RollRecognitionLevel(ScriptState *pSS) {
                     }
                 } else {
                     if (saved->recognitionRoll <= 0.03f) {
-                        extraNotoriety = *notoriety - 70;
+                        extraNotoriety = (f32)(*notoriety - 70);
                         saved->threateningChance = extraNotoriety * 0.024999999f;
                         saved->suspiciousChance = 0.75f - extraNotoriety * 0.018333333f;
                         saved->interestingChance = 0.25f - extraNotoriety * 0.0066666664f;

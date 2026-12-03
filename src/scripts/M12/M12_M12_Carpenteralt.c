@@ -1010,10 +1010,10 @@ void M12_M12_Carpenteralt_on_itemwatch(ScriptState *pSS, ZMSG msg, void *pData) 
         variables->perception.level < eInterestlevel_Threatening &&
         (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis) ||
             ScriptImports.Scene__Getdistancebetweenobjects(pSS->m_rThis, variables->stolenItem) < noticeDistance)) {
-        currentWatcher = (s8)M12_M12_Carpenteralt_savedStatic0;
+        currentWatcher = M12_M12_Carpenteralt_savedStatic0;
         if (currentWatcher == 0 || currentWatcher == pSS->m_rThis) {
             ((ScriptStateChangeArguments *)frame)->target = &M12_M12_Carpenteralt_WatchItemOwnerState;
-            M12_M12_Carpenteralt_savedStatic0 = (u8)pSS->m_rThis;
+            M12_M12_Carpenteralt_savedStatic0 = pSS->m_rThis;
             __ob_rt_call_state(pSS, frame, 6, &__ob_rt_change_state);
         }
     }

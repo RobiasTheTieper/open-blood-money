@@ -229,7 +229,7 @@ f32 M11_M11_Bartenderdualcontroller_OpenOrCloseDoors(ScriptState *pSS) {
                 }
             }
         } else {
-            s8 idx = (s8)frame->doorIndex;
+            s8 idx = frame->doorIndex;
             if (ScriptImports.Zlist__Getcount(vars->doorList) >= idx) {
                 ((volatile struct DoorCommandArgs *)pFrame->m_pNextVariables)->doorIndex = frame->doorIndex;
                 ((volatile M11_M11_Bartenderdualcontroller_OpenOrCloseDoor_Frame *)pFrame->m_pNextVariables)->flag14_0 = frame->flags.b0;
@@ -378,7 +378,7 @@ f32 M11_M11_Bartenderdualcontroller_ToggleZoneLists(ScriptState *pSS) {
             for (;;) {
             case 7:
             case 10: {
-                s8 idx = (s8)frame->index;
+                s8 idx = frame->index;
                 if (idx >= ScriptImports.Zlist__Getcount(vars->zoneList2)) {
                     break;
                 }
@@ -405,7 +405,7 @@ f32 M11_M11_Bartenderdualcontroller_ToggleZoneLists(ScriptState *pSS) {
             for (;;) {
             case 12:
             case 15: {
-                s8 idx = (s8)frame->index;
+                s8 idx = frame->index;
                 if (idx >= ScriptImports.Zlist__Getcount(vars->zoneList3)) {
                     break;
                 }
@@ -432,7 +432,7 @@ f32 M11_M11_Bartenderdualcontroller_ToggleZoneLists(ScriptState *pSS) {
             for (;;) {
             case 17:
             case 20: {
-                s8 idx = (s8)frame->index;
+                s8 idx = frame->index;
                 if (idx >= ScriptImports.Zlist__Getcount(vars->zoneList4)) {
                     break;
                 }
@@ -459,7 +459,7 @@ f32 M11_M11_Bartenderdualcontroller_ToggleZoneLists(ScriptState *pSS) {
             for (;;) {
             case 22:
             case 25: {
-                s8 idx = (s8)frame->index;
+                s8 idx = frame->index;
                 if (idx >= ScriptImports.Zlist__Getcount(vars->zoneList5)) {
                     break;
                 }
@@ -833,7 +833,7 @@ void M11_M11_Bartenderdualcontroller_on_evm11_dual_controlspotlight(ScriptState 
     if (callFrame == NULL) {
         ZDebugBreak();
     }
-    ((volatile M11_M11_Bartenderdualcontroller_ToggleZoneLists_Frame *)callFrame)->zoneIndex = (u8)payload->zoneIndex;
+    ((volatile M11_M11_Bartenderdualcontroller_ToggleZoneLists_Frame *)callFrame)->zoneIndex = payload->zoneIndex;
     *(volatile u8 *)&callFrame->toggleFlags = (*(volatile u8 *)&callFrame->toggleFlags & 0xFE) | (payload->enabled != 0);
     __ob_rt_call(pSS, &callFrame->header, 6, &M11_M11_Bartenderdualcontroller_ToggleZoneLists_fc);
     SF.Free(callFrame);

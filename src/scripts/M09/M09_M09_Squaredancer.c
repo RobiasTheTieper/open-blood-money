@@ -880,7 +880,7 @@ resume:
         next = (Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *)pFrame->m_pNextVariables;
         {
             volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *vargs = (volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *)next;
-            vargs->clip = (u16)pScriptVariables->squareDance01Anim;
+            vargs->clip = pScriptVariables->squareDance01Anim;
             vargs->spot = pScriptVariables->spot2;
         }
         *(volatile s32 *)&next->landing = 0;
@@ -1002,7 +1002,7 @@ resume:
         }
     case 2:
         next = (Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables;
-        ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->clip = (u16)pScriptVariables->squareDance01Anim;
+        ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->clip = pScriptVariables->squareDance01Anim;
         *(volatile s32 *)&next->pos.x = pStateVariables->positionX;
         *(volatile s32 *)&next->pos.y = pStateVariables->positionY;
         *(volatile s32 *)&next->pos.z = pStateVariables->positionZ;
@@ -1056,7 +1056,7 @@ f32 M09_M09_Squaredancer_HitmanWantsToDanceState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         pScriptVariables->dancing = 1;
-        frame->hitman = (u32)Alllevels_Perceptionconverter_savedHitman;
+        frame->hitman = Alllevels_Perceptionconverter_savedHitman;
         ScriptImports.Zgeom__Getposdir(vframe->hitman, position, &pStateVariables->direction);
         ScriptImports.Math__Vscalar(positionOffset, &pStateVariables->direction, 271.0f);
         ScriptImports.Math__Vsub(position, position, positionOffset);

@@ -748,7 +748,7 @@ f32 M03_M03_Operaactorstage_root_enter(ScriptState *pSS) {
         pScriptVariables->runToStage = 0;
         if (pScriptVariables->heldItem != 0) {
             next = (Alllevels_Human_AttachItemToRightHand_Frame *)pFrame->m_pNextVariables;
-            next->actor = (u32)pSS->m_rThis;
+            next->actor = pSS->m_rThis;
             next->item = pScriptVariables->heldItem;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToRightHand_fc);
             return SC_CONTINUE;
@@ -819,7 +819,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
         return SC_CONTINUE;
     case 2:
-        frame->walkResult = (u32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        frame->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             {
                 volatile Alllevels_Human_SitDown_Frame *args = (volatile Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables;
@@ -1611,7 +1611,7 @@ void M03_M03_Operaactorstage_ComeToStageState_on_evm03_rehearsal(ScriptState *pS
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->moveEnabled = (u8)payload->moveEnabled;
+    pScriptVariables->moveEnabled = payload->moveEnabled;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M03_M03_Operaactorstage_ActBoysState;
     __ob_rt_call_state(pSS, stateFrame, 2, &__ob_rt_change_state);
     SF.Free(stateFrame);

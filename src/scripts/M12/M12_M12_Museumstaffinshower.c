@@ -783,7 +783,7 @@ resume:
     case 2:
         ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, "/M12/Oneliners/MuseumStaffSingInShower/M12_MSSIS_01Staff");
         next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        next->clip = (u16)pScriptVariables->showerAnim;
+        next->clip = pScriptVariables->showerAnim;
         next->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;

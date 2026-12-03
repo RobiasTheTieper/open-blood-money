@@ -797,7 +797,7 @@ resume:
         vframe->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)pScriptVariables->scratchHeadAnim;
+            args->clip = pScriptVariables->scratchHeadAnim;
             args->rightHand = 0;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);

@@ -802,10 +802,10 @@ f32 Alllevels_Human_PickUpDrinkWithLeftHand(ScriptState *pSS) {
         next2 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
-            playback->clip = (u16)vframe->clip;
+            playback->clip = vframe->clip;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -825,9 +825,9 @@ copy_drink_pickup_result:
         vframe->pickUpSucceeded = *(volatile u8 *)&frame->extraFlags;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
-            playback->clip = (u16)vframe->clip;
+            playback->clip = vframe->clip;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = -1.0f;
             playback->speed = 1.0f;
         }

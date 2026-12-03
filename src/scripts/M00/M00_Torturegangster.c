@@ -969,7 +969,7 @@ resume:
         seg->clip = vars->pickUpLeft75;
         seg->mode = ANIMCON_StopMatching;
         seg->startFrame = 0.0f;
-        seg->endFrame = frame->lighterFrame;
+        seg->endFrame = (f32)frame->lighterFrame;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 13, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -988,7 +988,7 @@ resume:
         volatile PlaySegmentArguments *seg = (volatile PlaySegmentArguments *)pFrame->m_pNextVariables;
         seg->clip = vars->pickUpLeft75;
         seg->mode = ANIMCON_StopMatching;
-        seg->startFrame = frame->lighterFrame;
+        seg->startFrame = (f32)frame->lighterFrame;
         seg->endFrame = -1.0f;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 16, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -1161,7 +1161,7 @@ f32 M00_Torturegangster_root_enter(ScriptState *pSS) {
         *(s16 *)&pScriptVariables->pourClip = anim;
         ScriptImports.Zhm3Actor__Setisholdingshootableiteml(pSS->m_rThis, 1);
         next = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
-        next->actor = (u32)pSS->m_rThis;
+        next->actor = pSS->m_rThis;
         *(s32 *)&next->item = (s32) * (s32 *)&pScriptVariables->gasCanItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;

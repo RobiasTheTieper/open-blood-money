@@ -1841,13 +1841,13 @@ f32 M09_M09_Civilian_PlayGestureAnimations(ScriptState *pSS) {
     case 1:
         next3 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next3->name = "/AI/Point_Direction";
-        next3->currentClip = (u16)M09_M09_Civilian_savedAnim_AI_Point_Direction;
+        next3->currentClip = M09_M09_Civilian_savedAnim_AI_Point_Direction;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_ResolveAnimationId_fc);
         return SC_CONTINUE;
     case 2:
         next = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next->name = "/_Special/Clap";
-        vframe->shrug = (u16)next->result;
+        vframe->shrug = next->result;
         M09_M09_Civilian_savedAnim_AI_Point_Direction = vframe->shrug;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = M09_M09_Civilian_savedAnim__Special_Clap;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -1861,7 +1861,7 @@ f32 M09_M09_Civilian_PlayGestureAnimations(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_ResolveAnimationId_fc);
         return SC_CONTINUE;
     case 4:
-        vframe->drinkAnim = (u16)((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->drinkAnim = ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->result;
         M09_M09_Civilian_savedAnim_Eat_Drink_UB_Drink_Drink = vframe->drinkAnim;
     }
     SF.Free(pFrame->m_pNextVariables);
@@ -1933,7 +1933,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         ScriptImports.Zactor__Lookat(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman);
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (u32)Alllevels_Perceptionconverter_savedHitman;
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = Alllevels_Perceptionconverter_savedHitman;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 1;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
@@ -2661,7 +2661,7 @@ f32 M09_M09_Civilian_AdjustFinalPerceptionLevel(ScriptState *pSS) {
     case 1:
         vframe->flagsMask = 0xF3000000;
         if ((vframe->flagsLo & VISIBLE_Attacking) && (vframe->flagsHi & vframe->flagsMask) == ATTACK_Firing) {
-            frame->result = (u32)pScriptVariables->perception.level;
+            frame->result = pScriptVariables->perception.level;
 cleanup_next_frame:
             SF.Free(pFrame->m_pNextVariables);
             pFrame->m_pNextVariables = NULL;
@@ -3189,7 +3189,7 @@ resume:
         pSS->m_Flags |= SC_KEEP_RUNNING;
         arguments->item = variables->emptyGlass;
         arguments->biteLimit = 0;
-        variables->eatDrinkAnim = (u16)M09_M09_Civilian_savedAnim_Eat_Drink_UB_Drink_Drink;
+        variables->eatDrinkAnim = M09_M09_Civilian_savedAnim_Eat_Drink_UB_Drink_Drink;
         arguments->bites = (s32)(ScriptImports.Engine__Random() * 3.0f + 2.0f);
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_StartEatingBites_fc);
         return SC_CONTINUE;
@@ -3329,7 +3329,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
-        next->target = (u32)pScriptVariables->lookAtTarget;
+        next->target = pScriptVariables->lookAtTarget;
         next->quickTurnByte = next->quickTurnByte & 0xFE;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);

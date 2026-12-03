@@ -732,7 +732,7 @@ exit_cleanup:
         seg->clip = M01_M01_Useable_Getautograph_savedAnim_Special_Ask_Autograph;
         seg->mode = PlayOnce;
         seg->from = 0.0f;
-        seg->to = vframe->touristPutDownFrame;
+        seg->to = (f32)vframe->touristPutDownFrame;
         seg->speed = 1.0f;
         return __ob_rt_alien_call(pSS, vframe->touristScript, pFrame, 15, &Alllevels_Basefunc_PlayIdleAnimationRange_fc);
     }
@@ -741,7 +741,7 @@ exit_cleanup:
         seg->clip = M01_M01_Useable_Getautograph_savedAnim_Special_WriteAutograph;
         seg->mode = PlayOnce;
         seg->from = 0.0f;
-        seg->to = vframe->starLeftHandFrame;
+        seg->to = (f32)vframe->starLeftHandFrame;
         seg->speed = 1.0f;
         return __ob_rt_alien_call(pSS, vframe->movieStarScript, pFrame, 16, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
     }
@@ -773,8 +773,8 @@ exit_cleanup:
         vframe->handFlags.b4 = ((const HandPropArguments *)seg)->result.bits.b0;
         seg->clip = M01_M01_Useable_Getautograph_savedAnim_Special_Ask_Autograph;
         seg->mode = PlayOnce;
-        seg->from = vframe->touristPutDownFrame;
-        seg->to = vframe->touristPickupFrame;
+        seg->from = (f32)vframe->touristPutDownFrame;
+        seg->to = (f32)vframe->touristPickupFrame;
         seg->speed = 1.0f;
         return __ob_rt_alien_call(pSS, vframe->touristScript, pFrame, 19, &Alllevels_Basefunc_PlayIdleAnimationRange_fc);
     }
@@ -782,8 +782,8 @@ exit_cleanup:
         volatile ScriptAnimationSegmentFrame *seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = M01_M01_Useable_Getautograph_savedAnim_Special_WriteAutograph;
         seg->mode = PlayOnce;
-        seg->from = vframe->starLeftHandFrame;
-        seg->to = vframe->starEndFrame;
+        seg->from = (f32)vframe->starLeftHandFrame;
+        seg->to = (f32)vframe->starEndFrame;
         seg->speed = 1.0f;
         return __ob_rt_alien_call(pSS, vframe->movieStarScript, pFrame, 20, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
     }
@@ -815,7 +815,7 @@ exit_cleanup:
         vframe->handFlags.b6 = ((const HandPropArguments *)seg)->result.bits.b0;
         seg->clip = M01_M01_Useable_Getautograph_savedAnim_Special_Ask_Autograph;
         seg->mode = PlayOnce;
-        seg->from = vframe->starEndFrame;
+        seg->from = (f32)vframe->starEndFrame;
         seg->to = -1.0f;
         seg->speed = 1.0f;
         return __ob_rt_alien_call(pSS, vframe->touristScript, pFrame, 23, &Alllevels_Basefunc_PlayIdleAnimationRange_fc);
@@ -824,7 +824,7 @@ exit_cleanup:
         volatile ScriptAnimationSegmentFrame *seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = M01_M01_Useable_Getautograph_savedAnim_Special_WriteAutograph;
         seg->mode = PlayOnce;
-        seg->from = vframe->starEndFrame;
+        seg->from = (f32)vframe->starEndFrame;
         seg->to = -1.0f;
         seg->speed = 1.0f;
         return __ob_rt_alien_call(pSS, vframe->movieStarScript, pFrame, 24, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);

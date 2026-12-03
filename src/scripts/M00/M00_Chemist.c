@@ -659,7 +659,7 @@ f32 M00_Chemist_root_enter(ScriptState *pSS) {
         pScriptVariables->enterRoomDeadline = 0.0f;
         pScriptVariables->countdownStarted = 0;
         next = (Alllevels_Human_AttachItemToRightHand_Frame *)pFrame->m_pNextVariables;
-        next->actor = (u32)pSS->m_rThis;
+        next->actor = pSS->m_rThis;
         next->item = pScriptVariables->heldItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToRightHand_fc);
         return SC_CONTINUE;
@@ -829,7 +829,7 @@ f32 M00_Chemist_KnockOnDoor(ScriptState *pSS) {
     case 2:
         next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching;
-        next->clip = (u16)pScriptVariables->knockOnDoorAnim;
+        next->clip = pScriptVariables->knockOnDoorAnim;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 3:
@@ -1107,14 +1107,14 @@ resume:
         ScriptImports.Item__Sliprighthanditem(pSS->m_rThis);
         {
             volatile Alllevels_Basefunc_PlayScriptUbAnimation_Frame *args = (volatile Alllevels_Basefunc_PlayScriptUbAnimation_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)Alllevels_Human_savedAnim_UpperBody_ScratchHead;
+            args->clip = Alllevels_Human_savedAnim_UpperBody_ScratchHead;
             args->mirror = 0;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayScriptUbAnimation_fc);
         return SC_CONTINUE;
     case 4: {
         volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)Alllevels_Human_savedAnim_Movement_Ambient_Stand_Tense;
+        args->clip = Alllevels_Human_savedAnim_Movement_Ambient_Stand_Tense;
         args->playbackMode = ANIMCON_StopMatching;
     }
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -1133,7 +1133,7 @@ resume:
         *(volatile ScriptArgumentWord *)&frame->moveResult2 = *(ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *args = (volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)pScriptVariables->takeMoneyStartAnim;
+            args->clip = pScriptVariables->takeMoneyStartAnim;
             args->spot = pScriptVariables->spot;
             args->landing = 0.0f;
             args->playbackMode = ANIMCON_StopMatching;
@@ -1149,7 +1149,7 @@ resume:
         }
     case 10: {
         volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)pScriptVariables->takeMoneyCycleAnim;
+        args->clip = pScriptVariables->takeMoneyCycleAnim;
         args->playbackMode = ANIMCON_StopMatching;
     }
         __ob_rt_call(pSS, pFrame, 0xB, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);

@@ -653,7 +653,7 @@ f32 M10_M10_Slotmachinegambler_LookUpSlotMachineAnimations(ScriptState *pSS) {
     case 1:
         next5 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next5->name = "/_Special/SlotMachineSitDown";
-        next5->currentClip = (u16)M10_M10_Slotmachinegambler_savedAnim__Special_SlotMachineSitDown;
+        next5->currentClip = M10_M10_Slotmachinegambler_savedAnim__Special_SlotMachineSitDown;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_ResolveAnimationId_fc);
         return SC_CONTINUE;
     case 2:
@@ -667,18 +667,18 @@ f32 M10_M10_Slotmachinegambler_LookUpSlotMachineAnimations(ScriptState *pSS) {
     case 3:
         next3 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next3->name = "/_Special/SlotMachinePlay";
-        vframe->getUpAnim = (u16)next3->result;
+        vframe->getUpAnim = next3->result;
         M10_M10_Slotmachinegambler_savedAnim__Special_SlotMachineGetUp = vframe->getUpAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = M10_M10_Slotmachinegambler_savedAnim__Special_SlotMachinePlay;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_ResolveAnimationId_fc);
         return SC_CONTINUE;
     case 4:
         next = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
-        vframe->playAnim = (u16)next->result;
+        vframe->playAnim = next->result;
         M10_M10_Slotmachinegambler_savedAnim__Special_SlotMachinePlay = vframe->playAnim;
         if (pScriptVariables->gender == 0) {
             next->name = "/_Special/SlotMachineScratchHead";
-            next->currentClip = (u16)M10_M10_Slotmachinegambler_savedAnim__Special_SlotMachineScratchHead;
+            next->currentClip = M10_M10_Slotmachinegambler_savedAnim__Special_SlotMachineScratchHead;
             __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_ResolveAnimationId_fc);
             return SC_CONTINUE;
         }
@@ -686,13 +686,13 @@ f32 M10_M10_Slotmachinegambler_LookUpSlotMachineAnimations(ScriptState *pSS) {
     case 5:
         next4 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next4->name = "/_Special/SlotMachineAmbient";
-        vframe->scratchHeadAnim = (u16)next4->result;
+        vframe->scratchHeadAnim = next4->result;
         M10_M10_Slotmachinegambler_savedAnim__Special_SlotMachineScratchHead = vframe->scratchHeadAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = M10_M10_Slotmachinegambler_savedAnim__Special_SlotMachineAmbient;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_ResolveAnimationId_fc);
         return SC_CONTINUE;
     case 6:
-        vframe->ambientAnim = (u16)((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->ambientAnim = ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->result;
         M10_M10_Slotmachinegambler_savedAnim__Special_SlotMachineAmbient = vframe->ambientAnim;
     }
     SF.Free(pFrame->m_pNextVariables);
@@ -726,7 +726,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Basefunc_F22_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->machineList = (u32)pScriptVariables->machineList;
+        frame->machineList = pScriptVariables->machineList;
         for (;;) {
         case 2:
             frame->rndref = ScriptImports.Zlist__Getrndref(vframe->machineList);
@@ -754,8 +754,8 @@ resume:
         next = (Alllevels_Basefunc_F22_Frame *)pFrame->m_pNextVariables;
         frame->actionFlags = (vframe->actionFlags & 0xFE) | ((u8)next->result & 1);
         if (!(vframe->actionFlags & 1)) {
-            pScriptVariables->slotMachine = (u32)vframe->rndref;
-            ((volatile Alllevels_Basefunc_F22_Frame *)next)->object = (u32)vframe->rndref;
+            pScriptVariables->slotMachine = vframe->rndref;
+            ((volatile Alllevels_Basefunc_F22_Frame *)next)->object = vframe->rndref;
             *(volatile sptr *)&next->callback = 0;
             *(volatile u8 *)&next->callFlags = *(volatile u8 *)&next->callFlags | 1;
             __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_F22_fc);

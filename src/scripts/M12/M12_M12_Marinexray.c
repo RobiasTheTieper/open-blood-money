@@ -758,7 +758,7 @@ f32 M12_M12_Marinexray_StoreHitmanPosition(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->hitmanRef = (u32)Alllevels_Perceptionconverter_savedHitman;
+        frame->hitmanRef = Alllevels_Perceptionconverter_savedHitman;
         ScriptImports.Math__Vreset(position);
         ScriptImports.Zgeom__Getposdir(vframe->hitmanRef, position, &frame->hitmanDirection);
     }

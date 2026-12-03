@@ -844,7 +844,7 @@ resume:
         vframe->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)pScriptVariables->welcomeAnim;
+            args->clip = pScriptVariables->welcomeAnim;
             args->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);

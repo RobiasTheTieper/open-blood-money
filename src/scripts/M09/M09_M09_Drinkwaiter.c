@@ -2148,7 +2148,7 @@ f32 M09_M09_Drinkwaiter_FindNextGuestState_destroy(ScriptState *pSS) {
         if (alien == NULL) {
             return SC_TERMINATE;
         }
-        frame->geom = (u32)((M09_M09_Levelcontrol_Variables *)alien->m_pScriptVariables)->secondWeddingTarget;
+        frame->geom = ((M09_M09_Levelcontrol_Variables *)alien->m_pScriptVariables)->secondWeddingTarget;
         if (ScriptImports.Zlist__Contains(pScriptVariables->declinedDrinkList, vframe->geom) == 0) {
             break;
         }
@@ -2432,7 +2432,7 @@ f32 M09_M09_Drinkwaiter_PickUpPlate(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickupPlateClip;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -2450,7 +2450,7 @@ f32 M09_M09_Drinkwaiter_PickUpPlate(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
             playback->clip = pScriptVariables->pickupPlateClip;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = -1.0f;
             playback->speed = 1.0f;
         }

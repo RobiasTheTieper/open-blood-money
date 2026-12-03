@@ -939,7 +939,7 @@ f32 M10_M10_Sheik_PlayInterpolatedAnimationFromAnchor(ScriptState *pSS) {
         ScriptImports.Zgeom__Getposdir(vframe->anchor, (v3 *)&frame->positionX, direction);
         ScriptImports.Math__Vneg(direction);
         next = (Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables;
-        ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->clip = (u16)vframe->clip;
+        ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->clip = vframe->clip;
         *(volatile s32 *)&next->pos.x = vframe->positionX;
         *(volatile s32 *)&next->pos.y = vframe->positionY;
         *(volatile s32 *)&next->pos.z = vframe->positionZ;
@@ -3186,7 +3186,7 @@ f32 M10_M10_Sheik_WalkToSeatAndSitDown(ScriptState *pSS) {
         return SC_CONTINUE;
     case 4:
         next4 = (Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        *(volatile u16 *)&next4->clip = (u16)Alllevels_Human_savedAnim_Sit_SitRelaxed;
+        *(volatile u16 *)&next4->clip = Alllevels_Human_savedAnim_Sit_SitRelaxed;
         *(volatile s32 *)&next4->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;

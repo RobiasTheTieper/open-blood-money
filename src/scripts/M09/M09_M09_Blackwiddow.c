@@ -955,7 +955,7 @@ f32 M09_M09_Blackwiddow_AbortWedding(ScriptState *pSS) {
         if (alien == NULL) {
             return SC_TERMINATE;
         }
-        vframe->abortTarget = (u32)((M09_M09_Levelcontrol_Variables *)alien->m_pScriptVariables)->firstTarget;
+        vframe->abortTarget = ((M09_M09_Levelcontrol_Variables *)alien->m_pScriptVariables)->firstTarget;
         SF.SendCommand(vframe->abortTarget, MSG_m09_abortwedding, NULL, pSS->m_rThis);
         if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
@@ -2082,7 +2082,7 @@ resume:
 loop_check:
         if ((s8)vframe->loopIndex < 0xA) {
             ScriptImports.Zactor__Lookat(pSS->m_rThis, pScriptVariables->refObject2);
-            ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (u32)pScriptVariables->refObject2;
+            ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = pScriptVariables->refObject2;
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 1;
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);
@@ -2951,7 +2951,7 @@ f32 M09_M09_Blackwiddow_ReactToGroomDeath(ScriptState *pSS) {
         if (alien == NULL) {
             return SC_TERMINATE;
         }
-        vframe->groomRef = (u32)((M09_M09_Levelcontrol_Variables *)alien->m_pScriptVariables)->firstTarget;
+        vframe->groomRef = ((M09_M09_Levelcontrol_Variables *)alien->m_pScriptVariables)->firstTarget;
         vframe->groomScript = SF.FindScriptStateByRef(vframe->groomRef, "m09.m09_crapganggroom");
         if (vframe->corpse != vframe->groomRef) {
             break;
@@ -3623,7 +3623,7 @@ resume:
         next = (Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *)pFrame->m_pNextVariables;
         {
             volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *vargs = (volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *)next;
-            vargs->clip = (u16)pScriptVariables->kissGroomAnim;
+            vargs->clip = pScriptVariables->kissGroomAnim;
             vargs->spot = (sptr)pScriptVariables->spot;
         }
         *(volatile s32 *)&next->landing = 0;
@@ -3765,7 +3765,7 @@ resume:
 loop_check:
         if ((s8)vframe->loopIndex < 0xF) {
             next = (volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *)pFrame->m_pNextVariables;
-            next->clip = (u16)pScriptVariables->standRelaxedAnim;
+            next->clip = pScriptVariables->standRelaxedAnim;
             next->spot = (sptr)pScriptVariables->spot;
             next->landing = -1.0f;
             next->playbackMode = ANIMCON_StopMatching;

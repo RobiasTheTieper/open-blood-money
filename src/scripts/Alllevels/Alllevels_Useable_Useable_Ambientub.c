@@ -273,7 +273,7 @@ f32 Alllevels_Useable_Useable_Ambientub_UseObject(ScriptState *pSS) {
                 } else {
                     {
                         volatile PlayUbArgs *args = (volatile PlayUbArgs *)pFrame->m_pNextVariables;
-                        args->clip = (u16)Alllevels_Useable_Useable_Ambientub_savedAnim_UpperBody_Grumble;
+                        args->clip = Alllevels_Useable_Useable_Ambientub_savedAnim_UpperBody_Grumble;
                         args->flags.mirror = 0;
                     }
                     return __ob_rt_alien_call(pSS, vframe->actor, pFrame, 10, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
@@ -281,7 +281,7 @@ f32 Alllevels_Useable_Useable_Ambientub_UseObject(ScriptState *pSS) {
             } else {
                 {
                     volatile PlayUbArgs *args = (volatile PlayUbArgs *)pFrame->m_pNextVariables;
-                    args->clip = (u16)Alllevels_Useable_Useable_Ambientub_savedAnim_UpperBody_ScratchHead;
+                    args->clip = Alllevels_Useable_Useable_Ambientub_savedAnim_UpperBody_ScratchHead;
                     args->flags.mirror = 0;
                 }
                 return __ob_rt_alien_call(pSS, vframe->actor, pFrame, 11, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
@@ -289,14 +289,14 @@ f32 Alllevels_Useable_Useable_Ambientub_UseObject(ScriptState *pSS) {
         } else if (vframe->roll < 0.8f) {
             {
                 volatile PlayUbArgs *args = (volatile PlayUbArgs *)pFrame->m_pNextVariables;
-                args->clip = (u16)Alllevels_Useable_Useable_Ambientub_savedAnim_UpperBody_Yawn;
+                args->clip = Alllevels_Useable_Useable_Ambientub_savedAnim_UpperBody_Yawn;
                 args->flags.mirror = 0;
             }
             return __ob_rt_alien_call(pSS, vframe->actor, pFrame, 12, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         } else {
             {
                 volatile PlayUbArgs *args = (volatile PlayUbArgs *)pFrame->m_pNextVariables;
-                args->clip = (u16)Alllevels_Useable_Useable_Ambientub_savedAnim_UpperBody_ShrugShoulder;
+                args->clip = Alllevels_Useable_Useable_Ambientub_savedAnim_UpperBody_ShrugShoulder;
                 args->flags.mirror = 0;
             }
             return __ob_rt_alien_call(pSS, vframe->actor, pFrame, 13, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
@@ -316,7 +316,7 @@ f32 Alllevels_Useable_Useable_Ambientub_UseObject(ScriptState *pSS) {
                 } else {
                     {
                         volatile PlayUbArgs *args = (volatile PlayUbArgs *)pFrame->m_pNextVariables;
-                        args->clip = (u16)Alllevels_Useable_Useable_Ambientub_savedAnim_UpperBody_Grumble;
+                        args->clip = Alllevels_Useable_Useable_Ambientub_savedAnim_UpperBody_Grumble;
                         args->flags.mirror = 0;
                     }
                     return __ob_rt_alien_call(pSS, vframe->actor, pFrame, 5, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
@@ -324,7 +324,7 @@ f32 Alllevels_Useable_Useable_Ambientub_UseObject(ScriptState *pSS) {
             } else {
                 {
                     volatile PlayUbArgs *args = (volatile PlayUbArgs *)pFrame->m_pNextVariables;
-                    args->clip = (u16)Alllevels_Useable_Useable_Ambientub_savedAnim_UpperBody_ScratchHead;
+                    args->clip = Alllevels_Useable_Useable_Ambientub_savedAnim_UpperBody_ScratchHead;
                     args->flags.mirror = 0;
                 }
                 return __ob_rt_alien_call(pSS, vframe->actor, pFrame, 6, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
@@ -332,14 +332,14 @@ f32 Alllevels_Useable_Useable_Ambientub_UseObject(ScriptState *pSS) {
         } else if (vframe->roll < 0.8f) {
             {
                 volatile PlayUbArgs *args = (volatile PlayUbArgs *)pFrame->m_pNextVariables;
-                args->clip = (u16)Alllevels_Useable_Useable_Ambientub_savedAnim_UpperBody_Yawn;
+                args->clip = Alllevels_Useable_Useable_Ambientub_savedAnim_UpperBody_Yawn;
                 args->flags.mirror = 0;
             }
             return __ob_rt_alien_call(pSS, vframe->actor, pFrame, 7, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         } else {
             {
                 volatile PlayUbArgs *args = (volatile PlayUbArgs *)pFrame->m_pNextVariables;
-                args->clip = (u16)Alllevels_Useable_Useable_Ambientub_savedAnim_UpperBody_ShrugShoulder;
+                args->clip = Alllevels_Useable_Useable_Ambientub_savedAnim_UpperBody_ShrugShoulder;
                 args->flags.mirror = 0;
             }
             return __ob_rt_alien_call(pSS, vframe->actor, pFrame, 8, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);

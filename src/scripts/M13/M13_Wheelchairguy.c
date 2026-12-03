@@ -2028,7 +2028,7 @@ resume:
             return 0.0f;
         }
     case 4:
-        ((volatile Alllevels_Human_TurnByAngle_Frame *)pFrame->m_pNextVariables)->angleArg = ScriptImports.Engine__Randomrange(-0x5A, 0x5A);
+        ((volatile Alllevels_Human_TurnByAngle_Frame *)pFrame->m_pNextVariables)->angleArg = (f32)ScriptImports.Engine__Randomrange(-0x5A, 0x5A);
         ((volatile Alllevels_Human_TurnByAngle_Frame *)pFrame->m_pNextVariables)->quick = 0;
         __ob_rt_call(pSS, pFrame, 5, SC_VIRTUAL_FUNCTION(pSS, VSlot_TurnByAngle));
         return SC_CONTINUE;

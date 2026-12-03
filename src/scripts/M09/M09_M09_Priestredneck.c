@@ -821,7 +821,7 @@ f32 M09_M09_Priestredneck_AbortWedding(ScriptState *pSS) {
         if (alien == NULL) {
             return SC_TERMINATE;
         }
-        vframe->abortTarget = (u32)((M09_M09_Levelcontrol_Variables *)alien->m_pScriptVariables)->firstTarget;
+        vframe->abortTarget = ((M09_M09_Levelcontrol_Variables *)alien->m_pScriptVariables)->firstTarget;
         SF.SendCommand(vframe->abortTarget, MSG_m09_abortwedding, NULL, pSS->m_rThis);
         if (__ob_rt_check_timeout(pSS, 2)) {
             return 0.0f;
@@ -1549,7 +1549,7 @@ resume:
         frame->actionFlags = (vframe->actionFlags & 0xFE) | (next->frameFlags & 1);
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next;
-            vargs->clip = (u16)pScriptVariables->drinkAnim;
+            vargs->clip = pScriptVariables->drinkAnim;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -2013,7 +2013,7 @@ void M09_M09_Priestredneck_WeddingCeremonyState_on_m09_ceremonyspeech(ScriptStat
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pStateVariables->speechStage = (u8)payload->step;
+    pStateVariables->speechStage = payload->step;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M09_M09_Priestredneck_WeddingCeremonyState;
     __ob_rt_call_state(pSS, stateFrame, 3, &__ob_rt_change_state);
     SF.Free(stateFrame);

@@ -1514,7 +1514,7 @@ f32 M10_M10_Waitress_PlayIdleAnimationRangeUntilDialogueEnds(ScriptState *pSS) {
         next = pFrame->m_pNextVariables;
         {
             volatile Alllevels_Basefunc_PlayIdleAnimationRange_Frame *playback = (volatile Alllevels_Basefunc_PlayIdleAnimationRange_Frame *)next;
-            playback->clip = (u16)vframe->clip;
+            playback->clip = vframe->clip;
             playback->playbackMode = vframe->seat;
             playback->from = vframe->from;
             playback->to = vframe->to;

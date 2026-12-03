@@ -558,7 +558,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1: {
         volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)pScriptVariables->cleanGetUpAnim;
+        args->clip = pScriptVariables->cleanGetUpAnim;
         args->playbackMode = ANIMCON_StopMatching;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -760,14 +760,14 @@ resume:
         vframe->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next3)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next3;
-            vargs->clip = (u16)pScriptVariables->cleanKneelDownAnim;
+            vargs->clip = pScriptVariables->cleanKneelDownAnim;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 3:
         next2 = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        next2->clip = (u16)pScriptVariables->cleanAnim;
+        next2->clip = pScriptVariables->cleanAnim;
         next2->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;

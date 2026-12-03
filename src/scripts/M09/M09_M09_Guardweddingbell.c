@@ -1182,7 +1182,7 @@ resume:
         *(ScriptArgumentWord *)&frame->moveResult = *(volatile ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         ScriptImports.Zhm3Actor__Disableubholdanims(pSS->m_rThis);
         next3 = (Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *)pFrame->m_pNextVariables;
-        ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *)next3)->clip = (u16)pScriptVariables->relaxed02Anim;
+        ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *)next3)->clip = pScriptVariables->relaxed02Anim;
         *(volatile SC_ARGUMENT_SLOT *)&next3->spot = SC_ARGUMENT_WORD(pScriptVariables->relaxPostWaypoint);
         {
             volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *vargs = (volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *)next3;
@@ -1200,7 +1200,7 @@ resume:
         }
     case 6:
         next2 = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        next2->clip = (u16)pScriptVariables->relaxed02Anim;
+        next2->clip = pScriptVariables->relaxed02Anim;
         next2->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;

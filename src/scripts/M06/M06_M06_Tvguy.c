@@ -638,7 +638,7 @@ resume:
     case 1:
         next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching;
-        next->clip = (u16)pScriptVariables->sitRelaxedAnim;
+        next->clip = pScriptVariables->sitRelaxedAnim;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 2:
@@ -841,7 +841,7 @@ resume:
     case 2:
         *(ScriptArgumentWord *)&frame->moveResult = *(volatile ScriptArgumentWord *)&((Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         if (ScriptImports.Item__Getowner(pScriptVariables->pickupItem) == 0) {
-            ((Alllevels_Human_PickUpItemWithRightHand_Frame *)pFrame->m_pNextVariables)->item = (u32)pScriptVariables->pickupItem;
+            ((Alllevels_Human_PickUpItemWithRightHand_Frame *)pFrame->m_pNextVariables)->item = pScriptVariables->pickupItem;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PickUpItemWithRightHand_fc);
             return SC_CONTINUE;
         }
@@ -862,7 +862,7 @@ mark_weapon_drawn:
         next = pFrame->m_pNextVariables;
         {
             volatile Alllevels_Human_LoadWeaponSettings_Frame *vargs = (volatile Alllevels_Human_LoadWeaponSettings_Frame *)next;
-            vargs->weaponTemplate = (u32)vframe->weapontemplate;
+            vargs->weaponTemplate = vframe->weapontemplate;
             vargs->profile = eWeaponProfile_AimDelay2x;
         }
         ((volatile Alllevels_Human_LoadWeaponSettings_Frame *)next)->optionFlags |= 1;

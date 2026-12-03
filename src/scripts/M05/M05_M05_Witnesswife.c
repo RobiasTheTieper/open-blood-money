@@ -1331,7 +1331,7 @@ resume:
         args = (volatile AnimPlayArguments *)pFrame->m_pNextVariables;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)args;
-            vargs->clip = (u16)vars->igniteAnim;
+            vargs->clip = vars->igniteAnim;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -1342,7 +1342,7 @@ resume:
         ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(
             pSS->m_rThis, "/M05/ActorSounds/HausFrauScream");
         args = (volatile UpperBodyArguments *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->flailAnim;
+        args->clip = vars->flailAnim;
         ((volatile Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)args)->mirror = 0;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
         return SC_CONTINUE;
@@ -1469,7 +1469,7 @@ run_to_pool:
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         {
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)seg;
-            vargs->clip = (u16)vars->fallInPoolAnim;
+            vargs->clip = vars->fallInPoolAnim;
             vargs->playbackMode = ANIMCON_StopMatching;
             vargs->from = 0.0f;
             vargs->to = 12.0f;
@@ -1483,7 +1483,7 @@ run_to_pool:
             (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         {
             volatile Alllevels_Basefunc_PlayIdleAnimationRange_Frame *vargs = (volatile Alllevels_Basefunc_PlayIdleAnimationRange_Frame *)seg;
-            vargs->clip = (u16)vars->fallInPoolAnim;
+            vargs->clip = vars->fallInPoolAnim;
             vargs->playbackMode = ANIMCON_StopMatching;
             vargs->from = 12.0f;
             vargs->to = 16.0f;
@@ -2065,7 +2065,7 @@ dispatch_stage:
     case 7: {
         volatile AnimPlayArguments *args = (volatile AnimPlayArguments *)pFrame->m_pNextVariables;
         frame->gardenApproachResult = ((const ApproachArguments *)pFrame->m_pNextVariables)->moveResult;
-        args->clip = (u16)vars->waterAnim;
+        args->clip = vars->waterAnim;
         args->mode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -3229,7 +3229,7 @@ resume:
         ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(
             pSS->m_rThis, "/M05/Oneliners/WifeFlirtCaterer/M05_WFC_01Wife");
         args = (volatile AnimPlayArguments *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->flirtClip;
+        args->clip = vars->flirtClip;
         args->mode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -3880,18 +3880,18 @@ check_distance_to_hitman:
     case 10:
         next = (Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)pFrame->m_pNextVariables;
         vframe->turnResult = (vframe->turnResult & 0xFE) | ((u8) * (u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)next)->frameFlags & 1);
-        next->target = (u32)Alllevels_Perceptionconverter_savedHitman;
+        next->target = Alllevels_Perceptionconverter_savedHitman;
         __ob_rt_call(pSS, pFrame, 0xB, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 11:
         next4 = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        next4->clip = (u16)pScriptVariables->uBGreeting01Anim;
+        next4->clip = pScriptVariables->uBGreeting01Anim;
         next4->playbackMode = 1;
         __ob_rt_call(pSS, pFrame, 0xC, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 12:
         next5 = (Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        *(volatile u16 *)&next5->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        *(volatile u16 *)&next5->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         *(volatile u32 *)&next5->playbackMode = 5;
         __ob_rt_call(pSS, pFrame, 0xD, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
@@ -4057,7 +4057,7 @@ resume:
         vframe->result = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)pScriptVariables->left100Anim;
+            args->clip = pScriptVariables->left100Anim;
             args->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -4074,7 +4074,7 @@ resume:
         }
     case 5: {
         volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)Alllevels_Human_savedAnim_UpperBody_Cough;
+        args->clip = Alllevels_Human_savedAnim_UpperBody_Cough;
         args->playbackMode = ANIMCON_StopMatching;
     }
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -4089,7 +4089,7 @@ resume:
         return 0.0f;
     case 6: {
         volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)pScriptVariables->left100Anim;
+        args->clip = pScriptVariables->left100Anim;
         args->playbackMode = ANIMCON_StopMatching;
     }
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -4563,7 +4563,7 @@ resume:
     case 2: {
         volatile UpperBodyArguments *args = (volatile UpperBodyArguments *)pFrame->m_pNextVariables;
         frame->move1Result = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
-        args->clip = (u16)vars->carryCanAnim;
+        args->clip = vars->carryCanAnim;
         ((volatile Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)args)->mirror = 0;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
         return SC_CONTINUE;
@@ -4587,7 +4587,7 @@ resume:
         volatile AnimPlayArguments *args = (volatile AnimPlayArguments *)pFrame->m_pNextVariables;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)args;
-            vargs->clip = (u16)vars->waterAnim;
+            vargs->clip = vars->waterAnim;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -4595,7 +4595,7 @@ resume:
     }
     case 6: {
         volatile UpperBodyArguments *args = (volatile UpperBodyArguments *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->carryCanAnim;
+        args->clip = vars->carryCanAnim;
         ((volatile Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)args)->mirror = 0;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
         return SC_CONTINUE;
@@ -4695,7 +4695,7 @@ resume:
         return SC_CONTINUE;
     case 3: {
         volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)pScriptVariables->waterAnim;
+        args->clip = pScriptVariables->waterAnim;
         args->playbackMode = ANIMCON_StopMatching;
     }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);

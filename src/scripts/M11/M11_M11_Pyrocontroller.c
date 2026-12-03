@@ -486,7 +486,7 @@ check_first_firework_index:
         }
         break;
     case 3:
-        vframe->launchSide = (u16)((volatile M11_M11_Pyrocontroller_SelectLaunchSide_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->launchSide = ((volatile M11_M11_Pyrocontroller_SelectLaunchSide_Frame *)pFrame->m_pNextVariables)->result;
         vframe->ref = ScriptImports.Zlist__Getref(pScriptVariables->firstFireworks, ((pScriptVariables->firstCount - (s8)vframe->index) + (s16)vframe->launchSide) - 2);
         emitterIndex = (pScriptVariables->firstCount - (s8)vframe->index) - 2;
         vframe->ref2 = ScriptImports.Zlist__Getref(pScriptVariables->firstEmitters, (s32)(emitterIndex + (emitterIndex >> 0x1F)) >> 1);
@@ -594,7 +594,7 @@ check_first_firework_index:
         }
         break;
     case 3:
-        vframe->launchSide = (u16)((volatile M11_M11_Pyrocontroller_SelectLaunchSide_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->launchSide = ((volatile M11_M11_Pyrocontroller_SelectLaunchSide_Frame *)pFrame->m_pNextVariables)->result;
         vframe->ref = ScriptImports.Zlist__Getref(pScriptVariables->firstFireworks, (s8)vframe->index + (s16)vframe->launchSide);
         index2 = vframe->index;
         vframe->ref2 = ScriptImports.Zlist__Getref(pScriptVariables->firstEmitters, (s32)((s8)index2 + ((u32)(s8)index2 >> 0x1F)) >> 1);
@@ -662,7 +662,7 @@ check_first_firework_index:
         }
         break;
     case 3:
-        vframe->launchSide = (u16)((volatile M11_M11_Pyrocontroller_SelectLaunchSide_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->launchSide = ((volatile M11_M11_Pyrocontroller_SelectLaunchSide_Frame *)pFrame->m_pNextVariables)->result;
         vframe->ref = ScriptImports.Zlist__Getref(pScriptVariables->firstFireworks, ((pScriptVariables->firstCount - (s8)vframe->index) + (s16)vframe->launchSide) - 2);
         emitterIndex = (pScriptVariables->firstCount - (s8)vframe->index) - 2;
         vframe->ref2 = ScriptImports.Zlist__Getref(pScriptVariables->firstEmitters, (s32)(emitterIndex + (emitterIndex >> 0x1F)) >> 1);
@@ -790,7 +790,7 @@ check_first_firework_index:
         }
         break;
     case 3:
-        vframe->secondLaunchSide = (u16)((volatile M11_M11_Pyrocontroller_SelectLaunchSide_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->secondLaunchSide = ((volatile M11_M11_Pyrocontroller_SelectLaunchSide_Frame *)pFrame->m_pNextVariables)->result;
         vframe->ref = ScriptImports.Zlist__Getref(pScriptVariables->secondFireworks, (s8)vframe->index + (s16)vframe->secondLaunchSide);
         index2 = vframe->index;
         vframe->ref2 = ScriptImports.Zlist__Getref(pScriptVariables->secondEmitters, (s32)((s8)index2 + ((u32)(s8)index2 >> 0x1F)) >> 1);
@@ -811,7 +811,7 @@ check_first_firework_index:
         }
         goto check_second_firework_index;
     case 9:
-        vframe->firstLaunchSide = (u16)((volatile M11_M11_Pyrocontroller_SelectLaunchSide_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->firstLaunchSide = ((volatile M11_M11_Pyrocontroller_SelectLaunchSide_Frame *)pFrame->m_pNextVariables)->result;
         vframe->ref = ScriptImports.Zlist__Getref(pScriptVariables->firstFireworks, (s8)vframe->index + (s16)vframe->firstLaunchSide);
         index3 = vframe->index;
         vframe->ref2 = ScriptImports.Zlist__Getref(pScriptVariables->firstEmitters, (s32)((s8)index3 + ((u32)(s8)index3 >> 0x1F)) >> 1);
@@ -1242,7 +1242,7 @@ check_second_firework_index:
         }
         break;
     case 3:
-        vframe->launchSide = (u16)((volatile M11_M11_Pyrocontroller_SelectLaunchSide_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->launchSide = ((volatile M11_M11_Pyrocontroller_SelectLaunchSide_Frame *)pFrame->m_pNextVariables)->result;
         vframe->ref = ScriptImports.Zlist__Getref(pScriptVariables->secondFireworks, ((pScriptVariables->secondCount - (s8)vframe->index) + (s16)vframe->launchSide) - 2);
         emitterIndex = (pScriptVariables->secondCount - (s8)vframe->index) - 2;
         vframe->ref2 = ScriptImports.Zlist__Getref(pScriptVariables->secondEmitters, (s32)(emitterIndex + (emitterIndex >> 0x1F)) >> 1);
@@ -1350,7 +1350,7 @@ check_second_firework_index:
         }
         break;
     case 3:
-        vframe->launchSide = (u16)((volatile M11_M11_Pyrocontroller_SelectLaunchSide_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->launchSide = ((volatile M11_M11_Pyrocontroller_SelectLaunchSide_Frame *)pFrame->m_pNextVariables)->result;
         vframe->ref = ScriptImports.Zlist__Getref(pScriptVariables->secondFireworks, (s8)vframe->index + (s16)vframe->launchSide);
         index2 = vframe->index;
         vframe->ref2 = ScriptImports.Zlist__Getref(pScriptVariables->secondEmitters, (s32)((s8)index2 + ((u32)(s8)index2 >> 0x1F)) >> 1);
@@ -1418,7 +1418,7 @@ check_second_firework_index:
         }
         break;
     case 3:
-        vframe->launchSide = (u16)((volatile M11_M11_Pyrocontroller_SelectLaunchSide_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->launchSide = ((volatile M11_M11_Pyrocontroller_SelectLaunchSide_Frame *)pFrame->m_pNextVariables)->result;
         vframe->ref = ScriptImports.Zlist__Getref(pScriptVariables->secondFireworks, ((pScriptVariables->secondCount - (s8)vframe->index) + (s16)vframe->launchSide) - 2);
         emitterIndex = (pScriptVariables->secondCount - (s8)vframe->index) - 2;
         vframe->ref2 = ScriptImports.Zlist__Getref(pScriptVariables->secondEmitters, (s32)(emitterIndex + (emitterIndex >> 0x1F)) >> 1);

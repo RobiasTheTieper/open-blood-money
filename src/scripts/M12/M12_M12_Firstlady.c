@@ -1494,7 +1494,7 @@ resume:
         vframe->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)Alllevels_Human_savedAnim_UpperBody_Shrug_Shoulder;
+            args->clip = Alllevels_Human_savedAnim_UpperBody_Shrug_Shoulder;
             args->rightHand = 0;
         }
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
@@ -1778,7 +1778,7 @@ resume:
         pScriptVariables->flag290_6 = 1;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)pScriptVariables->kissingStartAnim;
+            args->clip = pScriptVariables->kissingStartAnim;
             args->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -2370,7 +2370,7 @@ f32 M12_M12_Firstlady_CallNsaGuyOnTelecom(ScriptState *pSS) {
     case 2:
         next = (Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching;
-        next->clip = (u16)pScriptVariables->talkTelecomAnim;
+        next->clip = pScriptVariables->talkTelecomAnim;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
         return SC_CONTINUE;
     case 3:

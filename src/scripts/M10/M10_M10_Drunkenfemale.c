@@ -1283,7 +1283,7 @@ resume:
         vframe->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next2;
-            vargs->clip = (u16)pScriptVariables->standAnim;
+            vargs->clip = pScriptVariables->standAnim;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -1300,7 +1300,7 @@ resume:
         vframe->secondCallResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next;
-            vargs->clip = (u16)pScriptVariables->standAnim;
+            vargs->clip = pScriptVariables->standAnim;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -1462,7 +1462,7 @@ f32 M10_M10_Drunkenfemale_PlayIdleAnimationUnlessInDialog(ScriptState *pSS) {
         next = pFrame->m_pNextVariables;
         {
             volatile Alllevels_Basefunc_PlayIdleAnimationRange_Frame *playback = (volatile Alllevels_Basefunc_PlayIdleAnimationRange_Frame *)next;
-            playback->clip = (u16)vframe->clip;
+            playback->clip = vframe->clip;
             playback->playbackMode = ANIMCON_StopMatching;
             playback->from = 0.0f;
             playback->to = -1.0f;

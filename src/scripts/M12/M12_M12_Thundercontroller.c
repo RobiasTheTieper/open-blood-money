@@ -155,7 +155,7 @@ wait_for_next_strike:
             return 0.0f;
         }
     case 3:
-        pScriptVariables->lightningIndex = (u8)vframe->nr;
+        pScriptVariables->lightningIndex = vframe->nr;
         goto wait_for_next_strike;
     case 4:
     case 5:
@@ -202,7 +202,7 @@ f32 M12_M12_Thundercontroller_root_enter(ScriptState *pSS) {
         for (;;) {
         case 2:
         case 4:
-            nr2 = (s8)vframe->nr;
+            nr2 = vframe->nr;
             if (nr2 >= ScriptImports.Zlist__Getcount(pScriptVariables->lightningList)) {
                 break;
             }

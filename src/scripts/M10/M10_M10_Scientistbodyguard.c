@@ -1119,7 +1119,7 @@ void M10_M10_Scientistbodyguard_WalkToItemAndPickUpState_on_perception(ScriptSta
         perceivedActor = payload->source;
         if ((perceivedActor == pScriptVariables->courierReceiver) && (ScriptImports.Zgeom__Getdistancetoobject(perceivedActor, Alllevels_Perceptionconverter_savedHitman) < 400.0f)) {
             pScriptVariables->idleState = &M10_M10_Scientistbodyguard_RunToWaypointState;
-            callFrame->actor = (u32)Alllevels_Perceptionconverter_savedHitman;
+            callFrame->actor = Alllevels_Perceptionconverter_savedHitman;
             __ob_rt_call(pSS, &callFrame->header, 6, &Alllevels_Human_MakeActorVisible_fc);
         }
     }
@@ -1973,7 +1973,7 @@ f32 M10_M10_Scientistbodyguard_PickUpItem(ScriptState *pSS) {
         pReachForItem->clip = pScriptVariables->pickUpClip;
         pReachForItem->mode = UpperBodySegment;
         pReachForItem->from = 0.0f;
-        pReachForItem->to = pLivePickUp->pickUpFrame;
+        pReachForItem->to = (f32)pLivePickUp->pickUpFrame;
         pReachForItem->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1989,7 +1989,7 @@ f32 M10_M10_Scientistbodyguard_PickUpItem(ScriptState *pSS) {
         pLiftItem = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         pLiftItem->clip = pScriptVariables->pickUpClip;
         pLiftItem->mode = UpperBodySegment;
-        pLiftItem->from = pLivePickUp->pickUpFrame;
+        pLiftItem->from = (f32)pLivePickUp->pickUpFrame;
         pLiftItem->to = -1.0f;
         pLiftItem->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);

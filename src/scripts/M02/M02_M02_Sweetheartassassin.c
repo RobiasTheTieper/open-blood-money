@@ -828,7 +828,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M02_M02_Sweetheartassassin_PullItemOnHitmanState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->hitman = (u32)Alllevels_Perceptionconverter_savedHitman;
+        frame->hitman = Alllevels_Perceptionconverter_savedHitman;
         ScriptImports.Zgeom__Getposdir(vframe->hitman, &frame->hitmanPosition, &frame->hitmanDirection);
         pFrame->m_lFunctionIndex = 2;
         return 1.4f;
@@ -842,7 +842,7 @@ resume:
         frame->pullResult = (vframe->pullResult & 0xFE) | (((M02_M02_Sweetheartassassin_PullItemFromRightPocket_Frame *)next)->result & 1);
         {
             volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *vargs = (volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)next;
-            vargs->clip = (u16)pScriptVariables->standRelaxedAnim;
+            vargs->clip = pScriptVariables->standRelaxedAnim;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
@@ -857,7 +857,7 @@ resume:
         ScriptImports.Zgeom__Getposdir(vframe->hitman, position, direction);
         ScriptImports.Math__Vsub(hitmanOffset, position, &frame->hitmanPosition);
         if (50.0f < ScriptImports.Math__Vlen(hitmanOffset) || ScriptImports.Math__Vdot(&frame->hitmanDirection, direction) < 0.8f) {
-            ((Alllevels_Human_MakeActorVisible_Frame *)pFrame->m_pNextVariables)->actor = (u32)Alllevels_Perceptionconverter_savedHitman;
+            ((Alllevels_Human_MakeActorVisible_Frame *)pFrame->m_pNextVariables)->actor = Alllevels_Perceptionconverter_savedHitman;
             __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_MakeActorVisible_fc);
             return SC_CONTINUE;
         }
@@ -1384,7 +1384,7 @@ resume:
     case 1:
         next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching;
-        next->clip = (u16)pScriptVariables->kissEndAnim;
+        next->clip = pScriptVariables->kissEndAnim;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 2:
@@ -1513,7 +1513,7 @@ resume:
     case 2:
         ScriptImports.Zlink__Getanimendpoint(pSS->m_rThis, pScriptVariables->kissStartAnim, ((uptr)pScriptVariables->kissPoint), (v3 *)&frame->positionX);
         next = (Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables;
-        ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->clip = (u16)pScriptVariables->kissStartAnim;
+        ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->clip = pScriptVariables->kissStartAnim;
         *(volatile s32 *)&next->pos.x = vframe->positionX;
         *(volatile s32 *)&next->pos.y = vframe->positionY;
         *(volatile s32 *)&next->pos.z = vframe->positionZ;
@@ -1572,7 +1572,7 @@ f32 M02_M02_Sweetheartassassin_WaitForKissSignalState_enter(ScriptState *pSS) {
         pScriptVariables->isKissing = 1;
         next = (Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
-        next->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        next->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
     case 2:

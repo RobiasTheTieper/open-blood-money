@@ -429,7 +429,7 @@ f32 Alllevels_Useable_Useable_Sitdown_UseObject(ScriptState *pSS) {
             if (alien == NULL) {
                 return result;
             }
-            (*(u16 *)&((Alllevels_Human_Variables *)alien->m_pScriptVariables)->savedClip) = (u16)pScriptVariables->anim;
+            (*(u16 *)&((Alllevels_Human_Variables *)alien->m_pScriptVariables)->savedClip) = pScriptVariables->anim;
         }
         if (pScriptVariables->sitdownFlags & SITDOWN_FLAG_LEAN_RELAXED) {
             alien = SF.GetAlienScriptState(((u32)vframe->actor));
@@ -438,9 +438,9 @@ f32 Alllevels_Useable_Useable_Sitdown_UseObject(ScriptState *pSS) {
                 return result;
             }
             alienVariables2 = alien->m_pScriptVariables;
-            (*(u16 *)&alienVariables2->sitIdleAnim) = (u16)Alllevels_Human_savedAnim_Sit_SitRelaxed_Start;
-            (*(u16 *)&alienVariables2->getUpIdleAnim) = (u16)Alllevels_Human_savedAnim_Sit_SitRelaxed_Stop;
-            (*(u16 *)&alienVariables2->seatedClip) = (u16)Alllevels_Human_savedAnim_Sit_SitRelaxed_Lean;
+            (*(u16 *)&alienVariables2->sitIdleAnim) = Alllevels_Human_savedAnim_Sit_SitRelaxed_Start;
+            (*(u16 *)&alienVariables2->getUpIdleAnim) = Alllevels_Human_savedAnim_Sit_SitRelaxed_Stop;
+            (*(u16 *)&alienVariables2->seatedClip) = Alllevels_Human_savedAnim_Sit_SitRelaxed_Lean;
         }
         if (pScriptVariables->sitdownFlags & SITDOWN_FLAG_USE_HUMAN_SIT_DOWN) {
             alien = SF.GetAlienScriptState(((u32)vframe->actor));
@@ -462,7 +462,7 @@ f32 Alllevels_Useable_Useable_Sitdown_UseObject(ScriptState *pSS) {
         secondArgument = pScriptVariables->bodyPosition;
         next = (Alllevels_Useable_Useable_Sitdown_StartSittingDown_Frame *)pFrame->m_pNextVariables;
         *(volatile ScriptArgumentWord *)&next->duration = *(const ScriptArgumentWord *)&firstArgument;
-        *(volatile u32 *)&next->usePoint = (u32)pSS->m_rThis;
+        *(volatile u32 *)&next->usePoint = pSS->m_rThis;
         *(volatile s32 *)&next->bodyPosition = secondArgument;
         *(volatile u8 *)&next->frameFlags = (*(volatile u8 *)&next->frameFlags & 0xFE) | ((pScriptVariables->sitdownFlags & (SITDOWN_FLAG_STAY_SEATED | SITDOWN_FLAG_IS_AVAILABLE)) == (SITDOWN_FLAG_STAY_SEATED | SITDOWN_FLAG_IS_AVAILABLE));
         return __ob_rt_alien_call(pSS, ((u32)vframe->actor), pFrame, 3, &Alllevels_Human_SitDownWithAnimations_fc);
@@ -477,7 +477,7 @@ f32 Alllevels_Useable_Useable_Sitdown_UseObject(ScriptState *pSS) {
         pSS->m_Flags |= SC_DEFER_ASYNC_CALLS;
         pScriptVariables->isAvailable = 0;
         pScriptVariables->isSitting = 0;
-        vframe->m_rThis = (u32)pSS->m_rThis;
+        vframe->m_rThis = pSS->m_rThis;
         ScriptImports.Zusepoint__Unlock(vframe->m_rThis);
     }
     SF.Free(pFrame->m_pNextVariables);

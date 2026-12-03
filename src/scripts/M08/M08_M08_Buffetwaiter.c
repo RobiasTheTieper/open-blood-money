@@ -1861,7 +1861,7 @@ f32 M08_M08_Buffetwaiter_PickUpBurgerPlate(ScriptState *pSS) {
         *(volatile s32 *)&next2->start = 0;
         {
             volatile M08_M08_Buffetwaiter_PlayAnimationAlignedToTarget_Frame *vargs = (volatile M08_M08_Buffetwaiter_PlayAnimationAlignedToTarget_Frame *)next2;
-            vargs->end = vframe->metakeyframenr;
+            vargs->end = (f32)vframe->metakeyframenr;
             vargs->speed = 1.0f;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
@@ -1878,10 +1878,10 @@ f32 M08_M08_Buffetwaiter_PickUpBurgerPlate(ScriptState *pSS) {
         frame->attachFlags = (vframe->attachFlags & 0xFE) | (((Alllevels_Human_AttachItemToLeftHand_Frame *)next)->frameFlags & 1);
         {
             volatile M08_M08_Buffetwaiter_PlayAnimationAlignedToTarget_Frame *vargs = (volatile M08_M08_Buffetwaiter_PlayAnimationAlignedToTarget_Frame *)next;
-            vargs->burgerPlateUpAnim = (u16)pScriptVariables->burgerPlateUpAnim;
+            vargs->burgerPlateUpAnim = pScriptVariables->burgerPlateUpAnim;
             vargs->pickupPoint = vframe->pickupPoint;
             vargs->land = 0;
-            vargs->start = vframe->metakeyframenr;
+            vargs->start = (f32)vframe->metakeyframenr;
             vargs->end = -1.0f;
             vargs->speed = 1.0f;
             vargs->playbackMode = ANIMCON_StopMatching;

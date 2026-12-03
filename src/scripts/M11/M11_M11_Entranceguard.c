@@ -1341,7 +1341,7 @@ void M11_M11_Entranceguard_WatchEntranceState_on_perception(ScriptState *pSS, ZM
     __ob_rt_call(pSS, &frame->header, 3, &Alllevels_Perceptionconverter_HasLastVisualKindBit16_fc);
     firstFlag = ((Alllevels_Perceptionconverter_HasLastVisualKindBit23_Frame *)frame)->result;
     __ob_rt_call(pSS, &frame->header, 4, &Alllevels_Perceptionconverter_HasLastVisualKindBit23_fc);
-    secondFlag = (u8)frame->result;
+    secondFlag = frame->result;
     if (perception->type == ePerceptionType_HitmanVisible && ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman) < 550.0f && ((u8)firstFlag || (u8)secondFlag)) {
         frame->target = &M11_M11_Entranceguard_ConfrontHitmanState;
         __ob_rt_call_state(pSS, &frame->header, 5, &__ob_rt_change_state);
@@ -1443,7 +1443,7 @@ check_watch_deadline:
             return SC_CONTINUE;
         }
     case 8:
-        ((Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)pFrame->m_pNextVariables)->target = (u32)Alllevels_Perceptionconverter_savedHitman;
+        ((Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)pFrame->m_pNextVariables)->target = Alllevels_Perceptionconverter_savedHitman;
         __ob_rt_call(pSS, pFrame, 9, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 9:

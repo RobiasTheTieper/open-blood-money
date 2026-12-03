@@ -648,7 +648,7 @@ f32 M01_M01_Cellartourist_root_enter(ScriptState *pSS) {
         pScriptVariables->idleState = &M01_M01_Cellartourist_WaitForTourState;
         if (pScriptVariables->cameraFlashTrigger != 0) {
             next = (Alllevels_Human_AttachItemToRightHand_Frame *)pFrame->m_pNextVariables;
-            next->actor = (u32)pSS->m_rThis;
+            next->actor = pSS->m_rThis;
             next->item = pScriptVariables->cameraFlashTrigger;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToRightHand_fc);
             return SC_CONTINUE;
@@ -1043,7 +1043,7 @@ resume:
                 playback->clip = vars->photoClip;
                 playback->mode = ANIMCON_StopMatching;
                 playback->from = 0.0f;
-                playback->to = vframe->flashKeyFrame;
+                playback->to = (f32)vframe->flashKeyFrame;
                 playback->speed = 1.0f;
                 __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
                 return SC_CONTINUE;
@@ -1094,7 +1094,7 @@ resume:
         playback->clip = vars->photoClip;
         playback->mode = ANIMCON_StopMatching;
         playback->from = 0.0f;
-        playback->to = vframe->flashKeyFrame;
+        playback->to = (f32)vframe->flashKeyFrame;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1114,7 +1114,7 @@ resume:
         volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         playback->clip = vars->photoClip;
         playback->mode = ANIMCON_StopMatching;
-        playback->from = vframe->flashKeyFrame;
+        playback->from = (f32)vframe->flashKeyFrame;
         playback->to = -1.0f;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -1141,7 +1141,7 @@ resume:
         volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         playback->clip = vars->photoClip;
         playback->mode = ANIMCON_StopMatching;
-        playback->from = vframe->flashKeyFrame;
+        playback->from = (f32)vframe->flashKeyFrame;
         playback->to = -1.0f;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -1269,7 +1269,7 @@ resume:
         return SC_CONTINUE;
     case 2: {
         volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *args = (volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        args->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         args->playbackMode = ANIMCON_StopMatching;
     }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
@@ -1433,7 +1433,7 @@ resume:
         }
     case 6:
         next2 = (volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
-        next2->target = (u32)pScriptVariables->photoTarget;
+        next2->target = pScriptVariables->photoTarget;
         next2->quickTurnByte = next2->quickTurnByte & 0xFE;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Human_TurnToFaceObject_fc);
@@ -1539,14 +1539,14 @@ resume:
         return SC_CONTINUE;
     case 4:
         *(volatile ScriptArgumentWord *)&frame->moveResult = *(ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (u32)pScriptVariables->photoTarget;
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = pScriptVariables->photoTarget;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 0;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 5:
         vframe->turnToFaceObjectResult = (vframe->turnToFaceObjectResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        ((volatile Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)pFrame->m_pNextVariables)->target = (u32)pScriptVariables->photoTarget;
+        ((volatile Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)pFrame->m_pNextVariables)->target = pScriptVariables->photoTarget;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 6:

@@ -599,8 +599,8 @@ void M12_M12_Guardbase_on_m12_sweepcommand(ScriptState *pSS, ZMSG msg, void *pDa
         pScriptVariables->sweepState = currentStateController;
     }
     pScriptVariables->sweepCommandData = payload->sweepCommandData;
-    pScriptVariables->startWaypoint = (u8)payload->startWaypoint;
-    pScriptVariables->sweepLength = (u8)payload->sweepLength;
+    pScriptVariables->startWaypoint = payload->startWaypoint;
+    pScriptVariables->sweepLength = payload->sweepLength;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M12_M12_Guardbase_SweepWaypointsState;
     __ob_rt_call_state(pSS, stateFrame, 3, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -875,8 +875,8 @@ resume:
     case 1:
         next = (M12_M12_Guardbase_SweepWaypoints_Frame *)pFrame->m_pNextVariables;
         next->waypoints = pScriptVariables->sweepCommandData;
-        next->startWaypoint = (u8)pScriptVariables->startWaypoint;
-        ((M12_M12_Guardbase_SweepWaypoints_Frame *)pFrame->m_pNextVariables)->sweepLength = (u8)pScriptVariables->sweepLength;
+        next->startWaypoint = pScriptVariables->startWaypoint;
+        ((M12_M12_Guardbase_SweepWaypoints_Frame *)pFrame->m_pNextVariables)->sweepLength = pScriptVariables->sweepLength;
         __ob_rt_call(pSS, pFrame, 2, &M12_M12_Guardbase_SweepWaypoints_fc);
         return SC_CONTINUE;
     case 2:

@@ -710,7 +710,7 @@ f32 M03_M03_Wardrobeguard_UpdateWatchTarget(ScriptState *pSS) {
         return SC_CONTINUE;
     case 2:
         next = (M03_M03_Wardrobeguard_FindNearestWatchPoint_Frame *)pFrame->m_pNextVariables;
-        frame->nearestPoint = (u32)next->nearestPoint;
+        frame->nearestPoint = next->nearestPoint;
         frame->watchPoint = vframe->nearestPoint;
         if (pScriptVariables->watchTarget != vframe->watchPoint) {
             watchPoint = vframe->watchPoint;
@@ -1024,7 +1024,7 @@ f32 M03_M03_Wardrobeguard_CutSceneState_destroy(ScriptState *pSS) {
         ScriptImports.Item__Setowner(Alllevels_Perceptionconverter_savedHitman, pScriptVariables->hiddenItem);
         if (ScriptImports.Item__Getlhanditem(Alllevels_Perceptionconverter_savedHitman) != 0) {
             next = (Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables;
-            next->actor = (u32)Alllevels_Perceptionconverter_savedHitman;
+            next->actor = Alllevels_Perceptionconverter_savedHitman;
             next->item = pScriptVariables->clothes;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_DetachItemFromLeftHand_fc);
             return SC_CONTINUE;
@@ -1158,7 +1158,7 @@ resume:
         pScriptVariables->isWatching = 0;
         next = (Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
-        next->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        next->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
     case 2:
@@ -1365,7 +1365,7 @@ f32 M03_M03_Wardrobeguard_WatchNearestPointState_enter(ScriptState *pSS) {
         }
     case 2:
         next = (Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next)->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next)->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         *(volatile s32 *)&next->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;

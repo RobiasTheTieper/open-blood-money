@@ -215,8 +215,8 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     }
     case 1:
-        vframe->guardCount = ScriptImports.Zlist__Getcount(vars->guardsList);
-        vframe->waypointCount = ScriptImports.Zlist__Getcount(vars->waypointsList);
+        vframe->guardCount = (f32)ScriptImports.Zlist__Getcount(vars->guardsList);
+        vframe->waypointCount = (f32)ScriptImports.Zlist__Getcount(vars->waypointsList);
         if (vframe->guardCount == 0.0f || vframe->waypointCount == 0.0f) {
             ((volatile struct ChangeStateArgs *)pFrame->m_pNextVariables)->state = &M12_M12_Sweepcontroller_IdleState;
             __ob_rt_call_state(pSS, pFrame, 2, &__ob_rt_change_state);

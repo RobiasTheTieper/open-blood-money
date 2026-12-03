@@ -87,7 +87,7 @@ void M03_M03_Physics_on_m03_physicvelocity(ScriptState *pSS, ZMSG msg, void *pDa
     f32 rotationZ;
 
     ScriptImports.Math__Vreset(&velocity);
-    rotationZ = ScriptImports.Engine__Randomrange(5, 15);
+    rotationZ = (f32)ScriptImports.Engine__Randomrange(5, 15);
     if (rotationZ < 10.0f) {
         rotationZ = -rotationZ;
     }

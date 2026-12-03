@@ -800,7 +800,7 @@ resume:
         frame->turnFlags = (vframe->turnFlags & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)next)->frameFlags & 1);
         {
             volatile Alllevels_Human_PlaceLeftHandItemAtObject_Frame *vargs = (volatile Alllevels_Human_PlaceLeftHandItemAtObject_Frame *)next;
-            vargs->item = (u32)pScriptVariables->foodItem;
+            vargs->item = pScriptVariables->foodItem;
             vargs->destination = pScriptVariables->destination2;
         }
         *(volatile u8 *)&next->frameFlags = *(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)next)->frameFlags | 1;
@@ -949,7 +949,7 @@ f32 M10_M10_Civilian_Nexttoscientistguy_PlaySeatedAnimation(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(M10_M10_Civilian_Nexttoscientistguy_PlaySeatedAnimation_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = (u16)pScriptVariables->sitRelaxedLeanAnim;
+        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = pScriptVariables->sitRelaxedLeanAnim;
         ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;

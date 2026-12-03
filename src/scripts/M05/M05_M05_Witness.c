@@ -802,7 +802,7 @@ f32 M05_M05_Witness_root_enter(ScriptState *pSS) {
             return 0.0f;
         }
     case 3:
-        pScriptVariables->seatedClip = (u16)pScriptVariables->watchTelevision;
+        pScriptVariables->seatedClip = pScriptVariables->watchTelevision;
         break;
         return 0.0f;
     }
@@ -1018,8 +1018,8 @@ f32 M05_M05_Witness_DisableUpperBodyHoldAnimations(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(LocalVarEntry);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->couchStartSeconds = ScriptImports.Engine__Gettime();
-        time = ScriptImports.Engine__Gettime();
+        pScriptVariables->couchStartSeconds = (s32)ScriptImports.Engine__Gettime();
+        time = (s32)ScriptImports.Engine__Gettime();
         pScriptVariables->savedClip = 0;
         pScriptVariables->busy = 1;
         pScriptVariables->lastCouchLineSeconds = time;
@@ -1559,7 +1559,7 @@ resumeTelevision:
             return SC_CONTINUE;
         }
     case 10:
-        variables->lastCouchLineSeconds = ScriptImports.Engine__Gettime();
+        variables->lastCouchLineSeconds = (s32)ScriptImports.Engine__Gettime();
         goto updateWitnessWife;
     case 11:
         break;
@@ -1666,7 +1666,7 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
             frame->channel6 = 2.0f;
         }
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->tvRemoteAnim;
+        seg->clip = vars->tvRemoteAnim;
         seg->mode = ANIMCON_StopMatching;
         seg->from = 1.0f;
         seg->to = frame->pickupFrame;
@@ -1685,7 +1685,7 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
         volatile ScriptAnimationSegmentFrame *seg =
             (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         frame->itemFlags.b1 = ((const ItemHandArguments *)pFrame->m_pNextVariables)->result.b0;
-        seg->clip = (u16)vars->tvRemoteAnim;
+        seg->clip = vars->tvRemoteAnim;
         seg->mode = ANIMCON_StopMatching;
         seg->from = frame->pickupFrame;
         seg->to = frame->clickFrame1;
@@ -1695,7 +1695,7 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
     }
     case 4:
         if (!(vars->witnessFlags & FlagSkipChannelSwitch)) {
-            channelId1 = frame->channel1;
+            channelId1 = (s32)frame->channel1;
             SF.SendCommand(vars->tvController, MSG_tvcontroller_switchchannel, &channelId1, pSS->m_rThis);
             if (__ob_rt_check_timeout(pSS, 5)) {
                 return 0.0f;
@@ -1704,7 +1704,7 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
     case 5: {
         volatile ScriptAnimationSegmentFrame *seg =
             (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->tvRemoteAnim;
+        seg->clip = vars->tvRemoteAnim;
         seg->mode = ANIMCON_StopMatching;
         seg->from = frame->clickFrame1;
         seg->to = frame->clickFrame2;
@@ -1714,7 +1714,7 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
     }
     case 6:
         if (!(vars->witnessFlags & FlagSkipChannelSwitch)) {
-            channelId2 = frame->channel2;
+            channelId2 = (s32)frame->channel2;
             SF.SendCommand(vars->tvController, MSG_tvcontroller_switchchannel, &channelId2, pSS->m_rThis);
             if (__ob_rt_check_timeout(pSS, 7)) {
                 return 0.0f;
@@ -1723,7 +1723,7 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
     case 7: {
         volatile ScriptAnimationSegmentFrame *seg =
             (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->tvRemoteAnim;
+        seg->clip = vars->tvRemoteAnim;
         seg->mode = ANIMCON_StopMatching;
         seg->from = frame->clickFrame2;
         seg->to = frame->clickFrame3;
@@ -1733,7 +1733,7 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
     }
     case 8:
         if (!(vars->witnessFlags & FlagSkipChannelSwitch)) {
-            channelId3 = frame->channel3;
+            channelId3 = (s32)frame->channel3;
             SF.SendCommand(vars->tvController, MSG_tvcontroller_switchchannel, &channelId3, pSS->m_rThis);
             if (__ob_rt_check_timeout(pSS, 9)) {
                 return 0.0f;
@@ -1742,7 +1742,7 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
     case 9: {
         volatile ScriptAnimationSegmentFrame *seg =
             (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->tvRemoteAnim;
+        seg->clip = vars->tvRemoteAnim;
         seg->mode = ANIMCON_StopMatching;
         seg->from = frame->clickFrame3;
         seg->to = frame->clickFrame4;
@@ -1752,7 +1752,7 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
     }
     case 10:
         if (!(vars->witnessFlags & FlagSkipChannelSwitch)) {
-            channelId4 = frame->channel4;
+            channelId4 = (s32)frame->channel4;
             SF.SendCommand(vars->tvController, MSG_tvcontroller_switchchannel, &channelId4, pSS->m_rThis);
             if (__ob_rt_check_timeout(pSS, 11)) {
                 return 0.0f;
@@ -1761,7 +1761,7 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
     case 11: {
         volatile ScriptAnimationSegmentFrame *seg =
             (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->tvRemoteAnim;
+        seg->clip = vars->tvRemoteAnim;
         seg->mode = ANIMCON_StopMatching;
         seg->from = frame->clickFrame4;
         seg->to = frame->clickFrame5;
@@ -1771,7 +1771,7 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
     }
     case 12:
         if (!(vars->witnessFlags & FlagSkipChannelSwitch)) {
-            channelId5 = frame->channel5;
+            channelId5 = (s32)frame->channel5;
             SF.SendCommand(vars->tvController, MSG_tvcontroller_switchchannel, &channelId5, pSS->m_rThis);
             if (__ob_rt_check_timeout(pSS, 13)) {
                 return 0.0f;
@@ -1780,7 +1780,7 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
     case 13: {
         volatile ScriptAnimationSegmentFrame *seg =
             (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->tvRemoteAnim;
+        seg->clip = vars->tvRemoteAnim;
         seg->mode = ANIMCON_StopMatching;
         seg->from = frame->clickFrame5;
         seg->to = frame->clickFrame6;
@@ -1790,7 +1790,7 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
     }
     case 14:
         if (!(vars->witnessFlags & FlagSkipChannelSwitch)) {
-            channelId6 = frame->channel6;
+            channelId6 = (s32)frame->channel6;
             SF.SendCommand(vars->tvController, MSG_tvcontroller_switchchannel, &channelId6, pSS->m_rThis);
             if (__ob_rt_check_timeout(pSS, 15)) {
                 return 0.0f;
@@ -1799,7 +1799,7 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
     case 15: {
         volatile ScriptAnimationSegmentFrame *seg =
             (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->tvRemoteAnim;
+        seg->clip = vars->tvRemoteAnim;
         seg->mode = ANIMCON_StopMatching;
         seg->from = frame->clickFrame6;
         seg->to = frame->putdownFrame;
@@ -1819,7 +1819,7 @@ f32 M05_M05_Witness_ChangeTvChannel(ScriptState *pSS) {
         frame->itemFlags.b0 = ((const ItemHandArguments *)pFrame->m_pNextVariables)->result.b0;
         ScriptImports.Zgeom__Copyobjectposdir(vars->heldItem, vars->putDownSpot);
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->tvRemoteAnim;
+        seg->clip = vars->tvRemoteAnim;
         seg->mode = ANIMCON_StopMatching;
         seg->from = frame->putdownFrame;
         seg->to = -1.0f;
@@ -1910,7 +1910,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next)->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next)->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         *(volatile u32 *)&next->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
@@ -2299,7 +2299,7 @@ resume:
         if (ScriptImports.Item__Getowner(vars->phoneHandset) != pSS->m_rThis) {
             volatile ScriptAnimationSegmentFrame *seg =
                 (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-            seg->clip = (u16)vars->phoneAnim;
+            seg->clip = vars->phoneAnim;
             seg->mode = AnimModePhone;
             seg->from = 0.0f;
             seg->to = 17.0f;
@@ -2311,7 +2311,7 @@ answer_phone:
         {
             volatile ScriptAnimationSegmentFrame *seg =
                 (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-            seg->clip = (u16)vars->phoneAnim;
+            seg->clip = vars->phoneAnim;
             seg->mode = AnimModePhone;
             seg->from = 17.0f;
             seg->to = 90.0f;
@@ -2336,7 +2336,7 @@ answer_phone:
             ScriptImports.Zhm3Actor__Getlocalesoundresource(pSS->m_rThis, vars->line1Voice),
             vars->phoneAudioSource);
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->phoneAnim;
+        seg->clip = vars->phoneAnim;
         seg->mode = AnimModePhone;
         seg->from = 91.0f;
         seg->to = 185.0f;
@@ -2351,7 +2351,7 @@ answer_phone:
             ScriptImports.Zhm3Actor__Getlocalesoundresource(pSS->m_rThis, vars->line2Voice),
             vars->phoneAudioSource);
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->phoneAnim;
+        seg->clip = vars->phoneAnim;
         seg->mode = AnimModePhone;
         seg->from = 120.0f;
         seg->to = 185.0f;
@@ -2366,7 +2366,7 @@ answer_phone:
             ScriptImports.Zhm3Actor__Getlocalesoundresource(pSS->m_rThis, vars->line3Voice),
             vars->phoneAudioSource);
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->phoneAnim;
+        seg->clip = vars->phoneAnim;
         seg->mode = AnimModePhone;
         seg->from = 120.0f;
         seg->to = 185.0f;
@@ -2381,7 +2381,7 @@ answer_phone:
             ScriptImports.Zhm3Actor__Getlocalesoundresource(pSS->m_rThis, vars->line4Voice),
             vars->phoneAudioSource);
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->phoneAnim;
+        seg->clip = vars->phoneAnim;
         seg->mode = AnimModePhone;
         seg->from = 120.0f;
         seg->to = 185.0f;
@@ -2392,7 +2392,7 @@ answer_phone:
     case 11: {
         volatile ScriptAnimationSegmentFrame *seg =
             (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->phoneAnim;
+        seg->clip = vars->phoneAnim;
         seg->mode = AnimModePhone;
         seg->from = 185.0f;
         seg->to = 235.0f;
@@ -2412,7 +2412,7 @@ answer_phone:
         frame->itemFlags.b0 = ((const ItemHandArguments *)pFrame->m_pNextVariables)->result.b0;
         ScriptImports.Zgeom__Copyobjectposdir(vars->phoneHandset, vars->phoneRestSpot);
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->phoneAnim;
+        seg->clip = vars->phoneAnim;
         seg->mode = AnimModePhone;
         seg->from = 235.0f;
         seg->to = -1.0f;

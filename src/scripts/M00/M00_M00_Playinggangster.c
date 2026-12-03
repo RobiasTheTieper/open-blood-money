@@ -889,7 +889,7 @@ f32 M00_M00_Playinggangster_PlayCardsLoseAnimation(ScriptState *pSS) {
             next = pFrame->m_pNextVariables;
             {
                 volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
-                playback->clip = (u16)pScriptVariables->cardsLoseAnim;
+                playback->clip = pScriptVariables->cardsLoseAnim;
                 playback->mode = ANIMCON_StopMatching;
                 playback->from = 0.0f;
                 playback->to = 15.0f;
@@ -904,7 +904,7 @@ f32 M00_M00_Playinggangster_PlayCardsLoseAnimation(ScriptState *pSS) {
         next2 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
-            playback->clip = (u16)pScriptVariables->cardsLoseAnim;
+            playback->clip = pScriptVariables->cardsLoseAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 16.0f;
             playback->to = -1.0f;
@@ -1120,10 +1120,10 @@ f32 M00_M00_Playinggangster_PlayGetCardAnimation(ScriptState *pSS) {
             next2 = pFrame->m_pNextVariables;
             {
                 volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *playback = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next2;
-                playback->clip = (u16)pScriptVariables->cardsGetCardAnim;
+                playback->clip = pScriptVariables->cardsGetCardAnim;
                 playback->playbackMode = ANIMCON_StopMatching;
                 playback->from = 0.0f;
-                playback->to = vframe->metakeyframenr;
+                playback->to = (f32)vframe->metakeyframenr;
                 playback->speed = 1.0f;
             }
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -1140,9 +1140,9 @@ f32 M00_M00_Playinggangster_PlayGetCardAnimation(ScriptState *pSS) {
         vframe->turnResult = (vframe->turnResult & 0xFE) | (next->frameFlags & 1);
         {
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next;
-            vargs->clip = (u16)pScriptVariables->cardsGetCardAnim;
+            vargs->clip = pScriptVariables->cardsGetCardAnim;
             vargs->playbackMode = ANIMCON_StopMatching;
-            vargs->from = vframe->metakeyframenr + 1;
+            vargs->from = (f32)(vframe->metakeyframenr + 1);
             vargs->to = -1.0f;
             vargs->speed = 1.0f;
         }

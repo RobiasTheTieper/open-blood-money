@@ -720,7 +720,7 @@ f32 M09_M09_Guard_PlaySmokingIdleAnimations(ScriptState *pSS) {
     case 1:
         next3 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next3->name = "/Ambient_02/Smoking";
-        next3->currentClip = (u16)M09_M09_Guard_savedAnim_Ambient_02_Smoking;
+        next3->currentClip = M09_M09_Guard_savedAnim_Ambient_02_Smoking;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_ResolveAnimationId_fc);
         return SC_CONTINUE;
     case 2:
@@ -734,13 +734,13 @@ f32 M09_M09_Guard_PlaySmokingIdleAnimations(ScriptState *pSS) {
     case 3:
         next2 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next2->name = "/UpperBody/LookLeftRight";
-        vframe->coughAnim = (u16)next2->result;
+        vframe->coughAnim = next2->result;
         M09_M09_Guard_savedAnim_UpperBody_Cough = vframe->coughAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = M09_M09_Guard_savedAnim_UpperBody_LookLeftRight;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_ResolveAnimationId_fc);
         return SC_CONTINUE;
     case 4:
-        vframe->lookLeftRightAnim = (u16)((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->lookLeftRightAnim = ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->result;
         M09_M09_Guard_savedAnim_UpperBody_LookLeftRight = vframe->lookLeftRightAnim;
     }
     SF.Free(pFrame->m_pNextVariables);
@@ -812,7 +812,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         ScriptImports.Zactor__Lookat(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman);
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (u32)Alllevels_Perceptionconverter_savedHitman;
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = Alllevels_Perceptionconverter_savedHitman;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 1;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
@@ -1165,7 +1165,7 @@ f32 M09_M09_Guard_AdjustFinalPerceptionLevel(ScriptState *pSS) {
     case 1:
         vframe->flagsMask = 0xF3000000;
         if ((vframe->flagsLo & VISIBLE_Attacking) && (vframe->flagsHi & vframe->flagsMask) == ATTACK_Firing) {
-            frame->result = (u32)pScriptVariables->perception.level;
+            frame->result = pScriptVariables->perception.level;
 cleanup_next_frame:
             SF.Free(pFrame->m_pNextVariables);
             pFrame->m_pNextVariables = NULL;

@@ -739,9 +739,9 @@ resume:
     case 2:
         *(ScriptArgumentWord *)&frame->moveResult = *(volatile ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         if (ScriptImports.Item__Getowner(pScriptVariables->swipeItem) == pSS->m_rThis) {
-            frame->swipeItem = (u32)pScriptVariables->swipeItem;
+            frame->swipeItem = pScriptVariables->swipeItem;
             pSS->m_Flags |= SC_KEEP_RUNNING;
-            frame->itemDestination = (u32)pScriptVariables->itemDestination;
+            frame->itemDestination = pScriptVariables->itemDestination;
             ScriptImports.Item__Setowner(0, pScriptVariables->swipeItem);
             ScriptImports.Zgeom__Copyobjectpos(vframe->swipeItem, vframe->itemDestination);
             pSS->m_Flags &= ~SC_KEEP_RUNNING;

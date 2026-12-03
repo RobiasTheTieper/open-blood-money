@@ -836,8 +836,8 @@ void M03_M03_Bodyguardclosetosecretary_WalkToPostState_on_evm03_dialogbodyguards
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->chatId = (u8)payload->dialogState;
-    pScriptVariables->chatLine = (u8)payload->dialogSubstate;
+    pScriptVariables->chatId = payload->dialogState;
+    pScriptVariables->chatLine = payload->dialogSubstate;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M03_M03_Bodyguardclosetosecretary_ChatWithBodyguardState;
     __ob_rt_call_state(pSS, stateFrame, 0xF, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -899,7 +899,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToPositionWithFollowUp_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->walkToPositionResult = (u32)((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->walkToPositionResult = ((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
         {
             ((volatile Alllevels_Human_TurnToFaceDirection_Frame *)pFrame->m_pNextVariables)->direction = pScriptVariables->vector2;
             ((volatile Alllevels_Human_TurnToFaceDirection_Frame *)pFrame->m_pNextVariables)->quickTurn = 0;
@@ -939,7 +939,7 @@ void M03_M03_Bodyguardclosetosecretary_WaitToChatState_on_perception(ScriptState
         if (ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman) < 250.0f) {
             *(volatile s32 *)&callFrame->type = ePerceptionType_HitmanVisible;
             *(volatile s32 *)&callFrame->level = eInterestlevel_Threatening;
-            *(volatile u32 *)&callFrame->obj = (u32)Alllevels_Perceptionconverter_savedHitman;
+            *(volatile u32 *)&callFrame->obj = Alllevels_Perceptionconverter_savedHitman;
             *(volatile s32 *)&callFrame->info = ePerceptionInfo_TRESPASS;
             __ob_rt_call(pSS, &callFrame->header, 4, &SendPerception_fc);
         }
@@ -1182,7 +1182,7 @@ clear_look:
             partner = ((volatile struct BodyguardVars *)vars)->chatPartner;
             line = ((volatile struct BodyguardVars *)vars)->chatLine;
             selfRef = ((const volatile ScriptState *)pSS)->m_rThis;
-            chatMsg.chatLine = (s8)line;
+            chatMsg.chatLine = line;
             SF.SendScriptCommand(partner, MSG_evm03_dialogbodyguards, &chatMsg, selfRef);
             if (__ob_rt_check_timeout(pSS, 13)) {
                 return 0.0f;

@@ -889,7 +889,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlayStandAnimationByTension_fc);
         return SC_CONTINUE;
     case 3:
-        ((volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Human_savedAnim_AI_Deny_Access_03;
+        ((volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Human_savedAnim_AI_Deny_Access_03;
         ((volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
         return SC_CONTINUE;
@@ -901,7 +901,7 @@ resume:
         next = pFrame->m_pNextVariables;
         pScriptVariables->idleState = &Alllevels_Basefunc_FollowPathState;
         ((ScriptStateChangeArguments *)next)->target = &Alllevels_Basefunc_FollowPathState;
-        frame->speechResult = (u32)((Alllevels_Human_PlaySpeechLine_Frame *)next)->result;
+        frame->speechResult = ((Alllevels_Human_PlaySpeechLine_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 6, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 6:

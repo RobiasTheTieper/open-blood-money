@@ -2201,7 +2201,7 @@ f32 M03_M03_Operasinger_PlayAmbientAnimationForDuration(ScriptState *pSS) {
     case 4:
         next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching;
-        next->clip = (u16)pScriptVariables->boundAmbientAnim;
+        next->clip = pScriptVariables->boundAmbientAnim;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 6:
@@ -2857,7 +2857,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next)->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next)->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         *(volatile s32 *)&next->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
@@ -3413,7 +3413,7 @@ void M03_M03_Operasinger_ReturnToStageState_on_evm03_rehearsal(ScriptState *pSS,
         ZDebugBreak();
     }
     if (!(pScriptVariables->singerFlags & 2)) {
-        pScriptVariables->moveEnabled = (u8)payload->moveEnabled;
+        pScriptVariables->moveEnabled = payload->moveEnabled;
         ((ScriptStateChangeArguments *)stateFrame)->target = &M03_M03_Operasinger_ActBoysState;
         __ob_rt_call_state(pSS, stateFrame, 0xC, &__ob_rt_change_state);
     }
@@ -3686,7 +3686,7 @@ resume:
             return SC_CONTINUE;
         }
         next = (Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next)->clip = (u16)pScriptVariables->theatricalDeathLoopAnim;
+        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next)->clip = pScriptVariables->theatricalDeathLoopAnim;
         *(volatile s32 *)&next->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;

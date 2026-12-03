@@ -858,7 +858,7 @@ resume:
         return SC_CONTINUE;
     case 3:
         frame->turnResult = (vframe->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Human_savedAnim_AI_Surrender_Crouch;
+        ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Human_savedAnim_AI_Surrender_Crouch;
         ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -869,7 +869,7 @@ resume:
     case 6:
     case 8:
         if (!ScriptImports.Zgeom__Isinview(pSS->m_rThis)) {
-            ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Human_savedAnim_Crouch_Rise_Hide_Crouch_Up;
+            ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Human_savedAnim_Crouch_Rise_Hide_Crouch_Up;
             ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching;
             __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
@@ -878,12 +878,12 @@ resume:
             return 0.0f;
         }
     case 7:
-        ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Human_savedAnim_AI_Surrender;
+        ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Human_savedAnim_AI_Surrender;
         ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 9:
-        ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Human_savedAnim_Crouch_Rise_Hide_Crouch_Up;
+        ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Human_savedAnim_Crouch_Rise_Hide_Crouch_Up;
         ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -941,7 +941,7 @@ f32 M13_Journalist_root_enter(ScriptState *pSS) {
         pScriptVariables->panicClip = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Bang_Door");
         pScriptVariables->pleadedWithHitman = 0;
         next = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
-        next->actor = (u32)pSS->m_rThis;
+        next->actor = pSS->m_rThis;
         next->item = pScriptVariables->heldItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;

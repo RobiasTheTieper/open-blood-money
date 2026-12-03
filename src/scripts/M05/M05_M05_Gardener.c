@@ -741,7 +741,7 @@ f32 M05_M05_Gardener_PlayGardeningGetDownAnimation(ScriptState *pSS) {
             pScriptVariables->gardenerFlags = gardenerFlags | 4;
             next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             next->playbackMode = ANIMCON_StopMatching;
-            next->clip = (u16)pScriptVariables->gardeningGetDownAnim;
+            next->clip = pScriptVariables->gardeningGetDownAnim;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
         }
@@ -800,7 +800,7 @@ f32 M05_M05_Gardener_root_enter(ScriptState *pSS) {
         *(const STATECONTROLLER **)&pScriptVariables->idleState = &M05_M05_Gardener_GardenState;
         if (*(s32 *)&pScriptVariables->hasSpecialTask == 0) {
             next2 = (Alllevels_Human_AttachItemToRightHand_Frame *)pFrame->m_pNextVariables;
-            next2->actor = (u32)pSS->m_rThis;
+            next2->actor = pSS->m_rThis;
             *(s32 *)&next2->item = (s32) * (s32 *)&pScriptVariables->hedgeClipper;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToRightHand_fc);
             return SC_CONTINUE;
@@ -1355,7 +1355,7 @@ mark_no_clipper:
         }
 check_rhand:
         if (ScriptImports.Item__Getrhanditem(pSS->m_rThis) != 0) {
-            ((volatile EquipUpperBodyArguments *)pFrame->m_pNextVariables)->clip = (u16)vars->carryAnim;
+            ((volatile EquipUpperBodyArguments *)pFrame->m_pNextVariables)->clip = vars->carryAnim;
             __ob_rt_call(pSS, pFrame, 4, &M05_M05_Gardener_PlayScriptUpperBodyAnimation_fc);
             return SC_CONTINUE;
         } else {
@@ -1430,21 +1430,21 @@ after_turn:
         volatile AnimPlayArguments *args;
         ScriptImports.Item__Useitemactivateanimation((REF)vars->hedgeClipper);
         args = (volatile AnimPlayArguments *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->trimAnim;
+        args->clip = vars->trimAnim;
         args->mode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 14, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     }
     case 9: {
         volatile AnimPlayArguments *args = (volatile AnimPlayArguments *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->idleLookAnim;
+        args->clip = vars->idleLookAnim;
         args->mode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     }
     case 10: {
         volatile AnimPlayArguments *args = (volatile AnimPlayArguments *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->idleLookAnim;
+        args->clip = vars->idleLookAnim;
         args->mode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 11, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -1461,7 +1461,7 @@ after_turn:
         volatile AnimPlayArguments *args;
         ScriptImports.Item__Useitemactivateanimation((REF)vars->hedgeClipper);
         args = (volatile AnimPlayArguments *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->trimAnim;
+        args->clip = vars->trimAnim;
         args->mode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 16, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -1475,7 +1475,7 @@ after_turn:
         volatile AnimPlayArguments *args;
         ScriptImports.Item__Useitemactivateanimation((REF)vars->hedgeClipper);
         args = (volatile AnimPlayArguments *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->trimAnim;
+        args->clip = vars->trimAnim;
         args->mode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 18, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -1490,21 +1490,21 @@ after_turn:
         return 0.0f;
     case 19: {
         volatile AnimPlayArguments *args = (volatile AnimPlayArguments *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->idleLookAnim;
+        args->clip = vars->idleLookAnim;
         args->mode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 20, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     }
     case 20: {
         volatile AnimPlayArguments *args = (volatile AnimPlayArguments *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->idleLookAnim;
+        args->clip = vars->idleLookAnim;
         args->mode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 21, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     }
     case 21: {
         volatile AnimPlayArguments *args = (volatile AnimPlayArguments *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->idleLookAnim;
+        args->clip = vars->idleLookAnim;
         args->mode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 22, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -1568,7 +1568,7 @@ resume:
         return SC_CONTINUE;
     case 4:
         frame->resultFlags = (vframe->resultFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1) * 2);
-        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
@@ -1651,7 +1651,7 @@ resume:
     }
     case 1:
         if (vars->hasSpecialTask == 0) {
-            ((volatile EquipUpperBodyArguments *)pFrame->m_pNextVariables)->clip = (u16)vars->carryAnim;
+            ((volatile EquipUpperBodyArguments *)pFrame->m_pNextVariables)->clip = vars->carryAnim;
             __ob_rt_call(pSS, pFrame, 2, &M05_M05_Gardener_PlayScriptUpperBodyAnimation_fc);
             return SC_CONTINUE;
         case 2:
@@ -1801,7 +1801,7 @@ resume:
     }
     case 1:
         if (vars->hasSpecialTask == 0) {
-            ((volatile EquipUpperBodyArguments *)pFrame->m_pNextVariables)->clip = (u16)vars->carryAnim;
+            ((volatile EquipUpperBodyArguments *)pFrame->m_pNextVariables)->clip = vars->carryAnim;
             __ob_rt_call(pSS, pFrame, 2, &M05_M05_Gardener_PlayScriptUpperBodyAnimation_fc);
             return SC_CONTINUE;
         case 2:

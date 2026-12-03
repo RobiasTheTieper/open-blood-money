@@ -1639,7 +1639,7 @@ resume:
         return SC_CONTINUE;
     case 4:
         if (ScriptImports.Engine__Random() < 0.5f) {
-            *(volatile u16 *)&((Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Human_savedAnim_UpperBody_ScratchHead;
+            *(volatile u16 *)&((Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Human_savedAnim_UpperBody_ScratchHead;
             *(volatile u32 *)&((Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching;
             __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
             return SC_CONTINUE;
@@ -1721,7 +1721,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        next->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        next->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         next->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
         return SC_CONTINUE;

@@ -152,7 +152,7 @@ f32 M08_M08_Useable_Drunkatdoor_PlayInterpolatedAnimationAtDoor(ScriptState *pSS
         ScriptImports.Zgeom__Getposdir(vframe->positionSource, (v3 *)&frame->positionX, direction);
         ScriptImports.Math__Vneg(direction);
         next = (Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables;
-        *(volatile u16 *)&next->clip = (u16)vframe->animation;
+        *(volatile u16 *)&next->clip = vframe->animation;
         *(volatile s32 *)&next->pos.x = vframe->positionX;
         *(volatile s32 *)&next->pos.y = vframe->positionY;
         *(volatile s32 *)&next->pos.z = vframe->positionZ;

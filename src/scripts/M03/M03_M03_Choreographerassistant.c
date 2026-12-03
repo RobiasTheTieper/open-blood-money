@@ -832,9 +832,9 @@ void M03_M03_Choreographerassistant_WaitForDialogState_on_evm03_dialogchoreassis
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pStateVariables->dialogId = (u8)payload->dialogId;
-    pStateVariables->lineIndex = (u8)payload->lineIndex;
-    pStateVariables->maxLines = (u8)payload->maxLines;
+    pStateVariables->dialogId = payload->dialogId;
+    pStateVariables->lineIndex = payload->lineIndex;
+    pStateVariables->maxLines = payload->maxLines;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M03_M03_Choreographerassistant_ChatWithChoreographerState;
     __ob_rt_call_state(pSS, stateFrame, 3, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -1485,7 +1485,7 @@ void M03_M03_Choreographerassistant_ComeToStageState_on_evm03_rehearsal(ScriptSt
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->moveEnabled = (u8)payload->moveEnabled;
+    pScriptVariables->moveEnabled = payload->moveEnabled;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M03_M03_Choreographerassistant_RehearsalIdleState;
     __ob_rt_call_state(pSS, stateFrame, 2, &__ob_rt_change_state);
     SF.Free(stateFrame);

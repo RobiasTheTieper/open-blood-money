@@ -1091,8 +1091,8 @@ f32 M11_M11_Chef_PutMeatOnTray(ScriptState *pSS) {
         frame->owner = ScriptImports.Item__Getowner(pScriptVariables->meat);
         if (vframe->owner != 0) {
             next = (Alllevels_Human_DetachItemFromRightHand_Frame *)pFrame->m_pNextVariables;
-            next->actor = (u32)vframe->owner;
-            next->item = (u32)pScriptVariables->meat;
+            next->actor = vframe->owner;
+            next->item = pScriptVariables->meat;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_DetachItemFromRightHand_fc);
             return SC_CONTINUE;
         }

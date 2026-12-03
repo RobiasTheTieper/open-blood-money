@@ -833,7 +833,7 @@ f32 Alllevels_Armedbartender_CleanGlassWithCloth(ScriptState *pSS) {
         pSS->m_Flags &= ~SC_DEFER_ASYNC_CALLS;
         {
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)pScriptVariables->cleanGlass;
+            args->clip = pScriptVariables->cleanGlass;
             args->playbackMode = ANIMCON_StopMatching;
             args->from = 0.0f;
             args->to = 27.0f;
@@ -855,7 +855,7 @@ f32 Alllevels_Armedbartender_CleanGlassWithCloth(ScriptState *pSS) {
         ScriptImports.Item__Showitem(pScriptVariables->glassCloth);
         {
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)pScriptVariables->cleanGlass;
+            args->clip = pScriptVariables->cleanGlass;
             args->playbackMode = ANIMCON_StopMatching;
             args->from = 28.0f;
             args->to = 195.0f;
@@ -877,7 +877,7 @@ f32 Alllevels_Armedbartender_CleanGlassWithCloth(ScriptState *pSS) {
         ScriptImports.Item__Hideitem(pScriptVariables->glassCloth);
         {
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)pScriptVariables->cleanGlass;
+            args->clip = pScriptVariables->cleanGlass;
             args->playbackMode = ANIMCON_StopMatching;
             args->from = 196.0f;
             args->to = 219.0f;
@@ -966,7 +966,7 @@ f32 Alllevels_Armedbartender_CleanTableWithCloth(ScriptState *pSS) {
         ScriptImports.Item__Showitem(pScriptVariables->tableCloth);
         next4 = pFrame->m_pNextVariables;
         *(volatile u32 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)next4)->actor = pSS->m_rThis;
-        *(volatile u32 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)next4)->item = (u32)pScriptVariables->tableCloth;
+        *(volatile u32 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)next4)->item = pScriptVariables->tableCloth;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
     case 3:
@@ -982,7 +982,7 @@ f32 Alllevels_Armedbartender_CleanTableWithCloth(ScriptState *pSS) {
     case 4:
         next4 = pFrame->m_pNextVariables;
         *(volatile u32 *)&((Alllevels_Human_DetachItemFromLeftHand_Frame *)next4)->actor = pSS->m_rThis;
-        *(volatile u32 *)&((Alllevels_Human_DetachItemFromLeftHand_Frame *)next4)->item = (u32)pScriptVariables->tableCloth;
+        *(volatile u32 *)&((Alllevels_Human_DetachItemFromLeftHand_Frame *)next4)->item = pScriptVariables->tableCloth;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_DetachItemFromLeftHand_fc);
         return SC_CONTINUE;
     case 5:
@@ -1005,7 +1005,7 @@ f32 Alllevels_Armedbartender_CleanTableWithCloth(ScriptState *pSS) {
         if (ScriptImports.Item__Getlhanditem(pSS->m_rThis) != 0) {
             next4 = pFrame->m_pNextVariables;
             *(volatile u32 *)&((Alllevels_Human_DetachItemFromLeftHand_Frame *)next4)->actor = pSS->m_rThis;
-            *(volatile u32 *)&((Alllevels_Human_DetachItemFromLeftHand_Frame *)next4)->item = (u32)pScriptVariables->tableCloth;
+            *(volatile u32 *)&((Alllevels_Human_DetachItemFromLeftHand_Frame *)next4)->item = pScriptVariables->tableCloth;
             __ob_rt_call(pSS, pFrame, 8, &Alllevels_Human_DetachItemFromLeftHand_fc);
             return SC_CONTINUE;
         }
@@ -1147,7 +1147,7 @@ f32 Alllevels_Armedbartender_RequestGlass(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         pScriptVariables->glassRequester = vframe->glassRequester;
-        pScriptVariables->glassRequestOption = (u8)vframe->hasGlass;
+        pScriptVariables->glassRequestOption = vframe->hasGlass;
         pScriptVariables->glassRequested = 1;
     }
     return __ob_rt_return(pSS);
@@ -1571,7 +1571,7 @@ void Alllevels_Armedbartender_on_ev_giveglass(ScriptState *pSS, ZMSG msg, void *
         {
             Alllevels_Armedbartender_RequestGlass_Frame *args = (Alllevels_Armedbartender_RequestGlass_Frame *)callFrame;
             args->glassRequester = payload->requester;
-            args->hasGlass = (u8)payload->hasGlass;
+            args->hasGlass = payload->hasGlass;
         }
         __ob_rt_call_any(pSS, &callFrame->header, 3, &Alllevels_Armedbartender_RequestGlass_fc);
     }

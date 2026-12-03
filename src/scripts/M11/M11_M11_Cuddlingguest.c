@@ -599,7 +599,7 @@ f32 M11_M11_Cuddlingguest_RestartCuddleAnimation(ScriptState *pSS) {
     case 1:
         ScriptImports.Zlink__Stopallanims(pSS->m_rThis);
         next = (volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        next->clip = (u16)M11_M11_Cuddlingguest_savedAnim__Special_Cuddle_Start;
+        next->clip = M11_M11_Cuddlingguest_savedAnim__Special_Cuddle_Start;
         next->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
         return SC_CONTINUE;
@@ -665,11 +665,11 @@ f32 M11_M11_Cuddlingguest_root_enter(ScriptState *pSS) {
         next->name = "/_Special/Cuddle_Start";
         vframe->cuddleAnim = (u16)next->result;
         (M11_M11_Cuddlingguest_savedAnim__Special_Cuddle) = vframe->cuddleAnim;
-        ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = (u16)M11_M11_Cuddlingguest_savedAnim__Special_Cuddle_Start;
+        ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = M11_M11_Cuddlingguest_savedAnim__Special_Cuddle_Start;
         __ob_rt_call(pSS, pFrame, 4, calleeController);
         return SC_CONTINUE;
     case 4:
-        vframe->animation = (u16)((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->animation = ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->result;
         M11_M11_Cuddlingguest_savedAnim__Special_Cuddle_Start = vframe->animation;
         pScriptVariables->partnerScript = SF.FindScriptStateByRef(pScriptVariables->partnerRef, "m11.m11_cuddlingguest");
         pScriptVariables->civilianPerception = 0;
@@ -747,13 +747,13 @@ resume:
     case 1:
         direction = &frame->position;
         position = (v3 *)&frame->destinationX;
-        frame->usePointRef = (u32)pScriptVariables->usePoint;
+        frame->usePointRef = pScriptVariables->usePoint;
         ScriptImports.Zgeom__Getposdir(vframe->usePointRef, position, direction);
         ScriptImports.Math__Vscalar(direction, direction, -130.0f);
         ScriptImports.Math__Vadd(position, position, direction);
         next = (Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables;
         *(volatile s32 *)&next->destination.x = vframe->destinationX;
-        *(volatile u32 *)&next->destination.y = (u32)vframe->destinationY;
+        *(volatile u32 *)&next->destination.y = vframe->destinationY;
         *(volatile s32 *)&next->destination.z = vframe->destinationZ;
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToPositionWithFollowUp_fc);
@@ -768,7 +768,7 @@ resume:
         {
             volatile Alllevels_Human_SitDownWithAnimations_Frame *vargs = (volatile Alllevels_Human_SitDownWithAnimations_Frame *)next2;
             vargs->duration = 0;
-            vargs->usePoint = (u32)pScriptVariables->usePoint;
+            vargs->usePoint = pScriptVariables->usePoint;
             vargs->bodyPosition = 0;
         }
         *(volatile u8 *)&next2->frameFlags = *(volatile u8 *)&((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)next2)->result & ~1;

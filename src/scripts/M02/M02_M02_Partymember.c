@@ -647,7 +647,7 @@ f32 M02_M02_Partymember_GetUpFromFront(ScriptState *pSS) {
         if (pScriptVariables->mask & 2) {
             next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             next->playbackMode = ANIMCON_StopMatching;
-            next->clip = (u16)pScriptVariables->getUpFrontAnim;
+            next->clip = pScriptVariables->getUpFrontAnim;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
         }
@@ -684,7 +684,7 @@ f32 M02_M02_Partymember_GetUpFromFrontFast(ScriptState *pSS) {
         if (pScriptVariables->mask & 2) {
             next = (Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables;
             next->playbackMode = ANIMCON_StopMatching;
-            next->clip = (u16)pScriptVariables->getUpFrontFastAnim;
+            next->clip = pScriptVariables->getUpFrontFastAnim;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
             return SC_CONTINUE;
         }

@@ -950,7 +950,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 4:
-        *(volatile u16 *)&((Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        *(volatile u16 *)&((Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         *(volatile u32 *)&((Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
         return SC_CONTINUE;
@@ -1067,7 +1067,7 @@ resume:
         return SC_CONTINUE;
     case 4:
         next5 = (volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        next5->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        next5->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         next5->playbackMode = 1;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
         return SC_CONTINUE;
@@ -1078,7 +1078,7 @@ resume:
     case 6:
         next2 = (Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
         vframe->speechResult = (u32)((Alllevels_Human_PlaySpeechLine_Frame *)next2)->result;
-        *(volatile u16 *)&next2->clip = (u16)pScriptVariables->scratchHeadAnim;
+        *(volatile u16 *)&next2->clip = pScriptVariables->scratchHeadAnim;
         *(volatile u8 *)&next2->mirror = *(volatile u8 *)&((Alllevels_Human_PlaySpeechLine_Frame *)next2)->result & 0xFE;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
@@ -1094,7 +1094,7 @@ resume:
         return __ob_rt_alien_call(pSS, justiceScript, pFrame, 9, calleeController);
     case 9:
         next3 = (volatile Alllevels_Basefunc_FollowWaypointListOnce_Frame *)pFrame->m_pNextVariables;
-        next3->waypoints = (u32)pScriptVariables->waypointList2;
+        next3->waypoints = pScriptVariables->waypointList2;
         next3->nextState = &M12_M12_Mrx_StartWalkTheDogState;
         __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Basefunc_FollowWaypointListOnce_fc);
         return SC_CONTINUE;
@@ -1846,7 +1846,7 @@ resume:
             {
                 Alllevels_Basefunc_FollowObjectWalking_Frame *args = (Alllevels_Basefunc_FollowObjectWalking_Frame *)next;
                 args->stopDistance = -150.0f;
-                args->target = (u32)Alllevels_Perceptionconverter_savedHitman;
+                args->target = Alllevels_Perceptionconverter_savedHitman;
             }
             *(SC_POINTER_SLOT(s32) *)&next->followUp = 0;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_FollowObjectWalking_fc);

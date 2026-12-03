@@ -687,7 +687,7 @@ resume:
         frame->turnResult = (vframe->turnResult & 0xFE) | ((u8)next->frameFlags & 1);
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next;
-            vargs->clip = (u16)pScriptVariables->clipboardClip;
+            vargs->clip = pScriptVariables->clipboardClip;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -781,7 +781,7 @@ resume:
         return SC_CONTINUE;
     case 5: {
         volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)pScriptVariables->headLookAnim;
+        args->clip = pScriptVariables->headLookAnim;
         args->playbackMode = ANIMCON_StopMatching;
     }
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -1246,7 +1246,7 @@ resume:
         frame->turnResult = (vframe->turnResult & 0xFE) | (next->frameFlags & 1);
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next;
-            vargs->clip = (u16)pScriptVariables->headLookAnim;
+            vargs->clip = pScriptVariables->headLookAnim;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -1339,7 +1339,7 @@ resume:
         return SC_CONTINUE;
     case 3:
         next2 = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        next2->clip = (u16)pScriptVariables->headLookAnim;
+        next2->clip = pScriptVariables->headLookAnim;
         next2->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;

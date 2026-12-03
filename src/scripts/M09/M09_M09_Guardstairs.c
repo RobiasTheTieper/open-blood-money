@@ -792,7 +792,7 @@ f32 M09_M09_Guardstairs_PlaySmokingIdleAnimations(ScriptState *pSS) {
     case 1:
         next2 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         *(const char **)&next2->name = "/Cover/Out_Lean_Left_01";
-        next2->currentClip = (u16)M09_M09_Guardstairs_savedAnim_Cover_Out_Lean_Left_01;
+        next2->currentClip = M09_M09_Guardstairs_savedAnim_Cover_Out_Lean_Left_01;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_ResolveAnimationId_fc);
         return SC_CONTINUE;
     case 2:
@@ -800,7 +800,7 @@ f32 M09_M09_Guardstairs_PlaySmokingIdleAnimations(ScriptState *pSS) {
         *(const char **)&next->name = "/Cover/Out_Lean_Right_01";
         frame->outLeanLeft = (u16)next->result;
         M09_M09_Guardstairs_savedAnim_Cover_Out_Lean_Left_01 = vframe->outLeanLeft;
-        next->currentClip = (u16)M09_M09_Guardstairs_savedAnim_Cover_Out_Lean_Right_01;
+        next->currentClip = M09_M09_Guardstairs_savedAnim_Cover_Out_Lean_Right_01;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_ResolveAnimationId_fc);
         return SC_CONTINUE;
     case 3:

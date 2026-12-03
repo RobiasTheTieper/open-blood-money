@@ -800,7 +800,7 @@ resume:
         if (ScriptImports.Engine__Random() < 0.13f) {
             next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             next->playbackMode = ANIMCON_StopMatching;
-            next->clip = (u16)pScriptVariables->lookAtThingsAnim;
+            next->clip = pScriptVariables->lookAtThingsAnim;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
         }
@@ -1662,7 +1662,7 @@ resume:
     case 1:
         next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching;
-        next->clip = (u16)pScriptVariables->animLow;
+        next->clip = pScriptVariables->animLow;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 2:
@@ -2492,14 +2492,14 @@ resume:
         return SC_CONTINUE;
     case 3:
         *(volatile ScriptArgumentWord *)&frame->moveResult = *(ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (u32)pScriptVariables->faceTarget;
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = pScriptVariables->faceTarget;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 0;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 4:
         frame->turnResult = (vframe->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        ((volatile M12_LookAtTarget_Frame *)pFrame->m_pNextVariables)->refObject = (u32)pScriptVariables->faceTarget;
+        ((volatile M12_LookAtTarget_Frame *)pFrame->m_pNextVariables)->refObject = pScriptVariables->faceTarget;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 5:

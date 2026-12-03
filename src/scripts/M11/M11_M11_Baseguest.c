@@ -746,7 +746,7 @@ void M11_M11_Baseguest_on_evm11_guystrikingout(ScriptState *pSS, ZMSG msg, void 
         ZDebugBreak();
     }
     if ((pScriptVariables->gender == 1) && !(pScriptVariables->guestFlags & 2) && (pScriptVariables->perception.level == eInterestlevel_Neutral)) {
-        callFrame->strikingOutGuy = (u8)payload->strikingOutGuy;
+        callFrame->strikingOutGuy = payload->strikingOutGuy;
         callFrame->target = payload->target;
         __ob_rt_call_any(pSS, &callFrame->header, 7, &M11_M11_Baseguest_ReactToStrikingOutGuy_fc);
     }
@@ -1363,7 +1363,7 @@ resume:
         }
         return 0.0f;
     case 4:
-        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         *(volatile s32 *)&((Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
@@ -1506,7 +1506,7 @@ f32 M11_M11_Baseguest_ReactToStrikingOutGuy(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(M11_M11_Baseguest_FaceTargetAndPlayStrikingOutDialogue_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        ((M11_M11_Baseguest_FaceTargetAndPlayStrikingOutDialogue_Frame *)pFrame->m_pNextVariables)->strikingOutGuy = (u8)vframe->strikingOutGuy;
+        ((M11_M11_Baseguest_FaceTargetAndPlayStrikingOutDialogue_Frame *)pFrame->m_pNextVariables)->strikingOutGuy = vframe->strikingOutGuy;
         ((M11_M11_Baseguest_FaceTargetAndPlayStrikingOutDialogue_Frame *)pFrame->m_pNextVariables)->target = vframe->target;
         __ob_rt_call(pSS, pFrame, 2, &M11_M11_Baseguest_FaceTargetAndPlayStrikingOutDialogue_fc);
         return SC_CONTINUE;
@@ -1558,7 +1558,7 @@ f32 M11_M11_Baseguest_FaceTargetAndPlayStrikingOutDialogue(ScriptState *pSS) {
         return SC_CONTINUE;
     case 3:
         vframe->callResult = (vframe->callResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        ((volatile M11_M11_Baseguest_PlayStrikingOutDialogue_Frame *)pFrame->m_pNextVariables)->strikingOutGuy = (u8)vframe->strikingOutGuy;
+        ((volatile M11_M11_Baseguest_PlayStrikingOutDialogue_Frame *)pFrame->m_pNextVariables)->strikingOutGuy = vframe->strikingOutGuy;
         __ob_rt_call(pSS, pFrame, 4, &M11_M11_Baseguest_PlayStrikingOutDialogue_fc);
         return SC_CONTINUE;
     case 4:

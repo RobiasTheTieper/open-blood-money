@@ -1849,7 +1849,7 @@ f32 M10_ExplodeBombInSuitcase(ScriptState *pSS) {
         next2 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
-            playback->clip = (u16)pScriptVariables->putSuitcase;
+            playback->clip = pScriptVariables->putSuitcase;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
             playback->to = 22.0f;
@@ -1872,7 +1872,7 @@ f32 M10_ExplodeBombInSuitcase(ScriptState *pSS) {
         next3 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
-            playback->clip = (u16)pScriptVariables->putSuitcase;
+            playback->clip = pScriptVariables->putSuitcase;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 23.0f;
             playback->to = 64.0f;
@@ -1883,7 +1883,7 @@ f32 M10_ExplodeBombInSuitcase(ScriptState *pSS) {
     case 4:
         *(volatile u32 *)&frame->itemincontainer = ScriptImports.Item__Getitemincontainer(pScriptVariables->carriedSuitcase, "Equip_Bomb_01");
         next4 = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        *(volatile u16 *)&next4->clip = (u16)pScriptVariables->checkSuitcase;
+        *(volatile u16 *)&next4->clip = pScriptVariables->checkSuitcase;
         *(volatile s32 *)&next4->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -1900,7 +1900,7 @@ f32 M10_ExplodeBombInSuitcase(ScriptState *pSS) {
         next5 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next5;
-            playback->clip = (u16)pScriptVariables->getSuitcase;
+            playback->clip = pScriptVariables->getSuitcase;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
             playback->to = 30.0f;
@@ -1920,7 +1920,7 @@ f32 M10_ExplodeBombInSuitcase(ScriptState *pSS) {
         *(u8 *)&frame->frameFlags = (*(volatile u8 *)&frame->frameFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)next)->frameFlags & 1) * 2);
         {
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next;
-            vargs->clip = (u16)pScriptVariables->getSuitcase;
+            vargs->clip = pScriptVariables->getSuitcase;
             vargs->playbackMode = ANIMCON_StopMatching;
             vargs->from = 31.0f;
             vargs->to = 48.0f;
@@ -2247,7 +2247,7 @@ f32 M10_PlantAndDetonateSuitcaseBomb(ScriptState *pSS) {
         next2 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
-            playback->clip = (u16)pScriptVariables->putSuitcaseAnim;
+            playback->clip = pScriptVariables->putSuitcaseAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
             playback->to = 22.0f;
@@ -2270,7 +2270,7 @@ f32 M10_PlantAndDetonateSuitcaseBomb(ScriptState *pSS) {
         next3 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
-            playback->clip = (u16)pScriptVariables->putSuitcaseAnim;
+            playback->clip = pScriptVariables->putSuitcaseAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 23.0f;
             playback->to = 64.0f;
@@ -2281,7 +2281,7 @@ f32 M10_PlantAndDetonateSuitcaseBomb(ScriptState *pSS) {
     case 4:
         *(volatile u32 *)&frame->itemincontainer = ScriptImports.Item__Getitemincontainer(pScriptVariables->item2, "Equip_Bomb_01");
         next4 = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        *(volatile u16 *)&next4->clip = (u16)pScriptVariables->checkSuitcaseAnim;
+        *(volatile u16 *)&next4->clip = pScriptVariables->checkSuitcaseAnim;
         *(volatile s32 *)&next4->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -2298,7 +2298,7 @@ f32 M10_PlantAndDetonateSuitcaseBomb(ScriptState *pSS) {
         next5 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next5;
-            playback->clip = (u16)pScriptVariables->animation;
+            playback->clip = pScriptVariables->animation;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
             playback->to = 30.0f;
@@ -2318,7 +2318,7 @@ f32 M10_PlantAndDetonateSuitcaseBomb(ScriptState *pSS) {
         *(u8 *)&frame->frameFlags = (*(volatile u8 *)&frame->frameFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)next)->frameFlags & 1) * 2);
         {
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next;
-            vargs->clip = (u16)pScriptVariables->animation;
+            vargs->clip = pScriptVariables->animation;
             vargs->playbackMode = ANIMCON_StopMatching;
             vargs->from = 31.0f;
             vargs->to = 48.0f;
@@ -2492,7 +2492,7 @@ f32 M10_SetOffSuitcaseBomb(ScriptState *pSS) {
         next2 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
-            playback->clip = (u16)pScriptVariables->putSuitcaseAnim;
+            playback->clip = pScriptVariables->putSuitcaseAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
             playback->to = 22.0f;
@@ -2515,7 +2515,7 @@ f32 M10_SetOffSuitcaseBomb(ScriptState *pSS) {
         next3 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
-            playback->clip = (u16)pScriptVariables->putSuitcaseAnim;
+            playback->clip = pScriptVariables->putSuitcaseAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 23.0f;
             playback->to = 64.0f;
@@ -2526,7 +2526,7 @@ f32 M10_SetOffSuitcaseBomb(ScriptState *pSS) {
     case 4:
         *(volatile u32 *)&frame->itemincontainer = ScriptImports.Item__Getitemincontainer(pScriptVariables->item2, "Equip_Bomb_01");
         next4 = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        *(volatile u16 *)&next4->clip = (u16)pScriptVariables->checkSuitcaseAnim;
+        *(volatile u16 *)&next4->clip = pScriptVariables->checkSuitcaseAnim;
         *(volatile s32 *)&next4->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -2543,7 +2543,7 @@ f32 M10_SetOffSuitcaseBomb(ScriptState *pSS) {
         next5 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next5;
-            playback->clip = (u16)pScriptVariables->animation;
+            playback->clip = pScriptVariables->animation;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
             playback->to = 30.0f;
@@ -2563,7 +2563,7 @@ f32 M10_SetOffSuitcaseBomb(ScriptState *pSS) {
         *(u8 *)&frame->frameFlags = (*(volatile u8 *)&frame->frameFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)next)->frameFlags & 1) * 2);
         {
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next;
-            vargs->clip = (u16)pScriptVariables->animation;
+            vargs->clip = pScriptVariables->animation;
             vargs->playbackMode = ANIMCON_StopMatching;
             vargs->from = 31.0f;
             vargs->to = 48.0f;

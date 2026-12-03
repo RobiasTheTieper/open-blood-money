@@ -379,7 +379,7 @@ f32 Alllevels_Human_PlayAnimationIfAllowed(ScriptState *pSS) {
     case 1:
         if (ScriptImports.Zhm3Actor__Canplayanimpf(pSS->m_rThis, (s16)vframe->clip, vframe->mode)) {
             next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-            *(volatile u16 *)&next->clip = (u16)vframe->clip;
+            *(volatile u16 *)&next->clip = vframe->clip;
             *(volatile s32 *)&next->playbackMode = vframe->mode;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;

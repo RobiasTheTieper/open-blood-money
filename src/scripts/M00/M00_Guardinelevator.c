@@ -692,7 +692,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1: {
         volatile Alllevels_Basefunc_StartAnimationSegment_Frame *args = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        args->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         args->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
     }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_StartAnimationSegment_fc);
@@ -702,7 +702,7 @@ resume:
         return 2.0f;
     case 3: {
         volatile Alllevels_Basefunc_PlayScriptUbAnimation_Frame *args = (volatile Alllevels_Basefunc_PlayScriptUbAnimation_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)Alllevels_Human_savedAnim_UpperBody_ScratchHead;
+        args->clip = Alllevels_Human_savedAnim_UpperBody_ScratchHead;
         args->mirror = 0;
     }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayScriptUbAnimation_fc);
@@ -711,7 +711,7 @@ resume:
         ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, "M00/Oneliners/GangBangerElevatorIdles/M00_GBEI_01GB");
         {
             volatile Alllevels_Basefunc_StartAnimationSegment_Frame *args = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+            args->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
             args->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         }
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_StartAnimationSegment_fc);
@@ -732,7 +732,7 @@ resume:
         return SC_CONTINUE;
     case 7: {
         volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        args->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         args->playbackMode = ANIMCON_StopMatching;
     }
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);

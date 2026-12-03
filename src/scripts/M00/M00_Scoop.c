@@ -986,7 +986,7 @@ resume:
     case 1:
         next = (Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
         *(s32 *)&next->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
-        next->clip = (u16)pScriptVariables->idleClip;
+        next->clip = pScriptVariables->idleClip;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
     case 2:
@@ -1146,7 +1146,7 @@ resume:
         vframe->walkToWaypointResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->result;
         {
             volatile Alllevels_Basefunc_StartAnimationSegment_Frame *vargs = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next;
-            vargs->clip = (u16)Alllevels_Human_savedAnim_Movement_Ambient_Stand_Tense;
+            vargs->clip = Alllevels_Human_savedAnim_Movement_Ambient_Stand_Tense;
             vargs->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_StartAnimationSegment_fc);
@@ -1966,7 +1966,7 @@ resume:
     case 1:
         next = (Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
         *(s32 *)&next->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
-        next->clip = (u16)pScriptVariables->talkUbClip;
+        next->clip = pScriptVariables->talkUbClip;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
     case 2:

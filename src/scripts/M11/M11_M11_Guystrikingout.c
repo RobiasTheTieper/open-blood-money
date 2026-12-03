@@ -826,7 +826,7 @@ f32 M11_M11_Guystrikingout_WalkToRandomSpotState_destroy(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->savedSpot = (u8)pStateVariables->spot;
+        pScriptVariables->savedSpot = pStateVariables->spot;
         ((Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)pFrame->m_pNextVariables)->target = 0;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;

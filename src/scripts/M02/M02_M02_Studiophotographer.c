@@ -750,7 +750,7 @@ f32 M02_M02_Studiophotographer_root_enter(ScriptState *pSS) {
         pScriptVariables->upperBodyLocked = 1;
         pScriptVariables->denyAccessClip = anim;
         next = (Alllevels_Human_AttachItemToRightHand_Frame *)pFrame->m_pNextVariables;
-        next->actor = (u32)pSS->m_rThis;
+        next->actor = pSS->m_rThis;
         next->item = pScriptVariables->heldItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToRightHand_fc);
         return SC_CONTINUE;

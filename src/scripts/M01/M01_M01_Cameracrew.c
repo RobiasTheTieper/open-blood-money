@@ -999,7 +999,7 @@ f32 M01_M01_Cameracrew_root_enter(ScriptState *pSS) {
         pScriptVariables->sidestepLeftAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/Movement/Walk/Sidestep_Left");
         pScriptVariables->sidestepRightAnim = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/Movement/Walk/Sidestep_Right");
         pScriptVariables->gestureClip = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/UB_Fix_Camera");
-        hitpoints = ScriptImports.Zhm3Actor__Gethitpoints(pSS->m_rThis);
+        hitpoints = (s32)ScriptImports.Zhm3Actor__Gethitpoints(pSS->m_rThis);
         pScriptVariables->filmingPriority = 1;
         pScriptVariables->currentPriority = 1;
         pScriptVariables->maxHitPoints = hitpoints;
@@ -2114,10 +2114,10 @@ f32 M01_M01_Cameracrew_LiftCamera(ScriptState *pSS) {
         next2 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
-            playback->clip = (u16)pScriptVariables->liftCameraAnim;
+            playback->clip = pScriptVariables->liftCameraAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -2133,9 +2133,9 @@ f32 M01_M01_Cameracrew_LiftCamera(ScriptState *pSS) {
         vframe->flag14_0 = next->frameFlags;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
-            playback->clip = (u16)pScriptVariables->liftCameraAnim;
+            playback->clip = pScriptVariables->liftCameraAnim;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = -1.0f;
             playback->speed = 1.0f;
         }
@@ -2185,7 +2185,7 @@ f32 M01_M01_Cameracrew_LowerCamera(ScriptState *pSS) {
         next = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
-            playback->clip = (u16)pScriptVariables->lowerCameraAnim;
+            playback->clip = pScriptVariables->lowerCameraAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
             playback->to = (f32) * (volatile s32 *)&frame->metakeyframenr;
@@ -2195,8 +2195,8 @@ f32 M01_M01_Cameracrew_LowerCamera(ScriptState *pSS) {
         return SC_CONTINUE;
     case 2:
         next2 = (Alllevels_Human_DetachItemFromRightHand_Frame *)pFrame->m_pNextVariables;
-        next2->actor = (u32)pSS->m_rThis;
-        next2->item = (u32)pScriptVariables->cameraDropPoint;
+        next2->actor = pSS->m_rThis;
+        next2->item = pScriptVariables->cameraDropPoint;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_DetachItemFromRightHand_fc);
         return SC_CONTINUE;
     case 3:
@@ -2212,7 +2212,7 @@ f32 M01_M01_Cameracrew_LowerCamera(ScriptState *pSS) {
         next3 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
-            playback->clip = (u16)pScriptVariables->lowerCameraAnim;
+            playback->clip = pScriptVariables->lowerCameraAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = (f32) * (volatile s32 *)&frame->metakeyframenr;
             playback->to = -1.0f;
@@ -2420,7 +2420,7 @@ f32 M01_M01_Cameracrew_SidestepWhileFilming(ScriptState *pSS) {
         return SC_CONTINUE;
     case 3:
         frame->frameFlags = (frame->frameFlags & ~1) | (*(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        *(volatile u16 *)&((Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        *(volatile u16 *)&((Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         *(volatile s32 *)&((Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
@@ -2432,7 +2432,7 @@ f32 M01_M01_Cameracrew_SidestepWhileFilming(ScriptState *pSS) {
         return SC_CONTINUE;
     case 6:
         frame->frameFlags = (frame->frameFlags & ~2) | ((*(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1) << 1);
-        *(volatile u16 *)&((Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        *(volatile u16 *)&((Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         *(volatile s32 *)&((Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;

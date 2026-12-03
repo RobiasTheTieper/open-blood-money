@@ -1178,7 +1178,7 @@ f32 M01_M01_Guardhousetvguard_PlaySeatedAnimation(ScriptState *pSS) {
         }
     case 4:
         next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        next->clip = (u16)pScriptVariables->seatedClip;
+        next->clip = pScriptVariables->seatedClip;
         next->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;

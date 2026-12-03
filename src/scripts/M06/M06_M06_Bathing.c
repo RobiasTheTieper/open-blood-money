@@ -492,7 +492,7 @@ resume:
     case 1:
         next = (Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
         *(s32 *)&next->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
-        next->clip = (u16)pScriptVariables->showerAnim;
+        next->clip = pScriptVariables->showerAnim;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
     case 2:

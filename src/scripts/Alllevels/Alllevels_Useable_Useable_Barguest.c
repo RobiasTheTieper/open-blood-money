@@ -169,10 +169,10 @@ f32 Alllevels_Human_PickUpDrinkWithLeftHand(ScriptState *pSS) {
         next2 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
-            playback->clip = (u16)vframe->clip;
+            playback->clip = vframe->clip;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -192,9 +192,9 @@ copy_drink_pickup_result:
         vframe->pickUpSucceeded = *(volatile u8 *)&frame->drinkFlags;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
-            playback->clip = (u16)vframe->clip;
+            playback->clip = vframe->clip;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = -1.0f;
             playback->speed = 1.0f;
         }
@@ -564,14 +564,14 @@ f32 Alllevels_Useable_Useable_Barguest_TakeDrinkState_destroy(ScriptState *pSS) 
                 return SC_TERMINATE;
             }
             next = (Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables;
-            next->actor = (u32)alien2->m_rThis;
-            next->item = (u32)pScriptVariables->drink;
+            next->actor = alien2->m_rThis;
+            next->item = pScriptVariables->drink;
             return __ob_rt_alien_call(pSS, pScriptVariables->guestScript, pFrame, 2U, &Alllevels_Human_DetachItemFromLeftHand_fc);
         }
         break;
     case 2:
         vframe->detachedFlags = (frame->detachedFlags & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        vframe->drink = (u32)pScriptVariables->drink;
+        vframe->drink = pScriptVariables->drink;
         ScriptImports.Zgeom__Copyobjectposdir(vframe->drink, pScriptVariables->drinkPosition);
     }
     SF.Free(pFrame->m_pNextVariables);

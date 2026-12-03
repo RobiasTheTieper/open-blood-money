@@ -1675,7 +1675,7 @@ resume:
 loop_check:
         if ((s8)vframe->loopIndex < 0xA) {
             ScriptImports.Zactor__Lookat(pSS->m_rThis, pScriptVariables->fireworkTarget);
-            ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (u32)pScriptVariables->fireworkTarget;
+            ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = pScriptVariables->fireworkTarget;
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 1;
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);
@@ -1898,14 +1898,14 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &M09_M09_Crapganggroom_SendPerceptionState_F187_fc);
         return SC_CONTINUE;
     case 2:
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (u32)pScriptVariables->bride;
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = pScriptVariables->bride;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 0;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 3:
         frame->turnFlags = (vframe->turnFlags & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
@@ -1989,7 +1989,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_FollowObjectWalking_fc);
         return SC_CONTINUE;
     case 2:
-        frame->followResult = (u32)((Alllevels_Basefunc_FollowObjectWalking_Frame *)pFrame->m_pNextVariables)->result;
+        frame->followResult = ((Alllevels_Basefunc_FollowObjectWalking_Frame *)pFrame->m_pNextVariables)->result;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (s32)pScriptVariables->bride;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 0;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
@@ -3178,7 +3178,7 @@ void M09_M09_Crapganggroom_WeddingCeremonyState_on_m09_ceremonyspeech(ScriptStat
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pStateVariables->speechLine = (u8)payload->step;
+    pStateVariables->speechLine = payload->step;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M09_M09_Crapganggroom_WeddingCeremonyState;
     __ob_rt_call_state(pSS, stateFrame, 2, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -3580,7 +3580,7 @@ resume:
         next = (Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *)pFrame->m_pNextVariables;
         {
             volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *vargs = (volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *)next;
-            vargs->clip = (u16)pScriptVariables->kissBrideAnim;
+            vargs->clip = pScriptVariables->kissBrideAnim;
             vargs->spot = (s32)pScriptVariables->standSpot;
         }
         *(volatile s32 *)&next->landing = 0;
@@ -3722,7 +3722,7 @@ resume:
 loop_check:
         if ((s8)vframe->loopIndex < 0xF) {
             next = (volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *)pFrame->m_pNextVariables;
-            next->clip = (u16)pScriptVariables->relaxedClip;
+            next->clip = pScriptVariables->relaxedClip;
             next->spot = (s32)pScriptVariables->standSpot;
             next->landing = -1.0f;
             next->playbackMode = ANIMCON_StopMatching;

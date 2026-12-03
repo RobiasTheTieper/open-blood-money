@@ -805,7 +805,7 @@ resume:
         {
             {
                 volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-                args->clip = (u16)pScriptVariables->clip;
+                args->clip = pScriptVariables->clip;
                 args->playbackMode = ANIMCON_StopMatching;
             }
         }

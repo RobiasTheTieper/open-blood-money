@@ -654,7 +654,7 @@ finish_cleanup:
         seg->clip = M01_M01_Useable_Tastewine_savedAnim_Special_TasteWine_PickUp;
         seg->mode = PlayOnce;
         seg->from = 0.0f;
-        seg->to = vframe->pickupFrame;
+        seg->to = (f32)vframe->pickupFrame;
         seg->speed = 1.0f;
         return __ob_rt_alien_call(pSS, frame->userScript, pFrame, 12, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
     }
@@ -674,7 +674,7 @@ finish_cleanup:
         vframe->actionFlags.b1 = ((const HandPropArguments *)seg)->result.b0;
         seg->clip = M01_M01_Useable_Tastewine_savedAnim_Special_TasteWine_PickUp;
         seg->mode = PlayOnce;
-        seg->from = vframe->pickupFrame;
+        seg->from = (f32)vframe->pickupFrame;
         seg->to = -1.0f;
         seg->speed = 1.0f;
         return __ob_rt_alien_call(pSS, frame->userScript, pFrame, 14, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -714,7 +714,7 @@ finish_cleanup:
         seg->clip = M01_M01_Useable_Tastewine_savedAnim_Special_TasteWine_PutDown;
         seg->mode = PlayOnce;
         seg->from = 0.0f;
-        seg->to = vframe->putDownFrame;
+        seg->to = (f32)vframe->putDownFrame;
         seg->speed = 1.0f;
         return __ob_rt_alien_call(pSS, frame->userScript, pFrame, 19, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
     }
@@ -736,7 +736,7 @@ finish_cleanup:
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = M01_M01_Useable_Tastewine_savedAnim_Special_TasteWine_PutDown;
         seg->mode = PlayOnce;
-        seg->from = vframe->putDownFrame;
+        seg->from = (f32)vframe->putDownFrame;
         seg->to = -1.0f;
         seg->speed = 1.0f;
         return __ob_rt_alien_call(pSS, frame->userScript, pFrame, 21, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);

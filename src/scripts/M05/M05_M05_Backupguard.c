@@ -1387,7 +1387,7 @@ resume:
         if (stateFlags & 1) {
             pStateVariables->alertFlags = stateFlags & 0xFE;
             next = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
-            next->clip = (u16)Alllevels_Human_savedAnim_Movement_Ambient_Stand_Alert;
+            next->clip = Alllevels_Human_savedAnim_Movement_Ambient_Stand_Alert;
             next->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_StartAnimationSegment_fc);
             return SC_CONTINUE;

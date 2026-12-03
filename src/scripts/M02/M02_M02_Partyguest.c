@@ -1499,7 +1499,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(M02_M02_Partyguest_ConsumeItemState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        vframe->anchor = (u32)pScriptVariables->bartender;
+        vframe->anchor = pScriptVariables->bartender;
         ScriptImports.Zgeom__Getposdir(vframe->anchor, &frame->anchorPosition, &frame->anchorDirection);
         ((volatile M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->target = (uptr)(SC_POINTER_TYPED_WORD(const STATECONTROLLER *))*(SC_POINTER_TYPED_WORD(const STATECONTROLLER *)*)&pScriptVariables->drinkSpot;
         ((volatile M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->followCallback = NULL;
@@ -1508,7 +1508,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         *(volatile ScriptArgumentWord *)&frame->moveResult = *(ScriptArgumentWord *)&((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->result;
-        ((volatile Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->item = (u32)pScriptVariables->bartender;
+        ((volatile Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->item = pScriptVariables->bartender;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PickUpItemWithLeftHand_fc);
         return SC_CONTINUE;
     case 3:
@@ -1517,7 +1517,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 4:
-        ((volatile Alllevels_Human_ConsumeItem_Frame *)pFrame->m_pNextVariables)->itemArg = (u32)pScriptVariables->bartender;
+        ((volatile Alllevels_Human_ConsumeItem_Frame *)pFrame->m_pNextVariables)->itemArg = pScriptVariables->bartender;
         ((volatile Alllevels_Human_ConsumeItem_Frame *)pFrame->m_pNextVariables)->biteLimit = 2;
         ((volatile Alllevels_Human_ConsumeItem_Frame *)pFrame->m_pNextVariables)->biteDelay = (sptr)(const STATECONTROLLER *)3;
         ((volatile Alllevels_Human_ConsumeItem_Frame *)pFrame->m_pNextVariables)->checkInfection = 1;
@@ -1526,7 +1526,7 @@ resume:
         return SC_CONTINUE;
     case 5:
         ScriptImports.Item__Clearfooddrinkinfection(pScriptVariables->bartender);
-        ((volatile Alllevels_Human_PlaceLeftHandItem75Animation_Frame *)pFrame->m_pNextVariables)->item = (u32)pScriptVariables->bartender;
+        ((volatile Alllevels_Human_PlaceLeftHandItem75Animation_Frame *)pFrame->m_pNextVariables)->item = pScriptVariables->bartender;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_PlaceLeftHandItem75Animation_fc);
         return SC_CONTINUE;
     case 6:
@@ -1757,14 +1757,14 @@ resume:
         vframe->moveResult = ((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)pScriptVariables->startAnim;
+            args->clip = pScriptVariables->startAnim;
             args->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 3: {
         volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)pScriptVariables->stopAnim;
+        args->clip = pScriptVariables->stopAnim;
         args->playbackMode = ANIMCON_StopMatching;
     }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -1943,14 +1943,14 @@ resume:
         vframe->moveResult = ((M02_MoveToTarget_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)pScriptVariables->smoking;
+            args->clip = pScriptVariables->smoking;
             args->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 3: {
         volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)pScriptVariables->smoking;
+        args->clip = pScriptVariables->smoking;
         args->playbackMode = ANIMCON_StopMatching;
     }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -2061,7 +2061,7 @@ wait_check:
         frame->clip = (u16)((M02_M02_Partymember_ChooseIdleAnimation_Frame *)next2)->chosenClip;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next2;
-            vargs->clip = (u16)vframe->clip;
+            vargs->clip = vframe->clip;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -2158,7 +2158,7 @@ resume:
         frame->clip = (u16)((M02_M02_Partymember_ChooseIdleAnimation_Frame *)next)->chosenClip;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next;
-            vargs->clip = (u16)vframe->clip;
+            vargs->clip = vframe->clip;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -2330,7 +2330,7 @@ f32 M02_M02_Partyguest_LeanOnRailingState_destroy(ScriptState *pSS) {
         if (ScriptImports.Zhm3Actor__Actorbeingpushed(pSS->m_rThis) == 0) {
             next = (Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables;
             next->playbackMode = ANIMCON_StopMatching;
-            next->clip = (u16)pScriptVariables->leanOnRailingStopAnim;
+            next->clip = pScriptVariables->leanOnRailingStopAnim;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
             return SC_CONTINUE;
         }
@@ -3311,7 +3311,7 @@ resume:
         frame->clip = (u16)((M02_M02_Partymember_ChooseIdleAnimation_Frame *)next)->chosenClip;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next;
-            vargs->clip = (u16)vframe->clip;
+            vargs->clip = vframe->clip;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -3383,7 +3383,7 @@ resume:
         vframe->firstCallResult = next->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next;
-            vargs->clip = (u16)pScriptVariables->pushButtonLeftAnim;
+            vargs->clip = pScriptVariables->pushButtonLeftAnim;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);

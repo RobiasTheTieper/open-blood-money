@@ -1479,7 +1479,7 @@ resume:
         volatile ScriptAnimationSegmentFrame *playback;
         frame->contactFrame = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, vars->shootAnim, eMeta_CONTACT);
         playback = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        playback->clip = (u16)vars->shootAnim;
+        playback->clip = vars->shootAnim;
         playback->mode = ANIMCON_StopMatching;
         playback->from = 0.0f;
         playback->to = (f32)(s16)frame->contactFrame;
@@ -1494,7 +1494,7 @@ resume:
         volatile ScriptAnimationSegmentFrame *playback;
         ScriptImports.Audio__Playsound3D(vars->gunshotSound, pSS->m_rThis);
         playback = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        playback->clip = (u16)vars->shootAnim;
+        playback->clip = vars->shootAnim;
         playback->mode = ANIMCON_StopMatching;
         playback->from = (f32)(s16)frame->contactFrame;
         playback->to = -1.0f;
@@ -2568,7 +2568,7 @@ void M03_M03_Actormauser_RehearseState_on_evm03_dialogchoreactor(ScriptState *pS
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->dialogState = (u8)payload->dialogState;
+    pScriptVariables->dialogState = payload->dialogState;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M03_M03_Actormauser_FreakoutState;
     __ob_rt_call_state(pSS, stateFrame, 3, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -2584,7 +2584,7 @@ void M03_M03_Actormauser_RehearseState_on_evm03_rehearsal(ScriptState *pSS, ZMSG
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->moveEnabled = (u8)payload->moveEnabled;
+    pScriptVariables->moveEnabled = payload->moveEnabled;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M03_M03_Actormauser_ActBoysState;
     __ob_rt_call_state(pSS, stateFrame, 4, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -2623,7 +2623,7 @@ void M03_M03_Actormauser_WaitForDialogState_on_evm03_dialogchoreactor(ScriptStat
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->dialogState = (u8)payload->dialogState;
+    pScriptVariables->dialogState = payload->dialogState;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M03_M03_Actormauser_FreakoutState;
     __ob_rt_call_state(pSS, stateFrame, 8, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -2675,7 +2675,7 @@ resume:
 loop_check:
         if ((s8)vframe->counter < 6) {
             next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-            next->clip = (u16)Alllevels_Human_savedAnim_Movement_Ambient_Stand_Tense;
+            next->clip = Alllevels_Human_savedAnim_Movement_Ambient_Stand_Tense;
             next->playbackMode = ANIMCON_StopMatching;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
@@ -3031,7 +3031,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next)->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next)->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         *(volatile s32 *)&next->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
@@ -3217,7 +3217,7 @@ resume:
         volatile ScriptAnimationSegmentFrame *playback;
         frame->contactFrame = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, vars->shootAnim, eMeta_CONTACT);
         playback = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        playback->clip = (u16)vars->shootAnim;
+        playback->clip = vars->shootAnim;
         playback->mode = ANIMCON_StopMatching;
         playback->from = 0.0f;
         playback->to = (f32)(s16)frame->contactFrame;
@@ -3264,7 +3264,7 @@ resume:
         }
     case 6: {
         volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        playback->clip = (u16)vars->shootAnim;
+        playback->clip = vars->shootAnim;
         playback->mode = ANIMCON_StopMatching;
         playback->from = (f32)(s16)frame->contactFrame;
         playback->to = -1.0f;

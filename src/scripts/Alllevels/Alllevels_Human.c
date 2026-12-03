@@ -2337,7 +2337,7 @@ f32 Alllevels_Human_PlayAnimationIfAllowed(ScriptState *pSS) {
     case 1:
         if (ScriptImports.Zhm3Actor__Canplayanimpf(pSS->m_rThis, vframe->clip, vframe->playbackMode)) {
             next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-            next->clip = (u16)vframe->clip;
+            next->clip = vframe->clip;
             next->playbackMode = vframe->playbackMode;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
@@ -3371,14 +3371,14 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Human_KillHitmanInClosetState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (u32)pStateVariables->closet;
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = pStateVariables->closet;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 1;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
         frame->turnResult = (vframe->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        ((volatile Alllevels_Human_FaceTargetAndSpeak_Frame *)pFrame->m_pNextVariables)->target = (u32)Alllevels_Perceptionconverter_savedHitman;
+        ((volatile Alllevels_Human_FaceTargetAndSpeak_Frame *)pFrame->m_pNextVariables)->target = Alllevels_Perceptionconverter_savedHitman;
         ((volatile Alllevels_Human_FaceTargetAndSpeak_Frame *)pFrame->m_pNextVariables)->warningLevel = resume2;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_FaceTargetAndSpeak_fc);
         return SC_CONTINUE;
@@ -3402,7 +3402,7 @@ check_timeout:
             pFrame->m_lFunctionIndex = 8;
             return 1.0f;
         }
-        ((volatile Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables)->target = (u32)Alllevels_Perceptionconverter_savedHitman;
+        ((volatile Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables)->target = Alllevels_Perceptionconverter_savedHitman;
         ((volatile Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables)->duration = 0.0f;
         __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Human_AimWeaponAtObject_fc);
         return SC_CONTINUE;
@@ -6016,7 +6016,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToPositionWithFollowUp_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->walkResult = (u32)((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->walkResult = ((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (uptr)(const FUNCTIONCONTROLLER *)*(SC_POINTER_TYPED_WORD(const FUNCTIONCONTROLLER *)*)&pScriptVariables->target;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 1;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
@@ -6107,7 +6107,7 @@ check_timeout:
         }
         goto check_timeout;
     case 12:
-        vframe->runResult = (u32)((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->runResult = ((volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         goto check_timeout;
     case 13:
     default:
@@ -7771,7 +7771,7 @@ f32 Alllevels_Human_RepositionAndFireState_F161(ScriptState *pSS) {
                     }
                 case 2: {
                     volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *args = (volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables;
-                    args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+                    args->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
                     args->playbackMode = ANIMCON_StopMatching;
                 }
                     __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
@@ -8727,21 +8727,21 @@ f32 Alllevels_Human_RepositionAndFireState_F163(ScriptState *pSS) {
         frame->callFlags = (frame->callFlags & ~REPOSITION_CALL_FLAG_TURNED) | ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->result;
         vframe->roll = ScriptImports.Engine__Random();
         if (vframe->roll < 0.5f) {
-            ((volatile Alllevels_Human_PlayAnimationIfAllowed_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Human_savedAnim_Movement_Walk_Left;
+            ((volatile Alllevels_Human_PlayAnimationIfAllowed_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Human_savedAnim_Movement_Walk_Left;
             ((volatile Alllevels_Human_PlayAnimationIfAllowed_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching | ANIMCON_Mirror;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlayAnimationIfAllowed_fc);
             return SC_CONTINUE;
         }
-        ((volatile Alllevels_Human_PlayAnimationIfAllowed_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Human_savedAnim_Movement_Walk_Left;
+        ((volatile Alllevels_Human_PlayAnimationIfAllowed_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Human_savedAnim_Movement_Walk_Left;
         ((volatile Alllevels_Human_PlayAnimationIfAllowed_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_PlayAnimationIfAllowed_fc);
         return SC_CONTINUE;
     case 3:
         next = (Alllevels_Human_PlayAnimationIfAllowed_Frame *)pFrame->m_pNextVariables;
-        vframe->playedFirst = (u32)next->played;
+        vframe->playedFirst = next->played;
         vframe->playedMove = vframe->playedFirst & 1;
         if (!(vframe->callFlags & REPOSITION_CALL_FLAG_PLAYED_MOVE)) {
-            *(volatile u16 *)&next->clip = (u16)Alllevels_Human_savedAnim_Movement_Walk_Left;
+            *(volatile u16 *)&next->clip = Alllevels_Human_savedAnim_Movement_Walk_Left;
             *(volatile s32 *)&((Alllevels_Human_PlayAnimationIfAllowed_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching;
             __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PlayAnimationIfAllowed_fc);
             return SC_CONTINUE;
@@ -8756,17 +8756,17 @@ check_timeout:
         *(s8 *)&frame->frameFlags = ((u32)(vframe->callFlags & 0xFF) >> 1) & 1;
         break;
     case 4:
-        vframe->playedSecond = (u32)((volatile Alllevels_Human_PlayAnimationIfAllowed_Frame *)pFrame->m_pNextVariables)->played;
+        vframe->playedSecond = ((volatile Alllevels_Human_PlayAnimationIfAllowed_Frame *)pFrame->m_pNextVariables)->played;
         played = vframe->playedSecond;
 record_anim_played:
         vframe->callFlags = (vframe->callFlags & ~REPOSITION_CALL_FLAG_PLAYED_MOVE) | ((played & 1) * REPOSITION_CALL_FLAG_PLAYED_MOVE);
         goto check_timeout;
     case 5:
         next2 = (Alllevels_Human_PlayAnimationIfAllowed_Frame *)pFrame->m_pNextVariables;
-        vframe->playedThird = (u32)next2->played;
+        vframe->playedThird = next2->played;
         vframe->playedMove = vframe->playedThird & 1;
         if (!(vframe->callFlags & REPOSITION_CALL_FLAG_PLAYED_MOVE)) {
-            *(volatile u16 *)&next2->clip = (u16)Alllevels_Human_savedAnim_Movement_Walk_Left;
+            *(volatile u16 *)&next2->clip = Alllevels_Human_savedAnim_Movement_Walk_Left;
             *(volatile s32 *)&((Alllevels_Human_PlayAnimationIfAllowed_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching | ANIMCON_Mirror;
             __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_PlayAnimationIfAllowed_fc);
             return SC_CONTINUE;
@@ -8774,7 +8774,7 @@ record_anim_played:
             goto check_timeout;
         }
     case 6:
-        vframe->playedFourth = (u32)((volatile Alllevels_Human_PlayAnimationIfAllowed_Frame *)pFrame->m_pNextVariables)->played;
+        vframe->playedFourth = ((volatile Alllevels_Human_PlayAnimationIfAllowed_Frame *)pFrame->m_pNextVariables)->played;
         played = vframe->playedFourth;
         goto record_anim_played;
     }
@@ -9254,7 +9254,7 @@ f32 Alllevels_Human_ConsumeItem(ScriptState *pSS) {
                 playback->clip = variables->eatDrinkAnim;
                 playback->mode = UpperBodyMode;
                 playback->from = 0.0f;
-                playback->to = vframe->keyframe;
+                playback->to = (f32)vframe->keyframe;
                 playback->speed = 1.0f;
                 __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
                 return SC_CONTINUE;
@@ -9263,7 +9263,7 @@ f32 Alllevels_Human_ConsumeItem(ScriptState *pSS) {
                 playback = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
                 playback->clip = variables->eatDrinkAnim;
                 playback->mode = UpperBodyMode;
-                playback->from = vframe->keyframe;
+                playback->from = (f32)vframe->keyframe;
                 playback->to = -1.0f;
                 playback->speed = 1.0f;
                 __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -10783,7 +10783,7 @@ resume:
         vframe->runResult = ((Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)Alllevels_Human_savedAnim_Movement_Ambient_Stand_Scared;
+            args->clip = Alllevels_Human_savedAnim_Movement_Ambient_Stand_Scared;
             args->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -11193,7 +11193,7 @@ f32 Alllevels_Human_ChooseRandomProjectileWeapon(ScriptState *pSS) {
         pStateVariables->visibleWeaponCount = visibleprojectileweapons;
         if (visibleprojectileweapons != 0) {
             frame->weaponIndex = (s32)(ScriptImports.Engine__Random() * (f32)pStateVariables->visibleWeaponCount);
-            pScriptVariables->weapon = (u32)pStateVariables->visibleWeapons[vframe->weaponIndex];
+            pScriptVariables->weapon = pStateVariables->visibleWeapons[vframe->weaponIndex];
         }
         frame->resultFlags = pStateVariables->visibleWeaponCount > 0;
     }
@@ -15015,8 +15015,8 @@ f32 Alllevels_Human_PickUpItemWithDistanceAnimation(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_ChoosePickUpAnimationByDistance_fc);
         return SC_CONTINUE;
     case 2:
-        frame->chosenClip = (u16)((volatile Alllevels_Human_ChoosePickUpAnimationByDistance_Frame *)pFrame->m_pNextVariables)->clip;
-        frame->clip = (u16)vframe->chosenClip;
+        frame->chosenClip = ((volatile Alllevels_Human_ChoosePickUpAnimationByDistance_Frame *)pFrame->m_pNextVariables)->clip;
+        frame->clip = vframe->chosenClip;
         pScriptVariables->itemPickedUp = 0;
         vframe->metakeyframenr = (f32)ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, (s16)vframe->clip, eMeta_PICKUP);
         if (ScriptImports.Item__Getowner(vframe->item) != 0) {
@@ -15031,11 +15031,11 @@ f32 Alllevels_Human_PickUpItemWithDistanceAnimation(ScriptState *pSS) {
         ScriptImports.Zhm3Actor__Lockubanim(pSS->m_rThis, 0);
         {
             volatile Alllevels_Basefunc_PlayAnimationWithHandTarget_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationWithHandTarget_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)vframe->clip;
+            args->clip = vframe->clip;
             args->pickUpMode = 1;
             args->hand = 0;
             args->target = vframe->item;
-            args->blendFrames = vframe->metakeyframenr;
+            args->blendFrames = (s32)vframe->metakeyframenr;
             args->whileHeld = &Alllevels_Human_AttachItemToHand_fc;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationWithHandTarget_fc);
@@ -15091,8 +15091,8 @@ f32 Alllevels_Human_PickUpItemWithDistanceAnimationDirect(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_ChoosePickUpAnimationByDistance_fc);
         return SC_CONTINUE;
     case 2:
-        frame->chosenClip = (u16)((volatile Alllevels_Human_ChoosePickUpAnimationByDistance_Frame *)pFrame->m_pNextVariables)->clip;
-        frame->clip = (u16)vframe->chosenClip;
+        frame->chosenClip = ((volatile Alllevels_Human_ChoosePickUpAnimationByDistance_Frame *)pFrame->m_pNextVariables)->clip;
+        frame->clip = vframe->chosenClip;
         pScriptVariables->itemPickedUp = 0;
         vframe->metakeyframenr = (f32)ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, (s16)vframe->clip, eMeta_PICKUP);
         if (ScriptImports.Item__Getowner(vframe->weapon) != 0) {
@@ -15107,11 +15107,11 @@ f32 Alllevels_Human_PickUpItemWithDistanceAnimationDirect(ScriptState *pSS) {
         ScriptImports.Zhm3Actor__Lockubanim(pSS->m_rThis, 0);
         {
             volatile Alllevels_Basefunc_PlayAnimationWithHandTarget_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationWithHandTarget_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)vframe->clip;
+            args->clip = vframe->clip;
             args->pickUpMode = 0x8001;
             args->hand = 1;
             args->target = vframe->weapon;
-            args->blendFrames = vframe->metakeyframenr;
+            args->blendFrames = (s32)vframe->metakeyframenr;
             args->whileHeld = &Alllevels_Human_AttachItemToHand_fc;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationWithHandTarget_fc);
@@ -15142,10 +15142,10 @@ f32 Alllevels_Human_SetDefaultSitAnimations(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         *(u16 *)&pScriptVariables->getUpFastAnim = (u16)Alllevels_Human_savedAnim_Sit_GetUpFrontFast;
-        *(u16 *)&pScriptVariables->sitDownAnim = (u16)Alllevels_Human_savedAnim_Sit_SitDownFront;
-        *(volatile u16 *)&pScriptVariables->seatedClip = (u16)Alllevels_Human_savedAnim_Sit_SitRelaxed;
+        *(u16 *)&pScriptVariables->sitDownAnim = Alllevels_Human_savedAnim_Sit_SitDownFront;
+        *(volatile u16 *)&pScriptVariables->seatedClip = Alllevels_Human_savedAnim_Sit_SitRelaxed;
         *(volatile u16 *)&pScriptVariables->savedClip = (u16) * (u16 *)&pScriptVariables->invalidAnimId;
-        *(u16 *)&pScriptVariables->getUpAnim = (u16)Alllevels_Human_savedAnim_Sit_GetUpFront;
+        *(u16 *)&pScriptVariables->getUpAnim = Alllevels_Human_savedAnim_Sit_GetUpFront;
     }
     return __ob_rt_return(pSS);
 }
@@ -15266,7 +15266,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 1:
         next96 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next96->name = "/Movement/Ambient/Stand_Relaxed";
-        next96->currentClip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        next96->currentClip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_ResolveAnimationId_fc);
         return SC_CONTINUE;
     case 2:
@@ -15280,7 +15280,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 3:
         next22 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next22->name = "/Talk_Listen/Talk_01";
-        vframe->expressionsFacialPainAnim = (u16)next22->result;
+        vframe->expressionsFacialPainAnim = next22->result;
         Alllevels_Basefunc_savedAnim_Expressions_Facial_Pain = vframe->expressionsFacialPainAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Talk_Listen_Talk_01;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15288,7 +15288,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 4:
         next33 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next33->name = "/Talk_Listen/Talk_02";
-        vframe->talkListenTalk01Anim = (u16)next33->result;
+        vframe->talkListenTalk01Anim = next33->result;
         Alllevels_Human_savedAnim_Talk_Listen_Talk_01 = vframe->talkListenTalk01Anim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Talk_Listen_Talk_02;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15296,7 +15296,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 5:
         next44 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next44->name = "/Talk_Listen/Talk_04";
-        vframe->talkListenTalk02Anim = (u16)next44->result;
+        vframe->talkListenTalk02Anim = next44->result;
         Alllevels_Human_savedAnim_Talk_Listen_Talk_02 = vframe->talkListenTalk02Anim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Talk_Listen_Talk_04;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15304,7 +15304,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 6:
         next55 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next55->name = "/Talk_Listen/Listen_01";
-        vframe->talkListenTalk04Anim = (u16)next55->result;
+        vframe->talkListenTalk04Anim = next55->result;
         Alllevels_Human_savedAnim_Talk_Listen_Talk_04 = vframe->talkListenTalk04Anim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Talk_Listen_Listen_01;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15312,7 +15312,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 7:
         next66 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next66->name = "/Talk_Listen/Listen_02";
-        vframe->talkListenListen01Anim = (u16)next66->result;
+        vframe->talkListenListen01Anim = next66->result;
         Alllevels_Human_savedAnim_Talk_Listen_Listen_01 = vframe->talkListenListen01Anim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Talk_Listen_Listen_02;
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15320,7 +15320,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 8:
         next77 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next77->name = "/Talk_Listen/Listen_04";
-        vframe->talkListenListen02Anim = (u16)next77->result;
+        vframe->talkListenListen02Anim = next77->result;
         Alllevels_Human_savedAnim_Talk_Listen_Listen_02 = vframe->talkListenListen02Anim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Talk_Listen_Listen_04;
         __ob_rt_call(pSS, pFrame, 9, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15328,7 +15328,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 9:
         next88 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next88->name = "/_Special/BarAmbient";
-        vframe->talkListenListen04Anim = (u16)next88->result;
+        vframe->talkListenListen04Anim = next88->result;
         Alllevels_Human_savedAnim_Talk_Listen_Listen_04 = vframe->talkListenListen04Anim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim__Special_BarAmbient;
         __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15336,7 +15336,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 10:
         next = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next->name = "/_Special/BarGetUp";
-        vframe->specialBarAmbientAnim = (u16)next->result;
+        vframe->specialBarAmbientAnim = next->result;
         Alllevels_Human_savedAnim__Special_BarAmbient = vframe->specialBarAmbientAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim__Special_BarGetUp;
         __ob_rt_call(pSS, pFrame, 0xB, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15344,7 +15344,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 11:
         next2 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next2->name = "/_Special/BarSitDown";
-        vframe->specialBarGetUpAnim = (u16)next2->result;
+        vframe->specialBarGetUpAnim = next2->result;
         Alllevels_Human_savedAnim__Special_BarGetUp = vframe->specialBarGetUpAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim__Special_BarSitDown;
         __ob_rt_call(pSS, pFrame, 0xC, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15352,7 +15352,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 12:
         next3 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next3->name = "/Weapon/ShootPoseGun";
-        vframe->specialBarSitDownAnim = (u16)next3->result;
+        vframe->specialBarSitDownAnim = next3->result;
         Alllevels_Human_savedAnim__Special_BarSitDown = vframe->specialBarSitDownAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Weapon_ShootPoseGun;
         __ob_rt_call(pSS, pFrame, 0xD, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15360,7 +15360,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 13:
         next4 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next4->name = "/Weapon/ShootPoseGun_02";
-        vframe->weaponShootPoseGunAnim = (u16)next4->result;
+        vframe->weaponShootPoseGunAnim = next4->result;
         Alllevels_Human_savedAnim_Weapon_ShootPoseGun = vframe->weaponShootPoseGunAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Weapon_ShootPoseGun_02;
         __ob_rt_call(pSS, pFrame, 0xE, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15368,7 +15368,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 14:
         next5 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next5->name = "/Weapon/ShootPoseGun_Kneel";
-        vframe->weaponShootPoseGun02Anim = (u16)next5->result;
+        vframe->weaponShootPoseGun02Anim = next5->result;
         Alllevels_Human_savedAnim_Weapon_ShootPoseGun_02 = vframe->weaponShootPoseGun02Anim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Weapon_ShootPoseGun_Kneel;
         __ob_rt_call(pSS, pFrame, 0xF, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15376,7 +15376,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 15:
         next6 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next6->name = "/Weapon/ShootPoseRifle";
-        vframe->weaponShootPoseGunKneelAnim = (u16)next6->result;
+        vframe->weaponShootPoseGunKneelAnim = next6->result;
         Alllevels_Human_savedAnim_Weapon_ShootPoseGun_Kneel = vframe->weaponShootPoseGunKneelAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Weapon_ShootPoseRifle;
         __ob_rt_call(pSS, pFrame, 0x10, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15384,7 +15384,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 16:
         next7 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next7->name = "/Weapon/ShootPoseRifle_Kneel";
-        vframe->weaponShootPoseRifleAnim = (u16)next7->result;
+        vframe->weaponShootPoseRifleAnim = next7->result;
         Alllevels_Human_savedAnim_Weapon_ShootPoseRifle = vframe->weaponShootPoseRifleAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Weapon_ShootPoseRifle_Kneel;
         __ob_rt_call(pSS, pFrame, 0x11, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15392,7 +15392,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 17:
         next8 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next8->name = "/Movement/Walk/Left";
-        vframe->weaponShootPoseRifleKneelAnim = (u16)next8->result;
+        vframe->weaponShootPoseRifleKneelAnim = next8->result;
         Alllevels_Human_savedAnim_Weapon_ShootPoseRifle_Kneel = vframe->weaponShootPoseRifleKneelAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Movement_Walk_Left;
         __ob_rt_call(pSS, pFrame, 0x12, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15400,7 +15400,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 18:
         next9 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next9->name = "/Cover/Cover_Walk_Left";
-        vframe->movementWalkLeftAnim = (u16)next9->result;
+        vframe->movementWalkLeftAnim = next9->result;
         Alllevels_Human_savedAnim_Movement_Walk_Left = vframe->movementWalkLeftAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Cover_Cover_Walk_Left;
         __ob_rt_call(pSS, pFrame, 0x13, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15408,7 +15408,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 19:
         next10 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next10->name = "/Cover/Blindfire_Rifle_Right";
-        vframe->coverCoverWalkLeftAnim = (u16)next10->result;
+        vframe->coverCoverWalkLeftAnim = next10->result;
         Alllevels_Human_savedAnim_Cover_Cover_Walk_Left = vframe->coverCoverWalkLeftAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Cover_Blindfire_Rifle_Right;
         __ob_rt_call(pSS, pFrame, 0x14, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15416,7 +15416,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 20:
         next12 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next12->name = "/Movement/Walk/Backwards";
-        vframe->coverBlindfireRifleRightAnim = (u16)next12->result;
+        vframe->coverBlindfireRifleRightAnim = next12->result;
         Alllevels_Human_savedAnim_Cover_Blindfire_Rifle_Right = vframe->coverBlindfireRifleRightAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Movement_Walk_Backwards;
         __ob_rt_call(pSS, pFrame, 0x15, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15424,7 +15424,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 21:
         next13 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next13->name = "/AI/JumpBack";
-        vframe->movementWalkBackwardsAnim = (u16)next13->result;
+        vframe->movementWalkBackwardsAnim = next13->result;
         Alllevels_Human_savedAnim_Movement_Walk_Backwards = vframe->movementWalkBackwardsAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_AI_JumpBack;
         __ob_rt_call(pSS, pFrame, 0x16, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15432,7 +15432,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 22:
         next14 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next14->name = "/UpperBody/Shrug_Shoulder";
-        vframe->aiJumpBackAnim = (u16)next14->result;
+        vframe->aiJumpBackAnim = next14->result;
         Alllevels_Human_savedAnim_AI_JumpBack = vframe->aiJumpBackAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_UpperBody_Shrug_Shoulder;
         __ob_rt_call(pSS, pFrame, 0x17, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15440,7 +15440,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 23:
         next15 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next15->name = "/UpperBody/Headset";
-        vframe->upperBodyShrugShoulderAnim = (u16)next15->result;
+        vframe->upperBodyShrugShoulderAnim = next15->result;
         Alllevels_Human_savedAnim_UpperBody_Shrug_Shoulder = vframe->upperBodyShrugShoulderAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_UpperBody_Headset;
         __ob_rt_call(pSS, pFrame, 0x18, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15448,7 +15448,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 24:
         next16 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next16->name = "/Patrol/UB_Stand_Guard";
-        vframe->upperBodyHeadsetAnim = (u16)next16->result;
+        vframe->upperBodyHeadsetAnim = next16->result;
         Alllevels_Human_savedAnim_UpperBody_Headset = vframe->upperBodyHeadsetAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Patrol_UB_Stand_Guard;
         __ob_rt_call(pSS, pFrame, 0x19, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15456,7 +15456,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 25:
         next17 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next17->name = "/Movement/Ambient/Stand_Tense";
-        vframe->patrolUBStandGuardAnim = (u16)next17->result;
+        vframe->patrolUBStandGuardAnim = next17->result;
         Alllevels_Human_savedAnim_Patrol_UB_Stand_Guard = vframe->patrolUBStandGuardAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Movement_Ambient_Stand_Tense;
         __ob_rt_call(pSS, pFrame, 0x1A, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15464,7 +15464,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 26:
         next18 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next18->name = "/Movement/Ambient/Stand_Alert";
-        vframe->movementAmbientStandTenseAnim = (u16)next18->result;
+        vframe->movementAmbientStandTenseAnim = next18->result;
         Alllevels_Human_savedAnim_Movement_Ambient_Stand_Tense = vframe->movementAmbientStandTenseAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Movement_Ambient_Stand_Alert;
         __ob_rt_call(pSS, pFrame, 0x1B, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15472,7 +15472,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 27:
         next19 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next19->name = "/Movement/Ambient/Stand_Scared";
-        vframe->movementAmbientStandAlertAnim = (u16)next19->result;
+        vframe->movementAmbientStandAlertAnim = next19->result;
         Alllevels_Human_savedAnim_Movement_Ambient_Stand_Alert = vframe->movementAmbientStandAlertAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Movement_Ambient_Stand_Scared_2;
         __ob_rt_call(pSS, pFrame, 0x1C, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15480,7 +15480,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 28:
         next20 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next20->name = "/UpperBody/HeadLook";
-        vframe->movementAmbientStandScaredAltAnim = (u16)next20->result;
+        vframe->movementAmbientStandScaredAltAnim = next20->result;
         Alllevels_Human_savedAnim_Movement_Ambient_Stand_Scared_2 = vframe->movementAmbientStandScaredAltAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_UpperBody_HeadLook;
         __ob_rt_call(pSS, pFrame, 0x1D, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15488,7 +15488,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 29:
         next21 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next21->name = "/Ambient_02/Spot_Body_Kneel";
-        vframe->upperBodyHeadLookAnim = (u16)next21->result;
+        vframe->upperBodyHeadLookAnim = next21->result;
         Alllevels_Human_savedAnim_UpperBody_HeadLook = vframe->upperBodyHeadLookAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Ambient_02_Spot_Body_Kneel;
         __ob_rt_call(pSS, pFrame, 0x1E, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15496,7 +15496,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 30:
         next23 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next23->name = "/UpperBody/LookLeftRight";
-        vframe->ambient02SpotBodyKneelAnim = (u16)next23->result;
+        vframe->ambient02SpotBodyKneelAnim = next23->result;
         Alllevels_Human_savedAnim_Ambient_02_Spot_Body_Kneel = vframe->ambient02SpotBodyKneelAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_UpperBody_LookLeftRight;
         __ob_rt_call(pSS, pFrame, 0x1F, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15504,7 +15504,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 31:
         next24 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next24->name = "/UpperBody/LookWatch";
-        vframe->upperBodyLookLeftRightAnim = (u16)next24->result;
+        vframe->upperBodyLookLeftRightAnim = next24->result;
         Alllevels_Human_savedAnim_UpperBody_LookLeftRight = vframe->upperBodyLookLeftRightAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_UpperBody_LookWatch;
         __ob_rt_call(pSS, pFrame, 0x20, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15512,7 +15512,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 32:
         next25 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next25->name = "/UpperBody/Cough";
-        vframe->upperBodyLookWatchAnim = (u16)next25->result;
+        vframe->upperBodyLookWatchAnim = next25->result;
         Alllevels_Human_savedAnim_UpperBody_LookWatch = vframe->upperBodyLookWatchAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_UpperBody_Cough;
         __ob_rt_call(pSS, pFrame, 0x21, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15520,7 +15520,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 33:
         next26 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next26->name = "/Turn/Left_180";
-        vframe->upperBodyCoughAnim = (u16)next26->result;
+        vframe->upperBodyCoughAnim = next26->result;
         Alllevels_Human_savedAnim_UpperBody_Cough = vframe->upperBodyCoughAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Turn_Left_180;
         __ob_rt_call(pSS, pFrame, 0x22, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15528,7 +15528,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 34:
         next27 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next27->name = "/Turn/Left_180_Quick";
-        vframe->turnLeft180Anim = (u16)next27->result;
+        vframe->turnLeft180Anim = next27->result;
         Alllevels_Human_savedAnim_Turn_Left_180 = vframe->turnLeft180Anim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Turn_Left_180_Quick;
         __ob_rt_call(pSS, pFrame, 0x23, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15536,7 +15536,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 35:
         next28 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next28->name = "/Turn/Left_135";
-        vframe->turnLeft180QuickAnim = (u16)next28->result;
+        vframe->turnLeft180QuickAnim = next28->result;
         Alllevels_Human_savedAnim_Turn_Left_180_Quick = vframe->turnLeft180QuickAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Turn_Left_135;
         __ob_rt_call(pSS, pFrame, 0x24, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15544,7 +15544,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 36:
         next29 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next29->name = "/Turn/Left_135_Quick";
-        vframe->turnLeft135Anim = (u16)next29->result;
+        vframe->turnLeft135Anim = next29->result;
         Alllevels_Human_savedAnim_Turn_Left_135 = vframe->turnLeft135Anim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Turn_Left_135_Quick;
         __ob_rt_call(pSS, pFrame, 0x25, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15552,7 +15552,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 37:
         next30 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next30->name = "/Turn/Left_90_Quick";
-        vframe->turnLeft135QuickAnim = (u16)next30->result;
+        vframe->turnLeft135QuickAnim = next30->result;
         Alllevels_Human_savedAnim_Turn_Left_135_Quick = vframe->turnLeft135QuickAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Turn_Left_90_Quick;
         __ob_rt_call(pSS, pFrame, 0x26, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15560,7 +15560,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 38:
         next31 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next31->name = "/Turn/Left_90";
-        vframe->turnLeft90QuickAnim = (u16)next31->result;
+        vframe->turnLeft90QuickAnim = next31->result;
         Alllevels_Human_savedAnim_Turn_Left_90_Quick = vframe->turnLeft90QuickAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Turn_Left_90;
         __ob_rt_call(pSS, pFrame, 0x27, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15568,7 +15568,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 39:
         next32 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next32->name = "/Turn/Left_45";
-        vframe->turnLeft90Anim = (u16)next32->result;
+        vframe->turnLeft90Anim = next32->result;
         Alllevels_Human_savedAnim_Turn_Left_90 = vframe->turnLeft90Anim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Turn_Left_45;
         __ob_rt_call(pSS, pFrame, 0x28, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15576,7 +15576,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 40:
         next34 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next34->name = "/Die/Near_Death_Fall_01";
-        vframe->turnLeft45Anim = (u16)next34->result;
+        vframe->turnLeft45Anim = next34->result;
         Alllevels_Human_savedAnim_Turn_Left_45 = vframe->turnLeft45Anim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Die_Near_Death_Fall_01;
         __ob_rt_call(pSS, pFrame, 0x29, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15584,7 +15584,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 41:
         next35 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next35->name = "/Eat_Drink/UB_Stand_Eat";
-        vframe->dieNearDeathFall01Anim = (u16)next35->result;
+        vframe->dieNearDeathFall01Anim = next35->result;
         Alllevels_Human_savedAnim_Die_Near_Death_Fall_01 = vframe->dieNearDeathFall01Anim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Eat_Drink_UB_Stand_Eat;
         __ob_rt_call(pSS, pFrame, 0x2A, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15592,7 +15592,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 42:
         next36 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next36->name = "/Eat_Drink/UB_Stand_Drink";
-        vframe->eatDrinkUBStandEatAnim = (u16)next36->result;
+        vframe->eatDrinkUBStandEatAnim = next36->result;
         Alllevels_Human_savedAnim_Eat_Drink_UB_Stand_Eat = vframe->eatDrinkUBStandEatAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Eat_Drink_UB_Stand_Drink;
         __ob_rt_call(pSS, pFrame, 0x2B, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15600,7 +15600,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 43:
         next37 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next37->name = "/Sit/SitDownFront";
-        vframe->eatDrinkUBStandDrinkAnim = (u16)next37->result;
+        vframe->eatDrinkUBStandDrinkAnim = next37->result;
         Alllevels_Human_savedAnim_Eat_Drink_UB_Stand_Drink = vframe->eatDrinkUBStandDrinkAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Sit_SitDownFront;
         __ob_rt_call(pSS, pFrame, 0x2C, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15608,7 +15608,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 44:
         next38 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next38->name = "/Sit/SitDownLeft";
-        vframe->sitSitDownFrontAnim = (u16)next38->result;
+        vframe->sitSitDownFrontAnim = next38->result;
         Alllevels_Human_savedAnim_Sit_SitDownFront = vframe->sitSitDownFrontAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Sit_SitDownLeft;
         __ob_rt_call(pSS, pFrame, 0x2D, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15616,7 +15616,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 45:
         next39 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next39->name = "/Sit/SitRelaxed";
-        vframe->sitSitDownLeftAnim = (u16)next39->result;
+        vframe->sitSitDownLeftAnim = next39->result;
         Alllevels_Human_savedAnim_Sit_SitDownLeft = vframe->sitSitDownLeftAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Sit_SitRelaxed;
         __ob_rt_call(pSS, pFrame, 0x2E, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15624,7 +15624,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 46:
         next40 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next40->name = "/Sit/GetUpFront";
-        vframe->sitSitRelaxedAnim = (u16)next40->result;
+        vframe->sitSitRelaxedAnim = next40->result;
         Alllevels_Human_savedAnim_Sit_SitRelaxed = vframe->sitSitRelaxedAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Sit_GetUpFront;
         __ob_rt_call(pSS, pFrame, 0x2F, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15632,7 +15632,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 47:
         next41 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next41->name = "/Sit/GetUpLeft";
-        vframe->sitGetUpFrontAnim = (u16)next41->result;
+        vframe->sitGetUpFrontAnim = next41->result;
         Alllevels_Human_savedAnim_Sit_GetUpFront = vframe->sitGetUpFrontAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Sit_GetUpLeft;
         __ob_rt_call(pSS, pFrame, 0x30, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15640,7 +15640,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 48:
         next42 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next42->name = "/Sit/GetUpFrontFast";
-        vframe->sitGetUpLeftAnim = (u16)next42->result;
+        vframe->sitGetUpLeftAnim = next42->result;
         Alllevels_Human_savedAnim_Sit_GetUpLeft = vframe->sitGetUpLeftAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Sit_GetUpFrontFast;
         __ob_rt_call(pSS, pFrame, 0x31, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15648,7 +15648,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 49:
         next43 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next43->name = "/Sit/GetUpLeftFast";
-        vframe->sitGetUpFrontFastAnim = (u16)next43->result;
+        vframe->sitGetUpFrontFastAnim = next43->result;
         Alllevels_Human_savedAnim_Sit_GetUpFrontFast = vframe->sitGetUpFrontFastAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Sit_GetUpLeftFast;
         __ob_rt_call(pSS, pFrame, 0x32, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15656,7 +15656,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 50:
         next45 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next45->name = "/Sit/SitPullChair";
-        vframe->sitGetUpLeftFastAnim = (u16)next45->result;
+        vframe->sitGetUpLeftFastAnim = next45->result;
         Alllevels_Human_savedAnim_Sit_GetUpLeftFast = vframe->sitGetUpLeftFastAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Sit_SitPullChair;
         __ob_rt_call(pSS, pFrame, 0x33, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15664,7 +15664,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 51:
         next46 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next46->name = "/Sit/SitPushChair";
-        vframe->sitSitPullChairAnim = (u16)next46->result;
+        vframe->sitSitPullChairAnim = next46->result;
         Alllevels_Human_savedAnim_Sit_SitPullChair = vframe->sitSitPullChairAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Sit_SitPushChair;
         __ob_rt_call(pSS, pFrame, 0x34, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15672,7 +15672,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 52:
         next47 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next47->name = "/Sit/SitRelaxed_Start";
-        vframe->sitSitPushChairAnim = (u16)next47->result;
+        vframe->sitSitPushChairAnim = next47->result;
         Alllevels_Human_savedAnim_Sit_SitPushChair = vframe->sitSitPushChairAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Sit_SitRelaxed_Start;
         __ob_rt_call(pSS, pFrame, 0x35, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15680,7 +15680,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 53:
         next48 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next48->name = "/Sit/SitRelaxed_Lean";
-        vframe->sitSitRelaxedStartAnim = (u16)next48->result;
+        vframe->sitSitRelaxedStartAnim = next48->result;
         Alllevels_Human_savedAnim_Sit_SitRelaxed_Start = vframe->sitSitRelaxedStartAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Sit_SitRelaxed_Lean;
         __ob_rt_call(pSS, pFrame, 0x36, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15688,7 +15688,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 54:
         next49 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next49->name = "/Sit/SitRelaxed_Stop";
-        vframe->sitSitRelaxedLeanAnim = (u16)next49->result;
+        vframe->sitSitRelaxedLeanAnim = next49->result;
         Alllevels_Human_savedAnim_Sit_SitRelaxed_Lean = vframe->sitSitRelaxedLeanAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Sit_SitRelaxed_Stop;
         __ob_rt_call(pSS, pFrame, 0x37, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15696,7 +15696,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 55:
         next50 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next50->name = "/Ambient_02/Sleep_LieDown";
-        vframe->sitSitRelaxedStopAnim = (u16)next50->result;
+        vframe->sitSitRelaxedStopAnim = next50->result;
         Alllevels_Human_savedAnim_Sit_SitRelaxed_Stop = vframe->sitSitRelaxedStopAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Ambient_02_Sleep_LieDown;
         __ob_rt_call(pSS, pFrame, 0x38, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15704,7 +15704,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 56:
         next51 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next51->name = "/Ambient_02/Sleep";
-        vframe->ambient02SleepLieDownAnim = (u16)next51->result;
+        vframe->ambient02SleepLieDownAnim = next51->result;
         Alllevels_Human_savedAnim_Ambient_02_Sleep_LieDown = vframe->ambient02SleepLieDownAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Ambient_02_Sleep;
         __ob_rt_call(pSS, pFrame, 0x39, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15712,7 +15712,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 57:
         next52 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next52->name = "/Ambient_02/Sleep_GetUp";
-        vframe->ambient02SleepAnim = (u16)next52->result;
+        vframe->ambient02SleepAnim = next52->result;
         Alllevels_Human_savedAnim_Ambient_02_Sleep = vframe->ambient02SleepAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Ambient_02_Sleep_GetUp;
         __ob_rt_call(pSS, pFrame, 0x3A, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15720,7 +15720,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 58:
         next53 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next53->name = "/UpperBody/Yawn";
-        vframe->ambient02SleepGetUpAnim = (u16)next53->result;
+        vframe->ambient02SleepGetUpAnim = next53->result;
         Alllevels_Human_savedAnim_Ambient_02_Sleep_GetUp = vframe->ambient02SleepGetUpAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_UpperBody_Yawn;
         __ob_rt_call(pSS, pFrame, 0x3B, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15728,7 +15728,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 59:
         next54 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next54->name = "/Ambient_02/Sleep_StandUp";
-        vframe->upperBodyYawnAnim = (u16)next54->result;
+        vframe->upperBodyYawnAnim = next54->result;
         Alllevels_Human_savedAnim_UpperBody_Yawn = vframe->upperBodyYawnAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Ambient_02_Sleep_StandUp;
         __ob_rt_call(pSS, pFrame, 0x3C, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15736,7 +15736,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 60:
         next56 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next56->name = "/Movement/Ambient/Stand_Sedated";
-        vframe->ambient02SleepStandUpAnim = (u16)next56->result;
+        vframe->ambient02SleepStandUpAnim = next56->result;
         Alllevels_Human_savedAnim_Ambient_02_Sleep_StandUp = vframe->ambient02SleepStandUpAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Movement_Ambient_Stand_Sedated;
         __ob_rt_call(pSS, pFrame, 0x3D, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15744,7 +15744,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 61:
         next57 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next57->name = "/Sit/SitSedated";
-        vframe->movementAmbientStandSedatedAnim = (u16)next57->result;
+        vframe->movementAmbientStandSedatedAnim = next57->result;
         Alllevels_Human_savedAnim_Movement_Ambient_Stand_Sedated = vframe->movementAmbientStandSedatedAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Sit_SitSedated;
         __ob_rt_call(pSS, pFrame, 0x3E, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15752,7 +15752,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 62:
         next58 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next58->name = "/Sit/SitSedated_Fall";
-        vframe->sitSitSedatedAnim = (u16)next58->result;
+        vframe->sitSitSedatedAnim = next58->result;
         Alllevels_Human_savedAnim_Sit_SitSedated = vframe->sitSitSedatedAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Sit_SitSedated_Fall;
         __ob_rt_call(pSS, pFrame, 0x3F, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15760,7 +15760,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 63:
         next59 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next59->name = "/UpperBody/Sedated";
-        vframe->sitSitSedatedFallAnim = (u16)next59->result;
+        vframe->sitSitSedatedFallAnim = next59->result;
         Alllevels_Human_savedAnim_Sit_SitSedated_Fall = vframe->sitSitSedatedFallAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_UpperBody_Sedated;
         __ob_rt_call(pSS, pFrame, 0x40, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15768,7 +15768,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 64:
         next60 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next60->name = "/Hero_Generic/PushButtonLeft";
-        vframe->upperBodySedatedAnim = (u16)next60->result;
+        vframe->upperBodySedatedAnim = next60->result;
         Alllevels_Human_savedAnim_UpperBody_Sedated = vframe->upperBodySedatedAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Hero_Generic_PushButtonLeft;
         __ob_rt_call(pSS, pFrame, 0x41, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15776,7 +15776,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 65:
         next61 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next61->name = "/Movement/Ambient/Stand_Scared";
-        vframe->heroGenericPushButtonLeftAnim = (u16)next61->result;
+        vframe->heroGenericPushButtonLeftAnim = next61->result;
         Alllevels_Human_savedAnim_Hero_Generic_PushButtonLeft = vframe->heroGenericPushButtonLeftAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Movement_Ambient_Stand_Scared;
         __ob_rt_call(pSS, pFrame, 0x42, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15784,7 +15784,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 66:
         next62 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next62->name = "/Crouch_Rise/Hide_Crouch_Down";
-        vframe->movementAmbientStandScaredAnim = (u16)next62->result;
+        vframe->movementAmbientStandScaredAnim = next62->result;
         Alllevels_Human_savedAnim_Movement_Ambient_Stand_Scared = vframe->movementAmbientStandScaredAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Crouch_Rise_Hide_Crouch_Down;
         __ob_rt_call(pSS, pFrame, 0x43, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15792,7 +15792,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 67:
         next63 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next63->name = "/Crouch_Rise/Hide_Crouch_Cycle";
-        vframe->crouchRiseHideCrouchDownAnim = (u16)next63->result;
+        vframe->crouchRiseHideCrouchDownAnim = next63->result;
         Alllevels_Human_savedAnim_Crouch_Rise_Hide_Crouch_Down = vframe->crouchRiseHideCrouchDownAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Crouch_Rise_Hide_Crouch_Cycle;
         __ob_rt_call(pSS, pFrame, 0x44, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15800,7 +15800,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 68:
         next64 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next64->name = "/Crouch_Rise/Hide_Crouch_Up";
-        vframe->crouchRiseHideCrouchCycleAnim = (u16)next64->result;
+        vframe->crouchRiseHideCrouchCycleAnim = next64->result;
         Alllevels_Human_savedAnim_Crouch_Rise_Hide_Crouch_Cycle = vframe->crouchRiseHideCrouchCycleAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Crouch_Rise_Hide_Crouch_Up;
         __ob_rt_call(pSS, pFrame, 0x45, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15808,7 +15808,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 69:
         next65 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next65->name = "/AI/Surrender";
-        vframe->crouchRiseHideCrouchUpAnim = (u16)next65->result;
+        vframe->crouchRiseHideCrouchUpAnim = next65->result;
         Alllevels_Human_savedAnim_Crouch_Rise_Hide_Crouch_Up = vframe->crouchRiseHideCrouchUpAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_AI_Surrender;
         __ob_rt_call(pSS, pFrame, 0x46, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15816,7 +15816,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 70:
         next67 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next67->name = "/AI/Surrender_Crouch";
-        vframe->aiSurrenderAnim = (u16)next67->result;
+        vframe->aiSurrenderAnim = next67->result;
         Alllevels_Human_savedAnim_AI_Surrender = vframe->aiSurrenderAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_AI_Surrender_Crouch;
         __ob_rt_call(pSS, pFrame, 0x47, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15824,7 +15824,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 71:
         next68 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next68->name = "/AI/Point_Direction";
-        vframe->aiSurrenderCrouchAnim = (u16)next68->result;
+        vframe->aiSurrenderCrouchAnim = next68->result;
         Alllevels_Human_savedAnim_AI_Surrender_Crouch = vframe->aiSurrenderCrouchAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_AI_Point_Direction;
         __ob_rt_call(pSS, pFrame, 0x48, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15832,7 +15832,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 72:
         next69 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next69->name = "/AI/Deny_Access_01";
-        vframe->aiPointDirectionAnim = (u16)next69->result;
+        vframe->aiPointDirectionAnim = next69->result;
         Alllevels_Human_savedAnim_AI_Point_Direction = vframe->aiPointDirectionAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_AI_Deny_Access_01_2;
         __ob_rt_call(pSS, pFrame, 0x49, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15840,7 +15840,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 73:
         next70 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next70->name = "/AI/Deny_Access_02";
-        vframe->aiDenyAccess01AltAnim = (u16)next70->result;
+        vframe->aiDenyAccess01AltAnim = next70->result;
         Alllevels_Human_savedAnim_AI_Deny_Access_01_2 = vframe->aiDenyAccess01AltAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_AI_Deny_Access_02;
         __ob_rt_call(pSS, pFrame, 0x4A, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15848,7 +15848,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 74:
         next71 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next71->name = "/AI/Deny_Access_03";
-        vframe->aiDenyAccess02Anim = (u16)next71->result;
+        vframe->aiDenyAccess02Anim = next71->result;
         Alllevels_Human_savedAnim_AI_Deny_Access_02 = vframe->aiDenyAccess02Anim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_AI_Deny_Access_03;
         __ob_rt_call(pSS, pFrame, 0x4B, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15856,7 +15856,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 75:
         next72 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next72->name = "/AI/Deny_Access_04";
-        vframe->aiDenyAccess03Anim = (u16)next72->result;
+        vframe->aiDenyAccess03Anim = next72->result;
         Alllevels_Human_savedAnim_AI_Deny_Access_03 = vframe->aiDenyAccess03Anim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_AI_Deny_Access_04;
         __ob_rt_call(pSS, pFrame, 0x4C, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15864,7 +15864,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 76:
         next73 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next73->name = "/Crouch_Rise/From_Stomach";
-        vframe->aiDenyAccess04Anim = (u16)next73->result;
+        vframe->aiDenyAccess04Anim = next73->result;
         Alllevels_Human_savedAnim_AI_Deny_Access_04 = vframe->aiDenyAccess04Anim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Crouch_Rise_From_Stomach;
         __ob_rt_call(pSS, pFrame, 0x4D, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15872,7 +15872,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 77:
         next74 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next74->name = "/Crouch_Rise/From_Stomach_Fast";
-        vframe->crouchRiseFromStomachAnim = (u16)next74->result;
+        vframe->crouchRiseFromStomachAnim = next74->result;
         Alllevels_Human_savedAnim_Crouch_Rise_From_Stomach = vframe->crouchRiseFromStomachAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Crouch_Rise_From_Stomach_Fast;
         __ob_rt_call(pSS, pFrame, 0x4E, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15880,7 +15880,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 78:
         next75 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next75->name = "/Crouch_Rise/From_Back";
-        vframe->crouchRiseFromStomachFastAnim = (u16)next75->result;
+        vframe->crouchRiseFromStomachFastAnim = next75->result;
         Alllevels_Human_savedAnim_Crouch_Rise_From_Stomach_Fast = vframe->crouchRiseFromStomachFastAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Crouch_Rise_From_Back;
         __ob_rt_call(pSS, pFrame, 0x4F, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15888,7 +15888,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 79:
         next76 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next76->name = "/Crouch_Rise/From_Back_Fast";
-        vframe->crouchRiseFromBackAnim = (u16)next76->result;
+        vframe->crouchRiseFromBackAnim = next76->result;
         Alllevels_Human_savedAnim_Crouch_Rise_From_Back = vframe->crouchRiseFromBackAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Crouch_Rise_From_Back_Fast;
         __ob_rt_call(pSS, pFrame, 0x50, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15896,7 +15896,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 80:
         next78 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next78->name = "/Die/Near_Death_Fall_01";
-        vframe->crouchRiseFromBackFastAnim = (u16)next78->result;
+        vframe->crouchRiseFromBackFastAnim = next78->result;
         Alllevels_Human_savedAnim_Crouch_Rise_From_Back_Fast = vframe->crouchRiseFromBackFastAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Die_Near_Death_Fall_01_2;
         __ob_rt_call(pSS, pFrame, 0x51, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15904,7 +15904,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 81:
         next79 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next79->name = "/Die/Near_Death_Fall_02";
-        vframe->dieNearDeathFall01AltAnim = (u16)next79->result;
+        vframe->dieNearDeathFall01AltAnim = next79->result;
         Alllevels_Human_savedAnim_Die_Near_Death_Fall_01_2 = vframe->dieNearDeathFall01AltAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Die_Near_Death_Fall_02;
         __ob_rt_call(pSS, pFrame, 0x52, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15912,7 +15912,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 82:
         next80 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next80->name = "/Die/Near_Death_Ambient_01";
-        vframe->dieNearDeathFall02Anim = (u16)next80->result;
+        vframe->dieNearDeathFall02Anim = next80->result;
         Alllevels_Human_savedAnim_Die_Near_Death_Fall_02 = vframe->dieNearDeathFall02Anim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Die_Near_Death_Ambient_01;
         __ob_rt_call(pSS, pFrame, 0x53, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15920,7 +15920,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 83:
         next81 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next81->name = "/Die/Near_Death_Ambient_02";
-        vframe->dieNearDeathAmbient01Anim = (u16)next81->result;
+        vframe->dieNearDeathAmbient01Anim = next81->result;
         Alllevels_Human_savedAnim_Die_Near_Death_Ambient_01 = vframe->dieNearDeathAmbient01Anim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Die_Near_Death_Ambient_02;
         __ob_rt_call(pSS, pFrame, 0x54, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15928,7 +15928,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 84:
         next82 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next82->name = "/UpperBody/Grumble";
-        vframe->dieNearDeathAmbient02Anim = (u16)next82->result;
+        vframe->dieNearDeathAmbient02Anim = next82->result;
         Alllevels_Human_savedAnim_Die_Near_Death_Ambient_02 = vframe->dieNearDeathAmbient02Anim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_UpperBody_Grumble;
         __ob_rt_call(pSS, pFrame, 0x55, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15936,7 +15936,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 85:
         next83 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next83->name = "/UpperBody/ScratchHead";
-        vframe->upperBodyGrumbleAnim = (u16)next83->result;
+        vframe->upperBodyGrumbleAnim = next83->result;
         Alllevels_Human_savedAnim_UpperBody_Grumble = vframe->upperBodyGrumbleAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_UpperBody_ScratchHead;
         __ob_rt_call(pSS, pFrame, 0x56, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15944,7 +15944,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 86:
         next84 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next84->name = "/Weapon/PullGun_Left";
-        vframe->upperBodyScratchHeadAnim = (u16)next84->result;
+        vframe->upperBodyScratchHeadAnim = next84->result;
         Alllevels_Human_savedAnim_UpperBody_ScratchHead = vframe->upperBodyScratchHeadAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Weapon_PullGun_Left;
         __ob_rt_call(pSS, pFrame, 0x57, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15952,7 +15952,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 87:
         next85 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next85->name = "/Weapon/PutGun_Left";
-        vframe->weaponPullGunLeftAnim = (u16)next85->result;
+        vframe->weaponPullGunLeftAnim = next85->result;
         Alllevels_Human_savedAnim_Weapon_PullGun_Left = vframe->weaponPullGunLeftAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Weapon_PutGun_Left;
         __ob_rt_call(pSS, pFrame, 0x58, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15960,7 +15960,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 88:
         next86 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next86->name = "/Movement/Ambient/ChangeClothes";
-        vframe->weaponPutGunLeftAnim = (u16)next86->result;
+        vframe->weaponPutGunLeftAnim = next86->result;
         Alllevels_Human_savedAnim_Weapon_PutGun_Left = vframe->weaponPutGunLeftAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Movement_Ambient_ChangeClothes;
         __ob_rt_call(pSS, pFrame, 0x59, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15968,7 +15968,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 89:
         next87 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next87->name = "/Ambient_02/Startle";
-        vframe->movementAmbientChangeClothesAnim = (u16)next87->result;
+        vframe->movementAmbientChangeClothesAnim = next87->result;
         Alllevels_Human_savedAnim_Movement_Ambient_ChangeClothes = vframe->movementAmbientChangeClothesAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Ambient_02_Startle;
         __ob_rt_call(pSS, pFrame, 0x5A, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15976,7 +15976,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 90:
         next89 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next89->name = "/FriskSearch/Search";
-        vframe->ambient02StartleAnim = (u16)next89->result;
+        vframe->ambient02StartleAnim = next89->result;
         Alllevels_Human_savedAnim_Ambient_02_Startle = vframe->ambient02StartleAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_FriskSearch_Search;
         __ob_rt_call(pSS, pFrame, 0x5B, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15984,7 +15984,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 91:
         next90 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next90->name = "/FriskSearch/SearchOKShort";
-        vframe->friskSearchSearchAnim = (u16)next90->result;
+        vframe->friskSearchSearchAnim = next90->result;
         Alllevels_Human_savedAnim_FriskSearch_Search = vframe->friskSearchSearchAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_FriskSearch_SearchOKShort;
         __ob_rt_call(pSS, pFrame, 0x5C, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -15992,7 +15992,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 92:
         next91 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next91->name = "/AI/Deny_Access_01";
-        vframe->friskSearchSearchOKShortAnim = (u16)next91->result;
+        vframe->friskSearchSearchOKShortAnim = next91->result;
         Alllevels_Human_savedAnim_FriskSearch_SearchOKShort = vframe->friskSearchSearchOKShortAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_AI_Deny_Access_01;
         __ob_rt_call(pSS, pFrame, 0x5D, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -16000,7 +16000,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 93:
         next92 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next92->name = "/Ambient_02/UB_Greeting_02";
-        vframe->aiDenyAccess01Anim = (u16)next92->result;
+        vframe->aiDenyAccess01Anim = next92->result;
         Alllevels_Human_savedAnim_AI_Deny_Access_01 = vframe->aiDenyAccess01Anim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Ambient_02_UB_Greeting_02;
         __ob_rt_call(pSS, pFrame, 0x5E, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -16008,7 +16008,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 94:
         next93 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next93->name = "/PickPut/Put_Suitcase_On_Ground";
-        vframe->ambient02UBGreeting02Anim = (u16)next93->result;
+        vframe->ambient02UBGreeting02Anim = next93->result;
         Alllevels_Human_savedAnim_Ambient_02_UB_Greeting_02 = vframe->ambient02UBGreeting02Anim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_PickPut_Put_Suitcase_On_Ground;
         __ob_rt_call(pSS, pFrame, 0x5F, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -16016,7 +16016,7 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 95:
         next94 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next94->name = "/Movement/Run/Barrelroll";
-        vframe->pickPutPutSuitcaseOnGroundAnim = (u16)next94->result;
+        vframe->pickPutPutSuitcaseOnGroundAnim = next94->result;
         Alllevels_Human_savedAnim_PickPut_Put_Suitcase_On_Ground = vframe->pickPutPutSuitcaseOnGroundAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Movement_Run_Barrelroll;
         __ob_rt_call(pSS, pFrame, 0x60, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -16024,13 +16024,13 @@ f32 Alllevels_Human_RegisterAnimations(ScriptState *pSS) {
     case 96:
         next95 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         next95->name = "/Hit/UB_Hit_Torso";
-        vframe->movementRunBarrelrollAnim = (u16)next95->result;
+        vframe->movementRunBarrelrollAnim = next95->result;
         Alllevels_Human_savedAnim_Movement_Run_Barrelroll = vframe->movementRunBarrelrollAnim;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = Alllevels_Human_savedAnim_Hit_UB_Hit_Torso;
         __ob_rt_call(pSS, pFrame, 0x61, &Alllevels_Basefunc_ResolveAnimationId_fc);
         return SC_CONTINUE;
     case 97:
-        vframe->hitUBHitTorsoAnim = (u16)((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->hitUBHitTorsoAnim = ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->result;
         Alllevels_Human_savedAnim_Hit_UB_Hit_Torso = vframe->hitUBHitTorsoAnim;
     }
     SF.Free(pFrame->m_pNextVariables);
@@ -17579,7 +17579,7 @@ wait_crouch:
 peek_right:
         {
             volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables;
-            vargs->clip = (u16)Alllevels_Human_savedAnim_Movement_Walk_Left;
+            vargs->clip = Alllevels_Human_savedAnim_Movement_Walk_Left;
             vargs->pos = variables->cover.position;
             vargs->dir = variables->cover.facing;
             vargs->blendOut = -1.0f;
@@ -17594,7 +17594,7 @@ peek_right:
 peek_left:
         {
             volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables;
-            vargs->clip = (u16)Alllevels_Human_savedAnim_Movement_Walk_Left;
+            vargs->clip = Alllevels_Human_savedAnim_Movement_Walk_Left;
             vargs->pos = variables->cover.position;
             vargs->dir = variables->cover.facing;
             vargs->blendOut = -1.0f;
@@ -17663,12 +17663,12 @@ f32 Alllevels_Human_NearDeathState_enter(ScriptState *pSS) {
         ScriptImports.Item__Sliplefthanditem(pSS->m_rThis);
         ScriptImports.Item__Sliprighthanditem(pSS->m_rThis);
         if (ScriptImports.Engine__Random() < 0.5f) {
-            pStateVariables->fallClip = (u16)Alllevels_Human_savedAnim_Die_Near_Death_Fall_01_2;
-            pStateVariables->ambientClip = (u16)Alllevels_Human_savedAnim_Die_Near_Death_Ambient_01;
+            pStateVariables->fallClip = Alllevels_Human_savedAnim_Die_Near_Death_Fall_01_2;
+            pStateVariables->ambientClip = Alllevels_Human_savedAnim_Die_Near_Death_Ambient_01;
             break;
         }
-        pStateVariables->fallClip = (u16)Alllevels_Human_savedAnim_Die_Near_Death_Fall_02;
-        pStateVariables->ambientClip = (u16)Alllevels_Human_savedAnim_Die_Near_Death_Ambient_02;
+        pStateVariables->fallClip = Alllevels_Human_savedAnim_Die_Near_Death_Fall_02;
+        pStateVariables->ambientClip = Alllevels_Human_savedAnim_Die_Near_Death_Ambient_02;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;
@@ -17991,28 +17991,28 @@ f32 Alllevels_Human_ReactToDamageStatus(ScriptState *pSS) {
         damageStatus = pScriptVariables->bodyPosition;
         if (damageStatus == 0) {
             next4 = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-            next4->clip = (u16)Alllevels_Human_savedAnim_Movement_Ambient_Stand_Sedated;
+            next4->clip = Alllevels_Human_savedAnim_Movement_Ambient_Stand_Sedated;
             next4->playbackMode = ANIMCON_StopMatching;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
         }
         if (damageStatus == 1) {
             next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-            next->clip = (u16)Alllevels_Human_savedAnim_Sit_SitSedated_Fall;
+            next->clip = Alllevels_Human_savedAnim_Sit_SitSedated_Fall;
             next->playbackMode = damageStatus;
             __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
         }
         if (damageStatus == 5) {
             next2 = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-            next2->clip = (u16)Alllevels_Human_savedAnim_Sit_SitSedated;
+            next2->clip = Alllevels_Human_savedAnim_Sit_SitSedated;
             next2->playbackMode = ANIMCON_StopMatching;
             __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
         }
         if (damageStatus != 3) {
             next3 = (Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
-            ((volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)next3)->clip = (u16)Alllevels_Human_savedAnim_UpperBody_Sedated;
+            ((volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)next3)->clip = Alllevels_Human_savedAnim_UpperBody_Sedated;
             *(volatile u8 *)&next3->mirror = *(volatile u8 *)&next3->mirror & 0xFE;
             __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
             return SC_CONTINUE;
@@ -18412,10 +18412,10 @@ f32 Alllevels_Human_PickUpDrinkWithLeftHand(ScriptState *pSS) {
         next2 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
-            playback->clip = (u16)vframe->clip;
+            playback->clip = vframe->clip;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -18435,9 +18435,9 @@ store_pickup_result:
         vframe->pickUpSucceeded = *(volatile u8 *)&frame->pickUpFlags;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
-            playback->clip = (u16)vframe->clip;
+            playback->clip = vframe->clip;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = -1.0f;
             playback->speed = 1.0f;
         }
@@ -18510,7 +18510,7 @@ f32 Alllevels_Human_PickUpItemLeftHand100Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -18532,7 +18532,7 @@ store_pickup_result:
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = 33.0f;
             playback->speed = 1.0f;
         }
@@ -18604,7 +18604,7 @@ f32 Alllevels_Human_PickUpItemRightHand100Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -18626,7 +18626,7 @@ store_pickup_result:
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next;
             vargs->clip = pScriptVariables->pickUpLeft100;
             vargs->playbackMode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            vargs->from = vframe->metakeyframenr;
+            vargs->from = (f32)vframe->metakeyframenr;
             vargs->to = 33.0f;
             vargs->speed = 1.0f;
         }
@@ -18698,7 +18698,7 @@ f32 Alllevels_Human_PickUpItemLeftHand120Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -18720,7 +18720,7 @@ store_pickup_result:
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = 39.0f;
             playback->speed = 1.0f;
         }
@@ -18792,7 +18792,7 @@ f32 Alllevels_Human_PickUpItemRightHand120Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -18814,7 +18814,7 @@ store_pickup_result:
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next;
             vargs->clip = pScriptVariables->pickUpLeft120;
             vargs->playbackMode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            vargs->from = vframe->metakeyframenr;
+            vargs->from = (f32)vframe->metakeyframenr;
             vargs->to = 39.0f;
             vargs->speed = 1.0f;
         }
@@ -18886,7 +18886,7 @@ f32 Alllevels_Human_PickUpItemLeftHand75Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -18908,7 +18908,7 @@ store_pickup_result:
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = 38.0f;
             playback->speed = 1.0f;
         }
@@ -18980,7 +18980,7 @@ f32 Alllevels_Human_PickUpItemRightHand75Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -19002,7 +19002,7 @@ store_pickup_result:
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next;
             vargs->clip = pScriptVariables->pickUpLeft75;
             vargs->playbackMode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            vargs->from = vframe->metakeyframenr;
+            vargs->from = (f32)vframe->metakeyframenr;
             vargs->to = 38.0f;
             vargs->speed = 1.0f;
         }
@@ -19074,7 +19074,7 @@ f32 Alllevels_Human_PickUpItemLeftHandDefaultAnimation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -19096,7 +19096,7 @@ store_pickup_result:
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = 45.0f;
             playback->speed = 1.0f;
         }
@@ -19168,7 +19168,7 @@ f32 Alllevels_Human_PickUpItemRightHandDefaultAnimation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -19190,7 +19190,7 @@ store_pickup_result:
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next;
             vargs->clip = pScriptVariables->pickUpLeft;
             vargs->playbackMode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            vargs->from = vframe->metakeyframenr;
+            vargs->from = (f32)vframe->metakeyframenr;
             vargs->to = 45.0f;
             vargs->speed = 1.0f;
         }
@@ -19692,7 +19692,7 @@ f32 Alllevels_Human_PlayHitReaction(ScriptState *pSS) {
     case 1:
         next = (Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching;
-        next->clip = (u16)Alllevels_Human_savedAnim_Hit_UB_Hit_Torso;
+        next->clip = Alllevels_Human_savedAnim_Hit_UB_Hit_Torso;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
         return SC_CONTINUE;
     case 2:
@@ -20067,13 +20067,13 @@ f32 Alllevels_Human_PushButtonWithLeftHand(ScriptState *pSS) {
             next = (Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables;
             {
                 volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next;
-                vargs->clip = (u16)Alllevels_Human_savedAnim_Hero_Generic_PushButtonLeft;
+                vargs->clip = Alllevels_Human_savedAnim_Hero_Generic_PushButtonLeft;
                 vargs->playbackMode = ANIMCON_StopMatching;
             }
             *(volatile s32 *)&next->from = 0;
             {
                 volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next;
-                vargs->to = vframe->metakeyframenr;
+                vargs->to = (f32)vframe->metakeyframenr;
                 vargs->speed = 1.0f;
             }
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -20109,9 +20109,9 @@ f32 Alllevels_Human_PressButton(ScriptState *pSS) {
     case 1:
         vframe->metakeyframenr = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, Alllevels_Human_savedAnim_Hero_Generic_PushButtonLeft, eMeta_CONTACT);
         next = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables;
-        next->clip = (u16)Alllevels_Human_savedAnim_Hero_Generic_PushButtonLeft;
+        next->clip = Alllevels_Human_savedAnim_Hero_Generic_PushButtonLeft;
         next->playbackMode = ANIMCON_StopMatching;
-        next->from = vframe->metakeyframenr;
+        next->from = (f32)vframe->metakeyframenr;
         next->to = -1.0f;
         next->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -20360,23 +20360,23 @@ f32 Alllevels_Human_PutDownDrinkFromLeftHand(ScriptState *pSS) {
         next = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
-            playback->clip = (u16)vframe->clip;
+            playback->clip = vframe->clip;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 2:
         next2 = (volatile Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables;
-        next2->actor = (u32)pSS->m_rThis;
-        next2->item = (u32)vframe->item;
+        next2->actor = pSS->m_rThis;
+        next2->item = vframe->item;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_DetachItemFromLeftHand_fc);
         return SC_CONTINUE;
     case 3:
         vframe->detached = (frame->detached & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        vframe->itemObject = (u32)vframe->item;
+        vframe->itemObject = vframe->item;
         if (*(volatile u8 *)&frame->frameFlags & 1) {
             ScriptImports.Zgeom__Copyobjectposdir(vframe->itemObject, vframe->placement);
         } else {
@@ -20385,9 +20385,9 @@ f32 Alllevels_Human_PutDownDrinkFromLeftHand(ScriptState *pSS) {
         next3 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
-            playback->clip = (u16)vframe->clip;
+            playback->clip = vframe->clip;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = -1.0f;
             playback->speed = 1.0f;
         }
@@ -20446,7 +20446,7 @@ f32 Alllevels_Human_PlaceLeftHandItem100Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -20458,7 +20458,7 @@ f32 Alllevels_Human_PlaceLeftHandItem100Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = 33.0f;
             playback->speed = 1.0f;
         }
@@ -20523,20 +20523,20 @@ f32 Alllevels_Human_PlaceLeftHandItemAtObject100Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 2:
         next2 = (Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables;
-        next2->actor = (u32)pSS->m_rThis;
-        next2->item = (u32)vframe->item;
+        next2->actor = pSS->m_rThis;
+        next2->item = vframe->item;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_DetachItemFromLeftHand_fc);
         return SC_CONTINUE;
     case 3:
         vframe->detached = (frame->detached & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        vframe->itemObject = (u32)vframe->item;
+        vframe->itemObject = vframe->item;
         if (*(volatile u8 *)&frame->frameFlags & 1) {
             ScriptImports.Zgeom__Copyobjectposdir(vframe->itemObject, vframe->dropPoint);
         } else {
@@ -20547,7 +20547,7 @@ f32 Alllevels_Human_PlaceLeftHandItemAtObject100Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = 33.0f;
             playback->speed = 1.0f;
         }
@@ -20607,7 +20607,7 @@ f32 Alllevels_Human_PlaceRightHandItem100Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -20619,7 +20619,7 @@ f32 Alllevels_Human_PlaceRightHandItem100Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = 33.0f;
             playback->speed = 1.0f;
         }
@@ -20685,20 +20685,20 @@ f32 Alllevels_Human_PlaceRightHandItemAtObject100Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 2:
         next2 = (Alllevels_Human_DetachItemFromRightHand_Frame *)pFrame->m_pNextVariables;
-        next2->actor = (u32)pSS->m_rThis;
-        next2->item = (u32)vframe->item;
+        next2->actor = pSS->m_rThis;
+        next2->item = vframe->item;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_DetachItemFromRightHand_fc);
         return SC_CONTINUE;
     case 3:
         vframe->detached = (frame->detached & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_DetachItemFromRightHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        vframe->itemObject = (u32)vframe->item;
+        vframe->itemObject = vframe->item;
         if (*(volatile u8 *)&frame->frameFlags & 1) {
             ScriptImports.Zgeom__Copyobjectposdir(vframe->itemObject, vframe->dropPoint);
         } else {
@@ -20709,7 +20709,7 @@ f32 Alllevels_Human_PlaceRightHandItemAtObject100Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             playback->clip = pScriptVariables->pickUpLeft100;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = 33.0f;
             playback->speed = 1.0f;
         }
@@ -20768,7 +20768,7 @@ f32 Alllevels_Human_PlaceLeftHandItem120Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -20780,7 +20780,7 @@ f32 Alllevels_Human_PlaceLeftHandItem120Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = 39.0f;
             playback->speed = 1.0f;
         }
@@ -20844,20 +20844,20 @@ f32 Alllevels_Human_PlaceLeftHandItemAtPose(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 2:
         next2 = (Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables;
-        next2->actor = (u32)pSS->m_rThis;
-        next2->item = (u32)vframe->item;
+        next2->actor = pSS->m_rThis;
+        next2->item = vframe->item;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_DetachItemFromLeftHand_fc);
         return SC_CONTINUE;
     case 3:
         vframe->detached = (frame->detached & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        vframe->itemObject = (u32)vframe->item;
+        vframe->itemObject = vframe->item;
         if (vframe->setDirection & 1) {
             ScriptImports.Zgeom__Setposdir(vframe->itemObject, (v3 *)&frame->x, &frame->direction);
         } else {
@@ -20868,7 +20868,7 @@ f32 Alllevels_Human_PlaceLeftHandItemAtPose(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = 39.0f;
             playback->speed = 1.0f;
         }
@@ -20933,20 +20933,20 @@ f32 Alllevels_Human_PlaceLeftHandItemAtObject120Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 2:
         next2 = (Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables;
-        next2->actor = (u32)pSS->m_rThis;
-        next2->item = (u32)vframe->item;
+        next2->actor = pSS->m_rThis;
+        next2->item = vframe->item;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_DetachItemFromLeftHand_fc);
         return SC_CONTINUE;
     case 3:
         vframe->detached = (frame->detached & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        vframe->itemObject = (u32)vframe->item;
+        vframe->itemObject = vframe->item;
         if (*(volatile u8 *)&frame->frameFlags & 1) {
             ScriptImports.Zgeom__Copyobjectposdir(vframe->itemObject, vframe->dropPoint);
         } else {
@@ -20957,7 +20957,7 @@ f32 Alllevels_Human_PlaceLeftHandItemAtObject120Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = 39.0f;
             playback->speed = 1.0f;
         }
@@ -21017,7 +21017,7 @@ f32 Alllevels_Human_PlaceRightHandItem120Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -21029,7 +21029,7 @@ f32 Alllevels_Human_PlaceRightHandItem120Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = 39.0f;
             playback->speed = 1.0f;
         }
@@ -21095,20 +21095,20 @@ f32 Alllevels_Human_PlaceRightHandItemAtObject120Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 2:
         next2 = (Alllevels_Human_DetachItemFromRightHand_Frame *)pFrame->m_pNextVariables;
-        next2->actor = (u32)pSS->m_rThis;
-        next2->item = (u32)vframe->item;
+        next2->actor = pSS->m_rThis;
+        next2->item = vframe->item;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_DetachItemFromRightHand_fc);
         return SC_CONTINUE;
     case 3:
         vframe->detached = (frame->detached & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_DetachItemFromRightHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        vframe->itemObject = (u32)vframe->item;
+        vframe->itemObject = vframe->item;
         if (*(volatile u8 *)&frame->frameFlags & 1) {
             ScriptImports.Zgeom__Copyobjectposdir(vframe->itemObject, vframe->dropPoint);
         } else {
@@ -21119,7 +21119,7 @@ f32 Alllevels_Human_PlaceRightHandItemAtObject120Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             playback->clip = pScriptVariables->pickUpLeft120;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = 39.0f;
             playback->speed = 1.0f;
         }
@@ -21178,7 +21178,7 @@ f32 Alllevels_Human_PlaceLeftHandItem75Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -21190,7 +21190,7 @@ f32 Alllevels_Human_PlaceLeftHandItem75Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = 38.0f;
             playback->speed = 1.0f;
         }
@@ -21255,20 +21255,20 @@ f32 Alllevels_Human_PlaceLeftHandItemAtObject75Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 2:
         next2 = (Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables;
-        next2->actor = (u32)pSS->m_rThis;
-        next2->item = (u32)vframe->item;
+        next2->actor = pSS->m_rThis;
+        next2->item = vframe->item;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_DetachItemFromLeftHand_fc);
         return SC_CONTINUE;
     case 3:
         vframe->detached = (frame->detached & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        vframe->itemObject = (u32)vframe->item;
+        vframe->itemObject = vframe->item;
         if (*(volatile u8 *)&frame->frameFlags & 1) {
             ScriptImports.Zgeom__Copyobjectposdir(vframe->itemObject, vframe->dropPoint);
         } else {
@@ -21279,7 +21279,7 @@ f32 Alllevels_Human_PlaceLeftHandItemAtObject75Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = 38.0f;
             playback->speed = 1.0f;
         }
@@ -21339,7 +21339,7 @@ f32 Alllevels_Human_PlaceRightHandItem75Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -21351,7 +21351,7 @@ f32 Alllevels_Human_PlaceRightHandItem75Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = 38.0f;
             playback->speed = 1.0f;
         }
@@ -21417,20 +21417,20 @@ f32 Alllevels_Human_PlaceRightHandItemAtObject75Animation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 2:
         next2 = (Alllevels_Human_DetachItemFromRightHand_Frame *)pFrame->m_pNextVariables;
-        next2->actor = (u32)pSS->m_rThis;
-        next2->item = (u32)vframe->item;
+        next2->actor = pSS->m_rThis;
+        next2->item = vframe->item;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_DetachItemFromRightHand_fc);
         return SC_CONTINUE;
     case 3:
         vframe->detached = (frame->detached & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_DetachItemFromRightHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        vframe->itemObject = (u32)vframe->item;
+        vframe->itemObject = vframe->item;
         if (*(volatile u8 *)&frame->frameFlags & 1) {
             ScriptImports.Zgeom__Copyobjectposdir(vframe->itemObject, vframe->dropPoint);
         } else {
@@ -21441,7 +21441,7 @@ f32 Alllevels_Human_PlaceRightHandItemAtObject75Animation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             playback->clip = pScriptVariables->pickUpLeft75;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = 38.0f;
             playback->speed = 1.0f;
         }
@@ -21500,7 +21500,7 @@ f32 Alllevels_Human_PlaceLeftHandItemDefaultAnimation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -21512,7 +21512,7 @@ f32 Alllevels_Human_PlaceLeftHandItemDefaultAnimation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = 45.0f;
             playback->speed = 1.0f;
         }
@@ -21577,20 +21577,20 @@ f32 Alllevels_Human_PlaceLeftHandItemAtObjectDefaultAnimation(ScriptState *pSS) 
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 2:
         next2 = (Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables;
-        next2->actor = (u32)pSS->m_rThis;
-        next2->item = (u32)vframe->item;
+        next2->actor = pSS->m_rThis;
+        next2->item = vframe->item;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_DetachItemFromLeftHand_fc);
         return SC_CONTINUE;
     case 3:
         vframe->detached = (frame->detached & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        vframe->itemObject = (u32)vframe->item;
+        vframe->itemObject = vframe->item;
         if (*(volatile u8 *)&frame->frameFlags & 1) {
             ScriptImports.Zgeom__Copyobjectposdir(vframe->itemObject, vframe->dropPoint);
         } else {
@@ -21601,7 +21601,7 @@ f32 Alllevels_Human_PlaceLeftHandItemAtObjectDefaultAnimation(ScriptState *pSS) 
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = 45.0f;
             playback->speed = 1.0f;
         }
@@ -21660,7 +21660,7 @@ f32 Alllevels_Human_PlaceRightHandItemDefaultAnimation(ScriptState *pSS) {
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -21672,7 +21672,7 @@ f32 Alllevels_Human_PlaceRightHandItemDefaultAnimation(ScriptState *pSS) {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = 45.0f;
             playback->speed = 1.0f;
         }
@@ -21737,20 +21737,20 @@ f32 Alllevels_Human_PlaceRightHandItemAtObjectDefaultAnimation(ScriptState *pSS)
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 2:
         next2 = (Alllevels_Human_DetachItemFromRightHand_Frame *)pFrame->m_pNextVariables;
-        next2->actor = (u32)pSS->m_rThis;
-        next2->item = (u32)vframe->item;
+        next2->actor = pSS->m_rThis;
+        next2->item = vframe->item;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_DetachItemFromRightHand_fc);
         return SC_CONTINUE;
     case 3:
         vframe->detached = (frame->detached & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_DetachItemFromRightHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        vframe->itemObject = (u32)vframe->item;
+        vframe->itemObject = vframe->item;
         if (*(volatile u8 *)&frame->frameFlags & 1) {
             ScriptImports.Zgeom__Copyobjectposdir(vframe->itemObject, vframe->dropPoint);
         } else {
@@ -21761,7 +21761,7 @@ f32 Alllevels_Human_PlaceRightHandItemAtObjectDefaultAnimation(ScriptState *pSS)
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             playback->clip = pScriptVariables->pickUpLeft;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Mirror;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = 45.0f;
             playback->speed = 1.0f;
         }
@@ -22609,7 +22609,7 @@ f32 Alllevels_Human_ChoosePickUpAnimationByDistance(ScriptState *pSS) {
             }
         }
         frame->chosenClip = animationClip;
-        frame->clip = (u16)vframe->chosenClip;
+        frame->clip = vframe->chosenClip;
     }
     return __ob_rt_return(pSS);
 }
@@ -22636,7 +22636,7 @@ f32 Alllevels_Human_SendRadioMessage(ScriptState *pSS) {
         if (pScriptVariables->combatChannel != -1) {
             ScriptImports.Zhm3Actor__Playactorspeech(pSS->m_rThis, eAudioType_RADIOCHATTER, eAudioEvent_NONE);
             next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-            next->clip = (u16)Alllevels_Human_savedAnim_UpperBody_Headset;
+            next->clip = Alllevels_Human_savedAnim_UpperBody_Headset;
             next->playbackMode = ANIMCON_StopMatching;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
@@ -23278,17 +23278,17 @@ f32 Alllevels_Human_SitDown(ScriptState *pSS) {
                 if (variables->sitDownAnim == (s16)Alllevels_Human_savedAnim_Sit_SitDownFront &&
                     (s16)Alllevels_Human_savedAnim__Special_BarSitDown != 0 &&
                     (s16)Alllevels_Human_savedAnim__Special_BarSitDown != variables->invalidAnimId) {
-                    variables->sitDownAnim = (s16)Alllevels_Human_savedAnim__Special_BarSitDown;
+                    variables->sitDownAnim = Alllevels_Human_savedAnim__Special_BarSitDown;
                 }
                 if (variables->sitRelaxedAnim == (s16)Alllevels_Human_savedAnim_Sit_SitRelaxed &&
                     (s16)Alllevels_Human_savedAnim__Special_BarAmbient != 0 &&
                     (s16)Alllevels_Human_savedAnim__Special_BarAmbient != variables->invalidAnimId) {
-                    variables->sitRelaxedAnim = (s16)Alllevels_Human_savedAnim__Special_BarAmbient;
+                    variables->sitRelaxedAnim = Alllevels_Human_savedAnim__Special_BarAmbient;
                 }
                 if (variables->getUpAnim == (s16)Alllevels_Human_savedAnim_Sit_GetUpFront &&
                     (s16)Alllevels_Human_savedAnim__Special_BarGetUp != 0 &&
                     (s16)Alllevels_Human_savedAnim__Special_BarGetUp != variables->invalidAnimId) {
-                    variables->getUpAnim = (s16)Alllevels_Human_savedAnim__Special_BarGetUp;
+                    variables->getUpAnim = Alllevels_Human_savedAnim__Special_BarGetUp;
                 }
             } else {
                 __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_MirrorSitAnimationsForBodyPosition_fc);
@@ -23549,7 +23549,7 @@ f32 Alllevels_Human_SittingIdleState_destroy(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_StopScriptUbAnimation_fc);
         return SC_CONTINUE;
     case 2:
-        pScriptVariables->savedClip = (u16)pScriptVariables->invalidAnimId;
+        pScriptVariables->savedClip = pScriptVariables->invalidAnimId;
         ScriptImports.Zhm3Actor__Setbodypositionunknown(pSS->m_rThis);
         frame->nextState = (const STATECONTROLLER *)pSS->m_pNextStateController;
         virtualStates = pSS->m_pCreator->m_pStatesVirtualTable;
@@ -24302,7 +24302,7 @@ resume:
                 if (variables->actorFlags.mirror) {
                     {
                         volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-                        args->clip = (u16)variables->getUpAnim;
+                        args->clip = variables->getUpAnim;
                         args->playbackMode = PlayModeMirrored;
                     }
                     __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -24310,7 +24310,7 @@ resume:
                 }
                 {
                     volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-                    args->clip = (u16)variables->getUpAnim;
+                    args->clip = variables->getUpAnim;
                     args->playbackMode = PlayModeOnce;
                 }
                 __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -24568,7 +24568,7 @@ f32 Alllevels_Human_PlayAlertStandAnimation(ScriptState *pSS) {
     case 1:
         next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching;
-        next->clip = (u16)Alllevels_Human_savedAnim_Movement_Ambient_Stand_Alert;
+        next->clip = Alllevels_Human_savedAnim_Movement_Ambient_Stand_Alert;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 2:
@@ -24768,7 +24768,7 @@ f32 Alllevels_Human_PlayScaredStandAnimation(ScriptState *pSS) {
         next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         calleeController = &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc;
         pSS->m_Flags &= ~SC_DEFER_ASYNC_CALLS;
-        next->clip = (u16)Alllevels_Human_savedAnim_Movement_Ambient_Stand_Scared_2;
+        next->clip = Alllevels_Human_savedAnim_Movement_Ambient_Stand_Scared_2;
         next->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 3, calleeController);
         return SC_CONTINUE;
@@ -24804,7 +24804,7 @@ f32 Alllevels_Human_PlayTenseStandAnimation(ScriptState *pSS) {
     case 1:
         next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching;
-        next->clip = (u16)Alllevels_Human_savedAnim_Movement_Ambient_Stand_Tense;
+        next->clip = Alllevels_Human_savedAnim_Movement_Ambient_Stand_Tense;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 2:
@@ -24903,7 +24903,7 @@ face_destination:
             (((const FaceArguments *)pFrame->m_pNextVariables)->result & DID_TURN);
         {
             AnimationArguments *args = (AnimationArguments *)pFrame->m_pNextVariables;
-            args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+            args->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
             args->mode = IDLE_ANIMATION_MODE;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -25476,7 +25476,7 @@ f32 Alllevels_Human_WalkToAndToggleLightSwitch(ScriptState *pSS) {
     case 1:
         ScriptImports.Zactor__Setstopdistance(pSS->m_rThis, -15.0f);
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-        ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->target = (u32)vframe->lightSwitch;
+        ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->target = vframe->lightSwitch;
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
         *(volatile u8 *)&next->user = *(volatile u8 *)&next->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -25486,7 +25486,7 @@ f32 Alllevels_Human_WalkToAndToggleLightSwitch(ScriptState *pSS) {
         vframe->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
         {
             volatile Alllevels_Human_TurnToFaceObject_Frame *vargs = (volatile Alllevels_Human_TurnToFaceObject_Frame *)next2;
-            vargs->target = (u32)vframe->lightSwitch;
+            vargs->target = vframe->lightSwitch;
             vargs->quickTurnByte = vargs->quickTurnByte & 0xFE;
         }
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
@@ -25593,7 +25593,7 @@ resume:
         ScriptImports.Zhm3Actor__Playactorspeech(pSS->m_rThis, eAudioType_LIGHTPLAYCANTSEE, eAudioEvent_NONE);
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)Alllevels_Human_savedAnim_UpperBody_ScratchHead;
+            args->clip = Alllevels_Human_savedAnim_UpperBody_ScratchHead;
             args->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -27869,7 +27869,7 @@ resume:
         pSS->m_Flags |= RelaxedPlaybackActive;
         {
             volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *args = (volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+            args->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
             args->playbackMode = StopMatchingAnimation;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
@@ -28063,7 +28063,7 @@ f32 Alllevels_Human_PlaySeatEnterAnimation(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Human_PlayUnlockedAnimationSegment_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        ((Alllevels_Human_PlayUnlockedAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = (u16)((u16 *)&pScriptVariables->animInFrontLeft)[frame->seatIndex];
+        ((Alllevels_Human_PlayUnlockedAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = ((u16 *)&pScriptVariables->animInFrontLeft)[frame->seatIndex];
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_PlayUnlockedAnimationSegment_fc);
         return SC_CONTINUE;
     case 2:
@@ -28094,7 +28094,7 @@ f32 Alllevels_Human_PlaySeatExitAnimation(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Human_PlayUnlockedAnimationSegment_Frame);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        ((Alllevels_Human_PlayUnlockedAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = (u16)((u16 *)&pScriptVariables->animOutFrontLeft)[frame->seatIndex];
+        ((Alllevels_Human_PlayUnlockedAnimationSegment_Frame *)pFrame->m_pNextVariables)->clip = ((u16 *)&pScriptVariables->animOutFrontLeft)[frame->seatIndex];
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_PlayUnlockedAnimationSegment_fc);
         return SC_CONTINUE;
     case 2:

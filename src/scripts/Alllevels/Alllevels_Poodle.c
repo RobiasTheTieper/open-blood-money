@@ -505,13 +505,13 @@ f32 Alllevels_Poodle_PlayBark(ScriptState *pSS) {
             ScriptImports.Zhm3Actor__Playsound(pSS->m_rThis, vframe->sound);
             next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             next->playbackMode = ANIMCON_StopMatching;
-            next->clip = (u16)pScriptVariables->uBBarkAnim;
+            next->clip = pScriptVariables->uBBarkAnim;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
         }
         next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching;
-        next->clip = (u16)pScriptVariables->uBBarkAnim;
+        next->clip = pScriptVariables->uBBarkAnim;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 2:
@@ -723,7 +723,7 @@ resume:
     case 2:
         next = (Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching;
-        next->clip = (u16)pScriptVariables->dieAnim;
+        next->clip = pScriptVariables->dieAnim;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
         return SC_CONTINUE;
     case 3:
@@ -1011,7 +1011,7 @@ f32 Alllevels_Poodle_root_enter(ScriptState *pSS) {
         pScriptVariables->turnL90 = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/Turn/Left_90");
         pScriptVariables->turnL45 = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/Turn/Left_45");
         ScriptImports.Zhm3Actor__Disableragdollanddieanim(pSS->m_rThis);
-        pScriptVariables->damageAnimation = (u16)pScriptVariables->waitLieAnim;
+        pScriptVariables->damageAnimation = pScriptVariables->waitLieAnim;
         ScriptImports.Zhm3Actor__Setactorspecies(pSS->m_rThis, 1);
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Poodle_InitInterestLevels_fc);
         return SC_CONTINUE;
@@ -3790,7 +3790,7 @@ f32 Alllevels_Poodle_PlaySitAnimation(ScriptState *pSS) {
     case 1:
         next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching;
-        next->clip = (u16)pScriptVariables->sitClip;
+        next->clip = pScriptVariables->sitClip;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 2:

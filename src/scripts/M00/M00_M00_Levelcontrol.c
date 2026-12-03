@@ -248,7 +248,7 @@ void M00_M00_Levelcontrol_on_m00_physicstweak(ScriptState *pSS, ZMSG msg, void *
     f32 rotationZ;
 
     ScriptImports.Math__Vreset(&velocity);
-    rotationZ = ScriptImports.Engine__Randomrange(5, 15);
+    rotationZ = (f32)ScriptImports.Engine__Randomrange(5, 15);
     if (rotationZ < 10.0f) {
         rotationZ = -rotationZ;
     }

@@ -1130,7 +1130,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1: {
         volatile struct SetIdleAnimArgs *args = (volatile struct SetIdleAnimArgs *)pFrame->m_pNextVariables;
-        args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        args->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         args->mode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
         return SC_CONTINUE;
@@ -1199,7 +1199,7 @@ turn_to_target_7:
         return SC_CONTINUE;
     case 9: {
         volatile struct SetMoodAnimArgs *args = (volatile struct SetMoodAnimArgs *)pFrame->m_pNextVariables;
-        args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        args->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         args->mode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
@@ -1208,7 +1208,7 @@ turn_to_target_7:
         volatile struct PlayAnimArgs *args;
         ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, "/M08/ActorSounds/BoatGangBossGrowling");
         args = (volatile struct PlayAnimArgs *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->animGrowl;
+        args->clip = vars->animGrowl;
         args->loopCount = 1;
         __ob_rt_call(pSS, pFrame, 11, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -1219,7 +1219,7 @@ turn_to_target_7:
         return SC_CONTINUE;
     case 12: {
         volatile struct PlayAnimArgs *args = (volatile struct PlayAnimArgs *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->animFollowUp;
+        args->clip = vars->animFollowUp;
         args->loopCount = 1;
         __ob_rt_call(pSS, pFrame, 13, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -1358,7 +1358,7 @@ resume:
         frame->turnFlags = (vframe->turnFlags & 0xFE) | ((u8)next->frameFlags & 1);
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next;
-            vargs->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+            vargs->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -1544,7 +1544,7 @@ resume:
             ((FlagBits8 *)&frame->turnResults)->b1 = ((FlagBits8 *)&((struct TurnArgs *)pFrame->m_pNextVariables)->result)->b0;
             ScriptImports.Zlink__Lockfacing(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman);
             args = (volatile struct SetMoodAnimArgs *)pFrame->m_pNextVariables;
-            args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+            args->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
             args->mode = ANIMCON_StopMatching | ANIMCON_Loop;
             __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_StartAnimationSegment_fc);
             return SC_CONTINUE;
@@ -2041,7 +2041,7 @@ resume:
         volatile struct PlayAnimArgs *args;
         ((FlagBits8 *)&frame->turnResults)->b1 = ((FlagBits8 *)&((struct TurnArgs *)pFrame->m_pNextVariables)->result)->b0;
         args = (volatile struct PlayAnimArgs *)pFrame->m_pNextVariables;
-        args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        args->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         args->loopCount = 1;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -2050,7 +2050,7 @@ resume:
         volatile struct PlayAnimArgs *args;
         ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, "/M08/ActorSounds/BoatGangBossGrowling");
         args = (volatile struct PlayAnimArgs *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->animGrowl;
+        args->clip = vars->animGrowl;
         args->loopCount = 1;
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -2286,7 +2286,7 @@ resume:
         args = (volatile struct SetMoodAnimArgs *)pFrame->m_pNextVariables;
         {
             volatile Alllevels_Basefunc_StartAnimationSegment_Frame *vargs = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)args;
-            vargs->clip = (u16)Alllevels_Human_savedAnim_Movement_Ambient_Stand_Tense;
+            vargs->clip = Alllevels_Human_savedAnim_Movement_Ambient_Stand_Tense;
             vargs->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_StartAnimationSegment_fc);
@@ -2294,14 +2294,14 @@ resume:
     }
     case 4: {
         volatile struct UpperAnimArgs *args = (volatile struct UpperAnimArgs *)pFrame->m_pNextVariables;
-        args->clip = (u16)Alllevels_Human_savedAnim_UpperBody_Grumble;
+        args->clip = Alllevels_Human_savedAnim_UpperBody_Grumble;
         ((volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)args)->rightHand = 0;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     }
     case 5: {
         volatile struct UpperAnimArgs *args = (volatile struct UpperAnimArgs *)pFrame->m_pNextVariables;
-        args->clip = (u16)Alllevels_Human_savedAnim_UpperBody_HeadLook;
+        args->clip = Alllevels_Human_savedAnim_UpperBody_HeadLook;
         ((volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)args)->rightHand = 0;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
@@ -2320,7 +2320,7 @@ resume:
         args = (volatile struct SetMoodAnimArgs *)pFrame->m_pNextVariables;
         {
             volatile Alllevels_Basefunc_StartAnimationSegment_Frame *vargs = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)args;
-            vargs->clip = (u16)Alllevels_Human_savedAnim_Movement_Ambient_Stand_Tense;
+            vargs->clip = Alllevels_Human_savedAnim_Movement_Ambient_Stand_Tense;
             vargs->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         }
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_StartAnimationSegment_fc);
@@ -2328,14 +2328,14 @@ resume:
     }
     case 8: {
         volatile struct UpperAnimArgs *args = (volatile struct UpperAnimArgs *)pFrame->m_pNextVariables;
-        args->clip = (u16)Alllevels_Human_savedAnim_UpperBody_Grumble;
+        args->clip = Alllevels_Human_savedAnim_UpperBody_Grumble;
         ((volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)args)->rightHand = 0;
         __ob_rt_call(pSS, pFrame, 9, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     }
     case 9: {
         volatile struct UpperAnimArgs *args = (volatile struct UpperAnimArgs *)pFrame->m_pNextVariables;
-        args->clip = (u16)Alllevels_Human_savedAnim_UpperBody_HeadLook;
+        args->clip = Alllevels_Human_savedAnim_UpperBody_HeadLook;
         ((volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)args)->rightHand = 0;
         __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
@@ -2354,7 +2354,7 @@ resume:
         args = (volatile struct SetMoodAnimArgs *)pFrame->m_pNextVariables;
         {
             volatile Alllevels_Basefunc_StartAnimationSegment_Frame *vargs = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)args;
-            vargs->clip = (u16)Alllevels_Human_savedAnim_Movement_Ambient_Stand_Tense;
+            vargs->clip = Alllevels_Human_savedAnim_Movement_Ambient_Stand_Tense;
             vargs->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         }
         __ob_rt_call(pSS, pFrame, 12, &Alllevels_Basefunc_StartAnimationSegment_fc);
@@ -2362,14 +2362,14 @@ resume:
     }
     case 12: {
         volatile struct UpperAnimArgs *args = (volatile struct UpperAnimArgs *)pFrame->m_pNextVariables;
-        args->clip = (u16)Alllevels_Human_savedAnim_UpperBody_Grumble;
+        args->clip = Alllevels_Human_savedAnim_UpperBody_Grumble;
         ((volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)args)->rightHand = 0;
         __ob_rt_call(pSS, pFrame, 13, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     }
     case 13: {
         volatile struct UpperAnimArgs *args = (volatile struct UpperAnimArgs *)pFrame->m_pNextVariables;
-        args->clip = (u16)Alllevels_Human_savedAnim_UpperBody_HeadLook;
+        args->clip = Alllevels_Human_savedAnim_UpperBody_HeadLook;
         ((volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)args)->rightHand = 0;
         __ob_rt_call(pSS, pFrame, 14, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
@@ -3049,7 +3049,7 @@ resume:
         if ((pScriptVariables->bossFlags & 0x80) && !(pScriptVariables->flags & 0x8000)) {
             {
                 volatile Alllevels_Basefunc_StartEventCamera_Frame *vargs = (volatile Alllevels_Basefunc_StartEventCamera_Frame *)next;
-                vargs->subject = (u32)pSS->m_rThis;
+                vargs->subject = pSS->m_rThis;
                 vargs->type = eEventCameraType_FrontView;
                 vargs->priority = 1;
                 vargs->duration = 8.0f;
@@ -3060,13 +3060,13 @@ resume:
         }
     case 3: {
         volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)pScriptVariables->animGrowl;
+        args->clip = pScriptVariables->animGrowl;
         args->playbackMode = ANIMCON_StopMatching;
     }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        vframe->target3 = (u32)pScriptVariables->target3;
+        vframe->target3 = pScriptVariables->target3;
         ScriptImports.Zgeom__Getposdir(vframe->target3, (v3 *)&frame->positionX, (v3 *)&frame->directionX);
         vframe->hallWaiterScript = SF.FindScriptStateByRef(pScriptVariables->hallWaiter, "m08.bosshallwaiter");
         ((volatile M08_PlayInterpolatedAnimation_Frame *)pFrame->m_pNextVariables)->clip = (u16)pScriptVariables->spankWaiterAnim;

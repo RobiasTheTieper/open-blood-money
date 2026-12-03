@@ -1003,21 +1003,21 @@ wait_loop:
         goto wait_loop;
     case 9: {
         volatile struct PlayAnimArgs *animArgs = (volatile struct PlayAnimArgs *)pFrame->m_pNextVariables;
-        animArgs->clip = (u16)vars->serveAnim;
+        animArgs->clip = vars->serveAnim;
         animArgs->loopCount = 1;
         __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     }
     case 10: {
         volatile struct PlayAnimArgs *animArgs = (volatile struct PlayAnimArgs *)pFrame->m_pNextVariables;
-        animArgs->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        animArgs->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         animArgs->loopCount = 1;
         __ob_rt_call(pSS, pFrame, 11, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     }
     case 11: {
         volatile struct PlayAnimArgs *animArgs = (volatile struct PlayAnimArgs *)pFrame->m_pNextVariables;
-        animArgs->clip = (u16)vars->serveAnim;
+        animArgs->clip = vars->serveAnim;
         animArgs->loopCount = 1;
         __ob_rt_call(pSS, pFrame, 12, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -1385,7 +1385,7 @@ resume:
         vframe->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_StartAnimationSegment_Frame *args = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)pScriptVariables->showerAnim;
+            args->clip = pScriptVariables->showerAnim;
             args->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_StartAnimationSegment_fc);
@@ -1528,7 +1528,7 @@ wait_loop:
     case 8:
         if (vars->flags.bits.b3) {
             volatile struct PlayAnimArgs *animArgs = (volatile struct PlayAnimArgs *)pFrame->m_pNextVariables;
-            animArgs->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+            animArgs->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
             animArgs->loopCount = 1;
             __ob_rt_call(pSS, pFrame, 9, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
@@ -1544,7 +1544,7 @@ wait_loop:
         goto wait_loop;
     case 9: {
         volatile struct PlayAnimArgs *animArgs = (volatile struct PlayAnimArgs *)pFrame->m_pNextVariables;
-        animArgs->clip = (u16)vars->flirtAnim1;
+        animArgs->clip = vars->flirtAnim1;
         animArgs->loopCount = 1;
         __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -1553,7 +1553,7 @@ wait_loop:
         volatile struct PlayAnimArgs *animArgs;
         ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, "/M08/ActorSounds/GayVIPWaiterGiggle");
         animArgs = (volatile struct PlayAnimArgs *)pFrame->m_pNextVariables;
-        animArgs->clip = (u16)vars->flirtAnim2;
+        animArgs->clip = vars->flirtAnim2;
         animArgs->loopCount = 1;
         __ob_rt_call(pSS, pFrame, 11, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;

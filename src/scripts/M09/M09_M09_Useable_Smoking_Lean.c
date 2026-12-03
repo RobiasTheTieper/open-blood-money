@@ -291,7 +291,7 @@ f32 M09_M09_Useable_Smoking_Lean_BeginSmoking(ScriptState *pSS) {
 play_smoking_animation:
         {
             volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *args = (volatile Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)M09_M09_Useable_Smoking_Lean_savedAnim__Special_Smoking_LeanForward;
+            args->clip = M09_M09_Useable_Smoking_Lean_savedAnim__Special_Smoking_LeanForward;
             args->spot = pSS->m_rThis;
             args->landing = 10.0f;
             args->playbackMode = ANIMCON_StopMatching;

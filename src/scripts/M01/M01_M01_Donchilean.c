@@ -1346,7 +1346,7 @@ f32 M01_M01_Donchilean_PlaySeatedAnimation(ScriptState *pSS) {
                 seg->clip = vars->pickupClip;
                 seg->mode = PlayOnce;
                 seg->from = 0.0f;
-                seg->to = vframe->startFrame;
+                seg->to = (f32)vframe->startFrame;
                 seg->speed = 1.0f;
                 __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
                 return SC_CONTINUE;
@@ -1372,8 +1372,8 @@ f32 M01_M01_Donchilean_PlaySeatedAnimation(ScriptState *pSS) {
         volatile ScriptAnimationSegmentFrame *seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = vars->pickupClip;
         seg->mode = PlayOnce;
-        seg->from = vframe->startFrame;
-        seg->to = vframe->pickupFrame;
+        seg->from = (f32)vframe->startFrame;
+        seg->to = (f32)vframe->pickupFrame;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1391,7 +1391,7 @@ f32 M01_M01_Donchilean_PlaySeatedAnimation(ScriptState *pSS) {
         volatile ScriptAnimationSegmentFrame *seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = vars->pickupClip;
         seg->mode = PlayOnce;
-        seg->from = vframe->pickupFrame;
+        seg->from = (f32)vframe->pickupFrame;
         seg->to = -1.0f;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -1424,7 +1424,7 @@ f32 M01_M01_Donchilean_PlaySeatedAnimation(ScriptState *pSS) {
             seg->clip = vars->putDownClip;
             seg->mode = PlayOnce;
             seg->from = 0.0f;
-            seg->to = vframe->putDownFrame;
+            seg->to = (f32)vframe->putDownFrame;
             seg->speed = 1.0f;
             __ob_rt_call(pSS, pFrame, 11, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
             return SC_CONTINUE;
@@ -1444,8 +1444,8 @@ f32 M01_M01_Donchilean_PlaySeatedAnimation(ScriptState *pSS) {
         volatile ScriptAnimationSegmentFrame *seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = vars->putDownClip;
         seg->mode = PlayOnce;
-        seg->from = vframe->putDownFrame;
-        seg->to = vframe->endFrame;
+        seg->from = (f32)vframe->putDownFrame;
+        seg->to = (f32)vframe->endFrame;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 13, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1465,7 +1465,7 @@ f32 M01_M01_Donchilean_PlaySeatedAnimation(ScriptState *pSS) {
         volatile ScriptAnimationSegmentFrame *seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         seg->clip = vars->putDownClip;
         seg->mode = PlayOnce;
-        seg->from = vframe->endFrame;
+        seg->from = (f32)vframe->endFrame;
         seg->to = -1.0f;
         seg->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 15, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);

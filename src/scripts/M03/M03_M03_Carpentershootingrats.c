@@ -823,7 +823,7 @@ f32 M03_M03_Carpentershootingrats_PutAwayGun(ScriptState *pSS) {
     case 2:
         *(ScriptArgumentWord *)&frame->moveResult = *(volatile ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         if (ScriptImports.Item__Getowner(pScriptVariables->gun) == pSS->m_rThis) {
-            ((Alllevels_Human_PlaceRightHandItemDefaultAnimation_Frame *)pFrame->m_pNextVariables)->crateTarget = (u32)pScriptVariables->gun;
+            ((Alllevels_Human_PlaceRightHandItemDefaultAnimation_Frame *)pFrame->m_pNextVariables)->crateTarget = pScriptVariables->gun;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlaceRightHandItemDefaultAnimation_fc);
             return SC_CONTINUE;
         }
@@ -1063,7 +1063,7 @@ check_next_rat_waypoint:
         vframe->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)Alllevels_Human_savedAnim_UpperBody_LookLeftRight;
+            args->clip = Alllevels_Human_savedAnim_UpperBody_LookLeftRight;
             args->playbackMode = 0x801;
             args->from = 0.0f;
             args->to = -1.0f;
@@ -1464,7 +1464,7 @@ loop_check:
         }
         goto loop_check;
     case 9:
-        ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Human_savedAnim_UpperBody_LookLeftRight;
+        ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Human_savedAnim_UpperBody_LookLeftRight;
         ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->playbackMode = 0x801;
         *(SC_POINTER_TYPED_WORD(STATECONTROLLER *)volatile *)&((Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->from = 0;
         ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->to = -1.0f;

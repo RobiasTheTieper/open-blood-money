@@ -806,7 +806,7 @@ f32 M11_M11_Drinkingguest_root_enter(ScriptState *pSS) {
         pScriptVariables->armedResponse = 1;
         pScriptVariables->drinkClip = anim;
         next = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
-        next->actor = (u32)pSS->m_rThis;
+        next->actor = pSS->m_rThis;
         next->item = pScriptVariables->item2;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;

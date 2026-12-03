@@ -1196,7 +1196,7 @@ f32 M12_M12_Albinoassassin_root_enter(ScriptState *pSS) {
         ScriptImports.Zhm3Actor__Initializehitpoints(pSS->m_rThis, (s32)(ScriptImports.Zhm3Actor__Gethitpoints(pSS->m_rThis) * 4.0f));
         ScriptImports.Zhm3Actor__Setvisionrangesandfovs(pSS->m_rThis, 2.0f * Alllevels_Perceptionconverter_savedDifficultySettings.factorrelaxedvisionrange, 270.0f, 2.0f * Alllevels_Perceptionconverter_savedDifficultySettings.factoralertvisionrange, 270.0f);
         next = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
-        next->actor = (u32)pSS->m_rThis;
+        next->actor = pSS->m_rThis;
         next->item = pScriptVariables->carriedItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
@@ -2211,7 +2211,7 @@ resume:
         }
     case 3: {
         volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)pScriptVariables->uBGreeting05Anim;
+        args->clip = pScriptVariables->uBGreeting05Anim;
         args->rightHand = 0;
     }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
@@ -2636,7 +2636,7 @@ resume_case_8:
         return SC_CONTINUE;
     case 4: {
         volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *args = (volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)pScriptVariables->drawAnim;
+        args->clip = pScriptVariables->drawAnim;
         args->playbackMode = ANIMCON_StopMatching;
     }
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
@@ -2974,7 +2974,7 @@ f32 M12_M12_Albinoassassin_PickSpreadTargetPosition(ScriptState *pSS) {
     case 1:
         halfOffset = 0.5f;
         spreadScale = 0.3333333f;
-        saved->origin = (u32)Alllevels_Perceptionconverter_savedHitman;
+        saved->origin = Alllevels_Perceptionconverter_savedHitman;
         ScriptImports.Math__Vreset(&positionFrame->position);
         ScriptImports.Zgeom__Getposdir(saved->origin, &positionFrame->position, &positionFrame->direction);
         saved->target = variables->target3;
@@ -3150,7 +3150,7 @@ draw_weapon:
         goto draw_weapon;
     case 3:
         if (ScriptImports.Zhm3Actor__Ishitmanvisible(pSS->m_rThis)) {
-            ((volatile Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables)->target = (u32)Alllevels_Perceptionconverter_savedHitman;
+            ((volatile Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables)->target = Alllevels_Perceptionconverter_savedHitman;
             ((volatile Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables)->duration = 0.5f;
             __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_AimWeaponAtObject_fc);
             return SC_CONTINUE;
@@ -3167,11 +3167,11 @@ look_at_target:
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 4:
-        ((volatile M12_LookAtTarget_Frame *)pFrame->m_pNextVariables)->refObject = (u32)Alllevels_Perceptionconverter_savedHitman;
+        ((volatile M12_LookAtTarget_Frame *)pFrame->m_pNextVariables)->refObject = Alllevels_Perceptionconverter_savedHitman;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
         return SC_CONTINUE;
     case 5:
-        ((volatile Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables)->target = (u32)Alllevels_Perceptionconverter_savedHitman;
+        ((volatile Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables)->target = Alllevels_Perceptionconverter_savedHitman;
         ((volatile Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables)->aimTolerance = 999.0f;
         ((volatile Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables)->skipAimCheck = 0;
         ((volatile Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables)->turnToTarget = 0;

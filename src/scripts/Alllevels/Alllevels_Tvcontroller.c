@@ -242,7 +242,7 @@ f32 Alllevels_Tvcontroller_root_enter(ScriptState *pSS) {
             if (vframe->channelIndex >= 4) {
                 return __ob_rt_return(pSS);
             }
-            frame->channelObject = (u32)pScriptVariables->channels[vframe->channelIndex];
+            frame->channelObject = pScriptVariables->channels[vframe->channelIndex];
             if (vframe->channelObject != 0) {
                 SF.SendCommand(vframe->channelObject, MSG_deactivate, NULL, pSS->m_rThis);
                 if (__ob_rt_check_timeout(pSS, 3)) {
@@ -396,7 +396,7 @@ resume:
             if (vframe->channelIndex >= 4) {
                 break;
             }
-            frame->channelObject = (u32)((u32 *)&pScriptVariables->channel4)[vframe->channelIndex];
+            frame->channelObject = ((u32 *)&pScriptVariables->channel4)[vframe->channelIndex];
             if (vframe->channelObject != 0) {
                 ScriptImports.Zgeom__Hide(vframe->channelObject, 1);
             }
@@ -407,7 +407,7 @@ resume:
             }
         }
     case 5:
-        frame->specialObject = (u32)pScriptVariables->channels[8];
+        frame->specialObject = pScriptVariables->channels[8];
         if (vframe->specialObject != 0) {
             ScriptImports.Zgeom__Hide(vframe->specialObject, 0);
             ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &Alllevels_Tvcontroller_ChooseNextChannelState;
@@ -895,7 +895,7 @@ resume:
                 if (vframe->channelIndex >= 4) {
                     break;
                 }
-                frame->channelGeom = (u32)((u32 *)&pScriptVariables->channel4)[vframe->channelIndex];
+                frame->channelGeom = ((u32 *)&pScriptVariables->channel4)[vframe->channelIndex];
                 if (vframe->channelGeom != 0) {
                     ScriptImports.Zgeom__Hide(vframe->channelGeom, 1);
                 }
@@ -906,7 +906,7 @@ resume:
                 }
             }
         case 5:
-            frame->channelGeom = (u32)((u32 *)&pScriptVariables->channel4)[pScriptVariables->queuedChannel];
+            frame->channelGeom = ((u32 *)&pScriptVariables->channel4)[pScriptVariables->queuedChannel];
             ScriptImports.Zgeom__Hide(vframe->channelGeom, 0);
             {
                 typedef struct {
@@ -961,7 +961,7 @@ f32 Alllevels_Tvcontroller_DeactivateCurrentChannel(ScriptState *pSS) {
             }
         }
     case 2:
-        frame->channelObject = (u32)((u32 *)&pScriptVariables->channel4)[pScriptVariables->currentChannel];
+        frame->channelObject = ((u32 *)&pScriptVariables->channel4)[pScriptVariables->currentChannel];
         ScriptImports.Zgeom__Hide(vframe->channelObject, 1);
         pScriptVariables->currentChannel = -1;
         pScriptVariables->needsAudioUpdate = 1;

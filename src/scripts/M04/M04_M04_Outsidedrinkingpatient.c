@@ -967,7 +967,7 @@ resume:
         vframe->firstRunResult = ((Alllevels_Basefunc_RunToWaypoint_Frame *)next2)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next2;
-            vargs->clip = (u16)pScriptVariables->leanLeftAnim;
+            vargs->clip = pScriptVariables->leanLeftAnim;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -977,7 +977,7 @@ resume:
         return SC_CONTINUE;
     case 4:
         next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        next->clip = (u16)pScriptVariables->leanLeftAnim;
+        next->clip = pScriptVariables->leanLeftAnim;
         next->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -1069,7 +1069,7 @@ resume:
         vframe->firstRunResult = ((Alllevels_Basefunc_RunToWaypoint_Frame *)next2)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next2;
-            vargs->clip = (u16)pScriptVariables->leanRightAnim;
+            vargs->clip = pScriptVariables->leanRightAnim;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -1079,7 +1079,7 @@ resume:
         return SC_CONTINUE;
     case 4:
         next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        next->clip = (u16)pScriptVariables->leanRightAnim;
+        next->clip = pScriptVariables->leanRightAnim;
         next->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;

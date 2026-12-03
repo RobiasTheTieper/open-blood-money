@@ -1013,7 +1013,7 @@ void M12_M12_Touristpushable_on_m12_montrealarmtalk(ScriptState *pSS, ZMSG msg, 
     M12_M12_Touristpushable_Variables *pScriptVariables;
 
     pScriptVariables = pSS->m_pScriptVariables;
-    pScriptVariables->alarmTalkState = (u8)payload->alarmTalkState;
+    pScriptVariables->alarmTalkState = payload->alarmTalkState;
     pScriptVariables->pendingGuardRef = payload->pendingGuardRef;
 }
 
@@ -1385,7 +1385,7 @@ void M12_M12_Touristpushable_KnockedOutState_on_m12_montrealarmtalk(ScriptState 
 
     pStateVariables = pSS->m_pStateVariables;
     pScriptVariables = pSS->m_pScriptVariables;
-    pScriptVariables->alarmTalkState = (u8)payload->alarmTalkState;
+    pScriptVariables->alarmTalkState = payload->alarmTalkState;
     pScriptVariables->pendingGuardRef = payload->pendingGuardRef;
     *(s32 *)&pStateVariables->knockoutFlags = pStateVariables->knockoutFlags | 1;
 }

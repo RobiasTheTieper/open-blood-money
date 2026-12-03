@@ -1184,7 +1184,7 @@ check_owner:
                 frame->pickupFrame = DefaultPickupFrame;
             }
             seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-            seg->clip = (u16)vars->pickupAnim;
+            seg->clip = vars->pickupAnim;
             seg->mode = ANIMCON_StopMatching;
             seg->from = 0.0f;
             seg->to = frame->pickupFrame;
@@ -1214,7 +1214,7 @@ check_owner:
         volatile ScriptAnimationSegmentFrame *seg =
             (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         frame->pickupResult.b0 = ((const AttachItemToLeftHandArgs *)pFrame->m_pNextVariables)->result.b0;
-        seg->clip = (u16)vars->pickupAnim;
+        seg->clip = vars->pickupAnim;
         seg->mode = ANIMCON_StopMatching;
         seg->from = frame->pickupFrame;
         seg->to = -1.0f;
@@ -1552,7 +1552,7 @@ resume:
         vframe->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_StartAnimationSegment_Frame *args = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+            args->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
             args->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_StartAnimationSegment_fc);
@@ -1562,7 +1562,7 @@ resume:
         return 5.0f;
     case 4: {
         volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)pScriptVariables->yawnAnim;
+        args->clip = pScriptVariables->yawnAnim;
         args->rightHand = 0;
     }
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);

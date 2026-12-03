@@ -1076,7 +1076,7 @@ f32 M06_M06_Angelina_root_enter(ScriptState *pSS) {
         pScriptVariables->moneyDeliveredTime = 0.0f;
         pScriptVariables->cutSequenceEnded = 0;
         next = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
-        next->actor = (u32)pSS->m_rThis;
+        next->actor = pSS->m_rThis;
         next->item = pScriptVariables->walkieItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
@@ -1085,7 +1085,7 @@ f32 M06_M06_Angelina_root_enter(ScriptState *pSS) {
         pScriptVariables->idleState = &M06_M06_Angelina_StartMeetingCutsceneState;
         pScriptVariables->ignoreNotoriety = 1;
         if ((Alllevels_Perceptionconverter_savedDifficultyLevel) != 0) {
-            frame->self = (u32)pSS->m_rThis;
+            frame->self = pSS->m_rThis;
             ScriptImports.Zhm3Actor__Removefrommap(*(volatile u32 *)&frame->self);
         }
     }
@@ -1344,7 +1344,7 @@ f32 M06_M06_Angelina_WaitBeforePlayingAnimation(ScriptState *pSS) {
         }
     case 4:
         next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        next->clip = (u16)Alllevels_Human_savedAnim_UpperBody_LookLeftRight;
+        next->clip = Alllevels_Human_savedAnim_UpperBody_LookLeftRight;
         next->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;

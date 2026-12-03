@@ -788,7 +788,7 @@ f32 M06_M06_Assassinleader_root_enter(ScriptState *pSS) {
         pScriptVariables->deliveryStarted = 0;
         pScriptVariables->briefcasePickedUp = 0;
         next = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
-        next->actor = (u32)pSS->m_rThis;
+        next->actor = pSS->m_rThis;
         next->item = pScriptVariables->walkieItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
@@ -1188,7 +1188,7 @@ resume:
         }
     case 5:
         next2 = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        next2->clip = (u16)Alllevels_Human_savedAnim_UpperBody_HeadLook;
+        next2->clip = Alllevels_Human_savedAnim_UpperBody_HeadLook;
         next2->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;

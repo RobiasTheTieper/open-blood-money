@@ -1220,7 +1220,7 @@ resume:
     case 2:
         ScriptImports.Zhm3Actor__Lockubanim(pSS->m_rThis, 0);
         next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        next->clip = (u16)pScriptVariables->cameraClip;
+        next->clip = pScriptVariables->cameraClip;
         next->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -1938,7 +1938,7 @@ resume:
         ScriptImports.Math__Vneg(direction);
         next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching | ANIMCON_Mirror;
-        next->clip = (u16)pScriptVariables->sidestepClip;
+        next->clip = pScriptVariables->sidestepClip;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 2:

@@ -728,7 +728,7 @@ void M12_M12_Marineentrance_on_checkinsideenter(ScriptState *pSS, ZMSG msg, void
     if (frame == NULL)
         ZDebugBreak();
     __ob_rt_call(pSS, &frame->header, 4, &M12_M12_Marineentrance_IsSuitNotAllowed_fc);
-    suitNotAllowed = (u8)frame->suitCheck.suitNotAllowed;
+    suitNotAllowed = frame->suitCheck.suitNotAllowed;
     if (suitNotAllowed && !ScriptImports.Fightcontroller__Iscombathappening()) {
         frame->transition.target = &M12_M12_Marineentrance_InformTouristsState;
         variables->pendingResponse = Alllevels_Perceptionconverter_savedHitman;

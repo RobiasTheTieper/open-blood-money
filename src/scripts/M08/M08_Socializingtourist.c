@@ -973,7 +973,7 @@ f32 M08_Socializingtourist_PlaySeatedAnimation(ScriptState *pSS) {
                 vars->animLoopFlags = 0x8001;
             }
             args = (volatile struct PlayAnimArgs *)pFrame->m_pNextVariables;
-            args->clip = (u16)vars->introAnim;
+            args->clip = vars->introAnim;
             args->loopCount = vars->animLoopFlags;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
@@ -986,7 +986,7 @@ f32 M08_Socializingtourist_PlaySeatedAnimation(ScriptState *pSS) {
         }
     case 3: {
         volatile struct PlayAnimArgs *args = (volatile struct PlayAnimArgs *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->idleAnim;
+        args->clip = vars->idleAnim;
         args->loopCount = vars->animLoopFlags;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -1142,7 +1142,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1: {
         volatile struct SetMoodAnimArgs *args = (volatile struct SetMoodAnimArgs *)pFrame->m_pNextVariables;
-        args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        args->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         args->mode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
@@ -1466,7 +1466,7 @@ f32 M08_Socializingtourist_TurnToFacePartner(ScriptState *pSS) {
                 return SC_TERMINATE;
             }
             next = (volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
-            next->target = (u32)alien->m_rThis;
+            next->target = alien->m_rThis;
             next->quickTurnByte = next->quickTurnByte & 0xFE;
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);

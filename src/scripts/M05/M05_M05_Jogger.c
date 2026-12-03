@@ -672,14 +672,14 @@ resume:
     }
     case 1: {
         volatile AnimPlayArguments *args = (volatile AnimPlayArguments *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->stretchAnim;
+        args->clip = vars->stretchAnim;
         args->mode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     }
     case 2: {
         volatile AnimPlayArguments *args = (volatile AnimPlayArguments *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->stretchAnim;
+        args->clip = vars->stretchAnim;
         args->mode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -1124,7 +1124,7 @@ resume:
         return SC_CONTINUE;
     case 5:
         next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        next->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        next->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         next->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;

@@ -620,7 +620,7 @@ resume:
         pScriptVariables->lookAtEnabled = 0;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)pScriptVariables->repairCarLoop;
+            args->clip = pScriptVariables->repairCarLoop;
             args->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -705,7 +705,7 @@ f32 M05_M05_Garbageman_ComplainAboutCarState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         pScriptVariables->idleState = &M05_M05_Garbageman_ComplainAboutCarState;
-        time = ScriptImports.Engine__Gettime();
+        time = (s32)ScriptImports.Engine__Gettime();
         *(sptr *)&pScriptVariables->walkTarget = (sptr)pScriptVariables->complainTarget;
         pScriptVariables->lastComplaintSeconds = time;
     }
@@ -783,7 +783,7 @@ resume:
                     ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, "/M05/Oneliners/GarbageManComplain/M05_GMC_04GM");
                 }
             }
-            pScriptVariables->lastComplaintSeconds = ScriptImports.Engine__Gettime();
+            pScriptVariables->lastComplaintSeconds = (s32)ScriptImports.Engine__Gettime();
         }
         pScriptVariables->lookAtEnabled = 0;
         ((volatile Alllevels_Perceptionconverter_LookAtIfNotAlready_Frame *)pFrame->m_pNextVariables)->target = 0;

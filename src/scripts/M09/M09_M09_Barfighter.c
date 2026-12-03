@@ -1180,7 +1180,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        next->clip = (u16)M09_M09_Barfighter_savedAnim_Crouch_Rise_From_Back_Fast;
+        next->clip = M09_M09_Barfighter_savedAnim_Crouch_Rise_From_Back_Fast;
         next->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -1254,7 +1254,7 @@ void M09_M09_Barfighter_BarFightState_on_actorunconscious(ScriptState *pSS, ZMSG
     if (pScriptVariables->provocationCount < 2) {
         ((ScriptStateChangeArguments *)stateFrame)->target = &M09_M09_Barfighter_GetUpAfterKnockoutState;
         __ob_rt_call_state(pSS, stateFrame, 0x12, &__ob_rt_change_state);
-        pScriptVariables->provocationCount = (u8)pScriptVariables->provocationCount + 1;
+        pScriptVariables->provocationCount = (s8)((u8)pScriptVariables->provocationCount + 1);
     } else {
         pScriptVariables->provocationCount = 0;
         ((Alllevels_Basefunc_SetAlertTarget_Frame *)stateFrame)->actor = (s32)(Alllevels_Perceptionconverter_savedHitman);
@@ -2318,7 +2318,7 @@ f32 M09_M09_Barfighter_PlayGestureAnimations(ScriptState *pSS) {
     case 1:
         next8 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         *(const char **)&next8->name = "/_Special/BarFight_01_A";
-        next8->currentClip = (u16)M09_M09_Barfighter_savedAnim__Special_BarFight_01_A;
+        next8->currentClip = M09_M09_Barfighter_savedAnim__Special_BarFight_01_A;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_ResolveAnimationId_fc);
         return SC_CONTINUE;
     case 2:
@@ -2332,7 +2332,7 @@ f32 M09_M09_Barfighter_PlayGestureAnimations(ScriptState *pSS) {
     case 3:
         next2 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         *(const char **)&next2->name = "/_Special/BarFight_02_A";
-        vframe->barFight01B = (u16)next2->result;
+        vframe->barFight01B = next2->result;
         M09_M09_Barfighter_savedAnim__Special_BarFight_01_B = vframe->barFight01B;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = M09_M09_Barfighter_savedAnim__Special_BarFight_02_A;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -2340,7 +2340,7 @@ f32 M09_M09_Barfighter_PlayGestureAnimations(ScriptState *pSS) {
     case 4:
         next3 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         *(const char **)&next3->name = "/_Special/BarFight_02_B";
-        vframe->barFight02A = (u16)next3->result;
+        vframe->barFight02A = next3->result;
         M09_M09_Barfighter_savedAnim__Special_BarFight_02_A = vframe->barFight02A;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = M09_M09_Barfighter_savedAnim__Special_BarFight_02_B;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -2348,7 +2348,7 @@ f32 M09_M09_Barfighter_PlayGestureAnimations(ScriptState *pSS) {
     case 5:
         next4 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         *(const char **)&next4->name = "/_Special/BarFight_01_A_Stop";
-        vframe->barFight02B = (u16)next4->result;
+        vframe->barFight02B = next4->result;
         M09_M09_Barfighter_savedAnim__Special_BarFight_02_B = vframe->barFight02B;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = M09_M09_Barfighter_savedAnim__Special_BarFight_01_A_Stop;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -2356,7 +2356,7 @@ f32 M09_M09_Barfighter_PlayGestureAnimations(ScriptState *pSS) {
     case 6:
         next5 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         *(const char **)&next5->name = "/_Special/BarFight_01_B_Stop";
-        vframe->barFight01AStop = (u16)next5->result;
+        vframe->barFight01AStop = next5->result;
         M09_M09_Barfighter_savedAnim__Special_BarFight_01_A_Stop = vframe->barFight01AStop;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = M09_M09_Barfighter_savedAnim__Special_BarFight_01_B_Stop;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -2364,7 +2364,7 @@ f32 M09_M09_Barfighter_PlayGestureAnimations(ScriptState *pSS) {
     case 7:
         next6 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         *(const char **)&next6->name = "/_Special/Clap";
-        vframe->barFight01BStop = (u16)next6->result;
+        vframe->barFight01BStop = next6->result;
         M09_M09_Barfighter_savedAnim__Special_BarFight_01_B_Stop = vframe->barFight01BStop;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = M09_M09_Barfighter_savedAnim__Special_Clap;
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -2372,7 +2372,7 @@ f32 M09_M09_Barfighter_PlayGestureAnimations(ScriptState *pSS) {
     case 8:
         next7 = (Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables;
         *(const char **)&next7->name = "/Crouch_Rise/From_Back_Fast";
-        vframe->clap = (u16)next7->result;
+        vframe->clap = next7->result;
         M09_M09_Barfighter_savedAnim__Special_Clap = vframe->clap;
         ((volatile Alllevels_Basefunc_ResolveAnimationId_Frame *)pFrame->m_pNextVariables)->currentClip = M09_M09_Barfighter_savedAnim_Crouch_Rise_From_Back_Fast;
         __ob_rt_call(pSS, pFrame, 9, &Alllevels_Basefunc_ResolveAnimationId_fc);
@@ -2452,7 +2452,7 @@ resume:
     case 2:
         vframe->turnFlags = (frame->turnFlags & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, "/M09/Oneliners/RandomRedneckLaughs/M09_RRL_01WGM");
-        ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->clip = (u16)M09_M09_Civilian_savedAnim_AI_Point_Direction;
+        ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->clip = M09_M09_Civilian_savedAnim_AI_Point_Direction;
         ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching;
         ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->from = 0.0f;
         ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->to = 35.0f;
@@ -3591,7 +3591,7 @@ void M09_M09_Barfighter_DamageReactionState_on_resumefromzombie(ScriptState *pSS
     }
     {
         Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *args = (Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)stateFrame;
-        args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        args->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         args->playbackMode = ANIMCON_StopMatching;
     }
     __ob_rt_call(pSS, stateFrame, 7, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);

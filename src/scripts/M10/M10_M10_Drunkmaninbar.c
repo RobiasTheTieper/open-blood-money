@@ -598,17 +598,17 @@ f32 M10_M10_Drunkmaninbar_PickUpBarDrink(ScriptState *pSS) {
         next2 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
-            playback->clip = (u16)pScriptVariables->barDrinkAnim;
+            playback->clip = pScriptVariables->barDrinkAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 2:
         ((Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables)->actor = pSS->m_rThis;
-        ((Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables)->item = (u32)pScriptVariables->pickupItem;
+        ((Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables)->item = pScriptVariables->pickupItem;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
     case 3:
@@ -616,17 +616,17 @@ f32 M10_M10_Drunkmaninbar_PickUpBarDrink(ScriptState *pSS) {
         frame->callResultFlags = (frame->callResultFlags & ~1) | (next->frameFlags & 1);
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
-            playback->clip = (u16)pScriptVariables->barDrinkAnim;
+            playback->clip = pScriptVariables->barDrinkAnim;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = vframe->metakeyframenr;
-            playback->to = vframe->metakeyframenr2;
+            playback->from = (f32)vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr2;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 4:
         ((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->actor = pSS->m_rThis;
-        ((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->item = (u32)pScriptVariables->pickupItem;
+        ((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->item = pScriptVariables->pickupItem;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_DetachItemFromLeftHand_fc);
         return SC_CONTINUE;
     case 5:
@@ -637,9 +637,9 @@ f32 M10_M10_Drunkmaninbar_PickUpBarDrink(ScriptState *pSS) {
         next3 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
-            playback->clip = (u16)pScriptVariables->barDrinkAnim;
+            playback->clip = pScriptVariables->barDrinkAnim;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = vframe->metakeyframenr2;
+            playback->from = (f32)vframe->metakeyframenr2;
             playback->to = 124.0f;
             playback->speed = 1.0f;
         }

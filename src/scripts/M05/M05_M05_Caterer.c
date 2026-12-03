@@ -1353,7 +1353,7 @@ resume:
             frame->putdownFrame = DefaultPutdownFrame;
         }
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->putdownAnim;
+        seg->clip = vars->putdownAnim;
         seg->mode = ANIMCON_StopMatching;
         seg->from = 0.0f;
         seg->to = frame->putdownFrame;
@@ -1374,7 +1374,7 @@ resume:
         frame->placedTray = vars->activeTray;
         ScriptImports.Zgeom__Copyobjectposdir(frame->placedTray, frame->dropPoint);
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->putdownAnim;
+        seg->clip = vars->putdownAnim;
         seg->mode = ANIMCON_StopMatching;
         seg->from = frame->putdownFrame;
         seg->to = -1.0f;
@@ -2141,7 +2141,7 @@ resume:
             return SC_CONTINUE;
         }
         next3 = (Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next3)->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next3)->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         *(volatile s32 *)&next3->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
@@ -2295,7 +2295,7 @@ resume:
     }
     case 3: {
         volatile UpperBodyArguments *args = (volatile UpperBodyArguments *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->idleUpperBodyAnim;
+        args->clip = vars->idleUpperBodyAnim;
         args->mirror = 0;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
@@ -2318,7 +2318,7 @@ resume:
     }
     case 6: {
         volatile UpperBodyArguments *args = (volatile UpperBodyArguments *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->idleUpperBodyAnim;
+        args->clip = vars->idleUpperBodyAnim;
         args->mirror = 0;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
@@ -2341,7 +2341,7 @@ resume:
     }
     case 9: {
         volatile UpperBodyArguments *args = (volatile UpperBodyArguments *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->idleUpperBodyAnim;
+        args->clip = vars->idleUpperBodyAnim;
         args->mirror = 0;
         __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
@@ -2364,7 +2364,7 @@ resume:
     }
     case 12: {
         volatile UpperBodyArguments *args = (volatile UpperBodyArguments *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->idleUpperBodyAnim;
+        args->clip = vars->idleUpperBodyAnim;
         args->mirror = 0;
         __ob_rt_call(pSS, pFrame, 13, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
@@ -2387,7 +2387,7 @@ resume:
     }
     case 15: {
         volatile UpperBodyArguments *args = (volatile UpperBodyArguments *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->idleUpperBodyAnim;
+        args->clip = vars->idleUpperBodyAnim;
         args->mirror = 0;
         __ob_rt_call(pSS, pFrame, 16, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
@@ -2666,7 +2666,7 @@ leave_kitchen:
             frame->pickupFrame = DefaultPickupFrame;
         }
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->pickupAnim;
+        seg->clip = vars->pickupAnim;
         seg->mode = ANIMCON_StopMatching;
         seg->from = 0.0f;
         seg->to = frame->pickupFrame;
@@ -2685,7 +2685,7 @@ leave_kitchen:
             volatile ScriptAnimationSegmentFrame *seg =
                 (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
             frame->stepFlags.b1 = ((const ItemHandArguments *)pFrame->m_pNextVariables)->result.b0;
-            seg->clip = (u16)vars->pickupAnim;
+            seg->clip = vars->pickupAnim;
             seg->mode = ANIMCON_StopMatching;
             seg->from = frame->pickupFrame;
             seg->to = -1.0f;
@@ -2851,7 +2851,7 @@ resume:
                 frame->pickupFrame = DefaultPickupFrame;
             }
             seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-            seg->clip = (u16)vars->groundPickupAnim;
+            seg->clip = vars->groundPickupAnim;
             seg->mode = ANIMCON_StopMatching;
             seg->from = 0.0f;
             seg->to = frame->pickupFrame;
@@ -2870,7 +2870,7 @@ resume:
                 frame->stepFlags.b1 = ((const ItemHandArguments *)pFrame->m_pNextVariables)->result.b0;
                 vars->catererFlags.bits.b1 = 0;
                 seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-                seg->clip = (u16)vars->groundPickupAnim;
+                seg->clip = vars->groundPickupAnim;
                 seg->mode = ANIMCON_StopMatching;
                 seg->from = frame->pickupFrame;
                 seg->to = -1.0f;

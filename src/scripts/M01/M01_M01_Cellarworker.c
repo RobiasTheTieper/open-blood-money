@@ -492,7 +492,7 @@ f32 M01_M01_Cellarworker_root_enter(ScriptState *pSS) {
         return SC_CONTINUE;
     case 2:
         pScriptVariables->flags = (pScriptVariables->flags & ~0x200) | ((pScriptVariables->workerFlags << 8) & 0x200);
-        pScriptVariables->armedResponse = (u8)pScriptVariables->workerFlags;
+        pScriptVariables->armedResponse = pScriptVariables->workerFlags;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;

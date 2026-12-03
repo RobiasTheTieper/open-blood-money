@@ -1738,14 +1738,14 @@ f32 M13_M13_Guard_PlayStrafeAnimation(ScriptState *pSS) {
         switch (vframe->direction) {
         case 0: {
             volatile PlayAnimArguments *animArgs = (volatile PlayAnimArguments *)pFrame->m_pNextVariables;
-            animArgs->clip = (u16)Alllevels_Human_savedAnim_Movement_Walk_Left;
+            animArgs->clip = Alllevels_Human_savedAnim_Movement_Walk_Left;
             animArgs->animFlags = 1;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_PlayAnimationIfAllowed_fc);
             return SC_CONTINUE;
         }
         case 1: {
             volatile PlayAnimArguments *animArgs = (volatile PlayAnimArguments *)pFrame->m_pNextVariables;
-            animArgs->clip = (u16)Alllevels_Human_savedAnim_Movement_Walk_Left;
+            animArgs->clip = Alllevels_Human_savedAnim_Movement_Walk_Left;
             animArgs->animFlags = 0x8001;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlayAnimationIfAllowed_fc);
             return SC_CONTINUE;
@@ -1794,7 +1794,7 @@ f32 M13_M13_Guard_PlayBarrelRollAnimation(ScriptState *pSS) {
         ScriptImports.Zactor__Lockmovement(pSS->m_rThis);
         ScriptImports.Zhm3Actor__Lockubanim(pSS->m_rThis, 0);
         next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        next->clip = (u16)Alllevels_Human_savedAnim_Movement_Run_Barrelroll;
+        next->clip = Alllevels_Human_savedAnim_Movement_Run_Barrelroll;
         next->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -2515,18 +2515,18 @@ f32 M13_M13_Guard_ThrowBombAtTarget(ScriptState *pSS) {
         next = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
-            playback->clip = (u16)pScriptVariables->uBThrowItemReleaseStraightAnim;
+            playback->clip = pScriptVariables->uBThrowItemReleaseStraightAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
-            playback->to = vframe->metakeyframenr;
+            playback->to = (f32)vframe->metakeyframenr;
             playback->speed = 1.0f;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
     case 2:
         next2 = (Alllevels_Human_DetachItemFromRightHand_Frame *)pFrame->m_pNextVariables;
-        next2->actor = (u32)pSS->m_rThis;
-        next2->item = (u32)pScriptVariables->bombObject;
+        next2->actor = pSS->m_rThis;
+        next2->item = pScriptVariables->bombObject;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_DetachItemFromRightHand_fc);
         return SC_CONTINUE;
     case 3:
@@ -2535,9 +2535,9 @@ f32 M13_M13_Guard_ThrowBombAtTarget(ScriptState *pSS) {
         next3 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
-            playback->clip = (u16)pScriptVariables->uBThrowItemReleaseStraightAnim;
+            playback->clip = pScriptVariables->uBThrowItemReleaseStraightAnim;
             playback->mode = ANIMCON_StopMatching;
-            playback->from = vframe->metakeyframenr;
+            playback->from = (f32)vframe->metakeyframenr;
             playback->to = 15.0f;
             playback->speed = 1.0f;
         }
@@ -2593,12 +2593,12 @@ f32 M13_M13_Guard_TurnAndStrafeLeft(ScriptState *pSS) {
         frame->frameFlags = (frame->frameFlags & ~1) | (*(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         *(volatile f32 *)&frame->randomValue = ScriptImports.Engine__Random();
         if (vframe->randomValue < 0.5f) {
-            ((volatile M13_PlayAnimationIfPossible_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Human_savedAnim_Movement_Walk_Left;
+            ((volatile M13_PlayAnimationIfPossible_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Human_savedAnim_Movement_Walk_Left;
             ((volatile M13_PlayAnimationIfPossible_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching | ANIMCON_Mirror;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_PlayAnimationIfAllowed_fc);
             return SC_CONTINUE;
         }
-        ((volatile M13_PlayAnimationIfPossible_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Human_savedAnim_Movement_Walk_Left;
+        ((volatile M13_PlayAnimationIfPossible_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Human_savedAnim_Movement_Walk_Left;
         ((volatile M13_PlayAnimationIfPossible_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_PlayAnimationIfAllowed_fc);
         return SC_CONTINUE;
@@ -2607,7 +2607,7 @@ f32 M13_M13_Guard_TurnAndStrafeLeft(ScriptState *pSS) {
         *(volatile s32 *)&frame->firstCanPlay = next->canPlay;
         vframe->flag14_1 = vframe->firstCanPlay & 1;
         if (!(*(volatile u8 *)&frame->frameFlags & 2)) {
-            *(volatile u16 *)&next->clip = (u16)Alllevels_Human_savedAnim_Movement_Walk_Left;
+            *(volatile u16 *)&next->clip = Alllevels_Human_savedAnim_Movement_Walk_Left;
             *(volatile s32 *)&((M13_PlayAnimationIfPossible_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching;
             __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PlayAnimationIfAllowed_fc);
             return SC_CONTINUE;
@@ -2628,7 +2628,7 @@ check_timeout:
         *(volatile s32 *)&frame->thirdCanPlay = next2->canPlay;
         vframe->flag14_1 = vframe->thirdCanPlay & 1;
         if (!(*(volatile u8 *)&frame->frameFlags & 2)) {
-            *(volatile u16 *)&next2->clip = (u16)Alllevels_Human_savedAnim_Movement_Walk_Left;
+            *(volatile u16 *)&next2->clip = Alllevels_Human_savedAnim_Movement_Walk_Left;
             *(volatile s32 *)&((M13_PlayAnimationIfPossible_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching | ANIMCON_Mirror;
             __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_PlayAnimationIfAllowed_fc);
             return SC_CONTINUE;

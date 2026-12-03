@@ -1307,7 +1307,7 @@ f32 Alllevels_Basefunc_TryPlayIdleAnimationSegment(ScriptState *pSS) {
     case 1:
         if (ScriptImports.Zlink__Canplayanim(pSS->m_rThis, vframe->clip, vframe->playbackMode)) {
             next = (volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables;
-            next->clip = (u16)vframe->clip;
+            next->clip = vframe->clip;
             next->playbackMode = vframe->playbackMode;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
             return SC_CONTINUE;
@@ -1395,7 +1395,7 @@ f32 Alllevels_Basefunc_TryPlayIdleAnimationSegmentPf(ScriptState *pSS) {
     case 1:
         if (ScriptImports.Zhm3Actor__Canplayanimpf(pSS->m_rThis, (s16)vframe->clip, vframe->playbackMode)) {
             next = (volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables;
-            next->clip = (u16)vframe->clip;
+            next->clip = vframe->clip;
             next->playbackMode = vframe->playbackMode;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
             return SC_CONTINUE;
@@ -1441,7 +1441,7 @@ f32 Alllevels_Basefunc_TryPlayIdleAnimationRange(ScriptState *pSS) {
             next = pFrame->m_pNextVariables;
             {
                 volatile Alllevels_Basefunc_PlayIdleAnimationRange_Frame *playback = (volatile Alllevels_Basefunc_PlayIdleAnimationRange_Frame *)next;
-                playback->clip = (u16)vframe->clip;
+                playback->clip = vframe->clip;
                 playback->playbackMode = vframe->playbackMode;
                 playback->from = vframe->from;
                 playback->to = vframe->to;
@@ -1491,7 +1491,7 @@ f32 Alllevels_Basefunc_TryPlayIdleAnimationRangePf(ScriptState *pSS) {
             next = pFrame->m_pNextVariables;
             {
                 volatile Alllevels_Basefunc_PlayIdleAnimationRange_Frame *playback = (volatile Alllevels_Basefunc_PlayIdleAnimationRange_Frame *)next;
-                playback->clip = (u16)vframe->clip;
+                playback->clip = vframe->clip;
                 playback->playbackMode = vframe->playbackMode;
                 playback->from = vframe->from;
                 playback->to = vframe->to;
@@ -1539,7 +1539,7 @@ f32 Alllevels_Basefunc_TryPlayAnimationSegmentAndWait(ScriptState *pSS) {
     case 1:
         if (ScriptImports.Zlink__Canplayanim(pSS->m_rThis, (s16)vframe->clip, vframe->playbackMode)) {
             next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-            next->clip = (u16)vframe->clip;
+            next->clip = vframe->clip;
             next->playbackMode = vframe->playbackMode;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
@@ -4017,7 +4017,7 @@ f32 Alllevels_Basefunc_PlayIdleInterpolatedAnimationAtObject(ScriptState *pSS) {
         {
             volatile Alllevels_Basefunc_PlayIdleInterpolatedAnimation_Frame *vargs = (volatile Alllevels_Basefunc_PlayIdleInterpolatedAnimation_Frame *)next;
             vargs->end = -1.0f;
-            vargs->speed = vframe->speed;
+            vargs->speed = (f32)vframe->speed;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayIdleInterpolatedAnimation_fc);
@@ -4057,7 +4057,7 @@ f32 Alllevels_Basefunc_PlayInterpolatedAnimationAtObjectAndWaitForEnd(ScriptStat
         ScriptImports.Zgeom__Getposdir(vframe->spot, (v3 *)&frame->positionX, direction);
         ScriptImports.Math__Vneg(direction);
         next = (Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables;
-        ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->clip = (u16)vframe->clip;
+        ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->clip = vframe->clip;
         *(volatile s32 *)&next->pos.x = vframe->positionX;
         *(volatile s32 *)&next->pos.y = vframe->positionY;
         *(volatile s32 *)&next->pos.z = vframe->positionZ;
@@ -4365,7 +4365,7 @@ f32 Alllevels_Basefunc_PlayPainFacialExpression(ScriptState *pSS) {
     case 1:
         if (!ScriptImports.Zactor__Isdead(pSS->m_rThis)) {
             next3 = (volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables;
-            next3->clip = (u16)Alllevels_Basefunc_savedAnim_Expressions_Facial_Pain;
+            next3->clip = Alllevels_Basefunc_savedAnim_Expressions_Facial_Pain;
             next3->playbackMode = ANIMCON_StopMatching;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
             return SC_CONTINUE;
@@ -4373,7 +4373,7 @@ f32 Alllevels_Basefunc_PlayPainFacialExpression(ScriptState *pSS) {
     case 2:
         if (!ScriptImports.Zactor__Isdead(pSS->m_rThis)) {
             next = (volatile Alllevels_Basefunc_TryPlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-            next->clip = (u16)vframe->clip;
+            next->clip = vframe->clip;
             next->playbackMode = vframe->playbackMode;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_TryPlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
@@ -4463,7 +4463,7 @@ f32 Alllevels_Basefunc_PlayAnimationWithHandTarget(ScriptState *pSS) {
                 args->clip = hold->clip;
                 args->playbackMode = hold->mode;
                 args->from = 0.0f;
-                args->to = hold->blendFrames;
+                args->to = (f32)hold->blendFrames;
                 args->speed = 1.0f;
             }
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayIdleAnimationRange_fc);
@@ -4495,7 +4495,7 @@ blendIn:
         }
     case 8:
         if (hold->blendOut) {
-            hold->blendOutStart = hold->blendFrames;
+            hold->blendOutStart = (f32)hold->blendFrames;
             hold->blendFrames = hold->clipFrames - hold->blendFrames;
             hold->startTime = ScriptImports.Engine__Gettime();
             hold->weight = 1.0f;
@@ -4504,7 +4504,7 @@ blendIn:
                 args->clip = hold->clip;
                 args->playbackMode = hold->mode;
                 args->from = hold->blendOutStart + 1.0f;
-                args->to = hold->clipFrames;
+                args->to = (f32)hold->clipFrames;
                 args->speed = 1.0f;
             }
             __ob_rt_call(pSS, pFrame, 9, &Alllevels_Basefunc_PlayIdleAnimationRange_fc);

@@ -1332,7 +1332,7 @@ wait_ready:
         frame->flashFrame = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, vars->cameraAnim, eMeta_PICKUP);
         ScriptImports.Zhm3Actor__Lockubanim(pSS->m_rThis, 0);
         playback = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        playback->clip = (u16)vars->cameraAnim;
+        playback->clip = vars->cameraAnim;
         playback->mode = ANIMCON_StopMatching;
         playback->from = 0.0f;
         playback->to = (f32)(s16)frame->flashFrame;
@@ -1348,7 +1348,7 @@ wait_ready:
         }
     case 14: {
         volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        playback->clip = (u16)vars->cameraAnim;
+        playback->clip = vars->cameraAnim;
         playback->mode = ANIMCON_StopMatching;
         playback->from = (f32)(s16)frame->flashFrame;
         playback->to = -1.0f;
@@ -1881,7 +1881,7 @@ resume:
         ScriptImports.Math__Vneg(direction);
         next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching | ANIMCON_Mirror;
-        next->clip = (u16)pScriptVariables->sidestepLeft;
+        next->clip = pScriptVariables->sidestepLeft;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 2:
@@ -2450,7 +2450,7 @@ void M03_M03_Lobbyphototourists_SecondPhotoSessionState_on_evm10_comesowecantake
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->photoPointIndex = (u8)payload->pointIndex;
+    pScriptVariables->photoPointIndex = payload->pointIndex;
     ((ScriptStateChangeArguments *)stateFrame)->target = &M03_M03_Lobbyphototourists_CoordinateTouristsState;
     __ob_rt_call_state(pSS, stateFrame, 5, &__ob_rt_change_state);
     SF.Free(stateFrame);
@@ -2868,7 +2868,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 4:
-        clip = (u16)variables->holdPose;
+        clip = variables->holdPose;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             args->clip = clip;
@@ -2877,7 +2877,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 5:
-        clip = (u16)variables->holdPose;
+        clip = variables->holdPose;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             args->clip = clip;
@@ -2886,7 +2886,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 6:
-        clip = (u16)variables->leavePose;
+        clip = variables->leavePose;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             args->clip = clip;

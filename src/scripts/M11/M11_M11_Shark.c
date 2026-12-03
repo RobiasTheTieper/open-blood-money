@@ -677,7 +677,7 @@ play_swimming_animation:
             next = pFrame->m_pNextVariables;
             {
                 volatile M11_M11_Shark_PlayPrimaryAnimationSegment_Frame *playback = (volatile M11_M11_Shark_PlayPrimaryAnimationSegment_Frame *)next;
-                playback->clip = (u16)pScriptVariables->swimClip;
+                playback->clip = pScriptVariables->swimClip;
                 playback->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
                 playback->from = 0.0f;
                 playback->to = -1.0f;

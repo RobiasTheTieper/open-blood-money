@@ -311,7 +311,7 @@ f32 M12_Useable_Touristwatchart_UseObject(ScriptState *pSS) {
     case 4:
         pSS->m_Flags |= SC_DEFER_ASYNC_CALLS;
         pScriptVariables->flag0_0 = 0;
-        vframe->m_rThis = (u32)pSS->m_rThis;
+        vframe->m_rThis = pSS->m_rThis;
         ScriptImports.Zusepoint__Unlock(vframe->m_rThis);
     }
     SF.Free(pFrame->m_pNextVariables);

@@ -826,7 +826,7 @@ check_timeout:
         ScriptImports.Zgeom__Getposdir(pScriptVariables->bed, &frame->position, &frame->direction);
         next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching;
-        next->clip = (u16)pScriptVariables->sitDopedBed;
+        next->clip = pScriptVariables->sitDopedBed;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 5:
@@ -1305,7 +1305,7 @@ check_timeout:
         }
     case 5: {
         volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        args->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         args->playbackMode = ANIMCON_StopMatching;
     }
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -1544,7 +1544,7 @@ resume:
     case 2:
         ScriptImports.Zgeom__Getposdir(pScriptVariables->bed, (v3 *)&frame->positionX, (v3 *)&frame->directionX);
         next = (Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables;
-        ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->clip = (u16)pScriptVariables->sitDopedBed;
+        ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->clip = pScriptVariables->sitDopedBed;
         *(volatile s32 *)&next->pos.x = vframe->positionX;
         *(volatile s32 *)&next->pos.y = vframe->positionY;
         *(volatile s32 *)&next->pos.z = vframe->positionZ;
@@ -1889,7 +1889,7 @@ resume:
     case 2:
         next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching;
-        next->clip = (u16)pScriptVariables->wakeUp;
+        next->clip = pScriptVariables->wakeUp;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 3:

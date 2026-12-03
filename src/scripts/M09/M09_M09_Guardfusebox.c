@@ -839,7 +839,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         next2 = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        next2->clip = (u16)pScriptVariables->scratchHeadAnim;
+        next2->clip = pScriptVariables->scratchHeadAnim;
         next2->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;

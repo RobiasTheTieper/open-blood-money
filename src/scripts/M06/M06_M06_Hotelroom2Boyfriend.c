@@ -616,7 +616,7 @@ f32 M06_M06_Hotelroom2Boyfriend_root_enter(ScriptState *pSS) {
         pScriptVariables->currentBeer = pScriptVariables->firstBeer;
         pScriptVariables->civilianPerception = 0;
         next = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
-        next->actor = (u32)pSS->m_rThis;
+        next->actor = pSS->m_rThis;
         next->item = pScriptVariables->currentBeer;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;

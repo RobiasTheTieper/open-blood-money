@@ -415,7 +415,7 @@ resume:
     case 7:
         next = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next)->target = &M02_M02_Casanova_SitState;
-        frame->runResult = (u32)((Alllevels_Basefunc_RunToWaypoint_Frame *)next)->result;
+        frame->runResult = ((Alllevels_Basefunc_RunToWaypoint_Frame *)next)->result;
         __ob_rt_call_state(pSS, pFrame, 8, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 8:

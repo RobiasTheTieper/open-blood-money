@@ -1297,7 +1297,7 @@ f32 M03_M03_Bodyguardsleeping_WakeUpOnSuspiciousHitman(ScriptState *pSS) {
             break;
         }
         if (!(pScriptVariables->flags & 2) && (pScriptVariables->sleepFlags & 1)) {
-            pScriptVariables->getUpAnim = (u16)Alllevels_Human_savedAnim_Sit_GetUpFrontFast;
+            pScriptVariables->getUpAnim = Alllevels_Human_savedAnim_Sit_GetUpFrontFast;
             ((ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M03_M03_Bodyguardsleeping_WarnHitmanState;
             __ob_rt_call_state(pSS, pFrame, 2, &__ob_rt_change_state);
             return SC_CONTINUE;

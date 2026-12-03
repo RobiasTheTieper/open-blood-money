@@ -150,7 +150,7 @@ resume:
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
             {
                 volatile Alllevels_Alligator_PlayPrimaryAnimationSegment_Frame *vargs = (volatile Alllevels_Alligator_PlayPrimaryAnimationSegment_Frame *)playback;
-                vargs->clip = (u16)pScriptVariables->swimForward;
+                vargs->clip = pScriptVariables->swimForward;
                 vargs->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
                 vargs->from = 0.0f;
                 vargs->to = -1.0f;
@@ -220,7 +220,7 @@ resume:
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
             {
                 volatile Alllevels_Alligator_PlaySecondaryAnimationSegmentUntilDone_Frame *vargs = (volatile Alllevels_Alligator_PlaySecondaryAnimationSegmentUntilDone_Frame *)playback;
-                vargs->clip = (u16)pScriptVariables->attackAnim;
+                vargs->clip = pScriptVariables->attackAnim;
                 vargs->playbackMode = ANIMCON_StopMatching;
                 vargs->from = 12.0f;
                 vargs->to = 27.0f;
@@ -230,7 +230,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Alligator_PlaySecondaryAnimationSegmentUntilDone_fc);
         return SC_CONTINUE;
     case 10:
-        ((Alllevels_Alligator_PlaySecondaryAnimationClipUntilDone_Frame *)pFrame->m_pNextVariables)->clip = (u16)pScriptVariables->shakeVictimAnim;
+        ((Alllevels_Alligator_PlaySecondaryAnimationClipUntilDone_Frame *)pFrame->m_pNextVariables)->clip = pScriptVariables->shakeVictimAnim;
         __ob_rt_call(pSS, pFrame, 0xB, &Alllevels_Alligator_PlaySecondaryAnimationClipUntilDone_fc);
         return SC_CONTINUE;
     case 11:
@@ -420,7 +420,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         ScriptImports.Zhm3Boid__Disableallbehaviors(pSS->m_rThis);
-        ((Alllevels_Alligator_PlaySecondaryAnimationClipUntilDone_Frame *)pFrame->m_pNextVariables)->clip = (u16)pScriptVariables->deathCrampsAnim;
+        ((Alllevels_Alligator_PlaySecondaryAnimationClipUntilDone_Frame *)pFrame->m_pNextVariables)->clip = pScriptVariables->deathCrampsAnim;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Alligator_PlaySecondaryAnimationClipUntilDone_fc);
         return SC_CONTINUE;
     case 2:
@@ -619,7 +619,7 @@ void Alllevels_Alligator_on_dinnerisserved(ScriptState *pSS, ZMSG msg, void *pDa
     ScriptImports.Zgeom__Getposition(&position, payload->prey);
     if ((payload->prey != pScriptVariables->prey) && (ScriptImports.Scene__Isposinsidebox(pScriptVariables->feedingBox, &position) != 0)) {
         ((ScriptStateChangeArguments *)stateFrame)->target = &Alllevels_Alligator_DinnerServedState;
-        pScriptVariables->prey = (u32)payload->prey;
+        pScriptVariables->prey = payload->prey;
         __ob_rt_call_state(pSS, stateFrame, 9, &__ob_rt_change_state);
     }
     SF.Free(stateFrame);
@@ -658,7 +658,7 @@ play_swimming_animation:
             next = pFrame->m_pNextVariables;
             {
                 volatile Alllevels_Alligator_PlayPrimaryAnimationSegment_Frame *playback = (volatile Alllevels_Alligator_PlayPrimaryAnimationSegment_Frame *)next;
-                playback->clip = (u16)pScriptVariables->swimForward;
+                playback->clip = pScriptVariables->swimForward;
                 playback->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
                 playback->from = 0.0f;
                 playback->to = -1.0f;

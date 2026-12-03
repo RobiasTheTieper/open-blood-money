@@ -869,7 +869,7 @@ void M03_M03_Stagecontroller_on_checkinsideenter(ScriptState *pSS, ZMSG msg, voi
             SF.SendScriptCommand(operaSinger, MSG_evm03_hmplayingmauseractor,
                 &mauserPayload, pSS->m_rThis);
             __ob_rt_call(pSS, frame, 7, &M03_M03_Stagecontroller_CheckPerformersArrivalProgress_fc);
-            readyMauser = (u8)((M03_M03_Stagecontroller_CheckPerformersArrivalProgress_Frame *)frame)->allArrived;
+            readyMauser = ((M03_M03_Stagecontroller_CheckPerformersArrivalProgress_Frame *)frame)->allArrived;
             if (readyMauser) {
                 ((ScriptStateTransitionFrame *)frame)->target = &M03_M03_Stagecontroller_ChoreographerCallsActorsState;
                 __ob_rt_call_state(pSS, frame, 8, &__ob_rt_change_state);
@@ -881,7 +881,7 @@ void M03_M03_Stagecontroller_on_checkinsideenter(ScriptState *pSS, ZMSG msg, voi
             SF.SendScriptCommand(operaSinger, MSG_evm03_hmplayingoneoftheactors,
                 &actorAPayload, pSS->m_rThis);
             __ob_rt_call(pSS, frame, 9, &M03_M03_Stagecontroller_CheckPerformersArrivalProgress_fc);
-            readyActorA = (u8)((M03_M03_Stagecontroller_CheckPerformersArrivalProgress_Frame *)frame)->allArrived;
+            readyActorA = ((M03_M03_Stagecontroller_CheckPerformersArrivalProgress_Frame *)frame)->allArrived;
             if (readyActorA) {
                 ((ScriptStateTransitionFrame *)frame)->target = &M03_M03_Stagecontroller_ChoreographerCallsActorsState;
                 __ob_rt_call_state(pSS, frame, 10, &__ob_rt_change_state);
@@ -893,7 +893,7 @@ void M03_M03_Stagecontroller_on_checkinsideenter(ScriptState *pSS, ZMSG msg, voi
             SF.SendScriptCommand(operaSinger, MSG_evm03_hmplayingoneoftheactors,
                 &actorBPayload, pSS->m_rThis);
             __ob_rt_call(pSS, frame, 11, &M03_M03_Stagecontroller_CheckPerformersArrivalProgress_fc);
-            readyActorB = (u8)((M03_M03_Stagecontroller_CheckPerformersArrivalProgress_Frame *)frame)->allArrived;
+            readyActorB = ((M03_M03_Stagecontroller_CheckPerformersArrivalProgress_Frame *)frame)->allArrived;
             if (readyActorB) {
                 ((ScriptStateTransitionFrame *)frame)->target = &M03_M03_Stagecontroller_ChoreographerCallsActorsState;
                 __ob_rt_call_state(pSS, frame, 12, &__ob_rt_change_state);

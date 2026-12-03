@@ -1128,7 +1128,7 @@ f32 M02_M02_Pilot_PlaySeatedAnimation(ScriptState *pSS) {
             vframe->messageData = 0;
             next = (Alllevels_Basefunc_SendDelayedMessageInFork_Frame *)pFrame->m_pNextVariables;
             vframe->messageId = MSG_m02_mumbleinsleep;
-            ((volatile Alllevels_Basefunc_SendDelayedMessageInFork_Frame *)next)->target = (u32)pSS->m_rThis;
+            ((volatile Alllevels_Basefunc_SendDelayedMessageInFork_Frame *)next)->target = pSS->m_rThis;
             *(volatile s32 *)&next->event.zmsg = *(volatile s32 *)&frame->messageId;
             *(volatile sptr *)&next->event.pData = (sptr)vframe->messageData;
             ((volatile Alllevels_Basefunc_SendDelayedMessageInFork_Frame *)next)->delay = 20.0f;

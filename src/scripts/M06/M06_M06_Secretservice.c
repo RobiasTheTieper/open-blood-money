@@ -680,7 +680,7 @@ resume:
     case 2:
         next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         pSS->m_Flags |= SC_NO_MESSAGES;
-        next->clip = (u16)M06_M06_Secretservice_savedAnim_Die_Die_OnSpot;
+        next->clip = M06_M06_Secretservice_savedAnim_Die_Die_OnSpot;
         next->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;

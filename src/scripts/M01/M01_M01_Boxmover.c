@@ -838,7 +838,7 @@ preparePickup:
         playback->clip = variables->carryClip;
         playback->mode = ANIMCON_StopMatching;
         playback->from = 0.0f;
-        playback->to = saved->pickupKeyFrame;
+        playback->to = (f32)saved->pickupKeyFrame;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -863,7 +863,7 @@ preparePickup:
         volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         playback->clip = variables->carryClip;
         playback->mode = ANIMCON_StopMatching;
-        playback->from = saved->pickupKeyFrame;
+        playback->from = (f32)saved->pickupKeyFrame;
         playback->to = -1.0f;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 9, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -954,7 +954,7 @@ f32 M01_M01_Boxmover_PickUpBoxState_destroy(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        pScriptVariables->pickUpLeft = (u16)pScriptVariables->savedPickUpLeft;
+        pScriptVariables->pickUpLeft = pScriptVariables->savedPickUpLeft;
     }
     return __ob_rt_return(pSS);
 }
@@ -1134,7 +1134,7 @@ check_box_available:
         playback->clip = vars->pickupClip;
         playback->mode = ANIMCON_StopMatching;
         playback->from = 0.0f;
-        playback->to = frame->pickupKeyFrame;
+        playback->to = (f32)frame->pickupKeyFrame;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1154,7 +1154,7 @@ check_box_available:
         playback = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         playback->clip = vars->pickupClip;
         playback->mode = ANIMCON_StopMatching;
-        playback->from = frame->pickupKeyFrame;
+        playback->from = (f32)frame->pickupKeyFrame;
         playback->to = -1.0f;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 12, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);

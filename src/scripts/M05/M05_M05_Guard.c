@@ -715,7 +715,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next2 = (Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next2)->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next2)->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         *(volatile u32 *)&next2->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
@@ -1421,7 +1421,7 @@ resume:
     }
     case 4: {
         volatile UpperBodyArguments *args = (volatile UpperBodyArguments *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->upperBodyAnim;
+        args->clip = vars->upperBodyAnim;
         ((volatile Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)args)->mirror = 0;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
         return SC_CONTINUE;
@@ -1527,7 +1527,7 @@ start_crouch_loop:
     }
     case 22: {
         volatile UpperBodyArguments *args = (volatile UpperBodyArguments *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->upperBodyAnim;
+        args->clip = vars->upperBodyAnim;
         ((volatile Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)args)->mirror = 0;
         __ob_rt_call(pSS, pFrame, 23, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
         return SC_CONTINUE;

@@ -869,7 +869,7 @@ f32 M08_Champagnetourist_PlaySeatedAnimation(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1: {
         volatile struct SetIdleAnimArgs *args = (volatile struct SetIdleAnimArgs *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->idleAnim;
+        args->clip = vars->idleAnim;
         args->mode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
         return SC_CONTINUE;
@@ -896,7 +896,7 @@ f32 M08_Champagnetourist_PlaySeatedAnimation(ScriptState *pSS) {
                     volatile struct UpperAnimArgs *animArgs;
                     ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, "/M08/Oneliners/CivilianCallsWaiter/Male03/M08_CCW_M3_01C");
                     animArgs = (volatile struct UpperAnimArgs *)pFrame->m_pNextVariables;
-                    animArgs->clip = (u16)vars->waveAnim;
+                    animArgs->clip = vars->waveAnim;
                     ((volatile FlagBits8 *)&animArgs->flags)->b0 = 0;
                     __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
                     return SC_CONTINUE;
@@ -906,7 +906,7 @@ f32 M08_Champagnetourist_PlaySeatedAnimation(ScriptState *pSS) {
                     volatile struct UpperAnimArgs *animArgs;
                     ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, "/M08/Oneliners/CivilianCallsWaiter/Male03/M08_CCW_M3_01C");
                     animArgs = (volatile struct UpperAnimArgs *)pFrame->m_pNextVariables;
-                    animArgs->clip = (u16)vars->waveAnim;
+                    animArgs->clip = vars->waveAnim;
                     ((volatile FlagBits8 *)&animArgs->flags)->b0 = 0;
                     __ob_rt_call(pSS, pFrame, 21, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
                     return SC_CONTINUE;
@@ -926,10 +926,10 @@ wait_next:
                 frame->pickupKeyFrame = 17;
             }
             animArgs = (volatile struct PlayAnimSegmentArgs *)pFrame->m_pNextVariables;
-            animArgs->clip = (u16)vars->pickupGlassAnim;
+            animArgs->clip = vars->pickupGlassAnim;
             animArgs->mode = ANIMCON_StopMatching;
             animArgs->startFrame = 0.0f;
-            animArgs->endFrame = vframe->pickupKeyFrame;
+            animArgs->endFrame = (f32)vframe->pickupKeyFrame;
             animArgs->speed = 1.0f;
             __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
             return SC_CONTINUE;
@@ -945,9 +945,9 @@ wait_next:
             "/M08/Oneliners/RichPatronWantsWine/M08_RPWW_01CivGuest",
             "", "", -1, 0U, 1U, 1U, 1U);
         animArgs = (volatile struct PlayAnimSegmentArgs *)pFrame->m_pNextVariables;
-        animArgs->clip = (u16)vars->pickupGlassAnim;
+        animArgs->clip = vars->pickupGlassAnim;
         animArgs->mode = ANIMCON_StopMatching;
-        animArgs->startFrame = vframe->pickupKeyFrame;
+        animArgs->startFrame = (f32)vframe->pickupKeyFrame;
         animArgs->endFrame = -1.0f;
         animArgs->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 9, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -955,7 +955,7 @@ wait_next:
     }
     case 9: {
         volatile struct SetIdleAnimArgs *args = (volatile struct SetIdleAnimArgs *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->talkAnim;
+        args->clip = vars->talkAnim;
         args->mode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 10, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
         return SC_CONTINUE;
@@ -974,7 +974,7 @@ wait_next:
         }
     case 15: {
         volatile struct SetIdleAnimArgs *args = (volatile struct SetIdleAnimArgs *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->idleAnim;
+        args->clip = vars->idleAnim;
         args->mode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 16, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
         return SC_CONTINUE;
@@ -986,10 +986,10 @@ wait_next:
             frame->putDownKeyFrame = 17;
         }
         animArgs = (volatile struct PlayAnimSegmentArgs *)pFrame->m_pNextVariables;
-        animArgs->clip = (u16)vars->putDownGlassAnim;
+        animArgs->clip = vars->putDownGlassAnim;
         animArgs->mode = ANIMCON_StopMatching;
         animArgs->startFrame = 0.0f;
-        animArgs->endFrame = vframe->putDownKeyFrame;
+        animArgs->endFrame = (f32)vframe->putDownKeyFrame;
         animArgs->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 17, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1006,9 +1006,9 @@ wait_next:
         ((FlagBits8 *)&frame->statusBits)->b0 = ((FlagBits8 *)&((struct DropItemArgs *)pFrame->m_pNextVariables)->result)->b0;
         ScriptImports.Item__Setitemstate(vars->wineGlass, 1);
         animArgs = (volatile struct PlayAnimSegmentArgs *)pFrame->m_pNextVariables;
-        animArgs->clip = (u16)vars->putDownGlassAnim;
+        animArgs->clip = vars->putDownGlassAnim;
         animArgs->mode = ANIMCON_StopMatching;
-        animArgs->startFrame = vframe->putDownKeyFrame;
+        animArgs->startFrame = (f32)vframe->putDownKeyFrame;
         animArgs->endFrame = 34.0f;
         animArgs->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 19, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -1016,7 +1016,7 @@ wait_next:
     }
     case 19: {
         volatile struct SetIdleAnimArgs *args = (volatile struct SetIdleAnimArgs *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->idleAnim;
+        args->clip = vars->idleAnim;
         args->mode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 20, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
         return SC_CONTINUE;
@@ -1030,7 +1030,7 @@ wait_next:
                 "/M08/Oneliners/RichPatronWantsWine/M08_RPWW_02CivGuest",
                 "", "", -1, 0U, 1U, 0U, 1U);
             args = (volatile struct SetIdleAnimArgs *)pFrame->m_pNextVariables;
-            args->clip = (u16)vars->talkAnim;
+            args->clip = vars->talkAnim;
             args->mode = ANIMCON_StopMatching;
             __ob_rt_call(pSS, pFrame, 22, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
             return SC_CONTINUE;

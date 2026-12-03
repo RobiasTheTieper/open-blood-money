@@ -659,11 +659,11 @@ resume:
     case 1:
         if (!(pScriptVariables->flags & 0x8000)) {
             next = (volatile Alllevels_Basefunc_StartEventCamera_Frame *)pFrame->m_pNextVariables;
-            next->subject = (u32)pSS->m_rThis;
+            next->subject = pSS->m_rThis;
             next->type = eEventCameraType_TopView;
             next->priority = 3;
             next->duration = 5.0f;
-            next->lookAt = (u32)pSS->m_rThis;
+            next->lookAt = pSS->m_rThis;
             __ob_rt_call_any(pSS, pFrame, 2, &Alllevels_Basefunc_StartEventCamera_fc);
             return SC_CONTINUE;
         }
@@ -672,7 +672,7 @@ resume:
         vframe->vector.x = -vframe->vector.x;
         vframe->vector.y = -vframe->vector.y;
         vframe->vector.z = -vframe->vector.z;
-        ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables)->clip = (u16)pScriptVariables->cookStartAnim;
+        ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables)->clip = pScriptVariables->cookStartAnim;
         *(volatile s32 *)&((Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables)->pos.x = vframe->stovePositionX;
         *(volatile s32 *)&((Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables)->pos.y = vframe->stovePositionY;
         *(volatile s32 *)&((Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables)->pos.z = vframe->stovePositionZ;

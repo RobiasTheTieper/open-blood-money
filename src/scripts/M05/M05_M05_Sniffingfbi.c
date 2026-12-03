@@ -1152,7 +1152,7 @@ pickup_target:
         volatile AnimPlayArguments *args;
         vars->baseFlags.bits.b12 = 0;
         args = (volatile AnimPlayArguments *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->inspectAnim;
+        args->clip = vars->inspectAnim;
         args->mode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 9, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -1191,7 +1191,7 @@ pickup_target:
         vars->baseFlags.bits.b12 = 0;
         frame->inspectMidFrame = InspectMidFrame;
         seg = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->inspectAnim;
+        seg->clip = vars->inspectAnim;
         seg->mode = ANIMCON_StopMatching;
         seg->from = 1.0f;
         seg->to = frame->inspectMidFrame;
@@ -1206,7 +1206,7 @@ pickup_target:
     case 15: {
         volatile ScriptAnimationSegmentFrame *seg =
             (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-        seg->clip = (u16)vars->inspectAnim;
+        seg->clip = vars->inspectAnim;
         seg->mode = ANIMCON_StopMatching;
         seg->from = frame->inspectMidFrame;
         seg->to = -1.0f;
@@ -1225,7 +1225,7 @@ turn_to_destination:
         volatile AnimPlayArguments *args;
         vars->baseFlags.bits.b12 = 0;
         args = (volatile AnimPlayArguments *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->inspectAnim;
+        args->clip = vars->inspectAnim;
         args->mode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 18, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;

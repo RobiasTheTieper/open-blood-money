@@ -969,7 +969,7 @@ f32 M11_M11_Waiter_PlayTrayPickupAnimation(ScriptState *pSS) {
         pFrame->m_lNextVariablesSize = sizeof(M11_M11_Waiter_PlayTrayPickupAnimation_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (u32)vframe->tray;
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = vframe->tray;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 0;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
@@ -980,7 +980,7 @@ f32 M11_M11_Waiter_PlayTrayPickupAnimation(ScriptState *pSS) {
         ScriptImports.Zhm3Actor__Lockubanim(pSS->m_rThis, 0);
         if (ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, ((u32)vframe->tray)) < 150.0f && ScriptImports.Item__Getowner(((u32)vframe->tray)) == 0) {
             ((u16 *)&frame->checkFlags)[1] = ScriptImports.Zlink__Getmetakeyframenr(pSS->m_rThis, pScriptVariables->pickupMetaKeyframe, eMeta_PICKUP);
-            ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->clip = (u16)pScriptVariables->pickupMetaKeyframe;
+            ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->clip = pScriptVariables->pickupMetaKeyframe;
             ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching;
             ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->from = 0.0f;
             ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->to = (f32)(s16)((volatile u16 *)&frame->checkFlags)[1];
@@ -993,13 +993,13 @@ f32 M11_M11_Waiter_PlayTrayPickupAnimation(ScriptState *pSS) {
         frame->result = 0;
         break;
     case 3:
-        ((volatile Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables)->actor = (u32)pSS->m_rThis;
-        ((volatile Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables)->item = (u32)vframe->tray;
+        ((volatile Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables)->actor = pSS->m_rThis;
+        ((volatile Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables)->item = vframe->tray;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
     case 4:
         frame->checkFlags = (*(volatile u8 *)&frame->checkFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables)->frameFlags & 1) * 2);
-        ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->clip = (u16)pScriptVariables->pickupMetaKeyframe;
+        ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->clip = pScriptVariables->pickupMetaKeyframe;
         ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching;
         ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->from = (f32)(s16)((volatile u16 *)&frame->checkFlags)[1];
         ((volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables)->to = -1.0f;

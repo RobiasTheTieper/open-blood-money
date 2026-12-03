@@ -476,7 +476,7 @@ f32 M08_Basewaiter_root_enter(ScriptState *pSS) {
         return SC_CONTINUE;
     case 2:
         pScriptVariables->flags = (pScriptVariables->flags & ~0x200) | ((pScriptVariables->waiterFlags << 8) & 0x200);
-        pScriptVariables->armedResponse = (u8)pScriptVariables->waiterFlags;
+        pScriptVariables->armedResponse = pScriptVariables->waiterFlags;
         ScriptImports.Zhm3Actor__Setignoredisguise(pSS->m_rThis, 0);
     }
     SF.Free(pFrame->m_pNextVariables);

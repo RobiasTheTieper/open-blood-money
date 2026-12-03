@@ -1432,7 +1432,7 @@ check_collection_state:
                     return SC_CONTINUE;
                 }
 advance_rubbish_index:
-                pScriptVariables->rubbishIndex = (u8)pScriptVariables->rubbishIndex + 1;
+                pScriptVariables->rubbishIndex = (s8)((u8)pScriptVariables->rubbishIndex + 1);
                 goto check_collection_state;
             } else {
             case 7:
@@ -1450,7 +1450,7 @@ resume_case_7:
     case 5:
         *(volatile ScriptArgumentWord *)&frame->moveResult = *(ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
-            ((volatile Alllevels_Human_PickUpItemLeftHandDefaultAnimation_Frame *)pFrame->m_pNextVariables)->item = (u32)pScriptVariables->rubbish;
+            ((volatile Alllevels_Human_PickUpItemLeftHandDefaultAnimation_Frame *)pFrame->m_pNextVariables)->item = pScriptVariables->rubbish;
         }
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_PickUpItemLeftHandDefaultAnimation_fc);
         return SC_CONTINUE;

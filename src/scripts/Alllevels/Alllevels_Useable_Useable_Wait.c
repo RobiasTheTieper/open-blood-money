@@ -139,7 +139,7 @@ f32 Alllevels_Useable_Useable_Wait_IsReserved(ScriptState *pSS) {
         pSS->m_Flags |= SC_DEFER_ASYNC_CALLS;
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        frame->result = (s8)vars->inUse;
+        frame->result = vars->inUse;
     }
     return __ob_rt_return(pSS);
 }

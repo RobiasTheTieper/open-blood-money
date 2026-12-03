@@ -902,7 +902,7 @@ f32 M12_M12_Touristwithsuitcase_root_enter(ScriptState *pSS) {
         ScriptImports.Zactor__Setmovepoolweight(pSS->m_rThis, 2.0f);
         next = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
         pScriptVariables->idleState = &M12_M12_Touristwithsuitcase_IdleState;
-        next->actor = (u32)pSS->m_rThis;
+        next->actor = pSS->m_rThis;
         next->item = pScriptVariables->suitcase;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
@@ -1492,7 +1492,7 @@ f32 M12_M12_Touristwithsuitcase_PutDownSuitcase(ScriptState *pSS) {
         pAnimation->clip = pScriptVariables->putDownClip;
         pAnimation->mode = LoopAnimation;
         pAnimation->from = 0.0f;
-        pAnimation->to = pLivePutDown->putDownFrame;
+        pAnimation->to = (f32)pLivePutDown->putDownFrame;
         pAnimation->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1510,7 +1510,7 @@ f32 M12_M12_Touristwithsuitcase_PutDownSuitcase(ScriptState *pSS) {
         pAnimation = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         pAnimation->clip = pScriptVariables->putDownClip;
         pAnimation->mode = LoopAnimation;
-        pAnimation->from = pLivePutDown->putDownFrame;
+        pAnimation->from = (f32)pLivePutDown->putDownFrame;
         pAnimation->to = -1.0f;
         pAnimation->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -1663,7 +1663,7 @@ f32 M12_M12_Touristwithsuitcase_PickUpSuitcase(ScriptState *pSS) {
         pAnimation->clip = pScriptVariables->pickUpLeft100;
         pAnimation->mode = LoopAnimation;
         pAnimation->from = 0.0f;
-        pAnimation->to = pLivePickUp->pickUpFrame;
+        pAnimation->to = (f32)pLivePickUp->pickUpFrame;
         pAnimation->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -1692,7 +1692,7 @@ f32 M12_M12_Touristwithsuitcase_PickUpSuitcase(ScriptState *pSS) {
         pAnimation = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         pAnimation->clip = pScriptVariables->pickUpLeft100;
         pAnimation->mode = LoopAnimation;
-        pAnimation->from = pLivePickUp->pickUpFrame;
+        pAnimation->from = (f32)pLivePickUp->pickUpFrame;
         pAnimation->to = 38.0f;
         pAnimation->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -2022,7 +2022,7 @@ notify_checkpoint:
     case 3:
         next = (Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables;
         *(u8 *)&frame->frameFlags = (*(volatile u8 *)&frame->frameFlags & 0xFE) | ((u8) * (u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)next)->frameFlags & 1);
-        next->item = (u32)pScriptVariables->suitcase;
+        next->item = pScriptVariables->suitcase;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PickUpItemWithLeftHand_fc);
         return SC_CONTINUE;
     case 4:

@@ -221,7 +221,7 @@ f32 Alllevels_Useable_Useable_Riflestandguard_PlayInterpolatedAnimation(ScriptSt
         vframe->iteration = vframe->iteration + 1;
         if (vframe->iteration == 6) {
             vframe->iteration = 0;
-            *(volatile u32 *)&((Alllevels_Useable_Useable_Riflestandguard_IsHitmanNearAndVisible_Frame *)pFrame->m_pNextVariables)->user = (u32)vframe->user;
+            *(volatile u32 *)&((Alllevels_Useable_Useable_Riflestandguard_IsHitmanNearAndVisible_Frame *)pFrame->m_pNextVariables)->user = vframe->user;
             __ob_rt_call(pSS, pFrame, 5, &Alllevels_Useable_Useable_Riflestandguard_IsHitmanNearAndVisible_fc);
             return SC_CONTINUE;
         case 5:

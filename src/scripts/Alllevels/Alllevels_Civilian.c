@@ -1072,14 +1072,14 @@ f32 Alllevels_Civilian_ReportDeadBody(ScriptState *pSS) {
         return SC_CONTINUE;
     case 4:
         *(volatile ScriptArgumentWord *)&frame->moveResult = *(ScriptArgumentWord *)&((Alllevels_Basefunc_WalkIfNearElseRunToPosition_Frame *)pFrame->m_pNextVariables)->result;
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (u32)pScriptVariables->perception.source;
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = pScriptVariables->perception.source;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 0;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 5:
         frame->turnResult = (vframe->turnResult & 0xFE) | ((u8)((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Human_savedAnim_Ambient_02_Spot_Body_Kneel;
+        ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Human_savedAnim_Ambient_02_Spot_Body_Kneel;
         ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -2056,7 +2056,7 @@ f32 Alllevels_Civilian_InvestigateDistractionSound(ScriptState *pSS) {
             }
             if (ScriptImports.Item__Getlhanditem(pSS->m_rThis) == 0) {
                 volatile GestureArguments *gesture = (volatile GestureArguments *)pFrame->m_pNextVariables;
-                gesture->clip = (u16)Alllevels_Human_savedAnim_UpperBody_Grumble;
+                gesture->clip = Alllevels_Human_savedAnim_UpperBody_Grumble;
                 gesture->options &= ~MirrorGesture;
                 __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
                 return SC_CONTINUE;
@@ -2949,7 +2949,7 @@ f32 Alllevels_Civilian_ReactToInterestingNotoriety(ScriptState *pSS) {
     case 2:
     case 4:
         next2 = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        next2->clip = (u16)Alllevels_Human_savedAnim_UpperBody_Shrug_Shoulder;
+        next2->clip = Alllevels_Human_savedAnim_UpperBody_Shrug_Shoulder;
         next2->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -3880,7 +3880,7 @@ f32 Alllevels_Civilian_ApproachHitmanIfFar(ScriptState *pSS) {
             next = (Alllevels_Basefunc_FollowObjectRunning_Frame *)pFrame->m_pNextVariables;
             {
                 volatile Alllevels_Basefunc_FollowObjectRunning_Frame *vargs = (volatile Alllevels_Basefunc_FollowObjectRunning_Frame *)next;
-                vargs->target = (u32)Alllevels_Perceptionconverter_savedHitman;
+                vargs->target = Alllevels_Perceptionconverter_savedHitman;
                 vargs->stopDistance = -150.0f;
             }
             *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
@@ -6024,7 +6024,7 @@ f32 Alllevels_Civilian_RespondToNotoriety(ScriptState *pSS) {
         }
         Alllevels_Civilian_savedStatic3 = vframe->time;
         if (ScriptImports.Item__Getlhanditem(pSS->m_rThis) == 0) {
-            *(volatile u16 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->clip = (u16)Alllevels_Human_savedAnim_AI_Point_Direction;
+            *(volatile u16 *)&((Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->clip = Alllevels_Human_savedAnim_AI_Point_Direction;
             ((volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables)->rightHand = 0;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
             return SC_CONTINUE;

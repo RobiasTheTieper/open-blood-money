@@ -545,7 +545,7 @@ finishPlayback:
             return __ob_rt_alien_call(pSS, play->actor, pFrame, 7, &Alllevels_Human_PlayStandAnimationByTension_fc);
         }
         REF actorScript = play->actor;
-        u16 animation = (u16)variables->firstClip;
+        u16 animation = variables->firstClip;
         ((volatile Alllevels_Useable_Useable_Playanim_PlayInterpolatedAnimation_Frame *)actorArgs)->actorScriptRef = actorScript;
         actorArgs->clip = animation;
         const FUNCTIONCONTROLLER *const *controllers = ((const volatile ScriptState *)pSS)->m_pFunctionsVirtualTable;
@@ -573,7 +573,7 @@ advanceFirst:
             return __ob_rt_alien_call(pSS, play->actor, pFrame, 14, &Alllevels_Human_PlayStandAnimationByTension_fc);
         }
         REF actorScript = play->actor;
-        u16 animation = (u16)variables->secondClip;
+        u16 animation = variables->secondClip;
         ((volatile Alllevels_Useable_Useable_Playanim_PlayInterpolatedAnimation_Frame *)actorArgs)->actorScriptRef = actorScript;
         actorArgs->clip = animation;
         const FUNCTIONCONTROLLER *const *controllers = ((const volatile ScriptState *)pSS)->m_pFunctionsVirtualTable;
@@ -601,7 +601,7 @@ advanceSecond:
             return __ob_rt_alien_call(pSS, play->actor, pFrame, 21, &Alllevels_Human_PlayStandAnimationByTension_fc);
         }
         REF actorScript = play->actor;
-        u16 animation = (u16)variables->thirdClip;
+        u16 animation = variables->thirdClip;
         ((volatile Alllevels_Useable_Useable_Playanim_PlayInterpolatedAnimation_Frame *)actorArgs)->actorScriptRef = actorScript;
         actorArgs->clip = animation;
         const FUNCTIONCONTROLLER *const *controllers = ((const volatile ScriptState *)pSS)->m_pFunctionsVirtualTable;

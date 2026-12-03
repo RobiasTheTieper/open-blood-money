@@ -883,7 +883,7 @@ f32 M10_M10_Waitress_Buzzgirl_root_enter(ScriptState *pSS) {
         return SC_CONTINUE;
     case 3:
         next = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
-        next->actor = (u32)pSS->m_rThis;
+        next->actor = pSS->m_rThis;
         next->item = pScriptVariables->tray;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
@@ -927,7 +927,7 @@ check_remaining_tray_items:
             pSS->m_Flags |= SC_KEEP_RUNNING;
             ScriptImports.Item__Removeitemfromcontainer(ScriptImports.Zlist__Getref(pScriptVariables->trayItems, vframe->count - 1), pScriptVariables->tray);
             next = (Alllevels_Human_AttachItemToRightHand_Frame *)pFrame->m_pNextVariables;
-            next->actor = (u32)pSS->m_rThis;
+            next->actor = pSS->m_rThis;
             next->item = ScriptImports.Zlist__Getref(pScriptVariables->trayItems, vframe->count - 1);
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToRightHand_fc);
             return SC_CONTINUE;
@@ -1245,7 +1245,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        next->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        next->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         next->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;

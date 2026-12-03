@@ -3293,7 +3293,7 @@ check_target_distance:
     case 4:
         ScriptImports.Zactor__Setstopdistance(pSS->m_rThis, 1000.0f);
         next = (Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-        ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->target = (u32)vframe->target;
+        ((volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)next)->target = vframe->target;
         *(volatile SC_POINTER_SLOT(s32) *)&next->followUp = 0;
         *(volatile u8 *)&next->user = *(volatile u8 *)&next->user & 0xFE;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_WalkToWaypoint_fc);
@@ -3304,7 +3304,7 @@ check_target_distance:
             next2 = pFrame->m_pNextVariables;
             {
                 volatile Alllevels_Human_TurnToFaceObject_Frame *vargs = (volatile Alllevels_Human_TurnToFaceObject_Frame *)next2;
-                vargs->target = (u32)Alllevels_Perceptionconverter_savedHitman;
+                vargs->target = Alllevels_Perceptionconverter_savedHitman;
                 vargs->quickTurnByte = vargs->quickTurnByte & 0xFE;
             }
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;

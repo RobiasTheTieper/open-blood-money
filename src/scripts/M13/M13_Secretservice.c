@@ -1565,7 +1565,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        next->clip = (u16)Alllevels_Human_savedAnim_UpperBody_Headset;
+        next->clip = Alllevels_Human_savedAnim_UpperBody_Headset;
         next->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -1610,7 +1610,7 @@ f32 M13_Secretservice_PlayLookWatchAnimation(ScriptState *pSS) {
     case 1:
         next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching;
-        next->clip = (u16)pScriptVariables->lookWatch;
+        next->clip = pScriptVariables->lookWatch;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 2:
@@ -1968,7 +1968,7 @@ f32 M13_Secretservice_PerformRadioCheck(ScriptState *pSS) {
                 frame->checkedActor = ScriptImports.Zlist__Getref(variables->radioCheckActors, index);
                 if (vframe->checkedActor != 0) {
                     volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *animArgs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-                    animArgs->clip = (u16)Alllevels_Human_savedAnim_UpperBody_Headset;
+                    animArgs->clip = Alllevels_Human_savedAnim_UpperBody_Headset;
                     animArgs->playbackMode = ANIMCON_StopMatching;
                     __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
                     return SC_CONTINUE;

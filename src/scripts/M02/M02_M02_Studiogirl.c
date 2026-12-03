@@ -719,7 +719,7 @@ void M02_M02_Studiogirl_on_evm02_phototime(ScriptState *pSS, ZMSG msg, void *pDa
     }
     pScriptVariables->poseSpot = payload->poseSpot;
     messageData = 1;
-    pScriptVariables->photographer2 = (u32)payload->photographer2;
+    pScriptVariables->photographer2 = payload->photographer2;
     SF.SendCommand(payload->photographer2, MSG_evm02_photoresponse, &messageData, pSS->m_rThis);
     ((ScriptStateChangeArguments *)stateFrame)->target = &M02_M02_Studiogirl_PoseForPhotoState;
     __ob_rt_call_state(pSS, stateFrame, 0xE, &__ob_rt_change_state);

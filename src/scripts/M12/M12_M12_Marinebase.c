@@ -795,7 +795,7 @@ resume:
         pScriptVariables->escorting = 1;
         {
             volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *args = (volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+            args->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
             args->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
@@ -813,7 +813,7 @@ check_escort_progress:
                 return 0.0f;
             }
         case 7:
-            ((M12_LookAtTarget_Frame *)pFrame->m_pNextVariables)->refObject = (u32)pScriptVariables->firstLadyRef;
+            ((M12_LookAtTarget_Frame *)pFrame->m_pNextVariables)->refObject = pScriptVariables->firstLadyRef;
             __ob_rt_call(pSS, pFrame, 8, &Alllevels_Perceptionconverter_LookAtIfNotAlready_fc);
             return SC_CONTINUE;
         } else {
@@ -837,7 +837,7 @@ check_escort_progress:
         next2 = (Alllevels_Basefunc_FollowObjectWalking_Frame *)pFrame->m_pNextVariables;
         {
             volatile Alllevels_Basefunc_FollowObjectWalking_Frame *vargs = (volatile Alllevels_Basefunc_FollowObjectWalking_Frame *)next2;
-            vargs->target = (u32)pScriptVariables->firstLadyRef;
+            vargs->target = pScriptVariables->firstLadyRef;
             vargs->stopDistance = -200.0f;
         }
         *(volatile SC_POINTER_SLOT(s32) *)&next2->followUp = 0;
@@ -847,7 +847,7 @@ check_escort_progress:
         frame->callResult = (u32)((volatile Alllevels_Basefunc_FollowObjectWalking_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *args = (volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+            args->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
             args->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 0xA, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
@@ -867,7 +867,7 @@ check_escort_progress:
         case 15:
             if (ScriptImports.Engine__Random() < 0.1f) {
                 next = (Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
-                *(volatile u16 *)&next->clip = (u16)Alllevels_Human_savedAnim_UpperBody_LookWatch;
+                *(volatile u16 *)&next->clip = Alllevels_Human_savedAnim_UpperBody_LookWatch;
                 *(volatile u8 *)&next->mirror = *(volatile u8 *)&next->mirror & 0xFE;
                 __ob_rt_call(pSS, pFrame, 0x10, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
                 return SC_CONTINUE;
@@ -1127,14 +1127,14 @@ void M12_M12_Marinebase_on_m12_attackhitman(ScriptState *pSS, ZMSG msg, void *pD
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    *(u32 *)&((Alllevels_Perceptionconverter_SetFightTarget_Frame *)stateFrame)->target = (u32)Alllevels_Perceptionconverter_savedHitman;
+    *(u32 *)&((Alllevels_Perceptionconverter_SetFightTarget_Frame *)stateFrame)->target = Alllevels_Perceptionconverter_savedHitman;
     *(u32 *)&((Alllevels_Perceptionconverter_SetFightTarget_Frame *)stateFrame)->dress = ScriptImports.Silevelcontrol__Getcurrenthitmansuit();
     __ob_rt_call(pSS, stateFrame, 4, &Alllevels_Perceptionconverter_SetFightTarget_fc);
     *(s32 *)&((Alllevels_Perceptionconverter_StorePerception_Frame *)stateFrame)->type = ePerceptionType_HitmanVisible;
     *(s32 *)&((Alllevels_Perceptionconverter_StorePerception_Frame *)stateFrame)->level = eInterestlevel_Threatening;
     {
         volatile Alllevels_Perceptionconverter_StorePerception_Frame *vargs = (volatile Alllevels_Perceptionconverter_StorePerception_Frame *)stateFrame;
-        vargs->target = (u32)Alllevels_Perceptionconverter_savedHitman;
+        vargs->target = Alllevels_Perceptionconverter_savedHitman;
         vargs->info = ePerceptionInfo_NONE;
     }
     __ob_rt_call(pSS, stateFrame, 5, &Alllevels_Perceptionconverter_StorePerception_fc);
@@ -1165,7 +1165,7 @@ void M12_M12_Marinebase_on_m12_mainhall(ScriptState *pSS, ZMSG msg, void *pData)
     if (stateFrame == NULL) {
         ZDebugBreak();
     }
-    pScriptVariables->mainHallRef = (u32)payload->mainHallRef;
+    pScriptVariables->mainHallRef = payload->mainHallRef;
     pScriptVariables->savedMainHallState = (const STATECONTROLLER *)pScriptVariables->idleState;
     pScriptVariables->idleState = &M12_M12_Marinebase_GoToMainHallState;
     pScriptVariables->destination2 = payload->destination2;
@@ -1231,7 +1231,7 @@ void M12_M12_Marinebase_GuardMainHallState_on_m12_mainhallactivate(ScriptState *
     }
     {
         Alllevels_Basefunc_StartAnimationSegment_Frame *args = (Alllevels_Basefunc_StartAnimationSegment_Frame *)stateFrame;
-        args->clip = (u16)pScriptVariables->riverDance;
+        args->clip = pScriptVariables->riverDance;
         args->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
     }
     __ob_rt_call(pSS, stateFrame, 0xC, &Alllevels_Basefunc_StartAnimationSegment_fc);
@@ -1474,7 +1474,7 @@ resume:
         return SC_CONTINUE;
     case 4:
         next = (volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        next->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        next->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         next->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;

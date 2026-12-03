@@ -1458,7 +1458,7 @@ f32 M11_M11_Agentcia_ExplodeBombInSuitcase(ScriptState *pSS) {
         next2 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
-            playback->clip = (u16)pScriptVariables->clip;
+            playback->clip = pScriptVariables->clip;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
             playback->to = 22.0f;
@@ -1468,7 +1468,7 @@ f32 M11_M11_Agentcia_ExplodeBombInSuitcase(ScriptState *pSS) {
         return SC_CONTINUE;
     case 2:
         *(volatile u32 *)&((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->actor = pSS->m_rThis;
-        *(volatile u32 *)&((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->item = (u32)pScriptVariables->currentSuitcase;
+        *(volatile u32 *)&((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->item = pScriptVariables->currentSuitcase;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_DetachItemFromLeftHand_fc);
         return SC_CONTINUE;
     case 3:
@@ -1479,7 +1479,7 @@ f32 M11_M11_Agentcia_ExplodeBombInSuitcase(ScriptState *pSS) {
         next3 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
-            playback->clip = (u16)pScriptVariables->clip;
+            playback->clip = pScriptVariables->clip;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 23.0f;
             playback->to = 64.0f;
@@ -1490,7 +1490,7 @@ f32 M11_M11_Agentcia_ExplodeBombInSuitcase(ScriptState *pSS) {
     case 4:
         *(volatile u32 *)&frame->itemincontainer = ScriptImports.Item__Getitemincontainer(((u32)pScriptVariables->currentSuitcase), "Equip_Bomb_01");
         next4 = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        *(volatile u16 *)&next4->clip = (u16)pScriptVariables->clip6;
+        *(volatile u16 *)&next4->clip = pScriptVariables->clip6;
         *(volatile s32 *)&next4->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -1507,7 +1507,7 @@ f32 M11_M11_Agentcia_ExplodeBombInSuitcase(ScriptState *pSS) {
         next5 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next5;
-            playback->clip = (u16)pScriptVariables->clip2;
+            playback->clip = pScriptVariables->clip2;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
             playback->to = 30.0f;
@@ -1517,13 +1517,13 @@ f32 M11_M11_Agentcia_ExplodeBombInSuitcase(ScriptState *pSS) {
         return SC_CONTINUE;
     case 7:
         *(volatile u32 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables)->actor = pSS->m_rThis;
-        *(volatile u32 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables)->item = (u32)pScriptVariables->currentSuitcase;
+        *(volatile u32 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables)->item = pScriptVariables->currentSuitcase;
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
     case 8:
         next = pFrame->m_pNextVariables;
         *(u8 *)&frame->frameFlags = (*(volatile u8 *)&frame->frameFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)next)->frameFlags & 1) * 2);
-        *(volatile u16 *)&((Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next)->clip = (u16)pScriptVariables->clip2;
+        *(volatile u16 *)&((Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next)->clip = pScriptVariables->clip2;
         *(volatile u32 *)&((Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next)->playbackMode = ANIMCON_StopMatching;
         *(volatile f32 *)&((Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next)->from = 31.0f;
         *(volatile f32 *)&((Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next)->to = 48.0f;
@@ -1946,7 +1946,7 @@ resume:
         vframe->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)Alllevels_Human_savedAnim_UpperBody_LookLeftRight;
+            args->clip = Alllevels_Human_savedAnim_UpperBody_LookLeftRight;
             args->rightHand = 0;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
@@ -2767,7 +2767,7 @@ resume:
     case 1:
         next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching;
-        next->clip = (u16)pScriptVariables->clip3;
+        next->clip = pScriptVariables->clip3;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 2:
@@ -2842,7 +2842,7 @@ resume:
         vframe->callResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
-            args->clip = (u16)Alllevels_Human_savedAnim_UpperBody_LookLeftRight;
+            args->clip = Alllevels_Human_savedAnim_UpperBody_LookLeftRight;
             args->rightHand = 0;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
@@ -3208,7 +3208,7 @@ void M11_M11_Agentcia_on_evm11cuddleloop(ScriptState *pSS, ZMSG msg, void *pData
     if (callFrame == NULL) {
         ZDebugBreak();
     }
-    callFrame->clip = (u16)pScriptVariables->clip4;
+    callFrame->clip = pScriptVariables->clip4;
     callFrame->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
     __ob_rt_call(pSS, &callFrame->header, 5, &Alllevels_Basefunc_StartAnimationSegment_fc);
     SF.Free(callFrame);
@@ -3226,7 +3226,7 @@ void M11_M11_Agentcia_on_evm11cuddlestart(ScriptState *pSS, ZMSG msg, void *pDat
     ScriptImports.Zlink__Stopallanims(pSS->m_rThis);
     {
         volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *vargs = (volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)callFrame;
-        vargs->clip = (u16)pScriptVariables->clip5;
+        vargs->clip = pScriptVariables->clip5;
         vargs->playbackMode = ANIMCON_StopMatching;
     }
     __ob_rt_call(pSS, &callFrame->header, 4, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
@@ -3242,7 +3242,7 @@ void M11_M11_Agentcia_on_evm11_arrangerdonecuddle(ScriptState *pSS, ZMSG msg, vo
     if (callFrame == NULL) {
         ZDebugBreak();
     }
-    callFrame->clip = (u16)Alllevels_Human_savedAnim_Sit_SitRelaxed;
+    callFrame->clip = Alllevels_Human_savedAnim_Sit_SitRelaxed;
     callFrame->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
     __ob_rt_call(pSS, &callFrame->header, 6, &Alllevels_Basefunc_StartAnimationSegment_fc);
     pScriptVariables->cuddleResumeTime = (f32)(ScriptImports.Engine__Gettime() + 23.0f);
@@ -3425,7 +3425,7 @@ resume:
         return SC_CONTINUE;
     case 3: {
         volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)Alllevels_Human_savedAnim_UpperBody_LookLeftRight;
+        args->clip = Alllevels_Human_savedAnim_UpperBody_LookLeftRight;
         args->rightHand = 0;
     }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
@@ -3852,7 +3852,7 @@ f32 M11_M11_Agentcia_PickUpSuitcase(ScriptState *pSS) {
         playback->clip = vars->pickupSuitcaseAnim;
         playback->mode = ANIMCON_StopMatching;
         playback->from = 0.0f;
-        playback->to = frame->pickupKeyFrame;
+        playback->to = (f32)frame->pickupKeyFrame;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -3870,7 +3870,7 @@ f32 M11_M11_Agentcia_PickUpSuitcase(ScriptState *pSS) {
         frame->flags.b0 = pickupArgs->result.b0;
         playback->clip = vars->pickupSuitcaseAnim;
         playback->mode = ANIMCON_StopMatching;
-        playback->from = frame->pickupKeyFrame;
+        playback->from = (f32)frame->pickupKeyFrame;
         playback->to = -1.0f;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -3917,7 +3917,7 @@ f32 M11_M11_Agentcia_PlayTalkingAnimation(ScriptState *pSS) {
     case 1:
         if (ScriptImports.Item__Getlhanditem(pSS->m_rThis) == pScriptVariables->briefcase) {
             next = (Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
-            ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next)->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+            ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next)->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
             *(volatile s32 *)&next->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_StartAnimationSegment_fc);
             return SC_CONTINUE;
@@ -3997,7 +3997,7 @@ f32 M11_M11_Agentcia_PutDownSuitcase(ScriptState *pSS) {
         playback->clip = variables->putDownClip;
         playback->mode = UpperBodySegment;
         playback->from = 0.0f;
-        playback->to = live->putDownFrame;
+        playback->to = (f32)live->putDownFrame;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -4015,7 +4015,7 @@ f32 M11_M11_Agentcia_PutDownSuitcase(ScriptState *pSS) {
         playback = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         playback->clip = variables->putDownClip;
         playback->mode = UpperBodySegment;
-        playback->from = live->putDownFrame;
+        playback->from = (f32)live->putDownFrame;
         playback->to = -1.0f;
         playback->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -4507,7 +4507,7 @@ check_next_waypoint:
         }
         goto check_timeout;
     case 7:
-        vframe->callResult = (u32)((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->callResult = ((volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables)->result;
     case 8:
         vframe->nr = vframe->nr + 1;
         if (__ob_rt_check_timeout(pSS, 9)) {
@@ -4621,7 +4621,7 @@ resume:
         struct DialogArgs *dialogArgs = (struct DialogArgs *)pFrame->m_pNextVariables;
         struct DialogArgs *nextArgs;
         dialogArgs->dialogPath = "/M11/Dialogue/HellArrangerCIAGuy1/M11_HACIA1_";
-        dialogArgs->partnerState = (u32)SF.FindScriptStateByRef(vars->arrangerRef, "alllevels.human");
+        dialogArgs->partnerState = SF.FindScriptStateByRef(vars->arrangerRef, "alllevels.human");
         nextArgs = (struct DialogArgs *)pFrame->m_pNextVariables;
         nextArgs->speakerA = "CIAGuy";
         nextArgs->speakerB = "Arranger";
@@ -4737,7 +4737,7 @@ resume:
         struct DialogArgs *dialogArgs = (struct DialogArgs *)pFrame->m_pNextVariables;
         struct DialogArgs *nextArgs;
         dialogArgs->dialogPath = "/M11/Dialogue/HellArrangerCIAGuy2/M11_HACIA2_";
-        dialogArgs->partnerState = (u32)SF.FindScriptStateByRef(vars->arrangerRef, "alllevels.human");
+        dialogArgs->partnerState = SF.FindScriptStateByRef(vars->arrangerRef, "alllevels.human");
         nextArgs = (struct DialogArgs *)pFrame->m_pNextVariables;
         nextArgs->speakerA = "CIAGuy";
         nextArgs->speakerB = "Arranger";

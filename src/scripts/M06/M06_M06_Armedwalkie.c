@@ -1026,7 +1026,7 @@ f32 M06_M06_Armedwalkie_PlayWalkieSpeech(ScriptState *pSS) {
                 M06_M06_Armedwalkie_savedWalkieChannelBusy = 1;
                 ((volatile WalkieAnimArgs *)pFrame->m_pNextVariables)->clip = variables->walkieAnim;
                 M06_M06_Armedwalkie_savedWalkieSpeaker = pSS->m_rThis;
-                ((volatile Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)pFrame->m_pNextVariables)->mirror = (variables->walkieFlags.bits >> 2) & 1;
+                ((volatile Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)pFrame->m_pNextVariables)->mirror = (u8)((variables->walkieFlags.bits >> 2) & 1);
             }
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
             return SC_CONTINUE;

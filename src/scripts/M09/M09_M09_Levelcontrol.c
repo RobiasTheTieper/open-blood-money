@@ -323,7 +323,7 @@ f32 M09_M09_Levelcontrol_root_enter(ScriptState *pSS) {
             ScriptImports.Silevelcontrol__Settargetnum(pScriptVariables->secondTarget, 2);
             pScriptVariables->weddingBellScript = SF.FindScriptStateByRef(pScriptVariables->weddingBellScriptRef, "m09.m09_weddingbellscript");
             pScriptVariables->hitman = ScriptImports.Silevelcontrol__Gethitman();
-            pScriptVariables->time = ScriptImports.Engine__Gettime();
+            pScriptVariables->time = (s32)ScriptImports.Engine__Gettime();
             ScriptImports.Silevelcontrol__Completeobjectivenotickoffmark(3);
             break;
         }

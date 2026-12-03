@@ -607,7 +607,7 @@ resume:
     case 2:
         if (ScriptImports.Zgeom__Getdistancetoobject(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman) > 300.0f) {
             volatile UpperBodyArguments *args = (volatile UpperBodyArguments *)pFrame->m_pNextVariables;
-            args->clip = (u16)vars->barkAnim;
+            args->clip = vars->barkAnim;
             args->mirror = 0;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
             return SC_CONTINUE;
@@ -652,7 +652,7 @@ stop_upper_body:
             ScriptImports.Engine__Gettime() > (f32)vars->nextAlertTime) {
             f32 nextTime = ScriptImports.Engine__Gettime() + 30.0f;
             vars->chasingHitman = 1;
-            vars->nextAlertTime = nextTime;
+            vars->nextAlertTime = (s32)nextTime;
             SF.SendScriptCommand(vars->dogGuard, MSG_m05_lookfordog, NULL, pSS->m_rThis);
             if (__ob_rt_check_timeout(pSS, 8)) {
                 return 0.0f;
@@ -932,7 +932,7 @@ resume:
         return SC_CONTINUE;
     case 2: {
         volatile UpperBodyArguments *args = (volatile UpperBodyArguments *)pFrame->m_pNextVariables;
-        args->clip = (u16)vars->barkAnim;
+        args->clip = vars->barkAnim;
         args->mirror = 0;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
         return SC_CONTINUE;
@@ -1111,7 +1111,7 @@ f32 M05_M05_Dog_FindClosestObjectInList(ScriptState *pSS) {
             if (nr2 >= ScriptImports.Zlist__Getcount(vframe->pointList)) {
                 break;
             }
-            vframe->distancebetweenobjects = ScriptImports.Scene__Getdistancebetweenobjects(vframe->target, ScriptImports.Zlist__Getref(vframe->pointList, (s32)(s8)vframe->nr));
+            vframe->distancebetweenobjects = (s32)ScriptImports.Scene__Getdistancebetweenobjects(vframe->target, ScriptImports.Zlist__Getref(vframe->pointList, (s32)(s8)vframe->nr));
             if (vframe->distancebetweenobjects < (s16)vframe->distancebetweenobjects2) {
                 vframe->distancebetweenobjects2 = (u16)vframe->distancebetweenobjects;
                 vframe->ref = ScriptImports.Zlist__Getref(vframe->pointList, (s32)(s8)vframe->nr);
@@ -1610,7 +1610,7 @@ f32 M05_M05_Dog_PlayPostureTransitionAnimation(ScriptState *pSS) {
         if (pScriptVariables->lieStage == 2) {
             next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             pScriptVariables->lieStage = 1;
-            next->clip = (u16)pScriptVariables->lieToSitAnim;
+            next->clip = pScriptVariables->lieToSitAnim;
             next->playbackMode = ANIMCON_StopMatching;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
@@ -1621,7 +1621,7 @@ check_lie_down_stage:
             {
                 s32 reaction = pScriptVariables->lieStage;
                 pScriptVariables->lieStage = 0;
-                next2->clip = (u16)pScriptVariables->sitToStandAnim;
+                next2->clip = pScriptVariables->sitToStandAnim;
                 next2->playbackMode = reaction;
             }
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);

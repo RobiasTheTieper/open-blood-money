@@ -1646,7 +1646,7 @@ f32 M10_M10_Afrikaaner_InspectSuitcase(ScriptState *pSS) {
         next2 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
-            playback->clip = (u16)pScriptVariables->putSuitcase;
+            playback->clip = pScriptVariables->putSuitcase;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
             playback->to = 22.0f;
@@ -1656,7 +1656,7 @@ f32 M10_M10_Afrikaaner_InspectSuitcase(ScriptState *pSS) {
         return SC_CONTINUE;
     case 2:
         *(volatile u32 *)&((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->actor = pSS->m_rThis;
-        *(volatile u32 *)&((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->item = (u32)pScriptVariables->suitcase;
+        *(volatile u32 *)&((Alllevels_Human_DetachItemFromLeftHand_Frame *)pFrame->m_pNextVariables)->item = pScriptVariables->suitcase;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_DetachItemFromLeftHand_fc);
         return SC_CONTINUE;
     case 3:
@@ -1667,7 +1667,7 @@ f32 M10_M10_Afrikaaner_InspectSuitcase(ScriptState *pSS) {
         next3 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next3;
-            playback->clip = (u16)pScriptVariables->putSuitcase;
+            playback->clip = pScriptVariables->putSuitcase;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 23.0f;
             playback->to = 64.0f;
@@ -1678,7 +1678,7 @@ f32 M10_M10_Afrikaaner_InspectSuitcase(ScriptState *pSS) {
     case 4:
         *(volatile u32 *)&frame->itemincontainer = ScriptImports.Item__Getitemincontainer(((u32)pScriptVariables->suitcase), "Equip_Bomb_01");
         next4 = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        *(volatile u16 *)&next4->clip = (u16)pScriptVariables->checkSuitcase;
+        *(volatile u16 *)&next4->clip = pScriptVariables->checkSuitcase;
         *(volatile s32 *)&next4->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -1695,7 +1695,7 @@ f32 M10_M10_Afrikaaner_InspectSuitcase(ScriptState *pSS) {
         next5 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next5;
-            playback->clip = (u16)pScriptVariables->getSuitcase;
+            playback->clip = pScriptVariables->getSuitcase;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 0.0f;
             playback->to = 30.0f;
@@ -1705,13 +1705,13 @@ f32 M10_M10_Afrikaaner_InspectSuitcase(ScriptState *pSS) {
         return SC_CONTINUE;
     case 7:
         *(volatile u32 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables)->actor = pSS->m_rThis;
-        *(volatile u32 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables)->item = (u32)pScriptVariables->suitcase;
+        *(volatile u32 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables)->item = pScriptVariables->suitcase;
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Human_AttachItemToLeftHand_fc);
         return SC_CONTINUE;
     case 8:
         next = pFrame->m_pNextVariables;
         frame->itemResultFlags = (*(volatile u8 *)&frame->itemResultFlags & 0xFD) | ((*(u8 *)&((Alllevels_Human_AttachItemToLeftHand_Frame *)next)->frameFlags & 1) * 2);
-        *(volatile u16 *)&((Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next)->clip = (u16)pScriptVariables->getSuitcase;
+        *(volatile u16 *)&((Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next)->clip = pScriptVariables->getSuitcase;
         *(volatile u32 *)&((Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next)->playbackMode = ANIMCON_StopMatching;
         *(volatile f32 *)&((Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next)->from = 31.0f;
         *(volatile f32 *)&((Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next)->to = 48.0f;
@@ -3182,7 +3182,7 @@ f32 M10_M10_Afrikaaner_GetBombFromSuitcase(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         frame->itemincontainer = ScriptImports.Item__Getitemincontainer(pScriptVariables->suitcase, "Equip_Bomb_01");
-        frame->itemincontainer2 = (s8)vframe->itemincontainer;
+        frame->itemincontainer2 = vframe->itemincontainer;
     }
     return __ob_rt_return(pSS);
 }
@@ -3891,7 +3891,7 @@ void M10_M10_Afrikaaner_DrinkChampagneState_on_checkdistanceenter(ScriptState *p
         currentroom = ScriptImports.Zgeom__Getcurrentroom(pSS->m_rThis);
         if (currentroom == ScriptImports.Zgeom__Getcurrentroom(enteringObject)) {
             pStateVariables->idleState = pScriptVariables->idleState;
-            pStateVariables->enteringObject = (u32)payload->enteringObject;
+            pStateVariables->enteringObject = payload->enteringObject;
             ((ScriptStateChangeArguments *)stateFrame)->target = &M10_M10_Afrikaaner_FlirtWithGuestState;
             __ob_rt_call_state(pSS, stateFrame, 4, &__ob_rt_change_state);
         }
@@ -4265,7 +4265,7 @@ f32 M10_M10_Afrikaaner_PickUpSuitcase(ScriptState *pSS) {
         pReachForItem->clip = pScriptVariables->pickUpClip;
         pReachForItem->mode = UpperBodySegment;
         pReachForItem->from = 0.0f;
-        pReachForItem->to = pLivePickUp->pickUpFrame;
+        pReachForItem->to = (f32)pLivePickUp->pickUpFrame;
         pReachForItem->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
         return SC_CONTINUE;
@@ -4281,7 +4281,7 @@ f32 M10_M10_Afrikaaner_PickUpSuitcase(ScriptState *pSS) {
         pLiftItem = (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
         pLiftItem->clip = pScriptVariables->pickUpClip;
         pLiftItem->mode = UpperBodySegment;
-        pLiftItem->from = pLivePickUp->pickUpFrame;
+        pLiftItem->from = (f32)pLivePickUp->pickUpFrame;
         pLiftItem->to = -1.0f;
         pLiftItem->speed = 1.0f;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -4653,7 +4653,7 @@ resume:
         vframe->runResult = ((Alllevels_Basefunc_RunToWaypoint_Frame *)next2)->result;
         {
             volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next2;
-            vargs->clip = (u16)Alllevels_Human_savedAnim_Movement_Ambient_Stand_Scared;
+            vargs->clip = Alllevels_Human_savedAnim_Movement_Ambient_Stand_Scared;
             vargs->playbackMode = ANIMCON_StopMatching;
         }
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);

@@ -710,7 +710,7 @@ f32 M08_M08_Pokerplayer_PlayCardsLoseAnimation(ScriptState *pSS) {
             next = pFrame->m_pNextVariables;
             {
                 volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next;
-                playback->clip = (u16)pScriptVariables->cardsLoseAnim;
+                playback->clip = pScriptVariables->cardsLoseAnim;
                 playback->mode = ANIMCON_StopMatching;
                 playback->from = 0.0f;
                 playback->to = 15.0f;
@@ -725,7 +725,7 @@ f32 M08_M08_Pokerplayer_PlayCardsLoseAnimation(ScriptState *pSS) {
         next2 = pFrame->m_pNextVariables;
         {
             volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
-            playback->clip = (u16)pScriptVariables->cardsLoseAnim;
+            playback->clip = pScriptVariables->cardsLoseAnim;
             playback->mode = ANIMCON_StopMatching;
             playback->from = 16.0f;
             playback->to = -1.0f;
@@ -808,10 +808,10 @@ f32 M08_M08_Pokerplayer_PlayGetCardAnimation(ScriptState *pSS) {
             next2 = pFrame->m_pNextVariables;
             {
                 volatile ScriptAnimationSegmentFrame *playback = (volatile ScriptAnimationSegmentFrame *)next2;
-                playback->clip = (u16)pScriptVariables->cardsGetCardAnim;
+                playback->clip = pScriptVariables->cardsGetCardAnim;
                 playback->mode = ANIMCON_StopMatching;
                 playback->from = 0.0f;
-                playback->to = vframe->metakeyframenr;
+                playback->to = (f32)vframe->metakeyframenr;
                 playback->speed = 1.0f;
             }
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationRangeAndWait_fc);
@@ -828,9 +828,9 @@ f32 M08_M08_Pokerplayer_PlayGetCardAnimation(ScriptState *pSS) {
         frame->attachResultFlags = (frame->attachResultFlags & ~1) | (((Alllevels_Human_AttachItemToRightHand_Frame *)next)->frameFlags & 1);
         {
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *vargs = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next;
-            vargs->clip = (u16)pScriptVariables->cardsGetCardAnim;
+            vargs->clip = pScriptVariables->cardsGetCardAnim;
             vargs->playbackMode = ANIMCON_StopMatching;
-            vargs->from = vframe->metakeyframenr + 1;
+            vargs->from = (f32)(vframe->metakeyframenr + 1);
             vargs->to = -1.0f;
             vargs->speed = 1.0f;
         }
@@ -999,7 +999,7 @@ f32 M08_M08_Pokerplayer_PlaySeatedAnimation(ScriptState *pSS) {
             }
         case 5: {
             volatile struct PlayAnimArgs *animArgs = (volatile struct PlayAnimArgs *)pFrame->m_pNextVariables;
-            animArgs->clip = (u16)vars->sitIdleAnim;
+            animArgs->clip = vars->sitIdleAnim;
             animArgs->loopCount = 1;
             __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
@@ -1033,7 +1033,7 @@ f32 M08_M08_Pokerplayer_PlaySeatedAnimation(ScriptState *pSS) {
             }
         case 13: {
             volatile struct SetMoodAnimArgs *animArgs = (volatile struct SetMoodAnimArgs *)pFrame->m_pNextVariables;
-            animArgs->clip = (u16)vars->sitIdleAnim;
+            animArgs->clip = vars->sitIdleAnim;
             animArgs->mode = ANIMCON_StopMatching | ANIMCON_Loop;
             __ob_rt_call(pSS, pFrame, 14, &Alllevels_Basefunc_StartAnimationSegment_fc);
             return SC_CONTINUE;
@@ -1100,7 +1100,7 @@ f32 M08_M08_Pokerplayer_PlaySeatedAnimation(ScriptState *pSS) {
     }
     case 23: {
         volatile struct PlayAnimArgs *animArgs = (volatile struct PlayAnimArgs *)pFrame->m_pNextVariables;
-        animArgs->clip = (u16)vars->playCardAnim;
+        animArgs->clip = vars->playCardAnim;
         animArgs->loopCount = 1;
         __ob_rt_call(pSS, pFrame, 24, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;

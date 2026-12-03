@@ -1067,7 +1067,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         next2 = (Alllevels_Human_SitDown_Frame *)pFrame->m_pNextVariables;
-        vframe->walkResult = (u32)((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
+        vframe->walkResult = ((Alllevels_Basefunc_WalkToWaypoint_Frame *)next2)->result;
         {
             volatile Alllevels_Human_SitDown_Frame *vargs = (volatile Alllevels_Human_SitDown_Frame *)next2;
             vargs->duration = 0;

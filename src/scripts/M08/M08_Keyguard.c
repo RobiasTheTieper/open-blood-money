@@ -874,7 +874,7 @@ resume:
     case 4:
         *(ScriptArgumentWord *)&frame->moveResult = *(volatile ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
         ScriptImports.Zhm3Actor__Makeiteminvisible(pSS->m_rThis, pScriptVariables->target3);
-        ((volatile Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->item = (u32)pScriptVariables->target3;
+        ((volatile Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->item = pScriptVariables->target3;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_PickUpItemWithLeftHand_fc);
         return SC_CONTINUE;
     case 5:
@@ -1081,14 +1081,14 @@ resume:
         return SC_CONTINUE;
     case 2: {
         volatile struct SetMoodAnimArgs *args = (volatile struct SetMoodAnimArgs *)pFrame->m_pNextVariables;
-        args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        args->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         args->mode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
     }
     case 3: {
         volatile struct PlayUpperBodyArgs *args = (volatile struct PlayUpperBodyArgs *)pFrame->m_pNextVariables;
-        args->clip = (u16)Alllevels_Human_savedAnim_UpperBody_HeadLook;
+        args->clip = Alllevels_Human_savedAnim_UpperBody_HeadLook;
         args->loopCount = 1;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
@@ -1105,7 +1105,7 @@ resume:
         }
         {
             volatile struct PlayUpperBodyArgs *args = (volatile struct PlayUpperBodyArgs *)pFrame->m_pNextVariables;
-            args->clip = (u16)Alllevels_Human_savedAnim_UpperBody_ScratchHead;
+            args->clip = Alllevels_Human_savedAnim_UpperBody_ScratchHead;
             args->loopCount = 1;
             __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
@@ -1347,7 +1347,7 @@ after_warn_state5:
         ((FlagBits8 *)&frame->turnResult)->b0 = ((FlagBits8 *)&((struct TurnArgs *)pFrame->m_pNextVariables)->result)->b0;
         ScriptImports.Zlink__Lockfacing(pSS->m_rThis, Alllevels_Perceptionconverter_savedHitman);
         args = (volatile struct SetMoodAnimArgs *)pFrame->m_pNextVariables;
-        args->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        args->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         args->mode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
@@ -1435,7 +1435,7 @@ resume:
         }
     case 2:
         next = (Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next)->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next)->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         *(volatile s32 *)&next->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
@@ -1986,7 +1986,7 @@ f32 M08_Keyguard_WarnHitman(ScriptState *pSS) {
     case 3: {
         volatile struct UpperAnimArgs *animArgs = (volatile struct UpperAnimArgs *)pFrame->m_pNextVariables;
         vframe->lineResult1 = ((Alllevels_Human_PlaySpeechLine_Frame *)animArgs)->result;
-        animArgs->clip = (u16)vars->warnAnim;
+        animArgs->clip = vars->warnAnim;
         ((volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)animArgs)->rightHand = 0;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
@@ -1994,7 +1994,7 @@ f32 M08_Keyguard_WarnHitman(ScriptState *pSS) {
     case 5: {
         volatile struct UpperAnimArgs *animArgs = (volatile struct UpperAnimArgs *)pFrame->m_pNextVariables;
         vframe->lineResult2 = ((Alllevels_Human_PlaySpeechLine_Frame *)animArgs)->result;
-        animArgs->clip = (u16)Alllevels_Human_savedAnim_UpperBody_Grumble;
+        animArgs->clip = Alllevels_Human_savedAnim_UpperBody_Grumble;
         ((volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)animArgs)->rightHand = 0;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
@@ -2002,7 +2002,7 @@ f32 M08_Keyguard_WarnHitman(ScriptState *pSS) {
     case 7: {
         volatile struct UpperAnimArgs *animArgs = (volatile struct UpperAnimArgs *)pFrame->m_pNextVariables;
         vframe->lineResult3 = ((Alllevels_Human_PlaySpeechLine_Frame *)animArgs)->result;
-        animArgs->clip = (u16)Alllevels_Human_savedAnim_UpperBody_Grumble;
+        animArgs->clip = Alllevels_Human_savedAnim_UpperBody_Grumble;
         ((volatile Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)animArgs)->rightHand = 0;
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;

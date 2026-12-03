@@ -747,7 +747,7 @@ f32 M06_M06_Bookshopclerk_WatchTargetForDuration(ScriptState *pSS) {
                 next2 = (Alllevels_Basefunc_FollowObjectWalking_Frame *)pFrame->m_pNextVariables;
                 {
                     volatile Alllevels_Basefunc_FollowObjectWalking_Frame *vargs = (volatile Alllevels_Basefunc_FollowObjectWalking_Frame *)next2;
-                    vargs->target = (u32)vframe->target;
+                    vargs->target = vframe->target;
                     vargs->stopDistance = -150.0f;
                 }
                 *(volatile SC_POINTER_SLOT(s32) *)&next2->followUp = 0;
@@ -755,7 +755,7 @@ f32 M06_M06_Bookshopclerk_WatchTargetForDuration(ScriptState *pSS) {
                 return SC_CONTINUE;
             }
             next = (volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
-            next->target = (u32)vframe->target;
+            next->target = vframe->target;
             next->quickTurnByte = next->quickTurnByte & 0xFE;
             ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
             __ob_rt_call(pSS, pFrame, 6, &Alllevels_Human_TurnToFaceObject_fc);

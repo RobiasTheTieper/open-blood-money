@@ -1782,7 +1782,7 @@ resume:
     case 2:
         next = (Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching;
-        next->clip = (u16)pScriptVariables->dieAnim;
+        next->clip = pScriptVariables->dieAnim;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
         return SC_CONTINUE;
     case 3:
@@ -1866,7 +1866,7 @@ f32 Alllevels_Dog_root_enter(ScriptState *pSS) {
         pScriptVariables->hasPathFollower = 0;
         pScriptVariables->areaObject = pScriptVariables->preferredArea;
         pScriptVariables->pissClip = anim;
-        pScriptVariables->damageAnimation = (u16)pScriptVariables->standDoNothingAnim;
+        pScriptVariables->damageAnimation = pScriptVariables->standDoNothingAnim;
         pScriptVariables->lieStage = 0;
         Alllevels_Perceptionconverter_savedDifficultySettings.fcheckfootstepsbehindrange *= 1.5f;
         ScriptImports.Zhm3Actor__Setactorspecies(pSS->m_rThis, 1);
@@ -1879,7 +1879,7 @@ f32 Alllevels_Dog_root_enter(ScriptState *pSS) {
         pScriptVariables->lookAtEnabled = 0;
         ScriptImports.Zhm3Actor__Disableragdollanddieanim(pSS->m_rThis);
         if (pScriptVariables->preferredArea != 0) {
-            ((Alllevels_Dog_IsActorInsideArea_Frame *)pFrame->m_pNextVariables)->actor = (u32)pSS->m_rThis;
+            ((Alllevels_Dog_IsActorInsideArea_Frame *)pFrame->m_pNextVariables)->actor = pSS->m_rThis;
             __ob_rt_call(pSS, pFrame, 5, &Alllevels_Dog_IsActorInsideArea_fc);
             return SC_CONTINUE;
         }
@@ -2173,13 +2173,13 @@ f32 Alllevels_Dog_PlayHowl(ScriptState *pSS) {
             ScriptImports.Zhm3Actor__Playsound(pSS->m_rThis, vframe->sound);
             next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             next->playbackMode = ANIMCON_StopMatching;
-            next->clip = (u16)pScriptVariables->howlAnim;
+            next->clip = pScriptVariables->howlAnim;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
         }
         next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching;
-        next->clip = (u16)pScriptVariables->howlAnim;
+        next->clip = pScriptVariables->howlAnim;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 2:
@@ -2880,7 +2880,7 @@ f32 Alllevels_Dog_PlayLieAnimation(ScriptState *pSS) {
         if (pScriptVariables->lieStage == 0) {
             next2 = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             pScriptVariables->lieStage = 1;
-            next2->clip = (u16)pScriptVariables->standToSitAnim;
+            next2->clip = pScriptVariables->standToSitAnim;
             next2->playbackMode = ANIMCON_StopMatching;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
@@ -2890,7 +2890,7 @@ f32 Alllevels_Dog_PlayLieAnimation(ScriptState *pSS) {
         if (lieStage == 1) {
             next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             pScriptVariables->lieStage = 2;
-            next->clip = (u16)pScriptVariables->sitToLieClip;
+            next->clip = pScriptVariables->sitToLieClip;
             next->playbackMode = lieStage;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
@@ -4376,7 +4376,7 @@ f32 Alllevels_Dog_PlayDefecateAnimation(ScriptState *pSS) {
     case 1:
         next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching;
-        next->clip = (u16)pScriptVariables->shitAnim;
+        next->clip = pScriptVariables->shitAnim;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 2:
@@ -4412,7 +4412,7 @@ f32 Alllevels_Dog_PlaySitAnimation(ScriptState *pSS) {
             pScriptVariables->lieStage = 1;
             {
                 volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-                args->clip = (u16)pScriptVariables->standToSitAnim;
+                args->clip = pScriptVariables->standToSitAnim;
                 args->playbackMode = ANIMCON_StopMatching;
             }
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -4423,7 +4423,7 @@ f32 Alllevels_Dog_PlaySitAnimation(ScriptState *pSS) {
             pScriptVariables->lieStage = 1;
             {
                 volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-                args->clip = (u16)pScriptVariables->lieToSitAnim;
+                args->clip = pScriptVariables->lieToSitAnim;
                 args->playbackMode = ANIMCON_StopMatching;
             }
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
@@ -4487,7 +4487,7 @@ f32 Alllevels_Dog_PlayStandAnimation(ScriptState *pSS) {
         if (pScriptVariables->lieStage == 2) {
             next = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             pScriptVariables->lieStage = 1;
-            next->clip = (u16)pScriptVariables->lieToSitAnim;
+            next->clip = pScriptVariables->lieToSitAnim;
             next->playbackMode = ANIMCON_StopMatching;
             __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
@@ -4497,7 +4497,7 @@ f32 Alllevels_Dog_PlayStandAnimation(ScriptState *pSS) {
         if (lieStage == 1) {
             next2 = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
             pScriptVariables->lieStage = 0;
-            next2->clip = (u16)pScriptVariables->sitToStandAnim;
+            next2->clip = pScriptVariables->sitToStandAnim;
             next2->playbackMode = lieStage;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;

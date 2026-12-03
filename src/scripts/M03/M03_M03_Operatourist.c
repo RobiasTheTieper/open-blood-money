@@ -1926,7 +1926,7 @@ f32 M03_M03_Operatourist_FindFarthestPointFromHitman(ScriptState *pSS) {
             vframe->distancebetweenobjects = ScriptImports.Scene__Getdistancebetweenobjects(ScriptImports.Zlist__Getref(pScriptVariables->pointList, (s32)(s8)vframe->nr2), Alllevels_Perceptionconverter_savedHitman);
             if (vframe->distancebetweenobjects > vframe->distancebetweenobjects2) {
                 vframe->distancebetweenobjects2 = vframe->distancebetweenobjects;
-                vframe->nr = (u8)vframe->nr2;
+                vframe->nr = vframe->nr2;
             }
         case 3:
             vframe->nr2 = vframe->nr2 + 1;
@@ -2543,7 +2543,7 @@ void M03_M03_Operatourist_WaitAtTourStopState_on_m03_nexttourpoint(ScriptState *
         ZDebugBreak();
     }
     if (!((*(ScriptFlagWord *)&pScriptVariables->operaTouristFlags).signedWord & 1)) {
-        ((u16 *)&pScriptVariables->operaTouristFlags)[1] = (u16)payload->tourPoint;
+        ((u16 *)&pScriptVariables->operaTouristFlags)[1] = payload->tourPoint;
         (*(ScriptFlagWord *)&pScriptVariables->operaTouristFlags).bits.b1 = 0;
         ((ScriptStateChangeArguments *)stateFrame)->target = &M03_M03_Operatourist_WalkToRandomTourPointState;
         __ob_rt_call_state(pSS, stateFrame, 5, &__ob_rt_change_state);
@@ -2956,7 +2956,7 @@ resume:
         return SC_CONTINUE;
     case 2:
         next3 = (volatile Alllevels_Basefunc_PlayIdleAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        next3->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        next3->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         next3->playbackMode = ANIMCON_StopMatching;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Basefunc_PlayIdleAnimationSegment_fc);
         return SC_CONTINUE;

@@ -713,7 +713,7 @@ f32 M08_M08_Pianoplayer_PlaySeatedAnimation(ScriptState *pSS) {
     case 5:
         next = (Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
         next->playbackMode = ANIMCON_StopMatching;
-        next->clip = (u16)pScriptVariables->playPianoAnim;
+        next->clip = pScriptVariables->playPianoAnim;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
         return 0.0f;

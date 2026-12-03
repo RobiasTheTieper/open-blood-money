@@ -593,7 +593,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)pFrame->m_pNextVariables;
-        *(volatile u16 *)&next->clip = (u16)pScriptVariables->lawyerSitBurnAnim;
+        *(volatile u16 *)&next->clip = pScriptVariables->lawyerSitBurnAnim;
         *(volatile u8 *)&next->frameFlags = *(volatile u8 *)&next->frameFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
         return SC_CONTINUE;
@@ -604,7 +604,7 @@ resume:
         return SC_CONTINUE;
     case 3:
         pFrame->m_lFunctionIndex = 4;
-        vframe->playSpeechLineResult = (u32)((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
+        vframe->playSpeechLineResult = ((volatile Alllevels_Human_PlaySpeechLine_Frame *)pFrame->m_pNextVariables)->result;
         return 1.0f;
     case 4:
         ((volatile ScriptStateChangeArguments *)pFrame->m_pNextVariables)->target = &M00_Lawyer_BurnDeathState;
@@ -653,14 +653,14 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (Alllevels_Basefunc_PlayScriptUbAnimationAndWait_Frame *)pFrame->m_pNextVariables;
-        *(volatile u16 *)&next->clip = (u16)pScriptVariables->lawyerSitDieAnim;
+        *(volatile u16 *)&next->clip = pScriptVariables->lawyerSitDieAnim;
         *(volatile u8 *)&next->mirror = *(volatile u8 *)&next->mirror & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
         return SC_CONTINUE;
     case 2:
         pScriptVariables->burnDeathStarted = 1;
         next2 = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)pFrame->m_pNextVariables;
-        next2->clip = (u16)pScriptVariables->lawyerSitDieAnim;
+        next2->clip = pScriptVariables->lawyerSitDieAnim;
         next2->playbackMode = ANIMCON_StopMatching;
         next2->from = 93.0f;
         next2->to = -1.0f;
@@ -803,7 +803,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)pFrame->m_pNextVariables;
-        *(volatile u16 *)&next->clip = (u16)pScriptVariables->lawyerSitTalkAnim;
+        *(volatile u16 *)&next->clip = pScriptVariables->lawyerSitTalkAnim;
         *(volatile u8 *)&next->frameFlags = *(volatile u8 *)&next->frameFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
         return SC_CONTINUE;
@@ -814,7 +814,7 @@ resume:
     case 3:
         next2 = pFrame->m_pNextVariables;
         ((ScriptStateChangeArguments *)next2)->target = &M00_Lawyer_SittingLockedState;
-        vframe->playSpeechLineResult = (u32)((Alllevels_Human_PlaySpeechLine_Frame *)next2)->result;
+        vframe->playSpeechLineResult = ((Alllevels_Human_PlaySpeechLine_Frame *)next2)->result;
         __ob_rt_call_state(pSS, pFrame, 4, &__ob_rt_change_state);
         return SC_CONTINUE;
     case 4:
@@ -1049,7 +1049,7 @@ f32 M00_Lawyer_PlayTalkingAnimation(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (Alllevels_Basefunc_PlayScriptUbAnimationLooped_Frame *)pFrame->m_pNextVariables;
-        *(volatile u16 *)&next->clip = (u16)pScriptVariables->lawyerSitTalkAnim;
+        *(volatile u16 *)&next->clip = pScriptVariables->lawyerSitTalkAnim;
         *(volatile u8 *)&next->frameFlags = *(volatile u8 *)&next->frameFlags & 0xFE;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_PlayScriptUbAnimationLooped_fc);
         return SC_CONTINUE;
@@ -1154,7 +1154,7 @@ resume:
     case 5:
         next = (Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
         *(s32 *)&next->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
-        next->clip = (u16)pScriptVariables->lawyerSitTalkAnim;
+        next->clip = pScriptVariables->lawyerSitTalkAnim;
         __ob_rt_call(pSS, pFrame, 6, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
     case 6:

@@ -690,7 +690,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next2 = (Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next2)->clip = (u16)Alllevels_Human_savedAnim_Movement_Ambient_Stand_Scared_2;
+        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next2)->clip = Alllevels_Human_savedAnim_Movement_Ambient_Stand_Scared_2;
         *(volatile s32 *)&next2->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
@@ -863,7 +863,7 @@ resume:
         next = pFrame->m_pNextVariables;
         {
             volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *playback = (volatile Alllevels_Basefunc_PlayAnimationRangeAndWait_Frame *)next;
-            playback->clip = (u16)pScriptVariables->tripFrontAnim;
+            playback->clip = pScriptVariables->tripFrontAnim;
             playback->playbackMode = ANIMCON_StopMatching;
             playback->from = 1.0f;
             playback->to = 40.0f;
@@ -1407,7 +1407,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         next = (Alllevels_Basefunc_StartAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next)->clip = (u16)Alllevels_Human_savedAnim_Movement_Ambient_Stand_Scared_2;
+        ((volatile Alllevels_Basefunc_StartAnimationSegment_Frame *)next)->clip = Alllevels_Human_savedAnim_Movement_Ambient_Stand_Scared_2;
         *(volatile s32 *)&next->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;

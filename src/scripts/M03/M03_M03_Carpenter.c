@@ -1542,7 +1542,7 @@ resume:
             ScriptImports.Math__Vneg(direction);
             vframe->directionY = 0;
             next = (Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)pFrame->m_pNextVariables;
-            ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->clip = (u16)pScriptVariables->nailGunGetdownAnim;
+            ((volatile Alllevels_Basefunc_PlayInterpolatedAnimationAndWait_Frame *)next)->clip = pScriptVariables->nailGunGetdownAnim;
             *(volatile s32 *)&next->pos.x = vframe->positionX;
             *(volatile s32 *)&next->pos.y = vframe->positionY;
             *(volatile s32 *)&next->pos.z = vframe->positionZ;
@@ -1584,7 +1584,7 @@ loop_check:
             __ob_rt_call(pSS, pFrame, 9, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
             return SC_CONTINUE;
         }
-        signedValue = (s8)vframe->index;
+        signedValue = vframe->index;
         if (signedValue != 0) {
             animationClip = pScriptVariables->nailGunTakeStepAnim;
             {
@@ -1819,7 +1819,7 @@ f32 M03_M03_Carpenter_root_enter(ScriptState *pSS) {
         pScriptVariables->flag290_1 = 0;
         if (pScriptVariables->toolbox != 0) {
             next = (Alllevels_Human_AttachItemToLeftHand_Frame *)pFrame->m_pNextVariables;
-            next->actor = (u32)pSS->m_rThis;
+            next->actor = pSS->m_rThis;
             next->item = pScriptVariables->toolbox;
             __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AttachItemToLeftHand_fc);
             return SC_CONTINUE;
@@ -1895,7 +1895,7 @@ f32 M03_M03_Carpenter_PickUpHammerWhenNear(ScriptState *pSS) {
         return SC_CONTINUE;
     case 4:
         *(volatile ScriptArgumentWord *)&frame->moveResult = *(ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (u32)pScriptVariables->hammerItem;
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = pScriptVariables->hammerItem;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 0;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_TurnToFaceObject_fc);
@@ -1984,7 +1984,7 @@ f32 M03_M03_Carpenter_PickUpToolboxWhenNear(ScriptState *pSS) {
         return SC_CONTINUE;
     case 6:
         *(volatile ScriptArgumentWord *)&frame->moveResult = *(ScriptArgumentWord *)&((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result;
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (u32)pScriptVariables->toolbox;
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = pScriptVariables->toolbox;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 0;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 7, &Alllevels_Human_TurnToFaceObject_fc);

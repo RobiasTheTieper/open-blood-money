@@ -1142,14 +1142,14 @@ f32 M01_KeepNearTarget(ScriptState *pSS) {
         return SC_CONTINUE;
     case 3: {
         volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *args = (volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables;
-        args->clip = (u16)pScriptVariables->uBGreeting01Anim;
+        args->clip = pScriptVariables->uBGreeting01Anim;
         args->playbackMode = ANIMCON_StopMatching | ANIMCON_Mirror;
     }
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;
     case 4:
         next5 = pFrame->m_pNextVariables;
-        *(volatile u16 *)&((Alllevels_Basefunc_StartAnimationSegment_Frame *)next5)->clip = (u16)Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
+        *(volatile u16 *)&((Alllevels_Basefunc_StartAnimationSegment_Frame *)next5)->clip = Alllevels_Basefunc_savedAnim_Movement_Ambient_Stand_Relaxed;
         *(volatile u32 *)&((Alllevels_Basefunc_StartAnimationSegment_Frame *)next5)->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Basefunc_StartAnimationSegment_fc);
         return SC_CONTINUE;
@@ -1161,7 +1161,7 @@ f32 M01_KeepNearTarget(ScriptState *pSS) {
             next6 = pFrame->m_pNextVariables;
             {
                 volatile Alllevels_Basefunc_FollowObjectRunning_Frame *vargs = (volatile Alllevels_Basefunc_FollowObjectRunning_Frame *)next6;
-                vargs->target = (u32)pScriptVariables->followTarget;
+                vargs->target = pScriptVariables->followTarget;
                 vargs->stopDistance = -200.0f;
                 vargs->followUp = NULL;
             }
@@ -1179,7 +1179,7 @@ f32 M01_KeepNearTarget(ScriptState *pSS) {
     case 7:
         next4 = pFrame->m_pNextVariables;
         vframe->followResult = ((Alllevels_Basefunc_FollowObjectRunning_Frame *)next4)->result;
-        ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next4)->clip = (u16)pScriptVariables->uBGreeting01Anim;
+        ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)next4)->clip = pScriptVariables->uBGreeting01Anim;
         ((volatile Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *)pFrame->m_pNextVariables)->playbackMode = ANIMCON_StopMatching | ANIMCON_Mirror;
         __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
         return SC_CONTINUE;

@@ -678,7 +678,7 @@ resume:
         if (ScriptImports.Item__Iscontainercontainsitem(((u32)pScriptVariables->donutBox), pScriptVariables->donutItem)) {
             pScriptVariables->idleState = &Alllevels_Cameraguard_SitDownState;
             ScriptImports.Item__Removeitemfromcontainer(pScriptVariables->donutItem, ((u32)pScriptVariables->donutBox));
-            ((volatile Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->item = (u32)pScriptVariables->donutItem;
+            ((volatile Alllevels_Human_PickUpItemWithLeftHand_Frame *)pFrame->m_pNextVariables)->item = pScriptVariables->donutItem;
             __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_PickUpItemWithLeftHand_fc);
             return SC_CONTINUE;
         }
@@ -701,7 +701,7 @@ resume:
             return SC_CONTINUE;
         }
     case 6:
-        ((volatile Alllevels_Human_ConsumeItem_Frame *)pFrame->m_pNextVariables)->itemArg = (u32)pScriptVariables->donutItem;
+        ((volatile Alllevels_Human_ConsumeItem_Frame *)pFrame->m_pNextVariables)->itemArg = pScriptVariables->donutItem;
         ((volatile Alllevels_Human_ConsumeItem_Frame *)pFrame->m_pNextVariables)->biteLimit = 3;
         ((volatile Alllevels_Human_ConsumeItem_Frame *)pFrame->m_pNextVariables)->biteDelay = (sptr)(const STATECONTROLLER *)4;
         ((volatile Alllevels_Human_ConsumeItem_Frame *)pFrame->m_pNextVariables)->checkInfection = 0;
@@ -964,13 +964,13 @@ f32 M05_M05_Cameraguard_PlaySeatedAnimation(ScriptState *pSS) {
         case 7:
             if (ScriptImports.Zhm3Actor__Isanimubanim(pSS->m_rThis, vars->seatedClip)) {
                 volatile UpperBodyArguments *args = (volatile UpperBodyArguments *)pFrame->m_pNextVariables;
-                args->clip = (u16)vars->seatedClip;
+                args->clip = vars->seatedClip;
                 args->mirror = 0;
                 __ob_rt_call(pSS, pFrame, 8, &Alllevels_Basefunc_PlayScriptUbAnimationAndWait_fc);
                 return SC_CONTINUE;
             } else {
                 volatile FullBodyArguments *args = (volatile FullBodyArguments *)pFrame->m_pNextVariables;
-                args->clip = (u16)vars->seatedClip;
+                args->clip = vars->seatedClip;
                 args->mode = ANIMCON_StopMatching;
                 __ob_rt_call(pSS, pFrame, 9, &Alllevels_Basefunc_PlayAnimationSegmentAndWait_fc);
                 return SC_CONTINUE;

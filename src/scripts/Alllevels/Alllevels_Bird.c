@@ -520,7 +520,7 @@ resume:
     case 2: {
         volatile Alllevels_Baseboid_PlayPrimaryAnimationSegment_Frame *playback =
             (volatile Alllevels_Baseboid_PlayPrimaryAnimationSegment_Frame *)pFrame->m_pNextVariables;
-        playback->clip = (u16)variables->dieTumbleAnim;
+        playback->clip = variables->dieTumbleAnim;
         playback->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
         playback->from = 0.0f;
         playback->to = -1.0f;
@@ -595,7 +595,7 @@ f32 Alllevels_Bird_CruiseFlightState_enter(ScriptState *pSS) {
         next = pFrame->m_pNextVariables;
         {
             volatile Alllevels_Baseboid_PlayPrimaryAnimationSegment_Frame *playback = (volatile Alllevels_Baseboid_PlayPrimaryAnimationSegment_Frame *)next;
-            playback->clip = (u16)pScriptVariables->cruiseClip;
+            playback->clip = pScriptVariables->cruiseClip;
             playback->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
             playback->from = 0.0f;
             playback->to = -1.0f;
@@ -792,7 +792,7 @@ f32 Alllevels_Bird_DescendingApproachState_enter(ScriptState *pSS) {
         next = pFrame->m_pNextVariables;
         {
             volatile Alllevels_Baseboid_PlayPrimaryAnimationSegment_Frame *playback = (volatile Alllevels_Baseboid_PlayPrimaryAnimationSegment_Frame *)next;
-            playback->clip = (u16)pScriptVariables->approachClip;
+            playback->clip = pScriptVariables->approachClip;
             playback->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
             playback->from = 0.0f;
             playback->to = -1.0f;
@@ -1296,7 +1296,7 @@ resume:
         {
             volatile ScriptAnimationSegmentFrame *playback =
                 (volatile ScriptAnimationSegmentFrame *)pFrame->m_pNextVariables;
-            playback->clip = (u16)variables->approachClip;
+            playback->clip = variables->approachClip;
             playback->mode = ANIMCON_StopMatching | ANIMCON_Loop;
             playback->from = 0.0f;
             playback->to = -1.0f;
@@ -1624,7 +1624,7 @@ resume:
             if (0.5f < ScriptImports.Engine__Random()) {
                 {
                     volatile Alllevels_Baseboid_PlaySecondaryAnimationSegmentUntilDone_Frame *args = (volatile Alllevels_Baseboid_PlaySecondaryAnimationSegmentUntilDone_Frame *)pFrame->m_pNextVariables;
-                    args->clip = (u16)variables->fallClip;
+                    args->clip = variables->fallClip;
                     args->playbackMode = PlayAnimation;
                     args->from = 0.0f;
                     args->to = -1.0f;
@@ -1636,7 +1636,7 @@ resume:
             } else {
                 {
                     volatile Alllevels_Baseboid_PlaySecondaryAnimationSegmentUntilDone_Frame *args = (volatile Alllevels_Baseboid_PlaySecondaryAnimationSegmentUntilDone_Frame *)pFrame->m_pNextVariables;
-                    args->clip = (u16)variables->fallClip;
+                    args->clip = variables->fallClip;
                     args->playbackMode = PlayAnimation | MirrorAnimation;
                     args->from = 0.0f;
                     args->to = -1.0f;
@@ -2217,7 +2217,7 @@ f32 Alllevels_Bird_ConfigureBoidFlockingWithClip(ScriptState *pSS) {
         pSS->m_Flags &= ~SC_DEFER_ASYNC_CALLS;
         {
             volatile Alllevels_Baseboid_PlayPrimaryAnimationSegment_Frame *playback = (volatile Alllevels_Baseboid_PlayPrimaryAnimationSegment_Frame *)next;
-            playback->clip = (u16)pScriptVariables->clip;
+            playback->clip = pScriptVariables->clip;
             playback->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
             playback->from = 0.0f;
             playback->to = -1.0f;
@@ -2323,7 +2323,7 @@ f32 Alllevels_Bird_PeckAtGroundRandomly(ScriptState *pSS) {
             return 0.0f;
         }
     case 4:
-        ((Alllevels_Baseboid_PlaySecondaryAnimationClipUntilDone_Frame *)pFrame->m_pNextVariables)->clip = (u16)pScriptVariables->standPeckingAnim;
+        ((Alllevels_Baseboid_PlaySecondaryAnimationClipUntilDone_Frame *)pFrame->m_pNextVariables)->clip = pScriptVariables->standPeckingAnim;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Baseboid_PlaySecondaryAnimationClipUntilDone_fc);
         return SC_CONTINUE;
     case 6:
@@ -2522,7 +2522,7 @@ f32 Alllevels_Bird_ConfigureBoidFlocking(ScriptState *pSS) {
         pSS->m_Flags &= ~SC_DEFER_ASYNC_CALLS;
         {
             volatile Alllevels_Baseboid_PlayPrimaryAnimationSegment_Frame *playback = (volatile Alllevels_Baseboid_PlayPrimaryAnimationSegment_Frame *)next;
-            playback->clip = (u16)pScriptVariables->initialClip;
+            playback->clip = pScriptVariables->initialClip;
             playback->playbackMode = ANIMCON_StopMatching | ANIMCON_Loop;
             playback->from = 0.0f;
             playback->to = -1.0f;
