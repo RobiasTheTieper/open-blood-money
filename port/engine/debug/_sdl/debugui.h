@@ -44,6 +44,7 @@ enum EDebugTabSDL {
     DEBUG_TAB_SCENARIOS,
     DEBUG_TAB_STATES,
     DEBUG_TAB_MODS,
+    DEBUG_TAB_LOG,
     DEBUG_TAB_COUNT
 };
 
@@ -81,6 +82,8 @@ void DebugUiQueueGiveItem(const char *pszItem);
 void DebugPanelPerformance();
 void DebugPanelScenario();
 void DebugPanelStates();
+// The lines the port logged (engine/debug/_sdl/logcapturesdl.h).
+void DebugPanelLog();
 // The live rating in capitals and whether Suit Only is lost; false outside a
 // mission.
 bool DebugUiMissionRating(char *pszRating, int lSize, bool *pbSuitLost);

@@ -19,7 +19,7 @@ F12 in game opens the mod console, with or without mods. It has:
 - The F10 or Shift+F1 debug overlay's **Mods** tab shows what each mod costs per frame: its Lua time (average, peak and a graph of the last 120 frames, with a breakdown by event and hook), the engine's calls into it, its live Lua memory and its errors (`docs/development/port/debug-ui.md`).
 - `--no-mods` starts without any user mod, to tell whether a problem comes from a mod.
 - To change a built-in mod, copy `port/builtin_mods` and point `OPENBLOOD_BUILTIN_MODS_DIR` at the copy; F6 reloads it like any mod.
-- `obm.log` and the errors also go to the SDL log, which the terminal shows.
+- `obm.log` and the errors also go to the SDL log, which the debug overlay's **Log** tab lists. On Windows the game opens no terminal; start it with `--console` to have the log in one too.
 
 ## Environment variables and command line
 
@@ -108,4 +108,4 @@ When an active mod declares `"contracts": true`, the launcher's **Contracts** sc
 
 Run `openbloodmoney --help` for launch options. Use `--mission`, `--difficulty` and `--loadout` for Quick Play, `--scene` for a scene, and `--mods-dir`, `--enable-mod` or `--only-mods` to select test mods.
 
-`--contract ID` starts a contract, and `--profile NAME` selects a profile. Use `--play` to launch immediately or `--launcher` to open the menu. `--list-missions`, `--list-mods` and `--list-config` print available choices. `--reset-config` uses defaults for a run. `--fps` and `--fov` override the frame limit and field of view. `--disable-mod ID` and `--gamemode ID` select the mods and game mode for testing.
+`--contract ID` starts a contract, and `--profile NAME` selects a profile. Use `--play` to launch immediately or `--launcher` to open the menu. `--list-missions`, `--list-mods` and `--list-config` print available choices. `--reset-config` uses defaults for a run. `--fps` and `--fov` override the frame limit and field of view. `--disable-mod ID` and `--gamemode ID` select the mods and game mode for testing. `--console` shows the log in the terminal the game was started from, or in a new console window (Windows; elsewhere the log always goes to stderr).

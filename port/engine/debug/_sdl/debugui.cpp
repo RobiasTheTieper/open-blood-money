@@ -417,6 +417,7 @@ void DebugUiBeginFrame()
             ImGuiTabItemFlags lScenarioFlags = lSelect == DEBUG_TAB_SCENARIOS ? ImGuiTabItemFlags_SetSelected : 0;
             ImGuiTabItemFlags lStateFlags = lSelect == DEBUG_TAB_STATES ? ImGuiTabItemFlags_SetSelected : 0;
             ImGuiTabItemFlags lModFlags = lSelect == DEBUG_TAB_MODS ? ImGuiTabItemFlags_SetSelected : 0;
+            ImGuiTabItemFlags lLogFlags = lSelect == DEBUG_TAB_LOG ? ImGuiTabItemFlags_SetSelected : 0;
             if (ImGui::BeginTabItem("Performance", 0, lFirstFlags)) {
                 DebugPanelPerformance();
                 ImGui::EndTabItem();
@@ -436,12 +437,16 @@ void DebugUiBeginFrame()
                 ModRuntimeDebugPanel();
                 ImGui::EndTabItem();
             }
+            if (ImGui::BeginTabItem("Log", 0, lLogFlags)) {
+                DebugPanelLog();
+                ImGui::EndTabItem();
+            }
             ImGui::EndTabBar();
         }
         if (s_Ui.szStatus[0])
             ImGui::TextWrapped("%s", s_Ui.szStatus);
         ImGui::Separator();
-        ImGui::TextDisabled("F1 toggles the overlay, the game keeps running behind it.");
+        ImGui::TextDisabled("F10 or Shift+F1 toggles the overlay, the game keeps running behind it.");
         ImGui::End();
     }
     ImGui::Render();

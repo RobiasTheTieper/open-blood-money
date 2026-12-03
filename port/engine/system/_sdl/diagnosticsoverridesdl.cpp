@@ -14,6 +14,7 @@
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/globals/globals.h"
 #include "engine/system/_sdl/portoverride.h"
+#include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -32,7 +33,7 @@ static T *NewItemStateTable()
     if (!p) {
         static bool s_bWarned = false;
         if (!s_bWarned) {
-            fprintf(stderr, "item pool: no room for state tables, this item has none\n");
+            SDL_Log("item pool: no room for state tables, this item has none");
             s_bWarned = true;
         }
         return 0;
@@ -186,7 +187,7 @@ void ZPoolAllocLinkSortRefTab::CreateFreeStack()
     if (!FreeStack) {
         static bool s_bWarned = false;
         if (!s_bWarned) {
-            fprintf(stderr, "reftab: no room for a free stack, removed entries are dropped\n");
+            SDL_Log("reftab: no room for a free stack, removed entries are dropped");
             s_bWarned = true;
         }
     }
@@ -213,7 +214,7 @@ void ZPoolAllocator::CheckAllPools()
     // run shows whether a pool keeps growing instead of settling.
     static uint32 s_lStatsFrame = 0;
     if (getenv("OPENBLOOD_POOL_STATS") && ++s_lStatsFrame % 300 == 0) {
-        fprintf(stderr, "pool stats at frame %u:\n", s_lStatsFrame);
+        SDL_Log("pool stats at frame %u:", s_lStatsFrame);
         for (int i = 0; i < s_iNumPoolAllocators; i++) {
             if (s_PoolAllocators[i])
                 s_PoolAllocators[i]->ReportHighWaterMark();
@@ -244,7 +245,7 @@ void ZPoolAllocator::ReportHighWaterMark()
 {
     if (!getenv("OPENBLOOD_POOL_STATS"))
         return;
-    fprintf(stderr, "pool %-48s %7u of %7u bytes (%3u%%), %u peak\n", m_pName ? m_pName : "?", m_iAllocated,
+    SDL_Log("pool %-48s %7u of %7u bytes (%3u%%), %u peak", m_pName ? m_pName : "?", m_iAllocated,
         m_iSize, m_iSize ? static_cast<unsigned>(m_iAllocated * 100 / m_iSize) : 0u, m_iHighWaterMark);
 }
 
@@ -256,7 +257,7 @@ void *ZPoolAllocator::Alloc(uint32 size)
     ZBlockHeader *pBlockHeader = FindBestBlock(totalSize);
     if (!pBlockHeader) {
         // Port: a pool that runs out says so.
-        fprintf(stderr, "pool allocation failed: %s, %u bytes of %u allocated (high %u), requested %u\n",
+        SDL_Log("pool allocation failed: %s, %u bytes of %u allocated (high %u), requested %u",
             m_pName ? m_pName : "?", m_iAllocated, m_iSize, m_iHighWaterMark, size);
         return 0;
     }

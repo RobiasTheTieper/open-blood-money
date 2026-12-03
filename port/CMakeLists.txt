@@ -462,6 +462,10 @@ if(IOS)
     target_link_options(openbloodmoney PRIVATE -Wl,-no_adhoc_codesign)
 endif()
 if(WIN32)
+    # A GUI program, so a desktop launch opens no terminal; --console attaches
+    # one (engine/debug/_sdl/logcapturesdl.cpp) and redirected output still works.
+    # zig cc ignores -mwindows (WIN32_EXECUTABLE), so the linker is told directly.
+    target_link_options(openbloodmoney PRIVATE -Wl,--subsystem,windows)
     enable_language(RC)
     configure_file(launcher/icons/OpenBloodMoney.rc.in OpenBloodMoney.rc @ONLY)
     set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/OpenBloodMoney.rc" PROPERTIES

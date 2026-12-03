@@ -15,6 +15,7 @@
 #include "engine/system/_sdl/clisdl.h"
 #include "engine/system/_sdl/crashsdl.h"
 #include "engine/debug/_sdl/profilersdl.h"
+#include "engine/debug/_sdl/logcapturesdl.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/cconfiguration.h"
 #include "engine/system/poolallocator.h"
@@ -256,6 +257,10 @@ static void EndGameSession()
 
 int main(int argc, char **argv)
 {
+    // Every log line is kept for the debug overlay's Log tab. On Windows the game
+    // is a GUI program with no terminal; --console gives it one.
+    LogCaptureInstall();
+    LogConsoleSetup(LogConsoleRequested(argc, argv));
     // The name titles every window (GpuCreateWindow) and the macOS application
     // menu; the identifier is the Linux desktop entry's StartupWMClass.
     SDL_SetAppMetadata("Open Blood Money", 0, "io.github.robiasthetieper.openbloodmoney");

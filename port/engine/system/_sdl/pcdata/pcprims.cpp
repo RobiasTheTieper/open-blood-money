@@ -7,6 +7,7 @@
 #include "engine/system/_sdl/pcdata/pcwater.h"
 #include "engine/system/_sdl/pcdata/pcstaticshadow.h"
 #include "engine/system/_sdl/pcdata/pcmaterialfx.h"
+#include <SDL3/SDL.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1020,9 +1021,9 @@ void MakeDrawSetup(const SPcMaterial *pMat, uint8 lPcDrawDestination, uint32 lPc
         s_lTraceRead = 1;
     }
     if (s_pszTraceMaterial && pMat && ContainsNoCase(pMat->szName, s_pszTraceMaterial))
-        fprintf(stderr,
+        SDL_Log(
             "material %s: class %u, blend %u, opacity %.3f, alpha test %d above %u, fog %d, texture %u, PC destination %02x mode %08x, "
-            "PS2 destination %02x mode %08x colour %08x\n",
+            "PS2 destination %02x mode %08x colour %08x",
             pMat->szName, pMat->lClass, pMat->lBlend, pMat->fOpacity, static_cast<int>(pMat->bAlphaTest), pMat->lAlphaRef, static_cast<int>(pMat->bFog),
             pMat->lDiffuseMap, lPcDrawDestination, lPcDrawMode, pOut->lDrawDestination, lMode, pOut->lDiffuseColor);
 }
@@ -2975,7 +2976,7 @@ bool EncodeScatter(SBuilder &Out, const SPcBuffer &Pc, const SPcMaterials &Mater
             for (uint32 c = 0; c != 4; c++)
                 aSum[c] += pVertices[PC_SCATTER_VERTEX * i + 1 + c];
         uint32 n = lColumns * lRows;
-        fprintf(stderr, "scatter convert: material %s, alpha test %d above %u, colour A %.3f %.3f %.3f, B %.3f %.3f %.3f, vertex mean size %u colour %u %u %u\n",
+        SDL_Log("scatter convert: material %s, alpha test %d above %u, colour A %.3f %.3f %.3f, B %.3f %.3f %.3f, vertex mean size %u colour %u %u %u",
             pMat ? pMat->szName : "?", pMat ? static_cast<int>(pMat->bAlphaTest) : -1, pMat ? pMat->lAlphaRef : 0u, ReadF(p + 0x5c),
             ReadF(p + 0x60), ReadF(p + 0x64), ReadF(p + 0x68), ReadF(p + 0x6c), ReadF(p + 0x70), aSum[0] / n, aSum[1] / n, aSum[2] / n, aSum[3] / n);
     }

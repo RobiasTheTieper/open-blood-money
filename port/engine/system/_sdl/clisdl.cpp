@@ -226,7 +226,10 @@ static void PrintHelp()
         "  --skip-intros\n"
         "\n"
         "Automation / Debugging:\n"
-        "  --no-movies                  --frames <N>               --deterministic\n"
+        "  --console                    Show the log in a terminal (Windows: the one the game\n"
+        "                               was started from, or a new console window); the\n"
+        "                               debug overlay's Log tab (F10) always has it\n"
+        "  --no-movies                 --frames <N>               --deterministic\n"
         "  --capture-dir <dir>          --capture-every <N>        --capture-limit <N>\n"
         "  --capture-ring <N>           --input-script <path>\n");
 }
@@ -301,6 +304,10 @@ bool CliParse(int argc, char **argv)
         }
         if (MatchFlag(pszArg, "--no-movies")) {
             SetEnvStr("OPENBLOOD_NO_MOVIES", "1");
+            continue;
+        }
+        if (MatchFlag(pszArg, "--console")) {
+            // Read before parsing by LogConsoleRequested; accepted here.
             continue;
         }
         if (MatchFlag(pszArg, "--deterministic")) {

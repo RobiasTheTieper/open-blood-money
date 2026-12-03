@@ -229,6 +229,28 @@ tables. The models, props, lights and shaders mods ask for are drawn by the
 renderer and count in the Performance tab's render times, not here. The
 timings are collected whether or not the window is open.
 
+## Log
+
+Everything the port logs with `SDL_Log` (`port/engine/debug/_sdl/logcapturesdl.cpp`,
+`debugpanellog.cpp`): the last 4,096 lines, newest at the bottom, warnings in
+yellow and errors in red. **Follow** keeps the newest line in view while the list
+is scrolled to the bottom; scrolled up, it stays put. The level box shows all
+lines, warnings and errors, or errors only, and the filter keeps the lines that
+contain its text (case-insensitive). **Copy** puts the shown lines on the
+clipboard and **Clear** empties the list. Text the game writes with `printf`
+(a few of the recovered functions' own messages) does not pass through
+`SDL_Log` and is not listed.
+
+On Windows the executable is a GUI program, so a desktop launch opens no
+terminal and this tab is where the log is read. The lines still go where the
+process's output was redirected (the test tools' log files and pipes) or to the
+console it was started with. `--console` (or `OPENBLOOD_CONSOLE=1`) attaches the
+log, stdout and stderr to the terminal the game was started from, or opens a
+console window when there is none. A GUI program does not hold the terminal, so
+the prompt comes back at once; `start /wait openbloodmoney --console` in `cmd`
+waits for the game. A crash report also goes to `crash.txt` in the user
+directory (Crash reports, below).
+
 ## Environment variables
 
 | Variable | Meaning |
@@ -236,7 +258,8 @@ timings are collected whether or not the window is open.
 | `OPENBLOOD_DEBUG_UI=0` | Disable the debug window. Active mod HUD elements can still draw. |
 | `OPENBLOOD_DEBUG_UI=1` | Open the debug window when the game starts. |
 | `OPENBLOOD_DEBUG_UI=closed` | Start with the debug window closed, as it does by default. |
-| `OPENBLOOD_DEBUG_UI_TAB=<0-3>` | Tab in front the first time the window is drawn (0 performance, 1 scenarios, 2 save states, 3 mods), including when opened with F10 or Shift+F1. |
+| `OPENBLOOD_DEBUG_UI_TAB=<0-4>` | Tab in front the first time the window is drawn (0 performance, 1 scenarios, 2 save states, 3 mods, 4 log), including when opened with F10 or Shift+F1. |
+| `OPENBLOOD_CONSOLE=1` | Windows: as `--console`, show the log in a terminal (Log, above). |
 | `OPENBLOOD_DEBUG_UI_TRACE=1` | Log every action result with `SDL_Log`. Also enables the four test hooks below (scene, state, item, weapon). |
 | `OPENBLOOD_DEBUG_SCENE_TEST=<scene>[,<scene>...]` | With tracing on, load the first scene on frame 60 and the next one every `OPENBLOOD_DEBUG_SCENE_TEST_FRAMES` frames (600 by default), starting over after the last; a single scene is reloaded at that period for as long as the run lasts. |
 | `OPENBLOOD_DEBUG_STATE_TEST=<name>` | With tracing on, save a state named `<name>` on frame 60 and load it back on frame 180. `load:<name>` loads an existing state on frame 60 instead, and `cycle` saves a state named `cycle` every 600 frames from frame 60 and loads it back 120 frames later (`tools/port/stress_port.py` uses it). |
