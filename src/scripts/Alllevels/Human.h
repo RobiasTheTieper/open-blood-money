@@ -2254,7 +2254,7 @@ typedef struct {
     };
     s32 flanking;
     f32 distancetoobject;
-    void *savedResult;
+    SC_POINTER_TYPED_WORD(void *)savedResult;
     v3 flankPosition;
 } Alllevels_Human_FlankTargetState_run_Frame;
 typedef char check_alllevels_human_flanktargetstate_run_frame[(sizeof(void *) != 4 || sizeof(Alllevels_Human_FlankTargetState_run_Frame) == 0x30) ? 1 : -1];

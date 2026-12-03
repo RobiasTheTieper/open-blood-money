@@ -362,8 +362,8 @@ typedef char check_m11_m11_partygirlassassin_waitinchapelstate_destroy_frame[(si
 typedef struct {
     LocalVarEntry header;
     f32 waitDeadline;
-    void *returnMoveResult;
-    void *prayMoveResult;
+    SC_POINTER_TYPED_WORD(void *)returnMoveResult;
+    SC_POINTER_TYPED_WORD(void *)prayMoveResult;
 } M11_M11_Partygirlassassin_WaitInChapelState_run_Frame;
 typedef char check_m11_m11_partygirlassassin_waitinchapelstate_run_frame[(sizeof(void *) != 4 || sizeof(M11_M11_Partygirlassassin_WaitInChapelState_run_Frame) == 0x20) ? 1 : -1];
 
@@ -562,7 +562,7 @@ typedef char check_m11_m11_partygirlassassin_pickupmicrophonestate_run_frame[(si
 
 typedef struct {
     LocalVarEntry header;
-    void *moveResult;
+    SC_POINTER_TYPED_WORD(void *)moveResult;
 } M11_M11_Partygirlassassin_PutDownMicState_run_Frame;
 typedef char check_m11_m11_partygirlassassin_putdownmicstate_run_frame[(sizeof(void *) != 4 || sizeof(M11_M11_Partygirlassassin_PutDownMicState_run_Frame) == 0x18) ? 1 : -1];
 
@@ -3122,7 +3122,7 @@ f32 M11_M11_Partygirlassassin_PutDownMicState_run(ScriptState *pSS) {
     };
     struct PutDownMicFrame {
         LocalVarEntry header;
-        void *moveResult;
+        SC_POINTER_TYPED_WORD(void *)moveResult;
     };
     struct MoveToSpotArgs {
         LocalVarEntry header;
@@ -3169,7 +3169,7 @@ resume:
         return SC_CONTINUE;
     }
     case 2:
-        frame->moveResult = ((void *)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result);
+        frame->moveResult = ((SC_POINTER_TYPED_WORD(void *))((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result);
         pSS->m_Flags |= SC_KEEP_RUNNING;
         if (ScriptImports.Item__Getlhanditem(pSS->m_rThis) != 0) {
             volatile struct PlaceMicArgs *args = (volatile struct PlaceMicArgs *)pFrame->m_pNextVariables;
@@ -3373,7 +3373,7 @@ f32 M11_M11_Partygirlassassin_SingKaraokeState_run(ScriptState *pSS) {
     };
     struct KaraokeRunFrame {
         LocalVarEntry header;
-        void *moveResult;
+        SC_POINTER_TYPED_WORD(void *)moveResult;
     };
     struct MoveToSpotArgs {
         LocalVarEntry header;
@@ -6493,8 +6493,8 @@ f32 M11_M11_Partygirlassassin_WaitInChapelState_run(ScriptState *pSS) {
     struct ChapelWaitFrame {
         LocalVarEntry header;
         volatile f32 waitDeadline;
-        void *returnMoveResult;
-        void *prayMoveResult;
+        SC_POINTER_TYPED_WORD(void *)returnMoveResult;
+        SC_POINTER_TYPED_WORD(void *)prayMoveResult;
     };
     struct ApproachSpotArgs {
         LocalVarEntry header;
@@ -6546,7 +6546,7 @@ resume:
         return SC_CONTINUE;
     }
     case 3:
-        frame->prayMoveResult = ((void *)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result);
+        frame->prayMoveResult = ((SC_POINTER_TYPED_WORD(void *))((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result);
         SF.SendCommand(vars->chapelDoor, MSG_msg_unlockdoor, NULL, pSS->m_rThis);
         if (__ob_rt_check_timeout(pSS, 4)) {
             return 0.0f;
@@ -6590,7 +6590,7 @@ resume:
         return SC_CONTINUE;
     }
     case 11:
-        frame->returnMoveResult = ((void *)((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result);
+        frame->returnMoveResult = ((SC_POINTER_TYPED_WORD(void *))((Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables)->result);
         ((ScriptStateTransitionFrame *)pFrame->m_pNextVariables)->target = &M11_M11_Partygirlassassin_WatchForHitmanState;
         __ob_rt_call_state(pSS, pFrame, 12, &__ob_rt_change_state);
         return SC_CONTINUE;

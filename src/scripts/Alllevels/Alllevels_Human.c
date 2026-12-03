@@ -5672,7 +5672,7 @@ f32 Alllevels_Human_FlankTargetState_run(ScriptState *pSS) {
         u8 pad[3];
         s32 flanking;
         volatile f32 distance;
-        void *volatile savedResult;
+        SC_POINTER_TYPED_WORD(void *)volatile savedResult;
         volatile v3 flankPosition;
     } HumanShieldFrame;
     typedef struct {
@@ -5806,7 +5806,7 @@ flank_join:
         return SC_CONTINUE;
     case 11: {
         REF target = variables->target;
-        frame->savedResult = (void *)((FlankArgs *)pFrame->m_pNextVariables)->first;
+        frame->savedResult = (SC_POINTER_TYPED_WORD(void *))((FlankArgs *)pFrame->m_pNextVariables)->first;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = target;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 1;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
