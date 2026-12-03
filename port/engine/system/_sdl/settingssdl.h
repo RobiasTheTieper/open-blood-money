@@ -131,7 +131,12 @@ enum {
     // Brightness in percent: the PC version's GammaValue 0.5 to 1.5.
     BRIGHTNESS_MIN = 50,
     BRIGHTNESS_DEFAULT = 100,
-    BRIGHTNESS_MAX = 150
+    BRIGHTNESS_MAX = 150,
+    // UI scale in percent of the PC version's pixel size; 0 is automatic.
+    UI_SCALE_AUTO = 0,
+    UI_SCALE_MIN = 50,
+    UI_SCALE_MAX = 400,
+    UI_SCALE_STEP = 25
 };
 
 // Character shadows (ZShadowListBuild's ShadowDetail): none, Hitman only, or
@@ -219,6 +224,10 @@ struct SSettingsSDL {
     // Gameplay cameras' horizontal field of view in degrees.
     int32 lFieldOfView;
     bool bHudToEdges;
+    // The HUD and menus' size in percent of the PC version's pixel size
+    // (UI_SCALE_MIN to UI_SCALE_MAX), or UI_SCALE_AUTO for the display's scale
+    // and at least as at 1080p (GpuHudArea).
+    int32 lUiScale;
     bool bPixelLighting;
     bool bCharacterShadows;
     bool bHdrBloom;

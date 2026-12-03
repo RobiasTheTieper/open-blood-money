@@ -2266,6 +2266,7 @@ static void ResetDisplay()
     Display.lDrawDistance = Defaults.lDrawDistance;
     Display.lAnisotropy = Defaults.lAnisotropy;
     Display.lFrameRate = Defaults.lFrameRate;
+    Display.lUiScale = Defaults.lUiScale;
     GpuApplyDisplaySettings(0, s_Launcher.pWindow);
 }
 
@@ -2308,6 +2309,14 @@ static void DrawDisplayTab()
     if (!DISPLAY_FULLSCREEN_ONLY)
         ChoiceRow("Scaling", "How the picture is scaled to the window: smooth or sharp pixels.", &S.lScaleFilter, SCALE_FILTER_COUNT,
             s_apszScaleFilters);
+    // 0 is Auto; the values from there are UI_SCALE_MIN to UI_SCALE_MAX.
+    const int32 lUiScaleWas = S.lUiScale;
+    if (IntRow("UI scale",
+            "The size of the HUD and menus, 100% being the PC version's own pixel size. Auto follows your display scaling and draws "
+            "them at least as large as the PC game at 1080p.",
+            &S.lUiScale, UI_SCALE_AUTO, UI_SCALE_MAX, UI_SCALE_STEP, "%d%%", "AUTO", UI_SCALE_AUTO) &&
+        S.lUiScale > UI_SCALE_AUTO && S.lUiScale < UI_SCALE_MIN)
+        S.lUiScale = lUiScaleWas == UI_SCALE_AUTO ? static_cast<int32>(UI_SCALE_MIN) : static_cast<int32>(UI_SCALE_AUTO);
     if (IntRow("Draw distance", "Scenery, character detail, fog and grass reach further, within the rooms the mission already shows.",
             &S.lDrawDistance, 1, DRAW_DISTANCE_MAX, 1, "%dX", 0, 1))
         S.lCharacterDetail = SDL_clamp(S.lDrawDistance, 1, static_cast<int>(CHARACTER_DETAIL_MAX));

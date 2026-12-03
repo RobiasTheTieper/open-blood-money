@@ -695,7 +695,8 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
         "    \"frame_rate\": 144,\n"
         "    \"brightness\": 115,\n"
         "    \"field_of_view\": 95,\n"
-        "    \"hud_to_edges\": true\n"
+        "    \"hud_to_edges\": true,\n"
+        "    \"ui_scale\": 175\n"
         "  },\n"
         "  \"graphics\": {\n"
         "    \"resolution_scale\": 3,\n"
@@ -793,6 +794,7 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     CHECK(Loaded2.lBrightness == 115);
     CHECK(Loaded2.lFieldOfView == 95);
     CHECK(Loaded2.bHudToEdges);
+    CHECK(Loaded2.lUiScale == 175);
     CHECK(Loaded2.lRenderScale == 3);
     CHECK(!Loaded2.bMipmaps);
     CHECK(Loaded2.lAntiAliasing == ANTI_ALIASING_FXAA);

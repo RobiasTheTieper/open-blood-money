@@ -120,6 +120,13 @@ static const float HUD_MIN_SCALED_HEIGHT = 480.0f;
 // HUD_MIN_SCALED_HEIGHT HUD pixels and never below 1.
 static float HudPixelScale(SDL_Window *pWindow, float fPictureHeight)
 {
+    // The player's UI scale replaces the automatic one, still keeping the
+    // picture at least HUD_MIN_SCALED_HEIGHT HUD pixels high.
+    const int32 lUiScale = Settings().lUiScale;
+    if (lUiScale != UI_SCALE_AUTO) {
+        const float fChosen = static_cast<float>(lUiScale) / 100.0f;
+        return SDL_max(SDL_min(fChosen, fPictureHeight / HUD_MIN_SCALED_HEIGHT), 0.25f);
+    }
     float fScale = SDL_GetWindowDisplayScale(pWindow);
     if (!(fScale > 0.0f))
         fScale = SDL_GetWindowPixelDensity(pWindow);

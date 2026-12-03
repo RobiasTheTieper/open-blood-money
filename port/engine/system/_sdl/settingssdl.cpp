@@ -641,6 +641,7 @@ void SettingsDefaults(SSettingsSDL *pSettings)
     pSettings->bMipmaps = true;
     pSettings->lAntiAliasing = ANTI_ALIASING_FXAA;
     pSettings->bHudToEdges = true;
+    pSettings->lUiScale = UI_SCALE_AUTO;
     pSettings->bPixelLighting = false;
     pSettings->bCharacterShadows = false;
     pSettings->lAspect = ASPECT_WIDESCREEN;
@@ -1003,6 +1004,12 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
         pSettings->bHudToEdges = ParseBool(pszValue);
         return true;
     }
+    if (SDL_strcasecmp(pszKey, "ui_scale") == 0) {
+        const int lScale = SDL_strcasecmp(pszValue, "auto") == 0 ? static_cast<int>(UI_SCALE_AUTO) : SDL_atoi(pszValue);
+        pSettings->lUiScale = lScale <= 0 ? static_cast<int>(UI_SCALE_AUTO)
+                                          : SDL_clamp(lScale, static_cast<int>(UI_SCALE_MIN), static_cast<int>(UI_SCALE_MAX));
+        return true;
+    }
     if (SDL_strcasecmp(pszKey, "pixel_lighting") == 0) {
         pSettings->bPixelLighting = ParseBool(pszValue);
         return true;
@@ -1253,6 +1260,7 @@ static void ApplyVersionOverrides()
     F(lBrightness) \
     F(lFieldOfView) \
     F(bHudToEdges) \
+    F(lUiScale) \
     F(bPixelLighting) \
     F(bCharacterShadows) \
     F(bHdrBloom) \
@@ -1834,6 +1842,10 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
     ModJsonObjectSet(pDisplay, "brightness", ModJsonNewNumber(S.lBrightness));
     ModJsonObjectSet(pDisplay, "field_of_view", ModJsonNewNumber(S.lFieldOfView));
     ModJsonObjectSet(pDisplay, "hud_to_edges", ModJsonNewBool(S.bHudToEdges));
+    if (S.lUiScale == UI_SCALE_AUTO)
+        ModJsonObjectSet(pDisplay, "ui_scale", ModJsonNewString("auto"));
+    else
+        ModJsonObjectSet(pDisplay, "ui_scale", ModJsonNewNumber(S.lUiScale));
     ModJsonObjectSet(pRoot, "display", pDisplay);
 
     SModJson *pGraphics = ModJsonNewObject();
