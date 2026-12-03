@@ -12,6 +12,10 @@ static const float DEFAULT_DEAD_ZONE = 0.3f;
 static const float DEFAULT_MOUSE_SENSITIVITY = 1.0f;
 static const float MIN_MOUSE_SENSITIVITY = 0.1f;
 static const float MAX_MOUSE_SENSITIVITY = 5.0f;
+// The right stick's turn, a multiple of the game's own rate (twice it by default).
+static const float DEFAULT_STICK_LOOK_SENSITIVITY = 2.0f;
+static const float MIN_STICK_LOOK_SENSITIVITY = 0.25f;
+static const float MAX_STICK_LOOK_SENSITIVITY = 4.0f;
 static const float DEFAULT_TOUCH_OPACITY = 0.72f;
 static const float MIN_TOUCH_OPACITY = 0.2f;
 static const float MAX_TOUCH_OPACITY = 1.0f;
@@ -236,6 +240,7 @@ void SettingsDefaultControls(SSettingsSDL *pSettings)
         pSettings->aGamepad[i] = s_DefaultGamepad[i];
     pSettings->fDeadZone = DEFAULT_DEAD_ZONE;
     pSettings->bInvertLookY = false;
+    pSettings->fStickLookSensitivity = DEFAULT_STICK_LOOK_SENSITIVITY;
     pSettings->fMouseSensitivity = DEFAULT_MOUSE_SENSITIVITY;
     pSettings->bInvertMouseY = false;
     pSettings->lTouchControls = TOUCH_CONTROLS_AUTO;
@@ -1166,6 +1171,11 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
         pSettings->bInvertLookY = ParseBool(pszValue);
         return true;
     }
+    if (SDL_strcasecmp(pszKey, "stick_look_sensitivity") == 0) {
+        pSettings->fStickLookSensitivity =
+            SDL_clamp(static_cast<float>(SDL_atof(pszValue)), MIN_STICK_LOOK_SENSITIVITY, MAX_STICK_LOOK_SENSITIVITY);
+        return true;
+    }
     if (SDL_strcasecmp(pszKey, "mouse_sensitivity") == 0) {
         pSettings->fMouseSensitivity = SDL_clamp(static_cast<float>(SDL_atof(pszValue)), MIN_MOUSE_SENSITIVITY, MAX_MOUSE_SENSITIVITY);
         return true;
@@ -1298,6 +1308,7 @@ static void ApplyVersionOverrides()
     F(lFrameRate) \
     F(fDeadZone) \
     F(bInvertLookY) \
+    F(fStickLookSensitivity) \
     F(fMouseSensitivity) \
     F(bInvertMouseY) \
     F(lTouchControls) \
@@ -1877,6 +1888,8 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
     ModJsonObjectSet(pControls, "button_icons", ModJsonNewString(s_ButtonIcons[SDL_clamp(S.lButtonIcons, 0, BUTTON_ICONS_COUNT - 1)]));
     ModJsonObjectSet(pControls, "dead_zone", ModJsonNewNumber(static_cast<double>(static_cast<int32>(S.fDeadZone * 100.0f + 0.5f)) / 100.0));
     ModJsonObjectSet(pControls, "invert_look_y", ModJsonNewBool(S.bInvertLookY));
+    ModJsonObjectSet(pControls, "stick_look_sensitivity",
+        ModJsonNewNumber(static_cast<double>(static_cast<int32>(S.fStickLookSensitivity * 100.0f + 0.5f)) / 100.0));
     ModJsonObjectSet(pControls, "mouse_sensitivity",
         ModJsonNewNumber(static_cast<double>(static_cast<int32>(S.fMouseSensitivity * 100.0f + 0.5f)) / 100.0));
     ModJsonObjectSet(pControls, "invert_mouse_y", ModJsonNewBool(S.bInvertMouseY));

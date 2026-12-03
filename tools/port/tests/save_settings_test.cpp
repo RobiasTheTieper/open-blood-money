@@ -622,6 +622,7 @@ static void TestDamagedConfigAndSchemaVersion() {
     SSettingsSDL Defaults;
     SettingsDefaults(&Defaults);
     CHECK(Defaults.lLastMission == 1);
+    CHECK(Defaults.fStickLookSensitivity == 2.0f);
     CHECK(Settings().lWindowWidth == Defaults.lWindowWidth);
     CHECK(Settings().lBrightness == Defaults.lBrightness);
 
@@ -721,6 +722,7 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
         "    \"button_icons\": \"xbox\",\n"
         "    \"dead_zone\": 0.35,\n"
         "    \"invert_look_y\": true,\n"
+        "    \"stick_look_sensitivity\": 3.5,\n"
         "    \"mouse_sensitivity\": 2.25,\n"
         "    \"invert_mouse_y\": true,\n"
         "    \"touch_controls\": \"on\",\n"
@@ -813,6 +815,7 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     CHECK(Loaded2.lButtonIcons == BUTTON_ICONS_XBOX);
     CHECK(SDL_fabsf(Loaded2.fDeadZone - 0.35f) < 0.01f);
     CHECK(Loaded2.bInvertLookY);
+    CHECK(SDL_fabsf(Loaded2.fStickLookSensitivity - 3.5f) < 0.01f);
     CHECK(SDL_fabsf(Loaded2.fMouseSensitivity - 2.25f) < 0.01f);
     CHECK(Loaded2.bInvertMouseY);
     CHECK(Loaded2.lTouchControls == TOUCH_CONTROLS_ON);

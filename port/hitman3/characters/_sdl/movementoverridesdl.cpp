@@ -20,6 +20,7 @@
 #include "engine/system/minmaxoperator.h"
 #include "openblood/crt.h"
 #include "engine/system/_sdl/inputportsdl.h"
+#include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
 #include "hitman3/gui/_sdl/menuportsdl.h"
 #include "engine/system/_sdl/portoverride.h"
@@ -101,6 +102,10 @@ void ZHM3MovementControl::SetTurn(V2 &v0)
     // mouse's and direct touch drag's are the motion during the frame already.
     if (UsesGamepadMovement() && !TouchControlsDirectLookActive()) {
         float fFraction = PS2FrameFraction();
+        // A controller's right stick turns at the player's multiple of the
+        // game's rate; a touch look stick has its own sensitivity.
+        if (InputLookStickMoved())
+            fFraction *= Settings().fStickLookSensitivity;
         m_vTurn[0] *= fFraction;
         m_vTurn[1] *= fFraction;
     }

@@ -2632,6 +2632,8 @@ static void DrawControlsTab()
             "%.1f", 1.0f);
         ToggleRow("Invert mouse look", "Moving the mouse up looks down.", &S.bInvertMouseY);
     }
+    FloatRow("Stick look sensitivity", "How fast the right stick turns the camera. The tick marks the default.",
+        &S.fStickLookSensitivity, 0.25f, 4.0f, 0.25f, "%.2f", 2.0f);
     FloatRow("Stick dead zone", "How far a stick moves before it counts. The tick marks the default.", &S.fDeadZone, 0.0f, 0.6f, 0.05f, "%.2f", 0.3f);
     ToggleRow("Invert stick look", "Pushing the right stick up looks down.", &S.bInvertLookY);
     ChoiceRow("Button icons", "The prompts shown with a controller. Automatic follows the pad.", &S.lButtonIcons, BUTTON_ICONS_COUNT,

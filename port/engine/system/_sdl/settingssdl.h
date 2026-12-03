@@ -314,6 +314,8 @@ struct SSettingsSDL {
     int32 aGamepad[INPUT_ACTION_COUNT];
     float fDeadZone;
     bool bInvertLookY;
+    // The right stick's look speed, a multiple of the game's own.
+    float fStickLookSensitivity;
     float fMouseSensitivity;
     bool bInvertMouseY;
     // Touch screen controls (ETouchControlsSDL and ergonomics).
