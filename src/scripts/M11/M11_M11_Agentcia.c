@@ -1936,7 +1936,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-        args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->lookLeftRightWaypoint;
+        args->target = (uptr)pScriptVariables->lookLeftRightWaypoint;
         args->followUp = NULL;
         args->runFollowUp = 1;
     }
@@ -2832,7 +2832,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-        args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->preSuitcaseWaypoint;
+        args->target = (uptr)pScriptVariables->preSuitcaseWaypoint;
         args->followUp = NULL;
         args->runFollowUp = 1;
     }
@@ -2974,7 +2974,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-        args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->signalElevatorWaypoint;
+        args->target = (uptr)pScriptVariables->signalElevatorWaypoint;
         args->followUp = NULL;
         args->runFollowUp = 1;
     }
@@ -3412,7 +3412,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-        args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->elevatorWaypoint;
+        args->target = (uptr)pScriptVariables->elevatorWaypoint;
         args->followUp = NULL;
         args->runFollowUp = 1;
     }
@@ -5501,7 +5501,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-        args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->projectorWaypoint;
+        args->target = (uptr)pScriptVariables->projectorWaypoint;
         args->followUp = NULL;
         args->runFollowUp = 1;
     }

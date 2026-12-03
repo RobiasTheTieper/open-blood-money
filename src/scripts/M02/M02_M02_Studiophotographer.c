@@ -945,7 +945,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1: {
         volatile M02_MoveToTarget_Frame *args = (volatile M02_MoveToTarget_Frame *)pFrame->m_pNextVariables;
-        args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->spotWaypoint;
+        args->target = (uptr)pScriptVariables->spotWaypoint;
         args->followCallback = NULL;
         args->flag18_0 = 0;
     }

@@ -5286,7 +5286,7 @@ void Alllevels_Guard_on_gqcoffertask(ScriptState *pSS, ZMSG msg, void *pData) {
     if (callFrame == NULL) {
         ZDebugBreak();
     }
-    if ((pSS->m_pStateController == ((sptr)pScriptVariables->idleState)) && (pScriptVariables->guardOptions & 1)) {
+    if ((pSS->m_pStateController == pScriptVariables->idleState) && (pScriptVariables->guardOptions & 1)) {
         ScriptImports.Guardquartercontroller__Accepttask(pScriptVariables->quartersController, payload->rawTask.value);
         {
             Alllevels_Guard_StartConfiscatingWeapon_Frame *args = (Alllevels_Guard_StartConfiscatingWeapon_Frame *)callFrame;

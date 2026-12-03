@@ -898,7 +898,7 @@ resume:
         }
         {
             volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-            args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->guardStageDoorWaypoint;
+            args->target = (uptr)pScriptVariables->guardStageDoorWaypoint;
             args->followUp = NULL;
             args->runFollowUp = 1;
         }

@@ -1175,7 +1175,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-        args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state5NextState;
+        args->target = (uptr)pScriptVariables->state5NextState;
         args->followUp = NULL;
         args->runFollowUp = 0;
     }
@@ -1245,7 +1245,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-        args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state6NextState;
+        args->target = (uptr)pScriptVariables->state6NextState;
         args->followUp = NULL;
         args->runFollowUp = 0;
     }

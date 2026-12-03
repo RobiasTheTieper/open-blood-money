@@ -595,7 +595,7 @@ void M12_M12_Guardbase_on_m12_sweepcommand(ScriptState *pSS, ZMSG msg, void *pDa
         ZDebugBreak();
     }
     currentStateController = pSS->m_pStateController;
-    if (((sptr)pScriptVariables->sweepWaypointsState) != currentStateController) {
+    if (pScriptVariables->sweepWaypointsState != currentStateController) {
         pScriptVariables->sweepState = currentStateController;
     }
     pScriptVariables->sweepCommandData = payload->sweepCommandData;

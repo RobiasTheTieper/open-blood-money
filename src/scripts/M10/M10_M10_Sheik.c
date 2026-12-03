@@ -2163,7 +2163,7 @@ void M10_M10_Sheik_HitmanAsAfricanDialogState_on_checkinsideleave(ScriptState *p
     M10_M10_Sheik_SetIdleState_Frame *callFrame;
     const SCRIPTCREATOR *parent;
     const SCRIPTCREATOR *handler;
-    sptr idleState;
+    const STATECONTROLLER *idleState;
     void (*process)(ScriptState *, u16, void *);
     M10_M10_Sheik_Variables *pScriptVariables;
 
@@ -2189,7 +2189,7 @@ void M10_M10_Sheik_HitmanAsAfricanDialogState_on_checkinsideleave(ScriptState *p
             }
         }
     }
-    idleState = ((sptr)pScriptVariables->idleState);
+    idleState = pScriptVariables->idleState;
     if (!(idleState != &M10_M10_Sheik_SetCourierIdleState && idleState != &M10_M10_Sheik_MeetingWithHitmanDialogState)) {
         callFrame->state = &M10_M10_Sheik_StandUpAndTurnToHitmanState;
         __ob_rt_call(pSS, &callFrame->header, 2, &M10_M10_Sheik_SetIdleState_fc);

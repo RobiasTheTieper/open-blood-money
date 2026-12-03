@@ -1737,7 +1737,7 @@ loop_check:
         vframe->targetObject = (const STATECONTROLLER *)((M03_M03_Operaactorstage_GetObject_Frame *)pFrame->m_pNextVariables)->object;
         {
             volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-            args->target = (uptr)(const STATECONTROLLER *)vframe->targetObject;
+            args->target = (uptr)vframe->targetObject;
             args->followUp = NULL;
             args->runFollowUp = 1;
         }

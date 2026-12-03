@@ -1194,7 +1194,7 @@ resume:
         }
     case 2: {
         volatile Alllevels_Basefunc_RunToWaypoint_Frame *args = (volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
-        args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state2NextState;
+        args->target = (uptr)pScriptVariables->state2NextState;
         args->followUp = NULL;
         args->runFollowUp = 1;
     }
@@ -1428,14 +1428,14 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         ScriptImports.Zhm3Actor__Setweapon(pSS->m_rThis, pScriptVariables->gun);
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state4Target;
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (uptr)pScriptVariables->state4Target;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 1;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Human_TurnToFaceObject_fc);
         return SC_CONTINUE;
     case 2:
         frame->turnResult = (vframe->turnResult & 0xFE) | (((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
-        ((volatile Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables)->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state4Target;
+        ((volatile Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables)->target = (uptr)pScriptVariables->state4Target;
         ((volatile Alllevels_Human_AimWeaponAtObject_Frame *)pFrame->m_pNextVariables)->duration = 0.0f;
         __ob_rt_call(pSS, pFrame, 3, &Alllevels_Human_AimWeaponAtObject_fc);
         return SC_CONTINUE;

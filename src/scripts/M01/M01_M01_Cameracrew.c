@@ -1995,7 +1995,7 @@ resume:
         if (ScriptImports.Item__Getrhanditem(pSS->m_rThis) != 0) {
             {
                 volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-                args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->moveTarget;
+                args->target = (uptr)pScriptVariables->moveTarget;
                 args->followUp = NULL;
                 args->runFollowUp = 0;
             }

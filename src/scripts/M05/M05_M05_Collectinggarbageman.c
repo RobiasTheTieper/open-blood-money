@@ -1250,7 +1250,7 @@ resume:
         vframe->walkToPositionResult = ((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
         {
             volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-            args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->walkToRubbishWaypoint;
+            args->target = (uptr)pScriptVariables->walkToRubbishWaypoint;
             args->followUp = &M05_M05_Collectinggarbageman_ShowRubbish_fc;
             args->runFollowUp = 0;
         }
@@ -1263,7 +1263,7 @@ resume:
         return SC_CONTINUE;
     case 4: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-        args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->followTarget;
+        args->target = (uptr)pScriptVariables->followTarget;
         args->followUp = &M05_M05_Collectinggarbageman_ShowRubbish_fc;
         args->runFollowUp = 0;
     }

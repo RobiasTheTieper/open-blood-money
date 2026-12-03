@@ -2812,7 +2812,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-        args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->stageWalkNextState;
+        args->target = (uptr)pScriptVariables->stageWalkNextState;
         args->followUp = NULL;
         args->runFollowUp = 0;
     }
@@ -4096,7 +4096,7 @@ resume:
         if (pScriptVariables->checkAreaFlags & 0x1000) {
             {
                 volatile Alllevels_Basefunc_RunToWaypoint_Frame *args = (volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
-                args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->phoneCallNextState;
+                args->target = (uptr)pScriptVariables->phoneCallNextState;
                 args->followUp = NULL;
                 args->runFollowUp = 0;
             }
@@ -4412,7 +4412,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-        args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->phoneCallNextState;
+        args->target = (uptr)pScriptVariables->phoneCallNextState;
         args->followUp = NULL;
         args->runFollowUp = 0;
     }
@@ -4485,7 +4485,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-        args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->phoneWalkNextState;
+        args->target = (uptr)pScriptVariables->phoneWalkNextState;
         args->followUp = NULL;
         args->runFollowUp = 1;
     }
@@ -4715,7 +4715,7 @@ resume:
         return SC_CONTINUE;
     case 4:
         *(const STATECONTROLLER *volatile *)&frameView->moveResult = (const STATECONTROLLER *)((Alllevels_Basefunc_WalkToPositionWithFollowUp_Frame *)pFrame->m_pNextVariables)->result;
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (uptr)(const STATECONTROLLER *)Alllevels_Perceptionconverter_savedHitman;
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (uptr)Alllevels_Perceptionconverter_savedHitman;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 1;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 5, &Alllevels_Human_TurnToFaceObject_fc);
@@ -6324,7 +6324,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-        args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->phoneWalkNextState;
+        args->target = (uptr)pScriptVariables->phoneWalkNextState;
         args->followUp = NULL;
         args->runFollowUp = 0;
     }

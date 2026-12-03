@@ -1712,7 +1712,7 @@ f32 Alllevels_Bird_LandedWatchState_enter(ScriptState *pSS) {
     return __ob_rt_return(pSS);
 }
 f32 Alllevels_Bird_LandedWatchState_destroy(ScriptState *pSS) {
-    s32 messageData;
+    ScriptState *messageData;
     LocalVarEntry *pFrame;
     f32 result;
     s32 resume;
@@ -1724,7 +1724,7 @@ f32 Alllevels_Bird_LandedWatchState_destroy(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         self = pSS->m_rThis;
-        messageData = 0;
+        messageData = NULL;
         SF.SendCommand(self, MSG_killthread, &messageData, self);
         result = 0.0f;
         if (!__ob_rt_check_timeout(pSS, 2)) {

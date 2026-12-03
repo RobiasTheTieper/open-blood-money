@@ -1484,7 +1484,7 @@ resume:
         ScriptImports.Zhm3Actor__Makeactorvisible(pSS->m_rThis, pScriptVariables->nsaGuyRef);
         {
             volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-            args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state7NextState;
+            args->target = (uptr)pScriptVariables->state7NextState;
             args->followUp = NULL;
             args->runFollowUp = 1;
         }

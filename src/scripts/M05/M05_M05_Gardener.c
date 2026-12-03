@@ -1561,7 +1561,7 @@ resume:
         __ob_rt_call(pSS, pFrame, 3, &M05_M05_Gardener_PlayKneelingAnimation_fc);
         return SC_CONTINUE;
     case 3:
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (uptr)(const STATECONTROLLER *)pScriptVariables->conversationPartner;
+        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->target = (uptr)pScriptVariables->conversationPartner;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->quickTurn = 0;
         ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
         __ob_rt_call(pSS, pFrame, 4, &Alllevels_Human_TurnToFaceObject_fc);

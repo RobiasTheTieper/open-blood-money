@@ -1212,7 +1212,7 @@ resume:
         ScriptImports.Zactor__Setstopdistance(pSS->m_rThis, -150.0f);
         {
             volatile Alllevels_Basefunc_RunToWaypoint_Frame *args = (volatile Alllevels_Basefunc_RunToWaypoint_Frame *)pFrame->m_pNextVariables;
-            args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->attackDog;
+            args->target = (uptr)pScriptVariables->attackDog;
             args->followUp = NULL;
             args->runFollowUp = 0;
         }

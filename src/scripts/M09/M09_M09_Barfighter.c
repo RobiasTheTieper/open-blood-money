@@ -2677,7 +2677,7 @@ resume:
         return SC_CONTINUE;
     case 2: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-        args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state8NextState;
+        args->target = (uptr)pScriptVariables->state8NextState;
         args->followUp = NULL;
         args->runFollowUp = 1;
     }

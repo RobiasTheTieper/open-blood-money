@@ -189,7 +189,7 @@ f32 Alllevels_Useable_Useable_Ambientub_UseObject(ScriptState *pSS) {
         volatile u8 flags;
         u8 pad16[2];
         f32 tolerance;
-        volatile uptr target;
+        volatile REF target;
     } TurnArgs;
     typedef struct {
         LocalVarEntry header;

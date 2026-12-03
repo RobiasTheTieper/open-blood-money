@@ -1000,7 +1000,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
-        args->waypoint = (uptr)(const STATECONTROLLER *)pScriptVariables->walkToTargetWaypoint;
+        args->waypoint = (uptr)pScriptVariables->walkToTargetWaypoint;
         args->followUp = NULL;
         args->faceWaypoint = 1;
     }
@@ -1070,7 +1070,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1: {
         volatile M02_MoveToTarget_Frame *args = (volatile M02_MoveToTarget_Frame *)pFrame->m_pNextVariables;
-        args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->respondToCallWaypoint;
+        args->target = (uptr)pScriptVariables->respondToCallWaypoint;
         args->followCallback = NULL;
         args->flag18_0 = 0;
     }

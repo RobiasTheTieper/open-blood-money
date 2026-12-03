@@ -26,7 +26,7 @@
     walkToTargetWaypoint; \
     REF grottoDoor; \
     REF grottoSpot; \
-    sptr delayedMessageHandle; \
+    ScriptState *delayedMessageThread; \
     anim waveClip; \
     u16 danceClip; \
     anim grottoIdleClip; \

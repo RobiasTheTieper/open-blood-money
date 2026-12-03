@@ -923,7 +923,7 @@ resume:
         return SC_CONTINUE;
     case 2: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-        args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->closeDoorWaypoint;
+        args->target = (uptr)pScriptVariables->closeDoorWaypoint;
         args->followUp = NULL;
         args->runFollowUp = 1;
     }
@@ -2325,7 +2325,7 @@ resume:
         ScriptImports.Zactor__Setstopdistance(pSS->m_rThis, -30.0f);
         {
             volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-            args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->target4;
+            args->target = (uptr)pScriptVariables->target4;
             args->followUp = NULL;
             args->runFollowUp = 0;
         }

@@ -4739,7 +4739,7 @@ resume:
         pFrame->m_lNextVariablesSize = sizeof(Alllevels_Human_AimWhileInCoverState_run_Children);
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        ((volatile Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables)->target = (uptr)(const STATECONTROLLER *)pScriptVariables->target;
+        ((volatile Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables)->target = (uptr)pScriptVariables->target;
         ((volatile Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables)->aimTolerance = 999.0f;
         ((volatile Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables)->skipAimCheck = 0;
         ((volatile Alllevels_Human_AimAtTargetOrPosition_Frame *)pFrame->m_pNextVariables)->turnToTarget = 1;
@@ -16292,7 +16292,7 @@ f32 Alllevels_Human_SleepingState_destroy(ScriptState *pSS) {
         ScriptImports.Zhm3Actor__Setbodypositionunknown(pSS->m_rThis);
         frame->nextState = (const STATECONTROLLER *)pSS->m_pNextStateController;
         virtualStates = pSS->m_pCreator->m_pStatesVirtualTable;
-        if (vframe->nextState == (sptr)virtualStates[VState_RagdollWaitState] || vframe->nextState == (sptr)virtualStates[VState_DeadState]) {
+        if (vframe->nextState == virtualStates[VState_RagdollWaitState] || vframe->nextState == virtualStates[VState_DeadState]) {
             break;
         }
         if (vframe->nextState == &Alllevels_Basefunc_DamageReactionState) {
@@ -16603,7 +16603,7 @@ f32 Alllevels_Human_LieDownState_destroy(ScriptState *pSS) {
     case 1:
         frame->nextState = (const STATECONTROLLER *)pSS->m_pNextStateController;
         virtualStates = pSS->m_pCreator->m_pStatesVirtualTable;
-        if (vframe->nextState == (sptr)virtualStates[VState_RagdollWaitState] || vframe->nextState == (sptr)virtualStates[VState_DeadState]) {
+        if (vframe->nextState == virtualStates[VState_RagdollWaitState] || vframe->nextState == virtualStates[VState_DeadState]) {
             break;
         }
         if (vframe->nextState == &Alllevels_Basefunc_DamageReactionState) {
@@ -23553,7 +23553,7 @@ f32 Alllevels_Human_SittingIdleState_destroy(ScriptState *pSS) {
         ScriptImports.Zhm3Actor__Setbodypositionunknown(pSS->m_rThis);
         frame->nextState = (const STATECONTROLLER *)pSS->m_pNextStateController;
         virtualStates = pSS->m_pCreator->m_pStatesVirtualTable;
-        if (vframe->nextState == (sptr)virtualStates[VState_RagdollWaitState] || vframe->nextState == (sptr)virtualStates[VState_DeadState]) {
+        if (vframe->nextState == virtualStates[VState_RagdollWaitState] || vframe->nextState == virtualStates[VState_DeadState]) {
             break;
         }
         if (vframe->nextState == &Alllevels_Basefunc_DamageReactionState) {
@@ -23907,7 +23907,7 @@ f32 Alllevels_Human_SitDownState_destroy(ScriptState *pSS) {
         frame->nextState = (const STATECONTROLLER *)pSS->m_pNextStateController;
         virtualStates = pSS->m_pCreator->m_pStatesVirtualTable;
         pScriptVariables->sitIdleAnim = 0;
-        if (vframe->nextState == (sptr)virtualStates[VState_RagdollWaitState] || vframe->nextState == (sptr)virtualStates[VState_DeadState]) {
+        if (vframe->nextState == virtualStates[VState_RagdollWaitState] || vframe->nextState == virtualStates[VState_DeadState]) {
             break;
         }
         if (vframe->nextState == &Alllevels_Basefunc_DamageReactionState) {

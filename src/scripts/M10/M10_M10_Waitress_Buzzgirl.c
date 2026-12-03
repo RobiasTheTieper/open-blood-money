@@ -997,7 +997,7 @@ resume:
         if (ScriptImports.Zlist__Getcount(pScriptVariables->trayItems) > 0) {
             {
                 volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-                args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->followUpState;
+                args->target = (uptr)pScriptVariables->followUpState;
                 args->followUp = NULL;
                 args->runFollowUp = 1;
             }

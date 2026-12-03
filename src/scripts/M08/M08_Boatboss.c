@@ -1339,7 +1339,7 @@ resume:
         ScriptImports.Zhm3Actor__Playlocaleresourceasspeech(pSS->m_rThis, "/M08/Oneliners/HMComeToBoss/M08_HMCTB_03Boss");
         {
             volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-            args->target = (uptr)(const STATECONTROLLER *)Alllevels_Perceptionconverter_savedHitman;
+            args->target = (uptr)Alllevels_Perceptionconverter_savedHitman;
             args->followUp = NULL;
             args->runFollowUp = 0;
         }
@@ -3220,7 +3220,7 @@ resume:
         }
     case 2: {
         volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
-        args->waypoint = (uptr)(const STATECONTROLLER *)pScriptVariables->state10NextState;
+        args->waypoint = (uptr)pScriptVariables->state10NextState;
         args->followUp = NULL;
         args->faceWaypoint = 1;
     }

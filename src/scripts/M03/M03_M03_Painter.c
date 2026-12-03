@@ -1399,7 +1399,7 @@ resume:
         }
     case 2: {
         volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypointAndUseObject_Frame *)pFrame->m_pNextVariables;
-        args->waypoint = (uptr)(const STATECONTROLLER *)pScriptVariables->state3NextState;
+        args->waypoint = (uptr)pScriptVariables->state3NextState;
         args->followUp = NULL;
         args->faceWaypoint = 1;
     }

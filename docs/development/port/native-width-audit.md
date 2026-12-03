@@ -59,6 +59,8 @@ danger is only when raw PS2 bytes or a different type are reinterpreted.
 | `0xb7ebcbf0000000b3` in `QSortCompareFunc` when a bomb exploded | `qsort(..., 4, ...)` over `ZBaseGeom*[30]` | `sizeof(m_pTargets[0])` in both bomb sorts (`3a4af69d0`) |
 | security camera visibility smashed `UpdateVisible`'s stack canary | three 32-bit words read through `REF*` | `endian_REF` words (`849ab8bc4`) |
 | perception payload shifted script commands | `REF` fields widened the native struct | `endian_REF` slots (`ac249955f`) |
+| M02's bunny never cancelled her delayed `evm02_trygovson` request | `WalkToTargetState`'s enter copied the forked thread (`ScriptState *`) into an `s32` and sent it as `MSG_killthread`'s `s32 thread`, so `payload->thread == pSS` in the fork's handler never held on 64 bits; Bird, Rat and the M00 entrance bird sent a 4-byte zero the handler read as 8 bytes | `MSG_killthread_Payload.thread` and the bunny's `delayedMessageThread` are `ScriptState *`, every sender sends a pointer |
+| a turn on a useable's user wrote 8 bytes over a 4-byte `REF` | Ambientub's `TurnArgs` and Touristwatchart's view of slot 50 (`Alllevels_Human_CopyActorToReference`, which turns to face its target) had a `uptr target`; the upper half landed on the callee's `angletogeomdir` | `REF target`, and Touristwatchart uses the callee's own frame type |
 
 ## Reviewed and safe
 

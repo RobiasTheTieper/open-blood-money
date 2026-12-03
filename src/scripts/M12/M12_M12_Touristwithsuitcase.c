@@ -1915,7 +1915,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-        args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state4NextState;
+        args->target = (uptr)pScriptVariables->state4NextState;
         args->followUp = NULL;
         args->runFollowUp = 0;
     }
@@ -2579,7 +2579,7 @@ resume:
         return roll;
     case 2: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-        args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state12NextState;
+        args->target = (uptr)pScriptVariables->state12NextState;
         args->followUp = NULL;
         args->runFollowUp = 0;
     }
@@ -2824,7 +2824,7 @@ resume:
         ScriptImports.Zactor__Setstopdistance(pSS->m_rThis, -25.0f);
         {
             volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-            args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state3Target;
+            args->target = (uptr)pScriptVariables->state3Target;
             args->followUp = NULL;
             args->runFollowUp = 1;
         }

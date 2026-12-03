@@ -299,7 +299,7 @@ typedef struct {
 typedef char check_msg_itemplaced_payload[(sizeof(void *) != 4 || sizeof(MSG_itemplaced_Payload) == 0x8) ? 1 : -1];
 
 typedef struct {
-    s32 thread;
+    ScriptState *thread;
 } MSG_killthread_Payload;
 typedef char check_msg_killthread_payload[(sizeof(void *) != 4 || sizeof(MSG_killthread_Payload) == 0x4) ? 1 : -1];
 

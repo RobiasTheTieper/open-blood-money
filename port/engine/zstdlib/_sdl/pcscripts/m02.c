@@ -18,7 +18,7 @@ extern const FUNCTIONCONTROLLER Alllevels_Basefunc_OnKnockedUnconscious_fc;
    controller 0x64df4). It is the script's SendDelayedMessageToSelf with 20 s for its
    40 s, which her root state's enter sends the first request with: the message goes
    to her through Alllevels_Basefunc_SendDelayedMessageInFork, and its handle to
-   delayedMessageHandle, which WalkToTargetState's enter kills. On the PS2 a request
+   delayedMessageThread, the forked thread, which WalkToTargetState's enter kills. On the PS2 a request
    that finds her busy is lost. */
 
 enum {
@@ -30,7 +30,7 @@ enum {
    M02_M02_Grothobunny_SendDelayedMessageToSelf's. */
 typedef struct {
     LocalVarEntry header;
-    sptr delayedMessageHandle;
+    ScriptState *delayedMessageThread;
     s16 messageId;
     u8 unknown1A[2];
     s32 messageData;
@@ -39,15 +39,15 @@ typedef struct {
 static f32 PcGrothobunny_RetryGovsonRequest(ScriptState *pSS);
 
 static unsigned short PcGrothobunny_RetryGovsonRequest_fc_strings[] = { FIXUP_SCRIPTSTATES,
-    SC_MEMBER_OFFSET(PcGrothobunny_RetryGovsonRequest_Frame, delayedMessageHandle),
-    SC_MEMBER_END(PcGrothobunny_RetryGovsonRequest_Frame, delayedMessageHandle), FIXUP_EVENTREFS,
+    SC_MEMBER_OFFSET(PcGrothobunny_RetryGovsonRequest_Frame, delayedMessageThread),
+    SC_MEMBER_END(PcGrothobunny_RetryGovsonRequest_Frame, delayedMessageThread), FIXUP_EVENTREFS,
     SC_MEMBER_OFFSET(PcGrothobunny_RetryGovsonRequest_Frame, messageId),
     SC_MEMBER_END(PcGrothobunny_RetryGovsonRequest_Frame, messageData), FIXUP_END };
 
 static const FUNCTIONCONTROLLER PcGrothobunny_RetryGovsonRequest_fc = {
     PcGrothobunny_RetryGovsonRequest,
     sizeof(PcGrothobunny_RetryGovsonRequest_Frame),
-    SC_LOCALS_SIZE(PcGrothobunny_RetryGovsonRequest_Frame, delayedMessageHandle),
+    SC_LOCALS_SIZE(PcGrothobunny_RetryGovsonRequest_Frame, delayedMessageThread),
     PcGrothobunny_RetryGovsonRequest_fc_strings
 };
 
@@ -79,8 +79,8 @@ static f32 PcGrothobunny_RetryGovsonRequest(ScriptState *pSS)
         return SC_CONTINUE;
     case 2:
         next = (Alllevels_Basefunc_SendDelayedMessageInFork_Frame *)pFrame->m_pNextVariables;
-        frame->delayedMessageHandle = (sptr)next->result;
-        vars->delayedMessageHandle = frame->delayedMessageHandle;
+        frame->delayedMessageThread = next->result;
+        vars->delayedMessageThread = frame->delayedMessageThread;
         ScriptPatchNote(pSS, "evm02_trygovson again in 20 s");
     }
     SF.Free(pFrame->m_pNextVariables);

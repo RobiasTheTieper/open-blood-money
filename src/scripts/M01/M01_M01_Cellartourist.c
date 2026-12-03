@@ -1280,7 +1280,7 @@ resume:
         return timeoutSeconds;
     case 4: {
         volatile Alllevels_Basefunc_WalkToWaypoint_Frame *args = (volatile Alllevels_Basefunc_WalkToWaypoint_Frame *)pFrame->m_pNextVariables;
-        args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->state5NextState;
+        args->target = (uptr)pScriptVariables->state5NextState;
         args->followUp = NULL;
         args->runFollowUp = 0;
     }

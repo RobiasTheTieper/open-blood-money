@@ -273,7 +273,7 @@ const SCRIPTCREATOR __ob_script_Alllevels_Rat = {
 };
 
 f32 Alllevels_Rat_DeathState_enter(ScriptState *pSS) {
-    s32 messageData;
+    ScriptState *messageData;
     LocalVarEntry *pFrame;
     f32 result;
     s32 resume;
@@ -285,7 +285,7 @@ f32 Alllevels_Rat_DeathState_enter(ScriptState *pSS) {
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
         self = pSS->m_rThis;
-        messageData = 0;
+        messageData = NULL;
         SF.SendCommand(self, MSG_killthread, &messageData, self);
         result = 0.0f;
         if (!__ob_rt_check_timeout(pSS, 2)) {

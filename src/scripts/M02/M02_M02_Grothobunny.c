@@ -7,7 +7,7 @@
 
 typedef struct {
     LocalVarEntry header;
-    sptr delayedMessageHandle;
+    ScriptState *delayedMessageThread;
     s16 messageId;
     u8 unknown1A[2];
     s32 messageData;
@@ -537,9 +537,9 @@ const FUNCTIONCONTROLLER M02_M02_Grothobunny_WalkToApproachSpotState_destroy_fc 
 const FUNCTIONCONTROLLER M02_M02_Grothobunny_WalkToApproachSpotState_run_fc = { M02_M02_Grothobunny_WalkToApproachSpotState_run, sizeof(M02_M02_Grothobunny_WalkToApproachSpotState_run_Frame), SC_LOCALS_SIZE(M02_M02_Grothobunny_WalkToApproachSpotState_run_Frame, approachResult), 0 };
 const FUNCTIONCONTROLLER M02_M02_Grothobunny_root_run_fc = { M02_M02_Grothobunny_root_run, sizeof(LocalVarEntry), 0, 0 };
 const FUNCTIONCONTROLLER M02_M02_Grothobunny_PlaySeatedAnimation_fc = { M02_M02_Grothobunny_PlaySeatedAnimation, sizeof(M02_M02_Grothobunny_PlaySeatedAnimation_Frame), SC_LOCALS_SIZE(M02_M02_Grothobunny_PlaySeatedAnimation_Frame, speechResultA), 0 };
-static unsigned short M02_M02_Grothobunny_SendDelayedMessageToSelf_fc_strings[] = { FIXUP_SCRIPTSTATES, SC_MEMBER_OFFSET(M02_M02_Grothobunny_SendDelayedMessageToSelf_Frame, delayedMessageHandle), SC_MEMBER_END(M02_M02_Grothobunny_SendDelayedMessageToSelf_Frame, delayedMessageHandle), FIXUP_EVENTREFS, SC_MEMBER_OFFSET(M02_M02_Grothobunny_SendDelayedMessageToSelf_Frame, messageId), SC_MEMBER_END(M02_M02_Grothobunny_SendDelayedMessageToSelf_Frame, messageData), FIXUP_END };
-const FUNCTIONCONTROLLER M02_M02_Grothobunny_SendDelayedMessageToSelf_fc = { M02_M02_Grothobunny_SendDelayedMessageToSelf, sizeof(M02_M02_Grothobunny_SendDelayedMessageToSelf_Frame), SC_LOCALS_SIZE(M02_M02_Grothobunny_SendDelayedMessageToSelf_Frame, delayedMessageHandle), M02_M02_Grothobunny_SendDelayedMessageToSelf_fc_strings };
-static unsigned short M02_M02_Grothobunny_root_strings[] = { FIXUP_SCRIPTSTATES, SC_MEMBER_OFFSET(M02_M02_Grothobunny_Variables, delayedMessageHandle), SC_MEMBER_END(M02_M02_Grothobunny_Variables, delayedMessageHandle), FIXUP_END };
+static unsigned short M02_M02_Grothobunny_SendDelayedMessageToSelf_fc_strings[] = { FIXUP_SCRIPTSTATES, SC_MEMBER_OFFSET(M02_M02_Grothobunny_SendDelayedMessageToSelf_Frame, delayedMessageThread), SC_MEMBER_END(M02_M02_Grothobunny_SendDelayedMessageToSelf_Frame, delayedMessageThread), FIXUP_EVENTREFS, SC_MEMBER_OFFSET(M02_M02_Grothobunny_SendDelayedMessageToSelf_Frame, messageId), SC_MEMBER_END(M02_M02_Grothobunny_SendDelayedMessageToSelf_Frame, messageData), FIXUP_END };
+const FUNCTIONCONTROLLER M02_M02_Grothobunny_SendDelayedMessageToSelf_fc = { M02_M02_Grothobunny_SendDelayedMessageToSelf, sizeof(M02_M02_Grothobunny_SendDelayedMessageToSelf_Frame), SC_LOCALS_SIZE(M02_M02_Grothobunny_SendDelayedMessageToSelf_Frame, delayedMessageThread), M02_M02_Grothobunny_SendDelayedMessageToSelf_fc_strings };
+static unsigned short M02_M02_Grothobunny_root_strings[] = { FIXUP_SCRIPTSTATES, SC_MEMBER_OFFSET(M02_M02_Grothobunny_Variables, delayedMessageThread), SC_MEMBER_END(M02_M02_Grothobunny_Variables, delayedMessageThread), FIXUP_END };
 const STATECONTROLLER M02_M02_Grothobunny_root = { &M02_M02_Grothobunny_root_run_fc, &M02_M02_Grothobunny_root_enter_fc, 0, 0, M02_M02_Grothobunny_functions, 1, 6, &M02_M02_Jacuzzigirl_root, M02_M02_Grothobunny_root_strings };
 const STATECONTROLLER M02_M02_Grothobunny_WalkToTargetState = { &M02_M02_Grothobunny_WalkToTargetState_run_fc, &M02_M02_Grothobunny_WalkToTargetState_enter_fc, 0, 0, M02_M02_Grothobunny_functions, 2, 6, &M02_M02_Grothobunny_root, 0 };
 const STATECONTROLLER M02_M02_Grothobunny_SitDownState = { &M02_M02_Grothobunny_SitDownState_run_fc, &M02_M02_Grothobunny_SitDownState_enter_fc, 0, 0, M02_M02_Grothobunny_functions, 2, 6, &M02_M02_Grothobunny_root, 0 };
@@ -594,7 +594,7 @@ f32 M02_M02_Grothobunny_root_enter(ScriptState *pSS) {
         pScriptVariables->mournClipA = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/UpperBody/LookLeftRight");
         pScriptVariables->danceClip = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/LapDance");
         pScriptVariables->grottoIdleClip = ScriptImports.Zlink__Getanim(pSS->m_rThis, "/_Special/Blend_Pose");
-        pScriptVariables->delayedMessageHandle = 0;
+        pScriptVariables->delayedMessageThread = NULL;
         pScriptVariables->grottoCallAnswered = 0;
         pScriptVariables->approachSpotReached = 0;
         pScriptVariables->isSeated = 0;
@@ -610,11 +610,11 @@ f32 M02_M02_Grothobunny_root_enter(ScriptState *pSS) {
 }
 
 f32 M02_M02_Grothobunny_WalkToTargetState_enter(ScriptState *pSS) {
-    s32 messageData;
+    ScriptState *messageData;
     LocalVarEntry *pFrame;
     f32 result;
     s32 resume;
-    s32 delayedMessageHandle;
+    ScriptState *delayedMessageThread;
     u32 selfRef;
     M02_M02_Grothobunny_Variables *pScriptVariables;
     pFrame = __ob_rt_frame(pSS);
@@ -624,15 +624,15 @@ f32 M02_M02_Grothobunny_WalkToTargetState_enter(ScriptState *pSS) {
     case 0:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1:
-        delayedMessageHandle = pScriptVariables->delayedMessageHandle;
+        delayedMessageThread = pScriptVariables->delayedMessageThread;
         pScriptVariables->idleState = &M02_M02_Grothobunny_WalkToTargetState;
-        if (delayedMessageHandle != 0) {
+        if (delayedMessageThread != NULL) {
             selfRef = (*(ScriptReference *)&pSS->m_rThis);
-            messageData = delayedMessageHandle;
+            messageData = delayedMessageThread;
             SF.SendCommand(selfRef, MSG_killthread, &messageData, selfRef);
             result = 0.0f;
             if (!__ob_rt_check_timeout(pSS, 2)) {
-                pScriptVariables->delayedMessageHandle = 0;
+                pScriptVariables->delayedMessageThread = NULL;
 return_frame:
                 result = __ob_rt_return(pSS);
                 return result;
@@ -641,7 +641,7 @@ return_frame:
         }
         goto return_frame;
     case 2:
-        pScriptVariables->delayedMessageHandle = 0;
+        pScriptVariables->delayedMessageThread = NULL;
         goto return_frame;
     }
     goto return_frame;
@@ -675,7 +675,7 @@ resume:
         pFrame->m_lExitFunctionIndex = SC_EXIT;
     case 1: {
         volatile M02_MoveToTarget_Frame *args = (volatile M02_MoveToTarget_Frame *)pFrame->m_pNextVariables;
-        args->target = (uptr)(const STATECONTROLLER *)pScriptVariables->walkToTargetWaypoint;
+        args->target = (uptr)pScriptVariables->walkToTargetWaypoint;
         args->followCallback = NULL;
         args->flag18_0 = 0;
     }
@@ -1496,8 +1496,8 @@ f32 M02_M02_Grothobunny_SendDelayedMessageToSelf(ScriptState *pSS) {
         __ob_rt_call(pSS, pFrame, 2, &Alllevels_Basefunc_SendDelayedMessageInFork_fc);
         return SC_CONTINUE;
     case 2:
-        vframe->delayedMessageHandle = (sptr)((volatile Alllevels_Basefunc_SendDelayedMessageInFork_Frame *)pFrame->m_pNextVariables)->result;
-        pScriptVariables->delayedMessageHandle = (sptr)vframe->delayedMessageHandle;
+        vframe->delayedMessageThread = ((volatile Alllevels_Basefunc_SendDelayedMessageInFork_Frame *)pFrame->m_pNextVariables)->result;
+        pScriptVariables->delayedMessageThread = vframe->delayedMessageThread;
     }
     SF.Free(pFrame->m_pNextVariables);
     pFrame->m_pNextVariables = NULL;

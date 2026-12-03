@@ -242,7 +242,7 @@ void M12_Useable_Touristwatchart_UnpackStaticResources(ScriptState *pSS) {
 f32 M12_Useable_Touristwatchart_UseObject(ScriptState *pSS) {
     const FUNCTIONCONTROLLER *alienFunction;
     Alllevels_Basefunc_PlayAnimationSegmentAndWait_Frame *next;
-    Alllevels_Human_TurnToFaceObject_Frame *next2;
+    Alllevels_Human_CopyActorToReference_Frame *next2;
     LocalVarEntry *pFrame;
     M12_Useable_Touristwatchart_UseObject_Frame *frame;
     volatile M12_Useable_Touristwatchart_UseObject_Frame *vframe;
@@ -280,20 +280,20 @@ f32 M12_Useable_Touristwatchart_UseObject(ScriptState *pSS) {
             inputSize = alienFunction->m_lInputSize;
             if ((u16)pFrame->m_lNextVariablesSize < inputSize) {
                 __ob_rt_copy_async(pSS, &pFrame->m_lNextVariablesSize, inputSize);
-                next2 = (Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
-                *(volatile uptr *)&next2->target = (uptr)pSS->m_rThis;
-                ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte = ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte & 0xFE;
-                ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
+                next2 = (Alllevels_Human_CopyActorToReference_Frame *)pFrame->m_pNextVariables;
+                ((volatile Alllevels_Human_CopyActorToReference_Frame *)next2)->target = pSS->m_rThis;
+                ((volatile Alllevels_Human_CopyActorToReference_Frame *)next2)->quickTurnByte = ((volatile Alllevels_Human_CopyActorToReference_Frame *)next2)->quickTurnByte & 0xFE;
+                ((volatile Alllevels_Human_CopyActorToReference_Frame *)pFrame->m_pNextVariables)->duration = 10.0f;
                 return __ob_rt_alien_call(pSS, vframe->actor, pFrame, 2, alienFunction);
             }
         }
-        next2 = (Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables;
-        *(volatile uptr *)&next2->target = (uptr)pSS->m_rThis;
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte = ((volatile Alllevels_Human_TurnToFaceObject_Frame *)next2)->quickTurnByte & 0xFE;
-        ((volatile Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->angleTolerance = 10.0f;
+        next2 = (Alllevels_Human_CopyActorToReference_Frame *)pFrame->m_pNextVariables;
+        ((volatile Alllevels_Human_CopyActorToReference_Frame *)next2)->target = pSS->m_rThis;
+        ((volatile Alllevels_Human_CopyActorToReference_Frame *)next2)->quickTurnByte = ((volatile Alllevels_Human_CopyActorToReference_Frame *)next2)->quickTurnByte & 0xFE;
+        ((volatile Alllevels_Human_CopyActorToReference_Frame *)pFrame->m_pNextVariables)->duration = 10.0f;
         return __ob_rt_alien_call(pSS, vframe->actor, pFrame, 2, alienFunction);
     case 2:
-        vframe->turnResult = (frame->turnResult & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_TurnToFaceObject_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
+        vframe->turnResult = (frame->turnResult & 0xFE) | (*(volatile u8 *)&((Alllevels_Human_CopyActorToReference_Frame *)pFrame->m_pNextVariables)->frameFlags & 1);
         alien = SF.GetAlienScriptState(vframe->actor);
         result = SC_TERMINATE;
         if (alien == NULL) {
