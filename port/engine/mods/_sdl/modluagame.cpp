@@ -1396,39 +1396,6 @@ static int LuaPlayerLastStand(lua_State *L)
     return 1;
 }
 
-// Which of Reprisal's first-time popups the mod has shown before.
-static int LuaPlayerSetPopupsSeen(lua_State *L)
-{
-    ReprisalSetPopupsSeen(lua_toboolean(L, 1) != 0, lua_toboolean(L, 2) != 0);
-    return 0;
-}
-
-// The first-time popup the game asks for now, once: "last_stand" with the head
-// shots needed, "hot_swap", or nil.
-static int LuaPlayerTakePopup(lua_State *L)
-{
-    int32 lNumber = 0;
-    const int32 lPopup = ReprisalTakePopup(&lNumber);
-    if (lPopup == REPRISAL_POPUP_LAST_STAND) {
-        lua_pushstring(L, "last_stand");
-        lua_pushinteger(L, lNumber);
-        return 2;
-    }
-    if (lPopup == REPRISAL_POPUP_HOT_SWAP) {
-        lua_pushstring(L, "hot_swap");
-        return 1;
-    }
-    lua_pushnil(L);
-    return 1;
-}
-
-// The popup taken with take_popup was closed: the game's controls read again.
-static int LuaPlayerClosePopup(lua_State *)
-{
-    ReprisalClosePopup();
-    return 0;
-}
-
 static const luaL_Reg s_aObmPlayerGameFunctions[] = {
     { "interaction_targets", LuaPlayerInteractionTargets },
     { "give_default_weapons", LuaPlayerGiveDefaultWeapons },
@@ -1436,9 +1403,6 @@ static const luaL_Reg s_aObmPlayerGameFunctions[] = {
     { "weapon_state", LuaPlayerWeaponState },
     { "ammo_warning", LuaPlayerAmmoWarning },
     { "last_stand", LuaPlayerLastStand },
-    { "set_popups_seen", LuaPlayerSetPopupsSeen },
-    { "take_popup", LuaPlayerTakePopup },
-    { "close_popup", LuaPlayerClosePopup },
     { 0, 0 }
 };
 

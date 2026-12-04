@@ -141,15 +141,13 @@ void ReprisalLastStandTrack(ZHitman3 *pHitman)
         return;
     }
     if (pHitman->m_bDeathSequenceActive && (!s_LastStand.bActive || pHitman->m_ttDeathSequenceStartTime != s_LastStand.ttStart)) {
-        // The start (0x1699660): the popup the first time, the objective line,
-        // and the skip prompt.
+        // The start (0x1699660): the objective line and the skip prompt
+        // (Reprisal's one-time tutorial popup is left out).
         s_LastStand.bActive = true;
         s_LastStand.bSkip = false;
         s_LastStand.ttStart = pHitman->m_ttDeathSequenceStartTime;
         s_LastStand.lKills = pHitman->m_iDeathSequenceNrKills;
         s_LastStand.lShownMs = SDL_GetTicks();
-        if (!ReprisalPopupSeen(REPRISAL_POPUP_LAST_STAND))
-            ReprisalRequestPopup(REPRISAL_POPUP_LAST_STAND);
         ShowLastStandObjective(LastStandNeeded(pHitman) - s_LastStand.lKills, true);
     } else if (s_LastStand.bActive && pHitman->m_bDeathSequenceActive) {
         // Each head shot (0x16a7384) redraws the line while one is still needed.
@@ -197,64 +195,6 @@ bool ReprisalLastStandState(float *pfElapsed, float *pfDuration, int32 *plNeeded
     *plKills = pHitman->m_iDeathSequenceNrKills;
     *pbSkipShown = SDL_GetTicks() - s_LastStand.lShownMs > LAST_STAND_SKIP_DELAY_MS;
     return true;
-}
-
-// The profile flags LastStandPopupDisplayed and OutOfAmmoHotSwapPopupDisplayed,
-// as the Lua HUD reports them, and the popup asked for.
-static bool s_abPopupSeen[3] = { true, true, true };
-static int32 s_lPopup;
-static int32 s_lPopupNumber;
-static bool s_bPopupOpen;
-static uint64 s_lPopupClosedMs;
-// How long after a popup closes the game's controls still read nothing.
-static const uint64 POPUP_CLOSE_HOLD_MS = 250;
-
-void ReprisalSetPopupsSeen(bool bLastStand, bool bHotSwap)
-{
-    s_abPopupSeen[REPRISAL_POPUP_LAST_STAND] = bLastStand;
-    s_abPopupSeen[REPRISAL_POPUP_HOT_SWAP] = bHotSwap;
-}
-
-bool ReprisalPopupSeen(int32 lPopup)
-{
-    return lPopup <= REPRISAL_POPUP_NONE || lPopup > REPRISAL_POPUP_HOT_SWAP || s_abPopupSeen[lPopup];
-}
-
-void ReprisalRequestPopup(int32 lPopup)
-{
-    s_lPopup = lPopup;
-    s_lPopupNumber = 0;
-    ZHitman3 *pHitman = GetHM3GameData() ? GetHM3GameData()->GetHitman() : 0;
-    if (lPopup == REPRISAL_POPUP_LAST_STAND && pHitman)
-        s_lPopupNumber = LastStandNeeded(pHitman);
-    // Shown once: the flag is set when it is asked for, as Reprisal sets it
-    // when it opens the popup.
-    if (lPopup > REPRISAL_POPUP_NONE && lPopup <= REPRISAL_POPUP_HOT_SWAP)
-        s_abPopupSeen[lPopup] = true;
-}
-
-int32 ReprisalTakePopup(int32 *plNumber)
-{
-    const int32 lPopup = s_lPopup;
-    *plNumber = s_lPopupNumber;
-    s_lPopup = REPRISAL_POPUP_NONE;
-    if (lPopup != REPRISAL_POPUP_NONE)
-        s_bPopupOpen = true;
-    return lPopup;
-}
-
-void ReprisalClosePopup()
-{
-    if (s_bPopupOpen)
-        s_lPopupClosedMs = SDL_GetTicks();
-    s_bPopupOpen = false;
-}
-
-bool ReprisalPopupOpen()
-{
-    // A little after it closes too: a touch button the closing tap lifted from
-    // presses its pad button for a few frames after.
-    return s_bPopupOpen || (s_lPopupClosedMs && SDL_GetTicks() - s_lPopupClosedMs < POPUP_CLOSE_HOLD_MS);
 }
 
 bool ReprisalHitmanBusy(ZHitman3 *pHitman)

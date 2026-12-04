@@ -27,7 +27,7 @@
       "label": "OUT-OF-AMMO HOT-SWAP",
       "type": "bool",
       "default": false,
-      "help": "Open the inventory 0.8 s after firing the last round, as Reprisal does, if you carry another item; the first time a popup explains it instead.",
+      "help": "Open the inventory 0.8 s after firing the last round, as Reprisal does, if you carry another item.",
       "tab": "gameplay"
     },
     {

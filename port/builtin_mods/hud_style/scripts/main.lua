@@ -46,4 +46,4 @@ obm.on("shutdown", function()
   restore_vanilla()
 end)
 
-require("reprisal_prompts") -- the Reprisal weapons mod's skip prompt and popups, over the HUD
+require("reprisal_prompts") -- the Reprisal weapons mod's skip prompt, over the HUD

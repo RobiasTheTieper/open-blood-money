@@ -106,9 +106,6 @@ Conventions:
 | `obm.player.weapon_state()` | `nil` unless 47's right hand holds a firearm, else `{ magazine, capacity, spare, reloading, auto_reload }`: the rounds in its magazine and a full magazine, `spare` true when he carries rounds for it (or ammunition is infinite), `reloading` true while he reloads, and `auto_reload` false when the Reprisal weapons mod's **Manual reload only** keeps an empty magazine from reloading by itself |
 | `obm.player.ammo_warning()` | Reprisal's ammunition warning for the weapon in 47's right hand, `"RELOADING"`, `"RELOAD"`, `"NO AMMO"` or `"LOW AMMO"`, and whether it pulses; `nil` when there is none |
 | `obm.player.last_stand()` | `nil` unless the Reprisal weapons mod's **Scaled last stand** is running, else `{ elapsed, duration, needed, kills, skip_shown, skip_key }`: seconds of game time since it began and in all, the head shots that end it and those made, whether the skip prompt shows (716 ms after the start) and its key (`"START"` or `"ESC"`) |
-| `obm.player.set_popups_seen(last_stand, hot_swap)` | Tells the game which of Reprisal's first-time popups were shown before; until it is called both count as shown, so the game asks for none |
-| `obm.player.take_popup()` | The first-time popup the game asks to show now, once: `"last_stand"` and the head shots needed, `"hot_swap"`, or `nil`. The game's own controls read nothing from then until a quarter of a second after `obm.player.close_popup()` |
-| `obm.player.close_popup()` | The popup taken was closed |
 
 ## obm.mission, obm.rating, obm.difficulty
 

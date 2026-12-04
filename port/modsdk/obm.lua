@@ -1000,19 +1000,6 @@ function obm.player.ammo_warning() end
 ---@return obm.LastStand?
 function obm.player.last_stand() end
 
----Which of Reprisal's first-time popups were shown before; without a call both read as shown.
----@param last_stand boolean
----@param hot_swap boolean
-function obm.player.set_popups_seen(last_stand, hot_swap) end
-
----The first-time popup the game asks to show now, once: `"last_stand"` with the head shots needed, `"hot_swap"`, or nil.
----@return string?
----@return integer? headshots
-function obm.player.take_popup() end
-
----The popup taken with take_popup was closed: the game's own controls, which read nothing while it shows, read again a quarter of a second later.
-function obm.player.close_popup() end
-
 ---Objects in the current action and pickup lists, preferred action first.
 ---@return obm.Ref[]
 function obm.player.interaction_targets() end

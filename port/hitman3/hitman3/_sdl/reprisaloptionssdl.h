@@ -26,7 +26,7 @@ float ReprisalLastStandKills(float fGameKills);
 float ReprisalLastStandTimeToDie(float fGameTime);
 float ReprisalLastStandGrace(float fGameGrace);
 // Follows 47's last stand each frame and after it ends: the objective line, the
-// HUD's draining health and the tutorial popup (ZHitman3::UpdateDeathSequence,
+// HUD's draining health (ZHitman3::UpdateDeathSequence,
 // reprisaloverridesdl.cpp).
 void ReprisalLastStandTrack(ZHitman3 *pHitman);
 // The skip input (Start, or Esc on the keyboard; ZGui::ClassFrameUpdate) during
@@ -37,24 +37,6 @@ bool ReprisalLastStandTakeSkip();
 // fElapsed and fDuration are in seconds of game time; bSkipShown is true once
 // the skip prompt shows (716 ms after the start, ZFeralSkipLastStandUIGamepad).
 bool ReprisalLastStandState(float *pfElapsed, float *pfDuration, int32 *plNeeded, int32 *plKills, bool *pbSkipShown);
-
-// The first-time popups that Reprisal shows once per profile: 1 the last
-// stand's (LastStandTutorialPopup), 2 the hot-swap's (OutOfAmmoHotSwapPopup).
-// The Lua HUD keeps whether each was seen and draws them; without it both read
-// as seen, so none is asked for.
-static const int32 REPRISAL_POPUP_NONE = 0;
-static const int32 REPRISAL_POPUP_LAST_STAND = 1;
-static const int32 REPRISAL_POPUP_HOT_SWAP = 2;
-void ReprisalSetPopupsSeen(bool bLastStand, bool bHotSwap);
-bool ReprisalPopupSeen(int32 lPopup);
-void ReprisalRequestPopup(int32 lPopup);
-// The popup the game asks to show now, once, with its number (the head shots
-// for the last stand's), or REPRISAL_POPUP_NONE. A popup taken counts as open
-// until ReprisalClosePopup: like Reprisal's popup menus, it keeps the game's
-// own controls (the pause menu, the last stand's skip) from reading the press.
-int32 ReprisalTakePopup(int32 *plNumber);
-void ReprisalClosePopup();
-bool ReprisalPopupOpen();
 
 // Whether 47 is too busy for the hot-swap's inventory, as Reprisal's 0x1698ab0
 // tests: climbing, on a ladder or drainpipe, dead, lining up a kill or jumping

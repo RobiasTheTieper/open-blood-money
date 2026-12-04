@@ -23,7 +23,7 @@ void ZHitman3::UpdateDeathSequence()
     // Port: ZHitman3::ClassFrameUpdate calls this first every frame; the
     // Reprisal options kept in the game's own flags are set here.
     ReprisalApplyFrameOptions(this);
-    // Port: SCALED LAST STAND's objective line, popup and skip prompt follow
+    // Port: SCALED LAST STAND's objective line and skip prompt follow
     // the last stand's start, head shots and end, as in Reprisal.
     ReprisalLastStandTrack(this);
     if (!m_bDeathSequenceActive) {
