@@ -7,6 +7,7 @@
 
 #include "engine/drawing/old/_sdl/highlightsdl.h"
 #include "engine/drawing/old/_sdl/shaderssdl.h"
+#include "engine/drawing/zprimcontrolbase.h"
 #include "engine/zstdlib/zbasegeom.h"
 #include "engine/zstdlib/zmath.h"
 
@@ -32,7 +33,9 @@ enum {
 // the palette entry, in sevenths so the value survives the mask's format.
 static const float OVERLAY_MASK_ALPHA = 0.375f;
 
-// Reprisal's outline is 2 wide, taken as pixels of a 1080-line picture.
+// Reprisal's outline size (ObjectHighlightOutlineSize, default 2.0). Its
+// unit and the passes' depth test are in Reprisal's encrypted effect files;
+// the port takes pixels of a 1080-line picture and draws only what is seen.
 static const float OVERLAY_OUTLINE_PIXELS = 2.0f;
 
 static const char *const s_apszPrograms[HIGHLIGHT_PROGRAM_COUNT] = { "highlightmask", "highlightapply", "highlighttint" };
@@ -45,6 +48,14 @@ struct SHighlightSDL {
     const ZBaseGeom *pGeom;
     float Color[4];
     bool bThroughWalls;
+    // The geom's own sub-objects drawn (bit n for the n-th prim of its
+    // chain), or 0 for the geom and its children.
+    uint32 lSubobjects;
+};
+
+enum {
+    // The last sub-object a mask can name.
+    HIGHLIGHT_MAX_SUBOBJECT = 31
 };
 
 struct SHighlightMeshSDL {
@@ -168,9 +179,10 @@ void HighlightAdd(const ZBaseGeom *pGeom, uint32 lColor, bool bThroughWalls, boo
     // The mask alpha names the look (shaders/highlight.hlsl).
     pHighlight->Color[3] = bOutlineOnly ? 0.875f : (bFill ? 0.6875f : 1.0f);
     pHighlight->bThroughWalls = bThroughWalls;
+    pHighlight->lSubobjects = 0;
 }
 
-bool HighlightAddOverlay(const ZBaseGeom *pGeom, const float *pFill, const float *pOutline)
+bool HighlightAddOverlay(const ZBaseGeom *pGeom, const float *pFill, const float *pOutline, uint32 lSubobjects)
 {
     if (!pGeom || s_lNrHighlights == HIGHLIGHT_MAX)
         return false;
@@ -198,6 +210,7 @@ bool HighlightAddOverlay(const ZBaseGeom *pGeom, const float *pFill, const float
     pHighlight->Color[2] = 0.0f;
     pHighlight->Color[3] = OVERLAY_MASK_ALPHA;
     pHighlight->bThroughWalls = false;
+    pHighlight->lSubobjects = lSubobjects;
     return true;
 }
 
@@ -206,20 +219,43 @@ void HighlightSetPulse(float fPulse)
     s_fPulse = fPulse;
 }
 
+// The position of pPrim in the geom's prim chain (its sub-object), or -1.
+static int32 SubobjectOf(const ZBaseGeom *pGeom, const void *pPrim)
+{
+    uint32 lHandle = pPrim ? pGeom->GetPrimHandle() : 0;
+    for (int32 i = 0; lHandle && i <= HIGHLIGHT_MAX_SUBOBJECT; i++) {
+        const SPrims *pChain = ResolvePrim(lHandle);
+        if (!pChain)
+            break;
+        if (pChain == pPrim)
+            return i;
+        lHandle = pChain->lNextPrim;
+    }
+    return -1;
+}
+
 void HighlightRecordMesh(SDrawListSDL *pList, const ZBaseGeom *pOwner, const float *pObjectToClip, uint32 lFirstIndex, uint32 lCount,
-    uint32 lFirstVertex, const float *pRootToClip, SDL_GPUBuffer *vertices, SDL_GPUBuffer *indices, bool pcMaterial)
+    uint32 lFirstVertex, const float *pRootToClip, SDL_GPUBuffer *vertices, SDL_GPUBuffer *indices, bool pcMaterial, const void *pPrim)
 {
     if (!s_lNrHighlights || !pOwner || !lCount || s_bRecordingSuspended)
         return;
     // A pickup or door prompt refers to the whole object. Its visible meshes
     // can belong to child nodes, for example the two panels of a double door.
+    // A highlight of some sub-objects takes only those of its own geom.
     uint32 lHighlight = s_lNrHighlights;
+    int32 lSubobject = -2;
     for (const ZBaseGeom *node = pOwner; node; node = vertices ? node->Parent() : 0) {
         for (uint32 i = 0; i < s_lNrHighlights; ++i) {
-            if (s_aHighlights[i].pGeom == node) {
-                lHighlight = i;
-                break;
+            if (s_aHighlights[i].pGeom != node)
+                continue;
+            if (s_aHighlights[i].lSubobjects) {
+                if (lSubobject == -2)
+                    lSubobject = SubobjectOf(pOwner, pPrim);
+                if (node != pOwner || lSubobject < 0 || !(s_aHighlights[i].lSubobjects & (1u << lSubobject)))
+                    continue;
             }
+            lHighlight = i;
+            break;
         }
         if (lHighlight != s_lNrHighlights)
             break;

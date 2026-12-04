@@ -7,8 +7,8 @@
 #include "engine/animation/animation.h"
 #include "engine/zstdlib/zmath.h"
 #include "engine/globals/globals.h"
-#include "engine/mods/_sdl/modmanager.h"
 #include "hitman3/camera/hm3camera.h"
+#include "hitman3/camera/hm3cameraclass.h"
 #include "engine/collision/old/zcollisionbaseold.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/eventsbase/coli.h"
@@ -19,34 +19,48 @@
 #include "engine/system/_ps2/dot.h"
 #include "openblood/crt.h"
 #include "hitman3/hitman3/_sdl/reprisaloptionssdl.h"
+#include "hitman3/hitman3/_sdl/reprisalrulessdl.h"
 
-// SIMPLIFIED STRANGLE (openblood.reprisal_weapons simple_wire), as in Reprisal:
-// the wire still tightens while fire is held, but takes whoever stands in a wide
-// box around 47 (StrangleBoxWidth 140 to each side, 60 up and down, and from
-// StrangleMaxDistance 40 plus StrangleBackwardsOffset 140 along his facing,
-// where the game's own box is 30 by 80), seen, with 47 behind them, and
-// whichever of them lies nearest the way the camera looks.
-static const float STRANGLE_RANGE[3] = { 140.0f, 60.0f, 180.0f };
-static const float STRANGLE_OFFSET[3] = { 0.0f, 0.0f, 10.0f - 40.0f };
-// 47 within the target's rear 120 degrees (StrangleSectorAngle), and the target
-// within 90 degrees (StrangleMaxFacingDelta) of the camera's heading; the game
-// asks for 45 degrees of 47's own.
-static const float STRANGLE_REAR_ANGLE = 120.0f;
-static const float STRANGLE_FACING = 90.0f;
+// SIMPLIFY STRANGLE (openblood.reprisal_weapons simple_wire), Reprisal's
+// AutoCrouchWhenTighteningFiberWire: Disabled (0) and Classic (1) take the
+// game's front enemy, Enhanced (2) the person in a wider box nearest the way
+// the camera looks; in every mode the target must lie within the facing angle
+// of the camera's heading rather than of 47's (0x168ce4c, 0x168b41c).
+//
+// Reprisal's preferences, at their registered defaults:
+// SkipOdevStrangleChecks: skip the level's veto and both angle tests.
+static const bool SKIP_ODEV_STRANGLE_CHECKS = false;
+// StrangleMaxDistance, StrangleBackwardsOffset and StrangleBoxWidth: Enhanced's
+// box, 140 to each side, 60 up and down and 40 + 140 along 47's facing, its
+// centre 30 ahead (the game's box is 30 by 80, its centre 70 ahead).
+static const float STRANGLE_MAX_DISTANCE = 40.0f;
+static const float STRANGLE_BACKWARDS_OFFSET = 140.0f;
+static const float STRANGLE_BOX_WIDTH = 140.0f;
+static const float STRANGLE_RANGE[3] = { STRANGLE_BOX_WIDTH, 60.0f, STRANGLE_MAX_DISTANCE + STRANGLE_BACKWARDS_OFFSET };
+static const float STRANGLE_OFFSET[3] = { 0.0f, 0.0f, STRANGLE_BACKWARDS_OFFSET + 10.0f - (STRANGLE_MAX_DISTANCE + STRANGLE_BACKWARDS_OFFSET) };
+// StrangleMaxFacingDelta and StrangleSectorAngle: in Enhanced, the target
+// within 90 degrees of the camera's heading and 47 within the target's rear
+// 120 degrees. Disabled and Classic keep the game's 45 and 120.
+static const float STRANGLE_MAX_FACING_DELTA = 90.0f;
+static const float STRANGLE_SECTOR_ANGLE = 120.0f;
+static const float STRANGLE_CLASSIC_FACING = 45.0f;
+static const float STRANGLE_CLASSIC_SECTOR = 120.0f;
 
-static bool SimpleWire()
+// Whether the wire may take the target in SIMPLIFY STRANGLE's lMode, and how
+// far (in degrees) it lies from the camera's heading (Reprisal's 0x168ce4c,
+// which replaces ZHitmanActionStrangulate::TargetInFront).
+static bool StrangleTargetInFront(ZHitman3 *pHitman, ZHM3Actor *pTarget, int32 lMode, float *pfFacing)
 {
-    return BuiltinModOption("openblood.reprisal_weapons", "simple_wire");
-}
-
-// Whether the wire may take the target, and how far (in degrees) it lies from
-// the camera's heading.
-static bool SimpleWireAllowed(ZHitman3 *pHitman, ZHM3Actor *pTarget, float *pfFacing)
-{
+    if (!pTarget)
+        return false;
+    if (SKIP_ODEV_STRANGLE_CHECKS)
+        return true;
     ZHM3LevelControl *pLevelControl = GetHM3GameData()->GetLevelControl();
     if (pLevelControl && !pLevelControl->OnHitmanMayStrangulateTarget(pTarget))
         return false;
-    if (ZAbs(pTarget->GetAngleToObject(pHitman->GetRef())) < STRANGLE_REAR_ANGLE)
+    const float fMaxFacing = lMode == 2 ? STRANGLE_MAX_FACING_DELTA : STRANGLE_CLASSIC_FACING;
+    const float fSector = lMode == 2 ? STRANGLE_SECTOR_ANGLE : STRANGLE_CLASSIC_SECTOR;
+    if (!ReprisalInRearSector(pTarget->GetAngleToObject(pHitman->GetRef()), fSector))
         return false;
     V3 vHitman;
     V3 vTarget;
@@ -54,23 +68,24 @@ static bool SimpleWireAllowed(ZHitman3 *pHitman, ZHM3Actor *pTarget, float *pfFa
     pHitman->GetRootTM(m0, vHitman);
     pTarget->GetRootTM(m0, vTarget);
     vsub(vTarget, vHitman);
-    vTarget[1] = 0.0f;
-    V3 vView = { 0.0f, 0.0f, 1.0f };
-    pHitman->m_pCameraControl->GetBaseGeom()->GetRootVect(vView);
-    vView[1] = 0.0f;
-    if (vlen(vTarget) < 0.001f || vlen(vView) < 0.001f)
-        return false;
-    vnorm(vTarget);
-    vnorm(vView);
-    const float fFacing = RadToDeg(safe_acos(ZDot(vTarget, vView)));
+    // The camera's heading: the first row of the main camera's own matrix,
+    // which is its local Z axis (vmmul takes row 0 for Z), the way it looks
+    // (ZHitman3::IsItemActionInFront in first person), flattened.
+    M33 mCamera;
+    zmath::vset(mCamera, 0.0f, 0.0f, 0.0f);
+    ZHM3CameraClass *pCamera = GetHM3GameData()->GetMainCamera();
+    if (pCamera)
+        pCamera->GetMat(mCamera);
+    const float fFacing = ReprisalFacingAngle(vTarget[0], vTarget[2], mCamera[0], mCamera[2]);
     if (pfFacing)
         *pfFacing = fFacing;
-    return fFacing <= STRANGLE_FACING;
+    return ZAbs(fFacing) <= fMaxFacing;
 }
 
-// The person the simplified strangle takes, as ZPlayer::GetNearestEnemy finds
-// the game's front enemy but in the wider box, choosing by the camera's heading.
-static ZHM3Actor *SimpleWireTarget(ZHitman3 *pHitman)
+// The person Enhanced takes (Reprisal's 0x168b41c), as ZPlayer::GetNearestEnemy
+// finds the game's front enemy but in the wider box, choosing the one nearest
+// the camera's heading.
+static ZHM3Actor *StrangleEnhancedTarget(ZHitman3 *pHitman)
 {
     M33 m0;
     V3 p0;
@@ -82,7 +97,7 @@ static ZHM3Actor *SimpleWireTarget(ZHitman3 *pHitman)
     const uint32 lNrGroups = ZCollisionBase::s_pCollisionBase->GetGeomsInBox(s_apGroups, s_apGroups + 2048, GT_Groups, m0, p0,
         STRANGLE_RANGE, COLIMASK_Background, false, true, true);
     ZHM3Actor *pBest = 0;
-    float fBest = 1e30f;
+    float fBest = 360.0f;
     for (uint32 a = 0; a != lNrGroups; a++) {
         for (ZBaseGeom *pZGeom = static_cast<ZGROUP *>(s_apGroups[a]->m_pExtraGeom)->m_pGroupFirst; pZGeom; pZGeom = pZGeom->Next()) {
             if (!pZGeom->m_pExtraGeom || !stristr(pZGeom->m_pExtraGeom->Name(), "ground"))
@@ -101,7 +116,7 @@ static ZHM3Actor *SimpleWireTarget(ZHitman3 *pHitman)
                 continue;
             float fFacing = 0.0f;
             ZHM3Actor *pActor = static_cast<ZHM3Actor *>(pEnemy);
-            if (!SimpleWireAllowed(pHitman, pActor, &fFacing) || fFacing >= fBest)
+            if (!StrangleTargetInFront(pHitman, pActor, 2, &fFacing) || fFacing >= fBest)
                 continue;
             // Seen head to head, as the game's front enemy must be.
             M33 mHead;
@@ -151,18 +166,20 @@ bool ZHitmanActionStrangulate::Update()
             return true;
         } else {
             m_pHitman->UpdateLastAttackTime();
-            // Port: SIMPLIFIED STRANGLE chooses and checks its target its own way.
-            const bool bSimpleWire = SimpleWire();
+            // Port: SIMPLIFY STRANGLE chooses and checks its target as Reprisal
+            // does: Enhanced in its own box, Disabled and Classic the game's front
+            // enemy, all three against the camera's heading.
+            const int32 lStrangleMode = ReprisalStrangleMode();
             // REPRISAL HANDLING widens only the close-combat box, as in Reprisal; the
             // wire keeps the game's.
             const REF rFront = ReprisalHandling() ? PortNearestFrontEnemyGameBox(m_pHitman) : m_pHitman->m_rNearestFrontEnemy;
-            m_pTarget = bSimpleWire ? SimpleWireTarget(m_pHitman) : static_cast<ZHM3Actor *>(ZGEOM::RefToPtr(rFront));
+            m_pTarget = lStrangleMode == 2 ? StrangleEnhancedTarget(m_pHitman) : static_cast<ZHM3Actor *>(ZGEOM::RefToPtr(rFront));
             m_ttAttackStart = g_pSysInterface->FrameTime;
             bool bOkFromCallback = true;
             if (GetHM3GameData()->GetLevelControl()) {
                 bOkFromCallback = GetHM3GameData()->GetLevelControl()->CanHitmanFiberWireTarget(m_pTarget);
             }
-            if (m_pTarget && (bSimpleWire ? SimpleWireAllowed(m_pHitman, m_pTarget, 0) : TargetInFront()) && m_pTarget->m_eActorSpecies == eHuman && !m_pTarget->IsSleeping() && !m_pTarget->GetNearDeath() && !m_pTarget->IsUnconscious() && bOkFromCallback) {
+            if (m_pTarget && (lStrangleMode >= 0 ? StrangleTargetInFront(m_pHitman, m_pTarget, lStrangleMode, 0) : TargetInFront()) && m_pTarget->m_eActorSpecies == eHuman && !m_pTarget->IsSleeping() && !m_pTarget->GetNearDeath() && !m_pTarget->IsUnconscious() && bOkFromCallback) {
                 bool bOnStairs = m_pHitman->IsOnStairs() || (IsGeomType<ZHM3Actor>(m_pTarget) && m_pTarget->IsOnStairs());
                 bool bGeometryInFront = m_pHitman->CheckGeometryInFront(false);
                 bGeometryInFront |= m_pHitman->CheckGeometryInFront(true);

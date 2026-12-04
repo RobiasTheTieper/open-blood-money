@@ -114,6 +114,33 @@ static void PortSetLastMeshLOD(const ZGeomViewEntry *pEntry, uint8 lLOD)
 
 float g_fPortDrawDistanceScale = 1.0f;
 
+// How much wider than the 4:3 projection the culling must reach in the game's
+// widescreen mode: SetCam6ClipPlanes and the camera's portal widen by 16:9 over
+// 4:3, which leaves the edges of a wider screen (20:9 phones and handhelds,
+// 21:9 monitors) culled, so distant scenery vanishes there.
+static float WideCullFactor()
+{
+    return SDL_max(4.0f / 3.0f, GpuView().fDisplayAspect / (4.0f / 3.0f));
+}
+
+typedef float SClipPlaneFloatsSDL[CAMERA_CLIP_PLANE_CAPACITY * CLIP_PLANE_COMPONENTS];
+OBM_PRIVATE_MEMBER(PortCameraClipPlanes, CCLIPPLANES, SClipPlaneFloatsSDL, m_ClipPlanes);
+
+// Turns the side planes SetCam6ClipPlanes built for 16:9 out to the screen's
+// own width. Each passes through the eye with a normal of (±1, 0, the edge's
+// x at z = 1, tan(FOV/2) times the widening), so its z grows with the widening.
+static void WidenSideClipPlanes(ZCAMERA *pCamera)
+{
+    const float fFactor = WideCullFactor();
+    if (fFactor <= 4.0f / 3.0f || (pCamera->CameraCon & CAMERA_ORTHOGRAPHIC) || !g_pSysInterface->WindowFirst ||
+        !g_pSysInterface->WindowFirst->m_bWideScreen)
+        return;
+    const float fScale = fFactor / (4.0f / 3.0f);
+    float *pPlanes = pCamera->m_ClipPlanes.*OBM_PRIVATE(PortCameraClipPlanes);
+    pPlanes[CAMERA_CLIP_RIGHT * CLIP_PLANE_COMPONENTS + 2] *= fScale;
+    pPlanes[CAMERA_CLIP_LEFT * CLIP_PLANE_COMPONENTS + 2] *= fScale;
+}
+
 // The draw distance setting for a camera: 1 for orthogonal cameras and cameras
 // that do not bound geometry.
 float PortDrawDistanceScale(const ZCameraSpace *pCamera)
@@ -429,7 +456,9 @@ void ZOldViewBase::UpdateCamera(ZCameraViewEntry *pCameraViewEntry)
     // SetCam6ClipPlanes derives the projection and clip planes from the FOV
     // it is given and stores that FOV; the camera keeps the game's.
     V1 fGameFOV = pCamera->FOV;
-    pCamera->SetCam6ClipPlanes(PortCameraFieldOfView(pCamera, fGameFOV), pCamera->Near, pCamera->Far, lSizeX, lSizeY, m_pRender->PixelAspectXY());
+    const V1 fFOV = PortCameraFieldOfView(pCamera, fGameFOV);
+    pCamera->SetCam6ClipPlanes(fFOV, pCamera->Near, pCamera->Far, lSizeX, lSizeY, m_pRender->PixelAspectXY());
+    WidenSideClipPlanes(pCamera);
     pCamera->FOV = fGameFOV;
     bool bDisableExits = false;
     if (pCamera->CameraCon & CAMERA_DISABLE_GATES) {
@@ -830,10 +859,11 @@ void ZOldViewBase::CalcCameraExit(float *pFarCorners, SRenderExit *pExit, const 
     // The port's widescreen draws past the 4:3 edges with the 4:3 projection
     // (docs/guide/resolution-and-widescreen.md). The camera's portal bounds what
     // is drawn in its own room and seeds the portals of the others, so it widens
-    // by the same 16:9 over 4:3 as SetCam6ClipPlanes widens the side planes.
+    // as the side planes do: to the screen's width (WideCullFactor).
     if (g_pSysInterface->WindowFirst && g_pSysInterface->WindowFirst->m_bWideScreen) {
+        const float fFactor = WideCullFactor();
         for (a = 0; a != 8; a += 2)
-            Corners2D[a] *= 4.0f / 3.0f;
+            Corners2D[a] *= fFactor;
     }
     for (a = 0; a != 8; a += 2) {
         pCorners[2] = 0.1f;

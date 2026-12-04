@@ -8,6 +8,7 @@
 #include "engine/zstdlib/ccom.h"
 #include "engine/drawing/old/_sdl/renderdllsdl.h"
 #include "engine/drawing/old/_sdl/rendersdl.h"
+#include "engine/drawing/old/_sdl/gpusdl.h"
 #include "engine/drawing/old/_sdl/texturesdl.h"
 #include "engine/pathfinder4/pf4runtime.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
@@ -619,7 +620,7 @@ int LuaMissionShowWarning(lua_State *L)
 static int LuaHudSize(lua_State *L)
 {
     const float fPixels = ImGui::GetIO().DisplayFramebufferScale.y;
-    lua_createtable(L, 0, 6);
+    lua_createtable(L, 0, 7);
     lua_pushnumber(L, g_ModLua.HudPicture.fWidth);
     lua_setfield(L, -2, "w");
     lua_pushnumber(L, g_ModLua.HudPicture.fHeight);
@@ -633,6 +634,12 @@ static int LuaHudSize(lua_State *L)
     // One screen pixel in HUD units, for snapping shapes to whole pixels.
     lua_pushnumber(L, fPixels > 0.0f ? 1.0f / fPixels : 1.0f);
     lua_setfield(L, -2, "pixel");
+    // One Android dp in HUD units: the display's scale (its pixel density
+    // times the desktop's content scale) stands for Android's dpi / 160.
+    SDL_Window *pWindow = GpuWindow();
+    const float fDisplayScale = pWindow ? SDL_GetWindowDisplayScale(pWindow) : 0.0f;
+    lua_pushnumber(L, (fDisplayScale > 0.0f ? fDisplayScale : 1.0f) / (fPixels > 0.0f ? fPixels : 1.0f));
+    lua_setfield(L, -2, "dp");
     return 1;
 }
 

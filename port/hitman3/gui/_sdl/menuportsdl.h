@@ -33,6 +33,8 @@ class IGUIElement;
 bool PortElementMouseColiOnHidden(const IGUIElement *pElement);
 bool PortAnyMouseColiOnHidden();
 
-void PortRequestAmmoInventory(REF weapon);
+// OUT-OF-AMMO HOT-SWAP: starts the wait (OutOfAmmoHotSwapDelay) after which the
+// inventory opens, unless one is running (guioverridesdl.cpp).
+void PortRequestAmmoInventory();
 
 #endif

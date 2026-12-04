@@ -28,6 +28,8 @@
 #include "engine/zwindows/xmlinterface/windows/windowinterface.h"
 #include "engine/zstdlib/zscriptc_messages.h"
 #include "engine/system/_sdl/frameratesdl.h"
+#include "engine/system/_sdl/inputportsdl.h"
+#include "engine/mods/_sdl/modmanager.h"
 
 // The copied game code below switches on enums without every value, as the game does.
 #pragma GCC diagnostic ignored "-Wswitch"
@@ -98,14 +100,34 @@ void ZHM3LevelControlM13::FrameUpdate()
         // 30 frames a second: more drain per second, and smaller changes per frame.
         const bool bTick = PS2FrameTick();
         float hp = pHM->m_fHitpoints;
+        const float fBeatHp = hp;
         hp *= PS2FrameDecay(0.995f);
         hp = hp > 1.0f ? hp : 1.0f;
         float maxHP = pHM->GetMaxHitpoints();
         m_fHeartBeatBoost *= PS2FrameDecay(0.9f);
         float pfValue;
         V3 dir;
-        if ((1.0f - hp / maxHP > 0.3f ? 1.0f - hp / maxHP : 0.3f) < fFrameTime - m_fLastHeartBeat) {
+        // Port: with Reprisal's vibration (openblood.reprisal_aim), Reprisal's
+        // beat (ZHM3LevelControlM13::v31, 0x17d4a00): every 1.2 - 0.86667 x
+        // hp / max seconds (the health before this frame's drain), felt as effect
+        // 13 and, more than 0.3 s later, effect 14. Its TriggerHeartBeat
+        // (0x17d53b8) no longer sets the heartbeat boost, so the picture does not
+        // clear on each beat.
+        static bool s_bHeartbeatEcho;
+        const bool bReprisalBeat = BuiltinModOption("openblood.reprisal_aim", "vibration");
+        if (bReprisalBeat && s_bHeartbeatEcho && fFrameTime - m_fLastHeartBeat > 0.3f) {
+            s_bHeartbeatEcho = false;
+            InputRumbleHeartbeat(true);
+        }
+        const float fBeat = bReprisalBeat ? 1.2f - 0.86667f * fBeatHp / maxHP : (1.0f - hp / maxHP > 0.3f ? 1.0f - hp / maxHP : 0.3f);
+        if (fBeat < fFrameTime - m_fLastHeartBeat) {
+            const float fBoost = m_fHeartBeatBoost;
             TriggerHeartBeat(fFrameTime, maxHP, hp);
+            if (bReprisalBeat) {
+                m_fHeartBeatBoost = fBoost;
+                InputRumbleHeartbeat(false);
+                s_bHeartbeatEcho = true;
+            }
         }
         pfValue = 1.0f - (hp + m_fHeartBeatBoost) / maxHP;
         if (pfValue < 0.0f) {

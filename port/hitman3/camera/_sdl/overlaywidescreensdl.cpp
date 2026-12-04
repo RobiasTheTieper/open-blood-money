@@ -19,6 +19,11 @@
 OBM_PRIVATE_MEMBER(OverlayCurrentType, ZHM3OverlayCameraClass, ZHM3OverlayCameraClass::EOverlayType, m_eCurrentOverLayType);
 OBM_PRIVATE_MEMBER(OverlayActive, ZHM3OverlayCameraClass, ZGROUP *, m_pActiveOverlay);
 
+bool PortIsOverlayCamera(const ZCAMERA *pCamera)
+{
+    return pCamera && IsGeomType<ZHM3OverlayCameraClass>(const_cast<ZCAMERA *>(pCamera));
+}
+
 bool PortOverlayCoversPicture(ZCAMERA *pCamera)
 {
     if (!GpuView().bWide || !pCamera || !IsGeomType<ZHM3OverlayCameraClass>(pCamera))

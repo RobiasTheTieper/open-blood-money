@@ -135,6 +135,15 @@ nav:
           - Game and Characters: development/pc-differences/game-and-characters.md
           - Engine Core: development/pc-differences/engine-core.md
           - Platform and Audio: development/pc-differences/platform-and-audio.md
+      - Reprisal Differences:
+          - development/reprisal-differences/README.md
+          - Controls, Camera and Aiming: development/reprisal-differences/controls-camera-aim.md
+          - Instinct, Highlights and Gaze: development/reprisal-differences/instinct-and-highlights.md
+          - Gameplay Rules: development/reprisal-differences/gameplay-rules.md
+          - HUD: development/reprisal-differences/hud.md
+          - Menus and Front End: development/reprisal-differences/menus-and-frontend.md
+          - Touch Controls: development/reprisal-differences/touch-controls.md
+          - Rendering and Platform: development/reprisal-differences/rendering-and-platform.md
       - Worked Fixes:
           - adda.s and Header Cycles: development/fixes/adda-s-and-header-cycles.md
           - Register Allocation Ties: development/fixes/register-allocation-ties.md

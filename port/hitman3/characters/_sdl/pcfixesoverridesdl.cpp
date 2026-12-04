@@ -29,11 +29,13 @@
 // Port copy of 0x00316900: ZHitman3::IsItemActionInRange (1732 bytes) (src/hitman3/characters/zhitman3.cpp)
 bool ZHitman3::IsItemActionInRange(ZAction *pAction, int iRadius) const
 {
-    // Port: REPRISAL HANDLING picks up loose items from 140 away (70 off to the
-    // side), where CanOperateObject asks for 80 (40); ammunition (60, 45) and
-    // items taken from people (140, 70) keep the game's reach.
+    // Port: REPRISAL HANDLING picks up loose items from Reprisal's
+    // PickupRadiusNormal (140; half off to the side), where CanOperateObject asks
+    // for 80 (40). Ammunition (PickupRadiusAmmo 60, three quarters off to the
+    // side) and items taken from people (PickupRadiusFromActor 140, half off to
+    // the side) are the game's own reach in Reprisal too.
     if (pAction->GetType() == AT_PICKUP && (iRadius == 80 || iRadius == 40) && ReprisalHandling())
-        iRadius = iRadius == 80 ? 140 : 70;
+        iRadius = static_cast<int>(iRadius == 80 ? REPRISAL_PICKUP_RADIUS_NORMAL : REPRISAL_PICKUP_RADIUS_NORMAL * 0.5f);
     ZGEOM *pObject = pAction->m_pBaseGeom;
     ZItem *pZItem;
     M33 m0;

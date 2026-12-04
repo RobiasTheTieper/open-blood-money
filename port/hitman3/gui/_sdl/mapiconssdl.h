@@ -27,7 +27,9 @@ enum EMapIconKindSDL {
     MAP_ICON_VEHICLE,
     MAP_ICON_HELICOPTER,
     MAP_ICON_PICKUP,
-    MAP_ICON_GUARD_QUARTERS
+    MAP_ICON_GUARD_QUARTERS,
+    // The agency's places (CMapObject::ICA), FeralMapIcon_ICA in Reprisal.
+    MAP_ICON_ICA
 };
 
 // Who a person or body icon stands for.
@@ -48,6 +50,9 @@ struct SMapIconSDL {
     // item, as the map shows it.
     ZGEOM *pGeom;
     float vPosition[3];
+    // On the map 47 is on (CIngameMap::IsIconVisible against his map), the
+    // only icons Reprisal's minimap shows.
+    bool bCurrent;
 };
 
 // Fills pIcons with up to lMax icons and returns how many. Leaves out 47, the

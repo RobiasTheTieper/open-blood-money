@@ -3,6 +3,7 @@
 #include "engine/mods/_sdl/modmanager.h"
 #include "hitman3/levelcontrol/levelcontrolbase.h"
 #include "hitman3/characters/zhitman3.h"
+#include "hitman3/characters/zhitman3movementcontrol.h"
 #include "hitman3/characters/hm3items.h"
 #include "hitman3/camera/hm3camera.h"
 #include "hitman3/gui/gui.h"
@@ -18,6 +19,8 @@
 #include "engine/system/_ps2/newsysinputps2.h"
 #include "engine/system/actions_new.h"
 #include "engine/system/sysinterface.h"
+#include "engine/system/sysinputhaptics.h"
+#include "engine/system/cconfiguration.h"
 #include "openblood/crt.h"
 #if defined(SDL_PLATFORM_ANDROID)
 #include <jni.h>
@@ -32,6 +35,9 @@ struct SGamepadAxis {
 
 static const float AXIS_SCALE = 1.0f / 32768.0f;
 static const float TRIGGER_PRESSED = 0.5f;
+// The modern layout's trigger threshold: Reprisal's pad device counts a trigger as
+// pressed at any value above 0 (ZGameControlWintel, 0x14ebe80).
+static const float MODERN_TRIGGER_PRESSED = 0.0f;
 static const float SMALL_MOTOR_THRESHOLD = 1.0f / 8192.0f;
 static const Uint32 RUMBLE_REFRESH_MS = 100;
 
@@ -151,12 +157,12 @@ static void ReadKeyboard(bool *pbButtons, bool *gameplayButtons, float *pfAxes)
         pfAxes[i] = Larger(pfAxes[i], afKeyAxes[i]);
 }
 
-static bool GamepadBindPressed(SDL_Gamepad *pGamepad, int32 lBind)
+static bool GamepadBindPressed(SDL_Gamepad *pGamepad, int32 lBind, float fTrigger = TRIGGER_PRESSED)
 {
     if (lBind == GAMEPAD_BIND_LEFT_TRIGGER)
-        return SDL_GetGamepadAxis(pGamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) * AXIS_SCALE > TRIGGER_PRESSED;
+        return SDL_GetGamepadAxis(pGamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) * AXIS_SCALE > fTrigger;
     if (lBind == GAMEPAD_BIND_RIGHT_TRIGGER)
-        return SDL_GetGamepadAxis(pGamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) * AXIS_SCALE > TRIGGER_PRESSED;
+        return SDL_GetGamepadAxis(pGamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) * AXIS_SCALE > fTrigger;
     return lBind >= 0 && SDL_GetGamepadButton(pGamepad, static_cast<SDL_GamepadButton>(lBind));
 }
 
@@ -178,19 +184,10 @@ int32 InputPadBindingSlot(int32 button)
 static bool s_focusHeld;
 // LT held with a firearm: 47 aims (the weapon controller's aim time).
 static bool s_bFocusAimed;
-// When LT last called a throw off (InputModernThrowCancelled).
-static Uint64 s_lThrowCancelMs;
 
 bool InputShoulderFocusHeld()
 {
     return s_focusHeld;
-}
-
-// Until a new wind-up, or a second after: by then the layout has let go of
-// triangle (THROW_MIN_MS).
-bool InputModernThrowCancelled()
-{
-    return s_lThrowCancelMs && SDL_GetTicks() - s_lThrowCancelMs <= 1000;
 }
 
 void InputSetAimLookScale(float fScale)
@@ -218,6 +215,12 @@ static bool GameplayControlsAvailable()
 static SModernPadSDL s_Modern;
 static SModernPadOutputSDL s_ModernOut;
 static bool s_bModernStepped;
+static bool s_bModernClimbing;
+// The movement speed's states (ModernPadMoveSpeed): Reprisal's shoulder camera is
+// up (its camera mode 10, not only LT held), and 47's controls are the first
+// person ones (ZHitman3ControlConsoleStrafe).
+static bool s_bModernShoulder;
+static bool s_bModernStrafe;
 static int32 s_lModernFrame;
 static Uint64 s_lModernStepMs;
 static uint32 s_lModernRequests;
@@ -231,6 +234,44 @@ bool InputModernLayout()
 bool InputModernInstinctHeld()
 {
     return s_ModernOut.bInstinct && InputModernLayout();
+}
+
+bool InputModernPadDrives()
+{
+    return InputModernLayout() && s_bModernStepped && g_pSysInterface->m_bUseGameController && !TouchControlsActive();
+}
+
+bool InputModernThrowItem()
+{
+    return s_ModernOut.bThrowItem;
+}
+
+int32 InputModernThrowState()
+{
+    return s_ModernOut.lThrowState;
+}
+
+bool InputModernFastDescend()
+{
+    return s_ModernOut.bFastDescend;
+}
+
+bool InputTouchFastDescend(bool *pbHeld)
+{
+    *pbHeld = false;
+    return TouchControlsActive() && TouchControlsReprisalFastDescend(pbHeld);
+}
+
+bool InputModernFastDescendPrompt()
+{
+    if (InputModernPadDrives())
+        return s_bModernClimbing;
+    bool bHeld;
+    if (!InputTouchFastDescend(&bHeld) || !GameplayControlsAvailable())
+        return false;
+    ZHitman3 *pHitman = GetHM3GameData()->GetHitman();
+    const uint32 lMovement = pHitman->GetActiveMovementType();
+    return !pHitman->IsDead() && (lMovement == HM3MC_CLIMBWALL || lMovement == HM3MC_CLIMBLADDER || lMovement == HM3MC_CLIMBDRAINPIPE);
 }
 
 uint32 InputModernTakeRequests()
@@ -248,11 +289,12 @@ static void ModernPadReset()
         s_lModernRequests |= INPUT_MODERN_CANCEL;
         s_lModernRequestMs = SDL_GetTicks();
     }
-    if (s_Modern.eThrow == SModernPadSDL::THROW_WINDUP)
-        s_lThrowCancelMs = SDL_GetTicks();
     s_Modern.Reset();
     SDL_zero(s_ModernOut);
     s_bModernStepped = false;
+    s_bModernClimbing = false;
+    s_bModernShoulder = false;
+    s_bModernStrafe = false;
     s_focusHeld = false;
     s_bFocusAimed = false;
 }
@@ -284,6 +326,10 @@ static void ModernPadContext(SModernPadContextSDL *pContext)
         return;
     const sUIState &UI = pGui->GetUIState();
     pContext->bGameplay = pGui->MenusClosed();
+    pContext->bActive = pContext->bGameplay && pHitman->m_bActive;
+    pContext->bPadControls = g_pSysInterface->m_bUseGameController && !TouchControlsActive();
+    const uint32 lMovement = pHitman->GetActiveMovementType();
+    pContext->bClimbing = lMovement == HM3MC_CLIMBWALL || lMovement == HM3MC_CLIMBLADDER || lMovement == HM3MC_CLIMBDRAINPIPE;
     pContext->bInventoryOpen = UI.bInventoryOpen;
     pContext->bListOpen = UI.bActionMenuOpen || UI.bPickupOpen;
     pContext->bContainerOpen = UI.bContainerMenuOpen;
@@ -304,13 +350,6 @@ static void ModernPadContext(SModernPadContextSDL *pContext)
     pContext->bHasPickup = pPickups && pPickups->m_ActionEntrys.Count() >= 2 && pPickups->m_ActionEntrys[0].m_eActionType != eChangeClothes;
     static const int32 s_alMelee[] = { eStrangle, ePushPerson, eHumanShield, eHumanShieldRelease };
     pContext->bHasMelee = ModernMenuFind(pActions, s_alMelee, SDL_arraysize(s_alMelee)) >= 0;
-    // What ThrowItem would throw (ZHitman3's input control): the right hand's
-    // item, else the left hand's.
-    ZItem *pThrow = pHitman->GetRHandItem();
-    if (!pThrow || !pHitman->IsDropThrowItemAllowed(pThrow))
-        pThrow = pHitman->GetLHandItem();
-    pContext->bThrowable = !pContext->bFirearm && !pContext->bDragOrShield && pThrow && pHitman->IsDropThrowItemAllowed(pThrow) &&
-        pHitman->IsItemThrowable(pThrow);
     pContext->bThrowing = pHitman->IsThrowingStuff();
 }
 
@@ -327,9 +366,13 @@ static void ReadModernGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, const bool
         const SSettingsSDL &Bindings = Settings();
         bool abPhysical[PAD_BUTTON_COUNT];
         for (int32 i = 0; i != PAD_BUTTON_COUNT; i++)
-            abPhysical[i] = (pGamepad && GamepadBindPressed(pGamepad, Bindings.aGamepad[i])) || pbScript[i];
+            abPhysical[i] = (pGamepad && GamepadBindPressed(pGamepad, Bindings.aGamepad[i], MODERN_TRIGGER_PRESSED)) || pbScript[i];
         SModernPadContextSDL Context;
         ModernPadContext(&Context);
+        s_bModernClimbing = Context.bGameplay && Context.bClimbing;
+        ZHitman3 *pMover = Context.bGameplay ? GetHM3GameData()->GetHitman() : 0;
+        s_bModernShoulder = pMover && ReprisalShoulderCameraActive();
+        s_bModernStrafe = pMover && pMover->m_pCurrentControl && pMover->m_pCurrentControl == pMover->m_pControlConsoleStrafe;
         // The keyboard and mouse taking over end the pad's crouch.
         if (!g_pSysInterface->m_bUseGameController)
             s_Modern.bCrouch = false;
@@ -337,7 +380,7 @@ static void ReadModernGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, const bool
         // OPENBLOOD_TRACE_MODERN=1 logs each change of what the layout holds, its
         // requests and the context they were made in.
         if (SDL_getenv("OPENBLOOD_TRACE_MODERN")) {
-            static uint32 s_lLastIn, s_lLastOut, s_lLastContext;
+            static uint32 s_lLastIn, s_lLastOut, s_lLastContext, s_lLastThrow;
             uint32 lIn = 0, lOut = 0;
             for (int32 i = 0; i != PAD_BUTTON_COUNT; i++) {
                 lIn |= abPhysical[i] ? 1u << i : 0u;
@@ -345,10 +388,13 @@ static void ReadModernGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, const bool
             }
             const uint32 lContext = Context.bGameplay | Context.bInventoryOpen << 1 | Context.bListOpen << 2 | Context.bContainerOpen << 3 |
                 Context.bMapOpen << 4 | Context.bFirearm << 5 | Context.bDragOrShield << 6 | Context.bHasAction << 7 |
-                Context.bHasPickup << 8 | Context.bHasMelee << 9 | Context.bScope << 10 | Context.bThrowable << 11;
-            if (lIn != s_lLastIn || lOut != s_lLastOut || lContext != s_lLastContext || s_ModernOut.lRequests)
-                SDL_Log("modern pad: tick %u in %06x out %06x requests %x context %03x focus %d", InputScriptTick(), lIn, lOut,
-                    s_ModernOut.lRequests, lContext, s_ModernOut.bFocus);
+                Context.bHasPickup << 8 | Context.bHasMelee << 9 | Context.bScope << 10 | Context.bThrowing << 11 | Context.bClimbing << 12 |
+                s_bModernShoulder << 13 | s_bModernStrafe << 14;
+            const uint32 lThrow = s_ModernOut.bThrowItem | s_ModernOut.lThrowState << 1;
+            if (lIn != s_lLastIn || lOut != s_lLastOut || lContext != s_lLastContext || s_ModernOut.lRequests || lThrow != s_lLastThrow)
+                SDL_Log("modern pad: tick %u in %06x out %06x requests %x context %04x focus %d throw %x", InputScriptTick(), lIn, lOut,
+                    s_ModernOut.lRequests, lContext, s_ModernOut.bFocus, lThrow);
+            s_lLastThrow = lThrow;
             s_lLastIn = lIn;
             s_lLastOut = lOut;
             s_lLastContext = lContext;
@@ -357,10 +403,6 @@ static void ReadModernGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, const bool
             s_lModernRequests |= s_ModernOut.lRequests;
             s_lModernRequestMs = lNowMs;
         }
-        if (s_ModernOut.bThrowCancel)
-            s_lThrowCancelMs = lNowMs;
-        else if (s_Modern.eThrow == SModernPadSDL::THROW_WINDUP)
-            s_lThrowCancelMs = 0;
         // LT held moves the camera to the shoulder, armed or not, as in Reprisal
         // (poseoffsetoverridesdl.cpp). With a firearm it frames the weapon: the
         // game's weapon controller maintains the aiming pose while this timer is
@@ -418,7 +460,8 @@ static void ReadGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, float *pfAxes, c
     // The pad (and the input script) is read first, so the left stick is still
     // theirs alone.
     if (bModern && s_ModernOut.bWalk)
-        ModernPadShapeStick(&pfAxes[PAD_LEFTX], &pfAxes[PAD_LEFTY], s_ModernOut.bSprint, Bindings.fDeadZone);
+        ModernPadShapeStick(&pfAxes[PAD_LEFTX], &pfAxes[PAD_LEFTY], Bindings.fDeadZone, s_ModernOut.bSprint, s_ModernOut.bCrouch,
+            s_bModernShoulder, s_bModernStrafe);
 }
 
 int32 InputModernPromptSlot(int32 lButton, const char *pszAction)
@@ -459,6 +502,9 @@ int32 InputModernPromptSlot(int32 lButton, const char *pszAction)
         return PAD_RIGHT1;
     case PAD_LEFT1:
         return PAD_RIGHTSTICK;
+    // ThrowItem is LT's ("Aim/Throw Mode").
+    case PAD_LEFTSTICK:
+        return PAD_LEFT2;
     default:
         return lButton;
     }
@@ -619,10 +665,68 @@ void ZGameControlDeviceSDL::Close(SDL_JoystickID Id)
     SDL_free(pIds);
 }
 
+// Reprisal's rumble (openblood.reprisal_aim "vibration"): the strength option
+// (0 to 10, Reprisal's VibrationStrength, default 5).
+static bool ReprisalVibration()
+{
+    return BuiltinModOption("openblood.reprisal_aim", "vibration");
+}
+
+static int32 ReprisalVibrationStrength()
+{
+    const SModSettingDef *pStrength = ModManagerFindSetting("openblood.reprisal_aim", "vibration_strength");
+    const double dStrength = pStrength && (pStrength->eType == MOD_SETTING_INT || pStrength->eType == MOD_SETTING_FLOAT) ? pStrength->dValueNum : 5.0;
+    return SDL_clamp(static_cast<int32>(dStrength + 0.5), 0, 10);
+}
+
+// Reprisal's two new effects (ZHapticsBase::Init, 0x150ae38), the M13 heartbeat
+// and its echo: both motors, attack, decay, sustain, release, then the attack's
+// and the sustain's amplitude. The game's table ends at effect 12, so the port
+// plays them beside it and the stronger one wins, as ZHapticsBase::
+// CalcEffectResult does between effects. Their clock is the haptics' own, the game
+// time (m_fActualTime) that M13's slow motion stretches.
+static const ADSREnvelope s_HeartbeatEnvelope(0.01f, 0.01f, 0.01f, 0.01f, 0.4f, 0.3f, 0.0f);
+static const ADSREnvelope s_HeartbeatEchoEnvelope(0.0f, 0.01f, 0.01f, 0.01f, 0.25f, 0.15f, 0.0f);
+static bool s_abHeartbeat[2];
+static float s_afHeartbeatStart[2];
+
+void InputRumbleHeartbeat(bool bEcho)
+{
+    // As ZHapticsBase::StartEffect, only while vibration is on.
+    if (!ReprisalVibration() || !g_pSysInterface->GetConfiguration() || !g_pSysInterface->GetConfiguration()->GetGenericInt("VibrationMode", 0))
+        return;
+    s_abHeartbeat[bEcho ? 1 : 0] = true;
+    s_afHeartbeatStart[bEcho ? 1 : 0] = static_cast<float>(g_pSysInterface->m_fActualTime);
+    if (SDL_getenv("OPENBLOOD_TRACE_MODERN"))
+        SDL_Log("modern rumble: heartbeat %s at %.3f s", bEcho ? "echo" : "beat", s_afHeartbeatStart[bEcho ? 1 : 0]);
+}
+
+static float HeartbeatAmplitude()
+{
+    float fAmplitude = 0.0f;
+    for (int32 i = 0; i < 2; i++) {
+        if (!s_abHeartbeat[i])
+            continue;
+        const ADSREnvelope &Envelope = i ? s_HeartbeatEchoEnvelope : s_HeartbeatEnvelope;
+        // As ZHapticsBase::EvaluateEffectInfo, a frame behind.
+        const float fTime =
+            static_cast<float>(g_pSysInterface->m_fActualTime) - s_afHeartbeatStart[i] - g_pSysInterface->m_fActualTimeDelta;
+        if (fTime >= Envelope.GetDuration() || fTime < -1.0f)
+            s_abHeartbeat[i] = false;
+        else if (fTime >= 0.0f)
+            fAmplitude = SDL_max(fAmplitude, Envelope.GetAmplitude(fTime));
+    }
+    // Not while the game stands still (bRunAlways false).
+    return g_pSysInterface->DeltaFrameTime != 0.0f ? fAmplitude : 0.0f;
+}
+
 void ZGameControlDeviceSDL::RumbleSetPitch(int iActuator, float fValue)
 {
+    // The PS2's small motor is on or off; Reprisal hands the value on as it is.
     if (iActuator == 0)
         m_fRumbleLarge = SDL_clamp(fValue, 0.0f, 1.0f);
+    else if (iActuator == 1 && ReprisalVibration())
+        m_fRumbleSmall = SDL_clamp(fValue, 0.0f, 1.0f);
     else if (iActuator == 1)
         m_fRumbleSmall = fValue > SMALL_MOTOR_THRESHOLD ? 1.0f : 0.0f;
 }
@@ -631,9 +735,37 @@ void ZGameControlDeviceSDL::SendRumble()
 {
     if (!m_pGamepad)
         return;
-    Uint16 iLarge = static_cast<Uint16>(m_fRumbleLarge * 65535.0f);
-    Uint16 iSmall = static_cast<Uint16>(m_fRumbleSmall * 65535.0f);
+    float fLarge = m_fRumbleLarge;
+    float fSmall = m_fRumbleSmall;
+    if (ReprisalVibration()) {
+        // Reprisal scales the motors (0x150b260) and casts the result straight to
+        // the controller's 16-bit motor values, which leaves at most 2 (3 on a
+        // PlayStation pad) out of 65535: the port takes the scale to apply to the
+        // motors' full range.
+        const float fHeartbeat = HeartbeatAmplitude();
+        const SDL_GamepadType eType = SDL_GetGamepadType(m_pGamepad);
+        const bool bPlayStation = eType == SDL_GAMEPAD_TYPE_PS3 || eType == SDL_GAMEPAD_TYPE_PS4 || eType == SDL_GAMEPAD_TYPE_PS5;
+        const float fScale = ReprisalRumbleScale(ReprisalVibrationStrength(), bPlayStation);
+        fLarge = SDL_min(SDL_max(fLarge, fHeartbeat) * fScale, 1.0f);
+        fSmall = SDL_min(SDL_max(fSmall, fHeartbeat) * fScale, 1.0f);
+    }
+    Uint16 iLarge = static_cast<Uint16>(fLarge * 65535.0f);
+    Uint16 iSmall = static_cast<Uint16>(fSmall * 65535.0f);
     SDL_RumbleGamepad(m_pGamepad, iLarge, iSmall, RUMBLE_REFRESH_MS);
+}
+
+// Reprisal's vibration is on unless the player turns it off (HapticsEnabled,
+// 0x150b134, reads VibrationMode with default 1): with no profile's choice yet,
+// the port's option turns the game's VIBRATION on, which new profiles then keep.
+static void ReprisalVibrationDefault()
+{
+    static bool s_bDone;
+    if (s_bDone || !ReprisalVibration())
+        return;
+    s_bDone = true;
+    CConfiguration *pConfiguration = g_pSysInterface->GetConfiguration();
+    if (pConfiguration && pConfiguration->GetGenericInt("VibrationMode", -1) == -1)
+        pConfiguration->SetGenericOption("VibrationMode", true);
 }
 
 enum {
@@ -943,6 +1075,7 @@ void ZGameControlDeviceSDL::Update()
     bool gameplayButtons[PAD_BUTTON_COUNT];
     memcpy(gameplayButtons, abButtons, sizeof(gameplayButtons));
     ReadKeyboard(abButtons, gameplayButtons, afAxes);
+    ReprisalVibrationDefault();
     UpdateHaptics();
     SendRumble();
     // The original dead-zone normalization divides by the stick length.

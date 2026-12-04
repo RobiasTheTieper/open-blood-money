@@ -8,7 +8,10 @@
 #include "hitman3/characters/hm3actor.h"
 #include "hitman3/background/trailcontrol.h"
 #include "hitman3/levelcontrol/levelcontrolbase.h"
+#include "hitman3/gui/osd.h"
+#include "engine/eventsbase/postfilter.h"
 #include "hitman3/hitman3/_sdl/reprisaloptionssdl.h"
+#include "hitman3/hitman3/_sdl/reprisalrulessdl.h"
 #include "engine/geomsbase/zprojectmarks.h"
 #include "engine/system/sysinterface.h"
 #include "engine/zstdlib/zmath.h"
@@ -20,6 +23,9 @@ void ZHitman3::UpdateDeathSequence()
     // Port: ZHitman3::ClassFrameUpdate calls this first every frame; the
     // Reprisal options kept in the game's own flags are set here.
     ReprisalApplyFrameOptions(this);
+    // Port: SCALED LAST STAND's objective line, popup and skip prompt follow
+    // the last stand's start, head shots and end, as in Reprisal.
+    ReprisalLastStandTrack(this);
     if (!m_bDeathSequenceActive) {
         return;
     }
@@ -28,12 +34,29 @@ void ZHitman3::UpdateDeathSequence()
     if (ReprisalLastStandKills(m_fDeathSequenceNrKillsAbortSequence) <= m_iDeathSequenceNrKills) {
         AbortDeathSequence();
         m_ttDamageGraceTime = g_pSysInterface->FrameTime + ReprisalLastStandGrace(2.0f);
+        ReprisalLastStandTrack(this);
         return;
     }
     if (!(m_CurrentStatus & PLAYER_STATUS_Dead)) {
-        // Port: the game's unused "FrameTime - m_ttDeathSequenceStartTime;" is left out.
+        // Port: with SCALED LAST STAND, Start (Esc on the keyboard) gives up the
+        // last stand and moves the dying post-filter on to 1.5 s, and the HUD's
+        // health drains over the last stand (Reprisal's 0x168a330).
+        const bool bReprisal = ReprisalLastStand();
+        if (bReprisal && ReprisalLastStandTakeSkip()) {
+            Die(true, false);
+            if (m_pPostFilterAnimDeathSequence) {
+                m_pPostFilterAnimDeathSequence->Seek(1.5f);
+            }
+            return;
+        }
         // Port: SCALED LAST STAND lasts longer on Rookie.
-        float fDieTime = m_ttDeathSequenceStartTime + ReprisalLastStandTimeToDie(m_fDeathSequenceTimeToDie);
+        const float fTimeToDie = ReprisalLastStandTimeToDie(m_fDeathSequenceTimeToDie);
+        if (bReprisal && GetHM3GameData()->GetOSD()) {
+            const float fElapsed = static_cast<float>(g_pSysInterface->FrameTime - m_ttDeathSequenceStartTime);
+            GetHM3GameData()->GetOSD()->SetHitpoints(ReprisalLastStandHealth(fElapsed, fTimeToDie));
+        }
+        // Port: the game's unused "FrameTime - m_ttDeathSequenceStartTime;" is left out.
+        float fDieTime = m_ttDeathSequenceStartTime + fTimeToDie;
         float fPostFilterTime = m_ttDeathSequenceStartTime + 0.5f;
         if (fPostFilterTime < g_pSysInterface->FrameTime && !m_bDiePostfilterEnabled) {
             ActivateDeathSequencePostFilter();

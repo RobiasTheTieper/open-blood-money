@@ -47,6 +47,9 @@ static bool ClassifyNavigation(uint32 lIcon, int32 *plKind)
     case CMapObject::Guardquarters:
         *plKind = MAP_ICON_GUARD_QUARTERS;
         return true;
+    case CMapObject::ICA:
+        *plKind = MAP_ICON_ICA;
+        return true;
     default:
         return false;
     }
@@ -164,6 +167,37 @@ static ZGEOM *IconGeom(const ZGEOM *pLegend, const SIconInstance *pIcon)
     return pGeom && pGeom->Active() && pIcon->bVisible ? pGeom : 0;
 }
 
+OBM_PRIVATE_MEMBER(IngameMapGroups, CIngameMap, REFTAB, m_rtGroups);
+
+// The map 47 is on, as Reprisal's minimap follows him from floor to floor:
+// the map group that holds him, else the one he was last in, else the first,
+// as the pause map opens.
+static REF CurrentMapGroup(CIngameMap *pMap, ZHitman3 *pHitman)
+{
+    static const CIngameMap *s_pMap = 0;
+    static REF s_rGroup = 0;
+    if (s_pMap != pMap) {
+        s_pMap = pMap;
+        s_rGroup = 0;
+    }
+    const SMapGroup *pGroup = pHitman ? (pMap->*OBM_PRIVATE(IngameMapFindGroup))(pHitman) : 0;
+    if (pGroup)
+        s_rGroup = pGroup->rMapGroup;
+    if (!s_rGroup) {
+        pGroup = reinterpret_cast<const SMapGroup *>((pMap->*OBM_PRIVATE(IngameMapGroups)).GetRefPtrNr(0));
+        if (pGroup)
+            s_rGroup = pGroup->rMapGroup;
+    }
+    return s_rGroup;
+}
+
+// Whether a geom is on the given map (CIngameMap::IsIconVisible).
+static bool OnMapGroup(CIngameMap *pMap, ZGEOM *pGeom, REF rGroup)
+{
+    const SMapGroup *pGroup = (pMap->*OBM_PRIVATE(IngameMapFindGroup))(pGeom);
+    return pGroup && rGroup && pGroup->rMapGroup == rGroup;
+}
+
 int32 MapIconsGather(SMapIconSDL *pIcons, int32 lMax, bool bNavigation)
 {
     if (!g_pGameData || lMax <= 0)
@@ -171,7 +205,8 @@ int32 MapIconsGather(SMapIconSDL *pIcons, int32 lMax, bool bNavigation)
     CIngameMap *pMap = GetHM3GameData()->GetIngameMap();
     if (!pMap)
         return 0;
-    const ZHitman3 *pHitman = GetHM3GameData()->GetHitman();
+    ZHitman3 *pHitman = GetHM3GameData()->GetHitman();
+    const REF rCurrent = CurrentMapGroup(pMap, pHitman);
     const ZGEOM *pLegend = MapLegendRoot(pMap);
     int32 lCount = 0;
     REFTAB &Icons = pMap->*OBM_PRIVATE(IngameMapIcons);
@@ -197,6 +232,7 @@ int32 MapIconsGather(SMapIconSDL *pIcons, int32 lMax, bool bNavigation)
         Out.vPosition[1] = 0.0f;
         Out.vPosition[2] = 0.0f;
         pGeom->GetRootPoint(Out.vPosition);
+        Out.bCurrent = OnMapGroup(pMap, pGeom, rCurrent);
     }
     return lCount;
 }
@@ -209,8 +245,7 @@ int32 MapLabelsGather(SMapLabelSDL *pLabels, int32 lMax)
     ZHitman3 *pHitman = GetHM3GameData()->GetHitman();
     if (!pMap || !pHitman)
         return 0;
-    // The map 47 is on, as the pause map would open it.
-    const SMapGroup *pHitmanMap = (pMap->*OBM_PRIVATE(IngameMapFindGroup))(pHitman);
+    const REF rCurrent = CurrentMapGroup(pMap, pHitman);
     const ZGEOM *pLegend = MapLegendRoot(pMap);
     int32 lCount = 0;
     REFTAB &Texts = pMap->*OBM_PRIVATE(IngameMapTexts);
@@ -232,8 +267,7 @@ int32 MapLabelsGather(SMapLabelSDL *pLabels, int32 lMax)
         Out.vPosition[1] = 0.0f;
         Out.vPosition[2] = 0.0f;
         pGeom->GetRootPoint(Out.vPosition);
-        const SMapGroup *pGroup = (pMap->*OBM_PRIVATE(IngameMapFindGroup))(pGeom);
-        Out.bCurrent = pGroup && pHitmanMap && pGroup->rMapGroup == pHitmanMap->rMapGroup;
+        Out.bCurrent = OnMapGroup(pMap, pGeom, rCurrent);
     }
     return lCount;
 }
@@ -273,6 +307,8 @@ const char *MapIconKindName(int32 lKind)
         return "pickup";
     case MAP_ICON_GUARD_QUARTERS:
         return "guard_quarters";
+    case MAP_ICON_ICA:
+        return "ica";
     default:
         return "other";
     }

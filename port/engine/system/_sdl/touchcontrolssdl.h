@@ -37,6 +37,9 @@ enum ETouchButtonIdSDL {
     TOUCH_BTN_MAP,
     TOUCH_BTN_BRIEFING,
     TOUCH_BTN_PAUSE,
+    // Reprisal layout only: Equip Disguise and Place/Retrieve Item.
+    TOUCH_BTN_DISGUISE,
+    TOUCH_BTN_PLACE,
     // Inventory carousel overlay
     TOUCH_BTN_INV_PREV,
     TOUCH_BTN_INV_NEXT,
@@ -73,6 +76,12 @@ enum ETouchButtonIdSDL {
     TOUCH_BTN_COUNT
 };
 
+// The last gameplay control the layout editor and presets store (offsets,
+// hidden flags, scales and opacities are indexed up to it).
+enum {
+    TOUCH_BTN_LAYOUT_LAST = TOUCH_BTN_PLACE
+};
+
 struct STouchViewportSDL {
     float fWidth;
     float fHeight;
@@ -80,6 +89,10 @@ struct STouchViewportSDL {
     float fSafeTop;
     float fSafeRight;
     float fSafeBottom;
+    // Reprisal picks its phone or tablet layout (DeviceIsTablet); pixels per
+    // window unit scale Feral's gesture thresholds, which are in pixels.
+    bool bTablet;
+    float fPixelDensity;
 };
 
 struct STouchContextSDL {
@@ -120,6 +133,24 @@ struct STouchContextSDL {
     // The EHM3Action (hitman3/gui/ingamemenus.h) of the first action entry;
     // the Reprisal layout picks the contextual action icon from it.
     int32 lActionType;
+    // Reprisal's context rules (touch-controls.md): a tap on the Action Area
+    // performs the action (Hitman's action is not none, place or retrieve);
+    // the action is a disguise, a place or a retrieve; the firearm can be
+    // reloaded; a coin is in the right hand; Fire acts on release (all but a
+    // firearm or the fibre wire); aim assist is on Lock-on.
+    bool bTapAction;
+    bool bCanDisguise;
+    bool bCanPlace;
+    bool bCanRetrieve;
+    bool bCanReload;
+    bool bHasCoin;
+    bool bFireRelease;
+    bool bLockon;
+    // The Reprisal HUD's osd.xml points in window units, zero when unknown:
+    // the minimap element (x, y, width, height), which the minimap deadzone
+    // covers, and minimap_button, where the map button goes without it.
+    float afMinimap[4];
+    float afMapPoint[2];
 };
 
 struct STouchButtonRectSDL {
@@ -179,6 +210,8 @@ struct STouchRenderSnapshotSDL {
     bool bInventoryLatched;
     bool bSneakToggled;
     bool bInstinctActive;
+    // The Reprisal scope's zoom toggle has zoomed in (its icon offers 2X).
+    bool bScopeZoomed;
     STouchRippleSDL aRipples[4];
 };
 
@@ -198,6 +231,11 @@ void TouchControlsBeginFrame(SDL_Window *pWindow);
 void TouchControlsApply(bool *pbButtons, float *pfAxes);
 bool TouchControlsDirectLookActive();
 bool TouchControlsModBindingHeld(const char *pszModId, const char *pszBindingId);
+// The Reprisal layout is in gameplay: on a ladder, drainpipe or climbing wall its
+// crouch button held past its hold (ex3, *pbHeld) is FastDescend, and its toggled
+// crouch does not lean (inputcontroloverridesdl.cpp). Callers check
+// TouchControlsActive.
+bool TouchControlsReprisalFastDescend(bool *pbHeld);
 void TouchControlsDraw();
 bool TouchControlsEditLayout(SDL_Window *window);
 
@@ -212,10 +250,13 @@ bool TouchControlsCoreActive(bool bDebugUiOpen);
 void TouchControlsCoreStepFrame(const STouchViewportSDL &Viewport, const STouchContextSDL &Context, float fDeltaSeconds,
     STouchMenuTapSDL *pMenuTapOut);
 bool TouchControlsCoreFingerDown(SDL_FingerID FingerId, float fX, float fY, uint64 lNowMs);
-bool TouchControlsCoreFingerMotion(SDL_FingerID FingerId, float fX, float fY, float fDx, float fDy, uint64 lNowMs);
+// lNowUs, when not 0, is the same time in microseconds, for the trackpad's speed.
+bool TouchControlsCoreFingerMotion(SDL_FingerID FingerId, float fX, float fY, float fDx, float fDy, uint64 lNowMs, uint64 lNowUs = 0);
 bool TouchControlsCoreFingerUp(SDL_FingerID FingerId, float fX, float fY, bool bCanceled, uint64 lNowMs);
 void TouchControlsCoreBackButton();
 void TouchControlsCoreSample(bool *pbButtons, float *pfAxes, bool *pbDirectLook, bool *pbInstinctHeld);
 void TouchControlsCoreGetSnapshot(STouchRenderSnapshotSDL *pSnapshot);
+// Feral's virtual canvas for a viewport: 1920 wide up to 16:9, else 1080 tall.
+void TouchControlsCoreCanvas(const STouchViewportSDL &Viewport, float *pfWidth, float *pfHeight);
 
 #endif

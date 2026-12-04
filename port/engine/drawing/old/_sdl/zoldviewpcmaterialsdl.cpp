@@ -1018,7 +1018,7 @@ static bool DrawPcMaterialEntry(ZOldViewSDL *pView, const ZSortEntry *pEntry, ui
             break;
         if (lMode == PCMAT_DRAW_NORMAL && !pGeomViewEntry->IsLocal())
             HighlightRecordMesh(pList, pGeomDraw->m_pBaseGeom, Vertex.ObjectToClip, pSubMesh->lFirstIndex, pSubMesh->lNrIndices,
-                pSubMesh->lFirstVertex, pCamera->m_RootToClip, pVertexBuffer, pMesh->pIndexBuffer, true);
+                pSubMesh->lFirstVertex, pCamera->m_RootToClip, pVertexBuffer, pMesh->pIndexBuffer, true, pPrimBase);
         DrawListSetExtraTextures(pList, PCMAT_EXTRA_TEXTURES, apExtra, alSamplers);
         if (bProjected) {
             uint32 aViewport[4];

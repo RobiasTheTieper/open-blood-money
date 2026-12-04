@@ -18,13 +18,17 @@
 #include "openblood/crt.h"
 
 // The game's front box for 47 (ZHitman3::ClassFrameUpdate) is 30 to each side,
-// 60 up and down and 80 along, its centre 70 ahead. Reprisal's close-combat box
-// (CloseCombatBoxWidth 110, CloseCombatMaxDistance 30, CloseCombatBackwardsOffset
-// 100) reaches as far ahead but 110 to each side and 110 behind.
+// 60 up and down and 80 along, its centre 70 ahead. Reprisal builds its
+// close-combat box from three preferences (registered defaults below): half
+// extents (W, 60, D + B), centre 10 - D ahead, so it reaches as far ahead but
+// 110 to each side and 110 behind.
+static const float CLOSE_COMBAT_MAX_DISTANCE = 30.0f;    // CloseCombatMaxDistance (D)
+static const float CLOSE_COMBAT_BACKWARDS_OFFSET = 100.0f; // CloseCombatBackwardsOffset (B)
+static const float CLOSE_COMBAT_BOX_WIDTH = 110.0f;      // CloseCombatBoxWidth (W)
 static const float GAME_FRONT_RANGE[3] = { 30.0f, 60.0f, 80.0f };
 static const float GAME_FRONT_OFFSET_Z = 10.0f - 80.0f;
-static const float REPRISAL_FRONT_RANGE[3] = { 110.0f, 60.0f, 130.0f };
-static const float REPRISAL_FRONT_OFFSET[3] = { 0.0f, 0.0f, 10.0f - 30.0f };
+static const float REPRISAL_FRONT_RANGE[3] = { CLOSE_COMBAT_BOX_WIDTH, 60.0f, CLOSE_COMBAT_MAX_DISTANCE + CLOSE_COMBAT_BACKWARDS_OFFSET };
+static const float REPRISAL_FRONT_OFFSET[3] = { 0.0f, 0.0f, 10.0f - CLOSE_COMBAT_MAX_DISTANCE };
 
 static bool s_bGameFrontBox;
 

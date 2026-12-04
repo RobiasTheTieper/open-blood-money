@@ -380,5 +380,14 @@ void PcTuningTestFrame()
         RunMap(lFrame);
     } else if (SDL_strcmp(s_pszScenario, "pip") == 0) {
         RunPip(lFrame);
+    } else if (SDL_strcmp(s_pszScenario, "seccam") == 0) {
+        // A security camera's inset on 47, as ZSecurityCamera::SetupPictureInPicture
+        // opens it (the tint and the border), captured while it shows.
+        if (lFrame == 100) {
+            int32 lId = pData->GetEventCamera()->PushEvent(pHitman, eEventCameraType_SecurityCamera, 0, 0, 0, EventCamera::eDefault);
+            SDL_Log("pctuning test: security camera inset PushEvent %d", lId);
+        }
+        if (lFrame == 160 || lFrame == 220)
+            CaptureNow(lFrame);
     }
 }

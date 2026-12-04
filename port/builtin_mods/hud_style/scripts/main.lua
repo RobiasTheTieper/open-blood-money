@@ -13,6 +13,7 @@ local function restore_vanilla()
   obm.hud.set_vanilla_visible("weapon", true)
   obm.hud.set_vanilla_visible("actions", true)
   obm.hud.set_vanilla_visible("rating", true)
+  obm.hud.set_vanilla_visible("info", true)
 end
 
 local function current_style()
@@ -44,3 +45,5 @@ end)
 obm.on("shutdown", function()
   restore_vanilla()
 end)
+
+require("reprisal_prompts") -- the Reprisal weapons mod's skip prompt and popups, over the HUD

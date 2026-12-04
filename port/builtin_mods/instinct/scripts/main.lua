@@ -1,49 +1,56 @@
--- Instinct mode, as Feral's Hitman: Blood Money - Reprisal shows it. While
--- the binding is held (a tap of the touch button toggles it) time runs at
--- 70 % at once, the picture fades to grey over half a second and the music
--- quietens. Everything within 1000 units of 47 is highlighted at once, each
--- kind in its own colours: targets and VIPs in dark red, guards and police in
--- dark grey, and the objects he can use (doors, switches, elevator panels,
--- the places to put a bomb or an item, items to pick up) in pale khaki, each
--- covered with its colour inside a lighter outline. The windows and
--- drainpipes he can climb are covered as objects too. As in
--- Reprisal it shows only what 47 can see: nothing through walls, and no
--- labels.
+-- Instinct mode, as Feral's Hitman: Blood Money - Reprisal has it
+-- (docs/development/reprisal-differences/instinct-and-highlights.md).
+-- Hold the binding (a tap of the touch button toggles it): time runs at 70 %
+-- at once, the picture fades to grey over half a second, the music quietens,
+-- the game's sounds lose their highs, and Reprisal's Instinct sounds play.
+-- Within 1000 units of 47 (origin to origin) targets and VIPs are
+-- highlighted in dark red, guards and police in dark grey, and Reprisal's
+-- tracked objects (anything with an action, security cameras, explosives and
+-- bomb places, and the climbable drainpipes and windows of Reprisal's
+-- overrides file) in khaki. Instinct is refused during cut sequences and the
+-- special cameras, and turned off by the map, the pickup menu and the
+-- syringe used on an item (scripts/instinct_state.lua).
 --
 -- The highlights are the port's highlight renderer (obm.fx.highlight_overlay),
--- drawn after the grey picture so they keep their colours; this mod chooses
--- what, and in which colours.
+-- drawn after the grey picture so they keep their colours; obm.instinct
+-- chooses the objects.
 
--- Root units are centimetres (47 is about 190 tall).
+local State = require("instinct_state")
+
+-- Reprisal's preference defaults.
+-- InstinctModeRange is unset in Reprisal: the static 1000 units (10 m).
 local RANGE = 1000
+-- InstinctModeTimeMultiplier.
 local TIME_SCALE = 0.7
--- The picture greys and comes back linearly over this long.
-local FADE_SECONDS = 0.5
--- A faint darkening of the picture's corners.
-local VIGNETTE = 0.12
--- The music while Instinct is on, and the music the level's emitters play
--- (a club's or a radio's), eased over a twentieth of a second.
+-- InstinctModeMusicVolumePercent, faded over a twentieth of a second.
 local MUSIC = 0.5
--- The highs of the game's sounds (InstinctModeLowpassPercent).
-local HIGHS = 0.67
-local MUSIC_EMITTERS = 0.4
 local DUCK_SECONDS = 0.05
+-- InstinctModeLowpassPercent.
+local HIGHS = 0.67
+-- InstinctModeGenericVolumePercent: these sound objects of M01.
+local GENERIC = 0.4
+local M01_EMITTERS = { "CelloMusic", "Mulher_Dulce_YardMusic", "Waterfall", "WaterfallRumble", "Waterfall_Extra" }
+-- InstinctModeHipHopVolumePercent: every sound object of M00 named HipHop.
+local HIPHOP = 0.2
 
--- Reprisal's colours, red, green, blue and alpha from 0 to 1.
+-- Reprisal's colours (0xAARRGGBB words), red, green, blue and alpha from 0 to 1.
 local TARGET = { fill = { 0.176, 0.071, 0.063, 0.851 }, outline = { 0.549, 0.118, 0.110, 1.0 } }
 local GUARD = { fill = { 0.133, 0.133, 0.133, 0.851 }, outline = { 0.812, 0.812, 0.812, 1.0 } }
 local OBJECT = { fill = { 0.522, 0.502, 0.384, 0.851 }, outline = { 0.776, 0.765, 0.678, 1.0 } }
--- OBJECT as 0xRRGGBB and alpha, for the windows drawn on the HUD.
-local OBJECT_FILL_RGB, OBJECT_FILL_ALPHA = 0x858062, 0.851
-local OBJECT_OUTLINE_RGB = 0xc6c3ad
+local CATEGORY = { object = OBJECT, climbable = OBJECT }
 
--- Whether Instinct is on, how grey the picture is (0 to 1) and how far the
--- music is lowered (0 to 1).
-local active = false
-local level = 0
+local instinct = State.new()
+-- How far the music is lowered (0 to 1), and whether the sounds are changed.
 local duck = 0
 local ducked = false
 local highs_low = false
+-- VIPs seen alive: Reprisal never removes a VIP's highlight, so a dead VIP keeps it.
+local vips = {}
+
+obm.on("scene_loaded", function()
+  instinct = State.new()
+  vips = {}
+end)
 
 local function approach(value, target, rate, dt)
   local step = rate * dt
@@ -56,102 +63,68 @@ local function distance(a, b)
   return math.sqrt(dx * dx + dy * dy + dz * dz)
 end
 
-local function overlay(ref, colours)
-  obm.fx.highlight_overlay(ref, colours.fill, colours.outline)
+-- The level's own music emitters Instinct lowers further: M01's named ones
+-- and M00's HipHop.
+local function level_emitters(on)
+  local scene = string.upper(obm.scene.name() or "")
+  if scene:find("^M01") then
+    local list = {}
+    for i, name in ipairs(M01_EMITTERS) do list[i] = { name, volume = on and GENERIC or 1 } end
+    return list
+  elseif scene:find("^M00") then
+    return { { "HipHop", volume = on and HIPHOP or 1, all = true } }
+  end
 end
 
--- Targets first, then guards, then objects: the first highlight of an
--- object is the one drawn, and the renderer takes only so many.
+local function overlay(ref, colours, subobjects)
+  obm.fx.highlight_overlay(ref, colours.fill, colours.outline, subobjects)
+end
+
+-- Targets first, then guards, then objects nearest first: the first highlight
+-- of a geom is the one drawn, and the renderer takes only so many.
 local function highlight(player)
   local guards = {}
   for _, actor in ipairs(obm.world.actors()) do
-    if actor.alive and distance(actor, player) <= RANGE then
-      local role = actor.role
-      if role == "target" or role == "optional_target" or role == "vip" then
+    local role = actor.role
+    if role == "vip" and actor.alive then vips[actor.ref] = true end
+    if distance(actor, player) < RANGE then
+      if vips[actor.ref] or (actor.alive and (role == "target" or role == "optional_target" or role == "vip")) then
         overlay(actor.ref, TARGET)
-      elseif (role == "guard" or role == "police") and actor.species == "human" then
+      elseif actor.alive and (role == "guard" or role == "police") then
         guards[#guards + 1] = actor.ref
       end
     end
   end
   for _, ref in ipairs(guards) do overlay(ref, GUARD) end
-  local objects = obm.world.interactables(RANGE)
-  table.sort(objects, function(a, b) return a.dist < b.dist end)
-  for _, object in ipairs(objects) do overlay(object.ref, OBJECT) end
-  -- Climbable windows and drainpipes, as Reprisal's Climbable category: their
-  -- models in the objects' colours.
-  for _, guide in ipairs(obm.world.traversal_guides()) do
-    if distance(guide, player) <= RANGE then
-      for _, ref in ipairs(guide.models) do overlay(ref, OBJECT) end
-    end
+  -- An override of Reprisal's file may name some mesh sub-objects only.
+  for _, object in ipairs(obm.instinct.objects(RANGE)) do
+    overlay(object.ref, CATEGORY[object.category] or OBJECT, object.subobjects)
   end
 end
 
-obm.on("frame", function()
-  local dt = math.min(obm.time.real_dt(), 0.1)
+obm.on("frame", function(dt)
+  dt = dt or 0
   local player = obm.world.player()
-  local playing = obm.hud.game_hud_shown() and player and player.alive
-  active = playing and obm.input.binding_down("instinct") or false
-  level = approach(level, active and 1 or 0, 1 / FADE_SECONDS, dt)
-  if not player then level = 0 end
-  -- The slowdown is a ceiling against other mods' scales, and leaves the
-  -- sound's pitch alone.
+  local game = player and obm.instinct.state()
+  local active = State.step(instinct, game, obm.input.binding_down("instinct"), dt, obm.instinct.sound)
+  -- The time cap applies at once; slower scales of other code still win.
   obm.time.set_scale_cap(active and TIME_SCALE or 1)
+  -- The music fades at its own rate; the highs and the level's emitters
+  -- change at once.
   duck = approach(duck, active and 1 or 0, 1 / DUCK_SECONDS, dt)
-  -- Every frame while lowered, so music that starts meanwhile is lowered too.
-  -- The highs drop to 67% (InstinctModeLowpassPercent), eased by the mixer.
   if active ~= highs_low then
     obm.audio.set_high_gain(active and HIGHS or 1)
     highs_low = active
   end
   if duck > 0 or ducked then
-    obm.audio.duck_music(1 - (1 - MUSIC) * duck, 1 - (1 - MUSIC_EMITTERS) * duck)
+    local music = 1 - (1 - MUSIC) * duck
+    obm.audio.duck_music(music, music)
+    local emitters = level_emitters(active)
+    if emitters then obm.instinct.duck_emitters(emitters, music, music) end
     ducked = duck > 0
   end
-  if level > 0 then
-    obm.fx.set_highlight_style({
-      saturation = 1 - level,
-      vignette = VIGNETTE * level,
-      occluder = player.ref,
-      pulse = 0,
-    })
+  if instinct.blend > 0 and player then
+    obm.fx.set_highlight_style({ saturation = 1 - instinct.blend, occluder = player.ref, pulse = 0 })
   end
-  if active then highlight(player) end
-end)
-
--- Whether the camera sees the point, nothing solid in between.
-local function in_sight(pose, x, y, z)
-  local hit = obm.world.raycast(pose.x, pose.y, pose.z, x, y, z)
-  if not hit then return true end
-  local dx, dy, dz = hit.x - x, hit.y - y, hit.z - z
-  return dx * dx + dy * dy + dz * dz < 60 * 60
-end
-
--- A climbable window, or a drainpipe with no model of its own (the guide is
--- all there is): its face covered in the objects' colours inside their
--- outline, as a model's highlight looks, when in reach and in sight.
-obm.on("hud_draw", function()
-  if not active or not obm.hud.game_hud_shown() then return end
-  local player = obm.world.player()
-  if not player or not player.alive then return end
-  local hud = obm.hud.size()
-  -- The renderer's outline: 2 pixels of a 1080-line picture.
-  local outline = math.max(1, hud.h * 2 / 1080)
-  local pose = obm.camera.get_pose()
-  for _, guide in ipairs(obm.world.traversal_guides()) do
-    if #guide.models == 0 and #guide.corners == 4 and distance(guide, player) <= RANGE
-        and (not pose or in_sight(pose, guide.x, guide.y, guide.z)) then
-      local points = {}
-      for _, corner in ipairs(guide.corners) do
-        local px, py, visible = obm.hud.world_to_screen(corner.x, corner.y, corner.z)
-        if not visible then points = nil break end
-        points[#points + 1] = px
-        points[#points + 1] = py
-      end
-      if points then
-        obm.hud.polygon(points, OBJECT_FILL_RGB, OBJECT_FILL_ALPHA)
-        obm.hud.polygon(points, OBJECT_OUTLINE_RGB, 1, false, outline)
-      end
-    end
-  end
+  if active and player then highlight(player) end
 end)

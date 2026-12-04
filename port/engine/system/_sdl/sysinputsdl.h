@@ -173,6 +173,10 @@ void InputSetLookScale(float fScale);
 struct SModernPadContextSDL {
     // 47's controls: no menu or list open, no cut sequence or death.
     bool bGameplay;
+    // 47's input is live (ZHM3InputControl::m_bActive), in gameplay.
+    bool bActive;
+    // The pad, not the keyboard and mouse or the touch controls, drives 47.
+    bool bPadControls;
     // Over 47's controls: the inventory, the action or pickup list, the container
     // list, the map.
     bool bInventoryOpen;
@@ -193,10 +197,18 @@ struct SModernPadContextSDL {
     bool bHasAction;
     bool bHasPickup;
     bool bHasMelee;
-    // 47 holds something he can throw (a coin, a knife), and no firearm; he is
-    // winding up or making a throw (ThrowItem).
-    bool bThrowable;
+    // 47 is winding up or making a throw (his link action is ThrowItem).
     bool bThrowing;
+    // On a ladder, a drainpipe or a climbing wall.
+    bool bClimbing;
+};
+
+// Reprisal's throw state for the Modern gamepad (ZHM3InputControl +0x2c): what a
+// throw that is no longer wound up does.
+enum EModernThrowStateSDL {
+    MODERN_THROW_RELEASE = 0,
+    MODERN_THROW_KEEP = 1,
+    MODERN_THROW_CALL_OFF = 2
 };
 
 struct SModernPadOutputSDL {
@@ -206,11 +218,17 @@ struct SModernPadOutputSDL {
     // LT held: the shoulder camera, and frame the weapon. RB held: Instinct.
     bool bFocus;
     bool bInstinct;
-    // LT let go of a throw it was winding up: the throw is called off.
-    bool bThrowCancel;
-    // The left stick walks (ModernPadShapeStick), or runs while LB is held.
+    // Throw mode as the game's ThrowItem (m_bThrowItem) is to read it, and the
+    // throw state (EModernThrowStateSDL).
+    bool bThrowItem;
+    int32 lThrowState;
+    // RS held on a ladder, drainpipe or climbing wall: FastDescend.
+    bool bFastDescend;
+    // The left stick sets the speed (ModernPadShapeStick): LB held is Run, and
+    // RS's crouch is on.
     bool bWalk;
     bool bSprint;
+    bool bCrouch;
 };
 
 struct SModernPadSDL {
@@ -220,11 +238,7 @@ struct SModernPadSDL {
         PULSE_MS = 50,
         MELEE_PULSE_MS = 100,
         INVENTORY_TIMEOUT_MS = 750,
-        CANCEL_RETRY_MS = 200,
-        // L3 held at least this long reads as held (ThrowItem is holddown).
-        THROW_MIN_MS = 260,
-        THROW_CHARGE_MS = 450,
-        THROW_WAIT_MS = 2000
+        CANCEL_RETRY_MS = 200
     };
     enum EOwner {
         OWNER_NONE = 0,
@@ -249,19 +263,15 @@ struct SModernPadSDL {
         CANCEL_INVENTORY = 1,
         CANCEL_LIST = 2
     };
-    // With something throwable in hand, LT or RT held holds L3: 47 winds up the
-    // throw (ThrowItem, holddown(leftstick); triangle would drop the item). RT
-    // pressed during LT's wind-up, or RT let go after its own, lets go: he throws.
-    // LT let go first calls the throw off (bThrowCancel). L3 stays down at least
-    // THROW_MIN_MS either way, and for a throw until the game has started it: with a controller the
-    // game starts ThrowItem only after 0.5 s more (ZHM3InputControl::
-    // UpdateBaseActions), and has wound it up THROW_CHARGE_MS, so a quick press
-    // still throws well; THROW_WAIT_MS at most.
-    enum EThrow {
-        THROW_IDLE = 0,
-        THROW_WINDUP = 1,
-        THROW_LETGO = 2
-    };
+    // Throw mode, as Reprisal's Modern gamepad has it (ZHM3InputControl,
+    // 0x16c51b8): LT (ThrowItem) held keeps it on; RT (FireWeapon) or D-down
+    // (DropItem) ends it. A firearm in the right hand is thrown only after L3
+    // (FeralThrowModeToggle) pressed with LT held sets the gun latch
+    // (GamepadThrowGunCombo). While 47 throws, the state says what letting go of
+    // the wind-up does: RT throws, D-down calls it off and drops, LT let go calls
+    // it off. The game reads ThrowItem as holddown(leftstick), so the layout holds
+    // L3 throughout play with the pad and the input control reads throw mode
+    // instead (inputcontroloverridesdl.cpp): the wind-up starts at once.
     struct SButton {
         bool bDown;
         uint8 eOwner;
@@ -281,29 +291,22 @@ struct SModernPadSDL {
     uint8 eCancel;
     int32 lCancelHold;
     uint64 lCancelMs;
-    // RS toggles crouching (CrouchSneak, left1 held).
+    // RS toggles crouching (CrouchSneak, left1 held), except on a ladder,
+    // drainpipe or climbing wall, where held it is FastDescend.
     bool bCrouch;
-    uint8 eThrow;
-    int32 lThrowButton;
-    uint64 lThrowMs;
-    // The throw (not called off) waits for the game to start it; when 47 began
-    // winding up.
-    bool bThrowWait;
-    bool bWasThrowing;
-    uint64 lThrowingMs;
+    bool bThrowMode;
+    bool bThrowLatch;
+    int32 lThrowState;
+    // This step: L3 pressed (FeralThrowModeToggle); D-down dropped (DropItem).
+    bool bThrowToggle;
+    bool bDropPressed;
 
     void Reset() { SDL_zerop(this); }
     void Step(const bool *pbPhysical, const SModernPadContextSDL &Context, uint64 lNowMs, SModernPadOutputSDL *pOut);
     bool Owns(int32 lButton, const SModernPadContextSDL &Context) const;
     void Pulse(int32 lButton, uint64 lNowMs, uint64 lMs);
     bool PulseDown(int32 lButton, uint64 lNowMs) const { return lNowMs >= alPulseFrom[lButton] && lNowMs < alPulseUntil[lButton]; }
-    void StartThrow(int32 lButton, uint64 lNowMs)
-    {
-        eThrow = THROW_WINDUP;
-        lThrowButton = lButton;
-        lThrowMs = lNowMs;
-        bThrowWait = false;
-    }
+    void StepThrow(const bool *pbPhysical, const SModernPadContextSDL &Context, uint64 lNowMs, SModernPadOutputSDL *pOut);
     void Press(int32 lButton, const SModernPadContextSDL &Context, uint64 lNowMs, SModernPadOutputSDL *pOut);
     void Hold(int32 lButton, const SModernPadContextSDL &Context, uint64 lNowMs, SModernPadOutputSDL *pOut);
     void Release(int32 lButton, const SModernPadContextSDL &Context, uint64 lNowMs, SModernPadOutputSDL *pOut);
@@ -313,12 +316,9 @@ struct SModernPadSDL {
 inline bool SModernPadSDL::Owns(int32 lButton, const SModernPadContextSDL &Context) const
 {
     switch (lButton) {
-    // RT fires (right1) everywhere, through the plain mapping's swap; with
-    // something throwable in hand it throws.
+    // RT fires (right1) everywhere, through the plain mapping's swap.
     case PAD_RIGHT2:
-        return Context.bGameplay && Context.bThrowable;
     case PAD_START:
-    case PAD_LEFTSTICK:
         return false;
     // B backs out of the inventory, the lists and the map.
     case PAD_CIRCLE:
@@ -358,24 +358,17 @@ inline void SModernPadSDL::Press(int32 lButton, const SModernPadContextSDL &Cont
     SButton &Button = aButtons[lButton];
     switch (lButton) {
     case PAD_LEFT2:
-        // LT looks through a scoped weapon's scope, or winds up a throw.
+        // LT looks through a scoped weapon's scope; held, it is throw mode too
+        // (StepThrow).
         if (Context.bSniperWeapon && !Context.bScope)
             pOut->lRequests |= INPUT_MODERN_SCOPE_IN;
-        else if (Context.bThrowable && eThrow == THROW_IDLE)
-            StartThrow(PAD_LEFT2, lNowMs);
         break;
-    case PAD_RIGHT2:
-        // RT throws what LT winds up, or winds up a throw of its own.
-        if (eThrow == THROW_WINDUP && lThrowButton == PAD_LEFT2) {
-            eThrow = THROW_LETGO;
-            bThrowWait = true;
-            aButtons[PAD_LEFT2].bDone = true;
-        } else if (eThrow == THROW_IDLE) {
-            StartThrow(PAD_RIGHT2, lNowMs);
-        }
+    case PAD_LEFTSTICK:
+        bThrowToggle = true;
         break;
     case PAD_RIGHTSTICK:
-        bCrouch = !bCrouch;
+        if (!Context.bClimbing)
+            bCrouch = !bCrouch;
         break;
     case PAD_CROSS:
         if (Context.bInventoryOpen) {
@@ -420,10 +413,12 @@ inline void SModernPadSDL::Press(int32 lButton, const SModernPadContextSDL &Cont
     case PAD_DOWN:
         // Zoom with a scope or binoculars; otherwise holster (Holster, square
         // fasttap) or drop (DropItem, triangle tap).
-        if (Context.bScope || Context.bBinoculars)
+        if (Context.bScope || Context.bBinoculars) {
             Button.lTarget = lButton;
-        else
+        } else {
             Pulse(lButton == PAD_UP ? PAD_SQUARE : PAD_TRIANGLE, lNowMs, PULSE_MS);
+            bDropPressed = lButton == PAD_DOWN;
+        }
         break;
     case PAD_LEFT:
     case PAD_RIGHT:
@@ -486,12 +481,6 @@ inline void SModernPadSDL::Hold(int32 lButton, const SModernPadContextSDL &Conte
 
 inline void SModernPadSDL::Release(int32 lButton, const SModernPadContextSDL &Context, uint64 lNowMs, SModernPadOutputSDL *pOut)
 {
-    if (eThrow == THROW_WINDUP && lButton == lThrowButton) {
-        // LT let go calls its throw off; RT let go throws.
-        eThrow = THROW_LETGO;
-        pOut->bThrowCancel = lButton == PAD_LEFT2;
-        bThrowWait = lButton != PAD_LEFT2;
-    }
     if (lButton == PAD_LEFT2) {
         if (Context.bScope)
             pOut->lRequests |= INPUT_MODERN_SCOPE_OUT;
@@ -558,14 +547,11 @@ inline void SModernPadSDL::Step(const bool *pbPhysical, const SModernPadContextS
         eInventory = INVENTORY_IDLE;
         eCancel = CANCEL_NONE;
         bCrouch = false;
-        // A menu or cut sequence calls a throw off; L3 still waits out
-        // THROW_MIN_MS below.
-        if (eThrow == THROW_WINDUP) {
-            eThrow = THROW_LETGO;
-            pOut->bThrowCancel = true;
-        }
-        bThrowWait = false;
+        bThrowMode = false;
+        bThrowLatch = false;
     }
+    bThrowToggle = false;
+    bDropPressed = false;
     for (int32 i = 0; i < PAD_BUTTON_COUNT; i++) {
         SButton &Button = aButtons[i];
         const bool bDown = pbPhysical[i];
@@ -629,15 +615,7 @@ inline void SModernPadSDL::Step(const bool *pbPhysical, const SModernPadContextS
         pOut->abPad[lCancelHold] = true;
     if (bCrouch)
         pOut->abPad[PAD_LEFT1] = true;
-    if (Context.bThrowing && !bWasThrowing)
-        lThrowingMs = lNowMs;
-    bWasThrowing = Context.bThrowing;
-    const bool bCharged = Context.bThrowing && lNowMs - lThrowingMs >= THROW_CHARGE_MS;
-    if (eThrow == THROW_LETGO && lNowMs - lThrowMs >= THROW_MIN_MS &&
-        (!bThrowWait || bCharged || !Context.bThrowable || lNowMs - lThrowMs >= THROW_WAIT_MS))
-        eThrow = THROW_IDLE;
-    if (eThrow != THROW_IDLE)
-        pOut->abPad[PAD_LEFTSTICK] = true;
+    StepThrow(pbPhysical, Context, lNowMs, pOut);
     if (PulseDown(PAD_LEFT2, lNowMs))
         pOut->abPad[PAD_RIGHT2] = false;
     const SButton &Aim = aButtons[PAD_LEFT2];
@@ -646,20 +624,111 @@ inline void SModernPadSDL::Step(const bool *pbPhysical, const SModernPadContextS
     pOut->bInstinct = Context.bGameplay && Instinct.bDown && Instinct.eOwner == OWNER_MODERN && Instinct.bDone;
     pOut->bWalk = Context.bGameplay;
     pOut->bSprint = Context.bGameplay && aButtons[PAD_LEFT1].bDown;
+    pOut->bCrouch = bCrouch;
+    const SButton &Descend = aButtons[PAD_RIGHTSTICK];
+    pOut->bFastDescend = Context.bGameplay && Context.bClimbing && Descend.bDown && Descend.eOwner == OWNER_MODERN;
 }
 
-// The modern layout's left stick in gameplay, raw (before the dead zone): no
-// further than a walk (the pad runs past 0.6 after the dead zone,
-// ZHitman3ControlConsole::GetMovementSpeedPrc), or with LB a run at any tilt.
-inline void ModernPadShapeStick(float *pfX, float *pfY, bool bSprint, float fDeadZone)
+inline void SModernPadSDL::StepThrow(const bool *pbPhysical, const SModernPadContextSDL &Context, uint64 lNowMs, SModernPadOutputSDL *pOut)
+{
+    const SButton &Throw = aButtons[PAD_LEFT2];
+    const bool bThrowHeld = Context.bGameplay && Throw.bDown && Throw.eOwner == OWNER_MODERN;
+    const bool bFire = Context.bGameplay && pbPhysical[PAD_RIGHT2];
+    const bool bDrop = bDropPressed || (Context.bActive && lThrowState == MODERN_THROW_CALL_OFF);
+    if (!bThrowHeld) {
+        bThrowMode = false;
+        bThrowLatch = false;
+    } else {
+        if (!bThrowMode && !Context.bThrowing)
+            bThrowMode = true;
+        if (bThrowMode && (bFire || bDrop)) {
+            bThrowMode = false;
+            bThrowLatch = false;
+        }
+    }
+    if (Context.bFirearm && bThrowHeld && bThrowToggle) {
+        bThrowLatch = !bThrowLatch;
+        bThrowMode = bThrowLatch;
+    }
+    // A throw called off by DropItem drops the item once it has unwound: Reprisal
+    // reports DropItem while the state says so.
+    if (Context.bActive && lThrowState == MODERN_THROW_CALL_OFF && !Context.bThrowing)
+        Pulse(PAD_TRIANGLE, lNowMs, PULSE_MS);
+    if (Context.bActive && lThrowState == MODERN_THROW_CALL_OFF)
+        lThrowState = MODERN_THROW_KEEP;
+    // Reprisal reads this after the game has started the throw, so its first
+    // frame already keeps winding; here the game starts it after this step.
+    if (Context.bActive && bThrowMode && !Context.bThrowing)
+        lThrowState = MODERN_THROW_KEEP;
+    if (Context.bThrowing && Context.bActive) {
+        // The layout has no FireWeapon2: D-left and D-right open the inventory.
+        if (bFire)
+            lThrowState = MODERN_THROW_RELEASE;
+        else if (bDrop)
+            lThrowState = MODERN_THROW_CALL_OFF;
+        else if (bThrowMode)
+            lThrowState = MODERN_THROW_KEEP;
+    }
+    // A firearm is thrown only with the latch (ZHitman3::CanThrowItem, 0x168ebfc).
+    pOut->bThrowItem = bThrowMode && (!Context.bFirearm || bThrowLatch);
+    pOut->lThrowState = lThrowState;
+    if (Context.bGameplay && Context.bPadControls)
+        pOut->abPad[PAD_LEFTSTICK] = true;
+}
+
+// Reprisal's movement speed with the Modern gamepad (ZHitman3ControlConsole's,
+// 0x16e18d4), from the left stick's length past the dead zone: less 0.2, over
+// 0.8. Without Run it is at most 0.2 (a walk), with Run at least 0.5; with crouch
+// on the stick alone sets it, at most 0.5 without Run; in the shoulder camera at
+// most 0.4 (0.1 crouching). In first person (ZHitman3ControlConsoleStrafe's,
+// 0x16e12c0) it is 0.2 without Run, and the stick's with it. Reprisal's run test
+// (0x1698efc) also reads 47's crouch status bits, which ZHitman3::ControlBody
+// clears just before the movement controls read the speed, and dragging a body,
+// whose speed ZHM3MovementControl::GetMovementSpeedPrc then reads as 0, and two
+// hitman flags (+0x2125, +0x2127) of unknown meaning; these are left out.
+inline float ModernPadMoveSpeed(float fStick, bool bRun, bool bCrouch, bool bShoulder, bool bStrafe = false)
+{
+    float fSpeed = SDL_max(fStick - 0.2f, 0.0f) / 0.8f;
+    if (bStrafe)
+        return bRun ? SDL_min(fSpeed, 1.0f) : 0.2f;
+    if (!bCrouch)
+        fSpeed = bRun ? SDL_max(fSpeed, 0.5f) : SDL_min(fSpeed, 0.2f);
+    else if (!bRun)
+        fSpeed = SDL_min(fSpeed, 0.5f);
+    if (bShoulder)
+        fSpeed = SDL_min(fSpeed, bCrouch ? 0.1f : 0.4f);
+    return fSpeed;
+}
+
+// The modern layout's left stick in gameplay, raw (before the dead zone): its
+// length is set so that the game's pad speed, (length - 0.6) x 2.5 after the dead
+// zone (ZHitman3ControlConsole's and ZHitman3ControlConsoleStrafe's
+// GetMovementSpeedPrc), is ModernPadMoveSpeed's.
+inline void ModernPadShapeStick(float *pfX, float *pfY, float fDeadZone, bool bRun, bool bCrouch, bool bShoulder, bool bStrafe = false)
 {
     const float fLength = SDL_sqrtf(*pfX * *pfX + *pfY * *pfY);
     if (fLength <= fDeadZone || fLength <= 0.0f)
         return;
-    const float fWalk = fDeadZone + 0.58f * (1.0f - fDeadZone);
-    const float fTarget = bSprint ? SDL_max(fLength, 1.0f) : SDL_min(fLength, fWalk);
-    *pfX *= fTarget / fLength;
-    *pfY *= fTarget / fLength;
+    const float fStick = SDL_min((fLength - fDeadZone) / (1.0f - fDeadZone), 1.0f);
+    const float fTarget = 0.6f + 0.4f * ModernPadMoveSpeed(fStick, bRun, bCrouch, bShoulder, bStrafe);
+    const float fRaw = fDeadZone + fTarget * (1.0f - fDeadZone);
+    *pfX *= fRaw / fLength;
+    *pfY *= fRaw / fLength;
+}
+
+// Reprisal's rumble scale (ZHapticsBase::SetDeviceRumblePitch, 0x150b260): the
+// strength option over 10, times AndroidHapticsModifier (200) over 100, and on a
+// PlayStation pad AndroidDualshockHapticsModifier (150) over 100.
+enum {
+    REPRISAL_HAPTICS_MODIFIER = 200,
+    REPRISAL_DUALSHOCK_HAPTICS_MODIFIER = 150
+};
+inline float ReprisalRumbleScale(int32 lStrength, bool bPlayStation)
+{
+    float fScale = static_cast<float>(lStrength) / 10.0f * (REPRISAL_HAPTICS_MODIFIER / 100.0f);
+    if (bPlayStation)
+        fScale *= REPRISAL_DUALSHOCK_HAPTICS_MODIFIER / 100.0f;
+    return fScale;
 }
 
 #endif

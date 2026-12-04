@@ -105,7 +105,7 @@ enum ETouchControlsSDL {
 };
 
 // A named touch layout (controls.touch_presets). Arrays are indexed by
-// ETouchButtonIdSDL up to TOUCH_BTN_PAUSE.
+// ETouchButtonIdSDL up to TOUCH_BTN_LAYOUT_LAST.
 enum {
     TOUCH_PRESET_MAX = 8,
     TOUCH_PRESET_NAME_MAX = 32
@@ -113,16 +113,49 @@ enum {
 
 struct STouchPresetSDL {
     char szName[TOUCH_PRESET_NAME_MAX];
-    bool hidden[TOUCH_BTN_PAUSE + 1];
-    float offset[TOUCH_BTN_PAUSE + 1][2];
-    float scale[TOUCH_BTN_PAUSE + 1];
-    float opacity[TOUCH_BTN_PAUSE + 1];
+    bool hidden[TOUCH_BTN_LAYOUT_LAST + 1];
+    float offset[TOUCH_BTN_LAYOUT_LAST + 1][2];
+    float scale[TOUCH_BTN_LAYOUT_LAST + 1];
+    float opacity[TOUCH_BTN_LAYOUT_LAST + 1];
 };
 
+// Reprisal's layout editor scales by 10 % between 50 % and 200 % and sets the
+// opacity in 5 % steps down to about 5 %.
 constexpr float TOUCH_BUTTON_SCALE_MIN = 0.5f;
 constexpr float TOUCH_BUTTON_SCALE_MAX = 2.0f;
-constexpr float TOUCH_BUTTON_OPACITY_MIN = 0.1f;
+constexpr float TOUCH_BUTTON_OPACITY_MIN = 0.05f;
 constexpr float TOUCH_BUTTON_OPACITY_MAX = 1.0f;
+
+// Feral's two preset layouts for the Reprisal touch controls
+// (VirtualControlPad/Layouts): Default and Higher (VCPLayoutAlternate).
+enum ETouchVcpLayoutSDL {
+    TOUCH_VCP_LAYOUT_DEFAULT = 0,
+    TOUCH_VCP_LAYOUT_HIGHER = 1,
+    TOUCH_VCP_LAYOUT_COUNT = 2
+};
+
+// A Reprisal touch stick's options (the layout editor's Joystick Options):
+// deadzones in percent of the radius, sensitivity 0-10 (the response exponent
+// is (15 - sensitivity) / 10) and axis inversion. Both of Reprisal's sticks
+// default to a 10 % inner deadzone, no outer one and sensitivity 5.
+struct STouchStickSDL {
+    int32 lInnerDeadzone;
+    int32 lOuterDeadzone;
+    int32 lSensitivity;
+    bool bInvertX;
+    bool bInvertY;
+};
+
+enum {
+    TOUCH_STICK_MOVE = 0,
+    TOUCH_STICK_LOOK = 1,
+    TOUCH_STICK_COUNT = 2,
+    TOUCH_STICK_DEADZONE_MAX = 40,
+    TOUCH_STICK_SENSITIVITY_MAX = 10,
+    // TrackpadSensitivity and TrackpadAcceleration: levels 0-10, default 5.
+    TOUCH_TRACKPAD_LEVEL_MAX = 10,
+    TOUCH_TRACKPAD_LEVEL_DEFAULT = 5
+};
 
 enum {
     AMBIENT_OCCLUSION_MAX = 100,
@@ -335,13 +368,19 @@ struct SSettingsSDL {
     bool bTouchLeftFire;
     bool bTouchLeftHanded;
     bool bTouchStickLook;
+    // The Reprisal layout: Feral's preset (ETouchVcpLayoutSDL), the trackpad's
+    // sensitivity and acceleration levels, and the two sticks' options.
+    int32 lTouchVcpLayout;
+    int32 lTouchTrackpadSensitivity;
+    int32 lTouchTrackpadAcceleration;
+    STouchStickSDL touchSticks[TOUCH_STICK_COUNT];
     // The active preset's gameplay layout, indexed by ETouchButtonIdSDL up to
-    // TOUCH_BTN_PAUSE. Scale and opacity multiply each button's size and alpha
-    // in the Reprisal layout (1 = default).
-    bool touchHidden[TOUCH_BTN_PAUSE + 1];
-    float touchOffset[TOUCH_BTN_PAUSE + 1][2];
-    float touchButtonScale[TOUCH_BTN_PAUSE + 1];
-    float touchButtonOpacity[TOUCH_BTN_PAUSE + 1];
+    // TOUCH_BTN_LAYOUT_LAST. Scale and opacity multiply each button's size and
+    // alpha in the Reprisal layout (1 = default).
+    bool touchHidden[TOUCH_BTN_LAYOUT_LAST + 1];
+    float touchOffset[TOUCH_BTN_LAYOUT_LAST + 1][2];
+    float touchButtonScale[TOUCH_BTN_LAYOUT_LAST + 1];
+    float touchButtonOpacity[TOUCH_BTN_LAYOUT_LAST + 1];
     // Named layouts. Preset 0 is the built-in "Default". The entry at
     // lTouchPreset is stale while it is active: the fields above hold it.
     STouchPresetSDL touchPresets[TOUCH_PRESET_MAX];

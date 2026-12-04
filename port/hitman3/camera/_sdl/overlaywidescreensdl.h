@@ -8,5 +8,9 @@ class ZCAMERA;
 // or a scope without the centre camera. In widescreen the view clears the
 // picture's sides black before such a mask is drawn (overlaywidescreensdl.cpp).
 bool PortOverlayCoversPicture(ZCAMERA *pCamera);
+// True for the overlay camera (ZHM3OverlayCameraClass): its masks and the
+// picture-in-picture border are drawn slightly larger than the picture
+// (zoldviewsdl.cpp, UpdateMatrices).
+bool PortIsOverlayCamera(const ZCAMERA *pCamera);
 
 #endif

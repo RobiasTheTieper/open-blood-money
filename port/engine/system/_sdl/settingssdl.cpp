@@ -150,7 +150,7 @@ static void TouchPresetDefaults(STouchPresetSDL *pPreset, const char *pszName)
 {
     SDL_zerop(pPreset);
     SDL_strlcpy(pPreset->szName, pszName, sizeof(pPreset->szName));
-    for (int32 i = 0; i <= TOUCH_BTN_PAUSE; i++) {
+    for (int32 i = 0; i <= TOUCH_BTN_LAYOUT_LAST; i++) {
         pPreset->scale[i] = 1.0f;
         pPreset->opacity[i] = 1.0f;
     }
@@ -253,6 +253,17 @@ void SettingsDefaultControls(SSettingsSDL *pSettings)
     pSettings->bTouchLeftFire = false;
     pSettings->bTouchLeftHanded = false;
     pSettings->bTouchStickLook = false;
+    pSettings->lTouchVcpLayout = TOUCH_VCP_LAYOUT_DEFAULT;
+    pSettings->lTouchTrackpadSensitivity = TOUCH_TRACKPAD_LEVEL_DEFAULT;
+    pSettings->lTouchTrackpadAcceleration = TOUCH_TRACKPAD_LEVEL_DEFAULT;
+    for (int32 i = 0; i != TOUCH_STICK_COUNT; i++) {
+        STouchStickSDL &Stick = pSettings->touchSticks[i];
+        Stick.lInnerDeadzone = 10;
+        Stick.lOuterDeadzone = 0;
+        Stick.lSensitivity = 5;
+        Stick.bInvertX = false;
+        Stick.bInvertY = false;
+    }
     // Resets the active preset's layout; other saved presets are kept.
     STouchPresetSDL Layout;
     TouchPresetDefaults(&Layout, "Default");
@@ -1230,6 +1241,31 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
         pSettings->bTouchLeftFire = ParseBool(pszValue);
         return true;
     }
+    if (SDL_strcasecmp(pszKey, "touch_vcp_layout") == 0) {
+        pSettings->lTouchVcpLayout = SDL_clamp(SDL_atoi(pszValue), 0, TOUCH_VCP_LAYOUT_COUNT - 1);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "touch_trackpad_sensitivity") == 0) {
+        pSettings->lTouchTrackpadSensitivity = SDL_clamp(SDL_atoi(pszValue), 0, static_cast<int32>(TOUCH_TRACKPAD_LEVEL_MAX));
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "touch_trackpad_acceleration") == 0) {
+        pSettings->lTouchTrackpadAcceleration = SDL_clamp(SDL_atoi(pszValue), 0, static_cast<int32>(TOUCH_TRACKPAD_LEVEL_MAX));
+        return true;
+    }
+    // "inner outer sensitivity invertx inverty", as touch_move_stick and touch_look_stick.
+    if (SDL_strcasecmp(pszKey, "touch_move_stick") == 0 || SDL_strcasecmp(pszKey, "touch_look_stick") == 0) {
+        STouchStickSDL &Stick = pSettings->touchSticks[SDL_strcasecmp(pszKey, "touch_look_stick") == 0 ? TOUCH_STICK_LOOK : TOUCH_STICK_MOVE];
+        int lInner = 0, lOuter = 0, lSensitivity = 0, lInvertX = 0, lInvertY = 0;
+        if (SDL_sscanf(pszValue, "%d %d %d %d %d", &lInner, &lOuter, &lSensitivity, &lInvertX, &lInvertY) == 5) {
+            Stick.lInnerDeadzone = SDL_clamp(lInner, 0, static_cast<int>(TOUCH_STICK_DEADZONE_MAX));
+            Stick.lOuterDeadzone = SDL_clamp(lOuter, 0, static_cast<int>(TOUCH_STICK_DEADZONE_MAX));
+            Stick.lSensitivity = SDL_clamp(lSensitivity, 0, static_cast<int>(TOUCH_STICK_SENSITIVITY_MAX));
+            Stick.bInvertX = lInvertX != 0;
+            Stick.bInvertY = lInvertY != 0;
+        }
+        return true;
+    }
     if (SDL_strcasecmp(pszKey, "touch_preset") == 0) {
         SettingsSelectTouchPreset(pSettings, SDL_atoi(pszValue));
         return true;
@@ -1327,6 +1363,9 @@ static void ApplyVersionOverrides()
     F(bTouchLeftHanded) \
     F(bTouchStickLook) \
     F(bTouchLeftFire) \
+    F(lTouchVcpLayout) \
+    F(lTouchTrackpadSensitivity) \
+    F(lTouchTrackpadAcceleration) \
     F(lLastMission) \
     F(lLastDifficulty) \
     F(lLoadoutSlot)
@@ -1586,7 +1625,7 @@ static void ParseTouchLayout(const SModJson *pLayout, uint32 lMaxItems, STouchPr
 {
     if (!pLayout || pLayout->eType != MOD_JSON_ARRAY)
         return;
-    for (uint32 i = 0; i < pLayout->lCount && i <= TOUCH_BTN_PAUSE; ++i) {
+    for (uint32 i = 0; i < pLayout->lCount && i <= TOUCH_BTN_LAYOUT_LAST; ++i) {
         const SModJson *pEntry = pLayout->ppItems[i];
         if (!pEntry || pEntry->eType != MOD_JSON_ARRAY || pEntry->lCount < 2 || pEntry->lCount > lMaxItems)
             continue;
@@ -1914,7 +1953,7 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
     ModJsonObjectSet(pControls, "touch_left_handed", ModJsonNewBool(S.bTouchLeftHanded));
     ModJsonObjectSet(pControls, "touch_stick_look", ModJsonNewBool(S.bTouchStickLook));
     SModJson *layout = ModJsonNewArray();
-    for (int i = 0; i <= TOUCH_BTN_PAUSE; ++i) {
+    for (int i = 0; i <= TOUCH_BTN_LAYOUT_LAST; ++i) {
         SModJson *pair = ModJsonNewArray();
         ModJsonArrayPush(pair, ModJsonNewNumber(S.touchOffset[i][0]));
         ModJsonArrayPush(pair, ModJsonNewNumber(S.touchOffset[i][1]));
@@ -1934,7 +1973,7 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
         SModJson *pPreset = ModJsonNewObject();
         ModJsonObjectSet(pPreset, "name", ModJsonNewString(p == 0 || !Preset.szName[0] ? "Default" : Preset.szName));
         SModJson *pLayout = ModJsonNewArray();
-        for (int32 i = 0; i <= TOUCH_BTN_PAUSE; i++) {
+        for (int32 i = 0; i <= TOUCH_BTN_LAYOUT_LAST; i++) {
             SModJson *pEntry = ModJsonNewArray();
             ModJsonArrayPush(pEntry, ModJsonNewNumber(Preset.offset[i][0]));
             ModJsonArrayPush(pEntry, ModJsonNewNumber(Preset.offset[i][1]));
@@ -1949,6 +1988,16 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
     ModJsonObjectSet(pControls, "touch_presets", pPresets);
     ModJsonObjectSet(pControls, "touch_preset", ModJsonNewNumber(lActivePreset));
     ModJsonObjectSet(pControls, "touch_left_fire", ModJsonNewBool(S.bTouchLeftFire));
+    ModJsonObjectSet(pControls, "touch_vcp_layout", ModJsonNewNumber(S.lTouchVcpLayout));
+    ModJsonObjectSet(pControls, "touch_trackpad_sensitivity", ModJsonNewNumber(S.lTouchTrackpadSensitivity));
+    ModJsonObjectSet(pControls, "touch_trackpad_acceleration", ModJsonNewNumber(S.lTouchTrackpadAcceleration));
+    for (int32 i = 0; i != TOUCH_STICK_COUNT; i++) {
+        const STouchStickSDL &Stick = S.touchSticks[i];
+        char szStick[64];
+        SDL_snprintf(szStick, sizeof(szStick), "%d %d %d %d %d", static_cast<int>(Stick.lInnerDeadzone), static_cast<int>(Stick.lOuterDeadzone),
+            static_cast<int>(Stick.lSensitivity), Stick.bInvertX ? 1 : 0, Stick.bInvertY ? 1 : 0);
+        ModJsonObjectSet(pControls, i == TOUCH_STICK_LOOK ? "touch_look_stick" : "touch_move_stick", ModJsonNewString(szStick));
+    }
     SModJson *pKeys = ModJsonNewObject();
     for (int32 i = 0; i != INPUT_ACTION_COUNT; i++) {
         SModJson *pPair = ModJsonNewArray();

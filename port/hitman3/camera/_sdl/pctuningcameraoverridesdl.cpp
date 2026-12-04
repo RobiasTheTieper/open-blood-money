@@ -32,6 +32,7 @@
 #include "openblood/crt.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "hitman3/hitman3/_sdl/reprisaloptionssdl.h"
+#include "hitman3/camera/_sdl/reprisalcamerasdl.h"
 
 // The copied game code below switches on enums without every value, as the game does.
 #pragma GCC diagnostic ignored "-Wswitch"
@@ -123,6 +124,10 @@ void ZHM3Camera::ActivateCurrentCameraMode()
         break;
     }
     default:
+        // Port: Reprisal's third-person camera returns to its normal camera
+        // (reprisalcamerasdl.h).
+        if (GetCurrentCameraMode() == e3rdPersonCamera)
+            ReprisalCameraActivated(m_OldCameraData.m_eCameraMode == eNoCamera);
         ActivateCamera(GetCurrentCameraMode());
         break;
     }
@@ -199,6 +204,10 @@ void ZHM3Camera::DeactivateCurrentCameraMode()
             Hitman()->SetBoneFrameBlend(pAnimHeader[0], 0.0f, 0.0f, false, 0);
         break;
     }
+    case e3rdPersonCamera:
+        // Port: Reprisal's third-person camera (reprisalcamerasdl.h).
+        ReprisalCameraDeactivated();
+        break;
     default:
         break;
     }

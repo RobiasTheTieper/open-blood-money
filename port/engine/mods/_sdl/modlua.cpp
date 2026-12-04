@@ -4,6 +4,7 @@
 
 #include "engine/mods/_sdl/modluastate.h"
 #include "engine/system/_sdl/sysinputsdl.h"
+#include "engine/mods/_sdl/modluainstinct.h"
 
 SModLuaState g_ModLua;
 SLuaSceneScripts g_ModLuaSceneScripts;
@@ -779,6 +780,7 @@ static void RegisterObmGlobals(lua_State *L)
     ModLuaRegisterScripts(L);
     ModLuaRegisterGame(L);
     ModLuaRegisterEquipment(L);
+    ModLuaRegisterInstinct(L);
     lua_setglobal(L, "obm");
 }
 

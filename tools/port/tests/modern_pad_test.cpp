@@ -38,6 +38,7 @@ struct SPad {
         lNowMs = 1000;
         lRequests = 0;
         Context.bGameplay = true;
+        Context.bActive = true;
     }
     // Advances one frame; returns the frame's output. Requests collect.
     const SModernPadOutputSDL &Frame() {
@@ -135,127 +136,116 @@ static void TestAimAndFire() {
     CHECK(P.TakeRequests() == 0);
 }
 
-// The game's side of a throw, one frame: L3 held 0.7 s starts the wind-up
-// (ZHM3InputControl::UpdateBaseActions with a controller); letting go throws,
-// unless the layout called it off.
-struct SThrowGame {
-    uint64 lDownMs;
-    bool bDown;
-    bool bThrown;
-    bool bCancelled;
-    SThrowGame() : lDownMs(0), bDown(false), bThrown(false), bCancelled(false) {}
-    void Frame(SPad &P) {
-        P.Frame();
-        const bool bThrowButton = P.Out.abPad[PAD_LEFTSTICK];
-        if (bThrowButton && !bDown)
-            lDownMs = P.lNowMs;
-        if (bThrowButton && P.lNowMs - lDownMs >= 700)
-            P.Context.bThrowing = true;
-        if (!bThrowButton && P.Context.bThrowing) {
-            P.Context.bThrowing = false;
-            if (!P.Out.bThrowCancel && !bCancelled) {
-                bThrown = true;
-                P.Context.bThrowable = false;
-            }
-        }
-        if (P.Out.bThrowCancel)
-            bCancelled = true;
-        if (bThrowButton && !bDown && !P.Out.bThrowCancel)
-            bCancelled = false;
-        bDown = bThrowButton;
-    }
-};
-
-// Something throwable in hand: LT winds up (L3 held, ThrowItem) and RT
-// throws; LT let go first calls it off; RT alone winds up and throws on release.
-// L3 never goes up before THROW_MIN_MS, a throw waits
-// for the game's wind-up, and RT never fires.
+// Throw mode (Reprisal's Modern gamepad): LT held is throw mode at once, RT throws,
+// LT let go calls the throw off, D-down calls it off and drops; a firearm needs
+// L3 (the gun latch); RT alone fires. L3 is held through play with the pad.
 static void TestThrow() {
     SPad P;
-    P.Context.bThrowable = true;
-    // LT held, then RT: wind up, then throw once wound up.
-    SThrowGame G;
+    P.Context.bPadControls = true;
+    P.Frame();
+    CHECK(P.Out.abPad[PAD_LEFTSTICK] && !P.Out.bThrowItem);
+    // LT held: throw mode; the game starts the throw, which keeps winding.
     P.Press(PAD_LEFT2);
-    for (int32 i = 0; i < 40; i++) {
-        G.Frame(P);
-        CHECK(P.Out.abPad[PAD_LEFTSTICK] && P.Out.bFocus && !P.Out.bThrowCancel);
-    }
-    CHECK(P.Context.bThrowing);
-    P.Press(PAD_RIGHT2);
-    G.Frame(P);
-    CHECK(!P.Out.abPad[PAD_LEFTSTICK] && !P.Out.abPad[PAD_RIGHT1]);
-    CHECK(G.bThrown);
-    P.Let(PAD_RIGHT2);
-    P.Let(PAD_LEFT2);
-    for (int32 i = 0; i < 10; i++) {
-        G.Frame(P);
-        CHECK(!P.Out.abPad[PAD_LEFTSTICK] && !P.Out.bThrowCancel && !P.Out.abPad[PAD_RIGHT1]);
-    }
-    // LT let go first, wound up or not: the throw is called off.
-    for (int32 lHold = 3; lHold <= 40; lHold += 37) {
-        SPad Q;
-        SThrowGame H;
-        Q.Context.bThrowable = true;
-        const uint64 lStart = Q.lNowMs + FRAME_MS;
-        Q.Press(PAD_LEFT2);
-        for (int32 i = 0; i < lHold; i++)
-            H.Frame(Q);
-        Q.Let(PAD_LEFT2);
-        H.Frame(Q);
-        CHECK(Q.Out.bThrowCancel);
-        while (Q.Out.abPad[PAD_LEFTSTICK])
-            H.Frame(Q);
-        CHECK(Q.lNowMs - lStart >= SModernPadSDL::THROW_MIN_MS);
-        CHECK(!H.bThrown && Q.Context.bThrowable);
-    }
-    // RT tapped alone: L3 held until the game winds up, then thrown.
-    {
-        SPad Q;
-        SThrowGame H;
-        Q.Context.bThrowable = true;
-        Q.Press(PAD_RIGHT2);
-        H.Frame(Q);
-        Q.Let(PAD_RIGHT2);
-        int32 lFrames = 0;
-        while (!H.bThrown && lFrames < 100) {
-            H.Frame(Q);
-            CHECK(!Q.Out.abPad[PAD_RIGHT1] && !Q.Out.bThrowCancel && !Q.Out.bFocus);
-            lFrames++;
-        }
-        CHECK(H.bThrown);
-        CHECK(lFrames * FRAME_MS >= 700 + SModernPadSDL::THROW_CHARGE_MS - FRAME_MS * 2);
-    }
-    // The game never winding up: L3 lets go after THROW_WAIT_MS.
-    {
-        SPad Q;
-        Q.Context.bThrowable = true;
-        Q.Press(PAD_RIGHT2);
-        Q.Frame();
-        Q.Let(PAD_RIGHT2);
-        int32 lFrames = 0;
-        while (Q.Frame().abPad[PAD_LEFTSTICK] && lFrames < 200)
-            lFrames++;
-        CHECK(lFrames * FRAME_MS <= SModernPadSDL::THROW_WAIT_MS + FRAME_MS);
-    }
-    // A menu opening during a wind-up calls it off.
-    P.Context.bThrowable = true;
-    P.Press(PAD_LEFT2);
-    P.Frames(15);
-    P.Context.bGameplay = false;
-    CHECK(P.Frame().bThrowCancel);
-    P.Let(PAD_LEFT2);
-    P.Context.bGameplay = true;
+    P.Frame();
+    CHECK(P.Out.bThrowItem && P.Out.bFocus && P.Out.lThrowState == MODERN_THROW_KEEP);
+    P.Context.bThrowing = true;
     P.Frames(10);
-    CHECK(!P.Out.abPad[PAD_LEFTSTICK]);
-    // Without anything throwable RT fires and LT only frames.
-    P.Context.bThrowable = false;
-    P.Press(PAD_LEFT2);
+    CHECK(P.Out.bThrowItem && P.Out.lThrowState == MODERN_THROW_KEEP);
+    // RT: throw mode ends and the throw is released; RT fires as ever.
     P.Press(PAD_RIGHT2);
     P.Frame();
-    CHECK(P.Out.abPad[PAD_RIGHT1] && !P.Out.abPad[PAD_LEFTSTICK] && P.Out.bFocus);
-    P.Let(PAD_LEFT2);
+    CHECK(!P.Out.bThrowItem && P.Out.lThrowState == MODERN_THROW_RELEASE && P.Out.abPad[PAD_RIGHT1]);
     P.Let(PAD_RIGHT2);
-    CHECK(Quiet(P.Frame()));
+    P.Frames(3);
+    CHECK(!P.Out.bThrowItem && P.Out.lThrowState == MODERN_THROW_RELEASE);
+    // The throw over, LT still held: throw mode again.
+    P.Context.bThrowing = false;
+    P.Frame();
+    CHECK(P.Out.bThrowItem && P.Out.lThrowState == MODERN_THROW_KEEP);
+    P.Context.bThrowing = true;
+    P.Frames(3);
+    // LT let go: called off.
+    P.Let(PAD_LEFT2);
+    P.Frame();
+    CHECK(!P.Out.bThrowItem && P.Out.lThrowState == MODERN_THROW_KEEP);
+    P.Context.bThrowing = false;
+    P.Frames(3);
+    CHECK(!P.Out.abPad[PAD_TRIANGLE]);
+    // D-down while winding: called off, and the item dropped once it has unwound.
+    P.Press(PAD_LEFT2);
+    P.Frame();
+    P.Context.bThrowing = true;
+    P.Frames(3);
+    P.Press(PAD_DOWN);
+    CHECK(P.Frame().abPad[PAD_TRIANGLE]);
+    CHECK(!P.Out.bThrowItem && P.Out.lThrowState == MODERN_THROW_CALL_OFF);
+    P.Let(PAD_DOWN);
+    P.Frames(8);
+    CHECK(!P.Out.bThrowItem && P.Out.lThrowState == MODERN_THROW_CALL_OFF && !P.Out.abPad[PAD_TRIANGLE]);
+    P.Context.bThrowing = false;
+    P.Frame();
+    CHECK(P.Out.lThrowState == MODERN_THROW_KEEP);
+    bool bDrop = false;
+    for (int32 i = 0; i < 3; i++)
+        bDrop |= P.Frame().abPad[PAD_TRIANGLE];
+    CHECK(bDrop);
+    P.Let(PAD_LEFT2);
+    P.Frames(5);
+    // RT alone fires and never throws.
+    P.Press(PAD_RIGHT2);
+    P.Frame();
+    CHECK(P.Out.abPad[PAD_RIGHT1] && !P.Out.bThrowItem);
+    P.Let(PAD_RIGHT2);
+    P.Frame();
+    // A firearm: LT aims; LT + L3 sets the latch and throws it; L3 again clears it.
+    P.Context.bFirearm = true;
+    P.Press(PAD_LEFT2);
+    P.Frames(3);
+    CHECK(!P.Out.bThrowItem && P.Out.bFocus);
+    P.Press(PAD_LEFTSTICK);
+    P.Frame();
+    CHECK(P.Out.bThrowItem && P.Out.abPad[PAD_LEFTSTICK]);
+    P.Let(PAD_LEFTSTICK);
+    P.Frames(3);
+    CHECK(P.Out.bThrowItem);
+    P.Press(PAD_LEFTSTICK);
+    P.Frame();
+    CHECK(!P.Out.bThrowItem);
+    P.Let(PAD_LEFTSTICK);
+    P.Frame();
+    CHECK(!P.Out.bThrowItem);
+    P.Press(PAD_LEFTSTICK);
+    P.Frame();
+    CHECK(P.Out.bThrowItem);
+    P.Let(PAD_LEFTSTICK);
+    // LT let go clears the latch.
+    P.Let(PAD_LEFT2);
+    P.Frame();
+    P.Press(PAD_LEFT2);
+    P.Frames(2);
+    CHECK(!P.Out.bThrowItem);
+    // L3 without LT does nothing.
+    P.Let(PAD_LEFT2);
+    P.Press(PAD_LEFTSTICK);
+    P.Frame();
+    CHECK(!P.Out.bThrowItem);
+    P.Let(PAD_LEFTSTICK);
+    P.Context.bFirearm = false;
+    // A menu ends throw mode and lets go of L3.
+    P.Press(PAD_LEFT2);
+    P.Frame();
+    CHECK(P.Out.bThrowItem);
+    P.Context.bGameplay = false;
+    P.Frame();
+    CHECK(!P.Out.bThrowItem && !P.Out.abPad[PAD_LEFTSTICK]);
+    P.Context.bGameplay = true;
+    P.Frames(3);
+    CHECK(!P.Out.bThrowItem);
+    P.Let(PAD_LEFT2);
+    P.Frame();
+    // The keyboard and mouse driving 47: no L3.
+    P.Context.bPadControls = false;
+    CHECK(!P.Frame().abPad[PAD_LEFTSTICK]);
     CHECK(P.TakeRequests() == 0);
 }
 
@@ -323,24 +313,54 @@ static void TestSprint() {
     P.Let(PAD_LEFT1);
     P.Frame();
 
+    // Reprisal's speed: (stick - 0.2) / 0.8, at most 0.2 without Run, at least
+    // 0.5 with it; crouching the stick alone, at most 0.5 without Run; in the
+    // shoulder camera at most 0.4 (0.1 crouching).
+    CHECK(SDL_fabsf(ModernPadMoveSpeed(1.0f, false, false, false) - 0.2f) < 0.0001f);
+    CHECK(ModernPadMoveSpeed(0.3f, false, false, false) < 0.2f);
+    CHECK(ModernPadMoveSpeed(0.1f, false, false, false) == 0.0f);
+    CHECK(SDL_fabsf(ModernPadMoveSpeed(1.0f, true, false, false) - 1.0f) < 0.0001f);
+    CHECK(SDL_fabsf(ModernPadMoveSpeed(0.6f, true, false, false) - 0.5f) < 0.0001f);
+    CHECK(SDL_fabsf(ModernPadMoveSpeed(0.1f, true, false, false) - 0.5f) < 0.0001f);
+    CHECK(SDL_fabsf(ModernPadMoveSpeed(0.84f, true, false, false) - 0.8f) < 0.0001f);
+    CHECK(SDL_fabsf(ModernPadMoveSpeed(1.0f, false, true, false) - 0.5f) < 0.0001f);
+    CHECK(SDL_fabsf(ModernPadMoveSpeed(0.36f, false, true, false) - 0.2f) < 0.0001f);
+    CHECK(SDL_fabsf(ModernPadMoveSpeed(1.0f, true, true, false) - 1.0f) < 0.0001f);
+    CHECK(SDL_fabsf(ModernPadMoveSpeed(1.0f, true, false, true) - 0.4f) < 0.0001f);
+    CHECK(SDL_fabsf(ModernPadMoveSpeed(1.0f, true, true, true) - 0.1f) < 0.0001f);
+    // First person (ZHitman3ControlConsoleStrafe): 0.2 without Run whatever the
+    // stick, the stick's speed with it; crouch and the shoulder cap do not apply.
+    CHECK(SDL_fabsf(ModernPadMoveSpeed(1.0f, false, false, false, true) - 0.2f) < 0.0001f);
+    CHECK(SDL_fabsf(ModernPadMoveSpeed(0.1f, false, true, false, true) - 0.2f) < 0.0001f);
+    CHECK(SDL_fabsf(ModernPadMoveSpeed(0.6f, true, false, false, true) - 0.5f) < 0.0001f);
+    CHECK(ModernPadMoveSpeed(0.1f, true, false, false, true) == 0.0f);
+    CHECK(SDL_fabsf(ModernPadMoveSpeed(1.0f, true, true, true, true) - 1.0f) < 0.0001f);
+
+    // The stick's length after the dead zone gives that speed through the game's
+    // (length - 0.6) x 2.5.
     const float fDeadZone = 0.2f;
     float fX = 1.0f, fY = 0.0f;
-    ModernPadShapeStick(&fX, &fY, false, fDeadZone);
-    // After the dead zone the walk stays below the run threshold of 0.6.
+    ModernPadShapeStick(&fX, &fY, fDeadZone, false, false, false);
     const float fAfter = (fX - fDeadZone) / (1.0f - fDeadZone);
-    CHECK(fAfter > 0.5f && fAfter < 0.6f);
-    fX = 0.3f;
-    fY = 0.0f;
-    ModernPadShapeStick(&fX, &fY, false, fDeadZone);
-    CHECK(fX == 0.3f);
+    CHECK(SDL_fabsf((fAfter - 0.6f) * 2.5f - 0.2f) < 0.0001f);
     fX = 0.0f;
     fY = -0.5f;
-    ModernPadShapeStick(&fX, &fY, true, fDeadZone);
-    CHECK(SDL_fabsf(fY + 1.0f) < 0.0001f && fX == 0.0f);
+    ModernPadShapeStick(&fX, &fY, fDeadZone, true, false, false);
+    CHECK(fX == 0.0f && SDL_fabsf(((-fY - fDeadZone) / (1.0f - fDeadZone) - 0.6f) * 2.5f - 0.5f) < 0.0001f);
+    fX = 0.8f;
+    fY = 0.8f;
+    ModernPadShapeStick(&fX, &fY, fDeadZone, true, false, false);
+    CHECK(SDL_fabsf(SDL_sqrtf(fX * fX + fY * fY) - 1.0f) < 0.0001f);
+    // Inside the dead zone the stick stays as it is.
     fX = 0.1f;
     fY = 0.0f;
-    ModernPadShapeStick(&fX, &fY, true, fDeadZone);
+    ModernPadShapeStick(&fX, &fY, fDeadZone, true, false, false);
     CHECK(fX == 0.1f);
+    // In first person a light push walks at 0.2.
+    fX = 0.3f;
+    fY = 0.0f;
+    ModernPadShapeStick(&fX, &fY, fDeadZone, false, false, false, true);
+    CHECK(SDL_fabsf(((fX - fDeadZone) / (1.0f - fDeadZone) - 0.6f) * 2.5f - 0.2f) < 0.0001f);
 }
 
 // View: tapped, the map (left2 with right2 up); held, the objectives once.
@@ -431,6 +451,32 @@ static void TestCrouch() {
     CHECK(!P.Frame().abPad[PAD_LEFT1]);
     P.Context.bGameplay = true;
     CHECK(!P.Frame().abPad[PAD_LEFT1]);
+    // On a climb RS held is FastDescend and leaves the crouch as it was.
+    P.Context.bClimbing = true;
+    P.Press(PAD_RIGHTSTICK);
+    for (int32 i = 0; i < 10; i++) {
+        P.Frame();
+        CHECK(P.Out.bFastDescend && !P.Out.abPad[PAD_LEFT1] && !P.Out.bCrouch);
+    }
+    P.Let(PAD_RIGHTSTICK);
+    CHECK(!P.Frame().bFastDescend);
+    P.Context.bClimbing = false;
+    P.Frames(3);
+    CHECK(!P.Out.abPad[PAD_LEFT1] && !P.Out.bFastDescend);
+    // Not off a climb.
+    P.Press(PAD_RIGHTSTICK);
+    CHECK(!P.Frame().bFastDescend);
+    CHECK(P.Out.bCrouch);
+    P.Let(PAD_RIGHTSTICK);
+    P.Frame();
+}
+
+// Reprisal's rumble scale: strength / 10 x 2, x 1.5 on a PlayStation pad.
+static void TestRumbleScale() {
+    CHECK(SDL_fabsf(ReprisalRumbleScale(5, false) - 1.0f) < 0.0001f);
+    CHECK(SDL_fabsf(ReprisalRumbleScale(5, true) - 1.5f) < 0.0001f);
+    CHECK(SDL_fabsf(ReprisalRumbleScale(10, false) - 2.0f) < 0.0001f);
+    CHECK(ReprisalRumbleScale(0, true) == 0.0f);
 }
 
 // D-up holsters, D-down drops: short presses the game reads as fasttap and tap.
@@ -928,6 +974,7 @@ int main(int argc, char **argv) {
     TestSprint();
     TestView();
     TestCrouch();
+    TestRumbleScale();
     TestDpad();
     TestInventory();
     TestReloadInstinct();

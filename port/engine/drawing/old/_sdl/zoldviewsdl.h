@@ -30,6 +30,9 @@ public:
     float m_RootToClip[16];
     int32 m_lScissor[4];
     float m_fDrawDistanceScale;
+    // The sky pack's depth numerator (SkyPackDepth in zoldviewsdl.cpp), 0
+    // for a camera without perspective.
+    float m_fSkyDepth;
     float m_fFogScale;
     float m_fFogAdd;
     uint32 m_lFogColor;

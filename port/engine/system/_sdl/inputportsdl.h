@@ -12,9 +12,31 @@ bool InputKeyboardPrompts();
 int32 InputPadBindingSlot(int32 button);
 // LT held with the modern layout: the shoulder camera, armed or not.
 bool InputShoulderFocusHeld();
-// LT let go of a throw it was winding up, and no throw has been wound up since:
-// the throw is called off (ZHitmanActionThrowItem::Update, throwoverridesdl.cpp).
-bool InputModernThrowCancelled();
+// The shoulder camera is up (Reprisal's camera mode 10), which LT held does not
+// always bring: not during a link action such as a throw, with a human shield or
+// on a climb (poseoffsetoverridesdl.cpp). It caps the modern layout's speed.
+bool ReprisalShoulderCameraActive();
+// The modern layout drives 47 from the pad (not the keyboard and mouse or the
+// touch controls): its throw mode and fast dismount apply.
+bool InputModernPadDrives();
+// Reprisal's throw mode as ThrowItem is to read it (ZHM3InputControl::
+// m_bThrowItem, inputcontroloverridesdl.cpp), and the throw state
+// (EModernThrowStateSDL) ZHitmanActionThrowItem::Update reads
+// (throwoverridesdl.cpp).
+bool InputModernThrowItem();
+int32 InputModernThrowState();
+// FastDescend: RS held on a ladder, drainpipe or climbing wall.
+bool InputModernFastDescend();
+// The touch controls' Reprisal layout drives 47: its crouch button held past
+// its hold is FastDescend (*pbHeld), as RS is the modern layout's.
+bool InputTouchFastDescend(bool *pbHeld);
+// Reprisal's JUMP DOWN prompt applies: the pad (modern layout) or the Reprisal
+// touch layout drives 47 on a ladder, drainpipe or climbing wall (0x1718bf4
+// shows it for movement types 10, 17 and 18).
+bool InputModernFastDescendPrompt();
+// Reprisal's M13 heartbeat on the pad (effect 13, or its echo, effect 14), with
+// openblood.reprisal_aim "vibration" on.
+void InputRumbleHeartbeat(bool bEcho);
 // The shoulder camera's and its aim assist's factor for the look input, beside
 // the aim slowdown mod's (InputSetLookScale).
 void InputSetAimLookScale(float fScale);
@@ -44,6 +66,9 @@ bool InputModernInstinctHeld();
 // places or retrieves an item, "A" does the rest. The player's bindings and the
 // pad's own lettering apply; PlayStation glyphs give "CROSS" and the like.
 const char *InputModernActionButton(int32 eActionType);
+// The FastDescend button: the modern layout's right stick as the pad names it,
+// or "crouch" for the touch controls' crouch button ({crouch} in Reprisal).
+const char *InputModernFastDescendButton();
 // What the modern layout's buttons ask of the GUI, carried out by
 // ZGui::ClassFrameUpdate: an action or pickup list entry, the scope, or leaving the
 // inventory, list or container unchanged. Taking them clears them; they lapse

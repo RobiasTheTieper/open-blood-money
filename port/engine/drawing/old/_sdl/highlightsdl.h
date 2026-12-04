@@ -25,9 +25,12 @@ void HighlightClear();
 void HighlightAdd(const ZBaseGeom *pGeom, uint32 lColor, bool bThroughWalls, bool bOutlineOnly, bool bFill = false);
 // Reprisal's highlight: the visible parts covered by pFill (RGBA, 0 to 1,
 // blended over the picture) inside an outline in pOutline, two pixels wide
-// at 1080p. Nothing shows through walls. False when the frame already holds
-// HIGHLIGHT_PALETTE_MAX other colour pairs or HIGHLIGHT_MAX highlights.
-bool HighlightAddOverlay(const ZBaseGeom *pGeom, const float *pFill, const float *pOutline);
+// at 1080p. Nothing shows through walls. lSubobjects, when not 0, keeps only
+// those mesh sub-objects of the geom's own prim (bit n for sub-object n, the
+// n-th prim of its chain) and none of its children's, as Reprisal's overrides
+// file lists them. False when the frame already holds HIGHLIGHT_PALETTE_MAX
+// other colour pairs or HIGHLIGHT_MAX highlights.
+bool HighlightAddOverlay(const ZBaseGeom *pGeom, const float *pFill, const float *pOutline, uint32 lSubobjects = 0);
 // 0 to 1, a slow pulse of the outline.
 void HighlightSetPulse(float fPulse);
 // The character whose nearest surfaces hide the highlights behind him (47).
@@ -47,8 +50,10 @@ void HighlightSetFill(float fFill);
 // for attached geoms); only highlighted characters are kept. pObjectToClip is
 // the transform the mesh was drawn with (its depth bias included), so the
 // highlight's depth matches the scene's; pRootToClip names the camera.
+// pPrim is the prim drawn, for highlights of some sub-objects only.
 void HighlightRecordMesh(SDrawListSDL *pList, const ZBaseGeom *pOwner, const float *pObjectToClip, uint32 lFirstIndex, uint32 lCount,
-    uint32 lFirstVertex, const float *pRootToClip, SDL_GPUBuffer *vertices = 0, SDL_GPUBuffer *indices = 0, bool pcMaterial = false);
+    uint32 lFirstVertex, const float *pRootToClip, SDL_GPUBuffer *vertices = 0, SDL_GPUBuffer *indices = 0, bool pcMaterial = false,
+    const void *pPrim = 0);
 void HighlightSuspendRecording(bool bSuspend);
 
 // From the view's post-filter point: draws the highlights for the camera the

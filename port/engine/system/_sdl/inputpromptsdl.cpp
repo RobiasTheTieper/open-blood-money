@@ -304,6 +304,19 @@ const char *InputPromptPadLabel(const char *pszPadName)
     return pszLabel ? Prompt(pszLabel) : 0;
 }
 
+// The label of the pad control bound to a slot of the modern layout.
+static const char *ModernSlotLabel(int32 lSlot, const char *pszDefault)
+{
+    SDL_Gamepad *pGamepad = PromptGamepad();
+    const int32 lBind = Settings().aGamepad[lSlot];
+    const char *pszLabel = 0;
+    if (!UsePadLabels(pGamepad))
+        pszLabel = PlayStationLabel(lBind);
+    else
+        pszLabel = ButtonLabel(pGamepad ? SDL_GetGamepadType(pGamepad) : SDL_GAMEPAD_TYPE_XBOXONE, lBind);
+    return pszLabel ? pszLabel : pszDefault;
+}
+
 const char *InputModernActionButton(int32 eActionType)
 {
     int32 lSlot = PAD_CROSS;
@@ -343,14 +356,15 @@ const char *InputModernActionButton(int32 eActionType)
         pszDefault = "RB";
         break;
     }
-    SDL_Gamepad *pGamepad = PromptGamepad();
-    const int32 lBind = Settings().aGamepad[lSlot];
-    const char *pszLabel = 0;
-    if (!UsePadLabels(pGamepad))
-        pszLabel = PlayStationLabel(lBind);
-    else
-        pszLabel = ButtonLabel(pGamepad ? SDL_GetGamepadType(pGamepad) : SDL_GAMEPAD_TYPE_XBOXONE, lBind);
-    return pszLabel ? pszLabel : pszDefault;
+    return ModernSlotLabel(lSlot, pszDefault);
+}
+
+const char *InputModernFastDescendButton()
+{
+    bool bHeld;
+    if (InputTouchFastDescend(&bHeld))
+        return "crouch";
+    return ModernSlotLabel(PAD_RIGHTSTICK, "RS");
 }
 
 const char *InputPromptLabel(const char *pszAction)

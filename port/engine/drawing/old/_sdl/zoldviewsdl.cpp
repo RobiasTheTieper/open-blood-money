@@ -137,6 +137,7 @@ ZCameraViewEntrySDL::ZCameraViewEntrySDL()
     SDL_zero(m_RootToClip);
     SDL_zero(m_lScissor);
     m_fDrawDistanceScale = 1.0f;
+    m_fSkyDepth = 0.0f;
     m_fFogScale = 0.0f;
     m_fFogAdd = 0.0f;
     m_lFogColor = 0;
@@ -172,6 +173,23 @@ void ZCameraViewEntrySDL::UpdateMatrices(ZOldViewBase *pViewBase, const ZCameraS
     CalcCameraToView(CameraToView, pViewBase->Viewport(), &projection, GPU_TARGET_WIDTH, GPU_TARGET_HEIGHT, GPU_TARGET_WIDTH, GPU_TARGET_HEIGHT, 0, 1);
     GsScreenToClip(ScreenToClip);
     SDL_memcpy(m_CameraToScreen, CameraToView, sizeof(m_CameraToScreen));
+    if (PortIsOverlayCamera(pCam)) {
+        // The overlay camera's masks (binoculars, keyhole, closet, scope) and
+        // the picture-in-picture border are modelled for the PS2's 512 x 448,
+        // where the GS samples a pixel at its top left corner: the inset's
+        // border ends at y 447.5, which still covers row 447 there. Drawn
+        // larger, the last half row falls outside, and the bottom row or two
+        // of the screen showed the picture behind (M02's security camera
+        // inset). The view is grown about the screen's centre by a little
+        // over half a pixel at each edge, as the native sampling reaches.
+        const float fGrowX = (GPU_TARGET_WIDTH + 1.25f) / GPU_TARGET_WIDTH;
+        const float fGrowY = (GPU_TARGET_HEIGHT + 1.25f) / GPU_TARGET_HEIGHT;
+        for (uint32 k = 0; k != 4; k++) {
+            float *pRow = &m_CameraToScreen[k * 4];
+            pRow[0] = fGrowX * pRow[0] + (1.0f - fGrowX) * GS_SCREEN_CENTER * pRow[3];
+            pRow[1] = fGrowY * pRow[1] + (1.0f - fGrowY) * GS_SCREEN_CENTER * pRow[3];
+        }
+    }
     float fHudLeft, fHudScaleX, fHudScaleY;
     if (PortPcHudCameraScale(pCam, &fHudLeft, &fHudScaleX, &fHudScaleY)) {
         // The PC version's HUD size (pchudsdl.h): the HUD camera's unit becomes
@@ -205,6 +223,20 @@ void ZCameraViewEntrySDL::UpdateMatrices(ZOldViewBase *pViewBase, const ZCameraS
     mload44(m_RootToCamera44, &m_RootToCamera);
     mmmul44(m_RootToScreen, m_RootToCamera44, m_CameraToScreen);
     mmmul44(m_RootToClip, m_RootToScreen, ScreenToClip);
+    m_fSkyDepth = 0.0f;
+    if (!projection.m_bIsOrthogonal && projection.m_fFar > projection.m_fNear && projection.m_fNear > 0.0f) {
+        // The depth a camera-space point (0, 0, z) gets, and the clip w of
+        // the near plane: the sky pack's depth c / w stays below the scenery's
+        // depth at 99.9 % of the far plane for everything past the near plane.
+        float CameraToClip[16];
+        mmmul44(CameraToClip, m_CameraToScreen, ScreenToClip);
+        const float fZ = projection.m_fFar * 0.999f;
+        const float fFarW = fZ * CameraToClip[11] + CameraToClip[15];
+        const float fNearW = projection.m_fNear * CameraToClip[11] + CameraToClip[15];
+        const float fFarDepth = fFarW > 0.0f ? (fZ * CameraToClip[10] + CameraToClip[14]) / fFarW : 0.0f;
+        if (fNearW > 0.0f && fFarDepth > 0.0f)
+            m_fSkyDepth = 0.5f * fFarDepth * fNearW;
+    }
     // In PC-data mode, scene fog ranges are authored for PC view distances;
     // scaling fog near/far by draw_distance wipes out atmospheric haze.
     const float fFogDistanceScale = PcDataActive() ? 1.0f : m_fDrawDistanceScale;
@@ -1202,6 +1234,27 @@ static void StripsAngleBlendFade(const SPrimDrawSetup *pPrim, ZGeomViewEntry *pG
     pVertex->Material[1][3] = fOpacity > 0.0f ? fOpacity : 0.000001f;
 }
 
+// The sky pack (PRIMPACK_SKY_BACKGROUND: sky domes, clouds, fog planes) is
+// drawn without the far plane: the PS2 hands it ...NoFar planes (VU far
+// plane at 1,000,000), and backdrop rooms are gathered past the far plane
+// (GROUP_CONTROL_NO_FAR_CLIP). Through the camera's own projection the
+// layers past the far plane were clipped on GPUs without depth clamping
+// (the Retroid Pocket's Adreno), and clamped to the far depth elsewhere,
+// where nearer layers then covered them: M02's camera far is 20,000 and its
+// sky dome 35,000 away, so the sky had straight-edged triangular holes.
+// Depth c / w is an infinite far plane: the layers keep their order and are
+// never clipped, and m_fSkyDepth keeps c / w below the depth of any scenery
+// inside the far plane, so the scenery stays in front of them.
+static void SkyPackDepth(float *pObjectToClip, ZGeomViewEntry *pGeomViewEntry, const ZCameraViewEntrySDL *pCamera, const SPrimDrawSetup *pPrim)
+{
+    if (pPrim->lPackType != PRIMPACK_SKY_BACKGROUND || pGeomViewEntry->IsLocal() || pCamera->m_fSkyDepth <= 0.0f)
+        return;
+    pObjectToClip[2] = 0.0f;
+    pObjectToClip[6] = 0.0f;
+    pObjectToClip[10] = 0.0f;
+    pObjectToClip[14] = pCamera->m_fSkyDepth;
+}
+
 void ZOldViewSDL::StripsUniforms(ZGeomViewEntry *pGeomViewEntry, ZCameraViewEntrySDL *pCamera, const SPrimDrawSetup *pPrim, ZTextureDrawEntry *pTextureDrawEntry,
     SDrawUniformsSDL *pVertex, bool bDot3)
 {
@@ -1220,6 +1273,7 @@ void ZOldViewSDL::StripsUniforms(ZGeomViewEntry *pGeomViewEntry, ZCameraViewEntr
     mmmul44(ObjectToScreen, ObjectToRoot, ToScreen);
     DrawUniformsDefault(pVertex);
     mmmul44(pVertex->ObjectToClip, ObjectToScreen, ScreenToClip);
+    SkyPackDepth(pVertex->ObjectToClip, pGeomViewEntry, pCamera, pPrim);
     pVertex->FogDepth[0] = pCamera->m_fFogScale;
     pVertex->FogDepth[1] = pCamera->m_fFogAdd;
     if (Settings().lVersion == GAME_VERSION_PC && !pGeomViewEntry->IsLocal()) {
@@ -1321,7 +1375,7 @@ void ZOldViewSDL::DrawStrips(const ZSortEntry *pEntry)
                 pSubMesh->lFirstIndex, pSubMesh->lNrIndices, pSubMesh->lFirstVertex) &&
             !pGeomViewEntry->IsLocal())
             HighlightRecordMesh(DrawList(), pGeomDraw->m_pBaseGeom, Vertex.ObjectToClip, pSubMesh->lFirstIndex, pSubMesh->lNrIndices,
-                pSubMesh->lFirstVertex, pCamera->m_RootToClip, pVertexBuffer, pMesh->pIndexBuffer);
+                pSubMesh->lFirstVertex, pCamera->m_RootToClip, pVertexBuffer, pMesh->pIndexBuffer, false, pPrim);
     }
 }
 

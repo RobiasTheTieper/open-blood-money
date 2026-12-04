@@ -1126,10 +1126,10 @@ static int LuaWorldInteractables(lua_State *L)
 // role, ref, x, y, z, fx, fz }. kind is "person", "dead", "target",
 // "point_of_interest" or "exit" (with { navigation = true } also "stairs",
 // "stairs_up", "stairs_down", "ladder", "elevator", "sewer", "power_switch",
-// "vehicle", "helicopter", "pickup" and "guard_quarters"); role, for people
-// and bodies, "guard",
-// "police", "civilian", "vip", "target" or "optional_target"; fx, fz the
-// ground direction the icon's object faces.
+// "vehicle", "helicopter", "pickup", "guard_quarters" and "ica"); role, for
+// people and bodies, "guard", "police", "civilian", "vip", "target" or
+// "optional_target"; fx, fz the ground direction the icon's object faces;
+// current true for the icons on the map 47 is on (his floor).
 static int LuaWorldMapIcons(lua_State *L)
 {
     static SMapIconSDL s_aIcons[MOD_LUA_MAX_MAP_ICONS];
@@ -1146,7 +1146,7 @@ static int LuaWorldMapIcons(lua_State *L)
         float fX;
         float fZ;
         GroundFacing(Icon.pGeom, Icon.vPosition, &fX, &fZ);
-        lua_createtable(L, 0, 8);
+        lua_createtable(L, 0, 9);
         lua_pushstring(L, MapIconKindName(Icon.lKind));
         lua_setfield(L, -2, "kind");
         lua_pushstring(L, MapIconRoleName(Icon.lRole));
@@ -1163,6 +1163,8 @@ static int LuaWorldMapIcons(lua_State *L)
         lua_setfield(L, -2, "fx");
         lua_pushnumber(L, fZ);
         lua_setfield(L, -2, "fz");
+        lua_pushboolean(L, Icon.bCurrent ? 1 : 0);
+        lua_setfield(L, -2, "current");
         lua_rawseti(L, -2, i + 1);
     }
     return 1;

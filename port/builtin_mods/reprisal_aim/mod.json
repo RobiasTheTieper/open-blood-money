@@ -5,11 +5,12 @@
   "version": "1.0.0",
   "author": "Open Blood Money",
   "category": "gameplay",
-  "description": "Choose the controller layout, shoulder camera and gyro aiming.",
+  "description": "Choose the controller layout, Reprisal's camera and aim assist, gyro aiming and vibration.",
   "toggle": [
     "shoulder",
     "gyro",
-    "modern"
+    "modern",
+    "vibration"
   ],
   "settings": [
     {
@@ -17,7 +18,7 @@
       "label": "MODERN CONTROLLER LAYOUT",
       "type": "bool",
       "default": false,
-      "help": "LT aim, RT fire, LB sprint, RS crouch. Tap/hold: RB reload/Instinct, B back/drag, X melee/place, View map/goals. Y disguise. D-pad: holster, drop, inventory.",
+      "help": "LT aim/throw (+L3: gun), RT fire, LB run, RS crouch/hold to jump down. Tap/hold: RB reload/Instinct, B back/drag, X melee/place, View map/goals. Y disguise.",
       "tab": "controls"
     },
     {
@@ -30,15 +31,15 @@
         "Lock-on"
       ],
       "default": "Lock-on",
-      "help": "As in Reprisal. Auto aim slows aiming over people; Lock-on also turns to the nearest person when LT is pressed (modern layout only). Off while gyro aim is on.",
+      "help": "As in Reprisal. Auto aim slows the look over people and bends shots to them. Lock-on (modern layout) turns to a person as LT or RT is pressed. Off with gyro.",
       "tab": "controls"
     },
     {
       "key": "shoulder",
-      "label": "OVER-THE-SHOULDER AIM",
+      "label": "REPRISAL CAMERA",
       "type": "bool",
       "default": false,
-      "help": "Shift the third-person camera to the shoulder when aiming.",
+      "help": "Reprisal's third-person camera, further to the side. With the original controls aiming stays in first person; the modern layout always uses it.",
       "tab": "controls"
     },
     {
@@ -47,6 +48,25 @@
       "type": "bool",
       "default": false,
       "help": "Use a compatible controller’s motion sensor to aim.",
+      "tab": "controls"
+    },
+    {
+      "key": "vibration",
+      "label": "REPRISAL VIBRATION",
+      "type": "bool",
+      "default": false,
+      "help": "Reprisal's rumble: on in new profiles, M13's heartbeat felt, scaled by the strength (x1.5 on PlayStation pads).",
+      "tab": "controls"
+    },
+    {
+      "key": "vibration_strength",
+      "label": "VIBRATION STRENGTH",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "requires": "vibration",
+      "help": "As in Reprisal: 5 is the game's own strength.",
       "tab": "controls"
     }
   ]

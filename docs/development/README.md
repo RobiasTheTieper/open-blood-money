@@ -85,6 +85,7 @@ The build caches objects by source and dependency hashes, compiler identity, run
 | [Generated Functions](GENERATED-FUNCTIONS.md) | Recipes for compiler-generated functions: static initializers, `__tcf_N` and the `D0`/`D1`/`D2` destructors |
 | [Data Defined in Source](elf-only-data.md) | Every data symbol the game code references and where its definition lives |
 | [CI and Releases](ci.md) | The disc-free digest check, formatting, and the release builds |
+| [Reprisal Differences](reprisal-differences/README.md) | How Feral's *Reprisal* (Android) differs from the PC game, and how its new features work |
 | [ProgressHandler](progresshandler/README.md) | The last function in assembly and what is known about its difference |
 | Worked Fixes | Nine of the harder matching problems, worked through ([`docs/development/fixes/`](fixes/)) |
 | [The SDL3 Port](port/README.md) | The port's architecture, overrides, native scene scripts, renderer, sound and stability work |

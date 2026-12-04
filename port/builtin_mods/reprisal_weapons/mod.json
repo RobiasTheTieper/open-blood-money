@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "author": "Open Blood Money",
   "category": "gameplay",
-  "description": "Choose reload, empty weapon, fibre-wire, last stand and handling behaviour.",
+  "description": "Choose reload, empty weapon, fibre-wire, last stand and handling behaviour as Reprisal has them.",
   "toggle": [
     "manual_reload",
     "hot_swap",
@@ -27,15 +27,16 @@
       "label": "OUT-OF-AMMO HOT-SWAP",
       "type": "bool",
       "default": false,
-      "help": "Open the inventory 0.8 s after firing the last available round, as Reprisal does.",
+      "help": "Open the inventory 0.8 s after firing the last round, as Reprisal does, if you carry another item; the first time a popup explains it instead.",
       "tab": "gameplay"
     },
     {
       "key": "simple_wire",
-      "label": "SIMPLIFIED STRANGLE",
-      "type": "bool",
-      "default": false,
-      "help": "As in Reprisal: the fibre wire takes a target you are behind from further away and more angles, following the camera, with auto-crouch on. Hold fire to tighten as usual.",
+      "label": "SIMPLIFY STRANGLE",
+      "type": "choice",
+      "choices": ["Off", "Disabled", "Classic", "Enhanced"],
+      "default": "Off",
+      "help": "Reprisal's fibre wire aims with the camera. Disabled: no auto-crouch. Classic: auto-crouch. Enhanced: also wider reach. Off: the original game.",
       "tab": "gameplay"
     },
     {
@@ -43,7 +44,7 @@
       "label": "SCALED LAST STAND",
       "type": "bool",
       "default": false,
-      "help": "As in Reprisal, the last stand revives 47 after one head shot on Rookie and Normal, two on Expert and three on Pro, lasts longer on Rookie, and leaves him unhurt for 5 s after.",
+      "help": "As in Reprisal: 1, 1, 2 or 3 head shots by difficulty, longer on Rookie, 5 s unhurt after, an objective, a draining health bar and Start (Esc) to give up.",
       "tab": "gameplay"
     },
     {

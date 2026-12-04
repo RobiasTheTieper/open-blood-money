@@ -215,14 +215,39 @@ bool ZOSD::DrawBufferViewUpdate(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraS
             {
                 // Port: with the PC's HUD size, the security camera's picture
                 // (SetSecOverlay, in the game's 512 x 448) in the HUD's units.
-                float aSecOverlay[4];
-                memcpy(aSecOverlay, m_SecOverlayPos, sizeof(aSecOverlay));
-                if (m_SecOverlayPos[0] != -1.0f) {
-                    PortPcHudFromLogical(&m_SecOverlayPos[0], &m_SecOverlayPos[1]);
-                    PortPcHudFromLogical(&m_SecOverlayPos[2], &m_SecOverlayPos[3]);
+                // The HUD camera adds half a HUD unit (zoldviewsdl.cpp's
+                // PortPcHudCameraScale path) to undo the half unit the game
+                // takes off its own HUD sprites; this picture comes from the
+                // inset's place without that offset, so it moved down and
+                // right by half a unit: a whole window pixel where the display
+                // scale makes a unit two (the Retroid Pocket), which left the
+                // inset's top row and left column unshaded. It is placed half
+                // a unit up and left here, as UpdateSecOverlay (0x003a4f30)
+                // places it otherwise.
+                if (m_SecOverlayPos[0] != -1.0f && PortPcHudSize()) {
+                    float fX0 = m_SecOverlayPos[0], fY0 = m_SecOverlayPos[1];
+                    float fX1 = m_SecOverlayPos[2], fY1 = m_SecOverlayPos[3];
+                    PortPcHudFromLogical(&fX0, &fY0);
+                    PortPcHudFromLogical(&fX1, &fY1);
+                    const float fWidth = fX1 - fX0;
+                    const float fHeight = fY1 - fY0;
+                    m_SpriteElementSecOverlay1.fScale[0] = fWidth * m_OSDViewData.m_fPixelSizeX;
+                    m_SpriteElementSecOverlay1.fScale[1] = fHeight * m_OSDViewData.m_fPixelSizeY;
+                    for (uint32 i = 0; i != 4; i++)
+                        m_SpriteElementSecOverlay1.lColor[i] = 0xff808080;
+                    const float u = g_pSysInterface->FRand(0, 0);
+                    const float v = g_pSysInterface->FRand(0, 0);
+                    const float u1 = u + fWidth / static_cast<float>(m_paSpriteInfo[SI_SECOVERLAY1].lWidth);
+                    const float v1 = v + fHeight / static_cast<float>(m_paSpriteInfo[SI_SECOVERLAY1].lHeight);
+                    const float aUV[8] = { u, v1, u1, v1, u1, v, u, v };
+                    memcpy(m_SpriteElementSecOverlay1.uv, aUV, sizeof(aUV));
+                    zmath::vset(v3ScreenPos, fX0 - 0.5f, fHeight - 0.5f);
+                    m_OSDViewData.CalcPos(v3SpritePos, v3ScreenPos);
+                    pDrawBuffer->DrawSpriteArray(m_paSpriteInfo[SI_SECOVERLAY1].lObj, &m_SpriteArraySecOverlay1, mReset, v3SpritePos, 7,
+                        true, 0xff00ff00);
+                } else {
+                    UpdateSecOverlay(pDrawBuffer);
                 }
-                UpdateSecOverlay(pDrawBuffer);
-                memcpy(m_SecOverlayPos, aSecOverlay, sizeof(aSecOverlay));
             }
             if (m_bDrawCrosshairs && g_lCrossHairs && !m_bForceHideCrosshair && !PortModHudElementHidden(MOD_HUD_CROSSHAIR)) {
                 // Port: with the PC's HUD size, the main camera's viewport

@@ -183,6 +183,19 @@ add_test(NAME openblood_blender_addon_test
     COMMAND "${Python3_EXECUTABLE}" -m unittest tools.port.tests.blender_addon_test.CoordsAndPackagingTest
     WORKING_DIRECTORY "${OB_ROOT}")
 
+# The Reprisal HUD style's rules (port/builtin_mods/hud_style), with a Lua 5.4
+# interpreter when one is installed.
+find_program(OB_LUA54_INTERPRETER NAMES lua5.4 lua54)
+if(OB_LUA54_INTERPRETER)
+    add_test(NAME openblood_hud_style_rules_test
+        COMMAND "${OB_LUA54_INTERPRETER}" tools/port/tests/hud_style_rules_test.lua
+        WORKING_DIRECTORY "${OB_ROOT}")
+    # The Instinct mod's switch and fade (port/builtin_mods/instinct).
+    add_test(NAME openblood_instinct_state_test
+        COMMAND "${OB_LUA54_INTERPRETER}" tools/port/tests/instinct_state_test.lua
+        WORKING_DIRECTORY "${OB_ROOT}")
+endif()
+
 add_executable(openblood_save_settings_test "${OB_ROOT}/tools/port/tests/save_settings_test.cpp"
     hitman3/gui/_sdl/savesdl.cpp
     engine/mods/_sdl/modjson.cpp
@@ -232,6 +245,32 @@ endforeach()
 target_compile_options(openblood_modern_pad_test PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-std=gnu++14>")
 target_link_libraries(openblood_modern_pad_test PRIVATE ${OB_SDL_TARGET})
 add_test(NAME openblood_modern_pad_test COMMAND openblood_modern_pad_test)
+
+# Reprisal's third-person camera and aim assist arithmetic (reprisalcamerasdl.h), header only.
+add_executable(openblood_reprisal_camera_test "${OB_ROOT}/tools/port/tests/reprisal_camera_test.cpp")
+target_include_directories(openblood_reprisal_camera_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(openblood_reprisal_camera_test SYSTEM PRIVATE "${OB_ROOT}/src")
+target_compile_definitions(openblood_reprisal_camera_test PRIVATE ${OB_DEFINES})
+target_compile_options(openblood_reprisal_camera_test PRIVATE ${OB_FLAGS} -Wall -Werror=return-type)
+foreach(flag ${OB_CXX_FLAGS})
+    target_compile_options(openblood_reprisal_camera_test PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${flag}>")
+endforeach()
+target_compile_options(openblood_reprisal_camera_test PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-std=gnu++14>")
+target_link_libraries(openblood_reprisal_camera_test PRIVATE ${OB_SDL_TARGET} m)
+add_test(NAME openblood_reprisal_camera_test COMMAND openblood_reprisal_camera_test)
+
+# Reprisal's gameplay rules (reprisalrulessdl.h): fibre wire, last stand, hot-swap, ammunition warnings.
+add_executable(openblood_reprisal_rules_test "${OB_ROOT}/tools/port/tests/reprisal_rules_test.cpp")
+target_include_directories(openblood_reprisal_rules_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(openblood_reprisal_rules_test SYSTEM PRIVATE "${OB_ROOT}/src")
+target_compile_definitions(openblood_reprisal_rules_test PRIVATE ${OB_DEFINES})
+target_compile_options(openblood_reprisal_rules_test PRIVATE ${OB_FLAGS} -Wall -Werror=return-type)
+foreach(flag ${OB_CXX_FLAGS})
+    target_compile_options(openblood_reprisal_rules_test PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${flag}>")
+endforeach()
+target_compile_options(openblood_reprisal_rules_test PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-std=gnu++14>")
+target_link_libraries(openblood_reprisal_rules_test PRIVATE ${OB_SDL_TARGET} m)
+add_test(NAME openblood_reprisal_rules_test COMMAND openblood_reprisal_rules_test)
 
 endif()
 

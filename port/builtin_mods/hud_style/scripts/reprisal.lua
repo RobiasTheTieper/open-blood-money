@@ -1,15 +1,23 @@
 -- Reprisal HUD: the minimap and warnings of Feral Interactive's
--- Hitman: Blood Money - Reprisal (2023).
+-- Hitman: Blood Money - Reprisal (2023), placed and timed as
+-- docs/development/reprisal-differences/hud.md records them
+-- (reprisal_rules.lua holds the rules).
+--
+-- Everything is laid out as Reprisal's osd.xml lays it out and sized by its
+-- UI scale: one unit of `ui` is a pixel of a 1080-line 16:9 screen.
 --
 -- Minimap: the pause map's live icons around 47, turned with the camera,
 -- 20 metres across each way. Its arcs show suspicion and health, its rim
--- glows with the area or alert state, and the glyphs in the bottom notch show
--- suspicion, trespassing or camera footage, and health. The live rating, when
--- enabled, moves beside the minimap.
+-- glows with the alert state, and the icons in the bottom notch show
+-- trespassing or camera footage. Reprisal films the map scene itself; the
+-- port draws the walkable areas and the map's icons and room names instead.
 --
 -- Without the minimap, Reprisal shows health and suspicion bars at the lower
--- left, its warning symbols above them, and a compass strip at the top right.
--- With the weapon holstered, the weapon panel stays up, greyed out.
+-- left (top right with touch controls), the trespass and camera icons beside
+-- them, and a compass strip at the top right. With the weapon holstered, the
+-- weapon panel stays up, greyed out.
+
+local Rules = require("reprisal_rules")
 
 local Reprisal = {}
 
@@ -23,9 +31,13 @@ local BLACK = 0x060607
 local GREY = 0xb4b4b4
 
 local MAP_RANGE = 2000
-local FLOOR_HEIGHT = 250
-local MAP_RADIUS = 0.15167
 local WEAPON_DIM = 0.3         -- the panel's opacity with the weapon holstered
+-- The height of the screen the HUD's sizes were measured on: ui = S * REF_H.
+local REF_H = 1080
+-- DrawMinimapInHideout has no registered default (off).
+local DRAW_MINIMAP_IN_HIDEOUT = false
+-- ShowAmmoWarnings (registered on).
+local SHOW_AMMO_WARNINGS = true
 
 local PI = math.pi
 local DEG = 180 / PI
@@ -34,49 +46,40 @@ local state = {
   holstered = nil,
   weapon_alpha = 1,
   clock = 0,
-  -- The warning text shown and how long since it was chosen.
-  banner = nil,
-  banner_time = 0,
-  -- The edge highlight's colour, its age and its strength (falling to 0 when
-  -- the warnings clear).
-  edge_rgb = WHITE,
-  edge_time = 0,
-  edge_gain = 0,
-  -- Last frame's alert state and flags.
-  prev = {},
+  -- The status alerts (Rules.update_alerts).
+  alerts = Rules.new_alerts(),
+  -- Where the minimap element was last drawn, for other HUD parts.
+  minimap = nil,
 }
 
--- Reprisal's alerts: a symbol over a line of capitals at the top centre, and
--- a highlight round the picture's edges, when the state begins.
-local BANNER_TIME = 5
+-- Reprisal's status texts, under a symbol at the top centre.
 local BANNERS = {
-  alerted = { text = "GUARDS ALERTED", glow = 0xda0000 },
-  suspicious = { text = "GUARDS SUSPICIOUS", glow = 0xe9c616 },
-  recorded = { text = "CAUGHT ON CAMERA", glow = 0xffffff },
-  trespassing = { text = "TRESPASSING", glow = 0xffffff },
+  alerted = "GUARDS ALERTED",
+  suspicious = "GUARDS SUSPICIOUS",
+  camera = "CAUGHT ON CAMERA",
+  trespassing = "TRESPASSING",
 }
--- The edge highlight: in over EDGE_IN seconds, held until EDGE_HOLD, then
--- out over EDGE_OUT, at EDGE_ALPHA at its strongest.
-local EDGE_IN, EDGE_HOLD, EDGE_OUT = 0.05, 1.85, 0.8
-local EDGE_ALPHA = 0.5
--- How quickly the rim glow turns from one colour to another, and the edge
--- highlight goes when the warnings clear.
-local SWITCH_TIME = 0.05
 
--- The suspicion bar's colours, as the game's own bar has them: green up to
--- half, yellow past half and red past three quarters.
+-- The suspicion arc's and bars' colours, as the game's own bar has them:
+-- green up to half, yellow past half and red past three quarters.
 local SUSPICION_LOW = 0x00ae09
 local SUSPICION_MID = 0xe9c616
 local SUSPICION_HIGH = 0xda0000
 
-local function enabled(key)
-  return obm.config.get(key, true) == true
+local function enabled(key, default)
+  if default == nil then default = true end
+  return obm.config.get(key, default) == true
 end
 
 local function approach(value, target, rate, seconds)
   local step = rate * seconds
   if value < target then return math.min(value + step, target) end
   return math.max(value - step, target)
+end
+
+-- An 0xAARRGGBB colour as rgb and alpha.
+local function argb(c)
+  return c & 0xffffff, ((c >> 24) & 0xff) / 255
 end
 
 -- The suspicion bar's value, 0 to 100: it rises with the tension at once and
@@ -93,27 +96,27 @@ local function suspicion_rgb(value)
   return SUSPICION_LOW
 end
 
--- The alert state the warnings show: red past three quarters of the
--- suspicion bar, yellow past half, else white while trespassing or on camera.
-local function alert_state(value, player)
-  if value > 75 then return RED end
-  if value > 50 then return YELLOW end
-  if player.trespassing or player.recorded or obm.hud.preview() then return WHITE end
-  return nil
-end
-
--- Reprisal leaves the minimap, or the bars, out of the hideout.
+-- Reprisal leaves the minimap, the bars, the compass and the alerts out of
+-- the hideout.
 local function in_hideout()
-  return obm.scene.name():lower():find("hideout", 1, true) ~= nil
+  return not DRAW_MINIMAP_IN_HIDEOUT and obm.scene.name():lower():find("hideout", 1, true) ~= nil
 end
 
-local function apply_vanilla(show_rating)
+-- The live rating is the port's own (LIVE RATING, off): Reprisal's HUD has
+-- none.
+local function apply_vanilla()
   local minimap = enabled("reprisal_minimap") and not in_hideout()
   obm.hud.set_vanilla_visible("health", false)
   obm.hud.set_vanilla_visible("compass", false)
   obm.hud.set_vanilla_visible("weapon", false)
   obm.hud.set_vanilla_visible("actions", false)
-  obm.hud.set_vanilla_visible("rating", not (minimap and show_rating))
+  -- Beside the minimap the HUD draws it; without the minimap the port's own
+  -- rating band shows.
+  obm.hud.set_vanilla_visible("rating", enabled("reprisal_rating", false) and not minimap)
+  -- The status text takes the info display's place (ZOSD keeps one of the
+  -- two active), so hints and objectives wait while it shows.
+  local status = state.alerts.text and enabled("reprisal_warnings") and not in_hideout()
+  obm.hud.set_vanilla_visible("info", not status)
 end
 
 local function diamond(x, y, s, rgb, alpha, thickness)
@@ -125,17 +128,26 @@ local function phone_width(hud)
   return math.max(0, math.min(1, (hud.w / hud.h - 16/9) / (1920/886 - 16/9)))
 end
 
-local function map_corner()
-  local hud = obm.hud.size()
-  local diameter = 2 * MAP_RADIUS * hud.h
-  if hud.touch then
-    local margin = hud.h * (0.064 + 0.027 * phone_width(hud))
-    return hud.left_handed and margin or hud.w - margin - diameter, hud.h * 0.061
-  end
-  -- The disc's centre in the 1080p Switch screenshots at 16:9, (218.3, 854.5),
-  -- and in the 960p Android ones at 4:3, (195.65, 756.75); blended between.
-  local t = math.max(0, math.min(1, (hud.w / hud.h - 4 / 3) / (16 / 9 - 4 / 3)))
-  return hud.h * (0.2038 - 0.0017 * t) - diameter * 0.5, hud.h * (0.7883 + 0.0029 * t) - diameter * 0.5
+-- The screen's UI scale and osd.xml layout, with ui, the size of one pixel
+-- of the 1080-line screen the HUD was measured on.
+local function layout(hud)
+  local s = Rules.ui_scale(hud.w, hud.h)
+  local L = Rules.layout(hud.w, hud.h, s, hud.dp or 1, hud.touch, hud.touch and hud.left_handed)
+  L.s, L.ui = s, s * REF_H
+  return L
+end
+
+-- The minimap picture inside its osd.xml element, measured from Reprisal's
+-- 1080p Switch and 960p Android screenshots: the arcs' outer edge reaches
+-- FRAME_OUTER of the element's half side, about a centre FRAME_LIFT of it
+-- above the element's.
+local FRAME_OUTER = 0.919
+local FRAME_LIFT = 0.043
+
+local function minimap_disc(L)
+  local m = L.minimap
+  local half = m.w * 0.5
+  return m.x + half, m.y + half - FRAME_LIFT * half, FRAME_OUTER * half
 end
 
 -- The small glyphs, traced from Reprisal's 1080p Switch screenshots: the
@@ -194,8 +206,8 @@ end
 -- Minimap -------------------------------------------------------------------
 
 -- Proportions and colours measured from Reprisal's 1920 x 1080 Switch
--- screenshots. MAP_RADIUS reaches the arcs' outer edge; these are fractions
--- of that outer radius.
+-- screenshots, in fractions of the arcs' outer radius (FRAME_OUTER of the
+-- minimap element's half side).
 local DISC_R = 0.8504          -- the map disc
 local BAND_R = 0.8761          -- the dark band round the disc ends here
 local ARC_R = 0.9017           -- the arcs run from here out to the edge
@@ -217,8 +229,6 @@ local HALO_RGB = 0x232323
 local ARC_TRACK = 0xf7f7f7     -- the arcs' unfilled part, at TRACK_ALPHA
 local TRACK_ALPHA = 0.44
 local ARC_HEALTH = 0xc42d20
-local GLOW = { [RED] = 0xc81822, [YELLOW] = 0xe6c430, [WHITE] = 0xf4f6f6 }
-local GLOW_ALPHA = 0.5
 
 local function make_frame(cx, cy, radius, pose)
   local fx, fz = pose.fx, pose.fz
@@ -326,14 +336,69 @@ end
 
 -- The map's room and area names on 47's floor, upright; the disc's edge cuts
 -- them off.
-local function draw_room_labels(frame, player, labels, h)
-  local size = h * 0.0244
+-- Whether the point dx, dy from the disc's centre lies on the disc, outside
+-- its bottom notch.
+local function on_disc(dx, dy, r)
+  if dx * dx + dy * dy > r * r then return false end
+  local y = dy / r
+  if y <= NOTCH_TOP then return true end
+  return math.abs(dx) / r > NOTCH_HALF + (y - NOTCH_TOP)
+end
+
+-- Calls draw() clipped to the disc less its notch, for the part of it
+-- between rows y0 and y1, in one-pixel rows: the HUD clips only to
+-- rectangles. Reprisal's mask cuts the minimap's icons and names at the rim,
+-- so they slide out of the disc half in and half out.
+local function disc_clipped(cx, cy, r, y0, y1, draw)
+  local top = math.max(math.floor(y0), math.floor(cy - r))
+  local bottom = math.min(math.ceil(y1), math.ceil(cy + r))
+  for y = top, bottom - 1 do
+    local a, b = y - cy, y + 1 - cy
+    local far = math.max(math.abs(a), math.abs(b))
+    if far < r then
+      local half = math.sqrt(r * r - far * far)
+      local low = math.max(a, b) / r
+      local notch = low > NOTCH_TOP and (NOTCH_HALF + (low - NOTCH_TOP)) * r or nil
+      if not notch then
+        obm.hud.push_clip(cx - half, y, 2 * half, 1)
+        draw()
+        obm.hud.pop_clip()
+      elseif notch < half then
+        obm.hud.push_clip(cx - half, y, half - notch, 1)
+        draw()
+        obm.hud.pop_clip()
+        obm.hud.push_clip(cx + notch, y, half - notch, 1)
+        draw()
+        obm.hud.pop_clip()
+      end
+    end
+  end
+end
+
+-- Whether a box of half size hx, hy at dx, dy from the disc's centre is all
+-- on the disc, or all off it.
+local function box_on_disc(dx, dy, hx, hy, r)
+  return on_disc(dx - hx, dy - hy, r) and on_disc(dx + hx, dy - hy, r) and on_disc(dx - hx, dy + hy, r) and
+    on_disc(dx + hx, dy + hy, r)
+end
+
+local function draw_room_labels(frame, player, labels, outer)
+  local size = outer * 0.1609
+  local r = frame.radius
   for _, label in ipairs(labels) do
     if label.current then
       local ox, oy = frame.offset(label.x - player.x, label.z - player.z)
       local tw, th = obm.hud.text_size(size, label.text, "heavy")
-      if ox * ox + oy * oy < (frame.radius + tw) ^ 2 then
-        obm.hud.text(frame.cx + ox - tw * 0.5, frame.cy + oy - th * 0.5, size, WHITE, 1, label.text, "heavy", true)
+      local hx, hy = tw * 0.5, th * 0.5
+      if math.abs(ox) - hx < r and math.abs(oy) - hy < r then
+        local function draw()
+          obm.hud.text(frame.cx + ox - hx, frame.cy + oy - hy, size, WHITE, 1, label.text, "heavy", true)
+        end
+        if box_on_disc(ox, oy, hx, hy, r) then
+          draw()
+        else
+          disc_clipped(frame.cx, frame.cy, r, frame.cy + oy - hy, frame.cy + oy + hy, draw)
+        end
       end
     end
   end
@@ -396,7 +461,7 @@ local function updown(x, y, s, up, down, alpha)
 end
 
 local function draw_navigation(m, r)
-  local x, y, alpha = m.x, m.y, m.other_floor and 0.5 or 1
+  local x, y, alpha = m.x, m.y, 1
   local k = m.kind
   local s, edge = r * STAIRS_TILE, r * TILE_EDGE
   local t = math.max(1.2, s * 0.17)
@@ -425,6 +490,13 @@ local function draw_navigation(m, r)
   elseif k == "sewer" then
     obm.hud.circle(x, y, s * 0.62, BLACK, alpha, false, t, 20)
     for i = -1, 1 do obm.hud.line(x - s * 0.45, y + i * s * 0.25, x + s * 0.45, y + i * s * 0.25, BLACK, alpha, t * 0.6) end
+  elseif k == "vehicle" then
+    -- A car from the side: body, cabin and two wheels. Reprisal's own picture
+    -- (FeralMapIcon_Vehicle) is in its encrypted data.
+    obm.hud.rect(x - s * 0.7, y - s * 0.05, s * 1.4, s * 0.38, BLACK, alpha)
+    obm.hud.polygon({ x - s * 0.38, y - s * 0.05, x - s * 0.22, y - s * 0.4, x + s * 0.3, y - s * 0.4, x + s * 0.46, y - s * 0.05 }, BLACK, alpha)
+    obm.hud.circle(x - s * 0.4, y + s * 0.36, s * 0.17, BLACK, alpha, true, nil, 12)
+    obm.hud.circle(x + s * 0.4, y + s * 0.36, s * 0.17, BLACK, alpha, true, nil, 12)
   elseif k == "power_switch" then
     obm.hud.polygon({ x + s * 0.12, y - s * 0.75, x - s * 0.42, y + s * 0.08, x + s * 0.02, y + s * 0.08 }, BLACK, alpha)
     obm.hud.polygon({ x - s * 0.02, y - s * 0.08, x + s * 0.42, y - s * 0.08, x - s * 0.12, y + s * 0.75 }, BLACK, alpha)
@@ -433,12 +505,12 @@ end
 
 local PERSON_RGB = { guard = YELLOW, police = BLUE, civilian = GREY, vip = GREY }
 local DEAD_RGB = { guard = YELLOW, police = BLUE, target = RED, optional_target = RED, civilian = GREY, vip = GREY }
-local PLACES = { point_of_interest = true, exit = true, pickup = true }
--- Vehicles and helicopters are left off: no Reprisal capture shows them on
--- the radar.
+local PLACES = { point_of_interest = true, exit = true, pickup = true, ica = true }
+-- Reprisal's map icon table has vehicles but no helicopters (type 22 has no
+-- entry), so helicopters are left off.
 local NAVIGATION = {
   stairs = true, stairs_up = true, stairs_down = true, ladder = true, elevator = true, sewer = true,
-  power_switch = true, guard_quarters = true,
+  power_switch = true, guard_quarters = true, vehicle = true,
 }
 -- The people's markers, measured from Reprisal's lossless 1280 x 960 Android
 -- screenshots, in disc radii. Guards and police: a face in the role's colour
@@ -492,7 +564,7 @@ local function draw_coin_base(m, r, rgb, alpha, point)
 end
 
 local function draw_marker(m, r)
-  local alpha = m.other_floor and 0.45 or 1
+  local alpha = 1
   if m.nav then
     draw_navigation(m, r)
   elseif m.kind == "point_of_interest" then
@@ -503,8 +575,10 @@ local function draw_marker(m, r)
     shape(m.x, m.y, s, { -0.141, -0.541, 0.141, -0.541, 0.141, -0.448, 0.108, -0.38, 0.108, -0.139, 0.072, -0.053,
       0.072, 0.146, -0.072, 0.146, -0.072, -0.053, -0.108, -0.139, -0.108, -0.38, -0.141, -0.448 }, PURE, alpha)
     shape(m.x, m.y, s, { -0.1086, 0.2546, 0.1086, 0.2546, 0.1086, 0.4725, -0.1086, 0.4725 }, PURE, alpha)
-  elseif m.kind == "pickup" then
-    -- The agency's pickups: a smaller diamond lettered ICA.
+  elseif m.kind == "ica" or m.kind == "pickup" then
+    -- The agency's places (FeralMapIcon_ICA): a smaller diamond lettered
+    -- ICA. Pickups have no icon of their own in Reprisal's table (its
+    -- placeholder is in the encrypted data); they take the same.
     local s = r * 0.161
     black_diamond(m.x, m.y, s, 0.096, alpha)
     local size = r * 0.187
@@ -528,29 +602,21 @@ local function draw_marker(m, r)
   elseif m.rgb == GREY then
     -- Bystanders: pale see-through discs with a small pointer.
     local c = r * 0.079
-    local a = (m.other_floor and 0.24 or 0.48)
+    local a = 0.48
     pointer(m, c * 0.9, c * 1.6, c * 0.45, 0xffffff, a)
     obm.hud.circle(m.x, m.y, c, 0xffffff, a, true, nil, 20)
   else
     local face = COIN_FACE[m.rgb] or COIN_FACE[YELLOW]
     draw_coin_base(m, r, face, alpha, { base = r * 0.1565, tip = r * 0.2133, half = r * 0.0487 })
-    if m.other_floor then
-      obm.hud.circle(m.x, m.y, r * COIN_FACE_R, face, alpha, false, math.max(1, r * 0.015), 24)
-    else
-      obm.hud.circle(m.x, m.y, r * COIN_FACE_R, face, alpha, true, nil, 24)
-    end
+    obm.hud.circle(m.x, m.y, r * COIN_FACE_R, face, alpha, true, nil, 24)
   end
 end
 
--- How strongly the rim glows in each colour: the colours cross-fade as the
--- alert state changes.
-local glow = { [RED] = 0, [YELLOW] = 0, [WHITE] = 0 }
-
--- The notch's warning glyphs at their size alone, and the scale of each when
--- both show.
+-- The notch's status glyphs at Reprisal's single-icon scale (0.139 of the
+-- minimap element), in disc radii.
 local NOTCH_CAMERA = 0.14
 local NOTCH_NO_ENTRY = 0.1436
-local NOTCH_PAIR = 0.11 / 0.139
+local NOTCH_SINGLE = 0.139
 
 -- 47: a white ring, dark inside, and an arrowhead whose base curves round it
 -- a little way out. The renderer strokes circles inside their radius.
@@ -583,25 +649,52 @@ local function draw_hitman(x, y, r, facing)
   obm.hud.polygon(pts, PURE, 1)
 end
 
-local function draw_minimap(h, player)
+-- The status icons on the minimap (Rules.minimap_status_icons), drawn only
+-- with the alerts on: trespassing and camera footage side by side when both
+-- apply, else the one that does, else the trespass icon greyed.
+local function draw_minimap_status(L, r, player)
+  local m = L.minimap
+  local preview = obm.hud.preview()
+  local trespassing = player.trespassing or preview
+  local camera = player.recorded or preview
+  for _, icon in ipairs(Rules.minimap_status_icons(m.x, m.y, m.w, trespassing, camera)) do
+    local k = icon.scale / NOTCH_SINGLE
+    if icon.kind == "camera" then
+      draw_camera_glyph(icon.x, icon.y, r * NOTCH_CAMERA * k, 1)
+    else
+      draw_no_entry(icon.x, icon.y, r * NOTCH_NO_ENTRY * k, 1, icon.kind == "trespass_off" and GLYPH_OFF or nil)
+    end
+  end
+end
+
+-- How far a marker reaches from its centre, in disc radii, as draw_marker
+-- draws it: a tile to its corners, a coin to its pointer's tip.
+local SQRT2 = math.sqrt(2)
+local function marker_reach(kind, nav, rgb)
+  if nav then
+    if kind == "ladder" then return (LADDER_TILE + TILE_EDGE) * SQRT2 end
+    if kind == "guard_quarters" then return STAIRS_TILE * SQRT2 * 1.06 end
+    return (STAIRS_TILE + TILE_EDGE) * SQRT2
+  end
+  if kind == "point_of_interest" then return POI_SIZE * 1.05 end
+  if kind == "ica" or kind == "pickup" then return 0.161 * 1.05 end
+  if kind == "exit" then return (LADDER_TILE + 0.0243) * SQRT2 end
+  if kind == "target" then return 0.1987 + 0.012 end
+  if kind == "dead" then return 0.1289 + 0.0267 * 0.5 + 0.0081 end
+  if rgb == GREY then return 0.079 * 1.6 end
+  return 0.2133 + 0.012
+end
+
+local function draw_minimap(L, player)
   local pose = obm.camera.get_pose()
   if not pose then return end
-  local outer = MAP_RADIUS * h
+  local cx, cy, outer = minimap_disc(L)
   local r = DISC_R * outer
   local band = (BAND_R - DISC_R) * outer
   local arc = (1 - ARC_R) * outer
-  local left, top = map_corner()
-  local cx, cy = left + outer, top + outer
   local frame = make_frame(cx, cy, r, pose)
-  local preview = obm.hud.preview()
   local warn = enabled("reprisal_warnings")
   local value = suspicion_value()
-
-  -- The rim glows in the alert state's colour only with the warnings on.
-  local rim = warn and alert_state(value, player) or nil
-  for rgb, strength in pairs(glow) do
-    glow[rgb] = approach(strength, rgb == rim and 1 or 0, 1 / SWITCH_TIME, obm.time.real_dt())
-  end
 
   obm.hud.circle(cx, cy, outer * HALO_R, HALO_RGB, 0.375, true, nil, 128)
   local labels = obm.world.map_labels()
@@ -610,95 +703,93 @@ local function draw_minimap(h, player)
     obm.hud.circle(cx, cy, r + 1, DISC_RGB, 0.95, true, nil, 128)
     obm.hud.floorplan(cx, cy, r, MAP_RANGE, FLOOR_RGB, 0.9, 0, frame.look)
     draw_grid(frame, player, r)
-    draw_room_labels(frame, player, labels, h)
     obm.hud.pop_clip()
   end
+  draw_room_labels(frame, player, labels, outer)
   draw_band(cx, cy, r, band)
 
+  -- The arcs show floor(suspicion) and health as Reprisal's alpha-tested
+  -- arc pictures do.
   local facing = frame.angle(player.fx, player.fz)
   local ring_radius = outer - arc * 0.5
-  ring_arc(cx, cy, ring_radius, arc, true, value / 100, suspicion_rgb(value), 1)
-  ring_arc(cx, cy, ring_radius, arc, false, player.health_frac, ARC_HEALTH, 1)
+  ring_arc(cx, cy, ring_radius, arc, true, Rules.suspicion_fill(value), suspicion_rgb(value), 1)
+  ring_arc(cx, cy, ring_radius, arc, false, Rules.health_fill(player.health_frac), ARC_HEALTH, 1)
 
   local unit = r * 0.0915
   local markers = {}
-  local notch_y = cy + r * NOTCH_TOP
   for _, icon in ipairs(obm.world.map_icons({ navigation = true })) do
     local ox, oy = frame.offset(icon.x - player.x, icon.z - player.z)
     local len = math.sqrt(ox * ox + oy * oy)
     local is_target = icon.kind == "target"
     local nav = NAVIGATION[icon.kind]
     local is_place = PLACES[icon.kind] or nav
-    local edge = r - unit * (is_target and 2.8 or (nav and 2.2 or 2.0))
+    local rgb = icon.kind == "dead" and (DEAD_RGB[icon.role] or GREY) or (PERSON_RGB[icon.role] or WHITE)
+    local reach = r * marker_reach(icon.kind, nav, rgb)
     local keep = true
-    if len > edge then
-      if is_target then
-        ox, oy = ox * edge / len, oy * edge / len
-      else
-        keep = false
-      end
+    if is_target then
+      -- A target beyond the disc is held at its rim, clear of the notch.
+      local edge = r - unit * 2.8
+      if len > edge then ox, oy = ox * edge / len, oy * edge / len end
+    else
+      -- Other icons run on out to the rim and are cut by it (and by the
+      -- notch), as Reprisal's mask cuts them; one wholly off the disc is
+      -- left out.
+      keep = len - reach < r
     end
-    -- Nothing but a target pinned to the rim sits in the notch.
-    if keep and not is_target and cy + oy > notch_y - unit and math.abs(ox) < r * (NOTCH_HALF + 0.12) then keep = false end
-    local rise = icon.y - player.y
-    local other_floor = rise > FLOOR_HEIGHT or rise < -FLOOR_HEIGHT
-    if keep and not (other_floor and PLACES[icon.kind]) then
-      local layer = is_place and 1 or (other_floor and 2 or 3)
+    -- Only the icons on 47's map (floor), as CIngameMap::IsIconVisible
+    -- picks them for Reprisal's minimap.
+    if keep and icon.current then
+      local layer = is_place and 1 or 3
       if is_target then layer = 4 end
       markers[#markers + 1] = {
-        x = cx + ox, y = cy + oy, kind = icon.kind, layer = layer, other_floor = other_floor, nav = nav,
-        rgb = icon.kind == "dead" and (DEAD_RGB[icon.role] or GREY) or (PERSON_RGB[icon.role] or WHITE),
+        x = cx + ox, y = cy + oy, kind = icon.kind, layer = layer, nav = nav,
+        rgb = rgb, reach = is_target and 0 or reach,
+        whole = is_target or box_on_disc(ox, oy, reach, reach, r),
         angle = frame.angle(icon.fx, icon.fz),
       }
     end
   end
   for layer = 1, 4 do
     for _, m in ipairs(markers) do
-      if m.layer == layer then draw_marker(m, r) end
+      if m.layer == layer then
+        if m.whole then
+          draw_marker(m, r)
+        else
+          disc_clipped(cx, cy, r, m.y - m.reach, m.y + m.reach, function() draw_marker(m, r) end)
+        end
+      end
     end
   end
-  -- Reprisal lays the rim glow over the markers, tinting those near the edge.
-  if glow[RED] + glow[YELLOW] + glow[WHITE] > 0 then
+  -- The alert ring, in the alert colour as it blends (half alpha), laid over
+  -- the markers near the rim.
+  local ring_rgb, ring_alpha = argb(state.alerts.colour)
+  if ring_alpha > 0 then
     for _, c in ipairs(disc_clips(cx, cy, r)) do
       obm.hud.push_clip(c[1], c[2], c[3], c[4])
-      for rgb, strength in pairs(glow) do draw_glow(cx, cy, r + 1, GLOW[rgb], GLOW_ALPHA * strength) end
+      draw_glow(cx, cy, r + 1, ring_rgb, ring_alpha)
       obm.hud.pop_clip()
     end
   end
 
   draw_hitman(cx, cy + frame.look, r, facing)
 
-  -- The glyphs in and beside the notch: suspicion, the area or camera
-  -- warning, health. Trespassing comes before the camera; with both, the two
-  -- glyphs share the notch, smaller; with neither, the no-entry sign shows
-  -- greyed.
+  -- The suspicion and health icons beside the notch, and the status icons
+  -- in it.
   local gy = cy + r * GLYPH_Y
   draw_bang(cx - r * 0.3986, gy, r, PURE, 1)
-  local trespassing = warn and (player.trespassing or preview)
-  local camera = warn and (player.recorded or preview)
-  if trespassing and camera then
-    local entry, lens = r * NOTCH_NO_ENTRY * NOTCH_PAIR, r * NOTCH_CAMERA * NOTCH_PAIR
-    local gap = r * 0.015
-    draw_no_entry(cx - gap - entry, gy, entry, 1)
-    -- The camera's body reaches 1.076 of its unit left of its centre.
-    draw_camera_glyph(cx + gap + lens * 1.076, gy, lens, 1)
-  elseif camera then
-    draw_camera_glyph(cx, gy, r * NOTCH_CAMERA, 1)
-  else
-    draw_no_entry(cx, gy, r * NOTCH_NO_ENTRY, 1, not trespassing and GLYPH_OFF or nil)
-  end
   draw_plus(cx + r * 0.4034, gy, r, PURE, 1)
+  if warn then draw_minimap_status(L, r, player) end
 end
 
-local function draw_rating_beside(h, left, bottom, details)
+local function draw_rating_beside(ui, left, bottom, details)
   local live = obm.rating.live()
   if not live or live.rating == "N/A" then return end
   local reasons = details and live.reasons or {}
   if details and #reasons == 0 and obm.hud.preview() then
     reasons = { { name = "WITNESSES", count = 1 }, { name = "BODIES FOUND", count = 2 } }
   end
-  local name_size = h * 0.019
-  local small = h * 0.0155
+  local name_size = ui * 0.019
+  local small = ui * 0.0155
   local line = small * 1.25
   local _, name_h = obm.hud.text_size(name_size, live.rating)
   local y = bottom - name_h - line * (#reasons + 1)
@@ -843,11 +934,13 @@ end
 
 -- The weapon panel's colours and proportions, measured from Reprisal's
 -- 1080p Switch screenshots.
-local PANEL_TEXT = 0xdedddd
-local AMMO_YELLOW = 0xdaba15
 local BADGE_YELLOW = 0xfdca00
 local BADGE_RED = 0xfd0000
 local RELOAD_YELLOW = 0xfbc900
+-- The ammunition count as ZWeaponDisplay colours it: up to and including the
+-- slash 0xffe9c616, the rest 0x7fffffff.
+local AMMO_MAGAZINE = 0xe9c616
+local AMMO_RESERVE, AMMO_RESERVE_ALPHA = 0xffffff, 0x7f / 255
 
 -- Reprisal's weapon badges, measured from its lossless Android screenshots in
 -- fractions of the badge's side: a square frame with rounded outer corners
@@ -903,36 +996,24 @@ local function weapon_badge(x, y, size, rgb, frisk, alpha, px)
   end
 end
 
--- Reprisal's ammunition warnings under the crosshair. Magazines of fewer
--- than four rounds only ever warn of NO AMMO. Otherwise: RELOADING while 47
--- reloads, RELOAD for an empty magazine with rounds to fill it (flashing when
--- it will not reload by itself), and RELOAD or, with nothing to reload with,
--- LOW AMMO once a quarter or less of the magazine is left. Returns the text
--- and whether it flashes.
-local function ammo_warning(weapon)
-  local capacity, magazine = weapon.capacity, weapon.magazine
-  if magazine <= 0 and not weapon.spare then return "NO AMMO", true end
-  if capacity < 4 then return nil end
-  if weapon.reloading then return "RELOADING", false end
-  if magazine <= 0 then return "RELOAD", not weapon.auto_reload end
-  if magazine / capacity <= 0.25 then return weapon.spare and "RELOAD" or "LOW AMMO", false end
-  return nil
-end
-
--- A steady warning is black on a yellow tag; a flashing one white, pulsing
--- about once a second, on a dark one. Sizes measured from
--- Reprisal's lossless Android screenshots.
-local function draw_reload_tag(hud, text, flashing)
-  local h = hud.h
-  local size = h * 0.0384
+-- The ammunition warning tag under the screen centre, 0.549 of the height
+-- down: a steady one black on a yellow tag, a flashing one white on a red
+-- tag, both pulsing (155 + 100 sin 6t) / 255. Sizes measured from
+-- Reprisal's lossless Android screenshots, in ui. Reprisal's tags are
+-- pictures in its encrypted data (RedWarningBackground,
+-- YellowWarningBackground); these are plain boxes in their colours.
+local WARNING_RED = 0xda0000
+local function draw_reload_tag(hud, ui, text, flashing)
+  local size = ui * 0.0384
   local tw = obm.hud.text_size(size, text, "heavy")
-  local pad, box_h = h * 0.006, h * 0.0344
+  local pad, box_h = ui * 0.006, ui * 0.0344
   local w = tw + pad * 2
-  local x, y = hud.w * 0.5 - w * 0.5, h * 0.549 - box_h * 0.5
+  local x, y = hud.w * 0.5 - w * 0.5, hud.h * 0.549 - box_h * 0.5
   local rgb, alpha = BLACK, 1
   if flashing then
-    obm.hud.rect(x, y, w, box_h, BLACK, 0.6)
-    rgb, alpha = PURE, (155 + 100 * math.sin(6 * state.clock)) / 255
+    alpha = Rules.ammo_flash_alpha(state.clock)
+    obm.hud.rect(x, y, w, box_h, WARNING_RED, alpha)
+    rgb = PURE
   else
     obm.hud.rect(x, y, w, box_h, RELOAD_YELLOW, 1)
   end
@@ -941,20 +1022,21 @@ local function draw_reload_tag(hud, text, flashing)
   obm.hud.text(x + pad, y + (box_h - cap) * 0.5 - size * 0.25, size, rgb, alpha, text, "heavy", false)
 end
 
--- Reprisal shows the ammunition warnings only with the crosshair.
-local function draw_ammo_warning(hud)
-  if not obm.hud.crosshair_shown() then return end
-  local weapon = obm.player.weapon_state()
-  if not weapon then return end
-  local text, flashing = ammo_warning(weapon)
-  if text then draw_reload_tag(hud, text, flashing) end
+-- Reprisal shows the ammunition warnings while the weapon display shows an
+-- item; the game picks the text as ZWeaponDisplay does (RELOADING also with
+-- no firearm in hand, and no other warning while 47 cannot reload).
+local function draw_ammo_warning(hud, ui)
+  if not SHOW_AMMO_WARNINGS then return end
+  local display, item = obm.hud.weapon_display()
+  if not (display and item) then return end
+  local text, flashing = obm.player.ammo_warning()
+  if text then draw_reload_tag(hud, ui, text, flashing) end
 end
 
--- The weapon panel's layout. Reprisal shapes it for the screen: measured
--- from its 1080p Switch screenshots at 16:9 and its 960p Android ones at 4:3,
--- in screen heights, and blended between for the shapes between. Touch
--- keeps its own, larger panel.
-local function weapon_layout(hud)
+-- The weapon panel's layout, measured from Reprisal's 1080p Switch
+-- screenshots in ui, against the bottom right corner. Touch keeps its own,
+-- larger panel (the touch controls avoid it).
+local function weapon_layout(hud, ui)
   local h = hud.h
   if hud.touch then
     local w, lower = h * 0.42, h * 0.066
@@ -966,38 +1048,38 @@ local function weapon_layout(hud)
       ammo_x = lower * 0.347, digits = lower * 0.4118, digits_y = lower * 0.5209,
     }
   end
-  local t = math.max(0, math.min(1, (hud.w / h - 4 / 3) / (16 / 9 - 4 / 3)))
-  local function at(four_three, sixteen_nine) return h * (four_three + (sixteen_nine - four_three) * t) end
-  local w = at(0.3125, 0.3454)
+  local w = ui * 0.3454
   return {
-    w = w, x = hud.w - w - at(0.0219, 0.0227), y = at(0.8604, 0.8375), upper = at(0.0677, 0.0815), lower = at(0.049, 0.0574),
+    w = w, x = hud.w - w - ui * 0.0227, y = h - ui * 0.1625, upper = ui * 0.0815, lower = ui * 0.0574,
     -- The picture's box: its centre below the panel's top, its size.
-    icon_y = at(0.0286, 0.044), icon_w = at(0.125, 0.1463), icon_h = at(0.0552, 0.0657),
+    icon_y = ui * 0.044, icon_w = ui * 0.1463, icon_h = ui * 0.0657,
     -- The badges: side, below the lower band's top, from the panel's right,
     -- and apart.
-    badge = at(0.0332, 0.0315), badge_top = at(0.00115, 0.01394), badge_right = at(0.01354, 0.01207),
-    badge_pitch = at(0.049, 0.0463),
+    badge = ui * 0.0315, badge_top = ui * 0.01394, badge_right = ui * 0.01207, badge_pitch = ui * 0.0463,
     -- The ammunition: from the panel's left, the digits' height and their
     -- middle below the lower band's top.
-    ammo_x = at(0.0199, 0.0199), digits = at(0.025, 0.02364), digits_y = at(0.01875, 0.0299),
+    ammo_x = ui * 0.0199, digits = ui * 0.02364, digits_y = ui * 0.0299,
   }
 end
 
-local function draw_weapon(hud, player)
+-- The weapon panel, drawn while the game draws its weapon display
+-- (ZOSD::ShowWeaponDisplay).
+local function draw_weapon(hud, ui, player)
+  local display = obm.hud.weapon_display()
+  if not display then return end
   local holstered = false
   if not player.weapon or player.weapon == "" then
     if not state.holstered then return end
     player, holstered = state.holstered, true
   end
   local template = holstered and player.weapon or nil
-  local h = hud.h
-  local L = weapon_layout(hud)
-  local x, y, w, upper, lower = L.x, L.y, L.w, L.upper, L.lower
+  local P = weapon_layout(hud, ui)
+  local x, y, w, upper, lower = P.x, P.y, P.w, P.upper, P.lower
   local fade = state.weapon_alpha
   obm.hud.rect(x, y, w, upper, 0x4d4d4d, 0.67 * fade)
   obm.hud.rect(x, y + upper, w, lower, BLACK, 0.66 * fade)
   -- The item's picture fitted into a box, as Reprisal fits each of its own.
-  local ix, iy, iw, ih = x + w / 2, y + L.icon_y, L.icon_w, L.icon_h
+  local ix, iy, iw, ih = x + w / 2, y + P.icon_y, P.icon_w, P.icon_h
   local function label()
     local text = player.weapon:gsub("_", " ")
     local tw, th = obm.hud.text_size(lower * 0.58, text, "heavy")
@@ -1014,23 +1096,23 @@ local function draw_weapon(hud, player)
     and not obm.hud.weapon_icon(ix, iy, iw, ih, template, icon_alpha) then
     label()
   end
-  local badge = L.badge
-  local by = y + upper + L.badge_top
-  local bx = x + w - L.badge_right - badge
+  local badge = P.badge
+  local by = y + upper + P.badge_top
+  local bx = x + w - P.badge_right - badge
   if player.weapon_disallowed then
     weapon_badge(bx, by, badge, BADGE_RED, false, fade, hud.pixel or 1)
-    bx = bx - L.badge_pitch
+    bx = bx - P.badge_pitch
   end
   if player.weapon_detectable then weapon_badge(bx, by, badge, BADGE_YELLOW, true, fade, hud.pixel or 1) end
   if player.firearm then
-    local size = L.digits / 0.5833
+    local size = P.digits / 0.5833
     local prefix = tostring(player.ammo_mag) .. "/"
     local tw = obm.hud.text_size(size, prefix, "heavy")
-    local tx = x + L.ammo_x
+    local tx = x + P.ammo_x
     -- The capitals' tops sit a quarter of the size below the line's top.
-    local ty = y + upper + L.digits_y - L.digits * 0.5 - size * 0.25
-    obm.hud.text(tx, ty, size, PANEL_TEXT, fade, prefix, "heavy")
-    obm.hud.text(tx + tw, ty, size, AMMO_YELLOW, fade, tostring(player.ammo_reserve), "heavy")
+    local ty = y + upper + P.digits_y - P.digits * 0.5 - size * 0.25
+    obm.hud.text(tx, ty, size, AMMO_MAGAZINE, fade, prefix, "heavy")
+    obm.hud.text(tx + tw, ty, size, AMMO_RESERVE, AMMO_RESERVE_ALPHA * fade, tostring(player.ammo_reserve), "heavy")
   end
 end
 
@@ -1043,22 +1125,24 @@ local function compass_heading(pose)
   return math.atan(-pose.fz, pose.fx)
 end
 
--- Measured from Reprisal's 720p Switch screenshots, in screen heights.
-local function draw_compass(hud, pose)
-  local h = hud.h
-  local half = h * 0.178
-  local cx = hud.touch and hud.w * 0.5 or hud.w - half
-  local top, base = h * 0.0201, h * 0.0924
-  local quarter = h * 0.0855
+-- The compass strip fills osd.xml's compass element (20% of the width, 80px
+-- high, top right); the letters' middles sit 30px down (compass_text).
+-- Details measured from Reprisal's 720p Switch screenshots.
+local function draw_compass(L, pose)
+  local C, ui = L.compass, L.ui
+  local half = C.w * 0.5
+  local cx = C.x + half
+  local top, base = C.y, C.y + C.h * 0.976
+  local quarter = half * 0.4803
   -- A faint rule along the top, a shade under the letters, and a white
   -- base line with the pointer standing on it.
   obm.hud.rect(cx - half, top, 2 * half, base - top, BLACK, 0.3)
-  obm.hud.line(cx - half, top, cx + half, top, WHITE, 0.16, math.max(1, h * 0.0014))
-  obm.hud.line(cx - half, base, cx + half, base, WHITE, 1, math.max(1, h * 0.0028))
-  local tri_w, tri_h = h * 0.0201, h * 0.0181
+  obm.hud.line(cx - half, top, cx + half, top, WHITE, 0.16, math.max(1, ui * 0.0014))
+  obm.hud.line(cx - half, base, cx + half, base, WHITE, 1, math.max(1, ui * 0.0028))
+  local tri_w, tri_h = ui * 0.0201, ui * 0.0181
   obm.hud.polygon({ cx, base - tri_h, cx + tri_w, base, cx - tri_w, base }, WHITE, 1)
   local heading = compass_heading(pose)
-  local size = h * 0.0417
+  local size = ui * 0.0417
   for i, letter in ipairs(COMPASS) do
     local offset = (i - 1) * PI * 0.5 - heading
     offset = (offset + PI) % (2 * PI) - PI
@@ -1067,8 +1151,7 @@ local function draw_compass(hud, pose)
     if edge < 1 then
       local alpha = edge < 0.55 and 1 or math.max(0, 1 - (edge - 0.55) / 0.45)
       local tw = obm.hud.text_size(size, letter, "heavy")
-      -- The capitals' middle on the measured line.
-      obm.hud.text(x - tw * 0.5, h * 0.0469 - size * 0.5417, size, 0xe6e6e6, alpha, letter, "heavy", false)
+      obm.hud.text(x - tw * 0.5, L.compass_text_y - size * 0.5417, size, 0xe6e6e6, alpha, letter, "heavy", false)
     end
   end
 end
@@ -1076,51 +1159,78 @@ end
 local BAR_TRACK = 0x777775
 local BAR_RED = 0xc22e1f
 
-local function draw_bars(hud, player)
-  local h = hud.h
-  local x, w, bar = h * 0.0764, h * 0.2465, h * 0.0153
-  local health_y, suspicion_y = h * 0.9188, h * 0.9507
-  local back = h * 0.0556
-  if hud.touch then
-    -- Touch keeps the lower corners for the thumbs: the bars go under the compass.
-    x = hud.w * 0.5 - w * 0.5
-    back = x - (h * 0.0764 - h * 0.0556)
-    health_y, suspicion_y = h * 0.108, h * 0.139
+-- The bars inside osd.xml's original_bars element, in fractions of its width
+-- and height, measured from Reprisal's 1080p Switch screenshots: the dark
+-- backing's left, the bars' left and width, their height, the health and
+-- suspicion bars' tops, the icons' column, and the icons' sizes.
+local BARS_BACK, BARS_LEFT, BARS_WIDTH = 0.0405, 0.1132, 0.8618
+local BARS_HEIGHT, BARS_HEALTH_Y, BARS_SUSPICION_Y = 0.2125, 0.1500, 0.5936
+local BARS_GLYPH_X, BARS_PLUS, BARS_BANG, BARS_BANG_DY = 0.0769, 1.390, 1.540, 0.011
+-- The trespass and camera glyphs in fractions of their icon's side.
+local ICON_NO_ENTRY, ICON_CAMERA = 0.337, 0.428
+
+-- The health and suspicion bars, mirrored where Reprisal mirrors the picture
+-- (top right, with touch controls), with the status icons beside them while
+-- the alerts are on: lit while they apply, greyed otherwise.
+local function draw_bars(L, player)
+  local B = L.bars
+  local function across(f)
+    if B.mirrored then return B.x + B.w * (1 - f) end
+    return B.x + B.w * f
   end
-  local edge = math.max(1, h * 0.002)
-  local glyph_x = x - h * 0.0104
+  local function span(f0, f1, y, height, rgb, alpha)
+    local x0, x1 = across(f0), across(f1)
+    obm.hud.rect(math.min(x0, x1), y, math.abs(x1 - x0), height, rgb, alpha)
+  end
+  local bar = B.h * BARS_HEIGHT
+  local edge = math.max(1, B.h * 0.0278)
+  local edge_f = edge / B.w
   local value = suspicion_value()
-  for _, row in ipairs({ { health_y, BAR_RED, player.health_frac }, { suspicion_y, suspicion_rgb(value), value / 100 } }) do
-    local y, rgb, frac = row[1], row[2], math.max(0, math.min(1, row[3]))
+  local rows = {
+    { B.y + B.h * BARS_HEALTH_Y, BAR_RED, Rules.health_fill(player.health_frac) },
+    { B.y + B.h * BARS_SUSPICION_Y, suspicion_rgb(value), Rules.suspicion_fill(value) },
+  }
+  for _, row in ipairs(rows) do
+    local y, rgb, frac = row[1], row[2], row[3]
     -- A dark backing round the bar and under its glyph.
-    obm.hud.rect(back, y - edge, x + w + edge - back, bar + 2 * edge, BLACK, 0.45)
-    obm.hud.rect(x, y, w, bar, BAR_TRACK, 0.95)
-    obm.hud.rect(x, y, w * frac, bar, rgb, 1)
+    span(BARS_BACK, BARS_LEFT + BARS_WIDTH + edge_f, y - edge, bar + 2 * edge, BLACK, 0.45)
+    span(BARS_LEFT, BARS_LEFT + BARS_WIDTH, y, bar, BAR_TRACK, 0.95)
+    if frac > 0 then span(BARS_LEFT, BARS_LEFT + BARS_WIDTH * frac, y, bar, rgb, 1) end
   end
   -- The minimap notch's cross and exclamation mark, smaller.
-  draw_plus(glyph_x, health_y + bar * 0.5, h * 0.1001, PURE, 1)
-  draw_bang(glyph_x, suspicion_y + bar * 0.5 + h * 0.0008, h * 0.1109, PURE, 1)
-  -- The trespassing and camera glyphs above the bars always show, lit while
-  -- they apply (with the warnings on) and greyed otherwise.
-  local warn = enabled("reprisal_warnings")
+  local gx = across(BARS_GLYPH_X)
+  draw_plus(gx, rows[1][1] + bar * 0.5, B.h * BARS_PLUS, PURE, 1)
+  draw_bang(gx, rows[2][1] + bar * 0.5 + B.h * BARS_BANG_DY, B.h * BARS_BANG, PURE, 1)
+  if not enabled("reprisal_warnings") then return end
   local preview = obm.hud.preview()
-  local wy = health_y - h * 0.042
-  local g = h * 0.0235
-  local trespassing = warn and (player.trespassing or preview)
-  local camera = warn and (player.recorded or preview)
-  draw_no_entry(x - h * 0.02, wy, g * 0.865, 1, not trespassing and GLYPH_OFF or nil)
-  draw_camera_glyph(x + h * 0.069, wy, g * 1.1, 1, not camera and GLYPH_OFF or nil)
+  local trespassing = player.trespassing or preview
+  local camera = player.recorded or preview
+  local T, C = L.trespass_icon, L.camera_icon
+  draw_no_entry(T.x + T.w * 0.5, T.y + T.h * 0.5, T.w * ICON_NO_ENTRY, 1, not trespassing and GLYPH_OFF or nil)
+  draw_camera_glyph(C.x + C.w * 0.5, C.y + C.h * 0.5, C.w * ICON_CAMERA, 1, not camera and GLYPH_OFF or nil)
 end
 
 -- Interaction prompts -------------------------------------------------------
 
--- Sizes from Reprisal's Switch keyhole prompt, in screen heights: the
+-- Sizes from Reprisal's Switch keyhole prompt, in ui: the
 -- lettering, the button disc's radius, and the gap between them.
 local PROMPT_TEXT = 0.0406
 local PROMPT_DISC = 0.0193
 local PROMPT_GAP = 0.0099
 local PROMPT_WHITE = 0xf2f2f0
-local TAP_RED = 0xc4373c
+local TAP_RED = 0xc2222c        -- InGame.Tap's colour, 0xffc2222c
+
+-- Reprisal's mark for a held button: a white triangle pointing down onto the
+-- top of the disc, its tip cut into the disc with a dark gap. Measured from
+-- Reprisal's Android screenshot (EQUIP ... DISGUISE, DRAG BODY), in disc radii
+-- from the disc's centre: the flat top 1.19 above, the tip 0.84 above, 1.16
+-- wide.
+local function hold_mark(x, y, r, alpha)
+  local top, tip, half = y - r * 1.19, y - r * 0.84, r * 0.58
+  local g = r * 0.12
+  obm.hud.polygon({ x - half - g * 1.6, top, x + half + g * 1.6, top, x, tip + g * 1.8 }, 0x161616, 0.9 * alpha)
+  obm.hud.polygon({ x - half, top, x + half, top, x, tip }, PROMPT_WHITE, alpha)
+end
 
 -- The input that performs a prompt: a key cap, a lettered button or a
 -- PlayStation symbol on a white disc. Returns its width.
@@ -1134,6 +1244,7 @@ local function prompt_glyph(x, y, r, e, alpha)
     return w
   end
   obm.hud.circle(x, y, r, PROMPT_WHITE, alpha, true, nil, 28)
+  if e.hold then hold_mark(x, y, r, alpha) end
   local t = math.max(1.5, r * 0.2)
   local symbol = ({ CROSS = "cross", CIRCLE = "circle", SQUARE = "square", TRIANGLE = "triangle" })[e.button or ""]
   if symbol then e = { pad = symbol } end
@@ -1156,37 +1267,46 @@ local function prompt_glyph(x, y, r, e, alpha)
   return r * 2
 end
 
+-- The width of a prompt's verb ("HOLD", InGame.Hold) and the gap after it.
+local function prompt_verb(h, e, touch)
+  if touch or not e.verb then return 0 end
+  local size = h * PROMPT_TEXT
+  return obm.hud.text_size(size, e.verb, "heavy") + h * PROMPT_GAP
+end
+
 -- How far a prompt's text starts from its left edge.
 local function prompt_lead(h, e, touch)
   local size, r = h * PROMPT_TEXT, h * PROMPT_DISC
-  if touch then return obm.hud.text_size(size, "TAP", "heavy") + size * 0.28 end
+  if touch then return obm.hud.text_size(size, e.touch_verb or "TAP", "heavy") + size * 0.28 end
+  local verb = prompt_verb(h, e, touch)
   if e.key then
-    return math.max(r * 2, obm.hud.text_size(r * 1.6, e.key, "heavy") + r * 0.9) + h * PROMPT_GAP
+    return verb + math.max(r * 2, obm.hud.text_size(r * 1.6, e.key, "heavy") + r * 0.9) + h * PROMPT_GAP
   end
-  return r * 2 + h * PROMPT_GAP
+  return verb + r * 2 + h * PROMPT_GAP
 end
 
 local function prompt_width(h, e, touch)
   return prompt_lead(h, e, touch) + obm.hud.text_size(h * PROMPT_TEXT, e.text, "heavy")
 end
 
--- One prompt from its left edge x, its middle on cy: the button, or TAP in
--- red on touch, then the text.
+-- One prompt from its left edge x, its middle on cy: the verb if any and
+-- the button, or TAP in red on touch, then the text.
 local function prompt_row_at(hud, x, cy, e, touch, alpha)
-  local h = hud.h
+  local h = hud.ui
   local size = h * PROMPT_TEXT
   local ty = cy - size * 0.5417
   if touch then
-    obm.hud.text(x, ty, size, TAP_RED, alpha, "TAP", "heavy", true)
+    obm.hud.text(x, ty, size, TAP_RED, alpha, e.touch_verb or "TAP", "heavy", true)
   else
-    prompt_glyph(x + h * PROMPT_DISC, cy, h * PROMPT_DISC, e, alpha)
+    if e.verb then obm.hud.text(x, ty, size, PROMPT_WHITE, alpha, e.verb, "heavy", true) end
+    prompt_glyph(x + prompt_verb(h, e, touch) + h * PROMPT_DISC, cy, h * PROMPT_DISC, e, alpha)
   end
   obm.hud.text(x + prompt_lead(h, e, touch), ty, size, PROMPT_WHITE, alpha, e.text, "heavy", true)
 end
 
 -- The same centred on cx, kept on screen.
 local function prompt_row(hud, cx, cy, e, touch, alpha)
-  local h = hud.h
+  local h = hud.ui
   local w = prompt_width(h, e, touch)
   local x = math.max(h * 0.03, math.min(cx - w * 0.5, hud.w - h * 0.03 - w))
   prompt_row_at(hud, x, cy, e, touch, alpha)
@@ -1199,7 +1319,7 @@ local function prompt_anchor(hud, e)
     local lift = e.person and 125 or 25
     local sx, sy, on = obm.hud.world_to_screen(e.x, e.y + lift, e.z)
     if on and sx > hud.w * 0.08 and sx < hud.w * 0.92 and sy > hud.h * 0.12 and sy < hud.h * 0.8 then
-      return sx + hud.h * 0.03, sy, true
+      return sx + hud.ui * 0.03, sy, true
     end
   end
   return hud.w * 0.577, hud.h * 0.899, false
@@ -1209,7 +1329,7 @@ end
 -- little under three heights apart, the chosen one between two white rules,
 -- and the confirm and cancel buttons below, starting left of the list.
 local function draw_chooser(hud, entries, touch)
-  local h = hud.h
+  local h = hud.ui
   local cancel
   if not touch then
     for i, e in ipairs(entries) do
@@ -1227,7 +1347,7 @@ local function draw_chooser(hud, entries, touch)
   for _, e in ipairs(entries) do
     rule = math.max(rule, obm.hud.text_size(size, e.text, "heavy") + c * 1.5)
   end
-  local top = h * 0.4 - (#entries - 1) * pitch * 0.5 - c * 0.5
+  local top = hud.h * 0.4 - (#entries - 1) * pitch * 0.5 - c * 0.5
   local thick = math.max(1, h * 0.0018)
   for i, e in ipairs(entries) do
     local cap_top = top + (i - 1) * pitch
@@ -1251,13 +1371,37 @@ end
 
 local function draw_prompts(hud)
   local entries = obm.hud.actions()
-  if #entries == 0 then return end
-  local h = hud.h
+  if #entries == 0 then
+    -- On a ladder, drainpipe or climbing wall Reprisal prompts JUMP DOWN
+    -- (InGame.FastDismount) with HOLD (InGame.Hold) before the FastDescend
+    -- button (0x1718bf4); on touch HOLD in place of TAP, for the crouch
+    -- button.
+    local button = obm.input.fast_descend_prompt and obm.input.fast_descend_prompt()
+    if not button then return end
+    entries = { { text = "JUMP DOWN", button = button, verb = "HOLD", touch_verb = "HOLD" } }
+  end
+  local h = hud.ui
   local touch = hud.touch
   if entries[1].open then
-    draw_chooser(hud, entries, touch)
+    -- Only the open menu's own entries: the pickup menu's prompt (its first
+    -- item) is another menu that this list cannot choose, and after it the
+    -- action menu's CANCEL showed in the middle of the list.
+    local open = {}
+    for _, e in ipairs(entries) do
+      if e.open and e.kind == entries[1].kind then open[#open + 1] = e end
+    end
+    draw_chooser(hud, open, touch)
     return
   end
+  -- The modern layout's prompts in Reprisal's order: the disguise (Y), the
+  -- drag (B), placing (X), then A's.
+  local RANK = { change_clothes = 1, drag_body = 2, drop_body = 2, place = 3, retrieve = 3 }
+  for i, e in ipairs(entries) do e.order = i end
+  table.sort(entries, function(a, b)
+    local ra, rb = RANK[a.action] or 4, RANK[b.action] or 4
+    if ra ~= rb then return ra < rb end
+    return a.order < b.order
+  end)
   local pitch = h * PROMPT_TEXT * 1.5
   local cx, cy, on_object = prompt_anchor(hud, entries[1])
   local rows = #entries
@@ -1275,64 +1419,39 @@ end
 
 -- Alerts ---------------------------------------------------------------------
 
-local ALERT_RANK = { [YELLOW] = 1, [RED] = 2 }
-
--- Reprisal's warnings follow the suspicion bar: ALERTED as it passes three
--- quarters, SUSPICIOUS as it passes half (not when it falls back from
--- ALERTED). Below half, the text is chosen again whenever trespassing or the
--- camera footage starts or ends: TRESPASSING as trespassing begins, else
--- CAUGHT ON CAMERA. Each shows for five seconds with its edge highlight, and
--- both go at once when nothing is left to warn of.
-local function update_warnings(player, dt)
-  if obm.hud.preview() then
-    state.banner, state.banner_time = "suspicious", 1
-    state.edge_rgb, state.edge_time, state.edge_gain = BANNERS.suspicious.glow, 1, 1
-    return
-  end
-  local alert = alert_state(suspicion_value(), player)
-  local trespassing, recorded = player.trespassing, player.recorded
-  local prev = state.prev
-  local pick
-  if alert == RED or alert == YELLOW then
-    if ALERT_RANK[alert] > (ALERT_RANK[prev.alert] or 0) then
-      pick = alert == RED and "alerted" or "suspicious"
-    end
-  elseif alert == WHITE and (trespassing ~= prev.trespassing or recorded ~= prev.recorded) then
-    pick = (trespassing and not prev.trespassing) and "trespassing" or "recorded"
-  end
-  state.prev = { alert = alert, trespassing = trespassing, recorded = recorded }
-  if pick then
-    state.banner, state.banner_time = pick, 0
-    state.edge_rgb, state.edge_time, state.edge_gain = BANNERS[pick].glow, 0, 1
-  else
-    state.banner_time = state.banner_time + dt
-    state.edge_time = state.edge_time + dt
-  end
-  if not alert then
-    state.banner = nil
-    state.edge_gain = math.max(0, state.edge_gain - dt / SWITCH_TIME)
-  elseif state.banner_time >= BANNER_TIME then
-    state.banner = nil
-  end
+-- Reprisal's status alerts (Rules.update_alerts): GUARDS ALERTED past three
+-- quarters of the suspicion bar, GUARDS SUSPICIOUS past half (no new text
+-- when it falls back from ALERTED), else TRESPASSING or CAUGHT ON CAMERA
+-- when either flag changes, TRESPASSING whenever the camera flag is clear.
+-- Each text shows for 5 s; the ring and the screen-edge flash take the
+-- alert's colour, and the game's OSD sounds play as Reprisal plays them.
+local function update_alerts(player, dt)
+  local warn = enabled("reprisal_warnings") and not in_hideout()
+  local preview = obm.hud.preview()
+  local flags = 0
+  if player.trespassing or preview then flags = flags | Rules.FLAG_TRESPASSING end
+  if player.recorded or preview then flags = flags | Rules.FLAG_CAMERA end
+  local sound = Rules.update_alerts(state.alerts, warn, suspicion_value(), flags, dt)
+  if sound then obm.hud.osd_sound(sound) end
 end
 
--- The edge highlight's strength, 0 to 1, by its age.
-local function edge_envelope(t)
-  if t < EDGE_IN then return t / EDGE_IN end
-  if t < EDGE_HOLD then return 1 end
-  return math.max(0, 1 - (t - EDGE_HOLD) / EDGE_OUT)
-end
-
--- The edge highlight: strips stepping down in opacity from each edge.
+-- The screen-edge flash: strips stepping down in opacity from each edge.
+-- Reprisal flashes its full-screen StatusHighlightFrame picture (in its
+-- encrypted data, so the port draws this gradient in its place). The window
+-- is placed 8 units down, but on Reprisal the glow still reaches the top
+-- edge, so it is drawn from the top here; drawn 8 units down it left the top
+-- rows (five pixels on a 960-line handheld) without it.
 local function draw_edge_glow(hud, rgb, alpha)
+  local down = 0
   local depth_x, depth_y = hud.w * 0.11, hud.h * 0.14
-  obm.hud.gradient_rect(0, 0, depth_x, hud.h, rgb, alpha, 0)
-  obm.hud.gradient_rect(hud.w - depth_x, 0, depth_x, hud.h, rgb, 0, alpha)
+  local tall = hud.h - down
+  obm.hud.gradient_rect(0, down, depth_x, tall, rgb, alpha, 0)
+  obm.hud.gradient_rect(hud.w - depth_x, down, depth_x, tall, rgb, 0, alpha)
   local strips = 14
   for i = 0, strips - 1 do
     local a = alpha * (1 - (i + 0.5) / strips) ^ 1.6
     local hgt = depth_y / strips
-    obm.hud.rect(0, i * hgt, hud.w, hgt + 0.5, rgb, a)
+    obm.hud.rect(0, down + i * hgt, hud.w, hgt + 0.5, rgb, a)
     obm.hud.rect(0, hud.h - (i + 1) * hgt, hud.w, hgt + 0.5, rgb, a)
   end
 end
@@ -1355,29 +1474,49 @@ local function draw_warning_triangle(x, top, bottom, half, alpha)
   obm.hud.rect(x - t * 0.55, base - h * 0.27, t * 1.1, t * 1.1, 0xf01818, alpha)
 end
 
--- Measured from Reprisal's iPhone screenshot, in screen heights.
-local function draw_banner(hud)
-  local edge = state.edge_gain * edge_envelope(state.edge_time)
-  if edge > 0 then draw_edge_glow(hud, state.edge_rgb, EDGE_ALPHA * edge) end
-  local key = state.banner
+-- The flash and the status text. Reprisal's status display (as its info
+-- display) is anchored at the screen's centre 0.16 of the height down (0.18
+-- on a phone), the symbol there and the text pushed down below it; its
+-- sizes measured from Reprisal's iPhone screenshot, in ui.
+local STATUS_Y = 0.16
+local STATUS_SYMBOL = 0.0789
+local function draw_banner(hud, s)
+  local A = state.alerts
+  local flash_rgb, flash_alpha = argb(A.flash)
+  if flash_alpha > 0 then draw_edge_glow(hud, flash_rgb, flash_alpha) end
+  local key = A.text
   if not key then return end
-  local def = BANNERS[key]
+  local text = BANNERS[key]
   local alpha = 1
-  local h = hud.h
+  local ui = hud.ui
   local cx = hud.w * 0.5
-  local top, bottom = h * 0.1398, h * 0.2187
+  local top = hud.h * STATUS_Y - ui * STATUS_SYMBOL * 0.5
+  local bottom = top + ui * STATUS_SYMBOL
   if key == "trespassing" then
     draw_no_entry(cx, (top + bottom) * 0.5, (bottom - top) * 0.363, alpha)
-  elseif key == "recorded" then
+  elseif key == "camera" then
     draw_camera_glyph(cx, (top + bottom) * 0.5, (bottom - top) * 0.42, alpha)
   else
-    draw_warning_triangle(cx, top, bottom, h * 0.0451, alpha)
+    draw_warning_triangle(cx, top, bottom, ui * 0.0451, alpha)
   end
-  local size = h * 0.0677
-  local tw = obm.hud.text_size(size, def.text, "heavy")
-  local ty = h * 0.2548 - size * 0.25
-  obm.hud.text(cx - tw * 0.5 + size * 0.04, ty + size * 0.05, size, BLACK, 0.55 * alpha, def.text, "heavy", false)
-  obm.hud.text(cx - tw * 0.5, ty, size, 0xe8e8e6, alpha, def.text, "heavy", false)
+  local size = ui * 0.0677
+  local tw = obm.hud.text_size(size, text, "heavy")
+  local ty = top + ui * 0.115 - size * 0.25
+  obm.hud.text(cx - tw * 0.5 + size * 0.04, ty + size * 0.05, size, BLACK, 0.55 * alpha, text, "heavy", false)
+  obm.hud.text(cx - tw * 0.5, ty, size, 0xe8e8e6, alpha, text, "heavy", false)
+end
+
+-- VIEW RETICLE (UseAimIndicator, on): a small mark at the screen centre for
+-- the point 47 looks at, while no weapon crosshair shows. Reprisal's picture
+-- (pointer_camera_new, placed 16 pixels either side of the centre) is in its
+-- encrypted data; the port draws a thin ring and dot in that space.
+local function draw_view_reticle(hud, s)
+  if not enabled("reprisal_reticle") or not obm.hud.view_reticle() then return end
+  local cx, cy = hud.w * 0.5, hud.h * 0.5
+  local r, t = 7 * s, math.max(1, 1.6 * s)
+  obm.hud.circle(cx, cy, r + 1, BLACK, 0.35, false, t + 2, 32)
+  obm.hud.circle(cx, cy, r, PURE, 0.85, false, t, 32)
+  obm.hud.circle(cx, cy, math.max(1, 1.6 * s), PURE, 0.85, true, nil, 12)
 end
 
 -- The weapon 47 last held, kept for the greyed panel while it is holstered
@@ -1401,55 +1540,63 @@ local function update_weapon_fade(player, dt)
 end
 
 function Reprisal.frame(dt)
-  local show_rating = obm.rating.display()
-  apply_vanilla(show_rating)
+  apply_vanilla()
   local player = obm.world.player()
   local dt = obm.time.real_dt()
   state.clock = state.clock + dt
   if not player or not player.alive then
     state.weapon_alpha = 1
-    state.banner, state.edge_gain, state.prev = nil, 0, {}
+    state.alerts = Rules.new_alerts()
     return
   end
-  -- The warnings wait, as they are, while the game's HUD is away.
+  -- The alerts wait, as they are, while the game's HUD is away.
   if not obm.hud.game_hud_shown() then
     state.weapon_alpha = 1
     return
   end
   update_weapon_fade(player, dt)
-  update_warnings(player, dt)
+  update_alerts(player, dt)
+end
+
+-- The minimap element's rectangle { x, y, w, h } as last drawn, or nil when
+-- the minimap is not shown, for HUD parts placed against it.
+function Reprisal.minimap_element()
+  return state.minimap
 end
 
 function Reprisal.hud_draw()
+  state.minimap = nil
   if not obm.hud.game_hud_shown() then return end
   local player = obm.world.player()
   if not player or not player.alive then return end
   local hud = obm.hud.size()
-  local h = hud.h
-  if enabled("reprisal_warnings") then draw_banner(hud) end
+  local L = layout(hud)
+  hud.ui = L.ui
+  local hideout = in_hideout()
+  draw_view_reticle(hud, L.s)
+  if enabled("reprisal_warnings") and not hideout then draw_banner(hud, L.s) end
   draw_prompts(hud)
-  draw_weapon(hud, player)
-  draw_ammo_warning(hud)
-  if in_hideout() then
-    local pose = not enabled("reprisal_minimap") and obm.camera.get_pose()
-    if pose then draw_compass(hud, pose) end
-  elseif enabled("reprisal_minimap") then
-    draw_minimap(h, player)
+  draw_weapon(hud, L.ui, player)
+  draw_ammo_warning(hud, L.ui)
+  -- Reprisal draws neither the minimap nor the bars and compass in the
+  -- hideout.
+  if hideout then return end
+  if enabled("reprisal_minimap") then
+    draw_minimap(L, player)
+    state.minimap = L.minimap
     local show_rating, details = obm.rating.display()
-    if show_rating then
-      local left, top = map_corner()
-      local diameter = MAP_RADIUS * h * 2
-      local gap = h * 0.01
+    if show_rating and enabled("reprisal_rating", false) then
+      local m, ui = L.minimap, L.ui
       if hud.touch then
-        draw_rating_beside(h, left, top + diameter + h * 0.15, details)
+        draw_rating_beside(ui, m.x, m.y + m.h + ui * 0.15, details)
       else
-        draw_rating_beside(h, left + diameter + gap * 1.4, top + diameter - gap, details)
+        draw_rating_beside(ui, m.x + m.w + ui * 0.014, m.y + m.h - ui * 0.01, details)
       end
     end
   else
     local pose = obm.camera.get_pose()
-    if pose then draw_compass(hud, pose) end
-    draw_bars(hud, player)
+    if pose then draw_compass(L, pose) end
+    draw_bars(L, player)
   end
 end
 

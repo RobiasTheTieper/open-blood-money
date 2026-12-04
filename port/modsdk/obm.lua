@@ -982,6 +982,37 @@ function obm.player.aim_target() end
 ---@return obm.WeaponState?
 function obm.player.weapon_state() end
 
+---Reprisal's ammunition warning for the weapon in 47's right hand: `"RELOADING"`, `"RELOAD"`, `"NO AMMO"` or
+---`"LOW AMMO"`, and whether it pulses; nil without one.
+---@return string?
+---@return boolean? pulsing
+function obm.player.ammo_warning() end
+
+---@class obm.LastStand
+---@field elapsed number Seconds of game time since it began.
+---@field duration number Seconds of game time it lasts.
+---@field needed integer Head shots that end it.
+---@field kills integer Head shots made.
+---@field skip_shown boolean The skip prompt shows (716 ms after the start).
+---@field skip_key string `"START"` on a gamepad, `"ESC"` on the keyboard.
+
+---The Reprisal weapons mod's **Scaled last stand** while it runs, or nil.
+---@return obm.LastStand?
+function obm.player.last_stand() end
+
+---Which of Reprisal's first-time popups were shown before; without a call both read as shown.
+---@param last_stand boolean
+---@param hot_swap boolean
+function obm.player.set_popups_seen(last_stand, hot_swap) end
+
+---The first-time popup the game asks to show now, once: `"last_stand"` with the head shots needed, `"hot_swap"`, or nil.
+---@return string?
+---@return integer? headshots
+function obm.player.take_popup() end
+
+---The popup taken with take_popup was closed: the game's own controls, which read nothing while it shows, read again a quarter of a second later.
+function obm.player.close_popup() end
+
 ---Objects in the current action and pickup lists, preferred action first.
 ---@return obm.Ref[]
 function obm.player.interaction_targets() end
@@ -1612,6 +1643,14 @@ function obm.input.pad_down(button) end
 ---@return boolean
 function obm.input.pad_pressed(button) end
 
+---While Reprisal's JUMP DOWN prompt applies (the modern controller layout drives 47 from the pad, or the Reprisal touch layout drives him, on a ladder, drainpipe or climbing wall, where holding the right stick or the crouch button drops him), the label of that button ("RS", "R3", or "crouch" on touch); else nil.
+---@return string|nil
+function obm.input.fast_descend_prompt() end
+
+---True while the left mouse button is held, or a finger is on a touch screen.
+---@return boolean
+function obm.input.pointer_down() end
+
 ---Scales 47's look and aim speed, 0..4; each mod has its own and they multiply.
 ---@param scale number
 function obm.input.set_look_scale(scale) end
@@ -1862,12 +1901,13 @@ function obm.hud.game_hud_shown() end
 ---@field key? string The key, with keyboard and mouse prompts.
 ---@field pad? string The PS2 button name ("cross", "circle", "square", "triangle", ...).
 ---@field button? string The controller's own label ("A", "RB"), or nil for a PlayStation symbol.
+---@field hold? boolean With the modern pad layout: the button acts when held (the disguise, dragging a body, placing or retrieving).
 ---@field x? number The object's world position, when the prompt is about a person or an item.
 ---@field y? number
 ---@field z? number
 ---@field person? boolean
 
----The game's interaction prompts now: the action list (its first entry, or every entry while held open), the pickup list, the open container list, and the drop prompt while 47 drags a body.
+---The game's interaction prompts now: the action list (its first entry, every entry while held open, or with the modern pad layout one entry per button), the pickup list, the open container list, and the drop prompt while 47 drags a body.
 ---@param all_drops? boolean Also the drop prompt for a held item.
 ---@return obm.HudPrompt[]
 function obm.hud.actions(all_drops) end

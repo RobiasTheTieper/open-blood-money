@@ -797,6 +797,13 @@ static SDL_GPUGraphicsPipeline *FindPipeline(SDrawListSDL *pList, const SDrawSta
     else
         Info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     Info.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
+    // Depth clamping (enable_depth_clip false) where the device has it.
+    // OPENBLOOD_DEPTH_CLIP=1 clips at the far plane instead, as GPUs without
+    // clamping do (the Retroid Pocket's Adreno drew M02's sky in pieces).
+    static int s_lDepthClip = -1;
+    if (s_lDepthClip < 0)
+        s_lDepthClip = SDL_getenv("OPENBLOOD_DEPTH_CLIP") ? 1 : 0;
+    Info.rasterizer_state.enable_depth_clip = s_lDepthClip != 0;
     Info.depth_stencil_state.compare_op = DepthCompare(pState->lDepthTest);
     Info.depth_stencil_state.enable_depth_test = true;
     Info.depth_stencil_state.enable_depth_write = pState->bDepthWrite != 0;

@@ -4,6 +4,7 @@
 // obm.player, obm.mission and obm.scene the built-in mods are made of
 // (port/builtin_mods, docs/modding/README.md).
 #include "engine/mods/_sdl/modluastate.h"
+#include "hitman3/hitman3/_sdl/reprisaloptionssdl.h"
 #include "engine/system/_sdl/sysinputsdl.h"
 #include "engine/system/_sdl/inputportsdl.h"
 #include "hitman3/gui/ingamemenus.h"
@@ -21,6 +22,10 @@
 #include "hitman3/levelcontrol/musiccontroller.h"
 #include "hitman3/gui/_sdl/quicksavesdl.h"
 #include "hitman3/gui/_sdl/itemsilhouettesdl.h"
+#include "hitman3/gui/infodisplay.h"
+#include "hitman3/gui/osd.h"
+#include "hitman3/gui/osdsound.h"
+#include "engine/audio/sounddefowner.h"
 
 extern int g_lGodMode;
 extern int g_iInfClip;
@@ -229,6 +234,26 @@ static int LuaInputPadPressed(lua_State *L)
     return LuaInputPadButton(L, true);
 }
 
+// The button of the modern layout's JUMP DOWN prompt while it applies
+// (InputModernFastDescendPrompt), else nil.
+static int LuaInputFastDescendPrompt(lua_State *L)
+{
+    if (InputModernFastDescendPrompt())
+        lua_pushstring(L, InputModernFastDescendButton());
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+// Whether the left mouse button is down, or a finger on a touch screen (which
+// SDL presses the mouse for), or an input script's mouseleft.
+static int LuaInputPointerDown(lua_State *L)
+{
+    const SDL_MouseButtonFlags lButtons = SDL_GetMouseState(0, 0) | InputScriptMouseButtons();
+    lua_pushboolean(L, (lButtons & SDL_BUTTON_LMASK) ? 1 : 0);
+    return 1;
+}
+
 static int LuaInputSetLookScale(lua_State *L)
 {
     SLuaModRecord *pMod = CallerRecord();
@@ -249,6 +274,8 @@ static const luaL_Reg s_aObmInputGameFunctions[] = {
     { "pad_axis", LuaInputPadAxis },
     { "pad_down", LuaInputPadDown },
     { "pad_pressed", LuaInputPadPressed },
+    { "fast_descend_prompt", LuaInputFastDescendPrompt },
+    { "pointer_down", LuaInputPointerDown },
     { "set_look_scale", LuaInputSetLookScale },
     { 0, 0 }
 };
@@ -811,7 +838,8 @@ static void ReadHighlightRgba(lua_State *L, int lIndex, float *pRgba)
 }
 
 // Reprisal's highlight of a character or object: a translucent fill over its
-// visible parts inside an outline, each its own colour.
+// visible parts inside an outline, each its own colour. An optional array of
+// sub-object numbers (0 to 31) keeps only those meshes of the object itself.
 static int LuaFxHighlightOverlay(lua_State *L)
 {
     const lua_Integer lRef = luaL_checkinteger(L, 1);
@@ -819,8 +847,17 @@ static int LuaFxHighlightOverlay(lua_State *L)
     float Outline[4];
     ReadHighlightRgba(L, 2, Fill);
     ReadHighlightRgba(L, 3, Outline);
+    uint32 lSubobjects = 0;
+    const lua_Integer lNrSubobjects = lua_istable(L, 4) ? luaL_len(L, 4) : 0;
+    for (lua_Integer i = 1; i <= lNrSubobjects && i <= 32; i++) {
+        lua_rawgeti(L, 4, i);
+        const lua_Integer lSubobject = lua_isinteger(L, -1) ? lua_tointeger(L, -1) : -1;
+        lua_pop(L, 1);
+        if (lSubobject >= 0 && lSubobject < 32)
+            lSubobjects |= 1u << lSubobject;
+    }
     ZGEOM *pGeom = ModRefToGeom(lRef);
-    const bool bAdded = pGeom && pGeom->m_pBaseGeom && HighlightAddOverlay(pGeom->m_pBaseGeom, Fill, Outline);
+    const bool bAdded = pGeom && pGeom->m_pBaseGeom && HighlightAddOverlay(pGeom->m_pBaseGeom, Fill, Outline, lSubobjects);
     lua_pushboolean(L, bAdded ? 1 : 0);
     return 1;
 }
@@ -1011,6 +1048,23 @@ static const char *ActionTypeName(int32 eType)
     }
 }
 
+// The actions the modern layout performs on a held button: the disguise (Y),
+// dragging a body (B), and placing or retrieving an item (X).
+static bool ModernHoldAction(int32 eType)
+{
+    switch (eType) {
+    case eChangeClothes:
+    case eDragBody:
+    case ePlaceItem:
+    case eRetrieveItem:
+    case ePlace:
+    case eRetrieve:
+        return true;
+    default:
+        return false;
+    }
+}
+
 // One prompt row: its text, kind and the input that performs it.
 static void PushPrompt(lua_State *L, int32 *plCount, const char *pszRaw, const char *pszKind, const char *pszAction,
     int32 eType, ZGEOM *pObject, bool bSelected, bool bOpen, bool bMore)
@@ -1043,6 +1097,12 @@ static void PushPrompt(lua_State *L, int32 *plCount, const char *pszRaw, const c
     if (!InputKeyboardPrompts() && InputModernLayout()) {
         const char *pszModern = InputModernActionButton(eType);
         PushBare(L, pszModern ? pszModern : InputPromptPadLabel(pszPad), "button");
+        // Y, B and X act when held (SModernPadSDL::Hold): Reprisal marks
+        // its held prompts with a triangle over the button.
+        if (ModernHoldAction(eType)) {
+            lua_pushboolean(L, 1);
+            lua_setfield(L, -2, "hold");
+        }
     } else {
         PushBare(L, InputPromptPadLabel(pszPad), "button");
     }
@@ -1088,17 +1148,37 @@ static int LuaHudActions(lua_State *L)
         const char *pszAction;
     } aMenus[] = { { pOsd->GetActionMenu(), "action", "ActionMenuOpen" },
         { pOsd->GetPickupMenu(), "pickup", "PickupMenuOpen" } };
+    // With the modern layout every action has a button of its own, and as on
+    // Reprisal each closed list shows all of them, one per button: the first
+    // entry a button would take (A the first one that is not B's, X's or Y's,
+    // as ModernPadActions picks it), never the cancel entry.
+    const bool bModern = !InputKeyboardPrompts() && InputModernLayout();
+    const char *apUsed[8];
+    uint32 lUsed = 0;
     for (uint32 m = 0; m < SDL_arraysize(aMenus); m++) {
         ZActionMenuBase *pMenu = aMenus[m].pMenu;
         // The list always ends with its cancel entry.
         if (!pMenu || pMenu->m_bDisabled || pMenu->m_ActionEntrys.Count() < 2)
             continue;
-        const uint32 lEntries = pMenu->m_bMenuOpen ? pMenu->m_ActionEntrys.Count() : 1;
+        const bool bEach = bModern && !pMenu->m_bMenuOpen;
+        const uint32 lEntries = pMenu->m_bMenuOpen || bEach ? pMenu->m_ActionEntrys.Count() : 1;
         for (uint32 i = 0; i < lEntries; i++) {
             ZActionMenuBase::sActionEntry &Entry = pMenu->m_ActionEntrys[i];
+            if (bEach) {
+                if (Entry.m_eActionType == eCancel)
+                    continue;
+                const char *pszButton = InputModernActionButton(Entry.m_eActionType);
+                bool bTaken = false;
+                for (uint32 u = 0; u < lUsed && !bTaken; u++)
+                    bTaken = pszButton && apUsed[u] && !SDL_strcmp(apUsed[u], pszButton);
+                if (bTaken)
+                    continue;
+                if (lUsed < SDL_arraysize(apUsed))
+                    apUsed[lUsed++] = pszButton;
+            }
             PushPrompt(L, &lCount, Entry.m_pText ? Entry.m_pText->GetText() : 0, aMenus[m].pszKind, aMenus[m].pszAction,
                 Entry.m_eActionType, Entry.pActionObject, pMenu->m_bMenuOpen && i == pMenu->m_lCurrentFocused,
-                pMenu->m_bMenuOpen, !pMenu->m_bMenuOpen && pMenu->m_ActionEntrys.Count() > 2);
+                pMenu->m_bMenuOpen, !pMenu->m_bMenuOpen && !bEach && pMenu->m_ActionEntrys.Count() > 2);
         }
     }
     // The drop prompt while 47 drags a body or holds a human shield; with
@@ -1130,6 +1210,49 @@ static int LuaHudCrosshairShown(lua_State *L)
     return 1;
 }
 
+// --- obm.hud.weapon_display, obm.hud.view_reticle, obm.hud.osd_sound ---
+
+OBM_PRIVATE_MEMBER(LuaOsdDrawWeaponDisplay, ZOSD, bool, m_bDrawWeaponDisplay);
+OBM_PRIVATE_MEMBER(LuaOsdWeaponDisplay, ZOSD, ZWeaponDisplay *, m_pWeaponDisplay);
+OBM_PRIVATE_MEMBER(LuaWeaponDisplayShowWeapon, ZWeaponDisplay, bool, m_bShowWeapon);
+OBM_PRIVATE_MEMBER(LuaOsdDrawCrosshairs, ZOSD, bool, m_bDrawCrosshairs);
+OBM_PRIVATE_MEMBER(LuaOsdForceHideCrosshair, ZOSD, bool, m_bForceHideCrosshair);
+
+// Whether the OSD draws the weapon display (ZOSD::ShowWeaponDisplay), and
+// whether it shows an item (ZWeaponDisplay draws only then).
+static int LuaHudWeaponDisplay(lua_State *L)
+{
+    ZOSD *pOsd = HM3Game() ? HM3Game()->GetOSD() : 0;
+    ZWeaponDisplay *pDisplay = pOsd ? pOsd->*OBM_PRIVATE(LuaOsdWeaponDisplay) : 0;
+    lua_pushboolean(L, pOsd && pOsd->*OBM_PRIVATE(LuaOsdDrawWeaponDisplay) ? 1 : 0);
+    lua_pushboolean(L, pDisplay && pDisplay->*OBM_PRIVATE(LuaWeaponDisplayShowWeapon) ? 1 : 0);
+    return 2;
+}
+
+// When Reprisal's VIEW RETICLE shows: no weapon crosshair, the crosshair
+// option on and not forced off, and 47 not reloading.
+static int LuaHudViewReticle(lua_State *L)
+{
+    ZOSD *pOsd = HM3Game() ? HM3Game()->GetOSD() : 0;
+    ZHitman3 *pHitman = Hitman();
+    const bool bShow = pOsd && pHitman && !pHitman->IsDead() && g_lCrossHairs && !(pOsd->*OBM_PRIVATE(LuaOsdDrawCrosshairs)) &&
+        !(pOsd->*OBM_PRIVATE(LuaOsdForceHideCrosshair)) && !pHitman->IsReloadingOnProgress();
+    lua_pushboolean(L, bShow ? 1 : 0);
+    return 1;
+}
+
+// obm.hud.osd_sound(id): stops the OSD's sound and plays sound id of the
+// game's OSD sound set (EOSDSound), as the game's HUD does.
+static int LuaHudOsdSound(lua_State *L)
+{
+    const lua_Integer lId = luaL_checkinteger(L, 1);
+    if (!g_pGameData || lId < OSDSND_Weapon_Select || lId > OSDSND_Binocular_ZoomOut)
+        return 0;
+    g_pGameData->GetAudioOSDInterface().StopCurrentSound();
+    g_pGameData->GetAudioOSDInterface().PlaySound(static_cast<int32>(lId));
+    return 0;
+}
+
 static const luaL_Reg s_aObmHudGameFunctions[] = {
     { "set_osd_visible", LuaHudSetOsdVisible },
     { "osd_visible", LuaHudOsdVisible },
@@ -1137,6 +1260,9 @@ static const luaL_Reg s_aObmHudGameFunctions[] = {
     { "actions", LuaHudActions },
     { "suspicion_meter", LuaHudSuspicionMeter },
     { "crosshair_shown", LuaHudCrosshairShown },
+    { "weapon_display", LuaHudWeaponDisplay },
+    { "view_reticle", LuaHudViewReticle },
+    { "osd_sound", LuaHudOsdSound },
     { 0, 0 }
 };
 
@@ -1227,11 +1353,92 @@ static int LuaPlayerWeaponState(lua_State *L)
     return 1;
 }
 
+// Reprisal's ammunition warning for the right hand's weapon (ShowAmmoWarnings):
+// the text and whether it pulses, or nil.
+static int LuaPlayerAmmoWarning(lua_State *L)
+{
+    bool bPulsing = false;
+    const char *pszWarning = ReprisalAmmoWarning(Hitman(), &bPulsing);
+    if (!pszWarning) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushstring(L, pszWarning);
+    lua_pushboolean(L, bPulsing ? 1 : 0);
+    return 2;
+}
+
+// SCALED LAST STAND while it runs, or nil.
+static int LuaPlayerLastStand(lua_State *L)
+{
+    float fElapsed = 0.0f;
+    float fDuration = 0.0f;
+    int32 lNeeded = 0;
+    int32 lKills = 0;
+    bool bSkipShown = false;
+    if (!ReprisalLastStandState(&fElapsed, &fDuration, &lNeeded, &lKills, &bSkipShown)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, 0, 6);
+    lua_pushnumber(L, fElapsed);
+    lua_setfield(L, -2, "elapsed");
+    lua_pushnumber(L, fDuration);
+    lua_setfield(L, -2, "duration");
+    lua_pushinteger(L, lNeeded);
+    lua_setfield(L, -2, "needed");
+    lua_pushinteger(L, lKills);
+    lua_setfield(L, -2, "kills");
+    lua_pushboolean(L, bSkipShown ? 1 : 0);
+    lua_setfield(L, -2, "skip_shown");
+    lua_pushstring(L, g_pSysInterface && g_pSysInterface->m_bUseGameController ? "START" : "ESC");
+    lua_setfield(L, -2, "skip_key");
+    return 1;
+}
+
+// Which of Reprisal's first-time popups the mod has shown before.
+static int LuaPlayerSetPopupsSeen(lua_State *L)
+{
+    ReprisalSetPopupsSeen(lua_toboolean(L, 1) != 0, lua_toboolean(L, 2) != 0);
+    return 0;
+}
+
+// The first-time popup the game asks for now, once: "last_stand" with the head
+// shots needed, "hot_swap", or nil.
+static int LuaPlayerTakePopup(lua_State *L)
+{
+    int32 lNumber = 0;
+    const int32 lPopup = ReprisalTakePopup(&lNumber);
+    if (lPopup == REPRISAL_POPUP_LAST_STAND) {
+        lua_pushstring(L, "last_stand");
+        lua_pushinteger(L, lNumber);
+        return 2;
+    }
+    if (lPopup == REPRISAL_POPUP_HOT_SWAP) {
+        lua_pushstring(L, "hot_swap");
+        return 1;
+    }
+    lua_pushnil(L);
+    return 1;
+}
+
+// The popup taken with take_popup was closed: the game's controls read again.
+static int LuaPlayerClosePopup(lua_State *)
+{
+    ReprisalClosePopup();
+    return 0;
+}
+
 static const luaL_Reg s_aObmPlayerGameFunctions[] = {
     { "interaction_targets", LuaPlayerInteractionTargets },
     { "give_default_weapons", LuaPlayerGiveDefaultWeapons },
     { "aim_target", LuaPlayerAimTarget },
     { "weapon_state", LuaPlayerWeaponState },
+    { "ammo_warning", LuaPlayerAmmoWarning },
+    { "last_stand", LuaPlayerLastStand },
+    { "set_popups_seen", LuaPlayerSetPopupsSeen },
+    { "take_popup", LuaPlayerTakePopup },
+    { "close_popup", LuaPlayerClosePopup },
     { 0, 0 }
 };
 

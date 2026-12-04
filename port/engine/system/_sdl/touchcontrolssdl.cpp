@@ -180,6 +180,22 @@ static void QueryViewport(SDL_Window *pWindow, STouchViewportSDL *pOut)
         return;
     pOut->fWidth = static_cast<float>(lW);
     pOut->fHeight = static_cast<float>(lH);
+    // A tablet's shorter side is at least 600 density-independent pixels
+    // (Android's tablet class); Reprisal reads DeviceIsTablet from Java.
+    int lPixelW = 0;
+    int lPixelH = 0;
+    SDL_GetWindowSizeInPixels(pWindow, &lPixelW, &lPixelH);
+    pOut->fPixelDensity = lPixelW > 0 ? static_cast<float>(lPixelW) / static_cast<float>(lW) : 1.0f;
+    const float fDisplayScale = SDL_GetWindowDisplayScale(pWindow);
+    pOut->bTablet = fDisplayScale > 0.0f && static_cast<float>(SDL_min(lPixelW, lPixelH)) / fDisplayScale >= 600.0f;
+    // OPENBLOOD_TOUCH_FORM=phone or tablet picks the variant, to check a
+    // phone's layout on a desktop.
+    if (const char *pszForm = SDL_getenv("OPENBLOOD_TOUCH_FORM")) {
+        if (SDL_strcasecmp(pszForm, "phone") == 0)
+            pOut->bTablet = false;
+        else if (SDL_strcasecmp(pszForm, "tablet") == 0)
+            pOut->bTablet = true;
+    }
 
     SDL_Rect Safe;
     SDL_zero(Safe);
@@ -310,6 +326,18 @@ static void QueryGameContext(STouchContextSDL *pCtx)
         (pLHand && pHitman->IsDropThrowItemAllowed(pLHand));
     pCtx->bHasDrop = pCtx->bHasItem || pCtx->bDragging || pCtx->bHumanShield;
     pCtx->bHasSyringe = pRHand && ZHM3ItemTool::GetItemCategory(ZHM3ItemTool::GetHM3Type(pRHand)) == SYRINGE;
+    pCtx->bHasCoin = pRHand && ZHM3ItemTool::GetHM3Type(pRHand) == eHM3ItemCoin;
+    // Reprisal's Fire (0x14ed568) is held to fire a ready firearm or with the
+    // fibre wire (item type 38) in hand; it acts on release to throw a coin,
+    // inject, detonate and punch, with bare hands or any other item.
+    const bool bFibreWire = pRHand && ZHM3ItemTool::GetHM3Type(pRHand) == eHM3CC_FiberWire_01;
+    pCtx->bFireRelease = pCtx->bHasCoin || pCtx->bHasSyringe || !(pCtx->bHasFirearm || bFibreWire);
+    // Reload shows with a firearm ready, spare ammunition and room in the clip.
+    pCtx->bCanReload = pCtx->bHasFirearm && pRWeapon->GetProjectilesInMagazine() < pRWeapon->GetProjectilesPerMagazine() &&
+        pHitman->GetNumberOfAmmoClips(pRWeapon) > 0;
+    const SModSettingDef *pAimAssist = ModManagerFindSetting("openblood.reprisal_aim", "aim_assist");
+    pCtx->bLockon = pAimAssist && pAimAssist->eType == MOD_SETTING_CHOICE && pAimAssist->lValueChoice >= 0 &&
+        pAimAssist->lValueChoice < pAimAssist->lChoiceCount && SDL_strcmp(pAimAssist->aszChoices[pAimAssist->lValueChoice], "Lock-on") == 0;
 
     if (pOsd) {
         if (ZActionMenu *pActionMenu = pOsd->GetActionMenu()) {
@@ -324,6 +352,13 @@ static void QueryGameContext(STouchContextSDL *pCtx)
                     FormatPromptLabel((*it).m_pText->GetText(), pCtx->szActionLabel, sizeof(pCtx->szActionLabel));
             }
         }
+        // Reprisal: place and retrieve have their button, a disguise its own
+        // too; a tap on the Action Area performs any other action.
+        const int32 lAction = pCtx->bHasAction ? pCtx->lActionType : eNone;
+        pCtx->bCanPlace = lAction == ePlaceItem || lAction == ePlace;
+        pCtx->bCanRetrieve = lAction == eRetrieveItem || lAction == eRetrieve;
+        pCtx->bCanDisguise = lAction == eChangeClothes;
+        pCtx->bTapAction = lAction != eNone && !pCtx->bCanPlace && !pCtx->bCanRetrieve;
         if (ZPickupMenu *pPickupMenu = pOsd->GetPickupMenu()) {
             const uint32 lCount = pPickupMenu->m_ActionEntrys.Count();
             if (!pPickupMenu->m_bDisabled && lCount >= 2) {
@@ -335,6 +370,42 @@ static void QueryGameContext(STouchContextSDL *pCtx)
             }
         }
     }
+}
+
+// The touch version of osd.xml as the Reprisal HUD lays it out
+// (hud_style/scripts/reprisal_rules.lua, Rules.layout), in window units: the
+// minimap element, 200 dp high held to 23-33 % of the screen, 40 px in from
+// the top right (top left when the port's left-handed layout mirrors it), and
+// the minimap_button point of OriginalBarsGroup, 15 px right of its top
+// centre and 90 px below 40 % of its height. px are UI-scale units.
+static void QueryReprisalHud(SDL_Window *pWindow, const STouchViewportSDL &V, STouchContextSDL *pCtx)
+{
+    SHudPicture Picture;
+    SDL_zero(Picture);
+    if (ImGui::GetCurrentContext())
+        HudGetPicture(&Picture);
+    if (Picture.fWidth <= 1.0f || Picture.fHeight <= 1.0f) {
+        Picture.fX = Picture.fY = 0.0f;
+        Picture.fWidth = V.fWidth;
+        Picture.fHeight = V.fHeight;
+    }
+    const float w = Picture.fWidth;
+    const float h = Picture.fHeight;
+    if (w <= 1.0f || h <= 1.0f)
+        return;
+    // The UI scale: TabletTargetUIWidth 1920 fitted into a 16:9 frame.
+    const float s = w / h <= 16.0f / 9.0f ? w / 1920.0f : h / 1080.0f;
+    const float fDisplayScale = pWindow ? SDL_GetWindowDisplayScale(pWindow) : 0.0f;
+    const float fDp = (fDisplayScale > 0.0f ? fDisplayScale : 1.0f) / (V.fPixelDensity > 0.0f ? V.fPixelDensity : 1.0f);
+    const float d = SDL_clamp(200.0f * fDp, 0.23f * h, 0.33f * h);
+    pCtx->afMinimap[0] = Picture.fX + (Settings().bTouchLeftHanded ? 40.0f * s : w - 40.0f * s - d);
+    pCtx->afMinimap[1] = Picture.fY + 40.0f * s;
+    pCtx->afMinimap[2] = d;
+    pCtx->afMinimap[3] = d;
+    const float fGroupW = 0.2f * w;
+    const float fGroupH = 0.2f * h;
+    pCtx->afMapPoint[0] = Picture.fX + w - fGroupW * 0.5f + 15.0f * s;
+    pCtx->afMapPoint[1] = Picture.fY + 0.02f * h + 0.4f * fGroupH + 90.0f * s;
 }
 
 static ZCONTROL *MenuControlAt(ZWINDOWS *pWindows, float fX, float fY)
@@ -916,12 +987,14 @@ static bool ReprisalTouchLayout()
 // The Reprisal layout's icon for a gameplay button, chosen from the context.
 // Returns false for buttons drawn the same in both layouts.
 static bool DrawReprisalGlyph(ImDrawList *pList, ETouchButtonIdSDL eId, ImVec2 C, float fR, ImU32 lInk, float fThick,
-    const STouchContextSDL &Ctx)
+    const STouchContextSDL &Ctx, bool bScopeZoomed)
 {
     switch (eId) {
     case TOUCH_BTN_FIRE:
     case TOUCH_BTN_FIRE_LEFT:
-        if (Ctx.bHasFirearm || Ctx.bScoped || Ctx.bLastStand) {
+        if (Ctx.bHasCoin) {
+            DrawIconThrow(pList, C, fR * 0.72f, lInk, fThick * 1.3f);
+        } else if (Ctx.bHasFirearm || Ctx.bScoped || Ctx.bLastStand) {
             // A cartridge pointing up-right, with a separate case rim.
             const float r = fR * 0.62f;
             const ImVec2 aShape[] = { ImVec2(C.x - r * .82f, C.y + r * .32f), ImVec2(C.x + r * .24f, C.y - r * .72f),
@@ -972,11 +1045,25 @@ static bool DrawReprisalGlyph(ImDrawList *pList, ETouchButtonIdSDL eId, ImVec2 C
     case TOUCH_BTN_INSTINCT:
         DrawReprisalEmblem(pList, C, fR * 0.98f, lInk);
         return true;
-    case TOUCH_BTN_ZOOM_IN:
-        DrawReprisalZoomText(pList, C, fR, lInk, "5X");
+    case TOUCH_BTN_DISGUISE:
+        DrawReprisalDisguise(pList, C, fR, lInk);
         return true;
-    case TOUCH_BTN_ZOOM_OUT:
-        DrawReprisalZoomText(pList, C, fR, lInk, "2X");
+    case TOUCH_BTN_PLACE:
+        // Place puts the item down; retrieve takes it back.
+        DrawReprisalHand(pList, C, fR, lInk, Ctx.bCanRetrieve);
+        return true;
+    case TOUCH_BTN_CAMERA:
+        // In the binoculars this button puts them away.
+        if (!Ctx.bBinoculars)
+            return false;
+        DrawIconHolster(pList, C, fR * 0.62f, lInk, fThick, true);
+        return true;
+    case TOUCH_BTN_ZOOM_IN:
+        // The scope's toggle offers the zoom it goes to (x5, then x2); the
+        // binoculars zoom in and out.
+        if (Ctx.bBinoculars)
+            return false;
+        DrawReprisalZoomText(pList, C, fR, lInk, bScopeZoomed ? "2X" : "5X");
         return true;
     default:
         return false;
@@ -1048,7 +1135,7 @@ static void DrawCircleTouchButton(ImDrawList *pList, const STouchButtonRectSDL &
     const float fIconR = fR * 0.62f;
     const float fIconThick = SDL_max(1.6f, fR * 0.072f);
     const STouchContextSDL &Ctx = Snap.Context;
-    if (Ctx.bReprisalLayout && DrawReprisalGlyph(pList, B.eId, C, fR, lGlyphCol, fIconThick, Ctx))
+    if (Ctx.bReprisalLayout && DrawReprisalGlyph(pList, B.eId, C, fR, lGlyphCol, fIconThick, Ctx, Snap.bScopeZoomed))
         return;
     switch (B.eId) {
     case TOUCH_BTN_FIRE:
@@ -1389,11 +1476,14 @@ bool TouchControlsHandleEvent(const SDL_Event &Event, SDL_Window *pWindow)
         const float fY = Event.tfinger.y * fH;
         const float fDx = Event.tfinger.dx * fW;
         const float fDy = Event.tfinger.dy * fH;
-        const uint64 lNowMs = SDL_GetTicks();
+        // The event's own time: the trackpad's speed needs when each move
+        // happened, not when the frame handled it.
+        const uint64 lNowMs = Event.tfinger.timestamp ? SDL_NS_TO_MS(Event.tfinger.timestamp) : SDL_GetTicks();
         if (Event.type == SDL_EVENT_FINGER_DOWN)
             return TouchControlsCoreFingerDown(Event.tfinger.fingerID, fX, fY, lNowMs);
         if (Event.type == SDL_EVENT_FINGER_MOTION)
-            return TouchControlsCoreFingerMotion(Event.tfinger.fingerID, fX, fY, fDx, fDy, lNowMs);
+            return TouchControlsCoreFingerMotion(Event.tfinger.fingerID, fX, fY, fDx, fDy, lNowMs,
+                Event.tfinger.timestamp ? Event.tfinger.timestamp / 1000 : 0);
         return TouchControlsCoreFingerUp(Event.tfinger.fingerID, fX, fY, Event.type == SDL_EVENT_FINGER_CANCELED, lNowMs);
     }
 
@@ -1449,6 +1539,15 @@ void TouchControlsBeginFrame(SDL_Window *pWindow)
     STouchContextSDL Context;
     QueryGameContext(&Context);
     Context.bReprisalLayout = ReprisalTouchLayout();
+    if (Context.bReprisalLayout) {
+        QueryReprisalHud(pWindow, Viewport, &Context);
+        // The Reprisal HUD hides the game's compass and draws its own, so in
+        // play the map button follows its minimap option instead.
+        if (Context.eMode == TOUCH_MODE_GAMEPLAY) {
+            const SModSettingDef *pMinimap = ModManagerFindSetting("openblood.hud_style", "reprisal_minimap");
+            Context.bCompassVisible = !(pMinimap && pMinimap->eType == MOD_SETTING_BOOL && pMinimap->bValueBool);
+        }
+    }
 
     STouchMenuTapSDL MenuTap;
     SDL_zero(MenuTap);
@@ -1479,9 +1578,16 @@ bool TouchControlsModBindingHeld(const char *pszModId, const char *pszBindingId)
         SDL_strcmp(pszBindingId, "instinct") == 0;
 }
 
-// Layout editor names, indexed by ETouchButtonIdSDL up to TOUCH_BTN_PAUSE.
-static const char *const s_apszLayoutNames[TOUCH_BTN_PAUSE + 1] = { "Fire", "Extra fire", "Action", "Pick up", "Holster",
-    "Items", "Reload", "Drop", "Throw", "Sneak", "Instinct", "Camera", "Zoom in", "Zoom out", "Map", "Briefing", "Pause" };
+// Layout editor names, indexed by ETouchButtonIdSDL up to TOUCH_BTN_LAYOUT_LAST.
+static const char *const s_apszLayoutNames[TOUCH_BTN_LAYOUT_LAST + 1] = { "Fire", "Extra fire", "Action", "Pick up", "Holster",
+    "Items", "Reload", "Drop", "Throw", "Sneak", "Instinct", "Camera", "Zoom in", "Zoom out", "Map", "Briefing", "Pause", "Disguise",
+    "Place / retrieve" };
+
+// The editor's selection beyond the buttons: the move and camera sticks.
+enum {
+    EDIT_SELECT_MOVE_STICK = TOUCH_BTN_COUNT,
+    EDIT_SELECT_CAMERA_STICK
+};
 
 enum EEditIconSDL {
     EDIT_ICON_LEFT,
@@ -1573,11 +1679,42 @@ static float StepTenth(float fValue, float fStep, float fMin, float fMax)
     return SDL_clamp(SDL_roundf((fValue + fStep) * 10.0f) / 10.0f, fMin, fMax);
 }
 
+// Reprisal's opacity buttons snap to the next multiple of 5 % up or down,
+// down to 5 %.
+static float StepOpacity(float fValue, bool bUp)
+{
+    const float fSteps = fValue * 20.0f;
+    const float fNext = bUp ? SDL_floorf(fSteps + 1e-3f) + 1.0f : SDL_ceilf(fSteps - 1e-3f) - 1.0f;
+    return SDL_clamp(fNext / 20.0f, TOUCH_BUTTON_OPACITY_MIN, TOUCH_BUTTON_OPACITY_MAX);
+}
+
+// A value with its minus and plus buttons, as Reprisal's editor rows.
+static bool EditStepper(const char *pszId, const char *pszLabel, const char *pszValue, float fRow, int32 *plValue, int32 lStep,
+    int32 lMin, int32 lMax)
+{
+    const ImU32 lText = IM_COL32(255, 255, 255, 255);
+    const ImU32 lValue = IM_COL32(236, 214, 40, 255);
+    EditLabel(pszLabel, fRow, lText);
+    ImGui::SameLine();
+    EditLabel(pszValue, fRow, lValue);
+    ImGui::SameLine();
+    ImGui::PushID(pszId);
+    const int32 lOld = *plValue;
+    if (EditIconButton("##less", ImVec2(fRow, fRow), EDIT_ICON_MINUS))
+        *plValue = SDL_clamp(*plValue - lStep, lMin, lMax);
+    ImGui::SameLine();
+    if (EditIconButton("##more", ImVec2(fRow, fRow), EDIT_ICON_PLUS))
+        *plValue = SDL_clamp(*plValue + lStep, lMin, lMax);
+    ImGui::PopID();
+    return *plValue != lOld;
+}
+
 // The launcher owns input while this full-size preview is open. The buttons
 // use the gameplay layout, safe area and renderer so the drag matches play.
 // The Reprisal layout adds Reprisal's editor: a preset carousel with new and
-// delete, a tray of every control, and the selected control's scale, opacity
-// and position nudges.
+// delete, a tray of every control (add), and the selected control's scale,
+// opacity, position nudges and delete, or a stick's deadzones, sensitivity
+// and inversion.
 bool TouchControlsEditLayout(SDL_Window *window)
 {
     STouchViewportSDL view;
@@ -1585,9 +1722,12 @@ bool TouchControlsEditLayout(SDL_Window *window)
     STouchContextSDL context = {};
     context.eMode = TOUCH_MODE_GAMEPLAY;
     context.bReprisalLayout = ReprisalTouchLayout();
-    context.bHasItem = context.bHasWeapon = context.bHasFirearm = true;
+    context.bHasItem = context.bHasWeapon = true;
+    // Reprisal's throw button is for items other than guns.
+    context.bHasFirearm = !context.bReprisalLayout;
     context.bHasAction = context.bHasPickup = context.bHasDrop = true;
     context.bFirstPerson = context.bFirstPersonAllowed = context.bCanThrow = context.bHasInstinct = true;
+    context.bCanReload = context.bCanDisguise = context.bCanPlace = context.bTapAction = true;
     context.lActionType = eGrab;
     TouchControlsCoreStepFrame(view, context, 0, nullptr);
     STouchRenderSnapshotSDL snap;
@@ -1595,6 +1735,8 @@ bool TouchControlsEditLayout(SDL_Window *window)
     ImDrawList *draw = ImGui::GetWindowDrawList();
     draw->AddRectFilled(ImVec2(0, 0), ImVec2(view.fWidth, view.fHeight), IM_COL32(53, 55, 57, 255));
     DrawThumbstick(draw, snap.Stick, 1, snap.Context.bReprisalLayout);
+    if (snap.Context.bReprisalLayout)
+        DrawThumbstick(draw, snap.LookStick, 1, true);
     static int dragging = TOUCH_BTN_NONE;
     static bool palette = true;
     static int selected = TOUCH_BTN_NONE;
@@ -1611,15 +1753,18 @@ bool TouchControlsEditLayout(SDL_Window *window)
         inTools |= mouse.x >= toolMin[k].x && mouse.y >= toolMin[k].y && mouse.x <= toolMax[k].x && mouse.y <= toolMax[k].y;
     if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
         dragging = TOUCH_BTN_NONE;
-    for (int i = 0; i <= TOUCH_BTN_PAUSE; ++i) {
+    const bool clicked = !inTools && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+    bool clickedButton = false;
+    for (int i = 0; i <= TOUCH_BTN_LAYOUT_LAST; ++i) {
         const STouchButtonRectSDL &b = snap.aButtons[i];
         if (!b.bVisible)
             continue;
         const float dx = mouse.x - b.fX;
         const float dy = mouse.y - b.fY;
         const bool over = b.bCircle ? dx * dx + dy * dy <= b.fW * b.fW : dx >= 0 && dy >= 0 && dx <= b.fW && dy <= b.fH;
-        if (over && !inTools && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        if (over && clicked) {
             dragging = i;
+            clickedButton = true;
             if (reprisal)
                 selected = i;
         }
@@ -1635,11 +1780,33 @@ bool TouchControlsEditLayout(SDL_Window *window)
                 draw->AddRect(ImVec2(b.fX - 4, b.fY - 4), ImVec2(b.fX + b.fW + 4, b.fY + b.fH + 4), mark, 3.0f, 0, 2.5f);
         }
     }
+    // A stick is selected for its options; the sticks keep their places.
+    const STouchStickStateSDL *sticks[2] = { &snap.Stick, &snap.LookStick };
+    for (int k = 0; k < 2 && reprisal; ++k) {
+        const STouchStickStateSDL &stick = *sticks[k];
+        if (!stick.bVisible)
+            continue;
+        const float dx = mouse.x - stick.fHomeX;
+        const float dy = mouse.y - stick.fHomeY;
+        if (clicked && !clickedButton && dx * dx + dy * dy <= stick.fRadius * stick.fRadius)
+            selected = EDIT_SELECT_MOVE_STICK + k;
+        if (selected == EDIT_SELECT_MOVE_STICK + k)
+            draw->AddCircle(ImVec2(stick.fHomeX, stick.fHomeY), stick.fRadius + 4, HudColor(HUD_YELLOW, 0.95f), 48, 2.5f);
+    }
+    // Reprisal's offsets are fractions of the window; the port's layout's of
+    // its safe area.
+    float canvasW = 1920.0f;
+    float canvasH = 1080.0f;
+    TouchControlsCoreCanvas(view, &canvasW, &canvasH);
     if (dragging != TOUCH_BTN_NONE && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0)) {
         const ImVec2 delta = ImGui::GetIO().MouseDelta;
         const float unit = SDL_clamp(view.fHeight / 400.0f, 0.72f, 1.45f);
-        const float w = view.fWidth - SDL_max(view.fSafeLeft + 4 * unit, 10 * unit) - SDL_max(view.fSafeRight + 4 * unit, 10 * unit);
-        const float h = view.fHeight - SDL_max(view.fSafeTop + 4 * unit, 8 * unit) - SDL_max(view.fSafeBottom + 4 * unit, 10 * unit);
+        float w = view.fWidth - SDL_max(view.fSafeLeft + 4 * unit, 10 * unit) - SDL_max(view.fSafeRight + 4 * unit, 10 * unit);
+        float h = view.fHeight - SDL_max(view.fSafeTop + 4 * unit, 8 * unit) - SDL_max(view.fSafeBottom + 4 * unit, 10 * unit);
+        if (reprisal) {
+            w = view.fWidth;
+            h = view.fHeight;
+        }
         float *offset = Settings().touchOffset[dragging];
         offset[0] = SDL_clamp(offset[0] + delta.x / SDL_max(w, 1.f), -1.f, 1.f);
         offset[1] = SDL_clamp(offset[1] + delta.y / SDL_max(h, 1.f), -1.f, 1.f);
@@ -1714,13 +1881,21 @@ bool TouchControlsEditLayout(SDL_Window *window)
     toolMax[0] = ImVec2(toolMin[0].x + ImGui::GetWindowWidth(), toolMin[0].y + ImGui::GetWindowHeight());
     ImGui::EndChild();
 
-    // The selected control's scale, opacity and position, on the other half
-    // of the screen so it never covers the control.
+    // The selected control's options, on the other half of the screen so the
+    // strip never covers the control.
     toolMin[1] = toolMax[1] = ImVec2(0, 0);
-    if (selected > TOUCH_BTN_NONE && selected <= TOUCH_BTN_PAUSE) {
+    const bool stickSelected = selected == EDIT_SELECT_MOVE_STICK || selected == EDIT_SELECT_CAMERA_STICK;
+    if (stickSelected && !sticks[selected - EDIT_SELECT_MOVE_STICK]->bVisible)
+        selected = TOUCH_BTN_NONE;
+    if ((selected > TOUCH_BTN_NONE && selected <= TOUCH_BTN_LAYOUT_LAST) || stickSelected) {
         static ImVec2 stripSize;
-        const STouchButtonRectSDL &b = snap.aButtons[selected];
-        const float centreY = b.bCircle ? b.fY : b.fY + b.fH * 0.5f;
+        float centreY = 0.0f;
+        if (stickSelected) {
+            centreY = sticks[selected - EDIT_SELECT_MOVE_STICK]->fHomeY;
+        } else {
+            const STouchButtonRectSDL &b = snap.aButtons[selected];
+            centreY = b.bCircle ? b.fY : b.fY + b.fH * 0.5f;
+        }
         const float bottom = palette ? trayTop : view.fHeight - view.fSafeBottom;
         const float y = centreY > view.fHeight * 0.5f ? toolMax[0].y + gap : bottom - stripSize.y - gap;
         ImGui::SetCursorScreenPos(ImVec2(SDL_max(view.fSafeLeft, (view.fWidth - stripSize.x) * 0.5f), y));
@@ -1728,55 +1903,87 @@ bool TouchControlsEditLayout(SDL_Window *window)
             ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
             ImGuiWindowFlags_NoScrollbar);
         char label[32];
-        float &scale = S.touchButtonScale[selected];
-        float &opacity = S.touchButtonOpacity[selected];
-        float *offset = S.touchOffset[selected];
-        if (scale <= 0)
-            scale = 1;
-        if (opacity <= 0)
-            opacity = 1;
         const ImVec2 square(row, row);
-        EditLabel(s_apszLayoutNames[selected], row, value);
-        ImGui::SameLine(0, gap * 4);
-        EditLabel("Scale:", row, text);
-        ImGui::SameLine();
-        SDL_snprintf(label, sizeof(label), "%d%%", static_cast<int>(SDL_roundf(scale * 100)));
-        EditLabel(label, row, value);
-        ImGui::SameLine();
-        if (EditIconButton("##smaller", square, EDIT_ICON_MINUS))
-            scale = StepTenth(scale, -0.1f, TOUCH_BUTTON_SCALE_MIN, TOUCH_BUTTON_SCALE_MAX);
-        ImGui::SameLine();
-        if (EditIconButton("##larger", square, EDIT_ICON_PLUS))
-            scale = StepTenth(scale, 0.1f, TOUCH_BUTTON_SCALE_MIN, TOUCH_BUTTON_SCALE_MAX);
-        ImGui::SameLine(0, gap * 4);
-        EditLabel("Opacity:", row, text);
-        ImGui::SameLine();
-        SDL_snprintf(label, sizeof(label), "%d%%", static_cast<int>(SDL_roundf(opacity * 100)));
-        EditLabel(label, row, value);
-        ImGui::SameLine();
-        if (EditIconButton("##fainter", square, EDIT_ICON_MINUS))
-            opacity = StepTenth(opacity, -0.1f, TOUCH_BUTTON_OPACITY_MIN, TOUCH_BUTTON_OPACITY_MAX);
-        ImGui::SameLine();
-        if (EditIconButton("##stronger", square, EDIT_ICON_PLUS))
-            opacity = StepTenth(opacity, 0.1f, TOUCH_BUTTON_OPACITY_MIN, TOUCH_BUTTON_OPACITY_MAX);
-        ImGui::SameLine(0, gap * 4);
-        EditLabel("Position:", row, text);
-        ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
-        static const struct {
-            const char *id;
-            int32 icon;
-            int axis;
-            float step;
-        } nudges[] = {
-            { "##left", EDIT_ICON_LEFT, 0, -0.005f }, { "##up", EDIT_ICON_UP, 1, -0.005f },
-            { "##down", EDIT_ICON_DOWN, 1, 0.005f }, { "##right", EDIT_ICON_RIGHT, 0, 0.005f }
-        };
-        for (const auto &nudge : nudges) {
+        if (stickSelected) {
+            // Joystick Options: deadzones in 10 % steps up to 40 %,
+            // sensitivity 0-10, and either axis inverted.
+            STouchStickSDL &cfg = S.touchSticks[selected == EDIT_SELECT_CAMERA_STICK ? TOUCH_STICK_LOOK : TOUCH_STICK_MOVE];
+            EditLabel(selected == EDIT_SELECT_CAMERA_STICK ? "Camera stick" : "Move stick", row, value);
+            ImGui::SameLine(0, gap * 4);
+            SDL_snprintf(label, sizeof(label), "%d%%", static_cast<int>(cfg.lInnerDeadzone));
+            EditStepper("inner", "Inner deadzone:", label, row, &cfg.lInnerDeadzone, 10, 0, TOUCH_STICK_DEADZONE_MAX);
+            ImGui::SameLine(0, gap * 4);
+            SDL_snprintf(label, sizeof(label), "%d%%", static_cast<int>(cfg.lOuterDeadzone));
+            EditStepper("outer", "Outer deadzone:", label, row, &cfg.lOuterDeadzone, 10, 0, TOUCH_STICK_DEADZONE_MAX);
+            ImGui::SameLine(0, gap * 4);
+            SDL_snprintf(label, sizeof(label), "%d", static_cast<int>(cfg.lSensitivity));
+            EditStepper("sensitivity", "Sensitivity:", label, row, &cfg.lSensitivity, 1, 0, TOUCH_STICK_SENSITIVITY_MAX);
+            ImGui::SameLine(0, gap * 4);
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (row - ImGui::GetFrameHeight()) * 0.5f);
+            ImGui::Checkbox("Invert X", &cfg.bInvertX);
             ImGui::SameLine();
-            if (EditIconButton(nudge.id, square, nudge.icon))
-                offset[nudge.axis] = SDL_clamp(offset[nudge.axis] + nudge.step, -1.f, 1.f);
+            ImGui::Checkbox("Invert Y", &cfg.bInvertY);
+        } else {
+            float &scale = S.touchButtonScale[selected];
+            float &opacity = S.touchButtonOpacity[selected];
+            float *offset = S.touchOffset[selected];
+            if (scale <= 0)
+                scale = 1;
+            if (opacity <= 0)
+                opacity = 1;
+            EditLabel(s_apszLayoutNames[selected], row, value);
+            ImGui::SameLine(0, gap * 4);
+            EditLabel("Scale:", row, text);
+            ImGui::SameLine();
+            SDL_snprintf(label, sizeof(label), "%d%%", static_cast<int>(SDL_roundf(scale * 100)));
+            EditLabel(label, row, value);
+            ImGui::SameLine();
+            if (EditIconButton("##smaller", square, EDIT_ICON_MINUS))
+                scale = StepTenth(scale, -0.1f, TOUCH_BUTTON_SCALE_MIN, TOUCH_BUTTON_SCALE_MAX);
+            ImGui::SameLine();
+            if (EditIconButton("##larger", square, EDIT_ICON_PLUS))
+                scale = StepTenth(scale, 0.1f, TOUCH_BUTTON_SCALE_MIN, TOUCH_BUTTON_SCALE_MAX);
+            ImGui::SameLine(0, gap * 4);
+            EditLabel("Opacity:", row, text);
+            ImGui::SameLine();
+            SDL_snprintf(label, sizeof(label), "%d%%", static_cast<int>(SDL_roundf(opacity * 100)));
+            EditLabel(label, row, value);
+            ImGui::SameLine();
+            if (EditIconButton("##fainter", square, EDIT_ICON_MINUS))
+                opacity = StepOpacity(opacity, false);
+            ImGui::SameLine();
+            if (EditIconButton("##stronger", square, EDIT_ICON_PLUS))
+                opacity = StepOpacity(opacity, true);
+            ImGui::SameLine(0, gap * 4);
+            EditLabel("Position:", row, text);
+            // Each press moves the control 2 canvas units.
+            ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
+            const struct {
+                const char *id;
+                int32 icon;
+                int axis;
+                float step;
+            } nudges[] = {
+                { "##left", EDIT_ICON_LEFT, 0, -2.0f / canvasW }, { "##up", EDIT_ICON_UP, 1, -2.0f / canvasH },
+                { "##down", EDIT_ICON_DOWN, 1, 2.0f / canvasH }, { "##right", EDIT_ICON_RIGHT, 0, 2.0f / canvasW }
+            };
+            for (const auto &nudge : nudges) {
+                ImGui::SameLine();
+                if (EditIconButton(nudge.id, square, nudge.icon))
+                    offset[nudge.axis] = SDL_clamp(offset[nudge.axis] + nudge.step, -1.f, 1.f);
+            }
+            ImGui::PopItemFlag();
+            // Delete: the control leaves the layout; the tray adds it back.
+            if (selected != TOUCH_BTN_PAUSE) {
+                ImGui::SameLine(0, gap * 4);
+                if (EditIconButton("##remove", square, EDIT_ICON_TRASH, IM_COL32(170, 22, 18, 255))) {
+                    S.touchHidden[selected] = true;
+                    selected = TOUCH_BTN_NONE;
+                }
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Delete this control");
+            }
         }
-        ImGui::PopItemFlag();
         toolMin[1] = ImGui::GetWindowPos();
         stripSize = ImGui::GetWindowSize();
         toolMax[1] = ImVec2(toolMin[1].x + stripSize.x, toolMin[1].y + stripSize.y);
@@ -1785,17 +1992,17 @@ bool TouchControlsEditLayout(SDL_Window *window)
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(2);
 
-    // Every control (Items has none here): tap to select, double-tap to hide
-    // or restore.
+    // Every control (the Reprisal layout has no action or items button): tap
+    // to select, double-tap to add or delete.
     if (palette) {
         ImGui::SetCursorScreenPos(ImVec2(view.fSafeLeft, trayTop));
         ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(15, 15, 16, 240));
         ImGui::BeginChild("Layout controls", ImVec2(view.fWidth - view.fSafeLeft - view.fSafeRight, trayHeight),
             0, ImGuiWindowFlags_HorizontalScrollbar);
-        ImGui::TextColored(ImVec4(1, 1, 1, 1), "Tap a control to adjust it; double-tap to hide or restore it");
+        ImGui::TextColored(ImVec4(1, 1, 1, 1), "Tap a control to adjust it; double-tap to add or delete it");
         bool first = true;
-        for (int i = 0; i < TOUCH_BTN_PAUSE; ++i) {
-            if (i == TOUCH_BTN_INVENTORY)
+        for (int i = 0; i <= TOUCH_BTN_LAYOUT_LAST; ++i) {
+            if (i == TOUCH_BTN_INVENTORY || i == TOUCH_BTN_ACTION || i == TOUCH_BTN_PAUSE)
                 continue;
             if (!first)
                 ImGui::SameLine(0, 8);
@@ -1807,6 +2014,7 @@ bool TouchControlsEditLayout(SDL_Window *window)
             item.eId = static_cast<ETouchButtonIdSDL>(i);
             item.fAlpha = hidden ? 0.44f : 1.f;
             const bool utility = i == TOUCH_BTN_BRIEFING;
+            item.bCircle = !utility;
             item.fW = item.fH = iconSize * (utility ? .85f : .43f);
             item.fX = pos.x + iconSize * (utility ? .075f : .5f);
             item.fY = pos.y + iconSize * (utility ? .075f : .5f);

@@ -22,38 +22,33 @@
 #include "engine/system/_sdl/inputportsdl.h"
 #include "hitman3/gui/_sdl/menuportsdl.h"
 #include "engine/mods/_sdl/modlua.h"
+#include "engine/mods/_sdl/modluainstinct.h"
 #include "engine/system/actions_new.h"
 #include "engine/system/_sdl/portoverride.h"
 #include "hitman3/characters/hm3items.h"
+#include "hitman3/hitman3/_sdl/reprisaloptionssdl.h"
+#include "engine/mods/_sdl/modmanager.h"
 
 // The copied game code below switches on enums without every value, as the game does.
 #pragma GCC diagnostic ignored "-Wswitch"
 
-static REF s_emptyWeapon;
+// OUT-OF-AMMO HOT-SWAP, as Reprisal: OutOfAmmoHotSwapDelay (pref, 800 ms of
+// game time) after the last round, the inventory is asked for, as the
+// inventory button asks for it. The wait starts only when none is running.
+static const float AMMO_INVENTORY_DELAY = 800 * 0.001f;
+static bool s_bHotSwapWaiting;
+static float s_fHotSwapDue;
+// The request (ZGui +0x29, kept by +0x59 until the menus are closed) and the
+// first-time popup in its place (+0xa8, good for the next pass only).
+static bool s_bHotSwapRequest;
+static bool s_bHotSwapPopup;
 
-static bool SelectedWeaponsEmpty(ZHitman3 *player, REF fired)
+void PortRequestAmmoInventory()
 {
-    if (!player || !fired)
-        return false;
-    ZItemWeapon *right = player->GetRHandWeapon();
-    ZItemWeapon *left = player->GetLHandWeapon();
-    if ((!right || right->GetRef() != fired) && (!left || left->GetRef() != fired))
-        return false;
-    return (!right || (!right->GetProjectilesInMagazine() && !player->GetNumberOfAmmoClips(right))) &&
-        (!left || (!left->GetProjectilesInMagazine() && !player->GetNumberOfAmmoClips(left)));
-}
-
-// Reprisal opens the inventory OutOfAmmoHotSwapDelay (0.8 s of game time)
-// after the last round, and starts that wait only when none is running.
-static const float AMMO_INVENTORY_DELAY = 0.8f;
-static float s_fEmptyWeaponDue;
-
-void PortRequestAmmoInventory(REF weapon)
-{
-    if (s_emptyWeapon)
+    if (s_bHotSwapWaiting)
         return;
-    s_emptyWeapon = weapon;
-    s_fEmptyWeaponDue = static_cast<float>(g_pSysInterface->FrameTime) + AMMO_INVENTORY_DELAY;
+    s_bHotSwapWaiting = true;
+    s_fHotSwapDue = static_cast<float>(g_pSysInterface->FrameTime) + AMMO_INVENTORY_DELAY;
 }
 
 // Port: the modern controller layout's held and tapped buttons
@@ -222,13 +217,19 @@ static bool ModernGameplayRequests(uint32 lRequests, ZOSD *pOSD, sUIState &UISta
 // Port copy of ZGui::ClassFrameUpdate (src/hitman3/gui/gui.cpp, 0x003b5350).
 void ZGui::ClassFrameUpdate()
 {
-    // The hot-swap's wait over, or the game clock reset (a new scene).
-    REF emptyWeapon = 0;
+    // The hot-swap's wait over (ZHitman3::ClassFrameUpdate in Reprisal), or the
+    // game clock reset (a new scene). With the option on, the inventory is
+    // asked for, with the popup in its place the first time.
     const float fNow = static_cast<float>(g_pSysInterface->FrameTime);
-    if (s_emptyWeapon && (fNow >= s_fEmptyWeaponDue || fNow < s_fEmptyWeaponDue - AMMO_INVENTORY_DELAY * 2.0f)) {
-        emptyWeapon = fNow >= s_fEmptyWeaponDue ? s_emptyWeapon : 0;
-        s_emptyWeapon = 0;
+    if (s_bHotSwapWaiting && (fNow >= s_fHotSwapDue || fNow < s_fHotSwapDue - AMMO_INVENTORY_DELAY * 2.0f)) {
+        s_bHotSwapWaiting = false;
+        if (fNow >= s_fHotSwapDue && BuiltinModOption("openblood.reprisal_weapons", "hot_swap")) {
+            s_bHotSwapPopup = !ReprisalPopupSeen(REPRISAL_POPUP_HOT_SWAP);
+            s_bHotSwapRequest = true;
+        }
     }
+    const bool bHotSwapPopup = s_bHotSwapPopup;
+    s_bHotSwapPopup = false;
     ZOSD *pOSD = GetHM3GameData()->GetOSD();
     if (!pOSD) {
         return;
@@ -237,7 +238,19 @@ void ZGui::ClassFrameUpdate()
     const bool bEscNow = InputVideoSkipKey();
     const bool bEscPressed = bEscNow && !s_bPrevEsc;
     s_bPrevEsc = bEscNow;
+    // Port: while one of Reprisal's popups is up (reprisal_prompts.lua), and
+    // just after it closes, the game's own controls read nothing, as when
+    // Reprisal's popup menu holds them: the press that closes it neither opens
+    // the pause menu nor gives up the last stand.
+    if (ReprisalPopupOpen()) {
+        if (!g_pEngineData->IsPaused())
+            ReprisalClosePopup(); // the popup's pause ended without it (a new scene)
+        SysInput::instance->ResetTables(false);
+        return;
+    }
     UpdateBackSkip();
+    // Port: Reprisal's gaze chooses the action before the menus read it.
+    PortGazeUpdateActionControl();
     pOSD->ForceUpdateEntryList();
     if (m_pPF && m_pPFSet && m_fPFBlending != 0.0f) {
         if (m_fPFBlending > 0.0f) {
@@ -266,7 +279,13 @@ void ZGui::ClassFrameUpdate()
         if (MenusClosed()) {
             UpdateMenusClosedActions();
             const bool bOpen = g_pSysInterface->m_bUseGameController ? IngameMenu() : bEscPressed;
-            if (bOpen) {
+            if (bOpen && !pHitman->IsDead() && ReprisalLastStand()) {
+                // Port: with SCALED LAST STAND the same press gives up the last
+                // stand, as Reprisal's LastStandSkip ({ZW_START}) does.
+                SysInput::instance->ResetTables(false);
+                ReprisalLastStandRequestSkip();
+                SkipNextIngameMenu();
+            } else if (bOpen) {
                 SysInput::instance->ResetTables(false);
                 if (pHitman->IsDead()) {
                     g_pSysInterface->Reset_TimeMultiplier_Lock();
@@ -427,7 +446,10 @@ void ZGui::ClassFrameUpdate()
     bool bIsTRCOpen = GetHM3GameData()->GetMenuElements()->GetXMLGUISystem()->IsTRCWindowOpen();
     if (MenusClosed()) {
         UpdateMenusClosedActions();
-        const bool ammoInventory = SelectedWeaponsEmpty(GetHM3GameData()->GetHitman(), emptyWeapon);
+        // Port: OUT-OF-AMMO HOT-SWAP's request, taken by this pass as Reprisal's
+        // input refresh takes it.
+        const bool ammoInventory = s_bHotSwapRequest;
+        s_bHotSwapRequest = false;
         // Port: the modern controller layout's held and tapped buttons.
         const uint32 lModern = ammoInventory ? 0 : InputModernTakeRequests();
         if (lModern && ModernGameplayRequests(lModern, pOSD, m_sUIState, m_fContMenuOpenTime, m_fContMenuCloseTime)) {
@@ -444,7 +466,18 @@ void ZGui::ClassFrameUpdate()
         }
         if (Holster() && !m_bInventoryDisabled) {
             m_pInventoryMenu->Holster();
-        } else if ((InventoryMenuOpen() || ammoInventory) && !m_bInventoryDisabled && !GetHM3GameData()->GetHitman()->IsDoingLinkActions()) {
+        } else if (ammoInventory && !m_bInventoryDisabled && !ReprisalHitmanBusy(GetHM3GameData()->GetHitman())) {
+            // Port: the hot-swap opens the inventory when 47 carries something
+            // other than ammunition, or the first time the popup that explains it.
+            if (HasOtherThanAmmo()) {
+                if (bHotSwapPopup) {
+                    ReprisalRequestPopup(REPRISAL_POPUP_HOT_SWAP);
+                } else {
+                    MenuOpened(true, eHM3InventoryMenu);
+                    GetHM3GameData()->GetMenuElements()->GetXMLGUISystem()->ActivateMenu("InventoryMenu", true);
+                }
+            }
+        } else if (InventoryMenuOpen() && !m_bInventoryDisabled && !GetHM3GameData()->GetHitman()->IsDoingLinkActions()) {
             if (HasOtherThanAmmo()) {
                 MenuOpened(true, eHM3InventoryMenu);
                 GetHM3GameData()->GetMenuElements()->GetXMLGUISystem()->ActivateMenu("InventoryMenu", true);

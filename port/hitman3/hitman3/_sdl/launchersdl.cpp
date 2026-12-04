@@ -2653,7 +2653,9 @@ static void DrawControlsTab()
         FloatRow("Touch look sensitivity", "Adjust the speed of touch aiming.", &S.fTouchLookSensitivity,
             0.25f, 3.0f, 0.05f, "%.2f", 1.0f);
         ToggleRow("Left-handed layout", "Move with the right thumb and aim with the left.", &S.bTouchLeftHanded);
-        ToggleRow("Virtual look stick", "Hold your thumb away from its starting point to keep turning.", &S.bTouchStickLook);
+        ToggleRow("Virtual look stick",
+            "Hold your thumb away from its starting point to keep turning. With the Reprisal HUD, Reprisal's fixed camera stick (Joystick-Style) replaces the trackpad.",
+            &S.bTouchStickLook);
         if (ActionRow("Edit touch layout", "Drag a button to move it, then select Done.", "EDIT"))
             s_editingTouchLayout = true;
         // Switching presets stores the active layout and loads the chosen one.
@@ -2666,9 +2668,9 @@ static void DrawControlsTab()
                 presets))
             SettingsSelectTouchPreset(&S, preset);
         static int32 layoutButton;
-        static const char *const buttons[TOUCH_BTN_PAUSE + 1] = {
+        static const char *const buttons[TOUCH_BTN_LAYOUT_LAST + 1] = {
             "Fire", "Extra fire", "Action", "Pick up", "Holster", "Inventory", "Reload", "Drop", "Throw", "Sneak",
-            "Instinct", "Camera", "Zoom in", "Zoom out", "Map", "Briefing", "Pause"
+            "Instinct", "Camera", "Zoom in", "Zoom out", "Map", "Briefing", "Pause", "Disguise", "Place / retrieve"
         };
         ChoiceRow("Position button", "Select the gameplay control to reposition.", &layoutButton, SDL_arraysize(buttons), buttons);
         FloatRow("Horizontal offset", "Move this button across the safe screen area.", &S.touchOffset[layoutButton][0], -1, 1, 0.02f, "%.2f", 0);
@@ -2676,7 +2678,14 @@ static void DrawControlsTab()
         FloatRow("Button scale", "Size of this button in the Reprisal HUD's layout.", &S.touchButtonScale[layoutButton],
             TOUCH_BUTTON_SCALE_MIN, TOUCH_BUTTON_SCALE_MAX, 0.1f, "%.1f", 1);
         FloatRow("Button opacity", "Opacity of this button in the Reprisal HUD's layout.", &S.touchButtonOpacity[layoutButton],
-            TOUCH_BUTTON_OPACITY_MIN, TOUCH_BUTTON_OPACITY_MAX, 0.1f, "%.1f", 1);
+            TOUCH_BUTTON_OPACITY_MIN, TOUCH_BUTTON_OPACITY_MAX, 0.05f, "%.2f", 1);
+        static const char *const vcpLayouts[TOUCH_VCP_LAYOUT_COUNT] = { "DEFAULT", "HIGHER" };
+        ChoiceRow("Reprisal touch layout", "Reprisal's control scheme for touch: Higher raises the controls on tablets.",
+            &S.lTouchVcpLayout, TOUCH_VCP_LAYOUT_COUNT, vcpLayouts);
+        IntRow("Trackpad sensitivity", "How far the Reprisal layout's camera turns for a drag. The tick marks the default.",
+            &S.lTouchTrackpadSensitivity, 0, TOUCH_TRACKPAD_LEVEL_MAX, 1, "%d", 0, TOUCH_TRACKPAD_LEVEL_DEFAULT);
+        IntRow("Trackpad acceleration", "How much faster a quick drag turns the Reprisal layout's camera. The tick marks the default.",
+            &S.lTouchTrackpadAcceleration, 0, TOUCH_TRACKPAD_LEVEL_MAX, 1, "%d", 0, TOUCH_TRACKPAD_LEVEL_DEFAULT);
         ToggleRow("Invert touch look", "Dragging up on the touch screen looks down.", &S.bInvertTouchLookY);
         ToggleRow("Floating move stick", "Center the movement stick wherever your movement thumb touches down.", &S.bTouchFloatingStick);
         ToggleRow("Left-side fire button", "Adds a second fire button above the movement stick for simultaneous aim and fire.",
