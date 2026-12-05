@@ -640,6 +640,14 @@
       "ZHM3InfoList::Setup": {
         "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
         "source_hash": "601aba52872c191d"
+      },
+      "ZHM3TrainingPrev::Click": {
+        "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
+        "source_hash": "1379604480bc8694"
+      },
+      "ZHM3TrainingNext::Click": {
+        "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
+        "source_hash": "be8f0788a3df4d4f"
       }
     },
     "src/hitman3/gui/menu/elements/inventorymenu.cpp": {

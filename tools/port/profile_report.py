@@ -5,6 +5,8 @@
   profile_report.py PROFILE --exe openbloodmoney.exe --callees NAME  what NAME's time went to
   profile_report.py PROFILE --exe openbloodmoney.exe --callers NAME  who called NAME
   profile_report.py PROFILE --exe openbloodmoney.exe --lines NAME    NAME's own samples by source line
+  profile_report.py PROFILE --exe openbloodmoney.exe --frames 3967-3969,4210
+                                        only the samples of those game frames (the perf log's hitches)
 
 The profile names the executable's addresses by offset; llvm-symbolizer names
 them from the executable and the PDB beside it, which must be the build that
@@ -27,7 +29,10 @@ def read_profile(path):
                 _, key, name = line.rstrip("\n").split(" ", 2)
                 names[key] = name
             elif line.strip():
-                samples.append(line.split())
+                words = line.split()
+                # Samples start with their game frame ("F1234", never a lowercase hex key); older files have none.
+                frame = int(words.pop(0)[1:]) if words[0].startswith("F") else None
+                samples.append((frame, words))
     return header, names, samples
 
 
@@ -38,6 +43,15 @@ def symbolize(symbolizer, exe, offsets, extra):
     out = subprocess.run([symbolizer, "--relative-address", "--demangle", f"--obj={exe}", *extra],
                          input="".join(f"0x{o}\n" for o in offsets), capture_output=True, text=True, check=True).stdout
     return out.strip("\n").split("\n\n")
+
+
+def parse_frames(text):
+    """"3967-3969,4210" as a set of frame numbers."""
+    frames = set()
+    for part in text.split(","):
+        first, _, last = part.strip().partition("-")
+        frames.update(range(int(first), int(last or first) + 1))
+    return frames
 
 
 def short(name, width=100):
@@ -59,11 +73,16 @@ def main():
     group.add_argument("--callees")
     group.add_argument("--callers")
     group.add_argument("--lines")
+    parser.add_argument("--frames", help="keep only these game frames: comma-separated numbers and A-B ranges")
     arguments = parser.parse_args()
     symbolizer = shutil.which("llvm-symbolizer")
     if not symbolizer:
         sys.exit("llvm-symbolizer is not on PATH")
-    header, names, samples = read_profile(arguments.profile)
+    header, names, tagged = read_profile(arguments.profile)
+    if arguments.frames:
+        wanted = parse_frames(arguments.frames)
+        tagged = [(frame, words) for frame, words in tagged if frame is not None and frame in wanted]
+    samples = [words for _, words in tagged]
     offsets = {k: n[5:] for k, n in names.items() if n.startswith("@exe+")}
     exe_keys = list(offsets)
     for key, block in zip(exe_keys, symbolize(symbolizer, arguments.exe, list(offsets.values()), ["--no-inlines"])):

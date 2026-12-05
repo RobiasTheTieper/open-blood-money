@@ -243,14 +243,18 @@ void ZRenderSDL::Flip()
     double dStart = RenderMilliseconds();
     DebugUiBeginFrame();
     DebugStatsAddOverlay(static_cast<float>(RenderMilliseconds() - dStart));
+    // The frame limiter waits for the frame's slot before Present, not after:
+    // the frames then reach the swapchain one slot apart whatever the update
+    // cost, and a slower update (a texture decoded on first sight, a script
+    // burst) uses the frame's idle time instead of delaying its Present.
+    dStart = RenderMilliseconds();
+    WaitForNextFrame();
+    DebugStatsAddWait(static_cast<float>(RenderMilliseconds() - dStart));
     dStart = RenderMilliseconds();
     Present();
     DebugStatsAddRender(static_cast<float>(RenderMilliseconds() - dStart));
     if (m_pRenderDraw)
         m_pRenderDraw->UpdateDynamic();
-    dStart = RenderMilliseconds();
-    WaitForNextFrame();
-    DebugStatsAddWait(static_cast<float>(RenderMilliseconds() - dStart));
     if (SysInput::instance)
         SysInput::instance->Update();
     UpdateFlipCallBacks();

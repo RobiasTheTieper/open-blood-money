@@ -50,9 +50,17 @@ struct SPerfLog {
     float fWorst;
     uint64 lCalls;
     uint64 lVertices;
+    // The time from one Present to the next: how evenly frames reach the
+    // swapchain. At a capped rate below the display's refresh an uneven
+    // spacing shows as judder.
+    uint32 lPresents;
+    double dPresent;
+    double dPresentSquares;
+    float fPresentWorst;
 };
 
 static SPerfLog s_PerfLog = { -1 };
+static uint64 s_lLastPresent;
 
 static void PerfLogSample(const SDebugFrameStats &Sample)
 {
@@ -72,11 +80,12 @@ static void PerfLogSample(const SDebugFrameStats &Sample)
     s_PerfLog.fWorst = SDL_max(s_PerfLog.fWorst, Sample.fFrameMs);
     s_PerfLog.lCalls += Sample.lDrawCalls;
     s_PerfLog.lVertices += Sample.lVertices;
-    // A hitch: a frame three times the recent average. A sample runs from the
-    // start of one flip to the start of the next: that flip's render and
-    // waits, then the next frame's update.
+    // A hitch: a frame over 20 ms and half as long again as the recent
+    // average, so that at a capped 60 fps a missed refresh counts. A sample
+    // runs from the start of one flip to the start of the next: that flip's
+    // render and waits, then the next frame's update.
     static float s_fAverage = 0.0f;
-    if (s_fAverage > 0.0f && Sample.fFrameMs > 3.0f * s_fAverage && Sample.fFrameMs > 20.0f)
+    if (s_fAverage > 0.0f && Sample.fFrameMs > 1.5f * s_fAverage && Sample.fFrameMs > 20.0f)
         SDL_Log("perf: hitch at frame %u: %.2f ms (average %.2f), update %.2f, render %.2f (swapchain %.2f), wait %.2f",
             s_Stats.lFrames, static_cast<double>(Sample.fFrameMs), static_cast<double>(s_fAverage),
             static_cast<double>(Sample.fBetweenMs), static_cast<double>(Sample.fRenderMs),
@@ -85,14 +94,18 @@ static void PerfLogSample(const SDebugFrameStats &Sample)
     if (s_PerfLog.lFrames < static_cast<uint32>(s_PerfLog.lEvery))
         return;
     const double dFrames = static_cast<double>(s_PerfLog.lFrames);
+    const double dPresents = s_PerfLog.lPresents ? static_cast<double>(s_PerfLog.lPresents) : 1.0;
+    const double dPresentMean = s_PerfLog.dPresent / dPresents;
+    const double dPresentVariance = s_PerfLog.dPresentSquares / dPresents - dPresentMean * dPresentMean;
+    const double dPresentDeviation = dPresentVariance > 0.0 ? SDL_sqrt(dPresentVariance) : 0.0;
     // cpu: the frame less the limiter's sleep and the wait for a drawable.
     SDL_Log("perf: %u frames, %.2f ms a frame (%.1f fps, worst %.2f), update %.2f, overlay %.2f, render %.2f (swapchain %.2f), "
-            "wait %.2f, cpu %.2f ms, %.0f calls, %.0f vertices",
+            "wait %.2f, cpu %.2f ms, %.0f calls, %.0f vertices, presents every %.2f ms (sd %.2f, worst %.2f)",
         s_PerfLog.lFrames, s_PerfLog.dFrame / dFrames, 1000.0 * dFrames / s_PerfLog.dFrame, static_cast<double>(s_PerfLog.fWorst),
         s_PerfLog.dUpdate / dFrames, s_PerfLog.dOverlay / dFrames, s_PerfLog.dRender / dFrames, s_PerfLog.dSwapchain / dFrames,
         s_PerfLog.dWait / dFrames,
         (s_PerfLog.dFrame - s_PerfLog.dWait - s_PerfLog.dSwapchain) / dFrames, static_cast<double>(s_PerfLog.lCalls) / dFrames,
-        static_cast<double>(s_PerfLog.lVertices) / dFrames);
+        static_cast<double>(s_PerfLog.lVertices) / dFrames, dPresentMean, dPresentDeviation, static_cast<double>(s_PerfLog.fPresentWorst));
     const int32 lEvery = s_PerfLog.lEvery;
     SDL_zero(s_PerfLog);
     s_PerfLog.lEvery = lEvery;
@@ -199,6 +212,16 @@ void DebugStatsAddMainLoop(float fMs)
 void DebugStatsAddRender(float fMs)
 {
     CurrentSample().fRenderMs += fMs;
+    // Called as Present returns.
+    const uint64 lNow = SDL_GetPerformanceCounter();
+    if (s_PerfLog.lEvery > 0 && s_lLastPresent) {
+        const double dMs = static_cast<double>(lNow - s_lLastPresent) * 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency());
+        s_PerfLog.lPresents++;
+        s_PerfLog.dPresent += dMs;
+        s_PerfLog.dPresentSquares += dMs * dMs;
+        s_PerfLog.fPresentWorst = SDL_max(s_PerfLog.fPresentWorst, static_cast<float>(dMs));
+    }
+    s_lLastPresent = lNow;
 }
 
 void DebugStatsAddWait(float fMs)
@@ -232,6 +255,12 @@ const SDebugFrameStats &DebugStatsAt(uint32 lAge)
 uint32 DebugStatsCount()
 {
     return s_Stats.lCount;
+}
+
+uint32 DebugStatsFrame()
+{
+    // Read from the profiler's thread too: one aligned word, a tag only.
+    return *static_cast<volatile uint32 *>(&s_Stats.lFrames);
 }
 
 float DebugStatsAverageFrameMs(uint32 lSamples)

@@ -36,7 +36,7 @@ engine's `MainLoop` calls `Flip`.
 (`perf:` lines), for comparing builds from the command line:
 
 ```
-perf: 600 frames, 16.67 ms a frame (60.0 fps, worst 17.73), update 2.92, overlay 0.43, render 0.87 (swapchain 0.03), wait 12.43, cpu 4.21 ms, 505 calls, 5720 vertices
+perf: 600 frames, 16.67 ms a frame (60.0 fps, worst 19.41), update 5.33, overlay 0.35, render 1.20 (swapchain 0.02), wait 10.40, cpu 5.33 ms, 1210 calls, 30210 vertices, presents every 16.67 ms (sd 0.31, worst 19.41)
 ```
 
 `update` runs from the end of one flip to the start of the next (the engine's
@@ -44,8 +44,13 @@ work for the frame, input and the mod frame hooks included), `overlay` is
 `DebugUiBeginFrame` (the debug window and the mods' HUD drawing), `render` is
 `Present` with its `swapchain` wait, `wait` the frame limiter, and `cpu` the
 frame less both waits: what the frame costs the main thread whatever the
-display's refresh. A frame three times the recent average and over 20 ms is
-logged as a `perf: hitch` line with the same parts. With
+display's refresh. `presents every` is the time from one `Present` to the
+next, with its standard deviation and worst case: how evenly the frames reach
+the swapchain, which at a capped rate below the display's refresh shows as
+judder when it varies. A frame over 20 ms and half as long again as the recent
+average (at a capped 60 fps, a missed frame) is logged as a `perf: hitch` line
+with the same parts. Writing log lines to a redirected file can itself take
+milliseconds, so a hitch line can cause the next. With
 `OPENBLOOD_DETERMINISTIC=1` the clock is virtual and the scripts' time budget
 (`ZScheduledUpdate::m_lMaxCyclesToRun`) is counted in clock reads, so `update`
 is lower than in real time; compare runs in the same mode.
@@ -77,7 +82,12 @@ OPENBLOOD_DETERMINISTIC=1 OPENBLOOD_PERF_LOG=500 OPENBLOOD_PROFILE=prof.txt \
 python3 tools/port/profile_report.py prof.txt --exe openbloodmoney.exe
 python3 tools/port/profile_report.py prof.txt --exe openbloodmoney.exe --callees EmitSkinnedMesh
 python3 tools/port/profile_report.py prof.txt --exe openbloodmoney.exe --lines LightVertex
+python3 tools/port/profile_report.py prof.txt --exe openbloodmoney.exe --frames 1402-1403
 ```
+
+Each sample records the game frame it was taken in (the frame number of the
+`perf: hitch` lines), and `--frames` keeps only those frames' samples, so a
+real-time run at a capped rate shows what its hitches spent their time on.
 
 Measured this way on 2 December 2026 (Ryzen 7 9700X, RTX 3070, 1920 x 1080,
 M06's hotel lobby, 15,000 frames) the main thread's frame went from 1.66 to

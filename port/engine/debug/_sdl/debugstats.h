@@ -43,5 +43,8 @@ const SDebugFrameStats &DebugStatsAt(uint32 lAge);
 uint32 DebugStatsCount();
 float DebugStatsAverageFrameMs(uint32 lSamples);
 float DebugStatsSlowestFrameMs(uint32 lSamples);
+// The flips so far, the frame number the perf log's hitches give. The
+// profiler's sampling thread tags each sample with it.
+uint32 DebugStatsFrame();
 
 #endif

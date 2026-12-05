@@ -783,7 +783,7 @@ ZHM3NextPrev::ZHM3NextPrev() {
 }
 
 // 0x003d0cc4: ZHM3TrainingPrev::Click (336 bytes)
-void ZHM3TrainingPrev::Click(eZWUserEvents eEvent, int32 iSubCommand, ZXMLGUISystem *pGUI) {
+OBM_FN void ZHM3TrainingPrev::Click(eZWUserEvents eEvent, int32 iSubCommand, ZXMLGUISystem *pGUI) {
     if (!m_pButton->IsEnabled())
         return;
     ZStackArrayInsert<30, ZInfoDisplay::sInfoStruct, TIMETYPE> infoHistory = GetHM3GameData()->GetOSD()->GetInfoDisplay()->m_InfoHistory;
@@ -844,7 +844,7 @@ void ZHM3TrainingPrev::Update(bool bPushed) {
 }
 
 // 0x003d1094: ZHM3TrainingNext::Click (240 bytes)
-void ZHM3TrainingNext::Click(eZWUserEvents eEvent, int32 iSubCommand, ZXMLGUISystem *pGUI) {
+OBM_FN void ZHM3TrainingNext::Click(eZWUserEvents eEvent, int32 iSubCommand, ZXMLGUISystem *pGUI) {
     if (!m_pButton->IsEnabled())
         return;
     if (eEvent != (!g_pSysInterface->m_bUseGameController ? eZW_SELECT : eZW_RIGHT))

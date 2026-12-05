@@ -14,6 +14,7 @@ void ProfilerStart() {}
 #include <stdlib.h>
 #include <string.h>
 #include <SDL3/SDL.h>
+#include "engine/debug/_sdl/debugstats.h"
 
 #ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
 #define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
@@ -26,7 +27,10 @@ void ProfilerStart() {}
 // line per sample, leaf first, for tools/port/profile_report.py to fold into
 // self and inclusive time. dbghelp names the system DLLs' functions; it cannot
 // read the PDB lld writes, so the executable's addresses are written as
-// offsets ("@exe+1a2b") that the report names with llvm-symbolizer.
+// offsets ("@exe+1a2b") that the report names with llvm-symbolizer. Each
+// sample starts with the game frame it was taken in ("F1234",
+// DebugStatsFrame), so the report can keep only the frames the perf log
+// calls hitches.
 
 static const int PROFILE_MAX_FRAMES = 48;
 static const size_t PROFILE_MAX_WORDS = 16u * 1024u * 1024u;
@@ -37,7 +41,7 @@ struct SProfiler {
     double fDelay;
     double fSeconds;
     int lHz;
-    // Samples: a frame count followed by that many addresses.
+    // Samples: a stack depth, the game frame, then that many addresses.
     unsigned long long *pWords;
     size_t lWords;
     unsigned lSamples;
@@ -56,7 +60,7 @@ static int CompareWords(const void *pA, const void *pB)
 
 static void TakeSample(HANDLE hThread)
 {
-    if (s_Profiler.lWords + PROFILE_MAX_FRAMES + 1 > PROFILE_MAX_WORDS)
+    if (s_Profiler.lWords + PROFILE_MAX_FRAMES + 2 > PROFILE_MAX_WORDS)
         return;
     if (SuspendThread(hThread) == static_cast<DWORD>(-1))
         return;
@@ -70,7 +74,7 @@ static void TakeSample(HANDLE hThread)
     unsigned long long *pOut = s_Profiler.pWords + s_Profiler.lWords;
     int lFrames = 0;
     for (; lFrames < PROFILE_MAX_FRAMES && Context.Rip; lFrames++) {
-        pOut[1 + lFrames] = Context.Rip;
+        pOut[2 + lFrames] = Context.Rip;
         DWORD64 lImageBase = 0;
         PRUNTIME_FUNCTION pFunction = RtlLookupFunctionEntry(Context.Rip, &lImageBase, 0);
         if (!pFunction) {
@@ -85,7 +89,8 @@ static void TakeSample(HANDLE hThread)
     }
     ResumeThread(hThread);
     pOut[0] = static_cast<unsigned long long>(lFrames);
-    s_Profiler.lWords += 1 + lFrames;
+    pOut[1] = DebugStatsFrame();
+    s_Profiler.lWords += 2 + lFrames;
     s_Profiler.lSamples++;
 }
 
@@ -167,8 +172,8 @@ static void WriteReport()
     for (size_t i = 0; i < s_Profiler.lWords;) {
         const size_t lFrames = static_cast<size_t>(s_Profiler.pWords[i]);
         for (size_t f = 0; f < lFrames; f++)
-            pAddresses[lAddresses++] = s_Profiler.pWords[i + 1 + f];
-        i += 1 + lFrames;
+            pAddresses[lAddresses++] = s_Profiler.pWords[i + 2 + f];
+        i += 2 + lFrames;
     }
     qsort(pAddresses, lAddresses, sizeof(unsigned long long), CompareWords);
     size_t lUnique = 0;
@@ -198,12 +203,13 @@ static void WriteReport()
         fprintf(pFile, "S %llx %s\n", pKeys[i], pSymbols[i].szName);
     for (size_t i = 0; i < s_Profiler.lWords;) {
         const size_t lFrames = static_cast<size_t>(s_Profiler.pWords[i]);
+        fprintf(pFile, "F%llu", s_Profiler.pWords[i + 1]);
         for (size_t f = 0; f < lFrames; f++) {
-            const size_t lIndex = FindWord(pAddresses, lUnique, s_Profiler.pWords[i + 1 + f]);
-            fprintf(pFile, f ? " %llx" : "%llx", pKeys[lIndex]);
+            const size_t lIndex = FindWord(pAddresses, lUnique, s_Profiler.pWords[i + 2 + f]);
+            fprintf(pFile, " %llx", pKeys[lIndex]);
         }
         fputc('\n', pFile);
-        i += 1 + lFrames;
+        i += 2 + lFrames;
     }
     fclose(pFile);
     free(pKeys);

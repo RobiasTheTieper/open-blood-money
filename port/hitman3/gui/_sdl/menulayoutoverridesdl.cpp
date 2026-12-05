@@ -469,3 +469,44 @@ void ZHM3InventoryMenu::UpdateItemInfo()
         }
     }
 }
+
+// The training hint's PREVIOUS and NEXT. Their window releases their buttons
+// back to the resource manager's pool before it closes, so the focus can stay
+// on a pooled button whose control id still names the element; the next menu
+// key (scrolling the inventory after closing the hint) then reaches the
+// element with no button. Port: a released element ignores the key.
+
+// Port copy of 0x003d0cc4: ZHM3TrainingPrev::Click (336 bytes) (src/hitman3/gui/menu/elements/briefingmenu.cpp)
+void ZHM3TrainingPrev::Click(eZWUserEvents eEvent, int32 iSubCommand, ZXMLGUISystem *pGUI)
+{
+    if (!m_pButton || !m_pButton->IsEnabled())
+        return;
+    ZStackArrayInsert<30, ZInfoDisplay::sInfoStruct, TIMETYPE> infoHistory = GetHM3GameData()->GetOSD()->GetInfoDisplay()->m_InfoHistory;
+    if (eEvent != (!g_pSysInterface->m_bUseGameController ? eZW_SELECT : eZW_LEFT))
+        return;
+    if (++ZHM3NextPrev::m_iCurrentIdx == static_cast<int32>(infoHistory.m_lNrEntries) - 1) {
+        GetHM3GameData()->GetMenuElements()->GetXMLGUISystem()->SetFocus();
+        m_pButton->Disable();
+        ZHM3NextPrev::m_bNextTakeFocus = true;
+    }
+    m_iOldIdx = ZHM3NextPrev::m_iCurrentIdx;
+    GetHM3GameData()->GetBriefingControl()->SetCurrentHint(ZHM3NextPrev::m_iCurrentIdx);
+    GetHM3GameData()->GetMenuElements()->GetXMLGUISystem()->GetTopWindow()->Invalidate();
+}
+
+// Port copy of 0x003d1094: ZHM3TrainingNext::Click (240 bytes) (src/hitman3/gui/menu/elements/briefingmenu.cpp)
+void ZHM3TrainingNext::Click(eZWUserEvents eEvent, int32 iSubCommand, ZXMLGUISystem *pGUI)
+{
+    if (!m_pButton || !m_pButton->IsEnabled())
+        return;
+    if (eEvent != (!g_pSysInterface->m_bUseGameController ? eZW_SELECT : eZW_RIGHT))
+        return;
+    if (--ZHM3NextPrev::m_iCurrentIdx == 0) {
+        GetHM3GameData()->GetMenuElements()->GetXMLGUISystem()->SetFocus();
+        m_pButton->Disable();
+        ZHM3NextPrev::m_bPrevTakeFocus = true;
+    }
+    m_iOldIdx = ZHM3NextPrev::m_iCurrentIdx;
+    GetHM3GameData()->GetBriefingControl()->SetCurrentHint(ZHM3NextPrev::m_iCurrentIdx);
+    GetHM3GameData()->GetMenuElements()->GetXMLGUISystem()->GetTopWindow()->Invalidate();
+}
