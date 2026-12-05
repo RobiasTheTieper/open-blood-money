@@ -23,6 +23,7 @@
 #include "engine/system/_sdl/pcdata/pcprims.h"
 #include "engine/system/_sdl/pcdata/pctexture.h"
 #include "engine/zstdlib/zbasegeom.h"
+#include "hitman3/levelcontrol/weaponupgradeutils.h"
 #include <SDL3/SDL.h>
 #include <zlib.h>
 #include <math.h>
@@ -35,8 +36,8 @@ namespace {
 static const float PI_F = 3.14159265358979323846f;
 
 enum {
-    MODEL_MAX_TEXTURES = 32,
-    MODEL_MAX_SUBMESHES = 64,
+    MODEL_MAX_TEXTURES = 256,
+    MODEL_MAX_SUBMESHES = 512,
     MODEL_MAX_INSTANCES = 2,
     ZIP_END_SIGNATURE = 0x06054b50,
     ZIP_CENTRAL_SIGNATURE = 0x02014b50,
@@ -68,6 +69,11 @@ struct SCpuSubMesh {
     uint32 lNrVertices;
     uint32 lFirstIndex;
     uint32 lNrIndices;
+    // Added to every index: the first vertex of the model it belongs to (the
+    // armoury's weapons share one buffer; their indices are 16-bit).
+    int32 lBaseVertex;
+    // The rigid bone it hangs on (an armoury weapon's part), or -1.
+    int16 sBone;
     uint16 usDiffuseId;
     uint16 usNormalId;
     uint16 usSpecId;
@@ -99,6 +105,48 @@ struct SCpuModelData {
     bool bOk;
 };
 
+// The armoury: the loadout's weapons from the hideout's weapon library
+// (AllLevels/equipment.zip/AllLevels/weapons.zip/Weapons/<group>/Ground01),
+// each drawn once into a picture (LauncherModelWeaponPicture). The first five
+// are the custom weapons, whose models hold every upgrade on its own bone.
+static const char *const s_apszArmoury[] = {
+    "Custom_Pistol", "Custom_ShotGun", "Custom_SubMachineGun", "Custom_AssaultRifle", "Custom_SniperRifle",
+    "Gun_DesertEagle_01", "Gun_HKusp_01", "Gun_HKusp_Silenced_01", "Gun_Taurus_01", "Gun_SixShooter_01", "Gun_SnubNosed_01",
+    "Gun_NailGun_01", "SMG_MP5_01", "SMG_MP7_01", "SMG_RugerMP9_01", "SMG_FamaeSAF_01", "SMG_SteyrTMP_01", "Rifle_Remington_01",
+    "Rifle_Airrifle_Tranquilizer_01", "Rifle_Enfield_01", "Rifle_FN2000_01", "Rifle_M14_01", "Rifle_SG552_01",
+    "SniperRifle_SakoTRG_01", "SniperRifle_Dragunov_01", "SniperRifle_Browning_01"
+};
+
+enum {
+    ARMOURY_COUNT = sizeof(s_apszArmoury) / sizeof(s_apszArmoury[0]),
+    ARMOURY_CUSTOM = 5,
+    // Pictures are drawn at about twice the size they are shown at, then
+    // filtered down through their mip chain: supersampled edges.
+    PORTRAIT_WIDTH = 1536,
+    PORTRAIT_MIPS = 6
+};
+
+// One weapon of the armoury: its submeshes (every part, the upgrades'
+// too), its bones' names (a custom weapon's), and how far its parts reach
+// from the stock weapon's centre once laid on its side (its length along x,
+// its height along y), stock and with every part.
+enum {
+    ARMOURY_MAX_BONES = 64,
+    PICTURE_SLOTS = 48
+};
+
+struct SArmouryWeapon {
+    uint32 lFirstSub;
+    uint32 lNrSubs;
+    float vHalf[3];
+    // How far each bone's parts reach from the centre along each axis; the
+    // last row is the parts on no bone.
+    float aBoneReach[ARMOURY_MAX_BONES + 1][3];
+    uint32 lNrBones;
+    char aszBones[ARMOURY_MAX_BONES][33];
+    bool bOk;
+};
+
 struct SLoadJob {
     char szPath[512];
     char szHostZip[SETTINGS_PATH_MAX];
@@ -115,11 +163,15 @@ struct SLoadJob {
     uint8 *pMat;
     uint32 lMatSize;
     SCpuModelData Result;
+    SCpuModelData Armoury;
+    SArmouryWeapon aArmoury[ARMOURY_COUNT];
 };
 
 struct SGpuSubMesh {
     uint32 lFirstIndex;
     uint32 lNrIndices;
+    int32 lBaseVertex;
+    int16 sBone;
     int32 lDiffuseTex;
     int32 lNormalTex;
     int32 lSpecTex;
@@ -165,6 +217,32 @@ struct SLauncherDofUniforms {
     float Grade[4];
 };
 
+// A weapon's picture (LauncherModelWeaponPicture): the weapon, the bones
+// drawn, whether it turns; drawn once, or every frame while it turns, into a
+// texture of its own, PORTRAIT_WIDTH across.
+struct SWeaponPicture {
+    bool bUsed;
+    int32 lWeapon;
+    uint64 lBones;
+    bool bTurning;
+    bool bDrawn;
+    uint64 lLastUsed;
+    SDL_GPUTexture *pTexture;
+    uint32 lWidth;
+    uint32 lHeight;
+};
+
+// A model on the GPU: one vertex and index buffer, its textures and its
+// submeshes.
+struct SGpuMesh {
+    SDL_GPUBuffer *pVertexBuffer;
+    SDL_GPUBuffer *pIndexBuffer;
+    SDL_GPUTexture *apTextures[MODEL_MAX_TEXTURES];
+    uint32 lNrTextures;
+    SGpuSubMesh aSubMeshes[MODEL_MAX_SUBMESHES];
+    uint32 lNrSubMeshes;
+};
+
 struct SLauncherModelState {
     SDL_GPUDevice *pDevice;
     SDL_GPUTextureFormat SwapchainFormat;
@@ -197,12 +275,13 @@ struct SLauncherModelState {
     SDL_GPUTexture *pFallOffTex;
     SDL_GPUTexture *pStudioCubeTex;
 
-    SDL_GPUBuffer *pVertexBuffer;
-    SDL_GPUBuffer *pIndexBuffer;
-    SDL_GPUTexture *apTextures[MODEL_MAX_TEXTURES];
-    uint32 lNrTextures;
-    SGpuSubMesh aSubMeshes[MODEL_MAX_SUBMESHES];
-    uint32 lNrSubMeshes;
+    // The Dual Silverballers, and the armoury with its pictures.
+    SGpuMesh Mesh;
+    SGpuMesh Armoury;
+    SArmouryWeapon aArmoury[ARMOURY_COUNT];
+    SWeaponPicture aPictures[PICTURE_SLOTS];
+    uint64 lPictureFrame;
+    float fPictureTime;
     float fRadius;
     // AnalyseModel: the camera distance that keeps every vertex within the
     // picture's height at any turn, and the largest distance from the axis
@@ -268,29 +347,42 @@ static void FreeLoadJob(SLoadJob *pJob)
     free(pJob->pTex);
     free(pJob->pMat);
     FreeCpuModel(&pJob->Result);
+    FreeCpuModel(&pJob->Armoury);
     free(pJob);
+}
+
+static void ReleaseMesh(SGpuMesh *pMesh)
+{
+    if (pMesh->pVertexBuffer)
+        SDL_ReleaseGPUBuffer(s_Model.pDevice, pMesh->pVertexBuffer);
+    if (pMesh->pIndexBuffer)
+        SDL_ReleaseGPUBuffer(s_Model.pDevice, pMesh->pIndexBuffer);
+    for (uint32 i = 0; i != pMesh->lNrTextures; i++) {
+        if (pMesh->apTextures[i])
+            SDL_ReleaseGPUTexture(s_Model.pDevice, pMesh->apTextures[i]);
+    }
+    SDL_zerop(pMesh);
+}
+
+static void ReleaseArmoury()
+{
+    if (!s_Model.pDevice)
+        return;
+    ReleaseMesh(&s_Model.Armoury);
+    for (uint32 i = 0; i != PICTURE_SLOTS; i++) {
+        if (s_Model.aPictures[i].pTexture)
+            SDL_ReleaseGPUTexture(s_Model.pDevice, s_Model.aPictures[i].pTexture);
+    }
+    SDL_zero(s_Model.aPictures);
+    SDL_zero(s_Model.aArmoury);
 }
 
 static void ReleaseModelGpuResources()
 {
     if (!s_Model.pDevice)
         return;
-    if (s_Model.pVertexBuffer) {
-        SDL_ReleaseGPUBuffer(s_Model.pDevice, s_Model.pVertexBuffer);
-        s_Model.pVertexBuffer = 0;
-    }
-    if (s_Model.pIndexBuffer) {
-        SDL_ReleaseGPUBuffer(s_Model.pDevice, s_Model.pIndexBuffer);
-        s_Model.pIndexBuffer = 0;
-    }
-    for (uint32 i = 0; i != s_Model.lNrTextures; i++) {
-        if (s_Model.apTextures[i]) {
-            SDL_ReleaseGPUTexture(s_Model.pDevice, s_Model.apTextures[i]);
-            s_Model.apTextures[i] = 0;
-        }
-    }
-    s_Model.lNrTextures = 0;
-    s_Model.lNrSubMeshes = 0;
+    ReleaseMesh(&s_Model.Mesh);
+    ReleaseArmoury();
     s_Model.bGpuReady = false;
 }
 
@@ -675,6 +767,442 @@ static const SPcMaterialExtension *FindPcMatExt(const void *pSubPrim, uint16 lTy
     return pExt->lMagic == PCMATFX_MAGIC ? pExt : 0;
 }
 
+// A submesh's textures (decoded into pOut) and its studio material: the PC
+// material extension's specular and reflection where it has them.
+static void FillSubMaterial(const SPrimDecodeSubMesh &Sub, const SPcMaterialExtension *pExt, const uint8 *pPs2Tex, SCpuModelData *pOut,
+    SCpuSubMesh *pDst)
+{
+    pDst->usDiffuseId = Sub.lTextureId;
+    pDst->usNormalId = pExt && pExt->lNormalMap ? pExt->lNormalMap : Sub.lNormalMapId;
+    pDst->usSpecId = pExt && pExt->lSpecularMap ? pExt->lSpecularMap : Sub.lSpecularMapId;
+    pDst->usReflMaskId = pExt ? pExt->lReflectionMask : 0;
+    pDst->bHasNormal = pDst->usNormalId != 0 && (!pExt || (pExt->lFlags & PCMATFX_BUMP) != 0);
+    pDst->bHasSpec = true;
+    pDst->bHasRefl = true;
+    pDst->bTwoSided = true;
+
+    // Decode material textures immediately into CPU cache.
+    if (pDst->usDiffuseId)
+        DecodeAndStoreTexture(pDst->usDiffuseId, pPs2Tex, pOut);
+    if (pDst->bHasNormal && pDst->usNormalId)
+        DecodeAndStoreTexture(pDst->usNormalId, pPs2Tex, pOut);
+    if (pDst->usSpecId)
+        DecodeAndStoreTexture(pDst->usSpecId, pPs2Tex, pOut);
+    if (pDst->usReflMaskId)
+        DecodeAndStoreTexture(pDst->usReflMaskId, pPs2Tex, pOut);
+
+    const uint32 lDiff = Sub.lDiffuseColor ? Sub.lDiffuseColor : 0x80808080u;
+    pDst->vDiffuseColor[0] = SDL_clamp((lDiff & 0xff) / 128.0f, 0.25f, 1.0f);
+    pDst->vDiffuseColor[1] = SDL_clamp(((lDiff >> 8) & 0xff) / 128.0f, 0.25f, 1.0f);
+    pDst->vDiffuseColor[2] = SDL_clamp(((lDiff >> 16) & 0xff) / 128.0f, 0.25f, 1.0f);
+    pDst->vDiffuseColor[3] = 1.0f;
+
+    if (pExt && (pExt->lFlags & PCMATFX_SPECULAR)) {
+        pDst->vSpecColor[0] = SDL_clamp(pExt->vSpecularColor[0], 0.5f, 1.5f);
+        pDst->vSpecColor[1] = SDL_clamp(pExt->vSpecularColor[1], 0.5f, 1.5f);
+        pDst->vSpecColor[2] = SDL_clamp(pExt->vSpecularColor[2], 0.5f, 1.5f);
+        pDst->vSpecColor[3] = 1.0f;
+        pDst->fSpecPower = SDL_clamp(pExt->fSpecularPower, 12.0f, 64.0f);
+        pDst->fSpecLevel = SDL_clamp(pExt->fSpecularLevel * 1.15f, 0.35f, 1.4f);
+    } else {
+        pDst->vSpecColor[0] = 1.0f;
+        pDst->vSpecColor[1] = 0.99f;
+        pDst->vSpecColor[2] = 0.97f;
+        pDst->vSpecColor[3] = 1.0f;
+        pDst->fSpecPower = 28.0f;
+        pDst->fSpecLevel = 0.65f;
+    }
+    if (pExt && (pExt->lFlags & PCMATFX_REFLECTION)) {
+        pDst->vReflColor[0] = SDL_clamp(pExt->vReflectionColor[0], 0.4f, 1.2f);
+        pDst->vReflColor[1] = SDL_clamp(pExt->vReflectionColor[1], 0.4f, 1.2f);
+        pDst->vReflColor[2] = SDL_clamp(pExt->vReflectionColor[2], 0.4f, 1.2f);
+        pDst->vReflColor[3] = 1.0f;
+        pDst->fReflLevel = SDL_clamp(pExt->fReflectionLevel * 1.1f, 0.2f, 0.85f);
+    } else {
+        pDst->vReflColor[0] = 0.95f;
+        pDst->vReflColor[1] = 0.95f;
+        pDst->vReflColor[2] = 0.96f;
+        pDst->vReflColor[3] = 1.0f;
+        pDst->fReflLevel = 0.32f;
+    }
+    pDst->vBumpScale[0] = (pExt && pExt->vBumpScale[0] > 0.01f) ? pExt->vBumpScale[0] : 1.0f;
+    pDst->vBumpScale[1] = (pExt && pExt->vBumpScale[1] > 0.01f) ? pExt->vBumpScale[1] : 1.0f;
+}
+// ---------------------------------------------------------------------------
+// The armoury's CPU build
+
+// The Ground01 model of each armoury group in the scene's geometry tree.
+static void FindArmouryInGms(const uint8 *pGmsRaw, uint32 lGmsRawSize, const uint8 *pBuf, uint32 lBufSize, uint32 alPrims[ARMOURY_COUNT])
+{
+    SDL_memset(alPrims, 0, ARMOURY_COUNT * sizeof(uint32));
+    if (lGmsRawSize < 16)
+        return;
+    const uint32 lRawLen = ReadU32(pGmsRaw);
+    if (lRawLen < 0x50 || lRawLen > 32 * 1024 * 1024)
+        return;
+    uint8 *pGms = static_cast<uint8 *>(malloc(lRawLen));
+    if (!pGms)
+        return;
+    bool bOk = false;
+    if (pGmsRaw[8])
+        bOk = 9 + lRawLen <= lGmsRawSize && (memcpy(pGms, pGmsRaw + 9, lRawLen), true);
+    else
+        bOk = InflateRaw(pGmsRaw + 9, lGmsRawSize - 9, pGms, lRawLen);
+    const uint32 lTreeOff = bOk ? ReadU32(pGms) : 0;
+    const uint32 lNrGeoms = bOk && lTreeOff + 4 <= lRawLen ? ReadU32(pGms + lTreeOff) : 0;
+    if (lTreeOff + 4 + static_cast<uint64>(lNrGeoms) * 8 > lRawLen) {
+        free(pGms);
+        return;
+    }
+    const char *apszStack[32];
+    int32 lDepth = 0;
+    for (uint32 i = 0; i != lNrGeoms; i++) {
+        const uint32 lWord = ReadU32(pGms + lTreeOff + 4 + i * 8);
+        const uint32 lGeomOff = (lWord & 0x00ffffffu) * 4u;
+        const bool bOpens = ((lWord >> 24) & 1u) != 0;
+        for (uint32 c = (lWord >> 25) & 0x7fu; c && lDepth > 0; c--)
+            lDepth--;
+        if (lGeomOff + 0x38 > lRawLen)
+            break;
+        const uint32 lNameOff = ReadU32(pGms + lGeomOff);
+        const uint32 lPrim = ReadU32(pGms + lGeomOff + 0x0c);
+        const char *pszName = (lNameOff && lNameOff < lBufSize) ? reinterpret_cast<const char *>(pBuf + lNameOff) : "";
+        const char *pszParent = lDepth > 0 ? apszStack[lDepth - 1] : "";
+        if (lPrim && SDL_strcasecmp(pszName, "Ground01") == 0) {
+            for (uint32 w = 0; w != ARMOURY_COUNT; w++) {
+                if (!alPrims[w] && SDL_strcasecmp(pszParent, s_apszArmoury[w]) == 0)
+                    alPrims[w] = lPrim;
+            }
+        }
+        if (bOpens && lDepth < 32)
+            apszStack[lDepth++] = pszName;
+    }
+    free(pGms);
+}
+
+// The bones of a custom weapon without upgrades (its model has every upgrade
+// on a bone of its own). Where an upgrade replaces a part, the stock part is
+// the first: handguard_01 before the R.I.S. handguard_02, grip_01 (the M4's
+// pistol grip) before the foregrip grip_02, buttstock_01, barrel_01, clip_01,
+// slide_01. Stocks the upgrades add, rails, sights,
+// silencers, lasers, larger clips, the shotgun's shell mount and the sniper
+// rifle's other scopes are upgrades; the W2000 keeps its scope and bipod.
+static bool IsStockBone(uint32 lWeapon, const char *pszName)
+{
+    static const char *const s_apszPistol[] = { "GROUND", "w_bone_frame", "w_bone_slide", "w_bone_barrel", "w_bone_clip", "w_bone_hammer", 0 };
+    static const char *const s_apszShotgun[] = { "GROUND", "w_bone_frame", "w_bone_slide", "w_bone_barrel_01", 0 };
+    static const char *const s_apszSmg[] = { "GROUND", "w_bone_frame", "w_bone_barrel_01", "w_bone_clip", "w_bone_slide", 0 };
+    static const char *const s_apszAssault[] = { "GROUND", "w_bone_frame", "w_bone_buttstock_01", "w_bone_handguard_01", "w_bone_slide_01",
+        "w_bone_barrel_01", "w_bone_handle_01", "w_bone_grip_01", "w_bone_clip", "w_bone_sight_01", 0 };
+    static const char *const s_apszSniper[] = { "GROUND", "w_bone_frame", "w_bone_barrel_01", "w_bone_clip_01", "w_bone_slide_01",
+        "w_bone_buttstock_01", "w_bone_semiauto_body", "w_bone_scope", "w_bone_scope_rings", "w_bone_bipod", "w_bone_bipod_joint",
+        "w_bone_bipod_lleg", "w_bone_bipod_rleg", 0 };
+    static const char *const *const s_appszStock[ARMOURY_CUSTOM] = { s_apszPistol, s_apszShotgun, s_apszSmg, s_apszAssault, s_apszSniper };
+    if (lWeapon >= ARMOURY_CUSTOM)
+        return true;
+    for (const char *const *pp = s_appszStock[lWeapon]; *pp; pp++) {
+        if (SDL_strcasecmp(pszName, *pp) == 0)
+            return true;
+    }
+    return false;
+}
+// The parts an upgrade adds to a custom weapon and the stock parts it takes
+// away (space-separated bone names), as the hideout shows them (the scene's
+// ZHM3WeaponUpgrade bone includes and excludes, by eye). lWith and lWithout,
+// when set, make the row apply only with or without another upgrade: the
+// SMG's silencers and laser sit further back on its short barrel
+// (ZHM3WeaponUpgradeControl::FixCustomSMGBones).
+struct SUpgradeParts {
+    uint32 lWeapon;
+    int32 lUpgrade;
+    int32 lWith;
+    int32 lWithout;
+    const char *pszAdd;
+    const char *pszRemove;
+};
+
+static const SUpgradeParts s_aUpgradeParts[] = {
+    { 0, UT_Silencer1, 0, 0, "w_bone_silencer_01", "" },
+    { 0, UT_Silencer2, 0, 0, "w_bone_silencer_02", "" },
+    { 0, UT_LaserSight, 0, 0, "w_bone_lasersight_01", "" },
+    { 0, UT_RailMount, 0, 0, "w_bone_rail_mount", "" },
+    { 0, UT_LongSlide, 0, 0, "w_bone_longslide w_bone_barrel_long", "w_bone_slide w_bone_barrel" },
+    { 0, UT_DoubleCapMag, 0, 0, "w_bone_clip_large", "w_bone_clip" },
+    { 0, UT_RedDotSight, 0, 0, "w_bone_reddot_sight", "" },
+    { 0, UT_ScopeType1, 0, 0, "w_bone_scope_01", "" },
+    { 1, UT_Buttstock, 0, 0, "w_bone_buttstock", "" },
+    { 1, UT_ReloadBoost, 0, 0, "w_bone_shellmount w_bone_shell", "" },
+    { 1, UT_RailMount, 0, 0, "w_bone_scopemount", "" },
+    { 1, UT_ShortBarrel, 0, 0, "w_bone_barrel_short", "w_bone_barrel_01" },
+    { 1, UT_Magazine, 0, 0, "w_bone_clip_large", "" },
+    { 1, UT_LaserSight, 0, 0, "w_bone_laser_sight", "" },
+    { 1, UT_Silencer1, 0, 0, "w_bone_silencer", "" },
+    { 1, UT_RedDotSight, 0, 0, "w_bone_reddotsight", "" },
+    { 2, UT_Buttstock, 0, 0, "w_bone_buttstock_02", "" },
+    { 2, UT_DefaultButtStock, 0, 0, "w_bone_buttstock_01", "" },
+    { 2, UT_RailMount, 0, 0, "w_bone_railmount", "" },
+    { 2, UT_ShortBarrel, 0, 0, "w_bone_short_barrel", "w_bone_barrel_01" },
+    { 2, UT_Silencer1, 0, UT_ShortBarrel, "w_bone_silencer_type1", "" },
+    { 2, UT_Silencer1, UT_ShortBarrel, 0, "w_bone_silencer_type01_short", "" },
+    { 2, UT_Silencer2, 0, UT_ShortBarrel, "w_bone_silencer_type2", "" },
+    { 2, UT_Silencer2, UT_ShortBarrel, 0, "w_bone_silencer_type02_short", "" },
+    { 2, UT_LaserSight, 0, UT_ShortBarrel, "w_bone_lasersight", "" },
+    { 2, UT_LaserSight, UT_ShortBarrel, 0, "w_bone_lasersight01_shortbarrel", "" },
+    { 2, UT_ReloadBoost, 0, 0, "w_bone_clip_dobble", "w_bone_clip" },
+    { 2, UT_RedDotSight, 0, 0, "w_bone_reddotsight", "" },
+    { 3, UT_Buttstock, 0, 0, "w_bone_buttstock_02", "w_bone_buttstock_01" },
+    { 3, UT_HandGuard, 0, 0, "w_bone_handguard_02", "w_bone_handguard_01" },
+    { 3, UT_LaserSight, 0, 0, "w_bone_lasersight", "" },
+    { 3, UT_RailMount, 0, 0, "w_bone_scoperail_01", "w_bone_handle_01" },
+    { 3, UT_Silencer1, 0, 0, "w_bone_silencer_01", "" },
+    { 3, UT_Silencer2, 0, 0, "w_bone_silencer_02", "" },
+    { 3, UT_PistolGrip, 0, 0, "w_bone_grip_02", "" },
+    { 3, UT_ReloadBoost, 0, 0, "w_bone_clip_double", "w_bone_clip" },
+    { 3, UT_BeltFeeding, 0, 0, "w_bone_clip_100rounds", "w_bone_clip" },
+    { 3, UT_RedDotSight, 0, 0, "w_bone_reddotsight", "" },
+    { 3, UT_ScopeType1, 0, 0, "w_bone_scope_01", "" },
+    { 4, UT_DoubleCapMag, 0, 0, "w_bone_clip_02", "w_bone_clip_01" },
+    { 4, UT_ScopeType1, 0, 0, "w_bone_scope_01", "w_bone_scope" },
+    { 4, UT_ScopeType2, 0, 0, "w_bone_scope_02", "w_bone_scope" },
+    { 4, UT_Silencer1, 0, 0, "w_bone_silencer_01", "" },
+    { 4, UT_Silencer2, 0, 0, "w_bone_silencer_02", "" },
+    { 4, UT_CarbonBarrel, 0, 0, "w_bone_barrel_02", "w_bone_barrel_01" },
+    { 4, UT_BoltAction, 0, 0, "w_bone_boltaction_01 w_bone_slide_02", "w_bone_slide_01" },
+};
+
+static void SetBones(const SArmouryWeapon &W, const char *pszNames, bool bOn, uint64 *plMask)
+{
+    char szName[33];
+    while (*pszNames) {
+        size_t n = 0;
+        while (pszNames[n] && pszNames[n] != ' ')
+            n++;
+        if (n && n < sizeof(szName)) {
+            memcpy(szName, pszNames, n);
+            szName[n] = 0;
+            for (uint32 b = 0; b != W.lNrBones; b++) {
+                if (SDL_strcasecmp(W.aszBones[b], szName) == 0)
+                    *plMask = bOn ? (*plMask | (1ull << b)) : (*plMask & ~(1ull << b));
+            }
+        }
+        pszNames += n;
+        while (*pszNames == ' ')
+            pszNames++;
+    }
+}
+
+// The bones drawn for a weapon with the upgrades in lUpgrades (a mask of
+// 1 << EUpgradeType): the stock ones, then each upgrade's parts.
+static uint64 WeaponBoneMask(uint32 lWeapon, uint64 lUpgrades)
+{
+    if (lWeapon >= ARMOURY_CUSTOM)
+        return ~0ull;
+    const SArmouryWeapon &W = s_Model.aArmoury[lWeapon];
+    uint64 lMask = 0;
+    for (uint32 b = 0; b != W.lNrBones; b++) {
+        if (IsStockBone(lWeapon, W.aszBones[b]))
+            lMask |= 1ull << b;
+    }
+    for (uint32 i = 0; i != SDL_arraysize(s_aUpgradeParts); i++) {
+        const SUpgradeParts &P = s_aUpgradeParts[i];
+        if (P.lWeapon != lWeapon || !(lUpgrades & (1ull << P.lUpgrade)))
+            continue;
+        if ((P.lWith && !(lUpgrades & (1ull << P.lWith))) || (P.lWithout && (lUpgrades & (1ull << P.lWithout))))
+            continue;
+        SetBones(W, P.pszRemove, false, &lMask);
+        SetBones(W, P.pszAdd, true, &lMask);
+    }
+    return lMask;
+}
+
+// Appends one weapon to the armoury, laid on its side: its longest extent
+// along x (the muzzle to the right), the next along y (up), the thinnest
+// along z, towards the camera. The prim handle table must be installed.
+static void BuildArmouryWeapon(uint32 lWeapon, uint32 lPrim, const uint8 *pPs2Tex, SCpuModelData *pOut, SArmouryWeapon *pWeapon)
+{
+    SDL_zerop(pWeapon);
+    pWeapon->lFirstSub = pOut->lNrSubMeshes;
+    if (!lPrim || lPrim >= 0xa000 || !g_apPrimHandleToPointerTable[lPrim])
+        return;
+    bool abStockBone[256];
+    memset(abStockBone, 1, sizeof(abStockBone));
+    const SPrimStripsPS2 *pRoot = reinterpret_cast<const SPrimStripsPS2 *>(g_apPrimHandleToPointerTable[lPrim]);
+    if (lWeapon < ARMOURY_CUSTOM && pRoot->lType == 1) {
+        const SPrimBoneStripsPS2 *pBones = static_cast<const SPrimBoneStripsPS2 *>(pRoot);
+        if (pBones->lTotalNumBones > 0 && pBones->lTotalNumBones <= 255 && pBones->lBoneDefinitions > 0 && pBones->lBoneDefinitions < 0xa000 &&
+            g_apPrimHandleToPointerTable[pBones->lBoneDefinitions]) {
+            const uint8 *pDefs = reinterpret_cast<const uint8 *>(g_apPrimHandleToPointerTable[pBones->lBoneDefinitions]);
+            for (uint32 b = 0; b != pBones->lTotalNumBones; b++) {
+                char szBone[33];
+                memcpy(szBone, pDefs + b * 0x40 + 0x1c, 32);
+                szBone[32] = 0;
+                abStockBone[b] = IsStockBone(lWeapon, szBone);
+                if (b < ARMOURY_MAX_BONES) {
+                    SDL_strlcpy(pWeapon->aszBones[b], szBone, sizeof(pWeapon->aszBones[b]));
+                    pWeapon->lNrBones = b + 1;
+                }
+                if (SDL_getenv("OPENBLOOD_LAUNCHER_ARMOURY_LOG"))
+                    SDL_Log("launcher armoury: %s bone %u %s%s", s_apszArmoury[lWeapon], b, szBone, abStockBone[b] ? "" : " (upgrade)");
+            }
+        }
+    }
+    SPrimDecodeSizes Sizes;
+    SDL_zero(Sizes);
+    if (!PrimDecodeQuery(lPrim, &Sizes) || !Sizes.lNrSubMeshes || !Sizes.lNrVertices || !Sizes.lNrIndices)
+        return;
+    SPrimDecodeMesh Decoded;
+    SDL_zero(Decoded);
+    Decoded.Capacity = Sizes;
+    Decoded.pSubMeshes = static_cast<SPrimDecodeSubMesh *>(malloc(Sizes.lNrSubMeshes * sizeof(SPrimDecodeSubMesh)));
+    Decoded.pVertices = static_cast<SPrimDecodeVertex *>(malloc(Sizes.lNrVertices * sizeof(SPrimDecodeVertex)));
+    Decoded.pIndices = static_cast<uint16 *>(malloc(Sizes.lNrIndices * sizeof(uint16)));
+    Decoded.pKeyVertices = Sizes.lNrKeyVertices ? static_cast<SPrimDecodeVertex *>(malloc(Sizes.lNrKeyVertices * sizeof(SPrimDecodeVertex))) : 0;
+    if (Decoded.pSubMeshes && Decoded.pVertices && Decoded.pIndices && PrimDecode(lPrim, &Decoded)) {
+        bool *pbKeep = static_cast<bool *>(calloc(Decoded.Used.lNrSubMeshes + 1, sizeof(bool)));
+        float vMin[3] = { 1e9f, 1e9f, 1e9f };
+        float vMax[3] = { -1e9f, -1e9f, -1e9f };
+        uint32 lVerts = 0, lIndices = 0;
+        for (uint32 s = 0; pbKeep && s != Decoded.Used.lNrSubMeshes; s++) {
+            const SPrimDecodeSubMesh &Sub = Decoded.pSubMeshes[s];
+            if ((Sub.lFlags & PRIMDECODE_HIDDEN) || !Sub.lNrIndices || (Sub.lLODControl & 1u) == 0)
+                continue;
+            const bool bStock = !(Sub.lFlags & PRIMDECODE_RIGID_BONE) || abStockBone[Sub.lRigidBoneId & 0xff];
+            pbKeep[s] = true;
+            lVerts += Sub.lNrVertices;
+            lIndices += Sub.lNrIndices;
+            for (uint32 v = 0; v != Sub.lNrVertices; v++) {
+                const float *p = Decoded.pVertices[Sub.lFirstVertex + v].vPosition;
+                for (int k = 0; k != 3; k++) {
+                    const float c = k == 2 ? -p[k] : p[k];
+                    if (bStock) {
+                        vMin[k] = SDL_min(vMin[k], c);
+                        vMax[k] = SDL_max(vMax[k], c);
+                    }
+                }
+            }
+        }
+        // The axes by extent, longest first, as x, y and z of the picture.
+        float vSpan[3];
+        int aAxis[3] = { 0, 1, 2 };
+        for (int k = 0; k != 3; k++)
+            vSpan[k] = vMax[k] - vMin[k];
+        for (int i = 0; i != 2; i++) {
+            for (int j = i + 1; j != 3; j++) {
+                if (vSpan[aAxis[j]] > vSpan[aAxis[i]]) {
+                    const int lSwap = aAxis[i];
+                    aAxis[i] = aAxis[j];
+                    aAxis[j] = lSwap;
+                }
+            }
+        }
+        // The library's weapons all lie this way already: the muzzle along +x,
+        // up along +y.
+        const float vSign[3] = { 1.0f, 1.0f, 1.0f };
+        // A permutation with an odd number of swaps or flips mirrors the
+        // model: its triangles' winding turns over with it.
+        const int lPerm = (aAxis[0] > aAxis[1]) + (aAxis[0] > aAxis[2]) + (aAxis[1] > aAxis[2]);
+        const bool bMirror = ((lPerm & 1) != 0) != ((vSign[0] * vSign[1] * vSign[2]) < 0.0f);
+        const float vCentre[3] = { (vMin[0] + vMax[0]) * 0.5f, (vMin[1] + vMax[1]) * 0.5f, (vMin[2] + vMax[2]) * 0.5f };
+        if (SDL_getenv("OPENBLOOD_LAUNCHER_ARMOURY_LOG"))
+            SDL_Log("launcher armoury: %s spans %.1f %.1f %.1f, axes %d %d %d", s_apszArmoury[lWeapon], vSpan[0], vSpan[1], vSpan[2], aAxis[0], aAxis[1],
+                aAxis[2]);
+        const uint32 lBase = pOut->lNrVertices;
+        SDrawPcMaterialVertexSDL *pVerts = lVerts && lVerts < 65535
+            ? static_cast<SDrawPcMaterialVertexSDL *>(realloc(pOut->pVertices, (lBase + lVerts) * sizeof(SDrawPcMaterialVertexSDL)))
+            : 0;
+        if (pVerts)
+            pOut->pVertices = pVerts;
+        uint16 *pIdx = pVerts ? static_cast<uint16 *>(realloc(pOut->pIndices, (pOut->lNrIndices + lIndices) * sizeof(uint16))) : 0;
+        if (pIdx)
+            pOut->pIndices = pIdx;
+        // The studio key light: above, in front and to the left.
+        const float vKeyDir[3] = { -0.40f, 0.70f, 0.60f };
+        uint32 lLocal = 0;
+        for (uint32 s = 0; pIdx && s != Decoded.Used.lNrSubMeshes && pOut->lNrSubMeshes < MODEL_MAX_SUBMESHES; s++) {
+            if (!pbKeep[s])
+                continue;
+            const SPrimDecodeSubMesh &Sub = Decoded.pSubMeshes[s];
+            const void *pSubRecord = Sub.lPrim < 0xa000 ? g_apPrimHandleToPointerTable[Sub.lPrim] : 0;
+            SCpuSubMesh &Dst = pOut->aSubMeshes[pOut->lNrSubMeshes++];
+            SDL_zero(Dst);
+            FillSubMaterial(Sub, FindPcMatExt(pSubRecord, Sub.lType), pPs2Tex, pOut, &Dst);
+            Dst.lBaseVertex = static_cast<int32>(lBase);
+            Dst.sBone = (Sub.lFlags & PRIMDECODE_RIGID_BONE) ? static_cast<int16>(Sub.lRigidBoneId & 0xff) : -1;
+            Dst.lFirstVertex = lBase + lLocal;
+            Dst.lFirstIndex = pOut->lNrIndices;
+            const uint32 lFirstLocal = lLocal;
+            for (uint32 v = 0; v != Sub.lNrVertices; v++) {
+                const SPrimDecodeVertex &Src = Decoded.pVertices[Sub.lFirstVertex + v];
+                const float vP[3] = { Src.vPosition[0] - vCentre[0], Src.vPosition[1] - vCentre[1], -Src.vPosition[2] - vCentre[2] };
+                const float vN[3] = { Src.vNormal[0], Src.vNormal[1], -Src.vNormal[2] };
+                const float vT[3] = { Src.vTangent[0], Src.vTangent[1], -Src.vTangent[2] };
+                const float vB[3] = { Src.vBiNormal[0], Src.vBiNormal[1], -Src.vBiNormal[2] };
+                SDrawPcMaterialVertexSDL &D = pOut->pVertices[lBase + lLocal++];
+                SDL_zero(D);
+                float *pReach = pWeapon->aBoneReach[Dst.sBone >= 0 && Dst.sBone < ARMOURY_MAX_BONES ? Dst.sBone : ARMOURY_MAX_BONES];
+                for (int k = 0; k != 3; k++) {
+                    D.Position[k] = vP[aAxis[k]] * vSign[k];
+                    pReach[k] = SDL_max(pReach[k], SDL_fabsf(D.Position[k]));
+                    D.Normal[k] = vN[aAxis[k]] * vSign[k];
+                    if (Sub.lFlags & PRIMDECODE_TANGENTS) {
+                        D.Tangent[k] = vT[aAxis[k]] * vSign[k];
+                        D.Binormal[k] = vB[aAxis[k]] * vSign[k];
+                    }
+                    D.LightDir[k] = vKeyDir[k];
+                }
+                D.Position[3] = 1.0f;
+                D.UV[0] = Src.vUV[0];
+                D.UV[1] = Src.vUV[1];
+                D.Color[0] = D.Color[1] = D.Color[2] = D.Color[3] = 0x80;
+                D.Ambient[0] = 56;
+                D.Ambient[1] = 56;
+                D.Ambient[2] = 57;
+                D.Ambient[3] = 128;
+                D.LightColor[0] = 90;
+                D.LightColor[1] = 89;
+                D.LightColor[2] = 88;
+                D.LightColor[3] = 128;
+            }
+            for (uint32 i = 0; i + 2 < Sub.lNrIndices; i += 3) {
+                const uint16 i0 = static_cast<uint16>(lFirstLocal + Decoded.pIndices[Sub.lFirstIndex + i]);
+                const uint16 i1 = static_cast<uint16>(lFirstLocal + Decoded.pIndices[Sub.lFirstIndex + i + 1]);
+                const uint16 i2 = static_cast<uint16>(lFirstLocal + Decoded.pIndices[Sub.lFirstIndex + i + 2]);
+                pOut->pIndices[pOut->lNrIndices++] = i0;
+                pOut->pIndices[pOut->lNrIndices++] = bMirror ? i2 : i1;
+                pOut->pIndices[pOut->lNrIndices++] = bMirror ? i1 : i2;
+            }
+            Dst.lNrVertices = Sub.lNrVertices;
+            Dst.lNrIndices = pOut->lNrIndices - Dst.lFirstIndex;
+        }
+        if (pIdx) {
+            pOut->lNrVertices = lBase + lLocal;
+            pWeapon->lNrSubs = pOut->lNrSubMeshes - pWeapon->lFirstSub;
+            for (int k = 0; k != 3; k++)
+                pWeapon->vHalf[k] = vSpan[aAxis[k]] * 0.5f;
+            pWeapon->bOk = pWeapon->lNrSubs > 0;
+        }
+        free(pbKeep);
+    }
+    free(Decoded.pSubMeshes);
+    free(Decoded.pVertices);
+    free(Decoded.pIndices);
+    free(Decoded.pKeyVertices);
+}
+
+static void BuildArmoury(SLoadJob *pJob, const uint8 *pPs2Tex)
+{
+    uint32 alPrims[ARMOURY_COUNT];
+    FindArmouryInGms(pJob->pGms, pJob->lGmsSize, pJob->pBuf, pJob->lBufSize, alPrims);
+    uint32 lBuilt = 0;
+    for (uint32 w = 0; w != ARMOURY_COUNT; w++) {
+        BuildArmouryWeapon(w, alPrims[w], pPs2Tex, &pJob->Armoury, &pJob->aArmoury[w]);
+        lBuilt += pJob->aArmoury[w].bOk ? 1 : 0;
+    }
+    pJob->Armoury.bOk = lBuilt > 0;
+    SDL_Log("launcher armoury: %u of %u weapons (%u submeshes, %u textures, %u vertices)", lBuilt, static_cast<uint32>(ARMOURY_COUNT),
+        pJob->Armoury.lNrSubMeshes, pJob->Armoury.lNrTextures, pJob->Armoury.lNrVertices);
+}
+
 // ---------------------------------------------------------------------------
 // CPU-side build of the Dual Silverballers mesh & textures
 
@@ -910,61 +1438,8 @@ static void RunLoadJob(SLoadJob *pJob)
                     SDL_zero(DstSub);
                     DstSub.lFirstVertex = lVertCursor;
                     DstSub.lFirstIndex = lIdxCursor;
-                    DstSub.usDiffuseId = Sub.lTextureId;
-                    DstSub.usNormalId = pExt && pExt->lNormalMap ? pExt->lNormalMap : Sub.lNormalMapId;
-                    DstSub.usSpecId = pExt && pExt->lSpecularMap ? pExt->lSpecularMap : Sub.lSpecularMapId;
-                    DstSub.usReflMaskId = pExt ? pExt->lReflectionMask : 0;
-                    DstSub.bHasNormal = DstSub.usNormalId != 0 && (!pExt || (pExt->lFlags & PCMATFX_BUMP) != 0);
-                    DstSub.bHasSpec = true;
-                    DstSub.bHasRefl = true;
-                    DstSub.bTwoSided = true;
-
-                    // Decode material textures immediately into CPU cache.
-                    if (DstSub.usDiffuseId)
-                        DecodeAndStoreTexture(DstSub.usDiffuseId, pPs2Tex, &Out);
-                    if (DstSub.bHasNormal && DstSub.usNormalId)
-                        DecodeAndStoreTexture(DstSub.usNormalId, pPs2Tex, &Out);
-                    if (DstSub.usSpecId)
-                        DecodeAndStoreTexture(DstSub.usSpecId, pPs2Tex, &Out);
-                    if (DstSub.usReflMaskId)
-                        DecodeAndStoreTexture(DstSub.usReflMaskId, pPs2Tex, &Out);
-
-                    const uint32 lDiff = Sub.lDiffuseColor ? Sub.lDiffuseColor : 0x80808080u;
-                    DstSub.vDiffuseColor[0] = SDL_clamp((lDiff & 0xff) / 128.0f, 0.25f, 1.0f);
-                    DstSub.vDiffuseColor[1] = SDL_clamp(((lDiff >> 8) & 0xff) / 128.0f, 0.25f, 1.0f);
-                    DstSub.vDiffuseColor[2] = SDL_clamp(((lDiff >> 16) & 0xff) / 128.0f, 0.25f, 1.0f);
-                    DstSub.vDiffuseColor[3] = 1.0f;
-
-                    if (pExt && (pExt->lFlags & PCMATFX_SPECULAR)) {
-                        DstSub.vSpecColor[0] = SDL_clamp(pExt->vSpecularColor[0], 0.5f, 1.5f);
-                        DstSub.vSpecColor[1] = SDL_clamp(pExt->vSpecularColor[1], 0.5f, 1.5f);
-                        DstSub.vSpecColor[2] = SDL_clamp(pExt->vSpecularColor[2], 0.5f, 1.5f);
-                        DstSub.vSpecColor[3] = 1.0f;
-                        DstSub.fSpecPower = SDL_clamp(pExt->fSpecularPower, 12.0f, 64.0f);
-                        DstSub.fSpecLevel = SDL_clamp(pExt->fSpecularLevel * 1.15f, 0.35f, 1.4f);
-                    } else {
-                        DstSub.vSpecColor[0] = 1.0f;
-                        DstSub.vSpecColor[1] = 0.99f;
-                        DstSub.vSpecColor[2] = 0.97f;
-                        DstSub.vSpecColor[3] = 1.0f;
-                        DstSub.fSpecPower = 28.0f;
-                        DstSub.fSpecLevel = 0.65f;
-                    }
-                    if (pExt && (pExt->lFlags & PCMATFX_REFLECTION)) {
-                        DstSub.vReflColor[0] = SDL_clamp(pExt->vReflectionColor[0], 0.4f, 1.2f);
-                        DstSub.vReflColor[1] = SDL_clamp(pExt->vReflectionColor[1], 0.4f, 1.2f);
-                        DstSub.vReflColor[2] = SDL_clamp(pExt->vReflectionColor[2], 0.4f, 1.2f);
-                        DstSub.vReflColor[3] = 1.0f;
-                        DstSub.fReflLevel = SDL_clamp(pExt->fReflectionLevel * 1.1f, 0.2f, 0.85f);
-                    } else {
-                        DstSub.vReflColor[0] = 0.95f;
-                        DstSub.vReflColor[1] = 0.95f;
-                        DstSub.vReflColor[2] = 0.96f;
-                        DstSub.vReflColor[3] = 1.0f;
-                        DstSub.fReflLevel = 0.32f;
-                    }
-                    DstSub.vBumpScale[0] = (pExt && pExt->vBumpScale[0] > 0.01f) ? pExt->vBumpScale[0] : 1.0f;
-                    DstSub.vBumpScale[1] = (pExt && pExt->vBumpScale[1] > 0.01f) ? pExt->vBumpScale[1] : 1.0f;
+                    FillSubMaterial(Sub, pExt, pPs2Tex, &Out, &DstSub);
+                    DstSub.sBone = -1;
 
                     // Emit both pistols of the Dual Silverballers into the combined buffers.
                     // Blood Money's object space is left-handed; mirror Z to convert into
@@ -1062,6 +1537,7 @@ static void RunLoadJob(SLoadJob *pJob)
     free(Decoded.pVertices);
     free(Decoded.pIndices);
     free(Decoded.pKeyVertices);
+    BuildArmoury(pJob, pPs2Tex);
     memcpy(g_apPrimHandleToPointerTable, pSavedTable, 0xa000 * sizeof(void *));
     free(pSavedTable);
     free(pConvPrm);
@@ -1357,39 +1833,31 @@ static int32 FindTextureSlot(const SCpuModelData &Data, uint16 usTexId)
 
 static void AnalyseModel(const SCpuModelData &Data);
 
-static void UploadCpuModelToGpu(const SCpuModelData &Data)
+// Uploads a CPU model into pMesh with pCmd. False, with pMesh released,
+// when its buffers could not be made.
+static bool UploadMesh(SDL_GPUCommandBuffer *pCmd, const SCpuModelData &Data, SGpuMesh *pMesh)
 {
-    ReleaseModelGpuResources();
-    if (!Data.bOk || !s_Model.pDevice || !s_Model.pPipeline)
-        return;
-
-    SDL_GPUCommandBuffer *pCmd = SDL_AcquireGPUCommandBuffer(s_Model.pDevice);
-    if (!pCmd)
-        return;
-
-    s_Model.pVertexBuffer = UploadBuffer(s_Model.pDevice, pCmd, SDL_GPU_BUFFERUSAGE_VERTEX,
+    pMesh->pVertexBuffer = UploadBuffer(s_Model.pDevice, pCmd, SDL_GPU_BUFFERUSAGE_VERTEX,
         Data.pVertices, Data.lNrVertices * static_cast<uint32>(sizeof(SDrawPcMaterialVertexSDL)));
-    s_Model.pIndexBuffer = UploadBuffer(s_Model.pDevice, pCmd, SDL_GPU_BUFFERUSAGE_INDEX,
+    pMesh->pIndexBuffer = UploadBuffer(s_Model.pDevice, pCmd, SDL_GPU_BUFFERUSAGE_INDEX,
         Data.pIndices, Data.lNrIndices * static_cast<uint32>(sizeof(uint16)));
-
-    s_Model.lNrTextures = Data.lNrTextures;
+    pMesh->lNrTextures = Data.lNrTextures;
     for (uint32 i = 0; i != Data.lNrTextures; i++) {
         const SCpuTexture &T = Data.aTextures[i];
-        s_Model.apTextures[i] = Upload2DTexture(s_Model.pDevice, pCmd, T.lWidth, T.lHeight, T.lMipCount, T.aMips, T.pPixels, T.lPixelBytes);
+        pMesh->apTextures[i] = Upload2DTexture(s_Model.pDevice, pCmd, T.lWidth, T.lHeight, T.lMipCount, T.aMips, T.pPixels, T.lPixelBytes);
     }
-    SDL_SubmitGPUCommandBuffer(pCmd);
-
-    if (!s_Model.pVertexBuffer || !s_Model.pIndexBuffer) {
-        ReleaseModelGpuResources();
-        return;
+    if (!pMesh->pVertexBuffer || !pMesh->pIndexBuffer) {
+        ReleaseMesh(pMesh);
+        return false;
     }
-
-    s_Model.lNrSubMeshes = Data.lNrSubMeshes;
+    pMesh->lNrSubMeshes = Data.lNrSubMeshes;
     for (uint32 i = 0; i != Data.lNrSubMeshes; i++) {
         const SCpuSubMesh &Src = Data.aSubMeshes[i];
-        SGpuSubMesh &Dst = s_Model.aSubMeshes[i];
+        SGpuSubMesh &Dst = pMesh->aSubMeshes[i];
         Dst.lFirstIndex = Src.lFirstIndex;
         Dst.lNrIndices = Src.lNrIndices;
+        Dst.lBaseVertex = Src.lBaseVertex;
+        Dst.sBone = Src.sBone;
         Dst.lDiffuseTex = FindTextureSlot(Data, Src.usDiffuseId);
         Dst.lNormalTex = FindTextureSlot(Data, Src.usNormalId);
         Dst.lSpecTex = FindTextureSlot(Data, Src.usSpecId);
@@ -1405,12 +1873,29 @@ static void UploadCpuModelToGpu(const SCpuModelData &Data)
         Dst.fReflLevel = Src.fReflLevel;
         memcpy(Dst.vBumpScale, Src.vBumpScale, sizeof(Dst.vBumpScale));
     }
+    return true;
+}
+
+static void UploadCpuModelToGpu(const SCpuModelData &Data)
+{
+    ReleaseModelGpuResources();
+    if (!Data.bOk || !s_Model.pDevice || !s_Model.pPipeline)
+        return;
+    SDL_GPUCommandBuffer *pCmd = SDL_AcquireGPUCommandBuffer(s_Model.pDevice);
+    if (!pCmd)
+        return;
+    const bool bOk = UploadMesh(pCmd, Data, &s_Model.Mesh);
+    SDL_SubmitGPUCommandBuffer(pCmd);
+    if (!bOk)
+        return;
     s_Model.fRadius = Data.fRadius;
     AnalyseModel(Data);
     s_Model.fAngle = 0.62f;
     s_Model.fTime = 0.0f;
     s_Model.bGpuReady = true;
 }
+
+static void UploadArmoury(const SLoadJob *pJob);
 
 static void PollWorker()
 {
@@ -1423,6 +1908,7 @@ static void PollWorker()
     if (s_Model.pJob) {
         if (s_Model.pJob->Result.bOk)
             UploadCpuModelToGpu(s_Model.pJob->Result);
+        UploadArmoury(s_Model.pJob);
         FreeLoadJob(s_Model.pJob);
         s_Model.pJob = 0;
     }
@@ -1620,10 +2106,10 @@ static void AnalyseModel(const SCpuModelData &Data)
     }
     const float fEps = Data.fRadius * 1e-3f;
     for (uint32 s = 0; s != Data.lNrSubMeshes; s++)
-        s_Model.aSubMeshes[s].bOverlay = false;
+        s_Model.Mesh.aSubMeshes[s].bOverlay = false;
     for (uint32 a = 0; a != lTri; a++) {
         const SModelTri &A = pTris[a];
-        if (s_Model.aSubMeshes[A.lSubMesh].bOverlay)
+        if (s_Model.Mesh.aSubMeshes[A.lSubMesh].bOverlay)
             continue;
         for (uint32 b = 0; b != lTri; b++) {
             const SModelTri &B = pTris[b];
@@ -1641,7 +2127,7 @@ static void AnalyseModel(const SCpuModelData &Data)
             if (SDL_fabsf(Dot3(A.vNormal, B.vNormal)) < 0.999f || SDL_fabsf(Dot3(B.vNormal, c) - B.fPlane) > fEps)
                 continue;
             if (InTriangle(B, c)) {
-                s_Model.aSubMeshes[A.lSubMesh].bOverlay = true;
+                s_Model.Mesh.aSubMeshes[A.lSubMesh].bOverlay = true;
                 SDL_Log("launcher model: submesh %u lies on submesh %u; drawn over it", A.lSubMesh, B.lSubMesh);
                 break;
             }
@@ -1837,7 +2323,8 @@ static void DrawDofPass(SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pTarget
 
 // The submeshes with pPipe, then the overlays with pOverlayPipe.
 static void DrawModelSubmeshes(SDL_GPUCommandBuffer *pCommands, SDL_GPURenderPass *pPass, SDL_GPUGraphicsPipeline *pPipe,
-    SDL_GPUGraphicsPipeline *pOverlayPipe, uint32 lWidth, uint32 lHeight, const float mModel[16], const float mMVP[16], float fDist)
+    SDL_GPUGraphicsPipeline *pOverlayPipe, uint32 lWidth, uint32 lHeight, const float mModel[16], const float mMVP[16], float fDist,
+    const SGpuMesh &Mesh, uint32 lFirstSub, uint32 lNrSubs, uint64 lBones = ~0ull)
 {
     SDL_GPUViewport Viewport = { 0.0f, 0.0f, static_cast<float>(lWidth), static_cast<float>(lHeight), 0.0f, 1.0f };
     SDL_SetGPUViewport(pPass, &Viewport);
@@ -1845,9 +2332,9 @@ static void DrawModelSubmeshes(SDL_GPUCommandBuffer *pCommands, SDL_GPURenderPas
     if (!pOverlayPipe)
         pOverlayPipe = pPipe;
 
-    SDL_GPUBufferBinding VbBind = { s_Model.pVertexBuffer, 0 };
+    SDL_GPUBufferBinding VbBind = { Mesh.pVertexBuffer, 0 };
     SDL_BindGPUVertexBuffers(pPass, 0, &VbBind, 1);
-    SDL_GPUBufferBinding IbBind = { s_Model.pIndexBuffer, 0 };
+    SDL_GPUBufferBinding IbBind = { Mesh.pIndexBuffer, 0 };
     SDL_BindGPUIndexBuffer(pPass, &IbBind, SDL_GPU_INDEXELEMENTSIZE_16BIT);
 
     SDrawUniformsSDL VertU;
@@ -1860,12 +2347,14 @@ static void DrawModelSubmeshes(SDL_GPUCommandBuffer *pCommands, SDL_GPURenderPas
     VertU.Material[4][2] = fDist;
     VertU.Material[4][3] = 1.0f;
 
-    for (uint32 n = 0; n != 2 * s_Model.lNrSubMeshes; n++) {
-        const bool bOverlays = n >= s_Model.lNrSubMeshes;
-        const SGpuSubMesh &Sub = s_Model.aSubMeshes[n % s_Model.lNrSubMeshes];
-        if (n == s_Model.lNrSubMeshes)
+    for (uint32 n = 0; n != 2 * lNrSubs; n++) {
+        const bool bOverlays = n >= lNrSubs;
+        const SGpuSubMesh &Sub = Mesh.aSubMeshes[lFirstSub + n % lNrSubs];
+        if (n == lNrSubs)
             SDL_BindGPUGraphicsPipeline(pPass, pOverlayPipe);
         if (Sub.bOverlay != bOverlays)
+            continue;
+        if (Sub.sBone >= 0 && Sub.sBone < 64 && !((lBones >> Sub.sBone) & 1u))
             continue;
         VertU.ColorScale[0] = Sub.vDiffuseColor[0];
         VertU.ColorScale[1] = Sub.vDiffuseColor[1];
@@ -1901,10 +2390,10 @@ static void DrawModelSubmeshes(SDL_GPUCommandBuffer *pCommands, SDL_GPURenderPas
         SDL_PushGPUVertexUniformData(pCommands, 0, &VertU, offsetof(SDrawUniformsSDL, ObjectToWorld));
         SDL_PushGPUFragmentUniformData(pCommands, 0, &FragU, sizeof(FragU));
 
-        SDL_GPUTexture *pDiff = (Sub.lDiffuseTex >= 0 && s_Model.apTextures[Sub.lDiffuseTex]) ? s_Model.apTextures[Sub.lDiffuseTex] : s_Model.pWhiteTex;
-        SDL_GPUTexture *pNorm = (Sub.bHasNormal && Sub.lNormalTex >= 0 && s_Model.apTextures[Sub.lNormalTex]) ? s_Model.apTextures[Sub.lNormalTex] : s_Model.pFlatNormalTex;
-        SDL_GPUTexture *pSpec = (Sub.lSpecTex >= 0 && s_Model.apTextures[Sub.lSpecTex]) ? s_Model.apTextures[Sub.lSpecTex] : s_Model.pDefaultSpecTex;
-        SDL_GPUTexture *pReflMask = (Sub.lReflMaskTex >= 0 && s_Model.apTextures[Sub.lReflMaskTex]) ? s_Model.apTextures[Sub.lReflMaskTex] : pSpec;
+        SDL_GPUTexture *pDiff = (Sub.lDiffuseTex >= 0 && Mesh.apTextures[Sub.lDiffuseTex]) ? Mesh.apTextures[Sub.lDiffuseTex] : s_Model.pWhiteTex;
+        SDL_GPUTexture *pNorm = (Sub.bHasNormal && Sub.lNormalTex >= 0 && Mesh.apTextures[Sub.lNormalTex]) ? Mesh.apTextures[Sub.lNormalTex] : s_Model.pFlatNormalTex;
+        SDL_GPUTexture *pSpec = (Sub.lSpecTex >= 0 && Mesh.apTextures[Sub.lSpecTex]) ? Mesh.apTextures[Sub.lSpecTex] : s_Model.pDefaultSpecTex;
+        SDL_GPUTexture *pReflMask = (Sub.lReflMaskTex >= 0 && Mesh.apTextures[Sub.lReflMaskTex]) ? Mesh.apTextures[Sub.lReflMaskTex] : pSpec;
 
         SDL_GPUTextureSamplerBinding aBindings[9] = {
             { pDiff, s_Model.pSampler },
@@ -1918,8 +2407,142 @@ static void DrawModelSubmeshes(SDL_GPUCommandBuffer *pCommands, SDL_GPURenderPas
             { s_Model.pFlatNormalTex, s_Model.pSampler }
         };
         SDL_BindGPUFragmentSamplers(pPass, 0, aBindings, 9);
-        SDL_DrawGPUIndexedPrimitives(pPass, Sub.lNrIndices, 1, Sub.lFirstIndex, 0, 0);
+        SDL_DrawGPUIndexedPrimitives(pPass, Sub.lNrIndices, 1, Sub.lFirstIndex, Sub.lBaseVertex, 0);
     }
+}
+
+static void Mat4OrthoRH(float fHalfW, float fHalfH, float fNear, float fFar, float m[16])
+{
+    memset(m, 0, 16 * sizeof(float));
+    m[0] = 1.0f / fHalfW;
+    m[5] = 1.0f / fHalfH;
+    m[10] = 1.0f / (fNear - fFar);
+    m[14] = fNear / (fNear - fFar);
+    m[15] = 1.0f;
+}
+
+// The pictures' pose: a three-quarter view from a little above, turning
+// about the vertical while turning.
+static const float PICTURE_YAW = -0.50f;
+static const float PICTURE_PITCH = 0.10f;
+static const float PICTURE_TURN_SPEED = 0.70f;
+
+// How far a weapon with lBones shown reaches from its centre along each axis.
+static void BonesReach(const SArmouryWeapon &W, uint64 lBones, float vReach[3])
+{
+    for (int k = 0; k != 3; k++)
+        vReach[k] = W.aBoneReach[ARMOURY_MAX_BONES][k];
+    for (uint32 b = 0; b != ARMOURY_MAX_BONES; b++) {
+        if ((lBones >> b) & 1u) {
+            for (int k = 0; k != 3; k++)
+                vReach[k] = SDL_max(vReach[k], W.aBoneReach[b][k]);
+        }
+    }
+}
+
+// How far a weapon with lBones shown reaches in its picture at any turn:
+// across, its reach in any direction about the vertical; up and down, its
+// height and depth tilted.
+static void PictureHalfSize(const SArmouryWeapon &W, uint64 lBones, float *pfHalfW, float *pfHalfH, float *pfRadius)
+{
+    float v[3];
+    BonesReach(W, lBones, v);
+    const float r = sqrtf(v[0] * v[0] + v[2] * v[2]);
+    *pfHalfW = r * 1.03f;
+    *pfHalfH = (v[1] * cosf(PICTURE_PITCH) + r * sinf(PICTURE_PITCH)) * 1.03f;
+    *pfRadius = SDL_max(sqrtf(r * r + v[1] * v[1]), 1e-3f);
+}
+
+// Draws one picture into its texture with pCmd.
+static void DrawWeaponPicture(SDL_GPUCommandBuffer *pCmd, SWeaponPicture *pPicture)
+{
+    const SArmouryWeapon &W = s_Model.aArmoury[pPicture->lWeapon];
+    float fHalfW, fHalfH, fRadius;
+    PictureHalfSize(W, pPicture->lBones, &fHalfW, &fHalfH, &fRadius);
+    if (!pPicture->pTexture) {
+        pPicture->lWidth = PORTRAIT_WIDTH;
+        pPicture->lHeight = SDL_max(static_cast<uint32>(static_cast<float>(PORTRAIT_WIDTH) * fHalfH / fHalfW) & ~1u, 32u);
+        SDL_GPUTextureCreateInfo Info;
+        SDL_zero(Info);
+        Info.type = SDL_GPU_TEXTURETYPE_2D;
+        Info.format = s_Model.SwapchainFormat;
+        Info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        Info.width = pPicture->lWidth;
+        Info.height = pPicture->lHeight;
+        Info.layer_count_or_depth = 1;
+        Info.num_levels = PORTRAIT_MIPS;
+        pPicture->pTexture = SDL_CreateGPUTexture(s_Model.pDevice, &Info);
+        if (!pPicture->pTexture)
+            return;
+    }
+    const uint32 lW = pPicture->lWidth;
+    const uint32 lH = pPicture->lHeight;
+    SDL_GPUTextureCreateInfo Info;
+    SDL_zero(Info);
+    Info.type = SDL_GPU_TEXTURETYPE_2D;
+    Info.format = s_Model.SwapchainFormat;
+    Info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+    Info.width = lW;
+    Info.height = lH;
+    Info.layer_count_or_depth = 1;
+    Info.num_levels = 1;
+    Info.sample_count = s_Model.SampleCount;
+    SDL_GPUTexture *pMsaa = s_Model.SampleCount > SDL_GPU_SAMPLECOUNT_1 ? SDL_CreateGPUTexture(s_Model.pDevice, &Info) : 0;
+    Info.format = s_Model.DepthFormat;
+    Info.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+    SDL_GPUTexture *pDepth = SDL_CreateGPUTexture(s_Model.pDevice, &Info);
+    if (pDepth && (pMsaa || s_Model.SampleCount == SDL_GPU_SAMPLECOUNT_1)) {
+        const float fDist = fRadius * 3.0f;
+        const float fYaw = PICTURE_YAW + (pPicture->bTurning ? s_Model.fPictureTime * PICTURE_TURN_SPEED : 0.0f);
+        float mYaw[16], mPitch[16], mModel[16], mView[16], mProj[16], mMV[16], mMVP[16];
+        Mat4RotY(fYaw, mYaw);
+        Mat4RotX(PICTURE_PITCH, mPitch);
+        Mat4Mul(mYaw, mPitch, mModel);
+        Mat4Translate(0.0f, 0.0f, -fDist, mView);
+        Mat4OrthoRH(fHalfW, fHalfW * static_cast<float>(lH) / static_cast<float>(lW), fDist - fRadius * 1.1f, fDist + fRadius * 1.1f, mProj);
+        Mat4Mul(mModel, mView, mMV);
+        Mat4Mul(mMV, mProj, mMVP);
+        SDL_GPUColorTargetInfo Color;
+        SDL_zero(Color);
+        Color.texture = pMsaa ? pMsaa : pPicture->pTexture;
+        Color.resolve_texture = pMsaa ? pPicture->pTexture : 0;
+        Color.store_op = pMsaa ? SDL_GPU_STOREOP_RESOLVE : SDL_GPU_STOREOP_STORE;
+        Color.load_op = SDL_GPU_LOADOP_CLEAR;
+        SDL_GPUDepthStencilTargetInfo Depth;
+        SDL_zero(Depth);
+        Depth.texture = pDepth;
+        Depth.clear_depth = 1.0f;
+        Depth.load_op = SDL_GPU_LOADOP_CLEAR;
+        Depth.store_op = SDL_GPU_STOREOP_DONT_CARE;
+        Depth.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+        Depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+        SDL_GPURenderPass *pPass = SDL_BeginGPURenderPass(pCmd, &Color, 1, &Depth);
+        if (pPass) {
+            DrawModelSubmeshes(pCmd, pPass, s_Model.pPipeline, s_Model.pOverlayPipeline, lW, lH, mModel, mMVP, fDist, s_Model.Armoury, W.lFirstSub,
+                W.lNrSubs, pPicture->lBones);
+            SDL_EndGPURenderPass(pPass);
+            SDL_GenerateMipmapsForGPUTexture(pCmd, pPicture->pTexture);
+            pPicture->bDrawn = true;
+        }
+    }
+    if (pMsaa)
+        SDL_ReleaseGPUTexture(s_Model.pDevice, pMsaa);
+    if (pDepth)
+        SDL_ReleaseGPUTexture(s_Model.pDevice, pDepth);
+}
+static void UploadArmoury(const SLoadJob *pJob)
+{
+    ReleaseArmoury();
+    if (!pJob->Armoury.bOk || !s_Model.pDevice || !s_Model.pPipeline)
+        return;
+    SDL_GPUCommandBuffer *pCmd = SDL_AcquireGPUCommandBuffer(s_Model.pDevice);
+    if (!pCmd)
+        return;
+    const bool bOk = UploadMesh(pCmd, pJob->Armoury, &s_Model.Armoury);
+    SDL_SubmitGPUCommandBuffer(pCmd);
+    if (!bOk)
+        return;
+    memcpy(s_Model.aArmoury, pJob->aArmoury, sizeof(s_Model.aArmoury));
 }
 
 } // namespace
@@ -2195,6 +2818,7 @@ void LauncherModelEnsureLoaded(const char *pszGamePath, bool bSync)
         RunLoadJob(pJob);
         if (pJob->Result.bOk)
             UploadCpuModelToGpu(pJob->Result);
+        UploadArmoury(pJob);
         FreeLoadJob(pJob);
     } else {
         s_Model.pJob = pJob;
@@ -2207,10 +2831,105 @@ void LauncherModelEnsureLoaded(const char *pszGamePath, bool bSync)
     }
 }
 
+SDL_GPUTexture *LauncherModelWeaponPicture(const char *pszModel, uint64 lUpgrades, bool bTurning, float *pfAspect, float *pfLength)
+{
+    PollWorker();
+    int32 lWeapon = -1;
+    for (uint32 w = 0; pszModel && w != ARMOURY_COUNT; w++) {
+        if (s_Model.aArmoury[w].bOk && SDL_strcasecmp(pszModel, s_apszArmoury[w]) == 0)
+            lWeapon = static_cast<int32>(w);
+    }
+    if (lWeapon < 0)
+        return 0;
+    // Lengths on one scale, eased so the short guns stay readable.
+    float fLongest = 0.0f;
+    for (uint32 w = 0; w != ARMOURY_COUNT; w++)
+        fLongest = SDL_max(fLongest, s_Model.aArmoury[w].vHalf[0]);
+    const SArmouryWeapon &W = s_Model.aArmoury[lWeapon];
+    const uint64 lBones = WeaponBoneMask(static_cast<uint32>(lWeapon), lUpgrades);
+    float fHalfW, fHalfH, fRadius;
+    PictureHalfSize(W, lBones, &fHalfW, &fHalfH, &fRadius);
+    *pfAspect = fHalfW / fHalfH;
+    // The picture spans the weapon's reach at any turn with these parts: its
+    // share of the stock length keeps the weapon itself on the shared scale,
+    // and a silencer or a scope makes the picture longer, not the gun smaller.
+    *pfLength = fLongest > 0.0f ? SDL_powf(W.vHalf[0] / fLongest, 0.6f) * fHalfW / SDL_max(W.vHalf[0], 1e-3f) : 1.0f;
+
+    // The picture with these bones and this turning, or a free (or the
+    // longest unused) slot for it. Until it is drawn, any drawn picture of
+    // the weapon stands in.
+    // Frames count from 1, so an empty slot (0) is never this frame's.
+    const uint64 lNow = s_Model.lPictureFrame + 1;
+    SWeaponPicture *pFound = 0;
+    SWeaponPicture *pStandIn = 0;
+    SWeaponPicture *pFree = 0;
+    for (uint32 i = 0; i != PICTURE_SLOTS; i++) {
+        SWeaponPicture &P = s_Model.aPictures[i];
+        if (P.bUsed && P.lWeapon == lWeapon) {
+            if (P.lBones == lBones && P.bTurning == bTurning)
+                pFound = &P;
+            else if (P.bDrawn && P.pTexture && (!pStandIn || P.lLastUsed > pStandIn->lLastUsed))
+                pStandIn = &P;
+        }
+        if (!P.bUsed && !pFree)
+            pFree = &P;
+    }
+    if (!pFound) {
+        if (!pFree) {
+            for (uint32 i = 0; i != PICTURE_SLOTS; i++) {
+                SWeaponPicture &P = s_Model.aPictures[i];
+                if (P.lLastUsed + 1 < lNow && &P != pStandIn && (!pFree || P.lLastUsed < pFree->lLastUsed))
+                    pFree = &P;
+            }
+            if (!pFree)
+                return pStandIn ? pStandIn->pTexture : 0;
+            if (pFree->pTexture)
+                SDL_ReleaseGPUTexture(s_Model.pDevice, pFree->pTexture);
+        }
+        SDL_zerop(pFree);
+        pFree->bUsed = true;
+        pFree->lWeapon = lWeapon;
+        pFree->lBones = lBones;
+        pFree->bTurning = bTurning;
+        pFound = pFree;
+    }
+    pFound->lLastUsed = lNow;
+    if (pStandIn)
+        pStandIn->lLastUsed = lNow;
+    if (pFound->bDrawn)
+        return pFound->pTexture;
+    return pStandIn ? pStandIn->pTexture : 0;
+}
+
+void LauncherModelDrawPictures(SDL_GPUCommandBuffer *pCommands, float fDeltaSeconds)
+{
+    if (!s_Model.pDevice || !s_Model.pPipeline || !s_Model.Armoury.pVertexBuffer) {
+        s_Model.lPictureFrame++;
+        return;
+    }
+    s_Model.fPictureTime += fDeltaSeconds;
+    const uint64 lNow = s_Model.lPictureFrame + 1;
+    for (uint32 i = 0; i != PICTURE_SLOTS; i++) {
+        SWeaponPicture &P = s_Model.aPictures[i];
+        // Pictures not shown for about five seconds give their memory back.
+        if (P.bUsed && P.lLastUsed + 300 < lNow) {
+            if (P.pTexture)
+                SDL_ReleaseGPUTexture(s_Model.pDevice, P.pTexture);
+            SDL_zero(P);
+            continue;
+        }
+        // The ones asked for this frame that are new or turning.
+        if (P.lLastUsed != lNow || (P.bDrawn && !P.bTurning) || P.lWeapon < 0 || P.lWeapon >= ARMOURY_COUNT)
+            continue;
+        DrawWeaponPicture(pCommands, &P);
+    }
+    s_Model.lPictureFrame++;
+}
+
 bool LauncherModelReady()
 {
     PollWorker();
-    return s_Model.bGpuReady && s_Model.pPipeline && s_Model.pVertexBuffer && s_Model.pIndexBuffer;
+    return s_Model.bGpuReady && s_Model.pPipeline && s_Model.Mesh.pVertexBuffer && s_Model.Mesh.pIndexBuffer;
 }
 
 void LauncherModelDraw(SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pColorTarget,
@@ -2293,7 +3012,8 @@ void LauncherModelDraw(SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pColorTa
 
         SDL_GPURenderPass *pPass = SDL_BeginGPURenderPass(pCommands, &ColorTarget, 1, &DepthTarget);
         if (pPass) {
-            DrawModelSubmeshes(pCommands, pPass, s_Model.pPipeline, s_Model.pOverlayPipeline, lWidth, lHeight, mModel, mMVP, fDist);
+            DrawModelSubmeshes(pCommands, pPass, s_Model.pPipeline, s_Model.pOverlayPipeline, lWidth, lHeight, mModel, mMVP, fDist, s_Model.Mesh, 0,
+                s_Model.Mesh.lNrSubMeshes);
             SDL_EndGPURenderPass(pPass);
         }
     }
@@ -2320,7 +3040,8 @@ void LauncherModelDraw(SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pColorTa
 
         SDL_GPURenderPass *pPass = SDL_BeginGPURenderPass(pCommands, &ColorTarget, 1, &DepthTarget);
         if (pPass) {
-            DrawModelSubmeshes(pCommands, pPass, s_Model.pDepthPipeline, 0, lWidth, lHeight, mModel, mMVP, fDist);
+            DrawModelSubmeshes(pCommands, pPass, s_Model.pDepthPipeline, 0, lWidth, lHeight, mModel, mMVP, fDist, s_Model.Mesh, 0,
+                s_Model.Mesh.lNrSubMeshes);
             SDL_EndGPURenderPass(pPass);
         }
     }

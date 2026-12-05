@@ -101,52 +101,125 @@ struct Weapon {
     EHM3ItemType item;
     const WeaponUpgrade *upgrades;
     int count;
+    int kind; // ELoadoutWeaponKind
+    const char *model; // in the weapon library (LauncherModelWeaponPicture)
     uint64 selected = 0;
 };
 
 static Weapon weapons[] = {
-    { "Silverballer", eHM3CustomHardballer, Silverballer, IM_ARRAYSIZE(Silverballer) },
-    { "SP12 Shotgun", eHM3CustomSG, Shotgun, IM_ARRAYSIZE(Shotgun) },
-    { "SMG Tactical", eHM3CustomSMG, Smg, IM_ARRAYSIZE(Smg) },
-    { "M4", eHM3CustomMG, Assault, IM_ARRAYSIZE(Assault) },
-    { "W2000", eHM3CustomSniper, Sniper, IM_ARRAYSIZE(Sniper) }
+    { "Silverballer", eHM3CustomHardballer, Silverballer, IM_ARRAYSIZE(Silverballer), LOADOUT_KIND_PISTOL, "Custom_Pistol" },
+    { "SP12 Shotgun", eHM3CustomSG, Shotgun, IM_ARRAYSIZE(Shotgun), LOADOUT_KIND_SHOTGUN, "Custom_ShotGun" },
+    { "SMG Tactical", eHM3CustomSMG, Smg, IM_ARRAYSIZE(Smg), LOADOUT_KIND_SMG, "Custom_SubMachineGun" },
+    { "M4", eHM3CustomMG, Assault, IM_ARRAYSIZE(Assault), LOADOUT_KIND_ASSAULT, "Custom_AssaultRifle" },
+    { "W2000", eHM3CustomSniper, Sniper, IM_ARRAYSIZE(Sniper), LOADOUT_KIND_SNIPER, "Custom_SniperRifle" }
 };
 
 struct ExtraWeapon {
     const char *name;
     EHM3ItemType item;
+    int kind; // ELoadoutWeaponKind, or -1
+    const char *model; // in the weapon library, or 0
 };
 
 // Collectible non-custom weapons (ZLevelLinking::IsItemAllowedAvailable).
 static const ExtraWeapon extraWeapons[] = {
-    { "None", eHM3NoType },
-    { "Desert Eagle", eHM3Gun_DesertEagle_01 },
-    { "SLP .40", eHM3Gun_HKusp_01 },
-    { "SLP .40 .S", eHM3Gun_HKusp_Silenced_01 },
-    { "Bull .480", eHM3Gun_Taurus_01 },
-    { "Six Shooter", eHM3Gun_SixShooter_01 },
-    { "Snub Nosed", eHM3Gun_StubNosed_01 },
-    { "Nailer", eHM3Gun_NailGun_01 },
-    { "MP5", eHM3SMG_MP5_01 },
-    { "MP7", eHM3SMG_MP7_01 },
-    { "MP9", eHM3SMG_RugerMP9_01 },
-    { "SAF SMG", eHM3SMG_FamaeSAF_01 },
-    { "TMP", eHM3SMG_SteyrTMP_01 },
-    { "Shotgun", eHM3Rifle_Remington_01 },
-    { "Air Rifle", eHM3Rifle_Airrifle_Tranquilizer_01 },
-    { "Elephant Rifle", eHM3Rifle_Enfield_01 },
-    { "FN-2000", eHM3Rifle_FN2000_01 },
-    { "M14", eHM3Rifle_M14_01 },
-    { "SG552", eHM3Rifle_SG552_01 },
-    { "Kazo TRG", eHM3SniperRifle_SakoTRG_01 },
-    { "Dragunov SVD", eHM3SniperRifle_Dragunov_01 },
-    { "Browning Sniper", eHM3SniperRifle_Browning_01 },
+    { "None", eHM3NoType, -1, 0 },
+    { "Desert Eagle", eHM3Gun_DesertEagle_01, LOADOUT_KIND_PISTOL, "Gun_DesertEagle_01" },
+    { "SLP .40", eHM3Gun_HKusp_01, LOADOUT_KIND_PISTOL, "Gun_HKusp_01" },
+    { "SLP .40 .S", eHM3Gun_HKusp_Silenced_01, LOADOUT_KIND_PISTOL, "Gun_HKusp_Silenced_01" },
+    { "Bull .480", eHM3Gun_Taurus_01, LOADOUT_KIND_PISTOL, "Gun_Taurus_01" },
+    { "Six Shooter", eHM3Gun_SixShooter_01, LOADOUT_KIND_PISTOL, "Gun_SixShooter_01" },
+    { "Snub Nosed", eHM3Gun_StubNosed_01, LOADOUT_KIND_PISTOL, "Gun_SnubNosed_01" },
+    { "Nailer", eHM3Gun_NailGun_01, LOADOUT_KIND_PISTOL, "Gun_NailGun_01" },
+    { "MP5", eHM3SMG_MP5_01, LOADOUT_KIND_SMG, "SMG_MP5_01" },
+    { "MP7", eHM3SMG_MP7_01, LOADOUT_KIND_SMG, "SMG_MP7_01" },
+    { "MP9", eHM3SMG_RugerMP9_01, LOADOUT_KIND_SMG, "SMG_RugerMP9_01" },
+    { "SAF SMG", eHM3SMG_FamaeSAF_01, LOADOUT_KIND_SMG, "SMG_FamaeSAF_01" },
+    { "TMP", eHM3SMG_SteyrTMP_01, LOADOUT_KIND_SMG, "SMG_SteyrTMP_01" },
+    { "Shotgun", eHM3Rifle_Remington_01, LOADOUT_KIND_SHOTGUN, "Rifle_Remington_01" },
+    { "Air Rifle", eHM3Rifle_Airrifle_Tranquilizer_01, LOADOUT_KIND_SNIPER, "Rifle_Airrifle_Tranquilizer_01" },
+    { "Elephant Rifle", eHM3Rifle_Enfield_01, LOADOUT_KIND_SNIPER, "Rifle_Enfield_01" },
+    { "FN-2000", eHM3Rifle_FN2000_01, LOADOUT_KIND_ASSAULT, "Rifle_FN2000_01" },
+    { "M14", eHM3Rifle_M14_01, LOADOUT_KIND_ASSAULT, "Rifle_M14_01" },
+    { "SG552", eHM3Rifle_SG552_01, LOADOUT_KIND_ASSAULT, "Rifle_SG552_01" },
+    { "Kazo TRG", eHM3SniperRifle_SakoTRG_01, LOADOUT_KIND_SNIPER, "SniperRifle_SakoTRG_01" },
+    { "Dragunov SVD", eHM3SniperRifle_Dragunov_01, LOADOUT_KIND_SNIPER, "SniperRifle_Dragunov_01" },
+    { "Browning Sniper", eHM3SniperRifle_Browning_01, LOADOUT_KIND_SNIPER, "SniperRifle_Browning_01" },
 };
 
-static bool carrySilverballer;
-static int longGun; // Zero means no additional weapon.
-static int extraWeapon; // Zero means no collectible extra weapon.
+// A gun slot's choices, each 0 for None, a custom weapon as CUSTOM + its index
+// in weapons, or a collected one as its index in extraWeapons.
+enum {
+    CUSTOM = 1000,
+    MAX_GUN_OPTIONS = 24
+};
+static int gunOptions[LOADOUT_GUN_SLOTS][MAX_GUN_OPTIONS];
+static int gunOptionCount[LOADOUT_GUN_SLOTS];
+static int gunChoice[LOADOUT_GUN_SLOTS]; // Index in gunOptions; zero means None.
 static uint64 equipmentMask;
+
+// The slot a kind of weapon goes in: the game allows one of each
+// ZHM3ItemTool::GetItemCategory in the suitcase (GUN, SMG, NONCONCEALABLE).
+static int GunSlotOfKind(int kind)
+{
+    return kind == LOADOUT_KIND_PISTOL ? LOADOUT_GUN_PISTOL : (kind == LOADOUT_KIND_SMG ? LOADOUT_GUN_SMG : LOADOUT_GUN_LARGE);
+}
+
+static void BuildGunOptions()
+{
+    if (gunOptionCount[0])
+        return;
+    for (int slot = 0; slot < LOADOUT_GUN_SLOTS; ++slot) {
+        int &count = gunOptionCount[slot];
+        gunOptions[slot][count++] = 0;
+        for (int i = 0; i < IM_ARRAYSIZE(weapons) && count < MAX_GUN_OPTIONS; ++i) {
+            if (GunSlotOfKind(weapons[i].kind) == slot)
+                gunOptions[slot][count++] = CUSTOM + i;
+        }
+        for (int i = 1; i < IM_ARRAYSIZE(extraWeapons) && count < MAX_GUN_OPTIONS; ++i) {
+            if (GunSlotOfKind(extraWeapons[i].kind) == slot)
+                gunOptions[slot][count++] = i;
+        }
+    }
+}
+
+static int GunOption(int slot, int option)
+{
+    BuildGunOptions();
+    if (slot < 0 || slot >= LOADOUT_GUN_SLOTS || option < 0 || option >= gunOptionCount[slot])
+        return 0;
+    return gunOptions[slot][option];
+}
+
+static EHM3ItemType GunOptionItem(int value)
+{
+    return value >= CUSTOM ? weapons[value - CUSTOM].item : extraWeapons[value].item;
+}
+
+// The slot and choice holding an item, or false.
+static bool FindGunOption(int item, int *pSlot, int *pOption)
+{
+    BuildGunOptions();
+    for (int slot = 0; slot < LOADOUT_GUN_SLOTS; ++slot) {
+        for (int option = 1; option < gunOptionCount[slot]; ++option) {
+            if (GunOptionItem(gunOptions[slot][option]) == item) {
+                *pSlot = slot;
+                *pOption = option;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// Packs item in its slot unless the slot already holds a weapon.
+static void PackGunIfFree(int item)
+{
+    int slot = 0;
+    int option = 0;
+    if (item != eHM3NoType && FindGunOption(item, &slot, &option) && gunChoice[slot] == 0)
+        gunChoice[slot] = option;
+}
 static const char *const equipmentNames[] = {
     "Painkillers", "7x50 zoom binoculars", "Improved lockpick", "Kevlar vest",
     "Enhanced detonator", "Adrenaline", "Flak vest", "Extra mine",
@@ -178,40 +251,46 @@ static void PackWeapon(ZLevelLinking *level, const Weapon &weapon)
 }
 } // namespace
 
-// The launcher's mission page shows the loadout as rows (launchersdl.cpp).
-int LoadoutWeaponCount()
+// The launcher's Quick Play screen shows the loadout as cards (launchersdl.cpp).
+int LoadoutGunOptionCount(int slot)
 {
-    return IM_ARRAYSIZE(weapons);
+    BuildGunOptions();
+    return slot >= 0 && slot < LOADOUT_GUN_SLOTS ? gunOptionCount[slot] : 0;
 }
 
-const char *LoadoutWeaponName(int weapon)
+const char *LoadoutGunOptionName(int slot, int option)
 {
-    return weapons[weapon].name;
+    const int value = GunOption(slot, option);
+    return value >= CUSTOM ? weapons[value - CUSTOM].name : extraWeapons[value].name;
 }
 
-bool *LoadoutCarrySilverballer()
+int LoadoutGunOptionKind(int slot, int option)
 {
-    return &carrySilverballer;
+    const int value = GunOption(slot, option);
+    return value >= CUSTOM ? weapons[value - CUSTOM].kind : extraWeapons[value].kind;
 }
 
-int *LoadoutLongGun()
+const char *LoadoutGunOptionModel(int slot, int option)
 {
-    return &longGun;
+    const int value = GunOption(slot, option);
+    return value >= CUSTOM ? weapons[value - CUSTOM].model : extraWeapons[value].model;
 }
 
-int LoadoutExtraWeaponCount()
+int LoadoutGunOptionWeapon(int slot, int option)
 {
-    return IM_ARRAYSIZE(extraWeapons);
+    const int value = GunOption(slot, option);
+    return value >= CUSTOM ? value - CUSTOM : -1;
 }
 
-const char *LoadoutExtraWeaponName(int weapon)
+unsigned long long LoadoutGunOptionUpgrades(int slot, int option)
 {
-    return extraWeapons[weapon].name;
+    const int weapon = LoadoutGunOptionWeapon(slot, option);
+    return weapon >= 0 ? weapons[weapon].selected : 0;
 }
 
-int *LoadoutExtraWeapon()
+int *LoadoutGun(int slot)
 {
-    return &extraWeapon;
+    return &gunChoice[SDL_clamp(slot, 0, LOADOUT_GUN_SLOTS - 1)];
 }
 
 int LoadoutUpgradeCount(int weapon)
@@ -303,14 +382,16 @@ void LoadoutSetAllEquipment(bool enabled)
 
 void ApplyLauncherLoadout(ZLevelLinking *level)
 {
-    if (carrySilverballer)
-        PackWeapon(level, weapons[0]);
-    if (longGun)
-        PackWeapon(level, weapons[longGun]);
-    if (extraWeapon > 0 && extraWeapon < IM_ARRAYSIZE(extraWeapons)) {
-        sSuitcaseItem item;
-        item.set(extraWeapons[extraWeapon].item, 0, 0, 0, true);
-        level->AddAvailableItem(item, true);
+    for (int slot = 0; slot < LOADOUT_GUN_SLOTS; ++slot) {
+        const int value = GunOption(slot, gunChoice[slot]);
+        if (value >= CUSTOM) {
+            PackWeapon(level, weapons[value - CUSTOM]);
+        } else if (value > 0) {
+            // A collected weapon, made available and packed.
+            sSuitcaseItem item;
+            item.set(extraWeapons[value].item, 0, 0, 0, true);
+            level->AddAvailableItem(item, true);
+        }
     }
 
     ZItemUpgrades catalogue;
@@ -331,46 +412,69 @@ void ApplyLauncherLoadout(ZLevelLinking *level)
 }
 
 // A loadout as one line of text for the launcher's saved slots
-// (launcher.loadouts in obm.config.json): the Silverballer, the second weapon, each
-// weapon's upgrade mask and the equipment mask, comma separated.
+// (launcher.loadouts in obm.config.json), comma separated: v2, the pistol's, the
+// SMG's and the large weapon's item (EHM3ItemType, 0 for none), each custom
+// weapon's upgrade mask and the equipment mask.
 void LoadoutToText(char *pszText, int lSize)
 {
-    SDL_snprintf(pszText, lSize, "%d,%d", carrySilverballer ? 1 : 0, longGun);
+    SDL_snprintf(pszText, lSize, "v2");
+    for (int slot = 0; slot < LOADOUT_GUN_SLOTS; ++slot) {
+        const int value = GunOption(slot, gunChoice[slot]);
+        const size_t lUsed = SDL_strlen(pszText);
+        SDL_snprintf(pszText + lUsed, lSize - lUsed, ",%d", value ? static_cast<int>(GunOptionItem(value)) : 0);
+    }
     for (int i = 0; i < IM_ARRAYSIZE(weapons); ++i) {
         const size_t lUsed = SDL_strlen(pszText);
         SDL_snprintf(pszText + lUsed, lSize - lUsed, ",%llx", static_cast<unsigned long long>(weapons[i].selected));
     }
     const size_t lUsed = SDL_strlen(pszText);
     SDL_snprintf(pszText + lUsed, lSize - lUsed, ",%llx", static_cast<unsigned long long>(equipmentMask));
-    if (extraWeapon > 0) {
-        const size_t lEnd = SDL_strlen(pszText);
-        SDL_snprintf(pszText + lEnd, lSize - lEnd, ",%d", extraWeapon);
-    }
 }
 
-// An empty or unreadable line is an empty loadout.
+// An empty or unreadable line is an empty loadout. A line saved before v2
+// (the Silverballer, a briefcase weapon, the upgrade and equipment masks and
+// an extra weapon) keeps its custom weapons, and the extra weapon when its
+// slot is free.
 void LoadoutFromText(const char *pszText)
 {
-    carrySilverballer = false;
-    longGun = 0;
-    extraWeapon = 0;
+    for (int slot = 0; slot < LOADOUT_GUN_SLOTS; ++slot)
+        gunChoice[slot] = 0;
     equipmentMask = 0;
     for (int i = 0; i < IM_ARRAYSIZE(weapons); ++i)
         weapons[i].selected = 0;
     if (!pszText || !pszText[0])
         return;
     char *pszEnd = 0;
-    carrySilverballer = SDL_strtol(pszText, &pszEnd, 10) != 0;
+    if (pszText[0] == 'v' && pszText[1] == '2') {
+        pszEnd = const_cast<char *>(pszText + 2);
+        for (int slot = 0; slot < LOADOUT_GUN_SLOTS && *pszEnd == ','; ++slot) {
+            const int item = static_cast<int>(SDL_strtol(pszEnd + 1, &pszEnd, 10));
+            int found = 0;
+            int option = 0;
+            if (item != eHM3NoType && FindGunOption(item, &found, &option) && found == slot)
+                gunChoice[slot] = option;
+        }
+        for (int i = 0; i < IM_ARRAYSIZE(weapons) && *pszEnd == ','; ++i)
+            weapons[i].selected = SDL_strtoull(pszEnd + 1, &pszEnd, 16);
+        if (*pszEnd == ',')
+            equipmentMask = SDL_strtoull(pszEnd + 1, &pszEnd, 16);
+        return;
+    }
+    const bool carrySilverballer = SDL_strtol(pszText, &pszEnd, 10) != 0;
+    if (carrySilverballer)
+        PackGunIfFree(weapons[0].item);
     if (*pszEnd != ',')
         return;
-    const int lLongGun = static_cast<int>(SDL_strtol(pszEnd + 1, &pszEnd, 10));
-    longGun = SDL_clamp(lLongGun, 0, static_cast<int>(IM_ARRAYSIZE(weapons)) - 1);
+    const int longGun = static_cast<int>(SDL_strtol(pszEnd + 1, &pszEnd, 10));
+    if (longGun > 0 && longGun < IM_ARRAYSIZE(weapons))
+        PackGunIfFree(weapons[longGun].item);
     for (int i = 0; i < IM_ARRAYSIZE(weapons) && *pszEnd == ','; ++i)
         weapons[i].selected = SDL_strtoull(pszEnd + 1, &pszEnd, 16);
     if (*pszEnd == ',')
         equipmentMask = SDL_strtoull(pszEnd + 1, &pszEnd, 16);
     if (*pszEnd == ',') {
-        const int lExtra = static_cast<int>(SDL_strtol(pszEnd + 1, &pszEnd, 10));
-        extraWeapon = SDL_clamp(lExtra, 0, static_cast<int>(IM_ARRAYSIZE(extraWeapons)) - 1);
+        const int extra = static_cast<int>(SDL_strtol(pszEnd + 1, &pszEnd, 10));
+        if (extra > 0 && extra < IM_ARRAYSIZE(extraWeapons))
+            PackGunIfFree(extraWeapons[extra].item);
     }
 }

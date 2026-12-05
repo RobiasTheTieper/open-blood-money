@@ -236,7 +236,7 @@ enum EGamepadBindSDL {
 
 enum {
     // The launcher's saved loadouts, each in launcherloadoutsdl.cpp's text form.
-    LOADOUT_SLOTS = 3,
+    LOADOUT_SLOTS = 5,
     LOADOUT_TEXT_MAX = 160
 };
 
@@ -386,10 +386,11 @@ struct SSettingsSDL {
     STouchPresetSDL touchPresets[TOUCH_PRESET_MAX];
     int32 lTouchPresetCount;
     int32 lTouchPreset;
-    // The launcher's mission page: the mission and difficulty chosen last,
-    // and the saved loadouts with the one in use.
+    // The launcher's mission page: the mission, difficulty and notoriety
+    // (0..100, in tens) chosen last, and the saved loadouts with the one in use.
     int32 lLastMission;
     int32 lLastDifficulty;
+    int32 lLastNotoriety;
     int32 lLoadoutSlot;
     char aszLoadouts[LOADOUT_SLOTS][LOADOUT_TEXT_MAX];
     // launcher.defaults_chosen: the player has answered the launcher's

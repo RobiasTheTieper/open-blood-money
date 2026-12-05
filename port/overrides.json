@@ -432,6 +432,10 @@
       "ZHM3LevelControl::WeaponUsed": {
         "port": "port/hitman3/levelcontrol/_sdl/levelcontroloverridesdl.cpp",
         "source_hash": "578366991177e3af"
+      },
+      "ZHM3LevelControl::PostInit2": {
+        "port": "port/hitman3/levelcontrol/_sdl/levelcontroloverridesdl.cpp",
+        "source_hash": "69b2c7a77f22d97e"
       }
     },
     "src/engine/fysix/ragdoll.cpp": {

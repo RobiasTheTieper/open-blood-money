@@ -10,16 +10,41 @@ void LauncherRequestReturn();
 class ZLevelLinking;
 void ApplyLauncherLoadout(ZLevelLinking *level);
 
-// The mission page's loadout (launcherloadoutsdl.cpp): the Silverballer and one
-// other weapon (0 for none), each weapon's upgrades, and the equipment
-// upgrades. Setting an upgrade applies its prerequisites and exclusions.
-int LoadoutWeaponCount();
-const char *LoadoutWeaponName(int weapon);
-bool *LoadoutCarrySilverballer();
-int *LoadoutLongGun();
-int LoadoutExtraWeaponCount();
-const char *LoadoutExtraWeaponName(int weapon);
-int *LoadoutExtraWeapon();
+// The mission page's loadout (launcherloadoutsdl.cpp), packed as the game's
+// briefing packs the suitcase: one weapon of each kind it counts (a pistol, an
+// SMG and a large weapon, ZHM3ItemTool::MaxNumOfItem), each a custom weapon
+// with its upgrades or a collected one, and the equipment upgrades.
+enum ELoadoutGunSlot {
+    LOADOUT_GUN_PISTOL = 0,
+    LOADOUT_GUN_SMG,
+    LOADOUT_GUN_LARGE,
+    LOADOUT_GUN_SLOTS
+};
+// What kind of weapon it is.
+enum ELoadoutWeaponKind {
+    LOADOUT_KIND_PISTOL = 0,
+    LOADOUT_KIND_SMG,
+    LOADOUT_KIND_ASSAULT,
+    LOADOUT_KIND_SHOTGUN,
+    LOADOUT_KIND_SNIPER
+};
+// A gun slot's choices: None (0), then its custom weapons, then the collected
+// ones (ZLevelLinking::IsItemAllowedAvailable).
+int LoadoutGunOptionCount(int slot);
+const char *LoadoutGunOptionName(int slot, int option);
+// The choice's ELoadoutWeaponKind, or -1 for None.
+int LoadoutGunOptionKind(int slot, int option);
+// The choice's model in the hideout's weapon library, for its picture
+// (LauncherModelWeaponPicture); 0 for None.
+const char *LoadoutGunOptionModel(int slot, int option);
+// The custom weapon a choice is, for its upgrades below, or -1.
+int LoadoutGunOptionWeapon(int slot, int option);
+// The choice's upgrades taken, as a mask of 1 << EUpgradeType.
+unsigned long long LoadoutGunOptionUpgrades(int slot, int option);
+// The slot's choice.
+int *LoadoutGun(int slot);
+// A custom weapon's upgrades. Setting one applies its prerequisites and
+// exclusions.
 int LoadoutUpgradeCount(int weapon);
 const char *LoadoutUpgradeName(int weapon, int upgrade);
 bool LoadoutUpgradeOn(int weapon, int upgrade);
@@ -35,6 +60,9 @@ void LoadoutToText(char *pszText, int lSize);
 void LoadoutFromText(const char *pszText);
 const char *LauncherQuickStartScene();
 void LauncherApplyQuickStart(ZLevelLinking *pLevel);
+// The notoriety Quick Play chose for the mission it started, when lLevel is
+// that mission, else -1 (ZHM3LevelControl::PostInit2 rebuilds the rest).
+int LauncherQuickStartNotoriety(int lLevel);
 // Configures quick-start directly from CLI (--mission / --difficulty / --loadout / --contract)
 // without opening the launcher window.
 void LauncherSetCliQuickStart(int lMission, int lDifficulty, const char *pszLoadout, const char *pszContract);

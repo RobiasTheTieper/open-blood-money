@@ -277,7 +277,7 @@ void ZHM3LevelControl::Init2() {
 }
 
 // 0x003dbdb8: ZHM3LevelControl::PostInit2 (1112 bytes)
-void ZHM3LevelControl::PostInit2() {
+OBM_FN void ZHM3LevelControl::PostInit2() {
     SetupPostFilters();
     ZLevelLinking *pLevelLinking = GetHM3GameData()->GetLevelLinking();
     bool bCompleted = pLevelLinking->IsCompleted(pLevelLinking->GetCurrentLevelNum());

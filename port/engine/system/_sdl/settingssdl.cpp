@@ -1278,6 +1278,10 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
         pSettings->lLastDifficulty = SDL_max(SDL_atoi(pszValue), 0);
         return true;
     }
+    if (SDL_strcasecmp(pszKey, "notoriety") == 0) {
+        pSettings->lLastNotoriety = SDL_clamp(SDL_atoi(pszValue), 0, 100) / 10 * 10;
+        return true;
+    }
     if (SDL_strcasecmp(pszKey, "loadout_slot") == 0) {
         pSettings->lLoadoutSlot = SDL_clamp(SDL_atoi(pszValue) - 1, 0, static_cast<int>(LOADOUT_SLOTS) - 1);
         return true;
@@ -1373,6 +1377,7 @@ static void ApplyVersionOverrides()
     F(lLastMission) \
     F(bDefaultsChosen) \
     F(lLastDifficulty) \
+    F(lLastNotoriety) \
     F(lLoadoutSlot)
 
 #define OBM_SETTINGS_STRING_FIELDS(F) \
@@ -1931,6 +1936,7 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
     SModJson *pLauncher = ModJsonNewObject();
     ModJsonObjectSet(pLauncher, "mission", ModJsonNewNumber(S.lLastMission));
     ModJsonObjectSet(pLauncher, "difficulty", ModJsonNewNumber(S.lLastDifficulty));
+    ModJsonObjectSet(pLauncher, "notoriety", ModJsonNewNumber(S.lLastNotoriety));
     ModJsonObjectSet(pLauncher, "loadout_slot", ModJsonNewNumber(S.lLoadoutSlot + 1));
     SModJson *pLoadouts = ModJsonNewArray();
     for (int32 i = 0; i != LOADOUT_SLOTS; i++)

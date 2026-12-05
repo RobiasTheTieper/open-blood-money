@@ -1,7 +1,8 @@
 // The level control's port behaviour, kept out of the game source
 // (port/overrides.json, docs/development/port/overrides.md): the Lua mods hear of kills and
-// may take over the mission outcome, and the port reads the rating counters
-// while a mission runs (the debug overlay, obm.rating.live).
+// may take over the mission outcome, the port reads the rating counters
+// while a mission runs (the debug overlay, obm.rating.live), and a Quick
+// Play mission starts at the launcher's notoriety.
 #include "hitman3/levelcontrol/levelcontrolbase.h"
 #include "hitman3/characters/hm3actor.h"
 #include "hitman3/characters/zhitman3.h"
@@ -47,6 +48,7 @@
 #include "hitman3/characters/hm3actoractions.h"
 #include "openblood/crt.h"
 #include "engine/zstdlib/zscriptc_messages.h"
+#include "hitman3/hitman3/_sdl/launchersdl.h"
 
 // Port copy of 0x003db340: ZHM3LevelControl::MissionCompleted (244 bytes) (src/hitman3/levelcontrol/levelcontrolbase.cpp)
 void ZHM3LevelControl::MissionCompleted()
@@ -211,5 +213,84 @@ void PortLiveRatingStats(ZHM3LevelControl *pLevelControl, sStatStruct &stats)
         // has no entry.
         if (uint32 *piKills = (pLevelControl->*OBM_PRIVATE(LevelControlWeaponsUsedToKill)).Get(weapon->GetRef()))
             stats.lPreferredWeaponKills = *piKills;
+    }
+}
+
+// Port copy of 0x003dbdb8: ZHM3LevelControl::PostInit2 (1112 bytes) (src/hitman3/levelcontrol/levelcontrolbase.cpp)
+void ZHM3LevelControl::PostInit2()
+{
+    SetupPostFilters();
+    ZLevelLinking *pLevelLinking = GetHM3GameData()->GetLevelLinking();
+    bool bCompleted = pLevelLinking->IsCompleted(pLevelLinking->GetCurrentLevelNum());
+    pLevelLinking->GetProfileHeader()->GetHeader()->m_bCurrentLevelCompletedBefore = bCompleted;
+    if (!g_pEngineData->m_LoadingGame) {
+        if (strcmp(pLevelLinking->GetCurrentLevelName(), "M00") != 0 && strcmp(pLevelLinking->GetCurrentLevelName(), "M13") != 0 &&
+            pLevelLinking->GetDifficulty() > 0)
+            m_bShowNotoriety = true;
+        else
+            m_bShowNotoriety = false;
+        ZMSG msgRemItemFromInv = g_pEngineData->RegisterZMsg("MSG_REMOVEITEMFROMINVENTORY", 0, 0, 0);
+        {
+            RefRun RRun;
+            bool bItemAttachedToHand = false;
+            static_cast<REFTAB *>(&m_BeginningItems)->RunInitNxtRef(&RRun);
+            REF rRef = static_cast<REFTAB *>(&m_BeginningItems)->RunNxtRef(&RRun);
+            while (RRun._RunPtr) {
+                ZGEOM *pItem = ZGEOM::RefToPtr(rRef);
+                GetHM3GameData()->GetHitman()->AddItemToInventory(rRef);
+                if (pItem && IsGeomType<ZHM3ItemTemplateWeapon>(pItem) &&
+                    static_cast<ZHM3ItemTemplateWeapon *>(pItem)->GetItemSize() == ITEMSIZE_LARGE) {
+                    ZHM3ItemWeapon *pWeapon = static_cast<ZHM3ItemWeapon *>(
+                        GetHM3GameData()->GetHitman()->GetItemInInventory(static_cast<ZHM3ItemTemplateWeapon *>(pItem)->GetHM3ItemType()));
+                    if (GetHM3GameData()->GetLevelControl()->HitmanWeaponStorageExists(true)) {
+                        GetHM3GameData()->GetHitman()->SendCommand(msgRemItemFromInv, reinterpret_cast<void *>(pWeapon->GetRef()), 0);
+                        pWeapon->SetItemOwner(0, 0, true, true);
+                        pWeapon->SetState(IS_NORMAL, 0);
+                        AddWeaponToHitmanWeaponStorage(pWeapon, true);
+                    } else if (!bItemAttachedToHand) {
+                        GetHM3GameData()->GetHitman()->AttachRHandItem(pWeapon->GetRef());
+                        if (GetHM3GameData()->GetOSD())
+                            GetHM3GameData()->GetOSD()->ActionGetItem(ZHM3ItemTool::GetHM3Type(pItem->Name()));
+                        bItemAttachedToHand = true;
+                    }
+                }
+                rRef = static_cast<REFTAB *>(&m_BeginningItems)->RunNxtRef(&RRun);
+            }
+        }
+        int32 iCustomWeaponsInStorage = 0;
+        if (GetHM3GameData()->GetLevelControl()->HitmanWeaponStorageExists(true) && m_pNormalWeaponStorage)
+            iCustomWeaponsInStorage = m_pNormalWeaponStorage->NrOfCustomWeaponsInStorage();
+        m_iCustomWeaponsStart = GetCustomWeaponsInventoryCount() + iCustomWeaponsInStorage;
+        m_iActorCount = CalcActorCount();
+    }
+    ZNotorietySystem *pNotorietySystem = GetHM3GameData()->GetNotorietySystem();
+    int32 iCurrentLevel = pLevelLinking->GetCurrentLevelNum();
+    pLevelLinking->SetNotoriety(0);
+    if (pLevelLinking->GetDifficulty() > 0 && iCurrentLevel > 0) {
+        int32 i = 0;
+        do {
+            sStatStruct stats;
+            pLevelLinking->GetStatistics(i, stats);
+            pLevelLinking->IncNotoriety(stats.lNotoriety);
+            switch (stats.lBribesBought) {
+            case 0:
+                break;
+            case 1:
+                pLevelLinking->IncNotoriety(pNotorietySystem->GetModifiers()->iBribeInnocent);
+                break;
+            case 2:
+                pLevelLinking->IncNotoriety(pNotorietySystem->GetModifiers()->iBribePolice);
+                break;
+            case 3:
+                pLevelLinking->IncNotoriety(pNotorietySystem->GetModifiers()->iNewIdentity);
+                break;
+            }
+            i++;
+        } while (i < iCurrentLevel);
+        // Port: a mission started from Quick Play has the notoriety chosen
+        // there, as if the missions before it had earned it.
+        const int32 lQuickNotoriety = LauncherQuickStartNotoriety(iCurrentLevel);
+        if (lQuickNotoriety >= 0)
+            pLevelLinking->SetNotoriety(static_cast<uint32>(lQuickNotoriety));
     }
 }

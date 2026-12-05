@@ -13,7 +13,21 @@ void LauncherModelShutdown();
 // Ensures the model for pszGamePath (PC install folder or PS2 ISO path) is
 // loaded or loading. Pass bSync = true for headless captures.
 void LauncherModelEnsureLoaded(const char *pszGamePath, bool bSync);
-// True once the GPU meshes and textures are ready to draw.
+// A picture of a loadout weapon by its model's group in the weapon library
+// (such as "Custom_ShotGun" or "SMG_MP5_01"), from the hideout's scene on a
+// clear background: a three-quarter view from a little above, with the
+// upgrades in lUpgrades fitted (a mask of 1 << EUpgradeType; custom weapons
+// only), turning about the vertical with bTurning. Its width over its height
+// goes in *pfAspect and the weapon's length on a scale shared by all the
+// weapons in *pfLength: 1 for the longest, (length / longest)^0.6 for the
+// others, so short guns stay readable, times the picture's width over the
+// weapon's own length. A new picture is drawn by the next
+// LauncherModelDrawPictures; until then another of the weapon stands in, or 0
+// (also until the model has loaded, or when the data lacks the weapon).
+SDL_GPUTexture *LauncherModelWeaponPicture(const char *pszModel, uint64 lUpgrades, bool bTurning, float *pfAspect, float *pfLength);
+// Draws the pictures asked for since the last call that are new or turning.
+// Call once a frame, with the frame's command buffer, before drawing them.
+void LauncherModelDrawPictures(SDL_GPUCommandBuffer *pCommands, float fDeltaSeconds);// True once the GPU meshes and textures are ready to draw.
 bool LauncherModelReady();
 // Clears pColorTarget to the White Room alabaster background and draws the
 // rotating Dual Silverballers with a depth buffer. Call before rendering ImGui

@@ -202,7 +202,7 @@ static void PrintHelp()
         "                               or any raw XML window name)\n"
         "  --mission <id|code|name>     Quick-start a mission (1..12, M01..M13, title, or mod id)\n"
         "  --difficulty <level>         rookie | normal | expert | professional | 0..3\n"
-        "  --loadout <slot|spec>        Loadout slot (1..3) or loadout specification text\n"
+        "  --loadout <slot|spec>        Loadout slot (1..5) or loadout specification text\n"
         "  --scene <path>               Start directly in a scene (e.g. M01/M01_Main, Hideout/Hideout_Main)\n"
         "  --contract <id>              Launch directly into a community contract\n"
         "\n"
