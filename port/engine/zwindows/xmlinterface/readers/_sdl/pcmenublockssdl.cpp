@@ -540,25 +540,22 @@ static char *ReplaceSpan(char *pBuffer, int32 *piSize, const char *pStart, const
 
 static char *AddQuitToLauncher(char *pBuffer, int32 *piSize, const char *pOriginal)
 {
-    static const char szIngameDialog[] = R"xml(
-    <Window Name="QuitToLauncherDialog" Template="Window">
-        <GuiElement Type="TextBlock" Text="%QUIT TO LAUNCHER" Font="Header" Y="18" Template="LeftPosX" ColorSet="IngameColorSet" />
-        <GuiElement Type="TextBlock" Text="Dialog/QuitGameConfirmationProgressLoss" Y="55" Width="350" Template="LeftPosX" />
-        <Navigation Navigation="Horizontal">
-            <GuiElement Type="QuitToLauncher" Text="Buttons/Yes" ColorSet="IngameColorSet" TakeFocus="False" Template="LeftPosX" />
-            <GuiElement Type="CloseWindow" Text="Buttons/No" ColorSet="IngameColorSet" />
-        </Navigation>
-        <GuiElement Template="Legend6" />
-    </Window>
-)xml";
     static const char szFrontendDialog[] = R"xml(<Window Name="QuitGameMenu" Template="SaveLoadDialog">
         <GuiElement Type="TextBlock" Text="Options/PC/AreYouSureExit" X="16" Y="50" Width="318" />
         <GuiElement Type="QuitGame" Text="Yes" X="16" Y="112" TakeFocus="False" />
         <GuiElement Type="CloseWindow" Text="No" X="16" Y="138" />
         <GuiElement Type="QuitToLauncher" Text="%QUIT TO LAUNCHER" X="16" Y="164" TakeFocus="False" />
     </Window>)xml";
-    static const char szIngameEntry[] =
-        "\n\t\t<GuiElement Type=\"OpenWindow\" Text=\"%QUIT TO LAUNCHER\" Window=\"QuitToLauncherDialog\" Template=\"LeftPosX\" ColorSet=\"IngameColorSet\" />";
+    // The pause and mission-failed menus' Quit Game dialogs: their horizontal
+    // Yes / No row becomes one choice per line. Quit to main menu is the
+    // game's Yes (QuitLevel to the front end), Close game is the Exit Game
+    // element (ZQuitGame), and Cancel takes the focus, as No did.
+    static const char szIngameQuitChoices[] = R"xml(<GuiElement Type="QuitLevel" Text="%QUIT TO MAIN MENU" Scene="HitmanBloodMoney" ColorSet="IngameColorSet" TakeFocus="False" Template="LeftPosX" />
+        <GuiElement Type="QuitToLauncher" Text="%QUIT TO LAUNCHER" ColorSet="IngameColorSet" TakeFocus="False" Template="LeftPosX" />
+        <GuiElement Type="QuitGame" Text="%CLOSE GAME" ColorSet="IngameColorSet" TakeFocus="False" Template="LeftPosX" />
+        <GuiElement Type="CloseWindow" Text="%CANCEL" ColorSet="IngameColorSet" Template="LeftPosX" />)xml";
+    static const char szNavigationStart[] = "<Navigation Navigation=\"Horizontal\">";
+    static const char szNavigationEnd[] = "</Navigation>";
     const char *pEnd = pBuffer + *piSize;
     const bool bIngame = FindText(pBuffer, pEnd, "<Window Name=\"IngameMenu\"") != 0;
     if (!bIngame && !FindText(pBuffer, pEnd, "<Window Name=\"MainMenu\""))
@@ -571,13 +568,34 @@ static char *AddQuitToLauncher(char *pBuffer, int32 *piSize, const char *pOrigin
         const char *pNext = pClose + 2;
         const char *pszInsert = 0;
         if (Contains(pElement, pClose, "Text=\"ExitGame\"")) {
-            pszInsert = Contains(pElement, pClose, "Template=\"SaveLoadButton\"")
-                ? "\n\t\t<GuiElement Type=\"QuitToLauncher\" Text=\"%QUIT TO LAUNCHER\" Template=\"SaveLoadButton\" />"
-                : "\n\t\t<GuiElement Type=\"QuitToLauncher\" Text=\"%QUIT TO LAUNCHER\" Template=\"LeftPosX\" />";
-        } else if (bIngame && Contains(pElement, pClose, "Text=\"QuitGame\"")) {
-            pszInsert = szIngameEntry;
+            // An Exit Game that opens QuitGameMenu reaches Quit to launcher
+            // there. One that quits at once (the PS2 disc's form) gets its
+            // own Quit to launcher entry beside it.
+            if (!Contains(pElement, pClose, "Window=\"QuitGameMenu\"")) {
+                pszInsert = Contains(pElement, pClose, "Template=\"SaveLoadButton\"")
+                    ? "\n\t\t<GuiElement Type=\"QuitToLauncher\" Text=\"%QUIT TO LAUNCHER\" Template=\"SaveLoadButton\" />"
+                    : "\n\t\t<GuiElement Type=\"QuitToLauncher\" Text=\"%QUIT TO LAUNCHER\" Template=\"LeftPosX\" />";
+            }
         } else if (bIngame && Contains(pElement, pClose, "Type=\"QuitLevel\"") &&
             Contains(pElement, pClose, "Scene=\"HitmanBloodMoney\"")) {
+            // The row this Yes sits in: the nearest horizontal Navigation
+            // before it, within the same window, and its end after it.
+            const char *pRow = 0;
+            for (const char *p = pElement; p > pBuffer && !pRow; p--) {
+                if (StartsWith(p, pElement, "</Window>"))
+                    break;
+                if (StartsWith(p, pElement, szNavigationStart))
+                    pRow = p;
+            }
+            const char *pRowEnd = FindText(pNext, pEnd, szNavigationEnd);
+            if (pRow && pRowEnd) {
+                const size_t lRow = static_cast<size_t>(pRow - pBuffer);
+                pBuffer = ReplaceSpan(pBuffer, piSize, pRow, pRowEnd + sizeof(szNavigationEnd) - 1, szIngameQuitChoices,
+                    pBuffer != pOriginal);
+                pEnd = pBuffer + *piSize;
+                pElement = pBuffer + lRow + sizeof(szIngameQuitChoices) - 1;
+                continue;
+            }
             pszInsert = "\n\t\t\t<GuiElement Type=\"QuitToLauncher\" Text=\"%QUIT TO LAUNCHER\" ColorSet=\"IngameColorSet\" TakeFocus=\"False\" />";
         }
         size_t lNext = static_cast<size_t>(pNext - pBuffer);
@@ -589,11 +607,9 @@ static char *AddQuitToLauncher(char *pBuffer, int32 *piSize, const char *pOrigin
         }
         pElement = pBuffer + lNext;
     }
-    if (bIngame) {
-        const char *pClose = FindText(pBuffer, pEnd, "</Windows>");
-        if (pClose)
-            pBuffer = ReplaceSpan(pBuffer, piSize, pClose, pClose, szIngameDialog, pBuffer != pOriginal);
-    } else if (const char *pDialog = FindText(pBuffer, pEnd, "<Window Name=\"QuitGameMenu\"")) {
+    if (bIngame)
+        return pBuffer;
+    if (const char *pDialog = FindText(pBuffer, pEnd, "<Window Name=\"QuitGameMenu\"")) {
         const char *pClose = FindText(pDialog, pEnd, "</Window>");
         if (pClose)
             pBuffer = ReplaceSpan(pBuffer, piSize, pDialog, pClose + sizeof("</Window>") - 1, szFrontendDialog, pBuffer != pOriginal);

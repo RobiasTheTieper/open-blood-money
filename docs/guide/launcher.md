@@ -18,7 +18,7 @@ Use the arrow keys, D-pad or left stick to move between rows. Left and Right cha
   - On Android and iOS, **Display** shows the native fullscreen resolution. The VSync toggle appears when the graphics driver offers another presentation mode. **Controls** and **Buttons** show mouse and keyboard options when those peripherals are connected.
 - **Quit** closes the launcher.
 
-In the game’s pause and mission-failed menus, **QUIT GAME** returns to the title screen. **QUIT TO LAUNCHER** returns to Open Blood Money’s launcher, where you can choose **Play** again. The title and profile menus also offer **QUIT TO LAUNCHER** alongside **EXIT GAME**, which closes the app.
+In the game’s pause and mission-failed menus, **QUIT GAME** asks where to go: **QUIT TO MAIN MENU** returns to the title screen, **QUIT TO LAUNCHER** returns to Open Blood Money’s launcher (where you can choose **Play** again), **CLOSE GAME** closes the app, and **CANCEL** goes back. On the title and profile menus, **EXIT GAME** asks to confirm and also offers **QUIT TO LAUNCHER** (when playing from a PS2 disc image, where **EXIT GAME** closes the app at once, **QUIT TO LAUNCHER** is a separate entry beside it).
 
 The launcher uses Inter, a pale background and a crimson selection bar. The in-game HUD uses Barlow.
 
