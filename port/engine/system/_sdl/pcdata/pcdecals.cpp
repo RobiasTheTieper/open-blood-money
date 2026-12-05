@@ -1,4 +1,6 @@
 #include "engine/system/_sdl/pcdata/pcdecals.h"
+#include "engine/system/_sdl/pcdata/pcerror.h"
+#include "engine/system/_sdl/portbytes.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,20 +44,6 @@ enum {
 const uint32 MAX_DEPTH = 64;
 const uint32 SIGNATURE_SIZE = 14;      // "IOPacked v0.1\0"
 
-uint32 Read32(const uint8 *p)
-{
-    return static_cast<uint32>(p[0]) | (static_cast<uint32>(p[1]) << 8) | (static_cast<uint32>(p[2]) << 16) |
-        (static_cast<uint32>(p[3]) << 24);
-}
-
-void Write32(uint8 *p, uint32 v)
-{
-    p[0] = static_cast<uint8>(v);
-    p[1] = static_cast<uint8>(v >> 8);
-    p[2] = static_cast<uint8>(v >> 16);
-    p[3] = static_cast<uint8>(v >> 24);
-}
-
 // One value of the stream as the decal test needs it.
 struct SNode {
     uint8 lTag;
@@ -94,7 +82,7 @@ struct SWalker {
     {
         if (!Need(4))
             return false;
-        *pValue = Read32(p + i);
+        *pValue = PortReadU32LE(p + i);
         i += 4;
         return true;
     }
@@ -125,7 +113,7 @@ struct SWalker {
         }
         SPcDecalSystem &S = pSystems->aSystems[pSystems->lCount++];
         S.lMaxNrMarksOffset = pItems[6].lAt + 1;
-        S.lPcMaxNrMarks = static_cast<int32>(Read32(p + S.lMaxNrMarksOffset));
+        S.lPcMaxNrMarks = static_cast<int32>(PortReadU32LE(p + S.lMaxNrMarksOffset));
         S.lArrayOffset = pArray->lFirstElemAt;
         S.lArraySize = pArray->lElems;
         // The PS2 tool halved every system's mark count (16, 16, 16 and 32
@@ -245,21 +233,13 @@ struct SWalker {
     }
 };
 
-void CopyError(char *pszError, size_t lErrorSize, const char *pszText)
-{
-    if (pszError && lErrorSize) {
-        strncpy(pszError, pszText, lErrorSize - 1);
-        pszError[lErrorSize - 1] = 0;
-    }
-}
-
 }  // namespace
 
 bool PcFindDecalSystems(const uint8 *pPrp, size_t lPrpSize, SPcDecalSystems *pSystems, char *pszError, size_t lErrorSize)
 {
     memset(pSystems, 0, sizeof(*pSystems));
     if (!pPrp || lPrpSize < SIGNATURE_SIZE + 9 || memcmp(pPrp, "IOPacked", 8)) {
-        CopyError(pszError, lErrorSize, "not an IOPacked stream");
+        PcCopyError(pszError, lErrorSize, "not an IOPacked stream");
         return false;
     }
     SWalker W;
@@ -274,7 +254,7 @@ bool PcFindDecalSystems(const uint8 *pPrp, size_t lPrpSize, SPcDecalSystems *pSy
     W.U32(&lContent);
     W.lType = static_cast<int32>(lType);
     if (lBigEndian || (lType & TYPE_Dictionary)) {
-        CopyError(pszError, lErrorSize, "big-endian and dictionary streams are not supported");
+        PcCopyError(pszError, lErrorSize, "big-endian and dictionary streams are not supported");
         return false;
     }
     bool bOk = true;
@@ -299,7 +279,7 @@ bool PcFindDecalSystems(const uint8 *pPrp, size_t lPrpSize, SPcDecalSystems *pSy
     if (!bOk) {
         char szText[96];
         snprintf(szText, sizeof(szText), "%s at %#x", W.pszError ? W.pszError : "malformed stream", static_cast<uint32>(W.i));
-        CopyError(pszError, lErrorSize, szText);
+        PcCopyError(pszError, lErrorSize, szText);
         memset(pSystems, 0, sizeof(*pSystems));
         return false;
     }
@@ -318,14 +298,14 @@ bool PcConvertProperties(const uint8 *pPrp, size_t lPrpSize, const uint8 *pPrm, 
     SPcDecalSystems Systems;
     char szError[128] = "";
     if (!PcFindDecalSystems(pPrp, lPrpSize, &Systems, szError, sizeof(szError))) {
-        snprintf(pReport->szError, sizeof(pReport->szError), "properties: %s", szError);
+        PcPrefixError(pReport->szError, sizeof(pReport->szError), "properties", szError);
         return false;
     }
     if (!pPrm || lPrmSize < 0x10) {
         snprintf(pReport->szError, sizeof(pReport->szError), "the scene's .PRM is missing");
         return false;
     }
-    uint32 lPcHandles = Read32(pPrm + 4);
+    uint32 lPcHandles = PortReadU32LE(pPrm + 4);
     uint8 *pOut = static_cast<uint8 *>(malloc(lPrpSize ? lPrpSize : 1));
     if (!pOut) {
         snprintf(pReport->szError, sizeof(pReport->szError), "out of memory");
@@ -334,10 +314,10 @@ bool PcConvertProperties(const uint8 *pPrp, size_t lPrpSize, const uint8 *pPrm, 
     memcpy(pOut, pPrp, lPrpSize);
     for (uint32 s = 0; s != Systems.lCount; s++) {
         const SPcDecalSystem &S = Systems.aSystems[s];
-        Write32(pOut + S.lMaxNrMarksOffset, S.lMarks);
+        PortWriteU32LE(pOut + S.lMaxNrMarksOffset, S.lMarks);
         for (uint32 k = 0; k != S.lArraySize; k++) {
             uint32 lValue = k < S.lMarks ? PcDecalPrimHandle(lPcHandles, S.lFirstMark + k) : 0;
-            Write32(pOut + S.lArrayOffset + 5 * k + 1, lValue);
+            PortWriteU32LE(pOut + S.lArrayOffset + 5 * k + 1, lValue);
         }
     }
     pReport->lDecalSystems = Systems.lCount;

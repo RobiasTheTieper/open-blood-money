@@ -5,7 +5,7 @@
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `schema_version` | integer | `1` | The manifest format the mod was written for (see [API versioning](lua.md#api-versioning)) |
-| `id` | string | required | 1 to 63 characters of `a-z`, `0-9`, `_`, `.` and `-`, starting with a letter or digit, with no `..`. The id names the mod's settings and storage files. A package with an invalid id is rejected. |
+| `id` | string | required | 1 to 63 characters of `a-z`, `0-9`, `_`, `.` and `-`, starting with a letter or digit, with no `..` and not ending in `.`. The id names the mod's settings and storage files. A package with an invalid id is rejected. |
 | `name` | string | required | Title on the MODS screen |
 | `version` | string | `"0.1.0"` | Shown on the card |
 | `author` | string | `"Unknown"` | Shown on the card |

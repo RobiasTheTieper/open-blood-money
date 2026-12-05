@@ -8,6 +8,7 @@
 #include "engine/system/_sdl/pcdata/pcpadglyphs.h"
 #include "engine/system/_sdl/pcdata/pcpadbindings.h"
 #include "engine/system/_sdl/pcdata/pcmenus.h"
+#include "engine/system/_sdl/portbytes.h"
 #include "engine/audio/soundengine/_sdl/roomeffectsdl.h"
 #include "engine/system/_sdl/disc.h"
 #include "engine/system/_sdl/settingssdl.h"
@@ -64,7 +65,6 @@ static void ApplyPcTextureMaterials(uint8 *pTexBuf, size_t lTexSize, const uint8
     szError[0] = 0;
     if (!PcParseMaterials(pMatData, lMatSize, &Materials, szError, sizeof(szError)))
         return;
-    enum { MAX_MAT_DESC = 64 };
     uint32 alChosen[PCTEXTURE_MAX_ID];
     uint16 alBestCount[PCTEXTURE_MAX_ID];
     SDL_zero(alChosen);
@@ -214,45 +214,6 @@ static bool ConvertMenus(const uint8 *pData, size_t lSize, PcReadSibling, void *
     return true;
 }
 
-static uint16 BufReadU16(const uint8 *p)
-{
-    return static_cast<uint16>(p[0]) | (static_cast<uint16>(p[1]) << 8);
-}
-
-static int16 BufReadS16(const uint8 *p)
-{
-    return static_cast<int16>(BufReadU16(p));
-}
-
-static void BufWriteS16(uint8 *p, int16 lValue)
-{
-    const uint16 lBits = static_cast<uint16>(lValue);
-    p[0] = static_cast<uint8>(lBits);
-    p[1] = static_cast<uint8>(lBits >> 8);
-}
-
-static uint32 BufReadU32(const uint8 *p)
-{
-    return static_cast<uint32>(p[0]) | (static_cast<uint32>(p[1]) << 8) | (static_cast<uint32>(p[2]) << 16) | (static_cast<uint32>(p[3]) << 24);
-}
-
-static int32 BufReadS32(const uint8 *p)
-{
-    return static_cast<int32>(BufReadU32(p));
-}
-
-static float BufReadF32(const uint8 *p)
-{
-    float fValue;
-    SDL_memcpy(&fValue, p, sizeof(fValue));
-    return fValue;
-}
-
-static void BufWriteF32(uint8 *p, float fValue)
-{
-    SDL_memcpy(p, &fValue, sizeof(fValue));
-}
-
 // Validates a ZRawBonesHeader block at lOffset inside a PC .BUF static buffer
 // and returns its byte size (0 if lOffset is not a ZRawBonesHeader).
 static size_t RawBonesHeaderSize(const uint8 *pData, size_t lSize, size_t lOffset)
@@ -266,11 +227,11 @@ static size_t RawBonesHeaderSize(const uint8 *pData, size_t lSize, size_t lOffse
         return 0;
     const uint8 lNumAnims = pData[lOffset];
     const uint8 lRunTimeIndex = pData[lOffset + 1];
-    const uint16 lVersion = BufReadU16(pData + lOffset + 2);
+    const uint16 lVersion = PortReadU16LE(pData + lOffset + 2);
     if (lNumAnims == 0 || lNumAnims > 64 || lRunTimeIndex != 0 || lVersion != 1)
         return 0;
     for (uint32 i = 0; i != 10; i++) {
-        if (BufReadU32(pData + lOffset + 4 + i * 4) != 0)
+        if (PortReadU32LE(pData + lOffset + 4 + i * 4) != 0)
             return 0;
     }
     const size_t lHeaderEnd = HEADER_SIZE + static_cast<size_t>(lNumAnims) * 4;
@@ -278,7 +239,7 @@ static size_t RawBonesHeaderSize(const uint8 *pData, size_t lSize, size_t lOffse
         return 0;
     size_t lExpected = lHeaderEnd;
     for (uint32 a = 0; a != lNumAnims; a++) {
-        const size_t lAnimOff = BufReadU32(pData + lOffset + HEADER_SIZE + a * 4);
+        const size_t lAnimOff = PortReadU32LE(pData + lOffset + HEADER_SIZE + a * 4);
         if (lAnimOff != lExpected || lOffset + lAnimOff + ANIM_HEADER_SIZE > lSize)
             return 0;
         const uint8 *pAnim = pData + lOffset + lAnimOff;
@@ -290,10 +251,10 @@ static size_t RawBonesHeaderSize(const uint8 *pData, size_t lSize, size_t lOffse
         }
         if (lNameLen == 0 || lNameLen == 16)
             return 0;
-        const uint16 lNumFrames = BufReadU16(pAnim + 0x10);
+        const uint16 lNumFrames = PortReadU16LE(pAnim + 0x10);
         const int8 lNumBones = static_cast<int8>(pAnim[0x12]);
         const int8 bLoop = static_cast<int8>(pAnim[0x13]);
-        const float fFps = BufReadF32(pAnim + 0x14);
+        const float fFps = PortReadF32LE(pAnim + 0x14);
         if (lNumFrames == 0 || lNumFrames > 2000 || lNumBones <= 0 || lNumBones > 32 || (bLoop != 0 && bLoop != 1))
             return 0;
         if (!(fFps >= 0.001f && fFps <= 1.0f))
@@ -318,10 +279,10 @@ static size_t FlowDataLightOffset(const uint8 *pData, size_t lSize, size_t lOffs
     };
     if (lOffset + FLOW_HEADER_SIZE + LIGHT_INFO_COUNT * LIGHT_INFO_SIZE > lSize)
         return 0;
-    const uint32 lVersion = BufReadU32(pData + lOffset);
-    const uint32 lDataSize = BufReadU32(pData + lOffset + 4);
-    const uint32 lPad0 = BufReadU32(pData + lOffset + 8);
-    const uint32 lPad1 = BufReadU32(pData + lOffset + 12);
+    const uint32 lVersion = PortReadU32LE(pData + lOffset);
+    const uint32 lDataSize = PortReadU32LE(pData + lOffset + 4);
+    const uint32 lPad0 = PortReadU32LE(pData + lOffset + 8);
+    const uint32 lPad1 = PortReadU32LE(pData + lOffset + 12);
     if (lVersion != 1 || lPad0 != 0 || lPad1 != 0 || lDataSize < LIGHT_INFO_COUNT * LIGHT_INFO_SIZE || lOffset + lDataSize > lSize)
         return 0;
     const size_t lEnd = lOffset + lDataSize;
@@ -329,32 +290,32 @@ static size_t FlowDataLightOffset(const uint8 *pData, size_t lSize, size_t lOffs
     // DistancePlane (ZFlow32Plane)
     if (lCur + 8 > lEnd)
         return 0;
-    const int32 lDx = BufReadS32(pData + lCur);
-    const int32 lDy = BufReadS32(pData + lCur + 4);
+    const int32 lDx = PortReadS32LE(pData + lCur);
+    const int32 lDy = PortReadS32LE(pData + lCur + 4);
     if (lDx < 4 || lDx > 512 || lDy < 4 || lDy > 512)
         return 0;
     lCur += 8 + static_cast<size_t>(lDx) * static_cast<size_t>(lDy) * 4;
     // ColiBitPlane (ZFlowBitPlane)
     if (lCur + 8 > lEnd)
         return 0;
-    const int32 lCx = BufReadS32(pData + lCur);
-    const int32 lCy = BufReadS32(pData + lCur + 4);
+    const int32 lCx = PortReadS32LE(pData + lCur);
+    const int32 lCy = PortReadS32LE(pData + lCur + 4);
     if (lCx < 8 || lCx > 2048 || lCy < 8 || lCy > 2048 || (lCx & 7) != 0)
         return 0;
     lCur += 8 + static_cast<size_t>(lCx >> 3) * static_cast<size_t>(lCy);
     // LightBytePlane (ZFlowBytePlane: map + 256*uint32 palette)
     if (lCur + 8 > lEnd)
         return 0;
-    const int32 lLx = BufReadS32(pData + lCur);
-    const int32 lLy = BufReadS32(pData + lCur + 4);
+    const int32 lLx = PortReadS32LE(pData + lCur);
+    const int32 lLy = PortReadS32LE(pData + lCur + 4);
     if (lLx < 4 || lLx > 512 || lLy < 4 || lLy > 512)
         return 0;
     lCur += 8 + static_cast<size_t>(lLx) * static_cast<size_t>(lLy) + 256 * 4;
     // DirectionPlane (ZFlowBytePlane: map + 256*uint32 palette)
     if (lCur + 8 > lEnd)
         return 0;
-    const int32 lRx = BufReadS32(pData + lCur);
-    const int32 lRy = BufReadS32(pData + lCur + 4);
+    const int32 lRx = PortReadS32LE(pData + lCur);
+    const int32 lRy = PortReadS32LE(pData + lCur + 4);
     if (lRx < 4 || lRx > 512 || lRy < 4 || lRy > 512)
         return 0;
     lCur += 8 + static_cast<size_t>(lRx) * static_cast<size_t>(lRy) + 256 * 4;
@@ -363,7 +324,7 @@ static size_t FlowDataLightOffset(const uint8 *pData, size_t lSize, size_t lOffs
     lCur += LIGHT_INFO_COUNT * LIGHT_INFO_SIZE;
     if (lCur + 4 > lEnd)
         return 0;
-    const uint32 lNumObstacles = BufReadU32(pData + lCur);
+    const uint32 lNumObstacles = PortReadU32LE(pData + lCur);
     if (lNumObstacles > 4096 || lCur + 4 + static_cast<size_t>(lNumObstacles) * OBSTACLE_SIZE != lEnd)
         return 0;
     *plBlockSize = lDataSize;
@@ -395,15 +356,15 @@ static bool ConvertStaticBuffer(const uint8 *pData, size_t lSize, PcReadSibling,
         if (lRawSize) {
             const uint8 lNumAnims = pOut[lOff];
             for (uint32 a = 0; a != lNumAnims; a++) {
-                const size_t lAnimOff = lOff + BufReadU32(pOut + lOff + 0x2c + a * 4);
-                const uint16 lNumFrames = BufReadU16(pOut + lAnimOff + 0x10);
+                const size_t lAnimOff = lOff + PortReadU32LE(pOut + lOff + 0x2c + a * 4);
+                const uint16 lNumFrames = PortReadU16LE(pOut + lAnimOff + 0x10);
                 const uint32 lNumBones = static_cast<uint32>(pOut[lAnimOff + 0x12]);
                 const uint32 lCount = static_cast<uint32>(lNumFrames) * lNumBones;
                 uint8 *pBone = pOut + lAnimOff + 0x1c;
                 for (uint32 b = 0; b != lCount; b++, pBone += 14) {
                     for (uint32 c = 3; c != 6; c++) {
-                        const int16 lVal = BufReadS16(pBone + c * 2);
-                        BufWriteS16(pBone + c * 2, lVal == -32768 ? 32767 : static_cast<int16>(-lVal));
+                        const int16 lVal = static_cast<int16>(PortReadU16LE(pBone + c * 2));
+                        PortWriteU16LE(pBone + c * 2, lVal == -32768 ? 32767 : static_cast<uint16>(-lVal));
                     }
                 }
                 lQuaternions += lCount;
@@ -421,9 +382,9 @@ static bool ConvertStaticBuffer(const uint8 *pData, size_t lSize, PcReadSibling,
                 for (uint32 k = 0; k != 4; k++) {
                     uint8 *pColor = pInfo + s_aColorOffsets[k];
                     for (uint32 c = 0; c != 3; c++)
-                        BufWriteF32(pColor + c * 4, BufReadF32(pColor + c * 4) * 255.0f);
+                        PortWriteF32LE(pColor + c * 4, PortReadF32LE(pColor + c * 4) * 255.0f);
                 }
-                BufWriteF32(pInfo + 0x6c, 64.0f);
+                PortWriteF32LE(pInfo + 0x6c, 64.0f);
             }
             lFlowBlocks++;
             lOff = (lOff + lFlowSize + 3) & ~static_cast<size_t>(3);

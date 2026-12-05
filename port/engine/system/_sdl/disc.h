@@ -2,6 +2,7 @@
 #define OPENBLOOD_PORT_ENGINE_SYSTEM__SDL_DISC_H
 
 #include "openblood/engine_types.h"
+#include <stddef.h>
 
 enum {
     DISC_SECTOR_SIZE = 2048
@@ -16,7 +17,6 @@ typedef void (*DiscDirectoryCallback)(void *pUserData, const char *pszName, bool
 
 bool DiscOpen(const char *pszPath);
 void DiscClose();
-bool DiscIsOpen();
 // True when DiscOpen opened a valid PC installation folder or ZIP
 // (it has Scenes/HitmanBloodMoney.ZIP and no HITMAN3.ELF).
 bool DiscIsPcInstall();
@@ -28,6 +28,9 @@ bool DiscAddMemoryFile(const char *pszName, const void *pData, uint32 lSize);
 bool DiscFind(const char *pszName, SDiscFile *pFile);
 bool DiscReadSectors(uint32 lSector, uint32 lNumSectors, void *pBuffer);
 const char *DiscRootName(const char *pszName);
+// The mod file that stands in for a disc path: "raw/" and the path without its
+// device, leading separators or ";1" version, with forward slashes.
+bool DiscModRawPath(const char *pszName, char *pszOut, size_t lOutSize);
 // Lists one directory of the opened PC installation. The callback sees every
 // entry except "." and "..".
 bool DiscListDirectory(const char *pszPath, DiscDirectoryCallback pCallback, void *pUserData);

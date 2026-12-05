@@ -329,22 +329,16 @@ void ReverbSetTarget(const SRoomEffectSDL *pRoom, const SRoomEffectSDL *pNeighbo
         s_Target.fRoomGain = 0.0f;
         return;
     }
-    SReverbParameters Room;
-    SReverbParameters Neighbour;
-    if (pRoom)
-        ToParameters(*pRoom, &Room);
-    if (pNeighbour)
-        ToParameters(*pNeighbour, &Neighbour);
     // A dry side keeps the other side's character and only loses level, so
     // walking out of a room fades its reverb instead of changing its decay.
-    if (!pRoom) {
-        Room = Neighbour;
+    SReverbParameters Room;
+    SReverbParameters Neighbour;
+    ToParameters(pRoom ? *pRoom : *pNeighbour, &Room);
+    ToParameters(pNeighbour ? *pNeighbour : *pRoom, &Neighbour);
+    if (!pRoom)
         Room.fRoomGain = 0.0f;
-    }
-    if (!pNeighbour) {
-        Neighbour = Room;
+    if (!pNeighbour)
         Neighbour.fRoomGain = 0.0f;
-    }
     Blend(Room, Neighbour, Clamp(fMorph, 0.0f, 1.0f), &s_Target);
     if (s_Target.fRoomGain > 0.0f && s_bIdle) {
         // Starting from silence: take the new room's character at once and

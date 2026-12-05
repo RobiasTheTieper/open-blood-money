@@ -102,7 +102,7 @@ bool ZHFlow::DrawBufferViewUpdate(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCamer
             while (pEntry) {
                 const ZFlowInstance *pFlowInstance = pEntry->m_pFirstFlowInstance;
                 while (pFlowInstance) {
-                    BaseGeomTypes[pFlowInstance->BaseGeomType()].m_LOD[a].m_lCount++;
+                    BaseGeomTypes[static_cast<uint8>(pFlowInstance->BaseGeomType())].m_LOD[a].m_lCount++;
                     if (m_lNumPushFlowInstances < 64)
                         m_pPushFlowInstances[m_lNumPushFlowInstances++] = pFlowInstance;
                     if (pFlowInstance->m_lAttachedLODPrimIndex != 0xff && lNumVisibleAttachedPrims < 100) {
@@ -161,7 +161,7 @@ Counted:
             while (pEntry) {
                 const ZFlowInstance *pFlowInstance = pEntry->m_pFirstFlowInstance;
                 while (pFlowInstance) {
-                    SBonesArray::SInstance *pInstance = BaseGeomTypes[pFlowInstance->BaseGeomType()].m_LOD[a].m_pInstance++;
+                    SBonesArray::SInstance *pInstance = BaseGeomTypes[static_cast<uint8>(pFlowInstance->BaseGeomType())].m_LOD[a].m_pInstance++;
                     GetState(pFlowInstance)->VisibleUpdate(this, pFlowInstance, pInstance);
                     if (pFlowInstance->m_lAttachedLODPrimIndex != 0xff && lNumVisibleAttachedPrims < 100) {
                         ZHFlowLnkObj *pHFlowLnkObj = m_Objects[pFlowInstance->BaseGeomType()];

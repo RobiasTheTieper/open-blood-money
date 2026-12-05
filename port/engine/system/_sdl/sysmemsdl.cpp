@@ -2,13 +2,9 @@
 #include "engine/system/normalallocator.h"
 #include "engine/system/_sdl/systemallocatorsdl.h"
 #include "engine/system/scratchpad.h"
+#include "engine/system/_sdl/placementnewsdl.h"
 #include "openblood/crt.h"
 #include <SDL3/SDL.h>
-
-#ifndef OPENBLOOD_PLACEMENT_NEW
-#define OPENBLOOD_PLACEMENT_NEW
-inline void *operator new(size_t, void *pAddress) throw() { return pAddress; }
-#endif
 
 char *g_pGlacierMem = 0;
 uint32 g_lGlacierMemSize = 0;

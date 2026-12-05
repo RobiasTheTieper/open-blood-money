@@ -167,14 +167,24 @@ static const SScriptMessageField s_aFields_projectilehit[] = {
     { SCRIPT_FIELD_WORD, 0x14, offsetof(SHitInfo, fRange) },
 };
 
+// SHM3ProjectilePenetrate's layout with its base as a member: the same layout
+// (the base is plain data, so no ABI puts the derived fields in its padding),
+// but standard-layout, so offsetof is defined on it.
+struct SProjectilePenetrateLayout {
+    SProjectilePenetrate Base;
+    int32 nHitCount;
+    ZItemWeapon *pWeapon;
+};
+typedef char check_projectilepenetrate_layout[sizeof(SProjectilePenetrateLayout) == sizeof(SHM3ProjectilePenetrate) ? 1 : -1];
+
 // CanPenetrate (0x4b): the weapon template, the projectile, the answer, the
 // hit count and the weapon. The three pointers travel as handles.
 static const SScriptMessageField s_aFields_canpenetrate[] = {
-    { SCRIPT_FIELD_HANDLE, 0x00, offsetof(SHM3ProjectilePenetrate, pWeaponTemplate) },
-    { SCRIPT_FIELD_HANDLE, 0x04, offsetof(SHM3ProjectilePenetrate, pProjectile) },
-    { SCRIPT_FIELD_BYTE, 0x08, offsetof(SHM3ProjectilePenetrate, bPenetrate) },
-    { SCRIPT_FIELD_WORD, 0x0c, offsetof(SHM3ProjectilePenetrate, nHitCount) },
-    { SCRIPT_FIELD_HANDLE, 0x10, offsetof(SHM3ProjectilePenetrate, pWeapon) },
+    { SCRIPT_FIELD_HANDLE, 0x00, offsetof(SProjectilePenetrateLayout, Base) + offsetof(SProjectilePenetrate, pWeaponTemplate) },
+    { SCRIPT_FIELD_HANDLE, 0x04, offsetof(SProjectilePenetrateLayout, Base) + offsetof(SProjectilePenetrate, pProjectile) },
+    { SCRIPT_FIELD_BYTE, 0x08, offsetof(SProjectilePenetrateLayout, Base) + offsetof(SProjectilePenetrate, bPenetrate) },
+    { SCRIPT_FIELD_WORD, 0x0c, offsetof(SProjectilePenetrateLayout, nHitCount) },
+    { SCRIPT_FIELD_HANDLE, 0x10, offsetof(SProjectilePenetrateLayout, pWeapon) },
 };
 
 // Action_GetActionList (0x1a): the host passes the address of an ActionArray*

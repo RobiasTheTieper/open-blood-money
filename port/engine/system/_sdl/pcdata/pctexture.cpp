@@ -1,4 +1,5 @@
 #include "engine/system/_sdl/pcdata/pctexture.h"
+#include "engine/system/_sdl/portbytes.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,37 +56,6 @@ struct SPcRecord {
     uint32 lAnimCount;
     uint32 lCubeOffset;         // extra-table list of a cube map's six faces (0: not a cube map)
 };
-
-static uint32 ReadU32(const uint8 *p)
-{
-    return p[0] | (p[1] << 8) | (p[2] << 16) | (static_cast<uint32>(p[3]) << 24);
-}
-
-static uint16 ReadU16(const uint8 *p)
-{
-    return static_cast<uint16>(p[0] | (p[1] << 8));
-}
-
-static void WriteU32(uint8 *p, uint32 lValue)
-{
-    p[0] = static_cast<uint8>(lValue);
-    p[1] = static_cast<uint8>(lValue >> 8);
-    p[2] = static_cast<uint8>(lValue >> 16);
-    p[3] = static_cast<uint8>(lValue >> 24);
-}
-
-static void WriteU16(uint8 *p, uint32 lValue)
-{
-    p[0] = static_cast<uint8>(lValue);
-    p[1] = static_cast<uint8>(lValue >> 8);
-}
-
-static void WriteF32(uint8 *p, float fValue)
-{
-    uint32 lBits;
-    memcpy(&lBits, &fValue, sizeof(lBits));
-    WriteU32(p, lBits);
-}
 
 static uint32 Align16(uint32 lValue)
 {
@@ -152,21 +122,21 @@ static bool ParseRecord(const uint8 *pData, size_t lSize, uint32 lSlot, uint32 l
     if (lOffset > lSize || lSize - lOffset < PC_RECORD_SIZE + 1)
         return Fail(pReport, "texture %u: record at 0x%x is outside the member", lSlot, lOffset);
     const uint8 *p = pData + lOffset;
-    uint32 lRecordSize = ReadU32(p);
-    uint32 lFourCC = ReadU32(p + 4);
-    if (ReadU32(p + 8) != lFourCC)
+    uint32 lRecordSize = PortReadU32LE(p);
+    uint32 lFourCC = PortReadU32LE(p + 4);
+    if (PortReadU32LE(p + 8) != lFourCC)
         return Fail(pReport, "texture %u: the two FourCCs differ (0x%x)", lSlot, lFourCC);
     pRecord->lFormat = FormatFromFourCC(lFourCC);
     if (!pRecord->lFormat)
         return Fail(pReport, "texture %u: unknown format 0x%08x", lSlot, lFourCC);
     pRecord->lOffset = lOffset;
-    pRecord->lId = ReadU32(p + 0x0c);
+    pRecord->lId = PortReadU32LE(p + 0x0c);
     if (pRecord->lId != lSlot)
         return Fail(pReport, "texture %u: record says id %u", lSlot, pRecord->lId);
-    pRecord->lHeight = ReadU16(p + 0x10);
-    pRecord->lWidth = ReadU16(p + 0x12);
-    pRecord->lLevels = ReadU32(p + 0x14);
-    pRecord->lFlags = ReadU32(p + 0x18);
+    pRecord->lHeight = PortReadU16LE(p + 0x10);
+    pRecord->lWidth = PortReadU16LE(p + 0x12);
+    pRecord->lLevels = PortReadU32LE(p + 0x14);
+    pRecord->lFlags = PortReadU32LE(p + 0x18);
     if (!pRecord->lWidth || !pRecord->lHeight || pRecord->lWidth > PCTEXTURE_MAX_SIDE || pRecord->lHeight > PCTEXTURE_MAX_SIDE || !pRecord->lLevels || pRecord->lLevels > PCTEXTURE_MAX_LEVELS)
         return Fail(pReport, "texture %u: size or mip count out of range (%u levels)", lSlot, pRecord->lLevels);
     if (lRecordSize > lSize - lOffset || lRecordSize < PC_RECORD_SIZE + 1)
@@ -183,7 +153,7 @@ static bool ParseRecord(const uint8 *pData, size_t lSize, uint32 lSlot, uint32 l
     for (uint32 lLevel = 0; lLevel != pRecord->lLevels; lLevel++) {
         if (pEnd - pCursor < 4)
             return Fail(pReport, "texture %u: level %u header is outside its record", lSlot, lLevel);
-        uint32 lLevelSize = ReadU32(pCursor);
+        uint32 lLevelSize = PortReadU32LE(pCursor);
         pCursor += 4;
         uint32 lExpected = PcTextureLevelSize(pRecord->lFormat, LevelSide(pRecord->lWidth, lLevel), LevelSide(pRecord->lHeight, lLevel));
         if (lLevelSize != lExpected)
@@ -198,7 +168,7 @@ static bool ParseRecord(const uint8 *pData, size_t lSize, uint32 lSlot, uint32 l
     if (pRecord->lFormat == PCTEXTURE_PALN) {
         if (pEnd - pCursor < 4)
             return Fail(pReport, "texture %u: palette header is outside its record (%u)", lSlot, lRecordSize);
-        pRecord->lPaletteCount = ReadU32(pCursor);
+        pRecord->lPaletteCount = PortReadU32LE(pCursor);
         pCursor += 4;
         if (!pRecord->lPaletteCount || pRecord->lPaletteCount > 256 || static_cast<uint32>(pEnd - pCursor) < pRecord->lPaletteCount * 4)
             return Fail(pReport, "texture %u: palette of %u colours does not fit", lSlot, pRecord->lPaletteCount);
@@ -217,7 +187,7 @@ static bool ParseAnimation(const uint8 *pData, size_t lSize, uint32 lExtraOffset
 {
     if (lExtraOffset > lSize || lSize - lExtraOffset < 4)
         return Fail(pReport, "texture %u: frame list at 0x%x is outside the member", pRecord->lId, lExtraOffset);
-    uint32 lCount = ReadU32(pData + lExtraOffset);
+    uint32 lCount = PortReadU32LE(pData + lExtraOffset);
     if (lCount == 0xffffffff || lCount == 0)
         return true;
     if (lCount > PC_TABLE_ENTRIES || (lSize - lExtraOffset - 4) / 4 < lCount)
@@ -248,21 +218,21 @@ static bool IsNormalMap(uint32 lFormat, uint32 lPcFlags)
 static void WriteRecord(uint8 *p, const SPcRecord &Record, uint32 lDataHandle, uint32 lDataSize, uint32 lAnimHandle)
 {
     memset(p, 0, PS2_RECORD_SIZE);
-    WriteU16(p + 0x00, Record.lWidth);
-    WriteU16(p + 0x02, Record.lHeight);
+    PortWriteU16LE(p + 0x00, Record.lWidth);
+    PortWriteU16LE(p + 0x02, Record.lHeight);
     memcpy(p + 0x14, Record.pszName + NameTail(Record), Record.lNameLength - NameTail(Record));
-    WriteU32(p + 0x2c, lDataHandle);
-    WriteU32(p + 0x30, lAnimHandle);
-    WriteU32(p + 0x34, PCTEXTURE_RECORD_FORMAT | Record.lFormat);
-    WriteU32(p + 0x38, lDataSize);
-    WriteF32(p + 0x3c, 1.0f);
-    WriteU16(p + 0x40, Record.lId);
+    PortWriteU32LE(p + 0x2c, lDataHandle);
+    PortWriteU32LE(p + 0x30, lAnimHandle);
+    PortWriteU32LE(p + 0x34, PCTEXTURE_RECORD_FORMAT | Record.lFormat);
+    PortWriteU32LE(p + 0x38, lDataSize);
+    PortWriteF32LE(p + 0x3c, 1.0f);
+    PortWriteU16LE(p + 0x40, Record.lId);
     uint32 lFlags = Record.lLevels > 1 ? PS2_SAMPLER_MIPMAP : PS2_SAMPLER_LINEAR;
     if (IsNormalMap(Record.lFormat, Record.lFlags))
         lFlags |= PS2_FLAG_NORMALMAP;
-    WriteU32(p + 0x44, lFlags);
-    WriteU32(p + 0x4c, lDataHandle);
-    WriteU32(p + 0x50, PS2_MATERIAL_DEFAULT);
+    PortWriteU32LE(p + 0x44, lFlags);
+    PortWriteU32LE(p + 0x4c, lDataHandle);
+    PortWriteU32LE(p + 0x50, PS2_MATERIAL_DEFAULT);
     p[0x54] = static_cast<uint8>(Record.lLevels);
 }
 
@@ -270,10 +240,10 @@ static void WriteRecord(uint8 *p, const SPcRecord &Record, uint32 lDataHandle, u
 static void PutHandle(uint8 *pTable, uint32 lHandle, uint32 lOffset, uint32 lSize)
 {
     uint8 *pEntry = pTable + lHandle * PS2_HANDLE_SIZE;
-    WriteU32(pEntry, lOffset);
-    WriteU32(pEntry + 4, lSize);
-    WriteU32(pEntry + 8, 1);
-    WriteU32(pEntry + 12, 0);
+    PortWriteU32LE(pEntry, lOffset);
+    PortWriteU32LE(pEntry + 4, lSize);
+    PortWriteU32LE(pEntry + 8, 1);
+    PortWriteU32LE(pEntry + 12, 0);
 }
 
 static uint32 BlockSize(const SPcRecord &Record)
@@ -309,10 +279,10 @@ static void WriteBlock(uint8 *p, const SPcRecord &Record, const uint8 *pData, co
         // an id that names no texture becomes the cube's own.
         Block.lCubeFaces = lCursor;
         for (uint32 lFace = 0; lFace != PCTEXTURE_CUBE_FACES; lFace++) {
-            uint32 lFaceId = ReadU32(pData + Record.lCubeOffset + 4 + lFace * 4);
+            uint32 lFaceId = PortReadU32LE(pData + Record.lCubeOffset + 4 + lFace * 4);
             if (lFaceId >= PC_TABLE_ENTRIES || !abPresent[lFaceId])
                 lFaceId = Record.lId;
-            WriteU32(p + lCursor, lFaceId);
+            PortWriteU32LE(p + lCursor, lFaceId);
             lCursor += 4;
         }
     }
@@ -328,8 +298,8 @@ bool PcConvertTextures(const uint8 *pData, size_t lSize, uint8 **ppOut, size_t *
     *plOut = 0;
     if (!pData || lSize < 16 || lSize > 0x7fffffff)
         return Fail(pReport, "member of %u bytes is out of range", static_cast<uint32>(lSize), 0);
-    uint32 lIdTable = ReadU32(pData);
-    uint32 lExtraTable = ReadU32(pData + 4);
+    uint32 lIdTable = PortReadU32LE(pData);
+    uint32 lExtraTable = PortReadU32LE(pData + 4);
     if (lIdTable > lSize || lSize - lIdTable < PC_TABLE_ENTRIES * 4 || lExtraTable > lSize || lSize - lExtraTable < PC_TABLE_ENTRIES * 4)
         return Fail(pReport, "tables at 0x%x and 0x%x are outside the member", lIdTable, lExtraTable);
 
@@ -340,7 +310,7 @@ bool PcConvertTextures(const uint8 *pData, size_t lSize, uint8 **ppOut, size_t *
     uint32 lNrTextures = 0;
     uint32 lNrAnimations = 0;
     for (uint32 lSlot = 0; lSlot != PC_TABLE_ENTRIES; lSlot++) {
-        uint32 lOffset = ReadU32(pData + lIdTable + lSlot * 4);
+        uint32 lOffset = PortReadU32LE(pData + lIdTable + lSlot * 4);
         abPresent[lSlot] = lOffset != 0;
         if (!lOffset)
             continue;
@@ -349,7 +319,7 @@ bool PcConvertTextures(const uint8 *pData, size_t lSize, uint8 **ppOut, size_t *
             free(pRecords);
             return false;
         }
-        uint32 lExtra = ReadU32(pData + lExtraTable + lSlot * 4);
+        uint32 lExtra = PortReadU32LE(pData + lExtraTable + lSlot * 4);
         if ((Record.lFlags & PCTEXTURE_FLAG_ANIMATED) && lExtra) {
             if (!ParseAnimation(pData, lSize, lExtra, &Record, pReport)) {
                 free(pRecords);
@@ -358,7 +328,7 @@ bool PcConvertTextures(const uint8 *pData, size_t lSize, uint8 **ppOut, size_t *
             lNrAnimations += Record.lAnimCount ? 1 : 0;
         }
         if ((Record.lFlags & PCTEXTURE_FLAG_CUBE) && lExtra && lExtra <= lSize && lSize - lExtra >= 4 + PCTEXTURE_CUBE_FACES * 4 &&
-            ReadU32(pData + lExtra) == PCTEXTURE_CUBE_FACES)
+            PortReadU32LE(pData + lExtra) == PCTEXTURE_CUBE_FACES)
             Record.lCubeOffset = lExtra;
         lNrTextures++;
     }
@@ -410,15 +380,15 @@ bool PcConvertTextures(const uint8 *pData, size_t lSize, uint8 **ppOut, size_t *
             uint32 lAnimSize = Align16(4 + Record.lAnimCount * 4);
             uint8 *pAnim = pOut + lCursor;
             memset(pAnim, 0, lAnimSize);
-            WriteU32(pAnim, Record.lAnimCount);
+            PortWriteU32LE(pAnim, Record.lAnimCount);
             for (uint32 lFrame = 0; lFrame != Record.lAnimCount; lFrame++) {
-                uint32 lFrameId = ReadU32(pData + Record.lAnimOffset + 4 + lFrame * 4);
+                uint32 lFrameId = PortReadU32LE(pData + Record.lAnimOffset + 4 + lFrame * 4);
                 if (lFrameId >= PC_TABLE_ENTRIES || !abPresent[lFrameId]) {
                     lFrameId = Record.lId;
                     if (pReport)
                         pReport->lAnimFramesFixed++;
                 }
-                WriteU32(pAnim + 4 + lFrame * 4, lFrameId);
+                PortWriteU32LE(pAnim + 4 + lFrame * 4, lFrameId);
             }
             PutHandle(pTable, lAnimHandle, lCursor, lAnimSize);
             lCursor += lAnimSize;
@@ -442,18 +412,18 @@ bool PcConvertTextures(const uint8 *pData, size_t lSize, uint8 **ppOut, size_t *
     uint32 lListSize = Align16(4 + lNrTextures * 4);
     uint8 *pList = pOut + lCursor;
     memset(pList, 0, lListSize);
-    WriteU32(pList, lNrTextures);
+    PortWriteU32LE(pList, lNrTextures);
     for (uint32 i = 0; i != lNrTextures; i++)
-        WriteU32(pList + 4 + i * 4, plRecordHandles[i]);
+        PortWriteU32LE(pList + 4 + i * 4, plRecordHandles[i]);
     PutHandle(pTable, lListHandle, lCursor, lListSize);
     lCursor += lListSize;
     free(plRecordHandles);
     free(pRecords);
 
-    WriteU32(pOut + 0x0, lListHandle);
-    WriteU32(pOut + 0x4, lCursor);
-    WriteU32(pOut + 0x8, static_cast<uint32>(lTotal));
-    WriteU32(pOut + 0xc, lNrHandles);
+    PortWriteU32LE(pOut + 0x0, lListHandle);
+    PortWriteU32LE(pOut + 0x4, lCursor);
+    PortWriteU32LE(pOut + 0x8, static_cast<uint32>(lTotal));
+    PortWriteU32LE(pOut + 0xc, lNrHandles);
     if (lHandle != lNrHandles || lCursor != lTableOffset) {
         free(pOut);
         return Fail(pReport, "internal layout error (%u handles, cursor 0x%x)", lHandle, lCursor);
@@ -469,27 +439,27 @@ uint8 *PcTexturesFindRecord(uint8 *pBuffer, size_t lSize, uint32 lTextureId)
 {
     if (!pBuffer || lSize < PS2_HEADER_SIZE)
         return 0;
-    uint32 lList = ReadU32(pBuffer);
-    uint32 lTable = ReadU32(pBuffer + 4);
-    uint32 lNrHandles = ReadU32(pBuffer + 12);
+    uint32 lList = PortReadU32LE(pBuffer);
+    uint32 lTable = PortReadU32LE(pBuffer + 4);
+    uint32 lNrHandles = PortReadU32LE(pBuffer + 12);
     if (lTable > lSize || (lSize - lTable) / PS2_HANDLE_SIZE < lNrHandles || lList >= lNrHandles)
         return 0;
     const uint8 *pTable = pBuffer + lTable;
-    uint32 lListOffset = ReadU32(pTable + lList * PS2_HANDLE_SIZE);
-    uint32 lListSize = ReadU32(pTable + lList * PS2_HANDLE_SIZE + 4);
+    uint32 lListOffset = PortReadU32LE(pTable + lList * PS2_HANDLE_SIZE);
+    uint32 lListSize = PortReadU32LE(pTable + lList * PS2_HANDLE_SIZE + 4);
     if (lListOffset > lSize || lSize - lListOffset < lListSize || lListSize < 4)
         return 0;
-    uint32 lCount = ReadU32(pBuffer + lListOffset);
+    uint32 lCount = PortReadU32LE(pBuffer + lListOffset);
     if ((lListSize - 4) / 4 < lCount)
         return 0;
     for (uint32 i = 0; i != lCount; i++) {
-        uint32 lHandle = ReadU32(pBuffer + lListOffset + 4 + i * 4);
+        uint32 lHandle = PortReadU32LE(pBuffer + lListOffset + 4 + i * 4);
         if (lHandle >= lNrHandles)
             return 0;
-        uint32 lOffset = ReadU32(pTable + lHandle * PS2_HANDLE_SIZE);
+        uint32 lOffset = PortReadU32LE(pTable + lHandle * PS2_HANDLE_SIZE);
         if (lOffset > lSize || lSize - lOffset < PS2_RECORD_SIZE)
             return 0;
-        if (ReadU16(pBuffer + lOffset + 0x40) == lTextureId)
+        if (PortReadU16LE(pBuffer + lOffset + 0x40) == lTextureId)
             return pBuffer + lOffset;
     }
     return 0;
@@ -507,17 +477,17 @@ bool PcTexturesAppendRgba(uint8 **ppBuffer, size_t *plSize, uint32 lTextureId, c
     // PcConvertTextures' layout: the texture list is the last block, and its
     // handle the last handle, so the new blocks go in front of it and every
     // existing handle keeps its number.
-    const uint32 lList = ReadU32(pBuffer);
-    const uint32 lTable = ReadU32(pBuffer + 4);
-    const uint32 lNrHandles = ReadU32(pBuffer + 12);
+    const uint32 lList = PortReadU32LE(pBuffer);
+    const uint32 lTable = PortReadU32LE(pBuffer + 4);
+    const uint32 lNrHandles = PortReadU32LE(pBuffer + 12);
     if (lNrHandles < 2 || lList != lNrHandles - 1 || lTable > lSize || (lSize - lTable) / PS2_HANDLE_SIZE < lNrHandles)
         return false;
     const uint8 *pTable = pBuffer + lTable;
-    const uint32 lListOffset = ReadU32(pTable + lList * PS2_HANDLE_SIZE);
-    const uint32 lListSize = ReadU32(pTable + lList * PS2_HANDLE_SIZE + 4);
+    const uint32 lListOffset = PortReadU32LE(pTable + lList * PS2_HANDLE_SIZE);
+    const uint32 lListSize = PortReadU32LE(pTable + lList * PS2_HANDLE_SIZE + 4);
     if (lListOffset > lTable || lListOffset + lListSize != lTable || lListSize < 4)
         return false;
-    const uint32 lCount = ReadU32(pBuffer + lListOffset);
+    const uint32 lCount = PortReadU32LE(pBuffer + lListOffset);
     if ((lListSize - 4) / 4 < lCount)
         return false;
 
@@ -559,14 +529,14 @@ bool PcTexturesAppendRgba(uint8 **ppBuffer, size_t *plSize, uint32 lTextureId, c
     lCursor += PS2_RECORD_SIZE;
     const uint32 lNewList = lList + 2;
     memset(pOut + lCursor, 0, lNewListSize);
-    WriteU32(pOut + lCursor, lCount + 1);
+    PortWriteU32LE(pOut + lCursor, lCount + 1);
     memcpy(pOut + lCursor + 4, pBuffer + lListOffset + 4, lCount * 4);
-    WriteU32(pOut + lCursor + 4 + lCount * 4, lRecordHandle);
+    PortWriteU32LE(pOut + lCursor + 4 + lCount * 4, lRecordHandle);
     PutHandle(pNewTable, lNewList, lCursor, lNewListSize);
-    WriteU32(pOut + 0x0, lNewList);
-    WriteU32(pOut + 0x4, lNewTable);
-    WriteU32(pOut + 0x8, static_cast<uint32>(lTotal));
-    WriteU32(pOut + 0xc, lNewHandles);
+    PortWriteU32LE(pOut + 0x0, lNewList);
+    PortWriteU32LE(pOut + 0x4, lNewTable);
+    PortWriteU32LE(pOut + 0x8, static_cast<uint32>(lTotal));
+    PortWriteU32LE(pOut + 0xc, lNewHandles);
     free(pBuffer);
     *ppBuffer = pOut;
     *plSize = static_cast<size_t>(lTotal);
@@ -612,8 +582,8 @@ bool PcTextureIsNormalMap(const SPcTextureBlock *pBlock)
 // and the block may be transparent).
 static void ColorBlock(const uint8 *pBlock, bool bAllowTransparent, uint8 aaColors[4][4])
 {
-    uint32 lColor0 = ReadU16(pBlock);
-    uint32 lColor1 = ReadU16(pBlock + 2);
+    uint32 lColor0 = PortReadU16LE(pBlock);
+    uint32 lColor1 = PortReadU16LE(pBlock + 2);
     uint32 alRgb[2][3];
     uint32 alPacked[2] = { lColor0, lColor1 };
     for (uint32 i = 0; i != 2; i++) {
@@ -650,7 +620,7 @@ static void DecodeDxt(const uint8 *pData, uint32 lWidth, uint32 lHeight, bool bE
             pData += lBlockSize;
             uint8 aaColors[4][4];
             ColorBlock(bExplicitAlpha ? pBlock + 8 : pBlock, !bExplicitAlpha, aaColors);
-            uint32 lIndices = ReadU32(bExplicitAlpha ? pBlock + 12 : pBlock + 4);
+            uint32 lIndices = PortReadU32LE(bExplicitAlpha ? pBlock + 12 : pBlock + 4);
             for (uint32 i = 0; i != 16; i++) {
                 uint32 x = lBlockX + (i & 3);
                 uint32 y = lBlockY + (i >> 2);

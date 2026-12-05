@@ -1,4 +1,6 @@
 #include "engine/system/_sdl/pcdata/pcmaterials.h"
+#include "engine/system/_sdl/pcdata/pcerror.h"
+#include "engine/system/_sdl/portbytes.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -78,16 +80,18 @@ struct SReader {
 
     uint32 Word(uint32 lOffset) const
     {
-        uint32 lValue;
-        memcpy(&lValue, pData + lOffset, 4);
-        return lValue;
+        return PortReadU32LE(pData + lOffset);
     }
 
     bool Entry(uint32 lOffset, SEntry *pEntry) const
     {
         if (!Range(lOffset, 16))
             return false;
-        memcpy(pEntry, pData + lOffset, 16);
+        const uint8 *p = pData + lOffset;
+        pEntry->lTag = PortReadU32LE(p);
+        pEntry->lA = PortReadU32LE(p + 4);
+        pEntry->lB = PortReadU32LE(p + 8);
+        pEntry->lType = PortReadU32LE(p + 12);
         return true;
     }
 
@@ -129,7 +133,8 @@ struct SReader {
         uint32 lCount = Entry.lB < lMax ? Entry.lB : lMax;
         if (!Range(Entry.lA, lCount * 4))
             return 0;
-        memcpy(pfOut, pData + Entry.lA, lCount * 4);
+        for (uint32 i = 0; i != lCount; i++)
+            pfOut[i] = PortReadF32LE(pData + Entry.lA + 4 * i);
         return lCount;
     }
 
@@ -167,14 +172,6 @@ struct SReader {
         return Child(List, lTag, &Child_) && Floats(Child_, pfOut, lMax) != 0;
     }
 };
-
-void SetError(char *pszError, size_t lErrorSize, const char *pszText)
-{
-    if (pszError && lErrorSize) {
-        strncpy(pszError, pszText, lErrorSize - 1);
-        pszError[lErrorSize - 1] = 0;
-    }
-}
 
 uint8 BlendMode(const char *psz)
 {
@@ -321,8 +318,8 @@ void ParseBinding(const SReader &R, const SEntry &Bind, SPcMaterial *pMat)
             pMat->aTexAddr[PCMAT_TEX_ILLUMINATION] = lAddr;
         } else if (!strcmp(szName, "mapEnvironment")) {
             pMat->lEnvironmentMap = lId;
-            uint32 lEnabled = 0, lRef = 0;
-            if (R.ChildInt(Bind, TAG_ENAB, &lEnabled) && lEnabled && R.ChildInt(Bind, TAG_TXID, &lRef) && (lRef & 0x80000000))
+            uint32 lRef = 0;
+            if (lEnabled && R.ChildInt(Bind, TAG_TXID, &lRef) && (lRef & 0x80000000))
                 pMat->lEnvironmentRef = lRef;
         } else if (!strcmp(szName, "mapReflectionMask")) {
             pMat->lReflectionMask = lId;
@@ -505,7 +502,7 @@ bool PcParseMaterials(const uint8 *pData, size_t lSize, SPcMaterials *pMaterials
     memset(pMaterials, 0, sizeof(*pMaterials));
     SReader R = { pData, lSize };
     if (!pData || lSize < 16) {
-        SetError(pszError, lErrorSize, "material member too small");
+        PcCopyError(pszError, lErrorSize, "material member too small");
         return false;
     }
     uint32 lClassTable = R.Word(0);
@@ -513,7 +510,7 @@ bool PcParseMaterials(const uint8 *pData, size_t lSize, SPcMaterials *pMaterials
     uint32 lThirdTable = R.Word(12);
     if (lClassTable > lInstanceTable || lInstanceTable > lThirdTable || !R.Range(lClassTable, lInstanceTable - lClassTable) ||
         !R.Range(lInstanceTable, lThirdTable - lInstanceTable)) {
-        SetError(pszError, lErrorSize, "material tables out of range");
+        PcCopyError(pszError, lErrorSize, "material tables out of range");
         return false;
     }
     uint32 lNrClasses = (lInstanceTable - lClassTable) / 4;
@@ -522,7 +519,7 @@ bool PcParseMaterials(const uint8 *pData, size_t lSize, SPcMaterials *pMaterials
         lNrInstances = PCMATERIAL_MAX;
     pMaterials->aMaterials = static_cast<SPcMaterial *>(calloc(PCMATERIAL_MAX, sizeof(SPcMaterial)));
     if (!pMaterials->aMaterials) {
-        SetError(pszError, lErrorSize, "out of memory");
+        PcCopyError(pszError, lErrorSize, "out of memory");
         return false;
     }
     pMaterials->lCount = PCMATERIAL_MAX;
@@ -531,7 +528,7 @@ bool PcParseMaterials(const uint8 *pData, size_t lSize, SPcMaterials *pMaterials
         if (!lRecord)
             continue;
         if (!R.Range(lRecord, 0x30)) {
-            SetError(pszError, lErrorSize, "material instance record out of range");
+            PcCopyError(pszError, lErrorSize, "material instance record out of range");
             PcFreeMaterials(pMaterials);
             return false;
         }

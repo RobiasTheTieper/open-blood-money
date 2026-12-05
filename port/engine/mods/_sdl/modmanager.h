@@ -179,7 +179,6 @@ void ModManagerSetCliOnlyMods(bool bOnly);
 void ModManagerAddCliEnableMod(const char *pszId);
 void ModManagerAddCliDisableMod(const char *pszId);
 void ModManagerSetCliGamemode(const char *pszId);
-void ModManagerSetCliCustomLevel(const char *pszId);
 // Rescans the mods folders. In safe mode (--no-mods or OPENBLOOD_NO_MODS=1)
 // it opens and parses nothing and the list stays empty.
 void ModManagerRefresh();
@@ -229,8 +228,6 @@ const SModInfo *ModManagerActiveGamemodeMod();
 // while an active gamemode mod declares "separate_save": true.
 const char *ModManagerSaveFolder();
 
-// Copies a .zip into <user folder>/mods/ after validating mod.json.
-bool ModManagerInstallZip(const char *pszZipPath, char *pszError, size_t lErrorSize);
 void ModManagerModsFolder(char *pszPath, size_t lSize);
 const char *ModCategoryName(EModCategory eCategory);
 
@@ -260,6 +257,11 @@ bool ModManagerSettingSetString(int32 lModIndex, int32 lSettingIndex, const char
 bool ModManagerSettingActivate(int32 lModIndex, int32 lSettingIndex);
 bool ModManagerActivateByKey(const char *pszModId, const char *pszKey);
 const SModSettingDef *ModManagerFindSetting(const char *pszModId, const char *pszKey);
+// The name of a choice setting's current choice; 0 for another kind of
+// setting (or none) and for a choice out of range.
+const char *ModManagerSettingChoiceText(const SModSettingDef *pDef);
+// Whether a mod's choice setting is set to the choice pszChoice (ignoring case).
+bool ModManagerSettingChoiceIs(const char *pszModId, const char *pszKey, const char *pszChoice);
 // Whether a mod's setting can be changed now: its "requires" condition holds
 // and, for a built-in mod, so is its toggle (unless it is the toggle).
 bool BuiltinModOption(const char *modId, const char *key);

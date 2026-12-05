@@ -8,6 +8,7 @@
 #include "engine/mods/_sdl/modlua.h"
 #include "engine/drawing/old/_sdl/litmeshsdl.h"
 #include "engine/drawing/old/_sdl/postfiltersdl.h"
+#include "engine/drawing/old/_sdl/ptrtablesdl.h"
 #include "engine/drawing/old/_sdl/enhancesdl.h"
 #include "engine/drawing/old/_sdl/blobshadowsdl.h"
 #include "engine/drawing/old/_sdl/highlightsdl.h"
@@ -35,8 +36,6 @@
 // A sprite quad larger than this many pixels cannot be meaningful for a
 // 512x448 picture and comes from a transform that is not set up yet.
 enum { SPRITE_MAX_EXTENT = 8192 };
-
-extern ZSysInterface *g_pSysInterface;
 
 enum {
     MATERIAL_STRIPS = 0x0,
@@ -85,7 +84,7 @@ static bool s_bReportedSpriteType[8];
 
 static const float GS_SCREEN_LEFT = GS_SCREEN_CENTER - GPU_TARGET_WIDTH / 2;
 
-static void GsScreenToClip(float *pScreenToClip)
+void GsScreenToClip(float *pScreenToClip)
 {
     GpuScreenToClip(pScreenToClip, GS_SCREEN_LEFT, GS_SCREEN_CENTER - GPU_TARGET_HEIGHT / 2);
 }
@@ -106,7 +105,7 @@ static void WidenFullScreenSprite(float *pfLeft, float *pfRight)
     *pfMax = fMax + GS_SCREEN_LEFT;
 }
 
-static bool DebugColors()
+bool DebugColors()
 {
     static int s_lDebug = -1;
     if (s_lDebug < 0)
@@ -114,9 +113,9 @@ static bool DebugColors()
     return s_lDebug != 0;
 }
 
-static void DebugColor(uint8 *pColor, const void *pKey)
+void DebugColor(uint8 *pColor, const void *pKey)
 {
-    uint32 lHash = static_cast<uint32>(reinterpret_cast<uintptr>(pKey) >> 4) * 2654435761u;
+    const uint32 lHash = PtrHashSDL(pKey);
     pColor[0] = static_cast<uint8>(0x40 | (lHash >> 24 & 0x7f));
     pColor[1] = static_cast<uint8>(0x40 | (lHash >> 16 & 0x7f));
     pColor[2] = static_cast<uint8>(0x40 | (lHash >> 8 & 0x7f));
@@ -388,10 +387,19 @@ void ZOldViewSDL::Clear(ZCameraViewEntry *pCameraViewEntry)
     SetCameraScissor(pCamera);
 }
 
-static ZCameraViewEntrySDL *EntryCamera(const ZSortEntry *pEntry)
+ZCameraViewEntrySDL *EntryCamera(const ZSortEntry *pEntry)
 {
     ZGeomViewEntry *pGeomViewEntry = pEntry->m_pPrimInstViewEntry ? pEntry->m_pPrimInstViewEntry->m_pGeomViewEntry : 0;
     return pGeomViewEntry ? static_cast<ZCameraViewEntrySDL *>(pGeomViewEntry->m_pCameraViewEntry) : 0;
+}
+
+// The camera's eye in the object's space (the object's rotation is orthonormal).
+static void EyeInObject(float *pEye, const ZCameraViewEntrySDL *pCamera, const ZMatrix *pObject)
+{
+    float Delta[3];
+    for (uint32 c = 0; c != 3; c++)
+        Delta[c] = pCamera->m_CameraToRoot.p0[c] - pObject->p0[c];
+    vmtmul(pEye, Delta, pObject->m0[0]);
 }
 
 // ZOldDrawPS2::GetNormalPlanes: a strip prim whose temp header resolves to a
@@ -421,11 +429,8 @@ static bool NormalPlanesFaceAway(const ZSortEntry *pEntry)
     ZMatrix Aligned;
     const ZMatrix *pMatrix = PlaneAlignedMatrix(pGeomDraw->m_pOverrideMatrix ? pGeomDraw->m_pOverrideMatrix : &pGeomDraw->m_RootMatrix,
         pPrim->lDrawMode, pCamera, false, &Aligned);
-    float Delta[3];
-    for (uint32 c = 0; c != 3; c++)
-        Delta[c] = pCamera->m_CameraToRoot.p0[c] - pMatrix->p0[c];
     float Eye[3];
-    vmtmul(Eye, Delta, pMatrix->m0[0]);
+    EyeInObject(Eye, pCamera, pMatrix);
     for (uint32 i = 0; i != 2; i++) {
         const float *pPlane = &pPlanes[i * 4];
         if (!(pPlane[0] * Eye[0] + pPlane[1] * Eye[1] + pPlane[2] * Eye[2] + pPlane[3] < 0.0f))
@@ -498,7 +503,6 @@ bool ZOldViewSDL::Draw()
 {
     ZSortEntry *pEntries = m_pCurrentDrawEntry;
     ZSortEntry *pEnd = m_pCurrentDrawSortList->EntriesEnd();
-#if !defined(OPENBLOOD_TARGET_PS2)
     static const bool s_bTraceViews = SDL_getenv("OPENBLOOD_TRACE_VIEWS") != 0;
     if (s_bTraceViews && (g_pSysInterface->m_lFrameCount % 60) == 0) {
         uint32 lActive = 0;
@@ -536,7 +540,6 @@ bool ZOldViewSDL::Draw()
             pScissor ? pScissor[3] : -1, (void *)m_DefaultGeomViewEntry.m_pCameraViewEntry, lPostEffects, lPrio[1], lPrio[2],
             lPrio[3], lPrio[4], szCameras);
     }
-#endif
     bool bTrace = DrawTraceEnabled();
     if (bTrace)
         DrawTraceFrame(g_pSysInterface->m_lFrameCount);
@@ -1108,12 +1111,7 @@ void ZOldViewSDL::DrawSprites(const ZSortEntry *pEntry)
     }
 }
 
-static uint32 RoomFogColor()
-{
-    return GsRoomFogColor();
-}
-
-static float BiasToScale(uint8 lBias, uint32 lDrawMode)
+float BiasToScale(uint8 lBias, uint32 lDrawMode)
 {
     float fScale = static_cast<float>(lBias);
     if (lDrawMode & 0x2000)
@@ -1149,7 +1147,7 @@ static float Dot3BiasScale(uint8 lBias)
     return g_zbiaspercent * (9.75f - fSteps) / 255.0f + 1.0f;
 }
 
-static void ApplyDepthBias(float *pToScreen, const float *pSource, float fScale, float fDepthConstant)
+void ApplyDepthBias(float *pToScreen, const float *pSource, float fScale, float fDepthConstant)
 {
     for (uint32 i = 0; i != 16; i++)
         pToScreen[i] = pSource[i] * fScale;
@@ -1222,11 +1220,8 @@ static void StripsAngleBlendFade(const SPrimDrawSetup *pPrim, ZGeomViewEntry *pG
     ZMatrix Aligned;
     const ZMatrix *pMatrix = PlaneAlignedMatrix(pGeomDraw->m_pOverrideMatrix ? pGeomDraw->m_pOverrideMatrix : &pGeomDraw->m_RootMatrix,
         pPrim->lDrawMode, pCamera, false, &Aligned);
-    float Delta[3];
-    for (uint32 c = 0; c != 3; c++)
-        Delta[c] = pCamera->m_CameraToRoot.p0[c] - pMatrix->p0[c];
     float Eye[3];
-    vmtmul(Eye, Delta, pMatrix->m0[0]);
+    EyeInObject(Eye, pCamera, pMatrix);
     const float fOpacity = pHeader->m_fAngle1 == pHeader->m_fAngle2 ? pHeader->m_fOpacity1 / 100.0f : 1.0f;
     pVertex->Material[1][0] = Eye[0];
     pVertex->Material[1][1] = Eye[1];
@@ -1277,11 +1272,8 @@ void ZOldViewSDL::StripsUniforms(ZGeomViewEntry *pGeomViewEntry, ZCameraViewEntr
     pVertex->FogDepth[0] = pCamera->m_fFogScale;
     pVertex->FogDepth[1] = pCamera->m_fFogAdd;
     if (Settings().lVersion == GAME_VERSION_PC && !pGeomViewEntry->IsLocal()) {
-        float Delta[3];
-        for (uint32 c = 0; c != 3; c++)
-            Delta[c] = pCamera->m_CameraToRoot.p0[c] - pMatrix->p0[c];
         float Eye[3];
-        vmtmul(Eye, Delta, pMatrix->m0[0]);
+        EyeInObject(Eye, pCamera, pMatrix);
         pVertex->Material[1][0] = Eye[0];
         pVertex->Material[1][1] = Eye[1];
         pVertex->Material[1][2] = Eye[2];
@@ -1326,7 +1318,7 @@ void ZOldViewSDL::DrawStrips(const ZSortEntry *pEntry)
     const bool bModGlb = ModModelsHasOverride(pPrim);
     const SPrimStripsPS2 *pStrips = reinterpret_cast<const SPrimStripsPS2 *>(pPrim);
     SGsStateSDL Gs;
-    GsCalcMaterialState(&Gs, RoomFogColor(), pPrim->lDrawMode, pPrim->lType, pPrim->lTextureId, pStrips->lAlphaCutoff, true);
+    GsCalcMaterialState(&Gs, GsRoomFogColor(), pPrim->lDrawMode, pPrim->lType, pPrim->lTextureId, pStrips->lAlphaCutoff, true);
     uint32 lSampler = DRAW_SAMPLER_LINEAR_REPEAT;
     SDL_GPUTexture *pTexture = 0;
     if (bModGlb) {

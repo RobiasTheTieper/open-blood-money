@@ -2,8 +2,6 @@
 -- HUD element (ZFeralSkipLastStandUIGamepad). Reprisal's one-time tutorial
 -- popups (the last stand's and the out-of-ammo hot-swap's) are left out.
 
-local Prompts = {}
-
 local WHITE = 0xffffff
 local BLACK = 0x060607
 
@@ -29,5 +27,3 @@ obm.on("hud_draw", function()
   local last_stand = obm.player.last_stand()
   if last_stand and last_stand.skip_shown and not hud.touch then draw_skip(hud, last_stand) end
 end)
-
-return Prompts

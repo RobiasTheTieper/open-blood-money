@@ -101,6 +101,32 @@ SDL_GPUCommandBuffer *GpuBeginFrame(SGpuSDL *pGpu);
 void GpuEndFrame(SGpuSDL *pGpu);
 bool GpuWritePNG(const char *pszPath, const uint8 *pPixels, uint32 lWidth, uint32 lHeight, bool bKeepAlpha = false);
 
+// Pipeline and texture setup the renderer's passes share.
+// A vertex attribute: its location, format and byte offset in the vertex.
+void GpuVertexAttribute(SDL_GPUVertexAttribute *pAttribute, uint32 lLocation, SDL_GPUVertexElementFormat Format, uint32 lOffset);
+// pInfo's vertex input: one per-vertex buffer of lPitch bytes, described in
+// pBuffer, read by the lNrAttributes attributes of pAttributes. pBuffer and
+// pAttributes must last until the pipeline is created.
+void GpuSetVertexInput(SDL_GPUGraphicsPipelineCreateInfo *pInfo, SDL_GPUVertexBufferDescription *pBuffer, uint32 lPitch,
+    const SDL_GPUVertexAttribute *pAttributes, uint32 lNrAttributes);
+// A sampler's create info: linear filtering (else nearest), the nearest mip
+// level, and every address mode Mode.
+void GpuSamplerInfo(SDL_GPUSamplerCreateInfo *pInfo, bool bLinear, SDL_GPUSamplerAddressMode Mode);
+// An RGBA8 2D texture to sample, of lLevels levels.
+SDL_GPUTexture *GpuCreateTexture2D(SDL_GPUDevice *pDevice, uint32 lWidth, uint32 lHeight, uint32 lLevels);
+// An upload transfer buffer holding a copy of lSize bytes of pData, or 0
+// (SDL_GetError says why).
+SDL_GPUTransferBuffer *GpuCreateUploadBuffer(SDL_GPUDevice *pDevice, const void *pData, uint32 lSize);
+// Copies lWidth x lHeight texels, packed at lOffset in pTransfer, into level
+// lLevel of pTexture's layer (cube face) lLayer.
+void GpuUploadTextureLevel(SDL_GPUCopyPass *pCopy, SDL_GPUTransferBuffer *pTransfer, uint32 lOffset, SDL_GPUTexture *pTexture, uint32 lLevel,
+    uint32 lLayer, uint32 lWidth, uint32 lHeight);
+
+// Frames left to capture whatever OPENBLOOD_CAPTURE_EVERY says (with
+// OPENBLOOD_CAPTURE_DIR set). The scripted tests raise it around the frames
+// they want kept; GpuEndFrame counts it down.
+extern int32 g_lCaptureBurst;
+
 // Movie playback presents its decoded frame over the scene. The video player
 // stages one RGBA frame per game frame; the next GpuEndFrame uploads it and
 // composites it instead of the scene target. GpuMovieStop returns the scene.

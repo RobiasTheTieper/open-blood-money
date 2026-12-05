@@ -18,6 +18,7 @@
 -- weapon panel stays up, greyed out.
 
 local Rules = require("reprisal_rules")
+local approach = require("approach")
 
 local Reprisal = {}
 
@@ -48,8 +49,6 @@ local state = {
   clock = 0,
   -- The status alerts (Rules.update_alerts).
   alerts = Rules.new_alerts(),
-  -- Where the minimap element was last drawn, for other HUD parts.
-  minimap = nil,
 }
 
 -- Reprisal's status texts, under a symbol at the top centre.
@@ -69,12 +68,6 @@ local SUSPICION_HIGH = 0xda0000
 local function enabled(key, default)
   if default == nil then default = true end
   return obm.config.get(key, default) == true
-end
-
-local function approach(value, target, rate, seconds)
-  local step = rate * seconds
-  if value < target then return math.min(value + step, target) end
-  return math.max(value - step, target)
 end
 
 -- An 0xAARRGGBB colour as rgb and alpha.
@@ -334,8 +327,6 @@ local function draw_grid(frame, player, r)
   end
 end
 
--- The map's room and area names on 47's floor, upright; the disc's edge cuts
--- them off.
 -- Whether the point dx, dy from the disc's centre lies on the disc, outside
 -- its bottom notch.
 local function on_disc(dx, dy, r)
@@ -382,6 +373,8 @@ local function box_on_disc(dx, dy, hx, hy, r)
     on_disc(dx + hx, dy + hy, r)
 end
 
+-- The map's room and area names on 47's floor, upright; the disc's edge cuts
+-- them off.
 local function draw_room_labels(frame, player, labels, outer)
   local size = outer * 0.1609
   local r = frame.radius
@@ -1376,7 +1369,7 @@ local function draw_prompts(hud)
     -- (InGame.FastDismount) with HOLD (InGame.Hold) before the FastDescend
     -- button (0x1718bf4); on touch HOLD in place of TAP, for the crouch
     -- button.
-    local button = obm.input.fast_descend_prompt and obm.input.fast_descend_prompt()
+    local button = obm.input.fast_descend_prompt()
     if not button then return end
     entries = { { text = "JUMP DOWN", button = button, verb = "HOLD", touch_verb = "HOLD" } }
   end
@@ -1442,16 +1435,14 @@ end
 -- edge, so it is drawn from the top here; drawn 8 units down it left the top
 -- rows (five pixels on a 960-line handheld) without it.
 local function draw_edge_glow(hud, rgb, alpha)
-  local down = 0
   local depth_x, depth_y = hud.w * 0.11, hud.h * 0.14
-  local tall = hud.h - down
-  obm.hud.gradient_rect(0, down, depth_x, tall, rgb, alpha, 0)
-  obm.hud.gradient_rect(hud.w - depth_x, down, depth_x, tall, rgb, 0, alpha)
+  obm.hud.gradient_rect(0, 0, depth_x, hud.h, rgb, alpha, 0)
+  obm.hud.gradient_rect(hud.w - depth_x, 0, depth_x, hud.h, rgb, 0, alpha)
   local strips = 14
   for i = 0, strips - 1 do
     local a = alpha * (1 - (i + 0.5) / strips) ^ 1.6
     local hgt = depth_y / strips
-    obm.hud.rect(0, down + i * hgt, hud.w, hgt + 0.5, rgb, a)
+    obm.hud.rect(0, i * hgt, hud.w, hgt + 0.5, rgb, a)
     obm.hud.rect(0, hud.h - (i + 1) * hgt, hud.w, hgt + 0.5, rgb, a)
   end
 end
@@ -1480,7 +1471,7 @@ end
 -- sizes measured from Reprisal's iPhone screenshot, in ui.
 local STATUS_Y = 0.16
 local STATUS_SYMBOL = 0.0789
-local function draw_banner(hud, s)
+local function draw_banner(hud)
   local A = state.alerts
   local flash_rgb, flash_alpha = argb(A.flash)
   if flash_alpha > 0 then draw_edge_glow(hud, flash_rgb, flash_alpha) end
@@ -1539,7 +1530,8 @@ local function update_weapon_fade(player, dt)
   state.weapon_alpha = approach(state.weapon_alpha, target, 6, dt)
 end
 
-function Reprisal.frame(dt)
+-- Runs on real time (obm.time.real_dt), not the game's time step.
+function Reprisal.frame()
   apply_vanilla()
   local player = obm.world.player()
   local dt = obm.time.real_dt()
@@ -1558,14 +1550,7 @@ function Reprisal.frame(dt)
   update_alerts(player, dt)
 end
 
--- The minimap element's rectangle { x, y, w, h } as last drawn, or nil when
--- the minimap is not shown, for HUD parts placed against it.
-function Reprisal.minimap_element()
-  return state.minimap
-end
-
 function Reprisal.hud_draw()
-  state.minimap = nil
   if not obm.hud.game_hud_shown() then return end
   local player = obm.world.player()
   if not player or not player.alive then return end
@@ -1574,7 +1559,7 @@ function Reprisal.hud_draw()
   hud.ui = L.ui
   local hideout = in_hideout()
   draw_view_reticle(hud, L.s)
-  if enabled("reprisal_warnings") and not hideout then draw_banner(hud, L.s) end
+  if enabled("reprisal_warnings") and not hideout then draw_banner(hud) end
   draw_prompts(hud)
   draw_weapon(hud, L.ui, player)
   draw_ammo_warning(hud, L.ui)
@@ -1583,7 +1568,6 @@ function Reprisal.hud_draw()
   if hideout then return end
   if enabled("reprisal_minimap") then
     draw_minimap(L, player)
-    state.minimap = L.minimap
     local show_rating, details = obm.rating.display()
     if show_rating and enabled("reprisal_rating", false) then
       local m, ui = L.minimap, L.ui

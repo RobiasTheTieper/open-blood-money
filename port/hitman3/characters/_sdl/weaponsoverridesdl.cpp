@@ -1,6 +1,7 @@
 // 47's weapon control's port behaviour, kept out of the game source
 // (port/overrides.json, docs/development/port/overrides.md): the Lua mods hear of each
-// round 47 fires (the weapon_fired event).
+// round 47 fires (the weapon_fired event), and the Reprisal options' out-of-ammo
+// hot-swap, manual reload and aim assist and the aim slowdown mod's auto-aim apply.
 #include "engine/geomsextend/zlnkwhandsactions.h"
 #include "hitman3/characters/zhitman3.h"
 #include "hitman3/characters/hm3items.h"
@@ -22,6 +23,7 @@
 #include "engine/enginedata/enginedatabase.h"
 #include "hitman3/gui/osd.h"
 #include "engine/system/sysinput.h"
+#include "engine/system/_sdl/activecontrollersdl.h"
 #include "engine/globals/globals.h"
 #include "engine/system/_ps2/dot.h"
 #include "engine/mods/_sdl/modhooks.h"
@@ -46,17 +48,14 @@ void ZHM3WeaponsControl::WeaponRoundFire(ZHM3ItemWeapon *pWeapon)
     m_pHitman->FireShotNotify();
     switch (pWeapon->GetWeaponTemplate()->GetWeaponType()) {
     case WT_REVOLVER:
-        SysInput::instance->GetNthDevicePtr(SysInput::eGAMECONTROL_TYPE, SysInput::instance->m_iActiveController)
-            ->StartHaptic(HE_FIRESHOT_REVOLVER, 0.0f, 1.0f, false);
+        PortActiveController()->StartHaptic(HE_FIRESHOT_REVOLVER, 0.0f, 1.0f, false);
         break;
     case WT_PUMPGUN:
     case WT_SHOTGUN:
-        SysInput::instance->GetNthDevicePtr(SysInput::eGAMECONTROL_TYPE, SysInput::instance->m_iActiveController)
-            ->StartHaptic(HE_FIRESHOT_PUMPGUN, 0.0f, 1.0f, false);
+        PortActiveController()->StartHaptic(HE_FIRESHOT_PUMPGUN, 0.0f, 1.0f, false);
         break;
     default:
-        SysInput::instance->GetNthDevicePtr(SysInput::eGAMECONTROL_TYPE, SysInput::instance->m_iActiveController)
-            ->StartHaptic(HE_FIRESHOT, 0.0f, 1.0f, false);
+        PortActiveController()->StartHaptic(HE_FIRESHOT, 0.0f, 1.0f, false);
         break;
     }
     // Port: OUT-OF-AMMO HOT-SWAP starts its wait, as Reprisal's WeaponRoundFire
@@ -77,7 +76,7 @@ void ZHM3WeaponsControl::WeaponRoundFire(ZHM3ItemWeapon *pWeapon)
     PortModOnWeaponFired(pWeapon->GetRef());
 }
 
-// 0x003686f8: ZHM3WeaponsControl::CheckReloadWeapon (596 bytes)
+// Port copy of 0x003686f8: ZHM3WeaponsControl::CheckReloadWeapon (596 bytes) (src/hitman3/characters/zhitman3weaponscontrol.cpp)
 void ZHM3WeaponsControl::CheckReloadWeapon(ZItemWeapon *pWeapon, bool bForce)
 {
     if (!pWeapon) {
@@ -111,7 +110,7 @@ void ZHM3WeaponsControl::CheckReloadWeapon(ZItemWeapon *pWeapon, bool bForce)
 // The auto-aim's target, which Reprisal's Standard aim assist supplies.
 OBM_PRIVATE_MEMBER(ReprisalAutoAimTarget, ZHitman3AutoAim, ZBaseGeom *, m_pAimTarget);
 
-// 0x00322a74: ZHitman3::IsAutoAimEnabled (40 bytes)
+// Port copy of 0x00322a74: ZHitman3::IsAutoAimEnabled (40 bytes) (src/hitman3/characters/zhitman3.cpp)
 bool ZHitman3::IsAutoAimEnabled() const
 {
     if (BuiltinModOption("openblood.aim_slowdown", "enabled")) {

@@ -1,4 +1,5 @@
 #include "engine/debug/_sdl/debugstate.h"
+#include "engine/debug/_sdl/debuggame.h"
 #include "engine/system/_sdl/userfiles.h"
 #include "engine/system/sysinterface.h"
 #include "engine/enginedata/enginedatabase.h"
@@ -7,17 +8,13 @@
 #include "hitman3/levelcontrol/levelcontrolbase.h"
 #include "engine/serializerlib/_ps2/filestreamps2.h"
 #include "hitman3/gui/saveps2.h"
+#include "hitman3/gui/_sdl/savestreamsdl.h"
+#include "engine/system/_sdl/placementnewsdl.h"
 #include "openblood/crt.h"
 #include <SDL3/SDL.h>
 
-#ifndef OPENBLOOD_PLACEMENT_NEW
-#define OPENBLOOD_PLACEMENT_NEW
-inline void *operator new(size_t, void *pAddress) throw() { return pAddress; }
-#endif
-
 extern ZEngineDataBase *g_pEngineData;
 extern ZSysInterface *g_pSysInterface;
-extern ZGameData *g_pGameData;
 
 enum {
     DEBUG_STATE_FILE_PATH = 1024,
@@ -27,13 +24,15 @@ enum {
 };
 
 struct SDebugStateLoad {
-    char s_aLoadGameInfo[sizeof(ZLoadGameInfoPS2)];
+    TPlacementStorage<ZLoadGameInfoPS2> LoadGameInfo;
     ZLoadGameInfoPS2 *pLoadGameInfo;
     int32 lFramesPending;
 };
 
 static SDebugStateLoad s_Load;
 static char s_szDirectory[USER_FILE_MAX_PATH];
+// The files of a state: the record, then the engine's two save streams.
+static const char *const s_aszStateExtensions[] = { "txt", "control", "data" };
 
 static void StrCopy(char *pszDestination, uint32 lSize, const char *pszSource)
 {
@@ -66,16 +65,6 @@ static bool ValidName(const char *pszName)
             return false;
     }
     return true;
-}
-
-static bool PadStream(ZMCOutputStream &Stream, int lSize)
-{
-    static const char s_aZeros[DEBUG_STATE_PAD_CHUNK] = { 0 };
-    while (!Stream.ErrorsExist() && Stream.GetBytesWritten() < lSize) {
-        int lCount = lSize - Stream.GetBytesWritten();
-        Stream.Write(s_aZeros, lCount < DEBUG_STATE_PAD_CHUNK ? lCount : DEBUG_STATE_PAD_CHUNK);
-    }
-    return !Stream.ErrorsExist() && Stream.GetBytesWritten() == lSize;
 }
 
 static const char *StateDirectory()
@@ -117,12 +106,22 @@ static bool WriteMeta(const char *pszName, const char *pszLabel, const char *psz
 
 static void RemoveFiles(const char *pszName)
 {
-    static const char *s_aszExtensions[] = { "txt", "control", "data" };
-    for (uint32 i = 0; i < SDL_arraysize(s_aszExtensions); i++) {
+    for (uint32 i = 0; i < SDL_arraysize(s_aszStateExtensions); i++) {
         char szPath[DEBUG_STATE_FILE_PATH];
-        if (FilePath(pszName, s_aszExtensions[i], szPath, sizeof(szPath)))
+        if (FilePath(pszName, s_aszStateExtensions[i], szPath, sizeof(szPath)))
             SDL_RemovePath(szPath);
     }
+}
+
+// The sizes of the state's two save streams, 0 for a missing one.
+static void ReadStreamSizes(const char *pszName, SDebugSaveState *pState)
+{
+    char szPart[DEBUG_STATE_FILE_PATH];
+    SDL_PathInfo Info;
+    if (FilePath(pszName, "control", szPart, sizeof(szPart)) && SDL_GetPathInfo(szPart, &Info) && Info.type == SDL_PATHTYPE_FILE)
+        pState->lControlSize = static_cast<uint32>(Info.size);
+    if (FilePath(pszName, "data", szPart, sizeof(szPart)) && SDL_GetPathInfo(szPart, &Info) && Info.type == SDL_PATHTYPE_FILE)
+        pState->lDataSize = static_cast<uint32>(Info.size);
 }
 
 static bool ReadMetaFile(const char *pszPath, SDebugSaveState *pState)
@@ -167,12 +166,7 @@ static uint32 ReadState(const char *pszName, SDebugSaveState *pState)
         return 0;
     if (!ReadMetaFile(szPath, pState))
         return 0;
-    char szPart[DEBUG_STATE_FILE_PATH];
-    SDL_PathInfo Info;
-    if (FilePath(pszName, "control", szPart, sizeof(szPart)) && SDL_GetPathInfo(szPart, &Info) && Info.type == SDL_PATHTYPE_FILE)
-        pState->lControlSize = static_cast<uint32>(Info.size);
-    if (FilePath(pszName, "data", szPart, sizeof(szPart)) && SDL_GetPathInfo(szPart, &Info) && Info.type == SDL_PATHTYPE_FILE)
-        pState->lDataSize = static_cast<uint32>(Info.size);
+    ReadStreamSizes(pszName, pState);
     return pState->lControlSize && pState->lDataSize ? 1 : 0;
 }
 
@@ -186,9 +180,8 @@ static const char *CurrentSceneName()
 
 static bool PlayerExists()
 {
-    if (!g_pGameData)
-        return false;
-    return static_cast<ZHM3GameData *>(g_pGameData)->GetHitman() != 0;
+    ZHM3GameData *pGame = DebugGameData();
+    return pGame && pGame->GetHitman() != 0;
 }
 
 bool DebugStateSave(const char *pszName, char *pszMessage, uint32 lMessageSize)
@@ -233,8 +226,8 @@ bool DebugStateSave(const char *pszName, char *pszMessage, uint32 lMessageSize)
             g_pEngineData->SaveGame(Control, Data);
             lControlBytes = Control.GetBytesWritten();
             lDataBytes = Data.GetBytesWritten();
-            if (lControlBytes > 0 && lDataBytes > 0 && lControlBytes <= DEBUG_STATE_CONTROL_SIZE && lDataBytes <= DEBUG_STATE_DATA_SIZE) {
-                if (PadStream(Control, DEBUG_STATE_CONTROL_SIZE) && PadStream(Data, DEBUG_STATE_DATA_SIZE)) {
+            if (lControlBytes > 0 && lDataBytes > 0 && SaveStreamsFitLoadBuffers(static_cast<size_t>(lControlBytes), static_cast<size_t>(lDataBytes))) {
+                if (SaveStreamPad(Control, SAVE_STREAM_CONTROL_SIZE) && SaveStreamPad(Data, SAVE_STREAM_DATA_SIZE)) {
                     bWritten = true;
                 } else {
                     pszFailure = "cannot pad the save-state files to the save block sizes";
@@ -269,7 +262,7 @@ bool DebugStateBeginLoad(const char *pszName, char *pszScene, uint32 lSceneSize,
     char szData[USER_FILE_MAX_PATH];
     SDL_snprintf(szControl, sizeof(szControl), "savestates/%s.control", pszName);
     SDL_snprintf(szData, sizeof(szData), "savestates/%s.data", pszName);
-    s_Load.pLoadGameInfo = new (s_Load.s_aLoadGameInfo) ZLoadGameInfoPS2;
+    s_Load.pLoadGameInfo = new (s_Load.LoadGameInfo.Address()) ZLoadGameInfoPS2;
     s_Load.pLoadGameInfo->SetFilenames(szControl, szData);
     s_Load.lFramesPending = 0;
     StrCopy(pszScene, lSceneSize, State.szScene);
@@ -316,11 +309,10 @@ bool DebugStateDelete(const char *pszName, char *pszMessage, uint32 lMessageSize
         SetMessage(pszMessage, lMessageSize, "no save state with that name");
         return false;
     }
-    static const char *s_aszExtensions[] = { "txt", "control", "data" };
     bool bRemoved = false;
-    for (uint32 i = 0; i < SDL_arraysize(s_aszExtensions); i++) {
+    for (uint32 i = 0; i < SDL_arraysize(s_aszStateExtensions); i++) {
         char szPath[DEBUG_STATE_FILE_PATH];
-        if (!FilePath(pszName, s_aszExtensions[i], szPath, sizeof(szPath)))
+        if (!FilePath(pszName, s_aszStateExtensions[i], szPath, sizeof(szPath)))
             continue;
         if (SDL_RemovePath(szPath))
             bRemoved = true;
@@ -349,12 +341,7 @@ static SDL_EnumerationResult MatchStateFile(void *pUserData, const char *pszDire
     SDL_snprintf(szPath, sizeof(szPath), "%s/%s", pszDirectory, pszName);
     SDebugSaveState State;
     if (ReadMetaFile(szPath, &State)) {
-        char szPart[DEBUG_STATE_FILE_PATH];
-        SDL_PathInfo Info;
-        if (FilePath(State.szName, "control", szPart, sizeof(szPart)) && SDL_GetPathInfo(szPart, &Info) && Info.type == SDL_PATHTYPE_FILE)
-            State.lControlSize = static_cast<uint32>(Info.size);
-        if (FilePath(State.szName, "data", szPart, sizeof(szPart)) && SDL_GetPathInfo(szPart, &Info) && Info.type == SDL_PATHTYPE_FILE)
-            State.lDataSize = static_cast<uint32>(Info.size);
+        ReadStreamSizes(State.szName, &State);
         pEnumeration->pStates[pEnumeration->lCount++] = State;
     }
     return SDL_ENUM_CONTINUE;

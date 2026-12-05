@@ -43,6 +43,13 @@ void InputSetAimLookScale(float fScale);
 // The right stick (or the input script's) is tilted past the dead zone: it
 // breaks the aim assist's lock.
 bool InputLookStickMoved();
+// Reprisal's "pad active" (input device mode 2): the pad drives the game. The
+// port's game-controller flag is also set by the touch controls, which Reprisal
+// counts as a device of their own (mode 3).
+bool InputPadActive();
+// OPENBLOOD_TRACE_MODERN=1 logs the modern layout's and the Reprisal camera's
+// workings (read once).
+bool PortTraceModern();
 // The text a prompt shows for an action or pad button ("[ENTER]") in keyboard
 // mode, or 0 to show the pad icon.
 const char *InputPromptKeyText(const char *pszAction);

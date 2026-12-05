@@ -32,10 +32,10 @@
 #include "engine/enginedata/enginedatabase.h"
 #include "openblood/crt.h"
 #include "engine/drawing/old/_sdl/viewportsdl.h"
-#include "engine/drawing/old/_sdl/watersdl.h"
 #include "engine/system/_sdl/pcdata/pcdata.h"
 #include "engine/system/_sdl/pcdata/pcmaterialfx.h"
 #include "engine/drawing/old/_sdl/pcmaterialsdl.h"
+#include "engine/drawing/old/_sdl/ptrtablesdl.h"
 #include "engine/system/_sdl/portoverride.h"
 #include <SDL3/SDL.h>
 
@@ -63,7 +63,7 @@ static uint32 s_lSceneryLODUsed;
 // starts again empty: every entry's prims are then rebuilt once.
 static SSceneryMeshLOD *SceneryLOD(const ZGeomViewEntry *pEntry, bool bCreate)
 {
-    uint32 lSlot = static_cast<uint32>((reinterpret_cast<uintptr>(pEntry) >> 4) * 2654435761u) & (SCENERY_LOD_SLOTS - 1);
+    uint32 lSlot = PtrHashSDL(pEntry) & (SCENERY_LOD_SLOTS - 1);
     for (;;) {
         SSceneryMeshLOD &Record = s_aSceneryLOD[lSlot];
         if (Record.pEntry == pEntry)
@@ -293,7 +293,10 @@ void ZOldViewBase::AllocatePrimInstances(ZGeomViewEntry *pGeomViewEntry)
             *pPrevPrimInstViewEntry = pPrimInstViewEntry->m_pNextGeomPrim;
         } else {
             const SPrims *pPrim = pPrimInstViewEntry->DrawEntry()->m_pPrimDrawEntry->m_pPrim;
-            uint32 lLODMask;
+            // Port: the game leaves the mask unset for the other types; they
+            // stay at every LOD, as the loop below enters scatter and water
+            // patches.
+            uint32 lLODMask = 0xffffffff;
             if (pPrim->lType == PRIMTYPE_OBJECT) {
                 lLODMask = static_cast<const SPrimObject *>(pPrim)->lLODMask;
             } else if (pPrim->lType < PRIMTYPE_SPRITES_ARRAY || pPrim->lType == PRIMTYPE_BONE_VARIANT || pPrim->lType == PRIMTYPE_STRIPS_DOT3) {
@@ -417,10 +420,6 @@ static bool WaterMirrorEngineRooms()
         s_lEngineRooms = SDL_getenv("OPENBLOOD_WATER_ENGINE_ROOMS") && SDL_atoi(SDL_getenv("OPENBLOOD_WATER_ENGINE_ROOMS")) ? 1 : 0;
     return s_lEngineRooms != 0;
 }
-
-// ZOldDrawIdListMirror::UpdateCameraSpace's bound planes: clip planes 2 to 5.
-enum {
-};
 
 // OPENBLOOD_WATER_BOUND_PLANES=1 keeps the planes around a PC-data water
 // group's bound (UpdateCamera below), for comparisons.
@@ -972,7 +971,9 @@ uint32 ZOldViewBase::CalcTexturePrioity(const SPrims *pPrim, ZPrimInstViewEntry 
             lTexturePriority = 19;
             break;
         default:
+            // Port: the game returns an unset priority here.
             ZDebugBreak();
+            lTexturePriority = 0;
             break;
         }
     }

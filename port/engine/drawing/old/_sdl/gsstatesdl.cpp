@@ -1,4 +1,5 @@
 #include "engine/drawing/old/_sdl/gsstatesdl.h"
+#include "engine/drawing/old/_sdl/rendermathsdl.h"
 #include "engine/drawing/old/_ps2/zolddrawps2.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/geomsbase/zroom.h"
@@ -149,9 +150,7 @@ void GsToDrawState(const SGsStateSDL *pGs, SDrawStateSDL *pState, SFragmentUnifo
         }
     }
     if (pGs->bFog) {
-        pFragment->FogColor[0] = static_cast<float>(pGs->lFogColor >> 16 & 0xff) / 255.0f;
-        pFragment->FogColor[1] = static_cast<float>(pGs->lFogColor >> 8 & 0xff) / 255.0f;
-        pFragment->FogColor[2] = static_cast<float>(pGs->lFogColor & 0xff) / 255.0f;
+        RenderUnpackRGB(pFragment->FogColor, pGs->lFogColor);
         pFragment->FogColor[3] = 1.0f;
     }
     *pFixAlpha = static_cast<uint32>(lAlpha >> 32 & 0xff);

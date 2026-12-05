@@ -32,10 +32,11 @@ void PortPcHudSetCamera(const ZCAMERA *pCamera);
 // screen pixels and the logical pixels per HUD unit across and down, so its
 // projection can be scaled about the screen's top left. False otherwise.
 bool PortPcHudCameraScale(const ZCAMERA *pCamera, float *pfLeft, float *pfScaleX, float *pfScaleY);
-// For the XML menu cameras (MenuCam, DialogCam, TRCCam) with pc_hud_size on:
-// the logical-to-window-pixel scale so 2D menus draw at 1:1 PC pixel size
-// centred in the picture instead of stretched across the whole window.
-// Skipped for menus with 3D weapon viewports (Inventory, PreMiss).
+// For the XML menu cameras (MenuCam, DialogCam, TRCCam, and BackgroundCam
+// under a 2D background) with pc_hud_size on: the logical-to-window-pixel
+// scale so 2D menus draw at 1:1 PC pixel size centred in the picture instead
+// of stretched across the whole window. Skipped while the top window shows 3D
+// items (the inventory and the weapon and upgrade screens).
 bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfScaleY);
 // The scale PortPcMenuCameraScale gives the menus' camera (MenuCam) now, for a
 // menu element that places itself in window pixels (the credits). False while

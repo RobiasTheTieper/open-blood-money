@@ -12,16 +12,13 @@
 #include "engine/drawing/old/_sdl/highlightsdl.h"
 #include "engine/drawing/old/_sdl/shadowmapsdl.h"
 #include "engine/drawing/old/_sdl/staticprojectionsdl.h"
-#include "engine/drawing/old/_ps2/renderps2.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/sysinterfacesdl.h"
-#include "engine/zstdlib/zcameraspace.h"
 #include "engine/system/sysinterface.h"
 #include "engine/system/sysinput.h"
 #include "engine/system/debugbreak.h"
 #include <SDL3/SDL.h>
 
-extern ZSysInterface *g_pSysInterface;
 extern bool g_bInNukeAndRestart;
 
 float g_CamPosOffsetY = 0.0f;

@@ -6,8 +6,8 @@
 class ZGEOM;
 
 // The pause map's live icons (CIngameMap) as the port's HUD additions use
-// them: Instinct mode's markers (reprisalsdl.cpp) and Lua's
-// obm.world.map_icons. The difficulty's choice of icons is already applied,
+// them through Lua's obm.world.map_icons (modluaworld.cpp), such as the
+// Reprisal HUD's minimap. The difficulty's choice of icons is already applied,
 // so the list holds what the pause map would show.
 
 enum EMapIconKindSDL {

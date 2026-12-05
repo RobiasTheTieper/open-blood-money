@@ -1,5 +1,7 @@
 // Pairs a PS2 scene's Wave records with the PC scene's (pcsoundmap.h).
 #include "engine/system/_sdl/pcdata/pcsoundmap.h"
+#include "engine/system/_sdl/pcdata/pcsound.h"
+#include "engine/system/_sdl/portbytes.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,7 +28,6 @@ enum {
     WHD_DATA_IN_STREAMS = 0x0a,
     WHD_RATE = 0x0c,
     WHD_SIZE = 0x18,
-    WHD_IN_STREAM = 0x80,
     // More waves than any scene has (the largest has 1,783).
     WAVE_TABLE_MAX = 16384,
     // How far from its expected place a reordered record is looked for.
@@ -39,30 +40,16 @@ enum EStep {
     STEP_SKIP_PC = 2
 };
 
-uint32 ReadU32(const uint8 *p)
-{
-    return static_cast<uint32>(p[0]) | (static_cast<uint32>(p[1]) << 8) | (static_cast<uint32>(p[2]) << 16) |
-        (static_cast<uint32>(p[3]) << 24);
-}
-
-float ReadFloat(const uint8 *p)
-{
-    const uint32 lBits = ReadU32(p);
-    float fValue;
-    memcpy(&fValue, &lBits, sizeof(fValue));
-    return fValue;
-}
-
 // The Wave table's offset and count, or false.
 bool WaveTable(const uint8 *pSnd, size_t lSndSize, uint32 *plTable, uint32 *plCount)
 {
     if (!pSnd || lSndSize < 4)
         return false;
-    const uint32 lInfo = ReadU32(pSnd);
+    const uint32 lInfo = PortReadU32LE(pSnd);
     if (static_cast<uint64>(lInfo) + SND_INFO_OFFSETS + SND_TYPE_COUNT * 4 > lSndSize)
         return false;
-    const uint32 lCount = ReadU32(pSnd + lInfo + SND_INFO_COUNTS + SND_TYPE_WAVE * 4);
-    const uint32 lTable = ReadU32(pSnd + lInfo + SND_INFO_OFFSETS + SND_TYPE_WAVE * 4);
+    const uint32 lCount = PortReadU32LE(pSnd + lInfo + SND_INFO_COUNTS + SND_TYPE_WAVE * 4);
+    const uint32 lTable = PortReadU32LE(pSnd + lInfo + SND_INFO_OFFSETS + SND_TYPE_WAVE * 4);
     if (lCount > WAVE_TABLE_MAX || static_cast<uint64>(lTable) + static_cast<uint64>(lCount) * 4 > lSndSize)
         return false;
     *plTable = lTable;
@@ -91,10 +78,10 @@ void PcSoundDescribeWave(uint32 lHeaderField, float fDuration, uint8 bGroup, con
     if (!lHeader || !pWhd || static_cast<uint64>(lHeader) + WHD_RECORD_MIN > lWhdSize)
         return;
     const uint8 *pRecord = pWhd + lHeader;
-    if (!ReadU32(pRecord + WHD_RATE) || !ReadU32(pRecord + WHD_SIZE))
+    if (!PortReadU32LE(pRecord + WHD_RATE) || !PortReadU32LE(pRecord + WHD_SIZE))
         return;
     pOut->bHasHeader = true;
-    pOut->bStreamed = (pRecord[WHD_DATA_IN_STREAMS] & WHD_IN_STREAM) != 0;
+    pOut->bStreamed = (pRecord[WHD_DATA_IN_STREAMS] & WAVE_HEADER_IN_STREAM) != 0;
 }
 
 uint32 PcSoundReadWaveTable(const uint8 *pSnd, size_t lSndSize, const uint8 *pWhd, size_t lWhdSize,
@@ -108,11 +95,11 @@ uint32 PcSoundReadWaveTable(const uint8 *pSnd, size_t lSndSize, const uint8 *pWh
     for (uint32 i = 0; i != lCount; i++) {
         SSoundMapWave &Wave = pOut[i];
         memset(&Wave, 0, sizeof(Wave));
-        const uint32 lRecord = ReadU32(pSnd + lTable + i * 4);
+        const uint32 lRecord = PortReadU32LE(pSnd + lTable + i * 4);
         if (static_cast<uint64>(lRecord) + SND_WAVE_SIZE > lSndSize)
             continue;
         const uint8 *p = pSnd + lRecord;
-        PcSoundDescribeWave(ReadU32(p + SND_WAVE_HEADER), ReadFloat(p + SND_WAVE_DURATION), p[SND_WAVE_GROUP], pWhd,
+        PcSoundDescribeWave(PortReadU32LE(p + SND_WAVE_HEADER), PortReadF32LE(p + SND_WAVE_DURATION), p[SND_WAVE_GROUP], pWhd,
             lWhdSize, &Wave);
     }
     return lCount;

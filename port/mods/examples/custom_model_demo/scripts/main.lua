@@ -8,14 +8,12 @@
 local state = {
   active = false,
   layout_title = "",
-  registered = 0,
   overridden = 0,
   spawned = 0,
 }
 
 obm.on("scene_loaded", function(scene_name)
   state.active = obm.scene.is_gameplay()
-  state.registered = 0
   state.overridden = 0
   state.spawned = 0
   if not state.active then return end
@@ -48,10 +46,7 @@ end)
 obm.on("frame", function()
   if not state.active then return end
   local st = obm.models.stats()
-  if st then
-    state.registered = st.registered or 0
-    state.overridden = st.overridden or 0
-  end
+  if st then state.overridden = st.overridden or 0 end
   state.spawned = #(obm.props.list() or {})
 end)
 

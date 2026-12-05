@@ -6,6 +6,7 @@
 #include "engine/system/sysinterface.h"
 #include "engine/system/cconfiguration.h"
 #include "engine/system/sysinput.h"
+#include "engine/system/_sdl/activecontrollersdl.h"
 #include "openblood/crt.h"
 #include "engine/system/_sdl/settingssdl.h"
 
@@ -48,9 +49,7 @@ void ZDefaultOptions::SetOption(EDEFAULT_OPTIONS eOption, int iValue, int iPlaye
             iOldValue = GetOption(eOption, iPlayerNum);
         m_pConfiguration->SetGenericOption("VibrationMode", iValue != 0);
         if (!m_bLoadingOptions && m_bFeedback && iValue != 0 && iOldValue == 0) {
-            SysInput::instance
-                ->GetNthDevicePtr(SysInput::eGAMECONTROL_TYPE, SysInput::instance->m_iActiveController)
-                ->StartHaptic(HE_BUMP_LARGE, 0.0f, 1.0f, true);
+            PortActiveController()->StartHaptic(HE_BUMP_LARGE, 0.0f, 1.0f, true);
         }
         return;
     }

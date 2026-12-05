@@ -29,7 +29,8 @@ void ZHM3LevelControlM00::GetLocalisedText(zstring &sDest, const char *szLocaleP
     char szBfr[256];
     // The disc keeps the PC version's tutorials, which name keys.
     const char *szPlatform = InputKeyboardPrompts() ? "_PC" : "_PS2";
-    sprintf(szBfr, "M00/Tutorials/%s", szLocalePath, szPlatform);
+    // Port: the game passes szPlatform as well, which the format does not use.
+    sprintf(szBfr, "M00/Tutorials/%s", szLocalePath);
     const char *szLocaleString = g_pEngineData->m_pLocaleResources->GetResourceText(szBfr);
     strcat(szBfr, szPlatform);
     if (g_pEngineData->m_pLocaleResources->HasResource(szBfr)) {

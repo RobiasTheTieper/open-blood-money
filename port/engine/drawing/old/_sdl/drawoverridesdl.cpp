@@ -16,8 +16,6 @@
 #include "engine/system/_sdl/pcdata/pcdata.h"
 #include "openblood/crt.h"
 
-extern ZSysInterface *g_pSysInterface;
-
 namespace {
 
 enum {
@@ -155,8 +153,8 @@ void ZOldDrawBase::HandleShadows()
         // PC draw command 7 packs the ranked pair's strength into its alpha,
         // min(4.24 x strength, 255). Every pair of 47 ranks 64 there, so each
         // of his shadows is drawn at full strength, from every light.
-        const float alpha = bPcShadows && !pArray[k].playerPair ? ZMin(pArray[k].fIntensity * (4.24f / 255.0f), 1.0f) : 1.0f;
-        static_cast<ZOldDrawSDL *>(this)->QueueShadow(pArray[k].pLight, pArray[k].pCaster, alpha);
+        const float fAlpha = bPcShadows && !pArray[k].playerPair ? ZMin(pArray[k].fIntensity * (4.24f / 255.0f), 1.0f) : 1.0f;
+        static_cast<ZOldDrawSDL *>(this)->QueueShadow(pArray[k].pLight, pArray[k].pCaster, fAlpha);
     }
     EndShadows();
 }

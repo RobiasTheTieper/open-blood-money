@@ -235,7 +235,7 @@ end
 -- Events -----------------------------------------------------------------
 
 obm.on("init", function()
-  Dev.register(state, Generate, Levels)
+  Dev.register(state)
 end)
 
 obm.on("scene_loaded", function(scene)

@@ -52,7 +52,7 @@ void HighlightSetFill(float fFill);
 // highlight's depth matches the scene's; pRootToClip names the camera.
 // pPrim is the prim drawn, for highlights of some sub-objects only.
 void HighlightRecordMesh(SDrawListSDL *pList, const ZBaseGeom *pOwner, const float *pObjectToClip, uint32 lFirstIndex, uint32 lCount,
-    uint32 lFirstVertex, const float *pRootToClip, SDL_GPUBuffer *vertices = 0, SDL_GPUBuffer *indices = 0, bool pcMaterial = false,
+    uint32 lFirstVertex, const float *pRootToClip, SDL_GPUBuffer *pVertexBuffer = 0, SDL_GPUBuffer *pIndexBuffer = 0, bool bPcMaterial = false,
     const void *pPrim = 0);
 void HighlightSuspendRecording(bool bSuspend);
 

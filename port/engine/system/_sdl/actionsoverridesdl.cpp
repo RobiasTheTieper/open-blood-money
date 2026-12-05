@@ -9,7 +9,6 @@
 #include "engine/globals/globals.h"
 #include "openblood/crt.h"
 #include "engine/system/_sdl/inputportsdl.h"
-#include "hitman3/gui/_sdl/menuportsdl.h"
 #include "engine/system/_sdl/portoverride.h"
 
 // The copied game code below switches on enums without every value, as the game does.
@@ -51,8 +50,10 @@ ZActionMapTree *ZActionManager::ParseExp(ZTokenStream *pkStream)
     ZTokenStream::EToken t;
     char device[24];
     char controlname[24];
-    int devid;
-    int ctrlid;
+    // Port: -1 (no device, no control), as ZSysInput::MapDigital leaves an
+    // unknown device; the game leaves both unset without a SysInput.
+    int devid = -1;
+    int ctrlid = -1;
     float number;
     switch (t = pkStream->Peek()) {
     case ZTokenStream::eOR:

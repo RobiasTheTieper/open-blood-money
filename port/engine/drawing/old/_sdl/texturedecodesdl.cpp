@@ -1,5 +1,6 @@
 #include "engine/drawing/old/_sdl/texturedecodesdl.h"
 #include "engine/drawing/old/_sdl/renderdllsdl.h"
+#include "engine/drawing/zprimcontrolbase.h"
 #include "engine/system/_sdl/pcdata/pctexture.h"
 #include "openblood/crt.h"
 
@@ -358,4 +359,25 @@ bool DecodeTexture(const STextureRecordPS2 *pRecord, const char *pBuffer, STextu
     pOut->lSize = lOffset;
     FillSampler(pRecord, pOut);
     return true;
+}
+
+void TextureBufferResolve(void *pBuffer)
+{
+    char *pBytes = static_cast<char *>(pBuffer);
+    STextureBufferHeaderPS2 *pHeader = static_cast<STextureBufferHeaderPS2 *>(pBuffer);
+    const SHandleTableEntry *pHandles = reinterpret_cast<const SHandleTableEntry *>(pBytes + pHeader->lHandleTableOffset);
+    pHeader->lTextureOffsets = pHandles[pHeader->lTextureOffsets].lOffset;
+    uint32 *pTextureList = reinterpret_cast<uint32 *>(pBytes + pHeader->lTextureOffsets);
+    const uint32 lNrTextures = pTextureList[0];
+    uint32 *pTextureOffsets = pTextureList + 1;
+    for (uint32 i = 0; i != lNrTextures; i++) {
+        if (!pTextureOffsets[i])
+            continue;
+        pTextureOffsets[i] = pHandles[pTextureOffsets[i]].lOffset;
+        STextureRecordPS2 *pRecord = reinterpret_cast<STextureRecordPS2 *>(pBytes + pTextureOffsets[i]);
+        pRecord->lUserData = pRecord->lUserData ? pHandles[pRecord->lUserData].lOffset : 0;
+        pRecord->lOffsetPaletteData = pRecord->lOffsetPaletteData ? pHandles[pRecord->lOffsetPaletteData].lOffset : 0;
+        pRecord->lOffsetTextureData = pRecord->lOffsetTextureData ? pHandles[pRecord->lOffsetTextureData].lOffset : 0;
+        pRecord->lAnimData = 0;
+    }
 }

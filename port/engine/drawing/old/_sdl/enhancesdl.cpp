@@ -1,4 +1,5 @@
 #include "engine/drawing/old/_sdl/enhancesdl.h"
+#include "engine/drawing/old/_sdl/rendermathsdl.h"
 #include "engine/drawing/old/_sdl/shaderssdl.h"
 #include "engine/system/_sdl/settingssdl.h"
 
@@ -34,17 +35,6 @@ static const float AO_BIAS = 2.0f;
 static const float AO_BLUR_SHARPNESS = 24.0f;
 
 static const char *const s_apszPrograms[ENHANCE_PROGRAM_COUNT] = { "enhanceao", "enhanceblur", "enhanceapply", "fxaa", "gamma" };
-
-// Matches cbuffer EnhanceUniforms in enhance.hlsl.
-struct SEnhanceUniformsSDL {
-    float ClipToCamera[16];
-    float CameraToClip[16];
-    float Target[4];
-    float Occlusion[4];
-    float Fog[4];
-    float Blur[4];
-    float Grade[4];
-};
 
 struct SEnhanceGpuSDL {
     SGpuSDL *pGpu;
@@ -162,13 +152,7 @@ static bool EnhanceOpen(SGpuSDL *pGpu)
     }
     if (bReady) {
         SDL_GPUSamplerCreateInfo Info;
-        SDL_zero(Info);
-        Info.min_filter = SDL_GPU_FILTER_LINEAR;
-        Info.mag_filter = SDL_GPU_FILTER_LINEAR;
-        Info.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
-        Info.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-        Info.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-        Info.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        GpuSamplerInfo(&Info, true, SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE);
         s_Enhance.pSampler = SDL_CreateGPUSampler(pDevice, &Info);
         bReady = s_Enhance.pSampler != 0;
     }
@@ -180,6 +164,15 @@ static bool EnhanceOpen(SGpuSDL *pGpu)
     }
     s_Enhance.bOpen = true;
     return true;
+}
+
+static void SetTarget(SEnhanceUniformsSDL *pUniforms)
+{
+    const SGpuViewSDL &View = GpuView();
+    pUniforms->Target[0] = static_cast<float>(View.lWidth);
+    pUniforms->Target[1] = static_cast<float>(View.lHeight);
+    pUniforms->Target[2] = 1.0f / static_cast<float>(View.lWidth);
+    pUniforms->Target[3] = 1.0f / static_cast<float>(View.lHeight);
 }
 
 // Each view's pass data lives until the frame's draw list is submitted.
@@ -196,11 +189,7 @@ static SEnhancePassSDL *NewPass(const uint32 *pViewport)
     SDL_zerop(pPass);
     GpuScissorRect(static_cast<int32>(pViewport[0]), static_cast<int32>(pViewport[1]), static_cast<int32>(pViewport[2]),
         static_cast<int32>(pViewport[3]), true, &pPass->Scissor);
-    const SGpuViewSDL &View = GpuView();
-    pPass->Uniforms.Target[0] = static_cast<float>(View.lWidth);
-    pPass->Uniforms.Target[1] = static_cast<float>(View.lHeight);
-    pPass->Uniforms.Target[2] = 1.0f / static_cast<float>(View.lWidth);
-    pPass->Uniforms.Target[3] = 1.0f / static_cast<float>(View.lHeight);
+    SetTarget(&pPass->Uniforms);
     return pPass->Scissor.w > 0 && pPass->Scissor.h > 0 ? pPass : 0;
 }
 
@@ -270,47 +259,6 @@ static void RunFxaa(void *pData, SDL_GPUCommandBuffer *pCommands)
     Refilter(pCommands, ENHANCE_FXAA, static_cast<SEnhancePassSDL *>(pData));
 }
 
-// Row-vector 4 x 4 inverse by Gauss-Jordan elimination.
-static bool Invert44(float *pOut, const float *pIn)
-{
-    float A[4][8];
-    for (uint32 r = 0; r != 4; r++) {
-        for (uint32 c = 0; c != 4; c++) {
-            A[r][c] = pIn[r * 4 + c];
-            A[r][c + 4] = r == c ? 1.0f : 0.0f;
-        }
-    }
-    for (uint32 c = 0; c != 4; c++) {
-        uint32 lPivot = c;
-        for (uint32 r = c + 1; r != 4; r++) {
-            if (SDL_fabsf(A[r][c]) > SDL_fabsf(A[lPivot][c]))
-                lPivot = r;
-        }
-        if (SDL_fabsf(A[lPivot][c]) < 1e-12f)
-            return false;
-        for (uint32 k = 0; k != 8; k++) {
-            float t = A[c][k];
-            A[c][k] = A[lPivot][k];
-            A[lPivot][k] = t;
-        }
-        float fScale = 1.0f / A[c][c];
-        for (uint32 k = 0; k != 8; k++)
-            A[c][k] *= fScale;
-        for (uint32 r = 0; r != 4; r++) {
-            if (r == c)
-                continue;
-            float fFactor = A[r][c];
-            for (uint32 k = 0; k != 8; k++)
-                A[r][k] -= fFactor * A[c][k];
-        }
-    }
-    for (uint32 r = 0; r != 4; r++) {
-        for (uint32 c = 0; c != 4; c++)
-            pOut[r * 4 + c] = A[r][c + 4];
-    }
-    return true;
-}
-
 void EnhanceBeforePostFilter(SDrawListSDL *pList, const float *pCameraToClip, float fFogScale, float fFogAdd, const uint32 *pViewport)
 {
     const int32 lStrength = Settings().lAmbientOcclusion;
@@ -321,7 +269,7 @@ void EnhanceBeforePostFilter(SDrawListSDL *pList, const float *pCameraToClip, fl
         return;
     SEnhanceUniformsSDL *pUniforms = &pPass->Uniforms;
     SDL_memcpy(pUniforms->CameraToClip, pCameraToClip, sizeof(pUniforms->CameraToClip));
-    if (!Invert44(pUniforms->ClipToCamera, pCameraToClip))
+    if (!RenderInvert44(pUniforms->ClipToCamera, pCameraToClip))
         return;
     pUniforms->Occlusion[0] = AO_RADIUS;
     pUniforms->Occlusion[1] = AO_STRENGTH_MAX * static_cast<float>(lStrength) / static_cast<float>(AMBIENT_OCCLUSION_MAX);
@@ -351,10 +299,7 @@ void EnhanceFinishFrame(SGpuSDL *pGpu)
     const SGpuViewSDL &View = GpuView();
     Pass.Scissor.w = static_cast<int>(View.lWidth);
     Pass.Scissor.h = static_cast<int>(View.lHeight);
-    Pass.Uniforms.Target[0] = static_cast<float>(View.lWidth);
-    Pass.Uniforms.Target[1] = static_cast<float>(View.lHeight);
-    Pass.Uniforms.Target[2] = 1.0f / static_cast<float>(View.lWidth);
-    Pass.Uniforms.Target[3] = 1.0f / static_cast<float>(View.lHeight);
+    SetTarget(&Pass.Uniforms);
     // Gamma g brightens with out = in ^ (1 / g).
     Pass.Uniforms.Grade[0] = static_cast<float>(BRIGHTNESS_DEFAULT) / static_cast<float>(lBrightness);
     Refilter(pGpu->pCommands, ENHANCE_GAMMA, &Pass);

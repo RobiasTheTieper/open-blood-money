@@ -63,7 +63,8 @@ void ZGameData::ZStringToUpper(zstring &sDestination, const char *pszSource)
         unsigned char tmp[5];
         // Port: the PC version's capitals without depending on the locale.
         UTC4CHAR uUpper = Settings().bPcFixes && IsSmallLatin1Letter(uCurrentChar) ? uCurrentChar - 0x20 : toupper(uCurrentChar);
-        int8 iLength = UTC4ToUTF8(tmp, uUpper);
+        // Port: the length as an int, not int8, to index the buffer.
+        int iLength = UTC4ToUTF8(tmp, uUpper);
         tmp[iLength] = 0;
         sDestination += reinterpret_cast<const char *>(tmp);
     }

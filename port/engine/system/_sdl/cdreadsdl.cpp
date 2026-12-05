@@ -34,30 +34,11 @@ static SOverlayFile s_aOverlay[OVERLAY_MAX_FILES];
 static uint32 s_lNumOverlay;
 static uint32 s_lNextOverlaySector = OVERLAY_FIRST_SECTOR;
 
-static bool OverlayRawPath(const char *pszFilename, char *pszOut, size_t lOutSize)
-{
-    const char *pszName = DiscRootName(pszFilename);
-    if (!*pszName)
-        return false;
-    int lWritten = SDL_snprintf(pszOut, lOutSize, "raw/%s", pszName);
-    if (lWritten <= 0 || static_cast<size_t>(lWritten) >= lOutSize)
-        return false;
-    for (char *p = pszOut; *p; p++) {
-        if (*p == '\\') {
-            *p = '/';
-        } else if (*p == ';') {
-            *p = 0;
-            break;
-        }
-    }
-    return true;
-}
-
 static bool OverlayFind(const char *pszFilename, SDiscFile *pFile)
 {
     char szPath[OVERLAY_MAX_PATH];
     size_t lSize = 0;
-    if (!OverlayRawPath(pszFilename, szPath, sizeof(szPath)) || !ModVfsSize(szPath, &lSize))
+    if (!DiscModRawPath(pszFilename, szPath, sizeof(szPath)) || !ModVfsSize(szPath, &lSize))
         return false;
     SOverlayFile *pOverlay = 0;
     for (uint32 i = 0; i < s_lNumOverlay; i++) {

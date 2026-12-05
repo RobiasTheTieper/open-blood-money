@@ -48,7 +48,7 @@ static uint8 *DecodeImage(const ZTextureSDL *pTexture, STextureImageSDL *pImage)
         return 0;
     uint8 *pPixels = static_cast<uint8 *>(SDL_malloc(lSize));
     STextureDecoded Decoded;
-    if (!DecodeTexture(pTexture->m_pRecord, pTexture->m_pBuffer, &Decoded, pPixels) || Decoded.lMipCount > TEXTURE_MAX_LEVELS) {
+    if (!DecodeTexture(pTexture->m_pRecord, pTexture->m_pBuffer, &Decoded, pPixels) || Decoded.lMipCount > TEXTURE_MAX_MIPS) {
         SDL_free(pPixels);
         return 0;
     }
@@ -90,20 +90,6 @@ uint8 *TextureDecodeImage(ZTextureBase *pTexture, STextureImageSDL *pImage)
     return DecodeImage(pSdl, pImage);
 }
 
-static SDL_GPUTexture *CreateGpuTexture(SDL_GPUDevice *pDevice, const STextureImageSDL *pImage)
-{
-    SDL_GPUTextureCreateInfo Info;
-    SDL_zero(Info);
-    Info.type = SDL_GPU_TEXTURETYPE_2D;
-    Info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
-    Info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
-    Info.width = pImage->lWidth;
-    Info.height = pImage->lHeight;
-    Info.layer_count_or_depth = 1;
-    Info.num_levels = pImage->lLevels;
-    return SDL_CreateGPUTexture(pDevice, &Info);
-}
-
 SDL_GPUTexture *TextureForDraw(SDrawListSDL *pList, ZTextureBase *pBase, bool *pLinear)
 {
     ZTextureSDL *pTexture = static_cast<ZTextureSDL *>(pBase);
@@ -126,23 +112,16 @@ SDL_GPUTexture *TextureForDraw(SDrawListSDL *pList, ZTextureBase *pBase, bool *p
         pTexture->m_lGpuState = TEXTURE_STATE_FAILED;
         return 0;
     }
-    pUpload->pTexture = CreateGpuTexture(pDevice, &pUpload->Image);
-    SDL_GPUTransferBufferCreateInfo TransferInfo;
-    SDL_zero(TransferInfo);
-    TransferInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-    TransferInfo.size = pUpload->Image.lSize;
-    pUpload->pTransfer = pUpload->pTexture ? SDL_CreateGPUTransferBuffer(pDevice, &TransferInfo) : 0;
+    pUpload->pTexture = GpuCreateTexture2D(pDevice, pUpload->Image.lWidth, pUpload->Image.lHeight, pUpload->Image.lLevels);
+    pUpload->pTransfer = pUpload->pTexture ? GpuCreateUploadBuffer(pDevice, pPixels, pUpload->Image.lSize) : 0;
+    SDL_free(pPixels);
     if (!pUpload->pTransfer) {
         SDL_Log("texture %s: %s", pTexture->Name(), SDL_GetError());
         if (pUpload->pTexture)
             SDL_ReleaseGPUTexture(pDevice, pUpload->pTexture);
-        SDL_free(pPixels);
         pTexture->m_lGpuState = TEXTURE_STATE_FAILED;
         return 0;
     }
-    SDL_memcpy(SDL_MapGPUTransferBuffer(pDevice, pUpload->pTransfer, false), pPixels, pUpload->Image.lSize);
-    SDL_UnmapGPUTransferBuffer(pDevice, pUpload->pTransfer);
-    SDL_free(pPixels);
     pUploads->lNrPending++;
     TrackTexture(pUpload->pTexture);
     pTexture->m_pGpuTexture = pUpload->pTexture;
@@ -168,20 +147,8 @@ void TextureUploadPending(SDrawListSDL *pList, SDL_GPUCopyPass *pCopy)
     for (uint32 i = 0; i != pUploads->lNrPending; i++) {
         STextureUploadSDL *pUpload = &pUploads->Pending[i];
         for (uint32 lLevel = 0; lLevel != pUpload->Image.lLevels; lLevel++) {
-            SDL_GPUTextureTransferInfo Source;
-            SDL_zero(Source);
-            Source.transfer_buffer = pUpload->pTransfer;
-            Source.offset = pUpload->Image.LevelOffset[lLevel];
-            Source.pixels_per_row = pUpload->Image.LevelWidth[lLevel];
-            Source.rows_per_layer = pUpload->Image.LevelHeight[lLevel];
-            SDL_GPUTextureRegion Region;
-            SDL_zero(Region);
-            Region.texture = pUpload->pTexture;
-            Region.mip_level = lLevel;
-            Region.w = pUpload->Image.LevelWidth[lLevel];
-            Region.h = pUpload->Image.LevelHeight[lLevel];
-            Region.d = 1;
-            SDL_UploadToGPUTexture(pCopy, &Source, &Region, false);
+            GpuUploadTextureLevel(pCopy, pUpload->pTransfer, pUpload->Image.LevelOffset[lLevel], pUpload->pTexture, lLevel, 0,
+                pUpload->Image.LevelWidth[lLevel], pUpload->Image.LevelHeight[lLevel]);
         }
         SDL_ReleaseGPUTransferBuffer(pList->pGpu->pDevice, pUpload->pTransfer);
     }

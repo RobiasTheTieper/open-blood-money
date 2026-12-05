@@ -62,7 +62,7 @@ obm.on("frame", function(dt)
 
   if state.mode == 1 then return end
   local p = obm.world.player()
-  local fx, fy, fz = obm.player.get_forward()
+  local fx, _, fz = obm.player.get_forward()
   if not p or not fx then return end
   local rx, rz = fz, -fx -- right vector on XZ plane
 

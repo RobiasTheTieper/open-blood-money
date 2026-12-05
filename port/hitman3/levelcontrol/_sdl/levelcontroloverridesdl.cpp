@@ -125,6 +125,8 @@ void ZHM3LevelControl::CharacterKilled(REF rCharacter)
             if (bRemoveHarmed)
                 --m_stats.lTargetsWounded;
             break;
+        default:
+            break;
         }
     }
     ChangeToDeadIcon(pActor);

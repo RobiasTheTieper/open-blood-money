@@ -114,6 +114,9 @@ void ZHM3LevelControlM13::FrameUpdate()
         // (0x17d53b8) no longer sets the heartbeat boost, so the picture does not
         // clear on each beat.
         static bool s_bHeartbeatEcho;
+        // A restart between a beat and its echo must not carry the echo over.
+        if (fFrameTime < 0.1f)
+            s_bHeartbeatEcho = false;
         const bool bReprisalBeat = BuiltinModOption("openblood.reprisal_aim", "vibration");
         if (bReprisalBeat && s_bHeartbeatEcho && fFrameTime - m_fLastHeartBeat > 0.3f) {
             s_bHeartbeatEcho = false;

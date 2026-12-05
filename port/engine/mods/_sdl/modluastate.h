@@ -6,8 +6,10 @@
 // modluaworld.cpp (scene, world, player, mission, AI), modluapresentation.cpp
 // (HUD, UI, camera, lights, audio, shaders, 3D drawing), modluagameplay.cpp
 // (actions, ghosts, networking, projectiles, contracts), modluascripts.cpp
-// (the scene script bridge and obm.api) and modluaconsole.cpp (the F12
-// console). docs/modding/README.md documents the Lua side.
+// (the scene script bridge and obm.api), modluagame.cpp, modluaequipment.cpp
+// and modluamission.cpp (described below), modluainstinct.cpp and
+// modluaconsole.cpp (the F12 console). docs/modding/README.md documents the
+// Lua side.
 
 #include "engine/mods/_sdl/modlua.h"
 #include "engine/mods/_sdl/modmanager.h"
@@ -64,6 +66,9 @@ extern "C" {
 #include "lauxlib.h"
 #include "lualib.h"
 }
+
+class ZActionMenuBase;
+class ZSoundObject;
 
 extern ZEngineDataBase *g_pEngineData;
 extern ZGameData *g_pGameData;
@@ -158,6 +163,8 @@ struct SModProjectile {
     float fLife;
     uint32 lRgb;
     int lOnHitRef;
+    // Tells a slot's projectile from one spawned into it by its own on_hit.
+    uint32 lSerial;
 };
 
 struct SModContextAction {
@@ -478,6 +485,7 @@ struct SModLuaState {
     SModAiTag aAiTags[MOD_LUA_MAX_AI_TAGS];
     // Projectiles
     SModProjectile aProjectiles[MOD_LUA_MAX_PROJECTILES];
+    uint32 lProjectileSerial;
     // The F12 console, its Lua prompt and the contract creator draft
     bool bConsoleOpen;
     bool bPendingHotReload;
@@ -542,6 +550,28 @@ void ModLuaLevelMissionScriptsUnloaded();
 SLuaModRecord *ModLuaCreateModEnvironment(lua_State *L, const char *pszModId);
 
 ZHM3GameData *HM3Game();
+// 47 (0 before the level has him).
+ZHitman3 *ModHitman();
+// The mod of this id when it is active (loaded and switched on), else 0.
+const SModInfo *ModLuaFindActiveMod(const char *pszModId);
+// The record of the mod whose Lua code is running, or 0.
+inline SLuaModRecord *ModLuaCallerRecord()
+{
+    return g_ModLua.lCurrentMod >= 0 && g_ModLua.lCurrentMod < g_ModLua.lModCount ? &g_ModLua.aMods[g_ModLua.lCurrentMod] : 0;
+}
+// The vanilla HUD element of this name (obm.hud's "health", "weapon" and so
+// on, ignoring case: an EModHudElement), or -1.
+int32 ModHudElementIndex(const char *pszName);
+// Calls pfnVisit for each sound the level's music controller plays: its music
+// (bMusic true), then the music its emitters play (its other sources and its
+// 3D music). False, with no calls, outside a level.
+bool ModVisitMusicSounds(void (*pfnVisit)(ZSoundObject *pSound, bool bMusic, void *pContext), void *pContext);
+// An action or pickup menu's entries in the order the player meets them, from
+// the focused one (the first while the menu is closed): how many there are (0
+// for a missing or disabled menu), and the object of the nth, which is 0 for
+// Cancel, an entry without one and 47 himself.
+uint32 ModActionMenuCount(ZActionMenuBase *pMenu);
+ZGEOM *ModActionMenuObject(ZActionMenuBase *pMenu, uint32 n);
 bool IsGameplayScene(const char *pszScene);
 void SceneBaseName(const char *pszScene, char *pszOut, size_t lSize);
 void LuaCallBegin();
@@ -558,6 +588,25 @@ ZGEOM *CheckGeomArg(lua_State *L, int lArg);
 inline bool ModIsFinite(double fValue)
 {
     return !SDL_isnan(fValue) && !SDL_isinf(fValue);
+}
+// The number at pszKey of the table at lIndex, when it is one (a numeric string
+// too, as lua_isnumber says): false, leaving *pOut alone, otherwise.
+inline bool ModReadNumberField(lua_State *L, int lIndex, const char *pszKey, lua_Number *pOut)
+{
+    lua_getfield(L, lIndex, pszKey);
+    const bool bOk = lua_isnumber(L, -1) != 0;
+    if (bOk)
+        *pOut = lua_tonumber(L, -1);
+    lua_pop(L, 1);
+    return bOk;
+}
+inline bool ModReadFloatField(lua_State *L, int lIndex, const char *pszKey, float *pfOut)
+{
+    lua_Number fValue = 0.0;
+    const bool bOk = ModReadNumberField(L, lIndex, pszKey, &fValue);
+    if (bOk)
+        *pfOut = static_cast<float>(fValue);
+    return bOk;
 }
 // luaL_checknumber and luaL_optnumber for values the engine keeps (scales,
 // places, colours): NaN and infinities raise an argument error.

@@ -2,12 +2,12 @@
 #define OPENBLOOD_PORT_ENGINE_DRAWING_OLD__SDL_TEXTURESDL_H
 
 #include "engine/drawing/old/_sdl/drawlistsdl.h"
+#include "engine/drawing/old/_sdl/texturedecodesdl.h"
 
 struct ZTextureSDL;
 class ZTextureBase;
 
 enum {
-    TEXTURE_MAX_LEVELS = 12,
     TEXTURE_MAX_UPLOADS = 512
 };
 
@@ -21,9 +21,9 @@ struct STextureImageSDL {
     uint32 lWidth;
     uint32 lHeight;
     uint32 lLevels;
-    uint32 LevelWidth[TEXTURE_MAX_LEVELS];
-    uint32 LevelHeight[TEXTURE_MAX_LEVELS];
-    uint32 LevelOffset[TEXTURE_MAX_LEVELS];
+    uint32 LevelWidth[TEXTURE_MAX_MIPS];
+    uint32 LevelHeight[TEXTURE_MAX_MIPS];
+    uint32 LevelOffset[TEXTURE_MAX_MIPS];
     uint32 lSize;
     bool bLinear;
     bool bClampU;

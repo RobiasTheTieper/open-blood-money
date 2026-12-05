@@ -77,7 +77,7 @@ void ZHM3InputControl::UpdateBaseMovementsConsole()
         // OPENBLOOD_TRACE_MODERN=1 logs getting on and off a climb and its lean.
         static int32 s_lLastClimb;
         static const char *const s_apszClimb[] = { "off", "on", "lean" };
-        if (lClimb != s_lLastClimb && SDL_getenv("OPENBLOOD_TRACE_MODERN"))
+        if (lClimb != s_lLastClimb && PortTraceModern())
             SDL_Log("modern climb: movement %d, %s", pHitman->GetActiveMovementType(), s_apszClimb[lClimb]);
         s_lLastClimb = lClimb;
     }

@@ -322,8 +322,7 @@ static void PushOutfit(lua_State *L, ZHM3HmAs *pOutfit, ZHitman3 *pHitman)
 
 static int LuaPlayerOutfit(lua_State *L)
 {
-    ZHM3GameData *pGame = HM3Game();
-    ZHitman3 *pHitman = pGame ? pGame->GetHitman() : 0;
+    ZHitman3 *pHitman = ModHitman();
     if (!pHitman || !pHitman->GetCurrentSuit()) {
         lua_pushnil(L);
         return 1;
@@ -338,8 +337,7 @@ static int LuaWorldOutfits(lua_State *L)
     lua_newtable(L);
     if (!g_pEngineData || !g_pEngineData->m_pRoot)
         return 1;
-    ZHM3GameData *pGame = HM3Game();
-    ZHitman3 *pHitman = pGame ? pGame->GetHitman() : 0;
+    ZHitman3 *pHitman = ModHitman();
     int lIndex = 1;
     for (const ZBaseGeom *pBase = g_pEngineData->m_pRoot->m_pBaseGeom; pBase; g_pEngineData->m_pRoot->RecurGetNext(&pBase)) {
         ZGEOM *pGeom = pBase->m_pExtraGeom;
@@ -356,8 +354,7 @@ static int LuaWorldOutfits(lua_State *L)
 // works too.
 static int LuaPlayerSetDisguise(lua_State *L)
 {
-    ZHM3GameData *pGame = HM3Game();
-    ZHitman3 *pHitman = pGame ? pGame->GetHitman() : 0;
+    ZHitman3 *pHitman = ModHitman();
     ZHM3HmAs *pOutfit = 0;
     ZGEOM *pSource = 0;
     if (lua_type(L, 1) == LUA_TSTRING) {
@@ -409,9 +406,10 @@ static int LuaWorldItemTemplates(lua_State *L)
 static int LuaWorldSpawnItem(lua_State *L)
 {
     ZItemTemplate *pTemplate = FindTemplate(luaL_checkstring(L, 1));
-    const float vPos[3] = { static_cast<float>(luaL_checknumber(L, 2)), static_cast<float>(luaL_checknumber(L, 3)),
-        static_cast<float>(luaL_checknumber(L, 4)) };
-    const float fYaw = static_cast<float>(luaL_optnumber(L, 5, 0.0)) * (3.14159265f / 180.0f);
+    // A NaN place would stay in the item's matrix (MoveGeomWorldPos).
+    const float vPos[3] = { static_cast<float>(ModCheckFinite(L, 2)), static_cast<float>(ModCheckFinite(L, 3)),
+        static_cast<float>(ModCheckFinite(L, 4)) };
+    const float fYaw = static_cast<float>(ModOptFinite(L, 5, 0.0)) * (3.14159265f / 180.0f);
     ZItem *pItem = pTemplate && g_pEngineData ? pTemplate->CreateItem(g_pEngineData->m_pRoot, ITEM_RESOURCE_ID, false, false) : 0;
     if (!pItem) {
         lua_pushnil(L);
@@ -431,8 +429,7 @@ static int LuaWorldSpawnItem(lua_State *L)
 static int LuaPlayerInventory(lua_State *L)
 {
     lua_newtable(L);
-    ZHM3GameData *pGame = HM3Game();
-    ZHitman3 *pHitman = pGame ? pGame->GetHitman() : 0;
+    ZHitman3 *pHitman = ModHitman();
     REFTAB *pInventory = pHitman && pHitman->InitInventoryPtr() ? pHitman->GetInventory() : 0;
     if (!pInventory)
         return 1;
@@ -452,8 +449,7 @@ static int LuaPlayerInventory(lua_State *L)
 
 static int LuaPlayerRemoveItem(lua_State *L)
 {
-    ZHM3GameData *pGame = HM3Game();
-    ZHitman3 *pHitman = pGame ? pGame->GetHitman() : 0;
+    ZHitman3 *pHitman = ModHitman();
     const REF rItem = static_cast<REF>(luaL_checkinteger(L, 1));
     const bool bOwned = pHitman && pHitman->InitInventoryPtr() && pHitman->IsItemInInventory(rItem);
     if (bOwned) {
@@ -499,7 +495,7 @@ struct SWeaponUsed {
 };
 static SWeaponUsed s_aWeaponUsed[32];
 static int32 s_lWeaponUsedNext = 0;
-static int32 s_lFrameHeadShots = 0;
+static uint32 s_lFrameHeadShots = 0;
 
 void PortModOnWeaponUsed(REF rWeapon, REF rVictim)
 {
@@ -540,8 +536,7 @@ void ModPushKillInfo(lua_State *L, ZHM3Actor *pActor)
         pWeapon = pActor->m_pLastDamageFromWeapon;
     const bool bAccident = pActor->IsAccidentKilled();
     const char *pszClass = pWeapon ? ModItemClassName(ItemTypeOf(pWeapon)) : "";
-    ZHM3GameData *pGame = HM3Game();
-    ZHitman3 *pHitman = pGame ? pGame->GetHitman() : 0;
+    ZHitman3 *pHitman = ModHitman();
     ZHM3HmAs *pSuit = pHitman ? pHitman->GetCurrentSuit() : 0;
     lua_createtable(L, 0, 8);
     lua_pushstring(L, bAccident ? "accident" : (pszClass[0] ? pszClass : "unknown"));

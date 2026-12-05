@@ -43,7 +43,7 @@ obm.on("frame", function(dt)
     if a.alive and a.species == "human" and drawn < 12 then
       local d = math.sqrt((a.x - p.x)^2 + (a.z - p.z)^2)
       if d < 1800 then
-        local fx, fy, fz = obm.ai.get_forward(a.ref)
+        local fx, _, fz = obm.ai.get_forward(a.ref)
         if fx then
           local col = (a.role == "target") and 0xe02828 or (obm.ai.is_enforcer(a.ref) and 0xf0b020 or 0x38e070)
           obm.draw3d.cone(a.x, a.y + 8, a.z, fx, 0.0, fz, 420.0, 32.0, col, 0.58, false)

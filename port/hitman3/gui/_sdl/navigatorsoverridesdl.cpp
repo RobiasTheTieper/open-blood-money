@@ -76,7 +76,9 @@ void ZBootCheck::Update(bool bPushed)
     if (iStatus == m_iStatus)
         return;
     m_iStatus = iStatus;
-    zstring *psMessage;
+    // Port: the game leaves the message unset for a status it does not name (the
+    // port's BootCheck gives SUCCESS only).
+    zstring *psMessage = &m_sNoMCMessage;
     switch (iStatus) {
     case IHM3SaveInterface::MEMCARD_NONE:
     case IHM3SaveInterface::MEMCARD_WRONG_TYPE:
@@ -133,6 +135,12 @@ bool PortBootCheck2::PortDoStateAction(EState eState, bool bInit)
 typedef ZListDataInterface *MenuElementsListDataFunction(const char *pszName);
 OBM_PRIVATE_MEMBER(MenuElementsListData, ZMenuElements, MenuElementsListDataFunction, GetListDataInterface);
 
+ZButtonConfigurationList *PortButtonConfigurationList()
+{
+    return static_cast<ZButtonConfigurationList *>(
+        (g_pGameData->GetMenuElements()->*OBM_PRIVATE(MenuElementsListData))("ButtonConfigurationList"));
+}
+
 // ZDefaultButton::Click is ZDefaultButton's key function (portoverride.h).
 struct PortDefaultButton : ZDefaultButton {
     void PortClick(eZWUserEvents eEvent, int32 iSubCommand, ZXMLGUISystem *pGUI)
@@ -148,8 +156,7 @@ void PortDefaultButton::PortClick(eZWUserEvents eEvent, int32 iSubCommand, ZXMLG
     Action::instance->RevertToDefault();
     PortResetButtons(GetHM3GameData()->GetLevelLinking());
 
-    ZButtonConfigurationList *pList = static_cast<ZButtonConfigurationList *>(
-        (g_pGameData->GetMenuElements()->*OBM_PRIVATE(MenuElementsListData))("ButtonConfigurationList"));
+    ZButtonConfigurationList *pList = PortButtonConfigurationList();
     pList->m_bInvalidate = true;
     g_pGameData->GetMenuElements()->GetXMLGUISystem()->GetTopWindow()->Invalidate();
 }

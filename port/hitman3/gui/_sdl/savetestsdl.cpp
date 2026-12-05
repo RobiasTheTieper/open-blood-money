@@ -1,32 +1,14 @@
 #include "hitman3/gui/_sdl/savetestsdl.h"
+#include "hitman3/gui/_sdl/savestreamsdl.h"
 #include "hitman3/gui/saveps2.h"
 #include "engine/enginedata/enginedatabase.h"
+#include "engine/system/_sdl/placementnewsdl.h"
 #include "openblood/crt.h"
 #include <SDL3/SDL.h>
 
-#ifndef OPENBLOOD_PLACEMENT_NEW
-#define OPENBLOOD_PLACEMENT_NEW
-inline void *operator new(size_t, void *pAddress) throw() { return pAddress; }
-#endif
-
 extern ZEngineDataBase *g_pEngineData;
 
-enum {
-    SAVE_TEST_CONTROL_SIZE = 0x6400,
-    SAVE_TEST_DATA_SIZE = 0xa8400,
-    SAVE_TEST_PAD_CHUNK = 0x400
-};
-
-static char s_aLoadGameInfo[sizeof(ZLoadGameInfoPS2)];
-
-static void PadStream(ZMCOutputStream &Stream, int lSize)
-{
-    static const char s_aZeros[SAVE_TEST_PAD_CHUNK] = { 0 };
-    while (!Stream.ErrorsExist() && Stream.GetBytesWritten() < lSize) {
-        int lCount = lSize - Stream.GetBytesWritten();
-        Stream.Write(s_aZeros, lCount < SAVE_TEST_PAD_CHUNK ? lCount : SAVE_TEST_PAD_CHUNK);
-    }
-}
+static TPlacementStorage<ZLoadGameInfoPS2> s_LoadGameInfo;
 
 static int SaveTestTarget()
 {
@@ -40,10 +22,10 @@ static void SaveTestWrite(const char *pszControl, const char *pszData)
     ZMCOutputStream Data(0, 0, pszData);
     g_pEngineData->SaveGame(Control, Data);
     SDL_Log("save test: %s %d bytes, %s %d bytes", pszControl, Control.GetBytesWritten(), pszData, Data.GetBytesWritten());
-    if (Control.GetBytesWritten() > SAVE_TEST_CONTROL_SIZE || Data.GetBytesWritten() > SAVE_TEST_DATA_SIZE)
+    if (!SaveStreamsFitLoadBuffers(static_cast<size_t>(Control.GetBytesWritten()), static_cast<size_t>(Data.GetBytesWritten())))
         SDL_Log("save test: save larger than the load buffers");
-    PadStream(Control, SAVE_TEST_CONTROL_SIZE);
-    PadStream(Data, SAVE_TEST_DATA_SIZE);
+    SaveStreamPad(Control, SAVE_STREAM_CONTROL_SIZE);
+    SaveStreamPad(Data, SAVE_STREAM_DATA_SIZE);
 }
 
 bool SaveTestFrame()
@@ -60,7 +42,7 @@ bool SaveTestFrame()
     if (lFrame != s_lTarget)
         return false;
     SaveTestWrite("savetest.control", "savetest.data");
-    ZLoadGameInfoPS2 *pInfo = new (s_aLoadGameInfo) ZLoadGameInfoPS2;
+    ZLoadGameInfoPS2 *pInfo = new (s_LoadGameInfo.Address()) ZLoadGameInfoPS2;
     pInfo->SetFilenames("savetest.control", "savetest.data");
     g_pEngineData->LoadGame();
     return true;

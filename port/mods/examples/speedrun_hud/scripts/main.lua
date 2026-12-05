@@ -45,6 +45,15 @@ local function save_pbs()
   obm.storage.write("pbs", state.pbs)
 end
 
+-- The living targets; actor_killed counts kills of the same role.
+local function count_targets()
+  local n = 0
+  for _, a in ipairs(obm.world.actors()) do
+    if a.role == "target" and a.alive then n = n + 1 end
+  end
+  return n
+end
+
 obm.on("init", function()
   load_pbs()
   obm.log("speedrun timer ready (F2 resets the timer)")
@@ -60,24 +69,14 @@ obm.on("scene_loaded", function(scene_name)
   state.total_targets = 0
   state.pb = state.pbs[state.scene]
   if not state.active then return end
-  local actors = obm.world.actors()
-  for _, a in ipairs(actors) do
-    if a.role == "target" and a.alive then
-      state.total_targets = state.total_targets + 1
-    end
-  end
+  state.total_targets = count_targets()
 end)
 
 obm.on("frame", function(dt)
   if not state.active then return end
   state.timer = state.timer + (dt or 0.0)
   if state.total_targets == 0 and state.timer >= 0.25 then
-    local actors = obm.world.actors()
-    for _, a in ipairs(actors) do
-      if (a.role == "target" or a.role == "optional_target") and a.alive then
-        state.total_targets = state.total_targets + 1
-      end
-    end
+    state.total_targets = count_targets()
   end
   if obm.input.just_pressed("F2") then
     state.timer = 0.0

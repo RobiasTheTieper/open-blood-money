@@ -87,6 +87,9 @@ static void Sample(uint32 lCell, SVec p, SColor *pColor, float *pfAlpha)
 {
     const float fCentre = ICON_CELL * 0.5f;
     SVec q = { p.x - fCentre, p.y - fCentre };
+    // Outside every shape: no coverage, and black rather than whatever the
+    // caller's colour held (it is weighted by the coverage).
+    pColor->r = pColor->g = pColor->b = 0.0f;
     *pfAlpha = 0.0f;
     if (lCell == CELL_START) {
         // A grey arrowhead pointing right, lighter at the top.

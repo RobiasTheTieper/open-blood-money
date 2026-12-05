@@ -18,6 +18,8 @@
 --     * Minimalist weapon/ammo panel with readable weapon name, large magazine
 --       and reserve counters, and quiet disguise chip when holstered.
 
+local approach = require("approach")
+
 local Woa = {}
 
 local OBSIDIAN = 0x0d1016
@@ -52,12 +54,6 @@ local state = {
 
 local function enabled(key)
   return obm.config.get(key, true) == true
-end
-
-local function approach(value, target, rate, dt)
-  local step = rate * dt
-  if value < target then return math.min(value + step, target) end
-  return math.max(value - step, target)
 end
 
 local WEAPON_LABELS = {
@@ -278,7 +274,7 @@ local function draw_map_marker(m, unit)
   end
 end
 
-local function draw_minimap(h, player, preview)
+local function draw_minimap(h, player)
   local pose = obm.camera.get_pose()
   if not pose then return end
   local r = MAP_RADIUS * h
@@ -515,7 +511,7 @@ function Woa.hud_draw()
 
   local left, top, r
   if enabled("woa_minimap") then
-    left, top, r = draw_minimap(h, player, preview)
+    left, top, r = draw_minimap(h, player)
     if left then
       draw_status_pills(h, left, top, r * 2, player, preview)
     end

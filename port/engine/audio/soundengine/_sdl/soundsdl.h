@@ -39,6 +39,10 @@ public:
 // cutscene owns the screen, and every voice resumes afterwards.
 void SoundMoviePause(bool bPause);
 
+// Writes 16-bit PCM samples as a WAV file (the sound and movie dumps). False
+// when the file cannot be created.
+bool SoundWriteWaveFile(const char *pszPath, const void *pPcm, uint32 lDataSize, uint32 lChannels, uint32 lRate);
+
 // Custom mod audio playback (.wav from memory/ModVFS) mixed alongside game voices.
 bool SoundModPlayWav(const void *pWavData, size_t lSize, float fVolume, bool bLoop, const char *pszEmitter = 0);
 bool SoundModPlayWav3D(const void *pWavData, size_t lSize, float x, float y, float z, float fRange, float fVolume, bool bLoop, const char *pszEmitter = 0);

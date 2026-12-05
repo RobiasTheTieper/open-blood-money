@@ -206,10 +206,6 @@ struct STouchRenderSnapshotSDL {
     STouchButtonRectSDL aButtons[TOUCH_BTN_COUNT];
     float afButtonPress[TOUCH_BTN_COUNT];
     float fThrowCharge;
-    float fSkipPromptAlpha;
-    bool bInventoryLatched;
-    bool bSneakToggled;
-    bool bInstinctActive;
     // The Reprisal scope's zoom toggle has zoomed in (its icon offers 2X).
     bool bScopeZoomed;
     STouchRippleSDL aRipples[4];

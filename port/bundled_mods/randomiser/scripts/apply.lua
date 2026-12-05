@@ -1,6 +1,8 @@
 -- Makes the world match a contract when the player presses START: the roles
 -- on the map, 47's start and loadout, the item shuffle and the extra tools.
 
+local Items = require("items")
+
 local Apply = {}
 
 -- 47's starting gear the loadout replaces; coins and binoculars stay.
@@ -8,17 +10,6 @@ local LOADOUT_REPLACES = {
   fiber_wire = true, poison = true, sedative = true, explosive = true, detonator = true, pistol = true, smg = true,
   shotgun = true, rifle = true, sniper = true, melee = true, lockpick = true, ammo = true,
 }
-local SHUFFLE_CLASSES = {
-  pistol = true, smg = true, shotgun = true, rifle = true, sniper = true, melee = true, poison = true,
-  sedative = true, explosive = true, lockpick = true, equipment = true, ammo = true,
-}
-
-local function matches_any(name, patterns)
-  for _, pattern in ipairs(patterns or {}) do
-    if name:find(pattern) then return true end
-  end
-  return false
-end
 
 -- Where an extra tool lies near (x, z): not through a wall from its anchor,
 -- and resting on the floor.
@@ -43,8 +34,8 @@ end
 local function shuffle_items(rng, level)
   local items = {}
   for _, item in ipairs(obm.world.items()) do
-    if not item.owned and item.state == 1 and SHUFFLE_CLASSES[item.class] and not (item.x == 0 and item.z == 0)
-      and not item.name:find("Controllers!", 1, true) and not matches_any(item.name, level.protect) then
+    if Items.loose_item_usable(item) and Items.SHUFFLE_CLASSES[item.class]
+      and not Items.matches_any(item.name, level.protect) then
       items[#items + 1] = item
     end
   end

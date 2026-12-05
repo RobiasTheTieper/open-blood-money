@@ -33,7 +33,7 @@ void ZResourceManager::SetupResourceGroups(ZWINGROUP *pWinGroupResources, ZGROUP
     m_pWinGroupGraphic = static_cast<ZWINGROUP *>(pWinGroupResources->FindGeom("Graphic", 0));
     m_pWinGroupButtonGraphic = static_cast<ZWINGROUP *>(pWinGroupResources->FindGeom("ButtonGraphic", 0));
     m_pWinGroupFrames = static_cast<ZWINGROUP *>(pWinGroupResources->FindGeom("Frames", 0));
-    char *pszFontNames[NUM_OF_FONTS] = { "Header", "Menu", "Text" };
+    const char *pszFontNames[NUM_OF_FONTS] = { "Header", "Menu", "Text" };
     for (int i = 0; i < NUM_OF_FONTS; i++) {
         m_pFonts[i] = static_cast<ZTTFONT *>(pGroupFonts->FindGeom(pszFontNames[i], 0));
     }

@@ -23,7 +23,6 @@
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/pcdata/pctexture.h"
 #include <SDL3/SDL.h>
-#include <zlib.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -33,10 +32,7 @@ enum {
     ART_WIDTH = 1024,
     ART_HEIGHT = 768,
     ART_MIPS = 6,
-    ART_MAX_TILES = 96,
-    ZIP_END_SIGNATURE = 0x06054b50,
-    ZIP_CENTRAL_SIGNATURE = 0x02014b50,
-    ZIP_LOCAL_SIGNATURE = 0x04034b50
+    ART_MAX_TILES = 96
 };
 
 struct SCpuImage {
@@ -63,126 +59,6 @@ struct SArtState {
 };
 
 static SArtState s_Art;
-
-static uint16 ReadU16(const uint8 *p)
-{
-    return static_cast<uint16>(p[0] | (p[1] << 8));
-}
-
-static uint32 ReadU32(const uint8 *p)
-{
-    return static_cast<uint32>(p[0]) | (static_cast<uint32>(p[1]) << 8) | (static_cast<uint32>(p[2]) << 16) | (static_cast<uint32>(p[3]) << 24);
-}
-
-static bool EndsWithIgnoreCase(const char *pszText, const char *pszSuffix)
-{
-    const size_t lText = strlen(pszText);
-    const size_t lSuffix = strlen(pszSuffix);
-    return lText >= lSuffix && SDL_strcasecmp(pszText + (lText - lSuffix), pszSuffix) == 0;
-}
-
-static bool ReadAt(SDL_IOStream *pIo, uint32 lOffset, void *pDst, uint32 lSize)
-{
-    return SDL_SeekIO(pIo, static_cast<Sint64>(lOffset), SDL_IO_SEEK_SET) >= 0 && SDL_ReadIO(pIo, pDst, lSize) == lSize;
-}
-
-static bool InflateRaw(const uint8 *pSrc, uint32 lSrcSize, uint8 *pDst, uint32 lDstSize)
-{
-    z_stream Stream;
-    SDL_zero(Stream);
-    Stream.next_in = const_cast<Bytef *>(pSrc);
-    Stream.avail_in = lSrcSize;
-    Stream.next_out = pDst;
-    Stream.avail_out = lDstSize;
-    if (inflateInit2(&Stream, -15) != Z_OK)
-        return false;
-    const int iRes = inflate(&Stream, Z_FINISH);
-    inflateEnd(&Stream);
-    return iRes == Z_STREAM_END || (iRes == Z_OK && Stream.avail_out == 0);
-}
-
-// The first member of a scene ZIP whose name ends in pszSuffix (".TEX"),
-// malloc'd, or 0.
-static uint8 *ReadZipMember(const char *pszZip, const char *pszSuffix, uint32 *plSize)
-{
-    *plSize = 0;
-    SDL_IOStream *pIo = SDL_IOFromFile(pszZip, "rb");
-    if (!pIo)
-        return 0;
-    uint8 *pResult = 0;
-    uint8 *pCentral = 0;
-    const Sint64 lFileSize = SDL_GetIOSize(pIo);
-    if (lFileSize >= 22 && lFileSize <= 0x7fffffff) {
-        const uint32 lZipSize = static_cast<uint32>(lFileSize);
-        const uint32 lTailSize = SDL_min(lZipSize, 65557u);
-        uint8 *pTail = static_cast<uint8 *>(malloc(lTailSize));
-        int32 lEocd = -1;
-        if (pTail && ReadAt(pIo, lZipSize - lTailSize, pTail, lTailSize)) {
-            for (int32 i = static_cast<int32>(lTailSize) - 22; i >= 0 && lEocd < 0; i--) {
-                if (ReadU32(pTail + i) == ZIP_END_SIGNATURE)
-                    lEocd = i;
-            }
-        }
-        uint32 lEntries = 0, lCentralSize = 0, lCentralOffset = 0;
-        if (lEocd >= 0) {
-            lEntries = ReadU16(pTail + lEocd + 10);
-            lCentralSize = ReadU32(pTail + lEocd + 12);
-            lCentralOffset = ReadU32(pTail + lEocd + 16);
-        }
-        free(pTail);
-        if (lEntries && lCentralOffset <= lZipSize && lCentralSize <= lZipSize - lCentralOffset) {
-            pCentral = static_cast<uint8 *>(malloc(lCentralSize));
-            if (pCentral && !ReadAt(pIo, lCentralOffset, pCentral, lCentralSize)) {
-                free(pCentral);
-                pCentral = 0;
-            }
-        }
-        uint32 lOff = 0;
-        for (uint32 i = 0; pCentral && !pResult && i < lEntries && lOff + 46 <= lCentralSize; i++) {
-            if (ReadU32(pCentral + lOff) != ZIP_CENTRAL_SIGNATURE)
-                break;
-            const uint16 usMethod = ReadU16(pCentral + lOff + 10);
-            const uint32 lCompSize = ReadU32(pCentral + lOff + 20);
-            const uint32 lUncompSize = ReadU32(pCentral + lOff + 24);
-            const uint16 usNameLen = ReadU16(pCentral + lOff + 28);
-            const uint32 lNext = lOff + 46 + usNameLen + ReadU16(pCentral + lOff + 30) + ReadU16(pCentral + lOff + 32);
-            const uint32 lLocalOffset = ReadU32(pCentral + lOff + 42);
-            if (lOff + 46 + usNameLen > lCentralSize)
-                break;
-            char szName[260];
-            const uint32 lCopy = SDL_min(static_cast<uint32>(usNameLen), static_cast<uint32>(sizeof(szName) - 1));
-            memcpy(szName, pCentral + lOff + 46, lCopy);
-            szName[lCopy] = 0;
-            lOff = lNext;
-            if (!EndsWithIgnoreCase(szName, pszSuffix) || !lUncompSize || (usMethod != 0 && usMethod != 8))
-                continue;
-            uint8 aLocal[30];
-            if (lLocalOffset > lZipSize - 30 || !ReadAt(pIo, lLocalOffset, aLocal, 30) || ReadU32(aLocal) != ZIP_LOCAL_SIGNATURE)
-                continue;
-            const uint32 lData = lLocalOffset + 30 + ReadU16(aLocal + 26) + ReadU16(aLocal + 28);
-            if (lData > lZipSize || lCompSize > lZipSize - lData)
-                continue;
-            uint8 *pOut = static_cast<uint8 *>(malloc(lUncompSize));
-            bool bOk = false;
-            if (pOut && usMethod == 0 && lCompSize == lUncompSize) {
-                bOk = ReadAt(pIo, lData, pOut, lUncompSize);
-            } else if (pOut && usMethod == 8) {
-                uint8 *pComp = static_cast<uint8 *>(malloc(lCompSize));
-                bOk = pComp && ReadAt(pIo, lData, pComp, lCompSize) && InflateRaw(pComp, lCompSize, pOut, lUncompSize);
-                free(pComp);
-            }
-            if (bOk) {
-                pResult = pOut;
-                *plSize = lUncompSize;
-            } else {
-                free(pOut);
-            }
-        }
-    }
-    free(pCentral);
-    SDL_CloseIO(pIo);
-    return pResult;
-}
 
 // One decoded texture of a scene: its id, name (the PC name's last 23
 // characters), size and RGBA texels.
@@ -314,8 +190,9 @@ static bool WantLoaderTile(const char *, uint32 lWidth, uint32 lHeight)
     return lWidth == 512 && (lHeight == 512 || lHeight == 256);
 }
 
-// Draws layer lFirst (four tiles) over pOut with straight alpha, or measures
-// it: the share of texels with alpha >= 128 and their mean luma.
+// Draws the layer whose four tiles start at pTiles over pOut with straight
+// alpha, or, with no pOut, measures it: the share of texels with alpha >= 128
+// and their mean luma.
 static void Layer(const STile *pTiles, uint8 *pOut, float *pfCoverage, float *pfLuma)
 {
     static const uint32 s_alX[4] = { 0, 512, 0, 512 };
@@ -355,12 +232,12 @@ static bool IsLayer(const STile *pTiles, uint32 lLeft)
 static void BuildMission(const char *pszZip, SCpuImage *pImage)
 {
     uint32 lTexSize = 0;
-    uint8 *pTex = ReadZipMember(pszZip, ".TEX", &lTexSize);
+    uint8 *pTex = ZipReadMember(pszZip, ".TEX", &lTexSize);
     if (!pTex)
         return;
     STile aTiles[ART_MAX_TILES];
     const uint32 lTiles = DecodeTiles(pTex, lTexSize, WantLoaderTile, aTiles, ART_MAX_TILES);
-    free(pTex);
+    SDL_free(pTex);
     uint8 *pCard = static_cast<uint8 *>(calloc(ART_WIDTH * ART_HEIGHT, 4));
     bool bBackground = false;
     uint32 lPortraits = 0;

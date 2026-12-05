@@ -8,12 +8,9 @@
 local Codes = {}
 
 Codes.DIFFICULTIES = {
-  { id = "easy", letter = "E", title = "Easy", blurb = "One new target, killed any way you like.",
-    targets = 1, conditions = "off", complications = 0 },
-  { id = "normal", letter = "N", title = "Normal", blurb = "Two new targets with bonus kill conditions, and one complication.",
-    targets = 2, conditions = "bonus", complications = 1 },
-  { id = "hard", letter = "H", title = "Hard", blurb = "Three new targets: every kill condition and both complications must be met.",
-    targets = 3, conditions = "required", complications = 2 },
+  { id = "easy", letter = "E", title = "Easy", targets = 1, conditions = "off", complications = 0 },
+  { id = "normal", letter = "N", title = "Normal", targets = 2, conditions = "bonus", complications = 1 },
+  { id = "hard", letter = "H", title = "Hard", targets = 3, conditions = "required", complications = 2 },
 }
 
 function Codes.difficulty(id)
@@ -39,9 +36,9 @@ function Codes.settings(difficulty_id, start_exit, loadout, items)
   }
 end
 
--- The settings the mod's settings page holds, at a given difficulty or its own.
-function Codes.from_config(config, difficulty_id)
-  local d = difficulty_id and Codes.difficulty(difficulty_id) or by_field("title", config.get("difficulty", "Normal"))
+-- The settings the mod's settings page holds.
+function Codes.from_config(config)
+  local d = by_field("title", config.get("difficulty", "Normal"))
   return Codes.settings((d or Codes.DIFFICULTIES[2]).id, config.get("start_exit", true) == true,
     config.get("loadout", false) == true, config.get("items", true) == true)
 end

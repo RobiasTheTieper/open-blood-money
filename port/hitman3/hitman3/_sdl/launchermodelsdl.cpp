@@ -9,6 +9,7 @@
 
 #include "hitman3/hitman3/_sdl/launchermodelsdl.h"
 #include "engine/drawing/old/_sdl/drawlistsdl.h"
+#include "engine/drawing/old/_sdl/enhancesdl.h"
 #include "engine/drawing/old/_sdl/primdecodesdl.h"
 #include "engine/drawing/old/_sdl/renderdllsdl.h"
 #include "engine/drawing/old/_sdl/shaderssdl.h"
@@ -18,6 +19,8 @@
 #include "engine/drawing/old/_ps2/zolddrawps2.h"
 #include "engine/system/_sdl/disc.h"
 #include "engine/system/_sdl/pczip.h"
+#include "engine/system/_sdl/portbytes.h"
+#include "engine/system/_sdl/portstring.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/pcdata/pcmaterialfx.h"
 #include "engine/system/_sdl/pcdata/pcprims.h"
@@ -34,14 +37,13 @@
 namespace {
 
 static const float PI_F = 3.14159265358979323846f;
+// The engine's prim handle table, which the launcher fills with its own scene's prims.
+static const uint32 PRIM_HANDLE_COUNT = SDL_arraysize(g_apPrimHandleToPointerTable);
 
 enum {
     MODEL_MAX_TEXTURES = 256,
     MODEL_MAX_SUBMESHES = 512,
-    MODEL_MAX_INSTANCES = 2,
-    ZIP_END_SIGNATURE = 0x06054b50,
-    ZIP_CENTRAL_SIGNATURE = 0x02014b50,
-    ZIP_LOCAL_SIGNATURE = 0x04034b50
+    MODEL_MAX_INSTANCES = 2
 };
 
 struct SMat3 {
@@ -51,7 +53,6 @@ struct SMat3 {
 struct SPistolInstance {
     float vPos[3];
     SMat3 Rot;
-    bool bValid;
 };
 
 struct SCpuTexture {
@@ -147,11 +148,9 @@ struct SArmouryWeapon {
     bool bOk;
 };
 
+// The hideout's scene ZIP and its members, read by the worker.
 struct SLoadJob {
-    char szPath[512];
     char szHostZip[SETTINGS_PATH_MAX];
-    bool bPcInstall;
-    // Pre-read raw members when loading from a PS2 ISO on main thread.
     uint8 *pGms;
     uint32 lGmsSize;
     uint8 *pBuf;
@@ -206,16 +205,6 @@ static const float MODEL_EDGE_MARGIN = 0.03f;
 
 // enhance.hlsl LAUNCHER_DOF_TILE: the DoF tile passes' block size in pixels.
 static const uint32 DOF_TILE = 8;
-
-struct SLauncherDofUniforms {
-    float ClipToCamera[16];
-    float CameraToClip[16];
-    float Target[4];    // width, height, 1/width, 1/height
-    float Occlusion[4]; // near, far, focusDist, focusHalfRange
-    float Fog[4];
-    float Blur[4];      // maxRadiusPx, farSpan, nearSpan, nearScale
-    float Grade[4];
-};
 
 // A weapon's picture (LauncherModelWeaponPicture): the weapon, the bones
 // drawn, whether it turns; drawn once, or every frame while it turns, into a
@@ -301,33 +290,6 @@ struct SLauncherModelState {
 
 static SLauncherModelState s_Model;
 
-static uint16 ReadU16(const uint8 *p)
-{
-    return static_cast<uint16>(p[0] | (p[1] << 8));
-}
-
-static uint32 ReadU32(const uint8 *p)
-{
-    return static_cast<uint32>(p[0]) | (static_cast<uint32>(p[1]) << 8) |
-        (static_cast<uint32>(p[2]) << 16) | (static_cast<uint32>(p[3]) << 24);
-}
-
-static float ReadF32(const uint8 *p)
-{
-    float v;
-    memcpy(&v, p, 4);
-    return v;
-}
-
-static bool EndsWithIgnoreCase(const char *pszText, const char *pszSuffix)
-{
-    const size_t lText = strlen(pszText);
-    const size_t lSuffix = strlen(pszSuffix);
-    if (lText < lSuffix)
-        return false;
-    return SDL_strcasecmp(pszText + (lText - lSuffix), pszSuffix) == 0;
-}
-
 static void FreeCpuModel(SCpuModelData *pData)
 {
     free(pData->pVertices);
@@ -341,11 +303,11 @@ static void FreeLoadJob(SLoadJob *pJob)
 {
     if (!pJob)
         return;
-    free(pJob->pGms);
-    free(pJob->pBuf);
-    free(pJob->pPrm);
-    free(pJob->pTex);
-    free(pJob->pMat);
+    SDL_free(pJob->pGms);
+    SDL_free(pJob->pBuf);
+    SDL_free(pJob->pPrm);
+    SDL_free(pJob->pTex);
+    SDL_free(pJob->pMat);
     FreeCpuModel(&pJob->Result);
     FreeCpuModel(&pJob->Armoury);
     free(pJob);
@@ -387,18 +349,9 @@ static void ReleaseModelGpuResources()
 }
 
 // ---------------------------------------------------------------------------
-// ZIP reading (host file via SDL_IOStream)
+// The scene ZIP's members (ZipArchiveOpen, pczip.h) and the GMS's own deflate
 
-typedef bool (*ReadRangeFn)(void *pCtx, uint32 lOffset, void *pDst, uint32 lSize);
-
-static bool ReadHostRange(void *pCtx, uint32 lOffset, void *pDst, uint32 lSize)
-{
-    SDL_IOStream *pIo = static_cast<SDL_IOStream *>(pCtx);
-    if (SDL_SeekIO(pIo, static_cast<Sint64>(lOffset), SDL_IO_SEEK_SET) < 0)
-        return false;
-    return SDL_ReadIO(pIo, pDst, lSize) == lSize;
-}
-
+// A GMS member's payload, raw deflate (FindSilverballerInGms).
 static bool InflateRaw(const uint8 *pSrc, uint32 lSrcSize, uint8 *pDst, uint32 lDstSize)
 {
     z_stream Stream;
@@ -414,114 +367,68 @@ static bool InflateRaw(const uint8 *pSrc, uint32 lSrcSize, uint8 *pDst, uint32 l
     return iRes == Z_STREAM_END || (iRes == Z_OK && Stream.avail_out == 0);
 }
 
-static bool ExtractZipMembers(ReadRangeFn pRead, void *pCtx, uint32 lZipSize, bool bNeedMat, SLoadJob *pJob)
+// A GMS member unpacked (malloc'd, or 0): word 0 is its unpacked size, byte 8
+// whether the payload from byte 9 is stored rather than deflated.
+static uint8 *UnpackGms(const uint8 *pGmsRaw, uint32 lGmsRawSize, uint32 *plSize)
 {
-    if (lZipSize < 22)
-        return false;
-    const uint32 lTailSize = lZipSize < 65557 ? lZipSize : 65557;
-    uint8 *pTail = static_cast<uint8 *>(malloc(lTailSize));
-    if (!pTail)
-        return false;
-    if (!pRead(pCtx, lZipSize - lTailSize, pTail, lTailSize)) {
-        free(pTail);
-        return false;
+    if (lGmsRawSize < 16)
+        return 0;
+    const uint32 lRawLen = PortReadU32LE(pGmsRaw);
+    if (lRawLen < 0x50 || lRawLen > 32 * 1024 * 1024)
+        return 0;
+    uint8 *pGms = static_cast<uint8 *>(malloc(lRawLen));
+    if (!pGms)
+        return 0;
+    bool bOk = false;
+    if (pGmsRaw[8]) {
+        bOk = 9 + lRawLen <= lGmsRawSize;
+        if (bOk)
+            memcpy(pGms, pGmsRaw + 9, lRawLen);
+    } else {
+        bOk = InflateRaw(pGmsRaw + 9, lGmsRawSize - 9, pGms, lRawLen);
     }
-    int32 lEocd = -1;
-    for (int32 i = static_cast<int32>(lTailSize) - 22; i >= 0; i--) {
-        if (ReadU32(pTail + i) == ZIP_END_SIGNATURE) {
-            lEocd = i;
-            break;
-        }
+    if (!bOk) {
+        free(pGms);
+        return 0;
     }
-    if (lEocd < 0) {
-        free(pTail);
+    *plSize = lRawLen;
+    return pGms;
+}
+
+// Reads the first .GMS, .BUF, .PRM and .TEX of the scene ZIP, and its first
+// .MAT when bNeedMat; free them with SDL_free.
+static bool ExtractZipMembers(const char *pszZip, bool bNeedMat, SLoadJob *pJob)
+{
+    SZipArchive *pZip = ZipArchiveOpen(pszZip);
+    if (!pZip)
         return false;
-    }
-    const uint32 lEntries = ReadU16(pTail + lEocd + 10);
-    const uint32 lCentralSize = ReadU32(pTail + lEocd + 12);
-    const uint32 lCentralOffset = ReadU32(pTail + lEocd + 16);
-    free(pTail);
-    if (!lEntries || lCentralOffset > lZipSize || lCentralSize > lZipSize - lCentralOffset)
-        return false;
-
-    uint8 *pCentral = static_cast<uint8 *>(malloc(lCentralSize));
-    if (!pCentral)
-        return false;
-    if (!pRead(pCtx, lCentralOffset, pCentral, lCentralSize)) {
-        free(pCentral);
-        return false;
-    }
-
-    uint32 lOff = 0;
-    for (uint32 i = 0; i < lEntries && lOff + 46 <= lCentralSize; i++) {
-        if (ReadU32(pCentral + lOff) != ZIP_CENTRAL_SIGNATURE)
-            break;
-        const uint16 usMethod = ReadU16(pCentral + lOff + 10);
-        const uint32 lCompSize = ReadU32(pCentral + lOff + 20);
-        const uint32 lUncompSize = ReadU32(pCentral + lOff + 24);
-        const uint16 usNameLen = ReadU16(pCentral + lOff + 28);
-        const uint16 usExtraLen = ReadU16(pCentral + lOff + 30);
-        const uint16 usCommentLen = ReadU16(pCentral + lOff + 32);
-        const uint32 lLocalOffset = ReadU32(pCentral + lOff + 42);
-        if (lOff + 46 + usNameLen > lCentralSize)
-            break;
-        char szName[260];
-        const uint32 lCopy = usNameLen < sizeof(szName) - 1 ? usNameLen : static_cast<uint32>(sizeof(szName) - 1);
-        memcpy(szName, pCentral + lOff + 46, lCopy);
-        szName[lCopy] = 0;
-        lOff += 46 + usNameLen + usExtraLen + usCommentLen;
-
-        uint8 **ppOut = 0;
-        uint32 *plOut = 0;
-        if (!pJob->pGms && EndsWithIgnoreCase(szName, ".GMS")) {
-            ppOut = &pJob->pGms;
-            plOut = &pJob->lGmsSize;
-        } else if (!pJob->pBuf && EndsWithIgnoreCase(szName, ".BUF")) {
-            ppOut = &pJob->pBuf;
-            plOut = &pJob->lBufSize;
-        } else if (!pJob->pPrm && EndsWithIgnoreCase(szName, ".PRM")) {
-            ppOut = &pJob->pPrm;
-            plOut = &pJob->lPrmSize;
-        } else if (!pJob->pTex && EndsWithIgnoreCase(szName, ".TEX")) {
-            ppOut = &pJob->pTex;
-            plOut = &pJob->lTexSize;
-        } else if (bNeedMat && !pJob->pMat && EndsWithIgnoreCase(szName, ".MAT")) {
-            ppOut = &pJob->pMat;
-            plOut = &pJob->lMatSize;
-        }
-        if (!ppOut || lUncompSize == 0 || (usMethod != 0 && usMethod != 8))
+    struct SMember {
+        const char *pszSuffix;
+        uint8 **ppOut;
+        uint32 *plOut;
+    };
+    const SMember aMembers[] = {
+        { ".GMS", &pJob->pGms, &pJob->lGmsSize },
+        { ".BUF", &pJob->pBuf, &pJob->lBufSize },
+        { ".PRM", &pJob->pPrm, &pJob->lPrmSize },
+        { ".TEX", &pJob->pTex, &pJob->lTexSize },
+        { ".MAT", bNeedMat ? &pJob->pMat : 0, &pJob->lMatSize },
+    };
+    for (uint32 i = 0; i < SDL_arraysize(aMembers); i++) {
+        const SMember &Member = aMembers[i];
+        if (!Member.ppOut || *Member.ppOut)
             continue;
-
-        uint8 aLocalHdr[30];
-        if (lLocalOffset + 30 > lZipSize || !pRead(pCtx, lLocalOffset, aLocalHdr, 30) ||
-            ReadU32(aLocalHdr) != ZIP_LOCAL_SIGNATURE)
-            continue;
-        const uint32 lDataOffset = lLocalOffset + 30 + ReadU16(aLocalHdr + 26) + ReadU16(aLocalHdr + 28);
-        if (lDataOffset > lZipSize || lCompSize > lZipSize - lDataOffset)
-            continue;
-
-        uint8 *pOut = static_cast<uint8 *>(malloc(lUncompSize));
-        if (!pOut)
-            continue;
-        bool bOk = false;
-        if (usMethod == 0 && lCompSize == lUncompSize) {
-            bOk = pRead(pCtx, lDataOffset, pOut, lUncompSize);
-        } else if (usMethod == 8) {
-            uint8 *pComp = static_cast<uint8 *>(malloc(lCompSize));
-            if (pComp) {
-                if (pRead(pCtx, lDataOffset, pComp, lCompSize))
-                    bOk = InflateRaw(pComp, lCompSize, pOut, lUncompSize);
-                free(pComp);
-            }
-        }
-        if (bOk) {
-            *ppOut = pOut;
-            *plOut = lUncompSize;
+        const int32 lIndex = ZipArchiveFindSuffix(pZip, Member.pszSuffix);
+        size_t lSize = 0;
+        uint8 *pData = lIndex >= 0 ? static_cast<uint8 *>(ZipArchiveRead(pZip, static_cast<uint32>(lIndex), &lSize)) : 0;
+        if (pData && lSize) {
+            *Member.ppOut = pData;
+            *Member.plOut = static_cast<uint32>(lSize);
         } else {
-            free(pOut);
+            SDL_free(pData);
         }
     }
-    free(pCentral);
+    ZipArchiveClose(pZip);
     return pJob->pGms && pJob->pBuf && pJob->pPrm && pJob->pTex && (!bNeedMat || pJob->pMat);
 }
 
@@ -535,7 +442,7 @@ struct SHideoutSearch {
 static void HideoutListCallback(void *pUserData, const char *pszName, bool bDirectory)
 {
     SHideoutSearch *pSearch = static_cast<SHideoutSearch *>(pUserData);
-    if (bDirectory || !pszName || !EndsWithIgnoreCase(pszName, ".ZIP"))
+    if (bDirectory || !pszName || !PortEndsWithNoCase(pszName, ".ZIP"))
         return;
     if (SDL_strcasestr(pszName, "loader"))
         return;
@@ -551,37 +458,18 @@ static bool FindSilverballerInGms(const uint8 *pGmsRaw, uint32 lGmsRawSize, cons
 {
     *plPrim = 0;
     *plNrInstances = 0;
-    if (lGmsRawSize < 16)
-        return false;
-    const uint32 lRawLen = ReadU32(pGmsRaw);
-    const uint8 lStored = pGmsRaw[8];
-    if (lRawLen < 0x50 || lRawLen > 32 * 1024 * 1024)
-        return false;
-
-    uint8 *pGms = static_cast<uint8 *>(malloc(lRawLen));
+    uint32 lRawLen = 0;
+    uint8 *pGms = UnpackGms(pGmsRaw, lGmsRawSize, &lRawLen);
     if (!pGms)
         return false;
-    bool bOk = false;
-    if (lStored) {
-        if (9 + lRawLen <= lGmsRawSize) {
-            memcpy(pGms, pGmsRaw + 9, lRawLen);
-            bOk = true;
-        }
-    } else {
-        bOk = InflateRaw(pGmsRaw + 9, lGmsRawSize - 9, pGms, lRawLen);
-    }
-    if (!bOk) {
-        free(pGms);
-        return false;
-    }
 
-    const uint32 lTreeOff = ReadU32(pGms);
-    if (lTreeOff + 4 > lRawLen) {
+    const uint32 lTreeOff = PortReadU32LE(pGms);
+    if (lTreeOff > lRawLen - 4) {
         free(pGms);
         return false;
     }
-    const uint32 lNrGeoms = ReadU32(pGms + lTreeOff);
-    if (lTreeOff + 4 + lNrGeoms * 8 > lRawLen) {
+    const uint32 lNrGeoms = PortReadU32LE(pGms + lTreeOff);
+    if (lTreeOff + 4 + static_cast<uint64>(lNrGeoms) * 8 > lRawLen) {
         free(pGms);
         return false;
     }
@@ -590,7 +478,7 @@ static bool FindSilverballerInGms(const uint8 *pGmsRaw, uint32 lGmsRawSize, cons
     int32 lDepth = 0;
     uint32 lFallbackPrim = 0;
     for (uint32 i = 0; i != lNrGeoms; i++) {
-        const uint32 lWord = ReadU32(pGms + lTreeOff + 4 + i * 8);
+        const uint32 lWord = PortReadU32LE(pGms + lTreeOff + 4 + i * 8);
         const uint32 lGeomOff = (lWord & 0x00ffffffu) * 4u;
         const bool bOpens = ((lWord >> 24) & 1u) != 0;
         const uint32 lCloses = (lWord >> 25) & 0x7fu;
@@ -599,10 +487,10 @@ static bool FindSilverballerInGms(const uint8 *pGmsRaw, uint32 lGmsRawSize, cons
         if (lGeomOff + 0x38 > lRawLen)
             break;
 
-        const uint32 lNameOff = ReadU32(pGms + lGeomOff + 0x00);
-        const uint32 lMatOff = ReadU32(pGms + lGeomOff + 0x04);
-        const uint32 lPosOff = ReadU32(pGms + lGeomOff + 0x08);
-        const uint32 lPrim = ReadU32(pGms + lGeomOff + 0x0c);
+        const uint32 lNameOff = PortReadU32LE(pGms + lGeomOff + 0x00);
+        const uint32 lMatOff = PortReadU32LE(pGms + lGeomOff + 0x04);
+        const uint32 lPosOff = PortReadU32LE(pGms + lGeomOff + 0x08);
+        const uint32 lPrim = PortReadU32LE(pGms + lGeomOff + 0x0c);
         const char *pszName = (lNameOff && lNameOff < lBufSize) ? reinterpret_cast<const char *>(pBuf + lNameOff) : "";
         const char *pszParent = lDepth > 0 ? apszStack[lDepth - 1] : "";
 
@@ -610,12 +498,11 @@ static bool FindSilverballerInGms(const uint8 *pGmsRaw, uint32 lGmsRawSize, cons
             (SDL_strcasecmp(pszName, "Ground01") == 0 || SDL_strcasecmp(pszName, "Ground02") == 0)) {
             if (*plNrInstances < MODEL_MAX_INSTANCES && lPosOff + 12 <= lRawLen && lMatOff + 36 <= lRawLen) {
                 SPistolInstance &Inst = aInstances[*plNrInstances];
-                Inst.vPos[0] = ReadF32(pGms + lPosOff + 0);
-                Inst.vPos[1] = ReadF32(pGms + lPosOff + 4);
-                Inst.vPos[2] = ReadF32(pGms + lPosOff + 8);
+                Inst.vPos[0] = PortReadF32LE(pGms + lPosOff + 0);
+                Inst.vPos[1] = PortReadF32LE(pGms + lPosOff + 4);
+                Inst.vPos[2] = PortReadF32LE(pGms + lPosOff + 8);
                 for (int k = 0; k != 9; k++)
-                    Inst.Rot.m[k] = ReadF32(pGms + lMatOff + k * 4);
-                Inst.bValid = true;
+                    Inst.Rot.m[k] = PortReadF32LE(pGms + lMatOff + k * 4);
                 (*plNrInstances)++;
                 *plPrim = lPrim;
             }
@@ -634,29 +521,6 @@ static bool FindSilverballerInGms(const uint8 *pGmsRaw, uint32 lGmsRawSize, cons
         *plNrInstances = 0;
     }
     return *plPrim != 0;
-}
-
-// ---------------------------------------------------------------------------
-// Texture buffer resolution (same as loadersequencesdl.cpp)
-
-static void ResolveTextureBuffer(uint8 *pBuffer)
-{
-    STextureBufferHeaderPS2 *pHeader = reinterpret_cast<STextureBufferHeaderPS2 *>(pBuffer);
-    const SHandleTableEntry *pHandles = reinterpret_cast<const SHandleTableEntry *>(pBuffer + pHeader->lHandleTableOffset);
-    pHeader->lTextureOffsets = pHandles[pHeader->lTextureOffsets].lOffset;
-    uint32 *pTextureList = reinterpret_cast<uint32 *>(pBuffer + pHeader->lTextureOffsets);
-    const uint32 lNrTextures = pTextureList[0];
-    uint32 *pTextureOffsets = pTextureList + 1;
-    for (uint32 i = 0; i != lNrTextures; i++) {
-        if (!pTextureOffsets[i])
-            continue;
-        pTextureOffsets[i] = pHandles[pTextureOffsets[i]].lOffset;
-        STextureRecordPS2 *pRecord = reinterpret_cast<STextureRecordPS2 *>(pBuffer + pTextureOffsets[i]);
-        pRecord->lUserData = pRecord->lUserData ? pHandles[pRecord->lUserData].lOffset : 0;
-        pRecord->lOffsetPaletteData = pRecord->lOffsetPaletteData ? pHandles[pRecord->lOffsetPaletteData].lOffset : 0;
-        pRecord->lOffsetTextureData = pRecord->lOffsetTextureData ? pHandles[pRecord->lOffsetTextureData].lOffset : 0;
-        pRecord->lAnimData = 0;
-    }
 }
 
 static int32 DecodeAndStoreTexture(uint16 usTexId, const uint8 *pTexBuf, SCpuModelData *pOut)
@@ -705,16 +569,6 @@ static int32 DecodeAndStoreTexture(uint16 usTexId, const uint8 *pTexBuf, SCpuMod
     Tex.pPixels = pPixels;
     Tex.lPixelBytes = lSize;
     return static_cast<int32>(pOut->lNrTextures++);
-}
-
-static bool IsStockSilverballerBone(const char *pszName)
-{
-    return SDL_strcasecmp(pszName, "w_bone_frame") == 0 ||
-        SDL_strcasecmp(pszName, "w_bone_slide") == 0 ||
-        SDL_strcasecmp(pszName, "w_bone_barrel") == 0 ||
-        SDL_strcasecmp(pszName, "w_bone_clip") == 0 ||
-        SDL_strcasecmp(pszName, "w_bone_hammer") == 0 ||
-        SDL_strcasecmp(pszName, "GROUND") == 0;
 }
 
 static void Vec3Normalize(float v[3])
@@ -835,21 +689,12 @@ static void FillSubMaterial(const SPrimDecodeSubMesh &Sub, const SPcMaterialExte
 static void FindArmouryInGms(const uint8 *pGmsRaw, uint32 lGmsRawSize, const uint8 *pBuf, uint32 lBufSize, uint32 alPrims[ARMOURY_COUNT])
 {
     SDL_memset(alPrims, 0, ARMOURY_COUNT * sizeof(uint32));
-    if (lGmsRawSize < 16)
-        return;
-    const uint32 lRawLen = ReadU32(pGmsRaw);
-    if (lRawLen < 0x50 || lRawLen > 32 * 1024 * 1024)
-        return;
-    uint8 *pGms = static_cast<uint8 *>(malloc(lRawLen));
+    uint32 lRawLen = 0;
+    uint8 *pGms = UnpackGms(pGmsRaw, lGmsRawSize, &lRawLen);
     if (!pGms)
         return;
-    bool bOk = false;
-    if (pGmsRaw[8])
-        bOk = 9 + lRawLen <= lGmsRawSize && (memcpy(pGms, pGmsRaw + 9, lRawLen), true);
-    else
-        bOk = InflateRaw(pGmsRaw + 9, lGmsRawSize - 9, pGms, lRawLen);
-    const uint32 lTreeOff = bOk ? ReadU32(pGms) : 0;
-    const uint32 lNrGeoms = bOk && lTreeOff + 4 <= lRawLen ? ReadU32(pGms + lTreeOff) : 0;
+    const uint32 lTreeOff = PortReadU32LE(pGms);
+    const uint32 lNrGeoms = lTreeOff <= lRawLen - 4 ? PortReadU32LE(pGms + lTreeOff) : 0;
     if (lTreeOff + 4 + static_cast<uint64>(lNrGeoms) * 8 > lRawLen) {
         free(pGms);
         return;
@@ -857,15 +702,15 @@ static void FindArmouryInGms(const uint8 *pGmsRaw, uint32 lGmsRawSize, const uin
     const char *apszStack[32];
     int32 lDepth = 0;
     for (uint32 i = 0; i != lNrGeoms; i++) {
-        const uint32 lWord = ReadU32(pGms + lTreeOff + 4 + i * 8);
+        const uint32 lWord = PortReadU32LE(pGms + lTreeOff + 4 + i * 8);
         const uint32 lGeomOff = (lWord & 0x00ffffffu) * 4u;
         const bool bOpens = ((lWord >> 24) & 1u) != 0;
         for (uint32 c = (lWord >> 25) & 0x7fu; c && lDepth > 0; c--)
             lDepth--;
         if (lGeomOff + 0x38 > lRawLen)
             break;
-        const uint32 lNameOff = ReadU32(pGms + lGeomOff);
-        const uint32 lPrim = ReadU32(pGms + lGeomOff + 0x0c);
+        const uint32 lNameOff = PortReadU32LE(pGms + lGeomOff);
+        const uint32 lPrim = PortReadU32LE(pGms + lGeomOff + 0x0c);
         const char *pszName = (lNameOff && lNameOff < lBufSize) ? reinterpret_cast<const char *>(pBuf + lNameOff) : "";
         const char *pszParent = lDepth > 0 ? apszStack[lDepth - 1] : "";
         if (lPrim && SDL_strcasecmp(pszName, "Ground01") == 0) {
@@ -1015,6 +860,32 @@ static uint64 WeaponBoneMask(uint32 lWeapon, uint64 lUpgrades)
     return lMask;
 }
 
+// The bone definitions of prim lPrim when it is a bone prim: their number (0
+// for none) and the table (PrimBoneName). The prim handle table must be
+// installed.
+static uint32 PrimBoneDefinitions(uint32 lPrim, const uint8 **ppDefs)
+{
+    *ppDefs = 0;
+    if (lPrim >= PRIM_HANDLE_COUNT || !g_apPrimHandleToPointerTable[lPrim])
+        return 0;
+    const SPrimStripsPS2 *pRoot = reinterpret_cast<const SPrimStripsPS2 *>(g_apPrimHandleToPointerTable[lPrim]);
+    if (pRoot->lType != 1)
+        return 0;
+    const SPrimBoneStripsPS2 *pBones = static_cast<const SPrimBoneStripsPS2 *>(pRoot);
+    if (pBones->lTotalNumBones == 0 || pBones->lTotalNumBones > 255 || pBones->lBoneDefinitions == 0 ||
+        pBones->lBoneDefinitions >= PRIM_HANDLE_COUNT || !g_apPrimHandleToPointerTable[pBones->lBoneDefinitions])
+        return 0;
+    *ppDefs = reinterpret_cast<const uint8 *>(g_apPrimHandleToPointerTable[pBones->lBoneDefinitions]);
+    return pBones->lTotalNumBones;
+}
+
+// Bone lBone's name in a bone definition table.
+static void PrimBoneName(const uint8 *pDefs, uint32 lBone, char szBone[33])
+{
+    memcpy(szBone, pDefs + lBone * 0x40 + 0x1c, 32);
+    szBone[32] = 0;
+}
+
 // Appends one weapon to the armoury, laid on its side: its longest extent
 // along x (the muzzle to the right), the next along y (up), the thinnest
 // along z, towards the camera. The prim handle table must be installed.
@@ -1022,29 +893,22 @@ static void BuildArmouryWeapon(uint32 lWeapon, uint32 lPrim, const uint8 *pPs2Te
 {
     SDL_zerop(pWeapon);
     pWeapon->lFirstSub = pOut->lNrSubMeshes;
-    if (!lPrim || lPrim >= 0xa000 || !g_apPrimHandleToPointerTable[lPrim])
+    if (!lPrim || lPrim >= PRIM_HANDLE_COUNT || !g_apPrimHandleToPointerTable[lPrim])
         return;
     bool abStockBone[256];
     memset(abStockBone, 1, sizeof(abStockBone));
-    const SPrimStripsPS2 *pRoot = reinterpret_cast<const SPrimStripsPS2 *>(g_apPrimHandleToPointerTable[lPrim]);
-    if (lWeapon < ARMOURY_CUSTOM && pRoot->lType == 1) {
-        const SPrimBoneStripsPS2 *pBones = static_cast<const SPrimBoneStripsPS2 *>(pRoot);
-        if (pBones->lTotalNumBones > 0 && pBones->lTotalNumBones <= 255 && pBones->lBoneDefinitions > 0 && pBones->lBoneDefinitions < 0xa000 &&
-            g_apPrimHandleToPointerTable[pBones->lBoneDefinitions]) {
-            const uint8 *pDefs = reinterpret_cast<const uint8 *>(g_apPrimHandleToPointerTable[pBones->lBoneDefinitions]);
-            for (uint32 b = 0; b != pBones->lTotalNumBones; b++) {
-                char szBone[33];
-                memcpy(szBone, pDefs + b * 0x40 + 0x1c, 32);
-                szBone[32] = 0;
-                abStockBone[b] = IsStockBone(lWeapon, szBone);
-                if (b < ARMOURY_MAX_BONES) {
-                    SDL_strlcpy(pWeapon->aszBones[b], szBone, sizeof(pWeapon->aszBones[b]));
-                    pWeapon->lNrBones = b + 1;
-                }
-                if (SDL_getenv("OPENBLOOD_LAUNCHER_ARMOURY_LOG"))
-                    SDL_Log("launcher armoury: %s bone %u %s%s", s_apszArmoury[lWeapon], b, szBone, abStockBone[b] ? "" : " (upgrade)");
-            }
+    const uint8 *pDefs = 0;
+    const uint32 lNrBones = lWeapon < ARMOURY_CUSTOM ? PrimBoneDefinitions(lPrim, &pDefs) : 0;
+    for (uint32 b = 0; b != lNrBones; b++) {
+        char szBone[33];
+        PrimBoneName(pDefs, b, szBone);
+        abStockBone[b] = IsStockBone(lWeapon, szBone);
+        if (b < ARMOURY_MAX_BONES) {
+            SDL_strlcpy(pWeapon->aszBones[b], szBone, sizeof(pWeapon->aszBones[b]));
+            pWeapon->lNrBones = b + 1;
         }
+        if (SDL_getenv("OPENBLOOD_LAUNCHER_ARMOURY_LOG"))
+            SDL_Log("launcher armoury: %s bone %u %s%s", s_apszArmoury[lWeapon], b, szBone, abStockBone[b] ? "" : " (upgrade)");
     }
     SPrimDecodeSizes Sizes;
     SDL_zero(Sizes);
@@ -1122,7 +986,7 @@ static void BuildArmouryWeapon(uint32 lWeapon, uint32 lPrim, const uint8 *pPs2Te
             if (!pbKeep[s])
                 continue;
             const SPrimDecodeSubMesh &Sub = Decoded.pSubMeshes[s];
-            const void *pSubRecord = Sub.lPrim < 0xa000 ? g_apPrimHandleToPointerTable[Sub.lPrim] : 0;
+            const void *pSubRecord = Sub.lPrim < PRIM_HANDLE_COUNT ? g_apPrimHandleToPointerTable[Sub.lPrim] : 0;
             SCpuSubMesh &Dst = pOut->aSubMeshes[pOut->lNrSubMeshes++];
             SDL_zero(Dst);
             FillSubMaterial(Sub, FindPcMatExt(pSubRecord, Sub.lType), pPs2Tex, pOut, &Dst);
@@ -1208,17 +1072,8 @@ static void BuildArmoury(SLoadJob *pJob, const uint8 *pPs2Tex)
 
 static void RunLoadJob(SLoadJob *pJob)
 {
-    if (pJob->bPcInstall && pJob->szHostZip[0]) {
-        SDL_IOStream *pIo = SDL_IOFromFile(pJob->szHostZip, "rb");
-        if (!pIo) {
-            SDL_Log("launcher model: cannot open %s", pJob->szHostZip);
-            return;
-        }
-        const Sint64 lSize = SDL_GetIOSize(pIo);
-        const bool bExtracted = lSize > 0 && lSize <= 0x7fffffff &&
-            ExtractZipMembers(ReadHostRange, pIo, static_cast<uint32>(lSize), true, pJob);
-        SDL_CloseIO(pIo);
-        if (!bExtracted) {
+    if (pJob->szHostZip[0]) {
+        if (!ExtractZipMembers(pJob->szHostZip, true, pJob)) {
             SDL_Log("launcher model: missing scene members in %s", pJob->szHostZip);
             return;
         }
@@ -1236,49 +1091,46 @@ static void RunLoadJob(SLoadJob *pJob)
         return;
     }
 
-    uint8 *pPs2Prm = pJob->pPrm;
+    // The PC scene's prims and textures, converted to the PS2 layouts the
+    // decoders read.
+    if (!pJob->pMat)
+        return;
+    PcPrimsSetPcShading(true);
     uint8 *pConvPrm = 0;
     size_t lConvPrmSize = 0;
-    uint8 *pPs2Tex = pJob->pTex;
+    SPcPrimsReport PrimsRep;
+    SDL_zero(PrimsRep);
+    if (!PcConvertPrims(pJob->pPrm, pJob->lPrmSize, pJob->pMat, pJob->lMatSize, 0, 0, 0, 0, &pConvPrm, &lConvPrmSize, &PrimsRep)) {
+        SDL_Log("launcher model: PcConvertPrims failed: %s", PrimsRep.szError);
+        return;
+    }
     uint8 *pConvTex = 0;
     size_t lConvTexSize = 0;
-
-    if (pJob->bPcInstall) {
-        if (!pJob->pMat)
-            return;
-        PcPrimsSetPcShading(true);
-        SPcPrimsReport PrimsRep;
-        SDL_zero(PrimsRep);
-        if (!PcConvertPrims(pJob->pPrm, pJob->lPrmSize, pJob->pMat, pJob->lMatSize, 0, 0, 0, 0, &pConvPrm, &lConvPrmSize, &PrimsRep)) {
-            SDL_Log("launcher model: PcConvertPrims failed: %s", PrimsRep.szError);
-            return;
-        }
-        SPcTexturesReport TexRep;
-        SDL_zero(TexRep);
-        if (!PcConvertTextures(pJob->pTex, pJob->lTexSize, &pConvTex, &lConvTexSize, &TexRep)) {
-            SDL_Log("launcher model: PcConvertTextures failed: %s", TexRep.szError);
-            free(pConvPrm);
-            return;
-        }
-        pPs2Prm = pConvPrm;
-        pPs2Tex = pConvTex;
+    SPcTexturesReport TexRep;
+    SDL_zero(TexRep);
+    if (!PcConvertTextures(pJob->pTex, pJob->lTexSize, &pConvTex, &lConvTexSize, &TexRep)) {
+        SDL_Log("launcher model: PcConvertTextures failed: %s", TexRep.szError);
+        free(pConvPrm);
+        return;
     }
+    uint8 *pPs2Prm = pConvPrm;
+    uint8 *pPs2Tex = pConvTex;
 
-    ResolveTextureBuffer(pPs2Tex);
+    TextureBufferResolve(pPs2Tex);
 
     // Temporarily install the PRM handle table so PrimDecode can resolve handles.
-    const uint32 lHtOff = ReadU32(pPs2Prm + 0);
-    const uint32 lNumHandles = ReadU32(pPs2Prm + 4);
+    const uint32 lHtOff = PortReadU32LE(pPs2Prm + 0);
+    const uint32 lNumHandles = PortReadU32LE(pPs2Prm + 4);
     const SHandleTableEntry *pEntries = reinterpret_cast<const SHandleTableEntry *>(pPs2Prm + lHtOff);
-    void **pSavedTable = static_cast<void **>(malloc(0xa000 * sizeof(void *)));
+    void **pSavedTable = static_cast<void **>(malloc(sizeof(g_apPrimHandleToPointerTable)));
     if (!pSavedTable) {
         free(pConvPrm);
         free(pConvTex);
         return;
     }
-    memcpy(pSavedTable, g_apPrimHandleToPointerTable, 0xa000 * sizeof(void *));
-    memset(g_apPrimHandleToPointerTable, 0, 0xa000 * sizeof(void *));
-    for (uint32 i = 1; i < lNumHandles && i < 0xa000; i++) {
+    memcpy(pSavedTable, g_apPrimHandleToPointerTable, sizeof(g_apPrimHandleToPointerTable));
+    memset(g_apPrimHandleToPointerTable, 0, sizeof(g_apPrimHandleToPointerTable));
+    for (uint32 i = 1; i < lNumHandles && i < PRIM_HANDLE_COUNT; i++) {
         if (pEntries[i].lSize)
             g_apPrimHandleToPointerTable[i] = reinterpret_cast<SPrims *>(pPs2Prm + pEntries[i].lOffset);
     }
@@ -1286,22 +1138,14 @@ static void RunLoadJob(SLoadJob *pJob)
     // Build stock Silverballer bone filter (frame, slide, barrel, clip, hammer).
     bool abKeepBone[256];
     memset(abKeepBone, 1, sizeof(abKeepBone));
-    if (lPrim < 0xa000 && g_apPrimHandleToPointerTable[lPrim]) {
-        const SPrimStripsPS2 *pRoot = reinterpret_cast<const SPrimStripsPS2 *>(g_apPrimHandleToPointerTable[lPrim]);
-        if (pRoot->lType == 1) {
-            const SPrimBoneStripsPS2 *pBones = static_cast<const SPrimBoneStripsPS2 *>(pRoot);
-            if (pBones->lTotalNumBones > 0 && pBones->lTotalNumBones <= 255 &&
-                pBones->lBoneDefinitions > 0 && pBones->lBoneDefinitions < 0xa000 &&
-                g_apPrimHandleToPointerTable[pBones->lBoneDefinitions]) {
-                memset(abKeepBone, 0, sizeof(abKeepBone));
-                const uint8 *pDefs = reinterpret_cast<const uint8 *>(g_apPrimHandleToPointerTable[pBones->lBoneDefinitions]);
-                for (uint32 b = 0; b != pBones->lTotalNumBones; b++) {
-                    char szBone[33];
-                    memcpy(szBone, pDefs + b * 0x40 + 0x1c, 32);
-                    szBone[32] = 0;
-                    abKeepBone[b] = IsStockSilverballerBone(szBone);
-                }
-            }
+    const uint8 *pDefs = 0;
+    const uint32 lNrBones = PrimBoneDefinitions(lPrim, &pDefs);
+    if (lNrBones) {
+        memset(abKeepBone, 0, sizeof(abKeepBone));
+        for (uint32 b = 0; b != lNrBones; b++) {
+            char szBone[33];
+            PrimBoneName(pDefs, b, szBone);
+            abKeepBone[b] = IsStockBone(0, szBone);
         }
     }
 
@@ -1309,7 +1153,7 @@ static void RunLoadJob(SLoadJob *pJob)
     SDL_zero(Sizes);
     if (!PrimDecodeQuery(lPrim, &Sizes) || !Sizes.lNrSubMeshes || !Sizes.lNrVertices || !Sizes.lNrIndices) {
         SDL_Log("launcher model: PrimDecodeQuery failed for 0x%x", lPrim);
-        memcpy(g_apPrimHandleToPointerTable, pSavedTable, 0xa000 * sizeof(void *));
+        memcpy(g_apPrimHandleToPointerTable, pSavedTable, sizeof(g_apPrimHandleToPointerTable));
         free(pSavedTable);
         free(pConvPrm);
         free(pConvTex);
@@ -1367,8 +1211,6 @@ static void RunLoadJob(SLoadJob *pJob)
         const float fSep = fMaxSpan * 0.36f;
         const float fShiftLong = fMaxSpan * 0.14f;
         const float fShiftY = fSpanY * 0.16f;
-        (void)aInstances;
-        (void)lNrInstances;
 
         SPistolInstance aDual[2];
         SDL_zero(aDual);
@@ -1386,7 +1228,6 @@ static void RunLoadJob(SLoadJob *pJob)
         aDual[0].vPos[0] = -fShiftLong;
         aDual[0].vPos[1] = -fShiftY;
         aDual[0].vPos[2] = fSep;
-        aDual[0].bValid = true;
 
         // Pistol 2 (back-right, rotated 180 deg opposing + elevated slightly)
         const float c2 = cosf(PI_F + 0.12f), s2 = sinf(PI_F + 0.12f);
@@ -1402,7 +1243,6 @@ static void RunLoadJob(SLoadJob *pJob)
         aDual[1].vPos[0] = fShiftLong;
         aDual[1].vPos[1] = fShiftY;
         aDual[1].vPos[2] = -fSep;
-        aDual[1].bValid = true;
 
         // Center each pistol around its own local centroid before placing.
         const float vLocalCenter[3] = {
@@ -1431,7 +1271,7 @@ static void RunLoadJob(SLoadJob *pJob)
                     if (!abKeepSub[s] || Out.lNrSubMeshes >= MODEL_MAX_SUBMESHES)
                         continue;
                     const SPrimDecodeSubMesh &Sub = Decoded.pSubMeshes[s];
-                    const void *pSubRecord = (Sub.lPrim < 0xa000) ? g_apPrimHandleToPointerTable[Sub.lPrim] : 0;
+                    const void *pSubRecord = (Sub.lPrim < PRIM_HANDLE_COUNT) ? g_apPrimHandleToPointerTable[Sub.lPrim] : 0;
                     const SPcMaterialExtension *pExt = FindPcMatExt(pSubRecord, Sub.lType);
 
                     SCpuSubMesh &DstSub = Out.aSubMeshes[Out.lNrSubMeshes++];
@@ -1538,7 +1378,7 @@ static void RunLoadJob(SLoadJob *pJob)
     free(Decoded.pIndices);
     free(Decoded.pKeyVertices);
     BuildArmoury(pJob, pPs2Tex);
-    memcpy(g_apPrimHandleToPointerTable, pSavedTable, 0xa000 * sizeof(void *));
+    memcpy(g_apPrimHandleToPointerTable, pSavedTable, sizeof(g_apPrimHandleToPointerTable));
     free(pSavedTable);
     free(pConvPrm);
     free(pConvTex);
@@ -2292,7 +2132,7 @@ static SDL_GPUGraphicsPipeline *CreateFullscreenPipeline(SDL_GPUDevice *pDevice,
 // fragment shader reads pSrc, pDepth and, when given, pTiles (enhance.hlsl).
 static void DrawDofPass(SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pTarget, SDL_GPUGraphicsPipeline *pPipe,
     uint32 lW, uint32 lH, SDL_GPUTexture *pSrc, SDL_GPUTexture *pDepth, SDL_GPUTexture *pTiles,
-    const SLauncherDofUniforms &U, const SDL_Rect &Scissor, bool bClear)
+    const SEnhanceUniformsSDL &U, const SDL_Rect &Scissor, bool bClear)
 {
     SDL_GPUColorTargetInfo ColorTarget;
     SDL_zero(ColorTarget);
@@ -2799,9 +2639,6 @@ void LauncherModelEnsureLoaded(const char *pszGamePath, bool bSync)
         DiscClose();
         return;
     }
-    SDL_strlcpy(pJob->szPath, pszGamePath, sizeof(pJob->szPath));
-    pJob->bPcInstall = true;
-
     char szScenes[SETTINGS_PATH_MAX];
     char szHideout[SETTINGS_PATH_MAX];
     const bool bPrepared = PcInstallFind(DiscDirectory(), "Scenes", szScenes, sizeof(szScenes)) &&
@@ -2997,7 +2834,8 @@ void LauncherModelDraw(SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pColorTa
         ColorTarget.clear_color.r = 0.953f;
         ColorTarget.clear_color.g = 0.949f;
         ColorTarget.clear_color.b = 0.933f;
-        ColorTarget.clear_color.a = bIcon ? 0.0f : 1.0f;
+        ColorTarget.clear_color.a = 1.0f;
+        // The icon is drawn on a transparent ground.
         if (bIcon)
             SDL_zero(ColorTarget.clear_color);
 
@@ -3048,7 +2886,7 @@ void LauncherModelDraw(SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pColorTa
 
     // Passes 3 to 6: the DoF tiles and their reach, full-resolution 64-tap
     // circular-aperture bokeh DoF where the tiles call for it, velvety finish.
-    SLauncherDofUniforms DofU;
+    SEnhanceUniformsSDL DofU;
     SDL_zero(DofU);
     DofU.Target[0] = static_cast<float>(lWidth);
     DofU.Target[1] = static_cast<float>(lHeight);

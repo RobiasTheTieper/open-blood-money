@@ -25,6 +25,8 @@ static bool s_bStubSaveGameOk = true;
 static int32 s_lStubLoadGameCalls = 0;
 static int32 s_lStubSaveGameCalls = 0;
 static char s_szStubSaveDir[USER_FILE_MAX_PATH] = "";
+static size_t s_lStubExtraControlBytes = 0;
+static CGlobalCom *s_pStubGlobalCom = 0;
 
 static uint64 s_aStubEngineBuf[(sizeof(ZEngineDataBase) + 7) / 8];
 static uint64 s_aStubGameBuf[(sizeof(ZHM3GameData) + 7) / 8];
@@ -254,7 +256,7 @@ const char *ZLevelLinking::GetCurrentLevelName() {
 }
 
 CGlobalCom *ZEngineDataBase::GetGlobalCom() {
-    return 0;
+    return s_pStubGlobalCom;
 }
 
 bool ZEngineDataBase::LoadGame() {
@@ -267,6 +269,12 @@ bool ZEngineDataBase::SaveGame(IOutputStream &Control, IOutputStream &Data) {
     static const char s_szCtrl[] = "CTRL_PAYLOAD_1234";
     static const char s_szData[] = "DATA_PAYLOAD_567890";
     Control.Write(s_szCtrl, static_cast<uint32>(SDL_strlen(s_szCtrl)));
+    static const char s_aZeros[256] = { 0 };
+    for (size_t lLeft = s_lStubExtraControlBytes; lLeft > 0;) {
+        const size_t lChunk = lLeft < sizeof(s_aZeros) ? lLeft : sizeof(s_aZeros);
+        Control.Write(s_aZeros, lChunk);
+        lLeft -= lChunk;
+    }
     Data.Write(s_szData, static_cast<uint32>(SDL_strlen(s_szData)));
     return s_bStubSaveGameOk;
 }
@@ -319,7 +327,7 @@ static void TestTruncatedProfileAndBackup() {
     UserSetRoot(szDir);
 
     sProfileHeader H1;
-    SDL_zero(H1);
+    H1 = sProfileHeader();
     SDL_strlcpy(H1.sProfileName, "Agent47", sizeof(H1.sProfileName));
     H1.lDifficulty = 1;
     H1.aHeaders[1].lMoney = 12345;
@@ -345,7 +353,7 @@ static void TestTruncatedProfileAndBackup() {
     CHECK(SDL_SaveFile(szProfPath, pszTruncated, SDL_strlen(pszTruncated)));
 
     sProfileHeader Loaded;
-    SDL_zero(Loaded);
+    Loaded = sProfileHeader();
     CHECK(SaveProfileLoadByName("Agent47", &Loaded));
     CHECK(Loaded.aHeaders[1].lMoney == 12345);
     CHECK(Loaded.aHeaders[1].lCurrentLevel == 3);
@@ -359,7 +367,7 @@ static void TestTruncatedProfileAndBackup() {
     SDL_free(pszBakBefore);
     SDL_free(pszBakAfter);
 
-    SDL_zero(Loaded);
+    Loaded = sProfileHeader();
     CHECK(SaveProfileLoadByName("Agent47", &Loaded));
     CHECK(Loaded.aHeaders[1].lMoney == 99999);
 
@@ -440,7 +448,7 @@ static void TestProfileClamping() {
     CHECK(SDL_SaveFile(szPath, pszJson, SDL_strlen(pszJson)));
 
     sProfileHeader H;
-    SDL_zero(H);
+    H = sProfileHeader();
     CHECK(SaveProfileLoadByName("Clamped47", &H));
     CHECK(H.lDifficulty == 3);
     CHECK(H.aHeaders[0].lLastCompletedLevel == 12);
@@ -521,7 +529,7 @@ static void TestQuickLoadChecksAndCollisions() {
     g_pSysFile = 0;
 
     sProfileHeader *pHeader = StubGame()->GetLevelLinking()->GetProfileHeader();
-    SDL_zero(*pHeader);
+    *pHeader = sProfileHeader();
     SDL_strlcpy(pHeader->sProfileName, "A/B", sizeof(pHeader->sProfileName));
     pHeader->lDifficulty = 1;
     CHECK(SaveProfileWriteHeader(pHeader));
@@ -599,6 +607,159 @@ static void TestQuickLoadChecksAndCollisions() {
     g_pSysFile = 0;
 }
 
+static int32 StubVirtualZero() {
+    return 0;
+}
+
+// Points the engine globals at zeroed stand-ins whose virtual calls return 0,
+// so ZHM3SavePS2::SaveGame finds no "dataProfile" snapshot in the global com.
+static sProfileHeader *StartStubGame(const char *pszProfileName) {
+    static void *s_apZeroVtable[64];
+    static void *s_apGlobalCom[4];
+    for (size_t i = 0; i < SDL_arraysize(s_apZeroVtable); i++)
+        s_apZeroVtable[i] = reinterpret_cast<void *>(&StubVirtualZero);
+    SDL_zeroa(s_aStubEngineBuf);
+    SDL_zeroa(s_aStubGameBuf);
+    s_aStubGameBuf[0] = reinterpret_cast<uintptr_t>(s_apZeroVtable);
+    s_apGlobalCom[0] = s_apZeroVtable;
+    s_pStubGlobalCom = reinterpret_cast<CGlobalCom *>(s_apGlobalCom);
+    g_pEngineData = StubEngine();
+    g_pGameData = StubGame();
+    g_pSysFile = 0;
+    s_lStubLevelNum = 1;
+    SDL_strlcpy(s_szStubLevelName, "M01", sizeof(s_szStubLevelName));
+
+    sProfileHeader *pHeader = StubGame()->GetLevelLinking()->GetProfileHeader();
+    *pHeader = sProfileHeader();
+    SDL_strlcpy(pHeader->sProfileName, pszProfileName, sizeof(pHeader->sProfileName));
+    pHeader->lDifficulty = 1;
+    pHeader->aHeaders[1].lMoney = 100;
+    return pHeader;
+}
+
+static void StopStubGame() {
+    g_pEngineData = 0;
+    g_pGameData = 0;
+    s_pStubGlobalCom = 0;
+    s_lStubExtraControlBytes = 0;
+}
+
+// A save the reader would refuse must never replace the file: not one larger
+// than the engine's load buffers, not an empty or over-long stream, and not a
+// profile file over the 16 MB the reader accepts.
+static void TestSaveSizeLimits() {
+    char szDir[USER_FILE_MAX_PATH];
+    SubDir("save_limits", szDir, sizeof(szDir));
+    UserSetRoot(szDir);
+    sProfileHeader *pHeader = StartStubGame("Big47");
+    CHECK(SaveProfileWriteHeader(pHeader));
+    char szPath[USER_FILE_MAX_PATH];
+    SDL_snprintf(szPath, sizeof(szPath), "%s/Big47.obmprofile.json", szDir);
+
+    ZHM3SavePS2 Session;
+    CHECK(SaveQuickSaveWrite("CTRL", 4, "DATA", 4, 1, "M01"));
+    // A control stream exactly as large as the load buffer still saves.
+    s_lStubExtraControlBytes = 0x6400 - SDL_strlen("CTRL_PAYLOAD_1234");
+    Session.SetSaveGameSlot(0);
+    CHECK(Session.SaveGame(false) == ZHM3SavePS2::SUCCESS);
+    char *pszBefore = ReadTextFile(szPath);
+    CHECK(pszBefore && SDL_strstr(pszBefore, "control_zlib_b64") != 0);
+
+    s_lStubExtraControlBytes++;
+    Session.SetSaveGameSlot(1);
+    CHECK(Session.SaveGame(false) == ZHM3SavePS2::SAVE_ERROR);
+    s_lStubExtraControlBytes = 0;
+
+    const size_t lMaxStream = 8 << 20;
+    uint8 *pBig = static_cast<uint8 *>(SDL_calloc(2, lMaxStream));
+    CHECK(pBig != 0);
+    if (pBig) {
+        CHECK(!SaveQuickSaveWrite("CTRL", 0, "DATA", 4, 1, "M01"));
+        CHECK(!SaveQuickSaveWrite("CTRL", 4, pBig, 0, 1, "M01"));
+        CHECK(!SaveQuickSaveWrite(pBig, lMaxStream + 1, "DATA", 4, 1, "M01"));
+        CHECK(!SaveQuickSaveWrite("CTRL", 4, pBig, lMaxStream + 1, 1, "M01"));
+        // Two incompressible 7 MB streams are each readable, but base64 makes
+        // the profile file about 19 MB.
+        uint32 lSeed = 47;
+        for (size_t i = 0; i < 2 * lMaxStream; i++) {
+            lSeed = lSeed * 1664525u + 1013904223u;
+            pBig[i] = static_cast<uint8>(lSeed >> 24);
+        }
+        const size_t lStream = 7 << 20;
+        CHECK(!SaveQuickSaveWrite(pBig, lStream, pBig + lMaxStream, lStream, 1, "M01"));
+        SDL_free(pBig);
+    }
+
+    char *pszAfter = ReadTextFile(szPath);
+    CHECK(pszBefore && pszAfter && SDL_strcmp(pszBefore, pszAfter) == 0);
+    SDL_free(pszBefore);
+    SDL_free(pszAfter);
+    char szDamaged[USER_FILE_MAX_PATH];
+    SDL_snprintf(szDamaged, sizeof(szDamaged), "%s.damaged", szPath);
+    CHECK(!SDL_GetPathInfo(szDamaged, 0));
+
+    char szCtrlUri[128];
+    char szDataUri[128];
+    CHECK(SaveQuickSaveLoad(szCtrlUri, sizeof(szCtrlUri), szDataUri, sizeof(szDataUri)));
+    StopStubGame();
+}
+
+// Bar's profile renamed by hand to Foo.obmprofile.json: the saves go on being
+// read from and written to Foo, not split into a new Bar.obmprofile.json.
+static void TestRenamedProfileFile() {
+    char szDir[USER_FILE_MAX_PATH];
+    SubDir("renamed_profile", szDir, sizeof(szDir));
+    UserSetRoot(szDir);
+    sProfileHeader *pHeader = StartStubGame("Bar");
+    CHECK(SaveProfileWriteHeader(pHeader));
+    char szBar[USER_FILE_MAX_PATH];
+    char szFoo[USER_FILE_MAX_PATH];
+    char szBaz[USER_FILE_MAX_PATH];
+    SDL_snprintf(szBar, sizeof(szBar), "%s/Bar.obmprofile.json", szDir);
+    SDL_snprintf(szFoo, sizeof(szFoo), "%s/Foo.obmprofile.json", szDir);
+    SDL_snprintf(szBaz, sizeof(szBaz), "%s/Baz.obmprofile.json", szDir);
+    CHECK(SDL_RenamePath(szBar, szFoo));
+
+    // The front end lists the profiles and loads Bar from Foo.
+    ZHM3SavePS2 Menu;
+    CHECK(Menu.EnumerateProfiles(true) == ZHM3SavePS2::SUCCESS);
+    *pHeader = sProfileHeader();
+    pHeader->lSaveID = 0;
+    CHECK(Menu.LoadProfile(false) == ZHM3SavePS2::SUCCESS);
+    CHECK(SDL_strcmp(pHeader->sProfileName, "Bar") == 0);
+    CHECK(pHeader->aHeaders[1].lMoney == 100);
+    Menu.SetSaveGameSlot(0);
+    CHECK(Menu.SaveGame(false) == ZHM3SavePS2::SUCCESS);
+    CHECK(!SDL_GetPathInfo(szBar, 0));
+
+    // The mission's save interface registers the active profile again.
+    ZHM3SavePS2 Mission;
+    Mission.SetSaveGameSlot(1);
+    CHECK(Mission.SaveGame(false) == ZHM3SavePS2::SUCCESS);
+    CHECK(!SDL_GetPathInfo(szBar, 0));
+    SObmProfileSummary aProfiles[4];
+    CHECK(SaveProfileList(aProfiles, 4) == 1);
+    CHECK(SDL_strcmp(aProfiles[0].szName, "Bar") == 0 && aProfiles[0].lSaveSlotsUsed == 2);
+
+    // Loading the slot reads the file it was written to.
+    CHECK(Mission.LoadGame(false) == ZHM3SavePS2::SUCCESS);
+    IInputStream *pCtrlStream = ZLoadGameInfoBase::CreateControlStream();
+    char szCtrlRead[8];
+    SDL_zeroa(szCtrlRead);
+    CHECK(pCtrlStream && pCtrlStream->Read(szCtrlRead, 4) == 4);
+    CHECK(SDL_memcmp(szCtrlRead, "CTRL", 4) == 0);
+    delete pCtrlStream;
+    ZLoadGameInfoBase::Destroy();
+
+    // A new profile still gets a file of its own name.
+    SDL_strlcpy(pHeader->sProfileName, "Baz", sizeof(pHeader->sProfileName));
+    CHECK(Menu.CreateNewProfile(true) == ZHM3SavePS2::MEMCARD_AVAILABLE);
+    CHECK(Menu.CreateNewProfile(false) == ZHM3SavePS2::SUCCESS);
+    CHECK(SDL_GetPathInfo(szBaz, 0));
+    CHECK(SaveProfileList(aProfiles, 4) == 2);
+    StopStubGame();
+}
+
 static void TestDamagedConfigAndSchemaVersion() {
     char szDir[USER_FILE_MAX_PATH];
     SubDir("config_safety", szDir, sizeof(szDir));
@@ -654,7 +815,7 @@ static void TestDamagedConfigAndSchemaVersion() {
     CHECK(SDL_SaveFile(szProf, pszFutureProfile, SDL_strlen(pszFutureProfile)));
 
     sProfileHeader H;
-    SDL_zero(H);
+    H = sProfileHeader();
     CHECK(SaveProfileLoadByName("Future47", &H));
     CHECK(H.lDifficulty == 2);
     H.lDifficulty = 0;
@@ -1013,6 +1174,48 @@ static void TestTouchPresets() {
     }
 }
 
+// --set on the touch sticks and the touch preset lasts one run: a save keeps
+// the config's own values, and a later launcher change is still saved.
+static void TestTouchOneOffOverrides() {
+    char szDir[USER_FILE_MAX_PATH];
+    SubDir("touch_one_off", szDir, sizeof(szDir));
+    UserSetRoot(szDir);
+    UserSetConfigPath(0);
+    SettingsResetAll();
+    SSettingsSDL &S = Settings();
+    S.touchButtonScale[TOUCH_BTN_FIRE] = 1.5f;
+    CHECK(SettingsAddTouchPreset(&S));
+    S.touchHidden[TOUCH_BTN_DROP] = true;
+    SettingsSelectTouchPreset(&S, 0);
+    CHECK(SettingsSave());
+    CHECK(SettingsLoad());
+
+    CHECK(SettingsSetByPath("controls.touch_look_stick", "0 0 10 1 1", true));
+    CHECK(SettingsSetByPath("controls.touch_preset", "1", true));
+    CHECK(Settings().touchSticks[TOUCH_STICK_LOOK].lSensitivity == 10 && Settings().touchSticks[TOUCH_STICK_LOOK].bInvertX);
+    CHECK(Settings().lTouchPreset == 1 && Settings().touchHidden[TOUCH_BTN_DROP]);
+    CHECK(SettingsSave());
+    CHECK(SettingsLoad());
+    {
+        const SSettingsSDL &L = Settings();
+        CHECK(L.touchSticks[TOUCH_STICK_LOOK].lInnerDeadzone == 10 && L.touchSticks[TOUCH_STICK_LOOK].lSensitivity == 5);
+        CHECK(!L.touchSticks[TOUCH_STICK_LOOK].bInvertX && !L.touchSticks[TOUCH_STICK_LOOK].bInvertY);
+        CHECK(L.lTouchPreset == 0 && !L.touchHidden[TOUCH_BTN_DROP] && L.touchButtonScale[TOUCH_BTN_FIRE] == 1.5f);
+        CHECK(L.lTouchPresetCount == 2 && L.touchPresets[1].hidden[TOUCH_BTN_DROP]);
+    }
+
+    // Changed again after the override (the launcher), the stick is saved.
+    CHECK(SettingsSetByPath("controls.touch_move_stick", "5 0 3 0 1", true));
+    Settings().touchSticks[TOUCH_STICK_MOVE].lSensitivity = 7;
+    CHECK(SettingsSave());
+    CHECK(SettingsLoad());
+    CHECK(Settings().touchSticks[TOUCH_STICK_MOVE].lSensitivity == 7 && Settings().touchSticks[TOUCH_STICK_MOVE].bInvertY);
+    CHECK(SettingsSetByPath("controls.touch_move_stick", "5 0 4 0 0", false));
+    CHECK(SettingsSave());
+    CHECK(SettingsLoad());
+    CHECK(Settings().touchSticks[TOUCH_STICK_MOVE].lSensitivity == 4 && !Settings().touchSticks[TOUCH_STICK_MOVE].bInvertY);
+}
+
 int main(int argc, char **argv) {
     if (argc > 1 && argv[1][0])
         SDL_strlcpy(s_szScratch, argv[1], sizeof(s_szScratch));
@@ -1023,9 +1226,12 @@ int main(int argc, char **argv) {
     TestTruncatedProfileAndBackup();
     TestProfileClamping();
     TestQuickLoadChecksAndCollisions();
+    TestSaveSizeLimits();
+    TestRenamedProfileFile();
     TestDamagedConfigAndSchemaVersion();
     TestAllKeysRoundTripAndOneOffOverrides();
     TestTouchPresets();
+    TestTouchOneOffOverrides();
 
     SDL_Log("save_settings_test: %d checks, %d failures", s_lChecks, s_lFailures);
     return s_lFailures ? 1 : 0;

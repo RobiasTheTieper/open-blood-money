@@ -1,5 +1,6 @@
 // The PC version's HUD size (pc_hud_size; pchudsdl.h).
 #include "hitman3/gui/_sdl/pchudsdl.h"
+#include "hitman3/gui/_sdl/menuportsdl.h"
 #include "engine/drawing/old/_sdl/gpusdl.h"
 #include "engine/enginedata/gamedata.h"
 #include "engine/system/_sdl/portoverride.h"
@@ -90,7 +91,7 @@ OBM_PRIVATE_MEMBER(XmlGuiDialogCam, ZXMLGUISystem, ZCAMERA *, m_pDialogCam);
 OBM_PRIVATE_MEMBER(XmlGuiTrcCam, ZXMLGUISystem, ZCAMERA *, m_pTRCCam);
 OBM_PRIVATE_MEMBER(XmlGuiGot3dBackground, ZXMLGUISystem, bool, m_bGot3dBackground);
 
-static bool WindowHas3DMenuViews(const char *pszName)
+bool PortMenuShows3DItems(const char *pszName)
 {
     if (!pszName || !*pszName)
         return false;
@@ -117,7 +118,7 @@ bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfSca
         pCamera != pMenus->*OBM_PRIVATE(XmlGuiTrcCam))
         return false;
     IWindowInterface *pTop = pMenus->GetTopWindow();
-    if (pTop && WindowHas3DMenuViews(pTop->GetName()))
+    if (pTop && PortMenuShows3DItems(pTop->GetName()))
         return false;
     float fLeft, fWidth, fPixelsW, fPixelsH;
     if (!HudArea(&fLeft, &fWidth, &fPixelsW, &fPixelsH))

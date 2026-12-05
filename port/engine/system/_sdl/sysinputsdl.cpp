@@ -139,14 +139,15 @@ static void ReadKeyboard(bool *pbButtons, bool *gameplayButtons, float *pfAxes)
                     useForGameplayPad = true;
             }
         }
-        if (!bPressed || !SettingsActionIsStick(i) && i >= PAD_BUTTON_COUNT)
+        if (!bPressed || (!SettingsActionIsStick(i) && i >= PAD_BUTTON_COUNT))
             continue;
         if (i < PAD_BUTTON_COUNT) {
             pbButtons[i] = true;
             gameplayButtons[i] |= useForGameplayPad;
             continue;
         }
-        if (i >= INPUT_ACTION_MOVE_LEFT && !useForGameplayPad)
+        // A stick direction: only keys without a gameplay meaning of their own tilt it.
+        if (!useForGameplayPad)
             continue;
         int32 lAxis;
         float fSign;
@@ -170,14 +171,8 @@ static bool GamepadBindPressed(SDL_Gamepad *pGamepad, int32 lBind, float fTrigge
 // the saved bindings. The action prompts use the same slot translation.
 int32 InputPadBindingSlot(int32 button)
 {
-    if ((button == PAD_RIGHT1 || button == PAD_RIGHT2) && BuiltinModOption("openblood.reprisal_aim", "modern")) {
-        switch (button) {
-        case PAD_RIGHT1:
-            return PAD_RIGHT2;
-        case PAD_RIGHT2:
-            return PAD_RIGHT1;
-        }
-    }
+    if ((button == PAD_RIGHT1 || button == PAD_RIGHT2) && InputModernLayout())
+        return button == PAD_RIGHT1 ? PAD_RIGHT2 : PAD_RIGHT1;
     return button;
 }
 
@@ -201,6 +196,40 @@ bool InputLookStickMoved()
     return s_fLookStick > Settings().fDeadZone;
 }
 
+bool PortTraceModern()
+{
+    static int32 s_lTrace = -1;
+    if (s_lTrace < 0)
+        s_lTrace = SDL_getenv("OPENBLOOD_TRACE_MODERN") ? 1 : 0;
+    return s_lTrace != 0;
+}
+
+bool InputPadActive()
+{
+    return g_pSysInterface->m_bUseGameController && !TouchControlsActive();
+}
+
+bool InputGamepadIsPlayStation(SDL_Gamepad *pGamepad)
+{
+    const SDL_GamepadType eType = SDL_GetGamepadType(pGamepad);
+    return eType == SDL_GAMEPAD_TYPE_PS3 || eType == SDL_GAMEPAD_TYPE_PS4 || eType == SDL_GAMEPAD_TYPE_PS5;
+}
+
+// s_DigitalNames is in EPadButton order.
+const char *InputPadButtonName(int32 lButton)
+{
+    return lButton >= 0 && lButton < PAD_BUTTON_COUNT ? s_DigitalNames[lButton].name : 0;
+}
+
+int32 InputPadButtonFromName(const char *pszName)
+{
+    for (int32 i = 0; i != PAD_BUTTON_COUNT; i++) {
+        if (SDL_strcasecmp(s_DigitalNames[i].name, pszName) == 0)
+            return s_DigitalNames[i].nr;
+    }
+    return -1;
+}
+
 static bool GameplayControlsAvailable()
 {
     if (!g_pGameData)
@@ -208,6 +237,13 @@ static bool GameplayControlsAvailable()
     ZHM3GameData *game = GetHM3GameData();
     return game->GetHitman() && game->GetGUI() && game->GetMenuElements() &&
         game->GetMenuElements()->GetXMLGUISystem() && game->GetGUI()->MenusClosed();
+}
+
+// On a ladder, a drainpipe or a climbing wall.
+static bool IsClimbing(ZHitman3 *pHitman)
+{
+    const uint32 lMovement = pHitman->GetActiveMovementType();
+    return lMovement == HM3MC_CLIMBWALL || lMovement == HM3MC_CLIMBLADDER || lMovement == HM3MC_CLIMBDRAINPIPE;
 }
 
 // The modern controller layout (SModernPadSDL): the translator, its output for
@@ -238,7 +274,7 @@ bool InputModernInstinctHeld()
 
 bool InputModernPadDrives()
 {
-    return InputModernLayout() && s_bModernStepped && g_pSysInterface->m_bUseGameController && !TouchControlsActive();
+    return InputModernLayout() && s_bModernStepped && InputPadActive();
 }
 
 bool InputModernThrowItem()
@@ -270,8 +306,7 @@ bool InputModernFastDescendPrompt()
     if (!InputTouchFastDescend(&bHeld) || !GameplayControlsAvailable())
         return false;
     ZHitman3 *pHitman = GetHM3GameData()->GetHitman();
-    const uint32 lMovement = pHitman->GetActiveMovementType();
-    return !pHitman->IsDead() && (lMovement == HM3MC_CLIMBWALL || lMovement == HM3MC_CLIMBLADDER || lMovement == HM3MC_CLIMBDRAINPIPE);
+    return !pHitman->IsDead() && IsClimbing(pHitman);
 }
 
 uint32 InputModernTakeRequests()
@@ -327,9 +362,8 @@ static void ModernPadContext(SModernPadContextSDL *pContext)
     const sUIState &UI = pGui->GetUIState();
     pContext->bGameplay = pGui->MenusClosed();
     pContext->bActive = pContext->bGameplay && pHitman->m_bActive;
-    pContext->bPadControls = g_pSysInterface->m_bUseGameController && !TouchControlsActive();
-    const uint32 lMovement = pHitman->GetActiveMovementType();
-    pContext->bClimbing = lMovement == HM3MC_CLIMBWALL || lMovement == HM3MC_CLIMBLADDER || lMovement == HM3MC_CLIMBDRAINPIPE;
+    pContext->bPadControls = InputPadActive();
+    pContext->bClimbing = IsClimbing(pHitman);
     pContext->bInventoryOpen = UI.bInventoryOpen;
     pContext->bListOpen = UI.bActionMenuOpen || UI.bPickupOpen;
     pContext->bContainerOpen = UI.bContainerMenuOpen;
@@ -379,7 +413,7 @@ static void ReadModernGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, const bool
         s_Modern.Step(abPhysical, Context, lNowMs, &s_ModernOut);
         // OPENBLOOD_TRACE_MODERN=1 logs each change of what the layout holds, its
         // requests and the context they were made in.
-        if (SDL_getenv("OPENBLOOD_TRACE_MODERN")) {
+        if (PortTraceModern()) {
             static uint32 s_lLastIn, s_lLastOut, s_lLastContext, s_lLastThrow;
             uint32 lIn = 0, lOut = 0;
             for (int32 i = 0; i != PAD_BUTTON_COUNT; i++) {
@@ -407,18 +441,17 @@ static void ReadModernGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, const bool
         // (poseoffsetoverridesdl.cpp). With a firearm it frames the weapon: the
         // game's weapon controller maintains the aiming pose while this timer is
         // recent. Its normal firing, obstruction and reload checks apply.
-        ZHitman3 *player = Context.bGameplay ? GetHM3GameData()->GetHitman() : 0;
         const bool bWasAimed = s_bFocusAimed;
         s_focusHeld = s_ModernOut.bFocus;
         s_bFocusAimed = s_focusHeld && (Context.bFirearm || s_bFocusAimed);
-        if (s_bFocusAimed && Context.bFirearm && player && !player->IsDoingLinkActions() && !player->m_bFireTargetCallBackWait)
-            player->UpdateLastAttackTime();
+        if (s_bFocusAimed && Context.bFirearm && pMover && !pMover->IsDoingLinkActions() && !pMover->m_bFireTargetCallBackWait)
+            pMover->UpdateLastAttackTime();
         // LT let go lowers the gun at once, as in Reprisal, rather than a second
         // later as after a shot (ZHM3WeaponsControl's aim time); not while RT fires.
-        if (bWasAimed && !s_bFocusAimed && player && !player->IsHoldingFire() && !player->GetHumanShieldTarget()) {
-            player->ZHM3WeaponsControl::m_ttLastAttackTime = TIMETYPE(0);
-            if (player->IsAiming())
-                player->RemoveAimTarget(0.0f, 0);
+        if (bWasAimed && !s_bFocusAimed && pMover && !pMover->IsHoldingFire() && !pMover->GetHumanShieldTarget()) {
+            pMover->ZHM3WeaponsControl::m_ttLastAttackTime = TIMETYPE(0);
+            if (pMover->IsAiming())
+                pMover->RemoveAimTarget(0.0f, 0);
         }
         // Once the inventory is open, a D-pad request not yet taken must not open
         // it again when it closes.
@@ -447,16 +480,20 @@ static void ReadGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, float *pfAxes, c
                 pbButtons[i] = true;
         }
     }
+    // The right stick's tilt before the look scale (which a mod may set to 0),
+    // the input script's included.
+    float fLookStick = SDL_max(SDL_fabsf(pfAxes[PAD_RIGHTX]), SDL_fabsf(pfAxes[PAD_RIGHTY]));
     for (uint32 i = 0; pGamepad && i < SDL_arraysize(s_GamepadAxes); i++) {
         float fValue = SDL_GetGamepadAxis(pGamepad, s_GamepadAxes[i].Axis) * AXIS_SCALE;
         if (s_GamepadAxes[i].iAxis == PAD_RIGHTY && Bindings.bInvertLookY)
             fValue = -fValue;
-        if (s_GamepadAxes[i].iAxis == PAD_RIGHTX || s_GamepadAxes[i].iAxis == PAD_RIGHTY)
+        if (s_GamepadAxes[i].iAxis == PAD_RIGHTX || s_GamepadAxes[i].iAxis == PAD_RIGHTY) {
+            fLookStick = SDL_max(fLookStick, SDL_fabsf(fValue));
             fValue *= LookScale();
+        }
         pfAxes[s_GamepadAxes[i].iAxis] = Larger(pfAxes[s_GamepadAxes[i].iAxis], fValue);
     }
-    // The right stick's tilt before the look scale, the input script's included.
-    s_fLookStick = SDL_max(SDL_fabsf(pfAxes[PAD_RIGHTX]), SDL_fabsf(pfAxes[PAD_RIGHTY])) / LookScale();
+    s_fLookStick = fLookStick;
     // The pad (and the input script) is read first, so the left stick is still
     // theirs alone.
     if (bModern && s_ModernOut.bWalk)
@@ -697,7 +734,7 @@ void InputRumbleHeartbeat(bool bEcho)
         return;
     s_abHeartbeat[bEcho ? 1 : 0] = true;
     s_afHeartbeatStart[bEcho ? 1 : 0] = static_cast<float>(g_pSysInterface->m_fActualTime);
-    if (SDL_getenv("OPENBLOOD_TRACE_MODERN"))
+    if (PortTraceModern())
         SDL_Log("modern rumble: heartbeat %s at %.3f s", bEcho ? "echo" : "beat", s_afHeartbeatStart[bEcho ? 1 : 0]);
 }
 
@@ -743,9 +780,7 @@ void ZGameControlDeviceSDL::SendRumble()
         // PlayStation pad) out of 65535: the port takes the scale to apply to the
         // motors' full range.
         const float fHeartbeat = HeartbeatAmplitude();
-        const SDL_GamepadType eType = SDL_GetGamepadType(m_pGamepad);
-        const bool bPlayStation = eType == SDL_GAMEPAD_TYPE_PS3 || eType == SDL_GAMEPAD_TYPE_PS4 || eType == SDL_GAMEPAD_TYPE_PS5;
-        const float fScale = ReprisalRumbleScale(ReprisalVibrationStrength(), bPlayStation);
+        const float fScale = ReprisalRumbleScale(ReprisalVibrationStrength(), InputGamepadIsPlayStation(m_pGamepad));
         fLarge = SDL_min(SDL_max(fLarge, fHeartbeat) * fScale, 1.0f);
         fSmall = SDL_min(SDL_max(fSmall, fHeartbeat) * fScale, 1.0f);
     }

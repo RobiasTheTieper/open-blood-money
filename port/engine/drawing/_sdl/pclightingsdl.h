@@ -3,7 +3,7 @@
 
 #include "openblood/engine_types.h"
 
-class ZGeomDrawEntry;
+struct ZGeomDrawEntry;
 struct ZStaticShadowSample;
 
 // Whether the PC version's character lighting is on (pc_lighting: auto is on

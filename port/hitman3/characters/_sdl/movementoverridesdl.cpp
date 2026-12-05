@@ -29,8 +29,6 @@
 // The copied game code below switches on enums without every value, as the game does.
 #pragma GCC diagnostic ignored "-Wswitch"
 
-#include "engine/system/_sdl/inputportsdl.h"
-
 // The PC version's switch between pad and mouse movement (the PS2 reads the
 // UseGameController action).
 static inline bool UsesGamepadMovement()

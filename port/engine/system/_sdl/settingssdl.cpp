@@ -800,15 +800,21 @@ static void RecordVersionOverride(const char *pszKey, const char *pszValue, bool
     }
 }
 
+// An empty "mods" object: no gamemode, load order, enabled mods or configs.
+static SModJson *NewModsJson()
+{
+    SModJson *pMods = ModJsonNewObject();
+    ModJsonObjectSet(pMods, "active_gamemode", ModJsonNewString(""));
+    ModJsonObjectSet(pMods, "order", ModJsonNewArray());
+    ModJsonObjectSet(pMods, "enabled", ModJsonNewArray());
+    ModJsonObjectSet(pMods, "configs", ModJsonNewObject());
+    return pMods;
+}
+
 static SModJson *EnsureModsJson()
 {
-    if (!s_pModsJson) {
-        s_pModsJson = ModJsonNewObject();
-        ModJsonObjectSet(s_pModsJson, "active_gamemode", ModJsonNewString(""));
-        ModJsonObjectSet(s_pModsJson, "order", ModJsonNewArray());
-        ModJsonObjectSet(s_pModsJson, "enabled", ModJsonNewArray());
-        ModJsonObjectSet(s_pModsJson, "configs", ModJsonNewObject());
-    }
+    if (!s_pModsJson)
+        s_pModsJson = NewModsJson();
     return s_pModsJson;
 }
 
@@ -1303,6 +1309,15 @@ static void ApplyVersionOverrides()
     }
 }
 
+// A window smaller than the minimum (or unset) gets the default size.
+static void ClampWindowSize()
+{
+    if (s_Settings.lWindowWidth < MIN_WINDOW_WIDTH || s_Settings.lWindowHeight < MIN_WINDOW_HEIGHT) {
+        s_Settings.lWindowWidth = DEFAULT_WINDOW_WIDTH;
+        s_Settings.lWindowHeight = DEFAULT_WINDOW_HEIGHT;
+    }
+}
+
 #define OBM_SETTINGS_SCALAR_FIELDS(F) \
     F(lVersion) \
     F(lWindowMode) \
@@ -1385,6 +1400,31 @@ static void ApplyVersionOverrides()
     F(szPcInstallPath) \
     F(szTexturePackPath)
 
+static bool TouchStickEqual(const STouchStickSDL &A, const STouchStickSDL &B)
+{
+    return A.lInnerDeadzone == B.lInnerDeadzone && A.lOuterDeadzone == B.lOuterDeadzone && A.lSensitivity == B.lSensitivity &&
+        A.bInvertX == B.bInvertX && A.bInvertY == B.bInvertY;
+}
+
+// The active touch layout, one unit for the one-off settings: the preset chosen
+// (touch_preset) and the layout it loaded.
+static bool TouchLayoutEqual(const SSettingsSDL &A, const SSettingsSDL &B)
+{
+    return A.lTouchPreset == B.lTouchPreset && SDL_memcmp(A.touchHidden, B.touchHidden, sizeof(A.touchHidden)) == 0 &&
+        SDL_memcmp(A.touchOffset, B.touchOffset, sizeof(A.touchOffset)) == 0 &&
+        SDL_memcmp(A.touchButtonScale, B.touchButtonScale, sizeof(A.touchButtonScale)) == 0 &&
+        SDL_memcmp(A.touchButtonOpacity, B.touchButtonOpacity, sizeof(A.touchButtonOpacity)) == 0;
+}
+
+static void CopyTouchLayout(SSettingsSDL *pTo, const SSettingsSDL &From)
+{
+    pTo->lTouchPreset = From.lTouchPreset;
+    SDL_memcpy(pTo->touchHidden, From.touchHidden, sizeof(pTo->touchHidden));
+    SDL_memcpy(pTo->touchOffset, From.touchOffset, sizeof(pTo->touchOffset));
+    SDL_memcpy(pTo->touchButtonScale, From.touchButtonScale, sizeof(pTo->touchButtonScale));
+    SDL_memcpy(pTo->touchButtonOpacity, From.touchButtonOpacity, sizeof(pTo->touchButtonOpacity));
+}
+
 static void SyncSettingsChange(const SSettingsSDL &Before, const SSettingsSDL &After, bool bFromOverride)
 {
     if (!bFromOverride && !s_bHasOneOffOverrides)
@@ -1431,6 +1471,18 @@ static void SyncSettingsChange(const SSettingsSDL &Before, const SSettingsSDL &A
                 SDL_strlcpy(s_PreOverrideSettings.aszLoadouts[i], After.aszLoadouts[i], sizeof(s_PreOverrideSettings.aszLoadouts[i]));
         }
     }
+    for (int32 i = 0; i != TOUCH_STICK_COUNT; i++) {
+        if (!TouchStickEqual(After.touchSticks[i], Before.touchSticks[i])) {
+            s_PostOverrideSettings.touchSticks[i] = After.touchSticks[i];
+            if (!bFromOverride)
+                s_PreOverrideSettings.touchSticks[i] = After.touchSticks[i];
+        }
+    }
+    if (!TouchLayoutEqual(After, Before)) {
+        CopyTouchLayout(&s_PostOverrideSettings, After);
+        if (!bFromOverride)
+            CopyTouchLayout(&s_PreOverrideSettings, After);
+    }
 }
 
 static void RestoreOneOffSettings(SSettingsSDL *pOut)
@@ -1463,6 +1515,15 @@ static void RestoreOneOffSettings(SSettingsSDL *pOut)
             SDL_strcmp(pOut->aszLoadouts[i], s_PostOverrideSettings.aszLoadouts[i]) == 0)
             SDL_strlcpy(pOut->aszLoadouts[i], s_PreOverrideSettings.aszLoadouts[i], sizeof(pOut->aszLoadouts[i]));
     }
+    for (int32 i = 0; i != TOUCH_STICK_COUNT; i++) {
+        if (!TouchStickEqual(s_PostOverrideSettings.touchSticks[i], s_PreOverrideSettings.touchSticks[i]) &&
+            TouchStickEqual(pOut->touchSticks[i], s_PostOverrideSettings.touchSticks[i]))
+            pOut->touchSticks[i] = s_PreOverrideSettings.touchSticks[i];
+    }
+    // The saved presets need nothing: choosing one stores the layout it replaces
+    // unchanged, so only the choice and the active layout go back.
+    if (!TouchLayoutEqual(s_PostOverrideSettings, s_PreOverrideSettings) && TouchLayoutEqual(*pOut, s_PostOverrideSettings))
+        CopyTouchLayout(pOut, s_PreOverrideSettings);
 }
 
 #undef OBM_SETTINGS_SCALAR_FIELDS
@@ -1542,10 +1603,7 @@ static bool ApplyPathToSettings(const char *pszPath, const char *pszValue, bool 
     if (ApplyLeafKey(&s_Settings, pszLeaf, pszValue, true)) {
         if (SDL_strcasecmp(pszLeaf, "version") == 0)
             ApplyVersionOverrides();
-        if (s_Settings.lWindowWidth < MIN_WINDOW_WIDTH || s_Settings.lWindowHeight < MIN_WINDOW_HEIGHT) {
-            s_Settings.lWindowWidth = DEFAULT_WINDOW_WIDTH;
-            s_Settings.lWindowHeight = DEFAULT_WINDOW_HEIGHT;
-        }
+        ClampWindowSize();
         return true;
     }
     return false;
@@ -1847,21 +1905,11 @@ bool SettingsLoad()
     ModJsonFree(pRoot);
 
     // Re-apply recorded version overrides on top of version defaults.
-    for (int32 i = 0; i != s_lVersionOverrideCount; i++) {
-        const SVersionOverride &Override = s_aVersionOverrides[i];
-        SDL_Log("settings: %s=%s over the %s version's", Override.pszKey, Override.szValue, s_Versions[s_Settings.lVersion]);
-        ApplyLeafKey(&s_Settings, Override.pszKey, Override.szValue, false);
-    }
-    if (s_Settings.lWindowWidth < MIN_WINDOW_WIDTH || s_Settings.lWindowHeight < MIN_WINDOW_HEIGHT) {
-        s_Settings.lWindowWidth = DEFAULT_WINDOW_WIDTH;
-        s_Settings.lWindowHeight = DEFAULT_WINDOW_HEIGHT;
-    }
+    ApplyVersionOverrides();
+    ClampWindowSize();
 
     ApplyEnvironment();
-    if (s_Settings.lWindowWidth < MIN_WINDOW_WIDTH || s_Settings.lWindowHeight < MIN_WINDOW_HEIGHT) {
-        s_Settings.lWindowWidth = DEFAULT_WINDOW_WIDTH;
-        s_Settings.lWindowHeight = DEFAULT_WINDOW_HEIGHT;
-    }
+    ClampWindowSize();
     return bLoaded;
 }
 
@@ -1873,6 +1921,12 @@ const SModJson *SettingsModsJson()
 void SettingsSetModsProvider(FSettingsBuildModsJson fnBuildMods)
 {
     s_fnBuildMods = fnBuildMods;
+}
+
+// A setting saved rounded to two decimals.
+static SModJson *NewHundredths(float fValue)
+{
+    return ModJsonNewNumber(static_cast<double>(static_cast<int32>(fValue * 100.0f + 0.5f)) / 100.0);
 }
 
 static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
@@ -1947,21 +2001,16 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
 
     SModJson *pControls = ModJsonNewObject();
     ModJsonObjectSet(pControls, "button_icons", ModJsonNewString(s_ButtonIcons[SDL_clamp(S.lButtonIcons, 0, BUTTON_ICONS_COUNT - 1)]));
-    ModJsonObjectSet(pControls, "dead_zone", ModJsonNewNumber(static_cast<double>(static_cast<int32>(S.fDeadZone * 100.0f + 0.5f)) / 100.0));
+    ModJsonObjectSet(pControls, "dead_zone", NewHundredths(S.fDeadZone));
     ModJsonObjectSet(pControls, "invert_look_y", ModJsonNewBool(S.bInvertLookY));
-    ModJsonObjectSet(pControls, "stick_look_sensitivity",
-        ModJsonNewNumber(static_cast<double>(static_cast<int32>(S.fStickLookSensitivity * 100.0f + 0.5f)) / 100.0));
-    ModJsonObjectSet(pControls, "mouse_sensitivity",
-        ModJsonNewNumber(static_cast<double>(static_cast<int32>(S.fMouseSensitivity * 100.0f + 0.5f)) / 100.0));
+    ModJsonObjectSet(pControls, "stick_look_sensitivity", NewHundredths(S.fStickLookSensitivity));
+    ModJsonObjectSet(pControls, "mouse_sensitivity", NewHundredths(S.fMouseSensitivity));
     ModJsonObjectSet(pControls, "invert_mouse_y", ModJsonNewBool(S.bInvertMouseY));
     ModJsonObjectSet(pControls, "touch_controls",
         ModJsonNewString(s_TouchControls[SDL_clamp(S.lTouchControls, 0, TOUCH_CONTROLS_COUNT - 1)]));
-    ModJsonObjectSet(pControls, "touch_opacity",
-        ModJsonNewNumber(static_cast<double>(static_cast<int32>(S.fTouchOpacity * 100.0f + 0.5f)) / 100.0));
-    ModJsonObjectSet(pControls, "touch_scale",
-        ModJsonNewNumber(static_cast<double>(static_cast<int32>(S.fTouchScale * 100.0f + 0.5f)) / 100.0));
-    ModJsonObjectSet(pControls, "touch_look_sensitivity",
-        ModJsonNewNumber(static_cast<double>(static_cast<int32>(S.fTouchLookSensitivity * 100.0f + 0.5f)) / 100.0));
+    ModJsonObjectSet(pControls, "touch_opacity", NewHundredths(S.fTouchOpacity));
+    ModJsonObjectSet(pControls, "touch_scale", NewHundredths(S.fTouchScale));
+    ModJsonObjectSet(pControls, "touch_look_sensitivity", NewHundredths(S.fTouchLookSensitivity));
     ModJsonObjectSet(pControls, "invert_touch_look_y", ModJsonNewBool(S.bInvertTouchLookY));
     ModJsonObjectSet(pControls, "touch_floating_stick", ModJsonNewBool(S.bTouchFloatingStick));
     ModJsonObjectSet(pControls, "touch_haptics", ModJsonNewBool(S.bTouchHaptics));
@@ -1993,8 +2042,8 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
             ModJsonArrayPush(pEntry, ModJsonNewNumber(Preset.offset[i][0]));
             ModJsonArrayPush(pEntry, ModJsonNewNumber(Preset.offset[i][1]));
             ModJsonArrayPush(pEntry, ModJsonNewBool(i != TOUCH_BTN_PAUSE && Preset.hidden[i]));
-            ModJsonArrayPush(pEntry, ModJsonNewNumber(static_cast<double>(static_cast<int32>(Preset.scale[i] * 100.0f + 0.5f)) / 100.0));
-            ModJsonArrayPush(pEntry, ModJsonNewNumber(static_cast<double>(static_cast<int32>(Preset.opacity[i] * 100.0f + 0.5f)) / 100.0));
+            ModJsonArrayPush(pEntry, NewHundredths(Preset.scale[i]));
+            ModJsonArrayPush(pEntry, NewHundredths(Preset.opacity[i]));
             ModJsonArrayPush(pLayout, pEntry);
         }
         ModJsonObjectSet(pPreset, "layout", pLayout);
@@ -2057,13 +2106,8 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
         if (!pMods && s_pModsJson)
             pMods = ModJsonClone(s_pModsJson);
     }
-    if (!pMods) {
-        pMods = ModJsonNewObject();
-        ModJsonObjectSet(pMods, "active_gamemode", ModJsonNewString(""));
-        ModJsonObjectSet(pMods, "order", ModJsonNewArray());
-        ModJsonObjectSet(pMods, "enabled", ModJsonNewArray());
-        ModJsonObjectSet(pMods, "configs", ModJsonNewObject());
-    }
+    if (!pMods)
+        pMods = NewModsJson();
     ModJsonObjectSet(pRoot, "mods", pMods);
     return pRoot;
 }

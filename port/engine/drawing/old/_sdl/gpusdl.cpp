@@ -212,6 +212,90 @@ void GpuScissorRect(int32 lLeft, int32 lTop, int32 lRight, int32 lBottom, bool b
     pRect->h = SDL_max(lY1 - lY0, 0);
 }
 
+void GpuVertexAttribute(SDL_GPUVertexAttribute *pAttribute, uint32 lLocation, SDL_GPUVertexElementFormat Format, uint32 lOffset)
+{
+    SDL_zerop(pAttribute);
+    pAttribute->location = lLocation;
+    pAttribute->format = Format;
+    pAttribute->offset = lOffset;
+}
+
+void GpuSetVertexInput(SDL_GPUGraphicsPipelineCreateInfo *pInfo, SDL_GPUVertexBufferDescription *pBuffer, uint32 lPitch,
+    const SDL_GPUVertexAttribute *pAttributes, uint32 lNrAttributes)
+{
+    SDL_zerop(pBuffer);
+    pBuffer->pitch = lPitch;
+    pBuffer->input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
+    pInfo->vertex_input_state.vertex_buffer_descriptions = pBuffer;
+    pInfo->vertex_input_state.num_vertex_buffers = 1;
+    pInfo->vertex_input_state.vertex_attributes = pAttributes;
+    pInfo->vertex_input_state.num_vertex_attributes = lNrAttributes;
+}
+
+void GpuSamplerInfo(SDL_GPUSamplerCreateInfo *pInfo, bool bLinear, SDL_GPUSamplerAddressMode Mode)
+{
+    SDL_zerop(pInfo);
+    pInfo->min_filter = bLinear ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST;
+    pInfo->mag_filter = pInfo->min_filter;
+    pInfo->mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+    pInfo->address_mode_u = Mode;
+    pInfo->address_mode_v = Mode;
+    pInfo->address_mode_w = Mode;
+}
+
+SDL_GPUTexture *GpuCreateTexture2D(SDL_GPUDevice *pDevice, uint32 lWidth, uint32 lHeight, uint32 lLevels)
+{
+    SDL_GPUTextureCreateInfo Info;
+    SDL_zero(Info);
+    Info.type = SDL_GPU_TEXTURETYPE_2D;
+    Info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    Info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    Info.width = lWidth;
+    Info.height = lHeight;
+    Info.layer_count_or_depth = 1;
+    Info.num_levels = lLevels;
+    return SDL_CreateGPUTexture(pDevice, &Info);
+}
+
+SDL_GPUTransferBuffer *GpuCreateUploadBuffer(SDL_GPUDevice *pDevice, const void *pData, uint32 lSize)
+{
+    SDL_GPUTransferBufferCreateInfo Info;
+    SDL_zero(Info);
+    Info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    Info.size = lSize;
+    SDL_GPUTransferBuffer *pTransfer = SDL_CreateGPUTransferBuffer(pDevice, &Info);
+    if (!pTransfer)
+        return 0;
+    void *pMapped = SDL_MapGPUTransferBuffer(pDevice, pTransfer, false);
+    if (!pMapped) {
+        SDL_ReleaseGPUTransferBuffer(pDevice, pTransfer);
+        return 0;
+    }
+    SDL_memcpy(pMapped, pData, lSize);
+    SDL_UnmapGPUTransferBuffer(pDevice, pTransfer);
+    return pTransfer;
+}
+
+void GpuUploadTextureLevel(SDL_GPUCopyPass *pCopy, SDL_GPUTransferBuffer *pTransfer, uint32 lOffset, SDL_GPUTexture *pTexture, uint32 lLevel,
+    uint32 lLayer, uint32 lWidth, uint32 lHeight)
+{
+    SDL_GPUTextureTransferInfo Source;
+    SDL_zero(Source);
+    Source.transfer_buffer = pTransfer;
+    Source.offset = lOffset;
+    Source.pixels_per_row = lWidth;
+    Source.rows_per_layer = lHeight;
+    SDL_GPUTextureRegion Region;
+    SDL_zero(Region);
+    Region.texture = pTexture;
+    Region.mip_level = lLevel;
+    Region.layer = lLayer;
+    Region.w = lWidth;
+    Region.h = lHeight;
+    Region.d = 1;
+    SDL_UploadToGPUTexture(pCopy, &Source, &Region, false);
+}
+
 static SDL_GPUTexture *CreateTarget(SDL_GPUDevice *pDevice, SDL_GPUTextureFormat Format, SDL_GPUTextureUsageFlags Usage)
 {
     SDL_GPUTextureCreateInfo Info;
@@ -313,16 +397,7 @@ static void GpuMovieUpload(SGpuSDL *pGpu)
             SDL_ReleaseGPUTexture(pGpu->pDevice, s_pMovieTexture);
             s_pMovieTexture = 0;
         }
-        SDL_GPUTextureCreateInfo Info;
-        SDL_zero(Info);
-        Info.type = SDL_GPU_TEXTURETYPE_2D;
-        Info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
-        Info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
-        Info.width = s_lMovieWidth;
-        Info.height = s_lMovieHeight;
-        Info.layer_count_or_depth = 1;
-        Info.num_levels = 1;
-        s_pMovieTexture = SDL_CreateGPUTexture(pGpu->pDevice, &Info);
+        s_pMovieTexture = GpuCreateTexture2D(pGpu->pDevice, s_lMovieWidth, s_lMovieHeight, 1);
         s_lMovieTextureWidth = s_lMovieWidth;
         s_lMovieTextureHeight = s_lMovieHeight;
     }
@@ -330,37 +405,13 @@ static void GpuMovieUpload(SGpuSDL *pGpu)
         s_bMovieFramePending = false;
         return;
     }
-    const uint32 lSize = s_lMovieWidth * s_lMovieHeight * BYTES_PER_PIXEL;
-    SDL_GPUTransferBufferCreateInfo TransferInfo;
-    SDL_zero(TransferInfo);
-    TransferInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-    TransferInfo.size = lSize;
-    SDL_GPUTransferBuffer *pTransfer = SDL_CreateGPUTransferBuffer(pGpu->pDevice, &TransferInfo);
+    SDL_GPUTransferBuffer *pTransfer = GpuCreateUploadBuffer(pGpu->pDevice, s_pMoviePixels, s_lMovieWidth * s_lMovieHeight * BYTES_PER_PIXEL);
     if (!pTransfer) {
         s_bMovieFramePending = false;
         return;
     }
-    void *pMapped = SDL_MapGPUTransferBuffer(pGpu->pDevice, pTransfer, false);
-    if (!pMapped) {
-        SDL_ReleaseGPUTransferBuffer(pGpu->pDevice, pTransfer);
-        s_bMovieFramePending = false;
-        return;
-    }
-    SDL_memcpy(pMapped, s_pMoviePixels, lSize);
-    SDL_UnmapGPUTransferBuffer(pGpu->pDevice, pTransfer);
     SDL_GPUCopyPass *pCopy = SDL_BeginGPUCopyPass(pGpu->pCommands);
-    SDL_GPUTextureTransferInfo Source;
-    SDL_zero(Source);
-    Source.transfer_buffer = pTransfer;
-    Source.pixels_per_row = s_lMovieWidth;
-    Source.rows_per_layer = s_lMovieHeight;
-    SDL_GPUTextureRegion Region;
-    SDL_zero(Region);
-    Region.texture = s_pMovieTexture;
-    Region.w = s_lMovieWidth;
-    Region.h = s_lMovieHeight;
-    Region.d = 1;
-    SDL_UploadToGPUTexture(pCopy, &Source, &Region, false);
+    GpuUploadTextureLevel(pCopy, pTransfer, 0, s_pMovieTexture, 0, 0, s_lMovieWidth, s_lMovieHeight);
     SDL_EndGPUCopyPass(pCopy);
     SDL_ReleaseGPUTransferBuffer(pGpu->pDevice, pTransfer);
     s_bMovieFramePending = false;
@@ -689,9 +740,6 @@ bool GpuLogicalToWindow(SDL_Window *pWindow, float fX, float fY, float *pfWindow
     return true;
 }
 
-// Set by the view code when the PIP scissor override changes state: the
-// capture then keeps the frames around the transition, which is where the
-// one-frame white flash appears.
 int32 g_lCaptureBurst;
 
 // The picture (or the movie) into a window-sized texture, with bars.
@@ -918,6 +966,8 @@ bool GpuWritePNG(const char *pszPath, const uint8 *pPixels, uint32 lWidth, uint3
     uint32 lRowSize = lWidth * BYTES_PER_PIXEL + 1;
     uint32 lRawSize = lRowSize * lHeight;
     uint8 *pRaw = static_cast<uint8 *>(SDL_malloc(lRawSize));
+    if (!pRaw)
+        return false;
     for (uint32 y = 0; y != lHeight; y++) {
         uint8 *pRow = pRaw + y * lRowSize;
         pRow[0] = 0;
@@ -929,7 +979,11 @@ bool GpuWritePNG(const char *pszPath, const uint8 *pPixels, uint32 lWidth, uint3
     }
     uLongf lPackedSize = compressBound(lRawSize);
     uint8 *pPacked = static_cast<uint8 *>(SDL_malloc(lPackedSize));
-    compress2(pPacked, &lPackedSize, pRaw, lRawSize, 6);
+    if (!pPacked || compress2(pPacked, &lPackedSize, pRaw, lRawSize, 6) != Z_OK) {
+        SDL_free(pPacked);
+        SDL_free(pRaw);
+        return false;
+    }
     uint8 Header[13];
     PutBigEndian(Header, lWidth);
     PutBigEndian(Header + 4, lHeight);

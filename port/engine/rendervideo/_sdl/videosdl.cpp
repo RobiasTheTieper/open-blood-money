@@ -11,6 +11,8 @@
 // through FFmpeg; the PSS stays the fallback.
 #include "engine/rendervideo/_ps2/ps2video.h"
 #include "engine/system/_sdl/pczip.h"
+#include "engine/system/_sdl/portbytes.h"
+#include "engine/system/_sdl/portstring.h"
 #include "engine/audio/soundengine/_sdl/soundsdl.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/userfiles.h"
@@ -119,12 +121,6 @@ int MovieRead(void *pOpaque, uint8_t *pBuffer, int iSize)
     return iSize;
 }
 
-uint32 ReadLE32(const uint8 *p)
-{
-    return static_cast<uint32>(p[0]) | (static_cast<uint32>(p[1]) << 8) | (static_cast<uint32>(p[2]) << 16) |
-        (static_cast<uint32>(p[3]) << 24);
-}
-
 bool ParsePssAudio(ZPssDecoder *pMovie)
 {
     const uint8 *pData = pMovie->pFileData;
@@ -135,7 +131,6 @@ bool ParsePssAudio(ZPssDecoder *pMovie)
     pMovie->pAudioData = 0;
     pMovie->lAudioSize = 0;
     uint32 lCapacity = 0;
-    bool bSawHeader = false;
 
     for (;;) {
         long lStart = -1;
@@ -181,16 +176,15 @@ bool ParsePssAudio(ZPssDecoder *pMovie)
                 lEsSize -= 4;
             }
             while (lEsSize >= 8 && (memcmp(pEs, "SShd", 4) == 0 || memcmp(pEs, "SSbd", 4) == 0)) {
-                const uint32 lChunk = ReadLE32(pEs + 4);
+                const uint32 lChunk = PortReadU32LE(pEs + 4);
                 if (memcmp(pEs, "SShd", 4) == 0 && lChunk >= 16) {
-                    pMovie->lAudioRate = static_cast<int32>(ReadLE32(pEs + 12));
-                    pMovie->lAudioChannels = static_cast<int32>(ReadLE32(pEs + 16));
-                    pMovie->lAudioInterleave = ReadLE32(pEs + 20);
+                    pMovie->lAudioRate = static_cast<int32>(PortReadU32LE(pEs + 12));
+                    pMovie->lAudioChannels = static_cast<int32>(PortReadU32LE(pEs + 16));
+                    pMovie->lAudioInterleave = PortReadU32LE(pEs + 20);
                     if (pMovie->lAudioRate <= 0 || pMovie->lAudioRate > 192000)
                         pMovie->lAudioRate = MOVIE_DEFAULT_RATE;
                     if (pMovie->lAudioChannels <= 0 || pMovie->lAudioChannels > 8)
                         pMovie->lAudioChannels = MOVIE_DEFAULT_CHANNELS;
-                    bSawHeader = true;
                 }
                 // "SShd" is a normal chunk: its size counts the fields that
                 // follow. "SSbd" announces the sample stream and carries the
@@ -226,8 +220,6 @@ bool ParsePssAudio(ZPssDecoder *pMovie)
         }
         lPos = lPayload + lPacket;
     }
-    if (!bSawHeader && pMovie->lAudioSize)
-        pMovie->lAudioRate = MOVIE_DEFAULT_RATE;
 
     // The private stream stores the channels in blocks of lAudioInterleave
     // bytes (0x200 in these movies): L block, R block, L block, ...  Reorder
@@ -366,11 +358,7 @@ bool DecodeNextFrame(ZPssDecoder *pMovie)
             pMovie->bHasFrame = true;
             return true;
         }
-        if (iResult == AVERROR_EOF)
-            return false;
-        if (iResult != AVERROR(EAGAIN))
-            return false;
-        if (pMovie->bDrained)
+        if (iResult != AVERROR(EAGAIN) || pMovie->bDrained)
             return false;
         int iRead = av_read_frame(pMovie->pFormat, pMovie->pPacket);
         if (iRead < 0) {
@@ -439,11 +427,7 @@ bool FindPcMovie(const char *pszPssPath, char *pszPath, bool replacement)
     if (!replacement && !pszInstall[0])
         return false;
     // The movie's own name: after "Movies/<PAL|NTSC>/", up to ".pss".
-    const char *pszName = pszPssPath;
-    for (const char *p = pszPssPath; *p; p++) {
-        if (*p == '/' || *p == '\\')
-            pszName = p + 1;
-    }
+    const char *pszName = PortBaseName(pszPssPath);
     char szName[MOVIE_NAME_MAX];
     SDL_strlcpy(szName, pszName, sizeof(szName));
     char *pszDot = SDL_strrchr(szName, '.');
@@ -687,11 +671,7 @@ ZPS2Video::~ZPS2Video()
 
 static bool IsIntroMovie(const char *pszPath)
 {
-    const char *pszName = pszPath;
-    for (const char *p = pszPath; *p; p++) {
-        if (*p == '/' || *p == '\\' || *p == ':')
-            pszName = p + 1;
-    }
+    const char *pszName = PortBaseName(pszPath);
     return SDL_strncasecmp(pszName, "Intro_bi.", 9) == 0 ||
         SDL_strncasecmp(pszName, "Trailer.", 8) == 0 ||
         SDL_strncasecmp(pszName, "gfxlogo.", 8) == 0;
@@ -760,9 +740,12 @@ void ZPS2Video::Init()
     long lSize = g_pSysFile->GetSize(sName, false);
     if (lSize <= 0) {
         // The disc may be the NTSC pressing; retry the other movie directory.
-        char *pPal = strstr(sName, "PAL");
+        // NTSC is a letter longer than PAL, so the path is built anew.
+        const char *pPal = strstr(sName, "PAL/");
         if (pPal) {
-            memcpy(pPal, "NTSC", 4);
+            char szNtsc[MOVIE_PATH_MAX];
+            SDL_snprintf(szNtsc, sizeof(szNtsc), "%.*sNTSC%s", static_cast<int>(pPal - sName.AsChar()), sName.AsChar(), pPal + 3);
+            sName = szNtsc;
             lSize = g_pSysFile->GetSize(sName, false);
         }
     }
@@ -828,36 +811,8 @@ void ZPS2Video::Init()
                 lQueued += lChunk;
             }
             const char *pszDump = SDL_getenv("OPENBLOOD_MOVIE_DUMP");
-            if (pszDump) {
-                SDL_IOStream *pFile = SDL_IOFromFile(pszDump, "wb");
-                if (pFile) {
-                    uint32 lRiffSize = 36 + pMovie->lAudioSize;
-                    uint32 lFormatSize = 16;
-                    uint16 wFormat = 1;
-                    uint16 wChannels = static_cast<uint16>(pMovie->lAudioChannels);
-                    uint32 lRate = static_cast<uint32>(pMovie->lAudioRate);
-                    uint32 lByteRate = lRate * wChannels * 2;
-                    uint16 wBlockAlign = static_cast<uint16>(wChannels * 2);
-                    uint16 wBits = 16;
-                    uint32 lDataSize = pMovie->lAudioSize;
-                    SDL_WriteIO(pFile, "RIFF", 4);
-                    SDL_WriteIO(pFile, &lRiffSize, 4);
-                    SDL_WriteIO(pFile, "WAVE", 4);
-                    SDL_WriteIO(pFile, "fmt ", 4);
-                    SDL_WriteIO(pFile, &lFormatSize, 4);
-                    SDL_WriteIO(pFile, &wFormat, 2);
-                    SDL_WriteIO(pFile, &wChannels, 2);
-                    SDL_WriteIO(pFile, &lRate, 4);
-                    SDL_WriteIO(pFile, &lByteRate, 4);
-                    SDL_WriteIO(pFile, &wBlockAlign, 2);
-                    SDL_WriteIO(pFile, &wBits, 2);
-                    SDL_WriteIO(pFile, "data", 4);
-                    SDL_WriteIO(pFile, &lDataSize, 4);
-                    SDL_WriteIO(pFile, pMovie->pAudioData, lDataSize);
-                    SDL_CloseIO(pFile);
-                    SDL_Log("movie audio: dumped %s", pszDump);
-                }
-            }
+            if (pszDump && SoundWriteWaveFile(pszDump, pMovie->pAudioData, pMovie->lAudioSize, static_cast<uint32>(pMovie->lAudioChannels), static_cast<uint32>(pMovie->lAudioRate)))
+                SDL_Log("movie audio: dumped %s", pszDump);
             // The device stays paused until the first ShowNextFrame starts the
             // movie clock, so the sound and the picture start together.
             SDL_Log("movie audio: queued %u of %u bytes", lQueued, pMovie->lAudioSize);

@@ -49,6 +49,8 @@ struct SLightSetSDL {
     float vEnvAmbientColor[3];
     SLightSDL Lights[LIGHTS_MAX];
     uint32 lNrLights;
+    // Advances at every LightsGather; only read as part of the bytes the PC
+    // material's lighting hash covers (zoldviewpcmaterialsdl.cpp HashLighting).
     uint32 lVersion;
     // An ambient colour added to every vertex (the bone lights' ambient).
     float vAmbient[3];
@@ -108,6 +110,7 @@ bool LightsBoneSet(ZGeomDrawEntry *pGeomDraw, SLightSetSDL *pSet);
 // PC data's environments are made for the PC's sum.
 bool LightsPcEnvironment();
 const SLightSetSDL *LightsForGeom(const ZGeomDrawEntry *pGeomDraw);
+// The geom's light set to gather into, or 0 when the cache cannot grow.
 SLightSetSDL *LightsStoreForGeom(const ZGeomDrawEntry *pGeomDraw);
 void LightsForgetGeom(const ZGeomDrawEntry *pGeomDraw);
 void LightsCacheClear();

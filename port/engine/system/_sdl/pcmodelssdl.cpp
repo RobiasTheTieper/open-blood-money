@@ -3,6 +3,7 @@
 #include "engine/system/_sdl/pcdata/pcmodels.h"
 #include "engine/system/_sdl/pcdata/pcdata.h"
 #include "engine/system/_sdl/settingssdl.h"
+#include "engine/system/_sdl/portstring.h"
 #include "engine/audio/soundengine/_sdl/roomeffectsdl.h"
 #include "engine/zstdlib/filesystem.h"
 #include <SDL3/SDL.h>
@@ -26,7 +27,18 @@ struct SModelsCache {
 };
 
 SModelsCache s_Cache;
+SDL_InitState s_MutexInit;
 SDL_Mutex *s_pMutex;
+
+// Loader threads can ask for their first .PRM at the same time.
+SDL_Mutex *ModelsMutex()
+{
+    if (SDL_ShouldInit(&s_MutexInit)) {
+        s_pMutex = SDL_CreateMutex();
+        SDL_SetInitialized(&s_MutexInit, true);
+    }
+    return s_pMutex;
+}
 
 void NormaliseName(const char *pszName, char *pszOut)
 {
@@ -105,14 +117,12 @@ const uint8 *PcModelsMember(IOLegacyFilesystem_t *pZip, const char *pszPath, siz
     const SSettingsSDL &S = Settings();
     if (!S.bPcModels || !SettingsPcInstall()[0] || PcDataActive() || !pZip || !pszPath)
         return 0;
-    const char *pszDot = SDL_strrchr(pszPath, '.');
-    if (!pszDot || SDL_strcasecmp(pszDot, ".prm") != 0)
+    if (!PortEndsWithNoCase(pszPath, ".prm"))
         return 0;
-    if (!s_pMutex)
-        s_pMutex = SDL_CreateMutex();
+    SDL_Mutex *pMutex = ModelsMutex();
     char szKey[MODELS_NAME_MAX];
     NormaliseName(pszPath, szKey);
-    SDL_LockMutex(s_pMutex);
+    SDL_LockMutex(pMutex);
     if (!s_Cache.bTried || s_Cache.pZip != pZip || SDL_strcmp(s_Cache.szName, szKey) != 0) {
         Drop();
         s_Cache.pZip = pZip;
@@ -123,20 +133,21 @@ const uint8 *PcModelsMember(IOLegacyFilesystem_t *pZip, const char *pszPath, siz
     const uint8 *pData = s_Cache.pData;
     if (pData)
         *plSize = s_Cache.lSize;
-    SDL_UnlockMutex(s_pMutex);
+    SDL_UnlockMutex(pMutex);
     return pData;
 }
 
 void PcModelsReleaseMember(IOLegacyFilesystem_t *pZip, const char *pszPath)
 {
-    if (!s_pMutex || !pszPath)
+    if (!pszPath)
         return;
     char szKey[MODELS_NAME_MAX];
     NormaliseName(pszPath, szKey);
-    SDL_LockMutex(s_pMutex);
+    SDL_Mutex *pMutex = ModelsMutex();
+    SDL_LockMutex(pMutex);
     // A merged member is merged again when the scene loads again; a failure
     // stays marked until another .PRM is asked for.
     if (s_Cache.pZip == pZip && SDL_strcmp(s_Cache.szName, szKey) == 0 && s_Cache.pData)
         Drop();
-    SDL_UnlockMutex(s_pMutex);
+    SDL_UnlockMutex(pMutex);
 }

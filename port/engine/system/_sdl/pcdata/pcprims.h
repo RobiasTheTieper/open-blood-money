@@ -36,9 +36,11 @@
 // (type 9) becomes a PS2 SScatterHeader followed by its packed tile grid, with
 // the master tiles and the distribution in blocks of their own.
 //
-// No SDL; deterministic; 64-bit clean. One global: the pc_shading switch
-// (PcPrimsSetPcShading); and two environment switches read once
-// (OPENBLOOD_TRACE_MATERIAL, OPENBLOOD_SCATTER_FADE).
+// Deterministic and 64-bit clean; SDL is used only to log. State: the
+// pc_shading switch (PcPrimsSetPcShading), the per-prim tables of the last
+// conversion (PcPrimMaterialDescription, PcPrimPcObject), two environment
+// switches read once (OPENBLOOD_TRACE_MATERIAL, OPENBLOOD_SCATTER_FADE) and
+// one read per scatter field (OPENBLOOD_TRACE_SCATTER).
 
 #include "openblood/engine_types.h"
 #include <stddef.h>

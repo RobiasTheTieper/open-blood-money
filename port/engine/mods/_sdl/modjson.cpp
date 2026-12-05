@@ -197,7 +197,8 @@ static void SkipSpace(SJsonParser *p)
             p->pCur++;
             continue;
         }
-        // Tolerate UTF-8 BOM at start of file.
+        // A UTF-8 BOM (meant for the start of a file) is skipped like
+        // whitespace, wherever whitespace may appear.
         if (p->pCur + 2 < p->pEnd && static_cast<uint8>(p->pCur[0]) == 0xef &&
             static_cast<uint8>(p->pCur[1]) == 0xbb && static_cast<uint8>(p->pCur[2]) == 0xbf) {
             p->pCur += 3;

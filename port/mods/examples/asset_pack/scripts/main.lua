@@ -7,18 +7,14 @@
 
 local state = {
   active = false,
-  played_start = false,
-  kills_played = 0,
 }
 
 obm.on("scene_loaded", function(scene_name)
   state.active = obm.scene.is_gameplay()
-  state.played_start = false
   if not state.active then return end
   if obm.config.get("play_stingers", true) then
     local vol = obm.config.get("stinger_volume", 0.75)
     local ok = obm.audio.play("assets/sounds/contract_start.wav", vol, false)
-    state.played_start = ok
     obm.log(string.format("asset pack: contract_start.wav on %s: %s", tostring(scene_name), tostring(ok)))
   end
 end)
@@ -27,8 +23,6 @@ obm.on("actor_killed", function(actor)
   if not state.active or type(actor) ~= "table" then return end
   if actor.role == "target" and obm.config.get("play_stingers", true) then
     local vol = obm.config.get("stinger_volume", 0.75)
-    if obm.audio.play("assets/sounds/target_down.wav", vol, false) then
-      state.kills_played = state.kills_played + 1
-    end
+    obm.audio.play("assets/sounds/target_down.wav", vol, false)
   end
 end)

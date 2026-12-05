@@ -1,4 +1,5 @@
 #include "engine/debug/_sdl/debugui.h"
+#include "engine/debug/_sdl/debuggame.h"
 #include "hitman3/levelcontrol/_sdl/levelcontrolportsdl.h"
 #include "engine/debug/_sdl/debugstate.h"
 #include "engine/debug/_sdl/pcfixestestsdl.h"
@@ -38,13 +39,7 @@
 
 #include <SDL3/SDL.h>
 
-#ifndef OPENBLOOD_PLACEMENT_NEW
-#define OPENBLOOD_PLACEMENT_NEW
-inline void *operator new(size_t, void *pAddress) throw() { return pAddress; }
-#endif
-
 extern ZEngineDataBase *g_pEngineData;
-extern ZGameData *g_pGameData;
 
 enum {
     DEBUG_ACTION_MAX = 16,
@@ -76,13 +71,6 @@ struct SDebugUi {
 };
 
 static SDebugUi s_Ui;
-
-static ZHM3GameData *GameData()
-{
-    if (!g_pGameData)
-        return 0;
-    return static_cast<ZHM3GameData *>(g_pGameData);
-}
 
 static const float HUD_FONT_SIZE = 32.0f;
 static ImFont *s_pHudFont;
@@ -329,7 +317,7 @@ static const char *MissionRatingName(const sStatStruct &stats)
 // outside a mission (the hideout and menus).
 bool DebugUiMissionRating(char *pszRating, int lSize, bool *pbSuitLost)
 {
-    ZHM3GameData *game = GameData();
+    ZHM3GameData *game = DebugGameData();
     if (!game || !game->GetHitman() || !game->GetLevelControl() || !g_pEngineData ||
         !g_pEngineData->m_pScene || !g_pEngineData->m_pScene->m_Loaded)
         return false;
@@ -354,7 +342,7 @@ bool DebugUiMissionRating(char *pszRating, int lSize, bool *pbSuitLost)
 // Professional). Silent Assassin needs none of them.
 int32 DebugUiRatingReasons(SRatingReasonSDL *pReasons, int32 lMax)
 {
-    ZHM3GameData *game = GameData();
+    ZHM3GameData *game = DebugGameData();
     if (!game || !game->GetLevelControl() || !game->GetLevelLinking())
         return 0;
     sStatStruct stats;
@@ -569,7 +557,7 @@ static void ApplyDeleteState(const char *pszName)
 
 static ZItemTemplate *FindItemTemplate(const char *pszName)
 {
-    ZHM3GameData *pData = GameData();
+    ZHM3GameData *pData = DebugGameData();
     if (!pData || !pszName || !pszName[0])
         return 0;
     int32 lTemplates = pData->GetNumItemTemplates();
@@ -596,7 +584,7 @@ static ZItemTemplate *FindItemTemplate(const char *pszName)
 
 static void ApplyGiveItem(const char *pszItem)
 {
-    ZHM3GameData *pData = GameData();
+    ZHM3GameData *pData = DebugGameData();
     ZHitman3 *pHitman = pData ? pData->GetHitman() : 0;
     if (!pHitman) {
         DebugUiSetStatus("no player in this scene");
@@ -619,7 +607,7 @@ static void ApplyGiveItem(const char *pszItem)
 
 static void ApplyGiveDefaultWeapons()
 {
-    ZHM3GameData *pData = GameData();
+    ZHM3GameData *pData = DebugGameData();
     if (!pData) {
         DebugUiSetStatus("no game data yet");
         return;
@@ -691,7 +679,7 @@ void DebugUiApplyPending()
             // frames filled the inventory within minutes, which no real
             // session does, and then tripped the inventory menu's entry limit.
             static int32 s_lItemTestNext = 0;
-            ZHM3GameData *pData = GameData();
+            ZHM3GameData *pData = DebugGameData();
             ZHitman3 *pHitman = pData ? pData->GetHitman() : 0;
             int32 lCount = pData ? pData->GetNumItemTemplates() : 0;
             if (pHitman && lCount > 0) {

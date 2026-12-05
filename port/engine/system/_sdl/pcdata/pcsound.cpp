@@ -1,6 +1,7 @@
 // The PC release's scene sound: wave header records and banked waves
 // (pcsound.h, docs/internals/formats/snd.md "PC version").
 #include "engine/system/_sdl/pcdata/pcsound.h"
+#include "engine/system/_sdl/portbytes.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -24,17 +25,6 @@ const int32 s_aImaSteps[IMA_MAX_STEP_INDEX + 1] = {
     27086, 29794, 32767
 };
 const int32 s_aImaIndexStep[8] = { -1, -1, -1, -1, 2, 4, 6, 8 };
-
-uint32 ReadU32(const uint8 *p)
-{
-    return static_cast<uint32>(p[0]) | (static_cast<uint32>(p[1]) << 8) | (static_cast<uint32>(p[2]) << 16) |
-        (static_cast<uint32>(p[3]) << 24);
-}
-
-uint16 ReadU16(const uint8 *p)
-{
-    return static_cast<uint16>(p[0] | (p[1] << 8));
-}
 
 struct SImaChannel {
     int32 lPredictor;
@@ -73,19 +63,19 @@ bool PcSoundReadWaveHeader(const uint8 *pTable, size_t lTableSize, uint32 lOffse
     if (!pTable || static_cast<uint64>(lOffset) + 0x30 > lTableSize)
         return false;
     const uint8 *p = pTable + lOffset;
-    pFields->lId = ReadU32(p + 0x00);
-    pFields->lEntry = ReadU32(p + 0x04);
-    pFields->wFormat = ReadU16(p + 0x08);
-    pFields->wDataInStreams = ReadU16(p + 0x0a);
-    pFields->lRate = ReadU32(p + 0x0c);
-    pFields->lBits = ReadU32(p + 0x10);
-    pFields->lPcmSize = ReadU32(p + 0x14);
-    pFields->lSize = ReadU32(p + 0x18);
-    pFields->lChannels = ReadU32(p + 0x1c);
-    pFields->lOffset = ReadU32(p + 0x20);
-    pFields->lSamples = ReadU32(p + 0x24);
-    pFields->lBlockAlign = ReadU32(p + 0x28);
-    pFields->lSamplesPerBlock = ReadU32(p + 0x2c);
+    pFields->lId = PortReadU32LE(p + 0x00);
+    pFields->lEntry = PortReadU32LE(p + 0x04);
+    pFields->wFormat = PortReadU16LE(p + 0x08);
+    pFields->wDataInStreams = PortReadU16LE(p + 0x0a);
+    pFields->lRate = PortReadU32LE(p + 0x0c);
+    pFields->lBits = PortReadU32LE(p + 0x10);
+    pFields->lPcmSize = PortReadU32LE(p + 0x14);
+    pFields->lSize = PortReadU32LE(p + 0x18);
+    pFields->lChannels = PortReadU32LE(p + 0x1c);
+    pFields->lOffset = PortReadU32LE(p + 0x20);
+    pFields->lSamples = PortReadU32LE(p + 0x24);
+    pFields->lBlockAlign = PortReadU32LE(p + 0x28);
+    pFields->lSamplesPerBlock = PortReadU32LE(p + 0x2c);
     return true;
 }
 
@@ -126,7 +116,7 @@ uint32 PcSoundDecodeImaBlock(const uint8 *pBlock, uint32 lBytes, uint32 lChannel
     SImaChannel aChannels[2];
     for (uint32 c = 0; c != lChannels; c++) {
         const uint8 *pHeader = pBlock + c * IMA_ADPCM_BLOCK_HEADER;
-        aChannels[c].lPredictor = static_cast<int16>(ReadU16(pHeader));
+        aChannels[c].lPredictor = static_cast<int16>(PortReadU16LE(pHeader));
         aChannels[c].lIndex = pHeader[2] > IMA_MAX_STEP_INDEX ? IMA_MAX_STEP_INDEX : pHeader[2];
         pOut[c] = static_cast<int16>(aChannels[c].lPredictor);
     }
@@ -191,7 +181,7 @@ bool PcSoundDecodeBankedWave(const uint8 *pBank, size_t lBankSize, const SWaveHe
             return false;
         // Little-endian S16 as the PC stores it.
         for (uint32 i = 0; i != lFrames * lChannels; i++)
-            pPcm[i] = static_cast<int16>(ReadU16(pData + i * 2));
+            pPcm[i] = static_cast<int16>(PortReadU16LE(pData + i * 2));
     } else {
         return false;
     }

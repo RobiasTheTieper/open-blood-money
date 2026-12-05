@@ -61,7 +61,7 @@ bool ZHitmanActionThrowItem::Update()
             s_pCallOffAction = this;
             s_fCallOffActionStart = m_fTimeThrowStart;
             m_fTimeThrowEnd = g_pSysInterface->FrameTime;
-            if (SDL_getenv("OPENBLOOD_TRACE_MODERN"))
+            if (PortTraceModern())
                 SDL_Log("modern throw: called off");
         }
         float fPercent = static_cast<float>(g_pSysInterface->FrameTime - m_fTimeThrowEnd) / (static_cast<float>(m_iNrFrames) * 0.04f);
@@ -72,7 +72,7 @@ bool ZHitmanActionThrowItem::Update()
         return m_fAnimPrc != 1.0f;
     }
     if (!IsThrowing()) {
-        if (SDL_getenv("OPENBLOOD_TRACE_MODERN"))
+        if (PortTraceModern())
             SDL_Log("modern throw: release after %.2f s", static_cast<float>(g_pSysInterface->FrameTime - m_fTimeThrowStart));
         V3 v0;
         m_fTimeThrow = g_pSysInterface->FrameTime;

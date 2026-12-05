@@ -306,6 +306,36 @@ static bool Contains(const char *p, const char *pEnd, const char *pszText)
     return false;
 }
 
+static const char *FindText(const char *p, const char *pEnd, const char *pszText)
+{
+    for (; p < pEnd; p++) {
+        if (StartsWith(p, pEnd, pszText))
+            return p;
+    }
+    return 0;
+}
+
+// A copy of the text with [pStart, pEndSpan) replaced by pszRepl (*piSize
+// updated), or pBuffer when there is no memory for it. bFreeOld frees pBuffer
+// once copied.
+static char *ReplaceSpan(char *pBuffer, int32 *piSize, const char *pStart, const char *pEndSpan, const char *pszRepl, bool bFreeOld)
+{
+    const char *pEnd = pBuffer + *piSize;
+    const size_t lOld = static_cast<size_t>(pEndSpan - pStart);
+    const size_t lNew = SDL_strlen(pszRepl);
+    char *pCopy = static_cast<char *>(SDL_malloc(static_cast<size_t>(*piSize) - lOld + lNew));
+    if (!pCopy)
+        return pBuffer;
+    const size_t lHead = static_cast<size_t>(pStart - pBuffer);
+    SDL_memcpy(pCopy, pBuffer, lHead);
+    SDL_memcpy(pCopy + lHead, pszRepl, lNew);
+    SDL_memcpy(pCopy + lHead + lNew, pEndSpan, static_cast<size_t>(pEnd - pEndSpan));
+    *piSize = static_cast<int32>(static_cast<size_t>(*piSize) - lOld + lNew);
+    if (bFreeOld)
+        SDL_free(pBuffer);
+    return pCopy;
+}
+
 static void FindBlocks(const char *pText, int32 lSize)
 {
     SDL_zeroa(s_alBlockAction);
@@ -409,7 +439,7 @@ static char *AddHiddenColi(char *pBuffer, int32 *piSize)
         // Insert after the tag's name (after "<GuiElement"), once per tag.
         if (StartsWith(p, pEnd, s_szMegaButton) && pTag) {
             const char *pName = pTag + 1;
-            while (pName < p && *pName != ' ' && *pName != '	')
+            while (pName < p && *pName != ' ' && *pName != '\t')
                 pName++;
             if (!Contains(pTag, p, "MouseColiOnHiddenObjects")) {
                 const size_t lBefore = static_cast<size_t>(pName - pTag);
@@ -436,27 +466,10 @@ static const char s_szKeyColumnPort[] = "<GuiElement Type=\"TextBlock\" Y=\"0\" 
 
 static char *MoveKeyColumn(char *pBuffer, int32 *piSize)
 {
-    const char *pEnd = pBuffer + *piSize;
-    const char *pFound = 0;
-    for (const char *p = pBuffer; p != pEnd; p++) {
-        if (StartsWith(p, pEnd, s_szKeyColumn)) {
-            pFound = p;
-            break;
-        }
-    }
+    const char *pFound = FindText(pBuffer, pBuffer + *piSize, s_szKeyColumn);
     if (!pFound || !Contains(pBuffer, pFound, "Interface=\"ButtonConfigurationList\""))
         return pBuffer;
-    const size_t lOld = SDL_strlen(s_szKeyColumn);
-    const size_t lNew = SDL_strlen(s_szKeyColumnPort);
-    char *pCopy = static_cast<char *>(SDL_malloc(static_cast<size_t>(*piSize) - lOld + lNew));
-    if (!pCopy)
-        return pBuffer;
-    const size_t lHead = static_cast<size_t>(pFound - pBuffer);
-    SDL_memcpy(pCopy, pBuffer, lHead);
-    SDL_memcpy(pCopy + lHead, s_szKeyColumnPort, lNew);
-    SDL_memcpy(pCopy + lHead + lNew, pFound + lOld, static_cast<size_t>(pEnd - pFound) - lOld);
-    *piSize = static_cast<int32>(static_cast<size_t>(*piSize) - lOld + lNew);
-    return pCopy;
+    return ReplaceSpan(pBuffer, piSize, pFound, pFound + SDL_strlen(s_szKeyColumn), s_szKeyColumnPort, false);
 }
 
 static char *PortPcMenuPrepareEdits(char *pBuffer, int32 *piSize);
@@ -488,54 +501,10 @@ static char *PortPcMenuPrepareEdits(char *pBuffer, int32 *piSize)
 
 static char *AdjustCheckBoxOffset(char *pBuffer, int32 *piSize)
 {
-    const char *pEnd = pBuffer + *piSize;
-    const char *pFound = 0;
-    for (const char *p = pBuffer; p != pEnd; p++) {
-        if (StartsWith(p, pEnd, s_szPcCheckBoxOffset)) {
-            pFound = p;
-            break;
-        }
-    }
+    const char *pFound = FindText(pBuffer, pBuffer + *piSize, s_szPcCheckBoxOffset);
     if (!pFound)
         return pBuffer;
-    const size_t lOld = SDL_strlen(s_szPcCheckBoxOffset);
-    const size_t lNew = SDL_strlen(s_szPortCheckBoxOffset);
-    char *pCopy = static_cast<char *>(SDL_malloc(static_cast<size_t>(*piSize) - lOld + lNew));
-    if (!pCopy)
-        return pBuffer;
-    const size_t lHead = static_cast<size_t>(pFound - pBuffer);
-    SDL_memcpy(pCopy, pBuffer, lHead);
-    SDL_memcpy(pCopy + lHead, s_szPortCheckBoxOffset, lNew);
-    SDL_memcpy(pCopy + lHead + lNew, pFound + lOld, static_cast<size_t>(pEnd - pFound) - lOld);
-    *piSize = static_cast<int32>(static_cast<size_t>(*piSize) - lOld + lNew);
-    return pCopy;
-}
-
-static const char *FindText(const char *p, const char *pEnd, const char *pszText)
-{
-    for (; p < pEnd; p++) {
-        if (StartsWith(p, pEnd, pszText))
-            return p;
-    }
-    return 0;
-}
-
-static char *ReplaceSpan(char *pBuffer, int32 *piSize, const char *pStart, const char *pEndSpan, const char *pszRepl, bool bFreeOld)
-{
-    const char *pEnd = pBuffer + *piSize;
-    const size_t lOld = static_cast<size_t>(pEndSpan - pStart);
-    const size_t lNew = SDL_strlen(pszRepl);
-    char *pCopy = static_cast<char *>(SDL_malloc(static_cast<size_t>(*piSize) - lOld + lNew));
-    if (!pCopy)
-        return pBuffer;
-    const size_t lHead = static_cast<size_t>(pStart - pBuffer);
-    SDL_memcpy(pCopy, pBuffer, lHead);
-    SDL_memcpy(pCopy + lHead, pszRepl, lNew);
-    SDL_memcpy(pCopy + lHead + lNew, pEndSpan, static_cast<size_t>(pEnd - pEndSpan));
-    *piSize = static_cast<int32>(static_cast<size_t>(*piSize) - lOld + lNew);
-    if (bFreeOld)
-        SDL_free(pBuffer);
-    return pCopy;
+    return ReplaceSpan(pBuffer, piSize, pFound, pFound + SDL_strlen(s_szPcCheckBoxOffset), s_szPortCheckBoxOffset, false);
 }
 
 static char *AddQuitToLauncher(char *pBuffer, int32 *piSize, const char *pOriginal)
@@ -772,13 +741,7 @@ static char *PortPcMenuPrepareBlocks(char *pBuffer, int32 *piSize)
     // Exit Game goes after the main menu's Exit Profile entry; the main menu
     // is the window that has that entry (frontend.xml only).
     const char *pEnd = pBox + *piSize;
-    const char *pAnchor = 0;
-    for (const char *p = pBox; p != pEnd; p++) {
-        if (StartsWith(p, pEnd, s_szMainMenuAnchor)) {
-            pAnchor = p;
-            break;
-        }
-    }
+    const char *pAnchor = FindText(pBox, pEnd, s_szMainMenuAnchor);
     if (!pAnchor)
         return AddQuitToLauncher(pBox, piSize, pBuffer);
     const char *pInsert = pAnchor;

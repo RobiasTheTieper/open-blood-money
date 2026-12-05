@@ -3,6 +3,7 @@
 #include "engine/zstdlib/_sdl/scriptlibrarysdl.h"
 #include "engine/zstdlib/_sdl/scriptcallsdl.h"
 #include "engine/mods/_sdl/modhooks.h"
+#include "engine/system/_sdl/portstring.h"
 #include "openblood/crt.h"
 #include <SDL3/SDL.h>
 #if defined(_WIN32)
@@ -70,11 +71,7 @@ static char *s_apInitialData[SCRIPT_LEVEL_COUNT];
 
 static void LevelName(const char *pName, char *pszLevel, int lSize)
 {
-    const char *pszBase = pName;
-    for (const char *p = pName; *p; p++) {
-        if (*p == '/' || *p == '\\' || *p == ':')
-            pszBase = p + 1;
-    }
+    const char *pszBase = PortBaseName(pName);
     int lLength = 0;
     for (const char *p = pszBase; *p && *p != '.' && *p != ';' && lLength < lSize - 1; p++)
         pszLevel[lLength++] = static_cast<char>(SDL_toupper(*p));

@@ -7,7 +7,6 @@
 #include "hitman3/background/hitmanguide.h"
 #include "engine/eventsbase/action.h"
 #include "engine/enginedata/eventbuffer.h"
-#include "engine/system/sysinterface.h"
 
 // --- Actor / Item helpers ---
 
@@ -363,7 +362,7 @@ static bool OutfitAllowsWeapon(ZHitman3 *pHitman, ZItemWeapon *pWeapon);
 static int LuaWorldPlayer(lua_State *L)
 {
     ZHM3GameData *pGame = HM3Game();
-    ZHitman3 *pHitman = pGame ? pGame->GetHitman() : 0;
+    ZHitman3 *pHitman = ModHitman();
     if (!pHitman) {
         lua_pushnil(L);
         return 1;
@@ -451,7 +450,7 @@ static int LuaWorldPlayer(lua_State *L)
 static int LuaWorldSetActorHp(lua_State *L)
 {
     REF rActor = static_cast<REF>(luaL_checkinteger(L, 1));
-    float fHp = static_cast<float>(luaL_checknumber(L, 2));
+    float fHp = static_cast<float>(ModCheckFinite(L, 2));
     ZGEOM *pGeom = ModRefToGeom(rActor);
     if (!pGeom || !IsGeomType<ZHM3Actor>(pGeom)) {
         lua_pushboolean(L, 0);
@@ -478,9 +477,8 @@ static int LuaPlayerGiveMoney(lua_State *L)
 
 static int LuaPlayerSetHealth(lua_State *L)
 {
-    float fHp = static_cast<float>(luaL_checknumber(L, 1));
-    ZHM3GameData *pGame = HM3Game();
-    ZHitman3 *pHitman = pGame ? pGame->GetHitman() : 0;
+    float fHp = static_cast<float>(ModCheckFinite(L, 1));
+    ZHitman3 *pHitman = ModHitman();
     if (pHitman) {
         pHitman->m_fHitpoints = fHp;
         lua_pushboolean(L, 1);
@@ -492,9 +490,8 @@ static int LuaPlayerSetHealth(lua_State *L)
 
 static int LuaPlayerHeal(lua_State *L)
 {
-    float fAmount = static_cast<float>(luaL_optnumber(L, 1, 100.0));
-    ZHM3GameData *pGame = HM3Game();
-    ZHitman3 *pHitman = pGame ? pGame->GetHitman() : 0;
+    float fAmount = static_cast<float>(ModOptFinite(L, 1, 100.0));
+    ZHitman3 *pHitman = ModHitman();
     if (pHitman) {
         pHitman->GiveHealth(fAmount, false);
         lua_pushboolean(L, 1);
@@ -674,12 +671,11 @@ static int LuaMissionFail(lua_State *L)
     // buffer unchecked, so the reason is cut to fit.
     char szReason[200];
     SDL_strlcpy(szReason, luaL_optstring(L, 1, "Mission Failed"), sizeof(szReason));
-    const char *pszReason = szReason;
     ZHM3GameData *pGame = HM3Game();
     if (pGame && pGame->GetLevelControl()) {
         bool bPrev = g_ModLua.bCustomMissionRules;
         g_ModLua.bCustomMissionRules = false;
-        pGame->GetLevelControl()->MissionFailed(pszReason);
+        pGame->GetLevelControl()->MissionFailed(szReason);
         g_ModLua.bCustomMissionRules = bPrev;
     }
     return 0;
@@ -1034,7 +1030,7 @@ static const SGuideModelsSDL *GuideModels(REF guide)
 static int LuaWorldTraversalGuides(lua_State *L)
 {
     lua_newtable(L);
-    if (!HM3Game() || !HM3Game()->GetHitman())
+    if (!ModHitman())
         return 1;
     ZLIST *list = GuideList();
     if (!list)
@@ -1097,7 +1093,7 @@ static int LuaWorldInteractables(lua_State *L)
 {
     const float fMaxDist = static_cast<float>(luaL_optnumber(L, 1, 1000.0));
     lua_newtable(L);
-    ZHitman3 *pHitman = HM3Game() ? HM3Game()->GetHitman() : 0;
+    ZHitman3 *pHitman = ModHitman();
     ZActionController *pController = pHitman && g_pEngineData ? ZActionController::GetCurrentController(false) : 0;
     if (!pController)
         return 1;
@@ -1247,10 +1243,9 @@ static int LuaWorldMapLabels(lua_State *L)
     return 1;
 }
 
-// obm.rating.display(): the launcher's Show rating and Rating details
-// settings, so a HUD mod that draws the rating itself follows them.
-// The built-in rating mod's settings (port/builtin_mods/rating): whether the
-// live rating shows, and its details.
+// obm.rating.display(): the built-in rating mod's settings
+// (port/builtin_mods/rating), whether the live rating shows and its details,
+// so a HUD mod that draws the rating itself follows them.
 static int LuaRatingDisplay(lua_State *L)
 {
     const SModSettingDef *pShow = ModManagerFindSetting("openblood.rating", "show");
@@ -1377,24 +1372,22 @@ static int LuaDifficultyGet(lua_State *L)
 
 static void ReadDiffFloat(lua_State *L, const char *pszKey, int32 lSlot, SDifficultyOverride *pOut, float *pDst)
 {
-    lua_getfield(L, 1, pszKey);
-    if (lua_isnumber(L, -1) && ModIsFinite(lua_tonumber(L, -1))) {
-        *pDst = static_cast<float>(lua_tonumber(L, -1));
+    lua_Number fValue = 0.0;
+    if (ModReadNumberField(L, 1, pszKey, &fValue) && ModIsFinite(fValue)) {
+        *pDst = static_cast<float>(fValue);
         pOut->bHas[lSlot] = true;
     }
-    lua_pop(L, 1);
 }
 
 static void ReadDiffInt(lua_State *L, const char *pszKey, int32 lSlot, SDifficultyOverride *pOut, int *pDst)
 {
-    lua_getfield(L, 1, pszKey);
     // A number with a fraction (100.5) is floored, where lua_tointeger gave 0;
     // the value is kept in the int range.
-    if (lua_isnumber(L, -1) && ModIsFinite(lua_tonumber(L, -1))) {
-        *pDst = static_cast<int>(SDL_clamp(SDL_floor(lua_tonumber(L, -1)), -2147483648.0, 2147483647.0));
+    lua_Number fValue = 0.0;
+    if (ModReadNumberField(L, 1, pszKey, &fValue) && ModIsFinite(fValue)) {
+        *pDst = static_cast<int>(SDL_clamp(SDL_floor(fValue), -2147483648.0, 2147483647.0));
         pOut->bHas[lSlot] = true;
     }
-    lua_pop(L, 1);
 }
 
 static void ReadDiffBool(lua_State *L, const char *pszKey, int32 lSlot, SDifficultyOverride *pOut, unsigned char *pDst)
@@ -1405,6 +1398,54 @@ static void ReadDiffBool(lua_State *L, const char *pszKey, int32 lSlot, SDifficu
         pOut->bHas[lSlot] = true;
     }
     lua_pop(L, 1);
+}
+
+// Copies the fields of Src that pbHas marks (in obm.difficulty.set's slot
+// order) into pDst.
+static void CopyDifficultyFields(sDifficultySettings *pDst, const sDifficultySettings &Src, const bool *pbHas)
+{
+    if (pbHas[0])
+        pDst->fstanddowntime = Src.fstanddowntime;
+    if (pbHas[1])
+        pDst->fseethroughdisguisedistance = Src.fseethroughdisguisedistance;
+    if (pbHas[2])
+        pDst->fseethroughdisguisespeed = Src.fseethroughdisguisespeed;
+    if (pbHas[3])
+        pDst->frunsuspiciousrange = Src.frunsuspiciousrange;
+    if (pbHas[4])
+        pDst->faccuracymodifier = Src.faccuracymodifier;
+    if (pbHas[5])
+        pDst->frofmultiplier = Src.frofmultiplier;
+    if (pbHas[6])
+        pDst->faimspeed = Src.faimspeed;
+    if (pbHas[7])
+        pDst->fshothearingrange = Src.fshothearingrange;
+    if (pbHas[8])
+        pDst->fscreamhearingrange = Src.fscreamhearingrange;
+    if (pbHas[9])
+        pDst->fcheckfootstepsbehindrange = Src.fcheckfootstepsbehindrange;
+    if (pbHas[10])
+        pDst->factorrelaxedvisionrange = Src.factorrelaxedvisionrange;
+    if (pbHas[11])
+        pDst->factorrelaxedfov = Src.factorrelaxedfov;
+    if (pbHas[12])
+        pDst->factoralertvisionrange = Src.factoralertvisionrange;
+    if (pbHas[13])
+        pDst->factoralertfov = Src.factoralertfov;
+    if (pbHas[14])
+        pDst->flockpicktimemultiplier = Src.flockpicktimemultiplier;
+    if (pbHas[15])
+        pDst->ihitmanhitpoints = Src.ihitmanhitpoints;
+    if (pbHas[16])
+        pDst->iguardhitpoints = Src.iguardhitpoints;
+    if (pbHas[17])
+        pDst->icivilianhitpoints = Src.icivilianhitpoints;
+    if (pbHas[18])
+        pDst->itargethitpoints = Src.itargethitpoints;
+    if (pbHas[19])
+        pDst->bheadshotsagainsthitman = Src.bheadshotsagainsthitman;
+    if (pbHas[20])
+        pDst->fmoneymultiplier = Src.fmoneymultiplier;
 }
 
 static int LuaDifficultySet(lua_State *L)
@@ -1435,49 +1476,7 @@ static int LuaDifficultySet(lua_State *L)
     ReadDiffBool(L, "headshots_against_hitman", 19, &Staged, &V.bheadshotsagainsthitman);
     ReadDiffFloat(L, "money_multiplier", 20, &Staged, &V.fmoneymultiplier);
     g_ModLua.Difficulty.bActive = true;
-    sDifficultySettings &Dst = g_ModLua.Difficulty.Values;
-    if (Staged.bHas[0])
-        Dst.fstanddowntime = V.fstanddowntime;
-    if (Staged.bHas[1])
-        Dst.fseethroughdisguisedistance = V.fseethroughdisguisedistance;
-    if (Staged.bHas[2])
-        Dst.fseethroughdisguisespeed = V.fseethroughdisguisespeed;
-    if (Staged.bHas[3])
-        Dst.frunsuspiciousrange = V.frunsuspiciousrange;
-    if (Staged.bHas[4])
-        Dst.faccuracymodifier = V.faccuracymodifier;
-    if (Staged.bHas[5])
-        Dst.frofmultiplier = V.frofmultiplier;
-    if (Staged.bHas[6])
-        Dst.faimspeed = V.faimspeed;
-    if (Staged.bHas[7])
-        Dst.fshothearingrange = V.fshothearingrange;
-    if (Staged.bHas[8])
-        Dst.fscreamhearingrange = V.fscreamhearingrange;
-    if (Staged.bHas[9])
-        Dst.fcheckfootstepsbehindrange = V.fcheckfootstepsbehindrange;
-    if (Staged.bHas[10])
-        Dst.factorrelaxedvisionrange = V.factorrelaxedvisionrange;
-    if (Staged.bHas[11])
-        Dst.factorrelaxedfov = V.factorrelaxedfov;
-    if (Staged.bHas[12])
-        Dst.factoralertvisionrange = V.factoralertvisionrange;
-    if (Staged.bHas[13])
-        Dst.factoralertfov = V.factoralertfov;
-    if (Staged.bHas[14])
-        Dst.flockpicktimemultiplier = V.flockpicktimemultiplier;
-    if (Staged.bHas[15])
-        Dst.ihitmanhitpoints = V.ihitmanhitpoints;
-    if (Staged.bHas[16])
-        Dst.iguardhitpoints = V.iguardhitpoints;
-    if (Staged.bHas[17])
-        Dst.icivilianhitpoints = V.icivilianhitpoints;
-    if (Staged.bHas[18])
-        Dst.itargethitpoints = V.itargethitpoints;
-    if (Staged.bHas[19])
-        Dst.bheadshotsagainsthitman = V.bheadshotsagainsthitman;
-    if (Staged.bHas[20])
-        Dst.fmoneymultiplier = V.fmoneymultiplier;
+    CopyDifficultyFields(&g_ModLua.Difficulty.Values, V, Staged.bHas);
     for (int32 i = 0; i < 21; i++) {
         if (Staged.bHas[i])
             g_ModLua.Difficulty.bHas[i] = true;
@@ -1495,8 +1494,7 @@ static int LuaWorldNearbyGeoms(lua_State *L)
 {
     float fMaxDist = static_cast<float>(luaL_optnumber(L, 1, 1500.0));
     lua_newtable(L);
-    ZHM3GameData *pGame = HM3Game();
-    ZHitman3 *pHitman = pGame ? pGame->GetHitman() : 0;
+    ZHitman3 *pHitman = ModHitman();
     if (!pHitman || !g_pEngineData || !g_pEngineData->m_pRoot)
         return 1;
     float vPlayer[3] = { 0.0f, 0.0f, 0.0f };
@@ -1596,16 +1594,6 @@ static int LuaWeaponsList(lua_State *L)
     return 1;
 }
 
-static bool ReadWeaponStatField(lua_State *L, const char *pszKey, float *pfOut)
-{
-    lua_getfield(L, 2, pszKey);
-    const bool bOk = lua_isnumber(L, -1) != 0;
-    if (bOk)
-        *pfOut = static_cast<float>(lua_tonumber(L, -1));
-    lua_pop(L, 1);
-    return bOk;
-}
-
 static int LuaWeaponsSetStats(lua_State *L)
 {
     if (!lua_isinteger(L, 1))
@@ -1613,13 +1601,13 @@ static int LuaWeaponsSetStats(lua_State *L)
     luaL_checktype(L, 2, LUA_TTABLE);
     float afVal[7];
     bool abHas[7];
-    abHas[0] = ReadWeaponStatField(L, "damage", &afVal[0]);
-    abHas[1] = ReadWeaponStatField(L, "impact", &afVal[1]);
-    abHas[2] = ReadWeaponStatField(L, "spread", &afVal[2]);
-    abHas[3] = ReadWeaponStatField(L, "shot_time", &afVal[3]);
-    abHas[4] = ReadWeaponStatField(L, "near_range", &afVal[4]);
-    abHas[5] = ReadWeaponStatField(L, "range", &afVal[5]);
-    abHas[6] = ReadWeaponStatField(L, "velocity", &afVal[6]);
+    abHas[0] = ModReadFloatField(L, 2, "damage", &afVal[0]);
+    abHas[1] = ModReadFloatField(L, 2, "impact", &afVal[1]);
+    abHas[2] = ModReadFloatField(L, 2, "spread", &afVal[2]);
+    abHas[3] = ModReadFloatField(L, 2, "shot_time", &afVal[3]);
+    abHas[4] = ModReadFloatField(L, 2, "near_range", &afVal[4]);
+    abHas[5] = ModReadFloatField(L, 2, "range", &afVal[5]);
+    abHas[6] = ModReadFloatField(L, 2, "velocity", &afVal[6]);
     ZItemTemplateWeapon *pW = FindWeaponTemplate(L, 1);
     if (!pW) {
         lua_pushboolean(L, 0);
@@ -1645,19 +1633,19 @@ static int LuaWeaponsSetStats(lua_State *L)
 
 static int LuaWorldExplode(lua_State *L)
 {
-    float x = static_cast<float>(luaL_checknumber(L, 1));
-    float y = static_cast<float>(luaL_checknumber(L, 2));
-    float z = static_cast<float>(luaL_checknumber(L, 3));
-    float fRadius = static_cast<float>(luaL_optnumber(L, 4, 450.0));
-    float fDamage = static_cast<float>(luaL_optnumber(L, 5, 120.0));
-    float fForce = static_cast<float>(luaL_optnumber(L, 6, 35.0));
+    float x = static_cast<float>(ModCheckFinite(L, 1));
+    float y = static_cast<float>(ModCheckFinite(L, 2));
+    float z = static_cast<float>(ModCheckFinite(L, 3));
+    float fRadius = static_cast<float>(ModOptFinite(L, 4, 450.0));
+    float fDamage = static_cast<float>(ModOptFinite(L, 5, 120.0));
+    float fForce = static_cast<float>(ModOptFinite(L, 6, 35.0));
     int32 lHit = 0;
     if (!(fRadius > 0.0f)) {
         lua_pushinteger(L, 0);
         return 1;
     }
-    ZHM3GameData *pGame = HM3Game();
-    REF rKiller = (pGame && pGame->GetHitman()) ? pGame->GetHitman()->GetRef() : 0;
+    ZHitman3 *pHitman = ModHitman();
+    REF rKiller = pHitman ? pHitman->GetRef() : 0;
     if (g_pEngineData && g_pEngineData->m_pRoot) {
         for (const ZBaseGeom *pBase = g_pEngineData->m_pRoot->m_pBaseGeom; pBase;
             g_pEngineData->m_pRoot->RecurGetNext(&pBase)) {
@@ -1824,10 +1812,10 @@ static int LuaDialogueSay(lua_State *L)
 static int LuaPhysicsRagdoll(lua_State *L)
 {
     REF rActor = static_cast<REF>(luaL_checkinteger(L, 1));
-    float fx = static_cast<float>(luaL_optnumber(L, 2, 0.0));
-    float fy = static_cast<float>(luaL_optnumber(L, 3, 1.0));
-    float fz = static_cast<float>(luaL_optnumber(L, 4, 0.0));
-    float fForce = static_cast<float>(luaL_optnumber(L, 5, 25.0));
+    float fx = static_cast<float>(ModOptFinite(L, 2, 0.0));
+    float fy = static_cast<float>(ModOptFinite(L, 3, 1.0));
+    float fz = static_cast<float>(ModOptFinite(L, 4, 0.0));
+    float fForce = static_cast<float>(ModOptFinite(L, 5, 25.0));
     ZGEOM *pG = ModRefToGeom(rActor);
     if (!pG || !IsGeomType<ZHM3Actor>(pG)) {
         lua_pushboolean(L, 0);
@@ -1837,8 +1825,8 @@ static int LuaPhysicsRagdoll(lua_State *L)
     float vPos[3] = { 0, 0, 0 };
     pActor->GetRootPoint(vPos);
     float vDir[3] = { fx, fy, fz };
-    ZHM3GameData *pGame = HM3Game();
-    REF rKiller = (pGame && pGame->GetHitman()) ? pGame->GetHitman()->GetRef() : 0;
+    ZHitman3 *pHitman = ModHitman();
+    REF rKiller = pHitman ? pHitman->GetRef() : 0;
     pActor->DieByForce(vPos, vDir, fForce, rKiller);
     lua_pushboolean(L, 1);
     return 1;
@@ -2066,7 +2054,7 @@ static int LuaAiIsAlly(lua_State *L)
 static int LuaAiSetSuspicion(lua_State *L)
 {
     REF rActor = static_cast<REF>(luaL_checkinteger(L, 1));
-    float fVal = SDL_clamp(static_cast<float>(luaL_checknumber(L, 2)), 0.0f, 1.0f);
+    float fVal = SDL_clamp(static_cast<float>(ModCheckFinite(L, 2)), 0.0f, 1.0f);
     SModAiTag *pT = FindOrAllocAiTag(rActor, true);
     if (pT)
         pT->fSuspicion = fVal;
@@ -2080,9 +2068,9 @@ static int LuaAiGetSuspicion(lua_State *L)
     return 1;
 }
 
-static int LuaAiGetForward(lua_State *L)
+// The geom's forward axis (its root matrix's third row) as three numbers, or nil.
+static int PushForward(lua_State *L, ZGEOM *pG)
 {
-    ZGEOM *pG = ModRefToGeom(luaL_checkinteger(L, 1));
     if (!pG || !pG->m_pBaseGeom) {
         lua_pushnil(L);
         return 1;
@@ -2095,26 +2083,19 @@ static int LuaAiGetForward(lua_State *L)
     return 3;
 }
 
+static int LuaAiGetForward(lua_State *L)
+{
+    return PushForward(L, ModRefToGeom(luaL_checkinteger(L, 1)));
+}
+
 static int LuaPlayerGetForward(lua_State *L)
 {
-    ZHM3GameData *pGame = HM3Game();
-    ZHitman3 *pH = pGame ? pGame->GetHitman() : 0;
-    if (!pH || !pH->m_pBaseGeom) {
-        lua_pushnil(L);
-        return 1;
-    }
-    float m[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
-    pH->GetRootMat(m);
-    lua_pushnumber(L, m[6]);
-    lua_pushnumber(L, m[7]);
-    lua_pushnumber(L, m[8]);
-    return 3;
+    return PushForward(L, ModHitman());
 }
 
 static int LuaPlayerGetHealth(lua_State *L)
 {
-    ZHM3GameData *pGame = HM3Game();
-    ZHitman3 *pH = pGame ? pGame->GetHitman() : 0;
+    ZHitman3 *pH = ModHitman();
     lua_pushnumber(L, pH ? static_cast<double>(pH->m_fHitpoints) : 0.0);
     return 1;
 }
@@ -2204,8 +2185,7 @@ static int LuaWorldSetDoor(lua_State *L)
         return 1;
     }
     if (SDL_strcasecmp(pszAct, "open") == 0) {
-        ZHM3GameData *pGame = HM3Game();
-        ZGEOM *pOperator = lua_isnoneornil(L, 3) ? (pGame ? pGame->GetHitman() : 0) : ModRefToGeom(luaL_checkinteger(L, 3));
+        ZGEOM *pOperator = lua_isnoneornil(L, 3) ? ModHitman() : ModRefToGeom(luaL_checkinteger(L, 3));
         if (!pOperator) {
             lua_pushboolean(L, 0);
             return 1;
@@ -2311,50 +2291,7 @@ void PortModApplyDifficulty(sDifficultySettings *pSettings)
 {
     if (!pSettings || !g_ModLua.Difficulty.bActive)
         return;
-    const sDifficultySettings &V = g_ModLua.Difficulty.Values;
-    const bool *H = g_ModLua.Difficulty.bHas;
-    if (H[0])
-        pSettings->fstanddowntime = V.fstanddowntime;
-    if (H[1])
-        pSettings->fseethroughdisguisedistance = V.fseethroughdisguisedistance;
-    if (H[2])
-        pSettings->fseethroughdisguisespeed = V.fseethroughdisguisespeed;
-    if (H[3])
-        pSettings->frunsuspiciousrange = V.frunsuspiciousrange;
-    if (H[4])
-        pSettings->faccuracymodifier = V.faccuracymodifier;
-    if (H[5])
-        pSettings->frofmultiplier = V.frofmultiplier;
-    if (H[6])
-        pSettings->faimspeed = V.faimspeed;
-    if (H[7])
-        pSettings->fshothearingrange = V.fshothearingrange;
-    if (H[8])
-        pSettings->fscreamhearingrange = V.fscreamhearingrange;
-    if (H[9])
-        pSettings->fcheckfootstepsbehindrange = V.fcheckfootstepsbehindrange;
-    if (H[10])
-        pSettings->factorrelaxedvisionrange = V.factorrelaxedvisionrange;
-    if (H[11])
-        pSettings->factorrelaxedfov = V.factorrelaxedfov;
-    if (H[12])
-        pSettings->factoralertvisionrange = V.factoralertvisionrange;
-    if (H[13])
-        pSettings->factoralertfov = V.factoralertfov;
-    if (H[14])
-        pSettings->flockpicktimemultiplier = V.flockpicktimemultiplier;
-    if (H[15])
-        pSettings->ihitmanhitpoints = V.ihitmanhitpoints;
-    if (H[16])
-        pSettings->iguardhitpoints = V.iguardhitpoints;
-    if (H[17])
-        pSettings->icivilianhitpoints = V.icivilianhitpoints;
-    if (H[18])
-        pSettings->itargethitpoints = V.itargethitpoints;
-    if (H[19])
-        pSettings->bheadshotsagainsthitman = V.bheadshotsagainsthitman;
-    if (H[20])
-        pSettings->fmoneymultiplier = V.fmoneymultiplier;
+    CopyDifficultyFields(pSettings, g_ModLua.Difficulty.Values, g_ModLua.Difficulty.bHas);
 }
 
 void PortModOnActorKilled(REF rActor)

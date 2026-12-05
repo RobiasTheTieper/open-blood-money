@@ -7,7 +7,7 @@
 // disc's single-level textures when the launcher's "Generate mipmaps" is on.
 
 // Sets pImage's levels, sizes and offsets for a lWidth x lHeight image with
-// a full chain (at most TEXTURE_MAX_LEVELS) and returns the bytes it needs.
+// a full chain (at most TEXTURE_MAX_MIPS) and returns the bytes it needs.
 uint32 TextureMipLayout(uint32 lWidth, uint32 lHeight, STextureImageSDL *pImage);
 
 // Fills levels 1 and up from level 0 with a box filter; an odd size keeps its

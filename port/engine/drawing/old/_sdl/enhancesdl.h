@@ -3,6 +3,20 @@
 
 #include "engine/drawing/old/_sdl/drawlistsdl.h"
 
+// Matches cbuffer EnhanceUniforms in enhance.hlsl; the launcher's
+// depth-of-field passes use it too (Target: width, height, 1/width,
+// 1/height; Occlusion: near, far, focus distance, focus half range; Blur:
+// largest radius in pixels, far span, near span, near scale).
+struct SEnhanceUniformsSDL {
+    float ClipToCamera[16];
+    float CameraToClip[16];
+    float Target[4];
+    float Occlusion[4];
+    float Fog[4];
+    float Blur[4];
+    float Grade[4];
+};
+
 // Optional picture enhancements the launcher turns on (docs/guide/
 // enhancements.md). They run where the post filter does, after a view's 3D
 // scene and before the 2D drawn over it, each as draw-list passes.

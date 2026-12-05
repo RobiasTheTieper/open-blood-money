@@ -38,7 +38,9 @@ struct SModNetSocket {
 
 static SModNetSocket s_aSockets[MOD_NET_MAX_SOCKETS];
 static bool s_bTableInit = false;
+#if defined(_WIN32)
 static bool s_bWsaInit = false;
+#endif
 
 static void InitTable()
 {
@@ -114,11 +116,6 @@ bool ModNetAllowed()
     if (pszEnv && pszEnv[0] && SDL_strcmp(pszEnv, "0") != 0)
         return true;
     return Settings().bAllowModNetworking;
-}
-
-bool ModNetIsOpen(const char *pszModId)
-{
-    return FindSocket(pszModId) != 0;
 }
 
 bool ModNetOpen(const char *pszModId, uint16 lBindPort)

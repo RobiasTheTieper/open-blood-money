@@ -30,7 +30,7 @@ size_t s_lPcWavSize;
 SEffectPair *s_pPairs;
 uint32 s_lPairs;
 
-int ComparePairs(const void *pA, const void *pB)
+int SDLCALL ComparePairs(const void *pA, const void *pB)
 {
     const uint32 a = static_cast<const SEffectPair *>(pA)->lPs2, b = static_cast<const SEffectPair *>(pB)->lPs2;
     return a < b ? -1 : a > b ? 1

@@ -1,4 +1,5 @@
 #include "engine/system/_sdl/pcdata/pcloc.h"
+#include "engine/system/_sdl/portbytes.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -102,19 +103,6 @@ struct SLocNode {
     SLocEntry *pEntries;
 };
 
-static uint32 ReadU32(const uint8 *p)
-{
-    return static_cast<uint32>(p[0]) | static_cast<uint32>(p[1]) << 8 | static_cast<uint32>(p[2]) << 16 | static_cast<uint32>(p[3]) << 24;
-}
-
-static void WriteU32(uint8 *p, uint32 lValue)
-{
-    p[0] = static_cast<uint8>(lValue);
-    p[1] = static_cast<uint8>(lValue >> 8);
-    p[2] = static_cast<uint8>(lValue >> 16);
-    p[3] = static_cast<uint8>(lValue >> 24);
-}
-
 static int LowerAscii(int c)
 {
     return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c;
@@ -147,7 +135,7 @@ static SLocNode *ParseNode(SArena *pArena, const uint8 *pData, size_t lPos, size
     uint32 aOffsets[LOC_MAX_ELEMENTS + 1];
     aOffsets[0] = 0;
     for (uint32 i = 1; i < lCount; i++)
-        aOffsets[i] = ReadU32(pData + lPos + 1 + 4 * (i - 1));
+        aOffsets[i] = PortReadU32LE(pData + lPos + 1 + 4 * (i - 1));
     for (uint32 i = 0; i < lCount; i++) {
         SLocEntry &Entry = pNode->pEntries[i];
         memset(&Entry, 0, sizeof(Entry));
@@ -418,7 +406,7 @@ static uint8 *WriteNode(const SLocNode *pNode, uint8 *pOut)
         lPosition += static_cast<uint32>(EntrySize(Entry));
     }
     for (uint32 i = 1; i < pNode->lCount; i++)
-        WriteU32(pOut + 1 + 4 * (i - 1), aOffsets[i]);
+        PortWriteU32LE(pOut + 1 + 4 * (i - 1), aOffsets[i]);
     uint8 *p = pOut + 1 + 4 * (pNode->lCount - 1);
     for (uint32 i = 0; i < pNode->lCount; i++) {
         const SLocEntry &Entry = pNode->pEntries[i];
@@ -559,7 +547,7 @@ const char *PcLocText(const uint8 *pData, size_t lSize, const char *pszKey)
         while (lLength > 0) {
             const uint32 lHalf = lLength >> 1;
             const uint32 lMiddle = lFirst + lHalf;
-            const size_t lAt = lBase + (lMiddle ? ReadU32(pData + lNode + 1 + 4 * (lMiddle - 1)) : 0);
+            const size_t lAt = lBase + (lMiddle ? PortReadU32LE(pData + lNode + 1 + 4 * (lMiddle - 1)) : 0);
             if (lAt + l > lSize)
                 return 0;
             int iCompare = 0;
@@ -574,7 +562,7 @@ const char *PcLocText(const uint8 *pData, size_t lSize, const char *pszKey)
         }
         if (lFirst >= lCount)
             return 0;
-        const size_t lAt = lBase + (lFirst ? ReadU32(pData + lNode + 1 + 4 * (lFirst - 1)) : 0);
+        const size_t lAt = lBase + (lFirst ? PortReadU32LE(pData + lNode + 1 + 4 * (lFirst - 1)) : 0);
         if (lAt + l + 2 > lSize)
             return 0;
         for (size_t i = 0; i < l; i++) {

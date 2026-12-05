@@ -1,5 +1,6 @@
-// The GUI's port behaviour: the PC version's weapon quick keys and cheat menu key.
-// Kept out of the game source (port/overrides.json, docs/development/port/overrides.md).
+// The GUI's port behaviour: the PC version's weapon quick keys and cheat menu key,
+// the modern controller layout's buttons, the out-of-ammo hot-swap, and the pause
+// menu while 47 is dying. Kept out of the game source (port/overrides.json, docs/development/port/overrides.md).
 #include "engine/geomsextend/zfactoryproducer.h"
 #include "hitman3/gui/gui.h"
 #include "engine/eventsbase/postfilter.h"
@@ -87,13 +88,21 @@ static ZActionMenuBase::sActionEntry ModernTakeEntry(ZActionMenuBase *pMenu, int
     return pMenu->GetFocused(true);
 }
 
-// The ActionMenuFast branch of ZGui::ClassFrameUpdate below, for one entry.
-static void ModernRunAction(ZOSD *pOSD, const ZActionMenuBase::sActionEntry &AEntry, sUIState &UIState, float &fContMenuOpenTime)
+// A list entry's action as 47's action control names it: the list keeps it as
+// the GUI's EHM3Action, which has the same values.
+static ZHM3ActionControl::EHM3Action EntryAction(const ZActionMenuBase::sActionEntry &AEntry)
+{
+    return static_cast<ZHM3ActionControl::EHM3Action>(AEntry.m_eActionType);
+}
+
+// The ActionMenuFast branch of ZGui::ClassFrameUpdate below, for one entry that
+// is not the cancel entry.
+static void RunActionFast(ZOSD *pOSD, const ZActionMenuBase::sActionEntry &AEntry, sUIState &UIState, float &fContMenuOpenTime)
 {
     ZHitman3 *pHitman = GetHM3GameData()->GetHitman();
-    const int32 lType = AEntry.m_eActionType;
-    if (lType == ZHM3ActionControl::ePlaceItem || lType == ZHM3ActionControl::eRetrieveItem) {
-        bool bPlaceAction = lType != ZHM3ActionControl::eRetrieveItem;
+    const ZHM3ActionControl::EHM3Action eType = EntryAction(AEntry);
+    if (eType == ZHM3ActionControl::ePlaceItem || eType == ZHM3ActionControl::eRetrieveItem) {
+        bool bPlaceAction = eType != ZHM3ActionControl::eRetrieveItem;
         if (pOSD->ShowContainerMenu(true, bPlaceAction, static_cast<ZItemContainer *>(AEntry.pActionObject))) {
             pOSD->SetDisplayedContainerAction(AEntry.pAction);
             UIState.bContainerMenuOpen = true;
@@ -102,15 +111,15 @@ static void ModernRunAction(ZOSD *pOSD, const ZActionMenuBase::sActionEntry &AEn
             UIState.bContainerMenuOpen = false;
             pOSD->SetDisplayedContainerAction(0);
         }
-    } else if (lType == ZHM3ActionControl::ePlace || lType == ZHM3ActionControl::eRetrieve) {
-        pHitman->SetCurrentAction(static_cast<ZHM3ActionControl::EHM3Action>(lType));
+    } else if (eType == ZHM3ActionControl::ePlace || eType == ZHM3ActionControl::eRetrieve) {
+        pHitman->SetCurrentAction(eType);
         pHitman->SetCurrentZAction(0);
         pHitman->SetCurrentActionObject(0);
         pHitman->SetItemContainer(static_cast<ZItemContainer *>(AEntry.pActionObject));
         pHitman->SetPlaceRetrieveItem(AEntry.pExtra);
         pHitman->ActOnCurrentAction();
     } else {
-        pHitman->SetCurrentAction(static_cast<ZHM3ActionControl::EHM3Action>(lType));
+        pHitman->SetCurrentAction(eType);
         pHitman->SetCurrentZAction(AEntry.pAction);
         pHitman->SetCurrentActionObject(AEntry.pActionObject);
         if (!pHitman->ActOnCurrentAction()) {
@@ -187,7 +196,7 @@ static bool ModernGameplayRequests(uint32 lRequests, ZOSD *pOSD, sUIState &UISta
         const int32 lAction = ModernFindOtherEntry(pActions, s_alNotA, lNotA);
         if (lAction >= 0) {
             fContMenuCloseTime = 0.0f;
-            ModernRunAction(pOSD, ModernTakeEntry(pActions, lAction), UIState, fContMenuOpenTime);
+            RunActionFast(pOSD, ModernTakeEntry(pActions, lAction), UIState, fContMenuOpenTime);
             return true;
         }
         ZPickupMenu *pPickups = pOSD->GetPickupMenu();
@@ -207,7 +216,7 @@ static bool ModernGameplayRequests(uint32 lRequests, ZOSD *pOSD, sUIState &UISta
         if (lIndex < 0)
             continue;
         fContMenuCloseTime = 0.0f;
-        ModernRunAction(pOSD, ModernTakeEntry(pActions, lIndex), UIState, fContMenuOpenTime);
+        RunActionFast(pOSD, ModernTakeEntry(pActions, lIndex), UIState, fContMenuOpenTime);
         return true;
     }
     return false;
@@ -302,8 +311,8 @@ void ZGui::ClassFrameUpdate()
                 UpdateMenusClosedActions();
                 if (ActionMenuFast()) {
                     ZActionMenuBase::sActionEntry AEntry = pOSD->ActionFast();
-                    if (AEntry.m_eActionType == ZHM3ActionControl::eOpenDoor || AEntry.m_eActionType == ZHM3ActionControl::eCloseDoor) {
-                        GetHM3GameData()->GetHitman()->SetCurrentAction(static_cast<ZHM3ActionControl::EHM3Action>(AEntry.m_eActionType));
+                    if (EntryAction(AEntry) == ZHM3ActionControl::eOpenDoor || EntryAction(AEntry) == ZHM3ActionControl::eCloseDoor) {
+                        GetHM3GameData()->GetHitman()->SetCurrentAction(EntryAction(AEntry));
                         GetHM3GameData()->GetHitman()->SetCurrentZAction(AEntry.pAction);
                         GetHM3GameData()->GetHitman()->SetCurrentActionObject(AEntry.pActionObject);
                         GetHM3GameData()->GetHitman()->ActOnCurrentAction();
@@ -361,10 +370,10 @@ void ZGui::ClassFrameUpdate()
                     }
                 } else if (ActionMenuFast()) {
                     ZActionMenuBase::sActionEntry AEntry = pOSD->ActionFast();
-                    if (AEntry.m_eActionType != ZHM3ActionControl::eCancel) {
-                        if (AEntry.m_eActionType == ZHM3ActionControl::eExitKeyhole || AEntry.m_eActionType == ZHM3ActionControl::eExitCloset) {
+                    if (EntryAction(AEntry) != ZHM3ActionControl::eCancel) {
+                        if (EntryAction(AEntry) == ZHM3ActionControl::eExitKeyhole || EntryAction(AEntry) == ZHM3ActionControl::eExitCloset) {
                             ZHitman3 *pHitman = GetHM3GameData()->GetHitman();
-                            pHitman->SetCurrentAction(static_cast<ZHM3ActionControl::EHM3Action>(AEntry.m_eActionType));
+                            pHitman->SetCurrentAction(EntryAction(AEntry));
                             pHitman->SetCurrentZAction(AEntry.pAction);
                             pHitman->SetCurrentActionObject(AEntry.pActionObject);
                             if (!pHitman->ActOnCurrentAction()) {
@@ -388,10 +397,10 @@ void ZGui::ClassFrameUpdate()
                 if (m_sUIState.bActionMenuOpen) {
                     if (ActionMenuClose()) {
                         ZActionMenuBase::sActionEntry AEntry = pOSD->ActionGetFocused();
-                        if (AEntry.m_eActionType != ZHM3ActionControl::eCancel) {
-                            if (AEntry.m_eActionType == ZHM3ActionControl::eExitKeyhole || AEntry.m_eActionType == ZHM3ActionControl::eExitCloset) {
+                        if (EntryAction(AEntry) != ZHM3ActionControl::eCancel) {
+                            if (EntryAction(AEntry) == ZHM3ActionControl::eExitKeyhole || EntryAction(AEntry) == ZHM3ActionControl::eExitCloset) {
                                 ZHitman3 *pHitman = GetHM3GameData()->GetHitman();
-                                pHitman->SetCurrentAction(static_cast<ZHM3ActionControl::EHM3Action>(AEntry.m_eActionType));
+                                pHitman->SetCurrentAction(EntryAction(AEntry));
                                 pHitman->SetCurrentZAction(AEntry.pAction);
                                 pHitman->SetCurrentActionObject(AEntry.pActionObject);
                                 if (!pHitman->ActOnCurrentAction()) {
@@ -472,35 +481,8 @@ void ZGui::ClassFrameUpdate()
             g_pSysInterface->FrameTime > m_fContMenuCloseTime + 0.5f) {
             m_fContMenuCloseTime = 0.0f;
             ZActionMenuBase::sActionEntry AEntry = pOSD->ActionFast();
-            if (AEntry.m_eActionType != ZHM3ActionControl::eCancel) {
-                ZHitman3 *pHitman = GetHM3GameData()->GetHitman();
-                if (AEntry.m_eActionType == ZHM3ActionControl::ePlaceItem || AEntry.m_eActionType == ZHM3ActionControl::eRetrieveItem) {
-                    bool bPlaceAction = AEntry.m_eActionType != ZHM3ActionControl::eRetrieveItem;
-                    if (pOSD->ShowContainerMenu(true, bPlaceAction, static_cast<ZItemContainer *>(AEntry.pActionObject))) {
-                        pOSD->SetDisplayedContainerAction(AEntry.pAction);
-                        m_sUIState.bContainerMenuOpen = true;
-                        m_fContMenuOpenTime = g_pSysInterface->FrameTime;
-                    } else {
-                        m_sUIState.bContainerMenuOpen = false;
-                        pOSD->SetDisplayedContainerAction(0);
-                    }
-                } else if (AEntry.m_eActionType == ZHM3ActionControl::ePlace || AEntry.m_eActionType == ZHM3ActionControl::eRetrieve) {
-                    pHitman->SetCurrentAction(static_cast<ZHM3ActionControl::EHM3Action>(AEntry.m_eActionType));
-                    pHitman->SetCurrentZAction(0);
-                    pHitman->SetCurrentActionObject(0);
-                    pHitman->SetItemContainer(static_cast<ZItemContainer *>(AEntry.pActionObject));
-                    pHitman->SetPlaceRetrieveItem(AEntry.pExtra);
-                    pHitman->ActOnCurrentAction();
-                } else {
-                    pHitman->SetCurrentAction(static_cast<ZHM3ActionControl::EHM3Action>(AEntry.m_eActionType));
-                    pHitman->SetCurrentZAction(AEntry.pAction);
-                    pHitman->SetCurrentActionObject(AEntry.pActionObject);
-                    if (!pHitman->ActOnCurrentAction()) {
-                        if (pHitman->GetCurrentZAction())
-                            pHitman->OperateObject(pHitman->GetCurrentZAction());
-                    }
-                }
-            }
+            if (EntryAction(AEntry) != ZHM3ActionControl::eCancel)
+                RunActionFast(pOSD, AEntry, m_sUIState, m_fContMenuOpenTime);
         } else if (PickupMenuOpen() && !GetHM3GameData()->GetHitman()->IsDoingLinkActions()) {
             if (pOSD->ShowPickupMenu(true)) {
                 m_sUIState.bPickupOpen = true;
@@ -614,9 +596,9 @@ void ZGui::ClassFrameUpdate()
             if (!bIsTRCOpen) {
                 ZHitman3 *pHitman = GetHM3GameData()->GetHitman();
                 ZActionMenuBase::sActionEntry AEntry = pOSD->ActionGetFocused();
-                if (AEntry.m_eActionType != ZHM3ActionControl::eCancel) {
-                    if (AEntry.m_eActionType == ZHM3ActionControl::ePlaceItem || AEntry.m_eActionType == ZHM3ActionControl::eRetrieveItem) {
-                        bool bPlaceAction = AEntry.m_eActionType != ZHM3ActionControl::eRetrieveItem;
+                if (EntryAction(AEntry) != ZHM3ActionControl::eCancel) {
+                    if (EntryAction(AEntry) == ZHM3ActionControl::ePlaceItem || EntryAction(AEntry) == ZHM3ActionControl::eRetrieveItem) {
+                        bool bPlaceAction = EntryAction(AEntry) != ZHM3ActionControl::eRetrieveItem;
                         if (pOSD->ShowContainerMenu(true, bPlaceAction, static_cast<ZItemContainer *>(AEntry.pActionObject))) {
                             m_sUIState.bContainerMenuOpen = true;
                             pOSD->SetDisplayedContainerAction(AEntry.pAction);
@@ -628,15 +610,15 @@ void ZGui::ClassFrameUpdate()
                             pOSD->SetDisplayedContainerAction(0);
                         }
                         return;
-                    } else if (AEntry.m_eActionType == ZHM3ActionControl::ePlace || AEntry.m_eActionType == ZHM3ActionControl::eRetrieve) {
-                        pHitman->SetCurrentAction(static_cast<ZHM3ActionControl::EHM3Action>(AEntry.m_eActionType));
+                    } else if (EntryAction(AEntry) == ZHM3ActionControl::ePlace || EntryAction(AEntry) == ZHM3ActionControl::eRetrieve) {
+                        pHitman->SetCurrentAction(EntryAction(AEntry));
                         pHitman->SetCurrentZAction(0);
                         pHitman->SetCurrentActionObject(0);
                         pHitman->SetItemContainer(static_cast<ZItemContainer *>(AEntry.pActionObject));
                         pHitman->SetPlaceRetrieveItem(AEntry.pExtra);
                         pHitman->ActOnCurrentAction();
                     } else {
-                        pHitman->SetCurrentAction(static_cast<ZHM3ActionControl::EHM3Action>(AEntry.m_eActionType));
+                        pHitman->SetCurrentAction(EntryAction(AEntry));
                         pHitman->SetCurrentZAction(AEntry.pAction);
                         pHitman->SetCurrentActionObject(AEntry.pActionObject);
                         if (!pHitman->ActOnCurrentAction()) {
@@ -721,8 +703,6 @@ const char *GuiControl =
     "ActionMenuOpen=holddown(kb,e);"
     "ActionMenuClose=release(kb,e);"
     "IngameMenu=fasttap(kb,esc);"
-    // The PC version's map: the weapon quick keys take 1 to 7, so the pause
-    // without OSD moves to 8.
     "PauseNoOSD=fasttap(kb,8);"
     "CycleCCs=tap(kb,1);"
     "CyclePistols=tap(kb,2);"

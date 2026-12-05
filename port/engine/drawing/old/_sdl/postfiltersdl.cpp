@@ -15,8 +15,6 @@
 #include "engine/geomsbase/zcamera.h"
 #include "hitman3/hitman3/_sdl/reprisaloptionssdl.h"
 
-extern ZSysInterface *g_pSysInterface;
-
 enum EPostModeSDL {
     POST_MODE_COPY = 0,
     POST_MODE_BLUR = 1,
@@ -168,13 +166,7 @@ void PostFilterCustomShaderClose()
 static SDL_GPUSampler *CreatePostSampler(SDL_GPUDevice *pDevice, SDL_GPUSamplerAddressMode Mode)
 {
     SDL_GPUSamplerCreateInfo Info;
-    SDL_zero(Info);
-    Info.min_filter = SDL_GPU_FILTER_LINEAR;
-    Info.mag_filter = SDL_GPU_FILTER_LINEAR;
-    Info.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
-    Info.address_mode_u = Mode;
-    Info.address_mode_v = Mode;
-    Info.address_mode_w = Mode;
+    GpuSamplerInfo(&Info, true, Mode);
     return SDL_CreateGPUSampler(pDevice, &Info);
 }
 
@@ -201,23 +193,13 @@ static SDL_GPUBuffer *CreatePostBuffer(SDL_GPUDevice *pDevice, uint32 lSize)
     return SDL_CreateGPUBuffer(pDevice, &Info);
 }
 
-static SDL_GPUGraphicsPipeline *CreatePostPipeline(const SPostGpuSDL *pPost, const SPostBlendSDL *pBlend, SDL_GPUTextureFormat Format)
+static SDL_GPUGraphicsPipeline *CreatePostPipeline(const SPostGpuSDL *pPost, SDL_GPUShader *pFragmentShader, const SPostBlendSDL *pBlend,
+    SDL_GPUTextureFormat Format)
 {
-    SDL_GPUVertexBufferDescription Buffer;
-    SDL_zero(Buffer);
-    Buffer.pitch = sizeof(SPostVertexSDL);
-    Buffer.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
     SDL_GPUVertexAttribute Attributes[3];
-    SDL_zero(Attributes);
-    Attributes[0].location = 0;
-    Attributes[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
-    Attributes[0].offset = 0;
-    Attributes[1].location = 1;
-    Attributes[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
-    Attributes[1].offset = 8;
-    Attributes[2].location = 2;
-    Attributes[2].format = SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM;
-    Attributes[2].offset = 16;
+    GpuVertexAttribute(&Attributes[0], 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, offsetof(SPostVertexSDL, Position));
+    GpuVertexAttribute(&Attributes[1], 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, offsetof(SPostVertexSDL, UV));
+    GpuVertexAttribute(&Attributes[2], 2, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(SPostVertexSDL, Color));
     SDL_GPUColorTargetDescription Target;
     SDL_zero(Target);
     Target.format = Format;
@@ -233,11 +215,9 @@ static SDL_GPUGraphicsPipeline *CreatePostPipeline(const SPostGpuSDL *pPost, con
     SDL_GPUGraphicsPipelineCreateInfo Info;
     SDL_zero(Info);
     Info.vertex_shader = pPost->pVertexShader;
-    Info.fragment_shader = pPost->pFragmentShader;
-    Info.vertex_input_state.vertex_buffer_descriptions = &Buffer;
-    Info.vertex_input_state.num_vertex_buffers = 1;
-    Info.vertex_input_state.vertex_attributes = Attributes;
-    Info.vertex_input_state.num_vertex_attributes = 3;
+    Info.fragment_shader = pFragmentShader;
+    SDL_GPUVertexBufferDescription Buffer;
+    GpuSetVertexInput(&Info, &Buffer, sizeof(SPostVertexSDL), Attributes, SDL_arraysize(Attributes));
     Info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     Info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     Info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
@@ -327,10 +307,8 @@ static bool PostGpuOpen(SPostGpuSDL *pPost, SGpuSDL *pGpu)
     if (!pGpu || !pGpu->pDevice || !pBlob)
         return false;
     pPost->pGpu = pGpu;
-    pPost->Viewport[0] = 0;
-    pPost->Viewport[1] = 0;
-    pPost->Viewport[2] = GPU_TARGET_WIDTH;
-    pPost->Viewport[3] = GPU_TARGET_HEIGHT;
+    // Viewport keeps what SetViewport gave it: ZOldViewSDL::CreatePostfilter
+    // seeds it from the view, which defaults to the whole picture.
     SDL_GPUDevice *pDevice = pGpu->pDevice;
     pPost->pVertexShader = ShaderCreateSDL(pDevice, pBlob, SDL_GPU_SHADERSTAGE_VERTEX);
     pPost->pFragmentShader = ShaderCreateSDL(pDevice, pBlob, SDL_GPU_SHADERSTAGE_FRAGMENT);
@@ -340,10 +318,10 @@ static bool PostGpuOpen(SPostGpuSDL *pPost, SGpuSDL *pGpu)
         SDL_GPUTextureSupportsFormat(pDevice, FloatFormat, SDL_GPU_TEXTURETYPE_2D,
             SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
     for (uint32 i = 0; bReady && i != POST_BLEND_COUNT; i++) {
-        pPost->apPipelines[i] = CreatePostPipeline(pPost, &s_aPostBlends[i], pGpu->ColorFormat);
+        pPost->apPipelines[i] = CreatePostPipeline(pPost, pPost->pFragmentShader, &s_aPostBlends[i], pGpu->ColorFormat);
         bReady = pPost->apPipelines[i] != 0;
         if (bReady && pPost->bFloatBlur) {
-            pPost->apFloatPipelines[i] = CreatePostPipeline(pPost, &s_aPostBlends[i], FloatFormat);
+            pPost->apFloatPipelines[i] = CreatePostPipeline(pPost, pPost->pFragmentShader, &s_aPostBlends[i], FloatFormat);
             bReady = pPost->apFloatPipelines[i] != 0;
         }
     }
@@ -797,14 +775,7 @@ static void RunMain(void *pData, SDL_GPUCommandBuffer *pCommands)
         char szKey[384];
         SDL_snprintf(szKey, sizeof(szKey), "%s|%s", ShaderCfg.szSpvPath, ShaderCfg.szMslPath);
         if (s_pCustomDev != pPost->pGpu->pDevice || SDL_strcmp(szKey, s_szCustomShaderKey) != 0) {
-            if (s_pCustomDev) {
-                if (s_pCustomPipe)
-                    SDL_ReleaseGPUGraphicsPipeline(s_pCustomDev, s_pCustomPipe);
-                if (s_pCustomFrag)
-                    SDL_ReleaseGPUShader(s_pCustomDev, s_pCustomFrag);
-            }
-            s_pCustomPipe = 0;
-            s_pCustomFrag = 0;
+            PostFilterCustomShaderClose();
             s_pCustomDev = pPost->pGpu->pDevice;
             SDL_strlcpy(s_szCustomShaderKey, szKey, sizeof(s_szCustomShaderKey));
             const bool bSpirv = (SDL_GetGPUShaderFormats(s_pCustomDev) & SDL_GPU_SHADERFORMAT_SPIRV) != 0;
@@ -822,40 +793,9 @@ static void RunMain(void *pData, SDL_GPUCommandBuffer *pCommands)
                 SInfo.num_samplers = POST_SAMPLERS;
                 SInfo.num_uniform_buffers = 1;
                 s_pCustomFrag = SDL_CreateGPUShader(s_pCustomDev, &SInfo);
-                if (s_pCustomFrag) {
-                    SDL_GPUVertexAttribute aAttr[3];
-                    SDL_zero(aAttr);
-                    aAttr[0].location = 0;
-                    aAttr[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
-                    aAttr[0].offset = 0;
-                    aAttr[1].location = 1;
-                    aAttr[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
-                    aAttr[1].offset = 8;
-                    aAttr[2].location = 2;
-                    aAttr[2].format = SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM;
-                    aAttr[2].offset = 16;
-                    SDL_GPUVertexBufferDescription Vb;
-                    SDL_zero(Vb);
-                    Vb.pitch = sizeof(SPostVertexSDL);
-                    Vb.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
-                    SDL_GPUColorTargetDescription Ct;
-                    SDL_zero(Ct);
-                    Ct.format = pPost->pGpu->ColorFormat;
-                    Ct.blend_state.color_write_mask = COLOR_MASK_RGB;
-                    Ct.blend_state.enable_color_write_mask = true;
-                    SDL_GPUGraphicsPipelineCreateInfo PInfo;
-                    SDL_zero(PInfo);
-                    PInfo.vertex_shader = pPost->pVertexShader;
-                    PInfo.fragment_shader = s_pCustomFrag;
-                    PInfo.vertex_input_state.vertex_buffer_descriptions = &Vb;
-                    PInfo.vertex_input_state.num_vertex_buffers = 1;
-                    PInfo.vertex_input_state.vertex_attributes = aAttr;
-                    PInfo.vertex_input_state.num_vertex_attributes = 3;
-                    PInfo.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
-                    PInfo.target_info.color_target_descriptions = &Ct;
-                    PInfo.target_info.num_color_targets = 1;
-                    s_pCustomPipe = SDL_CreateGPUGraphicsPipeline(s_pCustomDev, &PInfo);
-                }
+                // The post filter's own vertex stage and layout, writing RGB.
+                if (s_pCustomFrag)
+                    s_pCustomPipe = CreatePostPipeline(pPost, s_pCustomFrag, &s_aPostBlends[POST_BLEND_REPLACE_RGB], pPost->pGpu->ColorFormat);
             }
             SDL_free(pCode);
         }
@@ -1298,6 +1238,18 @@ static void ScriptedLookShares(ZRenderViewBase *pView, float *pfShares)
     }
 }
 
+// A mod's grain for this frame: at least fNoise, at full scale where the game
+// has none. PrepareFrame puts the game's own values back.
+static void RaiseNoise(SPostFrameSDL *pFrame, float *pfNoiseMax, float *pfNoiseScale, float fNoise)
+{
+    pFrame->bNoise = true;
+    if (*pfNoiseMax < fNoise) {
+        *pfNoiseMax = fNoise;
+        if (*pfNoiseScale <= 0.0f)
+            *pfNoiseScale = 1.0f;
+    }
+}
+
 void ZPostFilterSDL::PrepareFrame(SPostFrameSDL *pFrame)
 {
     bool bZBlurList = m_ZBlurSortList.Count() != 0;
@@ -1402,14 +1354,8 @@ void ZPostFilterSDL::PrepareFrame(SPostFrameSDL *pFrame)
             pFrame->bBloom = true;
             pFrame->fBloomAmount += ModAtmo.fBloomBoost;
         }
-        if (ModAtmo.fNoise > 0.0f) {
-            pFrame->bNoise = true;
-            if (m_fNoiseMax < ModAtmo.fNoise) {
-                m_fNoiseMax = ModAtmo.fNoise;
-                if (m_fNoiseScale <= 0.0f)
-                    m_fNoiseScale = 1.0f;
-            }
-        }
+        if (ModAtmo.fNoise > 0.0f)
+            RaiseNoise(pFrame, &m_fNoiseMax, &m_fNoiseScale, ModAtmo.fNoise);
     }
     // Saturation: the mod atmosphere's and Instinct's. Each channel's curve
     // feeds the others through the cross-channel LUT, towards Rec. 601 luma.
@@ -1460,12 +1406,7 @@ void ZPostFilterSDL::PrepareFrame(SPostFrameSDL *pFrame)
                 pFrame->Lut[1][i] = PackRgb(hr * 0.50f, hg * 0.50f, hb * 0.50f);
                 pFrame->Lut[2][i] = PackRgb(hr * 0.15f, hg * 0.15f, hb * 0.15f);
             }
-            pFrame->bNoise = true;
-            if (m_fNoiseMax < 0.07f) {
-                m_fNoiseMax = 0.07f;
-                if (m_fNoiseScale <= 0.0f)
-                    m_fNoiseScale = 1.0f;
-            }
+            RaiseNoise(pFrame, &m_fNoiseMax, &m_fNoiseScale, 0.07f);
         } else if (ShaderPreset.ePreset == MOD_SHADER_NIGHTVISION) {
             // High-gain emerald phosphor NVG + bloom + grain.
             for (uint32 i = 0; i < POST_PALETTE_SIZE; i++) {
@@ -1474,12 +1415,7 @@ void ZPostFilterSDL::PrepareFrame(SPostFrameSDL *pFrame)
                 pFrame->Lut[1][i] = PackRgb(t * 0.14f, t * 0.78f, t * 0.18f);
                 pFrame->Lut[2][i] = PackRgb(t * 0.04f, t * 0.22f, t * 0.06f);
             }
-            pFrame->bNoise = true;
-            if (m_fNoiseMax < 0.16f) {
-                m_fNoiseMax = 0.16f;
-                if (m_fNoiseScale <= 0.0f)
-                    m_fNoiseScale = 1.0f;
-            }
+            RaiseNoise(pFrame, &m_fNoiseMax, &m_fNoiseScale, 0.16f);
             if (m_BloomSortList.Count()) {
                 pFrame->bBloom = true;
                 pFrame->fBloomAmount += 0.45f;
@@ -1517,12 +1453,7 @@ void ZPostFilterSDL::PrepareFrame(SPostFrameSDL *pFrame)
                 pFrame->Lut[1][i] = PackRgb(0.0f, t * 0.98f, 0.0f);
                 pFrame->Lut[2][i] = PackRgb(0.0f, 0.0f, t * 0.92f);
             }
-            pFrame->bNoise = true;
-            if (m_fNoiseMax < 0.06f) {
-                m_fNoiseMax = 0.06f;
-                if (m_fNoiseScale <= 0.0f)
-                    m_fNoiseScale = 1.0f;
-            }
+            RaiseNoise(pFrame, &m_fNoiseMax, &m_fNoiseScale, 0.06f);
         }
     }
     pFrame->lNrVertices = 0;

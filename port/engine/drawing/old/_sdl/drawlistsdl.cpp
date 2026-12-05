@@ -30,15 +30,11 @@ static SDL_GPUSamplerAddressMode GpuAddressMode(uint32 lMode)
 static SDL_GPUSampler *CreateSampler(SDL_GPUDevice *pDevice, bool bLinear, uint32 lAddrU, uint32 lAddrV)
 {
     SDL_GPUSamplerCreateInfo Info;
-    SDL_zero(Info);
-    Info.min_filter = bLinear ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST;
-    Info.mag_filter = Info.min_filter;
+    GpuSamplerInfo(&Info, bLinear, GpuAddressMode(lAddrU));
     // Generated mip chains blend between levels (trilinear); the PS2's own
     // chains pick the nearest level, as the GS does with MMIN 4.
     Info.mipmap_mode = Settings().bMipmaps ? SDL_GPU_SAMPLERMIPMAPMODE_LINEAR : SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
-    Info.address_mode_u = GpuAddressMode(lAddrU);
     Info.address_mode_v = GpuAddressMode(lAddrV);
-    Info.address_mode_w = Info.address_mode_u;
     Info.max_lod = 16.0f;
     // The launcher's anisotropic filtering applies to the linear samplers; the
     // GS has none, so 1 (the default) keeps the PS2's look.
@@ -51,35 +47,13 @@ static SDL_GPUSampler *CreateSampler(SDL_GPUDevice *pDevice, bool bLinear, uint3
 
 static SDL_GPUTexture *CreateWhiteTexture(SDL_GPUDevice *pDevice)
 {
-    SDL_GPUTextureCreateInfo Info;
-    SDL_zero(Info);
-    Info.type = SDL_GPU_TEXTURETYPE_2D;
-    Info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
-    Info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
-    Info.width = 1;
-    Info.height = 1;
-    Info.layer_count_or_depth = 1;
-    Info.num_levels = 1;
-    SDL_GPUTexture *pTexture = SDL_CreateGPUTexture(pDevice, &Info);
-    SDL_GPUTransferBufferCreateInfo TransferInfo;
-    SDL_zero(TransferInfo);
-    TransferInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-    TransferInfo.size = sizeof(WHITE_PIXEL);
-    SDL_GPUTransferBuffer *pTransfer = SDL_CreateGPUTransferBuffer(pDevice, &TransferInfo);
-    SDL_memcpy(SDL_MapGPUTransferBuffer(pDevice, pTransfer, false), &WHITE_PIXEL, sizeof(WHITE_PIXEL));
-    SDL_UnmapGPUTransferBuffer(pDevice, pTransfer);
+    SDL_GPUTexture *pTexture = GpuCreateTexture2D(pDevice, 1, 1, 1);
+    SDL_GPUTransferBuffer *pTransfer = pTexture ? GpuCreateUploadBuffer(pDevice, &WHITE_PIXEL, sizeof(WHITE_PIXEL)) : 0;
+    if (!pTransfer)
+        return pTexture;
     SDL_GPUCommandBuffer *pCommands = SDL_AcquireGPUCommandBuffer(pDevice);
     SDL_GPUCopyPass *pCopy = SDL_BeginGPUCopyPass(pCommands);
-    SDL_GPUTextureTransferInfo Source;
-    SDL_zero(Source);
-    Source.transfer_buffer = pTransfer;
-    SDL_GPUTextureRegion Region;
-    SDL_zero(Region);
-    Region.texture = pTexture;
-    Region.w = 1;
-    Region.h = 1;
-    Region.d = 1;
-    SDL_UploadToGPUTexture(pCopy, &Source, &Region, false);
+    GpuUploadTextureLevel(pCopy, pTransfer, 0, pTexture, 0, 0, 1, 1);
     SDL_EndGPUCopyPass(pCopy);
     SDL_SubmitGPUCommandBuffer(pCommands);
     SDL_ReleaseGPUTransferBuffer(pDevice, pTransfer);
@@ -475,6 +449,13 @@ void DrawStateOpaque(SDrawStateSDL *pState)
     pState->lPrimitive = DRAW_TRIANGLES;
 }
 
+void DrawVertexAttributes(SDL_GPUVertexAttribute *pAttributes)
+{
+    GpuVertexAttribute(&pAttributes[0], 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, offsetof(SDrawVertexSDL, Position));
+    GpuVertexAttribute(&pAttributes[1], 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, offsetof(SDrawVertexSDL, UV));
+    GpuVertexAttribute(&pAttributes[2], 2, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(SDrawVertexSDL, Color));
+}
+
 uint32 DrawSampler(bool bLinear, bool bClampU, bool bClampV)
 {
     if (bClampU && bClampV)
@@ -627,14 +608,10 @@ static void FillBlendState(const SDrawStateSDL *pState, SDL_GPUColorTargetBlendS
     }
     BlendFactor(lSource, pState->lBlendC, &pBlend->src_color_blendfactor);
     BlendFactor(lDest, pState->lBlendC, &pBlend->dst_color_blendfactor);
-    pBlend->color_blend_op = SDL_GPU_BLENDOP_ADD;
     if (bSourceNegative)
         pBlend->color_blend_op = SDL_GPU_BLENDOP_REVERSE_SUBTRACT;
     else if (bDestNegative)
         pBlend->color_blend_op = SDL_GPU_BLENDOP_SUBTRACT;
-    pBlend->src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
-    pBlend->dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
-    pBlend->alpha_blend_op = SDL_GPU_BLENDOP_ADD;
 }
 
 static SDL_GPUCompareOp DepthCompare(uint8 lDepthTest)
@@ -736,22 +713,10 @@ static SDL_GPUGraphicsPipeline *FindPipeline(SDrawListSDL *pList, const SDrawSta
     }
     if (pList->lNrPipelines == DRAWLIST_MAX_PIPELINES)
         return 0;
-    SDL_GPUVertexBufferDescription Buffer;
-    SDL_zero(Buffer);
-    Buffer.pitch = sizeof(SDrawVertexSDL);
-    Buffer.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
+    uint32 lPitch = sizeof(SDrawVertexSDL);
     SDL_GPUVertexAttribute Attributes[9];
-    SDL_zero(Attributes);
-    Attributes[0].location = 0;
-    Attributes[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4;
-    Attributes[0].offset = 0;
-    Attributes[1].location = 1;
-    Attributes[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
-    Attributes[1].offset = 16;
-    Attributes[2].location = 2;
-    Attributes[2].format = SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM;
-    Attributes[2].offset = 24;
-    uint32 lNrAttributes = 3;
+    DrawVertexAttributes(Attributes);
+    uint32 lNrAttributes = DRAW_VERTEX_ATTRIBUTES;
     if (pState->lVertexFormat == DRAW_VERTEX_PC_MATERIAL) {
         static const struct {
             SDL_GPUVertexElementFormat Format;
@@ -764,12 +729,9 @@ static SDL_GPUGraphicsPipeline *FindPipeline(SDrawListSDL *pList, const SDrawSta
             { SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(SDrawPcMaterialVertexSDL, Ambient) },
             { SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(SDrawPcMaterialVertexSDL, LightColor) },
         };
-        Buffer.pitch = sizeof(SDrawPcMaterialVertexSDL);
-        for (uint32 i = 0; i != SDL_arraysize(s_aPcMaterial); i++, lNrAttributes++) {
-            Attributes[lNrAttributes].location = lNrAttributes;
-            Attributes[lNrAttributes].format = s_aPcMaterial[i].Format;
-            Attributes[lNrAttributes].offset = s_aPcMaterial[i].lOffset;
-        }
+        lPitch = sizeof(SDrawPcMaterialVertexSDL);
+        for (uint32 i = 0; i != SDL_arraysize(s_aPcMaterial); i++, lNrAttributes++)
+            GpuVertexAttribute(&Attributes[lNrAttributes], lNrAttributes, s_aPcMaterial[i].Format, s_aPcMaterial[i].lOffset);
     }
     SDL_GPUColorTargetDescription Target;
     SDL_zero(Target);
@@ -779,10 +741,8 @@ static SDL_GPUGraphicsPipeline *FindPipeline(SDrawListSDL *pList, const SDrawSta
     SDL_zero(Info);
     Info.vertex_shader = pList->apVertexShaders[pState->lShader];
     Info.fragment_shader = pList->apFragmentShaders[pState->lShader];
-    Info.vertex_input_state.vertex_buffer_descriptions = &Buffer;
-    Info.vertex_input_state.num_vertex_buffers = 1;
-    Info.vertex_input_state.vertex_attributes = Attributes;
-    Info.vertex_input_state.num_vertex_attributes = lNrAttributes;
+    SDL_GPUVertexBufferDescription Buffer;
+    GpuSetVertexInput(&Info, &Buffer, lPitch, Attributes, lNrAttributes);
     Info.primitive_type = pState->lPrimitive == DRAW_LINES ? SDL_GPU_PRIMITIVETYPE_LINELIST : SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     Info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     // The GS screen's y runs down (GsScreenToClip flips it), so a triangle
@@ -891,8 +851,6 @@ static SDL_GPURenderPass *BeginTarget(SDrawListSDL *pList, SDL_GPUCommandBuffer 
         SDL_SetGPUStencilReference(pPass, 1);
     return pPass;
 }
-
-extern int32 g_lCaptureBurst;
 
 void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
 {

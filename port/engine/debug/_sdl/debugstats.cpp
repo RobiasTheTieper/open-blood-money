@@ -124,8 +124,6 @@ static void ReadHeap(SDebugFrameStats &Sample)
 
 void DebugStatsBeginGameFrame(uint32 lDrawCalls, uint32 lVertices, uint32 lIndices, uint32 lUniforms, uint32 lPasses, bool bOverflow)
 {
-    if (!s_Stats.lFrequency)
-        s_Stats.lFrequency = SDL_GetPerformanceFrequency();
     uint64 lNow = SDL_GetPerformanceCounter();
     SDebugFrameStats &Sample = CurrentSample();
     if (s_Stats.lCount == 0)

@@ -20,14 +20,22 @@ struct SCrashContext {
 
 static SCrashContext s_Context;
 
+// Writes all of the text, a part at a time if the descriptor takes less; stops
+// at an error (there is nothing more a crash handler can do about it).
 static void WriteText(int iFileDescriptor, const char *pszText)
 {
-    if (pszText && *pszText)
+    size_t lLeft = pszText ? strlen(pszText) : 0;
+    while (lLeft) {
 #if defined(_WIN32)
-        (void)_write(iFileDescriptor, pszText, static_cast<unsigned>(strlen(pszText)));
+        const int lWritten = _write(iFileDescriptor, pszText, static_cast<unsigned>(lLeft));
 #else
-        (void)write(iFileDescriptor, pszText, strlen(pszText));
+        const ssize_t lWritten = write(iFileDescriptor, pszText, lLeft);
 #endif
+        if (lWritten <= 0)
+            return;
+        pszText += lWritten;
+        lLeft -= static_cast<size_t>(lWritten);
+    }
 }
 
 void CrashContextSetScene(const char *pszScene)

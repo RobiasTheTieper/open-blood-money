@@ -109,7 +109,10 @@ void ZInfoDisplay::Add(const char *pPreText, const char *pText, float fTime, eIn
         }
         infoStruct.eType = eType;
         infoStruct.eActiveOsdElement = eOsdElement;
-        strcpy(infoStruct.pText, locText);
+        // Port: bounded; a mod's text (obm.mission.show_info) may be longer
+        // than the entry's 512 bytes.
+        strncpy(infoStruct.pText, locText, sizeof(infoStruct.pText) - 1);
+        infoStruct.pText[sizeof(infoStruct.pText) - 1] = 0;
         infoStruct.iSRef = 0;
         if (pLocaleKey) {
             const char *szPlatform = InputKeyboardPrompts() ? "_PC" : "_PS2";

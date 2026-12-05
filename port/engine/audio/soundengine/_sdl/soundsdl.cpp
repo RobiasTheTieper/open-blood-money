@@ -29,6 +29,8 @@
 #include "engine/system/_sdl/pcdata/pcsound.h"
 #include "audiolib/audiotypes/audiotype_wave.h"
 #include "engine/mods/_sdl/modmanager.h"
+#include "engine/system/_sdl/portbytes.h"
+#include "engine/system/_sdl/portstring.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/audio/soundengine/soundgraph.h"
 #include "engine/geomsbase/zgeom.h"
@@ -122,11 +124,7 @@ void ModSoundSceneKey(char *pszOut, size_t lSize)
     const char *pszScene = g_pEngineData->GetSceneName();
     if (!pszScene)
         return;
-    const char *pszBase = pszScene;
-    for (const char *p = pszScene; *p; p++) {
-        if (*p == '/' || *p == '\\' || *p == ':')
-            pszBase = p + 1;
-    }
+    const char *pszBase = PortBaseName(pszScene);
     size_t n = 0;
     while (pszBase[n] && pszBase[n] != '.' && pszBase[n] != ';' && n + 1 < lSize) {
         pszOut[n] = static_cast<char>(SDL_tolower(static_cast<unsigned char>(pszBase[n])));
@@ -292,6 +290,13 @@ const int32 s_aaSpuCoefficients[5][2] = {
     { 0, 0 }, { 60, 0 }, { 115, -52 }, { 98, -55 }, { 122, -60 }
 };
 
+// OPENBLOOD_SOUND_LOG, read once: log the commands, voices and waves.
+bool SoundLogEnabled()
+{
+    static const bool s_bLog = SDL_getenv("OPENBLOOD_SOUND_LOG") != 0;
+    return s_bLog;
+}
+
 void WriteEndMarker(char *pBuffer)
 {
     SSynthCmdBase *pEnd = reinterpret_cast<SSynthCmdBase *>(pBuffer);
@@ -447,33 +452,7 @@ void WriteWaveDump(const SDecodedWave *pWave)
 {
     char szPath[512];
     SDL_snprintf(szPath, sizeof(szPath), "%s/wave_%06x.wav", SDL_getenv("OPENBLOOD_WAVE_DUMP_DIR"), pWave->lHeaderOffset);
-    SDL_IOStream *pFile = SDL_IOFromFile(szPath, "wb");
-    if (!pFile)
-        return;
-    uint32 lRiff = 36 + pWave->lFrames * pWave->lChannels * 2;
-    uint32 lFmtSize = 16;
-    uint16 wFormat = 1;
-    uint16 wChannels = static_cast<uint16>(pWave->lChannels);
-    uint32 lRate = pWave->lRate;
-    uint32 lByteRate = lRate * wChannels * 2;
-    uint16 wAlign = static_cast<uint16>(wChannels * 2);
-    uint16 wBits = 16;
-    uint32 lData = pWave->lFrames * pWave->lChannels * 2;
-    SDL_WriteIO(pFile, "RIFF", 4);
-    SDL_WriteIO(pFile, &lRiff, 4);
-    SDL_WriteIO(pFile, "WAVE", 4);
-    SDL_WriteIO(pFile, "fmt ", 4);
-    SDL_WriteIO(pFile, &lFmtSize, 4);
-    SDL_WriteIO(pFile, &wFormat, 2);
-    SDL_WriteIO(pFile, &wChannels, 2);
-    SDL_WriteIO(pFile, &lRate, 4);
-    SDL_WriteIO(pFile, &lByteRate, 4);
-    SDL_WriteIO(pFile, &wAlign, 2);
-    SDL_WriteIO(pFile, &wBits, 2);
-    SDL_WriteIO(pFile, "data", 4);
-    SDL_WriteIO(pFile, &lData, 4);
-    SDL_WriteIO(pFile, pWave->pPcm, lData);
-    SDL_CloseIO(pFile);
+    SoundWriteWaveFile(szPath, pWave->pPcm, pWave->lFrames * pWave->lChannels * 2, pWave->lChannels, pWave->lRate);
 }
 
 // Makes room for lBytes more decoded PCM. Only waves no voice is playing are
@@ -521,7 +500,7 @@ SDecodedWave *AddWaveAs(uint32 lHeaderOffset, const SWaveHeaderRecord *pRecord, 
     pWave->lChannels = lChannels;
     pWave->lBits = lBits;
     pWave->bComplete = true;
-    pWave->bStreamed = (pRecord->wDataInStreams & 0x80) != 0;
+    pWave->bStreamed = (pRecord->wDataInStreams & WAVE_HEADER_IN_STREAM) != 0;
     pWave->pNext = s_pWaveCache;
     s_pWaveCache = pWave;
     s_lWaveCacheEntries++;
@@ -535,6 +514,15 @@ SDecodedWave *AddWave(uint32 lHeaderOffset, const SWaveHeaderRecord *pRecord, in
 {
     return AddWaveAs(lHeaderOffset, pRecord, pPcm, lFrames, lCapacityFrames, pRecord->lRate, pRecord->lChannels,
         pRecord->lBits);
+}
+
+// Frees a wave AddWaveAs has just put at the head of the cache.
+void DiscardNewWave(SDecodedWave *pWave)
+{
+    s_pWaveCache = pWave->pNext;
+    s_lWaveCacheEntries--;
+    s_lWaveCacheBytes -= WaveBytes(pWave);
+    FreeWave(pWave);
 }
 
 // Whether a 0x1000-byte block looks like one of the LIP blocks a voice entry
@@ -558,7 +546,7 @@ bool IsLipBlock(const uint8 *pBlock, uint32 lBits)
     if (lBits != 16)
         return true;
     for (uint32 i = 0; i + 1 < STREAM_BLOCK_SIZE; i += 2) {
-        const int32 lSample = static_cast<int16>(pBlock[i] | (pBlock[i + 1] << 8));
+        const int32 lSample = static_cast<int16>(PortReadU16LE(pBlock + i));
         if (lSample >= LIP_BLOCK_MIN_PEAK || lSample <= -LIP_BLOCK_MIN_PEAK)
             return true;
     }
@@ -624,7 +612,7 @@ void FinishStreamedWave(SDecodedWave *pWave, uint32 lSamples)
             s_lWaveCacheBytes += WaveBytes(pWave);
         }
     }
-    if (SDL_getenv("OPENBLOOD_SOUND_LOG"))
+    if (SoundLogEnabled())
         SDL_Log("sound: wave %06x read, %u frames", pWave->lHeaderOffset, pWave->lFrames);
     if (SDL_getenv("OPENBLOOD_WAVE_DUMP_DIR"))
         WriteWaveDump(pWave);
@@ -681,7 +669,7 @@ uint32 PumpPcStreamedWave(SDecodedWave *pWave, uint32 lBudget)
     const uint32 lRead = PcStreamRead(pWave->pPcReader, pWave->pPcm + static_cast<size_t>(pWave->lFrames) * pWave->lChannels,
         lFrames, &bEnd);
     pWave->lFrames += lRead;
-    if (SDL_getenv("OPENBLOOD_SOUND_LOG")) {
+    if (SoundLogEnabled()) {
         const double dMilliseconds = static_cast<double>(SDL_GetTicksNS() - lStart) / 1e6;
         if (dMilliseconds > 2.0)
             SDL_Log("sound: wave %06x decoded %u frames in %.1f ms", pWave->lHeaderOffset, lRead, dMilliseconds);
@@ -729,7 +717,7 @@ uint32 StreamChunkHeader(const SWaveHeaderRecord *pRecord)
 SDecodedWave *StartStreamedWave(uint32 lHeaderOffset, const SWaveHeaderRecord *pRecord)
 {
     if (!s_szStreamFile[0]) {
-        if (SDL_getenv("OPENBLOOD_SOUND_LOG"))
+        if (SoundLogEnabled())
             SDL_Log("sound: wave %06x is streamed and no stream file is installed", lHeaderOffset);
         return 0;
     }
@@ -754,17 +742,13 @@ SDecodedWave *StartStreamedWave(uint32 lHeaderOffset, const SWaveHeaderRecord *p
     pWave->lBlockIndex = 1;
     pWave->lSourceOffset = pRecord->lOffset + lChunkHeader;
     pWave->lSourceLeft = pRecord->lSize;
-    if (SDL_getenv("OPENBLOOD_SOUND_LOG"))
+    if (SoundLogEnabled())
         SDL_Log("sound: wave %06x strm flags=%x rate=%u bits=%u ch=%u size=%u samples=%u lip=%u", lHeaderOffset,
             pRecord->lFlags, pRecord->lRate, pRecord->lBits, pRecord->lChannels, pRecord->lSize,
             pRecord->lSamples, lChunkHeader);
     PumpStreamedWave(pWave, STREAM_PUMP_BYTES, pRecord->lSamples);
     if (pWave->bComplete && !pWave->lFrames) {
-        // AddWave put it at the head of the cache.
-        s_pWaveCache = pWave->pNext;
-        s_lWaveCacheEntries--;
-        s_lWaveCacheBytes -= WaveBytes(pWave);
-        FreeWave(pWave);
+        DiscardNewWave(pWave);
         return 0;
     }
     return pWave;
@@ -782,16 +766,14 @@ uint32 CountPcStreams(const uint8 *pTable, uint32 lSize, uint32 *plStreamed)
     *plStreamed = 0;
     if (lSize < TABLE_HEADER)
         return 0;
-    uint32 lEnd;
-    memcpy(&lEnd, pTable, sizeof(lEnd));
+    uint32 lEnd = PortReadU32LE(pTable);
     if (lEnd > lSize)
         lEnd = lSize;
     uint32 lMapped = 0;
     for (uint32 lPos = TABLE_HEADER; lPos + RECORD_STRIDE <= lEnd && lPos + sizeof(SWaveHeaderRecord) <= lSize;) {
         const SWaveHeaderRecord *pRecord = reinterpret_cast<const SWaveHeaderRecord *>(pTable + lPos);
-        uint32 lFormat;
-        memcpy(&lFormat, &pRecord->wFormat, sizeof(lFormat));
-        if (pRecord->wDataInStreams & 0x80) {
+        const uint32 lFormat = PortReadU32LE(&pRecord->wFormat);
+        if (pRecord->wDataInStreams & WAVE_HEADER_IN_STREAM) {
             (*plStreamed)++;
             if (PcStreamsFind(pRecord->lOffset, pRecord->lChannels, pRecord->lRate))
                 lMapped++;
@@ -812,7 +794,7 @@ uint32 CountNativePcStreams(ZDllSound *pSound, const uint8 *pTable, uint32 lSize
         const SWave *pWave = static_cast<const SWave *>(pSound->GetPackedObjectTypeAt(ZAudioTypes::Wave, i));
         SWaveHeaderFields Fields;
         if (!pWave || !PcSoundReadWaveHeader(pTable, lSize, pWave->m_lHeaderOffset & ~1u, &Fields) ||
-            !(Fields.wDataInStreams & 0x80))
+            !(Fields.wDataInStreams & WAVE_HEADER_IN_STREAM))
             continue;
         (*plStreamed)++;
         if (PcStreamsFind(Fields.lOffset, Fields.lChannels, Fields.lRate,
@@ -848,16 +830,13 @@ SDecodedWave *StartPcStreamedWave(uint32 lHeaderOffset, const SWaveHeaderRecord 
     pWave->bComplete = false;
     pWave->pPcReader = pReader;
     pWave->pLipEntry = pEntry->bLip ? pEntry : 0;
-    if (SDL_getenv("OPENBLOOD_SOUND_LOG"))
+    if (SoundLogEnabled())
         SDL_Log("sound: wave %06x from pc_eng.str: %s (codec %u, %u Hz, %u ch, %u frames; PS2 %u Hz, %u ch)",
             lHeaderOffset, pEntry->pszName, pEntry->lCodec, pEntry->lRate, pEntry->lChannels, pEntry->lFrames,
             pRecord->lRate, pRecord->lChannels);
     PumpPcStreamedWave(pWave, PC_STREAM_PUMP_FRAMES);
     if (pWave->bComplete && !pWave->lFrames) {
-        s_pWaveCache = pWave->pNext;
-        s_lWaveCacheEntries--;
-        s_lWaveCacheBytes -= WaveBytes(pWave);
-        FreeWave(pWave);
+        DiscardNewWave(pWave);
         return 0;
     }
     return pWave;
@@ -871,7 +850,7 @@ SDecodedWave *DecodePcBankedWave(uint32 lHeaderOffset, const SWaveHeaderRecord *
     uint32 lFrames = 0;
     if (!PcSoundReadWaveHeader(s_pWaveHeaderData, s_lWaveHeaderDataSize, lHeaderOffset, &Fields) ||
         !PcSoundDecodeBankedWave(s_pWaveData, s_lWaveDataSize, Fields, &pDecoded, &lFrames)) {
-        if (SDL_getenv("OPENBLOOD_SOUND_LOG"))
+        if (SoundLogEnabled())
             SDL_Log("sound: wave %06x PC bank decode failed (format %x, size %u at %u)", lHeaderOffset,
                 pRecord->wFormat, pRecord->lSize, pRecord->lOffset);
         return 0;
@@ -889,7 +868,7 @@ SDecodedWave *DecodePcBankedWave(uint32 lHeaderOffset, const SWaveHeaderRecord *
         SDL_free(pPcm);
         return 0;
     }
-    if (SDL_getenv("OPENBLOOD_SOUND_LOG")) {
+    if (SoundLogEnabled()) {
         const char *pszName = PcSoundWaveHeaderName(s_pWaveHeaderData, s_lWaveHeaderDataSize, lHeaderOffset);
         SDL_Log("sound: wave %06x bank ima rate=%u ch=%u frames=%u (%s)", lHeaderOffset, pRecord->lRate,
             pRecord->lChannels, lFrames, pszName ? pszName : "?");
@@ -909,7 +888,7 @@ int16 *DecodePs2BankedWave(uint32 lHeaderOffset, uint32 *plFrames, uint32 *plRat
         static_cast<uint64>(lHeaderOffset) + sizeof(SWaveHeaderRecord) > s_lWaveHeaderDataSize)
         return 0;
     const SWaveHeaderRecord *pRecord = reinterpret_cast<const SWaveHeaderRecord *>(s_pWaveHeaderData + lHeaderOffset);
-    if ((pRecord->wDataInStreams & 0x80) || pRecord->lChannels != 1 || !pRecord->lRate ||
+    if ((pRecord->wDataInStreams & WAVE_HEADER_IN_STREAM) || pRecord->lChannels != 1 || !pRecord->lRate ||
         static_cast<uint64>(pRecord->lOffset) + pRecord->lSize > s_lWaveDataSize)
         return 0;
     const uint8 *pSource = s_pWaveData + pRecord->lOffset;
@@ -952,7 +931,7 @@ SDecodedWave *DecodePcEffect(uint32 lHeaderOffset, const SWaveHeaderRecord *pRec
         SDL_free(pPcm);
         return 0;
     }
-    if (SDL_getenv("OPENBLOOD_SOUND_LOG"))
+    if (SoundLogEnabled())
         SDL_Log("sound: wave %06x from the PC bank: %s (%u Hz, %u frames; PS2 %u Hz, %u frames)", lHeaderOffset,
             pszName ? pszName : "?", lRate, lFrames, pRecord->lRate, pRecord->lSamples);
     if (SDL_getenv("OPENBLOOD_WAVE_DUMP_DIR"))
@@ -967,20 +946,20 @@ SDecodedWave *FindOrDecodeWave(uint32 lHeaderOffset)
             return pWave;
     }
     if (!s_pWaveHeaderData || static_cast<uint64>(lHeaderOffset) + sizeof(SWaveHeaderRecord) > s_lWaveHeaderDataSize) {
-        if (SDL_getenv("OPENBLOOD_SOUND_LOG"))
+        if (SoundLogEnabled())
             SDL_Log("sound: wave %06x outside header table (%u bytes)", lHeaderOffset, s_lWaveHeaderDataSize);
         return 0;
     }
     const SWaveHeaderRecord *pRecord = reinterpret_cast<const SWaveHeaderRecord *>(s_pWaveHeaderData + lHeaderOffset);
     if (!pRecord->lSize || !pRecord->lRate || pRecord->lRate > 192000) {
-        if (SDL_getenv("OPENBLOOD_SOUND_LOG"))
+        if (SoundLogEnabled())
             SDL_Log("sound: wave %06x header rejected (size %u rate %u bits %u ch %u)", lHeaderOffset,
                 pRecord->lSize, pRecord->lRate, pRecord->lBits, pRecord->lChannels);
         return 0;
     }
     if (pRecord->lChannels == 0 || pRecord->lChannels > 2)
         return 0;
-    if (SDL_getenv("OPENBLOOD_SOUND_LOG"))
+    if (SoundLogEnabled())
         SDL_Log("sound: rec %06x bits=%u ch=%u rate=%u size=%u flags=%x", lHeaderOffset, pRecord->lBits,
             pRecord->lChannels, pRecord->lRate, pRecord->lSize, pRecord->lFlags);
     // Check active mod VFS for replacement .wav by scene + header offset (or global).
@@ -1017,7 +996,7 @@ SDecodedWave *FindOrDecodeWave(uint32 lHeaderOffset)
     // A streamed record whose line or track the PC install has plays the PC
     // entry; the PS2 data remains the fallback. With PC scene data the record
     // is the PC's own and names its pc_eng.str entry directly.
-    const bool bStreamedRecord = (pRecord->wDataInStreams & 0x80) != 0;
+    const bool bStreamedRecord = (pRecord->wDataInStreams & WAVE_HEADER_IN_STREAM) != 0;
     if (bStreamedRecord && PcStreamsActive()) {
         const char *pszName = PcSoundWaveHeaderName(s_pWaveHeaderData, s_lWaveHeaderDataSize, lHeaderOffset);
         const SPcStreamEntry *pEntry = PcStreamsFind(pRecord->lOffset, pRecord->lChannels, pRecord->lRate, pszName);
@@ -1025,7 +1004,7 @@ SDecodedWave *FindOrDecodeWave(uint32 lHeaderOffset)
         if (pWave)
             return pWave;
         if (PcStreamsNative()) {
-            if (SDL_getenv("OPENBLOOD_SOUND_LOG"))
+            if (SoundLogEnabled())
                 SDL_Log("sound: wave %06x (%s) has no playable entry at %u of the PC stream file", lHeaderOffset,
                     pszName ? pszName : "?", pRecord->lOffset);
             return 0;
@@ -1053,7 +1032,7 @@ SDecodedWave *FindOrDecodeWave(uint32 lHeaderOffset)
 
     // WHD offsets are relative to the start of the selected file. A banked
     // SPU entry includes one silent predictor block in its compressed size.
-    const bool bInBank = !(pRecord->wDataInStreams & 0x80);
+    const bool bInBank = !(pRecord->wDataInStreams & WAVE_HEADER_IN_STREAM);
     const uint32 lData = pRecord->lOffset;
     if (bInBank && (!s_pWaveData || static_cast<uint64>(lData) + pRecord->lSize > s_lWaveDataSize))
         return 0;
@@ -1076,13 +1055,13 @@ SDecodedWave *FindOrDecodeWave(uint32 lHeaderOffset)
             pSource = pStreamed;
     }
     if (!pSource) {
-        if (SDL_getenv("OPENBLOOD_SOUND_LOG"))
+        if (SoundLogEnabled())
             SDL_Log("sound: wave %06x load failed (size %u at %u, bits %d ch %d rate %d)", lHeaderOffset,
                 pRecord->lSize, pRecord->lOffset, pRecord->lBits, pRecord->lChannels, pRecord->lRate);
         SDL_free(pStreamed);
         return 0;
     }
-    if (pRecord->lSize >= 4 && SDL_getenv("OPENBLOOD_SOUND_LOG"))
+    if (pRecord->lSize >= 4 && SoundLogEnabled())
         SDL_Log("sound: wave %06x %s flags=%x rate=%d bits=%d ch=%d size=%d samples=%d head=%02x%02x%02x%02x",
             lHeaderOffset, bInBank ? "bank" : "strm", pRecord->lFlags, pRecord->lRate, pRecord->lBits,
             pRecord->lChannels, pRecord->lSize, pRecord->lSamples, pSource[0], pSource[1], pSource[2], pSource[3]);
@@ -1111,7 +1090,7 @@ SDecodedWave *FindOrDecodeWave(uint32 lHeaderOffset)
     }
     SDL_free(pStreamed);
     if (!pPcm || !lFrames) {
-        if (SDL_getenv("OPENBLOOD_SOUND_LOG"))
+        if (SoundLogEnabled())
             SDL_Log("sound: wave %06x decode failed (data %u, bits %d ch %d, frames %u)", lHeaderOffset,
                 pRecord->lSize, pRecord->lBits, pRecord->lChannels, lFrames);
         SDL_free(pPcm);
@@ -1140,7 +1119,7 @@ SVoice *FindVoice(uint32 lRef)
 
 SVoice *ApplyStartSound(const SStartSoundBase *pCmd)
 {
-    if (SDL_getenv("OPENBLOOD_SOUND_LOG"))
+    if (SoundLogEnabled())
         SDL_Log("sound: apply ref=%x wave=%06x", pCmd->m_lSndRef, pCmd->m_lHeaderOffset);
     if (!pCmd->m_lHeaderOffset)
         return 0;
@@ -1229,7 +1208,7 @@ SVoice *ApplyStartSound(const SStartSoundBase *pCmd)
                 pVoice = &s_aVoices[i];
         }
     }
-    if (SDL_getenv("OPENBLOOD_SOUND_LOG") && pVoice->bActive)
+    if (SoundLogEnabled() && pVoice->bActive)
         SDL_Log("sound: steal ref=%x after %.2fs", pVoice->lRef,
             static_cast<double>(SDL_GetTicksNS() - pVoice->lStartTicks) / 1e9);
     pVoice->bActive = true;
@@ -1246,7 +1225,7 @@ SVoice *ApplyStartSound(const SStartSoundBase *pCmd)
     pVoice->dStep = dStep;
     pVoice->fGainLeft = fLeft;
     pVoice->fGainRight = fRight;
-    if (SDL_getenv("OPENBLOOD_SOUND_LOG"))
+    if (SoundLogEnabled())
         SDL_Log("sound: start ref=%x wave=%06x step=%.3f vol=%.2f pan=%.2f", pCmd->m_lSndRef,
             pCmd->m_lHeaderOffset, dStep, fVolume, fPan);
     return pVoice;
@@ -1255,7 +1234,7 @@ SVoice *ApplyStartSound(const SStartSoundBase *pCmd)
 void ApplyRemoveSound(uint32 lRef)
 {
     SVoice *pVoice = FindVoice(lRef);
-    if (SDL_getenv("OPENBLOOD_SOUND_LOG")) {
+    if (SoundLogEnabled()) {
         if (pVoice)
             SDL_Log("sound: remove ref=%x after %.2fs", lRef,
                 static_cast<double>(SDL_GetTicksNS() - pVoice->lStartTicks) / 1e9);
@@ -1377,7 +1356,7 @@ void PrepareRoomReverbs(const ZROOM *pListenerRoom)
     uint32 lByName = 0;
     uint32 lFromOrder = 0;
     uint32 lDefault = 0;
-    const bool bLog = SDL_getenv("OPENBLOOD_SOUND_LOG") != 0;
+    const bool bLog = SoundLogEnabled();
     for (uint32 i = 0; i != s_lRoomReverbs; i++) {
         SRoomReverb &Room = s_aRoomReverbs[i];
         const char *pszSource = "PC, by table order";
@@ -1460,7 +1439,7 @@ void UpdateRoomReverb(const ZROOM *pRoom, const float *vListener)
         else
             pNeighbour = 0;
     }
-    if (pRoom != s_pLoggedReverbRoom && pRoom && SDL_getenv("OPENBLOOD_SOUND_LOG"))
+    if (pRoom != s_pLoggedReverbRoom && pRoom && SoundLogEnabled())
         SDL_Log("reverb: listener in %s", pRoom->Name());
     s_pLoggedReverbRoom = pRoom;
     ReverbSetTarget(RoomReverb(pRoom), pNeighbour ? RoomReverb(pNeighbour) : 0, fMorph);
@@ -1633,7 +1612,7 @@ void RenderAudio()
 {
     if (!EnsureAudioStream())
         return;
-    if (SDL_getenv("OPENBLOOD_SOUND_LOG")) {
+    if (SoundLogEnabled()) {
         static uint64 s_lClockLog;
         const uint64 lNow = SDL_GetTicksNS();
         static uint32 s_lCalls;
@@ -1702,6 +1681,30 @@ void RenderAudio()
 
 } // namespace
 
+bool SoundWriteWaveFile(const char *pszPath, const void *pPcm, uint32 lDataSize, uint32 lChannels, uint32 lRate)
+{
+    SDL_IOStream *pFile = SDL_IOFromFile(pszPath, "wb");
+    if (!pFile)
+        return false;
+    uint8 aHeader[44];
+    SDL_memcpy(aHeader, "RIFF", 4);
+    PortWriteU32LE(aHeader + 4, 36 + lDataSize);
+    SDL_memcpy(aHeader + 8, "WAVEfmt ", 8);
+    PortWriteU32LE(aHeader + 16, 16);
+    PortWriteU16LE(aHeader + 20, 1);
+    PortWriteU16LE(aHeader + 22, lChannels);
+    PortWriteU32LE(aHeader + 24, lRate);
+    PortWriteU32LE(aHeader + 28, lRate * lChannels * 2);
+    PortWriteU16LE(aHeader + 32, lChannels * 2);
+    PortWriteU16LE(aHeader + 34, 16);
+    SDL_memcpy(aHeader + 36, "data", 4);
+    PortWriteU32LE(aHeader + 40, lDataSize);
+    SDL_WriteIO(pFile, aHeader, sizeof(aHeader));
+    SDL_WriteIO(pFile, pPcm, lDataSize);
+    SDL_CloseIO(pFile);
+    return true;
+}
+
 void SoundMoviePause(bool bPause)
 {
     if (bPause) {
@@ -1729,8 +1732,9 @@ static SModSoundVoice *StartModSound(const void *pWavData, size_t lSize, float f
             pVoice = &Voice;
     }
     if (!pVoice && !pszEmitter) {
+        // Steal a one-shot, never an emitter's voice or a music layer.
         for (SModSoundVoice &Voice : s_aModVoices) {
-            if (!Voice.szEmitter[0]) {
+            if (!Voice.szEmitter[0] && !Voice.szLayer[0]) {
                 pVoice = &Voice;
                 break;
             }
@@ -2050,7 +2054,7 @@ void ZDllSoundSDL::PopScene()
 
 bool ZDllSoundSDL::SendCmdFrameBuffer()
 {
-    if (SDL_getenv("OPENBLOOD_SOUND_LOG")) {
+    if (SoundLogEnabled()) {
         // Every sound object the script keeps alive, whether or not it ever
         // reaches the mixer: a line that the game waits for can exist here
         // without a wave or without becoming audible.
@@ -2136,7 +2140,7 @@ void ZDllSoundSDL::BuildFrame(LINKSORTREFTAB &rtPrioritized, REFTAB32 &rtStopped
     static int32 s_lLastBuild;
     const int32 lNow = g_pSysInterface->m_fRealTime.secs;
     if (lNow == s_lLastBuild) {
-        if (SDL_getenv("OPENBLOOD_SOUND_LOG")) {
+        if (SoundLogEnabled()) {
             static uint32 s_lSkipped;
             if ((s_lSkipped++ % 10) == 0)
                 SDL_Log("sound: duplicate frame build skipped");
@@ -2246,7 +2250,7 @@ void ZDllSoundSDL::AddSourceCommand(ZSoundObject *pSndObj, SStartSoundBase *pCmd
         lPitch = static_cast<int32>(4096.0f * (1.0f + static_cast<float>(lPitch) / 1200.0f));
     }
     pCmd->m_lPitch = lPitch;
-    if (SDL_getenv("OPENBLOOD_SOUND_LOG") && pSndObj->GetTimeLeft() > 5.0f) {
+    if (SoundLogEnabled() && pSndObj->GetTimeLeft() > 5.0f) {
         static uint32 s_lTrace;
         if ((s_lTrace++ % 30) == 0)
             SDL_Log("sound: left ref=%x left=%.2f delta=%d pitch=%d engine=%.2f", pCmd->m_lSndRef,
@@ -2264,7 +2268,7 @@ void ZDllSoundSDL::AddSourceCommand(ZSoundObject *pSndObj, SStartSoundBase *pCmd
             (pVoice->dStep * MIX_OUTPUT_RATE);
         pSndObj->SetTimeLeft(dLeft > 0.0 ? static_cast<float>(dLeft) : 0.0f);
     }
-    if (SDL_getenv("OPENBLOOD_SOUND_LOG") && (pCmd->m_lFlags & 1))
+    if (SoundLogEnabled() && (pCmd->m_lFlags & 1))
         SDL_Log("sound: cmd ref=%x wave=%06x dur=%.2f loops=%d timeleft=%.2f pitch=%d offset=%.2f",
             pCmd->m_lSndRef, pCmd->m_lHeaderOffset, pSndObj->GetWaveLength(), pCmd->m_bLooping,
             pSndObj->GetTimeLeft(), pCmd->m_lPitch, static_cast<float>(pCmd->m_lStartOffset) / 256.0f);

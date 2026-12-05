@@ -5,13 +5,13 @@
 #include <SDL3/SDL.h>
 
 // Renders a 3D rotating model of the Dual Silverballers loaded from the active
-// game installation (PC install or PS2 ISO) on the right side of the launcher
-// main screen, behind the UI.
+// Blood Money PC installation (a folder or ZIP) on the right side of the
+// launcher main screen, behind the UI.
 
 void LauncherModelInit(SDL_GPUDevice *pDevice, SDL_GPUTextureFormat SwapchainFormat);
 void LauncherModelShutdown();
-// Ensures the model for pszGamePath (PC install folder or PS2 ISO path) is
-// loaded or loading. Pass bSync = true for headless captures.
+// Ensures the model for pszGamePath (a PC installation folder or ZIP; 0 or ""
+// releases it) is loaded or loading. Pass bSync = true for headless captures.
 void LauncherModelEnsureLoaded(const char *pszGamePath, bool bSync);
 // A picture of a loadout weapon by its model's group in the weapon library
 // (such as "Custom_ShotGun" or "SMG_MP5_01"), from the hideout's scene on a
@@ -27,7 +27,8 @@ void LauncherModelEnsureLoaded(const char *pszGamePath, bool bSync);
 SDL_GPUTexture *LauncherModelWeaponPicture(const char *pszModel, uint64 lUpgrades, bool bTurning, float *pfAspect, float *pfLength);
 // Draws the pictures asked for since the last call that are new or turning.
 // Call once a frame, with the frame's command buffer, before drawing them.
-void LauncherModelDrawPictures(SDL_GPUCommandBuffer *pCommands, float fDeltaSeconds);// True once the GPU meshes and textures are ready to draw.
+void LauncherModelDrawPictures(SDL_GPUCommandBuffer *pCommands, float fDeltaSeconds);
+// True once the GPU meshes and textures are ready to draw.
 bool LauncherModelReady();
 // Clears pColorTarget to the White Room alabaster background and draws the
 // rotating Dual Silverballers with a depth buffer. Call before rendering ImGui

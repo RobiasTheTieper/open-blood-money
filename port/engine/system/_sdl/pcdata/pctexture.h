@@ -88,7 +88,7 @@ struct SPcTexturesReport {
     uint32 lTextures;           // records converted
     uint32 alFormats[7];        // by EPcTextureFormat
     uint32 lLevels;             // mip levels kept
-    uint32 lNormalMaps;         // records marked as normal maps (lFlags bit 13)
+    uint32 lNormalMaps;         // records decoded as normal maps (PcTextureIsNormalMap; record flag bit 13)
     uint32 lAnimated;           // records with a frame list
     uint32 lAnimFramesFixed;    // frame ids that named no texture, replaced by the animated texture's own id
     uint32 lCubeMaps;           // cube maps (only face 0 keeps the cube's id; every face is a 2D texture)

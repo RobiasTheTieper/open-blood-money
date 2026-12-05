@@ -1,5 +1,6 @@
 #include "engine/system/_sdl/disc.h"
 #include "engine/system/_sdl/pczip.h"
+#include "engine/system/_sdl/portstring.h"
 #include "engine/system/_sdl/userfiles.h"
 #include "openblood/crt.h"
 #include <SDL3/SDL.h>
@@ -39,11 +40,6 @@ struct SDirectoryMatch {
 
 static SDisc s_Disc;
 
-static uint32 ReadLittle32(const uint8 *pData)
-{
-    return pData[0] | (pData[1] << 8) | (pData[2] << 16) | (static_cast<uint32>(pData[3]) << 24);
-}
-
 static uint32 SectorCount(uint32 lSize)
 {
     return lSize / DISC_SECTOR_SIZE + (lSize % DISC_SECTOR_SIZE != 0);
@@ -62,6 +58,27 @@ const char *DiscRootName(const char *pszName)
     while (IsSeparator(*pszName))
         pszName++;
     return pszName;
+}
+
+bool DiscModRawPath(const char *pszName, char *pszOut, size_t lOutSize)
+{
+    if (!pszName)
+        return false;
+    const char *pszRoot = DiscRootName(pszName);
+    if (!*pszRoot)
+        return false;
+    const int lWritten = SDL_snprintf(pszOut, lOutSize, "raw/%s", pszRoot);
+    if (lWritten <= 0 || static_cast<size_t>(lWritten) >= lOutSize)
+        return false;
+    for (char *p = pszOut; *p; p++) {
+        if (*p == '\\') {
+            *p = '/';
+        } else if (*p == ';') {
+            *p = 0;
+            break;
+        }
+    }
+    return true;
 }
 
 static bool NextComponent(const char **ppszName, char *pszComponent)
@@ -307,11 +324,6 @@ const char *DiscDirectory()
     return s_Disc.bDirectory ? s_Disc.szDirectory : "";
 }
 
-bool DiscIsOpen()
-{
-    return s_Disc.bDirectory;
-}
-
 bool DiscFind(const char *pszName, SDiscFile *pFile)
 {
     if (s_Disc.bDirectory)
@@ -361,103 +373,29 @@ bool DiscListDirectory(const char *pszPath, DiscDirectoryCallback pCallback, voi
     return false;
 }
 
-static uint32 ReadLittle16(const uint8 *pData)
-{
-    return pData[0] | (pData[1] << 8);
-}
-
-// Reads a byte range of a disc file through sector reads.
-static bool DiscReadFileRange(const SDiscFile *pFile, uint32 lOffset, void *pBuffer, uint32 lSize)
-{
-    if (lOffset >= pFile->lSize)
-        return false;
-    if (lSize > pFile->lSize - lOffset)
-        lSize = pFile->lSize - lOffset;
-    uint32 lStartSector = lOffset / DISC_SECTOR_SIZE;
-    uint32 lEndSector = (lOffset + lSize + DISC_SECTOR_SIZE - 1) / DISC_SECTOR_SIZE;
-    uint32 lSectors = lEndSector - lStartSector;
-    uint8 *pData = static_cast<uint8 *>(SDL_malloc(lSectors * DISC_SECTOR_SIZE));
-    if (!pData)
-        return false;
-    bool bRead = DiscReadSectors(pFile->lSector + lStartSector, lSectors, pData);
-    if (bRead)
-        memcpy(pBuffer, pData + (lOffset - lStartSector * DISC_SECTOR_SIZE), lSize);
-    SDL_free(pData);
-    return bRead;
-}
-
 bool DiscArchiveSceneName(const char *pszArchive, char *pszName, uint32 lNameSize)
 {
-    enum {
-        ZIP_END_SIGNATURE = 0x06054b50,
-        ZIP_CENTRAL_SIGNATURE = 0x02014b50,
-        ZIP_END_SIZE = 22,
-        ZIP_CENTRAL_HEADER_SIZE = 46,
-        ZIP_MAX_COMMENT = 65535
-    };
-    SDiscFile File;
-    if (!pszArchive || !pszName || lNameSize < 2 || !DiscFind(pszArchive, &File))
+    // Scene archives are host files (an extracted one, for a PC installation
+    // ZIP), never in-memory files.
+    char szPath[DISC_MAX_PATH];
+    if (!pszArchive || !pszName || lNameSize < 2 || !s_Disc.bDirectory || HostFindMemoryFile(pszArchive) ||
+        !HostResolvePath(pszArchive, szPath))
         return false;
-    if (File.lSize < ZIP_END_SIZE)
-        return false;
-    uint32 lTailSize = File.lSize < ZIP_END_SIZE + ZIP_MAX_COMMENT ? File.lSize : ZIP_END_SIZE + ZIP_MAX_COMMENT;
-    uint8 *pTail = static_cast<uint8 *>(SDL_malloc(lTailSize));
-    if (!pTail)
-        return false;
+    SZipArchive *pZip = ZipArchiveOpen(szPath);
     bool bFound = false;
-    if (DiscReadFileRange(&File, File.lSize - lTailSize, pTail, lTailSize)) {
-        int32 lEnd = -1;
-        for (int32 i = static_cast<int32>(lTailSize) - ZIP_END_SIZE; i >= 0; i--) {
-            if (ReadLittle32(pTail + i) == ZIP_END_SIGNATURE) {
-                lEnd = i;
-                break;
-            }
-        }
-        if (lEnd >= 0) {
-            uint32 lEntries = ReadLittle16(pTail + lEnd + 10);
-            uint32 lCentralSize = ReadLittle32(pTail + lEnd + 12);
-            uint32 lCentralOffset = ReadLittle32(pTail + lEnd + 16);
-            // ZIP64 archives store these fields as 0xffff/0xffffffff markers;
-            // the game's scene archives are plain ZIP, so skip them.
-            if (lEntries && lEntries != 0xffff && lCentralSize && lCentralSize != 0xffffffff && lCentralOffset != 0xffffffff &&
-                lCentralOffset <= File.lSize && lCentralSize <= File.lSize - lCentralOffset) {
-                uint8 *pCentral = static_cast<uint8 *>(SDL_malloc(lCentralSize));
-                if (pCentral) {
-                    if (DiscReadFileRange(&File, lCentralOffset, pCentral, lCentralSize)) {
-                        uint32 lOffset = 0;
-                        for (uint32 i = 0; i < lEntries && lOffset + ZIP_CENTRAL_HEADER_SIZE <= lCentralSize; i++) {
-                            const uint8 *pRecord = pCentral + lOffset;
-                            if (ReadLittle32(pRecord) != ZIP_CENTRAL_SIGNATURE)
-                                break;
-                            uint32 lRecordName = ReadLittle16(pRecord + 28);
-                            uint32 lExtra = ReadLittle16(pRecord + 30);
-                            uint32 lComment = ReadLittle16(pRecord + 32);
-                            if (lOffset + ZIP_CENTRAL_HEADER_SIZE + lRecordName > lCentralSize)
-                                break;
-                            const char *pszEntry = reinterpret_cast<const char *>(pRecord + ZIP_CENTRAL_HEADER_SIZE);
-                            uint32 lBase = 0;
-                            for (uint32 j = 0; j < lRecordName; j++) {
-                                if (pszEntry[j] == '/' || pszEntry[j] == '\\')
-                                    lBase = j + 1;
-                            }
-                            uint32 lBaseLength = lRecordName - lBase;
-                            if (lBaseLength > 4 && SDL_strncasecmp(pszEntry + lBase + lBaseLength - 4, ".SUP", 4) == 0) {
-                                uint32 lStem = lBaseLength - 4;
-                                if (lStem >= lNameSize)
-                                    lStem = lNameSize - 1;
-                                memcpy(pszName, pszEntry + lBase, lStem);
-                                pszName[lStem] = 0;
-                                bFound = lStem != 0;
-                                break;
-                            }
-                            lOffset += ZIP_CENTRAL_HEADER_SIZE + lRecordName + lExtra + lComment;
-                        }
-                    }
-                    SDL_free(pCentral);
-                }
-            }
+    const uint32 lCount = ZipArchiveCount(pZip);
+    for (uint32 i = 0; i < lCount && !bFound; i++) {
+        const char *pszBase = PortBaseName(ZipArchiveName(pZip, i));
+        const size_t lBaseLength = SDL_strlen(pszBase);
+        if (lBaseLength > 4 && PortEndsWithNoCase(pszBase, ".SUP")) {
+            size_t lStem = lBaseLength - 4;
+            if (lStem >= lNameSize)
+                lStem = lNameSize - 1;
+            memcpy(pszName, pszBase, lStem);
+            pszName[lStem] = 0;
+            bFound = true;
         }
     }
-    SDL_free(pTail);
+    ZipArchiveClose(pZip);
     return bFound;
 }

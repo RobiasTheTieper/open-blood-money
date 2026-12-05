@@ -13,15 +13,15 @@ enum {
     // above DRAWLIST_MAX_PIPELINES, so a probe always ends at an empty slot).
     DRAWLIST_PIPELINE_HASH = 1024,
     DRAWLIST_MAX_PASSES = 64,
-    DRAWLIST_GROWTH = 8
+    DRAWLIST_GROWTH = 8,
+    // Programs the draw list creates, by position in port/shaders/shaders.json.
+    DRAWLIST_MAX_SHADERS = 32
 };
 
 // A scissor is left, top, right, bottom in screen pixels, then 1 when it must not
 // be widened to the widescreen picture (DrawListSetScissorExact).
 enum {
-    DRAW_SCISSOR_WORDS = 5,
-    // Programs the draw list creates, by position in port/shaders/shaders.json.
-    DRAWLIST_MAX_SHADERS = 32
+    DRAW_SCISSOR_WORDS = 5
 };
 
 enum EGsBlendInput {
@@ -132,6 +132,17 @@ struct SDrawVertexSDL {
     float UV[2];
     uint8 Color[4];
 };
+
+// An SDrawVertexSDL's attributes (position, UV, colour: locations 0 to 2), as
+// DrawVertexAttributes fills them; an SDrawPcMaterialVertexSDL starts with them.
+enum {
+    DRAW_VERTEX_ATTRIBUTES = 3
+};
+
+// A surface drawn again over the frame's depth (the highlights, the static
+// projections) may lie this fraction of its depth behind the scene's and still
+// count as the one drawn: the two draws of a mesh may round differently.
+static const float DRAW_DEPTH_TOLERANCE = 0.001f;
 
 // The PC material's vertex (port/shaders/pcmaterial.hlsl): SDrawVertexSDL,
 // then the object-space tangent frame and the PC's per-vertex light streams
@@ -331,6 +342,7 @@ void DrawListFillRect(SDrawListSDL *pList, float fLeft, float fTop, float fRight
     uint8 lAlpha = 0x80);
 void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands);
 void DrawStateOpaque(SDrawStateSDL *pState);
+void DrawVertexAttributes(SDL_GPUVertexAttribute *pAttributes);
 uint32 DrawSampler(bool bLinear, bool bClampU, bool bClampV);
 uint32 DrawSamplerMode(bool bLinear, uint32 lAddrU, uint32 lAddrV);
 void DrawPixelToClip(float *pScreenToClip, float fWidth, float fHeight);

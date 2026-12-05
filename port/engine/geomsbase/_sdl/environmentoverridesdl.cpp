@@ -9,6 +9,7 @@
 #include "engine/drawing/renderbase.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/drawing/_sdl/pclightingsdl.h"
+#include "engine/system/_sdl/portstring.h"
 #include <SDL3/SDL.h>
 
 // The PC compares the scene's name with striwcmp against "*M00_MAIN.zip",
@@ -21,11 +22,7 @@ static bool PcStaticShadowColorScene()
     const char *pszScene = g_pEngineData ? g_pEngineData->GetSceneName() : 0;
     if (!pszScene)
         return false;
-    const char *pszFile = pszScene;
-    for (const char *p = pszScene; *p; p++) {
-        if (*p == '\\' || *p == '/' || *p == ':')
-            pszFile = p + 1;
-    }
+    const char *pszFile = PortBaseName(pszScene);
     const char *pszDot = SDL_strrchr(pszFile, '.');
     const size_t lLength = pszDot ? static_cast<size_t>(pszDot - pszFile) : SDL_strlen(pszFile);
     for (const char *pszName : s_apszScenes) {

@@ -26,20 +26,16 @@
 #include "engine/system/sqrt.h"
 #include "engine/system/_ps2/dot.h"
 #include "engine/system/sysinput.h"
+#include "engine/system/_sdl/activecontrollersdl.h"
 #include "engine/system/sysinputhaptics.h"
 #include "hitman3/gui/osd.h"
 #include "openblood/crt.h"
 #include "engine/system/_sdl/settingssdl.h"
 
-// Copies of the file-static helpers of src/hitman3/characters/zhitman3movement.cpp.
-static inline SysInput::ZDevice *ActiveController()
-{
-    return SysInput::instance->GetNthDevicePtr(SysInput::eGAMECONTROL_TYPE, SysInput::instance->m_iActiveController);
-}
-
+// Copy of the file-static helper of src/hitman3/characters/zhitman3movement.cpp.
 static inline void StartGuideHaptic()
 {
-    ActiveController()->StartHaptic(HE_BUMP_SMALL, 0.0f, 1.0f, false);
+    PortActiveController()->StartHaptic(HE_BUMP_SMALL, 0.0f, 1.0f, false);
 }
 
 // The PC version's first-person pelvis drop (PC 0x8009b8, read by LocalStateIK at

@@ -4,6 +4,7 @@
 
 #include "hitman3/gui/_sdl/itemsilhouettesdl.h"
 #include "engine/drawing/old/_sdl/primdecodesdl.h"
+#include "engine/fysix/_sdl/physicsportsdl.h"
 #include "engine/drawing/zbonemodifybase.h"
 #include "engine/drawing/zprimcontrolbase.h"
 #include "engine/geomsbase/zgeom.h"
@@ -108,60 +109,40 @@ static void ToItemFrame(float *pOut, const float *pPoint, const ZBaseGeom *pPart
     pOut[2] = v[2];
 }
 
+struct SPartTriangles {
+    STriangleList *pList;
+    const ZBaseGeom *pPart;
+    const ZBaseGeom *pRoot;
+};
+
+static void AddSubMesh(const SPrimDecodeMesh &Mesh, const SPrimDecodeSubMesh &Sub, void *pContext)
+{
+    const SPartTriangles *pPart = static_cast<const SPartTriangles *>(pContext);
+    for (uint32 i = 0; i + 2 < Sub.lNrIndices; i += 3) {
+        float aCorners[3][3];
+        bool bValid = true;
+        for (uint32 k = 0; k != 3; k++) {
+            const uint32 lVertex = Sub.lFirstVertex + Mesh.pIndices[Sub.lFirstIndex + i + k];
+            if (lVertex >= Mesh.Used.lNrVertices) {
+                bValid = false;
+                break;
+            }
+            ToItemFrame(aCorners[k], Mesh.pVertices[lVertex].vPosition, pPart->pPart, pPart->pRoot);
+        }
+        if (bValid && !AddTriangle(pPart->pList, aCorners[0], aCorners[1], aCorners[2]))
+            break;
+    }
+}
+
 // The triangles of one part in the frame of pRoot, the item, with the
-// sub-meshes the game would draw as solid: shown, the most detailed level,
-// not blended as light, and not on a bone the item hides (a custom weapon's
-// parts its upgrades leave off).
+// sub-meshes the game would draw as solid (PortVisitSolidSubMeshes).
 static void AddPart(STriangleList *pList, const ZBaseGeom *pPart, const ZBaseGeom *pRoot)
 {
-    const uint32 lPrim = pPart->GetPrimHandle();
-    SPrimDecodeSizes Sizes;
-    if (!PrimDecodeQuery(lPrim, &Sizes) || !Sizes.lNrSubMeshes || !Sizes.lNrVertices || !Sizes.lNrIndices)
-        return;
-    SPrimDecodeMesh Mesh;
-    SDL_zero(Mesh);
-    Mesh.Capacity = Sizes;
-    Mesh.pSubMeshes = static_cast<SPrimDecodeSubMesh *>(SDL_calloc(Sizes.lNrSubMeshes, sizeof(SPrimDecodeSubMesh)));
-    Mesh.pVertices = static_cast<SPrimDecodeVertex *>(SDL_calloc(Sizes.lNrVertices, sizeof(SPrimDecodeVertex)));
-    Mesh.pIndices = static_cast<uint16 *>(SDL_calloc(Sizes.lNrIndices, sizeof(uint16)));
-    Mesh.pKeyVertices = static_cast<SPrimDecodeVertex *>(SDL_calloc(Sizes.lNrKeyVertices ? Sizes.lNrKeyVertices : 1, sizeof(SPrimDecodeVertex)));
-    uint32 lHiddenBones = 0;
-    ZGEOM *pGeom = pPart->GetGeom();
-    if (pGeom && IsGeomType<ZLNKOBJ>(pGeom)) {
-        ZBoneModifyBase *pBones = static_cast<ZLNKOBJ *>(pGeom)->GetBoneModifier();
-        lHiddenBones = pBones ? pBones->GetHiddenBoneIds() : 0;
-    }
-    if (Mesh.pSubMeshes && Mesh.pVertices && Mesh.pIndices && Mesh.pKeyVertices && PrimDecode(lPrim, &Mesh)) {
-        for (uint32 s = 0; s != Mesh.Used.lNrSubMeshes; s++) {
-            const SPrimDecodeSubMesh &Sub = Mesh.pSubMeshes[s];
-            if ((Sub.lFlags & PRIMDECODE_HIDDEN) || !(Sub.lLODControl & 1u))
-                continue;
-            // Light rather than matter: a laser's beam and dot, a lens's
-            // glint.
-            if (Sub.lDrawMode & (PRIMDRAWMODE_ADDITIVE | PRIMDRAWMODE_UNLIT_ADDITIVE | PRIMDRAWMODE_SUBTRACTIVE | PRIMDRAWMODE_MULTIPLY))
-                continue;
-            if ((Sub.lFlags & PRIMDECODE_RIGID_BONE) && Sub.lRigidBoneId < 32 && (lHiddenBones & (1u << Sub.lRigidBoneId)))
-                continue;
-            for (uint32 i = 0; i + 2 < Sub.lNrIndices; i += 3) {
-                float aCorners[3][3];
-                bool bValid = true;
-                for (uint32 k = 0; k != 3; k++) {
-                    const uint32 lVertex = Sub.lFirstVertex + Mesh.pIndices[Sub.lFirstIndex + i + k];
-                    if (lVertex >= Mesh.Used.lNrVertices) {
-                        bValid = false;
-                        break;
-                    }
-                    ToItemFrame(aCorners[k], Mesh.pVertices[lVertex].vPosition, pPart, pRoot);
-                }
-                if (bValid && !AddTriangle(pList, aCorners[0], aCorners[1], aCorners[2]))
-                    break;
-            }
-        }
-    }
-    SDL_free(Mesh.pSubMeshes);
-    SDL_free(Mesh.pVertices);
-    SDL_free(Mesh.pIndices);
-    SDL_free(Mesh.pKeyVertices);
+    SPartTriangles Part;
+    Part.pList = pList;
+    Part.pPart = pPart;
+    Part.pRoot = pRoot;
+    PortVisitSolidSubMeshes(pPart, AddSubMesh, &Part);
 }
 
 static float Dot(const float *a, const float *b)

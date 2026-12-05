@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "author": "Open Blood Money Examples",
   "category": "ui",
-  "description": "Hides the stock health, weapon, compass, minimap and rating elements and draws a smaller HUD in the style of the later games, with a PNG badge.",
+  "description": "Hides the stock health, weapon, compass and rating elements and draws a smaller HUD in the style of the later games, with a PNG badge.",
   "entry": {
     "lua": "scripts/main.lua"
   },
@@ -15,7 +15,7 @@
       "label": "Hide Stock HUD",
       "type": "bool",
       "default": true,
-      "help": "Hide the stock health, weapon, compass, minimap and rating elements."
+      "help": "Hide the stock health, weapon, compass and rating elements."
     },
     {
       "key": "show_sa_indicator",

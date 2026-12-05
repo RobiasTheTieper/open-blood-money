@@ -4,6 +4,8 @@
 #include "engine/drawing/old/_sdl/lightssdl.h"
 #include "engine/drawing/old/_sdl/meshsdl.h"
 #include "engine/drawing/old/_sdl/primdecodesdl.h"
+#include "engine/drawing/old/_sdl/ptrtablesdl.h"
+#include "engine/drawing/old/_sdl/rendermathsdl.h"
 #include "engine/drawing/old/_sdl/shaderssdl.h"
 #include "engine/drawing/old/_sdl/texturesdl.h"
 #include "engine/drawing/_ps2/zprimcontrolps2.h"
@@ -76,20 +78,6 @@ static void ReleaseDot3Mesh(SDot3MeshSDL *pMesh)
     SDL_zerop(pMesh);
 }
 
-static uint32 Dot3Hash(const SPrims *pPrim, uint32 lCapacity)
-{
-    uintptr lKey = reinterpret_cast<uintptr>(pPrim) >> 2;
-    return static_cast<uint32>((lKey * 0x9e3779b97f4a7c15ull) >> 32) & (lCapacity - 1);
-}
-
-static SDot3MeshSDL *Dot3Slot(SDot3MeshSDL *pMeshes, uint32 lCapacity, const SPrims *pPrim)
-{
-    uint32 lIndex = Dot3Hash(pPrim, lCapacity);
-    while (pMeshes[lIndex].pPrim && pMeshes[lIndex].pPrim != pPrim)
-        lIndex = (lIndex + 1) & (lCapacity - 1);
-    return &pMeshes[lIndex];
-}
-
 static void Dot3CacheReset()
 {
     for (uint32 i = 0; i != s_lDot3Capacity; i++) {
@@ -100,19 +88,6 @@ static void Dot3CacheReset()
     s_lDot3Generation = MeshCacheGeneration();
 }
 
-static void Dot3CacheGrow()
-{
-    uint32 lCapacity = s_lDot3Capacity ? s_lDot3Capacity * 2 : DOT3_CACHE_INITIAL;
-    SDot3MeshSDL *pMeshes = static_cast<SDot3MeshSDL *>(SDL_calloc(lCapacity, sizeof(SDot3MeshSDL)));
-    for (uint32 i = 0; i != s_lDot3Capacity; i++) {
-        if (s_pDot3Meshes[i].pPrim)
-            *Dot3Slot(pMeshes, lCapacity, s_pDot3Meshes[i].pPrim) = s_pDot3Meshes[i];
-    }
-    SDL_free(s_pDot3Meshes);
-    s_pDot3Meshes = pMeshes;
-    s_lDot3Capacity = lCapacity;
-}
-
 static bool BuildDot3Mesh(SDot3MeshSDL *pMesh)
 {
     const SPrimStripsPS2 *pStrips = reinterpret_cast<const SPrimStripsPS2 *>(pMesh->pPrim);
@@ -120,20 +95,8 @@ static bool BuildDot3Mesh(SDot3MeshSDL *pMesh)
     if (!PrimDecodeQueryStrips(pStrips, &Sizes) || !Sizes.lNrVertices || !Sizes.lNrIndices)
         return false;
     SPrimDecodeMesh Decoded;
-    SDL_zero(Decoded);
-    Decoded.pSubMeshes = static_cast<SPrimDecodeSubMesh *>(SDL_calloc(Sizes.lNrSubMeshes, sizeof(SPrimDecodeSubMesh)));
-    Decoded.pVertices = static_cast<SPrimDecodeVertex *>(SDL_calloc(Sizes.lNrVertices, sizeof(SPrimDecodeVertex)));
-    Decoded.pIndices = static_cast<uint16 *>(SDL_calloc(Sizes.lNrIndices, sizeof(uint16)));
-    Decoded.pKeyVertices = static_cast<SPrimDecodeVertex *>(SDL_calloc(Sizes.lNrKeyVertices ? Sizes.lNrKeyVertices : 1, sizeof(SPrimDecodeVertex)));
-    Decoded.Capacity = Sizes;
-    bool bDecoded = PrimDecodeStrips(pStrips, 0, &Decoded);
-    SDL_free(Decoded.pKeyVertices);
-    if (!bDecoded) {
-        SDL_free(Decoded.pSubMeshes);
-        SDL_free(Decoded.pVertices);
-        SDL_free(Decoded.pIndices);
+    if (!PrimDecodeStripsAlloc(pStrips, &Sizes, &Decoded))
         return false;
-    }
     pMesh->pVertices = Decoded.pVertices;
     pMesh->pIndices = Decoded.pIndices;
     pMesh->pSubMeshes = Decoded.pSubMeshes;
@@ -146,9 +109,9 @@ static const SDot3MeshSDL *Dot3MeshForDraw(const SPrims *pPrim)
 {
     if (s_lDot3Generation != MeshCacheGeneration())
         Dot3CacheReset();
-    if ((s_lDot3Count + 1) * 2 > s_lDot3Capacity)
-        Dot3CacheGrow();
-    SDot3MeshSDL *pMesh = Dot3Slot(s_pDot3Meshes, s_lDot3Capacity, pPrim);
+    if (!PtrTableReserveSDL(&s_pDot3Meshes, &s_lDot3Capacity, s_lDot3Count, DOT3_CACHE_INITIAL, &SDot3MeshSDL::pPrim))
+        return 0;
+    SDot3MeshSDL *pMesh = PtrTableSlotSDL(s_pDot3Meshes, s_lDot3Capacity, &SDot3MeshSDL::pPrim, pPrim);
     if (!pMesh->pPrim) {
         pMesh->pPrim = pPrim;
         s_lDot3Count++;
@@ -170,30 +133,9 @@ static SDot3VertexSDL *Dot3Scratch(uint32 lNrVertices)
     return s_pDot3Vertices;
 }
 
-static float Dot(const float *a, const float *b)
-{
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
-static bool Normalize(float *v)
-{
-    float fLength = SDL_sqrtf(Dot(v, v));
-    if (!(fLength > 0.0f))
-        return false;
-    for (uint32 c = 0; c != 3; c++)
-        v[c] /= fLength;
-    return true;
-}
-
 static uint8 PackUnit(float fValue)
 {
     float fByte = (fValue * 0.5f + 0.5f) * 255.0f + 0.5f;
-    return static_cast<uint8>(fByte < 0.0f ? 0.0f : (fByte > 255.0f ? 255.0f : fByte));
-}
-
-static uint8 PackColor(float fValue)
-{
-    float fByte = fValue + 0.5f;
     return static_cast<uint8>(fByte < 0.0f ? 0.0f : (fByte > 255.0f ? 255.0f : fByte));
 }
 
@@ -219,15 +161,15 @@ static void LightVertex(const SDot3LightingSDL *pLighting, const SPrimDecodeVert
             pDirection[c] = pNormal[c];
             pColor[c] = 1.0f;
         }
-        Normalize(pDirection);
+        RenderNormalize3(pDirection);
         return;
     }
     LightsDot3Vertex(pLighting, pVertex->vPosition, pNormal, pDirection, pColor);
     for (uint32 c = 0; c != 3; c++)
         pColor[c] = pColor[c] < DOT3_MAX_COLOR ? pColor[c] : DOT3_MAX_COLOR;
-    if (!Normalize(pDirection) || !bNormalMap)
+    if (!RenderNormalize3(pDirection) || !bNormalMap)
         return;
-    float fFacingLight = Dot(pNormal, pDirection);
+    float fFacingLight = RenderDot3(pNormal, pDirection);
     fFacingLight = fFacingLight < 0.0f ? 0.0f : (fFacingLight > 1.0f ? 1.0f : fFacingLight);
     float fScale = DOT3_MAX_SCALE;
     if (fFacingLight > 0.0f && 1.0f / fFacingLight < fScale)
@@ -244,12 +186,12 @@ static void TangentVector(const SPrimDecodeVertex *pVertex, const float *pVector
     float Tangent[3] = { pVertex->vTangent[0], pVertex->vTangent[1], pVertex->vTangent[2] };
     float BiNormal[3] = { pVertex->vBiNormal[0], pVertex->vBiNormal[1], pVertex->vBiNormal[2] };
     float Normal[3] = { pVertex->vNormal[0], pVertex->vNormal[1], pVertex->vNormal[2] };
-    Normalize(Tangent);
-    Normalize(BiNormal);
-    Normalize(Normal);
-    pOut[0] = PackUnit(Dot(Tangent, pVector));
-    pOut[1] = PackUnit(Dot(BiNormal, pVector));
-    pOut[2] = PackUnit(Dot(Normal, pVector));
+    RenderNormalize3(Tangent);
+    RenderNormalize3(BiNormal);
+    RenderNormalize3(Normal);
+    pOut[0] = PackUnit(RenderDot3(Tangent, pVector));
+    pOut[1] = PackUnit(RenderDot3(BiNormal, pVector));
+    pOut[2] = PackUnit(RenderDot3(Normal, pVector));
     pOut[3] = 0xff;
 }
 
@@ -261,18 +203,18 @@ static void LightVertices(const SDot3MeshSDL *pMesh, const SDot3LightingSDL *pLi
         float Color[3];
         LightVertex(pLighting, pVertex, bNormalMap, Direction, Color);
         for (uint32 c = 0; c != 3; c++) {
-            pOut[v].aDiffuse[c] = PackColor(pVertex->aColor[c] * Color[c]);
-            pOut[v].aSpecular[c] = PackColor(DOT3_WHITE * Color[c]);
+            pOut[v].aDiffuse[c] = RenderColorByte(pVertex->aColor[c] * Color[c]);
+            pOut[v].aSpecular[c] = RenderColorByte(DOT3_WHITE * Color[c]);
         }
         pOut[v].aDiffuse[3] = pVertex->aColor[3];
         pOut[v].aSpecular[3] = DOT3_WHITE;
         float Half[3];
         for (uint32 c = 0; c != 3; c++)
             Half[c] = pEye[c] - pVertex->vPosition[c];
-        Normalize(Half);
+        RenderNormalize3(Half);
         for (uint32 c = 0; c != 3; c++)
             Half[c] += Direction[c];
-        Normalize(Half);
+        RenderNormalize3(Half);
         TangentVector(pVertex, Direction, pOut[v].aLight);
         TangentVector(pVertex, Half, pOut[v].aHalf);
     }
@@ -337,11 +279,6 @@ static SDL_GPUTexture *TextureById(SDrawListSDL *pList, uint32 lTextureId, uint3
     return pGpuTexture;
 }
 
-static uint32 RoomFogColor()
-{
-    return GsRoomFogColor();
-}
-
 void ZOldViewSDL::DrawDot3Pass(const ZSortEntry *pEntry, const SDot3MeshSDL *pMesh, const SDot3VertexSDL *pLit, uint32 lPass, SDL_GPUTexture *pTexture, uint32 lSampler)
 {
     ZPrimInstViewEntry *pPrimInst = pEntry->m_pPrimInstViewEntry;
@@ -354,7 +291,7 @@ void ZOldViewSDL::DrawDot3Pass(const ZSortEntry *pEntry, const SDot3MeshSDL *pMe
     SDrawUniformsSDL Vertex;
     StripsUniforms(pPrimInst->m_pGeomViewEntry, pCamera, pPrim, bDots ? 0 : pPrimInst->DrawEntry()->TextureDrawEntry(), &Vertex, true);
     SGsStateSDL Gs;
-    GsCalcMaterialState(&Gs, RoomFogColor(), pPrim->lDrawMode, pPrim->lType, pPrim->lTextureId, 0, true);
+    GsCalcMaterialState(&Gs, GsRoomFogColor(), pPrim->lDrawMode, pPrim->lType, pPrim->lTextureId, 0, true);
     SFragmentUniformsSDL Fragment;
     SDrawStateSDL State;
     uint32 lFixAlpha;
@@ -429,7 +366,7 @@ void ZOldViewSDL::DrawNormalMapped(const ZSortEntry *pEntry)
     float Delta[3];
     for (uint32 c = 0; c != 3; c++)
         Delta[c] = pEyeRoot[c] - pGeomDraw->m_RootMatrix.p0[c];
-    float fDistanceSq = Dot(Delta, Delta);
+    float fDistanceSq = RenderDot3(Delta, Delta);
     SDrawListSDL *pList = DrawList();
     uint32 lNormalSampler;
     uint32 lSpecularSampler;

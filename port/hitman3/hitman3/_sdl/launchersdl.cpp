@@ -6,6 +6,7 @@
 #include "engine/mods/_sdl/modcontracts.h"
 #include "engine/system/_sdl/clisdl.h"
 #include "engine/system/_sdl/disc.h"
+#include "engine/system/_sdl/portstring.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/inputportsdl.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
@@ -81,8 +82,6 @@ struct SLauncher {
     SDL_GPUDevice *pDevice;
     SDL_Window *pWindow;
     bool bCanDisableVSync;
-    SDL_GPUTexture *pArtwork;
-    float fArtworkAspect;
     // Inter Bold (labels, values, keycaps) and Inter Display Black (display headings & tabs).
     ImFont *pBoldFont;
     ImFont *pHeavyFont;
@@ -97,7 +96,6 @@ struct SLauncher {
     Uint64 captureDeadline;
     bool blockBack;
     bool entering;
-    ELauncherScreen from;
     ELauncherScreen lastDrawn;
     SDL_DisplayMode aModes[LAUNCHER_MAX_MODES];
     int32 lNrModes;
@@ -357,16 +355,6 @@ const char *LauncherGameSource()
     return Settings().szPcInstallPath;
 }
 
-static const char *BaseName(const char *pszPath)
-{
-    const char *pszName = pszPath;
-    for (const char *p = pszPath; *p; p++) {
-        if (*p == '/' || *p == '\\')
-            pszName = p + 1;
-    }
-    return pszName;
-}
-
 static void SDLCALL DialogDone(void *, const char *const *ppFiles, int)
 {
     if (ppFiles && ppFiles[0] && SDL_strlen(ppFiles[0]) < sizeof(s_Launcher.szDialogPath))
@@ -397,16 +385,10 @@ static void SelectGameFile(EDialogTarget eTarget)
 #endif
 }
 
-static bool EndsWithNoCase(const char *pszText, const char *pszEnd)
-{
-    const size_t lText = SDL_strlen(pszText), lEnd = SDL_strlen(pszEnd);
-    return lText >= lEnd && SDL_strcasecmp(pszText + lText - lEnd, pszEnd) == 0;
-}
-
 // Cuts the path's last component off, in place; false when there is none.
 static bool StripLastComponent(char *pszPath)
 {
-    char *pszName = const_cast<char *>(BaseName(pszPath));
+    char *pszName = const_cast<char *>(PortHostBaseName(pszPath));
     if (pszName == pszPath)
         return false;
     pszName[-1] = 0;
@@ -426,8 +408,8 @@ static void ResolvePcDataPick(char *pszPath)
     SDL_PathInfo Info;
     if (SDL_GetPathInfo(pszPath, &Info) && Info.type == SDL_PATHTYPE_DIRECTORY)
         return;
-    if (EndsWithNoCase(pszPath, ".zip")) {
-        if (!EndsWithNoCase(pszPath, "Scenes/HitmanBloodMoney.zip") && !EndsWithNoCase(pszPath, "Scenes\\HitmanBloodMoney.zip"))
+    if (PortEndsWithNoCase(pszPath, ".zip")) {
+        if (!PortEndsWithNoCase(pszPath, "Scenes/HitmanBloodMoney.zip") && !PortEndsWithNoCase(pszPath, "Scenes\\HitmanBloodMoney.zip"))
             return;
         StripLastComponent(pszPath);
     }
@@ -741,7 +723,6 @@ static const ImU32 COLOR_HOVER = IM_COL32(11, 11, 12, 14);
 static const ImU32 COLOR_TRACK = IM_COL32(207, 203, 195, 255);
 static const ImU32 COLOR_RED = IM_COL32(206, 12, 36, 255);
 static const ImU32 COLOR_ON_RED = IM_COL32(255, 255, 255, 255);
-static const ImU32 COLOR_VALUE = IM_COL32(255, 255, 255, 255);
 static const ImVec4 InkColor(0.043f, 0.043f, 0.047f, 1.0f);
 static const ImVec4 Muted(0.45f, 0.447f, 0.439f, 1.0f);
 static const ImVec4 Crimson(0.808f, 0.047f, 0.141f, 1.0f);
@@ -1062,15 +1043,6 @@ static void ChevronRight(ImDrawList *pDraw, float x, float y, float s, ImU32 lCo
 {
     const ImVec2 aPoints[3] = { ImVec2(x - s * 0.45f, y - s), ImVec2(x + s * 0.55f, y), ImVec2(x - s * 0.45f, y + s) };
     pDraw->AddPolyline(aPoints, 3, lColor, ImDrawFlags_None, Scaled(fThick));
-}
-static void ArrowLeft(ImDrawList *pDraw, float x, float y, float s, ImU32 lColor)
-{
-    ChevronLeft(pDraw, x, y, s, lColor);
-}
-
-static void ArrowRight(ImDrawList *pDraw, float x, float y, float s, ImU32 lColor)
-{
-    ChevronRight(pDraw, x, y, s, lColor);
 }
 
 // Converts ALL-CAPS mod labels (e.g. "PHOTO MODE") into clean Sentence case
@@ -1480,71 +1452,17 @@ static void InfoRow(const char *pszLabel, const char *pszValue)
 }
 
 // Prominent tracked uppercase section heading above right-column groups
-// (Quick Play, Mods, Contracts), with generous breathing room above it.
-// Returns 1 when an optional "ALL ON" quick button is clicked, -1 for "CLEAR",
-// or 0 otherwise.
-static int32 GroupLabelActions(const char *pszLabel, const char *pszQuickId)
+// (Mods, Contracts, Settings), with generous breathing room above it.
+static void GroupLabel(const char *pszLabel)
 {
     ImGui::Dummy(ImVec2(0.0f, s_Page.lCount == 0 ? Scaled(8.0f) : Scaled(34.0f)));
     const ImVec2 Position = ImGui::GetCursorScreenPos();
     ImDrawList *pDraw = ImGui::GetWindowDrawList();
     const float fSize = Scaled(17.5f);
     TrackedTextAt(pDraw, fSize, ImVec2(Position.x + Scaled(18.0f), Position.y), COLOR_TEXT, pszLabel, Scaled(2.2f), WEIGHT_HEAVY);
-    int32 lAction = 0;
-    if (pszQuickId) {
-        const float fBtnFont = Scaled(12.5f);
-        const float fBtnTrack = Scaled(1.8f);
-        const float fBtnH = Scaled(26.0f);
-        const float fPadX = Scaled(12.0f);
-        const float fGap = Scaled(8.0f);
-        const float fAllW = TrackedTextWidth(fBtnFont, "ALL ON", fBtnTrack) + fPadX * 2.0f;
-        const float fClearW = TrackedTextWidth(fBtnFont, "CLEAR", fBtnTrack) + fPadX * 2.0f;
-        const float fBtnY = Position.y + (fSize - fBtnH) * 0.5f - Scaled(1.0f);
-        const float fRight = Position.x + s_Page.fRowWidth - Scaled(10.0f);
-        const ImVec2 ClearMin(fRight - fClearW, fBtnY);
-        const ImVec2 ClearMax(fRight, fBtnY + fBtnH);
-        const ImVec2 AllMin(ClearMin.x - fGap - fAllW, fBtnY);
-        const ImVec2 AllMax(ClearMin.x - fGap, fBtnY + fBtnH);
-
-        ImGui::PushID(pszQuickId);
-        ImGui::SetCursorScreenPos(AllMin);
-        ImGui::InvisibleButton("##all", ImVec2(fAllW, fBtnH));
-        const bool bAllHover = ImGui::IsItemHovered();
-        if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
-            lAction = 1;
-
-        ImGui::SetCursorScreenPos(ClearMin);
-        ImGui::InvisibleButton("##clear", ImVec2(fClearW, fBtnH));
-        const bool bClearHover = ImGui::IsItemHovered();
-        if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
-            lAction = -1;
-        ImGui::PopID();
-
-        pDraw->AddRectFilled(AllMin, AllMax, bAllHover ? COLOR_RED : IM_COL32(255, 255, 255, 0));
-        pDraw->AddRect(AllMin, AllMax, bAllHover ? COLOR_RED : COLOR_TEXT, 0.0f, 0, Scaled(1.3f));
-        const float fAllTextW = TrackedTextWidth(fBtnFont, "ALL ON", fBtnTrack);
-        TrackedTextAt(pDraw, fBtnFont,
-            ImVec2(AllMin.x + (fAllW - fAllTextW) * 0.5f, AllMin.y + (fBtnH - fBtnFont) * 0.5f - Scaled(0.5f)),
-            bAllHover ? COLOR_ON_RED : COLOR_TEXT, "ALL ON", fBtnTrack, WEIGHT_BOLD);
-
-        pDraw->AddRectFilled(ClearMin, ClearMax, bClearHover ? COLOR_TEXT : IM_COL32(255, 255, 255, 0));
-        pDraw->AddRect(ClearMin, ClearMax, bClearHover ? COLOR_TEXT : COLOR_MUTED, 0.0f, 0, Scaled(1.3f));
-        const float fClearTextW = TrackedTextWidth(fBtnFont, "CLEAR", fBtnTrack);
-        TrackedTextAt(pDraw, fBtnFont,
-            ImVec2(ClearMin.x + (fClearW - fClearTextW) * 0.5f, ClearMin.y + (fBtnH - fBtnFont) * 0.5f - Scaled(0.5f)),
-            bClearHover ? COLOR_ON_RED : COLOR_MUTED, "CLEAR", fBtnTrack, WEIGHT_BOLD);
-
-        ImGui::SetCursorScreenPos(Position);
-    }
     const float fRuleY = Position.y + fSize + Scaled(10.0f);
     pDraw->AddLine(ImVec2(Position.x, fRuleY), ImVec2(Position.x + s_Page.fRowWidth, fRuleY), IM_COL32(11, 11, 12, 64), 1.5f);
     ImGui::Dummy(ImVec2(0.0f, fSize + Scaled(12.0f)));
-    return lAction;
-}
-
-static void GroupLabel(const char *pszLabel)
-{
-    GroupLabelActions(pszLabel, 0);
 }
 
 static void Back();
@@ -1850,9 +1768,6 @@ static void EndScrollList()
             ImVec2(cx, cy + Scaled(3.5f)), COLOR_MUTED);
     }
 }
-
-static float DrawKeyCap(ImDrawList *pDraw, float x, float fCentreY, const char *pszKey, int32 lArrow);
-static void ModSettingRow(int32 lMod, int32 lSetting, const char *pszFallbackHelp);
 
 static int32 FindActiveGamemodeModIndex()
 {
@@ -2216,8 +2131,8 @@ static void SetQuickDifficulty(int32 lDifficulty)
     SettingsSave();
 }
 
-// Three saved loadouts: each change is kept in the chosen slot, and choosing
-// another slot swaps the whole loadout.
+// The saved loadouts (LOADOUT_SLOTS): each change is kept in the chosen slot,
+// and choosing another slot swaps the whole loadout.
 static void SetLoadoutSlot(int32 lSlot)
 {
     SSettingsSDL &S = Settings();
@@ -2314,8 +2229,7 @@ static void DrawMissionStrip(ImDrawList *pDraw, float fLeft, float fRight, float
 {
     const int32 lFirst = LEVEL_M01;
     const int32 lEnd = QuickMissionEnd();
-    const float fBigW = fHeight * 16.0f / 9.0f;
-    const float fSmallW = fBigW;
+    const float fCardW = fHeight * 16.0f / 9.0f;
     const float fGap = Scaled(14.0f);
     if (s_fCarousel < 0.0f)
         s_fCarousel = static_cast<float>(s_iMission);
@@ -2325,7 +2239,7 @@ static void DrawMissionStrip(ImDrawList *pDraw, float fLeft, float fRight, float
     float afChosen[QUICK_MAX_MISSIONS];
     for (int32 i = lFirst; i < lEnd; i++) {
         afChosen[i] = SDL_clamp(1.0f - SDL_fabsf(static_cast<float>(i) - s_fCarousel), 0.0f, 1.0f);
-        afW[i] = fSmallW + (fBigW - fSmallW) * afChosen[i];
+        afW[i] = fCardW;
         afCentre[i] = i == lFirst ? afW[i] * 0.5f : afCentre[i - 1] + afW[i - 1] * 0.5f + fGap + afW[i] * 0.5f;
     }
     const float fPos = SDL_clamp(s_fCarousel, static_cast<float>(lFirst), static_cast<float>(lEnd - 1));
@@ -2432,7 +2346,7 @@ static int32 SegmentBase(int32 lItem)
     return QUICK_SEGMENTS + (lItem == QUICK_SLOT ? QUICK_SEGMENT_MAX : 0);
 }
 
-// The choice of lItem''s control the focus is on, or -1.
+// The choice of lItem's control the focus is on, or -1.
 static int32 FocusedSegment(int32 lItem)
 {
     const int32 lIndex = s_lQuickFocus - SegmentBase(lItem);
@@ -3971,7 +3885,7 @@ static void DrawButtonsTab()
 static void FileRow(const char *pszLabel, const char *pszHelp, char *pszPath, int32 lTarget)
 {
     SRow Row = BeginRow(pszLabel, pszHelp, SettingRowHeight(), SettingFontSize(), true);
-    const char *pszValue = pszPath[0] ? Upper(BaseName(pszPath)) : "NONE";
+    const char *pszValue = pszPath[0] ? Upper(PortHostBaseName(pszPath)) : "NONE";
     char szValue[128];
     if (lTarget == DIALOG_PC_DATA && pszPath[0]) {
         // Which kind of source it is, before its name.
@@ -4001,7 +3915,7 @@ static void FileRow(const char *pszLabel, const char *pszHelp, char *pszPath, in
 static bool FolderRow(const char *pszLabel, const char *pszHelp, const char *pszPath, int32 lTarget, bool bEnabled = true)
 {
     SRow Row = BeginRow(pszLabel, pszHelp, SettingRowHeight(), SettingFontSize(), bEnabled);
-    RowValue(Row, pszPath[0] ? Upper(BaseName(pszPath)) : "DEFAULT", -1.0f, false);
+    RowValue(Row, pszPath[0] ? Upper(PortHostBaseName(pszPath)) : "DEFAULT", -1.0f, false);
     if (!Row.bEnabled)
         return false;
     ChevronRight(ImGui::GetWindowDrawList(), ValueRight(Row) - Scaled(4.0f), (Row.Min.y + Row.Max.y) * 0.5f, Scaled(6.5f),
@@ -4784,9 +4698,7 @@ static void OpenDefaultsChoice(bool bCancellable)
     s_bChooseDefaults = true;
     s_bDefaultsCancellable = bCancellable;
     s_lDefaultsFocus = bCancellable ? DEFAULTS_PC : DEFAULTS_SUGGESTED;
-    const SModSettingDef *pStyle = ModManagerFindSetting("openblood.hud_style", "style");
-    if (bCancellable && pStyle && pStyle->eType == MOD_SETTING_CHOICE && pStyle->lValueChoice >= 0 &&
-        pStyle->lValueChoice < pStyle->lChoiceCount && SDL_strcasecmp(pStyle->aszChoices[pStyle->lValueChoice], "Reprisal") == 0)
+    if (bCancellable && ModManagerSettingChoiceIs("openblood.hud_style", "style", "Reprisal"))
         s_lDefaultsFocus = DEFAULTS_REPRISAL;
     for (int32 i = 0; i != DEFAULTS_COUNT; i++)
         s_afDefaultsCover[i] = i == s_lDefaultsFocus ? 1.0f : 0.0f;
@@ -4967,7 +4879,6 @@ static void DrawFrame()
     ImGui::Begin("##launcher", 0, lFlags);
     s_Launcher.entering = screen != s_Launcher.lastDrawn || ImGui::GetFrameCount() == 1;
     if (s_Launcher.entering) {
-        s_Launcher.from = s_Launcher.lastDrawn;
         s_Launcher.lastDrawn = screen;
         s_Page.bScrollToFocus = true;
     }
@@ -5238,8 +5149,6 @@ static void SetStyle()
     c[ImGuiCol_TableHeaderBg] = surface;
 }
 
-static void LoadArtwork() {}
-
 static bool Open()
 {
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
@@ -5272,7 +5181,6 @@ static bool Open()
     SetStyle();
     ImGui_ImplSDL3_InitForSDLGPU(s_Launcher.pWindow);
     ImGui_ImplSDLGPU3_InitInfo Info;
-    SDL_zero(Info);
     Info.Device = s_Launcher.pDevice;
     Info.ColorTargetFormat = SDL_GetGPUSwapchainTextureFormat(s_Launcher.pDevice, s_Launcher.pWindow);
     Info.MSAASamples = SDL_GPU_SAMPLECOUNT_1;
@@ -5282,7 +5190,6 @@ static bool Open()
     ImGui_ImplSDLGPU3_CreateDeviceObjects();
     LauncherModelInit(s_Launcher.pDevice, Info.ColorTargetFormat);
     LauncherArtInit(s_Launcher.pDevice);
-    LoadArtwork();
     ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_Manual, 0, 0);
     RefreshGamepads();
     return true;
@@ -5294,7 +5201,6 @@ static void Close(bool bKeepWindow)
         SDL_WaitForGPUIdle(s_Launcher.pDevice);
         LauncherModelShutdown();
         LauncherArtShutdown();
-        SDL_ReleaseGPUTexture(s_Launcher.pDevice, s_Launcher.pArtwork);
         ImGui_ImplSDLGPU3_Shutdown();
         ImGui_ImplSDL3_Shutdown();
         ImGui::DestroyContext();
@@ -5319,7 +5225,7 @@ static void Close(bool bKeepWindow)
 bool LauncherRun()
 {
     SDL_zero(s_Launcher);
-    SDL_zero(s_FocusAnim);
+    s_FocusAnim = SFocusHighlightAnim();
     s_bSettingsInOptions = false;
     StopCapture();
     s_Launcher.bRunning = true;

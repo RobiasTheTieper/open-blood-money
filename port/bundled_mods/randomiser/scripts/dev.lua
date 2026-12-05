@@ -91,7 +91,7 @@ local function step_check(scene)
   check.next_t = t + 0.2
 end
 
-function Dev.register(state, Generate, Levels)
+function Dev.register(state)
   obm.debug.add_tab("Randomiser", function()
     local c = state.contract
     obm.ui.text("Phase: " .. state.phase .. "   Level: " .. tostring(state.level))

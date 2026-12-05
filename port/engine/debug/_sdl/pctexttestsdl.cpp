@@ -10,6 +10,7 @@
 // "The victim was", witnesses show Sentences/160, and any kill in M05 shows
 // Target1NameShort/4. Without the variable nothing here runs.
 #include "engine/debug/_sdl/pctexttestsdl.h"
+#include "engine/debug/_sdl/debuggame.h"
 #include "engine/enginedata/gamedata.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "hitman3/characters/zhitman3.h"
@@ -78,7 +79,7 @@ void PcTextTestFrame()
     }
     if (SDL_strcmp(s_pszScenario, "news") != 0)
         return;
-    ZHM3GameData *pData = static_cast<ZHM3GameData *>(g_pGameData);
+    ZHM3GameData *pData = DebugGameData();
     ZHitman3 *pHitman = pData ? pData->GetHitman() : 0;
     ZHM3LevelControl *pLevel = pData ? pData->GetLevelControl() : 0;
     if (!pHitman || !pLevel || !pHitman->m_bActive) {

@@ -112,7 +112,9 @@ bool ZGUIXMLReader2::XMLParse(const char *pszFileName, ZMenuElements *pMenuEleme
         m_pszPlatform = "PS2";
         g_pSysInterface->GetOption("BuildTag", &m_pszBuildTag);
         if (!m_pszBuildTag) {
-            m_pszBuildTag = "Default";
+            // Port: a writable copy of the literal, as the member is a char *.
+            static char s_szDefaultBuildTag[] = "Default";
+            m_pszBuildTag = s_szDefaultBuildTag;
         }
         // The port adds some of the PC version's menu entries the disc's XML
         // keeps for that platform (PortPcMenu*, pcmenublockssdl.cpp).

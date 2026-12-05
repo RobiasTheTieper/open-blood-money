@@ -4,6 +4,9 @@
 // so every offset read below lies inside its member. Everything is read and
 // written byte by byte (little-endian).
 #include "engine/system/_sdl/pcdata/pcanimations.h"
+#include "engine/system/_sdl/pcdata/pcanimformat.h"
+#include "engine/system/_sdl/pcdata/pcerror.h"
+#include "engine/system/_sdl/portbytes.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,66 +14,14 @@
 
 namespace {
 
-const uint32 CHUNK_TYPE_MASK = 0xc0000000u;
-const uint32 CHUNK_SIZE_MASK = 0x3fffffffu;
-const uint32 CHUNK_CHILDREN = 0x80000000u;
+using namespace PcAnimFormat;
 
 enum {
-    ANM_ROOT_NAME = 0x00414e4d,         // 'ANM'
-    CHUNK_ANIMATIONS = 4,               // Animation::Manager::LoadDataBlock
-    CHUNK_VARIATIONS = 6,               // ZLNKOBJ::LoadAnimVariationsBuffer
-    CHUNK_TEMPLATES = 7,                // ZAnimTemplatesNames
-    CHUNK_META_KEYS = 8,                // Manager::m_pMetaKeyData
-    CHUNK_META_STRINGS = 9,             // Manager::m_pMetaKeyDataStrings
-    MANAGER_WORDS = 13,
-    HEADER_SIZE = 0x40,
-    // Animation::Header offsets (src/engine/animation/animation.h)
-    HEADER_FRAMES = 0x04,
-    HEADER_MASK = 0x08,
-    HEADER_SIZE_FIELD = 0x0c,           // m_Size: not read by the engine
-    HEADER_STATE_OFFSET = 0x10,
-    HEADER_QUAT_OFFSET = 0x14,
-    HEADER_GROUND_OFFSET = 0x18,
-    HEADER_META_OFFSET = 0x1c,
-    HEADER_POSE_OFFSET = 0x20,
-    HEADER_SOUND_INDEX = 0x38,
-    HEADER_NAME = 0x3c,
-    HEADERMASK_HAS_UNCOMPRESSED = 0x10,
-    BONE_IDS = 1023,                    // Animation::MaxBoneIDs + 1
-    POSE_IDS = 127,                     // Animation::ePoseIdNA
-    GROUND_BONE_ID = 56,                // Animation::Ground
-    EBONE_IDS = 60,                     // Animation::EBoneID: the ids every bone list starts with
-    META_KEY_SIZE = 16,                 // ZMetaKey {lFrame, lValue, length, lStringOffset}
-    META_KEY_VALUE = 4,
-    META_VALUE_STRING = 0x400,          // ZMetaKey::GetString: lStringOffset names chunk 9
     NO_INDEX = -1
 };
 
 // The four stream offsets of a header, in the order the merge handles them.
 const uint32 s_alStreamFields[4] = { HEADER_STATE_OFFSET, HEADER_QUAT_OFFSET, HEADER_GROUND_OFFSET, HEADER_POSE_OFFSET };
-
-uint32 Read32(const uint8 *p)
-{
-    return p[0] | (p[1] << 8) | (p[2] << 16) | (static_cast<uint32>(p[3]) << 24);
-}
-
-int32 ReadS32(const uint8 *p)
-{
-    return static_cast<int32>(Read32(p));
-}
-
-uint32 Read16(const uint8 *p)
-{
-    return p[0] | (p[1] << 8);
-}
-
-void Write32(uint8 *p, uint32 lValue)
-{
-    p[0] = static_cast<uint8>(lValue);
-    p[1] = static_cast<uint8>(lValue >> 8);
-    p[2] = static_cast<uint8>(lValue >> 16);
-    p[3] = static_cast<uint8>(lValue >> 24);
-}
 
 // ---------------------------------------------------------------------------
 // A growing malloc'd byte buffer; bOk turns false when an allocation fails.
@@ -128,7 +79,7 @@ void BufZero(SBuffer &B, size_t lLength)
 void BufPut32(SBuffer &B, uint32 lValue)
 {
     uint8 a[4];
-    Write32(a, lValue);
+    PortWriteU32LE(a, lValue);
     BufPut(B, a, 4);
 }
 
@@ -160,11 +111,11 @@ struct SChunk {
 SChunk ChunkAt(const uint8 *pFile, uint32 lPos)
 {
     SChunk C;
-    uint32 lTotal = Read32(pFile + lPos + 4);
-    C.lName = Read32(pFile + lPos);
+    uint32 lTotal = PortReadU32LE(pFile + lPos + 4);
+    C.lName = PortReadU32LE(pFile + lPos);
     C.lPos = lPos;
     C.lEnd = lPos + (lTotal & CHUNK_SIZE_MASK);
-    C.lData = (lTotal & CHUNK_TYPE_MASK) ? lPos + Read32(pFile + lPos + 8) : lPos + 8;
+    C.lData = (lTotal & CHUNK_TYPE_MASK) ? lPos + PortReadU32LE(pFile + lPos + 8) : lPos + 8;
     return C;
 }
 
@@ -219,9 +170,9 @@ bool ViewOpen(const uint8 *pFile, SAnmView &V)
     V.pFile = pFile;
     V.lDatabase = V.lTemplates = V.lMetaKeys = V.lMetaStrings = NO_INDEX;
     V.Root = ChunkAt(pFile, 0);
-    if ((Read32(pFile + 4) & CHUNK_TYPE_MASK) != CHUNK_CHILDREN)
+    if ((PortReadU32LE(pFile + 4) & CHUNK_TYPE_MASK) != CHUNK_CHILDREN)
         return false;
-    uint32 lChildren = Read32(pFile + 12);
+    uint32 lChildren = PortReadU32LE(pFile + 12);
     V.pChildren = static_cast<SChunk *>(malloc(sizeof(SChunk) * (lChildren + 1)));
     if (!V.pChildren)
         return false;
@@ -244,11 +195,11 @@ bool ViewOpen(const uint8 *pFile, SAnmView &V)
     const SChunk &Db = V.pChildren[V.lDatabase];
     // ANM chunks are plain on the disc; a database inside another kind is
     // not something this merge rebuilds.
-    if ((Read32(pFile + Db.lPos + 4) & CHUNK_TYPE_MASK) != 0)
+    if ((PortReadU32LE(pFile + Db.lPos + 4) & CHUNK_TYPE_MASK) != 0)
         return false;
     const uint8 *pDb = pFile + Db.lData;
     for (int i = 0; i < MANAGER_WORDS; i++)
-        V.alWords[i] = ReadS32(pDb + 4 * i);
+        V.alWords[i] = PortReadS32LE(pDb + 4 * i);
     V.lAnims = V.alWords[0];
     V.lPos = V.alWords[1];
     V.pHeaders = pDb + 4 * MANAGER_WORDS;
@@ -270,12 +221,12 @@ const uint8 *Header(const SAnmView &V, uint32 i)
 
 int32 HeaderWord(const SAnmView &V, uint32 i, uint32 lField)
 {
-    return ReadS32(Header(V, i) + lField);
+    return PortReadS32LE(Header(V, i) + lField);
 }
 
 int32 HeaderFrames(const SAnmView &V, uint32 i)
 {
-    return static_cast<int16>(Read16(Header(V, i) + HEADER_FRAMES));
+    return static_cast<int16>(PortReadU16LE(Header(V, i) + HEADER_FRAMES));
 }
 
 // The bytes of a stream of lFrames samples at lOffset in m_Data: header,
@@ -286,9 +237,9 @@ uint32 StreamLength(const SAnmView &V, uint32 lOffset, int32 lFrames)
     uint32 lChannels = p[0];
     uint32 lHead = 1 + 3 * lChannels;
     lHead += lHead & 1;
-    uint32 lOffsets = lHead + 6 + 2 * Read16(p + lHead + 2);
+    uint32 lOffsets = lHead + 6 + 2 * PortReadU16LE(p + lHead + 2);
     uint32 lSlots = (static_cast<uint32>(lFrames) + 7) >> 3;
-    return lOffsets + 2 * (lSlots + 1) + 2 * Read16(p + lOffsets + 2 * lSlots);
+    return lOffsets + 2 * (lSlots + 1) + 2 * PortReadU16LE(p + lOffsets + 2 * lSlots);
 }
 
 // The same channel ids with the same types, in the same order.
@@ -461,7 +412,7 @@ bool ChannelsMap(const SAnmView &Pc, const SAnmView &Ps2, uint32 lOffset, uint32
 {
     const uint8 *p = Pc.pStreams + lOffset;
     for (uint32 c = 0; c < p[0]; c++) {
-        int32 lId = MapChannelId(Pc, Ps2, Read16(p + 1 + 2 * c), lCopy);
+        int32 lId = MapChannelId(Pc, Ps2, PortReadU16LE(p + 1 + 2 * c), lCopy);
         if (lId < 0 || lId >= (lCopy == COPY_POSES ? POSE_IDS : BONE_IDS) || (bGround && lId != GROUND_BONE_ID))
             return false;
     }
@@ -513,7 +464,7 @@ STemplates ReadTemplates(const SAnmView &V)
         return T;
     const SChunk &C = V.pChildren[V.lTemplates];
     T.p = V.pFile + C.lData;
-    T.lCount = Read32(T.p);
+    T.lCount = PortReadU32LE(T.p);
     T.pNames = reinterpret_cast<const char *>(T.p + 4 + 8 * T.lCount);
     T.lNamesSize = C.lEnd - C.lData - 4 - 8 * T.lCount;
     return T;
@@ -521,12 +472,12 @@ STemplates ReadTemplates(const SAnmView &V)
 
 const char *TemplateName(const STemplates &T, uint32 i)
 {
-    return T.pNames + Read32(T.p + 4 + 8 * i);
+    return T.pNames + PortReadU32LE(T.p + 4 + 8 * i);
 }
 
 int32 TemplateId(const STemplates &T, uint32 i)
 {
-    return ReadS32(T.p + 8 + 8 * i);
+    return PortReadS32LE(T.p + 8 + 8 * i);
 }
 
 int32 FindTemplate(const STemplates &T, const char *pszName)
@@ -555,22 +506,22 @@ SVariations ReadVariations(const SAnmView &V, const SChunk &C)
     uint32 lSize = C.lEnd - C.lData;
     B.lNameSize = (static_cast<uint32>(strlen(reinterpret_cast<const char *>(B.pChunkData))) + 1 + 3) & ~3u;
     B.pBuffer = B.pChunkData + B.lNameSize;
-    B.lLists = Read32(B.pBuffer);
+    B.lLists = PortReadU32LE(B.pBuffer);
     uint32 lPos = 4;
     for (uint32 l = 0; l < B.lLists; l++) {
-        while (Read32(B.pBuffer + lPos))
+        while (PortReadU32LE(B.pBuffer + lPos))
             lPos += 8;
         lPos += 8;
     }
     B.lListsEnd = lPos;
-    B.lTemplates = Read32(B.pBuffer + lPos + 4);
+    B.lTemplates = PortReadU32LE(B.pBuffer + lPos + 4);
     B.lRest = lSize - B.lNameSize - (lPos + 8 + 4 * B.lTemplates);
     return B;
 }
 
 int32 VariationOffset(const SVariations &B, uint32 lTemplate)
 {
-    return lTemplate < B.lTemplates ? ReadS32(B.pBuffer + B.lListsEnd + 8 + 4 * lTemplate) : NO_INDEX;
+    return lTemplate < B.lTemplates ? PortReadS32LE(B.pBuffer + B.lListsEnd + 8 + 4 * lTemplate) : NO_INDEX;
 }
 
 // A template the PC has and the PS2 lacks.
@@ -696,9 +647,9 @@ void ChooseAnimations(SMergeState &M)
         bOk = bOk && (lPose == -1 || ChannelsMap(Pc, Ps2, lPose, COPY_POSES, false));
         // A meta key string would name the PC chunk 9 (empty on both discs).
         if (bOk && lMeta != -1 && lPcStrings) {
-            uint32 lKeys = Read32(pPcMeta + lMeta);
+            uint32 lKeys = PortReadU32LE(pPcMeta + lMeta);
             for (uint32 k = 1; k <= lKeys && bOk; k++)
-                bOk = Read32(pPcMeta + lMeta + META_KEY_SIZE * k + META_KEY_VALUE) != META_VALUE_STRING;
+                bOk = PortReadU32LE(pPcMeta + lMeta + META_KEY_SIZE * k + META_KEY_VALUE) != META_VALUE_STRING;
         }
         if (!bOk) {
             R.lSkipped++;
@@ -757,7 +708,7 @@ bool BuildData(SMergeState &M)
             continue;
         uint8 *p = M.Data.p + S.lNew;
         for (uint32 c = 0; c < p[0]; c++) {
-            uint32 lId = static_cast<uint32>(MapChannelId(Pc, Ps2, Read16(p + 1 + 2 * c), S.lCopy));
+            uint32 lId = static_cast<uint32>(MapChannelId(Pc, Ps2, PortReadU16LE(p + 1 + 2 * c), S.lCopy));
             p[1 + 2 * c] = static_cast<uint8>(lId);
             p[2 + 2 * c] = static_cast<uint8>(lId >> 8);
         }
@@ -805,19 +756,19 @@ bool BuildDatabase(SMergeState &M)
         uint8 aHeader[HEADER_SIZE];
         memcpy(aHeader, Header(Ps2, j), HEADER_SIZE);
         for (int k = 0; k < 4; k++) {
-            int32 lOffset = ReadS32(aHeader + s_alStreamFields[k]);
+            int32 lOffset = PortReadS32LE(aHeader + s_alStreamFields[k]);
             if (lOffset == -1)
                 continue;
             if (k == 0 && M.pbReplace[j]) {
                 int32 i = M.pPs2ToPc[j];
-                Write32(aHeader + HEADER_STATE_OFFSET,
+                PortWriteU32LE(aHeader + HEADER_STATE_OFFSET,
                     FindStream(M.pPcStreams, M.lPcStreams, HeaderWord(Pc, i, HEADER_STATE_OFFSET), COPY_AS_IS));
                 // m_Size counts the streams: the PC's, whose other streams
                 // have the PS2's sizes.
-                Write32(aHeader + HEADER_SIZE_FIELD, HeaderWord(Pc, i, HEADER_SIZE_FIELD));
+                PortWriteU32LE(aHeader + HEADER_SIZE_FIELD, HeaderWord(Pc, i, HEADER_SIZE_FIELD));
                 continue;
             }
-            Write32(aHeader + s_alStreamFields[k], FindStream(M.pPs2Streams, M.lPs2Streams, lOffset, COPY_AS_IS));
+            PortWriteU32LE(aHeader + s_alStreamFields[k], FindStream(M.pPs2Streams, M.lPs2Streams, lOffset, COPY_AS_IS));
         }
         BufPut(B, aHeader, HEADER_SIZE);
     }
@@ -827,16 +778,16 @@ bool BuildDatabase(SMergeState &M)
         uint8 aHeader[HEADER_SIZE];
         memcpy(aHeader, Header(Pc, i), HEADER_SIZE);
         for (int k = 0; k < 4; k++) {
-            int32 lOffset = ReadS32(aHeader + s_alStreamFields[k]);
+            int32 lOffset = PortReadS32LE(aHeader + s_alStreamFields[k]);
             if (lOffset != -1)
-                Write32(aHeader + s_alStreamFields[k], FindStream(M.pPcStreams, M.lPcStreams, lOffset, StreamCopyKind(k)));
+                PortWriteU32LE(aHeader + s_alStreamFields[k], FindStream(M.pPcStreams, M.lPcStreams, lOffset, StreamCopyKind(k)));
         }
-        int32 lMeta = ReadS32(aHeader + HEADER_META_OFFSET);
+        int32 lMeta = PortReadS32LE(aHeader + HEADER_META_OFFSET);
         if (lMeta != -1) {
-            Write32(aHeader + HEADER_META_OFFSET, static_cast<uint32>(M.MetaKeys.lSize));
-            BufPut(M.MetaKeys, pPcMeta + lMeta, META_KEY_SIZE * (Read32(pPcMeta + lMeta) + 1));
+            PortWriteU32LE(aHeader + HEADER_META_OFFSET, static_cast<uint32>(M.MetaKeys.lSize));
+            BufPut(M.MetaKeys, pPcMeta + lMeta, META_KEY_SIZE * (PortReadU32LE(pPcMeta + lMeta) + 1));
         }
-        int32 lSound = ReadS32(aHeader + HEADER_SOUND_INDEX);
+        int32 lSound = PortReadS32LE(aHeader + HEADER_SOUND_INDEX);
         if (lSound) {
             bool bFound;
             int32 lPs2Sound = MapSound(M.pSounds, M.lSounds, lSound, &bFound);
@@ -844,9 +795,9 @@ bool BuildDatabase(SMergeState &M)
                 M.pReport->lSoundsMapped++;
             else
                 M.pReport->lSoundsDropped++;
-            Write32(aHeader + HEADER_SOUND_INDEX, static_cast<uint32>(lPs2Sound));
+            PortWriteU32LE(aHeader + HEADER_SOUND_INDEX, static_cast<uint32>(lPs2Sound));
         }
-        Write32(aHeader + HEADER_NAME, 0);
+        PortWriteU32LE(aHeader + HEADER_NAME, 0);
         BufPut(B, aHeader, HEADER_SIZE);
     }
     BufPut(B, M.Data.p, M.Data.lSize);
@@ -884,17 +835,17 @@ bool BuildVariations(SMergeState &M, const SVariations &B2, const SVariations &B
         uint32 lPairs = 0;
         bool bOk = true;
         for (;;) {
-            uint32 lAnim = Read32(Bc.pBuffer + lPcOffset + 8 * lPairs + 4);
+            uint32 lAnim = PortReadU32LE(Bc.pBuffer + lPcOffset + 8 * lPairs + 4);
             bOk = bOk && lAnim < Pc.lAnims && M.pPcToMerged[lAnim] >= 0;
-            if (!Read32(Bc.pBuffer + lPcOffset + 8 * lPairs++))
+            if (!PortReadU32LE(Bc.pBuffer + lPcOffset + 8 * lPairs++))
                 break;
         }
         if (!bOk)
             continue;
         pOffsets[n] = static_cast<int32>(B2.lListsEnd + Lists.lSize);
         for (uint32 k = 0; k < lPairs; k++) {
-            BufPut32(Lists, Read32(Bc.pBuffer + lPcOffset + 8 * k));
-            BufPut32(Lists, static_cast<uint32>(M.pPcToMerged[Read32(Bc.pBuffer + lPcOffset + 8 * k + 4)]));
+            BufPut32(Lists, PortReadU32LE(Bc.pBuffer + lPcOffset + 8 * k));
+            BufPut32(Lists, static_cast<uint32>(M.pPcToMerged[PortReadU32LE(Bc.pBuffer + lPcOffset + 8 * k + 4)]));
         }
         lNewLists++;
         M.pNewTemplates[n].lLists++;
@@ -979,7 +930,7 @@ bool BuildTemplates(SMergeState &M)
     uint32 lEntries = 0, lNamesSize = T2.lNamesSize;
     for (uint32 t = 0; t < T2.lCount; t++) {
         pEntries[lEntries].pszName = TemplateName(T2, t);
-        pEntries[lEntries].lNameOffset = Read32(T2.p + 4 + 8 * t);
+        pEntries[lEntries].lNameOffset = PortReadU32LE(T2.p + 4 + 8 * t);
         pEntries[lEntries].lId = TemplateId(T2, t);
         lEntries++;
     }
@@ -1037,10 +988,12 @@ bool BuildFile(SMergeState &M, SBuffer &Out)
     }
     uint32 lDataOffset = static_cast<uint32>(Out.lSize);
     BufPut(Out, Ps2.pFile + Ps2.Root.lData, Ps2.Root.lEnd - Ps2.Root.lData);
-    if (!Out.bOk || Out.lSize > CHUNK_SIZE_MASK)
+    if (!Out.bOk)
         return Fail(M, "out of memory");
-    Write32(Out.p + 4, CHUNK_CHILDREN | static_cast<uint32>(Out.lSize));
-    Write32(Out.p + 8, lDataOffset);
+    if (Out.lSize > CHUNK_SIZE_MASK)
+        return Fail(M, "merged member too large");
+    PortWriteU32LE(Out.p + 4, CHUNK_CHILDREN | static_cast<uint32>(Out.lSize));
+    PortWriteU32LE(Out.p + 8, lDataOffset);
     return true;
 }
 
@@ -1051,7 +1004,7 @@ bool PlainChunks(const SAnmView &V)
         const SChunk &C = V.pChildren[c];
         bool bRebuilt = C.lName == CHUNK_ANIMATIONS || C.lName == CHUNK_VARIATIONS || C.lName == CHUNK_TEMPLATES ||
             C.lName == CHUNK_META_KEYS;
-        if (bRebuilt && (Read32(V.pFile + C.lPos + 4) & CHUNK_TYPE_MASK))
+        if (bRebuilt && (PortReadU32LE(V.pFile + C.lPos + 4) & CHUNK_TYPE_MASK))
             return false;
     }
     return true;
@@ -1069,11 +1022,11 @@ bool PcMergeAnimations(const uint8 *pPs2, size_t lPs2Size, const uint8 *pPc, siz
     *plOut = 0;
     SPcAnimationsReport Check;
     if (!PcCheckAnimations(pPs2, lPs2Size, &Check)) {
-        snprintf(R.szError, sizeof(R.szError), "PS2 member: %s", Check.szError);
+        PcPrefixError(R.szError, sizeof(R.szError), "PS2 member", Check.szError);
         return false;
     }
     if (!PcCheckAnimations(pPc, lPcSize, &Check)) {
-        snprintf(R.szError, sizeof(R.szError), "PC member: %s", Check.szError);
+        PcPrefixError(R.szError, sizeof(R.szError), "PC member", Check.szError);
         return false;
     }
     SMergeState M;
@@ -1122,7 +1075,7 @@ bool PcMergeAnimations(const uint8 *pPs2, size_t lPs2Size, const uint8 *pPc, siz
     R.lDataSize = static_cast<uint32>(M.Data.lSize);
     MergeFree(M);
     if (bOk && !PcCheckAnimations(Out.p, Out.lSize, &Check)) {
-        snprintf(R.szError, sizeof(R.szError), "merged member: %s", Check.szError);
+        PcPrefixError(R.szError, sizeof(R.szError), "merged member", Check.szError);
         bOk = false;
     }
     if (!bOk) {

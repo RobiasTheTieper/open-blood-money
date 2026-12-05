@@ -20,8 +20,6 @@
 #include <SDL3/SDL_log.h>
 #include <SDL3/SDL_stdinc.h>
 
-extern ZSysInterface *g_pSysInterface;
-
 enum EBoneScratchpadSDL {
     SPR_BONE_MATRICES = 0x0,
     SPR_BONE_POSITION = 0x24,
@@ -182,8 +180,7 @@ void ZOldDrawSDL::UpdateBoneModifiersIKH0(ZGeomDrawEntry *pRenderEntryBones)
     if (!pModel->m_Valid)
         return;
     pRenderEntryBones->UpdateActiveNumBones();
-    if (pModel->m_BoneCount != static_cast<int>(pBoneModify->NumActiveBones()))
-        pModel->m_BoneCount = pBoneModify->NumActiveBones();
+    pModel->m_BoneCount = pBoneModify->NumActiveBones();
     pModel->PrepareAnim();
 }
 
@@ -389,10 +386,10 @@ static void PcBoneEnvironmentLight(ZOldDrawBase *pDraw, ZGeomDrawEntry *pGeomDra
     if (!pPrimLight)
         return;
     const float fMultiplier = pPrimLight->fMultiplier;
-    // As the PS2 code has it: the multiplier times the flag test selects the
-    // plain multiplier only when the multiplier is 0 or the flag is clear.
-    const float fShadowed = (fMultiplier * (pPrimLight->lLightControl & PRIMLIGHT_IGNORE_SHADOW_MULT)) ? fMultiplier
-                                                                                                       : fMultiplier * pGeomDrawEntry->GetStaticShadowMultiplier();
+    // The PS2 code tests the multiplier times the flag: the plain multiplier
+    // when both are set, else the shadowed one (also 0 for a 0 multiplier).
+    const bool bIgnoreShadow = fMultiplier != 0.0f && (pPrimLight->lLightControl & PRIMLIGHT_IGNORE_SHADOW_MULT) != 0;
+    const float fShadowed = bIgnoreShadow ? fMultiplier : fMultiplier * pGeomDrawEntry->GetStaticShadowMultiplier();
     const uint32 lFront = pPrimLight->lDiffuseColor;
     float vColor[3];
     vColor[0] = fShadowed * static_cast<float>((lFront >> 17) & 0x7f);
@@ -405,7 +402,7 @@ static void PcBoneEnvironmentLight(ZOldDrawBase *pDraw, ZGeomDrawEntry *pGeomDra
 // OPENBLOOD_TRACE_LIGHTS=N: at the Nth dynamic update, every light the draw
 // knows: geom name, type, control, colour, multiplier, ranges, cone, root
 // position and axis (row 0, the PS2 lighting's direction).
-static void TraceLights(ZOldDrawBase *pDraw, ZOldDrawList<ZLightDrawEntry *, ZArrayBlock> &Lights)
+static void TraceLights(ZOldDrawList<ZLightDrawEntry *, ZArrayBlock> &Lights)
 {
     static int32 s_lAt = -2;
     static int32 s_lCount;
@@ -432,12 +429,11 @@ static void TraceLights(ZOldDrawBase *pDraw, ZOldDrawList<ZLightDrawEntry *, ZAr
             pLight->lLightType != 1 && bRanged ? static_cast<float>(pLight->fCosHotSpot) : 0.0f, M.p0[0], M.p0[1], M.p0[2], M.m0[0][0], M.m0[0][1],
             M.m0[0][2]);
     }
-    (void)pDraw;
 }
 
 void ZOldDrawSDL::UpdateDynamic()
 {
-    TraceLights(this, m_Lights);
+    TraceLights(m_Lights);
     // Frames that went through ZOldDrawBase::Update were updated before their
     // draw list was built; see ZOldDrawSDL::UpdateDynamicBeforeDraw.
     if (m_bDynamicUpdatedForDraw) {

@@ -3,7 +3,7 @@
 
 #include "engine/drawing/old/_sdl/drawlistsdl.h"
 
-class ZGeomDrawEntry;
+struct ZGeomDrawEntry;
 
 // The PC version's projected static shadows on characters (pc_lighting;
 // docs/guide/enhancements.md "PC lighting"). ComputeStaticShadowMultiplier

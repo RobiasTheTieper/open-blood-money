@@ -1,5 +1,7 @@
 #include "engine/drawing/old/_sdl/lightssdl.h"
 #include "engine/drawing/old/_sdl/meshsdl.h"
+#include "engine/drawing/old/_sdl/ptrtablesdl.h"
+#include "engine/drawing/old/_sdl/rendermathsdl.h"
 #include "engine/drawing/_sdl/pclightingsdl.h"
 #include "engine/system/_sdl/pcdata/pcdata.h"
 #include "engine/drawing/_ps2/zprimcontrolps2.h"
@@ -108,23 +110,9 @@ static float Smoothstep(float fValue)
     return fValue * fValue * (3.0f - 2.0f * fValue);
 }
 
-static float Dot(const float *a, const float *b)
-{
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
 static float Luminance(const float *pColor)
 {
     return (pColor[0] * LIGHT_LUMINANCE_RED + pColor[1] * LIGHT_LUMINANCE_GREEN + pColor[2] * LIGHT_LUMINANCE_BLUE) * LIGHT_LUMINANCE_SCALE;
-}
-
-static void Normalize(float *v)
-{
-    float fLength = SDL_sqrtf(Dot(v, v));
-    if (fLength > 0.0f) {
-        for (uint32 c = 0; c != 3; c++)
-            v[c] /= fLength;
-    }
 }
 
 static void ToObjectPoint(float *pOut, const float *pPoint, const ZMatrix *pObjectToRoot)
@@ -135,31 +123,9 @@ static void ToObjectPoint(float *pOut, const float *pPoint, const ZMatrix *pObje
     vmtmul(pOut, Delta, pObjectToRoot->m0[0]);
 }
 
-static uint32 GeomLightsHash(const ZGeomDrawEntry *pGeomDraw, uint32 lCapacity)
+static SGeomLightsSDL *GeomLightsSlot(const ZGeomDrawEntry *pGeomDraw)
 {
-    uintptr lKey = reinterpret_cast<uintptr>(pGeomDraw) >> 4;
-    return static_cast<uint32>((lKey * 0x9e3779b97f4a7c15ull) >> 32) & (lCapacity - 1);
-}
-
-static SGeomLightsSDL *GeomLightsSlot(SGeomLightsSDL *pSlots, uint32 lCapacity, const ZGeomDrawEntry *pGeomDraw)
-{
-    uint32 lIndex = GeomLightsHash(pGeomDraw, lCapacity);
-    while (pSlots[lIndex].pGeomDraw && pSlots[lIndex].pGeomDraw != pGeomDraw)
-        lIndex = (lIndex + 1) & (lCapacity - 1);
-    return &pSlots[lIndex];
-}
-
-static void GrowGeomLights()
-{
-    uint32 lCapacity = s_lGeomLightsCapacity ? s_lGeomLightsCapacity * 2 : LIGHTS_CACHE_INITIAL;
-    SGeomLightsSDL *pSlots = static_cast<SGeomLightsSDL *>(SDL_calloc(lCapacity, sizeof(SGeomLightsSDL)));
-    for (uint32 i = 0; i != s_lGeomLightsCapacity; i++) {
-        if (s_pGeomLights[i].pGeomDraw)
-            *GeomLightsSlot(pSlots, lCapacity, s_pGeomLights[i].pGeomDraw) = s_pGeomLights[i];
-    }
-    SDL_free(s_pGeomLights);
-    s_pGeomLights = pSlots;
-    s_lGeomLightsCapacity = lCapacity;
+    return PtrTableSlotSDL(s_pGeomLights, s_lGeomLightsCapacity, &SGeomLightsSDL::pGeomDraw, pGeomDraw);
 }
 
 void LightsCacheClear()
@@ -174,7 +140,7 @@ const SLightSetSDL *LightsForGeom(const ZGeomDrawEntry *pGeomDraw)
 {
     if (!s_lGeomLightsCapacity || s_lGeomLightsGeneration != MeshCacheGeneration())
         return 0;
-    SGeomLightsSDL *pSlot = GeomLightsSlot(s_pGeomLights, s_lGeomLightsCapacity, pGeomDraw);
+    SGeomLightsSDL *pSlot = GeomLightsSlot(pGeomDraw);
     return pSlot->pGeomDraw && pSlot->bGathered ? &pSlot->Set : 0;
 }
 
@@ -182,7 +148,7 @@ void LightsForgetGeom(const ZGeomDrawEntry *pGeomDraw)
 {
     if (!s_lGeomLightsCapacity || s_lGeomLightsGeneration != MeshCacheGeneration())
         return;
-    SGeomLightsSDL *pSlot = GeomLightsSlot(s_pGeomLights, s_lGeomLightsCapacity, pGeomDraw);
+    SGeomLightsSDL *pSlot = GeomLightsSlot(pGeomDraw);
     if (!pSlot->pGeomDraw)
         return;
     pSlot->bGathered = false;
@@ -193,9 +159,9 @@ SLightSetSDL *LightsStoreForGeom(const ZGeomDrawEntry *pGeomDraw)
 {
     if (s_lGeomLightsGeneration != MeshCacheGeneration())
         LightsCacheClear();
-    if ((s_lGeomLightsCount + 1) * 2 > s_lGeomLightsCapacity)
-        GrowGeomLights();
-    SGeomLightsSDL *pSlot = GeomLightsSlot(s_pGeomLights, s_lGeomLightsCapacity, pGeomDraw);
+    if (!PtrTableReserveSDL(&s_pGeomLights, &s_lGeomLightsCapacity, s_lGeomLightsCount, LIGHTS_CACHE_INITIAL, &SGeomLightsSDL::pGeomDraw))
+        return 0;
+    SGeomLightsSDL *pSlot = GeomLightsSlot(pGeomDraw);
     if (!pSlot->pGeomDraw) {
         pSlot->pGeomDraw = pGeomDraw;
         s_lGeomLightsCount++;
@@ -328,11 +294,11 @@ bool LightsBoneSet(ZGeomDrawEntry *pGeomDraw, SLightSetSDL *pSet)
         return false;
     SDL_zerop(pSet);
     for (uint32 k = 0; k != BONE_DIRECT_LIGHT_COUNT; k++) {
-        const SBoneDirectionalLight &light = pLights->aLights[k];
+        const SBoneDirectionalLight &Light = pLights->aLights[k];
         SLightSDL *pOut = &pSet->Lights[pSet->lNrLights++];
         pOut->lType = LIGHT_DIRECTIONAL;
-        v3copy(pOut->vAxis, light.vDirection);
-        v3copy(pOut->vColor, light.vColor);
+        v3copy(pOut->vAxis, Light.vDirection);
+        v3copy(pOut->vColor, Light.vColor);
     }
     v3copy(pSet->vAmbient, pLights->vAmbient);
     return true;
@@ -362,14 +328,7 @@ static void PackedAxis(float *pOut, const float *pRootAxis, const ZMatrix *pObje
     for (uint32 c = 0; c != 3; c++)
         Axis[c] = (static_cast<float>(PackedAxisByte(pRootAxis[c])) - LIGHT_AXIS_BIAS) * LIGHT_AXIS_SCALE;
     vmtmul(pOut, Axis, pObjectToRoot->m0[0]);
-    Normalize(pOut);
-}
-
-static void Cross(float *pOut, const float *a, const float *b)
-{
-    pOut[0] = a[1] * b[2] - a[2] * b[1];
-    pOut[1] = a[2] * b[0] - a[0] * b[2];
-    pOut[2] = a[0] * b[1] - a[1] * b[0];
+    RenderNormalize3(pOut);
 }
 
 static void SquareFrustum(SStaticLightSDL *pOut, const SLightSDL *pLight)
@@ -378,8 +337,8 @@ static void SquareFrustum(SStaticLightSDL *pOut, const SLightSDL *pLight)
     pOut->fTanSide = fTanFallOff * SDL_sqrtf(pLight->fAspect);
     pOut->fTanUp = pOut->fTanSide / pLight->fAspect;
     pOut->fHotScale = 1.0f / (1.0f - SDL_tanf(pLight->fHotSpot) / fTanFallOff);
-    Cross(pOut->vUp, pOut->vAxis, pOut->vSide);
-    Normalize(pOut->vUp);
+    RenderCross3(pOut->vUp, pOut->vAxis, pOut->vSide);
+    RenderNormalize3(pOut->vUp);
 }
 
 static void StaticSquare(SStaticLightSDL *pOut, const SLightSDL *pLight, const ZMatrix *pObjectToRoot)
@@ -422,7 +381,7 @@ void LightsStaticSetup(const SLightSetSDL *pSet, const ZMatrix *pObjectToRoot, S
             SStaticLightSDL *pStatic = &pOut->Lights[pOut->lNrLights++];
             pStatic->lType = LIGHT_DIRECTIONAL;
             vmtmul(pStatic->vAxis, pLight->vAxis, pObjectToRoot->m0[0]);
-            Normalize(pStatic->vAxis);
+            RenderNormalize3(pStatic->vAxis);
             v3copy(pStatic->vColor, pLight->vColor);
             continue;
         }
@@ -448,28 +407,28 @@ static float LightFactor(const SStaticLightSDL *pLight, const float *pPosition, 
 {
     if (pLight->lType == LIGHT_DIRECTIONAL) {
         v3copy(pToLight, pLight->vAxis);
-        float fFacing = Dot(pNormal, pToLight);
+        float fFacing = RenderDot3(pNormal, pToLight);
         return fFacing > 0.0f ? fFacing : 0.0f;
     }
     float Delta[3];
     for (uint32 c = 0; c != 3; c++)
         Delta[c] = pLight->vPosition[c] - pPosition[c];
-    float fDistance = SDL_sqrtf(Dot(Delta, Delta));
+    float fDistance = SDL_sqrtf(RenderDot3(Delta, Delta));
     if (!(fDistance > 0.0f))
         return 0.0f;
     for (uint32 c = 0; c != 3; c++)
         pToLight[c] = Delta[c] / fDistance;
     float fFactor = Clamp01(pLight->fRangeOffset + pLight->fRangeScale * fDistance);
-    float fFacing = Dot(pNormal, pToLight);
+    float fFacing = RenderDot3(pNormal, pToLight);
     fFactor *= fFacing > 0.0f ? fFacing : 0.0f;
     if (pLight->lType == LIGHT_CONE)
-        fFactor *= Smoothstep(Clamp01((-Dot(pLight->vAxis, pToLight) - pLight->fCosFallOff) * pLight->fConeScale));
+        fFactor *= Smoothstep(Clamp01((-RenderDot3(pLight->vAxis, pToLight) - pLight->fCosFallOff) * pLight->fConeScale));
     if (pLight->lType == LIGHT_SQUARE) {
-        float fDepth = -Dot(pLight->vAxis, pToLight);
+        float fDepth = -RenderDot3(pLight->vAxis, pToLight);
         if (!(fDepth > 0.0f))
             return 0.0f;
-        float fSide = SDL_fabsf(Dot(pLight->vSide, pToLight) / fDepth) / pLight->fTanSide;
-        float fUp = SDL_fabsf(Dot(pLight->vUp, pToLight) / fDepth) / pLight->fTanUp;
+        float fSide = SDL_fabsf(RenderDot3(pLight->vSide, pToLight) / fDepth) / pLight->fTanSide;
+        float fUp = SDL_fabsf(RenderDot3(pLight->vUp, pToLight) / fDepth) / pLight->fTanUp;
         fFactor *= Smoothstep(Clamp01((1.0f - fSide) * pLight->fHotScale)) * Smoothstep(Clamp01((1.0f - fUp) * pLight->fHotScale));
     }
     return fFactor;
@@ -477,7 +436,7 @@ static float LightFactor(const SStaticLightSDL *pLight, const float *pPosition, 
 
 void LightsStaticVertex(const SStaticLightingSDL *pLighting, const float *pPosition, const float *pNormal, uint8 *pColor)
 {
-    float fFacing = Dot(pLighting->vEnvDirection, pNormal);
+    float fFacing = RenderDot3(pLighting->vEnvDirection, pNormal);
     float Color[3];
     for (uint32 c = 0; c != 3; c++) {
         float fDirect = pLighting->vEnvDirectionColor[c];
@@ -501,15 +460,15 @@ void LightsStaticVertex(const SStaticLightingSDL *pLighting, const float *pPosit
             N[c] = pNormal[c];
             A[c] = pLighting->vEnvDirection[c];
         }
-        Normalize(N);
-        Normalize(A);
-        float fSun = -Dot(A, N);
+        RenderNormalize3(N);
+        RenderNormalize3(A);
+        float fSun = -RenderDot3(A, N);
         fSun = fSun > 0.0f ? fSun : 0.0f;
         float Bent[3];
         for (uint32 c = 0; c != 3; c++)
             Bent[c] = N[c] + (-A[c] - N[c]) * fSun;
-        float fLength = SDL_sqrtf(Dot(Bent, Bent));
-        float fWeight = fLength > 0.0f ? Dot(Bent, N) / fLength : 1.0f;
+        float fLength = SDL_sqrtf(RenderDot3(Bent, Bent));
+        float fWeight = fLength > 0.0f ? RenderDot3(Bent, N) / fLength : 1.0f;
         fWeight = fWeight > 0.0f ? fWeight : 0.0f;
         for (uint32 c = 0; c != 3; c++)
             Color[c] *= fWeight;
@@ -538,7 +497,7 @@ static float PcLuminance(const float *pColor)
 void LightsStaticVertexSplit(const SStaticLightingSDL *pLighting, const float *pPosition, const float *pNormal, float *pAmbient,
     float *pDirection, float *pColor)
 {
-    float fFacing = Dot(pLighting->vEnvDirection, pNormal);
+    float fFacing = RenderDot3(pLighting->vEnvDirection, pNormal);
     float fSun = fFacing < 0.0f ? -fFacing : 0.0f;
     float Sun[3];
     for (uint32 c = 0; c != 3; c++)
@@ -576,7 +535,7 @@ void LightsStaticVertexSplit(const SStaticLightingSDL *pLighting, const float *p
             pColor[c] = (fDirect + fAmbient) * 0.5f + (fAmbient - fDirect) * 0.5f * fFacing;
             Bent[c] = pNormal[c] + (-pLighting->vEnvDirection[c] - pNormal[c]) * fSun;
         }
-        Normalize(Bent);
+        RenderNormalize3(Bent);
         float fWeight = PcLuminance(pColor);
         for (uint32 c = 0; c != 3; c++)
             pDirection[c] = Bent[c] * fWeight;
@@ -584,8 +543,8 @@ void LightsStaticVertexSplit(const SStaticLightingSDL *pLighting, const float *p
         // so with the division by D.N below and the shader's saturate(D.N) a
         // surface lit by the hemisphere alone gets colour x V.N.
         if (LightsPcEnvironment()) {
-            float fNormalLength = SDL_sqrtf(Dot(pNormal, pNormal));
-            float fCos = fNormalLength > 0.0f ? Dot(Bent, pNormal) / fNormalLength : 1.0f;
+            float fNormalLength = SDL_sqrtf(RenderDot3(pNormal, pNormal));
+            float fCos = fNormalLength > 0.0f ? RenderDot3(Bent, pNormal) / fNormalLength : 1.0f;
             fCos = fCos > 0.0f ? fCos : 0.0f;
             for (uint32 c = 0; c != 3; c++)
                 pColor[c] *= fCos;
@@ -618,18 +577,18 @@ void LightsStaticVertexSplit(const SStaticLightingSDL *pLighting, const float *p
             pDirection[c] += ToLight[c] * fWeight;
         }
     }
-    float fLength = SDL_sqrtf(Dot(pDirection, pDirection));
+    float fLength = SDL_sqrtf(RenderDot3(pDirection, pDirection));
     if (!(fLength > 0.0f)) {
         // No light: the PC writes a zero direction; the normal keeps N.L
         // defined and the colour is 0 anyway.
         v3copy(pDirection, pNormal);
-        Normalize(pDirection);
+        RenderNormalize3(pDirection);
         return;
     }
     for (uint32 c = 0; c != 3; c++)
         pDirection[c] /= fLength;
-    float fNormalLength = SDL_sqrtf(Dot(pNormal, pNormal));
-    float fCos = fNormalLength > 0.0f ? Dot(pNormal, pDirection) / fNormalLength : 1.0f;
+    float fNormalLength = SDL_sqrtf(RenderDot3(pNormal, pNormal));
+    float fCos = fNormalLength > 0.0f ? RenderDot3(pNormal, pDirection) / fNormalLength : 1.0f;
     float fScale = fCos > 0.0f ? 1.0f / fCos : 0.0f;
     if (fScale > LIGHT_SPLIT_MAX_SCALE)
         fScale = LIGHT_SPLIT_MAX_SCALE;
@@ -664,25 +623,25 @@ void LightsDot3Setup(const SLightSetSDL *pSet, const ZMatrix *pObjectToRoot, SDo
         if (pLight->lType == LIGHT_CONE) {
             pDot3->shape = DOT3_CIRCULAR_SPOT;
             vmtmul(pDot3->axis, pLight->vAxis, pObjectToRoot->m0[0]);
-            Normalize(pDot3->axis);
+            RenderNormalize3(pDot3->axis);
             pDot3->coneScale = pLight->fConeScale;
             pDot3->coneOffset = -pLight->fCosFallOff * pLight->fConeScale;
         }
         if (pLight->lType == LIGHT_SQUARE) {
             pDot3->shape = DOT3_SQUARE_SPOT;
-            SStaticLightSDL frustum;
-            vmtmul(frustum.vAxis, pLight->vAxis, pObjectToRoot->m0[0]);
-            vmtmul(frustum.vSide, pLight->vSide, pObjectToRoot->m0[0]);
-            Normalize(frustum.vAxis);
-            Normalize(frustum.vSide);
-            SquareFrustum(&frustum, pLight);
-            for (int c = 0; c < 3; c++) {
-                int row = (2 - c) * 3;
-                pDot3->projection[row] = frustum.vSide[c] * (frustum.fHotScale / frustum.fTanSide);
-                pDot3->projection[row + 1] = frustum.vUp[c] * (frustum.fHotScale / frustum.fTanUp);
-                pDot3->projection[row + 2] = frustum.vAxis[c];
+            SStaticLightSDL Frustum;
+            vmtmul(Frustum.vAxis, pLight->vAxis, pObjectToRoot->m0[0]);
+            vmtmul(Frustum.vSide, pLight->vSide, pObjectToRoot->m0[0]);
+            RenderNormalize3(Frustum.vAxis);
+            RenderNormalize3(Frustum.vSide);
+            SquareFrustum(&Frustum, pLight);
+            for (uint32 c = 0; c != 3; c++) {
+                uint32 lRow = (2 - c) * 3;
+                pDot3->projection[lRow] = Frustum.vSide[c] * (Frustum.fHotScale / Frustum.fTanSide);
+                pDot3->projection[lRow + 1] = Frustum.vUp[c] * (Frustum.fHotScale / Frustum.fTanUp);
+                pDot3->projection[lRow + 2] = Frustum.vAxis[c];
             }
-            pDot3->coneOffset = -frustum.fHotScale;
+            pDot3->coneOffset = -Frustum.fHotScale;
         }
         pOut->lNrLights++;
     }
@@ -813,12 +772,12 @@ static float PrettyFactor(const float *pLightPosition, float fRangeOffset, float
     float Delta[3];
     for (uint32 c = 0; c != 3; c++)
         Delta[c] = pLightPosition[c] - pPosition[c];
-    float fDistance = SDL_sqrtf(Dot(Delta, Delta));
+    float fDistance = SDL_sqrtf(RenderDot3(Delta, Delta));
     if (!(fDistance > 0.0f))
         return 0.0f;
     for (uint32 c = 0; c != 3; c++)
         pToLight[c] = Delta[c] / fDistance;
-    float fFacing = Dot(pNormal, pToLight);
+    float fFacing = RenderDot3(pNormal, pToLight);
     return Clamp01(fRangeOffset + fRangeScale * fDistance) * (fFacing > 0.0f ? fFacing : 0.0f);
 }
 
@@ -845,7 +804,7 @@ void LightsPrettyVertex(const uint32 *pBuffer, const float *pPosition, const flo
         const SPrettySpotSDL *pSpot = reinterpret_cast<const SPrettySpotSDL *>(pRead);
         float ToLight[3];
         float fFactor = PrettyFactor(pSpot->vPosition, pSpot->fRangeOffset, pSpot->fRangeScale, pPosition, Normal, ToLight);
-        fFactor *= Smoothstep(Clamp01(-Dot(pSpot->vAxis, ToLight) * pSpot->fConeScale + pSpot->fConeOffset));
+        fFactor *= Smoothstep(Clamp01(-RenderDot3(pSpot->vAxis, ToLight) * pSpot->fConeScale + pSpot->fConeOffset));
         for (uint32 c = 0; c != 3; c++)
             Bgr[c] += pSpot->vColor[c] * fFactor;
         pRead += sizeof(SPrettySpotSDL);

@@ -34,7 +34,6 @@
 #include "imgui.h"
 #include "mobile/haptics.h"
 #include "openblood/crt.h"
-#include <math.h>
 
 #if defined(SDL_PLATFORM_ANDROID)
 #include <jni.h>
@@ -166,6 +165,7 @@ static bool IsInstinctModActive()
     return false;
 }
 
+// Whether a mod's choice setting is set to pszChoice.
 static void QueryViewport(SDL_Window *pWindow, STouchViewportSDL *pOut)
 {
     SDL_zero(*pOut);
@@ -335,9 +335,7 @@ static void QueryGameContext(STouchContextSDL *pCtx)
     // Reload shows with a firearm ready, spare ammunition and room in the clip.
     pCtx->bCanReload = pCtx->bHasFirearm && pRWeapon->GetProjectilesInMagazine() < pRWeapon->GetProjectilesPerMagazine() &&
         pHitman->GetNumberOfAmmoClips(pRWeapon) > 0;
-    const SModSettingDef *pAimAssist = ModManagerFindSetting("openblood.reprisal_aim", "aim_assist");
-    pCtx->bLockon = pAimAssist && pAimAssist->eType == MOD_SETTING_CHOICE && pAimAssist->lValueChoice >= 0 &&
-        pAimAssist->lValueChoice < pAimAssist->lChoiceCount && SDL_strcmp(pAimAssist->aszChoices[pAimAssist->lValueChoice], "Lock-on") == 0;
+    pCtx->bLockon = ModManagerSettingChoiceIs("openblood.reprisal_aim", "aim_assist", "Lock-on");
 
     if (pOsd) {
         if (ZActionMenu *pActionMenu = pOsd->GetActionMenu()) {
@@ -979,9 +977,7 @@ static void DrawContextPill(ImDrawList *pList, ImVec2 Anchor, float fFontSize, c
 
 static bool ReprisalTouchLayout()
 {
-    const SModSettingDef *style = ModManagerFindSetting("openblood.hud_style", "style");
-    return style && style->eType == MOD_SETTING_CHOICE && style->lValueChoice >= 0 && style->lValueChoice < style->lChoiceCount &&
-        SDL_strcmp(style->aszChoices[style->lValueChoice], "Reprisal") == 0;
+    return ModManagerSettingChoiceIs("openblood.hud_style", "style", "Reprisal");
 }
 
 // The Reprisal layout's icon for a gameplay button, chosen from the context.
@@ -1219,7 +1215,7 @@ static void DrawCircleTouchButton(ImDrawList *pList, const STouchButtonRectSDL &
     } else if (B.eId == TOUCH_BTN_PICKUP && Snap.Context.bHasPickup && Snap.Context.szPickupLabel[0]) {
         DrawContextPill(pList, ImVec2(C.x, C.y - fR - 5.0f), SDL_max(10.0f, fR * 0.42f), Snap.Context.szPickupLabel,
             fAlpha, HUD_YELLOW);
-    } else if (!Snap.Context.bReprisalLayout && B.pszLabel && B.pszLabel[0] &&
+    } else if (B.pszLabel && B.pszLabel[0] &&
         (B.eId == TOUCH_BTN_DROP || B.eId == TOUCH_BTN_THROW || B.eId == TOUCH_BTN_SNEAK || B.eId == TOUCH_BTN_INSTINCT ||
             B.eId == TOUCH_BTN_HOLSTER || B.eId == TOUCH_BTN_INVENTORY || B.eId == TOUCH_BTN_RELOAD)) {
         // Subtle compact condensed micro-caption under the disc.
@@ -2084,7 +2080,7 @@ void TouchControlsDraw()
         DrawModeBannerHint(pList, Snap.Viewport, "DRAG TO PAN   |   PINCH TO ZOOM", fOpacity);
 
     // 4. Tactile expanding tap ripples (menus).
-    for (int32 i = 0; i < 4; i++) {
+    for (int32 i = 0; i < static_cast<int32>(SDL_arraysize(Snap.aRipples)); i++) {
         const STouchRippleSDL &R = Snap.aRipples[i];
         if (!R.bActive)
             continue;

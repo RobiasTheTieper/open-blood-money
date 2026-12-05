@@ -180,21 +180,15 @@ static const char *UserRoot()
 #endif
         }
 
-        if (szCandidate[0]) {
-            if (IsDirectoryWritable(szCandidate)) {
-                CommitRoot(szCandidate, pszMode, bOverridden);
-            } else {
-                char szPlatform[USER_FILE_MAX_PATH];
-                if (!UserPlatformDir(szPlatform))
-                    SDL_strlcpy(szPlatform, "./", sizeof(szPlatform));
-                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "user dir: %s is not writable, falling back to %s",
-                    szCandidate, szPlatform);
-                CommitRoot(szPlatform, "platform", false);
-            }
+        if (szCandidate[0] && IsDirectoryWritable(szCandidate)) {
+            CommitRoot(szCandidate, pszMode, bOverridden);
         } else {
             char szPlatform[USER_FILE_MAX_PATH];
             if (!UserPlatformDir(szPlatform))
                 SDL_strlcpy(szPlatform, "./", sizeof(szPlatform));
+            if (szCandidate[0])
+                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "user dir: %s is not writable, falling back to %s",
+                    szCandidate, szPlatform);
             CommitRoot(szPlatform, "platform", false);
         }
     }
@@ -215,7 +209,7 @@ bool UserRootIsOverridden()
 const char *UserRootMode()
 {
     UserRoot();
-    return s_pszRootMode ? s_pszRootMode : "platform";
+    return s_pszRootMode;
 }
 
 void UserLogRootOnce()
@@ -329,36 +323,28 @@ static bool BackupExistingFile(const char *pszPath)
     return false;
 }
 
-bool UserWriteFile(const char *pszPath, const void *pData, size_t lSize)
+// Writes a temporary file beside pszPath and renames it over pszPath, keeping
+// the old file as <path>.bak first when bBackup is set.
+static bool WriteFileReplacing(const char *pszPath, const void *pData, size_t lSize, bool bBackup)
 {
     char szTemp[USER_FILE_MAX_PATH];
     const int lLength = SDL_snprintf(szTemp, sizeof(szTemp), "%s.%08x.part", pszPath, SDL_rand_bits());
     if (lLength < 0 || lLength >= USER_FILE_MAX_PATH || !UserFileMakeParent(pszPath))
         return false;
-    if (WriteFlushedFile(szTemp, pData, lSize) && SDL_RenamePath(szTemp, pszPath))
+    if (WriteFlushedFile(szTemp, pData, lSize) && (!bBackup || BackupExistingFile(pszPath)) && SDL_RenamePath(szTemp, pszPath))
         return true;
     SDL_RemovePath(szTemp);
     return false;
 }
 
+bool UserWriteFile(const char *pszPath, const void *pData, size_t lSize)
+{
+    return WriteFileReplacing(pszPath, pData, lSize, false);
+}
+
 bool UserWriteFileBackup(const char *pszPath, const void *pData, size_t lSize)
 {
-    char szTemp[USER_FILE_MAX_PATH];
-    const int lLength = SDL_snprintf(szTemp, sizeof(szTemp), "%s.%08x.part", pszPath, SDL_rand_bits());
-    if (lLength < 0 || lLength >= USER_FILE_MAX_PATH || !UserFileMakeParent(pszPath))
-        return false;
-    if (!WriteFlushedFile(szTemp, pData, lSize)) {
-        SDL_RemovePath(szTemp);
-        return false;
-    }
-    if (!BackupExistingFile(pszPath)) {
-        SDL_RemovePath(szTemp);
-        return false;
-    }
-    if (SDL_RenamePath(szTemp, pszPath))
-        return true;
-    SDL_RemovePath(szTemp);
-    return false;
+    return WriteFileReplacing(pszPath, pData, lSize, true);
 }
 
 bool UserRenameDamagedFile(const char *pszPath, char *pszDamagedPath, size_t lDamagedSize)

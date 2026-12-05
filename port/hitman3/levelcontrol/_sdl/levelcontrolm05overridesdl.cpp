@@ -38,12 +38,15 @@ static const char *DoorText(const char *pszKey)
     return g_pEngineData->m_pLocaleResources->GetResourceText("", pszKey);
 }
 
+// The game's multi-character constant 'KEYS', as GCC packs it.
+static const int32 CHUNK_KEYS = ('K' << 24) | ('E' << 16) | ('Y' << 8) | 'S';
+
 // Port copy of 0x003f0750: ZHM3LevelControlM05::Init2 (464 bytes) (src/hitman3/levelcontrol/levelcontrolm05.cpp)
 void ZHM3LevelControlM05::Init2()
 {
     m_pGarageGeom = ZGEOM::RefToPtr(m_rGarageDoor);
     m_pGarageGeom->GetRootTM(m_mGarageDoorOffset, m_vGarageDoorOffset);
-    CHUNKFILE *pChunk = m_pGarageGeom->GetChunkData('KEYS');
+    CHUNKFILE *pChunk = m_pGarageGeom->GetChunkData(CHUNK_KEYS);
     m_GarageAnim.Create(pChunk, 0, false, 25.0f);
     m_eState = eGOpened;
     m_fGarageAnimTime = 0.0f;

@@ -85,17 +85,14 @@ bool PrimStripsFitUnpackBuffer(uint32 lPrim)
     return true;
 }
 
-// The vertices of the sub-meshes of a bone-strip part that the game draws as
-// solid (shown, the most detailed level, not blended as light, not on a bone
-// the item hides), in the part's frame; SDL_free them. As the HUD's item
-// silhouettes read them (itemsilhouettesdl.cpp).
-float *BoneStripPoints(const ZBaseGeom *pPart, uint32 *plNrPoints)
+} // namespace
+
+void PortVisitSolidSubMeshes(const ZBaseGeom *pPart, PortSolidSubMeshVisit pfnVisit, void *pContext)
 {
-    *plNrPoints = 0;
     const uint32 lPrim = pPart->GetPrimHandle();
     SPrimDecodeSizes Sizes;
     if (!PrimDecodeQuery(lPrim, &Sizes) || !Sizes.lNrSubMeshes || !Sizes.lNrVertices || !Sizes.lNrIndices)
-        return 0;
+        return;
     SPrimDecodeMesh Mesh;
     SDL_zero(Mesh);
     Mesh.Capacity = Sizes;
@@ -103,37 +100,65 @@ float *BoneStripPoints(const ZBaseGeom *pPart, uint32 *plNrPoints)
     Mesh.pVertices = static_cast<SPrimDecodeVertex *>(SDL_calloc(Sizes.lNrVertices, sizeof(SPrimDecodeVertex)));
     Mesh.pIndices = static_cast<uint16 *>(SDL_calloc(Sizes.lNrIndices, sizeof(uint16)));
     Mesh.pKeyVertices = static_cast<SPrimDecodeVertex *>(SDL_calloc(Sizes.lNrKeyVertices ? Sizes.lNrKeyVertices : 1, sizeof(SPrimDecodeVertex)));
-    float *pPoints = static_cast<float *>(SDL_malloc(Sizes.lNrVertices * 3 * sizeof(float)));
     uint32 lHiddenBones = 0;
     ZGEOM *pGeom = pPart->GetGeom();
     if (pGeom && IsGeomType<ZLNKOBJ>(pGeom)) {
         ZBoneModifyBase *pBones = static_cast<ZLNKOBJ *>(pGeom)->GetBoneModifier();
         lHiddenBones = pBones ? pBones->GetHiddenBoneIds() : 0;
     }
-    if (pPoints && Mesh.pSubMeshes && Mesh.pVertices && Mesh.pIndices && Mesh.pKeyVertices && PrimDecode(lPrim, &Mesh)) {
+    if (Mesh.pSubMeshes && Mesh.pVertices && Mesh.pIndices && Mesh.pKeyVertices && PrimDecode(lPrim, &Mesh)) {
         for (uint32 s = 0; s != Mesh.Used.lNrSubMeshes; s++) {
             const SPrimDecodeSubMesh &Sub = Mesh.pSubMeshes[s];
             if ((Sub.lFlags & PRIMDECODE_HIDDEN) || !(Sub.lLODControl & 1u))
                 continue;
+            // Light rather than matter: a laser's beam and dot, a lens's
+            // glint.
             if (Sub.lDrawMode & (PRIMDRAWMODE_ADDITIVE | PRIMDRAWMODE_UNLIT_ADDITIVE | PRIMDRAWMODE_SUBTRACTIVE | PRIMDRAWMODE_MULTIPLY))
                 continue;
             if ((Sub.lFlags & PRIMDECODE_RIGID_BONE) && Sub.lRigidBoneId < 32 && (lHiddenBones & (1u << Sub.lRigidBoneId)))
                 continue;
-            for (uint32 v = 0; v != Sub.lNrVertices && Sub.lFirstVertex + v < Mesh.Used.lNrVertices; v++) {
-                vcopy(&pPoints[*plNrPoints * 3], Mesh.pVertices[Sub.lFirstVertex + v].vPosition);
-                (*plNrPoints)++;
-            }
+            pfnVisit(Mesh, Sub, pContext);
         }
     }
     SDL_free(Mesh.pSubMeshes);
     SDL_free(Mesh.pVertices);
     SDL_free(Mesh.pIndices);
     SDL_free(Mesh.pKeyVertices);
-    if (!*plNrPoints) {
-        SDL_free(pPoints);
+}
+
+namespace {
+struct SBoneStripPoints {
+    float *pPoints;
+    uint32 lNrPoints;
+};
+
+void BoneStripPointsVisit(const SPrimDecodeMesh &Mesh, const SPrimDecodeSubMesh &Sub, void *pContext)
+{
+    SBoneStripPoints *pOut = static_cast<SBoneStripPoints *>(pContext);
+    if (!pOut->pPoints)
+        pOut->pPoints = static_cast<float *>(SDL_malloc(Mesh.Capacity.lNrVertices * 3 * sizeof(float)));
+    if (!pOut->pPoints)
+        return;
+    for (uint32 v = 0; v != Sub.lNrVertices && Sub.lFirstVertex + v < Mesh.Used.lNrVertices; v++) {
+        vcopy(&pOut->pPoints[pOut->lNrPoints * 3], Mesh.pVertices[Sub.lFirstVertex + v].vPosition);
+        pOut->lNrPoints++;
+    }
+}
+
+// The vertices of the solid sub-meshes of a bone-strip part
+// (PortVisitSolidSubMeshes), in the part's frame; SDL_free them.
+float *BoneStripPoints(const ZBaseGeom *pPart, uint32 *plNrPoints)
+{
+    SBoneStripPoints Out;
+    Out.pPoints = 0;
+    Out.lNrPoints = 0;
+    PortVisitSolidSubMeshes(pPart, BoneStripPointsVisit, &Out);
+    *plNrPoints = Out.lNrPoints;
+    if (!Out.lNrPoints) {
+        SDL_free(Out.pPoints);
         return 0;
     }
-    return pPoints;
+    return Out.pPoints;
 }
 } // namespace
 

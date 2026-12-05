@@ -8,11 +8,6 @@
 // memory-card files under mc0/savestates/, so a state can be handed to a future
 // run of the port and loaded straight back into the game.
 enum {
-    // The engine's scene loader always reads the whole save block, so a state
-    // is padded to the same sizes the PlayStation 2 memory card files use.
-    DEBUG_STATE_CONTROL_SIZE = 0x6400,
-    DEBUG_STATE_DATA_SIZE = 0xa8400,
-    DEBUG_STATE_PAD_CHUNK = 0x400,
     DEBUG_STATE_NAME_SIZE = 64,
     DEBUG_STATE_LABEL_SIZE = 128,
     DEBUG_STATE_SCENE_SIZE = 256,

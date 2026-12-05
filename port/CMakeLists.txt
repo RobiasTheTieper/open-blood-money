@@ -156,28 +156,37 @@ ob_game_flags(openblood_visibility_test)
 target_link_libraries(openblood_visibility_test PRIVATE openblood_port_engine m)
 add_test(NAME openblood_visibility_test COMMAND openblood_visibility_test)
 
+# A host test of the port's own code: tools/port/tests/SOURCE with the port
+# units it needs (SOURCES), built with the port's flags and run with ARGS.
+function(ob_port_host_test name source)
+    cmake_parse_arguments(PARSE_ARGV 2 TEST "" "" "SOURCES;LIBS;ARGS")
+    add_executable(${name} "${OB_ROOT}/tools/port/tests/${source}" ${TEST_SOURCES})
+    target_include_directories(${name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_include_directories(${name} SYSTEM PRIVATE "${OB_ROOT}/src")
+    target_compile_definitions(${name} PRIVATE ${OB_DEFINES})
+    target_compile_options(${name} PRIVATE ${OB_FLAGS} -Wall -Werror=return-type)
+    foreach(flag ${OB_CXX_FLAGS})
+        target_compile_options(${name} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${flag}>")
+    endforeach()
+    target_compile_options(${name} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-std=gnu++14>")
+    target_link_libraries(${name} PRIVATE ${OB_SDL_TARGET} ${TEST_LIBS})
+    add_test(NAME ${name} COMMAND ${name} ${TEST_ARGS})
+endfunction()
+
 # The mod system's parsers (JSON, zip packages, glTF meshes) and activation
 # rules, against hostile inputs. No GPU device, game data or user files.
-add_executable(openblood_mod_parsers_test "${OB_ROOT}/tools/port/tests/mod_parsers_test.cpp"
-    engine/mods/_sdl/modjson.cpp
-    engine/mods/_sdl/modzip.cpp
-    engine/mods/_sdl/modglbparse.cpp
-    engine/mods/_sdl/modmanager.cpp
-    engine/system/_sdl/disc.cpp
-    engine/system/_sdl/settingssdl.cpp
-    engine/system/_sdl/pczip.cpp
-    engine/system/_sdl/userfiles.cpp)
-target_include_directories(openblood_mod_parsers_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_include_directories(openblood_mod_parsers_test SYSTEM PRIVATE "${OB_ROOT}/src")
-target_compile_definitions(openblood_mod_parsers_test PRIVATE ${OB_DEFINES})
-target_compile_options(openblood_mod_parsers_test PRIVATE ${OB_FLAGS} -Wall -Werror=return-type)
-foreach(flag ${OB_CXX_FLAGS})
-    target_compile_options(openblood_mod_parsers_test PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${flag}>")
-endforeach()
-target_compile_options(openblood_mod_parsers_test PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-std=gnu++14>")
-target_link_libraries(openblood_mod_parsers_test PRIVATE ${OB_SDL_TARGET} openblood_minizip ZLIB::ZLIB m)
-add_test(NAME openblood_mod_parsers_test COMMAND openblood_mod_parsers_test
-    "${CMAKE_CURRENT_BINARY_DIR}/mod_parsers_test")
+ob_port_host_test(openblood_mod_parsers_test mod_parsers_test.cpp
+    SOURCES
+        engine/mods/_sdl/modjson.cpp
+        engine/mods/_sdl/modzip.cpp
+        engine/mods/_sdl/modglbparse.cpp
+        engine/mods/_sdl/modmanager.cpp
+        engine/system/_sdl/disc.cpp
+        engine/system/_sdl/settingssdl.cpp
+        engine/system/_sdl/pczip.cpp
+        engine/system/_sdl/userfiles.cpp
+    LIBS openblood_minizip ZLIB::ZLIB m
+    ARGS "${CMAKE_CURRENT_BINARY_DIR}/mod_parsers_test")
 
 add_test(NAME openblood_blender_addon_test
     COMMAND "${Python3_EXECUTABLE}" -m unittest tools.port.tests.blender_addon_test.CoordsAndPackagingTest
@@ -200,81 +209,35 @@ if(OB_LUA54_INTERPRETER)
         WORKING_DIRECTORY "${OB_ROOT}")
 endif()
 
-add_executable(openblood_save_settings_test "${OB_ROOT}/tools/port/tests/save_settings_test.cpp"
-    hitman3/gui/_sdl/savesdl.cpp
-    engine/mods/_sdl/modjson.cpp
-    engine/system/_sdl/disc.cpp
-    engine/system/_sdl/settingssdl.cpp
-    engine/system/_sdl/pczip.cpp
-    engine/system/_sdl/userfiles.cpp)
-target_include_directories(openblood_save_settings_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_include_directories(openblood_save_settings_test SYSTEM PRIVATE "${OB_ROOT}/src")
-target_compile_definitions(openblood_save_settings_test PRIVATE ${OB_DEFINES})
-target_compile_options(openblood_save_settings_test PRIVATE ${OB_FLAGS} -Wall -Werror=return-type)
-foreach(flag ${OB_CXX_FLAGS})
-    target_compile_options(openblood_save_settings_test PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${flag}>")
-endforeach()
-target_compile_options(openblood_save_settings_test PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-std=gnu++14>")
-target_link_libraries(openblood_save_settings_test PRIVATE ${OB_SDL_TARGET} openblood_minizip ZLIB::ZLIB m)
-add_test(NAME openblood_save_settings_test COMMAND openblood_save_settings_test
-    "${CMAKE_CURRENT_BINARY_DIR}/save_settings_test")
+ob_port_host_test(openblood_save_settings_test save_settings_test.cpp
+    SOURCES
+        hitman3/gui/_sdl/savesdl.cpp
+        engine/mods/_sdl/modjson.cpp
+        engine/system/_sdl/disc.cpp
+        engine/system/_sdl/settingssdl.cpp
+        engine/system/_sdl/pczip.cpp
+        engine/system/_sdl/userfiles.cpp
+    LIBS openblood_minizip ZLIB::ZLIB m
+    ARGS "${CMAKE_CURRENT_BINARY_DIR}/save_settings_test")
 
-add_executable(openblood_touch_controls_test "${OB_ROOT}/tools/port/tests/touch_controls_test.cpp"
-    engine/system/_sdl/touchcontrolscore.cpp
-    engine/mods/_sdl/modjson.cpp
-    engine/system/_sdl/disc.cpp
-    engine/system/_sdl/settingssdl.cpp
-    engine/system/_sdl/pczip.cpp
-    engine/system/_sdl/userfiles.cpp)
-target_include_directories(openblood_touch_controls_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_include_directories(openblood_touch_controls_test SYSTEM PRIVATE "${OB_ROOT}/src")
-target_compile_definitions(openblood_touch_controls_test PRIVATE ${OB_DEFINES})
-target_compile_options(openblood_touch_controls_test PRIVATE ${OB_FLAGS} -Wall -Werror=return-type)
-foreach(flag ${OB_CXX_FLAGS})
-    target_compile_options(openblood_touch_controls_test PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${flag}>")
-endforeach()
-target_compile_options(openblood_touch_controls_test PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-std=gnu++14>")
-target_link_libraries(openblood_touch_controls_test PRIVATE ${OB_SDL_TARGET} openblood_minizip ZLIB::ZLIB m)
-add_test(NAME openblood_touch_controls_test COMMAND openblood_touch_controls_test)
+ob_port_host_test(openblood_touch_controls_test touch_controls_test.cpp
+    SOURCES
+        engine/system/_sdl/touchcontrolscore.cpp
+        engine/mods/_sdl/modjson.cpp
+        engine/system/_sdl/disc.cpp
+        engine/system/_sdl/settingssdl.cpp
+        engine/system/_sdl/pczip.cpp
+        engine/system/_sdl/userfiles.cpp
+    LIBS openblood_minizip ZLIB::ZLIB m)
 
 # The modern controller layout's translator (sysinputsdl.h), header only.
-add_executable(openblood_modern_pad_test "${OB_ROOT}/tools/port/tests/modern_pad_test.cpp")
-target_include_directories(openblood_modern_pad_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_include_directories(openblood_modern_pad_test SYSTEM PRIVATE "${OB_ROOT}/src")
-target_compile_definitions(openblood_modern_pad_test PRIVATE ${OB_DEFINES})
-target_compile_options(openblood_modern_pad_test PRIVATE ${OB_FLAGS} -Wall -Werror=return-type)
-foreach(flag ${OB_CXX_FLAGS})
-    target_compile_options(openblood_modern_pad_test PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${flag}>")
-endforeach()
-target_compile_options(openblood_modern_pad_test PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-std=gnu++14>")
-target_link_libraries(openblood_modern_pad_test PRIVATE ${OB_SDL_TARGET})
-add_test(NAME openblood_modern_pad_test COMMAND openblood_modern_pad_test)
+ob_port_host_test(openblood_modern_pad_test modern_pad_test.cpp)
 
 # Reprisal's third-person camera and aim assist arithmetic (reprisalcamerasdl.h), header only.
-add_executable(openblood_reprisal_camera_test "${OB_ROOT}/tools/port/tests/reprisal_camera_test.cpp")
-target_include_directories(openblood_reprisal_camera_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_include_directories(openblood_reprisal_camera_test SYSTEM PRIVATE "${OB_ROOT}/src")
-target_compile_definitions(openblood_reprisal_camera_test PRIVATE ${OB_DEFINES})
-target_compile_options(openblood_reprisal_camera_test PRIVATE ${OB_FLAGS} -Wall -Werror=return-type)
-foreach(flag ${OB_CXX_FLAGS})
-    target_compile_options(openblood_reprisal_camera_test PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${flag}>")
-endforeach()
-target_compile_options(openblood_reprisal_camera_test PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-std=gnu++14>")
-target_link_libraries(openblood_reprisal_camera_test PRIVATE ${OB_SDL_TARGET} m)
-add_test(NAME openblood_reprisal_camera_test COMMAND openblood_reprisal_camera_test)
+ob_port_host_test(openblood_reprisal_camera_test reprisal_camera_test.cpp LIBS m)
 
 # Reprisal's gameplay rules (reprisalrulessdl.h): fibre wire, last stand, hot-swap, ammunition warnings.
-add_executable(openblood_reprisal_rules_test "${OB_ROOT}/tools/port/tests/reprisal_rules_test.cpp")
-target_include_directories(openblood_reprisal_rules_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_include_directories(openblood_reprisal_rules_test SYSTEM PRIVATE "${OB_ROOT}/src")
-target_compile_definitions(openblood_reprisal_rules_test PRIVATE ${OB_DEFINES})
-target_compile_options(openblood_reprisal_rules_test PRIVATE ${OB_FLAGS} -Wall -Werror=return-type)
-foreach(flag ${OB_CXX_FLAGS})
-    target_compile_options(openblood_reprisal_rules_test PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${flag}>")
-endforeach()
-target_compile_options(openblood_reprisal_rules_test PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-std=gnu++14>")
-target_link_libraries(openblood_reprisal_rules_test PRIVATE ${OB_SDL_TARGET} m)
-add_test(NAME openblood_reprisal_rules_test COMMAND openblood_reprisal_rules_test)
+ob_port_host_test(openblood_reprisal_rules_test reprisal_rules_test.cpp LIBS m)
 
 endif()
 

@@ -16,6 +16,7 @@
 //              menus to open, one every 250 frames (BriefingStandalone,
 //              TrainingBriefing, SoundMenu).
 #include "engine/debug/_sdl/pclayouttestsdl.h"
+#include "engine/debug/_sdl/debuggame.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/enginedata/gamedata.h"
 #include "engine/geomsextend/zitem.h"
@@ -183,7 +184,7 @@ static void RunHud(ZHM3GameData *pData, ZHitman3 *pHitman, uint32 lFrame)
         if (SDL_strcmp(szWindow, "TrainingBriefing") == 0) {
             // Show the long training hint added at frame 60.
             PcLayoutInfoHistory &History = pOsd->GetInfoDisplay()->*OBM_PRIVATE(PcLayoutHistory);
-            for (int32 i = 0; i < History.Count(); i++) {
+            for (uint32 i = 0; i < History.Count(); i++) {
                 if (SDL_strstr(History[i].pText, s_szTrainingHeader)) {
                     pData->GetBriefingControl()->SetCurrentHint(static_cast<int8>(i));
                     PortTrainingHintIndex::Set(static_cast<int8>(i));
@@ -205,7 +206,7 @@ void PcLayoutTestFrame()
     }
     if (!s_pszScenario[0])
         return;
-    ZHM3GameData *pData = static_cast<ZHM3GameData *>(g_pGameData);
+    ZHM3GameData *pData = DebugGameData();
     ZHitman3 *pHitman = pData ? pData->GetHitman() : 0;
     if (!pHitman || !pData->GetLevelControl() || !pHitman->m_bActive) {
         s_lHitmanFrames = 0;

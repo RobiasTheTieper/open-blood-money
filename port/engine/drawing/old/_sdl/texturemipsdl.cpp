@@ -19,7 +19,7 @@ uint32 TextureMipLayout(uint32 lWidth, uint32 lHeight, STextureImageSDL *pImage)
     pImage->lHeight = lHeight;
     pImage->lLevels = 0;
     uint32 lSize = 0;
-    for (uint32 w = lWidth, h = lHeight; pImage->lLevels != TEXTURE_MAX_LEVELS; w = SDL_max(w / 2, 1u), h = SDL_max(h / 2, 1u)) {
+    for (uint32 w = lWidth, h = lHeight; pImage->lLevels != TEXTURE_MAX_MIPS; w = SDL_max(w / 2, 1u), h = SDL_max(h / 2, 1u)) {
         pImage->LevelWidth[pImage->lLevels] = w;
         pImage->LevelHeight[pImage->lLevels] = h;
         pImage->LevelOffset[pImage->lLevels] = lSize;

@@ -7,6 +7,7 @@
 // with the actor's name and position; OPENBLOOD_MODELS_LOG and the captures
 // show what was drawn.
 #include "engine/debug/_sdl/modelstestsdl.h"
+#include "engine/debug/_sdl/debuggame.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/enginedata/gamedata.h"
 #include "engine/geomsbase/zgeom.h"
@@ -43,7 +44,7 @@ struct SActorDistance {
 SActorDistance s_aOrder[CLOSEUP_ACTORS];
 uint32 s_lOrder;
 
-int CompareDistance(const void *pA, const void *pB)
+int SDLCALL CompareDistance(const void *pA, const void *pB)
 {
     float a = static_cast<const SActorDistance *>(pA)->fDistance, b = static_cast<const SActorDistance *>(pB)->fDistance;
     return a < b ? -1 : a > b ? 1
@@ -103,13 +104,11 @@ void Closeup(ZHitman3 *pHitman)
     m0[2] = -mActor[2];
     m0[6] = -mActor[6];
     m0[8] = -mActor[8];
-    V3 v0;
-    v0[0] = vActor[0] - vForward[0] * CLOSEUP_BEHIND;
-    v0[1] = vActor[1] + pHitman->GetCenterHeight();
-    v0[2] = vActor[2] - vForward[2] * CLOSEUP_BEHIND;
-    pHitman->SetForcedMatPos(m0, v0);
-    v0[1] -= pHitman->GetCenterHeight();
-    pHitman->SetRootTMParent(m0, v0);
+    V3 vFeet;
+    vFeet[0] = vActor[0] - vForward[0] * CLOSEUP_BEHIND;
+    vFeet[1] = vActor[1];
+    vFeet[2] = vActor[2] - vForward[2] * CLOSEUP_BEHIND;
+    DebugMoveHitman(pHitman, m0, vFeet);
     const char *pszName = pActor->m_pBaseGeom ? pActor->m_pBaseGeom->Name() : 0;
     SDL_Log("models test: step %u at frame %u: 47 behind actor %s (prim %u) at (%.0f %.0f %.0f)", s_lStep, s_lFrames, pszName ? pszName : "?",
         pActor->m_pBaseGeom ? pActor->m_pBaseGeom->GetPrimHandle() : 0, vActor[0], vActor[1], vActor[2]);
@@ -126,7 +125,7 @@ void ModelsTestFrame()
     }
     if (SDL_strcmp(s_pszScenario, "closeup") != 0)
         return;
-    ZHM3GameData *pData = static_cast<ZHM3GameData *>(g_pGameData);
+    ZHM3GameData *pData = DebugGameData();
     ZHitman3 *pHitman = pData ? pData->GetHitman() : 0;
     if (!pHitman || !pData->GetLevelControl() || !pHitman->m_bActive) {
         s_lFrames = 0;

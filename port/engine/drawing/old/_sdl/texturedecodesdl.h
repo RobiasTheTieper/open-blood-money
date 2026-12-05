@@ -5,8 +5,9 @@
 
 struct STextureRecordPS2;
 
-// The disc's textures have at most 6 levels; the PC version's full chains
-// (PcConvertTextures) have up to 11.
+// The most levels a texture has: the disc's textures have at most 6, the PC
+// version's full chains (PcConvertTextures) up to 11, and the chains the port
+// generates (texturemipsdl.cpp) up to this.
 enum {
     TEXTURE_MAX_MIPS = 12
 };
@@ -46,5 +47,9 @@ struct STextureDecoded {
 
 uint32 TextureDecodedSize(const STextureRecordPS2 *pRecord);
 bool DecodeTexture(const STextureRecordPS2 *pRecord, const char *pBuffer, STextureDecoded *pOut, uint8 *pPixels);
+// Turns a loaded TEX buffer's handles into byte offsets from its start, as
+// ZRenderDllSDL::CompactTextureBuffer does for a scene, without moving the
+// data (the loading sequence's and the launcher's own TEX files).
+void TextureBufferResolve(void *pBuffer);
 
 #endif

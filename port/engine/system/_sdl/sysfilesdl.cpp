@@ -238,36 +238,13 @@ bool ZSysFileSDL::FileTimeToSysTime(unsigned long iFileTime, SSystemTime *pSysTi
     return true;
 }
 
-static bool ModVfsRawPath(const char *pFileName, char *pszOut, size_t lOutSize)
-{
-    if (!pFileName || !pFileName[0])
-        return false;
-    const char *pszStripped = SkipDevice(pFileName);
-    while (*pszStripped == '/' || *pszStripped == '\\')
-        pszStripped++;
-    if (!*pszStripped)
-        return false;
-    int lWritten = SDL_snprintf(pszOut, lOutSize, "raw/%s", pszStripped);
-    if (lWritten <= 0 || static_cast<size_t>(lWritten) >= lOutSize)
-        return false;
-    for (char *p = pszOut; *p; p++) {
-        if (*p == '\\')
-            *p = '/';
-        else if (*p == ';') {
-            *p = 0;
-            break;
-        }
-    }
-    return true;
-}
-
 long int ZSysFileSDL::GetSize(const char *pFileName, bool NoBig)
 {
     if (!NoBig) {
         const char *pszPath = RemoveSysPath(pFileName);
         char szModPath[USER_FILE_MAX_PATH];
         size_t lModSize = 0;
-        if (ModVfsRawPath(pszPath ? pszPath : pFileName, szModPath, sizeof(szModPath)) && ModVfsSize(szModPath, &lModSize))
+        if (DiscModRawPath(pszPath ? pszPath : pFileName, szModPath, sizeof(szModPath)) && ModVfsSize(szModPath, &lModSize))
             return static_cast<long int>(lModSize);
         IOFilesystem_t *pZipFile = ZSysFile::GetZipFile(pszPath);
         size_t lPcSize = 0;
@@ -293,7 +270,7 @@ bool ZSysFileSDL::Exists(const char *pFileName, bool NoBig)
     if (!NoBig) {
         const char *pszPath = RemoveSysPath(pFileName);
         char szModPath[USER_FILE_MAX_PATH];
-        if (ModVfsRawPath(pszPath ? pszPath : pFileName, szModPath, sizeof(szModPath)) && ModVfsExists(szModPath))
+        if (DiscModRawPath(pszPath ? pszPath : pFileName, szModPath, sizeof(szModPath)) && ModVfsExists(szModPath))
             return true;
         IOFilesystem_t *pZipFile = ZSysFile::GetZipFile(pszPath);
         if (pZipFile && pZipFile->Exists(pszPath))
@@ -350,7 +327,7 @@ long int ZSysFileSDL::Load(const char *pFileName, void *Ptr, long int Size, long
     if (!NoBig) {
         const char *pszPath = RemoveSysPath(pFileName);
         char szModPath[USER_FILE_MAX_PATH];
-        if (ModVfsRawPath(pszPath ? pszPath : pFileName, szModPath, sizeof(szModPath))) {
+        if (DiscModRawPath(pszPath ? pszPath : pFileName, szModPath, sizeof(szModPath))) {
             // Size <= 0 reads to the end. Streamed files are read piece by
             // piece, so the mod manager keeps the last file unpacked.
             const size_t lWant = Size > 0 ? static_cast<size_t>(Size) : SDL_SIZE_MAX;

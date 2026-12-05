@@ -88,12 +88,6 @@ static const SPrimShadowMesh *EntryShadow(const ZSortEntry *pEntry)
     return static_cast<const SPrimShadowMesh *>(static_cast<const void *>(pPrim));
 }
 
-static ZCameraViewEntrySDL *ShadowCamera(const ZSortEntry *pEntry)
-{
-    ZGeomViewEntry *pGeomViewEntry = pEntry->m_pPrimInstViewEntry ? pEntry->m_pPrimInstViewEntry->m_pGeomViewEntry : 0;
-    return pGeomViewEntry ? static_cast<ZCameraViewEntrySDL *>(pGeomViewEntry->m_pCameraViewEntry) : 0;
-}
-
 static void ShadowBlendState(SDrawStateSDL *pState, uint32 lBlend, uint32 lColorMask, uint8 lShader)
 {
     DrawStateOpaque(pState);
@@ -183,7 +177,7 @@ void ZOldViewSDL::DrawShadowsOfType(const SShadowEntrySDL *pEntries, int32 iNrEn
     for (int32 a = 0; a < iNrEntries; a++) {
         const ZSortEntry *pEntry = pEntries[a].pEntry;
         const SPrimShadowMesh *pShadow = EntryShadow(pEntry);
-        ZCameraViewEntrySDL *pCamera = ShadowCamera(pEntry);
+        ZCameraViewEntrySDL *pCamera = EntryCamera(pEntry);
         const SMeshSDL *pMesh = pShadow && pCamera ? MeshForDraw(pList, pShadow) : 0;
         if (!pMesh || !pMesh->lNrSubMeshes)
             continue;
@@ -215,9 +209,11 @@ void ZOldViewSDL::DrawShadowsOfType(const SShadowEntrySDL *pEntries, int32 iNrEn
     }
 }
 
-void ZOldViewSDL::MergeShadows(uint32 lColor, uint32 lChannel)
+// A merge's full-screen quad: the shadow buffer (the temp target) through the
+// merge shader, which reads channel lChannel of it, with the vertex colour
+// lColor (red in the low byte) and alpha 0xff.
+static void MergeQuad(SDrawListSDL *pList, const SDrawStateSDL *pState, uint32 lChannel, uint32 lColor)
 {
-    SDrawListSDL *pList = DrawList();
     SDrawUniformsSDL Vertex;
     DrawUniformsDefault(&Vertex);
     DrawPixelToClip(Vertex.ObjectToClip, GPU_TARGET_WIDTH, GPU_TARGET_HEIGHT);
@@ -225,9 +221,7 @@ void ZOldViewSDL::MergeShadows(uint32 lColor, uint32 lChannel)
     SDL_zero(Fragment);
     Fragment.FogColor[lChannel] = 1.0f;
     uint32 lUniforms = DrawListAddUniforms(pList, &Vertex, &Fragment);
-    SDrawStateSDL State;
-    ShadowBlendState(&State, SHADOW_BLEND_LERP, SHADOW_COLOR_MASK_RGB, ShadowMergeShader());
-    SDrawVertexSDL *pVertices = DrawListAddVertices(pList, &State, pList->pGpu->pTempTarget, DRAW_SAMPLER_POINT_CLAMP, lUniforms, 0, 6);
+    SDrawVertexSDL *pVertices = DrawListAddVertices(pList, pState, pList->pGpu->pTempTarget, DRAW_SAMPLER_POINT_CLAMP, lUniforms, 0, 6);
     if (!pVertices)
         return;
     const float Corners[6][2] = { { 0.0f, 0.0f }, { 1.0f, 0.0f }, { 0.0f, 1.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f } };
@@ -243,6 +237,13 @@ void ZOldViewSDL::MergeShadows(uint32 lColor, uint32 lChannel)
         pVertices[i].Color[2] = static_cast<uint8>(lColor >> 16);
         pVertices[i].Color[3] = 0xff;
     }
+}
+
+void ZOldViewSDL::MergeShadows(uint32 lColor, uint32 lChannel)
+{
+    SDrawStateSDL State;
+    ShadowBlendState(&State, SHADOW_BLEND_LERP, SHADOW_COLOR_MASK_RGB, ShadowMergeShader());
+    MergeQuad(DrawList(), &State, lChannel, lColor);
 }
 
 // The PC colour and kind a converted shadow mesh carries (pcstaticshadow.h),
@@ -270,7 +271,7 @@ static const SPcStaticShadowExtension *EntryPcShadow(const ZSortEntry *pEntry)
 static void DrawPcShadowMesh(SDrawListSDL *pList, const ZSortEntry *pEntry, const SPcStaticShadowExtension *pPc)
 {
     const SPrimShadowMesh *pShadow = EntryShadow(pEntry);
-    ZCameraViewEntrySDL *pCamera = ShadowCamera(pEntry);
+    ZCameraViewEntrySDL *pCamera = EntryCamera(pEntry);
     const SMeshSDL *pMesh = pShadow && pCamera ? MeshForDraw(pList, pShadow) : 0;
     if (!pMesh || !pMesh->lNrSubMeshes)
         return;
@@ -314,14 +315,6 @@ void ZOldViewSDL::MergePcShadows(uint32 lChannel)
 {
     // frame × (1 − buffer) in one channel: (0 − Cd) × As + Cd with As the
     // buffer's byte, which the merge shader returns as alpha (× 255/256).
-    SDrawListSDL *pList = DrawList();
-    SDrawUniformsSDL Vertex;
-    DrawUniformsDefault(&Vertex);
-    DrawPixelToClip(Vertex.ObjectToClip, GPU_TARGET_WIDTH, GPU_TARGET_HEIGHT);
-    SFragmentUniformsSDL Fragment;
-    SDL_zero(Fragment);
-    Fragment.FogColor[lChannel] = 1.0f;
-    uint32 lUniforms = DrawListAddUniforms(pList, &Vertex, &Fragment);
     SDrawStateSDL State;
     DrawStateOpaque(&State);
     State.bDepthWrite = 0;
@@ -333,20 +326,7 @@ void ZOldViewSDL::MergePcShadows(uint32 lChannel)
     State.lBlendB = GS_BLEND_DEST;
     State.lBlendC = GS_BLEND_SOURCE_ALPHA;
     State.lBlendD = GS_BLEND_DEST;
-    SDrawVertexSDL *pVertices = DrawListAddVertices(pList, &State, pList->pGpu->pTempTarget, DRAW_SAMPLER_POINT_CLAMP, lUniforms, 0, 6);
-    if (!pVertices)
-        return;
-    const float Corners[6][2] = { { 0.0f, 0.0f }, { 1.0f, 0.0f }, { 0.0f, 1.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f } };
-    for (uint32 i = 0; i != 6; i++) {
-        pVertices[i].Position[0] = Corners[i][0] * GPU_TARGET_WIDTH;
-        pVertices[i].Position[1] = Corners[i][1] * GPU_TARGET_HEIGHT;
-        pVertices[i].Position[2] = 0.0f;
-        pVertices[i].Position[3] = 1.0f;
-        pVertices[i].UV[0] = Corners[i][0];
-        pVertices[i].UV[1] = Corners[i][1];
-        for (uint32 c = 0; c != 4; c++)
-            pVertices[i].Color[c] = 0xff;
-    }
+    MergeQuad(DrawList(), &State, lChannel, 0xffffff);
 }
 
 // The PC's static shadows (StaticShadow.fx ShadowDrop and
@@ -394,7 +374,7 @@ int32 ZOldViewSDL::DrawPcStaticShadows(SShadowEntrySDL *pEntries, int32 iNrShado
             MergePcShadows(c);
         // The character shadows of this camera share the PC's shadow buffer
         // with these (shadowmapsdl.cpp): they keep a copy.
-        ZCameraViewEntrySDL *pCamera = ShadowCamera(s_aPcShadowEntries[0].pEntry);
+        ZCameraViewEntrySDL *pCamera = EntryCamera(s_aPcShadowEntries[0].pEntry);
         if (pCamera)
             ShadowMapKeepStaticShadows(pList, pCamera->m_RootToClip);
         SDL_memcpy(pList->Scissor, Scissor, sizeof(Scissor));

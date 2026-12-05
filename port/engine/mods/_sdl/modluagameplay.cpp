@@ -377,6 +377,7 @@ static int LuaProjectilesSpawn(lua_State *L)
         lua_pushboolean(L, 0);
         return 1;
     }
+    P.lSerial = ++g_ModLua.lProjectileSerial;
     g_ModLua.aProjectiles[lSlot] = P;
     lua_pushboolean(L, 1);
     return 1;

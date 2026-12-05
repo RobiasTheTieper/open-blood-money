@@ -5,6 +5,7 @@
 #include "engine/mods/_sdl/modluastate.h"
 #include "engine/system/_sdl/sysinputsdl.h"
 #include "engine/mods/_sdl/modluainstinct.h"
+#include "engine/system/_sdl/portstring.h"
 
 SModLuaState g_ModLua;
 SLuaSceneScripts g_ModLuaSceneScripts;
@@ -12,6 +13,12 @@ SLuaSceneScripts g_ModLuaSceneScripts;
 ZHM3GameData *HM3Game()
 {
     return g_pGameData ? static_cast<ZHM3GameData *>(g_pGameData) : 0;
+}
+
+ZHitman3 *ModHitman()
+{
+    ZHM3GameData *pGame = HM3Game();
+    return pGame ? pGame->GetHitman() : 0;
 }
 
 bool IsGameplayScene(const char *pszScene)
@@ -26,11 +33,7 @@ void SceneBaseName(const char *pszScene, char *pszOut, size_t lSize)
     pszOut[0] = 0;
     if (!pszScene)
         return;
-    const char *pszBase = pszScene;
-    for (const char *p = pszScene; *p; p++) {
-        if (*p == '/' || *p == '\\' || *p == ':')
-            pszBase = p + 1;
-    }
+    const char *pszBase = PortBaseName(pszScene);
     size_t lLen = 0;
     while (pszBase[lLen] && pszBase[lLen] != '.' && pszBase[lLen] != ';' && lLen + 1 < lSize) {
         pszOut[lLen] = pszBase[lLen];
@@ -694,8 +697,8 @@ static int LuaConfigGet(lua_State *L)
         lua_pushinteger(L, static_cast<lua_Integer>(pDef->dValueNum));
     else if (pDef->eType == MOD_SETTING_FLOAT)
         lua_pushnumber(L, pDef->dValueNum);
-    else if (pDef->eType == MOD_SETTING_CHOICE && pDef->lValueChoice >= 0 && pDef->lValueChoice < pDef->lChoiceCount)
-        lua_pushstring(L, pDef->aszChoices[pDef->lValueChoice]);
+    else if (const char *pszChoice = ModManagerSettingChoiceText(pDef))
+        lua_pushstring(L, pszChoice);
     else if (pDef->eType == MOD_SETTING_STRING)
         lua_pushstring(L, pDef->szValueStr);
     else
@@ -790,7 +793,7 @@ SLuaModRecord *FindModRecord(const char *pszModId)
     return lMod >= 0 ? &g_ModLua.aMods[lMod] : 0;
 }
 
-static const SModInfo *FindActiveMod(const char *pszModId)
+const SModInfo *ModLuaFindActiveMod(const char *pszModId)
 {
     const int32 lCount = ModManagerCount();
     for (int32 i = 0; i < lCount; i++) {
@@ -822,7 +825,7 @@ static int LuaSandboxedRequire(lua_State *L)
     const char *pszModName = luaL_checkstring(L, 1);
     const char *pszModId = lua_tostring(L, lua_upvalueindex(1));
     SLuaModRecord *pRecord = pszModId ? FindModRecord(pszModId) : 0;
-    const SModInfo *pMod = pszModId ? FindActiveMod(pszModId) : 0;
+    const SModInfo *pMod = pszModId ? ModLuaFindActiveMod(pszModId) : 0;
     if (!pRecord || !pMod || !pMod->pPackage)
         return luaL_error(L, "require is only available to an active mod");
     lua_rawgeti(L, LUA_REGISTRYINDEX, pRecord->lModulesRef);
@@ -1423,8 +1426,7 @@ void ModRuntimeFrame()
     }
 
     // Update standalone solid prop AABB collision + Ghost recording + Context [E] Actions.
-    ZHM3GameData *pGame = HM3Game();
-    ZHitman3 *pHitman = pGame ? pGame->GetHitman() : 0;
+    ZHitman3 *pHitman = ModHitman();
     if (pHitman && !pHitman->IsDead()) {
         float vP[3] = { 0, 0, 0 };
         pHitman->GetRootPoint(vP);
@@ -1569,9 +1571,11 @@ void ModRuntimeFrame()
                 lua_setfield(g_ModLua.L, -2, "name");
                 lua_pushboolean(g_ModLua.L, bHitActor ? 1 : 0);
                 lua_setfield(g_ModLua.L, -2, "is_actor");
+                const uint32 lSerial = P.lSerial;
                 ProtectedCall(g_ModLua.L, 1, 0, szModId, "projectile.on_hit");
-                // The handler may have cleared the projectiles.
-                if (!P.bActive)
+                // The handler may have cleared the projectiles, and may have
+                // spawned a new one into this slot.
+                if (!P.bActive || P.lSerial != lSerial)
                     continue;
             }
             if (P.fBounce > 0.02f && !bHitActor) {

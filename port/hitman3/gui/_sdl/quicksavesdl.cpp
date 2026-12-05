@@ -5,6 +5,7 @@
 
 #include "hitman3/gui/_sdl/quicksavesdl.h"
 #include "hitman3/gui/_sdl/savesdl.h"
+#include "hitman3/gui/_sdl/savestreamsdl.h"
 #include "hitman3/gui/saveps2.h"
 #include "hitman3/gui/gui.h"
 #include "hitman3/gui/osd.h"
@@ -17,6 +18,7 @@
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/enginedata/locale.h"
 #include "engine/serializerlib/streambase.h"
+#include "engine/system/_sdl/placementnewsdl.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/sysinputsdl.h"
 #include "engine/system/sysinterface.h"
@@ -25,58 +27,7 @@
 #include "openblood/crt.h"
 #include <SDL3/SDL.h>
 
-#ifndef OPENBLOOD_PLACEMENT_NEW
-#define OPENBLOOD_PLACEMENT_NEW
-inline void *operator new(size_t, void *pAddress) throw() { return pAddress; }
-#endif
-
 extern ZEngineDataBase *g_pEngineData;
-
-enum {
-    QUICK_SAVE_CONTROL_SIZE = 0x6400,
-    QUICK_SAVE_DATA_SIZE = 0xa8400,
-    QUICK_TEXT_MAX = 256
-};
-
-class ZQuickSaveBufferStream : public IOutputStream {
-public:
-    ZQuickSaveBufferStream()
-        : m_pData(0), m_lSize(0), m_lCap(0), m_bError(false)
-    {
-    }
-    virtual ~ZQuickSaveBufferStream()
-    {
-        SDL_free(m_pData);
-    }
-    virtual void Write(const void *pData, const size_t lSize)
-    {
-        if (m_bError || !lSize)
-            return;
-        if (m_lSize + lSize > m_lCap) {
-            size_t lNext = m_lCap ? m_lCap * 2 : 32768;
-            while (lNext < m_lSize + lSize)
-                lNext *= 2;
-            uint8 *pNew = static_cast<uint8 *>(SDL_realloc(m_pData, lNext));
-            if (!pNew) {
-                m_bError = true;
-                return;
-            }
-            m_pData = pNew;
-            m_lCap = lNext;
-        }
-        SDL_memcpy(m_pData + m_lSize, pData, lSize);
-        m_lSize += lSize;
-    }
-    const uint8 *Data() const { return m_pData; }
-    size_t Size() const { return m_lSize; }
-    bool Error() const { return m_bError; }
-
-private:
-    uint8 *m_pData;
-    size_t m_lSize;
-    size_t m_lCap;
-    bool m_bError;
-};
 
 // Standard C++ protected-member accessor so quick load can suppress
 // ZHM3GameData::PreFrameUpdate's "LoadSuccessMenu" popup without modifying src/.
@@ -87,7 +38,7 @@ struct ZGameDataQuickLoadAccess : public ZGameData {
     }
 };
 
-static char s_aLoadGameInfo[sizeof(ZLoadGameInfoPS2)];
+static TPlacementStorage<ZLoadGameInfoPS2> s_LoadGameInfo;
 static bool s_bSaveKeyDown;
 static bool s_bLoadKeyDown;
 static bool s_bHasQuickSave;
@@ -129,12 +80,10 @@ static bool CanQuickSave()
 static void QuickSave()
 {
     ZLevelLinking *pLevelLinking = GetHM3GameData()->GetLevelLinking();
-    ZQuickSaveBufferStream Control;
-    ZQuickSaveBufferStream Data;
+    ZMemOutputStream Control;
+    ZMemOutputStream Data;
     g_pEngineData->SaveGame(Control, Data);
-    const bool bFits = !Control.Error() && !Data.Error() &&
-        Control.Size() <= static_cast<size_t>(QUICK_SAVE_CONTROL_SIZE) + 0x100 &&
-        Data.Size() <= static_cast<size_t>(QUICK_SAVE_DATA_SIZE) + 0x1000;
+    const bool bFits = !Control.Error() && !Data.Error() && SaveStreamsFitLoadBuffers(Control.Size(), Data.Size());
     const bool bSaved = bFits &&
         SaveQuickSaveWrite(Control.Data(), Control.Size(), Data.Data(), Data.Size(), pLevelLinking->GetCurrentLevelNum(),
             pLevelLinking->GetCurrentLevelName());
@@ -152,7 +101,7 @@ static bool QuickLoad()
     IHM3SaveInterface *pSaveInterface = static_cast<ZHM3MenuElements *>(g_pGameData->GetMenuElements())->GetSaveInterface();
     if (pSaveInterface)
         pSaveInterface->KeepSave();
-    ZLoadGameInfoPS2 *pInfo = new (s_aLoadGameInfo) ZLoadGameInfoPS2;
+    ZLoadGameInfoPS2 *pInfo = new (s_LoadGameInfo.Address()) ZLoadGameInfoPS2;
     pInfo->SetFilenames(szControlUri, szDataUri);
     SDL_Log("quick load");
     s_bSuppressNextLoadPopup = true;

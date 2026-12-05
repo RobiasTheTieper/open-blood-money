@@ -12,6 +12,8 @@
 // from it (PcStreamsNative).
 #include "engine/audio/soundengine/_sdl/pcstreamsdl.h"
 #include "engine/system/_sdl/pczip.h"
+#include "engine/system/_sdl/portbytes.h"
+#include "engine/system/_sdl/portstring.h"
 #include "engine/system/_sdl/pcdata/pcsound.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/sysfile.h"
@@ -80,15 +82,9 @@ bool s_bNative;
 char s_szInstalledFor[260];
 bool s_bInstallTried;
 
-uint32 ReadU32(const uint8 *p)
-{
-    return static_cast<uint32>(p[0]) | (static_cast<uint32>(p[1]) << 8) | (static_cast<uint32>(p[2]) << 16) |
-        (static_cast<uint32>(p[3]) << 24);
-}
-
 uint64 ReadU64(const uint8 *p)
 {
-    return static_cast<uint64>(ReadU32(p)) | (static_cast<uint64>(ReadU32(p + 4)) << 32);
+    return static_cast<uint64>(PortReadU32LE(p)) | (static_cast<uint64>(PortReadU32LE(p + 4)) << 32);
 }
 
 void FreeIndex(SStreamIndex *pIndex)
@@ -153,8 +149,8 @@ bool ReadIndex(FReadAt pfnRead, void *pContext, SStreamIndex *pIndex)
     uint8 aHeader[STREAM_HEADER_SIZE];
     if (!pfnRead(pContext, 0, aHeader, sizeof(aHeader)) || SDL_memcmp(aHeader, "IOISNDSTREAM", 12) != 0)
         return false;
-    const uint32 lIndexOffset = ReadU32(aHeader + STREAM_INDEX_OFFSET);
-    const uint32 lCount = ReadU32(aHeader + STREAM_ENTRY_COUNT);
+    const uint32 lIndexOffset = PortReadU32LE(aHeader + STREAM_INDEX_OFFSET);
+    const uint32 lCount = PortReadU32LE(aHeader + STREAM_ENTRY_COUNT);
     if (!lCount || lCount > STREAM_MAX_ENTRIES)
         return false;
     uint8 *pTable = static_cast<uint8 *>(SDL_malloc(static_cast<size_t>(lCount) * STREAM_ENTRY_SIZE));
@@ -192,13 +188,13 @@ bool ReadIndex(FReadAt pfnRead, void *pContext, SStreamIndex *pIndex)
         const uint8 *pEntry = pTable + i * STREAM_ENTRY_SIZE;
         SPcStreamEntry &Entry = pIndex->pEntries[i];
         const uint64 lFormat = ReadU64(pEntry + 0x18) - lMetaStart;
-        const uint32 lFormatSize = ReadU32(pEntry + 0x20);
+        const uint32 lFormatSize = PortReadU32LE(pEntry + 0x20);
         const uint64 lName = ReadU64(pEntry + 0x30) - lMetaStart;
         const uint32 lNameLength = static_cast<uint32>(ReadU64(pEntry + 0x28));
         Entry.lOffset = ReadU64(pEntry + 0x08);
         Entry.lSize = ReadU64(pEntry + 0x10);
-        Entry.bLip = ReadU32(pEntry + 0x38) == STREAM_LIP_FLAG;
-        Entry.lLipSpacing = ReadU32(pEntry + 0x3c) / 4;
+        Entry.bLip = PortReadU32LE(pEntry + 0x38) == STREAM_LIP_FLAG;
+        Entry.lLipSpacing = PortReadU32LE(pEntry + 0x3c) / 4;
         if (lName + lNameLength <= lMetaSize)
             SDL_memcpy(pNameOut, pMeta + lName, lNameLength);
         else
@@ -208,10 +204,10 @@ bool ReadIndex(FReadAt pfnRead, void *pContext, SStreamIndex *pIndex)
         pNameOut += lNameLength + 1;
         if (lFormatSize >= 5 * 4 && lFormat + lFormatSize <= lMetaSize) {
             const uint8 *pRecord = pMeta + lFormat;
-            Entry.lCodec = ReadU32(pRecord);
-            Entry.lChannels = ReadU32(pRecord + 8);
-            Entry.lRate = ReadU32(pRecord + 12);
-            Entry.lFrames = Entry.lChannels ? ReadU32(pRecord + 4) / Entry.lChannels : 0;
+            Entry.lCodec = PortReadU32LE(pRecord);
+            Entry.lChannels = PortReadU32LE(pRecord + 8);
+            Entry.lRate = PortReadU32LE(pRecord + 12);
+            Entry.lFrames = Entry.lChannels ? PortReadU32LE(pRecord + 4) / Entry.lChannels : 0;
         }
         pIndex->ppSorted[i] = &Entry;
     }
@@ -259,8 +255,7 @@ const SPcStreamEntry *FindPcByName(const char *pszName)
 
 bool HasWavSuffix(const char *pszName)
 {
-    const size_t lLength = SDL_strlen(pszName);
-    return lLength > 4 && SDL_strcasecmp(pszName + lLength - 4, ".wav") == 0;
+    return SDL_strlen(pszName) > 4 && PortEndsWithNoCase(pszName, ".wav");
 }
 
 // Whether this build can decode the PC entry. Composite (codec 17) entries
@@ -569,10 +564,6 @@ bool FillCarry(SPcStreamReader *pReader)
     return FillCarryFromBlocks(pReader);
 }
 
-} // namespace
-
-namespace {
-
 // The first entry of an offset-sorted index at or after lOffset.
 uint32 LowerBoundByOffset(const SStreamIndex &Index, uint64 lOffset)
 {
@@ -592,11 +583,7 @@ uint32 LowerBoundByOffset(const SStreamIndex &Index, uint64 lOffset)
 // a device or directory in front).
 bool IsPcStreamName(const char *pszStreamFile)
 {
-    const char *pszBase = pszStreamFile;
-    for (const char *p = pszStreamFile; *p; p++) {
-        if (*p == '/' || *p == '\\' || *p == ':')
-            pszBase = p + 1;
-    }
+    const char *pszBase = PortBaseName(pszStreamFile);
     return SDL_strncasecmp(pszBase, "pc_eng.str", 10) == 0 && (pszBase[10] == 0 || pszBase[10] == ';');
 }
 
@@ -663,7 +650,7 @@ bool PcStreamsInstall(const char *pszStreamFile)
         if (pFile)
             SDL_CloseIO(pFile);
     }
-    if (bHeader && ReadU32(aHeader + STREAM_PLATFORM) == STREAM_PLATFORM_PC)
+    if (bHeader && PortReadU32LE(aHeader + STREAM_PLATFORM) == STREAM_PLATFORM_PC)
         return InstallNative(pszStreamFile, aHeader);
     if (!Settings().bPcAudio || !SettingsPcInstall()[0])
         return false;
@@ -744,13 +731,12 @@ const SPcStreamEntry *PcStreamsFind(uint32 lOffset, uint32 lChannels, uint32 lRa
         }
         return pBest && IsPlayable(pBest) ? pBest : 0;
     }
-    const uint32 lPs2Offset = lOffset;
     // Of the lines at this offset, the one with the record's format; a line
     // with lip-sync data before its radio version, which is the same line
     // without it.
     const SPcStreamEntry *pBest = 0;
-    for (uint32 i = LowerBoundByOffset(s_Ps2Index, lPs2Offset);
-        i < s_Ps2Index.lCount && s_Ps2Index.ppSorted[i]->lOffset == lPs2Offset; i++) {
+    for (uint32 i = LowerBoundByOffset(s_Ps2Index, lOffset);
+        i < s_Ps2Index.lCount && s_Ps2Index.ppSorted[i]->lOffset == lOffset; i++) {
         const SPcStreamEntry *pPs2 = s_Ps2Index.ppSorted[i];
         if (!HasWavSuffix(pPs2->pszName) || pPs2->lChannels != lChannels || pPs2->lRate != lRate)
             continue;
@@ -775,9 +761,8 @@ bool PcStreamReadLipBlock(const SPcStreamEntry &entry, uint32 block, uint32 pose
     if (!block) {
         if (SDL_memcmp(data, "LIP ", 4) != 0)
             return false;
-        poses = data[8] | (static_cast<uint32>(data[9]) << 8);
-        float period;
-        SDL_memcpy(&period, data + 10, sizeof(period));
+        poses = PortReadU16LE(data + 8);
+        const float period = PortReadF32LE(data + 10);
         if (!poses || poses > 255 || (SDL_isnan(period) || SDL_isinf(period)) || period < 0)
             return false;
         pos = 16;
@@ -785,7 +770,7 @@ bool PcStreamReadLipBlock(const SPcStreamEntry &entry, uint32 block, uint32 pose
     for (uint32 i = 0; i < poses; ++i) {
         if (pos + 4 > sizeof(data))
             return false;
-        uint32 keys = data[pos + 2] | (static_cast<uint32>(data[pos + 3]) << 8);
+        uint32 keys = PortReadU16LE(data + pos + 2);
         pos += 4 + keys * 3;
         if (pos > sizeof(data))
             return false;

@@ -37,9 +37,6 @@ enum {
     PROJECTION_SAMPLERS = 4
 };
 
-// A projected surface may lie this fraction of its depth behind the scene's
-// and still count as the one drawn (as highlightsdl.cpp).
-static const float DEPTH_TOLERANCE = 0.001f;
 // Standard20.fx: the skinned technique doubles N.L, the rigid one does not.
 static const float SKINNED_DOT_SCALE = 2.0f;
 static const float RIGID_DOT_SCALE = 1.0f;
@@ -231,15 +228,11 @@ void StaticProjectionClose(SDL_GPUDevice *pDevice)
 
 static SDL_GPUSampler *CreateSampler(SDL_GPUDevice *pDevice, bool bLinear, bool bWrapU, bool bWrapV)
 {
-    SDL_GPUSamplerCreateInfo Info;
-    SDL_zero(Info);
-    Info.min_filter = bLinear ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST;
-    Info.mag_filter = bLinear ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST;
     // samplerTextureProjection2D: linear, mip filter POINT.
-    Info.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+    SDL_GPUSamplerCreateInfo Info;
+    GpuSamplerInfo(&Info, bLinear, SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE);
     Info.address_mode_u = bWrapU ? SDL_GPU_SAMPLERADDRESSMODE_REPEAT : SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
     Info.address_mode_v = bWrapV ? SDL_GPU_SAMPLERADDRESSMODE_REPEAT : SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-    Info.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
     Info.max_lod = 1000.0f;
     return SDL_CreateGPUSampler(pDevice, &Info);
 }
@@ -269,35 +262,21 @@ static SDL_GPUGraphicsPipeline *CreatePipeline(SDL_GPUDevice *pDevice, SDL_GPUTe
         Target.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
         Target.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_MAX;
     }
-    SDL_GPUVertexBufferDescription Buffer;
-    SDL_zero(Buffer);
-    Buffer.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
-    SDL_GPUVertexAttribute Attributes[3];
-    SDL_zero(Attributes);
-    Attributes[0].location = 0;
-    Attributes[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4;
-    Attributes[0].offset = 0;
-    Attributes[1].location = 1;
-    Attributes[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
-    Attributes[1].offset = 16;
-    Attributes[2].location = 2;
+    // The draw list's vertices, or the PC material's with its normal in place
+    // of the colour.
+    SDL_GPUVertexAttribute Attributes[DRAW_VERTEX_ATTRIBUTES];
+    DrawVertexAttributes(Attributes);
+    uint32 lPitch = sizeof(SDrawVertexSDL);
     if (lVertices == STATIC_PROJECTION_PC_MATERIAL) {
-        Buffer.pitch = sizeof(SDrawPcMaterialVertexSDL);
-        Attributes[2].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
-        Attributes[2].offset = offsetof(SDrawPcMaterialVertexSDL, Normal);
-    } else {
-        Buffer.pitch = sizeof(SDrawVertexSDL);
-        Attributes[2].format = SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM;
-        Attributes[2].offset = offsetof(SDrawVertexSDL, Color);
+        lPitch = sizeof(SDrawPcMaterialVertexSDL);
+        GpuVertexAttribute(&Attributes[2], 2, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(SDrawPcMaterialVertexSDL, Normal));
     }
     SDL_GPUGraphicsPipelineCreateInfo Info;
     SDL_zero(Info);
     Info.vertex_shader = s_Gpu.pVertex;
     Info.fragment_shader = s_Gpu.pFragment;
-    Info.vertex_input_state.vertex_buffer_descriptions = &Buffer;
-    Info.vertex_input_state.num_vertex_buffers = 1;
-    Info.vertex_input_state.vertex_attributes = Attributes;
-    Info.vertex_input_state.num_vertex_attributes = 3;
+    SDL_GPUVertexBufferDescription Buffer;
+    GpuSetVertexInput(&Info, &Buffer, lPitch, Attributes, DRAW_VERTEX_ATTRIBUTES);
     Info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     Info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     Info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
@@ -452,7 +431,7 @@ bool StaticProjectionFlush(SDrawListSDL *pList, const float *pRootToClip)
                 pUniforms->Amount[3] = pMesh->bSkinned ? SKINNED_DOT_SCALE : RIGID_DOT_SCALE;
                 for (uint32 c = 0; c != 3; c++)
                     pUniforms->Light[c] = pProjection->pLight[c];
-                pUniforms->Light[3] = DEPTH_TOLERANCE;
+                pUniforms->Light[3] = DRAW_DEPTH_TOLERANCE;
             }
         }
         if (!lKind)

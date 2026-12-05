@@ -28,4 +28,15 @@ void PhysicsTraceVertices(const char *pszName, unsigned long long lRef, unsigned
 // horizontal step in units of the map's scale.
 void FrameRateTraceMapPan(float fStep);
 
+// The sub-meshes of a part (a ZBaseGeom with a prim) that the game draws as
+// solid: shown, the most detailed level, not blended as light, and not on a bone
+// the item hides (a custom weapon's parts its upgrades leave off)
+// (rigidbodyoverridesdl.cpp). pfnVisit gets each with the decoded mesh; a rigid
+// body's hull and the HUD's item silhouettes (itemsilhouettesdl.cpp) read them.
+class ZBaseGeom;
+struct SPrimDecodeMesh;
+struct SPrimDecodeSubMesh;
+typedef void (*PortSolidSubMeshVisit)(const SPrimDecodeMesh &Mesh, const SPrimDecodeSubMesh &Sub, void *pContext);
+void PortVisitSolidSubMeshes(const ZBaseGeom *pPart, PortSolidSubMeshVisit pfnVisit, void *pContext);
+
 #endif

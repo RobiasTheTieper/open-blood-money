@@ -2,11 +2,12 @@
 #define OPENBLOOD_PORT_ENGINE_DRAWING_OLD__SDL_WATERSDL_H
 
 #include "openblood/engine_types.h"
+// ZPrimInstDrawEntry and ZGeomDrawEntry, which the engine declares both as
+// classes and as structs: a forward declaration here would mismatch one.
+#include "engine/drawing/old/zolddrawbase.h"
 
 struct SPrims;
 struct SWaterPatchInst;
-struct ZPrimInstDrawEntry;
-struct ZGeomDrawEntry;
 struct ZSortEntry;
 struct SDrawListSDL;
 struct SDrawStateSDL;
@@ -17,11 +18,14 @@ enum {
     WATER_PRIM_TYPE = 11
 };
 
-// The steps of a mirror surface (zoldviewmirrorsdl.cpp, EMirrorStepSDL).
-enum EWaterMirrorStepSDL {
-    WATER_MIRROR_STEP_MASK = 0,
-    WATER_MIRROR_STEP_CLEAR_DEPTH = 1,
-    WATER_MIRROR_STEP_RESTORE = 2
+// The steps of a mirror surface (DrawMirror, and the water mirror groups
+// drawn with the stencil, DrawWaterMirrorGroup): a stencil mask in the fog
+// colour, depth cleared inside it, and after the reflected view the
+// surface's depth restored and the stencil cleared.
+enum EMirrorStepSDL {
+    MIRROR_STEP_MASK = 0,
+    MIRROR_STEP_CLEAR_DEPTH = 1,
+    MIRROR_STEP_RESTORE = 2
 };
 
 bool WaterPatchCreate(ZPrimInstDrawEntry *pPrimInstDrawEntry, ZGeomDrawEntry *pGeomDrawEntry, const SPrims *pPrim);

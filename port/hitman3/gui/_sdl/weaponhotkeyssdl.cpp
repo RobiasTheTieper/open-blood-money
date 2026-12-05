@@ -68,7 +68,18 @@ static int32 Category(int32 lType)
     return QUICK_NONE;
 }
 
-// The item types of a class in the inventory, in inventory order.
+static bool HasType(const int32 *plTypes, uint32 lCount, int32 lType)
+{
+    for (uint32 i = 0; i != lCount; i++) {
+        if (plTypes[i] == lType)
+            return true;
+    }
+    return false;
+}
+
+// The item types of a class in the inventory, in inventory order, each once:
+// UseType takes the first item of a type, and a repeated type would hold the
+// cycle on it.
 static uint32 TypesOfCategory(ZHitman3 *pHitman, int32 lCategory, int32 *plTypes)
 {
     const REFTAB *pInventory = pHitman->GetInventory();
@@ -82,7 +93,7 @@ static uint32 TypesOfCategory(ZHitman3 *pHitman, int32 lCategory, int32 *plTypes
         if (!pGeom || !IsGeomType<ZItem>(pGeom))
             continue;
         const int32 lType = ZHM3ItemTool::GetHM3Type(static_cast<ZItem *>(pGeom));
-        if (Category(lType) == lCategory)
+        if (Category(lType) == lCategory && !HasType(plTypes, lCount, lType))
             plTypes[lCount++] = lType;
     }
     return lCount;

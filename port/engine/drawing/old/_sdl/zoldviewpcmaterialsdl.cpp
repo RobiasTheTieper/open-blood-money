@@ -22,7 +22,9 @@
 #include "engine/drawing/old/_sdl/lightssdl.h"
 #include "engine/drawing/old/_sdl/meshsdl.h"
 #include "engine/drawing/old/_sdl/primdecodesdl.h"
+#include "engine/drawing/old/_sdl/ptrtablesdl.h"
 #include "engine/drawing/old/_sdl/renderdllsdl.h"
+#include "engine/drawing/old/_sdl/rendermathsdl.h"
 #include "engine/drawing/old/_sdl/rendersdl.h"
 #include "engine/drawing/old/_sdl/shaderssdl.h"
 #include "engine/drawing/old/_sdl/staticprojectionsdl.h"
@@ -147,12 +149,6 @@ static uint32 s_lFrameDraws;
 static uint32 s_lFrameRebuilds;
 static uint32 s_lStatsFrame;
 
-static uint32 PointerHash(const void *pKey, uint32 lCapacity)
-{
-    uintptr lKey = reinterpret_cast<uintptr>(pKey) >> 3;
-    return static_cast<uint32>((lKey * 0x9e3779b97f4a7c15ull) >> 32) & (lCapacity - 1);
-}
-
 static uint8 PcMaterialShader()
 {
     static const uint8 s_lShader = ShaderIndexSDL("pcmaterial");
@@ -238,25 +234,9 @@ static const SPcMaterialExtension *Extension(const SPrims *pPrim)
 // ---------------------------------------------------------------------------
 // Decoded prims: vertices, sub-meshes and a shared 16-bit index buffer
 
-static SPcMatPrimSDL *PrimSlot(SPcMatPrimSDL *pSlots, uint32 lCapacity, const SPrims *pPrim)
+static SPcMatPrimSDL *PrimSlot(const SPrims *pPrim)
 {
-    uint32 lIndex = PointerHash(pPrim, lCapacity);
-    while (pSlots[lIndex].pPrim && pSlots[lIndex].pPrim != pPrim)
-        lIndex = (lIndex + 1) & (lCapacity - 1);
-    return &pSlots[lIndex];
-}
-
-static void GrowPrims()
-{
-    uint32 lCapacity = s_lPrimCapacity ? s_lPrimCapacity * 2 : PCMAT_CACHE_INITIAL;
-    SPcMatPrimSDL *pSlots = static_cast<SPcMatPrimSDL *>(SDL_calloc(lCapacity, sizeof(SPcMatPrimSDL)));
-    for (uint32 i = 0; i != s_lPrimCapacity; i++) {
-        if (s_pPrims[i].pPrim)
-            *PrimSlot(pSlots, lCapacity, s_pPrims[i].pPrim) = s_pPrims[i];
-    }
-    SDL_free(s_pPrims);
-    s_pPrims = pSlots;
-    s_lPrimCapacity = lCapacity;
+    return PtrTableSlotSDL(s_pPrims, s_lPrimCapacity, &SPcMatPrimSDL::pPrim, pPrim);
 }
 
 // Decodes pOut's prim, again when it is stale: the index buffer is updated in
@@ -269,14 +249,7 @@ static bool DecodePrim(SDrawListSDL *pList, SPcMatPrimSDL *pOut)
     if (!PrimDecodeQueryStrips(pStrips, &Sizes) || !Sizes.lNrVertices || !Sizes.lNrIndices)
         return false;
     SPrimDecodeMesh Decoded;
-    SDL_zero(Decoded);
-    Decoded.pSubMeshes = static_cast<SPrimDecodeSubMesh *>(SDL_calloc(Sizes.lNrSubMeshes, sizeof(SPrimDecodeSubMesh)));
-    Decoded.pVertices = static_cast<SPrimDecodeVertex *>(SDL_calloc(Sizes.lNrVertices, sizeof(SPrimDecodeVertex)));
-    Decoded.pIndices = static_cast<uint16 *>(SDL_calloc(Sizes.lNrIndices, sizeof(uint16)));
-    Decoded.pKeyVertices = static_cast<SPrimDecodeVertex *>(SDL_calloc(Sizes.lNrKeyVertices ? Sizes.lNrKeyVertices : 1, sizeof(SPrimDecodeVertex)));
-    Decoded.Capacity = Sizes;
-    bool bDecoded = PrimDecodeStrips(pStrips, 0, &Decoded);
-    SDL_free(Decoded.pKeyVertices);
+    bool bDecoded = PrimDecodeStripsAlloc(pStrips, &Sizes, &Decoded);
     if (bDecoded)
         bDecoded = MeshUploadData(pList, SDL_GPU_BUFFERUSAGE_INDEX, Decoded.pIndices, Decoded.Used.lNrIndices * sizeof(uint16), &pOut->pIndexBuffer,
             &pOut->lIndexBytes, pOut->lLastDrawFrame == pList->pGpu->lFrame);
@@ -298,9 +271,9 @@ static bool DecodePrim(SDrawListSDL *pList, SPcMatPrimSDL *pOut)
 
 static const SPcMatPrimSDL *PrimForDraw(SDrawListSDL *pList, const SPrims *pPrim)
 {
-    if ((s_lPrimCount + 1) * 2 > s_lPrimCapacity)
-        GrowPrims();
-    SPcMatPrimSDL *pSlot = PrimSlot(s_pPrims, s_lPrimCapacity, pPrim);
+    if (!PtrTableReserveSDL(&s_pPrims, &s_lPrimCapacity, s_lPrimCount, PCMAT_CACHE_INITIAL, &SPcMatPrimSDL::pPrim))
+        return 0;
+    SPcMatPrimSDL *pSlot = PrimSlot(pPrim);
     if (!pSlot->pPrim) {
         pSlot->pPrim = pPrim;
         s_lPrimCount++;
@@ -320,7 +293,7 @@ void PcMaterialMeshChanged(const SPrims *pPrim)
 {
     if (!pPrim || !s_lPrimCapacity)
         return;
-    SPcMatPrimSDL *pSlot = PrimSlot(s_pPrims, s_lPrimCapacity, pPrim);
+    SPcMatPrimSDL *pSlot = PrimSlot(pPrim);
     if (pSlot->pPrim)
         pSlot->bStale = true;
 }
@@ -328,25 +301,9 @@ void PcMaterialMeshChanged(const SPrims *pPrim)
 // ---------------------------------------------------------------------------
 // Lit instances: the vertex buffer with the per-vertex light streams
 
-static SPcMatInstanceSDL *InstanceSlot(SPcMatInstanceSDL *pSlots, uint32 lCapacity, const ZPrimInstDrawEntry *pInstance)
+static SPcMatInstanceSDL *InstanceSlot(const ZPrimInstDrawEntry *pInstance)
 {
-    uint32 lIndex = PointerHash(pInstance, lCapacity);
-    while (pSlots[lIndex].pInstance && pSlots[lIndex].pInstance != pInstance)
-        lIndex = (lIndex + 1) & (lCapacity - 1);
-    return &pSlots[lIndex];
-}
-
-static void GrowInstances()
-{
-    uint32 lCapacity = s_lInstanceCapacity ? s_lInstanceCapacity * 2 : PCMAT_CACHE_INITIAL;
-    SPcMatInstanceSDL *pSlots = static_cast<SPcMatInstanceSDL *>(SDL_calloc(lCapacity, sizeof(SPcMatInstanceSDL)));
-    for (uint32 i = 0; i != s_lInstanceCapacity; i++) {
-        if (s_pInstances[i].pInstance)
-            *InstanceSlot(pSlots, lCapacity, s_pInstances[i].pInstance) = s_pInstances[i];
-    }
-    SDL_free(s_pInstances);
-    s_pInstances = pSlots;
-    s_lInstanceCapacity = lCapacity;
+    return PtrTableSlotSDL(s_pInstances, s_lInstanceCapacity, &SPcMatInstanceSDL::pInstance, pInstance);
 }
 
 // FNV-1a over 8-byte words (the bytes that do not fill a word one at a time):
@@ -377,20 +334,6 @@ static uint32 HashLighting(const SLightSetSDL *pSet, const ZMatrix *pObjectToRoo
     return static_cast<uint32>(lHash ^ (lHash >> 32));
 }
 
-static float Dot3f(const float *a, const float *b)
-{
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
-static void Normalize3(float *v)
-{
-    float fLength = SDL_sqrtf(Dot3f(v, v));
-    if (fLength > 0.0f) {
-        for (uint32 c = 0; c != 3; c++)
-            v[c] /= fLength;
-    }
-}
-
 // Cloth rewrites a prim's positions and normals but not the dot3 record's
 // tangents and binormals, which stay those of the pose it was converted in:
 // the tangent is made perpendicular to the new normal and the binormal
@@ -399,25 +342,19 @@ static void Normalize3(float *v)
 static void FollowNormal(const float *pNormal, float *pTangent, float *pBinormal)
 {
     float Tangent[3];
-    const float fAlong = Dot3f(pTangent, pNormal);
+    const float fAlong = RenderDot3(pTangent, pNormal);
     for (uint32 c = 0; c != 3; c++)
         Tangent[c] = pTangent[c] - pNormal[c] * fAlong;
-    if (Dot3f(Tangent, Tangent) < 1e-8f)
+    if (RenderDot3(Tangent, Tangent) < 1e-8f)
         return;
-    Normalize3(Tangent);
-    const float Cross[3] = { pNormal[1] * Tangent[2] - pNormal[2] * Tangent[1], pNormal[2] * Tangent[0] - pNormal[0] * Tangent[2],
-        pNormal[0] * Tangent[1] - pNormal[1] * Tangent[0] };
-    const float fHand = Dot3f(Cross, pBinormal) < 0.0f ? -1.0f : 1.0f;
+    RenderNormalize3(Tangent);
+    float Cross[3];
+    RenderCross3(Cross, pNormal, Tangent);
+    const float fHand = RenderDot3(Cross, pBinormal) < 0.0f ? -1.0f : 1.0f;
     for (uint32 c = 0; c != 3; c++) {
         pTangent[c] = Tangent[c];
         pBinormal[c] = Cross[c] * fHand;
     }
-}
-
-static uint8 LightByte(float fValue)
-{
-    float fByte = fValue + 0.5f;
-    return static_cast<uint8>(fByte < 0.0f ? 0.0f : (fByte > 255.0f ? 255.0f : fByte));
 }
 
 static bool TraceInstances()
@@ -433,9 +370,9 @@ static bool TraceInstances()
 static SDL_GPUBuffer *InstanceBuffer(SDrawListSDL *pList, const ZPrimInstDrawEntry *pInstance, const SPcMatPrimSDL *pPrim,
     const SLightSetSDL *pSet, const ZMatrix *pObjectToRoot, const char *pszGeom, uint32 lFlags)
 {
-    if ((s_lInstanceCount + 1) * 2 > s_lInstanceCapacity)
-        GrowInstances();
-    SPcMatInstanceSDL *pSlot = InstanceSlot(s_pInstances, s_lInstanceCapacity, pInstance);
+    if (!PtrTableReserveSDL(&s_pInstances, &s_lInstanceCapacity, s_lInstanceCount, PCMAT_CACHE_INITIAL, &SPcMatInstanceSDL::pInstance))
+        return 0;
+    SPcMatInstanceSDL *pSlot = InstanceSlot(pInstance);
     if (!pSlot->pInstance) {
         pSlot->pInstance = pInstance;
         s_lInstanceCount++;
@@ -467,7 +404,7 @@ static SDL_GPUBuffer *InstanceBuffer(SDrawListSDL *pList, const ZPrimInstDrawEnt
             pOut->Binormal[c] = pIn->vBiNormal[c];
         }
         pOut->Position[3] = 1.0f;
-        Normalize3(pOut->Normal);
+        RenderNormalize3(pOut->Normal);
         // Decoded again after a change: the cloth moved it.
         if (pPrim->lVersion > 1)
             FollowNormal(pOut->Normal, pOut->Tangent, pOut->Binormal);
@@ -486,8 +423,8 @@ static SDL_GPUBuffer *InstanceBuffer(SDrawListSDL *pList, const ZPrimInstDrawEnt
             LightsStaticVertexSplit(&Lighting, pIn->vPosition, pOut->Normal, Ambient, pOut->LightDir, Color);
         }
         for (uint32 c = 0; c != 3; c++) {
-            pOut->Ambient[c] = LightByte(Ambient[c]);
-            pOut->LightColor[c] = LightByte(Color[c]);
+            pOut->Ambient[c] = RenderColorByte(Ambient[c]);
+            pOut->LightColor[c] = RenderColorByte(Color[c]);
         }
         pOut->Ambient[3] = 0xff;
         pOut->LightColor[3] = 0xff;
@@ -535,6 +472,10 @@ static void UploadCube(SDL_GPUDevice *pDevice, SDL_GPUTexture *pTexture, uint8 *
     if (!pTransfer)
         return;
     uint8 *pMapped = static_cast<uint8 *>(SDL_MapGPUTransferBuffer(pDevice, pTransfer, false));
+    if (!pMapped) {
+        SDL_ReleaseGPUTransferBuffer(pDevice, pTransfer);
+        return;
+    }
     uint32 lCursor = 0;
     for (uint32 f = 0; f != PCTEXTURE_CUBE_FACES; f++) {
         for (uint32 l = 0; l != lLevels; l++) {
@@ -549,21 +490,7 @@ static void UploadCube(SDL_GPUDevice *pDevice, SDL_GPUTexture *pTexture, uint8 *
     lCursor = 0;
     for (uint32 f = 0; f != PCTEXTURE_CUBE_FACES; f++) {
         for (uint32 l = 0; l != lLevels; l++) {
-            SDL_GPUTextureTransferInfo Source;
-            SDL_zero(Source);
-            Source.transfer_buffer = pTransfer;
-            Source.offset = lCursor;
-            Source.pixels_per_row = pImages[f].LevelWidth[l];
-            Source.rows_per_layer = pImages[f].LevelHeight[l];
-            SDL_GPUTextureRegion Region;
-            SDL_zero(Region);
-            Region.texture = pTexture;
-            Region.mip_level = l;
-            Region.layer = f;
-            Region.w = pImages[f].LevelWidth[l];
-            Region.h = pImages[f].LevelHeight[l];
-            Region.d = 1;
-            SDL_UploadToGPUTexture(pCopy, &Source, &Region, false);
+            GpuUploadTextureLevel(pCopy, pTransfer, lCursor, pTexture, l, f, pImages[f].LevelWidth[l], pImages[f].LevelHeight[l]);
             lCursor += pImages[f].LevelWidth[l] * pImages[f].LevelHeight[l] * 4;
         }
     }
@@ -651,7 +578,7 @@ static SDL_GPUTexture *CubeForDraw(SDL_GPUDevice *pDevice, uint32 lCubeId)
         apPixels[f] = bOk ? TextureDecodeImage(g_pRenderDll->GetTexture(aFaces[f]), &aImages[f]) : 0;
         bOk = bOk && apPixels[f] && aImages[f].lWidth == aImages[f].lHeight && aImages[f].lWidth == aImages[0].lWidth;
     }
-    uint32 lLevels = TEXTURE_MAX_LEVELS;
+    uint32 lLevels = TEXTURE_MAX_MIPS;
     for (uint32 f = 0; bOk && f != PCTEXTURE_CUBE_FACES; f++)
         lLevels = SDL_min(lLevels, aImages[f].lLevels);
     if (bOk && lLevels) {
@@ -1008,6 +935,8 @@ static bool DrawPcMaterialEntry(ZOldViewSDL *pView, const ZSortEntry *pEntry, ui
     const bool bProjected = !pGeomViewEntry->IsLocal() && StaticProjectionWanted(pGeomDraw, pGeomDraw->Owner());
     float ObjectToRoot[16];
     mload44(ObjectToRoot, pObjectToRoot);
+    uint32 aViewport[4];
+    pView->CameraViewport(pCamera, aViewport);
     for (uint32 i = 0; i != pMesh->lNrSubMeshes; i++) {
         const SPrimDecodeSubMesh *pSubMesh = &pMesh->pSubMeshes[i];
         if (pSubMesh->lFlags & PRIMDECODE_HIDDEN || !pSubMesh->lNrIndices)
@@ -1021,8 +950,6 @@ static bool DrawPcMaterialEntry(ZOldViewSDL *pView, const ZSortEntry *pEntry, ui
                 pSubMesh->lFirstVertex, pCamera->m_RootToClip, pVertexBuffer, pMesh->pIndexBuffer, true, pPrimBase);
         DrawListSetExtraTextures(pList, PCMAT_EXTRA_TEXTURES, apExtra, alSamplers);
         if (bProjected) {
-            uint32 aViewport[4];
-            pView->CameraViewport(pCamera, aViewport);
             SStaticProjectionMeshSDL Projected;
             SDL_zero(Projected);
             Projected.pObjectToClip = Vertex.ObjectToClip;

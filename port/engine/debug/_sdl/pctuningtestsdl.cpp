@@ -20,6 +20,8 @@
 //   pip          calls ZOSD::PIPTriedToStartUp at frame 200 and logs whether the
 //                exclamation mark came up.
 #include "engine/debug/_sdl/pctuningtestsdl.h"
+#include "engine/debug/_sdl/debuggame.h"
+#include "engine/drawing/old/_sdl/gpusdl.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/enginedata/gamedata.h"
 #include "engine/geomsextend/zitem.h"
@@ -59,17 +61,8 @@ typedef void MapUpdateFunction(float, float, float, bool);
 OBM_PRIVATE_MEMBER(PcTuningMapUpdate, CIngameMap, MapUpdateFunction, UpdateMapPosition);
 OBM_PRIVATE_MEMBER(PcTuningExclamation, ZInfoDisplay, float, m_fExclamationTargetVisibility);
 
-// The capture burst of gpusdl.cpp: captures the next frame when
-// OPENBLOOD_CAPTURE_DIR is set.
-extern int32 g_lCaptureBurst;
-
 static const char *s_pszScenario = 0;
 static uint32 s_lHitmanFrames = 0;
-
-static ZHM3GameData *TestGameData()
-{
-    return g_pGameData ? static_cast<ZHM3GameData *>(g_pGameData) : 0;
-}
 
 static void CaptureNow(uint32 lFrame)
 {
@@ -118,7 +111,7 @@ static void RunFirstPerson(ZHitman3 *pHitman, uint32 lFrame)
 
 static void RunBinoculars(ZHitman3 *pHitman, uint32 lFrame)
 {
-    ZGui *pGui = TestGameData()->GetGUI();
+    ZGui *pGui = DebugGameData()->GetGUI();
     if (lFrame == 200) {
         ZItem *pBinoculars = pHitman->GetItemInInventory(eHM3Binoculars);
         SDL_Log("pctuning test: binoculars %s, pc_tuning=%d, GUI disabled %d", pBinoculars ? pBinoculars->Name() : "missing",
@@ -259,12 +252,7 @@ static void RunClimb(ZHitman3 *pHitman, uint32 lFrame)
         M33 m0;
         V3 vUp = { 0.0f, 1.0f, 0.0f };
         createmat(m0, pNormal, vUp);
-        V3 v0;
-        v3copy(v0, vAt);
-        v0[1] += pHitman->GetCenterHeight();
-        pHitman->SetForcedMatPos(m0, v0);
-        v0[1] -= pHitman->GetCenterHeight();
-        pHitman->SetRootTMParent(m0, v0);
+        DebugMoveHitman(pHitman, m0, vAt);
         SDL_Log("pctuning test: 47 at (%.1f %.1f %.1f) before %s, pc_tuning=%d", vAt[0], vAt[1], vAt[2], s_pClimbGuide->Name(), Settings().bPcTuning ? 1 : 0);
         return;
     }
@@ -293,12 +281,12 @@ static void RunPip(uint32 lFrame)
         CaptureNow(lFrame);
     if (lFrame != 200)
         return;
-    ZOSD *pOSD = TestGameData()->GetOSD();
+    ZOSD *pOSD = DebugGameData()->GetOSD();
     ZInfoDisplay *pInfo = pOSD->*OBM_PRIVATE(PcTuningOsdInfo);
     pInfo->ShowExclamationMark(false, 0.0f, false);
     pOSD->PIPTriedToStartUp(eEventCameraType_BombTrigger);
     SDL_Log("pctuning test: level %d pc_tuning=%d exclamation mark after PIPTriedToStartUp: %.1f",
-        TestGameData()->GetLevelLinking()->GetCurrentLevelNum(), Settings().bPcTuning ? 1 : 0, pInfo->*OBM_PRIVATE(PcTuningExclamation));
+        DebugGameData()->GetLevelLinking()->GetCurrentLevelNum(), Settings().bPcTuning ? 1 : 0, pInfo->*OBM_PRIVATE(PcTuningExclamation));
     // Every remote bomb of the scene: whether it lies in the root room, and
     // whether the event camera opens for its trigger (PushEvent returns 0
     // when it does not).
@@ -308,7 +296,7 @@ static void RunPip(uint32 lFrame)
         if (!pGeom || !IsGeomType<ZHM3ItemBomb>(pGeom))
             continue;
         lBombs++;
-        ZHM3CameraEventCameraClass *pEventCamera = TestGameData()->GetEventCamera();
+        ZHM3CameraEventCameraClass *pEventCamera = DebugGameData()->GetEventCamera();
         const bool bRoot = pGeom->GetOwnerRoom() == g_pEngineData->m_pRoot;
         int32 lId = pEventCamera->PushEvent(pGeom, eEventCameraType_BombTrigger, 0, 0, 0, EventCamera::eDefault);
         SDL_Log("pctuning test: bomb %s in the root room %d: PushEvent %d", pGeom->Name(), bRoot ? 1 : 0, lId);
@@ -321,10 +309,10 @@ static void RunPip(uint32 lFrame)
 // flags and its looped moving sound (m_sound_Moving) stay clear with the setting on.
 static void RunMap(uint32 lFrame)
 {
-    CIngameMap *pMap = TestGameData()->GetIngameMap();
+    CIngameMap *pMap = DebugGameData()->GetIngameMap();
     if (lFrame == 200) {
         SDL_Log("pctuning test: map %s, pc_tuning=%d", pMap ? "open" : "missing", Settings().bPcTuning ? 1 : 0);
-        TestGameData()->GetOSD()->ShowMap(true);
+        DebugGameData()->GetOSD()->ShowMap(true);
     } else if (pMap && (lFrame == 300 || lFrame == 330)) {
         // A zoom step and a pan step as the pad makes them, then none: the PS2
         // plays OSDSND_Map_Zoom and OSDSND_Inventory_Scroll and starts its moving
@@ -356,7 +344,7 @@ void PcTuningTestFrame()
     }
     if (!s_pszScenario[0])
         return;
-    ZHM3GameData *pData = TestGameData();
+    ZHM3GameData *pData = DebugGameData();
     ZHitman3 *pHitman = pData ? pData->GetHitman() : 0;
     // The open map pauses 47 (m_bActive), so the map scenario keeps counting.
     const bool bMapOpen = SDL_strcmp(s_pszScenario, "map") == 0 && s_lHitmanFrames >= 200 && pHitman && pData->GetLevelControl();

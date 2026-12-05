@@ -1,4 +1,5 @@
 #include "engine/debug/_sdl/debugui.h"
+#include "engine/debug/_sdl/debuggame.h"
 #include "engine/enginedata/gamedata.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/geomsextend/zitem.h"
@@ -12,7 +13,6 @@
 #include <SDL3/SDL.h>
 
 extern ZEngineDataBase *g_pEngineData;
-extern ZGameData *g_pGameData;
 
 enum {
     DEBUG_SCENE_MAX = 192,
@@ -38,13 +38,6 @@ static bool s_bScenesLoaded;
 static int32 s_iSelectedScene = -1;
 static char s_szSceneFilter[DEBUG_ITEM_FILTER_SIZE];
 static char s_szItemFilter[DEBUG_ITEM_FILTER_SIZE];
-
-static ZHM3GameData *GameData()
-{
-    if (!g_pGameData)
-        return 0;
-    return static_cast<ZHM3GameData *>(g_pGameData);
-}
 
 static void AddScene(SDebugSceneList *pList, const char *pszName)
 {
@@ -188,7 +181,7 @@ static void DrawScenes()
 
 static void DrawPlayer()
 {
-    ZHM3GameData *pData = GameData();
+    ZHM3GameData *pData = DebugGameData();
     ZHitman3 *pHitman = pData ? pData->GetHitman() : 0;
     if (!pHitman) {
         ImGui::TextDisabled("No player: load a mission scene to use these controls.");
@@ -222,7 +215,7 @@ static void DrawPlayer()
 
 static void DrawItems()
 {
-    ZHM3GameData *pData = GameData();
+    ZHM3GameData *pData = DebugGameData();
     if (!pData) {
         ImGui::TextDisabled("No game data yet.");
         return;

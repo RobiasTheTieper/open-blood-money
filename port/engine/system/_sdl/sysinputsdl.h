@@ -136,6 +136,12 @@ bool InputHasKeyboard();
 bool InputHasMouse();
 SDL_Gamepad *InputOpenGamepad(SDL_JoystickID Id);
 const char *InputGamepadExtraButtonLabel(SDL_Gamepad *pGamepad, int32 lBind);
+// A PlayStation pad (PS3, PS4 or PS5); false for none.
+bool InputGamepadIsPlayStation(SDL_Gamepad *pGamepad);
+// IOI's names of the pad buttons ("left2", "cross"), by EPadButton, and the
+// button a name gives (any case), or -1.
+const char *InputPadButtonName(int32 lButton);
+int32 InputPadButtonFromName(const char *pszName);
 void InputHandleEvent(const SDL_Event &Event);
 // A key the PC bindings give a gameplay meaning of its own (E, Space, Esc),
 // which therefore does not press its emulated pad button in gameplay.
@@ -652,10 +658,11 @@ inline void SModernPadSDL::StepThrow(const bool *pbPhysical, const SModernPadCon
     }
     // A throw called off by DropItem drops the item once it has unwound: Reprisal
     // reports DropItem while the state says so.
-    if (Context.bActive && lThrowState == MODERN_THROW_CALL_OFF && !Context.bThrowing)
-        Pulse(PAD_TRIANGLE, lNowMs, PULSE_MS);
-    if (Context.bActive && lThrowState == MODERN_THROW_CALL_OFF)
+    if (Context.bActive && lThrowState == MODERN_THROW_CALL_OFF) {
+        if (!Context.bThrowing)
+            Pulse(PAD_TRIANGLE, lNowMs, PULSE_MS);
         lThrowState = MODERN_THROW_KEEP;
+    }
     // Reprisal reads this after the game has started the throw, so its first
     // frame already keeps winding; here the game starts it after this step.
     if (Context.bActive && bThrowMode && !Context.bThrowing)

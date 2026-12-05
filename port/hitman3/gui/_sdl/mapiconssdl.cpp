@@ -217,7 +217,6 @@ int32 MapIconsGather(SMapIconSDL *pIcons, int32 lMax, bool bNavigation)
         int32 lKind;
         int32 lRole;
         if (!ClassifyIcon(pIcon->iIconIndex, &lKind, &lRole)) {
-            lRole = MAP_ROLE_NONE;
             if (!bNavigation || !ClassifyNavigation(pIcon->iIconIndex, &lKind))
                 continue;
         }

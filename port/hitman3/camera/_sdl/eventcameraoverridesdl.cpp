@@ -44,7 +44,9 @@ extern float g_fPIPCameraSlideInTime;
 // Port copy of ZHM3CameraEventCameraClass::UpdateViewportSize (src/hitman3/camera/hm3cameraeventcameraclass.cpp, 0x00311984).
 void ZHM3CameraEventCameraClass::UpdateViewportSize()
 {
-    float fOrigAngle = static_cast<ZHM3CameraClassBase *>(GetHM3GameData()->GetHitman()->CameraControl()->GetBaseGeom())->GetFovAngle();
+    // Port: the game reads the main camera's field of view here and takes a
+    // tangent of it for the right and the bottom feed (tanf, 0x00311984), but uses
+    // neither; both are left out.
     float fTime = static_cast<float>(g_pSysInterface->FrameTime - m_ttActivateTime);
     if (m_fPrc < 1.0f) {
         uint32 lSizeX = g_pSysInterface->WindowFirst->GetSizeX();
@@ -65,14 +67,12 @@ void ZHM3CameraEventCameraClass::UpdateViewportSize()
             float fOffset = static_cast<float>(GetRenderRightEdge()) - m_fXMaxVal;
             m_fXMinVal += fOffset;
             m_fXMaxVal += fOffset;
-            tanf(fOrigAngle * 2.0f * 0.0034906578f);
             break;
         }
         case EventCamera::eBottom: {
             float fY = static_cast<float>(lSizeY) - static_cast<float>(lSizeY) / 3.0f;
             float fMin = (m_fYMaxVal - fY) * m_fPrc;
             m_fYMinVal = m_fYMaxVal - (fMin > 10.0f ? fMin : 10.0f);
-            tanf(fOrigAngle * 2.0f * 0.005817763f);
             break;
         }
         default:

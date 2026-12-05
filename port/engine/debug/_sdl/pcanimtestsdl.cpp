@@ -13,6 +13,7 @@
 // OPENBLOOD_CAPTURE_DIR captures around those frames show them. Without the
 // variable nothing here runs.
 #include "engine/debug/_sdl/pcanimtestsdl.h"
+#include "engine/debug/_sdl/debuggame.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/enginedata/gamedata.h"
 #include "engine/geomsextend/zitem.h"
@@ -156,7 +157,7 @@ void PcAnimationsTestFrame()
     }
     if (!s_pszScenario[0])
         return;
-    ZHM3GameData *pData = static_cast<ZHM3GameData *>(g_pGameData);
+    ZHM3GameData *pData = DebugGameData();
     ZHitman3 *pHitman = pData ? pData->GetHitman() : 0;
     if (!pHitman || !pData->GetLevelControl() || !pHitman->m_bActive) {
         s_lHitmanFrames = 0;

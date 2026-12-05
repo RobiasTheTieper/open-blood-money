@@ -120,12 +120,6 @@ static struct {
     int32 lGazeOverride;
 } s_Instinct;
 
-static ZHitman3 *InstinctHitman()
-{
-    ZHM3GameData *pGame = HM3Game();
-    return pGame ? pGame->GetHitman() : 0;
-}
-
 static ZGEOM *GeomOfRef(REF rGeom)
 {
     return rGeom ? ModRefToGeom(static_cast<lua_Integer>(rGeom)) : 0;
@@ -135,6 +129,13 @@ static void GeomOrigin(const ZGEOM *pGeom, float *vPos)
 {
     vPos[0] = vPos[1] = vPos[2] = 0.0f;
     pGeom->GetRootPoint(vPos);
+}
+
+// OPENBLOOD_TRACE_INSTINCT=1 turns on the traces below.
+static bool TraceInstinct()
+{
+    static const bool s_bTrace = SDL_getenv("OPENBLOOD_TRACE_INSTINCT") != 0;
+    return s_bTrace;
 }
 
 // --- The objects file ---
@@ -171,27 +172,6 @@ static const SModJson *SceneEntries()
             return pMember->pValue && pMember->pValue->eType == MOD_JSON_ARRAY ? pMember->pValue : 0;
     }
     return 0;
-}
-
-// The file name of a scene path without its folders and extension, into
-// pszOut: "scenes\M00\M00_Main.gms" gives "M00_Main".
-static void SceneFileName(const char *pszPath, size_t lLength, char *pszOut, size_t lSize)
-{
-    size_t lStart = 0;
-    for (size_t i = 0; i < lLength; i++) {
-        if (pszPath[i] == '\\' || pszPath[i] == '/')
-            lStart = i + 1;
-    }
-    size_t lEnd = lLength;
-    for (size_t i = lStart; i < lLength; i++) {
-        if (pszPath[i] == '.') {
-            lEnd = i;
-            break;
-        }
-    }
-    const size_t lCopy = SDL_min(lEnd - lStart, lSize - 1);
-    SDL_memcpy(pszOut, pszPath + lStart, lCopy);
-    pszOut[lCopy] = 0;
 }
 
 // A child of pGroup by name. A name that ends in "#n" with no child of that
@@ -260,8 +240,7 @@ static void GeomScenePath(const ZBaseGeom *pBase, char *pszPath, size_t lSize)
 // name.
 static void TraceUnresolved(const SModJson *pPath)
 {
-    static const bool s_bTrace = SDL_getenv("OPENBLOOD_TRACE_INSTINCT") != 0;
-    if (!s_bTrace || !pPath || pPath->eType != MOD_JSON_ARRAY || !pPath->lCount || !g_pEngineData || !g_pEngineData->m_pRoot)
+    if (!TraceInstinct() || !pPath || pPath->eType != MOD_JSON_ARRAY || !pPath->lCount || !g_pEngineData || !g_pEngineData->m_pRoot)
         return;
     char szJoined[1024] = "";
     for (uint32 i = 0; i < pPath->lCount; i++) {
@@ -303,11 +282,10 @@ static bool GeomDrawsMesh(const ZBaseGeom *pBase, uint32 lDepth)
 // draw nothing because its geom has no mesh, with its scene path.
 static void TraceMeshless(REF rGeom, const char *pszWhat)
 {
-    static const bool s_bTrace = SDL_getenv("OPENBLOOD_TRACE_INSTINCT") != 0;
     static const void *s_pRoot;
     static REF s_arLogged[256];
     static uint32 s_lNrLogged;
-    ZGEOM *pGeom = s_bTrace ? GeomOfRef(rGeom) : 0;
+    ZGEOM *pGeom = TraceInstinct() ? GeomOfRef(rGeom) : 0;
     if (!pGeom || !pGeom->m_pBaseGeom || GeomDrawsMesh(pGeom->m_pBaseGeom, 0))
         return;
     if (s_pRoot != s_Instinct.pRoot) {
@@ -419,16 +397,16 @@ static void UpdateScene()
         s_Instinct.lNrStatic = 0;
         return;
     }
-    const char *pszScene = g_pEngineData->GetSceneName();
+    // "scenes\M00\M00_Main.gms" gives "M00_Main".
     char szScene[128];
-    SceneFileName(pszScene ? pszScene : "", pszScene ? SDL_strlen(pszScene) : 0, szScene, sizeof(szScene));
+    SceneBaseName(g_pEngineData->GetSceneName(), szScene, sizeof(szScene));
     if (s_Instinct.pRoot == g_pEngineData->m_pRoot && SDL_strcasecmp(szScene, s_Instinct.szScene) == 0)
         return;
     s_Instinct.pRoot = g_pEngineData->m_pRoot;
     SDL_strlcpy(s_Instinct.szScene, szScene, sizeof(s_Instinct.szScene));
     ResolveOverrides();
     FindStaticSources();
-    if (SDL_getenv("OPENBLOOD_TRACE_INSTINCT"))
+    if (TraceInstinct())
         SDL_Log("instinct: scene %s, %u overrides, %u action links, %u static sources", s_Instinct.szScene, s_Instinct.lNrOverrides,
             s_Instinct.lNrLinks, s_Instinct.lNrStatic);
 }
@@ -577,7 +555,7 @@ static int LuaInstinctObjects(lua_State *L)
 {
     const float fRange = static_cast<float>(ModOptFinite(L, 1, 1000.0));
     lua_newtable(L);
-    ZHitman3 *pHitman = InstinctHitman();
+    ZHitman3 *pHitman = ModHitman();
     if (!pHitman || !g_pEngineData)
         return 1;
     UpdateScene();
@@ -655,7 +633,7 @@ static int LuaInstinctObjects(lua_State *L)
 static int LuaInstinctState(lua_State *L)
 {
     ZHM3GameData *pGame = HM3Game();
-    ZHitman3 *pHitman = pGame ? pGame->GetHitman() : 0;
+    ZHitman3 *pHitman = ModHitman();
     if (!pHitman || !g_pSysInterface) {
         lua_pushnil(L);
         return 1;
@@ -712,26 +690,28 @@ static struct {
 
 // The attenuation obm.audio.duck_music gave the sound: the music's, the
 // emitters' for the music controller's other sounds, else none.
+struct SDuckedBase {
+    ZSoundObject *pSound;
+    float fMusic;
+    float fEmitters;
+    bool bFound;
+    float fBase;
+};
+
+static void FindDuckedBase(ZSoundObject *pSound, bool bMusic, void *pContext)
+{
+    SDuckedBase *pFind = static_cast<SDuckedBase *>(pContext);
+    if (pFind->bFound || pSound != pFind->pSound)
+        return;
+    pFind->bFound = true;
+    pFind->fBase = bMusic ? pFind->fMusic : pFind->fEmitters;
+}
+
 static float DuckedBase(ZSoundObject *pSound, float fMusic, float fEmitters)
 {
-    ZHM3GameData *pGame = HM3Game();
-    ZHM3LevelControl *pLevel = pGame ? pGame->GetLevelControl() : 0;
-    ZMusicController *pMusic = pLevel ? pLevel->GetMusicController() : 0;
-    if (!pMusic || !g_pEngineData)
-        return 1.0f;
-    if (g_pEngineData->SRefToPtr(pMusic->m_rMusic) == pSound)
-        return fMusic;
-    RefRun Run;
-    pMusic->m_rtExternalSources.RunInitNxtRef(&Run);
-    for (SREF rSource = pMusic->m_rtExternalSources.RunNxtRef(&Run); Run._RunPtr; rSource = pMusic->m_rtExternalSources.RunNxtRef(&Run)) {
-        if (g_pEngineData->SRefToPtr(rSource) == pSound)
-            return fEmitters;
-    }
-    for (int i = 0; i != 3; i++) {
-        if (pMusic->Get3DMusicZSoundObject(i) == pSound)
-            return fEmitters;
-    }
-    return 1.0f;
+    SDuckedBase Find = { pSound, fMusic, fEmitters, false, 1.0f };
+    ModVisitMusicSounds(FindDuckedBase, &Find);
+    return Find.fBase;
 }
 
 // obm.instinct.duck_emitters(entries, music, emitters): after
@@ -1041,10 +1021,9 @@ static bool GazePick(ZHitman3 *pHitman, REF *prGazed, REF *prHighlight, int32 *p
 // highlight geom.
 static void TraceGaze()
 {
-    static const bool s_bTrace = SDL_getenv("OPENBLOOD_TRACE_INSTINCT") != 0;
     static REF s_rGazed;
     static REF s_rHighlight;
-    if (!s_bTrace || (s_rGazed == s_Instinct.rGazed && s_rHighlight == s_Instinct.rGazeHighlight))
+    if (!TraceInstinct() || (s_rGazed == s_Instinct.rGazed && s_rHighlight == s_Instinct.rGazeHighlight))
         return;
     s_rGazed = s_Instinct.rGazed;
     s_rHighlight = s_Instinct.rGazeHighlight;
@@ -1108,7 +1087,7 @@ static ZAction *GazedAction(ZHitman3 *pHitman)
 
 void PortGazeUpdateActionControl()
 {
-    ZHitman3 *pHitman = InstinctHitman();
+    ZHitman3 *pHitman = ModHitman();
     if (!pHitman || !g_pSysInterface || !GazeEnabled())
         return;
     // As ZHitman3::UpdateActionControl, once a frame, with the gazed action
@@ -1131,7 +1110,7 @@ static bool IsHitmansOwn(const ZGEOM *pGeom, ZHitman3 *pHitman)
 // entry with "gaze_highlight": false.
 static int LuaGazeTarget(lua_State *L)
 {
-    ZHitman3 *pHitman = InstinctHitman();
+    ZHitman3 *pHitman = ModHitman();
     if (!pHitman || !GazeEnabled()) {
         lua_pushnil(L);
         return 1;
@@ -1163,19 +1142,17 @@ static int LuaGazePickup(lua_State *L)
     ZHM3GameData *pGame = HM3Game();
     ZOSD *pOsd = pGame ? pGame->GetOSD() : 0;
     ZActionMenuBase *pMenu = pOsd ? pOsd->GetPickupMenu() : 0;
-    ZHitman3 *pHitman = pGame ? pGame->GetHitman() : 0;
-    if (!pMenu || !pHitman || pMenu->m_bDisabled || !pMenu->m_ActionEntrys.Count()) {
+    const uint32 lCount = ModActionMenuCount(pMenu);
+    if (!ModHitman() || !lCount) {
         lua_pushnil(L);
         return 1;
     }
-    const uint32 lCount = pMenu->m_ActionEntrys.Count();
-    const uint32 lFocus = pMenu->m_bMenuOpen ? pMenu->m_lCurrentFocused : 0;
     for (uint32 n = 0; n != lCount; n++) {
-        ZActionMenuBase::sActionEntry &Entry = pMenu->m_ActionEntrys[(lFocus + n) % lCount];
-        if (Entry.m_eActionType == eCancel || !Entry.pActionObject || Entry.pActionObject == pHitman)
+        ZGEOM *pObject = ModActionMenuObject(pMenu, n);
+        if (!pObject)
             continue;
         ZGui *pGui = pGame->GetGUI();
-        lua_pushinteger(L, static_cast<lua_Integer>(Entry.pActionObject->GetRef()));
+        lua_pushinteger(L, static_cast<lua_Integer>(pObject->GetRef()));
         lua_pushboolean(L, pGui && pGui->GetUIState().bPickupOpen);
         return 2;
     }

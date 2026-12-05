@@ -7,8 +7,6 @@
 #include "engine/system/_sdl/touchcontrolssdl.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "mobile/haptics.h"
-#include <math.h>
-#include <string.h>
 
 namespace {
 
@@ -254,6 +252,27 @@ static void StepPulses()
             P.lHoldFrames = TOUCH_PULSE_HOLD_FRAMES;
         }
     }
+}
+
+// A drag or pinch in whole steps: each fStep of fAccum pulses ePositive (or
+// eNegative below zero) with a tick, and leaves the remainder. Returns whether
+// it stepped.
+static bool PulseSteps(float &fAccum, float fStep, EPadButton ePositive, EPadButton eNegative)
+{
+    bool bStepped = false;
+    while (fAccum >= fStep) {
+        fAccum -= fStep;
+        QueuePulse(ePositive);
+        TriggerHaptic(TOUCH_HAPTIC_TICK);
+        bStepped = true;
+    }
+    while (fAccum <= -fStep) {
+        fAccum += fStep;
+        QueuePulse(eNegative);
+        TriggerHaptic(TOUCH_HAPTIC_TICK);
+        bStepped = true;
+    }
+    return bStepped;
 }
 
 // A Virtual Control Pad release action: the element is pressed for 0.1 s.
@@ -818,8 +837,7 @@ static void ComputeLayout()
             SetCircleButton(TOUCH_BTN_DROP, fFireX + 2.0f * u, fFireY - 66.0f * u, 21.0f * u, 0.96f, pszDrop, true);
         }
 
-        // Reprisal throws only items made for it (coins, knives): no firearm throw.
-        if (C.bCanThrow && !(C.bReprisalLayout && C.bHasFirearm) && !C.bScoped && !C.bBinoculars && !C.bKeyhole && !C.bInCloset) {
+        if (C.bCanThrow && !C.bScoped && !C.bBinoculars && !C.bKeyhole && !C.bInCloset) {
             SetCircleButton(TOUCH_BTN_THROW, fFireX - 110.0f * u, fFireY - 34.0f * u, 21.0f * u, 0.94f, "THROW",
                 C.bIsThrowing || s_Touch.fThrowCharge > 0.0f, s_Touch.fThrowCharge > 0.0f);
         }
@@ -1221,7 +1239,7 @@ static void HandleModeTransition(ETouchModeSDL eOld, ETouchModeSDL eNew)
     }
 }
 
-static void HandleButtonPress(SFingerTrack &F, ETouchButtonIdSDL eBtn)
+static void HandleButtonPress(ETouchButtonIdSDL eBtn)
 {
     switch (eBtn) {
     case TOUCH_BTN_FIRE:
@@ -1401,7 +1419,6 @@ static void HandleButtonPress(SFingerTrack &F, ETouchButtonIdSDL eBtn)
     default:
         break;
     }
-    (void)F;
 }
 
 static void HandleButtonRelease(const SFingerTrack &F, uint64 lNowMs, bool bCanceled)
@@ -1439,17 +1456,17 @@ static void HandleButtonRelease(const SFingerTrack &F, uint64 lNowMs, bool bCanc
 static void SpinInventoryWheel(SFingerTrack &F, float fDx, float u)
 {
     F.fDragAccumX += fDx;
-    const float fStep = 38.0f * u;
-    while (F.fDragAccumX >= fStep) {
-        F.fDragAccumX -= fStep;
-        QueuePulse(PAD_RIGHT);
-        TriggerHaptic(TOUCH_HAPTIC_TICK);
-    }
-    while (F.fDragAccumX <= -fStep) {
-        F.fDragAccumX += fStep;
-        QueuePulse(PAD_LEFT);
-        TriggerHaptic(TOUCH_HAPTIC_TICK);
-    }
+    PulseSteps(F.fDragAccumX, 38.0f * u, PAD_RIGHT, PAD_LEFT);
+}
+
+// A pinch's two fingers are fDist apart: the map reads the change each frame;
+// elsewhere every 28 units steps the zoom in or out.
+static void PinchTo(float fDist, ETouchModeSDL eMode, float u)
+{
+    s_Touch.fPinchZoomAccum += fDist - s_Touch.fPinchLastDist;
+    s_Touch.fPinchLastDist = fDist;
+    if (eMode != TOUCH_MODE_MAP)
+        PulseSteps(s_Touch.fPinchZoomAccum, 28.0f * u, PAD_UP, PAD_DOWN);
 }
 
 // ---------------------------------------------------------------------------
@@ -1831,36 +1848,42 @@ void TouchControlsCoreReset()
         s_Touch.aFingers[i].eButton = TOUCH_BTN_NONE;
 }
 
+// A physical pad or the keyboard and mouse took over from the touch controls
+// (Automatic): release every virtual finger and latch at once, so nothing held
+// comes back on the next touch.
+static void ReleaseForOtherInput()
+{
+    s_Touch.bSneakToggled = false;
+    s_Touch.bInstinctToggled = false;
+    s_Touch.bInstinctHeldFinger = false;
+    s_Touch.bInventoryLatched = false;
+    s_Touch.bInventorySeenOpen = false;
+    s_Touch.bActionListLatched = false;
+    s_Touch.bPickupListLatched = false;
+    s_Touch.bContainerListLatched = false;
+    s_Touch.fThrowCharge = 0.0f;
+    s_Touch.fLookAccumX = 0.0f;
+    s_Touch.fLookAccumY = 0.0f;
+    s_Touch.fLatchedLookX = 0.0f;
+    s_Touch.fLatchedLookY = 0.0f;
+    s_Touch.bLatchedDirectLook = false;
+    ReleaseStick();
+    ReleaseLookStick();
+    SDL_zero(s_Touch.aFingers);
+    for (int32 i = 0; i < TOUCH_MAX_FINGERS; i++)
+        s_Touch.aFingers[i].eButton = TOUCH_BTN_NONE;
+    SDL_zero(s_Touch.aPulses);
+    SDL_zero(s_Touch.afVcpPulse);
+    s_Touch.bClawTracking = false;
+}
+
 void TouchControlsCoreSetGamepadConnected(bool bConnected)
 {
     if (s_Touch.bGamepadConnected == bConnected)
         return;
     s_Touch.bGamepadConnected = bConnected;
-    if (bConnected && Settings().lTouchControls == TOUCH_CONTROLS_AUTO) {
-        // Release every virtual finger and latch immediately on pad connect.
-        s_Touch.bSneakToggled = false;
-        s_Touch.bInstinctToggled = false;
-        s_Touch.bInstinctHeldFinger = false;
-        s_Touch.bInventoryLatched = false;
-        s_Touch.bInventorySeenOpen = false;
-        s_Touch.bActionListLatched = false;
-        s_Touch.bPickupListLatched = false;
-        s_Touch.bContainerListLatched = false;
-        s_Touch.fThrowCharge = 0.0f;
-        s_Touch.fLookAccumX = 0.0f;
-        s_Touch.fLookAccumY = 0.0f;
-        s_Touch.fLatchedLookX = 0.0f;
-        s_Touch.fLatchedLookY = 0.0f;
-        s_Touch.bLatchedDirectLook = false;
-        ReleaseStick();
-        ReleaseLookStick();
-        SDL_zero(s_Touch.aFingers);
-        for (int32 i = 0; i < TOUCH_MAX_FINGERS; i++)
-            s_Touch.aFingers[i].eButton = TOUCH_BTN_NONE;
-        SDL_zero(s_Touch.aPulses);
-        SDL_zero(s_Touch.afVcpPulse);
-        s_Touch.bClawTracking = false;
-    }
+    if (bConnected && Settings().lTouchControls == TOUCH_CONTROLS_AUTO)
+        ReleaseForOtherInput();
 }
 
 void TouchControlsCoreCanvas(const STouchViewportSDL &Viewport, float *pfWidth, float *pfHeight)
@@ -1873,19 +1896,8 @@ void TouchControlsCoreSetExternalInput(bool bExternal)
     if (s_Touch.bExternalInputActive == bExternal)
         return;
     s_Touch.bExternalInputActive = bExternal;
-    if (bExternal && Settings().lTouchControls == TOUCH_CONTROLS_AUTO) {
-        s_Touch.bSneakToggled = false;
-        s_Touch.bInstinctToggled = false;
-        s_Touch.bInstinctHeldFinger = false;
-        s_Touch.bInventoryLatched = false;
-        s_Touch.bInventorySeenOpen = false;
-        ReleaseStick();
-        ReleaseLookStick();
-        SDL_zero(s_Touch.aFingers);
-        for (int32 i = 0; i < TOUCH_MAX_FINGERS; i++)
-            s_Touch.aFingers[i].eButton = TOUCH_BTN_NONE;
-        s_Touch.bClawTracking = false;
-    }
+    if (bExternal && Settings().lTouchControls == TOUCH_CONTROLS_AUTO)
+        ReleaseForOtherInput();
 }
 
 void TouchControlsCoreStepFrame(const STouchViewportSDL &Viewport, const STouchContextSDL &Context, float fDeltaSeconds,
@@ -1930,10 +1942,7 @@ void TouchControlsCoreStepFrame(const STouchViewportSDL &Viewport, const STouchC
     }
 
     // Track container list latch so player doesn't need to keep holding Cross.
-    if (Context.bContainerListOpen)
-        s_Touch.bContainerListLatched = true;
-    else
-        s_Touch.bContainerListLatched = false;
+    s_Touch.bContainerListLatched = Context.bContainerListOpen;
 
     // Step skip-prompt fade timer.
     if (s_Touch.fSkipPromptTimer > 0.0f) {
@@ -2131,7 +2140,7 @@ bool TouchControlsCoreFingerDown(SDL_FingerID FingerId, float fX, float fY, uint
     if (eHit != TOUCH_BTN_NONE) {
         pF->eRole = FINGER_ROLE_BUTTON;
         pF->eButton = eHit;
-        HandleButtonPress(*pF, eHit);
+        HandleButtonPress(eHit);
         return true;
     }
 
@@ -2177,6 +2186,10 @@ bool TouchControlsCoreFingerDown(SDL_FingerID FingerId, float fX, float fY, uint
             s_Touch.fPinchLastDist = Hypotf(fX - pLook->fX, fY - pLook->fY);
             return true;
         }
+        // A new look finger beside a held pinch finger pairs with it from here,
+        // not from the lifted finger's distance.
+        if (const SFingerTrack *pPinch = FindFingerByRole(FINGER_ROLE_PINCH))
+            s_Touch.fPinchLastDist = Hypotf(fX - pPinch->fX, fY - pPinch->fY);
         pF->eRole = FINGER_ROLE_LOOK;
         return true;
     }
@@ -2277,25 +2290,7 @@ bool TouchControlsCoreFingerMotion(SDL_FingerID FingerId, float fX, float fY, fl
     case FINGER_ROLE_LOOK: {
         // If a pinch partner is active, update pinch zoom instead of single-finger pan/look.
         if (SFingerTrack *pPinch = FindFingerByRole(FINGER_ROLE_PINCH)) {
-            const float fDist = Hypotf(pPinch->fX - fX, pPinch->fY - fY);
-            const float fDelta = fDist - s_Touch.fPinchLastDist;
-            s_Touch.fPinchLastDist = fDist;
-            if (eMode == TOUCH_MODE_MAP) {
-                s_Touch.fPinchZoomAccum += fDelta;
-            } else {
-                s_Touch.fPinchZoomAccum += fDelta;
-                const float fStep = 28.0f * u;
-                while (s_Touch.fPinchZoomAccum >= fStep) {
-                    s_Touch.fPinchZoomAccum -= fStep;
-                    QueuePulse(PAD_UP);
-                    TriggerHaptic(TOUCH_HAPTIC_TICK);
-                }
-                while (s_Touch.fPinchZoomAccum <= -fStep) {
-                    s_Touch.fPinchZoomAccum += fStep;
-                    QueuePulse(PAD_DOWN);
-                    TriggerHaptic(TOUCH_HAPTIC_TICK);
-                }
-            }
+            PinchTo(Hypotf(pPinch->fX - fX, pPinch->fY - fY), eMode, u);
             return true;
         }
         if (eMode == TOUCH_MODE_MAP || eMode == TOUCH_MODE_NEWSPAPER) {
@@ -2309,27 +2304,8 @@ bool TouchControlsCoreFingerMotion(SDL_FingerID FingerId, float fX, float fY, fl
     }
 
     case FINGER_ROLE_PINCH: {
-        if (SFingerTrack *pLook = FindFingerByRole(FINGER_ROLE_LOOK)) {
-            const float fDist = Hypotf(fX - pLook->fX, fY - pLook->fY);
-            const float fDelta = fDist - s_Touch.fPinchLastDist;
-            s_Touch.fPinchLastDist = fDist;
-            if (eMode == TOUCH_MODE_MAP) {
-                s_Touch.fPinchZoomAccum += fDelta;
-            } else {
-                s_Touch.fPinchZoomAccum += fDelta;
-                const float fStep = 28.0f * u;
-                while (s_Touch.fPinchZoomAccum >= fStep) {
-                    s_Touch.fPinchZoomAccum -= fStep;
-                    QueuePulse(PAD_UP);
-                    TriggerHaptic(TOUCH_HAPTIC_TICK);
-                }
-                while (s_Touch.fPinchZoomAccum <= -fStep) {
-                    s_Touch.fPinchZoomAccum += fStep;
-                    QueuePulse(PAD_DOWN);
-                    TriggerHaptic(TOUCH_HAPTIC_TICK);
-                }
-            }
-        }
+        if (SFingerTrack *pLook = FindFingerByRole(FINGER_ROLE_LOOK))
+            PinchTo(Hypotf(fX - pLook->fX, fY - pLook->fY), eMode, u);
         return true;
     }
 
@@ -2344,17 +2320,7 @@ bool TouchControlsCoreFingerMotion(SDL_FingerID FingerId, float fX, float fY, fl
             // Hold Action/Pickup + slide thumb vertically to choose from list!
             pF->bHoldTriggered = true;
             pF->fDragAccumY += fDy;
-            const float fStep = 28.0f * u;
-            while (pF->fDragAccumY >= fStep) {
-                pF->fDragAccumY -= fStep;
-                QueuePulse(PAD_DOWN);
-                TriggerHaptic(TOUCH_HAPTIC_TICK);
-            }
-            while (pF->fDragAccumY <= -fStep) {
-                pF->fDragAccumY += fStep;
-                QueuePulse(PAD_UP);
-                TriggerHaptic(TOUCH_HAPTIC_TICK);
-            }
+            PulseSteps(pF->fDragAccumY, 28.0f * u, PAD_DOWN, PAD_UP);
         } else if (pF->eButton == TOUCH_BTN_HOLSTER && (lHeldMs >= 200 || eMode == TOUCH_MODE_INVENTORY)) {
             // Hold Holster + slide thumb horizontally to spin the 3D inventory wheel!
             pF->bHoldTriggered = true;
@@ -2366,34 +2332,12 @@ bool TouchControlsCoreFingerMotion(SDL_FingerID FingerId, float fX, float fY, fl
     case FINGER_ROLE_INV_SWIPE: {
         if (eMode == TOUCH_MODE_INVENTORY) {
             pF->fDragAccumX += fDx;
-            const float fStep = 40.0f * u;
-            while (pF->fDragAccumX >= fStep) {
-                pF->fDragAccumX -= fStep;
+            if (PulseSteps(pF->fDragAccumX, 40.0f * u, PAD_RIGHT, PAD_LEFT))
                 pF->bSwiped = true;
-                QueuePulse(PAD_RIGHT);
-                TriggerHaptic(TOUCH_HAPTIC_TICK);
-            }
-            while (pF->fDragAccumX <= -fStep) {
-                pF->fDragAccumX += fStep;
-                pF->bSwiped = true;
-                QueuePulse(PAD_LEFT);
-                TriggerHaptic(TOUCH_HAPTIC_TICK);
-            }
         } else if (eMode == TOUCH_MODE_ACTION_LIST) {
             pF->fDragAccumY += fDy;
-            const float fStep = 28.0f * u;
-            while (pF->fDragAccumY >= fStep) {
-                pF->fDragAccumY -= fStep;
+            if (PulseSteps(pF->fDragAccumY, 28.0f * u, PAD_DOWN, PAD_UP))
                 pF->bSwiped = true;
-                QueuePulse(PAD_DOWN);
-                TriggerHaptic(TOUCH_HAPTIC_TICK);
-            }
-            while (pF->fDragAccumY <= -fStep) {
-                pF->fDragAccumY += fStep;
-                pF->bSwiped = true;
-                QueuePulse(PAD_UP);
-                TriggerHaptic(TOUCH_HAPTIC_TICK);
-            }
         }
         return true;
     }
@@ -2632,10 +2576,6 @@ void TouchControlsCoreGetSnapshot(STouchRenderSnapshotSDL *pSnapshot)
     SDL_memcpy(pSnapshot->aButtons, s_Touch.aButtons, sizeof(pSnapshot->aButtons));
     SDL_memcpy(pSnapshot->afButtonPress, s_Touch.afButtonPress, sizeof(pSnapshot->afButtonPress));
     pSnapshot->fThrowCharge = s_Touch.fThrowCharge;
-    pSnapshot->fSkipPromptAlpha = Clampf(s_Touch.fSkipPromptTimer * 2.0f, 0.0f, 1.0f);
-    pSnapshot->bInventoryLatched = s_Touch.bInventoryLatched;
-    pSnapshot->bSneakToggled = s_Touch.bSneakToggled;
-    pSnapshot->bInstinctActive = s_Touch.bInstinctToggled || s_Touch.bInstinctHeldFinger;
     pSnapshot->bScopeZoomed = s_Touch.bScopeZoomed;
     SDL_memcpy(pSnapshot->aRipples, s_Touch.aRipples, sizeof(pSnapshot->aRipples));
 }

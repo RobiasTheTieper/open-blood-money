@@ -13,8 +13,6 @@
 #include "engine/system/sysinterface.h"
 #include "engine/zstdlib/zmath.h"
 
-extern ZSysInterface *g_pSysInterface;
-
 bool g_CancelMaterialBreak = false;
 float g_mirrorbiaslimit = 0.1f;
 float g_mirrorbiaspercent = 0.19f;
@@ -145,7 +143,8 @@ void ZOldDrawSDL::UpdateLight()
             pBaseGeom->UpdateLightListForGeom();
         if (pGeomDrawEntry->Bones() && !(pGeomDrawEntry->m_lGeomControl & GEOMCONTROL_OWNER_BONES))
             continue;
-        LightsGather(this, pGeomDrawEntry, LightsStoreForGeom(pGeomDrawEntry));
+        if (SLightSetSDL *pSet = LightsStoreForGeom(pGeomDrawEntry))
+            LightsGather(this, pGeomDrawEntry, pSet);
         if (!pGeomDrawEntry->Bones())
             UpdateStaticLights(pGeomDrawEntry);
     }
@@ -253,15 +252,10 @@ void ZOldDrawSDL::DrawShadow(const ZBaseGeom *pLight, const ZBaseGeom *pCaster, 
     QueueShadow(pLight, pCaster, 1.0f);
 }
 
-void ZOldDrawSDL::QueueShadow(const ZBaseGeom *pLight, const ZBaseGeom *pCaster, float alpha)
+void ZOldDrawSDL::QueueShadow(const ZBaseGeom *pLight, const ZBaseGeom *pCaster, float fAlpha)
 {
     if (!m_Views.Count() || !pCaster || !pCaster->m_lDrawId)
         return;
     ZOldViewSDL *pView = static_cast<ZOldViewSDL *>(GetOldView(0));
-    ShadowMapDraw(pView->DrawList(), pLight, pCaster, GetDrawEntry(pCaster->m_lDrawId), alpha);
-}
-
-void ZOldDrawSDL::EndShadows()
-{
-    ZOldDrawBase::EndShadows();
+    ShadowMapDraw(pView->DrawList(), pLight, pCaster, GetDrawEntry(pCaster->m_lDrawId), fAlpha);
 }

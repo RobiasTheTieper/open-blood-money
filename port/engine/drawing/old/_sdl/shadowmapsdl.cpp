@@ -20,6 +20,7 @@
 // every other pixel as it is.
 
 #include "engine/drawing/old/_sdl/shadowmapsdl.h"
+#include "engine/drawing/old/_sdl/rendermathsdl.h"
 #include "engine/drawing/old/_sdl/shaderssdl.h"
 #include "engine/drawing/old/_sdl/staticprojectionsdl.h"
 #include "engine/drawing/_sdl/pclightingsdl.h"
@@ -135,7 +136,7 @@ struct SShadowRequestSDL {
     const ZBaseGeom *pLight;
     const ZBaseGeom *pCaster;
     const void *pKey;
-    float alpha;
+    float fAlpha;
 };
 
 struct SShadowGpuSDL {
@@ -223,32 +224,15 @@ static SDL_GPUGraphicsPipeline *CreatePipeline(SDL_GPUDevice *pDevice, uint32 lP
         Target.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
         Target.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
     }
-    // The draw list's vertex layout (SDrawVertexSDL).
     SDL_GPUVertexBufferDescription Buffer;
-    SDL_zero(Buffer);
-    Buffer.pitch = sizeof(SDrawVertexSDL);
-    Buffer.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
-    SDL_GPUVertexAttribute Attributes[3];
-    SDL_zero(Attributes);
-    Attributes[0].location = 0;
-    Attributes[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4;
-    Attributes[0].offset = 0;
-    Attributes[1].location = 1;
-    Attributes[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
-    Attributes[1].offset = 16;
-    Attributes[2].location = 2;
-    Attributes[2].format = SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM;
-    Attributes[2].offset = 24;
+    SDL_GPUVertexAttribute Attributes[DRAW_VERTEX_ATTRIBUTES];
+    DrawVertexAttributes(Attributes);
     SDL_GPUGraphicsPipelineCreateInfo Info;
     SDL_zero(Info);
     Info.vertex_shader = s_Gpu.apVertex[lProgram];
     Info.fragment_shader = s_Gpu.apFragment[lProgram];
-    if (lProgram == SHADOW_CASTER) {
-        Info.vertex_input_state.vertex_buffer_descriptions = &Buffer;
-        Info.vertex_input_state.num_vertex_buffers = 1;
-        Info.vertex_input_state.vertex_attributes = Attributes;
-        Info.vertex_input_state.num_vertex_attributes = 3;
-    }
+    if (lProgram == SHADOW_CASTER)
+        GpuSetVertexInput(&Info, &Buffer, sizeof(SDrawVertexSDL), Attributes, DRAW_VERTEX_ATTRIBUTES);
     Info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     Info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     Info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
@@ -337,13 +321,7 @@ static bool ShadowOpen(SGpuSDL *pGpu)
     }
     if (bReady) {
         SDL_GPUSamplerCreateInfo Info;
-        SDL_zero(Info);
-        Info.min_filter = SDL_GPU_FILTER_NEAREST;
-        Info.mag_filter = SDL_GPU_FILTER_NEAREST;
-        Info.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
-        Info.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-        Info.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-        Info.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        GpuSamplerInfo(&Info, false, SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE);
         s_Gpu.pPointSampler = SDL_CreateGPUSampler(pDevice, &Info);
         bReady = s_Gpu.pPointSampler != 0;
     }
@@ -354,48 +332,6 @@ static bool ShadowOpen(SGpuSDL *pGpu)
         return false;
     }
     s_Gpu.bOpen = true;
-    return true;
-}
-
-// Row-vector 4 x 4 inverse in double precision: root coordinates run to a few
-// thousand units and the shadow test needs better than one.
-static bool Invert44(float *pOut, const float *pIn)
-{
-    double A[4][8];
-    for (uint32 r = 0; r != 4; r++) {
-        for (uint32 c = 0; c != 4; c++) {
-            A[r][c] = pIn[r * 4 + c];
-            A[r][c + 4] = r == c ? 1.0 : 0.0;
-        }
-    }
-    for (uint32 c = 0; c != 4; c++) {
-        uint32 lPivot = c;
-        for (uint32 r = c + 1; r != 4; r++) {
-            if (SDL_fabs(A[r][c]) > SDL_fabs(A[lPivot][c]))
-                lPivot = r;
-        }
-        if (SDL_fabs(A[lPivot][c]) < 1e-30)
-            return false;
-        for (uint32 k = 0; k != 8; k++) {
-            double t = A[c][k];
-            A[c][k] = A[lPivot][k];
-            A[lPivot][k] = t;
-        }
-        double fScale = 1.0 / A[c][c];
-        for (uint32 k = 0; k != 8; k++)
-            A[c][k] *= fScale;
-        for (uint32 r = 0; r != 4; r++) {
-            if (r == c)
-                continue;
-            double fFactor = A[r][c];
-            for (uint32 k = 0; k != 8; k++)
-                A[r][k] -= fFactor * A[c][k];
-        }
-    }
-    for (uint32 r = 0; r != 4; r++) {
-        for (uint32 c = 0; c != 4; c++)
-            pOut[r * 4 + c] = static_cast<float>(A[r][c + 4]);
-    }
     return true;
 }
 
@@ -454,28 +390,6 @@ void ShadowMapKeepStaticShadows(SDrawListSDL *pList, const float *pRootToClip)
 void ShadowMapSuspendRecording(bool bSuspend)
 {
     s_bRecordingSuspended = bSuspend;
-}
-
-static void Normalize(float *v)
-{
-    float fLength = SDL_sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-    if (fLength > 0.0f) {
-        v[0] /= fLength;
-        v[1] /= fLength;
-        v[2] /= fLength;
-    }
-}
-
-static float Dot(const float *a, const float *b)
-{
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
-static void Cross(float *pOut, const float *a, const float *b)
-{
-    pOut[0] = a[1] * b[2] - a[2] * b[1];
-    pOut[1] = a[2] * b[0] - a[0] * b[2];
-    pOut[2] = a[0] * b[1] - a[1] * b[0];
 }
 
 // One flush's pairs: every caster into its tile, then every shadow into the
@@ -808,7 +722,7 @@ static void UniteRect(SDL_Rect *pUnion, const SDL_Rect *pRect)
     pUnion->h = lBottom - pUnion->y;
 }
 
-void ShadowMapDraw(SDrawListSDL *pList, const ZBaseGeom *pLight, const ZBaseGeom *pCaster, const void *pCasterKey, float alpha)
+void ShadowMapDraw(SDrawListSDL *pList, const ZBaseGeom *pLight, const ZBaseGeom *pCaster, const void *pCasterKey, float fAlpha)
 {
     if (Settings().lShadowDetail == SHADOW_DETAIL_NONE || !pLight || !pCaster || !pCasterKey)
         return;
@@ -819,24 +733,18 @@ void ShadowMapDraw(SDrawListSDL *pList, const ZBaseGeom *pLight, const ZBaseGeom
     pRequest->pLight = pLight;
     pRequest->pCaster = pCaster;
     pRequest->pKey = pCasterKey;
-    pRequest->alpha = alpha;
+    pRequest->fAlpha = fAlpha;
 }
 
 // One pair: the caster's tile and its shadow in the mask.
-static void DrawPair(SDrawListSDL *pList, const ZBaseGeom *pLight, const ZBaseGeom *pCaster, const void *pCasterKey, float alpha, uint32 recordedMeshes)
+static void DrawPair(SDrawListSDL *pList, const ZBaseGeom *pLight, const ZBaseGeom *pCaster, const void *pCasterKey, float fAlpha, uint32 lRecordedMeshes)
 {
-    if (s_lNrPasses == SHADOW_TILES)
-        return;
-    if (s_lNrPasses == 0) {
-        s_bAtlasCleared = false;
-        s_bMaskCleared = false;
-    }
-    if (!s_bHaveCamera)
+    if (s_lNrPasses == SHADOW_TILES || !s_bHaveCamera)
         return;
     // The caster's meshes this frame, gathered into one run.
     uint32 lFirst = s_lNrMeshes;
     uint32 lCount = 0;
-    for (uint32 i = 0; i != recordedMeshes && s_lNrMeshes + lCount < SHADOW_MAX_MESHES; i++) {
+    for (uint32 i = 0; i != lRecordedMeshes && s_lNrMeshes + lCount < SHADOW_MAX_MESHES; i++) {
         if (s_aMeshes[i].pKey != pCasterKey)
             continue;
         s_aMeshes[lFirst + lCount] = s_aMeshes[i];
@@ -881,20 +789,20 @@ static void DrawPair(SDrawListSDL *pList, const ZBaseGeom *pLight, const ZBaseGe
             vLight[c] = vCentre[c] - DIRECTIONAL_DISTANCE * mLight[c];
     }
     float vAxis[3] = { vCentre[0] - vLight[0], vCentre[1] - vLight[1], vCentre[2] - vLight[2] };
-    const float fDistance = SDL_sqrtf(Dot(vAxis, vAxis));
+    const float fDistance = SDL_sqrtf(RenderDot3(vAxis, vAxis));
     if (fDistance < fRadius * 1.1f)
         return;
-    Normalize(vAxis);
+    RenderNormalize3(vAxis);
     float vUp[3] = { 0.0f, 1.0f, 0.0f };
     if (SDL_fabsf(vAxis[1]) > 0.99f) {
         vUp[0] = 1.0f;
         vUp[1] = 0.0f;
     }
     float vSide[3];
-    Cross(vSide, vAxis, vUp);
-    Normalize(vSide);
+    RenderCross3(vSide, vAxis, vUp);
+    RenderNormalize3(vSide);
     float vUp2[3];
-    Cross(vUp2, vSide, vAxis);
+    RenderCross3(vUp2, vSide, vAxis);
     const float fTan = fRadius / SDL_sqrtf(fDistance * fDistance - fRadius * fRadius);
     SShadowPassSDL *pPass = &s_aPasses[s_lNrPasses];
     SDL_zerop(pPass);
@@ -912,12 +820,12 @@ static void DrawPair(SDrawListSDL *pList, const ZBaseGeom *pLight, const ZBaseGe
         M[r * 4 + 2] = 0.5f * vAxis[r];
         M[r * 4 + 3] = vAxis[r];
     }
-    M[12] = -Dot(vLight, vSide) / fTan;
-    M[13] = -Dot(vLight, vUp2) / fTan;
-    M[14] = -0.5f * Dot(vLight, vAxis);
-    M[15] = -Dot(vLight, vAxis);
+    M[12] = -RenderDot3(vLight, vSide) / fTan;
+    M[13] = -RenderDot3(vLight, vUp2) / fTan;
+    M[14] = -0.5f * RenderDot3(vLight, vAxis);
+    M[15] = -RenderDot3(vLight, vAxis);
     SMaskUniformsSDL *pMask = &pPass->Mask;
-    if (!Invert44(pMask->ClipToRoot, s_RootToClip))
+    if (!RenderInvert44(pMask->ClipToRoot, s_RootToClip))
         return;
     SDL_memcpy(pMask->RootToLight, M, sizeof(pMask->RootToLight));
     const SGpuViewSDL &View = GpuView();
@@ -956,7 +864,7 @@ static void DrawPair(SDrawListSDL *pList, const ZBaseGeom *pLight, const ZBaseGe
         pMask->Color[1] = 1.0f - static_cast<float>((lColor >> 8) & 0xff) / 255.0f;
         pMask->Color[2] = 1.0f - static_cast<float>(lColor & 0xff) / 255.0f;
     }
-    pMask->Shadow[0] = fStrength * (bPcLighting ? alpha : fCameraFade);
+    pMask->Shadow[0] = fStrength * (bPcLighting ? fAlpha : fCameraFade);
     pMask->Shadow[1] = DEPTH_BIAS;
     pMask->Shadow[2] = Settings().bSoftShadows ? SOFT_RADIUS_TEXELS : 0.0f;
     pMask->Shadow[3] = Settings().bSelfShadows ? SELF_STRENGTH / fStrength : 0.0f;
@@ -1073,10 +981,10 @@ void ShadowMapFlush(SDrawListSDL *pList, const float *pRootToClip, const uint32 
         s_bApplyWholeView = false;
     }
     if (bPairs) {
-        const uint32 recordedMeshes = s_lNrMeshes;
+        const uint32 lRecordedMeshes = s_lNrMeshes;
         const uint32 lFirst = s_lNrPasses;
         for (uint32 i = 0; i != s_lNrRequests; i++)
-            DrawPair(pList, s_aRequests[i].pLight, s_aRequests[i].pCaster, s_aRequests[i].pKey, s_aRequests[i].alpha, recordedMeshes);
+            DrawPair(pList, s_aRequests[i].pLight, s_aRequests[i].pCaster, s_aRequests[i].pKey, s_aRequests[i].fAlpha, lRecordedMeshes);
         if (s_lNrPasses != lFirst && s_lNrBatches != SHADOW_TILES) {
             SShadowBatchSDL *pBatch = &s_aBatches[s_lNrBatches++];
             pBatch->lFirst = lFirst;

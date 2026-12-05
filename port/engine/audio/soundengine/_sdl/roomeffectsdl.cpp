@@ -1,9 +1,9 @@
 // Reads the RoomEffect objects of the PC scene that matches the PS2 scene.
 #include "engine/audio/soundengine/_sdl/roomeffectsdl.h"
 #include "engine/system/_sdl/pczip.h"
+#include "engine/system/_sdl/portbytes.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include <SDL3/SDL.h>
-#include <zlib.h>
 
 namespace {
 
@@ -11,15 +11,6 @@ enum {
     ROOM_EFFECT_MAX = 512,
     ROOM_NAME_MAX = 96,
     SCENE_PATH_MAX = 260,
-    ZIP_END_RECORD_SIZE = 22,
-    ZIP_MAX_COMMENT = 0xffff,
-    ZIP_CENTRAL_HEADER_SIZE = 46,
-    ZIP_LOCAL_HEADER_SIZE = 30,
-    ZIP_METHOD_STORED = 0,
-    ZIP_METHOD_DEFLATED = 8,
-    // A scene's .SND is under 1 MB; the central directory of its zip a few KB.
-    ZIP_MAX_MEMBER = 64 * 1024 * 1024,
-    ZIP_MAX_DIRECTORY = 16 * 1024 * 1024,
     // The packed sound file: word 0 is the offset of its info block, which
     // has a type count at +0x0c and a type table offset at +0x70 for each of
     // the 25 object types; RoomEffect is type 7.
@@ -44,25 +35,6 @@ char s_szScene[SCENE_PATH_MAX];
 bool s_bLoaded;
 SNamedRoomEffect *s_pEffects;
 uint32 s_lEffectCount;
-
-uint32 ReadU32(const uint8 *p)
-{
-    return static_cast<uint32>(p[0]) | (static_cast<uint32>(p[1]) << 8) | (static_cast<uint32>(p[2]) << 16) |
-        (static_cast<uint32>(p[3]) << 24);
-}
-
-uint16 ReadU16(const uint8 *p)
-{
-    return static_cast<uint16>(p[0] | (p[1] << 8));
-}
-
-float ReadFloat(const uint8 *p)
-{
-    const uint32 lBits = ReadU32(p);
-    float fValue;
-    SDL_memcpy(&fValue, &lBits, sizeof(fValue));
-    return fValue;
-}
 
 // The PC zip of the PS2 scene "SCENES/<folder>/<name>.whd" (PcSceneZipPath).
 bool FindPcSceneZip(const char *pszScene, char *pszZip, size_t lZipSize)
@@ -116,98 +88,6 @@ bool FindPcSceneZip(const char *pszScene, char *pszZip, size_t lZipSize)
     return PcInstallFind(szPcFolder, szPattern, pszZip, lZipSize);
 }
 
-bool ReadAt(SDL_IOStream *pFile, Sint64 lOffset, void *pBuffer, size_t lSize)
-{
-    return SDL_SeekIO(pFile, lOffset, SDL_IO_SEEK_SET) >= 0 && SDL_ReadIO(pFile, pBuffer, lSize) == lSize;
-}
-
-// The first member of the zip whose name ends in pszSuffix, inflated.
-uint8 *ReadZipMember(const char *pszZip, const char *pszSuffix, uint32 *plSize)
-{
-    SDL_IOStream *pFile = SDL_IOFromFile(pszZip, "rb");
-    if (!pFile)
-        return 0;
-    uint8 *pResult = 0;
-    uint8 *pTail = 0;
-    uint8 *pDirectory = 0;
-    uint8 *pPacked = 0;
-    const Sint64 lFileSize = SDL_GetIOSize(pFile);
-    Sint64 lTailSize = ZIP_END_RECORD_SIZE + ZIP_MAX_COMMENT;
-    if (lTailSize > lFileSize)
-        lTailSize = lFileSize;
-    pTail = lTailSize >= ZIP_END_RECORD_SIZE ? static_cast<uint8 *>(SDL_malloc(static_cast<size_t>(lTailSize))) : 0;
-    if (pTail && ReadAt(pFile, lFileSize - lTailSize, pTail, static_cast<size_t>(lTailSize))) {
-        const uint8 *pEnd = 0;
-        for (Sint64 i = lTailSize - ZIP_END_RECORD_SIZE; i >= 0 && !pEnd; i--) {
-            if (ReadU32(pTail + i) == 0x06054b50)
-                pEnd = pTail + i;
-        }
-        const uint32 lDirectorySize = pEnd ? ReadU32(pEnd + 12) : 0;
-        const uint32 lDirectoryOffset = pEnd ? ReadU32(pEnd + 16) : 0;
-        const uint32 lEntries = pEnd ? ReadU16(pEnd + 10) : 0;
-        if (lDirectorySize && lDirectorySize <= ZIP_MAX_DIRECTORY)
-            pDirectory = static_cast<uint8 *>(SDL_malloc(lDirectorySize));
-        if (pDirectory && ReadAt(pFile, lDirectoryOffset, pDirectory, lDirectorySize)) {
-            const size_t lSuffix = SDL_strlen(pszSuffix);
-            uint32 lPos = 0;
-            for (uint32 e = 0; e != lEntries && lPos + ZIP_CENTRAL_HEADER_SIZE <= lDirectorySize; e++) {
-                const uint8 *pEntry = pDirectory + lPos;
-                if (ReadU32(pEntry) != 0x02014b50)
-                    break;
-                const uint32 lMethod = ReadU16(pEntry + 10);
-                const uint32 lPackedSize = ReadU32(pEntry + 20);
-                const uint32 lSize = ReadU32(pEntry + 24);
-                const uint32 lNameLength = ReadU16(pEntry + 28);
-                const uint32 lNext = ZIP_CENTRAL_HEADER_SIZE + lNameLength + ReadU16(pEntry + 30) + ReadU16(pEntry + 32);
-                const uint32 lLocal = ReadU32(pEntry + 42);
-                const char *pszName = reinterpret_cast<const char *>(pEntry + ZIP_CENTRAL_HEADER_SIZE);
-                lPos += lNext;
-                if (lPos > lDirectorySize || lNameLength < lSuffix ||
-                    SDL_strncasecmp(pszName + lNameLength - lSuffix, pszSuffix, lSuffix) != 0)
-                    continue;
-                uint8 aLocal[ZIP_LOCAL_HEADER_SIZE];
-                if (lSize > ZIP_MAX_MEMBER || lPackedSize > ZIP_MAX_MEMBER || !ReadAt(pFile, lLocal, aLocal, sizeof(aLocal)) ||
-                    ReadU32(aLocal) != 0x04034b50)
-                    break;
-                const Sint64 lData = static_cast<Sint64>(lLocal) + ZIP_LOCAL_HEADER_SIZE + ReadU16(aLocal + 26) + ReadU16(aLocal + 28);
-                pPacked = static_cast<uint8 *>(SDL_malloc(lPackedSize ? lPackedSize : 1));
-                pResult = static_cast<uint8 *>(SDL_malloc(lSize ? lSize : 1));
-                bool bOk = pPacked && pResult && ReadAt(pFile, lData, pPacked, lPackedSize);
-                if (bOk && lMethod == ZIP_METHOD_STORED) {
-                    bOk = lPackedSize == lSize;
-                    if (bOk)
-                        SDL_memcpy(pResult, pPacked, lSize);
-                } else if (bOk && lMethod == ZIP_METHOD_DEFLATED) {
-                    z_stream Stream;
-                    SDL_zero(Stream);
-                    bOk = inflateInit2(&Stream, -MAX_WBITS) == Z_OK;
-                    if (bOk) {
-                        Stream.next_in = pPacked;
-                        Stream.avail_in = lPackedSize;
-                        Stream.next_out = pResult;
-                        Stream.avail_out = lSize;
-                        bOk = inflate(&Stream, Z_FINISH) == Z_STREAM_END && Stream.total_out == lSize;
-                        inflateEnd(&Stream);
-                    }
-                } else {
-                    bOk = false;
-                }
-                if (!bOk) {
-                    SDL_free(pResult);
-                    pResult = 0;
-                }
-                *plSize = lSize;
-                break;
-            }
-        }
-    }
-    SDL_free(pPacked);
-    SDL_free(pDirectory);
-    SDL_free(pTail);
-    SDL_CloseIO(pFile);
-    return pResult;
-}
-
 // The resource name stored just before the object, NUL padded, when it names
 // a room effect: its last path part, without "#roomeffect".
 bool RoomNameBefore(const uint8 *pData, uint32 lObject, char *pszRoom)
@@ -239,11 +119,11 @@ void ParseRoomEffects(const uint8 *pData, uint32 lSize)
 {
     if (lSize < 4)
         return;
-    const uint32 lInfo = ReadU32(pData);
+    const uint32 lInfo = PortReadU32LE(pData);
     if (static_cast<uint64>(lInfo) + SND_INFO_OFFSETS + SND_TYPE_COUNT * 4 > lSize)
         return;
-    const uint32 lCount = ReadU32(pData + lInfo + SND_INFO_COUNTS + SND_TYPE_ROOM_EFFECT * 4);
-    const uint32 lTable = ReadU32(pData + lInfo + SND_INFO_OFFSETS + SND_TYPE_ROOM_EFFECT * 4);
+    const uint32 lCount = PortReadU32LE(pData + lInfo + SND_INFO_COUNTS + SND_TYPE_ROOM_EFFECT * 4);
+    const uint32 lTable = PortReadU32LE(pData + lInfo + SND_INFO_OFFSETS + SND_TYPE_ROOM_EFFECT * 4);
     if (!lCount || lCount > ROOM_EFFECT_MAX || static_cast<uint64>(lTable) + lCount * 4 > lSize)
         return;
     s_pEffects = static_cast<SNamedRoomEffect *>(SDL_calloc(lCount, sizeof(SNamedRoomEffect)));
@@ -251,7 +131,7 @@ void ParseRoomEffects(const uint8 *pData, uint32 lSize)
         return;
     s_lEffectCount = lCount;
     for (uint32 i = 0; i != lCount; i++) {
-        const uint32 lObject = ReadU32(pData + lTable + i * 4);
+        const uint32 lObject = PortReadU32LE(pData + lTable + i * 4);
         if (static_cast<uint64>(lObject) + SND_ROOM_EFFECT_PROPERTIES + SND_ROOM_EFFECT_WORDS * 4 > lSize)
             continue;
         SNamedRoomEffect &Named = s_pEffects[i];
@@ -260,28 +140,28 @@ void ParseRoomEffects(const uint8 *pData, uint32 lSize)
         Named.bValid = true;
         const uint8 *p = pData + lObject + SND_ROOM_EFFECT_PROPERTIES;
         SRoomEffectSDL &E = Named.Effect;
-        E.lEnvironment = static_cast<int32>(ReadU32(p + 0x00));
-        E.fEnvironmentSize = ReadFloat(p + 0x04);
-        E.fEnvironmentDiffusion = ReadFloat(p + 0x08);
-        E.lRoom = static_cast<int32>(ReadU32(p + 0x0c));
-        E.lRoomHF = static_cast<int32>(ReadU32(p + 0x10));
-        E.lRoomLF = static_cast<int32>(ReadU32(p + 0x14));
-        E.fDecayTime = ReadFloat(p + 0x18);
-        E.fDecayHFRatio = ReadFloat(p + 0x1c);
-        E.fDecayLFRatio = ReadFloat(p + 0x20);
-        E.lReflections = static_cast<int32>(ReadU32(p + 0x24));
-        E.fReflectionsDelay = ReadFloat(p + 0x28);
-        E.lReverb = static_cast<int32>(ReadU32(p + 0x2c));
-        E.fReverbDelay = ReadFloat(p + 0x30);
-        E.fEchoTime = ReadFloat(p + 0x34);
-        E.fEchoDepth = ReadFloat(p + 0x38);
-        E.fModulationTime = ReadFloat(p + 0x3c);
-        E.fModulationDepth = ReadFloat(p + 0x40);
-        E.fAirAbsorptionHF = ReadFloat(p + 0x44);
-        E.fHFReference = ReadFloat(p + 0x48);
-        E.fLFReference = ReadFloat(p + 0x4c);
-        E.fRoomRolloffFactor = ReadFloat(p + 0x50);
-        E.lFlags = ReadU32(p + 0x54);
+        E.lEnvironment = PortReadS32LE(p + 0x00);
+        E.fEnvironmentSize = PortReadF32LE(p + 0x04);
+        E.fEnvironmentDiffusion = PortReadF32LE(p + 0x08);
+        E.lRoom = PortReadS32LE(p + 0x0c);
+        E.lRoomHF = PortReadS32LE(p + 0x10);
+        E.lRoomLF = PortReadS32LE(p + 0x14);
+        E.fDecayTime = PortReadF32LE(p + 0x18);
+        E.fDecayHFRatio = PortReadF32LE(p + 0x1c);
+        E.fDecayLFRatio = PortReadF32LE(p + 0x20);
+        E.lReflections = PortReadS32LE(p + 0x24);
+        E.fReflectionsDelay = PortReadF32LE(p + 0x28);
+        E.lReverb = PortReadS32LE(p + 0x2c);
+        E.fReverbDelay = PortReadF32LE(p + 0x30);
+        E.fEchoTime = PortReadF32LE(p + 0x34);
+        E.fEchoDepth = PortReadF32LE(p + 0x38);
+        E.fModulationTime = PortReadF32LE(p + 0x3c);
+        E.fModulationDepth = PortReadF32LE(p + 0x40);
+        E.fAirAbsorptionHF = PortReadF32LE(p + 0x44);
+        E.fHFReference = PortReadF32LE(p + 0x48);
+        E.fLFReference = PortReadF32LE(p + 0x4c);
+        E.fRoomRolloffFactor = PortReadF32LE(p + 0x50);
+        E.lFlags = PortReadU32LE(p + 0x54);
     }
 }
 
@@ -297,7 +177,7 @@ void Load()
     }
     const uint64 lStart = SDL_GetTicksNS();
     uint32 lSize = 0;
-    uint8 *pData = ReadZipMember(szZip, ".snd", &lSize);
+    uint8 *pData = ZipReadMember(szZip, ".snd", &lSize);
     if (pData)
         ParseRoomEffects(pData, lSize);
     SDL_free(pData);
@@ -334,8 +214,7 @@ bool PcSceneSiblingPath(const char *pszZip, const char *pszExtension, char *pszP
 
 uint8 *PcSceneZipMember(const char *pszZip, const char *pszSuffix, uint32 *plSize)
 {
-    *plSize = 0;
-    return ReadZipMember(pszZip, pszSuffix, plSize);
+    return ZipReadMember(pszZip, pszSuffix, plSize);
 }
 
 void RoomEffectsSetScene(const char *pszWaveHeaderFile)

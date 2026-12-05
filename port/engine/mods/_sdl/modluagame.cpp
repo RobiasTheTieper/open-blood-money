@@ -7,6 +7,7 @@
 #include "hitman3/hitman3/_sdl/reprisaloptionssdl.h"
 #include "engine/system/_sdl/sysinputsdl.h"
 #include "engine/system/_sdl/inputportsdl.h"
+#include "engine/system/_sdl/portstring.h"
 #include "hitman3/gui/ingamemenus.h"
 #include "engine/zwindows/zlineobj.h"
 #include "engine/zwindows/wingfx.h"
@@ -18,12 +19,10 @@
 #include "engine/geomsbase/zcamera.h"
 #include "engine/zstdlib/zmath.h"
 #include "engine/audio/soundengine/sound.h"
-#include "engine/audio/soundengine/_sdl/soundsdl.h"
 #include "hitman3/levelcontrol/musiccontroller.h"
 #include "hitman3/gui/_sdl/quicksavesdl.h"
 #include "hitman3/gui/_sdl/itemsilhouettesdl.h"
 #include "hitman3/gui/infodisplay.h"
-#include "hitman3/gui/osd.h"
 #include "hitman3/gui/osdsound.h"
 #include "engine/audio/sounddefowner.h"
 
@@ -52,10 +51,10 @@ static SDL_Gamepad *Gamepad()
     return pInput && pInput->m_pController ? pInput->m_pController->m_pGamepad : 0;
 }
 
-static ZHitman3 *Hitman()
+static ZOSD *Osd()
 {
     ZHM3GameData *pGame = HM3Game();
-    return pGame ? pGame->GetHitman() : 0;
+    return pGame ? pGame->GetOSD() : 0;
 }
 
 // --- Scales ---
@@ -84,11 +83,6 @@ void ModLuaUpdateScales()
     g_ModLua.fTimeScale = SDL_clamp(fTime, 0.02f, 10.0f);
     g_ModLua.fPitchTimeScale = SDL_clamp(fPitch, 0.02f, 10.0f);
     g_ModLua.fLookScale = SDL_clamp(fLook, 0.0f, 4.0f);
-}
-
-static SLuaModRecord *CallerRecord()
-{
-    return g_ModLua.lCurrentMod >= 0 && g_ModLua.lCurrentMod < g_ModLua.lModCount ? &g_ModLua.aMods[g_ModLua.lCurrentMod] : 0;
 }
 
 // --- Bindings ---
@@ -256,7 +250,7 @@ static int LuaInputPointerDown(lua_State *L)
 
 static int LuaInputSetLookScale(lua_State *L)
 {
-    SLuaModRecord *pMod = CallerRecord();
+    SLuaModRecord *pMod = ModLuaCallerRecord();
     if (pMod) {
         pMod->fLookScale = SDL_clamp(static_cast<float>(ModCheckFinite(L, 1)), 0.0f, 4.0f);
         ModLuaUpdateScales();
@@ -336,7 +330,7 @@ static int LuaTimeNow(lua_State *L)
 // pitch does not follow it. 1 or nil takes it back.
 static int LuaTimeSetScaleCap(lua_State *L)
 {
-    SLuaModRecord *pMod = CallerRecord();
+    SLuaModRecord *pMod = ModLuaCallerRecord();
     if (!pMod)
         return 0;
     const float fCap = lua_isnoneornil(L, 1) ? 1.0f : SDL_clamp(static_cast<float>(ModCheckFinite(L, 1)), 0.02f, 1.0f);
@@ -750,13 +744,10 @@ bool PortModMovieStart(const char *pszName, bool bIntro, bool bLauncherSkips)
     bool bSkip = bIntro && (g_ModLua.lSkipIntros >= 0 ? g_ModLua.lSkipIntros != 0 : bLauncherSkips);
     if (!g_ModLua.L)
         return bSkip;
-    const char *pszBase = pszName;
-    for (const char *p = pszName; *p; p++) {
-        if (*p == '/' || *p == '\\' || *p == ':')
-            pszBase = p + 1;
-    }
+    // The file name without its extension: unlike SceneBaseName, cut at the
+    // last '.'.
     char szName[96];
-    SDL_strlcpy(szName, pszBase, sizeof(szName));
+    SDL_strlcpy(szName, PortBaseName(pszName), sizeof(szName));
     char *pDot = SDL_strrchr(szName, '.');
     if (pDot)
         *pDot = 0;
@@ -873,10 +864,34 @@ static const luaL_Reg s_aObmFxGameFunctions[] = {
 
 // The sound's second volume attenuation: the music controller fades with the
 // first, and nothing else in the game uses this one.
-static void DuckSound(ZSoundObject *pSound, float fVolume)
+bool ModVisitMusicSounds(void (*pfnVisit)(ZSoundObject *pSound, bool bMusic, void *pContext), void *pContext)
 {
+    ZHM3GameData *pGame = HM3Game();
+    ZHM3LevelControl *pLevel = pGame ? pGame->GetLevelControl() : 0;
+    ZMusicController *pMusic = pLevel ? pLevel->GetMusicController() : 0;
+    if (!pMusic || !g_pEngineData)
+        return false;
+    pfnVisit(g_pEngineData->SRefToPtr(pMusic->m_rMusic), true, pContext);
+    RefRun Run;
+    pMusic->m_rtExternalSources.RunInitNxtRef(&Run);
+    for (SREF rSource = pMusic->m_rtExternalSources.RunNxtRef(&Run); Run._RunPtr; rSource = pMusic->m_rtExternalSources.RunNxtRef(&Run))
+        pfnVisit(g_pEngineData->SRefToPtr(rSource), false, pContext);
+    for (int i = 0; i != 3; i++)
+        pfnVisit(pMusic->Get3DMusicZSoundObject(i), false, pContext);
+    return true;
+}
+
+// The volumes duck_music gives the music and its emitters.
+struct SDuckVolumes {
+    float fMusic;
+    float fEmitters;
+};
+
+static void DuckSound(ZSoundObject *pSound, bool bMusic, void *pContext)
+{
+    const SDuckVolumes *pVolumes = static_cast<const SDuckVolumes *>(pContext);
     if (pSound)
-        pSound->SetVolumeAttenuation(fVolume, 1);
+        pSound->SetVolumeAttenuation(bMusic ? pVolumes->fMusic : pVolumes->fEmitters, 1);
 }
 
 // Scales the level's music to music and the music its emitters play in the
@@ -884,23 +899,10 @@ static void DuckSound(ZSoundObject *pSound, float fVolume)
 // emitters, until called again, as Reprisal's Instinct quietens them.
 static int LuaAudioDuckMusic(lua_State *L)
 {
-    const float fMusic = SDL_clamp(static_cast<float>(luaL_optnumber(L, 1, 1.0)), 0.0f, 1.0f);
-    const float fEmitters = SDL_clamp(static_cast<float>(luaL_optnumber(L, 2, fMusic)), 0.0f, 1.0f);
-    ZHM3GameData *pGame = HM3Game();
-    ZHM3LevelControl *pLevel = pGame ? pGame->GetLevelControl() : 0;
-    ZMusicController *pMusic = pLevel ? pLevel->GetMusicController() : 0;
-    if (!pMusic || !g_pEngineData) {
-        lua_pushboolean(L, 0);
-        return 1;
-    }
-    DuckSound(g_pEngineData->SRefToPtr(pMusic->m_rMusic), fMusic);
-    RefRun Run;
-    pMusic->m_rtExternalSources.RunInitNxtRef(&Run);
-    for (SREF rSource = pMusic->m_rtExternalSources.RunNxtRef(&Run); Run._RunPtr; rSource = pMusic->m_rtExternalSources.RunNxtRef(&Run))
-        DuckSound(g_pEngineData->SRefToPtr(rSource), fEmitters);
-    for (int i = 0; i != 3; i++)
-        DuckSound(pMusic->Get3DMusicZSoundObject(i), fEmitters);
-    lua_pushboolean(L, 1);
+    SDuckVolumes Volumes;
+    Volumes.fMusic = SDL_clamp(static_cast<float>(ModOptFinite(L, 1, 1.0)), 0.0f, 1.0f);
+    Volumes.fEmitters = SDL_clamp(static_cast<float>(ModOptFinite(L, 2, Volumes.fMusic)), 0.0f, 1.0f);
+    lua_pushboolean(L, ModVisitMusicSounds(DuckSound, &Volumes) ? 1 : 0);
     return 1;
 }
 
@@ -933,15 +935,8 @@ static int LuaHudOsdVisible(lua_State *L)
 
 static int LuaHudVanillaVisible(lua_State *L)
 {
-    static const char *const s_apszElements[MOD_HUD_COUNT] = { "health", "weapon", "compass", "crosshair", "info", "actions", "rating" };
-    const char *pszElement = luaL_checkstring(L, 1);
-    for (int32 i = 0; i < MOD_HUD_COUNT; i++) {
-        if (SDL_strcasecmp(pszElement, s_apszElements[i]) == 0) {
-            lua_pushboolean(L, g_ModLua.abHudHidden[i] ? 0 : 1);
-            return 1;
-        }
-    }
-    lua_pushboolean(L, 1);
+    const int32 lElement = ModHudElementIndex(luaL_checkstring(L, 1));
+    lua_pushboolean(L, lElement < 0 || !g_ModLua.abHudHidden[lElement]);
     return 1;
 }
 
@@ -1106,7 +1101,7 @@ static void PushPrompt(lua_State *L, int32 *plCount, const char *pszRaw, const c
     } else {
         PushBare(L, InputPromptPadLabel(pszPad), "button");
     }
-    if (pObject && pObject != Hitman()) {
+    if (pObject && pObject != ModHitman()) {
         V3 vPos;
         vreset(vPos);
         pObject->GetRootPoint(vPos);
@@ -1129,8 +1124,8 @@ static int LuaHudActions(lua_State *L)
     const bool bAllDrops = lua_toboolean(L, 1) != 0;
     lua_settop(L, 0);
     lua_newtable(L);
-    ZOSD *pOsd = HM3Game() ? HM3Game()->GetOSD() : 0;
-    if (!pOsd || !Hitman())
+    ZOSD *pOsd = Osd();
+    if (!pOsd || !ModHitman())
         return 1;
     int32 lCount = 0;
     ZContainerMenu *pContainer = pOsd->GetContainerMenu();
@@ -1198,14 +1193,14 @@ OBM_PRIVATE_MEMBER(LuaOsdDisguiseValue, ZOSD, float, m_fCurrentDisguiseValue);
 // the tension and falls back half a point each game frame.
 static int LuaHudSuspicionMeter(lua_State *L)
 {
-    ZOSD *pOsd = HM3Game() ? HM3Game()->GetOSD() : 0;
+    ZOSD *pOsd = Osd();
     lua_pushnumber(L, pOsd ? SDL_clamp(pOsd->*OBM_PRIVATE(LuaOsdDisguiseValue), 0.0f, 100.0f) : 0.0f);
     return 1;
 }
 
 static int LuaHudCrosshairShown(lua_State *L)
 {
-    ZOSD *pOsd = HM3Game() ? HM3Game()->GetOSD() : 0;
+    ZOSD *pOsd = Osd();
     lua_pushboolean(L, pOsd && PortOsdCrosshairShown(pOsd) ? 1 : 0);
     return 1;
 }
@@ -1222,7 +1217,7 @@ OBM_PRIVATE_MEMBER(LuaOsdForceHideCrosshair, ZOSD, bool, m_bForceHideCrosshair);
 // whether it shows an item (ZWeaponDisplay draws only then).
 static int LuaHudWeaponDisplay(lua_State *L)
 {
-    ZOSD *pOsd = HM3Game() ? HM3Game()->GetOSD() : 0;
+    ZOSD *pOsd = Osd();
     ZWeaponDisplay *pDisplay = pOsd ? pOsd->*OBM_PRIVATE(LuaOsdWeaponDisplay) : 0;
     lua_pushboolean(L, pOsd && pOsd->*OBM_PRIVATE(LuaOsdDrawWeaponDisplay) ? 1 : 0);
     lua_pushboolean(L, pDisplay && pDisplay->*OBM_PRIVATE(LuaWeaponDisplayShowWeapon) ? 1 : 0);
@@ -1233,8 +1228,8 @@ static int LuaHudWeaponDisplay(lua_State *L)
 // option on and not forced off, and 47 not reloading.
 static int LuaHudViewReticle(lua_State *L)
 {
-    ZOSD *pOsd = HM3Game() ? HM3Game()->GetOSD() : 0;
-    ZHitman3 *pHitman = Hitman();
+    ZOSD *pOsd = Osd();
+    ZHitman3 *pHitman = ModHitman();
     const bool bShow = pOsd && pHitman && !pHitman->IsDead() && g_lCrossHairs && !(pOsd->*OBM_PRIVATE(LuaOsdDrawCrosshairs)) &&
         !(pOsd->*OBM_PRIVATE(LuaOsdForceHideCrosshair)) && !pHitman->IsReloadingOnProgress();
     lua_pushboolean(L, bShow ? 1 : 0);
@@ -1281,8 +1276,8 @@ static int LuaPlayerGiveDefaultWeapons(lua_State *L)
 // The living person under the crosshair while a weapon is aimed.
 static int LuaPlayerAimTarget(lua_State *L)
 {
-    ZHitman3 *pHitman = Hitman();
-    ZOSD *pOSD = HM3Game() ? HM3Game()->GetOSD() : 0;
+    ZHitman3 *pHitman = ModHitman();
+    ZOSD *pOSD = Osd();
     if (!pHitman || pHitman->IsDead() || !pOSD || !PortOsdCrosshairShown(pOSD) || !pHitman->m_pSegAimColi) {
         lua_pushnil(L);
         return 1;
@@ -1301,26 +1296,37 @@ static int LuaPlayerAimTarget(lua_State *L)
     return 1;
 }
 
+uint32 ModActionMenuCount(ZActionMenuBase *pMenu)
+{
+    return pMenu && !pMenu->m_bDisabled ? pMenu->m_ActionEntrys.Count() : 0;
+}
+
+ZGEOM *ModActionMenuObject(ZActionMenuBase *pMenu, uint32 n)
+{
+    const uint32 lCount = pMenu->m_ActionEntrys.Count();
+    const uint32 lFocus = pMenu->m_bMenuOpen ? pMenu->m_lCurrentFocused : 0;
+    const ZActionMenuBase::sActionEntry &Entry = pMenu->m_ActionEntrys[(lFocus + n) % lCount];
+    if (Entry.m_eActionType == eCancel || !Entry.pActionObject || Entry.pActionObject == ModHitman())
+        return 0;
+    return Entry.pActionObject;
+}
+
 // Read the displayed entries directly. GetFocused consumes an action.
 static int LuaPlayerInteractionTargets(lua_State *L)
 {
     lua_newtable(L);
-    ZOSD *osd = HM3Game() ? HM3Game()->GetOSD() : 0;
+    ZOSD *osd = Osd();
     if (!osd)
         return 1;
     ZActionMenuBase *menus[] = { osd->GetActionMenu(), osd->GetPickupMenu() };
     int count = 0;
     for (unsigned i = 0; i < SDL_arraysize(menus); ++i) {
-        ZActionMenuBase *menu = menus[i];
-        if (!menu || menu->m_bDisabled || !menu->m_ActionEntrys.Count())
-            continue;
-        unsigned focus = menu->m_bMenuOpen ? menu->m_lCurrentFocused : 0;
-        for (unsigned n = 0; n < menu->m_ActionEntrys.Count(); ++n) {
-            ZActionMenuBase::sActionEntry &entry = menu->m_ActionEntrys[(focus + n) % menu->m_ActionEntrys.Count()];
-            if (entry.m_eActionType == eCancel || !entry.pActionObject || entry.pActionObject == Hitman())
-                continue;
-            lua_pushinteger(L, entry.pActionObject->GetRef());
-            lua_rawseti(L, -2, ++count);
+        const uint32 lCount = ModActionMenuCount(menus[i]);
+        for (uint32 n = 0; n < lCount; ++n) {
+            if (ZGEOM *pObject = ModActionMenuObject(menus[i], n)) {
+                lua_pushinteger(L, pObject->GetRef());
+                lua_rawseti(L, -2, ++count);
+            }
         }
     }
     return 1;
@@ -1330,7 +1336,7 @@ static int LuaPlayerInteractionTargets(lua_State *L)
 // whether there is ammunition to reload it with, and whether it reloads.
 static int LuaPlayerWeaponState(lua_State *L)
 {
-    ZHitman3 *pHitman = Hitman();
+    ZHitman3 *pHitman = ModHitman();
     ZItemWeapon *pWeapon = pHitman ? pHitman->GetRHandWeapon() : 0;
     if (!pWeapon || !pWeapon->GetWeaponTemplate() || !pWeapon->GetWeaponTemplate()->CanFireProjectiles()) {
         lua_pushnil(L);
@@ -1358,7 +1364,7 @@ static int LuaPlayerWeaponState(lua_State *L)
 static int LuaPlayerAmmoWarning(lua_State *L)
 {
     bool bPulsing = false;
-    const char *pszWarning = ReprisalAmmoWarning(Hitman(), &bPulsing);
+    const char *pszWarning = ReprisalAmmoWarning(ModHitman(), &bPulsing);
     if (!pszWarning) {
         lua_pushnil(L);
         return 1;
@@ -1469,17 +1475,23 @@ void PortModCheatMenuRequested()
 
 // --- Frame, reset, registration ---
 
+// No highlights, and their style as obm.fx.set_highlight_style starts it
+// (HighlightClear drops the occluder too).
+static void ResetHighlights()
+{
+    HighlightClear();
+    HighlightSetDim(0.0f, 0.0f);
+    HighlightSetSaturation(1.0f);
+    HighlightSetFill(1.0f);
+    HighlightSetPulse(1.0f);
+}
+
 void ModLuaGameFrameBegin()
 {
     ModLuaEquipmentFrameBegin();
     // The highlights are the mods' per frame: whoever wants them adds them
     // again in "frame".
-    HighlightClear();
-    HighlightSetDim(0.0f, 0.0f);
-    HighlightSetSaturation(1.0f);
-    HighlightSetFill(1.0f);
-    HighlightSetOccluder(0);
-    HighlightSetPulse(1.0f);
+    ResetHighlights();
     const int32 lCount = SDL_min(ModManagerCount(), static_cast<int32>(MOD_MAX_COUNT));
     for (int32 i = 0; i < lCount; i++) {
         const SModInfo *pMod = ModManagerGet(i);
@@ -1524,10 +1536,7 @@ void ModLuaGameReset()
 void ModLuaGameShutdown()
 {
     ModLuaGameReset();
-    HighlightClear();
-    HighlightSetDim(0.0f, 0.0f);
-    HighlightSetSaturation(1.0f);
-    HighlightSetFill(1.0f);
+    ResetHighlights();
     for (int32 i = 0; i < g_ModLua.lDebugTabCount; i++)
         ReleaseCallback(g_ModLua.L, &g_ModLua.aDebugTabs[i].Callback);
     g_ModLua.lDebugTabCount = 0;

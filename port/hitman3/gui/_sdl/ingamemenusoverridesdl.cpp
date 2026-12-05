@@ -95,22 +95,20 @@ static SPortKeyLabel *KeyLabel(const ZActionMenuFade *pMenu)
 
 static void PortSetKeyAction(ZActionMenuFade *pMenu, const char *pszAction)
 {
-    if (SPortKeyLabel *pLabel = KeyLabel(pMenu))
-        pLabel->pszKeyAction = pszAction;
+    KeyLabel(pMenu)->pszKeyAction = pszAction;
 }
 
 static void PortResetKeyLabel(ZActionMenuFade *pMenu)
 {
-    if (SPortKeyLabel *pLabel = KeyLabel(pMenu)) {
-        pLabel->pKeyText = 0;
-        pLabel->pKeyTextOutline = 0;
-        pLabel->szKeyText[0] = 0;
-        pLabel->pBigCap = 0;
-        pLabel->pCapText = 0;
-        pLabel->pCapTextOutline = 0;
-        pLabel->szCapText[0] = 0;
-        pLabel->bWideCap = false;
-    }
+    SPortKeyLabel *pLabel = KeyLabel(pMenu);
+    pLabel->pKeyText = 0;
+    pLabel->pKeyTextOutline = 0;
+    pLabel->szKeyText[0] = 0;
+    pLabel->pBigCap = 0;
+    pLabel->pCapText = 0;
+    pLabel->pCapTextOutline = 0;
+    pLabel->szCapText[0] = 0;
+    pLabel->bWideCap = false;
 }
 
 static ZCHAROBJ *PortCapText(REF rText, uint8 lPriority)
@@ -132,8 +130,6 @@ static ZCHAROBJ *PortCapText(REF rText, uint8 lPriority)
 static void PortSetPcCaps(ZActionMenuFade *pMenu, REF rBigCap, REF rText, REF rTextOutline, bool bColor)
 {
     SPortKeyLabel *pLabel = KeyLabel(pMenu);
-    if (!pLabel)
-        return;
     pLabel->pBigCap = static_cast<ZWINPIC *>(ZGEOM::RefToPtr(rBigCap));
     pLabel->pCapText = PortCapText(rText, 13);
     pLabel->pCapTextOutline = PortCapText(rTextOutline, 12);
@@ -173,7 +169,7 @@ static void PortCapName(const char *pszKey, bool bPickup, char *pszOut, size_t l
 static bool PortPcCapShown(ZActionMenuFade *pMenu)
 {
     SPortKeyLabel *pLabel = KeyLabel(pMenu);
-    if (!pLabel || !pLabel->pszKeyAction || !pMenu->m_pButtonSymbol || !pLabel->pCapText || !pLabel->pCapTextOutline)
+    if (!pLabel->pszKeyAction || !pMenu->m_pButtonSymbol || !pLabel->pCapText || !pLabel->pCapTextOutline)
         return false;
     if (!PortPcLayout() || !InputKeyboardPrompts())
         return false;
@@ -223,7 +219,7 @@ static bool PortDrawKeyLabel(ZActionMenuFade *pMenu, ZDrawBuffer *pDrawBuffer, Z
     const float *p0, float *pfWidth)
 {
     SPortKeyLabel *pLabel = KeyLabel(pMenu);
-    if (!pLabel || !pLabel->pszKeyAction || !pMenu->m_pButtonSymbol)
+    if (!pLabel->pszKeyAction || !pMenu->m_pButtonSymbol)
         return false;
     const char *pszKey = InputPromptLabel(pLabel->pszKeyAction);
     // The PC version's key cap.

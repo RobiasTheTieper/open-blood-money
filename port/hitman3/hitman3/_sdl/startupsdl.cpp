@@ -209,6 +209,17 @@ static void RunGame()
         RestoreAndRestart(AfterNukeStartScene);
 }
 
+// Frees the configuration ZSysInterfaceSDL::InitConfiguration made. CConfiguration has
+// virtual functions but no virtual destructor, and the port's is a plain
+// CConfiguration (sysinterfacesdl.cpp), so it is destroyed as exactly that.
+static void DeleteConfiguration(CConfiguration *pConfiguration)
+{
+    if (!pConfiguration)
+        return;
+    pConfiguration->CConfiguration::~CConfiguration();
+    ::operator delete(pConfiguration);
+}
+
 static void EndGameSession()
 {
     if (g_pRenderDll && g_pEngineData)
@@ -227,7 +238,7 @@ static void EndGameSession()
     delete g_pRenderDll;
     g_pRenderDll = 0;
     static_cast<ZSysInterfaceSDL *>(g_pSysInterface)->SetEngineData(0);
-    delete g_pSysInterface->m_pConfiguration;
+    DeleteConfiguration(g_pSysInterface->m_pConfiguration);
     SysInput::ShutDown();
     EngineStaticNukes();
     GameStaticNukes();

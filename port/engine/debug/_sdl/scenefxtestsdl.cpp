@@ -28,6 +28,8 @@
 //       shadow's texture as DIR/shadowtex_ID.bmp.
 //   OPENBLOOD_SCENEFX_LOG=1  logs 47's position and the camera's angles every 100 frames.
 #include "engine/debug/_sdl/scenefxtestsdl.h"
+#include "engine/debug/_sdl/debuggame.h"
+#include "engine/drawing/old/_sdl/gpusdl.h"
 #include "engine/enginedata/gamedata.h"
 #include "hitman3/characters/zhitman3.h"
 #include "hitman3/hitman3/hm3gamedata.h"
@@ -51,8 +53,6 @@
 #include "engine/system/sysinterface.h"
 #include <SDL3/SDL.h>
 
-extern int32 g_lCaptureBurst;
-
 static uint32 s_lScenefxFrames;
 static int32 s_lScenefxParsed = -1;
 static float s_vScenefxAt[5];
@@ -64,19 +64,6 @@ static float s_vScenefxWalk[4];
 
 OBM_PRIVATE_MEMBER(ScenefxCameraYaw, ZHM3CameraBaseFunc, float, m_fAngleYaw);
 OBM_PRIVATE_MEMBER(ScenefxCameraPitch, ZHM3CameraBaseFunc, float, m_fAnglePitch);
-
-static void ScenefxPlace(ZHitman3 *pHitman)
-{
-    M33 m0;
-    mreset(m0);
-    pHitman->GetRootMat(m0);
-    V3 v0;
-    v3copy(v0, s_vScenefxAt);
-    v0[1] += pHitman->GetCenterHeight();
-    pHitman->SetForcedMatPos(m0, v0);
-    v0[1] -= pHitman->GetCenterHeight();
-    pHitman->SetRootTMParent(m0, v0);
-}
 
 // A projected shadow's texture (the record's word, PC 0x492470 binds the
 // scene texture of that id): its name, size and mean colour in the log, and
@@ -246,7 +233,7 @@ static void ScenefxDumpShadowData()
                 continue;
             }
             const float *pM = reinterpret_cast<const float *>(pRecord);
-            const uint32 lWord = *reinterpret_cast<const uint32 *>(pRecord + 0x40);
+            const uint32 lWord = *reinterpret_cast<const uint32 *>(pRecord + STATIC_SHADOW_RECORD_WORD);
             const float *pLight = reinterpret_cast<const float *>(pRecord + 0x44);
             const uint32 lColor = *reinterpret_cast<const uint32 *>(pRecord + 0x50);
             // The box centre through the matrix (row vectors): where in the
@@ -267,7 +254,7 @@ static void ScenefxDumpShadowData()
                                                   : "whole box"),
                 pM[0], pM[1], pM[2], pM[3], pM[4], pM[5], pM[6], pM[7], pM[8], pM[9], pM[10], pM[11], pM[12], pM[13], pM[14], pM[15], lWord, pLight[0],
                 pLight[1], pLight[2], lColor, vUV[3] != 0.0f ? vUV[0] / vUV[3] : 0.0f, vUV[3] != 0.0f ? vUV[1] / vUV[3] : 0.0f);
-            ScenefxDumpShadowTexture(lWord & 0xffff);
+            ScenefxDumpShadowTexture(lWord & STATIC_SHADOW_WORD_TEXTURE);
             ScenefxCompareGrid(reinterpret_cast<const uint8 *>(pData), pSample, pRecord);
         }
         char szFlags[512];
@@ -319,7 +306,7 @@ void ScenefxTestFrame()
                                  : 0;
         v3copy(s_vScenefxStart, s_vScenefxAt);
     }
-    ZHM3GameData *pData = static_cast<ZHM3GameData *>(g_pGameData);
+    ZHM3GameData *pData = DebugGameData();
     ZHitman3 *pHitman = pData ? pData->GetHitman() : 0;
     if (!pHitman || !pData->GetLevelControl() || !pHitman->m_bActive) {
         s_lScenefxFrames = 0;
@@ -362,7 +349,7 @@ void ScenefxTestFrame()
     if (s_lScenefxParsed >= 3 && s_lScenefxWalkParsed == 4 && lFrame >= 100 && lFrame < 100 + static_cast<uint32>(s_vScenefxWalk[2])) {
         s_vScenefxAt[0] += s_vScenefxWalk[0];
         s_vScenefxAt[2] += s_vScenefxWalk[1];
-        ScenefxPlace(pHitman);
+        DebugPlaceHitman(pHitman, s_vScenefxAt);
         const uint32 lEvery = s_vScenefxWalk[3] >= 1.0f ? static_cast<uint32>(s_vScenefxWalk[3]) : 1;
         if ((lFrame - 100) % lEvery == 0) {
             SDL_Log("scenefx test: walk frame %u, 47 at (%.0f %.0f %.0f)", lFrame, s_vScenefxAt[0], s_vScenefxAt[1], s_vScenefxAt[2]);
@@ -374,7 +361,7 @@ void ScenefxTestFrame()
             v3copy(s_vScenefxAt, s_vScenefxStart);
             SDL_Log("scenefx test: moving 47 to (%.0f %.0f %.0f)", s_vScenefxAt[0], s_vScenefxAt[1], s_vScenefxAt[2]);
         }
-        ScenefxPlace(pHitman);
+        DebugPlaceHitman(pHitman, s_vScenefxAt);
     }
     ZHM3CameraBase *pCamera = pHitman->CameraControl() ? pHitman->CameraControl()->GetCurrentCamera() : 0;
     if (s_lScenefxParsed >= 4 && lFrame >= 60 && pCamera) {

@@ -1,8 +1,11 @@
 #include "engine/system/_sdl/pczip.h"
 #include "engine/mods/_sdl/modzip.h"
+#include "engine/system/_sdl/portbytes.h"
+#include "engine/system/_sdl/portstring.h"
 #include "engine/system/_sdl/userfiles.h"
 #include <SDL3/SDL.h>
 #include <unzip.h>
+#include <zlib.h>
 
 namespace {
 
@@ -199,8 +202,7 @@ bool PcZipSource(const char *pszPath)
 {
     if (!pszPath)
         return false;
-    const size_t lLen = SDL_strlen(pszPath);
-    return SDL_strncmp(pszPath, "content://", 10) == 0 || (lLen >= 4 && SDL_strcasecmp(pszPath + lLen - 4, ".zip") == 0);
+    return SDL_strncmp(pszPath, "content://", 10) == 0 || PortEndsWithNoCase(pszPath, ".zip");
 }
 
 const char *PcZipRoot(const char *pszSource)
@@ -289,4 +291,339 @@ void PcZipClose()
     s_pszPrefix = nullptr;
     s_szRoot[0] = 0;
     s_szSource[0] = 0;
+}
+
+namespace {
+
+enum {
+    ZIP_EOCD_SIG = 0x06054b50u,
+    ZIP_CD_SIG = 0x02014b50u,
+    ZIP_LFH_SIG = 0x04034b50u,
+    ZIP_METHOD_STORED = 0,
+    ZIP_METHOD_DEFLATE = 8,
+    ZIP_FLAG_ENCRYPTED = 0x0001,
+    ZIP_EOCD_SIZE = 22,
+    ZIP_CD_HEADER_SIZE = 46,
+    ZIP_LFH_SIZE = 30,
+    ZIP_EOCD_SEARCH_MAX = 65557,
+    // Zip64 archives store this in the 16-bit and 32-bit fields and keep the
+    // real values in an extra record, which this reader does not support.
+    ZIP64_MARKER_16 = 0xffff
+};
+
+const uint32 ZIP64_MARKER_32 = 0xffffffffu;
+
+struct SZipArchiveEntry {
+    char *pszName;
+    uint16 lMethod;
+    uint32 lCompressedSize;
+    uint32 lUncompressedSize;
+    uint32 lLocalHeaderOffset;
+};
+
+// The checks an entry has to pass to be listed at all: what can be decided
+// from the central directory alone.
+bool ZipEntrySizesValid(uint16 lFlags, uint16 lMethod, uint32 lCompSize, uint32 lUncompSize, uint32 lLocalOffset,
+    Sint64 lArchiveSize)
+{
+    if (lFlags & ZIP_FLAG_ENCRYPTED)
+        return false;
+    if (lMethod != ZIP_METHOD_STORED && lMethod != ZIP_METHOD_DEFLATE)
+        return false;
+    if (lCompSize == ZIP64_MARKER_32 || lUncompSize == ZIP64_MARKER_32 || lLocalOffset == ZIP64_MARKER_32)
+        return false;
+    if (lUncompSize > static_cast<uint32>(ZIP_ARCHIVE_MAX_ENTRY_SIZE))
+        return false;
+    const uint64 lDataEnd = static_cast<uint64>(lLocalOffset) + ZIP_LFH_SIZE + lCompSize;
+    if (lDataEnd > static_cast<uint64>(lArchiveSize))
+        return false;
+    if (lMethod == ZIP_METHOD_STORED)
+        return lCompSize == lUncompSize;
+    return static_cast<uint64>(lUncompSize) <= static_cast<uint64>(lCompSize) * ZIP_ARCHIVE_MAX_RATIO;
+}
+
+} // namespace
+
+struct SZipArchive {
+    char szPath[USER_FILE_MAX_PATH];
+    Sint64 lArchiveSize;
+    SZipArchiveEntry *pEntries;
+    uint32 lEntryCount;
+};
+
+static bool ParseZipIndex(SZipArchive *pZip)
+{
+    SDL_IOStream *pIo = SDL_IOFromFile(pZip->szPath, "rb");
+    if (!pIo)
+        return false;
+    const Sint64 lFileSize = SDL_GetIOSize(pIo);
+    if (lFileSize < ZIP_EOCD_SIZE) {
+        SDL_CloseIO(pIo);
+        return false;
+    }
+    pZip->lArchiveSize = lFileSize;
+    size_t lTailSize = static_cast<size_t>(lFileSize < ZIP_EOCD_SEARCH_MAX ? lFileSize : ZIP_EOCD_SEARCH_MAX);
+    uint8 *pTail = static_cast<uint8 *>(SDL_malloc(lTailSize));
+    if (!pTail) {
+        SDL_CloseIO(pIo);
+        return false;
+    }
+    if (SDL_SeekIO(pIo, lFileSize - static_cast<Sint64>(lTailSize), SDL_IO_SEEK_SET) < 0 ||
+        SDL_ReadIO(pIo, pTail, lTailSize) != lTailSize) {
+        SDL_free(pTail);
+        SDL_CloseIO(pIo);
+        return false;
+    }
+    // The last end record whose comment fits in the file. It need not end the
+    // file: the game's scene ZIPs carry 20 more bytes after it.
+    Sint64 lEocd = -1;
+    for (Sint64 i = static_cast<Sint64>(lTailSize) - ZIP_EOCD_SIZE; i >= 0; i--) {
+        if (PortReadU32LE(pTail + i) == ZIP_EOCD_SIG) {
+            uint16 lCommentLen = PortReadU16LE(pTail + i + 20);
+            if (static_cast<size_t>(i + ZIP_EOCD_SIZE + lCommentLen) <= lTailSize) {
+                lEocd = i;
+                break;
+            }
+        }
+    }
+    if (lEocd < 0) {
+        SDL_free(pTail);
+        SDL_CloseIO(pIo);
+        return false;
+    }
+    const uint16 lTotalEntries = PortReadU16LE(pTail + lEocd + 10);
+    const uint32 lCdSize = PortReadU32LE(pTail + lEocd + 12);
+    const uint32 lCdOffset = PortReadU32LE(pTail + lEocd + 16);
+    SDL_free(pTail);
+    if (lTotalEntries == ZIP64_MARKER_16 || lCdSize == ZIP64_MARKER_32 || lCdOffset == ZIP64_MARKER_32 ||
+        static_cast<Sint64>(lCdOffset) + static_cast<Sint64>(lCdSize) > lFileSize) {
+        SDL_CloseIO(pIo);
+        return false;
+    }
+    uint8 *pCd = static_cast<uint8 *>(SDL_malloc(lCdSize ? lCdSize : 1));
+    if (!pCd) {
+        SDL_CloseIO(pIo);
+        return false;
+    }
+    if (SDL_SeekIO(pIo, lCdOffset, SDL_IO_SEEK_SET) < 0 || SDL_ReadIO(pIo, pCd, lCdSize) != lCdSize) {
+        SDL_free(pCd);
+        SDL_CloseIO(pIo);
+        return false;
+    }
+    SDL_CloseIO(pIo);
+    pZip->pEntries = static_cast<SZipArchiveEntry *>(SDL_calloc(lTotalEntries ? lTotalEntries : 1, sizeof(SZipArchiveEntry)));
+    if (!pZip->pEntries) {
+        SDL_free(pCd);
+        return false;
+    }
+    size_t lPos = 0;
+    uint32 lCount = 0;
+    uint32 lSkipped = 0;
+    for (uint32 lSeen = 0; lPos + ZIP_CD_HEADER_SIZE <= lCdSize && lSeen < lTotalEntries; lSeen++) {
+        if (PortReadU32LE(pCd + lPos) != ZIP_CD_SIG)
+            break;
+        const uint16 lFlags = PortReadU16LE(pCd + lPos + 8);
+        const uint16 lMethod = PortReadU16LE(pCd + lPos + 10);
+        const uint32 lCompSize = PortReadU32LE(pCd + lPos + 20);
+        const uint32 lUncompSize = PortReadU32LE(pCd + lPos + 24);
+        const uint16 lNameLen = PortReadU16LE(pCd + lPos + 28);
+        const uint16 lExtraLen = PortReadU16LE(pCd + lPos + 30);
+        const uint16 lCommentLen = PortReadU16LE(pCd + lPos + 32);
+        const uint32 lLocalOffset = PortReadU32LE(pCd + lPos + 42);
+        const size_t lRecord = static_cast<size_t>(ZIP_CD_HEADER_SIZE) + lNameLen + lExtraLen + lCommentLen;
+        if (lPos + lRecord > lCdSize)
+            break;
+        char szRawName[USER_FILE_MAX_PATH];
+        char szName[USER_FILE_MAX_PATH];
+        const char *pRawName = reinterpret_cast<const char *>(pCd + lPos + ZIP_CD_HEADER_SIZE);
+        const bool bFits = lNameLen > 0 && lNameLen < sizeof(szRawName);
+        if (bFits) {
+            SDL_memcpy(szRawName, pRawName, lNameLen);
+            szRawName[lNameLen] = 0;
+        }
+        lPos += lRecord;
+        // Directory entries carry no data.
+        if (bFits && (szRawName[lNameLen - 1] == '/' || szRawName[lNameLen - 1] == '\\'))
+            continue;
+        // Absolute names, embedded NULs and anything ModPackageNormalizePath
+        // refuses (traversal, drive letters, trailing dots) are left out.
+        if (!bFits || SDL_strlen(szRawName) != lNameLen || szRawName[0] == '/' || szRawName[0] == '\\' ||
+            !ModPackageNormalizePath(szRawName, szName, sizeof(szName)) ||
+            !ZipEntrySizesValid(lFlags, lMethod, lCompSize, lUncompSize, lLocalOffset, lFileSize)) {
+            lSkipped++;
+            continue;
+        }
+        char *pszName = SDL_strdup(szName);
+        if (!pszName)
+            continue;
+        SZipArchiveEntry &E = pZip->pEntries[lCount++];
+        E.pszName = pszName;
+        E.lMethod = lMethod;
+        E.lCompressedSize = lCompSize;
+        E.lUncompressedSize = lUncompSize;
+        E.lLocalHeaderOffset = lLocalOffset;
+    }
+    SDL_free(pCd);
+    pZip->lEntryCount = lCount;
+    if (lSkipped)
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "zip: %s: ignored %u unsafe or unsupported entr%s", pZip->szPath,
+            static_cast<unsigned>(lSkipped), lSkipped == 1 ? "y" : "ies");
+    return true;
+}
+
+SZipArchive *ZipArchiveOpen(const char *pszPath)
+{
+    if (!pszPath || !pszPath[0] || SDL_strlen(pszPath) >= USER_FILE_MAX_PATH)
+        return 0;
+    SZipArchive *pZip = static_cast<SZipArchive *>(SDL_calloc(1, sizeof(SZipArchive)));
+    if (!pZip)
+        return 0;
+    SDL_strlcpy(pZip->szPath, pszPath, sizeof(pZip->szPath));
+    if (!ParseZipIndex(pZip)) {
+        ZipArchiveClose(pZip);
+        return 0;
+    }
+    return pZip;
+}
+
+void ZipArchiveClose(SZipArchive *pZip)
+{
+    if (!pZip)
+        return;
+    for (uint32 i = 0; i < pZip->lEntryCount; i++)
+        SDL_free(pZip->pEntries[i].pszName);
+    SDL_free(pZip->pEntries);
+    SDL_free(pZip);
+}
+
+uint32 ZipArchiveCount(const SZipArchive *pZip)
+{
+    return pZip ? pZip->lEntryCount : 0;
+}
+
+const char *ZipArchiveName(const SZipArchive *pZip, uint32 lIndex)
+{
+    return pZip && lIndex < pZip->lEntryCount ? pZip->pEntries[lIndex].pszName : "";
+}
+
+uint32 ZipArchiveSize(const SZipArchive *pZip, uint32 lIndex)
+{
+    return pZip && lIndex < pZip->lEntryCount ? pZip->pEntries[lIndex].lUncompressedSize : 0;
+}
+
+int32 ZipArchiveFind(const SZipArchive *pZip, const char *pszName)
+{
+    for (uint32 i = 0; pszName && i < ZipArchiveCount(pZip); i++) {
+        if (SDL_strcasecmp(pZip->pEntries[i].pszName, pszName) == 0)
+            return static_cast<int32>(i);
+    }
+    return -1;
+}
+
+int32 ZipArchiveFindSuffix(const SZipArchive *pZip, const char *pszSuffix)
+{
+    for (uint32 i = 0; pszSuffix && i < ZipArchiveCount(pZip); i++) {
+        if (PortEndsWithNoCase(pZip->pEntries[i].pszName, pszSuffix))
+            return static_cast<int32>(i);
+    }
+    return -1;
+}
+
+void *ZipArchiveRead(const SZipArchive *pZip, uint32 lIndex, size_t *plSize)
+{
+    if (!pZip || lIndex >= pZip->lEntryCount)
+        return 0;
+    const SZipArchiveEntry *pEntry = &pZip->pEntries[lIndex];
+    SDL_IOStream *pIo = SDL_IOFromFile(pZip->szPath, "rb");
+    if (!pIo)
+        return 0;
+    uint8 aLfh[ZIP_LFH_SIZE];
+    if (SDL_SeekIO(pIo, pEntry->lLocalHeaderOffset, SDL_IO_SEEK_SET) < 0 ||
+        SDL_ReadIO(pIo, aLfh, sizeof(aLfh)) != sizeof(aLfh) ||
+        PortReadU32LE(aLfh) != ZIP_LFH_SIG) {
+        SDL_CloseIO(pIo);
+        return 0;
+    }
+    // The local header's own name and extra lengths may differ from the
+    // central directory's; the data has to fit in the archive after them.
+    const uint16 lNameLen = PortReadU16LE(aLfh + 26);
+    const uint16 lExtraLen = PortReadU16LE(aLfh + 28);
+    const uint64 lDataStart = static_cast<uint64>(pEntry->lLocalHeaderOffset) + ZIP_LFH_SIZE + lNameLen + lExtraLen;
+    if (lDataStart + pEntry->lCompressedSize > static_cast<uint64>(pZip->lArchiveSize) ||
+        SDL_SeekIO(pIo, static_cast<Sint64>(lDataStart), SDL_IO_SEEK_SET) < 0) {
+        SDL_CloseIO(pIo);
+        return 0;
+    }
+    const size_t lUncompressed = pEntry->lUncompressedSize;
+    // One spare byte holds the trailing NUL and, while inflating, catches a
+    // stream that produces more than it declared.
+    uint8 *pOut = static_cast<uint8 *>(SDL_malloc(lUncompressed + 1));
+    if (!pOut) {
+        SDL_CloseIO(pIo);
+        return 0;
+    }
+    if (pEntry->lMethod == ZIP_METHOD_STORED) {
+        const bool bRead = !lUncompressed || SDL_ReadIO(pIo, pOut, lUncompressed) == lUncompressed;
+        SDL_CloseIO(pIo);
+        if (!bRead) {
+            SDL_free(pOut);
+            return 0;
+        }
+        pOut[lUncompressed] = 0;
+        if (plSize)
+            *plSize = lUncompressed;
+        return pOut;
+    }
+    const size_t lCompressed = pEntry->lCompressedSize;
+    uint8 *pComp = static_cast<uint8 *>(SDL_malloc(lCompressed ? lCompressed : 1));
+    if (!pComp) {
+        SDL_free(pOut);
+        SDL_CloseIO(pIo);
+        return 0;
+    }
+    const bool bRead = !lCompressed || SDL_ReadIO(pIo, pComp, lCompressed) == lCompressed;
+    SDL_CloseIO(pIo);
+    if (!bRead) {
+        SDL_free(pComp);
+        SDL_free(pOut);
+        return 0;
+    }
+    z_stream Zs;
+    SDL_zero(Zs);
+    Zs.next_in = pComp;
+    Zs.avail_in = static_cast<uInt>(lCompressed);
+    Zs.next_out = pOut;
+    Zs.avail_out = static_cast<uInt>(lUncompressed + 1);
+    if (inflateInit2(&Zs, -MAX_WBITS) != Z_OK) {
+        SDL_free(pComp);
+        SDL_free(pOut);
+        return 0;
+    }
+    const int lErr = inflate(&Zs, Z_FINISH);
+    const uLong lProduced = Zs.total_out;
+    inflateEnd(&Zs);
+    SDL_free(pComp);
+    // Exactly the declared size, and a complete stream: a short stream would
+    // leave uninitialised bytes, a long one is not the file the index names.
+    if (lErr != Z_STREAM_END || lProduced != static_cast<uLong>(lUncompressed)) {
+        SDL_free(pOut);
+        return 0;
+    }
+    pOut[lUncompressed] = 0;
+    if (plSize)
+        *plSize = lUncompressed;
+    return pOut;
+}
+
+uint8 *ZipReadMember(const char *pszPath, const char *pszSuffix, uint32 *plSize)
+{
+    *plSize = 0;
+    SZipArchive *pZip = ZipArchiveOpen(pszPath);
+    const int32 lIndex = ZipArchiveFindSuffix(pZip, pszSuffix);
+    size_t lSize = 0;
+    uint8 *pData = lIndex >= 0 ? static_cast<uint8 *>(ZipArchiveRead(pZip, static_cast<uint32>(lIndex), &lSize)) : 0;
+    ZipArchiveClose(pZip);
+    if (pData)
+        *plSize = static_cast<uint32>(lSize);
+    return pData;
 }

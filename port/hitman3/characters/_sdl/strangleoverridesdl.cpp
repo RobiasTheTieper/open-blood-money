@@ -1,5 +1,9 @@
+// 47's fibre wire's port behaviour, kept out of the game source
+// (port/overrides.json, docs/development/port/overrides.md): SIMPLIFY STRANGLE
+// picks and checks the wire's target as Reprisal does (below).
 #include "hitman3/characters/zhitman3actions.h"
 #include "hitman3/characters/zhitman3.h"
+#include "hitman3/characters/_sdl/frontenemysdl.h"
 #include "hitman3/characters/zhitman3movement.h"
 #include "hitman3/characters/hm3actor.h"
 #include "hitman3/characters/hm3items.h"
@@ -82,66 +86,39 @@ static bool StrangleTargetInFront(ZHitman3 *pHitman, ZHM3Actor *pTarget, int32 l
     return ZAbs(fFacing) <= fMaxFacing;
 }
 
-// The person Enhanced takes (Reprisal's 0x168b41c), as ZPlayer::GetNearestEnemy
-// finds the game's front enemy but in the wider box, choosing the one nearest
-// the camera's heading.
-static ZHM3Actor *StrangleEnhancedTarget(ZHitman3 *pHitman)
+struct SStrangleTarget {
+    ZHitman3 *pHitman;
+    ZHM3Actor *pBest;
+    float fBest;
+};
+
+static void StrangleTargetVisit(ZActor *pEnemy, const float *, const float *, void *pContext)
 {
-    M33 m0;
-    V3 p0;
-    V3 v1;
-    pHitman->GetRootCenter(m0, p0);
-    vmmul(v1, STRANGLE_OFFSET, m0);
-    vadd(p0, p0, v1);
-    static ZBaseGeom *s_apGroups[2048];
-    const uint32 lNrGroups = ZCollisionBase::s_pCollisionBase->GetGeomsInBox(s_apGroups, s_apGroups + 2048, GT_Groups, m0, p0,
-        STRANGLE_RANGE, COLIMASK_Background, false, true, true);
-    ZHM3Actor *pBest = 0;
-    float fBest = 360.0f;
-    for (uint32 a = 0; a != lNrGroups; a++) {
-        for (ZBaseGeom *pZGeom = static_cast<ZGROUP *>(s_apGroups[a]->m_pExtraGeom)->m_pGroupFirst; pZGeom; pZGeom = pZGeom->Next()) {
-            if (!pZGeom->m_pExtraGeom || !stristr(pZGeom->m_pExtraGeom->Name(), "ground"))
-                continue;
-            ZGEOM *pEnemy = pZGeom->m_pExtraGeom;
-            if (!IsGeomType<ZHM3Actor>(pEnemy) || !static_cast<ZActor *>(pEnemy)->GetActorState() || !pHitman->IsValidEnemy(pEnemy))
-                continue;
-            V3 p1;
-            pEnemy->GetCen(p1);
-            p1[1] += 25.0f;
-            pEnemy->GetRootPoint(p1);
-            V3 vOffset;
-            vsub(vOffset, p1, p0);
-            vmmul(vOffset, m0);
-            if (ZAbs(vOffset[0]) > STRANGLE_RANGE[0] || ZAbs(vOffset[1]) > STRANGLE_RANGE[1] || ZAbs(vOffset[2]) > STRANGLE_RANGE[2])
-                continue;
-            float fFacing = 0.0f;
-            ZHM3Actor *pActor = static_cast<ZHM3Actor *>(pEnemy);
-            if (!StrangleTargetInFront(pHitman, pActor, 2, &fFacing) || fFacing >= fBest)
-                continue;
-            // Seen head to head, as the game's front enemy must be.
-            M33 mHead;
-            V3 vHead0;
-            V3 vHead1;
-            pHitman->GetBoneMatPos(mHead, vHead0, HEAD);
-            pHitman->GetRootPoint(vHead0);
-            pActor->GetBoneMatPos(mHead, vHead1, HEAD);
-            pActor->GetRootPoint(vHead1);
-            vHead0[1] += 20.0f;
-            vHead1[1] += 20.0f;
-            COLI coli;
-            coli.m_bBothSides = true;
-            v3copy(coli.lp, vHead0);
-            vsub(coli.ln, vHead1, vHead0);
-            if (g_pEngineData->m_pRoot->ChkLineColi(&coli, GT_StdObjs, COLIMASK_Background | COLIMASK_Sight, -1, true, false))
-                continue;
-            pBest = pActor;
-            fBest = fFacing;
-        }
-    }
-    return pBest;
+    SStrangleTarget *pTarget = static_cast<SStrangleTarget *>(pContext);
+    if (!IsGeomType<ZHM3Actor>(pEnemy))
+        return;
+    float fFacing = 0.0f;
+    ZHM3Actor *pActor = static_cast<ZHM3Actor *>(pEnemy);
+    if (!StrangleTargetInFront(pTarget->pHitman, pActor, 2, &fFacing) || fFacing >= pTarget->fBest)
+        return;
+    pTarget->pBest = pActor;
+    pTarget->fBest = fFacing;
 }
 
-// 0x0033a2f4: ZHitmanActionStrangulate::Update (1612 bytes)
+// The person Enhanced takes (Reprisal's 0x168b41c), as ZPlayer::GetNearestEnemy
+// finds the game's front enemy (seen head to head) but in the wider box,
+// choosing the one nearest the camera's heading.
+static ZHM3Actor *StrangleEnhancedTarget(ZHitman3 *pHitman)
+{
+    SStrangleTarget Target;
+    Target.pHitman = pHitman;
+    Target.pBest = 0;
+    Target.fBest = 360.0f;
+    PortVisitFrontEnemies(pHitman, STRANGLE_OFFSET, STRANGLE_RANGE, StrangleTargetVisit, &Target);
+    return Target.pBest;
+}
+
+// Port copy of 0x0033a2f4: ZHitmanActionStrangulate::Update (1612 bytes) (src/hitman3/characters/zhitman3actions.cpp)
 bool ZHitmanActionStrangulate::Update()
 {
     m_pHitman->m_bTighteningFiberWire = false;

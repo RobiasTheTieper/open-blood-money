@@ -229,7 +229,7 @@ static void PrintHelp()
         "  --console                    Show the log in a terminal (Windows: the one the game\n"
         "                               was started from, or a new console window); the\n"
         "                               debug overlay's Log tab (F10) always has it\n"
-        "  --no-movies                 --frames <N>               --deterministic\n"
+        "  --no-movies                  --frames <N>               --deterministic\n"
         "  --capture-dir <dir>          --capture-every <N>        --capture-limit <N>\n"
         "  --capture-ring <N>           --input-script <path>\n");
 }
@@ -710,9 +710,7 @@ bool CliHandleImmediateActions(int *plExitCode)
         PrintProfiles();
         bListed = true;
     }
-    if (s_Cli.bNoRun || bListed)
-        return true;
-    return false;
+    return s_Cli.bNoRun || bListed;
 }
 
 // --- --menu <name> runtime hook ---
@@ -721,30 +719,29 @@ struct SMenuAlias {
     const char *pszAlias;
     const char *pszWindow;
     bool bOpenOverMain;
-    bool bIngame;
 };
 
 static const SMenuAlias s_aMenuAliases[] = {
-    { "main", "MainMenu", false, false },
-    { "press_start", "PressStartMenu", false, false },
-    { "options", "OptionsMenu", true, false },
-    { "profile", "LoadProfileMenu", true, false },
-    { "profiles", "LoadProfileMenu", true, false },
-    { "new_profile", "NewProfileMenu", true, false },
-    { "difficulty", "DifficultySelectMenu", true, false },
-    { "missions", "SelectMissionMenu", true, false },
-    { "credits", "CreditsMenu", true, false },
-    { "extras", "ExtrasMenu", true, false },
-    { "controls", "ControlsMenu", true, false },
-    { "sound", "SoundMenu", true, false },
-    { "video", "VideoMenu", true, false },
-    { "pause", "IngameMenu", false, true },
-    { "ingame", "IngameMenu", false, true },
-    { "briefing", "MissionBriefing", false, true },
-    { "training_briefing", "TrainingBriefing", false, true },
-    { "inventory", "InventoryMenu", false, true },
-    { "save", "SaveGameMenu", false, true },
-    { "load", "LoadGameMenu", false, true }
+    { "main", "MainMenu", false },
+    { "press_start", "PressStartMenu", false },
+    { "options", "OptionsMenu", true },
+    { "profile", "LoadProfileMenu", true },
+    { "profiles", "LoadProfileMenu", true },
+    { "new_profile", "NewProfileMenu", true },
+    { "difficulty", "DifficultySelectMenu", true },
+    { "missions", "SelectMissionMenu", true },
+    { "credits", "CreditsMenu", true },
+    { "extras", "ExtrasMenu", true },
+    { "controls", "ControlsMenu", true },
+    { "sound", "SoundMenu", true },
+    { "video", "VideoMenu", true },
+    { "pause", "IngameMenu", false },
+    { "ingame", "IngameMenu", false },
+    { "briefing", "MissionBriefing", false },
+    { "training_briefing", "TrainingBriefing", false },
+    { "inventory", "InventoryMenu", false },
+    { "save", "SaveGameMenu", false },
+    { "load", "LoadGameMenu", false }
 };
 
 void CliMenuFrame()

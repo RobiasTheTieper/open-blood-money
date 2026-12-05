@@ -151,7 +151,7 @@ bool ZScriptC::PostLoad(ISerializerStream &stream)
                     int sz = 0;
                     int largest = 0;
                     int maxsz;
-                    char *pDataBlock;
+                    char *pDataBlock = 0;
                     for (const SCRIPTIMPORT *c = pScriptCreator->m_pImports; c->m_SIT != SIT_END; c++) {
                         const int l = c->m_lAmount;
                         switch (c->m_SIT) {
@@ -182,7 +182,9 @@ bool ZScriptC::PostLoad(ISerializerStream &stream)
                         pDataBlock = static_cast<char *>(__builtin_alloca(sz));
                     }
                     sz = 0;
-                    int32 tmp[largest];
+                    // Port: the buffers ee-gcc's variable length arrays were, on the stack.
+                    int32 *tmp = static_cast<int32 *>(__builtin_alloca(largest * sizeof(int32)));
+                    const char **pStrings = static_cast<const char **>(__builtin_alloca(largest * sizeof(const char *)));
                     for (const SCRIPTIMPORT *c = pScriptCreator->m_pImports; c->m_SIT != SIT_END; c++) {
                         switch (c->m_SIT) {
                         case SIT_BYTE: {
@@ -218,7 +220,6 @@ bool ZScriptC::PostLoad(ISerializerStream &stream)
                             sz += c->m_lAmount * sizeof(int32);
                             break;
                         case SIT_STRING: {
-                            const char *pStrings[largest];
                             stream.ExchangeArray(ZToken::Void, pStrings, c->m_lAmount);
                             if (bSaveGame || !m_pInitialScriptStateInfo) {
                                 break;
@@ -245,7 +246,7 @@ bool ZScriptC::PostLoad(ISerializerStream &stream)
                             sz += c->m_lAmount * sizeof(int32);
                             break;
                         case SIT_REF: {
-                            uint8 *pReferenceBytes;
+                            uint8 *pReferenceBytes = 0;
                             if (!bSaveGame) {
                                 pReferenceBytes = reinterpret_cast<uint8 *>(pDataBlock + sz);
                             }
@@ -274,7 +275,12 @@ bool ZScriptC::PostLoad(ISerializerStream &stream)
                     if ((!bSaveGame && stristr(g_pEngineData->GetSceneName(), "M00_MAIN")) ||
                         stristr(g_pEngineData->GetSceneName(), "Respawn")) {
                         m_pStoredDataBlock = new char[sz];
-                        memcpy(m_pStoredDataBlock, pDataBlock, sz);
+                        // Port: a saved game builds no data block (the game
+                        // copied from an uninitialised pointer here).
+                        if (pDataBlock)
+                            memcpy(m_pStoredDataBlock, pDataBlock, sz);
+                        else
+                            memset(m_pStoredDataBlock, 0, sz);
                     } else {
                         m_pStoredDataBlock = 0;
                     }
@@ -567,13 +573,13 @@ static void ScriptCheckAll(ZScriptC *pRan, const char *pszWhen, const FUNCTIONCO
                             ? pRoot->m_pCreator->m_pName
                             : "?";
                         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                            "Scripts: check %llu (%s of %x %s, function +0x%llx, %llu script calls): script %x %s (%s, "
+                            "Scripts: check %llu (%s of %llx %s, function +0x%llx, %llu script calls): script %llx %s (%s, "
                             "loaded with state info %p) thread %d: %s %p (state info %p, root %p, current %p)",
-                            static_cast<unsigned long long>(s_lScriptChecks), pszWhen, pRan ? pRan->GetRef() : 0,
+                            static_cast<unsigned long long>(s_lScriptChecks), pszWhen, static_cast<unsigned long long>(pRan ? pRan->GetRef() : 0),
                             ScriptRunningName(),
                             static_cast<unsigned long long>(pRun ? ScriptCodeOffset(reinterpret_cast<const void *>(pRun->m_pEntryPoint)) : 0),
                             static_cast<unsigned long long>(g_ScriptCallCount),
-                            s_aCheckedScripts[iScript], pszName, s_apCheckedNames[iScript] ? s_apCheckedNames[iScript] : "-",
+                            static_cast<unsigned long long>(s_aCheckedScripts[iScript]), pszName, s_apCheckedNames[iScript] ? s_apCheckedNames[iScript] : "-",
                             s_apCheckedInfos[iScript], iThread, pszField, pBad, pInfo, pRoot,
                             pInfo->m_pCurrentScriptState);
                     }
@@ -619,10 +625,10 @@ void ScriptCheckFree(const void *pBlock, const char *pszWho)
                 if (apOwned[i] && apOwned[i] >= pStart && apOwned[i] < pEnd && ++s_lScriptCheckReports <= 64) {
                     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                         "Scripts: check: %s frees the %u-byte block %p (script %s, %llu script calls), which holds the %s "
-                        "%p of script %x (%s) thread %d",
+                        "%p of script %llx (%s) thread %d",
                         pszWho, static_cast<unsigned>(pEnd - pStart), pBlock, ScriptRunningName(),
                         static_cast<unsigned long long>(g_ScriptCallCount), i ? "root state" : "state info", apOwned[i],
-                        s_aCheckedScripts[iScript], s_apCheckedNames[iScript] ? s_apCheckedNames[iScript] : "-", iThread);
+                        static_cast<unsigned long long>(s_aCheckedScripts[iScript]), s_apCheckedNames[iScript] ? s_apCheckedNames[iScript] : "-", iThread);
                 }
             }
             pThread = pThread->GetNextThread();

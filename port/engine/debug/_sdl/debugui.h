@@ -5,8 +5,9 @@
 #include <SDL3/SDL.h>
 
 // The debug overlay is a Dear ImGui window drawn over the swapchain at window
-// resolution after the game's frame has been composited. It opens with the
-// port (unless OPENBLOOD_DEBUG_UI=0) and F1 toggles it. The game keeps running
+// resolution after the game's frame has been composited. OPENBLOOD_DEBUG_UI=0
+// turns it off, any other value but "closed" opens it at start, and the Debug
+// menu key (F10 by default) or Shift+F1 toggles it. The game keeps running
 // behind it, so the scenario panel's actions are queued and applied at the
 // start of the next game frame, where scene changes normally happen.
 enum EDebugActionType {

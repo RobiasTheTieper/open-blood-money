@@ -16,7 +16,6 @@ enum {
 
 struct SModModelOverride {
     const SPrims *pPrim;
-    char szKey[96];
     char szGlbPath[192];
 };
 
@@ -146,25 +145,6 @@ bool ModModelsRegisterPrim(const SPrims *pPrim, const char *pszGlbPath)
     SModModelOverride &O = s_aOverrides[s_lOverrideCount++];
     SDL_zero(O);
     O.pPrim = pPrim;
-    SDL_strlcpy(O.szGlbPath, pszGlbPath, sizeof(O.szGlbPath));
-    return true;
-}
-
-bool ModModelsRegisterName(const char *pszKey, const char *pszGlbPath)
-{
-    if (!pszKey || !pszKey[0] || !pszGlbPath || !pszGlbPath[0])
-        return false;
-    for (int32 i = 0; i < s_lOverrideCount; i++) {
-        if (!s_aOverrides[i].pPrim && SDL_strcasecmp(s_aOverrides[i].szKey, pszKey) == 0) {
-            SDL_strlcpy(s_aOverrides[i].szGlbPath, pszGlbPath, sizeof(s_aOverrides[i].szGlbPath));
-            return true;
-        }
-    }
-    if (s_lOverrideCount >= MOD_GLB_MAX_OVERRIDES)
-        return false;
-    SModModelOverride &O = s_aOverrides[s_lOverrideCount++];
-    SDL_zero(O);
-    SDL_strlcpy(O.szKey, pszKey, sizeof(O.szKey));
     SDL_strlcpy(O.szGlbPath, pszGlbPath, sizeof(O.szGlbPath));
     return true;
 }

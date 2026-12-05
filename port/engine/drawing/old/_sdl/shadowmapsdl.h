@@ -24,7 +24,7 @@ void ShadowMapRecordMesh(SDrawListSDL *pList, const void *pKey, const float *pOb
 // One caster and light pair, kept until ShadowMapFlush. pCasterKey is the
 // caster's geom draw entry. HandleShadows runs at the shadow break, before the
 // characters (sorted after it) are drawn.
-void ShadowMapDraw(SDrawListSDL *pList, const ZBaseGeom *pLight, const ZBaseGeom *pCaster, const void *pCasterKey, float alpha);
+void ShadowMapDraw(SDrawListSDL *pList, const ZBaseGeom *pLight, const ZBaseGeom *pCaster, const void *pCasterKey, float fAlpha);
 
 // From the view's post-filter point, once its characters are drawn: draws
 // each pair's tile, accumulates the shadows into the mask and multiplies the

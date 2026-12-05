@@ -1,4 +1,5 @@
 #include "engine/drawing/old/_sdl/shadowdecodesdl.h"
+#include "engine/drawing/old/_sdl/primhandlesdl.h"
 #include "engine/drawing/_ps2/zprimcontrolps2.h"
 #include "openblood/crt.h"
 
@@ -38,8 +39,6 @@ static const uint32 SHADOWVIF_INDICES_PER_QUAD = 4;
 static const uint32 SHADOWVIF_MAX_ELEMS = 256;
 static const uint8 SHADOWDECODE_INDEX_BITS = 0x7f;
 static const uint8 SHADOWDECODE_NO_KICK = 0x80;
-static const uint32 SHADOWDECODE_HANDLE_BITS = 0x7fffffff;
-static const uint32 SHADOWDECODE_HANDLE_COUNT = 0xa000;
 
 struct SShadowBatch {
     int32 lRow[3];
@@ -58,14 +57,6 @@ struct SShadowStream {
     uint32 lSize;
     uint32 lOffset;
 };
-
-static const void *ShadowData(uint32 lHandle)
-{
-    uint32 lIndex = lHandle & SHADOWDECODE_HANDLE_BITS;
-    if (!lIndex || lIndex >= SHADOWDECODE_HANDLE_COUNT)
-        return 0;
-    return g_apPrimHandleToPointerTable[lIndex];
-}
 
 static uint32 ReadWord(const uint8 *pData)
 {
@@ -156,7 +147,7 @@ static uint32 NextBatch(SShadowStream *pStream, SShadowBatch *pBatch)
 
 static bool OpenStream(const SPrimShadowMesh *pShadow, SShadowStream *pStream)
 {
-    pStream->pData = static_cast<const uint8 *>(ShadowData(pShadow->uVifStreamPrim));
+    pStream->pData = static_cast<const uint8 *>(PrimHandleData(pShadow->uVifStreamPrim));
     pStream->lSize = pShadow->iSizeOfVifStream > 0 ? static_cast<uint32>(pShadow->iSizeOfVifStream) : 0;
     pStream->lOffset = 0;
     return pStream->pData && pStream->lSize;
@@ -174,7 +165,7 @@ static uint32 BatchTriangles(const SShadowBatch *pBatch)
 
 const SPrimShadowMesh *ShadowDecodeRecord(uint32 lPrim)
 {
-    const SPrims *pPrim = static_cast<const SPrims *>(ShadowData(lPrim));
+    const SPrims *pPrim = static_cast<const SPrims *>(PrimHandleData(lPrim));
     if (!pPrim || pPrim->lType != SHADOWDECODE_PRIM_TYPE)
         return 0;
     return static_cast<const SPrimShadowMesh *>(static_cast<const void *>(pPrim));
@@ -240,7 +231,7 @@ bool ShadowDecode(const SPrimShadowMesh *pShadow, SShadowDecodeMesh *pMesh)
         return false;
     if (Sizes.lNrVertices > pMesh->Capacity.lNrVertices || Sizes.lNrIndices > pMesh->Capacity.lNrIndices)
         return false;
-    const float *pProjection = pShadow->lTempHeader ? static_cast<const float *>(ShadowData(pShadow->lTempHeader)) : 0;
+    const float *pProjection = pShadow->lTempHeader ? static_cast<const float *>(PrimHandleData(pShadow->lTempHeader)) : 0;
     SShadowStream Stream;
     OpenStream(pShadow, &Stream);
     SShadowBatch Batch;

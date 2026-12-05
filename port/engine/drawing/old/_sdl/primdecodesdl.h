@@ -85,5 +85,12 @@ bool PrimDecodeQuery(uint32 lPrim, SPrimDecodeSizes *pSizes);
 bool PrimDecode(uint32 lPrim, SPrimDecodeMesh *pMesh);
 bool PrimDecodeQueryStrips(const SPrimStripsPS2 *pStrips, SPrimDecodeSizes *pSizes);
 bool PrimDecodeStrips(const SPrimStripsPS2 *pStrips, uint32 lPrim, SPrimDecodeMesh *pMesh);
+// Decodes pStrips into buffers allocated to pSizes (PrimDecodeQueryStrips's);
+// the key vertices are freed once decoded. False, with nothing left
+// allocated, when an allocation or the decode fails. PrimDecodeFreeMesh frees
+// the rest.
+bool PrimDecodeStripsAlloc(const SPrimStripsPS2 *pStrips, const SPrimDecodeSizes *pSizes, SPrimDecodeMesh *pMesh);
+// Frees a mesh's buffers (any may be 0) and zeroes it.
+void PrimDecodeFreeMesh(SPrimDecodeMesh *pMesh);
 
 #endif

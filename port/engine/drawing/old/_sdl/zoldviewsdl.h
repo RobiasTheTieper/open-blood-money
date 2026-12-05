@@ -18,6 +18,9 @@ struct SPcWaterExtension;
 class ZCameraViewEntrySDL : public ZCameraViewEntry {
 public:
     ZCameraViewEntrySDL();
+    // Virtual, as the entry arrays (zolddrawarray.h) destroy their entries as
+    // this class; the engine's ZCameraViewEntry has no virtual destructor.
+    virtual ~ZCameraViewEntrySDL() {}
     virtual void Update(ZOldViewBase *pViewBase);
     void CalcScissor(ZOldViewBase *pViewBase);
     // bModCamera: the main camera's mod hooks (a camera override, the pose
@@ -44,6 +47,20 @@ public:
 // dust). Returns pObject, or pStorage holding the aligned matrix.
 enum { PRIMDRAWMODE_PLANE_ALIGN = 0x10000000 };
 const ZMatrix *PlaneAlignedMatrix(const ZMatrix *pObject, uint32 lDrawMode, const ZCameraViewEntrySDL *pCamera, bool bLocal, ZMatrix *pStorage);
+
+// Shared by the view's draw files (zoldviewsdl.cpp).
+// The camera view entry of a sort entry's geom, or 0.
+ZCameraViewEntrySDL *EntryCamera(const ZSortEntry *pEntry);
+// OPENBLOOD_DEBUG_COLORS: draws every prim untextured in a colour of its own
+// (DebugColor, keyed by an address).
+bool DebugColors();
+void DebugColor(uint8 *pColor, const void *pKey);
+// The PS2's screen (centred on 2048, 2048) to the GPU target's clip space.
+void GsScreenToClip(float *pScreenToClip);
+// The PS2's depth bias of a strips prim, as a scale of the depth about the
+// camera's depth constant (ApplyDepthBias).
+float BiasToScale(uint8 lBias, uint32 lDrawMode);
+void ApplyDepthBias(float *pToScreen, const float *pSource, float fScale, float fDepthConstant);
 
 class ZOldViewSDL : public ZOldViewBase {
 public:

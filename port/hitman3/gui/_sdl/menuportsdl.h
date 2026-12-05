@@ -24,6 +24,13 @@ void PortResetButtons(ZLevelLinking *pLevelLinking);
 void PortMarkButtonUnbound(ZLevelLinking *pLevelLinking, int32 lRow, int32 iDevice, int32 iControl);
 // Takes a device's control from the actions of a row of the keyboard configuration.
 void PortUnbindButton(int32 lRow, int32 iDevice, int32 iControl);
+// The keyboard configuration's list (ZMenuElements' private GetListDataInterface,
+// navigatorsoverridesdl.cpp).
+class ZButtonConfigurationList;
+ZButtonConfigurationList *PortButtonConfigurationList();
+// The menus that show 3D items: the inventory and the weapon and upgrade screens
+// (pchudsdl.cpp).
+bool PortMenuShows3DItems(const char *pszWindowName);
 // The menu mouse: the geom under a position in screen pixels.
 REF PortMouseHit(ZWINDOWS *pWindows, const float *v2MousePos);
 // The PC version's MouseColiOnHiddenObjects (pc_mouse, pcmouseoverridesdl.cpp):

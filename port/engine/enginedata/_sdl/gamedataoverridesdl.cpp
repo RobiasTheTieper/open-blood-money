@@ -24,7 +24,6 @@
 #include "openblood/crt.h"
 #include "engine/system/_sdl/inputportsdl.h"
 #include "hitman3/gui/_sdl/menuportsdl.h"
-#include "engine/enginedata/enginedatabase.h"
 #include "engine/zstdlib/ccom.h"
 #include "engine/system/_sdl/portoverride.h"
 #include "engine/system/_sdl/pcdata/pcdata.h"

@@ -394,9 +394,8 @@ void ApplyLauncherLoadout(ZLevelLinking *level)
         }
     }
 
-    ZItemUpgrades catalogue;
-    for (int i = 0; i < catalogue.GetSize(); ++i) {
-        const ZItemUpgrades::SItemUpgrade &option = *catalogue.GetUpgrade(i);
+    for (int i = 0; i < Catalogue().GetSize(); ++i) {
+        const ZItemUpgrades::SItemUpgrade &option = *Catalogue().GetUpgrade(i);
         const uint64 bit = uint64(1) << option.iBitShift;
         sSuitcaseItem item;
         if (!(equipmentMask & bit) || level->GetAvailableItem(option.eItemType, item) < 0)

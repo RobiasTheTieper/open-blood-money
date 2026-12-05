@@ -1339,8 +1339,9 @@ function obm.fx.set_highlight_style(opts) end
 ---@param ref obm.Ref
 ---@param fill number[] `{ r, g, b, a }`, 0..1.
 ---@param outline number[] `{ r, g, b, a }`, 0..1.
+---@param subobjects? integer[] Sub-object numbers (0 to 31): only those meshes of the object's own prim, none of its children's. Default: the whole object.
 ---@return boolean
-function obm.fx.highlight_overlay(ref, fill, outline) end
+function obm.fx.highlight_overlay(ref, fill, outline, subobjects) end
 
 ---Screen-space particles; any other kind stops them.
 ---@param kind obm.Weather|string

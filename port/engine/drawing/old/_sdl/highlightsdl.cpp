@@ -6,6 +6,7 @@
 // (shaders/highlight.hlsl).
 
 #include "engine/drawing/old/_sdl/highlightsdl.h"
+#include "engine/drawing/old/_sdl/rendermathsdl.h"
 #include "engine/drawing/old/_sdl/shaderssdl.h"
 #include "engine/drawing/zprimcontrolbase.h"
 #include "engine/system/_sdl/pcdata/pcprims.h"
@@ -41,10 +42,6 @@ static const float OVERLAY_OUTLINE_PIXELS = 2.0f;
 
 static const char *const s_apszPrograms[HIGHLIGHT_PROGRAM_COUNT] = { "highlightmask", "highlightapply", "highlighttint" };
 
-// A highlighted surface may lie this fraction of its depth behind the scene's
-// and still count as seen (the two draws of a mesh may round differently).
-static const float DEPTH_TOLERANCE = 0.001f;
-
 struct SHighlightSDL {
     const ZBaseGeom *pGeom;
     float Color[4];
@@ -62,9 +59,11 @@ enum {
 struct SHighlightMeshSDL {
     uint32 lHighlight;
     float ObjectToClip[16];
-    SDL_GPUBuffer *vertices;
-    SDL_GPUBuffer *indices;
-    bool pcMaterial;
+    // The mesh's own buffers (16-bit indices), or 0 for the frame's draw
+    // list's.
+    SDL_GPUBuffer *pVertexBuffer;
+    SDL_GPUBuffer *pIndexBuffer;
+    bool bPcMaterial;
     uint32 lFirstIndex;
     uint32 lCount;
     uint32 lFirstVertex;
@@ -174,9 +173,7 @@ void HighlightAdd(const ZBaseGeom *pGeom, uint32 lColor, bool bThroughWalls, boo
         return;
     SHighlightSDL *pHighlight = &s_aHighlights[s_lNrHighlights++];
     pHighlight->pGeom = pGeom;
-    pHighlight->Color[0] = static_cast<float>((lColor >> 16) & 0xff) / 255.0f;
-    pHighlight->Color[1] = static_cast<float>((lColor >> 8) & 0xff) / 255.0f;
-    pHighlight->Color[2] = static_cast<float>(lColor & 0xff) / 255.0f;
+    RenderUnpackRGB(pHighlight->Color, lColor);
     // The mask alpha names the look (shaders/highlight.hlsl).
     pHighlight->Color[3] = bOutlineOnly ? 0.875f : (bFill ? 0.6875f : 1.0f);
     pHighlight->bThroughWalls = bThroughWalls;
@@ -242,7 +239,7 @@ static int32 SubobjectOf(const ZBaseGeom *pGeom, const void *pPrim)
 }
 
 void HighlightRecordMesh(SDrawListSDL *pList, const ZBaseGeom *pOwner, const float *pObjectToClip, uint32 lFirstIndex, uint32 lCount,
-    uint32 lFirstVertex, const float *pRootToClip, SDL_GPUBuffer *vertices, SDL_GPUBuffer *indices, bool pcMaterial, const void *pPrim)
+    uint32 lFirstVertex, const float *pRootToClip, SDL_GPUBuffer *pVertexBuffer, SDL_GPUBuffer *pIndexBuffer, bool bPcMaterial, const void *pPrim)
 {
     if (!s_lNrHighlights || !pOwner || !lCount || s_bRecordingSuspended)
         return;
@@ -251,14 +248,14 @@ void HighlightRecordMesh(SDrawListSDL *pList, const ZBaseGeom *pOwner, const flo
     // A highlight of some sub-objects takes only those of its own geom.
     uint32 lHighlight = s_lNrHighlights;
     int32 lSubobject = -2;
-    for (const ZBaseGeom *node = pOwner; node; node = vertices ? node->Parent() : 0) {
+    for (const ZBaseGeom *pNode = pOwner; pNode; pNode = pVertexBuffer ? pNode->Parent() : 0) {
         for (uint32 i = 0; i < s_lNrHighlights; ++i) {
-            if (s_aHighlights[i].pGeom != node)
+            if (s_aHighlights[i].pGeom != pNode)
                 continue;
             if (s_aHighlights[i].lSubobjects) {
                 if (lSubobject == -2)
                     lSubobject = SubobjectOf(pOwner, pPrim);
-                if (node != pOwner || lSubobject < 0 || !(s_aHighlights[i].lSubobjects & (1u << lSubobject)))
+                if (pNode != pOwner || lSubobject < 0 || !(s_aHighlights[i].lSubobjects & (1u << lSubobject)))
                     continue;
             }
             lHighlight = i;
@@ -268,7 +265,7 @@ void HighlightRecordMesh(SDrawListSDL *pList, const ZBaseGeom *pOwner, const flo
             break;
     }
     if (lHighlight == s_lNrHighlights) {
-        if (pOwner != s_pOccluder || vertices)
+        if (pOwner != s_pOccluder || pVertexBuffer)
             return;
         lHighlight = HIGHLIGHT_OCCLUDER;
     }
@@ -282,9 +279,9 @@ void HighlightRecordMesh(SDrawListSDL *pList, const ZBaseGeom *pOwner, const flo
     if (s_lNrMeshes == HIGHLIGHT_MAX_MESHES)
         return;
     SHighlightMeshSDL *pMesh = &s_aMeshes[s_lNrMeshes++];
-    pMesh->vertices = vertices;
-    pMesh->indices = indices;
-    pMesh->pcMaterial = pcMaterial;
+    pMesh->pVertexBuffer = pVertexBuffer;
+    pMesh->pIndexBuffer = pIndexBuffer;
+    pMesh->bPcMaterial = bPcMaterial;
     pMesh->lHighlight = lHighlight;
     SDL_memcpy(pMesh->ObjectToClip, pObjectToClip, sizeof(pMesh->ObjectToClip));
     pMesh->lFirstIndex = lFirstIndex;
@@ -297,7 +294,7 @@ void HighlightSuspendRecording(bool bSuspend)
     s_bRecordingSuspended = bSuspend;
 }
 
-static SDL_GPUGraphicsPipeline *CreatePipeline(SDL_GPUDevice *pDevice, uint32 lProgram, SDL_GPUTextureFormat Format, bool bClear = false, bool pcMaterial = false)
+static SDL_GPUGraphicsPipeline *CreatePipeline(SDL_GPUDevice *pDevice, uint32 lProgram, SDL_GPUTextureFormat Format, bool bClear = false, bool bPcMaterial = false)
 {
     SDL_GPUColorTargetDescription Target;
     SDL_zero(Target);
@@ -340,30 +337,14 @@ static SDL_GPUGraphicsPipeline *CreatePipeline(SDL_GPUDevice *pDevice, uint32 lP
         Target.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
     }
     SDL_GPUVertexBufferDescription Buffer;
-    SDL_zero(Buffer);
-    Buffer.pitch = pcMaterial ? sizeof(SDrawPcMaterialVertexSDL) : sizeof(SDrawVertexSDL);
-    Buffer.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
-    SDL_GPUVertexAttribute Attributes[3];
-    SDL_zero(Attributes);
-    Attributes[0].location = 0;
-    Attributes[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4;
-    Attributes[0].offset = 0;
-    Attributes[1].location = 1;
-    Attributes[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
-    Attributes[1].offset = 16;
-    Attributes[2].location = 2;
-    Attributes[2].format = SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM;
-    Attributes[2].offset = 24;
+    SDL_GPUVertexAttribute Attributes[DRAW_VERTEX_ATTRIBUTES];
+    DrawVertexAttributes(Attributes);
     SDL_GPUGraphicsPipelineCreateInfo Info;
     SDL_zero(Info);
     Info.vertex_shader = s_Gpu.apVertex[lProgram];
     Info.fragment_shader = s_Gpu.apFragment[lProgram];
-    if (lProgram == HIGHLIGHT_MASK) {
-        Info.vertex_input_state.vertex_buffer_descriptions = &Buffer;
-        Info.vertex_input_state.num_vertex_buffers = 1;
-        Info.vertex_input_state.vertex_attributes = Attributes;
-        Info.vertex_input_state.num_vertex_attributes = 3;
-    }
+    if (lProgram == HIGHLIGHT_MASK)
+        GpuSetVertexInput(&Info, &Buffer, bPcMaterial ? sizeof(SDrawPcMaterialVertexSDL) : sizeof(SDrawVertexSDL), Attributes, DRAW_VERTEX_ATTRIBUTES);
     Info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     Info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     Info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
@@ -445,13 +426,7 @@ static bool HighlightOpen(SGpuSDL *pGpu)
     }
     if (bReady) {
         SDL_GPUSamplerCreateInfo Info;
-        SDL_zero(Info);
-        Info.min_filter = SDL_GPU_FILTER_NEAREST;
-        Info.mag_filter = SDL_GPU_FILTER_NEAREST;
-        Info.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
-        Info.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-        Info.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-        Info.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        GpuSamplerInfo(&Info, false, SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE);
         s_Gpu.pPointSampler = SDL_CreateGPUSampler(pDevice, &Info);
         bReady = s_Gpu.pPointSampler != 0;
     }
@@ -491,11 +466,11 @@ static void RunHighlight(void *pData, SDL_GPUCommandBuffer *pCommands)
         const SHighlightMeshSDL *pMesh = &s_aMeshes[m];
         if (pMesh->lHighlight == HIGHLIGHT_OCCLUDER)
             continue;
-        SDL_BindGPUGraphicsPipeline(pRenderPass, s_Gpu.apPipelines[pMesh->pcMaterial ? HIGHLIGHT_PC_MASK : HIGHLIGHT_MASK]);
-        SDL_GPUBufferBinding vertices = { pMesh->vertices ? pMesh->vertices : pList->pVertexBuffer, 0 };
-        SDL_GPUBufferBinding indices = { pMesh->indices ? pMesh->indices : pList->pIndexBuffer, 0 };
-        SDL_BindGPUVertexBuffers(pRenderPass, 0, &vertices, 1);
-        SDL_BindGPUIndexBuffer(pRenderPass, &indices, pMesh->indices ? SDL_GPU_INDEXELEMENTSIZE_16BIT : SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        SDL_BindGPUGraphicsPipeline(pRenderPass, s_Gpu.apPipelines[pMesh->bPcMaterial ? HIGHLIGHT_PC_MASK : HIGHLIGHT_MASK]);
+        SDL_GPUBufferBinding Vertices = { pMesh->pVertexBuffer ? pMesh->pVertexBuffer : pList->pVertexBuffer, 0 };
+        SDL_GPUBufferBinding Indices = { pMesh->pIndexBuffer ? pMesh->pIndexBuffer : pList->pIndexBuffer, 0 };
+        SDL_BindGPUVertexBuffers(pRenderPass, 0, &Vertices, 1);
+        SDL_BindGPUIndexBuffer(pRenderPass, &Indices, pMesh->pIndexBuffer ? SDL_GPU_INDEXELEMENTSIZE_16BIT : SDL_GPU_INDEXELEMENTSIZE_32BIT);
         const SHighlightSDL *pHighlight = &s_aHighlights[pMesh->lHighlight];
         SHighlightMeshUniformsSDL MeshUniforms;
         SDL_memcpy(MeshUniforms.ObjectToClip, pMesh->ObjectToClip, sizeof(MeshUniforms.ObjectToClip));
@@ -504,7 +479,7 @@ static void RunHighlight(void *pData, SDL_GPUCommandBuffer *pCommands)
         SDL_zero(Uniforms);
         SDL_memcpy(Uniforms.Color, pHighlight->Color, sizeof(Uniforms.Color));
         Uniforms.Params[0] = pHighlight->bThroughWalls ? 1.0f : 0.0f;
-        Uniforms.Params[1] = DEPTH_TOLERANCE;
+        Uniforms.Params[1] = DRAW_DEPTH_TOLERANCE;
         SDL_PushGPUFragmentUniformData(pCommands, 0, &Uniforms, sizeof(Uniforms));
         SDL_DrawGPUIndexedPrimitives(pRenderPass, pMesh->lCount, 1, pMesh->lFirstIndex, static_cast<Sint32>(pMesh->lFirstVertex), 0);
     }
@@ -515,17 +490,17 @@ static void RunHighlight(void *pData, SDL_GPUCommandBuffer *pCommands)
         const SHighlightMeshSDL *pMesh = &s_aMeshes[m];
         if (pMesh->lHighlight != HIGHLIGHT_OCCLUDER)
             continue;
-        SDL_GPUBufferBinding vertices = { pList->pVertexBuffer, 0 };
-        SDL_GPUBufferBinding indices = { pList->pIndexBuffer, 0 };
-        SDL_BindGPUVertexBuffers(pRenderPass, 0, &vertices, 1);
-        SDL_BindGPUIndexBuffer(pRenderPass, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        SDL_GPUBufferBinding Vertices = { pList->pVertexBuffer, 0 };
+        SDL_GPUBufferBinding Indices = { pList->pIndexBuffer, 0 };
+        SDL_BindGPUVertexBuffers(pRenderPass, 0, &Vertices, 1);
+        SDL_BindGPUIndexBuffer(pRenderPass, &Indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
         SHighlightMeshUniformsSDL MeshUniforms;
         SDL_memcpy(MeshUniforms.ObjectToClip, pMesh->ObjectToClip, sizeof(MeshUniforms.ObjectToClip));
         SDL_PushGPUVertexUniformData(pCommands, 0, &MeshUniforms, sizeof(MeshUniforms));
         SHighlightUniformsSDL Uniforms;
         SDL_zero(Uniforms);
         Uniforms.Params[0] = 2.0f;
-        Uniforms.Params[1] = DEPTH_TOLERANCE;
+        Uniforms.Params[1] = DRAW_DEPTH_TOLERANCE;
         SDL_PushGPUFragmentUniformData(pCommands, 0, &Uniforms, sizeof(Uniforms));
         SDL_DrawGPUIndexedPrimitives(pRenderPass, pMesh->lCount, 1, pMesh->lFirstIndex, static_cast<Sint32>(pMesh->lFirstVertex), 0);
     }

@@ -127,10 +127,9 @@ void DrawBuiltinModConsole()
                         static_cast<unsigned>(rHit), fDist);
                     ImGui::Text("Pos: (%.1f, %.1f, %.1f)", vHit[0], vHit[1], vHit[2]);
                     if (ImGui::Button("Teleport 47 Here")) {
-                        ZHM3GameData *pGame = HM3Game();
-                        if (pGame && pGame->GetHitman()) {
+                        if (ZHitman3 *pHitman = ModHitman()) {
                             float vDst[3] = { vHit[0], vHit[1] + 5.0f, vHit[2] };
-                            MoveGeomWorldPos(pGame->GetHitman(), vDst);
+                            MoveGeomWorldPos(pHitman, vDst);
                         }
                     }
                     if (bActor && rHit) {
@@ -185,8 +184,9 @@ void DrawBuiltinModConsole()
                 if (g_ModLua.lContractDraftTargets > 0 && ImGui::Button("Save & Activate Contract")) {
                     SModContract C;
                     SDL_zero(C);
-                    SDL_snprintf(C.szId, sizeof(C.szId), "custom_%u", static_cast<unsigned>(SDL_GetTicks() & 0xffffu));
                     SDL_strlcpy(C.szTitle, g_ModLua.szContractDraftTitle[0] ? g_ModLua.szContractDraftTitle : "Custom Contract", sizeof(C.szTitle));
+                    // A fresh id: ModContractsSave replaces a contract with the same one.
+                    ModContractsMakeId(C.szTitle, C.szId, sizeof(C.szId));
                     SDL_strlcpy(C.szAuthor, "Player", sizeof(C.szAuthor));
                     char szScenePath[64];
                     SDL_snprintf(szScenePath, sizeof(szScenePath), "%.3s/%s", g_ModLua.szLastScene, g_ModLua.szLastScene);

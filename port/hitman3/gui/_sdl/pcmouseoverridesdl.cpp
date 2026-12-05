@@ -665,7 +665,7 @@ void ZButtonConfigurationList::Setup()
     m_bInvalidate = false;
     m_bSetupCalled = true;
 
-    char i;
+    unsigned char i;
     for (i = 0; i < 32; i++) {
         // Port: the key of the port's merged bindings.
         if (KeyboardKeyName(ZLevelLinking::s_asActionNames[i][0], m_aszKeyName[i]))
@@ -675,9 +675,6 @@ void ZButtonConfigurationList::Setup()
             m_aszKeyName[i] = Action::instance->GetKeyName(ZLevelLinking::s_asActionNames[i][0]);
     }
 }
-
-typedef ZListDataInterface *PcMouseListDataFunction(const char *pszName);
-OBM_PRIVATE_MEMBER(PcMouseListData, ZMenuElements, PcMouseListDataFunction, GetListDataInterface);
 
 // The press-new-button dialog takes the first control that is down
 // (ZSysInput::CheckForKeyPress scans every device, the pad first). The PC's
@@ -764,8 +761,7 @@ void PortNewButton::PortUpdate(bool bPushed)
 
     SysInput::instance->ResetTables(true);
 
-    ZButtonConfigurationList *pList = static_cast<ZButtonConfigurationList *>(
-        (g_pGameData->GetMenuElements()->*OBM_PRIVATE(PcMouseListData))("ButtonConfigurationList"));
+    ZButtonConfigurationList *pList = PortButtonConfigurationList();
     GetHM3GameData()->GetLevelLinking()->OverrideAction(pList->m_iId, iDevice, iControlId);
     if (PcMouseTrace()) {
         SDL_Log("pc mouse: keyboard configuration: %s gets device %d control %d (input script tick %u)",

@@ -1,5 +1,6 @@
 #include "engine/drawing/old/_sdl/zoldviewsdl.h"
 #include "engine/drawing/old/_sdl/pcmaterialsdl.h"
+#include "engine/drawing/old/_sdl/rendermathsdl.h"
 #include "engine/system/_sdl/pcdata/pcdata.h"
 #include "engine/system/_sdl/pcdata/pcmaterialfx.h"
 #include "engine/system/_sdl/pcdata/pcwater.h"
@@ -41,12 +42,6 @@ enum {
     MIRROR_DRAWMODE_SURFACE = 0x10000,
     MIRROR_DRAWMODE_NO_CHARACTERS = 0x2000000,
     MIRROR_COLOR_MASK_RGB = 0x7
-};
-
-enum EMirrorStepSDL {
-    MIRROR_STEP_MASK = 0,
-    MIRROR_STEP_CLEAR_DEPTH = 1,
-    MIRROR_STEP_RESTORE = 2
 };
 
 struct SCameraSaveSDL {
@@ -93,46 +88,6 @@ static void CameraRestore(ZCameraViewEntrySDL *pCamera, const SCameraSaveSDL *pS
     pCamera->m_lFogColor = pSave->lFogColor;
 }
 
-static bool Invert44(float *pOut, const float *pMatrix)
-{
-    float Work[4][8];
-    for (uint32 r = 0; r != 4; r++) {
-        for (uint32 c = 0; c != 4; c++) {
-            Work[r][c] = pMatrix[r * 4 + c];
-            Work[r][c + 4] = r == c ? 1.0f : 0.0f;
-        }
-    }
-    for (uint32 c = 0; c != 4; c++) {
-        uint32 lPivot = c;
-        for (uint32 r = c + 1; r != 4; r++) {
-            if (SDL_fabsf(Work[r][c]) > SDL_fabsf(Work[lPivot][c]))
-                lPivot = r;
-        }
-        if (Work[lPivot][c] == 0.0f)
-            return false;
-        for (uint32 k = 0; k != 8; k++) {
-            float fSwap = Work[c][k];
-            Work[c][k] = Work[lPivot][k];
-            Work[lPivot][k] = fSwap;
-        }
-        float fScale = 1.0f / Work[c][c];
-        for (uint32 k = 0; k != 8; k++)
-            Work[c][k] *= fScale;
-        for (uint32 r = 0; r != 4; r++) {
-            if (r == c)
-                continue;
-            float fFactor = Work[r][c];
-            for (uint32 k = 0; k != 8; k++)
-                Work[r][k] -= fFactor * Work[c][k];
-        }
-    }
-    for (uint32 r = 0; r != 4; r++) {
-        for (uint32 c = 0; c != 4; c++)
-            pOut[r * 4 + c] = Work[r][c + 4];
-    }
-    return true;
-}
-
 // The reflected view keeps what lies this far (root units, about 1 cm) in
 // front of the mirror plane. A mirror sits almost on its wall (the plane is
 // only 0.01 in front of the mirror's centre), and the clip-space plane loses
@@ -151,7 +106,7 @@ static void MirrorClipPlane(float *pClipPlane, const float *pRootToClip, const f
 {
     float ClipToRoot[16];
     SDL_zeroa(ClipToRoot);
-    Invert44(ClipToRoot, pRootToClip);
+    RenderInvert44(ClipToRoot, pRootToClip);
     float fMargin = PcDataActive() ? MIRROR_CLIP_MARGIN_PC : MIRROR_CLIP_MARGIN;
     static const char *const s_pszMargin = SDL_getenv("OPENBLOOD_MIRROR_MARGIN");
     if (s_pszMargin)
@@ -170,6 +125,50 @@ static void MirrorCameraFromSpace(ZOldViewBase *pView, ZCameraViewEntrySDL *pCam
     // The mirrored matrix must not be replaced by a mod's camera override, nor
     // recorded as the pose mods read.
     pCamera->UpdateMatrices(pView, pCameraSpace, false);
+}
+
+// The fog of a reflected view: its range and its 0xRRGGBB colour.
+struct SReflectedFogSDL {
+    float fNear;
+    float fFar;
+    uint32 lColor;
+};
+
+// Starts a reflected view (DrawMirror, DrawWaterReflectedView): saves the
+// camera to pSaved and mirrors it to pCameraSpace, then draws with a clip
+// plane at pMirrorPlane, lStencil, flipped culling and pFog (0: the camera's
+// own fog), without recording shadows, highlights or static projections.
+static void BeginReflectedView(ZOldViewBase *pView, SDrawListSDL *pList, ZCameraViewEntrySDL *pCamera, const ZCameraSpace *pCameraSpace,
+    const float *pMirrorPlane, uint8 lStencil, const SReflectedFogSDL *pFog, SCameraSaveSDL *pSaved)
+{
+    CameraSave(pSaved, pCamera);
+    MirrorCameraFromSpace(pView, pCamera, pCameraSpace);
+    SDrawOverrideSDL Override;
+    SDL_zero(Override);
+    MirrorClipPlane(Override.ClipPlane, pCamera->m_RootToClip, pMirrorPlane);
+    Override.lStencil = lStencil;
+    Override.bOpaqueDestAlpha = true;
+    Override.bFlipCull = true;
+    if (pFog) {
+        float fRange = pFog->fFar - pFog->fNear;
+        pCamera->m_fFogScale = fRange > 0.0f ? 1.0f / fRange : 0.0f;
+        pCamera->m_fFogAdd = fRange > 0.0f ? -pFog->fNear / fRange : 0.0f;
+        Override.bFogColor = true;
+        RenderUnpackRGB(Override.FogColor, pFog->lColor);
+    }
+    DrawListSetOverride(pList, &Override);
+    ShadowMapSuspendRecording(true);
+    HighlightSuspendRecording(true);
+    StaticProjectionSuspendRecording(true);
+}
+
+static void EndReflectedView(SDrawListSDL *pList, ZCameraViewEntrySDL *pCamera, const SCameraSaveSDL *pSaved)
+{
+    ShadowMapSuspendRecording(false);
+    HighlightSuspendRecording(false);
+    StaticProjectionSuspendRecording(false);
+    DrawListClearOverride(pList);
+    CameraRestore(pCamera, pSaved);
 }
 
 static const SPrimHeaderStripMirror *MirrorHeader(ZGeomViewEntry *pMirrorGeomViewEntry)
@@ -232,9 +231,7 @@ void ZOldViewSDL::DrawMirrorSurface(ZGeomViewEntry *pMirrorGeomViewEntry, ZCamer
         if (lStep == MIRROR_STEP_MASK) {
             Vertex.FogDepth[0] = 0.0f;
             Vertex.FogDepth[1] = 1.0f;
-            Fragment.FogColor[0] = static_cast<float>(lFogColor >> 16 & 0xff) / 255.0f;
-            Fragment.FogColor[1] = static_cast<float>(lFogColor >> 8 & 0xff) / 255.0f;
-            Fragment.FogColor[2] = static_cast<float>(lFogColor & 0xff) / 255.0f;
+            RenderUnpackRGB(Fragment.FogColor, lFogColor);
             Fragment.FogColor[3] = 1.0f;
         } else if (lStep == MIRROR_STEP_CLEAR_DEPTH) {
             for (uint32 r = 0; r != 4; r++)
@@ -325,34 +322,20 @@ void ZOldViewSDL::DrawMirror(ZOldDrawIdListMirror *pMirror, ZCameraViewEntrySDL 
     SDrawListSDL *pList = DrawList();
     DrawMirrorSurface(pMirrorGeomViewEntry, pCamera, MIRROR_STEP_MASK, lMirrorFogColor);
     DrawMirrorSurface(pMirrorGeomViewEntry, pCamera, MIRROR_STEP_CLEAR_DEPTH, 0);
-    SCameraSaveSDL Saved;
-    CameraSave(&Saved, pCamera);
-    MirrorCameraFromSpace(this, pCamera, &CameraSpace);
-    SDrawOverrideSDL Override;
-    SDL_zero(Override);
     float MirrorPlane[4];
     pMirror->GetMirrorPlane(MirrorPlane);
-    MirrorClipPlane(Override.ClipPlane, pCamera->m_RootToClip, MirrorPlane);
-    Override.lStencil = DRAW_STENCIL_EQUAL;
     static const bool s_bMirrorDebug = SDL_getenv("OPENBLOOD_MIRROR_DEBUG") != 0;
-    if (s_bMirrorDebug)
-        Override.lStencil = DRAW_STENCIL_OFF;
-    Override.bOpaqueDestAlpha = true;
-    Override.bFlipCull = true;
+    SReflectedFogSDL Fog;
+    SDL_zero(Fog);
     if (bMirrorFog) {
-        float fRange = pHeader->m_fFOGFar - pHeader->m_fFOGNear;
-        pCamera->m_fFogScale = fRange > 0.0f ? 1.0f / fRange : 0.0f;
-        pCamera->m_fFogAdd = fRange > 0.0f ? -pHeader->m_fFOGNear / fRange : 0.0f;
-        Override.bFogColor = true;
-        Override.FogColor[0] = static_cast<float>(lMirrorFogColor >> 16 & 0xff) / 255.0f;
-        Override.FogColor[1] = static_cast<float>(lMirrorFogColor >> 8 & 0xff) / 255.0f;
-        Override.FogColor[2] = static_cast<float>(lMirrorFogColor & 0xff) / 255.0f;
+        Fog.fNear = pHeader->m_fFOGNear;
+        Fog.fFar = pHeader->m_fFOGFar;
+        Fog.lColor = lMirrorFogColor;
     }
-    DrawListSetOverride(pList, &Override);
     bool bNoCharacters = MirrorNoCharacters(pMirrorGeomViewEntry);
-    ShadowMapSuspendRecording(true);
-    HighlightSuspendRecording(true);
-    StaticProjectionSuspendRecording(true);
+    SCameraSaveSDL Saved;
+    BeginReflectedView(this, pList, pCamera, &CameraSpace, MirrorPlane, s_bMirrorDebug ? DRAW_STENCIL_OFF : DRAW_STENCIL_EQUAL, bMirrorFog ? &Fog : 0,
+        &Saved);
     for (uint32 a = 0; a != lNrEntries; a++) {
         DrawMirrorEntry(&pDrawEntries[a], bNoCharacters);
         if (s_lTraceMirrors && g_pSysInterface->m_lFrameCount % 100 == 0) {
@@ -369,11 +352,7 @@ void ZOldViewSDL::DrawMirror(ZOldDrawIdListMirror *pMirror, ZCameraViewEntrySDL 
                 p0[0], p0[1], p0[2], pDrawEntries[a].MaterialType(), pDrawEntries[a].Layer(), pPrim ? static_cast<uint32>(pPrim->lDrawMode) : 0);
         }
     }
-    ShadowMapSuspendRecording(false);
-    HighlightSuspendRecording(false);
-    StaticProjectionSuspendRecording(false);
-    DrawListClearOverride(pList);
-    CameraRestore(pCamera, &Saved);
+    EndReflectedView(pList, pCamera, &Saved);
     DrawMirrorSurface(pMirrorGeomViewEntry, pCamera, MIRROR_STEP_RESTORE, 0);
 }
 
@@ -406,42 +385,24 @@ void ZOldViewSDL::DrawWaterReflectedView(ZOldDrawIdListMirrorGroup *pGroup, ZCam
     const ZSortEntry *pDrawEntries, uint32 lNrEntries, uint8 lStencil, const SPcWaterExtension *pPc)
 {
     SDrawListSDL *pList = DrawList();
-    SCameraSaveSDL Saved;
-    CameraSave(&Saved, pCamera);
-    MirrorCameraFromSpace(this, pCamera, pCameraSpace);
-    SDrawOverrideSDL Override;
-    SDL_zero(Override);
     float MirrorPlane[4];
     pGroup->GetMirrorPlane(MirrorPlane);
-    MirrorClipPlane(Override.ClipPlane, pCamera->m_RootToClip, MirrorPlane);
-    Override.lStencil = lStencil;
-    Override.bOpaqueDestAlpha = true;
-    Override.bFlipCull = true;
     // PC reflector fog (FUN_004b8290:6079-6083): PROPERTY_REFLECTION2D stores
     // near/far as fractions of ZCAMERA::Far and fog colour as 0xAARRGGBB.
     ZCAMERA *pZCamera = pCamera->DrawEntry() ? pCamera->DrawEntry()->m_pCamera : 0;
-    if (pPc && pPc->fMirrorFogFar != 0.0f && pZCamera) {
-        float fNear = pZCamera->Far * pPc->fMirrorFogNear;
-        float fEnd = pZCamera->Far * pPc->fMirrorFogFar;
-        float fRange = fEnd - fNear;
-        pCamera->m_fFogScale = fRange > 0.0f ? 1.0f / fRange : 0.0f;
-        pCamera->m_fFogAdd = fRange > 0.0f ? -fNear / fRange : 0.0f;
-        Override.bFogColor = true;
-        Override.FogColor[0] = static_cast<float>(pPc->lMirrorFogColor >> 16 & 0xff) / 255.0f;
-        Override.FogColor[1] = static_cast<float>(pPc->lMirrorFogColor >> 8 & 0xff) / 255.0f;
-        Override.FogColor[2] = static_cast<float>(pPc->lMirrorFogColor & 0xff) / 255.0f;
+    bool bFog = pPc && pPc->fMirrorFogFar != 0.0f && pZCamera;
+    SReflectedFogSDL Fog;
+    SDL_zero(Fog);
+    if (bFog) {
+        Fog.fNear = pZCamera->Far * pPc->fMirrorFogNear;
+        Fog.fFar = pZCamera->Far * pPc->fMirrorFogFar;
+        Fog.lColor = pPc->lMirrorFogColor;
     }
-    DrawListSetOverride(pList, &Override);
-    ShadowMapSuspendRecording(true);
-    HighlightSuspendRecording(true);
-    StaticProjectionSuspendRecording(true);
+    SCameraSaveSDL Saved;
+    BeginReflectedView(this, pList, pCamera, pCameraSpace, MirrorPlane, lStencil, bFog ? &Fog : 0, &Saved);
     for (uint32 a = 0; a != lNrEntries; a++)
         DrawMirrorEntry(&pDrawEntries[a], false);
-    ShadowMapSuspendRecording(false);
-    HighlightSuspendRecording(false);
-    StaticProjectionSuspendRecording(false);
-    DrawListClearOverride(pList);
-    CameraRestore(pCamera, &Saved);
+    EndReflectedView(pList, pCamera, &Saved);
 }
 
 // The PC clears mapReflection2D with the camera's background colour before it

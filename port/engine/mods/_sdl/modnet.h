@@ -27,7 +27,6 @@ bool ModNetAllowed();
 bool ModNetOpen(const char *pszModId, uint16 lBindPort);
 // Closes the mod's socket; 0 closes every socket.
 void ModNetClose(const char *pszModId);
-bool ModNetIsOpen(const char *pszModId);
 bool ModNetSend(const char *pszModId, const char *pszHost, uint16 lPort, const void *pData, size_t lLen);
 // Returns the size of the next datagram from an allowed source (copied into
 // pBuffer), or 0 when there is none.

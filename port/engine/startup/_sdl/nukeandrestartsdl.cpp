@@ -15,13 +15,9 @@
 #include "hitman3/hitman3/staticnukes.h"
 #include "hitman3/hitman3/_ps2/startup.h"
 #include "common/basic/zcomponentgloballist.h"
+#include "engine/system/_sdl/placementnewsdl.h"
 #include "openblood/crt.h"
 #include <SDL3/SDL.h>
-
-#ifndef OPENBLOOD_PLACEMENT_NEW
-#define OPENBLOOD_PLACEMENT_NEW
-inline void *operator new(size_t, void *pAddress) throw() { return pAddress; }
-#endif
 
 extern ZSysFile *g_pSysFile;
 extern ZSysInterface *g_pSysInterface;

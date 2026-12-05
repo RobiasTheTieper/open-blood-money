@@ -6,7 +6,7 @@
 // "[ENTER] CONTINUE", "PRESS [E] TO OPEN THE DOOR".
 //
 // - Gameplay actions keep the PC version's keyboard and mouse bindings next to
-//   the disc's pad bindings (ZActionManager::MergeGameplayBinding), so their
+//   the disc's pad bindings (PortMergeGameplayBinding), so their
 //   prompt names that key or mouse button.
 // - Menu actions (ZW_*) and plain pad button names are pad-only. The keyboard
 //   reaches them through the launcher's key for that pad button, so their
@@ -56,12 +56,6 @@ static const char *const s_apszMousePromptNames[MOUSE_BUTTON_COUNT] = {
     "LEFT CLICK", "RIGHT CLICK", "MIDDLE CLICK", "MOUSE 4", "MOUSE 5", "WHEEL UP", "WHEEL DOWN"
 };
 
-// IOI's names of the pad buttons (s_DigitalNames), in EPadButton order.
-static const char *const s_apszPadNames[PAD_BUTTON_COUNT] = {
-    "left2", "right2", "left1", "right1", "triangle", "circle", "cross", "square",
-    "select", "leftstick", "rightstick", "start", "up", "right", "down", "left"
-};
-
 static char s_szPrompt[PROMPT_TEXT_MAX];
 // The action InputPromptPadName looked up last and the pad button it gave, so the
 // label of that button can follow the action (InputModernPromptSlot).
@@ -95,15 +89,6 @@ static ZActionMapTree *ActionTree(const char *pszAction)
 static int32 PrimaryDevice(SysInput::EDeviceType eType)
 {
     return SysInput::instance ? SysInput::instance->GetPrimaryDevice(eType) : -1;
-}
-
-static int32 PadButtonFromName(const char *pszName)
-{
-    for (int32 i = 0; i != PAD_BUTTON_COUNT; i++) {
-        if (SDL_strcasecmp(s_apszPadNames[i], pszName) == 0)
-            return i;
-    }
-    return -1;
 }
 
 static const char *Prompt(const char *pszName)
@@ -150,7 +135,7 @@ const char *InputPromptKeyText(const char *pszAction)
         return 0;
     ZActionMapTree *pTree = ActionTree(pszAction);
     if (!pTree) {
-        int32 lButton = PadButtonFromName(pszAction);
+        int32 lButton = InputPadButtonFromName(pszAction);
         return lButton >= 0 ? PadButtonKeyPrompt(lButton, false) : 0;
     }
     int iControl;
@@ -172,14 +157,7 @@ static bool UsePadLabels(SDL_Gamepad *pGamepad)
         return lIcons == BUTTON_ICONS_XBOX;
     if (!pGamepad)
         return false;
-    switch (SDL_GetGamepadType(pGamepad)) {
-    case SDL_GAMEPAD_TYPE_PS3:
-    case SDL_GAMEPAD_TYPE_PS4:
-    case SDL_GAMEPAD_TYPE_PS5:
-        return false;
-    default:
-        return true;
-    }
+    return !InputGamepadIsPlayStation(pGamepad);
 }
 
 static const char *ButtonLabel(SDL_GamepadType eType, int32 lBind)
@@ -283,7 +261,7 @@ const char *InputPromptPadLabel(const char *pszPadName)
     SDL_Gamepad *pGamepad = PromptGamepad();
     if (!pszPadName)
         return 0;
-    const int32 lButton = PadButtonFromName(pszPadName);
+    const int32 lButton = InputPadButtonFromName(pszPadName);
     if (lButton < 0)
         return 0;
     // The modern layout names the button that does the job in gameplay.
@@ -380,9 +358,11 @@ const char *InputPromptPadName(const char *pszAction)
     int iControl;
     const char *pszName;
     if (pTree && PortTreeFindDigitalControl(pTree, PrimaryDevice(SysInput::eGAMECONTROL_TYPE), &iControl))
-        pszName = s_apszPadNames[iControl % PAD_BUTTON_COUNT];
-    else
+        pszName = InputPadButtonName(iControl % PAD_BUTTON_COUNT);
+    else if (Action::instance)
         pszName = Action::instance->GetSystemKeyName(pszAction, true);
+    else
+        pszName = 0;
     SDL_strlcpy(s_szPadNameAction, pszAction ? pszAction : "", sizeof(s_szPadNameAction));
     s_pszPadNameResult = pszName;
     return pszName;

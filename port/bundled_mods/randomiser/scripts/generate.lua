@@ -1,6 +1,5 @@
 -- Builds a contract from a seed, the settings, the level's curated data and a
--- snapshot of the scene. Nothing here changes the world (apply.lua does), so
--- the briefing can show and reroll contracts before the mission starts.
+-- snapshot of the scene. Nothing here changes the world; apply.lua does.
 --
 -- Every part draws from its own random stream, and every list it draws from
 -- is sorted first, so a code gives the same contract on every machine.
@@ -8,16 +7,11 @@
 local Rng = require("rng")
 local Names = require("names")
 local Rules = require("rules")
+local Items = require("items")
 
 local Generate = {}
 
 local FIREARM_CLASSES = { pistol = true, smg = true, shotgun = true, rifle = true, sniper = true }
-
--- Where an extra tool may be laid: beside the level's loose weapons and tools.
-local SHUFFLE_CLASSES = {
-  pistol = true, smg = true, shotgun = true, rifle = true, sniper = true, melee = true, poison = true,
-  sedative = true, explosive = true, lockpick = true, equipment = true, ammo = true,
-}
 
 -- The tools 47 may be handed or find lying around, by class, in order of
 -- preference.
@@ -43,13 +37,6 @@ end
 local function dist(a, b)
   local dx, dy, dz = a.x - b.x, (a.y - b.y) * 2, a.z - b.z
   return math.sqrt(dx * dx + dy * dy + dz * dz)
-end
-
-local function matches_any(name, patterns)
-  for _, pattern in ipairs(patterns or {}) do
-    if name:find(pattern) then return true end
-  end
-  return false
 end
 
 local function sorted_keys(map)
@@ -97,7 +84,7 @@ local function candidates(snap, level)
   local out = {}
   for _, a in ipairs(snap.actors) do
     if a.species == "human" and a.alive and (on_map[a.ref] or not any_people)
-      and not matches_any(a.name, level.exclude) and not matches_any(a.name, NEVER) then
+      and not Items.matches_any(a.name, level.exclude) and not Items.matches_any(a.name, NEVER) then
       out[#out + 1] = a
     end
   end
@@ -116,7 +103,6 @@ local function describe(actor)
     outfit = actor.outfit,
     outfit_label = Names.outfit(actor.outfit),
     area = Names.area(actor.room),
-    armed_label = Names.armed(actor.weapon_class),
     x = actor.x, y = actor.y, z = actor.z,
   }
 end
@@ -144,18 +130,12 @@ local function pick_spread(rng, list, n)
   return chosen
 end
 
--- Loose items that lie in the level, reachable.
-local function loose_item_usable(item)
-  return not item.owned and item.state == 1 and not (item.x == 0 and item.z == 0)
-    and not item.name:find("Controllers!", 1, true)
-end
-
 -- What 47 can get hold of without help: loose items, guns carried by people
 -- in play, and (when the loadout is his own) his starting inventory.
 local function available_classes(snap, pool, use_inventory)
   local have = {}
   for _, item in ipairs(snap.items) do
-    if loose_item_usable(item) then have[item.class] = true end
+    if Items.loose_item_usable(item) then have[item.class] = true end
   end
   for _, a in ipairs(pool) do
     if a.weapon_class ~= "" then have[a.weapon_class] = true end
@@ -370,7 +350,7 @@ function Generate.build(level_id, level, snap, seed, settings, code)
   if settings.items then
     local slots = {}
     for _, item in ipairs(snap.items) do
-      if loose_item_usable(item) and SHUFFLE_CLASSES[item.class] then
+      if Items.loose_item_usable(item) and Items.SHUFFLE_CLASSES[item.class] then
         slots[#slots + 1] = { x = item.x, y = item.y, z = item.z }
       end
     end

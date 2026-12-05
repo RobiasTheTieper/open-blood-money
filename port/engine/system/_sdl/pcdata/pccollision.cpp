@@ -1,6 +1,9 @@
 #include "engine/system/_sdl/pcdata/pccollision.h"
+#include "engine/system/_sdl/pcdata/pcarray.h"
+#include "engine/system/_sdl/pcdata/pcerror.h"
 #include "engine/system/_sdl/pcdata/pcprims.h"
 #include "engine/system/_sdl/pcdata/pcprimsmap.h"
+#include "engine/system/_sdl/portbytes.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,86 +37,12 @@ enum {
     DEBUG_FILL = 0xcd
 };
 
-inline uint32 R32(const uint8 *p)
-{
-    uint32 v;
-    memcpy(&v, p, 4);
-    return v;
-}
-
-inline uint16 R16(const uint8 *p)
-{
-    uint16 v;
-    memcpy(&v, p, 2);
-    return v;
-}
-
-inline float RF(const uint8 *p)
-{
-    float v;
-    memcpy(&v, p, 4);
-    return v;
-}
-
-inline void W32(uint8 *p, uint32 v) { memcpy(p, &v, 4); }
-
 inline uint32 Align16(uint32 v) { return (v + 15) & ~15u; }
 
 void SetError(SPcCollisionReport *pReport, const char *pszText)
 {
-    if (pReport && !pReport->szError[0]) {
-        strncpy(pReport->szError, pszText, sizeof(pReport->szError) - 1);
-        pReport->szError[sizeof(pReport->szError) - 1] = 0;
-    }
-}
-
-// Growable arrays (the port builds with -nostdinc++). An all-zero one is empty.
-template <class T> struct TList {
-    T *p;
-    uint32 n;
-    uint32 cap;
-
-    TList() : p(0), n(0), cap(0) {}
-    ~TList() { free(p); }
-
-    bool Push(const T &v)
-    {
-        if (n == cap) {
-            uint32 lNew = cap ? cap * 2 : 64;
-            T *pNew = static_cast<T *>(realloc(p, static_cast<size_t>(lNew) * sizeof(T)));
-            if (!pNew)
-                return false;
-            p = pNew;
-            cap = lNew;
-        }
-        p[n++] = v;
-        return true;
-    }
-
-    bool PutBytes(const void *pData, uint32 lSize)
-    {
-        for (uint32 i = 0; i != lSize; i++) {
-            if (!Push(static_cast<const T *>(pData)[i]))
-                return false;
-        }
-        return true;
-    }
-
-    T &operator[](uint32 i) { return p[i]; }
-    const T &operator[](uint32 i) const { return p[i]; }
-
-private:
-    TList(const TList &);
-    TList &operator=(const TList &);
-};
-
-typedef TList<uint8> TBytes;
-
-bool PutWord(TBytes &Out, uint32 v)
-{
-    uint8 a[4];
-    W32(a, v);
-    return Out.PutBytes(a, 4);
+    if (pReport && !pReport->szError[0])
+        PcCopyError(pReport->szError, sizeof(pReport->szError), pszText);
 }
 
 // The converted prim buffer.
@@ -129,8 +58,8 @@ struct SPrims {
         lSize = l;
         if (l < 16)
             return false;
-        uint32 lTable = R32(p);
-        lNumHandles = R32(p + 4);
+        uint32 lTable = PortReadU32LE(p);
+        lNumHandles = PortReadU32LE(p + 4);
         if (lTable > l || static_cast<uint64>(lNumHandles) * 16 > l - lTable)
             return false;
         pTable = p + lTable;
@@ -140,9 +69,9 @@ struct SPrims {
     const uint8 *Get(uint32 h, uint32 lMin, uint32 *plSize = 0) const
     {
         h &= 0x7fffffff;
-        if (!h || h >= lNumHandles || !R32(pTable + 16 * h + 8))
+        if (!h || h >= lNumHandles || !PortReadU32LE(pTable + 16 * h + 8))
             return 0;
-        uint32 lOffset = R32(pTable + 16 * h), lBlock = R32(pTable + 16 * h + 4);
+        uint32 lOffset = PortReadU32LE(pTable + 16 * h), lBlock = PortReadU32LE(pTable + 16 * h + 4);
         if (lBlock < lMin || lOffset > lSize || lBlock > lSize - lOffset)
             return 0;
         if (plSize)
@@ -209,9 +138,9 @@ uint32 ObjectDepth(const SObject &Obj)
 }
 
 struct STreeBuilder {
-    TList<SBuildNode> Nodes;
-    TList<uint32> Next;     // per object
-    TList<uint32> Order;    // build node per output index
+    TPcArray<SBuildNode> Nodes;
+    TPcArray<uint32> Next;     // per object
+    TPcArray<uint32> Order;    // build node per output index
     uint32 lOutNodes;
 
     int32 NewNode(uint8 lOctant, int32 lParent)
@@ -247,7 +176,7 @@ struct STreeBuilder {
 };
 
 // Writes a ZOctreeCompiled image of the objects in the frame.
-bool BuildTree(const float *pOrigin, float fScale, const TList<SObject> &Objects, TBytes &Out, SPcCollisionReport *pReport)
+bool BuildTree(const float *pOrigin, float fScale, const TPcArray<SObject> &Objects, SPcBytes &Out, SPcCollisionReport *pReport)
 {
     STreeBuilder B;
     B.lOutNodes = 0;
@@ -295,13 +224,13 @@ bool BuildTree(const float *pOrigin, float fScale, const TList<SObject> &Objects
     B.lOutNodes = 1;
     B.Layout(0);
     // Objects in depth-first order of the output numbering.
-    TList<uint32> FirstObject;
-    TList<uint32> ObjectOrder;
+    TPcArray<uint32> FirstObject;
+    TPcArray<uint32> ObjectOrder;
     for (uint32 i = 0; i != B.lOutNodes; i++) {
         if (!FirstObject.Push(0))
             return false;
     }
-    TList<uint32> Stack;
+    TPcArray<uint32> Stack;
     Stack.Push(0);
     while (Stack.n) {
         uint32 lOut = Stack[--Stack.n];
@@ -322,19 +251,20 @@ bool BuildTree(const float *pOrigin, float fScale, const TList<SObject> &Objects
                 Stack.Push(B.Nodes[c].lIndex);
         }
     }
+    // The stack and the order were pushed unchecked: a failed push leaves
+    // objects out.
+    if (!Stack.Ok() || !ObjectOrder.Ok()) {
+        SetError(pReport, "out of memory");
+        return false;
+    }
     if (Objects.n > pReport->lMaxTreeObjects)
         pReport->lMaxTreeObjects = Objects.n;
     uint32 lObjectOffset = Align16(TREE_HEADER_SIZE + NODE_SIZE * B.lOutNodes);
     uint32 lStart = Out.n;
-    PutWord(Out, lObjectOffset);
-    for (uint32 a = 0; a != 3; a++) {
-        uint32 w;
-        memcpy(&w, &pOrigin[a], 4);
-        PutWord(Out, w);
-    }
-    uint32 lScale;
-    memcpy(&lScale, &fScale, 4);
-    PutWord(Out, lScale);
+    Out.U32(lObjectOffset);
+    for (uint32 a = 0; a != 3; a++)
+        Out.F32(pOrigin[a]);
+    Out.F32(fScale);
     for (uint32 i = 0; i != B.lOutNodes; i++) {
         const SBuildNode &N = B.Nodes[B.Order[i]];
         uint32 lFirstChild = 0;
@@ -361,15 +291,19 @@ bool BuildTree(const float *pOrigin, float fScale, const TList<SObject> &Objects
         aNode[0] = static_cast<uint16>((N.lOctant & 7) | (N.lNrObjects << NODE_OBJECTS_SHIFT) | (bLast ? NODE_LASTSIBLING : 0));
         aNode[1] = static_cast<uint16>(bAny ? lFirstChild : 0);
         aNode[2] = static_cast<uint16>(N.lNrObjects ? FirstObject[i] : 0);
-        Out.PutBytes(aNode, 6);
+        for (uint32 k = 0; k != 3; k++)
+            Out.U16(aNode[k]);
     }
-    while (Out.n - lStart < lObjectOffset)
+    // Out is checked by the caller; a failed push must not spin here.
+    while (Out.Ok() && Out.n - lStart < lObjectOffset)
         Out.Push(DEBUG_FILL);
     for (uint32 i = 0; i != ObjectOrder.n; i++) {
         const SObject &Obj = Objects[ObjectOrder[i]];
-        PutWord(Out, Obj.lId);
-        Out.PutBytes(Obj.aMin, 6);
-        Out.PutBytes(Obj.aMax, 6);
+        Out.U32(Obj.lId);
+        for (uint32 a = 0; a != 3; a++)
+            Out.U16(Obj.aMin[a]);
+        for (uint32 a = 0; a != 3; a++)
+            Out.U16(Obj.aMax[a]);
     }
     return true;
 }
@@ -379,8 +313,8 @@ bool BuildTree(const float *pOrigin, float fScale, const TList<SObject> &Objects
 
 struct SWindowContext {
     const SPrims *pPrims;
-    TList<uint32> *pTable;          // sub-strip table words (lo, hi)
-    TList<SObject> *pObjects;
+    TPcArray<uint32> *pTable;          // sub-strip table words (lo, hi)
+    TPcArray<SObject> *pObjects;
     const float *pOrigin;
     float fScale;
     SPcCollisionReport *pReport;
@@ -393,15 +327,15 @@ bool AddWindows(SWindowContext &Ctx, uint32 lSubPrim)
     const uint8 *pRec = Ctx.pPrims->Get(lSubPrim, 0x48);
     if (!pRec)
         return false;
-    uint16 lType = R16(pRec + 2);
+    uint16 lType = PortReadU16LE(pRec + 2);
     if (lType != 0 && lType != 6)
         return false;                       // bone strips and shadows have no collision windows
     uint32 lChunks = pRec[0x43];
     if (lChunks > MAX_COLLISION_CHUNKS)
         return false;
     uint32 lVerticesSize = 0;
-    const uint8 *pChunks = Ctx.pPrims->Get(R32(pRec + 0x3c), lChunks * 0x1c);
-    const uint8 *pVertices = Ctx.pPrims->Get(R32(pRec + 0x20), 0, &lVerticesSize);
+    const uint8 *pChunks = Ctx.pPrims->Get(PortReadU32LE(pRec + 0x3c), lChunks * 0x1c);
+    const uint8 *pVertices = Ctx.pPrims->Get(PortReadU32LE(pRec + 0x20), 0, &lVerticesSize);
     if (!lChunks)
         return true;
     if (!pChunks || !pVertices)
@@ -412,20 +346,20 @@ bool AddWindows(SWindowContext &Ctx, uint32 lSubPrim)
     for (uint32 c = 0; c != lChunks; c++) {
         const uint8 *pChunk = pChunks + 0x1c * c;
         uint32 lQwords = pChunk[0], lStrips = pChunk[2], lElems = pChunk[3];
-        float fScale = RF(pChunk + 8);
-        const uint8 *pLengths = Ctx.pPrims->Get(R32(pChunk + 4), lStrips);
+        float fScale = PortReadF32LE(pChunk + 8);
+        const uint8 *pLengths = Ctx.pPrims->Get(PortReadU32LE(pChunk + 4), lStrips);
         if (lPacket + lQwords * 16 > lVerticesSize || lQwords * 16 < 32 || !pLengths)
             return false;
         const uint8 *pPacket = pVertices + lPacket;
-        bool b8 = (R32(pPacket + 0x1c) >> 24) == 0x6e;
+        bool b8 = (PortReadU32LE(pPacket + 0x1c) >> 24) == 0x6e;
         uint32 lStep = b8 ? 4 : 8;
         if (32 + lElems * lStep > lQwords * 16)
             return false;
-        int32 aRun[3] = { static_cast<int32>(R32(pPacket)), static_cast<int32>(R32(pPacket + 4)), static_cast<int32>(R32(pPacket + 8)) };
+        int32 aRun[3] = { static_cast<int32>(PortReadU32LE(pPacket)), static_cast<int32>(PortReadU32LE(pPacket + 4)), static_cast<int32>(PortReadU32LE(pPacket + 8)) };
         for (uint32 e = 0; e != lElems; e++) {
             const uint8 *pDelta = pPacket + 32 + e * lStep;
             for (uint32 a = 0; a != 3; a++) {
-                int32 d = b8 ? static_cast<int8>(pDelta[a]) : static_cast<int16>(R16(pDelta + 2 * a));
+                int32 d = b8 ? static_cast<int8>(pDelta[a]) : static_cast<int16>(PortReadU16LE(pDelta + 2 * a));
                 aRun[a] += d;
                 aPos[3 * e + a] = static_cast<float>(aRun[a]) * fScale;
             }
@@ -481,7 +415,7 @@ struct SRecord {
 
 bool LooksLikeColiRecord(const uint8 *pOct, size_t lSize, uint32 lOffset)
 {
-    if (lOffset + 0x20 > lSize || R32(pOct + lOffset) == 0)
+    if (lOffset + 0x20 > lSize || PortReadU32LE(pOct + lOffset) == 0)
         return false;
     for (uint32 i = 0x14; i != 0x20; i++) {
         if (pOct[lOffset + i])
@@ -491,16 +425,16 @@ bool LooksLikeColiRecord(const uint8 *pOct, size_t lSize, uint32 lOffset)
 }
 
 // The leaf ids of a compiled tree (byte offsets into the sub-strip table).
-bool TreeLeaves(const uint8 *pTree, uint32 lTreeSize, TList<uint32> &Leaves)
+bool TreeLeaves(const uint8 *pTree, uint32 lTreeSize, TPcArray<uint32> &Leaves)
 {
     if (lTreeSize < TREE_HEADER_SIZE + NODE_SIZE)
         return false;
-    uint32 lObjectOffset = R32(pTree);
+    uint32 lObjectOffset = PortReadU32LE(pTree);
     if (lObjectOffset > lTreeSize || (lTreeSize - lObjectOffset) % OBJECT_SIZE)
         return false;
     uint32 lObjects = (lTreeSize - lObjectOffset) / OBJECT_SIZE;
     for (uint32 i = 0; i != lObjects; i++)
-        Leaves.Push(R32(pTree + lObjectOffset + OBJECT_SIZE * i));
+        Leaves.Push(PortReadU32LE(pTree + lObjectOffset + OBJECT_SIZE * i));
     return true;
 }
 
@@ -533,14 +467,14 @@ bool PcRebuildCollision(const uint8 *pOct, size_t lOctSize, uint8 *pPrimsData, s
             SetError(pReport, "no end marker after the bound-tree blocks");
             return false;
         }
-        if (R32(pOct + lOffset) == END_MARKER || LooksLikeColiRecord(pOct, lOctSize, lOffset))
+        if (PortReadU32LE(pOct + lOffset) == END_MARKER || LooksLikeColiRecord(pOct, lOctSize, lOffset))
             break;
         for (uint32 s = 0; s != GT_SIZE; s++) {
             if (lOffset + EMPTY_SLOT_SIZE > lOctSize) {
                 SetError(pReport, "bound-tree slot out of range");
                 return false;
             }
-            uint32 lSize = R32(pOct + lOffset);
+            uint32 lSize = PortReadU32LE(pOct + lOffset);
             lOffset += lSize ? SLOT_HEADER_SIZE + Align16(lSize) : EMPTY_SLOT_SIZE;
             if (lSize > lOctSize || lOffset > lOctSize) {
                 SetError(pReport, "bound tree out of range");
@@ -550,13 +484,13 @@ bool PcRebuildCollision(const uint8 *pOct, size_t lOctSize, uint8 *pPrimsData, s
         pReport->lBoundBlocks++;
     }
     uint32 lBoundEnd = lOffset;
-    TList<SRecord> Records;
+    TPcArray<SRecord> Records;
     for (;;) {
         if (lOffset + 4 > lOctSize) {
             SetError(pReport, "no end marker after the collision trees");
             return false;
         }
-        uint32 lSize = R32(pOct + lOffset);
+        uint32 lSize = PortReadU32LE(pOct + lOffset);
         if (lSize == END_MARKER)
             break;
         if (lSize < COLI_RECORD_HEADER + TREE_HEADER_SIZE || lSize > lOctSize - lOffset) {
@@ -567,46 +501,56 @@ bool PcRebuildCollision(const uint8 *pOct, size_t lOctSize, uint8 *pPrimsData, s
         Records.Push(R);
         lOffset += lSize;
     }
+    if (!Records.Ok()) {
+        SetError(pReport, "out of memory");
+        return false;
+    }
     uint32 lTableStart = lOffset + 4;
     uint32 lPcEntries = static_cast<uint32>((lOctSize - lTableStart) / SUBSTRIP_SIZE);
     pReport->lTrees = Records.n;
     pReport->lPcEntries = lPcEntries;
     const uint8 *pPcTable = pOct + lTableStart;
 
-    TBytes Out;
-    Out.PutBytes(pOct, lBoundEnd);
-    TList<uint32> Table;
-    TList<uint8> Covered;           // per PC handle, for the report
-    for (uint32 i = 0; i != pMap->lNumPcHandles; i++)
-        Covered.Push(0);
+    // Out, Table and the per-record lists are pushed unchecked: a failed
+    // allocation sets their bFailed, tested (Ok()) before their contents are used.
+    SPcBytes Out;
+    Out.Put(pOct, lBoundEnd);
+    TPcArray<uint32> Table;
+    TPcArray<uint8> Covered;           // per PC handle, for the report
+    if (!Covered.Resize(pMap->lNumPcHandles)) {
+        SetError(pReport, "out of memory");
+        return false;
+    }
+    if (Covered.n)
+        memset(Covered.p, 0, Covered.n);
     for (uint32 r = 0; r != Records.n; r++) {
         SRecord &R = Records[r];
         const uint8 *pRecord = pOct + R.lOffset;
         const uint8 *pTree = pRecord + COLI_RECORD_HEADER;
         uint32 lTreeSize = R.lSize - COLI_RECORD_HEADER;
-        TList<uint32> Leaves;
+        TPcArray<uint32> Leaves;
         if (!TreeLeaves(pTree, lTreeSize, Leaves)) {
             SetError(pReport, "collision tree malformed");
             return false;
         }
         // The PC objects this tree covers, in sub-strip table order.
-        TList<uint32> PcObjects;
+        TPcArray<uint32> PcObjects;
         if (Leaves.n)
             qsort(Leaves.p, Leaves.n, 4, CompareU32);
         for (uint32 i = 0; i != Leaves.n; i++) {
             uint32 lEntry = Leaves[i] / SUBSTRIP_SIZE;
             if (Leaves[i] % SUBSTRIP_SIZE || lEntry >= lPcEntries)
                 continue;
-            uint32 lObject = R32(pPcTable + SUBSTRIP_SIZE * lEntry + 4);
+            uint32 lObject = PortReadU32LE(pPcTable + SUBSTRIP_SIZE * lEntry + 4);
             bool bSeen = false;
             for (uint32 j = 0; j != PcObjects.n && !bSeen; j++)
                 bSeen = PcObjects[j] == lObject;
             if (!bSeen)
                 PcObjects.Push(lObject);
         }
-        float aOrigin[3] = { RF(pTree + 4), RF(pTree + 8), RF(pTree + 12) };
-        float fScale = RF(pTree + 16);
-        TList<SObject> Objects;
+        float aOrigin[3] = { PortReadF32LE(pTree + 4), PortReadF32LE(pTree + 8), PortReadF32LE(pTree + 12) };
+        float fScale = PortReadF32LE(pTree + 16);
+        TPcArray<SObject> Objects;
         SWindowContext Ctx = { &Prims, &Table, &Objects, aOrigin, fScale, pReport };
         for (uint32 j = 0; j != PcObjects.n; j++) {
             uint32 o = PcObjects[j];
@@ -621,21 +565,30 @@ bool PcRebuildCollision(const uint8 *pOct, size_t lOctSize, uint8 *pPrimsData, s
             for (uint32 k = 0; k != pMap->pCount[o]; k++)
                 AddWindows(Ctx, pMap->pHandles[pMap->pFirst[o] + k]);
         }
+        if (!Leaves.Ok() || !PcObjects.Ok() || !Objects.Ok() || !Table.Ok()) {
+            SetError(pReport, "out of memory");
+            return false;
+        }
         R.lNewOffset = Out.n;
         uint32 lSizeAt = Out.n;
-        PutWord(Out, 0);
-        Out.PutBytes(pRecord + 4, COLI_RECORD_HEADER - 4);     // the tool's stale ZOctreeCompiled, same frame
+        Out.U32(0);
+        Out.Put(pRecord + 4, COLI_RECORD_HEADER - 4);     // the tool's stale ZOctreeCompiled, same frame
         if (!BuildTree(aOrigin, fScale, Objects, Out, pReport))
             return false;
-        W32(Out.p + lSizeAt, Out.n - lSizeAt);
+        if (Out.Ok())
+            PortWriteU32LE(Out.p + lSizeAt, Out.n - lSizeAt);
         if (Out.n > 0x7fff0000u) {
             SetError(pReport, "collision trees too large");
             return false;
         }
     }
-    PutWord(Out, END_MARKER);
+    Out.U32(END_MARKER);
     for (uint32 i = 0; i != Table.n; i++)
-        PutWord(Out, Table[i]);
+        Out.U32(Table[i]);
+    if (!Out.Ok()) {
+        SetError(pReport, "out of memory");
+        return false;
+    }
     // Roots: the lColiId of a strips, bone strips or dot3 root names its
     // record's new offset (+ 4, odd).
     if (bPatchPrims) {
@@ -643,10 +596,10 @@ bool PcRebuildCollision(const uint8 *pOct, size_t lOctSize, uint8 *pPrimsData, s
             uint8 *pRoot = Prims.Mutable(pMap->pHeaders[i], 0x34);
             if (!pRoot)
                 continue;
-            uint16 lType = R16(pRoot + 2);
+            uint16 lType = PortReadU16LE(pRoot + 2);
             if (lType != 0 && lType != 1 && lType != 6)
                 continue;
-            uint32 lColiId = R32(pRoot + 0x30);
+            uint32 lColiId = PortReadU32LE(pRoot + 0x30);
             if (!lColiId)
                 continue;
             uint32 lNew = 0;
@@ -659,7 +612,7 @@ bool PcRebuildCollision(const uint8 *pOct, size_t lOctSize, uint8 *pPrimsData, s
                     }
                 }
             }
-            W32(pRoot + 0x30, lNew);
+            PortWriteU32LE(pRoot + 0x30, lNew);
             if (lNew)
                 pReport->lRootsPatched++;
             else
@@ -689,7 +642,7 @@ bool PcConvertCollision(const uint8 *pOct, size_t lOctSize, const uint8 *pPrm, s
     size_t lPrims = 0;
     if (!PcConvertPrimsMapped(pPrm, lPrmSize, pMat, lMatSize, pPrp, lPrpSize, &pPrims, &lPrims, &PrimsReport, &Map)) {
         char szError[160];
-        snprintf(szError, sizeof(szError), "prims: %s", PrimsReport.szError);
+        PcPrefixError(szError, sizeof(szError), "prims", PrimsReport.szError);
         SetError(pReport, szError);
         return false;
     }

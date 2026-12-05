@@ -351,11 +351,6 @@ static void GrassSubGrid(SDrawListSDL *pList, const SGrassSetupSDL *pSetup, cons
     }
 }
 
-static uint32 GrassFogColor()
-{
-    return GsRoomFogColor();
-}
-
 static void GrassStates(SGrassBatchSDL *pBatch, SDrawListSDL *pList, const SScatterHeader *pScatter, ZCameraViewEntrySDL *pCamera, uint32 lFrameMask,
     bool bLinear)
 {
@@ -369,11 +364,11 @@ static void GrassStates(SGrassBatchSDL *pBatch, SDrawListSDL *pList, const SScat
     Gs.bTextured = pBatch->pTexture != 0;
     Gs.bClampU = (pScatter->lDrawMode & 0x4000) != 0;
     Gs.bClampV = (pScatter->lDrawMode & 0x8000) != 0;
-    Gs.lFogColor = GrassFogColor();
+    Gs.lFogColor = GsRoomFogColor();
     Gs.lFrameMask = lFrameMask;
     SDrawUniformsSDL Vertex;
     DrawUniformsDefault(&Vertex);
-    GpuScreenToClip(Vertex.ObjectToClip, 2048.0f - GPU_TARGET_WIDTH / 2, 2048.0f - GPU_TARGET_HEIGHT / 2);
+    GsScreenToClip(Vertex.ObjectToClip);
     Vertex.FogDepth[0] = pCamera->m_fFogScale;
     Vertex.FogDepth[1] = pCamera->m_fFogAdd;
     SFragmentUniformsSDL Fragment;

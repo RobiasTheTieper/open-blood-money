@@ -24,7 +24,6 @@ SDL_GPUTexture *ModUploadPngTexture(SDL_GPUDevice *pDevice, const void *pBytes, 
 // size is out of range or the upload fails.
 SDL_GPUTexture *ModUploadRgbaTexture(SDL_GPUDevice *pDevice, const void *pPixels, int32 lPitch, int32 lWidth, int32 lHeight);
 bool ModModelsRegisterPrim(const SPrims *pPrim, const char *pszGlbPath);
-bool ModModelsRegisterName(const char *pszKey, const char *pszGlbPath);
 bool ModModelsHasOverride(const SPrims *pPrim);
 SDL_GPUTexture *ModModelsTextureForPrim(SDL_GPUDevice *pDevice, const SPrims *pPrim);
 bool ModModelsTryOverride(SDL_GPUDevice *pDevice, const SPrims *pPrim, const SPrimDecodeSubMesh *pFallbackSub, SPrimDecodeMesh *pOut);

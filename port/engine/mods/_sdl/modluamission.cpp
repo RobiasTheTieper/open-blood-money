@@ -435,17 +435,6 @@ void ModLuaRegisterMissionLibrary(lua_State *L)
 
 // --- The level mission's lifetime ---
 
-static const SModInfo *ActiveModById(const char *pszModId)
-{
-    const int32 lCount = ModManagerCount();
-    for (int32 i = 0; i < lCount; i++) {
-        const SModInfo *pMod = ModManagerGet(i);
-        if (pMod && SDL_strcmp(pMod->szId, pszModId) == 0 && ModManagerIsModActive(pMod))
-            return pMod;
-    }
-    return 0;
-}
-
 // Removes the entries a level mission registered from one of the runtime's tables.
 template <class T, class F> static void RemoveLevelEntries(T *pEntries, int32 *plCount, F IsLevel, int32 *plRemoved)
 {
@@ -497,6 +486,10 @@ void ModLuaLevelMissionUnload()
             ReleaseCallback(L, &E.Table);
         return E.Table.bLevel; }, &lRemoved);
     RemoveLevelEntries(g_ModLua.aDisabled, &g_ModLua.lDisabledCount, [](SLuaDisabledScript &E) { return E.bLevel; }, &lRemoved);
+    RemoveLevelEntries(g_ModLua.aDebugTabs, &g_ModLua.lDebugTabCount, [L](SLuaDebugTab &E) {
+        if (E.Callback.bLevel)
+            ReleaseCallback(L, &E.Callback);
+        return E.Callback.bLevel; }, &lRemoved);
     if (Mission.lEnvRef != LUA_NOREF && Mission.lEnvRef != LUA_REFNIL)
         luaL_unref(L, LUA_REGISTRYINDEX, Mission.lEnvRef);
     SDL_Log("mods: level mission %s of '%s' unloaded (%d registrations removed)", Mission.szFile, Mission.szLevelId,
@@ -563,7 +556,7 @@ void ModLuaLevelMissionEnsure(bool bSceneLoaded)
     Mission.lEnvRef = LUA_NOREF;
     // A mission that fails to load stays "loaded" for its scene, so it is not
     // tried again with every script.
-    const SModInfo *pMod = ActiveModById(pLevel->szModId);
+    const SModInfo *pMod = ModLuaFindActiveMod(pLevel->szModId);
     if (!pMod || !pMod->pPackage) {
         ReportLuaError(pLevel->szModId, "level mission", "the level's mod is not active");
         return;

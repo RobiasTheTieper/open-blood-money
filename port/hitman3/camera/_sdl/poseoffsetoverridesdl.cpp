@@ -19,7 +19,6 @@
 #include "hitman3/camera/hm3cameraconsole.h"
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/system/_sdl/inputportsdl.h"
-#include "engine/system/_sdl/touchcontrolssdl.h"
 #include "openblood/replaceable.h"
 #include "hitman3/camera/hm3camera.h"
 #include "engine/geomsbase/zcamera.h"
@@ -180,14 +179,6 @@ static bool ReprisalCameraOn()
     return BuiltinModOption("openblood.reprisal_aim", "shoulder") || InputModernLayout();
 }
 
-// Reprisal's "pad active" (input device mode 2). The port's game-controller flag
-// is also set by the touch controls, which Reprisal counts as a device of their
-// own (mode 3).
-static bool ReprisalPadActive()
-{
-    return g_pSysInterface->m_bUseGameController && !TouchControlsActive();
-}
-
 // Reprisal's aim assist mode. With the Reprisal camera off only an explicit Auto
 // aim takes over from the game's own auto-aim. Gyro aim turns it off, as Reprisal
 // keeps the two apart.
@@ -289,7 +280,7 @@ static void ReprisalAimSearch(ZHitman3 *pHitman, ZCAMERA *pCamera, bool bLockon,
     float fHead;
     float fBody;
     ReprisalWeaponRanges(ZHM3ItemTool::GetHM3Type(pWeapon), &fHead, &fBody);
-    const bool bPad = ReprisalPadActive();
+    const bool bPad = InputPadActive();
     const bool bFiring = pHitman->IsHoldingFire();
     V3 vHitman;
     vsetzero(vHitman);
@@ -372,7 +363,7 @@ static void ReprisalAimPoint(ZHitman3 *pHitman, ZHM3Actor *pLock)
 // target, and otherwise drops a lock that is dead or 2 s stale.
 static void ReprisalLockStep(ZHitman3 *pHitman, bool bLockon, bool bShoulder)
 {
-    const bool bPad = ReprisalPadActive();
+    const bool bPad = InputPadActive();
     ZItemWeapon *pWeapon = pHitman->GetRHandWeapon();
     const bool bEntered = !s_Aim.bShoulderLast && bShoulder && s_Aim.pTarget;
     const bool bFire = pHitman->IsWeaponsFire();
@@ -434,7 +425,7 @@ static void ReprisalAimUpdate()
     ReprisalAimSearch(pHitman, pCamera, lMode == AIM_ASSIST_LOCKON, bShoulder);
     ReprisalLockStep(pHitman, lMode == AIM_ASSIST_LOCKON, bShoulder);
     // OPENBLOOD_TRACE_MODERN=1 logs each lock taken or dropped.
-    if (s_Aim.rLock != rWasLocked && SDL_getenv("OPENBLOOD_TRACE_MODERN")) {
+    if (s_Aim.rLock != rWasLocked && PortTraceModern()) {
         ZGEOM *pLock = s_Aim.rLock ? ZGEOM::RefToPtr(s_Aim.rLock) : 0;
         const char *pszLock = pLock && pLock->m_pBaseGeom->Name() ? pLock->m_pBaseGeom->Name() : "none";
         const char *pszTarget = s_Aim.pTarget && s_Aim.pTarget->Name() ? s_Aim.pTarget->Name() : "none";
@@ -476,7 +467,7 @@ static bool ReprisalLockAim(ZHitman3 *pHitman, bool bShoulder, float *pvAim)
     const bool bFiring = pHitman->GetRHandWeapon() && pHitman->IsHoldingFire();
     bool bAim = pLock && !bLook;
     if (!s_Aim.bAimedLast && !bFiring && !(s_Aim.bLookLast && !bLook))
-        bAim = bAim && ReprisalPadActive() && bShoulder;
+        bAim = bAim && InputPadActive() && bShoulder;
     if (!bAim && pLock) {
         V2 vRecoil = { 0.0f, 0.0f };
         V2 vScale = { 1.0f, 1.0f };
@@ -729,7 +720,7 @@ void ZHM3CameraConsole::UpdateCameraPosition(M33 &mCam, V3 &vCam)
         // OPENBLOOD_TRACE_MODERN=1 logs the camera's distance, offsets and look
         // speed while the distance moves, and twice a second.
         static uint32 s_lTraceFrame = 0;
-        if (SDL_getenv("OPENBLOOD_TRACE_MODERN") && (Slot.Blend.fFraction != 0.0f || ++s_lTraceFrame % 15 == 0)) {
+        if (PortTraceModern() && (Slot.Blend.fFraction != 0.0f || ++s_lTraceFrame % 15 == 0)) {
             SDL_Log("modern cam: camera %s dist %.1f side %.1f drop %.1f look %.2f target %d lock %d aiming %d yaw %.3f pitch %.3f wall %.1f",
                 bShoulder ? "shoulder" : "normal", m_fCurrentCameraDist, m_fDistFromFocalH, m_fDistFromFocalV, fLook, s_Aim.pTarget != 0, s_Aim.rLock != 0,
                 pHitman->IsAiming(), m_fAngleYaw, m_fAnglePitch, bWall ? vdist(p0, p1) : -1.0f);

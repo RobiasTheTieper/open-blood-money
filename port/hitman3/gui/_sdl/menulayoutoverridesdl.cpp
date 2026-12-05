@@ -207,7 +207,7 @@ ZGUIElementLink ZHM3InfoList::Setup(float *v2Pos, ZResourceManager *pResourceMan
         fYOffset = bPcLayout ? -46.0f : -45.0f;
     }
     int8 i = 0;
-    int8 iCurrentInfoIdx = 0;
+    uint8 iCurrentInfoIdx = 0;
     for (; i < (m_bShortList && infoHistory.Count() != 0 ? 4 : 13); i++) {
         if (iCurrentInfoIdx == infoHistory.Count())
             break;

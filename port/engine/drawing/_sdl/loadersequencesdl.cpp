@@ -38,10 +38,6 @@
 #include "openblood/crt.h"
 #include <SDL3/SDL.h>
 
-extern ZSysInterface *g_pSysInterface;
-extern ZSysFile *g_pSysFile;
-extern ZEngineDataBase *g_pEngineData;
-
 typedef ZLoader_Sequence_Script_Reader::ZLoader_Sequence_Info ZLoader_Sequence_Info;
 
 static const uint32 LOADER_BAR_COLOR = 0xff7f0000;
@@ -356,29 +352,6 @@ void ZLoader_Sequence_SDL::Start()
         Release();
 }
 
-// Turns the texture buffer's handles into byte offsets, as
-// ZRenderDllSDL::CompactTextureBuffer does for a scene, without moving the
-// data or touching the scene's pending texture frees.
-static void ResolveTextureBuffer(char *pBuffer)
-{
-    STextureBufferHeaderPS2 *pHeader = reinterpret_cast<STextureBufferHeaderPS2 *>(pBuffer);
-    const SHandleTableEntry *pHandles = reinterpret_cast<const SHandleTableEntry *>(pBuffer + pHeader->lHandleTableOffset);
-    pHeader->lTextureOffsets = pHandles[pHeader->lTextureOffsets].lOffset;
-    uint32 *pTextureList = reinterpret_cast<uint32 *>(pBuffer + pHeader->lTextureOffsets);
-    const uint32 lNrTextures = pTextureList[0];
-    uint32 *pTextureOffsets = pTextureList + 1;
-    for (uint32 i = 0; i != lNrTextures; i++) {
-        if (!pTextureOffsets[i])
-            continue;
-        pTextureOffsets[i] = pHandles[pTextureOffsets[i]].lOffset;
-        STextureRecordPS2 *pRecord = reinterpret_cast<STextureRecordPS2 *>(pBuffer + pTextureOffsets[i]);
-        pRecord->lUserData = pRecord->lUserData ? pHandles[pRecord->lUserData].lOffset : 0;
-        pRecord->lOffsetPaletteData = pRecord->lOffsetPaletteData ? pHandles[pRecord->lOffsetPaletteData].lOffset : 0;
-        pRecord->lOffsetTextureData = pRecord->lOffsetTextureData ? pHandles[pRecord->lOffsetTextureData].lOffset : 0;
-        pRecord->lAnimData = 0;
-    }
-}
-
 // Decodes and uploads one picture texture. As in UploadTexture, a texture
 // whose texels are all transparent is not uploaded and its tile is skipped.
 static SDL_GPUTexture *UploadLoaderTexture(SDL_GPUDevice *pDevice, SDL_GPUCopyPass *pCopy, const STextureRecordPS2 *pRecord,
@@ -398,37 +371,10 @@ static SDL_GPUTexture *UploadLoaderTexture(SDL_GPUDevice *pDevice, SDL_GPUCopyPa
         bool bHasAlpha = false;
         for (uint32 i = 3; i < lLevelSize && !bHasAlpha; i += 4)
             bHasAlpha = pLevel[i] != 0;
-        SDL_GPUTextureCreateInfo Info;
-        SDL_zero(Info);
-        Info.type = SDL_GPU_TEXTURETYPE_2D;
-        Info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
-        Info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
-        Info.width = Decoded.aMips[0].lWidth;
-        Info.height = Decoded.aMips[0].lHeight;
-        Info.layer_count_or_depth = 1;
-        Info.num_levels = 1;
-        SDL_GPUTransferBufferCreateInfo TransferInfo;
-        SDL_zero(TransferInfo);
-        TransferInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-        TransferInfo.size = lLevelSize;
-        SDL_GPUTransferBuffer *pTransfer = bHasAlpha ? SDL_CreateGPUTransferBuffer(pDevice, &TransferInfo) : 0;
-        pTexture = pTransfer ? SDL_CreateGPUTexture(pDevice, &Info) : 0;
-        if (pTexture) {
-            SDL_memcpy(SDL_MapGPUTransferBuffer(pDevice, pTransfer, false), pLevel, lLevelSize);
-            SDL_UnmapGPUTransferBuffer(pDevice, pTransfer);
-            SDL_GPUTextureTransferInfo Source;
-            SDL_zero(Source);
-            Source.transfer_buffer = pTransfer;
-            Source.pixels_per_row = Info.width;
-            Source.rows_per_layer = Info.height;
-            SDL_GPUTextureRegion Region;
-            SDL_zero(Region);
-            Region.texture = pTexture;
-            Region.w = Info.width;
-            Region.h = Info.height;
-            Region.d = 1;
-            SDL_UploadToGPUTexture(pCopy, &Source, &Region, false);
-        }
+        SDL_GPUTransferBuffer *pTransfer = bHasAlpha ? GpuCreateUploadBuffer(pDevice, pLevel, lLevelSize) : 0;
+        pTexture = pTransfer ? GpuCreateTexture2D(pDevice, Decoded.aMips[0].lWidth, Decoded.aMips[0].lHeight, 1) : 0;
+        if (pTexture)
+            GpuUploadTextureLevel(pCopy, pTransfer, 0, pTexture, 0, 0, Decoded.aMips[0].lWidth, Decoded.aMips[0].lHeight);
         if (pTransfer)
             SDL_ReleaseGPUTransferBuffer(pDevice, pTransfer);
     }
@@ -467,7 +413,7 @@ bool ZLoader_Sequence_SDL::Install(SLoaderArchive &Archive, const char *pPicture
     char *pTextureBuffer = LoadZipMember(Archive, "*Loader_Sequence.TEX", &lTexSize);
     if (!pTextureBuffer)
         return false;
-    ResolveTextureBuffer(pTextureBuffer);
+    TextureBufferResolve(pTextureBuffer);
 
     SDL_GPUDevice *pDevice = RenderDeviceSDL();
     m_pUploadCommands = pDevice ? SDL_AcquireGPUCommandBuffer(pDevice) : 0;

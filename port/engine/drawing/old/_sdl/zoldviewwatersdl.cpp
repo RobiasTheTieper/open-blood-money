@@ -5,6 +5,7 @@
 #include "engine/drawing/old/_sdl/texturesdl.h"
 #include "engine/drawing/old/_sdl/lightssdl.h"
 #include "engine/drawing/old/_sdl/renderdllsdl.h"
+#include "engine/drawing/old/_sdl/rendermathsdl.h"
 #include "engine/system/_sdl/pcdata/pcdata.h"
 #include "engine/system/_sdl/pcdata/pcwater.h"
 #include "engine/drawing/old/zdrawidlist.h"
@@ -253,24 +254,26 @@ void WaterPatchFree(ZPrimInstDrawEntry *pPrimInstDrawEntry)
     }
 }
 
-SWaterPatchInst *WaterPatchFind(const ZPrimInstDrawEntry *pPrimInstDrawEntry)
+static const SWaterLinkSDL *WaterLinkFind(const ZPrimInstDrawEntry *pPrimInstDrawEntry)
 {
     WaterLinksValidate();
     for (uint32 i = 0; i != s_lNrWaterLinks; i++) {
         if (s_aWaterLinks[i].pKey == pPrimInstDrawEntry)
-            return s_aWaterLinks[i].pPatch;
+            return &s_aWaterLinks[i];
     }
     return 0;
 }
 
+SWaterPatchInst *WaterPatchFind(const ZPrimInstDrawEntry *pPrimInstDrawEntry)
+{
+    const SWaterLinkSDL *pLink = WaterLinkFind(pPrimInstDrawEntry);
+    return pLink ? pLink->pPatch : 0;
+}
+
 static const SPcWaterExtension *WaterPatchPc(const ZPrimInstDrawEntry *pPrimInstDrawEntry)
 {
-    WaterLinksValidate();
-    for (uint32 i = 0; i != s_lNrWaterLinks; i++) {
-        if (s_aWaterLinks[i].pKey == pPrimInstDrawEntry)
-            return s_aWaterLinks[i].pPc;
-    }
-    return 0;
+    const SWaterLinkSDL *pLink = WaterLinkFind(pPrimInstDrawEntry);
+    return pLink ? pLink->pPc : 0;
 }
 
 static void WaterApplyWaves(const SWaterPatchInst *pPatch, SWaterVertexSDL *pVertex)
@@ -409,11 +412,6 @@ void WaterCopyFrame(SDrawListSDL *pList, bool bReflection)
     DrawListAddPass(pList, bReflection ? RunWaterReflectCopy : RunWaterCopy, pList->pGpu, 0, false);
 }
 
-static uint32 WaterFogColor()
-{
-    return GsRoomFogColor();
-}
-
 static void WaterReflectState(SGsStateSDL *pGs, bool bTextured, uint32 lFrameMask)
 {
     SDL_zerop(pGs);
@@ -422,7 +420,7 @@ static void WaterReflectState(SGsStateSDL *pGs, bool bTextured, uint32 lFrameMas
     pGs->bDepthWrite = true;
     pGs->bFog = true;
     pGs->bTextured = bTextured;
-    pGs->lFogColor = WaterFogColor();
+    pGs->lFogColor = GsRoomFogColor();
     pGs->lFrameMask = lFrameMask;
 }
 
@@ -640,19 +638,17 @@ void ZOldViewSDL::DrawWaterSurfaces(const ZSortEntry *pWater, uint32 lNrWater, u
         SFragmentUniformsSDL Fragment;
         SDL_zero(Fragment);
         SDrawStateSDL State;
-        if (lStep == WATER_MIRROR_STEP_MASK) {
+        if (lStep == MIRROR_STEP_MASK) {
             MirrorSurfaceState(&State, lStep);
             Vertex.FogDepth[0] = 0.0f;
             Vertex.FogDepth[1] = 1.0f;
-            Fragment.FogColor[0] = static_cast<float>(lFogColor >> 16 & 0xff) / 255.0f;
-            Fragment.FogColor[1] = static_cast<float>(lFogColor >> 8 & 0xff) / 255.0f;
-            Fragment.FogColor[2] = static_cast<float>(lFogColor & 0xff) / 255.0f;
+            RenderUnpackRGB(Fragment.FogColor, lFogColor);
             Fragment.FogColor[3] = 1.0f;
-        } else if (lStep == WATER_MIRROR_STEP_CLEAR_DEPTH) {
+        } else if (lStep == MIRROR_STEP_CLEAR_DEPTH) {
             MirrorSurfaceState(&State, lStep);
             for (uint32 r = 0; r != 4; r++)
                 Vertex.ObjectToClip[r * 4 + 2] = 0.0f;
-        } else if (lStep == WATER_MIRROR_STEP_RESTORE) {
+        } else if (lStep == MIRROR_STEP_RESTORE) {
             MirrorSurfaceState(&State, lStep);
         } else {
             // The refraction mask: alpha 1 where the water is visible.
@@ -787,8 +783,8 @@ void ZOldViewSDL::DrawWaterPatchPc(const ZSortEntry *pEntry, SDL_GPUTexture *pRe
     // Without a reflected view the reflection target holds only its clear
     // colour, the camera's background colour.
     uint32 lClear = WaterReflectionClearColor(pCamera);
-    float vClear[3] = { static_cast<float>(lClear >> 16 & 0xff) / 255.0f, static_cast<float>(lClear >> 8 & 0xff) / 255.0f,
-        static_cast<float>(lClear & 0xff) / 255.0f };
+    float vClear[3];
+    RenderUnpackRGB(vClear, lClear);
     for (uint32 c = 0; c != 3; c++) {
         Water.ReflectionColor[c] = pPc->vReflectionColor[c] * (pReflection ? 1.0f : vClear[c]);
         Water.RefractionColor[c] = pPc->vRefractionColor[c];
@@ -855,7 +851,7 @@ uint32 ZOldViewSDL::DrawWaterPc(const ZSortEntry *pDrawEntries, uint32 lNrWater)
     DrawListSetColorMaskOverride(pList, WATER_COLOR_MASK_ALPHA);
     DrawListFillRect(pList, 0.0f, 0.0f, static_cast<float>(GPU_TARGET_WIDTH), static_cast<float>(GPU_TARGET_HEIGHT), 0, true, false, 0);
     DrawListSetColorMaskOverride(pList, 0);
-    DrawWaterSurfaces(pDrawEntries, lNrWater, 0, WATER_MIRROR_STEP_RESTORE + 1, 0);
+    DrawWaterSurfaces(pDrawEntries, lNrWater, 0, MIRROR_STEP_RESTORE + 1, 0);
     DrawListAddPass(pList, 0, 0, 0, false);
     // Each mirror group's reflected view, then its patches.
     uint32 lFrame = WaterFrame();
@@ -911,16 +907,12 @@ uint32 WaterPcRunLength(const ZSortEntry *pEntries, uint32 lNrEntries)
 
 uint32 ZOldViewSDL::DrawWater(const ZSortEntry *pDrawEntries, uint32 lNrEntries)
 {
+    uint32 lNrPcWater = WaterPcRunLength(pDrawEntries, lNrEntries);
+    if (lNrPcWater)
+        return DrawWaterPc(pDrawEntries, lNrPcWater);
     uint32 lNrWater = 0;
     while (lNrWater != lNrEntries && pDrawEntries[lNrWater].MaterialType() == WATER_MATERIAL)
         lNrWater++;
-    if (PcDataActive()) {
-        for (uint32 i = 0; i != lNrWater; i++) {
-            ZPrimInstDrawEntry *pPrimInstDraw = pDrawEntries[i].m_pPrimInstViewEntry ? pDrawEntries[i].m_pPrimInstViewEntry->DrawEntry() : 0;
-            if (pPrimInstDraw && WaterPatchPc(pPrimInstDraw))
-                return DrawWaterPc(pDrawEntries, lNrWater);
-        }
-    }
     SDrawListSDL *pList = DrawList();
     DrawListAddPass(pList, RunWaterCopy, pList->pGpu, 0, false);
     for (uint32 i = 0; i != lNrWater; i++)

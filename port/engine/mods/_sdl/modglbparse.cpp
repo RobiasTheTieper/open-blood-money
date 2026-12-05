@@ -1,5 +1,6 @@
 #include "engine/mods/_sdl/modglbparse.h"
 #include "engine/mods/_sdl/modjson.h"
+#include "engine/system/_sdl/portbytes.h"
 #include <SDL3/SDL.h>
 
 enum {
@@ -58,23 +59,6 @@ struct SGlbPrimitive {
     bool bHasSkin;
     bool bHasIdx;
 };
-
-static uint32 ReadU32(const uint8 *p)
-{
-    return static_cast<uint32>(p[0]) | (static_cast<uint32>(p[1]) << 8) |
-        (static_cast<uint32>(p[2]) << 16) | (static_cast<uint32>(p[3]) << 24);
-}
-
-static uint16 ReadU16(const uint8 *p)
-{
-    return static_cast<uint16>(p[0] | (static_cast<uint16>(p[1]) << 8));
-}
-
-static uint32 ReadU32BE(const uint8 *p)
-{
-    return (static_cast<uint32>(p[0]) << 24) | (static_cast<uint32>(p[1]) << 16) |
-        (static_cast<uint32>(p[2]) << 8) | static_cast<uint32>(p[3]);
-}
 
 // A non-negative integer member that fits in 32 bits. A fraction, a negative
 // or a huge number is JSON_FIELD_BAD rather than a wrapped cast.
@@ -206,8 +190,8 @@ static uint32 ReadIndex(const SAccessorView &Idx, uint32 k)
     if (Idx.lCompType == GLTF_COMP_UBYTE)
         return pSrc[0];
     if (Idx.lCompType == GLTF_COMP_USHORT)
-        return ReadU16(pSrc);
-    return ReadU32(pSrc);
+        return PortReadU16LE(pSrc);
+    return PortReadU32LE(pSrc);
 }
 
 // Scales a 0..1 float to a byte; NaN and negatives are 0.
@@ -228,12 +212,12 @@ bool ModGlbSplitChunks(const uint8 *pBytes, size_t lSize, const uint8 **ppJson, 
     *plBinSize = 0;
     if (!pBytes || lSize < GLB_HEADER_SIZE + GLB_CHUNK_HEADER_SIZE)
         return false;
-    if (ReadU32(pBytes) != GLB_MAGIC || ReadU32(pBytes + 4) != GLB_VERSION)
+    if (PortReadU32LE(pBytes) != GLB_MAGIC || PortReadU32LE(pBytes + 4) != GLB_VERSION)
         return false;
     size_t lOff = GLB_HEADER_SIZE;
     while (lOff + GLB_CHUNK_HEADER_SIZE <= lSize) {
-        const uint32 lChunkLen = ReadU32(pBytes + lOff);
-        const uint32 lChunkType = ReadU32(pBytes + lOff + 4);
+        const uint32 lChunkLen = PortReadU32LE(pBytes + lOff);
+        const uint32 lChunkType = PortReadU32LE(pBytes + lOff + 4);
         lOff += GLB_CHUNK_HEADER_SIZE;
         if (lChunkLen > lSize - lOff)
             break;
@@ -367,7 +351,7 @@ static void FillVertex(const SGlbPrimitive &P, uint32 v, SPrimDecodeVertex &Dst,
     if (P.bHasSkin) {
         const uint8 *pJ = P.Joints.pData + lVert * P.Joints.lStride;
         for (int b = 0; b < 4; b++) {
-            const uint32 j = P.Joints.lCompType == GLTF_COMP_USHORT ? ReadU16(pJ + b * 2) : pJ[b];
+            const uint32 j = P.Joints.lCompType == GLTF_COMP_USHORT ? PortReadU16LE(pJ + b * 2) : pJ[b];
             Dst.aBoneIndex[b] = static_cast<uint8>(j < 255 ? j : 0);
         }
         const uint8 *pW = P.Weights.pData + lVert * P.Weights.lStride;
@@ -547,8 +531,8 @@ bool ModGlbPngSizeAllowed(const uint8 *pPng, size_t lSize, uint32 *plWidth, uint
         SDL_memcmp(pPng + 12, "IHDR", 4) != 0) {
         return false;
     }
-    const uint32 lWidth = ReadU32BE(pPng + 16);
-    const uint32 lHeight = ReadU32BE(pPng + 20);
+    const uint32 lWidth = PortReadU32BE(pPng + 16);
+    const uint32 lHeight = PortReadU32BE(pPng + 20);
     if (plWidth)
         *plWidth = lWidth;
     if (plHeight)

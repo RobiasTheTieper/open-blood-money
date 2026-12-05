@@ -19,6 +19,7 @@
 //   mouse   logs the camera's heading while an input script moves the mouse
 //           (mousex lines), in third person and then through the W2000's scope.
 #include "engine/debug/_sdl/pcfixestestsdl.h"
+#include "engine/debug/_sdl/debuggame.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/enginedata/gamedata.h"
 #include "engine/enginedata/eventbuffer.h"
@@ -52,20 +53,6 @@
 #include "engine/system/_sdl/portoverride.h"
 #include <SDL3/SDL.h>
 
-// Moves 47 as the closet does (ZHitman3::SetForcedMatPos, SetRootTMParent).
-static void TeleportHitman(ZHitman3 *pHitman, const float *pPos)
-{
-    M33 m0;
-    mreset(m0);
-    pHitman->GetRootMat(m0);
-    V3 v0;
-    v3copy(v0, pPos);
-    v0[1] += pHitman->GetCenterHeight();
-    pHitman->SetForcedMatPos(m0, v0);
-    v0[1] -= pHitman->GetCenterHeight();
-    pHitman->SetRootTMParent(m0, v0);
-}
-
 OBM_PRIVATE_MEMBER(PcFixesGarageAction, ZHM3LevelControlM05, REF, m_rGarageDoorAction);
 OBM_PRIVATE_MEMBER(PcFixesGarageArea, ZHM3LevelControlM05, ZGEOM *, m_pGarageDoorActionArea);
 OBM_PRIVATE_MEMBER(PcFixesWaterPatchCount, ZWaterManager, int, m_iNumPatches);
@@ -87,26 +74,10 @@ static uint32 s_lHitmanFrames;
 static const char *s_pszScenario;
 static ZItem *s_pScopeWeapon;
 
-static ZHM3GameData *TestGameData()
-{
-    return static_cast<ZHM3GameData *>(g_pGameData);
-}
-
 static const char *LevelName()
 {
-    ZHM3GameData *pData = TestGameData();
+    ZHM3GameData *pData = DebugGameData();
     return pData ? pData->GetLevelLinking()->GetCurrentLevelName() : "";
-}
-
-static ZItemTemplate *TemplateNamed(const char *pszName)
-{
-    ZHM3GameData *pLevel = TestGameData();
-    for (int32 i = 0; pLevel && i < pLevel->GetNumItemTemplates(); i++) {
-        ZGEOM *pGeom = pLevel->GetItemTemplate(i);
-        if (pGeom && pGeom->Name() && SDL_strcasecmp(pGeom->Name(), pszName) == 0)
-            return static_cast<ZItemTemplate *>(pGeom);
-    }
-    return 0;
 }
 
 // The first item in the scene of the given type.
@@ -180,7 +151,7 @@ static void TestGarageNames()
 {
     if (SDL_strcmp(LevelName(), "M05") != 0)
         return;
-    ZHM3LevelControlM05 *pLevel = static_cast<ZHM3LevelControlM05 *>(TestGameData()->GetLevelControl());
+    ZHM3LevelControlM05 *pLevel = static_cast<ZHM3LevelControlM05 *>(DebugGameData()->GetLevelControl());
     ZAction *pAction = static_cast<ZAction *>(ZEventBuffer::Instance().ConvEventRefToPtr(pLevel->*OBM_PRIVATE(PcFixesGarageAction)));
     if (pAction)
         SDL_Log("pcfixes test: pc_fixes=%d M05 garage door action \"%s\"", Settings().bPcFixes ? 1 : 0, pAction->GetActionName());
@@ -191,7 +162,7 @@ static void TestSniperCase()
     ZItem *pCase = ItemOfType(eHM3ContainerSuitcaseSniper01);
     if (!pCase) {
         ZItemTemplate *pTemplate = 0;
-        ZHM3GameData *pLevel = TestGameData();
+        ZHM3GameData *pLevel = DebugGameData();
         for (int32 i = 0; pLevel && i < pLevel->GetNumItemTemplates() && !pTemplate; i++) {
             ZGEOM *pGeom = pLevel->GetItemTemplate(i);
             if (pGeom && pGeom->Name() && ZHM3ItemTool::GetHM3Type(pGeom->Name()) == eHM3ContainerSuitcaseSniper01)
@@ -206,7 +177,7 @@ static void TestSniperCase()
             return;
         V3 vAt;
         vreset(vAt);
-        TestGameData()->GetHitman()->GetRootPoint(vAt);
+        DebugGameData()->GetHitman()->GetRootPoint(vAt);
         vAt[0] += 100.0f;
         pCase->SetWorldPosition(vAt);
         pCase->MakeActive();
@@ -340,13 +311,13 @@ static void RunGarage(uint32 lFrame)
     if (lFrame == 260 || lFrame == 400) {
         V3 vAt;
         vreset(vAt);
-        TestGameData()->GetHitman()->GetRootPoint(vAt);
+        DebugGameData()->GetHitman()->GetRootPoint(vAt);
         SDL_Log("pcfixes test: 47 at (%.0f %.0f %.0f)", vAt[0], vAt[1], vAt[2]);
         TestGarageNames();
     }
     if (lFrame != 200)
         return;
-    ZHM3LevelControlM05 *pLevel = static_cast<ZHM3LevelControlM05 *>(TestGameData()->GetLevelControl());
+    ZHM3LevelControlM05 *pLevel = static_cast<ZHM3LevelControlM05 *>(DebugGameData()->GetLevelControl());
     ZGEOM *pArea = pLevel->*OBM_PRIVATE(PcFixesGarageArea);
     if (!pArea)
         return;
@@ -354,7 +325,7 @@ static void RunGarage(uint32 lFrame)
     vreset(vPos);
     pArea->GetRootPoint(vPos);
     SDL_Log("pcfixes test: moving 47 to the garage door action area at (%.0f %.0f %.0f)", vPos[0], vPos[1], vPos[2]);
-    TeleportHitman(TestGameData()->GetHitman(), vPos);
+    DebugPlaceHitman(DebugGameData()->GetHitman(), vPos);
     TestGarageNames();
 }
 
@@ -407,7 +378,7 @@ static void RunWater(ZHitman3 *pHitman, uint32 lFrame)
         if (!pszAt || SDL_sscanf(pszAt, "%f,%f,%f", &vPos[0], &vPos[1], &vPos[2]) != 3)
             return;
         SDL_Log("pcfixes test: moving 47 to (%.0f %.0f %.0f)", vPos[0], vPos[1], vPos[2]);
-        TeleportHitman(pHitman, vPos);
+        DebugPlaceHitman(pHitman, vPos);
     } else if (lFrame >= 350 && lFrame <= 1800) {
         // The input script walks 47 about, so UpdateObjectVisibleFlags tests his
         // left toe against the patches the water manager holds (the drawn ones)
@@ -493,7 +464,7 @@ void PcFixesTestFrame()
     }
     if (!s_pszScenario[0])
         return;
-    ZHM3GameData *pData = TestGameData();
+    ZHM3GameData *pData = DebugGameData();
     if (SDL_strcmp(s_pszScenario, "credits") == 0) {
         static uint32 s_lMenuFrames;
         ZMenuElements *pMenu = pData ? pData->GetMenuElements() : 0;

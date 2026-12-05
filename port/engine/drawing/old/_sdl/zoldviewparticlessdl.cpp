@@ -14,8 +14,6 @@
 #include "engine/system/sysinterface.h"
 #include "engine/system/_sdl/pcdata/pcdata.h"
 
-extern ZSysInterface *g_pSysInterface;
-
 enum {
     PARTICLES_PER_PACKET = 41,
     PARTICLE_PACKET_SPARE = 8,

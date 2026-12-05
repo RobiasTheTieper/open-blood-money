@@ -4,6 +4,7 @@
 // (or in UserRoot / mod_saves/<gamemode>/).
 
 #include "hitman3/gui/_sdl/savesdl.h"
+#include "hitman3/gui/_sdl/savestreamsdl.h"
 #if defined(__APPLE__)
 #include "mobile/filepicker.h"
 #include "engine/system/_sdl/settingssdl.h"
@@ -13,6 +14,7 @@
 #include "hitman3/levelcontrol/levellinking.h"
 #include "hitman3/levelcontrol/rating.h"
 #include "engine/globals/globals.h"
+#include "engine/system/_sdl/placementnewsdl.h"
 #include "engine/system/_sdl/userfiles.h"
 #include "engine/mods/_sdl/modjson.h"
 #include "engine/mods/_sdl/modmanager.h"
@@ -23,11 +25,6 @@
 #include "openblood/crt.h"
 #include <SDL3/SDL.h>
 #include <zlib.h>
-
-#ifndef OPENBLOOD_PLACEMENT_NEW
-#define OPENBLOOD_PLACEMENT_NEW
-inline void *operator new(size_t, void *pAddress) throw() { return pAddress; }
-#endif
 
 uint32 ZHM3SavePS2::m_iProfileCRC = 0;
 bool ZHM3SavePS2::m_bProfileOnMC = false;
@@ -62,7 +59,7 @@ static const char *const s_apszDifficultyNames[OBM_DIFFICULTY_COUNT] = {
 };
 
 // Placement pool matching src/hitman3/gui/saveps2.cpp for ZLoadGameInfoPS2.
-static char s_aLoadGameInfoMem[sizeof(ZLoadGameInfoPS2)];
+static TPlacementStorage<ZLoadGameInfoPS2> s_LoadGameInfoMem;
 
 struct SProfileSlotEntry {
     char szFilePath[USER_FILE_MAX_PATH];
@@ -77,47 +74,7 @@ static uint32 s_lSessionProfileCRC;
 static uint64 s_lSessionProfileFileTime;
 static char s_szCampaignKey[160];
 
-// --- In-memory streams for ZEngineDataBase::SaveGame / LoadGame ---
-
-class ZMemOutputStream : public IOutputStream {
-public:
-    ZMemOutputStream()
-        : m_pData(0), m_lSize(0), m_lCap(0), m_bError(false)
-    {
-    }
-    virtual ~ZMemOutputStream()
-    {
-        SDL_free(m_pData);
-    }
-    virtual void Write(const void *pData, const size_t lSize)
-    {
-        if (m_bError || !lSize)
-            return;
-        if (m_lSize + lSize > m_lCap) {
-            size_t lNext = m_lCap ? m_lCap * 2 : 32768;
-            while (lNext < m_lSize + lSize)
-                lNext *= 2;
-            uint8 *pNew = static_cast<uint8 *>(SDL_realloc(m_pData, lNext));
-            if (!pNew) {
-                m_bError = true;
-                return;
-            }
-            m_pData = pNew;
-            m_lCap = lNext;
-        }
-        SDL_memcpy(m_pData + m_lSize, pData, lSize);
-        m_lSize += lSize;
-    }
-    const uint8 *Data() const { return m_pData; }
-    size_t Size() const { return m_lSize; }
-    bool Error() const { return m_bError; }
-
-private:
-    uint8 *m_pData;
-    size_t m_lSize;
-    size_t m_lCap;
-    bool m_bError;
-};
+// --- In-memory input stream for ZEngineDataBase::LoadGame ---
 
 class ZMemInputStream : public IInputStream {
 public:
@@ -242,6 +199,18 @@ static char *CompressToBase64(const void *pSrc, size_t lSrcSize)
     char *pszB64 = Base64Encode(pComp, static_cast<size_t>(lCompLen));
     SDL_free(pComp);
     return pszB64;
+}
+
+// Whether DecompressFromBase64 will accept streams of these sizes: a save the
+// reader would refuse must not be written in place of a good one.
+static bool SaveStreamSizesReadable(const char *pszWhat, size_t lControlSize, size_t lDataSize)
+{
+    if (lControlSize > 0 && lControlSize <= static_cast<size_t>(OBM_SAVE_MAX_STREAM_SIZE) && lDataSize > 0 &&
+        lDataSize <= static_cast<size_t>(OBM_SAVE_MAX_STREAM_SIZE))
+        return true;
+    SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s: refusing to write %llu control and %llu data bytes (each stream holds 1 to %d bytes)",
+        pszWhat, static_cast<unsigned long long>(lControlSize), static_cast<unsigned long long>(lDataSize), OBM_SAVE_MAX_STREAM_SIZE);
+    return false;
 }
 
 static uint8 *DecompressFromBase64(const char *pszB64, size_t lExpectedSize, size_t *plActualSize)
@@ -534,7 +503,7 @@ static SModJson *StatToJson(const sStatStruct &S)
 
 static void StatFromJson(const SModJson *pObj, sStatStruct &S)
 {
-    memset(&S, 0, sizeof(S));
+    S = sStatStruct();
     if (!pObj || pObj->eType != MOD_JSON_OBJECT || pObj->lCount == 0)
         return;
     S.lRatingScore = JsonReadU32(pObj, "rating_score", 0);
@@ -655,7 +624,7 @@ static SModJson *DifficultyHeaderToJson(const sHeader &H, int32 lDiffIndex)
 
 static void DifficultyHeaderFromJson(const SModJson *pObj, sHeader &H)
 {
-    memset(&H, 0, sizeof(H));
+    H = sHeader();
     if (!pObj || pObj->eType != MOD_JSON_OBJECT)
         return;
     H.lTime = JsonReadI64(pObj, "time", 0);
@@ -762,7 +731,7 @@ static bool ReadProfileHeaderFields(const SModJson *pRoot, sProfileHeader &P)
             "save: profile \"%s\" schema_version %d is newer than supported version %d; loading known fields read-only",
             pszName, lSchemaVersion, OBM_PROFILE_SCHEMA_VERSION);
     }
-    memset(&P, 0, sizeof(P));
+    P = sProfileHeader();
     for (int32 i = 0; i < OBM_BUTTON_CONFIG_COUNT; i++) {
         P.aButtonConfigInfo[i].iDevice = -1;
         P.aButtonConfigInfo[i].iControlid = -1;
@@ -820,16 +789,25 @@ static bool ProfileBackupPath(const char *pszPath, char *pszOut, size_t lOutSize
     return lLen > 0 && static_cast<size_t>(lLen) < lOutSize;
 }
 
+// Gives a profile document empty "saves" slots and "quicksave" where it has none.
+static void AddMissingSaveEntries(SModJson *pRoot)
+{
+    if (!ModJsonGet(pRoot, "saves")) {
+        SModJson *pSaves = ModJsonNewArray();
+        for (int32 i = 0; i < OBM_SAVE_SLOTS; i++)
+            ModJsonArrayPush(pSaves, ModJsonNewNull());
+        ModJsonObjectSet(pRoot, "saves", pSaves);
+    }
+    if (!ModJsonGet(pRoot, "quicksave"))
+        ModJsonObjectSet(pRoot, "quicksave", ModJsonNewNull());
+}
+
 static SModJson *NewEmptyProfileDoc()
 {
     SModJson *pRoot = ModJsonNewObject();
     if (!pRoot)
         return 0;
-    SModJson *pSaves = ModJsonNewArray();
-    for (int32 i = 0; i < OBM_SAVE_SLOTS; i++)
-        ModJsonArrayPush(pSaves, ModJsonNewNull());
-    ModJsonObjectSet(pRoot, "saves", pSaves);
-    ModJsonObjectSet(pRoot, "quicksave", ModJsonNewNull());
+    AddMissingSaveEntries(pRoot);
     return pRoot;
 }
 
@@ -990,6 +968,14 @@ static bool WriteJsonAtomic(const char *pszPath, const SModJson *pRoot, bool bBa
     if (!pszJson)
         return false;
     const size_t lLen = SDL_strlen(pszJson);
+    // The reader refuses a larger file and would set it aside as damaged, so
+    // keep the file as it is instead.
+    if (lLen > static_cast<size_t>(OBM_PROFILE_MAX_FILE_SIZE)) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "save: refusing to write %s: %llu bytes is over the %d-byte profile limit", pszPath,
+            static_cast<unsigned long long>(lLen), OBM_PROFILE_MAX_FILE_SIZE);
+        SDL_free(pszJson);
+        return false;
+    }
     const bool bOk =
 #if defined(SDL_PLATFORM_IOS)
         IosSharedPath(pszPath) ? IosWriteProfile(pszPath, pszJson, lLen, bBackupExisting) :
@@ -999,6 +985,21 @@ static bool WriteJsonAtomic(const char *pszPath, const SModJson *pRoot, bool bBa
     SDL_free(pszJson);
     if (!bOk)
         SDL_Log("save: cannot write %s: %s", pszPath, SDL_GetError());
+    return bOk;
+}
+
+// Writes the profile header into pszPath, keeping the save slots and quicksave
+// already stored there.
+static bool WriteProfileFile(const char *pszPath, const sProfileHeader &P)
+{
+    bool bRecoveredFromBackup = false;
+    SModJson *pDoc = LoadOrCreateProfileDoc(pszPath, &bRecoveredFromBackup);
+    if (!pDoc)
+        return false;
+    WriteProfileHeaderFields(pDoc, P);
+    AddMissingSaveEntries(pDoc);
+    const bool bOk = WriteJsonAtomic(pszPath, pDoc, !bRecoveredFromBackup);
+    ModJsonFree(pDoc);
     return bOk;
 }
 
@@ -1107,22 +1108,7 @@ bool SaveProfileWriteHeader(const sProfileHeader *pHeader)
         return false;
     char szPath[USER_FILE_MAX_PATH];
     SaveProfilePath(pHeader->sProfileName, szPath, sizeof(szPath));
-    bool bRecoveredFromBackup = false;
-    SModJson *pDoc = LoadOrCreateProfileDoc(szPath, &bRecoveredFromBackup);
-    if (!pDoc)
-        return false;
-    WriteProfileHeaderFields(pDoc, *pHeader);
-    if (!ModJsonGet(pDoc, "saves")) {
-        SModJson *pSaves = ModJsonNewArray();
-        for (int32 i = 0; i < OBM_SAVE_SLOTS; i++)
-            ModJsonArrayPush(pSaves, ModJsonNewNull());
-        ModJsonObjectSet(pDoc, "saves", pSaves);
-    }
-    if (!ModJsonGet(pDoc, "quicksave"))
-        ModJsonObjectSet(pDoc, "quicksave", ModJsonNewNull());
-    const bool bOk = WriteJsonAtomic(szPath, pDoc, !bRecoveredFromBackup);
-    ModJsonFree(pDoc);
-    return bOk;
+    return WriteProfileFile(szPath, *pHeader);
 }
 
 bool SaveProfileActivate(ZLevelLinking *pLevel, const char *pszProfileName, bool bCreateIfMissing, int32 lDefaultDifficulty)
@@ -1166,19 +1152,33 @@ void SaveProfileFrame()
 
 // --- Active profile path resolution ---
 
+// A profile listed or loaded from a file keeps that file while its name still
+// matches, even when the file has been renamed away from <name>.obmprofile.json.
+// Reads and writes must agree on the file, or a save written to one is looked
+// for in the other.
+static bool RegisteredProfilePath(int32 lSaveID, const char *pszName, char *pszPath, size_t lPathSize)
+{
+    if (lSaveID < 0 || lSaveID >= OBM_MAX_PROFILES || !s_aProfileSlots[lSaveID].bInUse)
+        return false;
+    if (pszName[0] && !ProfileNamesCollide(s_aProfileSlots[lSaveID].szProfileName, pszName))
+        return false;
+    SDL_strlcpy(pszPath, s_aProfileSlots[lSaveID].szFilePath, lPathSize);
+    return true;
+}
+
+// The file a profile named pszName in slot lSaveID is written to: its
+// registered file, or <name>.obmprofile.json for a new or renamed profile.
+static void ProfileFilePath(int32 lSaveID, const char *pszName, char *pszPath, size_t lPathSize)
+{
+    if (!RegisteredProfilePath(lSaveID, pszName, pszPath, lPathSize))
+        SaveProfilePath(pszName, pszPath, lPathSize);
+}
+
 static void ResolveProfilePathForHeader(const sProfileHeader *pHeader, char *pszPath, size_t lPathSize)
 {
-    if (pHeader && pHeader->lSaveID >= 0 && pHeader->lSaveID < OBM_MAX_PROFILES && s_aProfileSlots[pHeader->lSaveID].bInUse) {
-        if (!pHeader->sProfileName[0] || ProfileNamesCollide(s_aProfileSlots[pHeader->lSaveID].szProfileName, pHeader->sProfileName)) {
-            SDL_strlcpy(pszPath, s_aProfileSlots[pHeader->lSaveID].szFilePath, lPathSize);
-            return;
-        }
-    }
-    if (pHeader && pHeader->sProfileName[0]) {
-        SaveProfilePath(pHeader->sProfileName, pszPath, lPathSize);
+    if (pHeader && RegisteredProfilePath(pHeader->lSaveID, pHeader->sProfileName, pszPath, lPathSize))
         return;
-    }
-    SaveProfilePath("quicksave", pszPath, lPathSize);
+    SaveProfilePath(pHeader && pHeader->sProfileName[0] ? pHeader->sProfileName : "quicksave", pszPath, lPathSize);
 }
 
 static void RegisterSlot(int32 lId, const char *pszName, const char *pszPath)
@@ -1208,6 +1208,8 @@ static bool SlotMatchesCampaign(const SModJson *slot, const SModJson *profileDoc
 
 bool SaveQuickSaveWrite(const void *pControl, size_t lControlSize, const void *pData, size_t lDataSize, int32 lLevelNum, const char *pszLevelName)
 {
+    if (!SaveStreamSizesReadable("quick save", lControlSize, lDataSize))
+        return false;
     const sProfileHeader *pHeader = (g_pGameData && GetHM3GameData()->GetLevelLinking())
         ? GetHM3GameData()->GetLevelLinking()->GetProfileHeader()
         : 0;
@@ -1389,12 +1391,12 @@ ZHM3SavePS2::ZHM3SavePS2()
         CampaignKey(*pHeader, s_szCampaignKey);
         s_lSessionProfileCRC = m_iProfileCRC;
         s_lSessionProfileFileTime = m_iProfileFileTime;
-        if (pHeader && pHeader->sProfileName[0]) {
+        if (pHeader->sProfileName[0]) {
             m_bProfileOnMC = true;
-            char szPath[USER_FILE_MAX_PATH];
-            SaveProfilePath(pHeader->sProfileName, szPath, sizeof(szPath));
             if (pHeader->lSaveID < 0 || pHeader->lSaveID >= OBM_MAX_PROFILES)
                 pHeader->lSaveID = 0;
+            char szPath[USER_FILE_MAX_PATH];
+            ProfileFilePath(pHeader->lSaveID, pHeader->sProfileName, szPath, sizeof(szPath));
             RegisterSlot(pHeader->lSaveID, pHeader->sProfileName, szPath);
         }
     }
@@ -1588,8 +1590,7 @@ int ZHM3SavePS2::LoadProfile(sProfileHeader *pProfileHeader, bool)
         return missing ? MISSING_FILE : CORRUPTED_DATA;
     ModJsonFree(pDoc);
     pProfileHeader->lSaveID = iProfileId;
-    if (iProfileId >= 0 && iProfileId < OBM_MAX_PROFILES)
-        RegisterSlot(iProfileId, pProfileHeader->sProfileName, szPath);
+    RegisterSlot(iProfileId, pProfileHeader->sProfileName, szPath);
     return SUCCESS;
 }
 
@@ -1614,7 +1615,7 @@ static const sProfileHeader *ResolveProfileToWrite(sProfileHeader *pProfileHeade
         char tmp[65535];
         const int32 lBlockSize = g_pEngineData->GetGlobalCom()->GetVal("dataProfile", tmp);
         if (lBlockSize > 0 && static_cast<size_t>(lBlockSize) <= sizeof(*pSnapshot)) {
-            memset(pSnapshot, 0, sizeof(*pSnapshot));
+            *pSnapshot = sProfileHeader();
             memcpy(pSnapshot, tmp, static_cast<size_t>(lBlockSize));
             return pSnapshot;
         }
@@ -1629,29 +1630,13 @@ int ZHM3SavePS2::SaveProfile(EProfile eProfile)
     const sProfileHeader *pToWrite = ResolveProfileToWrite(pProfileHeader, eProfile, &Snapshot);
 
     char szPath[USER_FILE_MAX_PATH];
-    SaveProfilePath(pToWrite->sProfileName, szPath, sizeof(szPath));
-    bool bRecoveredFromBackup = false;
-    SModJson *pDoc = LoadOrCreateProfileDoc(szPath, &bRecoveredFromBackup);
-    if (!pDoc)
-        return SAVE_ERROR;
-    WriteProfileHeaderFields(pDoc, *pToWrite);
-    if (!ModJsonGet(pDoc, "saves")) {
-        SModJson *pSaves = ModJsonNewArray();
-        for (int32 i = 0; i < OBM_SAVE_SLOTS; i++)
-            ModJsonArrayPush(pSaves, ModJsonNewNull());
-        ModJsonObjectSet(pDoc, "saves", pSaves);
-    }
-    if (!ModJsonGet(pDoc, "quicksave"))
-        ModJsonObjectSet(pDoc, "quicksave", ModJsonNewNull());
-    const bool bOk = WriteJsonAtomic(szPath, pDoc, !bRecoveredFromBackup);
-    ModJsonFree(pDoc);
-    if (!bOk)
+    ProfileFilePath(pProfileHeader->lSaveID, pToWrite->sProfileName, szPath, sizeof(szPath));
+    if (!WriteProfileFile(szPath, *pToWrite))
         return SAVE_ERROR;
 
     if (pProfileHeader->lSaveID < 0 || pProfileHeader->lSaveID >= OBM_MAX_PROFILES)
         pProfileHeader->lSaveID = GetProfileId();
-    if (pProfileHeader->lSaveID >= 0 && pProfileHeader->lSaveID < OBM_MAX_PROFILES)
-        RegisterSlot(pProfileHeader->lSaveID, pToWrite->sProfileName, szPath);
+    RegisterSlot(pProfileHeader->lSaveID, pToWrite->sProfileName, szPath);
 
     SProfileInfo ProfileInfo;
     ProfileInfo.iProfileId = pProfileHeader->lSaveID;
@@ -1730,6 +1715,17 @@ int ZHM3SavePS2::SaveGame(bool bCheck)
         SaveProgress_End();
         return SAVE_ERROR;
     }
+    if (!SaveStreamsFitLoadBuffers(ControlStream.Size(), DataStream.Size())) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "save: refusing a save of %llu control and %llu data bytes; the game loads at most %d and %d",
+            static_cast<unsigned long long>(ControlStream.Size()), static_cast<unsigned long long>(DataStream.Size()), SAVE_STREAM_CONTROL_SIZE,
+            SAVE_STREAM_DATA_SIZE);
+        SaveProgress_End();
+        return SAVE_ERROR;
+    }
+    if (!SaveStreamSizesReadable("save", ControlStream.Size(), DataStream.Size())) {
+        SaveProgress_End();
+        return SAVE_ERROR;
+    }
 
     char *pszCtrlB64 = CompressToBase64(ControlStream.Data(), ControlStream.Size());
     char *pszDataB64 = CompressToBase64(DataStream.Data(), DataStream.Size());
@@ -1746,7 +1742,7 @@ int ZHM3SavePS2::SaveGame(bool bCheck)
     char szPath[USER_FILE_MAX_PATH];
     ResolveProfilePathForHeader(pProfileHeader, szPath, sizeof(szPath));
     char szProfilePath[USER_FILE_MAX_PATH];
-    SaveProfilePath(pToWrite->sProfileName, szProfilePath, sizeof(szProfilePath));
+    ProfileFilePath(pProfileHeader->lSaveID, pToWrite->sProfileName, szProfilePath, sizeof(szProfilePath));
     const bool bSamePath = SDL_strcmp(szPath, szProfilePath) == 0;
 
     bool bRecoveredFromBackup = false;
@@ -1810,8 +1806,7 @@ int ZHM3SavePS2::SaveGame(bool bCheck)
     if (bSamePath) {
         if (pProfileHeader->lSaveID < 0 || pProfileHeader->lSaveID >= OBM_MAX_PROFILES)
             pProfileHeader->lSaveID = GetProfileId();
-        if (pProfileHeader->lSaveID >= 0 && pProfileHeader->lSaveID < OBM_MAX_PROFILES)
-            RegisterSlot(pProfileHeader->lSaveID, pToWrite->sProfileName, szPath);
+        RegisterSlot(pProfileHeader->lSaveID, pToWrite->sProfileName, szPath);
         SProfileInfo ProfileInfo;
         ProfileInfo.iProfileId = pProfileHeader->lSaveID;
         ProfileInfo.sProfileName = pToWrite->sProfileName;
@@ -1842,7 +1837,7 @@ int ZHM3SavePS2::LoadGame(bool bCheck)
     SDL_snprintf(szControlUri, sizeof(szControlUri), "%sslot:%d:control", URI_PREFIX, iSlot);
     SDL_snprintf(szDataUri, sizeof(szDataUri), "%sslot:%d:data", URI_PREFIX, iSlot);
     KeepSave();
-    ZLoadGameInfoPS2 *pInfo = new (s_aLoadGameInfoMem) ZLoadGameInfoPS2();
+    ZLoadGameInfoPS2 *pInfo = new (s_LoadGameInfoMem.Address()) ZLoadGameInfoPS2();
     pInfo->SetFilenames(szControlUri, szDataUri);
     g_pEngineData->LoadGame();
     return SUCCESS;

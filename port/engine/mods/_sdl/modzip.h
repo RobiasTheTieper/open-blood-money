@@ -1,6 +1,7 @@
 #ifndef OPENBLOOD_PORT_ENGINE_MODS__SDL_MODZIP_H
 #define OPENBLOOD_PORT_ENGINE_MODS__SDL_MODZIP_H
 
+#include "engine/system/_sdl/pczip.h"
 #include "openblood/engine_types.h"
 #include <SDL3/SDL.h>
 
@@ -9,16 +10,14 @@ struct SModPackage;
 enum {
     // Largest file a package may hand out, unpacked (archive entries and files
     // of unpacked mod folders alike).
-    MOD_PACKAGE_MAX_FILE_SIZE = 256 << 20,
-    // Deflate cannot expand data more than 1032 to 1; an entry declaring a
-    // larger ratio is lying about its size.
-    MOD_ZIP_MAX_RATIO = 1032
+    MOD_PACKAGE_MAX_FILE_SIZE = ZIP_ARCHIVE_MAX_ENTRY_SIZE
 };
 
-// Opens a mod from either a .zip archive or an unpacked directory. Archive
-// entries whose names are not plain relative paths, that use Zip64 or
-// encryption, that declare sizes past MOD_PACKAGE_MAX_FILE_SIZE or past the
-// archive, or that use a method other than stored or deflate are left out.
+// Opens a mod from either a .zip archive or an unpacked directory. Archives
+// are read with ZipArchiveOpen (pczip.h): entries whose names are not plain
+// relative paths, that use Zip64 or encryption, that declare sizes past
+// MOD_PACKAGE_MAX_FILE_SIZE or past the archive, or that use a method other
+// than stored or deflate are left out.
 SModPackage *ModPackageOpen(const char *pszPath);
 void ModPackageClose(SModPackage *pPackage);
 

@@ -1,6 +1,7 @@
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/mods/_sdl/modjson.h"
 #include "engine/system/_sdl/settingssdl.h"
+#include "engine/system/_sdl/portstring.h"
 #include "hitman3/levelcontrol/levellinking.h"
 #include <SDL3/SDL.h>
 
@@ -58,7 +59,6 @@ struct SModCliOverrides {
     char aszDisable[MOD_MAX_COUNT][64];
     int32 lDisableCount;
     char szGamemode[64];
-    char szCustomLevel[64];
 };
 
 static SModManagerState s_Mods;
@@ -98,11 +98,6 @@ void ModManagerSetCliGamemode(const char *pszId)
     SDL_strlcpy(s_ModCli.szGamemode, pszId ? pszId : "", sizeof(s_ModCli.szGamemode));
 }
 
-void ModManagerSetCliCustomLevel(const char *pszId)
-{
-    SDL_strlcpy(s_ModCli.szCustomLevel, pszId ? pszId : "", sizeof(s_ModCli.szCustomLevel));
-}
-
 bool ModIdIsValid(const char *pszId)
 {
     if (!pszId || !pszId[0])
@@ -115,7 +110,9 @@ bool ModIdIsValid(const char *pszId)
             return false;
         if (!bAlnum && c != '_' && c != '.' && c != '-')
             return false;
-        if (c == '.' && p[1] == '.')
+        // No "..", and no trailing '.': Windows drops trailing dots from
+        // folder names, so "victim." would share mod_saves/victim/.
+        if (c == '.' && (p[1] == '.' || p[1] == 0))
             return false;
         if (lLength >= MOD_ID_MAX_LENGTH)
             return false;
@@ -334,8 +331,6 @@ static int32 MissionIndexFromScene(const char *pszBase)
     return MOD_LEVEL_DEFAULT_MISSION;
 }
 
-// Reads mod.json. Returns false with the reason in pszError when the package
-// cannot be used; pOut then still holds what could be read for the card.
 static SDL_Scancode ParseKeyName(const char *pszName)
 {
     if (!pszName || !pszName[0] || SDL_strcasecmp(pszName, "none") == 0)
@@ -371,6 +366,8 @@ static void ParseBindings(const SModJson *pBindings, SModInfo *pOut)
     }
 }
 
+// Reads mod.json. Returns false with the reason in pszError when the package
+// cannot be used; pOut then still holds what could be read for the card.
 static bool ParseManifest(SModPackage *pPackage, SModInfo *pOut, char *pszError, size_t lErrorSize)
 {
     SDL_zero(*pOut);
@@ -541,15 +538,6 @@ static bool ParseManifest(SModPackage *pPackage, SModInfo *pOut, char *pszError,
     return true;
 }
 
-static bool EndsWithCaseInsensitive(const char *pszStr, const char *pszSuffix)
-{
-    size_t lLen = SDL_strlen(pszStr);
-    size_t lSuffix = SDL_strlen(pszSuffix);
-    return lLen >= lSuffix && SDL_strcasecmp(pszStr + lLen - lSuffix, pszSuffix) == 0;
-}
-
-static void SaveModSettings(const SModInfo *pMod);
-
 static void LoadModSettings(SModInfo *pMod)
 {
     if (!pMod || (pMod->lSettingCount == 0 && pMod->lBindingCount == 0))
@@ -610,8 +598,8 @@ static SModJson *BuildSingleModConfigJson(const SModInfo *pMod)
             ModJsonObjectSet(pRoot, Def.szKey, ModJsonNewBool(Def.bValueBool));
         else if (Def.eType == MOD_SETTING_INT || Def.eType == MOD_SETTING_FLOAT)
             ModJsonObjectSet(pRoot, Def.szKey, ModJsonNewNumber(Def.dValueNum));
-        else if (Def.eType == MOD_SETTING_CHOICE && Def.lValueChoice >= 0 && Def.lValueChoice < Def.lChoiceCount)
-            ModJsonObjectSet(pRoot, Def.szKey, ModJsonNewString(Def.aszChoices[Def.lValueChoice]));
+        else if (const char *pszChoice = ModManagerSettingChoiceText(&Def))
+            ModJsonObjectSet(pRoot, Def.szKey, ModJsonNewString(pszChoice));
         else if (Def.eType == MOD_SETTING_STRING)
             ModJsonObjectSet(pRoot, Def.szKey, ModJsonNewString(Def.szValueStr));
     }
@@ -687,16 +675,6 @@ static bool HasPackagePath(const char *pszPath)
     return false;
 }
 
-static const char *BaseName(const char *pszPath)
-{
-    const char *pszBase = pszPath;
-    for (const char *p = pszPath; *p; p++) {
-        if (*p == '/' || *p == '\\')
-            pszBase = p + 1;
-    }
-    return pszBase;
-}
-
 // Lists a package that cannot be used, with the reason, so its card says why.
 static void AddErrorEntry(SModInfo &Info, const char *pszPath, const char *pszReason)
 {
@@ -710,7 +688,7 @@ static void AddErrorEntry(SModInfo &Info, const char *pszPath, const char *pszRe
     Info.bHasGamemode = false;
     SDL_strlcpy(Info.szPath, pszPath, sizeof(Info.szPath));
     if (!Info.szName[0])
-        SDL_strlcpy(Info.szName, BaseName(pszPath), sizeof(Info.szName));
+        SDL_strlcpy(Info.szName, PortHostBaseName(pszPath), sizeof(Info.szName));
     SDL_snprintf(Info.szNotice, sizeof(Info.szNotice), "Not loaded: %s", pszReason);
     SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "mods: %s: %s", pszPath, pszReason);
     s_Mods.aMods[s_Mods.lModCount++] = Info;
@@ -840,7 +818,7 @@ static void ScanModsDirectory(const char *pszDir, bool bShipped = false)
             else if (Entry.type == SDL_PATHTYPE_DIRECTORY)
                 TryLoadCandidate(szFull, false);
             else if (Entry.type == SDL_PATHTYPE_FILE &&
-                (EndsWithCaseInsensitive(pszName, ".zip") || EndsWithCaseInsensitive(pszName, ".obmod")))
+                (PortEndsWithNoCase(pszName, ".zip") || PortEndsWithNoCase(pszName, ".obmod")))
                 TryLoadCandidate(szFull, true);
         }
         SDL_free(pList->apszNames[i]);
@@ -978,7 +956,7 @@ static void RecomputeActivation()
                 const char *pszReason = 0;
                 if (j < 0)
                     pszReason = "Not loaded: missing dependency %s";
-                else if (!s_Mods.aMods[j].bEnabled)
+                else if (!s_Mods.aMods[j].bEnabled && !s_Mods.aMods[j].bBuiltin)
                     pszReason = "Not loaded: dependency %s is disabled";
                 else if (!abActive[j])
                     pszReason = "Not loaded: dependency %s is not active";
@@ -1220,7 +1198,7 @@ void ModManagerRefresh()
             }
         }
     }
-    const char *pszCustomLvl = s_ModCli.szCustomLevel[0] ? s_ModCli.szCustomLevel : SDL_getenv("OPENBLOOD_CUSTOM_LEVEL");
+    const char *pszCustomLvl = SDL_getenv("OPENBLOOD_CUSTOM_LEVEL");
     if (pszCustomLvl && pszCustomLvl[0])
         SDL_strlcpy(s_Mods.szActiveCustomLevel, pszCustomLvl, sizeof(s_Mods.szActiveCustomLevel));
     ValidateActiveGamemode();
@@ -1508,47 +1486,6 @@ const char *ModManagerSaveFolder()
     return s_Mods.bSafeMode ? "" : s_Mods.szSaveFolder;
 }
 
-bool ModManagerInstallZip(const char *pszZipPath, char *pszError, size_t lErrorSize)
-{
-    if (pszError && lErrorSize)
-        pszError[0] = 0;
-    SModPackage *pPkg = ModPackageOpen(pszZipPath);
-    if (!pPkg) {
-        if (pszError && lErrorSize)
-            SDL_strlcpy(pszError, "Could not open zip archive.", lErrorSize);
-        return false;
-    }
-    SModInfo Info;
-    char szReason[128] = "";
-    bool bValid = ParseManifest(pPkg, &Info, szReason, sizeof(szReason));
-    ModPackageClose(pPkg);
-    if (!bValid) {
-        if (pszError && lErrorSize)
-            SDL_snprintf(pszError, lErrorSize, "Archive does not contain a valid mod.json: %s.", szReason);
-        return false;
-    }
-    size_t lSize = 0;
-    void *pBytes = SDL_LoadFile(pszZipPath, &lSize);
-    if (!pBytes) {
-        if (pszError && lErrorSize)
-            SDL_strlcpy(pszError, "Failed to read zip file.", lErrorSize);
-        return false;
-    }
-    char szFolder[USER_FILE_MAX_PATH];
-    ModManagerModsFolder(szFolder, sizeof(szFolder));
-    char szDest[USER_FILE_MAX_PATH];
-    SDL_snprintf(szDest, sizeof(szDest), "%s/%s", szFolder, BaseName(pszZipPath));
-    bool bSaved = SDL_SaveFile(szDest, pBytes, lSize);
-    SDL_free(pBytes);
-    if (!bSaved) {
-        if (pszError && lErrorSize)
-            SDL_strlcpy(pszError, "Failed to copy zip into mods folder.", lErrorSize);
-        return false;
-    }
-    ModManagerRefresh();
-    return true;
-}
-
 // The active mod that serves pszRelativePath: the last in activation order
 // that has it, so a mod overrides the mods it depends on.
 static const SModInfo *VfsOwner(const char *pszRelativePath, size_t *plSize)
@@ -1803,6 +1740,19 @@ const SModSettingDef *ModManagerFindSetting(const char *pszModId, const char *ps
     return 0;
 }
 
+const char *ModManagerSettingChoiceText(const SModSettingDef *pDef)
+{
+    if (!pDef || pDef->eType != MOD_SETTING_CHOICE || pDef->lValueChoice < 0 || pDef->lValueChoice >= pDef->lChoiceCount)
+        return 0;
+    return pDef->aszChoices[pDef->lValueChoice];
+}
+
+bool ModManagerSettingChoiceIs(const char *pszModId, const char *pszKey, const char *pszChoice)
+{
+    const char *pszValue = ModManagerSettingChoiceText(ModManagerFindSetting(pszModId, pszKey));
+    return pszValue && SDL_strcasecmp(pszValue, pszChoice) == 0;
+}
+
 bool BuiltinModOption(const char *modId, const char *key)
 {
     const SModSettingDef *setting = ModManagerFindSetting(modId, key);
@@ -1828,8 +1778,8 @@ static bool SettingRequirementMet(const SModInfo &Mod, const char *pszRequires)
     const SModSettingDef *pRequired = ModManagerFindSetting(Mod.szId, szKey);
     if (!pRequired)
         return true;
-    if (pRequired->eType == MOD_SETTING_CHOICE && pRequired->lValueChoice >= 0 && pRequired->lValueChoice < pRequired->lChoiceCount)
-        return SDL_strcasecmp(pRequired->aszChoices[pRequired->lValueChoice], pszExpected) == 0;
+    if (const char *pszChoice = ModManagerSettingChoiceText(pRequired))
+        return SDL_strcasecmp(pszChoice, pszExpected) == 0;
     if (pRequired->eType == MOD_SETTING_STRING)
         return SDL_strcasecmp(pRequired->szValueStr, pszExpected) == 0;
     if (pRequired->eType == MOD_SETTING_BOOL) {

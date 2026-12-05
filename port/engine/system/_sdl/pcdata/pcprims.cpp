@@ -1,4 +1,6 @@
 #include "engine/system/_sdl/pcdata/pcprims.h"
+#include "engine/system/_sdl/pcdata/pcarray.h"
+#include "engine/system/_sdl/pcdata/pcerror.h"
 #include "engine/system/_sdl/pcdata/pcmaterials.h"
 #include "engine/system/_sdl/pcdata/pcprimsmap.h"
 #include "engine/system/_sdl/pcdata/pcmodels.h"
@@ -137,127 +139,20 @@ const uint16 WATER_TRUE_REFLECTION = 0xffff; // lTextureId of a patch drawn with
 const uint32 WATER_DRAWMODE = 0x4;           // every PS2 water record
 const uint32 NO_PLANE = 0x7e967699;         // 1e38f: SPrimHeaderStrip planes disabled
 
-// ---------------------------------------------------------------------------
-// Small containers (the port builds with -nostdinc++)
-
-template <class T> struct TArray {
-    T *p;
-    uint32 n;
-    uint32 cap;
-
-    TArray() : p(0), n(0), cap(0) {}
-    ~TArray() { free(p); }
-
-    bool Reserve(uint32 lCount)
-    {
-        if (lCount <= cap)
-            return true;
-        uint32 lNew = cap ? cap : 16;
-        while (lNew < lCount)
-            lNew *= 2;
-        T *pNew = static_cast<T *>(realloc(p, static_cast<size_t>(lNew) * sizeof(T)));
-        if (!pNew)
-            return false;
-        p = pNew;
-        cap = lNew;
-        return true;
-    }
-
-    bool Resize(uint32 lCount)
-    {
-        if (!Reserve(lCount))
-            return false;
-        n = lCount;
-        return true;
-    }
-
-    bool Push(const T &Value)
-    {
-        // Value may be an element of this array (FirstNew.Push(FirstNew[i])),
-        // which Reserve's realloc moves.
-        const T Copy = Value;
-        if (n == cap && !Reserve(n + 1))
-            return false;
-        p[n++] = Copy;
-        return true;
-    }
-
-    T &operator[](uint32 i) { return p[i]; }
-    const T &operator[](uint32 i) const { return p[i]; }
-    void Clear() { n = 0; }
-
-    // Hands the storage over (the caller frees it).
-    T *Detach()
-    {
-        T *pOut = p;
-        p = 0;
-        n = cap = 0;
-        return pOut;
-    }
-
-private:
-    TArray(const TArray &);
-    TArray &operator=(const TArray &);
-};
-
-struct SBytes : TArray<uint8> {
-    bool Put(const void *pData, uint32 lSize)
-    {
-        if (!Reserve(n + lSize))
-            return false;
-        memcpy(p + n, pData, lSize);
-        n += lSize;
-        return true;
-    }
-    bool U8(uint8 lValue) { return Put(&lValue, 1); }
-    bool U16(uint16 lValue) { return Put(&lValue, 2); }
-    bool U32(uint32 lValue) { return Put(&lValue, 4); }
-    bool I32(int32 lValue) { return Put(&lValue, 4); }
-    bool F32(float fValue) { return Put(&fValue, 4); }
-    bool Zero(uint32 lSize)
-    {
-        if (!Reserve(n + lSize))
-            return false;
-        memset(p + n, 0, lSize);
-        n += lSize;
-        return true;
-    }
-    bool Align(uint32 lAlign) { return Zero((lAlign - n % lAlign) % lAlign); }
-};
-
-inline uint32 Read32(const uint8 *p)
-{
-    uint32 v;
-    memcpy(&v, p, 4);
-    return v;
-}
-
-inline uint16 Read16(const uint8 *p)
-{
-    uint16 v;
-    memcpy(&v, p, 2);
-    return v;
-}
-
-inline float ReadF(const uint8 *p)
-{
-    float v;
-    memcpy(&v, p, 4);
-    return v;
-}
-
-inline void Write32(uint8 *p, uint32 v) { memcpy(p, &v, 4); }
-inline void Write16(uint8 *p, uint16 v) { memcpy(p, &v, 2); }
-inline void WriteF(uint8 *p, float v) { memcpy(p, &v, 4); }
+// Short names for the little-endian reads and writes: this file has hundreds.
+inline uint32 Read32(const uint8 *p) { return PortReadU32LE(p); }
+inline uint16 Read16(const uint8 *p) { return PortReadU16LE(p); }
+inline float ReadF(const uint8 *p) { return PortReadF32LE(p); }
+inline void Write32(uint8 *p, uint32 v) { PortWriteU32LE(p, v); }
+inline void Write16(uint8 *p, uint16 v) { PortWriteU16LE(p, v); }
+inline void WriteF(uint8 *p, float v) { PortWriteF32LE(p, v); }
 
 inline uint32 RoundUp16(uint32 v) { return (v + 15) & ~15u; }
 
 void SetError(SPcPrimsReport *pReport, const char *pszText)
 {
-    if (pReport && !pReport->szError[0]) {
-        strncpy(pReport->szError, pszText, sizeof(pReport->szError) - 1);
-        pReport->szError[sizeof(pReport->szError) - 1] = 0;
-    }
+    if (pReport && !pReport->szError[0])
+        PcCopyError(pReport->szError, sizeof(pReport->szError), pszText);
 }
 
 // ---------------------------------------------------------------------------
@@ -329,8 +224,8 @@ struct SOutBlock {
 };
 
 struct SBuilder {
-    TArray<SOutBlock> Blocks;
-    TArray<uint32> FreeHandles;     // reusable handles, taken from the back
+    TPcArray<SOutBlock> Blocks;
+    TPcArray<uint32> FreeHandles;     // reusable handles, taken from the back
     uint32 lReused;
     bool bFailed;
     // Strip-length blocks: the decoder reads only a chunk's m_lNrStrips bytes,
@@ -343,9 +238,9 @@ struct SBuilder {
         uint32 lUsed;
         uint32 lHandle;
     };
-    TArray<SLengthBlock> LengthBlocks;
-    TArray<uint32> PrefixKeys;      // 5 words per slot: 16 bytes, length
-    TArray<int32> PrefixBlocks;     // block index, -1 when empty
+    TPcArray<SLengthBlock> LengthBlocks;
+    TPcArray<uint32> PrefixKeys;      // 5 words per slot: 16 bytes, length
+    TPcArray<int32> PrefixBlocks;     // block index, -1 when empty
     uint32 lPrefixCount;
     uint32 lLengthsShared;
 
@@ -467,6 +362,22 @@ struct SBuilder {
             free(Blocks[i].pOwn);
     }
 
+    // Starts the output as a copy of every block of Src, kept byte for byte.
+    bool Keep(const SPcBuffer &Src)
+    {
+        if (!Blocks.Resize(Src.lNumHandles))
+            return false;
+        for (uint32 h = 0; h != Src.lNumHandles; h++) {
+            SOutBlock &B = Blocks[h];
+            B.pOwn = 0;
+            B.pSrc = h ? Src.Block(h) : 0;
+            B.lSize = h ? Src.Size(h) : 0;
+            B.lRefs = h ? Src.Refs(h) : 0;
+            B.lPad = h ? Src.Pad(h) : 0;
+        }
+        return true;
+    }
+
     void Release(uint32 h)
     {
         free(Blocks[h].pOwn);
@@ -521,7 +432,7 @@ struct SBuilder {
         return h;
     }
 
-    uint32 Add(const SBytes &Bytes) { return Add(Bytes.p, Bytes.n); }
+    uint32 Add(const SPcBytes &Bytes) { return Add(Bytes.p, Bytes.n); }
 
     void AddRef(uint32 h)
     {
@@ -1061,10 +972,10 @@ struct SObject {
     uint16 lFrameStep;
     uint32 lNrVertices;         // per key
     uint32 lStride;
-    TArray<SVertex> Vertices;   // lNrKeys * lNrVertices
-    TArray<uint32> Triangles;   // three indices each, PS2 winding
+    TPcArray<SVertex> Vertices;   // lNrKeys * lNrVertices
+    TPcArray<uint32> Triangles;   // three indices each, PS2 winding
     uint8 lRigidBoneId;
-    TArray<uint32> CopyBones;   // (rows, offset) pairs for lCopyBones
+    TPcArray<uint32> CopyBones;   // (rows, offset) pairs for lCopyBones
     uint32 lNrSlots;
     bool bHasNormals;
     // Static shadow objects (0x80 bytes, 16-byte vertices: position, colour
@@ -1072,7 +983,7 @@ struct SObject {
     bool bShadow;
     uint32 lShadowColor;        // object word 0x78 (D3DCOLOR)
     float aShadowMatrix[16];    // object words 0x38 to 0x74: texture projection, row vectors
-    TArray<uint8> Intensity;    // per vertex
+    TPcArray<uint8> Intensity;    // per vertex
     // Water patches (type 11 objects, 0xb0 bytes): pRecord holds the patch.
     bool bWater;
     bool bHasReflection2D;
@@ -1081,7 +992,7 @@ struct SObject {
     float fMirrorFogFar;
 };
 
-// Objects live in calloc'd memory: an all-zero TArray is a valid empty array.
+// Objects live in calloc'd memory: an all-zero TPcArray is a valid empty array.
 SObject *NewObject()
 {
     return static_cast<SObject *>(calloc(1, sizeof(SObject)));
@@ -1236,7 +1147,7 @@ bool ReadWater(const SPcBuffer &Pc, uint32 h, SObject *pObj)
 // Reads a PC mesh object. Returns false when it is not a mesh this converter
 // handles (the reason goes to the report counters).
 bool ReadObject(const SPcBuffer &Pc, const SPcMaterials &Materials, uint32 h, SObject *pObj, SPcPrimsReport *pReport,
-    TArray<uint32> *pInternals)
+    TPcArray<uint32> *pInternals)
 {
     const uint8 *p = Pc.Get(h, 0x30);
     if (!p || Read16(p + 2) != PRIMTYPE_OBJECT)
@@ -1332,7 +1243,8 @@ bool ReadObject(const SPcBuffer &Pc, const SPcMaterials &Materials, uint32 h, SO
         for (uint32 i = 0; i != lPairs; i++) {
             uint32 lBytes = Read32(pPalette + 8 * i);
             uint32 lOffset = Read32(pPalette + 8 * i + 4);
-            if (lBytes % 12 || lOffset % 12) {
+            // Each pair is bounded on its own, so the slot sum below cannot wrap.
+            if (lBytes % 12 || lOffset % 12 || lBytes / 12 > MAX_BONE_SLOTS) {
                 pReport->lObjectsFailed++;
                 return false;
             }
@@ -1468,10 +1380,10 @@ bool ReadObject(const SPcBuffer &Pc, const SPcMaterials &Materials, uint32 h, SO
 
 // Directed edge -> triangles, an open-addressing table of linked lists.
 struct SEdgeMap {
-    TArray<uint64> Keys;
-    TArray<int32> Heads;
-    TArray<int32> Next;         // per triangle corner (3 per triangle)
-    TArray<uint32> Tri;         // corner -> triangle
+    TPcArray<uint64> Keys;
+    TPcArray<int32> Heads;
+    TPcArray<int32> Next;         // per triangle corner (3 per triangle)
+    TPcArray<uint32> Tri;         // corner -> triangle
     uint32 lMask;
 
     static uint64 Key(uint32 a, uint32 b) { return (static_cast<uint64>(a) << 32) | b; }
@@ -1484,7 +1396,7 @@ struct SEdgeMap {
         return static_cast<uint32>(k);
     }
 
-    bool Build(const TArray<uint32> &Triangles)
+    bool Build(const TPcArray<uint32> &Triangles)
     {
         uint32 lCorners = Triangles.n;
         uint32 lSlots = 64;
@@ -1527,15 +1439,15 @@ struct SEdgeMap {
 };
 
 struct SStrips {
-    TArray<uint32> Indices;     // strip vertices back to back
-    TArray<uint32> Lengths;
+    TPcArray<uint32> Indices;     // strip vertices back to back
+    TPcArray<uint32> Lengths;
 };
 
 // Follows a strip as far as unused triangles allow. Marks the triangles it
 // takes with lStamp in Mark and lists them in Taken; returns how many
 // vertices it appended.
-uint32 ExtendStrip(const TArray<uint32> &Triangles, const SEdgeMap &Edges, const TArray<uint8> &Used, TArray<uint32> &Mark,
-    uint32 lStamp, TArray<uint32> &Strip, TArray<uint32> &Taken)
+uint32 ExtendStrip(const TPcArray<uint32> &Triangles, const SEdgeMap &Edges, const TPcArray<uint8> &Used, TPcArray<uint32> &Mark,
+    uint32 lStamp, TPcArray<uint32> &Strip, TPcArray<uint32> &Taken)
 {
     uint32 lAdded = 0;
     for (;;) {
@@ -1565,21 +1477,21 @@ uint32 ExtendStrip(const TArray<uint32> &Triangles, const SEdgeMap &Edges, const
     }
 }
 
-bool MakeStrips(const TArray<uint32> &Triangles, SStrips *pOut)
+bool MakeStrips(const TPcArray<uint32> &Triangles, SStrips *pOut)
 {
     uint32 lTris = Triangles.n / 3;
     SEdgeMap Edges;
     if (!Edges.Build(Triangles))
         return false;
-    TArray<uint8> Used;
-    TArray<uint32> Mark;
+    TPcArray<uint8> Used;
+    TPcArray<uint32> Mark;
     if (!Used.Resize(lTris) || !Mark.Resize(lTris))
         return false;
     memset(Used.p, 0, lTris);
     memset(Mark.p, 0, lTris * sizeof(uint32));
     uint32 lStamp = 0;
-    TArray<uint32> Trial, TrialTaken;
-    TArray<uint32> Best, BestTaken;
+    TPcArray<uint32> Trial, TrialTaken;
+    TPcArray<uint32> Best, BestTaken;
     for (uint32 t = 0; t != lTris; t++) {
         if (Used[t])
             continue;
@@ -1635,7 +1547,7 @@ int CompareStrips(const void *pA, const void *pB)
 bool SortStrips(SStrips *pStrips)
 {
     uint32 n = pStrips->Lengths.n;
-    TArray<SStripRef> Refs;
+    TPcArray<SStripRef> Refs;
     if (!Refs.Resize(n))
         return false;
     uint32 lOffset = 0;
@@ -1646,7 +1558,7 @@ bool SortStrips(SStrips *pStrips)
     }
     if (n > 1)
         qsort(Refs.p, n, sizeof(SStripRef), CompareStrips);
-    TArray<uint32> Indices;
+    TPcArray<uint32> Indices;
     if (!Indices.Resize(pStrips->Indices.n))
         return false;
     uint32 lOut = 0;
@@ -1668,9 +1580,9 @@ struct SChunk {
 };
 
 struct SPieces {
-    TArray<uint32> Indices;
-    TArray<uint32> Lengths;
-    TArray<SChunk> Chunks;
+    TPcArray<uint32> Indices;
+    TPcArray<uint32> Lengths;
+    TPcArray<SChunk> Chunks;
 };
 
 // Weight-block bytes a set of vertices needs (BuildWeightBlock's layout).
@@ -1781,17 +1693,23 @@ struct SBounds {
     }
 };
 
-// SPrimHeaderStrip (0x38) or SPrimHeaderStripBones (0x4c).
-uint32 AddTempHeader(SBuilder &Out, const SBounds &B, const uint16 *pBonesUsedLOD, uint32 lConstraints)
+// The SPrimHeaderStrip part every temp header starts with: planes disabled, then the bounds.
+void PutTempBounds(uint8 *a, const SBounds &B)
 {
-    uint8 a[0x50];
-    memset(a, 0, sizeof(a));
     Write32(a + 0x00, NO_PLANE);
     Write32(a + 0x10, NO_PLANE);
     for (uint32 k = 0; k != 3; k++) {
         WriteF(a + 0x20 + 4 * k, B.vMax[k]);
         WriteF(a + 0x2c + 4 * k, B.vMin[k]);
     }
+}
+
+// SPrimHeaderStrip (0x38) or SPrimHeaderStripBones (0x4c).
+uint32 AddTempHeader(SBuilder &Out, const SBounds &B, const uint16 *pBonesUsedLOD, uint32 lConstraints)
+{
+    uint8 a[0x50];
+    memset(a, 0, sizeof(a));
+    PutTempBounds(a, B);
     if (!pBonesUsedLOD)
         return Out.Add(a, 0x40);
     for (uint32 i = 0; i != 8; i++)
@@ -1809,12 +1727,7 @@ uint32 AddMirrorTempHeader(SBuilder &Out, const SBounds &B)
 {
     uint8 a[0x80];
     memset(a, 0, sizeof(a));
-    Write32(a + 0x00, NO_PLANE);
-    Write32(a + 0x10, NO_PLANE);
-    for (uint32 k = 0; k != 3; k++) {
-        WriteF(a + 0x20 + 4 * k, B.vMax[k]);
-        WriteF(a + 0x2c + 4 * k, B.vMin[k]);
-    }
+    PutTempBounds(a, B);
     return Out.Add(a, 0x80);
 }
 
@@ -1843,7 +1756,7 @@ int32 NormalComponent(float f)
 
 // One chunk packet: STROW start values, two zero words, STMOD (vertex packet)
 // or 0, UNPACK V4-16, then a 16-bit delta per element.
-void PutPacket(SBytes &Out, const int32 *pValues, uint32 lElems, uint32 lAddress, uint32 lStmod, bool bExtraQword)
+void PutPacket(SPcBytes &Out, const int32 *pValues, uint32 lElems, uint32 lAddress, uint32 lStmod, bool bExtraQword)
 {
     uint32 lStart = Out.n;
     for (uint32 k = 0; k != 4; k++)
@@ -1877,7 +1790,7 @@ void PutPacket(SBytes &Out, const int32 *pValues, uint32 lElems, uint32 lAddress
 // The PS2 VU1 weight block of a bone chunk (prm.md "Bone strips"): header,
 // one-bone pairs to a 0xff byte, two-, three- and four-bone entries, then an
 // empty copy list.
-void PutWeightBlock(SBytes &Out, const SObject &Obj, const uint32 *pIndices, uint32 lElems)
+void PutWeightBlock(SPcBytes &Out, const SObject &Obj, const uint32 *pIndices, uint32 lElems)
 {
     uint32 lStart = Out.n;
     uint32 n2 = 0, n3 = 0, n4 = 0;
@@ -2123,13 +2036,13 @@ bool EncodeSubPrim(SBuilder &Out, const SObject &Obj, const SPieces &Pieces, uin
     float fUVScale = 1.0f / static_cast<float>(1 << lShift);
     float fUVMul = static_cast<float>(1 << lShift);
 
-    SBytes ChunkTable, UVStream, ColorStream, WeightStream, TangentStream, BiNormalStream;
+    SPcBytes ChunkTable, UVStream, ColorStream, WeightStream, TangentStream, BiNormalStream;
     uint32 lKeyCount = Obj.lNrKeys;
-    // calloc'd: an all-zero TArray is a valid empty one (the port links no C++ runtime for new).
-    SBytes *aVertexStreams = static_cast<SBytes *>(calloc(lKeyCount, sizeof(SBytes)));
+    // calloc'd: an all-zero TPcArray is a valid empty one (the port links no C++ runtime for new).
+    SPcBytes *aVertexStreams = static_cast<SPcBytes *>(calloc(lKeyCount, sizeof(SPcBytes)));
     if (!aVertexStreams)
         return false;
-    TArray<int32> Values;
+    TPcArray<int32> Values;
     uint32 lChunkSize = bBones ? 0x24 : 0x1c;
     uint32 lVertexAddress = bBones ? BONE_VERTEX_ADDRESS : STRIPS_VERTEX_ADDRESS;
     uint32 lUVAddress = bBones ? BONE_UV_ADDRESS : STRIPS_UV_ADDRESS;
@@ -2269,7 +2182,7 @@ bool EncodeSubPrim(SBuilder &Out, const SObject &Obj, const SPieces &Pieces, uin
                 Out.AddRef(lTangents);
         }
         if (bOk && lKeyCount > 1) {
-            SBytes Keys;
+            SPcBytes Keys;
             Keys.U16(static_cast<uint16>(lKeyCount));
             Keys.U16(Obj.lFrameStart);
             Keys.U16(static_cast<uint16>(Obj.lFrameStart + (lKeyCount - 1) * Obj.lFrameStep));
@@ -2356,8 +2269,7 @@ bool EncodeSubPrim(SBuilder &Out, const SObject &Obj, const SPieces &Pieces, uin
         // pc_shading: a skinned material's terms after the bone record (the
         // port draws it per pixel, zoldviewpcmaterialsdl.cpp): bump-mapped
         // Standard and SkinCloth, reflecting Standard (sunglasses) and Glass.
-        if ((Setup.bPcFx && (Setup.PcFx.lFlags & (PCMATFX_BUMP | PCMATFX_REFLECTION))) ||
-            (Setup.bStripFx && Setup.PcFx.lTechnique == PCMATFX_TECH_GLASS)) {
+        if (bBonePcMat) {
             memcpy(r + PCMATFX_BONE_OFFSET, &Setup.PcFx, sizeof(Setup.PcFx));
             pSub->lRecordSize = PCMATFX_BONE_OFFSET + sizeof(Setup.PcFx);
             pReport->lPcMaterialFx++;
@@ -2369,7 +2281,7 @@ bool EncodeSubPrim(SBuilder &Out, const SObject &Obj, const SPieces &Pieces, uin
 // Planes of a convex InsideBound mesh: one per distinct face plane, facing out.
 uint32 AddInsideCheckData(SBuilder &Out, const SObject &Obj)
 {
-    TArray<float> Planes;
+    TPcArray<float> Planes;
     float vCen[3] = { 0.0f, 0.0f, 0.0f };
     for (uint32 i = 0; i != Obj.lNrVertices; i++) {
         for (uint32 k = 0; k != 3; k++)
@@ -2412,7 +2324,7 @@ uint32 AddInsideCheckData(SBuilder &Out, const SObject &Obj)
     }
     if (!Planes.n)
         return 0;
-    SBytes Data;
+    SPcBytes Data;
     Data.U32(Planes.n / 4);
     Data.Put(Planes.p, Planes.n * 4);
     return Out.Add(Data);
@@ -2442,8 +2354,8 @@ const uint32 VIF_UNPACK_V3_16_OFFSETS = 0x79008002; // masked V3-16, TOPS+2 (| e
 const uint32 VIF_UNPACK_V4_8_INDICES = 0x6e008082;  // V4-8, TOPS+0x82 (| quadwords << 16)
 
 struct SShadowBatch {
-    TArray<uint32> Vertices;    // object vertex indices
-    TArray<uint8> Indices;      // batch index bytes
+    TPcArray<uint32> Vertices;    // object vertex indices
+    TPcArray<uint8> Indices;      // batch index bytes
     uint32 lTriangles;
 };
 
@@ -2474,7 +2386,7 @@ void ShadowAddStrip(SShadowBatch *pB, const uint32 *pStrip, uint32 lLength)
 {
     // Strips start on an even index so the decoder's winding parity holds.
     if (pB->Indices.n & 1)
-        pB->Indices.Push(static_cast<uint8>(pB->Indices.n ? (pB->Indices[pB->Indices.n - 1] | SHADOW_NO_KICK) : SHADOW_NO_KICK));
+        pB->Indices.Push(static_cast<uint8>(pB->Indices[pB->Indices.n - 1] | SHADOW_NO_KICK));
     for (uint32 i = 0; i != lLength; i++) {
         int32 lIndex = ShadowFindVertex(*pB, pStrip[i]);
         if (lIndex < 0) {
@@ -2513,7 +2425,7 @@ void ShadowBatchBounds(const SObject &Obj, const SShadowBatch &B, float *pCen, f
 // open by a fraction of a step. Unlike the strips' grid it may be finer than
 // 1/64 unit: a 1/64 floor collapses the PC meshes' sliver triangles, whose
 // vertices lie closer than that.
-float ShadowMeshScale(const SObject &Obj, const TArray<SShadowBatch *> &Batches)
+float ShadowMeshScale(const SObject &Obj, const TPcArray<SShadowBatch *> &Batches)
 {
     float fNeed = 1.0f / 1048576.0f;
     for (uint32 b = 0; b != Batches.n; b++) {
@@ -2534,7 +2446,7 @@ float ShadowMeshScale(const SObject &Obj, const TArray<SShadowBatch *> &Batches)
     return fScale;
 }
 
-void PutShadowBatch(SBytes &Out, const SObject &Obj, const SShadowBatch &B, float fScale)
+void PutShadowBatch(SPcBytes &Out, const SObject &Obj, const SShadowBatch &B, float fScale)
 {
     float vCen[3], fHalf, fAbs;
     ShadowBatchBounds(Obj, B, vCen, &fHalf, &fAbs);
@@ -2542,7 +2454,7 @@ void PutShadowBatch(SBytes &Out, const SObject &Obj, const SShadowBatch &B, floa
     for (uint32 k = 0; k != 3; k++)
         aRow[k] = RoundToInt(vCen[k] / fScale);
     float fRadius2 = 0.0f;
-    TArray<int16> Offsets;
+    TPcArray<int16> Offsets;
     Offsets.Resize(B.Vertices.n * 3);
     for (uint32 i = 0; i != B.Vertices.n; i++) {
         float d2 = 0.0f;
@@ -2600,7 +2512,7 @@ bool EncodeShadow(SBuilder &Out, const SPcMaterial *pMat, const SObject &Obj, SS
     if (!MakeStrips(Obj.Triangles, &Strips) || !SortStrips(&Strips))
         return false;
     // Batches.
-    TArray<SShadowBatch *> Batches;
+    TPcArray<SShadowBatch *> Batches;
     SShadowBatch *pBatch = static_cast<SShadowBatch *>(calloc(1, sizeof(SShadowBatch)));
     if (!pBatch || !Batches.Push(pBatch))
         return false;
@@ -2628,7 +2540,7 @@ bool EncodeShadow(SBuilder &Out, const SPcMaterial *pMat, const SObject &Obj, SS
         }
         lFirst += lLength;
     }
-    SBytes Stream;
+    SPcBytes Stream;
     uint32 lTriangles = 0;
     const float fScale = ShadowMeshScale(Obj, Batches);
     for (uint32 b = 0; b != Batches.n; b++) {
@@ -2664,13 +2576,13 @@ bool EncodeShadow(SBuilder &Out, const SPcMaterial *pMat, const SObject &Obj, SS
     uint8 *r = pSub->aRecord;
     r[0] = 0;
     r[1] = 1;
-    Write16(r + 2, 10);                         // PRIMTYPE_SHADOW_MESH
-    Write16(r + 4, bTextured && pMat ? pMat->lDiffuseMap : 0);
+    Write16(r + 2, PRIMTYPE_SHADOW_MESH);
+    Write16(r + 4, bTextured ? pMat->lDiffuseMap : 0);
     r[0x0c] = Obj.lLODMask;
     uint32 lMode = Obj.lPcDrawMode & DRAWMODE_HIDDEN;
-    if (!bTextured)
+    if (!bTextured) {
         lMode |= DRAWMODE_CLAMP_U | DRAWMODE_CLAMP_V;
-    else if (pMat) {
+    } else {
         if (pMat->bClampU)
             lMode |= DRAWMODE_CLAMP_U;
         if (pMat->bClampV)
@@ -2852,7 +2764,7 @@ struct SScatterGrid {
     uint32 lColumns;
 };
 
-static const float *ScatterPosition(const SScatterGrid &G, uint32 x, uint32 z, float *pOut)
+const float *ScatterPosition(const SScatterGrid &G, uint32 x, uint32 z, float *pOut)
 {
     const uint8 *v = G.pVertices + PC_SCATTER_VERTEX * (z * G.lColumns + x);
     for (uint32 c = 0; c != 3; c++)
@@ -2860,7 +2772,7 @@ static const float *ScatterPosition(const SScatterGrid &G, uint32 x, uint32 z, f
     return pOut;
 }
 
-static uint8 ScatterByte(float f)
+uint8 ScatterByte(float f)
 {
     float v = f * 255.0f;
     return static_cast<uint8>(v < 0.0f ? 0 : (v > 255.0f ? 255 : static_cast<int32>(v)));
@@ -2925,7 +2837,7 @@ bool EncodeScatter(SBuilder &Out, const SPcBuffer &Pc, const SPcMaterials &Mater
         if (!(vScale[c] > 1e-6f))
             vScale[c] = 1e-6f;
     }
-    SBytes Block;
+    SPcBytes Block;
     uint8 r[SCATTER_RECORD_SIZE];
     memset(r, 0, sizeof(r));
     const SPcMaterial *pMat = PcFindMaterial(&Materials, Read16(p + 0x12));
@@ -2993,7 +2905,7 @@ bool EncodeScatter(SBuilder &Out, const SPcBuffer &Pc, const SPcMaterials &Mater
     r[0x9c] = pMat ? (pMat->bAlphaTest ? static_cast<uint8>(pMat->lAlphaRef >> 1) : 0) : 0x3f;
     // Master tiles and objects in one block, as PrimInstanceCreateScatter and
     // the port's grass draw read the objects right after the tiles.
-    SBytes Master;
+    SPcBytes Master;
     Master.Put(pMasterPc, SCATTER_MASTER_TILES);
     for (uint32 i = 0; i != lObjects; i++) {
         const uint8 *q = pMasterPc + SCATTER_MASTER_TILES + PC_SCATTER_OBJECT * i;
@@ -3064,7 +2976,7 @@ bool EncodeScatter(SBuilder &Out, const SPcBuffer &Pc, const SPcMaterials &Mater
 // chain whose shortest side is more than a fifth of the next keeps its
 // surface without a reflection (M09's water mirror, the only one). A chain
 // that fails clears DRAWMODE_MIRROR_MASK again.
-bool MirrorChain(TArray<SSubPrim> &Subs, const TArray<uint32> &Chain, const SBounds &B)
+bool MirrorChain(TPcArray<SSubPrim> &Subs, const TPcArray<uint32> &Chain, const SBounds &B)
 {
     bool bAny = false;
     for (uint32 c = 0; c != Chain.n; c++) {
@@ -3099,7 +3011,7 @@ bool MirrorChain(TArray<SSubPrim> &Subs, const TArray<uint32> &Chain, const SBou
 
 // Converts one object into one or more sub-prims (more when it needs over
 // MAX_CHUNKS chunks).
-bool ConvertObject(SBuilder &Out, const SPcMaterials &Materials, const SObject &Obj, uint32 lObjectIndex, TArray<SSubPrim> &Subs,
+bool ConvertObject(SBuilder &Out, const SPcMaterials &Materials, const SObject &Obj, uint32 lObjectIndex, TPcArray<SSubPrim> &Subs,
     uint32 lDot3MinTriangles, SPcPrimsReport *pReport)
 {
     const SPcMaterial *pMat = PcFindMaterial(&Materials, Obj.lMaterialId);
@@ -3310,7 +3222,7 @@ bool AddDecalPrims(SBuilder &Out, const SPcDecalSystems &Systems, uint32 lPcHand
         return true;
     const float fScale = 1000.0f / 32767.0f;
     const float fTop = static_cast<float>(DECAL_TRIANGLES - 1);
-    SBytes Vertices, UVs;
+    SPcBytes Vertices, UVs;
     int32 aValues[DECAL_CHUNK_ELEMS * 4];
     static const int32 s_aCorner[3][2] = { { 0, 32767 }, { 0, 0 }, { 32767, 0 } };
     static const int32 s_aCornerUV[3][2] = { { 0, 512 }, { 0, 0 }, { 512, 0 } };
@@ -3448,25 +3360,17 @@ static bool ConvertPrimsOnce(const uint8 *pPrm, size_t lPrmSize, const uint8 *pM
     char szMatError[96] = "";
     if (!PcParseMaterials(pMat, lMatSize, &Materials, szMatError, sizeof(szMatError))) {
         char szError[160];
-        snprintf(szError, sizeof(szError), "materials: %s", szMatError);
+        PcPrefixError(szError, sizeof(szError), "materials", szMatError);
         SetError(pReport, szError);
         return false;
     }
     pReport->lHandlesIn = Pc.lNumHandles;
 
     SBuilder Out;
-    if (!Out.Blocks.Resize(Pc.lNumHandles)) {
+    if (!Out.Keep(Pc)) {
         PcFreeMaterials(&Materials);
         SetError(pReport, "out of memory");
         return false;
-    }
-    for (uint32 h = 0; h != Pc.lNumHandles; h++) {
-        SOutBlock &B = Out.Blocks[h];
-        B.pOwn = 0;
-        B.pSrc = h ? Pc.Block(h) : 0;
-        B.lSize = h ? Pc.Size(h) : 0;
-        B.lRefs = h ? Pc.Refs(h) : 0;
-        B.lPad = h ? Pc.Pad(h) : 0;
     }
     // Decal prims come first after the PC handles, where PcConvertProperties
     // expects them.
@@ -3475,7 +3379,7 @@ static bool ConvertPrimsOnce(const uint8 *pPrm, size_t lPrmSize, const uint8 *pM
         char szDecalError[128] = "";
         if (!PcFindDecalSystems(pPrp, lPrpSize, &Systems, szDecalError, sizeof(szDecalError))) {
             char szError[160];
-            snprintf(szError, sizeof(szError), "properties: %s", szDecalError);
+            PcPrefixError(szError, sizeof(szError), "properties", szDecalError);
             SetError(pReport, szError);
             PcFreeMaterials(&Materials);
             return false;
@@ -3489,11 +3393,11 @@ static bool ConvertPrimsOnce(const uint8 *pPrm, size_t lPrmSize, const uint8 *pM
 
     // Pass 1: read every object header and its objects; count the references
     // the converted structures held to PC internals.
-    TArray<SHeader> Headers;
-    TArray<SObject *> Objects;          // by object handle order of first use
-    TArray<int32> ObjectIndex;          // PC handle -> index in Objects, or -1
-    TArray<uint32> Consumed;            // PC handle -> references from consumed structures
-    TArray<uint32> Internals;
+    TPcArray<SHeader> Headers;
+    TPcArray<SObject *> Objects;          // by object handle order of first use
+    TPcArray<int32> ObjectIndex;          // PC handle -> index in Objects, or -1
+    TPcArray<uint32> Consumed;            // PC handle -> references from consumed structures
+    TPcArray<uint32> Internals;
     ObjectIndex.Resize(Pc.lNumHandles);
     Consumed.Resize(Pc.lNumHandles);
     for (uint32 h = 0; h != Pc.lNumHandles; h++) {
@@ -3602,10 +3506,10 @@ static bool ConvertPrimsOnce(const uint8 *pPrm, size_t lPrmSize, const uint8 *pM
     }
 
     // Pass 2: objects -> sub-prims.
-    TArray<SSubPrim> Subs;
-    TArray<uint32> FirstSub;            // per object: first index into Subs
-    TArray<uint32> NrSubs;
-    TArray<uint32> SubHandle;           // per sub-prim: the handle it was first placed at
+    TPcArray<SSubPrim> Subs;
+    TPcArray<uint32> FirstSub;            // per object: first index into Subs
+    TPcArray<uint32> NrSubs;
+    TPcArray<uint32> SubHandle;           // per sub-prim: the handle it was first placed at
     FirstSub.Resize(Objects.n);
     NrSubs.Resize(Objects.n);
     for (uint32 i = 0; i != Objects.n && !bFailed; i++) {
@@ -3622,13 +3526,13 @@ static bool ConvertPrimsOnce(const uint8 *pPrm, size_t lPrmSize, const uint8 *pM
 
     // Pass 3: chains. The header's handle holds the chain's first record; each
     // object's handle holds its first sub-prim.
-    TArray<uint8> ObjectPlaced;
+    TPcArray<uint8> ObjectPlaced;
     ObjectPlaced.Resize(Objects.n);
     if (Objects.n)
         memset(ObjectPlaced.p, 0, Objects.n);
-    TArray<uint32> Chain;               // sub-prim indices
-    TArray<uint32> ChainSlots;          // per chain element: its object's place in the header's table
-    TArray<uint32> ChainHandles;
+    TPcArray<uint32> Chain;               // sub-prim indices
+    TPcArray<uint32> ChainSlots;          // per chain element: its object's place in the header's table
+    TPcArray<uint32> ChainHandles;
     for (uint32 hi = 0; hi != Headers.n && !bFailed; hi++) {
         const SHeader &Header = Headers[hi];
         Chain.Clear();
@@ -3651,7 +3555,7 @@ static bool ConvertPrimsOnce(const uint8 *pPrm, size_t lPrmSize, const uint8 *pM
             }
         }
         bool bRigid = false, bWeighted = false;
-        TArray<uint32> HeaderObjects;
+        TPcArray<uint32> HeaderObjects;
         const uint8 *pTable = Pc.Block(Header.lObjectTable);
         for (uint32 j = 0; j != Header.lNumObjects; j++) {
             uint32 o = Read32(pTable + 4 * j);
@@ -3683,7 +3587,7 @@ static bool ConvertPrimsOnce(const uint8 *pPrm, size_t lPrmSize, const uint8 *pM
         pReport->lHeaders++;
         // Handles: chain element i>0 goes to its object's handle when that is
         // the object's first sub-prim and the handle is still free, else new.
-        TArray<uint32> Handles;
+        TPcArray<uint32> Handles;
         for (uint32 c = 0; c != Chain.n; c++) {
             const SSubPrim &Sub = Subs[Chain[c]];
             uint32 lObj = Sub.lObject;
@@ -3762,9 +3666,9 @@ static bool ConvertPrimsOnce(const uint8 *pPrm, size_t lPrmSize, const uint8 *pM
             }
             if (lDistinct > 1) {
                 lNumVariants = lMaxVariant + 1;
-                SBytes Array;
+                SPcBytes Array;
                 for (uint32 v = 0; v != lNumVariants; v++) {
-                    SBytes List;
+                    SPcBytes List;
                     uint32 lCount = 0;
                     for (uint32 c = 0; v && c != Chain.n; c++) {
                         const SSubPrim &Sub = Subs[Chain[c]];
@@ -4011,7 +3915,7 @@ bool PcConvertPrims(const uint8 *pPrm, size_t lPrmSize, const uint8 *pMat, size_
     PcFreePrimsObjectMap(&Map);
     if (!bOk) {
         char szError[160];
-        snprintf(szError, sizeof(szError), "collision: %s", ColiReport.szError);
+        PcPrefixError(szError, sizeof(szError), "collision", ColiReport.szError);
         SetError(pReport, szError);
         free(*ppOut);
         *ppOut = 0;
@@ -4068,10 +3972,10 @@ inline int32 Cell(float f)
 // Points with a group each, hashed by cell, to count which groups a set of
 // points lies on.
 struct SPointSet {
-    TArray<float> Points;
-    TArray<uint32> Group;
-    TArray<int32> Heads;
-    TArray<int32> Next;
+    TPcArray<float> Points;
+    TPcArray<uint32> Group;
+    TPcArray<int32> Heads;
+    TPcArray<int32> Next;
     uint32 lGroups;
 
     SPointSet() : lGroups(0) {}
@@ -4210,14 +4114,14 @@ struct SMerge {
     SPcBuffer Ps2;
     SPcBuffer Pc;
     SPcMaterials Materials;
-    TArray<int32> PieceOf;          // PS2 handle -> piece, -1 not decoded, -2 not decodable
-    TArray<SPs2Piece> Pieces;
-    TArray<float> Ps2Points;
-    TArray<float> PcPoints;
-    TArray<SItem> Items;
-    TArray<SVariantSet> Sets;
-    TArray<SGroup> Groups;
-    TArray<SAddition> Additions;
+    TPcArray<int32> PieceOf;          // PS2 handle -> piece, -1 not decoded, -2 not decodable
+    TPcArray<SPs2Piece> Pieces;
+    TPcArray<float> Ps2Points;
+    TPcArray<float> PcPoints;
+    TPcArray<SItem> Items;
+    TPcArray<SVariantSet> Sets;
+    TPcArray<SGroup> Groups;
+    TPcArray<SAddition> Additions;
     PcModelsLogFn pfnLog;
     void *pLogContext;
 
@@ -4300,7 +4204,7 @@ int32 Ps2Piece(SMerge &M, uint32 h)
 }
 
 // The weighted objects of a PC skinned header, with their positions.
-bool ReadPcParts(SMerge &M, const SHeader &Header, TArray<SPcPart> &Parts)
+bool ReadPcParts(SMerge &M, const SHeader &Header, TPcArray<SPcPart> &Parts)
 {
     const uint8 *pTable = M.Pc.Block(Header.lObjectTable);
     for (uint32 i = 0; i != Header.lNumObjects; i++) {
@@ -4355,7 +4259,7 @@ bool SameBoneName(const uint8 *a, const uint8 *b)
 // with the same bind pose; a PC bone the PS2 lacks takes its nearest ancestor
 // the PS2 has. lUsable is the PS2's LOD 0 bone count: bones past it are not
 // updated at LOD 0, so they also go to an ancestor.
-bool MapBones(const SMerge &M, const uint8 *pPs2Root, const SBoneData &PcBones, uint32 lUsable, TArray<uint32> &Map)
+bool MapBones(const SMerge &M, const uint8 *pPs2Root, const SBoneData &PcBones, uint32 lUsable, TPcArray<uint32> &Map)
 {
     uint32 lPs2Bones = Read16(pPs2Root + 0x48);
     const uint8 *pPs2Defs = M.Ps2.Get(Read32(pPs2Root + 0x70), lPs2Bones * BONE_DEFINITION);
@@ -4385,7 +4289,7 @@ bool MapBones(const SMerge &M, const uint8 *pPs2Root, const SBoneData &PcBones, 
     }
     if (lFound != lPs2Bones)
         return false;
-    TArray<uint32> Mapped;
+    TPcArray<uint32> Mapped;
     if (!Mapped.Resize(PcBones.lNumBones))
         return false;
     for (uint32 j = 0; j != PcBones.lNumBones; j++) {
@@ -4423,8 +4327,8 @@ bool MapBones(const SMerge &M, const uint8 *pPs2Root, const SBoneData &PcBones, 
 bool PlaceSlots(SMerge &M, SVariantSet &Set, uint32 lFirstGroup, const SPointSet &Points, char *pszWhy, size_t lWhy)
 {
     uint32 lGroups = M.Groups.n - lFirstGroup;
-    TArray<uint32> SlotKeys;
-    TArray<int32> ItemSlot;
+    TPcArray<uint32> SlotKeys;
+    TPcArray<int32> ItemSlot;
     if (!ItemSlot.Resize(Set.lNrItems))
         return false;
     for (uint32 i = 0; i != Set.lNrItems; i++) {
@@ -4441,13 +4345,13 @@ bool PlaceSlots(SMerge &M, SVariantSet &Set, uint32 lFirstGroup, const SPointSet
         ItemSlot[i] = static_cast<int32>(s);
     }
     uint32 lSlots = SlotKeys.n;
-    TArray<uint32> SlotTriangles;
-    TArray<uint32> Candidates;      // per slot: groups, best first, ~0u ends
+    TPcArray<uint32> SlotTriangles;
+    TPcArray<uint32> Candidates;      // per slot: groups, best first, ~0u ends
     const uint32 lStride = MAX_SLOT_CANDIDATES + 1;
     if (!SlotTriangles.Resize(lSlots) || !Candidates.Resize(lSlots * lStride))
         return false;
     float aShares[MAX_GROUPS];
-    TArray<float> Query;
+    TPcArray<float> Query;
     for (uint32 s = 0; s != lSlots; s++) {
         Query.Clear();
         SlotTriangles[s] = 0;
@@ -4486,9 +4390,9 @@ bool PlaceSlots(SMerge &M, SVariantSet &Set, uint32 lFirstGroup, const SPointSet
     }
     // Unique slots first, then a search over the ambiguous ones for a
     // placement that gives every material its triangles.
-    TArray<int32> Left;
-    TArray<uint32> Assigned;
-    TArray<uint32> Ambiguous;
+    TPcArray<int32> Left;
+    TPcArray<uint32> Assigned;
+    TPcArray<uint32> Ambiguous;
     if (!Left.Resize(lGroups ? lGroups : 1) || !Assigned.Resize(lSlots ? lSlots : 1))
         return false;
     for (uint32 g = 0; g != lGroups; g++)
@@ -4606,7 +4510,7 @@ int32 GroupForMaterial(const SMerge &M, uint32 lFirstGroup, uint16 lMaterialId, 
 
 // Pairs one PS2 character with one PC header; on success fills M.Sets,
 // M.Items, M.Groups and M.Additions for it. pszWhy says why not.
-bool PairCharacter(SMerge &M, uint32 lRoot, const TArray<uint32> &Chain, const TArray<SPcPart> &Parts, char *pszWhy, size_t lWhy,
+bool PairCharacter(SMerge &M, uint32 lRoot, const TPcArray<uint32> &Chain, const TPcArray<SPcPart> &Parts, char *pszWhy, size_t lWhy,
     uint32 *pPlaced)
 {
     const uint8 *pRoot = M.Ps2.Block(lRoot);
@@ -4854,7 +4758,7 @@ const uint8 *OutBlock(const SBuilder &Out, uint32 h)
 
 // Checks that a paired character fits before anything is written: the chain
 // and every variant list stay within the engine's active prims.
-bool CharacterFits(const SMerge &M, const TArray<uint32> &Chain, const TArray<SPcPart> &Parts)
+bool CharacterFits(const SMerge &M, const TPcArray<uint32> &Chain, const TPcArray<SPcPart> &Parts)
 {
     uint32 lNew = 0;
     for (uint32 a = 0; a != M.Additions.n; a++) {
@@ -4880,16 +4784,16 @@ bool CharacterFits(const SMerge &M, const TArray<uint32> &Chain, const TArray<SP
 }
 
 // Writes the paired character into the output buffer.
-bool ApplyCharacter(SMerge &M, SBuilder &Out, const TArray<uint32> &Chain, const TArray<SPcPart> &Parts, const TArray<uint32> &BoneMap,
+bool ApplyCharacter(SMerge &M, SBuilder &Out, const TPcArray<uint32> &Chain, const TPcArray<SPcPart> &Parts, const TPcArray<uint32> &BoneMap,
     SPcModelsReport *pReport, uint32 *plSubPrims)
 {
     SPcPrimsReport PrimsReport;
     memset(&PrimsReport, 0, sizeof(PrimsReport));
     *plSubPrims = 0;
     // Each distinct PC object is converted once (variants share identical meshes).
-    TArray<uint32> FirstNew;        // per addition: first entry of NewHandles
-    TArray<uint32> NrNew;
-    TArray<uint32> NewHandles;
+    TPcArray<uint32> FirstNew;        // per addition: first entry of NewHandles
+    TPcArray<uint32> NrNew;
+    TPcArray<uint32> NewHandles;
     for (uint32 a = 0; a != M.Additions.n; a++) {
         const SPcPart &P = Parts[M.Additions[a].lPart];
         uint32 lSame = a;
@@ -4904,13 +4808,13 @@ bool ApplyCharacter(SMerge &M, SBuilder &Out, const TArray<uint32> &Chain, const
             continue;
         }
         SObject *pObj = NewObject();
-        TArray<uint32> Internals;
+        TPcArray<uint32> Internals;
         if (!pObj || !ReadObject(M.Pc, M.Materials, P.lHandle, pObj, &PrimsReport, &Internals)) {
             DeleteObject(pObj);
             return false;
         }
         // The palette in PS2 bones: one matrix per pair, in slot order.
-        TArray<uint32> Pairs;
+        TPcArray<uint32> Pairs;
         for (uint32 i = 0; i + 1 < pObj->CopyBones.n; i += 2) {
             uint32 lCount = pObj->CopyBones[i] / 4, lFirst = pObj->CopyBones[i + 1] / 16;
             for (uint32 k = 0; k != lCount; k++) {
@@ -4926,7 +4830,7 @@ bool ApplyCharacter(SMerge &M, SBuilder &Out, const TArray<uint32> &Chain, const
         pObj->CopyBones.Clear();
         for (uint32 i = 0; i != Pairs.n; i++)
             pObj->CopyBones.Push(Pairs[i]);
-        TArray<SSubPrim> Subs;
+        TPcArray<SSubPrim> Subs;
         bool bOk = ConvertObject(Out, M.Materials, *pObj, 0, Subs, 0xffffffffu, &PrimsReport) && Subs.n;
         DeleteObject(pObj);
         if (!bOk)
@@ -5009,7 +4913,7 @@ bool ApplyCharacter(SMerge &M, SBuilder &Out, const TArray<uint32> &Chain, const
             bDone = bDone || (M.Sets[t].lList == Set.lList && M.Sets[t].bAdds);
         if (bDone)
             continue;               // a list two variants share grows once
-        SBytes List;
+        SPcBytes List;
         const uint8 *pOld = OwnBlock(Out, Set.lList);
         if (!pOld || !List.Put(pOld, Set.lNrItems * VARIANT_RECORD))
             return false;
@@ -5068,7 +4972,7 @@ bool PcMergeCharacterModels(const uint8 *pPs2Prm, size_t lPs2Size, const uint8 *
     }
     char szMatError[96] = "";
     if (!PcParseMaterials(pPcMat, lPcMatSize, &M.Materials, szMatError, sizeof(szMatError))) {
-        snprintf(pReport->szError, sizeof(pReport->szError), "materials: %s", szMatError);
+        PcPrefixError(pReport->szError, sizeof(pReport->szError), "materials", szMatError);
         return false;
     }
     pReport->lHandlesIn = M.Ps2.lNumHandles;
@@ -5080,7 +4984,7 @@ bool PcMergeCharacterModels(const uint8 *pPs2Prm, size_t lPs2Size, const uint8 *
         M.PieceOf[h] = -1;
 
     // PS2 chain roots: bone strips (pack 7) no record links to.
-    TArray<uint8> Linked;
+    TPcArray<uint8> Linked;
     if (!Linked.Resize(M.Ps2.lNumHandles)) {
         snprintf(pReport->szError, sizeof(pReport->szError), "out of memory");
         return false;
@@ -5105,7 +5009,7 @@ bool PcMergeCharacterModels(const uint8 *pPs2Prm, size_t lPs2Size, const uint8 *
             Linked[n] = 1;
     }
     // PC skinned headers.
-    TArray<SHeader> PcHeaders;
+    TPcArray<SHeader> PcHeaders;
     for (uint32 h = 1; h != M.Pc.lNumHandles; h++) {
         SHeader Header;
         if (M.Pc.Type(h) == PRIMTYPE_OBJECT_HEADER && M.Pc.Size(h) == 0x40 && ReadHeader(M.Pc, h, &Header) && (Header.lPropertyFlags & 8) &&
@@ -5114,22 +5018,14 @@ bool PcMergeCharacterModels(const uint8 *pPs2Prm, size_t lPs2Size, const uint8 *
     }
 
     SBuilder Out;
-    if (!Out.Blocks.Resize(M.Ps2.lNumHandles)) {
+    if (!Out.Keep(M.Ps2)) {
         snprintf(pReport->szError, sizeof(pReport->szError), "out of memory");
         return false;
     }
-    for (uint32 h = 0; h != M.Ps2.lNumHandles; h++) {
-        SOutBlock &B = Out.Blocks[h];
-        B.pOwn = 0;
-        B.pSrc = h ? M.Ps2.Block(h) : 0;
-        B.lSize = h ? M.Ps2.Size(h) : 0;
-        B.lRefs = h ? M.Ps2.Refs(h) : 0;
-        B.lPad = h ? M.Ps2.Pad(h) : 0;
-    }
 
-    TArray<uint32> Chain;
-    TArray<SPcPart> Parts;
-    TArray<uint32> BoneMap;
+    TPcArray<uint32> Chain;
+    TPcArray<SPcPart> Parts;
+    TPcArray<uint32> BoneMap;
     char szLine[512];
     for (uint32 lRoot = 1; lRoot != M.Ps2.lNumHandles; lRoot++) {
         if (Linked[lRoot] || !IsBoneStrips(M.Ps2, lRoot))

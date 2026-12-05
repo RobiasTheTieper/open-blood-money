@@ -1,4 +1,5 @@
 #include "engine/drawing/old/_sdl/primdecodesdl.h"
+#include "engine/drawing/old/_sdl/primhandlesdl.h"
 #include "engine/drawing/_ps2/zprimcontrolps2.h"
 #include "openblood/crt.h"
 
@@ -23,8 +24,6 @@ static const uint32 PRIMDECODE_MAX_SLOTS = 256;
 static const uint32 PRIMDECODE_PACK_RIGID_BONE = 8;
 static const uint32 PRIMDECODE_DRAWMODE_HIDDEN = 0x800000;
 static const uint32 PRIMDECODE_COLORS16_BIT = 0x80000000;
-static const uint32 PRIMDECODE_HANDLE_MASK = 0x7fffffff;
-static const uint32 PRIMDECODE_HANDLE_COUNT = 0xa000;
 static const uint32 PRIMDECODE_STREAM_WORDS_PER_QUAD = 4;
 static const uint32 PRIMDECODE_STREAM_HEADER_WORDS = 8;
 static const uint32 PRIMDECODE_FULL_WEIGHT = 255;
@@ -41,14 +40,6 @@ static const float PRIMDECODE_TANGENT_SCALE = 1.0f / 127.0f;
 // lBiNormals is then the tangent handle with this bit set. No disc record sets
 // it (handles stay below 0xa000).
 static const uint32 PRIMDECODE_BINORMALS_AFTER_TANGENTS = 0x80000000;
-
-static const void *PrimDecodeData(uint32 lHandle)
-{
-    uint32 lIndex = lHandle & PRIMDECODE_HANDLE_MASK;
-    if (!lIndex || lIndex >= PRIMDECODE_HANDLE_COUNT)
-        return 0;
-    return g_apPrimHandleToPointerTable[lIndex];
-}
 
 static bool DecodableType(uint32 lType)
 {
@@ -80,7 +71,7 @@ static const SPrimStripsPS2 *MeshRecord(const SPrimStripsPS2 *pStrips)
     if (pStrips->lType != PRIMDECODE_TYPE_BONE_VARIANT)
         return pStrips;
     const SPrimBoneStripVariant *pVariant = static_cast<const SPrimBoneStripVariant *>(static_cast<const SPrimDrawSetup *>(pStrips));
-    const SPrimStripsPS2 *pMesh = static_cast<const SPrimStripsPS2 *>(PrimDecodeData(pVariant->lPrim));
+    const SPrimStripsPS2 *pMesh = static_cast<const SPrimStripsPS2 *>(PrimHandleData(pVariant->lPrim));
     if (!pMesh || pMesh->lType != PRIMDECODE_TYPE_BONE_STRIPS)
         return 0;
     return pMesh;
@@ -95,7 +86,7 @@ static uint32 MeshHandle(const SPrimStripsPS2 *pStrips, uint32 lPrim)
 
 static const ZPrimChunk *PrimChunk(const SPrimStripsPS2 *pMesh, uint32 lChunk)
 {
-    const char *pChunks = static_cast<const char *>(PrimDecodeData(pMesh->lPrimChunks));
+    const char *pChunks = static_cast<const char *>(PrimHandleData(pMesh->lPrimChunks));
     uint32 lStride = pMesh->lType == PRIMDECODE_TYPE_BONE_STRIPS ? sizeof(ZPrimChunkBones) : sizeof(ZPrimChunk);
     return reinterpret_cast<const ZPrimChunk *>(pChunks + lChunk * lStride);
 }
@@ -104,7 +95,7 @@ static const SPrimKeyHeader *KeyHeader(const SPrimStripsPS2 *pMesh)
 {
     if (!pMesh->lKeys || pMesh->lType == PRIMDECODE_TYPE_BONE_STRIPS)
         return 0;
-    return static_cast<const SPrimKeyHeader *>(PrimDecodeData(pMesh->lKeys));
+    return static_cast<const SPrimKeyHeader *>(PrimHandleData(pMesh->lKeys));
 }
 
 static const SPrimKey *KeyAt(const SPrimKeyHeader *pHeader, uint32 lKey)
@@ -137,8 +128,8 @@ static bool StreamHeaderValid(const int32 *pStream, uint32 lElems)
 
 static bool StreamsValid(const SPrimStripsPS2 *pMesh, uint32 lVertices, uint32 lUVCds)
 {
-    const int32 *pVertexStream = static_cast<const int32 *>(PrimDecodeData(lVertices));
-    const int32 *pUVStream = static_cast<const int32 *>(PrimDecodeData(lUVCds));
+    const int32 *pVertexStream = static_cast<const int32 *>(PrimHandleData(lVertices));
+    const int32 *pUVStream = static_cast<const int32 *>(PrimHandleData(lUVCds));
     if (!pVertexStream || (lUVCds && !pUVStream))
         return false;
     for (uint32 c = 0; c != pMesh->lNrChunks; c++) {
@@ -163,13 +154,13 @@ static bool SubPrimSizes(const SPrimStripsPS2 *pStrips, SPrimDecodeSizes *pSizes
     uint32 lVertices = 0;
     uint32 lIndices = 0;
     if (pMesh->lNrChunks) {
-        if (!PrimDecodeData(pMesh->lPrimChunks))
+        if (!PrimHandleData(pMesh->lPrimChunks))
             return false;
         int32 lDrawStrips = pMesh->lNrStrips;
         bool bLimited = LimitsDrawnStrips(pMesh->lType);
         for (uint32 c = 0; c != pMesh->lNrChunks; c++) {
             const ZPrimChunk *pChunk = PrimChunk(pMesh, c);
-            const uint8 *pLengths = static_cast<const uint8 *>(PrimDecodeData(pChunk->m_lLengths));
+            const uint8 *pLengths = static_cast<const uint8 *>(PrimHandleData(pChunk->m_lLengths));
             if (!pLengths)
                 return false;
             uint32 lSum = 0;
@@ -245,9 +236,9 @@ static void DecodeColor(const uint8 *pColors, bool bColors16, uint32 lElem, uint
 
 static bool DecodeStreams(const SPrimStripsPS2 *pMesh, uint32 lVertices, uint32 lUVCds, uint32 lColors, SPrimDecodeVertex *pOut)
 {
-    const int32 *pVertexStream = static_cast<const int32 *>(PrimDecodeData(lVertices));
-    const int32 *pUVStream = static_cast<const int32 *>(PrimDecodeData(lUVCds));
-    const uint8 *pColors = static_cast<const uint8 *>(PrimDecodeData(lColors));
+    const int32 *pVertexStream = static_cast<const int32 *>(PrimHandleData(lVertices));
+    const int32 *pUVStream = static_cast<const int32 *>(PrimHandleData(lUVCds));
+    const uint8 *pColors = static_cast<const uint8 *>(PrimHandleData(lColors));
     bool bColors16 = (lColors & PRIMDECODE_COLORS16_BIT) != 0;
     bool bNormals = false;
     int32 aPositions[PRIMDECODE_MAX_ELEMS][4];
@@ -291,7 +282,7 @@ static void DecodeInt8Vectors(uint32 lHandle, uint32 lCount, SPrimDecodeVertex *
         lHandle &= ~PRIMDECODE_BINORMALS_AFTER_TANGENTS;
         lSkip = lCount * 4;
     }
-    const signed char *pVectors = static_cast<const signed char *>(PrimDecodeData(lHandle));
+    const signed char *pVectors = static_cast<const signed char *>(PrimHandleData(lHandle));
     if (!pVectors)
         return;
     pVectors += lSkip;
@@ -304,7 +295,7 @@ static void DecodeInt8Vectors(uint32 lHandle, uint32 lCount, SPrimDecodeVertex *
 
 static uint32 CopyBoneSlots(const SPrimBoneStripsPS2 *pBones, uint8 *pSlots)
 {
-    const uint32 *pCopyBones = static_cast<const uint32 *>(PrimDecodeData(pBones->lCopyBones));
+    const uint32 *pCopyBones = static_cast<const uint32 *>(PrimHandleData(pBones->lCopyBones));
     uint32 lNrSlots = 0;
     if (!pCopyBones)
         return 0;
@@ -343,7 +334,7 @@ static void AssignBones(SPrimDecodeVertex *pVertices, uint32 lElems, uint8 *pAss
 static void DecodeWeights(const SPrimStripsPS2 *pMesh, SPrimDecodeVertex *pVertices)
 {
     const SPrimBoneStripsPS2 *pBones = static_cast<const SPrimBoneStripsPS2 *>(pMesh);
-    const uint8 *pWeightData = static_cast<const uint8 *>(PrimDecodeData(pBones->lVU1Weights));
+    const uint8 *pWeightData = static_cast<const uint8 *>(PrimHandleData(pBones->lVU1Weights));
     uint8 aSlots[PRIMDECODE_MAX_SLOTS];
     uint32 lNrSlots = CopyBoneSlots(pBones, aSlots);
     if (!pWeightData)
@@ -401,7 +392,7 @@ static void DecodeTriangles(const SPrimStripsPS2 *pMesh, uint16 *pIndices)
     uint32 lBase = 0;
     for (uint32 c = 0; c != pMesh->lNrChunks; c++) {
         const ZPrimChunk *pChunk = PrimChunk(pMesh, c);
-        const uint8 *pLengths = static_cast<const uint8 *>(PrimDecodeData(pChunk->m_lLengths));
+        const uint8 *pLengths = static_cast<const uint8 *>(PrimHandleData(pChunk->m_lLengths));
         uint32 lFirst = lBase;
         for (uint32 s = 0; s != pChunk->m_lNrStrips; s++) {
             if (bLimited && lDrawStrips <= 0)
@@ -570,13 +561,38 @@ bool PrimDecodeStrips(const SPrimStripsPS2 *pStrips, uint32 lPrim, SPrimDecodeMe
     return DecodeSubPrim(pStrips, lPrim, pMesh);
 }
 
+bool PrimDecodeStripsAlloc(const SPrimStripsPS2 *pStrips, const SPrimDecodeSizes *pSizes, SPrimDecodeMesh *pMesh)
+{
+    SDL_zerop(pMesh);
+    pMesh->pSubMeshes = static_cast<SPrimDecodeSubMesh *>(SDL_calloc(pSizes->lNrSubMeshes, sizeof(SPrimDecodeSubMesh)));
+    pMesh->pVertices = static_cast<SPrimDecodeVertex *>(SDL_calloc(pSizes->lNrVertices, sizeof(SPrimDecodeVertex)));
+    pMesh->pIndices = static_cast<uint16 *>(SDL_calloc(pSizes->lNrIndices, sizeof(uint16)));
+    pMesh->pKeyVertices = static_cast<SPrimDecodeVertex *>(SDL_calloc(pSizes->lNrKeyVertices ? pSizes->lNrKeyVertices : 1, sizeof(SPrimDecodeVertex)));
+    pMesh->Capacity = *pSizes;
+    const bool bDecoded = pMesh->pSubMeshes && pMesh->pVertices && pMesh->pIndices && pMesh->pKeyVertices && PrimDecodeStrips(pStrips, 0, pMesh);
+    SDL_free(pMesh->pKeyVertices);
+    pMesh->pKeyVertices = 0;
+    if (!bDecoded)
+        PrimDecodeFreeMesh(pMesh);
+    return bDecoded;
+}
+
+void PrimDecodeFreeMesh(SPrimDecodeMesh *pMesh)
+{
+    SDL_free(pMesh->pSubMeshes);
+    SDL_free(pMesh->pVertices);
+    SDL_free(pMesh->pIndices);
+    SDL_free(pMesh->pKeyVertices);
+    SDL_zerop(pMesh);
+}
+
 bool PrimDecodeQuery(uint32 lPrim, SPrimDecodeSizes *pSizes)
 {
     memset(pSizes, 0, sizeof(*pSizes));
     uint32 lHandle = lPrim;
     for (uint32 lSteps = 0; lHandle; lSteps++) {
-        const SPrimStripsPS2 *pStrips = static_cast<const SPrimStripsPS2 *>(PrimDecodeData(lHandle));
-        if (lSteps == PRIMDECODE_HANDLE_COUNT)
+        const SPrimStripsPS2 *pStrips = static_cast<const SPrimStripsPS2 *>(PrimHandleData(lHandle));
+        if (lSteps == SDL_arraysize(g_apPrimHandleToPointerTable))
             return false;
         if (!pStrips || !KnownType(pStrips->lType))
             return lSteps != 0;
@@ -592,8 +608,8 @@ bool PrimDecode(uint32 lPrim, SPrimDecodeMesh *pMesh)
     memset(&pMesh->Used, 0, sizeof(pMesh->Used));
     uint32 lHandle = lPrim;
     for (uint32 lSteps = 0; lHandle; lSteps++) {
-        const SPrimStripsPS2 *pStrips = static_cast<const SPrimStripsPS2 *>(PrimDecodeData(lHandle));
-        if (lSteps == PRIMDECODE_HANDLE_COUNT)
+        const SPrimStripsPS2 *pStrips = static_cast<const SPrimStripsPS2 *>(PrimHandleData(lHandle));
+        if (lSteps == SDL_arraysize(g_apPrimHandleToPointerTable))
             return false;
         if (!pStrips || !KnownType(pStrips->lType))
             return lSteps != 0;

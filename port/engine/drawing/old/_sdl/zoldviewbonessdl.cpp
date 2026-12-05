@@ -49,16 +49,8 @@ static const float BONE_DIFFUSE_SCALE = 1.0f / 128.0f;
 static const float BONE_COLOR_MAX = 255.0f;
 static const float BONE_BIAS_RANGE = 10.0f;
 static const float BONE_BIAS_PERCENT = 0.3f;
-static const float BONE_GS_SCREEN_CENTER = 2048.0f;
 static const float LIT_COLOR_SCALE = 1.0f / 32768.0f;
-static const float LIT_BIAS_MAX = 10.0f;
-static const float LIT_BIAS_MODE_SCALE = 8.0f;
-static const float LIT_MIRROR_BIAS_FAR = 100000.0f;
 static const float IDENTITY_BONE[BONE_MATRIX_FLOATS] = { 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f };
-
-extern float g_mirrorbiaslimit;
-extern float g_mirrorbiaspercent;
-extern float g_zbiaspercent;
 
 struct SBoneLightingSDL {
     float Directions[BONE_DIRECT_LIGHT_COUNT][3];
@@ -104,55 +96,6 @@ struct SBoneDrawSDL {
     // may come from the frame's skin cache (BoneSkinCacheFind).
     bool bShareSkin;
 };
-
-static bool BoneDebugColors()
-{
-    static int s_lDebug = -1;
-    if (s_lDebug < 0)
-        s_lDebug = SDL_getenv("OPENBLOOD_DEBUG_COLORS") ? 1 : 0;
-    return s_lDebug != 0;
-}
-
-static void BoneDebugColor(uint8 *pColor, const void *pKey)
-{
-    uint32 lHash = static_cast<uint32>(reinterpret_cast<uintptr>(pKey) >> 4) * 2654435761u;
-    pColor[0] = static_cast<uint8>(0x40 | (lHash >> 24 & 0x7f));
-    pColor[1] = static_cast<uint8>(0x40 | (lHash >> 16 & 0x7f));
-    pColor[2] = static_cast<uint8>(0x40 | (lHash >> 8 & 0x7f));
-    pColor[3] = 0x40;
-}
-
-static void BoneScreenToClip(float *pScreenToClip)
-{
-    GpuScreenToClip(pScreenToClip, BONE_GS_SCREEN_CENTER - GPU_TARGET_WIDTH / 2, BONE_GS_SCREEN_CENTER - GPU_TARGET_HEIGHT / 2);
-}
-
-static ZCameraViewEntrySDL *BoneEntryCamera(const ZSortEntry *pEntry)
-{
-    ZGeomViewEntry *pGeomViewEntry = pEntry->m_pPrimInstViewEntry ? pEntry->m_pPrimInstViewEntry->m_pGeomViewEntry : 0;
-    return pGeomViewEntry ? static_cast<ZCameraViewEntrySDL *>(pGeomViewEntry->m_pCameraViewEntry) : 0;
-}
-
-static uint32 BoneRoomFogColor()
-{
-    return GsRoomFogColor();
-}
-
-static float LitBiasToScale(uint8 lBias, uint32 lDrawMode)
-{
-    float fScale = static_cast<float>(lBias);
-    if (lDrawMode & 0x2000)
-        fScale = LIT_BIAS_MODE_SCALE;
-    fScale = fScale < LIT_BIAS_MAX ? fScale : LIT_BIAS_MAX;
-    fScale = LIT_BIAS_MAX - fScale;
-    fScale = g_zbiaspercent * fScale / 255.0f + 1.0f;
-    if ((lDrawMode & 0x10000) && !lBias) {
-        fScale = g_mirrorbiaspercent * (LIT_BIAS_MAX - g_mirrorbiaslimit) / 255.0f + 1.0f;
-        if (lDrawMode & 0x2000000)
-            fScale = LIT_MIRROR_BIAS_FAR;
-    }
-    return fScale;
-}
 
 static float BoneBiasToScale(uint8 lBias)
 {
@@ -653,7 +596,7 @@ static bool BoneDrawSetup(SBoneDrawSDL *pDraw, SDrawListSDL *pList, const ZSortE
     const SPrimStripsPS2 *pMesh, float fScale, const ZMatrix *pObject, const float *pToScreen, const float *pCameraToScreen)
 {
     ZPrimInstViewEntry *pPrimInst = pEntry->m_pPrimInstViewEntry;
-    ZCameraViewEntrySDL *pCamera = BoneEntryCamera(pEntry);
+    ZCameraViewEntrySDL *pCamera = EntryCamera(pEntry);
     pDraw->pMesh = SkinMeshForDraw(pMesh);
     pDraw->pRigidBone = 0;
     pDraw->lDiffuse = pPrim->lDiffuseColor;
@@ -662,11 +605,11 @@ static bool BoneDrawSetup(SBoneDrawSDL *pDraw, SDrawListSDL *pList, const ZSortE
         return false;
     }
     SGsStateSDL Gs;
-    GsCalcMaterialState(&Gs, BoneRoomFogColor(), pPrim->lDrawMode, pPrim->lType, pPrim->lTextureId, pMesh->lAlphaCutoff, true);
+    GsCalcMaterialState(&Gs, GsRoomFogColor(), pPrim->lDrawMode, pPrim->lType, pPrim->lTextureId, pMesh->lAlphaCutoff, true);
     ZTextureDrawEntry *pTextureDrawEntry = pPrimInst->DrawEntry()->TextureDrawEntry();
     bool bLinear = true;
     pDraw->pTexture = 0;
-    pDraw->bDebugColor = BoneDebugColors();
+    pDraw->bDebugColor = DebugColors();
     if (pTextureDrawEntry && Gs.bTextured && !pDraw->bDebugColor)
         pDraw->pTexture = TextureForDraw(pList, pTextureDrawEntry->m_pTexture, &bLinear);
     if (!pDraw->bDebugColor && ModModelsHasOverride(pPrim)) {
@@ -679,19 +622,16 @@ static bool BoneDrawSetup(SBoneDrawSDL *pDraw, SDrawListSDL *pList, const ZSortE
     pDraw->lSampler = GsSampler(&Gs, bLinear);
     if (pDraw->bDebugColor) {
         Gs.bTextured = false;
-        BoneDebugColor(pDraw->DebugColor, pPrim);
+        DebugColor(pDraw->DebugColor, pPrim);
     }
     float ObjectToRoot[16];
     mload44(ObjectToRoot, pObject);
-    float fDepthConstant = pCameraToScreen[14];
     float BiasedToScreen[16];
-    for (uint32 i = 0; i != 16; i++)
-        BiasedToScreen[i] = pToScreen[i] * fScale;
-    BiasedToScreen[14] = fDepthConstant + fScale * (pToScreen[14] - fDepthConstant);
+    ApplyDepthBias(BiasedToScreen, pToScreen, fScale, pCameraToScreen[14]);
     float ObjectToScreen[16];
     mmmul44(ObjectToScreen, ObjectToRoot, BiasedToScreen);
     float ScreenToClip[16];
-    BoneScreenToClip(ScreenToClip);
+    GsScreenToClip(ScreenToClip);
     SDrawUniformsSDL Vertex;
     DrawUniformsDefault(&Vertex);
     mmmul44(Vertex.ObjectToClip, ObjectToScreen, ScreenToClip);
@@ -870,7 +810,7 @@ static void DrawBoneMarks(SDrawListSDL *list, const SBoneDrawSDL &draw, uint32 f
         if (!gpuTexture)
             continue;
         SGsStateSDL gs;
-        GsCalcMaterialState(&gs, BoneRoomFogColor(), source->lDrawMode, source->lType, source->lTextureId, source->lAlphaCutoff, true);
+        GsCalcMaterialState(&gs, GsRoomFogColor(), source->lDrawMode, source->lType, source->lTextureId, source->lAlphaCutoff, true);
         SDrawStateSDL state;
         SFragmentUniformsSDL fragment = {};
         uint32 fixAlpha;
@@ -912,7 +852,7 @@ void ZOldViewSDL::DrawBoneStrips(const ZSortEntry *pEntry)
     const SPrimBoneStripsPS2 *pMesh = BoneMeshRecord(pPrim);
     ZGeomViewEntry *pGeomViewEntry = pPrimInst->m_pGeomViewEntry;
     ZGeomDrawEntry *pGeomDraw = pGeomViewEntry ? pGeomViewEntry->DrawEntry() : 0;
-    ZCameraViewEntrySDL *pCamera = BoneEntryCamera(pEntry);
+    ZCameraViewEntrySDL *pCamera = EntryCamera(pEntry);
     if (!pMesh || !pGeomDraw || !pCamera || !pGeomDraw->m_lNumAllocatedBones || !pGeomDraw->m_pBoneData || BonesPending(pGeomDraw)) {
         DrawTraceReason(!pMesh ? "bones: no mesh record" : (!pGeomDraw || !pCamera ? "bones: no geom or camera" : (BonesPending(pGeomDraw) ? "bones: pending" : "bones: no bone data")));
         return;
@@ -920,7 +860,8 @@ void ZOldViewSDL::DrawBoneStrips(const ZSortEntry *pEntry)
     ZMatrix *pDeform = pGeomDraw->DeformBones();
     if (pMesh->lLODControl == BONE_LOD_SECOND_SET && (pGeomDraw->m_lGeomControl & ZGeomDrawEntry::GEOMCONTROL_DEFORMBONES))
         pDeform = pGeomDraw->DeformBones2();
-    ZGeomDrawEntry *pLightOwner = pGeomDraw->Owner() ? pGeomDraw->Owner() : pGeomDraw;
+    // Attached geoms take their owner's lights, shadows and highlights.
+    ZGeomDrawEntry *pOwner = pGeomDraw->Owner() ? pGeomDraw->Owner() : pGeomDraw;
     ZMatrix *pObject = pGeomDraw->m_pOverrideMatrix ? pGeomDraw->m_pOverrideMatrix : &pGeomDraw->m_RootMatrix;
     if (!pGeomViewEntry->IsLocal() && pGeomDraw->m_pBaseGeom && IsGeomType<ZLNKOBJ>(pGeomDraw->m_pBaseGeom))
         BlobShadowRecord(g_pSysInterface->m_lFrameCount, pCamera, pObject->p0);
@@ -930,20 +871,18 @@ void ZOldViewSDL::DrawBoneStrips(const ZSortEntry *pEntry)
         return;
     Draw.pBones = pDeform->m0[0];
     Draw.lNrBones = pGeomDraw->m_lNumAllocatedBones;
-    BoneLighting(&Draw.Lighting, pLightOwner->DirectLights(), pObject, pPrim->lDiffuseColor);
+    BoneLighting(&Draw.Lighting, pOwner->DirectLights(), pObject, pPrim->lDiffuseColor);
     Draw.Lighting.pPretty = pGeomDraw->HQLights();
     BoneUsePixelLighting(&Draw, DrawList());
     BoneUsePcMaterial(&Draw, DrawList(), pMesh, pObject, pCamera);
     SDrawListSDL *pList = DrawList();
     const uint32 lCalls = pList->lNrCalls;
     // The PC's projected static shadows on the character (pc_lighting).
-    ZGeomDrawEntry *pOwnerEntry = pGeomDraw->Owner() ? pGeomDraw->Owner() : pGeomDraw;
-    const bool bProjected = !pGeomViewEntry->IsLocal() && StaticProjectionWanted(pGeomDraw, pOwnerEntry);
+    const bool bProjected = !pGeomViewEntry->IsLocal() && StaticProjectionWanted(pGeomDraw, pOwner);
     Draw.bNormalCopy = bProjected;
     const uint32 lNormals = EmitSkinnedMesh(pList, &Draw);
     if (!pGeomViewEntry->IsLocal())
-        ModelsTraceDraw(pGeomDraw->Owner() ? pGeomDraw->Owner() : pGeomDraw, pGeomViewEntry, pCamera, pCamera->m_CameraToRoot.p0,
-            Draw.pMesh->SubMesh.lNrIndices / 3);
+        ModelsTraceDraw(pOwner, pGeomViewEntry, pCamera, pCamera->m_CameraToRoot.p0, Draw.pMesh->SubMesh.lNrIndices / 3);
     // Character shadows draw the mesh again from the light (shadowmapsdl.cpp);
     // attached geoms count as their owner's.
     if (pList->lNrCalls == lCalls + 1 && !pGeomViewEntry->IsLocal()) {
@@ -952,7 +891,6 @@ void ZOldViewSDL::DrawBoneStrips(const ZSortEntry *pEntry)
         mload44(ObjectToRoot, pObject);
         uint32 aViewport[4];
         CameraViewport(pCamera, aViewport);
-        ZGeomDrawEntry *pOwner = pGeomDraw->Owner() ? pGeomDraw->Owner() : pGeomDraw;
         ShadowMapRecordMesh(pList, pOwner, ObjectToRoot, pCall->lFirstIndex, pCall->lCount, pCall->lFirstVertex, Draw.pMesh->SubMesh.lNrVertices,
             pCamera->m_RootToClip, pCamera->m_CameraToRoot.p0, aViewport);
         // Instinct mode's highlights draw it again too (highlightsdl.cpp).
@@ -960,7 +898,7 @@ void ZOldViewSDL::DrawBoneStrips(const ZSortEntry *pEntry)
             pCamera->m_RootToClip);
         // So do the projected static shadows, with the normals.
         if (bProjected && lNormals != BONE_NO_NORMALS)
-            RecordProjected(pList, pGeomDraw, pOwnerEntry, &Draw, ObjectToRoot, pCall, lNormals, true, pCamera, aViewport);
+            RecordProjected(pList, pGeomDraw, pOwner, &Draw, ObjectToRoot, pCall, lNormals, true, pCamera, aViewport);
         ZBaseGeom *base = pGeomDraw->m_pBaseGeom;
         if (base && (base->m_lControl & ZDecalMarkControllerBase::BoneDecalControl) && IsGeomType<ZLNKOBJ>(base))
             DrawBoneMarks(pList, Draw, pCall->lFirstVertex, static_cast<ZLNKOBJ *>(base->m_pExtraGeom), m_pDrawBase->m_GeometryDecal);
@@ -972,7 +910,7 @@ void ZOldViewSDL::DrawBoneArrays(const ZSortEntry *pEntry)
     ZPrimInstViewEntry *pPrimInst = pEntry->m_pPrimInstViewEntry;
     const SBonesArray *pBonesArray = pPrimInst->m_pBonesArray;
     ZPrimInstDrawEntry *pPrimInstDraw = pPrimInst->DrawEntry();
-    ZCameraViewEntrySDL *pCamera = BoneEntryCamera(pEntry);
+    ZCameraViewEntrySDL *pCamera = EntryCamera(pEntry);
     if (!pBonesArray || !pPrimInstDraw || !pPrimInstDraw->m_pPrimDrawEntry || !pCamera) {
         DrawTraceReason("bone array: missing entry");
         return;
@@ -1030,7 +968,7 @@ bool ZOldViewSDL::DrawLitStrips(const ZSortEntry *pEntry)
         pLightOwner = pGeomDraw;
     if (!pLightOwner->m_lNumAllocatedBones || !pLightOwner->m_pBoneData)
         return false;
-    ZCameraViewEntrySDL *pCamera = BoneEntryCamera(pEntry);
+    ZCameraViewEntrySDL *pCamera = EntryCamera(pEntry);
     if ((pPrim->lDrawMode & BONE_DRAWMODE_HIDDEN) || !pCamera || BonesPending(pLightOwner)) {
         DrawTraceReason("owned strips: hidden, no camera or bones pending");
         return true;
@@ -1046,7 +984,7 @@ bool ZOldViewSDL::DrawLitStrips(const ZSortEntry *pEntry)
     }
     ZMatrix *pObject = pGeomDraw->m_pOverrideMatrix ? pGeomDraw->m_pOverrideMatrix : &pGeomDraw->m_RootMatrix;
     SBoneDrawSDL Draw;
-    if (!BoneDrawSetup(&Draw, DrawList(), pEntry, pPrim, pStrips, LitBiasToScale(pPrim->lBias, pPrim->lDrawMode), pObject,
+    if (!BoneDrawSetup(&Draw, DrawList(), pEntry, pPrim, pStrips, BiasToScale(pPrim->lBias, pPrim->lDrawMode), pObject,
             pGeomViewEntry->IsLocal() ? pCamera->m_CameraToScreen : pCamera->m_RootToScreen, pCamera->m_CameraToScreen))
         return true;
     Draw.pRigidBone = pRigidBone;

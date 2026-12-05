@@ -1,6 +1,6 @@
 -- Readable names for what the engine calls Clothbundles!HMAS_ChileanGuard_02
--- or M01_YardReception_01a: the briefing and dossier describe people, rooms
--- and items cleanly for players.
+-- or M01_YardReception_01a: the dossier and the start and exit labels name
+-- people, outfits and rooms cleanly for players.
 
 local Names = {}
 
@@ -101,104 +101,6 @@ function Names.person(raw)
   local text = table.concat(list, " ")
   if #text > 28 then text = text:sub(1, 27) .. "." end
   return text ~= "" and text or "Unknown"
-end
-
-local ITEM_LABELS = {
-  Custom_Pistol = "Silverballer",
-  Custom_SMG = "Custom SMG",
-  Custom_Shotgun = "Custom Shotgun",
-  Custom_M4 = "M4 Carbine",
-  Custom_Sniper = "W2000 Sniper",
-  CC_FiberWire_01 = "Fiber Wire",
-  CC_Syringe_Poison_01 = "Poison Syringe",
-  CC_Syringe_Anastetic_01 = "Sedative Syringe",
-  CC_Knife_Kitchen_01 = "Kitchen Knife",
-  CC_Knife_Bowie_01 = "Bowie Knife",
-  CC_Knife_Stiletto_01 = "Stiletto",
-  CC_Hammer_01 = "Hammer",
-  CC_Screwdriver_01 = "Screwdriver",
-  CC_BaseballBat_01 = "Baseball Bat",
-  CC_Shovel_01 = "Shovel",
-  CC_MeatCleaver_01 = "Meat Cleaver",
-  CC_HedgeCutter_01 = "Hedge Cutter",
-  CC_FireExtinguisher_01 = "Fire Extinguisher",
-  CC_CaneSword_01 = "Sword Cane",
-  Equip_Bomb_01 = "RU-AP Mine",
-  Equip_BombRemote_01 = "Mine Detonator",
-  Equip_LockPick_01 = "Lockpick",
-  Equip_LockPick_02 = "Lockpick",
-  Equip_LockPick_03 = "Lockpick",
-  Gun_HKusp_Silenced_01 = "Silenced SLP .40",
-  Gun_HKusp_01 = "SLP .40",
-  Gun_Deagle_01 = "Desert Eagle",
-  Gun_Bull_01 = "Bull .480",
-  Gun_SixShooter_01 = "Six Shooter",
-  Gun_TMP_01 = "TMP",
-  Gun_MP5_01 = "MP5",
-  Gun_MP7_01 = "MP7",
-  Gun_MP9_01 = "MP9",
-  Gun_SPAS12_01 = "SPAS-12",
-  Gun_Shotgun_01 = "Shotgun",
-  Gun_M4_01 = "M4",
-  Gun_FN2000_01 = "FN-2000",
-  Gun_W2000_01 = "W2000 Sniper",
-  Gun_Dragunov_01 = "Dragunov SVD",
-  Gun_AirRifle_01 = "Air Rifle",
-  Gun_NailGun_01 = "Nail Gun",
-}
-
--- An item template's name for people ("CC_Knife_Kitchen_01" -> "Kitchen Knife").
-function Names.item(template)
-  if ITEM_LABELS[template] then return ITEM_LABELS[template] end
-  local list = words((template or ""):gsub("^CC_", ""):gsub("^Gun_", ""):gsub("^Equip_", ""):gsub("^Item_", ""))
-  return #list > 0 and table.concat(list, " ") or template
-end
-
-local CLASS_LABELS = {
-  pistol = "a pistol",
-  smg = "a submachine gun",
-  shotgun = "a shotgun",
-  rifle = "an assault rifle",
-  sniper = "a sniper rifle",
-}
-
-local CAUSE_LABELS = {
-  fiber_wire = "fiber wire",
-  poison = "poison",
-  sedative = "sedative",
-  explosive = "explosive",
-  pistol = "pistol",
-  smg = "submachine gun",
-  shotgun = "shotgun",
-  rifle = "assault rifle",
-  sniper = "sniper rifle",
-  melee = "melee weapon",
-  accident = "accident",
-  unknown = "unknown cause",
-}
-
--- How someone died, from actor_killed's report ("pistol, headshot").
-function Names.cause(info)
-  local text = CAUSE_LABELS[info.cause] or info.cause or "unknown cause"
-  if info.headshot then text = text .. ", headshot" end
-  return text
-end
-
-function Names.armed(weapon_class)
-  return CLASS_LABELS[weapon_class]
-end
-
-local ROLE_LABELS = {
-  guard = "guard",
-  police = "police officer",
-  civilian = "civilian",
-  vip = "VIP",
-  target = "VIP",
-  optional_target = "VIP",
-}
-
-function Names.role(role)
-  return ROLE_LABELS[role] or "person"
 end
 
 return Names

@@ -9,6 +9,7 @@
 #include "engine/drawing/old/_sdl/renderdllsdl.h"
 #include "engine/drawing/old/_sdl/rendersdl.h"
 #include "engine/drawing/old/_sdl/gpusdl.h"
+#include "engine/drawing/old/_sdl/primhandlesdl.h"
 #include "engine/drawing/old/_sdl/texturesdl.h"
 #include "engine/pathfinder4/pf4runtime.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
@@ -19,29 +20,19 @@ SDL_GPUDevice *g_pModLuaGpuDevice;
 
 // --- Atmosphere / Post-Filter Grading API ---
 
-static bool ReadOptionalFloatField(lua_State *L, int lIndex, const char *pszKey, float *pfOut)
-{
-    lua_getfield(L, lIndex, pszKey);
-    const bool bOk = lua_isnumber(L, -1) != 0;
-    if (bOk)
-        *pfOut = static_cast<float>(lua_tonumber(L, -1));
-    lua_pop(L, 1);
-    return bOk;
-}
-
 static int LuaAtmosphereSet(lua_State *L)
 {
     luaL_checktype(L, 1, LUA_TTABLE);
     float afVal[8];
     bool abHas[8];
-    abHas[0] = ReadOptionalFloatField(L, 1, "r", &afVal[0]);
-    abHas[1] = ReadOptionalFloatField(L, 1, "g", &afVal[1]);
-    abHas[2] = ReadOptionalFloatField(L, 1, "b", &afVal[2]);
-    abHas[3] = ReadOptionalFloatField(L, 1, "brightness", &afVal[3]);
-    abHas[4] = ReadOptionalFloatField(L, 1, "contrast", &afVal[4]);
-    abHas[5] = ReadOptionalFloatField(L, 1, "saturation", &afVal[5]);
-    abHas[6] = ReadOptionalFloatField(L, 1, "bloom", &afVal[6]);
-    abHas[7] = ReadOptionalFloatField(L, 1, "noise", &afVal[7]);
+    abHas[0] = ModReadFloatField(L, 1, "r", &afVal[0]);
+    abHas[1] = ModReadFloatField(L, 1, "g", &afVal[1]);
+    abHas[2] = ModReadFloatField(L, 1, "b", &afVal[2]);
+    abHas[3] = ModReadFloatField(L, 1, "brightness", &afVal[3]);
+    abHas[4] = ModReadFloatField(L, 1, "contrast", &afVal[4]);
+    abHas[5] = ModReadFloatField(L, 1, "saturation", &afVal[5]);
+    abHas[6] = ModReadFloatField(L, 1, "bloom", &afVal[6]);
+    abHas[7] = ModReadFloatField(L, 1, "noise", &afVal[7]);
     SModAtmosphere &A = g_ModLua.Atmosphere;
     if (!A.bActive) {
         A.bActive = true;
@@ -124,11 +115,17 @@ static int LuaAudioStopAll(lua_State *)
 
 // --- Input Hotkeys API ---
 
+// The key named at argument 1, or SDL_SCANCODE_UNKNOWN when there is no such key.
+static SDL_Scancode KeyArg(lua_State *L)
+{
+    const SDL_Scancode Code = SDL_GetScancodeFromName(luaL_checkstring(L, 1));
+    return Code < SDL_SCANCODE_COUNT ? Code : SDL_SCANCODE_UNKNOWN;
+}
+
 static int LuaInputIsDown(lua_State *L)
 {
-    const char *pszKey = luaL_checkstring(L, 1);
-    SDL_Scancode Code = SDL_GetScancodeFromName(pszKey);
-    if (Code == SDL_SCANCODE_UNKNOWN || Code >= SDL_SCANCODE_COUNT) {
+    const SDL_Scancode Code = KeyArg(L);
+    if (Code == SDL_SCANCODE_UNKNOWN) {
         lua_pushboolean(L, 0);
         return 1;
     }
@@ -140,13 +137,8 @@ static int LuaInputIsDown(lua_State *L)
 
 static int LuaInputJustPressed(lua_State *L)
 {
-    const char *pszKey = luaL_checkstring(L, 1);
-    SDL_Scancode Code = SDL_GetScancodeFromName(pszKey);
-    if (Code == SDL_SCANCODE_UNKNOWN || Code >= SDL_SCANCODE_COUNT) {
-        lua_pushboolean(L, 0);
-        return 1;
-    }
-    lua_pushboolean(L, g_ModLua.abJustPressed[Code] ? 1 : 0);
+    const SDL_Scancode Code = KeyArg(L);
+    lua_pushboolean(L, Code != SDL_SCANCODE_UNKNOWN && g_ModLua.abJustPressed[Code] ? 1 : 0);
     return 1;
 }
 
@@ -173,10 +165,9 @@ static int32 RegisterPrimChain(uint32 lHeadHandle, const char *pszGlb)
     int32 lAdded = 0;
     uint32 lHandle = lHeadHandle;
     for (uint32 lSteps = 0; lHandle && lSteps < 64; lSteps++) {
-        uint32 lIdx = lHandle & 0x7fffffffu;
-        if (!lIdx || lIdx >= 0xa000u || !g_apPrimHandleToPointerTable[lIdx])
+        const SPrims *pPrim = static_cast<const SPrims *>(PrimHandleData(lHandle));
+        if (!pPrim)
             break;
-        const SPrims *pPrim = reinterpret_cast<const SPrims *>(g_apPrimHandleToPointerTable[lIdx]);
         if (pPrim->lType == PRIMTYPE_STRIPS || pPrim->lType == PRIMTYPE_STRIPS_DOT3 ||
             pPrim->lType == PRIMTYPE_WIRE_STRIPS || pPrim->lType == PRIMTYPE_SPLINES ||
             pPrim->lType == PRIMTYPE_BONE_STRIPS || pPrim->lType == PRIMTYPE_BONE_VARIANT) {
@@ -235,9 +226,9 @@ static int LuaModelsStats(lua_State *L)
 
 static int LuaLightsSetGlobal(lua_State *L)
 {
-    g_ModLua.afLightTint[0] = static_cast<float>(luaL_checknumber(L, 1));
-    g_ModLua.afLightTint[1] = static_cast<float>(luaL_checknumber(L, 2));
-    g_ModLua.afLightTint[2] = static_cast<float>(luaL_checknumber(L, 3));
+    g_ModLua.afLightTint[0] = static_cast<float>(ModCheckFinite(L, 1));
+    g_ModLua.afLightTint[1] = static_cast<float>(ModCheckFinite(L, 2));
+    g_ModLua.afLightTint[2] = static_cast<float>(ModCheckFinite(L, 3));
     g_ModLua.bLightTint = true;
     return 0;
 }
@@ -266,7 +257,7 @@ static int LuaLightsReset(lua_State *)
 static int LuaFxSetWeather(lua_State *L)
 {
     const char *pszType = luaL_checkstring(L, 1);
-    float fIntensity = static_cast<float>(luaL_optnumber(L, 2, 1.0));
+    float fIntensity = static_cast<float>(ModOptFinite(L, 2, 1.0));
     if (SDL_strcasecmp(pszType, "rain") == 0)
         g_ModLua.lWeatherType = 1;
     else if (SDL_strcasecmp(pszType, "snow") == 0)
@@ -299,11 +290,11 @@ static int LuaFxSetWeather(lua_State *L)
 // mod's both apply); follow_pitch false keeps the audio pitch out of it.
 static int LuaTimeSetScale(lua_State *L)
 {
-    if (g_ModLua.lCurrentMod < 0 || g_ModLua.lCurrentMod >= g_ModLua.lModCount)
+    SLuaModRecord *pMod = ModLuaCallerRecord();
+    if (!pMod)
         return 0;
-    SLuaModRecord &Mod = g_ModLua.aMods[g_ModLua.lCurrentMod];
-    Mod.fTimeScale = SDL_clamp(static_cast<float>(ModCheckFinite(L, 1)), 0.02f, 4.0f);
-    Mod.bTimeScalePitch = lua_isnoneornil(L, 2) || lua_toboolean(L, 2);
+    pMod->fTimeScale = SDL_clamp(static_cast<float>(ModCheckFinite(L, 1)), 0.02f, 4.0f);
+    pMod->bTimeScalePitch = lua_isnoneornil(L, 2) || lua_toboolean(L, 2);
     ModLuaUpdateScales();
     return 0;
 }
@@ -323,12 +314,27 @@ static int LuaCameraSetFov(lua_State *L)
 
 static int LuaCameraShake(lua_State *L)
 {
-    g_ModLua.fShakeIntensity = static_cast<float>(luaL_checknumber(L, 1));
-    g_ModLua.fShakeTimer = static_cast<float>(luaL_optnumber(L, 2, 0.35));
+    // PortModCameraFovScale's clamp lets a NaN through to the projection.
+    g_ModLua.fShakeIntensity = static_cast<float>(ModCheckFinite(L, 1));
+    g_ModLua.fShakeTimer = static_cast<float>(ModOptFinite(L, 2, 0.35));
     return 0;
 }
 
 // --- Custom Post-Process Shaders ---
+
+// The shader's four parameters from an array at lIndex; entries that are not
+// numbers, and a missing array, leave theirs alone.
+static void ReadShaderParams(lua_State *L, int lIndex)
+{
+    if (!lua_istable(L, lIndex))
+        return;
+    for (int k = 0; k < 4; k++) {
+        lua_rawgeti(L, lIndex, k + 1);
+        if (lua_isnumber(L, -1))
+            g_ModLua.Shader.afParams[k] = static_cast<float>(lua_tonumber(L, -1));
+        lua_pop(L, 1);
+    }
+}
 
 static int LuaShaderSetPreset(lua_State *L)
 {
@@ -348,14 +354,7 @@ static int LuaShaderSetPreset(lua_State *L)
         g_ModLua.Shader.ePreset = MOD_SHADER_COMIC;
     else
         g_ModLua.Shader.ePreset = MOD_SHADER_NONE;
-    if (lua_istable(L, 2)) {
-        for (int k = 0; k < 4; k++) {
-            lua_rawgeti(L, 2, k + 1);
-            if (lua_isnumber(L, -1))
-                g_ModLua.Shader.afParams[k] = static_cast<float>(lua_tonumber(L, -1));
-            lua_pop(L, 1);
-        }
-    }
+    ReadShaderParams(L, 2);
     return 0;
 }
 
@@ -367,14 +366,7 @@ static int LuaShaderLoadCustom(lua_State *L)
     g_ModLua.Shader.bCustom = true;
     SDL_strlcpy(g_ModLua.Shader.szSpvPath, pszSpv, sizeof(g_ModLua.Shader.szSpvPath));
     SDL_strlcpy(g_ModLua.Shader.szMslPath, pszMsl, sizeof(g_ModLua.Shader.szMslPath));
-    if (lua_istable(L, 3)) {
-        for (int k = 0; k < 4; k++) {
-            lua_rawgeti(L, 3, k + 1);
-            if (lua_isnumber(L, -1))
-                g_ModLua.Shader.afParams[k] = static_cast<float>(lua_tonumber(L, -1));
-            lua_pop(L, 1);
-        }
-    }
+    ReadShaderParams(L, 3);
     return 0;
 }
 
@@ -584,17 +576,6 @@ static int LuaUiCheckbox(lua_State *L)
     return 2;
 }
 
-static int LuaUiSliderFloat(lua_State *L)
-{
-    float v = static_cast<float>(luaL_checknumber(L, 2));
-    float mn = static_cast<float>(luaL_checknumber(L, 3));
-    float mx = static_cast<float>(luaL_checknumber(L, 4));
-    bool ch = g_ModLua.bInUiDraw && ImGui::SliderFloat(luaL_checkstring(L, 1), &v, mn, mx);
-    lua_pushnumber(L, v);
-    lua_pushboolean(L, ch ? 1 : 0);
-    return 2;
-}
-
 int LuaMissionShowInfo(lua_State *L)
 {
     const char *pszText = luaL_checkstring(L, 1);
@@ -616,6 +597,11 @@ int LuaMissionShowWarning(lua_State *L)
 }
 
 // --- HUD Drawing API (only draws inside hud_draw) ---
+
+static bool HudDrawing()
+{
+    return g_ModLua.bInHudDraw && g_ModLua.pHudDrawList;
+}
 
 static int LuaHudSize(lua_State *L)
 {
@@ -651,7 +637,7 @@ static int LuaHudWeaponIcon(lua_State *L)
     const float width = ModCheckFinite(L, 3), height = ModCheckFinite(L, 4);
     const char *pszTemplate = luaL_optstring(L, 5, 0);
     const float fAlpha = static_cast<float>(luaL_optnumber(L, 6, 1.0));
-    ZHitman3 *player = HM3Game() ? HM3Game()->GetHitman() : 0;
+    ZHitman3 *player = ModHitman();
     if (!player || (!pszTemplate && !player->GetRHandItem()) || !g_ModLua.bInHudDraw || width <= 0 || height <= 0)
         return 0;
     const EHM3ItemType type = pszTemplate ? ZHM3ItemTool::GetHM3Type(pszTemplate) : ZHM3ItemTool::GetHM3Type(player->GetRHandItem());
@@ -716,7 +702,7 @@ static int LuaHudItemSilhouette(lua_State *L)
     const float width = ModCheckFinite(L, 3), height = ModCheckFinite(L, 4);
     const char *pszTemplate = luaL_optstring(L, 5, 0);
     const float fAlpha = static_cast<float>(luaL_optnumber(L, 6, 1.0));
-    ZHitman3 *player = HM3Game() ? HM3Game()->GetHitman() : 0;
+    ZHitman3 *player = ModHitman();
     if (!player || !g_ModLua.bInHudDraw || width <= 0 || height <= 0) {
         lua_pushboolean(L, 0);
         return 1;
@@ -830,7 +816,7 @@ static int LuaHudFloorplan(lua_State *L)
     const ImU32 color = HudColor(luaL_checkinteger(L, 5), luaL_optnumber(L, 6, 1));
     // Where 47 sits relative to the disc's centre, for a radar that looks ahead.
     const float ox = static_cast<float>(luaL_optnumber(L, 7, 0)), oy = static_cast<float>(luaL_optnumber(L, 8, 0));
-    ZHitman3 *player = HM3Game() ? HM3Game()->GetHitman() : 0;
+    ZHitman3 *player = ModHitman();
     V3 forward, right, origin;
     if (!g_ModLua.bInHudDraw || !player || !g_pEngineData->m_pPathfinder4Data || radius < 1 ||
         radius > 512 || range < 1 || !ModLuaCameraAxes(forward, right))
@@ -894,7 +880,7 @@ static int LuaHudFloorplan(lua_State *L)
 
 static int LuaHudRect(lua_State *L)
 {
-    if (!g_ModLua.bInHudDraw || !g_ModLua.pHudDrawList)
+    if (!HudDrawing())
         return 0;
     float x = static_cast<float>(luaL_checknumber(L, 1)) + g_ModLua.HudPicture.fX;
     float y = static_cast<float>(luaL_checknumber(L, 2)) + g_ModLua.HudPicture.fY;
@@ -908,7 +894,7 @@ static int LuaHudRect(lua_State *L)
 
 static int LuaHudRectOutline(lua_State *L)
 {
-    if (!g_ModLua.bInHudDraw || !g_ModLua.pHudDrawList)
+    if (!HudDrawing())
         return 0;
     float x = static_cast<float>(luaL_checknumber(L, 1)) + g_ModLua.HudPicture.fX;
     float y = static_cast<float>(luaL_checknumber(L, 2)) + g_ModLua.HudPicture.fY;
@@ -923,7 +909,7 @@ static int LuaHudRectOutline(lua_State *L)
 
 static int LuaHudBand(lua_State *L)
 {
-    if (!g_ModLua.bInHudDraw || !g_ModLua.pHudDrawList)
+    if (!HudDrawing())
         return 0;
     float x = static_cast<float>(luaL_checknumber(L, 1)) + g_ModLua.HudPicture.fX;
     float y = static_cast<float>(luaL_checknumber(L, 2)) + g_ModLua.HudPicture.fY;
@@ -957,7 +943,7 @@ static ImFont *LuaHudFontArg(lua_State *L, int lIndex)
 
 static int LuaHudText(lua_State *L)
 {
-    if (!g_ModLua.bInHudDraw || !g_ModLua.pHudDrawList)
+    if (!HudDrawing())
         return 0;
     float x = static_cast<float>(luaL_checknumber(L, 1)) + g_ModLua.HudPicture.fX;
     float y = static_cast<float>(luaL_checknumber(L, 2)) + g_ModLua.HudPicture.fY;
@@ -986,7 +972,7 @@ static int LuaHudTextSize(lua_State *L)
 
 static int LuaHudIconTarget(lua_State *L)
 {
-    if (!g_ModLua.bInHudDraw || !g_ModLua.pHudDrawList)
+    if (!HudDrawing())
         return 0;
     float x = static_cast<float>(luaL_checknumber(L, 1)) + g_ModLua.HudPicture.fX;
     float y = static_cast<float>(luaL_checknumber(L, 2)) + g_ModLua.HudPicture.fY;
@@ -1016,6 +1002,16 @@ static int LuaHudWorldToScreen(lua_State *L)
     return 3;
 }
 
+int32 ModHudElementIndex(const char *pszName)
+{
+    static const char *const s_apszElements[MOD_HUD_COUNT] = { "health", "weapon", "compass", "crosshair", "info", "actions", "rating" };
+    for (int32 i = 0; i < MOD_HUD_COUNT; i++) {
+        if (SDL_strcasecmp(pszName, s_apszElements[i]) == 0)
+            return i;
+    }
+    return -1;
+}
+
 static int LuaHudSetVanillaVisible(lua_State *L)
 {
     const char *pszElem = luaL_checkstring(L, 1);
@@ -1023,27 +1019,17 @@ static int LuaHudSetVanillaVisible(lua_State *L)
     if (SDL_strcasecmp(pszElem, "all") == 0) {
         for (int32 i = 0; i < MOD_HUD_COUNT; i++)
             g_ModLua.abHudHidden[i] = bHidden;
-    } else if (SDL_strcasecmp(pszElem, "health") == 0) {
-        g_ModLua.abHudHidden[MOD_HUD_HEALTH] = bHidden;
-    } else if (SDL_strcasecmp(pszElem, "weapon") == 0) {
-        g_ModLua.abHudHidden[MOD_HUD_WEAPON] = bHidden;
-    } else if (SDL_strcasecmp(pszElem, "compass") == 0) {
-        g_ModLua.abHudHidden[MOD_HUD_COMPASS] = bHidden;
-    } else if (SDL_strcasecmp(pszElem, "crosshair") == 0) {
-        g_ModLua.abHudHidden[MOD_HUD_CROSSHAIR] = bHidden;
-    } else if (SDL_strcasecmp(pszElem, "info") == 0) {
-        g_ModLua.abHudHidden[MOD_HUD_INFO] = bHidden;
-    } else if (SDL_strcasecmp(pszElem, "actions") == 0) {
-        g_ModLua.abHudHidden[MOD_HUD_ACTIONS] = bHidden;
-    } else if (SDL_strcasecmp(pszElem, "rating") == 0) {
-        g_ModLua.abHudHidden[MOD_HUD_RATING] = bHidden;
+    } else {
+        const int32 lElement = ModHudElementIndex(pszElem);
+        if (lElement >= 0)
+            g_ModLua.abHudHidden[lElement] = bHidden;
     }
     return 0;
 }
 
 static int LuaHudLine(lua_State *L)
 {
-    if (!g_ModLua.bInHudDraw || !g_ModLua.pHudDrawList)
+    if (!HudDrawing())
         return 0;
     float x1 = static_cast<float>(luaL_checknumber(L, 1)) + g_ModLua.HudPicture.fX;
     float y1 = static_cast<float>(luaL_checknumber(L, 2)) + g_ModLua.HudPicture.fY;
@@ -1058,7 +1044,7 @@ static int LuaHudLine(lua_State *L)
 
 static int LuaHudCircle(lua_State *L)
 {
-    if (!g_ModLua.bInHudDraw || !g_ModLua.pHudDrawList)
+    if (!HudDrawing())
         return 0;
     float cx = static_cast<float>(luaL_checknumber(L, 1)) + g_ModLua.HudPicture.fX;
     float cy = static_cast<float>(luaL_checknumber(L, 2)) + g_ModLua.HudPicture.fY;
@@ -1084,11 +1070,6 @@ static SHudPicture CurrentPicture()
     SHudPicture Picture;
     HudGetPicture(&Picture);
     return Picture;
-}
-
-static bool HudDrawing()
-{
-    return g_ModLua.bInHudDraw && g_ModLua.pHudDrawList;
 }
 
 static ImVec2 HudPoint(lua_State *L, int lX)
@@ -1395,7 +1376,7 @@ static int LuaHudIcon(lua_State *L)
 
 static int LuaHudProgressBar(lua_State *L)
 {
-    if (!g_ModLua.bInHudDraw || !g_ModLua.pHudDrawList)
+    if (!HudDrawing())
         return 0;
     float x = static_cast<float>(luaL_checknumber(L, 1)) + g_ModLua.HudPicture.fX;
     float y = static_cast<float>(luaL_checknumber(L, 2)) + g_ModLua.HudPicture.fY;
@@ -1460,7 +1441,7 @@ static int LuaHudLoadImage(lua_State *L)
 
 static int LuaHudImage(lua_State *L)
 {
-    if (!g_ModLua.bInHudDraw || !g_ModLua.pHudDrawList)
+    if (!HudDrawing())
         return 0;
     int32 lId = static_cast<int32>(luaL_checkinteger(L, 1)) - 1;
     if (lId < 0 || lId >= g_ModLua.lHudImageCount || !g_ModLua.aHudImages[lId].pTexture)
@@ -1599,15 +1580,17 @@ static int LuaCameraGetPose(lua_State *L)
 
 static int LuaCameraSetOverride(lua_State *L)
 {
+    // With move_camera the pose goes into the game's main camera
+    // (PortModMoveMainCamera), so it must be finite.
     const float vPos[3] = {
-        static_cast<float>(luaL_checknumber(L, 1)),
-        static_cast<float>(luaL_checknumber(L, 2)),
-        static_cast<float>(luaL_checknumber(L, 3))
+        static_cast<float>(ModCheckFinite(L, 1)),
+        static_cast<float>(ModCheckFinite(L, 2)),
+        static_cast<float>(ModCheckFinite(L, 3))
     };
     const float vTarget[3] = {
-        static_cast<float>(luaL_checknumber(L, 4)),
-        static_cast<float>(luaL_checknumber(L, 5)),
-        static_cast<float>(luaL_checknumber(L, 6))
+        static_cast<float>(ModCheckFinite(L, 4)),
+        static_cast<float>(ModCheckFinite(L, 5)),
+        static_cast<float>(ModCheckFinite(L, 6))
     };
     const float fFovScale = static_cast<float>(luaL_optnumber(L, 7, 1.0));
     // move_camera: the game's main camera goes there too, so the rooms it
@@ -2334,7 +2317,6 @@ static const luaL_Reg s_aObmUiFunctions[] = {
     { "same_line", LuaUiSameLine },
     { "button", LuaUiButton },
     { "checkbox", LuaUiCheckbox },
-    { "slider_float", LuaUiSliderFloat },
     { 0, 0 }
 };
 

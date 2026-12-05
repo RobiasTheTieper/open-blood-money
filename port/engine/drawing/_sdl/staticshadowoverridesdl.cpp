@@ -32,6 +32,7 @@
 // Without pc_lighting the multiplier is the PS2's.
 #include "engine/drawing/renderstaticshadowsampling.h"
 #include "engine/drawing/_sdl/pclightingsdl.h"
+#include "engine/drawing/old/_sdl/ptrtablesdl.h"
 #include "openblood/replaceable.h"
 #include "engine/drawing/old/zolddrawbase.h"
 #include "engine/zstdlib/zbasegeom.h"
@@ -209,7 +210,7 @@ static uint32 CurrentFrame()
 static SEasedShadowSDL *FindSlot(const ZGeomDrawEntry *pEntry, bool bCreate, bool *pbNew)
 {
     const uint32 lFrame = CurrentFrame();
-    const uintptr lHash = (reinterpret_cast<uintptr>(pEntry) >> 4) * 2654435761u;
+    const uint32 lHash = PtrHashSDL(pEntry);
     SEasedShadowSDL *pFree = 0;
     *pbNew = false;
     for (uint32 i = 0; i != 16; i++) {

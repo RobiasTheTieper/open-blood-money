@@ -258,7 +258,6 @@ bool ZSoundGraph::TestRooms(float *vListenerPos, float *vSourcePos, uint32 lId1,
         uint8 lReflections;
         bool bDirectPath;
         V3 *pVerts;
-        bool btInside[4];
         pCurrentPath = &Pathes[a];
         bDirectPath = true;
         lReflections = 0;
@@ -274,11 +273,9 @@ bool ZSoundGraph::TestRooms(float *vListenerPos, float *vSourcePos, uint32 lId1,
             bInside = false;
             if (ZDot(pCurrentPath->vNormal[b], v) > 0.0f) {
                 V3 vTemp;
-                btInside[b] = false;
                 CalculatePlaneNormals(pVerts[0], pVerts[1], pVerts[2], pVerts[3], vListenerPos, n0, n1, n2, n3);
                 vsub(vTemp, vSourcePos, vListenerPos);
                 if (ZDot(n0, vTemp) < 0.0f && ZDot(n1, vTemp) < 0.0f && ZDot(n2, vTemp) < 0.0f && ZDot(n3, vTemp) < 0.0f) {
-                    btInside[b] = true;
                     bInside = true;
                 }
             }

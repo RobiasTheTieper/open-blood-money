@@ -127,8 +127,7 @@ static ZEnterProfileName *ActiveProfileEdit(ZXMLGUISystem **ppMenusOut)
     IWindowInterface *pTop = pMenus->GetTopWindow();
     if (!pTop || strcmp(pTop->GetName(), "EnterProfileNameMenu") != 0)
         return 0;
-    if (!g_pGameData || !g_pGameData->GetMenuElements())
-        return 0;
+    // MenuSystem() has checked the menu elements.
     IGUIElement *pEl = g_pGameData->GetMenuElements()->GetGUIElement("EnterProfileName");
     if (!pEl)
         return 0;
@@ -215,13 +214,27 @@ bool MenuTextInputHandleEvent(const SDL_Event &Event)
     return false;
 }
 
+static SDL_Window *TextInputWindow()
+{
+    SDL_Window *pWindow = GpuWindow();
+    return pWindow ? pWindow : SDL_GetKeyboardFocus();
+}
+
+static void StartMenuTextInput()
+{
+    if (s_bTextInputStarted)
+        return;
+    if (SDL_Window *pWindow = TextInputWindow()) {
+        SDL_StartTextInput(pWindow);
+        s_bTextInputStarted = true;
+    }
+}
+
 static void StopMenuTextInput()
 {
     if (!s_bTextInputStarted)
         return;
-    SDL_Window *pWindow = GpuWindow();
-    if (!pWindow)
-        pWindow = SDL_GetKeyboardFocus();
+    SDL_Window *pWindow = TextInputWindow();
     if (pWindow && !DebugUiWantsKeyboard())
         SDL_StopTextInput(pWindow);
     s_bTextInputStarted = false;
@@ -325,15 +338,7 @@ void MenuTextInputFrame()
             }
         }
         SDL_strlcpy(s_szPrevTop, pszCurTop, sizeof(s_szPrevTop));
-        if (!s_bTextInputStarted) {
-            SDL_Window *pWindow = GpuWindow();
-            if (!pWindow)
-                pWindow = SDL_GetKeyboardFocus();
-            if (pWindow) {
-                SDL_StartTextInput(pWindow);
-                s_bTextInputStarted = true;
-            }
-        }
+        StartMenuTextInput();
         for (uint32 i = 0; i < s_lNrTextEvents; i++) {
             const uint32 uEvent = s_alTextEvents[i];
             if (uEvent == MENU_TEXT_SUBMIT) {
@@ -370,15 +375,7 @@ void MenuTextInputFrame()
         s_lNrTextEvents = 0;
         return;
     }
-    if (!s_bTextInputStarted) {
-        SDL_Window *pWindow = GpuWindow();
-        if (!pWindow)
-            pWindow = SDL_GetKeyboardFocus();
-        if (pWindow) {
-            SDL_StartTextInput(pWindow);
-            s_bTextInputStarted = true;
-        }
-    }
+    StartMenuTextInput();
     for (uint32 i = 0; i < s_lNrTextEvents; i++) {
         const uint32 uEvent = s_alTextEvents[i];
         if (uEvent == MENU_TEXT_BACKSPACE) {
@@ -504,18 +501,6 @@ static bool WindowIsInventory(const char *pszName)
     return pszName && strcmp(pszName, "InventoryMenu") == 0;
 }
 
-static bool WindowUsesMouseWheelEvents(const char *pszName)
-{
-    if (!pszName || !*pszName)
-        return false;
-    return strcmp(pszName, "InventoryMenu") == 0 ||
-        strcmp(pszName, "WeaponSelectMenu") == 0 ||
-        strcmp(pszName, "CustomWeaponMenu") == 0 ||
-        strcmp(pszName, "WeaponUpgradeMenu") == 0 ||
-        strcmp(pszName, "ItemUpgradeMenu") == 0 ||
-        strcmp(pszName, "WeaponDetailsMenu") == 0;
-}
-
 void MenuMouseFrame(bool bWheelUp, bool bWheelDown)
 {
     s_lFrame++;
@@ -607,7 +592,7 @@ void MenuMouseFrame(bool bWheelUp, bool bWheelDown)
     // The inventory carousel and weapon/upgrade selectors expect the PC's
     // eZW_MWHEELUP / eZW_MWHEELDOWN events; standard vertical lists use UP/DOWN.
     if (!pMapWindows) {
-        const bool bWheelEvents = WindowUsesMouseWheelEvents(pszTopWindow);
+        const bool bWheelEvents = PortMenuShows3DItems(pszTopWindow);
         if (bWheelUp)
             PressKey(pWindows, bWheelEvents ? eZW_MWHEELUP : eZW_UP);
         if (bWheelDown)
