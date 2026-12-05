@@ -1153,7 +1153,10 @@ SVoice *ApplyStartSound(const SStartSoundBase *pCmd)
     if (!pWave)
         return 0;
     float fVolume = static_cast<float>(pCmd->m_lVolume) / SYNTH_VOLUME_FULL_SCALE;
-    float fPan = -sinf(static_cast<float>(pCmd->m_lAngleH) * 3.14159265f / 180.0f);
+    // m_lAngleH is atan2(x, z) of the source in listener space, where +x is
+    // the right of the screen (ZCameraSpace::Proj2D) and +z is ahead, so a
+    // source on the right is at 90 degrees and pans right.
+    float fPan = sinf(static_cast<float>(pCmd->m_lAngleH) * 3.14159265f / 180.0f);
     double dStep = (static_cast<double>(pWave->lRate) / MIX_OUTPUT_RATE) * (static_cast<double>(pCmd->m_lPitch) / 4096.0);
     // A distance or group calculation can leave a non-finite value; a NaN
     // step or volume would turn the voice into a random-memory reader.
@@ -1592,10 +1595,12 @@ void MixVoices(int16 *pOut, uint32 lFrames)
             float fDist = SDL_sqrtf(dx * dx + dy * dy + dz * dz);
             float fAtten = V.fRange > 1.0f ? SDL_clamp(1.0f - (fDist / V.fRange), 0.0f, 1.0f) : 1.0f;
             fAtten *= fAtten;
-            // Project onto listener right axis (row 0 of m_mListener) for stereo pan.
+            // Project onto the listener's right axis for stereo pan. The
+            // engine stores M33 rows z, y, x (vmtmul), so the right axis is
+            // the last row, m_mListener[6..8].
             float fPan = 0.0f;
             if (fDist > 1.0f) {
-                float fRight = (dx * s_mModListener[0] + dy * s_mModListener[3] + dz * s_mModListener[6]) / fDist;
+                float fRight = (dx * s_mModListener[6] + dy * s_mModListener[7] + dz * s_mModListener[8]) / fDist;
                 fPan = SDL_clamp(fRight, -1.0f, 1.0f);
             }
             fGainL *= fAtten * SDL_clamp(1.0f - fPan * 0.65f, 0.15f, 1.25f);
