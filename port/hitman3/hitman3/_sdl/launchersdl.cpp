@@ -1,6 +1,7 @@
 #include "hitman3/hitman3/_sdl/launchersdl.h"
 #include "hitman3/hitman3/_sdl/launcherartsdl.h"
 #include "hitman3/hitman3/_sdl/launchermodelsdl.h"
+#include "hitman3/gui/_sdl/saveimportsdl.h"
 #include "engine/drawing/old/_sdl/gpusdl.h"
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/mods/_sdl/modcontracts.h"
@@ -75,7 +76,9 @@ enum EDialogTarget {
     DIALOG_PC_DATA = 1,
     DIALOG_TEXTURE_PACK,
     DIALOG_SAVE_FOLDER,
-    DIALOG_SETTINGS_FOLDER
+    DIALOG_SETTINGS_FOLDER,
+    // A save of the original game to import (SaveImportVanilla).
+    DIALOG_IMPORT_SAVE
 };
 
 struct SLauncher {
@@ -419,6 +422,23 @@ static void ResolvePcDataPick(char *pszPath)
     StripLastComponent(pszPath);
 }
 
+// A save of the original game: a PCSX2 memory card, a .psu, a PS2 save's
+// files or the PC version's Profile.pro (the PS2 profile file has no
+// extension, so all files are offered too).
+static void SelectImportSave()
+{
+    if (s_Launcher.dialogOpen)
+        return;
+    s_Launcher.dialogOpen = true;
+    s_Launcher.lDialogTarget = DIALOG_IMPORT_SAVE;
+    static const SDL_DialogFileFilter s_aFilters[] = { { "Blood Money saves (memory card, .psu, Profile.pro)", "ps2;psu;pro;mcd;bin" },
+        { "All files", "*" } };
+    SDL_ShowOpenFileDialog(DialogDone, 0, s_Launcher.pWindow, s_aFilters, SDL_arraysize(s_aFilters), 0, false);
+}
+
+// The last import's outcome, for the Files tab.
+static char s_szImportMessage[256];
+
 static void SelectFolder(int32 lTarget, const char *pszCurrent)
 {
     if (s_Launcher.dialogOpen)
@@ -454,6 +474,12 @@ static void PollDialog()
     if (!s_Launcher.szDialogPath[0])
         return;
     SSettingsSDL &Paths = Settings();
+    if (s_Launcher.lDialogTarget == DIALOG_IMPORT_SAVE) {
+        SSaveImportReport Report;
+        SaveImportVanilla(s_Launcher.szDialogPath, &Report);
+        SDL_strlcpy(s_szImportMessage, Report.szMessage, sizeof(s_szImportMessage));
+        return;
+    }
     if (s_Launcher.lDialogTarget == DIALOG_SETTINGS_FOLDER) {
         // Moving the settings saves them in the new place.
         s_pszPathError = SettingsMoveConfig(s_Launcher.szDialogPath) ? 0 : "Unable to change the settings directory.";
@@ -4002,6 +4028,15 @@ static void DrawFilesTab()
 #endif
     if (s_pszPathError)
         InfoRow("", s_pszPathError);
+#if !defined(SDL_PLATFORM_IOS)
+    if (ActionRow("Import save",
+            "Adds the campaign of an original PS2 or PC save as a new profile: a PCSX2 memory card (.ps2), a .psu, "
+            "a PS2 save's profile file (or any file in its folder) or the PC version's Profile.pro. Missions in progress are not carried over.",
+            0))
+        SelectImportSave();
+    if (s_szImportMessage[0])
+        InfoRow("", s_szImportMessage);
+#endif
     DrawOtherModSettings("files", 0, 0);
 }
 

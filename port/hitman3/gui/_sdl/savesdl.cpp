@@ -70,6 +70,9 @@ struct SProfileSlotEntry {
 static SProfileSlotEntry s_aProfileSlots[OBM_MAX_PROFILES];
 static char s_szPendingLoadPath[USER_FILE_MAX_PATH];
 static bool s_bPendingLoadOptions;
+// Whether the profile header last read from a file had its own options: an
+// imported profile has none, and keeps the settings in effect instead.
+static bool s_bLoadedHeaderHasOptions = true;
 static uint32 s_lSessionProfileCRC;
 static uint64 s_lSessionProfileFileTime;
 static char s_szCampaignKey[160];
@@ -673,7 +676,10 @@ static void DifficultyHeaderFromJson(const SModJson *pObj, sHeader &H)
     }
 }
 
-static void WriteProfileHeaderFields(SModJson *pRoot, const sProfileHeader &P)
+// bSettings: the button configuration and the options too. A profile written
+// without them (an imported one) keeps the settings in effect when it is
+// loaded (KeepOrLoadOptions).
+static void WriteProfileHeaderFields(SModJson *pRoot, const sProfileHeader &P, bool bSettings = true)
 {
     ModJsonObjectSet(pRoot, "schema_version", ModJsonNewNumber(OBM_PROFILE_SCHEMA_VERSION));
     ModJsonObjectSet(pRoot, "profile_name", ModJsonNewString(P.sProfileName));
@@ -687,6 +693,8 @@ static void WriteProfileHeaderFields(SModJson *pRoot, const sProfileHeader &P)
     for (int32 i = 0; i < OBM_DIFFICULTY_COUNT; i++)
         ModJsonArrayPush(pDiffs, DifficultyHeaderToJson(P.aHeaders[i], i));
     ModJsonObjectSet(pRoot, "difficulties", pDiffs);
+    if (!bSettings)
+        return;
 
     SModJson *pButtons = ModJsonNewArray();
     for (int32 i = 0; i < OBM_BUTTON_CONFIG_COUNT; i++) {
@@ -896,8 +904,10 @@ static SModJson *LoadProfileHeaderWithBackup(const char *pszPath, sProfileHeader
 {
     bool mainMissing = false;
     SModJson *pRoot = LoadProfileDocFromFile(pszPath, missing ? &mainMissing : 0);
-    if (pRoot && ReadProfileHeaderFields(pRoot, *pHeader))
+    if (pRoot && ReadProfileHeaderFields(pRoot, *pHeader)) {
+        s_bLoadedHeaderHasOptions = ModJsonGet(pRoot, "options") != 0;
         return pRoot;
+    }
     ModJsonFree(pRoot);
     char szBackup[USER_FILE_MAX_PATH];
     if (ProfileBackupPath(pszPath, szBackup, sizeof(szBackup))) {
@@ -905,8 +915,10 @@ static SModJson *LoadProfileHeaderWithBackup(const char *pszPath, sProfileHeader
         pRoot = LoadProfileDocFromFile(szBackup, missing ? &backupMissing : 0);
         if (missing)
             *missing = mainMissing && backupMissing;
-        if (pRoot && ReadProfileHeaderFields(pRoot, *pHeader))
+        if (pRoot && ReadProfileHeaderFields(pRoot, *pHeader)) {
+            s_bLoadedHeaderHasOptions = ModJsonGet(pRoot, "options") != 0;
             return pRoot;
+        }
         ModJsonFree(pRoot);
     }
     return 0;
@@ -1147,7 +1159,76 @@ void SaveProfileFrame()
     if (!g_pSysInterface || !g_pSysInterface->m_pSoundDll || !g_pGameData || !g_pGameData->GetMenuElements())
         return;
     s_bPendingLoadOptions = false;
-    GetHM3GameData()->GetLevelLinking()->GetProfileHeader()->LoadOptions();
+    sProfileHeader *pHeader = GetHM3GameData()->GetLevelLinking()->GetProfileHeader();
+    if (s_bLoadedHeaderHasOptions)
+        pHeader->LoadOptions();
+    else
+        pHeader->SaveOptions();
+}
+
+// A profile without options of its own (imported from the original game) takes
+// the settings in effect, so that the menu's LoadOptions after it keeps them.
+static void KeepCurrentOptions(sProfileHeader *pHeader)
+{
+    if (s_bLoadedHeaderHasOptions || !g_pSysInterface || !g_pSysInterface->m_pSoundDll || !g_pGameData || !g_pGameData->GetMenuElements())
+        return;
+    pHeader->SaveOptions();
+}
+
+bool SaveProfileImport(const sProfileHeader *pHeader, char *pszName, size_t lNameSize, const char **ppszError)
+{
+    const char *pszDummy = 0;
+    const char **ppszWhy = ppszError ? ppszError : &pszDummy;
+    *ppszWhy = 0;
+    if (!pHeader || !pHeader->sProfileName[0]) {
+        *ppszWhy = "The save has no profile name.";
+        return false;
+    }
+    SObmProfileSummary aList[OBM_MAX_PROFILES];
+    const int32 lCount = SaveProfileList(aList, OBM_MAX_PROFILES);
+    if (lCount >= OBM_MAX_PROFILES) {
+        *ppszWhy = "There are already 32 profiles.";
+        return false;
+    }
+    sProfileHeader P = *pHeader;
+    char szBase[OBM_PROFILE_NAME_MAX];
+    SDL_strlcpy(szBase, pHeader->sProfileName, sizeof(szBase));
+    // The profile's own name, or "<name> (2)", "(3)" ... when a profile has it.
+    for (int32 n = 1; n < 100; n++) {
+        if (n == 1)
+            SDL_strlcpy(P.sProfileName, szBase, sizeof(P.sProfileName));
+        else
+            SDL_snprintf(P.sProfileName, sizeof(P.sProfileName), "%.*s (%d)", static_cast<int>(sizeof(P.sProfileName) - 8), szBase,
+                static_cast<int>(n));
+        bool bTaken = false;
+        for (int32 i = 0; i < lCount && !bTaken; i++)
+            bTaken = ProfileNamesCollide(aList[i].szName, P.sProfileName);
+        char szPath[USER_FILE_MAX_PATH];
+        SaveProfilePath(P.sProfileName, szPath, sizeof(szPath));
+        bool bMissing = false;
+        SModJson *pExisting = LoadProfileDocFromFile(szPath, &bMissing);
+        ModJsonFree(pExisting);
+        if (bTaken || !bMissing)
+            continue;
+        SModJson *pDoc = NewEmptyProfileDoc();
+        if (!pDoc) {
+            *ppszWhy = "Out of memory.";
+            return false;
+        }
+        WriteProfileHeaderFields(pDoc, P, false);
+        const bool bOk = WriteJsonAtomic(szPath, pDoc, false);
+        ModJsonFree(pDoc);
+        if (!bOk) {
+            *ppszWhy = "Unable to write the profile.";
+            return false;
+        }
+        if (pszName && lNameSize)
+            SDL_strlcpy(pszName, P.sProfileName, lNameSize);
+        SDL_Log("save: imported profile \"%s\" to %s", P.sProfileName, szPath);
+        return true;
+    }
+    *ppszWhy = "Too many profiles have that name.";
+    return false;
 }
 
 // --- Active profile path resolution ---
@@ -1590,6 +1671,7 @@ int ZHM3SavePS2::LoadProfile(sProfileHeader *pProfileHeader, bool)
         return missing ? MISSING_FILE : CORRUPTED_DATA;
     ModJsonFree(pDoc);
     pProfileHeader->lSaveID = iProfileId;
+    KeepCurrentOptions(pProfileHeader);
     RegisterSlot(iProfileId, pProfileHeader->sProfileName, szPath);
     return SUCCESS;
 }

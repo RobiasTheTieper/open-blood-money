@@ -30,6 +30,8 @@ struct SCliOptions {
     char szConfigPath[USER_FILE_MAX_PATH];
     char szUserDir[USER_FILE_MAX_PATH];
     char szGamePathArg[USER_FILE_MAX_PATH];
+    // --import-save: an original PS2 or PC save to add as profiles (saveimportsdl.h).
+    char szImportSave[USER_FILE_MAX_PATH];
 
     // Launch mode
     bool bForceLauncher;

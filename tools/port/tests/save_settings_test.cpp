@@ -7,12 +7,14 @@
 #include "engine/system/sysfile.h"
 #include "engine/system/sysinterface.h"
 #include "hitman3/gui/_sdl/savesdl.h"
+#include "hitman3/gui/_sdl/saveimportsdl.h"
 #include "hitman3/gui/saveps2.h"
 #include "hitman3/hitman3/hm3gamedata.h"
 #include "hitman3/levelcontrol/levellinking.h"
 #include "hitman3/levelcontrol/rating.h"
 #include "openblood/crt.h"
 #include <SDL3/SDL.h>
+#include <zlib.h>
 
 ZEngineDataBase *g_pEngineData = 0;
 ZGameData *g_pGameData = 0;
@@ -1216,6 +1218,241 @@ static void TestTouchOneOffOverrides() {
     CHECK(Settings().touchSticks[TOUCH_STICK_MOVE].lSensitivity == 4 && !Settings().touchSticks[TOUCH_STICK_MOVE].bInvertY);
 }
 
+// --- Importing the original game's saves (saveimportsdl.cpp) ---
+
+enum {
+    TEST_PS2_PROFILE_SIZE = 0x8800,
+    TEST_PC_PROFILE_SIZE = 0x5e90,
+    TEST_HEADER_SIZE = 0x16f0,
+    TEST_MC_PAGE = 512,
+    TEST_MC_RAW_PAGE = 528,
+    TEST_MC_CLUSTER = 1024,
+    TEST_MC_CLUSTERS = 64,
+    TEST_MC_ALLOC = 8
+};
+
+static void PutLE32(uint8 *p, uint32 lValue) {
+    p[0] = static_cast<uint8>(lValue);
+    p[1] = static_cast<uint8>(lValue >> 8);
+    p[2] = static_cast<uint8>(lValue >> 16);
+    p[3] = static_cast<uint8>(lValue >> 24);
+}
+
+// A profile as the original game writes it: the name, difficulty 2 with its
+// money, missions and one weapon at the game's offsets, and options the import
+// leaves behind.
+static void FillVanillaProfile(uint8 *p, const char *pszName, uint32 lMoney) {
+    SDL_strlcpy(reinterpret_cast<char *>(p), pszName, 64);
+    sHeader H;
+    H = sHeader();
+    H.lCompletedLevelsFlags = 0x7;
+    H.lUnlockedLevelsFlags = 0xf;
+    H.lCurrentLevel = 3;
+    H.lMoney = lMoney;
+    H.lNotoriety = 55;
+    H.bIngameSave = true;
+    H.lNumAvailableItems = 1;
+    H.aAvailableItems[0].ItemType = static_cast<EHM3ItemType>(5);
+    H.aAvailableItems[0].lNumAmmo = 30;
+    H.aAvailableItems[0].lUpgradeMask = 3;
+    H.aAvailableItems[0].bInSuitcase = true;
+    SDL_memcpy(p + 0x40 + 2 * TEST_HEADER_SIZE, &H, sizeof(H));
+    PutLE32(p + 0x5c04, 2);
+    p[0x5c08] = 1;
+    SDL_memset(p + 0x5d8c, 0x55, 0x80);
+}
+
+static uint8 *NewPs2ProfileFile(const char *pszName, uint32 lMoney) {
+    uint8 *p = static_cast<uint8 *>(SDL_calloc(1, TEST_PS2_PROFILE_SIZE));
+    FillVanillaProfile(p, pszName, lMoney);
+    PutLE32(p + TEST_PS2_PROFILE_SIZE - 4, crc32(0, p, TEST_PS2_PROFILE_SIZE - 4));
+    return p;
+}
+
+static void PutDirent(uint8 *p, uint32 lMode, uint32 lLength, uint32 lCluster, const char *pszName) {
+    SDL_memset(p, 0, 512);
+    p[0] = static_cast<uint8>(lMode);
+    p[1] = static_cast<uint8>(lMode >> 8);
+    PutLE32(p + 0x04, lLength);
+    PutLE32(p + 0x10, lCluster);
+    SDL_strlcpy(reinterpret_cast<char *>(p + 0x40), pszName, 32);
+}
+
+enum {
+    TEST_DIR_MODE = 0x8427,
+    TEST_FILE_MODE = 0x8417
+};
+
+static bool WriteBytes(const char *pszPath, const void *p, size_t lSize) {
+    return SDL_SaveFile(pszPath, p, lSize);
+}
+
+static void ExpectImportedProfile(const char *pszName, uint32 lMoney) {
+    sProfileHeader H;
+    H = sProfileHeader();
+    CHECK(SaveProfileLoadByName(pszName, &H));
+    CHECK(SDL_strcmp(H.sProfileName, pszName) == 0);
+    CHECK(H.lDifficulty == 2 && H.bTrainingCompleted);
+    const sHeader &D = H.aHeaders[2];
+    CHECK(D.lMoney == lMoney && D.lNotoriety == 55 && D.lCompletedLevelsFlags == 0x7 && D.lCurrentLevel == 3);
+    CHECK(!D.bIngameSave);
+    CHECK(D.lNumAvailableItems == 1 && D.aAvailableItems[0].ItemType == static_cast<EHM3ItemType>(5));
+    CHECK(D.aAvailableItems[0].lNumAmmo == 30 && D.aAvailableItems[0].lUpgradeMask == 3 && D.aAvailableItems[0].bInSuitcase);
+    CHECK(H.aButtonConfigInfo[0].iDevice == -1 && H.m_aiOptions[0] == 0);
+}
+
+static void TestImportVanillaSaves() {
+    char szDir[USER_FILE_MAX_PATH];
+    SubDir("import_saves", szDir, sizeof(szDir));
+    char szSaves[USER_FILE_MAX_PATH];
+    SubDir("import_saves/profiles", szSaves, sizeof(szSaves));
+    UserSetRoot(szSaves);
+    char szPath[USER_FILE_MAX_PATH];
+    SSaveImportReport Report;
+
+    // A PS2 profile file on its own.
+    uint8 *pPs2 = NewPs2ProfileFile("Tester", 123456);
+    SDL_snprintf(szPath, sizeof(szPath), "%s/BESLES-53028Hitman0", szDir);
+    CHECK(WriteBytes(szPath, pPs2, TEST_PS2_PROFILE_SIZE));
+    SaveImportVanilla(szPath, &Report);
+    CHECK(Report.lFound == 1 && Report.lImported == 1);
+    ExpectImportedProfile("Tester", 123456);
+    char szJson[USER_FILE_MAX_PATH];
+    SDL_snprintf(szJson, sizeof(szJson), "%s/Tester.obmprofile.json", szSaves);
+    char *pszText = ReadTextFile(szJson);
+    CHECK(pszText && !SDL_strstr(pszText, "\"options\"") && !SDL_strstr(pszText, "\"button_config\""));
+    SDL_free(pszText);
+
+    // Again: a second profile beside the first.
+    SaveImportVanilla(szPath, &Report);
+    CHECK(Report.lImported == 1 && SDL_strstr(Report.szMessage, "Tester (2)") != 0);
+    ExpectImportedProfile("Tester (2)", 123456);
+
+    // A damaged one (its CRC) is no profile.
+    char szDamaged[USER_FILE_MAX_PATH];
+    SubDir("import_damaged", szDamaged, sizeof(szDamaged));
+    SDL_snprintf(szPath, sizeof(szPath), "%s/BESLES-53028Hitman0", szDamaged);
+    pPs2[0x100] ^= 1;
+    CHECK(WriteBytes(szPath, pPs2, TEST_PS2_PROFILE_SIZE));
+    SaveImportVanilla(szPath, &Report);
+    CHECK(Report.lFound == 0 && Report.lImported == 0);
+    SDL_free(pPs2);
+
+    // Any file in a PS2 save folder finds the profile beside it.
+    char szFolder[USER_FILE_MAX_PATH];
+    SubDir("import_saves/BESLES-53028Hitman1", szFolder, sizeof(szFolder));
+    pPs2 = NewPs2ProfileFile("Folder", 2000);
+    SDL_snprintf(szPath, sizeof(szPath), "%s/BESLES-53028Hitman1", szFolder);
+    CHECK(WriteBytes(szPath, pPs2, TEST_PS2_PROFILE_SIZE));
+    SDL_snprintf(szPath, sizeof(szPath), "%s/icon.sys", szFolder);
+    CHECK(WriteBytes(szPath, "PS2D", 4));
+    SaveImportVanilla(szPath, &Report);
+    CHECK(Report.lImported == 1);
+    ExpectImportedProfile("Folder", 2000);
+
+    // A .psu: the folder, "." and "..", icon.sys and the profile.
+    const size_t lPsuSize = 5 * 512 + 1024 + TEST_PS2_PROFILE_SIZE;
+    uint8 *pPsu = static_cast<uint8 *>(SDL_calloc(1, lPsuSize));
+    PutDirent(pPsu, TEST_DIR_MODE, 4, 0, "BESLES-53028Hitman2");
+    PutDirent(pPsu + 512, TEST_DIR_MODE, 0, 0, ".");
+    PutDirent(pPsu + 1024, TEST_DIR_MODE, 0, 0, "..");
+    PutDirent(pPsu + 1536, TEST_FILE_MODE, 4, 0, "icon.sys");
+    SDL_memcpy(pPsu + 2048, "PS2D", 4);
+    PutDirent(pPsu + 2048 + 1024, TEST_FILE_MODE, TEST_PS2_PROFILE_SIZE, 0, "BESLES-53028Hitman2");
+    SDL_free(pPs2);
+    pPs2 = NewPs2ProfileFile("Psu", 3000);
+    SDL_memcpy(pPsu + 2048 + 1024 + 512, pPs2, TEST_PS2_PROFILE_SIZE);
+    SDL_snprintf(szPath, sizeof(szPath), "%s/save.psu", szDir);
+    CHECK(WriteBytes(szPath, pPsu, lPsuSize));
+    SaveImportVanilla(szPath, &Report);
+    CHECK(Report.lImported == 1);
+    ExpectImportedProfile("Psu", 3000);
+    SDL_free(pPsu);
+
+    // A PCSX2 memory card (pages with their ECC bytes): the root holds the save
+    // folder, which holds icon.sys and the profile file.
+    const size_t lCardSize = static_cast<size_t>(TEST_MC_CLUSTERS) * 2 * TEST_MC_RAW_PAGE;
+    uint8 *pCard = static_cast<uint8 *>(SDL_calloc(1, lCardSize));
+    uint8 aCluster[TEST_MC_CLUSTER];
+    uint32 aFat[TEST_MC_CLUSTER / 4];
+    SDL_zeroa(aFat);
+    struct SPut {
+        static void Cluster(uint8 *pImage, uint32 lAbsolute, const uint8 *pData) {
+            for (uint32 k = 0; k < 2; k++)
+                SDL_memcpy(pImage + (lAbsolute * 2 + k) * TEST_MC_RAW_PAGE, pData + k * TEST_MC_PAGE, TEST_MC_PAGE);
+        }
+    };
+    // Chains (relative clusters): root 0-1, save folder 2-3, icon.sys 4, profile 5-38.
+    const uint32 aFirst[] = { 0, 2, 4, 5 };
+    const uint32 aCount[] = { 2, 2, 1, TEST_PS2_PROFILE_SIZE / TEST_MC_CLUSTER };
+    for (uint32 c = 0; c < SDL_arraysize(aFirst); c++) {
+        for (uint32 i = 0; i < aCount[c]; i++)
+            aFat[aFirst[c] + i] = i + 1 < aCount[c] ? 0x80000000u | (aFirst[c] + i + 1) : 0xffffffffu;
+    }
+    SDL_zeroa(aCluster);
+    SDL_memcpy(aCluster, "Sony PS2 Memory Card Format 1.2.0.0", 35);
+    aCluster[0x28] = 0x00, aCluster[0x29] = 0x02;
+    aCluster[0x2a] = 2;
+    PutLE32(aCluster + 0x30, TEST_MC_CLUSTERS);
+    PutLE32(aCluster + 0x34, TEST_MC_ALLOC);
+    PutLE32(aCluster + 0x3c, 0);
+    PutLE32(aCluster + 0x50, 1);
+    SPut::Cluster(pCard, 0, aCluster);
+    SDL_zeroa(aCluster);
+    PutLE32(aCluster, 2);
+    SPut::Cluster(pCard, 1, aCluster);
+    for (uint32 i = 0; i < SDL_arraysize(aFat); i++)
+        PutLE32(aCluster + 4 * i, aFat[i]);
+    SPut::Cluster(pCard, 2, aCluster);
+    uint8 aDir[2 * TEST_MC_CLUSTER];
+    SDL_zeroa(aDir);
+    PutDirent(aDir, TEST_DIR_MODE, 3, 0, ".");
+    PutDirent(aDir + 512, TEST_DIR_MODE, 0, 0, "..");
+    PutDirent(aDir + 1024, TEST_DIR_MODE, 4, 2, "BASLUS-21173Hitman0");
+    SPut::Cluster(pCard, TEST_MC_ALLOC + 0, aDir);
+    SPut::Cluster(pCard, TEST_MC_ALLOC + 1, aDir + TEST_MC_CLUSTER);
+    SDL_zeroa(aDir);
+    PutDirent(aDir, TEST_DIR_MODE, 4, 2, ".");
+    PutDirent(aDir + 512, TEST_DIR_MODE, 0, 0, "..");
+    PutDirent(aDir + 1024, TEST_FILE_MODE, 4, 4, "icon.sys");
+    PutDirent(aDir + 1536, TEST_FILE_MODE, TEST_PS2_PROFILE_SIZE, 5, "BASLUS-21173Hitman0");
+    SPut::Cluster(pCard, TEST_MC_ALLOC + 2, aDir);
+    SPut::Cluster(pCard, TEST_MC_ALLOC + 3, aDir + TEST_MC_CLUSTER);
+    SDL_free(pPs2);
+    pPs2 = NewPs2ProfileFile("Card", 4000);
+    for (uint32 i = 0; i < aCount[3]; i++)
+        SPut::Cluster(pCard, TEST_MC_ALLOC + 5 + i, pPs2 + i * TEST_MC_CLUSTER);
+    SDL_snprintf(szPath, sizeof(szPath), "%s/Mcd001.ps2", szDir);
+    CHECK(WriteBytes(szPath, pCard, lCardSize));
+    SaveImportVanilla(szPath, &Report);
+    CHECK(Report.lFound == 1 && Report.lImported == 1);
+    ExpectImportedProfile("Card", 4000);
+    SDL_free(pCard);
+    SDL_free(pPs2);
+
+    // The PC version's Profile.pro.
+    uint8 *pPc = static_cast<uint8 *>(SDL_calloc(1, TEST_PC_PROFILE_SIZE));
+    FillVanillaProfile(pPc, "PcAgent", 5000);
+    SDL_snprintf(szPath, sizeof(szPath), "%s/Profile.pro", szDir);
+    CHECK(WriteBytes(szPath, pPc, TEST_PC_PROFILE_SIZE));
+    SDL_free(pPc);
+    SaveImportVanilla(szPath, &Report);
+    CHECK(Report.lImported == 1);
+    ExpectImportedProfile("PcAgent", 5000);
+
+    // Anything else.
+    SDL_snprintf(szPath, sizeof(szPath), "%s/notes.txt", szDir);
+    CHECK(WriteBytes(szPath, "not a save", 10));
+    char szOther[USER_FILE_MAX_PATH];
+    SubDir("import_other", szOther, sizeof(szOther));
+    SDL_snprintf(szPath, sizeof(szPath), "%s/notes.txt", szOther);
+    CHECK(WriteBytes(szPath, "not a save", 10));
+    SaveImportVanilla(szPath, &Report);
+    CHECK(Report.lFound == 0 && Report.lImported == 0 && SDL_strstr(Report.szMessage, "No Blood Money profile") != 0);
+    SObmProfileSummary aProfiles[8];
+    CHECK(SaveProfileList(aProfiles, 8) == 6);
+}
+
 int main(int argc, char **argv) {
     if (argc > 1 && argv[1][0])
         SDL_strlcpy(s_szScratch, argv[1], sizeof(s_szScratch));
@@ -1232,6 +1469,7 @@ int main(int argc, char **argv) {
     TestAllKeysRoundTripAndOneOffOverrides();
     TestTouchPresets();
     TestTouchOneOffOverrides();
+    TestImportVanillaSaves();
 
     SDL_Log("save_settings_test: %d checks, %d failures", s_lChecks, s_lFailures);
     return s_lFailures ? 1 : 0;

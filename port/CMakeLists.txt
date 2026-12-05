@@ -212,6 +212,7 @@ endif()
 ob_port_host_test(openblood_save_settings_test save_settings_test.cpp
     SOURCES
         hitman3/gui/_sdl/savesdl.cpp
+        hitman3/gui/_sdl/saveimportsdl.cpp
         engine/mods/_sdl/modjson.cpp
         engine/system/_sdl/disc.cpp
         engine/system/_sdl/settingssdl.cpp

@@ -35,6 +35,13 @@ bool SaveProfileLoadByName(const char *pszProfileName, sProfileHeader *pHeader);
 // mid-mission save slots and quicksave stored in that file.
 bool SaveProfileWriteHeader(const sProfileHeader *pHeader);
 
+// Adds pHeader (campaign progress from the original game, saveimportsdl.h) as
+// a new profile: under its own name, or "<name> (2)" and so on when a profile
+// has that name. Written without options or button configuration, so the
+// settings in effect stay when it is loaded. pszName receives the name used;
+// on failure *ppszError says why.
+bool SaveProfileImport(const sProfileHeader *pHeader, char *pszName, size_t lNameSize, const char **ppszError);
+
 // Loads an existing profile by name into pLevel (or creates a new default
 // profile if bCreateIfMissing is true). Used by CLI --profile / --create-profile.
 bool SaveProfileActivate(ZLevelLinking *pLevel, const char *pszProfileName, bool bCreateIfMissing, int32 lDefaultDifficulty);

@@ -4,6 +4,7 @@
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/mods/_sdl/modcontracts.h"
 #include "hitman3/gui/_sdl/savesdl.h"
+#include "hitman3/gui/_sdl/saveimportsdl.h"
 #include "hitman3/gui/gui.h"
 #include "hitman3/gui/osd.h"
 #include "hitman3/hitman3/hm3gamedata.h"
@@ -187,6 +188,8 @@ static void PrintHelp()
         "  --list-missions              List campaign missions and active mod levels\n"
         "  --list-mods                  List discovered mods and their status\n"
         "  --list-profiles              List discovered *.obmprofile.json files\n"
+        "  --import-save <path>         Add the profiles of an original PS2 or PC save\n"
+        "                               (memory card, .psu, profile file, Profile.pro)\n"
         "\n"
         "Launching & Menus:\n"
         "  --launcher [screen]          Open launcher (main, missions, contracts, mods,\n"
@@ -421,6 +424,12 @@ bool CliParse(int argc, char **argv)
                 return false;
             SDL_strlcpy(s_Cli.szContract, pszVal, sizeof(s_Cli.szContract));
             s_Cli.bSkipLauncher = true;
+            continue;
+        }
+        if (MatchOption(argc, argv, &i, "--import-save", &pszVal)) {
+            if (!pszVal)
+                return false;
+            SDL_strlcpy(s_Cli.szImportSave, pszVal, sizeof(s_Cli.szImportSave));
             continue;
         }
         if (MatchOption(argc, argv, &i, "--profile", &pszVal)) {
@@ -704,6 +713,14 @@ bool CliHandleImmediateActions(int *plExitCode)
     }
     if (s_Cli.bListMods) {
         PrintMods();
+        bListed = true;
+    }
+    if (s_Cli.szImportSave[0]) {
+        SSaveImportReport Report;
+        SaveImportVanilla(s_Cli.szImportSave, &Report);
+        CliPrint("%s\n", Report.szMessage);
+        if (Report.lImported == 0 && plExitCode)
+            *plExitCode = 1;
         bListed = true;
     }
     if (s_Cli.bListProfiles) {
