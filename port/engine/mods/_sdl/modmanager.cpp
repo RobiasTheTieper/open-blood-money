@@ -781,9 +781,35 @@ static int SDLCALL CompareNames(const void *pA, const void *pB)
     return lFolded ? lFolded : SDL_strcmp(pszA, pszB);
 }
 
+// Whether pszName is one of the folders a release lists in its shipped.txt
+// (one name a line) in builtin_mods or bundled_mods. A release unpacked over
+// an older one leaves the folders it dropped or moved, which would load in
+// place of what it ships: v0.1.5's builtin_mods/randomiser, the old gamemode,
+// took the id of v0.1.6's bundled_mods/randomiser. Without a list (a
+// development build reads the source tree) every folder is shipped.
+static bool IsShippedFolder(const char *pszList, const char *pszName)
+{
+    if (!pszList)
+        return true;
+    const size_t lName = SDL_strlen(pszName);
+    for (const char *pszLine = pszList; *pszLine;) {
+        const char *pszEnd = pszLine;
+        while (*pszEnd && *pszEnd != '\n' && *pszEnd != '\r')
+            pszEnd++;
+        if (static_cast<size_t>(pszEnd - pszLine) == lName && SDL_strncasecmp(pszLine, pszName, lName) == 0)
+            return true;
+        pszLine = pszEnd;
+        while (*pszLine == '\n' || *pszLine == '\r')
+            pszLine++;
+    }
+    return false;
+}
+
 // Loads the folder's mods in name order, so which of two packages with the
-// same id loads does not depend on the file system's listing order.
-static void ScanModsDirectory(const char *pszDir)
+// same id loads does not depend on the file system's listing order. With
+// bShipped (builtin_mods, bundled_mods), only the folders its shipped.txt
+// lists.
+static void ScanModsDirectory(const char *pszDir, bool bShipped = false)
 {
     if (!pszDir || !pszDir[0])
         return;
@@ -797,13 +823,21 @@ static void ScanModsDirectory(const char *pszDir)
     SDL_qsort(pList->apszNames, static_cast<size_t>(pList->lCount), sizeof(pList->apszNames[0]), CompareNames);
     const size_t lDir = SDL_strlen(pszDir);
     const bool bSlash = lDir > 0 && (pszDir[lDir - 1] == '/' || pszDir[lDir - 1] == '\\');
+    char *pszShipped = 0;
+    if (bShipped) {
+        char szList[USER_FILE_MAX_PATH];
+        SDL_snprintf(szList, sizeof(szList), bSlash ? "%sshipped.txt" : "%s/shipped.txt", pszDir);
+        pszShipped = static_cast<char *>(SDL_LoadFile(szList, 0));
+    }
     for (int32 i = 0; i < pList->lCount; i++) {
         const char *pszName = pList->apszNames[i];
         char szFull[USER_FILE_MAX_PATH];
         const int lWritten = SDL_snprintf(szFull, sizeof(szFull), bSlash ? "%s%s" : "%s/%s", pszDir, pszName);
         SDL_PathInfo Entry;
         if (lWritten > 0 && static_cast<size_t>(lWritten) < sizeof(szFull) && SDL_GetPathInfo(szFull, &Entry)) {
-            if (Entry.type == SDL_PATHTYPE_DIRECTORY)
+            if (Entry.type == SDL_PATHTYPE_DIRECTORY && !IsShippedFolder(pszShipped, pszName))
+                SDL_Log("mods: %s is not in this version's shipped.txt (left by an older one?), not loaded", szFull);
+            else if (Entry.type == SDL_PATHTYPE_DIRECTORY)
                 TryLoadCandidate(szFull, false);
             else if (Entry.type == SDL_PATHTYPE_FILE &&
                 (EndsWithCaseInsensitive(pszName, ".zip") || EndsWithCaseInsensitive(pszName, ".obmod")))
@@ -811,6 +845,7 @@ static void ScanModsDirectory(const char *pszDir)
         }
         SDL_free(pList->apszNames[i]);
     }
+    SDL_free(pszShipped);
     SDL_free(pList);
 }
 
@@ -1104,7 +1139,7 @@ void ModManagerRefresh()
     ClearPackages();
     // The built-in mods are part of the port: always first, also in safe mode.
     s_Mods.bScanningBuiltin = true;
-    ScanModsDirectory(ModManagerBuiltinFolder());
+    ScanModsDirectory(ModManagerBuiltinFolder(), true);
     s_Mods.bScanningBuiltin = false;
     s_Mods.lBuiltinCount = s_Mods.lModCount;
     if (s_Mods.bSafeMode) {
@@ -1134,7 +1169,7 @@ void ModManagerRefresh()
     }
     // 4. The mods shipped with the port, last so an installed copy wins.
     s_Mods.bScanningBundled = true;
-    ScanModsDirectory(ModManagerBundledFolder());
+    ScanModsDirectory(ModManagerBundledFolder(), true);
     s_Mods.bScanningBundled = false;
 
     LoadConfig();

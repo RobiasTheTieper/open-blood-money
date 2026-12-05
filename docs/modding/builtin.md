@@ -4,6 +4,8 @@ The port ships mods of its own in a `builtin_mods/` folder: beside the executabl
 
 It also ships ordinary mods in a `bundled_mods/` folder, found the same way (`port/bundled_mods/` from the source tree, `OPENBLOOD_BUNDLED_MODS_DIR` for another folder). They are installed mods in every respect: listed on the MODS screen, off until the player enables them, with their settings on their own page, and a mod of the same id that the player installed replaces one. They are **Randomiser** (`openblood.randomiser`), [the Randomiser](randomiser.md): while it is enabled, every main mission is randomised; and **Mission stats** (`openblood.mission_stats`): a panel with the current rating, Suit Only, the mission's in-game time (`obm.mission.game_time()`) and the end-of-mission statistics as they stand, each statistic with its own switch.
 
+A release lists the mods in each of these folders in its `shipped.txt` (one folder name a line), and the game loads only those. Unpacking a release over an older one leaves the folders the older one had, and without the list one of them could load in place of what the release ships: 0.1.5's `builtin_mods/randomiser`, the old Randomiser gamemode, took the id of 0.1.6's `bundled_mods/randomiser`. A folder left out is named in the log. A build run from the source tree has no list and loads every folder.
+
 | Folder | Id | What it does | Setting / activation |
 | --- | --- | --- | --- |
 | `rating` | `openblood.rating` | The live rating band at the top centre, with its reasons | Configuration keys `show` and `details` under `mods.configs.openblood.rating` |

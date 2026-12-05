@@ -16,7 +16,7 @@ import subprocess
 import tempfile
 
 from app_icons import ICONS, install_apple_icon
-from package_release import licences
+from package_release import copy_shipped_mods, licences
 from setup_port import (
     PORT_TOOLS, ROOT, build_ffmpeg, build_tools, ffmpeg_source, install_imgui, install_lua,
     load_port_config, sdl_source, zlib_source,
@@ -167,8 +167,8 @@ def package_android(build, sdl, destination, ndk_version, version, require_relea
     activity = main / "java/org/openbloodmoney/openbloodmoney"
     activity.mkdir(parents=True)
     shutil.copyfile(mobile / "OpenBloodActivity.java", activity / "OpenBloodActivity.java")
-    shutil.copytree(ROOT / "port/builtin_mods", main / "assets/builtin_mods")
-    shutil.copytree(ROOT / "port/bundled_mods", main / "assets/bundled_mods")
+    copy_shipped_mods(ROOT / "port/builtin_mods", main / "assets/builtin_mods")
+    copy_shipped_mods(ROOT / "port/bundled_mods", main / "assets/bundled_mods")
     write_licences(main / "assets/licences", "android")
     libraries = main / "jniLibs/arm64-v8a"
     libraries.mkdir(parents=True)

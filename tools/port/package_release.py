@@ -115,10 +115,19 @@ BUNDLED_MODS = ROOT / "port/bundled_mods"
 MODSDK = ROOT / "port/modsdk"
 
 
+def copy_shipped_mods(source, destination):
+    """Copy a folder of mods shipped with the port, with shipped.txt naming its mods: the game
+    loads only those, so folders an older version left there when this one was unpacked over it
+    (a mod since moved or dropped) do not load in place of the shipped ones."""
+    shutil.copytree(source, destination, ignore=shutil.ignore_patterns(".*"))
+    names = sorted(path.name for path in source.iterdir() if path.is_dir() and not path.name.startswith("."))
+    (destination / "shipped.txt").write_text("".join(f"{name}\n" for name in names), newline="\n")
+
+
 def copy_builtin_mods(destination):
-    shutil.copytree(BUILTIN_MODS, destination / "builtin_mods", ignore=shutil.ignore_patterns(".*"))
+    copy_shipped_mods(BUILTIN_MODS, destination / "builtin_mods")
     # The mods that ship with the port but are enabled on the MODS screen like any other.
-    shutil.copytree(BUNDLED_MODS, destination / "bundled_mods", ignore=shutil.ignore_patterns(".*"))
+    copy_shipped_mods(BUNDLED_MODS, destination / "bundled_mods")
 
 
 def stage(directory, executable, extra, config, target, version, start=None, notes=""):
