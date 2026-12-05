@@ -849,6 +849,11 @@ static void TestBuiltins() {
         "\"obmtest.bmode\":{\"preset\":\"B\",\"only_b\":5},\"obmtest.user\":{\"x\":true}}}]}");
     WriteManifest("a_user", "{\"id\":\"obmtest.user\",\"name\":\"User\","
                             "\"bindings\":[{\"id\":\"fire\",\"key\":\"F8\",\"key2\":\"G\"}]}");
+    // Mods shipped with the port for the MODS page: one of its own, and a copy
+    // of one the player installed, which the installed one replaces.
+    WriteScratchText("bundled/m_stats/mod.json",
+        "{\"id\":\"obmtest.bundled\",\"name\":\"Bundled\",\"settings\":[{\"key\":\"x\",\"type\":\"bool\",\"tab\":\"gameplay\"}]}");
+    WriteScratchText("bundled/n_user/mod.json", "{\"id\":\"obmtest.user\",\"name\":\"Bundled copy\"}");
     // Start with a fresh obm.config.json holding mod settings and bindings.
     char szConfig[1024];
     ScratchPath("user/obm.config.json", szConfig, sizeof(szConfig));
@@ -857,10 +862,12 @@ static void TestBuiltins() {
         "{\"schema_version\":1,\"mods\":{\"active_gamemode\":\"\",\"order\":[],\"enabled\":[],"
         "\"configs\":{\"obmtest.feature\":{\"enabled\":false,\"_bindings\":{\"toggle\":{\"key\":\"K\",\"key2\":\"none\",\"pad\":\"touchpad\"}}}}}}");
 
-    char szBuiltin[1024], szMods[1024];
+    char szBuiltin[1024], szMods[1024], szBundled[1024];
     ScratchPath("builtin", szBuiltin, sizeof(szBuiltin));
     ScratchPath("mods", szMods, sizeof(szMods));
+    ScratchPath("bundled", szBundled, sizeof(szBundled));
     SetEnv("OPENBLOOD_BUILTIN_MODS_DIR", szBuiltin);
+    SetEnv("OPENBLOOD_BUNDLED_MODS_DIR", szBundled);
     SetEnv("OPENBLOOD_MODS_DIR", szMods);
     SetEnv("OPENBLOOD_ENABLE_MOD", "obmtest.user");
     CHECK(SettingsLoad());
@@ -870,6 +877,16 @@ static void TestBuiltins() {
     const SModInfo *pFeature = lFeature >= 0 ? ModManagerGet(lFeature) : 0;
     CHECK(lFeature == 0 && pFeature && pFeature->bBuiltin);
     CHECK(ModManagerUserCount() == ModManagerCount() - 4);
+    // A bundled mod is an installed mod, off until enabled; the player's own
+    // copy of one replaces it without an error entry.
+    const int32 lBundled = ModIndex("obmtest.bundled");
+    const SModInfo *pBundled = lBundled >= 0 ? ModManagerGet(lBundled) : 0;
+    CHECK(pBundled && !pBundled->bBuiltin && pBundled->bBundled && !pBundled->bEnabled && !pBundled->bError);
+    int32 lUserCopies = 0;
+    for (int32 i = 0; i < ModManagerCount(); i++)
+        lUserCopies += SDL_strcmp(ModManagerGet(i)->szId, "obmtest.user") == 0 ? 1 : 0;
+    const int32 lUserMod = ModIndex("obmtest.user");
+    CHECK(lUserCopies == 1 && lUserMod >= 0 && !ModManagerGet(lUserMod)->bBundled && SDL_strcmp(ModManagerGet(lUserMod)->szName, "User") == 0);
     const int32 lEnabled = SettingIndex(lFeature, "enabled");
     const int32 lDetail = SettingIndex(lFeature, "detail");
     CHECK(lEnabled >= 0 && !ModManagerSettingGet(lFeature, lEnabled)->bValueBool);
@@ -984,6 +1001,7 @@ static void TestBuiltins() {
     ModManagerShutdown();
     UnsetEnv("OPENBLOOD_NO_MODS");
     UnsetEnv("OPENBLOOD_BUILTIN_MODS_DIR");
+    UnsetEnv("OPENBLOOD_BUNDLED_MODS_DIR");
     UnsetEnv("OPENBLOOD_MODS_DIR");
     UnsetEnv("OPENBLOOD_ENABLE_MOD");
 }

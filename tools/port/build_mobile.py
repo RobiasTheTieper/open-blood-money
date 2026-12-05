@@ -168,6 +168,7 @@ def package_android(build, sdl, destination, ndk_version, version, require_relea
     activity.mkdir(parents=True)
     shutil.copyfile(mobile / "OpenBloodActivity.java", activity / "OpenBloodActivity.java")
     shutil.copytree(ROOT / "port/builtin_mods", main / "assets/builtin_mods")
+    shutil.copytree(ROOT / "port/bundled_mods", main / "assets/bundled_mods")
     write_licences(main / "assets/licences", "android")
     libraries = main / "jniLibs/arm64-v8a"
     libraries.mkdir(parents=True)

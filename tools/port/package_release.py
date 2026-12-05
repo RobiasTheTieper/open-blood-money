@@ -16,8 +16,9 @@ from setup_port import FFMPEG_OPTIONS, PORT_TOOLS, imgui_prefix, lua_prefix
 DESCRIPTION = """Package a built port for a release: the executable, what it needs beside it, and the
 third-party licences.
 
-Every package carries the built-in mods (port/builtin_mods) where the executable looks for
-them: beside it, or in a macOS bundle's Resources. The Lua type definitions for mod authors
+Every package carries the built-in mods (port/builtin_mods) and the mods shipped for the MODS
+screen (port/bundled_mods) where the executable looks for them: beside it, or in a macOS
+bundle's Resources. The Lua type definitions for mod authors
 (port/modsdk) go into modsdk/ at the top of the package.
 
   linux    build/port/cmake/openbloodmoney without debug sections (SDL3, zlib and FFmpeg linked
@@ -110,11 +111,14 @@ def licences(config, target):
 
 
 BUILTIN_MODS = ROOT / "port/builtin_mods"
+BUNDLED_MODS = ROOT / "port/bundled_mods"
 MODSDK = ROOT / "port/modsdk"
 
 
 def copy_builtin_mods(destination):
     shutil.copytree(BUILTIN_MODS, destination / "builtin_mods", ignore=shutil.ignore_patterns(".*"))
+    # The mods that ship with the port but are enabled on the MODS screen like any other.
+    shutil.copytree(BUNDLED_MODS, destination / "bundled_mods", ignore=shutil.ignore_patterns(".*"))
 
 
 def stage(directory, executable, extra, config, target, version, start=None, notes=""):

@@ -43,8 +43,8 @@
 | `min`, `max`, `step` | For int (defaults 0, 100, 1) and float (0, 10, 0.1). Values are clamped to `min`..`max`. |
 | `choices` | For choice: up to 8 strings. `obm.config.get` returns the chosen string. |
 | `max_length` | For string: the longest value in bytes, 1 to 63 (default 63) |
-| `tab` | Puts the setting on one of the launcher's Settings tabs instead of the mod's card: `display`, `graphics`, `gameplay`, `controls` or `files`. An unknown tab leaves it on the card, with a warning. The setting is shown while the mod is active (always, for a built-in mod). |
-| `group` | With `tab`: the heading it appears under. A group the tab already has (`"CHARACTERS"` on Graphics) puts it there; another name makes a new heading after the tab's own. The default is the mod's name (no heading for a built-in mod). |
+| `tab` | Built-in mods only: puts the setting on one of the launcher's Settings tabs instead of the mod's page: `display`, `graphics`, `gameplay`, `controls` or `files`. An unknown tab is ignored, with a warning. An installed mod's settings are always on its own page, opened from the MODS screen, whatever their `tab`. |
+| `group` | The heading the setting appears under on the mod's page (`SETTINGS` without one). For a built-in mod with `tab`, the heading on that tab: A group the tab already has (`"CHARACTERS"` on Graphics) puts it there; another name makes a new heading after the tab's own. The default is the mod's name (no heading for a built-in mod). |
 | `hidden` | `true` keeps the setting out of the launcher; a built-in mod's action the port presses itself |
 | `requires` | Either the key of a bool setting of the same mod (this setting is greyed out while that one is off) or `"key=Value"` matching a choice, string or bool setting (such as `"preset=Custom"`, which hides this setting in the launcher until the value matches) |
 

@@ -1117,6 +1117,54 @@ static int LuaHudLogicalToScreen(lua_State *L)
     return 2;
 }
 
+// obm.hud.place(w, h [, corner]): where a mod's box goes so that mods' boxes
+// do not overlap: each corner keeps a stack that starts clear of the game's
+// own HUD there and grows away from the corner, one box after another in the
+// order the mods draw (their load order). The stacks start empty each frame.
+enum {
+    HUD_CORNER_TOP_LEFT = 0,
+    HUD_CORNER_TOP_RIGHT,
+    HUD_CORNER_BOTTOM_LEFT,
+    HUD_CORNER_BOTTOM_RIGHT,
+    HUD_CORNER_COUNT
+};
+static const char *const s_apszHudCorners[HUD_CORNER_COUNT] = { "top_left", "top_right", "bottom_left", "bottom_right" };
+// Where each corner's stack starts, in the game's 512 x 448 logical pixels
+// (the side edge; the corner HUD moves out by the edge shift in widescreen):
+// under the action hints at the top left, under the compass at the top
+// right, and over the health display and the weapon display at the bottom.
+static const float s_afHudCornerX[HUD_CORNER_COUNT] = { 22.0f, 471.0f, 22.0f, 471.0f };
+static const float s_afHudCornerY[HUD_CORNER_COUNT] = { 92.0f, 38.0f, 380.0f, 380.0f };
+static float s_afHudCornerUsed[HUD_CORNER_COUNT];
+
+static int LuaHudPlace(lua_State *L)
+{
+    const float fW = SDL_max(0.0f, static_cast<float>(ModCheckFinite(L, 1)));
+    const float fH = SDL_max(0.0f, static_cast<float>(ModCheckFinite(L, 2)));
+    const char *pszCorner = luaL_optstring(L, 3, "top_right");
+    int32 lCorner = -1;
+    for (int32 i = 0; i != HUD_CORNER_COUNT; i++) {
+        if (SDL_strcmp(pszCorner, s_apszHudCorners[i]) == 0)
+            lCorner = i;
+    }
+    if (lCorner < 0)
+        return luaL_argerror(L, 3, "top_left, top_right, bottom_left or bottom_right");
+    const bool bLeft = lCorner == HUD_CORNER_TOP_LEFT || lCorner == HUD_CORNER_BOTTOM_LEFT;
+    const bool bTop = lCorner == HUD_CORNER_TOP_LEFT || lCorner == HUD_CORNER_TOP_RIGHT;
+    const SHudPicture Picture = CurrentPicture();
+    const float fEdge = PortHudEdgeShift();
+    const ImVec2 At = HudLogicalToScreen(Picture, s_afHudCornerX[lCorner] + (bLeft ? -fEdge : fEdge), s_afHudCornerY[lCorner]);
+    float x = At.x - Picture.fX - (bLeft ? 0.0f : fW);
+    float y = At.y - Picture.fY;
+    y = bTop ? y + s_afHudCornerUsed[lCorner] : y - s_afHudCornerUsed[lCorner] - fH;
+    // Only boxes drawn this frame take room.
+    if (g_ModLua.bInHudDraw)
+        s_afHudCornerUsed[lCorner] += fH + Picture.fHeight * 0.012f;
+    lua_pushnumber(L, x);
+    lua_pushnumber(L, y);
+    return 2;
+}
+
 // obm.hud.edge_shift(): how far, in logical pixels, the game's corner HUD
 // elements move out with the launcher's widescreen HUD anchoring (0 when off).
 static int LuaHudEdgeShift(lua_State *L)
@@ -2210,6 +2258,7 @@ void ModRuntimeHudDraw()
 
     g_ModLua.bInHudDraw = true;
     g_ModLua.lHudClipDepth = 0;
+    SDL_zeroa(s_afHudCornerUsed);
     FireEvent("hud_draw", 0);
     // A handler that failed between push_clip and pop_clip.
     for (; g_ModLua.lHudClipDepth > 0; g_ModLua.lHudClipDepth--)
@@ -2339,6 +2388,7 @@ static const luaL_Reg s_aObmHudFunctions[] = {
     { "world_to_screen", LuaHudWorldToScreen },
     { "game_hud_shown", LuaHudGameHudShown },
     { "logical_to_screen", LuaHudLogicalToScreen },
+    { "place", LuaHudPlace },
     { "edge_shift", LuaHudEdgeShift },
     { "preview", LuaHudPreview },
     { "arc", LuaHudArc },

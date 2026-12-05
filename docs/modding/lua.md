@@ -129,7 +129,7 @@ All mods share one Lua heap of at most 256 MB. An allocation beyond it raises `n
 | File in a package | 256 MB unpacked |
 | Archive entries | Compression ratio at most 1032; Zip64 and encrypted entries are rejected |
 | JSON files (`mod.json`, contracts, layouts, storage values) | 1 MB, nesting depth 64, 1,024 members per object, 131,072 values in all |
-| Settings per mod | 12 |
+| Settings per mod | 32 |
 | Bindings per mod | 8, each with 2 keys and 1 gamepad button |
 | Debug overlay tabs | 16, all mods together |
 | Choices per choice setting | 8 |

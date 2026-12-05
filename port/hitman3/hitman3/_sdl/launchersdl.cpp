@@ -382,6 +382,17 @@ static void SelectFolder(int32 lTarget, const char *pszCurrent)
 }
 
 static int32 s_lSelectedMod = -1;
+// The installed mod whose own page (its on/off switch and its settings) the
+// MODS screen shows, by id, or "" for the list; the list's focus to go back
+// to; the page's title; and a mod the list's focus should follow after Q/E
+// moved it.
+static char s_szModPageId[64];
+static int32 s_lModsListFocus;
+static char s_szModPageTitle[160];
+static char s_szFocusModId[64];
+// Set during a frame, it becomes s_szFocusModId on the next one, when the
+// list has its new rows (the moved mod, the Active gamemode row).
+static char s_szPendingFocusModId[64];
 
 static void PollDialog()
 {
@@ -673,7 +684,7 @@ static const char *const s_apszTabs[TAB_COUNT] = { "DISPLAY", "GRAPHICS", "GAMEP
 static const char *const s_apszTabHelp[TAB_COUNT] = {
     "Window mode, resolution, frame rate, draw distance and texture filtering.",
     "Brightness, field of view, anti-aliasing, ambient occlusion and lighting.",
-    "Fast loads, intro movies, HUD style, Instinct and photo mode.",
+    "Default settings, fast loads, intro movies, HUD style, Instinct and photo mode.",
     "Controller status, mouse sensitivity, dead zone, aim assist and button icons.",
     "Bindings for game actions and port shortcuts.",
     "Game files and the directories used for saves and settings."
@@ -1524,9 +1535,17 @@ static void ResetFocus(ELauncherScreen eScreen)
     s_alFocus[eScreen] = 0;
 }
 
-// Every page is one level below the main menu.
+// Every page is one level below the main menu, except a mod's own page,
+// which goes back to the MODS list.
 static void Back()
 {
+    if (s_Launcher.eScreen == LAUNCHER_SCREEN_MODS && s_szModPageId[0]) {
+        s_szModPageId[0] = 0;
+        s_alFocus[LAUNCHER_SCREEN_MODS] = s_lModsListFocus;
+        s_Page.bScrollToFocus = true;
+        ModManagerSave();
+        return;
+    }
     if (s_Launcher.eScreen == LAUNCHER_SCREEN_SETTINGS || s_Launcher.eScreen == LAUNCHER_SCREEN_QUICK_START)
         SettingsSave();
     s_lDraggingSliderRow = -1;
@@ -1696,6 +1715,7 @@ static void DrawMainScreen()
             break;
         case MAIN_ACT_MODS:
             s_lSelectedMod = -1;
+            s_szModPageId[0] = 0;
             ModManagerRefresh();
             ResetFocus(LAUNCHER_SCREEN_MODS);
             s_Launcher.eScreen = LAUNCHER_SCREEN_MODS;
@@ -2215,9 +2235,11 @@ static const char *ModSettingGroup(const SModInfo *pMod, const SModSettingDef *p
     return pMod->bBuiltin ? "" : pMod->szName;
 }
 
+// Only the built-in mods' settings sit on the Settings tabs; an installed
+// mod's are on its own page, opened from the MODS list.
 static bool ModSettingOnTab(const SModInfo *pMod, const SModSettingDef *pDef, const char *pszTab)
 {
-    return pMod && !pMod->bError && (pMod->bBuiltin || pMod->bActive) && SDL_strcmp(pDef->szTab, pszTab) == 0;
+    return pMod && !pMod->bError && pMod->bBuiltin && SDL_strcmp(pDef->szTab, pszTab) == 0;
 }
 
 // The mods' settings for a tab's group (the tab draws the heading).
@@ -2258,8 +2280,11 @@ static void DrawOtherModSettings(const char *pszTab, const char *const *ppszDraw
                 apszGroups[lGroups++] = pszGroup;
         }
     }
-    for (int32 g = 0; g < lGroups; g++)
+    for (int32 g = 0; g < lGroups; g++) {
+        if (apszGroups[g][0])
+            GroupLabel(Upper(apszGroups[g]));
         DrawModSettings(pszTab, apszGroups[g]);
+    }
 }
 
 static void ResetDisplay()
@@ -2916,10 +2941,78 @@ static void DrawSettingsTab(float fListBottom)
     EndPage(-1);
 }
 
+// Whether an installed mod has a setting its page shows.
+static bool ModHasPageSettings(int32 lMod)
+{
+    const SModInfo *pMod = ModManagerGet(lMod);
+    if (!pMod || pMod->bBuiltin || pMod->bError)
+        return false;
+    for (int32 s = 0; s < pMod->lSettingCount; s++) {
+        if (!pMod->aSettings[s].bHidden)
+            return true;
+    }
+    return false;
+}
+
+static void OpenModPage(int32 lMod)
+{
+    const SModInfo *pMod = ModManagerGet(lMod);
+    if (!pMod)
+        return;
+    s_lModsListFocus = s_alFocus[LAUNCHER_SCREEN_MODS];
+    s_alFocus[LAUNCHER_SCREEN_MODS] = 0;
+    SDL_strlcpy(s_szModPageId, pMod->szId, sizeof(s_szModPageId));
+    SDL_snprintf(s_szModPageTitle, sizeof(s_szModPageTitle), "MODS  \xC2\xB7  %s", Upper(pMod->szName));
+    s_Page.bScrollToFocus = true;
+}
+
+// An installed mod's own page: its on/off switch, then its settings under
+// their groups' headings (SETTINGS for those without one).
+static void DrawModPage(int32 lMod, float fListBottom)
+{
+    const SModInfo *pMod = ModManagerGet(lMod);
+    BeginPage(LAUNCHER_SCREEN_MODS);
+    s_lSelectedMod = lMod;
+    const float fListHeight = SDL_max(fListBottom - ImGui::GetCursorScreenPos().y, Scaled(120.0f));
+    BeginScrollList("ModPage", fListHeight);
+    bool bEnabled = pMod->bEnabled;
+    if (ToggleRow("Enabled", "Turn this mod on or off.", &bEnabled, !ModManagerSafeMode()))
+        ModManagerToggle(lMod);
+    const char *pszGroup = 0;
+    for (int32 s = 0; s < pMod->lSettingCount; s++) {
+        if (!ModManagerSettingVisible(lMod, s))
+            continue;
+        const char *pszThis = pMod->aSettings[s].szGroup[0] ? pMod->aSettings[s].szGroup : "SETTINGS";
+        if (!pszGroup || SDL_strcasecmp(pszGroup, pszThis) != 0) {
+            GroupLabel(Upper(pszThis));
+            pszGroup = pszThis;
+        }
+        ModSettingRow(lMod, s, pMod->szDescription);
+    }
+    ImGui::Dummy(ImVec2(0.0f, Scaled(16.0f)));
+    EndScrollList();
+    EndPage(LAUNCHER_SCREEN_MODS);
+}
+
 static void DrawModsPage(float fListBottom)
 {
+    if (s_szModPageId[0]) {
+        for (int32 i = 0; i < ModManagerCount(); i++) {
+            const SModInfo *pMod = ModManagerGet(i);
+            if (pMod && !pMod->bBuiltin && !pMod->bError && SDL_strcmp(pMod->szId, s_szModPageId) == 0) {
+                DrawModPage(i, fListBottom);
+                return;
+            }
+        }
+        // The mod went away (a refresh): back to the list.
+        s_szModPageId[0] = 0;
+        s_alFocus[LAUNCHER_SCREEN_MODS] = s_lModsListFocus;
+    }
     BeginPage(LAUNCHER_SCREEN_MODS);
     s_lSelectedMod = -1;
+    int32 lOpenMod = -1;
+    SDL_strlcpy(s_szFocusModId, s_szPendingFocusModId, sizeof(s_szFocusModId));
+    s_szPendingFocusModId[0] = 0;
     const int32 lModeChoices = ModManagerGamemodeChoiceCount();
     if (lModeChoices > 1) {
         static char s_aszModes[MOD_MAX_COUNT][64];
@@ -2936,7 +3029,7 @@ static void DrawModsPage(float fListBottom)
     const float fListHeight = SDL_max(fListBottom - ImGui::GetCursorScreenPos().y, Scaled(120.0f));
     BeginScrollList("Mods", fListHeight);
     const int32 lModCount = ModManagerCount();
-    // Settings of an active built-in gamemode (such as the Randomiser).
+    // Settings of an active built-in gamemode.
     for (int32 i = 0; i < lModCount; i++) {
         const SModInfo *pMod = ModManagerGet(i);
         if (!pMod || !pMod->bBuiltin || !pMod->bHasGamemode || !pMod->bActive || !HasCardSettings(pMod))
@@ -2976,35 +3069,33 @@ static void DrawModsPage(float fListBottom)
             const char *pszHelp = pMod->szDescription[0] ? pMod->szDescription : "Toggle this mod on or off. Use Q / E (or LB / RB) to change load order.";
             if (pMod->bError)
                 ActionRow(szLabel, pMod->szWarning, "ERROR");
-            else if (ToggleRow(szLabel, pszHelp, &bEnabled, !ModManagerSafeMode()))
-                ModManagerToggle(i);
+            else if (ToggleRow(szLabel, pszHelp, &bEnabled, !ModManagerSafeMode()) && ModManagerToggle(i)) {
+                // Enabling a gamemode mod can add the Active gamemode row
+                // above the list: the focus stays on the mod.
+                SDL_strlcpy(s_szPendingFocusModId, pMod->szId, sizeof(s_szPendingFocusModId));
+            }
+            // The focus follows a mod that Q/E moved or that was toggled.
+            if (s_szFocusModId[0] && SDL_strcmp(pMod->szId, s_szFocusModId) == 0) {
+                s_Page.lFocus = lRowIndex;
+                s_Page.bScrollToFocus = true;
+                s_szFocusModId[0] = 0;
+            }
             if (s_Page.lFocus == lRowIndex) {
                 s_lSelectedMod = i;
-                if (s_Input.bTabPrev && i > 0 && ModManagerMoveUp(i)) {
-                    s_Page.lFocus = lRowIndex - 1;
-                    s_Page.bScrollToFocus = true;
-                    s_lSelectedMod = i - 1;
-                } else if (s_Input.bTabNext && i + 1 < lModCount && ModManagerMoveDown(i)) {
-                    s_Page.lFocus = lRowIndex + 1;
-                    s_Page.bScrollToFocus = true;
-                    s_lSelectedMod = i + 1;
-                }
+                char szId[64];
+                SDL_strlcpy(szId, pMod->szId, sizeof(szId));
+                if ((s_Input.bTabPrev && i > 0 && ModManagerMoveUp(i)) || (s_Input.bTabNext && i + 1 < lModCount && ModManagerMoveDown(i)))
+                    SDL_strlcpy(s_szPendingFocusModId, szId, sizeof(s_szPendingFocusModId));
             }
-        }
-        // Per-mod settings declared in mod.json for any active/enabled mod.
-        for (int32 i = 0; i < lModCount; i++) {
-            const SModInfo *pMod = ModManagerGet(i);
-            if (!pMod || pMod->bBuiltin || !pMod->bEnabled || pMod->lSettingCount == 0)
-                continue;
-            char szHeader[128];
-            SDL_snprintf(szHeader, sizeof(szHeader), "SETTINGS  \xC2\xB7  %s", Upper(pMod->szName));
-            GroupLabel(szHeader);
-            for (int32 s = 0; s < pMod->lSettingCount; s++) {
-                if (!ModManagerSettingVisible(i, s))
-                    continue;
-                const int32 lSetRow = s_Page.lCount;
-                ModSettingRow(i, s, pMod->szDescription);
-                if (s_Page.lFocus == lSetRow)
+            // The mod's settings are on its own page.
+            pMod = ModManagerGet(i);
+            if (pMod && ModHasPageSettings(i)) {
+                const int32 lSettingsRow = s_Page.lCount;
+                char szSettings[160];
+                SDL_snprintf(szSettings, sizeof(szSettings), "%s settings", pMod->szName);
+                if (ActionRow(szSettings, "Open this mod's settings.", 0))
+                    lOpenMod = i;
+                if (s_Page.lFocus == lSettingsRow)
                     s_lSelectedMod = i;
             }
         }
@@ -3012,6 +3103,8 @@ static void DrawModsPage(float fListBottom)
     ImGui::Dummy(ImVec2(0.0f, Scaled(16.0f)));
     EndScrollList();
     EndPage(LAUNCHER_SCREEN_MODS);
+    if (lOpenMod >= 0)
+        OpenModPage(lOpenMod);
 }
 
 static void DrawModCard(const ImVec2 &Min, float fWidth)
@@ -3037,11 +3130,12 @@ static void DrawModCard(const ImVec2 &Min, float fWidth)
             lUserOrder++;
     }
     char szBadge[96];
+    const char *pszSource = pMod->bBundled ? "INCLUDED" : (pMod->bArchive ? "ZIP" : "FOLDER");
     if (pMod->bBuiltin)
         SDL_snprintf(szBadge, sizeof(szBadge), "%s  \xC2\xB7  BUILT-IN", ModCategoryName(pMod->eCategory));
     else
         SDL_snprintf(szBadge, sizeof(szBadge), "%s  \xC2\xB7  ORDER #%d  \xC2\xB7  %s",
-            ModCategoryName(pMod->eCategory), lUserOrder, pMod->bArchive ? "ZIP" : "FOLDER");
+            ModCategoryName(pMod->eCategory), lUserOrder, pszSource);
     TrackedTextAt(pDraw, Scaled(13.0f), ImVec2(Min.x, y), COLOR_RED, szBadge, Scaled(2.0f), WEIGHT_BOLD);
     y += Scaled(26.0f);
 
@@ -3167,7 +3261,7 @@ static const char *PageTitle(ELauncherScreen screen)
     case LAUNCHER_SCREEN_CONTRACTS:
         return "CONTRACTS";
     case LAUNCHER_SCREEN_MODS:
-        return "MODS";
+        return s_szModPageId[0] ? s_szModPageTitle : "MODS";
     case LAUNCHER_SCREEN_SETTINGS:
         return "SETTINGS";
     default:
@@ -3305,7 +3399,7 @@ static void DrawFooter(const ImVec2 &Origin, const ImVec2 &Area, float fMargin, 
             aPrompts[lCount++] = { { PROMPT_TEXT, pszClear, "CLEAR" }, FOOTER_NONE };
         if (screen == LAUNCHER_SCREEN_QUICK_START && CanPlay())
             aPrompts[lCount++] = { { PROMPT_TEXT, bPad ? "Start" : "P", "START" }, FOOTER_START };
-        if (screen == LAUNCHER_SCREEN_MODS && s_lSelectedMod >= 0)
+        if (screen == LAUNCHER_SCREEN_MODS && s_lSelectedMod >= 0 && !s_szModPageId[0])
             aPrompts[lCount++] = { { PROMPT_TEXT, bPad ? "LB  RB" : "Q  E", "ORDER" }, FOOTER_NONE };
         aPrompts[lCount++] = { { PROMPT_TEXT, pszBack, "BACK" }, FOOTER_BACK };
     }

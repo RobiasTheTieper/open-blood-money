@@ -222,6 +222,16 @@
 ---@field disguises_used integer
 ---@field shots_fired integer
 ---@field notoriety integer
+---@field enemies_wounded integer
+---@field enemies_sedated integer
+---@field police_wounded integer
+---@field innocents_wounded integer
+---@field targets_wounded integer
+---@field frisk_failed integer
+---@field items_left integer Custom weapons left on the level.
+---@field suit_left boolean 47's own suit is not the one he wears.
+---@field headshots integer
+---@field bodies_hidden integer
 ---@field reasons obm.RatingReason[] What is costing the rating.
 
 ---Values are in the units of the game's `DifficultySettings.xml`.
@@ -1025,6 +1035,10 @@ function obm.mission.fail(reason) end
 ---Seconds since `scene_loaded`.
 ---@return number
 function obm.mission.level_time() end
+
+---The mission's game clock as the end-of-mission screen shows it, in seconds; it stops while the game is paused.
+---@return number
+function obm.mission.game_time() end
 
 ---@param index integer
 ---@param text string
@@ -1869,6 +1883,14 @@ function obm.hud.world_to_screen(x, y, z) end
 ---@return number sx
 ---@return number sy
 function obm.hud.logical_to_screen(x, y) end
+
+---Where a box of w x h goes so that mods' boxes do not overlap: each corner keeps a stack that starts clear of the game's HUD and grows away from the corner, one box after another in the mods' draw order. Call it in hud_draw every frame the box shows.
+---@param w number
+---@param h number
+---@param corner? "top_left"|"top_right"|"bottom_left"|"bottom_right" Default "top_right".
+---@return number x
+---@return number y
+function obm.hud.place(w, h, corner) end
 
 ---How far, in logical pixels, the corner HUD elements move out with widescreen anchoring.
 ---@return number

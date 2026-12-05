@@ -1,6 +1,6 @@
 # Example mods
 
-The built-in mods in `port/builtin_mods/` are worked examples of bindings, Settings-tab settings, debug overlay tabs, highlights, a free camera and a full gamemode (`randomiser`). The other examples are in `port/mods/examples/`, each a folder that can be copied into `mods/` or loaded with `OPENBLOOD_MODS_DIR=port/mods/examples`. They are teaching material: each shows a few parts of the API, not every function.
+The built-in mods in `port/builtin_mods/` are worked examples of bindings, Settings-tab settings, debug overlay tabs, highlights and a free camera, and the mods shipped in `port/bundled_mods/` of a HUD panel (`mission_stats`) and a mission randomiser (`randomiser`). The other examples are in `port/mods/examples/`, each a folder that can be copied into `mods/` or loaded with `OPENBLOOD_MODS_DIR=port/mods/examples`. They are teaching material: each shows a few parts of the API, not every function.
 
 | Folder | What it shows |
 | --- | --- |

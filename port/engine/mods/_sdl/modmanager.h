@@ -9,7 +9,7 @@
 enum {
     MOD_MAX_COUNT = 64,
     MOD_MAX_REFS = 8,
-    MOD_MAX_SETTINGS = 12,
+    MOD_MAX_SETTINGS = 32,
     MOD_MAX_SETTING_CHOICES = 8,
     MOD_MAX_LEVELS = 8,
     MOD_MAX_BINDINGS = 8,
@@ -148,6 +148,9 @@ struct SModInfo {
     // Settings tabs. It runs while one of its "toggle" settings is on (always,
     // without one), also in safe mode.
     bool bBuiltin;
+    // From the bundled mods folder (ModManagerBundledFolder): shipped with the
+    // port but an ordinary installed mod, enabled on the MODS page.
+    bool bBundled;
     char aszToggles[MOD_MAX_TOGGLES][48];
     int32 lToggleCount;
     bool bHasGamemode;
@@ -197,6 +200,10 @@ bool ModManagerContractsEnabled();
 // to the executable (in a macOS bundle, its Resources), or the source tree's
 // port/builtin_mods in a development build. "" when there is none.
 const char *ModManagerBuiltinFolder();
+// Where the mods shipped for the MODS page are, found as the built-in ones:
+// OPENBLOOD_BUNDLED_MODS_DIR, bundled_mods next to the executable, or the
+// source tree's port/bundled_mods in a development build. "" when there is none.
+const char *ModManagerBundledFolder();
 bool ModManagerIsModActive(const SModInfo *pMod);
 // The active mods in activation order: the user's list order, except that a
 // mod always comes after the mods it depends on. Load scripts in this order.

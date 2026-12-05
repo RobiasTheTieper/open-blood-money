@@ -34,6 +34,10 @@ struct SModManagerState {
     // The built-in mods folder is being scanned (TryLoadCandidate).
     bool bScanningBuiltin;
     char szBuiltinFolder[USER_FILE_MAX_PATH];
+    // The bundled mods folder is being scanned: its mods are installed mods,
+    // and one whose id a mod the player installed already uses is skipped.
+    bool bScanningBundled;
+    char szBundledFolder[USER_FILE_MAX_PATH];
     // Indices into aMods of the active mods, dependencies first.
     int32 alActiveOrder[MOD_MAX_COUNT];
     int32 lActiveOrderCount;
@@ -736,6 +740,9 @@ static void TryLoadCandidate(const char *pszPath, bool bArchiveName)
     }
     if (FindModIndex(Info.szId) >= 0) {
         ModPackageClose(pPackage);
+        // The player's own copy of a bundled mod wins, without a warning.
+        if (s_Mods.bScanningBundled)
+            return;
         char szReason[128];
         SDL_snprintf(szReason, sizeof(szReason), "another package already uses the id %s", Info.szId);
         AddErrorEntry(Info, pszPath, szReason);
@@ -743,6 +750,7 @@ static void TryLoadCandidate(const char *pszPath, bool bArchiveName)
     }
     Info.pPackage = pPackage;
     Info.bBuiltin = s_Mods.bScanningBuiltin;
+    Info.bBundled = s_Mods.bScanningBundled;
     LoadModSettings(&Info);
     s_Mods.aMods[s_Mods.lModCount++] = Info;
 }
@@ -878,7 +886,7 @@ static bool IsSelected(const SModInfo &Mod)
     if (Mod.bBuiltin) {
         if (!BuiltinToggledOn(Mod))
             return false;
-        // Built-in gamemode mods (such as the Randomiser) only run while
+        // Built-in gamemode mods only run while
         // selected as the active mutually exclusive gamemode.
         if (Mod.bHasGamemode)
             return !s_Mods.bSafeMode && SDL_strcasecmp(Mod.szGamemodeId, s_Mods.szActiveGamemode) == 0;
@@ -1124,6 +1132,10 @@ void ModManagerRefresh()
         if (!SameDirectoryPath(szLocalMods, szUserMods))
             ScanModsDirectory(szLocalMods);
     }
+    // 4. The mods shipped with the port, last so an installed copy wins.
+    s_Mods.bScanningBundled = true;
+    ScanModsDirectory(ModManagerBundledFolder());
+    s_Mods.bScanningBundled = false;
 
     LoadConfig();
     // Env overrides (OPENBLOOD_ONLY_MODS, OPENBLOOD_ENABLE_MOD, OPENBLOOD_GAMEMODE, OPENBLOOD_CUSTOM_LEVEL).
@@ -1252,17 +1264,19 @@ bool ModManagerContractsEnabled()
     return false;
 }
 
-const char *ModManagerBuiltinFolder()
+// A folder of mods shipped with the port (pszName: "builtin_mods" or
+// "bundled_mods"), found once into pszFolder: the environment variable, or
+// beside the executable in a release (a macOS bundle: in Resources, which
+// SDL_GetBasePath names); a development build reads the source tree's.
+static const char *ShippedModsFolder(char *pszFolder, size_t lSize, const char *pszName, const char *pszEnvName)
 {
-    if (s_Mods.szBuiltinFolder[0])
-        return s_Mods.szBuiltinFolder;
-    const char *pszEnv = SDL_getenv("OPENBLOOD_BUILTIN_MODS_DIR");
+    if (pszFolder[0])
+        return pszFolder;
+    const char *pszEnv = SDL_getenv(pszEnvName);
     if (pszEnv && pszEnv[0]) {
-        SDL_strlcpy(s_Mods.szBuiltinFolder, pszEnv, sizeof(s_Mods.szBuiltinFolder));
-        return s_Mods.szBuiltinFolder;
+        SDL_strlcpy(pszFolder, pszEnv, lSize);
+        return pszFolder;
     }
-    // A release has them beside the executable (a macOS bundle: in Resources,
-    // which SDL_GetBasePath names); a development build reads the source tree's.
 #if defined(SDL_PLATFORM_ANDROID)
     const char *pszBase = SDL_GetAndroidInternalStoragePath();
 #else
@@ -1270,32 +1284,44 @@ const char *ModManagerBuiltinFolder()
 #endif
     if (pszBase) {
         char szBeside[USER_FILE_MAX_PATH];
-        SDL_snprintf(szBeside, sizeof(szBeside), "%s/builtin_mods", pszBase);
+        SDL_snprintf(szBeside, sizeof(szBeside), "%s/%s", pszBase, pszName);
         SDL_PathInfo Info;
         if (SDL_GetPathInfo(szBeside, &Info) && Info.type == SDL_PATHTYPE_DIRECTORY) {
-            SDL_strlcpy(s_Mods.szBuiltinFolder, szBeside, sizeof(s_Mods.szBuiltinFolder));
-            return s_Mods.szBuiltinFolder;
+            SDL_strlcpy(pszFolder, szBeside, lSize);
+            return pszFolder;
         }
 #if defined(OPENBLOOD_DEV_BUILTIN_MODS)
         // Development build under build/port/<target>/: check the source tree relatively
         // without baking any host filesystem path into the binary.
-        SDL_snprintf(szBeside, sizeof(szBeside), "%s/../../../port/builtin_mods", pszBase);
+        SDL_snprintf(szBeside, sizeof(szBeside), "%s/../../../port/%s", pszBase, pszName);
         if (SDL_GetPathInfo(szBeside, &Info) && Info.type == SDL_PATHTYPE_DIRECTORY) {
-            SDL_strlcpy(s_Mods.szBuiltinFolder, szBeside, sizeof(s_Mods.szBuiltinFolder));
-            return s_Mods.szBuiltinFolder;
+            SDL_strlcpy(pszFolder, szBeside, lSize);
+            return pszFolder;
         }
 #endif
     }
 #if defined(OPENBLOOD_DEV_BUILTIN_MODS)
     {
+        char szTree[USER_FILE_MAX_PATH];
+        SDL_snprintf(szTree, sizeof(szTree), "port/%s", pszName);
         SDL_PathInfo Info;
-        if (SDL_GetPathInfo("port/builtin_mods", &Info) && Info.type == SDL_PATHTYPE_DIRECTORY) {
-            SDL_strlcpy(s_Mods.szBuiltinFolder, "port/builtin_mods", sizeof(s_Mods.szBuiltinFolder));
-            return s_Mods.szBuiltinFolder;
+        if (SDL_GetPathInfo(szTree, &Info) && Info.type == SDL_PATHTYPE_DIRECTORY) {
+            SDL_strlcpy(pszFolder, szTree, lSize);
+            return pszFolder;
         }
     }
 #endif
-    return s_Mods.szBuiltinFolder;
+    return pszFolder;
+}
+
+const char *ModManagerBuiltinFolder()
+{
+    return ShippedModsFolder(s_Mods.szBuiltinFolder, sizeof(s_Mods.szBuiltinFolder), "builtin_mods", "OPENBLOOD_BUILTIN_MODS_DIR");
+}
+
+const char *ModManagerBundledFolder()
+{
+    return ShippedModsFolder(s_Mods.szBundledFolder, sizeof(s_Mods.szBundledFolder), "bundled_mods", "OPENBLOOD_BUNDLED_MODS_DIR");
 }
 
 int32 ModManagerActiveOrderCount()

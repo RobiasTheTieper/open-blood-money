@@ -1,6 +1,5 @@
--- Makes the world match a contract when the player presses START: roles on
--- the map, 47's start and loadout, the item shuffle and the extra tools, the
--- guards' guns and the complications' handicaps.
+-- Makes the world match a contract when the player presses START: the roles
+-- on the map, 47's start and loadout, the item shuffle and the extra tools.
 
 local Apply = {}
 
@@ -21,8 +20,8 @@ local function matches_any(name, patterns)
   return false
 end
 
--- Where an extra item can lie near (x, z): not through a wall from its
--- anchor, and resting cleanly on the floor.
+-- Where an extra tool lies near (x, z): not through a wall from its anchor,
+-- and resting on the floor.
 local function ground_point(extra)
   local x, z = extra.x, extra.z
   local eye = extra.ay + 40
@@ -38,8 +37,9 @@ local function ground_point(extra)
   return x, y, z
 end
 
--- The item shuffle: a random permutation of where the loose weapons and
--- tools lie, made of pairwise swaps.
+-- The item shuffle: a random permutation of where the loose weapons and tools
+-- lie (never keys, food, containers or the level's protected story items),
+-- made of pairwise swaps.
 local function shuffle_items(rng, level)
   local items = {}
   for _, item in ipairs(obm.world.items()) do
@@ -60,12 +60,12 @@ local function shuffle_items(rng, level)
   return math.min(moved, #items)
 end
 
-function Apply.start(contract, level, settings, markers, rng)
+function Apply.start(contract, level, markers, rng)
   local result = { shuffled = 0, spawned = 0 }
   obm.mission.set_custom_rules(true)
 
-  -- Roles: the story's targets step back unless they are on the contract, and
-  -- the contract's targets show on the map unless markers are off.
+  -- The story's targets step back to ordinary people, and the contract's
+  -- show on the map unless markers are off.
   local on_contract = {}
   for _, t in ipairs(contract.targets) do on_contract[t.ref] = true end
   for _, a in ipairs(obm.world.actors()) do
@@ -73,7 +73,7 @@ function Apply.start(contract, level, settings, markers, rng)
       obm.world.set_actor_role(a.ref, "vip")
     end
   end
-  if contract.suspects == nil and markers ~= "none" then
+  if markers ~= "none" then
     for _, t in ipairs(contract.targets) do obm.world.set_actor_role(t.ref, "target") end
   end
 
@@ -99,49 +99,12 @@ function Apply.start(contract, level, settings, markers, rng)
       end
     end
   end
-  for _, w in ipairs(contract.weapons) do obm.world.set_actor_weapon(w.ref, w.template) end
-
-  -- Combine any difficulty-based handicaps cleanly into one patch.
-  local d = obm.difficulty.get()
-  local diff_patch, has_diff = {}, false
-  for _, c in ipairs(contract.complications) do
-    if c.id == "lookouts" then
-      for _, ref in ipairs(c.refs or {}) do obm.ai.set_enforcer(ref, true) end
-    elseif c.id == "paranoid" and d then
-      diff_patch.see_through_disguise_distance = (diff_patch.see_through_disguise_distance or d.see_through_disguise_distance) * 1.6
-      diff_patch.see_through_disguise_speed = (diff_patch.see_through_disguise_speed or d.see_through_disguise_speed) * 1.6
-      diff_patch.relaxed_vision_range = (diff_patch.relaxed_vision_range or d.relaxed_vision_range) * 1.25
-      has_diff = true
-    elseif c.id == "sharp_ears" and d then
-      diff_patch.shot_hearing_range = (diff_patch.shot_hearing_range or d.shot_hearing_range) * 1.45
-      diff_patch.footsteps_behind_range = (diff_patch.footsteps_behind_range or d.footsteps_behind_range) * 1.65
-      diff_patch.run_suspicious_range = (diff_patch.run_suspicious_range or d.run_suspicious_range) * 1.5
-      has_diff = true
-    elseif c.id == "deadly_guards" and d then
-      diff_patch.accuracy_modifier = (diff_patch.accuracy_modifier or d.accuracy_modifier) * 1.4
-      diff_patch.rof_multiplier = (diff_patch.rof_multiplier or d.rof_multiplier) * 1.3
-      diff_patch.aim_speed = (diff_patch.aim_speed or d.aim_speed) * 1.35
-      diff_patch.headshots_against_hitman = true
-      has_diff = true
-    elseif c.id == "tough_targets" then
-      for _, t in ipairs(contract.targets) do
-        local a = obm.world.actor(t.ref)
-        if a and a.alive then
-          obm.world.set_actor_hp(t.ref, math.max(a.health * 2.0, 200))
-        end
-      end
-    elseif c.id == "wounded" and player then
-      obm.player.set_health(math.max(1, math.floor(player.health * 0.45)))
-    end
-  end
-  if has_diff then obm.difficulty.set(diff_patch) end
   return result
 end
 
--- What the contract changed that outlives the scene.
+-- What the contract set up that outlives the scene.
 function Apply.stop()
   obm.actions.clear()
-  obm.difficulty.reset()
 end
 
 return Apply

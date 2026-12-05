@@ -35,6 +35,7 @@ public class OpenBloodActivity extends SDLActivity {
     protected void onCreate(Bundle state) {
         try {
             copyAssets("builtin_mods", new File(getFilesDir(), "builtin_mods"));
+            copyAssets("bundled_mods", new File(getFilesDir(), "bundled_mods"));
         } catch (IOException e) {
             Log.e("Open Blood Money", "Could not install bundled mods", e);
         }

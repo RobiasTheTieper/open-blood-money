@@ -28,6 +28,7 @@ F12 in game opens the mod console, with or without mods. It has:
 | `--no-mods`, `OPENBLOOD_NO_MODS=1` | Safe mode: no mods folder is scanned, no user mod runs or overrides files; the built-in mods still run |
 | `OPENBLOOD_MODS_DIR=<folder>` | An extra folder searched for mods first |
 | `OPENBLOOD_BUILTIN_MODS_DIR=<folder>` | Loads the built-in mods from this folder instead of the one beside the executable |
+| `OPENBLOOD_BUNDLED_MODS_DIR=<folder>` | Loads the mods shipped for the MODS screen from this folder instead of the `bundled_mods` beside the executable |
 | `--user-dir <folder>`, `OPENBLOOD_USER_DIR=<folder>` | Uses that folder as the user directory (`obm.config.json`, `*.obmprofile.json`, `mods/`, `contracts/`, `mod_saves/`, `crash.txt`), so a test run leaves the player's own untouched. It is created if missing; falls back to the platform directory if not writable. |
 | `--print-user-dir` | Prints the resolved user directory and exits |
 | `OPENBLOOD_ENABLE_MOD=<id>[,<id>...]` | Enables these mods for this run |
@@ -49,9 +50,8 @@ Keys the port uses:
 | F10 or Shift+F1 | Debug overlay. Bare F1 toggles the PC camera. |
 | *(unbound)* | Quick save, quick load (bind under **Settings → Buttons**) |
 | F6 | Reload mods |
-| F7 | Randomiser contract briefing (while Randomiser is active; a binding of the built-in mod) |
 | F8 | Photo mode (when enabled in settings; a binding of the built-in mod) |
-| Tab | Randomiser dossier toggle (while Randomiser is active; a binding of the built-in mod) |
+| Tab | Randomiser dossier toggle (while Randomiser is active; a binding of the Randomiser mod) |
 | Left Alt | Instinct (when enabled in settings; a binding of the built-in mod) |
 | F11 | Window or fullscreen |
 | F12 | Mod console |

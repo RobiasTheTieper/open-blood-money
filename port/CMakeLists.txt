@@ -194,6 +194,10 @@ if(OB_LUA54_INTERPRETER)
     add_test(NAME openblood_instinct_state_test
         COMMAND "${OB_LUA54_INTERPRETER}" tools/port/tests/instinct_state_test.lua
         WORKING_DIRECTORY "${OB_ROOT}")
+    # The Randomiser's codes and contracts (port/bundled_mods/randomiser).
+    add_test(NAME openblood_randomiser_test
+        COMMAND "${OB_LUA54_INTERPRETER}" tools/port/tests/randomiser_test.lua
+        WORKING_DIRECTORY "${OB_ROOT}")
 endif()
 
 add_executable(openblood_save_settings_test "${OB_ROOT}/tools/port/tests/save_settings_test.cpp"
@@ -491,6 +495,8 @@ elseif(IOS)
     add_custom_command(TARGET openbloodmoney POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy_directory
             "${CMAKE_CURRENT_SOURCE_DIR}/builtin_mods" "$<TARGET_BUNDLE_DIR:openbloodmoney>/builtin_mods"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/bundled_mods" "$<TARGET_BUNDLE_DIR:openbloodmoney>/bundled_mods"
         VERBATIM)
 else()
     add_executable(openbloodmoney EXCLUDE_FROM_ALL ${OB_LINK_OBJECTS})

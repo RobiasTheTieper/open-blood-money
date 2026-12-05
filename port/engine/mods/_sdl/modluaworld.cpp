@@ -7,6 +7,7 @@
 #include "hitman3/background/hitmanguide.h"
 #include "engine/eventsbase/action.h"
 #include "engine/enginedata/eventbuffer.h"
+#include "engine/system/sysinterface.h"
 
 // --- Actor / Item helpers ---
 
@@ -690,6 +691,17 @@ static int LuaMissionLevelTime(lua_State *L)
     return 1;
 }
 
+// The mission's game clock as the end-of-mission screen shows it: the game
+// stores FrameTime's ticks (1/1024 s) as the level time and shows them as
+// milliseconds (ZHM3LevelControl::MissionCompleted2, "LevelTime"). It stops
+// while the game is paused.
+static int LuaMissionGameTime(lua_State *L)
+{
+    const int32 lTicks = g_pSysInterface ? g_pSysInterface->FrameTime.secs : 0;
+    lua_pushnumber(L, lTicks > 0 ? static_cast<double>(lTicks) / 1000.0 : 0.0);
+    return 1;
+}
+
 static int LuaMissionSetObjectiveText(lua_State *L)
 {
     int32 lIndex = static_cast<int32>(luaL_checkinteger(L, 1));
@@ -727,7 +739,7 @@ static int LuaRatingLive(lua_State *L)
     PortLiveRatingStats(pGame->GetLevelControl(), Stats);
     SRatingReasonSDL aReasons[RATING_REASON_MAX];
     int32 lReasons = DebugUiRatingReasons(aReasons, RATING_REASON_MAX);
-    lua_createtable(L, 0, 20);
+    lua_createtable(L, 0, 32);
     lua_pushstring(L, bValid ? szRating : "N/A");
     lua_setfield(L, -2, "rating");
     lua_pushboolean(L, bSuitLost ? 1 : 0);
@@ -766,6 +778,26 @@ static int LuaRatingLive(lua_State *L)
     lua_setfield(L, -2, "disguises_used");
     lua_pushinteger(L, Stats.lNotoriety);
     lua_setfield(L, -2, "notoriety");
+    lua_pushinteger(L, Stats.lEnemiesWounded);
+    lua_setfield(L, -2, "enemies_wounded");
+    lua_pushinteger(L, Stats.lEnemiesSedated);
+    lua_setfield(L, -2, "enemies_sedated");
+    lua_pushinteger(L, Stats.lPoliceMenWounded);
+    lua_setfield(L, -2, "police_wounded");
+    lua_pushinteger(L, Stats.lInnocentsWounded);
+    lua_setfield(L, -2, "innocents_wounded");
+    lua_pushinteger(L, Stats.lTargetsWounded);
+    lua_setfield(L, -2, "targets_wounded");
+    lua_pushinteger(L, Stats.lFriskFailed);
+    lua_setfield(L, -2, "frisk_failed");
+    lua_pushinteger(L, Stats.lCustomWeaponsLeftOnLevel);
+    lua_setfield(L, -2, "items_left");
+    lua_pushboolean(L, Stats.lSuitLeftOnLevel ? 1 : 0);
+    lua_setfield(L, -2, "suit_left");
+    lua_pushinteger(L, Stats.lHeadShots);
+    lua_setfield(L, -2, "headshots");
+    lua_pushinteger(L, Stats.lBodiesHidden);
+    lua_setfield(L, -2, "bodies_hidden");
     lua_createtable(L, lReasons, 0);
     for (int32 i = 0; i < lReasons; i++) {
         lua_createtable(L, 0, 2);
@@ -2444,6 +2476,7 @@ static const luaL_Reg s_aObmMissionFunctions[] = {
     { "complete", LuaMissionComplete },
     { "fail", LuaMissionFail },
     { "level_time", LuaMissionLevelTime },
+    { "game_time", LuaMissionGameTime },
     { "set_objective_text", LuaMissionSetObjectiveText },
     { "complete_objective", LuaMissionCompleteObjective },
     { "show_info", LuaMissionShowInfo },
