@@ -24,6 +24,18 @@ def compile_stage(dxc, source, entry, profile, output):
     return output.read_bytes()
 
 
+def compile_dxil(dxc, source, entry, profile, output):
+    # Direct3D 12: the same HLSL, whose registers follow SDL GPU's spaces (the
+    # vertex stage's textures and samplers in space0 and uniforms in space1, the
+    # fragment stage's in space2 and space3). dxc validates and signs it with
+    # the libdxil beside it.
+    command = [str(dxc), '-T', profile, '-E', entry, '-O3', '-Fo', str(output), str(source)]
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.returncode != 0:
+        sys.exit(f'dxc (DXIL) failed for {source} {entry}:\n{result.stderr}')
+    return output.read_bytes()
+
+
 def validate_uniform_bindings(spirv_cross, spirv_path, stage, uniform_buffers):
     reflection = subprocess.run([str(spirv_cross), str(spirv_path), '--reflect'],
                                 capture_output=True, text=True)
@@ -79,6 +91,7 @@ def generate_shaders(dxc, spirv_cross, manifest, work):
             data = compile_stage(dxc, source, entry, profile, spirv_path)
             validate_uniform_bindings(spirv_cross, spirv_path, stage, shader[stage].get('uniform_buffers', 0))
             msl = convert_msl(spirv_cross, spirv_path, work / f'{name}.metal')
+            dxil = compile_dxil(dxc, source, entry, profile, work / f'{name}.dxil')
             lines.append(f'static const uint8 {name}[] = {{')
             lines.extend(byte_rows(data))
             lines.append('};')
@@ -87,10 +100,18 @@ def generate_shaders(dxc, spirv_cross, manifest, work):
             lines.extend(string_rows(msl))
             lines.append('    ;')
             lines.append('')
+            lines.append(f'static const uint8 {name}_dxil[] = {{')
+            lines.extend(byte_rows(dxil))
+            lines.append('};')
+            lines.append('')
             names.append(name)
-        records.append('    { "%s", "%s", %s, sizeof(%s), %s_msl, %s, "%s", %s, sizeof(%s), %s_msl, %s },' % (
-            shader['name'], shader['vertex']['entry'], names[0], names[0], names[0], ', '.join(stage_counts(shader, 'vertex')),
-            shader['fragment']['entry'], names[1], names[1], names[1], ', '.join(stage_counts(shader, 'fragment'))))
+        vertex, fragment = names
+        records.append('    { "%s", "%s", %s, sizeof(%s), %s_msl, %s_dxil, sizeof(%s_dxil), %s, '
+                       '"%s", %s, sizeof(%s), %s_msl, %s_dxil, sizeof(%s_dxil), %s },' % (
+                           shader['name'], shader['vertex']['entry'], vertex, vertex, vertex, vertex, vertex,
+                           ', '.join(stage_counts(shader, 'vertex')),
+                           shader['fragment']['entry'], fragment, fragment, fragment, fragment, fragment,
+                           ', '.join(stage_counts(shader, 'fragment'))))
     lines.append('const SShaderBlobSDL g_aShaderBlobs[] = {')
     lines.extend(records)
     lines.append('};')

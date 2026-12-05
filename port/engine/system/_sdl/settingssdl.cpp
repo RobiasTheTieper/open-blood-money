@@ -102,6 +102,7 @@ static const int32 s_DefaultGamepad[INPUT_ACTION_COUNT] = {
 };
 
 static const char *s_WindowModes[WINDOW_MODE_COUNT] = { "windowed", "borderless", "fullscreen" };
+static const char *s_GraphicsApis[GRAPHICS_API_COUNT] = { "auto", "vulkan", "direct3d12" };
 static const char *s_Aspects[ASPECT_COUNT] = { "original", "stretch", "widescreen" };
 static const char *s_ScaleFilters[SCALE_FILTER_COUNT] = { "smooth", "sharp" };
 static const char *s_AntiAliasing[ANTI_ALIASING_COUNT] = { "off", "fxaa" };
@@ -979,6 +980,10 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
         pSettings->lWindowMode = FindName(s_WindowModes, WINDOW_MODE_COUNT, pszValue, pSettings->lWindowMode);
         return true;
     }
+    if (SDL_strcasecmp(pszKey, "graphics_api") == 0) {
+        pSettings->lGraphicsApi = FindName(s_GraphicsApis, GRAPHICS_API_COUNT, pszValue, pSettings->lGraphicsApi);
+        return true;
+    }
     if (SDL_strcasecmp(pszKey, "window_width") == 0) {
         pSettings->lWindowWidth = SDL_atoi(pszValue);
         return true;
@@ -1321,6 +1326,7 @@ static void ClampWindowSize()
 #define OBM_SETTINGS_SCALAR_FIELDS(F) \
     F(lVersion) \
     F(lWindowMode) \
+    F(lGraphicsApi) \
     F(lWindowWidth) \
     F(lWindowHeight) \
     F(lFullscreenWidth) \
@@ -1950,6 +1956,7 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
 
     SModJson *pDisplay = ModJsonNewObject();
     ModJsonObjectSet(pDisplay, "window_mode", ModJsonNewString(s_WindowModes[SDL_clamp(S.lWindowMode, 0, WINDOW_MODE_COUNT - 1)]));
+    ModJsonObjectSet(pDisplay, "graphics_api", ModJsonNewString(s_GraphicsApis[SDL_clamp(S.lGraphicsApi, 0, GRAPHICS_API_COUNT - 1)]));
     ModJsonObjectSet(pDisplay, "window_width", ModJsonNewNumber(S.lWindowWidth));
     ModJsonObjectSet(pDisplay, "window_height", ModJsonNewNumber(S.lWindowHeight));
     ModJsonObjectSet(pDisplay, "fullscreen_width", ModJsonNewNumber(S.lFullscreenWidth));

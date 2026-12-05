@@ -24,7 +24,16 @@ SDL_GPUShader *ShaderCreateSDL(SDL_GPUDevice *pDevice, const SShaderBlobSDL *pBl
     Info.code = bVertex ? pBlob->pVertexCode : pBlob->pFragmentCode;
     Info.entrypoint = bVertex ? pBlob->pszVertexEntry : pBlob->pszFragmentEntry;
     Info.format = SDL_GPU_SHADERFORMAT_SPIRV;
-    if (!(SDL_GetGPUShaderFormats(pDevice) & SDL_GPU_SHADERFORMAT_SPIRV)) {
+    const SDL_GPUShaderFormat Formats = SDL_GetGPUShaderFormats(pDevice);
+    if (Formats & SDL_GPU_SHADERFORMAT_SPIRV) {
+        // Vulkan.
+    } else if (Formats & SDL_GPU_SHADERFORMAT_DXIL) {
+        // Direct3D 12.
+        Info.code_size = bVertex ? pBlob->lVertexDXILSize : pBlob->lFragmentDXILSize;
+        Info.code = bVertex ? pBlob->pVertexDXIL : pBlob->pFragmentDXIL;
+        Info.format = SDL_GPU_SHADERFORMAT_DXIL;
+    } else {
+        // Metal.
         const char *pszMSL = bVertex ? pBlob->pszVertexMSL : pBlob->pszFragmentMSL;
         Info.code_size = SDL_strlen(pszMSL);
         Info.code = reinterpret_cast<const Uint8 *>(pszMSL);

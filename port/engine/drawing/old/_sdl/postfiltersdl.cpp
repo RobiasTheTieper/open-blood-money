@@ -778,8 +778,14 @@ static void RunMain(void *pData, SDL_GPUCommandBuffer *pCommands)
             PostFilterCustomShaderClose();
             s_pCustomDev = pPost->pGpu->pDevice;
             SDL_strlcpy(s_szCustomShaderKey, szKey, sizeof(s_szCustomShaderKey));
-            const bool bSpirv = (SDL_GetGPUShaderFormats(s_pCustomDev) & SDL_GPU_SHADERFORMAT_SPIRV) != 0;
-            const char *pszPath = bSpirv ? ShaderCfg.szSpvPath : ShaderCfg.szMslPath;
+            // SPIR-V on Vulkan, MSL on Metal; Direct3D 12 has no custom shader.
+            const SDL_GPUShaderFormat Formats = SDL_GetGPUShaderFormats(s_pCustomDev);
+            const bool bSpirv = (Formats & SDL_GPU_SHADERFORMAT_SPIRV) != 0;
+            const char *pszPath = "";
+            if (bSpirv)
+                pszPath = ShaderCfg.szSpvPath;
+            else if (Formats & SDL_GPU_SHADERFORMAT_MSL)
+                pszPath = ShaderCfg.szMslPath;
             size_t lSize = 0;
             void *pCode = pszPath[0] ? ModVfsReadFile(pszPath, &lSize) : 0;
             if (pCode && lSize > 0) {

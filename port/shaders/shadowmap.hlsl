@@ -25,7 +25,7 @@ struct FullOutput
 };
 
 [[vk::binding(0, 1)]]
-cbuffer CasterUniforms
+cbuffer CasterUniforms : register(b0, space1)
 {
     // Object to the light's clip space; w is the distance along the light.
     row_major float4x4 ObjectToLight;
@@ -34,22 +34,22 @@ cbuffer CasterUniforms
 };
 
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]]
-Texture2D<float4> SceneDepth;
+Texture2D<float4> SceneDepth : register(t0, space2);
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]]
-SamplerState SceneDepthSampler;
+SamplerState SceneDepthSampler : register(s0, space2);
 [[vk::combinedImageSampler]] [[vk::binding(1, 2)]]
-Texture2D<float4> Atlas;
+Texture2D<float4> Atlas : register(t1, space2);
 [[vk::combinedImageSampler]] [[vk::binding(1, 2)]]
-SamplerState AtlasSampler;
+SamplerState AtlasSampler : register(s1, space2);
 // The PC data's static shadows the frame was multiplied by already
 // (ZOldViewSDL::DrawPcStaticShadows), when Color.w is 1.
 [[vk::combinedImageSampler]] [[vk::binding(2, 2)]]
-Texture2D<float4> StaticShadows;
+Texture2D<float4> StaticShadows : register(t2, space2);
 [[vk::combinedImageSampler]] [[vk::binding(2, 2)]]
-SamplerState StaticShadowsSampler;
+SamplerState StaticShadowsSampler : register(s2, space2);
 
 [[vk::binding(0, 3)]]
-cbuffer MaskUniforms
+cbuffer MaskUniforms : register(b0, space3)
 {
     // The view's clip space (x, y, depth, 1) to root space.
     row_major float4x4 ClipToRoot;

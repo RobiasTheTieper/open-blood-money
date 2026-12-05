@@ -1,7 +1,7 @@
 #include "general.hlsl"
 
 [[vk::binding(1, 1)]]
-cbuffer SurfaceTransform
+cbuffer SurfaceTransform : register(b1, space1)
 {
     row_major float4x4 ObjectToWorld;
 };
@@ -14,7 +14,7 @@ struct SurfaceLight
 };
 
 [[vk::binding(1, 3)]]
-cbuffer SurfaceLights
+cbuffer SurfaceLights : register(b1, space3)
 {
     int4 LightCount;
     SurfaceLight Lamps[16];

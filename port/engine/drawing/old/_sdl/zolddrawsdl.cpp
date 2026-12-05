@@ -257,5 +257,8 @@ void ZOldDrawSDL::QueueShadow(const ZBaseGeom *pLight, const ZBaseGeom *pCaster,
     if (!m_Views.Count() || !pCaster || !pCaster->m_lDrawId)
         return;
     ZOldViewSDL *pView = static_cast<ZOldViewSDL *>(GetOldView(0));
+    // No GPU (a headless run): no draw list to draw into.
+    if (!pView->DrawList()->pGpu)
+        return;
     ShadowMapDraw(pView->DrawList(), pLight, pCaster, GetDrawEntry(pCaster->m_lDrawId), fAlpha);
 }

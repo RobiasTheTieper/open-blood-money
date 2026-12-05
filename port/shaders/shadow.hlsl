@@ -13,7 +13,7 @@ struct VSOutput
 };
 
 [[vk::binding(0, 1)]]
-cbuffer VertexUniforms
+cbuffer VertexUniforms : register(b0, space1)
 {
     row_major float4x4 RootToClip;
     float4 Fade;
@@ -22,12 +22,12 @@ cbuffer VertexUniforms
 };
 
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]]
-Texture2D<float4> Source;
+Texture2D<float4> Source : register(t0, space2);
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]]
-SamplerState SourceSampler;
+SamplerState SourceSampler : register(s0, space2);
 
 [[vk::binding(0, 3)]]
-cbuffer FragmentUniforms
+cbuffer FragmentUniforms : register(b0, space3)
 {
     float4 Cull;
     float4 Channel;

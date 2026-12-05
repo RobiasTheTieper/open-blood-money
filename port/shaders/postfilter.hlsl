@@ -13,24 +13,24 @@ struct VSOutput
 };
 
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]]
-Texture2D<float4> Source;
+Texture2D<float4> Source : register(t0, space2);
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]]
-SamplerState SourceSampler;
+SamplerState SourceSampler : register(s0, space2);
 [[vk::combinedImageSampler]] [[vk::binding(1, 2)]]
-Texture2D<float4> Second;
+Texture2D<float4> Second : register(t1, space2);
 [[vk::combinedImageSampler]] [[vk::binding(1, 2)]]
-SamplerState SecondSampler;
+SamplerState SecondSampler : register(s1, space2);
 [[vk::combinedImageSampler]] [[vk::binding(2, 2)]]
-Texture2D<float4> Third;
+Texture2D<float4> Third : register(t2, space2);
 [[vk::combinedImageSampler]] [[vk::binding(2, 2)]]
-SamplerState ThirdSampler;
+SamplerState ThirdSampler : register(s2, space2);
 [[vk::combinedImageSampler]] [[vk::binding(3, 2)]]
-Texture2D<float4> Lut;
+Texture2D<float4> Lut : register(t3, space2);
 [[vk::combinedImageSampler]] [[vk::binding(3, 2)]]
-SamplerState LutSampler;
+SamplerState LutSampler : register(s3, space2);
 
 [[vk::binding(0, 3)]]
-cbuffer PostUniforms
+cbuffer PostUniforms : register(b0, space3)
 {
     float4 Pass;
     float4 Step;

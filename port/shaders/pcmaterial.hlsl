@@ -44,7 +44,7 @@ struct VSOutput
 };
 
 [[vk::binding(0, 1)]]
-cbuffer VertexUniforms
+cbuffer VertexUniforms : register(b0, space1)
 {
     row_major float4x4 ObjectToClip;
     float4 FogDepth;
@@ -66,48 +66,48 @@ cbuffer VertexUniforms
 };
 
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]]
-Texture2D<float4> Diffuse;
+Texture2D<float4> Diffuse : register(t0, space2);
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]]
-SamplerState DiffuseSampler;
+SamplerState DiffuseSampler : register(s0, space2);
 [[vk::combinedImageSampler]] [[vk::binding(1, 2)]]
-Texture2D<float4> NormalMap;
+Texture2D<float4> NormalMap : register(t1, space2);
 [[vk::combinedImageSampler]] [[vk::binding(1, 2)]]
-SamplerState NormalMapSampler;
+SamplerState NormalMapSampler : register(s1, space2);
 [[vk::combinedImageSampler]] [[vk::binding(2, 2)]]
-Texture2D<float4> SpecularMask;
+Texture2D<float4> SpecularMask : register(t2, space2);
 [[vk::combinedImageSampler]] [[vk::binding(2, 2)]]
-SamplerState SpecularMaskSampler;
+SamplerState SpecularMaskSampler : register(s2, space2);
 [[vk::combinedImageSampler]] [[vk::binding(3, 2)]]
-TextureCube<float4> Environment;
+TextureCube<float4> Environment : register(t3, space2);
 [[vk::combinedImageSampler]] [[vk::binding(3, 2)]]
-SamplerState EnvironmentSampler;
+SamplerState EnvironmentSampler : register(s3, space2);
 [[vk::combinedImageSampler]] [[vk::binding(4, 2)]]
-Texture2D<float4> ReflectionMask;
+Texture2D<float4> ReflectionMask : register(t4, space2);
 [[vk::combinedImageSampler]] [[vk::binding(4, 2)]]
-SamplerState ReflectionMaskSampler;
+SamplerState ReflectionMaskSampler : register(s4, space2);
 [[vk::combinedImageSampler]] [[vk::binding(5, 2)]]
-Texture2D<float4> ReflectionFallOff;
+Texture2D<float4> ReflectionFallOff : register(t5, space2);
 [[vk::combinedImageSampler]] [[vk::binding(5, 2)]]
-SamplerState ReflectionFallOffSampler;
+SamplerState ReflectionFallOffSampler : register(s5, space2);
 // Slot 6: the illumination map for static meshes, the translucency map
 // (mapTranslucency) for skinned SkinCloth ones.
 [[vk::combinedImageSampler]] [[vk::binding(6, 2)]]
-Texture2D<float4> Illumination;
+Texture2D<float4> Illumination : register(t6, space2);
 [[vk::combinedImageSampler]] [[vk::binding(6, 2)]]
-SamplerState IlluminationSampler;
+SamplerState IlluminationSampler : register(s6, space2);
 #define Translucent Illumination
 #define TranslucentSampler IlluminationSampler
 [[vk::combinedImageSampler]] [[vk::binding(7, 2)]]
-Texture2D<float4> Parallax;
+Texture2D<float4> Parallax : register(t7, space2);
 [[vk::combinedImageSampler]] [[vk::binding(7, 2)]]
-SamplerState ParallaxSampler;
+SamplerState ParallaxSampler : register(s7, space2);
 [[vk::combinedImageSampler]] [[vk::binding(8, 2)]]
-Texture2D<float4> NormalDetail;
+Texture2D<float4> NormalDetail : register(t8, space2);
 [[vk::combinedImageSampler]] [[vk::binding(8, 2)]]
-SamplerState NormalDetailSampler;
+SamplerState NormalDetailSampler : register(s8, space2);
 
 [[vk::binding(0, 3)]]
-cbuffer FragmentUniforms
+cbuffer FragmentUniforms : register(b0, space3)
 {
     float4 AlphaTest;
     float4 FogColor;

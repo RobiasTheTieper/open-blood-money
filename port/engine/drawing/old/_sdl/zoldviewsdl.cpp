@@ -503,6 +503,12 @@ bool ZOldViewSDL::Draw()
 {
     ZSortEntry *pEntries = m_pCurrentDrawEntry;
     ZSortEntry *pEnd = m_pCurrentDrawSortList->EntriesEnd();
+    // Without a GPU (a headless run) the draw list was never opened: the
+    // view is done at once, its visibility and updates having run before.
+    if (!DrawList()->pGpu) {
+        m_pCurrentDrawEntry = pEnd;
+        return false;
+    }
     static const bool s_bTraceViews = SDL_getenv("OPENBLOOD_TRACE_VIEWS") != 0;
     if (s_bTraceViews && (g_pSysInterface->m_lFrameCount % 60) == 0) {
         uint32 lActive = 0;

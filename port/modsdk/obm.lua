@@ -1366,7 +1366,7 @@ obm.shader = {}
 ---@param params? number[] Up to 4 numbers.
 function obm.shader.set_preset(name, params) end
 
----A fragment shader from the mods: SPIR-V on Vulkan, MSL on Metal (entry point `PSMain`).
+---A fragment shader from the mods: SPIR-V on Vulkan, MSL on Metal (entry point `PSMain`); none on Direct3D 12.
 ---@param spv_path? string
 ---@param msl_path? string
 ---@param params? number[] Up to 4 numbers.

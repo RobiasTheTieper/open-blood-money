@@ -425,7 +425,51 @@ static SDL_Window *s_pAdoptedWindow;
 
 SDL_GPUDevice *GpuCreateDevice()
 {
-    return SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_MSL, false, 0);
+    static const SDL_GPUShaderFormat s_Formats = SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_MSL;
+    // display.graphics_api asks SDL for one API, unless SDL_GPU_DRIVER in the
+    // environment already does. Auto asks for Vulkan first (SDL alone would
+    // take Direct3D 12 on Windows), then whatever SDL finds: Direct3D 12 on
+    // Windows, Metal on Apple devices. An API that cannot be had falls back
+    // to that.
+    static const char *const s_apszDrivers[GRAPHICS_API_COUNT] = { "vulkan", "vulkan", "direct3d12" };
+    const int32 lApi = SDL_clamp(Settings().lGraphicsApi, 0, GRAPHICS_API_COUNT - 1);
+    SDL_GPUDevice *pDevice = 0;
+    if (!SDL_getenv("SDL_GPU_DRIVER")) {
+        SDL_SetHint(SDL_HINT_GPU_DRIVER, s_apszDrivers[lApi]);
+        pDevice = SDL_CreateGPUDevice(s_Formats, false, 0);
+        SDL_ResetHint(SDL_HINT_GPU_DRIVER);
+        if (!pDevice)
+            SDL_Log("GPU: %s unavailable (%s); choosing automatically", s_apszDrivers[lApi], SDL_GetError());
+    }
+    if (!pDevice)
+        pDevice = SDL_CreateGPUDevice(s_Formats, false, 0);
+    if (pDevice)
+        SDL_Log("GPU: %s", SDL_GetGPUDeviceDriver(pDevice));
+    return pDevice;
+}
+
+bool GpuReportUnavailable(const char *pszWhat)
+{
+    const char *pszError = SDL_GetError();
+    SDL_Log("%s: %s", pszWhat, pszError);
+    const char *pszDriver = SDL_GetCurrentVideoDriver();
+    if (pszDriver && (SDL_strcmp(pszDriver, "offscreen") == 0 || SDL_strcmp(pszDriver, "dummy") == 0))
+        return false;
+    char szMessage[768];
+#if defined(SDL_PLATFORM_WINDOWS)
+    static const char s_szApis[] = "Vulkan or Direct3D 12";
+#elif defined(SDL_PLATFORM_APPLE)
+    static const char s_szApis[] = "Metal";
+#else
+    static const char s_szApis[] = "Vulkan";
+#endif
+    SDL_snprintf(szMessage, sizeof(szMessage),
+        "Open Blood Money could not start its renderer: no graphics device with %s support was found.\n\n"
+        "Install the latest driver for your graphics card. Remote desktop sessions and some virtual machines "
+        "have no such device.\n\n(%s: %s)",
+        s_szApis, pszWhat, pszError && pszError[0] ? pszError : "no details");
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Open Blood Money", szMessage, 0);
+    return true;
 }
 
 // The setting is in drawable pixels. SDL sizes a desktop window in screen
@@ -567,11 +611,10 @@ bool GpuOpen(SGpuSDL *pGpu)
         s_pAdoptedDevice = 0;
         s_pAdoptedWindow = 0;
     } else {
+        // Without a device the caller reports it (GpuReportUnavailable).
         pGpu->pDevice = GpuCreateDevice();
-        if (!pGpu->pDevice) {
-            SDL_Log("SDL_CreateGPUDevice: %s", SDL_GetError());
+        if (!pGpu->pDevice)
             return false;
-        }
         pGpu->pWindow = GpuCreateWindow();
         if (pGpu->pWindow)
             pGpu->bSwapchain = SDL_ClaimWindowForGPUDevice(pGpu->pDevice, pGpu->pWindow);

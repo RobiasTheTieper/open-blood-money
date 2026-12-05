@@ -3322,6 +3322,7 @@ static void DrawResolutionRow()
 }
 
 static const char *const s_apszWindowModes[WINDOW_MODE_COUNT] = { "WINDOWED", "BORDERLESS", "FULLSCREEN" };
+static const char *const s_apszGraphicsApis[GRAPHICS_API_COUNT] = { "AUTO", "VULKAN", "DIRECT3D 12" };
 static const char *const s_apszScaleFilters[SCALE_FILTER_COUNT] = { "SMOOTH", "SHARP" };
 static const char *const s_apszRenderScales[RENDER_SCALE_MAX] = { "NATIVE", "2X", "3X", "4X" };
 static const char *const s_apszAnisotropy[] = { "OFF", "2X", "4X", "8X", "16X" };
@@ -3492,6 +3493,22 @@ static void DrawDisplayTab()
                 &lScale, RENDER_SCALE_MAX, s_apszRenderScales))
             S.lRenderScale = lScale + RENDER_SCALE_MIN;
     }
+#if defined(SDL_PLATFORM_WINDOWS)
+    // The device is made at start (the game keeps the launcher's), so a change
+    // takes effect next time.
+    const char *pszDriver = s_Launcher.pDevice ? SDL_GetGPUDeviceDriver(s_Launcher.pDevice) : 0;
+    const char *pszNow = "Vulkan";
+    if (!pszDriver)
+        pszNow = "none";
+    else if (SDL_strcmp(pszDriver, "direct3d12") == 0)
+        pszNow = "Direct3D 12";
+    char szApiHelp[256];
+    SDL_snprintf(szApiHelp, sizeof(szApiHelp),
+        "Auto uses Vulkan, or Direct3D 12 where Vulkan is missing. If something draws wrongly, try the other. Takes effect the next "
+        "time Open Blood Money starts (now %s).",
+        pszNow);
+    ChoiceRow("Graphics API", szApiHelp, &S.lGraphicsApi, GRAPHICS_API_COUNT, s_apszGraphicsApis);
+#endif
     int32 lRate = 0;
     for (uint32 i = 0; i != SDL_arraysize(s_FrameRates); i++) {
         if (s_FrameRates[i] == S.lFrameRate ||
@@ -5192,7 +5209,7 @@ static bool Open()
     }
     s_Launcher.pDevice = GpuCreateDevice();
     if (!s_Launcher.pDevice) {
-        SDL_Log("launcher: SDL_CreateGPUDevice: %s", SDL_GetError());
+        GpuReportUnavailable("launcher: SDL_CreateGPUDevice");
         return false;
     }
     s_Launcher.pWindow = GpuCreateWindow();

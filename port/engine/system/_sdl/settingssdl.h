@@ -31,6 +31,15 @@ enum EWindowModeSDL {
     WINDOW_MODE_COUNT = 3
 };
 
+// display.graphics_api: the GPU API SDL is asked for. Auto takes Vulkan, then
+// Direct3D 12 on Windows or Metal on Apple devices.
+enum EGraphicsApiSDL {
+    GRAPHICS_API_AUTO = 0,
+    GRAPHICS_API_VULKAN = 1,
+    GRAPHICS_API_DIRECT3D12 = 2,
+    GRAPHICS_API_COUNT = 3
+};
+
 // Widescreen keeps the picture's height and widens the 3D view to the
 // window's shape (more scene at the sides); 2D stays in the centre 4:3.
 enum EAspectSDL {
@@ -245,6 +254,8 @@ struct SSettingsSDL {
     int32 lVersion;
     char szSaveDirectory[SETTINGS_PATH_MAX];
     int32 lWindowMode;
+    // EGraphicsApiSDL, read when the GPU device is made (the next start).
+    int32 lGraphicsApi;
     int32 lWindowWidth;
     int32 lWindowHeight;
     int32 lFullscreenWidth;

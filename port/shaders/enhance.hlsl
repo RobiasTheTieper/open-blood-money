@@ -10,16 +10,16 @@ struct VSOutput
 };
 
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]]
-Texture2D<float4> Source;
+Texture2D<float4> Source : register(t0, space2);
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]]
-SamplerState SourceSampler;
+SamplerState SourceSampler : register(s0, space2);
 [[vk::combinedImageSampler]] [[vk::binding(1, 2)]]
-Texture2D<float4> Depth;
+Texture2D<float4> Depth : register(t1, space2);
 [[vk::combinedImageSampler]] [[vk::binding(1, 2)]]
-SamplerState DepthSampler;
+SamplerState DepthSampler : register(s1, space2);
 
 [[vk::binding(0, 3)]]
-cbuffer EnhanceUniforms
+cbuffer EnhanceUniforms : register(b0, space3)
 {
     // Clip space (x, y, depth, 1) to camera space, and back.
     row_major float4x4 ClipToCamera;
@@ -312,9 +312,9 @@ float DofSignedCoC(float d, out float zLinear, out bool bBg)
 static const int LAUNCHER_DOF_TILE = 8;
 
 [[vk::combinedImageSampler]] [[vk::binding(2, 2)]]
-Texture2D<float4> Tiles;
+Texture2D<float4> Tiles : register(t2, space2);
 [[vk::combinedImageSampler]] [[vk::binding(2, 2)]]
-SamplerState TilesSampler;
+SamplerState TilesSampler : register(s2, space2);
 
 // Pass 1, one fragment a tile: (geometry in it, its smallest signed CoC).
 float4 PSLauncherDofTile(VSOutput Input) : SV_Target0

@@ -35,7 +35,7 @@ struct MeshOutput
 };
 
 [[vk::binding(0, 1)]]
-cbuffer MeshUniforms
+cbuffer MeshUniforms : register(b0, space1)
 {
     // The transform the mesh was drawn with (its depth bias included), so the
     // depth matches the scene's.
@@ -49,16 +49,16 @@ cbuffer MeshUniforms
 };
 
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]]
-Texture2D<float4> SceneDepth;
+Texture2D<float4> SceneDepth : register(t0, space2);
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]]
-SamplerState SceneDepthSampler;
+SamplerState SceneDepthSampler : register(s0, space2);
 [[vk::combinedImageSampler]] [[vk::binding(1, 2)]]
-Texture2D<float4> ShadowTexture;
+Texture2D<float4> ShadowTexture : register(t1, space2);
 [[vk::combinedImageSampler]] [[vk::binding(1, 2)]]
-SamplerState ShadowSampler;
+SamplerState ShadowSampler : register(s1, space2);
 
 [[vk::binding(0, 3)]]
-cbuffer ProjectionUniforms
+cbuffer ProjectionUniforms : register(b0, space3)
 {
     // The record's matrix: root space to the texture (row vectors, then
     // divided by w).

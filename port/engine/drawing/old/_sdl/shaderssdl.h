@@ -10,6 +10,8 @@ struct SShaderBlobSDL {
     const uint8 *pVertexCode;
     uint32 lVertexSize;
     const char *pszVertexMSL;
+    const uint8 *pVertexDXIL;
+    uint32 lVertexDXILSize;
     uint32 lVertexSamplers;
     uint32 lVertexStorageTextures;
     uint32 lVertexStorageBuffers;
@@ -18,6 +20,8 @@ struct SShaderBlobSDL {
     const uint8 *pFragmentCode;
     uint32 lFragmentSize;
     const char *pszFragmentMSL;
+    const uint8 *pFragmentDXIL;
+    uint32 lFragmentDXILSize;
     uint32 lFragmentSamplers;
     uint32 lFragmentStorageTextures;
     uint32 lFragmentStorageBuffers;
@@ -32,7 +36,7 @@ const SShaderBlobSDL *ShaderBlobSDL(const char *pszName);
 // Its position in the manifest, which numbers the draw list's programs
 // (SDrawStateSDL::lShader); 0, the general program, when there is none.
 uint8 ShaderIndexSDL(const char *pszName);
-// The program's vertex or fragment stage, as SPIR-V or MSL for the device,
+// The program's vertex or fragment stage, as SPIR-V, DXIL or MSL for the device,
 // with the resource counts the manifest gives.
 SDL_GPUShader *ShaderCreateSDL(SDL_GPUDevice *pDevice, const SShaderBlobSDL *pBlob, SDL_GPUShaderStage Stage);
 

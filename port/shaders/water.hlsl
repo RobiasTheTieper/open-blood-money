@@ -14,7 +14,7 @@ struct VSOutput
 };
 
 [[vk::binding(0, 1)]]
-cbuffer VertexUniforms
+cbuffer VertexUniforms : register(b0, space1)
 {
     row_major float4x4 ObjectToClip;
     float4 FogDepth;
@@ -28,12 +28,12 @@ cbuffer VertexUniforms
 };
 
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]]
-Texture2D<float4> Frame;
+Texture2D<float4> Frame : register(t0, space2);
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]]
-SamplerState FrameSampler;
+SamplerState FrameSampler : register(s0, space2);
 
 [[vk::binding(0, 3)]]
-cbuffer FragmentUniforms
+cbuffer FragmentUniforms : register(b0, space3)
 {
     float4 AlphaTest;
     float4 FogColor;
@@ -97,16 +97,16 @@ struct VSWaterPcOutput
 };
 
 [[vk::combinedImageSampler]] [[vk::binding(1, 2)]]
-Texture2D<float4> Reflection;
+Texture2D<float4> Reflection : register(t1, space2);
 [[vk::combinedImageSampler]] [[vk::binding(1, 2)]]
-SamplerState ReflectionSampler;
+SamplerState ReflectionSampler : register(s1, space2);
 [[vk::combinedImageSampler]] [[vk::binding(2, 2)]]
-Texture2D<float4> NormalMap;
+Texture2D<float4> NormalMap : register(t2, space2);
 [[vk::combinedImageSampler]] [[vk::binding(2, 2)]]
-SamplerState NormalMapSampler;
+SamplerState NormalMapSampler : register(s2, space2);
 
 [[vk::binding(0, 3)]]
-cbuffer WaterPcUniforms
+cbuffer WaterPcUniforms : register(b0, space3)
 {
     float4 EyeFlags;            // eye position (root space, unused here: WaterEye); w: 1 with a bump map
     float4 PcFogColor;          // fog colour; a: 1 when the material has fog

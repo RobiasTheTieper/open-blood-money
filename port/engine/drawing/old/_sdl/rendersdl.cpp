@@ -100,8 +100,15 @@ void ZRenderSDL::Init()
         s_bGpuOpen = GpuOpen(&s_Gpu) && DrawListOpen(&s_DrawList, &s_Gpu);
     }
     m_bGpu = s_bGpuOpen;
-    if (!m_bGpu)
+    if (!m_bGpu) {
+        // No device: with a display the player is told why and the game ends,
+        // as there is nothing to show it on.
+        if (!s_Gpu.pDevice && GpuReportUnavailable("SDL_CreateGPUDevice")) {
+            SDL_Quit();
+            exit(1);
+        }
         SDL_Log("GPU unavailable, frames are not drawn");
+    }
     g_pSysInterface->m_lResolution[0] = RENDER_WIDTH;
     g_pSysInterface->m_lResolution[1] = RENDER_HEIGHT;
     SetSize(RENDER_WIDTH, RENDER_HEIGHT);

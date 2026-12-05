@@ -26,19 +26,19 @@ struct FullOutput
 };
 
 [[vk::binding(0, 1)]]
-cbuffer MeshUniforms
+cbuffer MeshUniforms : register(b0, space1)
 {
     // Object space to the view's clip space over the whole target.
     row_major float4x4 ObjectToClip;
 };
 
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]]
-Texture2D<float4> Source;
+Texture2D<float4> Source : register(t0, space2);
 [[vk::combinedImageSampler]] [[vk::binding(0, 2)]]
-SamplerState SourceSampler;
+SamplerState SourceSampler : register(s0, space2);
 
 [[vk::binding(0, 3)]]
-cbuffer HighlightUniforms
+cbuffer HighlightUniforms : register(b0, space3)
 {
     // The character's highlight colour.
     float4 Color;

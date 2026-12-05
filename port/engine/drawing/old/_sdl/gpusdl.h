@@ -82,8 +82,16 @@ struct SGpuSDL {
     const char *pszCaptureDirectory;
 };
 
-// The device every window here is claimed for (SPIR-V or MSL shaders).
+// The device every window here is claimed for: Vulkan (SPIR-V shaders),
+// Direct3D 12 (DXIL) or Metal (MSL), whichever SDL finds first.
 SDL_GPUDevice *GpuCreateDevice();
+
+// No GPU device could be had (pszWhat says what failed). With a display there
+// is nothing to show the game on: the player is told why (no Vulkan driver,
+// or Metal on Apple devices) and true is returned, for the caller to quit.
+// Under the offscreen or dummy video driver (the headless test runs) it only
+// logs, and the game goes on without drawing.
+bool GpuReportUnavailable(const char *pszWhat);
 SDL_Window *GpuCreateWindow();
 bool GpuCanDisableVSync(SDL_GPUDevice *pDevice, SDL_Window *pWindow);
 // Hands the launcher's window, already claimed for pDevice, to the next
