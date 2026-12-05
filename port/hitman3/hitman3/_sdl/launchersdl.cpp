@@ -68,10 +68,12 @@ static const int32 s_Anisotropies[] = { 1, 2, 4, 8, 16 };
 
 // What the open dialog is choosing; its answer goes to that setting.
 enum EDialogTarget {
-    DIALOG_PC_INSTALL = 1,
-    DIALOG_TEXTURE_PACK = 2,
-    DIALOG_PC_ZIP = 3,
-    DIALOG_SAVE_FOLDER
+    // The PC game data: a ZIP, or an installation folder chosen by its game
+    // executable (ResolvePcDataPick).
+    DIALOG_PC_DATA = 1,
+    DIALOG_TEXTURE_PACK,
+    DIALOG_SAVE_FOLDER,
+    DIALOG_SETTINGS_FOLDER
 };
 
 struct SLauncher {
@@ -366,10 +368,56 @@ static void SelectGameFile(EDialogTarget eTarget)
 #if defined(SDL_PLATFORM_IOS)
     ShowIosGameFile(s_Launcher.pWindow, DialogDone);
 #else
-    static const SDL_DialogFileFilter s_Zip[] = { { "ZIP archives", "zip" } };
-    const char *pszStart = Settings().szPcInstallPath;
-    SDL_ShowOpenFileDialog(DialogDone, 0, s_Launcher.pWindow, s_Zip, SDL_arraysize(s_Zip), pszStart[0] ? pszStart : 0, false);
+#if defined(SDL_PLATFORM_ANDROID)
+    static const SDL_DialogFileFilter s_aFilters[] = { { "ZIP archives", "zip" } };
+#else
+    // A system picker chooses files or folders, not both: an installation
+    // folder is chosen by its HitmanBloodMoney.exe (or any file in it).
+    static const SDL_DialogFileFilter s_aFilters[] = { { "Blood Money ZIP or HitmanBloodMoney.exe", "zip;exe" }, { "All files", "*" } };
 #endif
+    const char *pszStart = Settings().szPcInstallPath;
+    SDL_ShowOpenFileDialog(DialogDone, 0, s_Launcher.pWindow, s_aFilters, SDL_arraysize(s_aFilters), pszStart[0] ? pszStart : 0, false);
+#endif
+}
+
+static bool EndsWithNoCase(const char *pszText, const char *pszEnd)
+{
+    const size_t lText = SDL_strlen(pszText), lEnd = SDL_strlen(pszEnd);
+    return lText >= lEnd && SDL_strcasecmp(pszText + lText - lEnd, pszEnd) == 0;
+}
+
+// Cuts the path's last component off, in place; false when there is none.
+static bool StripLastComponent(char *pszPath)
+{
+    char *pszName = const_cast<char *>(BaseName(pszPath));
+    if (pszName == pszPath)
+        return false;
+    pszName[-1] = 0;
+    if (pszPath[0] == 0 || (pszPath[1] == ':' && pszPath[2] == 0)) {
+        // Keep the root: "/" or "C:/".
+        pszName[-1] = '/';
+        pszName[0] = 0;
+    }
+    return true;
+}
+
+// What the PC data picker's answer means: a folder or a game ZIP stays as it
+// is; the installation's own Scenes/HitmanBloodMoney.zip, or any other file
+// (the game's executable), stands for the installation folder it is in.
+static void ResolvePcDataPick(char *pszPath)
+{
+    SDL_PathInfo Info;
+    if (SDL_GetPathInfo(pszPath, &Info) && Info.type == SDL_PATHTYPE_DIRECTORY)
+        return;
+    if (EndsWithNoCase(pszPath, ".zip")) {
+        if (!EndsWithNoCase(pszPath, "Scenes/HitmanBloodMoney.zip") && !EndsWithNoCase(pszPath, "Scenes\\HitmanBloodMoney.zip"))
+            return;
+        StripLastComponent(pszPath);
+    }
+    // Only real files: an Android content:// pick is used as it is.
+    else if (!(SDL_GetPathInfo(pszPath, &Info) && Info.type == SDL_PATHTYPE_FILE))
+        return;
+    StripLastComponent(pszPath);
 }
 
 static void SelectFolder(int32 lTarget, const char *pszCurrent)
@@ -394,6 +442,10 @@ static char s_szFocusModId[64];
 // list has its new rows (the moved mod, the Active gamemode row).
 static char s_szPendingFocusModId[64];
 
+// Why the last change of the save or settings directory did not take, for
+// the Files tab, or 0.
+static const char *s_pszPathError;
+
 static void PollDialog()
 {
     if (!SDL_GetAtomicInt(&s_Launcher.lDialogDone))
@@ -403,11 +455,18 @@ static void PollDialog()
     if (!s_Launcher.szDialogPath[0])
         return;
     SSettingsSDL &Paths = Settings();
-    if ((s_Launcher.lDialogTarget == DIALOG_PC_INSTALL || s_Launcher.lDialogTarget == DIALOG_PC_ZIP)) {
+    if (s_Launcher.lDialogTarget == DIALOG_SETTINGS_FOLDER) {
+        // Moving the settings saves them in the new place.
+        s_pszPathError = SettingsMoveConfig(s_Launcher.szDialogPath) ? 0 : "Unable to change the settings directory.";
+        return;
+    }
+    if (s_Launcher.lDialogTarget == DIALOG_PC_DATA) {
+        ResolvePcDataPick(s_Launcher.szDialogPath);
         UserRemoveContainerImport(Paths.szPcInstallPath, s_Launcher.szDialogPath);
         SDL_strlcpy(Paths.szPcInstallPath, s_Launcher.szDialogPath, sizeof(Paths.szPcInstallPath));
     } else if (s_Launcher.lDialogTarget == DIALOG_SAVE_FOLDER) {
         SDL_strlcpy(Paths.szSaveDirectory, s_Launcher.szDialogPath, sizeof(Paths.szSaveDirectory));
+        s_pszPathError = 0;
     } else if (s_Launcher.lDialogTarget == DIALOG_TEXTURE_PACK) {
         SDL_strlcpy(Paths.szTexturePackPath, s_Launcher.szDialogPath, sizeof(Paths.szTexturePackPath));
     }
@@ -1587,7 +1646,7 @@ static void DrawMainScreen()
     SMainMenuItem aItems[6];
     int32 lItemCount = 0;
 
-    SDL_strlcpy(aItems[lItemCount].szLabel, bReady ? "PLAY" : "SELECT PC ZIP", sizeof(aItems[0].szLabel));
+    SDL_strlcpy(aItems[lItemCount].szLabel, bReady ? "PLAY" : "SELECT PC DATA", sizeof(aItems[0].szLabel));
     aItems[lItemCount].pszHelp = bReady
         ? "Start the game from the title screen, with your profile and saves."
         : "Choose a ZIP of your Blood Money PC installation (or pick an install folder under Settings -> Files).";
@@ -1701,7 +1760,7 @@ static void DrawMainScreen()
             if (bReady)
                 StartGame(false);
             else
-                SelectGameFile(DIALOG_PC_ZIP);
+                SelectGameFile(DIALOG_PC_DATA);
             break;
         case MAIN_ACT_MISSIONS:
             ModContractsClearActive();
@@ -2754,11 +2813,20 @@ static void DrawButtonsTab()
 static void FileRow(const char *pszLabel, const char *pszHelp, char *pszPath, int32 lTarget)
 {
     SRow Row = BeginRow(pszLabel, pszHelp, SettingRowHeight(), SettingFontSize(), true);
-    RowValue(Row, pszPath[0] ? Upper(BaseName(pszPath)) : "NONE", -1.0f, false);
+    const char *pszValue = pszPath[0] ? Upper(BaseName(pszPath)) : "NONE";
+    char szValue[128];
+    if (lTarget == DIALOG_PC_DATA && pszPath[0]) {
+        // Which kind of source it is, before its name.
+        SDL_PathInfo Info;
+        const bool bFolder = SDL_GetPathInfo(pszPath, &Info) && Info.type == SDL_PATHTYPE_DIRECTORY;
+        SDL_snprintf(szValue, sizeof(szValue), "%s: %s", bFolder ? "FOLDER" : "ZIP", pszValue);
+        pszValue = szValue;
+    }
+    RowValue(Row, pszValue, -1.0f, false);
     ChevronRight(ImGui::GetWindowDrawList(), ValueRight(Row) - Scaled(4.0f), (Row.Min.y + Row.Max.y) * 0.5f, Scaled(6.5f),
         Row.bFocused ? COLOR_ON_RED : COLOR_MUTED, 1.7f);
     if (Row.bClicked || (Row.bFocused && s_Input.bAccept)) {
-        if (lTarget == DIALOG_PC_ZIP)
+        if (lTarget == DIALOG_PC_DATA)
             SelectGameFile(static_cast<EDialogTarget>(lTarget));
         else
             SelectFolder(lTarget, pszPath);
@@ -2769,23 +2837,58 @@ static void FileRow(const char *pszLabel, const char *pszHelp, char *pszPath, in
         pszPath[0] = 0;
 }
 
+// A directory chosen with the system's folder picker: the folder's name, or
+// DEFAULT. Enter or a click opens the picker; Delete or Triangle / Y goes
+// back to the default. Returns true when it was cleared.
+static bool FolderRow(const char *pszLabel, const char *pszHelp, const char *pszPath, int32 lTarget, bool bEnabled = true)
+{
+    SRow Row = BeginRow(pszLabel, pszHelp, SettingRowHeight(), SettingFontSize(), bEnabled);
+    RowValue(Row, pszPath[0] ? Upper(BaseName(pszPath)) : "DEFAULT", -1.0f, false);
+    if (!Row.bEnabled)
+        return false;
+    ChevronRight(ImGui::GetWindowDrawList(), ValueRight(Row) - Scaled(4.0f), (Row.Min.y + Row.Max.y) * 0.5f, Scaled(6.5f),
+        Row.bFocused ? COLOR_ON_RED : COLOR_MUTED, 1.7f);
+    if (Row.bClicked || (Row.bFocused && s_Input.bAccept))
+        SelectFolder(lTarget, pszPath);
+    if (Row.bFocused)
+        s_Page.bFocusClears = true;
+    return Row.bFocused && s_Input.bClear;
+}
+
 static void DrawFilesTab()
 {
     SSettingsSDL &S = Settings();
-    FileRow("Browse PC ZIP", "Choose a ZIP of the Steam or retail installation. Delete or Triangle / Y clears the source.",
-        S.szPcInstallPath, DIALOG_PC_ZIP);
 #if !defined(SDL_PLATFORM_IOS) && !defined(SDL_PLATFORM_ANDROID)
-    if (ActionRow("Browse PC folder", "Select the Steam or retail installation directory.", 0))
-        SelectFolder(DIALOG_PC_INSTALL, S.szPcInstallPath);
+    const char *pszPcHelp = "A ZIP of the Steam or retail installation, or the installation itself: choose its HitmanBloodMoney.exe. "
+                            "Delete or Triangle / Y clears it.";
+#else
+    const char *pszPcHelp = "A ZIP of the Steam or retail installation. Delete or Triangle / Y clears it.";
 #endif
+    FileRow("PC data location", pszPcHelp, S.szPcInstallPath, DIALOG_PC_DATA);
     if (!PcGameAvailable())
         InfoRow("", S.szPcInstallPath[0] ? "NOT A BLOOD MONEY INSTALLATION" : "NO INSTALLATION CHOSEN");
 #if !defined(SDL_PLATFORM_IOS) && !defined(SDL_PLATFORM_ANDROID)
     FileRow("Texture pack", "A folder of replacement textures by scene and texture ID. Enter to choose, Delete or Triangle / Y to clear.",
         S.szTexturePackPath, DIALOG_TEXTURE_PACK);
 #endif
+    const bool bConfigOverride = UserConfigPathOverridden();
+    const char *pszConfigHelp = bConfigOverride ? "The settings file is selected by a startup override."
+                                                : "Moves the settings to the folder chosen. Delete or Triangle / Y returns to the default user directory.";
+#if !defined(SDL_PLATFORM_IOS) && !defined(SDL_PLATFORM_ANDROID)
+    if (FolderRow("Save directory", "Profiles and saved games use this folder. Delete or Triangle / Y returns to the default.",
+            S.szSaveDirectory, DIALOG_SAVE_FOLDER) &&
+        S.szSaveDirectory[0]) {
+        S.szSaveDirectory[0] = 0;
+        s_pszPathError = SettingsSave() ? 0 : "Unable to save the new directory.";
+    }
+    if (FolderRow("Settings directory", pszConfigHelp, UserConfigDirectory(), DIALOG_SETTINGS_FOLDER, !bConfigOverride) &&
+        UserConfigDirectory()[0])
+        s_pszPathError = SettingsMoveConfig("") ? 0 : "Unable to change the settings directory.";
+#else
+    // Android has no folder picker: the paths are typed. iOS chooses a shared
+    // save folder in iCloud Drive.
     char szEdited[SETTINGS_PATH_MAX];
-    static const char *pszPathError;
+#endif
 #if defined(SDL_PLATFORM_IOS)
     char folderLabel[SETTINGS_PATH_MAX];
     IosSaveFolderLabel(S.szSaveDirectory, folderLabel, sizeof(folderLabel));
@@ -2803,6 +2906,7 @@ static void DrawFilesTab()
         }
     } else
 #endif
+#if defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_ANDROID)
         if (TextRow("Save directory", "Profiles and saved games use this directory. Paths can be absolute or relative to the default user directory. Leave blank for the default.",
                 S.szSaveDirectory, SETTINGS_PATH_MAX - 1, szEdited, sizeof(szEdited))) {
         char szDirectory[USER_FILE_MAX_PATH];
@@ -2811,21 +2915,21 @@ static void DrawFilesTab()
             SDL_strlcpy(szPrevious, S.szSaveDirectory, sizeof(szPrevious));
             SDL_strlcpy(S.szSaveDirectory, szEdited, sizeof(S.szSaveDirectory));
             if (SettingsSave()) {
-                pszPathError = 0;
+                s_pszPathError = 0;
             } else {
                 SDL_strlcpy(S.szSaveDirectory, szPrevious, sizeof(S.szSaveDirectory));
-                pszPathError = "Unable to save the new directory.";
+                s_pszPathError = "Unable to save the new directory.";
             }
         } else {
-            pszPathError = "Unable to open the save directory.";
+            s_pszPathError = "Unable to open the save directory.";
         }
     }
-    const bool bConfigOverride = UserConfigPathOverridden();
-    if (TextRow("Settings directory", bConfigOverride ? "The settings file is selected by a startup override." : "Copy the current settings to this directory. Leave blank for the default user directory.",
+    if (TextRow("Settings directory", bConfigOverride ? pszConfigHelp : "Copy the current settings to this directory. Leave blank for the default user directory.",
             UserConfigDirectory(), SETTINGS_PATH_MAX - 1, szEdited, sizeof(szEdited), !bConfigOverride))
-        pszPathError = SettingsMoveConfig(szEdited) ? 0 : "Unable to change the settings directory.";
-    if (pszPathError)
-        InfoRow("", pszPathError);
+        s_pszPathError = SettingsMoveConfig(szEdited) ? 0 : "Unable to change the settings directory.";
+#endif
+    if (s_pszPathError)
+        InfoRow("", s_pszPathError);
     DrawOtherModSettings("files", 0, 0);
 }
 

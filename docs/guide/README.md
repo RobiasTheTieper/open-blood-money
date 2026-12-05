@@ -24,7 +24,7 @@ Download the package for your system from [GitHub Releases](https://github.com/R
 
 ## Step 2: Choose your game
 
-Choose **Play** if Steam or a local PC installation was detected, or **Select PC ZIP** to open your installation archive (desktop users can also pick an extracted folder under **Settings → Files**). **Quick Play** starts a mission with your chosen difficulty and loadout.
+Choose **Play** if Steam or a local PC installation was detected, or **Select PC Data** to choose your installation archive (on desktop, a ZIP or the installed game's `HitmanBloodMoney.exe`). **Quick Play** starts a mission with your chosen difficulty and loadout.
 
 | Row | What it does |
 | --- | --- |

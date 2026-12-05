@@ -5,7 +5,7 @@ The port can run from a Steam or retail PC installation of Hitman: Blood Money i
 ## Starting it
 
 - Command line: `openbloodmoney "C:/Program Files (x86)/Steam/steamapps/common/Hitman Blood Money"`.
-- In **Settings → Files**, set **Version** to **PC**. Choose **Browse PC ZIP** or, on desktop, **Browse PC folder**. Play starts at the title screen and Quick Play opens a mission.
+- In **Settings → Files**, set **Version** to **PC**. Set **PC data location** to a ZIP or, on desktop, the installation's `HitmanBloodMoney.exe`. Play starts at the title screen and Quick Play opens a mission.
 
 The launcher also accepts an installation ZIP with `Scenes/HitmanBloodMoney.zip` at its root or inside one enclosing folder. `DiscOpen` (`disc.cpp`) treats a folder as a PC installation when it has `Scenes/HitmanBloodMoney.ZIP` and no `HITMAN3.ELF`. `PcDataStart` (`pcdata.cpp`) then:
 
