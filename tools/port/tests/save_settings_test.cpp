@@ -860,6 +860,19 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     CHECK(!Loaded2.bPcModels);
     CHECK(!Loaded2.bPcText);
     CHECK(!Loaded2.bPcAnimations);
+    // A config from before the launcher's first-run choice counts as answered;
+    // a new one has not answered it, and an unanswered one stays so when saved.
+    CHECK(Loaded1.bDefaultsChosen && Loaded2.bDefaultsChosen);
+    SSettingsSDL Fresh;
+    SettingsDefaults(&Fresh);
+    CHECK(!Fresh.bDefaultsChosen);
+    Settings().bDefaultsChosen = false;
+    CHECK(SettingsSave());
+    CHECK(SettingsLoad());
+    CHECK(!Settings().bDefaultsChosen);
+    Settings().bDefaultsChosen = true;
+    CHECK(SettingsSave());
+    CHECK(SettingsLoad());
 
     CHECK(SettingsSetByPath("display.brightness", "60", true));
     CHECK(SettingsSetByPath("display.vsync", "true", true));

@@ -2199,6 +2199,9 @@ static void ModSettingRow(int32 lMod, int32 lSetting, const char *pszFallbackHel
         char szEdited[MOD_SETTING_STRING_MAX + 1];
         if (TextRow(pszLabel, pszHelp, pDef->szValueStr, pDef->lMaxLength, szEdited, sizeof(szEdited), bEnabled))
             ModManagerSettingSetString(lMod, lSetting, szEdited);
+    } else if (pDef->eType == MOD_SETTING_ACTION) {
+        if (ActionRow(pszLabel, pszHelp, "APPLY", bEnabled))
+            ModManagerSettingActivate(lMod, lSetting);
     }
 }
 
@@ -2367,11 +2370,15 @@ static void DrawGraphicsTab()
     DrawOtherModSettings("graphics", s_apszDrawn, 1);
 }
 
+static void OpenDefaultsChoice(bool bCancellable);
+
 // Photo mode, Instinct, HUD style and slow aim are built-in mods
 // (port/builtin_mods); their settings come with them.
 static void DrawGameplayTab()
 {
     SSettingsSDL &S = Settings();
+    if (ActionRow("Choose default settings", "Set the HUD, controls, Instinct and weapon handling as the PC version or Reprisal has them.", 0))
+        OpenDefaultsChoice(true);
     ToggleRow("Fast loads", "Skip the loading animation once the mission is ready.", &S.bFastLoads);
     ToggleRow("High-resolution cutscenes", "Play replacement .bik or MPEG-2 .mpg files from Movies/4K in the user directory. Use the original movie names.", &S.bHighResolutionMovies);
     ToggleRow("Skip intro movies", "Skip the logos and trailer at startup.", &S.bSkipIntros);
@@ -3363,6 +3370,214 @@ static void DrawFooter(const ImVec2 &Origin, const ImVec2 &Area, float fMargin, 
     }
 }
 
+// The first-run choice between the PC version's settings and Reprisal's
+// (launcher.defaults_chosen), also opened by Choose default settings on the
+// Gameplay tab. It takes the whole launcher until answered and presses HUD
+// style's matching hidden action (pc_defaults or reprisal_defaults). The PC's
+// is chosen first on a desktop, Reprisal's on a phone or tablet.
+enum {
+    DEFAULTS_PC = 0,
+    DEFAULTS_REPRISAL = 1,
+    DEFAULTS_COUNT = 2,
+    DEFAULTS_POINTS = 4
+};
+#if defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_ANDROID)
+static const int32 DEFAULTS_SUGGESTED = DEFAULTS_REPRISAL;
+#else
+static const int32 DEFAULTS_SUGGESTED = DEFAULTS_PC;
+#endif
+
+struct SDefaultsChoice {
+    const char *pszTitle;
+    const char *pszBlurb;
+    const char *apszPoints[DEFAULTS_POINTS];
+    // The openblood.hud_style action that applies it.
+    const char *pszAction;
+};
+
+static const SDefaultsChoice s_aDefaultsChoices[DEFAULTS_COUNT] = {
+    { "CLASSIC", "Blood Money as it played on PC, made for keyboard and mouse.",
+        { "The original HUD", "The original controls and aiming", "No Instinct or highlighted objects", "The original weapon handling" },
+        "pc_defaults" },
+    { "MODERN", "Reprisal's controls and HUD, made for controllers and touch.",
+        { "Reprisal's HUD with a live minimap", "Shoulder camera and lock-on aim assist", "Instinct and highlighted interactions",
+            "Ammo hot-swap and a scaled last stand" },
+        "reprisal_defaults" },
+};
+
+static bool s_bChooseDefaults;
+// Opened from Settings rather than on first run: Back leaves it unchanged.
+static bool s_bDefaultsCancellable;
+static int32 s_lDefaultsFocus;
+static float s_afDefaultsCover[DEFAULTS_COUNT];
+
+// Opens the picker with the card for the current setup focused: Modern while
+// the Reprisal HUD is chosen, otherwise the device's suggestion on first run
+// and Classic from Settings.
+static void OpenDefaultsChoice(bool bCancellable)
+{
+    s_bChooseDefaults = true;
+    s_bDefaultsCancellable = bCancellable;
+    s_lDefaultsFocus = bCancellable ? DEFAULTS_PC : DEFAULTS_SUGGESTED;
+    const SModSettingDef *pStyle = ModManagerFindSetting("openblood.hud_style", "style");
+    if (bCancellable && pStyle && pStyle->eType == MOD_SETTING_CHOICE && pStyle->lValueChoice >= 0 &&
+        pStyle->lValueChoice < pStyle->lChoiceCount && SDL_strcasecmp(pStyle->aszChoices[pStyle->lValueChoice], "Reprisal") == 0)
+        s_lDefaultsFocus = DEFAULTS_REPRISAL;
+    for (int32 i = 0; i != DEFAULTS_COUNT; i++)
+        s_afDefaultsCover[i] = i == s_lDefaultsFocus ? 1.0f : 0.0f;
+}
+
+static float DefaultsBlurbHeight(const SDefaultsChoice &C, float fW)
+{
+    return BodyFont()->CalcTextSizeA(Scaled(18.0f), FLT_MAX, fW - Scaled(32.0f) * 2.0f, C.pszBlurb).y;
+}
+
+// One choice's card; returns its height. With no draw list it only measures.
+// fBlurbH, the tallest card's description, keeps both cards' points level.
+static float DefaultsCard(ImDrawList *pDraw, const SDefaultsChoice &C, const ImVec2 &Min, float fW, float fH, float fBlurbH, float fCover)
+{
+    const float fPad = Scaled(32.0f);
+    const float fInner = fW - fPad * 2.0f;
+    const float fTitleSize = Scaled(46.0f);
+    const float fBlurbSize = Scaled(18.0f);
+    const float fPointSize = Scaled(17.0f);
+    const float fPointStride = Scaled(31.0f);
+    const ImU32 lInk = LerpColor(COLOR_TEXT, COLOR_ON_RED, fCover);
+    const ImU32 lBody = LerpColor(COLOR_BODY, COLOR_ON_RED, fCover);
+    if (pDraw) {
+        const ImVec2 Max(Min.x + fW, Min.y + fH);
+        if (fCover > 0.0f)
+            pDraw->AddRectFilled(Min, Max, LerpColor(IM_COL32(206, 12, 36, 0), COLOR_RED, fCover));
+        else if (ImGui::IsMouseHoveringRect(Min, Max))
+            pDraw->AddRectFilled(Min, Max, COLOR_HOVER);
+        pDraw->AddRect(Min, Max, LerpColor(COLOR_TEXT, COLOR_RED, fCover), 0.0f, 0, Scaled(1.6f));
+    }
+    float y = Min.y + fPad - Scaled(4.0f);
+    if (pDraw)
+        StyledTextAt(pDraw, fTitleSize, ImVec2(Min.x + fPad - Scaled(1.5f), y), lInk, C.pszTitle, WEIGHT_HEAVY);
+    y += TextSize(HeavyFont(), fTitleSize, C.pszTitle).y + Scaled(10.0f);
+    if (pDraw)
+        pDraw->AddText(BodyFont(), fBlurbSize, ImVec2(Min.x + fPad, y), lBody, C.pszBlurb, 0, fInner);
+    y += fBlurbH + Scaled(20.0f);
+    for (int32 i = 0; i != DEFAULTS_POINTS; i++) {
+        if (pDraw) {
+            const float fBullet = Scaled(6.0f);
+            const float fBulletY = y + (fPointSize - fBullet) * 0.5f + Scaled(1.0f);
+            pDraw->AddRectFilled(ImVec2(Min.x + fPad, fBulletY), ImVec2(Min.x + fPad + fBullet, fBulletY + fBullet), lInk);
+            StyledTextAt(pDraw, fPointSize, ImVec2(Min.x + fPad + Scaled(20.0f), y), lInk, C.apszPoints[i], WEIGHT_BOLD);
+        }
+        y += fPointStride;
+    }
+    y += fPad - (fPointStride - fPointSize);
+    return y - Min.y;
+}
+
+static void ApplyDefaultsChoice(int32 lChoice)
+{
+    const SDefaultsChoice &C = s_aDefaultsChoices[SDL_clamp(lChoice, 0, DEFAULTS_COUNT - 1)];
+    if (ModManagerActivateByKey("openblood.hud_style", C.pszAction))
+        SDL_Log("launcher: first run chose %s", C.pszAction);
+    else
+        SDL_Log("launcher: first run could not apply %s", C.pszAction);
+    Settings().bDefaultsChosen = true;
+    SettingsSave();
+    s_bChooseDefaults = false;
+}
+
+static void DrawDefaultsChoice(const ImVec2 &Origin, const ImVec2 &Area)
+{
+    ImGui::GetBackgroundDrawList()->AddRectFilled(Origin, ImVec2(Origin.x + Area.x, Origin.y + Area.y), COLOR_BG);
+    ImDrawList *pDraw = ImGui::GetWindowDrawList();
+    const float fMargin = SDL_clamp(Area.x * 0.048f, Scaled(28.0f), Scaled(92.0f));
+    const float fLeft = Origin.x + fMargin;
+    const float fAvail = Area.x - fMargin * 2.0f;
+    DrawMainEyebrow(Origin, Area, fMargin);
+
+    float y = Origin.y + SDL_max(Area.y * 0.165f, Scaled(108.0f));
+    const char *pszHeading = "CHOOSE DEFAULT SETTINGS";
+    const float fHeadSize = Scaled(72.0f);
+    StyledTextAt(pDraw, fHeadSize, ImVec2(fLeft - Scaled(3.0f), y), COLOR_TEXT, pszHeading, WEIGHT_HEAVY);
+    y += TextSize(HeavyFont(), fHeadSize, pszHeading).y + Scaled(12.0f);
+    const char *pszIntro = "Play with the vanilla PC settings or enable the modern controls and features from the Reprisal release.\n"
+                           "This can be changed at any time in the launcher settings.";
+    const float fIntroSize = Scaled(19.0f);
+    const float fIntroW = SDL_min(fAvail, Scaled(1100.0f));
+    pDraw->AddText(BodyFont(), fIntroSize, ImVec2(fLeft, y), COLOR_BODY, pszIntro, 0, fIntroW);
+    y += BodyFont()->CalcTextSizeA(fIntroSize, FLT_MAX, fIntroW, pszIntro).y + Scaled(40.0f);
+
+    // Side by side when there is room, else one above the other.
+    const float fGap = Scaled(28.0f);
+    const bool bSideBySide = fAvail >= Scaled(860.0f);
+    const float fCardW = SDL_min(bSideBySide ? (fAvail - fGap) * 0.5f : fAvail, Scaled(600.0f));
+    float fBlurbH = 0.0f;
+    for (int32 i = 0; i != DEFAULTS_COUNT; i++)
+        fBlurbH = SDL_max(fBlurbH, DefaultsBlurbHeight(s_aDefaultsChoices[i], fCardW));
+    const float fCardH = DefaultsCard(0, s_aDefaultsChoices[0], ImVec2(0.0f, 0.0f), fCardW, 0.0f, fBlurbH, 0.0f);
+    ImVec2 aMin[DEFAULTS_COUNT];
+    aMin[0] = ImVec2(fLeft, y);
+    aMin[1] = bSideBySide ? ImVec2(fLeft + fCardW + fGap, y) : ImVec2(fLeft, y + fCardH + fGap);
+
+    int32 lChosen = -1;
+    for (int32 i = 0; i != DEFAULTS_COUNT; i++) {
+        ImGui::SetCursorScreenPos(aMin[i]);
+        ImGui::PushID(i);
+        ImGui::InvisibleButton("##defaults", ImVec2(fCardW, fCardH));
+        const bool bHovered = ImGui::IsItemHovered();
+        const bool bClicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
+        ImGui::PopID();
+        if (bHovered && (s_Input.bMouseMoved || bClicked))
+            s_lDefaultsFocus = i;
+        if (bClicked)
+            lChosen = i;
+    }
+    if (s_Input.bLeft || s_Input.bUp)
+        s_lDefaultsFocus = DEFAULTS_PC;
+    if (s_Input.bRight || s_Input.bDown)
+        s_lDefaultsFocus = DEFAULTS_REPRISAL;
+    s_lDefaultsFocus = SDL_clamp(s_lDefaultsFocus, 0, DEFAULTS_COUNT - 1);
+    if (lChosen < 0 && s_Input.bAccept)
+        lChosen = s_lDefaultsFocus;
+
+    // The crimson fill eases between the cards as the focus moves.
+    const float fDt = SDL_clamp(ImGui::GetIO().DeltaTime, 0.001f, 0.05f);
+    const float fAlpha = s_Launcher.pszCapturePath ? 1.0f : 1.0f - SDL_expf(-20.0f * fDt);
+    for (int32 i = 0; i != DEFAULTS_COUNT; i++) {
+        const float fTarget = i == s_lDefaultsFocus ? 1.0f : 0.0f;
+        s_afDefaultsCover[i] += (fTarget - s_afDefaultsCover[i]) * fAlpha;
+        if (SDL_fabsf(fTarget - s_afDefaultsCover[i]) < 0.01f)
+            s_afDefaultsCover[i] = fTarget;
+        DefaultsCard(pDraw, s_aDefaultsChoices[i], aMin[i], fCardW, fCardH, fBlurbH, s_afDefaultsCover[i]);
+    }
+
+    // Footer: confirm, and back when opened from Settings.
+    const float fCentreY = Origin.y + Area.y - Scaled(52.0f);
+    const bool bPad = s_Launcher.activePad != 0;
+    const SPrompt Confirm = { PROMPT_TEXT, bPad ? PadLabel(SDL_GAMEPAD_BUTTON_SOUTH) : "Enter", "CONFIRM" };
+    const SPrompt BackPrompt = { PROMPT_TEXT, bPad ? PadLabel(SDL_GAMEPAD_BUTTON_EAST) : "Esc", "BACK" };
+    const float fPromptGap = Scaled(28.0f);
+    const float fConfirmW = PromptWidth(Confirm);
+    const float fBackW = s_bDefaultsCancellable ? PromptWidth(BackPrompt) + fPromptGap : 0.0f;
+    const float fConfirmX = Origin.x + Area.x - fMargin - fBackW - fConfirmW;
+    ImGui::SetCursorScreenPos(ImVec2(fConfirmX - Scaled(4.0f), fCentreY - Scaled(18.0f)));
+    ImGui::InvisibleButton("##defaults_confirm", ImVec2(fConfirmW + Scaled(8.0f), Scaled(36.0f)));
+    if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && lChosen < 0)
+        lChosen = s_lDefaultsFocus;
+    DrawPrompt(pDraw, fConfirmX, fCentreY, Confirm);
+    bool bBack = s_bDefaultsCancellable && s_Input.bBack;
+    if (s_bDefaultsCancellable) {
+        const float fBackX = fConfirmX + fConfirmW + fPromptGap;
+        ImGui::SetCursorScreenPos(ImVec2(fBackX - Scaled(4.0f), fCentreY - Scaled(18.0f)));
+        ImGui::InvisibleButton("##defaults_back", ImVec2(fBackW - fPromptGap + Scaled(8.0f), Scaled(36.0f)));
+        bBack = bBack || ImGui::IsItemClicked(ImGuiMouseButton_Left);
+        DrawPrompt(pDraw, fBackX, fCentreY, BackPrompt);
+    }
+
+    if (lChosen >= 0)
+        ApplyDefaultsChoice(lChosen);
+    else if (bBack)
+        s_bChooseDefaults = false;
+}
+
 static void DrawFrame()
 {
     const ImGuiViewport *pViewport = ImGui::GetMainViewport();
@@ -3398,6 +3613,12 @@ static void DrawFrame()
             TouchControlsCoreReset();
             SettingsSave();
         }
+        ImGui::End();
+        ImGui::PopStyleVar(2);
+        return;
+    }
+    if (s_bChooseDefaults) {
+        DrawDefaultsChoice(origin, area);
         ImGui::End();
         ImGui::PopStyleVar(2);
         return;
@@ -3827,6 +4048,18 @@ bool LauncherRun()
         s_lScriptedRuns++;
     }
     const bool bScriptedPlay = pszPlay && CanPlay();
+    // The first-run choice of defaults: for a new config, not over a scripted
+    // run or a capture of another screen; --launcher defaults shows it anyway
+    // (with --launcher-row 0 or 1 choosing the card first focused).
+    const bool bAskDefaults = pszScreen && SDL_strcasecmp(pszScreen, "defaults") == 0;
+    s_bChooseDefaults = false;
+    if (bAskDefaults || (!Settings().bDefaultsChosen && !s_Launcher.pszCapturePath && !pszScreen && !(pszTab && pszTab[0]) && !pszPlay))
+        OpenDefaultsChoice(false);
+    if (bAskDefaults && Cli.bHasLauncherRow) {
+        s_lDefaultsFocus = SDL_clamp(Cli.lLauncherRow, 0, DEFAULTS_COUNT - 1);
+        for (int32 i = 0; i != DEFAULTS_COUNT; i++)
+            s_afDefaultsCover[i] = i == s_lDefaultsFocus ? 1.0f : 0.0f;
+    }
     if (bScriptedPlay)
         StartGame(bQuickPlay);
     const char *pszFrames = SDL_getenv("OPENBLOOD_LAUNCHER_FRAMES");

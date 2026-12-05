@@ -190,7 +190,7 @@ static void PrintHelp()
         "\n"
         "Launching & Menus:\n"
         "  --launcher [screen]          Open launcher (main, missions, contracts, mods,\n"
-        "                               settings, settings:<tab>, bindings)\n"
+        "                               settings, settings:<tab>, bindings, defaults)\n"
         "  --launcher-tab <tab>         Settings tab (display, graphics, gameplay,\n"
         "                               controls, buttons, files)\n"
         "  --launcher-row <n>           Initial focused row in launcher settings tab\n"

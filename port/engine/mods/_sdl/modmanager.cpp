@@ -256,6 +256,7 @@ static void ParseSetting(const SModJson *pItem, SModSettingDef &Def, const char 
     }
     SDL_strlcpy(Def.szGroup, ModJsonString(pItem, "group", ""), sizeof(Def.szGroup));
     SDL_strlcpy(Def.szRequires, ModJsonString(pItem, "requires", ""), sizeof(Def.szRequires));
+    Def.bHidden = ModJsonBool(pItem, "hidden", false);
     const char *pszType = ModJsonString(pItem, "type", "bool");
     if (SDL_strcasecmp(pszType, "int") == 0) {
         Def.eType = MOD_SETTING_INT;
@@ -295,6 +296,8 @@ static void ParseSetting(const SModJson *pItem, SModSettingDef &Def, const char 
             Def.lMaxLength = static_cast<int32>(dMaxLength);
         CopySettingString(Def.szDefaultStr, sizeof(Def.szDefaultStr), ModJsonString(pItem, "default", ""), Def.lMaxLength);
         SDL_strlcpy(Def.szValueStr, Def.szDefaultStr, sizeof(Def.szValueStr));
+    } else if (SDL_strcasecmp(pszType, "action") == 0) {
+        Def.eType = MOD_SETTING_ACTION;
     } else {
         Def.eType = MOD_SETTING_BOOL;
         Def.bDefaultBool = ModJsonBool(pItem, "default", false);
@@ -1635,23 +1638,22 @@ bool ModManagerSettingSetNumber(int32 lModIndex, int32 lSettingIndex, double dVa
     return true;
 }
 
-// A built-in mod's choice setting may carry "presets": for each choice, the
-// values it gives other built-in mods' settings ({ mod id: { key: value } }).
-// Picking that choice applies them once; the player can change any of them
-// after. Read from mod.json again, as it happens only on a player's change.
-static void ApplyChoicePreset(const SModInfo *pMod, const SModSettingDef *pDef)
+// A built-in mod's action setting carries a "preset": the values it gives
+// built-in mods' settings ({ mod id: { key: value } }). Pressing it applies
+// them once; the player can change any of them after. Read from mod.json
+// again, as it happens only on a player's press.
+static bool ApplyActionPreset(const SModInfo *pMod, const SModSettingDef *pDef)
 {
-    static bool s_bApplying = false;
-    if (!pMod->bBuiltin || s_bApplying)
-        return;
+    if (!pMod->bBuiltin)
+        return false;
     SModPackage *pPackage = ModPackageOpen(pMod->szPath);
     if (!pPackage)
-        return;
+        return false;
     size_t lSize = 0;
     void *pData = ModPackageReadFile(pPackage, "mod.json", &lSize);
     ModPackageClose(pPackage);
     if (!pData)
-        return;
+        return false;
     SModJson *pRoot = ModJsonParse(static_cast<const char *>(pData), lSize);
     SDL_free(pData);
     const SModJson *pSettings = ModJsonGet(pRoot, "settings");
@@ -1659,10 +1661,10 @@ static void ApplyChoicePreset(const SModInfo *pMod, const SModSettingDef *pDef)
     for (uint32 i = 0; pSettings && pSettings->eType == MOD_JSON_ARRAY && i < pSettings->lCount && !pPreset; i++) {
         const SModJson *pItem = pSettings->ppItems[i];
         if (pItem->eType == MOD_JSON_OBJECT && SDL_strcasecmp(ModJsonString(pItem, "key", ""), pDef->szKey) == 0)
-            pPreset = ModJsonGet(ModJsonGet(pItem, "presets"), pDef->aszChoices[pDef->lValueChoice]);
+            pPreset = ModJsonGet(pItem, "preset");
     }
-    s_bApplying = true;
-    for (uint32 m = 0; pPreset && pPreset->eType == MOD_JSON_OBJECT && m < pPreset->lCount; m++) {
+    const bool bApplied = pPreset && pPreset->eType == MOD_JSON_OBJECT;
+    for (uint32 m = 0; bApplied && m < pPreset->lCount; m++) {
         const char *pszModId = pPreset->pMembers[m].pszKey;
         const SModJson *pValues = pPreset->pMembers[m].pValue;
         const int32 lTarget = FindModIndex(pszModId);
@@ -1679,8 +1681,27 @@ static void ApplyChoicePreset(const SModInfo *pMod, const SModSettingDef *pDef)
                 ModManagerSetSettingByKey(pszModId, pszKey, false, 0.0, pValue->pszValue, 2);
         }
     }
-    s_bApplying = false;
     ModJsonFree(pRoot);
+    return bApplied;
+}
+
+bool ModManagerSettingActivate(int32 lModIndex, int32 lSettingIndex)
+{
+    SModInfo *pMod = 0;
+    SModSettingDef *pDef = SettingAt(lModIndex, lSettingIndex, &pMod);
+    if (!pDef || pDef->eType != MOD_SETTING_ACTION)
+        return false;
+    return ApplyActionPreset(pMod, pDef);
+}
+
+bool ModManagerActivateByKey(const char *pszModId, const char *pszKey)
+{
+    const int32 lMod = pszModId && pszKey ? FindModIndex(pszModId) : -1;
+    for (int32 s = 0; lMod >= 0 && s < s_Mods.aMods[lMod].lSettingCount; s++) {
+        if (SDL_strcasecmp(s_Mods.aMods[lMod].aSettings[s].szKey, pszKey) == 0)
+            return ModManagerSettingActivate(lMod, s);
+    }
+    return false;
 }
 
 bool ModManagerSettingSetChoice(int32 lModIndex, int32 lSettingIndex, int32 lChoice)
@@ -1689,13 +1710,10 @@ bool ModManagerSettingSetChoice(int32 lModIndex, int32 lSettingIndex, int32 lCho
     SModSettingDef *pDef = SettingAt(lModIndex, lSettingIndex, &pMod);
     if (!pDef || pDef->lChoiceCount <= 0)
         return false;
-    const int32 lOld = pDef->lValueChoice;
     pDef->lValueChoice = SDL_clamp(lChoice, 0, pDef->lChoiceCount - 1);
     SaveModSettings(pMod);
     if (pMod->bBuiltin && IsToggle(*pMod, pDef->szKey))
         RecomputeActivation();
-    if (pDef->lValueChoice != lOld)
-        ApplyChoicePreset(pMod, pDef);
     return true;
 }
 
@@ -1766,7 +1784,9 @@ bool ModManagerSettingEnabled(int32 lModIndex, int32 lSettingIndex)
     if (!pDef)
         return false;
     const SModInfo &Mod = s_Mods.aMods[lModIndex];
-    const bool bToggle = Mod.bBuiltin && IsToggle(Mod, pDef->szKey);
+    // An action sets other mods' settings, so it works while its own mod is
+    // off (such as HUD style's defaults with the Original HUD).
+    const bool bToggle = Mod.bBuiltin && (IsToggle(Mod, pDef->szKey) || pDef->eType == MOD_SETTING_ACTION);
     if (Mod.bBuiltin && !bToggle && !BuiltinToggledOn(Mod))
         return false;
     return SettingRequirementMet(Mod, pDef->szRequires);
@@ -1775,7 +1795,7 @@ bool ModManagerSettingEnabled(int32 lModIndex, int32 lSettingIndex)
 bool ModManagerSettingVisible(int32 lModIndex, int32 lSettingIndex)
 {
     const SModSettingDef *pDef = ModManagerSettingGet(lModIndex, lSettingIndex);
-    if (!pDef)
+    if (!pDef || pDef->bHidden)
         return false;
     if (!pDef->szRequires[0] || !SDL_strchr(pDef->szRequires, '='))
         return true;

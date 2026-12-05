@@ -14,23 +14,8 @@
       "type": "choice",
       "choices": ["Original", "Reprisal", "World of Assassination"],
       "default": "Original",
-      "help": "Choose the in-game HUD. Original and Reprisal also set the controls, aiming, Instinct and weapon handling as each game has them; change any of them after.",
-      "tab": "gameplay",
-      "presets": {
-        "Original": {
-          "openblood.reprisal_aim": { "modern": false, "aim_assist": "Off", "shoulder": false, "gyro": false, "vibration": false },
-          "openblood.reprisal_weapons": { "manual_reload": false, "hot_swap": false, "simple_wire": "Off", "last_stand": false, "handling": false },
-          "openblood.instinct": { "enabled": false },
-          "openblood.interaction": { "gaze": false, "outline": false, "reticle": false }
-        },
-        "Reprisal": {
-          "openblood.hud_style": { "reprisal_minimap": true, "reprisal_warnings": true, "reprisal_reticle": true, "reprisal_rating": false },
-          "openblood.reprisal_aim": { "modern": true, "aim_assist": "Lock-on", "shoulder": true, "gyro": false, "vibration": true },
-          "openblood.reprisal_weapons": { "manual_reload": false, "hot_swap": true, "simple_wire": "Enhanced", "last_stand": true, "handling": true },
-          "openblood.instinct": { "enabled": true },
-          "openblood.interaction": { "gaze": true, "outline": true, "reticle": false }
-        }
-      }
+      "help": "Choose the in-game HUD. This changes only the HUD.",
+      "tab": "gameplay"
     },
     {
       "key": "reprisal_minimap",
@@ -94,6 +79,34 @@
       "help": "World of Assassination's minimalist weapon, ammo and disguise panel in the bottom-right corner.",
       "tab": "gameplay",
       "requires": "style=World of Assassination"
+    },
+    {
+      "key": "pc_defaults",
+      "label": "Set PC defaults",
+      "type": "action",
+      "help": "Sets the HUD, controls, Instinct and weapon handling as the PC version has them.",
+      "hidden": true,
+      "preset": {
+        "openblood.hud_style": { "style": "Original" },
+        "openblood.reprisal_aim": { "modern": false, "aim_assist": "Off", "shoulder": false, "gyro": false, "vibration": false },
+        "openblood.reprisal_weapons": { "manual_reload": false, "hot_swap": false, "simple_wire": "Off", "last_stand": false, "handling": false },
+        "openblood.instinct": { "enabled": false },
+        "openblood.interaction": { "gaze": false, "outline": false, "reticle": false }
+      }
+    },
+    {
+      "key": "reprisal_defaults",
+      "label": "Set Reprisal defaults",
+      "type": "action",
+      "help": "Sets the HUD, controls, Instinct and weapon handling as Reprisal has them.",
+      "hidden": true,
+      "preset": {
+        "openblood.hud_style": { "style": "Reprisal", "reprisal_minimap": true, "reprisal_warnings": true, "reprisal_reticle": true, "reprisal_rating": false },
+        "openblood.reprisal_aim": { "modern": true, "aim_assist": "Lock-on", "shoulder": true, "gyro": false, "vibration": true },
+        "openblood.reprisal_weapons": { "manual_reload": false, "hot_swap": true, "simple_wire": "Enhanced", "last_stand": true, "handling": true },
+        "openblood.instinct": { "enabled": true },
+        "openblood.interaction": { "gaze": true, "outline": true, "reticle": false }
+      }
     }
   ]
 }

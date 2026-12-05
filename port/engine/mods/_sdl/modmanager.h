@@ -41,7 +41,10 @@ enum EModSettingType {
     MOD_SETTING_INT = 1,
     MOD_SETTING_FLOAT = 2,
     MOD_SETTING_CHOICE = 3,
-    MOD_SETTING_STRING = 4
+    MOD_SETTING_STRING = 4,
+    // A button with no value of its own: pressing it applies the setting's
+    // "preset" (ModManagerSettingActivate).
+    MOD_SETTING_ACTION = 5
 };
 
 struct SModSettingDef {
@@ -72,6 +75,9 @@ struct SModSettingDef {
     // "requires": a bool setting of the same mod ("enabled") or a value match
     // ("preset=Custom") that must hold for this setting to be active.
     char szRequires[48];
+    // "hidden": never shown in the launcher (an action the port presses
+    // itself, such as HUD style's defaults from the launcher's picker).
+    bool bHidden;
 };
 
 // "bindings": an action of the mod's with its own key and gamepad button,
@@ -242,6 +248,10 @@ bool ModManagerSettingSetBool(int32 lModIndex, int32 lSettingIndex, bool bValue)
 bool ModManagerSettingSetNumber(int32 lModIndex, int32 lSettingIndex, double dValue);
 bool ModManagerSettingSetChoice(int32 lModIndex, int32 lSettingIndex, int32 lChoice);
 bool ModManagerSettingSetString(int32 lModIndex, int32 lSettingIndex, const char *pszValue);
+// Presses an action setting: a built-in mod's action sets the values its
+// "preset" gives other built-in mods' settings ({ mod id: { key: value } }).
+bool ModManagerSettingActivate(int32 lModIndex, int32 lSettingIndex);
+bool ModManagerActivateByKey(const char *pszModId, const char *pszKey);
 const SModSettingDef *ModManagerFindSetting(const char *pszModId, const char *pszKey);
 // Whether a mod's setting can be changed now: its "requires" condition holds
 // and, for a built-in mod, so is its toggle (unless it is the toggle).

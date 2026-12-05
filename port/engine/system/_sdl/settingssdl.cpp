@@ -1282,6 +1282,10 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
         pSettings->lLoadoutSlot = SDL_clamp(SDL_atoi(pszValue) - 1, 0, static_cast<int>(LOADOUT_SLOTS) - 1);
         return true;
     }
+    if (SDL_strcasecmp(pszKey, "defaults_chosen") == 0) {
+        pSettings->bDefaultsChosen = ParseBool(pszValue);
+        return true;
+    }
     return false;
 }
 
@@ -1367,6 +1371,7 @@ static void ApplyVersionOverrides()
     F(lTouchTrackpadSensitivity) \
     F(lTouchTrackpadAcceleration) \
     F(lLastMission) \
+    F(bDefaultsChosen) \
     F(lLastDifficulty) \
     F(lLoadoutSlot)
 
@@ -1709,6 +1714,9 @@ static void LoadConfigJson(const SModJson *pRoot)
     LoadSectionScalars(pGame, false);
     LoadSectionScalars(pDisplay, false);
     LoadSectionScalars(pGraphics, false);
+    // A config from before the first-run choice existed has no
+    // launcher.defaults_chosen: its player has set things up already.
+    s_Settings.bDefaultsChosen = true;
     LoadSectionScalars(pLauncher, false);
     // Before the scalars: controls.touch_preset selects one of these presets.
     LoadTouchLayouts(pControls);
@@ -1928,6 +1936,7 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
     for (int32 i = 0; i != LOADOUT_SLOTS; i++)
         ModJsonArrayPush(pLoadouts, ModJsonNewString(S.aszLoadouts[i]));
     ModJsonObjectSet(pLauncher, "loadouts", pLoadouts);
+    ModJsonObjectSet(pLauncher, "defaults_chosen", ModJsonNewBool(S.bDefaultsChosen));
     ModJsonObjectSet(pRoot, "launcher", pLauncher);
 
     SModJson *pControls = ModJsonNewObject();

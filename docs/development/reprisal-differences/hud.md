@@ -807,8 +807,8 @@ the height.
 - **Rating.** Reprisal's HUD has no live rating; `ZStatLevelRatingText` and its siblings are
   end-of-mission screen elements (see [Menus and Front End](menus-and-frontend.md)). The port's
   live rating beside the minimap (`reprisal.lua`, `draw_rating_beside`) is its own addition, shown
-  only with the HUD style's LIVE RATING setting, which is off and which the Reprisal preset turns
-  off; with it off the Reprisal style hides the port's rating band too.
+  only with the HUD style's LIVE RATING setting, which is off and which the Modern default
+  settings turn off; with it off the Reprisal style hides the port's rating band too.
 - **Hit and damage feedback.** No new damage indicator was found in `ZOSD`; health shows only
   in the arcs or bars.
 - `IllegalItemIcon_4k` and `DetectedDuringFriskIcon_4k` (40 x 40) mark items in the inventory

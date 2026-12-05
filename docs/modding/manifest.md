@@ -38,13 +38,14 @@
 | `key` | Name passed to `obm.config.get`. Entries without a key are skipped. |
 | `label` | Text on the card (default: the key) |
 | `help` | Help line on the card |
-| `type` | `"bool"` (the default), `"int"`, `"float"`, `"choice"` or `"string"` |
+| `type` | `"bool"` (the default), `"int"`, `"float"`, `"choice"`, `"string"` or `"action"` (a button with no value; built-in mods only, see [Built-in mods](builtin.md)) |
 | `default` | Initial value. Defaults: `false` for bool, `0` for int, `1.0` for float, the first choice, and `""` for string. |
 | `min`, `max`, `step` | For int (defaults 0, 100, 1) and float (0, 10, 0.1). Values are clamped to `min`..`max`. |
 | `choices` | For choice: up to 8 strings. `obm.config.get` returns the chosen string. |
 | `max_length` | For string: the longest value in bytes, 1 to 63 (default 63) |
 | `tab` | Puts the setting on one of the launcher's Settings tabs instead of the mod's card: `display`, `graphics`, `gameplay`, `controls` or `files`. An unknown tab leaves it on the card, with a warning. The setting is shown while the mod is active (always, for a built-in mod). |
 | `group` | With `tab`: the heading it appears under. A group the tab already has (`"CHARACTERS"` on Graphics) puts it there; another name makes a new heading after the tab's own. The default is the mod's name (no heading for a built-in mod). |
+| `hidden` | `true` keeps the setting out of the launcher; a built-in mod's action the port presses itself |
 | `requires` | Either the key of a bool setting of the same mod (this setting is greyed out while that one is off) or `"key=Value"` matching a choice, string or bool setting (such as `"preset=Custom"`, which hides this setting in the launcher until the value matches) |
 
 The values the player picks are kept under `mods.configs.<mod id>` in `obm.config.json`, and the bindings under its `_bindings` key.
