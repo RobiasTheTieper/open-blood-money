@@ -1942,6 +1942,75 @@ function obm.hud.set_osd_visible(on) end
 ---@return boolean
 function obm.hud.osd_visible() end
 
+---Whether the game's HUD draws its weapon display, and whether that display shows an item (it draws only then).
+---@return boolean drawn
+---@return boolean showing_item
+function obm.hud.weapon_display() end
+
+---When Reprisal's view reticle shows: 47 alive, no weapon crosshair, the crosshair option on and not forced off, and not reloading.
+---@return boolean
+function obm.hud.view_reticle() end
+
+---Stops the HUD's current sound and plays sound `id` of the game's HUD sound set (EOSDSound), as the game's HUD does. Ids outside the set are ignored.
+---@param id integer
+function obm.hud.osd_sound(id) end
+
+---@class obm.InstinctObject
+---@field ref integer
+---@field category "object"|"climbable"
+---@field dist number Between 47's origin and the object's.
+---@field subobjects? integer[] The mesh sub-objects to highlight; nil for all.
+
+---@class obm.InstinctState
+---@field cut_sequence boolean A cut sequence camera runs.
+---@field camera boolean 47's camera is in a mode other than third or first person (scope, keyhole, closet, binoculars and the other scripted cameras).
+---@field map boolean The map is open.
+---@field pickup boolean The pickup menu is open.
+---@field injecting boolean 47 uses the syringe on an item.
+---@field touch boolean The touch controls are in use.
+---@field input boolean 47's input control takes input.
+
+---@class obm.InstinctDuckEntry
+---@field [1] string The sound object's name.
+---@field volume number Times what the music controller gives it; 1 restores it.
+---@field all? boolean Every sound object of that name, not only the first.
+
+---@class obm.instinct
+obm.instinct = {}
+
+---The objects Instinct shows now, nearest first: the trackers of objects with an action, security cameras, explosion controllers and bomb places, as the objects file corrects them, within `range` of 47. Characters are the caller's (`obm.world.actors`).
+---@param range? number Default 1000 (InstinctModeRange).
+---@return obm.InstinctObject[]
+function obm.instinct.objects(range) end
+
+---What refuses Instinct now, or nil without 47.
+---@return obm.InstinctState?
+function obm.instinct.state() end
+
+---Stops the HUD's current sound and plays Reprisal's Instinct sound for turning on (HUD sound 16) or off (17).
+---@param on boolean
+function obm.instinct.sound(on) end
+
+---After `obm.audio.duck_music(music, emitters)`, lowers the level's sound objects of the given names further, as Reprisal's Instinct does on M00 and M01.
+---@param entries obm.InstinctDuckEntry[]
+---@param music? number 0..1, default 1.
+---@param emitters? number 0..1, default `music`.
+function obm.instinct.duck_emitters(entries, music, emitters) end
+
+---@class obm.gaze
+obm.gaze = {}
+
+---The object 47 gazes at, the geom its highlight goes on (an objects file entry's model for a linked action) and that model's sub-objects to highlight (nil for all); nil when nothing is gazed at or the interaction mod's gaze option is off. The highlight is nil for 47's own items and for an entry with `"gaze_highlight": false`.
+---@return integer? gazed
+---@return integer? highlight
+---@return integer[]? subobjects
+function obm.gaze.target() end
+
+---The pickup menu's selected object (its first entry while it is closed) and whether the menu is open, or nil.
+---@return integer? ref
+---@return boolean? open
+function obm.gaze.pickup() end
+
 ---@class obm.ui
 obm.ui = {}
 
