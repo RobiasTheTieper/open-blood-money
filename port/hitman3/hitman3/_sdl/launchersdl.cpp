@@ -1925,13 +1925,6 @@ static int32 s_lQuickPanel = -1;
 static int32 s_lQuickPanelOnEnter = -1;
 static int32 s_lPanelFocus = -1;
 static int32 s_lPanelItems;
-// Where the open picker's items may be hovered (the weapon row's shown part),
-// while s_bPanelClip.
-static bool s_bPanelClip;
-static ImVec2 s_PanelClipMin, s_PanelClipMax;
-// The weapon row's scroll, the scroll it eases to, and the picker it is for.
-static float s_fPanelScroll, s_fPanelScrollTarget;
-static int32 s_lPanelScrollFor = -1;
 static float s_fCarousel = -1.0f;
 static float s_fCarouselWheel;
 static SQuickNav s_QuickNav;
@@ -2637,8 +2630,6 @@ static SPanelItem PanelItem(const ImVec2 &Min, const ImVec2 &Max, bool bEnabled,
     if (bEnabled && bPreferred && s_lPanelFocus < 0)
         s_lPanelFocus = lId;
     Item.bHovered = bEnabled && ImGui::IsMouseHoveringRect(Min, Max);
-    if (s_bPanelClip && !ImGui::IsMouseHoveringRect(s_PanelClipMin, s_PanelClipMax))
-        Item.bHovered = false;
     const bool bClicked = Item.bHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
     if (Item.bHovered && (s_Input.bMouseMoved || bClicked))
         s_lPanelFocus = lId;
@@ -2675,8 +2666,12 @@ static bool PanelOption(ImDrawList *pDraw, const ImVec2 &Min, const ImVec2 &Max,
         pDraw->AddLine(ImVec2(TMin.x + s * 0.43f, Min.y + s * 0.70f), ImVec2(TMin.x + s * 0.76f, Min.y + s * 0.32f), lTick, t);
     }
     const float fPad = Scaled(12.0f);
-    const float fName = Scaled(15.0f);
-    const char *pszShown = Ellipsize(BoldFont(), fName, Upper(pszName), Max.x - Min.x - fPad * 2.0f);
+    float fName = Scaled(15.0f);
+    const float fNameRoom = Max.x - Min.x - fPad * 2.0f;
+    // Widths round to whole pixels, so step down until it fits.
+    while (fName > Scaled(10.0f) && TextSize(BoldFont(), fName, Upper(pszName)).x > fNameRoom)
+        fName -= Scaled(0.5f);
+    const char *pszShown = Ellipsize(BoldFont(), fName, Upper(pszName), fNameRoom);
     const ImVec2 NameSize = TextSize(BoldFont(), fName, pszShown);
     const bool bPicture = pszModel != 0;
     const float fNameY = bPicture ? Max.y - fPad - NameSize.y : (Min.y + Max.y - NameSize.y) * 0.5f;
@@ -2884,81 +2879,33 @@ static void DrawQuickPanel(ImDrawList *pDraw, const ImVec2 &Origin, const ImVec2
     bool bClose = false;
 
     if (s_lQuickPanel >= QUICK_PISTOL && s_lQuickPanel <= QUICK_LARGE) {
-        // The slot's weapons as large choices on one row, scrolling when they
-        // do not fit, then the chosen custom weapon's upgrades.
+        // The slot's weapons as a grid of pictures, up to seven to a row and
+        // the rows as even as they go, then the chosen custom weapon's
+        // upgrades.
         const int32 lSlot = s_lQuickPanel - QUICK_PISTOL;
         int32 *plChosen = LoadoutGun(lSlot);
         const int32 lOptions = LoadoutGunOptionCount(lSlot);
-        const float fGap = Scaled(12.0f);
+        const float fGap = Scaled(10.0f);
         const float fRowW = x1 - x0;
-        const float fOptionH = Scaled(150.0f);
-        // As many as fit at their least width; when some are left over, the
-        // next shows by half at the right edge.
-        const int32 lFit = SDL_max(2, static_cast<int32>((fRowW + fGap) / (Scaled(190.0f) + fGap)));
-        const bool bScrolls = lOptions > lFit;
-        const float fOptionW = bScrolls ? (fRowW - fGap * static_cast<float>(lFit)) / (static_cast<float>(lFit) + 0.5f)
-                                        : SDL_min((fRowW - fGap * static_cast<float>(lOptions - 1)) / static_cast<float>(lOptions), Scaled(250.0f));
-        const float fStep = fOptionW + fGap;
-        const float fMaxScroll = SDL_max(0.0f, fStep * static_cast<float>(lOptions) - fGap - fRowW);
-        // Keep the focused choice in view (the chosen one as the picker
-        // opens); the mouse wheel scrolls the row.
-        const int32 lFirstId = s_lPanelItems;
-        int32 lShow = s_lPanelFocus >= lFirstId && s_lPanelFocus < lFirstId + lOptions ? s_lPanelFocus - lFirstId : -1;
-        const bool bOpening = s_lPanelScrollFor != s_lQuickPanel;
-        if (bOpening)
-            lShow = *plChosen;
-        if (lShow >= 0) {
-            const float fLeft = fStep * static_cast<float>(lShow);
-            if (fLeft < s_fPanelScrollTarget + fStep * 0.25f)
-                s_fPanelScrollTarget = fLeft - (lShow > 0 ? fStep * 0.5f : 0.0f);
-            else if (fLeft + fOptionW > s_fPanelScrollTarget + fRowW - fStep * 0.25f)
-                s_fPanelScrollTarget = fLeft + fOptionW - fRowW + (lShow < lOptions - 1 ? fStep * 0.5f : 0.0f);
-        }
-        if (bScrolls && ImGui::IsMouseHoveringRect(ImVec2(x0, y), ImVec2(x1, y + fOptionH)))
-            s_fPanelScrollTarget -= (ImGui::GetIO().MouseWheel + ImGui::GetIO().MouseWheelH) * fStep;
-        s_fPanelScrollTarget = SDL_clamp(s_fPanelScrollTarget, 0.0f, fMaxScroll);
-        if (bOpening) {
-            s_fPanelScroll = s_fPanelScrollTarget;
-            s_lPanelScrollFor = s_lQuickPanel;
-        }
-        s_fPanelScroll += (s_fPanelScrollTarget - s_fPanelScroll) * SDL_min(1.0f, ImGui::GetIO().DeltaTime * 14.0f);
-        if (SDL_fabsf(s_fPanelScrollTarget - s_fPanelScroll) < 0.5f)
-            s_fPanelScroll = s_fPanelScrollTarget;
-        const ImVec2 RowMin(x0, y);
-        const ImVec2 RowMax(x1, y + fOptionH);
-        pDraw->PushClipRect(RowMin, RowMax, true);
-        s_bPanelClip = true;
-        s_PanelClipMin = RowMin;
-        s_PanelClipMax = RowMax;
+        const int32 lMaxColumns = SDL_clamp(static_cast<int32>((fRowW + fGap) / (Scaled(128.0f) + fGap)), 2, 7);
+        const int32 lRows = (lOptions + lMaxColumns - 1) / lMaxColumns;
+        const int32 lColumns = (lOptions + lRows - 1) / lRows;
+        const float fOptionW = (fRowW - fGap * static_cast<float>(lColumns - 1)) / static_cast<float>(lColumns);
+        const float fOptionH = Scaled(84.0f);
         for (int32 i = 0; i != lOptions; i++) {
-            const ImVec2 OMin(SDL_roundf(x0 + fStep * static_cast<float>(i) - s_fPanelScroll), y);
-            const ImVec2 OMax(OMin.x + fOptionW, y + fOptionH);
+            const ImVec2 OMin(SDL_roundf(x0 + static_cast<float>(i % lColumns) * (fOptionW + fGap)),
+                y + static_cast<float>(i / lColumns) * (fOptionH + fGap));
+            const ImVec2 OMax(OMin.x + fOptionW, OMin.y + fOptionH);
             const char *pszName = i == 0 ? "None" : LoadoutGunOptionName(lSlot, i);
             if (PanelOption(pDraw, OMin, OMax, pszName, LoadoutGunOptionModel(lSlot, i), LoadoutGunOptionUpgrades(lSlot, i), *plChosen == i)) {
                 *plChosen = i;
                 bChanged = true;
             }
         }
-        // The row fades out where more of it is hidden, as the missions do.
-        const float fFade = Scaled(56.0f);
-        const ImU32 lClear = COLOR_BG & ~IM_COL32_A_MASK;
-        QuickFront(pDraw);
-        if (s_fPanelScroll > 0.5f)
-            pDraw->AddRectFilledMultiColor(RowMin, ImVec2(x0 + fFade, RowMax.y), COLOR_BG, lClear, lClear, COLOR_BG);
-        if (s_fPanelScroll < fMaxScroll - 0.5f)
-            pDraw->AddRectFilledMultiColor(ImVec2(x1 - fFade, RowMin.y), RowMax, lClear, COLOR_BG, COLOR_BG, lClear);
-        s_bPanelClip = false;
-        pDraw->PopClipRect();
-        y += fOptionH + Scaled(28.0f);
+        y += static_cast<float>(lRows) * (fOptionH + fGap) - fGap + Scaled(22.0f);
         const int32 lWeapon = LoadoutGunOptionWeapon(lSlot, *plChosen);
-        if (lWeapon >= 0) {
-            if (PanelUpgrades(pDraw, lWeapon, x0, x1, &y, true))
-                bChanged = true;
-        } else {
-            TextAt(pDraw, BodyFont(), Scaled(17.0f), ImVec2(x0, y + Scaled(6.0f)), COLOR_MUTED,
-                *plChosen ? "A collected weapon, without upgrades." : "Choose a custom weapon to fit its upgrades.");
-            y += Scaled(40.0f);
-        }
+        if (lWeapon >= 0 && PanelUpgrades(pDraw, lWeapon, x0, x1, &y, true))
+            bChanged = true;
     } else if (s_lQuickPanel == QUICK_EQUIPMENT) {
         // ALL and NONE on the title's line.
         float yActions = fTitleTop + fTitleH * 0.5f - Scaled(17.0f);
@@ -2978,15 +2925,9 @@ static void DrawQuickPanel(ImDrawList *pDraw, const ImVec2 &Origin, const ImVec2
         }
         y = ChipGridBottom(Grid, LoadoutEquipmentCount());
     } else if (s_lQuickPanel == QUICK_NOTORIETY) {
-        // What it is, the values in tens on one row (two when narrow), and
-        // what the focused one does.
+        // The values in tens on one row (two when narrow), and what the
+        // focused one does.
         const float fBody = Scaled(17.0f);
-        const char *pszAbout = s_iDifficulty > 0
-            ? "How well known 47 is as the mission starts. In the campaign it builds up from the missions before."
-            : "How well known 47 is as the mission starts. Rookie has none: on Rookie every mission starts at 0.";
-        const float fAboutH = BodyFont()->CalcTextSizeA(fBody, FLT_MAX, x1 - x0, pszAbout).y;
-        pDraw->AddText(BodyFont(), fBody, ImVec2(x0, y), COLOR_MUTED, pszAbout, 0, x1 - x0);
-        y += fAboutH + Scaled(22.0f);
         const int32 lCount = 11;
         SChipGrid Grid = ChipGrid(x0, x1, y, Scaled(64.0f));
         if (Grid.lColumns < lCount)
@@ -3048,8 +2989,6 @@ static void OpenQuickPanel(int32 lPanel)
 {
     s_lQuickPanel = lPanel;
     s_lPanelFocus = -1;
-    s_lPanelScrollFor = -1;
-    s_fPanelScrollTarget = 0.0f;
 }
 
 // Aims the cursor at the focused item where it was last drawn (for the
