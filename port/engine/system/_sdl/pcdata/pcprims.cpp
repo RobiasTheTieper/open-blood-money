@@ -3414,12 +3414,25 @@ static void SetPrimMaterialDesc(uint32 lHandle, const SPcMaterials &Materials, u
     }
 }
 
+// Per-prim position of its PC object in its header's object table, plus one
+// (0 when not recorded), for the same buffer: Reprisal's sub-object numbers
+// ("Object %d"), which the chain's order stops matching once an object is
+// split into several prims or one is not converted.
+static uint16 s_alPrimPcObject[0xa000];
+
+static void SetPrimPcObject(uint32 lHandle, uint32 lSlot)
+{
+    if (lHandle < 0xa000 && lSlot < 0xffff)
+        s_alPrimPcObject[lHandle] = static_cast<uint16>(lSlot + 1);
+}
+
 // One conversion; bump-mapped objects of fewer than lDot3MinTriangles
 // triangles stay plain strips.
 static bool ConvertPrimsOnce(const uint8 *pPrm, size_t lPrmSize, const uint8 *pMat, size_t lMatSize, const uint8 *pPrp, size_t lPrpSize,
     uint8 **ppOut, size_t *plOut, SPcPrimsReport *pReport, SPcPrimsObjectMap *pMap, uint32 lDot3MinTriangles)
 {
     memset(s_alPrimMaterialDesc, 0, sizeof(s_alPrimMaterialDesc));
+    memset(s_alPrimPcObject, 0, sizeof(s_alPrimPcObject));
     if (pMap)
         memset(pMap, 0, sizeof(*pMap));
     SPcPrimsReport LocalReport;
@@ -3614,10 +3627,12 @@ static bool ConvertPrimsOnce(const uint8 *pPrm, size_t lPrmSize, const uint8 *pM
     if (Objects.n)
         memset(ObjectPlaced.p, 0, Objects.n);
     TArray<uint32> Chain;               // sub-prim indices
+    TArray<uint32> ChainSlots;          // per chain element: its object's place in the header's table
     TArray<uint32> ChainHandles;
     for (uint32 hi = 0; hi != Headers.n && !bFailed; hi++) {
         const SHeader &Header = Headers[hi];
         Chain.Clear();
+        ChainSlots.Clear();
         ChainHandles.Clear();
         // A header holding one scatter field becomes the field's PS2 record.
         if (Header.lNumObjects == 1) {
@@ -3644,8 +3659,10 @@ static bool ConvertPrimsOnce(const uint8 *pPrm, size_t lPrmSize, const uint8 *pM
                 continue;
             uint32 lIndex = static_cast<uint32>(ObjectIndex[o]);
             HeaderObjects.Push(lIndex);
-            for (uint32 s = 0; s != NrSubs[lIndex]; s++)
+            for (uint32 s = 0; s != NrSubs[lIndex]; s++) {
                 Chain.Push(FirstSub[lIndex] + s);
+                ChainSlots.Push(j);
+            }
             if (Objects[lIndex]->lSubType == PC_SUBTYPE_RIGID)
                 bRigid = true;
             if (Objects[lIndex]->lSubType == PC_SUBTYPE_WEIGHTED)
@@ -3656,6 +3673,7 @@ static bool ConvertPrimsOnce(const uint8 *pPrm, size_t lPrmSize, const uint8 *pM
         if (bWeighted && !bHasBones) {
             // Weighted meshes without bones cannot be drawn; keep the header drawable.
             Chain.Clear();
+            ChainSlots.Clear();
             bWeighted = false;
         }
         if (!bHasBones)
@@ -3724,6 +3742,7 @@ static bool ConvertPrimsOnce(const uint8 *pPrm, size_t lPrmSize, const uint8 *pM
             }
             Out.Set(Handles[c], r, Sub.lRecordSize, 1);
             SetPrimMaterialDesc(Handles[c], Materials, Objects[Sub.lObject]->lMaterialId);
+            SetPrimPcObject(Handles[c], ChainSlots[c]);
             pReport->lSubPrims++;
         }
         // The variant array of a skinned chain whose objects carry several variant ids.
@@ -3837,6 +3856,9 @@ static bool ConvertPrimsOnce(const uint8 *pPrm, size_t lPrmSize, const uint8 *pM
         Out.Set(Header.lHandle, Root.aRecord, Root.lRecordSize, Pc.Refs(Header.lHandle));
         if (Chain.n)
             SetPrimMaterialDesc(Header.lHandle, Materials, Objects[Subs[Chain[0]].lObject]->lMaterialId);
+        // The root is the first sub-prim, except a rigid chain's bone header.
+        if (Chain.n && !bRigid)
+            SetPrimPcObject(Header.lHandle, ChainSlots[0]);
         if (Out.bFailed)
             bFailed = true;
     }
@@ -4008,6 +4030,11 @@ bool PcConvertPrims(const uint8 *pPrm, size_t lPrmSize, const uint8 *pMat, size_
 uint32 PcPrimMaterialDescription(uint32 lPrim)
 {
     return lPrim < 0xa000 ? static_cast<uint32>(s_alPrimMaterialDesc[lPrim]) : 0;
+}
+
+int32 PcPrimPcObject(uint32 lPrim)
+{
+    return lPrim < 0xa000 ? static_cast<int32>(s_alPrimPcObject[lPrim]) - 1 : -1;
 }
 
 // ---------------------------------------------------------------------------

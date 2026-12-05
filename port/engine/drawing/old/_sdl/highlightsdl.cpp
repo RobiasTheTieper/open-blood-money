@@ -8,6 +8,7 @@
 #include "engine/drawing/old/_sdl/highlightsdl.h"
 #include "engine/drawing/old/_sdl/shaderssdl.h"
 #include "engine/drawing/zprimcontrolbase.h"
+#include "engine/system/_sdl/pcdata/pcprims.h"
 #include "engine/zstdlib/zbasegeom.h"
 #include "engine/zstdlib/zmath.h"
 
@@ -219,16 +220,22 @@ void HighlightSetPulse(float fPulse)
     s_fPulse = fPulse;
 }
 
-// The position of pPrim in the geom's prim chain (its sub-object), or -1.
+// pPrim's sub-object of the geom, or -1: with the PC data, the place of its
+// PC mesh object in the header (as Reprisal numbers them, also when the
+// converter split an earlier object into several prims or left one out),
+// else its position in the geom's prim chain.
 static int32 SubobjectOf(const ZBaseGeom *pGeom, const void *pPrim)
 {
     uint32 lHandle = pPrim ? pGeom->GetPrimHandle() : 0;
-    for (int32 i = 0; lHandle && i <= HIGHLIGHT_MAX_SUBOBJECT; i++) {
+    for (int32 i = 0; lHandle && i < 256; i++) {
         const SPrims *pChain = ResolvePrim(lHandle);
         if (!pChain)
             break;
-        if (pChain == pPrim)
-            return i;
+        if (pChain == pPrim) {
+            const int32 lPcObject = PcPrimPcObject(lHandle);
+            const int32 lSubobject = lPcObject >= 0 ? lPcObject : i;
+            return lSubobject <= HIGHLIGHT_MAX_SUBOBJECT ? lSubobject : -1;
+        }
         lHandle = pChain->lNextPrim;
     }
     return -1;

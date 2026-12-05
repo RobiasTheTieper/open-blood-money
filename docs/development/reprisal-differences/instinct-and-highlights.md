@@ -345,7 +345,8 @@ pointed at the PC version's scenes. Its entries are grouped by the PC scene's fi
 from the root's child down, as the PC scenes name them, with `#n` for the n-th of nodes sharing a
 name. The fields are `category` (`object` or `climbable`), `hide` (Reprisal's `ForceHide`),
 `auto_tracker` (`IsAuto`), `subobjects` and `links` (`LinkedGeom`, kept only for geoms with an
-`Action` event). The file was made by resolving every entry of Reprisal's file in the PC-data
+`Action` event), and the port's own `gaze_highlight` (default true; false keeps the gaze from
+highlighting the entry for its links, see [Gaze interaction](#gaze-interaction)). The file was made by resolving every entry of Reprisal's file in the PC-data
 scenes of M00 to M12 and writing the geom each one found. The scenes store some nested objects
 as one geom whose name joins the levels with `!` (`Controllers!Actions!GarageDoorActivate`, the
 hidden action of A New Life's garage door), which Reprisal's paths write as separate levels; the
@@ -535,10 +536,13 @@ culling does not draw gets no highlight either (inferred from the render-entry p
 outline of `ObjectHighlightOutlineSize`'s 2.0 taken as pixels at 1080 lines, and a depth comparison
 (only visible surfaces). A highlight covers the meshes of its geom and of every geom below it; one
 with sub-objects (an overrides entry's `Subobjects`, for Instinct and for the gaze) covers only
-those meshes of its own geom, sub-object *n* being the *n*-th prim of the geom's prim chain. With
-the PC data that is the *n*-th mesh object of the PC header, as Reprisal's debug UI numbers them
-("Object %d"), unless an earlier object was too large and was split into several prims (the
-converter, `pcprims.cpp`); with the PS2 disc data the numbering is the PS2 prims' and may not match.
+those meshes of its own geom. With the PC data, sub-object *n* is the *n*-th object of the PC
+header's object table, as Reprisal's debug UI numbers them ("Object %d"): the converter
+(`pcprims.cpp`, `PcPrimPcObject`) records each prim's object, since it splits an object of too
+many chunks into several prims and leaves some objects out, which shifts the prim chain's order.
+With the PS2 disc data it is the *n*-th prim of the geom's prim chain, which may not match.
+With `OPENBLOOD_TRACE_INSTINCT=1`, each new gaze highlight with sub-objects logs the PC object of
+every prim in its geom's chain.
 M11's basement lift buttons, for example, light only the button panel of the wall
 `Si11B_WallA_4m_HoleA_01` (sub-objects 4 and 5), not the wall. The unit, the blend and the depth
 behaviour are in Reprisal's encrypted effect files, so these stay the port's choices. When a geom
@@ -676,7 +680,11 @@ units (a tenth of the distance for the three named objects).
 opaque outline): with **HIGHLIGHT INTERACTABLE OBJECTS** (`UseGazeHighlight`) and gaze, the gazed
 highlight target unless it is 47's own, only its listed sub-objects for a linked target that has
 some (as `0x16f0940` does); the pickup menu's choice while it is open, or with both options when
-it is the gazed object's.
+it is the gazed object's. An objects file entry with `"gaze_highlight": false` (the port's own
+field) keeps its link for the picker but draws no gaze highlight: A Dance with the Devil's basement
+freight elevator (`M11_Bas_FreightElevator_101`), whose `hatch` has no mesh and whose listed
+sub-object 2 of `Elevator` is the car's whole ceiling and solid wall panels in one PC mesh object,
+so CLIMB HATCH lit most of the car.
 
 Differences: a target with sub-objects is tested as its whole geom; the fuzzy distance is measured
 to the geom's bounding box, not its mesh's edges; a linked object replaces only its own entry in

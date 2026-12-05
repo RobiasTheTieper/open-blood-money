@@ -13,6 +13,8 @@
 #include "engine/eventsbase/action.h"
 #include "engine/geomsbase/zgroup.h"
 #include "engine/geomsbase/zsndobj.h"
+#include "engine/drawing/zprimcontrolbase.h"
+#include "engine/system/_sdl/pcdata/pcprims.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
 #include "engine/zstdlib/zbasegeom.h"
 #include "hitman3/background/explosioncontroller.h"
@@ -66,6 +68,7 @@ struct SInstinctOverrideSDL {
     uint8 lCategory;
     bool bForceHide;
     bool bAuto;
+    bool bNoGazeHighlight;      // the gaze picks its links' actions but draws no highlight
     uint32 lNrSubobjects;
     int32 alSubobjects[INSTINCT_MAX_SUBOBJECTS];
 };
@@ -353,6 +356,7 @@ static void ResolveOverrides()
         pOverride->lCategory = ParseCategory(ModJsonString(pEntry, "category", "object"));
         pOverride->bForceHide = ModJsonBool(pEntry, "hide", false);
         pOverride->bAuto = ModJsonBool(pEntry, "auto_tracker", false);
+        pOverride->bNoGazeHighlight = !ModJsonBool(pEntry, "gaze_highlight", true);
         const SModJson *pSub = ModJsonGet(pEntry, "subobjects");
         for (uint32 i = 0; pSub && pSub->eType == MOD_JSON_ARRAY && i < pSub->lCount && pOverride->lNrSubobjects < INSTINCT_MAX_SUBOBJECTS; i++) {
             if (pSub->ppItems[i] && pSub->ppItems[i]->eType == MOD_JSON_NUMBER)
@@ -1048,6 +1052,22 @@ static void TraceGaze()
     const ZGEOM *pHighlight = GeomOfRef(s_rHighlight);
     SDL_Log("instinct: gaze %s, highlight %s", pGazed && pGazed->m_pBaseGeom ? pGazed->m_pBaseGeom->Name() : "none",
         pHighlight && pHighlight->m_pBaseGeom ? pHighlight->m_pBaseGeom->Name() : "none");
+    // The highlight geom's prims and the PC objects (sub-objects) they draw.
+    if (pHighlight && pHighlight->m_pBaseGeom && s_Instinct.lGazeOverride >= 0) {
+        char szChain[256];
+        szChain[0] = 0;
+        uint32 lHandle = pHighlight->m_pBaseGeom->GetPrimHandle();
+        for (uint32 i = 0; lHandle && i < 40; i++) {
+            const SPrims *pPrim = ResolvePrim(lHandle);
+            if (!pPrim)
+                break;
+            char szItem[16];
+            SDL_snprintf(szItem, sizeof(szItem), " %d", static_cast<int>(PcPrimPcObject(lHandle)));
+            SDL_strlcat(szChain, szItem, sizeof(szChain));
+            lHandle = pPrim->lNextPrim;
+        }
+        SDL_Log("instinct: highlight prims' sub-objects:%s", szChain);
+    }
 }
 
 // This frame's gaze, picked once.
@@ -1107,7 +1127,8 @@ static bool IsHitmansOwn(const ZGEOM *pGeom, ZHitman3 *pHitman)
 // obm.gaze.target(): the object 47 gazes at, the geom its highlight goes on
 // (an override's model for a linked action) and that model's sub-objects to
 // highlight (nil for all), or nil. With the interaction mod's gaze option
-// off, nil. The highlight is nil for 47's own items.
+// off, nil. The highlight is nil for 47's own items and for an objects file
+// entry with "gaze_highlight": false.
 static int LuaGazeTarget(lua_State *L)
 {
     ZHitman3 *pHitman = InstinctHitman();
@@ -1123,7 +1144,10 @@ static int LuaGazeTarget(lua_State *L)
         return 1;
     }
     lua_pushinteger(L, static_cast<lua_Integer>(s_Instinct.rGazed));
-    if (pHighlight && !IsHitmansOwn(pGazed, pHitman)) {
+    const int32 lOverride = s_Instinct.lGazeOverride;
+    const bool bNoHighlight = lOverride >= 0 && static_cast<uint32>(lOverride) < s_Instinct.lNrOverrides &&
+        s_Instinct.aOverrides[lOverride].bNoGazeHighlight;
+    if (pHighlight && !IsHitmansOwn(pGazed, pHitman) && !bNoHighlight) {
         lua_pushinteger(L, static_cast<lua_Integer>(s_Instinct.rGazeHighlight));
         PushSubobjects(L, s_Instinct.lGazeOverride);
         return 3;

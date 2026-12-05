@@ -116,4 +116,9 @@ bool PcConvertPrims(const uint8 *pPrm, size_t lPrmSize, const uint8 *pMat, size_
 // converted prim handle in the active scene, or 0 when not recorded.
 uint32 PcPrimMaterialDescription(uint32 lPrim);
 
+// The place of the prim's PC mesh object in its header's object table (the
+// sub-object number Reprisal's Instinct data and debug UI use) for each
+// converted prim handle in the active scene, or -1 when not recorded.
+int32 PcPrimPcObject(uint32 lPrim);
+
 #endif
