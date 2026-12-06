@@ -50,8 +50,12 @@ enum EAspectSDL {
 };
 
 enum {
-    RENDER_SCALE_MIN = 1,
-    RENDER_SCALE_MAX = 4,
+    // The render resolution in percent of the window's (resolution_scale):
+    // below 100 draws fewer pixels and scales the picture up, the cheapest
+    // way to run on a slow graphics card; above it draws more and scales down.
+    RENDER_SCALE_MIN = 50,
+    RENDER_SCALE_NATIVE = 100,
+    RENDER_SCALE_MAX = 400,
     DRAW_DISTANCE_MAX = 8,
     // Bodies that fall as ragdolls at once (ragdoll_limit): the game's 4, or
     // more; past the limit a body plays a canned death animation.
@@ -265,6 +269,15 @@ struct SSettingsSDL {
     bool bFastLoads;
     // Enhancements (docs/guide/enhancements.md); all off by default.
     bool bMipmaps;
+    // A texture drawn for the first time is decoded on worker threads, with a
+    // low-resolution version of it shown for the frame or two that takes
+    // (texture_streaming; texturesdl.cpp). Off decodes it before the frame is
+    // drawn, which pauses the game for as long on a slow phone.
+    bool bTextureStreaming;
+    // On a GPU that cannot read the PC version's DXT textures but reads ASTC
+    // (most phones), each scene's textures are converted once, in the
+    // background, into a cache (texture_cache; texturecachesdl.cpp).
+    bool bTextureCache;
     int32 lAntiAliasing;
     // Screen-space ambient occlusion strength in percent, 0 for off.
     int32 lAmbientOcclusion;
@@ -344,8 +357,10 @@ struct SSettingsSDL {
     int32 lButtonIcons;
     int32 lAspect;
     int32 lScaleFilter;
-    // The game's picture is drawn at its size in the window times this (1 to
-    // 4; resolution_scale), sized when the GPU opens (gpusdl.cpp).
+    // The game's picture is drawn at this percentage of its size in the window
+    // (RENDER_SCALE_MIN to RENDER_SCALE_MAX), sized when the GPU opens
+    // (gpusdl.cpp). The config stores it as a multiple, "resolution_scale":
+    // 0.5 to 4.
     int32 lRenderScale;
     int32 lDrawDistance;
     // RAGDOLL_LIMIT_ORIGINAL to RAGDOLL_LIMIT_MAX.
@@ -463,6 +478,10 @@ bool SettingsActionMatchesKey(int32 lAction, SDL_Scancode Key);
 bool SettingsActionMatchesGamepad(int32 lAction, int32 lBind);
 // "display" or a number of frames per second, clamped to 30 to FRAME_RATE_MAX.
 int32 SettingsParseFrameRate(const char *pszValue);
+// A render resolution as a percentage: a multiple of the window's ("0.75",
+// "2"), or a percentage ("75%"), clamped to RENDER_SCALE_MIN to
+// RENDER_SCALE_MAX.
+int32 SettingsParseRenderScale(const char *pszValue);
 const char *SettingsActionName(int32 lAction);
 const char *SettingsGamepadBindName(int32 lBind);
 // The analog axis and sign a stick-direction action drives.

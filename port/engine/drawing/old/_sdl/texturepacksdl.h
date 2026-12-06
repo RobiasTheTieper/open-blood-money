@@ -17,6 +17,11 @@
 // for that scene once, so a texture without a replacement costs no file access.
 void TexturePackBeginScene(const char *pszSceneFile);
 
+// A pack, a mod's textures or the texture dump may replace or read decoded
+// textures, which TexturePackReplace does on the main thread only, so
+// texture streaming stays off (texturesdl.cpp).
+bool TexturePackActive();
+
 // Given the decoded PS2 texture, returns the replacement's pixels with a full
 // mip chain (SDL_malloc'd) and describes them in pImage, or 0 to keep the PS2
 // texture. Normal maps are never replaced.

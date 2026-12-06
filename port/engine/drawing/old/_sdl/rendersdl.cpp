@@ -12,6 +12,7 @@
 #include "engine/drawing/old/_sdl/highlightsdl.h"
 #include "engine/drawing/old/_sdl/shadowmapsdl.h"
 #include "engine/drawing/old/_sdl/staticprojectionsdl.h"
+#include "engine/system/_sdl/framepacingsdl.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/sysinterfacesdl.h"
 #include "engine/system/sysinterface.h"
@@ -213,6 +214,13 @@ void ZRenderSDL::WaitForNextFrame()
 {
     if (DeterministicSDL())
         return;
+    // With vertical sync at the refresh rate, the wait for a drawable paces
+    // the frames to the refresh itself; a timer at the same rate as well
+    // would drift against it.
+    if (GpuSwapchainPaces(&m_Gpu, FrameRateSDL())) {
+        m_FPS = FrameRateSDL();
+        return;
+    }
     uint64 lFrequency = SDL_GetPerformanceFrequency();
     uint64 lFrame = lFrequency / FrameRateSDL();
     uint64 lNow = SDL_GetPerformanceCounter();
@@ -255,11 +263,23 @@ void ZRenderSDL::Flip()
     // cost, and a slower update (a texture decoded on first sight, a script
     // burst) uses the frame's idle time instead of delaying its Present.
     dStart = RenderMilliseconds();
+    const uint64 lWaitStart = SDL_GetTicksNS();
     WaitForNextFrame();
     DebugStatsAddWait(static_cast<float>(RenderMilliseconds() - dStart));
     dStart = RenderMilliseconds();
+    const uint64 lPresentStart = SDL_GetTicksNS();
     Present();
+    const uint64 lPresentEnd = SDL_GetTicksNS();
     DebugStatsAddRender(static_cast<float>(RenderMilliseconds() - dStart));
+    // The frame's own work: from the end of the last Present to this frame's
+    // wait, and this Present less its wait for a drawable.
+    static uint64 s_lLastPresentEnd;
+    uint64 lWorkNS = 0;
+    if (s_lLastPresentEnd && lWaitStart > s_lLastPresentEnd)
+        lWorkNS = lWaitStart - s_lLastPresentEnd + (lPresentEnd - lPresentStart) - SDL_min(m_Gpu.lAcquireWaitNS, lPresentEnd - lPresentStart);
+    s_lLastPresentEnd = lPresentEnd;
+    if (m_bGpu)
+        FramePacingFrame(m_Gpu.pWindow, FrameRateSDL(), lWorkNS);
     if (m_pRenderDraw)
         m_pRenderDraw->UpdateDynamic();
     if (SysInput::instance)

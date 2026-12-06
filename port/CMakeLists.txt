@@ -80,6 +80,21 @@ if(IOS)
     target_compile_definitions(openblood_lua PRIVATE LUA_USE_IOS)
 endif()
 
+# ARM's ASTC encoder: converts the textures once for GPUs that read ASTC but
+# not the PC version's DXT (most phones), into a cache (texturecachesdl.cpp).
+# It picks its SIMD from the compiler's target: NEON on arm64, SSE2 on x86-64.
+string(JSON OB_ASTCENC_VERSION GET "${OB_PORT_JSON}" astcenc version)
+set(OB_ASTCENC_DIR "${OB_ROOT}/tools/third_party/port/astc-encoder-${OB_ASTCENC_VERSION}/Source" CACHE PATH "astcenc source directory")
+if(NOT EXISTS "${OB_ASTCENC_DIR}/astcenc.h")
+    message(FATAL_ERROR "astc-encoder ${OB_ASTCENC_VERSION} is not installed at ${OB_ASTCENC_DIR}; run make port-setup")
+endif()
+file(GLOB OB_ASTCENC_SOURCES "${OB_ASTCENC_DIR}/astcenc_*.cpp")
+# The port's C interface to it: astcenc.h needs the C++ standard library,
+# which the platform code is built without.
+add_library(openblood_astcenc STATIC ${OB_ASTCENC_SOURCES} astcwrap/astcwrap.cpp)
+target_include_directories(openblood_astcenc SYSTEM PUBLIC "${OB_ASTCENC_DIR}")
+target_compile_options(openblood_astcenc PRIVATE -w -O2 -std=c++14 ${OB_PREFIX_MAP_FLAGS})
+
 function(ob_json_list output key)
     string(JSON count LENGTH "${OB_PORT_JSON}" ${key})
     set(items)
@@ -394,7 +409,7 @@ else()
     set(OB_FFMPEG_LIBRARIES)
     message(WARNING "Built without FFmpeg: .pss movie cutscenes will not play")
 endif()
-target_link_libraries(openblood_platform PRIVATE ${OB_SDL_TARGET} openblood_imgui openblood_lua openblood_minizip)
+target_link_libraries(openblood_platform PRIVATE ${OB_SDL_TARGET} openblood_imgui openblood_lua openblood_astcenc openblood_minizip)
 
 string(JSON OB_DEFAULT_VERSION GET "${OB_PORT_JSON}" version)
 set(OB_VERSION "${OB_DEFAULT_VERSION}" CACHE STRING "Build version")
@@ -465,7 +480,7 @@ elseif(IOS)
 else()
     add_executable(openbloodmoney EXCLUDE_FROM_ALL ${OB_LINK_OBJECTS})
 endif()
-target_link_libraries(openbloodmoney PRIVATE ${OB_SDL_TARGET} openblood_imgui openblood_lua openblood_minizip ZLIB::ZLIB m ${OB_FFMPEG_LIBRARIES})
+target_link_libraries(openbloodmoney PRIVATE ${OB_SDL_TARGET} openblood_imgui openblood_lua openblood_astcenc openblood_minizip ZLIB::ZLIB m ${OB_FFMPEG_LIBRARIES})
 if(IOS)
     target_link_libraries(openbloodmoney PRIVATE "-framework UniformTypeIdentifiers")
     target_link_options(openbloodmoney PRIVATE -Wl,-no_adhoc_codesign)

@@ -436,6 +436,21 @@ void UserCachePath(const char *pszName, char *pszPath)
             return;
         }
     }
+#elif defined(SDL_PLATFORM_IOS)
+    // Library/Caches in the app's container: unlike Documents (the user
+    // folder) it is not backed up to iCloud or shown in Files, and iOS may
+    // empty it when storage runs low.
+    if (!UserRootIsOverridden()) {
+        const char *pszHome = SDL_getenv("HOME");
+        if (pszHome && pszHome[0]) {
+            char szCaches[USER_FILE_MAX_PATH];
+            char szBase[USER_FILE_MAX_PATH];
+            SDL_snprintf(szCaches, sizeof(szCaches), "%s/Library/Caches", pszHome);
+            NormalizeDir(szCaches, szBase, sizeof(szBase));
+            JoinPath(szBase, pszName, pszPath);
+            return;
+        }
+    }
 #endif
     UserFilePath(pszName, pszPath);
 }

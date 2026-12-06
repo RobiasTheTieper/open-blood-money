@@ -224,7 +224,7 @@ static void PrintHelp()
         "Config Shortcuts (also editable via --set):\n"
         "  --pc-install <path>          --texture-pack <path>      --width <px>\n"
         "  --height <px>                --window-mode <mode>       --fps <30..240|display>\n"
-        "  --scale <1..4>               --ao <0..100>              --aa <off|fxaa>\n"
+        "  --scale <0.5..4>             --ao <0..100>              --aa <off|fxaa>\n"
         "  --vsync <0|1|on|off>         --fov <60..120>            --brightness <50..150>\n"
         "  --skip-intros\n"
         "\n"

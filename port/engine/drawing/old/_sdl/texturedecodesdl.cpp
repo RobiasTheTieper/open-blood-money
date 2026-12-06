@@ -293,34 +293,77 @@ static void FillSampler(const STextureRecordPS2 *pRecord, STextureDecoded *pOut)
     pOut->fLodBias = TextureLodBias16(pRecord) / 16.0f;
 }
 
-uint32 TextureDecodedSize(const STextureRecordPS2 *pRecord)
+uint32 TextureDecodedSize(const STextureRecordPS2 *pRecord, uint32 lFirstLevel)
 {
     if (!TextureIsDecodable(pRecord))
         return 0;
     uint32 lSize = 0;
-    for (uint32 lLevel = 0; lLevel < TextureMipCount(pRecord); lLevel++)
+    for (uint32 lLevel = lFirstLevel; lLevel < TextureMipCount(pRecord); lLevel++)
         lSize += LevelDimension(pRecord->usSize[0], lLevel) * LevelDimension(pRecord->usSize[1], lLevel) * 4;
     return lSize;
 }
 
-static bool DecodePcTexture(const STextureRecordPS2 *pRecord, const SPcTextureBlock *pBlock, STextureDecoded *pOut, uint8 *pPixels)
+bool TextureMagnifiesLinear(const STextureRecordPS2 *pRecord)
+{
+    return TextureMagLinear(pRecord);
+}
+
+bool TextureDxtBlocks(const STextureRecordPS2 *pRecord, const char *pBuffer, STextureBlocks *pOut)
+{
+    if (!TextureIsDecodable(pRecord))
+        return false;
+    const SPcTextureBlock *pBlock = TexturePcBlock(pRecord, pBuffer);
+    if (!pBlock || (pBlock->lFormat != PCTEXTURE_DXT1 && pBlock->lFormat != PCTEXTURE_DXT3) || PcTextureIsNormalMap(pBlock))
+        return false;
+    if (pBlock->usWidth != pRecord->usSize[0] || pBlock->usHeight != pRecord->usSize[1] || pBlock->lLevels != TextureMipCount(pRecord) ||
+        (pBlock->usWidth & 3) || (pBlock->usHeight & 3))
+        return false;
+    pOut->bDxt3 = pBlock->lFormat == PCTEXTURE_DXT3;
+    pOut->lWidth = pBlock->usWidth;
+    pOut->lHeight = pBlock->usHeight;
+    pOut->lLevels = pBlock->lLevels;
+    pOut->bMagLinear = TextureMagLinear(pRecord);
+    const uint8 *pBase = reinterpret_cast<const uint8 *>(pBlock);
+    for (uint32 lLevel = 0; lLevel != pBlock->lLevels; lLevel++) {
+        const uint32 lSize = PcTextureLevelSize(pBlock->lFormat, LevelDimension(pBlock->usWidth, lLevel), LevelDimension(pBlock->usHeight, lLevel));
+        if (pBlock->aLevels[lLevel].lSize != lSize)
+            return false;
+        pOut->apLevels[lLevel] = pBase + pBlock->aLevels[lLevel].lOffset;
+        pOut->alLevelSizes[lLevel] = lSize;
+    }
+    return true;
+}
+
+uint32 TextureFirstLevelWithin(const STextureRecordPS2 *pRecord, uint32 lMaxPixels)
+{
+    if (!TextureIsDecodable(pRecord))
+        return TEXTURE_MAX_MIPS;
+    for (uint32 lLevel = 0; lLevel < TextureMipCount(pRecord); lLevel++) {
+        if (LevelDimension(pRecord->usSize[0], lLevel) * LevelDimension(pRecord->usSize[1], lLevel) <= lMaxPixels)
+            return lLevel;
+    }
+    return TEXTURE_MAX_MIPS;
+}
+
+static bool DecodePcTexture(const STextureRecordPS2 *pRecord, const SPcTextureBlock *pBlock, STextureDecoded *pOut, uint8 *pPixels,
+    uint32 lFirstLevel)
 {
     if (pBlock->usWidth != pRecord->usSize[0] || pBlock->usHeight != pRecord->usSize[1] || pBlock->lLevels != TextureMipCount(pRecord))
         return false;
-    pOut->lWidth = pRecord->usSize[0];
-    pOut->lHeight = pRecord->usSize[1];
-    pOut->lMipCount = pBlock->lLevels;
+    pOut->lWidth = LevelDimension(pRecord->usSize[0], lFirstLevel);
+    pOut->lHeight = LevelDimension(pRecord->usSize[1], lFirstLevel);
+    pOut->lMipCount = pBlock->lLevels - lFirstLevel;
     pOut->ePsm = TEXTURE_PSM_CT32;
     pOut->bNormalMap = PcTextureIsNormalMap(pBlock);
     uint32 lOffset = 0;
-    for (uint32 lLevel = 0; lLevel < pOut->lMipCount; lLevel++) {
-        uint32 lWidth = LevelDimension(pOut->lWidth, lLevel);
-        uint32 lHeight = LevelDimension(pOut->lHeight, lLevel);
+    for (uint32 lLevel = lFirstLevel; lLevel < pBlock->lLevels; lLevel++) {
+        uint32 lWidth = LevelDimension(pRecord->usSize[0], lLevel);
+        uint32 lHeight = LevelDimension(pRecord->usSize[1], lLevel);
         if (!PcTextureDecodeLevel(pBlock, lLevel, pPixels + lOffset))
             return false;
-        pOut->aMips[lLevel].lWidth = lWidth;
-        pOut->aMips[lLevel].lHeight = lHeight;
-        pOut->aMips[lLevel].lOffset = lOffset;
+        pOut->aMips[lLevel - lFirstLevel].lWidth = lWidth;
+        pOut->aMips[lLevel - lFirstLevel].lHeight = lHeight;
+        pOut->aMips[lLevel - lFirstLevel].lOffset = lOffset;
         lOffset += lWidth * lHeight * 4;
     }
     pOut->lSize = lOffset;
@@ -328,12 +371,12 @@ static bool DecodePcTexture(const STextureRecordPS2 *pRecord, const SPcTextureBl
     return true;
 }
 
-bool DecodeTexture(const STextureRecordPS2 *pRecord, const char *pBuffer, STextureDecoded *pOut, uint8 *pPixels)
+bool DecodeTexture(const STextureRecordPS2 *pRecord, const char *pBuffer, STextureDecoded *pOut, uint8 *pPixels, uint32 lFirstLevel)
 {
-    if (!TextureIsDecodable(pRecord))
+    if (!TextureIsDecodable(pRecord) || lFirstLevel >= TextureMipCount(pRecord))
         return false;
     if (const SPcTextureBlock *pBlock = TexturePcBlock(pRecord, pBuffer))
-        return DecodePcTexture(pRecord, pBlock, pOut, pPixels);
+        return DecodePcTexture(pRecord, pBlock, pOut, pPixels, lFirstLevel);
     ETexturePsm ePsm = TexturePsm(pRecord);
     bool bNormalMap = ePsm != TEXTURE_PSM_CT32 && TextureIsNormalMap(pRecord);
     uint8 aPalette[256 * 4];
@@ -341,19 +384,22 @@ bool DecodeTexture(const STextureRecordPS2 *pRecord, const char *pBuffer, STextu
         BuildPalette(reinterpret_cast<const uint8 *>(pBuffer + pRecord->lOffsetPaletteData), ePsm, bNormalMap, aPalette);
     const uint8 *pData = reinterpret_cast<const uint8 *>(pBuffer + pRecord->lOffsetTextureData);
     uint32 lTopQwords = TopLevelQwords(ePsm, pRecord->usSize[0], pRecord->usSize[1]);
-    pOut->lWidth = pRecord->usSize[0];
-    pOut->lHeight = pRecord->usSize[1];
-    pOut->lMipCount = TextureMipCount(pRecord);
+    const uint32 lMipCount = TextureMipCount(pRecord);
+    pOut->lWidth = LevelDimension(pRecord->usSize[0], lFirstLevel);
+    pOut->lHeight = LevelDimension(pRecord->usSize[1], lFirstLevel);
+    pOut->lMipCount = lMipCount - lFirstLevel;
     pOut->ePsm = ePsm;
     pOut->bNormalMap = bNormalMap;
     uint32 lOffset = 0;
-    for (uint32 lLevel = 0; lLevel < pOut->lMipCount; lLevel++) {
-        SLevelLayout Layout = LevelLayout(ePsm, pOut->lWidth, pOut->lHeight, lLevel);
-        DecodeLevel(Layout, ePsm, pData, aPalette, pPixels + lOffset);
-        pOut->aMips[lLevel].lWidth = Layout.lWidth;
-        pOut->aMips[lLevel].lHeight = Layout.lHeight;
-        pOut->aMips[lLevel].lOffset = lOffset;
-        lOffset += Layout.lWidth * Layout.lHeight * 4;
+    for (uint32 lLevel = 0; lLevel < lMipCount; lLevel++) {
+        if (lLevel >= lFirstLevel) {
+            SLevelLayout Layout = LevelLayout(ePsm, pRecord->usSize[0], pRecord->usSize[1], lLevel);
+            DecodeLevel(Layout, ePsm, pData, aPalette, pPixels + lOffset);
+            pOut->aMips[lLevel - lFirstLevel].lWidth = Layout.lWidth;
+            pOut->aMips[lLevel - lFirstLevel].lHeight = Layout.lHeight;
+            pOut->aMips[lLevel - lFirstLevel].lOffset = lOffset;
+            lOffset += Layout.lWidth * Layout.lHeight * 4;
+        }
         pData += (lTopQwords >> (lLevel * 2)) * 16;
     }
     pOut->lSize = lOffset;

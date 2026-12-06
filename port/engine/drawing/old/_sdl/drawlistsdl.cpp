@@ -173,6 +173,8 @@ void DrawListClose(SDrawListSDL *pList)
     SDL_free(pList->pCalls);
     SDL_free(pList->pUniforms);
     SDL_free(pList->pFragmentUniforms);
+    if (pList->pTextureUploads)
+        TextureUploadsFree(pDevice, pList->pTextureUploads);
     SDL_free(pList->pTextureUploads);
     MeshUploadsFree(pDevice, pList->pBufferUploads);
     SDL_free(pList->pBufferUploads);
@@ -773,7 +775,7 @@ static SDL_GPUGraphicsPipeline *FindPipeline(SDrawListSDL *pList, const SDrawSta
     Info.target_info.num_color_targets = 1;
     Info.target_info.depth_stencil_format = pList->pGpu->DepthFormat;
     Info.target_info.has_depth_stencil_target = true;
-    SDL_GPUGraphicsPipeline *pPipeline = SDL_CreateGPUGraphicsPipeline(pList->pGpu->pDevice, &Info);
+    SDL_GPUGraphicsPipeline *pPipeline = GpuCreateGraphicsPipeline(pList->pGpu->pDevice, &Info);
     if (!pPipeline)
         SDL_Log("pipeline %s: %s", g_aShaderBlobs[pState->lShader].pszName, SDL_GetError());
     // Cache failed states too. Retrying an invalid shader or pipeline for
@@ -786,6 +788,7 @@ static SDL_GPUGraphicsPipeline *FindPipeline(SDrawListSDL *pList, const SDrawSta
 
 static void Upload(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
 {
+    TextureStreamCollect(pList);
     if (!pList->lNrVertices && !pList->lNrIndices && !pList->pTextureUploads->lNrPending && !pList->pBufferUploads->lNrPending)
         return;
     SDL_GPUDevice *pDevice = pList->pGpu->pDevice;
@@ -805,6 +808,7 @@ static void Upload(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
         }
     }
     MeshPreparePending(pList);
+    TexturePrepareUploads(pList);
     SDL_GPUCopyPass *pCopy = SDL_BeginGPUCopyPass(pCommands);
     TextureUploadPending(pList, pCopy);
     MeshUploadPending(pList, pCopy);

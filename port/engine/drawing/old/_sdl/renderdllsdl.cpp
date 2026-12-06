@@ -1,6 +1,7 @@
 #include "engine/drawing/old/_sdl/renderdllsdl.h"
 #include "engine/drawing/old/_sdl/rendersdl.h"
 #include "engine/drawing/old/_sdl/texturesdl.h"
+#include "engine/drawing/old/_sdl/texturecachesdl.h"
 #include "engine/drawing/old/_sdl/texturepacksdl.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/mods/_sdl/modlua.h"
@@ -103,6 +104,9 @@ ZRenderDllSDL::~ZRenderDllSDL()
 
 void ZRenderDllSDL::ReleaseInstalledTextures()
 {
+    // The streaming threads read the textures' records and buffer.
+    TextureStreamCancel();
+    TextureCacheEndScene();
     SDL_GPUDevice *pDevice = RenderDeviceSDL();
     for (uint32 i = 0; i != m_lNrInstalledTextures; i++)
         TextureRelease(pDevice, &m_pInstalledTextures[i]);
@@ -125,6 +129,9 @@ void ZRenderDllSDL::PushScene(const char *pszName)
 
 void ZRenderDllSDL::PopScene()
 {
+    // The scene's texture buffer may be freed with it.
+    TextureStreamCancel();
+    TextureCacheEndScene();
     MenuMouseSceneUnload();
     TouchControlsSceneUnload();
     ModRuntimeSceneUnload();
@@ -255,6 +262,9 @@ uint32 ZRenderDllSDL::CompactTextureBuffer(void *pTextureBuffer, uint32)
 
 void ZRenderDllSDL::InstallTextureBuffer(void *pTextureBuffer, uint32 lTextureBufferSize)
 {
+    // The base frees the old buffer, which the streaming and cache threads read.
+    TextureStreamCancel();
+    TextureCacheEndScene();
     ZRenderBaseDll::InstallTextureBuffer(pTextureBuffer, lTextureBufferSize);
     ReleaseInstalledTextures();
     // The buffer is the scene's .TEX (ZEngineDataBase::GetTextureData), so
@@ -275,6 +285,8 @@ void ZRenderDllSDL::InstallTextureBuffer(void *pTextureBuffer, uint32 lTextureBu
         pTexture->Load(reinterpret_cast<const STextureRecordPS2 *>(pBuffer + pTextureOffsets[i]), pBuffer);
         SetTexture(pTexture, pTexture->GetTextureId());
     }
+    TextureCacheBeginScene(RenderDeviceSDL(), g_pEngineData ? g_pEngineData->GetSceneName() : 0, m_pTextureBuffer,
+        static_cast<uint32>(m_pCurrentTextureBuffer - m_pTextureBuffer), m_pInstalledTextures, lNrTextures);
 }
 
 void ZRenderDllSDL::SetTexture(ZTextureBase *pTexture, uint32 lTextureId)

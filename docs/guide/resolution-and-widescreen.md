@@ -2,7 +2,23 @@
 
 ## Render resolution
 
-In **Settings → Display**, Native renders at the window resolution on desktop, with a minimum render height of 448 pixels. At 2× to 4× the game renders a larger picture and scales it down for smoother edges. Higher scales use more GPU time and memory. Android and iOS use native fullscreen resolution.
+In **Settings → Display**, Native renders at the window resolution on desktop, with a minimum render height of 448 pixels. At 2× to 4× the game renders a larger picture and scales it down for smoother edges. Higher scales use more GPU time and memory.
+
+On a slow graphics card, such as a laptop's integrated graphics, choose 75 %, 67 % or 50 %: the game draws that fraction of the window's width and height and scales the picture up, so 50 % draws a quarter of the pixels. The picture and the HUD are softer, and the game never draws fewer than the PS2's 448 lines (or the screen's own, if fewer). **Scaling** chooses how the smaller picture is enlarged: smooth or sharp pixels. In `obm.config.json` it is `graphics.resolution_scale`, a multiple of the window's resolution from 0.5 to 4 (`--scale 0.75` on the command line).
+
+### What costs the most on a slow graphics card
+
+Measured in A New Life with a GPU-bound picture (RTX 3070, 7680 × 4320), as a share of the frame's GPU time:
+
+| Setting | Cost |
+|---|---|
+| Render resolution | the whole frame scales with the pixel count: 75 % takes about 56 % of native, 50 % about 25 % |
+| Ambient occlusion | the most expensive enhancement by far: at 50 % it more than doubled the frame |
+| PC shading (`pc_shading`) | about 17 % |
+| Anti-aliasing (FXAA) | about 12 % |
+| Shadows, soft shadows, character shadows, HDR bloom, mipmaps | 0 to 8 % each |
+
+The processor is rarely the limit: the game's update and draw submission take about 1.2 ms a frame on a Ryzen 7 9700X in every mission measured.
 
 ## Widescreen
 

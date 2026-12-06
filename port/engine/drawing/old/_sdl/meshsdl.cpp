@@ -4,6 +4,7 @@
 #include "engine/drawing/old/_sdl/ptrtablesdl.h"
 #include "engine/drawing/old/_sdl/shadowmeshsdl.h"
 #include "engine/drawing/zprimcontrolbase.h"
+#include "engine/debug/_sdl/debugstats.h"
 #include "engine/drawing/old/_sdl/drawtracesdl.h"
 #include "engine/mods/_sdl/modglb.h"
 
@@ -269,8 +270,11 @@ const SMeshSDL *MeshForDraw(SDrawListSDL *pList, const SPrims *pPrim)
         pMesh->pPrim = pPrim;
         s_lMeshCount++;
     }
-    if (pMesh->lState == MESH_STATE_EMPTY)
+    if (pMesh->lState == MESH_STATE_EMPTY) {
+        const uint64 lStart = SDL_GetPerformanceCounter();
         pMesh->lState = BuildMesh(pList, pMesh) ? MESH_STATE_READY : MESH_STATE_FAILED;
+        DebugStatsAddFirstUse(DEBUG_FIRST_USE_MESH, lStart, pMesh->lVertexBytes + pMesh->lIndexBytes);
+    }
     if (pMesh->lState == MESH_STATE_READY)
         pMesh->lLastDrawFrame = pList->pGpu->lFrame;
     else

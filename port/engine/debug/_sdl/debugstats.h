@@ -29,6 +29,20 @@ struct SDebugFrameStats {
     uint32 lHeapFree;
     uint32 lHeapTotal;
     uint32 lScriptCalls;  // engine interfaces the scripts called this frame
+    // Work done the first time something is drawn: pipelines created, textures
+    // decoded and uploaded, meshes decoded. Cheap on a fast PC, it is what
+    // makes a slow phone miss frames when a new room or character appears.
+    uint32 aFirstUseCount[3];
+    float afFirstUseMs[3];
+    uint32 lFirstUseKB;
+};
+
+// The kinds of first-use work DebugStatsAddFirstUse counts.
+enum EDebugFirstUseSDL {
+    DEBUG_FIRST_USE_PIPELINE = 0,
+    DEBUG_FIRST_USE_TEXTURE = 1,
+    DEBUG_FIRST_USE_MESH = 2,
+    DEBUG_FIRST_USE_KINDS = 3
 };
 
 void DebugStatsBeginGameFrame(uint32 lDrawCalls, uint32 lVertices, uint32 lIndices, uint32 lUniforms, uint32 lPasses, bool bOverflow);
@@ -38,6 +52,11 @@ void DebugStatsAddWait(float fMs);
 void DebugStatsAddSwapchainWait(float fMs);
 void DebugStatsEndFlip();
 void DebugStatsAddOverlay(float fMs);
+// One piece of first-use work that began at lStart (SDL_GetPerformanceCounter)
+// and ends now; lBytes of data it made for the GPU.
+void DebugStatsAddFirstUse(EDebugFirstUseSDL eKind, uint64 lStart, uint32 lBytes);
+// More time for first-use work already counted (its upload to the GPU).
+void DebugStatsAddFirstUseTime(EDebugFirstUseSDL eKind, uint64 lStart);
 
 const SDebugFrameStats &DebugStatsAt(uint32 lAge);
 uint32 DebugStatsCount();

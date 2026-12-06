@@ -13,7 +13,7 @@ Use these controls to change how far you can see and how the frame is drawn.
 
 ## Graphics
 
-Mipmaps and FXAA start enabled. Brightness applies to the HUD as well as the scene.
+Mipmaps, FXAA and texture streaming start enabled. Brightness applies to the HUD as well as the scene.
 
 | Setting | Key | Effect |
 | --- | --- | --- |
@@ -22,6 +22,8 @@ Mipmaps and FXAA start enabled. Brightness applies to the HUD as well as the sce
 | Anti-aliasing | `graphics.anti_aliasing` | FXAA smooths edges before the HUD is drawn. |
 | Ambient occlusion | `graphics.ambient_occlusion` | 0–100. Darkens creases and nearby surfaces. Set to 0 to turn it off. |
 | Generate mipmaps | `graphics.mipmaps` | Reduces shimmer on distant textures. |
+| Texture streaming | `graphics.texture_streaming` | A texture seen for the first time is prepared on background threads, and a blurry version of it is drawn for the frame or two that takes, instead of pausing the game. Off prepares it before the frame is drawn: no blur, but a slow phone can stutter for a tenth of a second when a new room or character appears. Texture packs and mods that replace textures always use the off behaviour. `OPENBLOOD_TEXTURE_STAND_INS=1` keeps the blurry versions, to see them. |
+| Texture cache | `graphics.texture_cache` | On a graphics chip that cannot read the PC version's compressed textures (most phones), each level's textures are converted once, in the background the first time it is played, into a format the chip reads: afterwards they load without decoding and use a quarter of the memory. About 80 MB of storage a level, in the app's cache folder; **Clear texture cache** deletes it. PCs read the PC textures directly and need no cache. |
 | High-precision bloom | `graphics.hdr_bloom` | Reduces banding in bloom and blur. |
 | Per-pixel character lighting | `graphics.pixel_lighting` | Smooths light across faces and clothing. |
 

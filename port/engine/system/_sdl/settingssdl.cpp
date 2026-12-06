@@ -288,6 +288,17 @@ int32 SettingsParseFrameRate(const char *pszValue)
     return SDL_clamp(SDL_atoi(pszValue), static_cast<int>(FRAME_RATE_PS2), static_cast<int>(FRAME_RATE_MAX));
 }
 
+int32 SettingsParseRenderScale(const char *pszValue)
+{
+    if (!pszValue || !pszValue[0])
+        return RENDER_SCALE_NATIVE;
+    double dValue = SDL_atof(pszValue);
+    if (!SDL_strchr(pszValue, '%'))
+        dValue *= RENDER_SCALE_NATIVE;
+    const int32 lPercent = static_cast<int32>(SDL_floor(dValue + 0.5));
+    return SDL_clamp(lPercent, static_cast<int32>(RENDER_SCALE_MIN), static_cast<int32>(RENDER_SCALE_MAX));
+}
+
 bool SettingsIsDefaultKey(int32 action, SDL_Scancode key)
 {
     return s_Actions[action].DefaultKeys[0] == key || s_Actions[action].DefaultKeys[1] == key;
@@ -652,10 +663,14 @@ void SettingsDefaults(SSettingsSDL *pSettings)
     pSettings->lWindowMode = DISPLAY_FULLSCREEN_ONLY ? WINDOW_MODE_BORDERLESS : WINDOW_MODE_WINDOWED;
     pSettings->lWindowWidth = DEFAULT_WINDOW_WIDTH;
     pSettings->lWindowHeight = DEFAULT_WINDOW_HEIGHT;
-    pSettings->bVSync = false;
+    // Phones and tablets wait for the refresh: their screens never tear, so
+    // without it frames are only dropped (docs/guide/frame-rate.md).
+    pSettings->bVSync = DISPLAY_FULLSCREEN_ONLY;
     pSettings->bFastLoads = true;
     pSettings->bSkipIntros = true;
     pSettings->bMipmaps = true;
+    pSettings->bTextureStreaming = true;
+    pSettings->bTextureCache = true;
     pSettings->lAntiAliasing = ANTI_ALIASING_FXAA;
     pSettings->bHudToEdges = true;
     pSettings->lUiScale = UI_SCALE_AUTO;
@@ -663,11 +678,14 @@ void SettingsDefaults(SSettingsSDL *pSettings)
     pSettings->bCharacterShadows = false;
     pSettings->lAspect = ASPECT_WIDESCREEN;
     pSettings->lScaleFilter = SCALE_FILTER_SMOOTH;
-    pSettings->lRenderScale = RENDER_SCALE_MIN;
+    pSettings->lRenderScale = RENDER_SCALE_NATIVE;
     pSettings->lDrawDistance = 1;
     pSettings->lRagdollLimit = RAGDOLL_LIMIT_ORIGINAL;
     pSettings->lAnisotropy = 1;
-    pSettings->lFrameRate = FRAME_RATE_DISPLAY;
+    // Phones and tablets start at 60: many have 90 or 120 Hz panels that a
+    // phone's GPU cannot keep up with in this game, and a steady 60 uses less
+    // battery and heats the phone less.
+    pSettings->lFrameRate = DISPLAY_FULLSCREEN_ONLY ? FRAME_RATE_HIGH : FRAME_RATE_DISPLAY;
     pSettings->lFieldOfView = FIELD_OF_VIEW_DEFAULT;
     pSettings->lCharacterDetail = 1;
     pSettings->lBrightness = BRIGHTNESS_DEFAULT;
@@ -1008,6 +1026,14 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
         pSettings->bFastLoads = ParseBool(pszValue);
         return true;
     }
+    if (SDL_strcasecmp(pszKey, "texture_cache") == 0) {
+        pSettings->bTextureCache = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "texture_streaming") == 0) {
+        pSettings->bTextureStreaming = ParseBool(pszValue);
+        return true;
+    }
     if (SDL_strcasecmp(pszKey, "mipmaps") == 0) {
         pSettings->bMipmaps = ParseBool(pszValue);
         return true;
@@ -1175,7 +1201,7 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
         return true;
     }
     if (SDL_strcasecmp(pszKey, "resolution_scale") == 0) {
-        pSettings->lRenderScale = SDL_clamp(SDL_atoi(pszValue), static_cast<int>(RENDER_SCALE_MIN), static_cast<int>(RENDER_SCALE_MAX));
+        pSettings->lRenderScale = SettingsParseRenderScale(pszValue);
         return true;
     }
     if (SDL_strcasecmp(pszKey, "anisotropy") == 0) {
@@ -1335,6 +1361,8 @@ static void ClampWindowSize()
     F(bVSync) \
     F(bFastLoads) \
     F(bMipmaps) \
+    F(bTextureStreaming) \
+    F(bTextureCache) \
     F(lAntiAliasing) \
     F(lAmbientOcclusion) \
     F(lBrightness) \
@@ -1979,8 +2007,10 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
     ModJsonObjectSet(pRoot, "display", pDisplay);
 
     SModJson *pGraphics = ModJsonNewObject();
-    ModJsonObjectSet(pGraphics, "resolution_scale", ModJsonNewNumber(S.lRenderScale));
+    ModJsonObjectSet(pGraphics, "resolution_scale", ModJsonNewNumber(static_cast<double>(S.lRenderScale) / RENDER_SCALE_NATIVE));
     ModJsonObjectSet(pGraphics, "mipmaps", ModJsonNewBool(S.bMipmaps));
+    ModJsonObjectSet(pGraphics, "texture_streaming", ModJsonNewBool(S.bTextureStreaming));
+    ModJsonObjectSet(pGraphics, "texture_cache", ModJsonNewBool(S.bTextureCache));
     ModJsonObjectSet(pGraphics, "anti_aliasing", ModJsonNewString(s_AntiAliasing[SDL_clamp(S.lAntiAliasing, 0, ANTI_ALIASING_COUNT - 1)]));
     ModJsonObjectSet(pGraphics, "ambient_occlusion", ModJsonNewNumber(S.lAmbientOcclusion));
     ModJsonObjectSet(pGraphics, "anisotropy", ModJsonNewNumber(S.lAnisotropy));

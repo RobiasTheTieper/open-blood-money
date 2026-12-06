@@ -9,7 +9,7 @@ The render targets (frame, temp, copy and depth in `gpusdl.cpp`, and the post-fi
 | Field | Meaning |
 |---|---|
 | `fLeft`, `fWidth` | The logical range the target covers: `fWidth = 512 × fDisplayAspect / (4/3)` and `fLeft = (512 − fWidth) / 2`. At 16:9 these are 682.7 and −85.3 respectively. |
-| `lWidth`, `lHeight` | Physical target dimensions. The fitted window height is multiplied by the render scale (1–4 on desktop), with a minimum base height of 448 on desktop and a target height cap of 8192. Width is the rounded target height times the display aspect. |
+| `lWidth`, `lHeight` | Physical target dimensions. The fitted window height is multiplied by the render scale (50 % to 400 %), with a minimum base height of 448 on desktop, a scaled height of at least 448 (or the base, if smaller) and a target height cap of 8192. Width is the rounded target height times the display aspect. |
 | `fScaleX`, `fScaleY` | Target pixels per logical pixel. |
 | `fDisplayAspect` | Window pixel width divided by height, clamped to 0.5–4. Wide mode starts above 1.45. |
 

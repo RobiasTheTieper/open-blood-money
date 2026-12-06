@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from app_icons import DESKTOP_ID, install_apple_icon, stage_linux_icon
 from port_units import ROOT, load_port_config
-from setup_port import FFMPEG_OPTIONS, PORT_TOOLS, imgui_prefix, lua_prefix
+from setup_port import FFMPEG_OPTIONS, PORT_TOOLS, astcenc_prefix, imgui_prefix, lua_prefix
 
 DESCRIPTION = """Package a built port for a release: the executable, what it needs beside it, and the
 third-party licences.
@@ -102,6 +102,7 @@ def licences(config, target):
         "SDL3.txt": (sources / f"SDL3-{config['sdl3']['version']}/LICENSE.txt").read_text(),
         "Dear-ImGui.txt": (imgui_prefix(config) / "LICENSE.txt").read_text(),
         "Lua.txt": lua_licence(config),
+        "astc-encoder.txt": (astcenc_prefix(config) / "LICENSE.txt").read_text(),
         "zlib.txt": (sources / f"zlib-{config['zlib']['version']}/LICENSE").read_text(),
         "minizip.txt": minizip_licence(config),
         "Barlow-OFL.txt": (ROOT / "port/launcher/assets/Barlow-OFL.txt").read_text(),

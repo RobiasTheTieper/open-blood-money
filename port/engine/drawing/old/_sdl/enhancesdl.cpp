@@ -82,7 +82,7 @@ static SDL_GPUGraphicsPipeline *CreatePipeline(SDL_GPUDevice *pDevice, SDL_GPUSh
     Info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     Info.target_info.color_target_descriptions = &Target;
     Info.target_info.num_color_targets = 1;
-    return SDL_CreateGPUGraphicsPipeline(pDevice, &Info);
+    return GpuCreateGraphicsPipeline(pDevice, &Info);
 }
 
 static SDL_GPUTexture *CreateTexture(SDL_GPUDevice *pDevice, SDL_GPUTextureFormat Format)
@@ -146,9 +146,12 @@ static bool EnhanceOpen(SGpuSDL *pGpu)
             bReady = s_Enhance.apPipelines[i] != 0;
         }
     }
-    for (uint32 i = 0; bReady && i != ENHANCE_TEXTURE_COUNT; i++) {
-        s_Enhance.apTextures[i] = CreateTexture(pDevice, pGpu->ColorFormat);
-        bReady = s_Enhance.apTextures[i] != 0;
+    // The occlusion's two textures are made the first time it is drawn
+    // (OcclusionTextures): with it off they would only take memory, which an
+    // integrated graphics chip shares with the system.
+    if (bReady) {
+        s_Enhance.apTextures[ENHANCE_TEXTURE_COLOR] = CreateTexture(pDevice, pGpu->ColorFormat);
+        bReady = s_Enhance.apTextures[ENHANCE_TEXTURE_COLOR] != 0;
     }
     if (bReady) {
         SDL_GPUSamplerCreateInfo Info;
@@ -163,6 +166,17 @@ static bool EnhanceOpen(SGpuSDL *pGpu)
         return false;
     }
     s_Enhance.bOpen = true;
+    return true;
+}
+
+static bool OcclusionTextures()
+{
+    for (uint32 i = ENHANCE_TEXTURE_AO; i <= ENHANCE_TEXTURE_AO_BLUR; i++) {
+        if (!s_Enhance.apTextures[i])
+            s_Enhance.apTextures[i] = CreateTexture(s_Enhance.pGpu->pDevice, s_Enhance.pGpu->ColorFormat);
+        if (!s_Enhance.apTextures[i])
+            return false;
+    }
     return true;
 }
 
@@ -262,7 +276,7 @@ static void RunFxaa(void *pData, SDL_GPUCommandBuffer *pCommands)
 void EnhanceBeforePostFilter(SDrawListSDL *pList, const float *pCameraToClip, float fFogScale, float fFogAdd, const uint32 *pViewport)
 {
     const int32 lStrength = Settings().lAmbientOcclusion;
-    if (lStrength <= 0 || !pList->pGpu->bDepthSampler || !EnhanceOpen(pList->pGpu))
+    if (lStrength <= 0 || !pList->pGpu->bDepthSampler || !EnhanceOpen(pList->pGpu) || !OcclusionTextures())
         return;
     SEnhancePassSDL *pPass = NewPass(pViewport);
     if (!pPass)

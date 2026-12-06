@@ -52,6 +52,17 @@ On 14 November 2026 all 26,471 levels of all 71 scenes matched; on 24 November, 
 
 When the port runs from a PC installation, the scene's PC `.TEX` is converted when it is read (`PcConvertTextures`, `port/engine/system/_sdl/pcdata/pctexture.cpp`) into a buffer of this layout whose records keep the PC ids and whose data blocks hold the PC levels unexpanded (DXT1, DXT3, RGBA, I8, U8V8, PALN). `DecodeTexture` decodes those to RGBA8 at first draw like the disc's, keeps their full mip chains (up to 11 levels; `TEXTURE_MAX_MIPS` is 12) and turns PC normal maps into the (nx, ny, nz) texels the dot3 pass reads. [The format page](../../internals/formats/tex.md#pc-version) has the layout, the mapping and the comparison with the PS2 textures.
 
+## How a texture reaches the GPU
+
+`TextureForDraw` (`port/engine/drawing/old/_sdl/texturesdl.cpp`) prepares a texture the first time it is drawn, the first of these that applies:
+
+1. **DXT as stored.** A PC texture in DXT1 or DXT3 that is not a normal map, with sides that are multiples of 4, is uploaded as BC1 or BC2 when the GPU samples those (every desktop GPU): its levels are copied, not decoded, and take a quarter (DXT3) or an eighth (DXT1) of the RGBA8 memory. A single-level one is decoded instead when mipmaps are on, so the port can generate its chain. `OPENBLOOD_TEXTURE_DECODE=1` decodes them all, to compare. On an RTX 3070, the frames of an M06 run showed no difference from decoding, on Vulkan and on Direct3D 12.
+2. **Streaming** (`graphics.texture_streaming`). Its levels of at most 64 × 64 are decoded at once and drawn as a stand-in while worker threads read or decode the whole texture; it is swapped in at a later submission, at most 4 MB or 1.5 ms of them a frame. A deterministic run waits for them at the end of each frame, so its frames repeat. `OPENBLOOD_TEXTURE_STAND_INS=1` keeps the stand-ins.
+3. **The texture cache** (`graphics.texture_cache`, `texturecachesdl.cpp`), on a GPU that samples ASTC but not DXT (most phones). The first time a scene is loaded, one low-priority thread decodes each of its textures as it is drawn, compresses it to ASTC 4 × 4 with ARM's `astcenc` (`port/astcwrap/`) and writes `texturecache/<scene>.obmtex` in the cache folder (Android's app cache). Once it is complete the textures are read from it, still behind a stand-in while streaming. The file is keyed by a hash of the scene's texture data, the mipmaps setting and the GPU's BC support, and a scene left before its conversion ends is converted again next time. M06 took 11.3 s on one thread of a Ryzen 7 9700X for 1,166 textures and 76 MB; hashing its 95 MB of texture data takes 13 ms at load. `OPENBLOOD_TEXTURE_CACHE_TEST=1` uses the cache on a GPU without ASTC, decoding the blocks back to RGBA8 when they are read; with `OPENBLOOD_TEXTURE_DECODE=1` as well it converts every texture, as on a phone.
+4. **Decoded** to RGBA8, as every texture was before: a texture pack, mods' textures and the texture dump take this path, since replacement reads files on the main thread.
+
+All of a frame's uploads share one staging buffer (`TexturePrepareUploads`), released after a burst that grew it past 16 MB.
+
 ## Replacement textures
 
 The launcher's Files tab sets a texture pack folder (`game.texture_pack` in `obm.config.json`). `port/engine/drawing/old/_sdl/texturepacksdl.cpp` replaces a scene texture when the pack has a PNG for it:

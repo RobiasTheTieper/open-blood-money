@@ -234,6 +234,11 @@ static uint8 *LoadReplacementMemory(const void *pData, size_t lSize, const char 
     return LoadReplacementSurface(SDL_LoadPNG_IO(pIo, true), pszLabel, bOpaque, pImage);
 }
 
+bool TexturePackActive()
+{
+    return PackEnabled() || ModVfsHasPrefix("assets/textures/") || s_Pack.pszDump;
+}
+
 uint8 *TexturePackReplace(const ZTextureSDL *pTexture, const STextureImageSDL *pDecoded, const uint8 *pDecodedPixels,
     STextureImageSDL *pImage)
 {

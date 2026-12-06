@@ -294,6 +294,25 @@ def install_lua(config):
     return prefix
 
 
+def astcenc_prefix(config):
+    return PORT_TOOLS / f"astc-encoder-{config['astcenc']['version']}"
+
+
+def install_astcenc(config):
+    """ARM's ASTC encoder, compiled into the port (port/CMakeLists.txt) to convert textures for phone GPUs."""
+    prefix = astcenc_prefix(config)
+    if (prefix / "Source/astcenc.h").exists():
+        return prefix
+    astcenc = config["astcenc"]
+    archive = PORT_TOOLS / "downloads" / f"astc-encoder-{astcenc['version']}.tar.gz"
+    download(astcenc["url"], archive, astcenc["sha256"])
+    PORT_TOOLS.mkdir(parents=True, exist_ok=True)
+    extract_archive(archive, PORT_TOOLS)
+    if not (prefix / "Source/astcenc.h").exists():
+        sys.exit(f"astc-encoder archive did not extract to {prefix}")
+    return prefix
+
+
 WINDOWS_TARGET = "x86_64-windows-gnu"
 WINDOWS_WRAPPERS = {
     "cc": ["cc", "-target", WINDOWS_TARGET],
@@ -410,15 +429,17 @@ def setup_windows(config):
     prefix = build_windows_ffmpeg(config)
     imgui = install_imgui(config)
     lua = install_lua(config)
+    astcenc = install_astcenc(config)
     print(f"zig:       {zig}")
     print(f"toolchain: {toolchain}")
     print(f"prefix:    {prefix} (SDL3, zlib and FFmpeg, static)")
     print(f"imgui:     {imgui}")
     print(f"lua:       {lua}")
+    print(f"astcenc:   {astcenc}")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Install the port's build tools, pinned SDL3, a static FFmpeg for the movies, Dear ImGui, Lua, DXC and SPIRV-Cross under tools/third_party/port/")
+    parser = argparse.ArgumentParser(description="Install the port's build tools, pinned SDL3, a static FFmpeg for the movies, Dear ImGui, Lua, astcenc, DXC and SPIRV-Cross under tools/third_party/port/")
     parser.add_argument("--target", choices=("host", "windows"), default="host",
                         help="windows: zig, a CMake toolchain and static SDL3, zlib and FFmpeg for x86_64-windows-gnu")
     arguments = parser.parse_args()
@@ -432,6 +453,7 @@ def main():
     ffmpeg = build_host_ffmpeg(config)
     imgui = install_imgui(config)
     lua = install_lua(config)
+    astcenc = install_astcenc(config)
     dxc = install_dxc(config) if sys.platform.startswith("linux") else None
     spirv_cross = build_spirv_cross(config, cmake, ninja)
     print(f"cmake: {cmake}")
@@ -441,6 +463,7 @@ def main():
     print(f"FFmpeg: {ffmpeg} (static)")
     print(f"imgui: {imgui}")
     print(f"lua:   {lua}")
+    print(f"astcenc: {astcenc}")
     if dxc:
         print(f"dxc:   {dxc / 'bin' / 'dxc'}")
     print(f"spirv-cross: {spirv_cross / 'bin' / 'spirv-cross'}")

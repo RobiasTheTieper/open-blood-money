@@ -57,6 +57,9 @@ struct SPerfLog {
     double dPresent;
     double dPresentSquares;
     float fPresentWorst;
+    uint32 aFirstUseCount[DEBUG_FIRST_USE_KINDS];
+    double adFirstUseMs[DEBUG_FIRST_USE_KINDS];
+    float fFirstUseWorst;
 };
 
 static SPerfLog s_PerfLog = { -1 };
@@ -80,16 +83,32 @@ static void PerfLogSample(const SDebugFrameStats &Sample)
     s_PerfLog.fWorst = SDL_max(s_PerfLog.fWorst, Sample.fFrameMs);
     s_PerfLog.lCalls += Sample.lDrawCalls;
     s_PerfLog.lVertices += Sample.lVertices;
+    float fFirstUseMs = 0.0f;
+    for (uint32 i = 0; i != DEBUG_FIRST_USE_KINDS; i++) {
+        s_PerfLog.aFirstUseCount[i] += Sample.aFirstUseCount[i];
+        s_PerfLog.adFirstUseMs[i] += Sample.afFirstUseMs[i];
+        fFirstUseMs += Sample.afFirstUseMs[i];
+    }
+    s_PerfLog.fFirstUseWorst = SDL_max(s_PerfLog.fFirstUseWorst, fFirstUseMs);
+    // First-use work of a millisecond or more: a hitch on a device ten times
+    // slower, even where this one keeps its rate.
+    if (fFirstUseMs >= 1.0f)
+        SDL_Log("perf: first use at frame %u: %.2f ms, %u pipelines %.2f ms, %u textures %.2f ms (%u KB), %u meshes %.2f ms",
+            s_Stats.lFrames, static_cast<double>(fFirstUseMs), Sample.aFirstUseCount[DEBUG_FIRST_USE_PIPELINE],
+            static_cast<double>(Sample.afFirstUseMs[DEBUG_FIRST_USE_PIPELINE]), Sample.aFirstUseCount[DEBUG_FIRST_USE_TEXTURE],
+            static_cast<double>(Sample.afFirstUseMs[DEBUG_FIRST_USE_TEXTURE]), Sample.lFirstUseKB,
+            Sample.aFirstUseCount[DEBUG_FIRST_USE_MESH], static_cast<double>(Sample.afFirstUseMs[DEBUG_FIRST_USE_MESH]));
     // A hitch: a frame over 20 ms and half as long again as the recent
     // average, so that at a capped 60 fps a missed refresh counts. A sample
     // runs from the start of one flip to the start of the next: that flip's
     // render and waits, then the next frame's update.
     static float s_fAverage = 0.0f;
     if (s_fAverage > 0.0f && Sample.fFrameMs > 1.5f * s_fAverage && Sample.fFrameMs > 20.0f)
-        SDL_Log("perf: hitch at frame %u: %.2f ms (average %.2f), update %.2f, render %.2f (swapchain %.2f), wait %.2f",
+        SDL_Log("perf: hitch at frame %u: %.2f ms (average %.2f), update %.2f, render %.2f (swapchain %.2f), wait %.2f, "
+                "first use %.2f",
             s_Stats.lFrames, static_cast<double>(Sample.fFrameMs), static_cast<double>(s_fAverage),
             static_cast<double>(Sample.fBetweenMs), static_cast<double>(Sample.fRenderMs),
-            static_cast<double>(Sample.fSwapchainMs), static_cast<double>(Sample.fWaitMs));
+            static_cast<double>(Sample.fSwapchainMs), static_cast<double>(Sample.fWaitMs), static_cast<double>(fFirstUseMs));
     s_fAverage = s_fAverage > 0.0f ? s_fAverage * 0.95f + Sample.fFrameMs * 0.05f : Sample.fFrameMs;
     if (s_PerfLog.lFrames < static_cast<uint32>(s_PerfLog.lEvery))
         return;
@@ -100,12 +119,16 @@ static void PerfLogSample(const SDebugFrameStats &Sample)
     const double dPresentDeviation = dPresentVariance > 0.0 ? SDL_sqrt(dPresentVariance) : 0.0;
     // cpu: the frame less the limiter's sleep and the wait for a drawable.
     SDL_Log("perf: %u frames, %.2f ms a frame (%.1f fps, worst %.2f), update %.2f, overlay %.2f, render %.2f (swapchain %.2f), "
-            "wait %.2f, cpu %.2f ms, %.0f calls, %.0f vertices, presents every %.2f ms (sd %.2f, worst %.2f)",
+            "wait %.2f, cpu %.2f ms, %.0f calls, %.0f vertices, presents every %.2f ms (sd %.2f, worst %.2f), "
+            "first use %.2f ms a frame (worst %.2f; %u pipelines, %u textures, %u meshes)",
         s_PerfLog.lFrames, s_PerfLog.dFrame / dFrames, 1000.0 * dFrames / s_PerfLog.dFrame, static_cast<double>(s_PerfLog.fWorst),
         s_PerfLog.dUpdate / dFrames, s_PerfLog.dOverlay / dFrames, s_PerfLog.dRender / dFrames, s_PerfLog.dSwapchain / dFrames,
         s_PerfLog.dWait / dFrames,
         (s_PerfLog.dFrame - s_PerfLog.dWait - s_PerfLog.dSwapchain) / dFrames, static_cast<double>(s_PerfLog.lCalls) / dFrames,
-        static_cast<double>(s_PerfLog.lVertices) / dFrames, dPresentMean, dPresentDeviation, static_cast<double>(s_PerfLog.fPresentWorst));
+        static_cast<double>(s_PerfLog.lVertices) / dFrames, dPresentMean, dPresentDeviation, static_cast<double>(s_PerfLog.fPresentWorst),
+        (s_PerfLog.adFirstUseMs[0] + s_PerfLog.adFirstUseMs[1] + s_PerfLog.adFirstUseMs[2]) / dFrames,
+        static_cast<double>(s_PerfLog.fFirstUseWorst), s_PerfLog.aFirstUseCount[DEBUG_FIRST_USE_PIPELINE],
+        s_PerfLog.aFirstUseCount[DEBUG_FIRST_USE_TEXTURE], s_PerfLog.aFirstUseCount[DEBUG_FIRST_USE_MESH]);
     const int32 lEvery = s_PerfLog.lEvery;
     SDL_zero(s_PerfLog);
     s_PerfLog.lEvery = lEvery;
@@ -242,6 +265,19 @@ void DebugStatsEndFlip()
 void DebugStatsAddSwapchainWait(float fMs)
 {
     CurrentSample().fSwapchainMs += fMs;
+}
+
+void DebugStatsAddFirstUse(EDebugFirstUseSDL eKind, uint64 lStart, uint32 lBytes)
+{
+    SDebugFrameStats &Sample = CurrentSample();
+    Sample.aFirstUseCount[eKind]++;
+    Sample.afFirstUseMs[eKind] += static_cast<float>(StatsSeconds(SDL_GetPerformanceCounter() - lStart) * 1000.0);
+    Sample.lFirstUseKB += lBytes / 1024;
+}
+
+void DebugStatsAddFirstUseTime(EDebugFirstUseSDL eKind, uint64 lStart)
+{
+    CurrentSample().afFirstUseMs[eKind] += static_cast<float>(StatsSeconds(SDL_GetPerformanceCounter() - lStart) * 1000.0);
 }
 
 const SDebugFrameStats &DebugStatsAt(uint32 lAge)

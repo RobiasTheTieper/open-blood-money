@@ -74,6 +74,10 @@ struct SGpuSDL {
     bool bStencil;
     SDL_GPUCommandBuffer *pCommands;
     bool bSwapchain;
+    // The last frame got a drawable and was presented (a hidden or minimised
+    // window's frames are not), and how long it waited for that drawable.
+    bool bPresented;
+    uint64 lAcquireWaitNS;
     uint32 lFrame;
     uint32 lCaptureEvery;
     uint32 lCaptureCount;
@@ -94,6 +98,15 @@ SDL_GPUDevice *GpuCreateDevice();
 bool GpuReportUnavailable(const char *pszWhat);
 SDL_Window *GpuCreateWindow();
 bool GpuCanDisableVSync(SDL_GPUDevice *pDevice, SDL_Window *pWindow);
+// The swapchain waits for the display's refresh: the vertical sync setting
+// (on by default on phones and tablets), except in deterministic runs.
+bool GpuVSyncWanted();
+// The display paces the frames, so the frame limiter need not: vertical sync
+// is on, the last frame was presented, and the frame rate is at least the
+// window's display's refresh rate. A timer at the refresh rate drifts against
+// the refresh and, when the two line up, shows some frames twice and drops
+// others.
+bool GpuSwapchainPaces(const SGpuSDL *pGpu, uint32 lFrameRate);
 // Hands the launcher's window, already claimed for pDevice, to the next
 // GpuOpen, so the game keeps it.
 void GpuAdoptWindow(SDL_GPUDevice *pDevice, SDL_Window *pWindow);
@@ -109,6 +122,11 @@ SDL_GPUCommandBuffer *GpuBeginFrame(SGpuSDL *pGpu);
 void GpuEndFrame(SGpuSDL *pGpu);
 bool GpuWritePNG(const char *pszPath, const uint8 *pPixels, uint32 lWidth, uint32 lHeight, bool bKeepAlpha = false);
 
+// SDL_CreateGPUGraphicsPipeline, timed as first-use work for the perf log
+// (DebugStatsAddFirstUse): a driver compiles the pipeline here, which takes
+// long on a phone.
+SDL_GPUGraphicsPipeline *GpuCreateGraphicsPipeline(SDL_GPUDevice *pDevice, const SDL_GPUGraphicsPipelineCreateInfo *pInfo);
+
 // Pipeline and texture setup the renderer's passes share.
 // A vertex attribute: its location, format and byte offset in the vertex.
 void GpuVertexAttribute(SDL_GPUVertexAttribute *pAttribute, uint32 lLocation, SDL_GPUVertexElementFormat Format, uint32 lOffset);
@@ -122,13 +140,17 @@ void GpuSetVertexInput(SDL_GPUGraphicsPipelineCreateInfo *pInfo, SDL_GPUVertexBu
 void GpuSamplerInfo(SDL_GPUSamplerCreateInfo *pInfo, bool bLinear, SDL_GPUSamplerAddressMode Mode);
 // An RGBA8 2D texture to sample, of lLevels levels.
 SDL_GPUTexture *GpuCreateTexture2D(SDL_GPUDevice *pDevice, uint32 lWidth, uint32 lHeight, uint32 lLevels);
+// The same in another format (the BC and ASTC textures, texturesdl.cpp).
+SDL_GPUTexture *GpuCreateTexture2DFormat(SDL_GPUDevice *pDevice, uint32 lWidth, uint32 lHeight, uint32 lLevels, SDL_GPUTextureFormat Format);
 // An upload transfer buffer holding a copy of lSize bytes of pData, or 0
 // (SDL_GetError says why).
 SDL_GPUTransferBuffer *GpuCreateUploadBuffer(SDL_GPUDevice *pDevice, const void *pData, uint32 lSize);
 // Copies lWidth x lHeight texels, packed at lOffset in pTransfer, into level
-// lLevel of pTexture's layer (cube face) lLayer.
+// lLevel of pTexture's layer (cube face) lLayer. A block-compressed level gives
+// its rows and row length rounded up to whole blocks (lRowTexels, lRows), as
+// Vulkan requires for the 2 x 2 and 1 x 1 levels; 0 for the level's own.
 void GpuUploadTextureLevel(SDL_GPUCopyPass *pCopy, SDL_GPUTransferBuffer *pTransfer, uint32 lOffset, SDL_GPUTexture *pTexture, uint32 lLevel,
-    uint32 lLayer, uint32 lWidth, uint32 lHeight);
+    uint32 lLayer, uint32 lWidth, uint32 lHeight, uint32 lRowTexels = 0, uint32 lRows = 0);
 
 // Frames left to capture whatever OPENBLOOD_CAPTURE_EVERY says (with
 // OPENBLOOD_CAPTURE_DIR set). The scripted tests raise it around the frames

@@ -223,7 +223,7 @@ static SDL_GPUGraphicsPipeline *CreatePostPipeline(const SPostGpuSDL *pPost, SDL
     Info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     Info.target_info.color_target_descriptions = &Target;
     Info.target_info.num_color_targets = 1;
-    return SDL_CreateGPUGraphicsPipeline(pPost->pGpu->pDevice, &Info);
+    return GpuCreateGraphicsPipeline(pPost->pGpu->pDevice, &Info);
 }
 
 static void SetPostVertex(SPostVertexSDL *pVertex, float fX, float fY, float fU, float fV, const uint8 *pColor)

@@ -76,6 +76,7 @@ The port setup scripts (`tools/port/setup_port.py`, `tools/port/build_mobile.py`
 - **SDL3** (`3.4.18`): zlib License.
 - **Dear ImGui** (`1.93.0`): MIT License.
 - **Lua** (`5.5.1`): MIT License.
+- **astc-encoder** (`5.7.1`, Arm Limited): Apache License 2.0. It converts textures for phone GPUs that read ASTC but not the PC version's DXT (the texture cache).
 - **zlib** (`1.3.1`) and **minizip** (`contrib/minizip` from zlib `1.3.1`): zlib License.
 - **FFmpeg** (`9.0.2`, `libavformat`, `libavcodec`, `libswscale`, `libavutil`): GNU Lesser General Public License, version 2.1 or later (LGPL 2.1+).
 

@@ -3,6 +3,7 @@
 #include "hitman3/hitman3/_sdl/launchermodelsdl.h"
 #include "hitman3/gui/_sdl/saveimportsdl.h"
 #include "engine/drawing/old/_sdl/gpusdl.h"
+#include "engine/drawing/old/_sdl/texturecachesdl.h"
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/mods/_sdl/modcontracts.h"
 #include "engine/system/_sdl/clisdl.h"
@@ -3324,7 +3325,8 @@ static void DrawResolutionRow()
 static const char *const s_apszWindowModes[WINDOW_MODE_COUNT] = { "WINDOWED", "BORDERLESS", "FULLSCREEN" };
 static const char *const s_apszGraphicsApis[GRAPHICS_API_COUNT] = { "AUTO", "VULKAN", "DIRECT3D 12" };
 static const char *const s_apszScaleFilters[SCALE_FILTER_COUNT] = { "SMOOTH", "SHARP" };
-static const char *const s_apszRenderScales[RENDER_SCALE_MAX] = { "NATIVE", "2X", "3X", "4X" };
+static const int32 s_RenderScales[] = { RENDER_SCALE_MIN, 67, 75, RENDER_SCALE_NATIVE, 200, 300, RENDER_SCALE_MAX };
+static const char *const s_apszRenderScales[] = { "50%", "67%", "75%", "NATIVE", "2X", "3X", "4X" };
 static const char *const s_apszAnisotropy[] = { "OFF", "2X", "4X", "8X", "16X" };
 static const char *const s_apszAntiAliasing[ANTI_ALIASING_COUNT] = { "OFF", "FXAA" };
 static const char *const s_apszButtonIcons[BUTTON_ICONS_COUNT] = { "AUTOMATIC", "PLAYSTATION", "XBOX" };
@@ -3468,6 +3470,25 @@ static void ResetDisplay()
     GpuApplyDisplaySettings(0, s_Launcher.pWindow);
 }
 
+static void DrawRenderScaleRow()
+{
+    SSettingsSDL &S = Settings();
+    int32 lChoice = 0;
+    for (uint32 i = 0; i != SDL_arraysize(s_RenderScales); i++) {
+        if (s_RenderScales[i] <= S.lRenderScale)
+            lChoice = static_cast<int32>(i);
+    }
+    const char *pszHelp = DISPLAY_FULLSCREEN_ONLY
+        ? "Native draws the game at the screen's own resolution. Lower draws fewer pixels and scales them up: a softer picture, "
+          "HUD included, that runs faster and saves battery. 2X and up draw it larger and scale it down for smoother edges, at a "
+          "much higher cost."
+        : "Native draws the game at the window's own resolution. Lower draws fewer pixels and scales them up: a softer picture, HUD "
+          "included, and the biggest saving on a slow graphics card. 2X and up draw it larger and scale it down for smoother edges, "
+          "at a much higher cost.";
+    if (ChoiceRow("Render resolution", pszHelp, &lChoice, SDL_arraysize(s_RenderScales), s_apszRenderScales))
+        S.lRenderScale = s_RenderScales[lChoice];
+}
+
 static void DrawDisplayTab()
 {
     SSettingsSDL &S = Settings();
@@ -3486,13 +3507,8 @@ static void DrawDisplayTab()
             DrawWindowSizeRow();
         else if (S.lWindowMode == WINDOW_MODE_FULLSCREEN)
             DrawResolutionRow();
-        int32 lScale = S.lRenderScale - RENDER_SCALE_MIN;
-        if (ChoiceRow("Render resolution",
-                "Native draws the game at the window's own resolution. 2X and up draw it larger and scale it down for smoother edges, at a "
-                "much higher cost on the graphics card.",
-                &lScale, RENDER_SCALE_MAX, s_apszRenderScales))
-            S.lRenderScale = lScale + RENDER_SCALE_MIN;
     }
+    DrawRenderScaleRow();
 #if defined(SDL_PLATFORM_WINDOWS)
     // The device is made at start (the game keeps the launcher's), so a change
     // takes effect next time.
@@ -3519,7 +3535,10 @@ static void DrawDisplayTab()
             SDL_arraysize(s_FrameRates), s_apszFrameRates))
         S.lFrameRate = s_FrameRates[lRate];
     if (!DISPLAY_FULLSCREEN_ONLY || s_Launcher.bCanDisableVSync)
-        ToggleRow("Vertical sync", "Wait for the display's refresh to avoid tearing.", &S.bVSync);
+        ToggleRow("Vertical sync",
+            "Wait for the display's refresh: no tearing, and at your display's rate each refresh shows one new frame. Off can "
+            "drop or repeat frames now and then.",
+            &S.bVSync);
     if (!DISPLAY_FULLSCREEN_ONLY)
         ChoiceRow("Scaling", "How the picture is scaled to the window: smooth or sharp pixels.", &S.lScaleFilter, SCALE_FILTER_COUNT,
             s_apszScaleFilters);
@@ -3551,6 +3570,37 @@ static void DrawDisplayTab()
     DrawOtherModSettings("display", 0, 0);
 }
 
+// The texture cache (texturecachesdl.cpp): whether this device needs it, and
+// the folder's size, measured again every few seconds.
+static void DrawTextureCacheRows()
+{
+    SSettingsSDL &S = Settings();
+    SDL_GPUDevice *pDevice = s_Launcher.pDevice;
+    const char *pszHelp =
+        "Convert each level's textures once, in the background the first time you play it, for graphics chips that cannot read "
+        "the PC version's own (most phones). Afterwards they load without decoding and take a quarter of the memory. About 80 MB "
+        "of storage a level.";
+    if (pDevice && TextureCodecSupported(pDevice, TEXTURE_CODEC_BC1))
+        pszHelp = "Not needed here: this graphics chip reads the PC version's textures as they are, without converting them.";
+    else if (pDevice && !TextureCodecSupported(pDevice, TEXTURE_CODEC_ASTC_4X4))
+        pszHelp = "Not available here: this graphics chip reads neither the PC version's textures nor the converted ones.";
+    ToggleRow("Texture cache", pszHelp, &S.bTextureCache);
+    static uint64 s_lSize;
+    static uint64 s_lMeasured;
+    const uint64 lNow = SDL_GetTicks();
+    if (!s_lMeasured || lNow - s_lMeasured > 3000) {
+        s_lSize = TextureCacheSize();
+        s_lMeasured = lNow;
+    }
+    char szValue[32];
+    SDL_snprintf(szValue, sizeof(szValue), "CLEAR (%.0f MB)", static_cast<double>(s_lSize) / (1024.0 * 1024.0));
+    if (ActionRow("Clear texture cache", "Delete the converted textures. Each level converts again the next time it is played.",
+            szValue, s_lSize != 0)) {
+        TextureCacheClear();
+        s_lMeasured = 0;
+    }
+}
+
 static void DrawGraphicsTab()
 {
     SSettingsSDL &S = Settings();
@@ -3562,6 +3612,11 @@ static void DrawGraphicsTab()
     IntRow("Ambient occlusion", "Darken corners and contact points. The levels have shading baked in, so keep it subtle.",
         &S.lAmbientOcclusion, 0, AMBIENT_OCCLUSION_MAX, 10, "%d%%", "OFF", 0);
     ToggleRow("Mipmaps", "Stop distant textures shimmering, most visible at high render resolutions.", &S.bMipmaps);
+    ToggleRow("Texture streaming",
+        "Prepare textures seen for the first time in the background, showing a blurry version for a frame or two, instead of "
+        "pausing the game. Off avoids the blur but can stutter on a slow phone or PC.",
+        &S.bTextureStreaming);
+    DrawTextureCacheRows();
     ToggleRow("High-precision bloom", "Remove the banding in bright halos and blurs.", &S.bHdrBloom);
     ToggleRow("Per-pixel lighting", "Light non-bump-mapped characters per pixel instead of per vertex.", &S.bPixelLighting);
     DrawModSettings("graphics", "CHARACTERS");

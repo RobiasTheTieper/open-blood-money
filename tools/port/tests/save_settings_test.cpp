@@ -962,7 +962,14 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     CHECK(Loaded2.lFieldOfView == 95);
     CHECK(Loaded2.bHudToEdges);
     CHECK(Loaded2.lUiScale == 175);
-    CHECK(Loaded2.lRenderScale == 3);
+    CHECK(Loaded2.lRenderScale == 300);
+    CHECK(SettingsParseRenderScale("1") == RENDER_SCALE_NATIVE);
+    CHECK(SettingsParseRenderScale("0.75") == 75);
+    CHECK(SettingsParseRenderScale("0.67") == 67);
+    CHECK(SettingsParseRenderScale("75%") == 75);
+    CHECK(SettingsParseRenderScale("0.1") == RENDER_SCALE_MIN);
+    CHECK(SettingsParseRenderScale("9") == RENDER_SCALE_MAX);
+    CHECK(SettingsParseRenderScale("") == RENDER_SCALE_NATIVE);
     CHECK(!Loaded2.bMipmaps);
     CHECK(Loaded2.lAntiAliasing == ANTI_ALIASING_FXAA);
     CHECK(Loaded2.lAmbientOcclusion == 65);

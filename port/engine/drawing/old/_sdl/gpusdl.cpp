@@ -51,9 +51,12 @@ const SGpuViewSDL &GpuView()
 // exactly 16:9 over 4:3, which is what lets the extra width show geometry.
 //
 // The picture is drawn at the size it takes in the window (its height there,
-// in pixels, never below the PS2's 448), times the render resolution setting
-// (1 to 4) to draw larger and scale down for smoother edges. It is sized when
-// the GPU opens; a window resized later scales the picture.
+// in pixels, never below the PS2's 448), times the render resolution setting:
+// 50% to 400%, below 100% to draw fewer pixels on a slow graphics card and
+// scale them up, above it to draw more and scale down for smoother edges. A
+// reduced picture keeps at least the PS2's 448 lines (or the window's, if
+// fewer). It is sized when the GPU opens; a window resized later scales the
+// picture.
 static const uint32 TARGET_HEIGHT_MAX = 8192;
 
 // The window the picture is shown in, for the PC version's HUD size.
@@ -68,7 +71,8 @@ static void ComputeView(SDL_Window *pWindow)
 {
     s_pViewWindow = pWindow;
     const SSettingsSDL &Display = Settings();
-    const uint32 lScale = DISPLAY_FULLSCREEN_ONLY ? 1 : static_cast<uint32>(SDL_clamp(Display.lRenderScale, static_cast<int32>(RENDER_SCALE_MIN), static_cast<int32>(RENDER_SCALE_MAX)));
+    const uint32 lPercent =
+        static_cast<uint32>(SDL_clamp(Display.lRenderScale, static_cast<int32>(RENDER_SCALE_MIN), static_cast<int32>(RENDER_SCALE_MAX)));
     int iWindowWidth = 0;
     int iWindowHeight = 0;
     if (pWindow)
@@ -92,7 +96,9 @@ static void ComputeView(SDL_Window *pWindow)
     }
     const float fMinHeight = DISPLAY_FULLSCREEN_ONLY && iWindowHeight > 0 ? 1.0f : static_cast<float>(GPU_TARGET_HEIGHT);
     const uint32 lBase = static_cast<uint32>(SDL_max(fFitHeight, fMinHeight) + 0.5f);
-    s_View.lHeight = SDL_min(lBase * lScale, TARGET_HEIGHT_MAX);
+    const uint32 lScaled = (lBase * lPercent + RENDER_SCALE_NATIVE / 2) / RENDER_SCALE_NATIVE;
+    const uint32 lFloor = SDL_min(lBase, static_cast<uint32>(GPU_TARGET_HEIGHT));
+    s_View.lHeight = SDL_min(SDL_max(lScaled, lFloor), TARGET_HEIGHT_MAX);
     s_View.lWidth = static_cast<uint32>(static_cast<float>(s_View.lHeight) * fShape + 0.5f);
     s_View.fScaleY = static_cast<float>(s_View.lHeight) / static_cast<float>(GPU_TARGET_HEIGHT);
     s_View.fScaleX = static_cast<float>(s_View.lWidth) / s_View.fWidth;
@@ -212,6 +218,14 @@ void GpuScissorRect(int32 lLeft, int32 lTop, int32 lRight, int32 lBottom, bool b
     pRect->h = SDL_max(lY1 - lY0, 0);
 }
 
+SDL_GPUGraphicsPipeline *GpuCreateGraphicsPipeline(SDL_GPUDevice *pDevice, const SDL_GPUGraphicsPipelineCreateInfo *pInfo)
+{
+    const uint64 lStart = SDL_GetPerformanceCounter();
+    SDL_GPUGraphicsPipeline *pPipeline = SDL_CreateGPUGraphicsPipeline(pDevice, pInfo);
+    DebugStatsAddFirstUse(DEBUG_FIRST_USE_PIPELINE, lStart, 0);
+    return pPipeline;
+}
+
 void GpuVertexAttribute(SDL_GPUVertexAttribute *pAttribute, uint32 lLocation, SDL_GPUVertexElementFormat Format, uint32 lOffset)
 {
     SDL_zerop(pAttribute);
@@ -245,10 +259,15 @@ void GpuSamplerInfo(SDL_GPUSamplerCreateInfo *pInfo, bool bLinear, SDL_GPUSample
 
 SDL_GPUTexture *GpuCreateTexture2D(SDL_GPUDevice *pDevice, uint32 lWidth, uint32 lHeight, uint32 lLevels)
 {
+    return GpuCreateTexture2DFormat(pDevice, lWidth, lHeight, lLevels, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+}
+
+SDL_GPUTexture *GpuCreateTexture2DFormat(SDL_GPUDevice *pDevice, uint32 lWidth, uint32 lHeight, uint32 lLevels, SDL_GPUTextureFormat Format)
+{
     SDL_GPUTextureCreateInfo Info;
     SDL_zero(Info);
     Info.type = SDL_GPU_TEXTURETYPE_2D;
-    Info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    Info.format = Format;
     Info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
     Info.width = lWidth;
     Info.height = lHeight;
@@ -277,14 +296,14 @@ SDL_GPUTransferBuffer *GpuCreateUploadBuffer(SDL_GPUDevice *pDevice, const void 
 }
 
 void GpuUploadTextureLevel(SDL_GPUCopyPass *pCopy, SDL_GPUTransferBuffer *pTransfer, uint32 lOffset, SDL_GPUTexture *pTexture, uint32 lLevel,
-    uint32 lLayer, uint32 lWidth, uint32 lHeight)
+    uint32 lLayer, uint32 lWidth, uint32 lHeight, uint32 lRowTexels, uint32 lRows)
 {
     SDL_GPUTextureTransferInfo Source;
     SDL_zero(Source);
     Source.transfer_buffer = pTransfer;
     Source.offset = lOffset;
-    Source.pixels_per_row = lWidth;
-    Source.rows_per_layer = lHeight;
+    Source.pixels_per_row = lRowTexels ? lRowTexels : lWidth;
+    Source.rows_per_layer = lRows ? lRows : lHeight;
     SDL_GPUTextureRegion Region;
     SDL_zero(Region);
     Region.texture = pTexture;
@@ -554,6 +573,20 @@ bool GpuCanDisableVSync(SDL_GPUDevice *pDevice, SDL_Window *pWindow)
     return UnsyncedPresentMode(pDevice, pWindow) != SDL_GPU_PRESENTMODE_VSYNC;
 }
 
+bool GpuVSyncWanted()
+{
+    return Settings().bVSync && !DeterministicSDL();
+}
+
+bool GpuSwapchainPaces(const SGpuSDL *pGpu, uint32 lFrameRate)
+{
+    if (!pGpu->bPresented || !GpuVSyncWanted())
+        return false;
+    const SDL_DisplayMode *pMode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(pGpu->pWindow));
+    // A rate within a hertz of the refresh is the refresh (59.94 Hz panels).
+    return pMode && pMode->refresh_rate > 0.0f && static_cast<float>(lFrameRate) + 1.0f >= pMode->refresh_rate;
+}
+
 void GpuApplyDisplaySettings(SDL_GPUDevice *pDevice, SDL_Window *pWindow)
 {
     const SSettingsSDL &Display = Settings();
@@ -590,9 +623,7 @@ void GpuApplyDisplaySettings(SDL_GPUDevice *pDevice, SDL_Window *pWindow)
     }
     SDL_SyncWindow(pWindow);
     if (pDevice) {
-        const SDL_GPUPresentMode Mode = Settings().bVSync && !DeterministicSDL()
-            ? SDL_GPU_PRESENTMODE_VSYNC
-            : UnsyncedPresentMode(pDevice, pWindow);
+        const SDL_GPUPresentMode Mode = GpuVSyncWanted() ? SDL_GPU_PRESENTMODE_VSYNC : UnsyncedPresentMode(pDevice, pWindow);
         SDL_SetGPUSwapchainParameters(pDevice, pWindow, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, Mode);
     }
 }
@@ -851,12 +882,13 @@ static SDL_GPUTexture *Composite(SGpuSDL *pGpu, SDL_GPUTexture *pComposed)
     const SDL_WindowFlags lFlags = SDL_GetWindowFlags(pGpu->pWindow);
     if (lFlags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED))
         return 0;
-    const uint64 lAcquireStart = SDL_GetPerformanceCounter();
+    const uint64 lAcquireStart = SDL_GetTicksNS();
     const bool bAcquired = SDL_WaitAndAcquireGPUSwapchainTexture(pGpu->pCommands, pGpu->pWindow, &pSwapchain, &lWidth, &lHeight);
-    DebugStatsAddSwapchainWait(static_cast<float>(static_cast<double>(SDL_GetPerformanceCounter() - lAcquireStart) * 1000.0 /
-        static_cast<double>(SDL_GetPerformanceFrequency())));
+    pGpu->lAcquireWaitNS = SDL_GetTicksNS() - lAcquireStart;
+    DebugStatsAddSwapchainWait(static_cast<float>(static_cast<double>(pGpu->lAcquireWaitNS) / SDL_NS_PER_MS));
     if (!bAcquired || !pSwapchain)
         return 0;
+    pGpu->bPresented = true;
     if (!pComposed) {
         BlitPicture(pGpu, pSwapchain, lWidth, lHeight);
         return pSwapchain;
@@ -966,6 +998,8 @@ void GpuEndFrame(SGpuSDL *pGpu)
         DebugUiRender(pGpu->pCommands, pComposed);
     }
     SDL_GPUTexture *pSwapchain = 0;
+    pGpu->bPresented = false;
+    pGpu->lAcquireWaitNS = 0;
     if (pGpu->bSwapchain)
         pSwapchain = Composite(pGpu, pComposed);
     if (!pComposed)

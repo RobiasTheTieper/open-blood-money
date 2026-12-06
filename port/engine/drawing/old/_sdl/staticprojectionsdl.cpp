@@ -282,7 +282,7 @@ static SDL_GPUGraphicsPipeline *CreatePipeline(SDL_GPUDevice *pDevice, SDL_GPUTe
     Info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     Info.target_info.color_target_descriptions = &Target;
     Info.target_info.num_color_targets = 1;
-    return SDL_CreateGPUGraphicsPipeline(pDevice, &Info);
+    return GpuCreateGraphicsPipeline(pDevice, &Info);
 }
 
 static bool ProjectionOpen(SGpuSDL *pGpu)

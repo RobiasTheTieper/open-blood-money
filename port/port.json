@@ -43,6 +43,11 @@
     "url": "https://www.lua.org/ftp/lua-5.5.1.tar.gz",
     "sha256": "1c4b4068d67061f2a2231ad2b5422e77acea1487ea9890f6320af614f4373dce"
   },
+  "astcenc": {
+    "version": "5.7.1",
+    "url": "https://github.com/ARM-software/astc-encoder/archive/refs/tags/5.7.1.tar.gz",
+    "sha256": "37ff3928c4c156fb3ac0d1adb5df144ff9c5cdbc8a8e1ffeb20229cc7f35c767"
+  },
   "game_source_prefixes": [
     "src/hitman3/",
     "src/engine/",
