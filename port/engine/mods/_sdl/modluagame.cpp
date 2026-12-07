@@ -6,6 +6,7 @@
 #include "engine/mods/_sdl/modluastate.h"
 #include "hitman3/hitman3/_sdl/reprisaloptionssdl.h"
 #include "engine/system/_sdl/sysinputsdl.h"
+#include "engine/system/_sdl/sysinterfacesdl.h"
 #include "engine/system/_sdl/inputportsdl.h"
 #include "engine/system/_sdl/portstring.h"
 #include "hitman3/gui/ingamemenus.h"
@@ -325,6 +326,14 @@ static int LuaTimeNow(lua_State *L)
     return 1;
 }
 
+// The frame limiter's rate in frames a second: the launcher's FRAME RATE, or
+// the display's refresh for Match display.
+static int LuaTimeFrameLimit(lua_State *L)
+{
+    lua_pushinteger(L, static_cast<lua_Integer>(FrameRateSDL()));
+    return 1;
+}
+
 // This mod's ceiling on the game time scale: the game runs at the lower of it
 // and the other mods' scales, as Reprisal's Instinct slows time. The audio
 // pitch does not follow it. 1 or nil takes it back.
@@ -344,6 +353,7 @@ static const luaL_Reg s_aObmTimeGameFunctions[] = {
     { "is_paused", LuaTimeIsPaused },
     { "real_dt", LuaTimeRealDt },
     { "now", LuaTimeNow },
+    { "frame_limit", LuaTimeFrameLimit },
     { "set_scale_cap", LuaTimeSetScaleCap },
     { 0, 0 }
 };

@@ -169,6 +169,7 @@ Tags and patrols end when the actor dies or the scene unloads.
 | `obm.time.is_paused()` | `true` while the game is paused, by a mod or by the game |
 | `obm.time.real_dt()` | Seconds since the last frame in real time, at most 0.25: unlike `dt`, it runs while the game is paused or slowed |
 | `obm.time.now()` | Seconds since the port started, in real time |
+| `obm.time.frame_limit()` | The frame limiter's rate in frames a second: the launcher's FRAME RATE, or the display's refresh rate for Match display |
 | `obm.physics.ragdoll(ref [, fx=0, fy=1, fz=0, force=25])` | `true` for an actor. Kills it, credited to 47, and throws it along `(fx, fy, fz)`. |
 | `obm.camera.set_fov(scale)` | Scales the field of view, clamped to 0.5..1.75 |
 | `obm.camera.shake(intensity [, duration=0.35])` | Shakes the camera |

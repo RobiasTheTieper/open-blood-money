@@ -5079,6 +5079,55 @@ static void DrawInto(SDL_GPUCommandBuffer *pCommands, ImDrawData *pDrawData, SDL
 // Draws the frame into a texture of the window's size and writes it as a PNG.
 static void CaptureFrame(SDL_GPUCommandBuffer *pCommands, ImDrawData *pDrawData, uint32 lWidth, uint32 lHeight);
 
+// The built-in FPS counter mod's counter (port/builtin_mods/fps_counter), drawn
+// here as in play, since the launcher runs no mods: the frames of the last
+// half second in the top left corner, green within 5% of the rate the frames
+// are paced at, yellow within 20%, red below that. The launcher presents with
+// vertical sync, so that rate is the display's refresh rate.
+static void DrawFpsCounter()
+{
+    static Uint64 s_lStartNs;
+    static uint32 s_lFrames;
+    static float s_fRate;
+    const SModSettingDef *pShow = ModManagerFindSetting("openblood.fps_counter", "show");
+    if (!pShow || !pShow->bValueBool) {
+        s_lStartNs = 0;
+        s_fRate = 0.0f;
+        return;
+    }
+    const Uint64 lNowNs = SDL_GetTicksNS();
+    if (!s_lStartNs) {
+        s_lStartNs = lNowNs;
+        s_lFrames = 0;
+        return;
+    }
+    s_lFrames++;
+    const Uint64 lElapsedNs = lNowNs - s_lStartNs;
+    if (lElapsedNs >= SDL_NS_PER_SECOND / 2) {
+        s_fRate = static_cast<float>(static_cast<double>(s_lFrames) * 1e9 / static_cast<double>(lElapsedNs));
+        s_lFrames = 0;
+        s_lStartNs = lNowNs;
+    }
+    if (s_fRate <= 0.0f)
+        return;
+    const SDL_DisplayMode *pMode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(s_Launcher.pWindow));
+    const float fLimit = pMode && pMode->refresh_rate > 0.0f ? pMode->refresh_rate : s_fRate;
+    const float fShare = s_fRate / fLimit;
+    const ImU32 lColor = fShare >= 0.95f ? IM_COL32(0x5a, 0xd2, 0x5a, 0xff)
+        : fShare >= 0.80f                ? IM_COL32(0xf0, 0xc8, 0x38, 0xff)
+                                         : IM_COL32(0xe8, 0x34, 0x3c, 0xff);
+    char szText[32];
+    SDL_snprintf(szText, sizeof(szText), "%d FPS", static_cast<int>(s_fRate + 0.5f));
+    const ImVec2 Display = ImGui::GetIO().DisplaySize;
+    const float fSize = Display.y * 0.02f;
+    const ImVec2 Text = TextSize(BoldFont(), fSize, szText);
+    const float fPad = fSize * 0.3f;
+    const ImVec2 Corner(Display.y * 0.01f, Display.y * 0.01f);
+    ImDrawList *pDraw = ImGui::GetForegroundDrawList();
+    pDraw->AddRectFilled(Corner, ImVec2(Corner.x + Text.x + fPad * 2.0f, Corner.y + Text.y + fPad), IM_COL32(6, 6, 7, 140));
+    TextAt(pDraw, BoldFont(), fSize, ImVec2(Corner.x + fPad, Corner.y + fPad * 0.5f), lColor, szText);
+}
+
 static void RenderFrame()
 {
     ImGui_ImplSDLGPU3_NewFrame();
@@ -5086,6 +5135,7 @@ static void RenderFrame()
     UpdateMenuGamepad();
     ImGui::NewFrame();
     DrawFrame();
+    DrawFpsCounter();
     ImGui::Render();
     SDL_GPUCommandBuffer *pCommands = SDL_AcquireGPUCommandBuffer(s_Launcher.pDevice);
     if (!pCommands)
