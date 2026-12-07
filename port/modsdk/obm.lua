@@ -1222,6 +1222,10 @@ function obm.time.real_dt() end
 ---@return number
 function obm.time.now() end
 
+---The frame limiter's rate in frames a second: the launcher's FRAME RATE, or the display's refresh rate for Match display.
+---@return number
+function obm.time.frame_limit() end
+
 ---@class obm.physics
 obm.physics = {}
 
