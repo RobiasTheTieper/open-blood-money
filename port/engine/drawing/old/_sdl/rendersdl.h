@@ -33,6 +33,8 @@ public:
     void UpdateFlipCallBacks();
     void WaitForNextFrame();
 
+    // The picture's command buffer, then the present's (GpuSubmitScene).
+    void RenderScene();
     void Present();
     void PresentOverlay(float fLeft, float fTop, float fRight, float fBottom, uint32 lColor, uint32 lAlpha);
 

@@ -17,7 +17,7 @@ To rebuild the original PlayStation 2 executable and check it byte for byte, see
   ```
 - On macOS, the Xcode command line tools and `ninja` (`brew install ninja`). The build targets Apple silicon and macOS 11.
 
-`make port-setup` downloads and builds everything else into `tools/third_party/port/`, at the versions [`port/port.json`](../../port/port.json) pins: SDL3, a minimal LGPL FFmpeg for the movies, Dear ImGui, Lua 5.5 and the shader tools. It uses the system's `cmake` and `ninja` when both are installed, and otherwise installs the pinned ones with the uv that `make helpers` sets up.
+`make port-setup` downloads and builds everything else into `tools/third_party/port/`, at the versions [`port/port.json`](../../port/port.json) pins: SDL3, a minimal LGPL FFmpeg for the movies, Dear ImGui, Lua 5.5 and the shader tools. It uses the system's `cmake` and `ninja` when both are installed, and otherwise installs the pinned ones with the uv that `make helpers` sets up. The patches in `port/patches/<library>/` are applied to that library's release source with `patch -p1` (so `patch` must be installed); when they change, the next `make port-setup` or `make port-windows-setup` extracts the source again and rebuilds the library.
 
 ## Linux and macOS
 

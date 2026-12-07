@@ -234,7 +234,7 @@ void ZRenderSDL::WaitForNextFrame()
     m_FPS = FrameRateSDL();
 }
 
-void ZRenderSDL::Present()
+void ZRenderSDL::RenderScene()
 {
     if (!m_bGpu)
         return;
@@ -242,6 +242,14 @@ void ZRenderSDL::Present()
     if (!pCommands)
         return;
     DrawListSubmit(&m_DrawList, pCommands);
+    GpuSubmitScene(&m_Gpu);
+}
+
+void ZRenderSDL::Present()
+{
+    if (!m_bGpu)
+        return;
+    RenderScene();
     GpuEndFrame(&m_Gpu);
 }
 
@@ -258,19 +266,46 @@ void ZRenderSDL::Flip()
     double dStart = RenderMilliseconds();
     DebugUiBeginFrame();
     DebugStatsAddOverlay(static_cast<float>(RenderMilliseconds() - dStart));
-    // The frame limiter waits for the frame's slot before Present, not after:
-    // the frames then reach the swapchain one slot apart whatever the update
-    // cost, and a slower update (a texture decoded on first sight, a script
-    // burst) uses the frame's idle time instead of delaying its Present.
+    // The frame limiter waits for the frame's slot after the picture is
+    // recorded and submitted and before the present, not after it: the frames
+    // then reach the swapchain one slot apart whatever the update and the
+    // recording cost, and a slower one (a texture decoded on first sight, a
+    // burst of new meshes, a script burst) uses the frame's idle time instead
+    // of delaying its present.
+    const uint64 lSceneStart = SDL_GetTicksNS();
+    dStart = RenderMilliseconds();
+    if (m_bGpu)
+        RenderScene();
+    const float fSceneMs = static_cast<float>(RenderMilliseconds() - dStart);
+    const uint64 lSceneEnd = SDL_GetTicksNS();
     dStart = RenderMilliseconds();
     const uint64 lWaitStart = SDL_GetTicksNS();
     WaitForNextFrame();
     DebugStatsAddWait(static_cast<float>(RenderMilliseconds() - dStart));
     dStart = RenderMilliseconds();
     const uint64 lPresentStart = SDL_GetTicksNS();
-    Present();
+    if (m_bGpu)
+        GpuEndFrame(&m_Gpu);
     const uint64 lPresentEnd = SDL_GetTicksNS();
-    DebugStatsAddRender(static_cast<float>(RenderMilliseconds() - dStart));
+    static int32 s_lSlowPresentMs = -1;
+    if (s_lSlowPresentMs < 0) {
+        const char *pszSlow = SDL_getenv("OPENBLOOD_TRACE_SLOW_PRESENT");
+        s_lSlowPresentMs = pszSlow ? SDL_atoi(pszSlow) : 0;
+    }
+    if (s_lSlowPresentMs > 0 &&
+        (lPresentEnd - lPresentStart) + (lSceneEnd - lSceneStart) >= static_cast<uint64>(s_lSlowPresentMs) * SDL_NS_PER_MS) {
+        const double dTick = 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency());
+        SDL_Log("slow render at frame %u: scene %.2f ms, present %.2f ms: upload %.2f (textures %u %.2f, meshes %u %.2f), passes %.2f, "
+                "calls %.2f, finish %.2f, scene submit %.2f, acquire %.2f, submit %.2f",
+            DebugStatsFrame(), static_cast<double>(lSceneEnd - lSceneStart) / SDL_NS_PER_MS,
+            static_cast<double>(lPresentEnd - lPresentStart) / SDL_NS_PER_MS,
+            static_cast<double>(g_DebugPresent.lUpload) * dTick, g_DebugPresent.lTextureUploads,
+            static_cast<double>(g_DebugPresent.lTextureUpload) * dTick, g_DebugPresent.lMeshUploads,
+            static_cast<double>(g_DebugPresent.lMeshUpload) * dTick, static_cast<double>(g_DebugPresent.lPassRuns) * dTick,
+            static_cast<double>(g_DebugPresent.lCalls) * dTick, static_cast<double>(g_DebugPresent.lFinish) * dTick,
+            static_cast<double>(g_DebugPresent.lSceneSubmit) * dTick, static_cast<double>(m_Gpu.lAcquireWaitNS) / SDL_NS_PER_MS, static_cast<double>(g_DebugPresent.lSubmit) * dTick);
+    }
+    DebugStatsAddRender(fSceneMs + static_cast<float>(RenderMilliseconds() - dStart));
     // The frame's own work: from the end of the last Present to this frame's
     // wait, and this Present less its wait for a drawable.
     static uint64 s_lLastPresentEnd;

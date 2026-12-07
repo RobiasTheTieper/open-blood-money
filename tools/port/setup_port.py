@@ -14,6 +14,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from port_units import ROOT, load_port_config
 
 PORT_TOOLS = ROOT / "tools/third_party/port"
+# port/patches/<dependency>/*.patch: changes to a dependency's release source,
+# applied in name order with patch -p1 when the source is extracted.
+PATCHES = ROOT / "port/patches"
+PATCH_STAMP = ".openblood-patches"
 VENV = PORT_TOOLS / "venv"
 
 
@@ -85,14 +89,42 @@ def zlib_prefix(config):
     return PORT_TOOLS / f"zlib-{config['zlib']['version']}"
 
 
+def patch_files(name):
+    return sorted((PATCHES / name).glob("*.patch"))
+
+
+def patch_stamp(name):
+    """A digest of the dependency's patches, "" for none: the source and anything built from it record the one they have."""
+    if not patch_files(name):
+        return ""
+    digest = hashlib.sha256()
+    for patch in patch_files(name):
+        digest.update(patch.name.encode())
+        digest.update(patch.read_bytes().replace(b"\r\n", b"\n"))
+    return digest.hexdigest()
+
+
+def read_stamp(directory):
+    stamp = directory / PATCH_STAMP
+    return stamp.read_text().strip() if stamp.exists() else ""
+
+
 def dependency_source(config, name, directory_name):
     package = config[name]
     source = PORT_TOOLS / "src" / directory_name
+    stamp = patch_stamp(name)
+    if (source / "CMakeLists.txt").exists() and read_stamp(source) != stamp:
+        # Extracted before these patches: start again from the release.
+        shutil.rmtree(source)
     if not (source / "CMakeLists.txt").exists():
         archive = PORT_TOOLS / "downloads" / package["url"].rsplit("/", 1)[1]
         download(package["url"], archive, package["sha256"])
         source.parent.mkdir(parents=True, exist_ok=True)
         extract_archive(archive, source.parent)
+        for patch in patch_files(name):
+            subprocess.run(["patch", "-p1", "--batch", "--forward", "-i", str(patch)], cwd=source, check=True)
+        if stamp:
+            (source / PATCH_STAMP).write_text(stamp + "\n")
     return source
 
 
@@ -113,7 +145,8 @@ def macos_target_flags():
 
 def build_sdl(config, cmake, ninja):
     prefix = sdl_prefix(config)
-    if (prefix / "include/SDL3/SDL.h").exists() and any(prefix.glob("lib*/libSDL3.a")):
+    if ((prefix / "include/SDL3/SDL.h").exists() and any(prefix.glob("lib*/libSDL3.a"))
+            and read_stamp(prefix) == patch_stamp("sdl3")):
         return prefix
     source = sdl_source(config)
     build = PORT_TOOLS / "build" / f"sdl3-{config['sdl3']['version']}"
@@ -127,6 +160,7 @@ def build_sdl(config, cmake, ninja):
     subprocess.run(configure, check=True, env=compiler_environment())
     subprocess.run([cmake, "--build", str(build)], check=True)
     subprocess.run([cmake, "--install", str(build)], check=True)
+    (prefix / PATCH_STAMP).write_text(patch_stamp("sdl3") + "\n")
     return prefix
 
 
@@ -377,10 +411,13 @@ def write_windows_toolchain(config, zig):
 
 def build_windows_sdl(config, cmake, ninja, toolchain):
     prefix = windows_prefix(config)
-    if (prefix / "include/SDL3/SDL.h").exists():
+    # The prefix also holds zlib and FFmpeg, so SDL's stamp has its own name.
+    stamp = prefix / f"sdl3{PATCH_STAMP}"
+    if (prefix / "include/SDL3/SDL.h").exists() and stamp.exists() and stamp.read_text().strip() == patch_stamp("sdl3"):
         return prefix
     source = sdl_source(config)
     build = windows_root(config) / "build" / f"sdl3-{config['sdl3']['version']}"
+    shutil.rmtree(build, ignore_errors=True)
     configure = [cmake, "-S", str(source), "-B", str(build), "-G", "Ninja",
                  f"-DCMAKE_MAKE_PROGRAM={ninja}", f"-DCMAKE_TOOLCHAIN_FILE={toolchain}",
                  "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_INSTALL_PREFIX={prefix}",
@@ -388,6 +425,7 @@ def build_windows_sdl(config, cmake, ninja, toolchain):
     subprocess.run(configure, check=True)
     subprocess.run([cmake, "--build", str(build)], check=True)
     subprocess.run([cmake, "--install", str(build)], check=True)
+    stamp.write_text(patch_stamp("sdl3") + "\n")
     return prefix
 
 

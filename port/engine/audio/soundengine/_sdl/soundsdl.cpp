@@ -812,7 +812,12 @@ SDecodedWave *StartPcStreamedWave(uint32 lHeaderOffset, const SWaveHeaderRecord 
     const size_t lBytes = static_cast<size_t>(pEntry->lFrames) * pEntry->lChannels * sizeof(int16);
     if (lBytes > static_cast<size_t>(PC_WAVE_MAX_BYTES))
         return 0;
+    const uint64 lOpenStart = SDL_GetTicksNS();
     SPcStreamReader *pReader = PcStreamOpen(pEntry);
+    static const bool s_bTraceOpen = SDL_getenv("OPENBLOOD_TRACE_STREAM_OPEN") != 0;
+    if (s_bTraceOpen)
+        SDL_Log("sound: opened %s (codec %u, %u frames) in %.2f ms", pEntry->pszName, pEntry->lCodec, pEntry->lFrames,
+            static_cast<double>(SDL_GetTicksNS() - lOpenStart) / 1e6);
     if (!pReader)
         return 0;
     int16 *pPcm = static_cast<int16 *>(SDL_malloc(lBytes));

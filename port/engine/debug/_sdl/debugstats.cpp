@@ -34,6 +34,7 @@ extern uint32 g_ScriptMessageCounts[0x10000];
 #endif
 
 static SDebugStatBuffer s_Stats;
+SDebugPresentTiming g_DebugPresent;
 
 // OPENBLOOD_PERF_LOG=N: every N frames, one line with the frames' averages and
 // worst case, for comparing builds from the command line (the performance
@@ -64,6 +65,35 @@ struct SPerfLog {
 
 static SPerfLog s_PerfLog = { -1 };
 static uint64 s_lLastPresent;
+static float s_fLastPresentMs;
+
+// OPENBLOOD_PERF_CSV=path: one line a frame with its timings, for finding the
+// frames that miss a capped rate and what took their time.
+static SDL_IOStream *s_pPerfCsv;
+static bool s_bPerfCsvOpened;
+
+static void PerfCsvSample(const SDebugFrameStats &Sample)
+{
+    if (!s_bPerfCsvOpened) {
+        s_bPerfCsvOpened = true;
+        if (const char *pszPath = SDL_getenv("OPENBLOOD_PERF_CSV")) {
+            s_pPerfCsv = SDL_IOFromFile(pszPath, "w");
+            if (s_pPerfCsv)
+                SDL_IOprintf(s_pPerfCsv, "frame,frame_ms,update_ms,overlay_ms,wait_ms,render_ms,swapchain_ms,present_ms,first_use_ms,"
+                                         "pipelines,textures,meshes,calls,script_calls\n");
+        }
+    }
+    if (!s_pPerfCsv)
+        return;
+    SDL_IOprintf(s_pPerfCsv, "%u,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%u,%u,%u,%u,%u\n", s_Stats.lFrames,
+        static_cast<double>(Sample.fFrameMs), static_cast<double>(Sample.fBetweenMs), static_cast<double>(Sample.fOverlayMs),
+        static_cast<double>(Sample.fWaitMs), static_cast<double>(Sample.fRenderMs), static_cast<double>(Sample.fSwapchainMs),
+        static_cast<double>(s_fLastPresentMs),
+        static_cast<double>(Sample.afFirstUseMs[0] + Sample.afFirstUseMs[1] + Sample.afFirstUseMs[2]), Sample.aFirstUseCount[0],
+        Sample.aFirstUseCount[1], Sample.aFirstUseCount[2], Sample.lDrawCalls, Sample.lScriptCalls);
+    if ((s_Stats.lFrames & 255) == 0)
+        SDL_FlushIO(s_pPerfCsv);
+}
 
 static void PerfLogSample(const SDebugFrameStats &Sample)
 {
@@ -184,6 +214,7 @@ void DebugStatsBeginGameFrame(uint32 lDrawCalls, uint32 lVertices, uint32 lIndic
     s_Stats.lWrite = (s_Stats.lWrite + 1) % DEBUG_STATS_SAMPLES;
     memset(&CurrentSample(), 0, sizeof(SDebugFrameStats));
     PerfLogSample(Sample);
+    PerfCsvSample(Sample);
     static const bool s_bTrace = SDL_getenv("OPENBLOOD_DEBUG_UI_TRACE") != 0;
     if (s_bTrace && Sample.lDrawCalls && s_Stats.lFrames % 50 == 0)
         SDL_Log("debug stats: %.2f ms, engine update %.2f ms, %u draw calls, %u script calls, heap %.1f of %.1f MB, "
@@ -237,6 +268,8 @@ void DebugStatsAddRender(float fMs)
     CurrentSample().fRenderMs += fMs;
     // Called as Present returns.
     const uint64 lNow = SDL_GetPerformanceCounter();
+    if (s_lLastPresent)
+        s_fLastPresentMs = static_cast<float>(static_cast<double>(lNow - s_lLastPresent) * 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency()));
     if (s_PerfLog.lEvery > 0 && s_lLastPresent) {
         const double dMs = static_cast<double>(lNow - s_lLastPresent) * 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency());
         s_PerfLog.lPresents++;

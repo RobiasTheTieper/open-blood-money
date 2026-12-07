@@ -32,7 +32,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: tools/third_party/port
-          key: port-linux-ubuntu-24.04-${{ hashFiles('port/port.json', 'tools/port/setup_port.py') }}
+          key: port-linux-ubuntu-24.04-${{ hashFiles('port/port.json', 'port/patches/**', 'tools/port/setup_port.py') }}
       - name: Install SDL3, FFmpeg, Dear ImGui, Lua and the shader tools
         run: make port-setup
       - name: Check that the generated shader blob is up to date
@@ -69,7 +69,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: tools/third_party/port
-          key: port-windows-ubuntu-24.04-${{ hashFiles('port/port.json', 'tools/port/setup_port.py') }}
+          key: port-windows-ubuntu-24.04-${{ hashFiles('port/port.json', 'port/patches/**', 'tools/port/setup_port.py') }}
       - name: Install zig and static SDL3, zlib and FFmpeg for x86_64-windows-gnu
         run: make port-windows-setup
       - name: Build the port
@@ -98,7 +98,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: tools/third_party/port
-          key: port-macos-macos-15-intel-arm64-${{ hashFiles('port/port.json', 'tools/port/setup_port.py') }}
+          key: port-macos-macos-15-intel-arm64-${{ hashFiles('port/port.json', 'port/patches/**', 'tools/port/setup_port.py') }}
       - name: Install SDL3, FFmpeg, Dear ImGui, Lua and the shader tools
         run: make port-setup
       - name: Build the port
@@ -127,7 +127,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: tools/third_party/port
-          key: port-ios-macos-15-intel-arm64-${{ hashFiles('port/port.json', 'tools/port/setup_port.py', 'tools/port/build_mobile.py') }}
+          key: port-ios-macos-15-intel-arm64-${{ hashFiles('port/port.json', 'port/patches/**', 'tools/port/setup_port.py', 'tools/port/build_mobile.py') }}
       - name: Build and package
         run: python3 tools/port/build_mobile.py ios --version "$GITHUB_REF_NAME"
       - name: Verify iOS device executable
@@ -159,7 +159,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: tools/third_party/port
-          key: port-android-ubuntu-24.04-${{ hashFiles('port/port.json', 'tools/port/setup_port.py', 'tools/port/build_mobile.py') }}
+          key: port-android-ubuntu-24.04-${{ hashFiles('port/port.json', 'port/patches/**', 'tools/port/setup_port.py', 'tools/port/build_mobile.py') }}
       - name: Write the release signing key
         env:
           OB_ANDROID_KEYSTORE_BASE64: ${{ secrets.OB_ANDROID_KEYSTORE_BASE64 }}

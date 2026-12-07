@@ -8,10 +8,10 @@ enum {
     DRAWLIST_MAX_INDICES = 393216,
     DRAWLIST_MAX_CALLS = 16384,
     DRAWLIST_MAX_UNIFORMS = 8192,
-    DRAWLIST_MAX_PIPELINES = 256,
+    DRAWLIST_MAX_PIPELINES = 512,
     // Open-addressed index into the pipelines by draw state (a power of two
     // above DRAWLIST_MAX_PIPELINES, so a probe always ends at an empty slot).
-    DRAWLIST_PIPELINE_HASH = 1024,
+    DRAWLIST_PIPELINE_HASH = 2048,
     DRAWLIST_MAX_PASSES = 64,
     DRAWLIST_GROWTH = 8,
     // Programs the draw list creates, by position in port/shaders/shaders.json.

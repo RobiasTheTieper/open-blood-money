@@ -73,6 +73,8 @@ struct SGpuSDL {
     bool bDepthSampler;
     bool bStencil;
     SDL_GPUCommandBuffer *pCommands;
+    // GpuSubmitScene has submitted this frame's picture; GpuEndFrame presents it.
+    bool bSceneSubmitted;
     bool bSwapchain;
     // The last frame got a drawable and was presented (a hidden or minimised
     // window's frames are not), and how long it waited for that drawable.
@@ -118,7 +120,15 @@ SDL_GPUTexture *GpuReflectTarget(SGpuSDL *pGpu);
 // pReflectDepthTarget, created the first time it is asked for.
 SDL_GPUTexture *GpuReflectDepthTarget(SGpuSDL *pGpu);
 void GpuClose(SGpuSDL *pGpu);
+// A frame is drawn in two command buffers. GpuBeginFrame's holds the picture:
+// the uploads, the passes and the draws, submitted by GpuSubmitScene. Then
+// GpuEndFrame's takes a drawable, copies the picture to it, draws the overlay
+// and presents. Between the two the frame limiter waits for the frame's slot,
+// so the time the picture takes to record (a burst of new meshes and
+// textures) never delays its present: only the short second buffer follows
+// the wait.
 SDL_GPUCommandBuffer *GpuBeginFrame(SGpuSDL *pGpu);
+void GpuSubmitScene(SGpuSDL *pGpu);
 void GpuEndFrame(SGpuSDL *pGpu);
 bool GpuWritePNG(const char *pszPath, const uint8 *pPixels, uint32 lWidth, uint32 lHeight, bool bKeepAlpha = false);
 

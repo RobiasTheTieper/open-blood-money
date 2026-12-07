@@ -10,4 +10,8 @@ With vertical sync on, the display's refresh caps the rate: 144 fps on a 60 Hz d
 
 Phones and tablets start with vertical sync on: their screens never tear, so presenting without it only drops frames. On Android the game also tells the system its frame rate, so a 90 or 120 Hz screen can switch to a refresh rate the frames divide evenly. On Android 13 and later it reports each frame's work to the system's performance hints, so that the processor is not clocked down between frames and then too slow for the next busy one. Ragdolls and cloth are simulated in steps (up to 40 a second each, 50 for cloth with PC physics), so above those rates their motion is shown in steps.
 
-[Frame timing](../development/port/frame-timing.md) explains the simulation steps and the measurements at 30 and 144 fps.
+The game prepares its graphics pipelines when it starts, before a mission loads, rather than the first time each is needed in play, so a new effect does not stall a frame. The first start after a graphics driver update can take a moment longer while the driver compiles them.
+
+At a 60 fps limit on a 144 Hz display each frame stays on screen for two or three refreshes, which looks less smooth than 60 fps on a 60 or 120 Hz display. Variable refresh (G-Sync or FreeSync) or a 120 or 240 Hz display mode avoids it.
+
+[Frame timing](../development/port/frame-timing.md) explains the simulation steps, the measurements at 30 and 144 fps, and what made frames miss a locked 60.

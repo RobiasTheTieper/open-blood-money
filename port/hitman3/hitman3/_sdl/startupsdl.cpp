@@ -203,6 +203,14 @@ void Run()
 
 static void RunGame()
 {
+    // The main thread updates, records and presents every frame, then sleeps
+    // to the next frame slot. At normal priority a program busy on every core
+    // at a higher priority (a streaming or capture program, say) keeps it from
+    // waking on time and the frame misses its slot: playing M11 at 60 fps with
+    // above-normal spinners on all 16 threads, 38% of the frames were late. It
+    // uses a fifth of a 60 fps frame, so running it first costs others little.
+    if (!SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_HIGH))
+        SDL_Log("startup: main thread priority: %s", SDL_GetError());
     if (setjmp(g_NukeRestart) == 0)
         Run();
     else

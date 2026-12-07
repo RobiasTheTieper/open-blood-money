@@ -58,6 +58,21 @@ void DebugStatsAddFirstUse(EDebugFirstUseSDL eKind, uint64 lStart, uint32 lBytes
 // More time for first-use work already counted (its upload to the GPU).
 void DebugStatsAddFirstUseTime(EDebugFirstUseSDL eKind, uint64 lStart);
 
+// Where a Present's time went, for OPENBLOOD_TRACE_SLOW_PRESENT=ms.
+struct SDebugPresentTiming {
+    uint64 lUpload;
+    uint64 lTextureUpload;
+    uint64 lMeshUpload;
+    uint64 lPassRuns;
+    uint64 lCalls;
+    uint64 lFinish;
+    uint64 lSceneSubmit;
+    uint64 lSubmit;
+    uint32 lTextureUploads;
+    uint32 lMeshUploads;
+};
+extern SDebugPresentTiming g_DebugPresent;
+
 const SDebugFrameStats &DebugStatsAt(uint32 lAge);
 uint32 DebugStatsCount();
 float DebugStatsAverageFrameMs(uint32 lSamples);

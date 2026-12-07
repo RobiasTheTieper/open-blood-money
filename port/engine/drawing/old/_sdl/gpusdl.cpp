@@ -985,12 +985,31 @@ static void Capture(SGpuSDL *pGpu, SDL_GPUTexture *pTexture, uint32 lWidth, uint
     pGpu->lCaptureCount++;
 }
 
-void GpuEndFrame(SGpuSDL *pGpu)
+void GpuSubmitScene(SGpuSDL *pGpu)
 {
     if (!pGpu->pCommands)
         return;
+    const uint64 lFinishStart = SDL_GetPerformanceCounter();
     GpuMovieUpload(pGpu);
     EnhanceFinishFrame(pGpu);
+    g_DebugPresent.lFinish = SDL_GetPerformanceCounter() - lFinishStart;
+    const uint64 lSubmitStart = SDL_GetPerformanceCounter();
+    SDL_SubmitGPUCommandBuffer(pGpu->pCommands);
+    g_DebugPresent.lSceneSubmit = SDL_GetPerformanceCounter() - lSubmitStart;
+    pGpu->pCommands = 0;
+    pGpu->bSceneSubmitted = true;
+}
+
+void GpuEndFrame(SGpuSDL *pGpu)
+{
+    if (pGpu->pCommands)
+        GpuSubmitScene(pGpu);
+    if (!pGpu->bSceneSubmitted)
+        return;
+    pGpu->bSceneSubmitted = false;
+    pGpu->pCommands = SDL_AcquireGPUCommandBuffer(pGpu->pDevice);
+    if (!pGpu->pCommands)
+        return;
     const bool bCapture = CaptureDue(pGpu);
     SDL_GPUTexture *pComposed = bCapture ? OverlayCaptureTarget(pGpu) : 0;
     if (pComposed) {
@@ -1009,8 +1028,11 @@ void GpuEndFrame(SGpuSDL *pGpu)
         Capture(pGpu, pComposed, s_lOverlayWidth, s_lOverlayHeight, bBgra);
     } else if (bCapture)
         Capture(pGpu, pGpu->pColorTarget, s_View.lWidth, s_View.lHeight, false);
-    else
+    else {
+        const uint64 lSubmitStart = SDL_GetPerformanceCounter();
         SDL_SubmitGPUCommandBuffer(pGpu->pCommands);
+        g_DebugPresent.lSubmit = SDL_GetPerformanceCounter() - lSubmitStart;
+    }
     if (g_lCaptureBurst > 0)
         g_lCaptureBurst--;
     pGpu->pCommands = 0;

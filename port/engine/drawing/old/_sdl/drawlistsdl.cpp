@@ -5,6 +5,9 @@
 #include "engine/drawing/old/_sdl/meshsdl.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/mods/_sdl/modlua.h"
+#include "engine/debug/_sdl/debugstats.h"
+#include "engine/drawing/old/_sdl/pipelineseedsdl.h"
+#include "engine/system/_sdl/userfiles.h"
 
 static const float GS_ALPHA_ONE = 128.0f;
 static const uint32 WHITE_PIXEL = 0xffffffff;
@@ -116,6 +119,8 @@ static void GrowGeometry(SDrawListSDL *pList)
     }
 }
 
+static void PrewarmPipelines(SDrawListSDL *pList);
+
 bool DrawListOpen(SDrawListSDL *pList, SGpuSDL *pGpu)
 {
     SDL_zerop(pList);
@@ -148,6 +153,7 @@ bool DrawListOpen(SDrawListSDL *pList, SGpuSDL *pGpu)
         }
     }
     DrawListReset(pList);
+    PrewarmPipelines(pList);
     return pList->pVertexBuffer && pList->pIndexBuffer && pList->pTransfer;
 }
 
@@ -705,6 +711,151 @@ static uint32 PipelineHash(const SDrawStateSDL *pState)
     return lHash & (DRAWLIST_PIPELINE_HASH - 1);
 }
 
+// The draw states pipelines were made for, kept in the user's cache folder
+// (pipelines.txt) and made again when the draw list opens, before a level is
+// loaded: a graphics driver compiles a pipeline when it is created, which
+// takes several milliseconds even on a fast PC the first time it meets it (a
+// new install, a driver update), so one first made in play misses frames.
+// A line is the program's name and the state's bytes in hex, its program
+// byte zero: the name survives programs being added to the manifest. The
+// header names the state's size and the file's version; a file with another
+// header is started again. s_apPipelineSeed (pipelineseedsdl.h) holds the states
+// a play through every mission made, for players who have not yet met them.
+static const char PIPELINE_FILE[] = "pipelines.txt";
+static const uint32 PIPELINE_FILE_VERSION = 1;
+static bool s_bPrewarming;
+static bool s_bPipelineFileChecked;
+
+static void PipelineFileHeader(char *pszHeader, size_t lSize)
+{
+    SDL_snprintf(pszHeader, lSize, "openblood pipelines %u %u", PIPELINE_FILE_VERSION, static_cast<uint32>(sizeof(SDrawStateSDL)));
+}
+
+static void FormatPipelineState(const SDrawStateSDL *pState, char *pszLine, size_t lSize)
+{
+    SDrawStateSDL State = *pState;
+    State.lShader = 0;
+    const uint8 *pBytes = reinterpret_cast<const uint8 *>(&State);
+    int lUsed = SDL_snprintf(pszLine, lSize, "%s ", g_aShaderBlobs[pState->lShader].pszName);
+    for (uint32 i = 0; i != sizeof(State) && lUsed > 0 && static_cast<size_t>(lUsed) + 3 < lSize; i++)
+        lUsed += SDL_snprintf(pszLine + lUsed, lSize - lUsed, "%02x", pBytes[i]);
+}
+
+static bool ParsePipelineState(const char *pszLine, SDrawStateSDL *pState)
+{
+    const char *pszSpace = SDL_strchr(pszLine, ' ');
+    if (!pszSpace)
+        return false;
+    const size_t lNameLength = static_cast<size_t>(pszSpace - pszLine);
+    uint32 lShader = g_lNrShaderBlobs;
+    for (uint32 i = 0; i != g_lNrShaderBlobs; i++) {
+        if (SDL_strlen(g_aShaderBlobs[i].pszName) == lNameLength && SDL_strncmp(g_aShaderBlobs[i].pszName, pszLine, lNameLength) == 0) {
+            lShader = i;
+            break;
+        }
+    }
+    if (lShader == g_lNrShaderBlobs || lShader > 255)
+        return false;
+    uint8 *pBytes = reinterpret_cast<uint8 *>(pState);
+    const char *pszHex = pszSpace + 1;
+    for (uint32 i = 0; i != sizeof(*pState); i++) {
+        const char szByte[3] = { pszHex[0], pszHex[0] ? pszHex[1] : '\0', '\0' };
+        char *pszEnd = 0;
+        const unsigned long lByte = SDL_strtoul(szByte, &pszEnd, 16);
+        if (pszEnd != szByte + 2)
+            return false;
+        pBytes[i] = static_cast<uint8>(lByte);
+        pszHex += 2;
+    }
+    pState->lShader = static_cast<uint8>(lShader);
+    return true;
+}
+
+static SDL_GPUGraphicsPipeline *FindPipeline(SDrawListSDL *pList, const SDrawStateSDL *pState);
+
+static void PrewarmLine(SDrawListSDL *pList, const char *pszLine, uint32 *plCount)
+{
+    SDrawStateSDL State;
+    if (!ParsePipelineState(pszLine, &State) || State.lShader >= SDL_arraysize(pList->apVertexShaders) || !pList->apVertexShaders[State.lShader])
+        return;
+    const uint32 lBefore = pList->lNrPipelines;
+    FindPipeline(pList, &State);
+    *plCount += pList->lNrPipelines - lBefore;
+}
+
+// The seed's and the file's states, made now. A file from another version
+// is replaced by one with only the header.
+static void PrewarmPipelines(SDrawListSDL *pList)
+{
+    const uint64 lStart = SDL_GetTicksNS();
+    uint32 lCount = 0;
+    s_bPrewarming = true;
+    for (uint32 i = 0; i != SDL_arraysize(s_apPipelineSeed); i++)
+        PrewarmLine(pList, s_apPipelineSeed[i], &lCount);
+    const uint32 lSeeded = lCount;
+    char szPath[USER_FILE_MAX_PATH];
+    UserCachePath(PIPELINE_FILE, szPath);
+    char szHeader[64];
+    PipelineFileHeader(szHeader, sizeof(szHeader));
+    size_t lSize = 0;
+    char *pText = static_cast<char *>(SDL_LoadFile(szPath, &lSize));
+    bool bCurrent = false;
+    if (pText) {
+        char *pLine = pText;
+        bool bFirst = true;
+        while (pLine && *pLine) {
+            char *pNext = SDL_strchr(pLine, '\n');
+            if (pNext)
+                *pNext++ = 0;
+            const size_t lLength = SDL_strlen(pLine);
+            if (lLength && pLine[lLength - 1] == '\r')
+                pLine[lLength - 1] = 0;
+            if (bFirst) {
+                bCurrent = SDL_strcmp(pLine, szHeader) == 0;
+                bFirst = false;
+                if (!bCurrent)
+                    break;
+            } else {
+                PrewarmLine(pList, pLine, &lCount);
+            }
+            pLine = pNext;
+        }
+        SDL_free(pText);
+    }
+    s_bPrewarming = false;
+    s_bPipelineFileChecked = bCurrent;
+    SDL_Log("pipelines: made %u ahead in %.1f ms (%u from the seed, %u from %s)", lCount,
+        static_cast<double>(SDL_GetTicksNS() - lStart) / SDL_NS_PER_MS, lSeeded, lCount - lSeeded, bCurrent ? szPath : "no file");
+}
+
+// A state first met in play, for PrewarmPipelines next time.
+static void RememberPipeline(const SDrawStateSDL *pState)
+{
+    char szPath[USER_FILE_MAX_PATH];
+    UserCachePath(PIPELINE_FILE, szPath);
+    SDL_IOStream *pFile = 0;
+    if (!s_bPipelineFileChecked) {
+        // No file, or one from another version: start it again.
+        if (!UserFileMakeParent(szPath))
+            return;
+        pFile = SDL_IOFromFile(szPath, "w");
+        if (pFile) {
+            char szHeader[64];
+            PipelineFileHeader(szHeader, sizeof(szHeader));
+            SDL_IOprintf(pFile, "%s\n", szHeader);
+        }
+        s_bPipelineFileChecked = true;
+    } else {
+        pFile = SDL_IOFromFile(szPath, "a");
+    }
+    if (!pFile)
+        return;
+    char szLine[128];
+    FormatPipelineState(pState, szLine, sizeof(szLine));
+    SDL_IOprintf(pFile, "%s\n", szLine);
+    SDL_CloseIO(pFile);
+}
+
 static SDL_GPUGraphicsPipeline *FindPipeline(SDrawListSDL *pList, const SDrawStateSDL *pState)
 {
     uint32 lSlot = PipelineHash(pState);
@@ -778,6 +929,12 @@ static SDL_GPUGraphicsPipeline *FindPipeline(SDrawListSDL *pList, const SDrawSta
     SDL_GPUGraphicsPipeline *pPipeline = GpuCreateGraphicsPipeline(pList->pGpu->pDevice, &Info);
     if (!pPipeline)
         SDL_Log("pipeline %s: %s", g_aShaderBlobs[pState->lShader].pszName, SDL_GetError());
+    if (pPipeline && !s_bPrewarming) {
+        RememberPipeline(pState);
+        static const bool s_bTracePipelines = SDL_getenv("OPENBLOOD_TRACE_PIPELINES") != 0;
+        if (s_bTracePipelines)
+            SDL_Log("pipeline %u at frame %u: %s", pList->lNrPipelines, DebugStatsFrame(), g_aShaderBlobs[pState->lShader].pszName);
+    }
     // Cache failed states too. Retrying an invalid shader or pipeline for
     // every draw can spend the entire frame in the graphics driver.
     pList->aPipelineStates[pList->lNrPipelines] = *pState;
@@ -807,11 +964,17 @@ static void Upload(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
             lIndexBytes = 0;
         }
     }
+    g_DebugPresent.lTextureUploads = pList->pTextureUploads->lNrPending;
+    g_DebugPresent.lMeshUploads = pList->pBufferUploads->lNrPending;
+    uint64 lT0 = SDL_GetPerformanceCounter();
     MeshPreparePending(pList);
     TexturePrepareUploads(pList);
     SDL_GPUCopyPass *pCopy = SDL_BeginGPUCopyPass(pCommands);
     TextureUploadPending(pList, pCopy);
+    uint64 lT1 = SDL_GetPerformanceCounter();
     MeshUploadPending(pList, pCopy);
+    g_DebugPresent.lTextureUpload = lT1 - lT0;
+    g_DebugPresent.lMeshUpload = SDL_GetPerformanceCounter() - lT1;
     SDL_GPUTransferBufferLocation Source;
     SDL_GPUBufferRegion Destination;
     if (lVertexBytes) {
@@ -875,7 +1038,15 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
     if (s_bTraceDrawList && pList->pGpu->lFrame % 50 == 0)
         SDL_Log("frame %u: %u calls, %u vertices, %u uniforms, %u passes%s", pList->pGpu->lFrame, pList->lNrCalls, pList->lNrVertices,
             pList->lNrUniforms, pList->lNrPasses, pList->bOverflow ? ", overflow" : "");
+    const uint64 lUploadStart = SDL_GetPerformanceCounter();
+    g_DebugPresent.lTextureUpload = 0;
+    g_DebugPresent.lMeshUpload = 0;
+    g_DebugPresent.lTextureUploads = 0;
+    g_DebugPresent.lMeshUploads = 0;
+    g_DebugPresent.lPassRuns = 0;
     Upload(pList, pCommands);
+    const uint64 lCallsStart = SDL_GetPerformanceCounter();
+    g_DebugPresent.lUpload = lCallsStart - lUploadStart;
     SDL_GPUTexture *pMainTarget = pList->pGpu->pColorTarget;
     SDL_GPUTexture *pOpenTarget = pMainTarget;
     SDL_GPUTexture *pMainDepth = 0;
@@ -921,8 +1092,11 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
         if (pCall->pPass) {
             bSkipping = false;
             ClosePass();
-            if (pCall->pPass->pRun)
+            if (pCall->pPass->pRun) {
+                const uint64 lRunStart = SDL_GetPerformanceCounter();
                 pCall->pPass->pRun(pCall->pPass->pData, pCommands);
+                g_DebugPresent.lPassRuns += SDL_GetPerformanceCounter() - lRunStart;
+            }
             pMainTarget = pCall->pPass->pColorTarget ? pCall->pPass->pColorTarget : pList->pGpu->pColorTarget;
             pMainDepth = pCall->pPass->pDepthTarget;
             pOpenTarget = pMainTarget;
@@ -1067,4 +1241,5 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
         DrawCallPrimitives(pPass, pCall);
     }
     ClosePass();
+    g_DebugPresent.lCalls = SDL_GetPerformanceCounter() - lCallsStart - g_DebugPresent.lPassRuns;
 }

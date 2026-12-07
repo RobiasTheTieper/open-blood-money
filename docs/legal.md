@@ -40,7 +40,7 @@ The port builds against pinned third-party libraries defined in [`port/port.json
 
 | Component | Version | Licence | How it is built |
 | --- | --- | --- | --- |
-| SDL3 | 3.4.18 | zlib License | Shared library on Linux (`libSDL3.so.0`), macOS (`libSDL3.0.dylib`) and Android (`libSDL3.so`); linked statically on Windows and iOS |
+| SDL3 | 3.4.18 | zlib License | Shared library on Linux (`libSDL3.so.0`), macOS (`libSDL3.0.dylib`) and Android (`libSDL3.so`); linked statically on Windows and iOS. Built with the changes in [`port/patches/sdl3/`](../port/patches/sdl3/), which mark the altered source |
 | Dear ImGui | 1.93.0 | MIT License | Linked statically on all targets |
 | Lua | 5.5.1 | MIT License | Linked statically on all targets |
 | zlib and minizip | 1.3.1 | zlib License | `minizip` (`contrib/minizip/ioapi.c`, `unzip.c`) is linked statically on all targets; `zlib` is linked statically on Windows and dynamically against the system library on Linux, macOS, Android and iOS |

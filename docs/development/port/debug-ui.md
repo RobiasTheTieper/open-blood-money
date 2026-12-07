@@ -42,7 +42,8 @@ perf: 600 frames, 16.67 ms a frame (60.0 fps, worst 19.41), update 5.33, overlay
 `update` runs from the end of one flip to the start of the next (the engine's
 work for the frame, input and the mod frame hooks included), `overlay` is
 `DebugUiBeginFrame` (the debug window and the mods' HUD drawing), `render` is
-`Present` with its `swapchain` wait, `wait` the frame limiter, and `cpu` the
+the picture's recording and submission before the frame limiter and the
+present after it, with its `swapchain` wait, `wait` the frame limiter, and `cpu` the
 frame less both waits: what the frame costs the main thread whatever the
 display's refresh. `presents every` is the time from one `Present` to the
 next, with its standard deviation and worst case: how evenly the frames reach
@@ -54,6 +55,19 @@ milliseconds, so a hitch line can cause the next. With
 `OPENBLOOD_DETERMINISTIC=1` the clock is virtual and the scripts' time budget
 (`ZScheduledUpdate::m_lMaxCyclesToRun`) is counted in clock reads, so `update`
 is lower than in real time; compare runs in the same mode.
+
+`OPENBLOOD_PERF_CSV=FILE` writes one line a frame instead: the frame number,
+the frame's time, `update`, `overlay`, `wait`, `render` and `swapchain` as
+above, the time from the previous present to the one before it
+(`present_ms`, what a frame-time graph shows), the first-use work with its
+pipelines, textures and meshes, the draw calls and the script calls. A frame
+that missed a 60 fps slot is one whose `present_ms` is well over 16.7.
+`OPENBLOOD_TRACE_SLOW_PRESENT=MS` logs a `slow render` line for every frame
+whose recording and present together take MS or more, split into the
+uploads (textures and meshes, with their counts), the passes' callbacks, the
+draw calls, the picture's submission, the wait for a drawable and the present's
+submission. `OPENBLOOD_TRACE_PIPELINES=1` logs each pipeline made in play, with
+its frame and program (`drawlistsdl.cpp`; [Missed frames](frame-timing.md#missed-frames)).
 
 ## Profiling
 
@@ -276,6 +290,10 @@ directory (Crash reports, below).
 | `OPENBLOOD_DEBUG_ITEM_TEST=1` | With tracing on, give one item template every 600 frames from frame 300: the scene's templates in turn, skipping the ones 47 already carries. |
 | `OPENBLOOD_DEBUG_WEAPON_TEST=1` | With tracing on, give the default weapons every 900 frames. |
 | `OPENBLOOD_PERF_LOG=<frames>` | Log the performance numbers averaged over every N frames, and every hitch (Performance, above). |
+| `OPENBLOOD_PERF_CSV=<file>` | Write every frame's timings to `<file>`, one line a frame (Performance, above). |
+| `OPENBLOOD_TRACE_SLOW_PRESENT=<ms>` | Log where the time went in every frame whose recording and present take `<ms>` or more (Performance, above). |
+| `OPENBLOOD_TRACE_PIPELINES=1` | Log each pipeline made in play rather than ahead of it (Performance, above). |
+| `OPENBLOOD_TRACE_STREAM_OPEN=1` | Log each PC sound stream (`pc_eng.str`) as it opens, with its codec, length and the time the opening took (`soundsdl.cpp`). |
 | `OPENBLOOD_PROFILE=<file>` | Windows: sample the main thread's stack and write the samples to `<file>` (Profiling, above). |
 | `OPENBLOOD_CHECK_SKIN_CACHE=1` | Skin and light every crowd instance drawn from the skin cache the uncached way too and compare the vertices bit for bit, logging `skin cache:` totals and any instance that differs (`zoldviewbonessdl.cpp`). |
 | `OPENBLOOD_POOL_STATS=1` | Print every pool allocator's current, size and peak bytes at each scene unload and every 300 frames. |
