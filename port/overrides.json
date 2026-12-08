@@ -792,6 +792,13 @@
         "source_hash": "9722b52070560139"
       }
     },
+    "src/engine/collision/quadtree.cpp": {
+      "CQuadtree::Move": {
+        "port": "port/engine/collision/_sdl/quadtreeoverridesdl.cpp",
+        "signature": "LV3p pMin, LV3p pMax",
+        "source_hash": "bbb015a0186be364"
+      }
+    },
     "src/engine/collision/old/zcollisionbaseold.cpp": {
       "ZCollisionBase::FindMaterialDescriptor": {
         "port": "port/engine/collision/_sdl/collisionoverridesdl.cpp",

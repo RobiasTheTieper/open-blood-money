@@ -4,6 +4,7 @@
 #include "engine/zstdlib/zmath.h"
 #include "engine/zstdlib/extpolymath.h"
 #include "openblood/crt.h"
+#include "openblood/replaceable.h"
 
 uint32 Log2(uint32 iValue);
 bool Line2D_VS_AABB(float fMinX, float fMinZ, float fMaxX, float fMaxZ, const SRecurseInfoCompiled *pInfo, float *pT);
@@ -389,7 +390,7 @@ CQuadtreeObj *CQuadtree::AddMinMax(int iMinX, int iMinY, int iMinZ, int iMaxX, i
 }
 
 // 0x001588d8: CQuadtree::Move (956 bytes)
-void CQuadtree::Move(CQuadtreeObj *pObject, LV3p pMin, LV3p pMax) {
+OBM_FN void CQuadtree::Move(CQuadtreeObj *pObject, LV3p pMin, LV3p pMax) {
     LV3 vNew;
     LV3 vCurSize;
     LV3 vCurCenter;
