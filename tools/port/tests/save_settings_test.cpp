@@ -1043,6 +1043,17 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     Settings().bDefaultsChosen = true;
     CHECK(SettingsSave());
     CHECK(SettingsLoad());
+    // The launcher's theme: Automatic by default, kept when saved.
+    CHECK(Fresh.lLauncherTheme == LAUNCHER_THEME_AUTO);
+    Settings().lLauncherTheme = LAUNCHER_THEME_DARK;
+    CHECK(SettingsSave());
+    CHECK(SettingsLoad());
+    CHECK(Settings().lLauncherTheme == LAUNCHER_THEME_DARK);
+    CHECK(SettingsSetByPath("launcher.theme", "light", true));
+    CHECK(Settings().lLauncherTheme == LAUNCHER_THEME_LIGHT);
+    Settings().lLauncherTheme = LAUNCHER_THEME_AUTO;
+    CHECK(SettingsSave());
+    CHECK(SettingsLoad());
 
     CHECK(SettingsSetByPath("display.brightness", "60", true));
     CHECK(SettingsSetByPath("display.vsync", "true", true));

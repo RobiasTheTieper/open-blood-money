@@ -30,9 +30,12 @@ SDL_GPUTexture *LauncherModelWeaponPicture(const char *pszModel, uint64 lUpgrade
 void LauncherModelDrawPictures(SDL_GPUCommandBuffer *pCommands, float fDeltaSeconds);
 // True once the GPU meshes and textures are ready to draw.
 bool LauncherModelReady();
-// Clears pColorTarget to the White Room alabaster background and draws the
-// rotating Dual Silverballers with a depth buffer. Call before rendering ImGui
-// with SDL_GPU_LOADOP_LOAD.
+// The colour LauncherModelDraw clears to: the launcher's background, White
+// Room alabaster until the launcher sets its theme's.
+void LauncherModelSetBackground(float r, float g, float b);
+// Clears pColorTarget to the background and draws the rotating Dual
+// Silverballers with a depth buffer. Call before rendering ImGui with
+// SDL_GPU_LOADOP_LOAD.
 void LauncherModelDraw(SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pColorTarget,
     uint32 lWidth, uint32 lHeight, float fDeltaSeconds, bool bIcon = false);
 

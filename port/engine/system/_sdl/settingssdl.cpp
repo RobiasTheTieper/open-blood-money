@@ -107,6 +107,7 @@ static const char *s_Aspects[ASPECT_COUNT] = { "original", "stretch", "widescree
 static const char *s_ScaleFilters[SCALE_FILTER_COUNT] = { "smooth", "sharp" };
 static const char *s_AntiAliasing[ANTI_ALIASING_COUNT] = { "off", "fxaa" };
 static const char *s_ButtonIcons[BUTTON_ICONS_COUNT] = { "auto", "playstation", "xbox" };
+static const char *s_LauncherThemes[LAUNCHER_THEME_COUNT] = { "auto", "light", "dark" };
 static const char *s_TouchControls[TOUCH_CONTROLS_COUNT] = { "auto", "on", "off" };
 static const char *s_PcLayouts[PC_LAYOUT_COUNT] = { "auto", "0", "1" };
 static const char *s_PcLighting[PC_LIGHTING_COUNT] = { "auto", "on", "off" };
@@ -1327,6 +1328,10 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
         pSettings->bDefaultsChosen = ParseBool(pszValue);
         return true;
     }
+    if (SDL_strcasecmp(pszKey, "theme") == 0) {
+        pSettings->lLauncherTheme = FindName(s_LauncherThemes, LAUNCHER_THEME_COUNT, pszValue, pSettings->lLauncherTheme);
+        return true;
+    }
     return false;
 }
 
@@ -1425,6 +1430,7 @@ static void ClampWindowSize()
     F(lTouchTrackpadAcceleration) \
     F(lLastMission) \
     F(bDefaultsChosen) \
+    F(lLauncherTheme) \
     F(lLastDifficulty) \
     F(lLastNotoriety) \
     F(lLoadoutSlot)
@@ -2034,6 +2040,7 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
         ModJsonArrayPush(pLoadouts, ModJsonNewString(S.aszLoadouts[i]));
     ModJsonObjectSet(pLauncher, "loadouts", pLoadouts);
     ModJsonObjectSet(pLauncher, "defaults_chosen", ModJsonNewBool(S.bDefaultsChosen));
+    ModJsonObjectSet(pLauncher, "theme", ModJsonNewString(s_LauncherThemes[SDL_clamp(S.lLauncherTheme, 0, LAUNCHER_THEME_COUNT - 1)]));
     ModJsonObjectSet(pRoot, "launcher", pLauncher);
 
     SModJson *pControls = ModJsonNewObject();

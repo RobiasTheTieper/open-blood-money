@@ -2127,6 +2127,9 @@ static SDL_GPUGraphicsPipeline *CreateFullscreenPipeline(SDL_GPUDevice *pDevice,
     return pPipe;
 }
 
+// LauncherModelSetBackground's colour.
+SDL_FColor s_Background = { 0.953f, 0.949f, 0.933f, 1.0f };
+
 // A DoF pass over Scissor of the lW x lH target. bClear clears the rest of it
 // to the background colour first (the finish pass, into the picture). The
 // fragment shader reads pSrc, pDepth and, when given, pTiles (enhance.hlsl).
@@ -2138,10 +2141,7 @@ static void DrawDofPass(SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pTarget
     SDL_zero(ColorTarget);
     ColorTarget.texture = pTarget;
     ColorTarget.load_op = bClear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_DONT_CARE;
-    ColorTarget.clear_color.r = 0.953f;
-    ColorTarget.clear_color.g = 0.949f;
-    ColorTarget.clear_color.b = 0.933f;
-    ColorTarget.clear_color.a = 1.0f;
+    ColorTarget.clear_color = s_Background;
     ColorTarget.store_op = SDL_GPU_STOREOP_STORE;
     SDL_GPURenderPass *pPass = SDL_BeginGPURenderPass(pCommands, &ColorTarget, 1, 0);
     if (!pPass)
@@ -2386,6 +2386,14 @@ static void UploadArmoury(const SLoadJob *pJob)
 }
 
 } // namespace
+
+void LauncherModelSetBackground(float r, float g, float b)
+{
+    s_Background.r = r;
+    s_Background.g = g;
+    s_Background.b = b;
+    s_Background.a = 1.0f;
+}
 
 void LauncherModelInit(SDL_GPUDevice *pDevice, SDL_GPUTextureFormat SwapchainFormat)
 {
@@ -2831,10 +2839,7 @@ void LauncherModelDraw(SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pColorTa
             ColorTarget.store_op = SDL_GPU_STOREOP_STORE;
         }
         ColorTarget.load_op = SDL_GPU_LOADOP_CLEAR;
-        ColorTarget.clear_color.r = 0.953f;
-        ColorTarget.clear_color.g = 0.949f;
-        ColorTarget.clear_color.b = 0.933f;
-        ColorTarget.clear_color.a = 1.0f;
+        ColorTarget.clear_color = s_Background;
         // The icon is drawn on a transparent ground.
         if (bIcon)
             SDL_zero(ColorTarget.clear_color);

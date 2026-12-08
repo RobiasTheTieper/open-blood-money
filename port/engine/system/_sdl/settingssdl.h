@@ -101,6 +101,15 @@ enum EGameVersionSDL {
     GAME_VERSION_COUNT = 1
 };
 
+// The launcher's colours (launcher.theme). Automatic follows the system's
+// light or dark appearance (SDL_GetSystemTheme).
+enum ELauncherThemeSDL {
+    LAUNCHER_THEME_AUTO = 0,
+    LAUNCHER_THEME_LIGHT = 1,
+    LAUNCHER_THEME_DARK = 2,
+    LAUNCHER_THEME_COUNT = 3
+};
+
 enum EButtonIconsSDL {
     BUTTON_ICONS_AUTO = 0,
     BUTTON_ICONS_PLAYSTATION = 1,
@@ -423,6 +432,8 @@ struct SSettingsSDL {
     // first-run choice of PC or Reprisal defaults. False only for a new
     // config; a config saved before the choice existed counts as answered.
     bool bDefaultsChosen;
+    // launcher.theme: ELauncherThemeSDL.
+    int32 lLauncherTheme;
 };
 
 SSettingsSDL &Settings();

@@ -722,9 +722,99 @@ static void ProcessEvents()
     }
 }
 
-// White Room backdrop: clean warm alabaster paper canvas. On the main menu
-// when the 3D Dual Silverballers are ready, DrawInto clears to the same colour
-// and draws the 3D model behind ImGui, so skip the opaque 2D fill here.
+// White Room aesthetic: warm alabaster canvas (#F3F2EE), crisp deep black ink
+// (#0B0B0C), solid flat Hitman crimson selection bars (#CE0C24) with white
+// type, neutral gray inactive navigation, and hairline row dividers. The dark
+// theme (launcher.theme) keeps the layout and the crimson on warm charcoal
+// (#151517) with off-white ink. UpdateTheme picks one each frame.
+struct SLauncherPaletteSDL {
+    ImU32 lBg;
+    ImU32 lText;
+    ImU32 lBody;
+    ImU32 lMuted;
+    ImU32 lDisabled;
+    ImU32 lRule;
+    ImU32 lTrack;
+    // A value that is off, a hovered tab, a picture's ground before it is
+    // drawn, and an enabled mod.
+    ImU32 lOff;
+    ImU32 lTabHover;
+    ImU32 lPictureGround;
+    ImU32 lModActive;
+    // Type on a control filled with the ink colour.
+    ImU32 lOnInk;
+    // ImGui's own widgets (SetStyleColors).
+    ImVec4 Surface;
+    ImVec4 Field;
+    ImVec4 FieldHover;
+    ImVec4 Border;
+};
+
+static const SLauncherPaletteSDL s_LightPalette = {
+    IM_COL32(243, 242, 238, 255),
+    IM_COL32(11, 11, 12, 255),
+    IM_COL32(46, 45, 44, 255),
+    IM_COL32(115, 114, 112, 255),
+    IM_COL32(174, 172, 165, 255),
+    IM_COL32(215, 213, 206, 255),
+    IM_COL32(207, 203, 195, 255),
+    IM_COL32(96, 94, 90, 255),
+    IM_COL32(60, 58, 56, 255),
+    IM_COL32(226, 223, 215, 255),
+    IM_COL32(22, 130, 62, 255),
+    IM_COL32(255, 255, 255, 255),
+    ImVec4(0.91f, 0.90f, 0.88f, 1.0f),
+    ImVec4(1.0f, 1.0f, 1.0f, 0.85f),
+    ImVec4(0.88f, 0.87f, 0.84f, 1.0f),
+    ImVec4(0.84f, 0.83f, 0.80f, 1.0f),
+};
+
+static const SLauncherPaletteSDL s_DarkPalette = {
+    IM_COL32(21, 21, 23, 255),
+    IM_COL32(238, 236, 231, 255),
+    IM_COL32(206, 204, 199, 255),
+    IM_COL32(148, 146, 141, 255),
+    IM_COL32(88, 87, 84, 255),
+    IM_COL32(50, 49, 48, 255),
+    IM_COL32(60, 59, 57, 255),
+    IM_COL32(172, 170, 165, 255),
+    IM_COL32(205, 203, 198, 255),
+    IM_COL32(36, 36, 38, 255),
+    IM_COL32(84, 196, 118, 255),
+    IM_COL32(21, 21, 23, 255),
+    ImVec4(0.15f, 0.15f, 0.16f, 1.0f),
+    ImVec4(0.18f, 0.18f, 0.19f, 0.85f),
+    ImVec4(0.23f, 0.23f, 0.24f, 1.0f),
+    ImVec4(0.20f, 0.20f, 0.20f, 1.0f),
+};
+
+static const SLauncherPaletteSDL *s_pPalette = &s_LightPalette;
+static void UpdateTheme(bool bForce);
+
+#define COLOR_BG (s_pPalette->lBg)
+#define COLOR_TEXT (s_pPalette->lText)
+#define COLOR_LABEL (s_pPalette->lText)
+#define COLOR_BODY (s_pPalette->lBody)
+#define COLOR_VALUE_IDLE (s_pPalette->lText)
+#define COLOR_MUTED (s_pPalette->lMuted)
+#define COLOR_DISABLED (s_pPalette->lDisabled)
+#define COLOR_RULE (s_pPalette->lRule)
+#define COLOR_HOVER (WithAlpha(COLOR_TEXT, 14))
+#define COLOR_TRACK (s_pPalette->lTrack)
+#define COLOR_ON_INK (s_pPalette->lOnInk)
+static const ImU32 COLOR_RED = IM_COL32(206, 12, 36, 255);
+static const ImU32 COLOR_ON_RED = IM_COL32(255, 255, 255, 255);
+static const ImVec4 Crimson(0.808f, 0.047f, 0.141f, 1.0f);
+
+// lColor with its alpha replaced.
+static ImU32 WithAlpha(ImU32 lColor, int iAlpha)
+{
+    return (lColor & ~IM_COL32_A_MASK) | (static_cast<ImU32>(SDL_clamp(iAlpha, 0, 255)) << IM_COL32_A_SHIFT);
+}
+
+// The backdrop: the theme's paper. On the main menu when the 3D Dual
+// Silverballers are ready, LauncherModelDraw clears to the same colour and
+// draws the 3D model behind ImGui, so skip the opaque 2D fill here.
 static void DrawBackdrop(const ImVec2 &origin, const ImVec2 &size)
 {
     if (size.x <= 0 || size.y <= 0)
@@ -732,27 +822,8 @@ static void DrawBackdrop(const ImVec2 &origin, const ImVec2 &size)
     if (s_Launcher.eScreen == LAUNCHER_SCREEN_MAIN && LauncherModelReady())
         return;
     ImDrawList *draw = ImGui::GetBackgroundDrawList();
-    draw->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y), IM_COL32(243, 242, 238, 255));
+    draw->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y), COLOR_BG);
 }
-
-// White Room aesthetic: warm alabaster canvas (#F3F2EE), crisp deep black ink
-// (#0B0B0C), solid flat Hitman crimson selection bars (#CE0C24) with white
-// type, neutral gray inactive navigation, and hairline row dividers.
-static const ImU32 COLOR_BG = IM_COL32(243, 242, 238, 255);
-static const ImU32 COLOR_TEXT = IM_COL32(11, 11, 12, 255);
-static const ImU32 COLOR_LABEL = IM_COL32(11, 11, 12, 255);
-static const ImU32 COLOR_BODY = IM_COL32(46, 45, 44, 255);
-static const ImU32 COLOR_VALUE_IDLE = IM_COL32(11, 11, 12, 255);
-static const ImU32 COLOR_MUTED = IM_COL32(115, 114, 112, 255);
-static const ImU32 COLOR_DISABLED = IM_COL32(174, 172, 165, 255);
-static const ImU32 COLOR_RULE = IM_COL32(215, 213, 206, 255);
-static const ImU32 COLOR_HOVER = IM_COL32(11, 11, 12, 14);
-static const ImU32 COLOR_TRACK = IM_COL32(207, 203, 195, 255);
-static const ImU32 COLOR_RED = IM_COL32(206, 12, 36, 255);
-static const ImU32 COLOR_ON_RED = IM_COL32(255, 255, 255, 255);
-static const ImVec4 InkColor(0.043f, 0.043f, 0.047f, 1.0f);
-static const ImVec4 Muted(0.45f, 0.447f, 0.439f, 1.0f);
-static const ImVec4 Crimson(0.808f, 0.047f, 0.141f, 1.0f);
 
 enum ESettingsTab {
     TAB_DISPLAY = 0,
@@ -1216,7 +1287,7 @@ static int32 RowValue(const SRow &Row, const char *pszValue, float fFraction, bo
     const ImVec2 Size = TextSize(BoldFont(), fFont, pszValue);
     const float fCentreY = (Row.Min.y + Row.Max.y) * 0.5f;
     const float fRight = ValueRight(Row);
-    const ImU32 lIdleColor = !Row.bEnabled ? COLOR_DISABLED : (bOff ? IM_COL32(96, 94, 90, 255) : COLOR_VALUE_IDLE);
+    const ImU32 lIdleColor = !Row.bEnabled ? COLOR_DISABLED : (bOff ? s_pPalette->lOff : COLOR_VALUE_IDLE);
     if (Row.bFocused && bArrows)
         s_Page.bFocusChanges = true;
     const int32 lPageKey = (static_cast<int32>(s_Launcher.eScreen) << 4) | s_lTab;
@@ -1488,7 +1559,7 @@ static void GroupLabel(const char *pszLabel)
     const float fSize = Scaled(17.5f);
     TrackedTextAt(pDraw, fSize, ImVec2(Position.x + Scaled(18.0f), Position.y), COLOR_TEXT, pszLabel, Scaled(2.2f), WEIGHT_HEAVY);
     const float fRuleY = Position.y + fSize + Scaled(10.0f);
-    pDraw->AddLine(ImVec2(Position.x, fRuleY), ImVec2(Position.x + s_Page.fRowWidth, fRuleY), IM_COL32(11, 11, 12, 64), 1.5f);
+    pDraw->AddLine(ImVec2(Position.x, fRuleY), ImVec2(Position.x + s_Page.fRowWidth, fRuleY), WithAlpha(COLOR_TEXT, 64), 1.5f);
     ImGui::Dummy(ImVec2(0.0f, fSize + Scaled(12.0f)));
 }
 
@@ -1772,8 +1843,8 @@ static void EndScrollList()
     pDraw->PushClipRect(Min, ImVec2(Min.x + Size.x, Min.y + Size.y), false);
     const float fFade = Scaled(20.0f);
     const ImVec2 Max(Min.x + Size.x, Min.y + Size.y);
-    const ImU32 lSolid = IM_COL32(243, 242, 238, 245);
-    const ImU32 lClear = IM_COL32(243, 242, 238, 0);
+    const ImU32 lSolid = WithAlpha(COLOR_BG, 245);
+    const ImU32 lClear = WithAlpha(COLOR_BG, 0);
     const bool bMore = fScroll < fMax - 1.0f;
     if (bMore)
         pDraw->AddRectFilledMultiColor(ImVec2(Min.x, Max.y - fFade), Max, lClear, lClear, lSolid, lSolid);
@@ -1781,10 +1852,10 @@ static void EndScrollList()
         pDraw->AddRectFilledMultiColor(Min, ImVec2(Max.x, Min.y + fFade), lSolid, lSolid, lClear, lClear);
     if (fMax > 0.0f) {
         const float x = Max.x - Scaled(3.0f);
-        pDraw->AddRectFilled(ImVec2(x - Scaled(1.0f), Min.y), ImVec2(x + Scaled(1.0f), Max.y), IM_COL32(11, 11, 12, 24));
+        pDraw->AddRectFilled(ImVec2(x - Scaled(1.0f), Min.y), ImVec2(x + Scaled(1.0f), Max.y), WithAlpha(COLOR_TEXT, 24));
         const float fThumb = SDL_max(Size.y * Size.y / (Size.y + fMax), Scaled(30.0f));
         const float fTop = Min.y + (Size.y - fThumb) * (fScroll / fMax);
-        pDraw->AddRectFilled(ImVec2(x - Scaled(2.0f), fTop), ImVec2(x + Scaled(2.0f), fTop + fThumb), IM_COL32(11, 11, 12, 95));
+        pDraw->AddRectFilled(ImVec2(x - Scaled(2.0f), fTop), ImVec2(x + Scaled(2.0f), fTop + fThumb), WithAlpha(COLOR_TEXT, 95));
     }
     pDraw->PopClipRect();
     ImGui::EndChild();
@@ -2305,11 +2376,11 @@ static void DrawMissionStrip(ImDrawList *pDraw, float fLeft, float fRight, float
     // Faded ends where more cards are hidden.
     const float fFade = Scaled(56.0f);
     if (afCentre[lFirst] - afW[lFirst] * 0.5f + fShift < fLeft - 1.0f)
-        pDraw->AddRectFilledMultiColor(ImVec2(fLeft - 1.0f, ClipMin.y), ImVec2(fLeft + fFade, ClipMax.y), COLOR_BG, IM_COL32(243, 242, 238, 0),
-            IM_COL32(243, 242, 238, 0), COLOR_BG);
+        pDraw->AddRectFilledMultiColor(ImVec2(fLeft - 1.0f, ClipMin.y), ImVec2(fLeft + fFade, ClipMax.y), COLOR_BG, WithAlpha(COLOR_BG, 0),
+            WithAlpha(COLOR_BG, 0), COLOR_BG);
     if (fTotal + fShift > fRight + 1.0f)
-        pDraw->AddRectFilledMultiColor(ImVec2(fRight - fFade, ClipMin.y), ImVec2(fRight + 1.0f, ClipMax.y), IM_COL32(243, 242, 238, 0), COLOR_BG, COLOR_BG,
-            IM_COL32(243, 242, 238, 0));
+        pDraw->AddRectFilledMultiColor(ImVec2(fRight - fFade, ClipMin.y), ImVec2(fRight + 1.0f, ClipMax.y), WithAlpha(COLOR_BG, 0), COLOR_BG, COLOR_BG,
+            WithAlpha(COLOR_BG, 0));
     if (lClicked >= 0) {
         SetQuickMission(lClicked);
         s_lQuickFocus = QUICK_MISSION;
@@ -2412,7 +2483,7 @@ static float DrawSegments(ImDrawList *pDraw, int32 lItem, const char *pszLabel, 
             pDraw->AddLine(ImVec2(x, Pos.y + Scaled(10.0f)), ImVec2(x, Max.y - Scaled(10.0f)), COLOR_TRACK, 1.0f);
         QuickFront(pDraw);
         TrackedTextAt(pDraw, fTextSize, ImVec2(x + Scaled(18.0f), fCentreY - fTextSize * 0.55f),
-            bChosen ? COLOR_ON_RED : LerpColor(COLOR_TEXT, COLOR_ON_RED, fCover), apszNames[i], fTrack, WEIGHT_BOLD);
+            bChosen ? LerpColor(COLOR_ON_INK, COLOR_ON_RED, fCover) : LerpColor(COLOR_TEXT, COLOR_ON_RED, fCover), apszNames[i], fTrack, WEIGHT_BOLD);
         x += w;
     }
     pDraw->AddRect(GroupMin, ImVec2(x, Pos.y + fHeight), COLOR_TEXT, 0.0f, 0, Scaled(1.6f));
@@ -2590,7 +2661,7 @@ static bool PanelOption(ImDrawList *pDraw, const ImVec2 &Min, const ImVec2 &Max,
     const float c = Item.fCover;
     QuickBack(pDraw);
     if (bChosen)
-        pDraw->AddRectFilled(Min, Max, IM_COL32(226, 223, 215, 255));
+        pDraw->AddRectFilled(Min, Max, s_pPalette->lPictureGround);
     else if (Item.bHovered)
         pDraw->AddRectFilled(Min, Max, COLOR_HOVER);
     QuickFront(pDraw);
@@ -2601,7 +2672,7 @@ static bool PanelOption(ImDrawList *pDraw, const ImVec2 &Min, const ImVec2 &Max,
         const float s = Scaled(22.0f);
         const ImVec2 TMin(Max.x - s, Min.y);
         pDraw->AddRectFilled(TMin, ImVec2(Max.x, Min.y + s), LerpColor(COLOR_TEXT, COLOR_ON_RED, c));
-        const ImU32 lTick = LerpColor(COLOR_ON_RED, COLOR_RED, c);
+        const ImU32 lTick = LerpColor(COLOR_ON_INK, COLOR_RED, c);
         const float t = Scaled(2.0f);
         pDraw->AddLine(ImVec2(TMin.x + s * 0.24f, Min.y + s * 0.52f), ImVec2(TMin.x + s * 0.43f, Min.y + s * 0.70f), lTick, t);
         pDraw->AddLine(ImVec2(TMin.x + s * 0.43f, Min.y + s * 0.70f), ImVec2(TMin.x + s * 0.76f, Min.y + s * 0.32f), lTick, t);
@@ -2639,7 +2710,7 @@ static bool PanelChip(ImDrawList *pDraw, const ImVec2 &Min, const ImVec2 &Max, c
         pDraw->AddRectFilled(Min, Max, COLOR_HOVER);
     QuickFront(pDraw);
     pDraw->AddRect(Min, Max, !bEnabled ? COLOR_RULE : LerpColor(bOn ? COLOR_TEXT : COLOR_TRACK, COLOR_RED, c), 0.0f, 0, Scaled(1.4f));
-    const ImU32 lInk = !bEnabled ? COLOR_DISABLED : (bOn ? COLOR_ON_RED : LerpColor(COLOR_TEXT, COLOR_ON_RED, c));
+    const ImU32 lInk = !bEnabled ? COLOR_DISABLED : (bOn ? LerpColor(COLOR_ON_INK, COLOR_ON_RED, c) : LerpColor(COLOR_TEXT, COLOR_ON_RED, c));
     const float fCentreY = (Min.y + Max.y) * 0.5f;
     const float fBox = Scaled(16.0f);
     const ImVec2 BoxMin(Min.x + Scaled(14.0f), fCentreY - fBox * 0.5f);
@@ -2675,7 +2746,7 @@ static bool PanelBar(ImDrawList *pDraw, const ImVec2 &Min, const ImVec2 &Max, co
     const float fSize = Scaled(17.0f);
     const float fTrack = Scaled(3.0f);
     const float w = TrackedTextWidth(fSize, pszLabel, fTrack);
-    TrackedTextAt(pDraw, fSize, ImVec2((Min.x + Max.x - w) * 0.5f, (Min.y + Max.y) * 0.5f - fSize * 0.55f), COLOR_ON_RED, pszLabel, fTrack, WEIGHT_BOLD);
+    TrackedTextAt(pDraw, fSize, ImVec2((Min.x + Max.x - w) * 0.5f, (Min.y + Max.y) * 0.5f - fSize * 0.55f), LerpColor(COLOR_ON_INK, COLOR_ON_RED, Item.fCover), pszLabel, fTrack, WEIGHT_BOLD);
     return Item.bActivated;
 }
 
@@ -2800,7 +2871,7 @@ static void DrawQuickPanel(ImDrawList *pDraw, const ImVec2 &Origin, const ImVec2
     // The screen behind fades back; the picker is as tall as what it holds,
     // its box drawn behind it once that is known.
     pDraw->ChannelsSetCurrent(QUICK_LAYER_PANEL_BOX);
-    pDraw->AddRectFilled(Origin, ImVec2(Origin.x + Area.x, Origin.y + Area.y), IM_COL32(243, 242, 238, 228));
+    pDraw->AddRectFilled(Origin, ImVec2(Origin.x + Area.x, Origin.y + Area.y), WithAlpha(COLOR_BG, 228));
     s_lQuickLayerBase = QUICK_LAYER_PANEL;
     QuickFront(pDraw);
     const float fW = SDL_min(fRight - fLeft, Scaled(1120.0f));
@@ -3178,7 +3249,7 @@ static void DrawQuickPlay(const ImVec2 &Origin, const ImVec2 &Area, float fMargi
         const float fTrack = Scaled(3.2f);
         const float w = TrackedTextWidth(fSize, pszStart, fTrack);
         const float fCentreY = (Min.y + Max.y) * 0.5f;
-        TrackedTextAt(pDraw, fSize, ImVec2((Min.x + Max.x - w) * 0.5f, fCentreY - fSize * 0.55f), COLOR_ON_RED, pszStart, fTrack, WEIGHT_BOLD);
+        TrackedTextAt(pDraw, fSize, ImVec2((Min.x + Max.x - w) * 0.5f, fCentreY - fSize * 0.55f), LerpColor(COLOR_ON_INK, COLOR_ON_RED, QuickCover(Min, Max, bLive && bCan && s_lQuickFocus == QUICK_START)), pszStart, fTrack, WEIGHT_BOLD);
     }
 
     if (!bLive) {
@@ -3330,6 +3401,7 @@ static const char *const s_apszRenderScales[] = { "50%", "67%", "75%", "NATIVE",
 static const char *const s_apszAnisotropy[] = { "OFF", "2X", "4X", "8X", "16X" };
 static const char *const s_apszAntiAliasing[ANTI_ALIASING_COUNT] = { "OFF", "FXAA" };
 static const char *const s_apszButtonIcons[BUTTON_ICONS_COUNT] = { "AUTOMATIC", "PLAYSTATION", "XBOX" };
+static const char *const s_apszLauncherThemes[LAUNCHER_THEME_COUNT] = { "AUTOMATIC", "LIGHT", "DARK" };
 static const char *const s_apszTouchControls[TOUCH_CONTROLS_COUNT] = { "AUTOMATIC", "ON", "OFF" };
 static const int32 s_FrameRates[] = { FRAME_RATE_PS2, FRAME_RATE_HIGH, 120, 144, FRAME_RATE_MAX, FRAME_RATE_DISPLAY };
 static const char *const s_apszFrameRates[] = { "30", "60", "120", "144", "240", "MATCH DISPLAY" };
@@ -3467,6 +3539,7 @@ static void ResetDisplay()
     Display.lAnisotropy = Defaults.lAnisotropy;
     Display.lFrameRate = Defaults.lFrameRate;
     Display.lUiScale = Defaults.lUiScale;
+    Display.lLauncherTheme = Defaults.lLauncherTheme;
     GpuApplyDisplaySettings(0, s_Launcher.pWindow);
 }
 
@@ -3565,6 +3638,8 @@ static void DrawDisplayTab()
     if (ChoiceRow("Texture filtering", "Anisotropic filtering keeps floors and walls sharp at an angle.", &lAnisotropy,
             SDL_arraysize(s_Anisotropies), s_apszAnisotropy))
         S.lAnisotropy = s_Anisotropies[lAnisotropy];
+    ChoiceRow("Launcher theme", "The launcher's colours. Automatic follows your system's light or dark mode.", &S.lLauncherTheme,
+        LAUNCHER_THEME_COUNT, s_apszLauncherThemes);
     if (s_Page.bPageActive && s_Input.bReset)
         ResetDisplay();
     DrawOtherModSettings("display", 0, 0);
@@ -4186,7 +4261,7 @@ static void DrawSettingsSidebar(const ImVec2 &Origin, float fWidth)
         const float fRowY = Origin.y + static_cast<float>(i) * fStride;
         const ImVec2 TextPos(Origin.x, fRowY + (fStride - aSizes[i].y) * 0.5f);
         const bool bSelected = i == s_lTab;
-        const ImU32 lBase = bSelected ? COLOR_TEXT : (abHovered[i] ? IM_COL32(60, 58, 56, 255) : COLOR_MUTED);
+        const ImU32 lBase = bSelected ? COLOR_TEXT : (abHovered[i] ? s_pPalette->lTabHover : COLOR_MUTED);
         const float fCover = FocusItemCoverage(TextPos, ImVec2(TextPos.x + aSizes[i].x, TextPos.y + aSizes[i].y),
             !s_bSettingsInOptions && bSelected);
         StyledTextAt(pDraw, fSize, TextPos, LerpColor(lBase, COLOR_ON_RED, fCover), s_apszTabs[i], WEIGHT_HEAVY);
@@ -4334,7 +4409,7 @@ static void DrawModsPage(float fListBottom)
         ImGui::Dummy(ImVec2(0.0f, Scaled(14.0f)));
         ImGui::SetCursorPosX(Scaled(18.0f));
         ImGui::PushFont(0, Scaled(17.5f));
-        ImGui::TextColored(Muted, "No mods found. Drop .zip archives or mod folders into the mods folder.");
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(COLOR_MUTED), "No mods found. Drop .zip archives or mod folders into the mods folder.");
         ImGui::PopFont();
     } else {
         GroupLabel("INSTALLED MODS");
@@ -4439,7 +4514,7 @@ static void DrawModCard(const ImVec2 &Min, float fWidth)
         : bSelected                     ? "ENABLED, NOT LOADED"
                                         : (pMod->bHasGamemode && pMod->bEnabled ? "ENABLED (SELECT IN GAMEMODE)" : "DISABLED");
     SDL_snprintf(szLine, sizeof(szLine), "%s  \xC2\xB7  %s", pszState, pMod->szId);
-    StyledTextAt(pDraw, Scaled(14.5f), ImVec2(Min.x, y), ModManagerIsModActive(pMod) ? IM_COL32(22, 130, 62, 255) : COLOR_MUTED, szLine, WEIGHT_BOLD);
+    StyledTextAt(pDraw, Scaled(14.5f), ImVec2(Min.x, y), ModManagerIsModActive(pMod) ? s_pPalette->lModActive : COLOR_MUTED, szLine, WEIGHT_BOLD);
     y += Scaled(28.0f);
 
     pDraw->AddLine(ImVec2(Min.x, y), ImVec2(Min.x + fWidth, y), COLOR_RULE, 1.0f);
@@ -5133,6 +5208,7 @@ static void RenderFrame()
     ImGui_ImplSDLGPU3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     UpdateMenuGamepad();
+    UpdateTheme(false);
     ImGui::NewFrame();
     DrawFrame();
     DrawFpsCounter();
@@ -5178,9 +5254,10 @@ static void DrawInto(SDL_GPUCommandBuffer *pCommands, ImDrawData *pDrawData, SDL
     Target.texture = pTexture;
     Target.load_op = bDrawModel ? SDL_GPU_LOADOP_LOAD : SDL_GPU_LOADOP_CLEAR;
     Target.store_op = SDL_GPU_STOREOP_STORE;
-    Target.clear_color.r = 0.953f;
-    Target.clear_color.g = 0.949f;
-    Target.clear_color.b = 0.933f;
+    const ImVec4 Paper = ImGui::ColorConvertU32ToFloat4(COLOR_BG);
+    Target.clear_color.r = Paper.x;
+    Target.clear_color.g = Paper.y;
+    Target.clear_color.b = Paper.z;
     Target.clear_color.a = 1.0f;
     SDL_GPURenderPass *pPass = SDL_BeginGPURenderPass(pCommands, &Target, 1, 0);
     if (pPass) {
@@ -5264,9 +5341,65 @@ static void CaptureFrame(SDL_GPUCommandBuffer *pCommands, ImDrawData *pDrawData,
     SDL_ReleaseGPUTexture(s_Launcher.pDevice, pTexture);
 }
 
+// ImGui's own widget colours from the palette.
+static void SetStyleColors(bool bDark)
+{
+    ImGuiStyle &style = ImGui::GetStyle();
+    if (bDark)
+        ImGui::StyleColorsDark(&style);
+    else
+        ImGui::StyleColorsLight(&style);
+    const SLauncherPaletteSDL &P = *s_pPalette;
+    const ImVec4 Ink = ImGui::ColorConvertU32ToFloat4(P.lText);
+    const ImVec4 Paper = ImGui::ColorConvertU32ToFloat4(P.lBg);
+    ImVec4 *c = style.Colors;
+    c[ImGuiCol_Text] = Ink;
+    c[ImGuiCol_TextDisabled] = ImGui::ColorConvertU32ToFloat4(P.lMuted);
+    c[ImGuiCol_WindowBg] = Paper;
+    c[ImGuiCol_ChildBg] = Paper;
+    c[ImGuiCol_PopupBg] = Paper;
+    c[ImGuiCol_TitleBg] = c[ImGuiCol_TitleBgActive] = P.Surface;
+    c[ImGuiCol_ModalWindowDimBg] = ImVec4(0.04f, 0.04f, 0.04f, bDark ? 0.55f : 0.35f);
+    c[ImGuiCol_Separator] = c[ImGuiCol_Border] = P.Border;
+    c[ImGuiCol_Button] = P.Surface;
+    c[ImGuiCol_FrameBg] = c[ImGuiCol_Tab] = P.Field;
+    c[ImGuiCol_FrameBgHovered] = c[ImGuiCol_ButtonHovered] = c[ImGuiCol_TabHovered] = P.FieldHover;
+    c[ImGuiCol_FrameBgActive] = c[ImGuiCol_ButtonActive] = c[ImGuiCol_HeaderActive] = Crimson;
+    c[ImGuiCol_Header] = c[ImGuiCol_TabSelected] = Crimson;
+    c[ImGuiCol_HeaderHovered] = ImVec4(0.86f, 0.14f, 0.22f, 1.0f);
+    c[ImGuiCol_SliderGrab] = c[ImGuiCol_CheckMark] = c[ImGuiCol_TabSelectedOverline] = Ink;
+    c[ImGuiCol_ScrollbarBg] = ImVec4(0, 0, 0, 0);
+    c[ImGuiCol_ScrollbarGrab] = ImVec4(Ink.x, Ink.y, Ink.z, 0.35f);
+    c[ImGuiCol_TableRowBgAlt] = ImVec4(Ink.x, Ink.y, Ink.z, 0.03f);
+    c[ImGuiCol_NavCursor] = Ink;
+    c[ImGuiCol_SliderGrabActive] = Crimson;
+    c[ImGuiCol_TableHeaderBg] = P.Surface;
+}
+
+// launcher.theme: Automatic follows the system's appearance, read each frame
+// so a change there or on the Display tab shows at once.
+static bool ThemeIsDark()
+{
+    const int32 lTheme = Settings().lLauncherTheme;
+    if (lTheme == LAUNCHER_THEME_AUTO)
+        return SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK;
+    return lTheme == LAUNCHER_THEME_DARK;
+}
+
+static void UpdateTheme(bool bForce)
+{
+    const bool bDark = ThemeIsDark();
+    const SLauncherPaletteSDL *pPalette = bDark ? &s_DarkPalette : &s_LightPalette;
+    if (pPalette == s_pPalette && !bForce)
+        return;
+    s_pPalette = pPalette;
+    SetStyleColors(bDark);
+    const ImVec4 Paper = ImGui::ColorConvertU32ToFloat4(pPalette->lBg);
+    LauncherModelSetBackground(Paper.x, Paper.y, Paper.z);
+}
+
 static void SetStyle()
 {
-    ImGui::StyleColorsLight();
     ImGuiStyle &style = ImGui::GetStyle();
     style.FontSizeBase = FONT_SIZE;
     style.WindowBorderSize = 0;
@@ -5280,30 +5413,7 @@ static void SetStyle()
     style.CellPadding = ImVec2(8, 3);
     style.WindowPadding = ImVec2(17, 15);
     style.ScrollbarSize = 11;
-    ImVec4 *c = style.Colors;
-    const ImVec4 paper(0.953f, 0.949f, 0.933f, 1.0f);
-    const ImVec4 surface(0.91f, 0.90f, 0.88f, 1.0f);
-    c[ImGuiCol_Text] = InkColor;
-    c[ImGuiCol_TextDisabled] = Muted;
-    c[ImGuiCol_WindowBg] = paper;
-    c[ImGuiCol_ChildBg] = paper;
-    c[ImGuiCol_PopupBg] = paper;
-    c[ImGuiCol_TitleBg] = c[ImGuiCol_TitleBgActive] = surface;
-    c[ImGuiCol_ModalWindowDimBg] = ImVec4(0.04f, 0.04f, 0.04f, 0.35f);
-    c[ImGuiCol_Separator] = c[ImGuiCol_Border] = ImVec4(0.84f, 0.83f, 0.80f, 1.0f);
-    c[ImGuiCol_Button] = surface;
-    c[ImGuiCol_FrameBg] = c[ImGuiCol_Tab] = ImVec4(1.0f, 1.0f, 1.0f, 0.85f);
-    c[ImGuiCol_FrameBgHovered] = c[ImGuiCol_ButtonHovered] = c[ImGuiCol_TabHovered] = ImVec4(0.88f, 0.87f, 0.84f, 1.0f);
-    c[ImGuiCol_FrameBgActive] = c[ImGuiCol_ButtonActive] = c[ImGuiCol_HeaderActive] = Crimson;
-    c[ImGuiCol_Header] = c[ImGuiCol_TabSelected] = Crimson;
-    c[ImGuiCol_HeaderHovered] = ImVec4(0.86f, 0.14f, 0.22f, 1.0f);
-    c[ImGuiCol_SliderGrab] = c[ImGuiCol_CheckMark] = c[ImGuiCol_TabSelectedOverline] = InkColor;
-    c[ImGuiCol_ScrollbarBg] = ImVec4(0, 0, 0, 0);
-    c[ImGuiCol_ScrollbarGrab] = ImVec4(0.04f, 0.04f, 0.05f, 0.35f);
-    c[ImGuiCol_TableRowBgAlt] = ImVec4(0, 0, 0, 0.03f);
-    c[ImGuiCol_NavCursor] = InkColor;
-    c[ImGuiCol_SliderGrabActive] = Crimson;
-    c[ImGuiCol_TableHeaderBg] = surface;
+    UpdateTheme(true);
 }
 
 static bool Open()
