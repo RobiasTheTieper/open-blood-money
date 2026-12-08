@@ -27,12 +27,14 @@ enum {
     COLOR_WRITE_ALL = 0xf
 };
 
-// Camera units: Hitman is about 190 tall.
-static const float AO_RADIUS = 60.0f;
-// Strength at 100% in the launcher.
-static const float AO_STRENGTH_MAX = 5.0f;
-static const float AO_BIAS = 2.0f;
-static const float AO_BLUR_SHARPNESS = 24.0f;
+// Camera units: Hitman is about 190 tall, so about a metre.
+static const float AO_RADIUS = 100.0f;
+// The power the occlusion is raised to at 100% in the launcher.
+static const float AO_STRENGTH_MAX = 4.0f;
+// How sharply the blur and the upsample stop at a change in distance.
+static const float AO_BLUR_SHARPNESS = 64.0f;
+// The occlusion and the distance of its point (enhance.hlsl PSOcclusion).
+static const SDL_GPUTextureFormat AO_FORMAT = SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT;
 
 static const char *const s_apszPrograms[ENHANCE_PROGRAM_COUNT] = { "enhanceao", "enhanceblur", "enhanceapply", "fxaa", "gamma" };
 
@@ -85,15 +87,16 @@ static SDL_GPUGraphicsPipeline *CreatePipeline(SDL_GPUDevice *pDevice, SDL_GPUSh
     return GpuCreateGraphicsPipeline(pDevice, &Info);
 }
 
-static SDL_GPUTexture *CreateTexture(SDL_GPUDevice *pDevice, SDL_GPUTextureFormat Format)
+// lDivisor 2: half the target's size, rounded up (the occlusion).
+static SDL_GPUTexture *CreateTexture(SDL_GPUDevice *pDevice, SDL_GPUTextureFormat Format, uint32 lDivisor = 1)
 {
     SDL_GPUTextureCreateInfo Info;
     SDL_zero(Info);
     Info.type = SDL_GPU_TEXTURETYPE_2D;
     Info.format = Format;
     Info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
-    Info.width = GpuView().lWidth;
-    Info.height = GpuView().lHeight;
+    Info.width = (GpuView().lWidth + lDivisor - 1) / lDivisor;
+    Info.height = (GpuView().lHeight + lDivisor - 1) / lDivisor;
     Info.layer_count_or_depth = 1;
     Info.num_levels = 1;
     return SDL_CreateGPUTexture(pDevice, &Info);
@@ -142,7 +145,10 @@ static bool EnhanceOpen(SGpuSDL *pGpu)
         if (bReady) {
             bool bApply = i == ENHANCE_APPLY;
             uint8 lMask = bApply || i == ENHANCE_FXAA ? COLOR_WRITE_RGB : COLOR_WRITE_ALL;
-            s_Enhance.apPipelines[i] = CreatePipeline(pDevice, s_Enhance.apVertex[i], s_Enhance.apFragment[i], pGpu->ColorFormat, bApply, lMask);
+            // The occlusion and its blur draw into the half-size occlusion texture.
+            const bool bOcclusion = i == ENHANCE_OCCLUSION || i == ENHANCE_BLUR;
+            s_Enhance.apPipelines[i] = CreatePipeline(pDevice, s_Enhance.apVertex[i], s_Enhance.apFragment[i],
+                bOcclusion ? AO_FORMAT : pGpu->ColorFormat, bApply, lMask);
             bReady = s_Enhance.apPipelines[i] != 0;
         }
     }
@@ -173,7 +179,7 @@ static bool OcclusionTextures()
 {
     for (uint32 i = ENHANCE_TEXTURE_AO; i <= ENHANCE_TEXTURE_AO_BLUR; i++) {
         if (!s_Enhance.apTextures[i])
-            s_Enhance.apTextures[i] = CreateTexture(s_Enhance.pGpu->pDevice, s_Enhance.pGpu->ColorFormat);
+            s_Enhance.apTextures[i] = CreateTexture(s_Enhance.pGpu->pDevice, AO_FORMAT, 2);
         if (!s_Enhance.apTextures[i])
             return false;
     }
@@ -207,8 +213,9 @@ static SEnhancePassSDL *NewPass(const uint32 *pViewport)
     return pPass->Scissor.w > 0 && pPass->Scissor.h > 0 ? pPass : 0;
 }
 
+// bHalf: the target is half-size (the occlusion), and so is the scissor.
 static void Draw(SDL_GPUCommandBuffer *pCommands, EEnhanceProgramSDL eProgram, SDL_GPUTexture *pTarget, SDL_GPUTexture *pSource,
-    const SEnhancePassSDL *pPass)
+    const SEnhancePassSDL *pPass, bool bHalf = false)
 {
     SDL_GPUColorTargetInfo Color;
     SDL_zero(Color);
@@ -218,7 +225,14 @@ static void Draw(SDL_GPUCommandBuffer *pCommands, EEnhanceProgramSDL eProgram, S
     SDL_GPURenderPass *pRenderPass = SDL_BeginGPURenderPass(pCommands, &Color, 1, 0);
     if (!pRenderPass)
         return;
-    SDL_SetGPUScissor(pRenderPass, &pPass->Scissor);
+    SDL_Rect Scissor = pPass->Scissor;
+    if (bHalf) {
+        Scissor.w = (Scissor.x + Scissor.w + 1) / 2 - Scissor.x / 2;
+        Scissor.h = (Scissor.y + Scissor.h + 1) / 2 - Scissor.y / 2;
+        Scissor.x /= 2;
+        Scissor.y /= 2;
+    }
+    SDL_SetGPUScissor(pRenderPass, &Scissor);
     SDL_BindGPUGraphicsPipeline(pRenderPass, s_Enhance.apPipelines[eProgram]);
     SDL_PushGPUFragmentUniformData(pCommands, 0, &pPass->Uniforms, sizeof(pPass->Uniforms));
     SDL_GPUTextureSamplerBinding Samplers[ENHANCE_SAMPLERS];
@@ -240,13 +254,13 @@ static void RunOcclusion(void *pData, SDL_GPUCommandBuffer *pCommands)
     SDL_GPUTexture *pAo = s_Enhance.apTextures[ENHANCE_TEXTURE_AO];
     SDL_GPUTexture *pBlurred = s_Enhance.apTextures[ENHANCE_TEXTURE_AO_BLUR];
     // The occlusion pass reads only the depth; slot 0 just needs a texture.
-    Draw(pCommands, ENHANCE_OCCLUSION, pAo, pBlurred, pPass);
+    Draw(pCommands, ENHANCE_OCCLUSION, pAo, pBlurred, pPass, true);
     pPass->Uniforms.Blur[0] = 1.0f;
     pPass->Uniforms.Blur[1] = 0.0f;
-    Draw(pCommands, ENHANCE_BLUR, pBlurred, pAo, pPass);
+    Draw(pCommands, ENHANCE_BLUR, pBlurred, pAo, pPass, true);
     pPass->Uniforms.Blur[0] = 0.0f;
     pPass->Uniforms.Blur[1] = 1.0f;
-    Draw(pCommands, ENHANCE_BLUR, pAo, pBlurred, pPass);
+    Draw(pCommands, ENHANCE_BLUR, pAo, pBlurred, pPass, true);
     Draw(pCommands, ENHANCE_APPLY, pColor, pAo, pPass);
 }
 
@@ -286,8 +300,8 @@ void EnhanceBeforePostFilter(SDrawListSDL *pList, const float *pCameraToClip, fl
     if (!RenderInvert44(pUniforms->ClipToCamera, pCameraToClip))
         return;
     pUniforms->Occlusion[0] = AO_RADIUS;
+    // The occlusion is raised to this power: the strength.
     pUniforms->Occlusion[1] = AO_STRENGTH_MAX * static_cast<float>(lStrength) / static_cast<float>(AMBIENT_OCCLUSION_MAX);
-    pUniforms->Occlusion[2] = AO_BIAS;
     pUniforms->Fog[0] = fFogScale;
     pUniforms->Fog[1] = fFogAdd;
     pUniforms->Blur[2] = AO_BLUR_SHARPNESS;

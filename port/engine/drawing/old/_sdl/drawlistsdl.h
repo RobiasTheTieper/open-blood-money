@@ -332,6 +332,12 @@ void DrawListAddTargetPass(SDrawListSDL *pList, SDL_GPUTexture *pColorTarget, bo
 // callbacks do not run, and the calls of a pass that drew into a target of
 // its own are left out, as that target is released with its owner.
 void DrawListCancelPasses(SDrawListSDL *pList, void *pData);
+// Reorders the calls from lFirst: those before lSplit that write the frame's
+// depth (up to the first pass among them, as what follows a pass may read
+// what it made) come first, in their order, then the calls from lSplit to the
+// end (a pass that reads that depth), then the rest before lSplit. Nothing
+// changes when no call follows lSplit.
+void DrawListHoistDepthWriters(SDrawListSDL *pList, uint32 lFirst, uint32 lSplit);
 void DrawListSetColorMaskOverride(SDrawListSDL *pList, uint8 lColorMask);
 void DrawListSetOverride(SDrawListSDL *pList, const SDrawOverrideSDL *pOverride);
 void DrawListClearOverride(SDrawListSDL *pList);

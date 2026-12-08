@@ -411,6 +411,45 @@ void DrawListAddTargetPass(SDrawListSDL *pList, SDL_GPUTexture *pColorTarget, bo
     pList->aPasses[lPass].bClearDepth = bClearDepth;
 }
 
+static bool WritesFrameDepth(const SDrawCallSDL *pCall)
+{
+    return !pCall->pPass && pCall->State.bDepthWrite && pCall->State.lDepthTest != DRAW_DEPTH_ALWAYS && pCall->lTarget == DRAW_TARGET_FRAME;
+}
+
+void DrawListHoistDepthWriters(SDrawListSDL *pList, uint32 lFirst, uint32 lSplit)
+{
+    const uint32 lEnd = pList->lNrCalls;
+    if (pList->bOverflow || lFirst >= lSplit || lSplit >= lEnd)
+        return;
+    uint32 lLimit = lFirst;
+    while (lLimit != lSplit && !pList->pCalls[lLimit].pPass)
+        lLimit++;
+    static SDrawCallSDL *s_pScratch;
+    static uint32 s_lScratch;
+    const uint32 lCount = lEnd - lFirst;
+    if (lCount > s_lScratch) {
+        SDrawCallSDL *pScratch = static_cast<SDrawCallSDL *>(SDL_realloc(s_pScratch, lCount * sizeof(SDrawCallSDL)));
+        if (!pScratch)
+            return;
+        s_pScratch = pScratch;
+        s_lScratch = lCount;
+    }
+    uint32 n = 0;
+    for (uint32 i = lFirst; i != lLimit; i++) {
+        if (WritesFrameDepth(&pList->pCalls[i]))
+            s_pScratch[n++] = pList->pCalls[i];
+    }
+    for (uint32 i = lSplit; i != lEnd; i++)
+        s_pScratch[n++] = pList->pCalls[i];
+    for (uint32 i = lFirst; i != lLimit; i++) {
+        if (!WritesFrameDepth(&pList->pCalls[i]))
+            s_pScratch[n++] = pList->pCalls[i];
+    }
+    for (uint32 i = lLimit; i != lSplit; i++)
+        s_pScratch[n++] = pList->pCalls[i];
+    SDL_memcpy(&pList->pCalls[lFirst], s_pScratch, lCount * sizeof(SDrawCallSDL));
+}
+
 void DrawListCancelPasses(SDrawListSDL *pList, void *pData)
 {
     for (uint32 i = 0; i != pList->lNrPasses; i++) {

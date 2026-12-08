@@ -72,6 +72,9 @@ enum {
     // ZOldViewPS2::AddAlwaysDrawMaterials sorts its shadow break at layer 7,
     // user priority 7.
     SHADOW_BREAK_PRIORITY = 7,
+    // CalcTexturePrioity's first layer of blended or additive geometry,
+    // sprites and grass, after the opaque scenery and the characters.
+    LAYER_FIRST_BLENDED = 15,
     PRIMINST_IN_MAIN_LIST = 0x8000
 };
 
@@ -140,6 +143,8 @@ ZCameraViewEntrySDL::ZCameraViewEntrySDL()
     m_fFogScale = 0.0f;
     m_fFogAdd = 0.0f;
     m_lFogColor = 0;
+    m_lBlendedFirstCall = 0;
+    m_lBlendedFrame = 0xffffffff;
 }
 
 void ZCameraViewEntrySDL::Update(ZOldViewBase *pViewBase)
@@ -589,6 +594,14 @@ bool ZOldViewSDL::Draw()
         if (m_lLastSortValue == 0xffffffff || ((m_lLastSortValue >> 28) & 7) != pEntry->CameraPriority())
             Clear(pCamera);
         m_lLastSortValue = pEntry->m_lValue;
+        // The main camera's first blended, additive or sprite entry (its
+        // water included) ends its opaque geometry (DrawPostFilter).
+        if (pCamera == m_DefaultGeomViewEntry.m_pCameraViewEntry && pEntry->SubListId() == SORT_SUBLIST_LAST &&
+            pEntry->Layer() >= LAYER_FIRST_BLENDED && lMaterial != MATERIAL_POST_EFFECT &&
+            pCamera->m_lBlendedFrame != g_pSysInterface->m_lFrameCount) {
+            pCamera->m_lBlendedFrame = g_pSysInterface->m_lFrameCount;
+            pCamera->m_lBlendedFirstCall = DrawList()->lNrCalls;
+        }
         // OPENBLOOD_HIDE_ENTRY=TEXT leaves out every draw entry of the geoms
         // whose name contains TEXT, from every list (the frame, the bloom).
         static const char *s_pszHideEntry = SDL_getenv("OPENBLOOD_HIDE_ENTRY");
@@ -794,10 +807,21 @@ void ZOldViewSDL::DrawPostFilter(ZCameraViewEntrySDL *pCamera)
     mmmul44(CameraToClip, pCamera->m_CameraToScreen, ScreenToClip);
     float RootToClip[16];
     mmmul44(RootToClip, pCamera->m_RootToScreen, ScreenToClip);
-    BlobShadowDraw(DrawList(), g_pSysInterface->m_lFrameCount, pCamera, RootToClip, pCamera->m_fFogScale, pCamera->m_fFogAdd);
-    ModPropsDraw3D(DrawList(), RootToClip, pCamera->m_fFogScale, pCamera->m_fFogAdd);
-    ShadowMapFlush(DrawList(), pCamera->m_RootToClip, aViewport);
-    EnhanceBeforePostFilter(DrawList(), CameraToClip, pCamera->m_fFogScale, pCamera->m_fFogAdd, aViewport);
+    SDrawListSDL *pList = DrawList();
+    BlobShadowDraw(pList, g_pSysInterface->m_lFrameCount, pCamera, RootToClip, pCamera->m_fFogScale, pCamera->m_fFogAdd);
+    ModPropsDraw3D(pList, RootToClip, pCamera->m_fFogScale, pCamera->m_fFogAdd);
+    ShadowMapFlush(pList, pCamera->m_RootToClip, aViewport);
+    // The ambient occlusion is taken from the depth of everything that writes
+    // it, and multiplied into the picture before the blended geometry that
+    // does not (haze, glows, glass, particles), so what is behind those does
+    // not darken them: the calls since the camera's first blended entry
+    // (ZOldViewSDL::Draw) that write depth, such as wicker chairs and the
+    // mods' props, move ahead of the occlusion, the rest after it. Without
+    // the occlusion the calls keep their order.
+    const uint32 lFirst = pCamera->m_lBlendedFrame == g_pSysInterface->m_lFrameCount ? pCamera->m_lBlendedFirstCall : pList->lNrCalls;
+    const uint32 lSplit = pList->lNrCalls;
+    EnhanceBeforePostFilter(pList, CameraToClip, pCamera->m_fFogScale, pCamera->m_fFogAdd, aViewport);
+    DrawListHoistDepthWriters(pList, lFirst, lSplit);
     if (!m_pPostFilter) {
         HighlightFlush(DrawList(), pCamera->m_RootToClip, aViewport);
         EnhanceAfterPostFilter(DrawList(), aViewport);

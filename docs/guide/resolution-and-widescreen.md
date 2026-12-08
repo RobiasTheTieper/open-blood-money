@@ -13,7 +13,7 @@ Measured in A New Life with a GPU-bound picture (RTX 3070, 7680 × 4320), as a s
 | Setting | Cost |
 |---|---|
 | Render resolution | the whole frame scales with the pixel count: 75 % takes about 56 % of native, 50 % about 25 % |
-| Ambient occlusion | the most expensive enhancement by far: at 50 % it more than doubled the frame |
+| Ambient occlusion | the most expensive enhancement: about 67 % at any strength |
 | PC shading (`pc_shading`) | about 17 % |
 | Anti-aliasing (FXAA) | about 12 % |
 | Shadows, soft shadows, character shadows, HDR bloom, mipmaps | 0 to 8 % each |

@@ -257,14 +257,23 @@ Receivers are found from the depth buffer instead of being drawn again, so trans
 With [PC lighting](enhancements.md#pc-lighting) (the PC version) a shadow is as dark as the PC draws it: its light's static shadow colour is the light left in it, at full strength, where the PS2's shadows are a grey half; and over the PC data's static shadows it adds only what the PC's shared shadow buffer (blend MAX) adds, so a character standing in a static shadow at least as dark as his own casts none ([pc-data.md: Character drop shadows](pc-rendering.md#character-drop-shadows)). Playing from a PC installation, the lights the PC data marks as casting no drop shadow (light control 0x4, such as the fill light over M02's bridge) cast none, whatever the setting.
 
 
+## Ambient occlusion
+
+`graphics.ambient_occlusion` draws ground-truth ambient occlusion (GTAO, Jimenez et al. 2016; `PSOcclusion` in `port/shaders/enhance.hlsl`, `port/engine/drawing/old/_sdl/enhancesdl.cpp`). It runs at half the target's size into a two-channel float texture: the occlusion, and the distance of its point from the camera. For three directions on the screen, turned per pixel by a noise, it finds the highest horizon on each side of the pixel within a radius of 100 units (about a metre; 47 is about 190 tall), in six steps a side, and integrates the visible arc between the two horizons, weighted by the surface's normal, in closed form. The normal is rebuilt from the depth with the neighbour on each axis that is nearer in position, so it does not smear across a depth jump. On the screen the radius is at most 15 % of the target's height (and at most 320 pixels), so the occlusion looks the same at any resolution. A sample lying mostly towards the eye counts less past 0.75 of the radius that way and not at all past 1.5 (a thickness heuristic), so thin things in front (reeds, railings, a chair leg before a wall) do not darken what is behind them. Fog fades it as it fades the surface. A separable blur at half size, weighted by how near each neighbour's distance is to the pixel's, removes the noise, and the apply pass brings it up to full size from the four nearest texels, weighted the same way, and multiplies it into the picture. The strength is the power the occlusion is raised to: 4 at 100, 2 at the launcher's 50.
+
+The occlusion is multiplied into the picture before the blended geometry that writes no depth. The game sorts the main camera's opaque scenery and characters before its blended layers (`CalcTexturePrioity` layers 15 and up: blended and additive strips, grass, sprites, water). Some of those write depth where they are solid, such as the wicker chairs and tablecloths in M06. Others do not: haze, glows, glass and particles. `ZOldViewSDL::Draw` notes the draw list's first call of that blended block. The post filter adds the blob shadows, the mods' props, the character shadows and the occlusion pass, then `DrawListHoistDepthWriters` reorders the calls recorded since the block began. Those that write the frame's depth come first, up to the first pass among them (a refraction's copy of the frame, a change of target, the character shadows), then the occlusion, then the rest in their order. So the occlusion sees the chairs and shades the floor under them, while the mist over M09's reeds is drawn over it, not darkened through it. With the occlusion off nothing is reordered. Drawing blended geometry that writes no depth after the blended geometry that does is also what depth testing expects: a glow in front of a wicker chair is no longer overdrawn by it.
+
+At 7680 × 4320 on an RTX 3070 in M06 it costs 6.3 ms a frame at any strength (9.3 to 15.6 ms), against about 13 ms for the point-sampled occlusion it replaced on 8 December 2026. That pass took twelve samples at full size over a radius that grew with the resolution, multiplied the finished picture (haze included), and greyed whole walls and floors.
+
 ## Where the passes run
 
 The view's post-filter sort entry runs after the 3D scene and before the 2D HUD. `ZOldViewSDL::DrawPostFilter` (`port/engine/drawing/old/_sdl/zoldviewsdl.cpp`) draws its passes in this order:
 
-1. Blob shadows, then character shadows (with the PC's projected static shadows on characters, [PC lighting](enhancements.md#pc-lighting), in the same mask), then Instinct's highlights.
-2. Ambient occlusion.
+1. Blob shadows, the mods' props, then character shadows (with the PC's projected static shadows on characters, [PC lighting](enhancements.md#pc-lighting), in the same mask).
+2. Ambient occlusion. Its place in the draw list is then moved before the blended geometry that writes no depth ([Ambient occlusion](#ambient-occlusion)).
 3. The game's post filter (bloom, depth blur, colour curves, noise).
-4. FXAA.
+4. Instinct's highlights.
+5. FXAA.
 
 The brightness pass runs once, over the whole finished frame, before it is presented.
 

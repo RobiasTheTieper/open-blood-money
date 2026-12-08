@@ -36,7 +36,6 @@ cbuffer EnhanceUniforms : register(b0, space3)
     float4 Grade;
 };
 
-static const uint AO_SAMPLES = 12;
 static const float GOLDEN_ANGLE = 2.39996323;
 static const float FAR_DEPTH = 0.000001;
 static const int BLUR_RADIUS = 4;
@@ -95,67 +94,156 @@ float InterleavedNoise(float2 Pixel)
     return frac(52.9829189 * frac(dot(Pixel, float2(0.06711056, 0.00583715))));
 }
 
+// Ground-truth ambient occlusion (GTAO; Jimenez et al. 2016) at half the
+// target's resolution: for a few directions on the screen, the highest
+// horizon on each side of the pixel within the radius, and the visible arc
+// between them weighted by the surface's normal, integrated in closed form.
+// R is the occlusion, G the point's distance from the camera, which the blur
+// and the upsample compare. Each pixel's directions are turned by a noise
+// that the blur averages away.
+static const uint GTAO_SLICES = 3;
+static const uint GTAO_STEPS = 6;
+// The radius on the screen at most: a share of the target's height, so the
+// occlusion looks the same at any resolution, up to a cap that keeps the
+// samples near each other at very high ones.
+static const float GTAO_MAX_RADIUS_SHARE = 0.15;
+static const float GTAO_MAX_RADIUS = 320.0;
+static const float PI = 3.14159265;
+
+int2 FullPixel(int2 HalfPixel)
+{
+    return min(HalfPixel * 2, int2(Target.xy) - 1);
+}
+
+// GTAO's thickness: the share of the radius towards the eye past which a
+// sample is taken for something thin in front.
+static const float GTAO_THICKNESS = 0.75;
+
 float4 PSOcclusion(VSOutput Input) : SV_Target0
+{
+    int2 Pixel = FullPixel(int2(Input.Position.xy));
+    float D = SceneDepth(Pixel);
+    if (D <= FAR_DEPTH)
+        return float4(1.0, 1e9, 0.0, 1.0);
+    float3 P = CameraPosition(float2(Pixel) + 0.5, D);
+    float Distance = length(P);
+    float3 V = -P / Distance;
+    float3 N = CameraNormal(Pixel, P);
+    float Radius = Occlusion.x;
+    float3 RawTangent = cross(P, N) + float3(1e-5, 0.0, 0.0);
+    float3 Tangent = RawTangent * rsqrt(max(dot(RawTangent, RawTangent), 1e-12));
+    float MaxRadius = min(Target.y * GTAO_MAX_RADIUS_SHARE, GTAO_MAX_RADIUS);
+    float ScreenRadius = min(length(PixelOf(P + Tangent * Radius) - (float2(Pixel) + 0.5)), MaxRadius);
+    if (ScreenRadius < 2.0)
+        return float4(1.0, Distance, 0.0, 1.0);
+    float Noise = InterleavedNoise(Input.Position.xy);
+    float Step = frac(Noise * 7.31);
+    float Visibility = 0.0;
+    float Weight = 0.0;
+    for (uint s = 0; s != GTAO_SLICES; s++) {
+        float Phi = (float(s) + Noise) * PI / float(GTAO_SLICES);
+        float2 Direction = float2(cos(Phi), sin(Phi));
+        // The slice's direction in camera space, from a point beside P at its
+        // depth, and the plane of V and that direction.
+        float3 Beside = CameraPosition(float2(Pixel) + 0.5 + Direction, D) - P;
+        float3 Along = Beside - V * dot(Beside, V);
+        float3 Axis = cross(Along, V);
+        float AxisLength = length(Axis);
+        if (AxisLength < 1e-6)
+            continue;
+        Axis /= AxisLength;
+        float3 Projected = N - Axis * dot(N, Axis);
+        float ProjectedLength = length(Projected);
+        if (ProjectedLength < 1e-4)
+            continue;
+        float CosN = clamp(dot(Projected / ProjectedLength, V), -1.0, 1.0);
+        float n = (dot(Projected, Along) >= 0.0 ? 1.0 : -1.0) * acos(CosN);
+        float Horizon[2] = { -1.0, -1.0 };
+        for (uint side = 0; side != 2; side++) {
+            float Sign = side == 0 ? 1.0 : -1.0;
+            for (uint k = 0; k != GTAO_STEPS; k++) {
+                float t = (float(k) + Step) / float(GTAO_STEPS);
+                float2 Offset = Direction * Sign * (t * t * ScreenRadius + 1.0);
+                int2 SamplePixel = clamp(int2(float2(Pixel) + 0.5 + Offset), int2(0, 0), int2(Target.xy) - 1);
+                float3 Delta = CameraAt(SamplePixel) - P;
+                float Length2 = dot(Delta, Delta);
+                float CosH = dot(Delta, V) * rsqrt(max(Length2, 1e-6));
+                float Falloff = saturate(1.0 - Length2 / (Radius * Radius));
+                // Thin things in front (reeds, railings, a chair leg before a
+                // wall) lie mostly towards the eye: past GTAO_THICKNESS of the
+                // radius that way they count less, or they would cast dark
+                // smears on what is behind them.
+                Falloff *= saturate(2.0 - dot(Delta, V) / (Radius * GTAO_THICKNESS));
+                Horizon[side] = max(Horizon[side], lerp(-1.0, CosH, Falloff));
+            }
+        }
+        float h1 = acos(clamp(Horizon[0], -1.0, 1.0));
+        float h0 = -acos(clamp(Horizon[1], -1.0, 1.0));
+        h0 = n + max(h0 - n, -PI * 0.5);
+        h1 = n + min(h1 - n, PI * 0.5);
+        float SinN = sin(n);
+        float Arc = 0.25 * ((-cos(2.0 * h0 - n) + CosN + 2.0 * h0 * SinN) + (-cos(2.0 * h1 - n) + CosN + 2.0 * h1 * SinN));
+        Visibility += ProjectedLength * Arc;
+        Weight += ProjectedLength;
+    }
+    float Ao = Weight > 0.0 ? saturate(Visibility / Weight) : 1.0;
+    Ao = pow(Ao, Occlusion.y);
+    // Fog hides the occlusion as it hides the surface.
+    float4 Clip = mul(float4(P, 1.0), CameraToClip);
+    float Fogged = saturate(Clip.w * Fog.x + Fog.y);
+    Ao = lerp(Ao, 1.0, Fogged);
+    return float4(Ao, Distance, 0.0, 1.0);
+}
+
+// One axis of a depth-aware blur of the half-size occlusion (R), weighted by
+// how close each neighbour's distance (G) is to the pixel's.
+float4 PSBlur(VSOutput Input) : SV_Target0
+{
+    int2 Pixel = int2(Input.Position.xy);
+    int2 Size = (int2(Target.xy) + 1) / 2;
+    float2 Center = Source.Load(int3(Pixel, 0)).rg;
+    float Sum = 0.0;
+    float Weights = 0.0;
+    for (int i = -BLUR_RADIUS; i <= BLUR_RADIUS; i++) {
+        int2 SamplePixel = clamp(Pixel + int2(Blur.xy * float(i)), int2(0, 0), Size - 1);
+        float2 Q = Source.Load(int3(SamplePixel, 0)).rg;
+        float Spatial = exp(-float(i * i) / 8.0);
+        float Range = exp(-abs(Q.y - Center.y) * Blur.z / max(Center.y, 1.0));
+        float Weight = Spatial * Range;
+        Sum += Q.x * Weight;
+        Weights += Weight;
+    }
+    return float4(Sum / max(Weights, 1e-4), Center.y, 0.0, 1.0);
+}
+
+// The occlusion brought up to the target's size from the four nearest
+// half-size texels, weighted by position and by how close their distance is
+// to this pixel's; multiplied into the picture by the pipeline's blend
+// (destination times source colour).
+float4 PSApply(VSOutput Input) : SV_Target0
 {
     int2 Pixel = int2(Input.Position.xy);
     float D = SceneDepth(Pixel);
     if (D <= FAR_DEPTH)
         return float4(1.0, 1.0, 1.0, 1.0);
-    float3 P = CameraPosition(Input.Position.xy, D);
-    float3 N = CameraNormal(Pixel, P);
-    float Radius = Occlusion.x;
-    // The screen size of the radius, from a point beside P on the surface.
-    float3 RawTangent = cross(P, N) + float3(1e-5, 0.0, 0.0);
-    float3 Tangent = RawTangent * rsqrt(max(dot(RawTangent, RawTangent), 1e-12));
-    float ScreenRadius = length(PixelOf(P + Tangent * Radius) - Input.Position.xy);
-    if (ScreenRadius < 1.0)
-        return float4(1.0, 1.0, 1.0, 1.0);
-    float Angle = InterleavedNoise(Input.Position.xy) * 6.2831853;
-    float Sum = 0.0;
-    for (uint i = 0; i != AO_SAMPLES; i++) {
-        float Fraction = (float(i) + 0.5) / float(AO_SAMPLES);
-        float Theta = Angle + float(i) * GOLDEN_ANGLE;
-        float2 Offset = float2(cos(Theta), sin(Theta)) * sqrt(Fraction) * ScreenRadius;
-        int2 SamplePixel = clamp(int2(Input.Position.xy + Offset), int2(0, 0), int2(Target.xy) - 1);
-        float3 V = CameraAt(SamplePixel) - P;
-        float VV = dot(V, V);
-        float Falloff = saturate(1.0 - VV / (Radius * Radius));
-        Sum += min(1.0, max(0.0, dot(V, N) - Occlusion.z * length(P) * 0.001) * Radius / (VV + 0.01 * Radius * Radius)) * Falloff;
-    }
-    float Ao = saturate(1.0 - Occlusion.y * Sum / float(AO_SAMPLES));
-    // Fog hides the occlusion as it hides the surface.
-    float4 Clip = mul(float4(P, 1.0), CameraToClip);
-    float Fogged = saturate(Clip.w * Fog.x + Fog.y);
-    Ao = lerp(Ao, 1.0, Fogged);
-    return float4(Ao, Ao, Ao, 1.0);
-}
-
-// One axis of a depth-aware blur of the occlusion.
-float4 PSBlur(VSOutput Input) : SV_Target0
-{
-    int2 Pixel = int2(Input.Position.xy);
-    float Center = SceneDepth(Pixel);
-    float3 P = CameraPosition(Input.Position.xy, Center);
+    float Distance = length(CameraAt(Pixel));
+    int2 Size = (int2(Target.xy) + 1) / 2;
+    float2 HalfPos = (float2(Pixel) + 0.5) * 0.5 - 0.5;
+    int2 Base = int2(floor(HalfPos));
+    float2 f = HalfPos - float2(Base);
     float Sum = 0.0;
     float Weights = 0.0;
-    for (int i = -BLUR_RADIUS; i <= BLUR_RADIUS; i++) {
-        int2 SamplePixel = clamp(Pixel + int2(Blur.xy * float(i)), int2(0, 0), int2(Target.xy) - 1);
-        float3 Q = CameraAt(SamplePixel);
-        float Spatial = exp(-float(i * i) / 8.0);
-        float Range = exp(-abs(Q.z - P.z) * Blur.z / max(abs(P.z), 1.0));
-        float Weight = Spatial * Range;
-        Sum += Source.Load(int3(SamplePixel, 0)).r * Weight;
-        Weights += Weight;
+    for (int y = 0; y <= 1; y++) {
+        for (int x = 0; x <= 1; x++) {
+            float2 Q = Source.Load(int3(clamp(Base + int2(x, y), int2(0, 0), Size - 1), 0)).rg;
+            float Bilinear = (x == 0 ? 1.0 - f.x : f.x) * (y == 0 ? 1.0 - f.y : f.y);
+            float Range = exp(-abs(Q.y - Distance) * Blur.z / max(Distance, 1.0));
+            float Weight = Bilinear * Range + 1e-5;
+            Sum += Q.x * Weight;
+            Weights += Weight;
+        }
     }
-    float Ao = Sum / max(Weights, 1e-4);
-    return float4(Ao, Ao, Ao, 1.0);
-}
-
-// Multiplied into the picture by the pipeline's blend (destination times
-// source colour).
-float4 PSApply(VSOutput Input) : SV_Target0
-{
-    float Ao = Source.Load(int3(int2(Input.Position.xy), 0)).r;
+    float Ao = Sum / Weights;
     return float4(Ao, Ao, Ao, 1.0);
 }
 

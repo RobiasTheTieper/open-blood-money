@@ -39,6 +39,10 @@ public:
     float m_fFogScale;
     float m_fFogAdd;
     uint32 m_lFogColor;
+    // The draw list's first call of this camera's blended geometry, and the
+    // frame it was taken in (ZOldViewSDL::Draw, DrawPostFilter).
+    uint32 m_lBlendedFirstCall;
+    uint32 m_lBlendedFrame;
 };
 
 // The PS2's "plane align" (draw mode 0x10000000): VColClip's InitPODRegs
