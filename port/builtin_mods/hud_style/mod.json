@@ -5,14 +5,14 @@
   "version": "1.0.0",
   "author": "Open Blood Money",
   "category": "ui",
-  "description": "Choose the in-game HUD style: Original Blood Money, Reprisal (minimap with health/suspicion ring and warnings), or World of Assassination (minimalist blueprint radar, Silent Assassin crossed-pistols indicator, status pills and weapon display).",
+  "description": "Choose the in-game HUD style: Original Blood Money, or Reprisal (minimap with health/suspicion ring and warnings).",
   "toggle": "style",
   "settings": [
     {
       "key": "style",
-      "label": "HUD STYLE",
+      "label": "HUD style",
       "type": "choice",
-      "choices": ["Original", "Reprisal", "World of Assassination"],
+      "choices": ["Original", "Reprisal"],
       "default": "Original",
       "help": "Choose the in-game HUD. This changes only the HUD.",
       "tab": "gameplay"
@@ -51,34 +51,8 @@
       "default": false,
       "help": "Show the live mission rating beside the minimap. An Open Blood Money addition: Reprisal's HUD has none.",
       "tab": "gameplay",
-      "requires": "style=Reprisal"
-    },
-    {
-      "key": "woa_minimap",
-      "label": "MINIMAP",
-      "type": "bool",
-      "default": true,
-      "help": "World of Assassination's circular radar minimap in the bottom-left corner with live zone pills.",
-      "tab": "gameplay",
-      "requires": "style=World of Assassination"
-    },
-    {
-      "key": "woa_sa_icon",
-      "label": "SILENT ASSASSIN INDICATOR",
-      "type": "bool",
-      "default": true,
-      "help": "Crossed-pistols Silent Assassin indicator beside the minimap: green when intact, pulsing amber if caught on camera, red when lost.",
-      "tab": "gameplay",
-      "requires": "style=World of Assassination"
-    },
-    {
-      "key": "woa_weapon",
-      "label": "WEAPON DISPLAY",
-      "type": "bool",
-      "default": true,
-      "help": "World of Assassination's minimalist weapon, ammo and disguise panel in the bottom-right corner.",
-      "tab": "gameplay",
-      "requires": "style=World of Assassination"
+      "requires": "style=Reprisal",
+      "hidden": true
     },
     {
       "key": "pc_defaults",
@@ -88,7 +62,7 @@
       "hidden": true,
       "preset": {
         "openblood.hud_style": { "style": "Original" },
-        "openblood.reprisal_aim": { "modern": false, "aim_assist": "Off", "shoulder": false, "gyro": false, "vibration": false },
+        "openblood.reprisal_aim": { "modern": false, "modern_kbm": false, "mouse_aim_assist": "Classic", "controller_aim_assist": "Classic", "shoulder": false, "gyro": false, "vibration": false },
         "openblood.reprisal_weapons": { "manual_reload": false, "hot_swap": false, "simple_wire": "Off", "last_stand": false, "handling": false },
         "openblood.instinct": { "enabled": false },
         "openblood.interaction": { "gaze": false, "outline": false, "reticle": false }
@@ -102,7 +76,7 @@
       "hidden": true,
       "preset": {
         "openblood.hud_style": { "style": "Reprisal", "reprisal_minimap": true, "reprisal_warnings": true, "reprisal_reticle": true, "reprisal_rating": false },
-        "openblood.reprisal_aim": { "modern": true, "aim_assist": "Lock-on", "shoulder": true, "gyro": false, "vibration": true },
+        "openblood.reprisal_aim": { "modern": true, "modern_kbm": true, "mouse_aim_assist": "Classic", "controller_aim_assist": "Lock-on", "shoulder": true, "gyro": false, "vibration": true },
         "openblood.reprisal_weapons": { "manual_reload": false, "hot_swap": true, "simple_wire": "Enhanced", "last_stand": true, "handling": true },
         "openblood.instinct": { "enabled": true },
         "openblood.interaction": { "gaze": true, "outline": true, "reticle": false }

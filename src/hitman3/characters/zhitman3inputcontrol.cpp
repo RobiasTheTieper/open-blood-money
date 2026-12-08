@@ -105,7 +105,7 @@ ZHM3InputControl::ZHM3InputControl() {
 ZHM3InputControl::~ZHM3InputControl() {}
 
 // 0x0034b020: ZHM3InputControl::Update (48 bytes)
-void ZHM3InputControl::Update() {
+OBM_FN void ZHM3InputControl::Update() {
     UpdateCameraActions();
     UpdateBaseMovements();
     UpdateBaseActions();

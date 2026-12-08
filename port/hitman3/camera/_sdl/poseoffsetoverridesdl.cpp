@@ -19,6 +19,7 @@
 #include "hitman3/camera/hm3cameraconsole.h"
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/system/_sdl/inputportsdl.h"
+#include "engine/system/_sdl/touchcontrolssdl.h"
 #include "openblood/replaceable.h"
 #include "hitman3/camera/hm3camera.h"
 #include "engine/geomsbase/zcamera.h"
@@ -118,7 +119,7 @@ const float PS2_V = 17.0f;
 const float PS2_ARMED_H = 15.0f;
 const float PS2_ARMED_V = -1.0f;
 
-// Reprisal's aim assist choice (openblood.reprisal_aim "aim_assist").
+// Reprisal's aim assist modes.
 enum {
     AIM_ASSIST_OFF = 0,
     AIM_ASSIST_STANDARD = 1,
@@ -172,27 +173,47 @@ struct SReprisalAimState {
 SReprisalAimState s_Aim;
 } // namespace
 
-// The Reprisal camera: the modern layout's, or with the original controls the
+// The Reprisal camera: either modern layout's, or with the original controls the
 // REPRISAL CAMERA option's.
 static bool ReprisalCameraOn()
 {
-    return BuiltinModOption("openblood.reprisal_aim", "shoulder") || InputModernLayout();
+    return BuiltinModOption("openblood.reprisal_aim", "shoulder") || InputModernLayout() || InputModernKbmLayout();
 }
 
-// Reprisal's aim assist mode. With the Reprisal camera off only an explicit Auto
-// aim takes over from the game's own auto-aim. Gyro aim turns it off, as Reprisal
-// keeps the two apart.
+// A controller or touch, which have their own aim assist setting.
+static bool AimAssistPad()
+{
+    return InputPadActive() || TouchControlsActive();
+}
+
+int32 AimAssistChoice()
+{
+    const SModSettingDef *pChoice =
+        ModManagerFindSetting("openblood.reprisal_aim", AimAssistPad() ? "controller_aim_assist" : "mouse_aim_assist");
+    const int32 lChoice = pChoice && pChoice->eType == MOD_SETTING_CHOICE ? pChoice->lValueChoice : AIM_ASSIST_CHOICE_CLASSIC;
+    return lChoice >= AIM_ASSIST_CHOICE_NONE && lChoice <= AIM_ASSIST_CHOICE_LOCKON ? lChoice : AIM_ASSIST_CHOICE_CLASSIC;
+}
+
+// The aim assist mode. Classic leaves the game's own auto-aim. Lock-on is
+// Reprisal's, which locks only in the shoulder view: the modern controller
+// layout's LT, or the modern keyboard and mouse layout's right click. Without
+// that layout, or with touch controls, which have none, Classic applies. Gyro
+// aim turns assistance off on a pad, as Reprisal keeps the two apart.
 int32 ReprisalAimAssistMode()
 {
-    if (BuiltinModOption("openblood.reprisal_aim", "gyro"))
+    const int32 lChoice = AimAssistChoice();
+    if (lChoice == AIM_ASSIST_CHOICE_NONE || (AimAssistPad() && BuiltinModOption("openblood.reprisal_aim", "gyro")))
         return AIM_ASSIST_OFF;
-    const SModSettingDef *pMode = ModManagerFindSetting("openblood.reprisal_aim", "aim_assist");
-    int32 lMode = pMode && pMode->eType == MOD_SETTING_CHOICE ? pMode->lValueChoice : AIM_ASSIST_OFF;
-    if (lMode < AIM_ASSIST_OFF || lMode > AIM_ASSIST_LOCKON)
-        lMode = AIM_ASSIST_OFF;
-    if (!ReprisalCameraOn() && lMode != AIM_ASSIST_STANDARD)
+    if (lChoice == AIM_ASSIST_CHOICE_CLASSIC)
         return -1;
-    return lMode;
+    const bool bShoulderView = AimAssistPad() ? InputPadActive() && InputModernLayout() : InputModernKbmLayout();
+    return bShoulderView ? AIM_ASSIST_LOCKON : -1;
+}
+
+// The lock forms with a pad or the mouse; touch controls have no shoulder view.
+static bool LockDevice()
+{
+    return !TouchControlsActive();
 }
 
 // The shoulder camera is the current camera.
@@ -280,7 +301,7 @@ static void ReprisalAimSearch(ZHitman3 *pHitman, ZCAMERA *pCamera, bool bLockon,
     float fHead;
     float fBody;
     ReprisalWeaponRanges(ZHM3ItemTool::GetHM3Type(pWeapon), &fHead, &fBody);
-    const bool bPad = InputPadActive();
+    const bool bPad = LockDevice();
     const bool bFiring = pHitman->IsHoldingFire();
     V3 vHitman;
     vsetzero(vHitman);
@@ -356,14 +377,15 @@ static void ReprisalAimPoint(ZHitman3 *pHitman, ZHM3Actor *pLock)
     vcopy(s_Aim.vAimPoint, vHead);
 }
 
-// Reprisal's lock step (0x16c3f88), after each search. A pad, Lock-on and a weapon
-// other than the fibre wire are needed, and on a pad the shoulder camera. Each
+// Reprisal's lock step (0x16c3f88), after each search. A pad (or in the port the
+// mouse), Lock-on, a weapon other than the fibre wire and the shoulder camera
+// are needed. Each
 // press of fire, and entering the shoulder camera with a target, takes the
 // search's target as the lock if there is none, renews it while it stays the
 // target, and otherwise drops a lock that is dead or 2 s stale.
 static void ReprisalLockStep(ZHitman3 *pHitman, bool bLockon, bool bShoulder)
 {
-    const bool bPad = InputPadActive();
+    const bool bPad = LockDevice();
     ZItemWeapon *pWeapon = pHitman->GetRHandWeapon();
     const bool bEntered = !s_Aim.bShoulderLast && bShoulder && s_Aim.pTarget;
     const bool bFire = pHitman->IsWeaponsFire();
@@ -440,11 +462,10 @@ ZBaseGeom *ReprisalAimAssistTarget()
 }
 
 // The look speed of Standard aim assist (0x1628e18): with a weapon in hand and a
-// target, 0.3 on the aim line rising to 1 at |x| + |y| = 240. The aim slowdown
-// mod, when on, has the look instead.
+// target, 0.3 on the aim line rising to 1 at |x| + |y| = 240.
 static float ReprisalLookFactor()
 {
-    if (ReprisalAimAssistMode() != AIM_ASSIST_STANDARD || BuiltinModOption("openblood.aim_slowdown", "enabled"))
+    if (ReprisalAimAssistMode() != AIM_ASSIST_STANDARD)
         return 1.0f;
     // The search ran with a hitman and a camera when it has a target.
     ReprisalAimUpdate();
@@ -457,17 +478,18 @@ static float ReprisalLookFactor()
     return ReprisalSlowdown(vCoord[0], vCoord[1]);
 }
 
-// Whether the camera turns to the lock this frame (0x1628f30): on a pad in the
-// shoulder camera, until the look stick moves, which drops the lock unless the
-// weapon is still recoiling. The aim point is the lock's.
+// Whether the camera turns to the lock this frame (0x1628f30): on a pad (or the
+// mouse) in the shoulder camera, until the look stick (or the mouse) moves,
+// which drops the lock unless the weapon is still recoiling. The aim point is
+// the lock's.
 static bool ReprisalLockAim(ZHitman3 *pHitman, bool bShoulder, float *pvAim)
 {
     ZHM3Actor *pLock = ReprisalAimAssistMode() > AIM_ASSIST_OFF ? ReprisalLock() : 0;
-    const bool bLook = InputLookStickMoved();
+    const bool bLook = InputLookStickMoved() || InputMouseLookMoved();
     const bool bFiring = pHitman->GetRHandWeapon() && pHitman->IsHoldingFire();
     bool bAim = pLock && !bLook;
     if (!s_Aim.bAimedLast && !bFiring && !(s_Aim.bLookLast && !bLook))
-        bAim = bAim && InputPadActive() && bShoulder;
+        bAim = bAim && LockDevice() && bShoulder;
     if (!bAim && pLock) {
         V2 vRecoil = { 0.0f, 0.0f };
         V2 vScale = { 1.0f, 1.0f };
@@ -558,12 +580,12 @@ void ZHM3CameraConsole::UpdateCameraPosition(M33 &mCam, V3 &vCam)
             m_fDistFromFocalH = Cam.aCam[REPRISAL_CAMERA_NORMAL].fH;
             m_fDistFromFocalV = Cam.aCam[REPRISAL_CAMERA_NORMAL].fV;
         }
-        // The shoulder camera while LT is held under the modern layout
+        // The shoulder camera while LT (right click) is held under a modern layout
         // (CameraAimModeHold). It is entered when 47 could enter first person and
         // left when the camera may switch; nothing changes while the controls
         // are off. The other camera takes over the distance, offsets and spring
         // and pulls them to its own at 125 units per 0.3 s in, 0.4 s out.
-        const bool bWant = pHitman->ZHM3InputControl::m_bActive ? InputModernLayout() && InputShoulderFocusHeld() : Cam.lActive == REPRISAL_CAMERA_SHOULDER;
+        const bool bWant = pHitman->ZHM3InputControl::m_bActive ? (InputModernLayout() || InputModernKbmLayout()) && InputShoulderFocusHeld() : Cam.lActive == REPRISAL_CAMERA_SHOULDER;
         if (bWant != (Cam.lActive == REPRISAL_CAMERA_SHOULDER) && pHitman->m_bCameraToggleAllowed && !pHitman->IsInCutsequence() &&
             !pHitman->CurrentLnkActionId() && (!bWant || pHitman->IsFirstPersonCameraAllowed())) {
             SReprisalCamSlot &Old = Cam.aCam[Cam.lActive];

@@ -112,8 +112,8 @@ struct SLauncher {
     // OPENBLOOD_LAUNCHER_CAPTURE: draw a few frames into a texture, save the
     // last one as a PNG and quit. OPENBLOOD_LAUNCHER_SCREEN=settings (with
     // OPENBLOOD_LAUNCHER_TAB=display|graphics|gameplay|controls|buttons|files
-    // and OPENBLOOD_LAUNCHER_ROW), quick_start, setup, contracts, mods, bindings
-    // or touch_layout (with touch controls supported) choose what it shows; OPENBLOOD_LAUNCHER_PLAY=1 presses Play and =quick
+    // and OPENBLOOD_LAUNCHER_ROW, a row or "back"), quick_start, setup, contracts, mods, bindings,
+    // buttons_defaults (the Buttons tab's reset) or touch_layout (with touch controls supported) choose what it shows; OPENBLOOD_LAUNCHER_PLAY=1 presses Play and =quick
     // starts OPENBLOOD_LAUNCHER_MISSION when the chosen version can be played.
     const char *pszCapturePath;
     bool bCaptureModel;
@@ -605,12 +605,14 @@ static const char *PadLabel(SDL_GamepadButton button)
     }
 }
 
-// What a binding row binds: one of the game's actions (EInputActionSDL), or
-// from BINDING_MOD_FIRST on a mod's binding, MOD_MAX_BINDINGS to a mod in the
-// ModManager's order.
+// What a binding row binds: one of the game's actions (EInputActionSDL), from
+// BINDING_MOD_FIRST on a mod's binding, MOD_MAX_BINDINGS to a mod in the
+// ModManager's order, or from BINDING_KBM_FIRST one of the modern keyboard and
+// mouse layout's actions (EModernKbmAction).
 enum {
     BINDING_MOD_FIRST = INPUT_ACTION_COUNT,
-    BINDING_ROW_COUNT = INPUT_ACTION_COUNT + MOD_MAX_COUNT * MOD_MAX_BINDINGS
+    BINDING_KBM_FIRST = BINDING_MOD_FIRST + MOD_MAX_COUNT * MOD_MAX_BINDINGS,
+    BINDING_ROW_COUNT = BINDING_KBM_FIRST + KBM_ACTION_COUNT
 };
 
 static int32 ModBindingId(int32 lMod, int32 lBinding)
@@ -650,6 +652,20 @@ static void BindGamepad(int32 lAction, int32 lBind)
         ModManagerBindingSetPad((lAction - BINDING_MOD_FIRST) / MOD_MAX_BINDINGS, (lAction - BINDING_MOD_FIRST) % MOD_MAX_BINDINGS, lBind);
 }
 
+// A modern keyboard and mouse binding (EKbmBindSDL) is one action's at a time;
+// the game's keys (aKeys) keep theirs, as the layout comes before them.
+static void BindKbm(int32 lAction, int32 lSlot, int32 lBind)
+{
+    SSettingsSDL &S = Settings();
+    for (int32 i = 0; i != KBM_ACTION_COUNT; i++) {
+        for (int32 k = 0; k != SETTINGS_KEYS_PER_ACTION; k++) {
+            if (S.aKbmBinds[i][k] == lBind)
+                S.aKbmBinds[i][k] = KBM_BIND_NONE;
+        }
+    }
+    S.aKbmBinds[lAction][lSlot] = lBind;
+}
+
 static void StopCapture()
 {
     s_Launcher.lCaptureAction = -1;
@@ -663,6 +679,38 @@ static bool CaptureEvent(const SDL_Event &Event)
     if (s_Launcher.lCaptureSlot == CAPTURE_NONE)
         return false;
     const int32 lAction = s_Launcher.lCaptureAction;
+    // A modern keyboard and mouse action also takes a mouse button or the wheel.
+    if (lAction >= BINDING_KBM_FIRST) {
+        int32 lBind = KBM_BIND_NONE;
+        switch (Event.type) {
+        case SDL_EVENT_KEY_DOWN:
+            if (!Event.key.repeat)
+                lBind = Event.key.scancode;
+            break;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            if (Event.button.button >= SDL_BUTTON_LEFT && Event.button.button <= SDL_BUTTON_X2)
+                lBind = KBM_BIND_MOUSE + Event.button.button;
+            break;
+        case SDL_EVENT_MOUSE_WHEEL:
+            if (Event.wheel.y != 0.0f)
+                lBind = (Event.wheel.y > 0.0f) == (Event.wheel.direction != SDL_MOUSEWHEEL_FLIPPED) ? KBM_BIND_WHEEL_UP : KBM_BIND_WHEEL_DOWN;
+            break;
+        case SDL_EVENT_KEY_UP:
+            return false;
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        case SDL_EVENT_GAMEPAD_BUTTON_UP:
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+            return true;
+        default:
+            return false;
+        }
+        if (lBind != KBM_BIND_NONE) {
+            BindKbm(lAction - BINDING_KBM_FIRST, s_Launcher.lCaptureSlot, lBind);
+            StopCapture();
+        }
+        return true;
+    }
     switch (Event.type) {
     case SDL_EVENT_KEY_DOWN:
         if (s_Launcher.lCaptureSlot != CAPTURE_GAMEPAD && !Event.key.repeat) {
@@ -837,16 +885,18 @@ enum ESettingsTab {
 
 static const char *const s_apszTabs[TAB_COUNT] = { "DISPLAY", "GRAPHICS", "GAMEPLAY", "CONTROLS", "BUTTONS", "FILES" };
 static const char *const s_apszTabHelp[TAB_COUNT] = {
-    "Window mode, resolution, frame rate, draw distance and texture filtering.",
-    "Brightness, field of view, anti-aliasing, ambient occlusion and lighting.",
+    "Window mode, resolution, frame rate limit, brightness and texture filtering.",
+    "Field of view, draw distance, anti-aliasing, ambient occlusion, lighting and textures.",
     "Default settings, fast loads, intro movies, HUD style, Instinct and photo mode.",
-    "Controller status, mouse sensitivity, dead zone, aim assist and button icons.",
-    "Bindings for game actions and port shortcuts.",
+    "Controller status, sensitivity, dead zone, camera, aim assist and rumble.",
+    "Bindings for game actions and port shortcuts, and the layouts' defaults.",
     "Game files and the directories used for saves and settings."
 };
 
 enum {
-    PAGE_MAX_ROWS = 64
+    PAGE_MAX_ROWS = 64,
+    // Rows kept in view past the focused one as up and down move through a list.
+    PAGE_SCROLL_AHEAD_ROWS = 3
 };
 
 // One frame's menu input, from the keyboard, the pad (fed to ImGui as keys by
@@ -891,6 +941,9 @@ struct SPage {
 
 static SMenuInput s_Input;
 static SPage s_Page;
+// A subpage header's BACK has the focus: Up from the Settings tabs' first, or
+// from a Mods or Contracts list's first row, as on Quick Play.
+static bool s_bBackFocused;
 static int32 s_alFocus[LAUNCHER_SCREEN_COUNT];
 static int32 s_alTabFocus[TAB_COUNT];
 static int32 s_lTab;
@@ -1023,7 +1076,7 @@ static void BeginPage(int32 lScreenKey)
     s_Page.bFocusChanges = false;
     s_Page.bFocusClears = false;
     s_Page.pszHelp = 0;
-    s_Page.bPageActive = lScreenKey >= 0 || s_bSettingsInOptions;
+    s_Page.bPageActive = !s_bBackFocused && (lScreenKey >= 0 || s_bSettingsInOptions);
     s_Page.lFocus = lScreenKey >= 0 ? s_alFocus[lScreenKey] : s_alTabFocus[s_lTab];
 }
 
@@ -1036,6 +1089,13 @@ static void EndPage(int32 lScreenKey)
         if (s_Page.lFocus >= lCount)
             s_Page.lFocus = lCount - 1;
         int32 lStep = s_Page.bPageActive ? (s_Input.bDown ? 1 : (s_Input.bUp ? -1 : 0)) : 0;
+        int32 lFirst = 0;
+        while (lFirst < lCount - 1 && lFirst < PAGE_MAX_ROWS && !s_Page.abEnabled[lFirst])
+            lFirst++;
+        if (lStep < 0 && s_Page.lFocus <= lFirst && (lScreenKey == LAUNCHER_SCREEN_MODS || lScreenKey == LAUNCHER_SCREEN_CONTRACTS)) {
+            s_bBackFocused = true;
+            lStep = 0;
+        }
         if (lStep) {
             int32 lNext = s_Page.lFocus;
             for (int32 i = 0; i != lCount; i++) {
@@ -1207,6 +1267,7 @@ static SRow BeginRow(const char *pszLabel, const char *pszHelp, float fHeight, f
     ImGui::PopID();
     if (bEnabled && Row.bHovered && (s_Input.bMouseMoved || Row.bClicked)) {
         s_Page.lFocus = lIndex;
+        s_bBackFocused = false;
         if (!s_Page.bPageActive && s_Launcher.eScreen == LAUNCHER_SCREEN_SETTINGS) {
             s_bSettingsInOptions = true;
             s_Page.bPageActive = true;
@@ -1219,12 +1280,16 @@ static SRow BeginRow(const char *pszLabel, const char *pszHelp, float fHeight, f
         SDL_strlcpy(s_Page.szFocusLabel, pszLabel, sizeof(s_Page.szFocusLabel));
         SetFocusTarget(Row.Min, Row.Max, s_Page.bInScroll, s_Page.ScrollMin, s_Page.ScrollMax);
         if (s_Page.bScrollToFocus) {
+            // Keep the rows after the focused one in view (and the rows before
+            // it, moving up), so the list scrolls ahead of the focus.
             const ImVec2 ClipMin = pDraw->GetClipRectMin();
             const ImVec2 ClipMax = pDraw->GetClipRectMax();
-            if (Row.Min.y < ClipMin.y)
-                ImGui::SetScrollHereY(0.0f);
-            else if (Row.Max.y > ClipMax.y)
-                ImGui::SetScrollHereY(1.0f);
+            const float fAhead = SDL_min(PAGE_SCROLL_AHEAD_ROWS * fHeight, (ClipMax.y - ClipMin.y - fHeight) * 0.5f);
+            const float fScroll = ImGui::GetScrollY();
+            if (Row.Min.y - fAhead < ClipMin.y)
+                ImGui::SetScrollY(SDL_max(0.0f, fScroll - (ClipMin.y - (Row.Min.y - fAhead))));
+            else if (Row.Max.y + fAhead > ClipMax.y)
+                ImGui::SetScrollY(fScroll + (Row.Max.y + fAhead - ClipMax.y));
             s_Page.bScrollToFocus = false;
         }
     } else {
@@ -1578,11 +1643,31 @@ static void DrawSubpageHeader(const ImVec2 &Origin, float fMargin, const char *p
     ImGui::PushID("back_btn");
     ImGui::InvisibleButton("##back", ImVec2(fBoxW, fBoxH));
     const bool bHover = ImGui::IsItemHovered();
-    const bool bClick = ImGui::IsItemClicked(ImGuiMouseButton_Left);
+    bool bClick = ImGui::IsItemClicked(ImGuiMouseButton_Left);
     ImGui::PopID();
-    if (bHover)
+    // With the focus on BACK, Enter presses it and Down goes back to the page;
+    // the page below sees no input this frame.
+    if (s_bBackFocused) {
+        if (s_Input.bAccept) {
+            s_bBackFocused = false;
+            bClick = true;
+        } else if (s_Input.bDown) {
+            s_bBackFocused = false;
+            s_Page.bScrollToFocus = true;
+        }
+        s_Input.bUp = false;
+        s_Input.bDown = false;
+        s_Input.bLeft = false;
+        s_Input.bRight = false;
+        s_Input.bAccept = false;
+    }
+    if (s_bBackFocused)
+        SetFocusTarget(Min, Max);
+    const float fCover = FocusItemCoverage(Min, Max, s_bBackFocused);
+    if (bHover && !s_bBackFocused)
         pDraw->AddRectFilled(Min, Max, COLOR_HOVER);
-    pDraw->AddRect(Min, Max, COLOR_TEXT, 0.0f, 0, Scaled(1.6f));
+    pDraw->AddRect(Min, Max, LerpColor(COLOR_TEXT, COLOR_RED, fCover), 0.0f, 0, Scaled(1.6f));
+    const ImU32 lInk = LerpColor(COLOR_TEXT, COLOR_ON_RED, fCover);
     const float fCentreY = (Min.y + Max.y) * 0.5f;
     const float fBackSize = Scaled(15.0f);
     const float fBackTrack = Scaled(2.2f);
@@ -1590,8 +1675,8 @@ static void DrawSubpageHeader(const ImVec2 &Origin, float fMargin, const char *p
     const float fChevronGap = Scaled(12.0f);
     const float fTotal = Scaled(10.0f) + fChevronGap + fBackW;
     const float fStartX = Min.x + (fBoxW - fTotal) * 0.5f;
-    ChevronLeft(pDraw, fStartX + Scaled(5.0f), fCentreY, Scaled(5.5f), COLOR_TEXT, 1.7f);
-    TrackedTextAt(pDraw, fBackSize, ImVec2(fStartX + Scaled(10.0f) + fChevronGap, fCentreY - fBackSize * 0.52f), COLOR_TEXT, "BACK", fBackTrack, WEIGHT_BOLD);
+    ChevronLeft(pDraw, fStartX + Scaled(5.0f), fCentreY, Scaled(5.5f), lInk, 1.7f);
+    TrackedTextAt(pDraw, fBackSize, ImVec2(fStartX + Scaled(10.0f) + fChevronGap, fCentreY - fBackSize * 0.52f), lInk, "BACK", fBackTrack, WEIGHT_BOLD);
     if (bClick)
         Back();
     const float fTitleSize = Scaled(18.0f);
@@ -1628,6 +1713,7 @@ static void ResetFocus(ELauncherScreen eScreen)
 // which goes back to the MODS list.
 static void Back()
 {
+    s_bBackFocused = false;
     if (s_Launcher.eScreen == LAUNCHER_SCREEN_MODS && s_szModPageId[0]) {
         s_szModPageId[0] = 0;
         s_alFocus[LAUNCHER_SCREEN_MODS] = s_lModsListFocus;
@@ -3394,10 +3480,9 @@ static void DrawResolutionRow()
 }
 
 static const char *const s_apszWindowModes[WINDOW_MODE_COUNT] = { "WINDOWED", "BORDERLESS", "FULLSCREEN" };
-static const char *const s_apszGraphicsApis[GRAPHICS_API_COUNT] = { "AUTO", "VULKAN", "DIRECT3D 12" };
-static const char *const s_apszScaleFilters[SCALE_FILTER_COUNT] = { "SMOOTH", "SHARP" };
+static const char *const s_apszGraphicsApis[GRAPHICS_API_COUNT] = { "AUTO", "VULKAN", "DIRECTX 12" };
 static const int32 s_RenderScales[] = { RENDER_SCALE_MIN, 67, 75, RENDER_SCALE_NATIVE, 200, 300, RENDER_SCALE_MAX };
-static const char *const s_apszRenderScales[] = { "50%", "67%", "75%", "NATIVE", "2X", "3X", "4X" };
+static const char *const s_apszRenderScales[] = { "50%", "67%", "75%", "100%", "200%", "300%", "400%" };
 static const char *const s_apszAnisotropy[] = { "OFF", "2X", "4X", "8X", "16X" };
 static const char *const s_apszAntiAliasing[ANTI_ALIASING_COUNT] = { "OFF", "FXAA" };
 static const char *const s_apszButtonIcons[BUTTON_ICONS_COUNT] = { "AUTOMATIC", "PLAYSTATION", "XBOX" };
@@ -3419,7 +3504,18 @@ static void ModSettingRow(int32 lMod, int32 lSetting, const char *pszFallbackHel
     const bool bEnabled = (pMod->bBuiltin || !ModManagerSafeMode()) && ModManagerSettingEnabled(lMod, lSetting);
     const char *pszHelp = pDef->szHelp[0] ? pDef->szHelp : pszFallbackHelp;
     const char *pszLabel = SentenceCase(pDef->szLabel);
-    if (pDef->eType == MOD_SETTING_BOOL) {
+    if (pDef->eType == MOD_SETTING_BOOL && pDef->lChoiceCount == 2) {
+        // A bool with names for off and on ("Classic", "Modern").
+        static char s_aszBoolNames[2][48];
+        const char *apszNames[2];
+        for (int32 c = 0; c < 2; c++) {
+            SDL_strlcpy(s_aszBoolNames[c], Upper(pDef->aszChoices[c]), sizeof(s_aszBoolNames[c]));
+            apszNames[c] = s_aszBoolNames[c];
+        }
+        int32 lChoice = pDef->bValueBool ? 1 : 0;
+        if (ChoiceRow(pszLabel, pszHelp, &lChoice, 2, apszNames) && bEnabled)
+            ModManagerSettingSetBool(lMod, lSetting, lChoice != 0);
+    } else if (pDef->eType == MOD_SETTING_BOOL) {
         bool bVal = pDef->bValueBool;
         if (ToggleRow(pszLabel, pszHelp, &bVal, bEnabled))
             ModManagerSettingSetBool(lMod, lSetting, bVal);
@@ -3532,10 +3628,8 @@ static void ResetDisplay()
     Display.fFullscreenRefresh = Defaults.fFullscreenRefresh;
     Display.bVSync = Defaults.bVSync;
     Display.lAspect = Defaults.lAspect;
-    Display.lScaleFilter = Defaults.lScaleFilter;
     Display.lRenderScale = Defaults.lRenderScale;
-    Display.lDrawDistance = Defaults.lDrawDistance;
-    Display.lRagdollLimit = Defaults.lRagdollLimit;
+    Display.lBrightness = Defaults.lBrightness;
     Display.lAnisotropy = Defaults.lAnisotropy;
     Display.lFrameRate = Defaults.lFrameRate;
     Display.lUiScale = Defaults.lUiScale;
@@ -3552,12 +3646,12 @@ static void DrawRenderScaleRow()
             lChoice = static_cast<int32>(i);
     }
     const char *pszHelp = DISPLAY_FULLSCREEN_ONLY
-        ? "Native draws the game at the screen's own resolution. Lower draws fewer pixels and scales them up: a softer picture, "
-          "HUD included, that runs faster and saves battery. 2X and up draw it larger and scale it down for smoother edges, at a "
+        ? "100% draws the game at the screen's own resolution. Lower draws fewer pixels and scales them up: a softer picture, "
+          "HUD included, that runs faster and saves battery. 200% and up draw it larger and scale it down for smoother edges, at a "
           "much higher cost."
-        : "Native draws the game at the window's own resolution. Lower draws fewer pixels and scales them up: a softer picture, HUD "
-          "included, and the biggest saving on a slow graphics card. 2X and up draw it larger and scale it down for smoother edges, "
-          "at a much higher cost.";
+        : "100% draws the game at the window's own resolution. Lower draws fewer pixels and scales them up: a softer picture, HUD "
+          "included, and the biggest saving on a slow graphics card. 200% and up draw it larger and scale it down for smoother "
+          "edges, at a much higher cost.";
     if (ChoiceRow("Render resolution", pszHelp, &lChoice, SDL_arraysize(s_RenderScales), s_apszRenderScales))
         S.lRenderScale = s_RenderScales[lChoice];
 }
@@ -3590,10 +3684,10 @@ static void DrawDisplayTab()
     if (!pszDriver)
         pszNow = "none";
     else if (SDL_strcmp(pszDriver, "direct3d12") == 0)
-        pszNow = "Direct3D 12";
+        pszNow = "DirectX 12";
     char szApiHelp[256];
     SDL_snprintf(szApiHelp, sizeof(szApiHelp),
-        "Auto uses Vulkan, or Direct3D 12 where Vulkan is missing. If something draws wrongly, try the other. Takes effect the next "
+        "Auto uses Vulkan, or DirectX 12 where Vulkan is missing. If something draws wrongly, try the other. Takes effect the next "
         "time Open Blood Money starts (now %s).",
         pszNow);
     ChoiceRow("Graphics API", szApiHelp, &S.lGraphicsApi, GRAPHICS_API_COUNT, s_apszGraphicsApis);
@@ -3604,7 +3698,7 @@ static void DrawDisplayTab()
             (S.lFrameRate != FRAME_RATE_DISPLAY && s_FrameRates[i] != FRAME_RATE_DISPLAY && s_FrameRates[i] < S.lFrameRate))
             lRate = static_cast<int32>(i);
     }
-    if (ChoiceRow("Frame rate", "Match Display runs at your monitor's refresh rate.", &lRate,
+    if (ChoiceRow("Frame rate limit", "The most frames a second the game draws. Match Display runs at your monitor's refresh rate.", &lRate,
             SDL_arraysize(s_FrameRates), s_apszFrameRates))
         S.lFrameRate = s_FrameRates[lRate];
     if (!DISPLAY_FULLSCREEN_ONLY || s_Launcher.bCanDisableVSync)
@@ -3612,9 +3706,6 @@ static void DrawDisplayTab()
             "Wait for the display's refresh: no tearing, and at your display's rate each refresh shows one new frame. Off can "
             "drop or repeat frames now and then.",
             &S.bVSync);
-    if (!DISPLAY_FULLSCREEN_ONLY)
-        ChoiceRow("Scaling", "How the picture is scaled to the window: smooth or sharp pixels.", &S.lScaleFilter, SCALE_FILTER_COUNT,
-            s_apszScaleFilters);
     // 0 is Auto; the values from there are UI_SCALE_MIN to UI_SCALE_MAX.
     const int32 lUiScaleWas = S.lUiScale;
     if (IntRow("UI scale",
@@ -3623,13 +3714,8 @@ static void DrawDisplayTab()
             &S.lUiScale, UI_SCALE_AUTO, UI_SCALE_MAX, UI_SCALE_STEP, "%d%%", "AUTO", UI_SCALE_AUTO) &&
         S.lUiScale > UI_SCALE_AUTO && S.lUiScale < UI_SCALE_MIN)
         S.lUiScale = lUiScaleWas == UI_SCALE_AUTO ? static_cast<int32>(UI_SCALE_MIN) : static_cast<int32>(UI_SCALE_AUTO);
-    if (IntRow("Draw distance", "Scenery, character detail, fog and grass reach further, within the rooms the mission already shows.",
-            &S.lDrawDistance, 1, DRAW_DISTANCE_MAX, 1, "%dX", 0, 1))
-        S.lCharacterDetail = SDL_clamp(S.lDrawDistance, 1, static_cast<int>(CHARACTER_DETAIL_MAX));
-    IntRow("Ragdoll limit",
-        "How many bodies fall as ragdolls at once. The game's 4 runs out in a big shootout, and the rest fall in a canned "
-        "death pose. The tick marks the original.",
-        &S.lRagdollLimit, RAGDOLL_LIMIT_ORIGINAL, RAGDOLL_LIMIT_MAX, 4, "%d", 0, RAGDOLL_LIMIT_ORIGINAL);
+    IntRow("Brightness", "Adjust overall image brightness. The tick marks the default.", &S.lBrightness, BRIGHTNESS_MIN,
+        BRIGHTNESS_MAX, 5, "%d%%", 0, BRIGHTNESS_DEFAULT);
     int32 lAnisotropy = 0;
     for (uint32 i = 0; i != SDL_arraysize(s_Anisotropies); i++) {
         if (s_Anisotropies[i] == S.lAnisotropy)
@@ -3679,24 +3765,28 @@ static void DrawTextureCacheRows()
 static void DrawGraphicsTab()
 {
     SSettingsSDL &S = Settings();
-    IntRow("Brightness", "Adjust overall image brightness. The tick marks the default.", &S.lBrightness, BRIGHTNESS_MIN,
-        BRIGHTNESS_MAX, 5, "%d%%", 0, BRIGHTNESS_DEFAULT);
     IntRow("Field of view", "Horizontal field of view in degrees for gameplay cameras. Cutscenes and scopes keep theirs.",
         &S.lFieldOfView, FIELD_OF_VIEW_MIN, FIELD_OF_VIEW_MAX, 1, "%d\xC2\xB0", 0, FIELD_OF_VIEW_DEFAULT);
+    if (IntRow("Draw distance", "Scenery, character detail, fog and grass reach further, within the rooms the mission already shows.",
+            &S.lDrawDistance, 1, DRAW_DISTANCE_MAX, 1, "%dX", 0, 1))
+        S.lCharacterDetail = SDL_clamp(S.lDrawDistance, 1, static_cast<int>(CHARACTER_DETAIL_MAX));
     ChoiceRow("Anti-aliasing", "Smooth jagged edges after the game's post filter.", &S.lAntiAliasing, ANTI_ALIASING_COUNT, s_apszAntiAliasing);
-    IntRow("Ambient occlusion", "Darken corners and contact points. The levels have shading baked in, so keep it subtle.",
-        &S.lAmbientOcclusion, 0, AMBIENT_OCCLUSION_MAX, 10, "%d%%", "OFF", 0);
+    // On is one strength (the config file still takes 0 to 100).
+    bool bAmbientOcclusion = S.lAmbientOcclusion > 0;
+    if (ToggleRow("Ambient occlusion", "Darken corners and contact points, subtly, as the levels have shading baked in.",
+            &bAmbientOcclusion))
+        S.lAmbientOcclusion = bAmbientOcclusion ? AMBIENT_OCCLUSION_ON : 0;
     ToggleRow("Mipmaps", "Stop distant textures shimmering, most visible at high render resolutions.", &S.bMipmaps);
     ToggleRow("Texture streaming",
         "Prepare textures seen for the first time in the background, showing a blurry version for a frame or two, instead of "
         "pausing the game. Off avoids the blur but can stutter on a slow phone or PC.",
         &S.bTextureStreaming);
-    DrawTextureCacheRows();
     ToggleRow("High-precision bloom", "Remove the banding in bright halos and blurs.", &S.bHdrBloom);
     ToggleRow("Per-pixel lighting", "Light non-bump-mapped characters per pixel instead of per vertex.", &S.bPixelLighting);
     DrawModSettings("graphics", "CHARACTERS");
     static const char *const s_apszDrawn[] = { "CHARACTERS" };
     DrawOtherModSettings("graphics", s_apszDrawn, 1);
+    DrawTextureCacheRows();
 }
 
 static void OpenDefaultsChoice(bool bCancellable);
@@ -3709,8 +3799,12 @@ static void DrawGameplayTab()
     if (ActionRow("Choose default settings", "Set the HUD, controls, Instinct and weapon handling as the PC version or Reprisal has them.", 0))
         OpenDefaultsChoice(true);
     ToggleRow("Fast loads", "Skip the loading animation once the mission is ready.", &S.bFastLoads);
-    ToggleRow("High-resolution cutscenes", "Play replacement .bik or MPEG-2 .mpg files from Movies/4K in the user directory. Use the original movie names.", &S.bHighResolutionMovies);
-    ToggleRow("Skip intro movies", "Skip the logos and trailer at startup.", &S.bSkipIntros);
+    ToggleRow("Skip game intro movies", "Skip the logos and trailer at startup.", &S.bSkipIntros);
+    ToggleRow("Skip level intros", "Skip the cutscene that opens each mission.", &S.bSkipLevelIntros);
+    IntRow("Ragdoll limit",
+        "How many bodies fall as ragdolls at once. The game's 4 runs out in a big shootout, and the rest fall in a canned "
+        "death pose. The tick marks the original.",
+        &S.lRagdollLimit, RAGDOLL_LIMIT_ORIGINAL, RAGDOLL_LIMIT_MAX, 4, "%d", 0, RAGDOLL_LIMIT_ORIGINAL);
     DrawModSettings("gameplay", "");
     static const char *const s_apszDrawn[] = { "" };
     DrawOtherModSettings("gameplay", s_apszDrawn, 1);
@@ -3850,10 +3944,11 @@ static void BindingCap(ImDrawList *pDraw, float fCentreX, float fCentreY, const 
     }
 }
 
-// One control: what it does, its two keys and its controller button in three
-// cells (none for a stick direction). lId names the row for capture (BindKey).
-// Returns the cell the player cleared, or -1.
-static int32 BindingRowCells(int32 lId, const char *pszLabel, const char *pszHelpTail, const SDL_Scancode *pKeys, int32 lPad, bool bStick,
+// One control: what it does, its two keys (their names, or null for none) and
+// its controller button in three cells (no controller cell for a stick
+// direction or a modern keyboard and mouse action, bStick). lId names the row
+// for capture (BindKey). Returns the cell the player cleared, or -1.
+static int32 BindingRowCells(int32 lId, const char *pszLabel, const char *pszHelpTail, const char *const *ppszKeys, int32 lPad, bool bStick,
     const char *pszPcMouse)
 {
     const bool bKeyboard = InputHasKeyboard();
@@ -3865,8 +3960,8 @@ static int32 BindingRowCells(int32 lId, const char *pszLabel, const char *pszHel
         SDL_snprintf(s_aszHelp[lId], sizeof(s_aszHelp[lId]), "%s%sController: %s. Confirm to rebind or press Triangle / Y to clear.",
             pszHelpTail ? pszHelpTail : "", pszHelpTail && pszHelpTail[0] ? " " : "", pszPad ? pszPad : "none");
     } else {
-        const char *pszKey = KeyText(pKeys[CAPTURE_KEY_PRIMARY]);
-        const char *pszAlternate = KeyText(pKeys[CAPTURE_KEY_ALTERNATE]);
+        const char *pszKey = ppszKeys[CAPTURE_KEY_PRIMARY];
+        const char *pszAlternate = ppszKeys[CAPTURE_KEY_ALTERNATE];
         const char *pszPad = bStick ? 0 : GamepadText(lPad);
         char szBound[96];
         const char *pszFirst = pszKey ? pszKey : (pszPcMouse ? pszPcMouse : "none");
@@ -3899,7 +3994,7 @@ static int32 BindingRowCells(int32 lId, const char *pszLabel, const char *pszHel
         if (Row.bClicked && fMouseX >= fCellLeft && fMouseX <= fCellRight + Scaled(8.0f))
             lClickedCell = i;
         const bool bWaiting = s_Launcher.lCaptureAction == lId && s_Launcher.lCaptureSlot == i;
-        const char *pszText = bWaiting ? "PRESS..." : (i == CAPTURE_GAMEPAD ? GamepadText(lPad) : KeyText(pKeys[i]));
+        const char *pszText = bWaiting ? "PRESS..." : (i == CAPTURE_GAMEPAD ? GamepadText(lPad) : ppszKeys[i]);
         const bool bEmpty = !pszText && !bWaiting;
         if (!pszText)
             pszText = "";
@@ -3940,7 +4035,8 @@ static void BindingRow(int32 lAction)
     SSettingsSDL &S = Settings();
     const bool bStick = SettingsActionIsStick(lAction);
     int32 &padBinding = S.aGamepad[InputPadBindingSlot(lAction)];
-    const int32 lCleared = BindingRowCells(lAction, s_apszActionNames[lAction], 0, S.aKeys[lAction], padBinding, bStick,
+    const char *apszKeys[SETTINGS_KEYS_PER_ACTION] = { KeyText(S.aKeys[lAction][0]), KeyText(S.aKeys[lAction][1]) };
+    const int32 lCleared = BindingRowCells(lAction, s_apszActionNames[lAction], 0, apszKeys, padBinding, bStick,
         InputHasMouse() ? s_apszPcMouse[lAction] : nullptr);
     if (lCleared == CAPTURE_GAMEPAD)
         padBinding = GAMEPAD_BIND_NONE;
@@ -3954,15 +4050,66 @@ static void ModBindingRow(int32 lMod, int32 lBinding)
     const SModBindingDef *pDef = ModManagerBindingGet(lMod, lBinding);
     if (!pDef)
         return;
-    const int32 lCleared = BindingRowCells(ModBindingId(lMod, lBinding), pDef->szLabel, pDef->szHelp, pDef->aKeys, pDef->lPad, false, 0);
+    const char *apszKeys[SETTINGS_KEYS_PER_ACTION] = { KeyText(pDef->aKeys[0]), KeyText(pDef->aKeys[1]) };
+    const int32 lCleared = BindingRowCells(ModBindingId(lMod, lBinding), pDef->szLabel, pDef->szHelp, apszKeys, pDef->lPad, false, 0);
     if (lCleared == CAPTURE_GAMEPAD)
         ModManagerBindingSetPad(lMod, lBinding, GAMEPAD_BIND_NONE);
     else if (lCleared >= 0)
         ModManagerBindingSetKey(lMod, lBinding, lCleared, SDL_SCANCODE_UNKNOWN);
 }
 
+// The modern keyboard and mouse layout's actions (EModernKbmAction): their
+// labels and what each does, tapped and held.
+static const struct {
+    const char *pszLabel;
+    const char *pszHelp;
+} s_aKbmActionText[KBM_ACTION_COUNT] = {
+    { "Fire", "Fires; in the inventory, takes the chosen item." },
+    { "Aim / throw", "Held: aim over the shoulder, or ready a throw. Backs out of the inventory and lists." },
+    { "Holster", "Holsters the weapon. With Aim held, throws a gun." },
+    { "Interact", "Tap: interact or pick up. Hold: choose from the list. Takes the chosen item." },
+    { "Melee / place", "Tap: melee. Hold: place or retrieve." },
+    { "Back / drag", "Tap: back out or let go. Hold: drag a body." },
+    { "Reload / disguise", "Tap: reload. Hold: take a disguise." },
+    { "Drop", "Drops the item in hand." },
+    { "Crouch", "Toggles the crouch. Held on a ladder or drainpipe, jumps down." },
+    { "Instinct", "Hold for Instinct." },
+    { "Inventory", "Opens the inventory." },
+};
+
+// What a modern keyboard and mouse binding is, as its cell names it; null for none.
+static const char *KbmBindText(int32 lBind)
+{
+    static const char *const s_apszMouse[] = { 0, "Left click", "Middle click", "Right click", "Mouse 4", "Mouse 5" };
+    if (KbmBindIsKey(lBind))
+        return KeyText(static_cast<SDL_Scancode>(lBind));
+    if (KbmBindMouseButton(lBind))
+        return s_apszMouse[KbmBindMouseButton(lBind)];
+    if (lBind == KBM_BIND_WHEEL_UP)
+        return "Wheel up";
+    if (lBind == KBM_BIND_WHEEL_DOWN)
+        return "Wheel down";
+    return 0;
+}
+
+// One of the modern keyboard and mouse layout's actions: two cells, each a key,
+// a mouse button or a wheel direction.
+static void KbmBindingRow(int32 lAction)
+{
+    SSettingsSDL &S = Settings();
+    static char s_aszHelp[KBM_ACTION_COUNT][200];
+    SDL_snprintf(s_aszHelp[lAction], sizeof(s_aszHelp[lAction]), "%s Takes a key, a mouse button or the wheel.", s_aKbmActionText[lAction].pszHelp);
+    const char *apszBinds[SETTINGS_KEYS_PER_ACTION] = { KbmBindText(S.aKbmBinds[lAction][0]), KbmBindText(S.aKbmBinds[lAction][1]) };
+    const int32 lCleared =
+        BindingRowCells(BINDING_KBM_FIRST + lAction, s_aKbmActionText[lAction].pszLabel, s_aszHelp[lAction], apszBinds, GAMEPAD_BIND_NONE, true, 0);
+    if (lCleared >= 0)
+        S.aKbmBinds[lAction][lCleared] = KBM_BIND_NONE;
+}
+
 static bool s_editingTouchLayout;
 
+// The layouts (openblood.reprisal_aim's "modern" and "modern_kbm") are set by
+// the Buttons tab's Reset to defaults.
 static void DrawControlsTab()
 {
     SSettingsSDL &S = Settings();
@@ -4030,17 +4177,29 @@ static void DrawControlsTab()
         ToggleRow("Touch haptics", "Tactile feedback when tapping buttons or scrolling the inventory wheel.", &S.bTouchHaptics);
 #endif
     }
-    if (s_Page.bPageActive && s_Input.bReset) {
-        SettingsDefaultControls(&S);
-        ModManagerBindingsReset();
-    }
+    // The bindings have their own reset, in Buttons.
+    if (s_Page.bPageActive && s_Input.bReset)
+        SettingsDefaultControlOptions(&S);
     DrawOtherModSettings("controls", 0, 0);
 }
+
+static void OpenButtonsDefaultsChoice();
 
 // The game's controls, then each mod's actions under the mod's name (the
 // built-in mods' as well as the active installed ones').
 static void DrawButtonsTab()
 {
+    if (ActionRow("Reset to defaults", "Choose the modern or vanilla PC layouts, and put every key and button back to its default.", "CHOOSE"))
+        OpenButtonsDefaultsChoice();
+    if (s_Page.bPageActive && s_Input.bReset)
+        OpenButtonsDefaultsChoice();
+    // The modern keyboard and mouse layout's actions come before the game's keys.
+    if (BuiltinModOption("openblood.reprisal_aim", "modern_kbm") && InputHasKeyboard()) {
+        GroupLabel("MODERN KEYBOARD AND MOUSE");
+        for (int32 i = 0; i != KBM_ACTION_COUNT; i++)
+            KbmBindingRow(i);
+        GroupLabel("GAME CONTROLS");
+    }
     for (int32 i = 0; i != INPUT_ACTION_COUNT; i++) {
         if (!DISPLAY_FULLSCREEN_ONLY || i != INPUT_ACTION_FULLSCREEN)
             BindingRow(i);
@@ -4203,7 +4362,9 @@ static void UpdateSettingsSidebarInput()
     if (s_bSettingsInOptions)
         return;
     const int32 lStep = s_Input.bDown ? 1 : (s_Input.bUp ? -1 : 0);
-    if (lStep) {
+    if (lStep < 0 && s_lTab == 0) {
+        s_bBackFocused = true;
+    } else if (lStep) {
         s_lTab = (s_lTab + lStep + TAB_COUNT) % TAB_COUNT;
         s_Page.bScrollToFocus = true;
     }
@@ -4239,15 +4400,17 @@ static void DrawSettingsSidebar(const ImVec2 &Origin, float fWidth)
         ImGui::PopID();
         if (!s_bSettingsInOptions && abHovered[i] && s_Input.bMouseMoved) {
             s_lTab = i;
+            s_bBackFocused = false;
             s_Page.bScrollToFocus = true;
         }
         if (bClicked) {
             s_lTab = i;
+            s_bBackFocused = false;
             s_bSettingsInOptions = true;
             s_Page.bScrollToFocus = true;
         }
     }
-    if (!s_bSettingsInOptions) {
+    if (!s_bSettingsInOptions && !s_bBackFocused) {
         const float fRowY = Origin.y + static_cast<float>(s_lTab) * fStride;
         const float fBoxH = SDL_min(aSizes[s_lTab].y + fPadY * 2.0f, fStride - Scaled(4.0f));
         const float fBoxY = fRowY + (fStride - fBoxH) * 0.5f;
@@ -4263,7 +4426,7 @@ static void DrawSettingsSidebar(const ImVec2 &Origin, float fWidth)
         const bool bSelected = i == s_lTab;
         const ImU32 lBase = bSelected ? COLOR_TEXT : (abHovered[i] ? s_pPalette->lTabHover : COLOR_MUTED);
         const float fCover = FocusItemCoverage(TextPos, ImVec2(TextPos.x + aSizes[i].x, TextPos.y + aSizes[i].y),
-            !s_bSettingsInOptions && bSelected);
+            !s_bSettingsInOptions && !s_bBackFocused && bSelected);
         StyledTextAt(pDraw, fSize, TextPos, LerpColor(lBase, COLOR_ON_RED, fCover), s_apszTabs[i], WEIGHT_HEAVY);
     }
 }
@@ -4752,7 +4915,7 @@ static void DrawFooter(const ImVec2 &Origin, const ImVec2 &Area, float fMargin, 
         aPrompts[lCount++] = { { PROMPT_TEXT, pszBack, "DONE" }, FOOTER_BACK };
     } else {
         const bool bBindings = screen == LAUNCHER_SCREEN_SETTINGS && s_lTab == TAB_BUTTONS && s_Page.bFocusClears;
-        if (screen == LAUNCHER_SCREEN_SETTINGS && (s_lTab == TAB_DISPLAY || s_lTab == TAB_CONTROLS))
+        if (screen == LAUNCHER_SCREEN_SETTINGS && (s_lTab == TAB_DISPLAY || s_lTab == TAB_CONTROLS || s_lTab == TAB_BUTTONS))
             aPrompts[lCount++] = { { PROMPT_TEXT, "R", "DEFAULTS" }, FOOTER_RESET };
         if (bBindings)
             aPrompts[lCount++] = { { PROMPT_TEXT, pszSelect, "REBIND" }, FOOTER_NONE };
@@ -4795,10 +4958,10 @@ static void DrawFooter(const ImVec2 &Origin, const ImVec2 &Area, float fMargin, 
                 } else if (aPrompts[i].eAction == FOOTER_RESET) {
                     if (s_lTab == TAB_DISPLAY)
                         ResetDisplay();
-                    else if (s_lTab == TAB_CONTROLS) {
-                        SettingsDefaultControls(&Settings());
-                        ModManagerBindingsReset();
-                    }
+                    else if (s_lTab == TAB_CONTROLS)
+                        SettingsDefaultControlOptions(&Settings());
+                    else if (s_lTab == TAB_BUTTONS)
+                        OpenButtonsDefaultsChoice();
                 } else if (aPrompts[i].eAction == FOOTER_START && CanPlay()) {
                     StartGame(true);
                 }
@@ -4866,7 +5029,21 @@ static const SDefaultsChoice s_aDefaultsChoices[DEFAULTS_COUNT] = {
         "reprisal_defaults" },
 };
 
+// The Buttons tab's reset: the keyboard and mouse and controller layouts, and
+// every binding at its default.
+static const SDefaultsChoice s_aButtonsChoices[DEFAULTS_COUNT] = {
+    { "CLASSIC", "Blood Money's controls as the PC version has them.",
+        { "The PC version's keys and mouse", "The original controller layout", "Every binding at its default", "Rebind anything afterwards" },
+        0 },
+    { "MODERN", "Reprisal's controls, with keyboard and mouse to match.",
+        { "Right click aims, left click fires", "The wheel opens the inventory", "E, F, Space and R: tap or hold", "Reprisal's controller layout" },
+        0 },
+};
+
 static bool s_bChooseDefaults;
+// The Buttons tab's reset (s_aButtonsChoices) rather than the defaults for
+// everything.
+static bool s_bDefaultsButtons;
 // Opened from Settings rather than on first run: Back leaves it unchanged.
 static bool s_bDefaultsCancellable;
 static int32 s_lDefaultsFocus;
@@ -4875,9 +5052,26 @@ static float s_afDefaultsCover[DEFAULTS_COUNT];
 // Opens the picker with the card for the current setup focused: Modern while
 // the Reprisal HUD is chosen, otherwise the device's suggestion on first run
 // and Classic from Settings.
+static const SDefaultsChoice *DefaultsChoices()
+{
+    return s_bDefaultsButtons ? s_aButtonsChoices : s_aDefaultsChoices;
+}
+
+// Opens the Buttons tab's reset with the layout in use focused.
+static void OpenButtonsDefaultsChoice()
+{
+    s_bChooseDefaults = true;
+    s_bDefaultsButtons = true;
+    s_bDefaultsCancellable = true;
+    s_lDefaultsFocus = BuiltinModOption("openblood.reprisal_aim", "modern_kbm") ? DEFAULTS_REPRISAL : DEFAULTS_PC;
+    for (int32 i = 0; i != DEFAULTS_COUNT; i++)
+        s_afDefaultsCover[i] = i == s_lDefaultsFocus ? 1.0f : 0.0f;
+}
+
 static void OpenDefaultsChoice(bool bCancellable)
 {
     s_bChooseDefaults = true;
+    s_bDefaultsButtons = false;
     s_bDefaultsCancellable = bCancellable;
     s_lDefaultsFocus = bCancellable ? DEFAULTS_PC : DEFAULTS_SUGGESTED;
     if (bCancellable && ModManagerSettingChoiceIs("openblood.hud_style", "style", "Reprisal"))
@@ -4933,6 +5127,17 @@ static float DefaultsCard(ImDrawList *pDraw, const SDefaultsChoice &C, const ImV
 
 static void ApplyDefaultsChoice(int32 lChoice)
 {
+    if (s_bDefaultsButtons) {
+        const bool bModern = lChoice == DEFAULTS_REPRISAL;
+        SettingsDefaultBindings(&Settings());
+        ModManagerBindingsReset();
+        ModManagerSetSettingByKey("openblood.reprisal_aim", "modern", bModern, 0.0, 0, 0);
+        ModManagerSetSettingByKey("openblood.reprisal_aim", "modern_kbm", bModern, 0.0, 0, 0);
+        SDL_Log("launcher: buttons reset to the %s defaults", bModern ? "modern" : "vanilla PC");
+        SettingsSave();
+        s_bChooseDefaults = false;
+        return;
+    }
     const SDefaultsChoice &C = s_aDefaultsChoices[SDL_clamp(lChoice, 0, DEFAULTS_COUNT - 1)];
     if (ModManagerActivateByKey("openblood.hud_style", C.pszAction))
         SDL_Log("launcher: first run chose %s", C.pszAction);
@@ -4953,12 +5158,15 @@ static void DrawDefaultsChoice(const ImVec2 &Origin, const ImVec2 &Area)
     DrawMainEyebrow(Origin, Area, fMargin);
 
     float y = Origin.y + SDL_max(Area.y * 0.165f, Scaled(108.0f));
-    const char *pszHeading = "CHOOSE DEFAULT SETTINGS";
+    const char *pszHeading = s_bDefaultsButtons ? "RESET BUTTONS" : "CHOOSE DEFAULT SETTINGS";
     const float fHeadSize = Scaled(72.0f);
     StyledTextAt(pDraw, fHeadSize, ImVec2(fLeft - Scaled(3.0f), y), COLOR_TEXT, pszHeading, WEIGHT_HEAVY);
     y += TextSize(HeavyFont(), fHeadSize, pszHeading).y + Scaled(12.0f);
-    const char *pszIntro = "Play with the vanilla PC settings or enable the modern controls and features from the Reprisal release.\n"
-                           "This can be changed at any time in the launcher settings.";
+    const char *pszIntro = s_bDefaultsButtons
+        ? "Choose the layouts for keyboard and mouse and for controllers. Every key and button goes back to its default.\n"
+          "Any of them can be rebound afterwards."
+        : "Play with the vanilla PC settings or enable the modern controls and features from the Reprisal release.\n"
+          "This can be changed at any time in the launcher settings.";
     const float fIntroSize = Scaled(19.0f);
     const float fIntroW = SDL_min(fAvail, Scaled(1100.0f));
     pDraw->AddText(BodyFont(), fIntroSize, ImVec2(fLeft, y), COLOR_BODY, pszIntro, 0, fIntroW);
@@ -4970,8 +5178,8 @@ static void DrawDefaultsChoice(const ImVec2 &Origin, const ImVec2 &Area)
     const float fCardW = SDL_min(bSideBySide ? (fAvail - fGap) * 0.5f : fAvail, Scaled(600.0f));
     float fBlurbH = 0.0f;
     for (int32 i = 0; i != DEFAULTS_COUNT; i++)
-        fBlurbH = SDL_max(fBlurbH, DefaultsBlurbHeight(s_aDefaultsChoices[i], fCardW));
-    const float fCardH = DefaultsCard(0, s_aDefaultsChoices[0], ImVec2(0.0f, 0.0f), fCardW, 0.0f, fBlurbH, 0.0f);
+        fBlurbH = SDL_max(fBlurbH, DefaultsBlurbHeight(DefaultsChoices()[i], fCardW));
+    const float fCardH = DefaultsCard(0, DefaultsChoices()[0], ImVec2(0.0f, 0.0f), fCardW, 0.0f, fBlurbH, 0.0f);
     ImVec2 aMin[DEFAULTS_COUNT];
     aMin[0] = ImVec2(fLeft, y);
     aMin[1] = bSideBySide ? ImVec2(fLeft + fCardW + fGap, y) : ImVec2(fLeft, y + fCardH + fGap);
@@ -5005,7 +5213,7 @@ static void DrawDefaultsChoice(const ImVec2 &Origin, const ImVec2 &Area)
         s_afDefaultsCover[i] += (fTarget - s_afDefaultsCover[i]) * fAlpha;
         if (SDL_fabsf(fTarget - s_afDefaultsCover[i]) < 0.01f)
             s_afDefaultsCover[i] = fTarget;
-        DefaultsCard(pDraw, s_aDefaultsChoices[i], aMin[i], fCardW, fCardH, fBlurbH, s_afDefaultsCover[i]);
+        DefaultsCard(pDraw, DefaultsChoices()[i], aMin[i], fCardW, fCardH, fBlurbH, s_afDefaultsCover[i]);
     }
 
     // Footer: confirm, and back when opened from Settings.
@@ -5562,7 +5770,7 @@ bool LauncherRun()
         s_Launcher.eScreen = LAUNCHER_SCREEN_MODS;
     if (const char *pszMission = SDL_getenv("OPENBLOOD_LAUNCHER_MISSION"))
         s_iMission = SDL_max(CliResolveMissionIndex(pszMission), static_cast<int>(LEVEL_M01));
-    if (pszScreen && SDL_strcasecmp(pszScreen, "bindings") == 0) {
+    if (pszScreen && (SDL_strcasecmp(pszScreen, "bindings") == 0 || SDL_strcasecmp(pszScreen, "buttons_defaults") == 0)) {
         s_Launcher.eScreen = LAUNCHER_SCREEN_SETTINGS;
         s_lTab = TAB_BUTTONS;
     }
@@ -5577,8 +5785,11 @@ bool LauncherRun()
         s_alTabFocus[s_lTab] = Cli.lLauncherRow;
         s_bSettingsInOptions = true;
     } else if (const char *pszRow = SDL_getenv("OPENBLOOD_LAUNCHER_ROW")) {
+        // "back": the header's BACK, as Up from the top reaches it.
+        s_bBackFocused = SDL_strcasecmp(pszRow, "back") == 0;
         s_alTabFocus[s_lTab] = SDL_max(SDL_atoi(pszRow), 0);
-        s_bSettingsInOptions = true;
+        s_bSettingsInOptions = !s_bBackFocused;
+        s_Page.bScrollToFocus = true;
     }
     // Test runs: OPENBLOOD_LAUNCHER_PLAY=1 presses Play, =quick starts the mission that
     // OPENBLOOD_LAUNCHER_MISSION picks as QUICK START does. Neither saves the settings,
@@ -5607,6 +5818,9 @@ bool LauncherRun()
     s_bChooseDefaults = false;
     if (bAskDefaults || (!Settings().bDefaultsChosen && !s_Launcher.pszCapturePath && !pszScreen && !(pszTab && pszTab[0]) && !pszPlay))
         OpenDefaultsChoice(false);
+    // The Buttons tab's reset, Vanilla PC or Modern.
+    if (pszScreen && SDL_strcasecmp(pszScreen, "buttons_defaults") == 0)
+        OpenButtonsDefaultsChoice();
     if (bAskDefaults && Cli.bHasLauncherRow) {
         s_lDefaultsFocus = SDL_clamp(Cli.lLauncherRow, 0, DEFAULTS_COUNT - 1);
         for (int32 i = 0; i != DEFAULTS_COUNT; i++)

@@ -101,10 +101,44 @@ static const int32 s_DefaultGamepad[INPUT_ACTION_COUNT] = {
     GAMEPAD_BIND_NONE
 };
 
+// The modern keyboard and mouse layout's actions (EModernKbmAction): their
+// names in obm.config.json and their default bindings.
+struct SKbmActionInfo {
+    const char *pszId;
+    int32 alDefault[SETTINGS_KEYS_PER_ACTION];
+};
+
+static const SKbmActionInfo s_KbmActions[KBM_ACTION_COUNT] = {
+    { "fire", { KBM_BIND_MOUSE_LEFT, KBM_BIND_NONE } },
+    { "aim", { KBM_BIND_MOUSE_RIGHT, KBM_BIND_NONE } },
+    { "holster", { KBM_BIND_MOUSE_MIDDLE, KBM_BIND_NONE } },
+    { "interact", { SDL_SCANCODE_E, KBM_BIND_NONE } },
+    { "melee", { SDL_SCANCODE_F, KBM_BIND_NONE } },
+    { "back", { SDL_SCANCODE_SPACE, KBM_BIND_NONE } },
+    { "reload", { SDL_SCANCODE_R, KBM_BIND_NONE } },
+    { "drop", { SDL_SCANCODE_G, KBM_BIND_NONE } },
+    { "crouch", { SDL_SCANCODE_LCTRL, SDL_SCANCODE_RCTRL } },
+    { "instinct", { SDL_SCANCODE_Q, KBM_BIND_NONE } },
+    { "inventory", { KBM_BIND_WHEEL_UP, KBM_BIND_WHEEL_DOWN } },
+};
+
+// Mouse button and wheel names, by EKbmBindSDL less KBM_BIND_MOUSE.
+static const struct {
+    int32 lBind;
+    const char *pszName;
+} s_KbmMouseNames[] = {
+    { KBM_BIND_MOUSE_LEFT, "Mouse Left" },
+    { KBM_BIND_MOUSE_MIDDLE, "Mouse Middle" },
+    { KBM_BIND_MOUSE_RIGHT, "Mouse Right" },
+    { KBM_BIND_MOUSE_X1, "Mouse X1" },
+    { KBM_BIND_MOUSE_X2, "Mouse X2" },
+    { KBM_BIND_WHEEL_UP, "Wheel Up" },
+    { KBM_BIND_WHEEL_DOWN, "Wheel Down" },
+};
+
 static const char *s_WindowModes[WINDOW_MODE_COUNT] = { "windowed", "borderless", "fullscreen" };
 static const char *s_GraphicsApis[GRAPHICS_API_COUNT] = { "auto", "vulkan", "direct3d12" };
 static const char *s_Aspects[ASPECT_COUNT] = { "original", "stretch", "widescreen" };
-static const char *s_ScaleFilters[SCALE_FILTER_COUNT] = { "smooth", "sharp" };
 static const char *s_AntiAliasing[ANTI_ALIASING_COUNT] = { "off", "fxaa" };
 static const char *s_ButtonIcons[BUTTON_ICONS_COUNT] = { "auto", "playstation", "xbox" };
 static const char *s_LauncherThemes[LAUNCHER_THEME_COUNT] = { "auto", "light", "dark" };
@@ -234,12 +268,26 @@ void SettingsDeleteTouchPreset(SSettingsSDL *pSettings)
 
 void SettingsDefaultControls(SSettingsSDL *pSettings)
 {
+    SettingsDefaultBindings(pSettings);
+    SettingsDefaultControlOptions(pSettings);
+}
+
+void SettingsDefaultBindings(SSettingsSDL *pSettings)
+{
     for (int32 i = 0; i != INPUT_ACTION_COUNT; i++) {
         for (int32 k = 0; k != SETTINGS_KEYS_PER_ACTION; k++)
             pSettings->aKeys[i][k] = s_Actions[i].DefaultKeys[k];
     }
     for (int32 i = 0; i != INPUT_ACTION_COUNT; i++)
         pSettings->aGamepad[i] = s_DefaultGamepad[i];
+    for (int32 i = 0; i != KBM_ACTION_COUNT; i++) {
+        for (int32 k = 0; k != SETTINGS_KEYS_PER_ACTION; k++)
+            pSettings->aKbmBinds[i][k] = s_KbmActions[i].alDefault[k];
+    }
+}
+
+void SettingsDefaultControlOptions(SSettingsSDL *pSettings)
+{
     pSettings->fDeadZone = DEFAULT_DEAD_ZONE;
     pSettings->bInvertLookY = false;
     pSettings->fStickLookSensitivity = DEFAULT_STICK_LOOK_SENSITIVITY;
@@ -678,7 +726,6 @@ void SettingsDefaults(SSettingsSDL *pSettings)
     pSettings->bPixelLighting = false;
     pSettings->bCharacterShadows = false;
     pSettings->lAspect = ASPECT_WIDESCREEN;
-    pSettings->lScaleFilter = SCALE_FILTER_SMOOTH;
     pSettings->lRenderScale = RENDER_SCALE_NATIVE;
     pSettings->lDrawDistance = 1;
     pSettings->lRagdollLimit = RAGDOLL_LIMIT_ORIGINAL;
@@ -751,6 +798,42 @@ int32 SettingsParseGamepadBind(const char *pszValue, int32 lDefault)
     if (Axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)
         return GAMEPAD_BIND_RIGHT_TRIGGER;
     return lDefault;
+}
+
+const char *SettingsKbmActionName(int32 lAction)
+{
+    return lAction >= 0 && lAction < KBM_ACTION_COUNT ? s_KbmActions[lAction].pszId : "";
+}
+
+const char *SettingsKbmBindName(int32 lBind)
+{
+    if (KbmBindIsKey(lBind))
+        return SDL_GetScancodeName(static_cast<SDL_Scancode>(lBind));
+    for (size_t i = 0; i != SDL_arraysize(s_KbmMouseNames); i++) {
+        if (s_KbmMouseNames[i].lBind == lBind)
+            return s_KbmMouseNames[i].pszName;
+    }
+    return "none";
+}
+
+int32 SettingsParseKbmBind(const char *pszValue)
+{
+    if (!pszValue || !pszValue[0] || SDL_strcasecmp(pszValue, "none") == 0)
+        return KBM_BIND_NONE;
+    for (size_t i = 0; i != SDL_arraysize(s_KbmMouseNames); i++) {
+        if (SDL_strcasecmp(s_KbmMouseNames[i].pszName, pszValue) == 0)
+            return s_KbmMouseNames[i].lBind;
+    }
+    return SDL_GetScancodeFromName(pszValue);
+}
+
+static int32 FindKbmAction(const char *pszId)
+{
+    for (int32 i = 0; pszId && i != KBM_ACTION_COUNT; i++) {
+        if (SDL_strcasecmp(s_KbmActions[i].pszId, pszId) == 0)
+            return i;
+    }
+    return -1;
 }
 
 static int32 FindAction(const char *pszId)
@@ -1081,12 +1164,12 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
         pSettings->lCharacterDetail = SDL_clamp(SDL_atoi(pszValue), 1, static_cast<int>(CHARACTER_DETAIL_MAX));
         return true;
     }
-    if (SDL_strcasecmp(pszKey, "high_resolution_movies") == 0) {
-        pSettings->bHighResolutionMovies = ParseBool(pszValue);
-        return true;
-    }
     if (SDL_strcasecmp(pszKey, "skip_intros") == 0) {
         pSettings->bSkipIntros = ParseBool(pszValue);
+        return true;
+    }
+    if (SDL_strcasecmp(pszKey, "skip_level_intros") == 0) {
+        pSettings->bSkipLevelIntros = ParseBool(pszValue);
         return true;
     }
     if (SDL_strcasecmp(pszKey, "pc_physics") == 0) {
@@ -1186,10 +1269,6 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
     }
     if (SDL_strcasecmp(pszKey, "aspect") == 0) {
         pSettings->lAspect = FindName(s_Aspects, ASPECT_COUNT, pszValue, pSettings->lAspect);
-        return true;
-    }
-    if (SDL_strcasecmp(pszKey, "scale_filter") == 0) {
-        pSettings->lScaleFilter = FindName(s_ScaleFilters, SCALE_FILTER_COUNT, pszValue, pSettings->lScaleFilter);
         return true;
     }
     if (SDL_strcasecmp(pszKey, "draw_distance") == 0) {
@@ -1378,8 +1457,8 @@ static void ClampWindowSize()
     F(bCharacterShadows) \
     F(bHdrBloom) \
     F(lCharacterDetail) \
-    F(bHighResolutionMovies) \
     F(bSkipIntros) \
+    F(bSkipLevelIntros) \
     F(bPcPhysics) \
     F(bMenuMouse) \
     F(bWeaponHotkeys) \
@@ -1404,7 +1483,6 @@ static void ClampWindowSize()
     F(bAllowModNetworking) \
     F(lButtonIcons) \
     F(lAspect) \
-    F(lScaleFilter) \
     F(lRenderScale) \
     F(lDrawDistance) \
     F(lRagdollLimit) \
@@ -1504,6 +1582,15 @@ static void SyncSettingsChange(const SSettingsSDL &Before, const SSettingsSDL &A
                 s_PreOverrideSettings.aGamepad[i] = After.aGamepad[i];
         }
     }
+    for (int32 i = 0; i != KBM_ACTION_COUNT; i++) {
+        for (int32 k = 0; k != SETTINGS_KEYS_PER_ACTION; k++) {
+            if (After.aKbmBinds[i][k] != Before.aKbmBinds[i][k]) {
+                s_PostOverrideSettings.aKbmBinds[i][k] = After.aKbmBinds[i][k];
+                if (!bFromOverride)
+                    s_PreOverrideSettings.aKbmBinds[i][k] = After.aKbmBinds[i][k];
+            }
+        }
+    }
     for (int32 i = 0; i != LOADOUT_SLOTS; i++) {
         if (SDL_strcmp(After.aszLoadouts[i], Before.aszLoadouts[i]) != 0) {
             SDL_strlcpy(s_PostOverrideSettings.aszLoadouts[i], After.aszLoadouts[i], sizeof(s_PostOverrideSettings.aszLoadouts[i]));
@@ -1549,6 +1636,13 @@ static void RestoreOneOffSettings(SSettingsSDL *pOut)
         if (s_PostOverrideSettings.aGamepad[i] != s_PreOverrideSettings.aGamepad[i] &&
             pOut->aGamepad[i] == s_PostOverrideSettings.aGamepad[i])
             pOut->aGamepad[i] = s_PreOverrideSettings.aGamepad[i];
+    }
+    for (int32 i = 0; i != KBM_ACTION_COUNT; i++) {
+        for (int32 k = 0; k != SETTINGS_KEYS_PER_ACTION; k++) {
+            if (s_PostOverrideSettings.aKbmBinds[i][k] != s_PreOverrideSettings.aKbmBinds[i][k] &&
+                pOut->aKbmBinds[i][k] == s_PostOverrideSettings.aKbmBinds[i][k])
+                pOut->aKbmBinds[i][k] = s_PreOverrideSettings.aKbmBinds[i][k];
+        }
     }
     for (int32 i = 0; i != LOADOUT_SLOTS; i++) {
         if (SDL_strcmp(s_PostOverrideSettings.aszLoadouts[i], s_PreOverrideSettings.aszLoadouts[i]) != 0 &&
@@ -1601,6 +1695,33 @@ static bool ApplyPathToSettings(const char *pszPath, const char *pszValue, bool 
         } else {
             s_Settings.aKeys[lAction][lSlot] = ParseScancode(pszValue);
         }
+        return true;
+    }
+    // controls.modern_keys.<action>[.<slot>]: a name, or with no slot a
+    // comma-separated pair ("Mouse Left,F").
+    if (SDL_strncasecmp(pszPath, "controls.modern_keys.", 21) == 0) {
+        char szAction[32];
+        SDL_strlcpy(szAction, pszPath + 21, sizeof(szAction));
+        char *pDot = SDL_strchr(szAction, '.');
+        int32 lSlot = -1;
+        if (pDot) {
+            *pDot = 0;
+            lSlot = SDL_atoi(pDot + 1);
+        }
+        const int32 lAction = FindKbmAction(szAction);
+        if (lAction < 0 || lSlot >= SETTINGS_KEYS_PER_ACTION)
+            return false;
+        if (lSlot >= 0) {
+            s_Settings.aKbmBinds[lAction][lSlot] = SettingsParseKbmBind(pszValue);
+            return true;
+        }
+        char szPair[128];
+        SDL_strlcpy(szPair, pszValue ? pszValue : "", sizeof(szPair));
+        char *pComma = SDL_strchr(szPair, ',');
+        if (pComma)
+            *pComma = 0;
+        s_Settings.aKbmBinds[lAction][0] = SettingsParseKbmBind(Trim(szPair));
+        s_Settings.aKbmBinds[lAction][1] = pComma ? SettingsParseKbmBind(Trim(pComma + 1)) : KBM_BIND_NONE;
         return true;
     }
     if (SDL_strncasecmp(pszPath, "controls.pad.", 13) == 0) {
@@ -1854,6 +1975,20 @@ static void LoadConfigJson(const SModJson *pRoot)
                 }
             }
         }
+        const SModJson *pModern = ModJsonGet(pControls, "modern_keys");
+        if (pModern && pModern->eType == MOD_JSON_OBJECT) {
+            for (uint32 i = 0; i < pModern->lCount; i++) {
+                const int32 lAction = FindKbmAction(pModern->pMembers[i].pszKey);
+                const SModJson *pVal = pModern->pMembers[i].pValue;
+                if (lAction < 0 || !pVal || pVal->eType != MOD_JSON_ARRAY)
+                    continue;
+                for (uint32 k = 0; k < static_cast<uint32>(SETTINGS_KEYS_PER_ACTION); k++) {
+                    const SModJson *pItem = k < pVal->lCount ? pVal->ppItems[k] : 0;
+                    s_Settings.aKbmBinds[lAction][k] =
+                        pItem && pItem->eType == MOD_JSON_STRING ? SettingsParseKbmBind(pItem->pszValue) : KBM_BIND_NONE;
+                }
+            }
+        }
         const SModJson *pPad = ModJsonGet(pControls, "pad");
         if (pPad && pPad->eType == MOD_JSON_OBJECT) {
             for (uint32 i = 0; i < pPad->lCount; i++) {
@@ -1982,8 +2117,8 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
     ModJsonObjectSet(pGame, "pc_install", ModJsonNewString(S.szPcInstallPath));
     ModJsonObjectSet(pGame, "texture_pack", ModJsonNewString(S.szTexturePackPath));
     ModJsonObjectSet(pGame, "fast_loads", ModJsonNewBool(S.bFastLoads));
-    ModJsonObjectSet(pGame, "high_resolution_movies", ModJsonNewBool(S.bHighResolutionMovies));
     ModJsonObjectSet(pGame, "skip_intros", ModJsonNewBool(S.bSkipIntros));
+    ModJsonObjectSet(pGame, "skip_level_intros", ModJsonNewBool(S.bSkipLevelIntros));
     ModJsonObjectSet(pGame, "reverb", ModJsonNewString(S.lReverb == REVERB_ROOM ? "room" : "off"));
     ModJsonObjectSet(pGame, "allow_mod_networking", ModJsonNewBool(S.bAllowModNetworking));
     ModJsonObjectSet(pRoot, "game", pGame);
@@ -1998,7 +2133,6 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
     ModJsonObjectSet(pDisplay, "fullscreen_refresh", ModJsonNewNumber(static_cast<double>(S.fFullscreenRefresh)));
     ModJsonObjectSet(pDisplay, "vsync", ModJsonNewBool(S.bVSync));
     ModJsonObjectSet(pDisplay, "aspect", ModJsonNewString(s_Aspects[SDL_clamp(S.lAspect, 0, ASPECT_COUNT - 1)]));
-    ModJsonObjectSet(pDisplay, "scale_filter", ModJsonNewString(s_ScaleFilters[SDL_clamp(S.lScaleFilter, 0, SCALE_FILTER_COUNT - 1)]));
     if (S.lFrameRate == FRAME_RATE_DISPLAY)
         ModJsonObjectSet(pDisplay, "frame_rate", ModJsonNewString("display"));
     else
@@ -2116,6 +2250,14 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
         ModJsonObjectSet(pKeys, s_Actions[i].pszId, pPair);
     }
     ModJsonObjectSet(pControls, "keys", pKeys);
+    SModJson *pModern = ModJsonNewObject();
+    for (int32 i = 0; i != KBM_ACTION_COUNT; i++) {
+        SModJson *pPair = ModJsonNewArray();
+        for (int32 k = 0; k != SETTINGS_KEYS_PER_ACTION; k++)
+            ModJsonArrayPush(pPair, ModJsonNewString(SettingsKbmBindName(S.aKbmBinds[i][k])));
+        ModJsonObjectSet(pModern, s_KbmActions[i].pszId, pPair);
+    }
+    ModJsonObjectSet(pControls, "modern_keys", pModern);
     SModJson *pPad = ModJsonNewObject();
     for (int32 i = 0; i != INPUT_ACTION_COUNT; i++) {
         if (SettingsActionIsStick(i))

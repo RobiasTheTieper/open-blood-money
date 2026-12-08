@@ -19,6 +19,15 @@ bool ReprisalShoulderCameraActive();
 // The modern layout drives 47 from the pad (not the keyboard and mouse or the
 // touch controls): its throw mode and fast dismount apply.
 bool InputModernPadDrives();
+// The modern keyboard and mouse layout (openblood.reprisal_aim "modern_kbm",
+// SModernKbmSDL) is on; it drives 47 (the keyboard and mouse are in use, the
+// PC version's controls); either modern layout drives him.
+bool InputModernKbmLayout();
+bool InputModernKbmDrives();
+bool InputModernDrives();
+// Prompts name the modern keyboard and mouse layout's keys: it is on and the
+// prompts are the keyboard's (InputKeyboardPrompts).
+bool InputModernKbmPrompts();
 // Reprisal's throw mode as ThrowItem is to read it (ZHM3InputControl::
 // m_bThrowItem, inputcontroloverridesdl.cpp), and the throw state
 // (EModernThrowStateSDL) ZHitmanActionThrowItem::Update reads
@@ -43,6 +52,9 @@ void InputSetAimLookScale(float fScale);
 // The right stick (or the input script's) is tilted past the dead zone: it
 // breaks the aim assist's lock.
 bool InputLookStickMoved();
+// The captured mouse moved this frame, before the sensitivity: it breaks the
+// lock too.
+bool InputMouseLookMoved();
 // Reprisal's "pad active" (input device mode 2): the pad drives the game. The
 // port's game-controller flag is also set by the touch controls, which Reprisal
 // counts as a device of their own (mode 3).
@@ -64,7 +76,8 @@ const char *InputPromptLabel(const char *pszAction);
 // The modern controller layout (openblood.reprisal_aim "modern"): Feral's "Modern
 // (Enhanced Camera)" layout of Hitman: Blood Money - Reprisal, laid over the
 // launcher's bindings (sysinputsdl.cpp, SModernPadSDL). Its Instinct button (RB
-// held), which the Instinct mod reads beside its own binding.
+// held, or Q with the modern keyboard and mouse layout), which the Instinct mod
+// reads beside its own binding.
 bool InputModernLayout();
 bool InputModernInstinctHeld();
 // The label of the button that runs an action or pickup list entry
@@ -73,6 +86,14 @@ bool InputModernInstinctHeld();
 // places or retrieves an item, "A" does the rest. The player's bindings and the
 // pad's own lettering apply; PlayStation glyphs give "CROSS" and the like.
 const char *InputModernActionButton(int32 eActionType);
+// The same under the modern keyboard and mouse layout: the key or mouse button
+// its action is bound to (Back drags, Reload takes clothes, Melee strangles and
+// places, Interact the rest; "E", "MIDDLE CLICK"), bare, or "UNBOUND".
+const char *InputModernActionKey(int32 eActionType);
+// What a modern keyboard and mouse action (EModernKbmAction) is bound to, as a
+// prompt names it, bare: its first binding, or the alternate when that is empty
+// ("E", "RIGHT CLICK", "WHEEL" for both wheel directions); "" when unbound.
+const char *InputKbmActionLabel(int32 lAction);
 // The FastDescend button: the modern layout's right stick as the pad names it,
 // or "crouch" for the touch controls' crouch button ({crouch} in Reprisal).
 const char *InputModernFastDescendButton();

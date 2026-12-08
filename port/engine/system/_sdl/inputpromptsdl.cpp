@@ -129,10 +129,101 @@ static const char *PadButtonKeyPrompt(int32 lButton, bool bGameplay)
     return First != SDL_SCANCODE_UNKNOWN ? KeyPrompt(First) : 0;
 }
 
+// A key's prompt name, bare: the short forms above, or SDL's in capitals.
+static void KeyName(SDL_Scancode Key, char *pszOut, size_t lSize)
+{
+    for (uint32 i = 0; i < SDL_arraysize(s_KeyPromptNames); i++) {
+        if (s_KeyPromptNames[i].Key == Key) {
+            SDL_strlcpy(pszOut, s_KeyPromptNames[i].pszText, lSize);
+            return;
+        }
+    }
+    SDL_strlcpy(pszOut, SDL_GetScancodeName(Key), lSize);
+    for (char *p = pszOut; *p; p++)
+        *p = static_cast<char>(SDL_toupper(static_cast<unsigned char>(*p)));
+}
+
+const char *InputKbmActionLabel(int32 lAction)
+{
+    static char s_aszLabels[KBM_ACTION_COUNT][PROMPT_TEXT_MAX];
+    if (lAction < 0 || lAction >= KBM_ACTION_COUNT)
+        return "";
+    const int32 *plBinds = Settings().aKbmBinds[lAction];
+    char *pszLabel = s_aszLabels[lAction];
+    pszLabel[0] = 0;
+    // Both wheel directions are the wheel.
+    if ((plBinds[0] == KBM_BIND_WHEEL_UP && plBinds[1] == KBM_BIND_WHEEL_DOWN) ||
+        (plBinds[0] == KBM_BIND_WHEEL_DOWN && plBinds[1] == KBM_BIND_WHEEL_UP)) {
+        SDL_strlcpy(pszLabel, "WHEEL", PROMPT_TEXT_MAX);
+        return pszLabel;
+    }
+    // The game's mouse button numbers (s_apszMousePromptNames) by SDL's.
+    static const int32 s_alMouse[] = { -1, MOUSE_LEFT, MOUSE_MIDDLE, MOUSE_RIGHT, MOUSE_BUTTON4, MOUSE_BUTTON5 };
+    for (int32 k = 0; k != SETTINGS_KEYS_PER_ACTION && !pszLabel[0]; k++) {
+        const int32 lBind = plBinds[k];
+        if (KbmBindIsKey(lBind))
+            KeyName(static_cast<SDL_Scancode>(lBind), pszLabel, PROMPT_TEXT_MAX);
+        else if (KbmBindMouseButton(lBind))
+            SDL_strlcpy(pszLabel, s_apszMousePromptNames[s_alMouse[KbmBindMouseButton(lBind)]], PROMPT_TEXT_MAX);
+        else if (lBind == KBM_BIND_WHEEL_UP || lBind == KBM_BIND_WHEEL_DOWN)
+            SDL_strlcpy(pszLabel, s_apszMousePromptNames[lBind == KBM_BIND_WHEEL_UP ? MOUSE_WHEEL_UP : MOUSE_WHEEL_DOWN], PROMPT_TEXT_MAX);
+    }
+    return pszLabel;
+}
+
+// A bound action's prompt, or UNBOUND.
+static const char *KbmActionPrompt(int32 lAction)
+{
+    const char *pszLabel = InputKbmActionLabel(lAction);
+    return Prompt(pszLabel[0] ? pszLabel : "UNBOUND");
+}
+
+// The game's actions whose key the modern keyboard and mouse layout
+// (SModernKbmSDL) moves, and the layout's action (EModernKbmAction) that now
+// does them: Interact interacts and picks up, Inventory opens the inventory,
+// Aim aims and throws, Holster holsters, Back backs out, lets go and drags,
+// Melee is melee and placing, Reload held takes a disguise.
+struct SModernKbmPrompt {
+    const char *pszAction;
+    int32 lKbmAction;
+};
+
+static const SModernKbmPrompt s_ModernKbmPrompts[] = {
+    { "UseAction", KBM_INTERACT },
+    { "ActionMenuFast", KBM_INTERACT },
+    { "ActionMenuOpen", KBM_INTERACT },
+    { "ActionMenuClose", KBM_INTERACT },
+    { "PickupItem", KBM_INTERACT },
+    { "PickupFast", KBM_INTERACT },
+    { "PickupMenuOpen", KBM_INTERACT },
+    { "PickupMenuClose", KBM_INTERACT },
+    { "InventoryMenuOpen", KBM_INVENTORY },
+    { "InventoryMenuClose", KBM_INTERACT },
+    { "CycleInventory", KBM_INVENTORY },
+    { "Holster", KBM_HOLSTER },
+    { "ThrowItem", KBM_AIM },
+    { "ToggleCamera", KBM_AIM },
+    { "CameraAimModeHold", KBM_AIM },
+    { "CancelExit", KBM_BACK },
+    { "ScopeHolster", KBM_BACK },
+    { "DropBody", KBM_BACK },
+    { "DragBody", KBM_BACK },
+    { "Melee", KBM_MELEE },
+    { "PlaceRetrieve", KBM_MELEE },
+    { "PickupDisguise", KBM_RELOAD },
+    { "FeralInstinctMode", KBM_INSTINCT }
+};
+
 const char *InputPromptKeyText(const char *pszAction)
 {
     if (!pszAction || !InputKeyboardPrompts())
         return 0;
+    if (InputModernKbmLayout()) {
+        for (uint32 i = 0; i < SDL_arraysize(s_ModernKbmPrompts); i++) {
+            if (!SDL_strcmp(s_ModernKbmPrompts[i].pszAction, pszAction))
+                return KbmActionPrompt(s_ModernKbmPrompts[i].lKbmAction);
+        }
+    }
     ZActionMapTree *pTree = ActionTree(pszAction);
     if (!pTree) {
         int32 lButton = InputPadButtonFromName(pszAction);
@@ -335,6 +426,40 @@ const char *InputModernActionButton(int32 eActionType)
         break;
     }
     return ModernSlotLabel(lSlot, pszDefault);
+}
+
+static int32 ModernKbmActionFor(int32 eActionType)
+{
+    switch (eActionType) {
+    case ZHM3ActionControl::eCancel:
+    case ZHM3ActionControl::eDragBody:
+    case ZHM3ActionControl::eDropBody:
+        return KBM_BACK;
+    case ZHM3ActionControl::eChangeClothes:
+    case ZHM3ActionControl::eReload:
+        return KBM_RELOAD;
+    case ZHM3ActionControl::eStrangle:
+    case ZHM3ActionControl::ePushPerson:
+    case ZHM3ActionControl::eHumanShield:
+    case ZHM3ActionControl::eHumanShieldRelease:
+    case ZHM3ActionControl::ePlaceItem:
+    case ZHM3ActionControl::eRetrieveItem:
+    case ZHM3ActionControl::ePlace:
+    case ZHM3ActionControl::eRetrieve:
+        return KBM_MELEE;
+    case ZHM3ActionControl::eDrop:
+        return KBM_DROP;
+    case ZHM3ActionControl::eHolster:
+        return KBM_HOLSTER;
+    default:
+        return KBM_INTERACT;
+    }
+}
+
+const char *InputModernActionKey(int32 eActionType)
+{
+    const char *pszLabel = InputKbmActionLabel(ModernKbmActionFor(eActionType));
+    return pszLabel[0] ? pszLabel : "UNBOUND";
 }
 
 const char *InputModernFastDescendButton()

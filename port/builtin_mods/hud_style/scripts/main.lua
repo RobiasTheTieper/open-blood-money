@@ -1,9 +1,8 @@
 -- HUD style dispatcher: switches cleanly between Original Blood Money (mod
--- inactive), Reprisal (scripts/reprisal.lua) and World of Assassination
--- (scripts/woa.lua), restoring stock HUD visibility on switch or shutdown.
+-- inactive) and Reprisal (scripts/reprisal.lua), restoring stock HUD
+-- visibility on switch or shutdown.
 
 local Reprisal = require("reprisal")
-local Woa = require("woa")
 
 local active_style = nil
 
@@ -28,8 +27,6 @@ obm.on("frame", function(dt)
   end
   if style == "Reprisal" then
     Reprisal.frame(dt)
-  elseif style == "World of Assassination" then
-    Woa.frame(dt)
   end
 end)
 
@@ -37,8 +34,6 @@ obm.on("hud_draw", function()
   local style = current_style()
   if style == "Reprisal" then
     Reprisal.hud_draw()
-  elseif style == "World of Assassination" then
-    Woa.hud_draw()
   end
 end)
 

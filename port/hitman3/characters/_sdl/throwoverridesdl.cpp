@@ -31,7 +31,7 @@ bool ZHitmanActionThrowItem::Update()
     // (m_bThrowItem) winds up; once it is off the state throws (RT) or calls the
     // throw off (LT let go, D-down); a throw already under way is called off too
     // when 47's input stops or the state changes.
-    const bool bModern = InputModernPadDrives();
+    const bool bModern = InputModernDrives();
     const bool bActive = m_pHitman->m_bActive;
     const int32 lState = InputModernThrowState();
     bool bCallOff = false;

@@ -1222,7 +1222,7 @@ function obm.time.real_dt() end
 ---@return number
 function obm.time.now() end
 
----The frame limiter's rate in frames a second: the launcher's FRAME RATE, or the display's refresh rate for Match display.
+---The frame limiter's rate in frames a second: the launcher's Frame rate limit, or the display's refresh rate for Match display.
 ---@return number
 function obm.time.frame_limit() end
 
@@ -1649,8 +1649,9 @@ function obm.input.pad_down(button) end
 ---@return boolean
 function obm.input.pad_pressed(button) end
 
----While Reprisal's JUMP DOWN prompt applies (the modern controller layout drives 47 from the pad, or the Reprisal touch layout drives him, on a ladder, drainpipe or climbing wall, where holding the right stick or the crouch button drops him), the label of that button ("RS", "R3", or "crouch" on touch); else nil.
----@return string|nil
+---While Reprisal's JUMP DOWN prompt applies (the modern controller layout drives 47 from the pad, the modern keyboard and mouse layout from the keyboard, or the Reprisal touch layout drives him, on a ladder, drainpipe or climbing wall, where holding the right stick, the layout's Crouch (Ctrl by default) or the crouch button drops him), the label of that button ("RS", "R3", Crouch's key or mouse button such as "CTRL", or "crouch" on touch) and true when it is a key; else nil.
+---@return string|nil label
+---@return boolean|nil is_key
 function obm.input.fast_descend_prompt() end
 
 ---True while the left mouse button is held, or a finger is on a touch screen.

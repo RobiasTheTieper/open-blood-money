@@ -1,6 +1,6 @@
 // 47's input control's port behaviour: the PC version's run key, the modern
-// layout's throw mode, and the fast dismount of the modern layout and the Reprisal
-// touch layout (Reprisal's ZHM3InputControl).
+// layouts' throw mode, and the fast dismount of the modern layouts and the
+// Reprisal touch layout (Reprisal's ZHM3InputControl).
 // Kept out of the game source (port/overrides.json, docs/development/port/overrides.md).
 #include "hitman3/characters/zhitman3.h"
 #include "hitman3/characters/zhitman3movement.h"
@@ -51,6 +51,41 @@ static int32 ClimbLeanState(ZHitman3 *pHitman)
     }
 }
 
+// On a climb, crouch is the fast dismount: FastDescend held, and held through
+// the lean.
+static bool ModernClimbCrouch(bool bCrouch, bool bFastDescend)
+{
+    ZHitman3 *pHitman = g_pGameData ? GetHM3GameData()->GetHitman() : 0;
+    if (!pHitman)
+        return bCrouch;
+    const int32 lClimb = ClimbLeanState(pHitman);
+    if (lClimb)
+        bCrouch = bFastDescend || lClimb == 2;
+    // OPENBLOOD_TRACE_MODERN=1 logs getting on and off a climb and its lean.
+    static int32 s_lLastClimb;
+    static const char *const s_apszClimb[] = { "off", "on", "lean" };
+    if (lClimb != s_lLastClimb && PortTraceModern())
+        SDL_Log("modern climb: movement %d, %s", pHitman->GetActiveMovementType(), s_apszClimb[lClimb]);
+    s_lLastClimb = lClimb;
+    return bCrouch;
+}
+
+// Port copy of 0x0034b020: ZHM3InputControl::Update (48 bytes) (src/hitman3/characters/zhitman3inputcontrol.cpp)
+void ZHM3InputControl::Update()
+{
+    UpdateCameraActions();
+    UpdateBaseMovements();
+    UpdateBaseActions();
+    // Port: the modern keyboard and mouse layout drives 47 through the PC
+    // version's controls (UpdateBaseMovementsPC), whose ThrowItem is its key held.
+    // Ctrl toggles the crouch and, held on a climb, is FastDescend; right click
+    // held is throw mode (SModernPadSDL), which ThrowItem reports instead.
+    if (InputModernKbmDrives()) {
+        m_Movements.m_bCrouchSneak = ModernClimbCrouch(m_Movements.m_bCrouchSneak, InputModernFastDescend());
+        m_bThrowItem = InputModernThrowItem();
+    }
+}
+
 // Port copy of ZHM3InputControl::UpdateBaseMovementsConsole (src/hitman3/characters/zhitman3inputcontrol.cpp, 0x0034b1d8).
 void ZHM3InputControl::UpdateBaseMovementsConsole()
 {
@@ -69,18 +104,7 @@ void ZHM3InputControl::UpdateBaseMovementsConsole()
     const bool bPad = InputModernPadDrives();
     if (!bPad && !bTouch)
         return;
-    ZHitman3 *pHitman = g_pGameData ? GetHM3GameData()->GetHitman() : 0;
-    if (pHitman) {
-        const int32 lClimb = ClimbLeanState(pHitman);
-        if (lClimb)
-            m_Movements.m_bCrouchSneak = (bPad ? InputModernFastDescend() : bTouchHeld) || lClimb == 2;
-        // OPENBLOOD_TRACE_MODERN=1 logs getting on and off a climb and its lean.
-        static int32 s_lLastClimb;
-        static const char *const s_apszClimb[] = { "off", "on", "lean" };
-        if (lClimb != s_lLastClimb && PortTraceModern())
-            SDL_Log("modern climb: movement %d, %s", pHitman->GetActiveMovementType(), s_apszClimb[lClimb]);
-        s_lLastClimb = lClimb;
-    }
+    m_Movements.m_bCrouchSneak = ModernClimbCrouch(m_Movements.m_bCrouchSneak, bPad ? InputModernFastDescend() : bTouchHeld);
     if (!bPad)
         return;
     // Port: UpdateBaseActions, which runs next, starts ThrowItem with a

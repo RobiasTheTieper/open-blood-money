@@ -73,7 +73,9 @@ bool PortModMoveMainCamera(ZCAMERA *pCamera);
 // "cheat_menu" event.
 void PortModCheatMenuRequested();
 // A movie is starting: the "movie_start" event; true when a mod skips it
-// (obm.movies.skip), or when obm.movies.skip_intros skips an intro.
+// (obm.movies.skip), when obm.movies.skip_intros skips an intro, or when the
+// launcher's settings skip it (bLauncherSkips; for an intro only while no
+// mod has called skip_intros).
 bool PortModMovieStart(const char *pszName, bool bIntro, bool bLauncherSkips);
 enum { MOD_LUA_MAX_DYN_LIGHTS = 16 };
 

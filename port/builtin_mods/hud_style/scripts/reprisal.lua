@@ -1234,6 +1234,8 @@ local function prompt_glyph(x, y, r, e, alpha)
     local w = math.max(r * 2, tw + r * 0.9)
     obm.hud.rect(x - r, y - r, w, r * 2, PROMPT_WHITE, alpha)
     obm.hud.text(x - r + (w - tw) * 0.5, y - size * 0.5417, size, BLACK, alpha, e.key, "heavy", false)
+    -- The modern keyboard and mouse layout's held keys, marked as its buttons are.
+    if e.hold then hold_mark(x - r + w * 0.5, y, r, alpha) end
     return w
   end
   obm.hud.circle(x, y, r, PROMPT_WHITE, alpha, true, nil, 28)
@@ -1326,7 +1328,8 @@ local function draw_chooser(hud, entries, touch)
   local cancel
   if not touch then
     for i, e in ipairs(entries) do
-      if e.action == "cancel" and e.button and e.button ~= entries[1].button then
+      local input = e.key or e.button
+      if e.action == "cancel" and input and input ~= (entries[1].key or entries[1].button) then
         cancel = table.remove(entries, i)
         break
       end
@@ -1358,7 +1361,7 @@ local function draw_chooser(hud, entries, touch)
   prompt_row_at(hud, left, cy, confirm, false, 1)
   if cancel then
     local next_x = left + prompt_width(h, confirm, false) + c * 0.8
-    prompt_row_at(hud, next_x, cy, { text = "CANCEL", button = cancel.button, pad = cancel.pad }, false, 1)
+    prompt_row_at(hud, next_x, cy, { text = "CANCEL", key = cancel.key, button = cancel.button, pad = cancel.pad }, false, 1)
   end
 end
 
@@ -1369,9 +1372,11 @@ local function draw_prompts(hud)
     -- (InGame.FastDismount) with HOLD (InGame.Hold) before the FastDescend
     -- button (0x1718bf4); on touch HOLD in place of TAP, for the crouch
     -- button.
-    local button = obm.input.fast_descend_prompt()
+    -- The modern keyboard and mouse layout's is Ctrl, a key cap.
+    local button, is_key = obm.input.fast_descend_prompt()
     if not button then return end
-    entries = { { text = "JUMP DOWN", button = button, verb = "HOLD", touch_verb = "HOLD" } }
+    entries = { { text = "JUMP DOWN", button = not is_key and button or nil, key = is_key and button or nil, verb = "HOLD",
+      touch_verb = "HOLD" } }
   end
   local h = hud.ui
   local touch = hud.touch

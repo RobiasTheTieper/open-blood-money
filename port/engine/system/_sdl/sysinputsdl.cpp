@@ -99,6 +99,57 @@ static float Larger(float fA, float fB)
 
 static bool s_gameplayKeys[SDL_SCANCODE_COUNT];
 static bool s_remappedKeys[SDL_SCANCODE_COUNT];
+
+// The modern keyboard and mouse layout (SModernKbmSDL) takes its keys and mouse
+// buttons (Settings().aKbmBinds) from the game while 47 is controlled or its
+// inventory or a list is open (s_bKbmTakesInputs), and its wheel directions in
+// play outside a scope or the binoculars (s_bKbmTakesWheel): the PC version's
+// own bindings of them (E's action list, Space's pickup, the right button's
+// inventory, the wheel's zoom) and the keys' own (Settings().aKeys) would act
+// beside the layout's. A key or button stays taken from the game until it is let
+// go, so one held into a menu does not press there.
+static bool s_bKbmTakesInputs;
+static bool s_bKbmTakesWheel;
+static bool s_abKbmKeyTaken[SDL_SCANCODE_COUNT];
+static bool s_abKbmMouseTaken[MOUSE_WHEEL_UP];
+// Wheel notches in play, for the layout's next step: up, then down.
+static int32 s_alKbmWheel[2];
+static SDL_MouseButtonFlags TouchMouseButtons();
+
+// The modern keyboard and mouse action bound to lBind first, or -1.
+static int32 KbmBoundAction(int32 lBind)
+{
+    const SSettingsSDL &S = Settings();
+    for (int32 i = 0; i != KBM_ACTION_COUNT; i++) {
+        for (int32 k = 0; k != SETTINGS_KEYS_PER_ACTION; k++) {
+            if (S.aKbmBinds[i][k] == lBind)
+                return i;
+        }
+    }
+    return -1;
+}
+
+static bool KbmKeyTaken(int32 lKey, bool bDown)
+{
+    if (!bDown)
+        s_abKbmKeyTaken[lKey] = false;
+    else if (s_bKbmTakesInputs && !s_abKbmKeyTaken[lKey] && KbmBoundAction(lKey) >= 0)
+        s_abKbmKeyTaken[lKey] = true;
+    return s_abKbmKeyTaken[lKey];
+}
+
+// The SDL mouse button of each of the game's (EMouseButton).
+static const int32 s_alKbmMouseButtons[MOUSE_WHEEL_UP] = { SDL_BUTTON_LEFT, SDL_BUTTON_RIGHT, SDL_BUTTON_MIDDLE, SDL_BUTTON_X1, SDL_BUTTON_X2 };
+
+// lButton: one of the game's (EMouseButton), short of the wheel.
+static bool KbmMouseTaken(int32 lButton, bool bDown)
+{
+    if (!bDown)
+        s_abKbmMouseTaken[lButton] = false;
+    else if (s_bKbmTakesInputs && !s_abKbmMouseTaken[lButton] && KbmBoundAction(KBM_BIND_MOUSE + s_alKbmMouseButtons[lButton]) >= 0)
+        s_abKbmMouseTaken[lButton] = true;
+    return s_abKbmMouseTaken[lButton];
+}
 static bool s_bSuppressVideoSkipEsc = false;
 static bool s_abSuppressVideoSkipPad[PAD_BUTTON_COUNT];
 
@@ -133,7 +184,7 @@ static void ReadKeyboard(bool *pbButtons, bool *gameplayButtons, float *pfAxes)
         bool useForGameplayPad = false;
         for (int32 k = 0; k != SETTINGS_KEYS_PER_ACTION; k++) {
             SDL_Scancode Key = Bindings.aKeys[i][k];
-            if (Key != SDL_SCANCODE_UNKNOWN && pbKeys[Key] && (!bTextInput || KeyAllowedDuringMenuTextInput(Key))) {
+            if (Key != SDL_SCANCODE_UNKNOWN && pbKeys[Key] && (!bTextInput || KeyAllowedDuringMenuTextInput(Key)) && !KbmKeyTaken(Key, true)) {
                 bPressed = true;
                 if (!s_gameplayKeys[Key] || s_remappedKeys[Key])
                     useForGameplayPad = true;
@@ -194,6 +245,14 @@ void InputSetAimLookScale(float fScale)
 bool InputLookStickMoved()
 {
     return s_fLookStick > Settings().fDeadZone;
+}
+
+// The captured mouse's raw motion at the last sample, in counts.
+static float s_fMouseLook;
+
+bool InputMouseLookMoved()
+{
+    return s_fMouseLook >= 2.0f;
 }
 
 bool PortTraceModern()
@@ -261,20 +320,44 @@ static int32 s_lModernFrame;
 static Uint64 s_lModernStepMs;
 static uint32 s_lModernRequests;
 static Uint64 s_lModernRequestMs;
+// The modern keyboard and mouse layout, whose buttons the translator reads
+// beside the controller's, and its Instinct key held.
+static SModernKbmSDL s_ModernKbm;
+static bool s_bKbmInstinct;
 
 bool InputModernLayout()
 {
     return BuiltinModOption("openblood.reprisal_aim", "modern");
 }
 
+bool InputModernKbmLayout()
+{
+    return BuiltinModOption("openblood.reprisal_aim", "modern_kbm");
+}
+
 bool InputModernInstinctHeld()
 {
-    return s_ModernOut.bInstinct && InputModernLayout();
+    return (s_ModernOut.bInstinct && InputModernLayout()) || (s_bKbmInstinct && InputModernKbmLayout());
 }
 
 bool InputModernPadDrives()
 {
     return InputModernLayout() && s_bModernStepped && InputPadActive();
+}
+
+bool InputModernKbmDrives()
+{
+    return InputModernKbmLayout() && s_bModernStepped && !g_pSysInterface->m_bUseGameController && !TouchControlsActive();
+}
+
+bool InputModernDrives()
+{
+    return InputModernPadDrives() || InputModernKbmDrives();
+}
+
+bool InputModernKbmPrompts()
+{
+    return InputModernKbmLayout() && InputKeyboardPrompts();
 }
 
 bool InputModernThrowItem()
@@ -300,7 +383,7 @@ bool InputTouchFastDescend(bool *pbHeld)
 
 bool InputModernFastDescendPrompt()
 {
-    if (InputModernPadDrives())
+    if (InputModernDrives())
         return s_bModernClimbing;
     bool bHeld;
     if (!InputTouchFastDescend(&bHeld) || !GameplayControlsAvailable())
@@ -326,6 +409,11 @@ static void ModernPadReset()
     }
     s_Modern.Reset();
     SDL_zero(s_ModernOut);
+    s_ModernKbm.Reset();
+    s_bKbmInstinct = false;
+    s_bKbmTakesInputs = false;
+    s_bKbmTakesWheel = false;
+    SDL_zeroa(s_alKbmWheel);
     s_bModernStepped = false;
     s_bModernClimbing = false;
     s_bModernShoulder = false;
@@ -362,7 +450,8 @@ static void ModernPadContext(SModernPadContextSDL *pContext)
     const sUIState &UI = pGui->GetUIState();
     pContext->bGameplay = pGui->MenusClosed();
     pContext->bActive = pContext->bGameplay && pHitman->m_bActive;
-    pContext->bPadControls = InputPadActive();
+    // The controller's modern layout, not only the keyboard and mouse's.
+    pContext->bPadControls = InputPadActive() && InputModernLayout();
     pContext->bClimbing = IsClimbing(pHitman);
     pContext->bInventoryOpen = UI.bInventoryOpen;
     pContext->bListOpen = UI.bActionMenuOpen || UI.bPickupOpen;
@@ -387,7 +476,36 @@ static void ModernPadContext(SModernPadContextSDL *pContext)
     pContext->bThrowing = pHitman->IsThrowingStuff();
 }
 
-static void ReadModernGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, const bool *pbScript)
+// What the modern keyboard and mouse layout's actions (EModernKbmAction) are
+// bound to: whether a key or mouse button of each is held, the keyboard's and
+// mouse's own while the game has the focus or an input script's, and the
+// actions a wheel notch turned (bit per action; s_bKbmTakesWheel).
+static void ReadModernKbmInputs(bool *pbHeld, uint32 *plWheel)
+{
+    SDL_memset(pbHeld, 0, KBM_ACTION_COUNT * sizeof(bool));
+    *plWheel = 0;
+    const bool bFocus = SDL_GetKeyboardFocus() && !DebugUiIsOpen();
+    SDL_MouseButtonFlags lMouse = InputScriptMouseButtons();
+    if (bFocus)
+        lMouse |= SDL_GetMouseState(0, 0) & ~TouchMouseButtons();
+    int iCount = 0;
+    const bool *pbKeys = bFocus && !DebugUiWantsKeyboard() && !MenuTextInputActive() ? SDL_GetKeyboardState(&iCount) : 0;
+    const SSettingsSDL &S = Settings();
+    for (int32 i = 0; i != KBM_ACTION_COUNT; i++) {
+        for (int32 k = 0; k != SETTINGS_KEYS_PER_ACTION; k++) {
+            const int32 lBind = S.aKbmBinds[i][k];
+            const int32 lButton = KbmBindMouseButton(lBind);
+            if (KbmBindIsKey(lBind))
+                pbHeld[i] |= (pbKeys && lBind < iCount && pbKeys[lBind]) || InputScriptKeyDown(static_cast<SDL_Scancode>(lBind));
+            else if (lButton)
+                pbHeld[i] |= (lMouse & SDL_BUTTON_MASK(lButton)) != 0;
+            else if ((lBind == KBM_BIND_WHEEL_UP && s_alKbmWheel[0]) || (lBind == KBM_BIND_WHEEL_DOWN && s_alKbmWheel[1]))
+                *plWheel |= 1u << i;
+        }
+    }
+}
+
+static void ReadModernGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, const bool *pbScript, bool bKbm)
 {
     // Once a game frame, so a pulse lasts through the frame's update; also when the
     // game's clock stands still (loading), so nothing stays held.
@@ -407,8 +525,22 @@ static void ReadModernGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, const bool
         ZHitman3 *pMover = Context.bGameplay ? GetHM3GameData()->GetHitman() : 0;
         s_bModernShoulder = pMover && ReprisalShoulderCameraActive();
         s_bModernStrafe = pMover && pMover->m_pCurrentControl && pMover->m_pCurrentControl == pMover->m_pControlConsoleStrafe;
-        // The keyboard and mouse taking over end the pad's crouch.
-        if (!g_pSysInterface->m_bUseGameController)
+        // The modern keyboard and mouse layout presses the same buttons. The
+        // wheel's notches are its own only in play (s_bKbmTakesWheel).
+        const bool bKbmLive = bKbm && !TouchControlsActive();
+        bool abKbm[KBM_ACTION_COUNT];
+        uint32 lKbmWheel = 0;
+        if (bKbmLive)
+            ReadModernKbmInputs(abKbm, &lKbmWheel);
+        else
+            SDL_zeroa(abKbm);
+        s_ModernKbm.Step(abKbm, lKbmWheel, Context, lNowMs, abPhysical, &s_bKbmInstinct);
+        SDL_zeroa(s_alKbmWheel);
+        s_bKbmTakesInputs = bKbmLive && (Context.bGameplay || Context.bInventoryOpen || Context.bListOpen || Context.bContainerOpen);
+        s_bKbmTakesWheel = bKbmLive && Context.bGameplay && !Context.bScope && !Context.bBinoculars;
+        // The keyboard and mouse taking over end the pad's crouch, unless their
+        // modern layout toggles the same crouch.
+        if (!g_pSysInterface->m_bUseGameController && !bKbmLive)
             s_Modern.bCrouch = false;
         s_Modern.Step(abPhysical, Context, lNowMs, &s_ModernOut);
         // OPENBLOOD_TRACE_MODERN=1 logs each change of what the layout holds, its
@@ -470,13 +602,18 @@ static void ReadGamepad(SDL_Gamepad *pGamepad, bool *pbButtons, float *pfAxes, c
 {
     const SSettingsSDL &Bindings = Settings();
     const bool bModern = InputModernLayout();
-    if (bModern) {
-        ReadModernGamepad(pGamepad, pbButtons, pbScript);
-    } else {
-        if (s_bModernStepped)
-            ModernPadReset();
+    const bool bModernKbm = InputModernKbmLayout();
+    // The translator runs for either modern layout; the controller and the
+    // input script's pad buttons go through it only with the controller's.
+    if (bModern || bModernKbm) {
+        static const bool s_abNone[PAD_BUTTON_COUNT] = {};
+        ReadModernGamepad(bModern ? pGamepad : 0, pbButtons, bModern ? pbScript : s_abNone, bModernKbm);
+    } else if (s_bModernStepped) {
+        ModernPadReset();
+    }
+    if (!bModern) {
         for (int32 i = 0; i != PAD_BUTTON_COUNT; i++) {
-            if (pbScript[i] || GamepadBindPressed(pGamepad, Bindings.aGamepad[InputPadBindingSlot(i)]))
+            if (pbScript[i] || (pGamepad && GamepadBindPressed(pGamepad, Bindings.aGamepad[InputPadBindingSlot(i)])))
                 pbButtons[i] = true;
         }
     }
@@ -1100,10 +1237,14 @@ void ZGameControlDeviceSDL::Update()
     bool abScript[PAD_BUTTON_COUNT];
     memset(abScript, 0, sizeof(abScript));
     ApplyInputScript(abScript, afAxes);
-    if (m_pGamepad || InputModernLayout())
+    if (m_pGamepad || InputModernLayout() || InputModernKbmLayout()) {
         ReadGamepad(m_pGamepad, abButtons, afAxes, abScript);
-    else
+    } else {
+        // Both modern layouts just turned off: let go of what they hold.
+        if (s_bModernStepped)
+            ModernPadReset();
         memcpy(abButtons, abScript, sizeof(abButtons));
+    }
     const bool bStickMoving = StickPast(afAxes[PAD_LEFTX], afAxes[PAD_LEFTY]);
     // Menu bindings see every emulated pad button. Shared gameplay actions
     // exclude default keys that already have a native PC meaning (e.g. E).
@@ -1311,12 +1452,27 @@ void ZMouseDeviceSDL::SampleFrame(bool enabled)
         // chosen item, when it is let go (InventoryMenuClose=release(ms,right)).
         if (SDL_GetKeyboardFocus() && !DebugUiIsOpen())
             lButtons = SDL_GetMouseState(0, 0) & SDL_BUTTON_RMASK;
+    } else if (s_bKbmTakesWheel) {
+        // The modern keyboard and mouse layout's wheel directions (its
+        // inventory), in place of the PC's zoom and walking pace.
+        for (int32 i = 0; i != 2; i++) {
+            if (KbmBoundAction(i ? KBM_BIND_WHEEL_DOWN : KBM_BIND_WHEEL_UP) >= 0) {
+                s_alKbmWheel[i] += m_lWheelPending[i];
+                m_lWheelPending[i] = 0;
+            }
+        }
     }
     // Input scripts hold mouse buttons too (mouseleft, mouseright lines), and
     // move it (mousex, mousey), as counts before the sensitivity.
     lButtons |= s_lScriptMouse;
+    // The modern keyboard and mouse layout's buttons are its own.
+    for (int32 i = MOUSE_LEFT; i < MOUSE_WHEEL_UP; i++) {
+        if (KbmMouseTaken(i, (lButtons & s_MouseButtonMasks[i]) != 0))
+            lButtons &= ~s_MouseButtonMasks[i];
+    }
     fX += s_afScriptMouseMotion[0];
     fY += s_afScriptMouseMotion[1];
+    s_fMouseLook = SDL_fabsf(fX) + SDL_fabsf(fY);
     const SSettingsSDL &Controls = Settings();
     fX *= Controls.fMouseSensitivity * LookScale();
     fY *= Controls.fMouseSensitivity * LookScale();
@@ -1460,7 +1616,10 @@ void ZKeyboardDeviceSDL::Update()
         // Input scripts press keys too (OPENBLOOD_INPUT_SCRIPT lines naming a key).
         bool bKeyAllowed = !bTextInput || KeyAllowedDuringMenuTextInput(static_cast<SDL_Scancode>(i));
         bool bRawPressed = bUse && bKeyAllowed && !s_remappedKeys[i] && ((i < iCount && pbKeys[i]) || s_abScriptKeys[i]);
-        bool bPressed = bRawPressed;
+        // The modern keyboard and mouse layout's keys are its own.
+        bool bPressed = bRawPressed && !KbmKeyTaken(i, true);
+        if (!bRawPressed)
+            KbmKeyTaken(i, false);
         if (i == SDL_SCANCODE_ESCAPE && s_bSuppressVideoSkipEsc) {
             if (bRawPressed)
                 bPressed = false;

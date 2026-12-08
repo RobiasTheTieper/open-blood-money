@@ -158,6 +158,10 @@
       }
     },
     "src/hitman3/characters/zhitman3inputcontrol.cpp": {
+      "ZHM3InputControl::Update": {
+        "port": "port/hitman3/characters/_sdl/inputcontroloverridesdl.cpp",
+        "source_hash": "155c072628b92ff4"
+      },
       "ZHM3InputControl::UpdateBaseMovementsConsole": {
         "port": "port/hitman3/characters/_sdl/inputcontroloverridesdl.cpp",
         "source_hash": "01f475e265740d43"

@@ -335,7 +335,7 @@ static void QueryGameContext(STouchContextSDL *pCtx)
     // Reload shows with a firearm ready, spare ammunition and room in the clip.
     pCtx->bCanReload = pCtx->bHasFirearm && pRWeapon->GetProjectilesInMagazine() < pRWeapon->GetProjectilesPerMagazine() &&
         pHitman->GetNumberOfAmmoClips(pRWeapon) > 0;
-    pCtx->bLockon = ModManagerSettingChoiceIs("openblood.reprisal_aim", "aim_assist", "Lock-on");
+    pCtx->bLockon = ModManagerSettingChoiceIs("openblood.reprisal_aim", "controller_aim_assist", "Lock-on");
 
     if (pOsd) {
         if (ZActionMenu *pActionMenu = pOsd->GetActionMenu()) {

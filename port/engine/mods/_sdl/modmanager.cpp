@@ -303,6 +303,15 @@ static void ParseSetting(const SModJson *pItem, SModSettingDef &Def, const char 
         Def.eType = MOD_SETTING_BOOL;
         Def.bDefaultBool = ModJsonBool(pItem, "default", false);
         Def.bValueBool = Def.bDefaultBool;
+        // "choices" on a bool: the names of off and on, which the launcher
+        // shows as a choice ("Classic", "Modern") instead of a toggle.
+        const SModJson *pNames = ModJsonGet(pItem, "choices");
+        if (pNames && pNames->eType == MOD_JSON_ARRAY && pNames->lCount == 2 && pNames->ppItems[0]->eType == MOD_JSON_STRING &&
+            pNames->ppItems[1]->eType == MOD_JSON_STRING && pNames->ppItems[0]->pszValue && pNames->ppItems[1]->pszValue) {
+            for (int32 c = 0; c < 2; c++)
+                SDL_strlcpy(Def.aszChoices[c], pNames->ppItems[c]->pszValue, sizeof(Def.aszChoices[0]));
+            Def.lChoiceCount = 2;
+        }
     }
     if (Def.eType == MOD_SETTING_INT || Def.eType == MOD_SETTING_FLOAT) {
         if (!(Def.dMin <= Def.dMax)) {

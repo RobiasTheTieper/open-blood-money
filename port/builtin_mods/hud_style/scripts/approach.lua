@@ -1,5 +1,5 @@
 -- Moves value toward target by rate per second over seconds, never past it:
--- the fades of both HUD styles (reprisal.lua, woa.lua).
+-- the Reprisal HUD's fades (reprisal.lua).
 
 local function approach(value, target, rate, seconds)
   local step = rate * seconds

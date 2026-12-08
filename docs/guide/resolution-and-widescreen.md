@@ -2,9 +2,9 @@
 
 ## Render resolution
 
-In **Settings → Display**, Native renders at the window resolution on desktop, with a minimum render height of 448 pixels. At 2× to 4× the game renders a larger picture and scales it down for smoother edges. Higher scales use more GPU time and memory.
+In **Settings → Display**, 100 % renders at the window resolution on desktop, with a minimum render height of 448 pixels. At 200 % to 400 % the game renders a larger picture and scales it down for smoother edges. Higher scales use more GPU time and memory.
 
-On a slow graphics card, such as a laptop's integrated graphics, choose 75 %, 67 % or 50 %: the game draws that fraction of the window's width and height and scales the picture up, so 50 % draws a quarter of the pixels. The picture and the HUD are softer, and the game never draws fewer than the PS2's 448 lines (or the screen's own, if fewer). **Scaling** chooses how the smaller picture is enlarged: smooth or sharp pixels. In `obm.config.json` it is `graphics.resolution_scale`, a multiple of the window's resolution from 0.5 to 4 (`--scale 0.75` on the command line).
+On a slow graphics card, such as a laptop's integrated graphics, choose 75 %, 67 % or 50 %: the game draws that fraction of the window's width and height and scales the picture up, so 50 % draws a quarter of the pixels. The picture and the HUD are softer, and the game never draws fewer than the PS2's 448 lines (or the screen's own, if fewer). The picture is always scaled smoothly. In `obm.config.json` it is `graphics.resolution_scale`, a multiple of the window's resolution from 0.5 to 4 (`--scale 0.75` on the command line).
 
 ### What costs the most on a slow graphics card
 

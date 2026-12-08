@@ -830,7 +830,7 @@ static void BlitPicture(SGpuSDL *pGpu, SDL_GPUTexture *pDestination, uint32 lWid
     PillarboxRect(lWidth, lHeight, bMovie ? ASPECT_4_3 : s_View.fDisplayAspect, &Blit.destination);
     Blit.load_op = SDL_GPU_LOADOP_CLEAR;
     Blit.clear_color.a = 1.0f;
-    Blit.filter = Settings().lScaleFilter == SCALE_FILTER_SHARP ? SDL_GPU_FILTER_NEAREST : SDL_GPU_FILTER_LINEAR;
+    Blit.filter = SDL_GPU_FILTER_LINEAR;
     SDL_BlitGPUTexture(pGpu->pCommands, &Blit);
 }
 

@@ -181,6 +181,8 @@ enum {
 
 enum {
     AMBIENT_OCCLUSION_MAX = 100,
+    // The launcher's Ambient occlusion on: the strength it sets.
+    AMBIENT_OCCLUSION_ON = 50,
     // Horizontal field of view in degrees (16:9 baseline: 83 deg matches the
     // game's 67 deg 4:3 camera widened Hor+).
     FIELD_OF_VIEW_MIN = 60,
@@ -213,12 +215,6 @@ enum EReverbSDL {
     REVERB_OFF = 0,
     REVERB_ROOM = 1,
     REVERB_COUNT = 2
-};
-
-enum EScaleFilterSDL {
-    SCALE_FILTER_SMOOTH = 0,
-    SCALE_FILTER_SHARP = 1,
-    SCALE_FILTER_COUNT = 2
 };
 
 // Input actions: one per PS2 pad button (same numbers as EPadButton), then one
@@ -303,8 +299,10 @@ struct SSettingsSDL {
     bool bHdrBloom;
     // Distance scale for character and crowd detail, 1 as on the PS2.
     int32 lCharacterDetail;
+    // The logos and trailer at startup.
     bool bSkipIntros;
-    bool bHighResolutionMovies;
+    // The cutscene that opens each mission (the Mxx_Star movies).
+    bool bSkipLevelIntros;
     // Version: every field from here to bPcShading, and bSelfShadows.
     // The PC version's finer ragdoll, rigid-body and cloth simulation
     // (pc_physics; docs/guide/enhancements.md).
@@ -365,7 +363,6 @@ struct SSettingsSDL {
     bool bAllowModNetworking;
     int32 lButtonIcons;
     int32 lAspect;
-    int32 lScaleFilter;
     // The game's picture is drawn at this percentage of its size in the window
     // (RENDER_SCALE_MIN to RENDER_SCALE_MAX), sized when the GPU opens
     // (gpusdl.cpp). The config stores it as a multiple, "resolution_scale":
@@ -386,6 +383,10 @@ struct SSettingsSDL {
     SDL_Scancode aKeys[INPUT_ACTION_COUNT][SETTINGS_KEYS_PER_ACTION];
     // Indexed by EInputActionSDL; the stick directions stay GAMEPAD_BIND_NONE.
     int32 aGamepad[INPUT_ACTION_COUNT];
+    // The modern keyboard and mouse layout's bindings, by EModernKbmAction
+    // (EKbmBindSDL): read only while that layout is on, when they come before
+    // aKeys.
+    int32 aKbmBinds[KBM_ACTION_COUNT][SETTINGS_KEYS_PER_ACTION];
     float fDeadZone;
     bool bInvertLookY;
     // The right stick's look speed, a multiple of the game's own.
@@ -450,7 +451,12 @@ bool SettingsDetectPcInstall();
 // Checks one directory for Hitman Blood Money.zip or a Hitman Blood Money folder
 // when szPcInstallPath is empty.
 bool SettingsDetectPcInstallInDir(const char *pszDir);
+// Every control setting: the bindings and the options below.
 void SettingsDefaultControls(SSettingsSDL *pSettings);
+// The keys, controller buttons and modern keyboard and mouse bindings.
+void SettingsDefaultBindings(SSettingsSDL *pSettings);
+// The controls other than the bindings: sensitivities, dead zone, touch.
+void SettingsDefaultControlOptions(SSettingsSDL *pSettings);
 // Touch layout presets. Selecting stores the active layout in its preset
 // and loads lIndex (clamped). Adding copies the active layout into a new
 // "Custom N" preset and selects it; it returns false when TOUCH_PRESET_MAX
@@ -495,6 +501,12 @@ int32 SettingsParseFrameRate(const char *pszValue);
 int32 SettingsParseRenderScale(const char *pszValue);
 const char *SettingsActionName(int32 lAction);
 const char *SettingsGamepadBindName(int32 lBind);
+// A modern keyboard and mouse action's name in obm.config.json
+// (controls.modern_keys.<name>), and a binding's ("E", "Mouse Left",
+// "Wheel Up", "none"), which SettingsParseKbmBind reads back.
+const char *SettingsKbmActionName(int32 lAction);
+const char *SettingsKbmBindName(int32 lBind);
+int32 SettingsParseKbmBind(const char *pszValue);
 // The analog axis and sign a stick-direction action drives.
 void SettingsActionAxis(int32 lAction, int32 *plAxis, float *pfSign);
 

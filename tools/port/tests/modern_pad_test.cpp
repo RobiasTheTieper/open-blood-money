@@ -964,6 +964,320 @@ static void TestNothingStuck() {
     CHECK(Quiet(P.Frame()));
 }
 
+// The modern keyboard and mouse layout (SModernKbmSDL) pressing the translator's
+// buttons, as sysinputsdl.cpp steps them: the layout, then the translator.
+struct SKbm : SPad {
+    SModernKbmSDL Kbm;
+    bool abInputs[KBM_ACTION_COUNT];
+    // The actions a wheel notch turns this frame (bit per action).
+    uint32 lWheel;
+    bool bInstinct;
+
+    SKbm() {
+        Kbm.Reset();
+        SDL_zeroa(abInputs);
+        lWheel = 0;
+        bInstinct = false;
+    }
+    const SModernPadOutputSDL &Frame() {
+        lNowMs += FRAME_MS;
+        SDL_zeroa(abPhysical);
+        Kbm.Step(abInputs, lWheel, Context, lNowMs, abPhysical, &bInstinct);
+        lWheel = 0;
+        Pad.Step(abPhysical, Context, lNowMs, &Out);
+        lRequests |= Out.lRequests;
+        return Out;
+    }
+    void Frames(int32 lCount) {
+        for (int32 i = 0; i < lCount; i++)
+            Frame();
+    }
+    void Down(int32 lInput) { abInputs[lInput] = true; }
+    void Up(int32 lInput) { abInputs[lInput] = false; }
+    // Pressed and let go after lFrames frames, then one more frame.
+    void Tap(int32 lInput, int32 lFrames = 2) {
+        Down(lInput);
+        Frames(lFrames);
+        Up(lInput);
+        Frame();
+    }
+};
+
+// Right click aims (the shoulder view), left click fires, middle click
+// holsters, G drops, Ctrl toggles crouch, Q holds Instinct at once.
+static void TestKbmPlay() {
+    SKbm K;
+    K.Down(KBM_AIM);
+    K.Frame();
+    CHECK(K.Out.bFocus);
+    K.Down(KBM_FIRE);
+    CHECK(K.Frame().abPad[PAD_RIGHT1]);
+    K.Up(KBM_FIRE);
+    CHECK(!K.Frame().abPad[PAD_RIGHT1]);
+    K.Up(KBM_AIM);
+    CHECK(!K.Frame().bFocus);
+
+    K.Down(KBM_HOLSTER);
+    CHECK(K.Frame().abPad[PAD_SQUARE]);
+    int32 lSquare = 1;
+    for (int32 i = 0; i < 10; i++)
+        lSquare += K.Frame().abPad[PAD_SQUARE] ? 1 : 0;
+    CHECK(lSquare * FRAME_MS < 200);
+    K.Up(KBM_HOLSTER);
+    K.Frame();
+    K.Down(KBM_DROP);
+    CHECK(K.Frame().abPad[PAD_TRIANGLE]);
+    K.Up(KBM_DROP);
+    K.Frames(5);
+
+    K.Tap(KBM_CROUCH);
+    CHECK(K.Out.abPad[PAD_LEFT1] && K.Out.bCrouch);
+    K.Frames(10);
+    CHECK(K.Out.abPad[PAD_LEFT1]);
+    K.Tap(KBM_CROUCH);
+    CHECK(!K.Out.abPad[PAD_LEFT1]);
+
+    K.Down(KBM_INSTINCT);
+    K.Frame();
+    CHECK(K.bInstinct);
+    K.Up(KBM_INSTINCT);
+    K.Frame();
+    CHECK(!K.bInstinct);
+    K.Frames(5);
+    CHECK(Quiet(K.Out));
+    CHECK(K.TakeRequests() == 0);
+
+    // With a scope up middle click and G do nothing; the wheel is the PC's zoom.
+    K.Context.bScope = true;
+    K.Down(KBM_HOLSTER);
+    K.Down(KBM_DROP);
+    K.lWheel = 1u << KBM_INVENTORY;
+    K.Frames(3);
+    CHECK(Quiet(K.Out));
+    CHECK(K.TakeRequests() == 0);
+    K.Up(KBM_HOLSTER);
+    K.Up(KBM_DROP);
+    K.Context.bScope = false;
+    K.Frames(3);
+    CHECK(Quiet(K.Out));
+}
+
+// E, F, Space and R: their tap and their hold, as A, X, B and RB or Y.
+static void TestKbmActions() {
+    SKbm K;
+    K.Tap(KBM_INTERACT);
+    CHECK(K.TakeRequests() == INPUT_MODERN_INTERACT);
+    // E held: the action list's cross, held until E is let go.
+    K.Context.bHasAction = true;
+    K.Down(KBM_INTERACT);
+    K.Frames(12);
+    CHECK(K.Out.abPad[PAD_CROSS]);
+    K.Context.bGameplay = false;
+    K.Context.bListOpen = true;
+    K.Frames(5);
+    CHECK(K.Out.abPad[PAD_CROSS]);
+    K.Up(KBM_INTERACT);
+    CHECK(!K.Frame().abPad[PAD_CROSS]);
+    CHECK(K.TakeRequests() == 0);
+    // Space in a list backs out of it.
+    K.Down(KBM_BACK);
+    K.Frame();
+    CHECK(K.TakeRequests() == INPUT_MODERN_CANCEL);
+    K.Up(KBM_BACK);
+    K.Context.bListOpen = false;
+    K.Context.bGameplay = true;
+    K.Frames(3);
+
+    K.Context.bHasMelee = true;
+    K.Tap(KBM_MELEE);
+    CHECK(K.TakeRequests() == INPUT_MODERN_MELEE);
+    K.Down(KBM_MELEE);
+    K.Frames(12);
+    CHECK(K.TakeRequests() == INPUT_MODERN_PLACE);
+    K.Up(KBM_MELEE);
+    K.Frames(2);
+    CHECK(K.TakeRequests() == 0);
+
+    K.Down(KBM_BACK);
+    K.Frames(12);
+    CHECK(K.TakeRequests() == INPUT_MODERN_DRAG);
+    K.Up(KBM_BACK);
+    K.Frames(2);
+    CHECK(K.TakeRequests() == 0);
+
+    // R tapped reloads once it is let go; held, a disguise and no reload.
+    K.Down(KBM_RELOAD);
+    K.Frames(2);
+    CHECK(!K.Out.abPad[PAD_RIGHT2]);
+    K.Up(KBM_RELOAD);
+    bool bReload = false;
+    for (int32 i = 0; i < 6; i++)
+        bReload |= K.Frame().abPad[PAD_RIGHT2];
+    CHECK(bReload);
+    CHECK(K.TakeRequests() == 0);
+    K.Down(KBM_RELOAD);
+    K.Frames(12);
+    CHECK(K.TakeRequests() == INPUT_MODERN_CLOTHES);
+    K.Up(KBM_RELOAD);
+    for (int32 i = 0; i < 6; i++)
+        CHECK(!K.Frame().abPad[PAD_RIGHT2]);
+    CHECK(K.TakeRequests() == 0);
+    CHECK(Quiet(K.Out));
+}
+
+// Right click held is throw mode; left click throws; with a gun in hand middle
+// click readies it, as L3 with LT held.
+static void TestKbmThrow() {
+    SKbm K;
+    K.Down(KBM_AIM);
+    K.Frame();
+    CHECK(K.Out.bThrowItem);
+    K.Context.bThrowing = true;
+    K.Frames(5);
+    K.Down(KBM_FIRE);
+    K.Frame();
+    CHECK(!K.Out.bThrowItem && K.Out.lThrowState == MODERN_THROW_RELEASE);
+    K.Up(KBM_FIRE);
+    K.Up(KBM_AIM);
+    K.Context.bThrowing = false;
+    K.Frames(3);
+
+    K.Context.bFirearm = true;
+    K.Down(KBM_AIM);
+    K.Frame();
+    CHECK(!K.Out.bThrowItem);
+    K.Down(KBM_HOLSTER);
+    K.Frame();
+    CHECK(K.Out.bThrowItem);
+    // Not a holster.
+    CHECK(!K.Out.abPad[PAD_SQUARE]);
+    K.Up(KBM_HOLSTER);
+    K.Up(KBM_AIM);
+    CHECK(!K.Frame().bThrowItem);
+    // No L3 for the controller's throw read: the keyboard's is ThrowItem itself.
+    CHECK(!K.Out.abPad[PAD_LEFTSTICK]);
+}
+
+// The wheel opens the inventory; left click or E takes the item, right click or
+// Space leaves it unchanged. Further notches are the inventory's own.
+static void TestKbmWheel() {
+    SKbm K;
+    K.lWheel = 1u << KBM_INVENTORY;
+    K.Frame();
+    CHECK(K.TakeRequests() == INPUT_MODERN_INVENTORY);
+    CHECK(K.Out.abPad[PAD_SQUARE]);
+    K.lWheel = 1u << KBM_INVENTORY;
+    K.Frames(4);
+    CHECK(K.TakeRequests() == 0);
+    K.Context.bGameplay = false;
+    K.Context.bInventoryOpen = true;
+    K.Frames(3);
+    CHECK(K.Out.abPad[PAD_SQUARE]);
+    K.Down(KBM_FIRE);
+    CHECK(!K.Frame().abPad[PAD_SQUARE]);
+    CHECK(!K.Out.abPad[PAD_RIGHT1] && !K.Out.abPad[PAD_CROSS]);
+    K.Up(KBM_FIRE);
+    K.Context.bInventoryOpen = false;
+    K.Context.bGameplay = true;
+    K.Frames(3);
+    CHECK(Quiet(K.Out));
+
+    K.lWheel = 1u << KBM_INVENTORY;
+    K.Frames(3);
+    CHECK(K.TakeRequests() == INPUT_MODERN_INVENTORY);
+    K.Context.bGameplay = false;
+    K.Context.bInventoryOpen = true;
+    K.Frame();
+    K.Down(KBM_AIM);
+    K.Frame();
+    CHECK(K.TakeRequests() == INPUT_MODERN_CANCEL);
+    CHECK(K.Out.abPad[PAD_SQUARE] && !K.Out.bFocus);
+    K.Up(KBM_AIM);
+    K.Context.bInventoryOpen = false;
+    K.Context.bGameplay = true;
+    K.Frames(3);
+    CHECK(Quiet(K.Out));
+    K.TakeRequests();
+
+    K.lWheel = 1u << KBM_INVENTORY;
+    K.Frames(3);
+    K.TakeRequests();
+    K.Context.bGameplay = false;
+    K.Context.bInventoryOpen = true;
+    K.Frame();
+    K.Down(KBM_INTERACT);
+    CHECK(!K.Frame().abPad[PAD_SQUARE]);
+    K.Up(KBM_INTERACT);
+    K.Context.bInventoryOpen = false;
+    K.Context.bGameplay = true;
+    K.Frames(3);
+    CHECK(Quiet(K.Out));
+    CHECK(K.TakeRequests() == 0);
+}
+
+// Any action can be bound: Inventory to a key opens it on the press, once
+// however long it is held; a wheel direction bound to Reload taps it.
+static void TestKbmRebound() {
+    SKbm K;
+    K.Down(KBM_INVENTORY);
+    K.Frame();
+    CHECK(K.TakeRequests() == INPUT_MODERN_INVENTORY);
+    K.Frames(20);
+    CHECK(K.TakeRequests() == 0);
+    K.Up(KBM_INVENTORY);
+    K.Frames(10);
+    CHECK(Quiet(K.Out));
+
+    K.lWheel = 1u << KBM_RELOAD;
+    bool bReload = false;
+    for (int32 i = 0; i < 6; i++)
+        bReload |= K.Frame().abPad[PAD_RIGHT2];
+    CHECK(bReload);
+    CHECK(K.TakeRequests() == 0);
+    K.Frames(6);
+    CHECK(Quiet(K.Out));
+
+    // A notch while the last one's tap is down or just up is dropped.
+    static const bool s_abDown[4] = { true, false, false, true };
+    for (int32 i = 0; i < 4; i++) {
+        K.lWheel = 1u << KBM_DROP;
+        K.Frame();
+        CHECK(K.Kbm.abDown[KBM_DROP] == s_abDown[i]);
+    }
+}
+
+// In menus the keys and buttons press nothing; one held from play lets go.
+static void TestKbmMenus() {
+    SKbm K;
+    K.Context.bGameplay = false;
+    for (int32 i = 0; i < KBM_ACTION_COUNT; i++)
+        K.Down(i);
+    K.lWheel = 1u << KBM_INVENTORY;
+    K.Frames(15);
+    CHECK(Quiet(K.Out));
+    CHECK(!K.bInstinct);
+    CHECK(K.TakeRequests() == 0);
+    for (int32 i = 0; i < KBM_ACTION_COUNT; i++)
+        K.Up(i);
+    K.Context.bGameplay = true;
+    K.Frame();
+    K.Down(KBM_AIM);
+    K.Down(KBM_FIRE);
+    K.Frame();
+    CHECK(K.Out.bFocus && K.Out.abPad[PAD_RIGHT1]);
+    K.Context.bGameplay = false;
+    CHECK(Quiet(K.Frame()));
+    K.Context.bGameplay = true;
+    K.Frames(3);
+    // Held into play again: a new press is needed.
+    CHECK(Quiet(K.Out));
+    K.Up(KBM_AIM);
+    K.Up(KBM_FIRE);
+    K.Frame();
+    K.Down(KBM_AIM);
+    CHECK(K.Frame().bFocus);
+}
+
 int main(int argc, char **argv) {
     (void)argc;
     (void)argv;
@@ -981,6 +1295,12 @@ int main(int argc, char **argv) {
     TestInteract();
     TestHolds();
     TestNothingStuck();
+    TestKbmPlay();
+    TestKbmActions();
+    TestKbmThrow();
+    TestKbmWheel();
+    TestKbmRebound();
+    TestKbmMenus();
     SDL_Log("modern pad: %d checks, %d failures", s_lChecks, s_lFailures);
     return s_lFailures ? 1 : 0;
 }

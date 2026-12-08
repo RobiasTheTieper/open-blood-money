@@ -230,14 +230,19 @@ static int LuaInputPadPressed(lua_State *L)
 }
 
 // The button of the modern layout's JUMP DOWN prompt while it applies
-// (InputModernFastDescendPrompt), else nil.
+// (InputModernFastDescendPrompt), else nil; and true when it is a key (the
+// modern keyboard and mouse layout's Crouch, Ctrl by default).
 static int LuaInputFastDescendPrompt(lua_State *L)
 {
-    if (InputModernFastDescendPrompt())
-        lua_pushstring(L, InputModernFastDescendButton());
-    else
+    if (!InputModernFastDescendPrompt()) {
         lua_pushnil(L);
-    return 1;
+        return 1;
+    }
+    const bool bKey = InputModernKbmDrives();
+    const char *pszLabel = bKey ? InputKbmActionLabel(KBM_CROUCH) : InputModernFastDescendButton();
+    lua_pushstring(L, pszLabel[0] ? pszLabel : "UNBOUND");
+    lua_pushboolean(L, bKey ? 1 : 0);
+    return 2;
 }
 
 // Whether the left mouse button is down, or a finger on a touch screen (which
@@ -751,7 +756,7 @@ static const luaL_Reg s_aObmMoviesFunctions[] = {
 
 bool PortModMovieStart(const char *pszName, bool bIntro, bool bLauncherSkips)
 {
-    bool bSkip = bIntro && (g_ModLua.lSkipIntros >= 0 ? g_ModLua.lSkipIntros != 0 : bLauncherSkips);
+    bool bSkip = bIntro && g_ModLua.lSkipIntros >= 0 ? g_ModLua.lSkipIntros != 0 : bLauncherSkips;
     if (!g_ModLua.L)
         return bSkip;
     // The file name without its extension: unlike SceneBaseName, cut at the
@@ -1091,8 +1096,15 @@ static void PushPrompt(lua_State *L, int32 *plCount, const char *pszRaw, const c
     lua_setfield(L, -2, "open");
     lua_pushboolean(L, bMore ? 1 : 0);
     lua_setfield(L, -2, "more");
+    // The modern keyboard and mouse layout gives each kind of action its own key,
+    // as the controller's does its own button.
+    const bool bModernKbm = InputModernKbmPrompts();
     if (InputKeyboardPrompts())
-        PushBare(L, InputPromptKeyText(pszAction), "key");
+        PushBare(L, bModernKbm ? InputModernActionKey(eType) : InputPromptKeyText(pszAction), "key");
+    if (bModernKbm && ModernHoldAction(eType)) {
+        lua_pushboolean(L, 1);
+        lua_setfield(L, -2, "hold");
+    }
     const char *pszPad = InputPromptPadName(pszAction);
     if (pszPad) {
         lua_pushstring(L, pszPad);
@@ -1157,7 +1169,8 @@ static int LuaHudActions(lua_State *L)
     // Reprisal each closed list shows all of them, one per button: the first
     // entry a button would take (A the first one that is not B's, X's or Y's,
     // as ModernPadActions picks it), never the cancel entry.
-    const bool bModern = !InputKeyboardPrompts() && InputModernLayout();
+    const bool bModernKbm = InputModernKbmPrompts();
+    const bool bModern = (!InputKeyboardPrompts() && InputModernLayout()) || bModernKbm;
     const char *apUsed[8];
     uint32 lUsed = 0;
     for (uint32 m = 0; m < SDL_arraysize(aMenus); m++) {
@@ -1172,7 +1185,8 @@ static int LuaHudActions(lua_State *L)
             if (bEach) {
                 if (Entry.m_eActionType == eCancel)
                     continue;
-                const char *pszButton = InputModernActionButton(Entry.m_eActionType);
+                const char *pszButton =
+                    bModernKbm ? InputModernActionKey(Entry.m_eActionType) : InputModernActionButton(Entry.m_eActionType);
                 bool bTaken = false;
                 for (uint32 u = 0; u < lUsed && !bTaken; u++)
                     bTaken = pszButton && apUsed[u] && !SDL_strcmp(apUsed[u], pszButton);

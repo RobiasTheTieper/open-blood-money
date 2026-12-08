@@ -844,6 +844,7 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
         "    \"texture_pack\": \"build/tex\",\n"
         "    \"fast_loads\": false,\n"
         "    \"skip_intros\": true,\n"
+        "    \"skip_level_intros\": true,\n"
         "    \"reverb\": \"room\",\n"
         "    \"allow_mod_networking\": true\n"
         "  },\n"
@@ -856,7 +857,6 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
         "    \"fullscreen_refresh\": 120,\n"
         "    \"vsync\": false,\n"
         "    \"aspect\": \"original\",\n"
-        "    \"scale_filter\": \"sharp\",\n"
         "    \"frame_rate\": 144,\n"
         "    \"brightness\": 115,\n"
         "    \"field_of_view\": 95,\n"
@@ -940,6 +940,7 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     CHECK(SDL_strcmp(Loaded2.szTexturePackPath, "build/tex") == 0);
     CHECK(!Loaded2.bFastLoads);
     CHECK(Loaded2.bSkipIntros);
+    CHECK(Loaded2.bSkipLevelIntros);
     CHECK(Loaded2.aKeys[INPUT_ACTION_QUICK_SAVE][0] == SDL_SCANCODE_UNKNOWN);
     CHECK(Loaded2.aKeys[INPUT_ACTION_QUICK_SAVE][1] == SDL_SCANCODE_UNKNOWN);
     CHECK(Loaded2.aGamepad[INPUT_ACTION_QUICK_SAVE] == GAMEPAD_BIND_NONE);
@@ -956,7 +957,6 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     CHECK(SDL_fabsf(Loaded2.fFullscreenRefresh - 120.0f) < 0.01f);
     CHECK(!Loaded2.bVSync);
     CHECK(Loaded2.lAspect == ASPECT_ORIGINAL);
-    CHECK(Loaded2.lScaleFilter == SCALE_FILTER_SHARP);
     CHECK(Loaded2.lFrameRate == 144);
     CHECK(Loaded2.lBrightness == 115);
     CHECK(Loaded2.lFieldOfView == 95);
@@ -1074,9 +1074,17 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     CHECK(!SettingsSetByPath("loadout1", "1,0", false));
     CHECK(SettingsSetByPath("controls.keys.cross.0", "F", false));
     CHECK(SettingsSetByPath("controls.pad.cross", "b", false));
+    // The modern keyboard and mouse layout: a pair, one slot, mouse and wheel names.
+    CHECK(Settings().aKbmBinds[KBM_FIRE][0] == KBM_BIND_MOUSE_LEFT);
+    CHECK(Settings().aKbmBinds[KBM_INVENTORY][1] == KBM_BIND_WHEEL_DOWN);
+    CHECK(SettingsSetByPath("controls.modern_keys.fire", "Mouse X1, K", false));
+    CHECK(SettingsSetByPath("controls.modern_keys.inventory.1", "Wheel Up", false));
+    CHECK(SettingsSetByPath("controls.modern_keys.crouch", "none", false));
+    CHECK(!SettingsSetByPath("controls.modern_keys.bogus", "E", false));
+    CHECK(!SettingsSetByPath("controls.modern_keys.fire.2", "E", false));
     CHECK(SettingsSetByPath("launcher.loadouts.1", "1,0", false));
     CHECK(SettingsSetByPath("launcher.mission", "0", false));
-    CHECK(SettingsSetByPath("game.high_resolution_movies", "true", false));
+    CHECK(SettingsSetByPath("game.skip_level_intros", "true", false));
     CHECK(SettingsSetByPath("mods.configs.openblood.rating.show", "true", false));
     CHECK(SettingsSetByPath("mods.configs.openblood.instinct._bindings.instinct.key", "F", false));
     CHECK(!SettingsSetByPath("mods.configs.openblood.instinct._bindings.instinct.bogus", "F", false));
@@ -1085,9 +1093,17 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     CHECK(Settings().lBrightness == 72);
     CHECK(Settings().aKeys[6][0] == SDL_SCANCODE_F);
     CHECK(Settings().aGamepad[6] == SDL_GAMEPAD_BUTTON_EAST);
+    CHECK(Settings().aKbmBinds[KBM_FIRE][0] == KBM_BIND_MOUSE_X1);
+    CHECK(Settings().aKbmBinds[KBM_FIRE][1] == SDL_SCANCODE_K);
+    CHECK(Settings().aKbmBinds[KBM_INVENTORY][0] == KBM_BIND_WHEEL_UP);
+    CHECK(Settings().aKbmBinds[KBM_INVENTORY][1] == KBM_BIND_WHEEL_UP);
+    CHECK(Settings().aKbmBinds[KBM_CROUCH][0] == KBM_BIND_NONE && Settings().aKbmBinds[KBM_CROUCH][1] == KBM_BIND_NONE);
+    CHECK(Settings().aKbmBinds[KBM_INTERACT][0] == SDL_SCANCODE_E);
+    SettingsDefaultBindings(&Settings());
+    CHECK(Settings().aKbmBinds[KBM_CROUCH][0] == SDL_SCANCODE_LCTRL && Settings().aKbmBinds[KBM_FIRE][1] == KBM_BIND_NONE);
     CHECK(SDL_strcmp(Settings().aszLoadouts[0], "1,0") == 0);
     CHECK(Settings().lLastMission == 1);
-    CHECK(Settings().bHighResolutionMovies);
+    CHECK(Settings().bSkipLevelIntros);
     const SModJson *pMods = SettingsModsJson();
     const SModJson *pConfigs = pMods ? ModJsonGet(pMods, "configs") : 0;
     const SModJson *pRating = pConfigs ? ModJsonGet(pConfigs, "openblood.rating") : 0;

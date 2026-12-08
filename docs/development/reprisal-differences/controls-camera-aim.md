@@ -469,6 +469,18 @@ reconstruction over the PS2 bindings, not Feral's files. Differences found:
   Which of Reprisal's bindings are `fasttap`/`holddown` (whose engine threshold is 0.2 s) is in the
   encrypted binding files.
 - Keyboard: the port keeps the PS2/PC action table; Reprisal's table above is not reproduced.
+  Reprisal's Modern keyboard file is encrypted too, so the port's modern keyboard and mouse
+  layout (`modern_kbm`, `SModernKbmSDL` in `sysinputsdl.h`) is its own: it presses the modern
+  pad layout's buttons from its actions (Aim LT, Fire RT, Inventory a D-pad tap, Holster
+  D-pad up or, with Aim held, L3, Interact A, Melee X, Back B, Reload tapped RB and held Y,
+  Drop D-pad down, Crouch RS, Instinct held), so both share one translator. Each action is
+  bound to two keys, mouse buttons or wheel directions (`controls.modern_keys`, rebound under
+  Settings -> Buttons; by default right click, left click, the wheel, middle click, E, F,
+  Space, R, G, Ctrl and Q), and the PC version's bindings of the bound keys and buttons are
+  held back from the game while 47 is controlled, in his inventory or in a list. With the
+  keyboard driving, 47's controls are the PC version's, so `ZHM3InputControl::Update`
+  reports the layout's throw mode as `ThrowItem` and its Crouch as FastDescend on a climb
+  (`inputcontroloverridesdl.cpp`).
 
 ## Third-person camera
 
@@ -1320,12 +1332,18 @@ window has nothing to show in this build.
 
 ### Port
 
-`port/hitman3/camera/_sdl/poseoffsetoverridesdl.cpp` reimplements both modes for
-`openblood.reprisal_aim` (`aim_assist` Off / Auto aim / Lock-on, default Lock-on), and
+`port/hitman3/camera/_sdl/poseoffsetoverridesdl.cpp` reimplements both modes, and
 `port/hitman3/characters/_sdl/weaponsoverridesdl.cpp` (`ZHitman3::IsAutoAimEnabled`) bends the
-shots. Reprisal's aim assist takes over from the game's own auto-aim whenever the Reprisal camera
-is on, or Auto aim is chosen; the `aim_slowdown` mod, when on, keeps the look speed and the shot
-bending. Compared with Reprisal:
+shots. `openblood.reprisal_aim` has two settings, `mouse_aim_assist` and
+`controller_aim_assist` (None / Classic / Lock-on, default Classic); the controller's applies
+while a pad or the touch controls are in use. None is Reprisal's Off. Classic is the game's own
+auto-aim, run even when the profile's AutoAim option is off. Lock-on locks only in the shoulder
+view, which only the modern layouts have: with a pad the modern controller layout, with the
+mouse the modern keyboard and mouse layout; without it, and with touch, Classic applies. No
+setting chooses Standard
+now. Gyro aim turns a pad's assistance off. The port also locks with the mouse: in the modern
+layout's right-click shoulder view, as a pad does, with mouse motion (2 counts a frame before
+the sensitivity) breaking the lock as the right stick does. Compared with Reprisal:
 
 - **Matches.** The target search: people and dogs, alive and drawn last frame, in the five
   windows, in front of 47 and within the body range of the weapon in his right hand (none
@@ -1357,8 +1375,8 @@ bending. Compared with Reprisal:
   the normal or first-person camera, no target switching, and an unarmed civilian is never a
   target. The kill hook's lock request (`+0x210c`) and its 450 × 330 window are not reproduced;
   they change no lock without a trigger.
-- **Classic layouts.** The port's setting is not capped: Lock-on with the original controls
-  behaves as Reprisal's live Lock-on does there, with no slowdown, no shot bending and no lock.
+- **Classic layouts.** With the classic layouts the port's Lock-on falls back to Classic, where
+  Reprisal's live Lock-on there gives no slowdown, no shot bending and no lock.
   The `WorkaroundClassicAimAssist` live-flag quirk needs the option changed during a level, and
   the port's setting is only changed in the launcher, so it cannot arise.
 - **Gyro.** The port turns aim assist off while gyro aim is on, matching Reprisal's conflict rule

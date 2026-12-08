@@ -41,7 +41,7 @@
 | `type` | `"bool"` (the default), `"int"`, `"float"`, `"choice"`, `"string"` or `"action"` (a button with no value; built-in mods only, see [Built-in mods](builtin.md)) |
 | `default` | Initial value. Defaults: `false` for bool, `0` for int, `1.0` for float, the first choice, and `""` for string. |
 | `min`, `max`, `step` | For int (defaults 0, 100, 1) and float (0, 10, 0.1). Values are clamped to `min`..`max`. |
-| `choices` | For choice: up to 8 strings. `obm.config.get` returns the chosen string. |
+| `choices` | For choice: up to 8 strings. `obm.config.get` returns the chosen string. For bool: two strings, the names of off and on (`["Classic", "Modern"]`), which the launcher shows as a choice instead of ON and OFF; the value stays a bool. |
 | `max_length` | For string: the longest value in bytes, 1 to 63 (default 63) |
 | `tab` | Built-in mods only: puts the setting on one of the launcher's Settings tabs instead of the mod's page: `display`, `graphics`, `gameplay`, `controls` or `files`. An unknown tab is ignored, with a warning. An installed mod's settings are always on its own page, opened from the MODS screen, whatever their `tab`. |
 | `group` | The heading the setting appears under on the mod's page (`SETTINGS` without one). For a built-in mod with `tab`, the heading on that tab: A group the tab already has (`"CHARACTERS"` on Graphics) puts it there; another name makes a new heading after the tab's own. The default is the mod's name (no heading for a built-in mod). |

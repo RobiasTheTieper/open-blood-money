@@ -829,8 +829,8 @@ static void TestBuiltins() {
     // Toggled by either of two settings, both off by default.
     WriteScratchText("builtin/b_pair/mod.json",
         "{\"id\":\"obmtest.pair\",\"name\":\"Pair\",\"toggle\":[\"one\",\"two\"],"
-        "\"settings\":[{\"key\":\"one\",\"type\":\"bool\"},{\"key\":\"two\",\"type\":\"bool\"},"
-        "{\"key\":\"extra\",\"type\":\"bool\"}]}");
+        "\"settings\":[{\"key\":\"one\",\"type\":\"bool\"},{\"key\":\"two\",\"type\":\"bool\",\"choices\":[\"Classic\",\"Modern\"]},"
+        "{\"key\":\"extra\",\"type\":\"bool\",\"choices\":[\"A\",\"B\",\"C\"]}]}");
     // Built-in gamemode mod: available in the gamemode selector, active only when chosen.
     WriteScratchText("builtin/c_mode/mod.json",
         "{\"id\":\"obmtest.bmode\",\"name\":\"Builtin Mode\",\"category\":\"gamemode\","
@@ -876,6 +876,12 @@ static void TestBuiltins() {
     const int32 lFeature = ModIndex("obmtest.feature");
     const SModInfo *pFeature = lFeature >= 0 ? ModManagerGet(lFeature) : 0;
     CHECK(lFeature == 0 && pFeature && pFeature->bBuiltin);
+    // A bool's "choices" name off and on, and only as a pair.
+    const SModSettingDef *pNamedBool = ModManagerFindSetting("obmtest.pair", "two");
+    CHECK(pNamedBool && pNamedBool->eType == MOD_SETTING_BOOL && pNamedBool->lChoiceCount == 2);
+    CHECK(pNamedBool && SDL_strcmp(pNamedBool->aszChoices[0], "Classic") == 0 && SDL_strcmp(pNamedBool->aszChoices[1], "Modern") == 0);
+    const SModSettingDef *pThreeNames = ModManagerFindSetting("obmtest.pair", "extra");
+    CHECK(pThreeNames && pThreeNames->eType == MOD_SETTING_BOOL && pThreeNames->lChoiceCount == 0);
     CHECK(ModManagerUserCount() == ModManagerCount() - 4);
     // A bundled mod is an installed mod, off until enabled; the player's own
     // copy of one replaces it without an error entry.

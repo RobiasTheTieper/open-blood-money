@@ -308,9 +308,18 @@ inline float ReprisalHeadShare(float fDist, float fHeadRange, float fCrossover)
     return (fHeadRange + fCrossover - fDist) / fCrossover;
 }
 
-// Reprisal's aim assist as the game sees it (poseoffsetoverridesdl.cpp): the
-// mode (-1 while the game's own auto-aim applies, else 0 off, 1 Standard, 2
-// Lock-on) and Standard's target this frame for shots to bend to.
+// The aim assist setting for the device in use (openblood.reprisal_aim's
+// "mouse_aim_assist", or with a controller or touch "controller_aim_assist").
+enum EAimAssistChoiceSDL {
+    AIM_ASSIST_CHOICE_NONE = 0,
+    AIM_ASSIST_CHOICE_CLASSIC = 1,
+    AIM_ASSIST_CHOICE_LOCKON = 2
+};
+int32 AimAssistChoice();
+// Aim assist as the game sees it (poseoffsetoverridesdl.cpp): the mode (-1
+// for Classic, the game's own auto-aim, else 0 none, 1 Reprisal's Standard,
+// which no setting chooses now, 2 its Lock-on) and Standard's target this
+// frame for shots to bend to.
 int32 ReprisalAimAssistMode();
 ZBaseGeom *ReprisalAimAssistTarget();
 // The third-person camera mode is activated (at a level's start, or again after

@@ -683,6 +683,196 @@ inline void SModernPadSDL::StepThrow(const bool *pbPhysical, const SModernPadCon
         pOut->abPad[PAD_LEFTSTICK] = true;
 }
 
+// The modern keyboard and mouse layout (InputModernKbmLayout): its actions, each
+// bound to two keys, mouse buttons or wheel directions (Settings().aKbmBinds,
+// Settings -> Buttons), which it presses as the modern controller layout's
+// buttons (SModernPadSDL) so both layouts share their taps, holds, throw mode
+// and requests. Movement, run and the mouse's look stay the PC version's.
+enum EModernKbmAction {
+    KBM_FIRE = 0,
+    KBM_AIM = 1,
+    KBM_HOLSTER = 2,
+    KBM_INTERACT = 3,
+    KBM_MELEE = 4,
+    KBM_BACK = 5,
+    KBM_RELOAD = 6,
+    KBM_DROP = 7,
+    KBM_CROUCH = 8,
+    KBM_INSTINCT = 9,
+    KBM_INVENTORY = 10,
+    KBM_ACTION_COUNT = 11
+};
+
+// One of an action's bindings: a key (its SDL_Scancode), a mouse button
+// (KBM_BIND_MOUSE plus SDL_BUTTON_LEFT to SDL_BUTTON_X2) or a wheel direction.
+enum EKbmBindSDL {
+    KBM_BIND_NONE = 0,
+    KBM_BIND_MOUSE = 0x1000,
+    KBM_BIND_MOUSE_LEFT = KBM_BIND_MOUSE + 1,
+    KBM_BIND_MOUSE_MIDDLE = KBM_BIND_MOUSE + 2,
+    KBM_BIND_MOUSE_RIGHT = KBM_BIND_MOUSE + 3,
+    KBM_BIND_MOUSE_X1 = KBM_BIND_MOUSE + 4,
+    KBM_BIND_MOUSE_X2 = KBM_BIND_MOUSE + 5,
+    KBM_BIND_WHEEL_UP = 0x1010,
+    KBM_BIND_WHEEL_DOWN = 0x1011
+};
+
+inline bool KbmBindIsKey(int32 lBind)
+{
+    return lBind > KBM_BIND_NONE && lBind < SDL_SCANCODE_COUNT;
+}
+
+// The SDL mouse button a binding is, or 0.
+inline int32 KbmBindMouseButton(int32 lBind)
+{
+    return lBind >= KBM_BIND_MOUSE_LEFT && lBind <= KBM_BIND_MOUSE_X2 ? lBind - KBM_BIND_MOUSE : 0;
+}
+
+// Which controller button each action presses, fixed from its press to its
+// release by what 47 was doing when it went down. In play: Fire RT (with RT's
+// throw), Aim LT (the shoulder view and aim, throw mode, a scope), Inventory a
+// D-pad tap (the inventory opens), Holster D-pad up or, with Aim held, L3 (a
+// gun's throw), Interact A (interact or pick up; held, the list), Melee X
+// (held, place or retrieve), Back B (let go, leave; held, drag a body), Reload
+// RB tapped (reload) or Y held (disguise), Drop D-pad down (drop; calls a throw
+// off), Crouch RS (crouch toggled; held on a climb, jump down), Instinct held
+// Instinct. With a scope or binoculars up Inventory, Holster and Drop do
+// nothing (the wheel zooms, the PC version's own). In the inventory Fire and
+// Interact take the chosen item and Aim and Back leave it unchanged; in the
+// action, pickup or container list Aim and Back back out. Elsewhere, and in
+// menus, nothing. A wheel direction presses its action for one step, a tap.
+struct SModernKbmSDL {
+    enum {
+        HOLD_MS = SModernPadSDL::HOLD_MS
+    };
+    bool abDown[KBM_ACTION_COUNT];
+    // Held in a menu or a cut sequence: quiet until let go, as the controller's
+    // buttons are (SModernPadSDL::OWNER_DEAD).
+    bool abDead[KBM_ACTION_COUNT];
+    int32 alTarget[KBM_ACTION_COUNT];
+    uint64 alPressMs[KBM_ACTION_COUNT];
+    // Reload was held past HOLD_MS (the disguise), so letting go does not reload.
+    bool bReloadHeld;
+    // Reload let go before its hold: RB pressed for one step, a tap.
+    bool bReloadTap;
+    // By action bit: pressed by a wheel notch this step, and let go of it the
+    // last (a notch during either is dropped).
+    uint32 lWheelDown;
+    uint32 lWheelGap;
+
+    void Reset()
+    {
+        SDL_zerop(this);
+        for (int32 i = 0; i < KBM_ACTION_COUNT; i++)
+            alTarget[i] = -1;
+    }
+    int32 Target(int32 lAction, const SModernPadContextSDL &Context) const;
+    // pbHeld by EModernKbmAction, the keys and mouse buttons held; lWheel the
+    // actions a wheel notch turned since the last step (bit per action). Sets
+    // the controller buttons pressed (pbPad, which it does not clear) and
+    // whether Instinct is held.
+    void Step(const bool *pbHeld, uint32 lWheel, const SModernPadContextSDL &Context, uint64 lNowMs, bool *pbPad, bool *pbInstinct);
+};
+
+inline int32 SModernKbmSDL::Target(int32 lAction, const SModernPadContextSDL &Context) const
+{
+    const bool bView = Context.bScope || Context.bBinoculars;
+    if (Context.bGameplay) {
+        switch (lAction) {
+        case KBM_FIRE:
+            return PAD_RIGHT2;
+        case KBM_AIM:
+            return PAD_LEFT2;
+        case KBM_HOLSTER:
+            if (abDown[KBM_AIM] && alTarget[KBM_AIM] == PAD_LEFT2)
+                return PAD_LEFTSTICK;
+            return bView ? -1 : PAD_UP;
+        case KBM_INTERACT:
+            return PAD_CROSS;
+        case KBM_MELEE:
+            return PAD_SQUARE;
+        case KBM_BACK:
+            return PAD_CIRCLE;
+        case KBM_RELOAD:
+            return PAD_TRIANGLE;
+        case KBM_DROP:
+            return bView ? -1 : PAD_DOWN;
+        case KBM_CROUCH:
+            return PAD_RIGHTSTICK;
+        case KBM_INVENTORY:
+            return bView ? -1 : PAD_LEFT;
+        default:
+            return -1;
+        }
+    }
+    if (Context.bInventoryOpen) {
+        if (lAction == KBM_FIRE || lAction == KBM_INTERACT)
+            return PAD_CROSS;
+        if (lAction == KBM_AIM || lAction == KBM_BACK)
+            return PAD_CIRCLE;
+        return -1;
+    }
+    if (Context.bListOpen || Context.bContainerOpen) {
+        if (lAction == KBM_AIM || lAction == KBM_BACK)
+            return PAD_CIRCLE;
+        // Interact, held from play, holds the list open and chooses on release.
+        if (lAction == KBM_INTERACT)
+            return PAD_CROSS;
+    }
+    return -1;
+}
+
+inline void SModernKbmSDL::Step(const bool *pbHeld, uint32 lWheel, const SModernPadContextSDL &Context, uint64 lNowMs, bool *pbPad,
+    bool *pbInstinct)
+{
+    const bool bLive = Context.bGameplay || Context.bInventoryOpen || Context.bListOpen || Context.bContainerOpen;
+    bool abInputs[KBM_ACTION_COUNT];
+    for (int32 i = 0; i < KBM_ACTION_COUNT; i++) {
+        const uint32 lBit = 1u << i;
+        bool bWheel = false;
+        if (lWheelDown & lBit) {
+            lWheelDown &= ~lBit;
+            lWheelGap |= lBit;
+        } else if (lWheelGap & lBit) {
+            lWheelGap &= ~lBit;
+        } else if (lWheel & lBit) {
+            lWheelDown |= lBit;
+            bWheel = true;
+        }
+        abInputs[i] = pbHeld[i] || bWheel;
+    }
+    if (bReloadTap) {
+        bReloadTap = false;
+    } else if (abDown[KBM_RELOAD] && !abInputs[KBM_RELOAD] && !bReloadHeld && alTarget[KBM_RELOAD] == PAD_TRIANGLE && Context.bGameplay) {
+        bReloadTap = true;
+    }
+    for (int32 i = 0; i < KBM_ACTION_COUNT; i++) {
+        if (!abInputs[i])
+            abDead[i] = false;
+        else if (!bLive)
+            abDead[i] = true;
+        const bool bDown = abInputs[i] && !abDead[i];
+        if (bDown && !abDown[i]) {
+            alTarget[i] = Target(i, Context);
+            alPressMs[i] = lNowMs;
+            if (i == KBM_RELOAD)
+                bReloadHeld = false;
+        } else if (!bDown) {
+            alTarget[i] = -1;
+        }
+        abDown[i] = bDown;
+        if (i == KBM_RELOAD && bDown && lNowMs - alPressMs[i] >= HOLD_MS)
+            bReloadHeld = true;
+    }
+    for (int32 i = 0; i < KBM_ACTION_COUNT; i++) {
+        if (abDown[i] && alTarget[i] >= 0)
+            pbPad[alTarget[i]] = true;
+    }
+    if (bReloadTap)
+        pbPad[PAD_RIGHT1] = true;
+    *pbInstinct = Context.bGameplay && abDown[KBM_INSTINCT];
+}
+
 // Reprisal's movement speed with the Modern gamepad (ZHitman3ControlConsole's,
 // 0x16e18d4), from the left stick's length past the dead zone: less 0.2, over
 // 0.8. Without Run it is at most 0.2 (a walk), with Run at least 0.5; with crouch

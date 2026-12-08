@@ -169,7 +169,7 @@ Tags and patrols end when the actor dies or the scene unloads.
 | `obm.time.is_paused()` | `true` while the game is paused, by a mod or by the game |
 | `obm.time.real_dt()` | Seconds since the last frame in real time, at most 0.25: unlike `dt`, it runs while the game is paused or slowed |
 | `obm.time.now()` | Seconds since the port started, in real time |
-| `obm.time.frame_limit()` | The frame limiter's rate in frames a second: the launcher's FRAME RATE, or the display's refresh rate for Match display |
+| `obm.time.frame_limit()` | The frame limiter's rate in frames a second: the launcher's Frame rate limit, or the display's refresh rate for Match display |
 | `obm.physics.ragdoll(ref [, fx=0, fy=1, fz=0, force=25])` | `true` for an actor. Kills it, credited to 47, and throws it along `(fx, fy, fz)`. |
 | `obm.camera.set_fov(scale)` | Scales the field of view, clamped to 0.5..1.75 |
 | `obm.camera.shake(intensity [, duration=0.35])` | Shakes the camera |
@@ -264,7 +264,7 @@ Reprisal's Instinct tracker and gaze interaction, for the built-in `instinct` an
 | `obm.input.pad_connected()` | `true` when a gamepad is connected |
 | `obm.input.pad_axis(name)` | An SDL gamepad axis (`"leftx"`, `"lefty"`, `"rightx"`, `"righty"`, `"lefttrigger"`, `"righttrigger"`), -1..1 for the sticks with the launcher's dead zone applied, 0..1 for the triggers; 0 without a gamepad |
 | `obm.input.pad_down(button)`, `pad_pressed(button)` | An SDL gamepad button (`"a"`, `"leftshoulder"`, `"touchpad"`): held, or went down this frame |
-| `obm.input.fast_descend_prompt()` | While the modern controller layout drives 47 from the pad, or the Reprisal touch layout drives him, on a ladder, drainpipe or climbing wall, where holding the right stick or the crouch button drops him (Reprisal's JUMP DOWN prompt), the label of that button (`"RS"`, `"R3"`, or `"crouch"` on touch); else nil |
+| `obm.input.fast_descend_prompt()` | While the modern controller layout drives 47 from the pad, the modern keyboard and mouse layout from the keyboard, or the Reprisal touch layout drives him, on a ladder, drainpipe or climbing wall, where holding the right stick, the layout's Crouch (Ctrl by default) or the crouch button drops him (Reprisal's JUMP DOWN prompt), the label of that button (`"RS"`, `"R3"`, the key or mouse button Crouch is bound to such as `"CTRL"`, or `"crouch"` on touch) and, second, `true` when it is a key; else nil |
 | `obm.input.pointer_down()` | `true` while the left mouse button is held, or a finger is on a touch screen (SDL presses the mouse for it) |
 | `obm.input.set_look_scale(scale)` | Scales 47's look and aim speed from the mouse and right stick, 0..4; each mod has its own and they multiply. Reset at scene unload. |
 
@@ -309,7 +309,7 @@ The drawing functions draw only inside `hud_draw`; elsewhere they do nothing.
 | `obm.hud.osd_sound(id)` | Stops the HUD's sound and plays sound `id` (0 to 21) of the game's OSD sound set, as the game's HUD does |
 | `obm.hud.preview()` | `true` when the port runs with `OPENBLOOD_HUD_PREVIEW=1` for test captures, when HUD mods should show their warnings whatever the game state (works anywhere) |
 | `obm.hud.set_vanilla_visible(element, visible)` | Hides or shows a stock HUD element: `health` (the health and suspicion display), `weapon`, `compass`, `crosshair`, `info`, `actions`, `rating` (the band of the built-in rating mod) or `all` (works anywhere) |
-| `obm.hud.actions([all_drops])` | The game's interaction prompts now, read without changing them: the action list (its first entry, every entry while it is held open, or with the modern pad layout one entry per button), the pickup list, the open container list, and the drop prompt while 47 drags a body or holds a human shield (`all_drops` adds the held item's). Each `{ text, kind, action, selected, open, more, key, pad, button, hold, x, y, z, person }`: `kind` is `action`, `pickup`, `drop` or `container`; `action` names what it does (`door`, `strangle`, `drag_body`, `change_clothes`, `place`, `retrieve`, `exit_keyhole`, ...); `key` is the key with keyboard and mouse prompts, `pad` the PS2 button and `button` the controller's own label (nil for a PlayStation symbol); `hold` is true when the modern pad layout performs it on a held button; `x, y, z` place the person or item the prompt is about. Hide the game's own prompts with `set_vanilla_visible("actions", false)` |
+| `obm.hud.actions([all_drops])` | The game's interaction prompts now, read without changing them: the action list (its first entry, every entry while it is held open, or with a modern layout one entry per button or key), the pickup list, the open container list, and the drop prompt while 47 drags a body or holds a human shield (`all_drops` adds the held item's). Each `{ text, kind, action, selected, open, more, key, pad, button, hold, x, y, z, person }`: `kind` is `action`, `pickup`, `drop` or `container`; `action` names what it does (`door`, `strangle`, `drag_body`, `change_clothes`, `place`, `retrieve`, `exit_keyhole`, ...); `key` is the key with keyboard and mouse prompts (the modern keyboard and mouse layout's own: `E`, `SPACE`, `F`, `R`, `G`, `MIDDLE CLICK`), `pad` the PS2 button and `button` the controller's own label (nil for a PlayStation symbol); `hold` is true when a modern layout performs it on a held button or key; `x, y, z` place the person or item the prompt is about. Hide the game's own prompts with `set_vanilla_visible("actions", false)` |
 | `obm.hud.vanilla_visible(element)` | `false` when a mod has hidden the element (works anywhere) |
 | `obm.hud.set_osd_visible(on)`, `obm.hud.osd_visible()` | The game's whole on-screen display, as the cheat menu's Show OSD switches it (works anywhere) |
 
@@ -360,7 +360,7 @@ Tabs in the F10 or Shift+F1 debug overlay. The overlay works with the debug UI s
 | `obm.save.can_quick_save()` | `true` in a mission where the pause menu would allow a save |
 | `obm.save.quick_save()`, `obm.save.quick_load()` | Saves to, or loads, the quick save slot at the start of the next frame, as the quick save/load bindings do; `true` when allowed |
 | `obm.movies.playing()` | `true` while a movie plays |
-| `obm.movies.skip_intros(on)` | Skips the logo movies before the main menu (`true`), plays them (`false`), or with `nil` follows the launcher's SKIP INTRO setting. Takes effect for the next movie, so set it at the top of the entry file. |
+| `obm.movies.skip_intros(on)` | Skips the logo movies before the main menu (`true`), plays them (`false`), or with `nil` follows the launcher's Skip game intro movies setting. Takes effect for the next movie, so set it at the top of the entry file. |
 | `obm.movies.skip()` | In a `movie_start` listener: skips that movie. `true` there, `false` elsewhere. |
 
 ## obm.ghost, obm.net

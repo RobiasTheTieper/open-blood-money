@@ -59,6 +59,8 @@ struct SModSettingDef {
     double dMin;
     double dMax;
     double dStep;
+    // MOD_SETTING_CHOICE: the choices. MOD_SETTING_BOOL: none, or the names of
+    // off and on (lChoiceCount 2).
     char aszChoices[MOD_MAX_SETTING_CHOICES][48];
     int32 lChoiceCount;
     int32 lDefaultChoice;

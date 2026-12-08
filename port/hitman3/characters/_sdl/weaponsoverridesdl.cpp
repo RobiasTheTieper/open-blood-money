@@ -113,28 +113,10 @@ OBM_PRIVATE_MEMBER(ReprisalAutoAimTarget, ZHitman3AutoAim, ZBaseGeom *, m_pAimTa
 // Port copy of 0x00322a74: ZHitman3::IsAutoAimEnabled (40 bytes) (src/hitman3/characters/zhitman3.cpp)
 bool ZHitman3::IsAutoAimEnabled() const
 {
-    if (BuiltinModOption("openblood.aim_slowdown", "enabled")) {
-        const SModSettingDef *mode = ModManagerFindSetting("openblood.aim_slowdown", "mode");
-        if (!mode || mode->lValueChoice != 1)
-            return false;
-        // A profile with stock auto-aim disabled skips the game's per-frame
-        // target scan. Supply it when the mod explicitly selects Auto aim.
-        if (!m_bAutoAimEnabled && m_pAutoAim) {
-            static const ZHitman3AutoAim *lastAim;
-            static uint32 lastFrame;
-            const uint32 frame = g_pSysInterface->m_lFrameCount;
-            if (lastAim != m_pAutoAim || lastFrame != frame) {
-                lastAim = m_pAutoAim;
-                lastFrame = frame;
-                m_pAutoAim->Update();
-            }
-        }
-        return true;
-    }
-    // Port: Reprisal's aim assist (openblood.reprisal_aim, reprisalcamerasdl.h).
-    // In Standard, shots bend to the neck of its search's target as the PS2's
-    // auto-aim bends them; with Lock-on (the camera aims) or Off they follow the
-    // aim line.
+    // Port: the launcher's aim assist (openblood.reprisal_aim, reprisalcamerasdl.h).
+    // With Reprisal's Standard, shots bend to the neck of its search's target as
+    // the PS2's auto-aim bends them; with Lock-on (the camera aims) or None they
+    // follow the aim line.
     const int32 lReprisal = ReprisalAimAssistMode();
     if (lReprisal >= 0) {
         if (lReprisal != 1 || !m_pAutoAim)
@@ -142,5 +124,17 @@ bool ZHitman3::IsAutoAimEnabled() const
         m_pAutoAim->*OBM_PRIVATE(ReprisalAutoAimTarget) = ReprisalAimAssistTarget();
         return true;
     }
-    return m_bAutoAimEnabled || g_lEnableAutoAim != 0;
+    // Classic: the game's own auto-aim, whatever the profile's option says. A
+    // profile with it off skips the game's per-frame target scan, so run it here.
+    if (!m_bAutoAimEnabled && !g_lEnableAutoAim && m_pAutoAim) {
+        static const ZHitman3AutoAim *lastAim;
+        static uint32 lastFrame;
+        const uint32 frame = g_pSysInterface->m_lFrameCount;
+        if (lastAim != m_pAutoAim || lastFrame != frame) {
+            lastAim = m_pAutoAim;
+            lastFrame = frame;
+            m_pAutoAim->Update();
+        }
+    }
+    return true;
 }

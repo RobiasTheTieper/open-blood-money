@@ -601,7 +601,8 @@ bool InitPcMovie(ZPssDecoder *pMovie, const char *pszPssPath)
 {
     char szPath[MOVIE_PATH_MAX];
     bool opened = false;
-    for (int attempt = Settings().bHighResolutionMovies ? 0 : 1; attempt < 2; ++attempt) {
+    // A replacement in Movies/4K first, then the PC version's own.
+    for (int attempt = 0; attempt < 2; ++attempt) {
         if (!FindPcMovie(pszPssPath, szPath, attempt == 0))
             continue;
         if (OpenPcMovie(pMovie, szPath)) {
@@ -677,6 +678,14 @@ static bool IsIntroMovie(const char *pszPath)
         SDL_strncasecmp(pszName, "gfxlogo.", 8) == 0;
 }
 
+// The cutscene that opens a mission: Mxx_Star.
+static bool IsLevelIntroMovie(const char *pszPath)
+{
+    const char *pszName = PortBaseName(pszPath);
+    return (pszName[0] == 'M' || pszName[0] == 'm') && SDL_isdigit(static_cast<unsigned char>(pszName[1])) &&
+        SDL_isdigit(static_cast<unsigned char>(pszName[2])) && SDL_strncasecmp(pszName + 3, "_Star.", 6) == 0;
+}
+
 void ZPS2Video::SetFileName(const char *szFileName)
 {
     // The level passes the project path plus a name such as
@@ -716,10 +725,13 @@ void ZPS2Video::Init()
         m_bEOF = true;
         return;
     }
-    // The launcher's "Skip intro movies": the title intro and the attract
-    // mode trailer end at once; mission cutscenes still play. Mods hear of
-    // every movie (movie_start) and may skip it, or the intros.
-    if (PortModMovieStart(GetFileName(), IsIntroMovie(GetFileName()), Settings().bSkipIntros)) {
+    // The launcher's "Skip game intro movies": the title intro and the
+    // attract mode trailer end at once. "Skip level intros": the cutscene
+    // that opens each mission does; the other cutscenes still play. Mods hear
+    // of every movie (movie_start) and may skip it, or the intros.
+    const bool bIntro = IsIntroMovie(GetFileName());
+    const bool bLauncherSkips = bIntro ? Settings().bSkipIntros : Settings().bSkipLevelIntros && IsLevelIntroMovie(GetFileName());
+    if (PortModMovieStart(GetFileName(), bIntro, bLauncherSkips)) {
         m_bEOF = true;
         return;
     }

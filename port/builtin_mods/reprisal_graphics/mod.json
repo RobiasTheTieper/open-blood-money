@@ -18,7 +18,7 @@
       "type": "bool",
       "default": true,
       "help": "Off, wounds, pools and drag trails leave no blood, whatever the menu's Show Blood says.",
-      "tab": "graphics"
+      "tab": "gameplay"
     },
     {
       "key": "colour_correction",
@@ -30,11 +30,11 @@
     },
     {
       "key": "pip_cam",
-      "label": "PIP CAM",
+      "label": "PIP camera",
       "type": "bool",
       "default": true,
       "help": "Picture-in-picture views of events, such as a body being found. Off shows only the exclamation mark, like the menu's Pip Cam.",
-      "tab": "graphics"
+      "tab": "gameplay"
     }
   ]
 }

@@ -34,7 +34,12 @@
       "key": "simple_wire",
       "label": "SIMPLIFY STRANGLE",
       "type": "choice",
-      "choices": ["Off", "Disabled", "Classic", "Enhanced"],
+      "choices": [
+        "Off",
+        "Disabled",
+        "Classic",
+        "Enhanced"
+      ],
       "default": "Off",
       "help": "Reprisal's fibre wire aims with the camera. Disabled: no auto-crouch. Classic: auto-crouch. Enhanced: also wider reach. Off: the original game.",
       "tab": "gameplay"
@@ -49,11 +54,15 @@
     },
     {
       "key": "handling",
-      "label": "REPRISAL HANDLING",
+      "label": "MOVEMENT STYLE",
       "type": "bool",
       "default": false,
-      "help": "As in Reprisal: 47 crouch-walks faster, picks up items from further away and can push or grab people from wider around him.",
-      "tab": "gameplay"
+      "help": "Reprisal: as in Reprisal, 47 crouch-walks faster, picks up items from further away and can push or grab people from wider around him.",
+      "tab": "gameplay",
+      "choices": [
+        "Classic",
+        "Reprisal"
+      ]
     }
   ]
 }
