@@ -945,7 +945,8 @@ static bool DrawPcMaterialEntry(ZOldViewSDL *pView, const ZSortEntry *pEntry, ui
         if (!DrawListAddMesh(pList, &State, pDiffuse, lDiffuseSampler, lUniforms, lFixAlpha, pVertexBuffer, pMesh->pIndexBuffer, true,
                 pSubMesh->lFirstIndex, pSubMesh->lNrIndices, pSubMesh->lFirstVertex))
             break;
-        if (lMode == PCMAT_DRAW_NORMAL && !pGeomViewEntry->IsLocal())
+        // A fake shadow quad under the object is not part of it.
+        if (lMode == PCMAT_DRAW_NORMAL && !pGeomViewEntry->IsLocal() && !DrawStateOnlyDarkens(&State))
             HighlightRecordMesh(pList, pGeomDraw->m_pBaseGeom, Vertex.ObjectToClip, pSubMesh->lFirstIndex, pSubMesh->lNrIndices,
                 pSubMesh->lFirstVertex, pCamera->m_RootToClip, pVertexBuffer, pMesh->pIndexBuffer, true, pPrimBase);
         DrawListSetExtraTextures(pList, PCMAT_EXTRA_TEXTURES, apExtra, alSamplers);

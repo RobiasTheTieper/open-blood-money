@@ -342,6 +342,10 @@ void DrawListFillRect(SDrawListSDL *pList, float fLeft, float fTop, float fRight
     uint8 lAlpha = 0x80);
 void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands);
 void DrawStateOpaque(SDrawStateSDL *pState);
+// Whether the state's blend only darkens what is behind, adding no colour of
+// its own: the fake shadow quads under props (the PC's SHADOW blend, Zero,
+// InvSrcColor), multiplies and subtractive GS blends.
+bool DrawStateOnlyDarkens(const SDrawStateSDL *pState);
 void DrawVertexAttributes(SDL_GPUVertexAttribute *pAttributes);
 uint32 DrawSampler(bool bLinear, bool bClampU, bool bClampV);
 uint32 DrawSamplerMode(bool bLinear, uint32 lAddrU, uint32 lAddrV);

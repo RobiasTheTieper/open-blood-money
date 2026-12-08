@@ -577,6 +577,20 @@ static int32 BlendCoefficient(const SDrawStateSDL *pState, uint8 lInput, bool *p
     return bConstant ? 4 : 3;
 }
 
+bool DrawStateOnlyDarkens(const SDrawStateSDL *pState)
+{
+    if (!pState->bBlend)
+        return false;
+    if (pState->lBlendFactors == DRAW_BLEND_INVERSE_COLOR || pState->lBlendFactors == DRAW_BLEND_MODULATE)
+        return true;
+    if (pState->lBlendFactors != DRAW_BLEND_GS)
+        return false;
+    // No source term, or only a subtracted one.
+    bool bNegative = false;
+    const int32 lSource = BlendCoefficient(pState, GS_BLEND_SOURCE, &bNegative);
+    return lSource == 0 || lSource == 3;
+}
+
 static void FillBlendState(const SDrawStateSDL *pState, SDL_GPUColorTargetBlendState *pBlend)
 {
     SDL_zerop(pBlend);

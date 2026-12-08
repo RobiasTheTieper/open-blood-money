@@ -542,8 +542,11 @@ culling does not draw gets no highlight either (inferred from the render-entry p
 outline of `ObjectHighlightOutlineSize`'s 2.0 taken as pixels at 1080 lines, and a depth comparison
 (only visible surfaces). A highlight covers the meshes of its geom and of every geom below it; one
 with sub-objects (an overrides entry's `Subobjects`, for Instinct and for the gaze) covers only
-those meshes of its own geom. With the PC data, sub-object *n* is the *n*-th object of the PC
-header's object table, as Reprisal's debug UI numbers them ("Object %d"): the converter
+those meshes of its own geom. Meshes whose blend only darkens the frame are left out
+(`DrawStateOnlyDarkens`): the fake shadow quads some props carry on the floor under them
+(`SHADOW` blend, see [PC rendering](../port/pc-rendering.md)), which would otherwise spread the
+highlight over the floor around the prop. With the PC data, sub-object *n* is the *n*-th object
+of the PC header's object table, as Reprisal's debug UI numbers them ("Object %d"): the converter
 (`pcprims.cpp`, `PcPrimPcObject`) records each prim's object, since it splits an object of too
 many chunks into several prims and leaves some objects out, which shifts the prim chain's order.
 With the PS2 disc data it is the *n*-th prim of the geom's prim chain, which may not match.
