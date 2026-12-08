@@ -17,6 +17,7 @@
 #include "engine/system/_sdl/placementnewsdl.h"
 #include "engine/system/_sdl/userfiles.h"
 #include "engine/mods/_sdl/modjson.h"
+#include "engine/mods/_sdl/modhooks.h"
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/system/sysinterface.h"
 #include "engine/system/sysfile.h"
@@ -1271,6 +1272,40 @@ static void RegisterSlot(int32 lId, const char *pszName, const char *pszPath)
     SDL_strlcpy(s_aProfileSlots[lId].szFilePath, pszPath, sizeof(s_aProfileSlots[lId].szFilePath));
 }
 
+static char s_szNextSlotName[OBM_SAVE_SLOT_NAME_MAX];
+
+static void WriteModData(SModJson *pEntry)
+{
+    char *pszText = PortModSaveDataText();
+    char *pszB64 = pszText ? CompressToBase64(pszText, SDL_strlen(pszText)) : 0;
+    if (pszB64) {
+        ModJsonObjectSet(pEntry, "mod_data_size", ModJsonNewNumber(static_cast<double>(SDL_strlen(pszText))));
+        ModJsonObjectSet(pEntry, "mod_data_zlib_b64", ModJsonNewString(pszB64));
+    }
+    SDL_free(pszB64);
+    SDL_free(pszText);
+}
+
+static void ReadModData(const SModJson *pEntry, int32 lSlot)
+{
+    size_t lSize = 0;
+    uint8 *pText = DecompressFromBase64(ModJsonString(pEntry, "mod_data_zlib_b64", ""), JsonReadU32(pEntry, "mod_data_size", 0), &lSize);
+    PortModOnGameLoading(lSlot, reinterpret_cast<const char *>(pText), lSize);
+    SDL_free(pText);
+}
+
+static bool SlotEntryValid(const SModJson *pSlot)
+{
+    if (!pSlot || pSlot->eType != MOD_JSON_OBJECT)
+        return false;
+    const int32 lLevel = JsonReadI32(pSlot, "level", -1);
+    const uint32 lControlSize = JsonReadU32(pSlot, "control_size", 0);
+    const uint32 lDataSize = JsonReadU32(pSlot, "data_size", 0);
+    return lLevel >= 0 && lLevel < CAMPAIGN_LEVEL_COUNT && lControlSize > 0 && lControlSize <= static_cast<uint32>(OBM_SAVE_MAX_STREAM_SIZE) &&
+        lDataSize > 0 && lDataSize <= static_cast<uint32>(OBM_SAVE_MAX_STREAM_SIZE) && ModJsonString(pSlot, "control_zlib_b64", "")[0] &&
+        ModJsonString(pSlot, "data_zlib_b64", "")[0];
+}
+
 // --- Quick-save (F5/F9) inside the active .obmprofile.json ---
 
 static bool SlotMatchesCampaign(const SModJson *slot, const SModJson *profileDoc)
@@ -1327,10 +1362,59 @@ bool SaveQuickSaveWrite(const void *pControl, size_t lControlSize, const void *p
     SDL_free(pszCtrlB64);
     SDL_free(pszDataB64);
 
+    WriteModData(pQuick);
     ModJsonObjectSet(pDoc, "quicksave", pQuick);
     const bool bOk = WriteJsonAtomic(szPath, pDoc, !bRecoveredFromBackup);
     ModJsonFree(pDoc);
+    if (bOk)
+        PortModOnGameSaved(-1);
     return bOk;
+}
+
+const char *SaveCampaignKey()
+{
+    return s_szCampaignKey;
+}
+
+int32 SaveSlotCount()
+{
+    return OBM_SAVE_SLOTS;
+}
+
+void SaveSetNextSlotName(const char *pszName)
+{
+    SDL_strlcpy(s_szNextSlotName, pszName ? pszName : "", sizeof(s_szNextSlotName));
+}
+
+int32 SaveSlotList(SObmSaveSlotInfo *pOut, int32 lMaxCount)
+{
+    ZLevelLinking *pLevelLinking = (g_pGameData && GetHM3GameData()->GetLevelLinking()) ? GetHM3GameData()->GetLevelLinking() : 0;
+    if (!pLevelLinking)
+        return 0;
+    char szPath[USER_FILE_MAX_PATH];
+    ResolveProfilePathForHeader(pLevelLinking->GetProfileHeader(), szPath, sizeof(szPath));
+    SModJson *pDoc = LoadProfileDocWithBackup(szPath, 0);
+    const SModJson *pSaves = pDoc ? ModJsonGet(pDoc, "saves") : 0;
+    const bool bDisableFilter = g_pSysInterface && g_pSysInterface->GetOption("DisableSaveGameFilter", 0);
+    const int32 lCount = SDL_min(lMaxCount, static_cast<int32>(OBM_SAVE_SLOTS));
+    for (int32 i = 0; i < lCount; i++) {
+        SObmSaveSlotInfo &Info = pOut[i];
+        SDL_zero(Info);
+        Info.bEmpty = true;
+        Info.lLevel = -1;
+        const SModJson *pSlot =
+            (pSaves && pSaves->eType == MOD_JSON_ARRAY && static_cast<uint32>(i) < pSaves->lCount) ? pSaves->ppItems[i] : 0;
+        if (!SlotEntryValid(pSlot))
+            continue;
+        Info.bEmpty = false;
+        Info.lLevel = JsonReadI32(pSlot, "level", -1);
+        Info.lFileTime = JsonReadU64(pSlot, "file_time", 0);
+        SDL_strlcpy(Info.szLevelName, ModJsonString(pSlot, "level_name", ""), sizeof(Info.szLevelName));
+        SDL_strlcpy(Info.szName, ModJsonString(pSlot, "name", ""), sizeof(Info.szName));
+        Info.bLoadable = bDisableFilter || (Info.lLevel == pLevelLinking->GetCurrentLevelNum() && SlotMatchesCampaign(pSlot, pDoc));
+    }
+    ModJsonFree(pDoc);
+    return lCount;
 }
 
 bool SaveQuickSaveLoad(char *pszControlUri, size_t lControlSize, char *pszDataUri, size_t lDataSize)
@@ -1400,6 +1484,7 @@ IInputStream *ZLoadGameInfoPS2::CreateStream(const char *filename)
 
     const SModJson *pEntry = 0;
     bool bData = false;
+    int32 lEntrySlot = -1;
     if (SDL_strncmp(pSpec, "quicksave:", 10) == 0) {
         pEntry = ModJsonGet(pDoc, "quicksave");
         bData = SDL_strcmp(pSpec + 10, "data") == 0;
@@ -1410,8 +1495,8 @@ IInputStream *ZLoadGameInfoPS2::CreateStream(const char *filename)
         const SModJson *pSaves = ModJsonGet(pDoc, "saves");
         if (pSaves && pSaves->eType == MOD_JSON_ARRAY && lSlot >= 0 && lSlot < OBM_SAVE_SLOTS && static_cast<uint32>(lSlot) < pSaves->lCount)
             pEntry = pSaves->ppItems[lSlot];
+        lEntrySlot = lSlot;
     }
-
     uint8 *pBytes = 0;
     size_t lSize = 0;
     if (pEntry && pEntry->eType == MOD_JSON_OBJECT) {
@@ -1419,6 +1504,8 @@ IInputStream *ZLoadGameInfoPS2::CreateStream(const char *filename)
         const size_t lExpected = static_cast<size_t>(JsonReadU32(pEntry, bData ? "data_size" : "control_size", 0));
         pBytes = DecompressFromBase64(pszB64, lExpected, &lSize);
     }
+    if (!bData && pBytes)
+        ReadModData(pEntry, lEntrySlot);
     ModJsonFree(pDoc);
     return new ZMemInputStream(pBytes, lSize);
 }
@@ -1781,6 +1868,9 @@ int ZHM3SavePS2::SaveGame(bool bCheck)
 {
     if (bCheck)
         return GetStatus();
+    char szSlotName[OBM_SAVE_SLOT_NAME_MAX];
+    SDL_strlcpy(szSlotName, s_szNextSlotName, sizeof(szSlotName));
+    s_szNextSlotName[0] = 0;
     SaveProgress_Init(1, false, 1.0f);
     ZLevelLinking *pLevelLinking = GetHM3GameData()->GetLevelLinking();
     sProfileHeader *pProfileHeader = pLevelLinking->GetProfileHeader();
@@ -1852,6 +1942,9 @@ int ZHM3SavePS2::SaveGame(bool bCheck)
     ModJsonObjectSet(pSlot, "data_size", ModJsonNewNumber(static_cast<double>(DataStream.Size())));
     ModJsonObjectSet(pSlot, "control_zlib_b64", ModJsonNewString(pszCtrlB64));
     ModJsonObjectSet(pSlot, "data_zlib_b64", ModJsonNewString(pszDataB64));
+    if (szSlotName[0])
+        ModJsonObjectSet(pSlot, "name", ModJsonNewString(szSlotName));
+    WriteModData(pSlot);
     SDL_free(pszCtrlB64);
     SDL_free(pszDataB64);
 
@@ -1877,6 +1970,7 @@ int ZHM3SavePS2::SaveGame(bool bCheck)
         SaveProgress_End();
         return SAVE_ERROR;
     }
+    PortModOnGameSaved(iGameSlot);
 
     SGameInfo GameInfo;
     GameInfo.iLevelNum = lLevelNum;
@@ -1942,17 +2036,9 @@ int ZHM3SavePS2::EnumerateGames(bool bCheck)
     if (pSaves && pSaves->eType == MOD_JSON_ARRAY) {
         for (int32 i = 0; i < OBM_SAVE_SLOTS && static_cast<uint32>(i) < pSaves->lCount; i++) {
             const SModJson *pSlot = pSaves->ppItems[i];
-            if (!pSlot || pSlot->eType != MOD_JSON_OBJECT)
+            if (!SlotEntryValid(pSlot))
                 continue;
             const int32 lLevel = JsonReadI32(pSlot, "level", -1);
-            if (lLevel < 0 || lLevel >= CAMPAIGN_LEVEL_COUNT)
-                continue;
-            const uint32 lControlSize = JsonReadU32(pSlot, "control_size", 0);
-            const uint32 lDataSize = JsonReadU32(pSlot, "data_size", 0);
-            if (lControlSize == 0 || lControlSize > static_cast<uint32>(OBM_SAVE_MAX_STREAM_SIZE) || lDataSize == 0 ||
-                lDataSize > static_cast<uint32>(OBM_SAVE_MAX_STREAM_SIZE) || !ModJsonString(pSlot, "control_zlib_b64", "")[0] ||
-                !ModJsonString(pSlot, "data_zlib_b64", "")[0])
-                continue;
             const uint64 lFileTime = JsonReadU64(pSlot, "file_time", 0);
             if ((lLevel == pLevelLinking->GetCurrentLevelNum() && SlotMatchesCampaign(pSlot, pDoc)) ||
                 bDisableFilter) {

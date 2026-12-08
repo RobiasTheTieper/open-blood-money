@@ -3,6 +3,7 @@
 #include "hitman3/hitman3/_sdl/launchermodelsdl.h"
 #include "hitman3/gui/_sdl/saveimportsdl.h"
 #include "engine/drawing/old/_sdl/gpusdl.h"
+#include "engine/debug/_sdl/debugserversdl.h"
 #include "engine/drawing/old/_sdl/texturecachesdl.h"
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/mods/_sdl/modcontracts.h"
@@ -5979,6 +5980,7 @@ bool LauncherRun()
 
         ProcessEvents();
         PollDialog();
+        DebugServerLauncherFrame();
         if (SDL_GetWindowFlags(s_Launcher.pWindow) & SDL_WINDOW_MINIMIZED) {
             SDL_Delay(16);
             continue;

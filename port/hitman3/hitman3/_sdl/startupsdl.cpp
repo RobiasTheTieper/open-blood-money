@@ -16,6 +16,7 @@
 #include "engine/system/_sdl/crashsdl.h"
 #include "engine/debug/_sdl/profilersdl.h"
 #include "engine/debug/_sdl/logcapturesdl.h"
+#include "engine/debug/_sdl/debugserversdl.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/cconfiguration.h"
 #include "engine/system/poolallocator.h"
@@ -343,6 +344,7 @@ int main(int argc, char **argv)
         LauncherSetCliQuickStart(lMission, lDiff, Cli.szLoadout, Cli.szContract);
     }
 
+    DebugServerStart();
     SetHostOptions(Cli.lHostOptionCount, const_cast<char **>(Cli.apHostOptions));
     bool bDirectLaunch = Cli.bSkipLauncher && !Cli.bForceLauncher;
     bool bFirstLaunch = true;
@@ -388,6 +390,7 @@ int main(int argc, char **argv)
         DiscClose();
         PcZipClose();
     } while (s_bReturnToLauncher);
+    DebugServerStop();
     ModManagerShutdown();
     DiscClose();
     PcZipClose();

@@ -10,7 +10,17 @@ struct sProfileHeader;
 
 enum {
     OBM_MAX_PROFILES = 32,
-    OBM_PROFILE_NAME_MAX = 64
+    OBM_PROFILE_NAME_MAX = 64,
+    OBM_SAVE_SLOT_NAME_MAX = 64
+};
+
+struct SObmSaveSlotInfo {
+    bool bEmpty;
+    bool bLoadable;
+    int32 lLevel;
+    uint64 lFileTime;
+    char szLevelName[32];
+    char szName[OBM_SAVE_SLOT_NAME_MAX];
 };
 
 struct SObmProfileSummary {
@@ -52,5 +62,10 @@ void SaveProfileFrame();
 // (or quicksave.obmprofile.json if playing without an active profile).
 bool SaveQuickSaveWrite(const void *pControl, size_t lControlSize, const void *pData, size_t lDataSize, int32 lLevelNum, const char *pszLevelName);
 bool SaveQuickSaveLoad(char *pszControlUri, size_t lControlSize, char *pszDataUri, size_t lDataSize);
+
+int32 SaveSlotCount();
+const char *SaveCampaignKey();
+int32 SaveSlotList(SObmSaveSlotInfo *pOut, int32 lMaxCount);
+void SaveSetNextSlotName(const char *pszName);
 
 #endif

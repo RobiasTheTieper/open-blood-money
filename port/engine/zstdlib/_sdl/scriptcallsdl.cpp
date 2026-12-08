@@ -4,6 +4,7 @@
 #include "openblood/crt.h"
 #include <SDL3/SDL.h>
 #include "engine/zstdlib/_sdl/scriptlevelsdl.h"
+#include "engine/debug/_sdl/tracesdl.h"
 
 ScriptCallHook g_pScriptCallHook = 0;
 // OPENBLOOD_SCRIPT_CHECK=3 (eventsbase/_sdl/scriptcoverridesdl.cpp): a check of
@@ -13,10 +14,7 @@ uint64 g_ScriptCallCount = 0;
 
 bool ScriptTracingCalls()
 {
-    static int s_lTrace = -1;
-    if (s_lTrace < 0)
-        s_lTrace = SDL_getenv("OPENBLOOD_TRACE_SCRIPT_CALLS") ? 1 : 0;
-    return s_lTrace != 0;
+    return TraceLevelSDL(TRACE_SCRIPT_CALLS) != 0;
 }
 
 // An address's offset in the image that holds it, or 0.
@@ -97,10 +95,7 @@ void ScriptTraceService(const char *pszName, uint32 lFirst, uint32 lSecond)
 
 static bool TracingRuns()
 {
-    static int s_lTrace = -1;
-    if (s_lTrace < 0)
-        s_lTrace = SDL_getenv("OPENBLOOD_TRACE_SCRIPT_RUNS") ? 1 : 0;
-    return s_lTrace != 0;
+    return TraceLevelSDL(TRACE_SCRIPT_RUNS) != 0;
 }
 
 void ScriptTraceRun(float fResult)

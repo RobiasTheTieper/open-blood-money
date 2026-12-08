@@ -13,6 +13,7 @@
 #include "engine/zstdlib/zmath.h"
 #include "engine/system/sysinterface.h"
 #include "engine/system/_sdl/pcdata/pcdata.h"
+#include "engine/debug/_sdl/tracesdl.h"
 
 enum {
     PARTICLES_PER_PACKET = 41,
@@ -490,12 +491,7 @@ static bool PcWeatherActive()
 
 static bool WeatherTraceEnabled()
 {
-    static int s_lLevel = -1;
-    if (s_lLevel < 0) {
-        const char *pszLevel = SDL_getenv("OPENBLOOD_TRACE_WEATHER");
-        s_lLevel = pszLevel ? SDL_atoi(pszLevel) : 0;
-    }
-    return s_lLevel != 0;
+    return TraceLevelSDL(TRACE_WEATHER) != 0;
 }
 
 static void WeatherTrace(uint32 lKind, bool bPc, const ZSortEntry *pEntry, const SSpriteArrayBox *pArrayBox, const SBoxSpaceSDL *pSpace, uint32 lDrawn)

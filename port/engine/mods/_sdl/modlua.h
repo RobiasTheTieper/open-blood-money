@@ -4,6 +4,7 @@
 #include "openblood/engine_types.h"
 #include "engine/zstdlib/_sdl/scriptcallsdl.h"
 #include "engine/mods/_sdl/modhooks.h"
+#include <stddef.h>
 
 struct SDL_GPUDevice;
 
@@ -48,6 +49,13 @@ void ModRuntimeUiDraw();
 bool ModRuntimeHudWanted();
 bool ModRuntimeWantsUiInput();
 void ModRuntimeToggleConsole();
+struct SModJson;
+SModJson *ModRuntimeEval(const char *pszCode, size_t lLength);
+void ModRuntimeTasksFrame();
+SModJson *ModRuntimeTaskResult(uint32 lId);
+void ModRuntimeTaskCancel(uint32 lId);
+SModJson *ModRuntimeMemoryJson();
+bool IsGameplayScene(const char *pszScene);
 // The F1 debug overlay's Mods tab: what each Lua mod costs per frame.
 void ModRuntimeDebugPanel();
 // The debug overlay's tabs that mods add (obm.debug.add_tab), inside its tab

@@ -920,7 +920,7 @@ static bool CaptureDue(const SGpuSDL *pGpu)
     return pGpu->lCaptureCount < pGpu->lCaptureLimit;
 }
 
-static void Capture(SGpuSDL *pGpu, SDL_GPUTexture *pTexture, uint32 lWidth, uint32 lHeight, bool bSwapRedBlue)
+static SDL_GPUTransferBuffer *Download(SGpuSDL *pGpu, SDL_GPUTexture *pTexture, uint32 lWidth, uint32 lHeight)
 {
     uint32 lSize = lWidth * lHeight * BYTES_PER_PIXEL;
     SDL_GPUTransferBufferCreateInfo BufferInfo;
@@ -930,7 +930,7 @@ static void Capture(SGpuSDL *pGpu, SDL_GPUTexture *pTexture, uint32 lWidth, uint
     SDL_GPUTransferBuffer *pReadback = SDL_CreateGPUTransferBuffer(pGpu->pDevice, &BufferInfo);
     if (!pReadback) {
         SDL_SubmitGPUCommandBuffer(pGpu->pCommands);
-        return;
+        return 0;
     }
     SDL_GPUTextureRegion Region;
     SDL_zero(Region);
@@ -951,6 +951,14 @@ static void Capture(SGpuSDL *pGpu, SDL_GPUTexture *pTexture, uint32 lWidth, uint
     } else {
         SDL_WaitForGPUIdle(pGpu->pDevice);
     }
+    return pReadback;
+}
+
+static void Capture(SGpuSDL *pGpu, SDL_GPUTexture *pTexture, uint32 lWidth, uint32 lHeight, bool bSwapRedBlue)
+{
+    SDL_GPUTransferBuffer *pReadback = Download(pGpu, pTexture, lWidth, lHeight);
+    if (!pReadback)
+        return;
     uint8 *pPixels = static_cast<uint8 *>(SDL_MapGPUTransferBuffer(pGpu->pDevice, pReadback, false));
     if (!pPixels) {
         SDL_ReleaseGPUTransferBuffer(pGpu->pDevice, pReadback);
@@ -983,6 +991,42 @@ static void Capture(SGpuSDL *pGpu, SDL_GPUTexture *pTexture, uint32 lWidth, uint
     SDL_UnmapGPUTransferBuffer(pGpu->pDevice, pReadback);
     SDL_ReleaseGPUTransferBuffer(pGpu->pDevice, pReadback);
     pGpu->lCaptureCount++;
+}
+
+uint8 *GpuReadPicture(SGpuSDL *pGpu, uint32 *pWidth, uint32 *pHeight)
+{
+    if (!pGpu->pDevice || !pGpu->pColorTarget || pGpu->pCommands)
+        return 0;
+    pGpu->pCommands = SDL_AcquireGPUCommandBuffer(pGpu->pDevice);
+    if (!pGpu->pCommands)
+        return 0;
+    const uint32 lWidth = s_View.lWidth;
+    const uint32 lHeight = s_View.lHeight;
+    SDL_GPUTransferBuffer *pReadback = Download(pGpu, pGpu->pColorTarget, lWidth, lHeight);
+    pGpu->pCommands = 0;
+    if (!pReadback)
+        return 0;
+    const size_t lSize = static_cast<size_t>(lWidth) * lHeight * BYTES_PER_PIXEL;
+    const uint8 *pMapped = static_cast<const uint8 *>(SDL_MapGPUTransferBuffer(pGpu->pDevice, pReadback, false));
+    uint8 *pPixels = pMapped ? static_cast<uint8 *>(SDL_malloc(lSize)) : 0;
+    if (pPixels)
+        SDL_memcpy(pPixels, pMapped, lSize);
+    if (pMapped)
+        SDL_UnmapGPUTransferBuffer(pGpu->pDevice, pReadback);
+    SDL_ReleaseGPUTransferBuffer(pGpu->pDevice, pReadback);
+    *pWidth = lWidth;
+    *pHeight = lHeight;
+    return pPixels;
+}
+
+bool GpuSavePicture(SGpuSDL *pGpu, const char *pszPath)
+{
+    uint32 lWidth = 0;
+    uint32 lHeight = 0;
+    uint8 *pPixels = GpuReadPicture(pGpu, &lWidth, &lHeight);
+    const bool bSaved = pPixels && GpuWritePNG(pszPath, pPixels, lWidth, lHeight);
+    SDL_free(pPixels);
+    return bSaved;
 }
 
 void GpuSubmitScene(SGpuSDL *pGpu)

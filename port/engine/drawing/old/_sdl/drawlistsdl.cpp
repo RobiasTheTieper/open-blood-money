@@ -8,6 +8,7 @@
 #include "engine/debug/_sdl/debugstats.h"
 #include "engine/drawing/old/_sdl/pipelineseedsdl.h"
 #include "engine/system/_sdl/userfiles.h"
+#include "engine/debug/_sdl/tracesdl.h"
 
 static const float GS_ALPHA_ONE = 128.0f;
 static const uint32 WHITE_PIXEL = 0xffffffff;
@@ -553,8 +554,7 @@ void DrawUniformsDefault(SDrawUniformsSDL *pUniforms)
 
 void DrawListFillRect(SDrawListSDL *pList, float fLeft, float fTop, float fRight, float fBottom, uint32 lColor, bool bColor, bool bDepth, uint8 lAlpha)
 {
-    static const bool s_bTraceDraw = SDL_getenv("OPENBLOOD_TRACE_DRAW") != 0;
-    if (s_bTraceDraw)
+    if (TraceLevelSDL(TRACE_DRAW))
         SDL_Log("fill: %.0f,%.0f to %.0f,%.0f col %06x coloron %d", fLeft, fTop, fRight, fBottom, lColor & 0xffffff,
             bColor ? 1 : 0);
     SDrawUniformsSDL Vertex;
@@ -984,8 +984,7 @@ static SDL_GPUGraphicsPipeline *FindPipeline(SDrawListSDL *pList, const SDrawSta
         SDL_Log("pipeline %s: %s", g_aShaderBlobs[pState->lShader].pszName, SDL_GetError());
     if (pPipeline && !s_bPrewarming) {
         RememberPipeline(pState);
-        static const bool s_bTracePipelines = SDL_getenv("OPENBLOOD_TRACE_PIPELINES") != 0;
-        if (s_bTracePipelines)
+        if (TraceLevelSDL(TRACE_PIPELINES))
             SDL_Log("pipeline %u at frame %u: %s", pList->lNrPipelines, DebugStatsFrame(), g_aShaderBlobs[pState->lShader].pszName);
     }
     // Cache failed states too. Retrying an invalid shader or pipeline for
@@ -1074,9 +1073,9 @@ static SDL_GPURenderPass *BeginTarget(SDrawListSDL *pList, SDL_GPUCommandBuffer 
 
 void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
 {
-    static const bool s_bTraceDraw = SDL_getenv("OPENBLOOD_TRACE_DRAW") != 0;
-    static const bool s_bTraceDrawList = SDL_getenv("OPENBLOOD_TRACE_DRAWLIST") != 0;
-    if (g_lCaptureBurst > 0 && s_bTraceDraw) {
+    const bool bTraceDraw = TraceLevelSDL(TRACE_DRAW) != 0;
+    const bool bTraceDrawList = TraceLevelSDL(TRACE_DRAWLIST) != 0;
+    if (g_lCaptureBurst > 0 && bTraceDraw) {
         SDL_Log("draw: frame %u calls %u vertices %u indices %u passes %u overflow %d", pList->pGpu->lFrame, pList->lNrCalls,
             pList->lNrVertices, pList->lNrIndices, pList->lNrPasses, pList->bOverflow ? 1 : 0);
         for (uint32 i = 0; i != pList->lNrCalls; i++) {
@@ -1088,7 +1087,7 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
                 pVertex->Color[1], pVertex->Color[2], pVertex->Color[3]);
         }
     }
-    if (s_bTraceDrawList && pList->pGpu->lFrame % 50 == 0)
+    if (bTraceDrawList && pList->pGpu->lFrame % 50 == 0)
         SDL_Log("frame %u: %u calls, %u vertices, %u uniforms, %u passes%s", pList->pGpu->lFrame, pList->lNrCalls, pList->lNrVertices,
             pList->lNrUniforms, pList->lNrPasses, pList->bOverflow ? ", overflow" : "");
     const uint64 lUploadStart = SDL_GetPerformanceCounter();

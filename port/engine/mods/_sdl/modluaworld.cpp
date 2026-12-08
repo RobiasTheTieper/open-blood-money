@@ -104,12 +104,12 @@ static const char *ActorDisplayName(const ZHM3Actor *pActor)
     return pszName ? pszName : "ACTOR";
 }
 
-static void PushActorTable(lua_State *L, ZHM3Actor *pActor)
+void PushActorTable(lua_State *L, ZHM3Actor *pActor)
 {
     float vPos[3] = { 0.0f, 0.0f, 0.0f };
     pActor->GetRootPoint(vPos);
     const bool bDead = pActor->GetActorState() == ZActor::ACTORSTATE_DEAD || pActor->IsDead();
-    const bool bSedated = pActor->flags.bits.m_bUnconscious != 0;
+    const bool bSedated = pActor->flags.bits.m_bUnconscious != 0 || pActor->GetActorState() == ZActor::ACTORSTATE_UNCONSCIOUS;
     lua_createtable(L, 0, 13);
     lua_pushinteger(L, static_cast<lua_Integer>(pActor->GetRef()));
     lua_setfield(L, -2, "ref");
@@ -339,7 +339,7 @@ static void GroundFacing(const ZGEOM *pGeom, const float *pPosition, float *pfX,
     *pfZ = fZ;
 }
 
-static const char *SuspicionLevelName(int lLevel)
+const char *SuspicionLevelName(int lLevel)
 {
     switch (lLevel) {
     case eInterestlevel_Interesting:
@@ -608,7 +608,15 @@ void MoveGeomWorldPos(ZGEOM *pGeom, const float vPos[3])
         return;
     // ZActor::SetWorldPosition intentionally calls ZDebugBreak() in the original engine;
     // actors must be repositioned via SetActorWorldPosition (their parent group).
-    if (IsGeomType<ZActor>(pGeom) || IsGeomType<ZHM3Actor>(pGeom) || IsGeomType<ZHitman3>(pGeom)) {
+    if (IsGeomType<ZHitman3>(pGeom)) {
+        ZHitman3 *pHitman = static_cast<ZHitman3 *>(pGeom);
+        float m0[9];
+        float vOld[3];
+        pHitman->GetRootTM(m0, vOld);
+        pHitman->MoveToMatPos(m0, vPos);
+        return;
+    }
+    if (IsGeomType<ZActor>(pGeom) || IsGeomType<ZHM3Actor>(pGeom)) {
         ZActor *pActor = static_cast<ZActor *>(pGeom);
         // The boid that steers the actor keeps its own position: move it too,
         // as the game's teleports do, or the actor is pulled back.
@@ -2124,7 +2132,7 @@ ZSecurityCamera *FindCameraEvent(ZGEOM *pG)
     return 0;
 }
 
-static void PushDoor(lua_State *L, ZGEOM *pG, CDoorBase *pDoor)
+void PushDoor(lua_State *L, ZGEOM *pG, CDoorBase *pDoor)
 {
     float vP[3] = { 0, 0, 0 };
     pG->GetRootPoint(vP);
@@ -2319,8 +2327,10 @@ bool PortModSuppressMissionOutcome(bool bFailed, const char *pszReason)
     lua_pushstring(g_ModLua.L, bFailed ? "fail" : "complete");
     lua_pushstring(g_ModLua.L, pszReason ? pszReason : "");
     FireEvent("mission_outcome", 2);
-    if (!g_ModLua.bCustomMissionRules)
+    if (!g_ModLua.bCustomMissionRules) {
+        ModLuaMenuNoteOutcome(bFailed, pszReason);
         return false;
+    }
     SDL_Log("mods: suppressed stock mission %s (%s)", bFailed ? "fail" : "complete", pszReason ? pszReason : "");
     return true;
 }

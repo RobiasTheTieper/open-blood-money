@@ -131,6 +131,8 @@ SDL_GPUCommandBuffer *GpuBeginFrame(SGpuSDL *pGpu);
 void GpuSubmitScene(SGpuSDL *pGpu);
 void GpuEndFrame(SGpuSDL *pGpu);
 bool GpuWritePNG(const char *pszPath, const uint8 *pPixels, uint32 lWidth, uint32 lHeight, bool bKeepAlpha = false);
+uint8 *GpuReadPicture(SGpuSDL *pGpu, uint32 *pWidth, uint32 *pHeight);
+bool GpuSavePicture(SGpuSDL *pGpu, const char *pszPath);
 
 // SDL_CreateGPUGraphicsPipeline, timed as first-use work for the perf log
 // (DebugStatsAddFirstUse): a driver compiles the pipeline here, which takes

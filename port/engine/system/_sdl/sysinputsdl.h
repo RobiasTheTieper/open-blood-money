@@ -152,6 +152,8 @@ bool InputScriptKeyDown(SDL_Scancode Key);
 SDL_MouseButtonFlags InputScriptMouseButtons();
 // The input script's tick: its lines count these (one per pad update).
 uint32 InputScriptTick();
+int32 InputScriptAdd(const char *pszText);
+void InputScriptClear();
 // The cursor position an input script sets (mouseposx, mouseposy lines), in the
 // game's 512 by 448 picture; false when no such line is active.
 bool InputScriptMousePosition(float *pfX, float *pfY);

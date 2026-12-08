@@ -287,9 +287,10 @@ static void ReleasePause()
     if (!g_ModLua.bPausedByMods)
         return;
     g_ModLua.bPausedByMods = false;
+    const bool bKeep = g_ModLua.bPauseWasPaused || ModLuaMenuPauseMenuOpen() || ModLuaDevFreeCamHoldsPause();
     if (g_pEngineData)
-        g_pEngineData->PauseScene(g_ModLua.bPauseWasPaused);
-    if (g_pSysInterface && g_pSysInterface->m_pSoundDll && !g_ModLua.bPauseWasPaused)
+        g_pEngineData->PauseScene(bKeep);
+    if (g_pSysInterface && g_pSysInterface->m_pSoundDll && !bKeep)
         g_pSysInterface->m_pSoundDll->Pause(false, true);
 }
 
@@ -961,7 +962,7 @@ OBM_PRIVATE_MEMBER(LuaOsdDropDisplay, ZOSD, ZDropDisplay *, m_pDropDisplay);
 
 // The menu text as one line of capitals: {tokens} dropped, white space
 // collapsed (as the touch controls show it).
-static void PromptText(const char *pszRaw, char *pszOut, size_t lOutSize)
+void PromptText(const char *pszRaw, char *pszOut, size_t lOutSize)
 {
     size_t lOut = 0;
     bool bInBrace = false;
@@ -1004,7 +1005,7 @@ static void PushBare(lua_State *L, const char *pszText, const char *pszField)
     lua_setfield(L, -2, pszField);
 }
 
-static const char *ActionTypeName(int32 eType)
+const char *ActionTypeName(int32 eType)
 {
     switch (eType) {
     case eCancel:
@@ -1447,6 +1448,10 @@ static int LuaMissionCompleteAll(lua_State *L)
             if (pLevel->ObjectiveExists(i, false) && !pLevel->IsObjectiveCompleted(i))
                 pLevel->CompleteObjective(i, true);
         }
+        const bool bPrev = g_ModLua.bCustomMissionRules;
+        g_ModLua.bCustomMissionRules = false;
+        PortModSuppressMissionOutcome(false, "");
+        g_ModLua.bCustomMissionRules = bPrev;
         pLevel->MissionCompleted2();
     }
     lua_pushboolean(L, pLevel ? 1 : 0);

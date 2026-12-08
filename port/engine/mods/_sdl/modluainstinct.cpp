@@ -25,6 +25,7 @@
 #include "hitman3/gui/ingamemenus.h"
 #include "hitman3/gui/osdsound.h"
 #include "hitman3/levelcontrol/musiccontroller.h"
+#include "engine/debug/_sdl/tracesdl.h"
 
 enum EInstinctCategorySDL {
     INSTINCT_TARGET = 0,
@@ -138,8 +139,7 @@ static void GeomOrigin(const ZGEOM *pGeom, float *vPos)
 // OPENBLOOD_TRACE_INSTINCT=1 turns on the traces below.
 static bool TraceInstinct()
 {
-    static const bool s_bTrace = SDL_getenv("OPENBLOOD_TRACE_INSTINCT") != 0;
-    return s_bTrace;
+    return TraceLevelSDL(TRACE_INSTINCT) != 0;
 }
 
 // --- The objects file ---

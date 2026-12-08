@@ -4,7 +4,7 @@ When the port runs a mod's scripts, what a script may do, and what happens when 
 
 ## Lifecycle and event order
 
-`obm.on(event, fn)` registers a listener. The events:
+`obm.on(event, fn)` registers a listener, and `obm.off(event, fn)` removes it. The events:
 
 | Event | Arguments | When |
 | --- | --- | --- |
@@ -18,9 +18,21 @@ When the port runs a mod's scripts, what a script may do, and what happens when 
 | `ui_draw` | none | Every frame while `obm.ui.set_visible(true)` is in effect; the only time `obm.ui` widgets work |
 | `actor_killed` | actor table, or the ref when the object is not an actor; and the kill (below), or `nil` | When the level control records a death |
 | `weapon_fired` | weapon ref | When 47 fires |
-| `mission_outcome` | `"complete"` or `"fail"`, the failure's locale key (`""` for a completion) | When the level control ends the mission (`MissionCompleted` or `MissionFailed`), before custom mission rules can suppress it |
+| `mission_outcome` | `"complete"` or `"fail"`, the failure's locale key (`""` for a completion) | When the level control ends the mission (`MissionCompleted` or `MissionFailed`) or `obm.mission.complete_all` does, before custom mission rules can suppress it |
 | `cheat_menu` | none | When the player presses the game's cheat-menu key (C in the PC layout), which opened the PC version's cheat menu |
+| `player_damaged` | damage, the ref of who caused it or `nil` | When 47 takes damage: shots, explosions, blows, bites and falls. `damage` is what the game takes off his hitpoints, also in god mode. The cause is known for shots and explosions. |
+| `actor_damaged` | actor table (or ref), damage, the ref of who caused it or `nil` | When a person is hurt by a shot, a blow, poison or a sedative, with the damage the game works out for the hit. A stun gun and an explosion that kills outright do not fire it. |
+| `body_found` | actor table (or ref) of the body, the ref of the person who found it or `nil` | When a person's script reports a body it found, the report the rating's bodies found count comes from (an accident's victim fires it too, though the rating does not count it) |
+| `alert_changed` | level, previous level | When the suspicion level of the HUD's suspicion meter changes: `"neutral"`, `"strange"`, `"suspicious"`, `"threatening"` or `"dangerous"`, the highest level any person has towards 47 |
+| `disguise_changed` | outfit table, as `obm.player.outfit()` | When 47 changes outfit, his own suit included |
+| `item_picked_up` | item table, as in `obm.player.inventory()` | When an item comes into 47's inventory: picked up, taken from a body or container, or given |
+| `item_dropped` | item table, or `{ ref }` when the item no longer exists | When an item leaves 47's inventory: dropped, thrown, placed, put away in a container or used up |
+| `door_changed` | door table, as `obm.world.door()`; `"open"`, `"close"`, `"lock"` or `"unlock"` | When a door starts to open, is shut again, or is locked or unlocked |
+| `objective_changed` | objective number (1 to 8), `"open"`, `"completed"` or `"hidden"` | When an objective of the briefing is completed, hidden, shown again or added |
+| `pause_menu` | `open` | When the in-game pause menu opens (`true`) or closes (`false`) |
 | `movie_start` | movie name, `is_intro` | When a movie is about to play: the file's base name without extension (`"Eidos"`, `"M00_Intro"`), and whether it is one of the logo movies before the main menu. `obm.movies.skip()` here skips it. |
+| `game_saved` | slot: `"quick"` or the slot number | After a save is written: a quick save, the pause menu's Save or `obm.save.save` |
+| `game_loaded` | slot: `"quick"` or the slot number | The first frame after a loaded save's scene is in place, after its `scene_loaded`. `obm.save.get_data()` already returns the save's values. |
 
 The kill table of `actor_killed` says how the person died, from what the game itself records (`ZHM3LevelControl::WeaponUsed`, the victim's last damaging weapon and its accident flag):
 
@@ -35,7 +47,9 @@ The kill table of `actor_killed` says how the person died, from what the game it
 
 Scene names are base names, such as `"M05_Main"` or `"Hideout_Main"`. `dt` is the engine's frame time in seconds: 0 while the game is paused, and at most 0.25.
 
-Listeners of one event run in the order they were registered, which is the load order of the mods.
+Listeners of one event run in the order they were registered, which is the load order of the mods. `obm.off` removes a listener of the calling mod, so a listener can remove itself.
+
+`player_damaged`, `actor_damaged` and `body_found` are recorded while the engine updates the world and fire at the start of the next frame, with tables read then. The other new events compare the game's state with the last frame's: none of them fires for what is already so when a scene loads, such as 47's starting outfit and inventory.
 
 ### Startup
 
@@ -50,13 +64,15 @@ Listeners of one event run in the order they were registered, which is the load 
 3. If no scene is loaded: if one was, `scene_unload` fires and the scene state is reset (below). Nothing else runs this frame.
 4. If the scene is new: `scene_unload` for the old one if there was one, then `scene_loaded`.
 5. The runtime systems update: solid props push 47 out, ghost recording and playback, actions (an action's callback runs here when its key is pressed), projectiles (their `on_hit` callbacks run here), allies and enforcers, dynamic lights and patrols.
-6. `frame` fires.
-7. The engine updates the world. During this step, replaced scripts resume, `obm.scripts.on_message` and `obm.scripts.hook_api` handlers run as the `.c` scripts send messages and call interfaces, and `actor_killed` and `weapon_fired` fire.
-8. While the frame is drawn: `hud_draw`, then `ui_draw`.
+6. `player_damaged`, `actor_damaged` and `body_found` from the last frame fire, then `alert_changed`, `disguise_changed`, `pause_menu`, `objective_changed`, `item_dropped`, `item_picked_up` and `door_changed` for what changed since then.
+7. Tasks (`obm.task`) whose wait is over resume, in the order of their slots. A task started during this step first resumes in the next frame's.
+8. `frame` fires.
+9. The engine updates the world. During this step, replaced scripts resume, `obm.scripts.on_message` and `obm.scripts.hook_api` handlers run as the `.c` scripts send messages and call interfaces, and `actor_killed` and `weapon_fired` fire.
+10. While the frame is drawn: `hud_draw`, then `ui_draw`.
 
 ### When a scene goes away
 
-`scene_unload` fires first. Then the runtime resets, for every mod: custom mission rules, a pause from `obm.time.pause`, the time and look scales, the FOV scale, camera shake and the camera override, the light tint, blackout and flashlight, weather, the dialogue line, actions, ghosts and the ghost recording, patrols, the atmosphere grade, the shader, model replacements, props, projectiles, `draw3d` shapes, dynamic lights, and enforcer and ally tags. The coroutines of replaced scripts, the `obm.scripts.list()` records and the copies of strings passed to `obm.api` go when the scene's script module unloads, which the engine does before the next scene's scripts load.
+`scene_unload` fires first. Then the runtime resets, for every mod: tasks, custom mission rules, a pause from `obm.time.pause`, the time and look scales, the FOV scale, camera shake and the camera override, the light tint, blackout and flashlight, weather, the dialogue line, actions, ghosts and the ghost recording, patrols, the atmosphere grade, the shader, model replacements, props, projectiles, `draw3d` shapes, dynamic lights, and enforcer and ally tags. The coroutines of replaced scripts, the `obm.scripts.list()` records and the copies of strings passed to `obm.api` go when the scene's script module unloads, which the engine does before the next scene's scripts load.
 
 These stay until the mod changes them or the mods reload: difficulty overrides, hidden vanilla HUD elements, `obm.ui` visibility, audio voices, music layers and the pitch, the network socket, the active contract, disabled-script entries, script replacements, message and API hooks, and every listener.
 
@@ -98,7 +114,7 @@ Entry files and required files must be Lua source; precompiled files are refused
 
 ### Instruction budget
 
-Each call from the engine into Lua gets 500,000 Lua VM instructions. A call from the engine is one event listener, script message or API hook, action callback, projectile `on_hit`, resume of a replaced script, replaced script's message handler, or console line, and the budget covers everything it calls. Callbacks that run inside it (an engine hook the callback triggers) share the same budget.
+Each call from the engine into Lua gets 500,000 Lua VM instructions. A call from the engine is one event listener, script message or API hook, action callback, projectile `on_hit`, resume of a replaced script or of a task, replaced script's message handler, or console line, and the budget covers everything it calls. The first part of a task, which `obm.task.run` runs at once, shares the budget of the code that called it. Callbacks that run inside it (an engine hook the callback triggers) share the same budget.
 
 When the budget runs out, the callback is aborted with the error `instruction limit exceeded`. `pcall` cannot catch it and continue: every further instruction raises the error again until control is back in the engine. A long job should be split over frames, for example in a coroutine resumed from `frame`.
 
@@ -117,6 +133,7 @@ All mods share one Lua heap of at most 256 MB. An allocation beyond it raises `n
 - An error in a callback ends that call. The error is logged with the mod id and the context (the event name, `action`, `hook_api` and so on): the SDL log gets the message with a stack traceback, the F12 console its first line. The next call runs normally.
 - A listener, hook, action or coroutine that raises 5 errors is switched off until the next reload, with a message in the console. Other callbacks of the same mod keep running.
 - A replaced script whose coroutine raises an error, or returns, stays stopped for the rest of the scene; the original script does not run in its place.
+- A task (`obm.task.run`) that raises an error ends. The error is logged with the context `task <id>`.
 - An API function called with arguments of the wrong type raises an error (`bad argument #2 to 'set_pos'`), and so do an `obm.api` call with wrong arguments, `obm.scripts.hook_api` with an unknown interface name, and `obm.storage.write` with a value larger than 1 MB as JSON. Functions that look something up return `nil` or `false` when it is not there (an unknown ref, no player in the menu); they do not raise.
 - A message hook that raises an error does not block the message.
 
@@ -144,6 +161,7 @@ All mods share one Lua heap of at most 256 MB. An allocation beyond it raises `n
 | Replaced scripts | 64 |
 | Disabled-script entries | 64 |
 | Replaced-script coroutines in a scene | 128 |
+| Tasks (`obm.task`) | 32 per mod, 128 in all |
 | HUD images | 32, each at most 4096 x 4096 |
 | Actions | 32 |
 | `obm.ui` windows, popups and disabled blocks open at once | 32 |
@@ -161,7 +179,7 @@ All mods share one Lua heap of at most 256 MB. An allocation beyond it raises `n
 | UDP payload | 1,400 bytes |
 | Contract targets | 4 |
 
-Functions that would go over a limit return `false` (`obm.props.spawn`, `obm.lights.add_point`, `obm.actions.register`, `obm.projectiles.spawn`, `obm.ghost.play`) or raise an error (`obm.on`, `obm.scripts.on_message`, `hook_api`, `replace`, `disable`).
+Functions that would go over a limit return `false` (`obm.props.spawn`, `obm.lights.add_point`, `obm.actions.register`, `obm.projectiles.spawn`, `obm.ghost.play`) or raise an error (`obm.on`, `obm.task.run`, `obm.scripts.on_message`, `hook_api`, `replace`, `disable`).
 
 ## API versioning
 

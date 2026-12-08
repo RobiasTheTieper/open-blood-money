@@ -306,6 +306,43 @@
 ---@field z number
 ---@field wait? number Seconds to wait here, default 1.5.
 
+---@class obm.AiState
+---@field behaviour "dead"|"unconscious"|"sleeping"|"combat"|"investigating"|"alerted"|"moving"|"idle"
+---@field state "dead"|"unconscious"|"sleeping"|"awake"
+---@field awareness number The actor's tension, 0 to 100: 30 strange, 60 suspicious, 100 threatening.
+---@field suspicion_level "neutral"|"strange"|"suspicious"|"threatening"
+---@field sees_47 boolean
+---@field searching boolean
+---@field scared boolean
+---@field weapon_drawn boolean
+---@field target obm.Ref What the actor aims at, 0 for nothing.
+---@field look_at obm.Ref What the actor's head tracks, 0 for nothing.
+---@field moving boolean True while the actor follows a path.
+---@field speed number
+---@field script string The actor's scene script, `""` when unknown.
+---@field dest_x? number Set while moving.
+---@field dest_y? number
+---@field dest_z? number
+
+---@class obm.PathPoint
+---@field x number
+---@field y number
+---@field z number
+
+---@class obm.RoomBounds
+---@field x number Centre.
+---@field y number
+---@field z number
+---@field hx number Half size.
+---@field hy number
+---@field hz number
+
+---@class obm.Room
+---@field ref obm.Ref
+---@field name string
+---@field outside boolean
+---@field bounds obm.RoomBounds
+
 ---@class obm.CameraPose
 ---@field x number
 ---@field y number
@@ -640,6 +677,18 @@ function Mission:remaining() end
 ---| "mission_outcome"
 ---| "cheat_menu"
 ---| "movie_start"
+---| "player_damaged"
+---| "actor_damaged"
+---| "body_found"
+---| "alert_changed"
+---| "disguise_changed"
+---| "item_picked_up"
+---| "item_dropped"
+---| "door_changed"
+---| "objective_changed"
+---| "pause_menu"
+---| "game_saved"
+---| "game_loaded"
 
 ---@class obm
 obm = {}
@@ -666,9 +715,27 @@ function obm.warn(text) end
 ---@overload fun(event: "mission_outcome", fn: fun(outcome: "complete"|"fail", reason: string))
 ---@overload fun(event: "cheat_menu", fn: fun())
 ---@overload fun(event: "movie_start", fn: fun(movie: string, is_intro: boolean))
+---@overload fun(event: "player_damaged", fn: fun(damage: number, source: obm.Ref?))
+---@overload fun(event: "actor_damaged", fn: fun(actor: obm.Actor|obm.Ref, damage: number, source: obm.Ref?))
+---@overload fun(event: "body_found", fn: fun(body: obm.Actor|obm.Ref, finder: obm.Ref?))
+---@overload fun(event: "alert_changed", fn: fun(level: obm.SuspicionLevel, previous: obm.SuspicionLevel))
+---@overload fun(event: "disguise_changed", fn: fun(outfit: obm.Outfit))
+---@overload fun(event: "item_picked_up", fn: fun(item: obm.InventoryItem))
+---@overload fun(event: "item_dropped", fn: fun(item: obm.InventoryItem))
+---@overload fun(event: "door_changed", fn: fun(door: obm.Door, action: obm.DoorAction))
+---@overload fun(event: "objective_changed", fn: fun(index: integer, state: "open"|"completed"|"hidden"))
+---@overload fun(event: "pause_menu", fn: fun(open: boolean))
+---@overload fun(event: "game_saved", fn: fun(slot: integer|"quick"))
+---@overload fun(event: "game_loaded", fn: fun(slot: integer|"quick"))
 ---@param event obm.Event
 ---@param fn function
 function obm.on(event, fn) end
+
+---Removes a listener this mod registered with that event and function; true when one was found.
+---@param event obm.Event
+---@param fn function
+---@return boolean
+function obm.off(event, fn) end
 
 ---Reloads all mods at the start of the next frame.
 function obm.reload() end
@@ -692,6 +759,11 @@ function obm.scene.is_gameplay() end
 ---Starts loading a scene, such as `"M05/M05_Main"`; a path of 260 bytes or more raises an error.
 ---@param path string
 function obm.scene.load(path) end
+
+---True while a scene is being unloaded or loaded, with the base name of the scene being loaded.
+---@return boolean loading
+---@return string? scene
+function obm.scene.loading() end
 
 ---True while one of the game's menus is open.
 ---@return boolean
@@ -749,6 +821,39 @@ function obm.storage.read(key) end
 ---@param value any
 ---@return boolean written
 function obm.storage.write(key, value) end
+
+---@class obm.WorldObjectBounds
+---@field min number[]
+---@field max number[]
+
+---@class obm.WorldObject
+---@field ref obm.Ref
+---@field name string
+---@field class? string
+---@field parent obm.Ref
+---@field path string
+---@field x number
+---@field y number
+---@field z number
+---@field matrix number[]
+---@field local_pos number[]
+---@field local_matrix number[]
+---@field bounds obm.WorldObjectBounds
+---@field radius number
+---@field hidden boolean
+---@field active boolean
+---@field dynamic boolean
+---@field static boolean
+---@field collision integer
+---@field has_object boolean
+---@field group boolean
+
+---@class obm.ObjectProperty
+---@field name string
+---@field class string
+---@field type string
+---@field value any
+---@field writable boolean
 
 ---@class obm.world
 obm.world = {}
@@ -920,6 +1025,83 @@ function obm.world.set_camera_disabled(ref, disabled) end
 ---@return integer
 function obm.world.trigger_alarm(on) end
 
+---The object's identity, transform, bounds and flags, or nil for an unknown ref.
+---@param ref obm.Ref
+---@return obm.WorldObject?
+function obm.world.object(ref) end
+
+---The ref of the scene's root group, or nil without a scene.
+---@return obm.Ref?
+function obm.world.root() end
+
+---The refs directly inside a group (the root for 0); nil for an unknown ref.
+---@param ref? obm.Ref
+---@return obm.Ref[]?
+function obm.world.children(ref) end
+
+---The object's path from the root, the form `obm.world.ref` accepts.
+---@param ref obm.Ref
+---@return string?
+function obm.world.scene_path(ref) end
+
+---The game object's stored properties, most derived class first; nil for an unknown ref or level geometry.
+---@param ref obm.Ref
+---@return obm.ObjectProperty[]?
+function obm.world.props(ref) end
+
+---A property's value by name, or nil and a message.
+---@param ref obm.Ref
+---@param name string
+---@return any value
+---@return string? error
+function obm.world.get_prop(ref, name) end
+
+---Sets a property; true, or false and a message.
+---@param ref obm.Ref
+---@param name string
+---@param value any
+---@return boolean
+---@return string? error
+function obm.world.set_prop(ref, name, value) end
+
+---Walkable route between two points from the game's pathfinder, or nil when there is none.
+---@param x1 number
+---@param y1 number
+---@param z1 number
+---@param x2 number
+---@param y2 number
+---@param z2 number
+---@return obm.PathPoint[]? points
+---@return number cost
+function obm.world.path(x1, y1, z1, x2, y2, z2) end
+
+---Every room in the scene, backdrops left out.
+---@return obm.Room[]
+function obm.world.rooms() end
+
+---The room that holds a point, or nil.
+---@param x number
+---@param y number
+---@param z number
+---@return obm.Room?
+function obm.world.room_at(x, y, z) end
+
+---Height of the first floor below `y_from`, or nil; the second value is the floor object.
+---@param x number
+---@param z number
+---@param y_from? number Default 100000.
+---@return number? y
+---@return obm.Ref ref
+function obm.world.ground_height(x, z, y_from) end
+
+---Actors except 47 within `radius`, nearest first.
+---@param x number
+---@param y number
+---@param z number
+---@param radius number
+---@return obm.Ref[]
+function obm.world.actors_near(x, y, z, radius) end
+
 ---@class obm.player
 obm.player = {}
 
@@ -1014,6 +1196,116 @@ function obm.player.last_stand() end
 ---@return obm.Ref[]
 function obm.player.interaction_targets() end
 
+---@class obm.PlayerAction
+---@field index integer
+---@field kind "action"|"pickup"
+---@field action string
+---@field text string
+---@field ref obm.Ref 0 when the entry acts on no object.
+
+---@class obm.PlayerState
+---@field stance "standing"|"crouching"
+---@field moving boolean
+---@field walking boolean
+---@field running boolean
+---@field crouching boolean
+---@field turning boolean
+---@field dragging boolean
+---@field aiming boolean
+---@field firing boolean
+---@field on_ladder boolean
+---@field climbing boolean
+---@field on_guide boolean
+---@field busy boolean A climb, ledge, window, ladder or other linked action.
+---@field cutscene boolean
+---@field controls boolean False while the game holds 47's controls.
+---@field dead boolean
+---@field movement string The game's current movement, such as `"base"`, `"ladder"` or `"cut_sequence"`.
+---@field vx number Units per second of game time.
+---@field vy number
+---@field vz number
+---@field speed number Horizontal speed.
+---@field right_hand obm.InventoryItem?
+---@field left_hand obm.InventoryItem?
+---@field command "walk"|"face"|""
+---@field aim_command boolean
+---@field last_result string How the last command ended, such as `"arrived"` or `"stuck"`.
+---@field request string `"pending"`, `"done"`, `"refused"`, `"expired"` or `""`.
+---@field waypoint integer? During a walk.
+---@field waypoints integer? During a walk.
+---@field pathfinding boolean? During a walk: false when 47 heads straight for the point.
+
+---Walks 47 to the point along the pathfinder's route, running if `run`; true and the number of waypoints, or false and a message.
+---@param x number
+---@param y number
+---@param z number
+---@param run? boolean
+---@return boolean ok
+---@return integer|string waypoints_or_error
+function obm.player.walk_to(x, y, z, run) end
+
+---Ends walk_to, face and aim_at.
+function obm.player.stop() end
+
+---@return boolean
+function obm.player.is_walking() end
+
+---Turns 47 on the spot toward an object or a point.
+---@overload fun(x: number, y: number, z: number): boolean, string?
+---@param ref obm.Ref
+---@return boolean ok
+---@return string? error
+function obm.player.face(ref) end
+
+---Points the third-person camera, and the crosshair, at an object or a point.
+---@overload fun(x: number, y: number, z: number): boolean, string?
+---@param ref obm.Ref
+---@return boolean ok
+---@return string? error
+function obm.player.aim_at(ref) end
+
+---The action and pickup list entries now, cancel left out.
+---@return obm.PlayerAction[]
+function obm.player.actions() end
+
+---Queues entry `index` of `obm.player.actions()`.
+---@param index integer
+---@return boolean ok
+---@return string? error
+function obm.player.do_action(index) end
+
+---Queues the first action or pickup entry for the object.
+---@param ref obm.Ref
+---@return boolean ok
+---@return string? error
+function obm.player.use(ref) end
+
+---Queues taking an item from 47's inventory into his hand.
+---@param ref obm.Ref
+---@return boolean ok
+---@return string? error
+function obm.player.equip(ref) end
+
+---Queues putting away what 47 holds.
+---@return boolean ok
+---@return string? error
+function obm.player.holster() end
+
+---Holds the crouch control down, or lets it go.
+---@param on boolean
+---@return boolean ok
+---@return string? error
+function obm.player.crouch(on) end
+
+---Presses the fire control for one game frame.
+---@return boolean ok
+---@return string? error
+function obm.player.fire() end
+
+---47's movement and the control commands' progress, or nil without 47.
+---@return obm.PlayerState?
+function obm.player.state() end
+
 ---@class obm.mission
 obm.mission = {}
 
@@ -1070,6 +1362,10 @@ function obm.mission.actor(name) end
 ---@param name string|obm.Ref
 ---@return obm.Ref?
 function obm.mission.object(name) end
+
+---The mission's result once it has been completed or failed, until the screens that follow it are gone.
+---@return obm.MissionOutcome?
+function obm.mission.outcome() end
 
 ---The folder of the running level's mission file, or `""`.
 ---@return string
@@ -1180,6 +1476,42 @@ function obm.ai.get_suspicion(ref) end
 ---@return number fy
 ---@return number fz
 function obm.ai.get_forward(ref) end
+
+---The actor's AI state, or nil for anything that is not an actor.
+---@param ref obm.Ref
+---@return obm.AiState?
+function obm.ai.state(ref) end
+
+---Whether the actor sees the target by the game's own vision check; nil for unknown refs.
+---@param ref obm.Ref
+---@param target_ref obm.Ref
+---@return boolean?
+function obm.ai.can_see(ref, target_ref) end
+
+---Sends an awake actor to a point along the pathfinder; true when it got a path.
+---@param ref obm.Ref
+---@param x number
+---@param y number
+---@param z number
+---@param run? boolean Default false.
+---@return boolean
+function obm.ai.go_to(ref, x, y, z, run) end
+
+---Cancels the actor's current path; false when it had none.
+---@param ref obm.Ref
+---@return boolean
+function obm.ai.stop(ref) end
+
+---Sends the actor the perception the game sends when it notices 47 at this level.
+---@param ref obm.Ref
+---@param level "strange"|"suspicious"|"threatening"|"dangerous"
+---@return boolean
+function obm.ai.alert(ref, level) end
+
+---Knocks an awake actor unconscious the way a sedative does.
+---@param ref obm.Ref
+---@return boolean
+function obm.ai.knock_out(ref) end
 
 ---@class obm.dialogue
 obm.dialogue = {}
@@ -2134,6 +2466,132 @@ function obm.ui.input_text(label, text, max_length) end
 ---@return boolean
 function obm.ui.copy_to_clipboard(text) end
 
+---@class obm.TaskInfo
+---@field id integer
+---@field running boolean
+---@field wait "seconds"|"real_seconds"|"frames"|"none"
+---@field left number
+
+---Functions that run across frames, resumed just before `frame` fires.
+---@class obm.task
+obm.task = {}
+
+---Starts `fn(...)` as a task at once; its id. At most 32 per mod and 128 in all.
+---@overload fun(fn: fun(...): any, ...: any): integer
+---@param fn fun(): any
+---@return integer
+function obm.task.run(fn) end
+
+---Inside a task: waits for that much game time (0 by default: the next frame).
+---@param seconds? number
+function obm.task.wait(seconds) end
+
+---Inside a task: waits for that much real time.
+---@param seconds? number
+function obm.task.wait_real(seconds) end
+
+---Inside a task: waits for `n` frames (1 by default), counting paused frames.
+---@param n? integer
+function obm.task.wait_frames(n) end
+
+---True when one of this mod's tasks had that id and is now stopped.
+---@param id integer
+---@return boolean
+function obm.task.cancel(id) end
+
+---This mod's tasks.
+---@return obm.TaskInfo[]
+function obm.task.list() end
+
+---@class obm.json
+obm.json = {}
+
+---`value` as JSON text, indented when `pretty` is true.
+---@param value any
+---@param pretty? boolean
+---@return string
+function obm.json.encode(value, pretty) end
+
+---The value, or nil and a message for text that is not JSON.
+---@param text string
+---@return any
+---@return string? error
+function obm.json.decode(text) end
+
+---@class obm.locale
+obm.locale = {}
+
+---The loaded scene's text for a key such as `"AllLevels/Interface/Buttons/Yes"`, or nil.
+---@param key string
+---@return string?
+function obm.locale.get(key) end
+
+---The language of the game's text: `"en"`.
+---@return string
+function obm.locale.language() end
+
+---@class obm.MenuButton
+---@field index integer
+---@field name string
+---@field label string
+---@field enabled boolean
+---@field focused boolean
+
+---@class obm.Menu
+---@field window string
+---@field subwindow? string
+---@field dialog boolean
+---@field depth integer
+---@field buttons obm.MenuButton[]
+
+---@class obm.MissionOutcome
+---@field result "complete"|"fail"
+---@field reason string
+---@field mission string
+---@field screen string
+---@field window? string
+
+---@class obm.menu
+obm.menu = {}
+
+---The open menu window and its buttons, or nil when none is open.
+---@return obm.Menu?
+function obm.menu.current() end
+
+---Focuses a button of the open menu and presses Select on it; by index, element name, label or part of a label.
+---@param button integer|string
+---@return boolean ok
+---@return string? error
+function obm.menu.select(button) end
+
+---Presses Back in the open menu.
+---@return boolean ok
+---@return string? error
+function obm.menu.back() end
+
+---Opens the pause menu as Start does, when the game allows it.
+---@return boolean ok
+---@return string? error
+function obm.menu.pause() end
+
+---Closes the pause menu as Start does.
+---@return boolean ok
+---@return string? error
+function obm.menu.resume() end
+
+---@class obm.cutscene
+obm.cutscene = {}
+
+---Whether an in-engine cut sequence plays, and whether the player could skip it.
+---@return boolean playing
+---@return boolean skippable
+function obm.cutscene.playing() end
+
+---Skips the cut sequences the player could skip.
+---@return boolean ok
+---@return string? error
+function obm.cutscene.skip() end
+
 ---@class obm.debug
 obm.debug = {}
 
@@ -2150,6 +2608,186 @@ function obm.debug.close() end
 
 ---@return boolean
 function obm.debug.is_open() end
+
+---@class obm.DevTask
+---@field id integer
+---@field wake_frame integer
+---@field running boolean
+---@field source "eval"|"run"
+
+---@class obm.DevLogOptions
+---@field since? integer
+---@field tail? integer
+---@field limit? integer
+---@field contains? string
+
+---Testing tools, in the F12 console and the debug server's `/lua` only; mods do not get them.
+---@class obm.dev
+obm.dev = {}
+
+---The number of frames the game has completed.
+---@return integer
+function obm.dev.frame() end
+
+---Inside a task: waits until `n` more frames have completed (1 by default).
+---@param n? integer
+function obm.dev.wait(n) end
+
+---Inside a task: calls `fn` at the start of each frame until its first result is truthy, and returns its results; nil after `max_frames` (600 by default).
+---@param fn fun(): any
+---@param max_frames? integer
+---@return any
+function obm.dev.wait_until(fn, max_frames) end
+
+---Starts `fn(...)` as a background task; its id.
+---@overload fun(fn: fun(...): any, ...: any): integer
+---@param fn fun(): any
+---@return integer
+function obm.dev.run(fn) end
+
+---The unfinished tasks.
+---@return obm.DevTask[]
+function obm.dev.tasks() end
+
+---True when a task with that id was stopped.
+---@param id integer
+---@return boolean
+function obm.dev.cancel(id) end
+
+---Holds the game at the start of its next frame. Needs `--debug-server`.
+function obm.dev.pause() end
+
+---Lets the game run. Needs `--debug-server`.
+function obm.dev.resume() end
+
+---@return boolean
+function obm.dev.is_paused() end
+
+---Pauses and lets `n` frames run (1 by default). Inside a task it waits for them; elsewhere it returns the frame they end on. Needs `--debug-server`.
+---@param n? integer
+---@return integer?
+function obm.dev.step(n) end
+
+---Holds an input for `frames` ticks from now (1 by default) at `value` (1 by default); the number of lines added.
+---@param name string
+---@param frames? integer
+---@param value? number
+---@return integer
+function obm.dev.press(name, frames, value) end
+
+---Adds input script lines, `FROM TO NAME [VALUE [PERIOD PULSE]]` with ticks counted from now; the number added.
+---@param lines string
+---@return integer
+function obm.dev.input(lines) end
+
+function obm.dev.clear_input() end
+
+---@return integer
+function obm.dev.input_tick() end
+
+---Writes the last presented frame as a PNG; the path, or nil and a message.
+---@param path? string
+---@return string? path
+---@return string? error
+function obm.dev.screenshot(path) end
+
+---Lines from the captured log, and the sequence number to pass as `since` next.
+---@param opts? obm.DevLogOptions
+---@return { lines: table[], next: integer }
+function obm.dev.log(opts) end
+
+---Frame-time average and worst over `frames` (60 by default), and the last frame's timings and draw counts.
+---@param frames? integer
+---@return table
+function obm.dev.stats(frames) end
+
+---The table the debug server's `/status` returns.
+---@return table
+function obm.dev.status() end
+
+---The debug save states.
+---@return table[]
+function obm.dev.states() end
+
+---Queues a debug save state for the start of the next frame.
+---@param name string
+function obm.dev.save_state(name) end
+
+---Queues loading a debug save state at the start of the next frame.
+---@param name string
+function obm.dev.load_state(name) end
+
+---Queues deleting a debug save state at the start of the next frame.
+---@param name string
+function obm.dev.delete_state(name) end
+
+---The effective configuration.
+---@return table
+function obm.dev.settings() end
+
+---True when the setting at `path` took `value`. It applies now and is not saved.
+---@param path string
+---@param value boolean|integer|number|string
+---@return boolean
+function obm.dev.set_setting(path, value) end
+
+---r, g, b of a pixel of the last presented frame, or nil and a message.
+---@param x integer
+---@param y integer
+---@return integer|nil r
+---@return integer|string|nil g
+---@return integer? b
+function obm.dev.pixel(x, y) end
+
+---The difference of two PNGs of the same size, or nil and a message.
+---@param png_a string
+---@param png_b string
+---@return { mean: number, max: integer, differing: integer, width: integer, height: integer }?
+---@return string? error
+function obm.dev.compare(png_a, png_b) end
+
+---Switches an OPENBLOOD_TRACE_* log at runtime: true, false, or a level.
+---@param name string
+---@param value? boolean|integer|string
+function obm.dev.trace(name, value) end
+
+---The traces that switch at runtime; `value` is nil when off.
+---@return { name: string, env: string, value: string? }[]
+function obm.dev.traces() end
+
+---Stops the frame update of every person but 47 and the crowd steering.
+---@param on boolean
+function obm.dev.freeze_ai(on) end
+
+---47 flies through walls with the movement keys; true when on.
+---@param on boolean
+---@return boolean
+function obm.dev.noclip(on) end
+
+---Pauses the game and flies the camera with the movement keys and the mouse; true when on.
+---@param on boolean
+---@return boolean
+function obm.dev.freecam(on) end
+
+---Queues a load of the current scene; true when queued.
+---@return boolean
+function obm.dev.restart_mission() end
+
+---Seeds the game's random numbers now and after each scene load; nil stops reseeding.
+---@param n? integer
+function obm.dev.seed(n) end
+
+---Lua heap by mod, the engine heap and its pools, in bytes.
+---@return { lua: table?, heap: table, pools: table[] }
+function obm.dev.memory() end
+
+---`value` as indented JSON text.
+---@param value any
+---@return string
+function obm.dev.dump(value) end
+
+---Quits as closing the window does.
+function obm.dev.quit() end
 
 ---@class obm.cheats
 obm.cheats = {}
@@ -2176,6 +2814,39 @@ function obm.save.quick_save() end
 ---Loads the quick save slot at the start of the next frame.
 ---@return boolean allowed
 function obm.save.quick_load() end
+
+---@class obm.SaveSlot
+---@field slot integer
+---@field empty boolean
+---@field loadable boolean
+---@field level? integer
+---@field mission? string
+---@field name? string
+---@field time? string
+
+---The pause-menu save slots of the active profile, and how many more saves the difficulty allows (-1 for no limit).
+---@return obm.SaveSlot[] slots
+---@return integer saves_left
+function obm.save.slots() end
+
+---Saves to the slot at the start of the next frame, as the pause menu does; true when allowed.
+---@param slot integer
+---@param name? string
+---@return boolean allowed
+function obm.save.save(slot, name) end
+
+---Loads the slot at the start of the next frame, as the pause menu does; true when allowed.
+---@param slot integer
+---@return boolean allowed
+function obm.save.load(slot) end
+
+---Keeps `value` for this mod and writes it into each game save from now on; nil removes it.
+---@param value any
+function obm.save.set_data(value) end
+
+---This mod's value, as set or as read from the last loaded save.
+---@return any
+function obm.save.get_data() end
 
 ---@class obm.movies
 obm.movies = {}

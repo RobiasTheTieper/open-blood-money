@@ -1,6 +1,7 @@
 #include "engine/system/_sdl/sysinputsdl.h"
 #include "engine/system/_sdl/inputportsdl.h"
 #include "engine/mods/_sdl/modmanager.h"
+#include "engine/mods/_sdl/modcontrol.h"
 #include "hitman3/levelcontrol/levelcontrolbase.h"
 #include "hitman3/characters/zhitman3.h"
 #include "hitman3/characters/zhitman3movementcontrol.h"
@@ -25,6 +26,7 @@
 #if defined(SDL_PLATFORM_ANDROID)
 #include <jni.h>
 #endif
+#include "engine/debug/_sdl/tracesdl.h"
 
 extern ZSysInterface *g_pSysInterface;
 
@@ -257,10 +259,7 @@ bool InputMouseLookMoved()
 
 bool PortTraceModern()
 {
-    static int32 s_lTrace = -1;
-    if (s_lTrace < 0)
-        s_lTrace = SDL_getenv("OPENBLOOD_TRACE_MODERN") ? 1 : 0;
-    return s_lTrace != 0;
+    return TraceLevelSDL(TRACE_MODERN) != 0;
 }
 
 bool InputPadActive()
@@ -1102,6 +1101,46 @@ static int32 FindControl(const ZInputDevice::CtrlInfo *pNames, const char *pszNa
     return -1;
 }
 
+static bool ParseInputScriptLine(const char *pLine, SInputScriptLine *pLineOut)
+{
+    SInputScriptLine Line;
+    SDL_zero(Line);
+    char szName[INPUT_SCRIPT_NAME];
+    Line.fValue = 1.0f;
+    int iFields = SDL_sscanf(pLine, "%u %u %31s %f %u %u", &Line.lFrom, &Line.lTo, szName, &Line.fValue, &Line.lPeriod, &Line.lPulse);
+    if (iFields < 3 || pLine[0] == '#')
+        return false;
+    Line.lButton = FindControl(s_DigitalNames, szName);
+    Line.lAxis = FindControl(s_AnalogNames, szName);
+    if (SDL_strcasecmp(szName, "keyboard") == 0)
+        Line.lDevice = INPUT_SCRIPT_DEVICE_KEYBOARD;
+    else if (SDL_strcasecmp(szName, "pad") == 0)
+        Line.lDevice = INPUT_SCRIPT_DEVICE_PAD;
+    else if (SDL_strcasecmp(szName, "mouseleft") == 0)
+        Line.lMouse = SDL_BUTTON_LMASK;
+    else if (SDL_strcasecmp(szName, "mouseright") == 0)
+        Line.lMouse = SDL_BUTTON_RMASK;
+    else if (SDL_strcasecmp(szName, "mousemiddle") == 0)
+        Line.lMouse = SDL_BUTTON_MMASK;
+    else if (SDL_strcasecmp(szName, "mouseposx") == 0)
+        Line.lMousePosition = 1;
+    else if (SDL_strcasecmp(szName, "mouseposy") == 0)
+        Line.lMousePosition = 2;
+    else if (SDL_strcasecmp(szName, "mousewheel") == 0)
+        Line.bMouseWheel = true;
+    else if (SDL_strcasecmp(szName, "mousex") == 0)
+        Line.lMouseMotion = 1;
+    else if (SDL_strcasecmp(szName, "mousey") == 0)
+        Line.lMouseMotion = 2;
+    else if (Line.lButton < 0 && Line.lAxis < 0)
+        Line.Key = SDL_GetScancodeFromName(szName);
+    if (Line.lButton < 0 && Line.lAxis < 0 && Line.lDevice == INPUT_SCRIPT_DEVICE_NONE && Line.Key == SDL_SCANCODE_UNKNOWN && !Line.lMouse &&
+        !Line.lMouseMotion && !Line.lMousePosition && !Line.bMouseWheel)
+        return false;
+    *pLineOut = Line;
+    return true;
+}
+
 static void LoadInputScript()
 {
     s_lInputScriptCount = 0;
@@ -1119,44 +1158,56 @@ static void LoadInputScript()
         char *pNext = SDL_strchr(pLine, '\n');
         if (pNext)
             *pNext++ = 0;
-        SInputScriptLine Line;
-        SDL_zero(Line);
-        char szName[INPUT_SCRIPT_NAME];
-        Line.fValue = 1.0f;
-        int iFields = SDL_sscanf(pLine, "%u %u %31s %f %u %u", &Line.lFrom, &Line.lTo, szName, &Line.fValue, &Line.lPeriod, &Line.lPulse);
-        if (iFields >= 3 && pLine[0] != '#') {
-            Line.lButton = FindControl(s_DigitalNames, szName);
-            Line.lAxis = FindControl(s_AnalogNames, szName);
-            if (SDL_strcasecmp(szName, "keyboard") == 0)
-                Line.lDevice = INPUT_SCRIPT_DEVICE_KEYBOARD;
-            else if (SDL_strcasecmp(szName, "pad") == 0)
-                Line.lDevice = INPUT_SCRIPT_DEVICE_PAD;
-            else if (SDL_strcasecmp(szName, "mouseleft") == 0)
-                Line.lMouse = SDL_BUTTON_LMASK;
-            else if (SDL_strcasecmp(szName, "mouseright") == 0)
-                Line.lMouse = SDL_BUTTON_RMASK;
-            else if (SDL_strcasecmp(szName, "mousemiddle") == 0)
-                Line.lMouse = SDL_BUTTON_MMASK;
-            else if (SDL_strcasecmp(szName, "mouseposx") == 0)
-                Line.lMousePosition = 1;
-            else if (SDL_strcasecmp(szName, "mouseposy") == 0)
-                Line.lMousePosition = 2;
-            else if (SDL_strcasecmp(szName, "mousewheel") == 0)
-                Line.bMouseWheel = true;
-            else if (SDL_strcasecmp(szName, "mousex") == 0)
-                Line.lMouseMotion = 1;
-            else if (SDL_strcasecmp(szName, "mousey") == 0)
-                Line.lMouseMotion = 2;
-            else if (Line.lButton < 0 && Line.lAxis < 0)
-                Line.Key = SDL_GetScancodeFromName(szName);
-            if (Line.lButton >= 0 || Line.lAxis >= 0 || Line.lDevice != INPUT_SCRIPT_DEVICE_NONE || Line.Key != SDL_SCANCODE_UNKNOWN || Line.lMouse || Line.lMouseMotion ||
-                Line.lMousePosition || Line.bMouseWheel)
-                s_aInputScript[s_lInputScriptCount++] = Line;
-        }
+        if (ParseInputScriptLine(pLine, &s_aInputScript[s_lInputScriptCount]))
+            s_lInputScriptCount++;
         pLine = pNext;
     }
     SDL_free(pText);
     SDL_Log("input script %s: %d lines", pszPath, s_lInputScriptCount);
+}
+
+static void DropFinishedInputScriptLines()
+{
+    int32 lKept = 0;
+    for (int32 i = 0; i < s_lInputScriptCount; i++) {
+        if (s_aInputScript[i].lTo > s_lInputTick)
+            s_aInputScript[lKept++] = s_aInputScript[i];
+    }
+    s_lInputScriptCount = lKept;
+}
+
+int32 InputScriptAdd(const char *pszText)
+{
+    if (s_lInputScriptCount < 0)
+        LoadInputScript();
+    DropFinishedInputScriptLines();
+    char *pText = SDL_strdup(pszText);
+    int32 lAdded = 0;
+    char *pLine = pText;
+    while (pLine && *pLine) {
+        char *pNext = SDL_strchr(pLine, '\n');
+        if (pNext)
+            *pNext++ = 0;
+        SInputScriptLine Line;
+        if (ParseInputScriptLine(pLine, &Line)) {
+            if (s_lInputScriptCount >= INPUT_SCRIPT_MAX) {
+                lAdded = -1;
+                break;
+            }
+            Line.lFrom += s_lInputTick;
+            Line.lTo += s_lInputTick;
+            s_aInputScript[s_lInputScriptCount++] = Line;
+            lAdded++;
+        }
+        pLine = pNext;
+    }
+    SDL_free(pText);
+    return lAdded;
+}
+
+void InputScriptClear()
+{
+    s_lInputScriptCount = 0;
 }
 
 static void ApplyInputScript(bool *pButtons, float *pAxes)
@@ -1245,7 +1296,8 @@ void ZGameControlDeviceSDL::Update()
             ModernPadReset();
         memcpy(abButtons, abScript, sizeof(abButtons));
     }
-    const bool bStickMoving = StickPast(afAxes[PAD_LEFTX], afAxes[PAD_LEFTY]);
+    const bool bModStick = PortModControlStick(&afAxes[PAD_LEFTX], &afAxes[PAD_LEFTY], Settings().fDeadZone);
+    const bool bStickMoving = bModStick || StickPast(afAxes[PAD_LEFTX], afAxes[PAD_LEFTY]);
     // Menu bindings see every emulated pad button. Shared gameplay actions
     // exclude default keys that already have a native PC meaning (e.g. E).
     bool gameplayButtons[PAD_BUTTON_COUNT];

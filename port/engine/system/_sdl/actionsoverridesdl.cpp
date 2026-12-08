@@ -10,6 +10,7 @@
 #include "openblood/crt.h"
 #include "engine/system/_sdl/inputportsdl.h"
 #include "engine/system/_sdl/portoverride.h"
+#include "engine/mods/_sdl/modcontrol.h"
 
 // The copied game code below switches on enums without every value, as the game does.
 #pragma GCC diagnostic ignored "-Wswitch"
@@ -340,6 +341,9 @@ bool ZActionMapTree::Digital()
     int count;
     if (Disabled()) {
         return false;
+    }
+    if (m_acName[0] && PortModControlForcedAction(m_acName)) {
+        return true;
     }
     TIMETYPE now = g_pSysInterface->m_fRealTime;
     TIMETYPE eventhorizon = now - 0.2f;

@@ -16,6 +16,7 @@
 #include "engine/system/sysinterface.h"
 #include "engine/zstdlib/ccom.h"
 #include "engine/zstdlib/quicksort.h"
+#include "engine/debug/_sdl/tracesdl.h"
 
 enum EShadowLayer {
     LAYER_STATIC_SHADOWS = 0x6,
@@ -410,10 +411,8 @@ uint32 ZOldViewSDL::DrawStaticShadows(const ZSortEntry *pDrawEntries, uint32 lNr
     }
     // OPENBLOOD_TRACE_STATIC_SHADOW_MESHES=N logs the static shadow meshes
     // of every Nth frame: the record, its texture, colour and draw mode.
-    static int32 s_lTraceEvery = -1;
-    if (s_lTraceEvery < 0)
-        s_lTraceEvery = SDL_getenv("OPENBLOOD_TRACE_STATIC_SHADOW_MESHES") ? SDL_atoi(SDL_getenv("OPENBLOOD_TRACE_STATIC_SHADOW_MESHES")) : 0;
-    if (s_lTraceEvery > 0 && g_pSysInterface && g_pSysInterface->m_lFrameCount % s_lTraceEvery == 0) {
+    const int32 lTraceEvery = TraceLevelSDL(TRACE_STATIC_SHADOW_MESHES);
+    if (lTraceEvery > 0 && g_pSysInterface && g_pSysInterface->m_lFrameCount % lTraceEvery == 0) {
         SDL_Log("static shadows: frame %u, %d meshes", g_pSysInterface->m_lFrameCount, iNrShadows);
         for (int32 i = 0; i < iNrShadows; i++) {
             const SPrimShadowMesh *pShadow = EntryShadow(pEntries[i].pEntry);

@@ -234,7 +234,12 @@ static void PrintHelp()
         "                               debug overlay's Log tab (F10) always has it\n"
         "  --no-movies                  --frames <N>               --deterministic\n"
         "  --capture-dir <dir>          --capture-every <N>        --capture-limit <N>\n"
-        "  --capture-ring <N>           --input-script <path>\n");
+        "  --capture-ring <N>           --input-script <path>\n"
+        "  --debug-server [port]        Serve a local HTTP API for agents and test tools\n"
+        "                               on 127.0.0.1 (7878; 0 picks a free port): Lua,\n"
+        "                               screenshots, input, pause and frame stepping,\n"
+        "                               log. GET / on it lists the endpoints; /mcp is\n"
+        "                               an MCP server with the same tools\n");
 }
 
 bool CliParse(int argc, char **argv)
@@ -315,6 +320,15 @@ bool CliParse(int argc, char **argv)
         }
         if (MatchFlag(pszArg, "--deterministic")) {
             SetEnvStr("OPENBLOOD_DETERMINISTIC", "1");
+            continue;
+        }
+        if (SDL_strcmp(pszArg, "--debug-server") == 0) {
+            const bool bHasPort = i + 1 < argc && SDL_isdigit(static_cast<unsigned char>(argv[i + 1][0]));
+            SetEnvStr("OPENBLOOD_DEBUG_SERVER", bHasPort ? argv[++i] : "7878");
+            continue;
+        }
+        if (SDL_strncmp(pszArg, "--debug-server=", 15) == 0) {
+            SetEnvStr("OPENBLOOD_DEBUG_SERVER", pszArg + 15);
             continue;
         }
 

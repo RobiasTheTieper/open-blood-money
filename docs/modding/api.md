@@ -19,6 +19,7 @@ Conventions:
 | `obm.log(text)` | Writes `[mod:<id>] text` to the SDL log |
 | `obm.warn(text)` | The same as a warning |
 | `obm.on(event, fn)` | Registers a listener (see [Lifecycle and event order](lua.md#lifecycle-and-event-order)) |
+| `obm.off(event, fn)` | Removes a listener this mod registered with that event and function; `true` when one was found |
 | `obm.reload()` | Reloads all mods at the start of the next frame |
 | `require(name)` | Loads a module from the mod's package (see [The Lua environment](lua.md#the-lua-environment)) |
 
@@ -29,6 +30,7 @@ Conventions:
 | `obm.scene.name()` | The scene's base name, such as `"M05_Main"`, or `""` |
 | `obm.scene.is_gameplay()` | `true` when a scene is loaded and its name contains `_main` and not `hideout` |
 | `obm.scene.load(path)` | Starts loading a scene, such as `"M05/M05_Main"` or `"Hideout/Hideout_Main"`. A path of 260 bytes or more raises an error. |
+| `obm.scene.loading()` | `true` while a scene is being unloaded or loaded, with the base name of the scene being loaded when it has one; `false` once it is loaded. A load runs inside one frame, so Lua sees it from the request to the first frame of the new scene. |
 | `obm.scene.menu_open()` | `true` while one of the game's menus is open: the pause menu, the inventory and map screens, briefings |
 | `obm.gamemode.active()` | The active gamemode's id, or `nil` for the campaign |
 | `obm.level.active()` | The id of the custom level being played, or `nil` |
@@ -45,6 +47,39 @@ Conventions:
 | `obm.storage.write(key, value)` | `true` when written to `mod_saves/<id>/<key>.json`. `key`: 1 to 63 characters of letters, digits, `_`, `-`, `.`, no `..`. Raises an error when the value is larger than 1 MB as JSON, holds more than 131,072 values in all (a table that contains itself counts once per path to it), or has a table with more than 1,024 string keys: the limits `obm.storage.read` can read back. |
 
 `obm.config` and `obm.storage` always act for the mod whose environment they belong to, whichever mod's callback is running. Storage converts values to JSON: a table whose keys are 1..n is an array, any other table an object with its string keys (other keys are dropped), to a depth of 32. Functions and other non-JSON values become `null`. Whole numbers read back as integers.
+
+## obm.task
+
+A task is a function that runs across frames: it can wait for game time, real time or frames, then carry on where it stopped. Tasks resume once a frame, just before `frame` fires, while a scene is loaded. Each resume gets its own instruction budget, as an event listener does.
+
+| Function | Returns and description |
+| --- | --- |
+| `obm.task.run(fn, ...)` | The new task's id. Calls `fn(...)` as a task at once; the call returns when the task first waits or ends. A mod has at most 32 tasks and all mods 128; past that it raises an error. |
+| `obm.task.wait([seconds=0])` | Inside a task: waits for that much game time. Game time stops while the game is paused and follows the time scale, as the `frame` event's `dt` does. `wait()` waits for the next frame. |
+| `obm.task.wait_real([seconds=0])` | Inside a task: waits for that much real time |
+| `obm.task.wait_frames([n=1])` | Inside a task: waits for `n` frames, counting frames while the game is paused |
+| `obm.task.cancel(id)` | `true` when one of this mod's tasks had that id and is now stopped. A task cannot cancel itself; it returns instead. |
+| `obm.task.list()` | Array of `{ id, running, wait, left }` for this mod's tasks: `wait` is `"seconds"`, `"real_seconds"`, `"frames"` or `"none"`, and `left` the seconds or frames until it resumes |
+
+The wait functions raise an error outside a task, and in a coroutine that a task starts itself. A bare `coroutine.yield()` in a task waits one frame. Tasks end when the scene goes away and when the mods reload.
+
+```lua
+obm.on("scene_loaded", function()
+  obm.task.run(function()
+    obm.task.wait(5)
+    obm.mission.show_info("Five seconds in")
+  end)
+end)
+```
+
+## obm.json, obm.locale
+
+| Function | Returns and description |
+| --- | --- |
+| `obm.json.encode(value [, pretty=false])` | `value` as JSON text, indented when `pretty` is true. A table whose keys are 1 to n is an array, any other table an object with its string keys (other keys are left out); an empty table is `{}`. Functions, userdata, NaN and infinities become `null`, and so do tables nested deeper than 32. More than 131,072 values, or a table with more than 1,024 string keys, raises an error. |
+| `obm.json.decode(text)` | The value, or `nil, message` for text that is not JSON, is larger than 1 MB or goes past the [JSON limits](lua.md#limits). `null` becomes `nil`, so it leaves a hole in an array; whole numbers become integers. |
+| `obm.locale.get(key)` | The loaded scene's text for a key such as `"AllLevels/Interface/Buttons/Yes"`, as stored, or `nil` when the scene has no such string. Keys match without regard to case. Folders and keys longer than 255 bytes give `nil`. |
+| `obm.locale.language()` | `"en"`: the game's text is English only, on the disc and on the PC |
 
 ## obm.world
 
@@ -80,6 +115,38 @@ Conventions:
 | `obm.world.cameras()` | Array of `{ ref, name, x, y, z, online, range }` for security cameras |
 | `obm.world.set_camera_disabled(ref, disabled)` | `true` on success; switches the camera off or on |
 | `obm.world.trigger_alarm(on)` | Number of objects named `*alarm*` or `*siren*` sent `FireAlarmOn` or `FireAlarmOff` |
+| `obm.world.object(ref)` | `nil` for an unknown ref, or `{ ref, name, class, parent, path, x, y, z, matrix, local_pos, local_matrix, bounds, radius, hidden, active, dynamic, static, collision, has_object, group }`. `class` is the game's class name (`"ZHM3Actor"`, `"CDoor"`), absent for level geometry without a game object. `x, y, z` and `matrix` (9 numbers, the forward axis last) are in world space, `local_pos` and `local_matrix` relative to `parent`. `bounds` is `{ min = { x, y, z }, max = { x, y, z } }` in world space. `collision` is the low byte of the collision mask. |
+| `obm.world.root()` | The ref of the scene's root group, or `nil` without a scene |
+| `obm.world.children([ref=0])` | Array of the refs directly inside the group `ref` (the root for 0); empty for an object that is not a group, `nil` for an unknown ref |
+| `obm.world.scene_path(ref)` | The object's path from the root (`"ROOT\Level\Exit"`), the form `obm.world.ref` accepts |
+| `obm.world.props(ref)` | The game object's properties as an array of `{ name, class, type, value, writable }`, most derived class first, or `nil` for an unknown ref or level geometry. These are the fields the level files and saved games store. `class` is the class that declares the property and `type` its C++ type. `value` is absent where the type is not supported or the game has no way to read the property (its getter is a stub that stops the game), and `writable` is false where its setter is such a stub. |
+| `obm.world.get_prop(ref, name)` | The property's value, or `nil, message`. Names are matched without regard to case; the most derived class's property wins. |
+| `obm.world.set_prop(ref, name, value)` | `true`, or `false, message`. See below for the types that can be set. |
+| `obm.world.path(x1, y1, z1, x2, y2, z2)` | `points, cost` from the game's pathfinder, or `nil` when either end is off the walkable graph or no route joins them. `points` is an array of `{ x, y, z }`. Reservations by other actors are ignored. |
+| `obm.world.rooms()` | Array of `{ ref, name, outside, bounds }` for every room except backdrops. `bounds` is `{ x, y, z, hx, hy, hz }`: the centre of the room's geometry in world space and its half size along the room's own axes. |
+| `obm.world.room_at(x, y, z)` | The room table for the room holding the point, the one the game picks for an actor standing there, or `nil` |
+| `obm.world.ground_height(x, z [, y_from=100000])` | `y, ref` of the first floor below `y_from`, using the line test that bullets fired into the ground use, or `nil` |
+| `obm.world.actors_near(x, y, z, radius)` | Array of actor refs, 47 left out, within `radius` of the point, nearest first; at most 256 |
+
+Property names are the decompiled game's member names: `m_szKeyCard` for a field (`CDoor`'s key card), and `Position` or `Visible` for a property the game reads and writes through a get and set function (`ZGEOM`'s `Position`, `CDoor`'s `AutoClose`). Values convert as follows:
+
+| C++ type | Lua value | Can be set |
+| --- | --- | --- |
+| `float`, `TIMETYPE` | number (`TIMETYPE` in seconds) | yes |
+| `int`, `unsigned int`, `char`, `short` and unsigned forms, `ZCOLOR` | integer, checked against the type's range | yes |
+| `bool` | boolean | yes |
+| `ZRTString` | string | yes |
+| `ZFILENAME`, `ZANIM` | string | no |
+| `ZGEOMREF` | ref, 0 for none | yes |
+| `float[N]`, `int[N]`, `unsigned int[N]`, `ZGEOMREF[N]` | array of N values | yes, as a table of exactly N values |
+| enum | the value's name, or the number when it has none | yes, by name or by a number the enum defines |
+| `REFTAB`, `REFTAB32` | array of refs | no |
+| pointers to objects (`ZGEOM *`, `ZHM3Actor *`, `ZROOM *` and similar) | ref | no |
+| `ZAUDIOREF`, `ZMsg` | integer | no |
+| get and set properties of type `bool`, `float`, `ZCOLOR`, `float[3]`, `float[4]`, `float[9]` | as above | yes, through the game's set function |
+| get and set properties of type `int`, `unsigned int`, `ZGEOMREF`, strings | as above | no |
+
+Setting a ref property checks that the new ref names an object of the same class as the current one, or a class derived from it. A ref property that holds no object can only be set to 0, since the kind of object it takes is not known. A field changes in place and the game sees the new value the next time it reads it; many fields are read only when the level loads, so setting them later changes nothing. `tools/port/property_names.py` builds the table of names from `src/hitman3/hitman3/hm3properties.cpp`.
 
 
 ## Item classes
@@ -106,6 +173,21 @@ Conventions:
 | `obm.player.weapon_state()` | `nil` unless 47's right hand holds a firearm, else `{ magazine, capacity, spare, reloading, auto_reload }`: the rounds in its magazine and a full magazine, `spare` true when he carries rounds for it (or ammunition is infinite), `reloading` true while he reloads, and `auto_reload` false when the Reprisal weapons mod's **Manual reload only** keeps an empty magazine from reloading by itself |
 | `obm.player.ammo_warning()` | Reprisal's ammunition warning for the weapon in 47's right hand, `"RELOADING"`, `"RELOAD"`, `"NO AMMO"` or `"LOW AMMO"`, and whether it pulses; `nil` when there is none |
 | `obm.player.last_stand()` | `nil` unless the Reprisal weapons mod's **Scaled last stand** is running, else `{ elapsed, duration, needed, kills, skip_shown, skip_key }`: seconds of game time since it began and in all, the head shots that end it and those made, whether the skip prompt shows (716 ms after the start) and its key (`"START"` or `"ESC"`) |
+| `obm.player.walk_to(x, y, z [, run=false])` | `true, waypoints`, or `false, message` when 47 cannot be controlled. Walks 47 to the point along a route from the game's pathfinder (the one the guards use), as the left stick would: a pushed stick walks, a full one runs where running is allowed. It opens unlocked closed doors on the route as it reaches them. Without a route (a point off the pathfinder's floor) it heads straight there. The walk ends at the point, at a locked door, when 47 makes no progress for 2 seconds after 8 new routes, or when 47 loses control (a cut sequence, death); `state().last_result` says which: `"arrived"`, `"door_locked"`, `"stuck"`, `"interrupted"` or `"stopped"`. While it walks, the game reads 47's controls from the pad, and the player's left stick is ignored. |
+| `obm.player.stop()` | Ends `walk_to`, `face` and `aim_at` |
+| `obm.player.is_walking()` | `true` while a `walk_to` runs |
+| `obm.player.face(ref)`, `obm.player.face(x, y, z)` | `true` when started: turns 47 on the spot toward the object or point with a slight push of the stick, for up to 90 frames |
+| `obm.player.aim_at(ref)`, `obm.player.aim_at(x, y, z)` | `true` when started: turns the third-person camera, and so the crosshair, until it points at the point (a person's chest for a person's ref), for up to 60 frames. `false, message` in other cameras. |
+| `obm.player.actions()` | The entries of the game's action list and pickup list now, cancel left out: an array of `{ index, kind, action, text, ref }`, `kind` `"action"` or `"pickup"`, `action` named as in `obm.hud.actions`, `ref` the object it acts on (0 for none) |
+| `obm.player.do_action(index)` | `true` when queued: carries out entry `index` of `obm.player.actions()` as the action button does, during the game's next menu update |
+| `obm.player.use(ref)` | `true` when queued: carries out the first entry of the action or pickup list for that object; `false, message` when the lists have none for it (47 is too far, or facing away) |
+| `obm.player.equip(ref)` | `true` when queued: takes the item from 47's inventory into his hand, as choosing it in the inventory does |
+| `obm.player.holster()` | `true` when queued: puts away what 47 holds, as the holster button does |
+| `obm.player.crouch(on)` | `true` on success. Holds the crouch control down (`true`) or lets it go (`false`) until changed or the scene unloads. `false, message` when 47 cannot be controlled. |
+| `obm.player.fire()` | `true` when queued: presses the fire control for one game frame, as a tap of the trigger does. `false, message` when 47 holds no firearm. |
+| `obm.player.state()` | `nil` without 47, else `{ stance, moving, walking, running, crouching, turning, dragging, aiming, firing, on_ladder, climbing, on_guide, busy, cutscene, controls, dead, movement, vx, vy, vz, speed, right_hand, left_hand, command, aim_command, last_result, request }`. `stance` is `"standing"` or `"crouching"`; `busy` is true during a climb, a ledge walk, a window, a ladder or another linked action; `controls` is false while the game holds his controls. `movement` names the game's current movement: `"base"`, `"stand"`, `"animation"`, `"guide"`, `"fall"`, `"human_shield"`, `"climb_wall"`, `"wall_hug"`, `"climb_onto"`, `"pass_obstacle"`, `"climb_window"`, `"pull_up"`, `"carry_body"`, `"ladder"`, `"drainpipe"`, `"dead"`, `"kill_lineup"`, `"cut_sequence"`, `"dialog"`, `"jump_balcony"`, `"m13_table"` or `"other"`. `vx, vy, vz` and `speed` (horizontal) are in units per second of game time, measured over the last frame. `right_hand` and `left_hand` are `{ ref, name, template, type, class }` or absent. `command` is `"walk"`, `"face"` or `""`, with `waypoint`, `waypoints` and `pathfinding` during a walk; `last_result` is how the last command ended (also `"facing"`, `"aimed"`, `"timeout"`, `"lost_target"` or `"camera"`); `request` is `"pending"` while a queued `use`, `do_action`, `equip` or `holster` waits, then `"done"`, `"refused"` or `"expired"` (not carried out within 30 frames, for example while a menu is open or 47 is climbing). |
+
+The control functions drive 47 through his own controls, so the game decides what he does with them: a route can be blocked by people or furniture, and an action can be refused. They need a mission with 47 in control, and act from the start of the next frame.
 
 ## obm.mission, obm.rating, obm.difficulty
 
@@ -123,6 +205,7 @@ Conventions:
 | `obm.mission.show_warning(text [, exclusive=false])` | Shows a warning line on the OSD |
 | `obm.mission.define(def)` | The mission library: a mission from a table of targets, exits, objectives and events. Returns the mission. [Mission scripting](levels/mission-script.md) describes it. |
 | `obm.mission.actor(name)`, `obm.mission.object(name)` | The ref of an actor by the name `obm.world.actors()` gives it, or of an object by name or scene path; `nil` when not found |
+| `obm.mission.outcome()` | `nil`, or `{ result, reason, mission, screen, window }` once the mission has been completed or failed: `result` is `"complete"` or `"fail"`, `reason` the failure's locale key (`""` for a completion), `mission` the mission's scene, `screen` the scene now loaded and `window` the open menu window, such as `"MissionFailedMenu"`. A failure's outcome ends when its scene unloads (a retry or a return to the menu); a completion's lasts through the scene after the mission (the rating, breakdown and bribe screens) and ends when that one unloads, before the newspaper. An outcome a mod suppressed with custom rules does not count. |
 | `obm.mission.dir()` | The folder of the running level's mission file, such as `"levels/contract"`, or `""` |
 | `obm.mission.play(sound)`, `obm.mission.say(text [, kind="info", seconds])` | Plays a WAV (relative to the level mission's folder, then the mod; `{ file, at = object, pos, range, volume, loop }`) or a scene sound (`{ scene = index, at = object }`); shows text as `"info"`, `"warning"` or `"subtitle"` |
 | `obm.rating.live()` | `nil` outside a mission, or `{ rating, silent_assassin, suit_lost, targets_killed, enemies_killed, innocents_killed, police_killed, accident_kills, fiberwire_kills, witnesses, bodies_found, target_bodies_found, sedated_bodies_found, caught_on_tape, cover_blown, alarms, disguises_used, shots_fired, notoriety, enemies_wounded, enemies_sedated, police_wounded, innocents_wounded, targets_wounded, frisk_failed, items_left, suit_left, headshots, bodies_hidden, reasons }`. `items_left` is the custom weapons left on the level; `suit_left` is `true` while 47 is not in his own suit. `rating` is the current rating's name or `"N/A"`; `reasons` is an array of `{ name, count }` for what is costing the rating. |
@@ -154,9 +237,17 @@ The difficulty overrides are one set shared by all mods and kept across scenes: 
 | `obm.ai.set_suspicion(ref, value)` | Sets the enforcer meter, clamped to 0..1 |
 | `obm.ai.get_suspicion(ref)` | The meter, 0 for an untagged actor |
 | `obm.ai.get_forward(ref)` | `fx, fy, fz`, the object's facing, or `nil` |
+| `obm.ai.state(ref)` | Table or `nil` for anything that is not an actor. Fields: `behaviour`, `state`, `awareness`, `suspicion_level`, `sees_47`, `searching`, `scared`, `weapon_drawn`, `target`, `look_at`, `moving`, `speed`, `script`, and `dest_x`, `dest_y`, `dest_z` while moving. See below. |
+| `obm.ai.can_see(ref, target_ref)` | Boolean from the game's vision check, `nil` for unknown refs. For 47 it is the actor's own "sees 47" flag. Objects the vision system does not track give `false`. |
+| `obm.ai.go_to(ref, x, y, z [, run=false])` | `true` when the actor got a path. Uses the call scene scripts make for WalkToPosition and RunToPosition, keeping the actor's move set. The point is moved onto the nearest walkable spot. The actor's own script can send it elsewhere. |
+| `obm.ai.stop(ref)` | `true` when the actor had a path; cancels it on the actor's next step |
+| `obm.ai.alert(ref, level)` | `true` when sent. `level` is `"strange"` or `"suspicious"` (47 seen in a suspected disguise) or `"threatening"` or `"dangerous"` (cover blown). The actor gets the perception the game sends at 47's position and reacts through its own script. |
+| `obm.ai.knock_out(ref)` | `true` when sent; the actor gets the unconscious command a sedative syringe sends. Dead, sleeping or unconscious actors give `false`. |
 | `obm.dialogue.say(speaker, text [, wav_path="", duration=4.5])` | Shows `SPEAKER:  text` as a subtitle bar for `duration` seconds (3 when below 0.2) and plays `wav_path` if given |
 
 Tags and patrols end when the actor dies or the scene unloads.
+
+`obm.ai.state` reads the actor's engine state. The names of scene-script states are not kept at run time, so `behaviour` is worked out from that state, first match wins: `dead`, `unconscious`, `sleeping`, `combat` (weapon drawn and awareness 60 or more), `investigating` (searching), `alerted` (awareness 30 or more), `moving`, `idle`. Patrolling and fleeing show up as `moving`; `scared` tells fleeing apart. `awareness` is the actor's tension, 0 to 100, which the game raises to 30 for strange, 60 for suspicious and 100 for threatening; `suspicion_level` names that band. `script` is the scene script attached to the actor.
 
 ## obm.time, obm.physics, obm.camera
 
@@ -341,6 +432,30 @@ Dear ImGui windows. The widgets work only inside `ui_draw` and in [debug overlay
 
 Dear ImGui identifies widgets by label, so two widgets with the same label in one window need a `##` suffix: `"Delete##3"`.
 
+## obm.menu, obm.cutscene
+
+The game's menus: the front end, briefings and loadout, the pause menu and its submenus, and the mission failure screen. These work in the front end as well as in missions. The pause map and the in-game action and pickup menus are not menu windows.
+
+| Function | Returns and description |
+| --- | --- |
+| `obm.menu.current()` | `nil` when no menu window is open, else `{ window, subwindow, dialog, depth, buttons }`. `window` is the window's name in the menu XML (`"MainMenu"`, `"IngameMenu"`, `"MissionFailedMenu"`), `subwindow` the open page of a window with pages, `dialog` whether it is a dialog over another window, `depth` the number of windows on the stack. `buttons` is an array of `{ index, name, label, enabled, focused }` for the window's visible controls, in the menu's order: `name` is the element's name in the XML, the same in every language, and `label` the text it shows. |
+| `obm.menu.select(button)` | `true`, or `false, message`. Moves the focus to the button, as the pad does, and presses Select on it, as Cross or a click does. `button` is an index from `current()`, an element `name`, a `label`, or a part of a label. The press is released two frames later; the menu acts on it during the next frame. |
+| `obm.menu.back()` | `true`, or `false, message`. Presses Back in the open menu. The pause menu itself does not close on Back; `resume()` closes it. |
+| `obm.menu.pause()` | `true`, or `false, message`. Opens the pause menu as Start does, in a mission where the game would allow it: no menu open, no cut sequence playing. |
+| `obm.menu.resume()` | `true`, or `false, message`. Closes the pause menu, and any page opened from it, as Start does, and lets the game run. |
+| `obm.cutscene.playing()` | `playing, skippable`: whether an in-engine cut sequence plays (movies are `obm.movies`), and whether the player could skip it |
+| `obm.cutscene.skip()` | `true`, or `false, message`. Skips the cut sequences that the player could skip, as pressing and releasing the skip button does. The game ends them during its next frame. |
+
+```lua
+local menu = obm.menu.current()
+if menu then
+  for _, button in ipairs(menu.buttons) do
+    obm.log(button.index .. " " .. button.name .. " " .. button.label)
+  end
+  obm.menu.select(1)
+end
+```
+
 ## obm.debug
 
 Tabs in the F10 or Shift+F1 debug overlay. The overlay works with the debug UI setting on; a tab's widgets are the `obm.ui` ones above, and work inside the tab's function whether or not the mod UI is visible.
@@ -351,6 +466,52 @@ Tabs in the F10 or Shift+F1 debug overlay. The overlay works with the debug UI s
 | `obm.debug.open([title])` | Opens the overlay, on the mod tab named `title` if given |
 | `obm.debug.close()`, `obm.debug.is_open()` | Closes the overlay; whether it is open |
 
+## obm.dev
+
+Tools for testing the game from a script. `obm.dev` exists only in the F12 console and the [debug server](../development/port/debug-server.md)'s `/lua`; mods do not get it. With `--debug-server` the Lua state starts even with `--no-mods`, so the console and `/lua` work there too.
+
+A task is a coroutine that the game resumes at the start of each frame. Inside a task, `wait` and `step` hold the script until the frame they name and then carry on. Each `/lua` request runs as a task, and so does a function passed to `obm.dev.run`. Errors in a background task go to the log as `[mod:console] task <id>: ...`.
+
+| Function | Returns and description |
+| --- | --- |
+| `obm.dev.frame()` | The number of frames the game has completed |
+| `obm.dev.wait([n=1])` | Inside a task: waits until `n` more frames have completed. `wait(0)` waits for the start of the next frame, and also works while paused. |
+| `obm.dev.wait_until(fn [, max_frames=600])` | Inside a task: calls `fn()` now and then at the start of each frame until it returns a truthy first value, and returns what it returned. `nil` when `max_frames` frames pass first. `fn` cannot wait itself. |
+| `obm.dev.run(fn, ...)` | Starts `fn(...)` as a background task and returns its id. It runs up to its first wait at once. At most 64 tasks. |
+| `obm.dev.tasks()` | Array of `{ id, wake_frame, running, source }` for the unfinished tasks; `source` is `"eval"` for a `/lua` request and `"run"` for `obm.dev.run` |
+| `obm.dev.cancel(id)` | `true` when a task with that id was stopped. A task cannot cancel itself. |
+| `obm.dev.pause()`, `obm.dev.resume()`, `obm.dev.is_paused()` | Holds the game at the start of its next frame, or lets it run; whether it is held. Tasks and server requests keep running while it is held. Needs `--debug-server`. |
+| `obm.dev.step([n=1])` | Pauses and lets `n` frames run. Inside a task it waits until they have run; elsewhere it returns the frame the steps end on. Needs `--debug-server`. |
+| `obm.dev.press(name [, frames=1 [, value=1]])` | Holds the input `name` (a name from the [test hooks](../development/port/debug-ui.md#test-hooks)) for `frames` ticks from now. Returns the number of lines added. |
+| `obm.dev.input(lines)` | Adds input script lines, `FROM TO NAME [VALUE [PERIOD PULSE]]` with ticks counted from now, and returns how many. An error when none is valid or the 128-line script is full. |
+| `obm.dev.clear_input()`, `obm.dev.input_tick()` | Drops the queued input lines; the input script's current tick |
+| `obm.dev.screenshot([path])` | Writes the last presented frame as a PNG (by default `debugserver/screenshot.png` in the user folder; a relative `path` is from the game's working directory) and returns the path, or `nil, message`. Call it from a task: a call from the F12 console comes mid-frame. |
+| `obm.dev.pixel(x, y)` | `r, g, b` (0 to 255) of a pixel of the last presented frame, `x, y` counted from its top-left corner in the picture's pixels, or `nil, message` (the message gives the picture's size when the point is outside it). The picture is read back once a frame. Call it from a task, as `screenshot`. |
+| `obm.dev.compare(png_a, png_b)` | `{ mean, max, differing, width, height }` for two PNGs of the same size: the mean and the largest difference of a colour channel (0 to 255) and the number of pixels that differ at all; `nil, message` when a file cannot be read or the sizes differ |
+| `obm.dev.log([opts])` | `{ lines, next }` from the captured log. `opts`: `since`, `tail`, `limit` (1000) and `contains`, as for `/log`. |
+| `obm.dev.stats([frames=60])` | Frame-time average and worst, and the last frame's timings and draw counts |
+| `obm.dev.status()` | The table `/status` returns |
+| `obm.dev.states()` | The debug save states |
+| `obm.dev.save_state(name)`, `obm.dev.load_state(name)`, `obm.dev.delete_state(name)` | Queues the save-state action for the start of the next frame; the log reports the result |
+| `obm.dev.settings()` | The effective configuration as a table |
+| `obm.dev.set_setting(path, value)` | `true` when the setting at `path` (such as `"display.window_width"`) took `value`. It applies now and is not saved. |
+| `obm.dev.trace(name [, value=true])` | Switches an `OPENBLOOD_TRACE_*` log while the game runs: `name` with or without the prefix (`"modern"`, `"OPENBLOOD_TRACE_FOG"`), `value` `true`, `false`, or a level such as `30` for the traces that take one. Only the traces `obm.dev.traces()` lists switch at runtime; the others are read once. |
+| `obm.dev.traces()` | Array of `{ name, env, value }` for the traces that switch at runtime; `value` is missing when the trace is off |
+| `obm.dev.freeze_ai(on)` | Stops the frame update of every person but 47 and the crowd steering (the boids), so they hold still. Their scene scripts still run, and so does whatever the game updates elsewhere. Ends on scene unload. |
+| `obm.dev.noclip(on)` | `true` when on. 47 goes where the movement keys take him, along the camera's view, through walls and in the air: W, S, A, D, Space or E up, Left Ctrl or Q down, Shift faster, or the left stick and the triggers. The port places him each frame as `obm.world.set_pos` does, so the game's own movement and fall do not apply while it is on; he falls from where he is when it ends. Ends on scene unload. |
+| `obm.dev.freecam(on)` | `true` when on. Pauses the game and moves the camera with the same keys as `noclip`, turned with the mouse or the right stick; `false` before the first frame is drawn. Off gives back the camera, the override a mod had set, and the game's pause state. Ends on scene unload. |
+| `obm.dev.restart_mission()` | `true` when a load of the current scene has started, as `obm.scene.load` with its name, so `obm.scene.loading()` is true from the call until the scene is back; `false` without a loaded scene |
+| `obm.dev.seed(n)` | Seeds the game's random numbers (`ZSysInterface::SRand`, and the C library's `rand` that some effects use) with `n` now and again after each scene load, which reseeds them from the clock. `obm.dev.seed()` stops reseeding. With `--deterministic` and the same input, runs then pick the same numbers. |
+| `obm.dev.memory()` | `{ lua, heap, pools }`: `lua` is `{ total, limit, runtime, mods }` in bytes with `mods` by mod id; `heap` is the engine heap's `{ total, free, largest_block }`; `pools` is an array of `{ name, allocated, size, peak }` for the engine's pool allocators |
+| `obm.dev.dump(value)` | `value` as indented JSON text; functions and userdata appear as their `tostring` |
+| `obm.dev.quit()` | Quits as closing the window does |
+
+```lua
+obm.dev.press("lefty", 60, -1)
+obm.dev.wait(60)
+return obm.world.get_pos(obm.world.player().ref)
+```
+
 ## obm.cheats, obm.save, obm.movies
 
 | Function | Returns and description |
@@ -359,6 +520,11 @@ Tabs in the F10 or Shift+F1 debug overlay. The overlay works with the debug UI s
 | `obm.cheats.set(patch)` | Sets the fields present in `patch`; `time_multiplier` is clamped to 0.2..10. They are the game's own and stay until changed. |
 | `obm.save.can_quick_save()` | `true` in a mission where the pause menu would allow a save |
 | `obm.save.quick_save()`, `obm.save.quick_load()` | Saves to, or loads, the quick save slot at the start of the next frame, as the quick save/load bindings do; `true` when allowed |
+| `obm.save.slots()` | `slots, saves_left`. `slots` is an array with one `{ slot, empty, loadable, level, mission, name, time }` per pause-menu save slot of the active profile (3), numbered from 1: `level` is the level number, `mission` its name such as `"M01"`, `name` the name given to `obm.save.save` (`""` for a save from the pause menu), `time` when it was saved as `"YYYY-MM-DD HH:MM:SS"` local time. An empty slot has only `slot`, `empty` and `loadable`. `loadable` is what the pause menu's Load would offer: a save of the current level from this campaign. `saves_left` is how many more saves the difficulty allows in this mission, `-1` for no limit. Empty outside a game. |
+| `obm.save.save(slot [, name=""])` | Saves to the slot at the start of the next frame, as the pause menu's Save does: it counts against the difficulty's saves and in the mission's statistics. `name` (up to 63 bytes) is kept with the save. `true` when allowed: where `can_quick_save()` is `true`, with a profile and saves left. |
+| `obm.save.load(slot)` | Loads the slot at the start of the next frame, as the pause menu's Load does; `true` when allowed: where `can_quick_save()` is `true` and the slot is `loadable`. |
+| `obm.save.set_data(value)` | Keeps `value` for the calling mod and writes it into every game save made from then on, quick or slot, next to the game's own data. `nil` removes it. The value is converted as for `obm.storage.write`, and all mods' values together may take 1 MB as JSON. A value set inside a `game_saved` listener is not in that save. |
+| `obm.save.get_data()` | The calling mod's value. Loading a save replaces every mod's value with the one in that save, or `nil` when the save has none, once the loaded scene is in place: after its `scene_loaded` and before `game_loaded`. Values stay across scenes and mod reloads until a load replaces them, the player starts another campaign or profile (which clears them), or the game quits. |
 | `obm.movies.playing()` | `true` while a movie plays |
 | `obm.movies.skip_intros(on)` | Skips the logo movies before the main menu (`true`), plays them (`false`), or with `nil` follows the launcher's Skip game intro movies setting. Takes effect for the next movie, so set it at the top of the entry file. |
 | `obm.movies.skip()` | In a `movie_start` listener: skips that movie. `true` there, `false` elsewhere. |

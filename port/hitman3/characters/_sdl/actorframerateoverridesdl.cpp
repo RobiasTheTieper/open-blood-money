@@ -109,12 +109,15 @@
 #include "engine/audio/audioutils.h"
 #include "engine/system/sysinput.h"
 #include "engine/system/_sdl/frameratesdl.h"
+#include "engine/debug/_sdl/debugserversdl.h"
 
 // The copied game code below switches on enums without every value, as the game does.
 #pragma GCC diagnostic ignored "-Wswitch"
 // Port copy of ZHM3Actor::ClassFrameUpdate (src/hitman3/characters/hm3actor.cpp, 0x0036b55c).
 void ZHM3Actor::ClassFrameUpdate()
 {
+    if (DebugFreezeAi())
+        return;
     // Port: an off-screen actor's script priority is refreshed every 100 PS2
     // frames; the count steps once per 1/30 s.
     if (!(m_pBaseGeom->Control() & BASEGEOM_InDrawList) && PS2FrameTick()) {

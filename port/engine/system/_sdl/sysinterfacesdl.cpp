@@ -8,6 +8,7 @@
 #include "engine/debug/_sdl/debugstats.h"
 #include "engine/system/_sdl/crashcontext.h"
 #include "engine/debug/_sdl/debugui.h"
+#include "engine/debug/_sdl/debugserversdl.h"
 #include "engine/system/_sdl/clisdl.h"
 #include "engine/system/_sdl/sysinterfacesdl.h"
 #include "engine/system/_sdl/sysinputsdl.h"
@@ -466,6 +467,13 @@ static double InterfaceDeltaMilliseconds(uint64 lStart)
 
 void ZSysInterfaceSDL::NormalMainLoop(bool UpdateViews)
 {
+    bool bHeld = false;
+    while (DebugServerHoldFrame() && !m_bQuit) {
+        bHeld = true;
+        PumpEvents();
+    }
+    if (bHeld && !DeterministicSDL())
+        m_lTimeOffset = TimeStampCounter(0, 0) - static_cast<int64>(EE_CYCLES_PER_SECOND / FrameRateSDL());
     DebugUiApplyPending();
     if (g_pEngineData && g_pSysInterface) {
         CrashContextSetScene(g_pEngineData->GetSceneName());

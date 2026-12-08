@@ -44,6 +44,7 @@
 #include "engine/geomsbase/zstdobj.h"
 #include "engine/zstdlib/zmath.h"
 #include "engine/system/sysinterface.h"
+#include "engine/debug/_sdl/tracesdl.h"
 
 enum {
     PCMAT_PRIM_TYPE_STRIPS = 0,
@@ -359,12 +360,7 @@ static void FollowNormal(const float *pNormal, float *pTangent, float *pBinormal
 
 static bool TraceInstances()
 {
-    static int32 s_lTrace = -1;
-    if (s_lTrace < 0) {
-        const char *pszTrace = SDL_getenv("OPENBLOOD_TRACE_PCMATERIAL");
-        s_lTrace = pszTrace ? SDL_atoi(pszTrace) : 0;
-    }
-    return s_lTrace >= 2;
+    return TraceLevelSDL(TRACE_PCMATERIAL) >= 2;
 }
 
 static SDL_GPUBuffer *InstanceBuffer(SDrawListSDL *pList, const ZPrimInstDrawEntry *pInstance, const SPcMatPrimSDL *pPrim,
@@ -619,10 +615,7 @@ static void TraceFrame(uint32 lFrame)
 {
     if (lFrame == s_lStatsFrame)
         return;
-    static int32 s_lTrace = -1;
-    if (s_lTrace < 0)
-        s_lTrace = SDL_getenv("OPENBLOOD_TRACE_PCMATERIAL") ? 1 : 0;
-    if (s_lTrace && s_lStatsFrame % 100 == 0)
+    if (TraceLevelSDL(TRACE_PCMATERIAL) && s_lStatsFrame % 100 == 0)
         SDL_Log("pc material: frame %u: %u draws, %u lit buffers rebuilt; %u prims, %u instances, %u cube maps cached", s_lStatsFrame,
             s_lFrameDraws, s_lFrameRebuilds, s_lPrimCount, s_lInstanceCount, s_lNrCubes);
     s_lStatsFrame = lFrame;
@@ -991,13 +984,8 @@ static bool Refracts(const ZSortEntry *pEntry)
 // alpha fade, a scroll or a PC blend), with its position: views for captures.
 static void TraceSceneTechniques()
 {
-    static int32 s_lTrace = -1;
     static uint32 s_lTraced = 0xffffffff;
-    if (s_lTrace < 0) {
-        const char *pszTrace = SDL_getenv("OPENBLOOD_TRACE_PCMATERIAL");
-        s_lTrace = pszTrace ? SDL_atoi(pszTrace) : 0;
-    }
-    if (s_lTrace < 3 || s_lTraced == MeshCacheGeneration() || !g_pEngineData || !g_pEngineData->m_pRoot)
+    if (TraceLevelSDL(TRACE_PCMATERIAL) < 3 || s_lTraced == MeshCacheGeneration() || !g_pEngineData || !g_pEngineData->m_pRoot)
         return;
     s_lTraced = MeshCacheGeneration();
     for (const ZBaseGeom *pBaseGeom = g_pEngineData->m_pRoot->m_pBaseGeom; pBaseGeom; g_pEngineData->m_pRoot->RecurGetNext(&pBaseGeom)) {

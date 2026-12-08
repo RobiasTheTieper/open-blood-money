@@ -51,5 +51,7 @@ SDL_GPUDevice *RenderDeviceSDL();
 uint32 RenderFrameRateSDL();
 void RenderUpdateFlipCallBacksSDL();
 void RenderShutdownSDL();
+bool RenderSavePictureSDL(const char *pszPath);
+uint8 *RenderReadPictureSDL(uint32 *pWidth, uint32 *pHeight);
 
 #endif

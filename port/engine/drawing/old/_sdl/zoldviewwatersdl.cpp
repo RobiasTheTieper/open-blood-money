@@ -22,6 +22,7 @@
 #include "engine/geomsbase/zroom.h"
 #include "engine/zstdlib/zbasegeom.h"
 #include "engine/zstdlib/zmath.h"
+#include "engine/debug/_sdl/tracesdl.h"
 
 enum {
     WATER_MAX_PATCHES = 256,
@@ -98,11 +99,9 @@ static void WaterLinksValidate()
 OBM_PRIVATE_MEMBER(WaterManagerTotalPatches, ZWaterManager, int, m_iTotalPatches);
 OBM_PRIVATE_MEMBER(WaterManagerNumPatches, ZWaterManager, int, m_iNumPatches);
 
-// OPENBLOOD_TRACE_WATER, read once.
 static bool WaterTrace()
 {
-    static const bool s_bTrace = SDL_getenv("OPENBLOOD_TRACE_WATER") != 0;
-    return s_bTrace;
+    return TraceLevelSDL(TRACE_WATER) != 0;
 }
 
 static int32 WaterCountPatchesInChains()

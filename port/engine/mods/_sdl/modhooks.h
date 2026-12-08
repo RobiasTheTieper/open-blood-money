@@ -2,6 +2,7 @@
 #define OPENBLOOD_PORT_ENGINE_MODS__SDL_MODHOOKS_H
 
 #include "openblood/engine_types.h"
+#include <stddef.h>
 
 // What the port's versions of game functions tell the Lua mod runtime
 // (modlua.cpp, docs/modding/README.md). The game source has no calls to them: the
@@ -31,9 +32,16 @@ void PortModOnActorKilled(REF rActor);
 // ZHM3LevelControl::WeaponUsed: the weapon a death is credited to.
 void PortModOnWeaponUsed(REF rWeapon, REF rVictim);
 void PortModOnWeaponFired(REF rWeapon);
+void PortModOnPlayerDamaged(float fDamage, REF rSource);
+void PortModNoteDamageSource(REF rActor, REF rSource);
+void PortModOnActorDamaged(REF rActor, float fDamage, bool bByHitman);
+void PortModOnBodyFound(REF rBody, REF rFinder);
 // True when a gamemode with custom mission rules takes over the outcome.
 bool PortModSuppressMissionOutcome(bool bFailed, const char *pszReason);
 void PortModApplyDifficulty(_sDifficultySettings *pSettings);
+char *PortModSaveDataText();
+void PortModOnGameLoading(int32 lSlot, const char *pText, size_t lSize);
+void PortModOnGameSaved(int32 lSlot);
 
 // The scene scripts: a script finished loading, its scheduled update is due
 // (true when a Lua replacement or a disabled script consumed it), a message

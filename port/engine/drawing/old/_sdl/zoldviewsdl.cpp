@@ -32,6 +32,7 @@
 #include "engine/system/_sdl/pcdata/pcdata.h"
 #include "hitman3/camera/_sdl/overlaywidescreensdl.h"
 #include "hitman3/gui/_sdl/pchudsdl.h"
+#include "engine/debug/_sdl/tracesdl.h"
 
 // A sprite quad larger than this many pixels cannot be meaningful for a
 // 512x448 picture and comes from a transform that is not set up yet.
@@ -251,13 +252,9 @@ void ZCameraViewEntrySDL::UpdateMatrices(ZOldViewBase *pViewBase, const ZCameraS
     m_fFogAdd = fRange > 0.0f ? -fFogNear / fRange : 0.0f;
     m_lFogColor = pCameraSpace->m_lFogColor;
     // OPENBLOOD_TRACE_FOG=N: every Nth camera update, its fog.
-    static int32 s_lTraceFog = -1;
     static uint32 s_lTraceFogCount;
-    if (s_lTraceFog < 0) {
-        const char *pszValue = SDL_getenv("OPENBLOOD_TRACE_FOG");
-        s_lTraceFog = pszValue ? SDL_atoi(pszValue) : 0;
-    }
-    if (s_lTraceFog > 0 && s_lTraceFogCount++ % static_cast<uint32>(s_lTraceFog) == 0)
+    const int32 lTraceFog = TraceLevelSDL(TRACE_FOG);
+    if (lTraceFog > 0 && s_lTraceFogCount++ % static_cast<uint32>(lTraceFog) == 0)
         SDL_Log("fog: camera near %.0f far %.0f colour %08x, root colour %08x, draw distance x %.2f, eye %.0f %.0f %.0f, axis z %.2f %.2f %.2f",
             pCameraSpace->GetFogNear(), pCameraSpace->GetFogFar(), pCameraSpace->m_lFogColor, GsRoomFogColor(), m_fDrawDistanceScale,
             m_CameraToRoot.p0[0], m_CameraToRoot.p0[1], m_CameraToRoot.p0[2], m_CameraToRoot.m0[2][0], m_CameraToRoot.m0[2][1],
@@ -379,8 +376,7 @@ void ZOldViewSDL::Clear(ZCameraViewEntry *pCameraViewEntry)
             DrawListFillRect(pList, 0.0f, fTop, fRight, fBottom, lColor, true, true);
             DrawListFillRect(pList, 0.0f, fBottom, fRight, static_cast<float>(m_lViewPort[3]), 0, true, true);
         } else if (pZCamera->CameraType == CAMERA_TYPE_PERSPECTIVE) {
-            static const bool s_bTraceDraw = SDL_getenv("OPENBLOOD_TRACE_DRAW") != 0;
-            if (s_bTraceDraw)
+            if (TraceLevelSDL(TRACE_DRAW))
                 SDL_Log("clear: frame %u cam %p type %d back %06x rect %.0f,%.0f-%.0f,%.0f viewport %u,%u-%u,%u",
                     g_pSysInterface->m_lFrameCount, static_cast<void *>(pZCamera), static_cast<int32>(pZCamera->CameraType),
                     lColor, fLeft, fTop, fRight, fBottom, m_lViewPort[0], m_lViewPort[1], m_lViewPort[2], m_lViewPort[3]);
@@ -514,8 +510,7 @@ bool ZOldViewSDL::Draw()
         m_pCurrentDrawEntry = pEnd;
         return false;
     }
-    static const bool s_bTraceViews = SDL_getenv("OPENBLOOD_TRACE_VIEWS") != 0;
-    if (s_bTraceViews && (g_pSysInterface->m_lFrameCount % 60) == 0) {
+    if (TraceLevelSDL(TRACE_VIEWS) && (g_pSysInterface->m_lFrameCount % 60) == 0) {
         uint32 lActive = 0;
         for (uint32 c = 0; c != m_Cameras.TotalNrEntries(); c++) {
             ZCAMERA *pCamera = m_Cameras[c]->DrawEntry()->m_pCamera;

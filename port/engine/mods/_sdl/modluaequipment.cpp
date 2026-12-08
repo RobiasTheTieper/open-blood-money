@@ -305,7 +305,7 @@ static ZHM3HmAs *FindOutfit(const char *pszName)
     return 0;
 }
 
-static void PushOutfit(lua_State *L, ZHM3HmAs *pOutfit, ZHitman3 *pHitman)
+void PushOutfit(lua_State *L, ZHM3HmAs *pOutfit, ZHitman3 *pHitman)
 {
     lua_createtable(L, 0, 5);
     lua_pushinteger(L, static_cast<lua_Integer>(pOutfit->GetRef()));

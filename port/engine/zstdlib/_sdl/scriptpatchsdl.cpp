@@ -7,13 +7,11 @@
 #include <SDL3/SDL.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include "engine/debug/_sdl/tracesdl.h"
 
 extern "C" void ScriptPatchNote(const void *pScriptState, const char *pszFormat, ...)
 {
-    static int s_lTrace = -1;
-    if (s_lTrace < 0)
-        s_lTrace = SDL_getenv("OPENBLOOD_TRACE_SCRIPT_PATCHES") ? 1 : 0;
-    if (!s_lTrace)
+    if (!TraceLevelSDL(TRACE_SCRIPT_PATCHES))
         return;
     const ScriptState *pSS = static_cast<const ScriptState *>(pScriptState);
     char szText[256];

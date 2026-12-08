@@ -462,6 +462,7 @@ void ModLuaLevelMissionUnload()
         Mission.bUnloadPending = true;
         return;
     }
+    ModLuaTasksClearLevel();
     int32 lRemoved = 0;
     RemoveLevelEntries(g_ModLua.aListeners, &g_ModLua.lListenerCount, [L](SLuaListener &E) {
         if (E.Callback.bLevel)

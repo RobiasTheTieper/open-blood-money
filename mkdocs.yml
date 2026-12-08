@@ -168,6 +168,7 @@ nav:
           - PC Installation Data: development/port/pc-data.md
           - PC Assets in a Disc Run: development/port/pc-assets.md
           - Debug Overlay: development/port/debug-ui.md
+          - Debug Server: development/port/debug-server.md
           - Stability: development/port/stability.md
           - 64-bit Layouts: development/port/native-width-audit.md
           - Platform Symbols: development/port/platform-symbols.md

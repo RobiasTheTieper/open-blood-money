@@ -14,6 +14,7 @@
 #include "engine/eventsbase/postfilter.h"
 #include "engine/geomsbase/zcamera.h"
 #include "hitman3/hitman3/_sdl/reprisaloptionssdl.h"
+#include "engine/debug/_sdl/tracesdl.h"
 
 enum EPostModeSDL {
     POST_MODE_COPY = 0,
@@ -133,11 +134,9 @@ static const SPostTextureInfoSDL s_aPostTextures[POST_TEXTURE_COUNT] = {
     { POST_NOISE_SIZE, POST_NOISE_SIZE, false, 0 }
 };
 
-// OPENBLOOD_TRACE_POSTFILTER, read once.
 static bool PostTrace()
 {
-    static const bool s_bTrace = SDL_getenv("OPENBLOOD_TRACE_POSTFILTER") != 0;
-    return s_bTrace;
+    return TraceLevelSDL(TRACE_POSTFILTER) != 0;
 }
 
 static const float s_aQuadCorners[POST_QUAD_VERTICES][2] = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 0 }, { 1, 1 }, { 0, 1 } };

@@ -59,6 +59,26 @@ void SaveProgress_Init(int, bool, float) {
 void SaveProgress_End() {
 }
 
+static const char *s_pszStubModData = 0;
+static char s_szStubModDataLoaded[64] = "";
+static int32 s_lStubModDataLoadedSlot = -2;
+static int32 s_lStubSavedSlot = -2;
+
+char *PortModSaveDataText() {
+    return s_pszStubModData ? SDL_strdup(s_pszStubModData) : 0;
+}
+
+void PortModOnGameLoading(int32 lSlot, const char *pText, size_t lSize) {
+    s_lStubModDataLoadedSlot = lSlot;
+    SDL_strlcpy(s_szStubModDataLoaded, "", sizeof(s_szStubModDataLoaded));
+    if (pText && lSize < sizeof(s_szStubModDataLoaded))
+        SDL_memcpy(s_szStubModDataLoaded, pText, lSize);
+}
+
+void PortModOnGameSaved(int32 lSlot) {
+    s_lStubSavedSlot = lSlot;
+}
+
 static void SetZStringChars(char *&pStart, char *&pFinish, char *&pEnd, const char *psz) {
     if (pStart) {
         ::operator delete(pStart);
@@ -552,7 +572,10 @@ static void TestQuickLoadChecksAndCollisions() {
     s_lStubLevelNum = 1;
     SDL_strlcpy(s_szStubLevelName, "M01", sizeof(s_szStubLevelName));
     ZHM3SavePS2 SaveSession;
+    s_pszStubModData = "{\"mod.a\":\"[1,2]\"}";
     CHECK(SaveQuickSaveWrite("CTRL", 4, "DATA", 4, 1, "M01"));
+    s_pszStubModData = 0;
+    CHECK(s_lStubSavedSlot == -1);
 
     char szCtrlUri[128];
     char szDataUri[128];
@@ -577,6 +600,8 @@ static void TestQuickLoadChecksAndCollisions() {
     CHECK(pCtrlStream && pCtrlStream->Read(szCtrlRead, 4) == 4);
     CHECK(SDL_memcmp(szCtrlRead, "CTRL", 4) == 0);
     delete pCtrlStream;
+    CHECK(s_lStubModDataLoadedSlot == -1);
+    CHECK(SDL_strcmp(s_szStubModDataLoaded, "{\"mod.a\":\"[1,2]\"}") == 0);
 
     // Simulate a file from before campaign_key was recorded. Its original
     // campaign must survive both a restart and a later profile-header write.

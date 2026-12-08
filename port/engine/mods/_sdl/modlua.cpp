@@ -2,6 +2,7 @@
 // limit, one environment per mod), loading mods, events, storage, settings,
 // the frame loop and the obm table (docs/modding/README.md).
 
+#include "engine/debug/_sdl/debugserversdl.h"
 #include "engine/mods/_sdl/modluastate.h"
 #include "engine/system/_sdl/sysinputsdl.h"
 #include "engine/mods/_sdl/modluainstinct.h"
@@ -303,7 +304,7 @@ void ReportLuaError(const char *pszModId, const char *pszContext, const char *ps
 // Calls the function below nArgs arguments as mod pszModId. On an error the
 // message is reported, the stack is left as it was below the function, and
 // the result is false.
-bool ProtectedCall(lua_State *L, int nArgs, int nResults, const char *pszModId, const char *pszContext)
+bool ProtectedCallError(lua_State *L, int nArgs, int nResults, const char *pszModId, const char *pszContext, char *pszError, size_t lErrorSize)
 {
     char szOuterMod[sizeof(g_ModLua.szCurrentModId)];
     SDL_strlcpy(szOuterMod, g_ModLua.szCurrentModId, sizeof(szOuterMod));
@@ -322,12 +323,20 @@ bool ProtectedCall(lua_State *L, int nArgs, int nResults, const char *pszModId, 
     ModLuaProfileLeave();
     lua_remove(L, lFunction);
     if (lErr != LUA_OK) {
-        ReportLuaError(g_ModLua.szCurrentModId, pszContext, lErr == LUA_ERRMEM ? "not enough memory" : lua_tostring(L, -1));
+        const char *pszMessage = lErr == LUA_ERRMEM ? "not enough memory" : lua_tostring(L, -1);
+        ReportLuaError(g_ModLua.szCurrentModId, pszContext, pszMessage);
+        if (pszError)
+            SDL_strlcpy(pszError, pszMessage ? pszMessage : "error", lErrorSize);
         lua_pop(L, 1);
     }
     SDL_strlcpy(g_ModLua.szCurrentModId, szOuterMod, sizeof(g_ModLua.szCurrentModId));
     g_ModLua.lCurrentMod = lOuterModIndex;
     return lErr == LUA_OK;
+}
+
+bool ProtectedCall(lua_State *L, int nArgs, int nResults, const char *pszModId, const char *pszContext)
+{
+    return ProtectedCallError(L, nArgs, nResults, pszModId, pszContext, 0, 0);
 }
 
 // Pushes a callback's function. False (nothing pushed) when it is switched off.
@@ -483,6 +492,7 @@ void PushJsonToLua(lua_State *L, const SModJson *pJson)
 struct SLuaToJson {
     uint32 lValues;
     bool bTooLarge;
+    bool bDescribe;
 };
 
 // Converts a Lua value to JSON; tables nested deeper than 32 levels, and
@@ -560,8 +570,26 @@ static SModJson *LuaToJson(lua_State *L, int idx, int depth, SLuaToJson *pState)
         return pObj;
     }
     default:
-        return ModJsonNewNull();
+        if (!pState->bDescribe)
+            return ModJsonNewNull();
+        SModJson *pText = ModJsonNewString(luaL_tolstring(L, lAbs, 0));
+        lua_pop(L, 1);
+        return pText;
     }
+}
+
+SModJson *ModLuaDescribeJson(lua_State *L, int lIndex)
+{
+    SLuaToJson Convert = { 0, false, true };
+    return LuaToJson(L, lIndex, 0, &Convert);
+}
+
+SModJson *ModLuaToJson(lua_State *L, int lIndex, bool *pbTooLarge)
+{
+    SLuaToJson Convert = { 0, false, false };
+    SModJson *pJson = LuaToJson(L, lIndex, 0, &Convert);
+    *pbTooLarge = Convert.bTooLarge;
+    return pJson;
 }
 
 // --- Lua API functions ---
@@ -591,6 +619,41 @@ static int LuaObmOn(lua_State *L)
     SDL_strlcpy(Item.szEvent, pszEvent, sizeof(Item.szEvent));
     StoreCallback(L, 2, &Item.Callback);
     return 0;
+}
+
+static int LuaObmOff(lua_State *L)
+{
+    const char *pszEvent = luaL_checkstring(L, 1);
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    for (int32 i = 0; i < g_ModLua.lListenerCount; i++) {
+        SLuaListener &Item = g_ModLua.aListeners[i];
+        if (SDL_strcmp(Item.szEvent, pszEvent) != 0 || SDL_strcmp(Item.Callback.szModId, g_ModLua.szCurrentModId) != 0 ||
+            !PushCallback(L, Item.Callback))
+            continue;
+        const bool bSame = lua_rawequal(L, -1, 2) != 0;
+        lua_pop(L, 1);
+        if (!bSame)
+            continue;
+        ReleaseCallback(L, &Item.Callback);
+        Item.szEvent[0] = 0;
+        lua_pushboolean(L, 1);
+        return 1;
+    }
+    lua_pushboolean(L, 0);
+    return 1;
+}
+
+static void CompactListeners()
+{
+    int32 lKept = 0;
+    for (int32 i = 0; i < g_ModLua.lListenerCount; i++) {
+        if (!g_ModLua.aListeners[i].szEvent[0])
+            continue;
+        if (lKept != i)
+            g_ModLua.aListeners[lKept] = g_ModLua.aListeners[i];
+        lKept++;
+    }
+    g_ModLua.lListenerCount = lKept;
 }
 
 // A storage key as a file name: letters, digits, '_', '-' and '.', no "..",
@@ -653,7 +716,7 @@ static int LuaStorageWrite(lua_State *L)
         lua_pushboolean(L, 0);
         return 1;
     }
-    SLuaToJson Convert = { 0, false };
+    SLuaToJson Convert = { 0, false, false };
     SModJson *pJson = LuaToJson(L, 2, 0, &Convert);
     if (Convert.bTooLarge) {
         ModJsonFree(pJson);
@@ -739,6 +802,7 @@ static const luaL_Reg s_aObmFunctions[] = {
     { "log", LuaObmLog },
     { "warn", LuaObmWarn },
     { "on", LuaObmOn },
+    { "off", LuaObmOff },
     { "reload", LuaHotReload },
     { 0, 0 }
 };
@@ -784,6 +848,13 @@ static void RegisterObmGlobals(lua_State *L)
     ModLuaRegisterGame(L);
     ModLuaRegisterEquipment(L);
     ModLuaRegisterInstinct(L);
+    ModLuaRegisterTask(L);
+    ModLuaRegisterText(L);
+    ModLuaRegisterSave(L);
+    ModLuaRegisterMenu(L);
+    ModLuaRegisterObject(L);
+    ModLuaRegisterNav(L);
+    ModLuaRegisterControl(L);
     lua_setglobal(L, "obm");
 }
 
@@ -1166,6 +1237,8 @@ void FireEvent(const char *pszEvent, int nArgs)
     }
     if (nArgs > 0)
         lua_pop(L, nArgs);
+    if (g_ModLua.lCallDepth == 0)
+        CompactListeners();
 }
 
 void ClearCoroutines()
@@ -1203,7 +1276,7 @@ void ModRuntimeInit()
     for (int32 i = 0; i < MOD_LUA_MAX_PROJECTILES; i++)
         g_ModLua.aProjectiles[i].lOnHitRef = LUA_NOREF;
     // Safe mode runs the built-in mods only, and none of them may be on.
-    if (ModManagerSafeMode() && ModManagerActiveCount() == 0)
+    if (ModManagerSafeMode() && ModManagerActiveCount() == 0 && !DebugServerRunning())
         return;
     g_ModLua.L = lua_newstate(LuaAllocate, 0, luaL_makeseed(0));
     if (!g_ModLua.L) {
@@ -1214,7 +1287,9 @@ void ModRuntimeInit()
     lua_setwarnf(g_ModLua.L, LuaWarning, 0);
     lua_sethook(g_ModLua.L, InstructionWatchdog, LUA_MASKCOUNT, MOD_LUA_HOOK_STEP);
     BuildTemplateEnvironment(g_ModLua.L);
-    CreateModEnvironment(g_ModLua.L, "console");
+    SLuaModRecord *pConsole = CreateModEnvironment(g_ModLua.L, "console");
+    if (pConsole)
+        ModLuaRegisterDev(g_ModLua.L, pConsole);
     if (ModManagerActiveCount() > 0)
         LoadActiveLuaMods();
     FireEvent("init", 0);
@@ -1243,6 +1318,9 @@ void ModRuntimeShutdown()
     ModPropsClear();
     ReleaseApiStrings();
     if (g_ModLua.L) {
+        ModLuaDevShutdown();
+        ModLuaTasksClear();
+        ModLuaControlReset();
         ClearCoroutines();
         ClearSceneLuaState();
         lua_close(g_ModLua.L);
@@ -1257,6 +1335,7 @@ void ModRuntimeShutdown()
     g_ModLua.pRecFrames = 0;
     g_ModLua.lRecCount = 0;
     s_lTemplateRef = LUA_NOREF;
+    ModLuaEventsReset();
     SDL_zero(g_ModLua);
 }
 
@@ -1286,6 +1365,7 @@ void ModRuntimeReload()
 
 void ModRuntimeSceneUnload()
 {
+    ModLuaMenuSceneUnload();
     if (!g_ModLua.L) {
         ClearSceneLuaState();
         return;
@@ -1294,9 +1374,13 @@ void ModRuntimeSceneUnload()
         lua_pushstring(g_ModLua.L, g_ModLua.szLastScene);
         FireEvent("scene_unload", 1);
     }
+    ModLuaTasksClear();
+    ModLuaDevSceneUnload();
     g_ModLua.bCustomMissionRules = false;
     g_ModLua.fSceneElapsed = 0.0f;
+    ModLuaEventsReset();
     ModLuaGameReset();
+    ModLuaControlReset();
     g_ModLua.fFovScale = 1.0f;
     g_ModLua.fShakeTimer = 0.0f;
     g_ModLua.bLightTint = false;
@@ -1335,6 +1419,7 @@ void ModRuntimeFrame()
 {
     if (!g_ModLua.bInitialized || !g_ModLua.L)
         return;
+    ModLuaMenuFrame();
     // Handle live hot-reload requested via [F12] console or obm.reload().
     if (g_ModLua.bPendingHotReload) {
         const bool bWasConsole = g_ModLua.bConsoleOpen;
@@ -1385,7 +1470,8 @@ void ModRuntimeFrame()
     }
     char szScene[128];
     SceneBaseName(g_pEngineData->GetSceneName(), szScene, sizeof(szScene));
-    if (!g_ModLua.bSceneLoadedFired || SDL_strcasecmp(szScene, g_ModLua.szLastScene) != 0) {
+    const bool bSceneLoaded = !g_ModLua.bSceneLoadedFired || SDL_strcasecmp(szScene, g_ModLua.szLastScene) != 0;
+    if (bSceneLoaded) {
         if (g_ModLua.bSceneLoadedFired)
             ModRuntimeSceneUnload();
         SDL_strlcpy(g_ModLua.szLastScene, szScene, sizeof(g_ModLua.szLastScene));
@@ -1397,6 +1483,7 @@ void ModRuntimeFrame()
         lua_pushstring(g_ModLua.L, szScene);
         FireEvent("scene_loaded", 1);
     }
+    ModLuaSaveFrame(bSceneLoaded);
     float fDt = g_pSysInterface ? static_cast<float>(g_pSysInterface->DeltaFrameTime) : (1.0f / 60.0f);
     // A paused game reports no time; a long hitch counts as a quarter second.
     if (!(fDt > 0.0f))
@@ -1693,6 +1780,10 @@ void ModRuntimeFrame()
         }
     }
 
+    ModLuaEventsFrame();
+    ModLuaTasksFrame(fDt);
+    ModLuaControlFrame(fDt);
+    ModLuaDevFrame();
     lua_pushnumber(g_ModLua.L, fDt);
     FireEvent("frame", 1);
 }

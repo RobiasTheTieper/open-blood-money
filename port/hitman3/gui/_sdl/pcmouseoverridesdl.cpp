@@ -50,6 +50,7 @@
 #include "hitman3/gui/_sdl/menuportsdl.h"
 #include "openblood/crt.h"
 #include <SDL3/SDL.h>
+#include "engine/debug/_sdl/tracesdl.h"
 
 // Whether the PC version's keyboard and mouse handling applies: the setting is
 // on and the keyboard or mouse was used last (the PC tests the pad flag).
@@ -61,12 +62,7 @@ static bool PcMouseActive()
 // OPENBLOOD_TRACE_PCMOUSE=1 logs what the PC mouse does (the test runs).
 bool PcMouseTrace()
 {
-    static int s_lTrace = -1;
-    if (s_lTrace < 0) {
-        const char *pszTrace = SDL_getenv("OPENBLOOD_TRACE_PCMOUSE");
-        s_lTrace = pszTrace && pszTrace[0] && pszTrace[0] != '0';
-    }
-    return s_lTrace != 0;
+    return TraceLevelSDL(TRACE_PCMOUSE) != 0;
 }
 
 // Port copy of ZWeaponDetails::Update (src/hitman3/gui/menu/elements/weapondetails.cpp, 0x003d4b78).

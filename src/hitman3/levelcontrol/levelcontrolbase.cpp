@@ -1183,7 +1183,7 @@ void ZHM3LevelControl::IncAccidentKills(ZHM3Actor *pActor, bool bIgnoreDamage) {
 }
 
 // 0x003de778: ZHM3LevelControl::IncBodiesFound (96 bytes)
-void ZHM3LevelControl::IncBodiesFound(ZHM3Actor *pActor) {
+OBM_FN void ZHM3LevelControl::IncBodiesFound(ZHM3Actor *pActor) {
     if (!(pActor))
         return;
     if (pActor->IsAccidentKilled())

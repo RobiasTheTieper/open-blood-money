@@ -75,6 +75,7 @@ private:
 
 #include "engine/boids/boidsystem/boidsystem.h"
 #include "engine/system/sysinterface.h"
+#include "openblood/replaceable.h"
 
 // 0x00229acc: ZBoidSystem::ZBoidSystem (32 bytes)
 ZBoidSystem::ZBoidSystem(PF4::ZInterface *pPathFinder) : m_Pathfinder(pPathFinder), m_NextBoidID(0) {
@@ -87,7 +88,7 @@ void ZBoidSystem::AddBoid(ZBoid *boid) {
 }
 
 // 0x00229c08: ZBoidSystem::FrameUpdate (280 bytes)
-void ZBoidSystem::FrameUpdate() {
+OBM_FN void ZBoidSystem::FrameUpdate() {
     float timeStep = g_pSysInterface->DeltaFrameTime;
     if (timeStep != 0.0f) {
         int index;

@@ -21,6 +21,7 @@
 #include "engine/zstdlib/zmath.h"
 #include "engine/system/sysinterface.h"
 #include "engine/zstdlib/zbasegeom.h"
+#include "engine/debug/_sdl/tracesdl.h"
 
 enum {
     MIRROR_SUBLIST_NONE = 0xf,
@@ -303,10 +304,7 @@ void ZOldViewSDL::DrawMirror(ZOldDrawIdListMirror *pMirror, ZCameraViewEntrySDL 
     bool bVisible = pMirror->UpdateCameraSpace(&CameraSpace);
     // OPENBLOOD_TRACE_MIRRORS=1: every 100 frames, each mirror drawn and its
     // sub-list (the PC-data Mirror class, pc_shading, is drawn this way).
-    static int32 s_lTraceMirrors = -1;
-    if (s_lTraceMirrors < 0)
-        s_lTraceMirrors = SDL_getenv("OPENBLOOD_TRACE_MIRRORS") ? 1 : 0;
-    if (s_lTraceMirrors && g_pSysInterface->m_lFrameCount % 100 == 0) {
+    if (TraceLevelSDL(TRACE_MIRRORS) && g_pSysInterface->m_lFrameCount % 100 == 0) {
         ZGeomDrawEntry *pGeomDraw = pMirrorGeomViewEntry->DrawEntry();
         float Plane[4];
         pMirror->GetMirrorPlane(Plane);
@@ -338,7 +336,7 @@ void ZOldViewSDL::DrawMirror(ZOldDrawIdListMirror *pMirror, ZCameraViewEntrySDL 
         &Saved);
     for (uint32 a = 0; a != lNrEntries; a++) {
         DrawMirrorEntry(&pDrawEntries[a], bNoCharacters);
-        if (s_lTraceMirrors && g_pSysInterface->m_lFrameCount % 100 == 0) {
+        if (TraceLevelSDL(TRACE_MIRRORS) && g_pSysInterface->m_lFrameCount % 100 == 0) {
             ZPrimInstViewEntry *pPrimInst = pDrawEntries[a].m_pPrimInstViewEntry;
             ZGeomViewEntry *pGeomViewEntry = pPrimInst ? pPrimInst->m_pGeomViewEntry : 0;
             ZGeomDrawEntry *pGeomDraw = pGeomViewEntry ? pGeomViewEntry->DrawEntry() : 0;

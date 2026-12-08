@@ -6,9 +6,9 @@
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/sysinterfacesdl.h"
 #include <SDL3/SDL.h>
+#include "engine/debug/_sdl/tracesdl.h"
 
 namespace {
-int s_lEnabled = -1;
 Uint64 s_alTicks[PHYSICS_TRACE_COUNT];
 Uint32 s_alCalls[PHYSICS_TRACE_COUNT];
 Uint64 s_lWindowStart;
@@ -18,11 +18,7 @@ Uint32 s_lBodyMaxVertices;
 
 bool Enabled()
 {
-    if (s_lEnabled < 0) {
-        const char *pszValue = SDL_getenv("OPENBLOOD_TRACE_FRAMERATE");
-        s_lEnabled = pszValue && *pszValue && SDL_strcmp(pszValue, "0") != 0;
-    }
-    return s_lEnabled != 0;
+    return TraceLevelSDL(TRACE_FRAMERATE) != 0;
 }
 
 void Flush(Uint64 lNow)

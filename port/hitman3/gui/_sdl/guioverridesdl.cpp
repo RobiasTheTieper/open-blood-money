@@ -29,6 +29,7 @@
 #include "hitman3/characters/hm3items.h"
 #include "hitman3/hitman3/_sdl/reprisaloptionssdl.h"
 #include "engine/mods/_sdl/modmanager.h"
+#include "engine/mods/_sdl/modcontrol.h"
 
 // The copied game code below switches on enums without every value, as the game does.
 #pragma GCC diagnostic ignored "-Wswitch"
@@ -220,6 +221,77 @@ static bool ModernGameplayRequests(uint32 lRequests, ZOSD *pOSD, sUIState &UISta
         return true;
     }
     return false;
+}
+
+static int32 ModControlFindEntry(ZActionMenuBase *pMenu, const SModControlRequest &Request)
+{
+    for (uint32 i = 0; pMenu && !pMenu->m_bDisabled && i < pMenu->m_ActionEntrys.Count(); i++) {
+        const ZActionMenuBase::sActionEntry &Entry = pMenu->m_ActionEntrys[i];
+        const REF rObject = Entry.pActionObject ? Entry.pActionObject->GetRef() : 0;
+        if (EntryAction(Entry) != ZHM3ActionControl::eCancel && rObject == Request.rObject &&
+            (Request.lActionType < 0 || static_cast<int32>(Entry.m_eActionType) == Request.lActionType))
+            return static_cast<int32>(i);
+    }
+    return -1;
+}
+
+static bool ModControlAction(const SModControlRequest &Request, ZOSD *pOSD, sUIState &UIState, float &fContMenuOpenTime,
+    float &fContMenuCloseTime)
+{
+    if (Request.lMenu != MOD_CONTROL_MENU_PICKUP) {
+        ZActionMenu *pActions = pOSD->GetActionMenu();
+        const int32 lAction = ModControlFindEntry(pActions, Request);
+        if (lAction >= 0) {
+            fContMenuCloseTime = 0.0f;
+            RunActionFast(pOSD, ModernTakeEntry(pActions, lAction), UIState, fContMenuOpenTime);
+            return true;
+        }
+    }
+    if (Request.lMenu == MOD_CONTROL_MENU_ACTION)
+        return false;
+    ZPickupMenu *pPickups = pOSD->GetPickupMenu();
+    const int32 lPickup = ModControlFindEntry(pPickups, Request);
+    if (lPickup < 0)
+        return false;
+    ZActionMenuBase::sActionEntry Entry = ModernTakeEntry(pPickups, lPickup);
+    pPickups->ClearLastRetrieved();
+    if (Entry.pAction)
+        GetHM3GameData()->GetHitman()->OperateObject(Entry.pAction);
+    return true;
+}
+
+static bool ModControlEquip(const SModControlRequest &Request, ZHM3InventoryMenu *pInventory)
+{
+    ZHitman3 *pHitman = GetHM3GameData()->GetHitman();
+    if (Request.lType == MOD_CONTROL_REQUEST_HOLSTER) {
+        if (!pInventory || !pHitman->GetRHandItem())
+            return false;
+        pInventory->Holster();
+        return true;
+    }
+    ZGEOM *pGeom = ZGEOM::RefToPtr(Request.rObject);
+    if (!pGeom || !IsGeomType<ZItem>(pGeom) || !pHitman->InitInventoryPtr() || !pHitman->IsItemInInventory(Request.rObject))
+        return false;
+    pHitman->UseItem(static_cast<ZItem *>(pGeom));
+    return true;
+}
+
+static bool ModControlRequests(ZOSD *pOSD, sUIState &UIState, float &fContMenuOpenTime, float &fContMenuCloseTime,
+    ZHM3InventoryMenu *pInventory, bool bInventoryDisabled)
+{
+    SModControlRequest Request;
+    if (!PortModControlPendingRequest(&Request) || GetHM3GameData()->GetHitman()->IsDoingLinkActions())
+        return false;
+    if (Request.lType != MOD_CONTROL_REQUEST_ACTION) {
+        const bool bEquipped = !bInventoryDisabled && ModControlEquip(Request, pInventory);
+        PortModControlFinishRequest(bEquipped);
+        return bEquipped;
+    }
+    if (!(g_pSysInterface->FrameTime > fContMenuCloseTime + 0.5f))
+        return false;
+    const bool bActed = ModControlAction(Request, pOSD, UIState, fContMenuOpenTime, fContMenuCloseTime);
+    PortModControlFinishRequest(bActed);
+    return bActed;
 }
 
 // Port copy of ZGui::ClassFrameUpdate (src/hitman3/gui/gui.cpp, 0x003b5350).
@@ -447,6 +519,10 @@ void ZGui::ClassFrameUpdate()
         // Port: the modern controller layout's held and tapped buttons.
         const uint32 lModern = ammoInventory ? 0 : InputModernTakeRequests();
         if (lModern && ModernGameplayRequests(lModern, pOSD, m_sUIState, m_fContMenuOpenTime, m_fContMenuCloseTime)) {
+            return;
+        }
+        if (!ammoInventory &&
+            ModControlRequests(pOSD, m_sUIState, m_fContMenuOpenTime, m_fContMenuCloseTime, m_pInventoryMenu, m_bInventoryDisabled)) {
             return;
         }
         // The D-pad's inventory opens at once, as InventoryMenuOpen below opens it

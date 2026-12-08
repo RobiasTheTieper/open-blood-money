@@ -5175,7 +5175,7 @@ bool ZHitman3::DressPropertyIsWeaponsAllowed() {
 }
 
 // 0x00322d88: ZHitman3::OnProjectileHit (668 bytes)
-void ZHitman3::OnProjectileHit(SHitInfo *pHitInfo) {
+OBM_FN void ZHitman3::OnProjectileHit(SHitInfo *pHitInfo) {
     if (m_CurrentStatus & PLAYER_STATUS_Dead) {
         return;
     }
@@ -5282,7 +5282,7 @@ void ZHitman3::UpdateAdrenaline() {
 }
 
 // 0x003231e4: ZHitman3::OnZHM3Damage (44 bytes)
-void ZHitman3::OnZHM3Damage(ZHM3Damage *pDamage) {
+OBM_FN void ZHitman3::OnZHM3Damage(ZHM3Damage *pDamage) {
     TakeDamage(pDamage->m_fBaseDamage, pDamage->GetHitLocation(), pDamage->GetHitNormal(), 0, false);
 }
 
@@ -5318,7 +5318,7 @@ void ZHitman3::TakeDamage(float fDamage, float *vHitLocation, float *vHitNormal,
 }
 
 // 0x003233f0: ZHitman3::TakeDamageBase (536 bytes)
-void ZHitman3::TakeDamageBase(float fDamage) {
+OBM_FN void ZHitman3::TakeDamageBase(float fDamage) {
     if (m_bDeathSequenceActive) {
         return;
     }

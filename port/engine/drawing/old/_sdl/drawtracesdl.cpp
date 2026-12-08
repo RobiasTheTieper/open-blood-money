@@ -1,6 +1,7 @@
 #include "engine/drawing/old/_sdl/drawtracesdl.h"
 #include <SDL3/SDL_log.h>
 #include <SDL3/SDL_stdinc.h>
+#include "engine/debug/_sdl/tracesdl.h"
 
 enum {
     DRAWTRACE_ROWS = 96,
@@ -36,12 +37,7 @@ static uint32 s_lLastFrame;
 
 static int TraceLevel()
 {
-    static int s_lLevel = -1;
-    if (s_lLevel < 0) {
-        const char *pszLevel = SDL_getenv("OPENBLOOD_TRACE_DROPS");
-        s_lLevel = pszLevel ? SDL_atoi(pszLevel) : 0;
-    }
-    return s_lLevel;
+    return TraceLevelSDL(TRACE_DROPS);
 }
 
 bool DrawTraceEnabled()

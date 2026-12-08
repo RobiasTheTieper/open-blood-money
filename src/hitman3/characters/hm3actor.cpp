@@ -1620,7 +1620,7 @@ void ZHM3Actor::FireWeapon(REF rWeapon, bool bAim, float precision, bool bWantEv
 void ZHM3Actor::OnHitmanChangedClothes() {}
 
 // 0x0036f1a4: ZHM3Actor::TakeDamage (16 bytes)
-float ZHM3Actor::TakeDamage(float fDamage) {
+OBM_FN float ZHM3Actor::TakeDamage(float fDamage) {
     m_fHitpoints -= fDamage;
     return m_fHitpoints;
 }
@@ -2445,7 +2445,7 @@ bool ZHM3Actor::CCWeaponTriggersBloodSpray(ZItem *pWeapon) {
 }
 
 // 0x003724d0: ZHM3Actor::ManageDamage (724 bytes)
-void ZHM3Actor::ManageDamage(ZHM3Damage *pDamage) {
+OBM_FN void ZHM3Actor::ManageDamage(ZHM3Damage *pDamage) {
     SIKBoneCollision BoneColi;
     int iAnimMode;
     float fDamage;

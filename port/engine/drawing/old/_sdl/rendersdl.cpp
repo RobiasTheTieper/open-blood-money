@@ -19,6 +19,7 @@
 #include "engine/system/sysinput.h"
 #include "engine/system/debugbreak.h"
 #include <SDL3/SDL.h>
+#include "engine/debug/_sdl/tracesdl.h"
 
 extern bool g_bInNukeAndRestart;
 
@@ -41,6 +42,16 @@ SDL_GPUDevice *RenderDeviceSDL()
 uint32 RenderFrameRateSDL()
 {
     return FrameRateSDL();
+}
+
+bool RenderSavePictureSDL(const char *pszPath)
+{
+    return s_bGpuOpen && GpuSavePicture(&s_Gpu, pszPath);
+}
+
+uint8 *RenderReadPictureSDL(uint32 *pWidth, uint32 *pHeight)
+{
+    return s_bGpuOpen ? GpuReadPicture(&s_Gpu, pWidth, pHeight) : 0;
 }
 
 void RenderShutdownSDL()
@@ -287,13 +298,9 @@ void ZRenderSDL::Flip()
     if (m_bGpu)
         GpuEndFrame(&m_Gpu);
     const uint64 lPresentEnd = SDL_GetTicksNS();
-    static int32 s_lSlowPresentMs = -1;
-    if (s_lSlowPresentMs < 0) {
-        const char *pszSlow = SDL_getenv("OPENBLOOD_TRACE_SLOW_PRESENT");
-        s_lSlowPresentMs = pszSlow ? SDL_atoi(pszSlow) : 0;
-    }
-    if (s_lSlowPresentMs > 0 &&
-        (lPresentEnd - lPresentStart) + (lSceneEnd - lSceneStart) >= static_cast<uint64>(s_lSlowPresentMs) * SDL_NS_PER_MS) {
+    const int32 lSlowPresentMs = TraceLevelSDL(TRACE_SLOW_PRESENT);
+    if (lSlowPresentMs > 0 &&
+        (lPresentEnd - lPresentStart) + (lSceneEnd - lSceneStart) >= static_cast<uint64>(lSlowPresentMs) * SDL_NS_PER_MS) {
         const double dTick = 1000.0 / static_cast<double>(SDL_GetPerformanceFrequency());
         SDL_Log("slow render at frame %u: scene %.2f ms, present %.2f ms: upload %.2f (textures %u %.2f, meshes %u %.2f), passes %.2f, "
                 "calls %.2f, finish %.2f, scene submit %.2f, acquire %.2f, submit %.2f",

@@ -440,6 +440,10 @@
       "ZHM3LevelControl::PostInit2": {
         "port": "port/hitman3/levelcontrol/_sdl/levelcontroloverridesdl.cpp",
         "source_hash": "69b2c7a77f22d97e"
+      },
+      "ZHM3LevelControl::IncBodiesFound": {
+        "port": "port/hitman3/characters/_sdl/eventsoverridesdl.cpp",
+        "source_hash": "94bb6ff9cbdf77c5"
       }
     },
     "src/engine/fysix/ragdoll.cpp": {
@@ -540,6 +544,14 @@
       "ZHM3Actor::ClassFrameUpdate": {
         "port": "port/hitman3/characters/_sdl/actorframerateoverridesdl.cpp",
         "source_hash": "f628c7968afdea05"
+      },
+      "ZHM3Actor::ManageDamage": {
+        "port": "port/hitman3/characters/_sdl/eventsoverridesdl.cpp",
+        "source_hash": "d9f3f2f2bcfbb98b"
+      },
+      "ZHM3Actor::TakeDamage": {
+        "port": "port/hitman3/characters/_sdl/eventsoverridesdl.cpp",
+        "source_hash": "12185c7de6ccf9e2"
       }
     },
     "src/hitman3/characters/zhitman3.cpp": {
@@ -574,6 +586,18 @@
       "ZHitman3::UpdateBloodTrails": {
         "port": "port/hitman3/characters/_sdl/reprisaloverridesdl.cpp",
         "source_hash": "6d36b777c8995a25"
+      },
+      "ZHitman3::OnZHM3Damage": {
+        "port": "port/hitman3/characters/_sdl/eventsoverridesdl.cpp",
+        "source_hash": "c1ee5d393fc4d7b7"
+      },
+      "ZHitman3::OnProjectileHit": {
+        "port": "port/hitman3/characters/_sdl/eventsoverridesdl.cpp",
+        "source_hash": "6747af19aeb8d535"
+      },
+      "ZHitman3::TakeDamageBase": {
+        "port": "port/hitman3/characters/_sdl/eventsoverridesdl.cpp",
+        "source_hash": "f9eb78c5cd31808c"
       }
     },
     "src/hitman3/levelcontrol/levelcontrolm13.cpp": {
@@ -825,6 +849,12 @@
       "ZHM3CameraConsole::UpdateCameraPosition": {
         "port": "port/hitman3/camera/_sdl/poseoffsetoverridesdl.cpp",
         "source_hash": "d8a54e08b44e46b2"
+      }
+    },
+    "src/engine/boids/boidsystem/boidsystem.cpp": {
+      "ZBoidSystem::FrameUpdate": {
+        "port": "port/engine/boids/_sdl/boidsystemoverridesdl.cpp",
+        "source_hash": "2233fc7fb82aa59c"
       }
     }
   }

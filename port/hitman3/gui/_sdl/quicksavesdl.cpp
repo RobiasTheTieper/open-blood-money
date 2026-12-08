@@ -47,6 +47,8 @@ static bool s_bHasQuickSave;
 static bool s_bSuppressNextLoadPopup;
 // A mod's request (QuickSaveRequest): 0 none, 1 save, 2 load.
 static int32 s_lRequest;
+static int32 s_lRequestSlot;
+static char s_szRequestName[OBM_SAVE_SLOT_NAME_MAX];
 
 static void ShowMessage(const char *pszText)
 {
@@ -109,6 +111,53 @@ static bool QuickLoad()
     return true;
 }
 
+static IHM3SaveInterface *SaveInterface()
+{
+    return static_cast<ZHM3MenuElements *>(g_pGameData->GetMenuElements())->GetSaveInterface();
+}
+
+static bool SlotLoadable(int32 lSlot)
+{
+    SObmSaveSlotInfo aSlots[8];
+    const int32 lCount = SaveSlotList(aSlots, 8);
+    return lSlot >= 0 && lSlot < lCount && aSlots[lSlot].bLoadable;
+}
+
+static void SlotSave(int32 lSlot)
+{
+    IHM3SaveInterface *pSaveInterface = SaveInterface();
+    if (!pSaveInterface)
+        return;
+    SaveSetNextSlotName(s_szRequestName);
+    pSaveInterface->SetSaveGameSlot(lSlot);
+    const bool bSaved = pSaveInterface->SaveGame(false) == IHM3SaveInterface::SUCCESS;
+    if (bSaved)
+        pSaveInterface->IncNumOfSaves();
+    SDL_Log("save slot %d: %s", static_cast<int>(lSlot + 1), bSaved ? "saved" : "failed");
+    ShowMessage(bSaved ? "AllLevels/Interface/SaveLoad/ProgressSaved" : "AllLevels/Interface/SaveLoad/SaveFailed");
+}
+
+static bool SlotLoad(int32 lSlot)
+{
+    IHM3SaveInterface *pSaveInterface = SaveInterface();
+    if (!pSaveInterface || !SlotLoadable(lSlot))
+        return false;
+    pSaveInterface->SetSaveGameSlot(lSlot);
+    SDL_Log("load slot %d", static_cast<int>(lSlot + 1));
+    s_bSuppressNextLoadPopup = true;
+    if (pSaveInterface->LoadGame(false) == IHM3SaveInterface::SUCCESS)
+        return true;
+    s_bSuppressNextLoadPopup = false;
+    return false;
+}
+
+void QuickSaveRequestSlot(int32 lSlot, bool bLoad, const char *pszName)
+{
+    s_lRequest = bLoad ? 4 : 3;
+    s_lRequestSlot = lSlot;
+    SDL_strlcpy(s_szRequestName, pszName ? pszName : "", sizeof(s_szRequestName));
+}
+
 static bool ActionKeyPressed(int32 lAction, bool *pbWasDown)
 {
     const bool bDown = InputActionHeld(lAction);
@@ -135,6 +184,10 @@ bool QuickSaveFrame()
     }
     const int32 lRequest = s_lRequest;
     s_lRequest = 0;
+    if (lRequest == 3 && CanQuickSave())
+        SlotSave(s_lRequestSlot);
+    if (lRequest == 4 && CanQuickSave() && SlotLoad(s_lRequestSlot))
+        return true;
     bool bSave = ActionKeyPressed(INPUT_ACTION_QUICK_SAVE, &s_bSaveKeyDown) || lRequest == 1;
     bool bLoad = ActionKeyPressed(INPUT_ACTION_QUICK_LOAD, &s_bLoadKeyDown) || lRequest == 2;
     if (!(bSave || bLoad) || !CanQuickSave())
