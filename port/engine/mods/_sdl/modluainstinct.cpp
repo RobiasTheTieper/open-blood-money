@@ -6,6 +6,7 @@
 
 #include "engine/mods/_sdl/modluastate.h"
 #include "engine/mods/_sdl/modluainstinct.h"
+#include "engine/audio/audioutils.h"
 #include "engine/audio/sounddefowner.h"
 #include "engine/audio/soundengine/sound.h"
 #include "engine/enginedata/eventbuffer.h"
@@ -58,6 +59,9 @@ static const float FUZZY_GAZE_OUTER_COLLIDER_SIZE = 100.0f;
 // The OSD sounds Reprisal plays when Instinct turns on and off.
 static const int32 INSTINCT_SOUND_ON = OSDSND_InScopeCamera;
 static const int32 INSTINCT_SOUND_OFF = OSDSND_Hint_PipDisabled;
+// The last of them played. In the PC and PS2 data sound 16 is the scope's
+// breathing, a loop the scope stops as it closes, so the next change stops it.
+static SREF s_rInstinctSound = 0;
 
 OBM_PRIVATE_MEMBER(InstinctActionDistCheck, ZActionController, ZDistCheck, m_DistCheck);
 OBM_PRIVATE_MEMBER(InstinctPlaceBombGeoms, ZPlaceBomb, REFTAB, m_AffectedGeoms);
@@ -666,11 +670,19 @@ static int LuaInstinctSound(lua_State *L)
 {
     const int32 lSound = lua_toboolean(L, 1) ? INSTINCT_SOUND_ON : INSTINCT_SOUND_OFF;
     ZSDOwner *pOwner = g_pGameData ? g_pGameData->GetOSDSoundDef() : 0;
+    // Port: StopCurrentSound stops only a sound still inside the owner's
+    // one-channel window, which the breathing loop outlasts, so it played on.
+    const SREF rStopped = s_rInstinctSound;
+    if (g_pEngineData)
+        Audio::StopSound(s_rInstinctSound);
     if (pOwner) {
         pOwner->StopCurrentSound();
-        if (static_cast<uint32>(lSound) < pOwner->GetEnumSize())
-            pOwner->PlaySound(lSound);
+        ZSoundObject *pSound = static_cast<uint32>(lSound) < pOwner->GetEnumSize() ? pOwner->PlaySound(lSound) : 0;
+        if (pSound && g_pEngineData)
+            s_rInstinctSound = g_pEngineData->SPtrToRef(pSound);
     }
+    if (TraceInstinct())
+        SDL_Log("instinct: sound %d, stopped ref=%x, playing ref=%x", lSound, rStopped, s_rInstinctSound);
     return 0;
 }
 

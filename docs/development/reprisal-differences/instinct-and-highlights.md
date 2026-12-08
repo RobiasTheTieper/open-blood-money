@@ -177,7 +177,13 @@ volume (+0x17c) the first time and scales that, so repeated calls do not compoun
 
 Differences: the grey itself is the port's (the post filter's saturation taken to 0 by the blend),
 since the `PostFilterSet` data is encrypted; it has no vignette. On the PC's data, OSD sounds 16
-and 17 are the in-scope camera and pip-disabled hint sounds, not Reprisal's Instinct sounds. The
+and 17 are the in-scope camera and pip-disabled hint sounds, not Reprisal's Instinct sounds. Sound 16
+there is the scope's breathing, a loop that outlasts the OSD sounds' one-channel window, so
+`StopCurrentSound` did not stop it and 47 went on breathing after Instinct ended; the port stops the
+last Instinct sound itself at each change, so the breathing plays only while Instinct is on
+(`OPENBLOOD_TRACE_INSTINCT=1` logs each sound played and stopped, `instinct: sound` lines; with
+`OPENBLOOD_SOUND_LOG=1` the breathing's container was still live at the end of an M06 run after two
+uses, and is now removed as Instinct turns off). The
 touch button's lit state is the touch layer's own toggle, which stays lit after the map turns
 Instinct off (one tap turns it on again, as in Reprisal).
 
