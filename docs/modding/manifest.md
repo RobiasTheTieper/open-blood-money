@@ -30,6 +30,7 @@
 | `subtitle` | `""` | Line under the title |
 | `start_scene` | `""` | Scene the gamemode is meant to start in, such as `"Hideout/Hideout_Main"` |
 | `separate_save` | `false` | When true and this gamemode is active, the game's profile saves (`*.obmprofile.json`) go to `mod_saves/<gamemode id>/` in the user directory instead, so the gamemode does not touch the campaign's saves |
+| `main_menu` | `false` | When true the gamemode is not one of Quick Play's choices: it gets its own entry on the launcher's main menu, named by `title`, whose page shows its settings and the main missions, and it runs only in a game started from there. The first such gamemode gets the entry; the [Randomiser](randomiser.md) is one |
 
 `settings` entries:
 

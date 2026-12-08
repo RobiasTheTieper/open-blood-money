@@ -43,6 +43,8 @@ struct SModManagerState {
     int32 alActiveOrder[MOD_MAX_COUNT];
     int32 lActiveOrderCount;
     char szActiveGamemode[64];
+    // The main-menu gamemode this game runs (ModManagerSetLaunchGamemode).
+    char szLaunchGamemode[64];
     char szActiveCustomLevel[64];
     char szSaveFolder[96];
     SModVfsPrefix aPrefixes[MOD_VFS_PREFIX_CACHE];
@@ -461,6 +463,7 @@ static bool ParseManifest(SModPackage *pPackage, SModInfo *pOut, char *pszError,
         SDL_strlcpy(pOut->szGamemodeSubtitle, ModJsonString(pMode, "subtitle", ""), sizeof(pOut->szGamemodeSubtitle));
         SDL_strlcpy(pOut->szGamemodeStartScene, ModJsonString(pMode, "start_scene", ""), sizeof(pOut->szGamemodeStartScene));
         pOut->bSeparateSave = ModJsonBool(pMode, "separate_save", false);
+        pOut->bMenuGamemode = ModJsonBool(pMode, "main_menu", false);
     }
     pOut->eCategory = ParseCategory(ModJsonString(pRoot, "category", ""), pOut->bHasGamemode, pOut);
     pOut->bContracts = ModJsonBool(pRoot, "contracts", false);
@@ -892,7 +895,9 @@ static bool BuiltinToggledOn(const SModInfo &Mod)
     return !bAnyToggle;
 }
 
-static bool GamemodeAvailable(const SModInfo &Mod)
+// Whether a gamemode mod can run: a built-in one toggled on, or an enabled
+// installed one.
+static bool GamemodeUsable(const SModInfo &Mod)
 {
     if (Mod.bError || !Mod.bHasGamemode)
         return false;
@@ -901,10 +906,19 @@ static bool GamemodeAvailable(const SModInfo &Mod)
     return !s_Mods.bSafeMode && Mod.bEnabled;
 }
 
+// A gamemode Quick Play offers: a main-menu one has its own entry instead.
+static bool GamemodeAvailable(const SModInfo &Mod)
+{
+    return GamemodeUsable(Mod) && !Mod.bMenuGamemode;
+}
+
 static bool IsSelected(const SModInfo &Mod)
 {
     if (Mod.bError)
         return false;
+    // A main-menu gamemode runs only for a game started from its entry.
+    if (Mod.bHasGamemode && Mod.bMenuGamemode)
+        return !s_Mods.bSafeMode && GamemodeUsable(Mod) && SDL_strcasecmp(Mod.szGamemodeId, s_Mods.szLaunchGamemode) == 0;
     if (Mod.bBuiltin) {
         if (!BuiltinToggledOn(Mod))
             return false;
@@ -1201,6 +1215,11 @@ void ModManagerRefresh()
             SDL_strlcpy(s_Mods.szActiveGamemode, pszMode, sizeof(s_Mods.szActiveGamemode));
             for (int32 i = 0; i < s_Mods.lModCount; i++) {
                 if (s_Mods.aMods[i].bHasGamemode && SDL_strcasecmp(s_Mods.aMods[i].szGamemodeId, pszMode) == 0) {
+                    // A main-menu gamemode runs as if started from its entry.
+                    if (s_Mods.aMods[i].bMenuGamemode) {
+                        SDL_strlcpy(s_Mods.szLaunchGamemode, pszMode, sizeof(s_Mods.szLaunchGamemode));
+                        s_Mods.szActiveGamemode[0] = 0;
+                    }
                     if (!s_Mods.aMods[i].bBuiltin)
                         s_Mods.aMods[i].bEnabled = true;
                 }
@@ -1413,6 +1432,25 @@ void ModManagerDisableAll()
     ModManagerSave();
 }
 
+const SModInfo *ModManagerMenuGamemode()
+{
+    if (s_Mods.bSafeMode)
+        return 0;
+    for (int32 i = 0; i < s_Mods.lModCount; i++) {
+        if (s_Mods.aMods[i].bMenuGamemode && GamemodeUsable(s_Mods.aMods[i]))
+            return &s_Mods.aMods[i];
+    }
+    return 0;
+}
+
+void ModManagerSetLaunchGamemode(const char *pszId)
+{
+    if (SDL_strcasecmp(s_Mods.szLaunchGamemode, pszId ? pszId : "") == 0)
+        return;
+    SDL_strlcpy(s_Mods.szLaunchGamemode, pszId ? pszId : "", sizeof(s_Mods.szLaunchGamemode));
+    RecomputeActivation();
+}
+
 int32 ModManagerGamemodeChoiceCount()
 {
     int32 lCount = 1; // 0 = CAMPAIGN
@@ -1473,18 +1511,25 @@ void ModManagerSetActiveGamemodeChoice(int32 lChoice)
     ModManagerSave();
 }
 
+// The gamemode this game runs: a main-menu one started from its entry, else
+// Quick Play's choice.
+static const char *RunningGamemodeId()
+{
+    return s_Mods.szLaunchGamemode[0] ? s_Mods.szLaunchGamemode : s_Mods.szActiveGamemode;
+}
+
 const char *ModManagerActiveGamemodeId()
 {
-    return s_Mods.bSafeMode ? "" : s_Mods.szActiveGamemode;
+    return s_Mods.bSafeMode ? "" : RunningGamemodeId();
 }
 
 const SModInfo *ModManagerActiveGamemodeMod()
 {
-    if (s_Mods.bSafeMode || !s_Mods.szActiveGamemode[0])
+    const char *pszId = RunningGamemodeId();
+    if (s_Mods.bSafeMode || !pszId[0])
         return 0;
     for (int32 i = 0; i < s_Mods.lModCount; i++) {
-        if (GamemodeAvailable(s_Mods.aMods[i]) &&
-            SDL_strcasecmp(s_Mods.aMods[i].szGamemodeId, s_Mods.szActiveGamemode) == 0)
+        if (GamemodeUsable(s_Mods.aMods[i]) && SDL_strcasecmp(s_Mods.aMods[i].szGamemodeId, pszId) == 0)
             return &s_Mods.aMods[i];
     }
     return 0;

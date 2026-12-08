@@ -157,6 +157,10 @@ struct SModInfo {
     int32 lToggleCount;
     bool bHasGamemode;
     bool bSeparateSave;
+    // The gamemode's "main_menu": true. It has its own entry on the launcher's
+    // main menu instead of a place among Quick Play's gamemodes, and runs only
+    // for a game the launcher starts from there (ModManagerSetLaunchGamemode).
+    bool bMenuGamemode;
     // True when mod.json sets "contracts": true, enabling the launcher's Contracts menu.
     bool bContracts;
     // The package could not be used (invalid id, duplicate id, bad mod.json):
@@ -217,7 +221,14 @@ bool ModManagerMoveUp(int32 lIndex);
 bool ModManagerMoveDown(int32 lIndex);
 void ModManagerDisableAll();
 
-// Mutually exclusive gamemode selector (index 0 is always "CAMPAIGN").
+// The first available gamemode with "main_menu": true, or 0.
+const SModInfo *ModManagerMenuGamemode();
+// The main-menu gamemode the next game runs (its gamemode id), or "" for none.
+// Not saved: Play, Quick Play and Contracts start with "".
+void ModManagerSetLaunchGamemode(const char *pszId);
+
+// Mutually exclusive gamemode selector (index 0 is always "CAMPAIGN"). It
+// leaves out the main-menu gamemodes.
 int32 ModManagerGamemodeChoiceCount();
 const char *ModManagerGamemodeChoiceTitle(int32 lChoice);
 const char *ModManagerGamemodeChoiceId(int32 lChoice);

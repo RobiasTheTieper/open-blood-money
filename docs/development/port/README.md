@@ -30,7 +30,7 @@ The mobile builds produce unsigned arm64 packages under `build/release/`. Run `p
 | [frame-rate.md](../../guide/frame-rate.md), [resolution-and-widescreen.md](../../guide/resolution-and-widescreen.md) | Frame rates above 30, resolutions and aspect ratios |
 | [enhancements.md](../../guide/enhancements.md) | Optional graphics and gameplay enhancements (mipmaps, FXAA, SSAO, field of view, quick save, photo mode and more) |
 | [modding.md](../../modding/README.md) | Lua mods, their manifest and the `obm` API, and the built-in mods the port ships (rating, cheat menu, photo mode, Instinct, HUD styles and the Randomiser) |
-| [randomiser.md](../../modding/randomiser.md) | The Randomiser, a mod shipped with the port: difficulties, what each part changes, how rules are checked, codes, and curating a level's data |
+| [randomiser.md](../../modding/randomiser.md) | The Randomiser, a built-in gamemode on the launcher's main menu: difficulties, what each part changes, how rules are checked, codes, and curating a level's data |
 | [debug-ui.md](debug-ui.md), [stability.md](stability.md) | The debug overlay, the stress harness, crash reports and what they found |
 | [native-width-audit.md](native-width-audit.md), [platform-symbols.md](platform-symbols.md), [../elf-only-data.md](../elf-only-data.md) | 64-bit layouts, platform symbols, data defined in source |
 

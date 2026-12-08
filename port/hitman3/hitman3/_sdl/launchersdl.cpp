@@ -32,6 +32,8 @@ enum ELauncherScreen {
     LAUNCHER_SCREEN_CONTRACTS,
     LAUNCHER_SCREEN_MODS,
     LAUNCHER_SCREEN_SETTINGS,
+    // A main-menu gamemode's page (ModManagerMenuGamemode): the Randomiser.
+    LAUNCHER_SCREEN_RANDOMISER,
     LAUNCHER_SCREEN_COUNT
 };
 
@@ -1092,7 +1094,8 @@ static void EndPage(int32 lScreenKey)
         int32 lFirst = 0;
         while (lFirst < lCount - 1 && lFirst < PAGE_MAX_ROWS && !s_Page.abEnabled[lFirst])
             lFirst++;
-        if (lStep < 0 && s_Page.lFocus <= lFirst && (lScreenKey == LAUNCHER_SCREEN_MODS || lScreenKey == LAUNCHER_SCREEN_CONTRACTS)) {
+        if (lStep < 0 && s_Page.lFocus <= lFirst &&
+            (lScreenKey == LAUNCHER_SCREEN_MODS || lScreenKey == LAUNCHER_SCREEN_CONTRACTS || lScreenKey == LAUNCHER_SCREEN_RANDOMISER)) {
             s_bBackFocused = true;
             lStep = 0;
         }
@@ -1721,14 +1724,20 @@ static void Back()
         ModManagerSave();
         return;
     }
-    if (s_Launcher.eScreen == LAUNCHER_SCREEN_SETTINGS || s_Launcher.eScreen == LAUNCHER_SCREEN_QUICK_START)
+    if (s_Launcher.eScreen == LAUNCHER_SCREEN_SETTINGS || s_Launcher.eScreen == LAUNCHER_SCREEN_QUICK_START ||
+        s_Launcher.eScreen == LAUNCHER_SCREEN_RANDOMISER)
         SettingsSave();
+    if (s_Launcher.eScreen == LAUNCHER_SCREEN_RANDOMISER)
+        ModManagerSave();
     s_lDraggingSliderRow = -1;
     s_Launcher.eScreen = LAUNCHER_SCREEN_MAIN;
 }
 
-static void StartGame(bool bQuickStart)
+// pszGamemode: the main-menu gamemode the game runs (the Randomiser's page),
+// "" for none.
+static void StartGame(bool bQuickStart, const char *pszGamemode = "")
 {
+    ModManagerSetLaunchGamemode(pszGamemode);
     if (bQuickStart)
         SettingsSave();
     s_bQuickStart = bQuickStart;
@@ -1746,6 +1755,7 @@ struct SMainMenuItem {
 enum EMainMenuAction {
     MAIN_ACT_PLAY = 0,
     MAIN_ACT_MISSIONS,
+    MAIN_ACT_RANDOMISER,
     MAIN_ACT_CONTRACTS,
     MAIN_ACT_MODS,
     MAIN_ACT_SETTINGS,
@@ -1759,7 +1769,7 @@ static void DrawMainScreen()
     const bool bContracts = ModManagerContractsEnabled();
     const char *pszChoose = "Choose a Blood Money PC installation first.";
 
-    SMainMenuItem aItems[6];
+    SMainMenuItem aItems[8];
     int32 lItemCount = 0;
 
     SDL_strlcpy(aItems[lItemCount].szLabel, bReady ? "PLAY" : "SELECT PC DATA", sizeof(aItems[0].szLabel));
@@ -1775,6 +1785,15 @@ static void DrawMainScreen()
     aItems[lItemCount].bEnabled = bReady;
     aItems[lItemCount].lAction = MAIN_ACT_MISSIONS;
     lItemCount++;
+
+    if (const SModInfo *pMenuMode = ModManagerMenuGamemode()) {
+        SDL_strlcpy(aItems[lItemCount].szLabel, Upper(pMenuMode->szGamemodeTitle), sizeof(aItems[0].szLabel));
+        aItems[lItemCount].pszHelp =
+            bReady ? "Pick a mission and play it with new targets, kill conditions and complications, from a code you can share." : pszChoose;
+        aItems[lItemCount].bEnabled = bReady;
+        aItems[lItemCount].lAction = MAIN_ACT_RANDOMISER;
+        lItemCount++;
+    }
 
     if (bContracts) {
         const int32 lContracts = ModContractsCount();
@@ -1812,15 +1831,23 @@ static void DrawMainScreen()
     aItems[lItemCount].lAction = MAIN_ACT_QUIT;
     lItemCount++;
 
-    const float fFontSize = lItemCount > 5 ? Scaled(78.0f) : Scaled(92.0f);
-    const float fStride = lItemCount > 5 ? Scaled(84.0f) : Scaled(96.0f);
+    // Smaller as the menu grows, to keep clear of the footer.
+    float fFontSize = Scaled(92.0f);
+    float fStride = Scaled(96.0f);
+    if (lItemCount > 6) {
+        fFontSize = Scaled(70.0f);
+        fStride = Scaled(76.0f);
+    } else if (lItemCount > 5) {
+        fFontSize = Scaled(78.0f);
+        fStride = Scaled(84.0f);
+    }
     const float fPadX = Scaled(22.0f);
     const float fPadY = Scaled(3.0f);
     const ImVec2 GroupOrigin = ImGui::GetCursorScreenPos();
     const float fTextX = GroupOrigin.x + fPadX;
 
     // Pass 1: hit buttons & input updates so focus is current before animating.
-    ImVec2 aTextSizes[6];
+    ImVec2 aTextSizes[8];
     int32 lTriggered = -1;
     for (int32 i = 0; i != lItemCount; i++) {
         const int32 lIdx = s_Page.lCount++;
@@ -1882,6 +1909,11 @@ static void DrawMainScreen()
             ModContractsClearActive();
             ResetFocus(LAUNCHER_SCREEN_QUICK_START);
             s_Launcher.eScreen = LAUNCHER_SCREEN_QUICK_START;
+            break;
+        case MAIN_ACT_RANDOMISER:
+            ModContractsClearActive();
+            ResetFocus(LAUNCHER_SCREEN_RANDOMISER);
+            s_Launcher.eScreen = LAUNCHER_SCREEN_RANDOMISER;
             break;
         case MAIN_ACT_CONTRACTS:
             ModContractsRefresh();
@@ -4774,6 +4806,85 @@ static void DrawContractCard(const ImVec2 &Min, float fWidth)
     pDraw->AddText(BodyFont(), Scaled(17.0f), ImVec2(Min.x, y), COLOR_BODY, pC->szBriefing, 0, fWidth);
 }
 
+// The Randomiser's page: its contract options, the game's difficulty, and
+// the main missions it plays (A Vintage Year to Amendment XXV); choosing one
+// starts it there with the Randomiser running, which nothing else starts.
+// Quick Play's loadout goes with it, as its Random loadout may replace it.
+static int32 s_lRandomiserFocusMission = -1;
+
+static int32 MenuGamemodeIndex(const SModInfo *pMode)
+{
+    const int32 lCount = ModManagerCount();
+    for (int32 i = 0; pMode && i < lCount; i++) {
+        if (ModManagerGet(i) == pMode)
+            return i;
+    }
+    return -1;
+}
+
+static void DrawRandomiserPage(float fListBottom)
+{
+    EnsureQuickArt();
+    BeginPage(LAUNCHER_SCREEN_RANDOMISER);
+    const float fListHeight = SDL_max(fListBottom - ImGui::GetCursorScreenPos().y, Scaled(120.0f));
+    BeginScrollList("Randomiser", fListHeight);
+    s_lRandomiserFocusMission = -1;
+    const SModInfo *pMode = ModManagerMenuGamemode();
+    const int32 lMod = MenuGamemodeIndex(pMode);
+    if (lMod >= 0) {
+        GroupLabel("CONTRACT");
+        for (int32 s = 0; s < pMode->lSettingCount; s++) {
+            if (ModManagerSettingVisible(lMod, s))
+                ModSettingRow(lMod, s, pMode->szDescription);
+        }
+        GroupLabel("MISSION");
+        int32 lDifficulty = s_iDifficulty;
+        if (ChoiceRow("Game difficulty", "The game's own difficulty, as in Quick Play.", &lDifficulty,
+                static_cast<int32>(IM_ARRAYSIZE(s_Difficulties)), s_Difficulties)) {
+            s_iDifficulty = lDifficulty;
+            Settings().lLastDifficulty = lDifficulty;
+        }
+        // Death of a Showman and Requiem are not played.
+        const int32 lLast = static_cast<int32>(IM_ARRAYSIZE(s_MissionNames)) - 2;
+        for (int32 lMission = LEVEL_M01; lMission <= lLast; lMission++) {
+            const int32 lRow = s_Page.lCount;
+            char szNumber[8];
+            SDL_snprintf(szNumber, sizeof(szNumber), "%02d", static_cast<int>(lMission));
+            if (ActionRow(s_MissionNames[lMission], "Start this mission with a new contract, or the one the Code names.", szNumber, CanPlay())) {
+                s_iMission = lMission;
+                ModContractsSetActive("");
+                ModManagerSave();
+                StartGame(true, pMode->szGamemodeId);
+            }
+            if (s_Page.lFocus == lRow)
+                s_lRandomiserFocusMission = lMission;
+        }
+    }
+    ImGui::Dummy(ImVec2(0.0f, Scaled(16.0f)));
+    EndScrollList();
+    EndPage(LAUNCHER_SCREEN_RANDOMISER);
+}
+
+// The focused mission's picture, or what the Randomiser does.
+static void DrawRandomiserCard(const ImVec2 &Min, float fWidth)
+{
+    if (s_lRandomiserFocusMission < 0) {
+        DrawHelpCard(Min, fWidth, "RANDOMISER",
+            "Pick a mission to play it with new targets, kill conditions and complications.\n\n"
+            "Every contract comes from a code, shown in the dossier in the game. Type one in Code to play that "
+            "contract again, or share it so others can race it.\n\nPlay and Quick Play are never randomised.");
+        return;
+    }
+    ImDrawList *pDraw = ImGui::GetWindowDrawList();
+    const ImVec2 Max(Min.x + fWidth, Min.y + fWidth * 0.62f);
+    DrawMissionTile(pDraw, s_lRandomiserFocusMission, Min, Max, 1.0f, 0.0f, false);
+    const float fY = Max.y + Scaled(18.0f);
+    pDraw->AddText(BodyFont(), Scaled(17.0f), ImVec2(Min.x, fY), COLOR_BODY,
+        "New targets among the people in the level, kill conditions and complications. The contract's code shows in the "
+        "dossier; restarting the mission replays it until it is completed.",
+        0, fWidth);
+}
+
 static const char *PageTitle(ELauncherScreen screen)
 {
     switch (screen) {
@@ -4785,6 +4896,10 @@ static const char *PageTitle(ELauncherScreen screen)
         return s_szModPageId[0] ? s_szModPageTitle : "MODS";
     case LAUNCHER_SCREEN_SETTINGS:
         return "SETTINGS";
+    case LAUNCHER_SCREEN_RANDOMISER: {
+        const SModInfo *pMode = ModManagerMenuGamemode();
+        return pMode ? Upper(pMode->szGamemodeTitle) : "";
+    }
     default:
         return "";
     }
@@ -5330,9 +5445,13 @@ static void DrawFrame()
                 DrawContractsPage(fListBottom);
             else if (screen == LAUNCHER_SCREEN_MODS)
                 DrawModsPage(fListBottom);
+            else if (screen == LAUNCHER_SCREEN_RANDOMISER)
+                DrawRandomiserPage(fListBottom);
             ImGui::EndGroup();
             if (screen == LAUNCHER_SCREEN_CONTRACTS)
                 DrawContractCard(ImVec2(origin.x + fMargin, fSidebarTop), fSidebarW);
+            else if (screen == LAUNCHER_SCREEN_RANDOMISER)
+                DrawRandomiserCard(ImVec2(origin.x + fMargin, fSidebarTop), fSidebarW);
             else if (screen == LAUNCHER_SCREEN_MODS)
                 DrawModCard(ImVec2(origin.x + fMargin, fSidebarTop), fSidebarW);
         }
@@ -5768,6 +5887,8 @@ bool LauncherRun()
     }
     if (pszScreen && SDL_strcasecmp(pszScreen, "mods") == 0)
         s_Launcher.eScreen = LAUNCHER_SCREEN_MODS;
+    if (pszScreen && SDL_strcasecmp(pszScreen, "randomiser") == 0 && ModManagerMenuGamemode())
+        s_Launcher.eScreen = LAUNCHER_SCREEN_RANDOMISER;
     if (const char *pszMission = SDL_getenv("OPENBLOOD_LAUNCHER_MISSION"))
         s_iMission = SDL_max(CliResolveMissionIndex(pszMission), static_cast<int>(LEVEL_M01));
     if (pszScreen && (SDL_strcasecmp(pszScreen, "bindings") == 0 || SDL_strcasecmp(pszScreen, "buttons_defaults") == 0)) {
@@ -5788,6 +5909,9 @@ bool LauncherRun()
         // "back": the header's BACK, as Up from the top reaches it.
         s_bBackFocused = SDL_strcasecmp(pszRow, "back") == 0;
         s_alTabFocus[s_lTab] = SDL_max(SDL_atoi(pszRow), 0);
+        // Another page (contracts, mods, randomiser): its row.
+        if (s_Launcher.eScreen != LAUNCHER_SCREEN_SETTINGS)
+            s_alFocus[s_Launcher.eScreen] = SDL_max(SDL_atoi(pszRow), 0);
         s_bSettingsInOptions = !s_bBackFocused;
         s_Page.bScrollToFocus = true;
     }

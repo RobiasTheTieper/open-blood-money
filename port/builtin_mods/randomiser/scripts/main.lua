@@ -1,10 +1,13 @@
--- Randomiser: while the mod is enabled, every main mission gets new targets, kill
--- conditions and complications, and optionally a random start and exit, a
--- random loadout and shuffled items, all from a shareable code.
+-- Randomiser: a main mission with new targets, kill conditions and
+-- complications, and optionally a random start and exit, a random loadout and
+-- shuffled items, all from a shareable code.
 --
--- There is no window: a second into the mission the contract starts and the
--- dossier on the HUD shows it; it ends with the game's own mission complete
--- or mission failed. Its settings are on the mod's settings page.
+-- A gamemode with its own entry on the launcher's main menu ("main_menu"):
+-- it runs only in a game started from that page, where its settings are and
+-- the mission is picked; Play and Quick Play never run it. There is no
+-- window: a second into the mission the contract starts and the dossier on
+-- the HUD shows it; it ends with the game's own mission complete or mission
+-- failed.
 --
 -- Phases:
 --   "idle"         not in a mission
@@ -164,6 +167,14 @@ local function start_contract()
   local result = Apply.start(state.contract, Levels[state.level], markers_setting(),
     Rng.stream(state.contract.seed, "apply"))
   obm.log(string.format("contract started: %d items moved, %d placed", result.shuffled, result.spawned))
+  local start = state.contract.start
+  if start and start.outfit then
+    if result.disguised then
+      obm.mission.show_info("YOU START AS " .. string.upper(start.outfit_label), true)
+    else
+      obm.log("could not put 47 in " .. start.outfit)
+    end
+  end
   state.phase = "playing"
   state.start_time = obm.mission.level_time()
   state.elapsed = 0

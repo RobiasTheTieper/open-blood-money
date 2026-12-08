@@ -149,10 +149,13 @@ local function available_classes(snap, pool, use_inventory)
   return have
 end
 
-local function build_complications(rng, settings, level, snap, targets)
+local function build_complications(rng, settings, level, snap, targets, disguised)
   local options = {}
   for _, c in ipairs(Rules.COMPLICATIONS) do
-    if not c.requires or c.requires(snap) then options[#options + 1] = c end
+    -- A start in disguise leaves no suit to keep on.
+    if (not c.requires or c.requires(snap)) and not (disguised and c.id == "suit_only") then
+      options[#options + 1] = c
+    end
   end
   rng:shuffle(options)
   local list, chosen = {}, {}
@@ -180,8 +183,10 @@ end
 
 -- A kill method and a disguise per target, none that a complication rules
 -- out, and only what 47 can get: a method's tool from the level or the
--- loadout, and an outfit someone other than the target wears.
-local function build_conditions(rng, settings, pool, targets, complications, have, can_provide)
+-- loadout, and an outfit someone other than the target wears. After a start
+-- in disguise (start_outfit) his suit is gone, and the outfit he starts in
+-- would be no condition at all.
+local function build_conditions(rng, settings, pool, targets, complications, have, can_provide, start_outfit)
   local banned, no_pacify = {}, false
   for _, c in ipairs(complications) do
     if c.id == "no_pacify" then no_pacify = true end
@@ -216,7 +221,7 @@ local function build_conditions(rng, settings, pool, targets, complications, hav
       method = choice and choice.id or "any"
       used[method] = true
       local roll = rng:float()
-      if roll < 0.25 then
+      if roll < 0.25 and not start_outfit then
         disguise = { kind = "suit" }
       elseif roll < 0.55 and not banned.outfit and not no_pacify then
         local valid = {}
@@ -226,7 +231,7 @@ local function build_conditions(rng, settings, pool, targets, complications, hav
           for ref in pairs(holders) do
             if ref ~= t.ref then someone_else = true end
           end
-          if outfit ~= t.outfit and someone_else then valid[#valid + 1] = outfit end
+          if outfit ~= t.outfit and outfit ~= start_outfit and someone_else then valid[#valid + 1] = outfit end
         end
         if #valid > 0 then disguise = { kind = "outfit", outfit = rng:pick(valid) } end
       end
@@ -237,6 +242,57 @@ local function build_conditions(rng, settings, pool, targets, complications, hav
     t.method_label = Rules.method(method).label
     t.disguise = disguise
   end
+end
+
+-- Whether a start at s is fair: away from the targets and out of the online
+-- cameras' sight.
+local function fair_start(s, targets, cameras)
+  for _, t in ipairs(targets) do
+    if dist(s, t) < 1500 then return false end
+  end
+  for _, cam in ipairs(cameras) do
+    if cam.online and math.abs(cam.y - s.y) < 400 and dist(s, cam) < math.max(cam.range or 0, 1200) then
+      return false
+    end
+  end
+  return true
+end
+
+-- The start: 47 in the clothes of someone in play, beside them where they
+-- work (a waiter in the kitchen, a guard at his post), so the start decides
+-- where he may go. An outfit is picked first, so that the many guards do not
+-- crowd out the rest, then one of its wearers. Without anyone to stand in
+-- for, one of the level's start spots in his suit.
+local function build_start(rng, level, snap, pool, targets)
+  local on_contract = {}
+  for _, t in ipairs(targets) do on_contract[t.ref] = true end
+  local wearers, outfits = {}, {}
+  for _, a in ipairs(pool) do
+    if a.outfit ~= "" and a.outfit ~= "HitmanTemplate" and not on_contract[a.ref] and not is_story_target(a)
+      and fair_start(a, targets, snap.cameras) then
+      if not wearers[a.outfit] then
+        wearers[a.outfit] = {}
+        outfits[#outfits + 1] = a.outfit
+      end
+      local list = wearers[a.outfit]
+      list[#list + 1] = a
+    end
+  end
+  table.sort(outfits)
+  if #outfits > 0 then
+    local outfit = rng:pick(outfits)
+    local a = rng:pick(wearers[outfit])
+    return {
+      x = a.x, y = a.y, z = a.z, room = a.room, beside = a.ref, angle = rng:float() * math.pi * 2,
+      outfit = outfit, outfit_label = Names.outfit(outfit), area = Names.area(a.room),
+    }
+  end
+  if #(level.starts or {}) == 0 then return nil end
+  local options = {}
+  for _, s in ipairs(level.starts) do
+    if fair_start(s, targets, snap.cameras) then options[#options + 1] = s end
+  end
+  return rng:pick(#options > 0 and options or level.starts)
 end
 
 function Generate.build(level_id, level, snap, seed, settings, code)
@@ -255,9 +311,14 @@ function Generate.build(level_id, level, snap, seed, settings, code)
     contract.targets[#contract.targets + 1] = describe(a)
   end
 
+  -- The start, which may put 47 in a disguise.
+  local srng = Rng.stream(seed, "start")
+  if settings.start_exit then contract.start = build_start(srng, level, snap, pool, contract.targets) end
+  local start_outfit = contract.start and contract.start.outfit or nil
+
   -- Complications, then kill conditions that do not clash with them.
   contract.complications = build_complications(Rng.stream(seed, "complications"), settings, level, snap,
-    contract.targets)
+    contract.targets, start_outfit ~= nil)
   local no_shots = false
   for _, c in ipairs(contract.complications) do
     if c.id == "no_shots" then no_shots = true end
@@ -268,7 +329,7 @@ function Generate.build(level_id, level, snap, seed, settings, code)
     return (settings.loadout or settings.items) and tool_template(snap, tool) ~= nil
   end
   build_conditions(Rng.stream(seed, "conditions"), settings, pool, contract.targets, contract.complications,
-    have, can_provide)
+    have, can_provide, start_outfit)
 
   -- Tools the conditions need that the level does not offer.
   local needed = {}
@@ -279,25 +340,8 @@ function Generate.build(level_id, level, snap, seed, settings, code)
     end
   end
 
-  -- Start and exit: a start away from the targets and the cameras, and one
-  -- exit away from it; or the mission's own start and any exit.
-  local srng = Rng.stream(seed, "start")
-  if settings.start_exit and #(level.starts or {}) > 0 then
-    local options = {}
-    for _, s in ipairs(level.starts) do
-      local fair = true
-      for _, t in ipairs(contract.targets) do
-        if dist(s, t) < 1500 then fair = false end
-      end
-      for _, cam in ipairs(snap.cameras) do
-        if cam.online and math.abs(cam.y - s.y) < 400 and dist(s, cam) < math.max(cam.range or 0, 1200) then
-          fair = false
-        end
-      end
-      if fair then options[#options + 1] = s end
-    end
-    contract.start = srng:pick(#options > 0 and options or level.starts)
-  end
+  -- The exit: with a random start, one away from it; else any of the
+  -- mission's own.
   local exits = {}
   for _, e in ipairs(level.exits or {}) do exits[#exits + 1] = e end
   if #exits == 0 and snap.player then

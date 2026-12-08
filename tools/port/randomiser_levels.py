@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn the Randomiser's level dumps into port/bundled_mods/randomiser/scripts/levels_generated.lua.
+"""Turn the Randomiser's level dumps into port/builtin_mods/randomiser/scripts/levels_generated.lua.
 
 The Randomiser tab of the F1 overlay stores, per mission, a dump of the scene
 (dump_<scene>.json) and the result of CHECK SPOTS (spots_<scene>.json) in the
@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-OUTPUT = ROOT / "port/bundled_mods/randomiser/scripts/levels_generated.lua"
+OUTPUT = ROOT / "port/builtin_mods/randomiser/scripts/levels_generated.lua"
 MAX_STARTS = 10
 
 

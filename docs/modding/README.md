@@ -2,7 +2,7 @@
 
 A mod is a folder or a `.zip` archive with a `mod.json` manifest, Lua 5.5 scripts, and files that replace or add game assets. Through the `obm` Lua table a mod can read and change the running mission, draw its own HUD and Dear ImGui windows, replace the game's textures, sounds and disc files, add `.glb` models and props, become a gamemode with its own rules and saves, and talk to the compiled mission scripts through their 716 script interfaces. Mods run in the SDL3 port only; the PlayStation 2 build has no mod support.
 
-Several features of the port are mods written against the same API. The live rating, the cheat menu, photo mode, Instinct and the Reprisal HUD style are the [built-in mods](builtin.md) in [`port/builtin_mods/`](../../port/builtin_mods/). The Randomiser and Mission stats are mods shipped in [`port/bundled_mods/`](../../port/bundled_mods/) and enabled on the MODS screen. They are the clearest examples of the API in use.
+Several features of the port are mods written against the same API. The live rating, the cheat menu, photo mode, Instinct, the Reprisal HUD style and the Randomiser (a gamemode with its own entry on the launcher's main menu) are the [built-in mods](builtin.md) in [`port/builtin_mods/`](../../port/builtin_mods/). Mission stats is a mod shipped in [`port/bundled_mods/`](../../port/bundled_mods/) and enabled on the MODS screen. They are the clearest examples of the API in use.
 
 - For new levels with their own geometry, characters and mission, see [New Levels](levels/README.md).
 - For how the engine underneath works, see [Glacier Internals](../internals/README.md).

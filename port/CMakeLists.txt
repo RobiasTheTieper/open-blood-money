@@ -218,7 +218,7 @@ if(OB_LUA54_INTERPRETER)
     add_test(NAME openblood_instinct_state_test
         COMMAND "${OB_LUA54_INTERPRETER}" tools/port/tests/instinct_state_test.lua
         WORKING_DIRECTORY "${OB_ROOT}")
-    # The Randomiser's codes and contracts (port/bundled_mods/randomiser).
+    # The Randomiser's codes and contracts (port/builtin_mods/randomiser).
     add_test(NAME openblood_randomiser_test
         COMMAND "${OB_LUA54_INTERPRETER}" tools/port/tests/randomiser_test.lua
         WORKING_DIRECTORY "${OB_ROOT}")

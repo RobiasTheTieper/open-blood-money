@@ -1,9 +1,9 @@
--- Host test of the Randomiser (port/bundled_mods/randomiser): codes round-trip,
+-- Host test of the Randomiser (port/builtin_mods/randomiser): codes round-trip,
 -- and contracts built from a made-up scene on every level, at every difficulty
 -- and with every switch, keep the mod's rules. Run with
 -- lua5.4 tools/port/tests/randomiser_test.lua from the repository root.
 
-package.path = "port/bundled_mods/randomiser/scripts/?.lua;" .. package.path
+package.path = "port/builtin_mods/randomiser/scripts/?.lua;" .. package.path
 local Codes = require("codes")
 local Generate = require("generate")
 local Levels = require("levels")
@@ -58,6 +58,7 @@ local function scene()
 end
 
 local counts = { 0, 0, 0 }
+local disguised = 0
 for id, level in pairs(Levels) do
   for di, d in ipairs(Codes.DIFFICULTIES) do
     for flags = 0, 7 do
@@ -85,8 +86,22 @@ for id, level in pairs(Levels) do
           for _, t in ipairs(c.targets) do check(t.disguise.kind ~= "outfit", "outfit with Suit only") end
         end
         check(#c.exits >= 1, "an exit")
-        if s.start_exit and #(level.starts or {}) > 0 then check(c.start ~= nil, "a start") end
+        if s.start_exit then check(c.start ~= nil, "a start") end
         if not s.start_exit then check(c.start == nil, "no start without the switch") end
+        if c.start and c.start.outfit then
+          disguised = disguised + 1
+          check(c.start.outfit ~= "" and c.start.outfit_label and c.start.area, "start outfit described")
+          check(not ids.suit_only, "Suit only after a start in disguise")
+          for _, t in ipairs(c.targets) do
+            check(t.ref ~= c.start.beside, "start beside a target")
+            check(t.disguise.kind ~= "suit", "suit condition after a start in disguise")
+            check(t.disguise.outfit ~= c.start.outfit, "condition in the start's own outfit")
+            local dx, dz = t.x - c.start.x, t.z - c.start.z
+            check(dx * dx + dz * dz >= 1500 * 1500, "start near a target")
+          end
+          check(c.start.beside > 2, "start beside a story target")
+          check(c2.start.beside == c.start.beside and c2.start.angle == c.start.angle, "start deterministic")
+        end
         if s.loadout then check(c.loadout and #c.loadout >= 1, "a loadout") else check(c.loadout == nil, "no loadout") end
         check(c.shuffle == s.items, "shuffle follows the switch")
         if not s.items then check(#c.extras == 0, "no extras without items") end
@@ -99,4 +114,10 @@ if failures > 0 then
   io.stderr:write(string.format("%d check(s) failed\n", failures))
   os.exit(1)
 end
-print(string.format("randomiser: %d easy, %d normal, %d hard contracts", counts[1], counts[2], counts[3]))
+check(disguised > 0, "some starts in disguise")
+if failures > 0 then
+  io.stderr:write(string.format("%d check(s) failed\n", failures))
+  os.exit(1)
+end
+print(string.format("randomiser: %d easy, %d normal, %d hard contracts, %d starts in disguise", counts[1], counts[2],
+  counts[3], disguised))

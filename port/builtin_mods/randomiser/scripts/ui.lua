@@ -44,6 +44,10 @@ function Ui.dossier(state, player, markers)
     lines[#lines + 1] = { text = text, rgb = rgb, size = sz or row, alpha = alpha or 1 }
   end
 
+  -- For the first half minute: whose clothes 47 starts in, and where.
+  if c.start and c.start.outfit and state.elapsed < 30 then
+    add("START: " .. string.upper(c.start.outfit_label) .. " - " .. c.start.area, YELLOW, small)
+  end
   for _, t in ipairs(c.targets) do
     local status = t.dead and (t.ok == false and "  [MISSED]" or "  [DONE]") or ""
     add(t.codename:upper() .. status, t.dead and (t.ok == false and TARGET or GREEN) or WHITE)

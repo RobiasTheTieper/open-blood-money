@@ -1,6 +1,6 @@
 -- The Randomiser tab of the F1 debug overlay: the contract in play, and the
 -- tools that curate a level's data (tools/port/randomiser_levels.py turns
--- what they store into port/bundled_mods/randomiser/scripts/levels_generated.lua).
+-- what they store into port/builtin_mods/randomiser/scripts/levels_generated.lua).
 --
 --   DUMP LEVEL       the scene's people, items, templates and map icons
 --   CHECK SPOTS      teleports 47 (in god mode) to spread-out places where
