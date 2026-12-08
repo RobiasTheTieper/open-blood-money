@@ -141,6 +141,13 @@ static void WidenSideClipPlanes(ZCAMERA *pCamera)
     pPlanes[CAMERA_CLIP_LEFT * CLIP_PLANE_COMPONENTS + 2] *= fScale;
 }
 
+float PortScreenEdgeScale()
+{
+    if (!g_pSysInterface->WindowFirst || !g_pSysInterface->WindowFirst->m_bWideScreen)
+        return 1.0f;
+    return WideCullFactor();
+}
+
 // The draw distance setting for a camera: 1 for orthogonal cameras and cameras
 // that do not bound geometry.
 float PortDrawDistanceScale(const ZCameraSpace *pCamera)

@@ -1,6 +1,7 @@
 // The crowd's port behaviour, kept out of the game source (port/overrides.json,
 // docs/development/port/overrides.md): the launcher's character detail distance keeps crowd
-// members on their detailed meshes farther out.
+// members on their detailed meshes farther out, and in widescreen the crowd is
+// chosen over the whole screen's width, not the 4:3 picture's.
 #include "engine/serializerlib/serializerstream.h"
 #include "engine/geomsextend/zfactoryproducer.h"
 #include "hitman3/background/humanflow.h"
@@ -34,6 +35,43 @@
 #include "engine/drawing/old/_sdl/blobshadowsdl.h"
 #include "engine/drawing/old/_sdl/viewportsdl.h"
 
+// ZHFlow::CalcProjectedFrustrum (src/hitman3/background/humanflow.cpp,
+// 0x002c4ad4) with the far corners at the screen's side edges: the game takes
+// them at the 4:3 projection's (Proj3D of +-0.5), so in widescreen people in
+// the strips past the 4:3 edges could be left out, most with a level camera
+// (the shoulder camera), and appeared as the camera turned towards them. Other
+// cameras (the PIP camera) keep the game's corners.
+static void CrowdFrustum(ZHFlow *pFlow, float *pVertices, ZCameraSpace *pCameraSpace)
+{
+    float fFar = pCameraSpace->m_fFar;
+    fFar = ZMIN(fFar, 5000.0f);
+    const float fEdge = pCameraSpace->IsMain() ? 0.5f * PortScreenEdgeScale() : 0.5f;
+    float Vertices[15];
+    uint32 a;
+    vcopy(Vertices, pCameraSpace->m_CameraToRoot.p0);
+    for (a = 0; a != 4; a++)
+        Vertices[a * 3 + 5] = fFar;
+    V2 v0;
+    v0[0] = -fEdge;
+    v0[1] = -0.5f;
+    pCameraSpace->Proj3D(&Vertices[3], v0);
+    v0[0] = fEdge;
+    v0[1] = -0.5f;
+    pCameraSpace->Proj3D(&Vertices[6], v0);
+    v0[0] = fEdge;
+    v0[1] = 0.5f;
+    pCameraSpace->Proj3D(&Vertices[9], v0);
+    v0[0] = -fEdge;
+    v0[1] = 0.5f;
+    pCameraSpace->Proj3D(&Vertices[12], v0);
+    for (a = 0; a != 4; a++) {
+        vmmul(&Vertices[a * 3 + 3], pCameraSpace->m_CameraToRoot.m0[0]);
+        vadd(&Vertices[a * 3 + 3], pCameraSpace->m_CameraToRoot.p0);
+    }
+    pFlow->ProjectVertices(Vertices, 5);
+    memcpy(pVertices, Vertices, sizeof(Vertices));
+}
+
 // Port copy of ZHFlow::DrawBufferViewUpdate (src/hitman3/background/humanflow.cpp, 0x002c5f10).
 bool ZHFlow::DrawBufferViewUpdate(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraSpace)
 {
@@ -60,7 +98,8 @@ bool ZHFlow::DrawBufferViewUpdate(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCamer
     memset(pVisibleMap, 0, pColiPlane->DataByteSize() + sizeof(ZFlowPlaneBase));
     ZFlowBitPlane *pVisibleBitmap = reinterpret_cast<ZFlowBitPlane *>(pVisibleMap);
     pVisibleBitmap->Initialize(pColiPlane->SizeX(), pColiPlane->SizeY());
-    CalcProjectedFrustrum(Vertices, pCameraSpace, pColiPlane);
+    // Port: the frustum reaches the screen's side edges (CrowdFrustum).
+    CrowdFrustum(this, Vertices, pCameraSpace);
     TraceVisibleMap(Vertices, pVisibleBitmap, pColiPlane);
     ExtendVisibleMap(pVisibleBitmap);
     ZFlow32Plane *pDistancePlane = pFlowData->DistancePlane();

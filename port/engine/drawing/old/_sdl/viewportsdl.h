@@ -16,6 +16,10 @@ extern float g_fPortDrawDistanceScale;
 float PortDrawDistanceScale(const ZCameraSpace *pCamera);
 // The character detail distance: 1 as on the PS2, up to 4 (settingssdl.cpp).
 int32 PortCharacterDetail();
+// Where the screen's side edges are, in halves of the 4:3 projection's width:
+// 1 unless the game's widescreen mode draws past the 4:3 edges, then the
+// screen's own width (at least 16:9).
+float PortScreenEdgeScale();
 // The FOV (radians) to project and cull a camera with, given the game's
 // (hitman3/hitman3/_sdl/fieldofviewsdl.cpp).
 float PortCameraFieldOfView(const ZCAMERA *pCamera, float fFov);
