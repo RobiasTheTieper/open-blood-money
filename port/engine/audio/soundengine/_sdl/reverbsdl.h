@@ -53,6 +53,12 @@ void ReverbSetTarget(const SRoomEffectSDL *pRoom, const SRoomEffectSDL *pNeighbo
 enum { REVERB_MAX_FRAMES = 4096 };
 void ReverbProcess(const float *pWet, int32 *pMix, uint32 lFrames);
 
+// The send of a positional source fDistance metres away whose level is full
+// up to fMinDistance metres, relative to that level, as the PC's EAX sources
+// have it (room rolloff, EAXBUFFERFLAGS_ROOMAUTO). It follows the room the
+// reverb is gliding to.
+float ReverbSendGain(float fDistance, float fMinDistance);
+
 // Whether the reverb has decayed to silence with a dry target, so the mixer
 // may skip both the wet bus and ReverbProcess.
 bool ReverbIsIdle();

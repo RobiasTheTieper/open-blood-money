@@ -9,8 +9,6 @@ static const char s_szPcDefaultColorSet[] =
     "<!-- ColorSetDefinition Name=\"Default\" NormalColor=\"0xffececec\" FocusColor=\"0xffffffff\" DisableColor=\"0xffffffff\" /-->";
 static const char s_szPs2DefaultColorSet[] = "<ColorSetDefinition Name=\"Default\" NormalColor=\"0xffececec\" FocusColor=\"0xffffffff\" />";
 
-static const char s_szEax[] = "Option=\"UseEAX\"";
-
 struct SBuilder {
     char *pData;
     size_t lSize;
@@ -56,48 +54,6 @@ static const char *Find(const char *p, const char *pEnd, const char *pszText)
     return 0;
 }
 
-// The end of the tag starting at p (just past its '>'), or 0.
-static const char *TagEnd(const char *p, const char *pEnd)
-{
-    bool bQuoted = false;
-    for (; p < pEnd; p++) {
-        if (*p == '"')
-            bQuoted = !bQuoted;
-        else if (*p == '>' && !bQuoted)
-            return p + 1;
-    }
-    return 0;
-}
-
-// The end of the element whose start tag is [pTag, pTagEnd): the start tag
-// itself when it closes itself, else just past the matching </GuiElement>.
-static const char *ElementEnd(const char *pTag, const char *pTagEnd, const char *pEnd)
-{
-    if (pTagEnd - pTag >= 2 && pTagEnd[-2] == '/')
-        return pTagEnd;
-    int32 lDepth = 1;
-    const char *p = pTagEnd;
-    while (p < pEnd) {
-        const char *pOpen = Find(p, pEnd, "<GuiElement");
-        const char *pClose = Find(p, pEnd, "</GuiElement>");
-        if (!pClose)
-            return 0;
-        if (pOpen && pOpen < pClose) {
-            const char *pOpenEnd = TagEnd(pOpen, pEnd);
-            if (!pOpenEnd)
-                return 0;
-            if (!(pOpenEnd[-2] == '/'))
-                lDepth++;
-            p = pOpenEnd;
-            continue;
-        }
-        p = pClose + strlen("</GuiElement>");
-        if (--lDepth == 0)
-            return p;
-    }
-    return 0;
-}
-
 bool PcConvertMenuXml(const uint8 *pData, size_t lSize, uint8 **ppOut, size_t *plOut, SPcMenusReport *pReport)
 {
     SPcMenusReport Report;
@@ -120,17 +76,6 @@ bool PcConvertMenuXml(const uint8 *pData, size_t lSize, uint8 **ppOut, size_t *p
             Append(&Out, p, pAfter - p);
             p = pAfter;
             continue;
-        }
-        if (StartsWith(p, pEnd, "<GuiElement")) {
-            const char *pTagEnd = TagEnd(p, pEnd);
-            if (pTagEnd && Find(p, pTagEnd, s_szEax)) {
-                const char *pElementEnd = ElementEnd(p, pTagEnd, pEnd);
-                if (pElementEnd) {
-                    p = pElementEnd;
-                    Report.lRemoved++;
-                    continue;
-                }
-            }
         }
         Append(&Out, p, 1);
         p++;

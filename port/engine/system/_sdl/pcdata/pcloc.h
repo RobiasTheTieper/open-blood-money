@@ -14,9 +14,11 @@
 //   name the disc's .SND. How the murder article's template is taken is
 //   EPcLocTemplate.
 // - PCLOC_INTERFACE_KEYS: the PC-only strings under
-//   AllLevels/Interface/Mouse and AllLevels/Interface/KeyConfiguration (the
-//   mouse buttons and the PC's extra key names) are added. No PS2 code
-//   reads them; they are there for port features that name PC controls.
+//   AllLevels/Interface/Mouse, AllLevels/Interface/KeyConfiguration and
+//   AllLevels/Interface/Options (the mouse buttons, the PC's extra key names,
+//   the Sound menu's EAX and the PC's other option names) are added. No PS2
+//   code reads them; they are there for port features that name PC controls
+//   and for the PC menu elements the port keeps.
 //
 // A key whose disc or PC entry is missing, or is not a plain string, is left
 // as the disc has it. The result is a complete table in the disc's layout

@@ -10,6 +10,45 @@
 #include "openblood/crt.h"
 #include "engine/system/_sdl/settingssdl.h"
 
+// The PC Sound menu's EAX toggle (frontend.xml, Option "UseEAX"). The PC keeps
+// it as option 5 of its ZDefaultOptions, before MouseSensitivity
+// (docs/development/pc-differences/gui-and-input.md); the port answers it with
+// the room reverb, which recreates the PC's EAX 3 room environments, and keeps
+// it in obm.config.json (game.reverb) rather than in the profile's options.
+static bool IsEaxOption(const char *pszOption)
+{
+    return pszOption && strcmp(pszOption, "UseEAX") == 0;
+}
+
+// Port copy of 0x00224a1c: ZDefaultOptions::GetOptionValue (96 bytes) (src/engine/zwindows/xmlinterface/system/defaultoptions.cpp)
+int ZDefaultOptions::GetOptionValue(const char *pszOption, int iPlayerNum)
+{
+    // Port: UseEAX is the room reverb.
+    if (IsEaxOption(pszOption))
+        return Settings().lReverb == REVERB_ROOM ? 1 : 0;
+    EDEFAULT_OPTIONS option = GetEnum(pszOption);
+    if (option != NumOfDefaultOptions)
+        return GetOption(option, iPlayerNum);
+    return 0;
+}
+
+// Port copy of 0x00224a7c: ZDefaultOptions::SetOptionValue (108 bytes) (src/engine/zwindows/xmlinterface/system/defaultoptions.cpp)
+void ZDefaultOptions::SetOptionValue(const char *pszOption, int iValue, int iPlayerNum)
+{
+    // Port: UseEAX switches the room reverb and saves the configuration.
+    if (IsEaxOption(pszOption)) {
+        const int32 lReverb = iValue != 0 ? REVERB_ROOM : REVERB_OFF;
+        if (Settings().lReverb != lReverb) {
+            Settings().lReverb = lReverb;
+            SettingsSave();
+        }
+        return;
+    }
+    EDEFAULT_OPTIONS option = GetEnum(pszOption);
+    if (option != NumOfDefaultOptions)
+        SetOption(option, iValue, iPlayerNum);
+}
+
 // Port copy of 0x00224b58: ZDefaultOptions::SetOption (760 bytes) (src/engine/zwindows/xmlinterface/system/defaultoptions.cpp)
 void ZDefaultOptions::SetOption(EDEFAULT_OPTIONS eOption, int iValue, int iPlayerNum)
 {

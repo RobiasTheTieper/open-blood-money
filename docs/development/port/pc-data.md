@@ -72,7 +72,7 @@ With `pc_tuning`, AutoAim defaults to 0 unless the profile has saved a value. PC
 
 ## Menus
 
-The XML reader selects PC keyboard, Exit Game and checkbox controls for PC data. `ZPortCheckBox` handles the checkbox element. The frontend conversion removes the unsupported EAX option and restores the default colour set. See `pcmenublockssdl.cpp` for the block selection and `pcmenus.cpp` for the XML changes.
+The XML reader selects PC keyboard, Exit Game and checkbox controls for PC data. `ZPortCheckBox` handles the checkbox element. The frontend conversion restores the default colour set. The Sound menu keeps the PC's EAX toggle, which switches room reverb ([sound-and-movies.md](sound-and-movies.md#room-reverb)). See `pcmenublockssdl.cpp` for the block selection and `pcmenus.cpp` for the XML changes.
 
 Checked with screenshots: the pause menu, Options, Sound, Graphics and Controls in M00, and the title screen, profile manager and profile name keyboard, in both modes.
 

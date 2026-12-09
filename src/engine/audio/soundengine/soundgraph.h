@@ -80,6 +80,7 @@ public:
     void AddDefaultReverb();
 #if !defined(OPENBLOOD_TARGET_PS2)
     int32 GetPathOcclusion(int32 lPath) const;
+    float GetPathEaxOcclusion(int32 lPath) const;
 #endif
     uint32 *GetConnections(uint32 lRoomIdx);
     void CopyChain(SPath *pDest, SPath *pSource);

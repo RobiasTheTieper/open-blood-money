@@ -55,6 +55,8 @@ const float MAX_REVERB_DELAY = 0.1f;
 // otherwise reach denormal floats, which are slow on x86.
 const float DENORMAL_LIMIT = 1e-20f;
 const float IDLE_GAIN = 1e-5f;
+// Metres per second, for EAX's automatic room attenuation (ReverbSendGain).
+const float SPEED_OF_SOUND = 343.3f;
 
 // The reverb in signal-processing terms; ReverbSetTarget converts the EAX
 // settings once, and the processing glides from one set to the next.
@@ -70,6 +72,11 @@ struct SReverbParameters {
     float afLineGain[FDN_LINES];
     float afLineInput[FDN_LINES];
     float afLinePole[FDN_LINES];
+    // How the send of a source falls off with its distance (ReverbSendGain):
+    // the room rolloff factor, and the distance in metres over which the
+    // decay loses 60 dB.
+    float fRoomRolloff;
+    float fDecayDistance;
 };
 
 SReverbParameters s_Current;
@@ -104,7 +111,9 @@ const SRoomEffectSDL s_DefaultIndoorRoom = {
     0.02f,  // reverb delay
     0.25f, 0.0f, 0.25f, 0.0f, // echo and modulation: off
     -5.0f,  // air absorption HF
-    5000.0f, 250.0f, 0.0f, 0x3f
+    5000.0f, 250.0f,
+    1.0f,   // room rolloff, as 528 of the PC's 564 room effects have it
+    0x3f
 };
 
 float Clamp(float fValue, float fMin, float fMax)
@@ -168,6 +177,8 @@ void ToParameters(const SRoomEffectSDL &Room, SReverbParameters *pOut)
         pOut->afLineInput[i] = 0.35355339f * sqrtf(Clamp(1.0f - fGain * fGain, 0.01f, 1.0f));
         pOut->afLinePole[i] = OnePolePole(fHfGain / fGain, fCos);
     }
+    pOut->fRoomRolloff = Clamp(Room.fRoomRolloffFactor, 0.0f, 10.0f);
+    pOut->fDecayDistance = fDecay * SPEED_OF_SOUND;
 }
 
 void Blend(const SReverbParameters &A, const SReverbParameters &B, float fFactor, SReverbParameters *pOut)
@@ -376,6 +387,21 @@ void ReverbProcess(const float *pWet, int32 *pMix, uint32 lFrames)
         ClearState();
         s_bIdle = true;
     }
+}
+
+float ReverbSendGain(float fDistance, float fMinDistance)
+{
+    if (!(fDistance > fMinDistance) || !(fMinDistance > 0.0f))
+        return 1.0f;
+    const float fBeyond = fDistance - fMinDistance;
+    // DirectSound 3D's inverse distance law with the room rolloff factor in
+    // place of the listener's rolloff.
+    float fGain = fMinDistance / (fMinDistance + s_Current.fRoomRolloff * fBeyond);
+    // EAXBUFFERFLAGS_ROOMAUTO: the reverb has decayed for as long as the sound
+    // took to arrive, 60 dB per decay time (OpenAL Soft's EAX model).
+    if (s_Current.fDecayDistance > 0.0f)
+        fGain *= powf(0.001f, fBeyond / s_Current.fDecayDistance);
+    return fGain;
 }
 
 bool ReverbIsIdle()

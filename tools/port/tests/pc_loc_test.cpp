@@ -7,7 +7,7 @@
 //       lookup (PcLocText):
 //       - every corrected key reads the PC text;
 //       - every other string of the disc reads the disc text;
-//       - every PC string under the two interface folders reads the PC text.
+//       - every PC string under the three interface folders reads the PC text.
 //       It prints each changed key with both texts (with -v in full). It
 //       then merges again with PCLOC_TEMPLATE_LOGIC and checks that the
 //       murder template is the PC's with the disc's layout values put back,
@@ -161,7 +161,7 @@ static void CheckDiscKey(const char *pszKey, void *pUser) {
 
 static void CheckPcKey(const char *pszKey, void *pUser) {
     SCheck &Check = *static_cast<SCheck *>(pUser);
-    if (strncmp(pszKey, "AllLevels/Interface/Mouse/", 26) != 0 && strncmp(pszKey, "AllLevels/Interface/KeyConfiguration/", 37) != 0)
+    if (strncmp(pszKey, "AllLevels/Interface/Mouse/", 26) != 0 && strncmp(pszKey, "AllLevels/Interface/KeyConfiguration/", 37) != 0 && strncmp(pszKey, "AllLevels/Interface/Options/", 28) != 0)
         return;
     if (PcLocText(Check.pDisc, Check.lDisc, pszKey))
         return;

@@ -15,9 +15,10 @@
 //   the Graphics menus lost them. They become the disc's elements again:
 //   HM3ToggleOption with the ToggleOption template in the front end,
 //   ToggleTextSimple at LeftPosX in game, each with No and Yes.
-// - frontend.xml: the Sound menu has a PC-only EAX toggle (Option
-//   "UseEAX"), which is removed, and the "Default" colour set is commented
-//   out, which is restored as the disc has it.
+// - frontend.xml: the "Default" colour set is commented out, which is
+//   restored as the disc has it. The Sound menu's PC-only EAX toggle (Option
+//   "UseEAX") stays: the port's options answer it with the room reverb
+//   (defaultoptionsoverridesdl.cpp).
 // - frontend.xml: the profile menu's PC block opens a confirmation window
 //   (QuitGameMenu) for Exit Game; the disc's quits (Type "QuitGame"), and
 //   only that form is one the port takes from the PC blocks
@@ -34,7 +35,6 @@
 
 struct SPcMenusReport {
     uint32 lCheckBoxes;         // CheckBox elements turned into toggles
-    uint32 lRemoved;            // PC-only elements removed
     uint32 lRestored;           // definitions and entries given the disc's form again
 };
 

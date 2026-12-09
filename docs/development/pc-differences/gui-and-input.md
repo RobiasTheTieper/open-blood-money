@@ -211,7 +211,7 @@ replacement.
 (id 2040) drawn from vector shapes, and the port's `ZTTFONT::GetCharInfo` answers U+E004 to U+E007
 and U+E009 with records in the PS2 fonts' metrics that point at it. `{bullet_square}` gives
 U+2022, and the action, pickup and drop menus draw the glyph in place of the PC's blank key cap.
-The XML reader selects the PC checkbox and Exit Game controls. The converter removes the EAX option. See [Playing from a PC installation](../port/pc-data.md#pad-button-glyphs).
+The XML reader selects the PC checkbox and Exit Game controls. The Sound menu's EAX option stays and switches the port's room reverb. See [Playing from a PC installation](../port/pc-data.md#pad-button-glyphs).
 
 ## Behaviour differences
 

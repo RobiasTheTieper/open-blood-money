@@ -73,7 +73,7 @@ void ZDefaultOptions::Init() {
 }
 
 // 0x00224a1c: ZDefaultOptions::GetOptionValue (96 bytes)
-int ZDefaultOptions::GetOptionValue(const char *pszOption, int iPlayerNum) {
+OBM_FN int ZDefaultOptions::GetOptionValue(const char *pszOption, int iPlayerNum) {
     EDEFAULT_OPTIONS option = GetEnum(pszOption);
     if (option != NumOfDefaultOptions)
         return GetOption(option, iPlayerNum);
@@ -81,7 +81,7 @@ int ZDefaultOptions::GetOptionValue(const char *pszOption, int iPlayerNum) {
 }
 
 // 0x00224a7c: ZDefaultOptions::SetOptionValue (108 bytes)
-void ZDefaultOptions::SetOptionValue(const char *pszOption, int iValue, int iPlayerNum) {
+OBM_FN void ZDefaultOptions::SetOptionValue(const char *pszOption, int iValue, int iPlayerNum) {
     EDEFAULT_OPTIONS option = GetEnum(pszOption);
     if (option != NumOfDefaultOptions)
         SetOption(option, iValue, iPlayerNum);

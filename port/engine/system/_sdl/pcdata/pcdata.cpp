@@ -208,9 +208,8 @@ static bool ConvertMenus(const uint8 *pData, size_t lSize, PcReadSibling, void *
     SDL_zero(Report);
     if (!PcConvertMenuXml(pData, lSize, ppOut, plOut, &Report))
         return false;
-    if (Report.lCheckBoxes || Report.lRemoved || Report.lRestored)
-        SDL_Log("pc data: menu XML: %u check boxes made toggles, %u PC-only entries removed, %u entries restored", Report.lCheckBoxes,
-            Report.lRemoved, Report.lRestored);
+    if (Report.lCheckBoxes || Report.lRestored)
+        SDL_Log("pc data: menu XML: %u check boxes made toggles, %u entries restored", Report.lCheckBoxes, Report.lRestored);
     return true;
 }
 

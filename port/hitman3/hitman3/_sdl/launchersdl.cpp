@@ -3834,6 +3834,12 @@ static void DrawGameplayTab()
     ToggleRow("Fast loads", "Skip the loading animation once the mission is ready.", &S.bFastLoads);
     ToggleRow("Skip game intro movies", "Skip the logos and trailer at startup.", &S.bSkipIntros);
     ToggleRow("Skip level intros", "Skip the cutscene that opens each mission.", &S.bSkipLevelIntros);
+    // game.reverb, the in-game Sound menu's EAX toggle.
+    bool bReverb = S.lReverb == REVERB_ROOM;
+    if (ToggleRow("EAX room reverb",
+            "Give each room the echo the PC version's EAX sound gave it, and muffle sounds behind closed doors as it did. Also in the game's Sound menu.",
+            &bReverb))
+        S.lReverb = bReverb ? REVERB_ROOM : REVERB_OFF;
     IntRow("Ragdoll limit",
         "How many bodies fall as ragdolls at once. The game's 4 runs out in a big shootout, and the rest fall in a canned "
         "death pose. The tick marks the original.",

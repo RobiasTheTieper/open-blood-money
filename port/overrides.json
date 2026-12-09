@@ -627,6 +627,14 @@
       }
     },
     "src/engine/zwindows/xmlinterface/system/defaultoptions.cpp": {
+      "ZDefaultOptions::GetOptionValue": {
+        "port": "port/engine/zwindows/xmlinterface/system/_sdl/defaultoptionsoverridesdl.cpp",
+        "source_hash": "83fa868b709151cf"
+      },
+      "ZDefaultOptions::SetOptionValue": {
+        "port": "port/engine/zwindows/xmlinterface/system/_sdl/defaultoptionsoverridesdl.cpp",
+        "source_hash": "495b75bb45c6534b"
+      },
       "ZDefaultOptions::SetOption": {
         "port": "port/engine/zwindows/xmlinterface/system/_sdl/defaultoptionsoverridesdl.cpp",
         "source_hash": "e70aa16fb5a0e175"

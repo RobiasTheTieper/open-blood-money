@@ -32,6 +32,7 @@ enum {
 static const char *const s_apInterfaceFolders[] = {
     "AllLevels/Interface/Mouse",
     "AllLevels/Interface/KeyConfiguration",
+    "AllLevels/Interface/Options",       // EAX, the Sound menu's room reverb toggle
 };
 
 // PCLOC_TEMPLATE_LOGIC: the PC template's layout changes, undone. Each must

@@ -124,7 +124,11 @@ replaces the IOP synthesizer with a software mixer:
 - Positional sources use the PS2 cone and distance calculations. The stereo
   angle uses the real listener position and orientation. Each occluding room
   exit reduces the source level by one third of the squared closure in synth
-  volume units. Non-positional streams retain their native channel balance.
+  volume units; in the PC version, as the PC does without EAX, by
+  `(1 - openness) * 50` of the 0..100 volume before distance. With room
+  reverb on, the sources the PC gives EAX are filtered instead ([Room
+  reverb](#room-reverb)). Non-positional streams retain their native channel
+  balance.
 - An active voice keeps its playback cursor through parameter updates. A new
   one-shot requires the start flag. Loops can reacquire a voice when they come
   back into range. Start offsets are in 1/256 seconds at the source sample rate.
@@ -253,20 +257,60 @@ the mixer runs an algorithmic reverb with those settings
   the delays move by at most 0.2 samples per sample: stepping them once per
   32-frame block tore the wet signal (a sine through a room switch showed
   steps four times its own slope; now within about 10 % of it);
-- only positional sources (`Base`, `LocationSounds` buffers) feed the wet
-  bus, with their panned, distance-attenuated gains; music, the direct
-  streams and the 2D sounds stay dry. The wet bus is low-passed by Room HF,
+- only mono `Base` sources feed the wet bus, the ones the PC gives a 3D
+  buffer and an EAX source (`_ZSoundBufferDS`, 0x004d38a0); `LocationSounds`,
+  stereo buffers, music, the direct streams and the 2D sounds stay dry. A
+  source sends its level before distance, panned like its direct sound, and
+  the send falls off as EAX's room path does (`ReverbSendGain`): DirectSound
+  3D's inverse distance law with the room's rolloff factor (1.0 in 528 of
+  the PC's 564 room effects, 0 in 35; the default room takes 1.0), times the
+  automatic room attenuation the PC asks for (`EAXBUFFERFLAGS_ROOMAUTO`, flags
+  7 on every source): the decay's 60 dB over the distance sound travels in
+  the decay time, `0.001 ^ ((d - min) / (decay * 343.3 m/s))`, as OpenAL
+  Soft models it. A source 10 m beyond its minimum distance sends 4.2 dB less
+  than the 1/d law alone in a room with the median 0.41 s decay, 17 dB less
+  with the shortest (0.1 s) and 0.6 dB less with the longest (3.1 s). The game
+  unit is a centimetre (the PC listener's distance factor 0.01,
+  `ZSoundListenerDS`, 0x004d4020). The wet bus is low-passed by Room HF,
   tapped for eight early reflections (spread by the room size, after the
   reflections delay) and, after the reverb delay and four allpass
   diffusers, feeds an eight-line Hadamard feedback delay network (23 to
   50 ms lines) whose lines lose 60 dB per decay time, with a one-pole
   low-pass per line for the HF decay ratio at the HF reference. Room,
   Reflections and Reverb set the levels; echo, modulation (zero depth in the
-  PC data), the LF settings, air absorption and room rolloff are not
-  modelled. The result is added to the 32-bit mix before the clamp;
+  PC data), the LF settings and air absorption are not modelled. The result
+  is added to the 32-bit mix before the clamp;
+- a source heard through closed doors is muffled as the PC's EAX muffles it.
+  The PC's frame builder (`ZDllSoundWintel`, 0x004d6be0) sends each occluding
+  exit of a source's sound graph path with its openness, and
+  `_ZSoundBufferDS` (0x004d3740) sets the EAX source's `lOcclusion` to the sum
+  of `-(1 - openness) * 4500` mB over them, with `flOcclusionLFRatio` 0.25,
+  `flOcclusionRoomRatio` 2 and `flOcclusionDirectRatio` 1, every frame;
+  obstruction and exclusion stay 0, and the level drop of the non-EAX branch
+  is not applied. `ZSoundGraph::GetPathEaxOcclusion` gives the sum (at most
+  -10000 mB, EAX's limit) and each such voice runs a 5 kHz high shelf over a
+  broadband gain: a quarter of the occlusion below the reference and all of
+  it above, so one closed door gives -11 dB at low frequencies, -28 dB at
+  5 kHz and -45 dB at the top. Its send loses the occlusion once more on top
+  (1.25 times it low, twice it high, OpenAL Soft's EAX room filter for a room
+  ratio of 2). A voice that starts occluded starts filtered; later changes
+  glide at 4500 mB per 50 ms with the coefficients updated every 64 samples.
+  The SurfaceProperty records' occlusion values in the `.SND` are not used by
+  this code. Exits start open in every `.SGP`; a door sets its exit in
+  `CDoorBase::Init2` and whenever it moves (`ZOpeningBase::AdjustOpenness`),
+  a closed one to 1 minus its sound insulation. In M06 a closed door gave
+  sources behind it about -4,450 mB;
 - the reverb is reset by scene loads, `MuteAllWaves` and movies, and goes
   idle (no wet bus, no processing) once a dry room's tail has faded. With
-  `reverb=off` it never runs and the mix is the PS2 one.
+  `reverb=off` it never runs and the mix is the PS2 one;
+- the setting is `game.reverb` in `obm.config.json`, **EAX room reverb** on
+  the launcher's Gameplay tab, and the PC's own **EAX** toggle in the game's
+  Sound menu. The PC frontend keeps that toggle (`UseEAX`, text
+  `Options/EAX`); `ZDefaultOptions::GetOptionValue` and `SetOptionValue` are
+  replaced in `defaultoptionsoverridesdl.cpp` to answer it from the setting
+  and save the change (Cancel puts the old value back, as for every option).
+  It can be switched during a mission: the scene's room effects are read on
+  first use, and switching resets the reverb so no old tail is left.
 
 The European disc's `SYNTHCD.IRX` checks the WHD stream flag at 0x2a78,
 tests start and loop flags for missing voices at 0x2ba0, and handles removal
@@ -287,7 +331,9 @@ commands but still sends its removes and ends it with the end marker.
   period, leaving only the last partial one.
 - `OPENBLOOD_SOUND_LOG=1` logs every wave the mixer decodes (offset, source
   bank or stream, flags, rate, bits, channels, size, first bytes), every
-  voice it starts (ref, wave, step, volume, pan), each PC stream it uses
+  voice it starts (ref, wave, step, volume, pan, EAX occlusion in mB), each
+  change of 100 mB or more in a playing voice's occlusion
+  (`sound: occlusion ref=<ref> <from> to <to> mB`), each PC stream it uses
   (`wave <offset> from pc_eng.str: <name> (codec, rate, channels, frames)`)
   and any PC decode step over 2 ms, every room's reverb source
   (`reverb: room <name> (graph <id>, inside): PC | PC, by table order |
@@ -312,9 +358,11 @@ commands but still sends its removes and ends it with the end marker.
 - The PS2 path still finds its LIP blocks by the heuristic above; the index
   rule the PC path uses would also fit the PS2 entries, but the PS2 path is
   kept as it was.
-- The reverb is an approximation of EAX 3, not Creative's algorithm; the
-  per-source distance rolloff of the reverb send and the air absorption are
-  not modelled.
+- The reverb is an approximation of EAX 3, not Creative's algorithm. The
+  air absorption (-5 mB per metre at 5 kHz in every PC room effect, on the
+  direct sound and the send) is not modelled; 20 m of it is a 1 dB cut. The
+  occlusion and the send's fall-off follow OpenAL Soft's reading of the EAX
+  properties, not a measurement of Creative hardware.
 - Banked effects come from the PC only with `pc_sound_effects`, and only
   where the pairing finds and accepts a PC wave (pc-assets.md).
 - Movie audio is played by the movie player, not by the game's sound DLL. The

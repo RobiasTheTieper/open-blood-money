@@ -155,6 +155,8 @@ enum {
     // left a single game frame buffered and any jitter underran.
     MIX_TARGET_FRAMES = 2880,
     VOICE_FADE_FRAMES = 128,
+    // EAX occlusion filter updates (MixVoices): every 64 samples.
+    OCCLUSION_BLOCK = 64,
     SPU_BLOCK_SIZE = 16,
     // Streamed PCM entries are laid out in 0x1000-byte blocks; a voice entry
     // carries a LIP block at a fixed period among them.
@@ -236,7 +238,102 @@ struct SVoice {
     double dStep;
     float fGainLeft;
     float fGainRight;
+    // EAX occlusion in mB (OcclusionFilter), 0 or below: the frame's value and
+    // the one the filter has glided to; the filter's state.
+    float fOcclusionTarget;
+    float fOcclusion;
+    float afOcclusionState[2];
+    // An EAX source's reverb send (bEaxSend): its level before distance
+    // (0..1), its distance and minimum distance in metres (ReverbSendGain),
+    // and the pan law's two channel gains. Without it the send is the
+    // direct gains.
+    bool bEaxSend;
+    float fSendVolume;
+    float fSendDistance;
+    float fSendMinDistance;
+    float fPanLeft;
+    float fPanRight;
 };
+
+// What the PC's EAX does with a positional source, from the frame being built
+// to the voice that plays it (AddSourceCommand to ApplyStartSound, by REF):
+// its occlusion, the volume it has without the level drop EAX replaces, and
+// what its reverb send is made from.
+struct SEaxSource {
+    uint32 lRef;
+    int32 lOpenVolume;
+    float fOcclusion;
+    float fSendVolume;
+    float fDistance;
+    float fMinDistance;
+};
+enum { EAX_SOURCE_MAX = 256 };
+SEaxSource s_aEaxSources[EAX_SOURCE_MAX];
+uint32 s_lEaxSources;
+// How fast a voice's filter follows its occlusion: one closed door (4500 mB)
+// in 50 ms.
+const float OCCLUSION_GLIDE = 4500.0f / (0.05f * MIX_OUTPUT_RATE);
+
+const SEaxSource *FindEaxSource(uint32 lRef)
+{
+    for (uint32 i = 0; i != s_lEaxSources; i++) {
+        if (s_aEaxSources[i].lRef == lRef)
+            return &s_aEaxSources[i];
+    }
+    return 0;
+}
+
+void RememberEaxSource(const SEaxSource &Source)
+{
+    SEaxSource *pEntry = const_cast<SEaxSource *>(FindEaxSource(Source.lRef));
+    if (!pEntry) {
+        if (s_lEaxSources == EAX_SOURCE_MAX)
+            return;
+        pEntry = &s_aEaxSources[s_lEaxSources++];
+    }
+    *pEntry = Source;
+}
+
+// A 0..100 volume as the synth's, with a non-finite one silent.
+int32 SynthVolume(float fVolume)
+{
+    if (!(fVolume >= 0.0f))
+        fVolume = 0.0f;
+    else if (fVolume > 100.0f)
+        fVolume = 100.0f;
+    return static_cast<int32>(fVolume * SYNTH_VOLUME_FULL_SCALE / 100.0f);
+}
+
+// The PC's EAX source filter for an occlusion of fOcclusion mB, as
+// _ZSoundBufferDS (0x004d3740) sets it: flOcclusionLFRatio 0.25,
+// flOcclusionDirectRatio 1 and flOcclusionRoomRatio 2. The direct sound loses
+// a quarter of the occlusion below the 5 kHz reference and all of it above, a
+// high shelf at 5 kHz over a broadband gain (OpenAL Soft's EAX low pass). The
+// room send loses (room ratio - 1) times the occlusion more on top of that:
+// 1.25 times it low and twice it high, as OpenAL Soft's EAX room filter has it.
+struct SOcclusionFilter {
+    float b0, b1, b2, a1, a2;
+    float fGain;
+    float fSend;
+};
+
+void OcclusionFilter(float fOcclusion, SOcclusionFilter *pFilter)
+{
+    const float fLow = fOcclusion * 0.25f;
+    const float fA = SDL_powf(10.0f, (fOcclusion - fLow) / 4000.0f);
+    const float fW0 = 6.2831853f * 5000.0f / static_cast<float>(MIX_OUTPUT_RATE);
+    const float fCos = SDL_cosf(fW0);
+    const float fAlpha = SDL_sinf(fW0) * 0.70710678f;
+    const float fRootA = SDL_sqrtf(fA);
+    const float fA0 = (fA + 1.0f) - (fA - 1.0f) * fCos + 2.0f * fRootA * fAlpha;
+    pFilter->b0 = fA * ((fA + 1.0f) + (fA - 1.0f) * fCos + 2.0f * fRootA * fAlpha) / fA0;
+    pFilter->b1 = -2.0f * fA * ((fA - 1.0f) + (fA + 1.0f) * fCos) / fA0;
+    pFilter->b2 = fA * ((fA + 1.0f) + (fA - 1.0f) * fCos - 2.0f * fRootA * fAlpha) / fA0;
+    pFilter->a1 = 2.0f * ((fA - 1.0f) - (fA + 1.0f) * fCos) / fA0;
+    pFilter->a2 = ((fA + 1.0f) - (fA - 1.0f) * fCos - 2.0f * fRootA * fAlpha) / fA0;
+    pFilter->fGain = SDL_powf(10.0f, fLow / 2000.0f);
+    pFilter->fSend = SDL_powf(10.0f, fOcclusion / 2000.0f);
+}
 
 char s_CmdFrameBuffer[SYNTH_CMD_FRAME_SIZE];
 SSynthReplyBuffer s_SynthReplies;
@@ -1136,7 +1233,17 @@ SVoice *ApplyStartSound(const SStartSoundBase *pCmd)
     SDecodedWave *pWave = bUpdating ? pVoice->pWave : FindOrDecodeWave(pCmd->m_lHeaderOffset);
     if (!pWave)
         return 0;
-    float fVolume = static_cast<float>(pCmd->m_lVolume) / SYNTH_VOLUME_FULL_SCALE;
+    // PC DirectSound (_ZSoundBufferDS, 0x004d38a0 / 0x004d4340) and OpenAL
+    // (ZSoundBufferOpenAL, 0x004d5550) attach 3D + EAX reverb only to mono
+    // Base sources. LocationSounds use 2D stereo panning without EAX, and
+    // stereo buffers, music, direct streams and interface sounds stay dry.
+    const bool bReverbSend = pCmd->m_lBufferType == ZAudioTypes::Base && pWave->lChannels == 1;
+    // With EAX such a source is occluded by its EAX filter in place of the
+    // level drop (0x004d3740 takes one branch or the other).
+    const SEaxSource *pEax = bReverbSend && Settings().lReverb == REVERB_ROOM ? FindEaxSource(pCmd->m_lSndRef) : 0;
+    const int32 lVolume = pEax ? pEax->lOpenVolume : pCmd->m_lVolume;
+    const float fOcclusion = pEax ? pEax->fOcclusion : 0.0f;
+    float fVolume = static_cast<float>(lVolume) / SYNTH_VOLUME_FULL_SCALE;
     // m_lAngleH is atan2(x, z) of the source in listener space, where +x is
     // the right of the screen (ZCameraSpace::Proj2D) and +z is ahead, so a
     // source on the right is at 90 degrees and pans right.
@@ -1160,25 +1267,38 @@ SVoice *ApplyStartSound(const SStartSoundBase *pCmd)
     // stays at 0 dB instead of attenuating center sources by -3 dB).
     const bool bPc = Settings().lVersion == GAME_VERSION_PC;
     const bool bDirect = !bPositional && (pWave->bStreamed || bPc);
-    float fLeft;
-    float fRight;
+    float fPanLeft;
+    float fPanRight;
     if (bDirect) {
-        fLeft = fVolume;
-        fRight = fVolume;
+        fPanLeft = 1.0f;
+        fPanRight = 1.0f;
     } else if (bPc) {
-        fLeft = fPan <= 0.0f ? fVolume : fVolume * (1.0f - fPan);
-        fRight = fPan >= 0.0f ? fVolume : fVolume * (1.0f + fPan);
+        fPanLeft = fPan <= 0.0f ? 1.0f : 1.0f - fPan;
+        fPanRight = fPan >= 0.0f ? 1.0f : 1.0f + fPan;
     } else {
-        fLeft = fVolume * sqrtf(0.5f * (1.0f - fPan));
-        fRight = fVolume * sqrtf(0.5f * (1.0f + fPan));
+        fPanLeft = sqrtf(0.5f * (1.0f - fPan));
+        fPanRight = sqrtf(0.5f * (1.0f + fPan));
     }
-    // PC DirectSound (_ZSoundBufferDS, 0x004d38a0 / 0x004d4340) and OpenAL
-    // (ZSoundBufferOpenAL, 0x004d5550) attach 3D + EAX reverb only to mono
-    // Base sources. LocationSounds use 2D stereo panning without EAX, and
-    // stereo buffers, music, direct streams and interface sounds stay dry.
-    const bool bReverbSend = pCmd->m_lBufferType == ZAudioTypes::Base && pWave->lChannels == 1;
+    const float fLeft = fVolume * fPanLeft;
+    const float fRight = fVolume * fPanRight;
+    // The EAX source's reverb send (ReverbSendGain); a non-finite one is dry.
+    float fSendVolume = pEax ? pEax->fSendVolume : 0.0f;
+    if (!(fSendVolume >= 0.0f && fSendVolume <= 1.0f))
+        fSendVolume = 0.0f;
+    const auto SetSend = [&](SVoice *pTo) {
+        pTo->bEaxSend = pEax != 0;
+        pTo->fSendVolume = fSendVolume;
+        pTo->fSendDistance = pEax ? pEax->fDistance : 0.0f;
+        pTo->fSendMinDistance = pEax ? pEax->fMinDistance : 0.0f;
+        pTo->fPanLeft = fPanLeft;
+        pTo->fPanRight = fPanRight;
+    };
     if (bUpdating) {
+        SetSend(pVoice);
         pVoice->bReverbSend = bReverbSend;
+        if (SoundLogEnabled() && SDL_fabsf(fOcclusion - pVoice->fOcclusionTarget) >= 100.0f)
+            SDL_Log("sound: occlusion ref=%x %.0f to %.0f mB", pCmd->m_lSndRef, pVoice->fOcclusionTarget, fOcclusion);
+        pVoice->fOcclusionTarget = fOcclusion;
         pVoice->fGainLeft = fLeft;
         pVoice->fGainRight = fRight;
         pVoice->bLoop = pCmd->m_bLooping != 0;
@@ -1230,9 +1350,15 @@ SVoice *ApplyStartSound(const SStartSoundBase *pCmd)
     pVoice->dStep = dStep;
     pVoice->fGainLeft = fLeft;
     pVoice->fGainRight = fRight;
+    SetSend(pVoice);
+    // A sound that starts behind a closed door starts muffled.
+    pVoice->fOcclusionTarget = fOcclusion;
+    pVoice->fOcclusion = fOcclusion;
+    pVoice->afOcclusionState[0] = 0.0f;
+    pVoice->afOcclusionState[1] = 0.0f;
     if (SoundLogEnabled())
-        SDL_Log("sound: start ref=%x wave=%06x step=%.3f vol=%.2f pan=%.2f", pCmd->m_lSndRef,
-            pCmd->m_lHeaderOffset, dStep, fVolume, fPan);
+        SDL_Log("sound: start ref=%x wave=%06x step=%.3f vol=%.2f pan=%.2f occlusion=%.0f", pCmd->m_lSndRef,
+            pCmd->m_lHeaderOffset, dStep, fVolume, fPan, fOcclusion);
     return pVoice;
 }
 
@@ -1467,7 +1593,42 @@ void MixVoices(int16 *pOut, uint32 lFrames)
         const float fLeft = Voice.fGainLeft * s_fMasterVolume;
         const float fRight = Voice.fGainRight * s_fMasterVolume;
         const bool bSend = bWet && Voice.bReverbSend;
+        // An EAX source sends its level before distance, attenuated the way
+        // EAX attenuates the room path (ReverbSendGain); otherwise the send is
+        // the direct sound.
+        float fSendLeft = fLeft;
+        float fSendRight = fRight;
+        if (bSend && Voice.bEaxSend) {
+            const float fWet = Voice.fSendVolume * ReverbSendGain(Voice.fSendDistance, Voice.fSendMinDistance) * s_fMasterVolume;
+            fSendLeft = fWet * Voice.fPanLeft;
+            fSendRight = fWet * Voice.fPanRight;
+        }
+        // EAX occlusion (mono voices only): the filter follows the frame's
+        // value at OCCLUSION_GLIDE mB a sample, its coefficients every
+        // OCCLUSION_BLOCK samples, so a door swinging shut sweeps smoothly.
+        const bool bOccluded = Voice.bReverbSend && pWave->lChannels == 1 &&
+            (Voice.fOcclusion != 0.0f || Voice.fOcclusionTarget != 0.0f);
+        SOcclusionFilter Occlusion = SOcclusionFilter();
+        float fSendGain = 1.0f;
+        if (!bOccluded)
+            Voice.afOcclusionState[0] = Voice.afOcclusionState[1] = 0.0f;
         for (uint32 i = 0; i != lFrames; i++) {
+            if (bOccluded && (i % OCCLUSION_BLOCK) == 0) {
+                const float fStep = OCCLUSION_GLIDE * OCCLUSION_BLOCK;
+                if (Voice.fOcclusion < Voice.fOcclusionTarget)
+                    Voice.fOcclusion = SDL_min(Voice.fOcclusionTarget, Voice.fOcclusion + fStep);
+                else
+                    Voice.fOcclusion = SDL_max(Voice.fOcclusionTarget, Voice.fOcclusion - fStep);
+                if (!(Voice.fOcclusion >= -10000.0f && Voice.fOcclusion <= 0.0f))
+                    Voice.fOcclusion = Voice.fOcclusionTarget;
+                OcclusionFilter(Voice.fOcclusion, &Occlusion);
+                fSendGain = Occlusion.fSend;
+                // Silence decays the state into denormals.
+                for (int s = 0; s != 2; s++) {
+                    if (!(SDL_fabsf(Voice.afOcclusionState[s]) > 1e-6f))
+                        Voice.afOcclusionState[s] = 0.0f;
+                }
+            }
             if (!(Voice.dPos >= 0.0)) {
                 Voice.bActive = false;
                 break;
@@ -1518,11 +1679,26 @@ void MixVoices(int16 *pOut, uint32 lFrames)
                 fFade = 0.0f;
             else if (fFade > 1.0f)
                 fFade = 1.0f;
-            aMix[i * 2] += static_cast<int32>(lSampleL * fLeft * fFade);
-            aMix[i * 2 + 1] += static_cast<int32>(lSampleR * fRight * fFade);
-            if (bSend) {
-                s_afWetBus[i * 2] += lSampleL * fLeft * fFade;
-                s_afWetBus[i * 2 + 1] += lSampleR * fRight * fFade;
+            if (bOccluded) {
+                // Transposed direct form II; the voice is mono, so one pass.
+                const float fIn = static_cast<float>(lSampleL);
+                const float fOut = Occlusion.b0 * fIn + Voice.afOcclusionState[0];
+                Voice.afOcclusionState[0] = Occlusion.b1 * fIn - Occlusion.a1 * fOut + Voice.afOcclusionState[1];
+                Voice.afOcclusionState[1] = Occlusion.b2 * fIn - Occlusion.a2 * fOut;
+                const float fDry = fOut * Occlusion.fGain * fFade;
+                aMix[i * 2] += static_cast<int32>(fDry * fLeft);
+                aMix[i * 2 + 1] += static_cast<int32>(fDry * fRight);
+                if (bSend) {
+                    s_afWetBus[i * 2] += fDry * fSendLeft * fSendGain;
+                    s_afWetBus[i * 2 + 1] += fDry * fSendRight * fSendGain;
+                }
+            } else {
+                aMix[i * 2] += static_cast<int32>(lSampleL * fLeft * fFade);
+                aMix[i * 2 + 1] += static_cast<int32>(lSampleR * fRight * fFade);
+                if (bSend) {
+                    s_afWetBus[i * 2] += lSampleL * fSendLeft * fFade;
+                    s_afWetBus[i * 2 + 1] += lSampleR * fSendRight * fFade;
+                }
             }
             Voice.dPos += Voice.dStep * static_cast<double>(s_fModPitchScale);
             if (Voice.lFadeOut && --Voice.lFadeOut == 0) {
@@ -2000,13 +2176,13 @@ bool ZDllSoundSDL::InstallWaveHeaders(int32 lSize, const char *pszFilename)
         SDL_Log("pc audio: %u of %u streams of %s from pc_eng.str", lMapped, lStreamed, pszFilename);
     }
     // Rooms are per scene; their reverb is worked out again on the first
-    // frame. The PC data is read now, while the scene loads, rather than in
-    // that frame.
+    // frame. With the reverb on, the PC data is read now, while the scene
+    // loads, rather than in that frame; with it off the scene is only named,
+    // so turning it on from the Sound menu (UseEAX) reads it then.
     ForgetRoomReverbs();
-    if (Settings().lReverb == REVERB_ROOM) {
-        RoomEffectsSetScene(pszFilename);
+    RoomEffectsSetScene(pszFilename);
+    if (Settings().lReverb == REVERB_ROOM)
         RoomEffectsCount();
-    }
     return true;
 }
 
@@ -2123,7 +2299,12 @@ bool ZDllSoundSDL::SendCmdFrameBuffer()
         }
         lOffset += pCmd->m_lSize;
     }
-    s_bReverb = Settings().lReverb == REVERB_ROOM;
+    s_lEaxSources = 0;
+    const bool bReverb = Settings().lReverb == REVERB_ROOM;
+    // Switched in game: no tail left from before it was turned off.
+    if (bReverb != s_bReverb)
+        ReverbReset();
+    s_bReverb = bReverb;
     if (s_bReverb)
         UpdateRoomReverb(static_cast<ZROOM *>(GetCurrentRoom(GetListener())), m_vListener);
     RenderAudio();
@@ -2176,6 +2357,13 @@ void ZDllSoundSDL::AddSourceCommand(ZSoundObject *pSndObj, SStartSoundBase *pCmd
     float fChannelVolume;
     const ZAudioTypes::EType eType = pSndObj->GetSourceType();
     float fVolume;
+    // The volume without the occlusion's level drop, which EAX replaces with
+    // its filter for the sources that have one (ApplyStartSound).
+    float fOpenVolume;
+    // What the EAX source would be (ApplyStartSound and MixVoices use it).
+    SEaxSource Eax;
+    SDL_zero(Eax);
+    Eax.lRef = pCmd->m_lSndRef;
     const int32 lOcclusion = m_pSoundGraph ? m_pSoundGraph->GetPathOcclusion(pCmd->m_lPathIdx) : 0;
     const bool bPcVersion = Settings().lVersion == GAME_VERSION_PC;
     if (eType == ZAudioTypes::Base || eType == ZAudioTypes::LocationSounds) {
@@ -2191,6 +2379,7 @@ void ZDllSoundSDL::AddSourceCommand(ZSoundObject *pSndObj, SStartSoundBase *pCmd
             fVolume = GetSndVolume(m_vListener, pSndObj);
         }
         fChannelVolume = fVolume;
+        fOpenVolume = fVolume;
         // PC _ZSoundBufferDS (0x004d3740) subtracts linear exit occlusion from
         // the buffer base volume (0..100) before DirectSound3D applies distance
         // attenuation, and sets DSBCAPS_MUTE3DATMAXDISTANCE (0x004d2940).
@@ -2204,24 +2393,38 @@ void ZDllSoundSDL::AddSourceCommand(ZSoundObject *pSndObj, SStartSoundBase *pCmd
         const float fDistance = vlen(vDistance);
         const float fMinDistance = pSndObj->GetMinDistance();
         const float fMaxDistSq = pSndObj->GetMaxDistSquared();
+        float fScale = 1.0f;
         if (bPcVersion && fMaxDistSq > 0.0f && fDistance * fDistance >= fMaxDistSq) {
-            fVolume = 0.0f;
+            fScale = 0.0f;
         } else if (fDistance > fMinDistance && fDistance > 0.0f) {
-            fVolume *= fMinDistance / fDistance;
+            fScale = fMinDistance / fDistance;
         }
         // PS2 halves positional sources (soundps2.cpp:509); PC DirectSound3D
         // (ZDllSoundWintel::AddSourceCommand, 0x004d6ff0) keeps full volume.
         if (!bPcVersion)
-            fVolume *= 0.5f;
+            fScale *= 0.5f;
+        // The reverb send starts from the level before distance; a buffer
+        // muted at its maximum distance sends nothing either. DirectSound 3D
+        // takes the game's units as centimetres (distance factor 0.01 in
+        // ZSoundListenerDS, 0x004d4020).
+        Eax.fSendVolume = fScale > 0.0f ? fOpenVolume * (bPcVersion ? 1.0f : 0.5f) / 100.0f : 0.0f;
+        Eax.fDistance = fDistance * 0.01f;
+        Eax.fMinDistance = fMinDistance * 0.01f;
+        fVolume *= fScale;
+        fOpenVolume *= fScale;
     } else {
         fVolume = pSndObj->GetConeVolume();
         fChannelVolume = fVolume;
+        fOpenVolume = fVolume;
     }
-    if (!(fVolume >= 0.0f))
-        fVolume = 0.0f;
-    else if (fVolume > 100.0f)
-        fVolume = 100.0f;
-    const int32 lVolume = static_cast<int32>(fVolume * SYNTH_VOLUME_FULL_SCALE / 100.0f);
+    const int32 lVolume = SynthVolume(fVolume);
+    // PC _ZSoundBufferDS (0x004d3740), with EAX: -(1 - openness) * 4500 mB of
+    // lOcclusion for each exit on the source's path.
+    if (Settings().lReverb == REVERB_ROOM) {
+        Eax.lOpenVolume = SynthVolume(fOpenVolume);
+        Eax.fOcclusion = m_pSoundGraph ? m_pSoundGraph->GetPathEaxOcclusion(pCmd->m_lPathIdx) : 0.0f;
+        RememberEaxSource(Eax);
+    }
     const int32 lChannelVolume = fChannelVolume > 0.0f ? static_cast<int32>(SDL_min(fChannelVolume, 100.0f) * SYNTH_VOLUME_FULL_SCALE / 100.0f) : 0;
     pCmd->m_lVolume = bPcVersion ? lVolume : SDL_max(0, lVolume - lOcclusion);
     pCmd->m_lVolumeL = lChannelVolume;
@@ -2306,6 +2509,23 @@ int32 ZSoundGraph::GetPathOcclusion(int32 lPath) const
         }
     }
     return SDL_min(lOcclusion, 16384);
+}
+
+// The PC's EAX lOcclusion for a path (_ZSoundBufferDS, 0x004d3740): each
+// occlusion filter adds -(1 - openness) * 4500 mB; the frame builder
+// (0x004d6be0) sends the exit's openness as it is. EAX takes -10000 at most.
+float ZSoundGraph::GetPathEaxOcclusion(int32 lPath) const
+{
+    if (lPath < 0 || lPath >= m_lNumPathes || lPath >= static_cast<int32>(SDL_arraysize(m_Pathes)))
+        return 0.0f;
+    const SPath &Path = m_Pathes[lPath];
+    float fOcclusion = 0.0f;
+    for (int32 i = 0; i < Path.m_lNumConnections && i < static_cast<int32>(SDL_arraysize(Path.m_Filters)); i++) {
+        const SFilter &Filter = Path.m_Filters[i];
+        if (Filter.m_lType == FILTER_TYPE_OCCLUSION && Filter.m_lIdx < m_lNumExits)
+            fOcclusion -= (1.0f - m_pExits[Filter.m_lIdx].m_fOpenness) * 4500.0f;
+    }
+    return SDL_clamp(fOcclusion, -10000.0f, 0.0f);
 }
 
 void ZDllSoundSDL::AddListenerCommands() {}
