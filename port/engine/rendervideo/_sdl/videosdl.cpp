@@ -649,6 +649,7 @@ ZPS2Video::ZPS2Video()
 
 ZPS2Video::~ZPS2Video()
 {
+    PortModMovieEnd();
     if (m_bInitialized)
         SDL_Log("movie: player destroyed (eof=%d)", m_bEOF ? 1 : 0);
     GpuMovieStop();

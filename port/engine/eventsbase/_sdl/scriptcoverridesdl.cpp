@@ -691,12 +691,18 @@ static bool ScriptTakesMessageNow(ZScheduledScript *pFirst)
     return false;
 }
 
+// MSG_ActorDamage (hitman3/characters/hm3actor.h): the damage an actor's script takes.
+static const ZMSG MOD_MSG_ACTOR_DAMAGE = 0x921;
+
 // Port copy of 0x001fccd0: ZScriptC::Command (832 bytes) (src/engine/eventsbase/scriptc.cpp)
 int32 ZScriptC::Command(ZMSG Msg, void *pData)
 {
     static int lMessageAllocatorCount = 0;
     // Port: OPENBLOOD_SCRIPT_CHECK checks every script when the message is delivered.
     ScriptCheckScope Check(this, "message");
+    // Port: the damage intercept learns who sent the damage the script will take.
+    if (Msg == MOD_MSG_ACTOR_DAMAGE && pData && GetBaseGeom())
+        PortModNoteActorDamageMessage(GetBaseGeom()->GetRef(), pData);
     // Port: a Lua replacement or hook can take a message the script would handle now.
     if (ScriptTakesMessageNow(static_cast<ZScheduledScript *>(m_pScheduleEvent)) && !PortModScriptOnMessage(this, Msg, pData))
         return 0;

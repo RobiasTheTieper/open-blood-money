@@ -446,6 +446,8 @@ void ModLuaMenuNoteOutcome(bool bFailed, const char *pszReason)
         SceneBaseName(g_pEngineData->GetSceneName(), s_Outcome.szMission, sizeof(s_Outcome.szMission));
 }
 
+static void PollMenuEvents();
+
 void ModLuaMenuFrame()
 {
     s_lFrame++;
@@ -463,6 +465,7 @@ void ModLuaMenuFrame()
     s_lKeyCount = lKept;
     if (!s_lKeyCount)
         s_pKeyWindows = 0;
+    PollMenuEvents();
 }
 
 void ModLuaMenuSceneUnload()
@@ -507,4 +510,41 @@ void ModLuaRegisterMenu(lua_State *L)
     ModLuaAddNamespace(L, "cutscene", s_aObmCutsceneFunctions);
     ModLuaAddNamespace(L, "scene", s_aObmSceneLoadingFunctions);
     ModLuaAddNamespace(L, "mission", s_aObmMissionOutcomeFunctions);
+}
+
+// menu_changed, cutscene_start and cutscene_end compare the open menu window
+// and the cut sequence flag with the last frame's.
+static char s_szMenuKey[192];
+static bool s_bInCutSequence;
+
+static void PollMenuEvents()
+{
+    lua_State *L = g_ModLua.L;
+    if (!L)
+        return;
+    char szKey[sizeof(s_szMenuKey)] = "";
+    ZXMLGUISystem *pGui = MenuGui();
+    if (MenuWindows(pGui)) {
+        IWindowInterface *pTop = pGui->GetTopWindow();
+        IWindowInterface *pSub = pTop->GetTopSubWindow();
+        SDL_snprintf(szKey, sizeof(szKey), "%s|%s|%d", pTop->GetName(), pSub ? pSub->GetName() : "", pGui->GetNumOfWindows());
+    }
+    if (SDL_strcmp(szKey, s_szMenuKey) != 0) {
+        SDL_strlcpy(s_szMenuKey, szKey, sizeof(s_szMenuKey));
+        if (szKey[0]) {
+            lua_createtable(L, 0, 4);
+            PushWindowNames(L, pGui);
+        } else {
+            lua_pushnil(L);
+        }
+        FireEvent("menu_changed", 1);
+    }
+    const bool bCut = InCutSequence();
+    if (bCut != s_bInCutSequence && g_ModLua.L) {
+        s_bInCutSequence = bCut;
+        if (bCut)
+            FireEvent("cutscene_start", 0);
+        else
+            FireEvent("cutscene_end", 0);
+    }
 }

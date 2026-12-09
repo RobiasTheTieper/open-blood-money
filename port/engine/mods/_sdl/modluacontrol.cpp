@@ -436,6 +436,10 @@ void ModLuaControlFrame(float fDt)
 {
     ExpireForced();
     ExpireRequest();
+    if (!g_pEngineData || !g_pEngineData->IsPaused()) {
+        ModLuaActorsFrame(fDt);
+        ModLuaMusicFrame();
+    }
     ZHitman3 *pHitman = ModHitman();
     if (!pHitman) {
         s_Control.bHasLastPos = false;

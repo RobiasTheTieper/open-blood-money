@@ -484,7 +484,7 @@ void CMapIconDraw::DrawIcons(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraSpac
 }
 
 // 0x003a76b8: CMapIconDraw::DrawText (624 bytes)
-void CMapIconDraw::DrawText(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraSpace) {
+OBM_FN void CMapIconDraw::DrawText(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraSpace) {
     V3 c0;
     M33 m1;
     V3 p1;
@@ -1747,7 +1747,7 @@ bool CIngameMap::IsIconVisible(const SIconBase *pIcon, SMapGroup *pCurrentMap) {
 }
 
 // 0x003ab768: CIngameMap::UpdateIconPositions (736 bytes)
-void CIngameMap::UpdateIconPositions(float fScale) {
+OBM_FN void CIngameMap::UpdateIconPositions(float fScale) {
     m_pDraw->m_fScale = fScale;
     ZIntHash<CMapIconDraw::SMatPos> CachedPositions(0x100);
     for (uint32 i = 0; i < m_pDraw->m_Icons.Count(); i++) {

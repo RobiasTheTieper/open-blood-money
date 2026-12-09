@@ -609,9 +609,10 @@ static int LuaObmWarn(lua_State *L)
     return 0;
 }
 
-static int LuaObmOn(lua_State *L)
+static void CompactListeners();
+
+static int AddListener(lua_State *L, const char *pszEvent)
 {
-    const char *pszEvent = luaL_checkstring(L, 1);
     luaL_checktype(L, 2, LUA_TFUNCTION);
     if (g_ModLua.lListenerCount >= MOD_LUA_MAX_LISTENERS)
         return luaL_error(L, "too many event listeners (limit %d)", MOD_LUA_MAX_LISTENERS);
@@ -621,9 +622,8 @@ static int LuaObmOn(lua_State *L)
     return 0;
 }
 
-static int LuaObmOff(lua_State *L)
+static int RemoveListener(lua_State *L, const char *pszEvent)
 {
-    const char *pszEvent = luaL_checkstring(L, 1);
     luaL_checktype(L, 2, LUA_TFUNCTION);
     for (int32 i = 0; i < g_ModLua.lListenerCount; i++) {
         SLuaListener &Item = g_ModLua.aListeners[i];
@@ -641,6 +641,84 @@ static int LuaObmOff(lua_State *L)
     }
     lua_pushboolean(L, 0);
     return 1;
+}
+
+static int LuaObmOn(lua_State *L)
+{
+    const char *pszEvent = luaL_checkstring(L, 1);
+    luaL_argcheck(L, pszEvent[0] != MOD_LUA_INTERCEPT_PREFIX, 1, "an event name; interceptors use obm.intercept");
+    return AddListener(L, pszEvent);
+}
+
+static int LuaObmOff(lua_State *L)
+{
+    return RemoveListener(L, luaL_checkstring(L, 1));
+}
+
+// The interceptors are listeners under the name with MOD_LUA_INTERCEPT_PREFIX.
+static const char *const s_apszInterceptNames[] = { "damage", "player_damage", "suspicion", "pickup", "disguise", "kill" };
+
+static void InterceptEvent(lua_State *L, char *pszOut, size_t lSize)
+{
+    const char *pszName = luaL_checkstring(L, 1);
+    bool bKnown = false;
+    for (size_t i = 0; i < SDL_arraysize(s_apszInterceptNames); i++)
+        bKnown = bKnown || SDL_strcmp(pszName, s_apszInterceptNames[i]) == 0;
+    if (!bKnown)
+        luaL_argerror(L, 1, "\"damage\", \"suspicion\", \"pickup\", \"disguise\" or \"kill\"");
+    SDL_snprintf(pszOut, lSize, "%c%s", MOD_LUA_INTERCEPT_PREFIX, pszName);
+}
+
+static int LuaObmIntercept(lua_State *L)
+{
+    char szEvent[32];
+    InterceptEvent(L, szEvent, sizeof(szEvent));
+    return AddListener(L, szEvent);
+}
+
+static int LuaObmUnintercept(lua_State *L)
+{
+    char szEvent[32];
+    InterceptEvent(L, szEvent, sizeof(szEvent));
+    return RemoveListener(L, szEvent);
+}
+
+bool ModInterceptActive(const char *pszName)
+{
+    if (!g_ModLua.L || !g_ModLua.bSceneLoadedFired)
+        return false;
+    for (int32 i = 0; i < g_ModLua.lListenerCount; i++) {
+        const char *pszEvent = g_ModLua.aListeners[i].szEvent;
+        if (pszEvent[0] == MOD_LUA_INTERCEPT_PREFIX && SDL_strcmp(pszEvent + 1, pszName) == 0)
+            return true;
+    }
+    return false;
+}
+
+void FireIntercept(const char *pszName, int nArgs, bool (*pfnResult)(lua_State *L, int lFirstArg, void *pUser), void *pUser)
+{
+    lua_State *L = g_ModLua.L;
+    if (!L)
+        return;
+    char szEvent[32];
+    SDL_snprintf(szEvent, sizeof(szEvent), "%c%s", MOD_LUA_INTERCEPT_PREFIX, pszName);
+    const int lFirstArg = lua_gettop(L) - nArgs + 1;
+    for (int32 i = 0; i < g_ModLua.lListenerCount; i++) {
+        SLuaListener &Listener = g_ModLua.aListeners[i];
+        if (SDL_strcmp(Listener.szEvent, szEvent) != 0 || !PushCallback(L, Listener.Callback))
+            continue;
+        for (int a = 0; a < nArgs; a++)
+            lua_pushvalue(L, lFirstArg + a);
+        if (!CallCallback(L, &Listener.Callback, nArgs, 1, szEvent + 1))
+            continue;
+        const bool bGoOn = pfnResult(L, lFirstArg, pUser);
+        lua_pop(L, 1);
+        if (!bGoOn)
+            break;
+    }
+    lua_settop(L, lFirstArg - 1);
+    if (g_ModLua.lCallDepth == 0)
+        CompactListeners();
 }
 
 static void CompactListeners()
@@ -741,6 +819,75 @@ static int LuaStorageWrite(lua_State *L)
     return 1;
 }
 
+static int LuaStorageDelete(lua_State *L)
+{
+    const char *pszKey = luaL_checkstring(L, 1);
+    const char *pszModId = lua_isstring(L, lua_upvalueindex(1)) ? lua_tostring(L, lua_upvalueindex(1)) : g_ModLua.szCurrentModId;
+    char szPath[USER_FILE_MAX_PATH];
+    lua_pushboolean(L, StorageFilePath(pszModId, pszKey, szPath, sizeof(szPath)) && SDL_RemovePath(szPath) ? 1 : 0);
+    return 1;
+}
+
+static SDL_EnumerationResult AddStorageKey(void *pUser, const char *, const char *pszName)
+{
+    lua_State *L = static_cast<lua_State *>(pUser);
+    const size_t lLength = SDL_strlen(pszName);
+    char szKey[64];
+    if (lLength <= 5 || lLength - 5 >= sizeof(szKey) || SDL_strcasecmp(pszName + lLength - 5, ".json") != 0)
+        return SDL_ENUM_CONTINUE;
+    SDL_memcpy(szKey, pszName, lLength - 5);
+    szKey[lLength - 5] = 0;
+    char szCheck[64];
+    if (!SanitizeKey(szKey, szCheck, sizeof(szCheck)))
+        return SDL_ENUM_CONTINUE;
+    lua_pushstring(L, szKey);
+    lua_rawseti(L, -2, static_cast<lua_Integer>(lua_rawlen(L, -2)) + 1);
+    return SDL_ENUM_CONTINUE;
+}
+
+static int StorageKeyLess(const void *pA, const void *pB)
+{
+    return SDL_strcmp(*static_cast<const char *const *>(pA), *static_cast<const char *const *>(pB));
+}
+
+// The mod's storage keys, sorted.
+static int LuaStorageKeys(lua_State *L)
+{
+    const char *pszModId = lua_isstring(L, lua_upvalueindex(1)) ? lua_tostring(L, lua_upvalueindex(1)) : g_ModLua.szCurrentModId;
+    char szPath[USER_FILE_MAX_PATH];
+    lua_newtable(L);
+    if (!StorageFilePath(pszModId, "x", szPath, sizeof(szPath)))
+        return 1;
+    char *pszSlash = SDL_strrchr(szPath, '/');
+    char *pszBack = SDL_strrchr(szPath, '\\');
+    if (pszBack > pszSlash)
+        pszSlash = pszBack;
+    if (!pszSlash)
+        return 1;
+    pszSlash[1] = 0;
+    SDL_EnumerateDirectory(szPath, AddStorageKey, L);
+    const lua_Integer lCount = static_cast<lua_Integer>(lua_rawlen(L, -1));
+    if (lCount < 2)
+        return 1;
+    const char **ppKeys = static_cast<const char **>(SDL_malloc(sizeof(char *) * static_cast<size_t>(lCount)));
+    if (!ppKeys)
+        return 1;
+    for (lua_Integer i = 1; i <= lCount; i++) {
+        lua_rawgeti(L, -1, i);
+        ppKeys[i - 1] = lua_tostring(L, -1);
+        lua_pop(L, 1);
+    }
+    SDL_qsort(ppKeys, static_cast<size_t>(lCount), sizeof(char *), StorageKeyLess);
+    lua_createtable(L, static_cast<int>(lCount), 0);
+    for (lua_Integer i = 1; i <= lCount; i++) {
+        lua_pushstring(L, ppKeys[i - 1]);
+        lua_rawseti(L, -2, i);
+    }
+    SDL_free(ppKeys);
+    lua_remove(L, -2);
+    return 1;
+}
+
 // --- Per-mod Config (mod.json settings) ---
 
 static int LuaConfigGet(lua_State *L)
@@ -803,6 +950,8 @@ static const luaL_Reg s_aObmFunctions[] = {
     { "warn", LuaObmWarn },
     { "on", LuaObmOn },
     { "off", LuaObmOff },
+    { "intercept", LuaObmIntercept },
+    { "unintercept", LuaObmUnintercept },
     { "reload", LuaHotReload },
     { 0, 0 }
 };
@@ -817,6 +966,8 @@ static const luaL_Reg s_aObmConfigFunctions[] = {
 static const luaL_Reg s_aObmStorageFunctions[] = {
     { "read", LuaStorageRead },
     { "write", LuaStorageWrite },
+    { "delete", LuaStorageDelete },
+    { "keys", LuaStorageKeys },
     { 0, 0 }
 };
 
@@ -1118,6 +1269,12 @@ static SLuaModRecord *CreateModEnvironment(lua_State *L, const char *pszModId)
     lua_pushstring(L, pszModId);
     lua_pushcclosure(L, LuaStorageWrite, 1);
     lua_setfield(L, -2, "write");
+    lua_pushstring(L, pszModId);
+    lua_pushcclosure(L, LuaStorageDelete, 1);
+    lua_setfield(L, -2, "delete");
+    lua_pushstring(L, pszModId);
+    lua_pushcclosure(L, LuaStorageKeys, 1);
+    lua_setfield(L, -2, "keys");
     lua_pop(L, 2);
     pRecord->lEnvRef = luaL_ref(L, LUA_REGISTRYINDEX);
     lua_newtable(L);
@@ -1336,6 +1493,7 @@ void ModRuntimeShutdown()
     g_ModLua.lRecCount = 0;
     s_lTemplateRef = LUA_NOREF;
     ModLuaEventsReset();
+    ModLuaInterceptReset();
     SDL_zero(g_ModLua);
 }
 
@@ -1379,6 +1537,7 @@ void ModRuntimeSceneUnload()
     g_ModLua.bCustomMissionRules = false;
     g_ModLua.fSceneElapsed = 0.0f;
     ModLuaEventsReset();
+    ModLuaInterceptReset();
     ModLuaGameReset();
     ModLuaControlReset();
     g_ModLua.fFovScale = 1.0f;

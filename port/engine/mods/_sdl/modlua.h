@@ -85,6 +85,8 @@ void PortModCheatMenuRequested();
 // launcher's settings skip it (bLauncherSkips; for an intro only while no
 // mod has called skip_intros).
 bool PortModMovieStart(const char *pszName, bool bIntro, bool bLauncherSkips);
+// The movie movie_start announced has ended or was skipped (movie_end).
+void PortModMovieEnd();
 enum { MOD_LUA_MAX_DYN_LIGHTS = 16 };
 
 struct SModSurfaceLight {

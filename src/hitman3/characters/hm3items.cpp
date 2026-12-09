@@ -1,3 +1,4 @@
+#include "openblood/replaceable.h"
 #include "hitman3/background/humanflow.h"
 #include "hitman3/characters/zhitman3actions.h"
 #include "hitman3/characters/hm3items.h"
@@ -1284,7 +1285,7 @@ void ZHM3ItemWeapon::EmptyFire() {
 }
 
 // 0x0038acbc: ZHM3ItemWeapon::FireRound (336 bytes)
-void ZHM3ItemWeapon::FireRound() {
+OBM_FN void ZHM3ItemWeapon::FireRound() {
     ZItemWeapon::FireRound();
     ZGEOM *pOwner = GetItemOwner();
     if (pOwner) {
@@ -2571,7 +2572,7 @@ int32 ZHM3ItemBomb::ClassCommand(ZMSG Msg, void *pData) {
 }
 
 // 0x0038e87c: ZHM3ItemBomb::Explode (1584 bytes)
-void ZHM3ItemBomb::Explode() {
+OBM_FN void ZHM3ItemBomb::Explode() {
     float fMaxRange;
     M33 m0;
     V3 p0;

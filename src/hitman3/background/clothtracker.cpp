@@ -1,3 +1,4 @@
+#include "openblood/replaceable.h"
 #include "engine/geomsextend/zfactoryproducer.h"
 #include "hitman3/background/clothtracker.h"
 #include "hitman3/characters/zhitman3.h"
@@ -180,7 +181,7 @@ void ZClothTracker::ActorBlowingHitmansCover(REF rActor) {
 int32 ZClothTracker::Command(ZMSG Msg, void *pData) { return 0; }
 
 // 0x002d6b64: ZClothTracker::FrameUpdate (5396 bytes)
-void ZClothTracker::FrameUpdate() {
+OBM_FN void ZClothTracker::FrameUpdate() {
     if (g_lShowDisguise) {
         if (m_iCurrInspectCloth != -1) {
             for (uint32 i = 0; i < m_Inspectors.Count(); i++) {

@@ -97,7 +97,7 @@ OBM_FN void ResourceCollection::LoadFile(char *szPackedFile) {
 }
 
 // 0x0014c5a4: ResourceCollection::Lookup (448 bytes)
-char *ResourceCollection::Lookup(const char *key, const char *data) {
+OBM_FN char *ResourceCollection::Lookup(const char *key, const char *data) {
     for (;;) {
         while (*key == '/') {
             key++;

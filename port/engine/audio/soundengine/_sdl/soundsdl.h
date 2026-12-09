@@ -53,6 +53,9 @@ void SoundModSetPitchScale(float fPitchScale);
 // 0.05 s (Reprisal's Instinct mode, 0.67).
 void SoundModSetHighGain(float fGainHF);
 bool SoundModEmitterGain(const char *pszEmitter, float fVolume, float fSeconds, bool bStop);
+// Moves the named voice to a world position (obm.audio.attach); a voice that
+// was not positional becomes so. False when no such voice plays.
+bool SoundModSetEmitterPos(const char *pszEmitter, float x, float y, float z);
 void SoundModStopEmitters();
 void SoundModStopAll();
 

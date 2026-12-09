@@ -23,6 +23,11 @@
 #include "engine/enginedata/enginedatabase.h"
 #include "hitman3/gui/osd.h"
 #include "engine/system/sysinput.h"
+#include "engine/ScriptInterfaces/audioevent.h"
+#include "engine/eventsbase/checkvisible.h"
+#include "engine/collision/old/zcollisionbaseold.h"
+#include "hitman3/background/humanflow.h"
+#include "openblood/crt.h"
 #include "engine/system/_sdl/activecontrollersdl.h"
 #include "engine/globals/globals.h"
 #include "engine/system/_ps2/dot.h"
@@ -137,4 +142,178 @@ bool ZHitman3::IsAutoAimEnabled() const
         }
     }
     return true;
+}
+
+// Port copy of 0x0038acbc: ZHM3ItemWeapon::FireRound (336 bytes) (src/hitman3/characters/hm3items.cpp)
+void ZHM3ItemWeapon::FireRound()
+{
+    ZItemWeapon::FireRound();
+    ZGEOM *pOwner = GetItemOwner();
+    if (pOwner) {
+        if (IsGeomType<ZHitman3>(pOwner)) {
+            FireRecoil();
+            static_cast<ZHitman3 *>(pOwner)->WeaponRoundFire(this);
+        } else {
+            // Port: the mods hear of every other shooter's shots (actor_fired).
+            PortModOnActorFired(pOwner->GetRef(), GetRef());
+        }
+    }
+    ZHM3ItemTemplateWeapon *pTemplate = static_cast<ZHM3ItemTemplateWeapon *>(GetItemTemplate());
+    switch (pTemplate->GetSilencerType()) {
+    case ZHM3ItemTemplateWeapon::eNotSilent:
+        PlaySound(ZItemTemplateWeapon::eShot, eAudioEvent_SHOT);
+        if ((rand() & 0xf) == 0) {
+            PlaySound(ZHM3ItemTemplateWeapon::eShotClank, eAudioEvent_NONE);
+        }
+        break;
+    case ZHM3ItemTemplateWeapon::eSilentLowVelocityAmmo:
+        PlaySound(ZHM3ItemTemplateWeapon::eSilenced1, eAudioEvent_SHOT_LOWVELAMMO);
+        break;
+    case ZHM3ItemTemplateWeapon::eSilentUpTo20:
+        PlaySound(ZHM3ItemTemplateWeapon::eSilenced1, eAudioEvent_SHOT_SILENCED1);
+        break;
+    case ZHM3ItemTemplateWeapon::eSilentOver20:
+        PlaySound(ZHM3ItemTemplateWeapon::eSilenced2, eAudioEvent_SHOT_SILENCED2);
+        break;
+    case ZHM3ItemTemplateWeapon::eSilentWithNoEvent:
+        PlaySound(ZHM3ItemTemplateWeapon::eSilenced1, eAudioEvent_NONE);
+        break;
+    }
+}
+
+// The bomb's centre, which the copy's target sort measures from: the game's own one is
+// private to hm3items.cpp, so this file keeps its own with a copy of that comparator.
+static V3 s_vBombCenter = { 0.0f, 0.0f, 0.0f };
+
+// hm3items.cpp's QSortCompareFunc (0x0038eeac), measuring from s_vBombCenter.
+static int BombTargetCompare(const void *elem1, const void *elem2)
+{
+    ZBaseGeom *pFirst = *static_cast<ZBaseGeom *const *>(elem1);
+    ZBaseGeom *pSecond = *static_cast<ZBaseGeom *const *>(elem2);
+    V3 vFirst;
+    vcopy(vFirst, pFirst->m_vCen);
+    pFirst->GetRootPoint(vFirst);
+    V3 vSecond;
+    vcopy(vSecond, pSecond->m_vCen);
+    pSecond->GetRootPoint(vSecond);
+    vsub(vFirst, vFirst, s_vBombCenter);
+    vsub(vSecond, vSecond, s_vBombCenter);
+    float fFirstDistance = vlen(vFirst);
+    float fSecondDistance = vlen(vSecond);
+    if (fFirstDistance < fSecondDistance) {
+        return -1;
+    }
+    if (fSecondDistance < fFirstDistance) {
+        return 1;
+    }
+    return 0;
+}
+
+// Port copy of 0x0038e87c: ZHM3ItemBomb::Explode (1584 bytes) (src/hitman3/characters/hm3items.cpp)
+void ZHM3ItemBomb::Explode()
+{
+    float fMaxRange;
+    M33 m0;
+    V3 p0;
+    V3 s0;
+    ZBaseGeom *pTargets[30];
+    int32 iNumberOfTargets;
+    int32 j;
+    EnablePickup(false);
+    Hide(true);
+    if (m_bVisibleToNPCs) {
+        ZCheckVisible::m_pCheckVisible->RemoveSeeableItem(this);
+    }
+    m_bExploding = true;
+    m_bExploded = true;
+    m_bTimerActivated = false;
+    fMaxRange = static_cast<ZHM3ItemTemplateBomb *>(GetItemTemplate())->m_fMaxRange;
+    m_iTargetCheck = 0;
+    GetMainItemRootTM(m0, p0);
+    // Port: the mods hear of the explosion (explosion).
+    PortModOnExplosion(p0, fMaxRange, GetRef());
+    mreset(m0);
+    p0[1] += fMaxRange / 5.0f;
+    zmath::vset(s0, fMaxRange, fMaxRange / 2.0f + fMaxRange / 5.0f, fMaxRange);
+    iNumberOfTargets = ZCollisionBase::s_pCollisionBase->GetGeomsInBox(pTargets, pTargets + 30,
+        GT_StdObjs, m0, p0, s0, COLIMASK_Background, false, true, true);
+    m_iNumberOfTargets = 0;
+    for (j = 0; j < iNumberOfTargets; j++) {
+        if (pTargets[j] && (IsGeomType<ZIKLNKOBJ>(pTargets[j]) || pTargets[j]->m_pExtraGeom->FindEvent("ExplosionController"))) {
+            m_pTargets[m_iNumberOfTargets++] = pTargets[j];
+        }
+    }
+    REF rCrowd = CComRead(g_pEngineData->GetSceneCom(), "rCrowd");
+    if (rCrowd) {
+        static_cast<ZHFlow *>(ZGEOM::RefToPtr(rCrowd))->ExplodeBomb(p0, 500.0f);
+    }
+    v3copy(s_vBombCenter, Parent()->m_pBaseGeom->m_vCen);
+    GetRootPoint(s_vBombCenter);
+    qsort(m_pTargets, m_iNumberOfTargets, sizeof(m_pTargets[0]), BombTargetCompare);
+    g_pEngineData->RegisterZMsg("MSG_NOTIFYDUPLICATEGEOM", 0, 0, 0);
+    ZROOM *InnerRoomList[32];
+    uint32 lNrInnerRooms;
+    uint32 i;
+    lNrInnerRooms = ZCollisionBase::s_pCollisionBase->GetInnerRoomsLst(InnerRoomList,
+        &InnerRoomList[32], m0, p0, s0, false);
+    if (g_pSysInterface->m_pSoundDll && lNrInnerRooms) {
+        M33 mTemp;
+        V3 vTemp;
+        mcpy(mTemp, m0);
+        v3copy(vTemp, p0);
+        InnerRoomList[0]->GetLocalMatPos(mTemp, vTemp);
+        InnerRoomList[0]->AddSound3d(mTemp, vTemp, 0, eAudioEvent_EXPLOSION, 0, 0);
+    }
+    for (i = 0; i < lNrInnerRooms; i++) {
+        REFTAB *pReftab = 0;
+        SendCommand(InnerRoomList[i], m_msgGetRoomShatterList, &pReftab);
+        if (pReftab) {
+            RefRun RRun;
+            pReftab->RunInitNxtRef(&RRun);
+            REF rRef = pReftab->RunNxtRef(&RRun);
+            for (; RRun._RunPtr; rRef = pReftab->RunNxtRef(&RRun)) {
+                ZGEOM *pGeom = ZGEOM::RefToPtr(rRef);
+                if (pGeom) {
+                    if (m_iNumberOfTargets >= 30) {
+                        break;
+                    }
+                    V3 p1;
+                    v3copy(p1, pGeom->m_pBaseGeom->m_vCen);
+                    pGeom->GetRootPoint(p1);
+                    if (vdist(p0, p1) > fMaxRange) {
+                        continue;
+                    }
+                    m_pTargets[m_iNumberOfTargets++] = pGeom->m_pBaseGeom;
+                }
+            }
+        }
+        SendCommand(InnerRoomList[i], m_msgGetRoomShotActivateList, &pReftab);
+        if (pReftab) {
+            RefRun RRun;
+            pReftab->RunInitNxtRef(&RRun);
+            REF rRef = pReftab->RunNxtRef(&RRun);
+            for (; RRun._RunPtr; rRef = pReftab->RunNxtRef(&RRun)) {
+                ZGEOM *pGeom = ZGEOM::RefToPtr(rRef);
+                if (pGeom && pGeom->Active()) {
+                    if (m_iNumberOfTargets >= 30) {
+                        break;
+                    }
+                    V3 p1;
+                    v3copy(p1, pGeom->m_pBaseGeom->m_vCen);
+                    pGeom->GetRootPoint(p1);
+                    if (vdist(p0, p1) > fMaxRange) {
+                        continue;
+                    }
+                    m_pTargets[m_iNumberOfTargets++] = pGeom->m_pBaseGeom;
+                }
+            }
+        }
+    }
+    if (static_cast<ZHM3ItemTemplateBomb *>(GetItemTemplate())->m_pEffectGroup) {
+        ActivateEffect();
+    }
+    ZHM3LevelControl *pLevelControl = GetHM3GameData()->GetLevelControl();
+    if (pLevelControl) {
+        pLevelControl->BombExploded(this);
+    }
 }

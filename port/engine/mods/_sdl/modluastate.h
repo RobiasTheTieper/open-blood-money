@@ -77,6 +77,8 @@ extern ZSysInterface *g_pSysInterface;
 enum {
     MOD_LUA_MAX_MODS = MOD_MAX_COUNT + 1, // the mods plus the F12 console
     MOD_LUA_MAX_LISTENERS = 256,
+    // The first character of an interceptor's listener name (obm.intercept).
+    MOD_LUA_INTERCEPT_PREFIX = '?',
     MOD_LUA_MAX_MSG_HOOKS = 64,
     MOD_LUA_MAX_API_HOOKS = 64,
     MOD_LUA_MAX_REPLACED_SCRIPTS = 64,
@@ -529,6 +531,30 @@ void ModPushItemIdentity(lua_State *L, ZGEOM *pItem);
 void ModPushKillInfo(lua_State *L, ZHM3Actor *pActor);
 void ModLuaEquipmentFrameBegin();
 void ModLuaEquipmentReset();
+// modluaactors.cpp: facing, animations and patrols that use the pathfinder;
+// modluamusic.cpp: obm.music and sound emitters that follow objects;
+// modluamap.cpp: the pause map's mod icons and labels (obm.map);
+// modluaobjectives.cpp: objectives mods add (obm.mission.add_objective).
+// Registered from ModLuaRegisterEquipment; their frames run from
+// ModLuaControlFrame and they reset with ModLuaGameReset.
+void ModLuaRegisterActors(lua_State *L);
+void ModLuaRegisterMusic(lua_State *L);
+void ModLuaRegisterMap(lua_State *L);
+void ModLuaRegisterObjectives(lua_State *L);
+void ModLuaObjectivesReset();
+void ModLuaActorsFrame(float fDt);
+void ModLuaActorsReset();
+void ModLuaMusicFrame();
+void ModLuaMusicReset();
+void ModLuaMapReset();
+// Turns 47 or a person to face fDegrees (0 faces +Z, 90 faces +X); false for
+// other objects.
+bool ModSetGeomYaw(ZGEOM *pGeom, float fDegrees);
+// obm.ai.play_anim's lock: the actor's own script does not update.
+bool ModLuaActorLocked(REF rActor);
+// obm.ai.set_patrol with pathfind: false when all patrol slots are taken.
+bool ModLuaSetPathPatrol(REF rActor, const float (*avPoints)[3], const float *afWait, int32 lCount, bool bRun);
+void ModLuaClearPathPatrol(REF rActor);
 // Recomputes the time and look scales from every mod's factors.
 void ModLuaUpdateScales();
 // Once a frame before the events: binding and pad edges, the frame's
@@ -642,6 +668,13 @@ void ModLuaDevSceneUnload();
 SLuaModRecord *FindModRecord(const char *pszModId);
 bool LoadModChunk(lua_State *L, const char *pBuffer, size_t lSize, const char *pszChunkName, int lEnvIndex);
 void FireEvent(const char *pszEvent, int nArgs);
+// obm.intercept: whether any mod intercepts `pszName` in a loaded scene, and
+// the call of each interceptor with the nArgs values on the stack. pfnResult
+// sees each one's result at the top, with the arguments from lFirstArg below
+// it (it may replace them for the next interceptor), and returns false to stop
+// there. The arguments are popped.
+bool ModInterceptActive(const char *pszName);
+void FireIntercept(const char *pszName, int nArgs, bool (*pfnResult)(lua_State *L, int lFirstArg, void *pUser), void *pUser);
 void ClearCoroutines();
 void MoveGeomWorldPos(ZGEOM *pGeom, const float vPos[3]);
 bool PerformWorldRaycast(const float vStart[3], const float vEnd[3],
@@ -652,9 +685,14 @@ CDoorBase *FindDoorEvent(ZGEOM *pG);
 void PushDoor(lua_State *L, ZGEOM *pG, CDoorBase *pDoor);
 void PushActorTable(lua_State *L, ZHM3Actor *pActor);
 void PushOutfit(lua_State *L, ZHM3HmAs *pOutfit, ZHitman3 *pHitman);
+// A room table, as obm.world.rooms() lists them (modluanav.cpp).
+void PushRoom(lua_State *L, ZROOM *pRoom);
 const char *SuspicionLevelName(int lLevel);
 void ModLuaEventsFrame();
 void ModLuaEventsReset();
+void ModLuaInterceptReset();
+int LuaAiSetInvulnerable(lua_State *L);
+int LuaAiIsInvulnerable(lua_State *L);
 ZSecurityCamera *FindCameraEvent(ZGEOM *pG);
 int LuaMissionShowInfo(lua_State *L);
 int LuaMissionShowWarning(lua_State *L);

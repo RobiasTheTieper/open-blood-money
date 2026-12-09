@@ -20,6 +20,8 @@ Conventions:
 | `obm.warn(text)` | The same as a warning |
 | `obm.on(event, fn)` | Registers a listener (see [Lifecycle and event order](lua.md#lifecycle-and-event-order)) |
 | `obm.off(event, fn)` | Removes a listener this mod registered with that event and function; `true` when one was found |
+| `obm.intercept(name, fn)` | Asks `fn` before the game applies damage (`"damage"`, `"player_damage"`), lets a person see through 47's disguise (`"suspicion"`), picks up (`"pickup"`), changes clothes (`"disguise"`) or credits a kill (`"kill"`), and does what it answers; see [Intercepts](lua.md#intercepts) |
+| `obm.unintercept(name, fn)` | Removes an interceptor this mod registered; `true` when one was found |
 | `obm.reload()` | Reloads all mods at the start of the next frame |
 | `require(name)` | Loads a module from the mod's package (see [The Lua environment](lua.md#the-lua-environment)) |
 
@@ -45,6 +47,8 @@ Conventions:
 | `obm.config.set(key, value)` | `true` when the value was stored and saved under `mods.configs.<id>` in `obm.config.json`. The type must match: a boolean for bool, a number for int and float (clamped), a string for string settings, one of the choices for choice. |
 | `obm.storage.read(key)` | The value stored under `key`, or `nil` |
 | `obm.storage.write(key, value)` | `true` when written to `mod_saves/<id>/<key>.json`. `key`: 1 to 63 characters of letters, digits, `_`, `-`, `.`, no `..`. Raises an error when the value is larger than 1 MB as JSON, holds more than 131,072 values in all (a table that contains itself counts once per path to it), or has a table with more than 1,024 string keys: the limits `obm.storage.read` can read back. |
+| `obm.storage.delete(key)` | `true` when the stored value under `key` existed and is now removed |
+| `obm.storage.keys()` | The keys this mod has stored, sorted |
 
 `obm.config` and `obm.storage` always act for the mod whose environment they belong to, whichever mod's callback is running. Storage converts values to JSON: a table whose keys are 1..n is an array, any other table an object with its string keys (other keys are dropped), to a depth of 32. Functions and other non-JSON values become `null`. Whole numbers read back as integers.
 
@@ -105,7 +109,12 @@ end)
 | `obm.world.interactables([max_dist=1000])` | The objects with an action 47 could use, wherever he stands, within `max_dist` of him: an array of `{ ref, x, y, z, dist, pickup }`. Doors, switches, elevator panels, the places to put a bomb or an item, items to pick up (`pickup` true) and the like; people, 47 and items someone carries are left out. `x, y, z` is the object's centre. |
 | `obm.world.traversal_guides()` | The active climbable windows and drainpipes: an array of `{ kind, x, y, z, corners, models }`, `kind` `"window"` or `"drainpipe"`, `x, y, z` the centre, `corners` the four world-space corners of the face 47 climbs, and `models` the refs of the drainpipe's or window's own meshes (pipe; frame, glass and shutters), for `obm.fx.highlight_overlay`; empty where the level draws the window as part of a wall. A window's face and models are its opening, above the guide's box (which is the wall under the sill). |
 | `obm.world.get_pos(ref)` | `x, y, z`, or nothing for an unknown ref |
-| `obm.world.set_pos(ref, x, y, z)` | `true` when the object exists; moves it. A NaN or infinite coordinate raises an error. Actors and 47 are moved with their path-following state, as the game's own teleports do, so they stay where they are put. |
+| `obm.world.set_pos(ref, x, y, z [, yaw])` | `true` when the object exists; moves it. A NaN or infinite coordinate raises an error. Actors and 47 are moved with their path-following state, as the game's own teleports do, so they stay where they are put. With `yaw`, 47 or a person is also turned, as `set_yaw` does. |
+| `obm.world.set_yaw(ref, degrees)` | `true` when 47 or the person was turned; `false` for other objects. The yaw is the ground direction they face, in degrees: 0 faces +Z, 90 faces +X, so they face `(sin yaw, cos yaw)` as `fx, fz`. A person's own script may turn them again. |
+| `obm.world.set_actor_outfit(ref, outfit)` | `true` when the person's model changed, or `false` and a message. `outfit` is an outfit's ref or name (`obm.world.outfits()`) or another person's ref. Only the model changes: the person's role, disguise group and behaviour stay. An outfit is 47's disguise model, so the person also gets 47's head; another person's ref copies that person's whole look, their head included. A body in a bag is refused. |
+| `obm.world.give_actor_item(ref, template)` | The new item's ref, or `nil`. Puts an item of a template the scene loads (`obm.world.item_templates()`) in the person's inventory. |
+| `obm.world.take_actor_item(ref, item)` | `true` when the person carried the item; it leaves them and lies at their feet. Their gun is taken as `obm.ai.drop_weapon` takes it. |
+| `obm.world.actor_items(ref)` | `nil` for anything but a person (47 is not one), else an array of `{ ref, name, template, type, class, weapon }`: the gun first (`weapon` true) when they still own it, then their inventory |
 | `obm.world.explode(x, y, z [, radius=450, damage=120, force=35])` | Number of actors hit. Damage falls off to 0 at `radius`; an actor whose hitpoints it exceeds dies and is thrown with `force`. Shakes the camera. |
 | `obm.world.distract(x, y, z [, radius=800])` | Number of living actors within `radius` sent the `Investigate` message |
 | `obm.world.raycast(x1, y1, z1, x2, y2, z2)` | `nil`, or `{ hit = true, x, y, z, nx, ny, nz, dist, ref, name, is_actor }` for the nearest hit against sight collision, actors (a 42-unit capsule around each) and props (`name` is `"prop:<id>"`, `ref` is 0) |
@@ -148,6 +157,16 @@ Property names are the decompiled game's member names: `m_szKeyCard` for a field
 
 Setting a ref property checks that the new ref names an object of the same class as the current one, or a class derived from it. A ref property that holds no object can only be set to 0, since the kind of object it takes is not known. A field changes in place and the game sees the new value the next time it reads it; many fields are read only when the level loads, so setting them later changes nothing. `tools/port/property_names.py` builds the table of names from `src/hitman3/hitman3/hm3properties.cpp`.
 
+## obm.map
+
+Icons and labels a mod adds to the pause map. The map draws them after its own, on the map (floor) their object is on. Each has an id; adding under an id in use replaces that entry. A mod's entries end when the scene unloads, and saved games do not keep them.
+
+| Function | Returns and description |
+| --- | --- |
+| `obm.map.add_icon(id, ref, kind)` | `true`, or `false` and a message. The map's icon `kind` at the object, which it follows. `kind` is one of `guard`, `police`, `civilian`, `vip`, `target`, `optional_target`, `animal`, `dead_guard`, `dead_police`, `dead_civilian`, `dead_vip`, `dead_target`, `dead_optional_target`, `dead_animal`, `point_of_interest`, `exit`, `stairs`, `stairs_up`, `stairs_down`, `ladder`, `elevator`, `sewer`, `power_switch`, `vehicle`, `helicopter`, `pickup`, `guard_quarters` or `ica`; another raises an error. |
+| `obm.map.add_label(id, ref_or_xyz, text [, color=0xffffff])` | `true`, or `false` and a message. `text` drawn at the object, or at `{ x, y, z }` (also `{ [1], [2], [3] }`), centred, in the style of the level's map texts; only its first 126 bytes are used. A point must lie in a room. The level gives the map a fixed number of text slots and its own labels come first, so a label that finds none left is not drawn. |
+| `obm.map.remove(id)` | `true` when an entry had that id |
+| `obm.map.clear()` | Removes every entry |
 
 ## Item classes
 
@@ -165,6 +184,7 @@ Setting a ref property checks that the new ref names an object of the same class
 | `obm.player.give_item(template)` | `true` when the request was queued. The item is added a moment later if the scene loads an item template with that exact name (case-insensitive), such as `"Custom_Pistol"`, `"Equip_LockPick_01"` or `"CC_Syringe_Poison_01"` (`obm.world.item_templates()` lists them); otherwise nothing happens (the F10 or Shift+F1 debug overlay shows why). |
 | `obm.player.inventory()` | Array of `{ ref, name, template, type, class }` for the items 47 carries |
 | `obm.player.remove_item(ref)` | `true` when 47 carried the item; it leaves his inventory |
+| `obm.player.set_ammo(magazine [, reserve])` | `true` when 47 holds a firearm. Sets the rounds in its magazine, at most a full one (dual pistols get both), and with `reserve` the rounds he carries for it besides; the HUD shows the new counts. |
 | `obm.player.outfit()` | `{ ref, name, group, quality, suit }` of the outfit 47 wears (as `obm.world.outfits()`), or `nil` |
 | `obm.player.get_forward()` | `fx, fy, fz`, 47's facing as a unit vector, or `nil` |
 | `obm.player.set_disguise(ref_or_name)` | `true` when 47 now wears the outfit: an outfit's ref or name (`obm.world.outfits()`), or a person's ref for the outfit they wear. The change is instant, without the animation, and counts for the guards as any change of clothes does. |
@@ -179,6 +199,7 @@ Setting a ref property checks that the new ref names an object of the same class
 | `obm.player.face(ref)`, `obm.player.face(x, y, z)` | `true` when started: turns 47 on the spot toward the object or point with a slight push of the stick, for up to 90 frames |
 | `obm.player.aim_at(ref)`, `obm.player.aim_at(x, y, z)` | `true` when started: turns the third-person camera, and so the crosshair, until it points at the point (a person's chest for a person's ref), for up to 60 frames. `false, message` in other cameras. |
 | `obm.player.actions()` | The entries of the game's action list and pickup list now, cancel left out: an array of `{ index, kind, action, text, ref }`, `kind` `"action"` or `"pickup"`, `action` named as in `obm.hud.actions`, `ref` the object it acts on (0 for none) |
+| `obm.player.interaction_targets()` | The refs of the objects in the game's action list and pickup list now, the action list first: what 47 could act on from where he stands |
 | `obm.player.do_action(index)` | `true` when queued: carries out entry `index` of `obm.player.actions()` as the action button does, during the game's next menu update |
 | `obm.player.use(ref)` | `true` when queued: carries out the first entry of the action or pickup list for that object; `false, message` when the lists have none for it (47 is too far, or facing away) |
 | `obm.player.equip(ref)` | `true` when queued: takes the item from 47's inventory into his hand, as choosing it in the inventory does |
@@ -199,8 +220,9 @@ The control functions drive 47 through his own controls, so the game decides wha
 | `obm.mission.fail([reason="Mission Failed"])` | Fails the mission, even with custom rules on. `reason` is a locale key or the text itself; only its first 199 bytes are used. |
 | `obm.mission.level_time()` | Seconds since `scene_loaded`, the sum of the frame `dt` values |
 | `obm.mission.game_time()` | The mission's game clock in seconds as the end-of-mission screen shows it: the game's frame time, which stops while the game is paused, read in its ticks of 1/1024 s as milliseconds, as that screen reads them (so it runs about 2.4 % ahead of real time) |
-| `obm.mission.set_objective_text(index, text)` | Changes an objective's text (a locale key or the text itself); only its first 127 bytes are used |
-| `obm.mission.complete_objective(index [, tick=true])` | Marks an objective complete |
+| `obm.mission.set_objective_text(index, text)` | Changes the text of objective `index`, 1 to 6 (a locale key or the text itself); only its first 127 bytes are used. Another index raises an error. |
+| `obm.mission.complete_objective(index [, tick=true])` | Marks objective `index`, 1 to 6, complete; another index raises an error |
+| `obm.mission.add_objective(text [, target=false])` | The new objective's number, or `nil` when the mission has 6 already. The objective takes the first free number after the level's own and shows in the objective lists with `text`. With `target`, it is a target objective, which the game counts among the mission's targets. Added objectives end when the scene unloads; saved games do not keep them. |
 | `obm.mission.show_info(text [, exclusive=false])` | Shows an info line on the OSD |
 | `obm.mission.show_warning(text [, exclusive=false])` | Shows a warning line on the OSD |
 | `obm.mission.define(def)` | The mission library: a mission from a table of targets, exits, objectives and events. Returns the mission. [Mission scripting](levels/mission-script.md) describes it. |
@@ -228,14 +250,20 @@ The difficulty overrides are one set shared by all mods and kept across scenes: 
 | Function | Returns and description |
 | --- | --- |
 | `obm.ai.teleport(ref, x, y, z)` | `true` when the object exists; the same as `obm.world.set_pos` |
-| `obm.ai.set_patrol(ref, points [, speed=140])` | `true` when the patrol was set. `points` is an array of 2 to 12 `{ x, y, z [, wait=1.5] }`. The runtime moves the actor straight between points at `speed`, waits `wait` seconds at each and loops; there is no path finding. The patrol ends when the actor dies. |
+| `obm.ai.set_patrol(ref, points [, speed=140, opts])` | `true` when the patrol was set. `points` is an array of 2 to 12 `{ x, y, z [, wait=1.5] }`. The runtime moves the actor straight between points at `speed`, waits `wait` seconds at each and loops; there is no path finding. The patrol ends when the actor dies. With `opts.pathfind = true` the person walks (`opts.run = true`: runs) to each point with the pathfinder instead, by the call `go_to` makes, and `speed` is not used. A point counts as reached within 60 units. When the person stands still away from the point, the patrol sends them again, at most every 2 seconds. The person's own script can hold them or send them elsewhere; `obm.scripts.disable` stops it. |
 | `obm.ai.clear_patrol(ref)` | Removes the actor's patrol |
+| `obm.ai.play_anim(ref, name [, opts])` | `true`, or `false` and a message. Plays the person's animation `name` (`obm.ai.anims` lists them). `opts`: `upper_body` plays it on the upper body only, over what the legs do (only animations made for it); `loop`; `mirror`; `speed` (1 is normal); `from` and `to`, the frames to play (default the whole animation); `lock` keeps the person in place and pauses their own script until `obm.ai.release`. Without `lock`, the person's script can start another animation at once. |
+| `obm.ai.release(ref)` | `true` when the person was locked by `play_anim` or plays a looping upper-body animation; ends both |
+| `obm.ai.anims(ref [, filter])` | `nil` for anything but a person, else an array of the animation names that person can play, such as `/UpperBody/Yawn` or `/AI/Surrender`. With `filter`, only names that contain it (case-insensitive). |
+| `obm.ai.drop_weapon(ref)` | `true` when the person dropped something. What they hold falls, and their holstered gun drops at their feet. They no longer own the gun, as after 47 disarms them, so their script does not draw it or make another. |
 | `obm.ai.set_enforcer(ref, on)` | Marks an actor as an enforcer: a dot above its head, white, amber above 0.15 suspicion and red above 0.65. Suspicion rises by 0.42 per second while 47 is within 850 units in front of it and falls by 0.25 per second otherwise. It is the port's meter only; the actor's own AI is unchanged. |
 | `obm.ai.is_enforcer(ref)` | Boolean |
 | `obm.ai.make_ally(ref, on)` | Marks an actor as an ally: an ICA ALLY label, and the runtime moves it after 47 (up to 195 units per second) while it is between 165 and 2,400 units away. Clears the enforcer mark. |
 | `obm.ai.is_ally(ref)` | Boolean |
 | `obm.ai.set_suspicion(ref, value)` | Sets the enforcer meter, clamped to 0..1 |
 | `obm.ai.get_suspicion(ref)` | The meter, 0 for an untagged actor |
+| `obm.ai.set_invulnerable(ref, on)` | The person takes no damage while on (the fibre wire, the syringe and a cut throat still kill); cleared when the scene unloads. `true` if `ref` is a person and, turning it on, there was room (64) |
+| `obm.ai.is_invulnerable(ref)` | Whether `set_invulnerable` turned it on |
 | `obm.ai.get_forward(ref)` | `fx, fy, fz`, the object's facing, or `nil` |
 | `obm.ai.state(ref)` | Table or `nil` for anything that is not an actor. Fields: `behaviour`, `state`, `awareness`, `suspicion_level`, `sees_47`, `searching`, `scared`, `weapon_drawn`, `target`, `look_at`, `moving`, `speed`, `script`, and `dest_x`, `dest_y`, `dest_z` while moving. See below. |
 | `obm.ai.can_see(ref, target_ref)` | Boolean from the game's vision check, `nil` for unknown refs. For 47 it is the actor's own "sees 47" flag. Objects the vision system does not track give `false`. |
@@ -298,11 +326,24 @@ Tags and patrols end when the actor dies or the scene unloads.
 | `obm.audio.play_3d(wav_path, x, y, z [, range=1200, volume=1.0, loop=false, emitter])` | `true` when started. Panned and attenuated against the listener; silent beyond `range`. |
 | `obm.audio.emitter_gain(emitter, volume [, fade_seconds=0])` | Changes the named voice’s gain over the specified time. Returns true while the voice exists. Passing an emitter name (up to 63 bytes) to either play call replaces that voice. Named voices end when the scene unloads. |
 | `obm.audio.stop_emitter(emitter [, fade_seconds=0])` | Stops one named voice, optionally fading it out first. Returns true if the voice existed. |
+| `obm.audio.attach(emitter, ref)` | `true` when the named voice now follows the object each frame; `ref` 0 detaches it. A voice started with `play` becomes positional, with a range of 1200. It ends when the voice or the object goes. |
+| `obm.audio.detach(emitter)` | `true` when the voice was attached; it stays where it is |
 | `obm.audio.set_pitch([scale=1])` | Pitch of game and mod audio, clamped to 0.25..2.5. Stops the pitch from following the time scale. |
 | `obm.audio.set_music_layer(name [, wav_path="", volume=1.0, fade=1.5])` | `true` on success. Starts a looping layer, or with `wav_path` `""` fades an existing layer to `volume` over `fade` seconds. |
 | `obm.audio.stop_all()` | Stops all mod voices and layers and resets the pitch |
 | `obm.audio.duck_music([music=1, emitters=music])` | Scales the volume of the level's music by `music` and of the music its emitters play (a club's or a radio's) by `emitters`, 0..1, on top of the game's own fades. It lasts until called again, but music that starts later plays at full volume: call it every frame while it is lowered, and once with `1` to end it. `true` when the level has music. |
 | `obm.audio.set_high_gain(gain)` | Lowers the highs of the game's sounds (not mod sounds) above about 5 kHz to `gain`, 0..1, easing there over 0.05 s, as an OpenAL low-pass filter's high-frequency gain; `1` ends it. It lasts until called again. |
+
+## obm.music
+
+The level's music controller. Tracks are named as the game's music list names them, such as `Exploration`, `AmbientLight`, `Hunter`, `Action1` or `MainTheme` (case-insensitive), or given by number, 0 to 62.
+
+| Function | Returns and description |
+| --- | --- |
+| `obm.music.state()` | `nil` outside a level, else `{ track, id, mode, playing, action }`: the track's name and number, `mode` `location`, `action`, `event` or `idle`, whether music plays, and `action`, whether the action music may start (false while the level or `prevent_action` holds it off) |
+| `obm.music.play(track)` | `true`, or `false` and a message. Plays the track as the level's event music does. A track the level did not load gives `false`. |
+| `obm.music.stop([fade=2])` | Stops the music, fading over `fade` seconds; `true` in a level |
+| `obm.music.prevent_action(on)` | `true` in a level. While on, the action music does not start and playing action music stops at once. The level's own setting comes back when it is turned off or the scene unloads. |
 
 ## obm.instinct, obm.gaze
 
@@ -384,6 +425,8 @@ The drawing functions draw only inside `hud_draw`; elsewhere they do nothing.
 | `obm.hud.push_clip(x, y, w, h)`, `obm.hud.pop_clip()` | Later drawing shows only inside the rectangle, and inside any clip already pushed, until `pop_clip`. The edges snap to the nearest screen pixel, so clips that meet leave no gap. Clips still pushed when `hud_draw` returns are removed |
 | `obm.hud.icon(name, x, y, size [, options])` | One of the port's HUD icons centred on `x, y`, `size` its half-size: `point_of_interest`, `exit`, `target`, `person`, `hitman`, `alert`, `trespass` or `health`. `options`: `alpha`, `color` (`person` and the glyphs `alert`, `trespass`, `health`), `angle` (`person` and `hitman`, degrees clockwise from up), `hollow` (`person`) |
 | `obm.hud.progress_bar(x, y, w, h, frac [, fg=0xc81822, bg=0x18181b, alpha=0.9])` | Bar filled to `frac` (0..1) |
+| `obm.hud.weapon_icon(x, y, w, h [, template, alpha=1])` | The game's inventory sprite of the item in 47's right hand, or of the item template `template`, fitted to the box and centred in it (the sprite's transparent margins are left out). `true` when drawn; nothing for an item with no sprite |
+| `obm.hud.floorplan(x, y, radius, range, rgb [, alpha=1, offset_x=0, offset_y=0])` | Draws the walkable floor around 47 as a radar disc of `radius` pixels (1 to 512) centred on `x, y`, turned with the camera so its up is the way the camera looks. `range` is the world distance from 47 to the rim. Only the pathfinder floor within 150 units of 47's height is drawn. `offset_x, offset_y` place 47 off the centre, for a radar that looks ahead |
 | `obm.hud.item_silhouette(x, y, w, h [, template, alpha=1])` | A white side view of the held item's own 3D model, centred on `x, y` and fitted to the box: its longest side across, a weapon with the muzzle right and the grip down, anything else showing the side that fills the box best, with its handle or thicker end left and a blade's back up. With `template`, that item's, once 47 has held it. `true, width, height` when drawn, the size of the picture drawn |
 | `obm.hud.load_image(png_path)` | `{ id, w, h }` or `nil` (also for a PNG larger than 4096 x 4096, and past 32 images); loading the same path again returns the same image (works anywhere) |
 | `obm.hud.image(id, x, y, w, h [, alpha=1])` | Draws a loaded image |

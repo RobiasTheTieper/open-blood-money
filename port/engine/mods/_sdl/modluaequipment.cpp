@@ -1,9 +1,14 @@
 // Items, outfits and weapons for Lua: the scene's item templates and spawning
-// them (obm.world), 47's inventory and outfit (obm.player), NPC outfits and
-// weapons, and the cause of a death that actor_killed reports.
+// them (obm.world), 47's inventory, outfit and ammunition (obm.player), NPC
+// outfits, items and weapons, and the cause of a death that actor_killed
+// reports.
 
 #include "engine/mods/_sdl/modluastate.h"
+#include "engine/drawing/renderbase.h"
+#include "engine/drawing/renderdrawbase.h"
+#include "engine/drawing/zprimcontrolbase.h"
 #include "hitman3/background/hm3hmas.h"
+#include "hitman3/background/inventory.h"
 
 // --- Item classes ---
 
@@ -484,6 +489,269 @@ static int LuaWorldSetActorWeapon(lua_State *L)
     return 1;
 }
 
+// --- 47's ammunition ---
+
+// set_ammo(magazine [, reserve]): the rounds in the magazine of the firearm in
+// 47's right hand (both guns of a pair), and those he carries for it.
+static int LuaPlayerSetAmmo(lua_State *L)
+{
+    const lua_Integer lMagazine = luaL_checkinteger(L, 1);
+    const bool bReserve = !lua_isnoneornil(L, 2);
+    const lua_Integer lReserve = bReserve ? luaL_checkinteger(L, 2) : 0;
+    ZHitman3 *pHitman = ModHitman();
+    ZItemWeapon *pWeapon = pHitman ? pHitman->GetRHandWeapon() : 0;
+    ZItemTemplateWeapon *pTemplate = pWeapon ? pWeapon->GetWeaponTemplate() : 0;
+    if (!pTemplate || !pTemplate->CanFireProjectiles()) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const int32 lRounds = static_cast<int32>(SDL_clamp(lMagazine, static_cast<lua_Integer>(0), static_cast<lua_Integer>(pWeapon->GetProjectilesPerMagazine())));
+    pWeapon->SetProjectilesInMagazine(lRounds);
+    if (pHitman->IsDualWeaponInBothHands() && pHitman->GetLHandWeapon())
+        pHitman->GetLHandWeapon()->SetProjectilesInMagazine(lRounds);
+    bool bOk = true;
+    if (bReserve) {
+        // The rounds are an ammunition item of the weapon's ammunition group in
+        // his inventory: made empty first, as the game makes it
+        // (ZHM3Inventory::CreateAmmoForWeapon), when he has none.
+        ZHM3ItemWeapon *pGun = IsGeomType<ZHM3ItemWeapon>(pWeapon) && pTemplate->CanHaveMagazines() ? static_cast<ZHM3ItemWeapon *>(pWeapon) : 0;
+        ZHM3ItemAmmo *pAmmo = pGun ? pHitman->GetInventoryAmmoFor(pGun) : 0;
+        if (pGun && !pAmmo && lReserve > 0 && pGun->GetAmmoTemplate() && pHitman->GetInventoryEvent()) {
+            pHitman->CreateAmmoForWeapon(pGun);
+            pAmmo = pHitman->GetInventoryAmmoFor(pGun);
+        }
+        const int32 lSpare = static_cast<int32>(SDL_clamp(lReserve, static_cast<lua_Integer>(0), static_cast<lua_Integer>(99999)));
+        if (pAmmo)
+            pHitman->SetAmmoFor(pWeapon, lSpare);
+        bOk = pAmmo || lSpare == 0;
+        pHitman->m_iNrAmmoProjectiles = pAmmo ? pAmmo->GetNrProjectiles() : 0;
+        pHitman->m_iNumberOfAmmoClips = pHitman->GetNumberOfAmmoClips(pWeapon);
+    }
+    // The HUD's counts (ZOSD::UpdateWeaponBullets) and obm.world.player()'s.
+    pHitman->UpdateWeaponInfo(pWeapon);
+    lua_pushboolean(L, bOk ? 1 : 0);
+    return 1;
+}
+
+// --- NPC outfits ---
+
+// set_actor_outfit(ref, outfit): the person's model becomes another person's
+// (that person's look, head included) or an outfit's (obm.world.outfits()).
+static int LuaWorldSetActorOutfit(lua_State *L)
+{
+    ZGEOM *pGeom = ModRefToGeom(luaL_checkinteger(L, 1));
+    ZHM3Actor *pActor = pGeom && !IsGeomType<ZHitman3>(pGeom) && IsGeomType<ZHM3Actor>(pGeom) ? static_cast<ZHM3Actor *>(pGeom) : 0;
+    ZHM3HmAs *pOutfit = 0;
+    ZHM3Actor *pSource = 0;
+    if (lua_type(L, 2) == LUA_TSTRING) {
+        pOutfit = FindOutfit(lua_tostring(L, 2));
+    } else {
+        ZGEOM *pOther = ModRefToGeom(luaL_checkinteger(L, 2));
+        if (pOther && IsGeomType<ZHM3HmAs>(pOther))
+            pOutfit = static_cast<ZHM3HmAs *>(pOther);
+        else if (pOther && !IsGeomType<ZHitman3>(pOther) && IsGeomType<ZHM3Actor>(pOther))
+            pSource = static_cast<ZHM3Actor *>(pOther);
+    }
+    if (!pActor || (!pOutfit && !pSource)) {
+        lua_pushboolean(L, 0);
+        lua_pushstring(L, !pActor ? "not a person" : "no such outfit or person");
+        return 2;
+    }
+    // A body in a bag keeps the bag (ZHM3Actor::SetBodyBag).
+    if (pActor->flags.bits.m_bIsBodyBag || (pSource && pSource->flags.bits.m_bIsBodyBag)) {
+        lua_pushboolean(L, 0);
+        lua_pushstring(L, "a body in a bag");
+        return 2;
+    }
+    if (pSource == pActor) {
+        lua_pushboolean(L, 1);
+        return 1;
+    }
+    if (pSource) {
+        // As ZHM3Actor::OnChangeNude puts the original model back on a body
+        // taken out of its bag.
+        pActor->CopyGeometryFrom(pSource);
+        pActor->m_pBaseGeom->CalcMaxMin();
+        pActor->SetVariantId(pSource->GetVariantId());
+        pActor->m_iNumVariants = pSource->m_iNumVariants;
+    } else {
+        // As 47 changes clothes (ZHitman3::ChangeIntoNewClothes): the outfit's
+        // Ground model and its variant.
+        ZGEOM *pGround = pOutfit->FindGeom("Ground", 0);
+        if (!pGround || !IsGeomType<ZLNKOBJ>(pGround) || !pActor->ChangeMesh(pOutfit)) {
+            lua_pushboolean(L, 0);
+            lua_pushstring(L, "the outfit has no model");
+            return 2;
+        }
+        pActor->SetVariantId(static_cast<ZLNKOBJ *>(pGround)->GetVariantId());
+        pActor->m_iNumVariants = g_pRenderDll->m_pPrimControl->GetNumVariants(pActor->m_pBaseGeom->GetPrimHandle());
+    }
+    IDraw::Instance().RemoveBaseGeom(pActor->m_pBaseGeom, true);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+// --- NPC items ---
+
+static ZHM3Actor *PersonArg(lua_State *L, int lArg)
+{
+    ZGEOM *pGeom = ModRefToGeom(luaL_checkinteger(L, lArg));
+    return pGeom && !IsGeomType<ZHitman3>(pGeom) && IsGeomType<ZHM3Actor>(pGeom) ? static_cast<ZHM3Actor *>(pGeom) : 0;
+}
+
+// The person's inventory event, added as the game adds it
+// (ZHM3Actor::CreateItemFromItemTemplate) when bCreate and missing.
+static CInventory *ActorInventory(ZHM3Actor *pActor, bool bCreate)
+{
+    ZEventBase *pEvent = pActor->FindEvent("Inventory");
+    if (!pEvent && bCreate) {
+        pActor->AddEvent("ZGEOM_Inventory");
+        pEvent = pActor->FindEvent("Inventory");
+    }
+    return static_cast<CInventory *>(pEvent);
+}
+
+// An item the person no longer has lies at their feet, a little in front.
+static void DropAtFeet(ZHM3Actor *pActor, ZItem *pItem)
+{
+    float vFeet[3] = { 0.0f, 0.0f, 0.0f };
+    float vAhead[3] = { 0.0f, 0.0f, -35.0f };
+    pActor->GetRootPoint(vFeet);
+    pActor->GetRootPoint(vAhead);
+    const float vPos[3] = { vAhead[0], vFeet[1] + 2.0f, vAhead[2] };
+    const float m0[9] = { 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f };
+    pItem->SetItemOwner(0, g_pEngineData->m_pRoot, true, true);
+    pItem->SetState(IS_NORMAL, 0);
+    pItem->Place(m0, vPos);
+}
+
+// give_actor_item(ref, template): the new item's ref in the person's inventory.
+static int LuaWorldGiveActorItem(lua_State *L)
+{
+    ZHM3Actor *pActor = PersonArg(L, 1);
+    ZItemTemplate *pTemplate = FindTemplate(luaL_checkstring(L, 2));
+    CInventory *pInventory = pActor && pTemplate ? ActorInventory(pActor, true) : 0;
+    ZItem *pItem = pInventory ? pInventory->AddItem(pTemplate->GetRef()) : 0;
+    if (!pItem) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushinteger(L, static_cast<lua_Integer>(pItem->GetRef()));
+    return 1;
+}
+
+static bool InInventory(CInventory *pInventory, REF rItem)
+{
+    const REFTAB *pList = pInventory ? pInventory->GetInventoryList() : 0;
+    return pList && const_cast<REFTAB *>(pList)->Exists(rItem);
+}
+
+// The person's own gun, when they still have it (made from its template if
+// they have not drawn it yet when bCreate).
+static ZItem *ActorWeapon(ZHM3Actor *pActor, bool bCreate)
+{
+    if (bCreate && !pActor->flags.bits.m_bWeaponCreated && pActor->GetWeaponTemplate() && ModRefToGeom(pActor->GetWeaponTemplate()))
+        pActor->CreateWeapon();
+    ZGEOM *pWeapon = ModRefToGeom(pActor->GetWeapon());
+    if (!pWeapon || !IsGeomType<ZItem>(pWeapon) || static_cast<ZItem *>(pWeapon)->GetItemOwner() != pActor)
+        return 0;
+    return static_cast<ZItem *>(pWeapon);
+}
+
+// The gun leaves the person as 47's disarm takes it: it stays their weapon
+// (m_rWeapon), no longer theirs, so their script (Zhm3Actor__Ownsownweapon)
+// does not draw it or make another.
+static bool DropActorWeapon(ZHM3Actor *pActor)
+{
+    bool bDropped = false;
+    if (pActor->GetRHandItem() || pActor->GetLHandItem()) {
+        pActor->DropItemsInHand();
+        bDropped = true;
+    }
+    ZItem *pWeapon = ActorWeapon(pActor, true);
+    if (pWeapon) {
+        CInventory *pInventory = ActorInventory(pActor, false);
+        if (InInventory(pInventory, pWeapon->GetRef()))
+            pInventory->RemoveItem(pWeapon->GetRef());
+        DropAtFeet(pActor, pWeapon);
+        bDropped = true;
+    }
+    return bDropped;
+}
+
+// take_actor_item(ref, item): the item leaves the person and lies at their feet.
+static int LuaWorldTakeActorItem(lua_State *L)
+{
+    ZHM3Actor *pActor = PersonArg(L, 1);
+    const REF rItem = static_cast<REF>(luaL_checkinteger(L, 2));
+    ZGEOM *pGeom = ModRefToGeom(rItem);
+    if (!pActor || !pGeom || !IsGeomType<ZItem>(pGeom)) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    ZItem *pItem = static_cast<ZItem *>(pGeom);
+    if (pItem == ActorWeapon(pActor, false)) {
+        lua_pushboolean(L, DropActorWeapon(pActor) ? 1 : 0);
+        return 1;
+    }
+    CInventory *pInventory = ActorInventory(pActor, false);
+    if (!InInventory(pInventory, rItem)) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    pInventory->RemoveItem(rItem);
+    DropAtFeet(pActor, pItem);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+// actor_items(ref): the items in the person's inventory, and the gun they
+// draw (weapon = true) while they have it.
+static int LuaWorldActorItems(lua_State *L)
+{
+    ZHM3Actor *pActor = PersonArg(L, 1);
+    if (!pActor) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_newtable(L);
+    int lIndex = 1;
+    ZItem *pWeapon = ActorWeapon(pActor, false);
+    if (pWeapon) {
+        lua_createtable(L, 0, 6);
+        ModPushItemIdentity(L, pWeapon);
+        lua_pushboolean(L, 1);
+        lua_setfield(L, -2, "weapon");
+        lua_rawseti(L, -2, lIndex++);
+    }
+    CInventory *pInventory = ActorInventory(pActor, false);
+    REFTAB *pList = pInventory ? const_cast<REFTAB *>(pInventory->GetInventoryList()) : 0;
+    if (!pList)
+        return 1;
+    RefRun Run;
+    pList->RunInitNxtRef(&Run);
+    for (REF rItem = pList->RunNxtRef(&Run); Run._RunPtr; rItem = pList->RunNxtRef(&Run)) {
+        ZGEOM *pGeom = ModRefToGeom(rItem);
+        if (!pGeom || !IsGeomType<ZItem>(pGeom) || pGeom == pWeapon)
+            continue;
+        lua_createtable(L, 0, 6);
+        ModPushItemIdentity(L, pGeom);
+        lua_pushboolean(L, 0);
+        lua_setfield(L, -2, "weapon");
+        lua_rawseti(L, -2, lIndex++);
+    }
+    return 1;
+}
+
+// drop_weapon(ref): what the person holds falls, and their holstered gun
+// lies at their feet.
+static int LuaAiDropWeapon(lua_State *L)
+{
+    ZHM3Actor *pActor = PersonArg(L, 1);
+    lua_pushboolean(L, pActor && !pActor->IsDead() && DropActorWeapon(pActor) ? 1 : 0);
+    return 1;
+}
+
 // --- Cause of death ---
 
 // The weapon the level control last credited with a death, per victim
@@ -520,6 +788,10 @@ void ModLuaEquipmentReset()
     SDL_zeroa(s_aWeaponUsed);
     s_lWeaponUsedNext = 0;
     s_lFrameHeadShots = ZHM3LevelControl::m_stats.lHeadShots;
+    ModLuaActorsReset();
+    ModLuaMusicReset();
+    ModLuaMapReset();
+    ModLuaObjectivesReset();
 }
 
 // { cause, weapon, weapon_class, accident, by_47, headshot, disguise,
@@ -562,6 +834,10 @@ static const luaL_Reg s_aObmWorldEquipmentFunctions[] = {
     { "item_templates", LuaWorldItemTemplates },
     { "spawn_item", LuaWorldSpawnItem },
     { "set_actor_weapon", LuaWorldSetActorWeapon },
+    { "set_actor_outfit", LuaWorldSetActorOutfit },
+    { "give_actor_item", LuaWorldGiveActorItem },
+    { "take_actor_item", LuaWorldTakeActorItem },
+    { "actor_items", LuaWorldActorItems },
     { 0, 0 }
 };
 
@@ -570,6 +846,12 @@ static const luaL_Reg s_aObmPlayerEquipmentFunctions[] = {
     { "set_disguise", LuaPlayerSetDisguise },
     { "inventory", LuaPlayerInventory },
     { "remove_item", LuaPlayerRemoveItem },
+    { "set_ammo", LuaPlayerSetAmmo },
+    { 0, 0 }
+};
+
+static const luaL_Reg s_aObmAiEquipmentFunctions[] = {
+    { "drop_weapon", LuaAiDropWeapon },
     { 0, 0 }
 };
 
@@ -577,4 +859,10 @@ void ModLuaRegisterEquipment(lua_State *L)
 {
     ModLuaAddNamespace(L, "world", s_aObmWorldEquipmentFunctions);
     ModLuaAddNamespace(L, "player", s_aObmPlayerEquipmentFunctions);
+    ModLuaAddNamespace(L, "ai", s_aObmAiEquipmentFunctions);
+    // The tables of modluaactors.cpp, modluamusic.cpp and modluamap.cpp.
+    ModLuaRegisterActors(L);
+    ModLuaRegisterMusic(L);
+    ModLuaRegisterMap(L);
+    ModLuaRegisterObjectives(L);
 }

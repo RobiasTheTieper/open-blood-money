@@ -1,6 +1,22 @@
 {
   "comment": "Game functions and variables the port replaces with its own (docs/development/port/overrides.md). Each definition in src/ carries OBM_FN (OBM_VAR for a variable, src/openblood/replaceable.h), which makes it weak outside the PS2 build, and the port file named here defines it again. source_hash is the hash of the game's text the port's version was made from: tools/port/check_overrides.py fails when the game's version changes, so that the port's is brought up to date.",
   "units": {
+    "src/hitman3/characters/hm3items.cpp": {
+      "ZHM3ItemWeapon::FireRound": {
+        "port": "port/hitman3/characters/_sdl/weaponsoverridesdl.cpp",
+        "source_hash": "cd021c3559eb626d"
+      },
+      "ZHM3ItemBomb::Explode": {
+        "port": "port/hitman3/characters/_sdl/weaponsoverridesdl.cpp",
+        "source_hash": "a1c30d06fb0aed61"
+      }
+    },
+    "src/hitman3/background/explosioncontroller.cpp": {
+      "CExplosionController::Explode": {
+        "port": "port/hitman3/background/_sdl/explosionoverridesdl.cpp",
+        "source_hash": "c85b02dc883794e8"
+      }
+    },
     "src/engine/drawing/old/zolddrawbase.cpp": {
       "ZOldDrawBase::HandleShadows": {
         "port": "port/engine/drawing/old/_sdl/drawoverridesdl.cpp",
@@ -526,6 +542,14 @@
       "CIngameMap::UpdateMapPosition": {
         "port": "port/hitman3/gui/_sdl/ingamemapoverridesdl.cpp",
         "source_hash": "629af3dbb27829e4"
+      },
+      "CIngameMap::UpdateIconPositions": {
+        "port": "port/hitman3/gui/_sdl/ingamemapoverridesdl.cpp",
+        "source_hash": "6f06d4d29bb275e6"
+      },
+      "CMapIconDraw::DrawText": {
+        "port": "port/hitman3/gui/_sdl/ingamemapoverridesdl.cpp",
+        "source_hash": "ed38dd0c444a91e0"
       }
     },
     "src/hitman3/camera/hm3camerabase.cpp": {
@@ -552,6 +576,10 @@
       "ZHM3Actor::TakeDamage": {
         "port": "port/hitman3/characters/_sdl/eventsoverridesdl.cpp",
         "source_hash": "12185c7de6ccf9e2"
+      },
+      "ZHM3Actor::PickupItem": {
+        "port": "port/hitman3/characters/_sdl/pickupoverridesdl.cpp",
+        "source_hash": "5051f57ab8493957"
       }
     },
     "src/hitman3/characters/zhitman3.cpp": {
@@ -598,6 +626,14 @@
       "ZHitman3::TakeDamageBase": {
         "port": "port/hitman3/characters/_sdl/eventsoverridesdl.cpp",
         "source_hash": "f9eb78c5cd31808c"
+      },
+      "ZHitman3::ActionChangeUsingClothbundle": {
+        "port": "port/hitman3/characters/_sdl/pickupoverridesdl.cpp",
+        "source_hash": "b877dd65965fdb15"
+      },
+      "ZHitman3::ActionChangeUsingBody": {
+        "port": "port/hitman3/characters/_sdl/pickupoverridesdl.cpp",
+        "source_hash": "663e625fbb43d771"
       }
     },
     "src/hitman3/levelcontrol/levelcontrolm13.cpp": {
@@ -670,6 +706,10 @@
       "ResourceCollection::LoadFile": {
         "port": "port/engine/enginedata/_sdl/localeoverridesdl.cpp",
         "source_hash": "43353e57399c1b65"
+      },
+      "ResourceCollection::Lookup": {
+        "port": "port/engine/enginedata/_sdl/localeoverridesdl.cpp",
+        "source_hash": "123fc4d4789ee202"
       }
     },
     "src/hitman3/gui/menu/elements/briefingmenu.cpp": {
@@ -871,6 +911,12 @@
       "ZBoidSystem::FrameUpdate": {
         "port": "port/engine/boids/_sdl/boidsystemoverridesdl.cpp",
         "source_hash": "2233fc7fb82aa59c"
+      }
+    },
+    "src/hitman3/background/clothtracker.cpp": {
+      "ZClothTracker::FrameUpdate": {
+        "port": "port/hitman3/background/_sdl/clothtrackeroverridesdl.cpp",
+        "source_hash": "432e48a7f23c88f1"
       }
     }
   }

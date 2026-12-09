@@ -1983,6 +1983,27 @@ bool SoundModEmitterGain(const char *pszEmitter, float fVolume, float fSeconds, 
     return false;
 }
 
+bool SoundModSetEmitterPos(const char *pszEmitter, float x, float y, float z)
+{
+    if (!pszEmitter || !pszEmitter[0])
+        return false;
+    for (SModSoundVoice &Voice : s_aModVoices) {
+        if (!Voice.bActive || SDL_strcmp(Voice.szEmitter, pszEmitter) != 0)
+            continue;
+        // A voice started with play() becomes positional, with play_3d's
+        // default range.
+        if (!Voice.bPositional) {
+            Voice.bPositional = true;
+            Voice.fRange = 1200.0f;
+        }
+        Voice.vPos[0] = x;
+        Voice.vPos[1] = y;
+        Voice.vPos[2] = z;
+        return true;
+    }
+    return false;
+}
+
 void SoundModStopEmitters()
 {
     for (SModSoundVoice &Voice : s_aModVoices) {

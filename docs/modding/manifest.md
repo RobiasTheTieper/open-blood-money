@@ -16,10 +16,11 @@
 | `dependencies` | array | `[]` | Ids of mods this one needs, as strings or `{ "id": "..." }` objects. At most 8. |
 | `conflicts` | array of strings | `[]` | Ids of mods this one cannot run with. At most 8. |
 | `gamemode` | object | none | Makes the mod a gamemode; fields below |
-| `settings` | array | `[]` | Settings shown on the mod's card (or on a Settings tab) and read with `obm.config.get`; at most 12 |
+| `settings` | array | `[]` | Settings shown on the mod's card (or on a Settings tab) and read with `obm.config.get`; at most 32 |
 | `bindings` | array | `[]` | The mod's input actions, each with default keys the player can rebind on the Buttons tab; at most 8 (see [Bindings](#bindings)) |
 | `toggle` | string or array of strings | `""` | For a built-in mod: the key of a bool or choice setting that turns the whole mod on and off (for a choice, index `0` is off and any other choice runs the mod), or up to 4 keys of which any one active runs the mod |
 | `levels` | array | `[]` | Custom levels added to the launcher's **Quick Play** list; at most 8 |
+| `contracts` | boolean | `false` | Shows the launcher's **Contracts** menu while the mod is active (see [Community contracts](tools.md#community-contracts)) |
 
 `gamemode` fields:
 
@@ -85,6 +86,8 @@ end)
 | `base_scene` | Scene to load, such as `"M05/M05_Main"`. Its mission folder picks the campaign slot (and so the loadout) from the game's level table, so `M02/...` uses the slot of You Better Watch Out...; a scene outside the campaign's folders uses the M05 slot. |
 | `briefing` | Text in **Quick Play** and in `obm.level.info()` |
 | `mission` | A Lua file in the mod, such as `"levels/my_level/mission.lua"`: the level's mission, which runs only while the level's scene is loaded (see [Level missions](lua.md#level-missions)) |
+| `scene_code` | 1 to 5 upper-case letters or digits: the level's own row in the game's level table and its scene folder (`SCENES/<code>/`), so the level gets scene names of its own ([Front-end scenes](levels/front-end-scenes.md)) |
+| `mission_slot` | The campaign slot the level plays in, such as `"M01"`: its loadout, statistics and progress. By default the slot comes from `base_scene`'s mission folder; a level with a `scene_code` usually needs it, since the code hides that folder |
 
 A complete manifest:
 
@@ -120,4 +123,3 @@ A complete manifest:
 }
 ```
 
-Set `"contracts": true` to enable the Contracts menu while the mod is active. In a level entry, `scene_code` identifies the scene folder and `mission_slot` selects the campaign slot for loadout, statistics and progress.

@@ -2,6 +2,7 @@
 // weapons, ai, dialogue and physics, and the game hooks that feed their events.
 
 #include "engine/mods/_sdl/modluastate.h"
+#include "engine/mods/_sdl/modhooks.h"
 #include "engine/enginedata/listuser.h"
 #include "engine/geomsbase/zlist.h"
 #include "hitman3/background/hitmanguide.h"
@@ -651,6 +652,9 @@ static int LuaWorldSetPos(lua_State *L)
         return 1;
     }
     MoveGeomWorldPos(pGeom, vPos);
+    // An optional yaw in degrees turns the object too (obm.world.set_yaw).
+    if (!lua_isnoneornil(L, 5))
+        ModSetGeomYaw(pGeom, static_cast<float>(ModCheckFinite(L, 5)));
     lua_pushboolean(L, 1);
     return 1;
 }
@@ -709,6 +713,8 @@ static int LuaMissionGameTime(lua_State *L)
 static int LuaMissionSetObjectiveText(lua_State *L)
 {
     int32 lIndex = static_cast<int32>(luaL_checkinteger(L, 1));
+    // The briefing control keeps 6 objectives (m_aszChangedObjectiveTexts).
+    luaL_argcheck(L, lIndex >= 1 && lIndex <= 6, 1, "an objective number 1 to 6 expected");
     // ZHM3BriefingControl::ChangeObjectiveText copies the text (or what the
     // locale gives for it) into a 128-byte buffer unchecked; cut to fit.
     char szText[128];
@@ -722,6 +728,7 @@ static int LuaMissionSetObjectiveText(lua_State *L)
 static int LuaMissionCompleteObjective(lua_State *L)
 {
     int32 lIndex = static_cast<int32>(luaL_checkinteger(L, 1));
+    luaL_argcheck(L, lIndex >= 1 && lIndex <= 6, 1, "an objective number 1 to 6 expected");
     bool bTick = lua_isnoneornil(L, 2) ? true : (lua_toboolean(L, 2) != 0);
     ZHM3GameData *pGame = HM3Game();
     if (pGame && pGame->GetLevelControl())
@@ -1661,6 +1668,8 @@ static int LuaWorldExplode(lua_State *L)
             if (!pG || IsGeomType<ZHitman3>(pG) || !IsGeomType<ZHM3Actor>(pG))
                 continue;
             ZHM3Actor *pActor = static_cast<ZHM3Actor *>(pG);
+            if (PortModActorInvulnerable(pActor->GetRef()))
+                continue;
             float vP[3] = { 0, 0, 0 };
             pActor->GetRootPoint(vP);
             float dx = vP[0] - x, dy = vP[1] - y, dz = vP[2] - z;
@@ -1678,6 +1687,8 @@ static int LuaWorldExplode(lua_State *L)
             }
         }
     }
+    const float vCenter[3] = { x, y, z };
+    PortModOnExplosion(vCenter, fRadius, 0);
     g_ModLua.fShakeIntensity = SDL_max(g_ModLua.fShakeIntensity, 10.0f);
     g_ModLua.fShakeTimer = SDL_max(g_ModLua.fShakeTimer, 0.45f);
     lua_pushinteger(L, lHit);
@@ -1769,6 +1780,29 @@ static int LuaAiSetPatrol(lua_State *L)
         lua_pop(L, 1);
     }
     P.bActive = P.lPointCount >= 2;
+    // opts.pathfind: the person walks (or with opts.run runs) between the
+    // points with the pathfinder, as obm.ai.go_to does (modluaactors.cpp).
+    bool bPathfind = false;
+    bool bRun = false;
+    if (lua_istable(L, 4)) {
+        lua_getfield(L, 4, "pathfind");
+        bPathfind = lua_toboolean(L, -1) != 0;
+        lua_getfield(L, 4, "run");
+        bRun = lua_toboolean(L, -1) != 0;
+        lua_pop(L, 2);
+    }
+    if (bPathfind) {
+        for (int32 i = 0; i < MOD_LUA_MAX_PATROLS; i++) {
+            if (g_ModLua.aPatrols[i].rActor == rActor)
+                SDL_zero(g_ModLua.aPatrols[i]);
+        }
+        ZGEOM *pActor = ModRefToGeom(rActor);
+        const bool bOk = pActor && IsGeomType<ZHM3Actor>(pActor) &&
+            ModLuaSetPathPatrol(rActor, P.avPoints, P.afWait, P.lPointCount, bRun);
+        lua_pushboolean(L, bOk ? 1 : 0);
+        return 1;
+    }
+    ModLuaClearPathPatrol(rActor);
     int32 lSlot = -1;
     for (int32 i = 0; i < MOD_LUA_MAX_PATROLS; i++) {
         if (g_ModLua.aPatrols[i].bActive && g_ModLua.aPatrols[i].rActor == rActor) {
@@ -1794,6 +1828,7 @@ static int LuaAiClearPatrol(lua_State *L)
         if (g_ModLua.aPatrols[i].bActive && g_ModLua.aPatrols[i].rActor == rActor)
             SDL_zero(g_ModLua.aPatrols[i]);
     }
+    ModLuaClearPathPatrol(rActor);
     return 0;
 }
 
@@ -2393,6 +2428,8 @@ static const luaL_Reg s_aObmAiFunctions[] = {
     { "is_ally", LuaAiIsAlly },
     { "set_suspicion", LuaAiSetSuspicion },
     { "get_suspicion", LuaAiGetSuspicion },
+    { "set_invulnerable", LuaAiSetInvulnerable },
+    { "is_invulnerable", LuaAiIsInvulnerable },
     { "get_forward", LuaAiGetForward },
     { 0, 0 }
 };

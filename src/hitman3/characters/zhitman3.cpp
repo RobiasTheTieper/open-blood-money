@@ -4298,7 +4298,7 @@ bool ZHitman3::CanChangeClothes(ZGEOM *pObject) const {
 }
 
 // 0x00320d9c: ZHitman3::ActionChangeUsingClothbundle (224 bytes)
-void ZHitman3::ActionChangeUsingClothbundle(ZHM3ClothBundle *pClothbundle) {
+OBM_FN void ZHitman3::ActionChangeUsingClothbundle(ZHM3ClothBundle *pClothbundle) {
     if (CurrentLnkActionId()) {
         return;
     }
@@ -4320,7 +4320,7 @@ void ZHitman3::ActionChangeUsingClothbundle(ZHM3ClothBundle *pClothbundle) {
 }
 
 // 0x00320e7c: ZHitman3::ActionChangeUsingBody (228 bytes)
-void ZHitman3::ActionChangeUsingBody(ZHM3HmAs *pHitmanAs, ZHM3Actor *pActor) {
+OBM_FN void ZHitman3::ActionChangeUsingBody(ZHM3HmAs *pHitmanAs, ZHM3Actor *pActor) {
     if (CurrentLnkActionId()) {
         return;
     }

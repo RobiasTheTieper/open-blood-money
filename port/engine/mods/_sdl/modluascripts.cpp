@@ -440,7 +440,7 @@ bool PortModScriptUpdate(ZScriptC *pScript)
         return false;
     REF rGeom = pScript->GetBaseGeom() ? pScript->GetBaseGeom()->GetRef() : 0;
     const char *pszName = FindScriptName(pScript);
-    if (IsScriptDisabled(pszName, rGeom))
+    if (IsScriptDisabled(pszName, rGeom) || (rGeom && ModLuaActorLocked(rGeom)))
         return true;
     SLuaCoroutineInstance *pCo = FindCoroutine(pScript);
     if (!pCo)

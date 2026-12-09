@@ -1,3 +1,4 @@
+#include "openblood/replaceable.h"
 #include "engine/geomsextend/zfactoryproducer.h"
 #include "hitman3/background/explosioncontroller.h"
 #include "engine/geomsbase/zgeom.h"
@@ -127,7 +128,7 @@ int QSortCompareFunc2(const void *elem1, const void *elem2) {
 }
 
 // 0x00301bfc: CExplosionController::Explode (1268 bytes)
-void CExplosionController::Explode() {
+OBM_FN void CExplosionController::Explode() {
     M33 m0;
     V3 p0;
     V3 s0;

@@ -33,7 +33,7 @@ extern int g_iInfClip;
 enum {
     // The objectives a level can have (ZHM3LevelControl::ObjectiveExists).
     OBJECTIVE_FIRST = 1,
-    OBJECTIVE_LAST = 8
+    OBJECTIVE_LAST = 6
 };
 
 // The engine's own time multiplier (obm.cheats' time_multiplier), as the PC
@@ -755,6 +755,9 @@ static const luaL_Reg s_aObmMoviesFunctions[] = {
     { 0, 0 }
 };
 
+// The movie movie_start announced, for movie_end.
+static char s_szMovie[96];
+
 bool PortModMovieStart(const char *pszName, bool bIntro, bool bLauncherSkips)
 {
     bool bSkip = bIntro && g_ModLua.lSkipIntros >= 0 ? g_ModLua.lSkipIntros != 0 : bLauncherSkips;
@@ -767,6 +770,7 @@ bool PortModMovieStart(const char *pszName, bool bIntro, bool bLauncherSkips)
     char *pDot = SDL_strrchr(szName, '.');
     if (pDot)
         *pDot = 0;
+    SDL_strlcpy(s_szMovie, szName, sizeof(s_szMovie));
     g_ModLua.bInMovieStart = true;
     g_ModLua.bSkipMovie = bSkip;
     lua_pushstring(g_ModLua.L, szName);
@@ -774,6 +778,19 @@ bool PortModMovieStart(const char *pszName, bool bIntro, bool bLauncherSkips)
     FireEvent("movie_start", 2);
     g_ModLua.bInMovieStart = false;
     return g_ModLua.bSkipMovie;
+}
+
+void PortModMovieEnd()
+{
+    if (!s_szMovie[0])
+        return;
+    char szName[sizeof(s_szMovie)];
+    SDL_strlcpy(szName, s_szMovie, sizeof(szName));
+    s_szMovie[0] = 0;
+    if (!g_ModLua.L)
+        return;
+    lua_pushstring(g_ModLua.L, szName);
+    FireEvent("movie_end", 1);
 }
 
 // --- obm.fx: character highlights ---

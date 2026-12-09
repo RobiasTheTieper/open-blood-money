@@ -30,6 +30,7 @@
 #include "hitman3/hitman3/_sdl/reprisaloptionssdl.h"
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/mods/_sdl/modcontrol.h"
+#include "engine/mods/_sdl/modhooks.h"
 
 // The copied game code below switches on enums without every value, as the game does.
 #pragma GCC diagnostic ignored "-Wswitch"
@@ -96,6 +97,28 @@ static ZHM3ActionControl::EHM3Action EntryAction(const ZActionMenuBase::sActionE
     return static_cast<ZHM3ActionControl::EHM3Action>(AEntry.m_eActionType);
 }
 
+// Port: the menu's ActOnCurrentAction and OperateObject calls, which tell the
+// mods what 47 did (action_performed).
+static bool ActOnCurrentActionReported(ZHitman3 *pHitman)
+{
+    const int32 eAction = pHitman->GetCurrentAction();
+    ZGEOM *pObject = pHitman->GetCurrentActionObject();
+    const REF rObject = pObject ? pObject->GetRef() : 0;
+    const bool bActed = pHitman->ActOnCurrentAction();
+    if (bActed)
+        PortModOnActionPerformed(eAction, -1, rObject);
+    return bActed;
+}
+
+static void OperateObjectReported(ZHitman3 *pHitman, ZAction *pAction)
+{
+    const int32 eType = pAction ? static_cast<int32>(pAction->GetType()) : -1;
+    const REF rObject = pAction ? pAction->GetGeom().GetRef() : 0;
+    pHitman->OperateObject(pAction);
+    if (pAction)
+        PortModOnActionPerformed(-1, eType, rObject);
+}
+
 // The ActionMenuFast branch of ZGui::ClassFrameUpdate below, for one entry that
 // is not the cancel entry.
 static void RunActionFast(ZOSD *pOSD, const ZActionMenuBase::sActionEntry &AEntry, sUIState &UIState, float &fContMenuOpenTime)
@@ -118,14 +141,14 @@ static void RunActionFast(ZOSD *pOSD, const ZActionMenuBase::sActionEntry &AEntr
         pHitman->SetCurrentActionObject(0);
         pHitman->SetItemContainer(static_cast<ZItemContainer *>(AEntry.pActionObject));
         pHitman->SetPlaceRetrieveItem(AEntry.pExtra);
-        pHitman->ActOnCurrentAction();
+        ActOnCurrentActionReported(pHitman);
     } else {
         pHitman->SetCurrentAction(eType);
         pHitman->SetCurrentZAction(AEntry.pAction);
         pHitman->SetCurrentActionObject(AEntry.pActionObject);
-        if (!pHitman->ActOnCurrentAction()) {
+        if (!ActOnCurrentActionReported(pHitman)) {
             if (pHitman->GetCurrentZAction())
-                pHitman->OperateObject(pHitman->GetCurrentZAction());
+                OperateObjectReported(pHitman, pHitman->GetCurrentZAction());
         }
     }
 }
@@ -165,7 +188,7 @@ static bool ModernGameplayRequests(uint32 lRequests, ZOSD *pOSD, sUIState &UISta
             ZActionMenuBase::sActionEntry Entry = ModernTakeEntry(pPickups, lIndex);
             pPickups->ClearLastRetrieved();
             if (Entry.pAction)
-                pHitman->OperateObject(Entry.pAction);
+                OperateObjectReported(pHitman, Entry.pAction);
             return true;
         }
     }
@@ -206,7 +229,7 @@ static bool ModernGameplayRequests(uint32 lRequests, ZOSD *pOSD, sUIState &UISta
             ZActionMenuBase::sActionEntry Entry = ModernTakeEntry(pPickups, lPickup);
             pPickups->ClearLastRetrieved();
             if (Entry.pAction)
-                pHitman->OperateObject(Entry.pAction);
+                OperateObjectReported(pHitman, Entry.pAction);
             return true;
         }
     }
@@ -256,7 +279,7 @@ static bool ModControlAction(const SModControlRequest &Request, ZOSD *pOSD, sUIS
     ZActionMenuBase::sActionEntry Entry = ModernTakeEntry(pPickups, lPickup);
     pPickups->ClearLastRetrieved();
     if (Entry.pAction)
-        GetHM3GameData()->GetHitman()->OperateObject(Entry.pAction);
+        OperateObjectReported(GetHM3GameData()->GetHitman(), Entry.pAction);
     return true;
 }
 
@@ -387,7 +410,7 @@ void ZGui::ClassFrameUpdate()
                         GetHM3GameData()->GetHitman()->SetCurrentAction(EntryAction(AEntry));
                         GetHM3GameData()->GetHitman()->SetCurrentZAction(AEntry.pAction);
                         GetHM3GameData()->GetHitman()->SetCurrentActionObject(AEntry.pActionObject);
-                        GetHM3GameData()->GetHitman()->ActOnCurrentAction();
+                        ActOnCurrentActionReported(GetHM3GameData()->GetHitman());
                     }
                 }
             }
@@ -448,9 +471,9 @@ void ZGui::ClassFrameUpdate()
                             pHitman->SetCurrentAction(EntryAction(AEntry));
                             pHitman->SetCurrentZAction(AEntry.pAction);
                             pHitman->SetCurrentActionObject(AEntry.pActionObject);
-                            if (!pHitman->ActOnCurrentAction()) {
+                            if (!ActOnCurrentActionReported(pHitman)) {
                                 if (pHitman->GetCurrentZAction())
-                                    pHitman->OperateObject(pHitman->GetCurrentZAction());
+                                    OperateObjectReported(pHitman, pHitman->GetCurrentZAction());
                             }
                         }
                     }
@@ -475,9 +498,9 @@ void ZGui::ClassFrameUpdate()
                                 pHitman->SetCurrentAction(EntryAction(AEntry));
                                 pHitman->SetCurrentZAction(AEntry.pAction);
                                 pHitman->SetCurrentActionObject(AEntry.pActionObject);
-                                if (!pHitman->ActOnCurrentAction()) {
+                                if (!ActOnCurrentActionReported(pHitman)) {
                                     if (pHitman->GetCurrentZAction())
-                                        pHitman->OperateObject(pHitman->GetCurrentZAction());
+                                        OperateObjectReported(pHitman, pHitman->GetCurrentZAction());
                                 }
                             }
                         }
@@ -551,7 +574,7 @@ void ZGui::ClassFrameUpdate()
         } else if (PickupFast() && !GetHM3GameData()->GetHitman()->IsDoingLinkActions()) {
             ZAction *pAction = pOSD->PickupFast();
             if (pAction) {
-                GetHM3GameData()->GetHitman()->OperateObject(pAction);
+                OperateObjectReported(GetHM3GameData()->GetHitman(), pAction);
             }
         } else if (ActionMenuFast() && !GetHM3GameData()->GetHitman()->IsDoingLinkActions() &&
             g_pSysInterface->FrameTime > m_fContMenuCloseTime + 0.5f) {
@@ -630,7 +653,7 @@ void ZGui::ClassFrameUpdate()
         if (PickupMenuClose()) {
             ZActionMenuBase::sActionEntry entry = pOSD->PickupGetFocused();
             if (entry.pAction) {
-                GetHM3GameData()->GetHitman()->OperateObject(entry.pAction);
+                OperateObjectReported(GetHM3GameData()->GetHitman(), entry.pAction);
             }
             pOSD->ShowPickupMenu(false);
             m_sUIState.bPickupOpen = false;
@@ -692,14 +715,14 @@ void ZGui::ClassFrameUpdate()
                         pHitman->SetCurrentActionObject(0);
                         pHitman->SetItemContainer(static_cast<ZItemContainer *>(AEntry.pActionObject));
                         pHitman->SetPlaceRetrieveItem(AEntry.pExtra);
-                        pHitman->ActOnCurrentAction();
+                        ActOnCurrentActionReported(pHitman);
                     } else {
                         pHitman->SetCurrentAction(EntryAction(AEntry));
                         pHitman->SetCurrentZAction(AEntry.pAction);
                         pHitman->SetCurrentActionObject(AEntry.pActionObject);
-                        if (!pHitman->ActOnCurrentAction()) {
+                        if (!ActOnCurrentActionReported(pHitman)) {
                             if (pHitman->GetCurrentZAction())
-                                pHitman->OperateObject(pHitman->GetCurrentZAction());
+                                OperateObjectReported(pHitman, pHitman->GetCurrentZAction());
                         }
                     }
                 } else {
@@ -725,7 +748,7 @@ void ZGui::ClassFrameUpdate()
             ZAction *pAction = pOSD->PickupFast();
             if (pAction) {
                 pOSD->SetForceCloseContainerMenu(true);
-                GetHM3GameData()->GetHitman()->OperateObject(pAction);
+                OperateObjectReported(GetHM3GameData()->GetHitman(), pAction);
             }
         }
         if (ContainerMenuClose() && g_pSysInterface->FrameTime > m_fContMenuOpenTime + 0.5f) {
@@ -737,7 +760,7 @@ void ZGui::ClassFrameUpdate()
                 pHitman->SetCurrentActionObject(0);
                 pHitman->SetItemContainer(CEntry.pItemContainer);
                 pHitman->SetPlaceRetrieveItem(CEntry.pItem);
-                pHitman->ActOnCurrentAction();
+                ActOnCurrentActionReported(pHitman);
             }
             m_fContMenuOpenTime = 0.0f;
             m_fContMenuCloseTime = g_pSysInterface->FrameTime;

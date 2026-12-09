@@ -309,7 +309,7 @@ static int LuaWorldPath(lua_State *L)
     return 2;
 }
 
-static void PushRoom(lua_State *L, ZROOM *pRoom)
+void PushRoom(lua_State *L, ZROOM *pRoom)
 {
     float vCen[3] = { pRoom->m_vGeometryCen[0], pRoom->m_vGeometryCen[1], pRoom->m_vGeometryCen[2] };
     pRoom->GetRootPoint(vCen);

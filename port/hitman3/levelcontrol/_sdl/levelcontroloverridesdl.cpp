@@ -92,6 +92,21 @@ void ZHM3LevelControl::MissionFailed(const char *pszReason)
 void ZHM3LevelControl::CharacterKilled(REF rCharacter)
 {
     ZHM3Actor *pActor = ref_cast<ZHM3Actor>(rCharacter);
+    // Port: the Lua mods can change who the kill counts against (obm.intercept "kill").
+    const int32 eCredit = pActor->IsAccidentKilled()          ? MOD_KILL_ACCIDENT
+        : pActor->flags.bits.m_bLastDamageWeaponOwnerIsHitman ? MOD_KILL_PLAYER
+                                                              : MOD_KILL_OTHER;
+    const int32 eNewCredit = PortModInterceptKill(rCharacter, eCredit);
+    if (eNewCredit != eCredit) {
+        if (eCredit == MOD_KILL_ACCIDENT) {
+            pActor->SetAccidentKilled(false);
+            if (m_stats.lAccidentKills > 0)
+                --m_stats.lAccidentKills;
+        }
+        if (eNewCredit == MOD_KILL_ACCIDENT)
+            IncAccidentKills(pActor, true);
+        pActor->flags.bits.m_bLastDamageWeaponOwnerIsHitman = eNewCredit == MOD_KILL_PLAYER;
+    }
     if (!pActor->IsAccidentKilled() && pActor->flags.bits.m_bLastDamageWeaponOwnerIsHitman) {
         bool bRemoveHarmed = false;
         if (m_HarmedCharacters.Exists(rCharacter)) {

@@ -33,12 +33,16 @@ struct ZHM3HitEvent {
 };
 
 static REF s_rPlayerDamageSource;
+// The kind of the damage 47 is taking (an EDamageType), for the player_damage intercept.
+static int32 s_ePlayerDamageKind = UNKNOWN;
 
 void ZHitman3::OnZHM3Damage(ZHM3Damage *pDamage)
 {
     s_rPlayerDamageSource = pDamage->HitInfo.rWeaponOwner;
+    s_ePlayerDamageKind = pDamage->m_eDamageType;
     TakeDamage(pDamage->m_fBaseDamage, pDamage->GetHitLocation(), pDamage->GetHitNormal(), 0, false);
     s_rPlayerDamageSource = 0;
+    s_ePlayerDamageKind = UNKNOWN;
 }
 
 void ZHitman3::OnProjectileHit(SHitInfo *pHitInfo)
@@ -104,8 +108,10 @@ void ZHitman3::OnProjectileHit(SHitInfo *pHitInfo)
         }
     }
     s_rPlayerDamageSource = pHitInfo->rWeaponOwner;
+    s_ePlayerDamageKind = pDamage->GetDamageType() == EXPLOSIVE ? EXPLOSIVE : PROJECTILE;
     TakeDamage(fDamage, pHitInfo->pColi->cp, pHitInfo->pColi->ln, 0, false);
     s_rPlayerDamageSource = 0;
+    s_ePlayerDamageKind = UNKNOWN;
 }
 
 void ZHitman3::TakeDamageBase(float fDamage)
@@ -113,6 +119,9 @@ void ZHitman3::TakeDamageBase(float fDamage)
     if (m_bDeathSequenceActive) {
         return;
     }
+    // Port: the Lua mods can change or cancel the damage (obm.intercept "player_damage").
+    if (!PortModInterceptPlayerDamage(&fDamage, s_rPlayerDamageSource, s_ePlayerDamageKind))
+        return;
     if (!GodMode()) {
         m_fHitpoints -= fDamage;
     }
@@ -207,6 +216,10 @@ void ZHM3Actor::ManageDamage(ZHM3Damage *pDamage)
 
 float ZHM3Actor::TakeDamage(float fDamage)
 {
+    // Port: the Lua mods can change or cancel the damage (obm.intercept "damage",
+    // obm.ai.set_invulnerable).
+    if (!PortModInterceptActorDamage(this, &fDamage))
+        return m_fHitpoints;
     m_fHitpoints -= fDamage;
     PortModOnActorDamaged(GetRef(), fDamage, flags.bits.m_bLastDamageWeaponOwnerIsHitman);
     return m_fHitpoints;

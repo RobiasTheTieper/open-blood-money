@@ -119,6 +119,31 @@
 ---@field type integer The game's item type number.
 ---@field class obm.ItemClass
 
+---@class obm.ActorItem: obm.InventoryItem
+---@field weapon boolean The person's own gun.
+
+---@class obm.MusicState
+---@field track string
+---@field id integer
+---@field mode "location"|"action"|"event"|"idle"
+---@field playing boolean
+---@field action boolean Whether the action music may start.
+
+---@alias obm.MapIconKindName "guard"|"police"|"civilian"|"vip"|"target"|"optional_target"|"animal"|"dead_guard"|"dead_police"|"dead_civilian"|"dead_vip"|"dead_target"|"dead_optional_target"|"dead_animal"|"point_of_interest"|"exit"|"stairs"|"stairs_up"|"stairs_down"|"ladder"|"elevator"|"sewer"|"power_switch"|"vehicle"|"helicopter"|"pickup"|"guard_quarters"|"ica"
+
+---@class obm.AnimOptions
+---@field upper_body? boolean Only animations made for the upper body.
+---@field loop? boolean
+---@field mirror? boolean
+---@field speed? number 1 is normal.
+---@field from? number First frame.
+---@field to? number Last frame.
+---@field lock? boolean Hold the person in place and pause their script until `obm.ai.release`.
+
+---@class obm.PatrolOptions
+---@field pathfind? boolean Walk to each point with the pathfinder.
+---@field run? boolean With `pathfind`, run.
+
 ---@class obm.Item: obm.InventoryItem
 ---@field x number
 ---@field y number
@@ -689,6 +714,68 @@ function Mission:remaining() end
 ---| "pause_menu"
 ---| "game_saved"
 ---| "game_loaded"
+---| "room_changed"
+---| "trespass_changed"
+---| "recorded_changed"
+---| "spotted"
+---| "lost_sight"
+---| "actor_knocked_out"
+---| "actor_woke"
+---| "frisk_started"
+---| "frisk_ended"
+---| "player_killed"
+---| "action_performed"
+---| "menu_changed"
+---| "cutscene_start"
+---| "cutscene_end"
+---| "movie_end"
+---| "actor_fired"
+---| "explosion"
+
+---What a damage intercept is told the damage is.
+---@alias obm.DamageKind
+---| "unknown"
+---| "bullet"
+---| "unarmed"
+---| "chloroform"
+---| "strangle"
+---| "edged"
+---| "cut_throat"
+---| "explosion"
+---| "melee"
+---| "blunt"
+---| "large_blunt"
+---| "pushed"
+---| "fall"
+---| "poison"
+---| "anaesthetic"
+---| "laxative"
+---| "aphrodisiac"
+
+---Who a kill counts against: 47, an accident, or someone else.
+---@alias obm.KillCredit "player"|"accident"|"other"
+
+---@alias obm.Intercept "damage"|"player_damage"|"suspicion"|"pickup"|"disguise"|"kill"
+
+---What 47 did through the action menu or the action key.
+---@alias obm.ActionName
+---| "cancel"
+---| "door"
+---| "strangle"
+---| "push"
+---| "keyhole"
+---| "pickup"
+---| "change_clothes"
+---| "human_shield"
+---| "release"
+---| "drag_body"
+---| "drop_body"
+---| "hide"
+---| "grab"
+---| "place"
+---| "retrieve"
+---| "climb_window"
+---| "other"
 
 ---@class obm
 obm = {}
@@ -727,6 +814,23 @@ function obm.warn(text) end
 ---@overload fun(event: "pause_menu", fn: fun(open: boolean))
 ---@overload fun(event: "game_saved", fn: fun(slot: integer|"quick"))
 ---@overload fun(event: "game_loaded", fn: fun(slot: integer|"quick"))
+---@overload fun(event: "room_changed", fn: fun(room: obm.Room, previous: obm.Room?))
+---@overload fun(event: "trespass_changed", fn: fun(trespassing: boolean))
+---@overload fun(event: "recorded_changed", fn: fun(recorded: boolean))
+---@overload fun(event: "spotted", fn: fun(actor: obm.Actor))
+---@overload fun(event: "lost_sight", fn: fun(actor: obm.Actor))
+---@overload fun(event: "actor_knocked_out", fn: fun(actor: obm.Actor))
+---@overload fun(event: "actor_woke", fn: fun(actor: obm.Actor))
+---@overload fun(event: "frisk_started", fn: fun(actor: obm.Actor|obm.Ref))
+---@overload fun(event: "frisk_ended", fn: fun(actor: obm.Actor|obm.Ref, found: boolean))
+---@overload fun(event: "player_killed", fn: fun(source: obm.Ref?))
+---@overload fun(event: "action_performed", fn: fun(action: obm.ActionName, object: obm.Ref?))
+---@overload fun(event: "menu_changed", fn: fun(menu: obm.MenuWindow?))
+---@overload fun(event: "cutscene_start", fn: fun())
+---@overload fun(event: "cutscene_end", fn: fun())
+---@overload fun(event: "movie_end", fn: fun(movie: string))
+---@overload fun(event: "actor_fired", fn: fun(actor: obm.Actor, weapon: obm.Ref))
+---@overload fun(event: "explosion", fn: fun(x: number, y: number, z: number, radius: number, object: obm.Ref?))
 ---@param event obm.Event
 ---@param fn function
 function obm.on(event, fn) end
@@ -736,6 +840,27 @@ function obm.on(event, fn) end
 ---@param fn function
 ---@return boolean
 function obm.off(event, fn) end
+
+---Asks `fn` before the game does something, and does what it answers instead; interceptors run in the
+---mods' load order, each seeing the answer before it, and only once a scene has loaded.
+---`damage` and `player_damage`: a number replaces the damage, false cancels it.
+---`suspicion`: a number replaces how much of 47's disguise (0 to 1) the actor sees through this tick, false makes it 0.
+---`pickup` and `disguise`: false stops 47. `kill`: a credit changes who the kill counts against.
+---@overload fun(name: "damage", fn: fun(actor: obm.Actor, damage: number, source: obm.Ref?, kind: obm.DamageKind): number|false|nil)
+---@overload fun(name: "player_damage", fn: fun(damage: number, source: obm.Ref?, kind: obm.DamageKind): number|false|nil)
+---@overload fun(name: "suspicion", fn: fun(actor: obm.Actor, amount: number): number|false|nil)
+---@overload fun(name: "pickup", fn: fun(item: obm.Ref?, name: string): false|nil)
+---@overload fun(name: "disguise", fn: fun(outfit: string, from: obm.Actor|obm.Ref|nil): false|nil)
+---@overload fun(name: "kill", fn: fun(actor: obm.Actor, credit: obm.KillCredit): obm.KillCredit|nil)
+---@param name obm.Intercept
+---@param fn function
+function obm.intercept(name, fn) end
+
+---Removes an interceptor this mod registered with that name and function; true when one was found.
+---@param name obm.Intercept
+---@param fn function
+---@return boolean
+function obm.unintercept(name, fn) end
 
 ---Reloads all mods at the start of the next frame.
 function obm.reload() end
@@ -821,6 +946,15 @@ function obm.storage.read(key) end
 ---@param value any
 ---@return boolean written
 function obm.storage.write(key, value) end
+
+---Deletes what is stored under `key`; true when there was something to delete.
+---@param key string
+---@return boolean deleted
+function obm.storage.delete(key) end
+
+---The keys this mod has stored values under, sorted.
+---@return string[]
+function obm.storage.keys() end
 
 ---@class obm.WorldObjectBounds
 ---@field min number[]
@@ -967,8 +1101,39 @@ function obm.world.get_pos(ref, center) end
 ---@param x number
 ---@param y number
 ---@param z number
+---@param yaw? number Degrees; also turns 47 or a person, as `set_yaw` does.
 ---@return boolean
-function obm.world.set_pos(ref, x, y, z) end
+function obm.world.set_pos(ref, x, y, z, yaw) end
+
+---Turns 47 or a person to face `degrees`: 0 faces +Z, 90 faces +X. False for other objects.
+---@param ref obm.Ref
+---@param degrees number
+---@return boolean
+function obm.world.set_yaw(ref, degrees) end
+
+---Changes a person's model only: to an outfit (which brings 47's head) or to another person's look.
+---@param ref obm.Ref
+---@param outfit obm.Ref|string An outfit's ref or name, or another person's ref.
+---@return boolean ok
+---@return string? error
+function obm.world.set_actor_outfit(ref, outfit) end
+
+---Puts an item of a template the scene loads in the person's inventory.
+---@param ref obm.Ref
+---@param template string
+---@return obm.Ref?
+function obm.world.give_actor_item(ref, template) end
+
+---The item leaves the person and lies at their feet.
+---@param ref obm.Ref
+---@param item obm.Ref
+---@return boolean
+function obm.world.take_actor_item(ref, item) end
+
+---The person's gun (while they own it) and inventory; nil for anything but a person.
+---@param ref obm.Ref
+---@return obm.ActorItem[]?
+function obm.world.actor_items(ref) end
 
 ---An explosion; returns the number of actors hit.
 ---@param x number
@@ -1139,6 +1304,12 @@ function obm.player.inventory() end
 ---@param ref obm.Ref
 ---@return boolean
 function obm.player.remove_item(ref) end
+
+---Sets the drawn firearm's magazine (at most full) and, given, the rounds carried for it.
+---@param magazine integer
+---@param reserve? integer
+---@return boolean
+function obm.player.set_ammo(magazine, reserve) end
 
 ---The outfit 47 wears, or nil.
 ---@return obm.Outfit?
@@ -1332,13 +1503,19 @@ function obm.mission.level_time() end
 ---@return number
 function obm.mission.game_time() end
 
----@param index integer
+---@param index integer 1 to 6.
 ---@param text string
 function obm.mission.set_objective_text(index, text) end
 
----@param index integer
+---@param index integer 1 to 6.
 ---@param tick? boolean Default true.
 function obm.mission.complete_objective(index, tick) end
+
+---Adds an objective until the scene unloads; its number, or nil when the mission has 6.
+---@param text string
+---@param target? boolean Counts among the mission's targets. Default false.
+---@return integer?
+function obm.mission.add_objective(text, target) end
 
 ---@param text string
 ---@param exclusive? boolean Default false.
@@ -1432,15 +1609,40 @@ obm.ai = {}
 ---@return boolean
 function obm.ai.teleport(ref, x, y, z) end
 
----Moves the actor straight between 2 to 12 points and loops; no path finding.
+---Moves the actor straight between 2 to 12 points and loops; with `opts.pathfind`, walks there with the pathfinder.
 ---@param ref obm.Ref
 ---@param points obm.PatrolPoint[]
----@param speed? number Default 140.
+---@param speed? number Default 140; not used with `pathfind`.
+---@param opts? obm.PatrolOptions
 ---@return boolean
-function obm.ai.set_patrol(ref, points, speed) end
+function obm.ai.set_patrol(ref, points, speed, opts) end
 
 ---@param ref obm.Ref
 function obm.ai.clear_patrol(ref) end
+
+---Plays one of the person's animations (`obm.ai.anims`).
+---@param ref obm.Ref
+---@param name string
+---@param opts? obm.AnimOptions
+---@return boolean ok
+---@return string? error
+function obm.ai.play_anim(ref, name, opts) end
+
+---Ends `play_anim`'s lock and a looping upper-body animation.
+---@param ref obm.Ref
+---@return boolean
+function obm.ai.release(ref) end
+
+---The animation names the person can play; nil for anything but a person.
+---@param ref obm.Ref
+---@param filter? string Only names containing it, ignoring case.
+---@return string[]?
+function obm.ai.anims(ref, filter) end
+
+---What the person holds falls and their holstered gun drops at their feet.
+---@param ref obm.Ref
+---@return boolean
+function obm.ai.drop_weapon(ref) end
 
 ---Marks an actor as an enforcer, with the port's suspicion meter above its head.
 ---@param ref obm.Ref
@@ -1469,6 +1671,18 @@ function obm.ai.set_suspicion(ref, value) end
 ---@param ref obm.Ref
 ---@return number
 function obm.ai.get_suspicion(ref) end
+
+---Makes the actor take no damage while on (not the fibre wire, the syringe or a cut throat, which kill outright);
+---cleared when the scene unloads. True if `ref` names an actor and, turning it on, there was room (64 actors).
+---@param ref obm.Ref
+---@param on boolean
+---@return boolean
+function obm.ai.set_invulnerable(ref, on) end
+
+---Whether obm.ai.set_invulnerable turned the actor's invulnerability on.
+---@param ref obm.Ref
+---@return boolean
+function obm.ai.is_invulnerable(ref) end
 
 ---The object's facing, or nil for an unknown ref: test `fx`.
 ---@param ref obm.Ref
@@ -1743,6 +1957,61 @@ function obm.audio.emitter_gain(emitter, volume, fade_seconds) end
 ---@param fade_seconds? number
 ---@return boolean
 function obm.audio.stop_emitter(emitter, fade_seconds) end
+
+---The named voice follows the object each frame; ref 0 detaches it.
+---@param emitter string
+---@param ref obm.Ref
+---@return boolean
+function obm.audio.attach(emitter, ref) end
+
+---@param emitter string
+---@return boolean
+function obm.audio.detach(emitter) end
+
+---@class obm.music
+obm.music = {}
+
+---@return obm.MusicState?
+function obm.music.state() end
+
+---Plays a track as the level's event music.
+---@param track string|integer A name such as "Exploration", or 0 to 62.
+---@return boolean ok
+---@return string? error
+function obm.music.play(track) end
+
+---@param fade? number Seconds, default 2.
+---@return boolean
+function obm.music.stop(fade) end
+
+---While on, the action music does not start.
+---@param on boolean
+---@return boolean
+function obm.music.prevent_action(on) end
+
+---@class obm.map
+obm.map = {}
+
+---@param id string
+---@param ref obm.Ref
+---@param kind obm.MapIconKindName
+---@return boolean ok
+---@return string? error
+function obm.map.add_icon(id, ref, kind) end
+
+---@param id string
+---@param ref_or_xyz obm.Ref|{x:number, y:number, z:number}|number[]
+---@param text string
+---@param color? integer 0xRRGGBB, default white.
+---@return boolean ok
+---@return string? error
+function obm.map.add_label(id, ref_or_xyz, text, color) end
+
+---@param id string
+---@return boolean
+function obm.map.remove(id) end
+
+function obm.map.clear() end
 
 ---Pitch of game and mod audio, clamped to 0.25..2.5; it stops following the time scale.
 ---@param scale? number Default 1.
@@ -2536,6 +2805,13 @@ function obm.locale.language() end
 ---@field label string
 ---@field enabled boolean
 ---@field focused boolean
+
+---The open menu window, as menu_changed reports it.
+---@class obm.MenuWindow
+---@field window string
+---@field subwindow? string
+---@field dialog boolean
+---@field depth integer
 
 ---@class obm.Menu
 ---@field window string

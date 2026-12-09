@@ -44,6 +44,8 @@
 #include "engine/system/_sdl/frameratesdl.h"
 #include "engine/fysix/_sdl/physicsportsdl.h"
 #include "hitman3/gui/_sdl/menumousesdl.h"
+#include "engine/mods/_sdl/modhooks.h"
+#include "engine/system/_sdl/portoverride.h"
 #include <SDL3/SDL.h>
 
 // The PC version's mouse in the map (pc_mouse): the window system and the
@@ -385,5 +387,185 @@ void CIngameMap::UpdateMapPosition(float fx, float fy, float fScale, bool bReset
     }
     if (g_pGameData->GetSoundDefOSD()) {
         g_pGameData->GetSoundDefOSD()->SetEnsureOneChannel(true);
+    }
+}
+
+// Mods' icons and labels (obm.map, modluamap.cpp) go after the level's. A label
+// at a point rather than an object is drawn there; s_abModTextAtPoint marks
+// those draw slots for DrawText.
+// As src/hitman3/gui/ingamemap.cpp defines it for UpdateIconPositions.
+template <class Value>
+inline ZIntHash<Value>::ZIntHash(uint32 lMinSize) : ZHash<int32, Value>(lMinSize)
+{
+}
+
+typedef ZStackArray<32, SMapText> MapDrawTexts;
+typedef ZStackArray<32, ZCHAROBJ *> MapDrawTextObjects;
+OBM_PRIVATE_MEMBER(MapDrawTextsTag, CMapIconDraw, MapDrawTexts, m_Texts);
+OBM_PRIVATE_MEMBER(MapDrawTextObjectsTag, CMapIconDraw, MapDrawTextObjects, m_TextObjects);
+typedef bool MapIsIconVisibleFn(const SIconBase *, SMapGroup *);
+OBM_PRIVATE_MEMBER(MapIsIconVisibleTag, CIngameMap, MapIsIconVisibleFn, IsIconVisible);
+
+static bool s_abModTextAtPoint[32];
+static REF s_arModTextGeom[32];
+static float s_avModTextPoint[32][3];
+
+static void AddModMapEntries(CIngameMap *pMap, CMapIconDraw *pDraw, SMapGroup *pCurrentMap, const SMapText *pStyle,
+    ZIntHash<CMapIconDraw::SMatPos> &CachedPositions)
+{
+    SDL_zeroa(s_abModTextAtPoint);
+    const SModMapEntry *pEntries = 0;
+    const int32 lCount = PortModMapEntries(&pEntries);
+    MapDrawTexts &Texts = pDraw->*OBM_PRIVATE(MapDrawTextsTag);
+    const MapDrawTextObjects &TextObjects = pDraw->*OBM_PRIVATE(MapDrawTextObjectsTag);
+    for (int32 i = 0; i < lCount && pCurrentMap; i++) {
+        const SModMapEntry &Entry = pEntries[i];
+        SIconBase Base;
+        Base.rGeomObj = Entry.rGeom;
+        Base.bVisible = true;
+        if (!(pMap->*OBM_PRIVATE(MapIsIconVisibleTag))(&Base, pCurrentMap))
+            continue;
+        if (!Entry.bLabel) {
+            if (pDraw->m_Icons.Count() >= 256)
+                continue;
+            REF rGeom = Entry.rGeom;
+            ZGEOM *pGeom = ZGEOM::RefToPtr(rGeom);
+            if (IsGeomType<ZItem>(pGeom)) {
+                ZGEOM *pOwner = static_cast<ZItem *>(pGeom)->GetItemOwner();
+                rGeom = pOwner ? pOwner->GetRef() : rGeom;
+            }
+            CMapIconDraw::SIconInfo *pInfo = pDraw->AddIcon(Entry.lIcon, rGeom);
+            CMapIconDraw::SMatPos *pCached = CachedPositions.Get(rGeom);
+            if (pCached) {
+                memcpy(&pInfo->m_sLastPos, pCached, sizeof(CMapIconDraw::SMatPos));
+            } else {
+                ZGEOM::RefToPtr(rGeom)->GetRootTM(pInfo->m_sLastPos.mPos, pInfo->m_sLastPos.vPos);
+            }
+            continue;
+        }
+        // The level gives the map a fixed set of text objects; its own texts
+        // come first.
+        const uint32 lSlot = Texts.Count();
+        if (lSlot >= TextObjects.Count() || lSlot >= 32)
+            continue;
+        SMapText Text;
+        Text.rGeomObj = Entry.rGeom;
+        Text.bVisible = true;
+        SDL_strlcpy(Text.szText, Entry.szText, sizeof(Text.szText));
+        Text.iColor = Entry.lColor;
+        // The level's text size, without its animation.
+        Text.eAnimMode = pStyle ? static_cast<EAnimMode>(pStyle->eAnimMode & (big | small)) : none;
+        Text.fSize = pStyle ? pStyle->fSize : 1.0f;
+        Text.iAlignment = center;
+        Text.bRotate = false;
+        pDraw->AddText(&Text);
+        s_abModTextAtPoint[lSlot] = Entry.bHasPos;
+        s_arModTextGeom[lSlot] = Entry.rGeom;
+        SDL_memcpy(s_avModTextPoint[lSlot], Entry.vPos, sizeof(s_avModTextPoint[lSlot]));
+    }
+}
+
+// Port copy of 0x003ab768: CIngameMap::UpdateIconPositions (736 bytes) (src/hitman3/gui/ingamemap.cpp)
+void CIngameMap::UpdateIconPositions(float fScale)
+{
+    m_pDraw->m_fScale = fScale;
+    ZIntHash<CMapIconDraw::SMatPos> CachedPositions(0x100);
+    for (uint32 i = 0; i < m_pDraw->m_Icons.Count(); i++) {
+        CMapIconDraw::SIconInfo *pInfo = &m_pDraw->m_Icons[i];
+        CachedPositions.Put(pInfo->m_rBaseGeom, pInfo->m_sLastPos, true);
+    }
+    m_pDraw->Clear();
+    SMapGroup *pCurrentMap = m_pCurrentMap;
+    if (&m_rtIcons) {
+        RefRun RRun;
+        (&m_rtIcons)->RunInitNxtRef(&RRun);
+        for (REF *pRef = (&m_rtIcons)->RunNxtRefPtr(&RRun); pRef; pRef = (&m_rtIcons)->RunNxtRefPtr(&RRun)) {
+            SIconInstance *pIcon = reinterpret_cast<SIconInstance *>(pRef);
+            if (IsIconVisible(pIcon, pCurrentMap)) {
+                REF rGeom = pIcon->rGeomObj;
+                ZGEOM *pGeom = ZGEOM::RefToPtr(rGeom);
+                if (pGeom && IsGeomType<ZItem>(pGeom)) {
+                    REF rOwner = static_cast<ZItem *>(pGeom)->GetItemOwner()->GetRef();
+                    rGeom = rOwner ? rOwner : rGeom;
+                }
+                CMapIconDraw::SIconInfo *pInfo = m_pDraw->AddIcon(pIcon->iIconIndex, rGeom);
+                CMapIconDraw::SMatPos *pCached = CachedPositions.Get(rGeom);
+                if (pCached) {
+                    memcpy(&pInfo->m_sLastPos, pCached, sizeof(CMapIconDraw::SMatPos));
+                } else {
+                    ZGEOM::RefToPtr(rGeom)->GetRootTM(pInfo->m_sLastPos.mPos, pInfo->m_sLastPos.vPos);
+                }
+            }
+        }
+    }
+    const SMapText *pStyle = 0;
+    if (&m_rtTexts) {
+        RefRun RRun;
+        (&m_rtTexts)->RunInitNxtRef(&RRun);
+        for (REF *pRef = (&m_rtTexts)->RunNxtRefPtr(&RRun); pRef; pRef = (&m_rtTexts)->RunNxtRefPtr(&RRun)) {
+            if (!pStyle) {
+                pStyle = reinterpret_cast<SMapText *>(pRef);
+            }
+            if (IsIconVisible(reinterpret_cast<SIconBase *>(pRef), pCurrentMap)) {
+                m_pDraw->AddText(reinterpret_cast<SMapText *>(pRef));
+            }
+        }
+    }
+    AddModMapEntries(this, m_pDraw, pCurrentMap, pStyle, CachedPositions);
+}
+
+// Port copy of 0x003a76b8: CMapIconDraw::DrawText (624 bytes) (src/hitman3/gui/ingamemap.cpp)
+void CMapIconDraw::DrawText(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraSpace)
+{
+    V3 c0;
+    M33 m1;
+    V3 p1;
+    vreset(c0);
+    for (uint32 i = 0; i < m_Texts.Count(); i++) {
+        ZCHAROBJ *pCharObj = m_TextObjects[i];
+        SMapText *pText = &m_Texts[i];
+        ZGEOM *pGeom = ZGEOM::RefToPtr(pText->rGeomObj);
+        const float *vTextSize = pCharObj->m_pBaseGeom->m_vSize;
+        if (i < 32 && s_abModTextAtPoint[i] && s_arModTextGeom[i] == pText->rGeomObj) {
+            v3copy(p1, s_avModTextPoint[i]);
+            mreset(m1);
+        } else if (pText->bRotate) {
+            pGeom->GetRootTM(m1, p1);
+        } else {
+            vreset(p1);
+            pGeom->GetRootPoint(p1);
+            mreset(m1);
+        }
+        float fScale = m_fScale * pText->fSize;
+        float fOffset = 0.0f;
+        uint32 iColor = pText->iColor | 0xff000000;
+        switch (pText->iAlignment) {
+        case center:
+            p1[0] -= vTextSize[0] * fScale;
+            break;
+        case left:
+            break;
+        case right:
+            p1[0] -= 2.0f * vTextSize[0] * fScale;
+            break;
+        case top:
+            p1[1] += vTextSize[1] * fScale;
+            break;
+        case bottom:
+            p1[1] -= vTextSize[1] * fScale;
+            break;
+        case left_legend:
+            p1[0] += 32.0f;
+            break;
+        }
+        CalcAnimValues(pText->eAnimMode, &fScale, &fOffset, &iColor);
+        p1[2] += fOffset;
+        pCameraSpace->TransformInversMatPos(m1, p1);
+        mreset(m1);
+        static_cast<ZWINOBJ *>(pCharObj)->SetColor(iColor, true);
+        vscalar(m1 + 6, fScale);
+        vscalar(m1 + 3, fScale);
+        vscalar(m1, fScale);
+        pCharObj->DrawRaw(pDrawBuffer, m1, p1, c0, 10000.0f);
     }
 }

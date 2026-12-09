@@ -1731,7 +1731,7 @@ void ZHM3Actor::OnPickupItem(ZItem *pItem) {
 }
 
 // 0x0036f69c: ZHM3Actor::PickupItem (56 bytes)
-void ZHM3Actor::PickupItem(ZItem *pItem) {
+OBM_FN void ZHM3Actor::PickupItem(ZItem *pItem) {
     ZLNKWHANDS::PickupItem(pItem);
     OnPickupItem(pItem);
 }

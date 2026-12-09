@@ -10,6 +10,8 @@
 // the PC's was/were logic with the disc's layout values). It is for comparing the
 // three in captures.
 #include "engine/enginedata/locale.h"
+#include "engine/enginedata/enginedatabase.h"
+#include "engine/mods/_sdl/modhooks.h"
 #include "engine/system/sysfile.h"
 #include "engine/audio/soundengine/_sdl/roomeffectsdl.h"
 #include "engine/system/_sdl/pcdata/pcdata.h"
@@ -85,4 +87,69 @@ void ResourceCollection::LoadFile(char *szPackedFile)
     g_pSysFile->Load(szPackedFile, m_pBuffer, size, 0, false);
     // Port: the PC's text, key by key, from a PC installation.
     PcTextMerge(szPackedFile, &m_pBuffer, size);
+}
+
+static inline int32 LookupPrevLE32(const unsigned char *pEnd)
+{
+    return (pEnd[-1] << 24) | (pEnd[-2] << 16) | (pEnd[-3] << 8) | pEnd[-4];
+}
+
+// Port copy of 0x0014c5a4: ResourceCollection::Lookup (448 bytes) (src/engine/enginedata/locale.cpp)
+char *ResourceCollection::Lookup(const char *key, const char *data)
+{
+    // Port: the scene table's keys a mod set (obm.mission.add_objective) come
+    // first.
+    if (g_pEngineData && this == g_pEngineData->m_pLocaleResources && data == m_pBuffer) {
+        char *pModText = PortModLocaleLookup(key);
+        if (pModText) {
+            return pModText;
+        }
+    }
+    for (;;) {
+        while (*key == '/') {
+            key++;
+        }
+        int32 l = 0;
+        while (key[l] != '/' && key[l] != 0) {
+            l++;
+        }
+        uint8 numElems = static_cast<uint8>(*data);
+        int32 p = numElems * 4 - 3;
+        int32 *offsets = reinterpret_cast<int32 *>(const_cast<char *>(data) + 1);
+        int32 len = numElems;
+        int32 half;
+        int32 middle;
+        int32 first = 0;
+        while (len > 0) {
+            half = len >> 1;
+            middle = first + half;
+            const char *p1;
+            if (middle != 0) {
+                const unsigned char *pOffset = reinterpret_cast<const unsigned char *>(offsets + middle);
+                p1 = data + (p + LookupPrevLE32(pOffset));
+            } else {
+                p1 = data + p;
+            }
+            if (strncasecmp(p1, key, l) < 0) {
+                first = middle + 1;
+                len = len - half - 1;
+            } else {
+                len = half;
+            }
+        }
+        int32 offset = p;
+        if (first != 0) {
+            const unsigned char *pOffset = reinterpret_cast<const unsigned char *>(offsets + first);
+            offset = p + LookupPrevLE32(pOffset);
+        }
+        if (first < numElems && strncasecmp(data + offset, key, l) == 0) {
+            data = data + (offset + l) + 2;
+            if (key[l] == 0) {
+                return const_cast<char *>(data) - 1;
+            }
+            key = key + l + 1;
+            continue;
+        }
+        return 0;
+    }
 }
