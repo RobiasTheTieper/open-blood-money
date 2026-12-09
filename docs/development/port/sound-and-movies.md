@@ -75,7 +75,7 @@ PSS only when there is none or it cannot be decoded:
   audio decoders give planar float), interleaved to float and kept one second
   ahead of the device on every `ShowNextFrame`, instead of being queued whole
   as the PSS sound is. The device starts with the picture clock, as for the
-  PSS, and gets `Audio_Volume_Movie`;
+  PSS, and gets the movie volume (`audio.movie_volume`);
 - the log says `movie <pss>: PC movie <bik>`, or `no PC movie for "<name>"`
   when an install is set but has no match.
 
@@ -303,9 +303,9 @@ the mixer runs an algorithmic reverb with those settings
 - the reverb is reset by scene loads, `MuteAllWaves` and movies, and goes
   idle (no wet bus, no processing) once a dry room's tail has faded. With
   `reverb=off` it never runs and the mix is the PS2 one;
-- the setting is `game.reverb` in `obm.config.json`, **EAX room reverb** on
-  the launcher's Gameplay tab, and the PC's own **EAX** toggle in the game's
-  Sound menu. The PC frontend keeps that toggle (`UseEAX`, text
+- the setting is `audio.reverb` in `obm.config.json` (`game.reverb` in
+  older files, still read), **EAX room reverb** on the launcher's Audio tab,
+  and the PC's own **EAX** toggle in the game's Sound menu. The PC frontend keeps that toggle (`UseEAX`, text
   `Options/EAX`); `ZDefaultOptions::GetOptionValue` and `SetOptionValue` are
   replaced in `defaultoptionsoverridesdl.cpp` to answer it from the setting
   and save the change (Cancel puts the old value back, as for every option).
@@ -320,6 +320,49 @@ stream gain at 0x8cec. These offsets are relative to the module's text.
 When the engine renders its sound frame twice in one game frame (scene
 transitions), `ZDllSoundSDL::BuildFrame` builds the second one without source
 commands but still sends its removes and ends it with the end marker.
+
+## Volumes
+
+The Sound menu's five sliders (`Audio_Volume_Sfx`, `_Dialog`, `_Music`,
+`_Ambience`, `_Movie`, the `ZDefaultOptions` before `MouseSensitivity`) set
+the attenuation of the sound groups `SFX_User`, `Dialog_User`, `Music_User`,
+`Ambient_User` and `Movie`. The game keeps them in each profile's options. The
+port keeps one set in `obm.config.json` (`audio.effects_volume`,
+`speech_volume`, `music_volume`, `ambience_volume`, `movie_volume`, 0 to 100,
+default 100), which the launcher's Audio tab and the Sound menu both change
+(`defaultoptionsoverridesdl.cpp`):
+
+- `ZDefaultOptions::Init` starts the groups from the settings instead of 100;
+- `SetOption` saves a slider's change as the setting; while a profile's
+  options load (`m_bLoadingOptions`) it applies the setting instead of the
+  profile's value. The profile still saves its copy;
+- the movie player takes `audio.movie_volume`, so the Movie slider now
+  changes the movies.
+
+## Options shared with the launcher
+
+The other profile options the launcher also shows are kept the same way, in
+`defaultoptionsoverridesdl.cpp` (`Init`, `SetOption` and `GetOption`):
+
+- **Subtitles** (Graphic menu) is `audio.subtitles`, off by default as in the
+  game. `ZSysInterfaceSDL::InitConfiguration` sets
+  `CConfiguration::m_bSubtitles` from it at startup, so the intro movies follow
+  it before a profile loads.
+- **Mouse sensitivity** (Controls menu, 1 to 10) is the look sensitivity of
+  the device in use: `controls.stick_look_sensitivity` with a controller,
+  `touch_look_sensitivity` with touch controls, otherwise `mouse_sensitivity`.
+  The middle of the slider, 5, is each setting's default (2 for the stick, 1
+  for the others), and each step is a fifth of it. A slider left where it is
+  keeps a finer value set in the launcher. `CConfiguration::m_fMouseSpeed`, which
+  the game scaled the mouse and the stick by, stays at 1.
+- **Invert vertical** (Controls menu) is `controls.invert_look_y`,
+  `invert_touch_look_y` or `invert_mouse_y`, by the same device.
+  `CConfiguration::m_bInvertVertical` stays off, so the game's inversion no
+  longer adds to the port's.
+
+As with the volumes, a profile's values are saved with it but not applied when
+it loads. The Controls menu's Swap sticks option is commented out of the menu
+XML, so the game never shows it.
 
 ## Debugging
 
@@ -366,8 +409,10 @@ commands but still sends its removes and ends it with the end marker.
 - Banked effects come from the PC only with `pc_sound_effects`, and only
   where the pairing finds and accepts a PC wave (pc-assets.md).
 - Movie audio is played by the movie player, not by the game's sound DLL. The
-  player applies `Audio_Volume_Movie` when it opens, the option the original
-  constructor reads for `SetFmvVolume`; `ZDllSoundSDL::SetFmvVolume` only keeps
-  the engine's copy of the value.
+  player applies the movie volume when it opens (`MovieVolume`,
+  `audio.movie_volume`); the original constructor reads `Audio_Volume_Movie`
+  from the startup options for `SetFmvVolume`, which the Sound menu's slider
+  never changes. `ZDllSoundSDL::SetFmvVolume` only keeps the engine's copy of
+  the value.
 
 During FMV playback the subtitle camera draws into the game picture, while the presenter displays the movie texture. Subtitles drawn only to the game picture are therefore absent from the displayed movie.

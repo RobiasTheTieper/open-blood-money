@@ -873,6 +873,14 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
         "    \"reverb\": \"room\",\n"
         "    \"allow_mod_networking\": true\n"
         "  },\n"
+        "  \"audio\": {\n"
+        "    \"effects_volume\": 85,\n"
+        "    \"speech_volume\": 0,\n"
+        "    \"music_volume\": 40,\n"
+        "    \"ambience_volume\": 250,\n"
+        "    \"movie_volume\": 55,\n"
+        "    \"subtitles\": true\n"
+        "  },\n"
         "  \"display\": {\n"
         "    \"window_mode\": \"borderless\",\n"
         "    \"window_width\": 1600,\n"
@@ -972,7 +980,14 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     CHECK(Loaded2.aKeys[INPUT_ACTION_QUICK_LOAD][0] == SDL_SCANCODE_UNKNOWN);
     CHECK(Loaded2.aKeys[INPUT_ACTION_QUICK_LOAD][1] == SDL_SCANCODE_UNKNOWN);
     CHECK(Loaded2.aGamepad[INPUT_ACTION_QUICK_LOAD] == GAMEPAD_BIND_NONE);
+    // game.reverb from before the Audio tab still loads; it saves as audio.reverb.
     CHECK(Loaded2.lReverb == REVERB_ROOM);
+    CHECK(Loaded2.lEffectsVolume == 85);
+    CHECK(Loaded2.lSpeechVolume == 0);
+    CHECK(Loaded2.lMusicVolume == 40);
+    CHECK(Loaded2.lAmbienceVolume == AUDIO_VOLUME_MAX);
+    CHECK(Loaded2.lMoviesVolume == 55);
+    CHECK(Loaded2.bSubtitles);
     CHECK(Loaded2.bAllowModNetworking);
     CHECK(Loaded2.lWindowMode == WINDOW_MODE_BORDERLESS);
     CHECK(Loaded2.lWindowWidth == 1600);
@@ -1110,12 +1125,18 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     CHECK(SettingsSetByPath("launcher.loadouts.1", "1,0", false));
     CHECK(SettingsSetByPath("launcher.mission", "0", false));
     CHECK(SettingsSetByPath("game.skip_level_intros", "true", false));
+    CHECK(SettingsSetByPath("audio.music_volume", "65", false));
+    CHECK(SettingsSetByPath("audio.subtitles", "false", false));
+    CHECK(SettingsSetByPath("game.reverb", "room", false));
     CHECK(SettingsSetByPath("mods.configs.openblood.rating.show", "true", false));
     CHECK(SettingsSetByPath("mods.configs.openblood.instinct._bindings.instinct.key", "F", false));
     CHECK(!SettingsSetByPath("mods.configs.openblood.instinct._bindings.instinct.bogus", "F", false));
     CHECK(SettingsSave());
     CHECK(SettingsLoad());
     CHECK(Settings().lBrightness == 72);
+    CHECK(Settings().lMusicVolume == 65);
+    CHECK(!Settings().bSubtitles);
+    CHECK(Settings().lReverb == REVERB_ROOM);
     CHECK(Settings().aKeys[6][0] == SDL_SCANCODE_F);
     CHECK(Settings().aGamepad[6] == SDL_GAMEPAD_BUTTON_EAST);
     CHECK(Settings().aKbmBinds[KBM_FIRE][0] == KBM_BIND_MOUSE_X1);

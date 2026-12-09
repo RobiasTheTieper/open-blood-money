@@ -2213,9 +2213,9 @@ void ZDllSoundSDL::SetMasterVolume(int32 lVolume)
 
 // The PS2 synthesizer mixes the movie audio and takes its level from the
 // frame's SYNTH_CMD_FMV_VOLUME. The port's movie player has its own SDL stream
-// and applies Audio_Volume_Movie when it opens, the option the original
-// ZPS2Video constructor reads for this call, so only the engine's copy of the
-// value is kept here.
+// and applies the movie volume when it opens (MovieVolume, the Sound menu's
+// Audio_Volume_Movie, which the original ZPS2Video constructor reads for this
+// call), so only the engine's copy of the value is kept here.
 void ZDllSoundSDL::SetFmvVolume(int32 lVolume)
 {
     if (lVolume < 0)

@@ -14,6 +14,9 @@
 #include "engine/system/_sdl/inputportsdl.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
 #include "engine/system/_sdl/userfiles.h"
+#include "engine/system/_sdl/sysinterfacesdl.h"
+#include "engine/drawing/old/_sdl/viewportsdl.h"
+#include "engine/zwindows/xmlinterface/system/_sdl/defaultoptionssdl.h"
 #include "mobile/filepicker.h"
 #include "openblood/crt.h"
 #include "hitman3/levelcontrol/levellinking.h"
@@ -114,7 +117,7 @@ struct SLauncher {
     bool dialogOpen;
     // OPENBLOOD_LAUNCHER_CAPTURE: draw a few frames into a texture, save the
     // last one as a PNG and quit. OPENBLOOD_LAUNCHER_SCREEN=settings (with
-    // OPENBLOOD_LAUNCHER_TAB=display|graphics|gameplay|controls|buttons|files
+    // OPENBLOOD_LAUNCHER_TAB=display|graphics|audio|gameplay|controls|buttons|files
     // and OPENBLOOD_LAUNCHER_ROW, a row or "back"), quick_start, setup, contracts, mods, bindings,
     // buttons_defaults (the Buttons tab's reset) or touch_layout (with touch controls supported) choose what it shows; OPENBLOOD_LAUNCHER_PLAY=1 presses Play and =quick
     // starts OPENBLOOD_LAUNCHER_MISSION when the chosen version can be played.
@@ -135,6 +138,39 @@ struct SLauncher {
 };
 
 static SLauncher s_Launcher;
+
+// The settings screen over the game (LauncherSettingsOpen): its own ImGui
+// context on the game's device and window, made the first time it opens.
+struct SLauncherOverlay {
+    SDL_GPUDevice *pDevice;
+    SDL_Window *pWindow;
+    SDL_GPUTextureFormat Format;
+    ImGuiContext *pContext;
+    ImFont *pBoldFont;
+    ImFont *pHeavyFont;
+    bool bOpen;
+    bool bFrameReady;
+    // After it closes, until the keys and buttons are let go, so the one that
+    // closed it does not reach the game's menu.
+    bool bWaitRelease;
+    bool bVSyncAtOpen;
+};
+
+static SLauncherOverlay s_Overlay;
+
+// A row's help over the game, for a setting the game takes only at startup.
+// Each call has its own buffer for the frame, as the page keeps the focused
+// row's text until it draws the footer.
+static const char *RestartHelp(const char *pszHelp)
+{
+    if (!s_Overlay.bOpen)
+        return pszHelp;
+    static char s_aszHelp[4][512];
+    static uint32 s_lNext;
+    char *pszOut = s_aszHelp[s_lNext++ % SDL_arraysize(s_aszHelp)];
+    SDL_snprintf(pszOut, sizeof(s_aszHelp[0]), "%s Takes effect the next time the game starts.", pszHelp);
+    return pszOut;
+}
 
 // In the campaign order used by ZLevelLinking::s_asLevelname.
 static const char *s_MissionNames[] = {
@@ -879,6 +915,7 @@ static void DrawBackdrop(const ImVec2 &origin, const ImVec2 &size)
 enum ESettingsTab {
     TAB_DISPLAY = 0,
     TAB_GRAPHICS,
+    TAB_AUDIO,
     TAB_GAMEPLAY,
     TAB_CONTROLS,
     TAB_BUTTONS,
@@ -886,10 +923,11 @@ enum ESettingsTab {
     TAB_COUNT
 };
 
-static const char *const s_apszTabs[TAB_COUNT] = { "DISPLAY", "GRAPHICS", "GAMEPLAY", "CONTROLS", "BUTTONS", "FILES" };
+static const char *const s_apszTabs[TAB_COUNT] = { "DISPLAY", "GRAPHICS", "AUDIO", "GAMEPLAY", "CONTROLS", "BUTTONS", "FILES" };
 static const char *const s_apszTabHelp[TAB_COUNT] = {
     "Window mode, resolution, frame rate limit, brightness and texture filtering.",
     "Field of view, draw distance, anti-aliasing, ambient occlusion, lighting and textures.",
+    "The game's volumes, EAX room reverb and subtitles.",
     "Default settings, fast loads, intro movies, HUD style, Instinct and photo mode.",
     "Controller status, sensitivity, dead zone, camera, aim assist and rumble.",
     "Bindings for game actions and port shortcuts, and the layouts' defaults.",
@@ -1821,7 +1859,7 @@ static void DrawMainScreen()
     lItemCount++;
 
     SDL_strlcpy(aItems[lItemCount].szLabel, "SETTINGS", sizeof(aItems[0].szLabel));
-    aItems[lItemCount].pszHelp = "Display, graphics, gameplay, controls and game files.";
+    aItems[lItemCount].pszHelp = "Display, graphics, audio, gameplay, controls and game files.";
     aItems[lItemCount].bEnabled = true;
     aItems[lItemCount].lAction = MAIN_ACT_SETTINGS;
     lItemCount++;
@@ -3685,7 +3723,7 @@ static void DrawRenderScaleRow()
         : "100% draws the game at the window's own resolution. Lower draws fewer pixels and scales them up: a softer picture, HUD "
           "included, and the biggest saving on a slow graphics card. 200% and up draw it larger and scale it down for smoother "
           "edges, at a much higher cost.";
-    if (ChoiceRow("Render resolution", pszHelp, &lChoice, SDL_arraysize(s_RenderScales), s_apszRenderScales))
+    if (ChoiceRow("Render resolution", RestartHelp(pszHelp), &lChoice, SDL_arraysize(s_RenderScales), s_apszRenderScales))
         S.lRenderScale = s_RenderScales[lChoice];
 }
 
@@ -3754,7 +3792,7 @@ static void DrawDisplayTab()
         if (s_Anisotropies[i] == S.lAnisotropy)
             lAnisotropy = static_cast<int32>(i);
     }
-    if (ChoiceRow("Texture filtering", "Anisotropic filtering keeps floors and walls sharp at an angle.", &lAnisotropy,
+    if (ChoiceRow("Texture filtering", RestartHelp("Anisotropic filtering keeps floors and walls sharp at an angle."), &lAnisotropy,
             SDL_arraysize(s_Anisotropies), s_apszAnisotropy))
         S.lAnisotropy = s_Anisotropies[lAnisotropy];
     ChoiceRow("Launcher theme", "The launcher's colours. Automatic follows your system's light or dark mode.", &S.lLauncherTheme,
@@ -3809,7 +3847,7 @@ static void DrawGraphicsTab()
     if (ToggleRow("Ambient occlusion", "Darken corners and contact points, subtly, as the levels have shading baked in.",
             &bAmbientOcclusion))
         S.lAmbientOcclusion = bAmbientOcclusion ? AMBIENT_OCCLUSION_ON : 0;
-    ToggleRow("Mipmaps", "Stop distant textures shimmering, most visible at high render resolutions.", &S.bMipmaps);
+    ToggleRow("Mipmaps", RestartHelp("Stop distant textures shimmering, most visible at high render resolutions."), &S.bMipmaps);
     ToggleRow("Texture streaming",
         "Prepare textures seen for the first time in the background, showing a blurry version for a frame or two, instead of "
         "pausing the game. Off avoids the blur but can stutter on a slow phone or PC.",
@@ -3834,12 +3872,6 @@ static void DrawGameplayTab()
     ToggleRow("Fast loads", "Skip the loading animation once the mission is ready.", &S.bFastLoads);
     ToggleRow("Skip game intro movies", "Skip the logos and trailer at startup.", &S.bSkipIntros);
     ToggleRow("Skip level intros", "Skip the cutscene that opens each mission.", &S.bSkipLevelIntros);
-    // game.reverb, the in-game Sound menu's EAX toggle.
-    bool bReverb = S.lReverb == REVERB_ROOM;
-    if (ToggleRow("EAX room reverb",
-            "Give each room the echo the PC version's EAX sound gave it, and muffle sounds behind closed doors as it did. Also in the game's Sound menu.",
-            &bReverb))
-        S.lReverb = bReverb ? REVERB_ROOM : REVERB_OFF;
     IntRow("Ragdoll limit",
         "How many bodies fall as ragdolls at once. The game's 4 runs out in a big shootout, and the rest fall in a canned "
         "death pose. The tick marks the original.",
@@ -3847,6 +3879,32 @@ static void DrawGameplayTab()
     DrawModSettings("gameplay", "");
     static const char *const s_apszDrawn[] = { "" };
     DrawOtherModSettings("gameplay", s_apszDrawn, 1);
+}
+
+// The game's Sound menu, the same settings (audio.*): its five volumes in its
+// order and steps, then its EAX toggle.
+static void DrawAudioTab()
+{
+    SSettingsSDL &S = Settings();
+    static const char *const s_apszLabels[AUDIO_VOLUME_COUNT] = { "Effects volume", "Speech volume", "Music volume",
+        "Ambience volume", "Movie volume" };
+    static const char *const s_apszHelp[AUDIO_VOLUME_COUNT] = { "Sound effects: gunshots, footsteps, doors.",
+        "Dialogue and what people say.", "The music.", "The background sound of each place.", "Sound in the movies." };
+    for (int32 i = 0; i != AUDIO_VOLUME_COUNT; i++) {
+        char szHelp[160];
+        SDL_snprintf(szHelp, sizeof(szHelp), "%s Also in the game's Sound menu.", s_apszHelp[i]);
+        IntRow(s_apszLabels[i], szHelp, SettingsVolume(&S, i), 0, AUDIO_VOLUME_MAX, AUDIO_VOLUME_STEP, "%d%%", "OFF");
+    }
+    // audio.reverb, the Sound menu's EAX toggle.
+    bool bReverb = S.lReverb == REVERB_ROOM;
+    if (ToggleRow("EAX room reverb",
+            "Give each room the echo the PC version's EAX sound gave it, and muffle sounds behind closed doors as it did. Also in the game's Sound menu.",
+            &bReverb))
+        S.lReverb = bReverb ? REVERB_ROOM : REVERB_OFF;
+    ToggleRow("Subtitles", "Show what people say, in play and in the movies. Also in the game's Graphic menu.", &S.bSubtitles);
+    DrawModSettings("audio", "");
+    static const char *const s_apszDrawn[] = { "" };
+    DrawOtherModSettings("audio", s_apszDrawn, 1);
 }
 
 // A key's name, in the footer's short forms where SDL's is long.
@@ -4155,14 +4213,14 @@ static void DrawControlsTab()
     const char *pszPad = s_Launcher.activePad ? SDL_GetGamepadNameForID(s_Launcher.activePad) : 0;
     InfoRow("Controller", pszPad ? Upper(pszPad) : "NOT CONNECTED");
     if (InputHasMouse()) {
-        FloatRow("Mouse sensitivity", "How far the camera turns for the mouse's movement. The tick marks the default.", &S.fMouseSensitivity, 0.1f, 5.0f, 0.1f,
+        FloatRow("Mouse sensitivity", "How far the camera turns for the mouse's movement. The tick marks the default. Also the game's Controls menu sensitivity while using the mouse.", &S.fMouseSensitivity, 0.1f, 5.0f, 0.1f,
             "%.1f", 1.0f);
-        ToggleRow("Invert mouse look", "Moving the mouse up looks down.", &S.bInvertMouseY);
+        ToggleRow("Invert mouse look", "Moving the mouse up looks down. Also the game's Controls menu invert option while using the mouse.", &S.bInvertMouseY);
     }
-    FloatRow("Stick look sensitivity", "How fast the right stick turns the camera. The tick marks the default.",
+    FloatRow("Stick look sensitivity", "How fast the right stick turns the camera. The tick marks the default. Also the game's Controls menu sensitivity while using a controller.",
         &S.fStickLookSensitivity, 0.25f, 4.0f, 0.25f, "%.2f", 2.0f);
     FloatRow("Stick dead zone", "How far a stick moves before it counts. The tick marks the default.", &S.fDeadZone, 0.0f, 0.6f, 0.05f, "%.2f", 0.3f);
-    ToggleRow("Invert stick look", "Pushing the right stick up looks down.", &S.bInvertLookY);
+    ToggleRow("Invert stick look", "Pushing the right stick up looks down. Also the game's Controls menu invert option while using a controller.", &S.bInvertLookY);
     ChoiceRow("Button icons", "The prompts shown with a controller. Automatic follows the pad.", &S.lButtonIcons, BUTTON_ICONS_COUNT,
         s_apszButtonIcons);
     if (TouchControlsSupported()) {
@@ -4172,7 +4230,7 @@ static void DrawControlsTab()
             "%.2f", 0.72f);
         FloatRow("Touch button size", "Scale of the on-screen buttons and movement stick. The tick marks the default.", &S.fTouchScale, 0.7f, 1.4f, 0.05f,
             "%.2f", 1.0f);
-        FloatRow("Touch look sensitivity", "Adjust the speed of touch aiming.", &S.fTouchLookSensitivity,
+        FloatRow("Touch look sensitivity", "Adjust the speed of touch aiming. Also the game's Controls menu sensitivity while using touch.", &S.fTouchLookSensitivity,
             0.25f, 3.0f, 0.05f, "%.2f", 1.0f);
         ToggleRow("Left-handed layout", "Move with the right thumb and aim with the left.", &S.bTouchLeftHanded);
         ToggleRow("Virtual look stick",
@@ -4208,7 +4266,7 @@ static void DrawControlsTab()
             &S.lTouchTrackpadSensitivity, 0, TOUCH_TRACKPAD_LEVEL_MAX, 1, "%d", 0, TOUCH_TRACKPAD_LEVEL_DEFAULT);
         IntRow("Trackpad acceleration", "How much faster a quick drag turns the Reprisal layout's camera. The tick marks the default.",
             &S.lTouchTrackpadAcceleration, 0, TOUCH_TRACKPAD_LEVEL_MAX, 1, "%d", 0, TOUCH_TRACKPAD_LEVEL_DEFAULT);
-        ToggleRow("Invert touch look", "Dragging up on the touch screen looks down.", &S.bInvertTouchLookY);
+        ToggleRow("Invert touch look", "Dragging up on the touch screen looks down. Also the game's Controls menu invert option while using touch.", &S.bInvertTouchLookY);
         ToggleRow("Floating move stick", "Center the movement stick wherever your movement thumb touches down.", &S.bTouchFloatingStick);
         ToggleRow("Left-side fire button", "Adds a second fire button above the movement stick for simultaneous aim and fire.",
             &S.bTouchLeftFire);
@@ -4388,14 +4446,22 @@ static void DrawFilesTab()
 // Handles keyboard & controller navigation on the Settings category sidebar
 // before the right-hand options table is drawn so transitions happen on the
 // same frame with zero color desync.
+// Over the game the Files tab is left out: its folders and game files are
+// taken at startup (LauncherSettingsOpen).
+static int32 SettingsTabCount()
+{
+    return s_Overlay.bOpen ? static_cast<int32>(TAB_FILES) : static_cast<int32>(TAB_COUNT);
+}
+
 static void UpdateSettingsSidebarInput()
 {
+    const int32 lTabs = SettingsTabCount();
     if (s_Input.bTabPrev) {
-        s_lTab = (s_lTab + TAB_COUNT - 1) % TAB_COUNT;
+        s_lTab = (s_lTab + lTabs - 1) % lTabs;
         s_Page.bScrollToFocus = true;
     }
     if (s_Input.bTabNext) {
-        s_lTab = (s_lTab + 1) % TAB_COUNT;
+        s_lTab = (s_lTab + 1) % lTabs;
         s_Page.bScrollToFocus = true;
     }
     if (s_bSettingsInOptions)
@@ -4404,7 +4470,7 @@ static void UpdateSettingsSidebarInput()
     if (lStep < 0 && s_lTab == 0) {
         s_bBackFocused = true;
     } else if (lStep) {
-        s_lTab = (s_lTab + lStep + TAB_COUNT) % TAB_COUNT;
+        s_lTab = (s_lTab + lStep + lTabs) % lTabs;
         s_Page.bScrollToFocus = true;
     }
     if (s_Input.bAccept || s_Input.bRight) {
@@ -4428,7 +4494,7 @@ static void DrawSettingsSidebar(const ImVec2 &Origin, float fWidth)
     ImVec2 aSizes[TAB_COUNT];
     bool abHovered[TAB_COUNT];
     const bool bWasInOptions = s_bSettingsInOptions;
-    for (int32 i = 0; i != TAB_COUNT; i++) {
+    for (int32 i = 0; i != SettingsTabCount(); i++) {
         aSizes[i] = TextSize(HeavyFont(), fSize, s_apszTabs[i]);
         const ImVec2 Pos(Origin.x - fPadX, Origin.y + static_cast<float>(i) * fStride);
         ImGui::SetCursorScreenPos(Pos);
@@ -4459,7 +4525,7 @@ static void DrawSettingsSidebar(const ImVec2 &Origin, float fWidth)
         // Keep the highlight visible for this frame while transitioning into the clicked tab's options.
         s_FocusAnim.bHasTarget = true;
     }
-    for (int32 i = 0; i != TAB_COUNT; i++) {
+    for (int32 i = 0; i != SettingsTabCount(); i++) {
         const float fRowY = Origin.y + static_cast<float>(i) * fStride;
         const ImVec2 TextPos(Origin.x, fRowY + (fStride - aSizes[i].y) * 0.5f);
         const bool bSelected = i == s_lTab;
@@ -4482,6 +4548,9 @@ static void DrawSettingsTab(float fListBottom)
         break;
     case TAB_GRAPHICS:
         DrawGraphicsTab();
+        break;
+    case TAB_AUDIO:
+        DrawAudioTab();
         break;
     case TAB_GAMEPLAY:
         DrawGameplayTab();
@@ -5750,6 +5819,38 @@ static void SetStyle()
     UpdateTheme(true);
 }
 
+// An ImGui context with the launcher's fonts and style, drawing to pWindow
+// with pDevice; it is left the current one.
+static ImGuiContext *CreateImGui(SDL_GPUDevice *pDevice, SDL_Window *pWindow, SDL_GPUTextureFormat Format)
+{
+    IMGUI_CHECKVERSION();
+    // CreateContext keeps the current context when there is one (the debug
+    // overlay's, over the game).
+    ImGuiContext *pContext = ImGui::CreateContext();
+    ImGui::SetCurrentContext(pContext);
+    ImGuiIO &Io = ImGui::GetIO();
+    Io.IniFilename = 0;
+    Io.LogFilename = 0;
+    Io.ConfigNavEscapeClearFocusItem = false;
+    // The menus read the keys and the pad themselves (ReadMenuInput).
+    ImFontConfig font;
+    font.FontDataOwnedByAtlas = false;
+    Io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char *>(InterMedium), sizeof(InterMedium) - 1, FONT_SIZE, &font);
+    s_Launcher.pBoldFont = Io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char *>(InterBold), sizeof(InterBold) - 1, FONT_SIZE, &font);
+    s_Launcher.pHeavyFont = Io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char *>(InterDisplayBlack), sizeof(InterDisplayBlack) - 1, CONDENSED_SIZE, &font);
+    SetStyle();
+    ImGui_ImplSDL3_InitForSDLGPU(pWindow);
+    ImGui_ImplSDLGPU3_InitInfo Info;
+    Info.Device = pDevice;
+    Info.ColorTargetFormat = Format;
+    Info.MSAASamples = SDL_GPU_SAMPLECOUNT_1;
+    Info.SwapchainComposition = SDL_GPU_SWAPCHAINCOMPOSITION_SDR;
+    Info.PresentMode = SDL_GPU_PRESENTMODE_VSYNC;
+    ImGui_ImplSDLGPU3_Init(&Info);
+    ImGui_ImplSDLGPU3_CreateDeviceObjects();
+    return pContext;
+}
+
 static bool Open()
 {
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
@@ -5767,29 +5868,9 @@ static bool Open()
         return false;
     }
     s_Launcher.bCanDisableVSync = GpuCanDisableVSync(s_Launcher.pDevice, s_Launcher.pWindow);
-    IMGUI_CHECKVERSION();
-    ImGui::CreateContext();
-    ImGuiIO &Io = ImGui::GetIO();
-    Io.IniFilename = 0;
-    Io.LogFilename = 0;
-    Io.ConfigNavEscapeClearFocusItem = false;
-    // The menus read the keys and the pad themselves (ReadMenuInput).
-    ImFontConfig font;
-    font.FontDataOwnedByAtlas = false;
-    Io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char *>(InterMedium), sizeof(InterMedium) - 1, FONT_SIZE, &font);
-    s_Launcher.pBoldFont = Io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char *>(InterBold), sizeof(InterBold) - 1, FONT_SIZE, &font);
-    s_Launcher.pHeavyFont = Io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char *>(InterDisplayBlack), sizeof(InterDisplayBlack) - 1, CONDENSED_SIZE, &font);
-    SetStyle();
-    ImGui_ImplSDL3_InitForSDLGPU(s_Launcher.pWindow);
-    ImGui_ImplSDLGPU3_InitInfo Info;
-    Info.Device = s_Launcher.pDevice;
-    Info.ColorTargetFormat = SDL_GetGPUSwapchainTextureFormat(s_Launcher.pDevice, s_Launcher.pWindow);
-    Info.MSAASamples = SDL_GPU_SAMPLECOUNT_1;
-    Info.SwapchainComposition = SDL_GPU_SWAPCHAINCOMPOSITION_SDR;
-    Info.PresentMode = SDL_GPU_PRESENTMODE_VSYNC;
-    ImGui_ImplSDLGPU3_Init(&Info);
-    ImGui_ImplSDLGPU3_CreateDeviceObjects();
-    LauncherModelInit(s_Launcher.pDevice, Info.ColorTargetFormat);
+    const SDL_GPUTextureFormat Format = SDL_GetGPUSwapchainTextureFormat(s_Launcher.pDevice, s_Launcher.pWindow);
+    CreateImGui(s_Launcher.pDevice, s_Launcher.pWindow, Format);
+    LauncherModelInit(s_Launcher.pDevice, Format);
     LauncherArtInit(s_Launcher.pDevice);
     ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_Manual, 0, 0);
     RefreshGamepads();
@@ -6012,4 +6093,223 @@ bool LauncherRun()
         SettingsSave();
     Close(s_Launcher.bPlay);
     return s_Launcher.bPlay;
+}
+
+// The launcher's settings over the game. The game's Options entries open them
+// in place of its own options menus (ZOpenLauncherSettings,
+// guixmlreaderoverridesdl.cpp). They draw in their own ImGui context, on the
+// game's device and window, after the game's picture and the debug overlay.
+// While they are open the game reads no input: DebugUiIsOpen and
+// DebugUiWantsKeyboard answer true, and the pad's update reads nothing.
+// Closing them saves the settings and gives the game the ones it took at
+// startup and keeps (LauncherSettingsClose).
+
+// Makes the overlay's context current for its lifetime.
+struct SOverlayContext {
+    ImGuiContext *pPrevious;
+    SOverlayContext() : pPrevious(ImGui::GetCurrentContext()) { ImGui::SetCurrentContext(s_Overlay.pContext); }
+    ~SOverlayContext() { ImGui::SetCurrentContext(pPrevious); }
+};
+
+void LauncherSettingsInitialize(SDL_GPUDevice *pDevice, SDL_Window *pWindow, SDL_GPUTextureFormat Format)
+{
+    s_Overlay.pDevice = pDevice;
+    s_Overlay.pWindow = pWindow;
+    s_Overlay.Format = Format;
+}
+
+void LauncherSettingsShutdown()
+{
+    if (s_Overlay.pContext) {
+        SDL_WaitForGPUIdle(s_Overlay.pDevice);
+        {
+            SOverlayContext Context;
+            ImGui_ImplSDLGPU3_Shutdown();
+            ImGui_ImplSDL3_Shutdown();
+        }
+        ImGui::DestroyContext(s_Overlay.pContext);
+        CloseGamepads();
+    }
+    SDL_zero(s_Overlay);
+}
+
+bool LauncherSettingsOpen()
+{
+    if (!s_Overlay.pDevice || !s_Overlay.pWindow || s_Overlay.bOpen)
+        return s_Overlay.bOpen;
+    if (!s_Overlay.pContext) {
+        ImGuiContext *pPrevious = ImGui::GetCurrentContext();
+        s_Overlay.pContext = CreateImGui(s_Overlay.pDevice, s_Overlay.pWindow, s_Overlay.Format);
+        ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_Manual, 0, 0);
+        s_Overlay.pBoldFont = s_Launcher.pBoldFont;
+        s_Overlay.pHeavyFont = s_Launcher.pHeavyFont;
+        ImGui::SetCurrentContext(pPrevious);
+    }
+    SOverlayContext Context;
+    s_Launcher.pDevice = s_Overlay.pDevice;
+    s_Launcher.pWindow = s_Overlay.pWindow;
+    s_Launcher.pBoldFont = s_Overlay.pBoldFont;
+    s_Launcher.pHeavyFont = s_Overlay.pHeavyFont;
+    s_Launcher.bCanDisableVSync = GpuCanDisableVSync(s_Overlay.pDevice, s_Overlay.pWindow);
+    s_Launcher.eScreen = LAUNCHER_SCREEN_SETTINGS;
+    // Drawn as a page entered: the display modes are read, the focus scrolled to.
+    s_Launcher.lastDrawn = LAUNCHER_SCREEN_MAIN;
+    s_Launcher.dialogOpen = false;
+    StopCapture();
+    s_FocusAnim = SFocusHighlightAnim();
+    s_bSettingsInOptions = false;
+    s_bBackFocused = false;
+    s_bChooseDefaults = false;
+    s_editingTouchLayout = false;
+    s_lDraggingSliderRow = -1;
+    s_Overlay.bOpen = true;
+    s_Overlay.bWaitRelease = false;
+    s_Overlay.bVSyncAtOpen = Settings().bVSync;
+    if (s_lTab >= SettingsTabCount())
+        s_lTab = TAB_DISPLAY;
+    RefreshGamepads();
+    SDL_Log("launcher: settings opened over the game");
+    return true;
+}
+
+bool LauncherSettingsIsOpen()
+{
+    return s_Overlay.bOpen;
+}
+
+bool LauncherSettingsTakesInput()
+{
+    return s_Overlay.bOpen || s_Overlay.bWaitRelease;
+}
+
+// Saves the settings and gives the game those it took at startup.
+static void LauncherSettingsClose()
+{
+    s_Overlay.bOpen = false;
+    s_Overlay.bWaitRelease = true;
+    StopCapture();
+    SettingsSave();
+    ModManagerSave();
+    DefaultOptionsApplySettings();
+    InputApplySettings();
+    FrameRateApplySettings();
+    g_fPortDrawDistanceScale = static_cast<float>(Settings().lDrawDistance);
+    if (Settings().bVSync != s_Overlay.bVSyncAtOpen)
+        GpuApplyPresentMode(s_Overlay.pDevice, s_Overlay.pWindow);
+    SDL_Log("launcher: settings closed");
+}
+
+// Whether a key, mouse button or pad button is still held.
+static bool AnyInputHeld()
+{
+    int iCount = 0;
+    const bool *pbKeys = SDL_GetKeyboardState(&iCount);
+    for (int i = 0; pbKeys && i != iCount; i++) {
+        if (pbKeys[i])
+            return true;
+    }
+    if (SDL_GetMouseState(0, 0) != 0)
+        return true;
+    for (SDL_Gamepad *pPad : s_Gamepads) {
+        for (int i = 0; i != SDL_GAMEPAD_BUTTON_COUNT; i++) {
+            if (SDL_GetGamepadButton(pPad, static_cast<SDL_GamepadButton>(i)))
+                return true;
+        }
+    }
+    return false;
+}
+
+bool LauncherSettingsProcessEvent(const SDL_Event &Event)
+{
+    if (!s_Overlay.bOpen)
+        return false;
+    SOverlayContext Context;
+    if (Event.type == SDL_EVENT_GAMEPAD_ADDED || Event.type == SDL_EVENT_GAMEPAD_REMOVED)
+        RefreshGamepads();
+    if (Event.type == SDL_EVENT_GAMEPAD_AXIS_MOTION &&
+        (Event.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX || Event.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY) &&
+        SDL_abs(Event.gaxis.value) > MENU_STICK_THRESHOLD)
+        s_Launcher.activePad = Event.gaxis.which;
+    if (Event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN)
+        s_Launcher.activePad = Event.gbutton.which;
+    if (!CaptureEvent(Event))
+        ImGui_ImplSDL3_ProcessEvent(&Event);
+    // The input is the settings'; window, display and device events still
+    // reach the game.
+    switch (Event.type) {
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_KEY_UP:
+    case SDL_EVENT_TEXT_EDITING:
+    case SDL_EVENT_TEXT_INPUT:
+    case SDL_EVENT_MOUSE_MOTION:
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+    case SDL_EVENT_MOUSE_WHEEL:
+    case SDL_EVENT_JOYSTICK_AXIS_MOTION:
+    case SDL_EVENT_JOYSTICK_BALL_MOTION:
+    case SDL_EVENT_JOYSTICK_HAT_MOTION:
+    case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+    case SDL_EVENT_JOYSTICK_BUTTON_UP:
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+    case SDL_EVENT_GAMEPAD_BUTTON_UP:
+    case SDL_EVENT_FINGER_DOWN:
+    case SDL_EVENT_FINGER_UP:
+    case SDL_EVENT_FINGER_MOTION:
+    case SDL_EVENT_FINGER_CANCELED:
+        return true;
+    default:
+        return false;
+    }
+}
+
+void LauncherSettingsBeginFrame()
+{
+    if (s_Overlay.bWaitRelease && !s_Overlay.bOpen) {
+        SOverlayContext Context;
+        if (!AnyInputHeld())
+            s_Overlay.bWaitRelease = false;
+    }
+    if (!s_Overlay.bOpen)
+        return;
+    SOverlayContext Context;
+    const bool bCapturing = s_Launcher.lCaptureSlot != CAPTURE_NONE;
+    s_Launcher.blockBack = bCapturing || s_Launcher.dialogOpen || ImGui::IsAnyItemActive() ||
+        ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup);
+    if (bCapturing && SDL_GetTicks() >= s_Launcher.captureDeadline)
+        StopCapture();
+    ImGui_ImplSDLGPU3_NewFrame();
+    ImGui_ImplSDL3_NewFrame();
+    UpdateMenuGamepad();
+    UpdateTheme(false);
+    ImGui::NewFrame();
+    DrawFrame();
+    ImGui::Render();
+    s_Overlay.bFrameReady = true;
+    // Back from the settings is the main menu in the launcher; over the game
+    // it closes them.
+    if (s_Launcher.eScreen != LAUNCHER_SCREEN_SETTINGS)
+        LauncherSettingsClose();
+}
+
+void LauncherSettingsRender(SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pTarget)
+{
+    if (!s_Overlay.bFrameReady || !pCommands || !pTarget)
+        return;
+    s_Overlay.bFrameReady = false;
+    SOverlayContext Context;
+    ImDrawData *pDrawData = ImGui::GetDrawData();
+    if (!pDrawData || pDrawData->CmdListsCount == 0)
+        return;
+    ImGui_ImplSDLGPU3_PrepareDrawData(pDrawData, pCommands);
+    SDL_GPUColorTargetInfo Target;
+    SDL_zero(Target);
+    Target.texture = pTarget;
+    Target.load_op = SDL_GPU_LOADOP_LOAD;
+    Target.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPURenderPass *pPass = SDL_BeginGPURenderPass(pCommands, &Target, 1, 0);
+    if (!pPass)
+        return;
+    ImGui_ImplSDLGPU3_RenderDrawData(pDrawData, pCommands, pPass);
+    SDL_EndGPURenderPass(pPass);
 }

@@ -13,6 +13,7 @@
 #include "engine/system/_sdl/sysinterfacesdl.h"
 #include "engine/system/_sdl/sysinputsdl.h"
 #include "engine/system/_sdl/settingssdl.h"
+#include "engine/zwindows/xmlinterface/system/_sdl/defaultoptionssdl.h"
 #include "engine/drawing/old/_sdl/renderdllsdl.h"
 #include "engine/drawing/_sdl/loadersequencesdl.h"
 #include "engine/drawing/renderbase.h"
@@ -176,6 +177,15 @@ uint32 FrameRateSDL()
     if (!s_lFrameRate)
         s_lFrameRate = FrameRateFromValue(Settings().lFrameRate);
     return s_lFrameRate;
+}
+
+void FrameRateApplySettings()
+{
+    char *pData = 0;
+    if (g_pSysInterface && g_pSysInterface->GetOption("FrameRate", &pData))
+        return;
+    s_lFrameRate = 0;
+    ZScheduledUpdate::m_lMaxCyclesToRun = SCRIPT_CYCLES_PER_PS2_FRAME * FRAME_RATE_PS2 / FrameRateSDL();
 }
 
 void SetHostOptions(int lCount, char **ppOptions)
@@ -358,6 +368,8 @@ void ZSysInterfaceSDL::InitConfiguration()
     CConfiguration *pConfiguration = new CConfiguration;
     m_pConfiguration = pConfiguration;
     pConfiguration->Load();
+    // The look options and subtitles are the port's settings.
+    DefaultOptionsApplySettings();
     // The scripted target PIP is on by default. Its first frame still paints
     // the whole picture with the camera backdrop (see
     // docs/development/port/stability.md); OPENBLOOD_PIP=0 turns it off for a
@@ -521,6 +533,9 @@ void ZSysInterfaceSDL::PumpEvents()
     while (SDL_PollEvent(&Event)) {
         if (Event.type == SDL_EVENT_QUIT)
             m_bQuit = true;
+        // The launcher's settings over the game take the input.
+        if (LauncherSettingsProcessEvent(Event))
+            continue;
         if (Event.type == SDL_EVENT_KEY_DOWN && !Event.key.repeat &&
             SettingsActionMatchesKey(INPUT_ACTION_RELOAD_MODS, Event.key.scancode))
             ModRuntimeReload();

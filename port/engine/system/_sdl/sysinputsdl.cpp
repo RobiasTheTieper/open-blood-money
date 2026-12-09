@@ -13,6 +13,7 @@
 #include "engine/zwindows/xmlinterface/system/menuelements.h"
 #include "engine/system/_sdl/portoverride.h"
 #include "engine/system/_sdl/settingssdl.h"
+#include "hitman3/hitman3/_sdl/launchersdl.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
 #include "engine/debug/_sdl/debugui.h"
 #include "engine/drawing/old/_sdl/gpusdl.h"
@@ -101,6 +102,19 @@ static float Larger(float fA, float fB)
 
 static bool s_gameplayKeys[SDL_SCANCODE_COUNT];
 static bool s_remappedKeys[SDL_SCANCODE_COUNT];
+
+// The keys the bindings moved off their default action, which lose their raw
+// game meaning (s_remappedKeys).
+static void FindRemappedKeys()
+{
+    SDL_zero(s_remappedKeys);
+    for (int i = 0; i <= INPUT_ACTION_LOOK_DOWN; ++i) {
+        for (SDL_Scancode key : Settings().aKeys[i]) {
+            if (key != SDL_SCANCODE_UNKNOWN && !SettingsIsDefaultKey(i, key))
+                s_remappedKeys[key] = true;
+        }
+    }
+}
 
 // The modern keyboard and mouse layout (SModernKbmSDL) takes its keys and mouse
 // buttons (Settings().aKbmBinds) from the game while 47 is controlled or its
@@ -1296,6 +1310,11 @@ void ZGameControlDeviceSDL::Update()
             ModernPadReset();
         memcpy(abButtons, abScript, sizeof(abButtons));
     }
+    // The launcher's settings over the game take the pad.
+    if (LauncherSettingsTakesInput()) {
+        memset(abButtons, 0, sizeof(abButtons));
+        memset(afAxes, 0, sizeof(afAxes));
+    }
     const bool bModStick = PortModControlStick(&afAxes[PAD_LEFTX], &afAxes[PAD_LEFTY], Settings().fDeadZone);
     const bool bStickMoving = bModStick || StickPast(afAxes[PAD_LEFTX], afAxes[PAD_LEFTY]);
     // Menu bindings see every emulated pad button. Shared gameplay actions
@@ -1693,13 +1712,7 @@ ZSysInputSDL::ZSysInputSDL()
     // both depend on it coming first.
     m_pController = new ZGameControlDeviceSDL;
     AddDevice(m_pController);
-    SDL_zero(s_remappedKeys);
-    for (int i = 0; i <= INPUT_ACTION_LOOK_DOWN; ++i) {
-        for (SDL_Scancode key : Settings().aKeys[i]) {
-            if (key != SDL_SCANCODE_UNKNOWN && !SettingsIsDefaultKey(i, key))
-                s_remappedKeys[key] = true;
-        }
-    }
+    FindRemappedKeys();
     m_pMouse = new ZMouseDeviceSDL;
     AddDevice(m_pMouse);
     m_pKeyboard = new ZKeyboardDeviceSDL;
@@ -1710,6 +1723,14 @@ ZSysInputSDL::ZSysInputSDL()
     TouchControlsNotifyGamepadConnected(m_pController->m_pGamepad != 0);
     g_pSysInterface->m_bUseGameController = m_pController->m_pGamepad != 0 || TouchControlsActive() ||
         SDL_getenv("OPENBLOOD_INPUT_SCRIPT") != 0;
+}
+
+void InputApplySettings()
+{
+    FindRemappedKeys();
+    ZSysInputSDL *pInput = static_cast<ZSysInputSDL *>(SysInput::instance);
+    if (pInput && pInput->m_pController)
+        pInput->m_pController->SetDeadZone(Settings().fDeadZone);
 }
 
 ZSysInputSDL::~ZSysInputSDL()

@@ -481,6 +481,30 @@ static int LuaDevPress(lua_State *L)
     return AddInputLines(L, szLine);
 }
 
+// Pushes a key press and release into SDL's event queue as a keyboard would, for
+// the screens that read SDL events rather than the game's input: the launcher's
+// settings over the game, and the F12 console. The game's own controls read the
+// keyboard state, which pushed events do not change; obm.dev.press drives those.
+static int LuaDevKey(lua_State *L)
+{
+    const char *pszName = luaL_checkstring(L, 1);
+    const SDL_Scancode eScancode = SDL_GetScancodeFromName(pszName);
+    luaL_argcheck(L, eScancode != SDL_SCANCODE_UNKNOWN, 1, "an SDL key name, such as \"Escape\" or \"Down\"");
+    SDL_Window *pWindow = SDL_GetKeyboardFocus();
+    SDL_Event Event;
+    SDL_zero(Event);
+    Event.key.windowID = pWindow ? SDL_GetWindowID(pWindow) : 0;
+    Event.key.scancode = eScancode;
+    Event.key.key = SDL_GetKeyFromScancode(eScancode, SDL_KMOD_NONE, false);
+    Event.type = SDL_EVENT_KEY_DOWN;
+    Event.key.down = true;
+    SDL_PushEvent(&Event);
+    Event.type = SDL_EVENT_KEY_UP;
+    Event.key.down = false;
+    SDL_PushEvent(&Event);
+    return 0;
+}
+
 static int LuaDevClearInput(lua_State *)
 {
     InputScriptClear();
@@ -1082,6 +1106,7 @@ static const luaL_Reg s_aDevFunctions[] = {
     { "step", LuaDevStep },
     { "input", LuaDevInput },
     { "press", LuaDevPress },
+    { "key", LuaDevKey },
     { "clear_input", LuaDevClearInput },
     { "input_tick", LuaDevInputTick },
     { "screenshot", LuaDevScreenshot },

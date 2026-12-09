@@ -2,6 +2,7 @@
 #include "hitman3/gui/_sdl/hudanchorsdl.h"
 #include "engine/drawing/old/_sdl/enhancesdl.h"
 #include "engine/debug/_sdl/debugui.h"
+#include "hitman3/hitman3/_sdl/launchersdl.h"
 #include "engine/debug/_sdl/debugstats.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/sysinterfacesdl.h"
@@ -622,10 +623,15 @@ void GpuApplyDisplaySettings(SDL_GPUDevice *pDevice, SDL_Window *pWindow)
         SDL_SetWindowFullscreen(pWindow, true);
     }
     SDL_SyncWindow(pWindow);
-    if (pDevice) {
-        const SDL_GPUPresentMode Mode = GpuVSyncWanted() ? SDL_GPU_PRESENTMODE_VSYNC : UnsyncedPresentMode(pDevice, pWindow);
-        SDL_SetGPUSwapchainParameters(pDevice, pWindow, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, Mode);
-    }
+    GpuApplyPresentMode(pDevice, pWindow);
+}
+
+void GpuApplyPresentMode(SDL_GPUDevice *pDevice, SDL_Window *pWindow)
+{
+    if (!pDevice || !pWindow)
+        return;
+    const SDL_GPUPresentMode Mode = GpuVSyncWanted() ? SDL_GPU_PRESENTMODE_VSYNC : UnsyncedPresentMode(pDevice, pWindow);
+    SDL_SetGPUSwapchainParameters(pDevice, pWindow, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, Mode);
 }
 
 bool GpuOpen(SGpuSDL *pGpu)
@@ -685,9 +691,10 @@ bool GpuOpen(SGpuSDL *pGpu)
     pGpu->lCaptureRing = EnvironmentNumber("OPENBLOOD_CAPTURE_RING", 0);
     if (pGpu->pszCaptureDirectory)
         SDL_CreateDirectory(pGpu->pszCaptureDirectory);
-    if (pGpu->bSwapchain)
+    if (pGpu->bSwapchain) {
         DebugUiInitialize(pGpu->pDevice, pGpu->pWindow, pGpu->SwapchainFormat);
-    else
+        LauncherSettingsInitialize(pGpu->pDevice, pGpu->pWindow, pGpu->SwapchainFormat);
+    } else
         DebugUiInitialize(0, 0, SDL_GPU_TEXTUREFORMAT_INVALID);
     SDL_Log("GPU driver %s, depth format %d, picture %u x %u%s", SDL_GetGPUDeviceDriver(pGpu->pDevice), pGpu->DepthFormat, s_View.lWidth,
         s_View.lHeight, s_View.bWide ? " (widescreen)" : "");
@@ -699,6 +706,7 @@ void GpuClose(SGpuSDL *pGpu)
     if (!pGpu->pDevice)
         return;
     SDL_WaitForGPUIdle(pGpu->pDevice);
+    LauncherSettingsShutdown();
     DebugUiShutdown();
     GpuMovieStop();
     if (s_pMovieTexture) {
@@ -1059,14 +1067,17 @@ void GpuEndFrame(SGpuSDL *pGpu)
     if (pComposed) {
         BlitPicture(pGpu, pComposed, s_lOverlayWidth, s_lOverlayHeight);
         DebugUiRender(pGpu->pCommands, pComposed);
+        LauncherSettingsRender(pGpu->pCommands, pComposed);
     }
     SDL_GPUTexture *pSwapchain = 0;
     pGpu->bPresented = false;
     pGpu->lAcquireWaitNS = 0;
     if (pGpu->bSwapchain)
         pSwapchain = Composite(pGpu, pComposed);
-    if (!pComposed)
+    if (!pComposed) {
         DebugUiRender(pGpu->pCommands, pSwapchain);
+        LauncherSettingsRender(pGpu->pCommands, pSwapchain);
+    }
     if (bCapture && pComposed) {
         const bool bBgra = pGpu->SwapchainFormat == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM || pGpu->SwapchainFormat == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB;
         Capture(pGpu, pComposed, s_lOverlayWidth, s_lOverlayHeight, bBgra);

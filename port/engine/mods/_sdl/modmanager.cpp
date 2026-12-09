@@ -240,7 +240,7 @@ static void CopySettingString(char *pszOut, size_t lOutSize, const char *pszIn, 
 }
 
 // The launcher's Settings tabs a setting may name ("tab").
-static const char *const s_apszSettingTabs[] = { "display", "graphics", "gameplay", "controls", "files" };
+static const char *const s_apszSettingTabs[] = { "display", "graphics", "audio", "gameplay", "controls", "files" };
 
 static void ParseSetting(const SModJson *pItem, SModSettingDef &Def, const char *pszKey, SModInfo *pMod)
 {

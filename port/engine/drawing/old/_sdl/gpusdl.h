@@ -114,6 +114,8 @@ bool GpuSwapchainPaces(const SGpuSDL *pGpu, uint32 lFrameRate);
 void GpuAdoptWindow(SDL_GPUDevice *pDevice, SDL_Window *pWindow);
 // Window mode, size or display mode, and present mode from Settings().
 void GpuApplyDisplaySettings(SDL_GPUDevice *pDevice, SDL_Window *pWindow);
+// The present mode alone, from the vertical sync setting.
+void GpuApplyPresentMode(SDL_GPUDevice *pDevice, SDL_Window *pWindow);
 bool GpuOpen(SGpuSDL *pGpu);
 // pReflectTarget, created the first time it is asked for.
 SDL_GPUTexture *GpuReflectTarget(SGpuSDL *pGpu);

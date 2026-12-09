@@ -217,6 +217,21 @@ enum EReverbSDL {
     REVERB_COUNT = 2
 };
 
+// The game's Sound menu volumes, in ZDefaultOptions order (Audio_Volume_Sfx
+// to Audio_Volume_Movie), 0 to 100 in the menu's steps of 5. The game keeps
+// them in each profile; the port keeps one set in obm.config.json (audio.*),
+// which the launcher's Audio tab and the Sound menu both change.
+enum EAudioVolumeSDL {
+    AUDIO_VOLUME_EFFECTS = 0,
+    AUDIO_VOLUME_SPEECH = 1,
+    AUDIO_VOLUME_MUSIC = 2,
+    AUDIO_VOLUME_AMBIENCE = 3,
+    AUDIO_VOLUME_MOVIES = 4,
+    AUDIO_VOLUME_COUNT = 5,
+    AUDIO_VOLUME_MAX = 100,
+    AUDIO_VOLUME_STEP = 5
+};
+
 // Input actions: one per PS2 pad button (same numbers as EPadButton), then one
 // per direction of the two analog sticks, which the keyboard drives.
 enum EInputActionSDL {
@@ -239,6 +254,10 @@ enum EInputActionSDL {
 };
 
 // The stick directions have no gamepad binding.
+struct SSettingsSDL;
+// The field holding volume lVolume (EAudioVolumeSDL), or 0.
+int32 *SettingsVolume(SSettingsSDL *pSettings, int32 lVolume);
+
 inline bool SettingsActionIsStick(int32 lAction)
 {
     return lAction >= INPUT_ACTION_MOVE_LEFT && lAction <= INPUT_ACTION_LOOK_DOWN;
@@ -357,6 +376,15 @@ struct SSettingsSDL {
     // default; 0 draws the PS2 look. Read when a scene is converted.
     bool bPcShading;
     int32 lReverb;
+    // EAudioVolumeSDL's volumes, 0 to AUDIO_VOLUME_MAX (audio.*_volume).
+    int32 lEffectsVolume;
+    int32 lSpeechVolume;
+    int32 lMusicVolume;
+    int32 lAmbienceVolume;
+    int32 lMoviesVolume;
+    // The game's Subtitles option (audio.subtitles), off as in the game; one
+    // setting for every profile.
+    bool bSubtitles;
     int32 lShadowDetail;
     bool bSoftShadows;
     bool bSelfShadows;

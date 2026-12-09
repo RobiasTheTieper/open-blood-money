@@ -584,14 +584,13 @@ void FeedPcAudio(ZPssDecoder *pMovie)
 }
 #endif // OPENBLOOD_HAVE_FFMPEG
 
-// The movie volume the original applies when a player opens.
+// The movie volume when a player opens. The original reads Audio_Volume_Movie
+// from the startup options (ZSysInterface::GetOption), which the Sound menu's
+// slider never changes; the port takes the slider's setting
+// (audio.movie_volume, the launcher's Audio tab).
 float MovieVolume()
 {
-    float fVolume = 1.0f;
-    char *pVolume = 0;
-    if (g_pSysInterface->GetOption("Audio_Volume_Movie", &pVolume) && pVolume)
-        fVolume = static_cast<float>(atof(pVolume)) / 100.0f;
-    return fVolume;
+    return static_cast<float>(SDL_clamp(Settings().lMoviesVolume, 0, static_cast<int>(AUDIO_VOLUME_MAX))) / 100.0f;
 }
 
 #if defined(OPENBLOOD_HAVE_FFMPEG)

@@ -373,6 +373,24 @@ Hooks in the existing port code:
 - `disc.cpp` gained `DiscListDirectory`, the scene enumeration both disc
   backends share.
 
+The launcher's settings page opens over the game in place of the game's
+options menu (`LauncherSettings*` in `port/hitman3/hitman3/_sdl/launchersdl.cpp`).
+It has its own ImGui context, made the first time it opens, and is built and
+drawn at the same points as the overlay, after it (`Flip`, `GpuEndFrame`).
+`PumpEvents` (`sysinterfacesdl.cpp`) hands it the SDL events first. While it
+is open, and until every key, mouse button and controller button is let go
+after it closes, `DebugUiIsOpen` and `DebugUiWantsKeyboard` are true and the
+controller reads nothing, so the key that closes it does not reach the menu
+under it. `guixmlreaderoverridesdl.cpp` makes each `OpenWindow` element for
+`OptionMenu` (`OptionsMenu` on the PS2) a `ZOpenLauncherSettings`, which opens
+the page and falls back to the game's menu when it cannot be shown (no
+swapchain). Closing it saves the settings and applies the ones the game reads
+once: the volumes and the other options it shares with the game
+(`DefaultOptionsApplySettings`), the dead zone and the keys the bindings take
+(`InputApplySettings`), the frame rate limit (`FrameRateApplySettings`), draw
+distance and vsync. `obm.dev.key(name)` pushes SDL key events, so a script
+can drive the page.
+
 Dear ImGui is pinned in `port/port.json` (`imgui.version`, `url`, `sha256`) and
 installed under `tools/third_party/port/imgui-<version>` by `make port-setup`; CMake builds it as
 the `openblood_imgui` static library with the SDL3 and SDL_GPU backends. ImGui
@@ -387,6 +405,6 @@ units keep the original `gnu++98`.
 - `OPENBLOOD_LAUNCHER_MODEL_ANGLE=RADIANS` holds the main page's guns at that turn, so captures of one angle can be compared, or of angles a frame apart (about 0.0017 at 60 frames a second) to find flicker.
 - `OPENBLOOD_LAUNCHER_FRAMES=N` closes the launcher after N frames without saving the settings, and quits. With `OPENBLOOD_PERF_LOG=N` it logs `launcher perf:` every N frames: the time a frame, the worst frame, the wait for the swapchain (the GPU's share when the frame rate is not held) and the CPU's. `OPENBLOOD_LAUNCHER_UNCAPPED=1` presents without vsync, where the GPU allows it.
 - `OPENBLOOD_LAUNCHER_SCREEN=quick_start` captures the Quick Play screen (`OPENBLOOD_LAUNCHER_MISSION=N` picks the mission). `--launcher quick_start:pistol` (or `:smg`, `:large`, `:equipment` or `:notoriety`) opens that picker over it. A capture loads the mission pictures and renders the weapon pictures it shows (with their upgrades, `LauncherModelWeaponPicture`) before its first frame; captures hold the turning ones still. `OPENBLOOD_LAUNCHER_ARMOURY_LOG=1` logs each weapon's size and, for the custom weapons, which bones are drawn as stock. `bindings` opens the Buttons tab.
-- `OPENBLOOD_LAUNCHER_SCREEN=settings` with `OPENBLOOD_LAUNCHER_TAB=display`, `graphics`, `gameplay`, `reprisal`, `controls`, `buttons` or `files` chooses the tab (`enhancements` picks Graphics).
+- `OPENBLOOD_LAUNCHER_SCREEN=settings` with `OPENBLOOD_LAUNCHER_TAB=display`, `graphics`, `audio`, `gameplay`, `reprisal`, `controls`, `buttons` or `files` chooses the tab (`enhancements` picks Graphics).
 - `OPENBLOOD_LAUNCHER_PLAY=1` presses Play at once when the saved disc is valid; `OPENBLOOD_LAUNCHER_PLAY=quick` starts the mission `OPENBLOOD_LAUNCHER_MISSION` picks (custom levels follow the 13 stock missions) as Quick Play does. A scripted Play does not save the settings. A comma list (`1,quick,1`) gives each opening of the launcher the next entry, and the last from then on.
 - `OPENBLOOD_RETURN_TO_LAUNCHER=N` makes the first N sessions that `--frames` ends go back to the launcher, as Quit to launcher does, each session counting its frames again. With `OPENBLOOD_LAUNCHER_PLAY=1,quick,1,quick` and `--frames 700` it plays Play, Quit to launcher and Quick Play over and over: on 3 December 2026 that crashed every time in the third session (the lit meshes' cache kept buffers of the device the last session destroyed, and released them on the new one; `RenderShutdownSDL` now clears it).

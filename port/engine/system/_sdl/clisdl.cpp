@@ -194,7 +194,7 @@ static void PrintHelp()
         "Launching & Menus:\n"
         "  --launcher [screen]          Open launcher (main, missions, contracts, mods,\n"
         "                               settings, settings:<tab>, bindings, defaults)\n"
-        "  --launcher-tab <tab>         Settings tab (display, graphics, gameplay,\n"
+        "  --launcher-tab <tab>         Settings tab (display, graphics, audio, gameplay,\n"
         "                               controls, buttons, files)\n"
         "  --launcher-row <n>           Initial focused row in launcher settings tab\n"
         "  --launcher-capture <png>     Capture launcher screen to PNG and exit\n"

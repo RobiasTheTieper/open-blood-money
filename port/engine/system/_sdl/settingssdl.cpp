@@ -740,10 +740,35 @@ void SettingsDefaults(SSettingsSDL *pSettings)
     pSettings->lShadowDetail = SHADOW_DETAIL_ALL;
     pSettings->bSoftShadows = true;
     pSettings->lReverb = REVERB_OFF;
+    for (int32 i = 0; i != AUDIO_VOLUME_COUNT; i++)
+        *SettingsVolume(pSettings, i) = AUDIO_VOLUME_MAX;
+    pSettings->bSubtitles = false;
     SettingsApplyVersion(pSettings);
     pSettings->lLastMission = 1;
     SettingsDefaultControls(pSettings);
 }
+
+int32 *SettingsVolume(SSettingsSDL *pSettings, int32 lVolume)
+{
+    switch (lVolume) {
+    case AUDIO_VOLUME_EFFECTS:
+        return &pSettings->lEffectsVolume;
+    case AUDIO_VOLUME_SPEECH:
+        return &pSettings->lSpeechVolume;
+    case AUDIO_VOLUME_MUSIC:
+        return &pSettings->lMusicVolume;
+    case AUDIO_VOLUME_AMBIENCE:
+        return &pSettings->lAmbienceVolume;
+    case AUDIO_VOLUME_MOVIES:
+        return &pSettings->lMoviesVolume;
+    default:
+        return 0;
+    }
+}
+
+// The obm.config.json key of each EAudioVolumeSDL volume (audio.<key>).
+static const char *const s_apszVolumeKeys[AUDIO_VOLUME_COUNT] = { "effects_volume", "speech_volume", "music_volume",
+    "ambience_volume", "movie_volume" };
 
 const char *SettingsActionName(int32 lAction)
 {
@@ -1259,6 +1284,16 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
         pSettings->lReverb = SDL_strcasecmp(pszValue, "room") == 0 || ParseBool(pszValue) ? REVERB_ROOM : REVERB_OFF;
         return true;
     }
+    if (SDL_strcasecmp(pszKey, "subtitles") == 0) {
+        pSettings->bSubtitles = ParseBool(pszValue);
+        return true;
+    }
+    for (int32 i = 0; i != AUDIO_VOLUME_COUNT; i++) {
+        if (SDL_strcasecmp(pszKey, s_apszVolumeKeys[i]) == 0) {
+            *SettingsVolume(pSettings, i) = SDL_clamp(SDL_atoi(pszValue), 0, static_cast<int>(AUDIO_VOLUME_MAX));
+            return true;
+        }
+    }
     if (SDL_strcasecmp(pszKey, "button_icons") == 0) {
         pSettings->lButtonIcons = FindName(s_ButtonIcons, BUTTON_ICONS_COUNT, pszValue, pSettings->lButtonIcons);
         return true;
@@ -1477,6 +1512,12 @@ static void ClampWindowSize()
     F(bPcAnimations) \
     F(bPcShading) \
     F(lReverb) \
+    F(lEffectsVolume) \
+    F(lSpeechVolume) \
+    F(lMusicVolume) \
+    F(lAmbienceVolume) \
+    F(lMoviesVolume) \
+    F(bSubtitles) \
     F(lShadowDetail) \
     F(bSoftShadows) \
     F(bSelfShadows) \
@@ -1745,6 +1786,8 @@ static bool ApplyPathToSettings(const char *pszPath, const char *pszValue, bool 
     const char *pszLeaf = pszPath;
     if (SDL_strncasecmp(pszPath, "game.", 5) == 0)
         pszLeaf = pszPath + 5;
+    else if (SDL_strncasecmp(pszPath, "audio.", 6) == 0)
+        pszLeaf = pszPath + 6;
     else if (SDL_strncasecmp(pszPath, "display.", 8) == 0)
         pszLeaf = pszPath + 8;
     else if (SDL_strncasecmp(pszPath, "graphics.", 9) == 0)
@@ -1924,6 +1967,7 @@ static void LoadConfigJson(const SModJson *pRoot)
     }
 
     const SModJson *pGame = ModJsonGet(pRoot, "game");
+    const SModJson *pAudio = ModJsonGet(pRoot, "audio");
     const SModJson *pDisplay = ModJsonGet(pRoot, "display");
     const SModJson *pGraphics = ModJsonGet(pRoot, "graphics");
     const SModJson *pLauncher = ModJsonGet(pRoot, "launcher");
@@ -1936,6 +1980,7 @@ static void LoadConfigJson(const SModJson *pRoot)
     SettingsApplyVersion(&s_Settings);
 
     LoadSectionScalars(pGame, false);
+    LoadSectionScalars(pAudio, false);
     LoadSectionScalars(pDisplay, false);
     LoadSectionScalars(pGraphics, false);
     // A config from before the first-run choice existed has no
@@ -2119,9 +2164,16 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
     ModJsonObjectSet(pGame, "fast_loads", ModJsonNewBool(S.bFastLoads));
     ModJsonObjectSet(pGame, "skip_intros", ModJsonNewBool(S.bSkipIntros));
     ModJsonObjectSet(pGame, "skip_level_intros", ModJsonNewBool(S.bSkipLevelIntros));
-    ModJsonObjectSet(pGame, "reverb", ModJsonNewString(S.lReverb == REVERB_ROOM ? "room" : "off"));
     ModJsonObjectSet(pGame, "allow_mod_networking", ModJsonNewBool(S.bAllowModNetworking));
     ModJsonObjectSet(pRoot, "game", pGame);
+
+    // reverb was game.reverb before the Audio tab; keys are read in any section.
+    SModJson *pAudio = ModJsonNewObject();
+    ModJsonObjectSet(pAudio, "reverb", ModJsonNewString(S.lReverb == REVERB_ROOM ? "room" : "off"));
+    for (int32 i = 0; i != AUDIO_VOLUME_COUNT; i++)
+        ModJsonObjectSet(pAudio, s_apszVolumeKeys[i], ModJsonNewNumber(*SettingsVolume(const_cast<SSettingsSDL *>(&S), i)));
+    ModJsonObjectSet(pAudio, "subtitles", ModJsonNewBool(S.bSubtitles));
+    ModJsonObjectSet(pRoot, "audio", pAudio);
 
     SModJson *pDisplay = ModJsonNewObject();
     ModJsonObjectSet(pDisplay, "window_mode", ModJsonNewString(s_WindowModes[SDL_clamp(S.lWindowMode, 0, WINDOW_MODE_COUNT - 1)]));

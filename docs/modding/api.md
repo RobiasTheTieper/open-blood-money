@@ -464,7 +464,7 @@ Tabs in the F10 or Shift+F1 debug overlay. The overlay works with the debug UI s
 | --- | --- |
 | `obm.debug.add_tab(title, fn)` | Adds a tab, before the Mods tab, whose contents `fn()` draws each frame it is shown. The same title from the same mod replaces the function. At most 16 tabs. |
 | `obm.debug.open([title])` | Opens the overlay, on the mod tab named `title` if given |
-| `obm.debug.close()`, `obm.debug.is_open()` | Closes the overlay; whether it is open |
+| `obm.debug.close()`, `obm.debug.is_open()` | Closes the overlay; whether it is open, which is also true while the launcher's settings are open over the game (the game takes no input then) |
 
 ## obm.dev
 
@@ -483,6 +483,7 @@ A task is a coroutine that the game resumes at the start of each frame. Inside a
 | `obm.dev.pause()`, `obm.dev.resume()`, `obm.dev.is_paused()` | Holds the game at the start of its next frame, or lets it run; whether it is held. Tasks and server requests keep running while it is held. Needs `--debug-server`. |
 | `obm.dev.step([n=1])` | Pauses and lets `n` frames run. Inside a task it waits until they have run; elsewhere it returns the frame the steps end on. Needs `--debug-server`. |
 | `obm.dev.press(name [, frames=1 [, value=1]])` | Holds the input `name` (a name from the [test hooks](../development/port/debug-ui.md#test-hooks)) for `frames` ticks from now. Returns the number of lines added. |
+| `obm.dev.key(name)` | Presses and releases the key `name` (an SDL key name such as `"Escape"`, `"Return"` or `"Down"`) through SDL's event queue, as a keyboard would. It drives the screens that read SDL events: the launcher's settings over the game and the F12 console. The game's own controls read the keyboard state, which this does not change; use `obm.dev.press` for those. |
 | `obm.dev.input(lines)` | Adds input script lines, `FROM TO NAME [VALUE [PERIOD PULSE]]` with ticks counted from now, and returns how many. An error when none is valid or the 128-line script is full. |
 | `obm.dev.clear_input()`, `obm.dev.input_tick()` | Drops the queued input lines; the input script's current tick |
 | `obm.dev.screenshot([path])` | Writes the last presented frame as a PNG (by default `debugserver/screenshot.png` in the user folder; a relative `path` is from the game's working directory) and returns the path, or `nil, message`. Call it from a task: a call from the F12 console comes mid-frame. |

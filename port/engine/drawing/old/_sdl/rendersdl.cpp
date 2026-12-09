@@ -2,6 +2,7 @@
 #include "engine/drawing/old/_sdl/viewportsdl.h"
 #include "engine/debug/_sdl/debugstats.h"
 #include "engine/debug/_sdl/debugui.h"
+#include "hitman3/hitman3/_sdl/launchersdl.h"
 #include "engine/drawing/old/_sdl/zolddrawsdl.h"
 #include "engine/drawing/old/_sdl/texturesdl.h"
 #include "engine/drawing/old/_sdl/meshsdl.h"
@@ -276,6 +277,7 @@ void ZRenderSDL::Flip()
         m_DrawList.lNrPasses, m_DrawList.bOverflow);
     double dStart = RenderMilliseconds();
     DebugUiBeginFrame();
+    LauncherSettingsBeginFrame();
     DebugStatsAddOverlay(static_cast<float>(RenderMilliseconds() - dStart));
     // The frame limiter waits for the frame's slot after the picture is
     // recorded and submitted and before the present, not after it: the frames

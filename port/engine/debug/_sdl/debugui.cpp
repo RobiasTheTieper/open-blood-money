@@ -215,6 +215,9 @@ void DebugUiShutdown()
 
 bool DebugUiIsOpen()
 {
+    // The launcher's settings over the game take the input as the overlay does.
+    if (LauncherSettingsTakesInput())
+        return true;
     return s_Ui.bInitialized && s_Ui.bOverlay && (s_Ui.bOpen || ModRuntimeWantsUiInput());
 }
 
@@ -269,6 +272,8 @@ bool DebugUiProcessEvent(const SDL_Event &Event)
 
 bool DebugUiWantsKeyboard()
 {
+    if (LauncherSettingsTakesInput())
+        return true;
     if (!s_Ui.bInitialized || !s_Ui.bOverlay || (!s_Ui.bOpen && !ModRuntimeWantsUiInput()))
         return false;
     return ImGui::GetIO().WantTextInput;

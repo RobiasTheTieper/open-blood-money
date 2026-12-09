@@ -44,7 +44,7 @@ ZDefaultOptions::~ZDefaultOptions() {
 }
 
 // 0x0022471c: ZDefaultOptions::Init (768 bytes)
-void ZDefaultOptions::Init() {
+OBM_FN void ZDefaultOptions::Init() {
     if (m_pConfiguration->GetGenericBool("ReadMainIni", true)) {
         for (int i = 0; i < MouseSensitivity; ++i) {
             char *pChar;
@@ -150,7 +150,7 @@ OBM_FN void ZDefaultOptions::SetOption(EDEFAULT_OPTIONS eOption, int iValue, int
 }
 
 // 0x00224e50: ZDefaultOptions::GetOption (276 bytes)
-int ZDefaultOptions::GetOption(EDEFAULT_OPTIONS eOption, int iPlayerNum) {
+OBM_FN int ZDefaultOptions::GetOption(EDEFAULT_OPTIONS eOption, int iPlayerNum) {
     if (eOption == MouseSensitivity) {
         return static_cast<int>(CConfiguration::m_fMouseSpeed * 5.0f + 0.5f);
     }

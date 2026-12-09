@@ -43,6 +43,9 @@ public:
 // for it (docs/guide/frame-rate.md). The engine's clock is real time at every
 // rate, so only the pacing changes.
 uint32 FrameRateSDL();
+// Takes Settings().lFrameRate again after it changed mid-game (the launcher's
+// settings over the game), unless the command line set the rate.
+void FrameRateApplySettings();
 // OPENBLOOD_DETERMINISTIC: the game runs on a virtual clock, as fast as it can
 // (no frame pacing, no vsync), and two runs with the same input trace alike.
 bool DeterministicSDL();

@@ -32,7 +32,7 @@ Choose **Play** if Steam or a local PC installation was detected, or **Select PC
 | **QUICK PLAY** | Starts any mission at the difficulty and with the loadout you choose |
 | **CONTRACTS** | Appears when a contracts mod is active. Plays community contracts: custom target lists and rules on the stock levels |
 | **MODS** | Turns mods on and off, orders them, and picks the active gamemode |
-| **SETTINGS** | Display, graphics, gameplay, controls, button bindings and game files |
+| **SETTINGS** | Display, graphics, audio, gameplay, controls, button bindings and game files |
 | **QUIT** | Closes the launcher |
 
 `openbloodmoney "Hitman Blood Money" [Option=Value ...]` skips the launcher and starts the game straight away with the saved settings.

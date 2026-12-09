@@ -184,7 +184,7 @@ two refactors.
 | Slider values shown as `"%i"` or `"%.1f"`, `DisplayAsFloat` and `FloatMultiplier` | `ZGUISlider::SetValue` (0x21a58c), `readParams` (0x21a858) | PC design change | Yes, `pc_layout`; the same text on screen except with `DisplayAsFloat`, which only the PC's render options use |
 | Building a menu does not write slider values back to the options | `ZGUISlider::SetValue` | PC design change: the PS2 writes back the value it has just read, which changes nothing that was found wrong | No |
 | The `<Platform PC>` menu blocks without a pad | `ZGUIXMLReader2::XMLParse` (0x21c1ec) | Platform (input) | PC-data keyboard, Exit Game and checkbox controls. |
-| `UseEAX` option at index 5 | `ZDefaultOptions::ZDefaultOptions` (0x224594), `SetOption` | Platform (sound) | By name: the Sound menu's EAX toggle reads and sets `game.reverb` (`GetOptionValue` and `SetOptionValue`, [room reverb](../port/sound-and-movies.md#room-reverb)); the option indexes stay the PS2's |
+| `UseEAX` option at index 5 | `ZDefaultOptions::ZDefaultOptions` (0x224594), `SetOption` | Platform (sound) | By name: the Sound menu's EAX toggle reads and sets `audio.reverb` (`GetOptionValue` and `SetOptionValue`, [room reverb](../port/sound-and-movies.md#room-reverb)); the option indexes stay the PS2's |
 | `InvertHorizontal` keeps its value | `ZDefaultOptions::SetOption` | **Bug fix** | `pc_fixes` |
 | No TV-position and video-test elements; a `CheckBox` element | `ZStandardMenuFactory::GUIElementFactory` (0x223ff0) | Platform | No |
 | `MouseCam` for the mouse pointer | `ZXMLGUISystem::SetupCameras` (0x222794) | Platform (mouse) | No: only the PC scenes have the camera and its `Mouse` geom; the port shows the system cursor in every menu, in both modes |

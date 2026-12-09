@@ -59,6 +59,9 @@ bool InputMouseLookMoved();
 // port's game-controller flag is also set by the touch controls, which Reprisal
 // counts as a device of their own (mode 3).
 bool InputPadActive();
+// Takes the bindings and the stick dead zone again after they changed
+// mid-game (the launcher's settings over the game).
+void InputApplySettings();
 // OPENBLOOD_TRACE_MODERN=1 logs the modern layout's and the Reprisal camera's
 // workings (read once).
 bool PortTraceModern();

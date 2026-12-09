@@ -1,11 +1,31 @@
 #ifndef OPENBLOOD_PORT_HITMAN3_HITMAN3__SDL_LAUNCHERSDL_H
 #define OPENBLOOD_PORT_HITMAN3_HITMAN3__SDL_LAUNCHERSDL_H
 
+#include <SDL3/SDL.h>
+
 // The window shown when the game starts without a game path on the command line:
 // Play, Quick Play, Contracts, Mods and Settings. Returns true to play
 // LauncherGameSource(); the game then keeps the launcher's window.
 bool LauncherRun();
 void LauncherRequestReturn();
+
+// The launcher's settings over the game, which the game's Options entries open
+// in place of its own options menus. GpuOpen gives them the game's device and
+// window; the frame draws them after the game's picture. While they are open,
+// and until the key or button that closed them is let go, the game reads no
+// input (LauncherSettingsTakesInput). Closing them saves the settings and gives
+// the game those it took at startup (the volumes, subtitles, bindings, dead
+// zone, frame rate limit, vertical sync and draw distance).
+void LauncherSettingsInitialize(SDL_GPUDevice *pDevice, SDL_Window *pWindow, SDL_GPUTextureFormat Format);
+void LauncherSettingsShutdown();
+// False when they cannot be shown (no window), for the game's own menu.
+bool LauncherSettingsOpen();
+bool LauncherSettingsIsOpen();
+bool LauncherSettingsTakesInput();
+// True for the input events they take from the game.
+bool LauncherSettingsProcessEvent(const SDL_Event &Event);
+void LauncherSettingsBeginFrame();
+void LauncherSettingsRender(SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pTarget);
 
 class ZLevelLinking;
 void ApplyLauncherLoadout(ZLevelLinking *level);

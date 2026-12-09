@@ -44,6 +44,33 @@ public:
     }
 };
 
+// The main menu's and the pause menu's Options entry (an OpenWindow element
+// opening OptionMenu, OptionsMenu on the PS2 disc) opens the launcher's
+// settings over the game instead (LauncherSettingsOpen), or the game's options
+// menu when they cannot be shown.
+static bool IsOptionsWindow(const char *pszWindow)
+{
+    return pszWindow && (!strcmp(pszWindow, "OptionMenu") || !strcmp(pszWindow, "OptionsMenu"));
+}
+
+class ZOpenLauncherSettings : public ZOpenWindow {
+public:
+    void Register(ZMenuElements *pMenuElements)
+    {
+        const int32 iIndex = pMenuElements->AddGUIBase(this, ZMenuElements::EGUI_ELEMENT);
+        if (iIndex != -1) {
+            m_iIndex = iIndex;
+            m_pColorSet = pMenuElements->GetColorSet("Default");
+        }
+    }
+
+    void Execute() override
+    {
+        if (!LauncherSettingsOpen())
+            ZOpenWindow::Execute();
+    }
+};
+
 // Port implementation of PC's ZCheckBox (0x005624e0, 0x00562550, 0x00562600, 0x005626b0).
 class ZPortCheckBox : public ZToggle {
 public:
@@ -192,7 +219,14 @@ void PortGUIXMLReader2::PortStartElement(const char *name, const char **atts)
             elementStack.push_back(0);
         } else {
             const char *pszType = GetAttr(attsFinal, "Type");
-            ZGUIBase *pElement = Factory(name, pszType);
+            ZGUIBase *pElement = 0;
+            if (!strcmp(name, "GuiElement") && pszType && !strcmp(pszType, "OpenWindow") && IsOptionsWindow(GetAttr(attsFinal, "Window"))) {
+                ZOpenLauncherSettings *pOptions = new ZOpenLauncherSettings();
+                pOptions->Register(m_pMenuElements);
+                pElement = pOptions;
+            } else {
+                pElement = Factory(name, pszType);
+            }
             if (!pElement && !strcmp(name, "GuiElement") && pszType) {
                 if (!strcmp(pszType, "QuitToLauncher")) {
                     ZQuitToLauncher *pQuit = new ZQuitToLauncher();
