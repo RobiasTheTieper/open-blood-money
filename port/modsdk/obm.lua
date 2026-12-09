@@ -2675,6 +2675,10 @@ function obm.dev.step(n) end
 ---@return integer
 function obm.dev.press(name, frames, value) end
 
+---Presses and releases the key `name` (an SDL key name such as `"Escape"`, `"Return"` or `"Down"`) through SDL's event queue, for the screens that read SDL events: the launcher's settings over the game and the F12 console. The game's own controls read the keyboard state; use `obm.dev.press` for those.
+---@param name string
+function obm.dev.key(name) end
+
 ---Adds input script lines, `FROM TO NAME [VALUE [PERIOD PULSE]]` with ticks counted from now; the number added.
 ---@param lines string
 ---@return integer
