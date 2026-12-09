@@ -2580,6 +2580,13 @@ bool EncodeShadow(SBuilder &Out, const SPcMaterial *pMat, const SObject &Obj, SS
     Write16(r + 4, bTextured ? pMat->lDiffuseMap : 0);
     r[0x0c] = Obj.lLODMask;
     uint32 lMode = Obj.lPcDrawMode & DRAWMODE_HIDDEN;
+    // A material that does not blend (BENA 0) has no pass that draws it: its
+    // class's only layers are ShadowSub and ShadowAdd. M13's
+    // ShadowCaster_M13_01, the one such material, is on strips that hang in
+    // the chapel's air, the shadow tool's casters; drawn, they lay dark bands
+    // over the view.
+    if (pMat && pMat->lBlend == PCBLEND_NONE)
+        lMode |= DRAWMODE_HIDDEN;
     if (!bTextured) {
         lMode |= DRAWMODE_CLAMP_U | DRAWMODE_CLAMP_V;
     } else {
