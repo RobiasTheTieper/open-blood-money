@@ -1594,6 +1594,8 @@ void ModRuntimeFrame()
     // The last frame has been submitted: what was dropped while it was drawn
     // can go now.
     ModGlbReleaseDeferred();
+    // The last frame's picture is complete: take the snapshots asked for.
+    ModLuaHudSnapshotsFrame();
     if (g_ModLua.bMeshCachePending)
         ModLuaModelsChanged();
     // The previous frame's timings are complete: the frame loop, hud_draw and
@@ -1642,6 +1644,8 @@ void ModRuntimeFrame()
         lua_pushstring(g_ModLua.L, szScene);
         FireEvent("scene_loaded", 1);
     }
+    // After scene_loaded, so a hold asked for there locks 47 this frame.
+    ModLuaHoldFrame();
     ModLuaSaveFrame(bSceneLoaded);
     float fDt = g_pSysInterface ? static_cast<float>(g_pSysInterface->DeltaFrameTime) : (1.0f / 60.0f);
     // A paused game reports no time; a long hitch counts as a quarter second.

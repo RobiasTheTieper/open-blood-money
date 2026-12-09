@@ -226,6 +226,7 @@ const SModInfo *ModManagerMenuGamemode();
 // The main-menu gamemode the next game runs (its gamemode id), or "" for none.
 // Not saved: Play, Quick Play and Contracts start with "".
 void ModManagerSetLaunchGamemode(const char *pszId);
+const char *ModManagerLaunchGamemode();
 
 // Mutually exclusive gamemode selector (index 0 is always "CAMPAIGN"). It
 // leaves out the main-menu gamemodes.

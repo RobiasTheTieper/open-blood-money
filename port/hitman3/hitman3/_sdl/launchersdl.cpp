@@ -495,6 +495,10 @@ static int32 s_lSelectedMod = -1;
 // moved it.
 static char s_szModPageId[64];
 static int32 s_lModsListFocus;
+// The Randomiser's Customise page, opened from its main page, and the main
+// page's focus to go back to.
+static bool s_bRandomiserCustomise;
+static int32 s_lRandomiserMainFocus;
 static char s_szModPageTitle[160];
 static char s_szFocusModId[64];
 // Set during a frame, it becomes s_szFocusModId on the next one, when the
@@ -1388,7 +1392,7 @@ static int32 RowValue(const SRow &Row, const char *pszValue, float fFraction, bo
     if (pfDragFraction)
         *pfDragFraction = -1.0f;
     ImDrawList *pDraw = ImGui::GetWindowDrawList();
-    if (SDL_strcmp(pszValue, "OFF") == 0 || SDL_strcmp(pszValue, "NONE") == 0)
+    if (SDL_strcmp(pszValue, "OFF") == 0 || SDL_strcmp(pszValue, "NONE") == 0 || SDL_strcmp(pszValue, "DISABLED") == 0)
         bOff = true;
     const float fFont = Scaled(17.5f);
     const ImVec2 Size = TextSize(BoldFont(), fFont, pszValue);
@@ -1752,7 +1756,8 @@ static void ResetFocus(ELauncherScreen eScreen)
 }
 
 // Every page is one level below the main menu, except a mod's own page,
-// which goes back to the MODS list.
+// which goes back to the MODS list, and the Randomiser's Customise, which
+// goes back to its main page.
 static void Back()
 {
     s_bBackFocused = false;
@@ -1760,6 +1765,14 @@ static void Back()
         s_szModPageId[0] = 0;
         s_alFocus[LAUNCHER_SCREEN_MODS] = s_lModsListFocus;
         s_Page.bScrollToFocus = true;
+        ModManagerSave();
+        return;
+    }
+    if (s_Launcher.eScreen == LAUNCHER_SCREEN_RANDOMISER && s_bRandomiserCustomise) {
+        s_bRandomiserCustomise = false;
+        s_alFocus[LAUNCHER_SCREEN_RANDOMISER] = s_lRandomiserMainFocus;
+        s_Page.bScrollToFocus = true;
+        SettingsSave();
         ModManagerSave();
         return;
     }
@@ -1952,6 +1965,9 @@ static void DrawMainScreen()
         case MAIN_ACT_RANDOMISER:
             ModContractsClearActive();
             ResetFocus(LAUNCHER_SCREEN_RANDOMISER);
+            // On Start, under the difficulty, the seed and Customise.
+            s_alFocus[LAUNCHER_SCREEN_RANDOMISER] = 3;
+            s_bRandomiserCustomise = false;
             s_Launcher.eScreen = LAUNCHER_SCREEN_RANDOMISER;
             break;
         case MAIN_ACT_CONTRACTS:
@@ -4882,12 +4898,13 @@ static void DrawContractCard(const ImVec2 &Min, float fWidth)
     pDraw->AddText(BodyFont(), Scaled(17.0f), ImVec2(Min.x, y), COLOR_BODY, pC->szBriefing, 0, fWidth);
 }
 
-// The Randomiser's page: its contract options, the game's difficulty, and
-// the main missions it plays (A Vintage Year to Amendment XXV); choosing one
-// starts it there with the Randomiser running, which nothing else starts.
-// Quick Play's loadout goes with it, as its Random loadout may replace it.
-static int32 s_lRandomiserFocusMission = -1;
-
+// The Randomiser's page. The main page holds the contract's difficulty, the
+// seed, Customise and Start; Customise holds the mod's other settings under
+// their groups (Options, with the game's own difficulty; Missions;
+// Complications). Start plays the mission the seed names, else a random one of
+// the missions enabled, with the Randomiser running, which nothing else
+// starts. Quick Play's loadout goes with it, as its Random loadout may replace
+// it.
 static int32 MenuGamemodeIndex(const SModInfo *pMode)
 {
     const int32 lCount = ModManagerCount();
@@ -4898,67 +4915,233 @@ static int32 MenuGamemodeIndex(const SModInfo *pMode)
     return -1;
 }
 
+static int32 FindModSetting(int32 lMod, const char *pszKey)
+{
+    const int32 lCount = ModManagerSettingCount(lMod);
+    for (int32 s = 0; s < lCount; s++) {
+        const SModSettingDef *pDef = ModManagerSettingGet(lMod, s);
+        if (pDef && SDL_strcmp(pDef->szKey, pszKey) == 0)
+            return s;
+    }
+    return -1;
+}
+
+// The main missions the Randomiser plays: A Vintage Year to Amendment XXV,
+// not Death of a Showman or Requiem.
+static bool IsRandomiserMission(int32 lMission)
+{
+    return lMission >= LEVEL_M01 && lMission <= LEVEL_M12;
+}
+
+// The mission of a "mission_M05" setting, or -1.
+static int32 RandomiserSettingMission(const SModSettingDef *pDef)
+{
+    if (!pDef || SDL_strncmp(pDef->szKey, "mission_", 8) != 0)
+        return -1;
+    const int32 lMission = CliResolveMissionIndex(pDef->szKey + 8);
+    return IsRandomiserMission(lMission) ? lMission : -1;
+}
+
+// The missions Play can pick: those whose "mission_<scene>" setting is on.
+static int32 RandomiserEnabledMissions(int32 lMod, int32 *plMissions)
+{
+    int32 lCount = 0;
+    const int32 lSettings = ModManagerSettingCount(lMod);
+    for (int32 s = 0; s < lSettings; s++) {
+        const SModSettingDef *pDef = ModManagerSettingGet(lMod, s);
+        const int32 lMission = RandomiserSettingMission(pDef);
+        if (lMission >= 0 && pDef->bValueBool && lCount < CAMPAIGN_LEVEL_COUNT)
+            plMissions[lCount++] = lMission;
+    }
+    return lCount;
+}
+
+// The mission the seed names (its "BM-M05-" part): -1 with no code, -2 for
+// a code that names no mission the Randomiser plays. The mod checks the rest.
+static int32 RandomiserCodeMission(int32 lMod)
+{
+    const int32 lSeed = FindModSetting(lMod, "seed");
+    const SModSettingDef *pDef = lSeed >= 0 ? ModManagerSettingGet(lMod, lSeed) : 0;
+    char szCode[MOD_SETTING_STRING_MAX + 1];
+    int32 lLength = 0;
+    for (const char *p = pDef ? pDef->szValueStr : ""; *p && lLength < MOD_SETTING_STRING_MAX; p++) {
+        if (!SDL_isspace(static_cast<unsigned char>(*p)))
+            szCode[lLength++] = static_cast<char>(SDL_toupper(static_cast<unsigned char>(*p)));
+    }
+    szCode[lLength] = 0;
+    if (!lLength)
+        return -1;
+    if (lLength < 7 || SDL_strncmp(szCode, "BM-", 3) != 0 || szCode[6] != '-')
+        return -2;
+    const char szScene[4] = { szCode[3], szCode[4], szCode[5], 0 };
+    const int32 lMission = CliResolveMissionIndex(szScene);
+    return IsRandomiserMission(lMission) ? lMission : -2;
+}
+
+// The page's Start: the mission the seed names, else a random one of those
+// enabled, with the Randomiser running. False when there is none to start.
+static bool StartRandomiser(bool bSave)
+{
+    const SModInfo *pMode = ModManagerMenuGamemode();
+    const int32 lMod = MenuGamemodeIndex(pMode);
+    if (lMod < 0 || !CanPlay())
+        return false;
+    int32 alMissions[CAMPAIGN_LEVEL_COUNT];
+    const int32 lEnabled = RandomiserEnabledMissions(lMod, alMissions);
+    const int32 lCodeMission = RandomiserCodeMission(lMod);
+    if (lCodeMission == -2 || (lCodeMission == -1 && lEnabled == 0))
+        return false;
+    s_iMission = lCodeMission >= 0 ? lCodeMission : alMissions[SDL_rand(lEnabled)];
+    ModContractsSetActive("");
+    if (bSave)
+        ModManagerSave();
+    StartGame(true, pMode->szGamemodeId);
+    return true;
+}
+
+static void OpenRandomiserCustomise()
+{
+    s_lRandomiserMainFocus = s_alFocus[LAUNCHER_SCREEN_RANDOMISER];
+    s_alFocus[LAUNCHER_SCREEN_RANDOMISER] = 0;
+    s_bRandomiserCustomise = true;
+    s_Page.bScrollToFocus = true;
+}
+
+// Whether Start on the Randomiser's main page can start: a valid seed, or an
+// enabled mission to pick from.
+static bool RandomiserCanStart()
+{
+    const SModInfo *pMode = ModManagerMenuGamemode();
+    const int32 lMod = MenuGamemodeIndex(pMode);
+    if (lMod < 0 || !CanPlay())
+        return false;
+    int32 alMissions[CAMPAIGN_LEVEL_COUNT];
+    const int32 lCodeMission = RandomiserCodeMission(lMod);
+    return lCodeMission >= 0 || (lCodeMission == -1 && RandomiserEnabledMissions(lMod, alMissions) > 0);
+}
+
+// Quick Play's START MISSION bar as a page row: an ink bar whose type turns
+// white on red as the focus cursor passes behind it, with an optional muted
+// caption under it.
+static bool StartMissionRow(const char *pszHelp, const char *pszCaption, bool bEnabled)
+{
+    ImGui::Dummy(ImVec2(0.0f, Scaled(22.0f)));
+    const SRow Row = BeginRow("", pszHelp, Scaled(62.0f), SettingFontSize(), bEnabled);
+    ImDrawList *pDraw = ImGui::GetWindowDrawList();
+    const float fCover = FocusItemCoverage(Row.Min, Row.Max, Row.bFocused);
+    const ImU32 lFill = bEnabled ? COLOR_TEXT : COLOR_TRACK;
+    pDraw->AddRectFilled(Row.Min, Row.Max, WithAlpha(lFill, static_cast<int32>(255.0f * (1.0f - fCover))));
+    const char *pszStart = "START MISSION";
+    const float fSize = Scaled(19.0f);
+    const float fTrack = Scaled(3.2f);
+    const float w = TrackedTextWidth(fSize, pszStart, fTrack);
+    const float fCentreY = (Row.Min.y + Row.Max.y) * 0.5f;
+    TrackedTextAt(pDraw, fSize, ImVec2((Row.Min.x + Row.Max.x - w) * 0.5f, fCentreY - fSize * 0.55f),
+        LerpColor(COLOR_ON_INK, COLOR_ON_RED, fCover), pszStart, fTrack, WEIGHT_BOLD);
+    if (pszCaption && pszCaption[0]) {
+        const float fCaption = Scaled(13.5f);
+        const float fCaptionTrack = Scaled(2.4f);
+        const float fCaptionW = TrackedTextWidth(fCaption, pszCaption, fCaptionTrack);
+        TrackedTextAt(pDraw, fCaption, ImVec2((Row.Min.x + Row.Max.x - fCaptionW) * 0.5f, Row.Max.y + Scaled(12.0f)), COLOR_MUTED,
+            pszCaption, fCaptionTrack, WEIGHT_BOLD);
+        ImGui::Dummy(ImVec2(0.0f, Scaled(12.0f) + fCaption * 1.3f));
+    }
+    return Row.bEnabled && (Row.bClicked || (Row.bFocused && s_Input.bAccept));
+}
+
+// The main page: the contract's difficulty, the seed, Customise and Start.
+static void DrawRandomiserMain(int32 lMod, const SModInfo *pMode)
+{
+    const int32 lDifficultySetting = FindModSetting(lMod, "difficulty");
+    if (lDifficultySetting >= 0 && ModManagerSettingVisible(lMod, lDifficultySetting))
+        ModSettingRow(lMod, lDifficultySetting, pMode->szDescription);
+    const int32 lSeedSetting = FindModSetting(lMod, "seed");
+    if (lSeedSetting >= 0 && ModManagerSettingVisible(lMod, lSeedSetting))
+        ModSettingRow(lMod, lSeedSetting, pMode->szDescription);
+    if (ActionRow("Customise", "The options, the missions a contract can be on, and the complications new contracts can have.", 0))
+        OpenRandomiserCustomise();
+
+    int32 alMissions[CAMPAIGN_LEVEL_COUNT];
+    const int32 lEnabled = RandomiserEnabledMissions(lMod, alMissions);
+    const int32 lCodeMission = RandomiserCodeMission(lMod);
+    char szCaption[96] = "";
+    if (lCodeMission >= 0)
+        SDL_snprintf(szCaption, sizeof(szCaption), "SEED PLAYS %s", Upper(s_MissionNames[lCodeMission]));
+    else if (lCodeMission == -2)
+        SDL_strlcpy(szCaption, "CHECK THE SEED", sizeof(szCaption));
+    else if (lEnabled == 0)
+        SDL_strlcpy(szCaption, "NO MISSIONS ENABLED", sizeof(szCaption));
+    const bool bCanStart = CanPlay() && (lCodeMission >= 0 || (lCodeMission == -1 && lEnabled > 0));
+    if (StartMissionRow("Start a new contract on a random enabled mission, or the contract the seed names.", szCaption, bCanStart) ||
+        (s_Input.bStart && bCanStart))
+        StartRandomiser(true);
+}
+
+// Customise: the mod's grouped settings (Options, with the game's own
+// difficulty; Missions; Complications), in the order their groups first come.
+static void DrawRandomiserCustomise(int32 lMod, const SModInfo *pMode)
+{
+    const char *apszGroups[MOD_MAX_SETTINGS];
+    int32 lGroups = 0;
+    for (int32 s = 0; s < pMode->lSettingCount; s++) {
+        const char *pszGroup = pMode->aSettings[s].szGroup;
+        bool bKnown = !pszGroup[0];
+        for (int32 g = 0; g < lGroups && !bKnown; g++)
+            bKnown = SDL_strcasecmp(apszGroups[g], pszGroup) == 0;
+        if (!bKnown)
+            apszGroups[lGroups++] = pszGroup;
+    }
+    for (int32 g = 0; g < lGroups; g++) {
+        GroupLabel(Upper(apszGroups[g]));
+        for (int32 s = 0; s < pMode->lSettingCount; s++) {
+            if (SDL_strcasecmp(pMode->aSettings[s].szGroup, apszGroups[g]) != 0 || !ModManagerSettingVisible(lMod, s))
+                continue;
+            ModSettingRow(lMod, s, pMode->szDescription);
+        }
+        if (SDL_strcasecmp(apszGroups[g], "Options") == 0) {
+            int32 lDifficulty = s_iDifficulty;
+            if (ChoiceRow("Game difficulty", "The game's own difficulty, as in Quick Play.", &lDifficulty,
+                    static_cast<int32>(IM_ARRAYSIZE(s_Difficulties)), s_Difficulties)) {
+                s_iDifficulty = lDifficulty;
+                Settings().lLastDifficulty = lDifficulty;
+            }
+        }
+    }
+}
+
 static void DrawRandomiserPage(float fListBottom)
 {
     EnsureQuickArt();
     BeginPage(LAUNCHER_SCREEN_RANDOMISER);
     const float fListHeight = SDL_max(fListBottom - ImGui::GetCursorScreenPos().y, Scaled(120.0f));
     BeginScrollList("Randomiser", fListHeight);
-    s_lRandomiserFocusMission = -1;
     const SModInfo *pMode = ModManagerMenuGamemode();
     const int32 lMod = MenuGamemodeIndex(pMode);
-    if (lMod >= 0) {
-        GroupLabel("CONTRACT");
-        for (int32 s = 0; s < pMode->lSettingCount; s++) {
-            if (ModManagerSettingVisible(lMod, s))
-                ModSettingRow(lMod, s, pMode->szDescription);
-        }
-        GroupLabel("MISSION");
-        int32 lDifficulty = s_iDifficulty;
-        if (ChoiceRow("Game difficulty", "The game's own difficulty, as in Quick Play.", &lDifficulty,
-                static_cast<int32>(IM_ARRAYSIZE(s_Difficulties)), s_Difficulties)) {
-            s_iDifficulty = lDifficulty;
-            Settings().lLastDifficulty = lDifficulty;
-        }
-        // Death of a Showman and Requiem are not played.
-        const int32 lLast = static_cast<int32>(IM_ARRAYSIZE(s_MissionNames)) - 2;
-        for (int32 lMission = LEVEL_M01; lMission <= lLast; lMission++) {
-            const int32 lRow = s_Page.lCount;
-            char szNumber[8];
-            SDL_snprintf(szNumber, sizeof(szNumber), "%02d", static_cast<int>(lMission));
-            if (ActionRow(s_MissionNames[lMission], "Start this mission with a new contract, or the one the Code names.", szNumber, CanPlay())) {
-                s_iMission = lMission;
-                ModContractsSetActive("");
-                ModManagerSave();
-                StartGame(true, pMode->szGamemodeId);
-            }
-            if (s_Page.lFocus == lRow)
-                s_lRandomiserFocusMission = lMission;
-        }
-    }
+    if (lMod >= 0 && s_bRandomiserCustomise)
+        DrawRandomiserCustomise(lMod, pMode);
+    else if (lMod >= 0)
+        DrawRandomiserMain(lMod, pMode);
     ImGui::Dummy(ImVec2(0.0f, Scaled(16.0f)));
     EndScrollList();
     EndPage(LAUNCHER_SCREEN_RANDOMISER);
 }
 
-// The focused mission's picture, or what the Randomiser does.
+// What the page does.
 static void DrawRandomiserCard(const ImVec2 &Min, float fWidth)
 {
-    if (s_lRandomiserFocusMission < 0) {
-        DrawHelpCard(Min, fWidth, "RANDOMISER",
-            "Pick a mission to play it with new targets, kill conditions and complications.\n\n"
-            "Every contract comes from a code, shown in the dossier in the game. Type one in Code to play that "
-            "contract again, or share it so others can race it.\n\nPlay and Quick Play are never randomised.");
+    if (s_bRandomiserCustomise) {
+        DrawHelpCard(Min, fWidth, "CUSTOMISE",
+            "Options change how each contract plays.\n\n"
+            "Start picks a random mission among those enabled under Missions, and new contracts draw their "
+            "complications from those enabled under Complications.\n\n"
+            "A seed keeps its own complications, so a shared seed plays the same whatever is disabled here.");
         return;
     }
-    ImDrawList *pDraw = ImGui::GetWindowDrawList();
-    const ImVec2 Max(Min.x + fWidth, Min.y + fWidth * 0.62f);
-    DrawMissionTile(pDraw, s_lRandomiserFocusMission, Min, Max, 1.0f, 0.0f, false);
-    const float fY = Max.y + Scaled(18.0f);
-    pDraw->AddText(BodyFont(), Scaled(17.0f), ImVec2(Min.x, fY), COLOR_BODY,
-        "New targets among the people in the level, kill conditions and complications. The contract's code shows in the "
-        "dossier; restarting the mission replays it until it is completed.",
-        0, fWidth);
+    DrawHelpCard(Min, fWidth, "RANDOMISER",
+        "Start plays a random mission with new targets, kill conditions and complications.\n\n"
+        "Every contract has a seed, shown in the dossier and in its report. Type one in Seed to play that "
+        "contract again, or share it so others can race it.\n\n"
+        "Customise sets the options and which missions and complications can come up.");
 }
 
 static const char *PageTitle(ELauncherScreen screen)
@@ -4974,6 +5157,11 @@ static const char *PageTitle(ELauncherScreen screen)
         return "SETTINGS";
     case LAUNCHER_SCREEN_RANDOMISER: {
         const SModInfo *pMode = ModManagerMenuGamemode();
+        if (pMode && s_bRandomiserCustomise) {
+            static char s_szTitle[96];
+            SDL_snprintf(s_szTitle, sizeof(s_szTitle), "%s  \xC2\xB7  CUSTOMISE", Upper(pMode->szGamemodeTitle));
+            return s_szTitle;
+        }
         return pMode ? Upper(pMode->szGamemodeTitle) : "";
     }
     default:
@@ -5116,7 +5304,8 @@ static void DrawFooter(const ImVec2 &Origin, const ImVec2 &Area, float fMargin, 
             aPrompts[lCount++] = { { PROMPT_TEXT, pszSelect, "SELECT" }, FOOTER_NONE };
             aPrompts[lCount++] = { { PROMPT_TEXT, bPad ? "LB  RB" : "Q  E", "SLOT" }, FOOTER_NONE };
         }
-        if (screen == LAUNCHER_SCREEN_QUICK_START && CanPlay())
+        if ((screen == LAUNCHER_SCREEN_QUICK_START && CanPlay()) ||
+            (screen == LAUNCHER_SCREEN_RANDOMISER && !s_bRandomiserCustomise && RandomiserCanStart()))
             aPrompts[lCount++] = { { PROMPT_TEXT, bPad ? "Start" : "P", "START" }, FOOTER_START };
         if (screen == LAUNCHER_SCREEN_MODS && s_lSelectedMod >= 0 && !s_szModPageId[0])
             aPrompts[lCount++] = { { PROMPT_TEXT, bPad ? "LB  RB" : "Q  E", "ORDER" }, FOOTER_NONE };
@@ -5153,6 +5342,8 @@ static void DrawFooter(const ImVec2 &Origin, const ImVec2 &Area, float fMargin, 
                         SettingsDefaultControlOptions(&Settings());
                     else if (s_lTab == TAB_BUTTONS)
                         OpenButtonsDefaultsChoice();
+                } else if (aPrompts[i].eAction == FOOTER_START && screen == LAUNCHER_SCREEN_RANDOMISER) {
+                    StartRandomiser(true);
                 } else if (aPrompts[i].eAction == FOOTER_START && CanPlay()) {
                     StartGame(true);
                 }
@@ -5912,6 +6103,11 @@ bool LauncherRun()
     StopCapture();
     s_Launcher.bRunning = true;
     s_Launcher.eScreen = LAUNCHER_SCREEN_MAIN;
+    s_bRandomiserCustomise = false;
+    // Back from a game started on a main-menu gamemode's page: that page.
+    const SModInfo *pMenuMode = ModManagerMenuGamemode();
+    if (pMenuMode && SDL_strcasecmp(ModManagerLaunchGamemode(), pMenuMode->szGamemodeId) == 0)
+        s_Launcher.eScreen = LAUNCHER_SCREEN_RANDOMISER;
     s_Launcher.pszCapturePath = SDL_getenv("OPENBLOOD_LAUNCHER_CAPTURE");
     s_Launcher.bCaptureModel = SDL_getenv("OPENBLOOD_LAUNCHER_MODEL_ONLY") != 0;
     if (!Open()) {
@@ -5975,8 +6171,11 @@ bool LauncherRun()
     }
     if (pszScreen && SDL_strcasecmp(pszScreen, "mods") == 0)
         s_Launcher.eScreen = LAUNCHER_SCREEN_MODS;
-    if (pszScreen && SDL_strcasecmp(pszScreen, "randomiser") == 0 && ModManagerMenuGamemode())
+    // randomiser:customise opens its Customise page.
+    if (pszScreen && SDL_strcasecmp(pszScreen, "randomiser") == 0 && ModManagerMenuGamemode()) {
         s_Launcher.eScreen = LAUNCHER_SCREEN_RANDOMISER;
+        s_bRandomiserCustomise = pszTab && SDL_strcasecmp(pszTab, "customise") == 0;
+    }
     if (const char *pszMission = SDL_getenv("OPENBLOOD_LAUNCHER_MISSION"))
         s_iMission = SDL_max(CliResolveMissionIndex(pszMission), static_cast<int>(LEVEL_M01));
     if (pszScreen && (SDL_strcasecmp(pszScreen, "bindings") == 0 || SDL_strcasecmp(pszScreen, "buttons_defaults") == 0)) {
@@ -6004,13 +6203,15 @@ bool LauncherRun()
         s_Page.bScrollToFocus = true;
     }
     // Test runs: OPENBLOOD_LAUNCHER_PLAY=1 presses Play, =quick starts the mission that
-    // OPENBLOOD_LAUNCHER_MISSION picks as QUICK START does. Neither saves the settings,
+    // OPENBLOOD_LAUNCHER_MISSION picks as QUICK START does, =randomiser presses the
+    // Randomiser page's Play. Neither saves the settings,
     // so a scripted run leaves the player's obm.config.json as it was.
     // A comma list (1,quick) gives each return to the launcher the next entry,
     // the last one from then on (OPENBLOOD_RETURN_TO_LAUNCHER).
     const char *pszPlay = SDL_getenv("OPENBLOOD_LAUNCHER_PLAY");
     static int32 s_lScriptedRuns;
     bool bQuickPlay = false;
+    bool bRandomiser = false;
     if (pszPlay) {
         const char *pszEntry = pszPlay;
         for (int32 i = 0; i != s_lScriptedRuns; i++) {
@@ -6020,6 +6221,7 @@ bool LauncherRun()
             pszEntry = pszComma + 1;
         }
         bQuickPlay = SDL_strncmp(pszEntry, "quick", 5) == 0;
+        bRandomiser = SDL_strncmp(pszEntry, "randomiser", 10) == 0;
         s_lScriptedRuns++;
     }
     const bool bScriptedPlay = pszPlay && CanPlay();
@@ -6038,7 +6240,9 @@ bool LauncherRun()
         for (int32 i = 0; i != DEFAULTS_COUNT; i++)
             s_afDefaultsCover[i] = i == s_lDefaultsFocus ? 1.0f : 0.0f;
     }
-    if (bScriptedPlay)
+    if (bScriptedPlay && bRandomiser)
+        StartRandomiser(false);
+    else if (bScriptedPlay)
         StartGame(bQuickPlay);
     const char *pszFrames = SDL_getenv("OPENBLOOD_LAUNCHER_FRAMES");
     s_Launcher.lFramesLeft = pszFrames ? SDL_strtoll(pszFrames, 0, 10) : -1;

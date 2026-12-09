@@ -1,20 +1,24 @@
 -- Randomiser: a main mission with new targets, kill conditions and
--- complications, and optionally a random start and exit, a random loadout and
--- shuffled items, all from a shareable code.
+-- complications, and optionally a random start, a random exit, a random
+-- loadout and shuffled items, all from a shareable code.
 --
 -- A gamemode with its own entry on the launcher's main menu ("main_menu"):
 -- it runs only in a game started from that page, where its settings are and
 -- the mission is picked; Play and Quick Play never run it. There is no
 -- window: a second into the mission the contract starts and the dossier on
--- the HUD shows it; it ends with the game's own mission complete or mission
--- failed.
+-- the HUD shows it. Until the contract's card lifts, the mission is held
+-- (obm.mission.hold): black, with 47's controls locked, so his default start
+-- never shows. When it ends the game pauses on the contract's report, from
+-- which the same contract can be replayed, or the launcher's Randomiser page
+-- reached.
 --
 -- Phases:
 --   "idle"         not in a mission
 --   "unsupported"  in Death of a Showman or Requiem, which it does not play
 --   "pending"      the mission loaded, waiting a second for people and map icons
 --   "playing"      the contract is live
---   "done"         the outcome handed back to the game
+--   "report"       the contract over, its report on screen
+--   "restarting"   Replay pressed, the mission loading again, held
 
 local Codes = require("codes")
 local Generate = require("generate")
@@ -22,6 +26,7 @@ local Apply = require("apply")
 local Rules = require("rules")
 local Rng = require("rng")
 local Ui = require("ui")
+local Photos = require("photos")
 local Levels = require("levels")
 local Dev = require("dev")
 
@@ -34,8 +39,8 @@ local state = {
   scene = nil,
   level = nil,
   contract = nil,
-  -- { level, seed, settings }: the contract restarting the mission replays,
-  -- until it is completed (kept for this session only).
+  -- { level, seed, settings }: the contract restarting the mission or the
+  -- report's Replay replays (kept for this session only).
   last = nil,
   dossier = true,
   elapsed = 0,
@@ -62,7 +67,7 @@ local function new_seed()
 end
 
 -- The contract for this mission: a code typed on the settings page, else
--- the one a restart replays, else a new one from the settings.
+-- the one a restart or Replay replays, else a new one from the settings.
 local function make_contract(snap)
   local seed, settings
   local typed = obm.config.get("seed", "")
@@ -115,18 +120,63 @@ local function near_contract_exit(player, radius)
   return false
 end
 
--- Ends the contract through the game's own mission complete or failed.
+-- Ends the contract: the game pauses on its report, and continuing goes
+-- back to the launcher. The game's own mission complete and failed never
+-- come: its endings stay blocked (custom rules) until the scene goes.
+local REPORT_LOCK = 1.2
+
+local function confirm_pressed()
+  return obm.input.just_pressed("Return") or obm.input.just_pressed("Keypad Enter")
+    or obm.input.just_pressed("Space") or obm.input.pad_pressed("a") or obm.input.pad_pressed("start")
+end
+
+local function replay_pressed()
+  return obm.input.just_pressed("R") or obm.input.pad_pressed("y")
+end
+
+-- The same contract again: the mission restarts held, and state.last (kept
+-- for this session) gives it the same seed and settings.
+local function replay()
+  state.phase = "restarting"
+  obm.hud.set_osd_visible(true)
+  obm.mission.hold()
+  if not obm.mission.restart() then
+    obm.mission.release(0)
+    obm.gamemode.quit_to_launcher()
+  end
+end
+
 local function finish(success, reason)
   if state.phase ~= "playing" then return end
-  state.phase = "done"
+  state.phase = "report"
   obm.log(string.format("contract %s %s%s", state.contract.code, success and "completed" or "failed",
     reason and (": " .. reason) or ""))
-  if success then
-    state.last = nil
-    obm.mission.complete()
-  else
-    obm.mission.fail(reason or "Contract failed")
-  end
+  state.report = {
+    success = success,
+    reason = reason,
+    time = state.elapsed,
+    live = obm.rating.live() or {},
+    shown = obm.time.now(),
+  }
+  Photos.stop(state)
+  obm.mission.release(0)
+  obm.actions.clear()
+  obm.time.pause(true)
+  obm.hud.set_osd_visible(false)
+  obm.task.run(function()
+    obm.task.wait_real(REPORT_LOCK)
+    while state.phase == "report" do
+      if confirm_pressed() then
+        obm.gamemode.quit_to_launcher()
+        return
+      end
+      if replay_pressed() then
+        replay()
+        return
+      end
+      obm.task.wait_frames(1)
+    end
+  end)
 end
 
 local function fail_soon(reason)
@@ -139,11 +189,13 @@ local function break_rule(id, reason)
   if not comp or comp.state == "broken" then return end
   comp.state = "broken"
   comp.reason = reason
+  comp.broken_time = obm.mission.level_time()
   fail_soon(comp.label .. ": " .. reason)
 end
 
 local function on_target_down(t, info)
   t.dead = true
+  t.down_time = obm.mission.level_time()
   t.info = info
   t.ok = Rules.method_met(t.method, info) and Rules.disguise_met(t.disguise, info)
   if not t.ok and strict() then
@@ -188,6 +240,7 @@ local function start_contract()
   end
   local n = #state.contract.targets
   obm.mission.show_info(string.format("RANDOMISER: %d TARGET%s", n, n == 1 and "" or "S"), false)
+  Photos.take(state)
 end
 
 -- The level's scripts give people roles as they go, so the contract's are
@@ -245,8 +298,12 @@ end
 
 -- Events -----------------------------------------------------------------
 
+-- Held from the start, as a scene can draw a frame before scene_loaded: the
+-- hold covers only gameplay scenes, and a scene the Randomiser does not play
+-- lets it go.
 obm.on("init", function()
   Dev.register(state)
+  obm.mission.hold()
 end)
 
 obm.on("scene_loaded", function(scene)
@@ -254,13 +311,21 @@ obm.on("scene_loaded", function(scene)
   state.level = scene:match("^(M%d%d)_[Mm]ain$")
   state.phase = "idle"
   state.notice_shown = false
-  if not state.level then return end
-  state.phase = Levels[state.level] and "pending" or "unsupported"
+  if state.level and Levels[state.level] then
+    state.phase = "pending"
+    obm.mission.hold()
+    return
+  end
+  obm.mission.release(0)
+  if state.level then state.phase = "unsupported" end
 end)
 
+-- The next scene (a restart from the pause menu, say) opens held.
 obm.on("scene_unload", function()
   Apply.stop()
+  Photos.stop(state)
   state.phase = "idle"
+  obm.mission.hold()
 end)
 
 obm.on("actor_killed", function(actor, info)
@@ -337,24 +402,37 @@ obm.on("frame", function(dt)
 end)
 
 obm.on("hud_draw", function()
-  if state.phase ~= "playing" or not obm.hud.game_hud_shown() then return end
+  if state.phase == "report" then
+    Ui.report(state, math.min(1, (obm.time.now() - state.report.shown) / 0.4), REPORT_LOCK)
+    return
+  end
+  if state.phase ~= "playing" then return end
+  -- While the camera visits the targets for their photographs.
+  local cover = Photos.cover(state)
+  if cover >= 1 then
+    Ui.photo_cover(state, cover)
+    return
+  end
+  if not obm.hud.game_hud_shown() then return end
   local player = obm.world.player()
   local markers = markers_setting()
-  if state.dossier then Ui.dossier(state, player, markers) end
+  if state.dossier then Ui.dossier(state, player, markers) else Ui.dossier_tab(state) end
   if player and markers == "all" then Ui.markers(state, player) end
   if player and state.all_dead then Ui.exit_marker(state, player) end
+  if cover > 0 then Ui.photo_cover(state, cover) end
 end)
 
 -- The level's own endings: its targets are not the contract's. Its exits
 -- count once the targets are down (with a set exit, only that one).
 obm.scripts.hook_api("Silevelcontrol__Missionfailed", function()
-  if state.phase == "playing" then return obm.scripts.BLOCK end
+  if state.phase == "playing" or state.phase == "report" or state.phase == "restarting" then return obm.scripts.BLOCK end
   return nil
 end)
 
 obm.scripts.hook_api("Silevelcontrol__Missioncompleted", function()
+  if state.phase == "report" or state.phase == "restarting" then return obm.scripts.BLOCK end
   if state.phase ~= "playing" then return nil end
-  if not state.contract.settings.start_exit or near_contract_exit(obm.world.player(), VANILLA_EXIT_MATCH) then
+  if not state.contract.settings.random_exit or near_contract_exit(obm.world.player(), VANILLA_EXIT_MATCH) then
     state.exit_reached = true
   elseif state.all_dead then
     obm.mission.show_warning("WRONG EXIT - REACH THE MARKED EXIT", true)
@@ -363,7 +441,7 @@ obm.scripts.hook_api("Silevelcontrol__Missioncompleted", function()
 end)
 
 obm.scripts.on_message("*", function(ev)
-  if state.phase ~= "playing" then return true end
+  if state.phase == "idle" or state.phase == "pending" or state.phase == "unsupported" then return true end
   local msg = string.lower(ev.msg or "")
   return not (msg == "allobjectivescomplete" or msg:find("missioncomplete", 1, true))
 end)

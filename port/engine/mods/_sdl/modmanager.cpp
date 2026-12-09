@@ -1451,6 +1451,11 @@ void ModManagerSetLaunchGamemode(const char *pszId)
     RecomputeActivation();
 }
 
+const char *ModManagerLaunchGamemode()
+{
+    return s_Mods.szLaunchGamemode;
+}
+
 int32 ModManagerGamemodeChoiceCount()
 {
     int32 lCount = 1; // 0 = CAMPAIGN

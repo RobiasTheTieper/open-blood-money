@@ -47,6 +47,9 @@ void ModRuntimeSceneUnload();
 void ModRuntimeHudDraw();
 void ModRuntimeUiDraw();
 bool ModRuntimeHudWanted();
+// A mod holds the mission (obm.mission.hold) and its black covers the screen:
+// the scene change's fade of the last picture goes straight to black.
+bool ModRuntimeHoldCoversScreen();
 bool ModRuntimeWantsUiInput();
 void ModRuntimeToggleConsole();
 struct SModJson;

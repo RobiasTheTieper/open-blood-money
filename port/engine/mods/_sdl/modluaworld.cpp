@@ -7,6 +7,8 @@
 #include "engine/geomsbase/zlist.h"
 #include "hitman3/background/hitmanguide.h"
 #include "engine/eventsbase/action.h"
+#include "engine/system/sysinterface.h"
+#include "hitman3/hitman3/_sdl/launchersdl.h"
 #include "engine/enginedata/eventbuffer.h"
 
 // --- Actor / Item helpers ---
@@ -183,6 +185,17 @@ static int LuaGamemodeActive(lua_State *L)
     else
         lua_pushnil(L);
     return 1;
+}
+
+// Ends the game as the pause menu's Quit to launcher does, at the end of
+// this frame. The launcher opens on the page the game was started from.
+static int LuaGamemodeQuitToLauncher(lua_State *)
+{
+    if (g_pSysInterface) {
+        g_pSysInterface->m_bQuit = true;
+        LauncherRequestReturn();
+    }
+    return 0;
 }
 
 static int LuaWorldActors(lua_State *L)
@@ -2120,9 +2133,11 @@ static int PushForward(lua_State *L, ZGEOM *pG)
     }
     float m[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
     pG->GetRootMat(m);
-    lua_pushnumber(L, m[6]);
-    lua_pushnumber(L, m[7]);
-    lua_pushnumber(L, m[8]);
+    // People and 47 face their -Z axis (as GroundFacing and the pause map
+    // take it).
+    lua_pushnumber(L, -m[6]);
+    lua_pushnumber(L, -m[7]);
+    lua_pushnumber(L, -m[8]);
     return 3;
 }
 
@@ -2379,6 +2394,7 @@ static const luaL_Reg s_aObmSceneFunctions[] = {
 
 static const luaL_Reg s_aObmGamemodeFunctions[] = {
     { "active", LuaGamemodeActive },
+    { "quit_to_launcher", LuaGamemodeQuitToLauncher },
     { 0, 0 }
 };
 

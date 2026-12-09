@@ -383,6 +383,11 @@
 ---@field horizontal_fov? number Horizontal field of view in degrees, from 5 to 150.
 ---@field move_camera? boolean Move the game's own camera too, so rooms and visibility follow it.
 
+---@class obm.SnapshotOptions
+---@field max_w? integer Scale the copy down to at most this width.
+---@field max_h? integer Scale the copy down to at most this height.
+---@field levels? boolean Brighten a dark copy (up to 2.5 times) and set its black point.
+
 ---@class obm.HighlightOptions
 ---@field through_walls? boolean Draw the outline over geometry.
 ---@field outline_only? boolean No tint.
@@ -900,6 +905,11 @@ obm.gamemode = {}
 ---The active gamemode's id, or nil for the campaign.
 ---@return string?
 function obm.gamemode.active() end
+
+---Ends the game as the pause menu's Quit to launcher does, at the end of
+---the frame. A game started from a main-menu gamemode's page goes back to
+---that page.
+function obm.gamemode.quit_to_launcher() end
 
 ---@class obm.level
 obm.level = {}
@@ -1490,6 +1500,25 @@ function obm.mission.complete() end
 ---Completes every open objective and then the mission.
 ---@return boolean
 function obm.mission.complete_all() end
+
+---@class obm.MissionHoldOptions
+---@field timeout? number Seconds in a gameplay scene before the hold lets go by itself; default 15, at most 120.
+
+---Holds the mission: black covers the gameplay scene under the mods' HUD and 47's controls are locked, while the game runs on. Outlasts scene loads; ends with `release`, when the mods stop, or at the timeout.
+---@param opts? obm.MissionHoldOptions
+function obm.mission.hold(opts) end
+
+---Ends a hold: 47's controls come back and the black fades out.
+---@param fade? number Seconds, default 0.35; 0 at once.
+function obm.mission.release(fade) end
+
+---True while a hold is on.
+---@return boolean
+function obm.mission.held() end
+
+---Loads the current scene again, as the pause menu's Restart does; true when queued.
+---@return boolean
+function obm.mission.restart() end
 
 ---Fails the mission, even with custom rules on.
 ---@param reason? string Default `"Mission Failed"`.
@@ -2467,6 +2496,21 @@ function obm.hud.load_image(png_path) end
 ---@param h number
 ---@param alpha? number Default 1.
 function obm.hud.image(id, x, y, w, h, alpha) end
+
+---Copies part of the game picture into an image: the scene only, without the HUD and mod drawings. The copy is taken from the picture the coming frame draws, so a camera set this frame (`obm.camera.set_override`) is in it; `image_ready` turns true once it is taken. Taking the same name again replaces that image's picture and keeps its id. `nil` past 32 images. Works anywhere.
+---@param name string Per mod.
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@param opts? obm.SnapshotOptions
+---@return obm.HudImage?
+function obm.hud.snapshot(name, x, y, w, h, opts) end
+
+---`true` once an image has a picture: a loaded PNG, or a snapshot that has been taken. Works anywhere.
+---@param id integer
+---@return boolean
+function obm.hud.image_ready(id) end
 
 ---The game's target icon.
 ---@param x number

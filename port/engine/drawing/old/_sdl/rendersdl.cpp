@@ -21,6 +21,7 @@
 #include "engine/system/debugbreak.h"
 #include <SDL3/SDL.h>
 #include "engine/debug/_sdl/tracesdl.h"
+#include "engine/mods/_sdl/modlua.h"
 
 extern bool g_bInNukeAndRestart;
 
@@ -209,6 +210,10 @@ void ZRenderSDL::FadeScreen(float fTime, uint32 lColor)
     float fWidth = static_cast<float>(GPU_TARGET_WIDTH);
     float fHeight = static_cast<float>(GPU_TARGET_HEIGHT);
     lColor &= 0xffffff;
+    // The last picture lacks the mods' HUD: under a mission hold it would
+    // show the scene the hold covers, so the fade starts at its end.
+    if (ModRuntimeHoldCoversScreen())
+        lNrFrames = 0;
     for (int32 lFrame = 0; lFrame < lNrFrames; lFrame++) {
         lNext += lFrameNS;
         uint64 lNow = SDL_GetTicksNS();

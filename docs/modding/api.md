@@ -35,6 +35,7 @@ Conventions:
 | `obm.scene.loading()` | `true` while a scene is being unloaded or loaded, with the base name of the scene being loaded when it has one; `false` once it is loaded. A load runs inside one frame, so Lua sees it from the request to the first frame of the new scene. |
 | `obm.scene.menu_open()` | `true` while one of the game's menus is open: the pause menu, the inventory and map screens, briefings |
 | `obm.gamemode.active()` | The active gamemode's id, or `nil` for the campaign |
+| `obm.gamemode.quit_to_launcher()` | Ends the game as the pause menu's Quit to launcher does, at the end of the frame, and opens the launcher: on the page of a main-menu gamemode the game was started from (the Randomiser's), else on its main menu. Works anywhere in the game. |
 | `obm.level.active()` | The id of the custom level being played, or `nil` |
 | `obm.level.info()` | `{ id, title, base_scene, briefing, mod_id, mission }` of that level, or `nil`; `mission` is the level's mission file or `""` |
 | `obm.level.load_json(path)` | A JSON file from the mods, as a Lua value, or `nil` |
@@ -186,7 +187,7 @@ Icons and labels a mod adds to the pause map. The map draws them after its own, 
 | `obm.player.remove_item(ref)` | `true` when 47 carried the item; it leaves his inventory |
 | `obm.player.set_ammo(magazine [, reserve])` | `true` when 47 holds a firearm. Sets the rounds in its magazine, at most a full one (dual pistols get both), and with `reserve` the rounds he carries for it besides; the HUD shows the new counts. |
 | `obm.player.outfit()` | `{ ref, name, group, quality, suit }` of the outfit 47 wears (as `obm.world.outfits()`), or `nil` |
-| `obm.player.get_forward()` | `fx, fy, fz`, 47's facing as a unit vector, or `nil` |
+| `obm.player.get_forward()` | `fx, fy, fz`, 47's facing as a unit vector (the way he looks, as `obm.world.player()`'s `fx, fz`), or `nil` |
 | `obm.player.set_disguise(ref_or_name)` | `true` when 47 now wears the outfit: an outfit's ref or name (`obm.world.outfits()`), or a person's ref for the outfit they wear. The change is instant, without the animation, and counts for the guards as any change of clothes does. |
 | `obm.player.give_default_weapons()` | Gives 47 the mission's default weapons; `true` when there is a player |
 | `obm.player.aim_target()` | The ref of the living person under the crosshair while 47 aims, or `nil` |
@@ -217,6 +218,10 @@ The control functions drive 47 through his own controls, so the game decides wha
 | `obm.mission.set_custom_rules(on)` | While on, the stock mission completion and failure are suppressed (the level's scripts and the engine can no longer end the mission), so the mod must end it with `complete` or `fail`. Reset to off at every scene unload; call it in `scene_loaded`. |
 | `obm.mission.complete()` | Completes the mission, even with custom rules on |
 | `obm.mission.complete_all()` | Completes every open objective and then the mission, as the PC version's cheat does; `true` in a mission |
+| `obm.mission.hold([opts])` | Holds the mission: from the next frame drawn, black covers the gameplay scene, under what the mods draw on the HUD (so a mod can show its own card over it), and 47's controls are locked as the game's dialogues lock them, while the game runs on. Use it to set a mission up unseen: teleport 47, change his outfit or loadout, move the camera. The hold outlasts a scene load, so a mod can hold before `restart` or `obm.scene.load`, or in `init` for the first mission of a gamemode's game (a scene can draw its first frame before `scene_loaded`); it covers only gameplay scenes, not menus or the loading screen, and the fade-out when a held scene changes goes straight to black. It steps aside while a movie plays in the mission (such as A Dance with the Devil's opening), and its timeout waits for the movie. It ends with `release`, when the mods stop, or after `opts.timeout` seconds in a gameplay scene (default 15, at most 120). Calling it again starts the timeout over. Pair it with `obm.time.pause` to stop the game too. |
+| `obm.mission.release([fade=0.35])` | Ends a hold: 47's controls come back, and the black fades out over `fade` seconds (0 at once) |
+| `obm.mission.held()` | `true` while a hold is on |
+| `obm.mission.restart()` | Loads the current scene again, as the pause menu's Restart does, after any pause the mods hold lets go; `true` when queued |
 | `obm.mission.fail([reason="Mission Failed"])` | Fails the mission, even with custom rules on. `reason` is a locale key or the text itself; only its first 199 bytes are used. |
 | `obm.mission.level_time()` | Seconds since `scene_loaded`, the sum of the frame `dt` values |
 | `obm.mission.game_time()` | The mission's game clock in seconds as the end-of-mission screen shows it: the game's frame time, which stops while the game is paused, read in its ticks of 1/1024 s as milliseconds, as that screen reads them (so it runs about 2.4 % ahead of real time) |
@@ -264,7 +269,7 @@ The difficulty overrides are one set shared by all mods and kept across scenes: 
 | `obm.ai.get_suspicion(ref)` | The meter, 0 for an untagged actor |
 | `obm.ai.set_invulnerable(ref, on)` | The person takes no damage while on (the fibre wire, the syringe and a cut throat still kill); cleared when the scene unloads. `true` if `ref` is a person and, turning it on, there was room (64) |
 | `obm.ai.is_invulnerable(ref)` | Whether `set_invulnerable` turned it on |
-| `obm.ai.get_forward(ref)` | `fx, fy, fz`, the object's facing, or `nil` |
+| `obm.ai.get_forward(ref)` | `fx, fy, fz`, the object's facing as a unit vector (the way a person looks; the object's -Z axis), or `nil` |
 | `obm.ai.state(ref)` | Table or `nil` for anything that is not an actor. Fields: `behaviour`, `state`, `awareness`, `suspicion_level`, `sees_47`, `searching`, `scared`, `weapon_drawn`, `target`, `look_at`, `moving`, `speed`, `script`, and `dest_x`, `dest_y`, `dest_z` while moving. See below. |
 | `obm.ai.can_see(ref, target_ref)` | Boolean from the game's vision check, `nil` for unknown refs. For 47 it is the actor's own "sees 47" flag. Objects the vision system does not track give `false`. |
 | `obm.ai.go_to(ref, x, y, z [, run=false])` | `true` when the actor got a path. Uses the call scene scripts make for WalkToPosition and RunToPosition, keeping the actor's move set. The point is moved onto the nearest walkable spot. The actor's own script can send it elsewhere. |
@@ -430,6 +435,8 @@ The drawing functions draw only inside `hud_draw`; elsewhere they do nothing.
 | `obm.hud.item_silhouette(x, y, w, h [, template, alpha=1])` | A white side view of the held item's own 3D model, centred on `x, y` and fitted to the box: its longest side across, a weapon with the muzzle right and the grip down, anything else showing the side that fills the box best, with its handle or thicker end left and a blade's back up. With `template`, that item's, once 47 has held it. `true, width, height` when drawn, the size of the picture drawn |
 | `obm.hud.load_image(png_path)` | `{ id, w, h }` or `nil` (also for a PNG larger than 4096 x 4096, and past 32 images); loading the same path again returns the same image (works anywhere) |
 | `obm.hud.image(id, x, y, w, h [, alpha=1])` | Draws a loaded image |
+| `obm.hud.snapshot(name, x, y, w, h [, opts])` | Copies a part of the game picture (HUD pixels) into an image, `{ id, w, h }` or `nil` past 32 images: the scene without the HUD and mod drawings. `opts`: `max_w`, `max_h` scale the copy down to fit; `levels` brightens a dark copy (up to 2.5 times) and sets its black point, as a photographer's levels would. The copy is taken from the picture the coming frame draws, so a camera set this frame (`obm.camera.set_override`) is in it; draw it with `image` once `image_ready(id)` is true. Taking the same name again (names are per mod) replaces that image's picture and keeps its id (works anywhere) |
+| `obm.hud.image_ready(id)` | `true` once an image has a picture: a loaded PNG, or a snapshot that has been taken (works anywhere) |
 | `obm.hud.icon_target(x, y, size [, alpha=1])` | The game's target icon |
 | `obm.hud.world_to_screen(x, y, z)` | `sx, sy, true` for a point on screen, `nil, nil, false` otherwise (works anywhere) |
 | `obm.hud.logical_to_screen(x, y)` | `sx, sy`: a point of the game's 512 x 448 logical screen, the coordinates of the PS2 HUD, in HUD pixels; use it to line drawings up with the game's own HUD. In widescreen the logical screen runs past 0 and 512 (works anywhere) |

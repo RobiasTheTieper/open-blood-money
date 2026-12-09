@@ -1481,8 +1481,142 @@ static int LuaMissionCompleteAll(lua_State *L)
     return 1;
 }
 
+// A hold (obm.mission.hold) keeps a mission behind a black screen while the
+// game runs on, so a mod can set it up unseen: the black lies over the
+// gameplay scene and under the mods' HUD (a mod can draw its own card over
+// it), and 47's controls are locked with the game's own lock count, as its
+// dialogues lock them. It outlasts a scene load, so a mission restarted held
+// opens black; a release, its timeout or the runtime stopping ends it.
+static const float HOLD_TIMEOUT_DEFAULT = 15.0f;
+static const float HOLD_TIMEOUT_MAX = 120.0f;
+static const float HOLD_FADE_DEFAULT = 0.35f;
+
+static struct {
+    bool bActive;
+    // Seconds left in a gameplay scene before the hold lets go by itself.
+    float fTimeout;
+    // The release's fade: its length and what is left of it.
+    float fFade;
+    float fFadeLeft;
+    // The 47 whose controls the hold locked.
+    ZHitman3 *pLocked;
+} s_Hold;
+
+static bool HoldSceneLive()
+{
+    return g_pEngineData && g_pEngineData->m_pScene && g_pEngineData->m_pScene->m_Loaded &&
+        IsGameplayScene(g_pEngineData->GetSceneName());
+}
+
+// A mission's own movie (M11's opening, say) plays in its loaded scene: the
+// hold neither covers it nor counts its timeout through it.
+static bool HoldMoviePlaying()
+{
+    return g_pSysInterface && g_pSysInterface->m_bMoviePlaying;
+}
+
+static void HoldRelease(float fFade)
+{
+    if (!s_Hold.bActive)
+        return;
+    s_Hold.bActive = false;
+    ZHM3GameData *pGame = HM3Game();
+    if (s_Hold.pLocked && pGame && pGame->GetHitman() == s_Hold.pLocked)
+        s_Hold.pLocked->EnableControls();
+    s_Hold.pLocked = 0;
+    s_Hold.fFade = fFade;
+    s_Hold.fFadeLeft = fFade;
+}
+
+void ModLuaHoldFrame()
+{
+    float fDt = g_pSysInterface ? g_pSysInterface->ActualFrameTimeDelta() : 0.0f;
+    fDt = fDt > 0.0f ? SDL_min(fDt, 0.25f) : 0.0f;
+    if (s_Hold.fFadeLeft > 0.0f)
+        s_Hold.fFadeLeft = SDL_max(0.0f, s_Hold.fFadeLeft - fDt);
+    if (!s_Hold.bActive || !HoldSceneLive())
+        return;
+    ZHM3GameData *pGame = HM3Game();
+    ZHitman3 *pHitman = pGame ? pGame->GetHitman() : 0;
+    if (pHitman && s_Hold.pLocked != pHitman) {
+        pHitman->DisableControls(0);
+        s_Hold.pLocked = pHitman;
+    }
+    if (!HoldMoviePlaying())
+        s_Hold.fTimeout -= fDt;
+    if (s_Hold.fTimeout <= 0.0f) {
+        SDL_Log("mods: a mission hold timed out; releasing it");
+        HoldRelease(HOLD_FADE_DEFAULT);
+    }
+}
+
+float ModLuaHoldCover()
+{
+    // Loaded or not: a scene going away draws its last frames unloaded. The
+    // loading screen draws on its own, without the mods' HUD.
+    if (!g_pEngineData || !IsGameplayScene(g_pEngineData->GetSceneName()) || HoldMoviePlaying())
+        return 0.0f;
+    if (s_Hold.bActive)
+        return 1.0f;
+    return s_Hold.fFade > 0.0f ? s_Hold.fFadeLeft / s_Hold.fFade : 0.0f;
+}
+
+bool ModRuntimeHoldCoversScreen()
+{
+    return ModLuaHoldCover() >= 1.0f;
+}
+
+static int LuaMissionHold(lua_State *L)
+{
+    float fTimeout = HOLD_TIMEOUT_DEFAULT;
+    if (lua_istable(L, 1)) {
+        lua_getfield(L, 1, "timeout");
+        if (lua_isnumber(L, -1))
+            fTimeout = SDL_clamp(static_cast<float>(lua_tonumber(L, -1)), 0.5f, HOLD_TIMEOUT_MAX);
+        lua_pop(L, 1);
+    }
+    s_Hold.bActive = true;
+    s_Hold.fTimeout = fTimeout;
+    s_Hold.fFadeLeft = 0.0f;
+    return 0;
+}
+
+static int LuaMissionRelease(lua_State *L)
+{
+    HoldRelease(SDL_clamp(static_cast<float>(luaL_optnumber(L, 1, HOLD_FADE_DEFAULT)), 0.0f, 5.0f));
+    return 0;
+}
+
+static int LuaMissionHeld(lua_State *L)
+{
+    lua_pushboolean(L, s_Hold.bActive ? 1 : 0);
+    return 1;
+}
+
+// Loads the current scene again, as the pause menu's Restart does, after
+// the mods' pause lets go.
+static int LuaMissionRestart(lua_State *L)
+{
+    const bool bLoaded = g_pEngineData && g_pEngineData->m_pScene && g_pEngineData->m_pScene->m_Loaded;
+    const char *pszScene = bLoaded ? g_pEngineData->GetSceneName() : 0;
+    char szScene[sizeof(static_cast<ZScene *>(0)->m_SceneName)];
+    if (!pszScene || !pszScene[0] || SDL_strlen(pszScene) >= sizeof(szScene)) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    SDL_strlcpy(szScene, pszScene, sizeof(szScene));
+    ReleasePause();
+    g_pEngineData->LoadScene(szScene);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
 static const luaL_Reg s_aObmMissionGameFunctions[] = {
     { "complete_all", LuaMissionCompleteAll },
+    { "hold", LuaMissionHold },
+    { "release", LuaMissionRelease },
+    { "held", LuaMissionHeld },
+    { "restart", LuaMissionRestart },
     { 0, 0 }
 };
 
@@ -1571,6 +1705,8 @@ void ModLuaGameFrameBegin()
 void ModLuaGameReset()
 {
     g_ModLua.weaponIconTexture = nullptr;
+    // A hold stays over a scene load; the 47 it locked goes with the scene.
+    s_Hold.pLocked = 0;
     ItemSilhouetteForget();
     ModLuaEquipmentReset();
     ReleasePause();
@@ -1587,6 +1723,8 @@ void ModLuaGameReset()
 
 void ModLuaGameShutdown()
 {
+    HoldRelease(0.0f);
+    s_Hold.fFadeLeft = 0.0f;
     ModLuaGameReset();
     ResetHighlights();
     for (int32 i = 0; i < g_ModLua.lDebugTabCount; i++)

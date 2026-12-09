@@ -1439,6 +1439,216 @@ static int LuaHudLoadImage(lua_State *L)
     return 1;
 }
 
+static void PushHudImage(lua_State *L, int32 lIdx)
+{
+    lua_createtable(L, 0, 3);
+    lua_pushinteger(L, lIdx + 1);
+    lua_setfield(L, -2, "id");
+    lua_pushinteger(L, g_ModLua.aHudImages[lIdx].lWidth);
+    lua_setfield(L, -2, "w");
+    lua_pushinteger(L, g_ModLua.aHudImages[lIdx].lHeight);
+    lua_setfield(L, -2, "h");
+}
+
+// obm.hud.snapshot(name, x, y, w, h [, opts]): copies a part of the game
+// picture (HUD pixels, without the HUD and mod drawings) into an image.
+// opts: max_w, max_h (scaled down to fit), levels (brightened when dark).
+// The copy is taken from the picture the coming frame draws, so a camera
+// set this frame is in it. Taking the same name again reuses its image.
+static int LuaHudSnapshot(lua_State *L)
+{
+    const char *pszName = luaL_checkstring(L, 1);
+    const float x = ModCheckFinite(L, 2);
+    const float y = ModCheckFinite(L, 3);
+    const float w = ModCheckFinite(L, 4);
+    const float h = ModCheckFinite(L, 5);
+    int32 lMaxW = 0;
+    int32 lMaxH = 0;
+    bool bLevels = false;
+    if (lua_istable(L, 6)) {
+        float fValue = 0.0f;
+        if (ModReadFloatField(L, 6, "max_w", &fValue))
+            lMaxW = static_cast<int32>(fValue);
+        if (ModReadFloatField(L, 6, "max_h", &fValue))
+            lMaxH = static_cast<int32>(fValue);
+        lua_getfield(L, 6, "levels");
+        bLevels = lua_toboolean(L, -1) != 0;
+        lua_pop(L, 1);
+    }
+    const SHudPicture Picture = CurrentPicture();
+    if (!g_pModLuaGpuDevice || Picture.fWidth <= 0.0f || Picture.fHeight <= 0.0f || w <= 0.0f || h <= 0.0f) {
+        lua_pushnil(L);
+        return 1;
+    }
+    char szKey[sizeof(g_ModLua.aHudImages[0].szKey)];
+    SDL_snprintf(szKey, sizeof(szKey), "snapshot:%s:%s", g_ModLua.szCurrentModId, pszName);
+    int32 lIdx = -1;
+    for (int32 i = 0; i < g_ModLua.lHudImageCount; i++) {
+        if (g_ModLua.aHudImages[i].bSnapshot && SDL_strcmp(g_ModLua.aHudImages[i].szKey, szKey) == 0) {
+            lIdx = i;
+            break;
+        }
+    }
+    if (lIdx < 0) {
+        if (g_ModLua.lHudImageCount >= MOD_LUA_MAX_HUD_IMAGES) {
+            lua_pushnil(L);
+            return 1;
+        }
+        lIdx = g_ModLua.lHudImageCount++;
+        SLuaHudImage &New = g_ModLua.aHudImages[lIdx];
+        SDL_zero(New);
+        SDL_strlcpy(New.szKey, szKey, sizeof(New.szKey));
+        New.bSnapshot = true;
+    }
+    SLuaHudImage &Image = g_ModLua.aHudImages[lIdx];
+    Image.afSnapRect[0] = SDL_clamp(x / Picture.fWidth, 0.0f, 1.0f);
+    Image.afSnapRect[1] = SDL_clamp(y / Picture.fHeight, 0.0f, 1.0f);
+    Image.afSnapRect[2] = SDL_clamp((x + w) / Picture.fWidth, 0.0f, 1.0f);
+    Image.afSnapRect[3] = SDL_clamp((y + h) / Picture.fHeight, 0.0f, 1.0f);
+    Image.lSnapMaxWidth = SDL_max(0, lMaxW);
+    Image.lSnapMaxHeight = SDL_max(0, lMaxH);
+    Image.bSnapLevels = bLevels;
+    Image.bSnapPending = Image.afSnapRect[2] > Image.afSnapRect[0] && Image.afSnapRect[3] > Image.afSnapRect[1];
+    if (!Image.bSnapPending) {
+        lua_pushnil(L);
+        return 1;
+    }
+    // Until the copy is taken: the size it will have, at most the limits.
+    const float fPixW = w / Picture.fWidth * static_cast<float>(SDL_max(1u, GpuView().lWidth));
+    const float fPixH = h / Picture.fHeight * static_cast<float>(SDL_max(1u, GpuView().lHeight));
+    float fScale = 1.0f;
+    if (lMaxW > 0 && fPixW > lMaxW)
+        fScale = SDL_min(fScale, lMaxW / fPixW);
+    if (lMaxH > 0 && fPixH > lMaxH)
+        fScale = SDL_min(fScale, lMaxH / fPixH);
+    if (!Image.pTexture) {
+        Image.lWidth = SDL_max(1, static_cast<int32>(fPixW * fScale + 0.5f));
+        Image.lHeight = SDL_max(1, static_cast<int32>(fPixH * fScale + 0.5f));
+    }
+    PushHudImage(L, lIdx);
+    return 1;
+}
+
+static int LuaHudImageReady(lua_State *L)
+{
+    const int32 lId = static_cast<int32>(luaL_checkinteger(L, 1)) - 1;
+    lua_pushboolean(L, lId >= 0 && lId < g_ModLua.lHudImageCount && g_ModLua.aHudImages[lId].pTexture && !g_ModLua.aHudImages[lId].bSnapPending);
+    return 1;
+}
+
+// A snapshot's levels option: a dark copy is brightened (at most 2.5 times)
+// until its brightest few percent reach near white, and its darkest
+// percent is taken down to black, as a photographer's levels would.
+static void SnapshotLevels(uint8 *pPixels, int32 lCount)
+{
+    uint32 alHistogram[256];
+    SDL_zero(alHistogram);
+    for (int32 i = 0; i < lCount; i++) {
+        const uint8 *p = pPixels + i * 4;
+        alHistogram[(p[0] * 54 + p[1] * 183 + p[2] * 19) >> 8]++;
+    }
+    int32 lLow = 0;
+    int32 lHigh = 255;
+    uint32 lSum = 0;
+    for (int32 v = 0; v < 256; v++) {
+        lSum += alHistogram[v];
+        if (lSum * 100 <= static_cast<uint32>(lCount))
+            lLow = v;
+        if (lSum * 100 >= static_cast<uint32>(lCount) * 98) {
+            lHigh = v;
+            break;
+        }
+    }
+    lLow = SDL_min(lLow, 24);
+    const float fRange = static_cast<float>(SDL_max(lHigh - lLow, 1));
+    const float fGain = SDL_clamp(235.0f / fRange, 1.0f, 2.5f);
+    uint8 aLut[256];
+    for (int32 v = 0; v < 256; v++)
+        aLut[v] = static_cast<uint8>(SDL_clamp((v - lLow) * fGain, 0.0f, 255.0f));
+    for (int32 i = 0; i < lCount; i++) {
+        uint8 *p = pPixels + i * 4;
+        p[0] = aLut[p[0]];
+        p[1] = aLut[p[1]];
+        p[2] = aLut[p[2]];
+    }
+}
+
+void ModLuaHudSnapshotsFrame()
+{
+    bool bAny = false;
+    for (int32 i = 0; i < g_ModLua.lHudImageCount; i++)
+        bAny = bAny || g_ModLua.aHudImages[i].bSnapPending;
+    if (!bAny || !g_pModLuaGpuDevice)
+        return;
+    uint32 lPicW = 0;
+    uint32 lPicH = 0;
+    uint8 *pPicture = RenderReadPictureSDL(&lPicW, &lPicH);
+    if (!pPicture)
+        return; // Kept pending for the next frame.
+    for (int32 i = 0; i < g_ModLua.lHudImageCount; i++) {
+        SLuaHudImage &Image = g_ModLua.aHudImages[i];
+        if (!Image.bSnapPending)
+            continue;
+        Image.bSnapPending = false;
+        const int32 lX0 = static_cast<int32>(Image.afSnapRect[0] * lPicW);
+        const int32 lY0 = static_cast<int32>(Image.afSnapRect[1] * lPicH);
+        const int32 lX1 = SDL_min(static_cast<int32>(lPicW), static_cast<int32>(Image.afSnapRect[2] * lPicW + 0.5f));
+        const int32 lY1 = SDL_min(static_cast<int32>(lPicH), static_cast<int32>(Image.afSnapRect[3] * lPicH + 0.5f));
+        const int32 lSrcW = lX1 - lX0;
+        const int32 lSrcH = lY1 - lY0;
+        if (lSrcW <= 0 || lSrcH <= 0)
+            continue;
+        float fScale = 1.0f;
+        if (Image.lSnapMaxWidth > 0 && lSrcW > Image.lSnapMaxWidth)
+            fScale = SDL_min(fScale, static_cast<float>(Image.lSnapMaxWidth) / lSrcW);
+        if (Image.lSnapMaxHeight > 0 && lSrcH > Image.lSnapMaxHeight)
+            fScale = SDL_min(fScale, static_cast<float>(Image.lSnapMaxHeight) / lSrcH);
+        const int32 lDstW = SDL_max(1, static_cast<int32>(lSrcW * fScale + 0.5f));
+        const int32 lDstH = SDL_max(1, static_cast<int32>(lSrcH * fScale + 0.5f));
+        uint8 *pOut = static_cast<uint8 *>(SDL_malloc(static_cast<size_t>(lDstW) * lDstH * 4));
+        if (!pOut)
+            continue;
+        // Box filter: each output pixel is the mean of the picture pixels it covers.
+        for (int32 dy = 0; dy < lDstH; dy++) {
+            const int32 sy0 = lY0 + dy * lSrcH / lDstH;
+            const int32 sy1 = SDL_max(sy0 + 1, lY0 + (dy + 1) * lSrcH / lDstH);
+            for (int32 dx = 0; dx < lDstW; dx++) {
+                const int32 sx0 = lX0 + dx * lSrcW / lDstW;
+                const int32 sx1 = SDL_max(sx0 + 1, lX0 + (dx + 1) * lSrcW / lDstW);
+                uint32 alSum[3] = { 0, 0, 0 };
+                for (int32 sy = sy0; sy < sy1; sy++) {
+                    const uint8 *pRow = pPicture + (static_cast<size_t>(sy) * lPicW + sx0) * 4;
+                    for (int32 sx = sx0; sx < sx1; sx++, pRow += 4) {
+                        alSum[0] += pRow[0];
+                        alSum[1] += pRow[1];
+                        alSum[2] += pRow[2];
+                    }
+                }
+                const uint32 lCount = static_cast<uint32>((sy1 - sy0) * (sx1 - sx0));
+                uint8 *pDst = pOut + (static_cast<size_t>(dy) * lDstW + dx) * 4;
+                pDst[0] = static_cast<uint8>(alSum[0] / lCount);
+                pDst[1] = static_cast<uint8>(alSum[1] / lCount);
+                pDst[2] = static_cast<uint8>(alSum[2] / lCount);
+                pDst[3] = 255;
+            }
+        }
+        if (Image.bSnapLevels)
+            SnapshotLevels(pOut, lDstW * lDstH);
+        SDL_GPUTexture *pTex = ModUploadRgbaTexture(g_pModLuaGpuDevice, pOut, lDstW * 4, lDstW, lDstH);
+        SDL_free(pOut);
+        if (!pTex)
+            continue;
+        // The texture may still be read by the frame in flight; SDL keeps it
+        // alive until that is done.
+        if (Image.pTexture)
+            SDL_ReleaseGPUTexture(g_pModLuaGpuDevice, Image.pTexture);
+        Image.pTexture = pTex;
+        Image.lWidth = lDstW;
+        Image.lHeight = lDstH;
+    }
+    SDL_free(pPicture);
+}
+
 static int LuaHudImage(lua_State *L)
 {
     if (!HudDrawing())
@@ -2051,6 +2261,8 @@ bool ModRuntimeHudWanted()
 {
     if (!g_ModLua.L)
         return false;
+    if (ModLuaHoldCover() > 0.0f)
+        return true;
     if (g_ModLua.bUiVisible || g_ModLua.bConsoleOpen || g_ModLua.lWeatherType || g_ModLua.bBlackout || g_ModLua.bFlashlight ||
         g_ModLua.fDialogTimer > 0.0f || g_ModLua.lNearestAction >= 0 || g_ModLua.Shader.ePreset == MOD_SHADER_CRT ||
         ModContractsActive() != 0)
@@ -2083,6 +2295,11 @@ void ModRuntimeHudDraw()
     ImDrawList *pList = ImGui::GetBackgroundDrawList();
     g_ModLua.HudPicture = Picture;
     g_ModLua.pHudDrawList = pList;
+
+    // 0. A mission hold's black, under everything the mods draw.
+    const float fHold = ModLuaHoldCover();
+    if (fHold > 0.0f)
+        pList->AddRectFilled(ImVec2(0.0f, 0.0f), ImGui::GetIO().DisplaySize, IM_COL32(0, 0, 0, static_cast<int>(255.0f * fHold + 0.5f)));
 
     // 1. Weather particles
     if (g_ModLua.lWeatherType) {
@@ -2365,6 +2582,8 @@ static const luaL_Reg s_aObmHudFunctions[] = {
     { "progress_bar", LuaHudProgressBar },
     { "load_image", LuaHudLoadImage },
     { "image", LuaHudImage },
+    { "snapshot", LuaHudSnapshot },
+    { "image_ready", LuaHudImageReady },
     { "set_vanilla_visible", LuaHudSetVanillaVisible },
     { "icon_target", LuaHudIconTarget },
     { "world_to_screen", LuaHudWorldToScreen },

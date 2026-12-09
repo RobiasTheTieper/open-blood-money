@@ -227,6 +227,14 @@ struct SLuaHudImage {
     SDL_GPUTexture *pTexture;
     int32 lWidth;
     int32 lHeight;
+    // obm.hud.snapshot: the part of the game picture to copy (0 to 1 of its
+    // width and height), taken at the start of the next frame.
+    bool bSnapshot;
+    bool bSnapPending;
+    bool bSnapLevels;
+    float afSnapRect[4];
+    int32 lSnapMaxWidth;
+    int32 lSnapMaxHeight;
 };
 
 struct SDifficultyOverride {
@@ -563,6 +571,11 @@ void ModLuaGameFrameBegin();
 // The scene went away / the runtime stops: pauses and overrides the mods held end.
 void ModLuaGameReset();
 void ModLuaGameShutdown();
+// obm.mission.hold: once a frame after scene_loaded (locks 47, counts the
+// timeout, runs the release fade), and how much of the black covers the game
+// (0 to 1) under the mods' HUD.
+void ModLuaHoldFrame();
+float ModLuaHoldCover();
 // modluamission.cpp: the mission standard library (obm.mission.define and
 // helpers) and the level mission's lifetime.
 void ModLuaRegisterMissionLibrary(lua_State *L);
@@ -697,6 +710,9 @@ ZSecurityCamera *FindCameraEvent(ZGEOM *pG);
 int LuaMissionShowInfo(lua_State *L);
 int LuaMissionShowWarning(lua_State *L);
 void PortModHudShutdownGpu();
+// Takes the pending obm.hud.snapshot copies from the last frame's picture;
+// called at the start of the frame, between frames.
+void ModLuaHudSnapshotsFrame();
 bool ModLuaCameraAxes(float *pForward, float *pRight);
 int32 ModLuaFindModIndex(const char *pszModId);
 void ModLuaProfileEnter(int32 lMod, const char *pszContext);

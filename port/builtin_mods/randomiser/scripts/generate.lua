@@ -152,8 +152,10 @@ end
 local function build_complications(rng, settings, level, snap, targets, disguised)
   local options = {}
   for _, c in ipairs(Rules.COMPLICATIONS) do
-    -- A start in disguise leaves no suit to keep on.
-    if (not c.requires or c.requires(snap)) and not (disguised and c.id == "suit_only") then
+    -- A start in disguise leaves no suit to keep on; the settings can turn
+    -- complications off.
+    if (not c.requires or c.requires(snap)) and not (disguised and c.id == "suit_only")
+      and not (settings.off and settings.off[c.id]) then
       options[#options + 1] = c
     end
   end
@@ -181,8 +183,9 @@ local function build_complications(rng, settings, level, snap, targets, disguise
   return list
 end
 
--- A kill method and a disguise per target, none that a complication rules
--- out, and only what 47 can get: a method's tool from the level or the
+-- A kill method and a disguise per target (just one of the two with
+-- per_target = 1, both whenever it can with 2), none that a complication
+-- rules out, and only what 47 can get: a method's tool from the level or the
 -- loadout, and an outfit someone other than the target wears. After a start
 -- in disguise (start_outfit) his suit is gone, and the outfit he starts in
 -- would be no condition at all.
@@ -205,36 +208,57 @@ local function build_conditions(rng, settings, pool, targets, complications, hav
   table.sort(outfits)
 
   local used = {}
+  local function pick_method()
+    local choice = rng:weighted(Rules.METHODS, function(m)
+      if m.id == "any" or banned[m.id] then return 0 end
+      if m.only_if_present then
+        if not have[m.needs] then return 0 end
+      elseif m.needs and not have[m.needs] and not can_provide(m.needs) then
+        return 0
+      end
+      return m.weight / (used[m.id] and 4 or 1)
+    end)
+    local method = choice and choice.id or "any"
+    used[method] = true
+    return method
+  end
+  -- 47's suit or someone else's outfit. Without force it is often neither.
+  local function pick_disguise(t, force)
+    local roll = rng:float()
+    local suit = not start_outfit
+    local valid = {}
+    if not banned.outfit and not no_pacify then
+      for _, outfit in ipairs(outfits) do
+        local holders = outfit_holders[outfit]
+        local someone_else = false
+        for ref in pairs(holders) do
+          if ref ~= t.ref then someone_else = true end
+        end
+        if outfit ~= t.outfit and outfit ~= start_outfit and someone_else then valid[#valid + 1] = outfit end
+      end
+    end
+    if force then roll = (suit and (roll < 0.45 or #valid == 0)) and 0 or 0.5 end
+    if roll < 0.25 and suit then return { kind = "suit" } end
+    if roll < 0.55 and #valid > 0 then return { kind = "outfit", outfit = rng:pick(valid) } end
+    return { kind = "any" }
+  end
+
   for _, t in ipairs(targets) do
     local method = "any"
     local disguise = { kind = "any" }
-    if settings.conditions ~= "off" then
-      local choice = rng:weighted(Rules.METHODS, function(m)
-        if m.id == "any" or banned[m.id] then return 0 end
-        if m.only_if_present then
-          if not have[m.needs] then return 0 end
-        elseif m.needs and not have[m.needs] and not can_provide(m.needs) then
-          return 0
-        end
-        return m.weight / (used[m.id] and 4 or 1)
-      end)
-      method = choice and choice.id or "any"
-      used[method] = true
-      local roll = rng:float()
-      if roll < 0.25 and not start_outfit then
-        disguise = { kind = "suit" }
-      elseif roll < 0.55 and not banned.outfit and not no_pacify then
-        local valid = {}
-        for _, outfit in ipairs(outfits) do
-          local holders = outfit_holders[outfit]
-          local someone_else = false
-          for ref in pairs(holders) do
-            if ref ~= t.ref then someone_else = true end
-          end
-          if outfit ~= t.outfit and outfit ~= start_outfit and someone_else then valid[#valid + 1] = outfit end
-        end
-        if #valid > 0 then disguise = { kind = "outfit", outfit = rng:pick(valid) } end
+    if settings.conditions ~= "off" and settings.per_target == 1 then
+      -- One condition: mostly a method, sometimes a disguise instead.
+      if rng:float() < 0.35 then
+        disguise = pick_disguise(t, true)
+        if disguise.kind == "any" then method = pick_method() end
+      else
+        method = pick_method()
+        if method == "any" then disguise = pick_disguise(t, true) end
       end
+    elseif settings.conditions ~= "off" then
+      -- Both with per_target = 2; otherwise the disguise is often free.
+      method = pick_method()
+      disguise = pick_disguise(t, settings.per_target == 2)
     end
     disguise.label = disguise.kind == "any" and "Any disguise" or disguise.kind == "suit" and "In 47's suit"
       or ("As " .. Names.outfit(disguise.outfit))
@@ -313,7 +337,7 @@ function Generate.build(level_id, level, snap, seed, settings, code)
 
   -- The start, which may put 47 in a disguise.
   local srng = Rng.stream(seed, "start")
-  if settings.start_exit then contract.start = build_start(srng, level, snap, pool, contract.targets) end
+  if settings.random_start then contract.start = build_start(srng, level, snap, pool, contract.targets) end
   local start_outfit = contract.start and contract.start.outfit or nil
 
   -- Complications, then kill conditions that do not clash with them.
@@ -340,14 +364,14 @@ function Generate.build(level_id, level, snap, seed, settings, code)
     end
   end
 
-  -- The exit: with a random start, one away from it; else any of the
-  -- mission's own.
+  -- The exit: with a random exit, one of the mission's, away from the
+  -- start; else any of them.
   local exits = {}
   for _, e in ipairs(level.exits or {}) do exits[#exits + 1] = e end
   if #exits == 0 and snap.player then
     exits[1] = { x = snap.player.x, y = snap.player.y, z = snap.player.z, label = "Where you came in" }
   end
-  if settings.start_exit and #exits > 1 then
+  if settings.random_exit and #exits > 1 then
     local from = contract.start or snap.player
     local options = {}
     for _, e in ipairs(exits) do
