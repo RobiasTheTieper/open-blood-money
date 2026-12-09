@@ -1262,14 +1262,20 @@ static int LuaHudViewReticle(lua_State *L)
 }
 
 // obm.hud.osd_sound(id): stops the OSD's sound and plays sound id of the
-// game's OSD sound set (EOSDSound), as the game's HUD does.
+// game's OSD sound set (EOSDSound), as the game's HUD does. The sound plays
+// once: the set's looped entries (OSDSND_Binocular_ZoomIn and ZoomOut, the
+// binoculars' and the map's moving sounds, which their owners fade out) would
+// otherwise run until the scene ends, as the Reprisal HUD's suspicion alert
+// (OSDSND_Binocular_ZoomIn) did.
 static int LuaHudOsdSound(lua_State *L)
 {
     const lua_Integer lId = luaL_checkinteger(L, 1);
     if (!g_pGameData || lId < OSDSND_Weapon_Select || lId > OSDSND_Binocular_ZoomOut)
         return 0;
     g_pGameData->GetAudioOSDInterface().StopCurrentSound();
-    g_pGameData->GetAudioOSDInterface().PlaySound(static_cast<int32>(lId));
+    ZSoundObject *pSound = g_pGameData->GetAudioOSDInterface().PlaySound(static_cast<int32>(lId));
+    if (pSound && pSound->IsLooping())
+        pSound->ChangeCon(0, SOUNDCON_Looping | SOUNDCON_CountedLoops);
     return 0;
 }
 

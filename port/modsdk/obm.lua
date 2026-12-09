@@ -2289,7 +2289,7 @@ function obm.hud.weapon_display() end
 ---@return boolean
 function obm.hud.view_reticle() end
 
----Stops the HUD's current sound and plays sound `id` of the game's HUD sound set (EOSDSound), as the game's HUD does. Ids outside the set are ignored.
+---Stops the HUD's current sound and plays sound `id` of the game's HUD sound set (EOSDSound) once, as the game's HUD does; the looped sounds (20 and 21, the binoculars' zoom) also play once. Ids outside the set are ignored.
 ---@param id integer
 function obm.hud.osd_sound(id) end
 
