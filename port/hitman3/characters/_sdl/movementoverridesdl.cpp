@@ -41,10 +41,20 @@ static const float GAMEPAD_RECOIL_SCALE = 0.5f; // as in src/hitman3/characters/
 extern Action::ZHandle a_Stick2h;
 extern Action::ZHandle a_Stick2v;
 
+// As in src/hitman3/characters/zhitman3movementcontrol.cpp.
+static const float STICK_DEAD_ZONE = 0.0001220703125f;
+// ZHitman3ControlConsoleStrafe::SetTurn's horizontal scale, and the mouse's turn
+// speed per second (ZHitman3ControlMouseStrafe::SetTurnSpeed).
+static const float CONSOLE_STRAFE_TURN_SCALE = 2.5f;
+static const float MOUSE_STRAFE_TURN_SPEED = 0.01f;
+
 // ZHM3MovementControl::Update's count, and the one whose turn took the other
 // device's look.
 static uint32 s_lControlUpdate;
 static uint32 s_lOtherLookUpdate;
+// The other device's horizontal look in the strafe controls' turn this call, for
+// 47's turn speed (ZHitman3ControlBase::SetTurn).
+static float s_fOtherStrafeTurn;
 
 // The look of the device the current controls do not read: the mouse under the
 // stick controls (as the mouse controls turn), the right stick under the mouse
@@ -112,11 +122,48 @@ void ZHM3MovementControl::SetTurn(V2 &v0)
     // and the right stick turns while the keys do. Once a frame: the mouse
     // controls' smart camera takes the turn at once and sets it again to 0.
     V2 vOther;
+    s_fOtherStrafeTurn = 0.0f;
     if (s_lOtherLookUpdate != s_lControlUpdate && OtherDeviceLook(this, vOther)) {
         s_lOtherLookUpdate = s_lControlUpdate;
         m_vTurn[0] += vOther[0] * m_vTurnMultiplier[0];
         m_vTurn[1] += vOther[1] * m_vTurnMultiplier[1];
+        if (m_pCurrentControl == m_pControlConsoleStrafe || m_pCurrentControl == m_pControlMouseStrafe)
+            s_fOtherStrafeTurn = vOther[0];
     }
+}
+
+// Port: the strafe controls (aiming, first person) turn 47 while he walks at the
+// turn speed and in the direction their own look sets, and the camera follows
+// him, so the other device's horizontal look adds to both, as it would turn him
+// under its own controls: the mouse at ZHitman3ControlMouseStrafe's speed per
+// second, the right stick at ZHitman3ControlConsoleStrafe's scale of its
+// deflection. Without it, walking with one device dropped the other's
+// horizontal look while its vertical look still worked. vTurn[0] is in the
+// current controls' units, as their SetTurnSpeed takes it.
+static void AddOtherStrafeTurn(const ZHitman3ControlBase *pCurrent, const ZHM3MovementControl *pControl, V2 &vTurn)
+{
+    const float fFrameTime = ZMAX(ZMIN(g_pSysInterface->DeltaFrameTime, 1.0f), 0.001f);
+    const bool bConsole = pCurrent == pControl->m_pControlConsoleStrafe;
+    // The other device's turn speed, in ZHitman3ControlBase::SetTurnSpeed's units.
+    float fSpeed;
+    if (bConsole) {
+        fSpeed = s_fOtherStrafeTurn * MOUSE_STRAFE_TURN_SPEED / fFrameTime;
+    } else {
+        const float fFraction = PS2FrameFraction();
+        if (fFraction <= 0.0f)
+            return;
+        fSpeed = s_fOtherStrafeTurn * CONSOLE_STRAFE_TURN_SCALE / fFraction;
+    }
+    vTurn[0] += bConsole ? fSpeed : fSpeed * fFrameTime / MOUSE_STRAFE_TURN_SPEED;
+    // ZHitman3ControlConsoleStrafe::UpdateTurn set the direction from the right
+    // stick alone; ZHitman3ControlMouseStrafe::UpdateTurn sets it after this from
+    // vTurn[0], as here.
+    int32 &lStatus = GetHM3GameData()->GetHitman()->m_CurrentStatus;
+    lStatus &= ~(PLAYER_STATUS_TurnLeft | PLAYER_STATUS_TurnRight);
+    if (vTurn[0] > STICK_DEAD_ZONE)
+        lStatus |= PLAYER_STATUS_TurnRight;
+    else if (vTurn[0] < -STICK_DEAD_ZONE)
+        lStatus |= PLAYER_STATUS_TurnLeft;
 }
 
 // Port copy of ZHM3MovementControl::SetMovementControlType (src/hitman3/characters/zhitman3movementcontrol.cpp, 0x00362b14).
@@ -153,6 +200,8 @@ void ZHitman3ControlBase::SetTurn(V2 &vTurn)
     }
     GetHM3GameData()->GetHitman()->AddRecoil(vTurn, vScale);
     m_pControl->SetTurn(vTurn);
+    if (s_fOtherStrafeTurn != 0.0f)
+        AddOtherStrafeTurn(this, m_pControl, vTurn);
     float fTurnSpeed = ZAbs(vTurn[0]);
     SetTurnSpeed(fTurnSpeed);
 }
