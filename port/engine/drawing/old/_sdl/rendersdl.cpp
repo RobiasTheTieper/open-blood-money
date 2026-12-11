@@ -141,6 +141,8 @@ bool ZRenderSDL::BeginScene()
     if (m_bInScene)
         return false;
     m_bInScene = true;
+    if (m_bGpu && GpuFollowWindow(&m_Gpu))
+        SetWideScreen(GpuView().bWide);
     if (m_bGpu)
         DrawListReset(&m_DrawList);
     return true;

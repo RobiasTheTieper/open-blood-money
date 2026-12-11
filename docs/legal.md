@@ -55,7 +55,7 @@ Build-time tools also pinned in `port/port.json` (DirectX Shader Compiler, SPIRV
 
 Every desktop release archive carries the licence texts (along with `LICENSE`, `LICENSE-SCOPE.md` and `THIRD-PARTY-NOTICES.md`) in `licences/`. The Android APK carries them in `assets/licences/`, and the iOS IPA carries them in `OpenBloodMoney.app/licences/`.
 
-The exact FFmpeg source tarball (`ffmpeg-9.0.2.tar.xz`) is published alongside each GitHub release and upstream at `https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz`. `licences/FFmpeg.txt` lists the version, URL, SHA-256 checksum, configure flags (`FFMPEG_OPTIONS`) and the LGPL 2.1 text.
+The exact FFmpeg source tarball (`ffmpeg-9.0.2.tar.xz`) is available upstream at `https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz`. `licences/FFmpeg.txt` lists the version, URL, SHA-256 checksum, configure flags (`FFMPEG_OPTIONS`) and the LGPL 2.1 text.
 
 To rebuild and relink Open Blood Money with a modified FFmpeg:
 

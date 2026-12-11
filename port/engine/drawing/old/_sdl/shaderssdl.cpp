@@ -25,7 +25,21 @@ SDL_GPUShader *ShaderCreateSDL(SDL_GPUDevice *pDevice, const SShaderBlobSDL *pBl
     Info.entrypoint = bVertex ? pBlob->pszVertexEntry : pBlob->pszFragmentEntry;
     Info.format = SDL_GPU_SHADERFORMAT_SPIRV;
     const SDL_GPUShaderFormat Formats = SDL_GetGPUShaderFormats(pDevice);
-    if (Formats & SDL_GPU_SHADERFORMAT_SPIRV) {
+#if defined(SDL_PLATFORM_EMSCRIPTEN)
+    const bool bWgsl = (Formats & SDL_GPU_SHADERFORMAT_WGSL) != 0;
+#else
+    const bool bWgsl = false;
+#endif
+    if (bWgsl) {
+#if defined(SDL_PLATFORM_EMSCRIPTEN)
+        // WebGPU.
+        const SShaderWgslSDL &Wgsl = g_aShaderWgsl[pBlob - g_aShaderBlobs];
+        const char *pszWgsl = bVertex ? Wgsl.pszVertex : Wgsl.pszFragment;
+        Info.code_size = SDL_strlen(pszWgsl);
+        Info.code = reinterpret_cast<const Uint8 *>(pszWgsl);
+        Info.format = SDL_GPU_SHADERFORMAT_WGSL;
+#endif
+    } else if (Formats & SDL_GPU_SHADERFORMAT_SPIRV) {
         // Vulkan.
     } else if (Formats & SDL_GPU_SHADERFORMAT_DXIL) {
         // Direct3D 12.

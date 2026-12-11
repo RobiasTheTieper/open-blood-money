@@ -31,6 +31,13 @@ struct SShaderBlobSDL {
 extern const SShaderBlobSDL g_aShaderBlobs[];
 extern const uint32 g_lNrShaderBlobs;
 
+struct SShaderWgslSDL {
+    const char *pszVertex;
+    const char *pszFragment;
+};
+
+extern const SShaderWgslSDL g_aShaderWgsl[];
+
 // The program named pszName in port/shaders/shaders.json, or 0.
 const SShaderBlobSDL *ShaderBlobSDL(const char *pszName);
 // Its position in the manifest, which numbers the draw list's programs

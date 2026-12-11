@@ -45,6 +45,8 @@ struct SEnhanceGpuSDL {
     SDL_GPUGraphicsPipeline *apPipelines[ENHANCE_PROGRAM_COUNT];
     SDL_GPUTexture *apTextures[ENHANCE_TEXTURE_COUNT];
     SDL_GPUSampler *pSampler;
+    uint32 lViewWidth;
+    uint32 lViewHeight;
     bool bOpen;
     bool bFailed;
 };
@@ -123,10 +125,31 @@ void EnhanceClose(SDL_GPUDevice *pDevice)
     SDL_zero(s_Enhance);
 }
 
+// The colour copy follows the picture's size. A size whose copy could not be
+// created turns the pass off until the picture changes size again.
+static bool EnhanceFollowView()
+{
+    const SGpuViewSDL &View = GpuView();
+    if (s_Enhance.lViewWidth == View.lWidth && s_Enhance.lViewHeight == View.lHeight)
+        return s_Enhance.apTextures[ENHANCE_TEXTURE_COLOR] != 0;
+    SDL_GPUDevice *pDevice = s_Enhance.pGpu->pDevice;
+    for (uint32 i = 0; i != ENHANCE_TEXTURE_COUNT; i++) {
+        if (s_Enhance.apTextures[i])
+            SDL_ReleaseGPUTexture(pDevice, s_Enhance.apTextures[i]);
+        s_Enhance.apTextures[i] = 0;
+    }
+    s_Enhance.apTextures[ENHANCE_TEXTURE_COLOR] = CreateTexture(pDevice, s_Enhance.pGpu->ColorFormat);
+    s_Enhance.lViewWidth = View.lWidth;
+    s_Enhance.lViewHeight = View.lHeight;
+    return s_Enhance.apTextures[ENHANCE_TEXTURE_COLOR] != 0;
+}
+
 static bool EnhanceOpen(SGpuSDL *pGpu)
 {
-    if (s_Enhance.bOpen || s_Enhance.bFailed)
-        return s_Enhance.bOpen;
+    if (s_Enhance.bOpen)
+        return EnhanceFollowView();
+    if (s_Enhance.bFailed)
+        return false;
     s_Enhance.bFailed = true;
     if (!pGpu || !pGpu->pDevice)
         return false;
@@ -157,6 +180,8 @@ static bool EnhanceOpen(SGpuSDL *pGpu)
     // integrated graphics chip shares with the system.
     if (bReady) {
         s_Enhance.apTextures[ENHANCE_TEXTURE_COLOR] = CreateTexture(pDevice, pGpu->ColorFormat);
+        s_Enhance.lViewWidth = GpuView().lWidth;
+        s_Enhance.lViewHeight = GpuView().lHeight;
         bReady = s_Enhance.apTextures[ENHANCE_TEXTURE_COLOR] != 0;
     }
     if (bReady) {

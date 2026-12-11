@@ -286,16 +286,33 @@ def ffmpeg_source(config):
     return sources / f"ffmpeg-{ffmpeg['version']}"
 
 
+def make_tool(config):
+    if shutil.which("make"):
+        return shutil.which("make")
+    package = config["make"]
+    directory = PORT_TOOLS / f"make-{package['version']}"
+    if (directory / "make").exists():
+        return str(directory / "make")
+    archive = PORT_TOOLS / "downloads" / f"make-{package['version']}.tar.gz"
+    download(package["url"], archive, package["sha256"])
+    extract_archive(archive, PORT_TOOLS)
+    environment = compiler_environment()
+    subprocess.run(["sh", "./configure", "--disable-nls", "--disable-dependency-tracking"], cwd=directory, check=True, env=environment)
+    subprocess.run(["sh", "./build.sh"], cwd=directory, check=True, env=environment)
+    return str(directory / "make")
+
+
 def build_ffmpeg(config, prefix, build, options, environment=None):
     if (prefix / "lib/libavformat.a").exists():
         return prefix
+    make = make_tool(config)
     source = ffmpeg_source(config)
     shutil.rmtree(build, ignore_errors=True)
     build.mkdir(parents=True)
     subprocess.run([str(source / "configure"), f"--prefix={prefix}", *FFMPEG_OPTIONS, *options], cwd=build, check=True,
                    env=environment)
-    subprocess.run(["make", f"-j{os.cpu_count() or 4}"], cwd=build, check=True, env=environment)
-    subprocess.run(["make", "install"], cwd=build, check=True, env=environment)
+    subprocess.run([make, f"-j{os.cpu_count() or 4}"], cwd=build, check=True, env=environment)
+    subprocess.run([make, "install"], cwd=build, check=True, env=environment)
     return prefix
 
 
@@ -476,14 +493,243 @@ def setup_windows(config):
     print(f"astcenc:   {astcenc}")
 
 
+def emsdk_root(config):
+    return PORT_TOOLS / f"emsdk-{config['emsdk']['version']}"
+
+
+def install_emsdk(config):
+    root = emsdk_root(config)
+    version = config["emsdk"]["version"]
+    if (root / "upstream/emscripten/emcc").exists() and (root / ".emscripten").exists():
+        return root
+    if not (root / "emsdk").exists():
+        subprocess.run(["git", "clone", "--depth", "1", "--branch", version, config["emsdk"]["url"], str(root)], check=True)
+    subprocess.run([str(root / "emsdk"), "install", version], check=True)
+    subprocess.run([str(root / "emsdk"), "activate", version], check=True)
+    return root
+
+
+def emscripten_toolchain(config):
+    return emsdk_root(config) / "upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake"
+
+
+def emscripten_environment(config):
+    environment = dict(os.environ)
+    root = emsdk_root(config)
+    environment["EM_CONFIG"] = str(root / ".emscripten")
+    environment["PATH"] = os.pathsep.join([str(root / "upstream/emscripten"), str(root / "upstream/bin"), environment["PATH"]])
+    return environment
+
+
+WEB_PERSISTENT_PATH = "/libsdl"
+
+
+def web_root(config):
+    return PORT_TOOLS / f"web-emsdk-{config['emsdk']['version']}"
+
+
+def web_prefix(config):
+    return web_root(config) / "prefix"
+
+
+def web_sdl_source(config):
+    return dependency_source(config, "sdl3_web", f"SDL-{config['sdl3_web']['version']}")
+
+
+def build_web_sdl(config, cmake, ninja):
+    prefix = web_prefix(config)
+    stamp = prefix / f"sdl3{PATCH_STAMP}"
+    version = config["sdl3_web"]["version"]
+    expected = f"{version} {WEB_PERSISTENT_PATH} {patch_stamp('sdl3_web')}"
+    if (prefix / "include/SDL3/SDL.h").exists() and stamp.exists() and stamp.read_text().strip() == expected:
+        return prefix
+    source = web_sdl_source(config)
+    build = web_root(config) / "build" / "sdl3"
+    shutil.rmtree(build, ignore_errors=True)
+    configure = [cmake, "-S", str(source), "-B", str(build), "-G", "Ninja", f"-DCMAKE_MAKE_PROGRAM={ninja}",
+                 f"-DCMAKE_TOOLCHAIN_FILE={emscripten_toolchain(config)}",
+                 "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_INSTALL_PREFIX={prefix}",
+                 "-DSDL_SHARED=OFF", "-DSDL_STATIC=ON", "-DSDL_TESTS=OFF", "-DSDL_EXAMPLES=OFF",
+                 "-DSDL_GPU=ON", "-DSDL_WEBGPU=ON", "-DSDL_PTHREADS=OFF",
+                 f"-DSDL_EMSCRIPTEN_PERSISTENT_PATH={WEB_PERSISTENT_PATH}"]
+    subprocess.run(configure, check=True, env=emscripten_environment(config))
+    subprocess.run([cmake, "--build", str(build)], check=True, env=emscripten_environment(config))
+    subprocess.run([cmake, "--install", str(build)], check=True, env=emscripten_environment(config))
+    stamp.write_text(expected + "\n")
+    return prefix
+
+
+def build_web_zlib(config, cmake, ninja):
+    prefix = web_prefix(config)
+    if (prefix / "lib/libz.a").exists():
+        return prefix
+    source = zlib_source(config)
+    build = web_root(config) / "build" / source.name
+    configure = [cmake, "-S", str(source), "-B", str(build), "-G", "Ninja", f"-DCMAKE_MAKE_PROGRAM={ninja}",
+                 f"-DCMAKE_TOOLCHAIN_FILE={emscripten_toolchain(config)}", "-DCMAKE_BUILD_TYPE=Release"]
+    subprocess.run(configure, check=True, env=emscripten_environment(config))
+    subprocess.run([cmake, "--build", str(build), "--target", "zlibstatic"], check=True, env=emscripten_environment(config))
+    (prefix / "lib").mkdir(parents=True, exist_ok=True)
+    (prefix / "include").mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source / "zlib.h", prefix / "include/zlib.h")
+    shutil.copyfile(build / "zconf.h", prefix / "include/zconf.h")
+    archive = build / "libz.a" if (build / "libz.a").exists() else build / "libzlibstatic.a"
+    shutil.copyfile(archive, prefix / "lib/libz.a")
+    return prefix
+
+
+DAWN_ALLOCATORS = {
+    "_Znwm": "obm_dawn_new",
+    "_Znam": "obm_dawn_new",
+    "_ZnwmSt11align_val_t": "obm_dawn_new_aligned",
+    "_ZnamSt11align_val_t": "obm_dawn_new_aligned",
+    "_ZdlPv": "obm_dawn_delete",
+    "_ZdaPv": "obm_dawn_delete",
+    "_ZdlPvm": "obm_dawn_delete2",
+    "_ZdaPvm": "obm_dawn_delete2",
+    "_ZdlPvSt11align_val_t": "obm_dawn_delete2",
+    "_ZdaPvSt11align_val_t": "obm_dawn_delete2",
+    "_ZdlPvmSt11align_val_t": "obm_dawn_delete3",
+    "_ZdaPvmSt11align_val_t": "obm_dawn_delete3",
+}
+
+
+def web_dawn_source(config):
+    return emsdk_root(config) / "upstream/emscripten/cache/ports/emdawnwebgpu/emdawnwebgpu_pkg/webgpu/src/webgpu.cpp"
+
+
+def build_web_dawn(config):
+    from script_level_objects import wasm_imported_names, wasm_rename_function_imports
+    prefix = web_prefix(config)
+    library = prefix / "lib/libobm_dawn.a"
+    stamp = prefix / "obm_dawn.stamp"
+    expected = f"{config['emsdk']['version']} {hashlib.sha256(repr(sorted(DAWN_ALLOCATORS.items())).encode()).hexdigest()}"
+    if library.exists() and stamp.exists() and stamp.read_text().strip() == expected:
+        return library
+    environment = emscripten_environment(config)
+    build = web_root(config) / "build" / "dawn"
+    build.mkdir(parents=True, exist_ok=True)
+    probe = build / "probe.cpp"
+    probe.write_text("#include <webgpu/webgpu.h>\n")
+    subprocess.run(["em++", "--use-port=emdawnwebgpu", "-c", str(probe), "-o", str(build / "probe.o")], check=True, env=environment)
+    compiled = build / "webgpu.o"
+    subprocess.run(["em++", "--use-port=emdawnwebgpu", "-std=c++20", "-fno-exceptions", "-O2", "-DNDEBUG", "-g",
+                    "-c", str(web_dawn_source(config)), "-o", str(compiled)], check=True, env=environment)
+    renamed = wasm_rename_function_imports(compiled.read_bytes(), DAWN_ALLOCATORS)
+    left = [name for name in wasm_imported_names(renamed).values() if name.startswith(("_Znw", "_Zna", "_Zdl", "_Zda"))]
+    if left:
+        sys.exit(f"Dawn calls operator new or delete forms with no malloc version: {', '.join(left)}")
+    (build / "webgpu-malloc.o").write_bytes(renamed)
+    library.parent.mkdir(parents=True, exist_ok=True)
+    library.unlink(missing_ok=True)
+    subprocess.run(["emar", "rcs", str(library), str(build / "webgpu-malloc.o")], check=True, env=environment)
+    stamp.write_text(expected + "\n")
+    return library
+
+
+def build_web_ffmpeg(config):
+    root = emsdk_root(config) / "upstream/emscripten"
+    # FFmpeg builds a few helpers for the build machine. Resolve that compiler before
+    # the emsdk goes first on PATH: its clang targets only WebAssembly.
+    host_cc = compiler_environment().get("CC", "cc")
+    host_cc = shutil.which(host_cc) or host_cc
+    options = ["--enable-cross-compile", "--target-os=none", "--arch=x86_32", "--disable-asm", "--disable-inline-asm",
+               "--disable-pthreads", "--disable-runtime-cpudetect",
+               f"--host-cc={host_cc}", f"--cc={root / 'emcc'}", f"--cxx={root / 'em++'}", f"--ar={root / 'emar'}",
+               f"--ranlib={root / 'emranlib'}", f"--nm={emsdk_root(config) / 'upstream/bin/llvm-nm'}"]
+    return build_ffmpeg(config, web_prefix(config), web_root(config) / "build" / f"ffmpeg-{config['ffmpeg']['version']}",
+                        options, emscripten_environment(config))
+
+
+def naga_prefix(config):
+    return PORT_TOOLS / f"naga-{config['naga']['version']}"
+
+
+def rust_root(config):
+    return PORT_TOOLS / f"rust-{config['naga']['rust']}"
+
+
+def install_naga(config):
+    prefix = naga_prefix(config)
+    if (prefix / "bin/naga").exists():
+        return prefix
+    rust = rust_root(config)
+    environment = dict(os.environ)
+    environment["RUSTUP_HOME"] = str(rust / "rustup")
+    environment["CARGO_HOME"] = str(rust / "cargo")
+    cargo = rust / "cargo/bin/cargo"
+    if not cargo.exists():
+        installer = PORT_TOOLS / "downloads" / "rustup-init.sh"
+        installer.parent.mkdir(parents=True, exist_ok=True)
+        request = urllib.request.Request("https://sh.rustup.rs", headers={"User-Agent": "OpenBloodMoney"})
+        with urllib.request.urlopen(request, timeout=120) as source, installer.open("wb") as target:
+            shutil.copyfileobj(source, target)
+        subprocess.run(["sh", str(installer), "-y", "--no-modify-path", "--profile", "minimal",
+                        "--default-toolchain", config["naga"]["rust"]], check=True, env=environment)
+    subprocess.run([str(cargo), "install", "naga-cli", "--version", config["naga"]["version"], "--locked",
+                    "--root", str(prefix)], check=True, env=environment)
+    return prefix
+
+
+def web_imgui_prefix(config):
+    return web_root(config) / f"imgui-{config['imgui']['version']}"
+
+
+def install_web_imgui(config):
+    prefix = web_imgui_prefix(config)
+    stamp = patch_stamp("imgui")
+    if (prefix / "imgui.cpp").exists() and read_stamp(prefix) == stamp:
+        return prefix
+    if prefix.is_symlink():
+        sys.exit(f"{prefix} is a symbolic link; the web build patches its own copy")
+    shutil.rmtree(prefix, ignore_errors=True)
+    imgui = config["imgui"]
+    archive = PORT_TOOLS / "downloads" / f"imgui-{imgui['version']}.tar.gz"
+    download(imgui["url"], archive, imgui["sha256"])
+    web_root(config).mkdir(parents=True, exist_ok=True)
+    extract_archive(archive, web_root(config))
+    for patch in patch_files("imgui"):
+        subprocess.run(["patch", "-p1", "--batch", "--forward", "-i", str(patch)], cwd=prefix, check=True)
+    (prefix / PATCH_STAMP).write_text(stamp + "\n")
+    return prefix
+
+
+def setup_web(config):
+    cmake, ninja = build_tools(config)
+    emsdk = install_emsdk(config)
+    build_web_sdl(config, cmake, ninja)
+    build_web_dawn(config)
+    build_web_zlib(config, cmake, ninja)
+    zlib_source(config)
+    prefix = build_web_ffmpeg(config)
+    imgui = install_web_imgui(config)
+    lua = install_lua(config)
+    astcenc = install_astcenc(config)
+    naga = install_naga(config)
+    # dxc compiles the HLSL that naga turns into WGSL (build_shaders.py --check --wgsl).
+    dxc = install_dxc(config) if sys.platform.startswith("linux") else None
+    print(f"emsdk:   {emsdk}")
+    print(f"prefix:  {prefix} (SDL3 with WebGPU, zlib and FFmpeg, static)")
+    print(f"imgui:   {imgui}")
+    print(f"lua:     {lua}")
+    print(f"astcenc: {astcenc}")
+    print(f"naga:    {naga / 'bin/naga'}")
+    if dxc:
+        print(f"dxc:     {dxc / 'bin' / 'dxc'}")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Install the port's build tools, pinned SDL3, a static FFmpeg for the movies, Dear ImGui, Lua, astcenc, DXC and SPIRV-Cross under tools/third_party/port/")
-    parser.add_argument("--target", choices=("host", "windows"), default="host",
-                        help="windows: zig, a CMake toolchain and static SDL3, zlib and FFmpeg for x86_64-windows-gnu")
+    parser.add_argument("--target", choices=("host", "windows", "web"), default="host",
+                        help="windows: zig, a CMake toolchain and static SDL3, zlib and FFmpeg for x86_64-windows-gnu; "
+                             "web: Emscripten, SDL3 with its WebGPU backend, zlib, FFmpeg and naga for WGSL")
     arguments = parser.parse_args()
     config = load_port_config()
     if arguments.target == "windows":
         setup_windows(config)
+        return
+    if arguments.target == "web":
+        setup_web(config)
         return
     cmake, ninja = build_tools(config)
     prefix = build_sdl(config, cmake, ninja)

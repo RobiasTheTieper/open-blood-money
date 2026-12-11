@@ -8,6 +8,24 @@
     "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18.tar.gz",
     "sha256": "9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3"
   },
+  "sdl3_web": {
+    "version": "c84412b6018d1f0df753b266fee5ec47924f68a5",
+    "url": "https://github.com/libsdl-org/SDL/archive/c84412b6018d1f0df753b266fee5ec47924f68a5.tar.gz",
+    "sha256": "004c1db24f9d36911fbc65fd2eae76ee7c861a6672acf864597a2671418e602b"
+  },
+  "emsdk": {
+    "version": "7.0.4",
+    "url": "https://github.com/emscripten-core/emsdk.git"
+  },
+  "make": {
+    "version": "4.4.1",
+    "url": "https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz",
+    "sha256": "dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3"
+  },
+  "naga": {
+    "version": "31.0.1",
+    "rust": "1.100.1"
+  },
   "imgui": {
     "version": "1.93.0",
     "url": "https://github.com/ocornut/imgui/archive/refs/tags/v1.93.0.tar.gz",

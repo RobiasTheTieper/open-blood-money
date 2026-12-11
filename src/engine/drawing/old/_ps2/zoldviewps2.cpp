@@ -26,7 +26,7 @@
 #include "engine/drawing/_ps2/zdmachain.h"
 #include "engine/system/_ps2/ps2registers.h"
 
-extern "C" void FlushCache(int lMode);
+extern "C" int FlushCache(int lMode);
 
 // The low nibble of a sort value is the material type (an EPrimType 0..11 or
 // one of the four always-drawn sentinel materials 12..15) and bits 15-19 hold

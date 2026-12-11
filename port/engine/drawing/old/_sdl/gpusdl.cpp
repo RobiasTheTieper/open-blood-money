@@ -56,9 +56,10 @@ const SGpuViewSDL &GpuView()
 // 50% to 400%, below 100% to draw fewer pixels on a slow graphics card and
 // scale them up, above it to draw more and scale down for smoother edges. A
 // reduced picture keeps at least the PS2's 448 lines (or the window's, if
-// fewer). It is sized when the GPU opens; a window resized later scales the
-// picture.
+// fewer). It follows the window: a resized window gets a picture of its own
+// size and shape from the next frame.
 static const uint32 TARGET_HEIGHT_MAX = 8192;
+static const uint32 TARGET_WIDTH_MAX = DISPLAY_FILLS_PAGE ? 8192 : 16384;
 
 // The window the picture is shown in, for the PC version's HUD size.
 static SDL_Window *s_pViewWindow;
@@ -99,7 +100,8 @@ static void ComputeView(SDL_Window *pWindow)
     const uint32 lBase = static_cast<uint32>(SDL_max(fFitHeight, fMinHeight) + 0.5f);
     const uint32 lScaled = (lBase * lPercent + RENDER_SCALE_NATIVE / 2) / RENDER_SCALE_NATIVE;
     const uint32 lFloor = SDL_min(lBase, static_cast<uint32>(GPU_TARGET_HEIGHT));
-    s_View.lHeight = SDL_min(SDL_max(lScaled, lFloor), TARGET_HEIGHT_MAX);
+    const uint32 lMaxHeight = SDL_min(TARGET_HEIGHT_MAX, static_cast<uint32>(static_cast<float>(TARGET_WIDTH_MAX) / fShape));
+    s_View.lHeight = SDL_min(SDL_max(lScaled, lFloor), lMaxHeight);
     s_View.lWidth = static_cast<uint32>(static_cast<float>(s_View.lHeight) * fShape + 0.5f);
     s_View.fScaleY = static_cast<float>(s_View.lHeight) / static_cast<float>(GPU_TARGET_HEIGHT);
     s_View.fScaleX = static_cast<float>(s_View.lWidth) / s_View.fWidth;
@@ -353,6 +355,93 @@ static void ClearTargets(SGpuSDL *pGpu)
     SDL_SubmitGPUCommandBuffer(pCommands);
 }
 
+static void ReleaseTarget(SGpuSDL *pGpu, SDL_GPUTexture **ppTexture)
+{
+    if (*ppTexture)
+        SDL_ReleaseGPUTexture(pGpu->pDevice, *ppTexture);
+    *ppTexture = 0;
+}
+
+// The four picture-sized targets at GpuView()'s size. They replace pGpu's
+// only when all four are created; on a failure pGpu keeps the ones it had.
+static bool CreateTargets(SGpuSDL *pGpu)
+{
+    const SDL_GPUTextureUsageFlags ColorUsage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    const SDL_GPUTextureUsageFlags DepthUsage =
+        SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | (pGpu->bDepthSampler ? SDL_GPU_TEXTUREUSAGE_SAMPLER : 0);
+    SDL_GPUTexture *pColor = CreateTarget(pGpu->pDevice, pGpu->ColorFormat, ColorUsage);
+    SDL_GPUTexture *pTemp = CreateTarget(pGpu->pDevice, pGpu->ColorFormat, ColorUsage);
+    SDL_GPUTexture *pCopy = CreateTarget(pGpu->pDevice, pGpu->ColorFormat, ColorUsage);
+    SDL_GPUTexture *pDepth = CreateTarget(pGpu->pDevice, pGpu->DepthFormat, DepthUsage);
+    if (!pColor || !pTemp || !pCopy || !pDepth) {
+        SDL_Log("render targets %u x %u: %s", GpuView().lWidth, GpuView().lHeight, SDL_GetError());
+        ReleaseTarget(pGpu, &pColor);
+        ReleaseTarget(pGpu, &pTemp);
+        ReleaseTarget(pGpu, &pCopy);
+        ReleaseTarget(pGpu, &pDepth);
+        return false;
+    }
+    pGpu->pColorTarget = pColor;
+    pGpu->pTempTarget = pTemp;
+    pGpu->pCopyTarget = pCopy;
+    pGpu->pDepthTarget = pDepth;
+    ClearTargets(pGpu);
+    return true;
+}
+
+static void ReleaseTargets(SGpuSDL *pGpu)
+{
+    ReleaseTarget(pGpu, &pGpu->pColorTarget);
+    ReleaseTarget(pGpu, &pGpu->pTempTarget);
+    ReleaseTarget(pGpu, &pGpu->pCopyTarget);
+    ReleaseTarget(pGpu, &pGpu->pDepthTarget);
+    ReleaseTarget(pGpu, &pGpu->pReflectTarget);
+    ReleaseTarget(pGpu, &pGpu->pReflectDepthTarget);
+}
+
+static bool SameView(const SGpuViewSDL &A, const SGpuViewSDL &B)
+{
+    return A.lWidth == B.lWidth && A.lHeight == B.lHeight && A.fDisplayAspect == B.fDisplayAspect;
+}
+
+// A picture size whose targets could not be created, not tried again until
+// the window asks for another.
+static SGpuViewSDL s_FailedView;
+static bool s_bHaveFailedView;
+
+bool GpuFollowWindow(SGpuSDL *pGpu)
+{
+    int iWidth = 0;
+    int iHeight = 0;
+    if (!pGpu->bSwapchain || !SDL_GetWindowSizeInPixels(pGpu->pWindow, &iWidth, &iHeight) || iWidth <= 0 || iHeight <= 0)
+        return false;
+    const SGpuViewSDL Previous = s_View;
+    ComputeView(pGpu->pWindow);
+    if (SameView(s_View, Previous))
+        return false;
+    if (s_bHaveFailedView && SameView(s_View, s_FailedView)) {
+        s_View = Previous;
+        return false;
+    }
+    SDL_GPUTexture *apOld[] = { pGpu->pColorTarget, pGpu->pTempTarget, pGpu->pCopyTarget, pGpu->pDepthTarget };
+    // The new targets are made before the old ones go, so a size that cannot
+    // be created leaves the picture as it was.
+    if (!CreateTargets(pGpu)) {
+        s_FailedView = s_View;
+        s_bHaveFailedView = true;
+        s_View = Previous;
+        return false;
+    }
+    s_bHaveFailedView = false;
+    SDL_WaitForGPUIdle(pGpu->pDevice);
+    for (SDL_GPUTexture *&pOld : apOld)
+        ReleaseTarget(pGpu, &pOld);
+    ReleaseTarget(pGpu, &pGpu->pReflectTarget);
+    ReleaseTarget(pGpu, &pGpu->pReflectDepthTarget);
+    SDL_Log("picture %u x %u%s", s_View.lWidth, s_View.lHeight, s_View.bWide ? " (widescreen)" : "");
+    return true;
+}
+
 SDL_GPUTexture *GpuReflectTarget(SGpuSDL *pGpu)
 {
     if (!pGpu->pReflectTarget)
@@ -443,6 +532,20 @@ static void GpuMovieUpload(SGpuSDL *pGpu)
 static SDL_GPUDevice *s_pAdoptedDevice;
 static SDL_Window *s_pAdoptedWindow;
 
+#if defined(SDL_PLATFORM_EMSCRIPTEN)
+SDL_GPUDevice *GpuCreateDevice()
+{
+    SDL_PropertiesID Props = SDL_CreateProperties();
+    SDL_SetBooleanProperty(Props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_WGSL_BOOLEAN, true);
+    SDL_SetBooleanProperty(Props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_CLIP_DISTANCE_BOOLEAN, true);
+    SDL_SetStringProperty(Props, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, "webgpu");
+    SDL_GPUDevice *pDevice = SDL_CreateGPUDeviceWithProperties(Props);
+    SDL_DestroyProperties(Props);
+    if (pDevice)
+        SDL_Log("GPU: %s", SDL_GetGPUDeviceDriver(pDevice));
+    return pDevice;
+}
+#else
 SDL_GPUDevice *GpuCreateDevice()
 {
     static const SDL_GPUShaderFormat s_Formats = SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_MSL;
@@ -467,6 +570,7 @@ SDL_GPUDevice *GpuCreateDevice()
         SDL_Log("GPU: %s", SDL_GetGPUDeviceDriver(pDevice));
     return pDevice;
 }
+#endif
 
 bool GpuReportUnavailable(const char *pszWhat)
 {
@@ -531,7 +635,7 @@ SDL_Window *GpuCreateWindow()
     }
     const SDL_Point Size = DesktopWindowSize(DisplayId);
     SDL_Window *pWindow = SDL_CreateWindow(pszTitle, Size.x, Size.y,
-        SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+        SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (DISPLAY_FILLS_PAGE ? SDL_WINDOW_FILL_DOCUMENT : 0));
     if (pWindow && Settings().lWindowMode != WINDOW_MODE_WINDOWED)
         GpuApplyDisplaySettings(0, pWindow);
 #if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
@@ -594,6 +698,9 @@ void GpuApplyDisplaySettings(SDL_GPUDevice *pDevice, SDL_Window *pWindow)
     if (DISPLAY_FULLSCREEN_ONLY) {
         SDL_SetWindowFullscreenMode(pWindow, 0);
         SDL_SetWindowFullscreen(pWindow, true);
+    } else if (Display.lWindowMode == WINDOW_MODE_WINDOWED && DISPLAY_FILLS_PAGE) {
+        SDL_SetWindowFullscreen(pWindow, false);
+        SDL_SetWindowFillDocument(pWindow, true);
     } else if (Display.lWindowMode == WINDOW_MODE_WINDOWED) {
         SDL_DisplayID DisplayId = SDL_GetDisplayForWindow(pWindow);
         const SDL_Point Size = DesktopWindowSize(DisplayId ? DisplayId : SDL_GetPrimaryDisplay());
@@ -674,15 +781,8 @@ bool GpuOpen(SGpuSDL *pGpu)
     }
     pGpu->bStencil = pGpu->DepthFormat == SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT || pGpu->DepthFormat == SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT;
     ComputeView(pGpu->bSwapchain ? pGpu->pWindow : 0);
-    pGpu->pColorTarget = CreateTarget(pGpu->pDevice, pGpu->ColorFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-    pGpu->pTempTarget = CreateTarget(pGpu->pDevice, pGpu->ColorFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-    pGpu->pCopyTarget = CreateTarget(pGpu->pDevice, pGpu->ColorFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-    pGpu->pDepthTarget = CreateTarget(pGpu->pDevice, pGpu->DepthFormat, DepthUsage);
-    if (!pGpu->pColorTarget || !pGpu->pTempTarget || !pGpu->pCopyTarget || !pGpu->pDepthTarget) {
-        SDL_Log("render targets: %s", SDL_GetError());
+    if (!CreateTargets(pGpu))
         return false;
-    }
-    ClearTargets(pGpu);
     pGpu->pszCaptureDirectory = SDL_getenv("OPENBLOOD_CAPTURE_DIR");
     pGpu->lCaptureEvery = EnvironmentNumber("OPENBLOOD_CAPTURE_EVERY", CAPTURE_EVERY_DEFAULT);
     pGpu->lCaptureLimit = EnvironmentNumber("OPENBLOOD_CAPTURE_LIMIT", CAPTURE_LIMIT_DEFAULT);
@@ -718,16 +818,7 @@ void GpuClose(SGpuSDL *pGpu)
     SDL_free(s_pMoviePixels);
     s_pMoviePixels = 0;
     s_lMoviePixelsSize = 0;
-    SDL_ReleaseGPUTexture(pGpu->pDevice, pGpu->pColorTarget);
-    SDL_ReleaseGPUTexture(pGpu->pDevice, pGpu->pTempTarget);
-    SDL_ReleaseGPUTexture(pGpu->pDevice, pGpu->pCopyTarget);
-    if (pGpu->pReflectTarget)
-        SDL_ReleaseGPUTexture(pGpu->pDevice, pGpu->pReflectTarget);
-    pGpu->pReflectTarget = 0;
-    if (pGpu->pReflectDepthTarget)
-        SDL_ReleaseGPUTexture(pGpu->pDevice, pGpu->pReflectDepthTarget);
-    pGpu->pReflectDepthTarget = 0;
-    SDL_ReleaseGPUTexture(pGpu->pDevice, pGpu->pDepthTarget);
+    ReleaseTargets(pGpu);
     if (s_pOverlayCapture) {
         SDL_ReleaseGPUTexture(pGpu->pDevice, s_pOverlayCapture);
         s_pOverlayCapture = 0;

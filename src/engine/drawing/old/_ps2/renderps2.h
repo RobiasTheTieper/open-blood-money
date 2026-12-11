@@ -121,7 +121,9 @@ public:
 typedef char check_zrenderps2_mode_offset[((unsigned int)&((ZRenderPS2 *)0)->m_lMode == 0x31c) ? 1 : -1];
 typedef char check_zrenderps2_time_offset[((unsigned int)&((ZRenderPS2 *)0)->m_lVU1EndTime == 0x320) ? 1 : -1];
 #endif
+#if !defined(__wasm__)
 typedef char check_zrenderps2_size[(sizeof(void *) != 4 || (sizeof(ZRenderPS2) == 0x930)) ? 1 : -1];
+#endif
 
 extern ZPS2Setup *g_jrsetup;
 

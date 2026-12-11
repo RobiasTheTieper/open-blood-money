@@ -15,6 +15,8 @@ void OpenBloodScriptAbsent(void)
     ZDebugBreak();
 }
 
+const char OpenBloodScriptAbsentData[1];
+
 /* The script patches (scriptpatchsdl.h): every level compiles them all. */
 #include "engine/zstdlib/_sdl/pcscripts/perceptionconverter.c"
 #include "engine/zstdlib/_sdl/pcscripts/m02.c"
@@ -28,17 +30,35 @@ static const ScriptPatch s_aScriptPatches[] = {
                 PC_M10_PATCHES
 };
 
+#if !defined(__wasm__)
 typedef char check_script_state_size[(sizeof(ScriptState) == 0x80) ? 1 : -1];
+#endif
+#if !defined(__wasm__)
 typedef char check_script_creator_size[(sizeof(SCRIPTCREATOR) == 0x68) ? 1 : -1];
+#endif
+#if !defined(__wasm__)
 typedef char check_state_controller_size[(sizeof(STATECONTROLLER) == 0x40) ? 1 : -1];
+#endif
+#if !defined(__wasm__)
 typedef char check_local_var_entry_size[(sizeof(LocalVarEntry) == 0x20) ? 1 : -1];
+#endif
+#if !defined(__wasm__)
 typedef char check_function_controller_size[(sizeof(FUNCTIONCONTROLLER) == 0x18) ? 1 : -1];
+#endif
 typedef char check_actor_damage_name[(SC_MEMBER_OFFSET(ScriptActorDamage, shitanim) == 0x20) ? 1 : -1];
+#if !defined(__wasm__)
 typedef char check_actor_damage_link[(SC_MEMBER_OFFSET(ScriptActorDamage, ihitlink) == 0x28) ? 1 : -1];
+#endif
+#if !defined(__wasm__)
 typedef char check_actor_damage_mode[(SC_MEMBER_OFFSET(ScriptActorDamage, ianimmode) == 0x38) ? 1 : -1];
+#endif
+#if !defined(__wasm__)
 typedef char check_actor_damage_size[(sizeof(ScriptActorDamage) == 0x40) ? 1 : -1];
+#endif
 typedef char check_actor_hurt_size[(sizeof(MSG_actorhurt_Payload) == sizeof(const char *)) ? 1 : -1];
+#if !defined(__wasm__)
 typedef char check_scene_event_size[(sizeof(ZSC_EVENT) == 0x10 && SC_MEMBER_OFFSET(ZSC_EVENT, pData) == 8) ? 1 : -1];
+#endif
 
 const ScriptLibraryTables *OpenBloodScriptLibrary(void)
 {

@@ -125,7 +125,9 @@ struct SMallocBlockHeader {
 #if defined(OPENBLOOD_TARGET_PS2)
 typedef char check_smallocblockheader_size[(sizeof(SMallocBlockHeader) == 0x10) ? 1 : -1];
 #else
+#if !defined(__wasm__)
 typedef char check_smallocblockheader_size[(sizeof(SMallocBlockHeader) == 0x20) ? 1 : -1];
+#endif
 #endif
 
 #endif

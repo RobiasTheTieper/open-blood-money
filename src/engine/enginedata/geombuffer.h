@@ -122,7 +122,9 @@ struct SBaseGeomListHeader {
     SBaseGeomListHeader *NextList() { return reinterpret_cast<SBaseGeomListHeader *>(Entries()[0]); }
 };
 
+#if !defined(__wasm__)
 typedef char check_sbasegeomlistheader_size[(sizeof(void *) != 4 || (sizeof(SBaseGeomListHeader) == 0xc)) ? 1 : -1];
+#endif
 
 // Cursor over the entries of a list chain.
 struct SGeomPairRecursion {

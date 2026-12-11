@@ -21,9 +21,9 @@ typedef unsigned long long uint64;
 typedef signed long long int64;
 // The EE's long is 64 bits, and the PS2 headers spell its 64-bit GS and DMA
 // words as unsigned long. The PS2 and hosts with a 64-bit long keep exactly
-// that type (and so the same mangled names); Windows, whose long is 32 bits,
-// gets a 64-bit type instead.
-#if defined(_WIN32) && !defined(OPENBLOOD_TARGET_PS2)
+// that type (and so the same mangled names); Windows and wasm32, whose long is
+// 32 bits, get a 64-bit type instead.
+#if (defined(_WIN32) || defined(__EMSCRIPTEN__)) && !defined(OPENBLOOD_TARGET_PS2)
 typedef unsigned long long ee_ulong;
 typedef long long ee_long;
 #else

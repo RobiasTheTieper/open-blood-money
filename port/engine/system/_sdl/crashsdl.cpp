@@ -1,6 +1,6 @@
 #include "engine/system/_sdl/crashsdl.h"
 
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
 
 // Keep Android's native crash handler installed so debuggerd can capture the
 // original fault and report library-relative addresses in logcat.

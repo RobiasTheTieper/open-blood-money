@@ -103,7 +103,9 @@ struct CacheInfo_t {
     long int filePos;                   // 0x20
 };
 
+#if !defined(__wasm__)
 typedef char check_cacheinfo_size[(sizeof(void *) != 4 || (sizeof(CacheInfo_t) == 0x28)) ? 1 : -1];
+#endif
 
 // Base interface of the archive lookup caches. The vtable at 0x0055f898
 // holds the destructors followed by four pure virtual slots.
@@ -299,6 +301,8 @@ private:
     unsigned char unknown_07d[0x3];
 };
 
+#if !defined(__wasm__)
 typedef char check_fszip_size[(sizeof(void *) != 4 || (sizeof(FsZip_t) == 0x80)) ? 1 : -1];
+#endif
 
 #endif

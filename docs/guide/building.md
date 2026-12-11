@@ -34,7 +34,7 @@ build/port/cmake/openbloodmoney
 Checks for port changes:
 
 - `make port-test` builds the port's test targets and runs `ctest --output-on-failure` (on a headless machine, run with `SDL_VIDEO_DRIVER=offscreen`).
-- `make check-shaders` regenerates `port/shaders/generated/shaderssdl_generated.cpp` into a scratch directory under `build/` using the pinned DXC and SPIRV-Cross tools (Linux only) and fails if the committed file differs.
+- `make check-shaders` regenerates `port/shaders/generated/shaderssdl_generated.cpp` into a scratch directory under `build/` using the pinned DXC and SPIRV-Cross tools (Linux only) and fails if the committed file differs. Where naga is installed (`tools/port/setup_port.py --target web`) it checks `shaderswgsl_generated.cpp` too; `tools/port/build_shaders.py --check --wgsl` checks only the WGSL.
 - `make port-status` compiles every game unit with the host compiler, reports failures, and exits non-zero when any unit fails, which helps after a change to `src/`.
 
 ## Windows

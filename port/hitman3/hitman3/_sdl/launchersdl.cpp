@@ -7,6 +7,7 @@
 #include "engine/drawing/old/_sdl/texturecachesdl.h"
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/mods/_sdl/modcontracts.h"
+#include "engine/system/_sdl/webfilesdl.h"
 #include "engine/system/_sdl/clisdl.h"
 #include "engine/system/_sdl/disc.h"
 #include "engine/system/_sdl/portstring.h"
@@ -415,6 +416,8 @@ static void SelectGameFile(EDialogTarget eTarget)
     s_Launcher.lDialogTarget = eTarget;
 #if defined(SDL_PLATFORM_IOS)
     ShowIosGameFile(s_Launcher.pWindow, DialogDone);
+#elif defined(SDL_PLATFORM_EMSCRIPTEN)
+    WebShowOpenGameDialog(DialogDone);
 #else
 #if defined(SDL_PLATFORM_ANDROID)
     static const SDL_DialogFileFilter s_aFilters[] = { { "ZIP archives", "zip" } };
@@ -471,9 +474,15 @@ static void SelectImportSave()
         return;
     s_Launcher.dialogOpen = true;
     s_Launcher.lDialogTarget = DIALOG_IMPORT_SAVE;
+#if defined(SDL_PLATFORM_EMSCRIPTEN)
+    // Any file: the PS2 profile file has no extension. A browser picks one file,
+    // so a PS2 save's folder is not searched for the other profile files.
+    WebShowOpenFileDialog(DialogDone, "");
+#else
     static const SDL_DialogFileFilter s_aFilters[] = { { "Blood Money saves (memory card, .psu, Profile.pro)", "ps2;psu;pro;mcd;bin" },
         { "All files", "*" } };
     SDL_ShowOpenFileDialog(DialogDone, 0, s_Launcher.pWindow, s_aFilters, SDL_arraysize(s_aFilters), 0, false);
+#endif
 }
 
 // The last import's outcome, for the Files tab.
@@ -533,6 +542,7 @@ static void PollDialog()
         ResolvePcDataPick(s_Launcher.szDialogPath);
         UserRemoveContainerImport(Paths.szPcInstallPath, s_Launcher.szDialogPath);
         SDL_strlcpy(Paths.szPcInstallPath, s_Launcher.szDialogPath, sizeof(Paths.szPcInstallPath));
+        s_Launcher.szCheckedPcPath[0] = 0;
     } else if (s_Launcher.lDialogTarget == DIALOG_SAVE_FOLDER) {
         SDL_strlcpy(Paths.szSaveDirectory, s_Launcher.szDialogPath, sizeof(Paths.szSaveDirectory));
         s_pszPathError = 0;
@@ -4354,6 +4364,7 @@ static void FileRow(const char *pszLabel, const char *pszHelp, char *pszPath, in
         pszPath[0] = 0;
 }
 
+#if !defined(SDL_PLATFORM_EMSCRIPTEN)
 // A directory chosen with the system's folder picker: the folder's name, or
 // DEFAULT. Enter or a click opens the picker; Delete or Triangle / Y goes
 // back to the default. Returns true when it was cleared.
@@ -4371,27 +4382,40 @@ static bool FolderRow(const char *pszLabel, const char *pszHelp, const char *psz
         s_Page.bFocusClears = true;
     return Row.bFocused && s_Input.bClear;
 }
+#endif
 
 static void DrawFilesTab()
 {
     SSettingsSDL &S = Settings();
-#if !defined(SDL_PLATFORM_IOS) && !defined(SDL_PLATFORM_ANDROID)
+#if !defined(SDL_PLATFORM_IOS) && !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_EMSCRIPTEN)
     const char *pszPcHelp = "A ZIP of the Steam or retail installation, or the installation itself: choose its HitmanBloodMoney.exe. "
                             "Delete or Triangle / Y clears it.";
 #else
     const char *pszPcHelp = "A ZIP of the Steam or retail installation. Delete or Triangle / Y clears it.";
 #endif
     FileRow("PC data location", pszPcHelp, S.szPcInstallPath, DIALOG_PC_DATA);
-    if (!PcGameAvailable())
-        InfoRow("", S.szPcInstallPath[0] ? "NOT A BLOOD MONEY INSTALLATION" : "NO INSTALLATION CHOSEN");
-#if !defined(SDL_PLATFORM_IOS) && !defined(SDL_PLATFORM_ANDROID)
+    const char *pszPcState = 0;
+#if defined(SDL_PLATFORM_EMSCRIPTEN)
+    // The ZIP from an earlier visit that the browser did not open again.
+    if (S.szPcInstallPath[0] && !WebFileKnown(S.szPcInstallPath))
+        pszPcState = "CHOOSE THE ZIP AGAIN";
+#endif
+    if (!pszPcState && !PcGameAvailable())
+        pszPcState = S.szPcInstallPath[0] ? "NOT A BLOOD MONEY INSTALLATION" : "NO INSTALLATION CHOSEN";
+    if (pszPcState)
+        InfoRow("", pszPcState);
+    // A browser has no folders to choose: the texture pack, save and settings
+    // folders are the desktop's.
+#if !defined(SDL_PLATFORM_IOS) && !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_EMSCRIPTEN)
     FileRow("Texture pack", "A folder of replacement textures by scene and texture ID. Enter to choose, Delete or Triangle / Y to clear.",
         S.szTexturePackPath, DIALOG_TEXTURE_PACK);
 #endif
+#if !defined(SDL_PLATFORM_EMSCRIPTEN)
     const bool bConfigOverride = UserConfigPathOverridden();
     const char *pszConfigHelp = bConfigOverride ? "The settings file is selected by a startup override."
                                                 : "Moves the settings to the folder chosen. Delete or Triangle / Y returns to the default user directory.";
-#if !defined(SDL_PLATFORM_IOS) && !defined(SDL_PLATFORM_ANDROID)
+#endif
+#if !defined(SDL_PLATFORM_IOS) && !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_EMSCRIPTEN)
     if (FolderRow("Save directory", "Profiles and saved games use this folder. Delete or Triangle / Y returns to the default.",
             S.szSaveDirectory, DIALOG_SAVE_FOLDER) &&
         S.szSaveDirectory[0]) {
@@ -4401,7 +4425,7 @@ static void DrawFilesTab()
     if (FolderRow("Settings directory", pszConfigHelp, UserConfigDirectory(), DIALOG_SETTINGS_FOLDER, !bConfigOverride) &&
         UserConfigDirectory()[0])
         s_pszPathError = SettingsMoveConfig("") ? 0 : "Unable to change the settings directory.";
-#else
+#elif defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_ANDROID)
     // Android has no folder picker: the paths are typed. iOS chooses a shared
     // save folder in iCloud Drive.
     char szEdited[SETTINGS_PATH_MAX];

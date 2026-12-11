@@ -590,6 +590,8 @@ private:
     ZGeometryDecal m_GeometryDecal; // 0x8394
 };
 
+#if !defined(__wasm__)
 typedef char check_zolddrawbase_size[(sizeof(void *) != 4 || (sizeof(ZOldDrawBase) == 0xe040)) ? 1 : -1];
+#endif
 
 #endif

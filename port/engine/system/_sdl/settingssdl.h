@@ -24,6 +24,12 @@ constexpr bool DISPLAY_FULLSCREEN_ONLY = true;
 constexpr bool DISPLAY_FULLSCREEN_ONLY = false;
 #endif
 
+#if defined(SDL_PLATFORM_EMSCRIPTEN)
+constexpr bool DISPLAY_FILLS_PAGE = true;
+#else
+constexpr bool DISPLAY_FILLS_PAGE = false;
+#endif
+
 enum EWindowModeSDL {
     WINDOW_MODE_WINDOWED = 0,
     WINDOW_MODE_BORDERLESS = 1,

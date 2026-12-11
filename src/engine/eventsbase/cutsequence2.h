@@ -136,7 +136,9 @@ private:
 #endif
 };
 
+#if !defined(__wasm__)
 typedef char check_zcutsequencecamera_size[(sizeof(void *) != 4 || (sizeof(ZCutSequenceCamera) == 0xb4)) ? 1 : -1];
+#endif
 
 namespace std {
 

@@ -149,6 +149,8 @@ struct SShadowGpuSDL {
     // A copy of the PC static shadows' buffer (ShadowMapKeepStaticShadows).
     SDL_GPUTexture *pStatic;
     SDL_GPUSampler *pPointSampler;
+    uint32 lViewWidth;
+    uint32 lViewHeight;
     bool bOpen;
     bool bFailed;
 };
@@ -287,10 +289,36 @@ void ShadowMapClose(SDL_GPUDevice *pDevice)
     s_bHaveCamera = false;
 }
 
+static bool ShadowViewTextures(SGpuSDL *pGpu)
+{
+    const SGpuViewSDL &View = GpuView();
+    s_Gpu.pMask = CreateTexture(pGpu->pDevice, pGpu->ColorFormat, View.lWidth, View.lHeight);
+    s_Gpu.pStatic = CreateTexture(pGpu->pDevice, pGpu->ColorFormat, View.lWidth, View.lHeight);
+    s_Gpu.lViewWidth = View.lWidth;
+    s_Gpu.lViewHeight = View.lHeight;
+    s_lStaticFrame = 0xffffffff;
+    return s_Gpu.pMask && s_Gpu.pStatic;
+}
+
+// The mask and static copy follow the picture's size. A size whose textures
+// could not be created turns the shadows off until the picture changes size again.
+static bool ShadowFollowView()
+{
+    if (s_Gpu.lViewWidth == GpuView().lWidth && s_Gpu.lViewHeight == GpuView().lHeight)
+        return s_Gpu.pMask && s_Gpu.pStatic;
+    if (s_Gpu.pMask)
+        SDL_ReleaseGPUTexture(s_Gpu.pGpu->pDevice, s_Gpu.pMask);
+    if (s_Gpu.pStatic)
+        SDL_ReleaseGPUTexture(s_Gpu.pGpu->pDevice, s_Gpu.pStatic);
+    return ShadowViewTextures(s_Gpu.pGpu);
+}
+
 static bool ShadowOpen(SGpuSDL *pGpu)
 {
-    if (s_Gpu.bOpen || s_Gpu.bFailed)
-        return s_Gpu.bOpen;
+    if (s_Gpu.bOpen)
+        return ShadowFollowView();
+    if (s_Gpu.bFailed)
+        return false;
     s_Gpu.bFailed = true;
     if (!pGpu || !pGpu->pDevice || !pGpu->bDepthSampler)
         return false;
@@ -315,9 +343,7 @@ static bool ShadowOpen(SGpuSDL *pGpu)
     }
     if (bReady) {
         s_Gpu.pAtlas = CreateTexture(pDevice, AtlasFormat, SHADOW_TILES_X * SHADOW_TILE_SIZE, SHADOW_TILES_Y * SHADOW_TILE_SIZE);
-        s_Gpu.pMask = CreateTexture(pDevice, pGpu->ColorFormat, GpuView().lWidth, GpuView().lHeight);
-        s_Gpu.pStatic = CreateTexture(pDevice, pGpu->ColorFormat, GpuView().lWidth, GpuView().lHeight);
-        bReady = s_Gpu.pAtlas && s_Gpu.pMask && s_Gpu.pStatic;
+        bReady = ShadowViewTextures(pGpu) && s_Gpu.pAtlas;
     }
     if (bReady) {
         SDL_GPUSamplerCreateInfo Info;

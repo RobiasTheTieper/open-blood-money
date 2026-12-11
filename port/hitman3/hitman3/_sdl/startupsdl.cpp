@@ -18,6 +18,7 @@
 #include "engine/debug/_sdl/logcapturesdl.h"
 #include "engine/debug/_sdl/debugserversdl.h"
 #include "engine/system/_sdl/settingssdl.h"
+#include "engine/system/_sdl/webfilesdl.h"
 #include "engine/system/cconfiguration.h"
 #include "engine/system/poolallocator.h"
 #include "engine/startup/enginestaticnukes.h"
@@ -275,6 +276,14 @@ static void EndGameSession()
     g_lConfigFileSize = 0;
 }
 
+#if defined(SDL_PLATFORM_EMSCRIPTEN)
+static SDL_AssertState SDLCALL LogAssertion(const SDL_AssertData *pData, void *)
+{
+    SDL_LogError(SDL_LOG_CATEGORY_ASSERT, "assertion '%s' at %s:%d", pData->condition, pData->filename, pData->linenum);
+    return SDL_ASSERTION_ALWAYS_IGNORE;
+}
+#endif
+
 int main(int argc, char **argv)
 {
     // Every log line is kept for the debug overlay's Log tab. On Windows the game
@@ -284,6 +293,9 @@ int main(int argc, char **argv)
     // The name titles every window (GpuCreateWindow) and the macOS application
     // menu; the identifier is the Linux desktop entry's StartupWMClass.
     SDL_SetAppMetadata("Open Blood Money", 0, "io.github.robiasthetieper.openbloodmoney");
+#if defined(SDL_PLATFORM_EMSCRIPTEN)
+    SDL_SetAssertionHandler(LogAssertion, 0);
+#endif
     if (!SDL_getenv("ASAN_OPTIONS"))
         InstallCrashHandler();
     if (!SDL_Init(SDL_INIT_EVENTS | SDL_INIT_GAMEPAD)) {
@@ -317,6 +329,11 @@ int main(int argc, char **argv)
     }
     if (!Settings().szPcInstallPath[0])
         SettingsDetectPcInstall();
+#if defined(SDL_PLATFORM_EMSCRIPTEN)
+    // A picked ZIP lasts only for the page: open the one from the last visit again.
+    if (WebRestoreGameFile(Settings().szPcInstallPath))
+        SDL_Log("web: reopened %s", Settings().szPcInstallPath);
+#endif
     ModManagerInit(Cli.bNoMods);
 
     int lExitCode = 0;

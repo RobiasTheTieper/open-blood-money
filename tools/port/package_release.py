@@ -11,7 +11,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from app_icons import DESKTOP_ID, install_apple_icon, stage_linux_icon
 from port_units import ROOT, load_port_config
-from setup_port import FFMPEG_OPTIONS, PORT_TOOLS, astcenc_prefix, imgui_prefix, lua_prefix
+from setup_port import (FFMPEG_OPTIONS, PORT_TOOLS, astcenc_prefix, emsdk_root, imgui_prefix, lua_prefix,
+                        web_imgui_prefix)
 
 DESCRIPTION = """Package a built port for a release: the executable, what it needs beside it, and the
 third-party licences.
@@ -22,14 +23,15 @@ bundle's Resources. The Lua type definitions for mod authors
 (port/modsdk) go into modsdk/ at the top of the package.
 
   linux    build/port/cmake/openbloodmoney without debug sections (SDL3, zlib and FFmpeg linked
-           statically), as openbloodmoney-VERSION-linux-x86_64.tar.gz, and the FFmpeg source
-           all builds link statically, as ffmpeg-FFMPEG_VERSION.tar.xz
-  windows  build/port/windows/openbloodmoney.exe (SDL3, zlib and FFmpeg linked in) as
-           openbloodmoney-VERSION-windows-x86_64.zip, and openbloodmoney.pdb, which the crash handler
-           reads for its backtrace, as openbloodmoney-VERSION-windows-x86_64-pdb.zip
+           statically), as openbloodmoney-VERSION-linux-x86_64.tar.gz
+  windows  build/port/windows/openbloodmoney.exe (SDL3, zlib and FFmpeg linked in) and
+           openbloodmoney.pdb beside it, which the crash handler reads for its backtrace, as
+           openbloodmoney-VERSION-windows-x86_64.zip
   macos    OpenBloodMoney.app (build/port/cmake/openbloodmoney without debug information, SDL3,
            zlib and FFmpeg linked statically), signed ad hoc, as
            openbloodmoney-VERSION-macos-arm64.zip
+  web      build/port/web/openbloodmoney.html with its .js, .wasm (without debug sections) and .data
+           (the built-in and bundled mods), as openbloodmoney-VERSION-web.zip
 """
 
 README = """Open Blood Money {version}
@@ -56,6 +58,19 @@ or clear the download flag in Terminal:
     xattr -dr com.apple.quarantine OpenBloodMoney.app
 """
 
+WEB_NOTES = """
+The web build runs in a browser with WebGPU and JavaScript Promise Integration
+(JSPI), such as a current Chrome or Edge. Browsers do not run it from a file://
+address: serve this folder over HTTP and open openbloodmoney.html, for example
+
+    python3 -m http.server 8000
+
+and then http://localhost:8000/openbloodmoney.html. In a browser the launcher
+takes a ZIP archive of the installation. Settings and saves stay in the
+browser's storage for that address. Chrome and Edge open the same ZIP again on
+the next visit, after a click to allow it; other browsers ask for it each time.
+"""
+
 LINUX_NOTES = """
 The share directory contains a freedesktop application entry and hicolor icon.
 For desktop-menu integration, install that directory to a desktop data prefix
@@ -76,7 +91,7 @@ def ffmpeg_licence(config):
     header = [
         f"FFmpeg {ffmpeg['version']} (libavformat, libavcodec, libswscale, libavutil), linked statically.",
         "Licence: GNU Lesser General Public License, version 2.1 or later (below).",
-        f"Source: ffmpeg-{ffmpeg['version']}.tar.xz, published with this release and at {ffmpeg['url']}",
+        f"Source: {ffmpeg['url']}",
         f"SHA-256: {ffmpeg['sha256']}",
         "Configured with: " + " ".join(FFMPEG_OPTIONS),
         "",
@@ -95,12 +110,15 @@ def minizip_licence(config):
 
 def licences(config, target):
     sources = PORT_TOOLS / "src"
+    # The web build compiles its own SDL3 commit and patched Dear ImGui (setup_port.py --target web).
+    sdl3 = f"SDL-{config['sdl3_web']['version']}" if target == "web" else f"SDL3-{config['sdl3']['version']}"
+    imgui = web_imgui_prefix(config) if target == "web" else imgui_prefix(config)
     return {
         "LICENSE": (ROOT / "LICENSE").read_text(),
         "LICENSE-SCOPE.md": (ROOT / "LICENSE-SCOPE.md").read_text(),
         "THIRD-PARTY-NOTICES.md": (ROOT / "THIRD-PARTY-NOTICES.md").read_text(),
-        "SDL3.txt": (sources / f"SDL3-{config['sdl3']['version']}/LICENSE.txt").read_text(),
-        "Dear-ImGui.txt": (imgui_prefix(config) / "LICENSE.txt").read_text(),
+        "SDL3.txt": (sources / sdl3 / "LICENSE.txt").read_text(),
+        "Dear-ImGui.txt": (imgui / "LICENSE.txt").read_text(),
         "Lua.txt": lua_licence(config),
         "astc-encoder.txt": (astcenc_prefix(config) / "LICENSE.txt").read_text(),
         "zlib.txt": (sources / f"zlib-{config['zlib']['version']}/LICENSE").read_text(),
@@ -156,9 +174,7 @@ def package_linux(config, version, output):
     archive = output / f"{name}.tar.gz"
     with tarfile.open(archive, "w:gz") as packed:
         packed.add(directory, arcname=name)
-    source = output / f"ffmpeg-{config['ffmpeg']['version']}.tar.xz"
-    shutil.copyfile(PORT_TOOLS / "downloads" / source.name, source)
-    return [archive, source]
+    return [archive]
 
 
 def zip_directory(archive, directory, name):
@@ -172,13 +188,26 @@ def package_windows(config, version, output):
     name = f"openbloodmoney-{version}-windows-x86_64"
     build = ROOT / "build/port/windows"
     directory = output / name
-    stage(directory, build / "openbloodmoney.exe", [], config, "windows", version)
+    # The crash handler reads openbloodmoney.pdb from beside the executable to name a backtrace.
+    stage(directory, build / "openbloodmoney.exe", [build / "openbloodmoney.pdb"], config, "windows", version)
     archive = output / f"{name}.zip"
     zip_directory(archive, directory, name)
-    symbols = output / f"{name}-pdb.zip"
-    with zipfile.ZipFile(symbols, "w", zipfile.ZIP_DEFLATED) as packed:
-        packed.write(build / "openbloodmoney.pdb", "openbloodmoney.pdb")
-    return [archive, symbols]
+    return [archive]
+
+
+def package_web(config, version, output):
+    name = f"openbloodmoney-{version}-web"
+    build = ROOT / "build/port/web"
+    directory = output / name
+    # The built-in and bundled mods are preloaded into openbloodmoney.data.
+    files = [build / f"openbloodmoney.{suffix}" for suffix in ("html", "js", "wasm", "data")]
+    stage(directory, None, files, config, "web", version, start="openbloodmoney.html", notes=WEB_NOTES)
+    # Drop the DWARF sections; the name section stays, so a backtrace still names functions.
+    strip = emsdk_root(config) / "upstream/bin/llvm-strip"
+    subprocess.run([str(strip), "--strip-debug", str(directory / "openbloodmoney.wasm")], check=True)
+    archive = output / f"{name}.zip"
+    zip_directory(archive, directory, name)
+    return [archive]
 
 
 def bundle_version(version):
@@ -242,7 +271,7 @@ def package_macos(config, version, output):
 
 def main():
     parser = argparse.ArgumentParser(description=DESCRIPTION, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("target", choices=("linux", "windows", "macos"))
+    parser.add_argument("target", choices=("linux", "windows", "macos", "web"))
     parser.add_argument("--version", default=None)
     parser.add_argument("--output", type=Path, default=ROOT / "build/release")
     arguments = parser.parse_args()
@@ -253,6 +282,8 @@ def main():
         packages = package_linux(config, version, arguments.output)
     elif arguments.target == "macos":
         packages = package_macos(config, version, arguments.output)
+    elif arguments.target == "web":
+        packages = package_web(config, version, arguments.output)
     else:
         packages = package_windows(config, version, arguments.output)
     for path in packages:

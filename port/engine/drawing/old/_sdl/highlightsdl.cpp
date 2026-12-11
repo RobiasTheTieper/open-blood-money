@@ -89,6 +89,8 @@ struct SHighlightGpuSDL {
     SDL_GPUGraphicsPipeline *apPipelines[HIGHLIGHT_PIPELINE_COUNT];
     SDL_GPUTexture *pMask;
     SDL_GPUSampler *pPointSampler;
+    uint32 lViewWidth;
+    uint32 lViewHeight;
     bool bOpen;
     bool bFailed;
 };
@@ -382,10 +384,40 @@ void HighlightClose(SDL_GPUDevice *pDevice)
     s_bHaveMainCamera = false;
 }
 
+static SDL_GPUTexture *CreateMask(SGpuSDL *pGpu)
+{
+    SDL_GPUTextureCreateInfo Info;
+    SDL_zero(Info);
+    Info.type = SDL_GPU_TEXTURETYPE_2D;
+    Info.format = pGpu->ColorFormat;
+    Info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+    Info.width = GpuView().lWidth;
+    Info.height = GpuView().lHeight;
+    Info.layer_count_or_depth = 1;
+    Info.num_levels = 1;
+    s_Gpu.lViewWidth = Info.width;
+    s_Gpu.lViewHeight = Info.height;
+    return SDL_CreateGPUTexture(pGpu->pDevice, &Info);
+}
+
+// The mask follows the picture's size. A size whose mask could not be created
+// turns the highlight off until the picture changes size again.
+static bool HighlightFollowView()
+{
+    if (s_Gpu.lViewWidth == GpuView().lWidth && s_Gpu.lViewHeight == GpuView().lHeight)
+        return s_Gpu.pMask != 0;
+    if (s_Gpu.pMask)
+        SDL_ReleaseGPUTexture(s_Gpu.pGpu->pDevice, s_Gpu.pMask);
+    s_Gpu.pMask = CreateMask(s_Gpu.pGpu);
+    return s_Gpu.pMask != 0;
+}
+
 static bool HighlightOpen(SGpuSDL *pGpu)
 {
-    if (s_Gpu.bOpen || s_Gpu.bFailed)
-        return s_Gpu.bOpen;
+    if (s_Gpu.bOpen)
+        return HighlightFollowView();
+    if (s_Gpu.bFailed)
+        return false;
     s_Gpu.bFailed = true;
     if (!pGpu || !pGpu->pDevice || !pGpu->bDepthSampler)
         return false;
@@ -412,16 +444,7 @@ static bool HighlightOpen(SGpuSDL *pGpu)
         bReady = s_Gpu.apPipelines[HIGHLIGHT_CLEAR] && s_Gpu.apPipelines[HIGHLIGHT_PC_MASK];
     }
     if (bReady) {
-        SDL_GPUTextureCreateInfo Info;
-        SDL_zero(Info);
-        Info.type = SDL_GPU_TEXTURETYPE_2D;
-        Info.format = pGpu->ColorFormat;
-        Info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
-        Info.width = GpuView().lWidth;
-        Info.height = GpuView().lHeight;
-        Info.layer_count_or_depth = 1;
-        Info.num_levels = 1;
-        s_Gpu.pMask = SDL_CreateGPUTexture(pDevice, &Info);
+        s_Gpu.pMask = CreateMask(pGpu);
         bReady = s_Gpu.pMask != 0;
     }
     if (bReady) {

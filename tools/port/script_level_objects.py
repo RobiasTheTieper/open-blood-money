@@ -16,6 +16,7 @@ image a saved game stores offsets into) and restores it each time the level load
     ELF64        obm_scripts_LEVEL (between __start_ and __stop_ symbols)
     x86-64 COFF  .data$obm_scripts_LEVEL_m (between _a and _z markers)
     Mach-O       __DATA,__obm_LEVEL (between section$start$ and section$end$ symbols)
+    WebAssembly  data segment obm_scripts_LEVEL (between __start_ and __stop_ symbols)
 
 A reference to __obm_level_OTHER__NAME (SCRIPT_LEVEL_SYMBOL in the port's script
 patches, which every level compiles) names the symbol NAME of the level OTHER. In
@@ -72,15 +73,35 @@ MACHO_DATA_SECTIONS = {
 }
 
 
+WASM_MAGIC = b"\0asm"
+WASM_CUSTOM_SECTION = 0
+WASM_SEGMENT_INFO = 5
+WASM_SYMBOL_TABLE = 8
+WASM_SYMBOL_FUNCTION = 0
+WASM_SYMBOL_DATA = 1
+WASM_SYMBOL_GLOBAL = 2
+WASM_SYMBOL_SECTION = 3
+WASM_SYMBOL_BINDING_LOCAL = 0x2
+WASM_SYMBOL_UNDEFINED = 0x10
+WASM_SYMBOL_EXPLICIT_NAME = 0x40
+WASM_SYMBOL_TLS = 0x100
+WASM_SEGMENT_STRINGS = 0x1
+WASM_SEGMENT_TLS = 0x2
+WASM_INIT_FUNCS = 6
+WASM_RELOC_TYPE_INDEX_LEB = 6
+WASM_RELOCS_WITH_ADDEND = {3, 4, 5, 8, 9, 11, 14, 15, 16, 17, 21, 22, 23, 25}
+
+
 LEVEL_SYMBOL = "__obm_level_"
 ABSENT_SYMBOL = "OpenBloodScriptAbsent"
+ABSENT_DATA_SYMBOL = "OpenBloodScriptAbsentData"
 
 
 def symbol_prefix(level):
     return f"__obm_{level}_"
 
 
-def level_symbol(name, level, names):
+def level_symbol(name, level, names, absent=ABSENT_SYMBOL):
     """The name a reference to __obm_level_OWNER__SYMBOL takes in LEVEL's objects, or None
     for any other name. NAMES are the symbols LEVEL defines."""
     if not name.startswith(LEVEL_SYMBOL):
@@ -89,7 +110,7 @@ def level_symbol(name, level, names):
     if not owner or not separator or not symbol:
         raise ValueError(f"{name} names no level and symbol")
     if owner != level:
-        symbol = ABSENT_SYMBOL
+        symbol = absent
     if symbol not in names:
         raise ValueError(f"{name}: level {level} defines no {symbol}")
     return symbol_prefix(level) + symbol
@@ -361,15 +382,323 @@ def macho_rewrite(data, level, names):
     return bytes(out)
 
 
+def is_wasm(data):
+    return data[:4] == WASM_MAGIC
+
+
+def read_uleb(data, at):
+    value = 0
+    shift = 0
+    while True:
+        byte = data[at]
+        at += 1
+        value |= (byte & 0x7F) << shift
+        shift += 7
+        if not byte & 0x80:
+            return value, at
+
+
+def uleb(value):
+    out = bytearray()
+    while True:
+        byte = value & 0x7F
+        value >>= 7
+        out.append(byte | (0x80 if value else 0))
+        if not value:
+            return bytes(out)
+
+
+def read_name(data, at):
+    size, at = read_uleb(data, at)
+    return bytes(data[at:at + size]).decode(), at + size
+
+
+def name_bytes(text):
+    encoded = text.encode()
+    return uleb(len(encoded)) + encoded
+
+
+def wasm_sections(data):
+    at = 8
+    while at < len(data):
+        kind = data[at]
+        size, payload = read_uleb(data, at + 1)
+        yield kind, at, payload, payload + size
+        at = payload + size
+
+
+def wasm_linking(data):
+    for kind, start, payload, end in wasm_sections(data):
+        if kind != WASM_CUSTOM_SECTION:
+            continue
+        name, body = read_name(data, payload)
+        if name == "linking":
+            return start, body, end
+    raise ValueError("the object has no linking section")
+
+
+def wasm_subsections(data, body, end):
+    _, at = read_uleb(data, body)
+    while at < end:
+        kind = data[at]
+        size, payload = read_uleb(data, at + 1)
+        yield kind, payload, payload + size
+        at = payload + size
+
+
+def wasm_symbols(data, payload):
+    count, at = read_uleb(data, payload)
+    for _ in range(count):
+        start = at
+        kind = data[at]
+        flags, at = read_uleb(data, at + 1)
+        index = None
+        name = None
+        tail = b""
+        if kind == WASM_SYMBOL_DATA:
+            name, at = read_name(data, at)
+            if not flags & WASM_SYMBOL_UNDEFINED:
+                tail_start = at
+                for _ in range(3):
+                    _, at = read_uleb(data, at)
+                tail = bytes(data[tail_start:at])
+        elif kind == WASM_SYMBOL_SECTION:
+            index, at = read_uleb(data, at)
+        else:
+            index, at = read_uleb(data, at)
+            if not flags & WASM_SYMBOL_UNDEFINED or flags & WASM_SYMBOL_EXPLICIT_NAME:
+                name, at = read_name(data, at)
+        yield {"kind": kind, "flags": flags, "index": index, "name": name, "tail": tail, "raw": bytes(data[start:at])}
+
+
+def wasm_symbol_table(data):
+    _, body, end = wasm_linking(data)
+    for kind, payload, _ in wasm_subsections(data, body, end):
+        if kind == WASM_SYMBOL_TABLE:
+            return list(wasm_symbols(data, payload))
+    return []
+
+
+def wasm_import_entries(data, payload):
+    count, at = read_uleb(data, payload)
+    for _ in range(count):
+        start = at
+        _, field_start = read_name(data, at)
+        field, at = read_name(data, field_start)
+        descriptor = at
+        import_kind = data[at]
+        at += 1
+        if import_kind == 0:
+            _, at = read_uleb(data, at)
+        elif import_kind == 1:
+            at += 1
+            limits = data[at]
+            _, at = read_uleb(data, at + 1)
+            if limits & 1:
+                _, at = read_uleb(data, at)
+        elif import_kind == 2:
+            limits = data[at]
+            _, at = read_uleb(data, at + 1)
+            if limits & 1:
+                _, at = read_uleb(data, at)
+        elif import_kind == 3:
+            at += 2
+        elif import_kind == 4:
+            at += 1
+            _, at = read_uleb(data, at)
+        yield {"start": start, "field_start": field_start, "field": field, "descriptor": descriptor,
+               "kind": import_kind, "end": at}
+
+
+def wasm_imported_names(data):
+    names = {}
+    for kind, _, payload, _ in wasm_sections(data):
+        if kind != 2:
+            continue
+        indexes = {0: 0, 1: 0, 2: 0, 3: 0, 4: 0}
+        for entry in wasm_import_entries(data, payload):
+            names[(entry["kind"], indexes[entry["kind"]])] = entry["field"]
+            indexes[entry["kind"]] += 1
+    return names
+
+
+def wasm_rename_function_imports(data, names):
+    for kind, start, payload, end in wasm_sections(data):
+        if kind != 2:
+            continue
+        entries = list(wasm_import_entries(data, payload))
+        body = bytearray(uleb(len(entries)))
+        for entry in entries:
+            field = names.get(entry["field"], entry["field"]) if entry["kind"] == 0 else entry["field"]
+            body += data[entry["start"]:entry["field_start"]] + name_bytes(field) + data[entry["descriptor"]:entry["end"]]
+        return bytes(data[:start]) + bytes([2]) + uleb(len(body)) + bytes(body) + bytes(data[end:])
+    return bytes(data)
+
+
+def wasm_symbol_name(symbol, imports):
+    if symbol["name"] is not None:
+        return symbol["name"]
+    import_kind = {WASM_SYMBOL_FUNCTION: 0, WASM_SYMBOL_GLOBAL: 3}.get(symbol["kind"], -1)
+    return imports.get((import_kind, symbol["index"]))
+
+
+def wasm_defined(data):
+    names = set()
+    for symbol in wasm_symbol_table(data):
+        if symbol["kind"] == WASM_SYMBOL_SECTION or symbol["flags"] & (WASM_SYMBOL_BINDING_LOCAL | WASM_SYMBOL_UNDEFINED):
+            continue
+        if symbol["flags"] & WASM_SYMBOL_TLS:
+            raise ValueError(f"{symbol['name']} holds thread-local data")
+        names.add(symbol["name"])
+    return names
+
+
+def wasm_symbol_bytes(symbol, name):
+    flags = symbol["flags"]
+    if symbol["kind"] == WASM_SYMBOL_DATA:
+        return bytes([symbol["kind"]]) + uleb(flags) + name_bytes(name) + symbol["tail"]
+    if flags & WASM_SYMBOL_UNDEFINED:
+        flags |= WASM_SYMBOL_EXPLICIT_NAME
+    return bytes([symbol["kind"]]) + uleb(flags) + uleb(symbol["index"]) + name_bytes(name)
+
+
+def wasm_final_name(symbol, level, names, imports):
+    name = wasm_symbol_name(symbol, imports)
+    if symbol["kind"] == WASM_SYMBOL_SECTION or symbol["flags"] & WASM_SYMBOL_BINDING_LOCAL or not name:
+        return None
+    if name in names:
+        return symbol_prefix(level) + name
+    absent = ABSENT_DATA_SYMBOL if symbol["kind"] == WASM_SYMBOL_DATA else ABSENT_SYMBOL
+    return level_symbol(name, level, names, absent)
+
+
+def wasm_symbol_plan(symbols, level, names, imports):
+    finals = [wasm_final_name(symbol, level, names, imports) for symbol in symbols]
+    keepers = {}
+    for index, (symbol, final) in enumerate(zip(symbols, finals)):
+        name = final or wasm_symbol_name(symbol, imports)
+        if symbol["kind"] == WASM_SYMBOL_SECTION or symbol["flags"] & WASM_SYMBOL_BINDING_LOCAL or not name:
+            continue
+        kept = keepers.get(name)
+        if kept is None or (symbols[kept]["flags"] & WASM_SYMBOL_UNDEFINED and not symbol["flags"] & WASM_SYMBOL_UNDEFINED):
+            keepers[name] = index
+    remap = {}
+    kept = []
+    for index, (symbol, final) in enumerate(zip(symbols, finals)):
+        name = final or wasm_symbol_name(symbol, imports)
+        keeper = keepers.get(name, index) if name else index
+        if keeper != index:
+            continue
+        remap[index] = len(kept)
+        kept.append((symbol, final))
+    for index, symbol in enumerate(symbols):
+        if index not in remap:
+            name = finals[index] or wasm_symbol_name(symbol, imports)
+            remap[index] = remap[keepers[name]]
+    return kept, remap
+
+
+def wasm_symbol_table_bytes(kept):
+    out = bytearray(uleb(len(kept)))
+    for symbol, final in kept:
+        out += wasm_symbol_bytes(symbol, final) if final else symbol["raw"]
+    return bytes(out)
+
+
+def wasm_init_funcs_bytes(data, payload, remap):
+    count, at = read_uleb(data, payload)
+    out = bytearray(uleb(count))
+    for _ in range(count):
+        priority, at = read_uleb(data, at)
+        index, at = read_uleb(data, at)
+        out += uleb(priority) + uleb(remap[index])
+    return bytes(out)
+
+
+def skip_sleb(data, at):
+    while data[at] & 0x80:
+        at += 1
+    return at + 1
+
+
+def wasm_relocations_bytes(data, payload, end, remap):
+    target, at = read_uleb(data, payload)
+    count, at = read_uleb(data, at)
+    out = bytearray(uleb(target) + uleb(count))
+    for _ in range(count):
+        kind = data[at]
+        offset, at = read_uleb(data, at + 1)
+        index, at = read_uleb(data, at)
+        start = at
+        if kind in WASM_RELOCS_WITH_ADDEND:
+            at = skip_sleb(data, at)
+        if kind != WASM_RELOC_TYPE_INDEX_LEB:
+            index = remap[index]
+        out += bytes([kind]) + uleb(offset) + uleb(index) + bytes(data[start:at])
+    if at != end:
+        raise ValueError("a relocation section has trailing bytes")
+    return bytes(out)
+
+
+def wasm_rewrite_segments(data, payload, level):
+    count, at = read_uleb(data, payload)
+    out = bytearray(uleb(count))
+    for _ in range(count):
+        name, at = read_name(data, at)
+        alignment, at = read_uleb(data, at)
+        flags, at = read_uleb(data, at)
+        if flags & WASM_SEGMENT_TLS:
+            raise ValueError(f"{name} holds thread-local data")
+        if name.startswith(ELF_DATA_PREFIXES):
+            name = f"obm_scripts_{level}"
+            flags &= ~WASM_SEGMENT_STRINGS
+        out += name_bytes(name) + uleb(alignment) + uleb(flags)
+    return bytes(out)
+
+
+def wasm_rewrite(data, level, names):
+    imports = wasm_imported_names(data)
+    remap = {}
+    out = bytearray(data[:8])
+    for kind, start, payload, end in wasm_sections(data):
+        content = None
+        if kind == WASM_CUSTOM_SECTION:
+            name, body = read_name(data, payload)
+            if name == "linking":
+                version, _ = read_uleb(data, body)
+                content = bytearray(name_bytes(name) + uleb(version))
+                for subsection, sub_payload, sub_end in wasm_subsections(data, body, end):
+                    part = bytes(data[sub_payload:sub_end])
+                    if subsection == WASM_SYMBOL_TABLE:
+                        kept, remap = wasm_symbol_plan(list(wasm_symbols(data, sub_payload)), level, names, imports)
+                        part = wasm_symbol_table_bytes(kept)
+                    elif subsection == WASM_SEGMENT_INFO:
+                        part = wasm_rewrite_segments(data, sub_payload, level)
+                    elif subsection == WASM_INIT_FUNCS:
+                        part = wasm_init_funcs_bytes(data, sub_payload, remap)
+                    content += bytes([subsection]) + uleb(len(part)) + part
+            elif name.startswith("reloc."):
+                content = name_bytes(name) + wasm_relocations_bytes(data, body, end, remap)
+        if content is None:
+            out += data[start:end]
+        else:
+            out += bytes([kind]) + uleb(len(content)) + content
+    return bytes(out)
+
+
 def defined_names(data):
     if is_elf(data):
         return elf_defined(data)
+    if is_wasm(data):
+        return wasm_defined(data)
     return macho_defined(data) if is_macho(data) else coff_defined(data)
 
 
 def rewrite(data, level, names):
     if is_elf(data):
         return elf_rewrite(data, level, names)
+    if is_wasm(data):
+        return wasm_rewrite(data, level, names)
     return macho_rewrite(data, level, names) if is_macho(data) else coff_rewrite(data, level, names)
 
 

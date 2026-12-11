@@ -48,9 +48,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: linux
-          path: |
-            build/release/*.tar.gz
-            build/release/*.tar.xz
+          path: build/release/*.tar.gz
           if-no-files-found: error
 
   windows:
@@ -110,6 +108,37 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: macos
+          path: build/release/*.zip
+          if-no-files-found: error
+
+  web:
+    name: Web (WebGPU)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install the build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build
+      - uses: actions/cache@v6
+        with:
+          path: tools/third_party/port
+          key: port-web-ubuntu-24.04-${{ hashFiles('port/port.json', 'port/patches/**', 'tools/port/setup_port.py') }}
+      - name: Install Emscripten, SDL3 with WebGPU, zlib, FFmpeg, Dear ImGui, Lua, dxc and naga
+        run: python3 tools/port/setup_port.py --target web
+      - name: Check that the generated WGSL shaders are up to date
+        run: python3 tools/port/build_shaders.py --check --wgsl
+      - name: Build the port
+        run: python3 tools/port/build_port.py --target web --version "$GITHUB_REF_NAME"
+      - name: Package
+        run: python3 tools/port/package_release.py web --version "$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web
           path: build/release/*.zip
           if-no-files-found: error
 
@@ -187,7 +216,7 @@ jobs:
 
   publish:
     name: Publish the release
-    needs: [windows, linux, macos, ios, android]
+    needs: [windows, linux, macos, web, ios, android]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

@@ -348,7 +348,7 @@ void ZOldDrawPS2::UpdateAnimatedTextures() {
 
 // The recovered SDK headers do not carry a prototype for the klib cache
 // control service yet, so state its original C interface here.
-extern "C" void FlushCache(int mode);
+extern "C" int FlushCache(int mode);
 
 // 0x0029a830: ZOldDrawPS2::RoomCreate (32 bytes)
 // The generic drawing base registers the room and its draw entries; the PS2

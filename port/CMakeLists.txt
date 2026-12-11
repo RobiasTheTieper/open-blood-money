@@ -35,6 +35,10 @@ endif()
 if(ANDROID)
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 endif()
+if(EMSCRIPTEN)
+    add_compile_options(-fwasm-exceptions -sSUPPORT_LONGJMP=wasm)
+    add_link_options(-fwasm-exceptions -sSUPPORT_LONGJMP=wasm)
+endif()
 find_package(ZLIB REQUIRED)
 string(JSON OB_ZLIB_VERSION GET "${OB_PORT_JSON}" zlib version)
 set(OB_MINIZIP_DIR "${OB_ROOT}/tools/third_party/port/src/zlib-${OB_ZLIB_VERSION}/contrib/minizip")
@@ -152,7 +156,7 @@ ob_game_flags(openblood_game)
 add_library(openblood_port_engine OBJECT ${OB_PORT_ENGINE_SOURCES})
 ob_game_flags(openblood_port_engine)
 
-if(NOT ANDROID AND NOT IOS)
+if(NOT ANDROID AND NOT IOS AND NOT EMSCRIPTEN)
 enable_testing()
 add_executable(openblood_native_asm_test "${OB_ROOT}/tools/port/tests/native_asm_test.cpp"
     "${OB_ROOT}/src/engine/drawing/old/_ps2/BoneMatFixPS2.cpp"
@@ -326,6 +330,21 @@ if(EXISTS "${OB_DXC}" AND EXISTS "${OB_SPIRV_CROSS}")
         VERBATIM)
 endif()
 list(APPEND OB_PLATFORM_SOURCES "${OB_SHADER_OUTPUT}")
+if(EMSCRIPTEN)
+    string(JSON OB_NAGA_VERSION GET "${OB_PORT_JSON}" naga version)
+    set(OB_NAGA "${OB_ROOT}/tools/third_party/port/naga-${OB_NAGA_VERSION}/bin/naga" CACHE FILEPATH "naga shader translator")
+    set(OB_WGSL_OUTPUT "${CMAKE_CURRENT_SOURCE_DIR}/shaders/generated/shaderswgsl_generated.cpp")
+    if(EXISTS "${OB_DXC}" AND EXISTS "${OB_NAGA}")
+        add_custom_command(
+            OUTPUT "${OB_WGSL_OUTPUT}"
+            COMMAND "${Python3_EXECUTABLE}" "${OB_ROOT}/tools/port/build_shaders.py" --wgsl
+                --dxc "${OB_DXC}" --naga "${OB_NAGA}" --manifest "${OB_SHADER_MANIFEST}"
+                --work "${CMAKE_CURRENT_BINARY_DIR}/shaders" --wgsl-output "${OB_WGSL_OUTPUT}"
+            DEPENDS ${OB_SHADER_SOURCES} "${OB_SHADER_MANIFEST}" "${OB_ROOT}/tools/port/build_shaders.py"
+            VERBATIM)
+    endif()
+    list(APPEND OB_PLATFORM_SOURCES "${OB_WGSL_OUTPUT}")
+endif()
 if(IOS)
     enable_language(OBJC)
     list(APPEND OB_PLATFORM_SOURCES mobile/sharedsaves.m mobile/filepicker.m mobile/haptics.m)
@@ -463,6 +482,30 @@ if(ANDROID)
     add_library(openbloodmoney SHARED EXCLUDE_FROM_ALL ${OB_LINK_OBJECTS})
     # Keep the port's strong overrides in this library and avoid interposing on SDL.
     target_link_options(openbloodmoney PRIVATE -Wl,-Bsymbolic)
+elseif(EMSCRIPTEN)
+    add_executable(openbloodmoney EXCLUDE_FROM_ALL ${OB_LINK_OBJECTS})
+    set_target_properties(openbloodmoney PROPERTIES SUFFIX ".html")
+    set(OB_WEB_SHELL "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html")
+    set(OB_WEB_LIBRARY "${CMAKE_CURRENT_SOURCE_DIR}/web/library.js")
+    find_library(OB_DAWN_LIBRARY obm_dawn REQUIRED)
+    target_link_libraries(openbloodmoney PRIVATE "${OB_DAWN_LIBRARY}")
+    target_link_options(openbloodmoney PRIVATE
+        -sJSPI=1
+        -sALLOW_MEMORY_GROWTH=1
+        -sINITIAL_MEMORY=268435456
+        -sMAXIMUM_MEMORY=4294967296
+        -sSTACK_SIZE=8388608
+        -sFORCE_FILESYSTEM=1
+        -sEXIT_RUNTIME=0
+        -sENVIRONMENT=web
+        -sEXPORTED_RUNTIME_METHODS=FS,callMain
+        -lidbfs.js
+        -Wl,--wrap=SDL_IOFromFile
+        "--js-library=${OB_WEB_LIBRARY}"
+        "--shell-file=${OB_WEB_SHELL}"
+        "--preload-file=${CMAKE_CURRENT_SOURCE_DIR}/builtin_mods@/builtin_mods"
+        "--preload-file=${CMAKE_CURRENT_SOURCE_DIR}/bundled_mods@/bundled_mods")
+    set_property(TARGET openbloodmoney APPEND PROPERTY LINK_DEPENDS "${OB_WEB_SHELL}" "${OB_WEB_LIBRARY}")
 elseif(IOS)
     add_executable(openbloodmoney MACOSX_BUNDLE EXCLUDE_FROM_ALL ${OB_LINK_OBJECTS})
     set_target_properties(openbloodmoney PROPERTIES
@@ -500,7 +543,7 @@ endif()
 if(APPLE AND NOT IOS)
     target_link_options(openbloodmoney PRIVATE "-Wl,-unexported_symbols_list,${CMAKE_CURRENT_SOURCE_DIR}/openbloodmoney.exp")
     set_property(TARGET openbloodmoney APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/openbloodmoney.exp")
-elseif(UNIX AND NOT APPLE)
+elseif(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
     target_link_options(openbloodmoney PRIVATE "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/openbloodmoney.map")
     set_property(TARGET openbloodmoney APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/openbloodmoney.map")
 endif()

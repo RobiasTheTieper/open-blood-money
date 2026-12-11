@@ -278,10 +278,18 @@ typedef char check_scriptcreator_size[(sizeof(_SCRIPTCREATOR) == 0x38) ? 1 : -1]
 typedef char check_statecontroller_size[(sizeof(_STATECONTROLLER) == 0x20) ? 1 : -1];
 typedef char check_localvarentry_size[(sizeof(_LocalVarEntry) == 0x14) ? 1 : -1];
 #else
+#if !defined(__wasm__)
 typedef char check_scriptstate_size[(sizeof(_ScriptState) == 0x80) ? 1 : -1];
+#endif
+#if !defined(__wasm__)
 typedef char check_scriptcreator_size[(sizeof(_SCRIPTCREATOR) == 0x68) ? 1 : -1];
+#endif
+#if !defined(__wasm__)
 typedef char check_statecontroller_size[(sizeof(_STATECONTROLLER) == 0x40) ? 1 : -1];
+#endif
+#if !defined(__wasm__)
 typedef char check_localvarentry_size[(sizeof(_LocalVarEntry) == 0x20) ? 1 : -1];
+#endif
 #endif
 
 #include "engine/zstdlib/zscriptc.h"

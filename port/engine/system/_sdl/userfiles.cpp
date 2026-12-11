@@ -451,6 +451,11 @@ void UserCachePath(const char *pszName, char *pszPath)
             return;
         }
     }
+#elif defined(SDL_PLATFORM_EMSCRIPTEN)
+    if (!UserRootIsOverridden()) {
+        JoinPath("/cache/", pszName, pszPath);
+        return;
+    }
 #endif
     UserFilePath(pszName, pszPath);
 }

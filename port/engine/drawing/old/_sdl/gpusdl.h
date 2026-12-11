@@ -117,6 +117,7 @@ void GpuApplyDisplaySettings(SDL_GPUDevice *pDevice, SDL_Window *pWindow);
 // The present mode alone, from the vertical sync setting.
 void GpuApplyPresentMode(SDL_GPUDevice *pDevice, SDL_Window *pWindow);
 bool GpuOpen(SGpuSDL *pGpu);
+bool GpuFollowWindow(SGpuSDL *pGpu);
 // pReflectTarget, created the first time it is asked for.
 SDL_GPUTexture *GpuReflectTarget(SGpuSDL *pGpu);
 // pReflectDepthTarget, created the first time it is asked for.

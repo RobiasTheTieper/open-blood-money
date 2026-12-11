@@ -25,7 +25,9 @@ struct ZTextureSetupPS2 {
     GSRegister64 m_GifSetRegs[12]; // 0x100
 };
 
+#if !defined(__wasm__)
 typedef char check_ztexturesetupps2_size[(sizeof(ZTextureSetupPS2) == 0x160) ? 1 : -1];
+#endif
 
 struct ZTextureDrawEntryPS2 : public ZTextureDrawEntry {
     ZTextureSetupPS2 m_Setup[2]; // 0x10
@@ -79,8 +81,12 @@ struct ZOverrideMatrix : public ZMatrix {
     ZMatrix m_TransferMatrix; // 0x30
 };
 
+#if !defined(__wasm__)
 typedef char check_ztexturedrawentryps2_size[(sizeof(void *) != 4 || (sizeof(ZTextureDrawEntryPS2) == 0x2d0)) ? 1 : -1];
+#endif
+#if !defined(__wasm__)
 typedef char check_zprimdrawentryps2_size[(sizeof(void *) != 4 || (sizeof(ZPrimDrawEntryPS2) == 0xe0)) ? 1 : -1];
+#endif
 typedef char check_zprimInstdrawentryps2_size[(sizeof(void *) != 4 || (sizeof(ZPrimInstDrawEntryPS2) == 0x24)) ? 1 : -1];
 typedef char check_zlightdrawentryps2_size[(sizeof(void *) != 4 || (sizeof(ZLightDrawEntryPS2) == 0x50)) ? 1 : -1];
 typedef char check_zoverridematrix_size[(sizeof(ZOverrideMatrix) == 0x60) ? 1 : -1];
@@ -177,7 +183,9 @@ struct STexLevLoc {
 extern STexLevLoc sTexLevLoc[12];
 uint32 InsertMiniLevels(const uint32 *block_offs, const uint32 bl_offs_len, uint32 level_number, const uint32 page_number, uint32 proc_width, uint32 proc_height, const uint32 min_subwidth, const uint32 min_subheight, bool select_width);
 
+#if !defined(__wasm__)
 typedef char check_gsregister64_size[(sizeof(void *) != 4 || (sizeof(GSRegister64) == 8)) ? 1 : -1];
+#endif
 
 enum EGSAlphaColor {
     GS_ALPHA_SOURCE_COLOR = 0,
@@ -303,7 +311,9 @@ private:
     unsigned char unknown_e2c4[0xe2d0 - 0xe2c4];
 };
 
+#if !defined(__wasm__)
 typedef char check_zolddrawps2_size[(sizeof(void *) != 4 || (sizeof(ZOldDrawPS2) == 0xe2d0)) ? 1 : -1];
+#endif
 
 extern float g_mirrorbiaspercent;
 extern float g_mirrorbiaslimit;

@@ -75,6 +75,8 @@ struct SPostGpuSDL {
     // the GS scissor; without it a secondary view's pass covers the whole
     // picture (the one-frame sepia fill when the PIP opens and closes).
     uint32 Viewport[4];
+    uint32 lViewWidth;
+    uint32 lViewHeight;
     bool bOpen;
     bool bFailed;
 };

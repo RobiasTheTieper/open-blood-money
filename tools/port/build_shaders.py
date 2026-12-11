@@ -2,6 +2,7 @@
 import argparse
 import difflib
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -9,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from port_units import ROOT, load_port_config
-from setup_port import dxc_prefix, spirv_cross_prefix
+from setup_port import dxc_prefix, naga_prefix, spirv_cross_prefix
 
 STAGES = (('vertex', 'vs_6_0'), ('fragment', 'ps_6_0'))
 COUNTS = ('samplers', 'storage_textures', 'storage_buffers', 'uniform_buffers')
@@ -58,6 +59,64 @@ def convert_msl(spirv_cross, spirv_path, output):
     if result.returncode != 0:
         sys.exit(f'spirv-cross failed for {spirv_path}:\n{result.stderr}')
     return output.read_text()
+
+
+COMBINED = re.compile(r'\s*\[\[vk::combinedImageSampler\]\]\s*\[\[vk::binding\((\d+),\s*(\d+)\)\]\]\s*$')
+
+
+def wgsl_hlsl(text):
+    lines = []
+    pending = None
+    for line in text.splitlines():
+        match = COMBINED.match(line)
+        if match:
+            pending = (int(match.group(1)), int(match.group(2)))
+            continue
+        if pending:
+            slot, group = pending
+            binding = 2 * slot + (1 if line.lstrip().startswith('SamplerState') else 0)
+            lines.append(f'[[vk::binding({binding}, {group})]]')
+            pending = None
+        lines.append(line)
+    return '\n'.join(lines) + '\n'
+
+
+def convert_wgsl(naga, spirv_path, output):
+    result = subprocess.run([str(naga), "--keep-coordinate-space", str(spirv_path), str(output)], capture_output=True, text=True)
+    if result.returncode != 0:
+        sys.exit(f'naga failed for {spirv_path}:\n{result.stderr}')
+    return 'diagnostic(off, derivative_uniformity);\n' + output.read_text()
+
+
+def generate_wgsl(dxc, naga, manifest, work):
+    shaders = json.loads(manifest.read_text())
+    sources = work / 'wgsl'
+    sources.mkdir(parents=True, exist_ok=True)
+    for header in manifest.parent.glob('*.hlsli'):
+        (sources / header.name).write_text(header.read_text())
+    lines = ['#include "engine/drawing/old/_sdl/shaderssdl.h"', '']
+    records = []
+    for shader in shaders:
+        # Rewritten on every run: the work directory outlives a build, and a copy
+        # left from an earlier one would compile the shader as it was then.
+        source = sources / shader['source']
+        write_if_changed(source, wgsl_hlsl((manifest.parent / shader['source']).read_text()))
+        names = []
+        for stage, profile in STAGES:
+            name = f"{shader['name']}_{stage}"
+            spirv_path = sources / f'{name}.spv'
+            compile_stage(dxc, source, shader[stage]['entry'], profile, spirv_path)
+            wgsl = convert_wgsl(naga, spirv_path, sources / f'{name}.wgsl')
+            lines.append(f'static const char {name}_wgsl[] =')
+            lines.extend(string_rows(wgsl))
+            lines.append('    ;')
+            lines.append('')
+            names.append(f'{name}_wgsl')
+        records.append('    { %s, %s },' % tuple(names))
+    lines.append('const SShaderWgslSDL g_aShaderWgsl[] = {')
+    lines.extend(records)
+    lines.append('};')
+    return '\n'.join(lines) + '\n'
 
 
 def string_rows(text):
@@ -126,40 +185,60 @@ def resolve_paths(arguments):
     spirv_cross = arguments.spirv_cross or (spirv_cross_prefix(config) / 'bin/spirv-cross')
     manifest = arguments.manifest or (ROOT / 'port/shaders/shaders.json')
     output = arguments.output or (ROOT / 'port/shaders/generated/shaderssdl_generated.cpp')
-    return dxc, spirv_cross, manifest, output
+    naga = arguments.naga or (naga_prefix(config) / 'bin/naga')
+    wgsl_output = arguments.wgsl_output or (ROOT / 'port/shaders/generated/shaderswgsl_generated.cpp')
+    return dxc, spirv_cross, manifest, output, naga, wgsl_output
 
 
-def check_shaders(dxc, spirv_cross, manifest, output, work):
-    if not dxc.exists():
-        sys.exit(f'dxc not found at {dxc}; run make port-setup')
-    if not spirv_cross.exists():
-        sys.exit(f'spirv-cross not found at {spirv_cross}; run make port-setup')
+def check_output(output, text, scratch_dir):
     if not output.exists():
         sys.exit(f'generated shader file missing: {output}')
+    candidate = scratch_dir / output.name
+    candidate.write_text(text)
+    committed = output.read_text()
+    generated = candidate.read_text()
+    if committed == generated:
+        print(f'{output.relative_to(ROOT)} is up to date')
+        return 0
+    diff = list(difflib.unified_diff(
+        committed.splitlines(), generated.splitlines(),
+        fromfile=str(output.relative_to(ROOT)), tofile='regenerated', lineterm=''))
+    added = sum(1 for line in diff if line.startswith('+') and not line.startswith('+++'))
+    removed = sum(1 for line in diff if line.startswith('-') and not line.startswith('---'))
+    print(f'{output.relative_to(ROOT)} is stale: -{removed}/+{added} lines ({len(committed)} vs {len(generated)} bytes)',
+          file=sys.stderr)
+    for line in diff[:80]:
+        print(line, file=sys.stderr)
+    if len(diff) > 80:
+        print(f'... ({len(diff) - 80} more diff lines)', file=sys.stderr)
+    return 1
+
+
+def check_shaders(dxc, spirv_cross, manifest, output, naga, wgsl_output, work, wgsl_only):
+    """Compare the committed shader files with freshly generated ones. The native
+    blob needs dxc and SPIRV-Cross (make port-setup); the WGSL needs dxc and naga,
+    which only the web setup installs, so a plain check skips it without naga and
+    --check --wgsl checks it alone."""
+    if not dxc.exists():
+        sys.exit(f'dxc not found at {dxc}; run make port-setup')
+    if not wgsl_only and not spirv_cross.exists():
+        sys.exit(f'spirv-cross not found at {spirv_cross}; run make port-setup')
+    check_wgsl = wgsl_only or naga.exists()
+    if wgsl_only and not naga.exists():
+        sys.exit(f'naga not found at {naga}; run tools/port/setup_port.py --target web')
     (ROOT / 'build').mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='check-shaders-', dir=ROOT / 'build') as scratch:
         scratch_dir = Path(scratch)
         work_dir = work or (scratch_dir / 'work')
-        text = generate_shaders(dxc, spirv_cross, manifest, work_dir)
-        candidate = scratch_dir / output.name
-        candidate.write_text(text)
-        committed = output.read_text()
-        generated = candidate.read_text()
-        if committed == generated:
-            print(f'{output.relative_to(ROOT)} is up to date')
-            return 0
-        diff = list(difflib.unified_diff(
-            committed.splitlines(), generated.splitlines(),
-            fromfile=str(output.relative_to(ROOT)), tofile='regenerated', lineterm=''))
-        added = sum(1 for line in diff if line.startswith('+') and not line.startswith('+++'))
-        removed = sum(1 for line in diff if line.startswith('-') and not line.startswith('---'))
-        print(f'{output.relative_to(ROOT)} is stale: -{removed}/+{added} lines ({len(committed)} vs {len(generated)} bytes)',
-              file=sys.stderr)
-        for line in diff[:80]:
-            print(line, file=sys.stderr)
-        if len(diff) > 80:
-            print(f'... ({len(diff) - 80} more diff lines)', file=sys.stderr)
-        return 1
+        status = 0
+        if not wgsl_only:
+            status = check_output(output, generate_shaders(dxc, spirv_cross, manifest, work_dir), scratch_dir)
+        if check_wgsl:
+            status = check_output(wgsl_output, generate_wgsl(dxc, naga, manifest, work_dir), scratch_dir) or status
+        else:
+            print(f'{wgsl_output.relative_to(ROOT)} not checked: naga is not installed '
+                  '(tools/port/setup_port.py --target web installs it)')
+        return status
 
 
 def main():
@@ -169,16 +248,25 @@ def main():
     parser.add_argument('--manifest', type=Path)
     parser.add_argument('--work', type=Path)
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--naga', type=Path)
+    parser.add_argument('--wgsl-output', type=Path)
+    parser.add_argument('--wgsl', action='store_true')
     parser.add_argument('--check', action='store_true')
     arguments = parser.parse_args()
-    dxc, spirv_cross, manifest, output = resolve_paths(arguments)
+    dxc, spirv_cross, manifest, output, naga, wgsl_output = resolve_paths(arguments)
     if arguments.check:
-        return check_shaders(dxc, spirv_cross, manifest, output, arguments.work)
+        return check_shaders(dxc, spirv_cross, manifest, output, naga, wgsl_output, arguments.work, arguments.wgsl)
     work = arguments.work or (ROOT / 'build/port/cmake/shaders')
-    text = generate_shaders(dxc, spirv_cross, manifest, work)
+    if arguments.wgsl:
+        write_if_changed(wgsl_output, generate_wgsl(dxc, naga, manifest, work))
+        return 0
+    write_if_changed(output, generate_shaders(dxc, spirv_cross, manifest, work))
+    return 0
+
+
+def write_if_changed(output, text):
     if not output.exists() or output.read_text() != text:
         output.write_text(text)
-    return 0
 
 
 if __name__ == '__main__':

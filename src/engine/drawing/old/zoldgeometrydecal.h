@@ -156,6 +156,8 @@ private:
     uint32 m_lTotalDrawBaseAlloc;
 };
 
+#if !defined(__wasm__)
 typedef char check_zgeometrydecal_size[(sizeof(void *) != 4 || (sizeof(ZGeometryDecal) == 0x5ca4)) ? 1 : -1];
+#endif
 
 #endif

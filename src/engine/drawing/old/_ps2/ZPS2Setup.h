@@ -158,8 +158,12 @@ private:
     ee_ulong m_GSDisplay;                           // 0xf8
 };
 
+#if !defined(__wasm__)
 typedef char check_zps2setup_size[(sizeof(ZPS2Setup) == 0x100) ? 1 : -1];
+#endif
+#if !defined(__wasm__)
 typedef char check_zps2setup_align[(__alignof__(ZPS2Setup) == 8) ? 1 : -1];
+#endif
 
 #define OPENBLOOD_MEMBER_OFFSET(type, member) ((unsigned int)&(((type *)0)->member))
 

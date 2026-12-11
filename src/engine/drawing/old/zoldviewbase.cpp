@@ -33,7 +33,7 @@ int g_totaltocheck = 0;
 
 int g_totalvisi = 0;
 
-extern "C" void FlushCache(int lMode);
+extern "C" int FlushCache(int lMode);
 extern "C" bool RainRoomVisi(const float *pClipPlanes, const float *p0, const float *m0, const float *s0, uint32 lNrClipPlanes, float fRadius);
 
 uint32 *g_pCurrentScan = 0;

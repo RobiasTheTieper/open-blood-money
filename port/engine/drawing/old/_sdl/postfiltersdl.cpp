@@ -297,10 +297,45 @@ static void PostGpuClose(SPostGpuSDL *pPost)
     SDL_zerop(pPost);
 }
 
+// The picture-sized textures (those with a divisor) follow the picture's size.
+// A size whose textures could not all be created turns the filters off until
+// the picture changes size again.
+static bool PostViewReady(const SPostGpuSDL *pPost)
+{
+    for (uint32 i = 0; i != POST_TEXTURE_COUNT; i++) {
+        if (s_aPostTextures[i].lDivisor && !pPost->apTextures[i])
+            return false;
+    }
+    return true;
+}
+
+static bool PostViewTextures(SPostGpuSDL *pPost)
+{
+    SDL_GPUDevice *pDevice = pPost->pGpu->pDevice;
+    const SDL_GPUTextureFormat FloatFormat = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+    bool bReady = true;
+    for (uint32 i = 0; i != POST_TEXTURE_COUNT; i++) {
+        if (!s_aPostTextures[i].lDivisor)
+            continue;
+        if (pPost->apTextures[i])
+            SDL_ReleaseGPUTexture(pDevice, pPost->apTextures[i]);
+        const bool bFloat = pPost->bFloatBlur && (i == POST_TEXTURE_HALF || i == POST_TEXTURE_SCRATCH);
+        pPost->apTextures[i] = CreatePostTexture(pDevice, bFloat ? FloatFormat : pPost->pGpu->ColorFormat, &s_aPostTextures[i]);
+        bReady = bReady && pPost->apTextures[i];
+    }
+    pPost->lViewWidth = GpuView().lWidth;
+    pPost->lViewHeight = GpuView().lHeight;
+    return bReady;
+}
+
 static bool PostGpuOpen(SPostGpuSDL *pPost, SGpuSDL *pGpu)
 {
-    if (pPost->bOpen || pPost->bFailed)
-        return pPost->bOpen;
+    if (pPost->bOpen && pPost->lViewWidth == GpuView().lWidth && pPost->lViewHeight == GpuView().lHeight)
+        return PostViewReady(pPost);
+    if (pPost->bOpen)
+        return PostViewTextures(pPost);
+    if (pPost->bFailed)
+        return false;
     pPost->bFailed = true;
     const SShaderBlobSDL *pBlob = ShaderBlobSDL("postfilter");
     if (!pGpu || !pGpu->pDevice || !pBlob)
@@ -325,10 +360,12 @@ static bool PostGpuOpen(SPostGpuSDL *pPost, SGpuSDL *pGpu)
         }
     }
     for (uint32 i = 0; bReady && i != POST_TEXTURE_COUNT; i++) {
-        bool bFloat = pPost->bFloatBlur && (i == POST_TEXTURE_HALF || i == POST_TEXTURE_SCRATCH);
-        pPost->apTextures[i] = CreatePostTexture(pDevice, bFloat ? FloatFormat : pGpu->ColorFormat, &s_aPostTextures[i]);
-        bReady = pPost->apTextures[i] != 0;
+        if (!s_aPostTextures[i].lDivisor) {
+            pPost->apTextures[i] = CreatePostTexture(pDevice, pGpu->ColorFormat, &s_aPostTextures[i]);
+            bReady = pPost->apTextures[i] != 0;
+        }
     }
+    bReady = bReady && PostViewTextures(pPost);
     pPost->pClampSampler = CreatePostSampler(pDevice, SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE);
     pPost->pRepeatSampler = CreatePostSampler(pDevice, SDL_GPU_SAMPLERADDRESSMODE_REPEAT);
     pPost->pQuadBuffer = CreatePostBuffer(pDevice, POST_QUAD_VERTICES * sizeof(SPostVertexSDL));
