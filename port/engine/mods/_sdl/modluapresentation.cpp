@@ -1805,9 +1805,13 @@ static int LuaCameraSetOverride(lua_State *L)
     const float fFovScale = static_cast<float>(luaL_optnumber(L, 7, 1.0));
     // move_camera: the game's main camera goes there too, so the rooms it
     // sees and the visibility follow (a free camera while the game is paused).
+    bool bRenderOnly = false;
     bool bMove = false;
     float fHorizontalFov = 0.0f;
     if (lua_istable(L, 8)) {
+        lua_getfield(L, 8, "render_only");
+        bRenderOnly = lua_toboolean(L, -1) != 0;
+        lua_pop(L, 1);
         lua_getfield(L, 8, "move_camera");
         bMove = lua_toboolean(L, -1) != 0;
         lua_pop(L, 1);
@@ -1827,7 +1831,8 @@ static int LuaCameraSetOverride(lua_State *L)
     g_ModLua.vCamOvTarget[2] = vTarget[2];
     g_ModLua.fCamOvFovScale = fFovScale;
     g_ModLua.bCamOverride = true;
-    g_ModLua.bCamOvMove = bMove;
+    g_ModLua.bCamRenderOnly = bRenderOnly;
+    g_ModLua.bCamOvMove = bMove || bRenderOnly;
     g_ModLua.fCamOvHorizontalFov = fHorizontalFov;
     return 0;
 }
@@ -1836,6 +1841,7 @@ static int LuaCameraClearOverride(lua_State *)
 {
     g_ModLua.bCamOverride = false;
     g_ModLua.bCamOvMove = false;
+    g_ModLua.bCamRenderOnly = false;
     return 0;
 }
 
@@ -2426,10 +2432,11 @@ void ModRuntimeHudDraw()
     }
 
     // 5. Custom [E] Context Action prompt
-    if (g_ModLua.lNearestAction >= 0 && g_ModLua.aActions[g_ModLua.lNearestAction].bActive) {
+    if (g_ModLua.lNearestAction >= 0 && !g_ModLua.abHudHidden[ModHudElementIndex("actions")] && g_ModLua.aActions[g_ModLua.lNearestAction].bActive) {
         const SModContextAction &A = g_ModLua.aActions[g_ModLua.lNearestAction];
         char szPrompt[128];
-        SDL_snprintf(szPrompt, sizeof(szPrompt), "[%s]  %s", SDL_GetScancodeName(A.Key), A.szLabel);
+        bool bPad;
+        SDL_snprintf(szPrompt, sizeof(szPrompt), "%s[%s]  %s", A.fHold > 0 ? "HOLD " : "", ModActionButton(A, &bPad), A.szLabel);
         float fSz = Picture.fHeight * 0.024f;
         ImVec2 TSz = HudTextSize(HudCondensed(), fSz, szPrompt);
         float padX = Picture.fHeight * 0.020f;

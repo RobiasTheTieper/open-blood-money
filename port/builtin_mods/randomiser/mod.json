@@ -5,6 +5,7 @@
   "version": "4.0.0",
   "author": "Open Blood Money",
   "category": "gamemode",
+  "entry": { "library": "openblood.contracts.lua" },
   "description": "Plays a main mission with new targets, kill conditions and complications, and optionally a random start, a random exit, a random loadout and shuffled items, from shareable codes. It has its own entry on the launcher's main menu.",
   "gamemode": { "title": "Randomiser", "main_menu": true },
   "settings": [

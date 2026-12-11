@@ -60,6 +60,15 @@ int32 PortModMapEntries(const SModMapEntry **ppEntries)
     return s_lEntryCount;
 }
 
+uint32 PortModMapIcon(REF rGeom, uint32 lIcon)
+{
+    for (int32 i = s_lEntryCount - 1; i >= 0; i--) {
+        if (s_aEntries[i].bOverride && s_aEntries[i].rGeom == rGeom)
+            return s_aEntries[i].lIcon;
+    }
+    return lIcon;
+}
+
 static bool RemoveEntry(const char *pszId)
 {
     for (int32 i = 0; i < s_lEntryCount; i++) {
@@ -118,6 +127,7 @@ static int LuaMapAddIcon(lua_State *L)
     SModMapEntry Entry;
     SDL_zero(Entry);
     Entry.rGeom = pGeom->GetRef();
+    Entry.bOverride = lua_toboolean(L, 4);
     Entry.lIcon = pKind->lIcon;
     if (!StoreEntry(pszId, Entry)) {
         lua_pushboolean(L, 0);

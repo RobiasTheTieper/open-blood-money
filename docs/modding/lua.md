@@ -4,7 +4,7 @@ When the port runs a mod's scripts, what a script may do, and what happens when 
 
 ## Lifecycle and event order
 
-`obm.on(event, fn)` registers a listener, and `obm.off(event, fn)` removes it. The events:
+`obm.on(event, fn)` registers a listener, and `obm.off(event, fn)` removes it. Use `obm.on("*", fn)` to receive the event name followed by its usual arguments. This includes per-frame events.
 
 | Event | Arguments | When |
 | --- | --- | --- |
@@ -12,6 +12,10 @@ When the port runs a mod's scripts, what a script may do, and what happens when 
 | `shutdown` | none | Before the Lua state is closed, at exit and at the start of each reload |
 | `hot_reload` | scene name | After a reload (F6, `obm.reload()` or the console button), when a scene is loaded, before `scene_loaded` |
 | `scene_loaded` | scene name | The first frame a scene is loaded: menus, the Hideout and missions alike |
+| `inventory_ready` | scene name | Once the mission player has an inventory |
+| `mission_ready` | scene name, people on map | After inventory setup and the first map update with people. After four seconds without people, the second argument is false. |
+| `mission_restarting` | scene name | A reload of the same mission was requested |
+| `mission_leaving` | reason, scene name | Before scene cleanup or shutdown. Reasons are `restart`, `transition` and `quit`. A Lua hot reload skips this event. A forced process exit cannot send it. |
 | `scene_unload` | scene name | When the loaded scene goes away or changes, before the next `scene_loaded` |
 | `frame` | `dt` | Every frame while a scene is loaded, before the engine updates the world |
 | `hud_draw` | none | Every frame while the HUD is drawn; the only time `obm.hud` drawing functions draw |
@@ -153,7 +157,7 @@ Libraries:
 
 Entry files and required files must be Lua source; precompiled files are refused.
 
-`require(name)` loads a module from the calling mod's own package. Dots in the name become `/` and `.lua` is added; the file is looked up as `scripts/<path>.lua` first and then `<path>.lua`, both relative to the folder that holds `mod.json`. `require("ai.patrols")` loads `scripts/ai/patrols.lua`. A name containing `..` is refused. The module's result is cached per mod, so a second `require` of the same name returns the same value.
+`require(name)` loads a module from the calling mod's own package. Dots in the name become `/` and `.lua` is added; the file is looked up as `scripts/<path>.lua` first and then `<path>.lua`, both relative to the folder that holds `mod.json`. `require("ai.patrols")` loads `scripts/ai/patrols.lua`. A name containing `..` is refused. If both paths miss and [`entry.library`](manifest.md#lua-launcher-pages) names a built-in mod, the runtime also tries that package’s `scripts/<path>.lua`. The module's result is cached per mod, so a second `require` of the same name returns the same value.
 
 ### Instruction budget
 

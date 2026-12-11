@@ -245,6 +245,47 @@ OBM_PRIVATE_MEMBER(AnimNamesBuffer, ZAnimTemplatesNames, const SAnimTemplateName
 
 // anims(ref [, filter]): the names of the animations the person can play,
 // sorted, those containing filter (ignoring case) when given.
+static int LuaAiObserve(lua_State *L)
+{
+    ZHM3Actor *pActor = PersonOf(ModRefToGeom(luaL_checkinteger(L, 1)));
+    if (!pActor)
+        return 0;
+    lua_createtable(L, 0, 9);
+    lua_pushinteger(L, pActor->GetVariantId());
+    lua_setfield(L, -2, "variant");
+    lua_pushinteger(L, pActor->m_pBaseGeom->GetPrimHandle());
+    lua_setfield(L, -2, "mesh");
+    lua_pushstring(L, ModOutfitName(pActor->m_rHitmanAs));
+    lua_setfield(L, -2, "outfit");
+    lua_pushboolean(L, pActor->flags.bits.m_bWearingClothes);
+    lua_setfield(L, -2, "clothed");
+    lua_pushboolean(L, pActor->IsSittingPosition());
+    lua_setfield(L, -2, "sitting");
+    ZItem *pLeft = pActor->GetLHandItem();
+    ZItem *pRight = pActor->GetRHandItem();
+    if (pLeft) {
+        lua_pushinteger(L, pLeft->GetRef());
+        lua_setfield(L, -2, "left_hand");
+    }
+    if (pRight) {
+        lua_pushinteger(L, pRight->GetRef());
+        lua_setfield(L, -2, "right_hand");
+    }
+    lua_newtable(L);
+    Animation::Model *pModel = pActor->GetAnimationModel();
+    if (pModel && pModel->m_Valid) {
+        int32 i = 1;
+        for (const Animation::ActiveAnimation &Anim : pModel->m_ActiveAnims) {
+            if (!(Anim.mode & Animation::ePlayMode) || !Anim.header || !Anim.header->m_Name)
+                continue;
+            lua_pushstring(L, Anim.header->m_Name);
+            lua_rawseti(L, -2, i++);
+        }
+    }
+    lua_setfield(L, -2, "animations");
+    return 1;
+}
+
 static int LuaAiAnims(lua_State *L)
 {
     ZHM3Actor *pActor = PersonOf(ModRefToGeom(luaL_checkinteger(L, 1)));
@@ -408,6 +449,7 @@ static const luaL_Reg s_aObmWorldActorFunctions[] = {
 static const luaL_Reg s_aObmAiActorFunctions[] = {
     { "play_anim", LuaAiPlayAnim },
     { "release", LuaAiRelease },
+    { "observe", LuaAiObserve },
     { "anims", LuaAiAnims },
     { 0, 0 }
 };

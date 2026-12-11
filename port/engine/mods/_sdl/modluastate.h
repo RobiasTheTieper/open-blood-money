@@ -177,9 +177,19 @@ struct SModContextAction {
     REF rGeom;
     float vPos[3];
     float fRadius;
+    bool bEnabled;
+    int32 lPriority;
+    int32 lMod;
+    int32 lBinding;
+    float fHold;
+    float fHeld;
+    bool bFired;
     SDL_Scancode Key;
     SLuaCallback Callback;
 };
+
+bool ModFindBinding(lua_State *L, int lArg, int32 *plMod, int32 *plBinding);
+const char *ModActionButton(const SModContextAction &A, bool *pbPad);
 
 struct SGhostFrame {
     float fTime;
@@ -471,12 +481,17 @@ struct SModLuaState {
     bool bPauseWasPaused;
     // obm.camera.set_override with move_camera: the game's main camera itself
     // goes to the override, so rooms and visibility follow it.
+    bool bCamRenderOnly;
     bool bCamOvMove;
     // obm.movies: skip_intros (-1 as the launcher says), and a skip asked for
     // during movie_start.
     int32 lSkipIntros;
     bool bInMovieStart;
     bool bSkipMovie;
+    bool bInventoryReady;
+    bool bMissionReady;
+    bool bReloading;
+    int32 lReadyFrames;
     float fSceneElapsed;
     bool abPrevKeys[SDL_SCANCODE_COUNT];
     bool abJustPressed[SDL_SCANCODE_COUNT];
@@ -680,6 +695,7 @@ void ModLuaDevFrame();
 void ModLuaDevSceneUnload();
 SLuaModRecord *FindModRecord(const char *pszModId);
 bool LoadModChunk(lua_State *L, const char *pBuffer, size_t lSize, const char *pszChunkName, int lEnvIndex);
+int LuaDevModSave(lua_State *L);
 void FireEvent(const char *pszEvent, int nArgs);
 // obm.intercept: whether any mod intercepts `pszName` in a loaded scene, and
 // the call of each interceptor with the nArgs values on the stack. pfnResult

@@ -213,7 +213,7 @@ add_test(NAME openblood_blender_addon_test
 
 # The Reprisal HUD style's rules (port/builtin_mods/hud_style), with a Lua 5.4
 # interpreter when one is installed.
-find_program(OB_LUA54_INTERPRETER NAMES lua5.4 lua54)
+find_program(OB_LUA54_INTERPRETER NAMES lua5.4 lua54 lua5.5 lua55)
 if(OB_LUA54_INTERPRETER)
     add_test(NAME openblood_hud_style_rules_test
         COMMAND "${OB_LUA54_INTERPRETER}" tools/port/tests/hud_style_rules_test.lua
@@ -221,6 +221,9 @@ if(OB_LUA54_INTERPRETER)
     # The Instinct mod's switch and fade (port/builtin_mods/instinct).
     add_test(NAME openblood_instinct_state_test
         COMMAND "${OB_LUA54_INTERPRETER}" tools/port/tests/instinct_state_test.lua
+        WORKING_DIRECTORY "${OB_ROOT}")
+    add_test(NAME openblood_freelancer_test
+        COMMAND "${OB_LUA54_INTERPRETER}" tools/port/tests/freelancer_test.lua
         WORKING_DIRECTORY "${OB_ROOT}")
     # The Randomiser's codes and contracts (port/builtin_mods/randomiser).
     add_test(NAME openblood_randomiser_test

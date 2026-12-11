@@ -7,6 +7,9 @@
 #include <stddef.h>
 
 struct SDL_GPUDevice;
+struct SModInfo;
+struct SModJson;
+SModJson *ModLuaLauncherPage(const SModInfo *pMod, const char *pszAction);
 
 struct SModAtmosphere {
     bool bActive;
@@ -79,6 +82,7 @@ float PortModOverrideFov(float fFov);
 class ZCAMERA;
 // A camera override that moves the game's main camera (obm.camera.set_override
 // with move_camera): puts pCamera there when it is the main camera.
+bool PortModRenderOnlyCamera();
 bool PortModMoveMainCamera(ZCAMERA *pCamera);
 // The game's cheat menu action (C, or L1 R1 R2 on a pad) during play: the
 // "cheat_menu" event.

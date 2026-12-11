@@ -435,7 +435,7 @@ local function render(state, player, markers, x, y, L, A, lt, height)
 
     if not t.dead then
       local a = obm.world.actor(t.ref)
-      local area = (a and a.room ~= "") and Names.area(a.room) or t.area
+      local area = t.last_known or (a and a.room ~= "") and Names.area(a.room) or t.area
       draw_pair(nx, cy, L.sub, MUTED, A, t.outfit_label, area, width, false)
       cy = cy + L.sub * 1.35
     end

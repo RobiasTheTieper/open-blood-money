@@ -737,13 +737,15 @@ static void TestManager() {
     WriteManifest("i_future", "{\"id\":\"obmtest.future\",\"name\":\"Future\",\"schema_version\":7,\"category\":\"weird\"}");
     WriteManifest("j_mode", "{\"id\":\"obmtest.mode\",\"name\":\"Mode\",\"gamemode\":{\"id\":\"obmtest_mode\",\"separate_save\":true}}");
     WriteManifest("k_dependent_of_disabled", "{\"id\":\"obmtest.needs_off\",\"name\":\"Needs off\",\"dependencies\":[\"obmtest.off\"]}");
+    WriteManifest("l_menu", "{\"id\":\"obmtest.menu\",\"name\":\"Menu\",\"gamemode\":{\"main_menu\":true},"
+                            "\"entry\":{\"launcher\":\"menu.lua\",\"library\":\"obmtest.base\"}}");
     WriteManifest("l_off", "{\"id\":\"obmtest.off\",\"name\":\"Off\"}");
 
     char szMods[1024];
     ScratchPath("mods", szMods, sizeof(szMods));
     SetEnv("OPENBLOOD_MODS_DIR", szMods);
     SetEnv("OPENBLOOD_ENABLE_MOD",
-        "obmtest.child,obmtest.base,obmtest.orphan,obmtest.cyc1,obmtest.cyc2,obmtest.conflict,obmtest.future,obmtest.needs_off");
+        "obmtest.child,obmtest.base,obmtest.orphan,obmtest.cyc1,obmtest.cyc2,obmtest.conflict,obmtest.future,obmtest.needs_off,obmtest.menu");
     SetEnv("OPENBLOOD_GAMEMODE", "obmtest_mode");
     UnsetEnv("OPENBLOOD_NO_MODS");
     ModManagerInit(false);
@@ -777,6 +779,18 @@ static void TestManager() {
     const SModInfo *pMode = FindTestMod("obmtest.mode", false);
     CHECK(pMode && ModManagerIsModActive(pMode) && pMode->bSeparateSave);
     CHECK(SDL_strcmp(ModManagerSaveFolder(), "mod_saves/obmtest_mode/") == 0);
+
+    const SModInfo *pMenu = FindTestMod("obmtest.menu", false);
+    CHECK(pMenu && !ModManagerIsModActive(pMenu));
+    CHECK(pMenu && SDL_strcmp(pMenu->szLauncherEntry, "menu.lua") == 0 && SDL_strcmp(pMenu->szLuaLibrary, "obmtest.base") == 0);
+    int32 lMenus = 0;
+    for (int32 i = 0; i < ModManagerCount(); i++)
+        lMenus += ModManagerLauncherMode(i) == pMenu;
+    CHECK(lMenus == 1);
+    ModManagerSetLaunchGamemode("obmtest.menu");
+    CHECK(ModManagerIsModActive(pMenu) && !ModManagerIsModActive(pMode));
+    ModManagerSetLaunchGamemode("");
+    CHECK(!ModManagerIsModActive(pMenu) && ModManagerIsModActive(pMode));
 
     CHECK(ModVfsHasPrefix("assets/textures/"));
     CHECK(!ModVfsHasPrefix("assets/obmtest_nothing/"));

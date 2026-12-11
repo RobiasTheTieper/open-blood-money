@@ -442,6 +442,8 @@ static bool ParseManifest(SModPackage *pPackage, SModInfo *pOut, char *pszError,
     SDL_strlcpy(pOut->szIconPath, ModJsonString(pRoot, "icon", ""), sizeof(pOut->szIconPath));
     const SModJson *pEntry = ModJsonGet(pRoot, "entry");
     if (pEntry && pEntry->eType == MOD_JSON_OBJECT) {
+        SDL_strlcpy(pOut->szLauncherEntry, ModJsonString(pEntry, "launcher", ""), sizeof(pOut->szLauncherEntry));
+        SDL_strlcpy(pOut->szLuaLibrary, ModJsonString(pEntry, "library", ""), sizeof(pOut->szLuaLibrary));
         SDL_strlcpy(pOut->szLuaEntry, ModJsonString(pEntry, "lua", ""), sizeof(pOut->szLuaEntry));
     } else if (pEntry && pEntry->eType == MOD_JSON_STRING && pEntry->pszValue) {
         SDL_strlcpy(pOut->szLuaEntry, pEntry->pszValue, sizeof(pOut->szLuaEntry));
@@ -919,6 +921,8 @@ static bool IsSelected(const SModInfo &Mod)
     // A main-menu gamemode runs only for a game started from its entry.
     if (Mod.bHasGamemode && Mod.bMenuGamemode)
         return !s_Mods.bSafeMode && GamemodeUsable(Mod) && SDL_strcasecmp(Mod.szGamemodeId, s_Mods.szLaunchGamemode) == 0;
+    if (Mod.bHasGamemode && s_Mods.szLaunchGamemode[0])
+        return false;
     if (Mod.bBuiltin) {
         if (!BuiltinToggledOn(Mod))
             return false;
@@ -1432,12 +1436,20 @@ void ModManagerDisableAll()
     ModManagerSave();
 }
 
+const SModInfo *ModManagerLauncherMode(int32 lIndex)
+{
+    const SModInfo *pMod = ModManagerGet(lIndex);
+    if (s_Mods.bSafeMode || !pMod || !pMod->bMenuGamemode || !pMod->szLauncherEntry[0] || !GamemodeUsable(*pMod))
+        return 0;
+    return pMod;
+}
+
 const SModInfo *ModManagerMenuGamemode()
 {
     if (s_Mods.bSafeMode)
         return 0;
     for (int32 i = 0; i < s_Mods.lModCount; i++) {
-        if (s_Mods.aMods[i].bMenuGamemode && GamemodeUsable(s_Mods.aMods[i]))
+        if (s_Mods.aMods[i].bMenuGamemode && !s_Mods.aMods[i].szLauncherEntry[0] && GamemodeUsable(s_Mods.aMods[i]))
             return &s_Mods.aMods[i];
     }
     return 0;

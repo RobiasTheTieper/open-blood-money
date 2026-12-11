@@ -776,13 +776,24 @@ static int LuaStorageRead(lua_State *L)
         return 1;
     }
     SModJson *pJson = ModJsonLoadFile(szPath, MOD_JSON_MAX_FILE_SIZE);
-    if (!pJson) {
-        lua_pushnil(L);
+    if (pJson) {
+        PushJsonToLua(L, pJson);
+        ModJsonFree(pJson);
         return 1;
     }
-    PushJsonToLua(L, pJson);
-    ModJsonFree(pJson);
-    return 1;
+    const bool bExists = SDL_GetPathInfo(szPath, 0);
+    char szBackup[USER_FILE_MAX_PATH + 5];
+    SDL_snprintf(szBackup, sizeof(szBackup), "%s.bak", szPath);
+    pJson = ModJsonLoadFile(szBackup, MOD_JSON_MAX_FILE_SIZE);
+    if (pJson) {
+        PushJsonToLua(L, pJson);
+        ModJsonFree(pJson);
+        lua_pushliteral(L, "recovered");
+    } else {
+        lua_pushnil(L);
+        lua_pushstring(L, bExists || SDL_GetPathInfo(szBackup, 0) ? "invalid" : "missing");
+    }
+    return 2;
 }
 
 static int LuaStorageWrite(lua_State *L)
@@ -812,8 +823,9 @@ static int LuaStorageWrite(lua_State *L)
         SDL_free(pszText);
         return luaL_error(L, "storage value is larger than %d bytes as JSON", static_cast<int>(MOD_JSON_MAX_FILE_SIZE));
     }
-    UserFileMakeParent(szPath);
-    bool bOk = SDL_SaveFile(szPath, pszText, SDL_strlen(pszText));
+    SModJson *pOld = ModJsonLoadFile(szPath, MOD_JSON_MAX_FILE_SIZE);
+    const bool bOk = pOld ? UserWriteFileBackup(szPath, pszText, SDL_strlen(pszText)) : UserWriteFile(szPath, pszText, SDL_strlen(pszText));
+    ModJsonFree(pOld);
     SDL_free(pszText);
     lua_pushboolean(L, bOk ? 1 : 0);
     return 1;
@@ -824,7 +836,13 @@ static int LuaStorageDelete(lua_State *L)
     const char *pszKey = luaL_checkstring(L, 1);
     const char *pszModId = lua_isstring(L, lua_upvalueindex(1)) ? lua_tostring(L, lua_upvalueindex(1)) : g_ModLua.szCurrentModId;
     char szPath[USER_FILE_MAX_PATH];
-    lua_pushboolean(L, StorageFilePath(pszModId, pszKey, szPath, sizeof(szPath)) && SDL_RemovePath(szPath) ? 1 : 0);
+    bool bOk = StorageFilePath(pszModId, pszKey, szPath, sizeof(szPath));
+    if (bOk) {
+        char szBackup[USER_FILE_MAX_PATH + 12];
+        SDL_snprintf(szBackup, sizeof(szBackup), "%s.bak", szPath);
+        bOk = (!SDL_GetPathInfo(szBackup, 0) || SDL_RemovePath(szBackup)) && SDL_RemovePath(szPath);
+    }
+    lua_pushboolean(L, bOk);
     return 1;
 }
 
@@ -886,6 +904,20 @@ static int LuaStorageKeys(lua_State *L)
     SDL_free(ppKeys);
     lua_remove(L, -2);
     return 1;
+}
+
+int LuaDevModSave(lua_State *L)
+{
+    const char *pszMod = luaL_checkstring(L, 1);
+    luaL_argcheck(L, ModIdIsValid(pszMod), 1, "invalid mod id");
+    const bool bRead = !lua_isnoneornil(L, 2);
+    lua_pushvalue(L, 1);
+    lua_pushcclosure(L, bRead ? LuaStorageRead : LuaStorageKeys, 1);
+    if (bRead)
+        lua_pushvalue(L, 2);
+    const int lBase = lua_gettop(L) - 1 - bRead;
+    lua_call(L, bRead, LUA_MULTRET);
+    return lua_gettop(L) - lBase;
 }
 
 // --- Per-mod Config (mod.json settings) ---
@@ -1039,6 +1071,8 @@ bool LoadModChunk(lua_State *L, const char *pBuffer, size_t lSize, const char *p
     return true;
 }
 
+static const SModInfo *s_pLauncherMod;
+
 // require(name) for the mod named by upvalue 1: loads "scripts/<name>.lua",
 // then "<name>.lua", with dots in the name as folders, from the mod's own
 // package. The result is cached per mod.
@@ -1047,7 +1081,7 @@ static int LuaSandboxedRequire(lua_State *L)
     const char *pszModName = luaL_checkstring(L, 1);
     const char *pszModId = lua_tostring(L, lua_upvalueindex(1));
     SLuaModRecord *pRecord = pszModId ? FindModRecord(pszModId) : 0;
-    const SModInfo *pMod = pszModId ? ModLuaFindActiveMod(pszModId) : 0;
+    const SModInfo *pMod = s_pLauncherMod ? s_pLauncherMod : (pszModId ? ModLuaFindActiveMod(pszModId) : 0);
     if (!pRecord || !pMod || !pMod->pPackage)
         return luaL_error(L, "require is only available to an active mod");
     lua_rawgeti(L, LUA_REGISTRYINDEX, pRecord->lModulesRef);
@@ -1067,8 +1101,19 @@ static int LuaSandboxedRequire(lua_State *L)
         return luaL_error(L, "invalid module name '%s'", pszModName);
     char szRel[256];
     SDL_snprintf(szRel, sizeof(szRel), "scripts/%s.lua", szModule);
-    if (!ModPackageHasFile(pMod->pPackage, szRel))
+    if (!ModPackageHasFile(pMod->pPackage, szRel)) {
         SDL_snprintf(szRel, sizeof(szRel), "%s.lua", szModule);
+        if (pMod->szLuaLibrary[0] && !ModPackageHasFile(pMod->pPackage, szRel)) {
+            for (int32 i = 0; i < ModManagerCount(); i++) {
+                const SModInfo *pLibrary = ModManagerGet(i);
+                if (pLibrary && pLibrary->bBuiltin && pLibrary->pPackage && SDL_strcmp(pLibrary->szId, pMod->szLuaLibrary) == 0) {
+                    pMod = pLibrary;
+                    SDL_snprintf(szRel, sizeof(szRel), "scripts/%s.lua", szModule);
+                    break;
+                }
+            }
+        }
+    }
     size_t lSize = 0;
     void *pData = ModPackageReadFile(pMod->pPackage, szRel, &lSize);
     if (!pData)
@@ -1328,11 +1373,59 @@ static void BuildTemplateEnvironment(lua_State *L)
         lua_pop(L, 1);
     }
     lua_pop(L, 1);
-    RegisterObmGlobals(L);
-    ModLuaRegisterMissionLibrary(L);
+    if (s_pLauncherMod) {
+        lua_newtable(L);
+        ModLuaAddNamespace(L, "storage", s_aObmStorageFunctions);
+        lua_setglobal(L, "obm");
+    } else {
+        RegisterObmGlobals(L);
+        ModLuaRegisterMissionLibrary(L);
+    }
     lua_pop(L, 1);
     lua_pushglobaltable(L);
     s_lTemplateRef = luaL_ref(L, LUA_REGISTRYINDEX);
+}
+
+SModJson *ModLuaLauncherPage(const SModInfo *pMod, const char *pszAction)
+{
+    if (!pMod || g_ModLua.bInitialized || g_ModLua.L)
+        return 0;
+    size_t lSize = 0;
+    void *pCode = ModPackageReadFile(pMod->pPackage, pMod->szLauncherEntry, &lSize);
+    if (!pCode)
+        return 0;
+    g_ModLua.lCurrentMod = -1;
+    lua_State *L = lua_newstate(LuaAllocate, 0, luaL_makeseed(0));
+    if (!L) {
+        SDL_free(pCode);
+        return 0;
+    }
+    g_ModLua.L = L;
+    s_pLauncherMod = pMod;
+    lua_sethook(L, InstructionWatchdog, LUA_MASKCOUNT, MOD_LUA_HOOK_STEP);
+    BuildTemplateEnvironment(L);
+    SLuaModRecord *pRecord = CreateModEnvironment(L, pMod->szId);
+    lua_rawgeti(L, LUA_REGISTRYINDEX, pRecord->lEnvRef);
+    SModJson *pPage = 0;
+    if (LoadModChunk(L, static_cast<const char *>(pCode), lSize, pMod->szLauncherEntry, -1)) {
+        lua_pushstring(L, pszAction);
+        if (ProtectedCall(L, 1, 1, pMod->szId, "launcher") && lua_istable(L, -1)) {
+            bool bTooLarge = false;
+            pPage = ModLuaToJson(L, -1, &bTooLarge);
+            if (bTooLarge) {
+                ModJsonFree(pPage);
+                pPage = 0;
+            }
+        }
+    } else {
+        ReportLuaError(pMod->szId, "launcher", lua_tostring(L, -1));
+    }
+    SDL_free(pCode);
+    lua_close(L);
+    s_pLauncherMod = 0;
+    s_lTemplateRef = LUA_NOREF;
+    SDL_zero(g_ModLua);
+    return pPage;
 }
 
 static void LoadActiveLuaMods()
@@ -1381,14 +1474,17 @@ void FireEvent(const char *pszEvent, int nArgs)
     int lFirstArg = lua_gettop(L) - nArgs + 1;
     for (int32 i = 0; i < g_ModLua.lListenerCount; i++) {
         SLuaListener &Listener = g_ModLua.aListeners[i];
-        if (SDL_strcmp(Listener.szEvent, pszEvent) != 0 || !PushCallback(L, Listener.Callback))
+        const bool bAll = Listener.szEvent[0] == '*' && !Listener.szEvent[1];
+        if ((!bAll && SDL_strcmp(Listener.szEvent, pszEvent) != 0) || !PushCallback(L, Listener.Callback))
             continue;
+        if (bAll)
+            lua_pushstring(L, pszEvent);
         for (int a = 0; a < nArgs; a++)
             lua_pushvalue(L, lFirstArg + a);
         // A listener's windows, popups and disabled blocks end with it (an
         // event fired while obm.ui is drawing leaves the outer ones open).
         const int32 lUiDepth = g_ModLua.lUiScopeDepth;
-        CallCallback(L, &Listener.Callback, nArgs, 0, pszEvent);
+        CallCallback(L, &Listener.Callback, nArgs + bAll, 0, pszEvent);
         if (g_ModLua.bInUiDraw)
             ModUiScopeUnwind(lUiDepth);
     }
@@ -1452,10 +1548,29 @@ void ModRuntimeInit()
     FireEvent("init", 0);
 }
 
+static void MissionLeaving(bool bShutdown)
+{
+    if (!g_ModLua.L || !g_ModLua.bSceneLoadedFired || !IsGameplayScene(g_ModLua.szLastScene) || g_ModLua.bReloading)
+        return;
+    char szNext[128] = {};
+    if (!bShutdown && g_pEngineData && g_pEngineData->m_pScene && g_pEngineData->m_pScene->m_Changing)
+        SceneBaseName(g_pEngineData->m_pScene->GetSceneName(), szNext, sizeof(szNext));
+    const bool bRestart = !SDL_strcasecmp(szNext, g_ModLua.szLastScene);
+    if (bRestart) {
+        lua_pushstring(g_ModLua.L, g_ModLua.szLastScene);
+        FireEvent("mission_restarting", 1);
+    }
+    const bool bQuit = bShutdown || (g_pSysInterface && g_pSysInterface->m_bQuit);
+    lua_pushstring(g_ModLua.L, bRestart ? "restart" : bQuit ? "quit" : "transition");
+    lua_pushstring(g_ModLua.L, g_ModLua.szLastScene);
+    FireEvent("mission_leaving", 2);
+}
+
 void ModRuntimeShutdown()
 {
     if (!g_ModLua.bInitialized)
         return;
+    MissionLeaving(true);
     // Listeners still run during "shutdown", so everything they can touch
     // stays valid until it has fired.
     if (g_ModLua.L)
@@ -1505,6 +1620,7 @@ void ModRuntimeReload()
     bool bWasLoaded = g_pEngineData && g_pEngineData->m_pScene && g_pEngineData->m_pScene->m_Loaded;
     if (bWasLoaded)
         SceneBaseName(g_pEngineData->GetSceneName(), szCurrentScene, sizeof(szCurrentScene));
+    g_ModLua.bReloading = true;
     ModRuntimeShutdown();
     ModManagerRefresh();
     ModRuntimeInit();
@@ -1523,6 +1639,10 @@ void ModRuntimeReload()
 
 void ModRuntimeSceneUnload()
 {
+    MissionLeaving(false);
+    g_ModLua.bInventoryReady = false;
+    g_ModLua.bMissionReady = false;
+    g_ModLua.lReadyFrames = 0;
     ModLuaMenuSceneUnload();
     if (!g_ModLua.L) {
         ClearSceneLuaState();
@@ -1677,6 +1797,27 @@ void ModRuntimeFrame()
 
     // Update standalone solid prop AABB collision + Ghost recording + Context [E] Actions.
     ZHitman3 *pHitman = ModHitman();
+    if (pHitman && !g_ModLua.bMissionReady && IsGameplayScene(szScene)) {
+        if (!g_ModLua.bInventoryReady && pHitman->InitInventoryPtr() && pHitman->GetInventory()) {
+            g_ModLua.bInventoryReady = true;
+            lua_pushstring(g_ModLua.L, szScene);
+            FireEvent("inventory_ready", 1);
+        }
+        if (g_ModLua.bInventoryReady && ++g_ModLua.lReadyFrames >= 2) {
+            SMapIconSDL aIcons[256];
+            const int32 lCount = MapIconsGather(aIcons, 256);
+            bool bPeople = false;
+            for (int32 i = 0; i < lCount; i++)
+                bPeople |= aIcons[i].lKind == MAP_ICON_PERSON;
+            if (bPeople || g_ModLua.fSceneElapsed >= 4.0f) {
+                g_ModLua.bMissionReady = true;
+                lua_pushstring(g_ModLua.L, szScene);
+                lua_pushboolean(g_ModLua.L, bPeople);
+                FireEvent("mission_ready", 2);
+            }
+        }
+    }
+    g_ModLua.lNearestAction = -1;
     if (pHitman && !pHitman->IsDead()) {
         float vP[3] = { 0, 0, 0 };
         pHitman->GetRootPoint(vP);
@@ -1697,39 +1838,57 @@ void ModRuntimeFrame()
         }
 
         // Find nearest active custom context action in range.
-        g_ModLua.lNearestAction = -1;
+        const bool bCanAct = HudGameHudShown();
         float fBestDist = 1e9f;
         for (int32 i = 0; i < MOD_LUA_MAX_ACTIONS; i++) {
             SModContextAction &A = g_ModLua.aActions[i];
-            if (!A.bActive)
+            if (!A.bActive || !A.bEnabled || !bCanAct)
                 continue;
             float ax = A.vPos[0], ay = A.vPos[1], az = A.vPos[2];
             if (A.rGeom) {
                 ZGEOM *pG = ModRefToGeom(A.rGeom);
-                if (pG) {
-                    float vg[3] = { 0, 0, 0 };
-                    pG->GetRootPoint(vg);
-                    ax = vg[0];
-                    ay = vg[1];
-                    az = vg[2];
-                }
+                if (!pG)
+                    continue;
+                float vg[3] = { 0, 0, 0 };
+                pG->GetRootPoint(vg);
+                ax = vg[0];
+                ay = vg[1];
+                az = vg[2];
             }
             float dx = vP[0] - ax, dy = vP[1] - ay, dz = vP[2] - az;
             float d = SDL_sqrtf(dx * dx + dy * dy + dz * dz);
-            if (d <= A.fRadius && d < fBestDist) {
+            const int32 lBest = g_ModLua.lNearestAction;
+            if (d <= A.fRadius && (lBest < 0 || A.lPriority > g_ModLua.aActions[lBest].lPriority ||
+                (A.lPriority == g_ModLua.aActions[lBest].lPriority && d < fBestDist))) {
                 fBestDist = d;
                 g_ModLua.lNearestAction = i;
             }
         }
         if (g_ModLua.lNearestAction >= 0) {
             SModContextAction &A = g_ModLua.aActions[g_ModLua.lNearestAction];
-            if (A.Key < SDL_SCANCODE_COUNT && g_ModLua.abJustPressed[A.Key] && PushCallback(g_ModLua.L, A.Callback)) {
+            const bool bDown = A.lBinding >= 0 ? g_ModLua.aabBindingDown[A.lMod][A.lBinding] : g_ModLua.abPrevKeys[A.Key];
+            const bool bPressed = A.lBinding >= 0 ? g_ModLua.aabBindingPressed[A.lMod][A.lBinding] : g_ModLua.abJustPressed[A.Key];
+            if (!bDown) {
+                A.fHeld = 0;
+                A.bFired = false;
+            } else if (bPressed || A.fHeld > 0) {
+                A.fHeld += fDt;
+            }
+            if (!A.bFired && (A.fHold > 0 ? A.fHeld >= A.fHold : bPressed) && PushCallback(g_ModLua.L, A.Callback)) {
+                A.bFired = true;
                 // The callback may unregister the action, so it gets a copy of the id.
                 char szId[sizeof(A.szId)];
                 SDL_strlcpy(szId, A.szId, sizeof(szId));
                 lua_pushstring(g_ModLua.L, szId);
                 CallCallback(g_ModLua.L, &A.Callback, 1, 0, "action");
             }
+        }
+    }
+
+    for (int32 i = 0; i < MOD_LUA_MAX_ACTIONS; i++) {
+        if (i != g_ModLua.lNearestAction) {
+            g_ModLua.aActions[i].fHeld = 0;
+            g_ModLua.aActions[i].bFired = false;
         }
     }
 

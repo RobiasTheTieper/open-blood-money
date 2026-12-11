@@ -75,7 +75,7 @@ end
 
 -- People who can be targets or sources of disguises and guns: alive, human,
 -- on the pause map (so in play) and not excluded by the level's data.
-local function candidates(snap, level)
+function Generate.candidates(snap, level)
   local on_map, any_people = {}, false
   for _, icon in ipairs(snap.icons) do
     on_map[icon.ref] = true
@@ -324,7 +324,7 @@ function Generate.build(level_id, level, snap, seed, settings, code)
     level = level_id, title = level.title, seed = seed, settings = settings, code = code,
     targets = {}, complications = {}, extras = {}, loadout = nil, start = nil, exits = {},
   }
-  local pool = candidates(snap, level)
+  local pool = Generate.candidates(snap, level)
 
   -- Targets: new people, spread out; the story's own targets step aside.
   local others = {}

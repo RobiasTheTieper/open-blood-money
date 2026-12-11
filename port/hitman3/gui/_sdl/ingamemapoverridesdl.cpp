@@ -420,6 +420,8 @@ static void AddModMapEntries(CIngameMap *pMap, CMapIconDraw *pDraw, SMapGroup *p
     const MapDrawTextObjects &TextObjects = pDraw->*OBM_PRIVATE(MapDrawTextObjectsTag);
     for (int32 i = 0; i < lCount && pCurrentMap; i++) {
         const SModMapEntry &Entry = pEntries[i];
+        if (Entry.bOverride)
+            continue;
         SIconBase Base;
         Base.rGeomObj = Entry.rGeom;
         Base.bVisible = true;
@@ -488,7 +490,7 @@ void CIngameMap::UpdateIconPositions(float fScale)
                     REF rOwner = static_cast<ZItem *>(pGeom)->GetItemOwner()->GetRef();
                     rGeom = rOwner ? rOwner : rGeom;
                 }
-                CMapIconDraw::SIconInfo *pInfo = m_pDraw->AddIcon(pIcon->iIconIndex, rGeom);
+                CMapIconDraw::SIconInfo *pInfo = m_pDraw->AddIcon(PortModMapIcon(pIcon->rGeomObj, pIcon->iIconIndex), rGeom);
                 CMapIconDraw::SMatPos *pCached = CachedPositions.Get(rGeom);
                 if (pCached) {
                     memcpy(&pInfo->m_sLastPos, pCached, sizeof(CMapIconDraw::SMatPos));

@@ -45,6 +45,7 @@ struct SDevPicture {
 struct SDevCamera {
     bool bOverride;
     bool bMove;
+    bool bRenderOnly;
     float vPos[3];
     float vTarget[3];
     float fFovScale;
@@ -773,6 +774,7 @@ static int LuaDevFreezeAi(lua_State *L)
 static void SaveCamera(SDevCamera *pCamera)
 {
     pCamera->bOverride = g_ModLua.bCamOverride;
+    pCamera->bRenderOnly = g_ModLua.bCamRenderOnly;
     pCamera->bMove = g_ModLua.bCamOvMove;
     SDL_memcpy(pCamera->vPos, g_ModLua.vCamOvPos, sizeof(pCamera->vPos));
     SDL_memcpy(pCamera->vTarget, g_ModLua.vCamOvTarget, sizeof(pCamera->vTarget));
@@ -783,6 +785,7 @@ static void SaveCamera(SDevCamera *pCamera)
 static void RestoreCamera(const SDevCamera *pCamera)
 {
     g_ModLua.bCamOverride = pCamera->bOverride;
+    g_ModLua.bCamRenderOnly = pCamera->bRenderOnly;
     g_ModLua.bCamOvMove = pCamera->bMove;
     SDL_memcpy(g_ModLua.vCamOvPos, pCamera->vPos, sizeof(pCamera->vPos));
     SDL_memcpy(g_ModLua.vCamOvTarget, pCamera->vTarget, sizeof(pCamera->vTarget));
@@ -854,6 +857,7 @@ static void ApplyFreeCam()
     g_ModLua.fCamOvFovScale = 1.0f;
     g_ModLua.fCamOvHorizontalFov = 0.0f;
     g_ModLua.bCamOverride = true;
+    g_ModLua.bCamRenderOnly = false;
     g_ModLua.bCamOvMove = true;
 }
 
@@ -1115,6 +1119,7 @@ static const luaL_Reg s_aDevFunctions[] = {
     { "log", LuaDevLog },
     { "stats", LuaDevStats },
     { "status", LuaDevStatus },
+    { "mod_save", LuaDevModSave },
     { "states", LuaDevStates },
     { "save_state", LuaDevSaveState },
     { "load_state", LuaDevLoadState },

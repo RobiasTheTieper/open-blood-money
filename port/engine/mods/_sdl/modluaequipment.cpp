@@ -431,6 +431,53 @@ static int LuaWorldSpawnItem(lua_State *L)
 
 // --- 47's inventory ---
 
+OBM_PRIVATE_MEMBER(UseSedativeCount, ZHM3LevelControl, int32, m_iSyringeUsed_Anastetic);
+OBM_PRIVATE_MEMBER(UsePoisonCount, ZHM3LevelControl, int32, m_iSyringeUsed_Poison);
+OBM_PRIVATE_MEMBER(UseStoryCount, ZHM3LevelControl, int32, m_iSyringeUsed_HeartAttack);
+
+static int32 *RemainingUses(EHM3ItemType eType)
+{
+    ZHM3LevelControl *pLevel = HM3Game() ? HM3Game()->GetLevelControl() : 0;
+    if (!pLevel)
+        return 0;
+    switch (eType) {
+    case eHM3CC_Syringe_Anastetic_01:
+        return &(pLevel->*OBM_PRIVATE(UseSedativeCount));
+    case eHM3CC_Syringe_Poison_01:
+        return &(pLevel->*OBM_PRIVATE(UsePoisonCount));
+    case eHM3CC_Syringe_HeartAttack_01:
+        return &(pLevel->*OBM_PRIVATE(UseStoryCount));
+    default:
+        return 0;
+    }
+}
+
+static int LuaPlayerGrantItem(lua_State *L)
+{
+    const char *pszName = luaL_checkstring(L, 1);
+    ZHitman3 *pHitman = ModHitman();
+    ZItemTemplate *pTemplate = FindTemplate(pszName);
+    const bool bReady = pHitman && pHitman->InitInventoryPtr() && pHitman->GetInventory();
+    const lua_Integer lRemaining = luaL_optinteger(L, 2, -1);
+    luaL_argcheck(L, lRemaining >= -1 && lRemaining <= 2, 2, "expected 0 to 2 uses");
+    int32 *pRemaining = pTemplate ? RemainingUses(ItemTypeOf(pTemplate)) : 0;
+    if (lRemaining >= 0 && pTemplate && !pRemaining) {
+        lua_pushnil(L);
+        lua_pushliteral(L, "unsupported");
+        return 2;
+    }
+    ZItem *pItem = bReady && pTemplate ? pHitman->AddItemToInventory(pTemplate) : 0;
+    if (!pItem) {
+        lua_pushnil(L);
+        lua_pushstring(L, !bReady ? "no_inventory" : !pTemplate ? "unavailable" : "refused");
+        return 2;
+    }
+    if (lRemaining >= 0)
+        *pRemaining = static_cast<int32>(lRemaining);
+    lua_pushinteger(L, pItem->GetRef());
+    return 1;
+}
+
 static int LuaPlayerInventory(lua_State *L)
 {
     lua_newtable(L);
@@ -447,6 +494,29 @@ static int LuaPlayerInventory(lua_State *L)
             continue;
         lua_createtable(L, 0, 5);
         ModPushItemIdentity(L, pGeom);
+        ZItem *pItem = static_cast<ZItem *>(pGeom);
+        lua_pushinteger(L, pItem->GetState());
+        lua_setfield(L, -2, "state");
+        int32 lQuantity = 1;
+        if (IsGeomType<ZHM3ItemAmmo>(pItem))
+            lQuantity = static_cast<ZHM3ItemAmmo *>(pItem)->GetNrProjectiles();
+        if (IsGeomType<ZItemWeapon>(pItem)) {
+            ZItemWeapon *pTool = static_cast<ZItemWeapon *>(pItem);
+            if (pTool->GetProjectilesPerMagazine() > 0) {
+                lua_pushinteger(L, pTool->GetProjectilesInMagazine());
+                lua_setfield(L, -2, "remaining");
+                lua_pushinteger(L, pTool->GetProjectilesPerMagazine());
+                lua_setfield(L, -2, "capacity");
+            }
+        }
+        if (const int32 *pRemaining = RemainingUses(ItemTypeOf(pItem))) {
+            lua_pushinteger(L, *pRemaining);
+            lua_setfield(L, -2, "remaining");
+            lua_pushinteger(L, 2);
+            lua_setfield(L, -2, "capacity");
+        }
+        lua_pushinteger(L, lQuantity);
+        lua_setfield(L, -2, "quantity");
         lua_rawseti(L, -2, lIndex++);
     }
     return 1;
@@ -844,6 +914,7 @@ static const luaL_Reg s_aObmWorldEquipmentFunctions[] = {
 static const luaL_Reg s_aObmPlayerEquipmentFunctions[] = {
     { "outfit", LuaPlayerOutfit },
     { "set_disguise", LuaPlayerSetDisguise },
+    { "grant_item", LuaPlayerGrantItem },
     { "inventory", LuaPlayerInventory },
     { "remove_item", LuaPlayerRemoveItem },
     { "set_ammo", LuaPlayerSetAmmo },

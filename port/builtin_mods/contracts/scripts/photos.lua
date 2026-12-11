@@ -51,6 +51,22 @@ local function camera_for(ref)
   return hx + best[1] * d, hy, hz + best[2] * d, hx, a.y + LOOK, hz
 end
 
+function Photos.capture(ref, id)
+  local actor = obm.world.actor(ref)
+  local camera = obm.camera.get_pose()
+  if not actor or not camera then return nil, "no_view" end
+  local x, y, visible = obm.hud.world_to_screen(actor.x, actor.y + LOOK, actor.z)
+  local _, top = obm.hud.world_to_screen(actor.x, actor.y + LOOK + 32, actor.z)
+  if not visible or not top or y - top < 14 then return nil, "out_of_frame" end
+  local hit = obm.world.raycast(camera.x, camera.y, camera.z, actor.x, actor.y + HEAD, actor.z)
+  if hit and hit.ref ~= ref and hit.ref ~= obm.world.player().ref then return nil, "occluded" end
+  local h = (y - top) * 2
+  local w = h * 0.75
+  local size = obm.hud.size()
+  if x < w / 2 or x + w / 2 > size.w or top + h > size.h then return nil, "clipped" end
+  return obm.hud.snapshot(id, x - w / 2, top, w, h, { max_w = MAX_W, max_h = MAX_H, levels = true })
+end
+
 -- Takes the photographs as a task; state.photos tracks it for the cover card.
 function Photos.take(state)
   local targets = state.contract.targets
@@ -69,7 +85,7 @@ function Photos.take(state)
           local px, py, pz, tx, ty, tz = camera_for(t.ref)
           if px then
             pose = true
-            obm.camera.set_override(px, py, pz, tx, ty, tz, 1.0, { move_camera = true, horizontal_fov = FOV })
+            obm.camera.set_override(px, py, pz, tx, ty, tz, 1.0, { render_only = true, horizontal_fov = FOV })
           end
           obm.task.wait_frames(1)
         end

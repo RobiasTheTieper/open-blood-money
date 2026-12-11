@@ -76,17 +76,17 @@ function Apply.start(contract, level, markers, rng)
   local result = { shuffled = 0, spawned = 0 }
   obm.mission.set_custom_rules(true)
 
-  -- The story's targets step back to ordinary people, and the contract's
-  -- show on the map unless markers are off.
-  local on_contract = {}
-  for _, t in ipairs(contract.targets) do on_contract[t.ref] = true end
-  for _, a in ipairs(obm.world.actors()) do
-    if (a.role == "target" or a.role == "optional_target") and not on_contract[a.ref] then
-      obm.world.set_actor_role(a.ref, "vip")
+  if markers ~= "custom" then
+    local on_contract = {}
+    for _, t in ipairs(contract.targets) do on_contract[t.ref] = true end
+    for _, a in ipairs(obm.world.actors()) do
+      if (a.role == "target" or a.role == "optional_target") and not on_contract[a.ref] then
+        obm.world.set_actor_role(a.ref, "vip")
+      end
     end
-  end
-  if markers ~= "none" then
-    for _, t in ipairs(contract.targets) do obm.world.set_actor_role(t.ref, "target") end
+    if markers ~= "none" then
+      for _, t in ipairs(contract.targets) do obm.world.set_actor_role(t.ref, "target") end
+    end
   end
 
   local player = obm.world.player()

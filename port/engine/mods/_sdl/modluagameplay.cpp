@@ -37,9 +37,27 @@ static int LuaActionsRegister(lua_State *L)
     if (A.Key == SDL_SCANCODE_UNKNOWN)
         A.Key = SDL_SCANCODE_E;
     lua_pop(L, 1);
+    SDL_strlcpy(A.szModId, g_ModLua.szCurrentModId, sizeof(A.szModId));
+    luaL_argcheck(L, pszId[0] && SDL_strlen(pszId) < sizeof(A.szId), 1, "invalid action id");
+    lua_getfield(L, 2, "enabled");
+    A.bEnabled = lua_isnil(L, -1) || lua_toboolean(L, -1);
+    lua_pop(L, 1);
+    lua_getfield(L, 2, "priority");
+    A.lPriority = static_cast<int32>(luaL_optinteger(L, -1, 0));
+    lua_pop(L, 1);
+    lua_getfield(L, 2, "hold");
+    A.fHold = static_cast<float>(ModOptFinite(L, -1, 0));
+    luaL_argcheck(L, A.fHold >= 0, 2, "negative hold duration");
+    lua_pop(L, 1);
+    A.lBinding = -1;
+    lua_settop(L, 3);
+    lua_getfield(L, 2, "binding");
+    if (!lua_isnil(L, 4))
+        luaL_argcheck(L, ModFindBinding(L, 4, &A.lMod, &A.lBinding) && A.lMod >= 0 && A.lMod < MOD_MAX_COUNT, 2, "unknown binding");
+    lua_pop(L, 1);
     int32 lSlot = -1;
     for (int32 i = 0; i < MOD_LUA_MAX_ACTIONS; i++) {
-        if (g_ModLua.aActions[i].bActive && SDL_strcasecmp(g_ModLua.aActions[i].szId, pszId) == 0) {
+        if (g_ModLua.aActions[i].bActive && !SDL_strcmp(g_ModLua.aActions[i].szModId, g_ModLua.szCurrentModId) && SDL_strcasecmp(g_ModLua.aActions[i].szId, pszId) == 0) {
             lSlot = i;
             break;
         }
@@ -62,7 +80,7 @@ static int LuaActionsUnregister(lua_State *L)
 {
     const char *pszId = luaL_checkstring(L, 1);
     for (int32 i = 0; i < MOD_LUA_MAX_ACTIONS; i++) {
-        if (g_ModLua.aActions[i].bActive && SDL_strcasecmp(g_ModLua.aActions[i].szId, pszId) == 0) {
+        if (g_ModLua.aActions[i].bActive && !SDL_strcmp(g_ModLua.aActions[i].szModId, g_ModLua.szCurrentModId) && SDL_strcasecmp(g_ModLua.aActions[i].szId, pszId) == 0) {
             ReleaseCallback(L, &g_ModLua.aActions[i].Callback);
             SDL_zero(g_ModLua.aActions[i]);
             if (g_ModLua.lNearestAction == i)
@@ -73,15 +91,34 @@ static int LuaActionsUnregister(lua_State *L)
     return 0;
 }
 
+static int LuaActionsEnable(lua_State *L)
+{
+    const char *pszId = luaL_checkstring(L, 1);
+    for (SModContextAction &A : g_ModLua.aActions) {
+        if (A.bActive && !SDL_strcmp(A.szModId, g_ModLua.szCurrentModId) && !SDL_strcasecmp(A.szId, pszId)) {
+            A.bEnabled = lua_toboolean(L, 2);
+            A.fHeld = 0;
+            A.bFired = false;
+            if (!A.bEnabled && g_ModLua.lNearestAction == &A - g_ModLua.aActions)
+                g_ModLua.lNearestAction = -1;
+            lua_pushboolean(L, 1);
+            return 1;
+        }
+    }
+    lua_pushboolean(L, 0);
+    return 1;
+}
+
 static int LuaActionsClear(lua_State *L)
 {
     for (int32 i = 0; i < MOD_LUA_MAX_ACTIONS; i++) {
-        if (g_ModLua.aActions[i].bActive) {
+        if (g_ModLua.aActions[i].bActive && !SDL_strcmp(g_ModLua.aActions[i].szModId, g_ModLua.szCurrentModId)) {
             ReleaseCallback(L, &g_ModLua.aActions[i].Callback);
             SDL_zero(g_ModLua.aActions[i]);
+            if (g_ModLua.lNearestAction == i)
+                g_ModLua.lNearestAction = -1;
         }
     }
-    g_ModLua.lNearestAction = -1;
     return 0;
 }
 
@@ -564,6 +601,7 @@ static const luaL_Reg s_aObmContractsFunctions[] = {
 };
 
 static const luaL_Reg s_aObmActionsFunctions[] = {
+    { "set_enabled", LuaActionsEnable },
     { "register", LuaActionsRegister },
     { "unregister", LuaActionsUnregister },
     { "clear", LuaActionsClear },

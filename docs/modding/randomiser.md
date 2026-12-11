@@ -55,7 +55,7 @@ The Randomiser tab of the F10 or Shift+F1 overlay makes that data:
 2. **CHECK SPOTS** dumps the level too, then teleports 47 (in god mode and invisible) to the map's exits and to up to 24 spread-out places where people stand, and stores which of those are not trespassing in his suit.
 3. **RECORD SPOT** adds where 47 stands.
 
-They write to `mod_saves/openblood.randomiser/` in the user directory, and `tools/port/randomiser_levels.py <that folder>` writes `port/builtin_mods/randomiser/scripts/levels_generated.lua` from them.
+They write to `mod_saves/openblood.randomiser/` in the user directory, and `tools/port/randomiser_levels.py <that folder>` writes `port/builtin_mods/contracts/scripts/levels_generated.lua` from them.
 
 ## Testing
 

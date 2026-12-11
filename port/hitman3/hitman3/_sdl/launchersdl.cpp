@@ -6,6 +6,8 @@
 #include "engine/debug/_sdl/debugserversdl.h"
 #include "engine/drawing/old/_sdl/texturecachesdl.h"
 #include "engine/mods/_sdl/modmanager.h"
+#include "engine/mods/_sdl/modlua.h"
+#include "engine/mods/_sdl/modjson.h"
 #include "engine/mods/_sdl/modcontracts.h"
 #include "engine/system/_sdl/webfilesdl.h"
 #include "engine/system/_sdl/clisdl.h"
@@ -39,6 +41,7 @@ enum ELauncherScreen {
     LAUNCHER_SCREEN_SETTINGS,
     // A main-menu gamemode's page (ModManagerMenuGamemode): the Randomiser.
     LAUNCHER_SCREEN_RANDOMISER,
+    LAUNCHER_SCREEN_LUA,
     LAUNCHER_SCREEN_COUNT
 };
 
@@ -1148,7 +1151,7 @@ static void EndPage(int32 lScreenKey)
         while (lFirst < lCount - 1 && lFirst < PAGE_MAX_ROWS && !s_Page.abEnabled[lFirst])
             lFirst++;
         if (lStep < 0 && s_Page.lFocus <= lFirst &&
-            (lScreenKey == LAUNCHER_SCREEN_MODS || lScreenKey == LAUNCHER_SCREEN_CONTRACTS || lScreenKey == LAUNCHER_SCREEN_RANDOMISER)) {
+            (lScreenKey == LAUNCHER_SCREEN_MODS || lScreenKey == LAUNCHER_SCREEN_CONTRACTS || lScreenKey == LAUNCHER_SCREEN_RANDOMISER || lScreenKey == LAUNCHER_SCREEN_LUA)) {
             s_bBackFocused = true;
             lStep = 0;
         }
@@ -1765,12 +1768,80 @@ static void ResetFocus(ELauncherScreen eScreen)
     s_alFocus[eScreen] = 0;
 }
 
+static const SModInfo *s_pPageMod;
+static SModJson *s_pLuaPage;
+
+static const SModJson *s_pConfirmRow;
+static int32 s_lConfirmFocus;
+
+static void ReadLauncherPage(const SModInfo *pMod, const char *pszAction)
+{
+    SModJson *pNext = pMod ? ModLuaLauncherPage(pMod, pszAction) : 0;
+    s_Page.pszHelp = 0;
+    const char *pszPage = ModJsonString(pNext, "id", "");
+    const bool bStay = pMod == s_pPageMod && pszPage[0] && !SDL_strcmp(pszPage, ModJsonString(s_pLuaPage, "id", ""));
+    s_pConfirmRow = 0;
+    ModJsonFree(s_pLuaPage);
+    s_pLuaPage = pNext;
+    s_pPageMod = pMod;
+    s_Launcher.eScreen = LAUNCHER_SCREEN_LUA;
+    if (!bStay) {
+        int32 lIndex = 0;
+        ResetFocus(LAUNCHER_SCREEN_LUA);
+        const SModJson *pRows = ModJsonGet(pNext, "rows");
+        if (pRows && pRows->eType == MOD_JSON_ARRAY) {
+            for (uint32 i = 0; i < pRows->lCount && i < PAGE_MAX_ROWS; i++) {
+                const SModJson *pRow = pRows->ppItems[i];
+                if (!ModJsonString(pRow, "action", "")[0])
+                    continue;
+                if (ModJsonBool(pRow, "focus", false) && ModJsonBool(pRow, "enabled", true)) {
+                    s_alFocus[LAUNCHER_SCREEN_LUA] = lIndex;
+                    break;
+                }
+                lIndex++;
+            }
+        }
+        s_Page.bScrollToFocus = true;
+    }
+}
+
+static int32 LauncherModeCount(const SModInfo **ppFirst)
+{
+    int32 lCount = 0;
+    for (int32 i = 0; i < ModManagerCount(); i++) {
+        const SModInfo *pMod = ModManagerLauncherMode(i);
+        if (!pMod)
+            continue;
+        if (!lCount && ppFirst)
+            *ppFirst = pMod;
+        lCount++;
+    }
+    return lCount;
+}
+
 // Every page is one level below the main menu, except a mod's own page,
 // which goes back to the MODS list, and the Randomiser's Customise, which
 // goes back to its main page.
 static void Back()
 {
     s_bBackFocused = false;
+    if (s_Launcher.eScreen == LAUNCHER_SCREEN_LUA && s_pPageMod) {
+        if (s_pConfirmRow) {
+            s_pConfirmRow = 0;
+            s_alFocus[LAUNCHER_SCREEN_LUA] = s_lConfirmFocus;
+            s_Page.bScrollToFocus = true;
+            return;
+        }
+        const char *pszBack = ModJsonString(s_pLuaPage, "back", "");
+        if (pszBack[0]) {
+            ReadLauncherPage(s_pPageMod, pszBack);
+            return;
+        }
+        if (LauncherModeCount(0) > 1) {
+            ReadLauncherPage(0, 0);
+            return;
+        }
+    }
     if (s_Launcher.eScreen == LAUNCHER_SCREEN_MODS && s_szModPageId[0]) {
         s_szModPageId[0] = 0;
         s_alFocus[LAUNCHER_SCREEN_MODS] = s_lModsListFocus;
@@ -1818,6 +1889,7 @@ enum EMainMenuAction {
     MAIN_ACT_PLAY = 0,
     MAIN_ACT_MISSIONS,
     MAIN_ACT_RANDOMISER,
+    MAIN_ACT_LUA,
     MAIN_ACT_CONTRACTS,
     MAIN_ACT_MODS,
     MAIN_ACT_SETTINGS,
@@ -1854,6 +1926,16 @@ static void DrawMainScreen()
             bReady ? "Pick a mission and play it with new targets, kill conditions and complications, from a code you can share." : pszChoose;
         aItems[lItemCount].bEnabled = bReady;
         aItems[lItemCount].lAction = MAIN_ACT_RANDOMISER;
+        lItemCount++;
+    }
+
+    const SModInfo *pFirst = 0;
+    const int32 lModes = LauncherModeCount(&pFirst);
+    if (lModes) {
+        SDL_strlcpy(aItems[lItemCount].szLabel, lModes == 1 ? Upper(pFirst->szGamemodeTitle) : "GAME MODES", sizeof(aItems[0].szLabel));
+        aItems[lItemCount].pszHelp = !bReady ? pszChoose : lModes == 1 ? pFirst->szGamemodeSubtitle : "Choose a game mode.";
+        aItems[lItemCount].bEnabled = bReady;
+        aItems[lItemCount].lAction = MAIN_ACT_LUA;
         lItemCount++;
     }
 
@@ -1896,7 +1978,10 @@ static void DrawMainScreen()
     // Smaller as the menu grows, to keep clear of the footer.
     float fFontSize = Scaled(92.0f);
     float fStride = Scaled(96.0f);
-    if (lItemCount > 6) {
+    if (lItemCount > 7) {
+        fFontSize = Scaled(61.0f);
+        fStride = Scaled(66.0f);
+    } else if (lItemCount > 6) {
         fFontSize = Scaled(70.0f);
         fStride = Scaled(76.0f);
     } else if (lItemCount > 5) {
@@ -1971,6 +2056,9 @@ static void DrawMainScreen()
             ModContractsClearActive();
             ResetFocus(LAUNCHER_SCREEN_QUICK_START);
             s_Launcher.eScreen = LAUNCHER_SCREEN_QUICK_START;
+            break;
+        case MAIN_ACT_LUA:
+            ReadLauncherPage(lModes == 1 ? pFirst : 0, 0);
             break;
         case MAIN_ACT_RANDOMISER:
             ModContractsClearActive();
@@ -5168,6 +5256,178 @@ static void DrawRandomiserCard(const ImVec2 &Min, float fWidth)
         "Customise sets the options and which missions and complications can come up.");
 }
 
+static bool LuaCard(const SModJson *pRow, float fHeight)
+{
+    const char *pszLabel = ModJsonString(pRow, "label", "");
+    const char *pszValue = ModJsonString(pRow, "value", "");
+    const char *pszDetail = ModJsonString(pRow, "detail", "");
+    const char *pszModel = ModJsonString(pRow, "model", "");
+    const char *pszLevel = ModJsonString(pRow, "image", "");
+    const bool bEnabled = ModJsonBool(pRow, "enabled", true);
+    SRow Row = BeginRow("", ModJsonString(pRow, "help", ""), fHeight, Scaled(18), bEnabled);
+    ImDrawList *pDraw = ImGui::GetWindowDrawList();
+    const float fPad = Scaled(12);
+    float x = Row.Min.x + fPad;
+    const float y = (Row.Min.y + Row.Max.y) * 0.5f;
+    pDraw->PushClipRect(Row.Min, Row.Max, true);
+    if (pszLevel[0] || pszModel[0]) {
+        EnsureQuickArt();
+        const float w = SDL_min(Scaled(132), s_Page.fRowWidth * 0.32f);
+        SLauncherImage Image;
+        const int32 lMission = pszLevel[0] ? CliResolveMissionIndex(pszLevel) : -1;
+        if (lMission >= 0 && LauncherArtMission(lMission, &Image)) {
+            DrawCover(pDraw, Image, ImVec2(x, Row.Min.y + Scaled(6)), ImVec2(x + w, Row.Max.y - Scaled(6)), 0.42f, IM_COL32_WHITE);
+            x += w + fPad;
+        } else if (pszModel[0] && DrawWeaponPicture(pDraw, pszModel, 0, Row.bFocused, ImVec2(x + w * 0.5f, y), w,
+            fHeight - fPad, IM_COL32_WHITE)) {
+            x += w + fPad;
+        }
+    }
+    const ImU32 lColor = !bEnabled ? COLOR_DISABLED : Row.bFocused ? COLOR_ON_RED : COLOR_LABEL;
+    const ImU32 lDetail = Row.bFocused ? COLOR_ON_RED : COLOR_MUTED;
+    const float fTextY = y - Scaled(pszValue[0] || pszDetail[0] ? 22 : 10);
+    const float fFont = SDL_clamp((Row.Max.x - x - fPad) / SDL_max(1.0f, TextSize(BoldFont(), Scaled(19), pszLabel).x), 0.7f, 1.0f);
+    StyledTextAt(pDraw, Scaled(19) * fFont, ImVec2(x, fTextY), lColor, pszLabel, WEIGHT_BOLD);
+    if (pszValue[0])
+        TextAt(pDraw, BodyFont(), Scaled(16), ImVec2(x, y + Scaled(3)), lDetail, pszValue);
+    if (pszDetail[0]) {
+        const float fWidth = TextSize(BodyFont(), Scaled(16), pszDetail).x;
+        TextAt(pDraw, BodyFont(), Scaled(16), ImVec2(Row.Max.x - fWidth - fPad, y - Scaled(9)), lDetail, pszDetail);
+    }
+    if (ModJsonBool(pRow, "selected", false))
+        pDraw->AddRectFilled(Row.Min, ImVec2(Row.Min.x + Scaled(4), Row.Max.y), COLOR_RED);
+    if (Row.bFocused)
+        SDL_strlcpy(s_Page.szFocusLabel, pszLabel, sizeof(s_Page.szFocusLabel));
+    pDraw->PopClipRect();
+    return Row.bClicked || (Row.bFocused && s_Input.bAccept);
+}
+
+static void DrawLuaPage(float fListBottom)
+{
+    BeginPage(LAUNCHER_SCREEN_LUA);
+    BeginScrollList("LuaPage", SDL_max(fListBottom - ImGui::GetCursorScreenPos().y, Scaled(120.0f)));
+    const SModInfo *pOpen = 0;
+    const char *pszAction = 0;
+    const SModJson *pRows = ModJsonGet(s_pLuaPage, "rows");
+    const SModJson *pConfirm = 0;
+    bool bCancel = false;
+    if (s_pConfirmRow) {
+        GroupLabel(ModJsonString(s_pConfirmRow, "confirm", "Confirm selection"));
+        bCancel = ActionRow("Cancel", "", 0);
+        if (ActionRow(ModJsonString(s_pConfirmRow, "label", "Confirm"), "", ModJsonString(s_pConfirmRow, "value", 0)))
+            pszAction = ModJsonString(s_pConfirmRow, "action", "");
+    } else if (!s_pPageMod) {
+        for (int32 i = 0; i < ModManagerCount(); i++) {
+            const SModInfo *pMod = ModManagerLauncherMode(i);
+            if (pMod && ActionRow(pMod->szGamemodeTitle, pMod->szGamemodeSubtitle, 0))
+                pOpen = pMod;
+        }
+    } else if (pRows && pRows->eType == MOD_JSON_ARRAY) {
+        const double dProgress = ModJsonNumber(s_pLuaPage, "progress", -1);
+        if (dProgress >= 0) {
+            ImVec2 Min = ImGui::GetCursorScreenPos();
+            ImDrawList *pDraw = ImGui::GetWindowDrawList();
+            pDraw->AddRectFilled(Min, ImVec2(Min.x + s_Page.fRowWidth, Min.y + Scaled(5)), COLOR_TRACK);
+            pDraw->AddRectFilled(Min, ImVec2(Min.x + s_Page.fRowWidth * SDL_min(1.0, dProgress), Min.y + Scaled(5)), COLOR_RED);
+            ImGui::Dummy(ImVec2(s_Page.fRowWidth, Scaled(12)));
+        }
+        int32 lColumn = 0;
+        int32 lGrid = 1;
+        for (uint32 i = 0; i < pRows->lCount && i < PAGE_MAX_ROWS; i++) {
+            const SModJson *pRow = pRows->ppItems[i];
+            const char *pszLabel = ModJsonString(pRow, "label", "");
+            const char *pszValue = ModJsonString(pRow, "value", 0);
+            const char *pszId = ModJsonString(pRow, "action", "");
+            const int32 lColumns = static_cast<int32>(SDL_clamp(ModJsonNumber(pRow, "columns", 1), 1.0, 4.0));
+            if (!pszId[0]) {
+                lColumn = 0;
+                if (pszValue)
+                    InfoRow(pszLabel, pszValue);
+                else
+                    GroupLabel(pszLabel);
+            } else {
+                if (lColumns != lGrid)
+                    lColumn = 0;
+                lGrid = lColumns;
+                const float fWidth = s_Page.fRowWidth;
+                const float fGap = Scaled(8);
+                if (lColumn)
+                    ImGui::SameLine(0, fGap);
+                s_Page.fRowWidth = (fWidth - fGap * (lGrid - 1)) / lGrid;
+                const bool bTab = ModJsonBool(pRow, "tab", false);
+                const bool bCard = lGrid > 1 || ModJsonGet(pRow, "model") || ModJsonGet(pRow, "image") || bTab;
+                const bool bChosen = bCard ? LuaCard(pRow, Scaled(bTab ? 46 : 84)) :
+                    ActionRow(pszLabel, ModJsonString(pRow, "help", ""), pszValue, ModJsonBool(pRow, "enabled", true));
+                s_Page.fRowWidth = fWidth;
+                lColumn = (lColumn + 1) % lGrid;
+                if (bChosen) {
+                    if (ModJsonString(pRow, "confirm", "")[0])
+                        pConfirm = pRow;
+                    else
+                        pszAction = pszId;
+                }
+            }
+        }
+    } else {
+        InfoRow("Unable to load menu", "Check the log");
+    }
+    EndScrollList();
+    if (s_Page.lCount > 0)
+        s_Page.lFocus = SDL_clamp(s_Page.lFocus, 0, s_Page.lCount - 1);
+    if (s_Page.lCount && !s_Page.abEnabled[s_Page.lFocus]) {
+        for (int32 i = 1; i <= s_Page.lCount; i++) {
+            const int32 lNext = (s_Page.lFocus + i) % s_Page.lCount;
+            if (s_Page.abEnabled[lNext]) {
+                s_Page.lFocus = lNext;
+                s_Page.bScrollToFocus = true;
+                break;
+            }
+        }
+    }
+    if (s_Input.bLeft || s_Input.bRight) {
+        s_Input.bUp = s_Input.bLeft;
+        s_Input.bDown = s_Input.bRight;
+    }
+    EndPage(LAUNCHER_SCREEN_LUA);
+    if (bCancel) {
+        Back();
+        return;
+    }
+    if (pConfirm) {
+        s_pConfirmRow = pConfirm;
+        s_lConfirmFocus = s_Page.lFocus;
+        ResetFocus(LAUNCHER_SCREEN_LUA);
+        s_Page.bScrollToFocus = true;
+        return;
+    }
+    if (pOpen)
+        ReadLauncherPage(pOpen, 0);
+    if (!pszAction)
+        return;
+    ReadLauncherPage(s_pPageMod, pszAction);
+    const char *pszMission = ModJsonString(s_pLuaPage, "mission", "");
+    if (!pszMission[0] || !CanPlay())
+        return;
+    const int32 lMission = CliResolveMissionIndex(pszMission);
+    if (lMission < 0) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Unknown mission: %s", pszMission);
+        return;
+    }
+    ModManagerSetLaunchGamemode(s_pPageMod->szGamemodeId);
+    if (!ModManagerIsModActive(s_pPageMod)) {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Cannot start %s: %s", s_pPageMod->szId, s_pPageMod->szWarning);
+        ModManagerSetLaunchGamemode("");
+        return;
+    }
+    ModContractsClearActive();
+    s_iMission = lMission;
+    if (!ModJsonBool(s_pLuaPage, "quick_loadout", true))
+        LoadoutFromText("");
+    const double dNotoriety = ModJsonNumber(s_pLuaPage, "notoriety", s_iNotoriety);
+    s_iNotoriety = static_cast<int>(SDL_clamp(dNotoriety, 0.0, 100.0));
+    StartGame(true, s_pPageMod->szGamemodeId);
+}
+
 static const char *PageTitle(ELauncherScreen screen)
 {
     switch (screen) {
@@ -5179,6 +5439,8 @@ static const char *PageTitle(ELauncherScreen screen)
         return s_szModPageId[0] ? s_szModPageTitle : "MODS";
     case LAUNCHER_SCREEN_SETTINGS:
         return "SETTINGS";
+    case LAUNCHER_SCREEN_LUA:
+        return s_pPageMod ? Upper(ModJsonString(s_pLuaPage, "title", s_pPageMod->szGamemodeTitle)) : "GAME MODES";
     case LAUNCHER_SCREEN_RANDOMISER: {
         const SModInfo *pMode = ModManagerMenuGamemode();
         if (pMode && s_bRandomiserCustomise) {
@@ -5738,11 +6000,16 @@ static void DrawFrame()
                 DrawModsPage(fListBottom);
             else if (screen == LAUNCHER_SCREEN_RANDOMISER)
                 DrawRandomiserPage(fListBottom);
+            else if (screen == LAUNCHER_SCREEN_LUA)
+                DrawLuaPage(fListBottom);
             ImGui::EndGroup();
             if (screen == LAUNCHER_SCREEN_CONTRACTS)
                 DrawContractCard(ImVec2(origin.x + fMargin, fSidebarTop), fSidebarW);
             else if (screen == LAUNCHER_SCREEN_RANDOMISER)
                 DrawRandomiserCard(ImVec2(origin.x + fMargin, fSidebarTop), fSidebarW);
+            else if (screen == LAUNCHER_SCREEN_LUA)
+                DrawHelpCard(ImVec2(origin.x + fMargin, fSidebarTop), fSidebarW, ModJsonString(s_pLuaPage, "heading", "GAME MODES"),
+                    ModJsonString(s_pLuaPage, "description", "Choose a game mode."));
             else if (screen == LAUNCHER_SCREEN_MODS)
                 DrawModCard(ImVec2(origin.x + fMargin, fSidebarTop), fSidebarW);
         }
@@ -6195,6 +6462,16 @@ bool LauncherRun()
     }
     if (pszScreen && SDL_strcasecmp(pszScreen, "mods") == 0)
         s_Launcher.eScreen = LAUNCHER_SCREEN_MODS;
+    const char *pszMode = pszScreen ? 0 : ModManagerLaunchGamemode();
+    if (pszScreen && SDL_strcasecmp(pszScreen, "mode") == 0)
+        pszMode = pszTab;
+    for (int32 i = 0; pszMode && pszMode[0] && i < ModManagerCount(); i++) {
+        const SModInfo *pMod = ModManagerLauncherMode(i);
+        if (pMod && SDL_strcasecmp(pMod->szGamemodeId, pszMode) == 0) {
+            ReadLauncherPage(pMod, 0);
+            break;
+        }
+    }
     // randomiser:customise opens its Customise page.
     if (pszScreen && SDL_strcasecmp(pszScreen, "randomiser") == 0 && ModManagerMenuGamemode()) {
         s_Launcher.eScreen = LAUNCHER_SCREEN_RANDOMISER;
@@ -6319,6 +6596,10 @@ bool LauncherRun()
     }
     if (!bScriptedPlay && !s_Launcher.pszCapturePath && !pszFrames)
         SettingsSave();
+    s_pConfirmRow = 0;
+    ModJsonFree(s_pLuaPage);
+    s_pLuaPage = 0;
+    s_pPageMod = 0;
     Close(s_Launcher.bPlay);
     return s_Launcher.bPlay;
 }

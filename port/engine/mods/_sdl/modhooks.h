@@ -33,6 +33,7 @@ bool PortModHudElementHidden(int32 lElement);
 // CMapObject::EIconType) stands at rGeom; a label (szText) stands at vPos when
 // bHasPos, else at rGeom, and rGeom decides the map (floor) it shows on.
 struct SModMapEntry {
+    bool bOverride;
     bool bLabel;
     bool bHasPos;
     REF rGeom;
@@ -43,6 +44,7 @@ struct SModMapEntry {
 };
 
 // The entries in the order they were added, and how many there are.
+uint32 PortModMapIcon(REF rGeom, uint32 lIcon);
 int32 PortModMapEntries(const SModMapEntry **ppEntries);
 
 // A string a mod set in the scene's locale table (obm.mission.add_objective,

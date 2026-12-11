@@ -121,6 +121,8 @@ struct SModInfo {
     char szDescription[384];
     char szPath[USER_FILE_MAX_PATH];
     char szLuaEntry[160];
+    char szLauncherEntry[160];
+    char szLuaLibrary[64];
     char szIconPath[160];
     char szGamemodeId[64];
     char szGamemodeTitle[64];
@@ -221,7 +223,7 @@ bool ModManagerMoveUp(int32 lIndex);
 bool ModManagerMoveDown(int32 lIndex);
 void ModManagerDisableAll();
 
-// The first available gamemode with "main_menu": true, or 0.
+const SModInfo *ModManagerLauncherMode(int32 lIndex);
 const SModInfo *ModManagerMenuGamemode();
 // The main-menu gamemode the next game runs (its gamemode id), or "" for none.
 // Not saved: Play, Quick Play and Contracts start with "".

@@ -100,7 +100,7 @@ static int32 ManagerIndex(const char *pszModId)
 }
 
 // The binding id at lArg of the calling mod, or of the mod named at lArg + 1.
-static bool FindBinding(lua_State *L, int lArg, int32 *plMod, int32 *plBinding)
+bool ModFindBinding(lua_State *L, int lArg, int32 *plMod, int32 *plBinding)
 {
     const char *pszId = luaL_checkstring(L, lArg);
     const char *pszModId = luaL_optstring(L, lArg + 1, g_ModLua.szCurrentModId);
@@ -120,7 +120,7 @@ static int LuaInputBindingState(lua_State *L, int32 lKind)
     int32 lMod = -1;
     int32 lBinding = -1;
     bool bState = false;
-    if (FindBinding(L, 1, &lMod, &lBinding) && lMod < MOD_MAX_COUNT) {
+    if (ModFindBinding(L, 1, &lMod, &lBinding) && lMod < MOD_MAX_COUNT) {
         if (lKind == 0)
             bState = g_ModLua.aabBindingDown[lMod][lBinding];
         else if (lKind == 1)
@@ -151,7 +151,7 @@ static int LuaInputBindingInfo(lua_State *L)
 {
     int32 lMod = -1;
     int32 lBinding = -1;
-    if (!FindBinding(L, 1, &lMod, &lBinding)) {
+    if (!ModFindBinding(L, 1, &lMod, &lBinding)) {
         lua_pushnil(L);
         return 1;
     }
@@ -1159,6 +1159,15 @@ static void PushPrompt(lua_State *L, int32 *plCount, const char *pszRaw, const c
 
 // obm.hud.actions([all_drops]): the action list, pickup list, drop prompt and
 // container list the game would show now, read without changing them.
+const char *ModActionButton(const SModContextAction &A, bool *pbPad)
+{
+    const SModBindingDef *pDef = A.lBinding >= 0 ? ModManagerBindingGet(A.lMod, A.lBinding) : 0;
+    *pbPad = pDef && pDef->lPad != GAMEPAD_BIND_NONE && (!InputKeyboardPrompts() || !pDef->aKeys[0]);
+    if (*pbPad)
+        return SettingsGamepadBindName(pDef->lPad);
+    return SDL_GetScancodeName(pDef ? pDef->aKeys[0] : A.Key);
+}
+
 static int LuaHudActions(lua_State *L)
 {
     const bool bAllDrops = lua_toboolean(L, 1) != 0;
@@ -1217,6 +1226,23 @@ static int LuaHudActions(lua_State *L)
                 Entry.m_eActionType, Entry.pActionObject, pMenu->m_bMenuOpen && i == pMenu->m_lCurrentFocused,
                 pMenu->m_bMenuOpen, !pMenu->m_bMenuOpen && !bEach && pMenu->m_ActionEntrys.Count() > 2);
         }
+    }
+    if (g_ModLua.lNearestAction >= 0) {
+        const SModContextAction &A = g_ModLua.aActions[g_ModLua.lNearestAction];
+        bool bPad;
+        const char *pszButton = ModActionButton(A, &bPad);
+        lua_createtable(L, 0, 5);
+        lua_pushstring(L, A.szLabel);
+        lua_setfield(L, -2, "text");
+        lua_pushliteral(L, "mod");
+        lua_setfield(L, -2, "kind");
+        lua_pushstring(L, A.szId);
+        lua_setfield(L, -2, "action");
+        lua_pushstring(L, pszButton);
+        lua_setfield(L, -2, bPad ? "button" : "key");
+        lua_pushboolean(L, A.fHold > 0);
+        lua_setfield(L, -2, "hold");
+        lua_rawseti(L, -2, ++lCount);
     }
     // The drop prompt while 47 drags a body or holds a human shield; with
     // all_drops also the held item's, which Reprisal leaves out.
@@ -1640,6 +1666,11 @@ static const luaL_Reg s_aObmSceneGameFunctions[] = {
 
 // --- Camera override that moves the game's camera ---
 
+bool PortModRenderOnlyCamera()
+{
+    return g_ModLua.bCamOverride && g_ModLua.bCamRenderOnly;
+}
+
 bool PortModMoveMainCamera(ZCAMERA *pCamera)
 {
     if (!g_ModLua.bCamOverride || !g_ModLua.bCamOvMove || !pCamera || !(pCamera->CameraCon & CAMERA_HM3_MAIN_CLASS))
@@ -1710,6 +1741,7 @@ void ModLuaGameReset()
     ItemSilhouetteForget();
     ModLuaEquipmentReset();
     ReleasePause();
+    g_ModLua.bCamRenderOnly = false;
     g_ModLua.bCamOvMove = false;
     for (int32 i = 0; i < g_ModLua.lModCount; i++) {
         g_ModLua.aMods[i].fTimeScale = 1.0f;

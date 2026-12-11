@@ -1307,6 +1307,8 @@ function obm.player.give_money(delta) end
 ---@return boolean queued
 function obm.player.give_item(template) end
 
+function obm.player.grant_item(template, remaining) end
+
 ---The items 47 carries.
 ---@return obm.InventoryItem[]
 function obm.player.inventory() end
@@ -1725,6 +1727,8 @@ function obm.ai.get_forward(ref) end
 ---@return obm.AiState?
 function obm.ai.state(ref) end
 
+function obm.ai.observe(ref) end
+
 ---Whether the actor sees the target by the game's own vision check; nil for unknown refs.
 ---@param ref obm.Ref
 ---@param target_ref obm.Ref
@@ -2026,7 +2030,7 @@ obm.map = {}
 ---@param kind obm.MapIconKindName
 ---@return boolean ok
 ---@return string? error
-function obm.map.add_icon(id, ref, kind) end
+function obm.map.add_icon(id, ref, kind, override) end
 
 ---@param id string
 ---@param ref_or_xyz obm.Ref|{x:number, y:number, z:number}|number[]
@@ -2212,6 +2216,8 @@ obm.actions = {}
 ---@param fn fun(id: string)
 ---@return boolean registered
 function obm.actions.register(id, opts, fn) end
+
+function obm.actions.set_enabled(id, enabled) end
 
 ---@param id string
 function obm.actions.unregister(id) end
@@ -3024,6 +3030,8 @@ function obm.dev.log(opts) end
 ---@param frames? integer
 ---@return table
 function obm.dev.stats(frames) end
+
+function obm.dev.mod_save(mod_id, key) end
 
 ---The table the debug server's `/status` returns.
 ---@return table

@@ -236,9 +236,25 @@ void ZOldDrawSDL::Update(ZRender *pUpdateRender)
     }
     // A mod's free camera (obm.camera.set_override with move_camera, as the
     // built-in photo mode flies it).
-    for (uint32 a = 0; a != m_Views.Count(); a++)
-        PortModMoveMainCamera(GetOldView(a)->GetDefaultCamera());
+    ZCAMERA *pRestore = 0;
+    float mCamera[9], vCamera[3];
+    for (uint32 a = 0; a != m_Views.Count(); a++) {
+        ZCAMERA *pCamera = GetOldView(a)->GetDefaultCamera();
+        if (PortModRenderOnlyCamera()) {
+            if (!pCamera || !(pCamera->CameraCon & CAMERA_HM3_MAIN_CLASS))
+                continue;
+            pCamera->GetRootTM(mCamera, vCamera);
+            if (PortModMoveMainCamera(pCamera)) {
+                pRestore = pCamera;
+                break;
+            }
+        } else {
+            PortModMoveMainCamera(pCamera);
+        }
+    }
     ZOldDrawBase::Update(pUpdateRender);
+    if (pRestore)
+        pRestore->SetRootTM(mCamera, vCamera);
 }
 
 // The PS2 version's character shadows (ZOldDrawPS2::DrawShadow): HandleShadows

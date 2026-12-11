@@ -1,13 +1,3 @@
--- The Randomiser tab of the F1 debug overlay: the contract in play, and the
--- tools that curate a level's data (tools/port/randomiser_levels.py turns
--- what they store into port/builtin_mods/randomiser/scripts/levels_generated.lua).
---
---   DUMP LEVEL       the scene's people, items, templates and map icons
---   CHECK SPOTS      teleports 47 (in god mode) to spread-out places where
---                    people stand and to the map's exits, and records which
---                    are not trespassing in his suit: the start points
---   RECORD SPOT      adds where 47 stands as a start point
-
 local Dev = {}
 
 local check = nil

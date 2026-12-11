@@ -3,7 +3,7 @@
 -- and with every switch, keep the mod's rules. Run with
 -- lua5.4 tools/port/tests/randomiser_test.lua from the repository root.
 
-package.path = "port/builtin_mods/randomiser/scripts/?.lua;" .. package.path
+package.path = "port/builtin_mods/contracts/scripts/?.lua;" .. package.path
 local Codes = require("codes")
 local Generate = require("generate")
 local Levels = require("levels")

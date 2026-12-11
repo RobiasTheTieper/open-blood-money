@@ -1,3 +1,4 @@
+#include "engine/mods/_sdl/modhooks.h"
 #include "hitman3/gui/_sdl/mapiconssdl.h"
 #include "hitman3/characters/zhitman3.h"
 #include "hitman3/gui/ingamemap.h"
@@ -216,7 +217,7 @@ int32 MapIconsGather(SMapIconSDL *pIcons, int32 lMax, bool bNavigation)
         const SIconInstance *pIcon = reinterpret_cast<const SIconInstance *>(pRef);
         int32 lKind;
         int32 lRole;
-        if (!ClassifyIcon(pIcon->iIconIndex, &lKind, &lRole)) {
+        if (!ClassifyIcon(PortModMapIcon(pIcon->rGeomObj, pIcon->iIconIndex), &lKind, &lRole)) {
             if (!bNavigation || !ClassifyNavigation(pIcon->iIconIndex, &lKind))
                 continue;
         }

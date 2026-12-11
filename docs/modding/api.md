@@ -35,7 +35,7 @@ Conventions:
 | `obm.scene.loading()` | `true` while a scene is being unloaded or loaded, with the base name of the scene being loaded when it has one; `false` once it is loaded. A load runs inside one frame, so Lua sees it from the request to the first frame of the new scene. |
 | `obm.scene.menu_open()` | `true` while one of the game's menus is open: the pause menu, the inventory and map screens, briefings |
 | `obm.gamemode.active()` | The active gamemode's id, or `nil` for the campaign |
-| `obm.gamemode.quit_to_launcher()` | Ends the game as the pause menu's Quit to launcher does, at the end of the frame, and opens the launcher: on the page of a main-menu gamemode the game was started from (the Randomiser's), else on its main menu. Works anywhere in the game. |
+| `obm.gamemode.quit_to_launcher()` | Ends the game at the end of the frame. Returns to the originating gamemode page, including [Lua launcher pages](manifest.md#lua-launcher-pages), or to the main menu for other games. |
 | `obm.level.active()` | The id of the custom level being played, or `nil` |
 | `obm.level.info()` | `{ id, title, base_scene, briefing, mod_id, mission }` of that level, or `nil`; `mission` is the level's mission file or `""` |
 | `obm.level.load_json(path)` | A JSON file from the mods, as a Lua value, or `nil` |
@@ -46,9 +46,9 @@ Conventions:
 | --- | --- |
 | `obm.config.get(key [, default])` | The setting's current value: boolean, integer, number, or string for choice and string settings. `default` (or `nil`) when the mod declares no such setting. |
 | `obm.config.set(key, value)` | `true` when the value was stored and saved under `mods.configs.<id>` in `obm.config.json`. The type must match: a boolean for bool, a number for int and float (clamped), a string for string settings, one of the choices for choice. |
-| `obm.storage.read(key)` | The value stored under `key`, or `nil` |
-| `obm.storage.write(key, value)` | `true` when written to `mod_saves/<id>/<key>.json`. `key`: 1 to 63 characters of letters, digits, `_`, `-`, `.`, no `..`. Raises an error when the value is larger than 1 MB as JSON, holds more than 131,072 values in all (a table that contains itself counts once per path to it), or has a table with more than 1,024 string keys: the limits `obm.storage.read` can read back. |
-| `obm.storage.delete(key)` | `true` when the stored value under `key` existed and is now removed |
+| `obm.storage.read(key)` | The saved value. If the primary file fails, returns the backup value and `"recovered"`, or `nil` and `"missing"` or `"invalid"`. |
+| `obm.storage.write(key, value)` | `true` when written to `mod_saves/<id>/<key>.json`. A flushed temporary file replaces the old one. The last readable version stays in `.json.bak`. Use distinct keys for save slots. `key`: 1 to 63 characters of letters, digits, `_`, `-`, `.`, no `..`. Raises an error when the value is larger than 1 MB as JSON, holds more than 131,072 values in all (a table that contains itself counts once per path to it), or has a table with more than 1,024 string keys: the limits `obm.storage.read` can read back. |
+| `obm.storage.delete(key)` | `true` when the stored value and backup were removed |
 | `obm.storage.keys()` | The keys this mod has stored, sorted |
 
 `obm.config` and `obm.storage` always act for the mod whose environment they belong to, whichever mod's callback is running. Storage converts values to JSON: a table whose keys are 1..n is an array, any other table an object with its string keys (other keys are dropped), to a depth of 32. Functions and other non-JSON values become `null`. Whole numbers read back as integers.
@@ -164,7 +164,7 @@ Icons and labels a mod adds to the pause map. The map draws them after its own, 
 
 | Function | Returns and description |
 | --- | --- |
-| `obm.map.add_icon(id, ref, kind)` | `true`, or `false` and a message. The map's icon `kind` at the object, which it follows. `kind` is one of `guard`, `police`, `civilian`, `vip`, `target`, `optional_target`, `animal`, `dead_guard`, `dead_police`, `dead_civilian`, `dead_vip`, `dead_target`, `dead_optional_target`, `dead_animal`, `point_of_interest`, `exit`, `stairs`, `stairs_up`, `stairs_down`, `ladder`, `elevator`, `sewer`, `power_switch`, `vehicle`, `helicopter`, `pickup`, `guard_quarters` or `ica`; another raises an error. |
+| `obm.map.add_icon(id, ref, kind [, override])` | Pass `true` to replace an existing icon on the pause map and in `world.map_icons` while keeping the actor’s role. Removing the entry restores the original icon. Returns `true`, or `false` and a message. The map's icon `kind` at the object, which it follows. `kind` is one of `guard`, `police`, `civilian`, `vip`, `target`, `optional_target`, `animal`, `dead_guard`, `dead_police`, `dead_civilian`, `dead_vip`, `dead_target`, `dead_optional_target`, `dead_animal`, `point_of_interest`, `exit`, `stairs`, `stairs_up`, `stairs_down`, `ladder`, `elevator`, `sewer`, `power_switch`, `vehicle`, `helicopter`, `pickup`, `guard_quarters` or `ica`; another raises an error. |
 | `obm.map.add_label(id, ref_or_xyz, text [, color=0xffffff])` | `true`, or `false` and a message. `text` drawn at the object, or at `{ x, y, z }` (also `{ [1], [2], [3] }`), centred, in the style of the level's map texts; only its first 126 bytes are used. A point must lie in a room. The level gives the map a fixed number of text slots and its own labels come first, so a label that finds none left is not drawn. |
 | `obm.map.remove(id)` | `true` when an entry had that id |
 | `obm.map.clear()` | Removes every entry |
@@ -183,7 +183,8 @@ Icons and labels a mod adds to the pause map. The map draws them after its own, 
 | `obm.player.heal([amount=100])` | `true` on success; heals like the game's medkits |
 | `obm.player.give_money(delta)` | The new balance (0 without a profile); `delta` may be negative |
 | `obm.player.give_item(template)` | `true` when the request was queued. The item is added a moment later if the scene loads an item template with that exact name (case-insensitive), such as `"Custom_Pistol"`, `"Equip_LockPick_01"` or `"CC_Syringe_Poison_01"` (`obm.world.item_templates()` lists them); otherwise nothing happens (the F10 or Shift+F1 debug overlay shows why). |
-| `obm.player.inventory()` | Array of `{ ref, name, template, type, class }` for the items 47 carries |
+| `obm.player.grant_item(template [, remaining])` | Adds a loaded template now. Returns its item ref or `nil` and `no_inventory`, `unavailable`, `refused` or `unsupported`. Only syringes accept `remaining` (0–2). The level tracks doses per type, so copies share a count. |
+| `obm.player.inventory()` | Each entry has `ref, name, template, type, class, state, quantity`. The quantity is 1 per object or the amount in an ammunition stack. Items with a magazine or syringe counter also report `remaining` and `capacity`. |
 | `obm.player.remove_item(ref)` | `true` when 47 carried the item; it leaves his inventory |
 | `obm.player.set_ammo(magazine [, reserve])` | `true` when 47 holds a firearm. Sets the rounds in its magazine, at most a full one (dual pistols get both), and with `reserve` the rounds he carries for it besides; the HUD shows the new counts. |
 | `obm.player.outfit()` | `{ ref, name, group, quality, suit }` of the outfit 47 wears (as `obm.world.outfits()`), or `nil` |
@@ -270,6 +271,7 @@ The difficulty overrides are one set shared by all mods and kept across scenes: 
 | `obm.ai.set_invulnerable(ref, on)` | The person takes no damage while on (the fibre wire, the syringe and a cut throat still kill); cleared when the scene unloads. `true` if `ref` is a person and, turning it on, there was room (64) |
 | `obm.ai.is_invulnerable(ref)` | Whether `set_invulnerable` turned it on |
 | `obm.ai.get_forward(ref)` | `fx, fy, fz`, the object's facing as a unit vector (the way a person looks; the object's -Z axis), or `nil` |
+| `obm.ai.observe(ref)` | A person's current `mesh`, `variant`, `outfit`, `clothed`, `sitting`, optional `left_hand` and `right_hand` item refs, and `animations` array. The engine may skip animation updates for distant people. Mesh ids belong to this scene. |
 | `obm.ai.state(ref)` | Table or `nil` for anything that is not an actor. Fields: `behaviour`, `state`, `awareness`, `suspicion_level`, `sees_47`, `searching`, `scared`, `weapon_drawn`, `target`, `look_at`, `moving`, `speed`, `script`, and `dest_x`, `dest_y`, `dest_z` while moving. See below. |
 | `obm.ai.can_see(ref, target_ref)` | Boolean from the game's vision check, `nil` for unknown refs. For 47 it is the actor's own "sees 47" flag. Objects the vision system does not track give `false`. |
 | `obm.ai.go_to(ref, x, y, z [, run=false])` | `true` when the actor got a path. Uses the call scene scripts make for WalkToPosition and RunToPosition, keeping the actor's move set. The point is moved onto the nearest walkable spot. The actor's own script can send it elsewhere. |
@@ -298,7 +300,7 @@ Tags and patrols end when the actor dies or the scene unloads.
 | `obm.camera.set_fov(scale)` | Scales the field of view, clamped to 0.5..1.75 |
 | `obm.camera.shake(intensity [, duration=0.35])` | Shakes the camera |
 | `obm.camera.get_pose()` | `nil` before the first frame is drawn, or `{ x, y, z, fx, fy, fz, rx, ry, rz }`: the camera position, its forward unit vector and the picture's right as a unit vector, from the projection the last frame was drawn with |
-| `obm.camera.set_override(px, py, pz, tx, ty, tz [, fov_scale=1.0, opts])` | Puts the camera at `(px, py, pz)` looking at `(tx, ty, tz)` until cleared. `opts.horizontal_fov` sets the horizontal field of view in degrees (5–150). With `opts.move_camera`, the game's own camera moves there too, so the rooms drawn and the visibility follow it: a free camera that can leave 47's room, as photo mode does. Without it, the picture is drawn from there with what 47's camera sees. |
+| `obm.camera.set_override(px, py, pz, tx, ty, tz [, fov_scale=1.0, opts])` | With `opts.render_only = true` the renderer uses the new pose for visibility and drawing, then restores the gameplay camera before simulation resumes. The override stays active until cleared. Puts the camera at `(px, py, pz)` looking at `(tx, ty, tz)` until cleared. `opts.horizontal_fov` sets the horizontal field of view in degrees (5–150). With `opts.move_camera`, the game's own camera moves there too, so the rooms drawn and the visibility follow it: a free camera that can leave 47's room, as photo mode does. Without it, the picture is drawn from there with what 47's camera sees. |
 | `obm.camera.clear_override()` | Gives the camera back to the game |
 
 ## obm.lights, obm.fx, obm.atmosphere, obm.shader
@@ -389,9 +391,10 @@ Reprisal's Instinct tracker and gaze interaction, for the built-in `instinct` an
 
 | Function | Returns and description |
 | --- | --- |
-| `obm.actions.register(id, opts, fn)` | `true` when registered; the same `id` replaces an earlier action. `opts`: `label` (default `id`), `x, y, z`, or `geom_ref` to follow an object, `radius` (220), `key` (`"E"`). The nearest action in range shows `[KEY]  LABEL`, and pressing the key calls `fn(id)`. The game also sees the key: E is the game's own action key. |
-| `obm.actions.unregister(id)` | Removes the action |
-| `obm.actions.clear()` | Removes all actions |
+| `obm.actions.register(id, opts, fn)` | Registers or replaces this mod's action. Use `label`, `x, y, z` or `geom_ref`, `radius` (220), `binding` (manifest binding id) or `key` (E), `priority` (0), `hold` (game seconds, 0) and `enabled` (true). The highest priority wins, then shortest distance. Calls `fn(id)` once per press or completed hold while the game HUD is visible. The game still sees the input. |
+| `obm.actions.set_enabled(id, on)` | Toggles this mod's action and resets hold progress. Returns false for an unknown id. |
+| `obm.actions.unregister(id)` | Removes this mod's action |
+| `obm.actions.clear()` | Removes all actions owned by this mod |
 | `obm.input.is_down(key)` | `true` while the key is held |
 | `obm.input.just_pressed(key)` | `true` during the frame the key went down |
 | `obm.input.binding_down(id [, mod_id])` | `true` while any key or the button of the binding is held. Without `mod_id`, the calling mod's binding; another mod's id reads that mod's. Bindings of inactive mods are never down. |
@@ -450,7 +453,7 @@ The drawing functions draw only inside `hud_draw`; elsewhere they do nothing.
 | `obm.hud.osd_sound(id)` | Stops the HUD's sound and plays sound `id` (0 to 21) of the game's OSD sound set once, as the game's HUD does. The set's looped sounds (20 and 21, the binoculars' zoom) also play once |
 | `obm.hud.preview()` | `true` when the port runs with `OPENBLOOD_HUD_PREVIEW=1` for test captures, when HUD mods should show their warnings whatever the game state (works anywhere) |
 | `obm.hud.set_vanilla_visible(element, visible)` | Hides or shows a stock HUD element: `health` (the health and suspicion display), `weapon`, `compass`, `crosshair`, `info`, `actions`, `rating` (the band of the built-in rating mod) or `all` (works anywhere) |
-| `obm.hud.actions([all_drops])` | The game's interaction prompts now, read without changing them: the action list (its first entry, every entry while it is held open, or with a modern layout one entry per button or key), the pickup list, the open container list, and the drop prompt while 47 drags a body or holds a human shield (`all_drops` adds the held item's). Each `{ text, kind, action, selected, open, more, key, pad, button, hold, x, y, z, person }`: `kind` is `action`, `pickup`, `drop` or `container`; `action` names what it does (`door`, `strangle`, `drag_body`, `change_clothes`, `place`, `retrieve`, `exit_keyhole`, ...); `key` is the key with keyboard and mouse prompts (the modern keyboard and mouse layout's own: `E`, `SPACE`, `F`, `R`, `G`, `MIDDLE CLICK`), `pad` the PS2 button and `button` the controller's own label (nil for a PlayStation symbol); `hold` is true when a modern layout performs it on a held button or key; `x, y, z` place the person or item the prompt is about. Hide the game's own prompts with `set_vanilla_visible("actions", false)` |
+| `obm.hud.actions([all_drops])` | The current custom prompt has `kind = "mod"`, its id in `action`, and `text`, `hold`, and `key` or `button`. The game's interaction prompts now, read without changing them: the action list (its first entry, every entry while it is held open, or with a modern layout one entry per button or key), the pickup list, the open container list, and the drop prompt while 47 drags a body or holds a human shield (`all_drops` adds the held item's). Each `{ text, kind, action, selected, open, more, key, pad, button, hold, x, y, z, person }`: `kind` is `action`, `pickup`, `drop` or `container`; `action` names what it does (`door`, `strangle`, `drag_body`, `change_clothes`, `place`, `retrieve`, `exit_keyhole`, ...); `key` is the key with keyboard and mouse prompts (the modern keyboard and mouse layout's own: `E`, `SPACE`, `F`, `R`, `G`, `MIDDLE CLICK`), `pad` the PS2 button and `button` the controller's own label (nil for a PlayStation symbol); `hold` is true when a modern layout performs it on a held button or key; `x, y, z` place the person or item the prompt is about. Hide the game's own prompts with `set_vanilla_visible("actions", false)` |
 | `obm.hud.vanilla_visible(element)` | `false` when a mod has hidden the element (works anywhere) |
 | `obm.hud.set_osd_visible(on)`, `obm.hud.osd_visible()` | The game's whole on-screen display, as the cheat menu's Show OSD switches it (works anywhere) |
 
@@ -540,6 +543,7 @@ A task is a coroutine that the game resumes at the start of each frame. Inside a
 | `obm.dev.pixel(x, y)` | `r, g, b` (0 to 255) of a pixel of the last presented frame, `x, y` counted from its top-left corner in the picture's pixels, or `nil, message` (the message gives the picture's size when the point is outside it). The picture is read back once a frame. Call it from a task, as `screenshot`. |
 | `obm.dev.compare(png_a, png_b)` | `{ mean, max, differing, width, height }` for two PNGs of the same size: the mean and the largest difference of a colour channel (0 to 255) and the number of pixels that differ at all; `nil, message` when a file cannot be read or the sizes differ |
 | `obm.dev.log([opts])` | `{ lines, next }` from the captured log. `opts`: `since`, `tail`, `limit` (1000) and `contains`, as for `/log`. |
+| `obm.dev.mod_save(mod_id [, key])` | Console only. Lists a mod's save keys or reads one key with the same recovery status as `storage.read`. |
 | `obm.dev.stats([frames=60])` | Frame-time average and worst, and the last frame's timings and draw counts |
 | `obm.dev.status()` | The table `/status` returns |
 | `obm.dev.states()` | The debug save states |
