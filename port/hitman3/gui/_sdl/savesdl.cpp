@@ -1044,11 +1044,8 @@ static int SDLCALL CompareProfileNames(const void *pA, const void *pB)
     return lFold ? lFold : SDL_strcmp(pszA, pszB);
 }
 
-int32 SaveProfileList(SObmProfileSummary *pOut, int32 lMaxCount)
+static void ScanProfileFiles(const char *szDir, SScanProfiles &Scan)
 {
-    char szDir[USER_FILE_MAX_PATH];
-    SaveRootDir(szDir, sizeof(szDir));
-    SScanProfiles Scan;
     SDL_zero(Scan);
 #if defined(SDL_PLATFORM_IOS)
     if (IosSharedPath(szDir))
@@ -1061,7 +1058,21 @@ int32 SaveProfileList(SObmProfileSummary *pOut, int32 lMaxCount)
             SDL_Log("save: cannot list profiles in %s: %s", szDir, SDL_GetError());
     if (Scan.lCount > 1)
         SDL_qsort(Scan.apszNames, static_cast<size_t>(Scan.lCount), sizeof(Scan.apszNames[0]), CompareProfileNames);
+}
 
+// A quicksave made without a profile has no campaign header to start Play with.
+static bool QuickSaveOnly(const SModJson *pDoc)
+{
+    const SModJson *pQuick = ModJsonGet(pDoc, "quicksave");
+    return pQuick && pQuick->eType == MOD_JSON_OBJECT && !ModJsonGet(pDoc, "difficulties");
+}
+
+int32 SaveProfileList(SObmProfileSummary *pOut, int32 lMaxCount)
+{
+    char szDir[USER_FILE_MAX_PATH];
+    SaveRootDir(szDir, sizeof(szDir));
+    SScanProfiles Scan;
+    ScanProfileFiles(szDir, Scan);
     int32 lWritten = 0;
     for (int32 i = 0; i < Scan.lCount; i++) {
         if (pOut && lWritten < lMaxCount) {
@@ -1085,6 +1096,7 @@ int32 SaveProfileList(SObmProfileSummary *pOut, int32 lMaxCount)
                 }
                 const SModJson *pQuick = ModJsonGet(pDoc, "quicksave");
                 S.bHasQuickSave = pQuick && pQuick->eType == MOD_JSON_OBJECT;
+                S.bQuickSaveOnly = QuickSaveOnly(pDoc);
                 S.bCorrupt = false;
             } else {
                 // Strip suffix for display of corrupt entry.
@@ -1124,18 +1136,24 @@ bool SaveProfileWriteHeader(const sProfileHeader *pHeader)
     return WriteProfileFile(szPath, *pHeader);
 }
 
+static void ActivateLoadedProfile(ZLevelLinking *pLevel, int32 lSaveID)
+{
+    sProfileHeader *pHeader = pLevel->GetProfileHeader();
+    pHeader->lSaveID = lSaveID;
+    // Defer LoadOptions() until ZHM3MenuElements::Init() has initialized ZHM3Options.
+    s_bPendingLoadOptions = true;
+    pLevel->WriteGlobals();
+    SDL_Log("save: loaded profile \"%s\" (difficulty %d, level %d)", pHeader->sProfileName, pHeader->lDifficulty,
+        pHeader->GetHeader()->lCurrentLevel);
+}
+
 bool SaveProfileActivate(ZLevelLinking *pLevel, const char *pszProfileName, bool bCreateIfMissing, int32 lDefaultDifficulty)
 {
     if (!pLevel || !pszProfileName || !pszProfileName[0])
         return false;
     sProfileHeader *pHeader = pLevel->GetProfileHeader();
     if (SaveProfileLoadByName(pszProfileName, pHeader)) {
-        pHeader->lSaveID = 0;
-        // Defer LoadOptions() until ZHM3MenuElements::Init() has initialized ZHM3Options.
-        s_bPendingLoadOptions = true;
-        pLevel->WriteGlobals();
-        SDL_Log("save: loaded profile \"%s\" (difficulty %d, level %d)", pHeader->sProfileName, pHeader->lDifficulty,
-            pHeader->GetHeader()->lCurrentLevel);
+        ActivateLoadedProfile(pLevel, 0);
         return true;
     }
     if (!bCreateIfMissing) {
@@ -1270,6 +1288,38 @@ static void RegisterSlot(int32 lId, const char *pszName, const char *pszPath)
     s_aProfileSlots[lId].bInUse = true;
     SDL_strlcpy(s_aProfileSlots[lId].szProfileName, pszName, sizeof(s_aProfileSlots[lId].szProfileName));
     SDL_strlcpy(s_aProfileSlots[lId].szFilePath, pszPath, sizeof(s_aProfileSlots[lId].szFilePath));
+}
+
+bool SaveProfileAutoLoad(ZLevelLinking *pLevel, const char *pszFileName)
+{
+    if (!pLevel || !pszFileName || !pszFileName[0])
+        return false;
+    // Resolve the selection again on Play. The order can change, and two
+    // files can have the same display name. Only parse the selected file.
+    char szDir[USER_FILE_MAX_PATH];
+    SaveRootDir(szDir, sizeof(szDir));
+    SScanProfiles Scan;
+    ScanProfileFiles(szDir, Scan);
+    int32 lSlot = -1;
+    for (int32 i = 0; i < Scan.lCount; i++) {
+        if (SDL_strcmp(Scan.apszNames[i], pszFileName) == 0)
+            lSlot = i;
+        SDL_free(Scan.apszNames[i]);
+    }
+    char szPath[USER_FILE_MAX_PATH];
+    if (lSlot < 0 || SDL_snprintf(szPath, sizeof(szPath), "%s%s", szDir, pszFileName) >= USER_FILE_MAX_PATH)
+        return false;
+    sProfileHeader Header;
+    SModJson *pDoc = LoadProfileHeaderWithBackup(szPath, &Header);
+    const bool bLoaded = pDoc && !QuickSaveOnly(pDoc);
+    ModJsonFree(pDoc);
+    if (!bLoaded)
+        return false;
+    *pLevel->GetProfileHeader() = Header;
+    SDL_zeroa(s_aProfileSlots);
+    RegisterSlot(lSlot, Header.sProfileName, szPath);
+    ActivateLoadedProfile(pLevel, lSlot);
+    return true;
 }
 
 static char s_szNextSlotName[OBM_SAVE_SLOT_NAME_MAX];

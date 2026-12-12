@@ -79,6 +79,8 @@ void LoadoutSetAllEquipment(bool enabled);
 void LoadoutToText(char *pszText, int lSize);
 void LoadoutFromText(const char *pszText);
 const char *LauncherQuickStartScene();
+// Game data is recreated on scene changes. Only the first gets Play's profile.
+const char *LauncherTakePlayProfile();
 void LauncherApplyQuickStart(ZLevelLinking *pLevel);
 // The notoriety Quick Play chose for the mission it started, when lLevel is
 // that mission, else -1 (ZHM3LevelControl::PostInit2 rebuilds the rest).

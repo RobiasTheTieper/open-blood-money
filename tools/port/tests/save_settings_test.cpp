@@ -787,6 +787,47 @@ static void TestRenamedProfileFile() {
     StopStubGame();
 }
 
+static void TestAutoLoadProfile() {
+    char szDir[USER_FILE_MAX_PATH];
+    SubDir("auto_load_profile", szDir, sizeof(szDir));
+    UserSetRoot(szDir);
+    sProfileHeader *pHeader = StartStubGame("Player");
+    ZLevelLinking *pLevel = StubGame()->GetLevelLinking();
+    CHECK(SaveProfileWriteHeader(pHeader));
+    char szOriginal[USER_FILE_MAX_PATH], szCopy[USER_FILE_MAX_PATH], szBad[USER_FILE_MAX_PATH];
+    SDL_snprintf(szOriginal, sizeof(szOriginal), "%s/Player.obmprofile.json", szDir);
+    SDL_snprintf(szCopy, sizeof(szCopy), "%s/Second.obmprofile.json", szDir);
+    SDL_snprintf(szBad, sizeof(szBad), "%s/Bad.obmprofile.json", szDir);
+    CHECK(SDL_RenamePath(szOriginal, szCopy));
+    // Same display name, different progress. The two new files change the slot order.
+    pHeader->aHeaders[1].lMoney = 200;
+    CHECK(SaveProfileWriteHeader(pHeader));
+    CHECK(SDL_SaveFile(szBad, "{", 1));
+    *pHeader = sProfileHeader();
+    CHECK(!SaveProfileAutoLoad(pLevel, ""));
+    CHECK(!SaveProfileAutoLoad(pLevel, "Bad.obmprofile.json"));
+    CHECK(!SaveProfileAutoLoad(pLevel, "Missing.obmprofile.json"));
+    CHECK(!SaveProfileAutoLoad(pLevel, szOriginal));
+    CHECK(!pHeader->sProfileName[0]);
+    CHECK(SaveProfileAutoLoad(pLevel, "Second.obmprofile.json"));
+    CHECK(SDL_strcmp(pHeader->sProfileName, "Player") == 0);
+    CHECK(pHeader->lSaveID == 2 && pHeader->GetHeader()->lMoney == 100);
+    ZHM3SavePS2 Session;
+    CHECK(SaveQuickSaveWrite("CTRL", 4, "DATA", 4, 1, "M01"));
+    SObmProfileSummary aProfiles[4];
+    CHECK(SaveProfileList(aProfiles, 4) == 3);
+    CHECK(aProfiles[0].bCorrupt && !aProfiles[1].bHasQuickSave && aProfiles[2].bHasQuickSave);
+    CHECK(SDL_RemovePath(szCopy));
+    CHECK(!SaveProfileAutoLoad(pLevel, "Second.obmprofile.json"));
+    // A standalone Quick Play save cannot supply a campaign profile.
+    *pHeader = sProfileHeader();
+    CHECK(SaveQuickSaveWrite("CTRL", 4, "DATA", 4, 1, "M01"));
+    CHECK(SaveProfileList(aProfiles, 4) == 3 && aProfiles[2].bQuickSaveOnly);
+    CHECK(!SaveProfileAutoLoad(pLevel, "quicksave.obmprofile.json"));
+    CHECK(!pHeader->sProfileName[0]);
+    StopStubGame();
+}
+
 static void TestDamagedConfigAndSchemaVersion() {
     char szDir[USER_FILE_MAX_PATH];
     SubDir("config_safety", szDir, sizeof(szDir));
@@ -1076,13 +1117,19 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     SSettingsSDL Fresh;
     SettingsDefaults(&Fresh);
     CHECK(!Fresh.bDefaultsChosen);
+    CHECK(!Fresh.szAutoLoadProfile[0] && !Loaded2.szAutoLoadProfile[0]);
+    CHECK(SettingsSetByPath("launcher.auto_load_profile", "My Profile.obmprofile.json", false));
     Settings().bDefaultsChosen = false;
     CHECK(SettingsSave());
     CHECK(SettingsLoad());
     CHECK(!Settings().bDefaultsChosen);
+    CHECK(SDL_strcmp(Settings().szAutoLoadProfile, "My Profile.obmprofile.json") == 0);
+    CHECK(SettingsSetByPath("launcher.auto_load_profile", "", true));
+    CHECK(!Settings().szAutoLoadProfile[0]);
     Settings().bDefaultsChosen = true;
     CHECK(SettingsSave());
     CHECK(SettingsLoad());
+    CHECK(SDL_strcmp(Settings().szAutoLoadProfile, "My Profile.obmprofile.json") == 0);
     // The launcher's theme: Automatic by default, kept when saved.
     CHECK(Fresh.lLauncherTheme == LAUNCHER_THEME_AUTO);
     Settings().lLauncherTheme = LAUNCHER_THEME_DARK;
@@ -1545,6 +1592,7 @@ int main(int argc, char **argv) {
     TestQuickLoadChecksAndCollisions();
     TestSaveSizeLimits();
     TestRenamedProfileFile();
+    TestAutoLoadProfile();
     TestDamagedConfigAndSchemaVersion();
     TestAllKeysRoundTripAndOneOffOverrides();
     TestTouchPresets();

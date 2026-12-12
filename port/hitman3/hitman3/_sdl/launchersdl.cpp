@@ -2,6 +2,7 @@
 #include "hitman3/hitman3/_sdl/launcherartsdl.h"
 #include "hitman3/hitman3/_sdl/launchermodelsdl.h"
 #include "hitman3/gui/_sdl/saveimportsdl.h"
+#include "hitman3/gui/_sdl/savesdl.h"
 #include "engine/drawing/old/_sdl/gpusdl.h"
 #include "engine/debug/_sdl/debugserversdl.h"
 #include "engine/drawing/old/_sdl/texturecachesdl.h"
@@ -190,6 +191,7 @@ static int s_iMission = LEVEL_M01, s_iDifficulty;
 static int s_iNotoriety;
 static int s_lNotorietyLevel = -1;
 static bool s_bQuickStart;
+static bool s_bAutoLoadProfile;
 
 static bool IsCustomMissionIndex(int iMission)
 {
@@ -297,6 +299,14 @@ const char *LauncherQuickStartScene()
     const char *pszId = ZLevelLinking::s_asLevelname[EffectiveMissionSlot()][NAME];
     SDL_snprintf(szScene, sizeof(szScene), "%s/%s_Main", pszId, pszId);
     return szScene;
+}
+
+const char *LauncherTakePlayProfile()
+{
+    if (!s_bAutoLoadProfile)
+        return 0;
+    s_bAutoLoadProfile = false;
+    return Settings().szAutoLoadProfile;
 }
 
 void LauncherApplyQuickStart(ZLevelLinking *pLevel)
@@ -1874,6 +1884,7 @@ static void StartGame(bool bQuickStart, const char *pszGamemode = "")
     if (bQuickStart)
         SettingsSave();
     s_bQuickStart = bQuickStart;
+    s_bAutoLoadProfile = !bQuickStart && Settings().szAutoLoadProfile[0];
     s_Launcher.bPlay = true;
     s_Launcher.bRunning = false;
 }
@@ -1907,8 +1918,11 @@ static void DrawMainScreen()
     int32 lItemCount = 0;
 
     SDL_strlcpy(aItems[lItemCount].szLabel, bReady ? "PLAY" : "SELECT PC DATA", sizeof(aItems[0].szLabel));
+    const char *pszPlayHelp = Settings().szAutoLoadProfile[0]
+        ? "Load the profile selected in Settings > Gameplay and open the main menu."
+        : "Start the game from the title screen, with your profile and saves.";
     aItems[lItemCount].pszHelp = bReady
-        ? "Start the game from the title screen, with your profile and saves."
+        ? pszPlayHelp
         : "Choose a ZIP of your Blood Money PC installation (or pick an install folder under Settings -> Files).";
     aItems[lItemCount].bEnabled = true;
     aItems[lItemCount].lAction = MAIN_ACT_PLAY;
@@ -3976,13 +3990,63 @@ static void DrawGraphicsTab()
 
 static void OpenDefaultsChoice(bool bCancellable);
 
+static void DrawAutoLoadProfileRow(bool bRefresh)
+{
+    // A profile may contain several large saves. Read the headers once per tab visit.
+    static SObmProfileSummary s_aProfiles[OBM_MAX_PROFILES];
+    static int32 s_lCount;
+    if (bRefresh) {
+        // List Play's saves even after returning from a mode with its own folder.
+        char szMode[MOD_ID_MAX_LENGTH + 1];
+        SDL_strlcpy(szMode, ModManagerLaunchGamemode(), sizeof(szMode));
+        ModManagerSetLaunchGamemode("");
+        s_lCount = SaveProfileList(s_aProfiles, OBM_MAX_PROFILES);
+        ModManagerSetLaunchGamemode(szMode);
+    }
+    SSettingsSDL &S = Settings();
+    const char *apszNames[OBM_MAX_PROFILES + 1] = { "OFF" };
+    const char *apszFiles[OBM_MAX_PROFILES + 1] = { "" };
+    int32 lCount = 1;
+    int32 lCurrent = S.szAutoLoadProfile[0] ? -1 : 0;
+    for (int32 i = 0; i < s_lCount; i++) {
+        const SObmProfileSummary &Profile = s_aProfiles[i];
+        if (Profile.bCorrupt || Profile.bQuickSaveOnly)
+            continue;
+        apszNames[lCount] = Profile.szName;
+        apszFiles[lCount] = PortHostBaseName(Profile.szFilePath);
+        if (SDL_strcmp(S.szAutoLoadProfile, apszFiles[lCount]) == 0)
+            lCurrent = lCount;
+        lCount++;
+    }
+    const bool bMissing = lCurrent < 0;
+    const bool bEnabled = bMissing || lCount > 1;
+    static char szHelp[SETTINGS_PATH_MAX + 128];
+    if (bMissing)
+        SDL_snprintf(szHelp, sizeof(szHelp), "Play will ask you to choose a profile. Could not load %s.", S.szAutoLoadProfile);
+    else if (lCurrent)
+        SDL_snprintf(szHelp, sizeof(szHelp), "Play loads %s and opens the main menu. Quick Play is unchanged.", S.szAutoLoadProfile);
+    else
+        SDL_strlcpy(szHelp, "Choose an existing profile to load when you select Play. Off keeps the profile menu.", sizeof(szHelp));
+    SRow Row = BeginRow("Auto-load profile", szHelp, SettingRowHeight(), SettingFontSize(), bEnabled);
+    const char *pszValue = bMissing ? "UNAVAILABLE" : apszNames[lCurrent];
+    if (!bEnabled)
+        pszValue = "NO PROFILES";
+    const int32 lDelta = RowValue(Row, pszValue, -1.0f, bEnabled);
+    if (lDelta) {
+        const int32 lNext = bMissing ? 0 : (lCurrent + lDelta + lCount) % lCount;
+        SDL_strlcpy(S.szAutoLoadProfile, apszFiles[lNext], sizeof(S.szAutoLoadProfile));
+    }
+}
+
 // Photo mode, Instinct, HUD style and slow aim are built-in mods
 // (port/builtin_mods); their settings come with them.
-static void DrawGameplayTab()
+static void DrawGameplayTab(bool bEntering)
 {
     SSettingsSDL &S = Settings();
     if (ActionRow("Choose default settings", "Set the HUD, controls, Instinct and weapon handling as the PC version or Reprisal has them.", 0))
         OpenDefaultsChoice(true);
+    if (!s_Overlay.bOpen)
+        DrawAutoLoadProfileRow(bEntering);
     ToggleRow("Fast loads", "Skip the loading animation once the mission is ready.", &S.bFastLoads);
     ToggleRow("Skip game intro movies", "Skip the logos and trailer at startup.", &S.bSkipIntros);
     ToggleRow("Skip level intros", "Skip the cutscene that opens each mission.", &S.bSkipLevelIntros);
@@ -4666,6 +4730,9 @@ static void DrawSettingsSidebar(const ImVec2 &Origin, float fWidth)
 
 static void DrawSettingsTab(float fListBottom)
 {
+    static int32 s_lLastTab = -1;
+    const bool bEntering = s_Launcher.entering || s_lLastTab != s_lTab;
+    s_lLastTab = s_lTab;
     BeginPage(-1);
     if (s_lTab == TAB_BUTTONS)
         BindingHeader();
@@ -4681,7 +4748,7 @@ static void DrawSettingsTab(float fListBottom)
         DrawAudioTab();
         break;
     case TAB_GAMEPLAY:
-        DrawGameplayTab();
+        DrawGameplayTab(bEntering);
         break;
     case TAB_CONTROLS:
         DrawControlsTab();

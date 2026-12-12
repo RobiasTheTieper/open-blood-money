@@ -1438,6 +1438,10 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
         pSettings->lLoadoutSlot = SDL_clamp(SDL_atoi(pszValue) - 1, 0, static_cast<int>(LOADOUT_SLOTS) - 1);
         return true;
     }
+    if (SDL_strcasecmp(pszKey, "auto_load_profile") == 0) {
+        SDL_strlcpy(pSettings->szAutoLoadProfile, pszValue, sizeof(pSettings->szAutoLoadProfile));
+        return true;
+    }
     if (SDL_strcasecmp(pszKey, "defaults_chosen") == 0) {
         pSettings->bDefaultsChosen = ParseBool(pszValue);
         return true;
@@ -1555,6 +1559,7 @@ static void ClampWindowSize()
     F(lLoadoutSlot)
 
 #define OBM_SETTINGS_STRING_FIELDS(F) \
+    F(szAutoLoadProfile) \
     F(szSaveDirectory) \
     F(szPcInstallPath) \
     F(szTexturePackPath)
@@ -2225,6 +2230,7 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
     for (int32 i = 0; i != LOADOUT_SLOTS; i++)
         ModJsonArrayPush(pLoadouts, ModJsonNewString(S.aszLoadouts[i]));
     ModJsonObjectSet(pLauncher, "loadouts", pLoadouts);
+    ModJsonObjectSet(pLauncher, "auto_load_profile", ModJsonNewString(S.szAutoLoadProfile));
     ModJsonObjectSet(pLauncher, "defaults_chosen", ModJsonNewBool(S.bDefaultsChosen));
     ModJsonObjectSet(pLauncher, "theme", ModJsonNewString(s_LauncherThemes[SDL_clamp(S.lLauncherTheme, 0, LAUNCHER_THEME_COUNT - 1)]));
     ModJsonObjectSet(pRoot, "launcher", pLauncher);

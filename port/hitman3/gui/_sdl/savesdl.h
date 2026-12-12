@@ -31,6 +31,7 @@ struct SObmProfileSummary {
     uint32 lMoney;
     int32 lSaveSlotsUsed;
     bool bHasQuickSave;
+    bool bQuickSaveOnly;
     bool bCorrupt;
 };
 
@@ -55,6 +56,8 @@ bool SaveProfileImport(const sProfileHeader *pHeader, char *pszName, size_t lNam
 // Loads an existing profile by name into pLevel (or creates a new default
 // profile if bCreateIfMissing is true). Used by CLI --profile / --create-profile.
 bool SaveProfileActivate(ZLevelLinking *pLevel, const char *pszProfileName, bool bCreateIfMissing, int32 lDefaultDifficulty);
+// Play loads only a file still listed in the active save directory.
+bool SaveProfileAutoLoad(ZLevelLinking *pLevel, const char *pszFileName);
 // Applies deferred profile options once the sound/menu subsystems are up.
 void SaveProfileFrame();
 

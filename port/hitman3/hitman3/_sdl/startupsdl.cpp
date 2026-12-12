@@ -106,10 +106,18 @@ void ZGameDataFactory::CreateGameData()
     ZHM3GameData *pGame = new ZHM3GameData();
     g_pGameData = pGame;
     const SCliOptions &Cli = CliOptions();
+    const char *pszPlayProfile = LauncherTakePlayProfile();
     if (!s_bCliProfileActivated && Cli.szProfile[0]) {
         s_bCliProfileActivated = true;
         const int32 lDiff = CliResolveDifficulty(Cli.szDifficulty);
         SaveProfileActivate(pGame->GetLevelLinking(), Cli.szProfile, Cli.bCreateProfile, lDiff >= 0 ? lDiff : 1);
+    } else if (pszPlayProfile) {
+        // A valid profile skips the opening sequence. Its completion message
+        // normally tells CMainMenu to turn on the background cameras.
+        if (SaveProfileAutoLoad(pGame->GetLevelLinking(), pszPlayProfile))
+            g_GlobalCom.SetVal("bHM3OpenMenuOpenMessageReceived", true, CCOM_TYPE_BOOL);
+        else
+            SDL_Log("launcher: profile unavailable, opening the profile menu");
     }
     LauncherApplyQuickStart(pGame->GetLevelLinking());
 }

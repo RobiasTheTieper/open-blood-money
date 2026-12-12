@@ -463,6 +463,8 @@ struct SSettingsSDL {
     int32 lLastNotoriety;
     int32 lLoadoutSlot;
     char aszLoadouts[LOADOUT_SLOTS][LOADOUT_TEXT_MAX];
+    // File name in the current save directory. Empty keeps the profile menu.
+    char szAutoLoadProfile[SETTINGS_PATH_MAX];
     // launcher.defaults_chosen: the player has answered the launcher's
     // first-run choice of PC or Reprisal defaults. False only for a new
     // config; a config saved before the choice existed counts as answered.
