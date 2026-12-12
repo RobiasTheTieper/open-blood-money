@@ -61,6 +61,8 @@ struct SMapIconSDL {
 struct SMapFloorTriangle {
     float xz[3][2];
     uint32 rgb;
+    float height;
+    int32 drawOrder;
 };
 
 // World-space pause map geometry, valid until the floor or scene changes.

@@ -7,7 +7,7 @@
 -- UI scale: one unit of `ui` is a pixel of a 1080-line 16:9 screen.
 --
 -- Minimap: the pause map's live icons around 47, turned with the camera,
--- 20 metres to the rim. Its arcs show suspicion and health, its rim
+-- about 15 metres to the rim. Its arcs show suspicion and health, its rim
 -- glows with the alert state, and the icons in the bottom notch show
 -- trespassing or camera footage. The floor, icons and room names all use
 -- the same pause map group.
@@ -19,20 +19,17 @@
 
 local Rules = require("reprisal_rules")
 local Map = require("reprisal_map")
+local Markers = require("reprisal_markers")
 local approach = require("approach")
 
 local Reprisal = {}
 
 local WHITE = 0xf2eee6
 local MUTED = 0x9e9890
-local RED = 0xc81822
 local TARGET = 0xf04040
 local YELLOW = 0xeeca4c
-local BLUE = 0x4b69cd
 local BLACK = 0x060607
-local GREY = 0xb4b4b4
 
-local MAP_RANGE = 2000
 local WEAPON_DIM = 0.3         -- the panel's opacity with the weapon holstered
 -- The height of the screen the HUD's sizes were measured on: ui = S * REF_H.
 local REF_H = 1080
@@ -112,10 +109,6 @@ local function apply_vanilla()
   -- two active), so hints and objectives wait while it shows.
   local status = state.alerts.text and enabled("reprisal_warnings") and not in_hideout()
   obm.hud.set_vanilla_visible("info", not status)
-end
-
-local function diamond(x, y, s, rgb, alpha, thickness)
-  obm.hud.polygon({ x, y - s, x + s, y, x, y + s, x - s, y }, rgb, alpha, false, thickness)
 end
 
 -- Interpolate between the 16:9 store stills and the wider phone preview.
@@ -205,47 +198,24 @@ end
 -- minimap element's half side).
 local DISC_R = 194 / 229       -- the map disc
 local BAND_R = 0.8761          -- the dark band round the disc ends here
-local ARC_R = 0.9017           -- the arcs run from here out to the edge
+local ARC_R = 0.908            -- the arcs run from here out to the edge
 local HALO_R = 1.0531          -- the faint shadow behind the whole radar
 -- Where the arcs end, in degrees from straight up and from straight down.
 local ARC_TOP = 30.5
 local ARC_FOOT = 28.5
 -- Fractions of the disc's radius.
 -- The 500px minimap mask cuts a notch from row 404 to row 424.
-local NOTCH_TOP = 165 / 194
-local NOTCH_HALF = 44 / 194
+local NOTCH_TOP, NOTCH_HALF = Rules.NOTCH_TOP, Rules.NOTCH_HALF
 local NOTCH_FOOT = 185 / 194
-local NOTCH_SLOPE = 12 / 20
+local NOTCH_SLOPE = Rules.NOTCH_SLOPE
 local GLYPH_Y = 1.0472         -- centre line of the glyphs in and beside the notch
-local LOOK_AHEAD = 0.131       -- 47 sits this far below the centre, so more of the way ahead shows
-local GRID_CELL = 575          -- world units between grid lines
-local DISC_RGB = 0x3a4b48
+local DISC_RGB = 0x23312d
 local FLOOR_RGB = 0x505858
-local BAND_RGB = 0x282828
+local BAND_RGB = 0x212121
 local HALO_RGB = 0x232323
 local ARC_TRACK = 0xf7f7f7     -- the arcs' unfilled part, at TRACK_ALPHA
 local TRACK_ALPHA = 0.44
-local ARC_HEALTH = 0xc42d20
-
-local function make_frame(cx, cy, radius, pose)
-  local fx, fz = pose.fx, pose.fz
-  local fl = math.sqrt(fx * fx + fz * fz)
-  if fl > 0.0001 then fx, fz = fx / fl, fz / fl end
-  local rx, rz = pose.rx, pose.rz
-  local rl = math.sqrt(rx * rx + rz * rz)
-  if rl > 0.0001 then rx, rz = rx / rl, rz / rl end
-  local scale = radius / MAP_RANGE
-  local frame = { cx = cx, cy = cy, radius = radius, look = LOOK_AHEAD * radius }
-  -- A world offset from 47 as a screen offset from the disc's centre.
-  function frame.offset(dx, dz)
-    return (dx * rx + dz * rz) * scale, frame.look - (dx * fx + dz * fz) * scale
-  end
-  -- A world direction as a screen angle, clockwise from up.
-  function frame.angle(dx, dz)
-    return math.atan(dx * rx + dz * rz, dx * fx + dz * fz)
-  end
-  return frame
-end
+local ARC_HEALTH = 0xbf271b
 
 -- An arc filled from its foot towards its head.
 local function ring_arc(cx, cy, radius, thickness, left, fraction, rgb, alpha)
@@ -275,6 +245,25 @@ local function disc_clips(cx, cy, r)
   return clips
 end
 
+-- Grid lines show through gaps in the map mesh. Project each family of
+-- parallel lines once, then draw the chords under the opaque floor.
+local function grid_lines(frame, player)
+  local lines, r = {}, frame.radius
+  local spacing = r * 300 / Rules.MAP_RANGE
+  for axis = 1, 2 do
+    local x, y = frame.offset(axis == 1 and Rules.MAP_RANGE or 0, axis == 2 and Rules.MAP_RANGE or 0)
+    local nx, ny = (x - frame.ox) / r, (y - frame.oy) / r
+    local origin = axis == 1 and player.x or player.z
+    local shift = nx * frame.ox + ny * frame.oy - origin * r / Rules.MAP_RANGE
+    for distance = (shift + r) % spacing - r, r, spacing do
+      local half = math.sqrt(math.max(0, r * r - distance * distance))
+      local cx, cy = frame.cx + nx * distance, frame.cy + ny * distance
+      lines[#lines + 1] = { cx - ny * half, cy + nx * half, cx + ny * half, cy - nx * half }
+    end
+  end
+  return lines
+end
+
 -- The band round the disc and its notch, outside the shape.
 local function draw_band(cx, cy, r, band)
   local foot_x = (NOTCH_HALF + (NOTCH_FOOT - NOTCH_TOP) * NOTCH_SLOPE) * r
@@ -302,42 +291,6 @@ local function draw_glow(cx, cy, r, rgb, alpha)
   obm.hud.radial_gradient(cx, cy, r * 0.72, r * 0.84, rgb, 0, 0.24 * alpha)
   obm.hud.radial_gradient(cx, cy, r * 0.84, r * 0.92, rgb, 0.24 * alpha, 0.65 * alpha)
   obm.hud.radial_gradient(cx, cy, r * 0.92, r, rgb, 0.65 * alpha, alpha)
-end
-
--- The world-anchored square grid, turned with the camera and ended at the rim.
-local function draw_grid(frame, player, r)
-  local cx, cy = frame.cx, frame.cy
-  local width = math.max(1, r * 0.012)
-  for axis = 1, 2 do
-    -- Lines of constant world x (axis 1) or z (axis 2).
-    local ux, uy = frame.offset(axis == 1 and 1 or 0, axis == 2 and 1 or 0)
-    uy = uy - frame.look
-    local length = math.sqrt(ux * ux + uy * uy)
-    if length > 0 then
-      local per_unit = length
-      ux, uy = ux / length, uy / length
-      local origin = axis == 1 and player.x or player.z
-      local shift = uy * frame.look
-      local first = math.ceil((origin - 2 * MAP_RANGE) / GRID_CELL)
-      for k = first, first + math.ceil(4 * MAP_RANGE / GRID_CELL) do
-        local offset = (k * GRID_CELL - origin) * per_unit + shift
-        if math.abs(offset) < r then
-          local chord = math.sqrt(r * r - offset * offset)
-          local x, y = cx + ux * offset, cy + uy * offset
-          obm.hud.line(x - uy * chord, y + ux * chord, x + uy * chord, y - ux * chord, 0xdff5ee, 0.1, width)
-        end
-      end
-    end
-  end
-end
-
--- Whether the point dx, dy from the disc's centre lies on the disc, outside
--- its bottom notch.
-local function on_disc(dx, dy, r)
-  if dx * dx + dy * dy > r * r then return false end
-  local y = dy / r
-  if y <= NOTCH_TOP then return true end
-  return math.abs(dx) / r > NOTCH_HALF + (y - NOTCH_TOP) * NOTCH_SLOPE
 end
 
 -- Calls draw() clipped to the disc less its notch, for the part of it
@@ -370,13 +323,6 @@ local function disc_clipped(cx, cy, r, y0, y1, draw)
   end
 end
 
--- Whether a box of half size hx, hy at dx, dy from the disc's centre is all
--- on the disc, or all off it.
-local function box_on_disc(dx, dy, hx, hy, r)
-  return on_disc(dx - hx, dy - hy, r) and on_disc(dx + hx, dy - hy, r) and on_disc(dx - hx, dy + hy, r) and
-    on_disc(dx + hx, dy + hy, r)
-end
-
 -- The map's room and area names on 47's floor, upright; the disc's edge cuts
 -- them off.
 local function draw_room_labels(frame, player, labels, outer)
@@ -387,11 +333,12 @@ local function draw_room_labels(frame, player, labels, outer)
       local ox, oy = frame.offset(label.x - player.x, label.z - player.z)
       local tw, th = obm.hud.text_size(size, label.text, "heavy")
       local hx, hy = tw * 0.5, th * 0.5
-      if math.abs(ox) - hx < r and math.abs(oy) - hy < r then
+      local visibility = Rules.disc_box(ox, oy, hx, hy, r)
+      if visibility ~= "outside" then
         local function draw()
           obm.hud.text(frame.cx + ox - hx, frame.cy + oy - hy, size, WHITE, 1, label.text, "heavy", true)
         end
-        if box_on_disc(ox, oy, hx, hy, r) then
+        if visibility == "inside" then
           draw()
         else
           disc_clipped(frame.cx, frame.cy, r, frame.cy + oy - hy, frame.cy + oy + hy, draw)
@@ -401,222 +348,10 @@ local function draw_room_labels(frame, player, labels, outer)
   end
 end
 
--- Navigation symbols: white tiles edged in black, with black glyphs,
--- measured from Reprisal's Switch screenshots. The glyphs are in fractions
--- of the white tile's side from its top left corner. Ladders get a larger
--- tile than stairs, as in Reprisal.
-local STAIRS_TILE = 0.1418     -- half the white side, in disc radii
-local LADDER_TILE = 0.1895
-local TILE_EDGE = 0.019
-local POI_SIZE = 0.2333        -- the point of interest diamond's half diagonal
-local STAIRS = { 0.099, 0.904, 0.099, 0.5803, 0.3402, 0.5803, 0.3402, 0.3391, 0.5814, 0.3391, 0.5814, 0.0979,
-  0.906, 0.0979, 0.906, 0.1824, 0.6659, 0.1824, 0.6659, 0.4236, 0.4247, 0.4236, 0.4247, 0.6648, 0.1835, 0.6648,
-  0.1835, 0.904 }
-local STAIRS_ARROWS = { x = 0.809, up = { 0.1314, 0.390, 0.607 }, down = { 0.1314, 0.726, 0.906 } }
--- A ladder's left rail with its rungs reaching into the right rail, and the
--- right rail.
-local LADDER = {
-  { 0.0958, 0.1002, 0.1913, 0.1002, 0.1913, 0.1951, 0.5424, 0.1951, 0.5424, 0.2901, 0.1913, 0.2901,
-    0.1913, 0.4580, 0.5424, 0.4580, 0.5424, 0.5530, 0.1913, 0.5530, 0.1913, 0.7059, 0.5424, 0.7059,
-    0.5424, 0.8009, 0.1913, 0.8009, 0.1913, 0.9121, 0.0958, 0.9121 },
-  { 0.4946, 0.1002, 0.5901, 0.1002, 0.5901, 0.9121, 0.4946, 0.9121 },
-}
-local LADDER_ARROWS = { x = 0.7952, up = { 0.1209, 0.2486, 0.4322 }, down = { 0.1268, 0.5677, 0.7628 } }
--- The exit: a frame open on its right, and an arrow out through the gap.
-local EXIT = {
-  { 0.1149, 0.1319, 0.633, 0.1319, 0.633, 0.3521, 0.5419, 0.3521, 0.5419, 0.2181, 0.2064, 0.2181,
-    0.2064, 0.7802, 0.5419, 0.7802, 0.5419, 0.667, 0.633, 0.667, 0.633, 0.8926, 0.1149, 0.8926 },
-  { 0.3851, 0.443, 0.7451, 0.443, 0.7451, 0.3213, 0.9149, 0.5128, 0.7451, 0.7043, 0.7451, 0.5774, 0.3851, 0.5774 },
-}
-
--- The white tile of half side s centred on x, y, with its black edge; returns
--- its top left corner and side.
-local function nav_tile(x, y, s, edge, alpha)
-  obm.hud.rect(x - s - edge, y - s - edge, 2 * (s + edge), 2 * (s + edge), BLACK, alpha)
-  obm.hud.rect(x - s, y - s, 2 * s, 2 * s, PURE, alpha)
-  return x - s, y - s, 2 * s
-end
-
--- Up and down arrows in a tile: each half width, then the apex and base of
--- the up arrow and the base and apex of the down one.
-local function tile_arrows(x0, y0, side, arrows, up, down, alpha)
-  local ax = arrows.x
-  if up then
-    local w, a, b = table.unpack(arrows.up)
-    shape(x0, y0, side, { ax, a, ax + w, b, ax - w, b }, BLACK, alpha)
-  end
-  if down then
-    local w, b, a = table.unpack(arrows.down)
-    shape(x0, y0, side, { ax - w, b, ax + w, b, ax, a }, BLACK, alpha)
-  end
-end
-
-local function updown(x, y, s, up, down, alpha)
-  local w = s * 0.2
-  if up then obm.hud.polygon({ x, y - s * 0.62, x + w, y - s * 0.3, x - w, y - s * 0.3 }, BLACK, alpha) end
-  if down then obm.hud.polygon({ x - w, y + s * 0.3, x + w, y + s * 0.3, x, y + s * 0.62 }, BLACK, alpha) end
-end
-
--- Fallback for installs without the optional Reprisal map textures.
-local CAR_HALF = 0.227
-local CAR = {
-  { -0.32, -1, 0.32, -1, 0.50, -0.83, 0.50, 0.88, 0.38, 1, -0.38, 1, -0.50, 0.88, -0.50, -0.83 },
-  { -0.40, -0.44, 0, -0.46, 0.40, -0.44, 0.36, -0.15, -0.36, -0.15 },
-  { -0.36, 0.41, 0.36, 0.41, 0.40, 0.69, -0.40, 0.69 },
-  { -0.39, -0.82, -0.25, -0.95, -0.23, -0.91, -0.35, -0.81 },
-  { 0.39, -0.82, 0.25, -0.95, 0.23, -0.91, 0.35, -0.81 },
-}
-
-local function draw_navigation(m, r)
-  local x, y, alpha = m.x, m.y, 1
-  local k = m.kind
-  local s, edge = r * STAIRS_TILE, r * TILE_EDGE
-  local t = math.max(1.2, s * 0.17)
-  if k == "vehicle" then
-    if not m.car then
-      m.car = {}
-      for i, pts in ipairs(CAR) do
-        m.car[i] = Rules.vehicle_polygon(pts, x, y, r * CAR_HALF, m.angle)
-      end
-    end
-    for i, pts in ipairs(m.car) do obm.hud.polygon(pts, i == 1 and 0 or 0x6e7f8c, alpha) end
-    return
-  end
-  if k == "guard_quarters" then
-    obm.hud.rect(x - s, y - s, 2 * s, 2 * s, BLACK, 0.9 * alpha)
-    obm.hud.rect_outline(x - s, y - s, 2 * s, 2 * s, WHITE, alpha, math.max(1, s * 0.12))
-    local size = s * 1.05
-    local tw, th = obm.hud.text_size(size, "HQ", "heavy")
-    obm.hud.text(x - tw * 0.5, y - th * 0.5, size, WHITE, alpha, "HQ", "heavy", false)
-    return
-  end
-  if k == "ladder" then
-    local x0, y0, side = nav_tile(x, y, r * LADDER_TILE, edge, alpha)
-    for _, pts in ipairs(LADDER) do shape(x0, y0, side, pts, BLACK, alpha) end
-    tile_arrows(x0, y0, side, LADDER_ARROWS, true, true, alpha)
-    return
-  end
-  local x0, y0, side = nav_tile(x, y, s, edge, alpha)
-  if k == "stairs" or k == "stairs_up" or k == "stairs_down" then
-    shape(x0, y0, side, STAIRS, BLACK, alpha)
-    tile_arrows(x0, y0, side, STAIRS_ARROWS, k ~= "stairs_down", k ~= "stairs_up", alpha)
-  elseif k == "elevator" then
-    obm.hud.rect_outline(x - s * 0.74, y - s * 0.66, s * 0.56, s * 1.32, BLACK, alpha, t * 0.8)
-    obm.hud.rect_outline(x - s * 0.12, y - s * 0.66, s * 0.56, s * 1.32, BLACK, alpha, t * 0.8)
-    updown(x + s * 0.72, y, s, true, true, alpha)
-  elseif k == "sewer" then
-    obm.hud.circle(x, y, s * 0.62, BLACK, alpha, false, t, 20)
-    for i = -1, 1 do obm.hud.line(x - s * 0.45, y + i * s * 0.25, x + s * 0.45, y + i * s * 0.25, BLACK, alpha, t * 0.6) end
-  elseif k == "power_switch" then
-    obm.hud.polygon({ x + s * 0.12, y - s * 0.75, x - s * 0.42, y + s * 0.08, x + s * 0.02, y + s * 0.08 }, BLACK, alpha)
-    obm.hud.polygon({ x - s * 0.02, y - s * 0.08, x + s * 0.42, y - s * 0.08, x - s * 0.12, y + s * 0.75 }, BLACK, alpha)
-  end
-end
-
-local PERSON_RGB = { guard = YELLOW, police = BLUE, civilian = GREY, vip = GREY }
-local DEAD_RGB = { guard = YELLOW, police = BLUE, target = RED, optional_target = RED, civilian = GREY, vip = GREY }
-local NAVIGATION = {
-  stairs = true, stairs_up = true, stairs_down = true, ladder = true, elevator = true, sewer = true,
-  power_switch = true, guard_quarters = true, vehicle = true,
-}
--- The people's markers, measured from Reprisal's lossless 1280 x 960 Android
--- screenshots, in disc radii. Guards and police: a face in the role's colour
--- inside a see-through dark band and a thin rim, with a pointer the way they
--- face. The target: the same band and rim in red round a red reticle.
-local COIN_FACE = { [YELLOW] = 0xbeac44, [BLUE] = 0x4461bf }
-local TARGET_RED = 0xdf202f
-local COIN_RIM, COIN_RIM_T, COIN_FACE_R = 0.1295, 0.0105, 0.0843
--- A body: a ring with an X through it, edged in a thin dark line, in the
--- role's colour.
-local BODY_RGB = { [YELLOW] = 0x968934, [BLUE] = 0x364d97, [RED] = 0xc1202e, [GREY] = 0x9a9a9a }
-
--- A pointer from a marker's edge in the direction the person faces.
-local function pointer(m, base, tip, half, rgb, alpha)
-  local dx, dy = math.sin(m.angle), -math.cos(m.angle)
-  local bx, by = m.x + dx * base, m.y + dy * base
-  obm.hud.polygon({ m.x + dx * tip, m.y + dy * tip, bx - dy * half, by + dx * half, bx + dy * half, by - dx * half }, rgb, alpha)
-end
-
--- A see-through black diamond with a white rim; s is its half diagonal.
-local function black_diamond(x, y, s, rim, alpha)
-  obm.hud.polygon({ x, y - s, x + s, y, x, y + s, x - s, y }, BLACK, 0.75 * alpha)
-  diamond(x, y, s, PURE, alpha, s * rim)
-end
-
--- A ring with an X through it, the X turned by angle (radians).
-local function draw_body(m, r, alpha)
-  local rgb = BODY_RGB[m.rgb] or BODY_RGB[GREY]
-  local outer, t, spoke, edge = r * 0.1289, r * 0.0267, r * 0.0298, math.max(1, r * 0.0081)
-  local reach = outer - t * 0.5
-  local function spokes(width, rgb2, a2)
-    for k = 0, 1 do
-      local ang = m.angle + PI * 0.25 + k * PI * 0.5
-      local dx, dy = math.cos(ang) * reach, math.sin(ang) * reach
-      obm.hud.line(m.x - dx, m.y - dy, m.x + dx, m.y + dy, rgb2, a2, width)
-    end
-  end
-  obm.hud.circle(m.x, m.y, outer + edge, BLACK, 0.42 * alpha, false, t + 2 * edge, 32)
-  spokes(spoke + 2 * edge, BLACK, 0.42 * alpha)
-  obm.hud.circle(m.x, m.y, outer, rgb, 0.74 * alpha, false, t, 32)
-  spokes(spoke, rgb, 0.74 * alpha)
-end
-
--- The coin's rim and see-through dark band, with the face pointer and its
--- dark backing.
-local function draw_coin_base(m, r, rgb, alpha, point)
-  pointer(m, r * 0.115, point.tip + r * 0.012, point.half + r * 0.01, BLACK, 0.4 * alpha)
-  pointer(m, point.base, point.tip, point.half, rgb, alpha)
-  obm.hud.circle(m.x, m.y, r * COIN_RIM, rgb, alpha, false, r * COIN_RIM_T, 32)
-  obm.hud.circle(m.x, m.y, r * (COIN_RIM - COIN_RIM_T), BLACK, 0.5 * alpha, true, nil, 32)
-end
-
 local function draw_marker(m, r)
-  local alpha = m.role == "civilian" and 0x65 / 255 or 1
-  if m.sprite then
-    Map.marker(m, r, alpha)
-  elseif m.nav then
-    draw_navigation(m, r)
-  elseif m.kind == "point_of_interest" then
-    -- A white exclamation mark stepping in twice down to its foot, over a
-    -- square dot. In fractions of the half diagonal.
-    local s = r * POI_SIZE
-    black_diamond(m.x, m.y, s, 0.083, alpha)
-    shape(m.x, m.y, s, { -0.141, -0.541, 0.141, -0.541, 0.141, -0.448, 0.108, -0.38, 0.108, -0.139, 0.072, -0.053,
-      0.072, 0.146, -0.072, 0.146, -0.072, -0.053, -0.108, -0.139, -0.108, -0.38, -0.141, -0.448 }, PURE, alpha)
-    shape(m.x, m.y, s, { -0.1086, 0.2546, 0.1086, 0.2546, 0.1086, 0.4725, -0.1086, 0.4725 }, PURE, alpha)
-  elseif m.kind == "ica" or m.kind == "pickup" then
-    -- The agency's places (FeralMapIcon_ICA): a smaller diamond lettered
-    -- ICA. Pickups have no icon of their own and take the same diamond.
-    local s = r * 0.161
-    black_diamond(m.x, m.y, s, 0.096, alpha)
-    local size = r * 0.187
-    local tw = obm.hud.text_size(size, "ICA", "heavy")
-    obm.hud.text(m.x - tw * 0.5, m.y - size * 0.5417, size, PURE, alpha, "ICA", "heavy", false)
-  elseif m.kind == "exit" then
-    local x0, y0, side = nav_tile(m.x, m.y, r * LADDER_TILE, r * 0.0243, alpha)
-    for _, pts in ipairs(EXIT) do shape(x0, y0, side, pts, BLACK, alpha) end
-  elseif m.kind == "target" then
-    draw_coin_base(m, r, TARGET_RED, alpha, { base = r * 0.1435, tip = r * 0.1987, half = r * 0.0608 })
-    -- The reticle: a ring crossed by four ticks, round a dot.
-    obm.hud.circle(m.x, m.y, r * 0.0852, TARGET_RED, alpha, false, r * 0.0171, 32)
-    local a0, a1, t = r * 0.0446, r * 0.1014, r * 0.0162
-    for k = 0, 3 do
-      local dx, dy = math.cos(m.angle + k * PI * 0.5), math.sin(m.angle + k * PI * 0.5)
-      obm.hud.line(m.x + dx * a0, m.y + dy * a0, m.x + dx * a1, m.y + dy * a1, TARGET_RED, alpha, t)
-    end
-    obm.hud.circle(m.x, m.y, r * 0.0154, TARGET_RED, alpha, true, nil, 12)
-  elseif m.kind == "dead" then
-    draw_body(m, r, alpha)
-  elseif m.rgb == GREY then
-    -- Bystanders: pale see-through discs with a small pointer.
-    local c = r * 0.079
-    pointer(m, c * 0.9, c * 1.6, c * 0.45, PURE, alpha)
-    obm.hud.circle(m.x, m.y, c, PURE, alpha, true, nil, 20)
-  else
-    local face = COIN_FACE[m.rgb] or COIN_FACE[YELLOW]
-    draw_coin_base(m, r, face, alpha, { base = r * 0.1565, tip = r * 0.2133, half = r * 0.0487 })
-    obm.hud.circle(m.x, m.y, r * COIN_FACE_R, face, alpha, true, nil, 24)
-  end
+  local alpha = Rules.icon_alpha(m.id)
+  if m.sprite then Map.marker(m, r, alpha)
+  else Markers.draw(m, r, alpha) end
 end
 
 -- The notch's status glyphs at Reprisal's single-icon scale (0.139 of the
@@ -628,10 +363,10 @@ local NOTCH_SINGLE = 0.139
 -- 47: a white ring, dark inside, and an arrowhead whose base curves round it
 -- a little way out. The renderer strokes circles inside their radius.
 local function draw_hitman(x, y, r, facing)
-  local ring_r = r * 0.1510
+  local ring_r = r * 0.152
   local ring_t = math.max(2, r * 0.04465)
   obm.hud.circle(x, y, ring_r - ring_t * 0.5, BLACK, 0.25, true, nil, 32)
-  obm.hud.circle(x, y, ring_r, PURE, 1, false, ring_t, 40)
+  obm.hud.circle(x, y, ring_r, 0xfbfbfb, 1, false, ring_t, 40)
   -- Its sides run 36 degrees either side of the way 47 faces and stop short
   -- of the base, blunt, rather than meeting it in thin points.
   local tip, cut, half = r * 0.294, r * 0.1788, r * 0.0991
@@ -653,7 +388,7 @@ local function draw_hitman(x, y, r, facing)
     add(math.sin(a) * cut, math.cos(a) * cut)
   end
   add(-half, tip - half / slope)
-  obm.hud.polygon(pts, PURE, 1)
+  obm.hud.polygon(pts, 0xfbfbfb, 1)
 end
 
 -- The status icons on the minimap (Rules.minimap_status_icons), drawn only
@@ -671,28 +406,9 @@ local function draw_minimap_status(L, r, player)
     elseif icon.kind == "camera" then
       draw_camera_glyph(icon.x, icon.y, r * NOTCH_CAMERA * k, 1)
     else
-      draw_no_entry(icon.x, icon.y, r * NOTCH_NO_ENTRY * k, 1, icon.kind == "trespass_off" and GLYPH_OFF or nil)
+      draw_no_entry(icon.x, icon.y, r * NOTCH_NO_ENTRY * k, 1, icon.kind == "trespass_off" and 0x616161 or nil)
     end
   end
-end
-
--- How far a marker reaches from its centre, in disc radii, as draw_marker
--- draws it: a tile to its corners, a coin to its pointer's tip.
-local SQRT2 = math.sqrt(2)
-local function marker_reach(kind, nav, rgb)
-  if nav then
-    if kind == "vehicle" then return CAR_HALF * 1.08 end
-    if kind == "ladder" then return (LADDER_TILE + TILE_EDGE) * SQRT2 end
-    if kind == "guard_quarters" then return STAIRS_TILE * SQRT2 * 1.06 end
-    return (STAIRS_TILE + TILE_EDGE) * SQRT2
-  end
-  if kind == "point_of_interest" then return POI_SIZE * 1.05 end
-  if kind == "ica" or kind == "pickup" then return 0.161 * 1.05 end
-  if kind == "exit" then return (LADDER_TILE + 0.0243) * SQRT2 end
-  if kind == "target" then return 0.1987 + 0.012 end
-  if kind == "dead" then return 0.1289 + 0.0267 * 0.5 + 0.0081 end
-  if rgb == GREY then return 0.079 * 1.6 end
-  return 0.2133 + 0.012
 end
 
 local function draw_minimap(L, player)
@@ -702,7 +418,7 @@ local function draw_minimap(L, player)
   local r = DISC_R * outer
   local band = (BAND_R - DISC_R) * outer
   local arc = (1 - ARC_R) * outer
-  local frame = make_frame(cx, cy, r, pose)
+  local frame = Rules.map_frame(cx, cy, r, pose)
   local warn = enabled("reprisal_warnings")
   local value = suspicion_value()
 
@@ -713,11 +429,14 @@ local function draw_minimap(L, player)
     obm.hud.circle(cx, cy, outer * HALO_R, HALO_RGB, 0.375, true, nil, 128)
   end
   local labels = obm.world.map_labels()
+  local grid = grid_lines(frame, player)
   for _, c in ipairs(disc_clips(cx, cy, r)) do
     obm.hud.push_clip(c[1], c[2], c[3], c[4])
-    obm.hud.circle(cx, cy, r + 1, DISC_RGB, 0.95, true, nil, 128)
-    obm.hud.floorplan(cx, cy, r, MAP_RANGE, FLOOR_RGB, 0.9, 0, frame.look, true)
-    draw_grid(frame, player, r)
+    obm.hud.circle(cx, cy, r + 1, DISC_RGB, 0.77, true, nil, 128)
+    for _, line in ipairs(grid) do
+      obm.hud.line(line[1], line[2], line[3], line[4], 0xdff5ee, 0.08, math.max(1, r * 0.016))
+    end
+    obm.hud.floorplan(cx, cy, r, Rules.MAP_RANGE, FLOOR_RGB, 1, frame.ox, frame.oy, true)
     obm.hud.pop_clip()
   end
   draw_room_labels(frame, player, labels, outer)
@@ -738,26 +457,30 @@ local function draw_minimap(L, player)
   -- CMapIconDraw submits one batch per icon type. All markers, including
   -- targets, slide behind the same circular mask and its bottom notch.
   local layers
-  local icons = obm.world.map_icons({ navigation = true, animals = art })
-  layers, state.map_icons = Rules.map_icons(icons, state.previous_icons, state.map_dt, art)
+  local icons = obm.world.map_icons({ navigation = true, animals = true })
+  layers, state.map_icons = Rules.map_icons(icons, state.previous_icons, state.map_dt)
   for id = 0, 29 do
     if id == 10 then
-      if art then Map.player(cx, cy + frame.look, r, facing)
-      else draw_hitman(cx, cy + frame.look, r, facing) end
+      local x, y = cx + frame.ox, cy + frame.oy
+      if art then
+        Map.player(x, y, r, facing)
+      else
+        local ring_x, ring_y = Rules.player_ring(x, y, r, facing)
+        draw_hitman(ring_x, ring_y, r, facing)
+      end
     end
     if layers[id] then
       for _, icon in ipairs(layers[id]) do
         local ox, oy = frame.offset(icon.x - player.x, icon.z - player.z)
-        local nav = NAVIGATION[icon.kind]
-        local rgb = icon.kind == "dead" and (DEAD_RGB[icon.role] or GREY) or (PERSON_RGB[icon.role] or WHITE)
-        local reach = art and Map.reach(id, r) or r * marker_reach(icon.kind, nav, rgb)
-        if ox * ox + oy * oy < (r + reach) ^ 2 then
-          local rotate = icon.kind ~= "dead" or icon.role == "police" or icon.role == "vip"
+        local reach = art and Map.reach(id, r) or Markers.reach(id, icon.kind, r)
+        local visibility = Rules.disc_box(ox, oy, reach, reach, r)
+        if visibility ~= "outside" then
+          local rotate = Rules.icon_rotates(id)
           local m = {
-            x = cx + ox, y = cy + oy, kind = icon.kind, role = icon.role, nav = nav, id = id,
-            rgb = rgb, sprite = art, angle = rotate and frame.angle(icon.fx, icon.fz) or 0,
+            x = cx + ox, y = cy + oy, kind = icon.kind, role = icon.role, id = id,
+            sprite = art, angle = rotate and frame.angle(icon.fx, icon.fz) or PI,
           }
-          if box_on_disc(ox, oy, reach, reach, r) then
+          if visibility == "inside" then
             draw_marker(m, r)
           else
             disc_clipped(cx, cy, r, m.y - reach, m.y + reach, function() draw_marker(m, r) end)

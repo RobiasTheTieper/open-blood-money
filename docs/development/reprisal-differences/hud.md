@@ -157,10 +157,10 @@ bottom left, where the PC's health frame was.
   sizes (no `-phone` heights). A dp is the display's scale (SDL's window display scale), the
   desktop's stand-in for Android's `dpi / 160`, so on most monitors 200dp is under 23% and the
   minimap takes the 23% minimum. The PC has no display cut-out, so `notch_adjust` does nothing.
-  The left-handed touch layout, a port option, moves the minimap to the top left. The minimap
-  picture's place inside its element (the arcs reaching 0.919 of the half side, the disc 0.043 of
-  it above the element's centre) was measured from Reprisal's screenshots, which these rules
-  reproduce at both 16:9 and 4:3.
+  The left-handed touch layout moves the minimap to the top left. The minimap inset uses
+  the phone scale when the shorter screen side is under 600 dp, following the touch controls'
+  device classification. At 1280 × 960 and 320 dpi the square is 316.8 pixels wide with a
+  37.5-pixel inset. The visible disc has radius 123 pixels and centre (196, 757).
 
 ### The four-times assets
 
@@ -363,11 +363,13 @@ if not (GUI flags (ZHM3Gui+0xec) bit 1):          // set while a full-screen men
 `DrawMinimapInHideout` has no registered default (off). So in the hideout neither the minimap nor
 the bars are drawn.
 
-**Port.** The Reprisal HUD projects the active pause map group's solid triangles and material
-colours onto the disc. It caches the geometry until the floor or scene changes and falls back
-to the pathfinding floor if a level has no map geometry. Room labels and icons use that same
-group, including the height-dependent floor selection in M03's two main staircases. The HUD
-follows the camera and hides during full-screen menus, on the full map and in the hideout.
+**Port.** The Reprisal HUD projects the active pause map group's solid triangles onto the
+disc. It converts the primitives' low-byte red to HUD RGB and sorts triangles by mean world
+height once per floor, keeping submission order for ties. This lets streets cover the
+ground plane in A New Life. Opaque triangles cover the grid, which shows through gaps in
+the mesh. A level without map geometry uses the pathfinding floor. Room labels and icons
+follow the same group, including the height-dependent floor selection in M03's two main
+staircases. The HUD hides during full-screen menus, on the full map and in the hideout.
 
 The port follows the icon draw order in `0x16f9f74` by ascending `CMapObject` type. It keeps
 the previous frame's position and facing by object and interpolates towards the live transform
@@ -375,16 +377,31 @@ at `2 * dt` in game time. Vehicles (type 5) turn with their map objects. In the 
 and at the M10 hotel entrance their noses face local +Z. The disc and its notch clip names
 and all markers, including targets.
 
-The optional local artwork mod reads the 22 map pictures from the shared scene's TEX and
-the frame, bars, masks and warnings from `SCENES/SHARED/OSD.tex`. The source mask has a
-194-pixel radius in a 500-pixel square and a notch from rows 404 to 424. The port uses
-these dimensions for clipping. Each bar uses the original mask alpha at 256 cutoffs.
-Without the mod the HUD uses vector drawings and omits helicopters and animals.
+The default HUD draws the frame, bars, warnings, vehicles and other markers in code.
+The vector symbols in `reprisal_markers.lua` share size, rotation, opacity and placeholder
+rules with the optional artwork mod. The icon table at `0x9fa1ec` fades civilians and
+their bodies to 101/255 opacity. A civilian body uses a small X. Other bodies use a
+ring around the X. VIPs have a white star and a purple body marker. Optional targets
+use a white reticle and a grey body marker. The power switch, point of interest, ICA
+supplies and guard quarters use diamonds. Ladders, lifts, stairs and exits use squares.
 
-The measured range is 2000 world units to the rim. The player ring sits 0.131 disc radii below
-the centre. This approximates the map camera offset and projection. The arcs fill to
-`floor(suspicion) / 100` and the health fraction. The full icon side is estimated at 0.474 disc
-radii from the exit tile. Types with the small and large flags use 0.75 and 1.5 times that side.
+The A New Life map key and floor views on the Retroid supplied the live reference for
+the outdoor and indoor markers. The HUD tests exercise all 28 non-player symbols at
+four orientations, including the types absent from that mission. The player has a
+separate draw pass and type 14 is unused.
+
+The optional mod reads the user's own map pictures and
+OSD textures. Its bars use the original mask alpha at 256 cutoffs. The vector bars fill
+from the foot of the arc to `floor(suspicion) / 100` and the health fraction.
+
+The projection is an estimate fitted to eight camera headings beside the catering van
+in A New Life on a Retroid Pocket Nova. The distance between the van and the point of
+interest gives about 1510 world units per disc radius. The pivot sits 0.12 radii left
+and 0.06 radii below the disc centre. The white ring trails this pivot by 0.071 radii
+along the player's heading. Its centre therefore moves when the camera turns.
+The HUD rules test checks two of the captured angles using coordinates alone.
+Other aspect ratios use the same normalised projection. The visible mask is 194 units
+in radius on a 500-unit square with a notch from rows 404 to 424.
 
 For matched PNG captures, run `python tools/port/compare_minimap.py reference.png port.png diff.png --rect X Y SIDE`
 with the top left and side in pixels. Use `--actual-origin X Y` if the port has its minimap

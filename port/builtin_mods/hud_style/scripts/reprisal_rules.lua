@@ -5,6 +5,80 @@
 
 local Rules = {}
 
+-- Fitted to the van and point-of-interest positions in A New Life across
+-- eight camera headings. The map turns about the player icon's centre,
+-- slightly left and below the centre of the visible disc.
+Rules.MAP_RANGE = 1510
+function Rules.map_frame(cx, cy, radius, pose)
+  local fx, fz = pose.fx, pose.fz
+  local fl = math.sqrt(fx * fx + fz * fz)
+  if fl > 0.0001 then fx, fz = fx / fl, fz / fl end
+  local rx, rz = pose.rx, pose.rz
+  local rl = math.sqrt(rx * rx + rz * rz)
+  if rl > 0.0001 then rx, rz = rx / rl, rz / rl end
+  local scale = radius / Rules.MAP_RANGE
+  local frame = { cx = cx, cy = cy, radius = radius, ox = -0.12 * radius, oy = 0.06 * radius }
+  -- A world offset from 47 as a screen offset from the disc's centre.
+  function frame.offset(dx, dz)
+    return frame.ox + (dx * rx + dz * rz) * scale, frame.oy - (dx * fx + dz * fz) * scale
+  end
+  -- A world direction as a screen angle, clockwise from up.
+  function frame.angle(dx, dz)
+    return math.atan(dx * rx + dz * rz, dx * fx + dz * fz)
+  end
+  return frame
+end
+
+-- CMapIconDraw's size and rotation flags apply even to icons which
+-- Reprisal draws with the neutral marker in place of a dedicated glyph.
+local placeholder = { [0] = true, [6] = true, [7] = true, [9] = true, [15] = true, [19] = true, [22] = true }
+
+function Rules.neutral_icon(id)
+  return id == 12 or placeholder[id] == true
+end
+
+function Rules.icon_rotates(id)
+  return (0x2e4f43df >> id) & 1 == 0
+end
+
+-- Only Neutral and NeutralDead are faded, even when another type uses
+-- the neutral artwork. These tints come from the CMapIconDraw table.
+function Rules.icon_alpha(id)
+  return (id == 12 or id == 17) and 0x65 / 255 or 1
+end
+
+function Rules.icon_size(id, r)
+  local side = r * 0.474
+  if id == 6 or id == 7 or id == 22 then return side * 1.5 end
+  if id == 9 or (id >= 11 and id ~= 14) then return side * 0.75 end
+  return side
+end
+
+-- The circular mask has a flat notch at the foot and two sloping sides.
+Rules.NOTCH_TOP = 165 / 194
+Rules.NOTCH_HALF = 44 / 194
+Rules.NOTCH_SLOPE = 12 / 20
+
+-- Axis-aligned bounds of a label or marker, relative to the disc centre.
+-- A wide label can straddle the notch even with all four corners visible.
+function Rules.disc_box(dx, dy, hx, hy, r)
+  local x, y = math.abs(dx), math.abs(dy)
+  local near_x, near_y = math.max(0, x - hx), math.max(0, y - hy)
+  if near_x * near_x + near_y * near_y >= r * r then return "outside" end
+  local top = Rules.NOTCH_TOP * r
+  local half = Rules.NOTCH_HALF * r
+  if dy - hy >= top and x + hx <= half + (dy - hy - top) * Rules.NOTCH_SLOPE then return "outside" end
+  if dy + hy > top and x - hx < half + (dy + hy - top) * Rules.NOTCH_SLOPE then return "clip" end
+  if (x + hx)^2 + (y + hy)^2 > r * r then return "clip" end
+  return "inside"
+end
+
+-- The ring trails the centre of the icon as the player turns.
+function Rules.player_ring(x, y, radius, facing)
+  local offset = Rules.icon_size(10, radius) * 63 / 420
+  return x - offset * math.sin(facing), y + offset * math.cos(facing)
+end
+
 -- Ground-plane equivalent of mpul. Normalise small turns and follow the
 -- shortest arc for large ones so a U-turn never passes through zero.
 local function map_facing(old, icon, t)
@@ -24,11 +98,11 @@ end
 
 -- CMapIconDraw keeps the previous frame's transforms by object, including
 -- icons outside the disc. Use game time, so pausing also stops interpolation.
-function Rules.map_icons(icons, previous, dt, artwork)
+function Rules.map_icons(icons, previous, dt)
   local current, layers = {}, {}
   local t = math.min(1, 2 * dt)
   for _, icon in ipairs(icons) do
-    if icon.current and (artwork or icon.kind ~= "helicopter") then
+    if icon.current and icon.type_id ~= 14 then
       local old = previous and previous[icon.ref]
       if old then
         icon.x = old.x + (icon.x - old.x) * t
@@ -58,9 +132,9 @@ end
 
 -- UI scale ------------------------------------------------------------------
 
--- TabletTargetUIWidth (registered 1920). Reprisal uses PhoneTargetUIWidth
--- (1366) only on phones; the port takes the tablet and desktop rule.
+-- TabletTargetUIWidth and PhoneTargetUIWidth from specifications.xml.
 Rules.TARGET_UI_WIDTH = 1920
+local PHONE_UI_WIDTH = 1366
 -- DisableUIScaling (registered off).
 Rules.DISABLE_UI_SCALING = false
 -- Reprisal works this out in single precision: (int)(1920.0f / 1.7777778f)
@@ -72,9 +146,9 @@ local ASPECT_16_9 = single(1.7777778)
 
 -- The 2D GUI's scale S for a w by h screen: the GUI is designed for a
 -- T x T/1.778 screen fitted inside the real one.
-function Rules.ui_scale(w, h)
+function Rules.ui_scale(w, h, target_width)
   if Rules.DISABLE_UI_SCALING or w <= 0 or h <= 0 then return 1 end
-  local t = Rules.TARGET_UI_WIDTH
+  local t = target_width or Rules.TARGET_UI_WIDTH
   if single(w / h) <= ASPECT_16_9 then return w / t end
   return h / math.floor(single(t / ASPECT_16_9))
 end
@@ -94,11 +168,14 @@ function Rules.layout(w, h, s, dp, touch, mirror)
   local L = {}
   -- MinimapGroup: 200dp high, clamped to 23-33% of the screen height, square.
   local d = clamp(200 * dp, 0.23 * h, 0.33 * h)
+  -- Same device class threshold as the port's touch controls.
+  local phone = dp > 0 and math.min(w, h) / dp < 600
+  local inset = 40 * (phone and Rules.ui_scale(w, h, PHONE_UI_WIDTH) or s)
   if touch then
-    local x = mirror and 40 * s or w - 40 * s - d
-    L.minimap = { x = x, y = 40 * s, w = d, h = d }
+    local x = mirror and inset or w - inset - d
+    L.minimap = { x = x, y = inset, w = d, h = d }
   else
-    L.minimap = { x = 40 * s, y = h - 40 * s - d, w = d, h = d }
+    L.minimap = { x = inset, y = h - inset - d, w = d, h = d }
   end
   -- CompassGroup, top right: 2% down, 20% wide, 80px high. The letters'
   -- box (compass_text) starts 30px down.

@@ -1,5 +1,6 @@
 -- Optional local artwork from tools/port/reprisal_minimap.py. One atlas
 -- keeps adjacent icons in the same draw batch and uses one HUD image slot.
+local Rules = require("reprisal_rules")
 local Map = {}
 local image
 
@@ -44,38 +45,23 @@ function Map.bar(m, health, fraction, tint)
     cell % 6 * 504 + 2 + left, 2522 + y, 132, 500 - y, 0, 1, tint)
 end
 
--- The exit tile occupies 336/420 of the texture and 0.379 disc radii.
--- CMapIconDraw applies the large and small flags even to placeholders.
-local function size(id, r)
-  local side = r * 0.474
-  if id == 6 or id == 7 or id == 22 then return side * 1.5 end
-  if id == 9 or id >= 11 then return side * 0.75 end
-  return side
-end
-
 function Map.player(x, y, r, facing)
-  -- The ring centre is 63 pixels above the centre of its 420px texture.
-  local side = size(10, r)
-  local offset = side * 63 / 420
-  sprite(10, x + offset * math.sin(facing), y - offset * math.cos(facing), side, math.deg(facing) + 180)
+  sprite(10, x, y, Rules.icon_size(10, r), math.deg(facing) + 180)
 end
 
 function Map.reach(id, r)
-  return size(id, r) * 0.707107
+  return Rules.icon_size(id, r) * 0.707107
 end
-
--- Both FeralMapIcon_Placeholder and FeralMapIcon_Neutral bind texture 820.
-local placeholder = { [0] = true, [6] = true, [7] = true, [9] = true, [15] = true, [19] = true, [22] = true }
 
 function Map.marker(m, r, alpha)
   local id = m.id
   local degrees = 0
-  if (0x2e4f43df >> id) & 1 == 0 then
+  if Rules.icon_rotates(id) then
     -- People point down in the texture. The car's nose points up, but the
     -- map object uses the opposite forward axis, so both need a half turn.
     degrees = math.deg(m.angle) + 180
   end
-  sprite(placeholder[id] and 12 or id, m.x, m.y, size(id, r), degrees, alpha)
+  sprite(Rules.neutral_icon(id) and 12 or id, m.x, m.y, Rules.icon_size(id, r), degrees, alpha)
 end
 
 return Map

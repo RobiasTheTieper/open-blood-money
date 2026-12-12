@@ -235,8 +235,11 @@ static void AddFloorMesh(const SPrimDecodeMesh &mesh, const SPrimDecodeSubMesh &
 {
     const ZBaseGeom *part = static_cast<const ZBaseGeom *>(context);
     for (uint32 i = 0; i + 2 < sub.lNrIndices; i += 3) {
-        SMapFloorTriangle triangle;
-        triangle.rgb = sub.lDiffuseColor & 0xffffff;
+        SMapFloorTriangle triangle = {};
+        // Prim colours have red in the low byte. The HUD takes 0xRRGGBB.
+        const uint32 color = sub.lDiffuseColor;
+        triangle.rgb = ((color & 0xff) << 16) | (color & 0xff00) | ((color >> 16) & 0xff);
+        triangle.drawOrder = s_Floor.Size;
         for (int j = 0; j < 3; ++j) {
             const uint32 index = sub.lFirstVertex + mesh.pIndices[sub.lFirstIndex + i + j];
             if (index >= mesh.Used.lNrVertices)
@@ -244,11 +247,24 @@ static void AddFloorMesh(const SPrimDecodeMesh &mesh, const SPrimDecodeSubMesh &
             const float *v = mesh.pVertices[index].vPosition;
             V3 pos = { v[0], v[1], v[2] };
             part->GetRootPoint(pos);
+            triangle.height += pos[1];
             triangle.xz[j][0] = pos[0];
             triangle.xz[j][1] = pos[2];
         }
+        triangle.height /= 3.0f;
         s_Floor.push_back(triangle);
     }
+}
+
+// The HUD has no depth buffer. Paint the lower surfaces first so that, for
+// example, M05's ground plane cannot obscure the streets above it.
+static int SDLCALL CompareFloorHeight(const void *a, const void *b)
+{
+    const SMapFloorTriangle &left = *static_cast<const SMapFloorTriangle *>(a);
+    const SMapFloorTriangle &right = *static_cast<const SMapFloorTriangle *>(b);
+    if (left.height != right.height)
+        return left.height < right.height ? -1 : 1;
+    return left.drawOrder - right.drawOrder;
 }
 
 const SMapFloorTriangle *MapFloorTriangles(int32 *pCount)
@@ -267,6 +283,8 @@ const SMapFloorTriangle *MapFloorTriangles(int32 *pCount)
             if (part->GetPrimHandle())
                 PortVisitSolidSubMeshes(part, AddFloorMesh, const_cast<ZBaseGeom *>(part));
         }
+        if (s_Floor.Size > 1)
+            SDL_qsort(s_Floor.Data, s_Floor.Size, sizeof(SMapFloorTriangle), CompareFloorHeight);
         s_rDecodedGroup = group;
     }
     *pCount = s_Floor.Size;
