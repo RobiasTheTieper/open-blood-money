@@ -9,37 +9,42 @@ void ZOnlineLevelStats::Setup() {}
 // 0x003bce3c: ZOnlineLevelStats::Click (8 bytes)
 void ZOnlineLevelStats::Click(int32 iId) {}
 
+enum EExpenseRow {
+    EXPENSE_CIVILIANS,
+    EXPENSE_POLICE,
+    EXPENSE_CUSTOM_WEAPONS,
+    EXPENSE_SUIT,
+    EXPENSE_ROW_COUNT
+};
+
+enum EExpenseColumn { EXPENSE_DESCRIPTION,
+    EXPENSE_COST };
+
 // 0x003bce44: ZOnlineLevelStats::GetText (552 bytes)
 void ZOnlineLevelStats::GetText(int32 iId, int32 iSubId, zstring& sText) {
     sStatStruct stats;
     GetHM3GameData()->GetLevelLinking()->GetLastCompletedLevelStats(stats);
-    uint32 iCiviliansKilled = stats.lInnocentsKilled;
-    if (iCiviliansKilled > 20) {
-        iCiviliansKilled = 20;
-    }
+    uint32 iCiviliansKilled = ZMoneySystem::DamageControlCount(stats.lInnocentsKilled);
     uint32 iCiviliansKilledPrice = GetHM3GameData()->GetMoneySystem()->m_sPrices.iInnocentDamageControl;
-    uint32 iPolicemenKilled = stats.lPoliceMenKilled;
-    if (iPolicemenKilled > 20) {
-        iPolicemenKilled = 20;
-    }
+    uint32 iPolicemenKilled = ZMoneySystem::DamageControlCount(stats.lPoliceMenKilled);
     uint32 iPolicemenKilledPrice = GetHM3GameData()->GetMoneySystem()->m_sPrices.iPoliceDamageControl;
     uint32 iCustomWeapons = stats.lCustomWeaponsLeftOnLevel;
     uint32 iCustomWeaponsPrice = GetHM3GameData()->GetMoneySystem()->m_sPrices.iRetrieveWeapons;
     uint32 iSuits = stats.lSuitLeftOnLevel;
     uint32 iSuitPrice = GetHM3GameData()->GetMoneySystem()->m_sPrices.iReplacementSuit;
     switch (iSubId) {
-    case 0:
+    case EXPENSE_DESCRIPTION:
         switch (iId) {
-        case 0:
+        case EXPENSE_CIVILIANS:
             sText.format("%d CIVILIANS CLEANED UP", iCiviliansKilled);
             break;
-        case 1:
+        case EXPENSE_POLICE:
             sText.format("%d POLICEMEN CLEANED UP", iPolicemenKilled);
             break;
-        case 2:
+        case EXPENSE_CUSTOM_WEAPONS:
             sText.format("%d CUSTOM WEAPONS", iCustomWeapons);
             break;
-        case 3:
+        case EXPENSE_SUIT:
             if (iSuits != 0) {
                 sText = "SUIT RETRIEVAL";
             } else {
@@ -48,18 +53,18 @@ void ZOnlineLevelStats::GetText(int32 iId, int32 iSubId, zstring& sText) {
             break;
         }
         break;
-    case 1:
+    case EXPENSE_COST:
         switch (iId) {
-        case 0:
+        case EXPENSE_CIVILIANS:
             sText.format("%d", iCiviliansKilled * iCiviliansKilledPrice);
             break;
-        case 1:
+        case EXPENSE_POLICE:
             sText.format("%d", iPolicemenKilled * iPolicemenKilledPrice);
             break;
-        case 2:
+        case EXPENSE_CUSTOM_WEAPONS:
             sText.format("%d", iCustomWeapons * iCustomWeaponsPrice);
             break;
-        case 3:
+        case EXPENSE_SUIT:
             if (iSuits != 0) {
                 sText.format("%d", iSuitPrice);
             } else {
@@ -72,7 +77,7 @@ void ZOnlineLevelStats::GetText(int32 iId, int32 iSubId, zstring& sText) {
 }
 
 // 0x003bd06c: ZOnlineLevelStats::GetNumOfElements (8 bytes)
-int32 ZOnlineLevelStats::GetNumOfElements() { return 4; }
+int32 ZOnlineLevelStats::GetNumOfElements() { return EXPENSE_ROW_COUNT; }
 
 // 0x0046b610: ZOnlineLevelStats::~ZOnlineLevelStats (16 bytes)
 ZOnlineLevelStats::~ZOnlineLevelStats() {}

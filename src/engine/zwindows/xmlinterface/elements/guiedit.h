@@ -113,6 +113,12 @@ class IGUIElement : public ZGUIBase {
     friend class ZStandardWindow;
     friend class ZComponentWindow;
 public:
+    // A control ID combines the element index with an optional subcommand.
+    enum {
+        SUBCOMMAND_SHIFT = 16,
+        ELEMENT_INDEX_MASK = (1 << SUBCOMMAND_SHIFT) - 1
+    };
+
     enum EControlPrompt {
         NONE = 0,
         SELECT = 1,
@@ -178,7 +184,8 @@ protected:
 
 typedef char check_iguielement_size[(sizeof(void *) != 4 || (sizeof(IGUIElement) == 0x68)) ? 1 : -1];
 
-extern UTC4CHAR ALLOWED_CHAR[129];
+enum { ALLOWED_CHAR_COUNT = 129 };
+extern UTC4CHAR ALLOWED_CHAR[ALLOWED_CHAR_COUNT];
 
 typedef std::vectorS<ZLINEOBJ *, 8> VecLineObjs;
 

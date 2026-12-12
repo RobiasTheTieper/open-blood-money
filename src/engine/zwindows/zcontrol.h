@@ -99,6 +99,8 @@ public:
     bool IsEnabled() { return m_dwControlState != CONTROLSTATE_DISABLED; }
     void HideNonStateObject(uint32 dwState, ZBaseGeom *pBase);
 protected:
+    ZCONTROL *ResolveFocus(REF rControl, EFocusMove direction);
+
     REF m_rOwner; // 0x50
     uint32 m_dwShortcut; // 0x54
     int32 m_dwId; // 0x58
@@ -148,6 +150,8 @@ public:
     ZGEOM *Duplicate(ZGROUP *DestGroup, const char *DupName, bool Recursive);
     ZGEOM *DuplicateToResource(ZGROUP *DestGroup, uint32 lGeomResourceId, const char *DupName, bool Recursive);
 protected:
+    void CopyScrollbarSettings(ZScrollbar *copy) const;
+
     int32 m_dwMoveAxis; // 0x94
     REF m_rTop; // 0x98
     REF m_rBottom; // 0x9c

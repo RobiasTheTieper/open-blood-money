@@ -24,8 +24,12 @@ struct SAnalogKey {
 
 class ZWinInput {
 public:
-    enum { NUM_OF_KEYS = 18,
-        NUM_OF_ANALOG_KEYS = 2 };
+    enum { NUM_OF_KEYS = eZW_CUSTOM_COUNT };
+    enum EAnalogAxis {
+        ANALOG_HORIZONTAL,
+        ANALOG_VERTICAL,
+        NUM_OF_ANALOG_KEYS
+    };
 
     ZWinInput();
     ~ZWinInput();

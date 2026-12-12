@@ -32,12 +32,22 @@ CMainMenu::CMainMenu() : m_pAnimCamera(0), m_rtCameras(16, 0), m_rtTargets(16, 0
 // 0x003b8fc4: CMainMenu::GetCurrentLevelNum (96 bytes)
 int32 CMainMenu::GetCurrentLevelNum() {
     ZLevelLinking *pLevelLinking = GetHM3GameData()->GetLevelLinking();
-    for (int32 iLevel = 0; iLevel < 13; iLevel++) {
+    for (int32 iLevel = 0; iLevel < CAMPAIGN_LEVEL_COUNT; iLevel++) {
         if (!pLevelLinking->IsCompleted(iLevel)) {
             return iLevel;
         }
     }
-    return 13;
+    return CAMPAIGN_LEVEL_COUNT;
+}
+
+static inline void StopMenuMusic(REF rMusic) {
+    ZSNDOBJ *pMusicObj = static_cast<ZSNDOBJ *>(ZGEOM::RefToPtr(rMusic));
+    if (pMusicObj) {
+        ZSoundObject *pMusic = pMusicObj->GetSoundObject();
+        if (pMusic) {
+            delete pMusic;
+        }
+    }
 }
 
 // 0x003b9024: CMainMenu::SetCurrentLevel (1044 bytes)
@@ -85,25 +95,12 @@ void CMainMenu::SetCurrentLevel(int32 iLevel, bool bRemoveMusicNotSupposedToPlay
     }
     if (bRemoveMusicNotSupposedToPlayHACK) {
         if (iCameraIndex == 0) {
-            REF rRef = CComRead(g_pEngineData->GetSceneCom(), "TitleMusic");
-            ZSNDOBJ *pMusicObj = static_cast<ZSNDOBJ *>(ZGEOM::RefToPtr(rRef));
-            if (pMusicObj) {
-                ZSoundObject *pMusic = pMusicObj->GetSoundObject();
-                if (pMusic) {
-                    delete pMusic;
-                }
-            }
-            rRef = CComRead(g_pEngineData->GetSceneCom(), "MariaMusic");
-            g_pEngineData->GetSceneCom()->SetVal("TitleMusic", rRef, CCOM_TYPE_INT32);
+            REF rMusic = CComRead(g_pEngineData->GetSceneCom(), "TitleMusic");
+            StopMenuMusic(rMusic);
+            rMusic = CComRead(g_pEngineData->GetSceneCom(), "MariaMusic");
+            g_pEngineData->GetSceneCom()->SetVal("TitleMusic", rMusic, CCOM_TYPE_INT32);
         } else {
-            REF rRef = CComRead(g_pEngineData->GetSceneCom(), "MariaMusic");
-            ZSNDOBJ *pMusicObj = static_cast<ZSNDOBJ *>(ZGEOM::RefToPtr(rRef));
-            if (pMusicObj) {
-                ZSoundObject *pMusic = pMusicObj->GetSoundObject();
-                if (pMusic) {
-                    delete pMusic;
-                }
-            }
+            StopMenuMusic(CComRead(g_pEngineData->GetSceneCom(), "MariaMusic"));
         }
     }
 }

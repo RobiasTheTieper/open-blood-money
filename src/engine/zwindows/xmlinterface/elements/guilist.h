@@ -21,7 +21,17 @@ public:
     virtual void Invalidate();
 
 private:
-    enum { NUM_OF_COLUMNS = 8 };
+    enum { MAX_VISIBLE_ROWS = 17,
+        NUM_OF_COLUMNS = 8 };
+    // Row subcommands occupy slots 0 through 16. The border immediately follows.
+    enum EListCommand {
+        LIST_BORDER = MAX_VISIBLE_ROWS,
+        LIST_SCROLL_UP = 0xd05,
+        LIST_SCROLL_DOWN = 0xd06
+    };
+    enum EArrow { ARROW_UP,
+        ARROW_DOWN,
+        ARROW_COUNT };
 
     void SetupTextOnButtons();
 
@@ -30,10 +40,10 @@ private:
     int32 m_iLineDistance; // 0x70
     int32 m_iLastFocusId; // 0x74
     int32 m_iLastButtonFocus; // 0x78
-    ZBUTTON *m_paButtons[17]; // 0x7c
-    VecWinObjs m_VecCheckedWinObjs[17]; // 0xc0
-    VecWinObjs m_VecUncheckedWinObjs[17]; // 0x324
-    VecLineObjs m_VecLineObjects[17][NUM_OF_COLUMNS]; // 0x588
+    ZBUTTON *m_paButtons[MAX_VISIBLE_ROWS]; // 0x7c
+    VecWinObjs m_VecCheckedWinObjs[MAX_VISIBLE_ROWS]; // 0xc0
+    VecWinObjs m_VecUncheckedWinObjs[MAX_VISIBLE_ROWS]; // 0x324
+    VecLineObjs m_VecLineObjects[MAX_VISIBLE_ROWS][NUM_OF_COLUMNS]; // 0x588
     ZWINGROUP *m_pWinBorderGraphic; // 0x18a8
     char m_szBorderName[64]; // 0x18ac
     ZListDataInterface *m_pDataInterface; // 0x18ec
@@ -57,8 +67,8 @@ private:
     bool m_bUseDoubleArrowPos; // 0x1a27
     V2 m_v2ArrowsPos; // 0x1a28
     V2 m_v2ArrowsPos2; // 0x1a30
-    ZBUTTON *m_paArrowButtons[2]; // 0x1a38
-    ZButtonGraphic *m_paBorderGraphicArrows[2]; // 0x1a40
+    ZBUTTON *m_paArrowButtons[ARROW_COUNT]; // 0x1a38
+    ZButtonGraphic *m_paBorderGraphicArrows[ARROW_COUNT]; // 0x1a40
 };
 
 typedef char check_zguilist_size[(sizeof(void *) != 4 || (sizeof(ZGUIList) == 0x1a48)) ? 1 : -1];

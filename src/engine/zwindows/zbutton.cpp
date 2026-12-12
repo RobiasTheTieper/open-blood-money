@@ -16,8 +16,6 @@ ZFactoryProducer<ZBUTTON> ZBUTTON_Producer(0x100033,
         ZGeomValidator<ZBUTTON>::SetTypeIDAndMask, &ZBUTTON::m_Id, &ZBUTTON::m_Mask));
 ZGEOMCLASSINFO &ZBUTTON::m_OldClassInfo = ZBUTTON_Producer.m_Data;
 
-enum { ZBUTTON_KEY_ACTIVATE_RELEASE = 0x88 };
-
 // 0x0020916c: ZBUTTON::ZBUTTON (60 bytes)
 ZBUTTON::ZBUTTON(const char *Name, ZBaseGeom *pBaseGeom) : ZCONTROL(Name, pBaseGeom) {
     m_dwButtonType = ZBT_NORMAL;
@@ -64,12 +62,12 @@ void ZBUTTON::Push(bool bFirst) {
         SetState(CONTROLSTATE_PUSHED);
     }
     GetSystem()->SetFocusedControl(this);
-    GetSystem()->AddSubscriber(ZWM_KEYUP, _evdata(ZBUTTON_KEY_ACTIVATE_RELEASE), this, 10.0f, true);
+    GetSystem()->AddSubscriber(ZWM_KEYUP, _evdata(eZW_LBUTTON), this, 10.0f, true);
 }
 
 // 0x0020931c: ZBUTTON::OnKeyUp (84 bytes)
 bool ZBUTTON::OnKeyUp(uint32 lKey) {
-    if (lKey == ZBUTTON_KEY_ACTIVATE_RELEASE && m_dwControlState == CONTROLSTATE_PUSHED) {
+    if (lKey == eZW_LBUTTON && m_dwControlState == CONTROLSTATE_PUSHED) {
         SetState(CONTROLSTATE_NORMAL);
         return true;
     }

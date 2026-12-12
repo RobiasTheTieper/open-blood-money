@@ -22,8 +22,6 @@ ZFactoryProducer<ZScrollbar> ZScrollbar_Producer(0x100040,
         ZGeomValidator<ZScrollbar>::SetTypeIDAndMask, &ZScrollbar::m_Id, &ZScrollbar::m_Mask));
 ZGEOMCLASSINFO &ZScrollbar::m_OldClassInfo = ZScrollbar_Producer.m_Data;
 
-enum { ZCONTROL_KEY_ACTIVATE = 0x7f };
-
 static inline float ZMinValue(float fA, float fB) { return fA < fB ? fA : fB; }
 
 static inline float ZMaxValue(float fA, float fB) { return fA > fB ? fA : fB; }
@@ -189,45 +187,38 @@ void ZCONTROL::GrabFocus() {
     GetSystem()->SetFocusedControl(this);
 }
 
+inline ZCONTROL *ZCONTROL::ResolveFocus(REF rControl, EFocusMove direction) {
+    ZCONTROL *pNext = static_cast<ZCONTROL *>(RefToPtr(rControl));
+    if (pNext && pNext != this && (pNext->m_dwControlStyle & CONTROLSTYLE_DISABLED)) {
+        pNext = pNext->GetNextFocus(direction);
+    }
+    return pNext;
+}
+
 // 0x00209e2c: ZCONTROL::GetNextFocus (380 bytes)
 ZCONTROL *ZCONTROL::GetNextFocus(EFocusMove eFocusMove) {
     ZCONTROL *pNext = 0;
     switch (eFocusMove) {
     case Whatever:
         pNext = GetNextFocus(Down);
-        if (!pNext) {
+        if (!pNext)
             pNext = GetNextFocus(Right);
-            if (!pNext) {
-                pNext = GetNextFocus(Up);
-                if (!pNext) {
-                    pNext = GetNextFocus(Left);
-                }
-            }
-        }
+        if (!pNext)
+            pNext = GetNextFocus(Up);
+        if (!pNext)
+            pNext = GetNextFocus(Left);
         break;
     case Left:
-        pNext = static_cast<ZCONTROL *>(RefToPtr(m_rLeftControl));
-        if (pNext && pNext != this && (pNext->m_dwControlStyle & CONTROLSTYLE_DISABLED)) {
-            pNext = pNext->GetNextFocus(Left);
-        }
+        pNext = ResolveFocus(m_rLeftControl, Left);
         break;
     case Right:
-        pNext = static_cast<ZCONTROL *>(RefToPtr(m_rRightControl));
-        if (pNext && pNext != this && (pNext->m_dwControlStyle & CONTROLSTYLE_DISABLED)) {
-            pNext = pNext->GetNextFocus(Right);
-        }
+        pNext = ResolveFocus(m_rRightControl, Right);
         break;
     case Up:
-        pNext = static_cast<ZCONTROL *>(RefToPtr(m_rUpControl));
-        if (pNext && pNext != this && (pNext->m_dwControlStyle & CONTROLSTYLE_DISABLED)) {
-            pNext = pNext->GetNextFocus(Up);
-        }
+        pNext = ResolveFocus(m_rUpControl, Up);
         break;
     case Down:
-        pNext = static_cast<ZCONTROL *>(RefToPtr(m_rDownControl));
-        if (pNext && pNext != this && (pNext->m_dwControlStyle & CONTROLSTYLE_DISABLED)) {
-            pNext = pNext->GetNextFocus(Down);
-        }
+        pNext = ResolveFocus(m_rDownControl, Down);
         break;
     }
     return pNext;
@@ -414,7 +405,7 @@ bool ZCONTROL::OnKeyPress(uint32 lKey) {
 
 // 0x0020a5bc: ZCONTROL::OnKeyDown (52 bytes)
 bool ZCONTROL::OnKeyDown(uint32 lKey) {
-    if (lKey == ZCONTROL_KEY_ACTIVATE) {
+    if (lKey == eZW_SELECT) {
         Click();
         return true;
     }
@@ -479,9 +470,7 @@ void ZScrollbar::ClassInit2() {
     Update();
 }
 
-// 0x0020a754: ZScrollbar::Duplicate (96 bytes)
-ZGEOM *ZScrollbar::Duplicate(ZGROUP *DestGroup, const char *DupName, bool Recursive) {
-    ZScrollbar *copy = static_cast<ZScrollbar *>(ZGROUP::Duplicate(DestGroup, DupName, Recursive));
+inline void ZScrollbar::CopyScrollbarSettings(ZScrollbar *copy) const {
     copy->m_dwMoveAxis = m_dwMoveAxis;
     copy->m_rTop = m_rTop;
     copy->m_rBottom = m_rBottom;
@@ -489,19 +478,19 @@ ZGEOM *ZScrollbar::Duplicate(ZGROUP *DestGroup, const char *DupName, bool Recurs
     copy->m_fBarPos = m_fBarPos;
     copy->m_dwSize = m_dwSize;
     copy->m_dwOffset = m_dwOffset;
+}
+
+// 0x0020a754: ZScrollbar::Duplicate (96 bytes)
+ZGEOM *ZScrollbar::Duplicate(ZGROUP *DestGroup, const char *DupName, bool Recursive) {
+    ZScrollbar *copy = static_cast<ZScrollbar *>(ZGROUP::Duplicate(DestGroup, DupName, Recursive));
+    CopyScrollbarSettings(copy);
     return copy;
 }
 
 // 0x0020a7b4: ZScrollbar::DuplicateToResource (96 bytes)
 ZGEOM *ZScrollbar::DuplicateToResource(ZGROUP *DestGroup, uint32 lGeomResourceId, const char *DupName, bool Recursive) {
     ZScrollbar *copy = static_cast<ZScrollbar *>(ZGROUP::DuplicateToResource(DestGroup, lGeomResourceId, DupName, Recursive));
-    copy->m_dwMoveAxis = m_dwMoveAxis;
-    copy->m_rTop = m_rTop;
-    copy->m_rBottom = m_rBottom;
-    copy->m_rSlider = m_rSlider;
-    copy->m_fBarPos = m_fBarPos;
-    copy->m_dwSize = m_dwSize;
-    copy->m_dwOffset = m_dwOffset;
+    CopyScrollbarSettings(copy);
     return copy;
 }
 

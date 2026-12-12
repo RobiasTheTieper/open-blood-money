@@ -171,7 +171,7 @@ bool ZWINDOWS::Notify(ZWM_MESSAGE msg, _evdata Param1, _evdata Param2, ZWINGROUP
     Event.Param1 = Param1;
     Event.Param2 = Param2;
     bool bHandled = NotifySubscribers(&Event);
-    if (pReceiver && msg <= 0xffff) {
+    if (pReceiver && msg < ZWN_FIRSTNOTIFY) {
         bHandled = bHandled || Notify(&Event, pReceiver);
     }
     return bHandled;
@@ -179,6 +179,7 @@ bool ZWINDOWS::Notify(ZWM_MESSAGE msg, _evdata Param1, _evdata Param2, ZWINGROUP
 
 // 0x00207a78: ZWINDOWS::NotifySubscribers (348 bytes)
 bool ZWINDOWS::NotifySubscribers(ZWMEVENT *pEv) {
+    // A handler can change the subscription list while it receives the event.
     ZWMSUBSCRIPTION aSubs[64];
     int32 iNumSubs = 0;
     if (&m_Subscribers) {
@@ -221,8 +222,8 @@ int ZWINDOWS::OnInput(int iKey, int iMask, void *pThis) {
     ZWINDOWS *pWindows = static_cast<ZWINDOWS *>(pThis);
     int bQueued = 0;
     int iPos = pWindows->m_iInputQuePos;
-    if (iPos < 5) {
-        pWindows->m_aiInputQue[iPos] = iKey + (iMask << 16);
+    if (iPos < INPUT_QUEUE_CAPACITY) {
+        pWindows->m_aiInputQue[iPos] = iKey + (iMask << INPUT_KEY_BITS);
         pWindows->m_iInputQuePos = iPos + 1;
         bQueued = 1;
     }
@@ -235,9 +236,9 @@ void ZWINDOWS::ClassFrameUpdate() {
     m_WinInput.Update();
     for (int32 i = 0; i < m_iInputQuePos; i++) {
         int32 state = m_aiInputQue[i];
-        int32 iKey = state & 0xffff;
-        int32 iMask = state >> 16;
-        if (iMask & 0x200) {
+        int32 iKey = state & INPUT_KEY_MASK;
+        int32 iMask = state >> INPUT_KEY_BITS;
+        if (iMask & INPUT_KEY_DOWN) {
             Notify(ZWM_KEYDOWN, _evdata(iKey), _evdata(0), m_pControlInFocus);
         } else {
             Notify(ZWM_KEYUP, _evdata(iKey), _evdata(0), m_pControlInFocus);

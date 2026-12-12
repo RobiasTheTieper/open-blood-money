@@ -74,18 +74,20 @@ void ZWinInput::Initialize() {
     m_aKeys[eZW_START - eZW_FIRST].pHandle = &m_Start;
     m_aKeys[eZW_L1 - eZW_FIRST].pHandle = &m_L1;
     m_aKeys[eZW_R1 - eZW_FIRST].pHandle = &m_R1;
-    m_aAnalogKeys[0].pHandle = &m_AnalogHorizontal;
-    m_aAnalogKeys[0].fActivationTime = 0;
-    m_aAnalogKeys[0].eHighEvent = eZW_RIGHT;
-    m_aAnalogKeys[0].eLowEvent = eZW_LEFT;
-    m_aAnalogKeys[0].bSentEventLastFrame = false;
-    m_aAnalogKeys[0].eLastEvent = eZW_CUSTOM_COUNT;
-    m_aAnalogKeys[1].pHandle = &m_AnalogVertical;
-    m_aAnalogKeys[1].fActivationTime = 0;
-    m_aAnalogKeys[1].eHighEvent = eZW_DOWN;
-    m_aAnalogKeys[1].eLowEvent = eZW_UP;
-    m_aAnalogKeys[1].bSentEventLastFrame = false;
-    m_aAnalogKeys[1].eLastEvent = eZW_CUSTOM_COUNT;
+
+    m_aAnalogKeys[ANALOG_HORIZONTAL].pHandle = &m_AnalogHorizontal;
+    m_aAnalogKeys[ANALOG_HORIZONTAL].fActivationTime = 0;
+    m_aAnalogKeys[ANALOG_HORIZONTAL].eHighEvent = eZW_RIGHT;
+    m_aAnalogKeys[ANALOG_HORIZONTAL].eLowEvent = eZW_LEFT;
+    m_aAnalogKeys[ANALOG_HORIZONTAL].bSentEventLastFrame = false;
+    m_aAnalogKeys[ANALOG_HORIZONTAL].eLastEvent = eZW_CUSTOM_COUNT;
+
+    m_aAnalogKeys[ANALOG_VERTICAL].pHandle = &m_AnalogVertical;
+    m_aAnalogKeys[ANALOG_VERTICAL].fActivationTime = 0;
+    m_aAnalogKeys[ANALOG_VERTICAL].eHighEvent = eZW_DOWN;
+    m_aAnalogKeys[ANALOG_VERTICAL].eLowEvent = eZW_UP;
+    m_aAnalogKeys[ANALOG_VERTICAL].bSentEventLastFrame = false;
+    m_aAnalogKeys[ANALOG_VERTICAL].eLastEvent = eZW_CUSTOM_COUNT;
 }
 
 // 0x00206ee4: ZWinInput::~ZWinInput (264 bytes)
@@ -105,32 +107,33 @@ void ZWinInput::Update() {
     }
     int i;
     for (i = 0; i < NUM_OF_KEYS; i++) {
-        uint32 dwState = m_aKeys[i].pHandle->Digital();
-        if (m_aKeys[i].dwPrevState == dwState) {
+        SWinKey &key = m_aKeys[i];
+        uint32 dwState = key.pHandle->Digital();
+        if (key.dwPrevState == dwState) {
             continue;
         }
         if (dwState) {
-            m_pWindows->OnInput(i + eZW_FIRST, 0x200, m_pWindows);
+            m_pWindows->OnInput(i + eZW_FIRST, ZWINDOWS::INPUT_KEY_DOWN, m_pWindows);
         } else {
             m_pWindows->OnInput(i + eZW_FIRST, 0, m_pWindows);
         }
-        m_aKeys[i].dwPrevState = dwState;
+        key.dwPrevState = dwState;
     }
+
     if (m_pWindows->HasFocus()) {
         if (!m_bInputHandlerInstalled) {
             int iDevice = SysInput::instance->GetPrimaryDevice(SysInput::eKEYBOARD_TYPE);
             m_bInputHandlerInstalled =
                 SysInput::instance->InstallHandler(iDevice, ZWINDOWS::OnInput, m_pWindows);
         }
-    } else {
-        if (m_bInputHandlerInstalled) {
-            m_bInputHandlerInstalled = false;
-            int iDevice = SysInput::instance->GetPrimaryDevice(SysInput::eKEYBOARD_TYPE);
-            SysInput::instance->UninstallHandler(iDevice, ZWINDOWS::OnInput);
-        }
+    } else if (m_bInputHandlerInstalled) {
+        m_bInputHandlerInstalled = false;
+        int iDevice = SysInput::instance->GetPrimaryDevice(SysInput::eKEYBOARD_TYPE);
+        SysInput::instance->UninstallHandler(iDevice, ZWINDOWS::OnInput);
     }
-    int mid = SysInput::instance->GetPrimaryDevice(SysInput::eMOUSE_TYPE);
-    SysInput::ZDevice *mouse = SysInput::instance->GetDevice(mid);
+
+    int mouseId = SysInput::instance->GetPrimaryDevice(SysInput::eMOUSE_TYPE);
+    SysInput::ZDevice *mouse = SysInput::instance->GetDevice(mouseId);
     if (mouse) {
         V2 v2MouseDelta;
         v2MouseDelta[0] = mouse->AnalogMotion(0);
@@ -140,6 +143,12 @@ void ZWinInput::Update() {
     } else if (m_pWindows->IsMouseActive()) {
         m_pWindows->SetShowMouse(false);
     }
+
+    // An analog direction produces a one-frame key press. Stronger deflection
+    // shortens the repeat interval after the initial delay.
+    const float deadZone = 0.3f;
+    const float repeatDelay = 0.2f;
+    const float repeatInterval = 0.15f;
     for (i = 0; i < NUM_OF_ANALOG_KEYS; i++) {
         if (m_aAnalogKeys[i].bSentEventLastFrame) {
             m_aAnalogKeys[i].bSentEventLastFrame = false;
@@ -147,32 +156,33 @@ void ZWinInput::Update() {
             if (0.0f < m_aAnalogKeys[i].fActivationTime) {
                 m_aAnalogKeys[i].fActivationTime += g_pSysInterface->m_fActualTimeDelta;
             }
-        } else {
-            float fAnalog = m_aAnalogKeys[i].pHandle->Analog();
-            float fAbs = fabs(fAnalog);
-            eZWUserEvents eEvent =
-                0.0f < fAnalog ? m_aAnalogKeys[i].eHighEvent : m_aAnalogKeys[i].eLowEvent;
-            if (m_aAnalogKeys[i].eLastEvent != eEvent) {
-                m_aAnalogKeys[i].fActivationTime = 0;
-            }
-            if (0.3f < fAbs) {
-                if (m_aAnalogKeys[i].fActivationTime == 0) {
-                    m_pWindows->OnInput(eEvent, 0x200, m_pWindows);
+            continue;
+        }
+
+        float fAnalog = m_aAnalogKeys[i].pHandle->Analog();
+        float fAbs = fabs(fAnalog);
+        eZWUserEvents eEvent =
+            0.0f < fAnalog ? m_aAnalogKeys[i].eHighEvent : m_aAnalogKeys[i].eLowEvent;
+        if (m_aAnalogKeys[i].eLastEvent != eEvent) {
+            m_aAnalogKeys[i].fActivationTime = 0;
+        }
+        if (deadZone < fAbs) {
+            if (m_aAnalogKeys[i].fActivationTime == 0) {
+                m_pWindows->OnInput(eEvent, ZWINDOWS::INPUT_KEY_DOWN, m_pWindows);
+                m_aAnalogKeys[i].eLastEvent = eEvent;
+                m_aAnalogKeys[i].bSentEventLastFrame = true;
+            } else {
+                float fRepeatTime = repeatInterval / fAbs;
+                if (fRepeatTime < m_aAnalogKeys[i].fActivationTime - repeatDelay) {
+                    m_pWindows->OnInput(eEvent, ZWINDOWS::INPUT_KEY_DOWN, m_pWindows);
+                    m_aAnalogKeys[i].fActivationTime -= fRepeatTime;
                     m_aAnalogKeys[i].eLastEvent = eEvent;
                     m_aAnalogKeys[i].bSentEventLastFrame = true;
-                } else {
-                    float fRepeatTime = 0.15f / fAbs;
-                    if (fRepeatTime < m_aAnalogKeys[i].fActivationTime - 0.2f) {
-                        m_pWindows->OnInput(eEvent, 0x200, m_pWindows);
-                        m_aAnalogKeys[i].fActivationTime -= fRepeatTime;
-                        m_aAnalogKeys[i].eLastEvent = eEvent;
-                        m_aAnalogKeys[i].bSentEventLastFrame = true;
-                    }
                 }
-                m_aAnalogKeys[i].fActivationTime += g_pSysInterface->m_fActualTimeDelta;
-            } else {
-                m_aAnalogKeys[i].fActivationTime = 0;
             }
+            m_aAnalogKeys[i].fActivationTime += g_pSysInterface->m_fActualTimeDelta;
+        } else {
+            m_aAnalogKeys[i].fActivationTime = 0;
         }
     }
 }

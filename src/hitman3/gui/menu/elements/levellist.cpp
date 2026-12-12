@@ -5,12 +5,13 @@
 
 // 0x003d5884: ZLevelList::Setup (136 bytes)
 void ZLevelList::Setup() {
+    // List completed missions, the next unlocked mission and the Hideout at row zero.
     m_iNumOfElements = 0;
     ZLevelLinking *pLevelLinking = GetHM3GameData()->GetLevelLinking();
-    while (m_iNumOfElements < 13 && pLevelLinking->IsCompleted(m_iNumOfElements)) {
+    while (m_iNumOfElements < CAMPAIGN_LEVEL_COUNT && pLevelLinking->IsCompleted(m_iNumOfElements)) {
         m_iNumOfElements++;
     }
-    if (m_iNumOfElements < 13) {
+    if (m_iNumOfElements < CAMPAIGN_LEVEL_COUNT) {
         m_iNumOfElements++;
     }
     m_iNumOfElements++;

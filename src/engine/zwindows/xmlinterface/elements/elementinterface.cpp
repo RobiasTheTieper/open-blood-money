@@ -71,17 +71,17 @@ void IGUIElement::readParams(const char **atts, ZMenuElements *pMenuElements) {
 
 // 0x00215ac8: IGUIElement::GenerateSubId (16 bytes)
 int32 IGUIElement::GenerateSubId(int32 iId) {
-    return m_iIndex + (iId << 16);
+    return m_iIndex + (iId << SUBCOMMAND_SHIFT);
 }
 
 // 0x00215ad8: IGUIElement::GetId (12 bytes)
 int32 IGUIElement::GetId(int32 iSubId) {
-    return iSubId >> 16;
+    return iSubId >> SUBCOMMAND_SHIFT;
 }
 
 // 0x00215ae4: IGUIElement::GetIndexFromId (12 bytes)
 int32 IGUIElement::GetIndexFromId(int32 iId) {
-    return iId & 0xffff;
+    return iId & ELEMENT_INDEX_MASK;
 }
 
 // 0x00215af0: IGUIElement::SetColor (172 bytes)

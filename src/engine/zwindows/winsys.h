@@ -76,6 +76,7 @@ public:
     void SetMainCamera(const REF &ref);
     void GetGfxHandler(REF &ref);
     void SetGfxHandler(const REF &ref);
+    enum EInputMask { INPUT_KEY_DOWN = 0x200 };
     static int OnInput(int iKey, int iMask, void *pThis);
     int GetActivateBy(int iId);
     void InvalidateView();
@@ -112,7 +113,11 @@ private:
     LINKSORTREFTAB m_Cameras;                       // 0x18c
     REF m_rHitGeom;                                 // 0x1b8
     ZWinGfxHandler *m_pGfxHandler;                  // 0x1bc
-    int m_aiInputQue[5];
+    // Each entry packs the input mask above the 16-bit key code.
+    enum { INPUT_QUEUE_CAPACITY = 5,
+        INPUT_KEY_BITS = 16,
+        INPUT_KEY_MASK = (1 << INPUT_KEY_BITS) - 1 };
+    int m_aiInputQue[INPUT_QUEUE_CAPACITY];
     int m_iInputQuePos;
     bool m_bLeftMouseDownLastFrame;
     bool m_bLeftMouseDown;

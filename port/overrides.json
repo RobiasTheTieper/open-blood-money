@@ -537,7 +537,7 @@
     "src/hitman3/gui/ingamemap.cpp": {
       "CIngameMap::FrameUpdate": {
         "port": "port/hitman3/gui/_sdl/ingamemapoverridesdl.cpp",
-        "source_hash": "6b83d9402a8bebd6"
+        "source_hash": "f643df0a764ddcec"
       },
       "CIngameMap::UpdateMapPosition": {
         "port": "port/hitman3/gui/_sdl/ingamemapoverridesdl.cpp",

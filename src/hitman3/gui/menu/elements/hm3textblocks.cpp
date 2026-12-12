@@ -137,24 +137,17 @@ void ZMissionBreakDown::readParams(const char **atts, ZMenuElements *pMenuElemen
     m_strID = szID;
 }
 
+// Each comparison must destroy its temporary zstring before the next ID is tested.
+static inline bool MatchesTextID(const zstring &id, const char *name) {
+    return id == name;
+}
+
 // 0x003c1044: ZMissionBreakDown::Setup (704 bytes)
 ZGUIElementLink ZMissionBreakDown::Setup(float *v2Pos, ZResourceManager *pResourceManager, ZWINGROUP *pParent) {
     m_bObjectDone = false;
-    if (m_strID == "ObjectiveText1")
-        goto Objective;
-    if (m_strID == "Objective1")
-        goto Objective;
-    if (m_strID == "ObjectiveText2")
-        goto Objective;
-    if (m_strID == "Objective2")
-        goto Objective;
-    if (m_strID == "ObjectiveText3")
-        goto Objective;
-    if (m_strID == "Objective3")
-        goto Objective;
-    goto Done;
-Objective:
-    {
+    if (MatchesTextID(m_strID, "ObjectiveText1") || MatchesTextID(m_strID, "Objective1")
+        || MatchesTextID(m_strID, "ObjectiveText2") || MatchesTextID(m_strID, "Objective2")
+        || MatchesTextID(m_strID, "ObjectiveText3") || MatchesTextID(m_strID, "Objective3")) {
         int32 iObjectNr = m_strID.c_str()[strlen(m_strID.c_str()) - 1] - '0';
         m_bObjectDone = GetHM3GameData()->GetBriefingControl()->IsObjectiveCompleted(iObjectNr);
         if (m_bObjectDone) {
@@ -163,7 +156,6 @@ Objective:
             m_pColorSet = GetHM3GameData()->GetMenuElements()->GetColorSet("MegaRed");
         }
     }
-Done:
     return ZTextBlock::Setup(v2Pos, pResourceManager, pParent);
 }
 
@@ -173,14 +165,8 @@ int32 ZMissionBreakDown::GetExpenses() {
     GetHM3GameData()->GetLevelLinking()->GetLastCompletedLevelStats(stats);
 
     ZMoneySystem *pMoney = GetHM3GameData()->GetMoneySystem();
-    uint32 iCiviliansKilled = stats.lInnocentsKilled;
-    if (iCiviliansKilled > 20) {
-        iCiviliansKilled = 20;
-    }
-    uint32 iPolicemenKilled = stats.lPoliceMenKilled;
-    if (iPolicemenKilled > 20) {
-        iPolicemenKilled = 20;
-    }
+    uint32 iCiviliansKilled = ZMoneySystem::DamageControlCount(stats.lInnocentsKilled);
+    uint32 iPolicemenKilled = ZMoneySystem::DamageControlCount(stats.lPoliceMenKilled);
     uint32 iCiviliansKilledPrice = pMoney->m_sPrices.iInnocentDamageControl;
     uint32 iPolicemenKilledPrice = pMoney->m_sPrices.iPoliceDamageControl;
     uint32 iCustomWeapons = stats.lCustomWeaponsLeftOnLevel;
@@ -192,6 +178,33 @@ int32 ZMissionBreakDown::GetExpenses() {
         + iCustomWeapons * iCustomWeaponsPrice;
     lExp += iSuits ? iSuitPrice : 0;
     return lExp;
+}
+
+static inline void SetMissionTime(zstring &text, uint32 milliseconds) {
+    int seconds = milliseconds / 1000;
+    int hours = seconds / 3600;
+    int minutes = (seconds - hours * 3600) / 60;
+    seconds = seconds - hours * 3600 - minutes * 60;
+    char buffer[100];
+    sprintf(buffer, "%02i:%02i:%02i", hours, minutes, seconds);
+    text = zstring(buffer);
+}
+
+static inline const char *GetMissionRatingName(ZRatingSystem &ratings, const sStatStruct &stats) {
+    return ratings.GetRatingName(static_cast<EViolenceRating>(stats.eViolence),
+        static_cast<ENoiseRating>(stats.eNoise), static_cast<ESpecialRating>(stats.eSpecial));
+}
+
+static inline uint32 GetMissionRatingMoney(ZRatingSystem &ratings, const sStatStruct &stats) {
+    return ratings.GetRatingMoney(static_cast<EViolenceRating>(stats.eViolence),
+        static_cast<ENoiseRating>(stats.eNoise), static_cast<ESpecialRating>(stats.eSpecial));
+}
+
+static inline int32 AbsoluteAmount(int32 amount) {
+    if (amount < 0) {
+        amount = -amount;
+    }
+    return amount;
 }
 
 // 0x003c1394: ZMissionBreakDown::SetText (4900 bytes)
@@ -212,14 +225,7 @@ void ZMissionBreakDown::SetText() {
         }
     }
     if (m_strID == "LevelTime") {
-        int sec = stats.lTime / 1000;
-        int hour = sec / 3600;
-        int min = (sec - hour * 3600) / 60;
-        sec = sec - hour * 3600 - min * 60;
-        char buffer[100];
-        sprintf(buffer, "%02i:%02i:%02i", hour, min, sec);
-        zstring sTime(buffer);
-        Text = sTime;
+        SetMissionTime(Text, stats.lTime);
     }
     if (m_strID == "Saves") {
         Text.format("%d", stats.lNumSaves);
@@ -227,9 +233,7 @@ void ZMissionBreakDown::SetText() {
     if (m_strID == "txtTotalKills") {
         Text.format("%d", stats.lEnemiesKilled + (stats.lTargetsKilled + (stats.lInnocentsKilled + stats.lPoliceMenKilled)));
     }
-    if (m_strID == "ShotsFired") {
-        Text.format("%d", stats.lShotsFired);
-    } else if (m_strID == "txtShotsFired") {
+    if (MatchesTextID(m_strID, "ShotsFired") || MatchesTextID(m_strID, "txtShotsFired")) {
         Text.format("%d", stats.lShotsFired);
     }
     if (m_strID == "txtShotsHit") {
@@ -265,18 +269,14 @@ void ZMissionBreakDown::SetText() {
     if (m_strID == "Changes") {
         Text.format("%d", stats.lDisguisesUsed);
     }
-    if (m_strID == "BodieFound") {
-        Text.format("%d", stats.lBodiesFound + stats.lTargetBodiesFound);
-    } else if (m_strID == "txtBodiesFound") {
+    if (MatchesTextID(m_strID, "BodieFound") || MatchesTextID(m_strID, "txtBodiesFound")) {
         Text.format("%d", stats.lBodiesFound + stats.lTargetBodiesFound);
     }
-    if (m_strID == "CloseKills") {
-        Text.format("%d", stats.lCloseCombatKills);
-    } else if (m_strID == "txtCombatKills") {
+    if (MatchesTextID(m_strID, "CloseKills") || MatchesTextID(m_strID, "txtCombatKills")) {
         Text.format("%d", stats.lCloseCombatKills);
     }
     if (m_strID == "LevelRank") {
-        Text = pRatingSystem->GetRatingName(static_cast<EViolenceRating>(stats.eViolence), static_cast<ENoiseRating>(stats.eNoise), static_cast<ESpecialRating>(stats.eSpecial));
+        Text = GetMissionRatingName(*pRatingSystem, stats);
     }
     if (m_strID == "NotorietyValue") {
         if (GetHM3GameData()->GetLevelLinking()) {
@@ -291,18 +291,13 @@ void ZMissionBreakDown::SetText() {
     ZHM3BriefingControl *pControl = GetHM3GameData()->GetBriefingControl();
 
     if (pMoney && m_strID == "DamageControl") {
-        int32 iVal = pMoney->CalculateDamageControlExpense(&stats);
-        if (iVal < 0) {
-            iVal = -iVal;
-        }
+        int32 iVal = AbsoluteAmount(pMoney->CalculateDamageControlExpense(&stats));
         Text.format("%d", iVal);
         Text = FormatDollar(Text, true);
     }
     if (m_strID == "PrimaryTargets") {
-        int32 iVal = stats.lMoney - pRatingSystem->GetRatingMoney(static_cast<EViolenceRating>(stats.eViolence), static_cast<ENoiseRating>(stats.eNoise), static_cast<ESpecialRating>(stats.eSpecial)) + pMoney->CalculateExpenses(&stats);
-        if (iVal < 0) {
-            iVal = -iVal;
-        }
+        int32 iVal = AbsoluteAmount(
+            stats.lMoney - GetMissionRatingMoney(*pRatingSystem, stats) + pMoney->CalculateExpenses(&stats));
         char buffer[100];
         sprintf(buffer, "%i", iVal);
         {
@@ -315,22 +310,16 @@ void ZMissionBreakDown::SetText() {
         Text = "600000";
     }
     if (m_strID == "RatingBonus") {
-        Text.format("%d", pRatingSystem->GetRatingMoney(static_cast<EViolenceRating>(stats.eViolence), static_cast<ENoiseRating>(stats.eNoise), static_cast<ESpecialRating>(stats.eSpecial)));
+        Text.format("%d", GetMissionRatingMoney(*pRatingSystem, stats));
         Text = FormatDollar(Text, false);
     }
     if (m_strID == "SuitRetrieval") {
-        int32 iVal = pMoney->CalculateReplacemenSuitExpense(&stats);
-        if (iVal < 0) {
-            iVal = -iVal;
-        }
+        int32 iVal = AbsoluteAmount(pMoney->CalculateReplacemenSuitExpense(&stats));
         Text.format("%d", iVal);
         Text = FormatDollar(Text, true);
     }
     if (m_strID == "CustomWeaponsRetrieval") {
-        int32 iVal = pMoney->CalculateRetrieveWeaponsExpense(&stats);
-        if (iVal < 0) {
-            iVal = -iVal;
-        }
+        int32 iVal = AbsoluteAmount(pMoney->CalculateRetrieveWeaponsExpense(&stats));
         Text.format("%d", iVal);
         Text = FormatDollar(Text, true);
     }
@@ -346,17 +335,10 @@ void ZMissionBreakDown::SetText() {
         }
     }
     if (m_strID == "Time") {
-        int sec = stats.lTime / 1000;
-        int hour = sec / 3600;
-        int min = (sec - hour * 3600) / 60;
-        sec = sec - hour * 3600 - min * 60;
-        char buffer[100];
-        sprintf(buffer, "%02i:%02i:%02i", hour, min, sec);
-        zstring sTime(buffer);
-        Text = sTime;
+        SetMissionTime(Text, stats.lTime);
     }
     if (m_strID == "Rating") {
-        Text = pRatingSystem->GetRatingName(static_cast<EViolenceRating>(stats.eViolence), static_cast<ENoiseRating>(stats.eNoise), static_cast<ESpecialRating>(stats.eSpecial));
+        Text = GetMissionRatingName(*pRatingSystem, stats);
     }
     if (m_pWinGroupText) {
         m_pWinGroupText->SetText(Text.c_str());
@@ -697,42 +679,58 @@ void ZMenuStatValueString::readParams(const char **atts, ZMenuElements *pMenuEle
     ReadInt(m_iId, atts, "Id");
 }
 
+// IDs read from the menu XML by ZMenuStatValueString::readParams.
+enum EMenuStatId {
+    MENU_STAT_TIME = 0,
+    MENU_STAT_SAVES = 1,
+    MENU_STAT_SHOTS_FIRED = 2,
+    MENU_STAT_ACCURACY = 3,
+    MENU_STAT_POLICE_KILLED = 4,
+    MENU_STAT_CIVILIANS_KILLED = 5,
+    MENU_STAT_DISGUISES = 6,
+    MENU_STAT_ALARMS = 7,
+    MENU_STAT_BODIES_FOUND = 8,
+    MENU_STAT_FIBERWIRE_KILLS = 9,
+    MENU_STAT_RANK = 10
+};
+
 // 0x003c3f7c: ZMenuStatValueString::Update (556 bytes)
 void ZMenuStatValueString::Update(bool bPushed) {
     char buf[512];
     uint32 value;
     switch (m_iId) {
-    case 1:
+    case MENU_STAT_SAVES:
         value = ZHM3LevelControl::m_stats.lNumSaves;
         break;
-    case 2:
+    case MENU_STAT_SHOTS_FIRED:
         value = ZHM3LevelControl::m_stats.lShotsFired;
         break;
-    case 4:
+    case MENU_STAT_POLICE_KILLED:
         value = ZHM3LevelControl::m_stats.lPoliceMenKilled;
         break;
-    case 5:
+    case MENU_STAT_CIVILIANS_KILLED:
         value = ZHM3LevelControl::m_stats.lInnocentsKilled;
         break;
-    case 6:
+    case MENU_STAT_DISGUISES:
         value = ZHM3LevelControl::m_stats.lDisguisesUsed;
         break;
-    case 7:
+    case MENU_STAT_ALARMS:
         value = ZHM3LevelControl::m_stats.lAlarms;
         break;
-    case 8:
+    case MENU_STAT_BODIES_FOUND:
         value = ZHM3LevelControl::m_stats.lBodiesFound + ZHM3LevelControl::m_stats.lTargetBodiesFound;
         break;
-    case 9:
+    case MENU_STAT_FIBERWIRE_KILLS:
         value = ZHM3LevelControl::m_stats.lFiberwireKills;
         break;
     default:
         switch (m_iId) {
-        case 0:
+        case MENU_STAT_TIME:
             value = ZHM3LevelControl::m_stats.lTime;
-            sprintf(buf, "%02im%02i", value / 0xf000, value / 0x400);
+            // This legacy display uses 1024 ticks per second and shows total seconds.
+            sprintf(buf, "%02im%02i", value / (60 * 1024), value / 1024);
             break;
-        case 3:
+        case MENU_STAT_ACCURACY:
             if (ZHM3LevelControl::m_stats.lShotsFired != 0) {
                 sprintf(buf, "%2.02f%",
                     static_cast<float>(ZHM3LevelControl::m_stats.lShotsHit) * 100.0f
@@ -741,7 +739,7 @@ void ZMenuStatValueString::Update(bool bPushed) {
                 sprintf(buf, "0%");
             }
             break;
-        case 10:
+        case MENU_STAT_RANK:
             sprintf(buf, "Somerank");
             break;
         default:

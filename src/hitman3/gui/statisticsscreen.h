@@ -111,6 +111,8 @@ private:
     void GetMovementInput(float *vInput);
     void LoadStats();
     void Zoom(float fLen);
+    void FinishMouseZoom();
+    void QueueMouseZoom(float factor);
     void ControlMoveSmooth();
     void SetZoomPan(float *vZoomPan, bool bSilent);
     void ZoomPanClamp(float *vTarget);

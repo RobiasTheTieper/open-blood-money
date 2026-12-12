@@ -513,7 +513,7 @@ void ZXMLGUISystem::FrameUpdate() {
             iFocusId = static_cast<ZCONTROL *>(pFocus)->GetControlId();
         }
         if (iFocusId != -1) {
-            iFocusId &= 0xffff;
+            iFocusId &= IGUIElement::ELEMENT_INDEX_MASK;
             IGUIElement *pElement = m_pMenuElements->GetGUIElement(iFocusId);
             if (pElement) {
                 pElement->FocusUpdate();
@@ -555,7 +555,7 @@ void ZXMLGUISystem::ActivateMenu(const char *pszMenu, bool bShowMouse) {
         ActivateFrameUpdate(true);
         GetSystem()->EnableClassCall(ZEventBase::ROUTCASE_FrameUpdate | ZEventBase::ROUTCASE_FrameUpdateWhenPaused);
         GetSystem()->PushWindow(static_cast<ZWINDOW *>(m_pBaseGeom));
-        GetSystem()->AddSubscriber(0x10000, _evdata(0), static_cast<ZWINGROUP *>(m_pBaseGeom), 10.0f, false);
+        GetSystem()->AddSubscriber(ZWN_SLIDERCHANGE, _evdata(0), static_cast<ZWINGROUP *>(m_pBaseGeom), 10.0f, false);
         if (!g_pSysInterface->m_bUseGameController) {
             GetSystem()->SetShowMouse(bShowMouse);
         }
@@ -591,8 +591,8 @@ void ZXMLGUISystem::ActivateMenu(const char *pszMenu, bool bShowMouse) {
 
 // 0x00221cec: ZXMLGUISystem::OnCommand (164 bytes)
 bool ZXMLGUISystem::OnCommand(uint32 iCommand) {
-    IGUIElement *pElement = m_pMenuElements->GetGUIElement(static_cast<int32>(iCommand & 0xffff));
-    int32 iSubCommand = iCommand >> 16;
+    IGUIElement *pElement = m_pMenuElements->GetGUIElement(static_cast<int32>(iCommand & IGUIElement::ELEMENT_INDEX_MASK));
+    int32 iSubCommand = iCommand >> IGUIElement::SUBCOMMAND_SHIFT;
     IWindowInterface *pTopWindow = GetTopWindow();
     if (pElement) {
         pElement->Click(eZW_SELECT, iSubCommand, this);
@@ -647,7 +647,7 @@ bool ZXMLGUISystem::OnKeyPress(uint32 iKey) {
     }
     ZWINGROUP *pWinGroup = GetSystem()->GetFocusedControl();
     if (IsGeomType<ZCONTROL>(pWinGroup)) {
-        uint32 iGUIElementIndex = static_cast<ZCONTROL *>(pWinGroup)->GetControlId() & 0xffff;
+        uint32 iGUIElementIndex = static_cast<ZCONTROL *>(pWinGroup)->GetControlId() & IGUIElement::ELEMENT_INDEX_MASK;
         if (iGUIElementIndex == ID_NO_ELEMENT) {
             return false;
         }
@@ -656,7 +656,7 @@ bool ZXMLGUISystem::OnKeyPress(uint32 iKey) {
             if (m_iLastFocusedElement != iGUIElementIndex) {
                 m_iLastFocusedElement = iGUIElementIndex;
             }
-            uint32 iSubCommand = static_cast<ZCONTROL *>(pWinGroup)->GetControlId() >> 16;
+            uint32 iSubCommand = static_cast<ZCONTROL *>(pWinGroup)->GetControlId() >> IGUIElement::SUBCOMMAND_SHIFT;
             pGUIElement->Click(static_cast<eZWUserEvents>(iKey), iSubCommand, this);
             if (m_iNumOfWindows != 0) {
                 m_apWindowStack[m_iNumOfWindows - 1]->Click(pGUIElement, static_cast<eZWUserEvents>(iKey), iSubCommand);

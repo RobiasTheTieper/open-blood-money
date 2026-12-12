@@ -21,7 +21,9 @@
 struct SVariableDefinition {
     const char *szDebugName;
     const char *szScriptName;
-    int32 *pAddress;
+    const void *pAddress;
+
+    int32 Read(const sStatStruct &stats) const;
 };
 
 template <> ZWINDOWS *CWinEvent<ZWINGROUP>::GetSystem() const;
@@ -39,58 +41,68 @@ extern const V3 vMaxZoomPan;
 
 sStatStruct g_sStats;
 
-static SVariableDefinition g_aVars[52] = {
-    { "Stat_CurrentLevel", "CurrentLevel", reinterpret_cast<int32 *>(&g_sStats.lCurrentLevel) },
-    { "Stat_ShotsFired", "ShotsFired", reinterpret_cast<int32 *>(&g_sStats.lShotsFired) },
-    { "Stat_ShotsHit", "ShotsHit", reinterpret_cast<int32 *>(&g_sStats.lShotsHit) },
-    { "Stat_ShotsMissed", "ShotsMissed", reinterpret_cast<int32 *>(&g_sStats.lShotsMissed) },
-    { "Stat_HeadShots", "HeadShots", reinterpret_cast<int32 *>(&g_sStats.lHeadShots) },
-    { "Stat_CleanKills", "CleanKills", reinterpret_cast<int32 *>(&g_sStats.lCleanKills) },
-    { "Stat_TargetCleanKills", "TargetCleanKills", reinterpret_cast<int32 *>(&g_sStats.lTargetCleanKills) },
-    { "Stat_Alarms", "Alarms", reinterpret_cast<int32 *>(&g_sStats.lAlarms) },
-    { "Stat_Witnesses", "Witnesses", reinterpret_cast<int32 *>(&g_sStats.lWitnesses) },
-    { "Stat_EnemiesKilled", "EnemiesKilled", reinterpret_cast<int32 *>(&g_sStats.lEnemiesKilled) },
-    { "Stat_EnemiesWounded", "EnemiesWounded", reinterpret_cast<int32 *>(&g_sStats.lEnemiesWounded) },
-    { "Stat_EnemiesPushedToDeath", "EnemiesPushedToDeath", reinterpret_cast<int32 *>(&g_sStats.lEnemiesPushedToDeath) },
-    { "Stat_PoliceMenKilled", "PoliceMenKilled", reinterpret_cast<int32 *>(&g_sStats.lPoliceMenKilled) },
-    { "Stat_PoliceMenWounded", "PoliceMenWounded", reinterpret_cast<int32 *>(&g_sStats.lPoliceMenWounded) },
-    { "Stat_InnocentsKilled", "InnocentsKilled", reinterpret_cast<int32 *>(&g_sStats.lInnocentsKilled) },
-    { "Stat_InnocentsWounded", "InnocentsWounded", reinterpret_cast<int32 *>(&g_sStats.lInnocentsWounded) },
-    { "Stat_AccidentKills", "AccidentKills", reinterpret_cast<int32 *>(&g_sStats.lAccidentKills) },
-    { "Stat_TargetsSniped", "TargetsSniped", reinterpret_cast<int32 *>(&g_sStats.lTargetsSniped) },
-    { "Stat_PreferredWeapon", "PreferredWeapon", reinterpret_cast<int32 *>(&g_sStats.ePreferredWeapon) },
-    { "Stat_NoisyShots", "NoisyShots", reinterpret_cast<int32 *>(&g_sStats.lNoisyShots) },
-    { "Stat_NumSaves", "NumSaves", reinterpret_cast<int32 *>(&g_sStats.lNumSaves) },
-    { "Stat_BodiesHidden", "BodiesHidden", reinterpret_cast<int32 *>(&g_sStats.lBodiesHidden) },
-    { "Stat_DisguisesUsed", "DisguisesUsed", reinterpret_cast<int32 *>(&g_sStats.lDisguisesUsed) },
-    { "Stat_Impersonations", "Impersonations", reinterpret_cast<int32 *>(&g_sStats.lImpersonations) },
-    { "Stat_AgencyPickups", "AgencyPickups", reinterpret_cast<int32 *>(&g_sStats.lAgencyPickups) },
-    { "Stat_Time", "Time", reinterpret_cast<int32 *>(&g_sStats.lTime) },
-    { "Stat_Money", "Money", reinterpret_cast<int32 *>(&g_sStats.lMoney) },
-    { "Stat_SuitLeftOnLevel", "SuitLeftOnLevel", reinterpret_cast<int32 *>(&g_sStats.lSuitLeftOnLevel) },
-    { "Stat_Target1KilledWith", "Target1KilledWith", reinterpret_cast<int32 *>(&g_sStats.alTargetKilledWith[0]) },
-    { "Stat_Target2KilledWith", "Target2KilledWith", reinterpret_cast<int32 *>(&g_sStats.alTargetKilledWith[1]) },
-    { "Stat_Target3KilledWith", "Target3KilledWith", reinterpret_cast<int32 *>(&g_sStats.alTargetKilledWith[2]) },
-    { "Stat_Target4KilledWith", "Target4KilledWith", reinterpret_cast<int32 *>(&g_sStats.alTargetKilledWith[3]) },
-    { "Stat_Target5KilledWith", "Target5KilledWith", reinterpret_cast<int32 *>(&g_sStats.alTargetKilledWith[4]) },
-    { "Stat_Target6KilledWith", "Target6KilledWith", reinterpret_cast<int32 *>(&g_sStats.alTargetKilledWith[5]) },
-    { "Stat_MainTargetNumber", "MainTargetNumber", reinterpret_cast<int32 *>(&g_sStats.lMainTargetNumber) },
-    { "Stat_TargetsPoisoned", "TargetsPoisoned", reinterpret_cast<int32 *>(&g_sStats.lTargetsPoisoned) },
-    { "Stat_FriskFailed", "FriskFailed", reinterpret_cast<int32 *>(&g_sStats.lFriskFailed) },
-    { "Stat_GhostFailed", "GhostFailed", reinterpret_cast<int32 *>(&g_sStats.bGhostFailed) },
-    { "Stat_BodiesFound", "BodiesFound", reinterpret_cast<int32 *>(&g_sStats.lBodiesFound) },
-    { "Stat_CoverBlown", "CoverBlown", reinterpret_cast<int32 *>(&g_sStats.lCoverBlown) },
-    { "Stat_Notoriety", "Notoriety", reinterpret_cast<int32 *>(&g_sStats.lNotoriety) },
-    { "Stat_TotalNotoriety", "TotalNotoriety", reinterpret_cast<int32 *>(&g_sStats.lTotalNotoriety) },
-    { "Stat_CustomSniperSilenced", "CustomSniperSilenced", reinterpret_cast<int32 *>(&g_sStats.lCustomSniperSilenced) },
-    { "Stat_CustomHardballerSilenced", "CustomHardballerSilenced", reinterpret_cast<int32 *>(&g_sStats.lCustomHardballerSilenced) },
-    { "Stat_CustomSGSilenced", "CustomSGSilenced", reinterpret_cast<int32 *>(&g_sStats.lCustomSGSilenced) },
-    { "Stat_CustomMGSilenced", "CustomMGSilenced", reinterpret_cast<int32 *>(&g_sStats.lCustomMGSilenced) },
-    { "Stat_CustomSMGSilenced", "CustomSMGSilenced", reinterpret_cast<int32 *>(&g_sStats.lCustomSMGSilenced) },
-    { "Stat_Noise", "Noise", reinterpret_cast<int32 *>(&g_sStats.eNoise) },
-    { "Stat_Violence", "Violence", reinterpret_cast<int32 *>(&g_sStats.eViolence) },
-    { "Stat_SpecialRating", "SpecialRating", reinterpret_cast<int32 *>(&g_sStats.eSpecial) },
-    { "Stat_CustomWeaponsLeftOnLevel", "CustomWeaponsLeftOnLevel", reinterpret_cast<int32 *>(&g_sStats.lCustomWeaponsLeftOnLevel) },
+// The original table stores addresses in g_sStats. Use each field's offset
+// to read the same 32-bit counter or enum from the article's own stats.
+inline int32 SVariableDefinition::Read(const sStatStruct &stats) const {
+    const char *source = reinterpret_cast<const char *>(&stats)
+        + (static_cast<const char *>(pAddress) - reinterpret_cast<const char *>(&g_sStats));
+    return *reinterpret_cast<const int32 *>(source);
+}
+
+typedef char check_stat_enum_size[(sizeof(EHM3ItemType) == sizeof(int32)) ? 1 : -1];
+
+static SVariableDefinition g_aVars[] = {
+    { "Stat_CurrentLevel", "CurrentLevel", &g_sStats.lCurrentLevel },
+    { "Stat_ShotsFired", "ShotsFired", &g_sStats.lShotsFired },
+    { "Stat_ShotsHit", "ShotsHit", &g_sStats.lShotsHit },
+    { "Stat_ShotsMissed", "ShotsMissed", &g_sStats.lShotsMissed },
+    { "Stat_HeadShots", "HeadShots", &g_sStats.lHeadShots },
+    { "Stat_CleanKills", "CleanKills", &g_sStats.lCleanKills },
+    { "Stat_TargetCleanKills", "TargetCleanKills", &g_sStats.lTargetCleanKills },
+    { "Stat_Alarms", "Alarms", &g_sStats.lAlarms },
+    { "Stat_Witnesses", "Witnesses", &g_sStats.lWitnesses },
+    { "Stat_EnemiesKilled", "EnemiesKilled", &g_sStats.lEnemiesKilled },
+    { "Stat_EnemiesWounded", "EnemiesWounded", &g_sStats.lEnemiesWounded },
+    { "Stat_EnemiesPushedToDeath", "EnemiesPushedToDeath", &g_sStats.lEnemiesPushedToDeath },
+    { "Stat_PoliceMenKilled", "PoliceMenKilled", &g_sStats.lPoliceMenKilled },
+    { "Stat_PoliceMenWounded", "PoliceMenWounded", &g_sStats.lPoliceMenWounded },
+    { "Stat_InnocentsKilled", "InnocentsKilled", &g_sStats.lInnocentsKilled },
+    { "Stat_InnocentsWounded", "InnocentsWounded", &g_sStats.lInnocentsWounded },
+    { "Stat_AccidentKills", "AccidentKills", &g_sStats.lAccidentKills },
+    { "Stat_TargetsSniped", "TargetsSniped", &g_sStats.lTargetsSniped },
+    { "Stat_PreferredWeapon", "PreferredWeapon", &g_sStats.ePreferredWeapon },
+    { "Stat_NoisyShots", "NoisyShots", &g_sStats.lNoisyShots },
+    { "Stat_NumSaves", "NumSaves", &g_sStats.lNumSaves },
+    { "Stat_BodiesHidden", "BodiesHidden", &g_sStats.lBodiesHidden },
+    { "Stat_DisguisesUsed", "DisguisesUsed", &g_sStats.lDisguisesUsed },
+    { "Stat_Impersonations", "Impersonations", &g_sStats.lImpersonations },
+    { "Stat_AgencyPickups", "AgencyPickups", &g_sStats.lAgencyPickups },
+    { "Stat_Time", "Time", &g_sStats.lTime },
+    { "Stat_Money", "Money", &g_sStats.lMoney },
+    { "Stat_SuitLeftOnLevel", "SuitLeftOnLevel", &g_sStats.lSuitLeftOnLevel },
+    { "Stat_Target1KilledWith", "Target1KilledWith", &g_sStats.alTargetKilledWith[0] },
+    { "Stat_Target2KilledWith", "Target2KilledWith", &g_sStats.alTargetKilledWith[1] },
+    { "Stat_Target3KilledWith", "Target3KilledWith", &g_sStats.alTargetKilledWith[2] },
+    { "Stat_Target4KilledWith", "Target4KilledWith", &g_sStats.alTargetKilledWith[3] },
+    { "Stat_Target5KilledWith", "Target5KilledWith", &g_sStats.alTargetKilledWith[4] },
+    { "Stat_Target6KilledWith", "Target6KilledWith", &g_sStats.alTargetKilledWith[5] },
+    { "Stat_MainTargetNumber", "MainTargetNumber", &g_sStats.lMainTargetNumber },
+    { "Stat_TargetsPoisoned", "TargetsPoisoned", &g_sStats.lTargetsPoisoned },
+    { "Stat_FriskFailed", "FriskFailed", &g_sStats.lFriskFailed },
+    { "Stat_GhostFailed", "GhostFailed", &g_sStats.bGhostFailed },
+    { "Stat_BodiesFound", "BodiesFound", &g_sStats.lBodiesFound },
+    { "Stat_CoverBlown", "CoverBlown", &g_sStats.lCoverBlown },
+    { "Stat_Notoriety", "Notoriety", &g_sStats.lNotoriety },
+    { "Stat_TotalNotoriety", "TotalNotoriety", &g_sStats.lTotalNotoriety },
+    { "Stat_CustomSniperSilenced", "CustomSniperSilenced", &g_sStats.lCustomSniperSilenced },
+    { "Stat_CustomHardballerSilenced", "CustomHardballerSilenced", &g_sStats.lCustomHardballerSilenced },
+    { "Stat_CustomSGSilenced", "CustomSGSilenced", &g_sStats.lCustomSGSilenced },
+    { "Stat_CustomMGSilenced", "CustomMGSilenced", &g_sStats.lCustomMGSilenced },
+    { "Stat_CustomSMGSilenced", "CustomSMGSilenced", &g_sStats.lCustomSMGSilenced },
+    { "Stat_Noise", "Noise", &g_sStats.eNoise },
+    { "Stat_Violence", "Violence", &g_sStats.eViolence },
+    { "Stat_SpecialRating", "SpecialRating", &g_sStats.eSpecial },
+    { "Stat_CustomWeaponsLeftOnLevel", "CustomWeaponsLeftOnLevel", &g_sStats.lCustomWeaponsLeftOnLevel },
     { 0, 0, 0 }
 };
 
@@ -141,6 +153,7 @@ const char *ZStatisticsParser::ParseArticle(const char *szInput) {
     const char *start = szInput;
     memset(m_pOutBuffer, 0, length);
     CheckBalance(szInput);
+    // The balance pass also copies literal text. Restart both cursors for expansion.
     m_iOutIndex = 0;
     memset(m_pOutBuffer, 0, length);
     szInput = start;
@@ -355,6 +368,8 @@ int32 ZStatisticsParser::EvaluateAssignment(const char *&pInPointer) {
     return 0;
 }
 
+static const uint32 SYMBOL_NOT_FOUND = 0xffffffff;
+
 uint32 ZStatisticsParser::FindSymbol(const SSymbolDef *pSymbols, const char *&pInPointer) {
     SkipBlanks(pInPointer);
     MYSTR word;
@@ -369,12 +384,12 @@ uint32 ZStatisticsParser::FindSymbol(const SSymbolDef *pSymbols, const char *&pI
         }
         pSymbols++;
     }
-    return 0xffffffff;
+    return SYMBOL_NOT_FOUND;
 }
 
 // 0x0039fb1c: ZStatisticsParser::FindTag (112 bytes)
 ZStatisticsParser::EStatTagType ZStatisticsParser::FindTag(const char *&pInPointer) {
-    static SSymbolDef aTags[15] = {
+    static SSymbolDef aTags[] = {
         { "if", IF },
         { "else", ELSE },
         { "endif", ENDIF },
@@ -392,7 +407,7 @@ ZStatisticsParser::EStatTagType ZStatisticsParser::FindTag(const char *&pInPoint
         { 0, UNKNOWN }
     };
     uint32 iSymbol = FindSymbol(aTags, pInPointer);
-    if (iSymbol == 0xffffffff) {
+    if (iSymbol == SYMBOL_NOT_FOUND) {
         return UNKNOWN;
     }
     if (iSymbol == ELSE || iSymbol == ENDIF) {
@@ -403,7 +418,7 @@ ZStatisticsParser::EStatTagType ZStatisticsParser::FindTag(const char *&pInPoint
 
 // 0x0039fb8c: ZStatisticsParser::FindOperator (44 bytes)
 ZStatisticsParser::EOperator ZStatisticsParser::FindOperator(const char *&pInPointer) {
-    static SSymbolDef aTags[7] = {
+    static SSymbolDef aTags[] = {
         { "-", OP_MINUS },
         { "+", OP_PLUS },
         { "*", OP_MULTIPLY },
@@ -413,7 +428,7 @@ ZStatisticsParser::EOperator ZStatisticsParser::FindOperator(const char *&pInPoi
         { 0, OP_NONE }
     };
     uint32 iSymbol = FindSymbol(aTags, pInPointer);
-    return iSymbol == 0xffffffff ? OP_NONE : static_cast<EOperator>(iSymbol);
+    return iSymbol == SYMBOL_NOT_FOUND ? OP_NONE : static_cast<EOperator>(iSymbol);
 }
 
 // 0x0039fbb8: ZStatisticsParser::GetVariableValue (356 bytes)
@@ -429,11 +444,11 @@ int32 ZStatisticsParser::GetVariableValue(const char *&pInPointer) {
         return *pValue;
     }
     for (int32 i = 0; g_aVars[i].szScriptName; i++) {
-        if (iLen == static_cast<int32>(strlen(g_aVars[i].szScriptName)) && strncasecmp(pInPointer, g_aVars[i].szScriptName, iLen) == 0) {
+        const SVariableDefinition &variable = g_aVars[i];
+        if (iLen == static_cast<int32>(strlen(variable.szScriptName))
+            && strncasecmp(pInPointer, variable.szScriptName, iLen) == 0) {
             pInPointer += iLen;
-            // The table records absolute addresses inside g_sStats; the same
-            // byte offset selects the field of the statistics being parsed.
-            return *reinterpret_cast<const int32 *>(reinterpret_cast<const char *>(m_pStats) + (reinterpret_cast<const char *>(g_aVars[i].pAddress) - reinterpret_cast<const char *>(&g_sStats)));
+            return variable.Read(*m_pStats);
         }
     }
     Error("Unknown variable name ", pInPointer);
@@ -443,15 +458,15 @@ int32 ZStatisticsParser::GetVariableValue(const char *&pInPointer) {
 // 0x0039fd1c: ZStatisticsParser::FindValue (500 bytes)
 int32 ZStatisticsParser::FindValue(const char *&pInPointer) {
     SkipBlanks(pInPointer);
-    int32 lDelta = 0;
+    int32 digitCount = 0;
     MYSTR sScratchPad;
     while (isdigit(*pInPointer)) {
-        lDelta++;
+        digitCount++;
         pInPointer++;
     }
-    if (lDelta) {
-        strncpy(sScratchPad, pInPointer - lDelta, lDelta);
-        sScratchPad[lDelta] = '\0';
+    if (digitCount) {
+        strncpy(sScratchPad, pInPointer - digitCount, digitCount);
+        sScratchPad[digitCount] = '\0';
         char *pStopString;
         return static_cast<int32>(strtod(sScratchPad, &pStopString));
     }
@@ -514,8 +529,9 @@ bool ZStatisticsParser::FindElse(const char *&pInPointer, bool bSkipText) {
         } else if (tag == ELSE && !nesting) {
             return true;
         } else if (tag == UNKNOWN) {
-            const char *temporary = pInPointer;
-            GetVariableValue(temporary);
+            // Validate the skipped variable without advancing the main cursor.
+            const char *variable = pInPointer;
+            GetVariableValue(variable);
         }
     }
     return false;
@@ -603,7 +619,8 @@ void ZStatisticsParser::Error(const char *szFormat, const char *szOffendingWord)
         if (szOffLen) {
             *p++ = ' ';
             *p++ = '"';
-            iLen = 0xfc - iLen;
+            // Reserve the space, both quotes and the terminating null.
+            iLen = sizeof(szError) - 4 - iLen;
             if (szOffLen < iLen) {
                 iLen = szOffLen;
             }
@@ -642,8 +659,8 @@ void ZStatisticsTest::End() {}
 
 // 0x003a0648: ZStatisticsTest::OnWindowOpen (1724 bytes)
 bool ZStatisticsTest::OnWindowOpen(REF rPrevWindow, bool bPush) {
-    GetSystem()->AddSubscriber(ZWM_KEYDOWN, _evdata(0x88), static_cast<ZWINGROUP *>(m_pBaseGeom), 10.0f, true);
-    GetSystem()->AddSubscriber(ZWM_KEYDOWN, _evdata(0x89), static_cast<ZWINGROUP *>(m_pBaseGeom), 10.0f, true);
+    GetSystem()->AddSubscriber(ZWM_KEYDOWN, _evdata(eZW_LBUTTON), static_cast<ZWINGROUP *>(m_pBaseGeom), 10.0f, true);
+    GetSystem()->AddSubscriber(ZWM_KEYDOWN, _evdata(eZW_RBUTTON), static_cast<ZWINGROUP *>(m_pBaseGeom), 10.0f, true);
     m_bMouseDown = false;
     m_vLastMousePos[0] = 0.0f;
     m_vLastMousePos[1] = 0.0f;
@@ -770,13 +787,15 @@ void ZStatisticsTest::GenerateText(ZSIMPLEHTML *pTextObject, const char *szText)
     }
 }
 
+enum { STAT_REGENERATE_TEXT = 100 };
+
 // 0x003a0e9c: ZStatisticsTest::OnCommand (108 bytes)
 bool ZStatisticsTest::OnCommand(uint32 iCommand) {
-    if (iCommand >= 1 && iCommand <= 12) {
+    if (iCommand >= LEVEL_M01 && iCommand <= LEVEL_M13) {
         m_sStats.lCurrentLevel = iCommand;
         ShowPage(iCommand);
     }
-    if (iCommand == 100) {
+    if (iCommand == STAT_REGENERATE_TEXT) {
         GenerateTexts();
     }
     return false;
@@ -881,9 +900,29 @@ void ZStatisticsTest::GetMovementInput(float *vInput) {
     vInput[2] = a_InA.Analog() * -0.3f;
 }
 
+static const float MOUSE_ZOOM_FACTOR = 1.15f;
+
+// A second click starts at the previous zoom target, even mid-transition.
+inline void ZStatisticsTest::FinishMouseZoom() {
+    if (m_fZoomPanTime != 0.0f) {
+        v3copy(m_vZoomPanCurrent, m_vZoomPanTarget);
+    }
+}
+
+inline void ZStatisticsTest::QueueMouseZoom(float factor) {
+    V3 vTarget;
+    v3copy(vTarget, m_vZoomPanCurrent);
+    vTarget[2] *= factor;
+    ZoomPanClamp(vTarget);
+    if (vTarget[2] != m_vZoomPanCurrent[2]) {
+        v3copy(m_vZoomPanTarget, vTarget);
+        m_fZoomPanTime = 1.0f;
+    }
+}
+
 // 0x003a1358: ZStatisticsTest::OnKeyDown (364 bytes)
 bool ZStatisticsTest::OnKeyDown(uint32 lKey) {
-    if (lKey == 0x88) {
+    if (lKey == eZW_LBUTTON) {
         m_bMouseDown = true;
         m_bMouseMoving = false;
         GetSystem()->GetMousePos(m_v2MouseStartPosition);
@@ -892,18 +931,9 @@ bool ZStatisticsTest::OnKeyDown(uint32 lKey) {
         GetSystem()->AddSubscriber(ZWM_KEYUP, _evdata(lKey), static_cast<ZWINGROUP *>(m_pBaseGeom), 10.0f, true);
         return true;
     }
-    if (lKey == 0x89) {
-        if (m_fZoomPanTime != 0.0f) {
-            v3copy(m_vZoomPanCurrent, m_vZoomPanTarget);
-        }
-        V3 vCurrent;
-        v3copy(vCurrent, m_vZoomPanCurrent);
-        vCurrent[2] *= 0.8695652f;
-        ZoomPanClamp(vCurrent);
-        if (vCurrent[2] != m_vZoomPanCurrent[2]) {
-            v3copy(m_vZoomPanTarget, vCurrent);
-            m_fZoomPanTime = 1.0f;
-        }
+    if (lKey == eZW_RBUTTON) {
+        FinishMouseZoom();
+        QueueMouseZoom(1.0f / MOUSE_ZOOM_FACTOR);
         return true;
     }
     return false;
@@ -911,21 +941,12 @@ bool ZStatisticsTest::OnKeyDown(uint32 lKey) {
 
 // 0x003a14c4: ZStatisticsTest::OnKeyUp (288 bytes)
 bool ZStatisticsTest::OnKeyUp(uint32 lKey) {
-    if (lKey == 0x88) {
+    if (lKey == eZW_LBUTTON) {
         m_bMouseDown = false;
         GetSystem()->RemoveSubscriber(ZWM_KEYUP, _evdata(lKey), static_cast<ZWINGROUP *>(m_pBaseGeom));
         if (!m_bMouseMoving) {
-            if (m_fZoomPanTime != 0.0f) {
-                v3copy(m_vZoomPanCurrent, m_vZoomPanTarget);
-            }
-            V3 vCurrent;
-            v3copy(vCurrent, m_vZoomPanCurrent);
-            vCurrent[2] *= 1.15f;
-            ZoomPanClamp(vCurrent);
-            if (vCurrent[2] != m_vZoomPanCurrent[2]) {
-                v3copy(m_vZoomPanTarget, vCurrent);
-                m_fZoomPanTime = 1.0f;
-            }
+            FinishMouseZoom();
+            QueueMouseZoom(MOUSE_ZOOM_FACTOR);
         }
         return true;
     }

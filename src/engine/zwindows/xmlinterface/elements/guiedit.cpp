@@ -12,7 +12,7 @@
 #include "engine/fysix/fysix_vector.h"
 #include "openblood/crt.h"
 
-UTC4CHAR ALLOWED_CHAR[129] = {
+UTC4CHAR ALLOWED_CHAR[ALLOWED_CHAR_COUNT] = {
     '1', '2', '3', '4', '5', '6', '7', '8', '9', '0',
     'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j',
     'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't',
@@ -30,7 +30,7 @@ UTC4CHAR ALLOWED_CHAR[129] = {
 
 // 0x00212f7c: ZGUIEdit::ZGUIEdit (120 bytes)
 ZGUIEdit::ZGUIEdit() {
-    m_vecLineObjs.m_iSize = 0;
+    m_vecLineObjs.clear();
     m_bCursor = false;
     m_dwLen = 0;
     m_pButton_Text = 0;
@@ -72,7 +72,7 @@ ZGUIElementLink ZGUIEdit::Setup(float *v2Pos, ZResourceManager *pResourceManager
         GetRightPosOfTextGroup(m_pButton_Text, v3RightPos, 5);
         v2copy(v2RightPos, v3RightPos);
         V2 v2TextPos = { v3RightPos[0] - v2Pos[0], v3RightPos[1] - v2Pos[1] };
-        pResourceManager->AddAdditionalLineObjs(&m_vecLineObjs, v2TextPos, m_pColorSet, m_pButton_Text, m_eAlignment, 9, m_eFontType, true);
+        pResourceManager->AddAdditionalLineObjs(&m_vecLineObjs, v2TextPos, m_pColorSet, m_pButton_Text, m_eAlignment, CONTROLSTATE_NORMAL | CONTROLSTATE_FOCUS, m_eFontType, true);
         for (uint32 i = 0; i < m_vecLineObjs.size(); i++) {
             ZLINEOBJ *pLineObj = m_vecLineObjs[i];
             pLineObj->SetAnimateAlpha(!m_bDisableAnimateAlpha);
@@ -93,66 +93,67 @@ ZGUIElementLink ZGUIEdit::Setup(float *v2Pos, ZResourceManager *pResourceManager
 void ZGUIEdit::ReleaseResources(ZResourceManager *pResourceManager) {
     pResourceManager->ReleaseGraphic(m_pWinGroup_Cursor);
     pResourceManager->ReleaseButton(m_pButton_Text);
-    m_vecLineObjs.m_iSize = 0;
+    m_vecLineObjs.clear();
 }
 
 // 0x00213470: ZGUIEdit::UpdateText (736 bytes)
 void ZGUIEdit::UpdateText() {
-    zstring tt = m_sText;
-    char pTmp[256];
-    char pShow[256];
+    zstring text = m_sText;
+    char reversed[sizeof(m_sText)];
+    char displayText[sizeof(m_sText)];
     int32 iLen;
-    pTmp[0] = 0;
-    iLen = tt.size();
-    pShow[0] = 0;
+    reversed[0] = 0;
+    iLen = text.size();
+    displayText[0] = 0;
     if (iLen != 0) {
         if (m_iTextPixelLimit != 0) {
             int32 i = 0;
             int32 iCount = m_iTextPixelLimit;
-            int32 iStart;
+            int32 firstVisible;
             while (iLen != 0) {
                 iLen--;
-                pTmp[i] = tt[iLen];
+                reversed[i] = text[iLen];
                 i++;
             }
             i = 0;
             if (iCount > 0) {
                 do {
-                    char pTest[256];
+                    char probe[sizeof(m_sText)];
                     ZLINEOBJ *pLineObj;
-                    pTest[i] = pTmp[i];
-                    pTest[i + 1] = 0;
+                    probe[i] = reversed[i];
+                    probe[i + 1] = 0;
                     if (m_vecLineObjs.size() != 0) {
                         pLineObj = m_vecLineObjs[0];
                     } else {
-                        char szBuffer[256];
-                        zstring::CStrToUTF8(szBuffer, m_sText, 0x100);
+                        char szBuffer[sizeof(m_sText)];
+                        zstring::CStrToUTF8(szBuffer, m_sText, sizeof(szBuffer));
                         m_pButton_Text->SetText(szBuffer);
                         pLineObj = GetFirstLineObj(m_pButton_Text);
                     }
                     iLen = pLineObj->GetCharPosition(i + 1);
                     i++;
-                } while (tt.size() != i && iLen < m_iTextPixelLimit);
+                } while (text.size() != i && iLen < m_iTextPixelLimit);
             }
-            iStart = tt.size() - i;
+            firstVisible = text.size() - i;
             iCount = 0;
             while (i != 0) {
-                pShow[iCount] = tt[iStart + iCount];
+                displayText[iCount] = text[firstVisible + iCount];
                 iCount++;
                 i--;
             }
-            pShow[iCount] = 0;
+            displayText[iCount] = 0;
         } else {
-            strcpy(pShow, m_sText);
+            strcpy(displayText, m_sText);
         }
     }
     if (m_bPassword) {
-        for (int32 i = 0; pShow[i] != 0; i++) {
-            pShow[i] = '*';
+        for (int32 i = 0; displayText[i] != 0; i++) {
+            displayText[i] = '*';
         }
     }
-    char szBuffer[256];
-    zstring::CStrToUTF8(szBuffer, m_sText, 0x100);
+    // The original renders the full input even after clipping and masking displayText.
+    char szBuffer[sizeof(m_sText)];
+    zstring::CStrToUTF8(szBuffer, m_sText, sizeof(szBuffer));
     if (m_vecLineObjs.size() != 0) {
         for (int i = 0; i < m_vecLineObjs.size(); i++) {
             m_vecLineObjs[i]->SetText(szBuffer);
@@ -160,10 +161,10 @@ void ZGUIEdit::UpdateText() {
     } else {
         m_pButton_Text->SetText(szBuffer);
     }
-    V3 v3Pos;
-    vset(v3Pos, 0.0f, 0.0f, 0.0f);
-    GetRightPosOfTextGroup(m_pButton_Text, v3Pos, 0);
-    m_pWinGroup_Cursor->SetPos(v3Pos[0] + -11.0f, v3Pos[1] + -20.0f, 0.0f);
+    V3 cursorPos;
+    vset(cursorPos, 0.0f, 0.0f, 0.0f);
+    GetRightPosOfTextGroup(m_pButton_Text, cursorPos, 0);
+    m_pWinGroup_Cursor->SetPos(cursorPos[0] + -11.0f, cursorPos[1] + -20.0f, 0.0f);
 }
 
 // 0x00213750: ZGUIEdit::GetText (84 bytes)
@@ -174,20 +175,18 @@ zstring ZGUIEdit::GetText() {
 
 // 0x002137a4: ZGUIEdit::Click (500 bytes)
 void ZGUIEdit::Click(eZWUserEvents eEvent, int32 iSubCommand, ZXMLGUISystem *pGUI) {
-    if (eEvent == static_cast<int32>(eBack)) {
-        if (m_dwLen != 0) {
-            m_dwLen--;
-            m_sText[m_dwLen] = 0;
-            UpdateText();
-            return;
-        }
+    if (eEvent == static_cast<int32>(eBack) && m_dwLen != 0) {
+        m_dwLen--;
+        m_sText[m_dwLen] = 0;
+        UpdateText();
+        return;
     }
     if (m_dwLen < m_dwTextLimit) {
         int32 iKey = eEvent & 0xff;
         if ((iKey >= ' ' && iKey <= 'z') || m_bUseCharList) {
             if (m_bUseCharList) {
                 bool bFound = false;
-                for (int i = 0; i < 129 && !bFound; i++) {
+                for (int i = 0; i < ALLOWED_CHAR_COUNT && !bFound; i++) {
                     bFound = ALLOWED_CHAR[i] == iKey;
                 }
                 if (!bFound) {
@@ -200,7 +199,12 @@ void ZGUIEdit::Click(eZWUserEvents eEvent, int32 iSubCommand, ZXMLGUISystem *pGU
                 return;
             }
             if (m_bPassword) {
-                if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '-' || c == '_' || c == '&' || c == '@' || c == '#' || c == '$' || c == '!' || c == '?' || c == ':' || c == '.' || c == '~' || c == '*' || c == '=' || c == '[' || c == ']' || c == ',' || c == '\\' || c == ';' || c == '\'' || c == '"' || c == '%' || c == '/' || c == '(' || c == ')' || c == '+')) {
+                if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+                        || c == '-' || c == '_' || c == '&' || c == '@' || c == '#' || c == '$'
+                        || c == '!' || c == '?' || c == ':' || c == '.' || c == '~' || c == '*'
+                        || c == '=' || c == '[' || c == ']' || c == ',' || c == '\\' || c == ';'
+                        || c == '\'' || c == '"' || c == '%' || c == '/' || c == '(' || c == ')'
+                        || c == '+')) {
                     UpdateText();
                     return;
                 }

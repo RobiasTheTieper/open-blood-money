@@ -60,7 +60,7 @@ bool ZStandardWindow::Update(int iFocusId) {
     bool bFocusFound = false;
     for (IGUIElement **ppElement = m_vecCurrentElements.begin(); ppElement != m_vecCurrentElements.end(); ppElement++) {
         (*ppElement)->Update(false);
-        if ((*ppElement)->m_iIndex == (iFocusId & 0xffff)) {
+        if ((*ppElement)->m_iIndex == (iFocusId & IGUIElement::ELEMENT_INDEX_MASK)) {
             bFocusFound = true;
         }
     }

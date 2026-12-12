@@ -339,9 +339,8 @@ void ZCUSTOMFRAME::CreateGeometry() {
         g_pRenderDll->m_pPrimControl->ColorUTOIU(&m_pSprites[i].lColor, &m_dwFaceColor);
     }
 
-    // 0x24000 are the two primitive bits the custom frame adds to the draw mode.
     m_iNumSpriteArrays = static_cast<unsigned short>(CreateWinFaces(pTexRefs, m_pSprites,
-        m_pPrims, m_pSpriteArrays, m_iNumSprites, m_dwDrawMode | 0x24000, this, 0));
+        m_pPrims, m_pSpriteArrays, m_iNumSprites, m_dwDrawMode | PRIMDRAWMODE_NO_ZTEST | PRIMDRAWMODE_CLAMP_U, this, 0));
     RecalcMaxMin();
     m_bModified = true;
 }

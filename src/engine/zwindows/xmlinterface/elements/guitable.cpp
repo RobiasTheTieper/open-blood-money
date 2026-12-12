@@ -19,8 +19,8 @@ ZGUITable::ZGUITable() : m_pTableDataInterface(0), m_iNumOfRows(0), m_iNumOfColu
             m_paCells[iRow * MAX_NUM_OF_COLUMNS + iColumn] = 0;
         }
     }
-    m_paButtons[5] = 0;
-    m_paButtons[6] = 0;
+    m_paButtons[MAX_NUM_OF_COLUMNS + SCROLL_UP] = 0;
+    m_paButtons[MAX_NUM_OF_COLUMNS + SCROLL_DOWN] = 0;
     for (int32 iColumn = 0; iColumn < MAX_NUM_OF_COLUMNS; iColumn++) {
         m_iColumnSize[iColumn] = 80;
     }
@@ -34,11 +34,11 @@ void ZGUITable::Click(eZWUserEvents eEvent, int32 iSubCommand, ZXMLGUISystem *pG
     if (iSubCommand < m_iNumOfColumns) {
         m_pTableDataInterface->Click(iSubCommand + m_iTopRow);
         SetTextOnTable();
-    } else if (iSubCommand == m_iNumOfColumns + 1 && m_iTopRow < m_iNumOfRows - m_iNumOfRowsDisplayed) {
-        m_iTopRow = m_iTopRow + 1;
+    } else if (iSubCommand == m_iNumOfColumns + SCROLL_DOWN && m_iTopRow < m_iNumOfRows - m_iNumOfRowsDisplayed) {
+        m_iTopRow++;
         SetTextOnTable();
-    } else if (iSubCommand == m_iNumOfColumns && m_iTopRow > 0) {
-        m_iTopRow = m_iTopRow - 1;
+    } else if (iSubCommand == m_iNumOfColumns + SCROLL_UP && m_iTopRow > 0) {
+        m_iTopRow--;
         SetTextOnTable();
     }
 }
@@ -76,6 +76,7 @@ ZGUIElementLink ZGUITable::Setup(float *v2Pos, ZResourceManager *pResourceManage
     m_paButtons[m_iNumOfColumns - 1]->SetNextFocus(m_paButtons[0], Right);
     v2TablePos[0] = v2Pos[0];
     v2TablePos[1] += iLineDistance;
+    // Displayed cells are packed by the actual column count.
     for (int32 i = 0; i < m_iNumOfRowsDisplayed; i++) {
         v2TablePos[0] = v2Pos[0];
         for (int32 j = 0; j < m_iNumOfColumns; j++) {
@@ -85,17 +86,19 @@ ZGUIElementLink ZGUITable::Setup(float *v2Pos, ZResourceManager *pResourceManage
         v2TablePos[1] += iLineDistance;
     }
     v2TablePos[0] = v2Pos[0];
-    m_paButtons[m_iNumOfColumns] = pResourceManager->GetButton(v2TablePos, m_pColorSet, pParent, GenerateSubId(m_iNumOfColumns), 0, 0, ZResourceManager::ELEFT, 0, CONTROLSTATE_NORMAL | CONTROLSTATE_FOCUS, ZResourceManager::FT_MENU, true, false);
+    m_paButtons[m_iNumOfColumns + SCROLL_UP] = pResourceManager->GetButton(v2TablePos, m_pColorSet, pParent, GenerateSubId(m_iNumOfColumns + SCROLL_UP),
+        0, 0, ZResourceManager::ELEFT, 0, CONTROLSTATE_NORMAL | CONTROLSTATE_FOCUS, ZResourceManager::FT_MENU, true, false);
     v2TablePos[0] += m_iColumnSize[0];
-    m_paButtons[m_iNumOfColumns + 1] = pResourceManager->GetButton(v2TablePos, m_pColorSet, pParent, GenerateSubId(m_iNumOfColumns + 1), 0, 0, ZResourceManager::ELEFT, 0, CONTROLSTATE_NORMAL | CONTROLSTATE_FOCUS, ZResourceManager::FT_MENU, true, false);
-    m_paButtons[m_iNumOfColumns]->SetNextFocus(m_paButtons[m_iNumOfColumns + 1], Left);
-    m_paButtons[m_iNumOfColumns]->SetNextFocus(m_paButtons[m_iNumOfColumns + 1], Right);
-    m_paButtons[m_iNumOfColumns + 1]->SetNextFocus(m_paButtons[m_iNumOfColumns], Left);
-    m_paButtons[m_iNumOfColumns + 1]->SetNextFocus(m_paButtons[m_iNumOfColumns], Right);
-    m_paButtons[m_iNumOfColumns]->SetNextFocus(m_paButtons[0], Up);
-    m_paButtons[m_iNumOfColumns + 1]->SetNextFocus(m_paButtons[0], Up);
+    m_paButtons[m_iNumOfColumns + SCROLL_DOWN] = pResourceManager->GetButton(v2TablePos, m_pColorSet, pParent, GenerateSubId(m_iNumOfColumns + SCROLL_DOWN),
+        0, 0, ZResourceManager::ELEFT, 0, CONTROLSTATE_NORMAL | CONTROLSTATE_FOCUS, ZResourceManager::FT_MENU, true, false);
+    m_paButtons[m_iNumOfColumns + SCROLL_UP]->SetNextFocus(m_paButtons[m_iNumOfColumns + SCROLL_DOWN], Left);
+    m_paButtons[m_iNumOfColumns + SCROLL_UP]->SetNextFocus(m_paButtons[m_iNumOfColumns + SCROLL_DOWN], Right);
+    m_paButtons[m_iNumOfColumns + SCROLL_DOWN]->SetNextFocus(m_paButtons[m_iNumOfColumns + SCROLL_UP], Left);
+    m_paButtons[m_iNumOfColumns + SCROLL_DOWN]->SetNextFocus(m_paButtons[m_iNumOfColumns + SCROLL_UP], Right);
+    m_paButtons[m_iNumOfColumns + SCROLL_UP]->SetNextFocus(m_paButtons[0], Up);
+    m_paButtons[m_iNumOfColumns + SCROLL_DOWN]->SetNextFocus(m_paButtons[0], Up);
     for (int32 i = 0; i < m_iNumOfColumns; i++) {
-        m_paButtons[i]->SetNextFocus(m_paButtons[m_iNumOfColumns], Down);
+        m_paButtons[i]->SetNextFocus(m_paButtons[m_iNumOfColumns + SCROLL_UP], Down);
     }
     v2TablePos[1] += iLineDistance;
     V2 v2Size = { 0.0f, v2TablePos[1] - v2Pos[1] };
@@ -103,12 +106,12 @@ ZGUIElementLink ZGUITable::Setup(float *v2Pos, ZResourceManager *pResourceManage
         v2Size[0] += m_iColumnSize[l];
     }
     SetTextOnTable();
-    return ZGUIElementLink(v2Size[0], v2Size[1], m_paButtons[0], m_paButtons[m_iNumOfColumns]);
+    return ZGUIElementLink(v2Size[0], v2Size[1], m_paButtons[0], m_paButtons[m_iNumOfColumns + SCROLL_UP]);
 }
 
 // 0x0021b070: ZGUITable::ReleaseResources (192 bytes)
 void ZGUITable::ReleaseResources(ZResourceManager *pResourceManager) {
-    for (int32 iButton = 0; iButton < 7; iButton++) {
+    for (int32 iButton = 0; iButton < MAX_NUM_OF_BUTTONS; iButton++) {
         pResourceManager->ReleaseButton(m_paButtons[iButton]);
         m_paButtons[iButton] = 0;
     }
@@ -144,7 +147,7 @@ void ZGUITable::SetTextOnTable() {
     m_pTableDataInterface->EndUpdate();
     const char *pszUp = g_pEngineData->m_pLocaleResources->GetResourceText("AllLevels/Interface", "Up");
     const char *pszDown = g_pEngineData->m_pLocaleResources->GetResourceText("AllLevels/Interface", "Down");
-    m_paButtons[m_iNumOfColumns]->SetText(pszUp);
-    m_paButtons[m_iNumOfColumns + 1]->SetText(pszDown);
+    m_paButtons[m_iNumOfColumns + SCROLL_UP]->SetText(pszUp);
+    m_paButtons[m_iNumOfColumns + SCROLL_DOWN]->SetText(pszDown);
 }
 

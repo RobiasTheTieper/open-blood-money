@@ -26,11 +26,16 @@ public:
 private:
     enum {
         MAX_NUM_OF_COLUMNS = 5,
-        MAX_NUM_OF_ROWS = 5
+        MAX_NUM_OF_ROWS = 5,
+        MAX_NUM_OF_BUTTONS = MAX_NUM_OF_COLUMNS + 2
     };
 
+    // Scroll buttons follow the active column headers, even on a narrow table.
+    enum EScrollButton { SCROLL_UP = 0,
+        SCROLL_DOWN = 1 };
+
     ITableDataInterface *m_pTableDataInterface; // 0x68
-    ZBUTTON *m_paButtons[7]; // 0x6c
+    ZBUTTON *m_paButtons[MAX_NUM_OF_BUTTONS]; // 0x6c
     ZWINGROUP *m_paCells[MAX_NUM_OF_ROWS * MAX_NUM_OF_COLUMNS]; // 0x88
     int32 m_iNumOfRows; // 0xec
     int32 m_iNumOfColumns; // 0xf0

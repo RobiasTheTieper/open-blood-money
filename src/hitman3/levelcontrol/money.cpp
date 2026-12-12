@@ -63,14 +63,8 @@ uint32 ZMoneySystem::CalculateDamageControlExpense(sStatStruct *pStats) {
     if (GetHM3GameData()->GetLevelLinking()->GetDifficulty() == 0) {
         return 0;
     }
-    uint32 lInnocents = pStats->lInnocentsKilled;
-    if (lInnocents > 20) {
-        lInnocents = 20;
-    }
-    uint32 lPolice = pStats->lPoliceMenKilled;
-    if (lPolice > 20) {
-        lPolice = 20;
-    }
+    uint32 lInnocents = DamageControlCount(pStats->lInnocentsKilled);
+    uint32 lPolice = DamageControlCount(pStats->lPoliceMenKilled);
     return lInnocents * m_sPrices.iInnocentDamageControl + lPolice * m_sPrices.iPoliceDamageControl;
 }
 

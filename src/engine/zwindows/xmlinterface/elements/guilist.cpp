@@ -35,16 +35,16 @@ ZGUIList::ZGUIList()
       m_bUseDoubleArrowPos(false) {
     m_szInterface[0] = 0;
     m_szBorderName[0] = 0;
-    for (int32 i = 0; i < 17; i++) {
+    for (int32 i = 0; i < MAX_VISIBLE_ROWS; i++) {
         m_paButtons[i] = 0;
     }
     m_iControlPrompt = SELECT | SCROLL;
     m_v2Size[0] = 300.0f;
     m_v2Size[1] = 300.0f;
-    m_paArrowButtons[0] = 0;
-    m_paArrowButtons[1] = 0;
-    m_paBorderGraphicArrows[0] = 0;
-    m_paBorderGraphicArrows[1] = 0;
+    m_paArrowButtons[ARROW_UP] = 0;
+    m_paArrowButtons[ARROW_DOWN] = 0;
+    m_paBorderGraphicArrows[ARROW_UP] = 0;
+    m_paBorderGraphicArrows[ARROW_DOWN] = 0;
     m_v2ArrowsPos[0] = 0.0f;
     m_v2ArrowsPos[1] = 0.0f;
 }
@@ -83,9 +83,14 @@ void ZGUIList::Update(bool bPushed) {
     }
 }
 
+static inline void PlayListScrollSound() {
+    g_pGameData->GetSoundDefOSD()->PlaySound(OSDSND_Scroll);
+    g_pGameData->GetSoundDefOSD()->AllowSounds();
+}
+
 // 0x00216b40: ZGUIList::Click (588 bytes)
 void ZGUIList::Click(eZWUserEvents eEvent, int32 iSubCommand, ZXMLGUISystem *pGUI) {
-    if (eEvent == eZW_SELECT && iSubCommand == 0x11) {
+    if (eEvent == eZW_SELECT && iSubCommand == LIST_BORDER) {
         m_pButtonBorder->GetSystem()->SetFocusedControl(m_paButtons[0]);
         return;
     }
@@ -101,8 +106,7 @@ void ZGUIList::Click(eZWUserEvents eEvent, int32 iSubCommand, ZXMLGUISystem *pGU
         && m_iIdTop < m_pDataInterface->GetNumOfElements() - m_iNumOfButtonsUsed
         && eEvent == eZW_DOWN
         && m_iLastButtonFocus == iSubCommand) {
-        g_pGameData->GetSoundDefOSD()->PlaySound(OSDSND_Scroll);
-        g_pGameData->GetSoundDefOSD()->AllowSounds();
+        PlayListScrollSound();
         m_iIdTop++;
         SetupTextOnButtons();
         return;
@@ -111,20 +115,19 @@ void ZGUIList::Click(eZWUserEvents eEvent, int32 iSubCommand, ZXMLGUISystem *pGU
         && m_iIdTop > 0
         && eEvent == eZW_UP
         && m_iLastButtonFocus == 0) {
-        g_pGameData->GetSoundDefOSD()->PlaySound(OSDSND_Scroll);
-        g_pGameData->GetSoundDefOSD()->AllowSounds();
+        PlayListScrollSound();
         m_iIdTop--;
         SetupTextOnButtons();
         return;
     }
-    if (iSubCommand == 0xd06 && eEvent == eZW_SELECT) {
+    if (iSubCommand == LIST_SCROLL_DOWN && eEvent == eZW_SELECT) {
         if (m_iIdTop < m_pDataInterface->GetNumOfElements() - m_iNumOfButtonsUsed) {
             m_iIdTop++;
             SetupTextOnButtons();
         }
         return;
     }
-    if (iSubCommand == 0xd05 && eEvent == eZW_SELECT) {
+    if (iSubCommand == LIST_SCROLL_UP && eEvent == eZW_SELECT) {
         if (m_iIdTop > 0) {
             m_iIdTop--;
             SetupTextOnButtons();
@@ -156,13 +159,16 @@ ZGUIElementLink ZGUIList::Setup(float *v2Pos, ZResourceManager *pResourceManager
     }
     if (!m_bInvalidate) {
         if (m_pBorderGraphic) {
-            m_pButtonBorder = pResourceManager->GetButton(v2Pos, m_pColorSet, pParent, GenerateSubId(0x11), 0, 0, ZResourceManager::ELEFT, m_pBorderGraphic, CONTROLSTATE_NORMAL | CONTROLSTATE_FOCUS, ZResourceManager::FT_MENU, true, false);
+            m_pButtonBorder = pResourceManager->GetButton(v2Pos, m_pColorSet, pParent, GenerateSubId(LIST_BORDER),
+                0, 0, ZResourceManager::ELEFT, m_pBorderGraphic, CONTROLSTATE_NORMAL | CONTROLSTATE_FOCUS, ZResourceManager::FT_MENU, true, false);
         }
-        if (m_paBorderGraphicArrows[0]) {
-            m_paArrowButtons[0] = m_pResourceManager->GetButton(v2Pos, m_pColorSet, pParent, GenerateSubId(0xd05), 0, 0, ZResourceManager::ELEFT, m_paBorderGraphicArrows[0], CONTROLSTATE_NORMAL | CONTROLSTATE_FOCUS, ZResourceManager::FT_MENU, true, false);
+        if (m_paBorderGraphicArrows[ARROW_UP]) {
+            m_paArrowButtons[ARROW_UP] = m_pResourceManager->GetButton(v2Pos, m_pColorSet, pParent, GenerateSubId(LIST_SCROLL_UP),
+                0, 0, ZResourceManager::ELEFT, m_paBorderGraphicArrows[ARROW_UP], CONTROLSTATE_NORMAL | CONTROLSTATE_FOCUS, ZResourceManager::FT_MENU, true, false);
         }
-        if (m_paBorderGraphicArrows[1]) {
-            m_paArrowButtons[1] = m_pResourceManager->GetButton(v2Pos, m_pColorSet, pParent, GenerateSubId(0xd06), 0, 0, ZResourceManager::ELEFT, m_paBorderGraphicArrows[1], CONTROLSTATE_NORMAL | CONTROLSTATE_FOCUS, ZResourceManager::FT_MENU, true, false);
+        if (m_paBorderGraphicArrows[ARROW_DOWN]) {
+            m_paArrowButtons[ARROW_DOWN] = m_pResourceManager->GetButton(v2Pos, m_pColorSet, pParent, GenerateSubId(LIST_SCROLL_DOWN),
+                0, 0, ZResourceManager::ELEFT, m_paBorderGraphicArrows[ARROW_DOWN], CONTROLSTATE_NORMAL | CONTROLSTATE_FOCUS, ZResourceManager::FT_MENU, true, false);
         }
     }
     V2 v2ElementPos = { v2Pos[0], v2Pos[1] };
@@ -188,14 +194,15 @@ ZGUIElementLink ZGUIList::Setup(float *v2Pos, ZResourceManager *pResourceManager
     V2 v2ArrowSize;
     v2ArrowSize[0] = 0.0f;
     v2ArrowSize[1] = 0.0f;
-    if (m_paBorderGraphicArrows[0] && !m_bPlaceArrowsButtonRight) {
-        m_paBorderGraphicArrows[0]->GetButtonSize(v2ArrowSize);
+    if (m_paBorderGraphicArrows[ARROW_UP] && !m_bPlaceArrowsButtonRight) {
+        m_paBorderGraphicArrows[ARROW_UP]->GetButtonSize(v2ArrowSize);
         v2ElementPos[1] += v2ArrowSize[1] + iLineDistance;
     }
     uint32 iAvailableStates = CONTROLSTATE_NORMAL | CONTROLSTATE_FOCUS;
     if (m_bDisabled) {
         iAvailableStates = CONTROLSTATE_DISABLED;
     }
+    // Ignored data rows advance the line index without consuming a button.
     int32 iCurrentLine = 0;
     while (m_iNumOfButtonsUsed < iWantedNumberOfButtons) {
         if (!m_pDataInterface->IgnoreLineInGUI(iCurrentLine)) {
@@ -232,26 +239,26 @@ ZGUIElementLink ZGUIList::Setup(float *v2Pos, ZResourceManager *pResourceManager
     if (!m_bInvalidate) {
         m_iIdTop = 0;
         m_iLastFocusId = -1;
-        if (m_paArrowButtons[1] && !m_bPlaceArrowsButtonRight) {
+        if (m_paArrowButtons[ARROW_DOWN] && !m_bPlaceArrowsButtonRight) {
             V3 v3DownPos = { v2Pos[0], v2ElementPos[1], 0.0f };
-            m_paArrowButtons[1]->SetPos(v3DownPos);
+            m_paArrowButtons[ARROW_DOWN]->SetPos(v3DownPos);
         }
     }
     if (m_bPlaceArrowsButtonRight) {
-        if (m_paArrowButtons[0] && m_paArrowButtons[1]) {
+        if (m_paArrowButtons[ARROW_UP] && m_paArrowButtons[ARROW_DOWN]) {
             V3 v3ButtonPos = { m_v2ArrowsPos[0], m_v2ArrowsPos[1], 0.0f };
             v3ButtonPos[0] += m_v2DefaultPos[0];
             v3ButtonPos[1] += m_v2DefaultPos[1];
-            m_paArrowButtons[0]->SetPos(v3ButtonPos);
+            m_paArrowButtons[ARROW_UP]->SetPos(v3ButtonPos);
             if (m_bUseDoubleArrowPos) {
                 V3 v3ButtonPos2 = { m_v2ArrowsPos2[0], m_v2ArrowsPos2[1], 0.0f };
                 v3ButtonPos2[0] += m_v2DefaultPos[0];
                 v3ButtonPos2[1] += m_v2DefaultPos[1];
-                m_paArrowButtons[1]->SetPos(v3ButtonPos2);
+                m_paArrowButtons[ARROW_DOWN]->SetPos(v3ButtonPos2);
             } else {
-                m_paBorderGraphicArrows[0]->GetButtonSize(v2ArrowSize);
+                m_paBorderGraphicArrows[ARROW_UP]->GetButtonSize(v2ArrowSize);
                 v3ButtonPos[1] += v2ArrowSize[1];
-                m_paArrowButtons[1]->SetPos(v3ButtonPos);
+                m_paArrowButtons[ARROW_DOWN]->SetPos(v3ButtonPos);
             }
         }
     }
@@ -266,10 +273,10 @@ ZGUIElementLink ZGUIList::Setup(float *v2Pos, ZResourceManager *pResourceManager
     } else {
         v2Size[0] = 0.0f;
         v2Size[1] = static_cast<float>(m_iNumOfButtonsUsed * iLineDistance);
-        if (m_paArrowButtons[0]) {
+        if (m_paArrowButtons[ARROW_UP]) {
             v2Size[1] += v2ArrowSize[1] + iLineDistance;
         }
-        if (m_paArrowButtons[1]) {
+        if (m_paArrowButtons[ARROW_DOWN]) {
             v2Size[1] += v2ArrowSize[1] + iLineDistance;
         }
     }
@@ -281,7 +288,7 @@ ZGUIElementLink ZGUIList::Setup(float *v2Pos, ZResourceManager *pResourceManager
 
 // 0x00217634: ZGUIList::ReleaseResources (236 bytes)
 void ZGUIList::ReleaseResources(ZResourceManager *pResourceManager) {
-    for (int32 i = 0; i < 17; i++) {
+    for (int32 i = 0; i < MAX_VISIBLE_ROWS; i++) {
         pResourceManager->ReleaseButton(m_paButtons[i]);
         m_paButtons[i] = 0;
         for (int32 j = 0; j < NUM_OF_COLUMNS; j++) {
@@ -291,12 +298,12 @@ void ZGUIList::ReleaseResources(ZResourceManager *pResourceManager) {
     pResourceManager->ReleaseGraphic(m_pWinBorderGraphic);
     m_pDataInterface->Close();
     if (!m_bInvalidate) {
-        pResourceManager->ReleaseButton(m_paArrowButtons[0]);
-        pResourceManager->ReleaseButton(m_paArrowButtons[1]);
+        pResourceManager->ReleaseButton(m_paArrowButtons[ARROW_UP]);
+        pResourceManager->ReleaseButton(m_paArrowButtons[ARROW_DOWN]);
         pResourceManager->ReleaseButton(m_pButtonBorder);
         m_pButtonBorder = 0;
-        m_paArrowButtons[0] = 0;
-        m_paArrowButtons[1] = 0;
+        m_paArrowButtons[ARROW_UP] = 0;
+        m_paArrowButtons[ARROW_DOWN] = 0;
     }
 }
 
@@ -353,11 +360,11 @@ void ZGUIList::readParams(const char **atts, ZMenuElements *pMenuElements) {
     m_pIconColorSet = pMenuElements->GetColorSet(pszValue);
     pszValue = GetAttr(atts, "ButtonGraphicUp", false);
     if (pszValue) {
-        m_paBorderGraphicArrows[0] = pMenuElements->GetButtonGraphic(pszValue);
+        m_paBorderGraphicArrows[ARROW_UP] = pMenuElements->GetButtonGraphic(pszValue);
     }
     pszValue = GetAttr(atts, "ButtonGraphicDown", false);
     if (pszValue) {
-        m_paBorderGraphicArrows[1] = pMenuElements->GetButtonGraphic(pszValue);
+        m_paBorderGraphicArrows[ARROW_DOWN] = pMenuElements->GetButtonGraphic(pszValue);
     }
 }
 
@@ -395,30 +402,28 @@ void ZGUIList::SetupTextOnButtons() {
                 }
             }
         }
-    } else {
-        if (m_iNumOfButtonsUsed > 0) {
-            i = 0;
-            do {
-                zstring sText;
-                m_pDataInterface->GetText(i + m_iIdTop, 0, sText);
-                m_paButtons[i]->SetText(sText.c_str());
-                bool bChecked = m_pDataInterface->GetEnabled(i + m_iIdTop);
-                SetChecked(bChecked, &m_VecCheckedWinObjs[i], &m_VecUncheckedWinObjs[i]);
-                const char *pszColorSet = m_pDataInterface->GetColorSet(i + m_iIdTop);
-                ZColorSet *pColorSet = m_pColorSet;
-                if (pszColorSet) {
-                    pColorSet = g_pGameData->GetMenuElements()->GetColorSet(pszColorSet);
-                }
-                ChangeColorSet(m_paButtons[i], pColorSet);
-                i++;
-            } while (i < m_iNumOfButtonsUsed);
-        }
+    } else if (m_iNumOfButtonsUsed > 0) {
+        i = 0;
+        do {
+            zstring sText;
+            m_pDataInterface->GetText(i + m_iIdTop, 0, sText);
+            m_paButtons[i]->SetText(sText.c_str());
+            bool bChecked = m_pDataInterface->GetEnabled(i + m_iIdTop);
+            SetChecked(bChecked, &m_VecCheckedWinObjs[i], &m_VecUncheckedWinObjs[i]);
+            const char *pszColorSet = m_pDataInterface->GetColorSet(i + m_iIdTop);
+            ZColorSet *pColorSet = m_pColorSet;
+            if (pszColorSet) {
+                pColorSet = g_pGameData->GetMenuElements()->GetColorSet(pszColorSet);
+            }
+            ChangeColorSet(m_paButtons[i], pColorSet);
+            i++;
+        } while (i < m_iNumOfButtonsUsed);
     }
-    if (m_paArrowButtons[0]) {
-        m_paArrowButtons[0]->Hide(m_iIdTop == 0);
+    if (m_paArrowButtons[ARROW_UP]) {
+        m_paArrowButtons[ARROW_UP]->Hide(m_iIdTop == 0);
     }
-    if (m_paArrowButtons[1]) {
-        m_paArrowButtons[1]->Hide(m_iIdTop + m_iNumOfButtonsUsed == m_pDataInterface->GetNumOfElements());
+    if (m_paArrowButtons[ARROW_DOWN]) {
+        m_paArrowButtons[ARROW_DOWN]->Hide(m_iIdTop + m_iNumOfButtonsUsed == m_pDataInterface->GetNumOfElements());
     }
 }
 

@@ -41,6 +41,17 @@ static inline void SetXZ(float *v, const float x, const float z) {
     v[0] = x;
     v[2] = z;
 }
+
+enum EMapCommand {
+    MAP_TOGGLE_LIST = 1,
+    MAP_TOGGLE_LEGEND = 2,
+    MAP_DISABLED_BUTTON = 3,
+    MAP_CLOSE = 4,
+    MAP_FIRST_GROUP = 101
+};
+
+static const uint32 MAP_GROUP_BUTTON_COUNT = 14;
+
 static const uint32 MAP_TEXT_DRAWMODE =
     PRIMDRAWMODE_FORCE_NO_ZWRITE | PRIMDRAWMODE_NO_ZTEST | 0x10 | PRIMDRAWMODE_ADDITIVE;
 static const uint32 MAP_ICON_SPRITE_DRAWMODE =
@@ -196,7 +207,7 @@ void CMapIconDraw::SetTextObjects(const REFTAB32 &text_objects) {
 }
 
 // Sprite atlas definitions indexed by CMapObject::EIconType.
-static const SIconDef s_aIconDefs[30] = {
+static const SIconDef s_aIconDefs[] = {
     { 1, 0, 31, 31, 0xffffffff, none, false, 3 },
     { 32, 0, 31, 31, 0xffffffff, none, false, 3 },
     { 32, 128, 47, 47, 0xff905000, scale, false, 2 },
@@ -229,52 +240,57 @@ static const SIconDef s_aIconDefs[30] = {
     { 144, 128, 63, 63, 0xff3a200e, small, false, 2 },
 };
 
+enum { MAP_ICON_TYPE_COUNT = sizeof(s_aIconDefs) / sizeof(s_aIconDefs[0]) };
+typedef char check_map_icon_count[(MAP_ICON_TYPE_COUNT == CMapObject::DeadOptionalTarget + 1) ? 1 : -1];
+
 // 0x003a67b4: CMapIconDraw::CreateUV (372 bytes)
 void CMapIconDraw::CreateUV(SSpriteArrayElementRaw *pSprite, const float *m0, uint32 iIconIndex) {
-    M33 m1;
+    M33 mHeading;
     V3 vForward;
-    float mMul[4];
+    float mRotation[4];
 
     vForward[0] = m0[0];
     vForward[1] = 0;
     vForward[2] = m0[2];
     vnorm(vForward);
-    createmat(m1, vForward, 0);
+    createmat(mHeading, vForward, 0);
 
-    mMul[0] = m1[6];
-    mMul[1] = m1[8];
-    mMul[2] = m1[0];
-    mMul[3] = m1[2];
+    mRotation[0] = mHeading[6];
+    mRotation[1] = mHeading[8];
+    mRotation[2] = mHeading[0];
+    mRotation[3] = mHeading[2];
 
     const SIconDef &Icon = s_aIconDefs[iIconIndex];
-    float o[2];
-    float s[2];
-    s[0] = Icon.w / 512.0f;
-    s[1] = Icon.h / 512.0f;
-    o[0] = Icon.u / 256.0f;
-    o[1] = Icon.v / 256.0f;
-    const float fVals[8] = {
-        -s[0], s[1], s[0], s[1], s[0], -s[1], -s[0], -s[1]
+    // Rotate around the center of the sprite in the 256 x 256 atlas.
+    const float atlasSize = 256.0f;
+    float origin[2];
+    float halfSize[2];
+    halfSize[0] = Icon.w / (2.0f * atlasSize);
+    halfSize[1] = Icon.h / (2.0f * atlasSize);
+    origin[0] = Icon.u / atlasSize;
+    origin[1] = Icon.v / atlasSize;
+    const float corners[8] = {
+        -halfSize[0], halfSize[1], halfSize[0], halfSize[1], halfSize[0], -halfSize[1], -halfSize[0], -halfSize[1]
     };
 
     for (int32 i = 0; i < 4; i++) {
-        v2mmul(pSprite->uv + i * 2, &fVals[i * 2], mMul);
-        v2add(pSprite->uv + i * 2, s);
-        v2add(pSprite->uv + i * 2, o);
+        v2mmul(pSprite->uv + i * 2, &corners[i * 2], mRotation);
+        v2add(pSprite->uv + i * 2, halfSize);
+        v2add(pSprite->uv + i * 2, origin);
     }
 }
 
 // 0x003a6928: CMapIconDraw::AllocIconSprites (228 bytes)
 void CMapIconDraw::AllocIconSprites() {
-    m_pPrims = g_pRenderDll->m_pPrimControl->AllocPrimList(30);
+    m_pPrims = g_pRenderDll->m_pPrimControl->AllocPrimList(MAP_ICON_TYPE_COUNT);
     const SPrims *pPrim =
         static_cast<const SPrims *>(g_pRenderDll->m_pPrimControl->GetPrimData(PrimHandle()));
     uint32 lTextureId = pPrim->lTextureId;
-    for (int32 i = 0; i < 30; i++) {
+    for (int32 i = 0; i < MAP_ICON_TYPE_COUNT; i++) {
         m_pPrims[i] = g_pRenderDll->m_pPrimControl->CreateSpriteArray(
             lTextureId, MAP_ICON_SPRITE_DRAWMODE, SPRITETYPE_ARRAY_RAW, false);
     }
-    m_pSpriteArrays = g_pRenderDll->m_pPrimControl->AllocSpriteArrays(30);
+    m_pSpriteArrays = g_pRenderDll->m_pPrimControl->AllocSpriteArrays(MAP_ICON_TYPE_COUNT);
     m_pSprites = g_pRenderDll->m_pPrimControl->AllocSpriteArrayRaw(0x100);
 }
 
@@ -353,8 +369,8 @@ void CMapIconDraw::AddText(const SMapText *pText) {
 
 // 0x003a6ee0: CMapIconDraw::Clear (12 bytes)
 void CMapIconDraw::Clear() {
-    m_Icons.m_lNrEntries = 0;
-    m_Texts.m_lNrEntries = 0;
+    m_Icons.Clear();
+    m_Texts.Clear();
 }
 
 // 0x003a6eec: CMapIconDraw::DrawBufferViewUpdate (40 bytes)
@@ -401,21 +417,21 @@ void CMapIconDraw::CalcAnimValues(const EAnimMode eFlags, float *pScale, float *
 
 // 0x003a7224: CMapIconDraw::DrawIcons (1172 bytes)
 void CMapIconDraw::DrawIcons(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraSpace) {
-    uint32 aiCounts[30];
+    uint32 countsByType[MAP_ICON_TYPE_COUNT];
     V3 c0;
     uint32 i;
-    memset(aiCounts, 0, sizeof(aiCounts));
+    memset(countsByType, 0, sizeof(countsByType));
     for (i = 0; i < m_Icons.Count(); i++) {
-        aiCounts[m_Icons[i].m_iIcon]++;
+        countsByType[m_Icons[i].m_iIcon]++;
     }
     vreset(c0);
     SSpriteArrayElementRaw *pSprite = m_pSprites;
-    for (i = 0; i < 30; i++) {
-        if (aiCounts[i] == 0) {
+    for (i = 0; i < MAP_ICON_TYPE_COUNT; i++) {
+        if (countsByType[i] == 0) {
             continue;
         }
-        M33 m0;
-        V3 p0;
+        M33 mIdentity;
+        V3 vOrigin;
         m_pSpriteArrays[i].pSpritesRaw = pSprite;
         const SIconDef &Icon = s_aIconDefs[i];
         float fScale = m_fScale * 40.0f;
@@ -423,35 +439,35 @@ void CMapIconDraw::DrawIcons(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraSpac
         uint32 iColor = Icon.iColor;
         CalcAnimValues(Icon.eAnimMode, &fScale, &fOffset, &iColor);
         g_pRenderDll->m_pPrimControl->ColorUTOIU(&iColor, &iColor);
-        mreset(m0);
-        vreset(p0);
+        mreset(mIdentity);
+        vreset(vOrigin);
         uint32 iNumSprites = 0;
-        uint32 j = 0;
-        for (; j < m_Icons.Count(); j++) {
-            SIconInfo &Info = m_Icons[j];
+        uint32 iconIndex = 0;
+        for (; iconIndex < m_Icons.Count(); iconIndex++) {
+            SIconInfo &Info = m_Icons[iconIndex];
             if (Info.m_iIcon != i) {
                 continue;
             }
             ZGEOM *pGeom = ZGEOM::RefToPtr(Info.m_rBaseGeom);
-            M33 m1;
-            V3 p1;
+            M33 mIcon;
+            V3 vPosition;
             if (Icon.bRotate) {
-                pGeom->GetRootTM(m1, p1);
-                mpul(Info.m_sLastPos.mPos, Info.m_sLastPos.mPos, m1,
+                pGeom->GetRootTM(mIcon, vPosition);
+                mpul(Info.m_sLastPos.mPos, Info.m_sLastPos.mPos, mIcon,
                     g_pSysInterface->DeltaFrameTime * 2.0f);
-                mcpy(m1, Info.m_sLastPos.mPos);
-                vneg(m1 + 6);
-                vneg(m1);
+                mcpy(mIcon, Info.m_sLastPos.mPos);
+                vneg(mIcon + 6);
+                vneg(mIcon);
             } else {
-                vreset(p1);
-                pGeom->GetRootPoint(p1);
-                mreset(m1);
-                v3copy(Info.m_sLastPos.mPos, m1);
+                vreset(vPosition);
+                pGeom->GetRootPoint(vPosition);
+                mreset(mIcon);
+                v3copy(Info.m_sLastPos.mPos, mIcon);
             }
-            vpul(Info.m_sLastPos.vPos, Info.m_sLastPos.vPos, p1,
+            vpul(Info.m_sLastPos.vPos, Info.m_sLastPos.vPos, vPosition,
                 g_pSysInterface->DeltaFrameTime * 2.0f);
-            v3copy(p1, Info.m_sLastPos.vPos);
-            CreateUV(pSprite, m1, i);
+            v3copy(vPosition, Info.m_sLastPos.vPos);
+            CreateUV(pSprite, mIcon, i);
             const float aVertices[12] = { 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
                 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f };
             for (int32 v = 0; v < 12; v++) {
@@ -459,16 +475,16 @@ void CMapIconDraw::DrawIcons(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraSpac
             }
             pSprite->fScale[1] = fScale * ZAbs(static_cast<float>(Icon.h)) / static_cast<float>(Icon.w);
             pSprite->fScale[0] = fScale;
-            p1[0] -= fScale * 0.5f;
-            p1[2] -= fScale * 0.5f;
-            p1[2] += fOffset;
-            pCameraSpace->TransformInversMatPos(m1, p1);
+            vPosition[0] -= fScale * 0.5f;
+            vPosition[2] -= fScale * 0.5f;
+            vPosition[2] += fOffset;
+            pCameraSpace->TransformInversMatPos(mIcon, vPosition);
             V2 v2dPos;
-            pCameraSpace->Proj2D(v2dPos, p1);
+            pCameraSpace->Proj2D(v2dPos, vPosition);
             if (ZAbs(v2dPos[0]) > 0.6f || ZAbs(v2dPos[1]) > 0.6f) {
                 continue;
             }
-            v3copy(pSprite->p, p1);
+            v3copy(pSprite->p, vPosition);
             pSprite->lColor[0] = iColor;
             pSprite->lColor[1] = iColor;
             pSprite->lColor[2] = iColor;
@@ -478,7 +494,7 @@ void CMapIconDraw::DrawIcons(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraSpac
         }
         m_pSpriteArrays[i].lNumSprites = iNumSprites;
         if (iNumSprites != 0) {
-            pDrawBuffer->DrawSpriteArray(m_pPrims[i], &m_pSpriteArrays[i], m0, p0, 8, true, 0);
+            pDrawBuffer->DrawSpriteArray(m_pPrims[i], &m_pSpriteArrays[i], mIdentity, vOrigin, 8, true, 0);
         }
     }
 }
@@ -702,9 +718,9 @@ void CIngameMap::ScaleSubs() {
             p0[1] = FFloor(p0[1] * fScaleY);
             if (IsGeomType<ZCONTROL>(pBaseGeom)) {
                 switch (static_cast<ZCONTROL *>(pBaseGeom->m_pExtraGeom)->GetControlId()) {
-                case 1:
-                case 2:
-                case 4:
+                case MAP_TOGGLE_LIST:
+                case MAP_TOGGLE_LEGEND:
+                case MAP_CLOSE:
                     p0[1] = static_cast<float>(g_pSysInterface->m_lResolution[1] - 36);
                     break;
                 }
@@ -747,6 +763,7 @@ void CIngameMap::InitZoomPanLimits() {
     V3 vMax;
     zmath::vset(vMin, 1.0e38f, 1.0e38f, 1.0e38f);
     zmath::vset(vMax, -1.0e38f, -1.0e38f, -1.0e38f);
+    // EE GCC emits the null check and virtual calls for these embedded table walks.
     RefRun RRun;
     if (&m_rtGroups) {
         (&m_rtGroups)->RunInitNxtRef(&RRun);
@@ -902,11 +919,7 @@ void CIngameMap::ReassignCurrentMapAfterLoad() {
             if (&m_rtGroups) {
                 RefRun run;
                 (&m_rtGroups)->RunInitNxtRef(&run);
-                REF *pRef = (&m_rtGroups)->RunNxtRefPtr(&run);
-                for (;;) {
-                    if (!pRef) {
-                        break;
-                    }
+                for (REF *pRef = (&m_rtGroups)->RunNxtRefPtr(&run); pRef; pRef = (&m_rtGroups)->RunNxtRefPtr(&run)) {
                     SMapGroup *pGroup = reinterpret_cast<SMapGroup *>(pRef);
                     if (pGroup->rMapGroup == m_rTmpMapGroup && pGroup->rWorldGroup == m_rTmpWorldGroup) {
                         SetCurrentMap(pGroup, false);
@@ -914,7 +927,6 @@ void CIngameMap::ReassignCurrentMapAfterLoad() {
                         m_rTmpMapGroup = 0;
                         break;
                     }
-                    pRef = (&m_rtGroups)->RunNxtRefPtr(&run);
                 }
             }
         }
@@ -948,7 +960,7 @@ OBM_FN void CIngameMap::FrameUpdate() {
             m_fScalePul = 0.99999f;
         }
         if (m_ahLegend.Digital()) {
-            OnCommand(2);
+            OnCommand(MAP_TOGGLE_LEGEND);
         } else if (m_ahSelect.Digital() && !m_bCrossHack) {
             if (!m_bMapListOpen) {
                 OpenMapList();
@@ -971,7 +983,7 @@ OBM_FN void CIngameMap::FrameUpdate() {
         if (bChange) {
             int32 iCommand = (iCurrentIndex + m_iCurrentMapIndexOffset) % m_iCurrentMapIndexOffset;
             m_bCrossHack = false;
-            OnCommand(iCommand + 101);
+            OnCommand(iCommand + MAP_FIRST_GROUP);
         }
     }
     PositionUpdate();
@@ -1158,10 +1170,10 @@ bool CIngameMap::OnWindowOpen(REF rPrev, bool bPush) {
                 m_bScopecameraDeactivatedOnWindowOpen = true;
             }
         }
-        GetSystem()->AddSubscriber(ZWM_KEYDOWN, _evdata(0x88), static_cast<ZWINGROUP *>(m_pBaseGeom), 10.0f, true);
-        GetSystem()->AddSubscriber(ZWM_KEYDOWN, _evdata(0x89), static_cast<ZWINGROUP *>(m_pBaseGeom), 10.0f, true);
-        GetSystem()->AddSubscriber(ZWM_KEYDOWN, _evdata(0x20), static_cast<ZWINGROUP *>(m_pBaseGeom), 10.0f, true);
-        GetSystem()->AddSubscriber(ZWM_KEYDOWN, _evdata(0x86), static_cast<ZWINGROUP *>(m_pBaseGeom), 10.0f, true);
+        GetSystem()->AddSubscriber(ZWM_KEYDOWN, _evdata(eZW_LBUTTON), static_cast<ZWINGROUP *>(m_pBaseGeom), 10.0f, true);
+        GetSystem()->AddSubscriber(ZWM_KEYDOWN, _evdata(eZW_RBUTTON), static_cast<ZWINGROUP *>(m_pBaseGeom), 10.0f, true);
+        GetSystem()->AddSubscriber(ZWM_KEYDOWN, _evdata(eSpace), static_cast<ZWINGROUP *>(m_pBaseGeom), 10.0f, true);
+        GetSystem()->AddSubscriber(ZWM_KEYDOWN, _evdata(eZW_CANCEL), static_cast<ZWINGROUP *>(m_pBaseGeom), 10.0f, true);
         V3 p0;
         vreset(p0);
         pCenterGeom->GetRootPoint(p0);
@@ -1175,12 +1187,12 @@ bool CIngameMap::OnWindowOpen(REF rPrev, bool bPush) {
                 if (IsGeomType<ZBUTTON>(pBase)) {
                     ZBUTTON *pButton = static_cast<ZBUTTON *>(pBase->m_pExtraGeom);
                     switch (pButton->GetControlId()) {
-                    case 3:
+                    case MAP_DISABLED_BUTTON:
                         pButton->Disable();
                         pButton->Hide(true);
-                    case 1:
-                    case 2:
-                    case 4:
+                    case MAP_TOGGLE_LIST:
+                    case MAP_TOGGLE_LEGEND:
+                    case MAP_CLOSE:
                         InsertIcons(pButton, 0);
                         break;
                     }
@@ -1285,7 +1297,7 @@ bool CIngameMap::OnWindowClose(REF rPrev, bool bPop) {
         }
         GetSystem()->RemoveSubscriber(ZWM_KEYDOWN, _evdata(eZW_LBUTTON), static_cast<ZWINGROUP *>(m_pBaseGeom));
         GetSystem()->RemoveSubscriber(ZWM_KEYDOWN, _evdata(eZW_RBUTTON), static_cast<ZWINGROUP *>(m_pBaseGeom));
-        GetSystem()->RemoveSubscriber(ZWM_KEYDOWN, _evdata(0x20), static_cast<ZWINGROUP *>(m_pBaseGeom));
+        GetSystem()->RemoveSubscriber(ZWM_KEYDOWN, _evdata(eSpace), static_cast<ZWINGROUP *>(m_pBaseGeom));
         GetSystem()->RemoveSubscriber(ZWM_KEYDOWN, _evdata(eZW_CANCEL), static_cast<ZWINGROUP *>(m_pBaseGeom));
         DeactivateFrameUpdate();
         HideAll();
@@ -1315,7 +1327,7 @@ void CIngameMap::OpenMapList() {
                 (&m_rtGroups)->RunInitNxtRef(&RRun2);
                 for (REF *pRef = (&m_rtGroups)->RunNxtRefPtr(&RRun2); pRef; pRef = (&m_rtGroups)->RunNxtRefPtr(&RRun2)) {
                     SMapGroup *pGroup = reinterpret_cast<SMapGroup *>(pRef);
-                    if (pGroup->iIndex == pButton->GetControlId() - 101) {
+                    if (pGroup->iIndex == pButton->GetControlId() - MAP_FIRST_GROUP) {
                         bEnable = true;
                         break;
                     }
@@ -1326,8 +1338,8 @@ void CIngameMap::OpenMapList() {
                 pButton->Enable();
                 if (bSetFocus && i < m_rtGroups.Count() && IsGeomType<ZCONTROL>(static_cast<ZGEOM *>(pButton))) {
                     GetSystem()->SetFocusedControl(pButton);
-                    pButton->UpdateStateGraphics(8);
-                    if (m_pCurrentMap->iIndex == pButton->GetControlId() - 101) {
+                    pButton->UpdateStateGraphics(CONTROLSTATE_FOCUS);
+                    if (m_pCurrentMap->iIndex == pButton->GetControlId() - MAP_FIRST_GROUP) {
                         bSetFocus = false;
                     }
                 }
@@ -1372,19 +1384,19 @@ void CIngameMap::CloseMapList() {
 // 0x003aa778: CIngameMap::OnCommand (376 bytes)
 bool CIngameMap::OnCommand(uint32 iCommand) {
     m_bLMouseDown = false;
-    if (iCommand == 3) {
+    if (iCommand == MAP_DISABLED_BUTTON) {
         return false;
     }
-    if (iCommand < 4) {
+    if (iCommand < MAP_CLOSE) {
         switch (iCommand) {
-        case 1:
+        case MAP_TOGGLE_LIST:
             if (m_bMapListOpen) {
                 CloseMapList();
             } else {
                 OpenMapList();
             }
             break;
-        case 2:
+        case MAP_TOGGLE_LEGEND:
             if (m_bShowingLegend && m_pLastMap) {
                 SetCurrentMap(m_pLastMap, false);
                 m_pLastMap = 0;
@@ -1394,21 +1406,19 @@ bool CIngameMap::OnCommand(uint32 iCommand) {
             }
             break;
         }
-    } else if (iCommand != 4) {
-        uint32 iIndex = iCommand - 101;
-        if (iIndex < 14) {
-            if (!m_bCrossHack) {
-                m_bCrossHack = true;
-                if (&m_rtGroups) {
-                    RefRun run;
-                    (&m_rtGroups)->RunInitNxtRef(&run);
-                    for (REF *pRef = (&m_rtGroups)->RunNxtRefPtr(&run); pRef;
-                        pRef = (&m_rtGroups)->RunNxtRefPtr(&run)) {
-                        SMapGroup *pGroup = reinterpret_cast<SMapGroup *>(pRef);
-                        if (pGroup->iIndex == iIndex) {
-                            SetCurrentMap(pGroup, false);
-                            break;
-                        }
+    } else if (iCommand != MAP_CLOSE) {
+        uint32 iIndex = iCommand - MAP_FIRST_GROUP;
+        if (iIndex < MAP_GROUP_BUTTON_COUNT && !m_bCrossHack) {
+            m_bCrossHack = true;
+            if (&m_rtGroups) {
+                RefRun run;
+                (&m_rtGroups)->RunInitNxtRef(&run);
+                for (REF *pRef = (&m_rtGroups)->RunNxtRefPtr(&run); pRef;
+                    pRef = (&m_rtGroups)->RunNxtRefPtr(&run)) {
+                    SMapGroup *pGroup = reinterpret_cast<SMapGroup *>(pRef);
+                    if (pGroup->iIndex == iIndex) {
+                        SetCurrentMap(pGroup, false);
+                        break;
                     }
                 }
             }
@@ -1619,7 +1629,7 @@ void CIngameMap::AddIcon(const SIconInstance *pIcon, bool bForceShow) {
     SIconInstance *p = reinterpret_cast<SIconInstance *>(m_rtIcons.Add(pIcon->rGeomObj) - 1);
     p->iIconIndex = pIcon->iIconIndex;
     p->bVisible = pIcon->bVisible;
-    if (pIcon->iIconIndex == 2) {
+    if (pIcon->iIconIndex == CMapObject::InterestPoint) {
         if (g_pSysInterface->FrameTime > 1) {
             NotifyUpdate(ZGeomBuffer::m_Instance->GeomPtrToRef(pBaseGeom));
         }
@@ -1631,12 +1641,10 @@ SIconInstance *CIngameMap::GetIcon(REF rGeom) {
     if (&m_rtIcons) {
         RefRun run;
         (&m_rtIcons)->RunInitNxtRef(&run);
-        REF *pRef = (&m_rtIcons)->RunNxtRefPtr(&run);
-        while (pRef) {
+        for (REF *pRef = (&m_rtIcons)->RunNxtRefPtr(&run); pRef; pRef = (&m_rtIcons)->RunNxtRefPtr(&run)) {
             if (*pRef == rGeom) {
                 return reinterpret_cast<SIconInstance *>(pRef);
             }
-            pRef = (&m_rtIcons)->RunNxtRefPtr(&run);
         }
     }
     return 0;
@@ -1647,16 +1655,11 @@ void CIngameMap::RemoveIcon(const SIconInstance *pIcon) {
     if (&m_rtIcons) {
         RefRun run;
         (&m_rtIcons)->RunInitNxtRef(&run);
-        REF *pRef = (&m_rtIcons)->RunNxtRefPtr(&run);
-        for (;;) {
-            if (!pRef) {
-                break;
-            }
+        for (REF *pRef = (&m_rtIcons)->RunNxtRefPtr(&run); pRef; pRef = (&m_rtIcons)->RunNxtRefPtr(&run)) {
             if (*pRef == pIcon->rGeomObj) {
                 (&m_rtIcons)->RunDelRef(&run);
                 break;
             }
-            pRef = (&m_rtIcons)->RunNxtRefPtr(&run);
         }
     }
 }
@@ -1673,16 +1676,11 @@ void CIngameMap::RemoveText(const SMapText *pText) {
     if (&m_rtTexts) {
         RefRun run;
         (&m_rtTexts)->RunInitNxtRef(&run);
-        REF *pRef = (&m_rtTexts)->RunNxtRefPtr(&run);
-        for (;;) {
-            if (!pRef) {
-                break;
-            }
+        for (REF *pRef = (&m_rtTexts)->RunNxtRefPtr(&run); pRef; pRef = (&m_rtTexts)->RunNxtRefPtr(&run)) {
             if (*pRef == pText->rGeomObj) {
                 (&m_rtTexts)->RunDelRef(&run);
                 break;
             }
-            pRef = (&m_rtTexts)->RunNxtRefPtr(&run);
         }
     }
 }
@@ -1706,7 +1704,7 @@ void CIngameMap::InitMapButtons() {
                 if (pGroup == m_pCurrentMap) {
                     pButton->GrabFocus();
                 }
-                pButton->SetControlId(pGroup->iIndex + 101);
+                pButton->SetControlId(pGroup->iIndex + MAP_FIRST_GROUP);
                 for (ZBaseGeom *pTextBase = pButton->m_pGroupFirst; pTextBase; pTextBase = pTextBase->Next()) {
                     ZGEOM *pText = pTextBase->m_pExtraGeom;
                     if (!IsGeomType<ZFRAME>(pText)) {

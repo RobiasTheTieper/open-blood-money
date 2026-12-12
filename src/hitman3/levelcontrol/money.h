@@ -39,6 +39,14 @@ public:
     uint32 CalculateRetrieveWeaponsExpense(sStatStruct *pStats);
     uint32 CalculateReplacemenSuitExpense(sStatStruct *pStats);
 
+    // The mission breakdown and actual bill cap each category separately.
+    static uint32 DamageControlCount(uint32 count) {
+        if (count > 20) {
+            count = 20;
+        }
+        return count;
+    }
+
     // The text-block elements read the bribe prices straight out of the
     // recovered price table, so the struct is part of the public interface.
     sPricesStruct m_sPrices;
