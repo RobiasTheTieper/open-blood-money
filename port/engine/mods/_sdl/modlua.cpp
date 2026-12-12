@@ -1561,7 +1561,8 @@ static void MissionLeaving(bool bShutdown)
         FireEvent("mission_restarting", 1);
     }
     const bool bQuit = bShutdown || (g_pSysInterface && g_pSysInterface->m_bQuit);
-    lua_pushstring(g_ModLua.L, bRestart ? "restart" : bQuit ? "quit" : "transition");
+    lua_pushstring(g_ModLua.L, bRestart ? "restart" : bQuit ? "quit"
+                                                            : "transition");
     lua_pushstring(g_ModLua.L, g_ModLua.szLastScene);
     FireEvent("mission_leaving", 2);
 }
@@ -1858,8 +1859,7 @@ void ModRuntimeFrame()
             float dx = vP[0] - ax, dy = vP[1] - ay, dz = vP[2] - az;
             float d = SDL_sqrtf(dx * dx + dy * dy + dz * dz);
             const int32 lBest = g_ModLua.lNearestAction;
-            if (d <= A.fRadius && (lBest < 0 || A.lPriority > g_ModLua.aActions[lBest].lPriority ||
-                (A.lPriority == g_ModLua.aActions[lBest].lPriority && d < fBestDist))) {
+            if (d <= A.fRadius && (lBest < 0 || A.lPriority > g_ModLua.aActions[lBest].lPriority || (A.lPriority == g_ModLua.aActions[lBest].lPriority && d < fBestDist))) {
                 fBestDist = d;
                 g_ModLua.lNearestAction = i;
             }

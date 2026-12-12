@@ -469,7 +469,8 @@ static int LuaPlayerGrantItem(lua_State *L)
     ZItem *pItem = bReady && pTemplate ? pHitman->AddItemToInventory(pTemplate) : 0;
     if (!pItem) {
         lua_pushnil(L);
-        lua_pushstring(L, !bReady ? "no_inventory" : !pTemplate ? "unavailable" : "refused");
+        lua_pushstring(L, !bReady ? "no_inventory" : !pTemplate ? "unavailable"
+                                                                : "refused");
         return 2;
     }
     if (lRemaining >= 0)

@@ -1947,7 +1947,8 @@ static void DrawMainScreen()
     const int32 lModes = LauncherModeCount(&pFirst);
     if (lModes) {
         SDL_strlcpy(aItems[lItemCount].szLabel, lModes == 1 ? Upper(pFirst->szGamemodeTitle) : "GAME MODES", sizeof(aItems[0].szLabel));
-        aItems[lItemCount].pszHelp = !bReady ? pszChoose : lModes == 1 ? pFirst->szGamemodeSubtitle : "Choose a game mode.";
+        aItems[lItemCount].pszHelp = !bReady ? pszChoose : lModes == 1 ? pFirst->szGamemodeSubtitle
+                                                                       : "Choose a game mode.";
         aItems[lItemCount].bEnabled = bReady;
         aItems[lItemCount].lAction = MAIN_ACT_LUA;
         lItemCount++;
@@ -5345,12 +5346,12 @@ static bool LuaCard(const SModJson *pRow, float fHeight)
         if (lMission >= 0 && LauncherArtMission(lMission, &Image)) {
             DrawCover(pDraw, Image, ImVec2(x, Row.Min.y + Scaled(6)), ImVec2(x + w, Row.Max.y - Scaled(6)), 0.42f, IM_COL32_WHITE);
             x += w + fPad;
-        } else if (pszModel[0] && DrawWeaponPicture(pDraw, pszModel, 0, Row.bFocused, ImVec2(x + w * 0.5f, y), w,
-            fHeight - fPad, IM_COL32_WHITE)) {
+        } else if (pszModel[0] && DrawWeaponPicture(pDraw, pszModel, 0, Row.bFocused, ImVec2(x + w * 0.5f, y), w, fHeight - fPad, IM_COL32_WHITE)) {
             x += w + fPad;
         }
     }
-    const ImU32 lColor = !bEnabled ? COLOR_DISABLED : Row.bFocused ? COLOR_ON_RED : COLOR_LABEL;
+    const ImU32 lColor = !bEnabled ? COLOR_DISABLED : Row.bFocused ? COLOR_ON_RED
+                                                                   : COLOR_LABEL;
     const ImU32 lDetail = Row.bFocused ? COLOR_ON_RED : COLOR_MUTED;
     const float fTextY = y - Scaled(pszValue[0] || pszDetail[0] ? 22 : 10);
     const float fFont = SDL_clamp((Row.Max.x - x - fPad) / SDL_max(1.0f, TextSize(BoldFont(), Scaled(19), pszLabel).x), 0.7f, 1.0f);
@@ -5423,8 +5424,7 @@ static void DrawLuaPage(float fListBottom)
                 s_Page.fRowWidth = (fWidth - fGap * (lGrid - 1)) / lGrid;
                 const bool bTab = ModJsonBool(pRow, "tab", false);
                 const bool bCard = lGrid > 1 || ModJsonGet(pRow, "model") || ModJsonGet(pRow, "image") || bTab;
-                const bool bChosen = bCard ? LuaCard(pRow, Scaled(bTab ? 46 : 84)) :
-                    ActionRow(pszLabel, ModJsonString(pRow, "help", ""), pszValue, ModJsonBool(pRow, "enabled", true));
+                const bool bChosen = bCard ? LuaCard(pRow, Scaled(bTab ? 46 : 84)) : ActionRow(pszLabel, ModJsonString(pRow, "help", ""), pszValue, ModJsonBool(pRow, "enabled", true));
                 s_Page.fRowWidth = fWidth;
                 lColumn = (lColumn + 1) % lGrid;
                 if (bChosen) {
