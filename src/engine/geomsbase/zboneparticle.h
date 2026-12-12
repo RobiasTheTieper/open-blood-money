@@ -80,6 +80,9 @@ typedef char check_zbloodspray_size[(sizeof(void *) != 4 || (sizeof(ZBloodSpray)
 
 class ZMotionBlur : public ZSTDOBJ {
 public:
+    enum { MAX_OBJECTS = 16,
+        MAX_BLUR_STEPS = 16 };
+
     ZMotionBlur(const char *Name = 0, ZBaseGeom *pBaseGeom = 0);
     virtual ~ZMotionBlur();
     virtual const ZPropertyInfo &GetProperties() const;
@@ -104,8 +107,8 @@ public:
     };
 
     TIMETYPE m_fAccumTime;              // 0x10
-    Data *m_pObjectQueue[16];           // 0x14
-    Data m_ObjectQueue[16];             // 0x54
+    Data *m_pObjectQueue[MAX_OBJECTS];           // 0x14
+    Data m_ObjectQueue[MAX_OBJECTS];             // 0x54
     uint32 m_lNrObjectsActive;          // 0x494
     uint32 m_pPrims[16];                // 0x498
     Data *GetObject(ZBaseGeom *pOwner, uint32 BoneId);

@@ -1545,7 +1545,7 @@ typedef _SCRIPTFUNCTIONS SCRIPTFUNCTIONS;
 
 static SCRIPTFUNCTIONS SF;
 
-static Symbol Symbols[5] = {
+static Symbol Symbols[] = {
     { "ScriptImports", 0 },
     { "SF", &SF },
     { "ISF", &ISF },
@@ -1574,12 +1574,25 @@ enum EMipsRelocType {
     R_MIPS_GPREL32 = 12
 };
 
-// 0x00127580: ScriptEngine::AttachSceneScripts (1444 bytes)
 #if defined(OPENBLOOD_TARGET_PS2)
+// The image begins with four 32-bit fields, followed by code and the relocation trailer.
+struct ScriptImageHeader {
+    uint32 lScriptTableOffset;
+    uint32 lCodeSize;
+    uint32 lGPStart;
+    uint32 lAlign;
+};
+
+typedef char check_scriptimageheader_size[sizeof(ScriptImageHeader) == 16 ? 1 : -1];
+typedef char check_relocinfo_size[sizeof(RelocInfo) == 12 ? 1 : -1];
+
 static inline uint32 ReadUnalignedLE32(const uint8 *pData) {
-    return (static_cast<uint32>(pData[3]) << 24) | ((static_cast<uint32>(pData[1]) << 8) | (static_cast<uint32>(pData[2]) << 16)) | pData[0];
+    return (static_cast<uint32>(pData[3]) << 24)
+        | ((static_cast<uint32>(pData[1]) << 8) | (static_cast<uint32>(pData[2]) << 16))
+        | pData[0];
 }
 
+// 0x00127580: ScriptEngine::AttachSceneScripts (1444 bytes)
 bool ScriptEngine::AttachSceneScripts(const char *pName) {
     if (lScriptLoadedCount) {
         lScriptLoadedCount++;
@@ -1591,19 +1604,14 @@ bool ScriptEngine::AttachSceneScripts(const char *pName) {
     if (!lSize) {
         return false;
     }
-    struct {
-        uint32 Scripts;
-        uint32 lCodeSize;
-        uint32 lGPStart;
-        uint32 lAlign;
-    } Header;
+    ScriptImageHeader Header;
     if (g_pSysFile->Load(pName, &Header, sizeof(Header), 0, false) != sizeof(Header)) {
         return false;
     }
-    char *pMemory = new char[Header.lCodeSize + 0xffff];
-    // The image starts at the next 64 KB boundary; the memory below it goes back to
-    // the allocator as a temporary block.
-    g_pScripts = reinterpret_cast<char *>((reinterpret_cast<uintptr>(pMemory) + 0xffff) & 0xffff0000);
+    const uint32 lAlignmentMask = 0x10000 - 1;
+    char *pMemory = new char[Header.lCodeSize + lAlignmentMask];
+    // Round up to a 64 KiB boundary and return the prefix as a temporary block.
+    g_pScripts = reinterpret_cast<char *>((reinterpret_cast<uintptr>(pMemory) + lAlignmentMask) & ~lAlignmentMask);
     ZSysMem *pSysMem = static_cast<ZSysMem *>(ZComponentSingleton<ISysMem, ZGlobalComponentBase>::m_pInstance);
     pSysMem->Shrink(pMemory, static_cast<uint32>(g_pScripts + Header.lCodeSize - pMemory));
     ZAllocatorNormal *pAllocator = static_cast<ZAllocatorNormal *>(
@@ -1619,14 +1627,17 @@ bool ScriptEngine::AttachSceneScripts(const char *pName) {
     const int lExtraSize = GetLevelScriptExtraSize(pName);
     char *pDataMemory = new char[lExtraSize];
     g_ScriptAllocator.AddBlock(pDataMemory, lExtraSize);
-    ScriptsPtr = reinterpret_cast<SCRIPTCREATOR **>(g_pScripts + Header.Scripts);
-    char *pOrgData = new char[lSize - lLoadPos];
+    ScriptsPtr = reinterpret_cast<SCRIPTCREATOR **>(g_pScripts + Header.lScriptTableOffset);
+    const uint32 lTrailerSize = lSize - lLoadPos;
+    char *pOrgData = new char[lTrailerSize];
     if (!pOrgData) {
         return false;
     }
-    if (g_pSysFile->Load(pName, pOrgData, lSize - lLoadPos, lLoadPos, false) != lSize - lLoadPos) {
+    if (g_pSysFile->Load(pName, pOrgData, lTrailerSize, lLoadPos, false) != lTrailerSize) {
         return false;
     }
+    // The import records reference slots in the offset table at the start of the trailer.
+    // Variable-length names can leave the next 32-bit field unaligned.
     const uint8 *pData = reinterpret_cast<const uint8 *>(pOrgData);
     int lSymbolCount = static_cast<int>(ReadUnalignedLE32(pData));
     uint32 *SymbolOffsets = reinterpret_cast<uint32 *>(pOrgData + sizeof(uint32));
@@ -1634,33 +1645,35 @@ bool ScriptEngine::AttachSceneScripts(const char *pName) {
     int lImportCount = static_cast<int>(ReadUnalignedLE32(pData));
     pData += sizeof(uint32);
     for (int i = 0; i < lImportCount; i++) {
-        uint32 lIndex = ReadUnalignedLE32(pData);
+        uint32 lSymbolIndex = ReadUnalignedLE32(pData);
         pData += sizeof(uint32);
         int lNameLen = static_cast<int>(ReadUnalignedLE32(pData));
         pData += sizeof(uint32);
         const char *pSymbolName = reinterpret_cast<const char *>(pData);
         pData += lNameLen;
-        uint32 a = 0;
-        for (; a < 5; a++) {
-            if (!strcmp(pSymbolName, Symbols[a].m_pSymbolName)) {
-                goto resolved;
+        const uint32 lExportCount = sizeof(Symbols) / sizeof(Symbols[0]);
+        uint32 lExport = 0;
+        for (;;) {
+            if (!strcmp(pSymbolName, Symbols[lExport].m_pSymbolName)) {
+                break;
+            }
+            if (++lExport >= lExportCount) {
+                return false;
             }
         }
-        return false;
-    resolved:
-        SymbolOffsets[lIndex] = reinterpret_cast<uintptr>(Symbols[a].m_pSymbolAddr) - reinterpret_cast<uintptr>(g_pScripts);
+        SymbolOffsets[lSymbolIndex] = reinterpret_cast<uintptr>(Symbols[lExport].m_pSymbolAddr) - reinterpret_cast<uintptr>(g_pScripts);
     }
     uint32 lNrRelocs = ReadUnalignedLE32(pData);
     pData += sizeof(uint32);
     const uint32 lStartAddress = reinterpret_cast<uintptr>(g_pScripts);
-    uint16 *pLast16Bit = 0;
-    uint32 lLastSymbolIndex = 0;
+    uint16 *pPendingHi16 = 0;
+    uint32 lPendingSymbolIndex = 0;
     for (uint32 i = 0; i < lNrRelocs; i++) {
         RelocInfo ri;
         memcpy(&ri, pData, sizeof(ri));
         pData += sizeof(ri);
         const uint32 lOffset = ri.m_lOffset;
-        if (!(lOffset < Header.lCodeSize)) {
+        if (lOffset >= Header.lCodeSize) {
             ZDebugBreak();
         }
         uint16 *p16Bit = reinterpret_cast<uint16 *>(g_pScripts + lOffset);
@@ -1676,33 +1689,37 @@ bool ScriptEngine::AttachSceneScripts(const char *pName) {
             break;
         case R_MIPS_26: {
             lAddr = lStartAddress + SymbolOffsets[ri.m_lSymbolIndex];
-            uint32 lInstruction = *reinterpret_cast<uint32 *>(p16Bit) & 0xfc000000;
-            lInstruction |= (lAddr >> 2) & 0x3ffffff;
+            // Jump targets use a 26-bit word index below the six-bit opcode.
+            const uint32 lTargetMask = 0x03ffffff;
+            uint32 lInstruction = *reinterpret_cast<uint32 *>(p16Bit) & ~lTargetMask;
+            lInstruction |= (lAddr >> 2) & lTargetMask;
             *reinterpret_cast<uint32 *>(p16Bit) = lInstruction;
             break;
         }
         case R_MIPS_HI16:
-            if (pLast16Bit) {
+            // Save the upper half until the matching LO16 supplies the rest of the address.
+            if (pPendingHi16) {
                 ZDebugBreak();
             }
-            lLastSymbolIndex = ri.m_lSymbolIndex;
-            pLast16Bit = p16Bit;
+            lPendingSymbolIndex = ri.m_lSymbolIndex;
+            pPendingHi16 = p16Bit;
             break;
         case R_MIPS_LO16:
-            if (!pLast16Bit) {
+            if (!pPendingHi16) {
                 ZDebugBreak();
             }
-            if (ri.m_lSymbolIndex != lLastSymbolIndex) {
+            if (ri.m_lSymbolIndex != lPendingSymbolIndex) {
                 ZDebugBreak();
             }
             lAddr = lStartAddress + SymbolOffsets[ri.m_lSymbolIndex];
-            lAddr += (*pLast16Bit << 16) | *p16Bit;
+            lAddr += (*pPendingHi16 << 16) | *p16Bit;
+            // The low immediate is sign-extended, so a negative low half needs a carry.
             if (lAddr & 0x8000) {
                 lAddr += 0x10000;
             }
             *p16Bit = lAddr;
-            *pLast16Bit = lAddr >> 16;
-            pLast16Bit = 0;
+            *pPendingHi16 = lAddr >> 16;
+            pPendingHi16 = 0;
             break;
         case R_MIPS_GPREL16:
         case R_MIPS_LITERAL:
@@ -1816,8 +1833,10 @@ static void SF_DebugPrint(const char *str, ...) {
 // 0x00127bbc: SF_CheckTimeout (80 bytes)
 bool SF_CheckTimeout() {
     int64 lCurrentTime = g_pSysInterface->TimeStampCounter(0, 0);
-    if (lCurrentTime - g_lCurrentScriptMaxTime <= 5000)
+    if (lCurrentTime - g_lCurrentScriptMaxTime <= SCRIPT_TIME_BUDGET) {
         return false;
+    }
+    // The EE build needs the elapsed-time calculation on the timeout path.
     lCurrentTime -= g_lCurrentScriptMaxTime;
     return true;
 }

@@ -9,36 +9,14 @@
 bool g_bPartialLoadEnabled = false;
 
 enum { SCE_SEEK_SET = 0,
-    SCE_SEEK_END = 2,
-    SCE_RDONLY = 0x0001,
-    SCE_CREAT = 0x0200 };
-
-enum {
-    MEMORY_CARD_DIRECTORY_ALIGNMENT = 0x40,
-    MEMORY_CARD_BLOCK_SHIFT = 10,
-    MEMORY_CARD_BLOCK_BYTES = 1 << MEMORY_CARD_BLOCK_SHIFT
-};
+    SCE_SEEK_END = 2 };
 
 extern "C" int sceClose(int fd);
 extern "C" int sceWrite(int fd, const void *buffer, int size);
 extern "C" int sceRead(int fd, void *buffer, int size);
 extern "C" int sceLseek(int fd, int offset, int whence);
-extern "C" int sceMcSync(int mode, int *cmd, int *result);
-extern "C" int sceMcFormat(int port, int slot);
-extern "C" int sceMcUnformat(int port, int slot);
-extern "C" int sceMcDelete(int port, int slot, const char *name);
-extern "C" int sceMcMkdir(int port, int slot, const char *name);
-extern "C" int sceMcGetSlotMax(int port);
-extern "C" int sceMcGetInfo(int port, int slot, int *type, int *freeBlocks, int *format);
 extern "C" int sceCdReadClock(sceCdCLOCK *clock);
 extern "C" void sceScfGetLocalTimefromRTC(sceCdCLOCK *clock);
-extern "C" int sceMcInit();
-extern "C" int sceMcOpen(int port, int slot, const char *name, int mode);
-extern "C" int sceMcClose(int fd);
-extern "C" int sceMcWrite(int fd, const void *buffer, int size);
-extern "C" int sceMcRead(int fd, void *buffer, int size);
-extern "C" int sceMcSeek(int fd, int offset, int whence);
-extern "C" int sceMcGetDir(int port, int slot, const char *name, unsigned int flags, unsigned int maxent, sceMcTblGetDir *table);
 extern "C" int sceCdDiskReady(int mode);
 extern "C" int sceSifLoadStartModule(char *name, int argc, const char *argv, int *result);
 void ZCDCheckStatus();
@@ -49,9 +27,6 @@ int32 ZCDReadFile(const char *pszFilename, void *pBuffer, uint32 lSize, uint32 l
 bool LoadModule(char *pszFile, int argc, const char *argv);
 int mcEnable();
 void ZCDEnableErrorChecking(bool bEnable);
-int OpenData(const STitleInfoPS2 *pInfo, McSavefilePS2 *pUserdata, uint32 iSaveNum, bool bReadData);
-void MakeIconSys(sceMcIconSys *pIconSys, const STitleInfoPS2 *pInfo);
-int SaveData(const STitleInfoPS2 *pInfo, const McSavefilePS2 *pUserdata, bool New, int32 iSaveNum);
 
 // 0x002b9d78: ZSysFilePS2::ZSysFilePS2 (132 bytes)
 ZSysFilePS2::ZSysFilePS2() {
@@ -523,6 +498,12 @@ void ZSysFilePS2::EnumSaveGames(uint32 lPort, uint32 lSlot, STRREFTAB *psrtSaveG
     ZDebugBreak();
 }
 
+static inline void FinishCardTransfer(int fd, int &result) {
+    sceMcSync(0, 0, &result);
+    sceMcClose(fd);
+    sceMcSync(0, 0, 0);
+}
+
 // 0x002bb25c: ZSysFilePS2::CreateSaveGame (264 bytes)
 int32 ZSysFilePS2::CreateSaveGame(uint32 lPort, uint32 lSlot, const char *pszSaveGameName, const void *pData, uint32 lSize, uint32 *pErrorCode) {
     int lRet;
@@ -530,8 +511,9 @@ int32 ZSysFilePS2::CreateSaveGame(uint32 lPort, uint32 lSlot, const char *pszSav
     int fd;
     sceMcSync(0, 0, &lResult);
     lRet = sceMcOpen(lPort, lSlot, pszSaveGameName, SCE_CREAT);
-    if (lRet != 0)
+    if (lRet != 0) {
         return -1;
+    }
     sceMcSync(0, 0, &lResult);
     fd = lResult;
     lRet = sceMcWrite(fd, pData, lSize);
@@ -540,9 +522,7 @@ int32 ZSysFilePS2::CreateSaveGame(uint32 lPort, uint32 lSlot, const char *pszSav
         sceMcSync(0, 0, 0);
         return -1;
     }
-    sceMcSync(0, 0, &lResult);
-    sceMcClose(fd);
-    sceMcSync(0, 0, 0);
+    FinishCardTransfer(fd, lResult);
     return lResult == static_cast<int>(lSize) ? static_cast<int32>(lSize) : -1;
 }
 
@@ -552,21 +532,21 @@ int32 ZSysFilePS2::LoadSaveGame(uint32 lPort, uint32 lSlot, const char *pszSaveG
     int lResult;
     sceMcSync(0, 0, &lResult);
     lRet = sceMcOpen(lPort, lSlot, pszSaveGameName, SCE_RDONLY);
-    if (lRet != 0)
+    if (lRet != 0) {
         return -1;
+    }
     sceMcSync(0, 0, &lResult);
     int fd = lResult;
-    if (fd < 0)
+    if (fd < 0) {
         return -1;
+    }
     lRet = sceMcRead(fd, pData, lSize);
     if (lRet != 0) {
         sceMcClose(fd);
         sceMcSync(0, 0, &lResult);
         return -1;
     }
-    sceMcSync(0, 0, &lResult);
-    sceMcClose(fd);
-    sceMcSync(0, 0, 0);
+    FinishCardTransfer(fd, lResult);
     return lResult == static_cast<int>(lSize) ? static_cast<int32>(lSize) : -1;
 }
 
@@ -574,23 +554,31 @@ int32 ZSysFilePS2::LoadSaveGame(uint32 lPort, uint32 lSlot, const char *pszSaveG
 int32 ZSysFilePS2::SaveGameSize(uint32 lPort, uint32 lSlot, const char *pszSaveGameName, uint32 *plSize) {
     int result;
     sceMcSync(0, 0, &result);
-    if (sceMcOpen(lPort, lSlot, pszSaveGameName, SCE_RDONLY) != 0)
+    if (sceMcOpen(lPort, lSlot, pszSaveGameName, SCE_RDONLY) != 0) {
         return -1;
+    }
     sceMcSync(0, 0, &result);
     int fd = result;
-    if (fd < 0)
+    if (fd < 0) {
         return -1;
+    }
     if (sceMcSeek(fd, 0, SCE_SEEK_END) != 0) {
         sceMcClose(fd);
         sceMcSync(0, 0, &result);
         return -1;
     }
-    sceMcSync(0, 0, &result);
-    sceMcClose(fd);
-    sceMcSync(0, 0, 0);
-    if (result < 0)
+    FinishCardTransfer(fd, result);
+    if (result < 0) {
         return -1;
+    }
     return result;
+}
+
+// A zero request result means the command was accepted. Its completion status
+// comes from the following sync.
+static inline bool WaitForCardCommand(int &result) {
+    sceMcSync(0, 0, &result);
+    return result == 0;
 }
 
 // 0x002bb574: ZSysFilePS2::DeleteSaveGame (128 bytes)
@@ -600,8 +588,7 @@ int32 ZSysFilePS2::DeleteSaveGame(uint32 lPort, uint32 lSlot, const char *pszSav
     int error = sceMcDelete(lPort, lSlot, pszSaveGameName);
     bool succeeded = false;
     if (error == 0) {
-        sceMcSync(0, 0, &result);
-        succeeded = result == 0;
+        succeeded = WaitForCardCommand(result);
     }
     return succeeded;
 }
@@ -612,24 +599,28 @@ int32 ZSysFilePS2::GetStatus(int lPort, int lSlot, int *pnErrorCode) {
     int result;
     int cardType;
     int formatted;
-    int retriesLeft = 2;
+    int attemptsLeft = 2;
+    enum { CARD_READY = 0,
+        CARD_UNFORMATTED = 1,
+        CARD_UNAVAILABLE = 2 };
     int status;
     sceMcSync(0, &command, &result);
     for (;;) {
         if (sceMcGetInfo(lPort, lSlot, &cardType, 0, &formatted) != 0) {
-            status = 2;
+            status = CARD_UNAVAILABLE;
             break;
         }
         sceMcSync(0, 0, &result);
-        if (pnErrorCode != 0)
+        if (pnErrorCode != 0) {
             *pnErrorCode = cardType;
-        if (cardType != 2) {
-            status = 2;
+        }
+        if (cardType != MEMORY_CARD_PS2) {
+            status = CARD_UNAVAILABLE;
             break;
         }
-        retriesLeft--;
-        if (retriesLeft == 0 || formatted != 0) {
-            status = formatted == 0;
+        attemptsLeft--;
+        if (attemptsLeft == 0 || formatted != 0) {
+            status = formatted ? CARD_READY : CARD_UNFORMATTED;
             break;
         }
     }
@@ -643,8 +634,7 @@ bool ZSysFilePS2::Format(int lPort, int lSlot) {
     int error = sceMcFormat(lPort, lSlot);
     bool succeeded = false;
     if (error == 0) {
-        sceMcSync(0, 0, &result);
-        succeeded = result == 0;
+        succeeded = WaitForCardCommand(result);
     }
     return succeeded;
 }
@@ -656,8 +646,7 @@ bool ZSysFilePS2::Unformat(int lPort, int lSlot) {
     int error = sceMcUnformat(lPort, lSlot);
     bool succeeded = false;
     if (error == 0) {
-        sceMcSync(0, 0, &result);
-        succeeded = result == 0;
+        succeeded = WaitForCardCommand(result);
     }
     return succeeded;
 }
@@ -669,8 +658,7 @@ bool ZSysFilePS2::MakeDir(int lPort, int lSlot, const char *pszDirName) {
     int error = sceMcMkdir(lPort, lSlot, pszDirName);
     bool succeeded = false;
     if (error == 0) {
-        sceMcSync(0, 0, &result);
-        succeeded = result == 0;
+        succeeded = WaitForCardCommand(result);
     }
     return succeeded;
 }
@@ -686,11 +674,13 @@ uint32 ZSysFilePS2::GetNumSlots(int lPort) const {
 bool ZSysFilePS2::McFileExists(uint32 lPort, uint32 lSlot, const char *pszFilename) const {
     int result;
     sceMcSync(0, 0, &result);
-    if (sceMcOpen(lPort, lSlot, pszFilename, SCE_RDONLY) != 0)
+    if (sceMcOpen(lPort, lSlot, pszFilename, SCE_RDONLY) != 0) {
         return false;
+    }
     sceMcSync(0, 0, &result);
-    if (result < 0)
+    if (result < 0) {
         return false;
+    }
     sceMcClose(result);
     sceMcSync(0, 0, &result);
     return true;
@@ -759,16 +749,15 @@ int32 ZSysFilePS2::GameSize(uint32 iSaveGameNumber, uint32 iSaveGamePart) {
 // 0x002bbc74: ZSysFilePS2::SetPortSlotSaveGame (12 bytes)
 void ZSysFilePS2::SetPortSlotSaveGame(int32 iPort, int32 iSlot) {
     m_iPortSelected = iPort;
+    // The PS2 executable uses iPort for both fields.
     m_iSlotSelected = iPort;
 }
 
 // 0x002bbc80: ZSysFilePS2::FileSize (104 bytes)
 int32 ZSysFilePS2::FileSize(uint32 iPort, uint32 iSlot, const char *pszFileName) {
-    char fileInfoBuffer[2 * MEMORY_CARD_DIRECTORY_ALIGNMENT];
-    // sceMcGetDir writes one 64-byte table entry, which must be 64-byte aligned: the
-    // next boundary above the buffer start always leaves room for it in 128 bytes.
-    sceMcTblGetDir *fileInfo = reinterpret_cast<sceMcTblGetDir *>((reinterpret_cast<uint32>(fileInfoBuffer) & ~(MEMORY_CARD_DIRECTORY_ALIGNMENT - 1)) + MEMORY_CARD_DIRECTORY_ALIGNMENT);
-    int result = sceMcGetDir(iPort, iSlot, pszFileName, 0, 1, fileInfo);
+    MemoryCardDirectoryBuffer fileInfoBuffer;
+    sceMcTblGetDir *fileInfo = fileInfoBuffer.Entry();
+    int result = sceMcGetDir(iPort, iSlot, pszFileName, MC_DIRECTORY_FIRST, 1, fileInfo);
     sceMcSync(0, 0, &result);
     if (result <= 0)
         return -1;
@@ -778,18 +767,17 @@ int32 ZSysFilePS2::FileSize(uint32 iPort, uint32 iSlot, const char *pszFileName)
 // 0x002bbce8: ZSysFilePS2::GetDirSizeInBlocks (316 bytes)
 int32 ZSysFilePS2::GetDirSizeInBlocks(uint32 iPort, uint32 iSlot, const char *pszDirName, int32 *piNoOfFiles) {
     char szDirName[128];
-    char fileInfoBuffer[2 * MEMORY_CARD_DIRECTORY_ALIGNMENT];
+    MemoryCardDirectoryBuffer fileInfoBuffer;
     int32 iBlocks = 0;
     int32 iNoOfFiles = 0;
     g_pSysInterface->BeforeFormat()->SPrintF(szDirName, "%s/*", pszDirName);
-    // The aligned table entry, as in FileSize.
-    sceMcTblGetDir *fileInfo = reinterpret_cast<sceMcTblGetDir *>((reinterpret_cast<uint32>(fileInfoBuffer) & ~(MEMORY_CARD_DIRECTORY_ALIGNMENT - 1)) + MEMORY_CARD_DIRECTORY_ALIGNMENT);
-    int32 iResult = sceMcGetDir(iPort, iSlot, szDirName, 0, 1, fileInfo);
+    sceMcTblGetDir *fileInfo = fileInfoBuffer.Entry();
+    int32 iResult = sceMcGetDir(iPort, iSlot, szDirName, MC_DIRECTORY_FIRST, 1, fileInfo);
     sceMcSync(0, 0, &iResult);
     while (iResult == 1) {
         iBlocks += (fileInfo->FileSizeByte + MEMORY_CARD_BLOCK_BYTES - 1) >> MEMORY_CARD_BLOCK_SHIFT;
         iNoOfFiles++;
-        iResult = sceMcGetDir(iPort, iSlot, szDirName, 1, 1, fileInfo);
+        iResult = sceMcGetDir(iPort, iSlot, szDirName, MC_DIRECTORY_NEXT, 1, fileInfo);
         sceMcSync(0, 0, &iResult);
     }
     if (iResult < 0)

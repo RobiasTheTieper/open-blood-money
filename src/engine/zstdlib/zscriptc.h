@@ -22,6 +22,7 @@ extern void *g_pForkStateFree;
 
 // Timestamp at which the running script last reset its watchdog.
 extern ee_long g_lCurrentScriptMaxTime;
+enum { SCRIPT_TIME_BUDGET = 5000 };
 
 struct _ScriptState;
 typedef _ScriptState ScriptState;

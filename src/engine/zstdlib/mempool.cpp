@@ -4,6 +4,9 @@
 CMemPool::CMemPool() {
     m_pxPool = 0;
     m_pAllocTable = 0;
+#if !defined(OPENBLOOD_TARGET_PS2)
+    m_bOwnPool = false;
+#endif
 }
 
 // 0x0011689c: CMemPool::CMemPool (12 bytes)
@@ -52,6 +55,7 @@ void CMemPool::Init(int iBlockSize, int iEntries, void *pPool, int iAlign) {
 
 // 0x001169d0: CMemPool::DeInit (72 bytes)
 void CMemPool::DeInit() {
+#if defined(OPENBLOOD_TARGET_PS2)
     if (m_bOwnPool) {
         if (m_pxPool) {
             operator delete(m_pxPool);
@@ -61,6 +65,16 @@ void CMemPool::DeInit() {
             operator delete(m_pAllocTable);
         }
     }
+#else
+    // An owned pool includes the allocation table at the end of the same array.
+    // With external storage, only the separately allocated table belongs to us.
+    if (m_bOwnPool) {
+        delete[] static_cast<char *>(m_pxPool);
+    } else {
+        delete[] m_pAllocTable;
+    }
+    m_pAllocTable = 0;
+#endif
     m_pxPool = 0;
 }
 

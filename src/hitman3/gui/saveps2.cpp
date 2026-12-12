@@ -48,10 +48,6 @@ private:
 template <class T>
 char ZLoadGameInfoFactory<T>::m_InstanceMemory[516];
 
-extern "C" int sceMcSync(int mode, int *cmd, int *result);
-extern "C" int sceMcGetInfo(int port, int slot, int *type, int *freeBlocks, int *format);
-extern "C" int sceMcDelete(int port, int slot, const char *name);
-
 inline ZMCCheckFileCRC::~ZMCCheckFileCRC() {}
 
 inline ZMCOutputStreamPadCRC::~ZMCOutputStreamPadCRC() {}
@@ -431,7 +427,7 @@ int ZHM3SavePS2::SaveGame(bool bCheck) {
     {
         ZMCOutputStreamPadCRC OutStreamData(0, 0, sGameInfoFileName.c_str());
         OutStreamData.Write(aPS2GameInfo, sizeof(aPS2GameInfo));
-        OutStreamData.Pad(0x400);
+        OutStreamData.Pad(MEMORY_CARD_BLOCK_BYTES);
         if (OutStreamData.ErrorsExist()) {
             SaveProgress_End();
             return SAVE_ERROR;
@@ -535,24 +531,18 @@ int ZHM3SavePS2::GetStatus() {
         sceMcGetInfo(0, 0, &lType, &m_iFreeSpace, &lFormat);
         bCheckAgain = false;
         sceMcSync(0, 0, &lRet);
-        enum EMcCardType {
-            MC_TYPE_NONE = 0,
-            MC_TYPE_PS1 = 1,
-            MC_TYPE_PS2 = 2,
-            MC_TYPE_POCKET = 3
-        };
         switch (lType) {
-        case MC_TYPE_NONE:
+        case MEMORY_CARD_NONE:
             return MEMCARD_NONE;
-        case MC_TYPE_PS2:
+        case MEMORY_CARD_PS2:
             if (lRet != 0) {
                 m_bMemoryCardChangedSinceLastSaved = true;
                 m_bCheckSaveDevice = true;
                 bCheckAgain = true;
             }
             break;
-        case MC_TYPE_PS1:
-        case MC_TYPE_POCKET:
+        case MEMORY_CARD_PS1:
+        case MEMORY_CARD_POCKET:
             return MEMCARD_NONE;
         }
     } while (bCheckAgain || (--lRuns != 0 && lFormat == 0));
@@ -648,7 +638,7 @@ int ZHM3SavePS2::CreateEmptySaveGames() {
     for (int i = 0; i < 3; i++) {
         OutStream.Write(&PS2GameInfo, sizeof(PS2GameInfo));
     }
-    OutStream.Pad(0x400);
+    OutStream.Pad(MEMORY_CARD_BLOCK_BYTES);
     if (OutStream.ErrorsExist()) {
         return SAVE_ERROR;
     }

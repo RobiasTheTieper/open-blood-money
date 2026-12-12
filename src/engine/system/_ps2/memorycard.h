@@ -3,6 +3,78 @@
 
 #include "openblood/engine_types.h"
 
+enum MemoryCardType {
+    MEMORY_CARD_NONE = 0,
+    MEMORY_CARD_PS1 = 1,
+    MEMORY_CARD_PS2 = 2,
+    MEMORY_CARD_POCKET = 3
+};
+
+enum MemoryCardDirectoryMode {
+    MC_DIRECTORY_FIRST = 0,
+    MC_DIRECTORY_NEXT = 1
+};
+
+enum {
+    SCE_RDONLY = 0x0001,
+    SCE_WRONLY = 0x0002,
+    SCE_CREAT = 0x0200,
+    MEMORY_CARD_DIRECTORY_ALIGNMENT = 0x40,
+    MEMORY_CARD_BLOCK_SHIFT = 10,
+    MEMORY_CARD_BLOCK_BYTES = 1 << MEMORY_CARD_BLOCK_SHIFT
+};
+
+struct sceMcStDateTime {
+    uint8 Resv2;
+    uint8 Sec;
+    uint8 Min;
+    uint8 Hour;
+    uint8 Day;
+    uint8 Month;
+    uint16 Year;
+};
+
+struct sceMcTblGetDir {
+    sceMcStDateTime Modify;  // 0x00
+    sceMcStDateTime Create;  // 0x08
+    uint32 FileSizeByte;     // 0x10
+    uint16 AttrFile;         // 0x14
+    uint16 Reserve1;         // 0x16
+    sceMcStDateTime Private; // 0x18
+    char Name[32];           // 0x20
+};
+
+typedef char check_scemctblgetdir_size[(sizeof(sceMcTblGetDir) == 0x40) ? 1 : -1];
+
+// sceMcGetDir needs a 64-byte aligned entry. The game advances to the next
+// boundary even when the buffer is already aligned.
+struct MemoryCardDirectoryBuffer {
+    char storage[sizeof(sceMcTblGetDir) + MEMORY_CARD_DIRECTORY_ALIGNMENT];
+
+    sceMcTblGetDir *Entry() {
+        uintptr start = reinterpret_cast<uintptr>(storage);
+        return reinterpret_cast<sceMcTblGetDir *>((start & ~(MEMORY_CARD_DIRECTORY_ALIGNMENT - 1)) + MEMORY_CARD_DIRECTORY_ALIGNMENT);
+    }
+};
+
+extern "C" {
+int sceMcInit();
+int sceMcGetSlotMax(int port);
+int sceMcSync(int mode, int *cmd, int *result);
+int sceMcGetInfo(int port, int slot, int *type, int *freeBlocks, int *format);
+int sceMcFormat(int port, int slot);
+int sceMcUnformat(int port, int slot);
+int sceMcDelete(int port, int slot, const char *name);
+int sceMcMkdir(int port, int slot, const char *name);
+int sceMcChdir(int port, int slot, const char *name, int *copyBuffer);
+int sceMcGetDir(int port, int slot, const char *name, unsigned int flags, unsigned int maxent, sceMcTblGetDir *table);
+int sceMcOpen(int port, int slot, const char *name, int mode);
+int sceMcClose(int fd);
+int sceMcWrite(int fd, const void *buffer, int size);
+int sceMcRead(int fd, void *buffer, int size);
+int sceMcSeek(int fd, int offset, int whence);
+}
+
 typedef float V4[4];
 
 // The debug type information shows an empty generic base; the PS2 title

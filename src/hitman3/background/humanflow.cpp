@@ -179,14 +179,18 @@ ZBonesAlloc::ZBonesAlloc() {
     m_lCurrentIndex = 1;
 }
 
+static inline void ResetBoneTransform(float *pBones) {
+    zmath::vset(pBones, 1.0f, 0.0f, 0.0f);
+    zmath::vset(pBones + 3, 0.0f, 1.0f, 0.0f);
+    zmath::vset(pBones + 6, 0.0f, 0.0f, 1.0f);
+    zmath::vset(pBones + 9, 0.0f, 0.0f, 0.0f);
+}
+
 // 0x002bfa38: ZBonesAlloc::ResetBones (116 bytes)
 void ZBonesAlloc::ResetBones(int32 lAllocIndex) {
     float *pBones = m_pBones + lAllocIndex * FLOATS_PER_SLOT;
     for (uint32 a = 0; a != BONES_PER_SLOT; a++) {
-        zmath::vset(pBones, 1.0f, 0.0f, 0.0f);
-        zmath::vset(pBones + 3, 0.0f, 1.0f, 0.0f);
-        zmath::vset(pBones + 6, 0.0f, 0.0f, 1.0f);
-        zmath::vset(pBones + 9, 0.0f, 0.0f, 0.0f);
+        ResetBoneTransform(pBones);
         pBones += FLOATS_PER_BONE;
     }
 }
@@ -739,7 +743,7 @@ ZHFlow::ZHFlow(const char *pName, ZBaseGeom *pBaseGeom) : ZSTDOBJ(pName, pBaseGe
     m_pFlowData = 0;
     m_pFlowInstances = 0;
     m_pFlowInstancesIndexLookupMap = 0;
-    memset(m_AttachedLODPrims, 0xFF, sizeof(m_AttachedLODPrims));
+    memset(m_AttachedLODPrims, NO_ATTACHED_PRIM, sizeof(m_AttachedLODPrims));
     m_pStateScheduler = 0;
     memset(m_States, 0, sizeof(m_States));
     memset(m_pPushFlowInstances, 0, sizeof(m_pPushFlowInstances));
@@ -1109,7 +1113,7 @@ void ZHFlow::CreateInitialFlowInstances() {
                 vaddscalar(Matrix.p0, Matrix.m0[0], fPositionY);
                 RootToMap(pFlowInstance->m_vMapPosition, Matrix.p0, m_pFlowData->DistancePlane()->SizeX(), m_pFlowData->DistancePlane()->SizeY());
                 pFlowInstance->m_lDirection = RootVectorToMapDirection(Matrix.m0[0]);
-                pFlowInstance->m_lAttachedLODPrimIndex = 0xff;
+                pFlowInstance->m_lAttachedLODPrimIndex = NO_ATTACHED_PRIM;
                 pFlowInstance->SetBaseGeomType(lCurrentInstance % lNumAvailableTypes);
                 ChangeState(pFlowInstance, ZHFlowState::BALCONYDANCE);
                 ZHFlowLnkObj *pHFlowLnkObj = m_Objects[pFlowInstance->BaseGeomType()];
@@ -1145,12 +1149,12 @@ void ZHFlow::CreateInitialFlowInstances() {
                 uint32 lAccessoryNumber = static_cast<uint32>(static_cast<float>(lNumberAccessories) * g_pSysInterface->FRand(0, 0));
                 if (lAccessoryNumber >= lNumberAccessories)
                     lAccessoryNumber = lNumberAccessories - 1;
-                uint32 lAttachedLODPrimIndex = pFlowInstance->BaseGeomType() * 18 + lAccessoryNumber;
+                uint32 lAttachedLODPrimIndex = pFlowInstance->BaseGeomType() * ACCESSORIES_PER_GEOM + lAccessoryNumber;
                 pFlowInstance->m_lAttachedLODPrimIndex = lAttachedLODPrimIndex;
             } else
-                pFlowInstance->m_lAttachedLODPrimIndex = 0xff;
+                pFlowInstance->m_lAttachedLODPrimIndex = NO_ATTACHED_PRIM;
         } else
-            pFlowInstance->m_lAttachedLODPrimIndex = 0xff;
+            pFlowInstance->m_lAttachedLODPrimIndex = NO_ATTACHED_PRIM;
         if (pHFlowLnkObj->m_pRawBonesData->m_lHFlowRunTimeIndex)
             pFlowInstance->m_lControl |= FLOWCTRL_SECOND_ANIMATIONS;
         if (pHFlowLnkObj->m_bIsMale)
@@ -1871,16 +1875,16 @@ uint8 ZHFlow::AddAttachedPrim(ZAttachedPrim *pAttachedPrim) {
 }
 // 0x002c583c: ZHFlow::CollectAccesories (300 bytes)
 void ZHFlow::CollectAccesories() {
-    for (uint32 a = 0; a != m_Objects.Count(); a++) {
-        ZHFlowLnkObj *pHFlowLnkObj = m_Objects[a];
-        ZAttachedLODPrims *pAttachedLODPrims = &m_AttachedLODPrims[a * 18];
-        for (uint32 b = 0; b != pHFlowLnkObj->m_pSetup->m_lNumberAccessories; b++) {
+    for (uint32 geom = 0; geom != m_Objects.Count(); geom++) {
+        ZHFlowLnkObj *pHFlowLnkObj = m_Objects[geom];
+        ZAttachedLODPrims *pAttachedLODPrims = &m_AttachedLODPrims[geom * ACCESSORIES_PER_GEOM];
+        for (uint32 accessory = 0; accessory != pHFlowLnkObj->m_pSetup->m_lNumberAccessories; accessory++) {
             ZAttachedPrim AttachedPrim;
-            Accessories *pAccessory = pHFlowLnkObj->GetAccessory(b);
-            for (uint32 c = 0; c != 3; c++) {
-                AttachedPrim.m_lPrim = pAccessory->m_lPrims[c];
-                AttachedPrim.m_lBoneIndex = pHFlowLnkObj->GetBoneNrFromId(pAccessory->m_lBoneId[c]);
-                pAttachedLODPrims->m_lGlobalIndices[c] = AddAttachedPrim(&AttachedPrim);
+            Accessories *pAccessory = pHFlowLnkObj->GetAccessory(accessory);
+            for (uint32 lod = 0; lod != FLOW_LOD_COUNT; lod++) {
+                AttachedPrim.m_lPrim = pAccessory->m_lPrims[lod];
+                AttachedPrim.m_lBoneIndex = pHFlowLnkObj->GetBoneNrFromId(pAccessory->m_lBoneId[lod]);
+                pAttachedLODPrims->m_lGlobalIndices[lod] = AddAttachedPrim(&AttachedPrim);
             }
             pAttachedLODPrims++;
         }
@@ -1977,12 +1981,9 @@ int32 ZBoneArrayManager::Init(uint32 lNumberArrays, uint32 lNumberInstances, boo
     m_pBoneInstancesArray = new SBonesArray::SInstance[m_lNumberAllocatedInstances];
     float *pBones = m_ResetBones;
     uint32 a;
-    for (a = 0; a != 10; a++) {
-        zmath::vset(pBones, 1.0f, 0.0f, 0.0f);
-        zmath::vset(pBones + 3, 0.0f, 1.0f, 0.0f);
-        zmath::vset(pBones + 6, 0.0f, 0.0f, 1.0f);
-        zmath::vset(pBones + 9, 0.0f, 0.0f, 0.0f);
-        pBones += 12;
+    for (a = 0; a != ZBonesAlloc::BONES_PER_SLOT; a++) {
+        ResetBoneTransform(pBones);
+        pBones += ZBonesAlloc::FLOATS_PER_BONE;
     }
     SBonesArray::SInstance *pInstances = m_pBoneInstancesArray;
     for (a = 0; a != m_lNumberAllocatedInstances; a++) {
@@ -2036,27 +2037,38 @@ SBonesArray::SInstance *ZBoneArrayManager::GetBoneInstances(uint32 lNumberInstan
 
 // 0x002c5f10: ZHFlow::DrawBufferViewUpdate (2848 bytes)
 OBM_FN bool ZHFlow::DrawBufferViewUpdate(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraSpace) {
-    if (!m_pFlowData)
+    if (!m_pFlowData) {
         return true;
+    }
     if (g_pSysInterface->m_lFrameCount != m_lDrawBufferViewUpdateFrame) {
         m_lDrawBufferViewUpdateFrame = g_pSysInterface->m_lFrameCount;
         m_BoneArrayManager.Flip();
     }
-    uint32 lMaxNumAvailableInstances = m_BoneArrayManager.GetNumFreeInstances();
-    if (lMaxNumAvailableInstances < 101)
+    // Reserve room for accessories before applying each camera's crowd limit.
+    enum {
+        MAIN_VIEW_LIMIT = 300,
+        SECONDARY_VIEW_LIMIT = 50,
+        DRAW_GEOM_TYPES = 8
+    };
+    uint32 lInstanceLimit = m_BoneArrayManager.GetNumFreeInstances();
+    if (lInstanceLimit <= MAX_VISIBLE_ATTACHMENTS) {
         return false;
-    lMaxNumAvailableInstances -= 100;
-    if (lMaxNumAvailableInstances >= 301)
-        lMaxNumAvailableInstances = 300;
+    }
+    lInstanceLimit -= MAX_VISIBLE_ATTACHMENTS;
+    if (lInstanceLimit > MAIN_VIEW_LIMIT) {
+        lInstanceLimit = MAIN_VIEW_LIMIT;
+    }
     if (!pCameraSpace->IsMain()) {
-        if (lMaxNumAvailableInstances >= 51)
-            lMaxNumAvailableInstances = 50;
+        if (lInstanceLimit > SECONDARY_VIEW_LIMIT) {
+            lInstanceLimit = SECONDARY_VIEW_LIMIT;
+        }
     }
     float Vertices[15];
     ZFlowData *pFlowData = m_pFlowData;
     ZFlowBitPlane *pColiPlane = pFlowData->ColiBitPlane();
-    uint8 *pVisibleMap = static_cast<uint8 *>(__builtin_alloca(pColiPlane->DataByteSize() + sizeof(ZFlowPlaneBase)));
-    memset(pVisibleMap, 0, pColiPlane->DataByteSize() + sizeof(ZFlowPlaneBase));
+    const size_t lVisibleMapSize = pColiPlane->DataByteSize() + sizeof(ZFlowPlaneBase);
+    uint8 *pVisibleMap = static_cast<uint8 *>(__builtin_alloca(lVisibleMapSize));
+    memset(pVisibleMap, 0, lVisibleMapSize);
     ZFlowBitPlane *pVisibleBitmap = reinterpret_cast<ZFlowBitPlane *>(pVisibleMap);
     pVisibleBitmap->Initialize(pColiPlane->SizeX(), pColiPlane->SizeY());
     CalcProjectedFrustrum(Vertices, pCameraSpace, pColiPlane);
@@ -2067,145 +2079,172 @@ OBM_FN bool ZHFlow::DrawBufferViewUpdate(ZDrawBuffer *pDrawBuffer, ZCameraSpace 
     int32 lObserverY = static_cast<int32>((Vertices[1] + 0.5f) * static_cast<float>(pDistancePlane->SizeY()));
     ZVisibleFlowInstances VisibleLinks(lObserverX, lObserverY);
     CollectAllVisibleLinks(&VisibleLinks, Vertices, pVisibleBitmap);
-    ZBaseGeomType BaseGeomTypes[8];
+    ZBaseGeomType BaseGeomTypes[DRAW_GEOM_TYPES];
     memset(BaseGeomTypes, 0, sizeof(BaseGeomTypes));
-    uint32 a;
-    for (a = 0; a != m_Objects.Count(); a++) {
-        ZHFlowLnkObj *pHFlowLnkObj = m_Objects[a];
-        BaseGeomTypes[a].m_LOD[0].m_lPrim = pHFlowLnkObj->BaseGeom()->GetPrimHandle();
-        BaseGeomTypes[a].m_LOD[1].m_lPrim = pHFlowLnkObj->m_pSetup->m_lLODPrimMedium;
-        BaseGeomTypes[a].m_LOD[2].m_lPrim = pHFlowLnkObj->m_pSetup->m_lLODPrimLow;
+    uint32 index;
+    for (index = 0; index != m_Objects.Count(); index++) {
+        ZHFlowLnkObj *pHFlowLnkObj = m_Objects[index];
+        BaseGeomTypes[index].m_LOD[FLOW_LOD_HIGH].m_lPrim = pHFlowLnkObj->BaseGeom()->GetPrimHandle();
+        BaseGeomTypes[index].m_LOD[FLOW_LOD_MEDIUM].m_lPrim = pHFlowLnkObj->m_pSetup->m_lLODPrimMedium;
+        BaseGeomTypes[index].m_LOD[FLOW_LOD_LOW].m_lPrim = pHFlowLnkObj->m_pSetup->m_lLODPrimLow;
     }
-    uint32 lCount = 0;
+    // Each LOD covers the distance buckets up to its exclusive end.
+    uint32 lInstanceCount = 0;
     float fLODScale = tanf(DegToRad(33.7f)) / pCameraSpace->CalcFieldOfViewX();
-    uint32 LODLevelsEnd[3] = { static_cast<uint32>(fLODScale * 5.0f), static_cast<uint32>(fLODScale * 10.0f), 0x100 };
-    if (LODLevelsEnd[1] > 0x100)
-        LODLevelsEnd[1] = 0x100;
-    ZAttachPrimType AttachPrimTypes[96];
+    uint32 bucketEnd[FLOW_LOD_COUNT] = {
+        static_cast<uint32>(fLODScale * 5.0f),
+        static_cast<uint32>(fLODScale * 10.0f),
+        ZVisibleFlowInstances::DISTANCE_BUCKETS
+    };
+    if (bucketEnd[FLOW_LOD_MEDIUM] > ZVisibleFlowInstances::DISTANCE_BUCKETS) {
+        bucketEnd[FLOW_LOD_MEDIUM] = ZVisibleFlowInstances::DISTANCE_BUCKETS;
+    }
+    ZAttachPrimType AttachPrimTypes[MAX_ATTACHED_PRIMS];
     memset(AttachPrimTypes, 0, sizeof(AttachPrimTypes));
-    uint32 lCurrentLevel = 0;
+
+    // Count near to far, stopping at the camera limit. The second pass must visit
+    // the same instances in the same order to fill these per-LOD ranges.
+    uint32 lDistanceBucket = 0;
     m_lNumPushFlowInstances = 0;
     uint32 lNumVisibleAttachedPrims = 0;
-    for (a = 0; a != 3; a++) {
-        for (; lCurrentLevel != LODLevelsEnd[a]; lCurrentLevel++) {
-            ZEntry *pEntry = VisibleLinks.m_FirstEntries[lCurrentLevel];
+    for (index = 0; index != FLOW_LOD_COUNT; index++) {
+        for (; lDistanceBucket != bucketEnd[index]; lDistanceBucket++) {
+            ZEntry *pEntry = VisibleLinks.m_FirstEntries[lDistanceBucket];
             while (pEntry) {
                 const ZFlowInstance *pFlowInstance = pEntry->m_pFirstFlowInstance;
                 while (pFlowInstance) {
-                    BaseGeomTypes[pFlowInstance->BaseGeomType()].m_LOD[a].m_lCount++;
-                    if (m_lNumPushFlowInstances < 64)
+                    BaseGeomTypes[pFlowInstance->BaseGeomType()].m_LOD[index].m_lCount++;
+                    if (m_lNumPushFlowInstances < MAX_PUSH_INSTANCES) {
                         m_pPushFlowInstances[m_lNumPushFlowInstances++] = pFlowInstance;
-                    if (pFlowInstance->m_lAttachedLODPrimIndex != 0xff && lNumVisibleAttachedPrims < 100) {
+                    }
+                    if (pFlowInstance->m_lAttachedLODPrimIndex != NO_ATTACHED_PRIM && lNumVisibleAttachedPrims < MAX_VISIBLE_ATTACHMENTS) {
                         ZAttachedLODPrims *pAttachedLODPrims = &m_AttachedLODPrims[pFlowInstance->m_lAttachedLODPrimIndex];
-                        AttachPrimTypes[pAttachedLODPrims->m_lGlobalIndices[a]].m_lCount++;
+                        AttachPrimTypes[pAttachedLODPrims->m_lGlobalIndices[index]].m_lCount++;
                         lNumVisibleAttachedPrims++;
                     }
-                    lCount++;
-                    if (lCount == lMaxNumAvailableInstances)
-                        goto Counted;
+                    lInstanceCount++;
+                    if (lInstanceCount == lInstanceLimit) {
+                        break;
+                    }
                     pFlowInstance = pFlowInstance->m_pNextSameLookup;
                 }
-                if (lCount == lMaxNumAvailableInstances)
+                if (lInstanceCount == lInstanceLimit) {
                     goto Counted;
+                }
                 pEntry = pEntry->m_pNext;
             }
         }
-        if (lCount == lMaxNumAvailableInstances)
+        if (lInstanceCount == lInstanceLimit) {
             break;
+        }
     }
+
 Counted:
+    // The accessory instances follow the crowd instances in one allocation.
     uint32 lTotal = 0;
-    for (a = 0; a != m_Objects.Count(); a++)
-        for (uint32 b = 0; b != 3; b++)
-            lTotal += BaseGeomTypes[a].m_LOD[b].m_lCount;
+    for (index = 0; index != m_Objects.Count(); index++) {
+        for (uint32 lod = 0; lod != FLOW_LOD_COUNT; lod++) {
+            lTotal += BaseGeomTypes[index].m_LOD[lod].m_lCount;
+        }
+    }
     uint32 lTotalAttached = 0;
-    for (a = 0; a != m_AttachedPrims.Count(); a++)
-        lTotalAttached += AttachPrimTypes[a].m_lCount;
+    for (index = 0; index != m_AttachedPrims.Count(); index++) {
+        lTotalAttached += AttachPrimTypes[index].m_lCount;
+    }
     SBonesArray::SInstance *pInstances = m_BoneArrayManager.GetBoneInstances(lTotal + lTotalAttached);
     SBonesArray::SInstance *pInstancesAccessories = pInstances + lTotal;
     const float *pResetBones = ZBoneArrayManager::m_ResetBones;
-    for (a = 0; a != lTotalAttached; a++)
-        pInstancesAccessories[a].pBones = pResetBones;
+    for (index = 0; index != lTotalAttached; index++) {
+        pInstancesAccessories[index].pBones = pResetBones;
+    }
     lTotal = 0;
-    for (a = 0; a != m_Objects.Count(); a++) {
-        for (uint32 b = 0; b != 3; b++) {
-            BaseGeomTypes[a].m_LOD[b].m_pInstance = &pInstances[lTotal];
-            lTotal += BaseGeomTypes[a].m_LOD[b].m_lCount;
+    for (index = 0; index != m_Objects.Count(); index++) {
+        for (uint32 lod = 0; lod != FLOW_LOD_COUNT; lod++) {
+            BaseGeomTypes[index].m_LOD[lod].m_pInstance = &pInstances[lTotal];
+            lTotal += BaseGeomTypes[index].m_LOD[lod].m_lCount;
         }
     }
-    lCount = 0;
-    lCurrentLevel = 0;
+    lInstanceCount = 0;
+    lDistanceBucket = 0;
     lTotalAttached = 0;
-    for (a = 0; a != m_AttachedPrims.Count(); a++) {
-        AttachPrimTypes[a].m_lPrim = m_AttachedPrims[a].m_lPrim;
-        AttachPrimTypes[a].m_lBoneIndex = m_AttachedPrims[a].m_lBoneIndex;
-        AttachPrimTypes[a].m_pInstance = &pInstancesAccessories[lTotalAttached];
-        lTotalAttached += AttachPrimTypes[a].m_lCount;
+    for (index = 0; index != m_AttachedPrims.Count(); index++) {
+        AttachPrimTypes[index].m_lPrim = m_AttachedPrims[index].m_lPrim;
+        AttachPrimTypes[index].m_lBoneIndex = m_AttachedPrims[index].m_lBoneIndex;
+        AttachPrimTypes[index].m_pInstance = &pInstancesAccessories[lTotalAttached];
+        lTotalAttached += AttachPrimTypes[index].m_lCount;
     }
+
+    // Each LOD's instance pointer advances as its range is filled.
     VisibleUpdateBegin();
     lNumVisibleAttachedPrims = 0;
-    for (a = 0; a != 3; a++) {
-        for (; lCurrentLevel != LODLevelsEnd[a]; lCurrentLevel++) {
-            ZEntry *pEntry = VisibleLinks.m_FirstEntries[lCurrentLevel];
+    for (index = 0; index != FLOW_LOD_COUNT; index++) {
+        for (; lDistanceBucket != bucketEnd[index]; lDistanceBucket++) {
+            ZEntry *pEntry = VisibleLinks.m_FirstEntries[lDistanceBucket];
             while (pEntry) {
                 const ZFlowInstance *pFlowInstance = pEntry->m_pFirstFlowInstance;
                 while (pFlowInstance) {
-                    SBonesArray::SInstance *pInstance = BaseGeomTypes[pFlowInstance->BaseGeomType()].m_LOD[a].m_pInstance++;
+                    SBonesArray::SInstance *pInstance = BaseGeomTypes[pFlowInstance->BaseGeomType()].m_LOD[index].m_pInstance++;
                     GetState(pFlowInstance)->VisibleUpdate(this, pFlowInstance, pInstance);
-                    if (pFlowInstance->m_lAttachedLODPrimIndex != 0xff && lNumVisibleAttachedPrims < 100) {
+                    if (pFlowInstance->m_lAttachedLODPrimIndex != NO_ATTACHED_PRIM && lNumVisibleAttachedPrims < MAX_VISIBLE_ATTACHMENTS) {
                         ZHFlowLnkObj *pHFlowLnkObj = m_Objects[pFlowInstance->BaseGeomType()];
                         const float *pOrigGlobalBones = pHFlowLnkObj->GetGlobalPrimToDeformBones();
                         ZAttachedLODPrims *pAttachedLODPrims = &m_AttachedLODPrims[pFlowInstance->m_lAttachedLODPrimIndex];
-                        SBonesArray::SInstance *pAttachInstance = AttachPrimTypes[pAttachedLODPrims->m_lGlobalIndices[a]].m_pInstance++;
+                        SBonesArray::SInstance *pAttachInstance = AttachPrimTypes[pAttachedLODPrims->m_lGlobalIndices[index]].m_pInstance++;
                         pAttachInstance->pLightInfo = pInstance->pLightInfo;
                         lNumVisibleAttachedPrims++;
-                        if (m_lNumberDelayedAttach < 100) {
-                            m_DelayedAttach[m_lNumberDelayedAttach].m_lBoneIndex = AttachPrimTypes[pAttachedLODPrims->m_lGlobalIndices[a]].m_lBoneIndex;
+                        if (m_lNumberDelayedAttach < MAX_VISIBLE_ATTACHMENTS) {
+                            m_DelayedAttach[m_lNumberDelayedAttach].m_lBoneIndex = AttachPrimTypes[pAttachedLODPrims->m_lGlobalIndices[index]].m_lBoneIndex;
                             m_DelayedAttach[m_lNumberDelayedAttach].m_pOrigGlobalBones = pOrigGlobalBones;
                             m_DelayedAttach[m_lNumberDelayedAttach].m_pInstance = pInstance;
                             m_DelayedAttach[m_lNumberDelayedAttach].m_pAttachInstance = pAttachInstance;
                             m_lNumberDelayedAttach++;
                         }
                     }
-                    lCount++;
-                    if (lCount == lMaxNumAvailableInstances)
-                        goto Drawn;
+                    lInstanceCount++;
+                    if (lInstanceCount == lInstanceLimit) {
+                        break;
+                    }
                     pFlowInstance = pFlowInstance->m_pNextSameLookup;
                 }
-                if (lCount == lMaxNumAvailableInstances)
+                if (lInstanceCount == lInstanceLimit) {
                     goto Drawn;
+                }
                 pEntry = pEntry->m_pNext;
             }
         }
-        if (lCount == lMaxNumAvailableInstances)
+        if (lInstanceCount == lInstanceLimit) {
             break;
+        }
     }
+
 Drawn:
     VisibleUpdateEnd();
-    SBonesArray *pBonesArray = m_BoneArrayManager.GetBoneArray(m_Objects.Count() * 3);
+
+    // Reconstruct each range from its count now that the write cursors are at the ends.
+    SBonesArray *pBonesArray = m_BoneArrayManager.GetBoneArray(m_Objects.Count() * FLOW_LOD_COUNT);
     if (pBonesArray) {
         lTotal = 0;
-        for (a = 0; a != m_Objects.Count(); a++) {
-            ZLOD *pLOD = BaseGeomTypes[a].m_LOD;
-            for (uint32 b = 0; b != 3; b++) {
-                pBonesArray->lNumInstances = pLOD[b].m_lCount;
+        for (index = 0; index != m_Objects.Count(); index++) {
+            ZLOD *pLOD = BaseGeomTypes[index].m_LOD;
+            for (uint32 lod = 0; lod != FLOW_LOD_COUNT; lod++) {
+                pBonesArray->lNumInstances = pLOD[lod].m_lCount;
                 if (pBonesArray->lNumInstances) {
                     pBonesArray->pInstances = &pInstances[lTotal];
-                    pDrawBuffer->DrawBonesArray(pLOD[b].m_lPrim, pBonesArray++);
-                    lTotal += pLOD[b].m_lCount;
+                    pDrawBuffer->DrawBonesArray(pLOD[lod].m_lPrim, pBonesArray++);
+                    lTotal += pLOD[lod].m_lCount;
                 }
             }
         }
     }
     lTotalAttached = 0;
-    pBonesArray = m_BoneArrayManager.GetBoneArray(96);
+    pBonesArray = m_BoneArrayManager.GetBoneArray(MAX_ATTACHED_PRIMS);
     if (pBonesArray) {
-        for (a = 0; a != 96; a++) {
-            pBonesArray->lNumInstances = AttachPrimTypes[a].m_lCount;
+        for (index = 0; index != MAX_ATTACHED_PRIMS; index++) {
+            pBonesArray->lNumInstances = AttachPrimTypes[index].m_lCount;
             if (pBonesArray->lNumInstances) {
                 pBonesArray->pInstances = &pInstancesAccessories[lTotalAttached];
-                pDrawBuffer->DrawBonesArray(AttachPrimTypes[a].m_lPrim, pBonesArray++);
-                lTotalAttached += AttachPrimTypes[a].m_lCount;
+                pDrawBuffer->DrawBonesArray(AttachPrimTypes[index].m_lPrim, pBonesArray++);
+                lTotalAttached += AttachPrimTypes[index].m_lCount;
             }
         }
     }
@@ -2265,20 +2304,24 @@ ZHFlow::ZVisibleFlowInstances::ZVisibleFlowInstances(int16 lObserverX, int16 lOb
 
 // 0x002c6df8: ZHFlow::ZVisibleFlowInstances::Add (168 bytes)
 void ZHFlow::ZVisibleFlowInstances::Add(const ZFlowInstance *pFirstFlowInstance, int16 lEntryX, int16 lEntryY) {
-    if (m_lNumEntries >= 4000)
+    if (m_lNumEntries >= MAX_ENTRIES) {
         return;
+    }
     ZEntry *pEntry = &m_Entries[m_lNumEntries++];
     pEntry->m_pFirstFlowInstance = pFirstFlowInstance;
     int16 lDistX = ZAbs(lEntryX - m_lObserverX);
     int16 lDistY = ZAbs(lEntryY - m_lObserverY);
-    int16 lPrio16 = lDistX;
-    if (lDistX < lDistY)
-        lPrio16 = lDistY;
-    if (lPrio16 > 255)
-        lPrio16 = 255;
-    uint8 lPrio8 = lPrio16;
-    pEntry->m_pNext = m_FirstEntries[lPrio8];
-    m_FirstEntries[lPrio8] = pEntry;
+    // The larger axis distance selects a bucket. The last bucket also holds everything farther away.
+    int16 lDistance = lDistX;
+    if (lDistX < lDistY) {
+        lDistance = lDistY;
+    }
+    if (lDistance >= DISTANCE_BUCKETS) {
+        lDistance = DISTANCE_BUCKETS - 1;
+    }
+    uint8 lBucket = lDistance;
+    pEntry->m_pNext = m_FirstEntries[lBucket];
+    m_FirstEntries[lBucket] = pEntry;
 }
 
 // 0x002c6ea4: ZHFlow::ZStateScheduler::ZStateScheduler (156 bytes)
@@ -2803,7 +2846,7 @@ void ZMardiGrassHFlow::CreateInitialFlowInstances() {
     ZFlowInstance *pFlowInstance = m_pFlowInstances;
     for (uint32 a = 0; a != m_lNumFlowInstances; a++) {
         uint8 lAttachedLODPrim = pFlowInstance->m_lAttachedLODPrimIndex;
-        if (lAttachedLODPrim != 0xff) {
+        if (lAttachedLODPrim != NO_ATTACHED_PRIM) {
             uint32 lAccessoryNumber = lAttachedLODPrim - pFlowInstance->BaseGeomType() * 18;
             ZHFlowLnkObj *pHFlowLnkObj = m_Objects[pFlowInstance->BaseGeomType()];
             if (!strcmp(pHFlowLnkObj->GetAccessory(lAccessoryNumber)->m_Name, "Male_Beer"))

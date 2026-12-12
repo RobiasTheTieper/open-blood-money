@@ -172,8 +172,9 @@ void ZBloodSpray::RenderParticleGroup(uint32 ID, ZBaseGeom *pOwner, ZRender *pDr
 // 0x0017707c: ZMotionBlur::ZMotionBlur (136 bytes)
 ZMotionBlur::ZMotionBlur(const char *Name, ZBaseGeom *pBaseGeom) : ZSTDOBJ(Name, pBaseGeom), m_fAccumTime(0) {
     m_lNrObjectsActive = 0;
-    for (int i = 0; i < 16; i++)
+    for (int i = 0; i < MAX_OBJECTS; i++) {
         m_pObjectQueue[i] = &m_ObjectQueue[i];
+    }
 }
 
 // 0x00177104: ZMotionBlur::~ZMotionBlur (36 bytes)
@@ -188,61 +189,76 @@ void ZMotionBlur::ClassInit() {
 
 // 0x00177178: ZMotionBlur::Draw (384 bytes)
 void ZMotionBlur::Draw(ZRender *pDrawBuffer, ZCAMERA *pCamera, const float *m0, const float *p0) {
-    if (!pCamera)
+    if (!pCamera) {
         return;
-    Data *obj = GetObject(m_pBaseGeom, 0);
-    if (!obj)
+    }
+    Data *pObject = GetObject(m_pBaseGeom, 0);
+    if (!pObject) {
         return;
-    if (!obj->m_bFirstTime) {
-        float dist = vdist(p0, obj->pos);
+    }
+    if (!pObject->m_bFirstTime) {
+        float dist = vdist(p0, pObject->pos);
         uint32 numSteps = static_cast<int32>(dist * 0.25f + 1.0f);
+        // Clamping limits the sample count without changing the spacing along the motion.
         float fStepVal = 1.0f / static_cast<float>(numSteps);
-        if (numSteps > 16)
-            numSteps = 16;
-        float p = 1.0f;
+        if (numSteps > MAX_BLUR_STEPS) {
+            numSteps = MAX_BLUR_STEPS;
+        }
+        float fBlend = 1.0f;
         for (uint32 i = 0; i < numSteps; i++) {
             V3 pos;
-            vpul(pos, obj->pos, p0, p);
+            vpul(pos, pObject->pos, p0, fBlend);
             M33 mat;
-            mpul(mat, obj->mat, m0, p);
-            p -= fStepVal;
+            mpul(mat, pObject->mat, m0, fBlend);
+            fBlend -= fStepVal;
         }
     }
-    obj->m_bFirstTime = false;
-    mcpy(obj->mat, m0);
-    v3copy(obj->pos, p0);
+    pObject->m_bFirstTime = false;
+    mcpy(pObject->mat, m0);
+    v3copy(pObject->pos, p0);
+}
+
+// The active prefix is unordered. Swap an expired entry with the last active
+// slot so it can be reused. The EE swaps the two distinct pointer words with XOR.
+static inline void RetireMotionObject(ZMotionBlur *pBlur, uint32 i) {
+    pBlur->m_lNrObjectsActive--;
+    if (i != pBlur->m_lNrObjectsActive) {
+        uintptr *queue = reinterpret_cast<uintptr *>(pBlur->m_pObjectQueue);
+        queue[i] ^= queue[pBlur->m_lNrObjectsActive];
+        queue[pBlur->m_lNrObjectsActive] ^= queue[i];
+        queue[i] ^= queue[pBlur->m_lNrObjectsActive];
+    }
 }
 
 // 0x001772f8: ZMotionBlur::GetObject (316 bytes)
 ZMotionBlur::Data *ZMotionBlur::GetObject(ZBaseGeom *pOwner, uint32 BoneId) {
-    const TIMETYPE fPreFrameTime = g_pSysInterface->PreFrameTime;
-    Data *obj;
+    const float fExpirySeconds = 0.25f;
+    const TIMETYPE tPreviousFrame = g_pSysInterface->PreFrameTime;
+    Data *pObject;
     uint32 i;
     for (i = 0; i < m_lNrObjectsActive;) {
-        obj = m_pObjectQueue[i];
-        if (obj->pOwner == pOwner && obj->BoneId == BoneId)
-            goto found;
-        if (fPreFrameTime - obj->fFrameTime > 0.25f) {
-            m_lNrObjectsActive--;
-            if (i != m_lNrObjectsActive) {
-                uintptr *mpo = reinterpret_cast<uintptr *>(m_pObjectQueue);
-                mpo[i] ^= mpo[m_lNrObjectsActive];
-                mpo[m_lNrObjectsActive] ^= mpo[i];
-                mpo[i] ^= mpo[m_lNrObjectsActive];
-            }
+        pObject = m_pObjectQueue[i];
+        if (pObject->pOwner == pOwner && pObject->BoneId == BoneId) {
+            goto Refresh;
+        }
+        if (tPreviousFrame - pObject->fFrameTime > fExpirySeconds) {
+            // Inspect the replacement at this index on the next iteration.
+            RetireMotionObject(this, i);
         } else {
             i++;
         }
     }
-    if (m_lNrObjectsActive == 16)
+    if (m_lNrObjectsActive == MAX_OBJECTS) {
         return 0;
-    obj = m_pObjectQueue[m_lNrObjectsActive++];
-    obj->pOwner = pOwner;
-    obj->BoneId = BoneId;
-    obj->m_bFirstTime = true;
-found:
-    obj->fFrameTime = g_pSysInterface->FrameTime;
-    return obj;
+    }
+    pObject = m_pObjectQueue[m_lNrObjectsActive++];
+    pObject->pOwner = pOwner;
+    pObject->BoneId = BoneId;
+    pObject->m_bFirstTime = true;
+
+Refresh:
+    pObject->fFrameTime = g_pSysInterface->FrameTime;
+    return pObject;
 }
 
 // 0x00177434: __static_initialization_and_destruction_0 (608 bytes)

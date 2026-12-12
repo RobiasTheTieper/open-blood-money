@@ -74,7 +74,7 @@ float ForkStateFree(ScriptState *pSS) {
     ScriptEngine::Free(pVariables);
     pPrevVariables->m_pNextVariables = 0;
     pSS->m_pVariables = pPrevVariables;
-    return -3.0f;
+    return SCR_CONTINUE;
 }
 
 // 0x001fb3b4: ZScriptC::GetName (12 bytes)
@@ -97,10 +97,10 @@ void ZScriptC::SetName(const ZRTString &name) {
     } else {
         scripts = g_pSysInterface->ProjectPath() + "scriptcs/_gamerelease/" + pDll;
     }
-    char *Data;
+    char *pDisableScripts;
     float fDisableScripts = 0.0f;
-    if (g_pSysInterface->GetOption("DisableScripts", &Data)) {
-        fDisableScripts = atof(Data);
+    if (g_pSysInterface->GetOption("DisableScripts", &pDisableScripts)) {
+        fDisableScripts = atof(pDisableScripts);
     }
     if (fDisableScripts == 0.0f) {
         bool bAttached = ScriptEngine::AttachSceneScripts(scripts + ".ps2");
@@ -138,18 +138,17 @@ OBM_FN bool ZScriptC::PostLoad(ISerializerStream &stream) {
                     m_pInitialScriptStateInfo = CreateScript(pScriptCreator);
                 }
                 if (pScriptCreator->m_pImports) {
-                    int sz = 0;
-                    int largest = 0;
-                    int maxsz;
-                    char *pDataBlock;
-                    for (const SCRIPTIMPORT *c = pScriptCreator->m_pImports; c->m_SIT != SIT_END; c++) {
-                        const int l = c->m_lAmount;
-                        switch (c->m_SIT) {
+                    // Measure the packed block in bytes and the temporary array in elements.
+                    int lOffset = 0;
+                    int lLargestImport = 0;
+                    for (const SCRIPTIMPORT *pImport = pScriptCreator->m_pImports; pImport->m_SIT != SIT_END; pImport++) {
+                        const int lCount = pImport->m_lAmount;
+                        switch (pImport->m_SIT) {
                         case SIT_BYTE:
-                            sz += l;
+                            lOffset += lCount;
                             break;
                         case SIT_SHORT:
-                            sz += l * sizeof(int16);
+                            lOffset += lCount * sizeof(int16);
                             break;
                         case SIT_LONG:
                         case SIT_FLOAT:
@@ -157,109 +156,112 @@ OBM_FN bool ZScriptC::PostLoad(ISerializerStream &stream) {
                         case SIT_STRING:
 #endif
                         case SIT_REF:
-                            sz += c->m_lAmount * sizeof(int32);
+                            lOffset += pImport->m_lAmount * sizeof(int32);
                             break;
 #if !defined(OPENBLOOD_TARGET_PS2)
                         case SIT_STRING:
-                            sz += c->m_lAmount * sizeof(const char *);
+                            lOffset += pImport->m_lAmount * sizeof(const char *);
                             break;
 #endif
                         default:
                             ZDebugBreak();
                             break;
                         }
-                        if (largest < l) {
-                            largest = l;
+                        if (lLargestImport < lCount) {
+                            lLargestImport = lCount;
                         }
                     }
-                    maxsz = sz;
+                    const int lBlockSize = lOffset;
+                    char *pDataBlock;
                     if (!bSaveGame) {
-                        pDataBlock = static_cast<char *>(__builtin_alloca(sz));
+                        pDataBlock = static_cast<char *>(__builtin_alloca(lBlockSize));
                     }
-                    sz = 0;
-                    int32 tmp[largest];
-                    for (const SCRIPTIMPORT *c = pScriptCreator->m_pImports; c->m_SIT != SIT_END; c++) {
-                        switch (c->m_SIT) {
+                    // Restoring a saved game still consumes the scene imports from the stream.
+                    lOffset = 0;
+                    int32 aValues[lLargestImport];
+                    for (const SCRIPTIMPORT *pImport = pScriptCreator->m_pImports; pImport->m_SIT != SIT_END; pImport++) {
+                        switch (pImport->m_SIT) {
                         case SIT_BYTE: {
-                            stream.ExchangeArray(ZToken::Void, tmp, c->m_lAmount);
+                            stream.ExchangeArray(ZToken::Void, aValues, pImport->m_lAmount);
                             if (bSaveGame) {
                                 break;
                             }
-                            int8 *t = static_cast<int8 *>(pDataBlock + sz);
-                            for (uint32 i = 0; i < c->m_lAmount; i++) {
-                                t[i] = tmp[i];
+                            int8 *pDest = static_cast<int8 *>(pDataBlock + lOffset);
+                            for (uint32 i = 0; i < pImport->m_lAmount; i++) {
+                                pDest[i] = aValues[i];
                             }
-                            sz += c->m_lAmount;
+                            lOffset += pImport->m_lAmount;
                             break;
                         }
                         case SIT_SHORT: {
-                            stream.ExchangeArray(ZToken::Void, tmp, c->m_lAmount);
+                            stream.ExchangeArray(ZToken::Void, aValues, pImport->m_lAmount);
                             if (bSaveGame) {
                                 break;
                             }
-                            int16 *t = reinterpret_cast<int16 *>(pDataBlock + sz);
-                            for (uint32 i = 0; i < c->m_lAmount; i++) {
-                                t[i] = tmp[i];
+                            int16 *pDest = reinterpret_cast<int16 *>(pDataBlock + lOffset);
+                            for (uint32 i = 0; i < pImport->m_lAmount; i++) {
+                                pDest[i] = aValues[i];
                             }
-                            sz += c->m_lAmount * sizeof(int16);
+                            lOffset += pImport->m_lAmount * sizeof(int16);
                             break;
                         }
                         case SIT_FLOAT:
-                            stream.ExchangeArray(ZToken::Void, reinterpret_cast<float *>(tmp), c->m_lAmount);
+                            stream.ExchangeArray(ZToken::Void, reinterpret_cast<float *>(aValues), pImport->m_lAmount);
                             if (bSaveGame) {
                                 break;
                             }
-                            memcpy(pDataBlock + sz, tmp, c->m_lAmount * sizeof(int32));
-                            sz += c->m_lAmount * sizeof(int32);
+                            memcpy(pDataBlock + lOffset, aValues, pImport->m_lAmount * sizeof(int32));
+                            lOffset += pImport->m_lAmount * sizeof(int32);
                             break;
                         case SIT_STRING: {
 #if defined(OPENBLOOD_TARGET_PS2)
-                            const char **pStrings = reinterpret_cast<const char **>(tmp);
+                            const char **pStrings = reinterpret_cast<const char **>(aValues);
 #else
-                            const char *pStrings[largest];
+                            const char *pStrings[lLargestImport];
 #endif
-                            stream.ExchangeArray(ZToken::Void, pStrings, c->m_lAmount);
+                            stream.ExchangeArray(ZToken::Void, pStrings, pImport->m_lAmount);
                             if (bSaveGame || !m_pInitialScriptStateInfo) {
                                 break;
                             }
-                            for (uint32 i = 0; i < c->m_lAmount; i++) {
-                                zstring s = pStrings[i];
-                                if (!(*s_pStringMap)[s]) {
+                            for (uint32 i = 0; i < pImport->m_lAmount; i++) {
+                                zstring key = pStrings[i];
+                                if (!(*s_pStringMap)[key]) {
                                     char *pString = static_cast<char *>(ScriptEngine::Alloc(strlen(pStrings[i]) + 1));
                                     strcpy(pString, pStrings[i]);
-                                    (*s_pStringMap)[s] = pString;
+                                    (*s_pStringMap)[key] = pString;
                                 }
-                                pStrings[i] = (*s_pStringMap)[s];
+                                pStrings[i] = (*s_pStringMap)[key];
                             }
-                            memcpy(pDataBlock + sz, pStrings, c->m_lAmount * sizeof(*pStrings));
-                            sz += c->m_lAmount * sizeof(*pStrings);
+                            memcpy(pDataBlock + lOffset, pStrings, pImport->m_lAmount * sizeof(*pStrings));
+                            lOffset += pImport->m_lAmount * sizeof(*pStrings);
                             break;
                         }
                         case SIT_LONG:
-                            stream.ExchangeArray(ZToken::Void, tmp, c->m_lAmount);
+                            stream.ExchangeArray(ZToken::Void, aValues, pImport->m_lAmount);
                             if (bSaveGame) {
                                 break;
                             }
-                            memcpy(pDataBlock + sz, tmp, c->m_lAmount * sizeof(int32));
-                            sz += c->m_lAmount * sizeof(int32);
+                            memcpy(pDataBlock + lOffset, aValues, pImport->m_lAmount * sizeof(int32));
+                            lOffset += pImport->m_lAmount * sizeof(int32);
                             break;
                         case SIT_REF: {
                             uint8 *pReferenceBytes;
                             if (!bSaveGame) {
-                                pReferenceBytes = reinterpret_cast<uint8 *>(pDataBlock + sz);
+                                pReferenceBytes = reinterpret_cast<uint8 *>(pDataBlock + lOffset);
                             }
-                            for (uint32 i = c->m_lAmount; i--;) {
-                                const char *id;
-                                stream.Exchange(ZToken::Void, id);
+                            // The original resolves the name once per byte of the little-endian REF.
+                            for (uint32 i = pImport->m_lAmount; i--;) {
+                                const char *pName;
+                                stream.Exchange(ZToken::Void, pName);
                                 if (!bSaveGame) {
-                                    pReferenceBytes[0] = g_pEngineData->GetREFByName(id);
-                                    pReferenceBytes[1] = g_pEngineData->GetREFByName(id) >> 8;
-                                    pReferenceBytes[2] = g_pEngineData->GetREFByName(id) >> 16;
-                                    pReferenceBytes[3] = g_pEngineData->GetREFByName(id) >> 24;
+                                    pReferenceBytes[0] = g_pEngineData->GetREFByName(pName);
+                                    pReferenceBytes[1] = g_pEngineData->GetREFByName(pName) >> 8;
+                                    pReferenceBytes[2] = g_pEngineData->GetREFByName(pName) >> 16;
+                                    pReferenceBytes[3] = g_pEngineData->GetREFByName(pName) >> 24;
                                     pReferenceBytes += sizeof(int32);
                                 }
                             }
-                            sz += c->m_lAmount * sizeof(int32);
+                            lOffset += pImport->m_lAmount * sizeof(int32);
                             break;
                         }
                         default:
@@ -267,12 +269,12 @@ OBM_FN bool ZScriptC::PostLoad(ISerializerStream &stream) {
                             break;
                         }
                     }
-                    if (maxsz < sz) {
+                    if (lOffset > lBlockSize) {
                         ZDebugBreak();
                     }
                     if ((!bSaveGame && stristr(g_pEngineData->GetSceneName(), "M00_MAIN")) || stristr(g_pEngineData->GetSceneName(), "Respawn")) {
-                        m_pStoredDataBlock = new char[sz];
-                        memcpy(m_pStoredDataBlock, pDataBlock, sz);
+                        m_pStoredDataBlock = new char[lOffset];
+                        memcpy(m_pStoredDataBlock, pDataBlock, lOffset);
                     } else {
                         m_pStoredDataBlock = 0;
                     }
@@ -375,6 +377,32 @@ void ZScriptC::FrameUpdate() {
     DeactivateFrameUpdate();
 }
 
+// Even a run with no inputs needs room for the local-variable header.
+static inline LocalVarEntry *AllocRunFrame(const STATECONTROLLER *pController) {
+    uint32 lSize = pController->m_pRun->m_lInputSize;
+    lSize = lSize < sizeof(LocalVarEntry) ? sizeof(LocalVarEntry) : lSize;
+    return static_cast<LocalVarEntry *>(ScriptEngine::Alloc(lSize));
+}
+
+static inline int MessageCount(const ScriptState *pState) {
+    return (pState->m_Flags & SSF_MESSAGECOUNT) >> SSF_MESSAGECOUNT_SHIFT;
+}
+
+static inline void SetMessageCount(ScriptState *pState, int lCount) {
+    pState->m_Flags = (pState->m_Flags & ~SSF_MESSAGECOUNT) | (lCount << SSF_MESSAGECOUNT_SHIFT);
+}
+
+static inline void PopScriptMessage(ScriptState *pState, MessageCue *pCue) {
+    pState->m_pMessageCue = pCue->m_pNext;
+    if (pState->m_pMessageCue) {
+        pState->m_pMessageCue->m_pLast = pCue->m_pLast;
+    }
+    ScriptEngine::Free(pCue);
+    SetMessageCount(pState, MessageCount(pState) - 1);
+}
+
+enum { SSF_ASYNC_UNAVAILABLE = SSF_DEFER_ASYNC | SSF_BLOCKS_ASYNC };
+
 // 0x001fc3bc: ZScriptC::SchedUpdate (1344 bytes)
 OBM_FN void ZScriptC::SchedUpdate() {
     ScriptStateInfo *pScriptStateInfo = static_cast<ScriptStateInfo *>(m_pScheduleEvent->m_pStoredStack);
@@ -386,134 +414,122 @@ OBM_FN void ZScriptC::SchedUpdate() {
     }
     s_CurrentRootScriptCRef = GetRef();
     ScriptEngine::SetRunningThread(pScriptStateInfo->m_pRootScriptState);
-    ScriptState *pSS = pScriptStateInfo->m_pCurrentScriptState;
+    ScriptState *pState = pScriptStateInfo->m_pCurrentScriptState;
     g_lCurrentScriptMaxTime = g_pSysInterface->TimeStampCounter(0, 0);
     bool bRunningAlienAsync = false;
     for (;;) {
-        if (!pSS || !pSS->m_pVariables) {
+        if (!pState || !pState->m_pVariables) {
             break;
         }
         float fStoredNextRun = 0.0f;
-        const FUNCTIONCONTROLLER *pFC;
-        AsyncCall_Struct *pACS;
-        float fRes;
-        if (pSS->m_Flags & SSF_ALIENCALL) {
-            for (ScriptState *pASS = pScriptStateInfo->m_pRootScriptState; pASS; pASS = pASS->m_pAlienCall) {
-                if (pASS->m_Flags & SSF_INASYNC) {
+        const FUNCTIONCONTROLLER *pFunction;
+        AsyncCall_Struct *pAsyncCall;
+        float fResult;
+        // An async call on an earlier state can interrupt the current alien call.
+        if (pState->m_Flags & SSF_ALIENCALL) {
+            for (ScriptState *pAlienState = pScriptStateInfo->m_pRootScriptState; pAlienState; pAlienState = pAlienState->m_pAlienCall) {
+                if (pAlienState->m_Flags & SSF_INASYNC) {
                     continue;
                 }
-                pACS = (pASS->m_Flags & (SSF_DEFER_ASYNC | SSF_BLOCKS_ASYNC)) ? 0 : pASS->m_pAsyncCall;
-                if (pACS) {
-                    pSS = pASS;
+                pAsyncCall = (pAlienState->m_Flags & SSF_ASYNC_UNAVAILABLE) ? 0 : pAlienState->m_pAsyncCall;
+                if (pAsyncCall) {
+                    pState = pAlienState;
                     bRunningAlienAsync = true;
                     goto RunAsyncCall;
                 }
             }
         }
         for (;;) {
-            pACS = (pSS->m_Flags & (SSF_DEFER_ASYNC | SSF_BLOCKS_ASYNC)) ? 0 : pSS->m_pAsyncCall;
-            if (pACS) {
-                break;
-            }
-            if (!bRunningAlienAsync) {
+            pAsyncCall = (pState->m_Flags & SSF_ASYNC_UNAVAILABLE) ? 0 : pState->m_pAsyncCall;
+            if (pAsyncCall || !bRunningAlienAsync) {
                 break;
             }
             bRunningAlienAsync = false;
-            pSS = pScriptStateInfo->m_pCurrentScriptState;
+            pState = pScriptStateInfo->m_pCurrentScriptState;
         }
-        if (pACS) {
+        if (pAsyncCall) {
         RunAsyncCall:
-            fStoredNextRun = pACS->m_fStoredNextRun;
-            pFC = pACS->m_pLVE->m_pFunctionController;
-            pSS->m_Flags |= SSF_INASYNC;
+            fStoredNextRun = pAsyncCall->m_fStoredNextRun;
+            pFunction = pAsyncCall->m_pLVE->m_pFunctionController;
+            pState->m_Flags |= SSF_INASYNC;
         } else {
-            if (!(pSS->m_Flags & SSF_MESSAGECUE)) {
-                MessageCue *pCue = pSS->m_pMessageCue;
-                if (pCue) {
-                    if (!(pSS->m_Flags & SSF_NOMESSAGES)) {
-                        Command(pCue->msg, pCue + 1);
-                    }
-                    pSS->m_pMessageCue = pCue->m_pNext;
-                    if (pSS->m_pMessageCue) {
-                        pSS->m_pMessageCue->m_pLast = pCue->m_pLast;
-                    }
-                    ScriptEngine::Free(pCue);
-                    int lNumMessages = (pSS->m_Flags & SSF_MESSAGECOUNT) >> SSF_MESSAGECOUNT_SHIFT;
-                    lNumMessages--;
-                    pSS->m_Flags = (pSS->m_Flags & ~SSF_MESSAGECOUNT) | (lNumMessages << SSF_MESSAGECOUNT_SHIFT);
-                    goto Timeout;
+            if (!(pState->m_Flags & SSF_MESSAGECUE) && pState->m_pMessageCue) {
+                MessageCue *pCue = pState->m_pMessageCue;
+                if (!(pState->m_Flags & SSF_NOMESSAGES)) {
+                    Command(pCue->msg, pCue + 1);
                 }
+                PopScriptMessage(pState, pCue);
+                goto CheckTimeBudget;
             }
-            if (!pSS->m_pVariables->m_pFunctionController) {
-                ScriptEngine::Free(pSS->m_pVariables);
-                uint32 lSize = pSS->m_pStateController->m_pRun->m_lInputSize;
-                lSize = lSize < sizeof(LocalVarEntry) ? sizeof(LocalVarEntry) : lSize;
-                pSS->m_pVariables = static_cast<LocalVarEntry *>(ScriptEngine::Alloc(lSize));
-                if (!pSS->m_pVariables) {
+            if (!pState->m_pVariables->m_pFunctionController) {
+                ScriptEngine::Free(pState->m_pVariables);
+                pState->m_pVariables = AllocRunFrame(pState->m_pStateController);
+                if (!pState->m_pVariables) {
                     return;
                 }
-                pSS->m_pVariables->m_pFunctionController = pSS->m_pStateController->m_pRun;
-                if (!pSS->m_pVariables->m_pFunctionController) {
+                pState->m_pVariables->m_pFunctionController = pState->m_pStateController->m_pRun;
+                if (!pState->m_pVariables->m_pFunctionController) {
                     ZDebugBreak();
                 }
-                pSS->m_pVariables->m_lFunctionIndex = 0;
-                pSS->m_pVariables->m_lExitFunctionIndex = -1;
+                pState->m_pVariables->m_lFunctionIndex = 0;
+                pState->m_pVariables->m_lExitFunctionIndex = -1;
             }
-            pFC = pSS->m_pVariables->m_pFunctionController;
+            pFunction = pState->m_pVariables->m_pFunctionController;
         }
-        fRes = pFC->m_pEntryPoint(pSS);
-        pSS->m_Flags &= ~SSF_FORCE_TIMEOUT;
-        if (!bRunningAlienAsync && (pSS->m_Flags & SSF_ALIENCALL)) {
-            if (pSS->m_pAlienCall) {
-                pSS = pSS->m_pAlienCall;
+        fResult = pFunction->m_pEntryPoint(pState);
+        pState->m_Flags &= ~SSF_FORCE_TIMEOUT;
+        if (!bRunningAlienAsync && (pState->m_Flags & SSF_ALIENCALL)) {
+            if (pState->m_pAlienCall) {
+                pState = pState->m_pAlienCall;
             }
-            if (!pSS->m_pVariables->m_pFunctionController) {
-                ScriptState *pAlienCall = pSS;
-                pSS = pScriptStateInfo->m_pRootScriptState;
-                while (pSS->m_pAlienCall != pAlienCall) {
-                    pSS = pSS->m_pAlienCall;
+            if (!pState->m_pVariables->m_pFunctionController) {
+                // Return the completed frame to the caller's normal or async variable chain.
+                ScriptState *pAlienCall = pState;
+                pState = pScriptStateInfo->m_pRootScriptState;
+                while (pState->m_pAlienCall != pAlienCall) {
+                    pState = pState->m_pAlienCall;
                 }
-                if (pSS == pScriptStateInfo->m_pRootScriptState) {
-                    pSS->m_Flags &= ~SSF_ALIENCALL;
+                if (pState == pScriptStateInfo->m_pRootScriptState) {
+                    pState->m_Flags &= ~SSF_ALIENCALL;
                 }
                 if (pAlienCall->m_Flags & SSF_ALIENASYNC) {
-                    pSS->m_Flags &= ~SSF_ALIENASYNC;
-                    pACS = pSS->m_pAsyncCall;
-                    pAlienCall->m_pVariables->m_pPrevVariables = pACS->m_pLVE;
-                    pACS->m_pLVE->m_pNextVariables = pAlienCall->m_pVariables;
+                    pState->m_Flags &= ~SSF_ALIENASYNC;
+                    pAsyncCall = pState->m_pAsyncCall;
+                    pAlienCall->m_pVariables->m_pPrevVariables = pAsyncCall->m_pLVE;
+                    pAsyncCall->m_pLVE->m_pNextVariables = pAlienCall->m_pVariables;
                     ScriptEngine::Free(pAlienCall);
                 } else {
-                    pAlienCall->m_pVariables->m_pPrevVariables = pSS->m_pVariables;
-                    pSS->m_pVariables->m_pNextVariables = pAlienCall->m_pVariables;
+                    pAlienCall->m_pVariables->m_pPrevVariables = pState->m_pVariables;
+                    pState->m_pVariables->m_pNextVariables = pAlienCall->m_pVariables;
                     ScriptEngine::Free(pAlienCall);
                 }
-                pSS->m_pAlienCall = 0;
+                pState->m_pAlienCall = 0;
             }
-            pScriptStateInfo->m_pCurrentScriptState = pSS;
+            pScriptStateInfo->m_pCurrentScriptState = pState;
         }
-        if ((pSS->m_Flags & (SSF_DEFER_ASYNC | SSF_INASYNC)) == (SSF_DEFER_ASYNC | SSF_INASYNC)) {
-            pSS->m_Flags &= ~SSF_DEFER_ASYNC;
+        if ((pState->m_Flags & (SSF_DEFER_ASYNC | SSF_INASYNC)) == (SSF_DEFER_ASYNC | SSF_INASYNC)) {
+            pState->m_Flags &= ~SSF_DEFER_ASYNC;
         }
-        if ((pSS->m_Flags & (SSF_INASYNC | SSF_BLOCKS_ASYNC)) == (SSF_INASYNC | SSF_BLOCKS_ASYNC)) {
-            pSS->m_Flags &= ~SSF_INASYNC;
-            goto Timeout;
+        if ((pState->m_Flags & (SSF_INASYNC | SSF_BLOCKS_ASYNC)) == (SSF_INASYNC | SSF_BLOCKS_ASYNC)) {
+            pState->m_Flags &= ~SSF_INASYNC;
+            goto CheckTimeBudget;
         }
-        if ((pSS->m_Flags & SSF_INASYNC) && !pSS->m_pAsyncCall) {
-            pSS->m_Flags &= ~SSF_INASYNC;
-            TIMETYPE t = fStoredNextRun;
-            if (t > 0) {
-                t -= g_pSysInterface->FrameTime;
-                if (t.secs < 0) {
-                    t = 0;
+        if ((pState->m_Flags & SSF_INASYNC) && !pState->m_pAsyncCall) {
+            pState->m_Flags &= ~SSF_INASYNC;
+            // Restore the interrupted sleep, accounting for time spent in the async call.
+            TIMETYPE tRemaining = fStoredNextRun;
+            if (tRemaining > 0) {
+                tRemaining -= g_pSysInterface->FrameTime;
+                if (tRemaining.secs < 0) {
+                    tRemaining = 0;
                 }
             }
-            if (t.secs == 0) {
-                goto Timeout;
+            if (tRemaining.secs == 0) {
+                goto CheckTimeBudget;
             }
-            m_pScheduleEvent->m_tNextRun = t;
-            goto CheckFlags;
+            m_pScheduleEvent->m_tNextRun = tRemaining;
         } else {
-            switch (static_cast<int>(fRes)) {
+            switch (static_cast<int>(fResult)) {
             case SCR_TERMINATE:
                 m_pScheduleEvent->m_tNextRun = SCR_TERMINATE;
                 TerminateScript();
@@ -523,7 +539,7 @@ OBM_FN void ZScriptC::SchedUpdate() {
                 return;
             case SCR_SET_PRIORITY: {
                 uint32 lPriority = ScriptEngine::SpecialScriptReturn().m_lPriority;
-                lPriority = lPriority < 16 ? lPriority : 15;
+                lPriority = lPriority < SCHEDULE_PRIORITY_COUNT ? lPriority : SCHEDULE_PRIORITY_COUNT - 1;
                 m_pScheduleEvent->SetPriority(lPriority);
                 continue;
             }
@@ -534,20 +550,19 @@ OBM_FN void ZScriptC::SchedUpdate() {
                     ForkState(ScriptEngine::SpecialScriptReturn().m_pForkStateController);
                 continue;
             case SCR_CONTINUE:
-                goto Timeout;
+                break;
             default:
-                goto Assign;
+                goto SetDelay;
             }
+        CheckTimeBudget:
+            fResult = 0.0f;
+            if (g_pSysInterface->TimeStampCounter(0, 0) - g_lCurrentScriptMaxTime < SCRIPT_TIME_BUDGET) {
+                continue;
+            }
+        SetDelay:
+            m_pScheduleEvent->m_tNextRun = fResult;
         }
-    Timeout:
-        fRes = 0.0f;
-        if (g_pSysInterface->TimeStampCounter(0, 0) - g_lCurrentScriptMaxTime < 5000) {
-            continue;
-        }
-    Assign:
-        m_pScheduleEvent->m_tNextRun = fRes;
-    CheckFlags:
-        if (!(pSS->m_Flags & SSF_KEEP_RUNNING_MASK)) {
+        if (!(pState->m_Flags & SSF_KEEP_RUNNING_MASK)) {
             return;
         }
     }
@@ -648,7 +663,9 @@ ScriptState *ZScriptC::ForkState(const STATECONTROLLER *pStateController) {
     ScriptStateInfo *pNewScriptStateInfo =
         static_cast<ScriptStateInfo *>(ScriptEngine::Alloc(sizeof(ScriptStateInfo)));
     void *stateVariables;
-    if (!pNewScriptStateInfo || !(pScriptState = static_cast<ScriptState *>(ScriptEngine::Alloc(sizeof(ScriptState)))) || !(stateVariables = ScriptEngine::Alloc(pCreator->m_lStateVariablesSize))) {
+    if (!pNewScriptStateInfo
+        || !(pScriptState = static_cast<ScriptState *>(ScriptEngine::Alloc(sizeof(ScriptState))))
+        || !(stateVariables = ScriptEngine::Alloc(pCreator->m_lStateVariablesSize))) {
         if (pScriptState) {
             ScriptEngine::Free(pScriptState);
         }
@@ -667,9 +684,7 @@ ScriptState *ZScriptC::ForkState(const STATECONTROLLER *pStateController) {
     } else {
         pScriptState->m_pFunctionsVirtualTable = pCreator->m_pStateController->m_pFunctionsVirtualTable;
     }
-    uint32 lSize = pStateController->m_pRun->m_lInputSize;
-    lSize = lSize < sizeof(LocalVarEntry) ? sizeof(LocalVarEntry) : lSize;
-    LocalVarEntry *pVariables = static_cast<LocalVarEntry *>(ScriptEngine::Alloc(lSize));
+    LocalVarEntry *pVariables = AllocRunFrame(pStateController);
     pVariables->m_lExitFunctionIndex = -1;
     pScriptState->m_pVariables = pVariables;
     pVariables->m_lFunctionIndex = 0;
@@ -707,124 +722,126 @@ void ScriptEngine::Sleep(float fTime) {
 }
 
 enum {
+    IN_CAMERA_PRIORITY = 6,
     MESSAGE_MEMORY_SIZE = 0x1000,
     MESSAGE_MAX_ALLOCS = 32,
     MESSAGE_MEMORY_START = sizeof(ZOffsetAlloc) + MESSAGE_MAX_ALLOCS * sizeof(ZOffsetAlloc::ZLink)
 };
 
+// Message bodies follow their cue in the same allocation. Only the head carries the tail link.
+// Keep this path in Command as in the original EE build.
+static inline __attribute__((always_inline)) void QueueScriptMessage(ScriptState *pState, ZMSG msg, const void *pData) {
+    int lCount = MessageCount(pState);
+    if (lCount == SSF_MAXMESSAGES) {
+        return;
+    }
+#if defined(OPENBLOOD_TARGET_PS2)
+    int lBodySize = GetMessageBodySize(msg);
+#else
+    int lBodySize = GetNativeMessageBodySize(msg);
+#endif
+    if (lBodySize < 0) {
+        return;
+    }
+    for (MessageCue *pEntry = pState->m_pMessageCue; pEntry; pEntry = pEntry->m_pNext) {
+        if (pEntry->msg == msg && !memcmp(pEntry + 1, pData, lBodySize)) {
+            return;
+        }
+    }
+    MessageCue *pNew = static_cast<MessageCue *>(ScriptEngine::AllocNM(lBodySize + sizeof(MessageCue)));
+    if (!pNew) {
+        return;
+    }
+    pNew->msg = msg;
+    if (lBodySize && pData) {
+        memcpy(pNew + 1, pData, lBodySize);
+    }
+    if (pState->m_pMessageCue) {
+        pState->m_pMessageCue->m_pLast->m_pNext = pNew;
+        pState->m_pMessageCue->m_pLast = pNew;
+    } else {
+        pState->m_pMessageCue = pNew;
+        pNew->m_pLast = pNew;
+        pState->m_pMessageCue->m_pNext = 0;
+    }
+    lCount++;
+    SetMessageCount(pState, lCount);
+}
+
+static inline void DeliverScriptMessage(void (*pHandler)(ScriptState *, ZMSG, void *), ScriptState *pState, ZMSG msg, void *pData) {
+#if defined(OPENBLOOD_TARGET_PS2)
+    pHandler(pState, msg, pData);
+#else
+    ScriptDeliverMessage(pHandler, pState, msg, pData);
+#endif
+}
+
 // 0x001fccd0: ZScriptC::Command (832 bytes)
 OBM_FN int32 ZScriptC::Command(ZMSG Msg, void *pData) {
     static int lMessageAllocatorCount = 0;
     ZScheduledScript *pFirst = static_cast<ZScheduledScript *>(m_pScheduleEvent);
-    ZScheduledScript *pZSC = pFirst;
-    while (pZSC) {
-        if (pZSC->m_pStoredStack) {
-            ScriptState *pSS = static_cast<ScriptStateInfo *>(pZSC->m_pStoredStack)->m_pRootScriptState;
-            bool bWasInMessage;
-            const SCRIPTCREATOR *pMH;
-            const SCRIPTCREATOR *pOrgMH;
-            bool bGotAsync;
-            const STATECONTROLLER *pStateController;
-            AsyncCall_Struct *pACS;
-            g_pZSC = pZSC;
-            if (!(pSS->m_Flags & SSF_NOMESSAGES)) {
-                if (pSS->m_Flags & SSF_MESSAGECUE) {
-                    int lNumMessages = (pSS->m_Flags & SSF_MESSAGECOUNT) >> SSF_MESSAGECOUNT_SHIFT;
-                    if (lNumMessages != SSF_MAXMESSAGES) {
-#if defined(OPENBLOOD_TARGET_PS2)
-                        int lMsgBodySize = GetMessageBodySize(Msg);
-#else
-                        int lMsgBodySize = GetNativeMessageBodySize(Msg);
-#endif
-                        if (lMsgBodySize >= 0) {
-                            MessageCue *pEntry = pSS->m_pMessageCue;
-                            MessageCue *pNewEntry;
-                            while (pEntry) {
-                                if (pEntry->msg == Msg && !memcmp(pEntry + 1, pData, lMsgBodySize)) {
-                                    goto AlreadyQueued;
-                                }
-                                pEntry = pEntry->m_pNext;
-                            }
-                            pNewEntry = static_cast<MessageCue *>(ScriptEngine::AllocNM(lMsgBodySize + sizeof(MessageCue)));
-                            if (pNewEntry) {
-                                pNewEntry->msg = Msg;
-                                if (lMsgBodySize && pData) {
-                                    memcpy(pNewEntry + 1, pData, lMsgBodySize);
-                                }
-                                if (pSS->m_pMessageCue) {
-                                    pSS->m_pMessageCue->m_pLast->m_pNext = pNewEntry;
-                                    pSS->m_pMessageCue->m_pLast = pNewEntry;
-                                } else {
-                                    pSS->m_pMessageCue = pNewEntry;
-                                    pNewEntry->m_pLast = pNewEntry;
-                                    pSS->m_pMessageCue->m_pNext = 0;
-                                }
-                                lNumMessages++;
-                                pSS->m_Flags = (pSS->m_Flags & ~SSF_MESSAGECOUNT) | (lNumMessages << SSF_MESSAGECOUNT_SHIFT);
-                            }
-                        AlreadyQueued:;
-                        }
-                    }
+    ZScheduledScript *pThread = pFirst;
+    while (pThread) {
+        if (pThread->m_pStoredStack) {
+            ScriptState *pState = static_cast<ScriptStateInfo *>(pThread->m_pStoredStack)->m_pRootScriptState;
+            g_pZSC = pThread;
+            if (!(pState->m_Flags & SSF_NOMESSAGES)) {
+                if (pState->m_Flags & SSF_MESSAGECUE) {
+                    QueueScriptMessage(pState, Msg, pData);
                 } else {
-                    pMH = pSS->m_pCreator;
-                    pOrgMH = pSS->m_pMessageHandler;
-                    bWasInMessage = (pSS->m_Flags & SSF_INMESSAGE) != 0;
-                    pSS->m_Flags |= SSF_INMESSAGE;
-                    pSS->m_pMessageHandler = pMH;
+                    const SCRIPTCREATOR *pHandler = pState->m_pCreator;
+                    const SCRIPTCREATOR *pPreviousHandler = pState->m_pMessageHandler;
+                    bool bWasInMessage = (pState->m_Flags & SSF_INMESSAGE) != 0;
+                    pState->m_Flags |= SSF_INMESSAGE;
+                    pState->m_pMessageHandler = pHandler;
+                    // Nested dispatch shares the outermost handler's stack allocator.
                     if (!g_pMessageAllocator) {
                         char *pMemory = static_cast<char *>(__builtin_alloca(MESSAGE_MEMORY_SIZE));
                         g_pMessageAllocator = reinterpret_cast<ZOffsetAlloc *>(pMemory);
                         ZOffsetAlloc::ZLink *pBuffer = reinterpret_cast<ZOffsetAlloc::ZLink *>(pMemory + sizeof(ZOffsetAlloc));
                         znew_placement<ZOffsetAlloc, int, int, int, ZOffsetAlloc::ZLink *>(pMemory, MESSAGE_MEMORY_START, MESSAGE_MEMORY_SIZE, MESSAGE_MAX_ALLOCS, pBuffer);
                     }
-                    bGotAsync = pSS->m_pAsyncCall != 0;
+                    bool bHadAsyncCall = pState->m_pAsyncCall != 0;
                     lMessageAllocatorCount++;
-                    pStateController = pSS->m_pStateController;
-                    if (pStateController && pSS->m_pVariables) {
-                        bool bMessage = (pSS->m_pVariables->m_lFunctionIndex & LVE_INMESSAGE) != 0;
-                        pSS->m_pVariables->m_lFunctionIndex |= LVE_INMESSAGE;
+                    const STATECONTROLLER *pStateController = pState->m_pStateController;
+                    if (pStateController && pState->m_pVariables) {
+                        bool bFrameInMessage = (pState->m_pVariables->m_lFunctionIndex & LVE_INMESSAGE) != 0;
+                        pState->m_pVariables->m_lFunctionIndex |= LVE_INMESSAGE;
                         if (pStateController->ProcessMessage) {
-#if defined(OPENBLOOD_TARGET_PS2)
-                            pStateController->ProcessMessage(pSS, Msg, pData);
-#else
-                            ScriptDeliverMessage(pStateController->ProcessMessage, pSS, Msg, pData);
-#endif
+                            DeliverScriptMessage(pStateController->ProcessMessage, pState, Msg, pData);
                         } else {
-                            while (pMH) {
-                                pSS->m_pMessageHandler = pMH->m_pParentCreator;
-                                if (pMH->ProcessMessage) {
-#if defined(OPENBLOOD_TARGET_PS2)
-                                    pMH->ProcessMessage(pSS, Msg, pData);
-#else
-                                    ScriptDeliverMessage(pMH->ProcessMessage, pSS, Msg, pData);
-#endif
+                            while (pHandler) {
+                                pState->m_pMessageHandler = pHandler->m_pParentCreator;
+                                if (pHandler->ProcessMessage) {
+                                    DeliverScriptMessage(pHandler->ProcessMessage, pState, Msg, pData);
                                     break;
                                 }
-                                pMH = pSS->m_pMessageHandler;
+                                pHandler = pState->m_pMessageHandler;
                             }
                         }
-                        if (!bMessage) {
-                            pSS->m_pVariables->m_lFunctionIndex &= ~LVE_INMESSAGE;
+                        if (!bFrameInMessage) {
+                            pState->m_pVariables->m_lFunctionIndex &= ~LVE_INMESSAGE;
                         }
                     }
-                    pSS->m_pMessageHandler = pOrgMH;
+                    pState->m_pMessageHandler = pPreviousHandler;
                     if (!bWasInMessage) {
-                        pSS->m_Flags &= ~SSF_INMESSAGE;
+                        pState->m_Flags &= ~SSF_INMESSAGE;
                     }
-                    pACS = pSS->m_pAsyncCall;
-                    if (!bGotAsync && pACS) {
-                        pACS->m_fStoredNextRun = pZSC->m_tNextRun;
-                        pZSC->Sleep(0.0f);
+                    AsyncCall_Struct *pAsyncCall = pState->m_pAsyncCall;
+                    // A newly queued async call wakes the thread until the old delay can be restored.
+                    if (!bHadAsyncCall && pAsyncCall) {
+                        pAsyncCall->m_fStoredNextRun = pThread->m_tNextRun;
+                        pThread->Sleep(0.0f);
                     }
                     lMessageAllocatorCount--;
                 }
             }
         }
-        if (Msg == m_msgEnterCamera && static_cast<int>(pZSC->m_lPriority) >= 7) {
-            pZSC->SetPriority(6);
+        if (Msg == m_msgEnterCamera && static_cast<int>(pThread->m_lPriority) > IN_CAMERA_PRIORITY) {
+            pThread->SetPriority(IN_CAMERA_PRIORITY);
         }
-        pZSC = pZSC->GetNextThread();
-        if (pZSC == pFirst) {
+        pThread = pThread->GetNextThread();
+        if (pThread == pFirst) {
             break;
         }
     }
@@ -872,6 +889,16 @@ static SaveRefEntry *s_pLoadEntries = 0;
 
 static void FixupData(uint16 *pFixup, char *pBlock, bool bUndo, bool bLoading);
 
+template <class T>
+static inline void UndoBlockPointer(T *&pBlock) {
+    pBlock = static_cast<T *>((*g_pSaveTable)[reinterpret_cast<uintptr>(pBlock)].m_pAddr);
+}
+
+template <class T>
+static inline void LoadBlockPointer(T *&pBlock) {
+    pBlock = static_cast<T *>(s_pLoadEntries[reinterpret_cast<uintptr>(pBlock)].m_pAddr);
+}
+
 // 0x001fd0b0: ZScriptC::LoadSaveGame (1532 bytes)
 void ZScriptC::LoadSaveGame(ISerializerStream &stream) {
     uint32 lThreads;
@@ -916,10 +943,8 @@ void ZScriptC::LoadSaveGame(ISerializerStream &stream) {
                 }
                 pLVE->m_pFunctionController = static_cast<const FUNCTIONCONTROLLER *>(
                     ScriptEngine::GetAddressInScriptCode(reinterpret_cast<REF>(pLVE->m_pFunctionController)));
-                pLVE->m_pNextVariables =
-                    static_cast<LocalVarEntry *>(s_pLoadEntries[reinterpret_cast<uintptr>(pLVE->m_pNextVariables)].m_pAddr);
-                pLVE->m_pPrevVariables =
-                    static_cast<LocalVarEntry *>(s_pLoadEntries[reinterpret_cast<uintptr>(pLVE->m_pPrevVariables)].m_pAddr);
+                LoadBlockPointer(pLVE->m_pNextVariables);
+                LoadBlockPointer(pLVE->m_pPrevVariables);
                 FixupData(static_cast<uint16 *>(const_cast<void *>(sre.m_pExtra)), reinterpret_cast<char *>(pLVE), false, true);
                 break;
             }
@@ -928,10 +953,10 @@ void ZScriptC::LoadSaveGame(ISerializerStream &stream) {
                 if (!pSS) {
                     break;
                 }
-                pSS->m_pAlienCall = static_cast<ScriptState *>(s_pLoadEntries[reinterpret_cast<uintptr>(pSS->m_pAlienCall)].m_pAddr);
-                pSS->m_pVariables = static_cast<LocalVarEntry *>(s_pLoadEntries[reinterpret_cast<uintptr>(pSS->m_pVariables)].m_pAddr);
-                pSS->m_pStateVariables = s_pLoadEntries[reinterpret_cast<uintptr>(pSS->m_pStateVariables)].m_pAddr;
-                pSS->m_pScriptVariables = s_pLoadEntries[reinterpret_cast<uintptr>(pSS->m_pScriptVariables)].m_pAddr;
+                LoadBlockPointer(pSS->m_pAlienCall);
+                LoadBlockPointer(pSS->m_pVariables);
+                LoadBlockPointer(pSS->m_pStateVariables);
+                LoadBlockPointer(pSS->m_pScriptVariables);
                 pSS->m_pFunctionsVirtualTable =
                     ScriptEngine::GetAddressInScriptCode(reinterpret_cast<REF>(pSS->m_pFunctionsVirtualTable));
                 pSS->m_pStateController = static_cast<const STATECONTROLLER *>(
@@ -942,14 +967,13 @@ void ZScriptC::LoadSaveGame(ISerializerStream &stream) {
                     ScriptEngine::GetAddressInScriptCode(reinterpret_cast<REF>(pSS->m_pPreviousStateController)));
                 pSS->m_pCreator = static_cast<const SCRIPTCREATOR *>(
                     ScriptEngine::GetAddressInScriptCode(reinterpret_cast<REF>(pSS->m_pCreator)));
-                pSS->m_pAsyncCall = static_cast<AsyncCall_Struct *>(s_pLoadEntries[reinterpret_cast<uintptr>(pSS->m_pAsyncCall)].m_pAddr);
+                LoadBlockPointer(pSS->m_pAsyncCall);
                 if (pSS->m_pAsyncCall) {
-                    pSS->m_pAsyncCallLast =
-                        static_cast<AsyncCall_Struct *>(s_pLoadEntries[reinterpret_cast<uintptr>(pSS->m_pAsyncCallLast)].m_pAddr);
+                    LoadBlockPointer(pSS->m_pAsyncCallLast);
                 } else {
                     pSS->m_pAsyncCallLast = 0;
                 }
-                pSS->m_pMessageCue = static_cast<MessageCue *>(s_pLoadEntries[reinterpret_cast<uintptr>(pSS->m_pMessageCue)].m_pAddr);
+                LoadBlockPointer(pSS->m_pMessageCue);
                 break;
             }
             case SRT_SCRIPTVARIABLES: {
@@ -976,8 +1000,8 @@ void ZScriptC::LoadSaveGame(ISerializerStream &stream) {
                 if (!pAsync) {
                     break;
                 }
-                pAsync->m_pNext = static_cast<AsyncCall_Struct *>(s_pLoadEntries[reinterpret_cast<uintptr>(pAsync->m_pNext)].m_pAddr);
-                pAsync->m_pLVE = static_cast<LocalVarEntry *>(s_pLoadEntries[reinterpret_cast<uintptr>(pAsync->m_pLVE)].m_pAddr);
+                LoadBlockPointer(pAsync->m_pNext);
+                LoadBlockPointer(pAsync->m_pLVE);
                 break;
             }
             case SRT_ENTERS: {
@@ -996,8 +1020,8 @@ void ZScriptC::LoadSaveGame(ISerializerStream &stream) {
                 if (!pMessageCue) {
                     break;
                 }
-                pMessageCue->m_pLast = static_cast<MessageCue *>(s_pLoadEntries[reinterpret_cast<uintptr>(pMessageCue->m_pLast)].m_pAddr);
-                pMessageCue->m_pNext = static_cast<MessageCue *>(s_pLoadEntries[reinterpret_cast<uintptr>(pMessageCue->m_pNext)].m_pAddr);
+                LoadBlockPointer(pMessageCue->m_pLast);
+                LoadBlockPointer(pMessageCue->m_pNext);
                 break;
             }
             default:
@@ -1160,109 +1184,8 @@ static void PrepareSave(ScriptState *pSS) {
     PrepareScriptState(pSS);
 }
 
-#if defined(OPENBLOOD_TARGET_PS2)
-// 0x001fddc4: FixupData (1396 bytes)
-static void FixupData(uint16 *pFixup, char *pBlock, bool bUndo, bool bLoading) {
-    if (!pBlock) {
-        return;
-    }
-    if (!pFixup) {
-        return;
-    }
-    ScriptEngine::AllocSize(pBlock);
-    for (;;) {
-        int lCode = *pFixup++;
-        if (lCode == FIXUP_END) {
-            break;
-        }
-        int lStart = *pFixup++;
-        int lEnd = *pFixup++;
-        uint32 *pSt = reinterpret_cast<uint32 *>(pBlock + lStart);
-        uint32 *pEn = reinterpret_cast<uint32 *>(pBlock + lEnd);
-        switch (lCode) {
-        case FIXUP_STRINGS:
-            for (; pSt < pEn; pSt++) {
-                if (bLoading || bUndo) {
-                    if (static_cast<int>(*pSt) < 0) {
-                        *pSt = reinterpret_cast<uintptr>(ScriptEngine::GetAddressInScriptCode(*pSt));
-                    } else if (bLoading) {
-                        *pSt = reinterpret_cast<uintptr>(s_pLoadEntries[*pSt].m_pAddr);
-                    } else if (bUndo) {
-                        *pSt = reinterpret_cast<uintptr>((*g_pSaveTable)[*pSt].m_pAddr);
-                    }
-                } else if (ScriptEngine::IsScriptCode(reinterpret_cast<void *>(*pSt))) {
-                    *pSt = ScriptEngine::GetOffsetInScriptCode(reinterpret_cast<void *>(*pSt));
-                } else {
-                    *pSt = (*g_pSavedPointersMap)[reinterpret_cast<void *>(*pSt)];
-                }
-            }
-            break;
-        case FIXUP_SCRIPTSTATES:
-            for (; pSt < pEn; pSt++) {
-                if (bLoading) {
-                    *pSt = reinterpret_cast<uintptr>(s_pLoadEntries[*pSt].m_pAddr);
-                } else if (bUndo) {
-                    *pSt = reinterpret_cast<uintptr>((*g_pSaveTable)[*pSt].m_pAddr);
-                } else {
-                    *pSt = (*g_pSavedPointersMap)[reinterpret_cast<void *>(*pSt)];
-                }
-            }
-            break;
-        case FIXUP_CODEPOINTERS:
-        case FIXUP_CODEPOINTERS_ALT:
-            for (; pSt < pEn; pSt++) {
-                if (bLoading || bUndo) {
-                    *pSt = reinterpret_cast<uintptr>(ScriptEngine::GetAddressInScriptCode(*pSt));
-                } else {
-                    *pSt = ScriptEngine::GetOffsetInScriptCode(reinterpret_cast<void *>(*pSt));
-                }
-            }
-            break;
-        case FIXUP_ENTERS:
-            if (bLoading || bUndo) {
-                if (pSt[FIXUP_ENTERS_BLOCK]) {
-                    if (bLoading) {
-                        pSt[FIXUP_ENTERS_BLOCK] = reinterpret_cast<uintptr>(s_pLoadEntries[pSt[FIXUP_ENTERS_BLOCK]].m_pAddr);
-                    } else if (bUndo) {
-                        pSt[FIXUP_ENTERS_BLOCK] = reinterpret_cast<uintptr>((*g_pSaveTable)[pSt[FIXUP_ENTERS_BLOCK]].m_pAddr);
-                    }
-                }
-                pSt[FIXUP_ENTERS_FIRSTCODE] =
-                    reinterpret_cast<uintptr>(ScriptEngine::GetAddressInScriptCode(pSt[FIXUP_ENTERS_FIRSTCODE]));
-                pSt[FIXUP_ENTERS_SECONDCODE] =
-                    reinterpret_cast<uintptr>(ScriptEngine::GetAddressInScriptCode(pSt[FIXUP_ENTERS_SECONDCODE]));
-            } else {
-                if (pSt[FIXUP_ENTERS_BLOCK]) {
-                    pSt[FIXUP_ENTERS_BLOCK] = (*g_pSavedPointersMap)[reinterpret_cast<void *>(pSt[FIXUP_ENTERS_BLOCK])];
-                }
-                pSt[FIXUP_ENTERS_FIRSTCODE] =
-                    ScriptEngine::GetOffsetInScriptCode(reinterpret_cast<void *>(pSt[FIXUP_ENTERS_FIRSTCODE]));
-                pSt[FIXUP_ENTERS_SECONDCODE] =
-                    ScriptEngine::GetOffsetInScriptCode(reinterpret_cast<void *>(pSt[FIXUP_ENTERS_SECONDCODE]));
-            }
-            break;
-        case FIXUP_EVENTREFS:
-            for (; pSt < pEn; pSt += 2) {
-                if (!pSt[1]) {
-                    continue;
-                }
-                if (bLoading) {
-                    const SaveRefEntry &sre = s_pLoadEntries[pSt[1]];
-                    pSt[1] = reinterpret_cast<uintptr>(
-                        static_cast<char *>(s_pLoadEntries[reinterpret_cast<uintptr>(sre.m_pExtra)].m_pAddr) + reinterpret_cast<uintptr>(sre.m_pAddr));
-                } else if (bUndo) {
-                    const SaveRefEntry &sre = (*g_pSaveTable)[pSt[1]];
-                    pSt[1] = reinterpret_cast<uintptr>(
-                        static_cast<char *>((*g_pSaveTable)[reinterpret_cast<uintptr>(sre.m_pExtra)].m_pAddr) + reinterpret_cast<uintptr>(sre.m_pAddr));
-                } else {
-                    pSt[1] = (*g_pSavedPointersMap)[reinterpret_cast<void *&>(pSt[1])];
-                }
-            }
-            break;
-        }
-    }
-}
-#else
+// The enter frame begins with the ordinary local-variable header. Its pointers
+// occupy native slots in memory and hold table indices or code offsets during a save.
 struct ScriptStateEnters {
     LocalVarEntry m_Header;
     const STATECONTROLLER **m_ppEnters;
@@ -1272,26 +1195,33 @@ struct ScriptStateEnters {
     const STATECONTROLLER *m_pPrevious;
 };
 
-static void *SavedBlock(uintptr lIndex, bool bLoading) {
-    return bLoading ? s_pLoadEntries[lIndex].m_pAddr : (*g_pSaveTable)[lIndex].m_pAddr;
+#if defined(OPENBLOOD_TARGET_PS2)
+#define ENTERS_WORD(member) ((unsigned int)&(((ScriptStateEnters *)0)->member) / sizeof(uintptr))
+typedef char check_enters_block[(ENTERS_WORD(m_ppEnters) == FIXUP_ENTERS_BLOCK) ? 1 : -1];
+typedef char check_enters_target[(ENTERS_WORD(m_pTarget) == FIXUP_ENTERS_FIRSTCODE) ? 1 : -1];
+typedef char check_enters_previous[(ENTERS_WORD(m_pPrevious) == FIXUP_ENTERS_SECONDCODE) ? 1 : -1];
+#undef ENTERS_WORD
+#endif
+
+static inline void RestoreController(const STATECONTROLLER *&pController) {
+    pController = static_cast<const STATECONTROLLER *>(ScriptEngine::GetAddressInScriptCode(reinterpret_cast<uintptr>(pController)));
 }
 
-static void SaveCodeSlot(uintptr &lSlot) {
-    lSlot = ScriptEngine::GetOffsetInScriptCode(reinterpret_cast<void *>(lSlot));
+static inline void SaveController(const STATECONTROLLER *&pController) {
+    pController = reinterpret_cast<const STATECONTROLLER *>(static_cast<uintptr>(ScriptEngine::GetOffsetInScriptCode(pController)));
 }
 
-static void RestoreCodeSlot(uintptr &lSlot) {
-    lSlot = reinterpret_cast<uintptr>(ScriptEngine::GetAddressInScriptCode(lSlot));
-}
-
+// 0x001fddc4: FixupData (1396 bytes)
+// Saving replaces pointers in place. Undo restores from the live save table,
+// while loading reads from the newly allocated blocks in s_pLoadEntries.
 static void FixupData(uint16 *pFixup, char *pBlock, bool bUndo, bool bLoading) {
-    if (!pBlock) {
+    if (!pBlock || !pFixup) {
         return;
     }
-    if (!pFixup) {
-        return;
-    }
-    bool bRestore = bLoading || bUndo;
+#if defined(OPENBLOOD_TARGET_PS2)
+    // The original queries the allocation size here and discards the result.
+    ScriptEngine::AllocSize(pBlock);
+#endif
     for (;;) {
         int lCode = *pFixup++;
         if (lCode == FIXUP_END) {
@@ -1299,83 +1229,91 @@ static void FixupData(uint16 *pFixup, char *pBlock, bool bUndo, bool bLoading) {
         }
         int lStart = *pFixup++;
         int lEnd = *pFixup++;
-        uintptr *pSt = reinterpret_cast<uintptr *>(pBlock + lStart);
-        uintptr *pEn = reinterpret_cast<uintptr *>(pBlock + lEnd);
+        uintptr *pSlot = reinterpret_cast<uintptr *>(pBlock + lStart);
+        uintptr *pEnd = reinterpret_cast<uintptr *>(pBlock + lEnd);
         switch (lCode) {
         case FIXUP_STRINGS:
-            for (; pSt < pEn; pSt++) {
-                if (bRestore) {
-                    if (static_cast<int32>(*pSt) < 0) {
-                        RestoreCodeSlot(*pSt);
-                    } else {
-                        *pSt = reinterpret_cast<uintptr>(SavedBlock(*pSt, bLoading));
+            for (; pSlot < pEnd; pSlot++) {
+                if (bLoading || bUndo) {
+                    if (static_cast<int32>(*pSlot) < 0) {
+                        *pSlot = reinterpret_cast<uintptr>(ScriptEngine::GetAddressInScriptCode(*pSlot));
+                    } else if (bLoading) {
+                        *pSlot = reinterpret_cast<uintptr>(s_pLoadEntries[*pSlot].m_pAddr);
+                    } else if (bUndo) {
+                        *pSlot = reinterpret_cast<uintptr>((*g_pSaveTable)[*pSlot].m_pAddr);
                     }
-                } else if (ScriptEngine::IsScriptCode(reinterpret_cast<void *>(*pSt))) {
-                    SaveCodeSlot(*pSt);
+                } else if (ScriptEngine::IsScriptCode(reinterpret_cast<void *>(*pSlot))) {
+                    *pSlot = ScriptEngine::GetOffsetInScriptCode(reinterpret_cast<void *>(*pSlot));
                 } else {
-                    *pSt = (*g_pSavedPointersMap)[reinterpret_cast<void *>(*pSt)];
+                    *pSlot = (*g_pSavedPointersMap)[reinterpret_cast<void *>(*pSlot)];
                 }
             }
             break;
         case FIXUP_SCRIPTSTATES:
-            for (; pSt < pEn; pSt++) {
-                if (bRestore) {
-                    *pSt = reinterpret_cast<uintptr>(SavedBlock(*pSt, bLoading));
+            for (; pSlot < pEnd; pSlot++) {
+                if (bLoading) {
+                    *pSlot = reinterpret_cast<uintptr>(s_pLoadEntries[*pSlot].m_pAddr);
+                } else if (bUndo) {
+                    *pSlot = reinterpret_cast<uintptr>((*g_pSaveTable)[*pSlot].m_pAddr);
                 } else {
-                    *pSt = (*g_pSavedPointersMap)[reinterpret_cast<void *>(*pSt)];
+                    *pSlot = (*g_pSavedPointersMap)[reinterpret_cast<void *>(*pSlot)];
                 }
             }
             break;
         case FIXUP_CODEPOINTERS:
         case FIXUP_CODEPOINTERS_ALT:
-            for (; pSt < pEn; pSt++) {
-                if (bRestore) {
-                    RestoreCodeSlot(*pSt);
+            for (; pSlot < pEnd; pSlot++) {
+                if (bLoading || bUndo) {
+                    *pSlot = reinterpret_cast<uintptr>(ScriptEngine::GetAddressInScriptCode(*pSlot));
                 } else {
-                    SaveCodeSlot(*pSt);
+                    *pSlot = ScriptEngine::GetOffsetInScriptCode(reinterpret_cast<void *>(*pSlot));
                 }
             }
             break;
         case FIXUP_ENTERS: {
-            ScriptStateEnters *pEnters = reinterpret_cast<ScriptStateEnters *>(pSt);
-            uintptr &lBlock = reinterpret_cast<uintptr &>(pEnters->m_ppEnters);
-            uintptr &lTarget = reinterpret_cast<uintptr &>(pEnters->m_pTarget);
-            uintptr &lPrevious = reinterpret_cast<uintptr &>(pEnters->m_pPrevious);
-            if (bRestore) {
-                if (lBlock) {
-                    lBlock = reinterpret_cast<uintptr>(SavedBlock(lBlock, bLoading));
+            ScriptStateEnters *pEnters = reinterpret_cast<ScriptStateEnters *>(pSlot);
+            if (bLoading || bUndo) {
+                if (pEnters->m_ppEnters) {
+                    uintptr lIndex = reinterpret_cast<uintptr>(pEnters->m_ppEnters);
+                    if (bLoading) {
+                        pEnters->m_ppEnters = static_cast<const STATECONTROLLER **>(s_pLoadEntries[lIndex].m_pAddr);
+                    } else if (bUndo) {
+                        pEnters->m_ppEnters = static_cast<const STATECONTROLLER **>((*g_pSaveTable)[lIndex].m_pAddr);
+                    }
                 }
-                RestoreCodeSlot(lTarget);
-                RestoreCodeSlot(lPrevious);
+                RestoreController(pEnters->m_pTarget);
+                RestoreController(pEnters->m_pPrevious);
             } else {
-                if (lBlock) {
-                    lBlock = (*g_pSavedPointersMap)[reinterpret_cast<void *>(lBlock)];
+                if (pEnters->m_ppEnters) {
+                    pEnters->m_ppEnters = reinterpret_cast<const STATECONTROLLER **>(static_cast<uintptr>((*g_pSavedPointersMap)[pEnters->m_ppEnters]));
                 }
-                SaveCodeSlot(lTarget);
-                SaveCodeSlot(lPrevious);
+                SaveController(pEnters->m_pTarget);
+                SaveController(pEnters->m_pPrevious);
             }
             break;
         }
         case FIXUP_EVENTREFS:
-            for (ZSC_EVENT *pEvent = reinterpret_cast<ZSC_EVENT *>(pSt); pEvent < reinterpret_cast<ZSC_EVENT *>(pEn);
-                pEvent++) {
-                uintptr &lData = reinterpret_cast<uintptr &>(pEvent->pData);
-                if (!lData) {
+            // An event payload is an offset inside its owner's block. m_pExtra identifies the owner.
+            for (ZSC_EVENT *pEvent = reinterpret_cast<ZSC_EVENT *>(pSlot); pEvent < reinterpret_cast<ZSC_EVENT *>(pEnd); pEvent++) {
+                if (!pEvent->pData) {
                     continue;
                 }
-                if (bRestore) {
-                    const SaveRefEntry &sre = bLoading ? s_pLoadEntries[lData] : (*g_pSaveTable)[lData];
-                    char *pOwner = static_cast<char *>(SavedBlock(reinterpret_cast<uintptr>(sre.m_pExtra), bLoading));
-                    lData = reinterpret_cast<uintptr>(pOwner + reinterpret_cast<uintptr>(sre.m_pAddr));
+                if (bLoading) {
+                    const SaveRefEntry &entry = s_pLoadEntries[reinterpret_cast<uintptr>(pEvent->pData)];
+                    char *pOwner = static_cast<char *>(s_pLoadEntries[reinterpret_cast<uintptr>(entry.m_pExtra)].m_pAddr);
+                    pEvent->pData = pOwner + reinterpret_cast<uintptr>(entry.m_pAddr);
+                } else if (bUndo) {
+                    const SaveRefEntry &entry = (*g_pSaveTable)[reinterpret_cast<uintptr>(pEvent->pData)];
+                    char *pOwner = static_cast<char *>((*g_pSaveTable)[reinterpret_cast<uintptr>(entry.m_pExtra)].m_pAddr);
+                    pEvent->pData = pOwner + reinterpret_cast<uintptr>(entry.m_pAddr);
                 } else {
-                    lData = (*g_pSavedPointersMap)[pEvent->pData];
+                    pEvent->pData = reinterpret_cast<void *>(static_cast<uintptr>((*g_pSavedPointersMap)[pEvent->pData]));
                 }
             }
             break;
         }
     }
 }
-#endif
 
 // 0x001fe338: FixupSaveTable (3156 bytes)
 static void FixupSaveTable(bool bUndo) {
@@ -1397,10 +1335,8 @@ static void FixupSaveTable(bool bUndo) {
             } else {
                 pLVE->m_pFunctionController = static_cast<const FUNCTIONCONTROLLER *>(
                     ScriptEngine::GetAddressInScriptCode(reinterpret_cast<REF>(pLVE->m_pFunctionController)));
-                pLVE->m_pNextVariables = static_cast<LocalVarEntry *>(
-                    (*g_pSaveTable)[reinterpret_cast<uintptr>(pLVE->m_pNextVariables)].m_pAddr);
-                pLVE->m_pPrevVariables = static_cast<LocalVarEntry *>(
-                    (*g_pSaveTable)[reinterpret_cast<uintptr>(pLVE->m_pPrevVariables)].m_pAddr);
+                UndoBlockPointer(pLVE->m_pNextVariables);
+                UndoBlockPointer(pLVE->m_pPrevVariables);
                 FixupData(static_cast<uint16 *>(const_cast<void *>(sre.m_pExtra)), reinterpret_cast<char *>(pLVE), true, false);
             }
             break;
@@ -1432,10 +1368,10 @@ static void FixupSaveTable(bool bUndo) {
                 }
                 pSS->m_pMessageCue = reinterpret_cast<MessageCue *>((*g_pSavedPointersMap)[pSS->m_pMessageCue]);
             } else {
-                pSS->m_pAlienCall = static_cast<ScriptState *>((*g_pSaveTable)[reinterpret_cast<uintptr>(pSS->m_pAlienCall)].m_pAddr);
-                pSS->m_pVariables = static_cast<LocalVarEntry *>((*g_pSaveTable)[reinterpret_cast<uintptr>(pSS->m_pVariables)].m_pAddr);
-                pSS->m_pStateVariables = (*g_pSaveTable)[reinterpret_cast<uintptr>(pSS->m_pStateVariables)].m_pAddr;
-                pSS->m_pScriptVariables = (*g_pSaveTable)[reinterpret_cast<uintptr>(pSS->m_pScriptVariables)].m_pAddr;
+                UndoBlockPointer(pSS->m_pAlienCall);
+                UndoBlockPointer(pSS->m_pVariables);
+                UndoBlockPointer(pSS->m_pStateVariables);
+                UndoBlockPointer(pSS->m_pScriptVariables);
                 pSS->m_pFunctionsVirtualTable =
                     ScriptEngine::GetAddressInScriptCode(reinterpret_cast<REF>(pSS->m_pFunctionsVirtualTable));
                 pSS->m_pStateController = static_cast<const STATECONTROLLER *>(
@@ -1446,14 +1382,13 @@ static void FixupSaveTable(bool bUndo) {
                     ScriptEngine::GetAddressInScriptCode(reinterpret_cast<REF>(pSS->m_pPreviousStateController)));
                 pSS->m_pCreator = static_cast<const SCRIPTCREATOR *>(
                     ScriptEngine::GetAddressInScriptCode(reinterpret_cast<REF>(pSS->m_pCreator)));
-                pSS->m_pAsyncCall = static_cast<AsyncCall_Struct *>((*g_pSaveTable)[reinterpret_cast<uintptr>(pSS->m_pAsyncCall)].m_pAddr);
+                UndoBlockPointer(pSS->m_pAsyncCall);
                 if (pSS->m_pAsyncCall) {
-                    pSS->m_pAsyncCallLast = static_cast<AsyncCall_Struct *>(
-                        (*g_pSaveTable)[reinterpret_cast<uintptr>(pSS->m_pAsyncCallLast)].m_pAddr);
+                    UndoBlockPointer(pSS->m_pAsyncCallLast);
                 } else {
                     pSS->m_pAsyncCallLast = 0;
                 }
-                pSS->m_pMessageCue = static_cast<MessageCue *>((*g_pSaveTable)[reinterpret_cast<uintptr>(pSS->m_pMessageCue)].m_pAddr);
+                UndoBlockPointer(pSS->m_pMessageCue);
             }
             break;
         }
@@ -1485,8 +1420,8 @@ static void FixupSaveTable(bool bUndo) {
                 pAsync->m_pNext = reinterpret_cast<AsyncCall_Struct *>((*g_pSavedPointersMap)[pAsync->m_pNext]);
                 pAsync->m_pLVE = reinterpret_cast<LocalVarEntry *>((*g_pSavedPointersMap)[pAsync->m_pLVE]);
             } else {
-                pAsync->m_pNext = static_cast<AsyncCall_Struct *>((*g_pSaveTable)[reinterpret_cast<uintptr>(pAsync->m_pNext)].m_pAddr);
-                pAsync->m_pLVE = static_cast<LocalVarEntry *>((*g_pSaveTable)[reinterpret_cast<uintptr>(pAsync->m_pLVE)].m_pAddr);
+                UndoBlockPointer(pAsync->m_pNext);
+                UndoBlockPointer(pAsync->m_pLVE);
             }
             break;
         }
@@ -1516,8 +1451,8 @@ static void FixupSaveTable(bool bUndo) {
                 pMessageCue->m_pLast = reinterpret_cast<MessageCue *>((*g_pSavedPointersMap)[pMessageCue->m_pLast]);
                 pMessageCue->m_pNext = reinterpret_cast<MessageCue *>((*g_pSavedPointersMap)[pMessageCue->m_pNext]);
             } else {
-                pMessageCue->m_pLast = static_cast<MessageCue *>((*g_pSaveTable)[reinterpret_cast<uintptr>(pMessageCue->m_pLast)].m_pAddr);
-                pMessageCue->m_pNext = static_cast<MessageCue *>((*g_pSaveTable)[reinterpret_cast<uintptr>(pMessageCue->m_pNext)].m_pAddr);
+                UndoBlockPointer(pMessageCue->m_pLast);
+                UndoBlockPointer(pMessageCue->m_pNext);
             }
             break;
         }
@@ -1528,15 +1463,9 @@ static void FixupSaveTable(bool bUndo) {
     }
 }
 
-static void PrepareScriptState(ScriptState *pSS);
-
-#if defined(OPENBLOOD_TARGET_PS2)
 // 0x001fef8c: PrepareData (1572 bytes)
 static void PrepareData(uint16 *pFixup, char *pBlock) {
-    if (!pBlock) {
-        return;
-    }
-    if (!pFixup) {
+    if (!pBlock || !pFixup) {
         return;
     }
     const int32 lLength = ScriptEngine::AllocSize(pBlock);
@@ -1547,158 +1476,83 @@ static void PrepareData(uint16 *pFixup, char *pBlock) {
         }
         int lStart = *pFixup++;
         int lEnd = *pFixup++;
-        uint32 *pSt = reinterpret_cast<uint32 *>(pBlock + lStart);
-        uint32 *pEn = reinterpret_cast<uint32 *>(pBlock + lEnd);
+        uintptr *pSlot = reinterpret_cast<uintptr *>(pBlock + lStart);
+        uintptr *pEnd = reinterpret_cast<uintptr *>(pBlock + lEnd);
         switch (lCode) {
         case FIXUP_STRINGS:
-            for (; pSt < pEn; pSt++) {
-                const char *pString = reinterpret_cast<const char *>(*pSt);
+            for (; pSlot < pEnd; pSlot++) {
+                const char *pString = reinterpret_cast<const char *>(*pSlot);
                 if (pString && !ScriptEngine::IsScriptCode(pString)) {
-                    SaveRefEntry sre = { const_cast<char *>(pString), strlen(pString) + 1, SRT_DYNSTRING, 0 };
-                    REF res = g_pSaveTable->size();
-                    g_pSaveTable->push_back(sre);
-                    (*g_pSavedPointersMap)[static_cast<void *>(const_cast<char *>(pString))] = res;
-                }
-            }
-            break;
-        case FIXUP_ENTERS:
-            if (!pSt[FIXUP_ENTERS_BLOCK]) {
-                return;
-            }
-            if (!(*g_pSavedPointersMap)[reinterpret_cast<void *>(pSt[FIXUP_ENTERS_BLOCK])]) {
-                SaveRefEntry sre = { reinterpret_cast<void *>(pSt[FIXUP_ENTERS_BLOCK]),
-                    ScriptEngine::AllocSize(reinterpret_cast<void *>(pSt[FIXUP_ENTERS_BLOCK])), SRT_ENTERS, 0 };
-                REF res = g_pSaveTable->size();
-                g_pSaveTable->push_back(sre);
-                (*g_pSavedPointersMap)[reinterpret_cast<void *&>(pSt[FIXUP_ENTERS_BLOCK])] = res;
-            }
-            break;
-        case FIXUP_EVENTREFS:
-            for (; pSt < pEn; pSt += 2) {
-                if (pSt[1]) {
-                    int lOffset = reinterpret_cast<char *>(pSt[1]) - pBlock;
-                    if (lOffset >= 0 && lOffset < lLength) {
-                        SaveRefEntry sre = { reinterpret_cast<void *>(lOffset), 0, SRT_EVENTREF,
-                            reinterpret_cast<const void *>((*g_pSavedPointersMap)[pBlock]) };
-                        REF res = g_pSaveTable->size();
-                        g_pSaveTable->push_back(sre);
-                        (*g_pSavedPointersMap)[reinterpret_cast<void *>(pSt[1])] = res;
-                    }
-                }
-            }
-            break;
-        case FIXUP_SCRIPTSTATES:
-            for (; pSt < pEn; pSt++) {
-                ScriptState *pSS = reinterpret_cast<ScriptState *>(*pSt);
-                if (s_pCurrentSaveGameObject->IsValidThread(pSS)) {
-                    PrepareScriptState(reinterpret_cast<ScriptState *>(*pSt));
-                } else {
-                    *pSt = 0;
-                }
-            }
-            break;
-        }
-    }
-}
-#else
-static void PrepareData(uint16 *pFixup, char *pBlock) {
-    if (!pBlock) {
-        return;
-    }
-    if (!pFixup) {
-        return;
-    }
-    const int32 lLength = ScriptEngine::AllocSize(pBlock);
-    for (;;) {
-        int lCode = *pFixup++;
-        if (lCode == FIXUP_END) {
-            break;
-        }
-        int lStart = *pFixup++;
-        int lEnd = *pFixup++;
-        uintptr *pSt = reinterpret_cast<uintptr *>(pBlock + lStart);
-        uintptr *pEn = reinterpret_cast<uintptr *>(pBlock + lEnd);
-        switch (lCode) {
-        case FIXUP_STRINGS:
-            for (; pSt < pEn; pSt++) {
-                const char *pString = reinterpret_cast<const char *>(*pSt);
-                if (pString && !ScriptEngine::IsScriptCode(pString)) {
-                    SaveRefEntry sre = { const_cast<char *>(pString), static_cast<uint32>(strlen(pString) + 1), SRT_DYNSTRING, 0 };
-                    REF res = g_pSaveTable->size();
-                    g_pSaveTable->push_back(sre);
-                    (*g_pSavedPointersMap)[static_cast<void *>(const_cast<char *>(pString))] = res;
+                    SaveRefEntry entry = { const_cast<char *>(pString), static_cast<uint32>(strlen(pString) + 1), SRT_DYNSTRING, 0 };
+                    REF index = g_pSaveTable->size();
+                    g_pSaveTable->push_back(entry);
+                    (*g_pSavedPointersMap)[static_cast<void *>(const_cast<char *>(pString))] = index;
                 }
             }
             break;
         case FIXUP_ENTERS: {
-            void *pBlockOfEnters = reinterpret_cast<ScriptStateEnters *>(pSt)->m_ppEnters;
-            if (!pBlockOfEnters) {
+            ScriptStateEnters *pEnters = reinterpret_cast<ScriptStateEnters *>(pSlot);
+            if (!pEnters->m_ppEnters) {
                 return;
             }
-            if (!(*g_pSavedPointersMap)[pBlockOfEnters]) {
-                SaveRefEntry sre = { pBlockOfEnters, ScriptEngine::AllocSize(pBlockOfEnters), SRT_ENTERS, 0 };
-                REF res = g_pSaveTable->size();
-                g_pSaveTable->push_back(sre);
-                (*g_pSavedPointersMap)[pBlockOfEnters] = res;
+            if (!(*g_pSavedPointersMap)[pEnters->m_ppEnters]) {
+                SaveRefEntry entry = { pEnters->m_ppEnters, ScriptEngine::AllocSize(pEnters->m_ppEnters), SRT_ENTERS, 0 };
+                REF index = g_pSaveTable->size();
+                g_pSaveTable->push_back(entry);
+                (*g_pSavedPointersMap)[reinterpret_cast<void *&>(pEnters->m_ppEnters)] = index;
             }
             break;
         }
         case FIXUP_EVENTREFS:
-            for (ZSC_EVENT *pEvent = reinterpret_cast<ZSC_EVENT *>(pSt); pEvent < reinterpret_cast<ZSC_EVENT *>(pEn);
+            for (ZSC_EVENT *pEvent = reinterpret_cast<ZSC_EVENT *>(pSlot); pEvent < reinterpret_cast<ZSC_EVENT *>(pEnd);
                 pEvent++) {
-                if (pEvent->pData) {
-                    intptr lOffset = static_cast<char *>(pEvent->pData) - pBlock;
-                    if (lOffset >= 0 && lOffset < lLength) {
-                        SaveRefEntry sre = { reinterpret_cast<void *>(lOffset), 0, SRT_EVENTREF,
-                            reinterpret_cast<const void *>(static_cast<uintptr>((*g_pSavedPointersMap)[pBlock])) };
-                        REF res = g_pSaveTable->size();
-                        g_pSaveTable->push_back(sre);
-                        (*g_pSavedPointersMap)[pEvent->pData] = res;
-                    }
+                if (!pEvent->pData) {
+                    continue;
+                }
+                intptr lOffset = static_cast<char *>(pEvent->pData) - pBlock;
+                if (lOffset >= 0 && lOffset < lLength) {
+                    SaveRefEntry entry = { reinterpret_cast<void *>(lOffset), 0, SRT_EVENTREF,
+                        reinterpret_cast<const void *>(static_cast<uintptr>((*g_pSavedPointersMap)[pBlock])) };
+                    REF index = g_pSaveTable->size();
+                    g_pSaveTable->push_back(entry);
+                    void *pData = pEvent->pData;
+                    (*g_pSavedPointersMap)[pData] = index;
                 }
             }
             break;
         case FIXUP_SCRIPTSTATES:
-            for (; pSt < pEn; pSt++) {
-                ScriptState *pSS = reinterpret_cast<ScriptState *>(*pSt);
-                if (s_pCurrentSaveGameObject->IsValidThread(pSS)) {
-                    PrepareScriptState(pSS);
+            for (; pSlot < pEnd; pSlot++) {
+                ScriptState **ppState = reinterpret_cast<ScriptState **>(pSlot);
+                if (s_pCurrentSaveGameObject->IsValidThread(*ppState)) {
+                    PrepareScriptState(*ppState);
                 } else {
-                    *pSt = 0;
+                    *ppState = 0;
                 }
             }
             break;
         }
     }
 }
-#endif
-
-// Every entry of a thread's local-variable chain is committed with the size it
-// occupies in save memory and the string-offset table of its controller; the
-// entries it links to are committed as well.
-static void PrepareData(uint16 *pFixup, char *pBlock);
 
 // 0x001ff5b0: PrepareVariables (576 bytes)
+// Store each frame with its controller's fixup table before visiting either neighbour.
 static void PrepareVariables(LocalVarEntry *pVars) {
-    if (!pVars) {
-        return;
-    }
-    if ((*g_pSavedPointersMap)[pVars]) {
+    if (!pVars || (*g_pSavedPointersMap)[pVars]) {
         return;
     }
     const FUNCTIONCONTROLLER *pFC = pVars->m_pFunctionController;
-    SaveRefEntry sre;
-    sre.m_lSize = ScriptEngine::AllocSize(pVars);
-    sre.m_srt = SRT_VARIABLES;
-    sre.m_pAddr = pVars;
-    sre.m_pExtra = pFC ? pFC->m_lStringOffsets : 0;
-    REF res = g_pSaveTable->size();
-    g_pSaveTable->push_back(sre);
-    (*g_pSavedPointersMap)[pVars] = res;
+    SaveRefEntry entry;
+    entry.m_lSize = ScriptEngine::AllocSize(pVars);
+    entry.m_srt = SRT_VARIABLES;
+    entry.m_pAddr = pVars;
+    entry.m_pExtra = pFC ? pFC->m_lStringOffsets : 0;
+    REF index = g_pSaveTable->size();
+    g_pSaveTable->push_back(entry);
+    (*g_pSavedPointersMap)[pVars] = index;
     PrepareVariables(pVars->m_pNextVariables);
     PrepareVariables(pVars->m_pPrevVariables);
     if (pFC) {
-        PrepareData(pFC->m_lStringOffsets, static_cast<char *>(sre.m_pAddr));
+        PrepareData(pFC->m_lStringOffsets, static_cast<char *>(entry.m_pAddr));
     }
 }
 
@@ -1706,26 +1560,23 @@ static void PrepareVariables(LocalVarEntry *pVars) {
 // A state variable block is committed with its controller chain's string
 // offsets; levels below two belong to the creator and are already covered.
 static void PrepareStateVariables(ScriptState *pSS) {
-    if (!pSS->m_pStateVariables) {
-        return;
-    }
-    if ((*g_pSavedPointersMap)[pSS->m_pStateVariables]) {
+    if (!pSS->m_pStateVariables || (*g_pSavedPointersMap)[pSS->m_pStateVariables]) {
         return;
     }
     const STATECONTROLLER *pStateController = pSS->m_pStateController;
-    REF res = g_pSaveTable->size();
-    SaveRefEntry sre;
-    sre.m_pAddr = pSS->m_pStateVariables;
-    sre.m_lSize = pSS->m_pCreator->m_lStateVariablesSize;
-    sre.m_srt = SRT_STATEVARIABLES;
-    sre.m_pExtra = pStateController;
-    g_pSaveTable->push_back(sre);
-    (*g_pSavedPointersMap)[pSS->m_pStateVariables] = res;
+    REF index = g_pSaveTable->size();
+    SaveRefEntry entry;
+    entry.m_pAddr = pSS->m_pStateVariables;
+    entry.m_lSize = pSS->m_pCreator->m_lStateVariablesSize;
+    entry.m_srt = SRT_STATEVARIABLES;
+    entry.m_pExtra = pStateController;
+    g_pSaveTable->push_back(entry);
+    (*g_pSavedPointersMap)[pSS->m_pStateVariables] = index;
     while (pStateController) {
         if (pStateController->m_lLevel < 2) {
             break;
         }
-        PrepareData(pStateController->m_lStringOffsets, static_cast<char *>(sre.m_pAddr));
+        PrepareData(pStateController->m_lStringOffsets, static_cast<char *>(entry.m_pAddr));
         pStateController = pStateController->m_pParent;
     }
 }
@@ -1734,24 +1585,21 @@ static void PrepareStateVariables(ScriptState *pSS) {
 // A script variable block is shared by every state of the thread, so it is
 // committed once with the string offsets of the whole creator chain.
 static void PrepareScriptVariables(ScriptState *pSS) {
-    if (!pSS->m_pScriptVariables) {
-        return;
-    }
-    if ((*g_pSavedPointersMap)[pSS->m_pScriptVariables]) {
+    if (!pSS->m_pScriptVariables || (*g_pSavedPointersMap)[pSS->m_pScriptVariables]) {
         return;
     }
     const SCRIPTCREATOR *pCreator = pSS->m_pCreator;
     const STATECONTROLLER *pStateController = pCreator->m_pStateController;
-    REF res = g_pSaveTable->size();
-    SaveRefEntry sre;
-    sre.m_pAddr = pSS->m_pScriptVariables;
-    sre.m_lSize = pCreator->m_lScriptVariablesSize;
-    sre.m_srt = SRT_SCRIPTVARIABLES;
-    sre.m_pExtra = pStateController;
-    g_pSaveTable->push_back(sre);
-    (*g_pSavedPointersMap)[pSS->m_pScriptVariables] = res;
+    REF index = g_pSaveTable->size();
+    SaveRefEntry entry;
+    entry.m_pAddr = pSS->m_pScriptVariables;
+    entry.m_lSize = pCreator->m_lScriptVariablesSize;
+    entry.m_srt = SRT_SCRIPTVARIABLES;
+    entry.m_pExtra = pStateController;
+    g_pSaveTable->push_back(entry);
+    (*g_pSavedPointersMap)[pSS->m_pScriptVariables] = index;
     while (pStateController) {
-        PrepareData(pStateController->m_lStringOffsets, static_cast<char *>(sre.m_pAddr));
+        PrepareData(pStateController->m_lStringOffsets, static_cast<char *>(entry.m_pAddr));
         pStateController = pStateController->m_pParent;
     }
 }
@@ -1760,64 +1608,51 @@ static void PrepareScriptVariables(ScriptState *pSS) {
 // An async call commits its own block, then the calls queued behind it and the
 // local variables its controller owns.
 static void PrepareAsyncCall(AsyncCall_Struct *pAsync) {
-    if (!pAsync) {
+    if (!pAsync || (*g_pSavedPointersMap)[pAsync]) {
         return;
     }
-    if ((*g_pSavedPointersMap)[pAsync]) {
-        return;
-    }
-    SaveRefEntry sre;
-    sre.m_lSize = ScriptEngine::AllocSize(pAsync);
-    sre.m_pAddr = pAsync;
-    sre.m_srt = SRT_ASYNCCALL_STRUCT;
-    sre.m_pExtra = 0;
-    REF res = g_pSaveTable->size();
+    SaveRefEntry entry;
+    entry.m_lSize = ScriptEngine::AllocSize(pAsync);
+    entry.m_pAddr = pAsync;
+    entry.m_srt = SRT_ASYNCCALL_STRUCT;
+    entry.m_pExtra = 0;
+    REF index = g_pSaveTable->size();
     LocalVarEntry *pVars = pAsync->m_pLVE;
-    g_pSaveTable->push_back(sre);
-    (*g_pSavedPointersMap)[pAsync] = res;
+    g_pSaveTable->push_back(entry);
+    (*g_pSavedPointersMap)[pAsync] = index;
     PrepareAsyncCall(pAsync->m_pNext);
     PrepareVariables(pVars);
 }
 
 // 0x001ffe68: PrepareMessageCue (532 bytes)
-// A message cue and everything chained to it is committed as one save block.
+// Each cue is a separate block. Register it before following the tail and next links.
 static void PrepareMessageCue(MessageCue *pMessageCue) {
-    if (!pMessageCue) {
+    if (!pMessageCue || (*g_pSavedPointersMap)[pMessageCue]) {
         return;
     }
-    if ((*g_pSavedPointersMap)[pMessageCue]) {
-        return;
-    }
-    SaveRefEntry sre;
-    sre.m_lSize = ScriptEngine::AllocSize(pMessageCue);
-    sre.m_pAddr = pMessageCue;
-    sre.m_srt = SRT_MESSAGECUE;
-    sre.m_pExtra = 0;
-    REF res = g_pSaveTable->size();
-    g_pSaveTable->push_back(sre);
-    (*g_pSavedPointersMap)[pMessageCue] = res;
+    SaveRefEntry entry;
+    entry.m_lSize = ScriptEngine::AllocSize(pMessageCue);
+    entry.m_pAddr = pMessageCue;
+    entry.m_srt = SRT_MESSAGECUE;
+    entry.m_pExtra = 0;
+    REF index = g_pSaveTable->size();
+    g_pSaveTable->push_back(entry);
+    (*g_pSavedPointersMap)[pMessageCue] = index;
     PrepareMessageCue(pMessageCue->m_pLast);
     PrepareMessageCue(pMessageCue->m_pNext);
 }
 
-static void PrepareVariables(LocalVarEntry *pVars);
-static void PrepareAsyncCall(AsyncCall_Struct *pAsync);
-static void PrepareMessageCue(MessageCue *pMessageCue);
-static void PrepareStateVariables(ScriptState *pSS);
-static void PrepareScriptVariables(ScriptState *pSS);
-
 // 0x0020007c: PrepareScriptState (580 bytes)
+// Record the state before descending into shared or cyclic chains. A nonzero
+// table index means this block has already been visited.
 static void PrepareScriptState(ScriptState *pSS) {
-    if (!pSS) {
+    if (!pSS || (*g_pSavedPointersMap)[pSS]) {
         return;
     }
-    if ((*g_pSavedPointersMap)[pSS]) {
-        return;
-    }
-    REF res = g_pSaveTable->size();
-    SaveRefEntry sre = { pSS, sizeof(ScriptState), SRT_SCRIPTSTATE, 0 };
-    g_pSaveTable->push_back(sre);
-    (*g_pSavedPointersMap)[pSS] = res;
+    REF index = g_pSaveTable->size();
+    SaveRefEntry entry = { pSS, sizeof(ScriptState), SRT_SCRIPTSTATE, 0 };
+    g_pSaveTable->push_back(entry);
+    (*g_pSavedPointersMap)[pSS] = index;
     PrepareScriptState(pSS->m_pAlienCall);
     PrepareVariables(pSS->m_pVariables);
     PrepareAsyncCall(pSS->m_pAsyncCall);
@@ -1867,21 +1702,28 @@ const SCRIPTCREATOR *ZScriptC::FindScript(const char *name) {
 // returned when a later block cannot be allocated.
 ScriptStateInfo *ZScriptC::CreateScript(const SCRIPTCREATOR *pScriptCreator) {
     REF rThis = m_pBaseGeom->GetRef();
-    ScriptStateInfo *pScriptStateInfo;
-    ScriptState *pScriptState;
     void *stateVariables = 0;
     void *scriptVariables = 0;
-    if (!(pScriptStateInfo = static_cast<ScriptStateInfo *>(ScriptEngine::Alloc(sizeof(ScriptStateInfo)))))
+    ScriptState *pScriptState;
+    ScriptStateInfo *pScriptStateInfo = static_cast<ScriptStateInfo *>(ScriptEngine::Alloc(sizeof(ScriptStateInfo)));
+    if (!pScriptStateInfo) {
         goto failInfo;
-    if (!(pScriptState = static_cast<ScriptState *>(ScriptEngine::Alloc(sizeof(ScriptState)))))
+    }
+    pScriptState = static_cast<ScriptState *>(ScriptEngine::Alloc(sizeof(ScriptState)));
+    if (!pScriptState) {
         goto failState;
+    }
     if (pScriptCreator->m_lStateVariablesSize) {
-        if (!(stateVariables = ScriptEngine::Alloc(pScriptCreator->m_lStateVariablesSize)))
+        stateVariables = ScriptEngine::Alloc(pScriptCreator->m_lStateVariablesSize);
+        if (!stateVariables) {
             goto failStateVariables;
+        }
     }
     if (pScriptCreator->m_lScriptVariablesSize) {
-        if (!(scriptVariables = ScriptEngine::Alloc(pScriptCreator->m_lScriptVariablesSize)))
+        scriptVariables = ScriptEngine::Alloc(pScriptCreator->m_lScriptVariablesSize);
+        if (!scriptVariables) {
             goto failScriptVariables;
+        }
     }
     pScriptState->m_pCreator = pScriptCreator;
     pScriptState->m_pScriptVariables = scriptVariables;
@@ -1891,13 +1733,15 @@ ScriptStateInfo *ZScriptC::CreateScript(const SCRIPTCREATOR *pScriptCreator) {
     pScriptState->m_pStateController = pScriptCreator->m_pStateController;
     pScriptState->m_pVariables = static_cast<LocalVarEntry *>(ScriptEngine::Alloc(sizeof(LocalVarEntry)));
     pScriptState->m_pFunctionsVirtualTable = pScriptCreator->m_pStateController->m_pFunctionsVirtualTable;
-    if (!pScriptState->m_pVariables)
+    if (!pScriptState->m_pVariables) {
         goto failVariables;
+    }
     pScriptState->m_Flags = SSF_INITIAL;
     memset(pScriptState->m_pVariables, 0, sizeof(LocalVarEntry));
     pScriptStateInfo->m_pRootScriptState = pScriptState;
     pScriptStateInfo->m_pCurrentScriptState = pScriptState;
     return pScriptStateInfo;
+
 failVariables:
     ScriptEngine::Free(scriptVariables);
 failScriptVariables:

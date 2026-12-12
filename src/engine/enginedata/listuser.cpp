@@ -3,20 +3,22 @@
 #include "engine/enginedata/geombuffer.h"
 #include "engine/zstdlib/zbasegeom.h"
 
-// A list entry is a node reference in the low 29 bits; the three flag bits are
-// copied along with it. Bit 0 marks the last entry of a chain and bit 1 marks a
-// from/to skip record.
+// Aligned node references leave the low three bits for flags. A FROMTO entry
+// and its successor bound an inclusive range of consecutive ZBaseGeom objects.
+static const uintptr LISTUSER_REF_MASK = ~static_cast<uintptr>(7);
+
 enum {
-#if defined(OPENBLOOD_TARGET_PS2)
-    LISTUSER_REF_MASK = 0xfffffff8,
-#endif
     LISTUSER_END = 1,
     LISTUSER_FROMTO = 2
 };
 
-#if !defined(OPENBLOOD_TARGET_PS2)
-static const uintptr LISTUSER_REF_MASK = ~static_cast<uintptr>(7);
-#endif
+// A successful lookup can also report how deleting a static entry changed the list.
+enum ListLookupStatus {
+    LISTUSER_FOUND = 0,
+    LISTUSER_NOT_FOUND = 1,
+    LISTUSER_RANGE_COLLAPSED = 2,
+    LISTUSER_ENTRIES_SHIFTED = 4
+};
 
 #if defined(OPENBLOOD_TARGET_PS2)
 enum EListUserScratchpad {
@@ -29,27 +31,35 @@ void Merge(uintptr *pOutBuf, uintptr *pList1, unsigned int uLen1, uintptr *pList
 
 char Str[32] = "I love u Stine Tams, RenderKing";
 
+// PriUnfoldList places static members first and packs both counts into one word.
+static inline unsigned int StaticLength(unsigned int uPacked) {
+    return uPacked & 0xffff;
+}
+
+static inline unsigned int DynamicLength(unsigned int uPacked) {
+    return uPacked >> 16;
+}
+
 // 0x0014b340: CListUser::AnalyzeCatch (748 bytes)
 void CListUser::AnalyzeCatch(unsigned int uLengthCol, void *pCallerNode) {
     ZBaseGeom *pCaller = static_cast<ZBaseGeom *>(pCallerNode);
     if (uLengthCol > 1) {
         QuickSort(m_pCollidedWith, 0, uLengthCol - 1);
     }
+    // The static prefix is sorted already. Merge it with the sorted dynamic suffix.
     unsigned int uListID = pCaller->m_uListID;
-    unsigned int uVal = PriUnfoldList(m_pInternalListUnfold, uListID);
-    unsigned int uDynLeng = uVal >> 16;
-    unsigned int uStatLeng = uVal & 0xffff;
-    if (uDynLeng > 1) {
-        QuickSort(m_pInternalListUnfold, uStatLeng, uStatLeng + uDynLeng - 1);
+    unsigned int uPacked = PriUnfoldList(m_pInternalListUnfold, uListID);
+    unsigned int uDynamicLength = DynamicLength(uPacked);
+    unsigned int uStaticLength = StaticLength(uPacked);
+    if (uDynamicLength > 1) {
+        QuickSort(m_pInternalListUnfold, uStaticLength, uStaticLength + uDynamicLength - 1);
     }
-    unsigned int uLen1 = uStatLeng;
-    uintptr *pList1 = m_pInternalListUnfold;
-    uintptr *pList2 = &m_pInternalListUnfold[uStatLeng];
-    Merge(m_pInternalOutBuf, pList1, uLen1, pList2, uDynLeng);
+    Merge(m_pInternalOutBuf, m_pInternalListUnfold, uStaticLength, m_pInternalListUnfold + uStaticLength, uDynamicLength);
     uintptr *pOutBuf = m_pInternalOutBuf;
-    unsigned int uMergedLeng = uStatLeng + uDynLeng;
-    uintptr *pOutEnd = pOutBuf + uMergedLeng;
+    unsigned int uMergedLength = uStaticLength + uDynamicLength;
+    uintptr *pOutEnd = pOutBuf + uMergedLength;
     uintptr *pCollided = m_pCollidedWith;
+    // Disconnect stale pairs and zero out retained pairs in the new collision list.
     while (pOutBuf < pOutEnd) {
         ZBaseGeom *pNode = reinterpret_cast<ZBaseGeom *>(*pOutBuf);
         pNode->m_lControl |= BASEGEOM_LightDirty;
@@ -64,23 +74,25 @@ void CListUser::AnalyzeCatch(unsigned int uLengthCol, void *pCallerNode) {
             pOutBuf++;
             pCollided++;
         }
-        pOutEnd = m_pInternalOutBuf + uMergedLeng;
+        pOutEnd = m_pInternalOutBuf + uMergedLength;
     }
-    unsigned int k = 0;
+    // Compact the remaining new contacts before adding both sides of each connection.
+    unsigned int uNewCount = 0;
     unsigned int i;
     for (i = 0; i < uLengthCol; i++) {
         uintptr uAddr = m_pCollidedWith[i];
         if (uAddr) {
-            if (i != k) {
-                m_pCollidedWith[k] = uAddr;
+            if (i != uNewCount) {
+                m_pCollidedWith[uNewCount] = uAddr;
             }
-            k++;
+            uNewCount++;
         }
     }
-    unsigned int uNumNodesLeft = k;
-    if (k) {
-        unsigned int uLenSuccess = ConnectBatchToList(uListID, m_pCollidedWith, k);
+    unsigned int uNumNodesLeft = uNewCount;
+    if (uNewCount) {
+        unsigned int uLenSuccess = ConnectBatchToList(uListID, m_pCollidedWith, uNewCount);
         if (uLenSuccess < uNumNodesLeft) {
+            // Roll back a partial batch before attempting any reciprocal connections.
             for (unsigned int j = 0; j < uLenSuccess; j++) {
                 ZBaseGeom *pNode = reinterpret_cast<ZBaseGeom *>(m_pCollidedWith[j]);
                 pNode->m_lControl |= BASEGEOM_LightDirty;
@@ -141,15 +153,16 @@ uintptr *CListUser::GetCatchBuffer(unsigned int *pMaxInput) {
 
 // 0x0014b74c: CListUser::DisconnectFromAllMembers (272 bytes)
 void CListUser::DisconnectFromAllMembers(void *pCallerNode) {
-    unsigned int uListID = static_cast<ZBaseGeom *>(pCallerNode)->m_uListID;
-    unsigned int uVal = PriUnfoldList(m_pInternalListUnfold, uListID);
-    unsigned int uDynLeng = uVal >> 16;
-    unsigned int uStatLeng = uVal & 0xffff;
-    unsigned int uLen = uStatLeng + uDynLeng;
+    ZBaseGeom *pCaller = static_cast<ZBaseGeom *>(pCallerNode);
+    unsigned int uListID = pCaller->m_uListID;
+    unsigned int uPacked = PriUnfoldList(m_pInternalListUnfold, uListID);
+    unsigned int uDynamicLength = DynamicLength(uPacked);
+    unsigned int uStaticLength = StaticLength(uPacked);
+    unsigned int uLen = uStaticLength + uDynamicLength;
     for (unsigned int i = 0; i < uLen; i++) {
-        uintptr uAddr = m_pInternalListUnfold[i];
-        reinterpret_cast<ZBaseGeom *>(uAddr)->m_lControl |= BASEGEOM_LightDirty;
-        DisconnectFromList(reinterpret_cast<ZBaseGeom *>(uAddr)->m_uListID, pCallerNode);
+        ZBaseGeom *pMember = reinterpret_cast<ZBaseGeom *>(m_pInternalListUnfold[i]);
+        pMember->m_lControl |= BASEGEOM_LightDirty;
+        DisconnectFromList(pMember->m_uListID, pCallerNode);
     }
     uintptr *pStaticEntry = &m_pStaticBuf[uListID];
     pStaticEntry[1] = LISTUSER_END;
@@ -160,16 +173,16 @@ void CListUser::DisconnectFromAllMembers(void *pCallerNode) {
         DeAlloc(pDelBlock);
     }
     *pStaticEntry = 0;
-    static_cast<ZBaseGeom *>(pCallerNode)->m_lControl |= BASEGEOM_LightDirty;
+    pCaller->m_lControl |= BASEGEOM_LightDirty;
 }
 
 // 0x0014b85c: CListUser::NotifyAllMembers (152 bytes)
 void CListUser::NotifyAllMembers(void *pCallerNode) {
     ZBaseGeom *pGeom = static_cast<ZBaseGeom *>(pCallerNode);
     unsigned int uPacked = PriUnfoldList(m_pInternalListUnfold, pGeom->m_uListID);
-    unsigned int uDynLeng = uPacked >> 16;
-    unsigned int uStatLeng = uPacked & 0xffff;
-    unsigned int uLen = uStatLeng + uDynLeng;
+    unsigned int uDynamicLength = DynamicLength(uPacked);
+    unsigned int uStaticLength = StaticLength(uPacked);
+    unsigned int uLen = uStaticLength + uDynamicLength;
     unsigned int i = 0;
     while (i < uLen) {
         ZBaseGeom *pNode = reinterpret_cast<ZBaseGeom *>(m_pInternalListUnfold[i]);
@@ -197,18 +210,25 @@ uintptr *CListUser::UnfoldList(unsigned int *pListLength, unsigned int uListID) 
     if (uListID) {
         unsigned int uPacked = PriUnfoldList(m_pInternalListUnfold, uListID);
         pResult = m_pInternalListUnfold;
-        *pListLength = (uPacked >> 16) + (uPacked & 0xffff);
+        *pListLength = DynamicLength(uPacked) + StaticLength(uPacked);
     }
     return pResult;
 }
 
 // 0x0014b9d8: CListUser::DisconnectFromList (104 bytes)
 bool CListUser::DisconnectFromList(unsigned int uListID, void *pNode) {
-    if ((DisconnectFromDynamicList(uListID, pNode) & 1) == 0) {
+    if ((DisconnectFromDynamicList(uListID, pNode) & LISTUSER_NOT_FOUND) == 0) {
         return true;
     }
-    unsigned int uStatus = DisconnectFromStaticList(uListID, pNode) & 1;
-    return uStatus == 0;
+    unsigned int uStatus = DisconnectFromStaticList(uListID, pNode) & LISTUSER_NOT_FOUND;
+    return uStatus == LISTUSER_FOUND;
+}
+
+// Scans leave the cursor one past the block's three nodes. Recover the block
+// from the start of its node array so the link is read as a pointer.
+static inline uintptr *NextBlockNodes(uintptr *pEnd) {
+    SDynBlock *pBlock = reinterpret_cast<SDynBlock *>(pEnd - SDynBlock::NodeCount);
+    return pBlock->pNextBlock ? pBlock->pNextBlock->nodes : 0;
 }
 
 // 0x0014ba40: CListUser::PriUnfoldList (292 bytes)
@@ -237,22 +257,17 @@ unsigned int CListUser::PriUnfoldList(uintptr *pGetMembers, unsigned int uListID
         uNotDone = (uVal ^ LISTUSER_END) & LISTUSER_END;
     } while (uNotDone);
 
-    unsigned int uStatLeng = pGetMembers[0] ? uLength : 0;
-    uLength = uStatLeng;
+    unsigned int uStaticLength = pGetMembers[0] ? uLength : 0;
+    uLength = uStaticLength;
     if (pDynamicEntry) {
-        uintptr *pOut = &pGetMembers[uStatLeng];
+        uintptr *pOut = &pGetMembers[uStaticLength];
         uintptr *pDynLst = pDynamicEntry->nodes;
         while (pDynLst) {
-            uLength += 3;
-            *pOut = *pDynLst;
-            pOut++;
-            pDynLst++;
-            *pOut = *pDynLst;
-            pOut++;
-            pDynLst++;
-            *pOut = *pDynLst;
-            pOut++;
-            pDynLst = reinterpret_cast<uintptr *>(pDynLst[1]);
+            uLength += SDynBlock::NodeCount;
+            *pOut++ = *pDynLst++;
+            *pOut++ = *pDynLst++;
+            *pOut++ = *pDynLst++;
+            pDynLst = NextBlockNodes(pDynLst);
         }
         if (pOut[-1] == 0) {
             uLength--;
@@ -261,8 +276,8 @@ unsigned int CListUser::PriUnfoldList(uintptr *pGetMembers, unsigned int uListID
             }
         }
     }
-    uLength -= uStatLeng;
-    return (uLength << 16) | uStatLeng;
+    uLength -= uStaticLength;
+    return (uLength << 16) | uStaticLength;
 }
 
 // 0x0014bb64: CListUser::ConnectToList (44 bytes)
@@ -270,6 +285,13 @@ bool CListUser::ConnectToList(unsigned int uListID, void *pNode) {
     uintptr nodes[1];
     nodes[0] = reinterpret_cast<uintptr>(pNode);
     return ConnectBatchToList(uListID, nodes, 1) == 1;
+}
+
+static inline void ClearDynamicBlock(SDynBlock *pBlock) {
+    pBlock->uNode1 = 0;
+    pBlock->uNode2 = 0;
+    pBlock->uNode3 = 0;
+    pBlock->pNextBlock = 0;
 }
 
 // 0x0014bb90: CListUser::ConnectBatchToList (352 bytes)
@@ -296,10 +318,7 @@ unsigned int CListUser::ConnectBatchToList(unsigned int uListID, uintptr *pNodes
             }
             pDynamicEntry = pDynamicEntry->pNextBlock;
         }
-        pDynamicEntry->uNode1 = 0;
-        pDynamicEntry->uNode2 = 0;
-        pDynamicEntry->uNode3 = 0;
-        pDynamicEntry->pNextBlock = 0;
+        ClearDynamicBlock(pDynamicEntry);
         break;
     }
     int iStart = pDynamicEntry->uNode2 ? 2 : (pDynamicEntry->uNode1 != 0);
@@ -321,10 +340,7 @@ unsigned int CListUser::ConnectBatchToList(unsigned int uListID, uintptr *pNodes
         if (!pDynamicEntry) {
             return iLength - iNumToGo;
         }
-        pDynamicEntry->uNode1 = 0;
-        pDynamicEntry->uNode2 = 0;
-        pDynamicEntry->uNode3 = 0;
-        pDynamicEntry->pNextBlock = 0;
+        ClearDynamicBlock(pDynamicEntry);
         iStart = 0;
     }
     return iLength;
@@ -332,7 +348,7 @@ unsigned int CListUser::ConnectBatchToList(unsigned int uListID, uintptr *pNodes
 
 // 0x0014bcf0: CListUser::TrackDownInDynamicList (324 bytes)
 unsigned int CListUser::TrackDownInDynamicList(unsigned int uListID, void *pNode, bool bPermitDelete) {
-    unsigned int uStatus = 1;
+    unsigned int uStatus = LISTUSER_NOT_FOUND;
     uintptr *pStaticEntry = &m_pStaticBuf[uListID];
     SDynBlock *pPrevDynEntry = 0;
     SDynBlock *pDynamicEntry = reinterpret_cast<SDynBlock *>(*pStaticEntry);
@@ -357,6 +373,7 @@ unsigned int CListUser::TrackDownInDynamicList(unsigned int uListID, void *pNode
         }
     }
     if (bPermitDelete) {
+        // Close the gap across block boundaries, then release the tail if it became empty.
         pDynamicEntry->nodes[uOffs] = 0;
         uintptr *pPrev = &pDynamicEntry->nodes[uOffs];
         uintptr *pCur;
@@ -377,7 +394,7 @@ unsigned int CListUser::TrackDownInDynamicList(unsigned int uListID, void *pNode
                 pPrev = pCur;
                 pCur++;
             }
-            pCur = reinterpret_cast<uintptr *>(*pCur);
+            pCur = NextBlockNodes(pCur);
             if (!pCur) {
                 break;
             }
@@ -395,7 +412,7 @@ unsigned int CListUser::TrackDownInDynamicList(unsigned int uListID, void *pNode
             DeAlloc(pDynamicEntry);
         }
     }
-    uStatus = 0;
+    uStatus = LISTUSER_FOUND;
 done:
     return uStatus;
 }
@@ -403,7 +420,7 @@ done:
 // 0x0014be34: CListUser::TrackDownInStaticList (184 bytes)
 unsigned int CListUser::TrackDownInStaticList(unsigned int uListID, void *pNode, bool bPermitDelete) {
     uintptr *pStaticEntry = &m_pStaticBuf[uListID];
-    unsigned int uStatus = 0;
+    bool bFound = false;
     uintptr *pList = pStaticEntry + 1;
     const uintptr uNode = reinterpret_cast<uintptr>(pNode);
     bool bIsEndOfList;
@@ -415,7 +432,7 @@ unsigned int CListUser::TrackDownInStaticList(unsigned int uListID, void *pNode,
         uintptr uEntry = uVal & LISTUSER_REF_MASK;
         if (!bIsFromTo) {
             if (uEntry == uNode) {
-                uStatus = 1;
+                bFound = true;
             } else {
                 pList++;
             }
@@ -423,14 +440,14 @@ unsigned int CListUser::TrackDownInStaticList(unsigned int uListID, void *pNode,
             bIsEndOfList = (pList[1] & LISTUSER_END) != 0;
             pList += 2;
         } else {
-            uStatus = 1;
+            bFound = true;
         }
-    } while (!bIsEndOfList && uStatus == 0);
-    if (uStatus == 1 && bPermitDelete) {
+    } while (!bIsEndOfList && !bFound);
+    unsigned int uStatus;
+    if (bFound == true && bPermitDelete) {
         uStatus = QuickStaticDelete(uListID, pList, pNode, bIsFromTo);
     } else {
-        bool bIsFound = uStatus == 0;
-        uStatus = bIsFound;
+        uStatus = bFound ? LISTUSER_FOUND : LISTUSER_NOT_FOUND;
     }
     return uStatus;
 }
@@ -501,8 +518,8 @@ void CListUser::ConvertInDynamicBuf(uintptr uDynAddr, const unsigned int *pRemap
         FixMember(pRef, *pRef, pRemapTable);
         ++pRef;
         FixMember(pRef, *pRef, pRemapTable);
-        // A block is three node references followed by the next block pointer.
-        pRef = reinterpret_cast<uintptr *>(pRef[1]);
+        ++pRef;
+        pRef = NextBlockNodes(pRef);
     }
 }
 
@@ -510,7 +527,7 @@ void CListUser::ConvertInDynamicBuf(uintptr uDynAddr, const unsigned int *pRemap
 void CListUser::FixMember(uintptr *pWriteTo, uintptr uVal, const unsigned int *pRemapTable) {
     uintptr uPtr = uVal & LISTUSER_REF_MASK;
     if (uPtr) {
-        uPtr = (uPtr + 0x60) | 0x40000000;
+        uPtr = (uPtr + 0x60) | STATIC_GEOM_REF;
         *pWriteTo = reinterpret_cast<uintptr>(ZBaseGeom::RefToPtr(uPtr)) | (uVal & ~LISTUSER_REF_MASK);
     }
 }
@@ -556,7 +573,7 @@ CListUser::CListUser(void *pGenBuf) {
 #else
     m_pCollidedWith = new uintptr[3 * m_uMaxLength];
 #endif
-    for (int i = 0; i < 32; i++) {
+    for (int i = 0; i < static_cast<int>(sizeof(Str)); i++) {
         m_pCollidedWith[i] = Str[i];
     }
     m_pInternalListUnfold = m_pCollidedWith + m_uMaxLength;
@@ -567,8 +584,10 @@ CListUser::CListUser(void *pGenBuf) {
 CListUser::~CListUser() {
     if (m_pCollidedWith) {
         delete m_pGetDynEntryPool;
+#if defined(OPENBLOOD_TARGET_PS2)
         delete m_pStaticBuf;
-#if !defined(OPENBLOOD_TARGET_PS2)
+#else
+        delete[] m_pStaticBuf;
         delete[] m_pCollidedWith;
 #endif
     }
@@ -582,8 +601,7 @@ unsigned int CListUser::DisconnectFromDynamicList(unsigned int uListID, void *pN
 // 0x0043cfd0: CListUser::IsNodeInDynamicList (36 bytes)
 bool CListUser::IsNodeInDynamicList(unsigned int uListID, void *pNode) {
     const unsigned int uStatus = TrackDownInDynamicList(uListID, pNode, false);
-    // Bit 0 of the track-down status is clear when the node was found.
-    return (uStatus & 1) == 0;
+    return (uStatus & LISTUSER_NOT_FOUND) == 0;
 }
 
 // 0x0043cff4: CListUser::DisconnectFromStaticList (24 bytes)
@@ -593,17 +611,17 @@ unsigned int CListUser::DisconnectFromStaticList(unsigned int uListID, void *pNo
 
 // 0x0043d00c: CListUser::IsNodeInStaticList (36 bytes)
 bool CListUser::IsNodeInStaticList(unsigned int uListID, void *pNode) {
-    return (TrackDownInStaticList(uListID, pNode, false) & 1) == 0;
+    return (TrackDownInStaticList(uListID, pNode, false) & LISTUSER_NOT_FOUND) == 0;
 }
 
 // 0x0043d030: CListUser::QuickStaticDelete (380 bytes)
 unsigned int CListUser::QuickStaticDelete(unsigned int uListID, uintptr *pListPos, void *pNode, bool bIsFromTo) {
-    unsigned int uStatus = 0;
+    unsigned int uStatus = LISTUSER_FOUND;
     uintptr *pStaticEntry = &m_pStaticBuf[uListID];
     const uintptr uNode = reinterpret_cast<uintptr>(pNode);
     if (!bIsFromTo) {
         if ((*pListPos & LISTUSER_END) == 0) {
-            uStatus = 4;
+            uStatus = LISTUSER_ENTRIES_SHIFTED;
             ClearHoleInStaticList(pListPos);
         } else if (pStaticEntry + 1 < pListPos) {
             pListPos[-1] |= LISTUSER_END;
@@ -612,6 +630,7 @@ unsigned int CListUser::QuickStaticDelete(unsigned int uListID, uintptr *pListPo
         }
         return uStatus;
     }
+    // Keep the longer side in the static range. Move the shorter side into dynamic blocks.
     uintptr uFrom = pListPos[0] & LISTUSER_REF_MASK;
     uintptr uTo = pListPos[1] & LISTUSER_REF_MASK;
     uintptr uBegin;
@@ -621,7 +640,7 @@ unsigned int CListUser::QuickStaticDelete(unsigned int uListID, uintptr *pListPo
         uEnd = uTo;
         uBegin = uNode + sizeof(ZBaseGeom);
         if (uDist < 2 * sizeof(ZBaseGeom)) {
-            uStatus = 2;
+            uStatus = LISTUSER_RANGE_COLLAPSED;
             pListPos[0] &= ~LISTUSER_FROMTO;
         }
         if (uDist == 0) {
@@ -634,7 +653,7 @@ unsigned int CListUser::QuickStaticDelete(unsigned int uListID, uintptr *pListPo
         uBegin = uFrom;
         uEnd = uNode - sizeof(ZBaseGeom);
         if (uDist < 2 * sizeof(ZBaseGeom)) {
-            uStatus = 2;
+            uStatus = LISTUSER_RANGE_COLLAPSED;
             pListPos[0] &= ~LISTUSER_FROMTO;
         }
         pListPos[0] = (uNode + sizeof(ZBaseGeom)) | (pListPos[0] & ~LISTUSER_REF_MASK);

@@ -16,28 +16,6 @@ struct sceCdCLOCK {
     uint8 year;
 };
 
-struct sceMcStDateTime {
-    uint8 Resv2;
-    uint8 Sec;
-    uint8 Min;
-    uint8 Hour;
-    uint8 Day;
-    uint8 Month;
-    uint16 Year;
-};
-
-struct sceMcTblGetDir {
-    sceMcStDateTime Modify;  // 0x00
-    sceMcStDateTime Create;  // 0x08
-    uint32 FileSizeByte;     // 0x10
-    uint16 AttrFile;         // 0x14
-    uint16 Reserve1;         // 0x16
-    sceMcStDateTime Private; // 0x18
-    char Name[32];           // 0x20
-};
-
-typedef char check_scemctblgetdir_size[(sizeof(sceMcTblGetDir) == 0x40) ? 1 : -1];
-
 struct SSystemTime {
     uint16 wYear;
     uint16 wMonth;
@@ -72,10 +50,12 @@ struct sceMcIconSys {
 typedef char check_scemciconsys_size[(sizeof(sceMcIconSys) == 0x3c4) ? 1 : -1];
 
 struct McSavefilePS2 : McSavefile {
+    enum { FileCount = 13 };
+
     uint32 iPort;      // 0x00
     uint32 iSlot;      // 0x04
-    void *data[13];    // 0x08
-    int32 size[13];    // 0x3c
+    void *data[FileCount];    // 0x08
+    int32 size[FileCount];    // 0x3c
 };
 
 class ZSysFilePS2 : public ZSysFile {

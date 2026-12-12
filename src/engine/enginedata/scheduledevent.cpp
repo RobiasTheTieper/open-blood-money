@@ -35,8 +35,8 @@ ZScheduledEvent::ZScheduledEvent(ZEventBase *pEvent) {
     m_pStoredStack = 0;
     m_lPriority = 0;
     m_lStoredStackLength = 0;
-    m_bRunning = 0;
-    m_bChanged = 0;
+    m_bRunning = false;
+    m_bChanged = false;
     m_tNextRun.secs = SCHEDULE_RUN_NOW;
     m_pNxt = 0;
     m_pThread = 0;
@@ -62,6 +62,7 @@ ZScheduledEvent::~ZScheduledEvent() {
         pThread = pThread->m_pThread;
     }
 }
+
 // 0x0014d41c: ZScheduledEvent::Fork (96 bytes)
 ZScheduledEvent *ZScheduledEvent::Fork() {
     return Fork(new ZScheduledEvent(ZEventBuffer::Instance().ConvEventRefToPtr(m_rEvent)));
@@ -119,6 +120,7 @@ const float ZScheduledEvent::GetSleepTimeLeft() const {
     if (m_tNextRun.secs < SCHEDULE_RUN_NOW) {
         return m_tNextRun;
     }
+    // A pending delay becomes an absolute wake time when InsertSorted queues it.
     if (m_bChanged) {
         return m_tNextRun;
     }
@@ -128,6 +130,7 @@ const float ZScheduledEvent::GetSleepTimeLeft() const {
     }
     return fSleepTimeLeft;
 }
+
 // 0x0014d714: ZScheduledScript::ZScheduledScript (48 bytes)
 ZScheduledScript::ZScheduledScript(ZEventBase *pEvent) : ZScheduledEvent(pEvent) {}
 
@@ -144,9 +147,9 @@ void ZScheduledScript::Run() {
 
 // 0x0014d7cc: ZScheduledScript::Sleep (184 bytes)
 void ZScheduledScript::Sleep(float fSeconds) {
-    TIMETYPE tNextRun = m_tNextRun;
+    const TIMETYPE tPreviousRun = m_tNextRun;
     m_tNextRun = TIMETYPE(fSeconds >= 0.0f ? fSeconds : SCHEDULE_STOPPED);
-    if (tNextRun != m_tNextRun) {
+    if (tPreviousRun != m_tNextRun) {
         m_bChanged = true;
         s_bSleeperChanged = true;
     }
@@ -171,15 +174,15 @@ void ZScheduledEventList::Insert(ZScheduledEvent *pEvent) {
 }
 
 // 0x0014d8ac: ZScheduledEventList::InsertSorted (124 bytes)
-void ZScheduledEventList::InsertSorted(ZScheduledEvent *pEvent, TIMETYPE time) {
-    pEvent->m_tNextRun += time;
-    TIMETYPE t = pEvent->m_tNextRun;
+void ZScheduledEventList::InsertSorted(ZScheduledEvent *pEvent, TIMETYPE tFrameTime) {
+    pEvent->m_tNextRun += tFrameTime;
+    TIMETYPE tWakeTime = pEvent->m_tNextRun;
     ZScheduledEvent *pLast = m_pLast;
     if (pLast != 0) {
         ZScheduledEvent *pNext;
         do {
             pNext = pLast->m_pNxt;
-            if (t < pNext->m_tNextRun) {
+            if (tWakeTime < pNext->m_tNextRun) {
                 pEvent->m_pNxt = pNext;
                 pLast->m_pNxt = pEvent;
                 return;
@@ -192,6 +195,7 @@ void ZScheduledEventList::InsertSorted(ZScheduledEvent *pEvent, TIMETYPE time) {
     }
     Insert(pEvent);
 }
+
 // 0x0014d928: ZScheduledEventList::Remove (104 bytes)
 void ZScheduledEventList::Remove() {
     ZScheduledEvent *pFirst = First();
@@ -235,6 +239,8 @@ void ZScheduledUpdate::WakeSleepingThreads(const TIMETYPE tFrameTime) {
         pFirst->m_tNextRun = TIMETYPE(SCHEDULE_RUN_NOW);
         m_pRunningThreads[pFirst->m_lPriority].Insert(pFirst);
     }
+    // A sleep or priority change can leave an event in the wrong queue.
+    // Keep the predecessor in place when unlinking from a circular list.
     if (s_bSleeperChanged) {
         s_bSleeperChanged = false;
         ZScheduledEvent *pPrev = m_pSleepingThreads.m_pLast;
@@ -280,6 +286,8 @@ void ZScheduledUpdate::WakeSleepingThreads(const TIMETYPE tFrameTime) {
 
 // 0x0014db74: ZScheduledUpdate::DoesPriorityRun (108 bytes)
 bool ZScheduledUpdate::DoesPriorityRun() {
+    // Each non-empty queue earns half the previous queue's credit.
+    // Wrapping back to priority zero resets the increment to a full budget.
     bool bRun = false;
     m_lWaterJars[m_lPos] += static_cast<uint16>(m_lPriority);
     m_lPriority >>= 1;
@@ -316,10 +324,7 @@ ZScheduledUpdate::~ZScheduledUpdate() {
 
 // 0x0014dd20: ZScheduledUpdate::ScheduleEvents (548 bytes)
 void ZScheduledUpdate::ScheduleEvents() {
-    if (g_bBlockSchedUpdate) {
-        return;
-    }
-    if (g_pEngineData->m_bPause) {
+    if (g_bBlockSchedUpdate || g_pEngineData->m_bPause) {
         return;
     }
     TIMETYPE tFrameTime = g_pSysInterface->FrameTime;
@@ -346,33 +351,30 @@ void ZScheduledUpdate::ScheduleEvents() {
             continue;
         }
         pFirst->Run();
+        // A stopped event leaves the queue but stays alive until explicitly removed.
         TIMETYPE tNextRun = pFirst->m_tNextRun;
-        if (tNextRun == TIMETYPE(SCHEDULE_RUN_NOW)) {
-            goto ReadyToRun;
-        }
-        if (tNextRun > 0) {
-            m_pRunningThreads[lPriorityToRun].Remove();
-            m_pSleepingThreads.InsertSorted(pFirst, tFrameTime);
-        } else {
-            m_pRunningThreads[lPriorityToRun].Remove();
-            if (tNextRun == TIMETYPE(SCHEDULE_REMOVED)) {
-                delete pFirst;
+        const bool bReady = tNextRun == TIMETYPE(SCHEDULE_RUN_NOW);
+        if (!bReady) {
+            if (tNextRun > 0) {
+                m_pRunningThreads[lPriorityToRun].Remove();
+                m_pSleepingThreads.InsertSorted(pFirst, tFrameTime);
+            } else {
+                m_pRunningThreads[lPriorityToRun].Remove();
+                if (tNextRun == TIMETYPE(SCHEDULE_REMOVED)) {
+                    delete pFirst;
+                }
             }
-        }
-    MoveThreadForward:
-        m_pRunningThreads[lPriorityToRun].MoveForward();
-        continue;
-    ReadyToRun:
-        if (pFirst->m_lPriority != lPriorityToRun) {
+        } else if (pFirst->m_lPriority != lPriorityToRun) {
             m_pRunningThreads[lPriorityToRun].Remove();
             m_pRunningThreads[pFirst->m_lPriority].Insert(pFirst);
         }
-        goto MoveThreadForward;
+        m_pRunningThreads[lPriorityToRun].MoveForward();
     }
 }
 
 // 0x0014df44: ZScheduledEventList::First (112 bytes)
 ZScheduledEvent *ZScheduledEventList::First() {
+    // The tail links back to the head. Requeue changed heads until the first is stable.
     if (m_pLast) {
         ZScheduledEvent *pFirst = m_pLast->m_pNxt;
         while (pFirst->m_bChanged) {
@@ -392,25 +394,26 @@ ZScheduledEvent *ZScheduledEventList::First() {
     }
     return 0;
 }
+
 // 0x0014dfb4: ZScheduledUpdate::AttachEvent (188 bytes)
 void ZScheduledUpdate::AttachEvent(ZScheduledEvent *pSchedEvent) {
-    if (pSchedEvent->m_bChanged == 0) {
+    if (!pSchedEvent->m_bChanged) {
         return;
     }
-    pSchedEvent->m_bChanged = 0;
+    pSchedEvent->m_bChanged = false;
     TIMETYPE tNextRun = pSchedEvent->m_tNextRun;
-    if (tNextRun == TIMETYPE(SCHEDULE_RUN_NOW)) {
-        goto AttachRunnable;
+    const bool bReady = tNextRun == TIMETYPE(SCHEDULE_RUN_NOW);
+    if (!bReady) {
+        if (tNextRun > 0) {
+            m_pSleepingThreads.InsertSorted(pSchedEvent, g_pSysInterface->FrameTime);
+        } else if (tNextRun == TIMETYPE(SCHEDULE_REMOVED)) {
+            delete pSchedEvent;
+        }
+        return;
     }
-    if (tNextRun > 0) {
-        m_pSleepingThreads.InsertSorted(pSchedEvent, g_pSysInterface->FrameTime);
-    } else if (tNextRun == TIMETYPE(SCHEDULE_REMOVED)) {
-        delete pSchedEvent;
-    }
-    return;
-AttachRunnable:
     m_pRunningThreads[pSchedEvent->m_lPriority].Insert(pSchedEvent);
 }
+
 // 0x0014e070: ZScheduledUpdate::AddEvent (188 bytes)
 void ZScheduledUpdate::AddEvent(ZEventBase *pEvent) {
     if (pEvent->m_pScheduleEvent != 0) {

@@ -163,8 +163,16 @@ struct ZPushed {
 struct ZStatePrestore {
     float m_fMapSpeed; // 0x0
 };
+
+enum FlowLOD {
+    FLOW_LOD_HIGH,
+    FLOW_LOD_MEDIUM,
+    FLOW_LOD_LOW,
+    FLOW_LOD_COUNT
+};
+
 struct ZAttachedLODPrims {
-    uint8 m_lGlobalIndices[3]; // 0x0
+    uint8 m_lGlobalIndices[FLOW_LOD_COUNT]; // 0x0
 };
 struct ZLOD {
     uint32 m_lPrim;                     // 0x0
@@ -172,7 +180,7 @@ struct ZLOD {
     uint32 m_lCount;                    // 0x8
 };
 struct ZBaseGeomType {
-    ZLOD m_LOD[3]; // 0x00
+    ZLOD m_LOD[FLOW_LOD_COUNT]; // 0x00
 };
 struct ZAttachPrimType {
     uint32 m_lCount;                    // 0x0
@@ -232,6 +240,14 @@ private:
 typedef char check_zbonearraymanager_size[(sizeof(void *) != 4 || (sizeof(ZBoneArrayManager) == 0x20)) ? 1 : -1];
 class ZHFlow : public ZSTDOBJ {
 public:
+    enum {
+        ACCESSORIES_PER_GEOM = 18,
+        NO_ATTACHED_PRIM = 0xff,
+        MAX_ATTACHED_PRIMS = 96,
+        MAX_VISIBLE_ATTACHMENTS = 100,
+        MAX_PUSH_INSTANCES = 64
+    };
+
     class ZFlowInstance;
     struct ZAttachedPrim {
         uint32 m_lPrim;     // 0x0
@@ -329,12 +345,15 @@ public:
     };
 
     struct ZVisibleFlowInstances {
+        enum { DISTANCE_BUCKETS = 256,
+            MAX_ENTRIES = 4000 };
+
         ZVisibleFlowInstances(int16 lObserverX, int16 lObserverY);
         void Add(const ZFlowInstance *pFirstFlowInstance, int16 lEntryX, int16 lEntryY);
         int16 m_lObserverX;                         // 0x0000
         int16 m_lObserverY;                         // 0x0002
-        ZEntry *m_FirstEntries[256];                // 0x0004
-        ZEntry m_Entries[4000];                     // 0x0404
+        ZEntry *m_FirstEntries[DISTANCE_BUCKETS];                // 0x0004
+        ZEntry m_Entries[MAX_ENTRIES];                     // 0x0404
         uint32 m_lNumEntries;                       // 0x8104
     };
 
@@ -434,15 +453,15 @@ public:
         const float *m_pOrigGlobalBones;            // 0x8
         int32 m_lBoneIndex;                         // 0xc
     };
-    ZDelayedAttach m_DelayedAttach[100]; // 0x24c
+    ZDelayedAttach m_DelayedAttach[MAX_VISIBLE_ATTACHMENTS]; // 0x24c
     uint32 m_lNumberDelayedAttach; // 0x88c
     ZStatePrestore m_Prestore[512]; // 0x890
     int16 *m_pFlowInstancesIndexLookupMap; // 0x1090
-    const ZFlowInstance *m_pPushFlowInstances[64]; // 0x1094
+    const ZFlowInstance *m_pPushFlowInstances[MAX_PUSH_INSTANCES]; // 0x1094
     uint32 m_lNumPushFlowInstances; // 0x1194
     uint32 m_lMemoryUsed; // 0x1198
     ZAttachedLODPrims m_AttachedLODPrims[576]; // 0x119c
-    ZStackArray<96, ZAttachedPrim> m_AttachedPrims; // 0x185c
+    ZStackArray<MAX_ATTACHED_PRIMS, ZAttachedPrim> m_AttachedPrims; // 0x185c
 } __attribute__((aligned(16)));
 
 // One bone of a raw animation frame: a position in 1/32 units followed by a
@@ -605,8 +624,8 @@ inline ZHFlow::ZStateBase *ZHFlow::GetState(const ZFlowInstance *pFlowInstance) 
 // replaces and the bone each prim is attached to.
 struct Accessories {
     char m_Name[24];            // 0x00
-    endian_uint32 m_lPrims[3];  // 0x18
-    uint8 m_lBoneId[3];         // 0x24
+    endian_uint32 m_lPrims[FLOW_LOD_COUNT];  // 0x18
+    uint8 m_lBoneId[FLOW_LOD_COUNT];         // 0x24
 };
 typedef char check_accessories_size[(sizeof(Accessories) == 0x28) ? 1 : -1];
 
