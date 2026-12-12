@@ -350,6 +350,16 @@
 ---@field dest_y? number
 ---@field dest_z? number
 
+---@class obm.AiObservation
+---@field mesh integer Mesh handle in the current scene.
+---@field variant integer
+---@field outfit string
+---@field clothed boolean
+---@field sitting boolean
+---@field left_hand? obm.Ref
+---@field right_hand? obm.Ref
+---@field animations string[] Names of animations currently playing.
+
 ---@class obm.PathPoint
 ---@field x number
 ---@field y number
@@ -700,6 +710,10 @@ function Mission:remaining() end
 ---| "hot_reload"
 ---| "scene_loaded"
 ---| "scene_unload"
+---| "inventory_ready"
+---| "mission_ready"
+---| "mission_restarting"
+---| "mission_leaving"
 ---| "frame"
 ---| "hud_draw"
 ---| "ui_draw"
@@ -800,6 +814,10 @@ function obm.warn(text) end
 ---@overload fun(event: "hot_reload", fn: fun(scene: string))
 ---@overload fun(event: "scene_loaded", fn: fun(scene: string))
 ---@overload fun(event: "scene_unload", fn: fun(scene: string))
+---@overload fun(event: "inventory_ready", fn: fun(scene: string))
+---@overload fun(event: "mission_ready", fn: fun(scene: string, people_on_map: boolean))
+---@overload fun(event: "mission_restarting", fn: fun(scene: string))
+---@overload fun(event: "mission_leaving", fn: fun(reason: "restart"|"transition"|"quit", scene: string))
 ---@overload fun(event: "frame", fn: fun(dt: number))
 ---@overload fun(event: "hud_draw", fn: fun())
 ---@overload fun(event: "ui_draw", fn: fun())
@@ -946,9 +964,12 @@ function obm.config.set(key, value) end
 ---@class obm.storage
 obm.storage = {}
 
+---@alias obm.StorageReadStatus "recovered"|"invalid"|"missing"
+
 ---The value stored under `key`, or nil.
 ---@param key string
 ---@return any
+---@return obm.StorageReadStatus? status Only returned when the primary save could not be read.
 function obm.storage.read(key) end
 
 ---Writes `value` as JSON to `mod_saves/<id>/<key>.json`; raises an error above 1 MB, above 131,072 values or
@@ -1309,6 +1330,11 @@ function obm.player.give_money(delta) end
 ---@return boolean queued
 function obm.player.give_item(template) end
 
+---Adds an item to the inventory immediately using a template loaded in the current scene.
+---@param template string
+---@param remaining? integer Syringe doses from 0 to 2, shared by all copies of the same type.
+---@return obm.Ref? item
+---@return "no_inventory"|"unavailable"|"refused"|"unsupported"|nil error
 function obm.player.grant_item(template, remaining) end
 
 ---The items 47 carries.
@@ -1729,6 +1755,10 @@ function obm.ai.get_forward(ref) end
 ---@return obm.AiState?
 function obm.ai.state(ref) end
 
+---Returns the person's appearance and activity, or nil if the reference is not a person.
+---Animation updates may be skipped for distant people.
+---@param ref obm.Ref
+---@return obm.AiObservation?
 function obm.ai.observe(ref) end
 
 ---Whether the actor sees the target by the game's own vision check; nil for unknown refs.
@@ -2030,6 +2060,7 @@ obm.map = {}
 ---@param id string
 ---@param ref obm.Ref
 ---@param kind obm.MapIconKindName
+---@param override? boolean Replace the object's existing icon until this entry is removed.
 ---@return boolean ok
 ---@return string? error
 function obm.map.add_icon(id, ref, kind, override) end
@@ -2219,6 +2250,10 @@ obm.actions = {}
 ---@return boolean registered
 function obm.actions.register(id, opts, fn) end
 
+---Enables or disables this mod's action and resets its hold progress.
+---@param id string
+---@param enabled boolean
+---@return boolean found False if this mod has no action with that id.
 function obm.actions.set_enabled(id, enabled) end
 
 ---@param id string
@@ -3049,6 +3084,12 @@ function obm.dev.log(opts) end
 ---@return table
 function obm.dev.stats(frames) end
 
+---Console only. Omit `key` to list the mod's sorted save keys, or supply it to read one value.
+---@overload fun(mod_id: string): string[]
+---@param mod_id string
+---@param key? string
+---@return any value
+---@return obm.StorageReadStatus? status As in `obm.storage.read` when reading a key.
 function obm.dev.mod_save(mod_id, key) end
 
 ---The table the debug server's `/status` returns.
