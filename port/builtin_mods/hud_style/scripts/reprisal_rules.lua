@@ -5,6 +5,57 @@
 
 local Rules = {}
 
+-- Ground-plane equivalent of mpul. Normalise small turns and follow the
+-- shortest arc for large ones so a U-turn never passes through zero.
+local function map_facing(old, icon, t)
+  local x, z = old.fx, old.fz
+  if x == icon.fx and z == icon.fz then return x, z end
+  if x == 0 and z == 0 then return icon.fx, icon.fz end
+  local dot = x * icon.fx + z * icon.fz
+  if dot > 0 then
+    local u, v = x + (icon.fx - x) * t, z + (icon.fz - z) * t
+    local length = math.sqrt(u * u + v * v)
+    return u / length, v / length
+  end
+  local angle = math.atan(x * icon.fz - z * icon.fx, dot) * t
+  local c, s = math.cos(angle), math.sin(angle)
+  return x * c - z * s, x * s + z * c
+end
+
+-- CMapIconDraw keeps the previous frame's transforms by object, including
+-- icons outside the disc. Use game time, so pausing also stops interpolation.
+function Rules.map_icons(icons, previous, dt, artwork)
+  local current, layers = {}, {}
+  local t = math.min(1, 2 * dt)
+  for _, icon in ipairs(icons) do
+    if icon.current and (artwork or icon.kind ~= "helicopter") then
+      local old = previous and previous[icon.ref]
+      if old then
+        icon.x = old.x + (icon.x - old.x) * t
+        icon.z = old.z + (icon.z - old.z) * t
+        icon.fx, icon.fz = map_facing(old, icon, t)
+      end
+      current[icon.ref] = icon
+      local id = icon.type_id
+      if not layers[id] then layers[id] = {} end
+      table.insert(layers[id], icon)
+    end
+  end
+  return layers, current
+end
+
+-- Vehicle map objects face along local +Z in the garage and at the hotel.
+-- map_icons supplies -Z, so turn the nose of the drawing through a half turn.
+function Rules.vehicle_polygon(vertices, x, y, scale, angle)
+  local c, s = -scale * math.cos(angle), -scale * math.sin(angle)
+  local out = {}
+  for i = 1, #vertices, 2 do
+    local u, v = vertices[i], vertices[i + 1]
+    out[i], out[i + 1] = x + u * c - v * s, y + u * s + v * c
+  end
+  return out
+end
+
 -- UI scale ------------------------------------------------------------------
 
 -- TabletTargetUIWidth (registered 1920). Reprisal uses PhoneTargetUIWidth

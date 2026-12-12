@@ -1739,6 +1739,7 @@ void ModLuaGameReset()
     // A hold stays over a scene load; the 47 it locked goes with the scene.
     s_Hold.pLocked = 0;
     ItemSilhouetteForget();
+    MapFloorReset();
     ModLuaEquipmentReset();
     ReleasePause();
     g_ModLua.bCamRenderOnly = false;

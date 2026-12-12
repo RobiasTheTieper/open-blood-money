@@ -29,7 +29,9 @@ enum EMapIconKindSDL {
     MAP_ICON_PICKUP,
     MAP_ICON_GUARD_QUARTERS,
     // The agency's places (CMapObject::ICA), FeralMapIcon_ICA in Reprisal.
-    MAP_ICON_ICA
+    MAP_ICON_ICA,
+    MAP_ICON_ANIMAL,
+    MAP_ICON_DEAD_ANIMAL
 };
 
 // Who a person or body icon stands for.
@@ -44,6 +46,7 @@ enum EMapIconRoleSDL {
 };
 
 struct SMapIconSDL {
+    uint32 lType;
     int32 lKind;
     int32 lRole;
     // The icon's object: the person, the place, or the owner of a carried
@@ -55,11 +58,20 @@ struct SMapIconSDL {
     bool bCurrent;
 };
 
+struct SMapFloorTriangle {
+    float xz[3][2];
+    uint32 rgb;
+};
+
+// World-space pause map geometry, valid until the floor or scene changes.
+const SMapFloorTriangle *MapFloorTriangles(int32 *pCount);
+void MapFloorReset();
+
 // Fills pIcons with up to lMax icons and returns how many. Leaves out 47, the
 // map legend's sample icons, hidden or inactive icons and the kinds the list
 // has no use for. bNavigation adds the stairs, ladders, lifts and other
-// navigation symbols.
-int32 MapIconsGather(SMapIconSDL *pIcons, int32 lMax, bool bNavigation = false);
+// navigation symbols. bAnimals adds living and dead animals.
+int32 MapIconsGather(SMapIconSDL *pIcons, int32 lMax, bool bNavigation = false, bool bAnimals = false);
 // The pause map's text labels (room and area names) as the map shows them,
 // resolved to the current language, with their world position. bCurrent is
 // true for the labels of the map 47 is on (his floor).

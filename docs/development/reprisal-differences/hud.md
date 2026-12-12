@@ -303,8 +303,9 @@ version in `FeralLegendIconGroup`; a missing one uses `FeralMapIcon_Placeholder`
 | 28 | OptionalTarget | 29 | OptionalTargetDead ("OPTIONAL TARGET (DEAD)") |
 
 Types 0 (SewerHole), 6, 7 (stairs down/up), 9 (Pickup), 14, 15 (Animal), 19 and 22 (Helicopter)
-have an empty name in the table, so they take `FeralMapIcon_Placeholder` (whose picture is in the
-encrypted data). The dead-body names are localisation keys added by Feral (`InGame.*Dead`), so
+have an empty name in the table, so they take `FeralMapIcon_Placeholder`. In build 86095 both
+the placeholder and `FeralMapIcon_Neutral` reference texture 820 in the shared scene's PRM.
+The dead-body names are localisation keys added by Feral (`InGame.*Dead`), so
 bodies get their own legend entries.
 
 Each frame `0x16ffe10` rebuilds the draw list: every icon of `m_rtIcons` that is visible on the
@@ -323,7 +324,7 @@ leading `%` means a literal string, otherwise a localisation key). The icon size
 People (guards, civilians, police, VIPs, targets) and bodies appear on the minimap because they
 are the map's ordinary `CMapObject` icons; Reprisal does not filter them for the minimap. Whether
 the level scripts show more icons than the PC's (for example all guards) could not be determined
-from the code (it is in the encrypted scene data).
+from the code alone.
 
 ### Drawing the minimap frame, arcs and status
 
@@ -342,7 +343,8 @@ in brackets; higher is on top):
 6. `minimap_frame` (14).
 7. The status icons and alerts (below).
 
-The arcs carry their own colours in their textures; the code does not tint them by value. The
+The health texture is red and the suspicion texture is white. The port tints the latter
+using the suspicion thresholds seen in the screenshots. The
 `health_bar` and `alert_bar` elements of `osd.xml` give their size and place
 (`ZOSD::InitElementPositions`' replacement, `0x17697d8`: health at `+0x7ac`, scale `+0x794`;
 suspicion at `+0x84c`, scale `+0x834`), with a fallback, before the layout is read, of
@@ -361,30 +363,32 @@ if not (GUI flags (ZHM3Gui+0xec) bit 1):          // set while a full-screen men
 `DrawMinimapInHideout` has no registered default (off). So in the hideout neither the minimap nor
 the bars are drawn.
 
-- Port: the Reprisal HUD style draws its own minimap (`port/builtin_mods/hud_style/scripts/reprisal.lua`)
-  rather than filming the map scene. Rendering the map scene during play would mean keeping
-  `CIngameMap`'s cameras active beside the main camera, and Reprisal's way of confining them to
-  the disc (the mask sprite against a map camera whose field of view is set for the whole screen)
-  was not traced, so it could not be reproduced with confidence. The radar follows the rules that
-  can be followed: it is placed and sized by `osd.xml` (above), turns so that the camera's heading
-  is up, is drawn only while the GUI shows no full-screen menu or map, and not in the hideout
-  (`DrawMinimapInHideout` a constant, off), with the minimap or else the bars and compass. It
-  shows the map's own icons (`CMapObject` people, bodies, targets, places and navigation symbols,
-  vehicles included and the agency's places, type 26, with their ICA diamond; pickups, type 9,
-  take the same diamond and sewers and stairs up or down their own symbols where Reprisal shows its
-  placeholder; helicopters are left out) and the map's
-  room names, only those on the map (floor) 47 is on, as `IsIconVisible` picks them (the map
-  group that holds 47, else the one he was last in; names and icons other than a pinned target run on out to the rim and are cut by the disc and its notch, as Reprisal's mask cuts them, through one-pixel rows of rectangular clips), over the level's walkable areas from the pathfinding data instead of the map's
-  pictures. Its range, 2000 units from 47 to the disc's edge, was measured from Reprisal's
-  screenshots: the camera height `8 * 10000 / MinimapScale` cannot be turned into a scale without
-  knowing the camera's viewport. 47 is drawn as a ring with a pointer the way he faces, 0.131 of
-  the disc below its centre; the camera's sideways offset is not reproduced. A target beyond the disc is held at its rim, where
-  Reprisal's map scene would simply leave it out of the disc (how its icons are confined was not
-  traced). The arcs fill to
-  `floor(suspicion) / 100` and the health fraction, as the alpha test does. The arc, frame, mask
-  and icon pictures are in the encrypted data, so their shapes and colours follow the screenshots;
-  the suspicion arc is coloured green, yellow or red by the suspicion bar, as the screenshots show
-  it, where Reprisal's picture carries its own colours.
+**Port.** The Reprisal HUD projects the active pause map group's solid triangles and material
+colours onto the disc. It caches the geometry until the floor or scene changes and falls back
+to the pathfinding floor if a level has no map geometry. Room labels and icons use that same
+group, including the height-dependent floor selection in M03's two main staircases. The HUD
+follows the camera and hides during full-screen menus, on the full map and in the hideout.
+
+The port follows the icon draw order in `0x16f9f74` by ascending `CMapObject` type. It keeps
+the previous frame's position and facing by object and interpolates towards the live transform
+at `2 * dt` in game time. Vehicles (type 5) turn with their map objects. In the M11 garage
+and at the M10 hotel entrance their noses face local +Z. The disc and its notch clip names
+and all markers, including targets.
+
+The optional local artwork mod reads the 22 map pictures from the shared scene's TEX and
+the frame, bars, masks and warnings from `SCENES/SHARED/OSD.tex`. The source mask has a
+194-pixel radius in a 500-pixel square and a notch from rows 404 to 424. The port uses
+these dimensions for clipping. Each bar uses the original mask alpha at 256 cutoffs.
+Without the mod the HUD uses vector drawings and omits helicopters and animals.
+
+The measured range is 2000 world units to the rim. The player ring sits 0.131 disc radii below
+the centre. This approximates the map camera offset and projection. The arcs fill to
+`floor(suspicion) / 100` and the health fraction. The full icon side is estimated at 0.474 disc
+radii from the exit tile. Types with the small and large flags use 0.75 and 1.5 times that side.
+
+For matched PNG captures, run `python tools/port/compare_minimap.py reference.png port.png diff.png --rect X Y SIDE`
+with the top left and side in pixels. Use `--actual-origin X Y` if the port has its minimap
+in a different corner. The tool reports RGB differences before amplifying them for the output.
 
 ## The compass and the original bars
 
@@ -419,7 +423,7 @@ mode.
 - Port: `reprisal.lua` draws bars and a compass strip when its MINIMAP setting is off, in the
   `original_bars` and `compass` elements of `osd.xml`: bottom left, or top right and mirrored
   with the touch controls; the compass always top right. The bars fill as the arcs do. The bar,
-  frame and compass pictures are in the encrypted data, so their insides follow screenshots.
+  frame and compass pictures are in the packed data, so their insides follow screenshots.
 
 ## Status alerts
 
@@ -508,8 +512,8 @@ The state also goes to the Virtual Control Pad (`0x14ee814`), which can highligh
   blend byte by byte, the flash from the flash's current colour (0.05 / 1.85 / 2.65 s, or 0.05 s
   to nothing) and the OSD sounds 18, 19 and 20 of the game's own OSD sound set. With WARNINGS
   (ALERTS) off nothing is drawn or played, and the minimap and bars show no status icons. The
-  icons sit where the table above puts them. The ring and the flash are pictures in the encrypted
-  data: the ring is a glow inside the disc's rim and the flash a gradient round the screen's
+  icons sit where the table above puts them. The ring is a glow inside the disc's rim and
+  the flash a gradient round the screen's
   edges, both in the alert colour at its alpha (`0x7f`). The flash reaches the top edge as on
   Reprisal: drawn 8 units down, as its window is placed, it left the top rows without it. The status display is drawn
   where `0x16f5c78` draws both displays, centred at `W/2`, 0.16 of the height down (0.18 on a
@@ -570,7 +574,7 @@ and including `/` is drawn `0xffe9c616` (amber) and the rest `0x7fffffff`.
   as `0x16e2c98`), so RELOADING also shows with no firearm in hand. The tag shows while the game draws its weapon display with an item in it
   (`obm.hud.weapon_display`), at `(W/2, 0.549 H)`; flashing, the white text and a red box both
   pulse at `(155 + 100 sin 6t) / 255`; steady, black on a yellow box. The two background pictures
-  are in the encrypted data, so the boxes are plain rectangles in their colours, sized from
+  are in the packed data, so the boxes are plain rectangles in their colours, sized from
   screenshots. The panel's count is amber up to the slash and half-transparent white after it.
   `ShowAmmoWarnings` is a constant (on).
 
@@ -639,7 +643,7 @@ context action (`PlaceRetrieve`, `DragBody`, `FireWeapon`, `PickupDisguise`, `Pi
   61 runs was not traced, so the port lists the menu's first action as the game's menu does. An open list shows only
   its own menu's entries, ending with its CANCEL: the pickup menu's prompt, which that list cannot
   choose, is left out while it is open. The
-  glyph pictures are in the encrypted data; the port draws its own. The JUMP DOWN prompt on a
+  glyph pictures are in the packed data; the port draws its own. The JUMP DOWN prompt on a
   ladder, drainpipe or climbing wall (`InGame.FastDismount` after `InGame.Hold`) is written only
   with the modern pad layout, whose RS does it; Reprisal writes it for every input type (`{crouch}`
   on touch), but the port's keyboard and touch layouts have no such button.
@@ -666,7 +670,7 @@ After the minimap or the bars, the weapon panel (`0x176cd98`, drawn when `ZOSD+0
 objects (`ZOSD+0x148`, `+0x150`). The PC's weapon sprite is not drawn.
 
 - Port: `port/hitman3/gui/_sdl/itemsilhouettesdl.cpp` makes the silhouettes from the items' own
-  models, since `pickup_silhouettes.zip` is in the encrypted data. The HUD style's weapon panel
+  models, since `pickup_silhouettes.zip` is in the packed data. The HUD style's weapon panel
   shows while the game draws its weapon display (`m_bDrawWeaponDisplay`), placed against the
   bottom right corner and sized by the UI scale; its layout was measured from screenshots.
 
@@ -693,7 +697,7 @@ Gaze](instinct-and-highlights.md)).
 - Port: the HUD style's VIEW RETICLE setting (on) draws a reticle at the screen centre on the
   same conditions (`obm.hud.view_reticle`), except that "not aiming" is covered only by the
   weapon crosshair test, and "an ordinary state or not reloading" is taken as "not reloading".
-  `pointer_camera_new` and the 4k crosshair are pictures in the encrypted data: the reticle is a
+  `pointer_camera_new` and the 4k crosshair are pictures in the packed data: the reticle is a
   thin ring and dot in the sprite's 32-pixel space, and the weapon crosshair stays the PC's.
 
 ## Subtitles
@@ -722,7 +726,7 @@ line for `strlen * 0.05 + 2` seconds unless given a time, fading in and out at 1
 
 - Port: not changed. The subtitles are drawn by `ZOSD` (`port/hitman3/gui/_sdl/osdoverridesdl.cpp`
   and `hudlayoutoverridesdl.cpp`), outside the HUD style, and keep the PC's place and outline;
-  the box pictures and the new subtitle font are in the encrypted data.
+  the box pictures and the new subtitle font are in the packed data.
 
 ## Fonts
 
@@ -740,7 +744,7 @@ Callers: the GUI set-up (`0x157d66c`), `ZSimpleDisplay` (`Text4k`, `0x16f206c`),
 `ZWeaponDisplay` (`Menu4k`), movie subtitles, the skip prompt (`0x1732070`) and the newspaper
 (`0x177ec28`).
 
-- Port: the new fonts are in the encrypted data. The HUD style's own text is set in Barlow
+- Port: the new fonts are in the packed data. The HUD style's own text is set in Barlow
   Condensed Bold at nine tenths of its width, close to them; the game's own text keeps the PC's
   fonts.
 
@@ -840,7 +844,7 @@ before a `ZHitman3` exists.
 
 `FeralMapIconGroup`, `FeralLegendIconGroup`, `FeralPickupSilhouettes`,
 `FeralSubtitleBackground`, `FeralOSDSubtitleBackground` and `FMVSubtitles` are scene objects in
-the encrypted data, not preferences.
+the packed data, not preferences.
 
 ## Unresolved
 
@@ -851,8 +855,7 @@ the encrypted data, not preferences.
   position; whether the map scenes are built in world units was not checked.
 - The purpose of the minimap camera's sideways offset (`(W/H) * 586.69 * tan(fov/2)`) and the
   exact on-screen position of 47 inside the disc.
-- Which people and bodies the level scripts register as map icons (the scene data is
-  encrypted); whether Reprisal shows more of them than the PC.
+- Whether Reprisal's level scripts register more people and bodies than the PC scripts.
 - Reprisal's OSD sound table: whether sounds 18–20 are the PC's hint and binocular sounds.
 - The trespass test's members (`ZHitman3+0x1f38` … `+0x1fe8`) and the camera flag's clearing
   message were not mapped to `src/` names.

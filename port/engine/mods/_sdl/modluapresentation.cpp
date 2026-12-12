@@ -737,29 +737,38 @@ static int LuaHudItemSilhouette(lua_State *L)
 }
 
 // The Reprisal radar draws its notched disc in disjoint screen rectangles.
-// Project the navigation graph once per view and reuse the visible polygons.
+// Project the floor once per view and reuse the visible polygons.
 struct RadarPolygon {
     int start, count;
     ImVec2 min, max;
+    ImU32 color;
 };
 
 struct RadarFloorplan {
     ImVector<ImVec2> points;
     ImVector<RadarPolygon> polygons;
+    bool mapGeometry;
 
     void Draw(ImDrawList *list, ImU32 color) const
     {
         const ImVec2 min = list->GetClipRectMin(), max = list->GetClipRectMax();
+        const ImDrawListFlags flags = list->Flags;
+        // Adjacent triangles share edges. Feathering them leaves visible seams.
+        if (mapGeometry)
+            list->Flags &= ~ImDrawListFlags_AntiAliasedFill;
         for (const RadarPolygon &poly : polygons) {
-            if (poly.min.x <= max.x && poly.max.x >= min.x && poly.min.y <= max.y && poly.max.y >= min.y)
-                list->AddConvexPolyFilled(points.Data + poly.start, poly.count, color);
+            if (poly.min.x > max.x || poly.max.x < min.x || poly.min.y > max.y || poly.max.y < min.y)
+                continue;
+            const ImU32 fill = mapGeometry ? (poly.color & ~IM_COL32_A_MASK) | (color & IM_COL32_A_MASK) : color;
+            list->AddConvexPolyFilled(points.Data + poly.start, poly.count, fill);
         }
+        list->Flags = flags;
     }
 };
 
-// Clip the radar disc against a convex navigation cell. Starting with the
+// Clip the radar disc against a map triangle or navigation cell. Starting with the
 // disc also covers large rooms whose corners all lie beyond the radar rim.
-static void AddRadarCell(RadarFloorplan &plan, const ImVec2 *cell, int count, const ImVec2 *disc)
+static void AddRadarCell(RadarFloorplan &plan, const ImVec2 *cell, int count, const ImVec2 *disc, ImU32 color = 0)
 {
     if (count < 3)
         return;
@@ -796,7 +805,7 @@ static void AddRadarCell(RadarFloorplan &plan, const ImVec2 *cell, int count, co
     if (vertices < 3)
         return;
     const ImVec2 *pts = buffers[buffer];
-    RadarPolygon poly = { plan.points.Size, vertices, pts[0], pts[0] };
+    RadarPolygon poly = { plan.points.Size, vertices, pts[0], pts[0], color };
     plan.points.resize(poly.start + vertices);
     SDL_memcpy(plan.points.Data + poly.start, pts, vertices * sizeof(ImVec2));
     for (int i = 1; i < vertices; ++i) {
@@ -816,9 +825,10 @@ static int LuaHudFloorplan(lua_State *L)
     const ImU32 color = HudColor(luaL_checkinteger(L, 5), luaL_optnumber(L, 6, 1));
     // Where 47 sits relative to the disc's centre, for a radar that looks ahead.
     const float ox = static_cast<float>(luaL_optnumber(L, 7, 0)), oy = static_cast<float>(luaL_optnumber(L, 8, 0));
+    const bool useMap = lua_toboolean(L, 9) != 0;
     ZHitman3 *player = ModHitman();
     V3 forward, right, origin;
-    if (!g_ModLua.bInHudDraw || !player || !g_pEngineData->m_pPathfinder4Data || radius < 1 ||
+    if (!g_ModLua.bInHudDraw || !player || radius < 1 ||
         radius > 512 || range < 1 || !ModLuaCameraAxes(forward, right))
         return 0;
     player->GetWorldPosition(origin);
@@ -827,7 +837,7 @@ static int LuaHudFloorplan(lua_State *L)
     static int frame = -1;
     static const PF4RunTime::ZData *lastData;
     const float view[] = { cx, cy, radius, range, ox, oy, origin[0], origin[1], origin[2],
-        forward[0], forward[2], right[0], right[2] };
+        forward[0], forward[2], right[0], right[2], useMap ? 1.0f : 0.0f };
     static float lastView[SDL_arraysize(view)];
     if (frame == ImGui::GetFrameCount() && data == lastData && SDL_memcmp(lastView, view, sizeof(view)) == 0) {
         plan.Draw(g_ModLua.pHudDrawList, color);
@@ -838,10 +848,6 @@ static int LuaHudFloorplan(lua_State *L)
     SDL_memcpy(lastView, view, sizeof(view));
     plan.points.resize(0);
     plan.polygons.resize(0);
-    PF4::ZLocation loc;
-    if (!data->MapLocation(origin, loc) || loc.Graph() < 0 || loc.Graph() >= data->GraphCount())
-        return 0;
-    const auto &graph = data->m_pGraphs[loc.Graph()];
     const float scale = radius / range;
     const float fr = SDL_sqrtf(forward[0] * forward[0] + forward[2] * forward[2]);
     const float rr = SDL_sqrtf(right[0] * right[0] + right[2] * right[2]);
@@ -852,25 +858,46 @@ static int LuaHudFloorplan(lua_State *L)
         const float angle = i * (6.2831853f / 32);
         disc[i] = ImVec2(cx + radius * SDL_cosf(angle), cy + radius * SDL_sinf(angle));
     }
+    // Reject a polygon if every vertex lies beyond the same side of the
+    // disc's bounding box. Keep rooms that span the whole disc.
+    auto project = [&](float x, float z, int &outside) {
+        const float dx = x - origin[0], dz = z - origin[2];
+        const float u = (dx * right[0] + dz * right[2]) * scale / rr + ox;
+        const float v = -(dx * forward[0] + dz * forward[2]) * scale / fr + oy;
+        outside &= (u < -radius) | ((u > radius) << 1) | ((v < -radius) << 2) | ((v > radius) << 3);
+        return ImVec2(cx + u, cy + v);
+    };
+    int32 count = 0;
+    const SMapFloorTriangle *floor = useMap ? MapFloorTriangles(&count) : nullptr;
+    plan.mapGeometry = count > 0;
+    if (plan.mapGeometry) {
+        for (int i = 0; i < count; ++i) {
+            ImVec2 points[3];
+            int outside = 15;
+            for (int j = 0; j < 3; ++j)
+                points[j] = project(floor[i].xz[j][0], floor[i].xz[j][1], outside);
+            if (!outside)
+                AddRadarCell(plan, points, 3, disc, HudColor(floor[i].rgb, 1));
+        }
+        plan.Draw(g_ModLua.pHudDrawList, color);
+        return 0;
+    }
+    PF4::ZLocation loc;
+    if (!data || !data->MapLocation(origin, loc) || loc.Graph() < 0 || loc.Graph() >= data->GraphCount())
+        return 0;
+    const auto &graph = data->m_pGraphs[loc.Graph()];
     for (int i = 0; i < graph.m_iComponents; ++i) {
         const auto &cell = data->m_pComponents[graph.m_iFirstComponent + i];
         ImVec2 points[256];
-        float minX = radius, maxX = -radius, minY = radius, maxY = -radius;
+        int outside = 15;
         float lowest = 1e30f, highest = -1e30f;
         for (int j = 0; j < cell.m_Corners; ++j) {
             const auto &v = data->m_pVertices[data->m_pCorners[cell.m_FirstCorner + j].m_iVertex];
-            float dx = v.m_kPos[0] - origin[0], dz = v.m_kPos[1] - origin[2];
-            ImVec2 pt((dx * right[0] + dz * right[2]) * scale / rr + ox, -(dx * forward[0] + dz * forward[2]) * scale / fr + oy);
-            points[j] = ImVec2(cx + pt.x, cy + pt.y);
-            minX = SDL_min(minX, pt.x);
-            maxX = SDL_max(maxX, pt.x);
-            minY = SDL_min(minY, pt.y);
-            maxY = SDL_max(maxY, pt.y);
+            points[j] = project(v.m_kPos[0], v.m_kPos[1], outside);
             lowest = SDL_min(lowest, v.m_fHeight);
             highest = SDL_max(highest, v.m_fHeight);
         }
-        if (minX >= radius || maxX <= -radius || minY >= radius || maxY <= -radius ||
-            origin[1] < lowest - 150 || origin[1] > highest + 150)
+        if (outside || origin[1] < lowest - 150 || origin[1] > highest + 150)
             continue;
         AddRadarCell(plan, points, cell.m_Corners, disc);
     }
@@ -1663,6 +1690,40 @@ static int LuaHudImage(lua_State *L)
     float fAlpha = static_cast<float>(luaL_optnumber(L, 6, 1.0));
     g_ModLua.pHudDrawList->AddImage((ImTextureID)(intptr_t)g_ModLua.aHudImages[lId].pTexture, ImVec2(x, y), ImVec2(x + w, y + h),
         ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), HudColor(0xffffff, fAlpha));
+    return 0;
+}
+
+// A sprite from a PNG atlas. Rotate the quad about its centre while the
+// texture coordinates stay in the source rectangle.
+static int LuaHudImageRegion(lua_State *L)
+{
+    if (!HudDrawing())
+        return 0;
+    const lua_Integer id = luaL_checkinteger(L, 1);
+    if (id < 1 || id > g_ModLua.lHudImageCount)
+        return 0;
+    const SLuaHudImage &image = g_ModLua.aHudImages[id - 1];
+    if (!image.pTexture || image.lWidth <= 0 || image.lHeight <= 0)
+        return 0;
+    const float x = ModCheckFinite(L, 2) + g_ModLua.HudPicture.fX;
+    const float y = ModCheckFinite(L, 3) + g_ModLua.HudPicture.fY;
+    const float w = ModCheckFinite(L, 4), h = ModCheckFinite(L, 5);
+    const float sx = ModCheckFinite(L, 6), sy = ModCheckFinite(L, 7);
+    const float sw = ModCheckFinite(L, 8), sh = ModCheckFinite(L, 9);
+    if (sx < 0 || sy < 0 || sw <= 0 || sh <= 0 || sx + sw > image.lWidth || sy + sh > image.lHeight)
+        return 0;
+    const float angle = lua_isnoneornil(L, 10) ? 0 : ModCheckFinite(L, 10) * (SDL_PI_F / 180);
+    const float alpha = lua_isnoneornil(L, 11) ? 1 : ModCheckFinite(L, 11);
+    const ImU32 color = HudColor(luaL_optinteger(L, 12, 0xffffff), alpha);
+    const float u0 = sx / image.lWidth, u1 = (sx + sw) / image.lWidth;
+    const float v0 = sy / image.lHeight, v1 = (sy + sh) / image.lHeight;
+    const float c = SDL_cosf(angle), s = SDL_sinf(angle);
+    auto corner = [&](float u, float v) {
+        return ImVec2(x + w * 0.5f + c * u * w - s * v * h, y + h * 0.5f + s * u * w + c * v * h);
+    };
+    g_ModLua.pHudDrawList->AddImageQuad((ImTextureID)(intptr_t)image.pTexture,
+        corner(-0.5f, -0.5f), corner(0.5f, -0.5f), corner(0.5f, 0.5f), corner(-0.5f, 0.5f),
+        ImVec2(u0, v0), ImVec2(u1, v0), ImVec2(u1, v1), ImVec2(u0, v1), color);
     return 0;
 }
 
@@ -2589,6 +2650,7 @@ static const luaL_Reg s_aObmHudFunctions[] = {
     { "progress_bar", LuaHudProgressBar },
     { "load_image", LuaHudLoadImage },
     { "image", LuaHudImage },
+    { "image_region", LuaHudImageRegion },
     { "snapshot", LuaHudSnapshot },
     { "image_ready", LuaHudImageReady },
     { "set_vanilla_visible", LuaHudSetVanillaVisible },

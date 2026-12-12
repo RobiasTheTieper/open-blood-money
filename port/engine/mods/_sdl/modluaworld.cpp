@@ -1190,19 +1190,25 @@ static int LuaWorldMapIcons(lua_State *L)
 {
     static SMapIconSDL s_aIcons[MOD_LUA_MAX_MAP_ICONS];
     bool bNavigation = false;
+    bool bAnimals = false;
     if (lua_istable(L, 1)) {
         lua_getfield(L, 1, "navigation");
         bNavigation = lua_toboolean(L, -1) != 0;
         lua_pop(L, 1);
+        lua_getfield(L, 1, "animals");
+        bAnimals = lua_toboolean(L, -1) != 0;
+        lua_pop(L, 1);
     }
-    const int32 lCount = MapIconsGather(s_aIcons, MOD_LUA_MAX_MAP_ICONS, bNavigation);
+    const int32 lCount = MapIconsGather(s_aIcons, MOD_LUA_MAX_MAP_ICONS, bNavigation, bAnimals);
     lua_createtable(L, lCount, 0);
     for (int32 i = 0; i < lCount; i++) {
         const SMapIconSDL &Icon = s_aIcons[i];
         float fX;
         float fZ;
         GroundFacing(Icon.pGeom, Icon.vPosition, &fX, &fZ);
-        lua_createtable(L, 0, 9);
+        lua_createtable(L, 0, 10);
+        lua_pushinteger(L, Icon.lType);
+        lua_setfield(L, -2, "type_id");
         lua_pushstring(L, MapIconKindName(Icon.lKind));
         lua_setfield(L, -2, "kind");
         lua_pushstring(L, MapIconRoleName(Icon.lRole));

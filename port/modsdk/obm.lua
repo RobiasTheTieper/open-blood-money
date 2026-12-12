@@ -35,7 +35,7 @@
 
 ---@alias obm.SuspicionLevel "neutral"|"interesting"|"strange"|"suspicious"|"threatening"|"dangerous"
 
----@alias obm.MapIconKind "person"|"dead"|"target"|"point_of_interest"|"exit"|"stairs"|"stairs_up"|"stairs_down"|"ladder"|"elevator"|"sewer"|"power_switch"|"vehicle"|"helicopter"|"pickup"|"guard_quarters"
+---@alias obm.MapIconKind "person"|"dead"|"target"|"point_of_interest"|"exit"|"stairs"|"stairs_up"|"stairs_down"|"ladder"|"elevator"|"sewer"|"power_switch"|"vehicle"|"helicopter"|"pickup"|"guard_quarters"|"ica"|"animal"|"dead_animal"
 
 ---@alias obm.MapIconRole "guard"|"police"|"civilian"|"vip"|"target"|"optional_target"|""
 
@@ -103,6 +103,7 @@
 ---@field weapon_class obm.ItemClass|""
 
 ---@class obm.MapIcon
+---@field type_id integer Resolved CMapObject icon type, in map draw order.
 ---@field kind obm.MapIconKind
 ---@field role obm.MapIconRole
 ---@field ref obm.Ref The icon's object, or the person carrying an item the map marks.
@@ -1012,7 +1013,8 @@ function obm.world.actors() end
 
 ---The pause map's live icons, as the map shows them on the current difficulty.
 ---`{ navigation = true }` adds the stairs, ladders, lifts and other navigation symbols.
----@param options? {navigation?: boolean}
+---`{ animals = true }` adds animal and dead_animal markers.
+---@param options? {navigation?: boolean, animals?: boolean}
 ---@return obm.MapIcon[]
 function obm.world.map_icons(options) end
 
@@ -2340,7 +2342,7 @@ function obm.hud.weapon_icon(x, y, width, height, template, alpha) end
 ---@return number? height
 function obm.hud.item_silhouette(x, y, width, height, template, alpha) end
 
----Draw nearby walkable floor geometry on a camera-oriented circular radar.
+---Draw the walkable floor or the current pause map on a camera-oriented circular radar.
 ---@param x number
 ---@param y number
 ---@param radius number Screen pixels.
@@ -2349,7 +2351,8 @@ function obm.hud.item_silhouette(x, y, width, height, template, alpha) end
 ---@param alpha? number
 ---@param offset_x? number Where 47 sits relative to the centre, in pixels, for a radar that looks ahead. Default 0.
 ---@param offset_y? number Default 0.
-function obm.hud.floorplan(x, y, radius, range, color, alpha, offset_x, offset_y) end
+---@param use_map? boolean Use the level's map geometry and colours when available. Default false.
+function obm.hud.floorplan(x, y, radius, range, color, alpha, offset_x, offset_y, use_map) end
 
 ---@param x number
 ---@param y number
@@ -2502,6 +2505,21 @@ function obm.hud.load_image(png_path) end
 ---@param h number
 ---@param alpha? number Default 1.
 function obm.hud.image(id, x, y, w, h, alpha) end
+
+---Draw a rectangle of a loaded image. Source coordinates are in image pixels.
+---@param id integer
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@param sx number
+---@param sy number
+---@param sw number
+---@param sh number
+---@param angle? number Clockwise degrees around the centre.
+---@param alpha? number Default 1.
+---@param rgb? obm.Rgb Tint, default white.
+function obm.hud.image_region(id, x, y, w, h, sx, sy, sw, sh, angle, alpha, rgb) end
 
 ---Copies part of the game picture into an image: the scene only, without the HUD and mod drawings. The copy is taken from the picture the coming frame draws, so a camera set this frame (`obm.camera.set_override`) is in it; `image_ready` turns true once it is taken. Taking the same name again replaces that image's picture and keeps its id. `nil` past 32 images. Works anywhere.
 ---@param name string Per mod.

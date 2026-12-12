@@ -32,7 +32,7 @@ line for line, and the pages below describe only what Feral changed or added.
 | Built | 18 July 2025 (release date of the product: 30 November 2023) |
 | Android | minimum SDK 31 (Android 12), target SDK 35, `arm64-v8a` only, landscape (`sensorLandscape`) |
 | Game code | `lib/arm64-v8a/libHitmanBloodMoney.so`, 52 MB, stripped, with C++ RTTI |
-| Game data | `assets/data_core.pack` and `data_support1`–`3.pack`, 3.8 GB in all, encrypted |
+| Game data | `assets/data_core.pack` and `data_support1`–`3.pack`, 3.8 GB in all, with a shared volume index |
 | Languages | text and speech in English, French, German, Italian and Spanish; text only in Japanese, Polish and Russian |
 
 The facts come from `assets/FeralInfo.json` and the APK manifest.
@@ -145,8 +145,8 @@ for a shared object. A string at file offset `0x7af810` in `strings -t x` output
 
 ### What was not examined
 
-- The game data. The `.pack` files are encrypted; only their index (file names and sizes) is
-  readable. Changes Feral made to scenes, textures, the menu XML (`/feralui/*.xml`) and scripts
-  inside them are known only where the code shows them.
+- Most game data. The original audit read only the pack index. The subsequent minimap work
+  verified that the two HUD texture archives are ordinary ZIP files and checked the icon
+  bindings in the shared scene. Other claims about packed data remain unverified.
 - The Java side of the APK (Feral's generic Android framework) beyond its settings screens.
 - Licensing, store and trial-unlock code, which is out of scope for this project.

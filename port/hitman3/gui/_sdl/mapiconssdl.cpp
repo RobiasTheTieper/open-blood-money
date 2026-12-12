@@ -4,6 +4,11 @@
 #include "hitman3/gui/ingamemap.h"
 #include "hitman3/hitman3/hm3gamedata.h"
 #include "engine/geomsbase/zgeom.h"
+#include "engine/geomsbase/zroom.h"
+#include "engine/zstdlib/zbasegeom.h"
+#include "engine/drawing/old/_sdl/primdecodesdl.h"
+#include "engine/fysix/_sdl/physicsportsdl.h"
+#include "imgui.h"
 #include "engine/geomsextend/zitem.h"
 #include "hitman3/levelcontrol/levelcontrolbase.h"
 #include "engine/system/_sdl/portoverride.h"
@@ -170,18 +175,52 @@ static ZGEOM *IconGeom(const ZGEOM *pLegend, const SIconInstance *pIcon)
 
 OBM_PRIVATE_MEMBER(IngameMapGroups, CIngameMap, REFTAB, m_rtGroups);
 
+static const CIngameMap *s_pMap;
+static REF s_rGroup;
+static REF s_rDecodedGroup;
+static ImVector<SMapFloorTriangle> s_Floor;
+
+void MapFloorReset()
+{
+    s_pMap = 0;
+    s_rGroup = s_rDecodedGroup = 0;
+    s_Floor.clear();
+}
+
+// Reprisal splits the two shared staircase rooms by 47's height.
+static const SMapGroup *StaircaseFloor(CIngameMap *pMap, ZHitman3 *pHitman)
+{
+    const ZROOM *room = pHitman->GetOwnerRoom();
+    const char *name = room ? BaseGeomName(room->m_pBaseGeom) : 0;
+    if (!name || (SDL_strcmp(name, "M03_Staircase_Right_101") && SDL_strcmp(name, "M03_Staircase_Left_101")))
+        return 0;
+    V3 pos;
+    pHitman->GetWorldPosition(pos);
+    const char *floor = pos[1] <= -845 ? "M03/Map/1stFloor" : pos[1] <= -425 ? "M03/Map/2ndFloor"
+                                                                             : "M03/Map/3rdFloor";
+    REFTAB &groups = pMap->*OBM_PRIVATE(IngameMapGroups);
+    RefRun run;
+    groups.RunInitNxtRef(&run);
+    for (REF *ref = groups.RunNxtRefPtr(&run); ref; ref = groups.RunNxtRefPtr(&run)) {
+        const SMapGroup *group = reinterpret_cast<const SMapGroup *>(ref);
+        if (group->szName && !SDL_strcmp(group->szName, floor))
+            return group;
+    }
+    return 0;
+}
+
 // The map 47 is on, as Reprisal's minimap follows him from floor to floor:
 // the map group that holds him, else the one he was last in, else the first,
 // as the pause map opens.
 static REF CurrentMapGroup(CIngameMap *pMap, ZHitman3 *pHitman)
 {
-    static const CIngameMap *s_pMap = 0;
-    static REF s_rGroup = 0;
     if (s_pMap != pMap) {
+        MapFloorReset();
         s_pMap = pMap;
-        s_rGroup = 0;
     }
-    const SMapGroup *pGroup = pHitman ? (pMap->*OBM_PRIVATE(IngameMapFindGroup))(pHitman) : 0;
+    const SMapGroup *pGroup = pHitman ? StaircaseFloor(pMap, pHitman) : 0;
+    if (!pGroup && pHitman)
+        pGroup = (pMap->*OBM_PRIVATE(IngameMapFindGroup))(pHitman);
     if (pGroup)
         s_rGroup = pGroup->rMapGroup;
     if (!s_rGroup) {
@@ -192,6 +231,48 @@ static REF CurrentMapGroup(CIngameMap *pMap, ZHitman3 *pHitman)
     return s_rGroup;
 }
 
+static void AddFloorMesh(const SPrimDecodeMesh &mesh, const SPrimDecodeSubMesh &sub, void *context)
+{
+    const ZBaseGeom *part = static_cast<const ZBaseGeom *>(context);
+    for (uint32 i = 0; i + 2 < sub.lNrIndices; i += 3) {
+        SMapFloorTriangle triangle;
+        triangle.rgb = sub.lDiffuseColor & 0xffffff;
+        for (int j = 0; j < 3; ++j) {
+            const uint32 index = sub.lFirstVertex + mesh.pIndices[sub.lFirstIndex + i + j];
+            if (index >= mesh.Used.lNrVertices)
+                return;
+            const float *v = mesh.pVertices[index].vPosition;
+            V3 pos = { v[0], v[1], v[2] };
+            part->GetRootPoint(pos);
+            triangle.xz[j][0] = pos[0];
+            triangle.xz[j][1] = pos[2];
+        }
+        s_Floor.push_back(triangle);
+    }
+}
+
+const SMapFloorTriangle *MapFloorTriangles(int32 *pCount)
+{
+    *pCount = 0;
+    CIngameMap *map = g_pGameData ? GetHM3GameData()->GetIngameMap() : 0;
+    if (!map)
+        return 0;
+    const REF group = CurrentMapGroup(map, GetHM3GameData()->GetHitman());
+    if (group != s_rDecodedGroup) {
+        ZGEOM *root = ZGEOM::RefToPtr(group);
+        if (!root)
+            return 0;
+        s_Floor.resize(0);
+        for (const ZBaseGeom *part = root->m_pBaseGeom; part; root->RecurGetNext(&part)) {
+            if (part->GetPrimHandle())
+                PortVisitSolidSubMeshes(part, AddFloorMesh, const_cast<ZBaseGeom *>(part));
+        }
+        s_rDecodedGroup = group;
+    }
+    *pCount = s_Floor.Size;
+    return s_Floor.Data;
+}
+
 // Whether a geom is on the given map (CIngameMap::IsIconVisible).
 static bool OnMapGroup(CIngameMap *pMap, ZGEOM *pGeom, REF rGroup)
 {
@@ -199,7 +280,7 @@ static bool OnMapGroup(CIngameMap *pMap, ZGEOM *pGeom, REF rGroup)
     return pGroup && rGroup && pGroup->rMapGroup == rGroup;
 }
 
-int32 MapIconsGather(SMapIconSDL *pIcons, int32 lMax, bool bNavigation)
+int32 MapIconsGather(SMapIconSDL *pIcons, int32 lMax, bool bNavigation, bool bAnimals)
 {
     if (!g_pGameData || lMax <= 0)
         return 0;
@@ -217,14 +298,18 @@ int32 MapIconsGather(SMapIconSDL *pIcons, int32 lMax, bool bNavigation)
         const SIconInstance *pIcon = reinterpret_cast<const SIconInstance *>(pRef);
         int32 lKind;
         int32 lRole;
-        if (!ClassifyIcon(PortModMapIcon(pIcon->rGeomObj, pIcon->iIconIndex), &lKind, &lRole)) {
-            if (!bNavigation || !ClassifyNavigation(pIcon->iIconIndex, &lKind))
+        const uint32 lType = PortModMapIcon(pIcon->rGeomObj, pIcon->iIconIndex);
+        if (!ClassifyIcon(lType, &lKind, &lRole)) {
+            if (bAnimals && (lType == CMapObject::Animal || lType == CMapObject::AnimalDead))
+                lKind = lType == CMapObject::Animal ? MAP_ICON_ANIMAL : MAP_ICON_DEAD_ANIMAL;
+            else if (!bNavigation || !ClassifyNavigation(lType, &lKind))
                 continue;
         }
         ZGEOM *pGeom = IconGeom(pLegend, pIcon);
         if (!pGeom || pGeom == pHitman)
             continue;
         SMapIconSDL &Out = pIcons[lCount++];
+        Out.lType = lType;
         Out.lKind = lKind;
         Out.lRole = lRole;
         Out.pGeom = pGeom;
@@ -303,6 +388,10 @@ const char *MapIconKindName(int32 lKind)
         return "vehicle";
     case MAP_ICON_HELICOPTER:
         return "helicopter";
+    case MAP_ICON_ANIMAL:
+        return "animal";
+    case MAP_ICON_DEAD_ANIMAL:
+        return "dead_animal";
     case MAP_ICON_PICKUP:
         return "pickup";
     case MAP_ICON_GUARD_QUARTERS:

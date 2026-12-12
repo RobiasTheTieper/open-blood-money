@@ -18,6 +18,70 @@ local function near(a, b, what, eps)
   check(math.abs(a - b) <= (eps or 1e-4), string.format("%s: %g, expected %g", what, a, b))
 end
 
+-- The hotel limousine faces the camera when its map object's -Z points
+-- away from us. A quarter turn should rotate its nose around the centre.
+local car = Rules.vehicle_polygon({ 0, -1, 0, 1 }, 30, 40, 10, 0)
+near(car[2], 50, "hotel car nose")
+near(car[4], 30, "hotel car tail")
+car = Rules.vehicle_polygon({ 0, -1, 0, 1 }, 30, 40, 10, math.pi / 2)
+near(car[1], 20, "turned car nose")
+near(car[2], 40, "turned car height")
+near(car[3], 40, "turned car tail")
+
+local function vehicle(ref, x, fx, current)
+  return { type_id = 5, kind = "vehicle", ref = ref, x = x, z = 10, fx = fx, fz = fx == 0 and 1 or 0, current = current }
+end
+local layers, cache = Rules.map_icons({ vehicle(9, 0, 0, true), vehicle(7, 10, 1, true), vehicle(1, 0, 0, false) }, nil, 0)
+check(layers[5][1].ref == 9 and layers[5][2].ref == 7, "same-type icon order")
+check(not cache[1] and #layers[5] == 2, "exclude other floors")
+layers, cache = Rules.map_icons({ vehicle(9, 100, 1, true) }, cache, 0.1)
+near(cache[9].x, 20, "map movement")
+near(cache[9].fx, math.sin(math.pi / 10), "map facing")
+layers, cache = Rules.map_icons({ vehicle(9, 100, 1, true), vehicle(7, 100, 1, true) }, cache, 0)
+near(cache[9].x, 20, "map paused")
+near(cache[7].x, 100, "returning icon starts at current position")
+layers, cache = Rules.map_icons({ vehicle(7, 100, -1, true) }, cache, 0.25)
+near(math.abs(cache[7].fz), 1, "halfway through a U-turn")
+
+-- Exercise the optional atlas without distributing its pixels with the tests.
+do
+  local draws, loads = {}, 0
+  obm = { hud = {
+    load_image = function()
+      loads = loads + 1
+      return { id = 5, w = 4032, h = 3024 }
+    end,
+    image_region = function(...)
+      local d = { ... }
+      check(d[1] == 5 and d[6] >= 0 and d[7] >= 0 and d[6] + d[8] <= 4032 and d[7] + d[9] <= 3024,
+        "sprite inside atlas")
+      draws[#draws + 1] = d
+    end,
+  } }
+  local Map = require("reprisal_map")
+  check(Map.available() and Map.available() and loads == 1, "load local artwork once")
+  Map.marker({ id = 5, x = 70, y = 40, angle = math.pi / 2 }, 100, 1)
+  near(draws[1][10], 270, "vehicle sprite follows +Z")
+  near(draws[1][2] + draws[1][4] / 2, 70, "vehicle stays centred")
+  Map.marker({ id = 8, x = 70, y = 40, angle = math.pi / 2 }, 100, 1)
+  near(draws[2][10], 0, "exit stays upright")
+  Map.marker({ id = 12, x = 0, y = 0, angle = 0 }, 100, 1)
+  Map.marker({ id = 9, x = 0, y = 0, angle = 0 }, 100, 1)
+  check(draws[3][6] == draws[4][6] and draws[3][7] == draws[4][7], "placeholder uses neutral artwork")
+  near(draws[3][4], 0.75 * draws[1][4], "small icon scale")
+  for _, health in ipairs({ false, true }) do
+    for level = 0, 256 do
+      draws = {}
+      Map.bar({ x = 0, y = 0, w = 500 }, health, 1 - level / 256, 0xffffff)
+      check(#draws == (level == 256 and 0 or level == 0 and 1 or 2), "arc draw count")
+      if #draws == 2 then
+        near(draws[1][3] + draws[1][5], draws[2][3], "arc strip meets rest of bar")
+      end
+    end
+  end
+  obm = nil
+end
+
 -- UI scale: W / 1920 up to 16:9, else H / 1080 ((int)(1920.0f / 1.7777778f) in
 -- single precision).
 near(Rules.ui_scale(1920, 1080), 1, "scale 1080p")

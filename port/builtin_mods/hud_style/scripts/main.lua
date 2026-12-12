@@ -22,6 +22,7 @@ end
 obm.on("frame", function(dt)
   local style = current_style()
   if style ~= active_style then
+    Reprisal.reset_map()
     restore_vanilla()
     active_style = style
   end
@@ -36,6 +37,8 @@ obm.on("hud_draw", function()
     Reprisal.hud_draw()
   end
 end)
+
+obm.on("scene_unload", Reprisal.reset_map)
 
 obm.on("shutdown", function()
   restore_vanilla()
