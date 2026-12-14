@@ -243,6 +243,8 @@ void TouchControlsCoreSetExternalInput(bool bExternal);
 void TouchControlsCoreSetForceSupported(int32 lForce); // -1 default, 0 off, 1 on
 bool TouchControlsCoreSupported();
 bool TouchControlsCoreActive(bool bDebugUiOpen);
+void TouchControlsCoreMouseEvent(const SDL_Event &Event);
+SDL_MouseButtonFlags TouchControlsCoreGameplayMouse(SDL_MouseButtonFlags lButtons, bool bDebugUiOpen);
 void TouchControlsCoreStepFrame(const STouchViewportSDL &Viewport, const STouchContextSDL &Context, float fDeltaSeconds,
     STouchMenuTapSDL *pMenuTapOut);
 bool TouchControlsCoreFingerDown(SDL_FingerID FingerId, float fX, float fY, uint64 lNowMs);

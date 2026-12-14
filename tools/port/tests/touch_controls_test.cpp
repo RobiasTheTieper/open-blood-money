@@ -113,6 +113,139 @@ static void TestControllerAutoHandoff() {
     TouchControlsCoreFingerUp(1, 500.0f, 200.0f, false, 150);
 }
 
+static void TestControllerMouseSources() {
+    SettingsResetAll();
+    TouchControlsCoreReset();
+    TouchControlsCoreSetForceSupported(1);
+    TouchControlsCoreSetGamepadConnected(true);
+    const SDL_MouseButtonFlags left = SDL_BUTTON_LMASK;
+    SDL_Event event = {};
+    event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    event.button.button = SDL_BUTTON_LEFT;
+    event.button.which = SDL_TOUCH_MOUSEID;
+
+    // SDL can report a held button before its source event reaches the game.
+    CHECK(TouchControlsCoreGameplayMouse(left, false) == 0);
+    TouchControlsCoreMouseEvent(event);
+    CHECK(TouchControlsCoreGameplayMouse(left, false) == 0);
+    Settings().lTouchControls = TOUCH_CONTROLS_ON;
+    CHECK(TouchControlsCoreGameplayMouse(left, false) == 0);
+    Settings().lTouchControls = TOUCH_CONTROLS_OFF;
+    CHECK(TouchControlsCoreGameplayMouse(left, false) == 0);
+    event.button.which = SDL_PEN_MOUSEID;
+    TouchControlsCoreMouseEvent(event);
+    CHECK(TouchControlsCoreGameplayMouse(left, false) == 0);
+
+    // A real mouse can still click and release while the finger stays down.
+    event.button.which = 1;
+    TouchControlsCoreMouseEvent(event);
+    CHECK(TouchControlsCoreGameplayMouse(left, false) == left);
+    event.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    TouchControlsCoreMouseEvent(event);
+    CHECK(TouchControlsCoreGameplayMouse(left, false) == 0);
+    event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    TouchControlsCoreMouseEvent(event);
+    CHECK(TouchControlsCoreGameplayMouse(0, false) == 0);
+    CHECK(TouchControlsCoreGameplayMouse(left, false) == 0);
+    TouchControlsCoreMouseEvent(event);
+    event.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+    TouchControlsCoreMouseEvent(event);
+    CHECK(TouchControlsCoreGameplayMouse(left, false) == 0);
+
+    // Preserve touch-to-click without a pad and ordinary desktop mouse polling.
+    TouchControlsCoreSetGamepadConnected(false);
+    event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    event.button.which = SDL_TOUCH_MOUSEID;
+    TouchControlsCoreMouseEvent(event);
+    CHECK(TouchControlsCoreGameplayMouse(left, false) == left);
+    Settings().lTouchControls = TOUCH_CONTROLS_AUTO;
+    CHECK(TouchControlsCoreGameplayMouse(left, false) == 0);
+    TouchControlsCoreSetForceSupported(0);
+    TouchControlsCoreSetGamepadConnected(true);
+    CHECK(TouchControlsCoreGameplayMouse(left, false) == 0);
+    event.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    TouchControlsCoreMouseEvent(event);
+    CHECK(TouchControlsCoreGameplayMouse(left, false) == left);
+    TouchControlsCoreSetGamepadConnected(false);
+    TouchControlsCoreSetForceSupported(1);
+}
+
+static void TestControllerTouchFire() {
+    SettingsResetAll();
+    TouchControlsCoreSetForceSupported(1);
+    Settings().lTouchControls = TOUCH_CONTROLS_ON;
+    Settings().bTouchLeftFire = true;
+    const STouchViewportSDL V = PhoneViewport();
+    STouchContextSDL C = GameplayContext();
+    bool buttons[PAD_BUTTON_COUNT];
+    float axes[PAD_AXIS_COUNT];
+    STouchRenderSnapshotSDL layout;
+    for (int i = 0; i < 2; ++i) {
+        C.bReprisalLayout = i != 0;
+        TouchControlsCoreReset();
+        TouchControlsCoreSetGamepadConnected(false);
+        SampleFrame(V, C, buttons, axes);
+        TouchControlsCoreGetSnapshot(&layout);
+        const STouchButtonRectSDL fire = layout.aButtons[TOUCH_BTN_FIRE];
+        CHECK(fire.bVisible);
+        CHECK(layout.aButtons[TOUCH_BTN_FIRE_LEFT].bVisible);
+        TouchControlsCoreFingerDown(1, fire.fX, fire.fY, 100);
+        SampleFrame(V, C, buttons, axes);
+        CHECK(buttons[PAD_RIGHT1]);
+
+        // Even with the overlay forced on, connecting a pad ends a held touch shot.
+        TouchControlsCoreSetGamepadConnected(true);
+        SampleFrame(V, C, buttons, axes);
+        CHECK(!buttons[PAD_RIGHT1]);
+        TouchControlsCoreGetSnapshot(&layout);
+        CHECK(!layout.aButtons[TOUCH_BTN_FIRE].bVisible);
+        CHECK(!layout.aButtons[TOUCH_BTN_FIRE_LEFT].bVisible);
+        CHECK(layout.aButtons[TOUCH_BTN_PAUSE].bVisible);
+        TouchControlsCoreFingerUp(1, fire.fX, fire.fY, false, 200);
+        TouchControlsCoreFingerDown(2, fire.fX, fire.fY, 300);
+        SampleFrame(V, C, buttons, axes);
+        CHECK(!buttons[PAD_RIGHT1]);
+        TouchControlsCoreFingerUp(2, fire.fX, fire.fY, false, 400);
+        SampleFrame(V, C, buttons, axes);
+        CHECK(!buttons[PAD_RIGHT1]);
+
+        TouchControlsCoreSetGamepadConnected(false);
+        SampleFrame(V, C, buttons, axes);
+        CHECK(!buttons[PAD_RIGHT1]);
+        TouchControlsCoreGetSnapshot(&layout);
+        CHECK(layout.aButtons[TOUCH_BTN_FIRE].bVisible);
+        CHECK(layout.aButtons[TOUCH_BTN_FIRE_LEFT].bVisible);
+    }
+
+    // Connecting a controller must also cancel a pending Reprisal release pulse.
+    C.bFireRelease = true;
+    SampleFrame(V, C, buttons, axes);
+    const STouchButtonRectSDL left = layout.aButtons[TOUCH_BTN_FIRE_LEFT];
+    TouchControlsCoreFingerDown(3, left.fX, left.fY, 500);
+    TouchControlsCoreFingerUp(3, left.fX, left.fY, false, 600);
+    SampleFrame(V, C, buttons, axes);
+    CHECK(buttons[PAD_RIGHT1]);
+    TouchControlsCoreSetGamepadConnected(true);
+    SampleFrame(V, C, buttons, axes);
+    CHECK(!buttons[PAD_RIGHT1]);
+
+    // R1 still switches menu tabs, but its pulse must end when gameplay resumes.
+    STouchContextSDL menu = {};
+    menu.eMode = TOUCH_MODE_MENU;
+    menu.bCanTabNav = true;
+    SampleFrame(V, menu, buttons, axes);
+    TouchControlsCoreGetSnapshot(&layout);
+    const STouchButtonRectSDL tab = layout.aButtons[TOUCH_BTN_MENU_R1];
+    CHECK(tab.bVisible);
+    TouchControlsCoreFingerDown(4, tab.fX + tab.fW / 2, tab.fY + tab.fH / 2, 700);
+    TouchControlsCoreFingerUp(4, tab.fX + tab.fW / 2, tab.fY + tab.fH / 2, false, 800);
+    SampleFrame(V, menu, buttons, axes);
+    CHECK(buttons[PAD_RIGHT1]);
+    SampleFrame(V, C, buttons, axes);
+    CHECK(!buttons[PAD_RIGHT1]);
+    TouchControlsCoreSetGamepadConnected(false);
+}
+
 static void TestSafeAreaAndLayout() {
     SettingsResetAll();
     TouchControlsCoreReset();
@@ -1034,6 +1167,8 @@ static void TestActionHoldAndSlideAndMenuTap() {
 
 int main() {
     TestControllerAutoHandoff();
+    TestControllerMouseSources();
+    TestControllerTouchFire();
     TestSafeAreaAndLayout();
     TestMirroredLayoutAndLookStick();
     TestReprisalLayout();

@@ -100,6 +100,8 @@ struct STouchCoreState {
     int32 lForceSupported; // -1 = platform default/env, 0 = off, 1 = on
     bool bGamepadConnected;
     bool bExternalInputActive;
+    SDL_MouseButtonFlags lTouchButtons;
+    SDL_MouseButtonFlags lMouseButtons;
     void (*fnHaptic)(int32 lStrength);
 
     STouchViewportSDL Viewport;
@@ -295,9 +297,17 @@ static void StepVcpPulses(float fDt)
     }
 }
 
+static bool IsTouchFireButton(ETouchButtonIdSDL eId)
+{
+    return eId == TOUCH_BTN_FIRE || eId == TOUCH_BTN_FIRE_LEFT;
+}
+
 static void SetCircleButton(ETouchButtonIdSDL eId, float fCx, float fCy, float fRadius, float fAlpha, const char *pszLabel,
     bool bHighlighted = false, bool bActive = false, bool bEnabled = true)
 {
+    // Keep movement, look and menus available with the overlay forced on.
+    if (s_Touch.bGamepadConnected && IsTouchFireButton(eId))
+        return;
     STouchButtonRectSDL &B = s_Touch.aButtons[eId];
     B.eId = eId;
     B.bVisible = true;
@@ -1165,7 +1175,7 @@ static void ReleaseStick()
 
 static bool ButtonSupportsCameraDrag(ETouchButtonIdSDL eButton)
 {
-    return eButton == TOUCH_BTN_FIRE || eButton == TOUCH_BTN_FIRE_LEFT || eButton == TOUCH_BTN_THROW;
+    return IsTouchFireButton(eButton) || eButton == TOUCH_BTN_THROW;
 }
 
 static bool ModeAllowsPinch(ETouchModeSDL eMode)
@@ -1210,6 +1220,9 @@ static void HandleModeTransition(ETouchModeSDL eOld, ETouchModeSDL eNew)
     }
     if (eNew == TOUCH_MODE_MOVIE)
         s_Touch.fSkipPromptTimer = 0.0f;
+    // The menu's next-tab button shares R1 with gameplay fire.
+    if (eOld == TOUCH_MODE_MENU)
+        SDL_zero(s_Touch.aPulses[PAD_RIGHT1]);
 
     // Keep fingers that are intentionally holding an action/pickup/holster
     // button open across the transition into its sub-mode.
@@ -1682,7 +1695,7 @@ static void VcpActionAreaTap(const SFingerTrack &F, uint64 lNowMs, bool bCancele
 static void VcpButtonPress(SFingerTrack &F)
 {
     F.bVcp = true;
-    TriggerHaptic(F.eButton == TOUCH_BTN_FIRE || F.eButton == TOUCH_BTN_FIRE_LEFT ? TOUCH_HAPTIC_HEAVY : TOUCH_HAPTIC_TAP);
+    TriggerHaptic(IsTouchFireButton(F.eButton) ? TOUCH_HAPTIC_HEAVY : TOUCH_HAPTIC_TAP);
 }
 
 // Hold actions, once a frame: the inventory button's after 0.3 s (open the
@@ -1833,6 +1846,37 @@ bool TouchControlsCoreActive(bool bDebugUiOpen)
     return !s_Touch.bGamepadConnected && !s_Touch.bExternalInputActive;
 }
 
+void TouchControlsCoreMouseEvent(const SDL_Event &Event)
+{
+    if (Event.type == SDL_EVENT_WINDOW_FOCUS_LOST || Event.type == SDL_EVENT_WILL_ENTER_BACKGROUND || Event.type == SDL_EVENT_MOUSE_REMOVED) {
+        s_Touch.lMouseButtons = 0;
+        s_Touch.lTouchButtons = 0;
+        return;
+    }
+    if (Event.type != SDL_EVENT_MOUSE_BUTTON_DOWN && Event.type != SDL_EVENT_MOUSE_BUTTON_UP)
+        return;
+    if (Event.button.which == SDL_PEN_MOUSEID)
+        return;
+    const SDL_MouseButtonFlags lMask = SDL_BUTTON_MASK(Event.button.button);
+    SDL_MouseButtonFlags &lHeld = Event.button.which == SDL_TOUCH_MOUSEID ? s_Touch.lTouchButtons : s_Touch.lMouseButtons;
+    if (Event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
+        lHeld |= lMask;
+    else
+        lHeld &= ~lMask;
+}
+
+SDL_MouseButtonFlags TouchControlsCoreGameplayMouse(SDL_MouseButtonFlags lButtons, bool bDebugUiOpen)
+{
+    // SDL combines mouse and finger state, even before the corresponding events
+    // reach the game. With a mobile pad, require a mouse press from a real mouse.
+    s_Touch.lMouseButtons &= lButtons;
+    if (s_Touch.bGamepadConnected && TouchControlsCoreSupported())
+        return s_Touch.lMouseButtons;
+    if (s_Touch.bGamepadConnected || TouchControlsCoreActive(bDebugUiOpen))
+        return lButtons & ~s_Touch.lTouchButtons;
+    return lButtons;
+}
+
 void TouchControlsCoreReset()
 {
     const int32 lForce = s_Touch.lForceSupported;
@@ -1882,8 +1926,19 @@ void TouchControlsCoreSetGamepadConnected(bool bConnected)
     if (s_Touch.bGamepadConnected == bConnected)
         return;
     s_Touch.bGamepadConnected = bConnected;
-    if (bConnected && Settings().lTouchControls == TOUCH_CONTROLS_AUTO)
+    if (bConnected && Settings().lTouchControls == TOUCH_CONTROLS_AUTO) {
         ReleaseForOtherInput();
+    } else if (bConnected) {
+        // Cancel both held fire and Reprisal's fire-on-release on hotplug.
+        for (SFingerTrack &F : s_Touch.aFingers) {
+            if (IsTouchFireButton(F.eButton))
+                F.bActive = false;
+        }
+        s_Touch.afVcpPulse[PAD_RIGHT1] = 0.0f;
+        s_Touch.abVcpPulseNew[PAD_RIGHT1] = false;
+        s_Touch.aButtons[TOUCH_BTN_FIRE].bVisible = false;
+        s_Touch.aButtons[TOUCH_BTN_FIRE_LEFT].bVisible = false;
+    }
 }
 
 void TouchControlsCoreCanvas(const STouchViewportSDL &Viewport, float *pfWidth, float *pfHeight)

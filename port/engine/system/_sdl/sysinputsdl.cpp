@@ -130,7 +130,6 @@ static bool s_abKbmKeyTaken[SDL_SCANCODE_COUNT];
 static bool s_abKbmMouseTaken[MOUSE_WHEEL_UP];
 // Wheel notches in play, for the layout's next step: up, then down.
 static int32 s_alKbmWheel[2];
-static SDL_MouseButtonFlags TouchMouseButtons();
 
 // The modern keyboard and mouse action bound to lBind first, or -1.
 static int32 KbmBoundAction(int32 lBind)
@@ -500,7 +499,7 @@ static void ReadModernKbmInputs(bool *pbHeld, uint32 *plWheel)
     const bool bFocus = SDL_GetKeyboardFocus() && !DebugUiIsOpen();
     SDL_MouseButtonFlags lMouse = InputScriptMouseButtons();
     if (bFocus)
-        lMouse |= SDL_GetMouseState(0, 0) & ~TouchMouseButtons();
+        lMouse |= TouchControlsCoreGameplayMouse(SDL_GetMouseState(0, 0), false);
     int iCount = 0;
     const bool *pbKeys = bFocus && !DebugUiWantsKeyboard() && !MenuTextInputActive() ? SDL_GetKeyboardState(&iCount) : 0;
     const SSettingsSDL &S = Settings();
@@ -1409,20 +1408,6 @@ static const SDL_MouseButtonFlags s_MouseButtonMasks[MOUSE_WHEEL_UP] = {
     SDL_BUTTON_LMASK, SDL_BUTTON_RMASK, SDL_BUTTON_MMASK, SDL_BUTTON_X1MASK, SDL_BUTTON_X2MASK
 };
 
-// The mouse buttons SDL holds down for a finger on the screen (it presents a
-// touch as the left button too, SDL_TOUCH_MOUSEID).
-static SDL_MouseButtonFlags s_lTouchMouseButtons;
-
-// The buttons a touch holds, when the game's mouse must not see them: a
-// controller is connected, or the touch controls (with their own fire button)
-// are on. A tap then never fires, swings or picks the weapon up as a click.
-static SDL_MouseButtonFlags TouchMouseButtons()
-{
-    const ZSysInputSDL *pInput = static_cast<ZSysInputSDL *>(SysInput::instance);
-    const bool bGamepad = pInput && pInput->m_pController && pInput->m_pController->m_pGamepad;
-    return bGamepad || TouchControlsActive() ? s_lTouchMouseButtons : 0;
-}
-
 static const int32 MOUSE_WHEEL_PENDING_MAX = 8;
 static const float MOUSE_AXIS_WRAP = 65536.0f;
 
@@ -1492,7 +1477,7 @@ void ZMouseDeviceSDL::SampleFrame(bool enabled)
     float fY = 0.0f;
     // Always drain the relative state, so motion made while the overlay was
     // open or the window was in the background does not arrive later.
-    SDL_MouseButtonFlags lButtons = SDL_GetRelativeMouseState(&fX, &fY) & ~TouchMouseButtons();
+    SDL_MouseButtonFlags lButtons = TouchControlsCoreGameplayMouse(SDL_GetRelativeMouseState(&fX, &fY), DebugUiIsOpen());
     SDL_Window *pWasCaptured = m_pCaptureWindow;
     SetCaptured(enabled ? SDL_GetKeyboardFocus() : 0);
     bool bLive = m_pCaptureWindow != 0;
@@ -1892,11 +1877,7 @@ bool InputHasMouse()
 
 void InputHandleEvent(const SDL_Event &Event)
 {
-    // The mouse buttons SDL presses for a finger on the screen (TouchMouseButtons).
-    if ((Event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || Event.type == SDL_EVENT_MOUSE_BUTTON_UP) && Event.button.which == SDL_TOUCH_MOUSEID) {
-        const SDL_MouseButtonFlags lMask = SDL_BUTTON_MASK(Event.button.button);
-        s_lTouchMouseButtons = Event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? (s_lTouchMouseButtons | lMask) : (s_lTouchMouseButtons & ~lMask);
-    }
+    TouchControlsCoreMouseEvent(Event);
     // Toggle borderless fullscreen in game via the bound key or gamepad button (default F11).
     if ((Event.type == SDL_EVENT_KEY_DOWN && !Event.key.repeat &&
             SettingsActionMatchesKey(INPUT_ACTION_FULLSCREEN, Event.key.scancode)) ||
