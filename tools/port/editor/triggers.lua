@@ -41,6 +41,7 @@ local function apply(a, subject)
     if a.sound then return setEditorSound(a.sound, a.effect) end
     if a.light then return setEditorLight(a.light, a.effect) end
     if a.door then
+        if panelCommand and panelCommand(a.door, a.effect) then return true end
         if not doors then
             doors = {}
             if obm.world.door then

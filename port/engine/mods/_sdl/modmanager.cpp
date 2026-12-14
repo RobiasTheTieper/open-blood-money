@@ -46,6 +46,7 @@ struct SModManagerState {
     // The main-menu gamemode this game runs (ModManagerSetLaunchGamemode).
     char szLaunchGamemode[64];
     char szActiveCustomLevel[64];
+    char szLevelOwner[64];
     char szSaveFolder[96];
     SModVfsPrefix aPrefixes[MOD_VFS_PREFIX_CACHE];
     int32 lPrefixCount;
@@ -519,7 +520,7 @@ static bool ParseManifest(SModPackage *pPackage, SModInfo *pOut, char *pszError,
         }
     }
 
-    // Optional custom/remix levels ("levels": [ { id, title, base_scene, briefing } ]).
+    // Each level belongs to this package. No search across other enabled mods.
     const SModJson *pLevels = ModJsonGet(pRoot, "levels");
     if (pLevels && pLevels->eType == MOD_JSON_ARRAY) {
         for (uint32 i = 0; i < pLevels->lCount && pOut->lLevelCount < MOD_MAX_LEVELS; i++) {
@@ -529,16 +530,43 @@ static bool ParseManifest(SModPackage *pPackage, SModInfo *pOut, char *pszError,
             const char *pszLvlId = ModJsonString(pItem, "id", "");
             const char *pszTitle = ModJsonString(pItem, "title", "");
             const char *pszBase = ModJsonString(pItem, "base_scene", "");
-            if (!pszLvlId[0] || !pszTitle[0] || !pszBase[0])
+            const char *pszWorld = ModJsonString(pItem, "world", "");
+            const char *pszMission = ModJsonString(pItem, "mission", "");
+            char szWorld[sizeof(SModLevelDef::szWorld)] = {};
+            char szMission[sizeof(SModLevelDef::szMission)] = {};
+            if (!ModIdIsValid(pszLvlId) || !pszTitle[0] || (!pszBase[0] && !pszWorld[0]))
                 continue;
+            bool duplicate = false;
+            for (int32 j = 0; j < pOut->lLevelCount; ++j)
+                duplicate |= SDL_strcasecmp(pOut->aLevels[j].szId, pszLvlId) == 0;
+            if (duplicate) {
+                AppendNotice(pOut, "Duplicate level id %s", pszLvlId);
+                continue;
+            }
+            if (pszWorld[0] && (pszBase[0] || ModJsonGet(pItem, "scene_code") || ModJsonGet(pItem, "mission_slot") ||
+                    ModJsonGet(pItem, "recipe") || !ModPackageNormalizePath(pszWorld, szWorld, sizeof(szWorld)) ||
+                    !SDL_strrchr(szWorld, '.') || SDL_strcasecmp(SDL_strrchr(szWorld, '.'), ".glb") ||
+                    !SDL_strrchr(pszMission, '.') || SDL_strcasecmp(SDL_strrchr(pszMission, '.'), ".lua") ||
+                    !ModPackageHasFile(pPackage, szWorld) || !ModPackageNormalizePath(pszMission, szMission, sizeof(szMission)) ||
+                    !ModPackageHasFile(pPackage, szMission))) {
+                AppendNotice(pOut, "Invalid world or mission file for %s", pszLvlId);
+                continue;
+            }
+            if (!pszWorld[0] && ModJsonString(pItem, "recipe", "")[0] && !ModPackageHasPrefix(pPackage, "raw/SCENES")) {
+                AppendNotice(pOut, "Legacy recipe %s needs a world entry", pszLvlId);
+                continue;
+            }
             SModLevelDef &Lvl = pOut->aLevels[pOut->lLevelCount++];
             SDL_zero(Lvl);
             SDL_strlcpy(Lvl.szId, pszLvlId, sizeof(Lvl.szId));
             SDL_strlcpy(Lvl.szTitle, pszTitle, sizeof(Lvl.szTitle));
-            SDL_strlcpy(Lvl.szBaseScene, pszBase, sizeof(Lvl.szBaseScene));
+            SDL_strlcpy(Lvl.szWorld, szWorld, sizeof(Lvl.szWorld));
+            SDL_strlcpy(Lvl.szBaseScene, szWorld[0] ? "OBM/OBM_Main" : pszBase, sizeof(Lvl.szBaseScene));
             SDL_strlcpy(Lvl.szBriefing, ModJsonString(pItem, "briefing", ""), sizeof(Lvl.szBriefing));
             SDL_strlcpy(Lvl.szModId, pOut->szId, sizeof(Lvl.szModId));
-            SDL_strlcpy(Lvl.szMission, ModJsonString(pItem, "mission", ""), sizeof(Lvl.szMission));
+            SDL_strlcpy(Lvl.szMission, szWorld[0] ? szMission : pszMission, sizeof(Lvl.szMission));
+            if (szWorld[0])
+                continue;
             // "scene_code": the level's own row of scene names; "mission_slot"
             // ("M01") the campaign slot it plays in, which a scene code hides.
             const char *pszCode = ModJsonString(pItem, "scene_code", "");
@@ -1946,14 +1974,37 @@ const SModLevelDef *ModManagerActiveCustomLevel()
     const int32 lCount = ModManagerLevelCount();
     for (int32 i = 0; i < lCount; i++) {
         const SModLevelDef *pLvl = ModManagerLevelGet(i);
-        if (pLvl && SDL_strcasecmp(pLvl->szId, s_Mods.szActiveCustomLevel) == 0)
+        if (pLvl && SDL_strcasecmp(pLvl->szId, s_Mods.szActiveCustomLevel) == 0 &&
+            (!s_Mods.szLevelOwner[0] || SDL_strcasecmp(pLvl->szModId, s_Mods.szLevelOwner) == 0))
             return pLvl;
     }
     return 0;
 }
 
-void ModManagerSetActiveCustomLevel(const char *pszLevelId)
+// Custom scene archives use disc names and already contain engine-format
+// members, including when built from a Steam installation.
+bool ModManagerIsCustomSceneFile(const char *pszPath)
 {
+    const SModLevelDef *pLevel = ModManagerActiveCustomLevel();
+    if (!pLevel || !pLevel->szSceneCode[0] || !pszPath)
+        return false;
+    const char *pszName = pszPath;
+    const char *pszDir = 0;
+    for (const char *p = pszPath; *p; ++p) {
+        if (*p == '/' || *p == '\\') {
+            pszDir = pszName;
+            pszName = p + 1;
+        }
+    }
+    const size_t n = SDL_strlen(pLevel->szSceneCode);
+    return pszDir && pszName - pszDir == static_cast<ptrdiff_t>(n + 1) &&
+        SDL_strncasecmp(pszDir, pLevel->szSceneCode, n) == 0 &&
+        SDL_strncasecmp(pszName, pLevel->szSceneCode, n) == 0 && pszName[n] == '_';
+}
+
+void ModManagerSetActiveCustomLevel(const char *pszLevelId, const char *pszModId)
+{
+    SDL_strlcpy(s_Mods.szLevelOwner, pszModId, sizeof(s_Mods.szLevelOwner));
     if (pszLevelId && pszLevelId[0])
         SDL_strlcpy(s_Mods.szActiveCustomLevel, pszLevelId, sizeof(s_Mods.szActiveCustomLevel));
     else

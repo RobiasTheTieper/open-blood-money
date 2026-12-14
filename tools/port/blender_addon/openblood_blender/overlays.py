@@ -19,6 +19,11 @@ def _draw_overlays():
     if context is None or context.scene is None:
         return
     obm_s = context.scene.obm
+    if obm_s.mode == "CUSTOM" and obm_s.animate_patrols:
+        from . import patrols
+        scene = context.scene
+        seconds = (scene.frame_current_final-scene.frame_start)*scene.render.fps_base/scene.render.fps
+        patrols.draw(context, seconds)
     if not obm_s.show_overlays:
         return
 
@@ -38,7 +43,7 @@ def _draw_overlays():
     show_cctv = bool(obm_s.show_cctv_cones)
     show_links = bool(obm_s.show_links)
     show_patrols = bool(obm_s.show_patrols)
-    if not (show_cctv or show_links or show_patrols):
+    if not (show_cctv or show_links or show_patrols or obm_s.show_collision or obm_s.show_access or obm_s.show_zones):
         return
 
     for obj in context.scene.objects:
@@ -89,6 +94,8 @@ def _draw_overlays():
 
         # 3. Patrol timeline ghost positions (supports both POLY/NURBS and BEZIER splines)
         if show_patrols and role in ("GUARD", "WORKER", "TARGET", "PS2_GUARD"):
+            if obm_s.mode == "CUSTOM" and (obm_s.animate_patrols or obm.actor_lua or obj.obm_routine):
+                continue
             curve = obm.patrol_curve
             if curve is None or curve.type != "CURVE" or not curve.data.splines:
                 continue
@@ -121,7 +128,7 @@ def _draw_overlays():
             ghost_lines.extend([pos + Vector((-0.3, 0.0, 0.9)), pos + Vector((0.3, 0.0, 0.9))])
             ghost_lines.extend([pos + Vector((0.0, -0.3, 0.9)), pos + Vector((0.0, 0.3, 0.9))])
 
-    if not (cone_tris or cone_lines or link_lines or ghost_lines):
+    if not (cone_tris or cone_lines or link_lines or ghost_lines or obm_s.show_collision or obm_s.show_access):
         return
 
     prev_blend = gpu.state.blend_get()
@@ -130,6 +137,12 @@ def _draw_overlays():
         gpu.state.blend_set("ALPHA")
         gpu.state.line_width_set(2.0)
 
+        if obm_s.mode == "CUSTOM":
+            from . import navigation
+            navigation.draw(context, shader, batch_for_shader)
+            if obm_s.show_zones:
+                from . import routines
+                routines.draw_zones(context, shader, batch_for_shader)
         if cone_tris:
             shader.bind()
             shader.uniform_float("color", (0.95, 0.18, 0.38, 0.18))

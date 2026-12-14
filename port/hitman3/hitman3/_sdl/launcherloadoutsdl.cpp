@@ -232,7 +232,7 @@ static ZItemUpgrades &Catalogue()
     return s_Catalogue;
 }
 
-static void PackWeapon(ZLevelLinking *level, const Weapon &weapon)
+static void PackWeapon(ZLevelLinking *level, const Weapon &weapon, bool bBriefing)
 {
     sSuitcaseItem item;
     if (level->GetAvailableItem(weapon.item, item) < 0)
@@ -240,8 +240,9 @@ static void PackWeapon(ZLevelLinking *level, const Weapon &weapon)
     item.lUpgradeMask = weapon.selected;
     item.lUpgradesAvailable |= weapon.selected;
     level->AddAvailableItem(item, true);
-    if (weapon.item == eHM3CustomHardballer && (weapon.selected & Bit(UT_DualAction))) {
-        // The briefing packs the dual pickup so inventory creates both pistols.
+    if (!bBriefing && weapon.item == eHM3CustomHardballer && (weapon.selected & Bit(UT_DualAction))) {
+        // A direct start skips ZStartMission::Click, which normally converts
+        // the selector's single entry to the dual pickup on departure.
         item.ItemType = eHM3CustomHardballerPickup;
         item.bInSuitcase = true;
         level->AddAvailableItem(item, true);
@@ -380,17 +381,22 @@ void LoadoutSetAllEquipment(bool enabled)
         LoadoutSetEquipment(i, true);
 }
 
-void ApplyLauncherLoadout(ZLevelLinking *level)
+void ApplyLauncherLoadout(ZLevelLinking *level, bool bBriefing)
 {
     for (int slot = 0; slot < LOADOUT_GUN_SLOTS; ++slot) {
         const int value = GunOption(slot, gunChoice[slot]);
         if (value >= CUSTOM) {
-            PackWeapon(level, weapons[value - CUSTOM]);
+            PackWeapon(level, weapons[value - CUSTOM], bBriefing);
         } else if (value > 0) {
-            // A collected weapon, made available and packed.
+            // AddAvailableItem updates the count but leaves the packed flag
+            // unchanged on an existing row (including after ClearSuitcase).
             sSuitcaseItem item;
-            item.set(extraWeapons[value].item, 0, 0, 0, true);
-            level->AddAvailableItem(item, true);
+            const EHM3ItemType type = extraWeapons[value].item;
+            if (level->GetAvailableItem(type, item) < 0) {
+                item.set(type, 0, 0, 0, false);
+                level->AddAvailableItem(item, true);
+            }
+            level->PutItemInSuitcase(type);
         }
     }
 

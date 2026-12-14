@@ -37,7 +37,7 @@ Conventions:
 | `obm.gamemode.active()` | The active gamemode's id, or `nil` for the campaign |
 | `obm.gamemode.quit_to_launcher()` | Ends the game at the end of the frame. Returns to the originating gamemode page, including [Lua launcher pages](manifest.md#lua-launcher-pages), or to the main menu for other games. |
 | `obm.level.active()` | The id of the custom level being played, or `nil` |
-| `obm.level.info()` | `{ id, title, base_scene, briefing, mod_id, mission }` of that level, or `nil`; `mission` is the level's mission file or `""` |
+| `obm.level.info()` | Active `id`, `title`, `briefing`, `mod_id`, `mission` and `world` (or `base_scene` for legacy mods). Returns `nil` outside a custom level. |
 | `obm.level.load_json(path)` | A JSON file from the mods, as a Lua value, or `nil` |
 
 ## obm.config, obm.storage
@@ -120,7 +120,9 @@ end)
 | `obm.world.distract(x, y, z [, radius=800])` | Number of living actors within `radius` sent the `Investigate` message |
 | `obm.world.raycast(x1, y1, z1, x2, y2, z2)` | `nil`, or `{ hit = true, x, y, z, nx, ny, nz, dist, ref, name, is_actor }` for the nearest hit against sight collision, actors (a 42-unit capsule around each) and props (`name` is `"prop:<id>"`, `ref` is 0) |
 | `obm.world.doors()` | All doors with their reference, name, position, lock state, open state and signed swing fraction (`openness`). |
-| `obm.world.door(ref)` | Current state of one door. Returns nil for other objects. |
+| `obm.world.door(ref)` | Current state of one door, including `locked`, `opening`, `open` and signed `openness`. Returns nil for other objects. |
+| `obm.world.bind_sliding_door(ref, locked, opened)` | Attaches the engine door action to a standalone world's exported `Door_<id>` box. Returns true if bound. Rebinding preserves state. Use `math.abs(obm.world.door(ref).openness)` to move the visible panel and its collision. |
+| `obm.world.place_disguise(ref_or_name, x, y, z [, yaw])` | Places a clothing bundle with the game's pickup action and change animation. Pass an outfit name or ref, or an actor ref. Returns a bundle ref or `nil, reason` if the outfit is unknown or its pool is full. Call after the player has loaded. |
 | `obm.world.set_door(ref, action[, operator])` | `true` on success. `"open"` unlocks and opens, `"close"`, `"lock"` closes and locks, `"unlock"`. On open, the optional operator supplies the side of approach. It defaults to the player. |
 | `obm.world.cameras()` | Array of `{ ref, name, x, y, z, online, range }` for security cameras |
 | `obm.world.set_camera_disabled(ref, disabled)` | `true` on success; switches the camera off or on |
@@ -188,6 +190,7 @@ Icons and labels a mod adds to the pause map. The map draws them after its own, 
 | `obm.player.remove_item(ref)` | `true` when 47 carried the item; it leaves his inventory |
 | `obm.player.set_ammo(magazine [, reserve])` | `true` when 47 holds a firearm. Sets the rounds in its magazine, at most a full one (dual pistols get both), and with `reserve` the rounds he carries for it besides; the HUD shows the new counts. |
 | `obm.player.outfit()` | `{ ref, name, group, quality, suit }` of the outfit 47 wears (as `obm.world.outfits()`), or `nil` |
+| `obm.player.front_actor()` | The actor ref from the game's standard interaction check in front of the player, or nil. |
 | `obm.player.get_forward()` | `fx, fy, fz`, 47's facing as a unit vector (the way he looks, as `obm.world.player()`'s `fx, fz`), or `nil` |
 | `obm.player.set_disguise(ref_or_name)` | `true` when 47 now wears the outfit: an outfit's ref or name (`obm.world.outfits()`), or a person's ref for the outfit they wear. The change is instant, without the animation, and counts for the guards as any change of clothes does. |
 | `obm.player.give_default_weapons()` | Gives 47 the mission's default weapons; `true` when there is a player |
@@ -282,7 +285,7 @@ The difficulty overrides are one set shared by all mods and kept across scenes: 
 
 Tags and patrols end when the actor dies or the scene unloads.
 
-`obm.ai.state` reads the actor's engine state. The names of scene-script states are not kept at run time, so `behaviour` is worked out from that state, first match wins: `dead`, `unconscious`, `sleeping`, `combat` (weapon drawn and awareness 60 or more), `investigating` (searching), `alerted` (awareness 30 or more), `moving`, `idle`. Patrolling and fleeing show up as `moving`; `scared` tells fleeing apart. `awareness` is the actor's tension, 0 to 100, which the game raises to 30 for strange, 60 for suspicious and 100 for threatening; `suspicion_level` names that band. `script` is the scene script attached to the actor.
+`obm.ai.state` reads the actor's engine state. For standalone actors with a shared character script, `routine_ready` is true while Lua can run the normal routine. Wait while it is false so the game can complete reactions. The names of scene-script states are not kept at run time, so `behaviour` is worked out from that state, first match wins: `dead`, `unconscious`, `sleeping`, `combat` (weapon drawn and awareness 60 or more), `investigating` (searching), `alerted` (awareness 30 or more), `moving`, `idle`. Patrolling and fleeing show up as `moving`; `scared` tells fleeing apart. `awareness` is the actor's tension, 0 to 100, which the game raises to 30 for strange, 60 for suspicious and 100 for threatening; `suspicion_level` names that band. `script` is the scene script attached to the actor.
 
 ## obm.time, obm.physics, obm.camera
 
@@ -391,7 +394,7 @@ Reprisal's Instinct tracker and gaze interaction, for the built-in `instinct` an
 
 | Function | Returns and description |
 | --- | --- |
-| `obm.actions.register(id, opts, fn)` | Registers or replaces this mod's action. Use `label`, `x, y, z` or `geom_ref`, `radius` (220), `binding` (manifest binding id) or `key` (E), `priority` (0), `hold` (game seconds, 0) and `enabled` (true). The highest priority wins, then shortest distance. Calls `fn(id)` once per press or completed hold while the game HUD is visible. The game still sees the input. |
+| `obm.actions.register(id, opts, fn)` | Registers or replaces this mod's action. Use `label`, `x, y, z` or `geom_ref`, `radius` (220), `binding` (manifest binding id) or `key` (E), `priority` (0), `hold` (game seconds, 0) and `enabled` (true). The highest priority wins, then shortest distance. Calls `fn(id)` once per press or completed hold while the game HUD is visible. Standalone worlds put ordinary E actions in the game's action menu and use its configured keyboard or controller input. Set `native = false` for the separate prompt. Holds, custom keys and manifest bindings use the separate prompt. |
 | `obm.actions.set_enabled(id, on)` | Toggles this mod's action and resets hold progress. Returns false for an unknown id. |
 | `obm.actions.unregister(id)` | Removes this mod's action |
 | `obm.actions.clear()` | Removes all actions owned by this mod |

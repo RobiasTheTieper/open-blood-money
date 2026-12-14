@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "openblood_blender"
-version = "0.1.0"
+version = "0.5.2"
 name = "Open Blood Money Level Editor"
 tagline = "Create, port, and edit Hitman: Blood Money levels in Blender"
 maintainer = "Open Blood Money"
@@ -16,4 +16,5 @@ license = [
 tags = ["Import-Export", "Game Engine", "3D View"]
 
 [permissions]
-files = "Read Blood Money PAL ISO and write built mods and level recipes"
+files = "Read game data and write level packages, cached scenes and mods"
+network = "Control an optional playtest on the local loopback interface"

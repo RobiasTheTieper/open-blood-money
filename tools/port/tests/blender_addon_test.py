@@ -8,9 +8,11 @@ and External Map Multi-Layer Overpass Wizard) when Blender and the PAL ISO are a
 from __future__ import annotations
 
 import importlib.util
+import json
 import math
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -203,8 +205,338 @@ class BlenderIntegrationTest(unittest.TestCase):
         if not self.iso:
             self.skipTest("PAL ISO not found")
 
+    def test_export_world_without_game_installation(self):
+        if not self.blender:
+            self.skipTest("Blender 4.2+ executable not found")
+        with tempfile.TemporaryDirectory(prefix="obm-world-") as tmp:
+            code = f"""
+import bpy, json, zipfile
+from pathlib import Path
+bpy.ops.preferences.addon_enable(module='bl_ext.user_default.openblood_blender')
+from bl_ext.user_default import openblood_blender as addon
+addon.repo_bridge.get_prefs(bpy.context).repo_root = {str(ROOT)!r}
+bpy.ops.obm.new_empty_level()
+assert bpy.ops.obm.export_level_mod(directory={tmp!r}, package=True) == {{"FINISHED"}}
+with zipfile.ZipFile(Path({tmp!r}) / "custom_contract.zip") as archive:
+    level, = json.loads(archive.read("mod.json"))["levels"]
+    assert set(archive.namelist()) == {{"mod.json", level["world"], level["mission"]}}
+    assert not set(level).intersection(("base_scene", "scene_code", "mission_slot", "recipe"))
+    assert archive.read(level["world"]).startswith(b"glTF")
+    mission = archive.read(level["mission"])
+    assert b"WorldExit" in mission and b"M01" not in mission and b"cutsequence" not in mission
+    assert b"route_Guard" not in archive.read(level["world"]) and b"object_Quarters" not in archive.read(level["world"])
+    assert b'setup("Guard_01", "guard", function' in mission and b"return patrol(" in mission
+    assert b'setup("Target_01", "target")' in mission and b"obm.ai.go_to" in mission
+print("WORLD_OK")
+"""
+            self.assertIn("WORLD_OK", _run_blender(self.blender, code).stdout)
+
+    def test_steam_prop_and_mission_graph(self):
+        pc = os.environ.get("OPENBLOOD_TEST_PC_INSTALL")
+        exe = os.environ.get("OPENBLOOD_TEST_GAME_EXE")
+        if not (self.blender and pc and exe):
+            self.skipTest("Set OPENBLOOD_BLENDER, OPENBLOOD_TEST_PC_INSTALL and OPENBLOOD_TEST_GAME_EXE")
+        with tempfile.TemporaryDirectory(prefix="obm-steam-test-") as tmp:
+            code = f"""
+import bpy, json, zipfile
+from pathlib import Path
+bpy.ops.preferences.addon_enable(module='bl_ext.user_default.openblood_blender')
+from bl_ext.user_default import openblood_blender as addon
+ctx = bpy.context
+prefs = addon.repo_bridge.get_prefs(ctx)
+prefs.pc_install = {pc!r}
+prefs.game_exe = {exe!r}
+prefs.repo_root = {str(ROOT)!r}
+addon.repo_bridge.ensure_sys_path(ctx)
+bpy.ops.obm.new_empty_level()
+scene = ctx.scene
+assert scene.obm.asset_mission == "ALL"
+target = next(o for o in scene.objects if o.obm.role == "TARGET")
+addon.ops_create.select_only(ctx, target)
+addon.workflow.scan(ctx, "actor")
+assert bpy.ops.obm.place_asset(kind="actor", asset="M05:307") == {{"FINISHED"}}
+assert len(target.data.vertices) > 500 and len(target.data.uv_layers) == 1
+assert target.obm.role == "TARGET" and target.data.get("obm_preview")
+assert any(m.use_nodes for m in target.data.materials)
+# Exercise the reference-only .blend library round trip and append handler.
+from tools.port.editor import blender_library, preview_bank
+from unittest.mock import patch
+library_dir = Path({tmp!r}) / "library"
+library_dir.mkdir()
+source = addon.repo_bridge.resolve_iso(ctx)
+bank = preview_bank.bank(source, "M05")
+with patch.object(bank, "names", {{307: bank.names[307]}}), patch.object(preview_bank, "bank", return_value=bank):
+    blender_library.catalogs(library_dir)
+    blender_library.build(library_dir, source, "M05")
+scene.obm.drop_role = "GUARD"
+with bpy.data.libraries.load(str(library_dir / "M05.blend"), assets_only=True, link=False) as (available, loaded):
+    assert len(available.objects) == 1
+    loaded.objects = available.objects
+dropped, = loaded.objects
+scene.collection.objects.link(dropped)
+if not hasattr(bpy.app.handlers, "blend_import_post"):
+    addon.library._pending_drops()
+assert dropped.obm.role == "GUARD" and dropped.obm.actor_role == "guard"
+assert dropped["obm_geom"] == 307 and not dropped.get("obm_library_drop")
+assert len(dropped.data.vertices) == len(target.data.vertices)
+assert not dropped.obm.patrol_curve and not dropped.obm.actor_lua
+scene.obm.asset_mission = "M02"
+addon.workflow.scan(ctx)
+assert bpy.ops.obm.place_asset(asset="M02:524") == {{"FINISHED"}}
+assert target["obm_source"] == "M05"
+scene.obm.asset_mission = "M10"
+addon.workflow.scan(ctx, "pickup")
+assert bpy.ops.obm.place_asset(kind="pickup", new_role="PICKUP", asset="M10:13756") == {{"FINISHED"}}
+assert ctx.active_object.obm.pickup_custom_template == "Item_KeyCard_Room_807"
+scene.obm.asset_mission = "M05"
+addon.workflow.scan(ctx, "outfit")
+assert bpy.ops.obm.place_asset(kind="outfit", new_role="DISGUISE", asset="M05:526") == {{"FINISHED"}}
+assert ctx.active_object.obm.disguise_custom_outfit == "HitmanAs!CatererMale_01"
+assert bpy.ops.obm.edit_mission() == {{"FINISHED"}}
+tree = scene.obm_mission
+action = tree.nodes.new("OBM_Action")
+action.kind = "patrol"
+action.actor = next(o for o in scene.objects if o.obm.role == "GUARD" and o.obm.patrol_curve)
+action.destination = action.actor.obm.patrol_curve
+addon.ops_create.select_only(ctx, action.actor)
+action.actor.obm.patrol_pace = "run"
+action.actor.obm.patrol_stop_actions_json = json.dumps({{"0": {{"type": "wait", "seconds": 2}}}})
+assert bpy.ops.obm.create_actor_lua() == {{"FINISHED"}}
+script = action.actor.obm.actor_lua
+assert "wait = 2.0" in script.as_string() and '"return", true' in script.as_string()
+script.write("-- manual edit retained on export")
+tree.links.new(tree.nodes[1].outputs[0], action.inputs[0])
+scene.obm.texture_limit = "2048"
+scene.obm.surface_mission = "M05"
+shell = next(o.obm.room_shell for o in scene.objects if o.obm.role == "ROOM")
+addon.ops_create.select_only(ctx, shell)
+assert bpy.ops.obm.material_page() == {{"FINISHED"}}
+number = addon.surfaces._page[4][0][0]
+assert bpy.ops.obm.apply_surface(number=number) == {{"FINISHED"}}
+material = shell.active_material
+assert bpy.ops.obm.export_level_mod(directory={tmp!r}, package=True) == {{"FINISHED"}}
+out = Path({tmp!r})
+with zipfile.ZipFile(out / "custom_contract.zip") as archive:
+    folder = "levels/custom_contract/"
+    level = json.loads(archive.read("mod.json"))["levels"][0]
+    assert level["world"] == folder + "world.glb" and level["mission"] == folder + "mission.lua"
+    assert not set(level).intersection(("base_scene", "scene_code", "mission_slot", "recipe"))
+    data = archive.read(level["world"])
+    doc = json.loads(data[20:20+int.from_bytes(data[12:16], "little")])
+    refs = {{r["kind"]: r for r in doc["extras"]["obm_assets"]}}
+    assert refs["pickup"]["mission"] == "M10" and refs["outfit"]["mission"] == "M05"
+    table = refs["prop"]
+    assert table["name"] == "Fc02A_Table_Marble_01" and table["mission"] == "M02"
+    assert table["geom"] == 524 and table["kind"] == "prop"
+    assert all("Fc02A_Table" not in m.get("name", "") for m in doc["meshes"])
+    actors = [n["extras"]["appearance"] for n in doc["nodes"] if "appearance" in n.get("extras", {{}})]
+    assert len(actors) == 2 and actors[0] == actors[1]
+    assert actors[0]["mission"] == "M05" and actors[0]["geom"] == 307 and actors[0]["name"].endswith("Clown")
+    assert b"OBM Preview" not in data and not doc.get("images")
+    assert shell.active_material == material and material.use_nodes
+    assert any(m.get("extras", {{}}).get("obm_texture_source") == "M05" and
+               m["extras"]["obm_texture_id"] == number for m in doc["materials"])
+    assert b"WorldExit" in archive.read(level["mission"])
+    lua = archive.read(folder + "mission.lua")
+    assert b"manual edit retained on export" in lua and b"updates[actor] = patrol(" in lua
+    assert lua.index(b"if actor then stopRoutine(actor)") < lua.index(b"updates[actor] = patrol(")
+    assert not any(n.startswith("raw/") for n in archive.namelist())
+print("STEAM_OK")
+"""
+            self.assertIn("STEAM_OK", _run_blender(self.blender, code).stdout)
+
+    def test_plan_routine_and_live_export(self):
+        if not self.blender:
+            self.skipTest("Blender 4.2+ executable not found")
+        with tempfile.TemporaryDirectory(prefix="obm-plan-") as tmp:
+            code = f"""
+import bpy, json
+from pathlib import Path
+from mathutils import Vector
+bpy.ops.preferences.addon_enable(module='bl_ext.user_default.openblood_blender')
+from bl_ext.user_default import openblood_blender as addon
+ctx = bpy.context
+prefs = addon.repo_bridge.get_prefs(ctx)
+prefs.repo_root = {str(ROOT)!r}
+prefs.build_dir = {tmp!r}
+addon.repo_bridge.ensure_sys_path(ctx)
+from tools.port.scene import glb
+bpy.ops.obm.new_empty_level()
+scene = ctx.scene
+scene.obm.live_edit = True
+assert scene.obm.interior_view
+room = addon.architecture.draw_room(ctx, Vector((25,0,0)), Vector((30,5,0)))
+room.obm.room_zone, room.obm.custom_access = "Restricted", True
+bpy.ops.obm.permission(outfit="TestUniform_02")
+shell = room.obm.room_shell
+scene.cursor.location = (25,2,0)
+bpy.ops.obm.add_entity(role="DOOR")
+door = ctx.active_object
+scene.cursor.location = (27,5,1)
+bpy.ops.obm.window()
+ctx.view_layer.update()
+def ceiling_hit():
+    ctx.view_layer.update()
+    mesh = shell.evaluated_get(ctx.evaluated_depsgraph_get())
+    return mesh.ray_cast((0,0,1),(0,0,1),distance=6)[0]
+assert not ceiling_hit()
+assert bpy.ops.obm.interior_view(enabled=False) == {{"FINISHED"}}
+assert ceiling_hit()
+assert bpy.ops.obm.interior_view() == {{"FINISHED"}}
+assert not ceiling_hit()
+assert room.display_type == "WIRE" and all(o.display_type == "BOUNDS" for o in scene.objects if o.obm.role == "NAV")
+try:
+    with addon.interior.complete_shells(ctx):
+        assert ceiling_hit()
+        raise RuntimeError("cancel export")
+except RuntimeError:
+    pass
+assert not ceiling_hit()
+evaluated = shell.evaluated_get(ctx.evaluated_depsgraph_get())
+assert not evaluated.ray_cast((-3,-.5,1),(1,0,0),distance=1)[0]
+assert not evaluated.ray_cast((-.5,3,1.3),(0,-1,0),distance=1)[0]
+assert evaluated.ray_cast((-3,1,1),(1,0,0),distance=1)[0]
+addon.ops_create.select_only(ctx, room)
+bpy.ops.obm.store_prefab(name="Office")
+scene.cursor.location.x += 8
+bpy.ops.obm.place_prefab()
+copy = next(o for o in ctx.selected_objects if o.obm.role == "ROOM")
+assert copy != room and copy.obm.room_shell != shell
+cuts = [m for m in copy.obm.room_shell.modifiers if m.type == "BOOLEAN"]
+assert len(cuts) == 2 and all(m.object.parent in ctx.selected_objects for m in cuts)
+addon.ops_create.select_only(ctx, copy)
+assert bpy.ops.obm.snap_building() == {{"FINISHED"}}
+ctx.view_layer.update()
+assert abs(copy.obm.room_shell.matrix_world.translation.z) < .001
+scene.cursor.location = (1,1,0)
+addon.ops_create.select_only(ctx, shell)
+bpy.ops.obm.station(kind="desk")
+station = ctx.active_object
+assert station.parent == shell
+guard = scene.objects["Guard_01"]
+addon.ops_create.select_only(ctx, guard)
+bpy.ops.obm.routine()
+tree = guard.obm_routine
+step = tree.nodes[1]
+step.kind, step.target = "visit", station
+for kind in ("animation", "say", "signal", "await"):
+    n = tree.nodes.new("OBM_RoutineStep")
+    n.kind, n.channel, n.line, n.animation = kind, "shift", "Hello", "/UpperBody/Yawn"
+    n.target = scene.objects["Target_01"]
+    tree.links.new(step.outputs[0], n.inputs[0])
+    step = n
+ctx.view_layer.update()
+normal = Path({tmp!r})/"normal"
+addon.builder_custom.export_level_mod(ctx, normal)
+base = normal/"levels/custom_contract"
+lua = (base/"mission.lua").read_text()
+assert "return routine(" in lua and "TestUniform_02" in lua and '["exact"] = true' in lua
+assert "Hello" in lua and "shift" in lua and "Yawn" in lua and "EditorPreview" not in lua
+assert b"object_Session_" not in (base/"world.glb").read_bytes()
+assert not ceiling_hit()
+exported = glb.Gltf.load(base/"world.glb").json
+assert all("obm" not in sc.get("extras", {{}}) for sc in exported["scenes"])
+node = next(n for n in exported["nodes"] if n.get("name") == "geo_"+shell.name)
+prims = exported["meshes"][node["mesh"]]["primitives"]
+assert max(exported["accessors"][p["attributes"]["POSITION"]]["max"][1] for p in prims) > scene.obm.plan_height + .25
+meta = addon.live.export_playtest(ctx)
+link = addon.live.Link(ctx)
+assert link.path.is_file() and "EditorPreview" in link.path.read_text()
+doc = glb.Gltf.load(link.path.with_name("world.glb")).json
+assert any(n.get("name") == "object_Session_"+link.data["token"] for n in doc["nodes"])
+assert "Edit_" in addon.live.move_command(door.name,[0,0,0],link.data)
+assert "obm.mission.actor" in addon.live.move_command(guard.name,[0,0,0],link.data)
+assert "move(" in addon.live.move_command(shell.name,[0,0,0],link.data)
+text = bpy.data.texts.new("override.lua")
+text.write("-- override routine")
+guard.obm.actor_lua = text
+assert addon.builder_custom.actor_scripts([guard],{{guard.name:"Guard"}})[0]["script"] == "-- override routine"
+calls = []
+link.call = lambda command: calls.append(command)
+link.watch(ctx)
+assert link.changed and not calls
+link.changed = (link.changed[0], 0)
+link.watch(ctx)
+assert calls[-1] == "obm.reload()" and "-- override routine" in link.path.read_text()
+assert "return routine(" in (link.root/"previous-mission.lua").read_text()
+print("PLAN_OK")
+"""
+            self.assertIn("PLAN_OK", _run_blender(self.blender, code).stdout)
+
+    def test_interactive_stairwell(self):
+        if not self.blender:
+            self.skipTest("Blender 4.2+ executable not found")
+        with tempfile.TemporaryDirectory(prefix="obm-stairs-") as tmp:
+            code = f"""
+import bpy, json, struct
+from mathutils import Vector
+from pathlib import Path
+bpy.ops.preferences.addon_enable(module='bl_ext.user_default.openblood_blender')
+from bl_ext.user_default.openblood_blender import builder_custom as builder, navigation, ops_create as ops, patrols, repo_bridge
+ctx = bpy.context
+repo_bridge.get_prefs(ctx).repo_root = {str(ROOT)!r}
+bpy.ops.obm.new_empty_level()
+s = ctx.scene
+def one(role):
+    return next(o for o in s.objects if o.obm.role == role)
+ops.select_only(ctx, one("ROOM"))
+assert bpy.ops.obm.stack_story() == {{"FINISHED"}}
+ctx.view_layer.update()
+net = navigation.Network(s)
+assert not net.inspect(s), net.problems
+guard = one("GUARD")
+start, end = guard.location.copy(), Vector((0, 4, 3.9))
+assert net.route(start, end)
+curve = ops.create_patrol_curve_for_actor(guard, [start, end])
+ops.select_only(ctx, guard)
+bpy.ops.obm.set_stop_action(stop_index=0, action_type="wait", seconds=2)
+bpy.ops.obm.set_stop_action(stop_index=1, action_type="look", turns=2)
+plan = patrols.schedule(guard, net)
+assert not patrols.sample(plan, 1)[2] and patrols.sample(plan, 3)[2]
+assert (guard.location-start).length < .001
+assert patrols.pose(guard.data, start, 0, 1, False, True).shape == (len(guard.data.vertices),3)
+curve.data.splines[0].points[1].co.x += 50
+assert any("cannot reach stop 1" in issue["message"] for issue in navigation.Network(s).inspect(s))
+curve.data.splines[0].points[1].co.x -= 50
+door = ops.spawn_entity("DOOR","Main door", Vector((1,1,0)))
+door.obm.panel_locked = True
+switch = ops.spawn_entity("SWITCH","Button", Vector((1.9,1,1)))
+assert any("compatible target" in issue["message"] for issue in builder.validate_custom_scene(ctx))
+switch.obm.linked_target = door
+switch.obm.switch_action = "unlock"
+ops.select_only(ctx, switch)
+bpy.ops.obm.use_script()
+bpy.ops.obm.save_preset()
+preset = bpy.data.objects["Button Preset"]
+assert preset.asset_data and not preset.obm.linked_target and preset.obm.use_script == switch.obm.use_script
+lift = ops.spawn_entity("ELEVATOR","Lift",Vector((-4,4,0)))
+lift.obm.elevator_floor_height = 3.9
+store = ops.spawn_entity("CONTAINER","Wardrobe",Vector((2,0,0)))
+store.obm.container_style = "Closet"
+bpy.ops.obm.regenerate_navmesh()
+net = navigation.Network(s)
+assert net.locate(store.location) is None and net.route(start,end)
+out = Path({str(tmp)!r}) / "example"
+builder.export_level_mod(ctx, out)
+lua = next(out.rglob("mission.lua")).read_text(encoding="utf-8")
+assert "state.uses" in lua and "turns = 2" in lua and "wait = 2.0" in lua
+assert "Button Preset" not in lua and "obm.player.teleport" not in lua
+data = next(out.rglob("world.glb")).read_bytes()
+doc = json.loads(data[20:20+struct.unpack_from("<I",data,12)[0]])
+movers = {{n.get("extras", {{}}).get("obm_mover") for n in doc["nodes"]}}
+assert builder._stable_id(door.name) in movers and builder._stable_id(lift.name) in movers
+anchor = next(n for n in doc["nodes"] if n["name"] == "object_Door_" + builder._stable_id(door.name))
+assert anchor["extras"]["door"]["width"] == 150 and anchor["extras"]["door"]["height"] == 235
+assert all(n["extras"]["role"] for n in doc["nodes"] if n["name"].startswith("actor_"))
+assert '["nativeInteractions"] = true' in lua and "obm.world.bind_sliding_door" in lua
+assert len([n for n in doc["nodes"] if n["name"].startswith("nav_")]) == 1
+print("STAIRWELL_OK")
+"""
+            self.assertIn("STAIRWELL_OK", _run_blender(self.blender, code).stdout)
+
     def test_custom_multistory_sandbox_build(self):
-        self._require_env()
+        if not self.blender:
+            self.skipTest("Blender 4.2+ executable not found")
         with tempfile.TemporaryDirectory(prefix="obm-custom-test-") as tmp:
             out_dir = Path(tmp) / "custom_mod"
             occupied_dir = Path(tmp) / "occupied_recipe"
@@ -217,10 +549,10 @@ import math
 from pathlib import Path
 import bpy
 bpy.ops.preferences.addon_enable(module='bl_ext.user_default.openblood_blender')
-from bl_ext.user_default.openblood_blender import builder_custom
+from bl_ext.user_default.openblood_blender import builder_custom, repo_bridge
 
 ctx = bpy.context
-iso = Path({str(self.iso)!r})
+repo_bridge.get_prefs(ctx).repo_root = {str(ROOT)!r}
 bpy.ops.obm.new_empty_level()
 bpy.ops.obm.add_room()
 bpy.ops.obm.stack_story()
@@ -279,12 +611,8 @@ trig_fail.obm.trigger_activation = 'exit'
 trig_fail.obm.trigger_effect = 'fail'
 trig_fail.obm.trigger_message = 'Do not leave early'
 
-# Verify validation catches stock scene_code and >4 targets
+# Standalone mods have no campaign scene code. The objective cap still applies.
 ctx.scene.obm.scene_code = 'M01'
-errs_stock = [i for i in builder_custom.validate_custom_scene(ctx) if i['severity'] == 'error']
-assert any('conflicts with a stock' in e['message'] for e in errs_stock), errs_stock
-ctx.scene.obm.scene_code = 'BM1'
-
 extra_targets = []
 for k in range(4):
     bpy.ops.obm.add_entity(role='TARGET')
@@ -298,9 +626,9 @@ issues = builder_custom.validate_custom_scene(ctx)
 errs = [i for i in issues if i['severity'] == 'error']
 assert not errs, f'Validation errors: {{errs}}'
 
-# Verify export_custom_recipe refuses to wipe an existing folder when allow_overwrite=False
+# Verify export_level_mod refuses to wipe an existing folder when allow_overwrite=False
 try:
-    builder_custom.export_custom_recipe(ctx, Path({str(occupied_dir)!r}), allow_overwrite=False)
+    builder_custom.export_level_mod(ctx, Path({str(occupied_dir)!r}), allow_overwrite=False)
     raise AssertionError('Expected ValueError for occupied recipe dir')
 except ValueError as exc:
     assert 'already exists' in str(exc)
@@ -318,7 +646,7 @@ assert any(t['edge'] == 'leave' and t['effect'] == 'fail' for t in trig_items), 
 assert any(o['kind'] == 'Sound' for o in proj['objects'])
 assert any(o['kind'] == 'Camera' for o in proj['objects'])
 
-res = builder_custom.build_custom_mod(ctx, Path({str(out_dir)!r}), iso)
+res = builder_custom.export_level_mod(ctx, Path({str(out_dir)!r}))
 # Verify original JPEG texture node was restored intact after non-destructive PNG swap
 assert tex_node.image == jpg_img
 print('CUSTOM_OK', res['mod_id'])
@@ -327,10 +655,16 @@ print('CUSTOM_OK', res['mod_id'])
             self.assertIn("CUSTOM_OK", proc.stdout)
             self.assertTrue(sentinel.is_file(), "Occupied recipe dir sentinel was deleted!")
             self.assertTrue((out_dir / "mod.json").is_file())
-            self.assertTrue((out_dir / "raw/SCENES/BM1/BM1_MAIN.ZIP").is_file())
+            self.assertTrue((out_dir / "levels/custom_contract/world.glb").is_file())
+            self.assertFalse((out_dir / "raw").exists())
             self.assertTrue((out_dir / "levels/custom_contract/mission.lua").is_file())
             self.assertTrue((out_dir / "levels/custom_contract/sounds/editor_hum.wav").is_file())
             lua_txt = (out_dir / "levels/custom_contract/mission.lua").read_text(encoding="utf-8")
+            self.assertIn('["nativeInteractions"] = true', lua_txt)
+            self.assertIn("obm.world.place_disguise", lua_txt)
+            data = (out_dir / "levels/custom_contract/world.glb").read_bytes()
+            doc = json.loads(data[20:20 + struct.unpack_from("<I", data, 12)[0]])
+            self.assertFalse(any(n.get("name", "").startswith("Sandbox_Disguise_") for n in doc["nodes"]))
             self.assertIn("editorSounds", lua_txt)
             self.assertIn("editorLights", lua_txt)
             self.assertIn("light_toggle", lua_txt)
@@ -481,7 +815,8 @@ print('OCT_VERIFIED', len(valid_coli_ids), 'coli trees')
             self.assertTrue((out_dir / "levels/vineyard_edit/editor-events.lua").is_file())
 
     def test_external_map_overpass_wizard(self):
-        self._require_env()
+        if not self.blender:
+            self.skipTest("Blender 4.2+ executable not found")
         with tempfile.TemporaryDirectory(prefix="obm-ext-test-") as tmp:
             out_dir = Path(tmp) / "ext_mod"
             code = f"""
@@ -490,10 +825,10 @@ from pathlib import Path
 import bpy
 import bmesh
 bpy.ops.preferences.addon_enable(module='bl_ext.user_default.openblood_blender')
-from bl_ext.user_default.openblood_blender import builder_custom
+from bl_ext.user_default.openblood_blender import builder_custom, repo_bridge
 
 ctx = bpy.context
-iso = Path({str(self.iso)!r})
+repo_bridge.get_prefs(ctx).repo_root = {str(ROOT)!r}
 for obj in list(bpy.data.objects):
     bpy.data.objects.remove(obj, do_unlink=True)
 
@@ -537,13 +872,13 @@ zs = [v.co.z for v in nav_mesh.vertices]
 assert any(z < 0.8 for z in zs), f'Ground layer missing from nav_Auto: min={{min(zs)}} max={{max(zs)}}'
 assert any(z > 2.5 for z in zs), f'Upper catwalk layer culled from nav_Auto: min={{min(zs)}} max={{max(zs)}}'
 
-build_res = builder_custom.build_custom_mod(ctx, Path({str(out_dir)!r}), iso)
-print('EXT_OK', build_res['mod_id'], build_res['logs'][1])
+build_res = builder_custom.export_level_mod(ctx, Path({str(out_dir)!r}))
+print('EXT_OK', build_res['mod_id'], build_res['level_id'])
 """
             proc = _run_blender(self.blender, code, timeout=180)
             self.assertIn("EXT_OK", proc.stdout)
             self.assertTrue((out_dir / "mod.json").is_file())
-            self.assertTrue((out_dir / "raw/SCENES/OVP1/OVP1_MAI.ZIP").is_file())
+            self.assertTrue(list(out_dir.glob("levels/*/world.glb")))
 
 
 if __name__ == "__main__":

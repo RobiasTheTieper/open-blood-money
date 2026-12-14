@@ -38,8 +38,8 @@ MISSIONS = {
     "M02": dict(
         code="M02",
         number=2,
-        title="Curtains Down",
-        location="Paris Opera House",
+        title="You Better Watch Out...",
+        location="Rocky Mountains Residence",
         archive="SCENES/M02/M02_MAIN.ZIP",
         scene="Scenes/M02/M02_main",
         loose_dir="SCENES/M02",
@@ -49,8 +49,8 @@ MISSIONS = {
     "M03": dict(
         code="M03",
         number=3,
-        title="Flatline",
-        location="Northern California Clinic",
+        title="Curtains Down",
+        location="Paris Opera House",
         archive="SCENES/M03/M03_MAIN.ZIP",
         scene="Scenes/M03/M03_main",
         loose_dir="SCENES/M03",
@@ -60,8 +60,8 @@ MISSIONS = {
     "M04": dict(
         code="M04",
         number=4,
-        title="A New Life",
-        location="San Diego Suburb",
+        title="Flatline",
+        location="Northern California Clinic",
         archive="SCENES/M04/M04_MAIN.ZIP",
         scene="Scenes/M04/M04_main",
         loose_dir="SCENES/M04",
@@ -71,8 +71,8 @@ MISSIONS = {
     "M05": dict(
         code="M05",
         number=5,
-        title="The Murder of Crows",
-        location="New Orleans Mardi Gras",
+        title="A New Life",
+        location="San Diego Suburb",
         archive="SCENES/M05/M05_MAIN.ZIP",
         scene="Scenes/M05/M05_main",
         loose_dir="SCENES/M05",
@@ -82,8 +82,8 @@ MISSIONS = {
     "M06": dict(
         code="M06",
         number=6,
-        title="You Better Watch Out...",
-        location="Rocky Mountains Residence",
+        title="The Murder of Crows",
+        location="New Orleans Mardi Gras",
         archive="SCENES/M06/M06_MAIN.ZIP",
         scene="Scenes/M06/M06_main",
         loose_dir="SCENES/M06",
@@ -222,9 +222,13 @@ def default_playtest_names(code="M01"):
 
 
 def _discover_scene_stem(iso, archive, fallback):
-    with open(iso, "rb") as source:
-        raw = disc.read_file(source, archive)
-    with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+    from tools.port.scene.pc_source import PcInstall
+    if isinstance(iso, PcInstall):
+        data = iso.archive(archive)
+    else:
+        with open(iso, "rb") as source:
+            data = io.BytesIO(disc.read_file(source, archive))
+    with zipfile.ZipFile(data) as zf:
         for name in zf.namelist():
             if name.upper().endswith(".GMS"):
                 return name[:-4]

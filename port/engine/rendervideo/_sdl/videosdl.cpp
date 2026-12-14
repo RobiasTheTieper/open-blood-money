@@ -17,6 +17,7 @@
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/userfiles.h"
 #include "engine/mods/_sdl/modlua.h"
+#include "engine/mods/_sdl/modmanager.h"
 #include "engine/system/_sdl/sysinterfacesdl.h"
 #include "engine/system/sysinterface.h"
 #include "engine/system/sysfile.h"
@@ -721,7 +722,14 @@ void ZPS2Video::Init()
 
     // Debug switch: skip cutscenes as the old stub did, so a test can reach
     // gameplay without waiting for the movie.
-    if (SDL_getenv("OPENBLOOD_NO_MOVIES")) {
+    const SModLevelDef *level = ModManagerActiveCustomLevel();
+    const char *name = PortBaseName(GetFileName());
+    // Legacy standalone levels can still contain video triggers inherited
+    // from a campaign scene. Keep normal missions and remix mods unchanged.
+    const bool campaignClip = level && (level->szWorld[0] || level->szSceneCode[0]) &&
+        (name[0] == 'M' || name[0] == 'm') && SDL_isdigit(static_cast<unsigned char>(name[1])) &&
+        SDL_isdigit(static_cast<unsigned char>(name[2])) && name[3] == '_';
+    if (campaignClip || SDL_getenv("OPENBLOOD_NO_MOVIES")) {
         m_bEOF = true;
         return;
     }

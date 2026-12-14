@@ -105,6 +105,9 @@ struct SModLevelDef {
     // The level's mission: a Lua file in the mod that runs only while the
     // level's scene is loaded (modluamission.cpp), or "".
     char szMission[160];
+    // Native levels own their world. Both files are relative to the owning
+    // mod, whether it is unpacked or in a ZIP.
+    char szWorld[192];
     // The level's own row in the level table ("scene_code", up to 5
     // characters): its scenes are SCENES/<code>/<code>_main, _premission,
     // _postmission and _News, and its text sits under <code>/ in their LOCs
@@ -308,6 +311,7 @@ void ModManagerBindingsReset();
 int32 ModManagerLevelCount();
 const SModLevelDef *ModManagerLevelGet(int32 lIndex);
 const SModLevelDef *ModManagerActiveCustomLevel();
-void ModManagerSetActiveCustomLevel(const char *pszLevelId);
+bool ModManagerIsCustomSceneFile(const char *pszPath);
+void ModManagerSetActiveCustomLevel(const char *pszLevelId, const char *pszModId = "");
 
 #endif

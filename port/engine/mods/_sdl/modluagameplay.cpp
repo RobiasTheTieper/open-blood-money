@@ -1,6 +1,7 @@
 // obm.actions, ghost, net, projectiles and contracts.
 
 #include "engine/mods/_sdl/modluastate.h"
+#include "engine/mods/_sdl/modworld.h"
 
 // --- Custom [E] Context Actions ---
 
@@ -55,6 +56,13 @@ static int LuaActionsRegister(lua_State *L)
     if (!lua_isnil(L, 4))
         luaL_argcheck(L, ModFindBinding(L, 4, &A.lMod, &A.lBinding) && A.lMod >= 0 && A.lMod < MOD_MAX_COUNT, 2, "unknown binding");
     lua_pop(L, 1);
+    lua_getfield(L, 2, "native");
+    bool native = lua_isnil(L, -1) ? A.Key == SDL_SCANCODE_E && A.lBinding < 0 && !A.fHold : lua_toboolean(L, -1);
+    lua_pop(L, 1);
+    if (native && ModWorldActive()) {
+        luaL_argcheck(L, A.lBinding < 0 && !A.fHold, 2, "native actions use the game's action binding");
+        A.lBinding = MOD_ACTION_MENU;
+    }
     int32 lSlot = -1;
     for (int32 i = 0; i < MOD_LUA_MAX_ACTIONS; i++) {
         if (g_ModLua.aActions[i].bActive && !SDL_strcmp(g_ModLua.aActions[i].szModId, g_ModLua.szCurrentModId) && SDL_strcasecmp(g_ModLua.aActions[i].szId, pszId) == 0) {

@@ -95,10 +95,16 @@ def entity_parts(item):
             parts.append(_box_part(-95, 102, -52, 95, 114, 52, "dumpster_lid"))
             parts.append(_box_part(-96, 86, -53, 96, 94, 53, "metal_dark"))
         elif style == "Closet":
-            parts.append(_box_part(-52, 0, -32, 52, 212, 32, "closet_steel"))
-            parts.append(_box_part(-2, 10, 31, 2, 204, 34, "closet_trim"))
-            parts.append(_box_part(-12, 95, 32, -6, 125, 36, "metal_light"))
-            parts.append(_box_part(6, 95, 32, 12, 125, 36, "metal_light"))
+            # Keep the standing space clear of collision. A solid box
+            # pushes the player below the floor as soon as they hide.
+            for x in (-55, 51):
+                parts.append(_box_part(x, 0, -50, x + 4, 212, 50, "closet_steel"))
+            for z in (-50, 46):
+                parts.append(_box_part(-51, 0, z, 51, 212, z + 4, "closet_steel"))
+            parts.append(_box_part(-51, 208, -46, 51, 212, 46, "closet_steel"))
+            parts.append(_box_part(-2, 10, 49, 2, 204, 52, "closet_trim"))
+            for x in (-12, 6):
+                parts.append(_box_part(x, 95, 50, x + 6, 125, 54, "metal_light"))
         elif style == "Freezer":
             parts.append(_box_part(-86, 0, -42, 86, 86, 42, "freezer_white"))
             parts.append(_box_part(-88, 86, -44, 88, 96, 44, "metal_light"))
@@ -192,6 +198,7 @@ def entity_parts(item):
         parts.append(_box_part(w - 10, lo_y, -d, w, hi_y, -d + 10, "metal_dark"))
         parts.append(_box_part(-w, lo_y, d - 10, -w + 10, hi_y, d, "metal_dark"))
         parts.append(_box_part(w - 10, lo_y, d - 10, w, hi_y, d, "metal_dark"))
+        start_cab = len(parts)
         # Cab platform & walls at origin floor
         parts.append(_box_part(-w + 8, 0, -d + 8, w - 8, 10, d - 8, "closet_steel"))
         parts.append(_box_part(-w + 8, 10, -d + 8, w - 8, 235, -d + 16, "closet_trim"))
@@ -200,6 +207,9 @@ def entity_parts(item):
         # Cab roof with central hatch opening
         parts.append(_box_part(-w + 8, 235, -d + 8, w - 8, 244, -36, "metal_light"))
         parts.append(_box_part(-w + 8, 235, 36, w - 8, 244, d - 8, "metal_light"))
+        if item.get("movingCab"):
+            for part in parts[start_cab:]:
+                part["mover"] = item["id"]
         # Call buttons on each floor
         for fy in floors:
             rel_y = fy - item.get("y", 0)
@@ -283,7 +293,7 @@ def add_gltf_sandbox_meshes(writer, project, materials):
     solids = []
     for item in project["objects"]:
         kind = item.get("kind")
-        if kind not in SANDBOX_KINDS:
+        if kind not in SANDBOX_KINDS or (kind == "Disguise" and project.get("nativeInteractions")):
             continue
         parts = entity_parts(item)
         if not parts:
@@ -298,17 +308,24 @@ def add_gltf_sandbox_meshes(writer, project, materials):
                 materials[ckey] = writer.add_material(ckey, colour=tuple(v / 255.0 for v in rgba))
             mat = materials[ckey]
             positions, _, uvs, tris = _box_mesh_data(p["lo"], p["hi"])
-            pos_list, uv_list, tri_list = batches.setdefault(mat, ([], [], []))
+            pos_list, uv_list, tri_list = batches.setdefault((mat, p.get("mover")), ([], [], []))
             base = len(pos_list)
             for pt in positions:
                 rx, ry, rz = _rotate_xz(pt, yaw)
                 pos_list.append(gltf_position((ox + rx, oy + ry, oz + rz)))
             uv_list.extend(uvs)
             tri_list.extend((base + a, base + c, base + b) for a, b, c in tris)
-        primitives = [(mat, pos, None, uv, tri) for mat, (pos, uv, tri) in batches.items()]
-        mesh = writer.add_mesh(f"Sandbox_{kind}_{item['id']}", primitives)
         is_solid = kind in SOLID_SANDBOX_KINDS
-        writer.add_node(f"Sandbox_{kind}_{item['id']}", mesh=mesh, extras=dict(collide=is_solid))
+        for mover in dict.fromkeys(key[1] for key in batches):
+            primitives = [(mat, pos, None, uv, tri) for (mat, panel), (pos, uv, tri) in batches.items() if panel == mover]
+            name = f"Sandbox_{kind}_{item['id']}" + ("_Cab" if mover else "")
+            mesh = writer.add_mesh(name, primitives)
+            extras = dict(collide=is_solid)
+            if mover:
+                extras["obm_mover"] = mover
+            elif item["id"] in project.get("live", {}).get("anchors", {}):
+                extras["obm_mover"] = item["id"][::-1] if kind == "Elevator" else item["id"]
+            writer.add_node(name, mesh=mesh, extras=extras)
         if is_solid:
             lo, hi = entity_bounds_world(item)
             solids.append(dict(

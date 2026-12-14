@@ -4,6 +4,7 @@
 
 #include "engine/debug/_sdl/debugserversdl.h"
 #include "engine/mods/_sdl/modluastate.h"
+#include "engine/mods/_sdl/modworld.h"
 #include "engine/system/_sdl/sysinputsdl.h"
 #include "engine/mods/_sdl/modluainstinct.h"
 #include "engine/system/_sdl/portstring.h"
@@ -1638,6 +1639,15 @@ void ModRuntimeReload()
     }
 }
 
+void ModWorldQueueAction(int slot)
+{
+    if (!g_ModLua.L || slot < 0 || slot >= MOD_LUA_MAX_ACTIONS)
+        return;
+    SModContextAction &a = g_ModLua.aActions[slot];
+    if (a.bActive && a.bEnabled && a.lBinding == MOD_ACTION_MENU)
+        a.bFired = true;
+}
+
 void ModRuntimeSceneUnload()
 {
     MissionLeaving(false);
@@ -1697,6 +1707,7 @@ void ModRuntimeSceneUnload()
 
 void ModRuntimeFrame()
 {
+    ModWorldFrame();
     if (!g_ModLua.bInitialized || !g_ModLua.L)
         return;
     ModLuaMenuFrame();
@@ -1819,6 +1830,8 @@ void ModRuntimeFrame()
         }
     }
     g_ModLua.lNearestAction = -1;
+    bool menuVisible = false;
+    float menuPos[3] = {};
     if (pHitman && !pHitman->IsDead()) {
         float vP[3] = { 0, 0, 0 };
         pHitman->GetRootPoint(vP);
@@ -1861,29 +1874,43 @@ void ModRuntimeFrame()
             const int32 lBest = g_ModLua.lNearestAction;
             if (d <= A.fRadius && (lBest < 0 || A.lPriority > g_ModLua.aActions[lBest].lPriority || (A.lPriority == g_ModLua.aActions[lBest].lPriority && d < fBestDist))) {
                 fBestDist = d;
+                menuPos[0] = ax;
+                menuPos[1] = ay;
+                menuPos[2] = az;
                 g_ModLua.lNearestAction = i;
             }
         }
         if (g_ModLua.lNearestAction >= 0) {
             SModContextAction &A = g_ModLua.aActions[g_ModLua.lNearestAction];
-            const bool bDown = A.lBinding >= 0 ? g_ModLua.aabBindingDown[A.lMod][A.lBinding] : g_ModLua.abPrevKeys[A.Key];
-            const bool bPressed = A.lBinding >= 0 ? g_ModLua.aabBindingPressed[A.lMod][A.lBinding] : g_ModLua.abJustPressed[A.Key];
-            if (!bDown) {
-                A.fHeld = 0;
-                A.bFired = false;
-            } else if (bPressed || A.fHeld > 0) {
-                A.fHeld += fDt;
-            }
-            if (!A.bFired && (A.fHold > 0 ? A.fHeld >= A.fHold : bPressed) && PushCallback(g_ModLua.L, A.Callback)) {
-                A.bFired = true;
-                // The callback may unregister the action, so it gets a copy of the id.
-                char szId[sizeof(A.szId)];
-                SDL_strlcpy(szId, A.szId, sizeof(szId));
-                lua_pushstring(g_ModLua.L, szId);
-                CallCallback(g_ModLua.L, &A.Callback, 1, 0, "action");
+            if (A.lBinding == MOD_ACTION_MENU) {
+                menuVisible = ModWorldOfferAction(g_ModLua.lNearestAction, A.szLabel, menuPos);
+                g_ModLua.lNearestAction = -1;
+                if (menuVisible && A.bFired && PushCallback(g_ModLua.L, A.Callback)) {
+                    lua_pushstring(g_ModLua.L, A.szId);
+                    CallCallback(g_ModLua.L, &A.Callback, 1, 0, "native action");
+                }
+            } else {
+                const bool bDown = A.lBinding >= 0 ? g_ModLua.aabBindingDown[A.lMod][A.lBinding] : g_ModLua.abPrevKeys[A.Key];
+                const bool bPressed = A.lBinding >= 0 ? g_ModLua.aabBindingPressed[A.lMod][A.lBinding] : g_ModLua.abJustPressed[A.Key];
+                if (!bDown) {
+                    A.fHeld = 0;
+                    A.bFired = false;
+                } else if (bPressed || A.fHeld > 0) {
+                    A.fHeld += fDt;
+                }
+                if (!A.bFired && (A.fHold > 0 ? A.fHeld >= A.fHold : bPressed) && PushCallback(g_ModLua.L, A.Callback)) {
+                    A.bFired = true;
+                    // The callback may unregister the action, so it gets a copy of the id.
+                    char szId[sizeof(A.szId)];
+                    SDL_strlcpy(szId, A.szId, sizeof(szId));
+                    lua_pushstring(g_ModLua.L, szId);
+                    CallCallback(g_ModLua.L, &A.Callback, 1, 0, "action");
+                }
             }
         }
     }
+    if (!menuVisible)
+        ModWorldOfferAction(-1, 0, 0);
 
     for (int32 i = 0; i < MOD_LUA_MAX_ACTIONS; i++) {
         if (i != g_ModLua.lNearestAction) {

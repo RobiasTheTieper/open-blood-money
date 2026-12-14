@@ -10,18 +10,13 @@ import math
 import os
 import re
 import shutil
-import tempfile
+import zipfile
 from pathlib import Path
 
 import bpy
 from mathutils import Vector
 
 from . import coords, external_wizard, ops_create, repo_bridge
-
-_STOCK_SCENE_CODES = {
-    "M00", "M01", "M02", "M03", "M04", "M05", "M06",
-    "M08", "M09", "M10", "M11", "M12", "M13", "HIDEO", "HIDEOUT",
-}
 
 _TRIGGER_EDGE_MAP = {
     "interact": "use",
@@ -53,11 +48,6 @@ def _sanitize_ident(name: str, fallback: str = "Obj") -> str:
 def _stable_id(name: str) -> str:
     """Deterministic 32-char lower-case hex ID matching tools.port.editor.project.valid_id."""
     return hashlib.md5(f"obm:{name}".encode("utf-8")).hexdigest()
-
-
-def _sanitize_code(code: str) -> str:
-    clean = re.sub(r"[^A-Za-z0-9]+", "", (code or "BM1")).upper()[:5]
-    return clean or "BM1"
 
 
 def _world_aabb_glacier(obj) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
@@ -141,8 +131,8 @@ def _swap_dir_atomically(staging: Path, target: Path):
             shutil.rmtree(backup, ignore_errors=True)
 
 
-def extract_patrol_points(actor_obj) -> list[tuple[float, float, float]]:
-    """Return Glacier-space patrol points from the actor's linked Blender Curve (excluding actor start)."""
+def extract_patrol_points(actor_obj, *, keep_start=False) -> list[tuple[float, float, float]]:
+    """Return Glacier-space patrol points from the actor's linked Blender Curve."""
     curve = actor_obj.obm.patrol_curve
     if curve is None or curve.type != "CURVE" or not curve.data.splines:
         return []
@@ -157,12 +147,36 @@ def extract_patrol_points(actor_obj) -> list[tuple[float, float, float]]:
         # Remove small visual lift (8 cm) used for curve visibility
         pts.append(coords.blender_to_glacier((p.x, p.y, p.z - 0.08)))
     # Drop first point if it coincides with actor's own spawn position
-    if pts:
+    if pts and not keep_start:
         ax, ay, az = coords.blender_to_glacier(actor_obj.matrix_world.translation)
         dx, dz = pts[0][0] - ax, pts[0][2] - az
         if math.hypot(dx, dz) < 40.0 and len(pts) > 1:
             pts = pts[1:]
     return pts
+
+
+def curve_script(obj):
+    from tools.port.editor import mission_logic
+    if not obj.obm.patrol_curve:
+        return ""
+    actions = json.loads(obj.obm.patrol_stop_actions_json or "{}")
+    return mission_logic.patrol_script(extract_patrol_points(obj, keep_start=True), obj.obm.patrol_mode,
+                                       obj.obm.patrol_pace == "run", actions)
+
+
+def actor_scripts(actors, names):
+    from . import routines
+    rows = []
+    for obj in actors:
+        text = obj.obm.actor_lua
+        if text:
+            script = text.as_string()
+        elif obj.obm_routine:
+            script = routines.compile_graph(obj, names)
+        else:
+            script = curve_script(obj)
+        rows.append(dict(name=names[obj.name], role=obj.obm.actor_role, script=script.strip()))
+    return rows
 
 
 def _room_stem(obj) -> str:
@@ -198,14 +212,6 @@ def validate_custom_scene(context) -> list[dict]:
     context.view_layer.update()
     scene = context.scene
     issues: list[dict] = []
-
-    code = _sanitize_code(scene.obm.scene_code)
-    if code in _STOCK_SCENE_CODES:
-        issues.append({
-            "severity": "error",
-            "object": "",
-            "message": f"Scene code '{code}' conflicts with a stock Blood Money mission. Use a custom code (e.g. BM1, DUST2).",
-        })
 
     visible = [o for o in scene.objects if o.visible_get()]
     starts = [o for o in visible if o.obm.role == "START"]
@@ -263,6 +269,21 @@ def validate_custom_scene(context) -> list[dict]:
     if total_objs > 8:
         issues.append({"severity": "error", "object": "", "message": f"Glacier supports at most 8 objectives total (found {total_objs})."})
 
+    for o in visible:
+        if o.obm.role == "SWITCH":
+            t, action = o.obm.linked_target, o.obm.switch_action
+            if action == "script":
+                valid = o.obm.use_script and o.obm.use_script.as_string().strip()
+            else:
+                valid = t and t in visible and (t.obm.role == "DOOR" or (action == "toggle" and (
+                    t.obm.role == "ELEVATOR" or t.obm.role == "LIGHT" and t.obm.light_dynamic)))
+            if not valid:
+                issues.append(dict(object=o.name, severity="error", message=f"{o.name} needs a compatible target or Lua script."))
+        elif o.obm.role == "DOOR" and (abs(o.obm.panel_slide) < .01 or o.type != "MESH" or o.get("obm_asset")):
+            issues.append(dict(object=o.name, severity="error", message=f"{o.name} needs a custom mesh and nonzero travel."))
+        elif o.obm.role == "DOOR" and not (.001 <= o.dimensions.x <= 100 and .001 <= o.dimensions.z <= 100):
+            issues.append(dict(object=o.name, severity="error", message=f"{o.name} needs a positive width and height up to 100 m."))
+
     # Validate trigger links
     for t in triggers_objs:
         eff = _TRIGGER_EFFECT_MAP.get(t.obm.trigger_effect, "info")
@@ -271,7 +292,7 @@ def validate_custom_scene(context) -> list[dict]:
             if linked is None or linked.obm.role != "LIGHT" or not linked.obm.light_dynamic or not linked.visible_get():
                 issues.append({"severity": "error", "object": t.name, "message": f"Trigger {t.name} (Toggle Light) must link to a visible Dynamic Light."})
         elif eff == "unlock":
-            if linked is None or not linked.visible_get():
+            if linked is None or linked.obm.role not in {"DOOR", "PS2_DOOR"} or not linked.visible_get():
                 issues.append({"severity": "error", "object": t.name, "message": f"Trigger {t.name} (Unlock Door) requires a linked door object."})
 
     # Validate sound WAV paths & autoplay cameras
@@ -290,17 +311,27 @@ def validate_custom_scene(context) -> list[dict]:
     if not budget["texture_budget_ok"]:
         issues.append({"severity": "error", "object": "", "message": f"Too many unique textures ({budget['images']}; Glacier limit is <2048)."})
 
-    # Check patrol curves
+    # Only the highest-priority routine runs.
+    from . import routines
+    names = _unique_actor_names([o for o in visible if o.obm.role in routines.ACTORS])
     for obj in visible:
         if obj.obm.role not in ("GUARD", "WORKER", "TARGET"):
             continue
-        if obj.obm.patrol_curve is not None:
-            pts = extract_patrol_points(obj)
-            if not pts:
-                issues.append({"severity": "warning", "object": obj.name, "message": f"{obj.name}'s patrol curve has no waypoints beyond start."})
-            elif len(pts) > 64:
-                issues.append({"severity": "error", "object": obj.name, "message": f"{obj.name} has {len(pts)} patrol points (max 64)."})
+        if obj.obm.actor_lua:
+            continue
+        if obj.obm_routine:
+            try:
+                routines.compile_graph(obj, names)
+            except ValueError as exc:
+                issues.append(dict(object=obj.name, severity="error", message=str(exc)))
+        elif obj.obm.patrol_curve:
+            pts = extract_patrol_points(obj, keep_start=True)
+            if not 2 <= len(pts) <= 64:
+                issues.append({"severity": "error", "object": obj.name, "message": f"{obj.name} needs 2 to 64 patrol points."})
 
+    if navs:
+        from . import navigation
+        issues.extend(navigation.analyze(scene))
     scene.obm.diagnostics_json = json.dumps(issues)
     return issues
 
@@ -346,8 +377,6 @@ def _build_runtime_project_dict(context, include_custom_actors: bool = True) -> 
             "yaw": yaw,
         }
 
-    default_role_for_kind = {"GUARD": "guard", "WORKER": "civilian", "TARGET": "target"}
-
     for obj in visible:
         role = obj.obm.role
         if role == "ROOM":
@@ -365,15 +394,13 @@ def _build_runtime_project_dict(context, include_custom_actors: bool = True) -> 
                 zone=obj.obm.room_zone,
                 outdoor=bool(obj.obm.room_outdoor),
             )
+            if obj.obm.custom_access:
+                it["allowedOutfits"] = json.loads(obj.obm.allowed_outfits)
             objects.append(it)
         elif include_custom_actors and role in ("GUARD", "WORKER", "TARGET"):
             kind = {"GUARD": "Guard", "WORKER": "Worker", "TARGET": "Target"}[role]
             it = base_item(obj, kind)
             it["actorKey"] = actor_key_map[obj.name]
-            if obj.obm.actor_role != default_role_for_kind[role]:
-                it["role"] = obj.obm.actor_role
-            if obj.obm.actor_behavior != "patrol":
-                it["behavior"] = obj.obm.actor_behavior
             objects.append(it)
         elif role == "PICKUP":
             it = base_item(obj, "Pickup")
@@ -397,9 +424,25 @@ def _build_runtime_project_dict(context, include_custom_actors: bool = True) -> 
             if obj.obm.linked_target is not None:
                 it["recorderId"] = _stable_id(obj.obm.linked_target.name)
             objects.append(it)
+        elif role == "DOOR":
+            from mathutils import Vector
+            it = base_item(obj, "Panel")
+            delta = obj.matrix_world.to_quaternion() @ Vector((obj.obm.panel_slide, 0, 0))
+            it.update(delta=list(coords.blender_to_glacier(delta)), locked=obj.obm.panel_locked,
+                      width=round(obj.dimensions.x * 100, 2), height=round(obj.dimensions.z * 100, 2),
+                      opened=obj.obm.panel_open, delay=obj.obm.panel_delay)
+            objects.append(it)
+        elif role == "SWITCH":
+            it = base_item(obj, "Switch")
+            target = obj.obm.linked_target
+            it.update(prompt=obj.obm.switch_label or obj.name, action=obj.obm.switch_action,
+                      once=obj.obm.switch_once, target=_stable_id(target.name) if target else "",
+                      role=target.obm.role if target else "")
+            objects.append(it)
         elif role == "CONTAINER":
             it = base_item(obj, "Container")
-            it.update(style=obj.obm.container_style, capacity=max(1, min(4, int(obj.obm.container_capacity))))
+            it.update(style=obj.obm.container_style, allowPlayerHide=obj.obm.container_hide and obj.obm.container_style == "Closet",
+                      capacity=max(1, min(4, int(obj.obm.container_capacity))))
             objects.append(it)
         elif role == "CLIMBABLE":
             it = base_item(obj, "Climbable")
@@ -438,7 +481,7 @@ def _build_runtime_project_dict(context, include_custom_actors: bool = True) -> 
             base_y = it["y"]
             it.update(
                 floors=[round(base_y + i * fh, 1) for i in range(n_floors)],
-                hasRoofHatch=bool(obj.obm.elevator_roof_hatch),
+                hasRoofHatch=bool(obj.obm.elevator_roof_hatch), speed=obj.obm.lift_speed*100, movingCab=True,
             )
             objects.append(it)
         elif role == "TRIGGER":
@@ -567,7 +610,8 @@ def _build_runtime_project_dict(context, include_custom_actors: bool = True) -> 
         "version": 2,
         "projectId": _stable_id(f"project:{obm_s.level_title}:{obm_s.scene_code}"),
         "mode": "new-world",
-        "mission": obm_s.base_mission,
+        "mission": "CUSTOM",
+        "nativeInteractions": scene.obm.mode == "CUSTOM",
         "title": (obm_s.level_title or "Custom Contract")[:80],
         "briefing": [obm_s.briefing_text or "Eliminate the marked targets and reach the exit."],
         "intelHints": [h.strip()[:240] for h in (obm_s.intel_hints or "").splitlines() if h.strip()][:12],
@@ -580,6 +624,8 @@ def _build_runtime_project_dict(context, include_custom_actors: bool = True) -> 
         },
         "zoneDisguises": zone_rules,
         "customLua": obm_s.custom_lua or "",
+        "useScripts": {_stable_id(o.name): o.obm.use_script.as_string() for o in visible
+                       if o.obm.role in ("DOOR", "SWITCH", "CONTAINER", "ELEVATOR") and o.obm.use_script},
     }
     if audio_sources:
         proj["audioSources"] = audio_sources
@@ -651,13 +697,21 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
 
     vl_names = set(context.view_layer.objects.keys())
 
+    live = runtime_project.get("live", {})
+    movers = live.get("movers", {})
     # Select only visible geometry, room volumes, portals, navmeshes, extra collision, and baked lights
+    from . import navigation
+    navs = navigation.surfaces(scene)
     export_objs = []
     for obj in scene.objects:
-        if not obj.visible_get() or obj.name == "OBM_Scale_Agent47" or obj.name not in vl_names:
+        if obj.obm.role == "NAV" and obj not in navs:
+            continue
+        if obj.get("obm_library_drop") or (obj.type == "MESH" and obj.data.get("obm_preview")):
+            continue
+        if obj.get("obm_asset") or not obj.visible_get() or obj.name == "OBM_Scale_Agent47" or obj.name not in vl_names:
             continue
         role = obj.obm.role
-        if obj.type == "MESH" and role in ("NONE", "MESH", "ROOM", "PORTAL", "NAV", "COL"):
+        if obj.type == "MESH" and role in ("NONE", "MESH", "ROOM", "PORTAL", "NAV", "COL", "DOOR", "SWITCH"):
             export_objs.append(obj)
         elif obj.type == "LIGHT" and role in ("NONE", "LIGHT") and not obj.obm.light_dynamic:
             export_objs.append(obj)
@@ -703,12 +757,14 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
             elif role == "COL":
                 base = clean if clean.lower().startswith("col_") else f"col_{clean}"
                 exp_name = _unique_exp(base)
-            elif role == "MESH" and not obj.obm.collide:
+            elif role in ("NONE", "MESH") and not obj.obm.collide:
                 exp_name = _unique_exp(f"nocol_geo_{clean}")
             else:
                 exp_name = _unique_exp(f"geo_{clean}")
+            if role == "DOOR" or obj.name in movers or (live and role == "SWITCH"):
+                _set_temp_prop(obj, "obm_mover", _stable_id(obj.name))
             _set_temp_prop(obj, "_obm_export_name", exp_name)
-            _set_temp_prop(obj, "collide", bool(obj.obm.collide) if role in ("NONE", "MESH") else True)
+            _set_temp_prop(obj, "collide", bool(obj.obm.collide) if role in ("NONE", "MESH") else role != "SWITCH")
             if obj.type == "LIGHT" and obj.data.type in ("POINT", "SPOT"):
                 _set_temp_prop(obj, "range", float(obj.obm.light_range))
 
@@ -739,7 +795,8 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
             context.view_layer.objects.active = export_objs[0]
 
         # Non-destructively swap any non-PNG textures to packed PNG images for glb.py
-        with temporary_png_textures(export_objs):
+        from . import interior, surfaces
+        with interior.complete_shells(context), surfaces.references(export_objs), temporary_png_textures(export_objs):
             bpy.ops.export_scene.gltf(
                 filepath=str(raw_glb_path),
                 export_format="GLB",
@@ -778,6 +835,29 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
     # Post-process GLB: apply canonical node names and append Start, Exit, Actors, Routes, and Sandbox meshes
     g = glb.Gltf.load(raw_glb_path)
     writer = gallery.scene_writer(g)
+    # Blender serialises the scene's PropertyGroup into glTF extras. Keep
+    # viewport choices, cached diagnostics and local paths out of the mod.
+    for gltf_scene in writer.doc.get("scenes", []):
+        extras = gltf_scene.get("extras")
+        if extras and "obm" in extras:
+            del extras["obm"]
+            if not extras:
+                del gltf_scene["extras"]
+    from . import workflow
+    for item in runtime_project["objects"]:
+        if item["kind"] == "Panel":
+            dx, _, dz = item["delta"]
+            door = dict(width=item["width"], height=item["height"], angle=math.degrees(math.atan2(-dx, dz)))
+            gallery.set_marker(writer, "object_Door_" + item["id"], [item["x"], item["y"], item["z"]],
+                               0, dict(door=door))
+    if live:
+        gallery.set_marker(writer, "object_Session_"+live["token"], [0,0,0], 0)
+        gallery.set_marker(writer, "object_EditorPreview", [0,0,0], 0)
+        for key, pos in live["anchors"].items():
+            gallery.set_marker(writer, "object_Edit_"+key, pos, 0)
+    refs = workflow.placements(scene, movers)
+    if refs:
+        writer.doc.setdefault("extras", {})["obm_assets"] = refs
     for node in writer.doc.get("nodes", []):
         extras = node.get("extras") or {}
         if "_obm_export_name" in extras:
@@ -815,9 +895,8 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
     exit_g = list(coords.blender_to_glacier(exit_obj.matrix_world.translation))
     exit_yaw = coords.marker_yaw_from_object(exit_obj)
     gallery.set_marker(writer, "object_Exit", exit_g, exit_yaw)
-    gallery.set_marker(writer, "object_Quarters", exit_g, exit_yaw)
 
-    # Actors & Routes (canonical names match runtime_project["objects"] actorKey)
+    # Only appearance and placement live in the GLB. Lua owns routines.
     presets = gallery.PRESETS
     target_presets = ("target_don", "target_son", "target_agent")
     targets_meta = []
@@ -837,28 +916,11 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
             preset_name = "worker"
         else:
             preset_name = presets.get(tpl_key, "guard_patrol")
-        extras = {
-            "type": preset_name,
-            "route": "LOOPING" if aobj.obm.patrol_mode == "loop" else "PINGPONG",
-            "run": aobj.obm.patrol_pace == "run",
-        }
+        extras = {"type": preset_name, "role": aobj.obm.actor_role}
+        appearance = workflow.reference(aobj, "actor")
+        if appearance:
+            extras["appearance"] = appearance
         gallery.set_marker(writer, f"actor_{aname}", apos, ayaw, extras)
-
-        pts = extract_patrol_points(aobj)
-        try:
-            stop_actions = json.loads(aobj.obm.patrol_stop_actions_json or "{}")
-        except Exception:
-            stop_actions = {}
-        for idx0, rpos in enumerate(pts):
-            ridx = idx0 + 1
-            act = stop_actions.get(str(idx0))
-            gallery.set_marker(
-                writer,
-                f"route_{aname}_{ridx}",
-                list(rpos),
-                act.get("yaw", ayaw) if isinstance(act, dict) else ayaw,
-                {"stop_action": act} if isinstance(act, dict) else None,
-            )
 
         if aobj.obm.role == "TARGET":
             targets_meta.append({
@@ -909,187 +971,64 @@ def _sound_room_map(runtime_project: dict, rooms: list) -> dict[str, str]:
     return out
 
 
-def export_custom_recipe(context, recipe_dir: Path, start_override=None, allow_overwrite: bool = False) -> dict:
-    """Export the active Blender scene into a self-contained Open Blood Money level recipe folder."""
-    repo_bridge.ensure_sys_path(context)
-    from tools.port.editor import gallery, mission_logic, sound, triggers
-    from tools.port.scene.examples.gallery_contract import make_recipe
+def write_mission_logic(context, path, level_id, project, rooms):
+    """Rebuild only Lua, both for source export and a live logic reload."""
+    from . import workflow
+    from tools.port.editor import mission_logic, triggers
+    scene = context.scene
+    actors = [obj for obj in scene.objects if obj.visible_get() and obj.obm.role in ("GUARD", "WORKER", "TARGET")]
+    names = _unique_actor_names(actors)
+    targets = [names[obj.name] for obj in actors if obj.obm.role == "TARGET"]
+    goals = triggers.objective_rows(project)
+    mission_logic.write_logic(path, targets, False, goals, any(g["type"] == "R" for g in goals),
+                              graph=workflow.event_chains(scene), standalone=True, actors=actor_scripts(actors, names),
+                              live=bool(project.get("live")))
+    if triggers.needs_script(project):
+        script = triggers.trigger_script(project, bool(goals), level_id, rooms=_sound_room_map(project, rooms))
+        with path.open("ab") as fh:
+            fh.write(b"\n" + script.encode("utf-8") + b"\n")
 
-    issues = validate_custom_scene(context)
-    errors = [i for i in issues if i["severity"] == "error"]
+
+def export_level_mod(context, destination: Path, start_override=None, allow_overwrite=False, live=None) -> dict:
+    """Write an ordinary mod. Neither exporting nor installing needs game data."""
+    repo_bridge.ensure_sys_path(context)
+    from tools.port.editor import sound
+
+    scene = context.scene
+    errors = [i for i in validate_custom_scene(context) if i["severity"] == "error"]
     if errors:
         raise ValueError("; ".join(e["message"] for e in errors[:4]))
 
-    recipe_dir = Path(recipe_dir)
-    if recipe_dir.exists() and not allow_overwrite:
-        raise ValueError(f"Destination already exists: {recipe_dir}. Choose a new folder name or empty location.")
-
-    scene = context.scene
-    obm_s = scene.obm
-    code = _sanitize_code(obm_s.scene_code)
-    level_id = _sanitize_ident(obm_s.level_title or "custom_level").lower()
+    destination = Path(destination)
+    if destination.exists() and not allow_overwrite:
+        raise ValueError(f"Destination already exists: {destination}. Choose a new folder name or empty location.")
+    title = scene.obm.level_title or "Custom Contract"
+    level_id = _sanitize_ident(title).lower()
     mod_id = f"openblood.{level_id}"
-
-    recipe_dir.parent.mkdir(parents=True, exist_ok=True)
-    staging = recipe_dir.parent / f".{recipe_dir.name}.staging-{os.getpid()}"
-    if staging.exists():
-        shutil.rmtree(staging)
-    staging.mkdir(parents=True, exist_ok=True)
-
+    if len(mod_id) >= 64:
+        raise ValueError("Choose a shorter level title")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    staging = destination.parent / f".{destination.name}.staging-{os.getpid()}"
+    staging.mkdir()
     try:
-        # Seed standard briefing portraits, newspaper art, and sounds from make_recipe (zero disc data!)
-        make_recipe.main([staging])
-        level_dir = staging / "levels" / level_id
-        (staging / "levels" / make_recipe.LEVEL).rename(level_dir)
-
-        recipe = gallery.read_recipe()
-        runtime_project = _build_runtime_project_dict(context, include_custom_actors=True)
-        model_path = level_dir / recipe["model"]
-
-        targets_meta, start_obj, exit_obj, actor_objs = _export_scene_geometry_glb(
-            context, model_path, runtime_project, start_override=start_override
-        )
-
-        # Top-down pause map
+        folder = staging / "levels" / level_id
+        folder.mkdir(parents=True)
+        project = _build_runtime_project_dict(context, include_custom_actors=True)
+        if live:
+            project["live"] = live
+        _export_scene_geometry_glb(context, folder / "world.glb", project, start_override=start_override)
         rooms = [o for o in scene.objects if o.visible_get() and o.obm.role == "ROOM"]
-        _write_pause_map_png(
-            level_dir / recipe["map"]["image"],
-            rooms,
-            actor_objs,
-            start_obj.matrix_world.translation if start_obj else None,
-            exit_obj.matrix_world.translation if exit_obj else None,
-        )
-
-        # Populate level.json recipe
-        stock_target_photos = list(recipe["mission"]["targets"])
-        new_targets = []
-        for idx, tm in enumerate(targets_meta):
-            base_t = dict(stock_target_photos[idx % len(stock_target_photos)])
-            base_t.update(actor=tm["actor"], who=tm["who"], objective=tm["objective"], detail=tm["detail"])
-            new_targets.append(base_t)
-
-        sound_rows = sound.write_clips(runtime_project, level_dir / "sounds")
-        sound_rooms = _sound_room_map(runtime_project, rooms)
-
-        recipe["id"] = level_id
-        recipe["scene_code"] = code
-        recipe["base"] = obm_s.base_mission
-        recipe["title"] = obm_s.level_title or "Custom Contract"
-        recipe["start_from"] = "start"
-        recipe["ambient"] = [round(c, 3) for c in obm_s.default_ambient]
-        recipe["light_scale"] = float(obm_s.light_scale)
-        recipe["objects"] = [o for o in recipe.get("objects", []) if o.get("name") in ("Quarters", "Exit", "ExitList")]
-        recipe["map"]["title"] = recipe["title"]
-        recipe["mission"]["sounds"] = sound_rows
-        recipe["mission"]["briefing"] = [obm_s.briefing_text or "Eliminate the marked targets and reach the exit."]
-        recipe["mission"]["location"] = {
-            "brief": recipe["title"],
-            "detail": "Built in Open Blood Money Blender Editor.",
-            "time": obm_s.time_of_day.title(),
-        }
-        recipe["mission"]["hints"] = runtime_project["intelHints"] or ["Check the pause map for targets and exits."]
-        recipe["mission"]["targets"] = new_targets
-        if exit_obj is not None:
-            recipe["mission"]["exit_objective"].update(
-                who=exit_obj.name,
-                objective=exit_obj.obm.objective_title or "Escape",
-                detail=exit_obj.obm.objective_detail or "Reach the exit.",
-            )
-
-        # Extra objectives from triggers
-        extra_goals = triggers.objective_rows(runtime_project)
-        if extra_goals:
-            recipe["mission"]["extra_objectives"] = extra_goals
-
-        first = new_targets[0]
-        recipe["news"]["mission_data"].update(
-            location=recipe["title"],
-            innocent="civilian",
-            innocents="civilians",
-            target1_picture_text=first["who"],
-            target1_background=[first["detail"]],
-        )
-
-        # Write mission.lua: base objective logic + triggers + pickups + sandbox + dynamic lights + sounds + cameras
-        script_path = level_dir / recipe["mission"]["script"]
-        target_names = [t["actor"] for t in new_targets]
-        mission_logic.write_logic(
-            script_path,
-            target_names,
-            False,
-            extra_goals,
-            any(g["type"] == "R" for g in extra_goals),
-        )
-
-        if triggers.needs_script(runtime_project):
-            for item in triggers.volumes(runtime_project):
-                if item.get("effect") == "fail":
-                    recipe["mission"].setdefault("strings", {})[triggers.failure_key(runtime_project, item)] = item["message"]
-            with script_path.open("ab") as fh:
-                fh.write(
-                    b"\n"
-                    + triggers.trigger_script(runtime_project, bool(extra_goals), level_id, rooms=sound_rooms).encode("utf-8")
-                    + b"\n"
-                )
-
-        (level_dir / "level.json").write_bytes((json.dumps(recipe, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
-
-        manifest_path = staging / "mod.json"
-        manifest = json.loads(manifest_path.read_bytes())
-        manifest.update(id=mod_id, name=recipe["title"], description=recipe["mission"]["briefing"][0])
-        manifest["levels"][0].update(
-            id=level_id,
-            title=recipe["title"],
-            scene_code=code,
-            base_scene=f"{code}/{code}_main",
-            mission_slot=recipe["base"],
-            recipe=f"levels/{level_id}/level.json",
-            briefing=recipe["mission"]["briefing"][0],
-        )
-        manifest_path.write_bytes((json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
-
-        _swap_dir_atomically(staging, recipe_dir)
+        write_mission_logic(context, folder / "mission.lua", level_id, project, rooms)
+        sound.write_clips(project, folder / "sounds")
+        level = dict(id=level_id, title=title, briefing=scene.obm.briefing_text,
+                     world=f"levels/{level_id}/world.glb", mission=f"levels/{level_id}/mission.lua")
+        manifest = dict(schema_version=1, id=mod_id, name=title, version="1.0.0", category="level", levels=[level])
+        (staging / "mod.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        _swap_dir_atomically(staging, destination)
     except Exception:
-        if staging.exists():
-            shutil.rmtree(staging, ignore_errors=True)
+        shutil.rmtree(staging, ignore_errors=True)
         raise
-
-    return {"mod_id": mod_id, "level_id": level_id, "scene_code": code, "recipe_dir": recipe_dir}
-
-
-def build_custom_mod(context, out_dir: Path, iso: Path, start_override=None) -> dict:
-    """Compile the active Blender scene into a playable Open Blood Money mod folder."""
-    repo_bridge.ensure_sys_path(context)
-    from tools.port.scene import build_level
-
-    out_dir = Path(out_dir)
-    out_dir.parent.mkdir(parents=True, exist_ok=True)
-    staging = out_dir.parent / f".{out_dir.name}.staging-{os.getpid()}"
-    if staging.exists():
-        shutil.rmtree(staging)
-
-    try:
-        with tempfile.TemporaryDirectory(prefix="obm-blender-recipe-") as tmp:
-            recipe_dir = Path(tmp) / "recipe"
-            meta = export_custom_recipe(context, recipe_dir, start_override=start_override, allow_overwrite=True)
-            staging.mkdir(parents=True, exist_ok=True)
-            logs: list[str] = []
-            build_level.build(recipe_dir, iso, staging, logs)
-            # Strip build-time recipe pointer so launcher loads the compiled scenes directly
-            manifest_path = staging / "mod.json"
-            manifest = json.loads(manifest_path.read_bytes())
-            if manifest.get("levels"):
-                manifest["levels"][0].pop("recipe", None)
-            manifest_path.write_bytes((json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
-        _swap_dir_atomically(staging, out_dir)
-    except Exception:
-        if staging.exists():
-            shutil.rmtree(staging, ignore_errors=True)
-        raise
-
-    meta["out_dir"] = out_dir
-    meta["logs"] = logs
-    return meta
+    return {"mod_id": mod_id, "level_id": level_id, "out_dir": destination}
 
 
 class OBM_OT_validate_scene(bpy.types.Operator):
@@ -1121,12 +1060,13 @@ class OBM_OT_validate_scene(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class OBM_OT_export_recipe(bpy.types.Operator):
-    bl_idname = "obm.export_recipe"
-    bl_label = "Export Shareable Recipe"
-    bl_description = "Export an editable level recipe folder (model.glb, level.json, mission.lua — zero disc data)"
+class OBM_OT_export_level_mod(bpy.types.Operator):
+    bl_idname = "obm.export_level_mod"
+    bl_label = "Export Level Mod"
+    bl_description = "Export an editable mod folder with mod.json, GLB and Lua"
 
     directory: bpy.props.StringProperty(subtype="DIR_PATH")
+    package: bpy.props.BoolProperty(name="Also write a mod ZIP", default=True)
 
     def invoke(self, context, event):
         context.window_manager.fileselect_add(self)
@@ -1139,8 +1079,13 @@ class OBM_OT_export_recipe(bpy.types.Operator):
             return {"CANCELLED"}
         target = base_dir / _sanitize_ident(context.scene.obm.level_title or "recipe").lower()
         try:
-            meta = export_custom_recipe(context, target, allow_overwrite=False)
-            context.scene.obm.last_status = f"Exported recipe to {meta['recipe_dir']}"
+            export_level_mod(context, target)
+            if self.package:
+                with zipfile.ZipFile(target.with_suffix(".zip"), "x", zipfile.ZIP_DEFLATED) as archive:
+                    for path in sorted(target.rglob("*")):
+                        if path.is_file():
+                            archive.write(path, path.relative_to(target).as_posix())
+            context.scene.obm.last_status = f"Exported mod to {target}"
             self.report({"INFO"}, context.scene.obm.last_status)
             return {"FINISHED"}
         except Exception as exc:
@@ -1161,7 +1106,7 @@ class OBM_OT_build_and_playtest(bpy.types.Operator):
 
         scene = context.scene
         try:
-            iso = repo_bridge.resolve_iso(context)
+            iso = repo_bridge.resolve_iso(context) if scene.obm.mode == "CAMPAIGN" or not self.build_only else None
             broot = repo_bridge.build_root(context)
             mods_dir = broot / "mods"
             mods_dir.mkdir(parents=True, exist_ok=True)
@@ -1173,18 +1118,24 @@ class OBM_OT_build_and_playtest(bpy.types.Operator):
             else:
                 slug = _sanitize_ident(scene.obm.level_title or "custom").lower()
                 mod_dir = mods_dir / slug
-                meta = build_custom_mod(context, mod_dir, iso, start_override=start_override)
+                if scene.obm.live_edit and not self.build_only:
+                    from . import live
+                    meta = live.export_playtest(context, start_override)
+                    mod_dir = meta["out_dir"]
+                else:
+                    meta = export_level_mod(context, mod_dir, start_override=start_override, allow_overwrite=True)
 
             scene.obm.last_build_dir = str(mod_dir)
             if self.build_only:
-                scene.obm.last_status = f"Built playable mod at {mod_dir}"
+                scene.obm.last_status = f"Exported playable mod at {mod_dir}"
                 self.report({"INFO"}, scene.obm.last_status)
                 return {"FINISHED"}
 
             game_exe = repo_bridge.resolve_game_exe(context)
             user_dir = broot / "playtest-user"
             slot = meta.get("mission_slot", 13)
-            repo_bridge.launch_playtest(game_exe, iso, mod_dir, meta["mod_id"], user_dir, mission_slot=slot)
+            env = {"OPENBLOOD_DEBUG_SERVER": str(scene.obm.live_port)} if scene.obm.live_edit else {}
+            repo_bridge.launch_playtest(game_exe, iso, mod_dir, meta["mod_id"], user_dir, mission_slot=slot, extra_env=env)
             scene.obm.last_status = f"Launched Open Blood Money ({meta['mod_id']})"
             self.report({"INFO"}, scene.obm.last_status)
             return {"FINISHED"}
@@ -1196,7 +1147,7 @@ class OBM_OT_build_and_playtest(bpy.types.Operator):
 
 CLASSES = (
     OBM_OT_validate_scene,
-    OBM_OT_export_recipe,
+    OBM_OT_export_level_mod,
     OBM_OT_build_and_playtest,
 )
 

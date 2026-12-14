@@ -7,6 +7,7 @@
 #include "engine/debug/_sdl/debugserversdl.h"
 #include "engine/drawing/old/_sdl/texturecachesdl.h"
 #include "engine/mods/_sdl/modmanager.h"
+#include "engine/mods/_sdl/modworld.h"
 #include "engine/mods/_sdl/modlua.h"
 #include "engine/mods/_sdl/modjson.h"
 #include "engine/mods/_sdl/modcontracts.h"
@@ -191,6 +192,7 @@ static int s_iMission = LEVEL_M01, s_iDifficulty;
 static int s_iNotoriety;
 static int s_lNotorietyLevel = -1;
 static bool s_bQuickStart;
+static bool s_bBriefingLoadout;
 static bool s_bAutoLoadProfile;
 
 static bool IsCustomMissionIndex(int iMission)
@@ -214,6 +216,10 @@ static const SModLevelDef *CustomMissionAt(int iMission)
 // or 11 and started slot 0's or 12's briefing.
 static int CustomLevelSlot(const SModLevelDef *pCustom)
 {
+    // The profile requires a valid, loadout-capable statistics index. Native
+    // worlds never change the campaign scene table or use it for navigation.
+    if (pCustom->szWorld[0])
+        return LEVEL_M01;
     const int iLast = static_cast<int>(IM_ARRAYSIZE(s_MissionNames)) - 1;
     if (pCustom->szSceneCode[0])
         return SDL_clamp(pCustom->lMissionIndex, 1, iLast - 1);
@@ -284,7 +290,14 @@ const char *LauncherQuickStartScene()
     }
     const SModLevelDef *pCustom = CustomMissionAt(s_iMission);
     if (pCustom) {
-        ModManagerSetActiveCustomLevel(pCustom->szId);
+        ModManagerSetActiveCustomLevel(pCustom->szId, pCustom->szModId);
+        if (pCustom->szWorld[0] && !ModWorldPrepare()) {
+            SDL_Log("quick play: cannot load world for %s", pCustom->szId);
+            ModManagerSetActiveCustomLevel("");
+            s_bQuickStart = false;
+            SetCustomLevelRow(0);
+            return 0;
+        }
         SetCustomLevelRow(pCustom);
         // A level with its own scenes starts at its briefing, as a campaign
         // mission does; LauncherApplyQuickStart sets the level table to match.
@@ -311,6 +324,7 @@ const char *LauncherTakePlayProfile()
 
 void LauncherApplyQuickStart(ZLevelLinking *pLevel)
 {
+    s_bBriefingLoadout = false;
     if (!s_bQuickStart)
         return;
     s_bQuickStart = false;
@@ -324,13 +338,26 @@ void LauncherApplyQuickStart(ZLevelLinking *pLevel)
     pLevel->WriteGlobals();
     const SModLevelDef *pCustom = CustomMissionAt(s_iMission);
     if (QuickStartUsesBriefing(pCustom) && !ModContractsActive()) {
+        s_bBriefingLoadout = HasLoadout();
         // The quick start opened the briefing (the INTERVIEW scene) itself: its
         // start button asks GetNextSceneName for what follows the briefing.
         pLevel->GetProfileHeader()->GetHeader()->nextSceneNameType = BRIEFING;
         pLevel->WriteGlobals();
     }
     if (HasLoadout())
-        ApplyLauncherLoadout(pLevel);
+        ApplyLauncherLoadout(pLevel, s_bBriefingLoadout);
+}
+
+bool LauncherRestoreBriefingLoadout(ZLevelLinking *pLevel)
+{
+    // Setup clears the suitcase on first entry. The options already had to be
+    // available before Setup built the rows. Restore the selection just once
+    // so opening details or returning to this screen preserves the user's edits.
+    if (!s_bBriefingLoadout)
+        return false;
+    s_bBriefingLoadout = false;
+    ApplyLauncherLoadout(pLevel, true);
+    return true;
 }
 
 int LauncherQuickStartNotoriety(int lLevel)
@@ -2594,6 +2621,15 @@ static void DrawMissionTile(ImDrawList *pDraw, int32 lMission, const ImVec2 &Min
     const float fTitleSize = Scaled(24.0f);
     const float fWrap = fW - fPad * 2.0f;
     const ImVec2 TitleSize = HeavyFont()->CalcTextSizeA(fTitleSize, FLT_MAX, fWrap, pszTitle);
+    if (pCustom && pCustom->szBriefing[0]) {
+        const ImVec2 Start(Min.x + fPad, Min.y + fPad + Scaled(24.0f));
+        const ImVec2 End(Max.x - fPad, Max.y - fPad - TitleSize.y - Scaled(10.0f));
+        if (End.y > Start.y) {
+            pDraw->PushClipRect(Start, End, true);
+            pDraw->AddText(BodyFont(), Scaled(15.0f), Start, COLOR_BODY, pCustom->szBriefing, 0, fWrap);
+            pDraw->PopClipRect();
+        }
+    }
     const float fBar = Scaled(5.0f) * fChosen;
     pDraw->AddText(HeavyFont(), fTitleSize, ImVec2(Min.x + fPad, Max.y - fPad - fBar - TitleSize.y), COLOR_ON_RED, pszTitle, 0, fWrap);
     if (fBar > 0.0f)

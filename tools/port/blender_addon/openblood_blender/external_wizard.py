@@ -17,26 +17,14 @@ import bpy
 import bmesh
 from mathutils import Vector
 
-from . import coords, ops_create, repo_bridge
+from . import coords, navigation, ops_create, repo_bridge
 
 
 def _iter_world_meshes(context):
     """Yield visible world geometry mesh objects suitable for map porting."""
-    skip_roles = {
-        "ROOM", "PORTAL", "NAV", "COL", "START", "EXIT", "GUARD", "WORKER", "TARGET",
-        "PICKUP", "DISGUISE", "CCTV", "CONTAINER", "CLIMBABLE", "DEVICE", "ACCIDENT",
-        "ELEVATOR", "TRIGGER", "LIGHT", "SOUND", "CAMERA", "PS2_DOOR", "PS2_GUARD",
-    }
-    for obj in context.scene.objects:
-        if obj.type != "MESH" or not obj.visible_get():
-            continue
-        if obj.name == "OBM_Scale_Agent47":
-            continue
-        if obj.obm.role in skip_roles:
-            continue
-        if obj.obm.role == "MESH" and not obj.obm.collide:
-            continue
-        yield obj
+    for obj in context.visible_objects:
+        if navigation.solid(obj) and obj.obm.role not in {"CONTAINER", "DOOR"}:
+            yield obj
 
 
 def compute_world_bounds(objects) -> tuple[Vector, Vector] | None:
@@ -147,22 +135,24 @@ def generate_walkable_navmesh(
     size_y = max(1.0, mx.y - mn.y)
 
     # Derive cell size from weld_m (Nav Simplify Grid) and map span
-    min_cell = max(0.35, min(2.0, float(weld_m) * 3.2))
+    min_cell = max(math.sqrt(2.01 * min_tri_area), 0.35, min(2.0, float(weld_m) * 2.0))
     cell = max(min_cell, min(2.0, max(size_x, size_y) / 60.0))
     nx = max(2, int(math.ceil(size_x / cell)))
     ny = max(2, int(math.ceil(size_y / cell)))
 
-    skip_roles = {
-        "ROOM", "PORTAL", "NAV", "COL", "START", "EXIT", "GUARD", "WORKER", "TARGET",
-        "PICKUP", "DISGUISE", "CCTV", "CONTAINER", "CLIMBABLE", "DEVICE", "ACCIDENT",
-        "ELEVATOR", "TRIGGER", "LIGHT", "SOUND", "CAMERA",
-    }
+    # Solid furniture blocks the floor, even when the mesh is hollow.
+    obstacles = [compute_world_bounds([o]) for o in meshes if o.get("obm_asset") or o.obm.nav_obstacle]
+    obstacles += [compute_world_bounds([o]) for o in context.visible_objects if o.obm.role == "CONTAINER"]
+    floors = {o.name for o in meshes if not o.get("obm_asset") and not o.obm.nav_obstacle}
+    margin = context.scene.obm.nav_clearance
+    if nx * ny > 100000:
+        raise RuntimeError("Too many navigation samples. Increase the grid size or reduce the map bounds.")
     # Temporarily hide existing navmesh, rooms, and gameplay proxies so scene.ray_cast only
     # intersects actual world geometry (even when re-running Generate Auto-Navmesh).
     temp_hidden = []
     for o in context.scene.objects:
-        if o.type == "MESH" and not o.hide_viewport:
-            if o.obm.role in skip_roles or o.name in ("nav_Auto", "OBM_Scale_Agent47") or (o.obm.role == "MESH" and not o.obm.collide):
+        if o.type in {"MESH", "CURVE", "FONT", "SURFACE"} and not o.hide_viewport:
+            if o.name not in floors:
                 o.hide_viewport = True
                 temp_hidden.append(o)
     if temp_hidden:
@@ -172,7 +162,7 @@ def generate_walkable_navmesh(
         depsgraph = context.evaluated_depsgraph_get()
         cos_slope = math.cos(math.radians(max_slope_deg))
         min_layer_gap = 1.65  # > 1.20 m Glacier Pathfinder4 stacked-story gap
-        max_step_dz = max(0.75, cell * math.tan(math.radians(min(max_slope_deg, 45.0))) + 0.12)
+        max_step_dz = max(0.26, cell * math.tan(math.radians(min(max_slope_deg, 45.0))) + 0.12)
 
         # 1. Multi-layer vertical ray-peel per cell center to capture floors, ramps, tunnels & overpasses
         cell_layers: dict[tuple[int, int], list[int]] = {}
@@ -198,11 +188,10 @@ def generate_walkable_navmesh(
                     if not ok or hit_obj is None:
                         break
                     cur_z = loc.z - 0.06
-                    if hit_obj.name == "OBM_Scale_Agent47" or hit_obj.obm.role in skip_roles:
+                    if hit_obj.name not in floors:
                         continue
-                    if hit_obj.obm.role == "MESH" and not hit_obj.obm.collide:
-                        continue
-                    hits.append((loc.z, normal.z))
+                    rooftop = hit_obj.obm.ignore_roof and loc.z > hit_obj.matrix_world.translation.z + .2
+                    hits.append((loc.z, -1 if rooftop else normal.z))
 
                 if not hits:
                     continue
@@ -216,6 +205,15 @@ def generate_walkable_navmesh(
                         if (above_z - hz) < headroom_m:
                             continue
                     if any(abs(hz - prev) < min_layer_gap for prev in kept_z):
+                        continue
+                    if any(lo.x-margin <= cx <= hi.x+margin and lo.y-margin <= cy <= hi.y+margin
+                           and lo.z < hz+headroom_m and hi.z > hz+.05 for lo, hi in obstacles):
+                        continue
+                    # Reject wall-adjacent cells, including thin walls between ray columns.
+                    at = Vector((cx, cy, hz + .9))
+                    if any(context.scene.ray_cast(depsgraph, at, Vector(direction),
+                                                 distance=max(margin, cell*.51))[0]
+                           for direction in ((1,0,0),(-1,0,0),(0,1,0),(0,-1,0))):
                         continue
                     kept_z.append(hz)
 
@@ -254,7 +252,7 @@ def generate_walkable_navmesh(
                     p_to = Vector((bx, by, mid_z))
                     vec = p_to - p_from
                     ok, _, _, _, hit_obj, _ = context.scene.ray_cast(depsgraph, p_from, vec.normalized(), distance=vec.length)
-                    if ok and hit_obj is not None and hit_obj.obm.role not in skip_roles and hit_obj.name != "OBM_Scale_Agent47":
+                    if ok and hit_obj is not None:
                         continue
                     adj[nid].add(best_nb)
                     adj[best_nb].add(nid)
@@ -325,8 +323,8 @@ def generate_walkable_navmesh(
 
     # Assign unique bmesh vertex per (gx, gy, cluster)
     old = context.scene.objects.get("nav_Auto")
-    if old is not None:
-        bpy.data.objects.remove(old, do_unlink=True)
+    if old and old.obm.role != "NAV":
+        raise RuntimeError("The name nav_Auto is in use by a non-navigation object.")
 
     bm = bmesh.new()
     cluster_bvert: dict[tuple[int, int, int], object] = {}
@@ -355,6 +353,11 @@ def generate_walkable_navmesh(
             except ValueError:
                 pass
 
+    if not 1 <= len(bm.faces) <= 10000:
+        bm.free()
+        raise RuntimeError("Navigation needs 1–10,000 triangles. Adjust Nav Simplify Grid and try again.")
+    if old:
+        bpy.data.objects.remove(old, do_unlink=True)
     nav_mesh = bpy.data.meshes.new("nav_Auto_Mesh")
     bm.to_mesh(nav_mesh)
     bm.free()
@@ -362,6 +365,7 @@ def generate_walkable_navmesh(
 
     nav_obj = bpy.data.objects.new("nav_Auto", nav_mesh)
     nav_obj.obm.role = "NAV"
+    nav_obj.display_type = "BOUNDS" if context.scene.obm.interior_view else "WIRE"
     ops_create.link_exclusively(nav_obj, ops_create.ensure_collection("Navmesh"))
 
     return nav_obj, {
@@ -527,12 +531,14 @@ class OBM_OT_prepare_external_map(bpy.types.Operator):
             ops_create.link_exclusively(sun_obj, ops_create.ensure_collection("Lights"))
 
         # 5. Auto-generate walkable navmesh
-        nav_obj, stats = generate_walkable_navmesh(
-            context,
-            max_slope_deg=scene.obm.nav_max_slope,
-            min_tri_area=scene.obm.nav_min_tri_area,
-            weld_m=scene.obm.nav_merge_cell,
-        )
+        from . import interior
+        with interior.complete_shells(context):
+            nav_obj, stats = generate_walkable_navmesh(
+                context,
+                max_slope_deg=scene.obm.nav_max_slope,
+                min_tri_area=scene.obm.nav_min_tri_area,
+                weld_m=scene.obm.nav_merge_cell,
+            )
 
         # Pick clean walkable spawn/target/exit points directly from the generated navmesh
         nav_pts = [nav_obj.matrix_world @ v.co for v in nav_obj.data.vertices]
@@ -578,13 +584,23 @@ class OBM_OT_regenerate_navmesh(bpy.types.Operator):
 
     def execute(self, context):
         scene = context.scene
-        nav_obj, stats = generate_walkable_navmesh(
-            context,
-            max_slope_deg=scene.obm.nav_max_slope,
-            min_tri_area=scene.obm.nav_min_tri_area,
-            weld_m=scene.obm.nav_merge_cell,
-        )
-        update_budget_cache(context)
+        try:
+            from . import interior
+            with interior.complete_shells(context):
+                nav_obj, stats = generate_walkable_navmesh(
+                    context,
+                    max_slope_deg=scene.obm.nav_max_slope,
+                    min_tri_area=scene.obm.nav_min_tri_area,
+                    weld_m=scene.obm.nav_merge_cell,
+                )
+        except RuntimeError as exc:
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
+        context.view_layer.update()
+        from . import builder_custom
+        builder_custom.validate_custom_scene(context)
+        scene.obm.show_access = True
+        scene.obm.show_overlays = True
         msg = f"Generated {nav_obj.name}: {stats['kept_tris']} walkable tris ({stats['islands']} island(s))"
         scene.obm.last_status = msg
         self.report({"INFO"}, msg)

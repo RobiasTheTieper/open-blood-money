@@ -200,6 +200,7 @@ ob_port_host_test(openblood_mod_parsers_test mod_parsers_test.cpp
         engine/mods/_sdl/modzip.cpp
         engine/mods/_sdl/modglbparse.cpp
         engine/mods/_sdl/modmanager.cpp
+        engine/mods/_sdl/modworld.cpp
         engine/system/_sdl/disc.cpp
         engine/system/_sdl/settingssdl.cpp
         engine/system/_sdl/pczip.cpp

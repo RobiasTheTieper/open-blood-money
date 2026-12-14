@@ -8,6 +8,7 @@
 #include "engine/drawing/renderdrawbase.h"
 #include "engine/drawing/zprimcontrolbase.h"
 #include "hitman3/background/hm3hmas.h"
+#include "hitman3/background/clothbundle.h"
 #include "hitman3/background/inventory.h"
 
 // --- Item classes ---
@@ -377,6 +378,60 @@ static int LuaPlayerSetDisguise(lua_State *L)
     if (bChanged)
         pHitman->ChangeIntoNewClothes(pOutfit, pSource, false, 0, 0);
     lua_pushboolean(L, bChanged ? 1 : 0);
+    return 1;
+}
+
+OBM_PRIVATE_MEMBER(OutfitBundles, ZHM3HmAs, REF, m_rClothBundleGroup);
+
+// An outfit template owns a pool of folded clothes. Unlike the game's
+// emergency fallback, a mod placement must never steal a visible bundle.
+static int LuaWorldPlaceDisguise(lua_State *L)
+{
+    ZHM3HmAs *outfit = 0;
+    if (lua_type(L, 1) == LUA_TSTRING) {
+        outfit = FindOutfit(lua_tostring(L, 1));
+    } else {
+        ZGEOM *obj = ModRefToGeom(luaL_checkinteger(L, 1));
+        if (obj && IsGeomType<ZHM3Actor>(obj))
+            outfit = OutfitOf(static_cast<ZHM3Actor *>(obj)->GetHitmanAs());
+        else if (obj && IsGeomType<ZHM3HmAs>(obj))
+            outfit = static_cast<ZHM3HmAs *>(obj);
+    }
+    float pos[3] = {static_cast<float>(ModCheckFinite(L, 2)), static_cast<float>(ModCheckFinite(L, 3)),
+                    static_cast<float>(ModCheckFinite(L, 4))};
+    const float yaw = static_cast<float>(ModOptFinite(L, 5, 0.0)) * (3.14159265f / 180.0f);
+    ZGEOM *pool = outfit ? ModRefToGeom(outfit->*OBM_PRIVATE(OutfitBundles)) : 0;
+    ZHM3ClothBundle *available = 0;
+    if (ModHitman() && pool && IsGeomType<ZGROUP>(pool)) {
+        for (ZBaseGeom *child = static_cast<ZGROUP *>(pool)->m_pGroupFirst; child; child = child->Next()) {
+            ZGEOM *obj = child->m_pExtraGeom;
+            if (!obj || !IsGeomType<ZHM3ClothBundle>(obj))
+                continue;
+            ZHM3ClothBundle *bundle = static_cast<ZHM3ClothBundle *>(obj);
+            if (!bundle->m_rHitmanAs && !available)
+                available = bundle;
+            if (bundle->m_rHitmanAs == outfit->GetRef()) {
+                float old[3];
+                bundle->GetRootPoint(old);
+                if (SDL_fabsf(pos[0]-old[0]) < 1 && SDL_fabsf(pos[1]-old[1]) < 1 && SDL_fabsf(pos[2]-old[2]) < 1) {
+                    lua_pushinteger(L, bundle->GetRef());
+                    return 1;
+                }
+            }
+        }
+    }
+    if (!available) {
+        lua_pushnil(L);
+        lua_pushstring(L, !outfit ? "unknown outfit" : "no free clothing bundle");
+        return 2;
+    }
+    float c = SDL_cosf(yaw), s = SDL_sinf(yaw);
+    float matrix[9] = {c,0,-s, 0,1,0, s,0,c};
+    available->m_rHitmanAs = outfit->GetRef();
+    available->m_bBloody = false;
+    available->SetNumAccessoryGeoms(0);
+    available->PlaceOnLevel(matrix, pos);
+    lua_pushinteger(L, available->GetRef());
     return 1;
 }
 
@@ -902,6 +957,7 @@ void ModPushKillInfo(lua_State *L, ZHM3Actor *pActor)
 
 static const luaL_Reg s_aObmWorldEquipmentFunctions[] = {
     { "outfits", LuaWorldOutfits },
+    { "place_disguise", LuaWorldPlaceDisguise },
     { "item_templates", LuaWorldItemTemplates },
     { "spawn_item", LuaWorldSpawnItem },
     { "set_actor_weapon", LuaWorldSetActorWeapon },

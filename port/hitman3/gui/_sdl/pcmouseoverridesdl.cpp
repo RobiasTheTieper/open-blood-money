@@ -48,6 +48,7 @@
 #include "engine/system/_sdl/sysinputsdl.h"
 #include "hitman3/gui/_sdl/menumousesdl.h"
 #include "hitman3/gui/_sdl/menuportsdl.h"
+#include "hitman3/hitman3/_sdl/launchersdl.h"
 #include "openblood/crt.h"
 #include <SDL3/SDL.h>
 #include "engine/debug/_sdl/tracesdl.h"
@@ -263,6 +264,8 @@ static bool s_bDetailButtonsShown;
 // Port copy of ZWeaponSelector::SetupGraphics (src/hitman3/gui/menu/elements/weaponselector.cpp, 0x003cca20).
 void ZWeaponSelector::SetupGraphics()
 {
+    if (LauncherRestoreBriefingLoadout(GetHM3GameData()->GetLevelLinking()))
+        m_WeaponSelectLogic.CreateDefaultHistory();
     for (int i = 0; i < NUMBER_OF_BUTTONS; ++i) {
         m_pResourceManager->ReleaseButton(m_apButtons[i]);
         m_apButtons[i] = 0;

@@ -9,6 +9,10 @@ def project(point):
 
 
 def thumbnail(meshes, textures, width=168, height=112):
+    return png_encode(width, height, thumbnail_rgba(meshes, textures, width, height))
+
+
+def thumbnail_rgba(meshes, textures, width, height):
     projected = [[project(p) for p in positions] for _, positions, _, _ in meshes]
     points = [p for mesh in projected for p in mesh]
     xmin, xmax = min(p[0] for p in points), max(p[0] for p in points)
@@ -53,4 +57,4 @@ def thumbnail(meshes, textures, width=168, height=112):
                         continue
                     depth[j] = z
                     pixels[j*4:j*4+4] = bytes((int(color[0]*light), int(color[1]*light), int(color[2]*light), 255))
-    return png_encode(width, height, bytes(pixels))
+    return bytes(pixels)

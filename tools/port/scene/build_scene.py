@@ -661,6 +661,20 @@ def strips_of_prim(buf, handle):
 
 # --------------------------------------------------------------------------- GMS layout
 
+def layout_light_lists(table, geoms):
+    """Each light receiver and emitter needs a private mutable list, even when empty."""
+    old = table.lists
+    table.lists = []
+    for c in geoms:
+        # CreateGeoms enables both light flags when either is present. A zero
+        # list ID would make NotifyAllMembers read the table header as a pointer.
+        if c.light_list is None and not (c.geom_and_group_con & 0x8080):
+            continue
+        entries = old[c.light_list].entries[:] if c.light_list is not None else [gms.LISTUSER_END]
+        c.light_list = len(table.lists)
+        table.lists.append(gms.LightList(0, entries))
+
+
 def layout_gms(g, root):
     """Rewrite the GMS tree, group counters and type counts from the node tree."""
     entries = []
@@ -676,7 +690,6 @@ def layout_gms(g, root):
         if c.opens_group and not (c.geom_type & GROUP_CLASS_BIT):
             raise ValueError(f"{node.name} has children but is not a group class")
         current = depth + 1 if c.opens_group else depth
-        c.light_list = None
         geoms.append(c)
     g.geoms = geoms
     rows = []
@@ -703,7 +716,7 @@ def layout_gms(g, root):
     g.geom_type_counts = merged
     g.highest_geom_nr = max(c.geom_nr for c in geoms) + 1
     if g.light_table is not None:
-        g.light_table.lists = []
+        layout_light_lists(g.light_table, geoms)
     g.room_environments = []
     return entries
 
@@ -841,6 +854,9 @@ def nav_component(rects, x, z):
 
 def read_base(iso, spec):
     base = spec["base"]
+    from tools.port.scene.pc_source import PcInstall
+    if isinstance(iso, PcInstall):
+        return iso.read(base)
     with open(iso, "rb") as disc:
         archive = disc_reader.read_file(disc, base["archive"])
         extras = {}
@@ -932,6 +948,7 @@ class Builder:
         children limited to `children` (names)."""
         def copy_node(n, new_name, top):
             c = copy.copy(n.compiled)
+            c.light_list = None  # The clone does not occupy its template's original room.
             c.geom_nr = self.next_nr
             self.next_nr += 1
             if new_name != n.name:
@@ -1203,6 +1220,10 @@ class Builder:
 
         # GMS layout and the run-time REFs it implies.
         layout_gms(g, self.root)
+        # The base mission's used-prim list describes the discarded world.
+        # A briefing enables PurgePrimBuffer, which would otherwise strip parts
+        # of inventory models (including both syringes) and custom pickups.
+        g.weapon_prims_offset = 0
         g.pathfinder = self.make_navigation()
         self.check_routes()
         problems = gms.check(g)
@@ -1219,6 +1240,8 @@ class Builder:
             if node.compiled is not None and id(node.compiled) in self.old_ref_of and id(node.compiled) not in self.clones:
                 remap[self.old_ref_of[id(node.compiled)]] = ref(node)
         remap[1] = 1
+        if g.light_table is not None:
+            gms.remap_lights(g.light_table.lists, remap, drop_removed=True)
 
         # Portals: each doorway is one ZExit in each of its rooms.
         room_by_name = {r["name"]: (r, n) for r, n, _, _, _ in self.room_nodes}

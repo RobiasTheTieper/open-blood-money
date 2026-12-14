@@ -393,13 +393,14 @@ function M.define(def)
     log("outcome %s %s", tostring(kind), tostring(reason))
     m.ended = true
     local on = def.on or {}
-    act(m, kind == "complete" and on.complete or on.failed, { reason = reason })
+    local action = on.failed
+    if kind == "complete" then action = on.complete end
+    act(m, action, { reason = reason })
   end)
-  -- The message the exits' actions send (M01's PlaneExit sends M01_ExitPlane
-  -- to the level control).
+  -- Existing remixes may still use the original exit action.
   local exit = def.exit or {}
   if def.exit ~= false then
-    for _, msg in ipairs(list(exit.message or "M01_ExitPlane")) do
+    for _, msg in ipairs(list(exit.message or { "WorldExit", "M01_ExitPlane" })) do
       obm.scripts.on_message(msg, function(ev)
         if m.started and m:active() then m:exit_used(ev.msg) end
       end)
@@ -534,6 +535,7 @@ void ModLuaLevelMissionEnsure(bool bSceneLoaded)
     }
     if (Mission.bLoaded) {
         const bool bSame = bWanted && SDL_strcasecmp(Mission.szLevelId, pLevel->szId) == 0 &&
+            SDL_strcasecmp(Mission.szModId, pLevel->szModId) == 0 &&
             SDL_strcasecmp(Mission.szScene, szScene) == 0;
         // The same scene, or the frame loop catching up with a mission that
         // loaded with the scene's scripts.

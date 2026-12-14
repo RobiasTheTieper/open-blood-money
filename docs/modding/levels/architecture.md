@@ -1,92 +1,23 @@
-# Architecture: level mods as recipes
+# Runtime worlds
 
-Decided 23 November 2026. A level mod holds only the modder's own work, and
-the port builds the playable scene from the player's own disc. This page is
-the design the level tools are moving to; [knowledge-base.md](knowledge-base.md)
-has the reasons.
+A standalone level belongs to an enabled mod. Its [manifest](packages.md) selects two files, the GLB world and its Lua mission. The mod manager resolves both in the owning package, including when two enabled mods use the same local level ID. The launcher lists levels in the ordinary Quick Start carousel and uses the optional briefing on the card.
 
-## What a level mod contains
+## Loading
 
-```
-my_level/
-  mod.json             manifest with a "levels" entry pointing at the recipe
-  levels/my_level/
-    level.json         the recipe: base scene, rooms, actors, mission, text
-    my_level.glb       geometry, materials, textures, lights, rooms, portals,
-                       navigation, 47's start, actor spawns and routes
-    mission.lua        the mission logic, run by the port's Lua mod runtime while the
-                       level is loaded; named in level.json by mission.script
-    photos/*.png       target photos for the briefing
-    sounds/*.wav       sounds placed in rooms or played by mission events
-    map.png            optional: the pause map
-    news/*.png         optional: the newspaper page and its pictures
-```
+1. The launcher selects the mod and level. The port reads the world before entering the engine's scene allocation sequence. A broken model is logged and the game opens its title screen.
+2. The engine's trusted Lua reader in `port/engine/mods/_sdl/world/` runs in a private state. It reads data through `modworld.cpp`. The mod's Lua never runs in this state.
+3. The reader creates a new object tree with a generic level controller, geometry, collision, lighting, navigation, actors and exit actions. It supplies temporary in-memory members for the existing scene loader. The virtual scene is `OBM/OBM_Main`. The resulting buffers are released after loading.
+4. The normal mod runtime starts the selected mission Lua in the owning mod's environment. Mission registrations are scoped to that scene. Lua receives room events from named GLB volumes. The world reader instantiates actors without their source controllers. The mission assigns roles and starts authored routines. The pathfinder handles individual movement requests, and Lua decides where and when to move.
+5. The standard exit signals `WorldExit`. On completion or failure, Lua receives the outcome and has three seconds to display a message before the launcher returns. The campaign progression and movie sequence are bypassed.
 
-Nothing in it comes from the disc. The Blender naming conventions are in
-[new-scene.md, Making a level in Blender](new-scene.md#making-a-level-in-blender),
-and the recipe format is [recipe-format.md](recipe-format.md). The example is
-`tools/port/scene/examples/gallery_contract/`; `tools/port/scene/build_level.py`
-builds it (phase A).
+## Installation dependencies
 
-## Planned build-on-first-play cache
+The PC game stores its common objects across mission archives. The current reader uses the installed M01 archive as a resource library for player and actor templates, inventory, animation, audio, HUD and shared native scripts. It imports selected object groups, strips references to omitted objects and uses the generic level controller. The profile code still expects a valid loadout and statistics index, so the port uses slot 1 internally. The launcher leaves the campaign scene table intact.
 
-1. **Builds on first play.** When the player starts a level that isn't built,
-   or whose recipe, assets or builder version changed, the launcher builds it:
-   - reads the base scene named in the recipe from the player's disc;
-   - strips its world;
-   - adds the recipe's geometry, collision, rooms, sound graph, navigation,
-     actors, mission data, text, sounds and photos;
-   - writes the result to a cache in the player's folder
-     (`<user>/level_cache/<mod id>/<level id>/`).
-2. **Serves from the cache.** The disc overlay
-   (`port/engine/system/_sdl/cdreadsdl.cpp`) serves cached files the way it
-   serves a mod's `raw/` files today.
+No campaign location, briefing, establishing movie, campaign level controller or escape sequence is attached to the custom world. Only authored assets and scripts travel with the mod. The same runtime code runs in the port's shared SDL target.
 
-## What the builder and port support today
+## Older levels
 
-1. **Front-end scenes are the level's own.** The briefing (with the target
-   photos and text), the pause map, the news and the debriefing are built from
-   the base mission's scenes with the recipe's content. A custom level gets
-   its own row of scene names in the level table (`ZLevelLinking`): the
-   launcher renames the campaign slot's row to the level's `scene_code` while
-   it plays, so the disc's own scenes never need replacing
-   ([front-end-scenes.md](front-end-scenes.md)). The front-end scenes are
-   edited in place (text, texels, names); no geom is added to them.
-2. **Mission logic is Lua**, like the rest of the modding system. The level
-   mod's `mission.lua` runs in the port's Lua runtime while its level is
-   loaded. A small standard library covers the common cases: targets, exits,
-   objectives, completion and failure, and events that play a sound or show
-   text. The script drives the game's own level bookkeeping through
-   `obm.api` and the `obm.mission` functions, and can take over a scene
-   object's script with `obm.scripts.replace`. Nobody compiles C for a level.
-   The scene keeps the base mission’s scripts compiled into the port (native
-   code) and its level control runs the shared `alllevels\levelcontrol`,
-   which has no mission logic; the level's `mod.json` entry names the file
-   (`"mission": "levels/<id>/mission.lua"`), and the runtime loads it with
-   the scene and removes everything it registered when the scene goes.
-   [mission-script.md](mission-script.md) is the reference.
+Existing campaign remixes can still use `base_scene`. Earlier precompiled scenes can use `scene_code` and `mission_slot`. These fields cannot be combined with `world`. The older [recipe](recipe-format.md) and [front-end](front-end-scenes.md) documents describe those tools. To migrate a level, keep its original GLB, sounds and scripts, declare `world` and `mission`, update the exit message and remove any campaign cutsequence from the Lua.
 
-## The builder in two languages
-
-The Python tools in `tools/port/scene/` are the **reference**. They were
-proved against all 71 disc scenes, and they stay the place where formats are
-explored. The port gets a C++ builder that follows them. The test between the
-two is the same one that proved the formats: for every recipe in the
-repository, the C++ builder must write byte-identical archives to the Python
-builder. Future format work lands in Python first, with its round-trip test,
-and then in C++.
-
-## Phases
-
-| Phase | Content | State |
-| --- | --- | --- |
-| A | The combined mission as a recipe: the showcase geometry, three targets, our text, sounds, target photos, map and front-end scenes, built by the Python reference | done (the debriefing backdrop's shapes and the music are still M01's) |
-| B | Lua missions: running a level's `mission.lua`, the mission library, and any Lua API the engine bookkeeping needs | done: level missions in the runtime, `obm.mission.define`, `obm.world.ref`, script-message hooks; the contract spec plays with its Lua mission ([mission-script.md](mission-script.md)) |
-| C | The C++ builder in the port, the launcher's build-on-first-play with progress and cache, the equivalence test against Python | next |
-| D | [Blender Level Editor Extension](blender-addon.md) using the scene tools and a separate game process for playtests | Available for Blender 4.2+ LTS (all 14 campaign missions, custom multi-story levels, and external 3D map porting) |
-
-## What stays out
-
-- The PS2 build. Level support is port-only, as with every mod feature.
-- Shipping game data. Recipes, the tools and the cache rule out any path where
-  a built archive travels between players.
+The Blender library indexes geometry numbers and names from each installed PC main archive. When a level opens, the reader groups references by archive, checks the requested name and type, and remaps the selected meshes, skeletons, variants and textures into the world's resource tables. It rebuilds static prop collision from the transformed geometry. It retains the custom world's actor roles, scripts, objectives and routes. Source mission logic, AI schedules and special interactions stay in the campaign.

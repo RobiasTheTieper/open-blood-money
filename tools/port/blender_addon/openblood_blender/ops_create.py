@@ -179,6 +179,7 @@ def _make_room_shell(
     center: Vector,
     outdoor: bool = False,
     open_sides: set[str] | None = None,
+    shared_floor: bool = False,
 ):
     """Build parametric floor, walls (inward-facing), optional ceiling, room volume, and navmesh."""
     open_sides = open_sides or set()
@@ -200,7 +201,8 @@ def _make_room_shell(
             v.co.z = v.co.z * sz + cz
 
     # Floor slab
-    add_box(0.0, 0.0, -0.15, width + thick * 2, length + thick * 2, 0.30)
+    if not shared_floor:
+        add_box(0.0, 0.0, -0.15, width + thick * 2, length + thick * 2, 0.30)
     # Walls (or low parapets if outdoor)
     wh = 1.15 if outdoor else height
     if "north" not in open_sides:
@@ -246,6 +248,11 @@ def _make_room_shell(
     vol_obj.display_type = "WIRE"
     vol_obj.obm.role = "ROOM"
     vol_obj.obm.room_outdoor = outdoor
+    vol_obj.obm.room_shell = shell_obj
+    shell_obj.obm.ignore_roof = not outdoor
+    if not outdoor and bpy.context.scene.obm.interior_view:
+        from . import interior
+        interior.cutaway(shell_obj, True)
     link_exclusively(vol_obj, room_col)
 
     # Walkable navmesh quad inset by 35 cm from walls
@@ -265,6 +272,7 @@ def _make_room_shell(
     nav_obj = bpy.data.objects.new(f"nav_{name}", nav_mesh)
     nav_obj.location = center
     nav_obj.obm.role = "NAV"
+    nav_obj.display_type = "BOUNDS" if bpy.context.scene.obm.interior_view else "WIRE"
     link_exclusively(nav_obj, nav_col)
 
     return shell_obj, vol_obj, nav_obj
@@ -321,6 +329,8 @@ def spawn_entity(role: str, name: str, loc: Vector, yaw_deg: float = 180.0):
         "PICKUP": (0.95, 0.88, 0.18, 1.0),
         "DISGUISE": (0.20, 0.76, 0.85, 1.0),
         "CCTV": (0.95, 0.22, 0.55, 1.0),
+        "DOOR": (.28, .34, .4, 1),
+        "SWITCH": (.9, .55, .1, 1),
         "CONTAINER": (0.48, 0.34, 0.22, 1.0),
         "CLIMBABLE": (0.85, 0.85, 0.22, 1.0),
         "DEVICE": (0.25, 0.88, 0.72, 1.0),
@@ -340,6 +350,10 @@ def spawn_entity(role: str, name: str, loc: Vector, yaw_deg: float = 180.0):
         mesh = _make_box_mesh(f"{name}_Mesh", 0.55, 0.40, 0.18)
     elif role == "CCTV":
         mesh = _make_box_mesh(f"{name}_Mesh", 0.24, 0.42, 0.20, origin_bottom=False)
+    elif role == "DOOR":
+        mesh = _make_box_mesh(f"{name}_Mesh", 1.5, .12, 2.35)
+    elif role == "SWITCH":
+        mesh = _make_box_mesh(f"{name}_Mesh", .18, .07, .24)
     elif role == "CONTAINER":
         mesh = _make_box_mesh(f"{name}_Mesh", 1.80, 0.95, 1.05)
     elif role == "CLIMBABLE":
@@ -359,6 +373,13 @@ def spawn_entity(role: str, name: str, loc: Vector, yaw_deg: float = 180.0):
     obj = bpy.data.objects.new(name, mesh)
     obj.location = loc
     obj.rotation_euler = (0.0, 0.0, coords.marker_blender_rz_from_glacier_yaw(yaw_deg))
+    setup_entity(obj, role)
+    link_exclusively(obj, col)
+    return obj
+
+
+def setup_entity(obj, role):
+    """Use the same gameplay defaults for new markers and Asset Browser drops."""
     obj.obm.role = role
     if role in ("TRIGGER", "EXIT"):
         obj.display_type = "WIRE"
@@ -377,8 +398,6 @@ def spawn_entity(role: str, name: str, loc: Vector, yaw_deg: float = 180.0):
     elif role == "DISGUISE":
         if not obj.obm.disguise_custom_outfit:
             obj.obm.disguise_custom_outfit = obj.obm.disguise_outfit or "Clothbundles!HMAS_ChileanGuard_01"
-    link_exclusively(obj, col)
-    return obj
 
 
 def create_patrol_curve_for_actor(actor_obj, points: list[Vector] | None = None):
@@ -423,6 +442,7 @@ class OBM_OT_new_empty_level(bpy.types.Operator):
         scene = context.scene
         scene.obm.mode = "CUSTOM"
         scene.obm.level_title = "Custom Contract"
+        scene.obm_mission = None
         scene.obm.scene_code = "BM1"
         scene.obm.ps2_imported_mission = ""
         scene.obm.budget_cache_json = ""
@@ -449,6 +469,11 @@ class OBM_OT_new_empty_level(bpy.types.Operator):
         ex.obm.objective_title = "Escape"
         ex.obm.objective_detail = "Reach the marked exit to complete the contract."
 
+        from . import interior, previews
+        interior.configure(scene, context.space_data)
+        if previews.auto_enabled(context):
+            context.view_layer.update()
+            bpy.ops.obm.show_models()
         scene.obm.last_status = "Created starter level (1 room, 47, 1 target, 1 patrolling guard, 1 exit)"
         self.report({"INFO"}, scene.obm.last_status)
         return {"FINISHED"}
@@ -489,7 +514,7 @@ class OBM_OT_add_room(bpy.types.Operator):
 class OBM_OT_stack_story(bpy.types.Operator):
     bl_idname = "obm.stack_story"
     bl_label = "Stack Room Above"
-    bl_description = "Stack an upper-story room directly above the selected ROOM and connect it with a climbable ladder"
+    bl_description = "Connect a generated room to the floor above with stairs. Compact rooms use a ladder"
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
@@ -505,13 +530,49 @@ class OBM_OT_stack_story(bpy.types.Operator):
         upper_center = Vector((active.location.x, active.location.y, base_z + height + 0.3))
         idx = sum(1 for o in context.scene.objects if o.obm.role == "ROOM") + 1
         name = f"Upper_{idx:02d}"
-        _, vol, _ = _make_room_shell(name, width, length, height, upper_center)
-        ladder_loc = Vector((active.location.x + width * 0.35, active.location.y, base_z))
-        lad = spawn_entity("CLIMBABLE", f"Ladder_{idx:02d}", ladder_loc, yaw_deg=180.0)
-        lad.obm.climb_type = "Ladder"
-        lad.obm.climb_height = height + 0.3
+        shell = active.obm.room_shell
+        rise = height + .3
+        run = min(length-3, rise*1.65)
+        stairs = bool(shell and not active.obm.room_outdoor and run >= rise*1.12 and width >= 5 and rise <= 12)
+        _, vol, _ = _make_room_shell(name, width, length, height, upper_center, shared_floor=stairs)
+        if stairs:
+            # Retain the original room mesh. The live modifier also cuts
+            # the opening in the evaluated mesh used for GLB export.
+            # Alternate stairwells so a third storey has a usable landing.
+            side = -1 if active.get("obm_stair_side") == 1 else 1
+            vol["obm_stair_side"] = side
+            x = upper_center.x + side*(width/2 - 1.35)
+            y = upper_center.y - run/2
+            cut = _make_box_mesh("Stairwell", 2.05, run+.02, .7)
+            cutter = bpy.data.objects.new(f"Stairwell_{idx:02d}", cut)
+            cutter.location = (x, y+run/2, upper_center.z-.5)
+            cutter.obm.role = "CUTTER"
+            cutter.display_type = "WIRE"
+            cutter.hide_render = True
+            link_exclusively(cutter, ensure_collection("Stairwells"))
+            boolean = shell.modifiers.new("Stairwell opening", "BOOLEAN")
+            boolean.operation = "DIFFERENCE"
+            boolean.object = cutter
+            boolean.solver = "EXACT"
+            boolean.use_self = True
+            cutter.hide_set(True)
+            shell.obm.ignore_roof = False
+            from . import interior
+            interior.cutaway(shell, False)
+            cursor = context.scene.cursor.location.copy()
+            try:
+                context.scene.cursor.location = (x, y, base_z)
+                bpy.ops.obm.add_stairs(width=2.0, rise=rise, run=run, steps=True)
+            finally:
+                context.scene.cursor.location = cursor
+            bpy.ops.obm.regenerate_navmesh()
+        else:
+            ladder_loc = Vector((active.location.x + width * 0.35, active.location.y, base_z))
+            lad = spawn_entity("CLIMBABLE", f"Ladder_{idx:02d}", ladder_loc, yaw_deg=180.0)
+            lad.obm.climb_type = "Ladder"
+            lad.obm.climb_height = rise
         select_only(context, vol)
-        self.report({"INFO"}, f"Stacked {name} above {active.name} with ladder")
+        self.report({"INFO"}, f"Stacked {name} with " + ("stairs" if stairs else "a ladder"))
         return {"FINISHED"}
 
 
@@ -521,6 +582,7 @@ class OBM_OT_add_stairs(bpy.types.Operator):
     bl_description = "Add a sloped walkable stair/ramp mesh + matching navmesh slope at the 3D cursor"
     bl_options = {"REGISTER", "UNDO"}
 
+    steps: bpy.props.BoolProperty(name="Visible treads", default=True)
     width: FloatProperty(name="Width (m)", default=2.0, min=1.0, max=10.0)
     run: FloatProperty(name="Run (m)", default=4.5, min=1.5, max=20.0)
     rise: FloatProperty(name="Rise (m)", default=3.4, min=0.5, max=12.0)
@@ -530,16 +592,6 @@ class OBM_OT_add_stairs(bpy.types.Operator):
         nav_col = ensure_collection("Navmesh")
         idx = sum(1 for o in context.scene.objects if o.name.startswith("Stairs_")) + 1
         loc = context.scene.cursor.location.copy()
-        rooms = [o for o in context.scene.objects if o.obm.role == "ROOM" and o.visible_get()]
-        overlaps = any(
-            abs(loc.z - (r.location.z + 0.3)) < 1.2
-            and abs(loc.x - r.location.x) < (r.dimensions.x + self.width) * 0.5
-            and abs((loc.y + self.run * 0.5) - r.location.y) < (r.dimensions.y + self.run) * 0.5
-            for r in rooms
-        )
-        if overlaps:
-            max_x = max(r.location.x + r.dimensions.x * 0.5 for r in rooms)
-            loc.x = max_x + self.width * 0.5 + 1.0
 
         # Wedge mesh (ramp solid)
         bm = bmesh.new()
@@ -570,6 +622,26 @@ class OBM_OT_add_stairs(bpy.types.Operator):
         obj.obm.collide = True
         link_exclusively(obj, geo_col)
 
+        if self.steps:
+            # Model the treads separately so the collision surface stays smooth.
+            obj.obm.role = "COL"
+            obj.display_type = "WIRE"
+            count = math.ceil(self.rise/.18)
+            bm = bmesh.new()
+            for step in range(count):
+                height = (step+1)*self.rise/count
+                for v in bmesh.ops.create_cube(bm, size=1)["verts"]:
+                    v.co = (v.co.x*self.width, (step+.5+v.co.y)*self.run/count, (v.co.z+.5)*height)
+            tread_mesh = bpy.data.meshes.new("Treads")
+            bm.to_mesh(tread_mesh)
+            bm.free()
+            tread_mesh.materials.append(mesh.materials[0])
+            treads = bpy.data.objects.new(f"Treads_{idx:02d}", tread_mesh)
+            treads.parent = obj
+            treads.obm.role = "MESH"
+            treads.obm.collide = False
+            link_exclusively(treads, geo_col)
+
         # Matching navmesh quad slightly above the slope
         nbm = bmesh.new()
         nw = max(0.6, w - 0.25)
@@ -583,10 +655,12 @@ class OBM_OT_add_stairs(bpy.types.Operator):
         nbm.free()
         nmesh.materials.append(get_or_make_material("OBM_Navmesh", (0.15, 0.78, 0.45, 0.45)))
         nobj = bpy.data.objects.new(f"nav_Stairs_{idx:02d}", nmesh)
-        nobj.location = loc
+        nobj.parent = obj
         nobj.obm.role = "NAV"
+        nobj.display_type = "BOUNDS" if context.scene.obm.interior_view else "WIRE"
         link_exclusively(nobj, nav_col)
 
+        select_only(context, obj)
         self.report({"INFO"}, f"Added walkable stairs/ramp Stairs_{idx:02d}")
         return {"FINISHED"}
 
@@ -640,6 +714,20 @@ class OBM_OT_add_entity(bpy.types.Operator):
         prefix = self.role.title().replace("_", "")
         name = f"{prefix}_{count:02d}"
         obj = spawn_entity(self.role, name, loc)
+        if self.role in ("GUARD", "WORKER", "TARGET") and context.scene.obm.mode == "CUSTOM":
+            from . import previews
+            if previews.auto_enabled(context):
+                try:
+                    previews.refresh(context, obj)
+                except Exception as exc:
+                    self.report({"WARNING"}, f"Using placeholder: {exc}")
+        if self.role == "DOOR" and context.scene.obm.auto_opening:
+            from . import architecture
+            architecture.fit_opening(context, obj)
+        if self.role == "SWITCH":
+            obj.location.z += 1.0
+            context.scene.obm.show_overlays = True
+            context.scene.obm.show_links = True
         if self.role == "CCTV":
             obj.location.z += 2.6
         elif self.role == "LIGHT":
@@ -671,7 +759,7 @@ class OBM_OT_create_patrol_curve(bpy.types.Operator):
 _NON_FLOOR_SNAP_ROLES = {
     "ROOM", "PORTAL", "NAV", "COL", "START", "EXIT", "GUARD", "WORKER", "TARGET",
     "PICKUP", "DISGUISE", "CCTV", "CONTAINER", "CLIMBABLE", "DEVICE", "ACCIDENT",
-    "ELEVATOR", "TRIGGER", "LIGHT", "SOUND", "CAMERA", "PS2_DOOR", "PS2_GUARD",
+    "DOOR", "SWITCH", "ELEVATOR", "TRIGGER", "LIGHT", "SOUND", "CAMERA", "PS2_DOOR", "PS2_GUARD",
 }
 
 
@@ -693,7 +781,7 @@ class OBM_OT_snap_patrol_to_floor(bpy.types.Operator):
         temp_hidden = []
         for o in context.scene.objects:
             if o.type == "MESH" and not o.hide_viewport:
-                if o.obm.role in _NON_FLOOR_SNAP_ROLES or o.name == "OBM_Scale_Agent47" or (o.obm.role == "MESH" and not o.obm.collide):
+                if o.get("obm_asset") or o.obm.nav_obstacle or o.obm.role in _NON_FLOOR_SNAP_ROLES or o.name == "OBM_Scale_Agent47" or (o.obm.role == "MESH" and not o.obm.collide):
                     o.hide_viewport = True
                     temp_hidden.append(o)
         if temp_hidden:
@@ -754,6 +842,25 @@ class OBM_OT_set_stop_action(bpy.types.Operator):
     seconds: FloatProperty(name="Wait Seconds", default=4.0, min=0.5, max=120.0)
     turns: IntProperty(name="Look Turns", default=2, min=1, max=8)
 
+    def invoke(self, context, event):
+        obj = context.active_object
+        if not obj or not obj.obm.patrol_curve:
+            self.report({"WARNING"}, "Draw a route first")
+            return {"CANCELLED"}
+        action = json.loads(obj.obm.patrol_stop_actions_json or "{}").get(str(self.stop_index), {})
+        self.action_type = action.get("type", "wait")
+        self.seconds = action.get("seconds", 4)
+        self.turns = action.get("turns", 2)
+        return context.window_manager.invoke_props_dialog(self)
+
+    def draw(self, context):
+        self.layout.prop(self, "stop_index")
+        self.layout.prop(self, "action_type")
+        if self.action_type == "wait":
+            self.layout.prop(self, "seconds")
+        elif self.action_type == "look":
+            self.layout.prop(self, "turns")
+
     def execute(self, context):
         obj = context.active_object
         if obj is None or obj.obm.role not in ("GUARD", "WORKER", "TARGET"):
@@ -763,6 +870,10 @@ class OBM_OT_set_stop_action(bpy.types.Operator):
             actions = json.loads(obj.obm.patrol_stop_actions_json or "{}")
         except Exception:
             actions = {}
+        from .patrols import stops
+        if self.stop_index >= len(stops(obj)):
+            self.report({"ERROR"}, "This route has no such waypoint")
+            return {"CANCELLED"}
         key = str(self.stop_index)
         if self.action_type == "none":
             actions.pop(key, None)
@@ -780,7 +891,7 @@ class OBM_OT_set_stop_action(bpy.types.Operator):
 class OBM_OT_refresh_catalog(bpy.types.Operator):
     bl_idname = "obm.refresh_catalog"
     bl_label = "Load Disc Weapons & Outfits"
-    bl_description = "Scan the PAL PS2 ISO for all ZHM3ItemTemplate weapons/items and outfits in the active base mission"
+    bl_description = "Scan the selected game data for items and outfits in the active base mission"
 
     def execute(self, context):
         try:
@@ -858,7 +969,48 @@ class OBM_OT_mark_ps2_mesh_dirty(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class OBM_OT_use_script(bpy.types.Operator):
+    bl_idname = "obm.use_script"
+    bl_label = "Create On Use Lua"
+    bl_options = {"UNDO"}
+
+    def execute(self, context):
+        obj = context.active_object
+        text = bpy.data.texts.new(f"{obj.name}.use.lua")
+        text.write("-- item, player, action and per-instance state are available here.\n"
+                   "-- Return false to cancel the default interaction.\n"
+                   "state.uses = (state.uses or 0) + 1\n"
+                   "obm.log(item.name .. ' ' .. action .. ' #' .. state.uses)\n")
+        obj.obm.use_script = text
+        self.report({"INFO"}, f"Edit {text.name} in the Text Editor")
+        return {"FINISHED"}
+
+
+class OBM_OT_save_preset(bpy.types.Operator):
+    bl_idname = "obm.save_preset"
+    bl_label = "Save Preset to Current File"
+    bl_options = {"UNDO"}
+
+    def execute(self, context):
+        source = context.active_object
+        preset = source.copy()
+        preset.name = source.name + " Preset"
+        preset.parent = None
+        preset.location = (0, 0, 0)
+        preset.obm.linked_target = None
+        preset.asset_mark()
+        preset.asset_data.description = "Open Blood Money " + source.obm.role.lower()
+        preset.asset_data.tags.new("Open Blood Money")
+        preset.use_fake_user = True
+        if not bpy.app.background:
+            preset.asset_generate_preview()
+        self.report({"INFO"}, "Saved in Current File. Reconnect any targets after placement.")
+        return {"FINISHED"}
+
+
 CLASSES = (
+    OBM_OT_use_script,
+    OBM_OT_save_preset,
     OBM_OT_new_empty_level,
     OBM_OT_add_room,
     OBM_OT_stack_story,

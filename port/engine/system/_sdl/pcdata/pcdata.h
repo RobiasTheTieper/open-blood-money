@@ -18,6 +18,9 @@ class IOLegacyFilesystem_t;
 // True when the opened data source is a PC installation (DiscIsPcInstall).
 bool PcDataActive();
 
+// Offline conversion of scene.* in the level builder's scratch directory.
+bool PcDataConvertLevel(const char *pszDirectory);
+
 // Called once after DiscOpen: in PC mode it serves the PS2 disc's small
 // configuration files the PC installation lacks and points the PC movie,
 // stream and reverb lookups at the installation.

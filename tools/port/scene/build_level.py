@@ -2,12 +2,13 @@
 """Build a level mod's recipes into playable scenes: the reference builder (phase A).
 
     python -I tools/port/scene/build_level.py MOD_DIR --out OUT_DIR [--iso ISO] [--level ID]
+    python -I tools/port/scene/build_level.py MOD_DIR --out OUT_DIR --pc-install FOLDER --game-exe EXE
 
 MOD_DIR is a level mod in the recipe layout (docs/modding/levels/recipe-format.md): mod.json with
 a "levels" entry per level, each naming levels/<id>/level.json, beside it the level's
 model (.glb), photos/*.png, sounds/*.wav, map.png and newspaper art. Nothing in it comes
 from the disc. The builder reads the base mission named by the recipe from the player's
-ISO and writes, under OUT_DIR:
+Steam installation or PAL ISO and writes, under OUT_DIR:
 
   raw/SCENES/<code>/<code>_MAIN.ZIP (+ .WAV/.WHD)   the level
   raw/SCENES/<code>/<code>_PREM.ZIP (+ .WAV/.WHD)   its briefing        <code>/<code>_Premission
@@ -57,7 +58,7 @@ def load_mod(mod_dir):
     for entry in manifest.get("levels", []):
         if "recipe" not in entry:
             continue
-        path = Path(mod_dir) / entry["recipe"]
+        path = level_file(mod_dir, entry["recipe"])
         recipe = json.loads(path.read_text(encoding="utf-8"))
         if recipe.get("format") != RECIPE_FORMAT:
             raise RecipeError(f"{path}: format {recipe.get('format')} (this builder reads {RECIPE_FORMAT})")
@@ -71,9 +72,12 @@ def load_mod(mod_dir):
 def check_entry(entry, recipe, path):
     """mod.json is what the port reads before anything is built: it must agree with the recipe."""
     code = recipe["scene_code"]
+    ident = recipe["id"]
+    if not ident or not ident.isascii() or not all(c.isalnum() or c in "-_" for c in ident):
+        raise RecipeError(f"{path}: invalid level id {ident!r}")
     # The disc's 8.3 names cut "<code>_Premission" and "<code>_postmission" to 8 characters
     # (DiscFileName): up to 5 characters they stay distinct.
-    if not (1 <= len(code) <= 5 and code.isalnum() and code.upper() == code):
+    if not (1 <= len(code) <= 5 and code.isascii() and code.isalnum() and code.upper() == code):
         raise RecipeError(f"{path}: scene_code {code!r} must be 1 to 5 upper-case letters or digits")
     for key, want in (("id", recipe["id"]), ("scene_code", code), ("base_scene", f"{code}/{code}_main"),
                       ("mission_slot", recipe["base"])):
@@ -83,6 +87,8 @@ def check_entry(entry, recipe, path):
 
 
 def load_base(name):
+    if not name.isascii() or not name.isalnum():
+        raise RecipeError(f"invalid base name {name!r}")
     path = BASES / f"{name}.json"
     if not path.exists():
         raise RecipeError(f"no base preset {name} (tools/port/scene/bases/)")
@@ -139,6 +145,8 @@ def recipe_spec(recipe, base, level_dir, manifest, empties):
     targets = [{"actor": "@" + t["actor"], "text": {k: t[k] for k in OBJECTIVE_KEYS if k in t}} for t in m["targets"]]
     sounds = []
     for s in m.get("sounds", []):
+        if not s["name"] or any(c in s["name"] for c in "/\\:"):
+            raise RecipeError(f"invalid sound name {s['name']!r}")
         entry = {"name": s["name"], "wav": str(level_file(level_dir, s["wav"])), "fields": s.get("fields", {})}
         if "template" in s:
             entry["template"] = s["template"]
@@ -178,7 +186,7 @@ def recipe_spec(recipe, base, level_dir, manifest, empties):
         "mission": mission_spec,
         "mod": {"files_dir": "../../raw", "manifest": manifest},
     }
-    for key in ("ambient", "light_scale", "texture_format", "max_texture_size", "geom_control", "start_from"):
+    for key in ("ambient", "light_scale", "bake_shadows", "texture_format", "max_texture_size", "geom_control", "start_from"):
         if key in recipe:
             spec[key] = recipe[key]
     return spec
@@ -230,6 +238,17 @@ class RecipeBuilder(gltf_level.GltfBuilder):
     def __init__(self, spec, iso, log, recipe, base, level_dir):
         self.recipe, self.base_preset, self.level_dir = recipe, base, Path(level_dir)
         super().__init__(spec, iso, log)
+
+    def assign_geometry(self):
+        self.prop_textures = {}
+        if self.recipe.get("assets"):
+            from tools.port.editor import level_assets
+            level_assets.insert(self, self.recipe["assets"])
+        super().assign_geometry()
+
+    def texture_for(self, material_index, cache):
+        texture, draw, cutoff = super().texture_for(material_index, cache)
+        return self.prop_textures.get(material_index, texture), draw, cutoff
 
     # ------------------------------------------------------------------ pause map
     def remove_world(self):
@@ -349,7 +368,7 @@ def build(mod_dir, iso, out_dir, log, only=None):
             continue
         base = load_base(recipe["base"])
         report_dir = out_dir / "build" / recipe["id"]
-        level = gltf_level.read_level(level_dir / recipe["model"])
+        level = gltf_level.read_level(level_file(level_dir, recipe["model"]))
         spec = recipe_spec(recipe, base, level_dir, manifest, level.empties)
         log.append(f"== {recipe['id']}: scene code {recipe['scene_code']}, base {recipe['base']}")
         RecipeBuilder(spec, iso, log, recipe, base, level_dir).build(report_dir)
@@ -381,9 +400,17 @@ def main(argv):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("mod", type=Path)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--iso", type=Path, default=disc_reader.default_iso())
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--iso", type=Path, default=disc_reader.default_iso())
+    source.add_argument("--pc-install", type=Path, help="Steam installation folder")
+    parser.add_argument("--game-exe", type=Path, help="Open Blood Money executable for Steam conversion")
     parser.add_argument("--level", help="build only this level id")
     args = parser.parse_args(argv)
+    if args.pc_install:
+        from tools.port.scene.pc_source import PcInstall
+        if not args.game_exe or not args.game_exe.is_file():
+            parser.error("--pc-install requires --game-exe pointing at Open Blood Money")
+        args.iso = PcInstall(args.pc_install, args.game_exe)
     log = []
     try:
         build(args.mod, args.iso, args.out, log, args.level)

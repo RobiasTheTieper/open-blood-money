@@ -4,6 +4,7 @@ from collections import Counter
 from pathlib import Path
 
 from tools.port.scene import build_scene as scene
+from tools.port.scene.gms import light_offset, remap_lights
 from tools.port.scene import gms, navmesh, oct as octree, prm, prp, rooms, tex, waypoints
 
 from tools.port.editor.architecture import blocks_navigation, validate_opening, wall_parts
@@ -395,39 +396,6 @@ def append_obstacles(builder, solids):
         arrays["components"][i] = tuple(comp)
 
 
-def light_ref(entry):
-    slot, remainder = divmod((entry & ~7) + 0x60, 0x70)
-    if remainder:
-        raise ValueError("Unexpected vineyard light reference.")
-    return slot + 1
-
-
-def light_offset(ref):
-    return (ref - 1) * 0x70 - 0x60
-
-
-def remap_lights(lists, remap):
-    for light in lists:
-        entries = []
-        i = 0
-        while i < len(light.entries):
-            entry = light.entries[i]
-            i += 1
-            if entry & 2:
-                last = light.entries[i]
-                i += 1
-                first_ref, last_ref = light_ref(entry), light_ref(last)
-                new_refs = [remap[ref] for ref in range(first_ref, last_ref + 1)]
-                if all(ref == new_refs[0] + k for k, ref in enumerate(new_refs)):
-                    entries.extend((light_offset(new_refs[0]) | 2, light_offset(new_refs[-1]) | (last & 7)))
-                else:
-                    entries.extend(light_offset(ref) for ref in new_refs)
-                    entries[-1] |= last & 7
-            elif entry & ~7:
-                entries.append(light_offset(remap[light_ref(entry)]) | (entry & 7))
-            else:
-                entries.append(entry)
-        light.entries = entries
 
 
 def compose(builder, project, report=None):
@@ -600,9 +568,7 @@ def compose(builder, project, report=None):
         from tools.port.editor.campaign_nav import fit_doors
         fit_doors(b.g.pathfinder, crossings, solids)
     append_obstacles(b, solids)
-    old_lists = b.g.light_table.lists
     environments = b.g.room_environments
-    lights = [(c, c.light_list) for c in b.g.geoms]
     counts = b.g.geom_type_counts
     scene.layout_gms(b.g, b.root)
     extra = Counter(c.geom_type for c in b.g.geoms if id(c) not in b.old_ref_of)
@@ -610,13 +576,10 @@ def compose(builder, project, report=None):
     b.g.geom_type_counts.extend((t, n, 0) for t, n in extra.items())
     b.g.geom_type_counts.sort()
     b.g.room_environments = environments
-    b.g.light_table.lists = old_lists
     refs = dict(zip((id(c) for c in b.g.geoms), scene.simulate_refs(b.g)))
     remap = {old: refs[k] for k, old in b.old_ref_of.items()}
     remap[1] = 1
-    for c, light in lights:
-        c.light_list = light
-    remap_lights(old_lists, remap)
+    remap_lights(b.g.light_table.lists, remap)
     problems = gms.check(b.g)
     if problems:
         raise ValueError(", ".join(problems))

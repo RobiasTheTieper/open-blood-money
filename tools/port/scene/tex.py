@@ -271,28 +271,49 @@ def _mip_chain(rgba, width, height, mips):
     return levels
 
 
+def _pc_rgba(levels):
+    header = bytearray(128)
+    struct.pack_into("<4sIHHI", header, 0, b"PCTX", 3, *levels[0][:2], len(levels))
+    offset = len(header)
+    for i, (_, _, pixels) in enumerate(levels):
+        struct.pack_into("<II", header, 32 + 8 * i, offset, len(pixels))
+        offset += len(pixels)
+    return _pad16(bytes(header) + b"".join(pixels for _, _, pixels in levels))
+
+
 def add_texture(buf, rgba, width, height, name, fmt="p8", texture_id=None, mips=1, sampler=None,
                 material=1):
     """Appends a texture and returns its m_lTextureId (what a prim's lTextureId names).
 
     rgba is width*height*4 bytes, row-major, alpha 255 opaque (docs/internals/formats/tex.md, Alpha).
     fmt is "rgba32" (ZPF8888, PSMCT32), "p8" (ZPFP256, PSMT8) or "p4" (ZPFP16, PSMT4).
-    Sizes must be powers of two of at least 8. The blocks go before the texture list,
+    These require powers of two of at least 8. "pc" stores native-size PCTX RGBA.
+    The blocks go before the texture list,
     which stays the last block, in the disc's palette, texels, record order.
     """
-    if width & (width - 1) or height & (height - 1) or width < 8 or height < 8 or width > 1024 or height > 1024:
+    if fmt == "pc":
+        if not (0 < width <= 4096 and 0 < height <= 4096 and 1 <= mips <= 12):
+            raise ValueError("invalid PC texture dimensions or mip count")
+    elif width & (width - 1) or height & (height - 1) or width < 8 or height < 8 or width > 1024 or height > 1024:
         raise ValueError("texture sizes must be powers of two from 8 to 1024")
     if len(rgba) != width * height * 4:
         raise ValueError("rgba is not width * height * 4 bytes")
     psm, zpf, colors = {"rgba32": (tex_dump.PSMCT32, ZPF8888, 0), "p8": (tex_dump.PSMT8, ZPFP256, 256),
-                        "p4": (tex_dump.PSMT4, ZPFP16, 16)}[fmt]
+                        "p4": (tex_dump.PSMT4, ZPFP16, 16), "pc": (None, 0x50430003, 0)}[fmt]
     used_ids = {record(buf, h)["m_lTextureId"] for _, h in buf.records() if h}
     if texture_id is None:
         texture_id = max(used_ids, default=0) + 1
+        # Converted PC scenes reserve the last ID for controller glyphs.
+        # Keep the original append order on disc scenes, then fill holes.
+        if texture_id > MAX_TEXTURE_ID:
+            texture_id = next((i for i in range(1, MAX_TEXTURE_ID + 1) if i not in used_ids), texture_id)
     if texture_id in used_ids or not 0 < texture_id <= MAX_TEXTURE_ID:
         raise ValueError(f"texture id {texture_id} is taken or out of range")
     levels = _mip_chain(rgba, width, height, mips)
-    if psm == tex_dump.PSMCT32:
+    if fmt == "pc":
+        palette_bytes = b""
+        encoded = [_pc_rgba(levels)]
+    elif psm == tex_dump.PSMCT32:
         palette_bytes = b""
         encoded = [_encode_level(psm, width, height, i, w, h, px) for i, (w, h, px) in enumerate(levels)]
     else:
@@ -350,9 +371,18 @@ def handles_by_id(buf):
 
 def images(buf, texture_ids):
     """{texture id: (width, height, rgba)} of the top level of each texture, decoded in one pass."""
-    data = write(buf)
     wanted = set(texture_ids)
     out = {}
+    for tid, handle in handles_by_id(buf).items():
+        if tid not in wanted:
+            continue
+        fields = record(buf, handle)
+        if fields["m_Format"] >> 16 == 0x5043:
+            out[tid] = _pc_image(buf.data(fields["m_lOffsetTextureData"]))
+            wanted.remove(tid)
+    if not wanted:
+        return out
+    data = write(buf)
     for t in tex_dump.parse_texture_buffer(data):
         if t["id"] in wanted:
             _, _, levels = tex_dump.decode_texture(data, t)
@@ -362,6 +392,32 @@ def images(buf, texture_ids):
     if missing:
         raise KeyError(f"textures {sorted(missing)} are not in the buffer")
     return out
+
+
+def _pc_image(data, max_size=None):
+    """Read an SPcTextureBlock, optionally using a smaller mip for a preview."""
+    from tools.port.pc_texture_pack import decode_level0
+    magic, kind, w, h, levels, _, palette, count, _, start, size = struct.unpack_from("<4sIHH7I", data)
+    if magic != b"PCTX" or not levels or start + size > len(data) or palette + count * 4 > len(data):
+        raise ValueError("invalid converted PC texture")
+    if max_size:
+        for index in range(1, min(levels, 12)):
+            if max(w, h) <= max_size:
+                break
+            start, size = struct.unpack_from("<II", data, 32 + 8 * index)
+            if start + size > len(data):
+                raise ValueError("invalid texture mip")
+            w, h = max(1, w // 2), max(1, h // 2)
+    pixels = data[start:start + size]
+    if kind == 5:  # A8L8
+        rgba = bytearray(w * h * 4)
+        rgba[0::4] = rgba[1::4] = rgba[2::4] = pixels[::2]
+        rgba[3::4] = pixels[1::2]
+    else:
+        rgba = decode_level0(dict(width=w, height=h, levels=[pixels],
+                                  format={1: "DXT1", 2: "DXT3", 3: "RGBA", 4: "I8", 6: "PALN"}[kind],
+                                  palette=data[palette:palette + count * 4]))
+    return w, h, bytes(rgba)
 
 
 def _users(buf, field, handle):
@@ -381,6 +437,19 @@ def replace_texels(buf, texture_id, rgba):
     width, height = fields["m_usSizeX"], fields["m_usSizeY"]
     if len(rgba) != width * height * 4:
         raise ValueError(f"texture {texture_id}: rgba is not {width} x {height}")
+    if fields["m_Format"] >> 16 == 0x5043:
+        # A replacement picture can have more colours than the source palette.
+        # Keep shared source blocks intact and point both handles at fresh RGBA.
+        data = _pc_rgba([(width, height, rgba)])
+        list_block = buf.blocks.pop()
+        assert len(buf.blocks) == buf.texture_list
+        fields.update(m_Format=0x50430003, m_dwDataSize=len(data), m_lMipLevels=1,
+                      m_lFlags=DEFAULT_SAMPLER, m_lOffsetTextureData=len(buf.blocks), m_pUserData=len(buf.blocks))
+        buf.blocks.append(Block(data))
+        buf.texture_list = len(buf.blocks)
+        buf.blocks.append(list_block)
+        buf.blocks[handle].data = pack_record(fields)
+        return
     psm, colors = {ZPF8888: (tex_dump.PSMCT32, 0), ZPFP256: (tex_dump.PSMT8, 256),
                    ZPFP16: (tex_dump.PSMT4, 16)}[fields["m_Format"]]
     levels = _mip_chain(rgba, width, height, max(1, fields["m_lMipLevels"]))

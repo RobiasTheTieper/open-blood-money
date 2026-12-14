@@ -14,6 +14,7 @@
 #include "engine/drawing/old/_sdl/rendersdl.h"
 #include "engine/system/_sdl/clisdl.h"
 #include "engine/system/_sdl/crashsdl.h"
+#include "engine/system/_sdl/pcdata/pcdata.h"
 #include "engine/debug/_sdl/profilersdl.h"
 #include "engine/debug/_sdl/logcapturesdl.h"
 #include "engine/debug/_sdl/debugserversdl.h"
@@ -294,6 +295,8 @@ static SDL_AssertState SDLCALL LogAssertion(const SDL_AssertData *pData, void *)
 
 int main(int argc, char **argv)
 {
+    if (argc == 3 && SDL_strcmp(argv[1], "--convert-level-scene") == 0)
+        return PcDataConvertLevel(argv[2]) ? 0 : 1;
     // Every log line is kept for the debug overlay's Log tab. On Windows the game
     // is a GUI program with no terminal; --console gives it one.
     LogCaptureInstall();

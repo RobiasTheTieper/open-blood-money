@@ -52,17 +52,20 @@ class OBM_PT_main(bpy.types.Panel):
             box = layout.box()
             box.label(text="Custom Mission / Ported Map", icon="WORLD")
             box.prop(obm_s, "level_title")
-            row = box.row(align=True)
-            row.prop(obm_s, "scene_code")
-            row.prop(obm_s, "base_mission", text="")
             box.operator("obm.new_empty_level", icon="ADD")
+            row = box.row(align=True)
+            row.operator("obm.interior_view", icon="SHADING_TEXTURE", depress=obm_s.interior_view).enabled = True
+            row.operator("obm.interior_view", text="Show Ceilings", icon="HOME").enabled = False
+            if context.workspace.name != "Open Blood Money":
+                box.operator("obm.workspace", icon="WORKSPACE")
 
         # Build & Playtest controls
         play_box = layout.box()
-        play_box.label(text="Build & Playtest", icon="PLAY")
+        custom = obm_s.mode == "CUSTOM"
+        play_box.label(text="Export & Playtest" if custom else "Build & Playtest", icon="PLAY")
         row = play_box.row(align=True)
         row.scale_y = 1.35
-        op = row.operator("obm.build_and_playtest", text="Build & Playtest", icon="PLAY")
+        op = row.operator("obm.build_and_playtest", text="Playtest Mod" if custom else "Build & Playtest", icon="PLAY")
         op.from_cursor = False
         op.build_only = False
 
@@ -70,14 +73,14 @@ class OBM_PT_main(bpy.types.Panel):
         op_cur = row2.operator("obm.build_and_playtest", text="Play From Cursor", icon="PIVOT_CURSOR")
         op_cur.from_cursor = True
         op_cur.build_only = False
-        op_bld = row2.operator("obm.build_and_playtest", text="Build Only", icon="PACKAGE")
+        op_bld = row2.operator("obm.build_and_playtest", text="Export Locally" if custom else "Build Only", icon="PACKAGE")
         op_bld.from_cursor = False
         op_bld.build_only = True
 
         row3 = play_box.row(align=True)
         row3.operator("obm.validate_scene", icon="CHECKMARK")
         if obm_s.mode == "CUSTOM":
-            row3.operator("obm.export_recipe", text="Export Recipe", icon="EXPORT")
+            row3.operator("obm.export_level_mod", text="Export Mod", icon="EXPORT")
 
         if obm_s.last_status:
             layout.label(text=obm_s.last_status, icon="INFO")
@@ -96,6 +99,32 @@ class OBM_PT_create(bpy.types.Panel):
         obm_s = context.scene.obm
 
         if obm_s.mode == "CUSTOM":
+            box = layout.box()
+            box.label(text="Game Library", icon="ASSET_MANAGER")
+            box.prop(obm_s, "drop_role")
+            row = box.row(align=True)
+            row.operator("obm.show_models", text="Preview NPCs", icon="ARMATURE_DATA")
+            row.operator("obm.build_library", text="Build Library", icon="ASSET_MANAGER")
+            box.prop(obm_s, "asset_mission")
+            grid = box.grid_flow(columns=2, align=True)
+            from .workflow import ROLES
+            for role, label in (("", "Find a Prop"), ("PICKUP", "Pickup"), ("DISGUISE", "Outfit"),
+                                ("WORKER", "Civilian"), ("GUARD", "Guard"), ("TARGET", "Target")):
+                op = grid.operator("obm.place_asset", text=label, icon="VIEWZOOM")
+                op.kind = ROLES.get(role, "prop")
+                op.new_role = role
+            box = layout.box()
+            row = box.row()
+            row.label(text="Walkable Areas", icon="MOD_PHYSICS")
+            row.prop(obm_s, "show_overlays", text="Overlays", toggle=True)
+            box.prop(obm_s, "nav_clearance")
+            box.prop(obm_s, "nav_merge_cell")
+            box.operator("obm.regenerate_navmesh", text="Generate from Geometry")
+            row = box.row(align=True)
+            row.active = obm_s.show_overlays
+            row.prop(obm_s, "show_access", toggle=True)
+            row.prop(obm_s, "show_collision", toggle=True)
+            box.operator("obm.validate_scene", text="Check Routes & Access")
             box = layout.box()
             box.label(text="Architecture", icon="HOME")
             row = box.row(align=True)
@@ -119,11 +148,26 @@ class OBM_PT_create(bpy.types.Panel):
         row = box.row(align=True)
         row.operator("obm.create_patrol_curve", text="Patrol Spline", icon="CURVE_PATH")
         row.operator("obm.snap_patrol_to_floor", text="Snap Floor", icon="SNAP_ON")
+        if obm_s.mode == "CUSTOM":
+            row = box.row(align=True)
+            for kind in ("chair", "desk", "point"):
+                row.operator("obm.station", text=kind.title()).kind = kind
+            box.operator("obm.draw_route", icon="GREASEPENCIL")
+            box.prop(obm_s, "animate_patrols", toggle=True, icon="PLAY")
 
         box = layout.box()
+        if obm_s.mode == "CUSTOM":
+            row = box.row()
+            row.label(text="Interactions", icon="LINKED")
+            row.prop(obm_s, "show_links", text="Links", toggle=True)
+            grid = box.grid_flow(columns=2, align=True)
+            for role, name in (("DOOR", "Sliding Door"), ("SWITCH", "Switch"), ("ELEVATOR", "Elevator"), ("CONTAINER", "Container")):
+                grid.operator("obm.add_entity", text=name).role = role
+            box = layout.box()
         row_h = box.row()
         row_h.label(text="Weapons, Pickups & Stealth", icon="TOOL_SETTINGS")
-        row_h.operator("obm.refresh_catalog", text="", icon="FILE_REFRESH")
+        if obm_s.mode == "CAMPAIGN":
+            row_h.operator("obm.refresh_catalog", text="", icon="FILE_REFRESH")
         grid = box.grid_flow(columns=2, align=True)
         for role, label in (
             ("PICKUP", "Weapon/Item"),
@@ -135,6 +179,8 @@ class OBM_PT_create(bpy.types.Panel):
             ("ACCIDENT", "Accident"),
             ("ELEVATOR", "Elevator"),
         ):
+            if obm_s.mode == "CUSTOM" and role in {"ELEVATOR", "CONTAINER"}:
+                continue
             op = grid.operator("obm.add_entity", text=label)
             op.role = role
 
@@ -163,29 +209,78 @@ class OBM_PT_inspector(bpy.types.Panel):
 
         obm = obj.obm
         layout.label(text=f"{obj.name}", icon="OBJECT_DATA")
+        if obj.get("obm_asset"):
+            layout.label(text=f"{obj.get('obm_source', '')} / {obj['obm_asset']}")
+            layout.prop(obj, '["obm_solid"]', text="Collision")
+            return
         layout.prop(obm, "role")
         role = obm.role
+        from .workflow import draw_source
+        library = draw_source(layout, context, obj)
 
-        if role in ("NONE", "MESH"):
+        if role in {"DOOR", "SWITCH", "CONTAINER", "ELEVATOR"} and context.scene.obm.mode == "CUSTOM":
+            layout.prop(obm, "use_script")
+            if not obm.use_script:
+                layout.operator("obm.use_script", icon="TEXT")
+            layout.operator("obm.save_preset", icon="ASSET_MANAGER")
+        if role == "DOOR":
+            for key in ("panel_locked", "panel_open", "panel_slide", "panel_delay"):
+                layout.prop(obm, key)
+        elif role == "SWITCH":
+            layout.prop(obm, "switch_label")
+            layout.prop(obm, "switch_action")
+            if obm.switch_action != "script":
+                layout.prop(obm, "linked_target", text="Target")
+            layout.prop(obm, "switch_once")
+        elif role in ("NONE", "MESH"):
             layout.prop(obm, "collide")
+            if obm.collide:
+                layout.prop(obm, "nav_obstacle")
+                layout.prop(obm, "ignore_roof")
         elif role == "ROOM":
+            from . import routines
             layout.prop(obm, "room_zone")
+            routines.draw_permissions(context, layout, obm)
             layout.prop(obm, "room_outdoor")
             layout.operator("obm.stack_story", icon="SORT_DESC")
         elif role == "PORTAL":
             layout.prop(obm, "portal_room_a")
             layout.prop(obm, "portal_room_b")
         elif role in ("GUARD", "WORKER", "TARGET"):
-            if role != "WORKER":
+            if not library and role != "WORKER":
                 layout.prop(obm, "actor_template")
             layout.prop(obm, "actor_role")
-            layout.prop(obm, "actor_behavior")
-            layout.prop(obm, "patrol_curve")
-            layout.prop(obm, "patrol_mode")
-            layout.prop(obm, "patrol_pace")
-            row = layout.row(align=True)
-            row.operator("obm.create_patrol_curve", text="Edit Spline", icon="CURVE_PATH")
-            row.operator("obm.set_stop_action", text="Stop Action", icon="TIME")
+            if library:
+                layout.prop(obj, "obm_routine")
+                layout.operator("obm.routine", icon="NODETREE")
+                layout.prop(obm, "actor_lua")
+                if obm.actor_lua:
+                    layout.label(text="Lua overrides nodes and curve", icon="TEXT")
+                else:
+                    layout.label(text="Routine overrides curve" if obj.obm_routine else "Patrol from curve" if obm.patrol_curve else "Idle until scripted")
+                    layout.operator("obm.create_actor_lua", icon="TEXT")
+            else:
+                layout.prop(obm, "actor_behavior")
+            if not library or not (obm.actor_lua or obj.obm_routine):
+                layout.prop(obm, "patrol_curve")
+                if obm.patrol_curve:
+                    layout.prop(obm, "patrol_mode")
+                    layout.prop(obm, "patrol_pace")
+                row = layout.row(align=True)
+                row.operator("obm.create_patrol_curve", text="Edit Spline", icon="CURVE_PATH")
+                if obm.patrol_curve:
+                    row.operator("obm.set_stop_action", text="Stop Action", icon="TIME")
+                    if library:
+                        from .patrols import stops
+                        actions = json.loads(obm.patrol_stop_actions_json or "{}")
+                        box = layout.box()
+                        box.label(text="Waypoint actions")
+                        for i, point in enumerate(stops(obj)):
+                            action = actions.get(str(i), {})
+                            label = {"look": f"Look ×{action.get('turns')}", "wait": f"Wait {action.get('seconds')}s",
+                                     "arrive": "Arrive precisely"}.get(action.get("type"), "Pass through")
+                            op = box.operator("obm.set_stop_action", text=f"{i}   {label}   ·   {point.z:.1f} m", icon="TIME")
+                            op.stop_index = i
             if role == "TARGET":
                 layout.prop(obm, "objective_title")
                 layout.prop(obm, "objective_detail")
@@ -193,12 +288,19 @@ class OBM_PT_inspector(bpy.types.Panel):
             layout.prop(obm, "objective_title")
             layout.prop(obm, "objective_detail")
         elif role == "PICKUP":
-            layout.prop(obm, "pickup_template")
-            layout.prop(obm, "pickup_custom_template")
+            if not library:
+                layout.prop(obm, "pickup_template")
+            if not library or not obj.get("obm_kind"):
+                layout.prop(obm, "pickup_custom_template")
         elif role == "DISGUISE":
-            layout.prop(obm, "disguise_outfit")
-            layout.prop(obm, "disguise_custom_outfit")
-            layout.prop(obm, "disguise_prompt")
+            if not library:
+                layout.prop(obm, "disguise_outfit")
+            if not library or not obj.get("obm_kind"):
+                layout.prop(obm, "disguise_custom_outfit")
+            if context.scene.obm.mode != "CUSTOM":
+                layout.prop(obm, "disguise_prompt")
+            else:
+                layout.label(text="Uses the game’s outfit name and animation")
         elif role == "CCTV":
             layout.prop(obm, "cctv_range")
             layout.prop(obm, "cctv_fov")
@@ -209,6 +311,8 @@ class OBM_PT_inspector(bpy.types.Panel):
         elif role == "CONTAINER":
             layout.prop(obm, "container_style")
             layout.prop(obm, "container_capacity")
+            if obm.container_style == "Closet":
+                layout.prop(obm, "container_hide")
         elif role == "CLIMBABLE":
             layout.prop(obm, "climb_type")
             layout.prop(obm, "climb_height")
@@ -221,6 +325,7 @@ class OBM_PT_inspector(bpy.types.Panel):
             layout.prop(obm, "accident_radius")
             layout.prop(obm, "linked_target", text="Trigger Device / Target")
         elif role == "ELEVATOR":
+            layout.prop(obm, "lift_speed")
             layout.prop(obm, "elevator_floors")
             layout.prop(obm, "elevator_floor_height")
             layout.prop(obm, "elevator_roof_hatch")
@@ -354,6 +459,8 @@ class OBM_PT_studio(bpy.types.Panel):
         if obm_s.mode == "CUSTOM":
             box.prop(obm_s, "default_ambient")
             box.prop(obm_s, "light_scale")
+            box.prop(obm_s, "bake_shadows")
+            box.prop(obm_s, "texture_limit")
         box.prop(obm_s, "custom_lua")
 
         box = layout.box()

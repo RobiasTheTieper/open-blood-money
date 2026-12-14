@@ -223,6 +223,10 @@ def bake_vertex(level, p, n, ambient, scale):
                     atten = 0.0
         ndl = max(0.0, _dot(n, l))
         k = brightness * atten * ndl
+        if k and getattr(level, "occluded", None):
+            distance = float("inf") if light["type"] == "directional" else dist
+            if level.occluded(tuple(p), l, distance):
+                continue
         r += light["colour"][0] * k
         g += light["colour"][1] * k
         b += light["colour"][2] * k
@@ -424,7 +428,8 @@ def bake_triangle(level, material, verts, forced, default_ambient, scale):
     baked = []
     for pos, nrm, uv, col in verts:
         n = nrm if nrm is not None else face
-        light = bake_vertex(level, pos, n, ambient, scale)
+        unlit = "KHR_materials_unlit" in mat.get("extensions", {})
+        light = (1, 1, 1) if unlit else bake_vertex(level, pos, n, ambient, scale)
         light = tuple(light[i] + emissive[i] for i in range(3))
         c = col or (1.0, 1.0, 1.0, 1.0)
         rgba = [min(255, max(0, int(round(light[i] * c[i] * factor[i] * PS2_ONE)))) for i in range(3)]
@@ -459,6 +464,9 @@ class GltfBuilder(build_scene.Builder):
         """Split every mesh's triangles over the rooms and bake their vertex colours."""
         spec = self.source_spec
         scale = spec.get("light_scale", 50.0)
+        if spec.get("bake_shadows"):
+            from tools.port.scene import shadows
+            self.level.occluded = shadows.bake(self.level)
         default_ambient = tuple(spec.get("ambient", (0.30, 0.30, 0.32)))
         self.room_tris = {name: {} for name in self.level.rooms}      # room -> (material, collide) -> [tri]
         self.room_coli = {name: [] for name in self.level.rooms}
@@ -492,18 +500,23 @@ class GltfBuilder(build_scene.Builder):
         texture = self.level.gltf.json["textures"][info["index"]]
         image = texture["source"]
         extras = mat.get("extras") or {}
-        fmt = extras.get("format", "rgba32" if mode != "OPAQUE" else self.source_spec.get("texture_format", "p8"))
+        default = self.source_spec.get("texture_format", "p8")
+        fmt = extras.get("format", "rgba32" if mode != "OPAQUE" and default != "pc" else default)
         limit = extras.get("max_size", self.source_spec.get("max_texture_size", 256))
-        key = (image, fmt, limit)
+        mips = extras.get("mips", 1)
+        key = (image, fmt, limit, mips, extras.get("material", 1))
         if key not in cache:
             w, h, rgba = self.level.gltf.image(image)
-            nw, nh = _pow2(w, limit), _pow2(h, limit)
+            if fmt == "pc":
+                ratio = min(1.0, min(limit, 4096) / max(w, h))
+                nw, nh = max(1, round(w * ratio)), max(1, round(h * ratio))
+            else:
+                nw, nh = _pow2(w, limit), _pow2(h, limit)
             if (nw, nh) != (w, h):
                 rgba = _resample(w, h, rgba, nw, nh)
                 self.log.append(f"texture {self.level.gltf.json['images'][image].get('name', image)}: "
                                 f"{w}x{h} resampled to {nw}x{nh}")
             name = (self.level.gltf.json["images"][image].get("name") or f"image{image}")[:23]
-            mips = extras.get("mips", 1)
             cache[key] = tex.add_texture(self.textures, rgba, nw, nh, name, fmt=fmt, mips=mips,
                                          material=extras.get("material", 1))
             self.texture_log.append((name, nw, nh, fmt))

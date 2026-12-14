@@ -1,4 +1,5 @@
 #include "engine/system/_sdl/pcdata/pcdata.h"
+#include "engine/mods/_sdl/modmanager.h"
 #include "engine/system/_sdl/pcdata/pcanimations.h"
 #include "engine/system/_sdl/pcdata/pctexture.h"
 #include "engine/system/_sdl/pcdata/pcmaterials.h"
@@ -471,6 +472,53 @@ struct SPcCacheEntry {
     uint32 lAge;
 };
 
+// The editor stages a fixed set of members. As in ReadSibling, the caller
+// owns the returned buffer and frees it with free().
+static uint8 *ReadLevelFile(void *pContext, const char *pszExt, size_t *plSize)
+{
+    char *pszPath = 0;
+    if (SDL_asprintf(&pszPath, "%s/scene.%s", static_cast<const char *>(pContext), pszExt) < 0)
+        return 0;
+    SDL_IOStream *pFile = SDL_IOFromFile(pszPath, "rb");
+    SDL_free(pszPath);
+    if (!pFile)
+        return 0;
+    const Sint64 lSize = SDL_GetIOSize(pFile);
+    uint8 *pData = lSize > 0 && lSize <= 512 * 1024 * 1024 ? static_cast<uint8 *>(malloc(lSize)) : 0;
+    if (pData && SDL_ReadIO(pFile, pData, lSize) != static_cast<size_t>(lSize)) {
+        free(pData);
+        pData = 0;
+    }
+    SDL_CloseIO(pFile);
+    if (pData)
+        *plSize = static_cast<size_t>(lSize);
+    return pData;
+}
+
+bool PcDataConvertLevel(const char *pszDirectory)
+{
+    bool bAny = false;
+    for (const SPcConverter &c : s_aConverters) {
+        size_t lSize = 0, lOut = 0;
+        void *pContext = const_cast<char *>(pszDirectory);
+        uint8 *pData = ReadLevelFile(pContext, c.pszExtension, &lSize);
+        if (!pData)
+            continue;
+        uint8 *pOut = 0;
+        bool bOk = c.pConvert(pData, lSize, ReadLevelFile, pContext, &pOut, &lOut);
+        free(pData);
+        char *pszPath = 0;
+        bOk = bOk && SDL_asprintf(&pszPath, "%s/converted.%s", pszDirectory, c.pszExtension) >= 0 &&
+            SDL_SaveFile(pszPath, pOut, lOut);
+        SDL_free(pszPath);
+        free(pOut);
+        if (!bOk)
+            return false;
+        bAny = true;
+    }
+    return bAny;
+}
+
 static SPcCacheEntry s_aCache[PC_CACHE_ENTRIES];
 static uint32 s_lCacheAge;
 static SDL_Mutex *s_pCacheMutex;
@@ -582,7 +630,7 @@ static const uint8 *ConvertedMember(IOLegacyFilesystem_t *pFs, const char *pszNa
 
 const uint8 *PcDataMember(IOLegacyFilesystem_t *pFs, const char *pszName, size_t *plSize)
 {
-    if (!pFs || !pszName)
+    if (!pFs || !pszName || ModManagerIsCustomSceneFile(pszName))
         return 0;
     const char *pszExtension = Extension(pszName);
     if (!PcDataActive()) {

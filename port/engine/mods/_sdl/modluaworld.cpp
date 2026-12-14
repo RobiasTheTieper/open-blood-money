@@ -3,9 +3,12 @@
 
 #include "engine/mods/_sdl/modluastate.h"
 #include "engine/mods/_sdl/modhooks.h"
+#include "engine/mods/_sdl/modworld.h"
 #include "engine/enginedata/listuser.h"
+#include "engine/geomsextend/zfactoryproducer.h"
 #include "engine/geomsbase/zlist.h"
 #include "hitman3/background/hitmanguide.h"
+#include "hitman3/hitman3/_sdl/reprisaloptionssdl.h"
 #include "engine/eventsbase/action.h"
 #include "engine/system/sysinterface.h"
 #include "hitman3/hitman3/_sdl/launchersdl.h"
@@ -118,7 +121,7 @@ void PushActorTable(lua_State *L, ZHM3Actor *pActor)
     lua_setfield(L, -2, "ref");
     lua_pushstring(L, ActorDisplayName(pActor));
     lua_setfield(L, -2, "name");
-    lua_pushstring(L, pActor->m_pCurrentRoom ? BaseGeomName(pActor->m_pCurrentRoom->m_pBaseGeom) : "");
+    lua_pushstring(L, ModWorldRoom(vPos, pActor->m_pCurrentRoom ? BaseGeomName(pActor->m_pCurrentRoom->m_pBaseGeom) : ""));
     lua_setfield(L, -2, "room");
     lua_pushstring(L, SpeciesName(pActor->m_eActorSpecies));
     lua_setfield(L, -2, "species");
@@ -456,7 +459,7 @@ static int LuaWorldPlayer(lua_State *L)
     lua_setfield(L, -2, "fx");
     lua_pushnumber(L, fFacingZ);
     lua_setfield(L, -2, "fz");
-    lua_pushstring(L, pHitman->m_pCurrentRoom ? BaseGeomName(pHitman->m_pCurrentRoom->m_pBaseGeom) : "");
+    lua_pushstring(L, ModWorldRoom(vPos, pHitman->m_pCurrentRoom ? BaseGeomName(pHitman->m_pCurrentRoom->m_pBaseGeom) : ""));
     lua_setfield(L, -2, "room");
     return 1;
 }
@@ -1316,8 +1319,13 @@ static int LuaLevelInfo(lua_State *L)
     lua_setfield(L, -2, "mission");
     lua_pushstring(L, pLvl->szTitle);
     lua_setfield(L, -2, "title");
-    lua_pushstring(L, pLvl->szBaseScene);
-    lua_setfield(L, -2, "base_scene");
+    if (pLvl->szWorld[0]) {
+        lua_pushstring(L, pLvl->szWorld);
+        lua_setfield(L, -2, "world");
+    } else {
+        lua_pushstring(L, pLvl->szBaseScene);
+        lua_setfield(L, -2, "base_scene");
+    }
     lua_pushstring(L, pLvl->szBriefing);
     lua_setfield(L, -2, "briefing");
     lua_pushstring(L, pLvl->szModId);
@@ -1329,7 +1337,16 @@ static int LuaLevelLoadJson(lua_State *L)
 {
     const char *pszRel = luaL_checkstring(L, 1);
     size_t lSize = 0;
-    void *pData = ModVfsReadFile(pszRel, &lSize);
+    const SModLevelDef *level = ModManagerActiveCustomLevel();
+    void *pData = 0;
+    if (level && level->szWorld[0]) {
+        const SModInfo *mod = ModLuaFindActiveMod(level->szModId);
+        char path[512];
+        if (mod && mod->pPackage && ModPackageNormalizePath(pszRel, path, sizeof(path)))
+            pData = ModPackageReadFile(mod->pPackage, path, &lSize);
+    } else {
+        pData = ModVfsReadFile(pszRel, &lSize);
+    }
     if (!pData) {
         lua_pushnil(L);
         return 1;
@@ -2152,6 +2169,16 @@ static int LuaAiGetForward(lua_State *L)
     return PushForward(L, ModRefToGeom(luaL_checkinteger(L, 1)));
 }
 
+static int LuaPlayerFrontActor(lua_State *L)
+{
+    ZHitman3 *player = ModHitman();
+    REF ref = player ? PortNearestFrontEnemyGameBox(player) : 0;
+    if (!ref)
+        return 0;
+    lua_pushinteger(L, ref);
+    return 1;
+}
+
 static int LuaPlayerGetForward(lua_State *L)
 {
     return PushForward(L, ModHitman());
@@ -2166,10 +2193,43 @@ static int LuaPlayerGetHealth(lua_State *L)
 
 // --- Interactive World Objects: Doors, Security Cameras & Alarms ---
 
+// Keep the native door state machine, prompts, operator checks and input.
+// The level script translates its mesh batches from m_fPercentOpen. There
+// is no swinging collision mesh or portal to animate on this fixed handle.
+class WorldSlidingDoor : public CDoor {
+public:
+    WorldSlidingDoor()
+    {
+        m_bNotifyGate = false;
+        m_nReferenceAxis = 2;
+        m_eDoorType = DT_NORMAL;
+        m_eOpenDirection = _IN;
+        m_eLockPickable = IMPOSSIBLE;
+        m_eShotResponse = NOTHING;
+        m_ePenetrableBy = PNOTHING;
+        flags.m_bHideAction = false;
+        flags.m_bKeyHole = false;
+        flags.m_bAutoClose = false;
+        flags.m_bIgnoreBlockingObject = true;
+        m_fNormalOpenTime = m_fOpenTime = .5f;
+        m_fSlowOpenTime = .75f;
+        m_lOpenedDirection = 1;
+    }
+
+    void CreateAnimations(EDoorType) override {}
+    void FindGates() override {}
+};
+
+static ZROUTCLASSINFO s_SlidingDoorClass("ZGEOM_WorldSlidingDoor", sizeof(WorldSlidingDoor), 0,
+    "WorldSlidingDoor", "ZGEOM", 0, 0x480 | ZEventBase::ROUTCASE_Command, 0);
+static ZFactoryProducer<WorldSlidingDoor> s_SlidingDoorProducer("ZGEOM_WorldSlidingDoor", s_SlidingDoorClass);
+
 CDoorBase *FindDoorEvent(ZGEOM *pG)
 {
     if (!pG)
         return 0;
+    if (ZEventBase *pEvent = pG->FindEvent("WorldSlidingDoor"))
+        return static_cast<WorldSlidingDoor *>(pEvent);
     if (ZEventBase *pEvent = pG->FindEvent("SingleDoor"))
         return static_cast<CDoor *>(pEvent);
     if (ZEventBase *pEvent = pG->FindEvent("MultiDoor"))
@@ -2209,6 +2269,48 @@ void PushDoor(lua_State *L, ZGEOM *pG, CDoorBase *pDoor)
     lua_setfield(L, -2, "open");
     lua_pushnumber(L, pDoor->m_fPercentOpen);
     lua_setfield(L, -2, "openness");
+    lua_pushboolean(L, pDoor->m_eDoorState == DSOPENING);
+    lua_setfield(L, -2, "opening");
+}
+
+static void SetDoorLocked(ZGEOM *geom, CDoorBase *door, bool locked)
+{
+    if (locked)
+        door->Lock();
+    else
+        door->Unlock();
+    // A mod panel has no key or lockpick action. Let the linked switch
+    // be the primary action until the panel can actually be operated.
+    if (geom->FindEvent("WorldSlidingDoor") && door->m_pAction) {
+        if (locked)
+            door->m_pAction->Hide();
+        else
+            door->m_pAction->Show();
+    }
+}
+
+static int LuaWorldBindSlidingDoor(lua_State *L)
+{
+    ZGEOM *geom = ModRefToGeom(luaL_checkinteger(L, 1));
+    if (!ModWorldActive() || !geom || !IsGeomType<ZBoxPrimitive>(geom) ||
+        SDL_strncmp(BaseGeomName(geom->m_pBaseGeom), "Door_", 5) != 0) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    CDoorBase *door = FindDoorEvent(geom);
+    if (!door) {
+        door = static_cast<WorldSlidingDoor *>(geom->AddEvent("ZGEOM_WorldSlidingDoor"));
+        if (door) {
+            if (lua_toboolean(L, 2))
+                SetDoorLocked(geom, door, true);
+            if (lua_toboolean(L, 3)) {
+                door->m_eDoorState = DSOPEN;
+                door->SetPercentOpen(1);
+            }
+        }
+    }
+    lua_pushboolean(L, door != 0);
+    return 1;
 }
 
 static int LuaWorldDoor(lua_State *L)
@@ -2254,16 +2356,16 @@ static int LuaWorldSetDoor(lua_State *L)
             lua_pushboolean(L, 0);
             return 1;
         }
-        pDoor->Unlock();
+        SetDoorLocked(pG, pDoor, false);
         lua_pushboolean(L, pDoor->RequestOpen(pOperator));
         return 1;
     } else if (SDL_strcasecmp(pszAct, "close") == 0) {
         pDoor->Close();
     } else if (SDL_strcasecmp(pszAct, "lock") == 0) {
         pDoor->Close();
-        pDoor->Lock();
+        SetDoorLocked(pG, pDoor, true);
     } else if (SDL_strcasecmp(pszAct, "unlock") == 0) {
-        pDoor->Unlock();
+        SetDoorLocked(pG, pDoor, false);
     } else {
         lua_pushboolean(L, 0);
         return 1;
@@ -2383,6 +2485,11 @@ bool PortModSuppressMissionOutcome(bool bFailed, const char *pszReason)
     lua_pushstring(g_ModLua.L, bFailed ? "fail" : "complete");
     lua_pushstring(g_ModLua.L, pszReason ? pszReason : "");
     FireEvent("mission_outcome", 2);
+    if (ModWorldActive() && !g_ModLua.bCustomMissionRules) {
+        // A standalone world has no campaign debrief or next mission.
+        ModWorldFinish();
+        return true;
+    }
     if (!g_ModLua.bCustomMissionRules) {
         ModLuaMenuNoteOutcome(bFailed, pszReason);
         return false;
@@ -2426,6 +2533,7 @@ static const luaL_Reg s_aObmWorldFunctions[] = {
     { "distract", LuaWorldDistract },
     { "raycast", LuaWorldRaycast },
     { "doors", LuaWorldDoors },
+    { "bind_sliding_door", LuaWorldBindSlidingDoor },
     { "door", LuaWorldDoor },
     { "set_door", LuaWorldSetDoor },
     { "cameras", LuaWorldCameras },
@@ -2472,6 +2580,7 @@ static const luaL_Reg s_aObmPlayerFunctions[] = {
     { "set_health", LuaPlayerSetHealth },
     { "heal", LuaPlayerHeal },
     { "give_item", LuaPlayerGiveItem },
+    { "front_actor", LuaPlayerFrontActor },
     { "get_forward", LuaPlayerGetForward },
     { "get_health", LuaPlayerGetHealth },
     { 0, 0 }

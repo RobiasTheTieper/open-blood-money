@@ -97,6 +97,39 @@ class LightTable:
     pool: bytes = None          # the pool bytes when they are not all LIGHT_POOL_FILL
 
 
+def light_ref(entry):
+    # CListUser::FixMember adds 0x60 to the encoded ZBaseGeom offset.
+    slot, remainder = divmod((entry & ~7) + 0x60, 0x70)
+    if remainder:
+        raise ValueError("Invalid static light reference.")
+    return slot + 1
+
+
+def light_offset(ref):
+    return (ref - 1) * 0x70 - 0x60
+
+
+def remap_lights(lists, remap, *, drop_removed=False):
+    """Keep retained geometry linked to its lights across tree edits."""
+    for light in lists:
+        entries = []
+        source = iter(light.entries)
+        for entry in source:
+            if not entry & ~7:
+                continue
+            first = last = light_ref(entry)
+            if entry & LISTUSER_FROMTO:
+                last = light_ref(next(source))
+            refs = [remap[r] for r in range(first, last + 1) if not drop_removed or r in remap]
+            if len(refs) > 1 and all(r == refs[0] + k for k, r in enumerate(refs)):
+                entries.extend((light_offset(refs[0]) | LISTUSER_FROMTO, light_offset(refs[-1])))
+            else:
+                entries.extend(light_offset(r) for r in refs)
+        if entries:
+            entries[-1] |= LISTUSER_END
+        light.entries = entries or [LISTUSER_END]
+
+
 # PF4 data block: the 14 ZIndex counts LoadDataBlock reads, then one array per
 # count in this order (pf4runtime.h record layouts, little-endian).
 PF4_ARRAYS = [

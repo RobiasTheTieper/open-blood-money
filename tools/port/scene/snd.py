@@ -109,6 +109,7 @@ WHD_FIELDS = (("lId", "I", 0x00), ("lEntry", "I", 0x04), ("wFormat", "H", 0x08),
 WHD_RECORD_SIZE = 0x40
 WHD_FORMAT_SPU_ADPCM = 0x70
 WHD_FORMAT_PCM = 1
+WHD_FORMAT_IMA_ADPCM = 0x11
 WHD_FORMAT_STREAM_8BIT = 6       # mu-law in the port's decoder
 WHD_IN_STREAM = 0x80             # wDataInStreams bit 7: the data is in PS2_Eng.str, not the bank
 
@@ -388,7 +389,7 @@ def banked_waves(snd, whd):
         if not rec or rec.fields["m_Type"] != TYPE_WAVE or not rec.fields["m_lHeaderOffset"]:
             continue
         h = whd.record(rec.fields["m_lHeaderOffset"])
-        if h["wFormat"] == WHD_FORMAT_SPU_ADPCM and h["lBits"] == 4 and not h["wDataInStreams"] & WHD_IN_STREAM:
+        if h["wFormat"] in (WHD_FORMAT_SPU_ADPCM, WHD_FORMAT_IMA_ADPCM) and h["lBits"] == 4 and not h["wDataInStreams"] & WHD_IN_STREAM:
             out.append(offset)
     return out
 
@@ -396,7 +397,7 @@ def banked_waves(snd, whd):
 def add_sound(snd, whd, bank, samples, rate, name, template=None, **sound_fields):
     """Appends a banked mono sound and returns the packed index of its Sound record.
 
-    The new WAV data is SPU ADPCM; the WHD record, the SND Wave record and the SND Sound
+    The new WAV data is SPU ADPCM on disc or PCM in a PC bank. The WHD, Wave and Sound
     record copy the template's values (a banked wave and a Sound that plays it, by
     default the first in the scene) and change the sample data, rate, length and name.
     sound_fields override Sound fields (m_fMinDist, m_Volume, m_lLoops, ...). The new
@@ -407,19 +408,24 @@ def add_sound(snd, whd, bank, samples, rate, name, template=None, **sound_fields
     if template is None:
         users = {r.fields["m_lWaveOffset"]: o for o, r in snd.records.items()
                  if r.fields["m_Type"] == TYPE_SOUND and r.fields.get("m_lWaveOffset") in waves}
-        template = next(users[w] for w in waves if w in users)
+        template = next((users[w] for w in waves if w in users), None)
+        if template is None:
+            raise ValueError("the scene has no banked sound template")
     t_sound = dict(snd.record(template))
     t_wave = dict(snd.record(t_sound["m_lWaveOffset"]))
     t_header = whd.record(t_wave["m_lHeaderOffset"])
 
-    adpcm = encode_adpcm(samples)
+    pc = t_header["wFormat"] == WHD_FORMAT_IMA_ADPCM
+    encoded = struct.pack(f"<{len(samples)}h", *samples) if pc else encode_adpcm(samples)
     while len(bank.body) % 16:
         bank.body += b"\0"
     data_offset = 16 + len(bank.body)
-    bank.body += adpcm
+    bank.body += encoded
 
     header = dict(t_header)
-    header.update(lRate=rate, lPcmSize=len(samples) * 2, lSize=len(adpcm), lChannels=1, lOffset=data_offset,
+    if pc:
+        header.update(wFormat=WHD_FORMAT_PCM, lBits=16, lStamp0=2, lStamp1=1)
+    header.update(lRate=rate, lPcmSize=len(samples) * 2, lSize=len(encoded), lChannels=1, lOffset=data_offset,
                   lSamples=len(samples))
     header_offset = whd.append_record(header)
 

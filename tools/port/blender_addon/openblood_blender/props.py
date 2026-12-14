@@ -19,11 +19,11 @@ from . import repo_bridge
 MISSION_ITEMS = [
     ("M00", "M00 — Death of a Showman", "Tutorial / Amusement Park"),
     ("M01", "M01 — A Vintage Year", "Chilean Vineyard"),
-    ("M02", "M02 — Curtains Down", "Paris Opera House"),
-    ("M03", "M03 — Flatline", "Rehab Clinic"),
-    ("M04", "M04 — A New Life", "Suburban Neighbourhood"),
-    ("M05", "M05 — The Murder of Crows", "New Orleans Mardi Gras"),
-    ("M06", "M06 — You Better Watch Out...", "Rocky Mountain Retreat"),
+    ("M02", "M02 — You Better Watch Out...", "Rocky Mountain Retreat"),
+    ("M03", "M03 — Curtains Down", "Paris Opera House"),
+    ("M04", "M04 — Flatline", "Rehab Clinic"),
+    ("M05", "M05 — A New Life", "Suburban Neighbourhood"),
+    ("M06", "M06 — The Murder of Crows", "New Orleans Mardi Gras"),
     ("M08", "M08 — Death on the Mississippi", "Mississippi Riverboat"),
     ("M09", "M09 — Till Death Do Us Part", "Bayou Wedding"),
     ("M10", "M10 — A House of Cards", "Las Vegas Hotel & Casino"),
@@ -61,6 +61,11 @@ ROLE_ITEMS = [
     ("PS2_PROP", "PS2 Campaign Prop", "Imported editable PS2 room prop"),
     ("PS2_GUARD", "PS2 Campaign Guard", "Imported original PS2 campaign guard"),
     ("PS2_SHELL", "PS2 Building Shell", "Imported PS2 room architecture mesh (editable in Phase 2A)"),
+    # Stored enum indices in .blend files must remain stable. Append new roles here.
+    ("DOOR", "Sliding Door", "Interactive sliding door panel"),
+    ("SWITCH", "Switch", "Operate a door, lift or dynamic light"),
+    ("CUTTER", "Opening", "Boolean operand excluded from the level"),
+    ("STATION", "Interaction Point", "Position and facing for NPC routines"),
 ]
 
 ZONE_ITEMS = [
@@ -108,7 +113,9 @@ def refresh_dynamic_catalogs(context=None, raise_on_error: bool = False):
     try:
         iso = repo_bridge.resolve_iso(context)
         scene = context.scene if (context and getattr(context, "scene", None)) else bpy.context.scene
-        code = scene.obm.mission_code if scene.obm.mode == "CAMPAIGN" else scene.obm.base_mission
+        if scene.obm.mode != "CAMPAIGN":
+            return
+        code = scene.obm.mission_code
         cat = repo_bridge.discover_mission_catalog(iso, code)
         items: list[tuple[str, str, str]] = []
         seen: set[str] = set()
@@ -162,6 +169,11 @@ class OBM_AddonPreferences(bpy.types.AddonPreferences):
         default=str(repo_bridge.detect_repo_root() or ""),
         description="Root directory of the Open Blood Money repository",
     )
+    pc_install: StringProperty(
+        name="Steam installation",
+        subtype="DIR_PATH",
+        description="Game folder containing Scenes. When set this takes precedence over the ISO",
+    )
     iso_path: StringProperty(
         name="PAL PS2 ISO",
         subtype="FILE_PATH",
@@ -184,6 +196,7 @@ class OBM_AddonPreferences(bpy.types.AddonPreferences):
     def draw(self, context):
         layout = self.layout
         layout.prop(self, "repo_root")
+        layout.prop(self, "pc_install")
         layout.prop(self, "iso_path")
         layout.prop(self, "game_exe")
         layout.prop(self, "build_dir")
@@ -198,6 +211,25 @@ class OBM_AddonPreferences(bpy.types.AddonPreferences):
 
 
 class OBM_SceneSettings(bpy.types.PropertyGroup):
+    texture_limit: EnumProperty(name="Texture quality", default="0", items=[
+        ("0", "Classic", "Quantised textures with the standard size limit"),
+        ("1024", "RGBA up to 1K", "Keep source dimensions and full colour"),
+        ("2048", "RGBA up to 2K", "Keep source dimensions and full colour"),
+        ("4096", "RGBA up to 4K", "Use for small scenes with a few high-resolution textures"),
+    ])
+    bake_shadows: BoolProperty(name="Bake static shadows", default=False)
+    drop_role: EnumProperty(name="Drop characters as", default="WORKER", items=[
+        ("WORKER", "Civilian", "Place a civilian"), ("GUARD", "Guard", "Place a guard"),
+        ("TARGET", "Target", "Place a mission target"),
+    ])
+    surface_mission: EnumProperty(name="Texture bank", items=MISSION_ITEMS, default="M01")
+    surface_filter: StringProperty(name="Texture name or number")
+    plan_grid: FloatProperty(name="Grid", default=.25, min=.01, max=5, subtype="DISTANCE")
+    plan_height: FloatProperty(name="Height", default=3.5, min=2.5, max=50, subtype="DISTANCE")
+    auto_opening: BoolProperty(name="Fit doors to nearby walls", default=True)
+    asset_mission: EnumProperty(name="Source", items=MISSION_ITEMS + [("ALL", "All missions", "Search all installed missions and the hideout")], default="ALL")
+    live_edit: BoolProperty(name="Live playtest", default=False, description="Enable the local Lua debug server during playtests")
+    live_port: IntProperty(name="Local port", default=7878, min=1024, max=65535)
     mode: EnumProperty(
         name="Mode",
         items=[
@@ -209,13 +241,6 @@ class OBM_SceneSettings(bpy.types.PropertyGroup):
     mission_code: EnumProperty(
         name="PS2 Mission",
         items=MISSION_ITEMS,
-        default="M01",
-    )
-    base_mission: EnumProperty(
-        name="Base Assets",
-        items=[
-            ("M01", "M01 — A Vintage Year (Standard)", "Standard guards, civilians, and vineyard weapons"),
-        ],
         default="M01",
     )
     level_title: StringProperty(name="Mission Title", default="Custom Contract")
@@ -301,6 +326,13 @@ class OBM_SceneSettings(bpy.types.PropertyGroup):
         min=0.001,
         max=10.0,
     )
+    nav_clearance: FloatProperty(name="Obstacle Clearance (m)", default=.3, min=.05, max=1.5)
+    interior_view: BoolProperty(name="Interior View")
+    show_zones: BoolProperty(name="Show security zones", default=True)
+    watch_lua: BoolProperty(name="Auto-reload Lua", default=True)
+    preview_clip: StringProperty(name="Animation")
+    show_access: BoolProperty(name="Reachability", description="Show the last navigation validation in green and red")
+    show_collision: BoolProperty(name="Collision", description="Draw solid mesh edges in blue")
     nav_merge_cell: FloatProperty(
         name="Nav Simplify Grid (m)",
         default=0.25,
@@ -311,6 +343,7 @@ class OBM_SceneSettings(bpy.types.PropertyGroup):
     # Viewport overlays
     show_overlays: BoolProperty(name="Show Open Blood Money Overlays", default=True)
     show_cctv_cones: BoolProperty(name="CCTV Vision Cones", default=True)
+    animate_patrols: BoolProperty(name="Animate Patrols", description="Scrub or play the timeline to preview generated routines")
     show_patrols: BoolProperty(name="Patrol Routes & Stops", default=True)
     show_links: BoolProperty(name="Trigger / Device Links", default=True)
 
@@ -326,7 +359,12 @@ class OBM_ObjectSettings(bpy.types.PropertyGroup):
     role: EnumProperty(name="Hitman Role", items=ROLE_ITEMS, default="NONE")
 
     # Mesh & Room
+    nav_obstacle: BoolProperty(name="Furniture / Obstacle", description="Exclude the object's footprint from generated paths")
     collide: BoolProperty(name="Solid Collision", default=True)
+    room_shell: PointerProperty(type=bpy.types.Object)
+    ignore_roof: BoolProperty(name="Exclude Roof from Navigation")
+    custom_access: BoolProperty(name="Choose allowed disguises")
+    allowed_outfits: StringProperty(default="[]")
     room_zone: EnumProperty(name="Security Zone", items=ZONE_ITEMS, default="Public")
     room_outdoor: BoolProperty(name="Outdoor / Open Sky", default=False)
     portal_room_a: StringProperty(name="Room A", default="")
@@ -345,6 +383,10 @@ class OBM_ObjectSettings(bpy.types.PropertyGroup):
             ("optional_target", "Optional Target", "Bonus target"),
         ],
         default="guard",
+    )
+    actor_lua: PointerProperty(
+        name="Actor Lua", type=bpy.types.Text,
+        description="Setup code for this actor. Overrides its curve until unlinked. Edit in Blender's Text Editor",
     )
     actor_behavior: EnumProperty(
         name="Behaviour",
@@ -415,6 +457,22 @@ class OBM_ObjectSettings(bpy.types.PropertyGroup):
         default="alarm",
     )
     linked_target: PointerProperty(name="Linked Object", type=bpy.types.Object)
+
+    use_script: PointerProperty(name="On Use Lua", type=bpy.types.Text)
+    panel_locked: BoolProperty(name="Starts Locked")
+    panel_open: BoolProperty(name="Starts Open")
+    panel_delay: FloatProperty(name="Auto-close (0 = manual)", default=0, min=0, max=120, unit="TIME")
+    panel_slide: FloatProperty(name="Local X Travel (m)", default=1.6, min=-20, max=20)
+    switch_action: EnumProperty(name="Action", items=[
+        ("toggle", "Toggle", "Toggle a door or light, or call a lift"),
+        ("unlock", "Unlock and Open", "Unlock a sliding door and open it"),
+        ("lock", "Close and Lock", "Close a sliding door and lock it"),
+        ("script", "Lua Only", "Run the On Use script"),
+    ])
+    switch_label: StringProperty(name="Prompt", default="Use switch", maxlen=70)
+    switch_once: BoolProperty(name="One Use")
+    lift_speed: FloatProperty(name="Travel speed (m/s)", default=1.6, min=.25, max=6)
+    container_hide: BoolProperty(name="Allow Player Hiding", default=True)
 
     # Container
     container_style: EnumProperty(

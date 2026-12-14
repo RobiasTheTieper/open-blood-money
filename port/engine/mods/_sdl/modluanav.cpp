@@ -1,4 +1,5 @@
 #include "engine/mods/_sdl/modluastate.h"
+#include "engine/mods/_sdl/modworld.h"
 #include "engine/collision/old/zcollisionbaseold.h"
 #include "engine/collision/old/zcollisionboxold.h"
 #include "engine/eventsbase/checkvisible.h"
@@ -137,6 +138,11 @@ static int LuaAiState(lua_State *L)
     SetBoolField(L, "moving", bMoving);
     SetNumberField(L, "speed", pActor->GetBoid() ? pActor->GetBoidSpeed() : 0.0f);
     SetStringField(L, "script", ActorScriptName(pActor->GetRef()));
+    if (ModWorldActive()) {
+        ZScriptC *script = static_cast<ZScriptC *>(pActor->FindEvent("ScriptC"));
+        if (script)
+            SetBoolField(L, "routine_ready", ModWorldActorIdle(script->GetRootScriptState()));
+    }
     if (bMoving) {
         SetNumberField(L, "dest_x", pActor->m_vEndPos[0]);
         SetNumberField(L, "dest_y", pActor->m_vEndPos[1]);

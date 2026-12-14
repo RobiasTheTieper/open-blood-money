@@ -8,9 +8,9 @@ what exists, why it is built the way it is, and where it is going.
 | Page | What it holds |
 | --- | --- |
 | [knowledge-base.md](knowledge-base.md) | What we learned: the decisions and why, the dead ends, every non-obvious rule of the engine, the open questions, and how the work is tested. Read this before changing anything. |
-| [architecture.md](architecture.md) | Where this is going: level mods as recipes that the port builds from the player's own disc, the data-driven mission script, and the level editor. |
+| [Runtime architecture](architecture.md) | How the engine loads authored worlds and shared resources |
 | [mission-script.md](mission-script.md) | Mission logic in Lua: how a level declares its `mission.lua`, what the scene needs, the mission library (`obm.mission.define`: targets, exits, objectives, events), the engine's limits and an example. |
-| [recipe-format.md](recipe-format.md) | The level mod layout and `level.json`, the recipe a modder writes; the base presets; the example and how to build it. |
+| [Legacy recipes](recipe-format.md) | Offline scene conversion for older mods |
 | [front-end-scenes.md](front-end-scenes.md) | How a custom level gets its own briefing, debriefing and newspaper: the level table row, menu pictures, text, the pause map, and what is still the base mission's. |
 | [blender-addon.md](blender-addon.md) | **3D Level Editor**: Blender 4.2+ Extension (`tools/port/blender_addon/`) for editing all 14 PS2 campaign missions (including building shells & stock guard routes), building custom multi-story levels, and porting external 3D maps (e.g. `de_dust2`). |
 | [Building a new scene](new-scene.md) | How the current builder makes a level, step by step, with the spec format, the Blender conventions and the example missions. |
@@ -45,7 +45,7 @@ Built levels go to a mod folder (`mod.json` plus `raw/SCENES/...`). The port's d
 | `tools/port/scene/examples/gallery_contract/make_recipe.py` | Writes the example recipe mod (our model, photos, sounds, map, newspaper art) |
 | [Extracting scene archives](../../internals/formats/scene.md) | Copy scene members and the loose sound bank from a disc image into a local corpus |
 
-## Playing a built level
+## Legacy compiled scenes
 
 A recipe mod:
 

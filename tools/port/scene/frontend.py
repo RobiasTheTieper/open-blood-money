@@ -210,7 +210,8 @@ def add_picture_slot(root, buf, prims, textures, source, slot, name, log=None):
         tid = struct.unpack_from("<H", data, 4)[0]
         fields = tex.record(textures, tex.handles_by_id(textures)[tid])
         w, h_, px = tex.images(textures, [tid])[tid]
-        new_tid = tex.add_texture(textures, px, w, h_, f"{name}_{k}"[:23], fmt=FORMAT_NAMES[fields["m_Format"]],
+        fmt = "pc" if fields["m_Format"] >> 16 == 0x5043 else FORMAT_NAMES[fields["m_Format"]]
+        new_tid = tex.add_texture(textures, px, w, h_, f"{name}_{k}"[:23], fmt=fmt,
                                   material=fields["m_lMaterialDescription"])
         new_handles.append(prims.add_block(data[:4] + struct.pack("<H", new_tid) + data[6:]))
     block = bytearray(prims.data(build_scene.prop_int(src_pic.geom.object, "PicResourcePrim")))

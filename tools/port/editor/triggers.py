@@ -138,6 +138,7 @@ def trigger_script(project, contract=False, level_id=None, rooms=None, telemetry
     objective = sum(o["kind"] == "Target" for o in project["objects"])
     from tools.port.editor.doors import fitted
     panels = {d["id"]: d["name"] for d in fitted(project)}
+    panels.update({o["id"]: o["id"] for o in project["objects"] if o["kind"] == "Panel"})
     from tools.port.editor import lighting
     lamps = {o["id"] for o in lighting.dynamic(project)}
     sounds = {o["id"] for o in sound.emitters(project)}

@@ -101,6 +101,7 @@ def needs_script(project):
     atmo = project.get("atmosphere") or {}
     return bool(
         items(project)
+        or any(o["kind"] in ("Panel", "Switch") for o in project["objects"])
         or _actor_overrides(project)
         or has_new_world_zones(project)
         or any(rules.get(k) for k in ("suitOnly", "noWitnesses", "noBodiesFound", "noAlarms", "timeLimit"))
@@ -388,7 +389,7 @@ def script(project, mission_items=None, mission_outfits=None, telemetry_file="")
                 floors=sorted(float(f) for f in (o.get("floors") or [o["y"], o["y"] + 340])),
                 width=float(o.get("width", 180)),
                 depth=float(o.get("depth", 180)),
-                speed=float(o.get("speed", 220)),
+                speed=float(o.get("speed", 220)), movingCab=bool(o.get("movingCab")),
                 hasRoofHatch=bool(o.get("hasRoofHatch", True)),
                 lockedItem=_resolve_item_template(lock_label, mission_items),
                 lockedLabel=lock_label,
@@ -403,22 +404,25 @@ def script(project, mission_items=None, mission_outfits=None, telemetry_file="")
             zname = o.get("zone", "Public")
             if zname == "Public":
                 continue
-            allowed_labels = zd.get(zname, [])
+            allowed_labels = o.get("allowedOutfits", zd.get(zname, []))
             allowed_prefixes = []
             for lbl in allowed_labels:
                 tpl = _resolve_outfit_template(lbl, mission_outfits)
-                allowed_prefixes.append(tpl if lbl == "Suit" else (tpl[:-2] if tpl.endswith(("_01", "_02")) else tpl))
+                allowed_prefixes.append(tpl if "allowedOutfits" in o or lbl == "Suit" else (tpl[:-2] if tpl.endswith(("_01", "_02")) else tpl))
             room_zones.append(dict(
                 name=o["name"], zone=zname,
                 x0=o["x"] - o["length"] / 2, x1=o["x"] + o["length"] / 2,
                 z0=o["z"] - o["width"] / 2, z1=o["z"] + o["width"] / 2,
                 y0=o["y"] - 10, y1=o["y"] + o["height"],
-                allowed=allowed_prefixes,
+                allowed=allowed_prefixes, exact="allowedOutfits" in o,
             ))
 
     config = dict(
+        nativeInteractions=bool(project.get("nativeInteractions")),
         disguises=disguises,
         cameras=sec_cams,
+        panels=[o for o in project["objects"] if o["kind"] == "Panel"],
+        switches=[o for o in project["objects"] if o["kind"] == "Switch"],
         containers=containers,
         climbables=climbables,
         devices=devices,
@@ -431,8 +435,14 @@ def script(project, mission_items=None, mission_outfits=None, telemetry_file="")
         telemetryFile=str(telemetry_file or ""),
     )
 
+    if project.get("live"):
+        config["anchors"] = project["live"]["anchors"]
     body = Path(__file__).with_name("sandbox.lua").read_text(encoding="utf-8")
-    out = "local editorSandbox = " + lua_table(config) + "\n" + body
+    hooks = ["local onUse = {}"]
+    for key, script in project.get("useScripts", {}).items():
+        hooks.append(f"onUse[{lua_table(key)}] = function(item, player, action, state)\n{script}\nend")
+    interactions = Path(__file__).with_name("interactions.lua").read_text(encoding="utf-8")
+    out = "\n".join(hooks) + "\nlocal editorSandbox = " + lua_table(config) + "\n" + interactions + "\n" + body
     custom = (project.get("customLua") or "").strip()
     if custom:
         out += "\n-- Custom mission Lua hook\n" + custom + "\n"

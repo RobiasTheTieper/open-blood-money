@@ -319,3 +319,14 @@ def scripts():
     if _SCRIPTS is None:
         _SCRIPTS = _load_scripts()
     return _SCRIPTS
+
+
+def load_compiled(path):
+    """Read the compiler's bundled metadata without needing a source checkout."""
+    global _SCHEMA, _SCRIPTS
+    data = json.loads(path.read_bytes())
+    _SCHEMA = Schema({k: ClassInfo(**v) for k, v in data["classes"].items()},
+                     {k: PropertyDef(**v) for k, v in data["properties"].items()},
+                     {k: EnumInfo(**v) for k, v in data["enums"].items()},
+                     {int(k): tuple(v) for k, v in data["geom_classes"].items()}, data["controllers"])
+    _SCRIPTS = {k: ScriptInfo(**v) for k, v in data["scripts"].items()}

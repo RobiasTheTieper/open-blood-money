@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "id": "openblood.night_audit",
+  "name": "Night Audit",
+  "version": "2.0.0",
+  "category": "level",
+  "author": "Open Blood Money",
+  "description": "A standalone mission at the Hotel Oriole.",
+  "levels": [
+    {
+      "id": "night_audit",
+      "title": "Night Audit",
+      "world": "hotel.glb",
+      "mission": "mission.lua",
+      "briefing": "The Hotel Oriole closes at midnight. Find Leon Vale and return to the lobby doors."
+    }
+  ]
+}

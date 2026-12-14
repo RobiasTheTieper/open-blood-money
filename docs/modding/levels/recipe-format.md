@@ -1,8 +1,6 @@
-# Level recipes
+# Legacy scene recipes
 
-A level mod holds only the modder's own work: a model, pictures, sounds and a recipe
-that says how to put them together with a mission from the player's disc. This page is
-the recipe format as the reference builder (`tools/port/scene/build_level.py`) reads it.
+New levels use the [standalone mod format](packages.md). This page describes the older offline recipe tools and existing converted scenes.
 [architecture.md](architecture.md) has the reasons; [front-end-scenes.md](front-end-scenes.md)
 how the briefing, debriefing and newspaper are made; [Building a scene](new-scene.md)
 the build steps and the Blender conventions the model follows.
@@ -72,12 +70,16 @@ The port reads `mod.json` before anything is built, so the level entry names the
 | `base` | a base preset, `tools/port/scene/bases/<base>.json` (`M01`, A Vintage Year) |
 | `model` | the `.glb`, relative to the level folder |
 | `ambient`, `light_scale`, `texture_format`, `max_texture_size`, `geom_control`, `start_from` | as in the glTF spec keys of new-scene.md |
+| `assets` | Optional static props. Each has a source `mission` such as `M02`, a mesh `name`, and `position` in Blender XYZ metres. Optional `yaw` is degrees around Z, `scale` is three positive factors and `solid` defaults to true. |
+| `bake_shadows` | Optional static vertex shadows. Blended surfaces and mesh nodes with `extras.casts_shadow` set to false do not occlude lights. |
 | `actor_types` | what an `actor_` empty's `type` names: `template` (a base preset template name), `role`, `script` (`{"imports": {…}}`, `{"name", "imports"}`, or a preset script name such as `"target"`), `properties`, `route` |
 | `objects` | `name`, `template` (a preset name), `properties`; placed by `object_<name>` empties |
 | `mission` | below |
 | `map` | `image` (the pause map) and `title` (its name in the map list) |
 | `news` | below |
 | `debriefing` | `backdrop`: images for the debriefing backdrop's materials by role (`wall`, `stone`, `floor`, `wood`, `barrel`, `plaster`); the base preset lists the disc textures of each role |
+
+Set `texture_format` to `"pc"` and `max_texture_size` to a size up to 4096 to keep native RGBA pixels and non-power-of-two dimensions. Material extras may override the format or mip count. The builder respects `KHR_materials_unlit`.
 
 ### mission
 

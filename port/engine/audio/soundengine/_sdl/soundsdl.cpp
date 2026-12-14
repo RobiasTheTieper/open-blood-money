@@ -27,6 +27,7 @@
 #include "engine/audio/soundengine/_sdl/reverbsdl.h"
 #include "engine/audio/soundengine/_sdl/roomeffectsdl.h"
 #include "engine/system/_sdl/pcdata/pcsound.h"
+#include "engine/system/_sdl/disc.h"
 #include "audiolib/audiotypes/audiotype_wave.h"
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/system/_sdl/portbytes.h"
@@ -1099,6 +1100,10 @@ SDecodedWave *FindOrDecodeWave(uint32 lHeaderOffset)
     // entry; the PS2 data remains the fallback. With PC scene data the record
     // is the PC's own and names its pc_eng.str entry directly.
     const bool bStreamedRecord = (pRecord->wDataInStreams & WAVE_HEADER_IN_STREAM) != 0;
+    // A legacy disc-built level can be mounted over Steam. Its stream
+    // offsets have no meaning in pc_eng.str and the disc file is absent.
+    if (bStreamedRecord && DiscIsPcInstall() && SDL_strncasecmp(s_szStreamFile, "PS2_", 4) == 0)
+        return 0;
     if (bStreamedRecord && PcStreamsActive()) {
         const char *pszName = PcSoundWaveHeaderName(s_pWaveHeaderData, s_lWaveHeaderDataSize, lHeaderOffset);
         const SPcStreamEntry *pEntry = PcStreamsFind(pRecord->lOffset, pRecord->lChannels, pRecord->lRate, pszName);

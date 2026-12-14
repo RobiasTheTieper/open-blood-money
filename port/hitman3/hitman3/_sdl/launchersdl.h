@@ -28,7 +28,8 @@ void LauncherSettingsBeginFrame();
 void LauncherSettingsRender(SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pTarget);
 
 class ZLevelLinking;
-void ApplyLauncherLoadout(ZLevelLinking *level);
+void ApplyLauncherLoadout(ZLevelLinking *level, bool bBriefing);
+bool LauncherRestoreBriefingLoadout(ZLevelLinking *level);
 
 // The mission page's loadout (launcherloadoutsdl.cpp), packed as the game's
 // briefing packs the suitcase: one weapon of each kind it counts (a pistol, an

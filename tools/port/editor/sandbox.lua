@@ -192,7 +192,7 @@ local function sbUpdateZones(dt, player)
     local oname = outfit and outfit.name or "HitmanTemplate"
     local allowed = false
     for _, prefix in ipairs(curZone.allowed or {}) do
-        if prefix ~= "" and oname:sub(1, #prefix) == prefix then
+        if prefix ~= "" and (oname == prefix or (not curZone.exact and oname:sub(1, #prefix) == prefix)) then
             allowed = true
             break
         end
@@ -247,18 +247,24 @@ end
 local function sbOfferNearest(player)
     local best, bestD2 = nil, 200 * 200
 
-    local function consider(key, label, x, y, z, fn, radius)
+    local function consider(key, label, x, y, z, fn, radius, priority)
         local dx, dy, dz = player.x - x, player.y - y, player.z - z
         local d2 = dx * dx + dy * dy + dz * dz
         local lim = (radius or 165) * (radius or 165)
-        if d2 <= lim and d2 < bestD2 then
-            best = {key = key, label = label, x = x, y = y, z = z, fn = fn, radius = radius or 165}
+        priority = priority or 0
+        if d2 <= lim and (not best or priority > best.priority or (priority == best.priority and d2 < bestD2)) then
+            best = {key = key, priority = priority, label = label, x = x, y = y, z = z, fn = fn, radius = radius or 165}
             bestD2 = d2
         end
     end
 
     if sbHidingIn then
+        local c = sbHidingIn
+        if math.abs(player.y-c.y)>15 or (player.x-c.x)^2+(player.z-c.z)^2 > 25^2 then
+            obm.world.set_pos(player.ref, c.x, c.y+8, c.z)
+        end
         consider("unhide." .. sbHidingIn.id, "Exit " .. sbHidingIn.name, player.x, player.y, player.z, function()
+            if not used(sbHidingIn, player, "exit") then return end
             if sbHidingPrev then
                 obm.world.set_pos(player.ref, sbHidingPrev.x, sbHidingPrev.y, sbHidingPrev.z)
             end
@@ -266,9 +272,10 @@ local function sbOfferNearest(player)
             obm.mission.say("Left hiding spot.", "info")
         end, 400)
     else
+        offerInteractions(player, consider, sbElevatorFloor)
         -- 1. Disguise cloth bundles
         for _, d in ipairs(editorSandbox.disguises or {}) do
-            if not (d.oneShot and sbUsedDisguises[d.id]) then
+            if not editorSandbox.nativeInteractions and not (d.oneShot and sbUsedDisguises[d.id]) then
                 if obm.draw3d and obm.draw3d.box then
                     obm.draw3d.box(d.x, d.y + 18, d.z, 26, 12, 20, 0x38bdf8, 0.35, false)
                 end
@@ -293,6 +300,7 @@ local function sbOfferNearest(player)
             local body = stored < (c.capacity or 2) and sbFindNearestBody(c.x, c.y, c.z, 260) or nil
             if body then
                 consider("hidebody." .. c.id, "Dump body in " .. c.name .. " (" .. stored .. "/" .. (c.capacity or 2) .. ")", c.x, c.y, c.z, function()
+                    if not used(c, player, "store") then return end
                     obm.world.set_pos(body.ref, c.x, c.y - 600, c.z)
                     sbContainerBodies[c.id] = (sbContainerBodies[c.id] or 0) + 1
                     obm.mission.say("Body hidden in " .. c.name, "info")
@@ -300,6 +308,7 @@ local function sbOfferNearest(player)
                 end, 190)
             elseif c.allowPlayerHide then
                 consider("hide47." .. c.id, "Hide in " .. c.name, c.x, c.y, c.z, function()
+                    if not used(c, player, "hide") then return end
                     sbHidingPrev = {x = player.x, y = player.y, z = player.z}
                     sbHidingIn = c
                     obm.world.set_pos(player.ref, c.x, c.y + 8, c.z)
@@ -423,7 +432,7 @@ local function sbOfferNearest(player)
     -- Elevators (floor cycling + roof hatch climb)
     for _, el in ipairs(editorSandbox.elevators or {}) do
         local floors = el.floors or {}
-        if #floors >= 2 then
+        if #floors >= 2 and not journeys[el.id] and not sbHidingIn then
             local curIdx = sbElevatorFloor[el.id] or 1
             local curY = floors[curIdx] or el.y
             local nextIdx = (curIdx % #floors) + 1
@@ -436,15 +445,11 @@ local function sbOfferNearest(player)
                             obm.mission.say("Requires " .. (el.lockedLabel ~= "" and el.lockedLabel or el.lockedItem), "warning")
                             return
                         end
-                        sbElevatorFloor[el.id] = nextIdx
-                        if obm.player.teleport then
-                            obm.player.teleport(el.x, nextY + 5, el.z)
-                        end
-                        obm.mission.say(string.format("%s arrived at Floor %d", el.name, nextIdx), "info")
+                        if used(el, player, "ride") then liftTravel(el, curIdx, nextIdx, player.ref) end
                     end, 180)
                 elseif el.hasRoofHatch and math.abs(player.y - (curY + 240)) < 120 then
                     consider("elhatch." .. el.id, "Drop into " .. el.name .. " Cab", el.x, curY + 240, el.z, function()
-                        if obm.player.teleport then obm.player.teleport(el.x, curY + 5, el.z) end
+                        if used(el, player, "hatch") then obm.world.set_pos(player.ref, el.x, curY + 5, el.z) end
                     end, 180)
                 else
                     -- Call elevator to player's closest floor
@@ -455,8 +460,7 @@ local function sbOfferNearest(player)
                     end
                     if nearestDist < 140 then
                         consider("elcall." .. el.id, "Call " .. el.name, el.x, floors[nearestIdx], el.z, function()
-                            sbElevatorFloor[el.id] = nearestIdx
-                            obm.mission.say(el.name .. " called to Floor " .. nearestIdx, "info")
+                            if used(el, player, "call") then liftTravel(el, curIdx, nearestIdx) end
                         end, 180)
                     end
                 end
@@ -465,11 +469,12 @@ local function sbOfferNearest(player)
     end
 
     if best then
-        if sbActionKey ~= best.key then
+        local key = best.key .. ":" .. best.label
+        if sbActionKey ~= key then
             sbClearAction()
             local actionId = "sb." .. best.key
             if obm.actions.register(actionId, {label = best.label, key = "E", x = best.x, y = best.y, z = best.z, radius = best.radius}, best.fn) then
-                sbActionId, sbActionKey = actionId, best.key
+                sbActionId, sbActionKey = actionId, key
             end
         end
     else
@@ -603,6 +608,15 @@ obm.on("frame", function(dt)
     end
     local player = obm.player.get()
     if not player then sbClearAction() return end
+    -- Scene loading can run before native events finish PostInit2.
+    if sbElapsed == 0 then resetInteractions() end
+    if sbElapsed == 0 and editorSandbox.nativeInteractions then
+        for _, d in ipairs(editorSandbox.disguises) do
+            local ref, err = obm.world.place_disguise(d.outfit, d.x, d.y, d.z, d.yaw)
+            d.bundle = ref
+            if not ref then obm.log("Cannot place " .. d.name .. ": " .. tostring(err)) end
+        end
+    end
     sbElapsed = sbElapsed + dt
     sbApplyActors()
     sbUpdateCameras(dt, player)
@@ -612,6 +626,7 @@ obm.on("frame", function(dt)
     sbUpdateBehaviors(dt)
     sbCheckRules()
     if not sbActive then return end
+    updateInteractions(dt, player, sbElevatorFloor)
     sbOfferNearest(player)
     sbWriteTelemetry(dt, player)
 end)

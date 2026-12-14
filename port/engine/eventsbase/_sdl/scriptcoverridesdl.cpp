@@ -14,6 +14,7 @@
 #include "engine/globals/globals.h"
 #include "engine/zstdlib/zscriptc.h"
 #include "engine/mods/_sdl/modhooks.h"
+#include "engine/mods/_sdl/modworld.h"
 #include "engine/zstdlib/_sdl/scriptcallsdl.h"
 #include "engine/zstdlib/_sdl/scriptlevelsdl.h"
 #include "engine/zstdlib/ccom.h"
@@ -913,7 +914,13 @@ void ZScriptC::SchedUpdate()
         // Port: the native script's frame is checked against the size its function
         // needs, and the run is traced (OPENBLOOD_TRACE_SCRIPT_RUNS).
         ScriptCheckFrame(pACS ? pACS->m_pLVE : pSS->m_pVariables, pFC->m_lInputSize, g_pMessageAllocator);
-        fRes = pFC->m_pEntryPoint(pSS);
+        // Only yield the idle loop itself. Incoming messages, transitions,
+        // asynchronous calls and nested functions must keep their frames.
+        if (!pACS && pSS->m_pStateController && pFC == pSS->m_pStateController->m_pRun &&
+            !pSS->m_pVariables->m_lFunctionIndex && ModWorldActorIdle(pSS))
+            fRes = SCR_YIELD;
+        else
+            fRes = pFC->m_pEntryPoint(pSS);
         // Port: OPENBLOOD_SCRIPT_CHECK=2 checks every script after every function run.
         if (s_iScriptCheck > 1)
             ScriptCheckAll(this, "run", pFC);

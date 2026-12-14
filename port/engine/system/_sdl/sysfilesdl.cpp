@@ -5,6 +5,7 @@
 #include "engine/system/_sdl/pcdata/pcdata.h"
 #include "engine/system/_sdl/pcmodelssdl.h"
 #include "engine/mods/_sdl/modmanager.h"
+#include "engine/mods/_sdl/modworld.h"
 #include "engine/system/_ps2/cdread.h"
 #include "engine/system/_ps2/sysfileps2.h"
 #include "engine/enginedata/enginedatabase.h"
@@ -95,9 +96,11 @@ static void UpperCaseName(const char *pszFileName, char *pszOut)
 
 MYSTR DiscFileName(const char *pszFileName)
 {
+    char szResource[DISC_NAME_SIZE];
+    pszFileName = ModWorldResource(pszFileName, szResource, sizeof(szResource));
     char szShort[DISC_NAME_SIZE];
     char szName[DISC_NAME_SIZE];
-    if (DiscIsPcInstall()) {
+    if (DiscIsPcInstall() && !ModManagerIsCustomSceneFile(pszFileName)) {
         UpperCaseName(pszFileName, szShort);
         SDL_strlcpy(szName, DISC_DEVICE, sizeof(szName));
         SDL_strlcat(szName, SkipDevice(szShort), sizeof(szName));
@@ -241,14 +244,15 @@ bool ZSysFileSDL::FileTimeToSysTime(unsigned long iFileTime, SSystemTime *pSysTi
 long int ZSysFileSDL::GetSize(const char *pFileName, bool NoBig)
 {
     if (!NoBig) {
-        const char *pszPath = RemoveSysPath(pFileName);
+        char szResource[DISC_NAME_SIZE];
+        const char *pszPath = ModWorldResource(RemoveSysPath(pFileName), szResource, sizeof(szResource));
         char szModPath[USER_FILE_MAX_PATH];
         size_t lModSize = 0;
         if (DiscModRawPath(pszPath ? pszPath : pFileName, szModPath, sizeof(szModPath)) && ModVfsSize(szModPath, &lModSize))
             return static_cast<long int>(lModSize);
         IOFilesystem_t *pZipFile = ZSysFile::GetZipFile(pszPath);
         size_t lPcSize = 0;
-        if (pZipFile && PcDataMember(pZipFile, pszPath, &lPcSize))
+        if (pZipFile && (ModWorldMember(pZipFile, pszPath, &lPcSize) || PcDataMember(pZipFile, pszPath, &lPcSize)))
             return static_cast<long int>(lPcSize);
         if (pZipFile && PcModelsMember(pZipFile, pszPath, &lPcSize))
             return static_cast<long int>(lPcSize);
@@ -268,7 +272,8 @@ long int ZSysFileSDL::GetSize(const char *pFileName, bool NoBig)
 bool ZSysFileSDL::Exists(const char *pFileName, bool NoBig)
 {
     if (!NoBig) {
-        const char *pszPath = RemoveSysPath(pFileName);
+        char szResource[DISC_NAME_SIZE];
+        const char *pszPath = ModWorldResource(RemoveSysPath(pFileName), szResource, sizeof(szResource));
         char szModPath[USER_FILE_MAX_PATH];
         if (DiscModRawPath(pszPath ? pszPath : pFileName, szModPath, sizeof(szModPath)) && ModVfsExists(szModPath))
             return true;
@@ -325,7 +330,8 @@ bool ZSysFileSDL::Delete(const char *)
 long int ZSysFileSDL::Load(const char *pFileName, void *Ptr, long int Size, long int Offset, bool NoBig)
 {
     if (!NoBig) {
-        const char *pszPath = RemoveSysPath(pFileName);
+        char szResource[DISC_NAME_SIZE];
+        const char *pszPath = ModWorldResource(RemoveSysPath(pFileName), szResource, sizeof(szResource));
         char szModPath[USER_FILE_MAX_PATH];
         if (DiscModRawPath(pszPath ? pszPath : pFileName, szModPath, sizeof(szModPath))) {
             // Size <= 0 reads to the end. Streamed files are read piece by
@@ -339,7 +345,9 @@ long int ZSysFileSDL::Load(const char *pFileName, void *Ptr, long int Size, long
         }
         IOFilesystem_t *pZipFile = ZSysFile::GetZipFile(pszPath);
         size_t lPcSize = 0;
-        const uint8 *pPcData = pZipFile ? PcDataMember(pZipFile, pszPath, &lPcSize) : 0;
+        const uint8 *pPcData = pZipFile ? ModWorldMember(pZipFile, pszPath, &lPcSize) : 0;
+        if (!pPcData && pZipFile)
+            pPcData = PcDataMember(pZipFile, pszPath, &lPcSize);
         // pc_models: a disc scene's prims with the PC LOD 0 character meshes.
         bool bModels = false;
         if (!pPcData && pZipFile) {
@@ -402,6 +410,8 @@ void ZSysFileSDL::LoadWholeSceneZip(const char *pFileName)
 
 bool ZSysFileSDL::RemoveBig(const char *pFileName)
 {
+    if (SDL_strcasestr(pFileName, "OBM_Main.") || SDL_strcasestr(pFileName, "M01_Main."))
+        ModWorldRelease();
     PcDataReleaseArchive(0);
     if (!strchr(pFileName, ':') && !strchr(pFileName, '\\') && !strchr(pFileName, '/'))
         return ZSysFile::RemoveBig(pFileName);
@@ -604,7 +614,11 @@ public:
     virtual IOFSHandle_t *open(const char *pszName, IOFSAccess_t Access)
     {
         size_t lSize = 0;
-        const uint8 *pConverted = PcDataMember(m_pArchive, pszName, &lSize);
+        char szResource[DISC_NAME_SIZE];
+        pszName = ModWorldResource(pszName, szResource, sizeof(szResource));
+        const uint8 *pConverted = ModWorldMember(m_pArchive, pszName, &lSize);
+        if (!pConverted)
+            pConverted = PcDataMember(m_pArchive, pszName, &lSize);
         if (!pConverted || s_lNrHandles == PC_STREAM_HANDLES)
             return m_pArchive->open(pszName, Access);
         SPcStreamHandle *pHandle = static_cast<SPcStreamHandle *>(calloc(1, sizeof(SPcStreamHandle)));
@@ -701,9 +715,11 @@ bool IsMounted(LINKREFTAB *pBigFiles, const IOFilesystem_t *pArchive)
 
 IOFilesystem_t *ZSysFileSDL::GetZipFile(const char *pName)
 {
+    char szResource[DISC_NAME_SIZE];
+    pName = ModWorldResource(pName, szResource, sizeof(szResource));
     IOFilesystem_t *pArchive = ZSysFile::GetZipFile(pName);
     const char *pszDot = pName ? strrchr(pName, '.') : 0;
-    if (!pArchive || !PcDataActive() || !pszDot || SDL_strcasecmp(pszDot, ".prp") != 0)
+    if (!pArchive || (!PcDataActive() && !ModWorldActive()) || !pszDot || SDL_strcasecmp(pszDot, ".prp") != 0)
         return pArchive;
     // A slot whose archive is no longer mounted is free again: RemoveBig deletes
     // archives without telling the wrappers, and before this check the ninth

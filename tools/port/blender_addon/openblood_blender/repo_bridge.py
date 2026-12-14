@@ -71,6 +71,7 @@ def default_iso_path(root: Path) -> str:
         root / "Hitman - Blood Money (Europe).iso",
         root / "game.iso",
         root / "build" / "openbloodmoney.iso",
+        Path.home() / "projects" / "OpenBloodMoney" / "Hitman - Blood Money (Europe).iso",
     ]
     for c in candidates:
         if c.is_file():
@@ -97,9 +98,14 @@ def default_game_exe(root: Path) -> str:
 def resolve_iso(context=None) -> Path:
     root = ensure_sys_path(context)
     prefs = get_prefs(context)
+    if prefs and getattr(prefs, "pc_install", ""):
+        from tools.port.scene.pc_source import PcInstall, child
+        folder = _resolve_blender_path(prefs.pc_install)
+        child(folder, "Scenes")
+        return PcInstall(folder, resolve_game_exe(context))
     raw = (prefs.iso_path if prefs else "") or default_iso_path(root)
     if not raw:
-        raise RuntimeError("No PAL PS2 ISO configured. Set ISO Path in Add-on Preferences or the Open Blood Money panel.")
+        raise RuntimeError("Set Steam installation or PAL PS2 ISO in Add-on Preferences.")
     p = _resolve_blender_path(raw)
     if not p.is_file():
         raise RuntimeError(f"ISO not found: {p}")
@@ -178,7 +184,8 @@ def launch_playtest(
     reap_playtests()
     user_dir.mkdir(parents=True, exist_ok=True)
     config_path = user_dir / "obm.config.json"
-    config_path.write_text(json.dumps({"game": {"disc": str(iso), "version": "ps2"}}), encoding="utf-8")
+    game = {"pc_install": str(iso), "version": "pc"} if Path(iso).is_dir() else {"disc": str(iso), "version": "ps2"}
+    config_path.write_text(json.dumps({"game": game}), encoding="utf-8")
     mods_parent = mod_dir.parent
     env = dict(os.environ)
     env["OPENBLOOD_USER_DIR"] = str(user_dir)
@@ -187,7 +194,7 @@ def launch_playtest(
     env["OPENBLOOD_ENABLE_MOD"] = mod_id
     env["OPENBLOOD_LAUNCHER_PLAY"] = "quick"
     env["OPENBLOOD_LAUNCHER_MISSION"] = str(mission_slot)
-    env["OPENBLOOD_NO_MOVIES"] = "1"
+    env.pop("OPENBLOOD_NO_MOVIES", None)
     if extra_env:
         env.update(extra_env)
     proc = subprocess.Popen([str(game_exe)], cwd=str(game_exe.parent), env=env)

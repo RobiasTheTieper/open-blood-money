@@ -77,7 +77,9 @@ obm.on("frame", function()
 end)
 ```
 
-`levels` entries (`id`, `title` and `base_scene` are required, or the entry is skipped):
+For [standalone worlds](levels/packages.md), supply `id`, `title`, `world` (a GLB path) and `mission` (a Lua path) in each `levels` entry. `briefing` is optional. Paths are relative to the owning mod. Enabling or disabling a mod adds or removes all its levels together.
+
+The following fields describe older scene remixes. Keep `base_scene`, `scene_code`, `mission_slot` and `recipe` out of standalone entries.
 
 | Field | Meaning |
 | --- | --- |

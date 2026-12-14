@@ -3,11 +3,11 @@
 A level's mission is a Lua file in the level mod, `levels/<level id>/mission.lua`. The
 port's Lua mod runtime runs it while the level is played, and a standard library,
 `obm.mission.define`, turns a table of targets, exits, objectives and events into a
-working mission. The base mission’s scene scripts are compiled into the port from `src/scripts/`.
+working mission. Standalone levels declare `world` and `mission` in [mod.json](packages.md). Use `WorldExit` for the standard exit action and omit `cutsequence`.
 
 See [Level missions](../lua.md#level-missions) for the Lua runtime and [API reference](../api.md) for individual functions.
 
-## A complete mission
+## Legacy scene example
 
 The Contract (`tools/port/scene/specs/contract.json`, mission file
 `tools/port/scene/levels/contract/mission.lua`):

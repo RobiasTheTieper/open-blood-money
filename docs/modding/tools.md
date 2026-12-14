@@ -19,7 +19,7 @@ F12 in game opens the mod console, with or without mods. It has:
 - The F10 or Shift+F1 debug overlay's **Mods** tab shows what each mod costs per frame: its Lua time (average, peak and a graph of the last 120 frames, with a breakdown by event and hook), the engine's calls into it, its live Lua memory and its errors (`docs/development/port/debug-ui.md`).
 - `--no-mods` starts without any user mod, to tell whether a problem comes from a mod.
 - To change a built-in mod, copy `port/builtin_mods` and point `OPENBLOOD_BUILTIN_MODS_DIR` at the copy; F6 reloads it like any mod.
-- `obm.log` and the errors also go to the SDL log, which the debug overlay's **Log** tab lists. On Windows the game opens no terminal; start it with `--console` to have the log in one too.
+- `obm.log` and the errors also go to the SDL log, which the debug overlay's **Log** tab lists and `log.txt` in the user directory keeps. On Windows the game opens no terminal; start it with `--console` to have the log in one too.
 
 ## Environment variables and command line
 
@@ -29,7 +29,7 @@ F12 in game opens the mod console, with or without mods. It has:
 | `OPENBLOOD_MODS_DIR=<folder>` | An extra folder searched for mods first |
 | `OPENBLOOD_BUILTIN_MODS_DIR=<folder>` | Loads the built-in mods from this folder instead of the one beside the executable |
 | `OPENBLOOD_BUNDLED_MODS_DIR=<folder>` | Loads the mods shipped for the MODS screen from this folder instead of the `bundled_mods` beside the executable |
-| `--user-dir <folder>`, `OPENBLOOD_USER_DIR=<folder>` | Uses that folder as the user directory (`obm.config.json`, `*.obmprofile.json`, `mods/`, `contracts/`, `mod_saves/`, `crash.txt`), so a test run leaves the player's own untouched. It is created if missing; falls back to the platform directory if not writable. |
+| `--user-dir <folder>`, `OPENBLOOD_USER_DIR=<folder>` | Uses that folder as the user directory (`obm.config.json`, `*.obmprofile.json`, `mods/`, `contracts/`, `mod_saves/`, `crash.txt`, `log.txt`), so a test run leaves the player's own untouched. It is created if missing; falls back to the platform directory if not writable. |
 | `--print-user-dir` | Prints the resolved user directory and exits |
 | `OPENBLOOD_ENABLE_MOD=<id>[,<id>...]` | Enables these mods for this run |
 | `OPENBLOOD_ONLY_MODS=1` | Turns every mod off for this run before `OPENBLOOD_ENABLE_MOD` and `OPENBLOOD_GAMEMODE` apply |
