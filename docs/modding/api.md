@@ -418,7 +418,7 @@ The drawing functions draw only inside `hud_draw`; elsewhere they do nothing.
 
 | Function | Returns and description |
 | --- | --- |
-| `obm.hud.size()` | `{ w, h, scale }` of the game picture, with `pixel`, one screen pixel in HUD units (0.5 on a 2x display), `dp`, one Android density-independent pixel in HUD units (the display's scale over its pixel density), and `touch` and `left_handed` |
+| `obm.hud.size()` | `{ w, h, scale }` of the game picture, with `pixel`, one screen pixel in HUD units (0.5 on a 2x display), `dp`, one Android density-independent pixel in HUD units (the display's scale over its pixel density), and `touch` and `left_handed`. When touch controls are active, `touch_tablet` is true for the tablet layout and false for the phone layout. |
 | `obm.hud.rect(x, y, w, h, rgb [, alpha=1])` | Filled rectangle |
 | `obm.hud.rect_outline(x, y, w, h, rgb [, alpha=1, thickness=1.5])` | Rectangle outline |
 | `obm.hud.band(x, y, w, h [, alpha=1])` | The game's dark band with red rules |

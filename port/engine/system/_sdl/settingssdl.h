@@ -147,6 +147,7 @@ struct STouchPresetSDL {
     float opacity[TOUCH_BTN_LAYOUT_LAST + 1];
 };
 
+constexpr float DEFAULT_TOUCH_OPACITY = 0.72f;
 // Reprisal's layout editor scales by 10 % between 50 % and 200 % and sets the
 // opacity in 5 % steps down to about 5 %.
 constexpr float TOUCH_BUTTON_SCALE_MIN = 0.5f;

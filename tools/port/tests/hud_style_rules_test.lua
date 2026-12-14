@@ -71,6 +71,11 @@ do
   local touch = Rules.layout(1280, 960, Rules.ui_scale(1280, 960), 2, true, false).minimap
   near(touch.x + touch.w, 1280 - m.x, "phone touch right inset")
   near(touch.y, m.x, "phone touch top inset")
+  local wide = Rules.ui_scale(2340, 1080)
+  near(Rules.layout(2340, 1080, wide, 3, true, true).minimap.x, 56.25, "wide phone touch inset")
+  near(Rules.layout(2340, 1080, wide, 2, true, true).minimap.x, 40, "540 dp tablet touch inset")
+  near(Rules.layout(2340, 1080, wide, 2, true, true, false).minimap.x, 56.25, "forced phone layout")
+  near(Rules.layout(2340, 1080, wide, 3, true, true, true).minimap.x, 40, "forced tablet layout")
   local heli = { type_id = 22, kind = "helicopter", ref = 8, current = true }
   local animals = { type_id = 15, kind = "animal", ref = 9, current = true }
   local icons = Rules.map_icons({ heli, animals }, nil, 0)

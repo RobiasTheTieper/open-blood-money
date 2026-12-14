@@ -158,8 +158,9 @@ bottom left, where the PC's health frame was.
   desktop's stand-in for Android's `dpi / 160`, so on most monitors 200dp is under 23% and the
   minimap takes the 23% minimum. The PC has no display cut-out, so `notch_adjust` does nothing.
   The left-handed touch layout moves the minimap to the top left. The minimap inset uses
-  the phone scale when the shorter screen side is under 600 dp, following the touch controls'
-  device classification. At 1280 × 960 and 320 dpi the square is 316.8 pixels wide with a
+  the phone scale up to and including 480 dp of window height. With touch active the HUD
+  uses the touch layout's device class even when the picture is letterboxed.
+  At 1280 × 960 and 320 dpi the square is 316.8 pixels wide with a
   37.5-pixel inset. The visible disc has radius 123 pixels and centre (196, 757).
 
 ### The four-times assets

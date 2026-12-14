@@ -455,11 +455,13 @@ until the finger lifts, so nothing else receives it. It draws nothing.
 
 ### Opacity and fades
 
-Each element has a current, maximum and minimum opacity (0–255). At load the current opacity is
-max(min, canvas `minOpacity`) unless the maximum is 0 (`0x1fd7cc4`; *inferred* reading). Touch
-down fades to the maximum over `fadeInDuration`; touch up waits `fadeOutDelay` then fades to the
-minimum over `fadeOutDuration` (`0x1fc3314`, `0x1fc3514`). The shipped durations are 0, so
-changes are immediate.
+The loader (`0x1fd7cc4`) takes the maximum opacity from the colour alpha unless an explicit
+maximum overrides it. The buttons and fixed camera stick inherit the canvas minimum of 96,
+a maximum of 153, 0.5 s fades and a 2.5 s delay before dimming. The pressed image changes
+immediately. A touch brightens the control and lifting starts the delay. Reversing a fade
+partway through shortens the remaining duration (`0x1fc3314`, `0x1fc3514`).
+The move stick overrides these defaults with minimum 0 and zero fade times. In the pickup
+layout it instead stays at 153. Confirm and Cancel stay at 255.
 
 ### Haptics
 
@@ -528,10 +530,11 @@ the trackpad settings are re-applied.
 | `inventory` | hidden while dragging a body or in movement states 10–15, 17, 18, 23; prefix `holster_` when an item is in the right hand, else the ready-up icon |
 | `instinct` | `AllowInstinctMode` on and Instinct not blocked (`hitman+0x1160` == 0) |
 
-The movement-state ids are Hitman's move-state ids read through two virtual calls; they were not
-mapped to `src/` names. The flag setters for disguise, place, retrieve, binocular zoom, scope ×2,
-the skip-death and the inject/detonate/strangle flags were not found in decompiled code, so those
-meanings come from how the refresh uses them (*inferred*).
+The movement IDs match `ZHM3MOVEMENTS` in `src/hitman3/characters/zhitman3.h`. Climbing a
+wall (10), ladder (17) or drainpipe (18) leaves crouch available for fast descent. Wall hug
+through pull-up (11–15) and balcony jump (23) hide it. The meanings of disguise, place,
+retrieve, binocular zoom, scope ×2, skip-death, inject, detonate and strangle are *inferred*
+from the refresh code. Their setters remain unidentified.
 
 ### The Fire icon
 
@@ -800,17 +803,24 @@ gestures. The Reprisal layout matches as follows.
   `VCPLayoutPickupMenu` are copied as data (`s_aVcpPlacements`): anchor, alignment, x and y,
   their `_phone` variants and the left-handed mirroring (x negated, left and right swapped,
   `ignoreLH` kept), on Feral's canvas (1920 wide up to 16:9, else 1080 tall). The phone or
-  tablet variant follows the window: a shorter side of at least 600 density-independent pixels
-  is a tablet (Reprisal reads `DeviceIsTablet` from Java). `controls.touch_vcp_layout` picks
-  Default or Higher (the launcher's **Reprisal touch layout**); `touch_left_handed` mirrors.
-  Buttons are hit as squares with no margin, as Reprisal's are; the port draws its own discs and
-  icons, since the textures' look is not reproduced. `OPENBLOOD_TOUCH_FORM=phone` (or `tablet`)
+  tablet variant follows the Android activity's `isMachineTablet` flag. Its initialisation in
+  `com/feralinteractive/framework/f0` divides window height by display density and tests for
+  strictly more than 480 dp. The port uses SDL's equivalent scale on both mobile platforms.
+  `controls.touch_vcp_layout` picks Default or Higher and `touch_left_handed` mirrors the layout.
+  The editor and gameplay use square hit areas. Only one finger can own a button.
+  The port draws the icons and discs in `touchicons.h`. It paints the shapes into the
+  ImGui atlas on first use so overlapping shapes fade together. No Reprisal textures
+  are loaded or distributed. The circular rim is 5/140 of the diameter, and
+  pressing shrinks the artwork to 90% without shrinking the hit area. Square utility buttons
+  shrink to 218/256 of their size. The global opacity slider scales the fades described above.
+  `OPENBLOOD_TOUCH_FORM=phone` (or `tablet`)
   forces the variant, to check a phone's layout on a desktop; the layouts were checked in the
   game at 2400×1080, 1920×1080 and 1440×1080 in both variants.
 - **Map button and minimap deadzone.** The port works out the touch version of `osd.xml` as the
   Reprisal HUD draws it (`QueryReprisalHud`, the same rule as `hud_style`'s `Rules.layout`).
   With the HUD's **Minimap** on, the map button is an unseen square over the minimap's central
-  80 %, Reprisal's `minimapdeadzone`; with it off, the map button's top left goes to the
+  80 %, Reprisal's `minimapdeadzone`. Both the HUD and hit area scale the 40-unit inset
+  against a width of 1366 on phones and 1920 on tablets. With it off, the map button's top left goes to the
   `minimap_button` point under the bars (15 px right of the bars group's top centre, 90 px below
   40 % of its height), clear of the compass. Which of the two applies follows the HUD's
   **Minimap** option: the Reprisal HUD hides the game's compass and draws its own, so the
@@ -838,13 +848,16 @@ gestures. The Reprisal layout matches as follows.
   the inventory and the lists, and dropped for the map, cut sequences and death.
 - **Action Area.** A touch that no button took (trackpad, stick or neither), which moves at most
   20 pixels and lifts within 0.5 s, performs Hitman's action (Cross), or, when his action is none,
-  place or retrieve, picks up (Circle).
+  place or retrieve, picks up (Circle). With gaze interactions enabled, pickup requires a
+  target from the same gaze check that supplied the displayed action.
 - **FeralClaw.** Three fingers whose centroid moves 20 pixels (the pan begins), and is 50 or more
   from where they landed when the first lifts within 0.2 s of that, press Start. The fingers keep
   working their controls; the weapon-panel zone and the port's three-finger tap are gone.
 - **Scenes and rules.** Peephole (only the camera control), binoculars, scope, closet and default
   scenes show Reprisal's lists. Reload shows only with a firearm, spare clips and room in the
-  clip; Fire is one button pair whose icon follows the item (coin, cartridge, syringe, fist);
+  clip. Both Fire buttons use the same icon. A coin takes precedence over throw aim
+  (`IsThrowingStuff`), then the syringe, active remote, firearm, wire and fist follow.
+  The inventory arrow follows the right hand, including when only the left hand is occupied.
   Disguise and Place/Retrieve have their buttons when the action is a disguise, a place or a
   retrieve; Throw needs a throwable that is neither a coin nor a gun; dragging a body hides the
   inventory, crouch and view buttons; with Lock-on aim assist the left Fire button shows only in
@@ -863,16 +876,17 @@ What still differs:
   Closing the binoculars presses Square, the port's way out; the scope's zoom toggle steps D-pad
   up, then down. Throw keeps the port's held L3 (Reprisal's throw mode is not in the touch path),
   and with several pickups the pickup button holds Circle to open the game's list (Reprisal opens
-  its wheel). The pickup-menu layout places Confirm and Cancel; the port's list needs its Up and
-  Down buttons, set where that layout's stick is.
+  its wheel). The pickup layout places the stick and Confirm and Cancel as in Reprisal.
+  Moving the stick past half its vertical output steps the port's list up or down. The
+  other action lists keep their Up and Down buttons.
 - The trackpad's scale into the camera is in `feraltouch.cfg`: the port multiplies the axes by
   0.022, which turns a slow drag at the default levels as far as its earlier look did. The
   lock-on target switch by a trackpad flick is not done.
 - Unresolved points keep the port's behaviour: the floating zone and the trackpad are mirrored in
   left-handed layouts; the minimap opens the map from an unseen button over it (its deadzone);
   a touch on the stick or the camera stick can tap the Action Area, a button's cannot, and a tap
-  counts while another finger holds a control. The Action Area's pickup does not test for a
-  gazed object (Reprisal's G), which lives in the gaze code; any pickup in the list counts.
+  counts while another finger holds a control. With gaze interactions off, any pickup in
+  the list counts.
 - Which input shows. Reprisal picks its input mode when devices are added or removed
   (`0x14e99c8`, Java `FeralInputDeviceDetector`), not from the last device used: any connected
   controller (a handheld's built-in pad included, unless its vendor id is 0) gives pad mode and
@@ -882,21 +896,22 @@ What still differs:
   use, until the next touch), **On** is `ForceTouchControls`. There is no prompt, and with **On**
   the pad still works alongside. Reprisal's touch mode clears the "pad game" flag; the port keeps
   it set, since its virtual stick reaches 47 through the pad.
-- Rules that need flags the port does not have: the movement states that hide Fire, crouch, view
-  and inventory, the hideout (journal and map), Instinct's block, the zoom flag of the
+- Rules that need flags the port does not have include Instinct's block, the zoom flag of the
   binoculars, the new-intel journal icon, the skip-death button (the port's death screen keeps
-  its own), and Fire's throw-aim, detonate and strangle prefixes.
-- The fades, haptic envelopes, sounds and the `VCPPreviewPad` preview are not reproduced; the
-  port keeps its own haptics and opacity option. Stick options and the layout choice are global,
-  not per preset, and scale and opacity apply to every scene a button appears in.
+  its own). The port infers Fire's contextual variants from the current action and items.
+  The remote checks for a planted bomb. The syringe and wire use the held item, so
+  target-dependent changes may still differ.
+- Both sticks give feedback on contact and on crossing 90% of the radius outwards. The port
+  maps these events and button presses to native haptic presets. The precise vibration
+  envelopes, sounds and the `VCPPreviewPad` preview remain different. Stick options and the
+  layout choice are global. Scale and opacity apply to every scene a button appears in.
 - The port clamps controls into the window's safe area.
 
 ## Unresolved
 
 - The contents of `feraltouch.cfg`, so the exact game action behind each controller element.
 - The setters of several context flags (disguise, place, retrieve, inject, detonate, strangle,
-  binocular zoom, scope ×2, skip death) and the movement-state ids that hide Fire, crouch, view
-  and inventory.
+  binocular zoom, scope ×2, skip death).
 - The effect of the stick options' tap-action toggle and of `EnableVCPDebug`.
 - Whether the floating zone of the move stick is mirrored with the stick in left-handed layouts
   (the x offset of `initialrange` is not negated in the code read).

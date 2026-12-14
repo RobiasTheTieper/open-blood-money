@@ -15,4 +15,7 @@ void ModLuaRegisterInstinct(lua_State *L);
 // ZHitman3::GetNearestActionObject's nearest one in front.
 void PortGazeUpdateActionControl();
 
+// Use the same gaze result as the displayed action, without another scene query.
+bool PortGazeAllowsTapPickup();
+
 #endif

@@ -1110,6 +1110,11 @@ void PortGazeUpdateActionControl()
     static_cast<ZHM3ActionControl *>(pHitman)->Update(GazedAction(pHitman));
 }
 
+bool PortGazeAllowsTapPickup()
+{
+    return !GazeEnabled() || (s_Instinct.bGazeValid && GeomOfRef(s_Instinct.rGazed));
+}
+
 static bool IsHitmansOwn(const ZGEOM *pGeom, ZHitman3 *pHitman)
 {
     return pGeom && (pGeom == pHitman->GetLHandItem() || pGeom == pHitman->GetRHandItem());

@@ -253,6 +253,8 @@ ob_port_host_test(openblood_touch_controls_test touch_controls_test.cpp
         engine/system/_sdl/userfiles.cpp
     LIBS openblood_minizip ZLIB::ZLIB m)
 
+ob_port_host_test(openblood_touch_icons_test touch_icons_test.cpp LIBS openblood_imgui m)
+
 # The modern controller layout's translator (sysinputsdl.h), header only.
 ob_port_host_test(openblood_modern_pad_test modern_pad_test.cpp)
 

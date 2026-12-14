@@ -164,12 +164,13 @@ end
 -- picks the touch version (0), else the keyboard and mouse or gamepad one
 -- (1, 2). mirror (the port's left-handed touch layout) moves the minimap to
 -- the top left. The PC has no display cut-out, so notch_adjust does nothing.
-function Rules.layout(w, h, s, dp, touch, mirror)
+function Rules.layout(w, h, s, dp, touch, mirror, touch_tablet)
   local L = {}
   -- MinimapGroup: 200dp high, clamped to 23-33% of the screen height, square.
   local d = clamp(200 * dp, 0.23 * h, 0.33 * h)
-  -- Same device class threshold as the port's touch controls.
-  local phone = dp > 0 and math.min(w, h) / dp < 600
+  -- The touch layout follows the whole window, even with a letterboxed picture.
+  local phone = dp > 0 and h / dp <= 480
+  if touch and touch_tablet ~= nil then phone = not touch_tablet end
   local inset = 40 * (phone and Rules.ui_scale(w, h, PHONE_UI_WIDTH) or s)
   if touch then
     local x = mirror and inset or w - inset - d

@@ -96,6 +96,28 @@ struct SPulseState {
     int32 lGapFrames;
 };
 
+// The button and fixed stick templates inherit the loader's 0.5 s fades
+// and 2.5 s release delay. A short tap can finish between two polls.
+struct SVcpFade {
+    float fAmount;
+    float fDelay;
+
+    void Touch() { fDelay = 2.5f; }
+
+    void Step(bool bHeld, float fDt)
+    {
+        if (bHeld)
+            Touch();
+        const float fBrighten = SDL_min(fDt, fDelay);
+        if (!bHeld)
+            fDelay -= fBrighten;
+        fAmount = SDL_min(1.0f, fAmount + fBrighten * 2.0f);
+        fAmount = SDL_max(0.0f, fAmount - (fDt - fBrighten) * 2.0f);
+    }
+
+    float Alpha() const { return (96.0f + (153.0f - 96.0f) * fAmount) / 255.0f; }
+};
+
 struct STouchCoreState {
     int32 lForceSupported; // -1 = platform default/env, 0 = off, 1 = on
     bool bGamepadConnected;
@@ -111,6 +133,8 @@ struct STouchCoreState {
 
     STouchButtonRectSDL aButtons[TOUCH_BTN_COUNT];
     float afButtonPress[TOUCH_BTN_COUNT];
+    SVcpFade aButtonFade[TOUCH_BTN_LAYOUT_LAST + 1];
+    SVcpFade LookFade;
     STouchStickStateSDL Stick;
     STouchStickStateSDL LookStick;
 
@@ -540,6 +564,15 @@ static void VcpPlaceStick(STouchStickStateSDL &St, EVcpControl eControl, bool bV
         St.fOriginX = St.fThumbX = fX;
         St.fOriginY = St.fThumbY = fY;
     }
+    if (eControl == VCP_MOVE_STICK || eControl == VCP_MENU_STICK) {
+        const STouchViewportSDL &V = s_Touch.Viewport;
+        const bool bMirror = eControl == VCP_MOVE_STICK && Settings().bTouchLeftHanded;
+        const float fHome = bMirror ? V.fWidth - fX : fX;
+        const float fLeft = fHome + (V.bTablet ? VCP_STICK_ZONE_X : VCP_STICK_ZONE_X_PHONE) * s_Touch.fCanvasScale;
+        const float fRight = fLeft + VCP_STICK_ZONE_WIDTH * V.fWidth;
+        s_Touch.fStickZoneX0 = bMirror ? V.fWidth - fRight : fLeft;
+        s_Touch.fStickZoneX1 = bMirror ? V.fWidth - fLeft : fRight;
+    }
 }
 
 // The player's hidden flags, scales, opacities and offsets (fractions of the
@@ -585,26 +618,25 @@ static void ComputeReprisalLayout()
     const bool bScope = !bKeyhole && !bBinoculars && C.bScoped;
     const bool bCloset = !bKeyhole && !bBinoculars && !bScope && C.bInCloset;
     const bool bDefault = !bKeyhole && !bBinoculars && !bScope && !bCloset;
+    // Reprisal's two movement tests. Crouch stays available for fast
+    // descent on a climbing wall (10), ladder (17) or drainpipe (18).
+    const bool bHideCrouch = (C.lMovement >= 11 && C.lMovement <= 15) || C.lMovement == 23;
+    const bool bHandsBusy = bHideCrouch || C.lMovement == 10 || C.lMovement == 17 || C.lMovement == 18;
 
     // VCPAimInputStyle: the trackpad (Trackpad-Style) or the camera stick
     // (Joystick-Style); the closet scene has no camera stick.
     VcpPlaceStick(s_Touch.Stick, VCP_MOVE_STICK, bDefault || bScope || bBinoculars);
     VcpPlaceStick(s_Touch.LookStick, VCP_CAMERA_STICK, S.bTouchStickLook && !bCloset);
     s_Touch.bTrackpadVisible = !S.bTouchStickLook;
-    const float k = s_Touch.fCanvasScale;
-    const float fHome = S.bTouchLeftHanded ? V.fWidth - s_Touch.Stick.fHomeX : s_Touch.Stick.fHomeX;
-    const float fZoneX0 = fHome + (V.bTablet ? VCP_STICK_ZONE_X : VCP_STICK_ZONE_X_PHONE) * k;
-    const float fZoneX1 = fZoneX0 + VCP_STICK_ZONE_WIDTH * V.fWidth;
-    s_Touch.fStickZoneX0 = S.bTouchLeftHanded ? V.fWidth - fZoneX1 : fZoneX0;
-    s_Touch.fStickZoneX1 = S.bTouchLeftHanded ? V.fWidth - fZoneX0 : fZoneX1;
     s_Touch.fTrackpadX0 = S.bTouchLeftHanded ? 0.0f : V.fWidth * (1.0f - VCP_TRACKPAD_WIDTH);
     s_Touch.fTrackpadX1 = S.bTouchLeftHanded ? V.fWidth * VCP_TRACKPAD_WIDTH : V.fWidth;
 
     if (bDefault || bCloset) {
         VcpSquare(TOUCH_BTN_PAUSE, VCP_PAUSE, "PAUSE");
-        VcpSquare(TOUCH_BTN_BRIEFING, VCP_JOURNAL, "BRIEF");
+        if (!C.bHideout)
+            VcpSquare(TOUCH_BTN_BRIEFING, VCP_JOURNAL, "BRIEF");
     }
-    if (bDefault || bScope || bCloset) {
+    if (!C.bHideout && (bDefault || bScope || bCloset)) {
         if (C.bCompassVisible) {
             // Without the minimap Reprisal moves the map button onto the HUD's
             // minimap_button point, under the bars (0x14ec8e0), its top left
@@ -644,7 +676,7 @@ static void ComputeReprisalLayout()
         }
         if (C.bCanDisguise)
             VcpCircle(TOUCH_BTN_DISGUISE, VCP_DISGUISE, "DISGUISE");
-        if (!C.bDragging)
+        if (!C.bDragging && !bHandsBusy)
             VcpCircle(TOUCH_BTN_HOLSTER, VCP_INVENTORY, "HOLSTER");
         if (C.bHasInstinct)
             VcpCircle(TOUCH_BTN_INSTINCT, VCP_INSTINCT, "INSTINCT", s_Touch.bInstinctToggled, s_Touch.bInstinctToggled);
@@ -654,17 +686,19 @@ static void ComputeReprisalLayout()
     if (bDefault || bScope) {
         // With Lock-on, the left Fire button shows only in first person and
         // through a scope.
-        if (!C.bLockon || C.bFirstPerson || bScope)
-            VcpCircle(TOUCH_BTN_FIRE_LEFT, VCP_FIRE_LEFT, "FIRE", C.bHasWeapon);
-        VcpCircle(TOUCH_BTN_FIRE, VCP_FIRE_RIGHT, "FIRE", C.bHasWeapon || bScope);
+        if (!bHandsBusy) {
+            if (!C.bLockon || C.bFirstPerson || bScope)
+                VcpCircle(TOUCH_BTN_FIRE_LEFT, VCP_FIRE_LEFT, "FIRE", C.bHasWeapon);
+            VcpCircle(TOUCH_BTN_FIRE, VCP_FIRE_RIGHT, "FIRE", C.bHasWeapon || bScope);
+        }
         if (C.bCanReload)
             VcpCircle(TOUCH_BTN_RELOAD, VCP_RELOAD, "RELOAD");
-        if (!C.bDragging)
+        if (!C.bDragging && !bHandsBusy)
             VcpCircle(TOUCH_BTN_CAMERA, VCP_VIEW, "VIEW");
     }
     if (bScope)
         VcpCircle(TOUCH_BTN_ZOOM_IN, VCP_TOGGLE_ZOOM, s_Touch.bScopeZoomed ? "2X" : "5X", true);
-    if ((bDefault || bScope || bBinoculars) && !C.bDragging) {
+    if ((bDefault || bScope || bBinoculars) && !C.bDragging && !bHideCrouch) {
         const bool bCrouched = C.bCrouching || s_Touch.bSneakToggled;
         VcpCircle(TOUCH_BTN_SNEAK, VCP_CROUCH, "SNEAK", bCrouched, bCrouched);
     }
@@ -676,20 +710,29 @@ static void ComputeReprisalLayout()
     ApplyVcpCustomisation();
 }
 
-// The pickup and action lists in the Reprisal layout: VCPLayoutPickupMenu's
-// Confirm and Cancel. Reprisal's wheel follows its move stick; the port's
-// lists are the game's, so Up and Down sit where that stick would be.
+static bool ReprisalPickupMenu()
+{
+    const STouchContextSDL &C = s_Touch.Context;
+    return C.bReprisalLayout && C.eMode == TOUCH_MODE_ACTION_LIST && C.bPickupListOpen;
+}
+
+// The pickup layout has its own stick. Other lists keep their Up/Down buttons.
 static void ComputeVcpListLayout()
 {
     const STouchViewportSDL &V = s_Touch.Viewport;
     VcpSquare(TOUCH_BTN_LIST_CONFIRM, VCP_MENU_CONFIRM, "CONFIRM");
     s_Touch.aButtons[TOUCH_BTN_LIST_CONFIRM].bHighlighted = true;
     VcpSquare(TOUCH_BTN_LIST_CANCEL, VCP_MENU_CANCEL, "CANCEL");
-    float fX, fY, fW, fH;
-    VcpPlace(VCP_MENU_STICK, &fX, &fY, &fW, &fH);
-    const float fR = (V.bTablet ? 35.0f : 56.0f) * s_Touch.fCanvasScale * Clampf(Settings().fTouchScale, 0.7f, 1.4f);
-    SetCircleButton(TOUCH_BTN_LIST_UP, fX, fY - fR * 1.3f, fR, 0.95f, "UP");
-    SetCircleButton(TOUCH_BTN_LIST_DOWN, fX, fY + fR * 1.3f, fR, 0.95f, "DOWN");
+    if (ReprisalPickupMenu()) {
+        VcpPlaceStick(s_Touch.Stick, VCP_MENU_STICK, true);
+        s_Touch.Stick.fAlpha = 153.0f / 255.0f;
+    } else {
+        float fX, fY, fW, fH;
+        VcpPlace(VCP_MENU_STICK, &fX, &fY, &fW, &fH);
+        const float fR = (V.bTablet ? 35.0f : 56.0f) * s_Touch.fCanvasScale * Clampf(Settings().fTouchScale, 0.7f, 1.4f);
+        SetCircleButton(TOUCH_BTN_LIST_UP, fX, fY - fR * 1.3f, fR, 0.95f, "UP");
+        SetCircleButton(TOUCH_BTN_LIST_DOWN, fX, fY + fR * 1.3f, fR, 0.95f, "DOWN");
+    }
     ClampButtonsToSafeArea(V.fSafeLeft, V.fSafeTop, V.fWidth - V.fSafeRight, V.fHeight - V.fSafeBottom);
 }
 
@@ -1002,11 +1045,7 @@ static bool ReprisalGameplay()
 // draws them as discs.
 static bool VcpButtonContains(const STouchButtonRectSDL &B, float fX, float fY)
 {
-    if (!B.bVisible || !B.bEnabled || B.fAlpha <= 0.01f)
-        return false;
-    if (B.bCircle)
-        return SDL_fabsf(fX - B.fX) <= B.fW && SDL_fabsf(fY - B.fY) <= B.fH;
-    return fX >= B.fX && fX <= B.fX + B.fW && fY >= B.fY && fY <= B.fY + B.fH;
+    return B.bVisible && B.bEnabled && B.fAlpha > 0.01f && B.ContainsVcpPoint(fX, fY);
 }
 
 static ETouchButtonIdSDL HitTestButton(float fX, float fY)
@@ -1014,7 +1053,7 @@ static ETouchButtonIdSDL HitTestButton(float fX, float fY)
     ETouchButtonIdSDL eBest = TOUCH_BTN_NONE;
     float fBestDistSq = 1e30f;
     const float fPad = 6.0f * SDL_max(s_Touch.fUnit, 0.75f);
-    const bool bVcp = ReprisalGameplay();
+    const bool bVcp = ReprisalGameplay() || ReprisalPickupMenu();
 
     for (int32 i = 0; i < TOUCH_BTN_COUNT; i++) {
         const STouchButtonRectSDL &B = s_Touch.aButtons[i];
@@ -1170,6 +1209,15 @@ static void ReleaseStick()
     s_Touch.Stick.fMagnitude = 0.0f;
 }
 
+static void ReleaseLookStick()
+{
+    STouchStickStateSDL &St = s_Touch.LookStick;
+    St.bActive = false;
+    St.fOriginX = St.fThumbX = St.fHomeX;
+    St.fOriginY = St.fThumbY = St.fHomeY;
+    St.fAxisX = St.fAxisY = St.fMagnitude = 0.0f;
+}
+
 static bool ButtonSupportsCameraDrag(ETouchButtonIdSDL eButton)
 {
     return IsTouchFireButton(eButton) || eButton == TOUCH_BTN_THROW;
@@ -1213,7 +1261,15 @@ static void HandleModeTransition(ETouchModeSDL eOld, ETouchModeSDL eNew)
         s_Touch.bClawTracking = false;
         s_Touch.fTrackSumX = s_Touch.fTrackSumY = s_Touch.fTrackSpeedSum = 0.0f;
         s_Touch.lTrackSamples = 0;
-        ReleaseStick();
+    }
+    // A stick belongs to the scene that accepted it. In particular the
+    // pickup stick must never move the player when the menu closes.
+    ReleaseStick();
+    ReleaseLookStick();
+    if (eOld == TOUCH_MODE_ACTION_LIST) {
+        SDL_zero(s_Touch.aPulses[PAD_UP]);
+        SDL_zero(s_Touch.aPulses[PAD_DOWN]);
+        SDL_zero(s_Touch.aPulses[PAD_TRIANGLE]);
     }
     if (eNew == TOUCH_MODE_MOVIE)
         s_Touch.fSkipPromptTimer = 0.0f;
@@ -1514,6 +1570,14 @@ static void UpdateVcpStick(STouchStickStateSDL &St, const STouchStickSDL &Cfg, f
     float fDy = fY - St.fOriginY;
     const float fRadius = SDL_max(St.fRadius, 1.0f);
     const float fDist = Hypotf(fDx, fDy);
+    // Both sticks engage on contact and give stronger feedback each time
+    // the finger crosses 90% of the radius outwards (before deadzones).
+    if (!St.bActive) {
+        St.bActive = true;
+        TriggerHaptic(TOUCH_HAPTIC_TAP);
+    } else if (fDist >= 0.9f * fRadius && Hypotf(St.fThumbX - St.fOriginX, St.fThumbY - St.fOriginY) < 0.9f * fRadius) {
+        TriggerHaptic(TOUCH_HAPTIC_HEAVY);
+    }
     if (fDist > fRadius) {
         fDx *= fRadius / fDist;
         fDy *= fRadius / fDist;
@@ -1529,13 +1593,19 @@ static void UpdateVcpStick(STouchStickStateSDL &St, const STouchStickSDL &Cfg, f
     St.fMagnitude = SDL_min(Hypotf(St.fAxisX, St.fAxisY), 1.0f);
 }
 
-static void ReleaseLookStick()
+static void UpdateVcpMoveStick(float fX, float fY)
 {
-    STouchStickStateSDL &St = s_Touch.LookStick;
-    St.bActive = false;
-    St.fOriginX = St.fThumbX = St.fHomeX;
-    St.fOriginY = St.fThumbY = St.fHomeY;
-    St.fAxisX = St.fAxisY = St.fMagnitude = 0.0f;
+    STouchStickStateSDL &St = s_Touch.Stick;
+    const float fPrevious = St.fAxisY;
+    UpdateVcpStick(St, Settings().touchSticks[TOUCH_STICK_MOVE], fX, fY);
+    if (ReprisalPickupMenu()) {
+        // The port's pickup list consumes MenuUp/MenuDown taps, one per
+        // deflection. Only the vertical component changes the selection.
+        if (St.fAxisY > 0.5f && fPrevious <= 0.5f)
+            QueuePulse(PAD_DOWN);
+        if (St.fAxisY < -0.5f && fPrevious >= -0.5f)
+            QueuePulse(PAD_UP);
+    }
 }
 
 // CFeralVCPTrackpad: a new touch clears the history and the time of the last
@@ -1683,7 +1753,7 @@ static void VcpActionAreaTap(const SFingerTrack &F, uint64 lNowMs, bool bCancele
     if (C.bTapAction) {
         QueuePulse(PAD_CROSS);
         TriggerHaptic(TOUCH_HAPTIC_TAP);
-    } else if (C.bHasPickup && !C.bCanDisguise) {
+    } else if (C.bTapPickup) {
         QueuePulse(PAD_CIRCLE);
         TriggerHaptic(TOUCH_HAPTIC_TAP);
     }
@@ -1692,7 +1762,10 @@ static void VcpActionAreaTap(const SFingerTrack &F, uint64 lNowMs, bool bCancele
 static void VcpButtonPress(SFingerTrack &F)
 {
     F.bVcp = true;
-    TriggerHaptic(IsTouchFireButton(F.eButton) ? TOUCH_HAPTIC_HEAVY : TOUCH_HAPTIC_TAP);
+    s_Touch.aButtonFade[F.eButton].Touch();
+    // Pause, journal and map use the short (20 ms) press, the others 40 ms.
+    const bool bShort = F.eButton == TOUCH_BTN_PAUSE || F.eButton == TOUCH_BTN_BRIEFING || F.eButton == TOUCH_BTN_MAP;
+    TriggerHaptic(bShort ? TOUCH_HAPTIC_TICK : TOUCH_HAPTIC_TAP);
 }
 
 // Hold actions, once a frame: the inventory button's after 0.3 s (open the
@@ -1915,6 +1988,8 @@ static void ReleaseForOtherInput()
         s_Touch.aFingers[i].eButton = TOUCH_BTN_NONE;
     SDL_zero(s_Touch.aPulses);
     SDL_zero(s_Touch.afVcpPulse);
+    SDL_zero(s_Touch.aButtonFade);
+    SDL_zero(s_Touch.LookFade);
     s_Touch.bClawTracking = false;
 }
 
@@ -1930,6 +2005,26 @@ void TouchControlsCoreSetGamepadConnected(bool bConnected)
 void TouchControlsCoreCanvas(const STouchViewportSDL &Viewport, float *pfWidth, float *pfHeight)
 {
     VcpCanvas(Viewport, pfWidth, pfHeight);
+}
+
+bool TouchControlsTablet()
+{
+    return s_Touch.Viewport.bTablet;
+}
+
+// Keep the tap target on the same osd.xml rectangle as Rules.layout. The
+// phone inset scales against 1366 x floor(1366 / (16/9)), the bars against 1920.
+void TouchControlsCoreMapRect(STouchContextSDL *pContext, float x, float y, float w, float h, float dp, bool bTablet, bool bMirror)
+{
+    const bool bWide = w > h * (16.0f / 9.0f);
+    const float s = bWide ? h / 1080.0f : w / 1920.0f;
+    const float inset = 40.0f * (bTablet ? s : (bWide ? h / 768.0f : w / 1366.0f));
+    const float d = SDL_clamp(200.0f * dp, 0.23f * h, 0.33f * h);
+    pContext->afMinimap[0] = x + (bMirror ? inset : w - inset - d);
+    pContext->afMinimap[1] = y + inset;
+    pContext->afMinimap[2] = pContext->afMinimap[3] = d;
+    pContext->afMapPoint[0] = x + 0.9f * w + 15.0f * s;
+    pContext->afMapPoint[1] = y + 0.1f * h + 90.0f * s;
 }
 
 void TouchControlsCoreSetExternalInput(bool bExternal)
@@ -1955,7 +2050,6 @@ void TouchControlsCoreStepFrame(const STouchViewportSDL &Viewport, const STouchC
         if (s_Touch.aFingers[i].bActive)
             s_Touch.aFingers[i].fHeldSeconds += fDt;
     }
-    StepVcpHolds();
 
     // The Reprisal pickup button's held Circle lets go when the list does not
     // open; the list keeps it until Confirm or Cancel.
@@ -2000,9 +2094,34 @@ void TouchControlsCoreStepFrame(const STouchViewportSDL &Viewport, const STouchC
 
     // Update layout and button press animation weights.
     ComputeLayout();
+    const bool bVcp = ReprisalGameplay();
+    if (bVcp) {
+        // A scene or movement change can hide a control mid-touch. Keep
+        // ownership until lift so the finger cannot become an Action Area tap.
+        for (SFingerTrack &F : s_Touch.aFingers) {
+            if (!F.bActive)
+                continue;
+            if (F.eRole == FINGER_ROLE_BUTTON && F.bVcp && !s_Touch.aButtons[F.eButton].bVisible) {
+                F.eRole = FINGER_ROLE_NONE;
+            } else if (F.eRole == FINGER_ROLE_STICK && !s_Touch.Stick.bVisible) {
+                ReleaseStick();
+                F.eRole = FINGER_ROLE_NONE;
+            } else if (F.eRole == FINGER_ROLE_LOOK_STICK && !s_Touch.LookStick.bVisible) {
+                ReleaseLookStick();
+                F.eRole = FINGER_ROLE_NONE;
+            }
+        }
+    }
+    StepVcpHolds();
     for (int32 i = 0; i < TOUCH_BTN_COUNT; i++) {
         const bool bPressed = IsButtonHeldByFinger(static_cast<ETouchButtonIdSDL>(i));
         const float fTarget = bPressed ? 1.0f : 0.0f;
+        if (bVcp && i <= TOUCH_BTN_LAYOUT_LAST) {
+            // Pressed geometry changes immediately, independently of opacity.
+            s_Touch.afButtonPress[i] = fTarget;
+            s_Touch.aButtonFade[i].Step(bPressed, fDt);
+            continue;
+        }
         const float fRate = bPressed ? 22.0f : 12.0f;
         const float fDiff = fTarget - s_Touch.afButtonPress[i];
         s_Touch.afButtonPress[i] = Clampf(s_Touch.afButtonPress[i] + fDiff * SDL_min(1.0f, fRate * fDt), 0.0f, 1.0f);
@@ -2035,7 +2154,6 @@ void TouchControlsCoreStepFrame(const STouchViewportSDL &Viewport, const STouchC
 
     float fLookX = (s_Touch.fLookAccumX / fH) * fLookScaleX;
     float fLookY = (s_Touch.fLookAccumY / fH) * fLookScaleY;
-    const bool bVcp = ReprisalGameplay();
     const bool stickLook = S.bTouchStickLook && Context.eMode == TOUCH_MODE_GAMEPLAY && !bVcp;
     STouchStickStateSDL &stick = s_Touch.LookStick;
     if (!bVcp)
@@ -2043,17 +2161,13 @@ void TouchControlsCoreStepFrame(const STouchViewportSDL &Viewport, const STouchC
     if (bVcp) {
         // Reprisal: the trackpad's frame, or the fixed camera stick's
         // deflection (Joystick-Style).
+        s_Touch.LookFade.Step(stick.bActive, fDt);
         TrackpadRead(&fLookX, &fLookY);
         if (S.bTouchStickLook) {
             fLookX = fLookY = 0.0f;
-            SFingerTrack *pLook = FindFingerByRole(FINGER_ROLE_LOOK_STICK);
-            if (pLook && stick.bVisible) {
-                stick.bActive = true;
-                UpdateVcpStick(stick, S.touchSticks[TOUCH_STICK_LOOK], pLook->fX, pLook->fY);
+            if (stick.bActive && stick.bVisible) {
                 fLookX = stick.fAxisX;
                 fLookY = stick.fAxisY;
-            } else {
-                ReleaseLookStick();
             }
         }
     } else if (stickLook) {
@@ -2142,36 +2256,43 @@ bool TouchControlsCoreFingerDown(SDL_FingerID FingerId, float fX, float fY, uint
     // buttons, a stick within its radius, the trackpad, then the move stick's
     // floating zone, which jumps the stick to the finger. A touch none takes
     // can still tap the Action Area.
-    if (ReprisalGameplay()) {
-        ClawFingerDown();
+    const bool bPickupMenu = ReprisalPickupMenu();
+    if (ReprisalGameplay() || bPickupMenu) {
+        if (!bPickupMenu)
+            ClawFingerDown();
         STouchStickStateSDL &Stick = s_Touch.Stick;
         STouchStickStateSDL &Look = s_Touch.LookStick;
         const ETouchButtonIdSDL eButton = HitTestButton(fX, fY);
-        if (eButton != TOUCH_BTN_NONE) {
+        // A button owns just one touch. Offer other fingers to the controls
+        // beneath it, including the trackpad.
+        if (eButton != TOUCH_BTN_NONE && !IsButtonHeldByFinger(eButton)) {
             pF->eRole = FINGER_ROLE_BUTTON;
             pF->eButton = eButton;
-            VcpButtonPress(*pF);
+            if (bPickupMenu)
+                HandleButtonPress(eButton);
+            else
+                VcpButtonPress(*pF);
         } else if (Stick.bVisible && !Stick.bActive && Hypotf(fX - Stick.fHomeX, fY - Stick.fHomeY) <= Stick.fRadius) {
             pF->eRole = FINGER_ROLE_STICK;
-            Stick.bActive = true;
             Stick.fOriginX = Stick.fHomeX;
             Stick.fOriginY = Stick.fHomeY;
-            UpdateVcpStick(Stick, Settings().touchSticks[TOUCH_STICK_MOVE], fX, fY);
-        } else if (Look.bVisible && !FindFingerByRole(FINGER_ROLE_LOOK_STICK) &&
+            UpdateVcpMoveStick(fX, fY);
+        } else if (Look.bVisible && !Look.bActive &&
             Hypotf(fX - Look.fHomeX, fY - Look.fHomeY) <= Look.fRadius) {
             pF->eRole = FINGER_ROLE_LOOK_STICK;
+            s_Touch.LookFade.Touch();
+            UpdateVcpStick(Look, Settings().touchSticks[TOUCH_STICK_LOOK], fX, fY);
         } else if (s_Touch.bTrackpadVisible && !FindFingerByRole(FINGER_ROLE_LOOK) && fX >= s_Touch.fTrackpadX0 &&
             fX <= s_Touch.fTrackpadX1) {
             pF->eRole = FINGER_ROLE_LOOK;
             TrackpadBegin(fX, fY);
         } else if (Stick.bVisible && !Stick.bActive && fX >= s_Touch.fStickZoneX0 && fX <= s_Touch.fStickZoneX1) {
             pF->eRole = FINGER_ROLE_STICK;
-            Stick.bActive = true;
             Stick.fOriginX = fX;
             Stick.fOriginY = fY;
-            UpdateVcpStick(Stick, Settings().touchSticks[TOUCH_STICK_MOVE], fX, fY);
+            UpdateVcpMoveStick(fX, fY);
         } else {
-            pF->eRole = FINGER_ROLE_TAP;
+            pF->eRole = bPickupMenu ? FINGER_ROLE_INV_SWIPE : FINGER_ROLE_TAP;
         }
         return true;
     }
@@ -2301,11 +2422,18 @@ bool TouchControlsCoreFingerMotion(SDL_FingerID FingerId, float fX, float fY, fl
     const float u = SDL_max(s_Touch.fUnit, 0.75f);
     const ETouchModeSDL eMode = s_Touch.Context.eMode;
 
+    if (pF->eRole == FINGER_ROLE_STICK && ReprisalPickupMenu()) {
+        UpdateVcpMoveStick(fX, fY);
+        return true;
+    }
     if (ReprisalGameplay()) {
         ClawFingerMotion(lNowMs);
         switch (pF->eRole) {
         case FINGER_ROLE_STICK:
-            UpdateVcpStick(s_Touch.Stick, Settings().touchSticks[TOUCH_STICK_MOVE], fX, fY);
+            UpdateVcpMoveStick(fX, fY);
+            break;
+        case FINGER_ROLE_LOOK_STICK:
+            UpdateVcpStick(s_Touch.LookStick, Settings().touchSticks[TOUCH_STICK_LOOK], fX, fY);
             break;
         case FINGER_ROLE_LOOK:
             TrackpadMove(fX, fY, lNowUs ? lNowUs : lNowMs * 1000);
@@ -2605,7 +2733,7 @@ void TouchControlsCoreSample(bool *pbButtons, float *pfAxes, bool *pbDirectLook,
         *pbInstinctHeld = true;
 }
 
-void TouchControlsCoreGetSnapshot(STouchRenderSnapshotSDL *pSnapshot)
+void TouchControlsCoreGetSnapshot(STouchRenderSnapshotSDL *pSnapshot, bool bEditor)
 {
     if (!pSnapshot)
         return;
@@ -2615,6 +2743,16 @@ void TouchControlsCoreGetSnapshot(STouchRenderSnapshotSDL *pSnapshot)
     pSnapshot->Stick = s_Touch.Stick;
     pSnapshot->LookStick = s_Touch.LookStick;
     SDL_memcpy(pSnapshot->aButtons, s_Touch.aButtons, sizeof(pSnapshot->aButtons));
+    if (ReprisalGameplay()) {
+        // The floating stick has an explicit 0/153 range and no fade. Keep
+        // its home position interactive even when the artwork is invisible.
+        pSnapshot->Stick.fAlpha = bEditor ? 1.0f : (s_Touch.Stick.bActive ? 153.0f / 255.0f : 0.0f);
+        pSnapshot->LookStick.fAlpha = bEditor ? 1.0f : s_Touch.LookFade.Alpha();
+        if (!bEditor) {
+            for (int32 i = 0; i <= TOUCH_BTN_LAYOUT_LAST; ++i)
+                pSnapshot->aButtons[i].fAlpha *= s_Touch.aButtonFade[i].Alpha();
+        }
+    }
     SDL_memcpy(pSnapshot->afButtonPress, s_Touch.afButtonPress, sizeof(pSnapshot->afButtonPress));
     pSnapshot->fThrowCharge = s_Touch.fThrowCharge;
     pSnapshot->bScopeZoomed = s_Touch.bScopeZoomed;

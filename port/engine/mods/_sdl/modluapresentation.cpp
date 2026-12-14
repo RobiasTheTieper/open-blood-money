@@ -606,15 +606,20 @@ static bool HudDrawing()
 static int LuaHudSize(lua_State *L)
 {
     const float fPixels = ImGui::GetIO().DisplayFramebufferScale.y;
-    lua_createtable(L, 0, 7);
+    const bool bTouch = TouchControlsActive();
+    lua_createtable(L, 0, bTouch ? 8 : 7);
     lua_pushnumber(L, g_ModLua.HudPicture.fWidth);
     lua_setfield(L, -2, "w");
     lua_pushnumber(L, g_ModLua.HudPicture.fHeight);
     lua_setfield(L, -2, "h");
     lua_pushnumber(L, g_ModLua.HudPicture.fScale);
     lua_setfield(L, -2, "scale");
-    lua_pushboolean(L, TouchControlsActive());
+    lua_pushboolean(L, bTouch);
     lua_setfield(L, -2, "touch");
+    if (bTouch) {
+        lua_pushboolean(L, TouchControlsTablet());
+        lua_setfield(L, -2, "touch_tablet");
+    }
     lua_pushboolean(L, Settings().bTouchLeftHanded);
     lua_setfield(L, -2, "left_handed");
     // One screen pixel in HUD units, for snapping shapes to whole pixels.

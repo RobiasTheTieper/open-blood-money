@@ -16,7 +16,6 @@ static const float MAX_MOUSE_SENSITIVITY = 5.0f;
 static const float DEFAULT_STICK_LOOK_SENSITIVITY = 2.0f;
 static const float MIN_STICK_LOOK_SENSITIVITY = 0.25f;
 static const float MAX_STICK_LOOK_SENSITIVITY = 4.0f;
-static const float DEFAULT_TOUCH_OPACITY = 0.72f;
 static const float MIN_TOUCH_OPACITY = 0.2f;
 static const float MAX_TOUCH_OPACITY = 1.0f;
 static const float DEFAULT_TOUCH_SCALE = 1.0f;

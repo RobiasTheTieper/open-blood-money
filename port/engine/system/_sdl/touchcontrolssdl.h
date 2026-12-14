@@ -93,6 +93,12 @@ struct STouchViewportSDL {
     // window unit scale Feral's gesture thresholds, which are in pixels.
     bool bTablet;
     float fPixelDensity;
+
+    // Android isMachineTablet uses window height, strictly over 480 dp.
+    static bool IsTablet(int32 lPixelHeight, float fDisplayScale)
+    {
+        return fDisplayScale > 0.0f && static_cast<float>(lPixelHeight) / fDisplayScale > 480.0f;
+    }
 };
 
 struct STouchContextSDL {
@@ -130,6 +136,9 @@ struct STouchContextSDL {
     char szDropLabel[48];
     // A syringe (EHM3ItemCategory SYRINGE) is in the right hand.
     bool bHasSyringe;
+    bool bRightHandOccupied;
+    bool bHasFibreWire;
+    bool bHasRemote;
     // The EHM3Action (hitman3/gui/ingamemenus.h) of the first action entry;
     // the Reprisal layout picks the contextual action icon from it.
     int32 lActionType;
@@ -139,6 +148,7 @@ struct STouchContextSDL {
     // reloaded; a coin is in the right hand; Fire acts on release (all but a
     // firearm or the fibre wire); aim assist is on Lock-on.
     bool bTapAction;
+    bool bTapPickup;
     bool bCanDisguise;
     bool bCanPlace;
     bool bCanRetrieve;
@@ -146,6 +156,8 @@ struct STouchContextSDL {
     bool bHasCoin;
     bool bFireRelease;
     bool bLockon;
+    bool bHideout;
+    uint32 lMovement; // ZHM3MOVEMENTS from GetActiveMovementType()
     // The Reprisal HUD's osd.xml points in window units, zero when unknown:
     // the minimap element (x, y, width, height), which the minimap deadzone
     // covers, and minimap_button, where the map button goes without it.
@@ -166,11 +178,18 @@ struct STouchButtonRectSDL {
     float fH; // Radius (circle) or height (pill)
     float fAlpha;
     const char *pszLabel;
+
+    // Reprisal uses the entire square, including the corners of round icons.
+    bool ContainsVcpPoint(float x, float y) const
+    {
+        return bCircle ? SDL_fabsf(x - fX) < fW && SDL_fabsf(y - fY) < fH : x > fX && x < fX + fW && y > fY && y < fY + fH;
+    }
 };
 
 struct STouchStickStateSDL {
     bool bVisible;
     bool bActive;
+    float fAlpha; // Reprisal rendering only, independent of the hit area.
     float fHomeX;
     float fHomeY;
     float fOriginX;
@@ -214,6 +233,7 @@ struct STouchRenderSnapshotSDL {
 // Platform and activation state.
 bool TouchControlsSupported();
 bool TouchControlsActive();
+bool TouchControlsTablet();
 void TouchControlsReset();
 void TouchControlsSceneUnload();
 void TouchControlsNotifyGamepadConnected(bool bConnected);
@@ -253,8 +273,9 @@ bool TouchControlsCoreFingerMotion(SDL_FingerID FingerId, float fX, float fY, fl
 bool TouchControlsCoreFingerUp(SDL_FingerID FingerId, float fX, float fY, bool bCanceled, uint64 lNowMs);
 void TouchControlsCoreBackButton();
 void TouchControlsCoreSample(bool *pbButtons, float *pfAxes, bool *pbDirectLook, bool *pbInstinctHeld);
-void TouchControlsCoreGetSnapshot(STouchRenderSnapshotSDL *pSnapshot);
+void TouchControlsCoreGetSnapshot(STouchRenderSnapshotSDL *pSnapshot, bool bEditor = false);
 // Feral's virtual canvas for a viewport: 1920 wide up to 16:9, else 1080 tall.
 void TouchControlsCoreCanvas(const STouchViewportSDL &Viewport, float *pfWidth, float *pfHeight);
+void TouchControlsCoreMapRect(STouchContextSDL *pContext, float x, float y, float w, float h, float dp, bool bTablet, bool bMirror);
 
 #endif

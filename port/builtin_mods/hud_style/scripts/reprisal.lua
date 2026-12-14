@@ -120,7 +120,7 @@ end
 -- of the 1080-line screen the HUD was measured on.
 local function layout(hud)
   local s = Rules.ui_scale(hud.w, hud.h)
-  local L = Rules.layout(hud.w, hud.h, s, hud.dp or 1, hud.touch, hud.touch and hud.left_handed)
+  local L = Rules.layout(hud.w, hud.h, s, hud.dp or 1, hud.touch, hud.touch and hud.left_handed, hud.touch_tablet)
   L.s, L.ui = s, s * REF_H
   return L
 end
