@@ -173,7 +173,6 @@ static void TestControllerMouseSources() {
 static void TestControllerTouchFire() {
     SettingsResetAll();
     TouchControlsCoreSetForceSupported(1);
-    Settings().lTouchControls = TOUCH_CONTROLS_ON;
     Settings().bTouchLeftFire = true;
     const STouchViewportSDL V = PhoneViewport();
     STouchContextSDL C = GameplayContext();
@@ -182,6 +181,7 @@ static void TestControllerTouchFire() {
     STouchRenderSnapshotSDL layout;
     for (int i = 0; i < 2; ++i) {
         C.bReprisalLayout = i != 0;
+        Settings().lTouchControls = TOUCH_CONTROLS_AUTO;
         TouchControlsCoreReset();
         TouchControlsCoreSetGamepadConnected(false);
         SampleFrame(V, C, buttons, axes);
@@ -193,43 +193,51 @@ static void TestControllerTouchFire() {
         SampleFrame(V, C, buttons, axes);
         CHECK(buttons[PAD_RIGHT1]);
 
-        // Even with the overlay forced on, connecting a pad ends a held touch shot.
+        // Auto releases held buttons when a controller takes over.
         TouchControlsCoreSetGamepadConnected(true);
+        CHECK(!TouchControlsCoreActive(false));
+        Settings().lTouchControls = TOUCH_CONTROLS_ON;
+        CHECK(TouchControlsCoreActive(false));
         SampleFrame(V, C, buttons, axes);
         CHECK(!buttons[PAD_RIGHT1]);
-        TouchControlsCoreGetSnapshot(&layout);
-        CHECK(!layout.aButtons[TOUCH_BTN_FIRE].bVisible);
-        CHECK(!layout.aButtons[TOUCH_BTN_FIRE_LEFT].bVisible);
-        CHECK(layout.aButtons[TOUCH_BTN_PAUSE].bVisible);
         TouchControlsCoreFingerUp(1, fire.fX, fire.fY, false, 200);
+
+        // On keeps both fire buttons usable alongside the controller.
+        TouchControlsCoreGetSnapshot(&layout);
+        CHECK(layout.aButtons[TOUCH_BTN_FIRE].bVisible);
+        const STouchButtonRectSDL left = layout.aButtons[TOUCH_BTN_FIRE_LEFT];
+        CHECK(left.bVisible);
         TouchControlsCoreFingerDown(2, fire.fX, fire.fY, 300);
         SampleFrame(V, C, buttons, axes);
-        CHECK(!buttons[PAD_RIGHT1]);
+        CHECK(buttons[PAD_RIGHT1]);
         TouchControlsCoreFingerUp(2, fire.fX, fire.fY, false, 400);
         SampleFrame(V, C, buttons, axes);
         CHECK(!buttons[PAD_RIGHT1]);
-
+        TouchControlsCoreFingerDown(3, left.fX, left.fY, 500);
+        SampleFrame(V, C, buttons, axes);
+        CHECK(buttons[PAD_RIGHT1]);
         TouchControlsCoreSetGamepadConnected(false);
+        TouchControlsCoreSetGamepadConnected(true);
+        SampleFrame(V, C, buttons, axes);
+        CHECK(buttons[PAD_RIGHT1]);
+        TouchControlsCoreFingerUp(3, left.fX, left.fY, false, 600);
         SampleFrame(V, C, buttons, axes);
         CHECK(!buttons[PAD_RIGHT1]);
-        TouchControlsCoreGetSnapshot(&layout);
-        CHECK(layout.aButtons[TOUCH_BTN_FIRE].bVisible);
-        CHECK(layout.aButtons[TOUCH_BTN_FIRE_LEFT].bVisible);
     }
 
-    // Connecting a controller must also cancel a pending Reprisal release pulse.
+    // Reprisal also supports firing on release while a controller is connected.
     C.bFireRelease = true;
     SampleFrame(V, C, buttons, axes);
     const STouchButtonRectSDL left = layout.aButtons[TOUCH_BTN_FIRE_LEFT];
-    TouchControlsCoreFingerDown(3, left.fX, left.fY, 500);
-    TouchControlsCoreFingerUp(3, left.fX, left.fY, false, 600);
-    SampleFrame(V, C, buttons, axes);
-    CHECK(buttons[PAD_RIGHT1]);
-    TouchControlsCoreSetGamepadConnected(true);
+    TouchControlsCoreFingerDown(4, left.fX, left.fY, 700);
     SampleFrame(V, C, buttons, axes);
     CHECK(!buttons[PAD_RIGHT1]);
+    TouchControlsCoreFingerUp(4, left.fX, left.fY, false, 800);
+    SampleFrame(V, C, buttons, axes);
+    CHECK(buttons[PAD_RIGHT1]);
 
     // R1 still switches menu tabs, but its pulse must end when gameplay resumes.
+    TouchControlsCoreReset();
     STouchContextSDL menu = {};
     menu.eMode = TOUCH_MODE_MENU;
     menu.bCanTabNav = true;
@@ -237,8 +245,8 @@ static void TestControllerTouchFire() {
     TouchControlsCoreGetSnapshot(&layout);
     const STouchButtonRectSDL tab = layout.aButtons[TOUCH_BTN_MENU_R1];
     CHECK(tab.bVisible);
-    TouchControlsCoreFingerDown(4, tab.fX + tab.fW / 2, tab.fY + tab.fH / 2, 700);
-    TouchControlsCoreFingerUp(4, tab.fX + tab.fW / 2, tab.fY + tab.fH / 2, false, 800);
+    TouchControlsCoreFingerDown(5, tab.fX + tab.fW / 2, tab.fY + tab.fH / 2, 900);
+    TouchControlsCoreFingerUp(5, tab.fX + tab.fW / 2, tab.fY + tab.fH / 2, false, 1000);
     SampleFrame(V, menu, buttons, axes);
     CHECK(buttons[PAD_RIGHT1]);
     SampleFrame(V, C, buttons, axes);

@@ -305,9 +305,6 @@ static bool IsTouchFireButton(ETouchButtonIdSDL eId)
 static void SetCircleButton(ETouchButtonIdSDL eId, float fCx, float fCy, float fRadius, float fAlpha, const char *pszLabel,
     bool bHighlighted = false, bool bActive = false, bool bEnabled = true)
 {
-    // Keep movement, look and menus available with the overlay forced on.
-    if (s_Touch.bGamepadConnected && IsTouchFireButton(eId))
-        return;
     STouchButtonRectSDL &B = s_Touch.aButtons[eId];
     B.eId = eId;
     B.bVisible = true;
@@ -1926,19 +1923,8 @@ void TouchControlsCoreSetGamepadConnected(bool bConnected)
     if (s_Touch.bGamepadConnected == bConnected)
         return;
     s_Touch.bGamepadConnected = bConnected;
-    if (bConnected && Settings().lTouchControls == TOUCH_CONTROLS_AUTO) {
+    if (bConnected && Settings().lTouchControls == TOUCH_CONTROLS_AUTO)
         ReleaseForOtherInput();
-    } else if (bConnected) {
-        // Cancel both held fire and Reprisal's fire-on-release on hotplug.
-        for (SFingerTrack &F : s_Touch.aFingers) {
-            if (IsTouchFireButton(F.eButton))
-                F.bActive = false;
-        }
-        s_Touch.afVcpPulse[PAD_RIGHT1] = 0.0f;
-        s_Touch.abVcpPulseNew[PAD_RIGHT1] = false;
-        s_Touch.aButtons[TOUCH_BTN_FIRE].bVisible = false;
-        s_Touch.aButtons[TOUCH_BTN_FIRE_LEFT].bVisible = false;
-    }
 }
 
 void TouchControlsCoreCanvas(const STouchViewportSDL &Viewport, float *pfWidth, float *pfHeight)
