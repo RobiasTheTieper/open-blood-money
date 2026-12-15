@@ -67,7 +67,7 @@ The kill table of `actor_killed` says how the person died, from what the game it
 
 Scene names are base names, such as `"M05_Main"` or `"Hideout_Main"`. `dt` is the engine's frame time in seconds: 0 while the game is paused, and at most 0.25.
 
-Listeners of one event run in the order they were registered, which is the load order of the mods. `obm.off` removes a listener of the calling mod, so a listener can remove itself.
+Listeners of one event run in the order they were registered, which is the load order of the mods. `obm.off` removes a listener of the calling mod, so a listener can remove itself. Removals take effect immediately. Listeners and interceptors added during dispatch begin with the next dispatch.
 
 `player_damaged`, `actor_damaged`, `body_found`, `action_performed` and `explosion` are recorded while the engine updates the world and fire at the start of the next frame, with tables read then. `actor_fired` and `movie_end` fire at once, while the engine updates the world. `menu_changed`, `cutscene_start` and `cutscene_end` fire at the very start of a frame, also with no scene loaded. The other events compare the game's state with the last frame's: none of them fires for what is already so when a scene loads, such as 47's starting outfit and inventory, the room he starts in or the people who already see him.
 

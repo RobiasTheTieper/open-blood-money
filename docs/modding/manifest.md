@@ -26,7 +26,7 @@
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `id` | the mod id | What `obm.gamemode.active()` returns while it is selected |
+| `id` | the mod id | Returned by `obm.gamemode.active()` only when the mode loads. Use lowercase IDs. The first package discovered owns the ID and later duplicates are rejected. |
 | `title` | the mod name | Name in ACTIVE GAMEMODE |
 | `subtitle` | `""` | Line under the title |
 | `start_scene` | `""` | Scene the gamemode is meant to start in, such as `"Hideout/Hideout_Main"` |

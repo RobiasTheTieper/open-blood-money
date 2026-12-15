@@ -150,6 +150,7 @@ struct SModInfo {
     EModCategory eCategory;
     bool bArchive;
     bool bEnabled;
+    bool bStoredEnabled; // Persistent choice before launch overrides.
     // From the built-in mods folder (ModManagerBuiltinFolder): part of the
     // port, never listed on the MODS page, its settings on the
     // Settings tabs. It runs while one of its "toggle" settings is on (always,
@@ -240,6 +241,8 @@ const char *ModManagerGamemodeChoiceTitle(int32 lChoice);
 const char *ModManagerGamemodeChoiceId(int32 lChoice);
 int32 ModManagerActiveGamemodeChoice();
 void ModManagerSetActiveGamemodeChoice(int32 lChoice);
+const char *ModManagerSelectedGamemodeId();
+// Only report a mode that survived dependency and conflict resolution.
 const char *ModManagerActiveGamemodeId();
 const SModInfo *ModManagerActiveGamemodeMod();
 // The folder, relative to the user folder and ending in '/', that holds

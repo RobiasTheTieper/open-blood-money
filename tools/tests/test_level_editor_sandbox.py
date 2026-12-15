@@ -9,6 +9,7 @@ import uuid
 import zipfile
 from pathlib import Path
 
+from tools.port.disc import default_iso
 from tools.port.editor import (
     blockout,
     doors,
@@ -27,7 +28,7 @@ from tools.port.editor import (
 from tools.port.scene import build_scene as scene, glb, gms as gms_mod, navmesh, prp as prp_mod
 
 ROOT = Path(__file__).resolve().parents[2]
-ISO = ROOT / "Hitman - Blood Money (Europe).iso"
+ISO = default_iso()
 
 
 def _uid():

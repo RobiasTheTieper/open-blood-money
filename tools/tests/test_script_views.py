@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 import sys
@@ -9,7 +10,7 @@ sys.path.insert(0, str(ROOT / "tools/port"))
 
 import script_views as sv
 
-CLANG = shutil.which("clang")
+HAVE_CLANG = os.environ.get("OPENBLOOD_CLANG") or shutil.which("clang") or shutil.which("zig")
 
 
 def record(name, size, *leaves):
@@ -134,9 +135,9 @@ class ScriptViewsTest(unittest.TestCase):
         self.assertIn("[windows layout]", problems[0])
         self.assertEqual(sv.windows_layout_problems(linux, linux, {}), [])
 
-    @unittest.skipUnless(CLANG, "clang is not installed")
+    @unittest.skipUnless(HAVE_CLANG, "requires Clang or Zig")
     def test_hideout_views_agree(self):
-        result = subprocess.run([sys.executable, str(ROOT / "tools/port/script_views.py"), "HIDEOUT", "--clang", CLANG],
+        result = subprocess.run([sys.executable, str(ROOT / "tools/port/script_views.py"), "HIDEOUT"],
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(" 0 problems", result.stdout)

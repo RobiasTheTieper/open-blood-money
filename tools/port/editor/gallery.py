@@ -92,8 +92,8 @@ def validate_mission(project):
         raise ValueError("Use one to 32 rooms in the blockout.")
     if kinds.count("Start") != 1 or kinds.count("Exit") != 1:
         raise ValueError("Keep one player start and one exit.")
-    if targets + sum(o.get("effect") in triggers.OBJECTIVES for o in project["objects"] if o["kind"] == "Trigger") + 1 > 8:
-        raise ValueError("Use up to eight objectives including the targets and exit.")
+    if targets + sum(o.get("effect") in triggers.OBJECTIVES for o in project["objects"] if o["kind"] == "Trigger") + 1 > 6:
+        raise ValueError("Use up to six objectives including the targets and exit.")
     if not 1 <= targets <= 4:
         raise ValueError("The Gallery briefing has space for one to four targets.")
 

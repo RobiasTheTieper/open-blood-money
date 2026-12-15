@@ -317,21 +317,33 @@ static int LuaWorldPath(lua_State *L)
     return 2;
 }
 
-void PushRoom(lua_State *L, ZROOM *pRoom)
+void PushRoom(lua_State *L, ZROOM *pRoom, const SModWorldZone *pZone)
 {
     float vCen[3] = { pRoom->m_vGeometryCen[0], pRoom->m_vGeometryCen[1], pRoom->m_vGeometryCen[2] };
-    pRoom->GetRootPoint(vCen);
+    float vHalf[3];
+    const char *name = pRoom->m_pBaseGeom && pRoom->m_pBaseGeom->m_Name ? pRoom->m_pBaseGeom->m_Name : "";
+    if (pZone) {
+        name = pZone->name;
+        for (int i = 0; i < 3; ++i) {
+            vCen[i] = (pZone->bounds[i] + pZone->bounds[i + 3]) * 0.5f;
+            vHalf[i] = (pZone->bounds[i + 3] - pZone->bounds[i]) * 0.5f;
+        }
+    } else {
+        pRoom->GetRootPoint(vCen);
+        for (int i = 0; i < 3; ++i)
+            vHalf[i] = pRoom->m_vGeometrySize[i];
+    }
     lua_createtable(L, 0, 4);
     SetIntegerField(L, "ref", static_cast<lua_Integer>(pRoom->GetRef()));
-    SetStringField(L, "name", pRoom->m_pBaseGeom && pRoom->m_pBaseGeom->m_Name ? pRoom->m_pBaseGeom->m_Name : "");
+    SetStringField(L, "name", name);
     SetBoolField(L, "outside", pRoom->IsOutside());
     lua_createtable(L, 0, 6);
     SetNumberField(L, "x", vCen[0]);
     SetNumberField(L, "y", vCen[1]);
     SetNumberField(L, "z", vCen[2]);
-    SetNumberField(L, "hx", pRoom->m_vGeometrySize[0]);
-    SetNumberField(L, "hy", pRoom->m_vGeometrySize[1]);
-    SetNumberField(L, "hz", pRoom->m_vGeometrySize[2]);
+    SetNumberField(L, "hx", vHalf[0]);
+    SetNumberField(L, "hy", vHalf[1]);
+    SetNumberField(L, "hz", vHalf[2]);
     lua_setfield(L, -2, "bounds");
 }
 
@@ -368,7 +380,7 @@ static int LuaWorldRoomAt(lua_State *L)
         lua_pushnil(L);
         return 1;
     }
-    PushRoom(L, apRooms[0]);
+    PushRoom(L, apRooms[0], ModWorldZoneAt(vPos));
     return 1;
 }
 

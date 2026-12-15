@@ -43,6 +43,7 @@ struct SModManagerState {
     int32 alActiveOrder[MOD_MAX_COUNT];
     int32 lActiveOrderCount;
     char szActiveGamemode[64];
+    char szStoredGamemode[64];
     // The main-menu gamemode this game runs (ModManagerSetLaunchGamemode).
     char szLaunchGamemode[64];
     char szActiveCustomLevel[64];
@@ -660,7 +661,7 @@ static SModJson *BuildSingleModConfigJson(const SModInfo *pMod)
     return pRoot;
 }
 
-static SModJson *BuildModsJson()
+static SModJson *BuildModsJson(bool bForSave)
 {
     const SModJson *pPrev = SettingsModsJson();
     SModJson *pRoot = ModJsonNewObject();
@@ -674,14 +675,14 @@ static SModJson *BuildModsJson()
         ModJsonObjectSet(pRoot, "order", pPrevOrder ? ModJsonClone(pPrevOrder) : ModJsonNewArray());
         ModJsonObjectSet(pRoot, "enabled", pPrevEnabled ? ModJsonClone(pPrevEnabled) : ModJsonNewArray());
     } else {
-        ModJsonObjectSet(pRoot, "active_gamemode", ModJsonNewString(s_Mods.szActiveGamemode));
+        ModJsonObjectSet(pRoot, "active_gamemode", ModJsonNewString(bForSave ? s_Mods.szStoredGamemode : s_Mods.szActiveGamemode));
         SModJson *pOrder = ModJsonNewArray();
         SModJson *pEnabled = ModJsonNewArray();
         for (int32 i = 0; i < s_Mods.lModCount; i++) {
             if (s_Mods.aMods[i].bError || s_Mods.aMods[i].bBuiltin)
                 continue;
             ModJsonArrayPush(pOrder, ModJsonNewString(s_Mods.aMods[i].szId));
-            if (s_Mods.aMods[i].bEnabled)
+            if (bForSave ? s_Mods.aMods[i].bStoredEnabled : s_Mods.aMods[i].bEnabled)
                 ModJsonArrayPush(pEnabled, ModJsonNewString(s_Mods.aMods[i].szId));
         }
         ModJsonObjectSet(pRoot, "order", pOrder);
@@ -701,11 +702,9 @@ static SModJson *BuildModsJson()
     return pRoot;
 }
 
-static void SaveModSettings(const SModInfo *pMod)
+static bool SaveModSettings(const SModInfo *pMod)
 {
-    if (!pMod || !s_Mods.bInitialized || (pMod->lSettingCount == 0 && pMod->lBindingCount == 0))
-        return;
-    SettingsSave();
+    return pMod && s_Mods.bInitialized && (pMod->lSettingCount || pMod->lBindingCount) && SettingsSaveMods();
 }
 
 static bool HasPackagePath(const char *pszPath)
@@ -767,6 +766,19 @@ static void TryLoadCandidate(const char *pszPath, bool bArchiveName)
         SDL_snprintf(szReason, sizeof(szReason), "another package already uses the id %s", Info.szId);
         AddErrorEntry(Info, pszPath, szReason);
         return;
+    }
+    // A mode has exactly one owner, with the same discovery precedence as package IDs.
+    if (Info.bHasGamemode) {
+        for (int32 i = 0; i < s_Mods.lModCount; i++) {
+            const SModInfo &Owner = s_Mods.aMods[i];
+            if (Owner.bHasGamemode && SDL_strcasecmp(Owner.szGamemodeId, Info.szGamemodeId) == 0) {
+                char szReason[160];
+                SDL_snprintf(szReason, sizeof(szReason), "gamemode %s already belongs to %s", Info.szGamemodeId, Owner.szId);
+                ModPackageClose(pPackage);
+                AddErrorEntry(Info, pszPath, szReason);
+                return;
+            }
+        }
     }
     Info.pPackage = pPackage;
     Info.bBuiltin = s_Mods.bScanningBuiltin;
@@ -972,7 +984,7 @@ static void UpdateSaveFolder()
 {
     s_Mods.szSaveFolder[0] = 0;
     const SModInfo *pMode = ModManagerActiveGamemodeMod();
-    if (pMode && pMode->bActive && pMode->bSeparateSave && ModIdIsValid(pMode->szGamemodeId))
+    if (pMode && pMode->bSeparateSave && ModIdIsValid(pMode->szGamemodeId))
         SDL_snprintf(s_Mods.szSaveFolder, sizeof(s_Mods.szSaveFolder), "mod_saves/%s/", pMode->szGamemodeId);
 }
 
@@ -1205,7 +1217,13 @@ void ModManagerRefresh()
     ScanModsDirectory(ModManagerBundledFolder(), true);
     s_Mods.bScanningBundled = false;
 
+    s_Mods.szActiveGamemode[0] = 0;
     LoadConfig();
+    // Keep effective values for the launcher and config dumps, but only serialize
+    // stored preferences on disk. Explicit launcher edits update both.
+    SDL_strlcpy(s_Mods.szStoredGamemode, s_Mods.szActiveGamemode, sizeof(s_Mods.szStoredGamemode));
+    for (int32 i = 0; i < s_Mods.lModCount; i++)
+        s_Mods.aMods[i].bStoredEnabled = s_Mods.aMods[i].bEnabled;
     // Env overrides (OPENBLOOD_ONLY_MODS, OPENBLOOD_ENABLE_MOD, OPENBLOOD_GAMEMODE, OPENBLOOD_CUSTOM_LEVEL).
     const char *pszOnly = SDL_getenv("OPENBLOOD_ONLY_MODS");
     if (s_ModCli.bOnlyMods || (pszOnly && pszOnly[0] && SDL_strcmp(pszOnly, "0") != 0)) {
@@ -1416,8 +1434,12 @@ bool ModManagerToggle(int32 lIndex)
     SModInfo &Mod = s_Mods.aMods[lIndex];
     if (Mod.bError || Mod.bBuiltin)
         return false;
-    Mod.bEnabled = !Mod.bEnabled;
-    if (Mod.bHasGamemode) {
+    Mod.bStoredEnabled = Mod.bEnabled = !Mod.bEnabled;
+    if (Mod.bHasGamemode && !Mod.bMenuGamemode) {
+        if (Mod.bEnabled && !s_Mods.szStoredGamemode[0])
+            SDL_strlcpy(s_Mods.szStoredGamemode, Mod.szGamemodeId, sizeof(s_Mods.szStoredGamemode));
+        else if (!Mod.bEnabled && SDL_strcasecmp(s_Mods.szStoredGamemode, Mod.szGamemodeId) == 0)
+            s_Mods.szStoredGamemode[0] = 0;
         if (Mod.bEnabled && !s_Mods.szActiveGamemode[0])
             SDL_strlcpy(s_Mods.szActiveGamemode, Mod.szGamemodeId, sizeof(s_Mods.szActiveGamemode));
         else if (!Mod.bEnabled && SDL_strcasecmp(s_Mods.szActiveGamemode, Mod.szGamemodeId) == 0)
@@ -1458,7 +1480,8 @@ bool ModManagerMoveDown(int32 lIndex)
 void ModManagerDisableAll()
 {
     for (int32 i = s_Mods.lBuiltinCount; i < s_Mods.lModCount; i++)
-        s_Mods.aMods[i].bEnabled = false;
+        s_Mods.aMods[i].bStoredEnabled = s_Mods.aMods[i].bEnabled = false;
+    s_Mods.szStoredGamemode[0] = 0;
     s_Mods.szActiveGamemode[0] = 0;
     RecomputeActivation();
     ModManagerSave();
@@ -1506,7 +1529,7 @@ int32 ModManagerGamemodeChoiceCount()
     return lCount;
 }
 
-static const SModInfo *GamemodeAtChoice(int32 lChoice)
+static SModInfo *GamemodeAtChoice(int32 lChoice)
 {
     if (lChoice <= 0)
         return 0;
@@ -1550,31 +1573,35 @@ int32 ModManagerActiveGamemodeChoice()
 
 void ModManagerSetActiveGamemodeChoice(int32 lChoice)
 {
-    const char *pszId = ModManagerGamemodeChoiceId(lChoice);
+    SModInfo *pMode = GamemodeAtChoice(lChoice);
+    const char *pszId = pMode ? pMode->szGamemodeId : "";
+    if (pMode && !pMode->bBuiltin)
+        pMode->bStoredEnabled = true;
     SDL_strlcpy(s_Mods.szActiveGamemode, pszId, sizeof(s_Mods.szActiveGamemode));
+    SDL_strlcpy(s_Mods.szStoredGamemode, pszId, sizeof(s_Mods.szStoredGamemode));
     RecomputeActivation();
     ModManagerSave();
 }
 
-// The gamemode this game runs: a main-menu one started from its entry, else
-// Quick Play's choice.
-static const char *RunningGamemodeId()
+// Keep the selection visible in the launcher even if dependencies failed.
+const char *ModManagerSelectedGamemodeId()
 {
     return s_Mods.szLaunchGamemode[0] ? s_Mods.szLaunchGamemode : s_Mods.szActiveGamemode;
 }
 
 const char *ModManagerActiveGamemodeId()
 {
-    return s_Mods.bSafeMode ? "" : RunningGamemodeId();
+    const SModInfo *pMode = ModManagerActiveGamemodeMod();
+    return pMode ? pMode->szGamemodeId : "";
 }
 
 const SModInfo *ModManagerActiveGamemodeMod()
 {
-    const char *pszId = RunningGamemodeId();
+    const char *pszId = ModManagerSelectedGamemodeId();
     if (s_Mods.bSafeMode || !pszId[0])
         return 0;
     for (int32 i = 0; i < s_Mods.lModCount; i++) {
-        if (GamemodeUsable(s_Mods.aMods[i]) && SDL_strcasecmp(s_Mods.aMods[i].szGamemodeId, pszId) == 0)
+        if (s_Mods.aMods[i].bActive && s_Mods.aMods[i].bHasGamemode && SDL_strcasecmp(s_Mods.aMods[i].szGamemodeId, pszId) == 0)
             return &s_Mods.aMods[i];
     }
     return 0;
@@ -1715,8 +1742,12 @@ bool ModManagerSettingSetBool(int32 lModIndex, int32 lSettingIndex, bool bValue)
     SModSettingDef *pDef = SettingAt(lModIndex, lSettingIndex, &pMod);
     if (!pDef)
         return false;
+    const auto previous = pDef->bValueBool;
     pDef->bValueBool = bValue;
-    SaveModSettings(pMod);
+    if (!SaveModSettings(pMod)) {
+        pDef->bValueBool = previous;
+        return false;
+    }
     // A built-in mod's toggle turns the mod on or off (from the next start for
     // its scripts).
     if (pMod->bBuiltin && IsToggle(*pMod, pDef->szKey))
@@ -1730,8 +1761,12 @@ bool ModManagerSettingSetNumber(int32 lModIndex, int32 lSettingIndex, double dVa
     SModSettingDef *pDef = SettingAt(lModIndex, lSettingIndex, &pMod);
     if (!pDef || !(dValue == dValue))
         return false;
+    const auto previous = pDef->dValueNum;
     pDef->dValueNum = SDL_clamp(dValue, pDef->dMin, pDef->dMax);
-    SaveModSettings(pMod);
+    if (!SaveModSettings(pMod)) {
+        pDef->dValueNum = previous;
+        return false;
+    }
     return true;
 }
 
@@ -1807,8 +1842,12 @@ bool ModManagerSettingSetChoice(int32 lModIndex, int32 lSettingIndex, int32 lCho
     SModSettingDef *pDef = SettingAt(lModIndex, lSettingIndex, &pMod);
     if (!pDef || pDef->lChoiceCount <= 0)
         return false;
+    const auto previous = pDef->lValueChoice;
     pDef->lValueChoice = SDL_clamp(lChoice, 0, pDef->lChoiceCount - 1);
-    SaveModSettings(pMod);
+    if (!SaveModSettings(pMod)) {
+        pDef->lValueChoice = previous;
+        return false;
+    }
     if (pMod->bBuiltin && IsToggle(*pMod, pDef->szKey))
         RecomputeActivation();
     return true;
@@ -1820,8 +1859,13 @@ bool ModManagerSettingSetString(int32 lModIndex, int32 lSettingIndex, const char
     SModSettingDef *pDef = SettingAt(lModIndex, lSettingIndex, &pMod);
     if (!pDef || pDef->eType != MOD_SETTING_STRING)
         return false;
+    char previous[sizeof(pDef->szValueStr)];
+    SDL_strlcpy(previous, pDef->szValueStr, sizeof(previous));
     CopySettingString(pDef->szValueStr, sizeof(pDef->szValueStr), pszValue, pDef->lMaxLength);
-    SaveModSettings(pMod);
+    if (!SaveModSettings(pMod)) {
+        SDL_strlcpy(pDef->szValueStr, previous, sizeof(pDef->szValueStr));
+        return false;
+    }
     return true;
 }
 

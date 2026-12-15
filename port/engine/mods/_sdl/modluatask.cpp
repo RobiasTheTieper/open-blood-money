@@ -151,12 +151,17 @@ static void ResumeTask(SLuaTask *pTask, lua_State *pFrom)
     ReleaseTask(pTask);
 }
 
-void ModLuaTasksFrame(float fDt)
+// Even events delivered before the resume pass belong to this frame.
+void ModLuaTasksBeginFrame(float fDt)
+{
+    s_lTaskFrame++;
+    s_fTaskGameTime += fDt;
+}
+
+void ModLuaTasksFrame()
 {
     if (!g_ModLua.L)
         return;
-    s_lTaskFrame++;
-    s_fTaskGameTime += fDt;
     for (int32 i = 0; i < MOD_LUA_MAX_TASKS; i++) {
         SLuaTask *pTask = &s_aTasks[i];
         if (!pTask->lId || pTask->bRunning || pTask->lResumedFrame == s_lTaskFrame)

@@ -96,7 +96,7 @@ Elevators are full multi-floor dynamic assemblies (`src/hitman3/background/eleva
   - Species (`EActorSpecies`): `eHuman`, `eDog`, `eRat`, `eCorpse`, `eWheelChair`.
   - Navigation uses the **Pathfinder4** (`PF4RunTime::ZData`) navmesh stored inside `.GMS`: each graph is a 2D BSP split tree over `(x, z)` so overlapping floors require separate graphs joined by graph exits or `ZLink` links (doors, ladders, elevators).
 - **Objectives and hard limits** (`ZHM3BriefingControl` in `src/hitman3/levelcontrol/briefingcontrol.h`, `ZHM3LevelControl` in `src/hitman3/levelcontrol/levelcontrolbase.cpp`):
-  - The briefing controller’s objective completion and visibility flags are single bytes (`m_lObjectiveCompletedFlags` / `m_lObjectiveHiddenFlags`), capping a mission at **8 objectives** (`.LOC` types `T` target, `E` exit, `O` optional, `R` required, `P` protect).
+  - The briefing controller’s objective completion and visibility flags are single bytes (`m_lObjectiveCompletedFlags` / `m_lObjectiveHiddenFlags`). The briefing text and path arrays each hold **6 objectives** (`.LOC` types `T` target, `E` exit, `O` optional, `R` required, `P` protect).
     The level controller has separate 32-bit fields with the same names.
   - Target weapon tracking (`m_arTargets[6]`) holds up to **6 targets**.
 - **Pause map** (`CIngameMap` in `src/hitman3/gui/ingamemap.h`): renders hidden map `ZROOM`s carrying `CMapGroup` controllers (`m_szName` LOC key + `m_rWorldGroup`), `CMapObject` icons (30 `EIconType` kinds), and `CMapText` labels.

@@ -22,7 +22,8 @@ local M = {}
 local Mission = {}
 Mission.__index = Mission
 
-local MAX_TARGETS = 8      -- ZHM3BriefingControl keeps eight objective bits
+local MAX_TARGETS = 8
+local MAX_OBJECTIVES = 6   -- briefing text and path arrays
 local TARGET_SLOTS = 6     -- ZHM3LevelControl::m_arTargets
 
 local function log(fmt, ...)
@@ -155,10 +156,18 @@ function Mission:active()
   return true
 end
 
+local function objective_number(n)
+  if type(n) ~= "number" or n % 1 ~= 0 or n < 1 or n > MAX_OBJECTIVES then
+    error("an objective number 1 to " .. MAX_OBJECTIVES .. " expected")
+  end
+  return n
+end
+
 function Mission:complete_objective(number)
+  objective_number(number)
   if self.objectives_done[number] then return end
-  self.objectives_done[number] = true
   obm.mission.complete_objective(number, true)
+  self.objectives_done[number] = true
   log("objective %d complete", number)
 end
 
@@ -190,18 +199,27 @@ end
 function Mission:start()
   local def = self.def
   local exit = def.exit or {}
-  self.started, self.ended, self.escaped, self.exits_shown, self.all_dead = true, false, false, false, false
-  self.time, self.poll, self.room, self.bodies = 0, 0, nil, 0
-  self.targets, self.by_ref, self.objectives_done, self.rooms_done, self.times_done = {}, {}, {}, {}, {}
+  -- Check every slot before changing level control or marking the mission started.
   local targets = list(def.targets)
   if #targets > MAX_TARGETS then error("a mission has at most " .. MAX_TARGETS .. " targets") end
   local last = 0
+  for i, entry in ipairs(targets) do
+    local slot = objective_number(type(entry) == "table" and entry.objective or i)
+    if slot > last then last = slot end
+  end
+  self.exit_objective = exit.objective or last + 1
+  if def.exit ~= false then objective_number(self.exit_objective) end
+  for i, opt in ipairs(list(def.optional)) do
+    objective_number(opt.objective or self.exit_objective + i)
+  end
+  self.started, self.ended, self.escaped, self.exits_shown, self.all_dead = true, false, false, false, false
+  self.time, self.poll, self.room, self.bodies = 0, 0, nil, 0
+  self.targets, self.by_ref, self.objectives_done, self.rooms_done, self.times_done = {}, {}, {}, {}, {}
   for i, entry in ipairs(targets) do
     if type(entry) ~= "table" then entry = { name = entry } end
     local name = entry.name or entry.actor
     local target = { index = i, name = name, ref = M.actor(entry.actor or name), objective = entry.objective or i,
                      dead = false, on_killed = entry.on_killed }
-    if target.objective > last then last = target.objective end
     self.targets[i] = target
     if target.ref then
       self.by_ref[target.ref] = target
@@ -212,8 +230,6 @@ function Mission:start()
       obm.warn("mission: target " .. tostring(name) .. " not found")
     end
   end
-  self.exit_objective = exit.objective or last + 1
-  if self.exit_objective + #list(def.optional) > MAX_TARGETS then error("a mission has at most " .. MAX_TARGETS .. " objectives") end
   self.exits = {}
   for _, name in ipairs(list(exit.objects)) do
     local ref = M.object(name)
@@ -294,7 +310,6 @@ function Mission:exit_used(source)
     return
   end
   local exit = self.def.exit or {}
-  self.escaped = true
   local on = self.def.on or {}
   for i, opt in ipairs(list(self.def.optional)) do
     local stats = obm.rating.live() or {}
@@ -308,6 +323,7 @@ function Mission:exit_used(source)
     if ok then self:complete_objective(number) end
   end
   self:complete_objective(self.exit_objective)
+  self.escaped = true
   obm.api.Silevelcontrol__Remove_Existing_Eventcam()
   act(self, on.exit, { source = source })
   local cut = exit.cutsequence and M.object(exit.cutsequence)

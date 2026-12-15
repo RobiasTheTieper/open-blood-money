@@ -3,6 +3,7 @@ import argparse
 from contextlib import contextmanager
 import hashlib
 import json
+import ntpath
 import os
 import re
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -25,11 +26,17 @@ LIMIT = 512 * 1024 * 1024
 ASSETS = {".glb", ".png", ".wav", ".lua", ".json"}
 
 
+def _reserved_windows_name(name):
+    if hasattr(ntpath, "isreserved"):
+        return ntpath.isreserved(name)
+    return PureWindowsPath(name).is_reserved()  # Python before 3.13
+
+
 def validate_path(name):
     parts = name.split("/")
     if (not name or "\\" in name or ":" in name or any(
             p in ("", ".", "..") or p.endswith((" ", ".")) or p.lower() in ("raw", "build")
-            or PureWindowsPath(p).is_reserved() for p in parts)
+            or _reserved_windows_name(p) for p in parts)
             or (name != "mod.json" and (parts[0] != "levels" or PurePosixPath(name).suffix.lower() not in ASSETS))):
         raise ValueError(f"Invalid source package member {name!r}")
 

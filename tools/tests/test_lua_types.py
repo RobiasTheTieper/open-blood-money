@@ -29,6 +29,8 @@ def registered_functions():
             names.update(f"obm.{name}" for name in tables[table])
     mission = (ROOT / "port/engine/mods/_sdl/modluamission.cpp").read_text()
     names.update(f"obm.mission.{name}" for name in re.findall(r"^function M\.(\w+)\(", mission, re.M))
+    interactions = (ROOT / "port/engine/mods/_sdl/interactions.inc").read_text()
+    names.update(f"obm.interactions.{name}" for name in re.findall(r"^function I\.(\w+)\(", interactions, re.M))
     return names
 
 
@@ -64,6 +66,16 @@ class LuaTypeTests(unittest.TestCase):
         self.assertEqual(declared_events(self.text), fired_events())
         self.assertEqual(overloaded_events(self.text), fired_events())
 
+    def test_standalone_fields_and_optional_arguments(self):
+        for cls, fields in {"LevelInfo": ("world? string", "base_scene? string"),
+                            "AiState": ("locked boolean", "routine_ready? boolean"),
+                            "AnimOptions": ("anchor? boolean",)}.items():
+            body = self.text.split(f"---@class obm.{cls}\n", 1)[1].split("\n\n", 1)[0]
+            for field in fields:
+                self.assertIn("---@field " + field, body)
+        self.assertIn("function obm.task.run(fn, ...) end", self.text)
+        self.assertIn("function obm.ai.release(ref, name) end", self.text)
+
     def test_constants_and_the_api_table_are_declared(self):
         self.assertIn('obm.scripts.BLOCK = "__OBM_BLOCK__"', self.text)
         self.assertIn("__OBM_BLOCK__", (ROOT / "port/engine/mods/_sdl/modluascripts.cpp").read_text())
@@ -78,7 +90,7 @@ class LuaTypeTests(unittest.TestCase):
             documented = set()
             cursor = index - 1
             while cursor >= 0 and lines[cursor].startswith("---"):
-                param = re.match(r"---@param (\w+)\??", lines[cursor])
+                param = re.match(r"---@param (\w+|\.\.\.)\??", lines[cursor])
                 if param:
                     documented.add(param.group(1))
                 cursor -= 1

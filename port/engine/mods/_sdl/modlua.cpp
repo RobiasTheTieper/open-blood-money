@@ -365,15 +365,21 @@ void ReleaseCallback(lua_State *L, SLuaCallback *pCallback)
     pCallback->lRef = LUA_NOREF;
 }
 
+// Registrations made by a deferred callback inherit the original mission scope.
+static bool CallScoped(lua_State *L, int nArgs, int nResults, const char *pszModId, const char *pszContext, bool bLevel)
+{
+    const bool bOuterScope = g_ModLua.bLevelScope;
+    g_ModLua.bLevelScope = bLevel;
+    const bool bOk = ProtectedCall(L, nArgs, nResults, pszModId, pszContext);
+    g_ModLua.bLevelScope = bOuterScope;
+    return bOk;
+}
+
 // Calls a callback pushed by PushCallback with nArgs arguments above it, and
 // switches it off after MOD_LUA_MAX_CALLBACK_ERRORS errors.
 bool CallCallback(lua_State *L, SLuaCallback *pCallback, int nArgs, int nResults, const char *pszContext)
 {
-    // What a level mission's callback registers belongs to the mission too.
-    const bool bOuterScope = g_ModLua.bLevelScope;
-    g_ModLua.bLevelScope = pCallback->bLevel;
-    const bool bOk = ProtectedCall(L, nArgs, nResults, pCallback->szModId, pszContext);
-    g_ModLua.bLevelScope = bOuterScope;
+    const bool bOk = CallScoped(L, nArgs, nResults, pCallback->szModId, pszContext, pCallback->bLevel);
     if (bOk)
         return true;
     if (++pCallback->lErrors >= MOD_LUA_MAX_CALLBACK_ERRORS) {
@@ -704,7 +710,9 @@ void FireIntercept(const char *pszName, int nArgs, bool (*pfnResult)(lua_State *
     char szEvent[32];
     SDL_snprintf(szEvent, sizeof(szEvent), "%c%s", MOD_LUA_INTERCEPT_PREFIX, pszName);
     const int lFirstArg = lua_gettop(L) - nArgs + 1;
-    for (int32 i = 0; i < g_ModLua.lListenerCount; i++) {
+    // Removals apply immediately. Additions start with the next dispatch.
+    const int32 lCount = g_ModLua.lListenerCount;
+    for (int32 i = 0; i < lCount; i++) {
         SLuaListener &Listener = g_ModLua.aListeners[i];
         if (SDL_strcmp(Listener.szEvent, szEvent) != 0 || !PushCallback(L, Listener.Callback))
             continue;
@@ -1486,7 +1494,9 @@ void FireEvent(const char *pszEvent, int nArgs)
     }
     lua_State *L = g_ModLua.L;
     int lFirstArg = lua_gettop(L) - nArgs + 1;
-    for (int32 i = 0; i < g_ModLua.lListenerCount; i++) {
+    // Removals apply immediately. Additions start with the next dispatch.
+    const int32 lCount = g_ModLua.lListenerCount;
+    for (int32 i = 0; i < lCount; i++) {
         SLuaListener &Listener = g_ModLua.aListeners[i];
         const bool bAll = Listener.szEvent[0] == '*' && !Listener.szEvent[1];
         if ((!bAll && SDL_strcmp(Listener.szEvent, pszEvent) != 0) || !PushCallback(L, Listener.Callback))
@@ -1720,6 +1730,13 @@ void ModRuntimeSceneUnload()
 
 void ModRuntimeFrame()
 {
+    float fDt = g_pSysInterface ? static_cast<float>(g_pSysInterface->DeltaFrameTime) : (1.0f / 60.0f);
+    // A paused game reports no time; a long hitch counts as a quarter second.
+    if (!(fDt > 0.0f))
+        fDt = 0.0f;
+    else if (fDt > 0.25f)
+        fDt = 0.25f;
+    ModLuaTasksBeginFrame(fDt);
     ModWorldFrame();
     if (!g_ModLua.bInitialized || !g_ModLua.L)
         return;
@@ -1792,12 +1809,6 @@ void ModRuntimeFrame()
     // After scene_loaded, so a hold asked for there locks 47 this frame.
     ModLuaHoldFrame();
     ModLuaSaveFrame(bSceneLoaded);
-    float fDt = g_pSysInterface ? static_cast<float>(g_pSysInterface->DeltaFrameTime) : (1.0f / 60.0f);
-    // A paused game reports no time; a long hitch counts as a quarter second.
-    if (!(fDt > 0.0f))
-        fDt = 0.0f;
-    else if (fDt > 0.25f)
-        fDt = 0.25f;
     g_ModLua.fSceneElapsed += fDt;
     if (g_ModLua.fShakeTimer > 0.0f)
         g_ModLua.fShakeTimer = SDL_max(0.0f, g_ModLua.fShakeTimer - fDt);
@@ -2021,7 +2032,7 @@ void ModRuntimeFrame()
                 lua_pushboolean(g_ModLua.L, bHitActor ? 1 : 0);
                 lua_setfield(g_ModLua.L, -2, "is_actor");
                 const uint32 lSerial = P.lSerial;
-                ProtectedCall(g_ModLua.L, 1, 0, szModId, "projectile.on_hit");
+                CallScoped(g_ModLua.L, 1, 0, szModId, "projectile.on_hit", P.bLevel);
                 // The handler may have cleared the projectiles, and may have
                 // spawned a new one into this slot.
                 if (!P.bActive || P.lSerial != lSerial)
@@ -2143,7 +2154,7 @@ void ModRuntimeFrame()
     }
 
     ModLuaEventsFrame();
-    ModLuaTasksFrame(fDt);
+    ModLuaTasksFrame();
     ModLuaControlFrame(fDt);
     ModLuaDevFrame();
     lua_pushnumber(g_ModLua.L, fDt);

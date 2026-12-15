@@ -34,9 +34,9 @@ def test_mission_volumes():
         assert items[1]["objective"] == required["message"] and items[2]["detail"] == optional["message"]
         code = next(path.rglob("mission.lua")).read_text()
         assert all(o["id"] in code for o in (required, optional)) and "local editorContract =" in code
-    for i in range(5):
+    for i in range(3):
         project["objects"].append(volume("optional", name="Goal " + str(i)))
-    with unittest.TestCase().assertRaisesRegex(ValueError, "eight objectives"):
+    with unittest.TestCase().assertRaisesRegex(ValueError, "six objectives"):
         variant.validate(project)
 
 

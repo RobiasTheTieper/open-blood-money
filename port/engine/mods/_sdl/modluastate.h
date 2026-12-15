@@ -165,6 +165,7 @@ struct SModProjectile {
     float fLife;
     uint32 lRgb;
     int lOnHitRef;
+    bool bLevel;
     // Tells a slot's projectile from one spawned into it by its own on_hit.
     uint32 lSerial;
 };
@@ -672,7 +673,8 @@ void PushJsonToLua(lua_State *L, const SModJson *pJson);
 SModJson *ModLuaDescribeJson(lua_State *L, int lIndex);
 SModJson *ModLuaToJson(lua_State *L, int lIndex, bool *pbTooLarge);
 void ModLuaRegisterTask(lua_State *L);
-void ModLuaTasksFrame(float fDt);
+void ModLuaTasksBeginFrame(float fDt);
+void ModLuaTasksFrame();
 void ModLuaTasksClear();
 void ModLuaTasksClearLevel();
 bool ModLuaMenuPauseMenuOpen();
@@ -715,7 +717,8 @@ void PushDoor(lua_State *L, ZGEOM *pG, CDoorBase *pDoor);
 void PushActorTable(lua_State *L, ZHM3Actor *pActor);
 void PushOutfit(lua_State *L, ZHM3HmAs *pOutfit, ZHitman3 *pHitman);
 // A room table, as obm.world.rooms() lists them (modluanav.cpp).
-void PushRoom(lua_State *L, ZROOM *pRoom);
+struct SModWorldZone;
+void PushRoom(lua_State *L, ZROOM *pRoom, const SModWorldZone *pZone = 0);
 const char *SuspicionLevelName(int lLevel);
 void ModLuaEventsFrame();
 void ModLuaEventsReset();

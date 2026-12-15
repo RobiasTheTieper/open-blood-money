@@ -144,13 +144,13 @@ def apply(builder, out_dir):
     # 4. Text.
     targets = mission.get("targets", [])
     if not 1 <= len(targets) <= 8:
-        raise ValueError("a mission has 1 to 8 targets (ZHM3BriefingControl keeps 8 objectives)")
+        raise ValueError("a mission has 1 to 8 targets")
     objectives = [dict(t.get("text", {}), type="T") for t in targets]
     objectives.extend(mission.get("extra_objectives", []))
     objectives.append(dict(mission.get("exit_objective", {}), type="E"))
     objectives += [dict(o.get("text", {}), type="O") for o in mission.get("optional", [])]
-    if len(objectives) > 8:
-        raise ValueError(f"{len(objectives)} objectives; the briefing keeps at most 8")
+    if len(objectives) > 6:
+        raise ValueError(f"{len(objectives)} objectives; the briefing supports at most 6")
     text = dict(mission.get("text", {}))
     text["objectives"] = objectives
     builder.raw["LOC"] = mission_logic.apply_text(builder.raw["LOC"], mission.get("text_level", DEFAULT_TEXT_LEVEL),

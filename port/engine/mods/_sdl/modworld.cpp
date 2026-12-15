@@ -136,11 +136,7 @@ IOLegacyFilesystem_t *s_archive;
 FsZip_t *s_source;
 char s_sourceName[16];
 const SModPackage *s_package;
-struct WorldZone {
-    char name[96];
-    float bounds[6];
-};
-WorldZone s_zones[256];
+SModWorldZone s_zones[256];
 size_t s_zoneCount;
 uint64 s_finishAt;
 
@@ -149,7 +145,7 @@ static int RegisterZone(lua_State *L)
     const char *name = luaL_checkstring(L, 1);
     if (!name[0] || SDL_strlen(name) >= sizeof(s_zones[0].name) || s_zoneCount >= SDL_arraysize(s_zones))
         return luaL_error(L, "invalid room name or too many rooms");
-    WorldZone &zone = s_zones[s_zoneCount++];
+    SModWorldZone &zone = s_zones[s_zoneCount++];
     SDL_strlcpy(zone.name, name, sizeof(zone.name));
     for (int i = 0; i < 6; ++i)
         zone.bounds[i] = static_cast<float>(luaL_checknumber(L, i + 2));
@@ -484,17 +480,23 @@ bool ModWorldPrepare()
     return ok;
 }
 
-const char *ModWorldRoom(const float *position, const char *fallback)
+const SModWorldZone *ModWorldZoneAt(const float *position)
 {
     if (!s_zoneCount || !ModWorldActive())
-        return fallback;
+        return 0;
     for (size_t i = 0; i < s_zoneCount; ++i) {
         const float *b = s_zones[i].bounds;
         if (position[0] >= b[0] && position[0] <= b[3] && position[1] >= b[1] - 1.0f &&
             position[1] <= b[4] && position[2] >= b[2] && position[2] <= b[5])
-            return s_zones[i].name;
+            return &s_zones[i];
     }
-    return fallback;
+    return 0;
+}
+
+const char *ModWorldRoom(const float *position, const char *fallback)
+{
+    const SModWorldZone *zone = ModWorldZoneAt(position);
+    return zone ? zone->name : fallback;
 }
 
 void ModWorldFinish()

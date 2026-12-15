@@ -12,7 +12,7 @@ from unittest.mock import patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from tools.port.editor import mission_logic
+from tools.port.editor import mission_logic, sandbox, triggers
 from tools.port.scene import build_level, build_scene, gms, level_package, shadows, tex
 from tools.port.scene.pc_source import PcInstall
 
@@ -48,7 +48,7 @@ class LevelToolsTest(unittest.TestCase):
 
     def test_reject_derived_data_and_unsafe_names(self):
         for name in ("../mod.json", "levels/../a.lua", "levels/a\\b.lua", "levels/raw/b.png",
-                     "levels/mod:stream.lua", "raw/SCENES/A.ZIP", "levels/a.exe", "/mod.json"):
+                     "levels/mod:stream.lua", "levels/CON.lua", "raw/SCENES/A.ZIP", "levels/a.exe", "/mod.json"):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 level_package.validate_path(name)
         (self.folder / "raw").mkdir()
@@ -184,8 +184,15 @@ tile(600,0,300,300)
 for i=0,3 do tile(i*200,200,300,300) end
 tile(0,0,300,300)
 """
-        program = fixture + "\n".join(reader.read_text().splitlines()[1:-1]) + "\nio.write(navigation({}))"
-        raw = subprocess.run(["lua", "-"], input=program.encode(), capture_output=True, check=True).stdout
+        program = fixture + "\n".join(reader.read_text().splitlines()[1:-1]) + """
+local out = assert(io.open("navigation.bin", "wb"))
+assert(out:write(navigation({})))
+assert(out:close())
+"""
+        # Windows text stdout expands embedded LF bytes in packed records.
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["lua", "-"], input=program.encode(), cwd=tmp, check=True)
+            raw = (Path(tmp) / "navigation.bin").read_bytes()
         arrays, offset = {}, 28
         for (name, fmt, _), n in zip(gms.PF4_ARRAYS, struct.unpack_from("<14H", raw)):
             row = struct.Struct("<"+fmt)
@@ -390,6 +397,109 @@ assert(#moves == 5 and moves[5] == 500)
         self.assertEqual([c.light_list for c in geoms], [0, 1, 2, 3, None])
         self.assertEqual(table.lists[0].entries, [offset(3), offset(9), offset(10) | gms.LISTUSER_END])
         self.assertEqual(table.lists[1:], [gms.LightList(0, [gms.LISTUSER_END])] * 3)
+
+    @unittest.skipUnless(shutil.which("lua"), "requires a Lua interpreter")
+    def test_required_exit_and_objective_limits(self):
+        source = Path(__file__).resolve().parents[3] / "port/engine/mods/_sdl/modluamission.cpp"
+        library = source.read_text(encoding="utf-8").split('R"LUA(', 1)[1].split(')LUA"', 1)[0]
+        (self.root / "library.lua").write_text(library, encoding="utf-8")
+        goal = dict(kind="Trigger", id="b"*32, name="Archive", x=0, y=0, z=0, yaw=0,
+                    length=100, width=100, height=200, effect="required", message="Visit")
+        project = dict(objects=[dict(kind="Target", id="a"*32), goal])
+        path = self.root / "mission.lua"
+        for standalone, message in [(True, "WorldExit"), (False, "M01_ExitPlane")]:
+            mission_logic.write_logic(path, ["Target"], False, triggers.objective_rows(project),
+                                      True, standalone=standalone)
+            with path.open("a", encoding="utf-8") as file:
+                file.write("\n" + triggers.trigger_script(project, True, "test"))
+            harness = """
+local callbacks, hooks, player = {}, {}, {x=0, y=0, z=0}
+local done, shown, slot = 0, false, nil
+local function noop() end
+local function fire(k, ...) for _, f in ipairs(callbacks[k] or {}) do f(...) end end
+obm = {
+  on=function(k,f) callbacks[k]=callbacks[k] or {} table.insert(callbacks[k],f) end,
+  log=noop, warn=error, scene={menu_open=function() return false end},
+  api={Silevelcontrol__Settargetnum=noop, Silevelcontrol__Remove_Existing_Eventcam=noop},
+  scripts={on_message=function(k,f) assert(not hooks[k]) hooks[k]=f end,
+           send=function(_,k)
+               if k=="CutSequence_StartScene2" then done=done+1 else shown = k=="ActionShow" end
+           end},
+  world={actors=function() return {{ref=1,name="Target"}} end, actor=function() return {} end,
+         ref=function(n) if n=="Exit" then return 2 elseif n=="Controllers!EscapeCut" then return 3 end end},
+  player={get=function() return player end}
+}
+obm.mission=dofile("library.lua")
+obm.mission.complete_objective=function(i) assert(i>=1 and i<=6) slot=i end
+obm.mission.show_info=noop
+obm.mission.complete=function() done=done+1 end
+dofile("mission.lua")
+local function escape() hooks[arg[1]]({msg=arg[1]}) end
+for i=1,2 do
+    fire("scene_loaded")
+    assert(not shown)
+    if i==1 then fire("actor_killed",1) else fire("frame",0.1) end
+    escape()
+    assert(done==i-1 and not shown)
+    if i==2 then fire("actor_killed",1) end
+    fire("frame",0.1)
+    assert(shown)
+    escape()
+    escape()
+    assert(done==i and slot==3)
+end
+for _, bad in ipairs({7,8,0,1.5}) do
+    for _, def in ipairs({{targets={{name="Target", objective=bad}}},
+                          {exit={objective=bad}}, {optional={{objective=bad}}}}) do
+        hooks={}
+        local m=obm.mission.define(def)
+        assert(not pcall(m.start,m) and not m.started)
+    end
+end
+hooks={}
+local m=obm.mission.define{exit={objective=6}}
+m:start()
+local complete=obm.mission.complete_objective
+obm.mission.complete_objective=error
+assert(not pcall(m.exit_used,m) and not m.escaped and not m.objectives_done[6])
+obm.mission.complete_objective=complete
+m:exit_used()
+assert(slot==6 and m.escaped)
+"""
+            subprocess.run(["lua", "-", message], cwd=self.root, input=harness.encode(), check=True)
+
+    def test_objective_budget(self):
+        path = self.root / "mission.lua"
+        mission_logic.write_logic(path, ["Target"], False, [{}]*4, standalone=True)
+        for index in (7, 8):
+            with self.assertRaises(ValueError):
+                mission_logic.write_logic(path, ["Target"], False, [{}]*(index-2), standalone=True)
+        for index in (0, 6.5, 7, "8"):
+            with self.assertRaisesRegex(ValueError, "1 to 6"):
+                mission_logic.graph_events({}, [dict(event="start", actions=[dict(kind="objective", value=index)])])
+
+    @unittest.skipUnless(shutil.which("lua"), "requires a Lua interpreter")
+    def test_sandbox_uses_registered_actor_api(self):
+        project = dict(objects=[dict(id="a"*32, kind="Worker", name="VIP"),
+                                dict(id="b"*32, kind="Guard", name="Escort", behavior="escort", escortTargetId="a"*32)])
+        program = """
+local frame, moved
+local actors = {{name="Editor_Worker_1",ref=1,alive=true,x=400,y=0,z=100},
+                {name="Editor_Guard_2",ref=2,alive=true,x=0,y=0,z=0}}
+obm = {
+    on=function(k,f) if k=="frame" then frame=f end end,
+    world={actors=function() return actors end},
+    player={get=function() return {x=0,y=0,z=0} end},
+    scene={menu_open=function() return false end},
+    mission={actor=function() return 2 end},
+    ai={go_to=function(ref,x,y,z) assert(ref==2 and x==310 and y==0 and z==10) moved=true end}
+}
+""" + sandbox.script(project) + """
+assert(sbFindNpcNear(400,0,100,50)==actors[1])
+frame(0.1)
+assert(moved)
+"""
+        subprocess.run(["lua", "-"], cwd=self.root, input=program.encode(), check=True)
 
     def test_graph(self):
         events = dict(start=dict(text="original"))

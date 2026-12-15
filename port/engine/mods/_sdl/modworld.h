@@ -16,6 +16,11 @@ bool ModWorldActorIdle(const _ScriptState *state);
 bool ModWorldPrepare();
 int ModWorldPreparationPercent();
 void ModWorldCancelPreparation();
+struct SModWorldZone {
+    char name[96];
+    float bounds[6];
+};
+const SModWorldZone *ModWorldZoneAt(const float *position);
 const char *ModWorldRoom(const float *position, const char *fallback);
 void ModWorldFinish();
 void ModWorldFrame();

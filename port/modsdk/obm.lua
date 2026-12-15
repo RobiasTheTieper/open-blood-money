@@ -139,6 +139,7 @@
 ---@field speed? number 1 is normal.
 ---@field from? number First frame.
 ---@field to? number Last frame.
+---@field anchor? boolean Preserve floor height during a locked animation.
 ---@field lock? boolean Hold the person in place and pause their script until `obm.ai.release`.
 
 ---@class obm.PatrolOptions
@@ -219,7 +220,8 @@
 ---@class obm.LevelInfo
 ---@field id string
 ---@field title string
----@field base_scene string
+---@field base_scene? string Campaign scene for a remix.
+---@field world? string Standalone world asset.
 ---@field briefing string
 ---@field mod_id string
 ---@field mission string The level's mission file, or `""`.
@@ -333,6 +335,8 @@
 ---@field wait? number Seconds to wait here, default 1.5.
 
 ---@class obm.AiState
+---@field locked boolean Whether a Lua animation holds this actor.
+---@field routine_ready? boolean Available for standalone actors with a shared script.
 ---@field behaviour "dead"|"unconscious"|"sleeping"|"combat"|"investigating"|"alerted"|"moving"|"idle"
 ---@field state "dead"|"unconscious"|"sleeping"|"awake"
 ---@field awareness number The actor's tension, 0 to 100: 30 strange, 60 suspicious, 100 threatening.
@@ -955,7 +959,7 @@ obm.config = {}
 ---@return any
 function obm.config.get(key, default) end
 
----Stores a setting and saves it; the value's type must match the setting's.
+---Saves a setting of the declared type. On failure the previous value is retained.
 ---@param key string
 ---@param value boolean|number|string
 ---@return boolean stored
@@ -1307,7 +1311,7 @@ function obm.world.path(x1, y1, z1, x2, y2, z2) end
 ---@return obm.Room[]
 function obm.world.rooms() end
 
----The room that holds a point, or nil.
+---The room that holds a point, or nil. Standalone zones supply the name and bounds and share a physical room ref.
 ---@param x number
 ---@param y number
 ---@param z number
@@ -1691,6 +1695,69 @@ function obm.weapons.list() end
 ---@return boolean
 function obm.weapons.set_stats(ref_or_name, patch) end
 
+---@class obm.InteractionSpec
+---@field approach string|{x: number, y: number, z: number}
+---@field yaw? number
+---@field radius? number
+---@field duration? number
+---@field exclusive? boolean
+---@field enabled? boolean
+---@field align? boolean
+---@field enter? string
+---@field idle? string
+---@field exit? string
+
+---@class obm.InteractionOptions
+---@field wait? boolean
+---@field duration? number
+---@field timeout? number
+---@field run? boolean
+---@field interrupt? boolean
+
+---@class obm.InteractionTicket
+---@field id string
+---@field phase "queued"|"approach"|"enter"|"idle"|"exit"|"leaving"|"done"|"cancelled"
+---@field done boolean
+---@field reason? string
+
+---@class obm.InteractionStatus
+---@field enabled boolean
+---@field users integer
+---@field waiting integer
+---@field exclusive boolean
+---@field available boolean
+
+---@class obm.interactions
+obm.interactions = {}
+
+---@param id string
+---@param spec obm.InteractionSpec
+function obm.interactions.define(id, spec) end
+
+---@param actor obm.Ref
+---@param id string
+---@param opts? obm.InteractionOptions
+---@return obm.InteractionTicket? ticket
+---@return string? error
+function obm.interactions.use(actor, id, opts) end
+
+---@param actor obm.Ref
+---@return obm.InteractionTicket?
+function obm.interactions.current(actor) end
+
+---@param actor obm.Ref
+---@return boolean
+function obm.interactions.cancel(actor) end
+
+---@param id string
+---@return obm.InteractionStatus?
+function obm.interactions.status(id) end
+
+---@param id string
+---@param enabled boolean
+---@return boolean
+function obm.interactions.set_enabled(id, enabled) end
+
 ---@class obm.ai
 obm.ai = {}
 
@@ -1721,10 +1788,20 @@ function obm.ai.clear_patrol(ref) end
 ---@return string? error
 function obm.ai.play_anim(ref, name, opts) end
 
----Ends `play_anim`'s lock and a looping upper-body animation.
+---@class obm.AnimInfo
+---@field duration number Seconds at normal speed.
+---@field upper_body boolean
+
 ---@param ref obm.Ref
+---@param name string
+---@return obm.AnimInfo?
+function obm.ai.anim_info(ref, name) end
+
+---Release the animation lock, optionally stopping a specific clip.
+---@param ref obm.Ref
+---@param name? string
 ---@return boolean
-function obm.ai.release(ref) end
+function obm.ai.release(ref, name) end
 
 ---The animation names the person can play; nil for anything but a person.
 ---@param ref obm.Ref
@@ -2889,10 +2966,10 @@ function obm.ui.copy_to_clipboard(text) end
 obm.task = {}
 
 ---Starts `fn(...)` as a task at once; its id. At most 32 per mod and 128 in all.
----@overload fun(fn: fun(...): any, ...: any): integer
----@param fn fun(): any
+---@param fn fun(...): any
+---@param ... any Arguments forwarded to fn.
 ---@return integer
-function obm.task.run(fn) end
+function obm.task.run(fn, ...) end
 
 ---Inside a task: waits for that much game time (0 by default: the next frame).
 ---@param seconds? number

@@ -836,6 +836,67 @@ static int32 SettingIndex(int32 lMod, const char *pszKey) {
     return -1;
 }
 
+static void TestLaunchOverrides() {
+    WriteManifest("m_duplicate", R"({"id":"obmtest.duplicate","name":"Duplicate mode","gamemode":{"id":"obmtest_mode"}})");
+    WriteManifest("n_blocked", R"({"id":"obmtest.blocked","name":"Blocked","dependencies":["missing"],"gamemode":{"id":"blocked","separate_save":true}})");
+    WriteScratchText("user/obm.config.json", R"({"mods":{"enabled":["obmtest.base"]}})");
+    char szMods[1024];
+    ScratchPath("mods", szMods, sizeof(szMods));
+    SetEnv("OPENBLOOD_MODS_DIR", szMods);
+    SetEnv("OPENBLOOD_ONLY_MODS", "1");
+    SetEnv("OPENBLOOD_GAMEMODE", "obmtest_mode");
+    CHECK(SettingsLoad());
+    ModManagerInit(false);
+    const SModInfo *pDuplicate = FindTestMod("obmtest.duplicate", true);
+    CHECK(pDuplicate && SDL_strstr(pDuplicate->szNotice, "obmtest.mode"));
+    CHECK(ActivePosition("obmtest.duplicate") < 0 && ActivePosition("obmtest.mode") >= 0);
+    CHECK(ActivePosition("obmtest.base") < 0);
+    CHECK(SDL_strcmp(ModManagerSaveFolder(), "mod_saves/obmtest_mode/") == 0);
+    CHECK(ModManagerToggle(ModIndex("obmtest.off")));
+    CHECK(SettingsSave());
+    ModManagerShutdown();
+    UnsetEnv("OPENBLOOD_ONLY_MODS");
+    UnsetEnv("OPENBLOOD_GAMEMODE");
+    CHECK(SettingsLoad());
+    ModManagerInit(false);
+    CHECK(ActivePosition("obmtest.base") >= 0 && ActivePosition("obmtest.off") >= 0);
+    CHECK(ActivePosition("obmtest.mode") < 0 && !ModManagerActiveGamemodeId()[0]);
+    CHECK(ModManagerGamemodeChoiceCount() == 1);
+
+    // A real preference edit while CLI overrides are present saves just the edit.
+    ModManagerAddCliDisableMod("obmtest.off");
+    ModManagerAddCliEnableMod("obmtest.child");
+    ModManagerSetCliGamemode("obmtest_mode");
+    ModManagerRefresh();
+    CHECK(ActivePosition("obmtest.child") >= 0 && ActivePosition("obmtest.off") < 0);
+    CHECK(ModManagerSetSettingByKey("obmtest.base", "peer", false, 0, "local", 2));
+    ModManagerShutdown();
+    ModManagerClearCliOverrides();
+    CHECK(SettingsLoad());
+    ModManagerInit(false);
+    CHECK(ActivePosition("obmtest.child") < 0 && ActivePosition("obmtest.off") >= 0);
+    CHECK(!ModManagerSelectedGamemodeId()[0] && ModManagerGamemodeChoiceCount() == 1);
+    const SModSettingDef *pSaved = ModManagerFindSetting("obmtest.base", "peer");
+    CHECK(pSaved && SDL_strcmp(pSaved->szValueStr, "local") == 0);
+
+    SetEnv("OPENBLOOD_GAMEMODE", "blocked");
+    ModManagerRefresh();
+    CHECK(ActivePosition("obmtest.blocked") < 0);
+    CHECK(SDL_strcmp(ModManagerSelectedGamemodeId(), "blocked") == 0);
+    CHECK(!ModManagerActiveGamemodeMod() && !ModManagerActiveGamemodeId()[0] && !ModManagerSaveFolder()[0]);
+    ModManagerShutdown();
+    UnsetEnv("OPENBLOOD_GAMEMODE");
+
+    WriteScratchText("user/obm.config.json", R"({"schema_version":9999,"mods":{"enabled":["obmtest.base"]}})");
+    SettingsLoad();
+    ModManagerInit(false);
+    CHECK(!ModManagerSetSettingByKey("obmtest.base", "peer", false, 0, "test", 2));
+    const SModSettingDef *pPeer = ModManagerFindSetting("obmtest.base", "peer");
+    CHECK(pPeer && SDL_strcmp(pPeer->szValueStr, "127.0") == 0);
+    ModManagerShutdown();
+    UnsetEnv("OPENBLOOD_MODS_DIR");
+}
+
 static void TestBuiltins() {
     WriteScratchText("builtin/a_feature/mod.json",
         "{\"id\":\"obmtest.feature\",\"name\":\"Feature\",\"toggle\":\"enabled\","
@@ -1129,6 +1190,9 @@ int main(int argc, char **argv) {
         const char *pszBase = SDL_GetBasePath();
         SDL_snprintf(s_szScratch, sizeof(s_szScratch), "%smod_parsers_test", pszBase ? pszBase : "./");
     }
+    for (char *p = s_szScratch; *p; ++p)
+        if (*p == '\\')
+            *p = '/';
     SDL_CreateDirectory(s_szScratch);
     // Settings and mod configs go to the scratch folder, never the player's.
     char szUser[1024];
@@ -1139,6 +1203,7 @@ int main(int argc, char **argv) {
     TestGlb();
     TestIds();
     TestManager();
+    TestLaunchOverrides();
     TestBuiltins();
     TestPcZip();
     TestPcInstallAutoDetect();

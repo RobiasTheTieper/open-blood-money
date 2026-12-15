@@ -519,8 +519,10 @@ char *SettingsSerializeJson(bool bPretty);
 const SModJson *SettingsModsJson();
 // Registers the callback ModManager uses to supply the live "mods" object when
 // SettingsSave() or SettingsSerializeJson() runs.
-typedef SModJson *(*FSettingsBuildModsJson)();
+typedef SModJson *(*FSettingsBuildModsJson)(bool bForSave);
 void SettingsSetModsProvider(FSettingsBuildModsJson fnBuildMods);
+// False when a one-off mods.* override prevents saving the current mod values.
+bool SettingsSaveMods();
 // Parses a gamepad binding's name ("touchpad", "lefttrigger", "none") as the
 // settings file writes it; lDefault when it names nothing.
 int32 SettingsParseGamepadBind(const char *pszValue, int32 lDefault);

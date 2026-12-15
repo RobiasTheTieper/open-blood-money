@@ -102,7 +102,7 @@ Set `texture_format` to `"pc"` and `max_texture_size` to a size up to 4096 to ke
 
 The builder derives the newspaper names from the first two targets. Only the first target has a background paragraph list.
 
-A mission can provide `extra_objectives` between its target objectives and the exit. Each entry has `type`, `who`, `objective` and `detail`. The original disc uses `R` for required tasks, `O` for optional objectives and `P` for protection. These entries appear in both the mission and its front-end scenes. The mission script completes their numbered slots and controls when the exit becomes available. Targets, additional objectives and the exit share eight slots.
+A mission can provide `extra_objectives` between its target objectives and the exit. Each entry has `type`, `who`, `objective` and `detail`. The original disc uses `R` for required tasks, `O` for optional objectives and `P` for protection. These entries appear in both the mission and its front-end scenes. The mission script completes their numbered slots and controls when the exit becomes available. Targets, additional objectives and the exit share six slots.
 Set `exit.objective` in Lua to the resulting exit index. Its default is one past the last target, which would complete the first extra objective. Use `complete_objective` for tasks completed by mission logic.
 
 See [Patrol stop actions](new-scene.md#patrol-stop-actions) for waypoint properties.
@@ -137,4 +137,4 @@ to `levels/<id>/` in the built mod, and the level entry in its `mod.json` gets
 - The model's own checks (gltf_level.py): rooms, navigation, actors on the navigation.
 - Article line counts match the newspaper's layout.
 
-The builder requires format 1, checks the eight-objective limit, validates extra objective types (R, O or P), and requires a briefing picture slot for each target.
+The builder requires format 1, checks the six-objective limit, validates extra objective types (R, O or P), and requires a briefing picture slot for each target.

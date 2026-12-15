@@ -5022,7 +5022,7 @@ static void DrawModCard(const ImVec2 &Min, float fWidth)
     StyledTextAt(pDraw, Scaled(16.5f), ImVec2(Min.x, y), COLOR_BODY, szLine, WEIGHT_BOLD);
     y += Scaled(26.0f);
 
-    const bool bSelected = pMod->bEnabled && (!pMod->bHasGamemode || SDL_strcasecmp(pMod->szGamemodeId, ModManagerActiveGamemodeId()) == 0);
+    const bool bSelected = pMod->bEnabled && (!pMod->bHasGamemode || SDL_strcasecmp(pMod->szGamemodeId, ModManagerSelectedGamemodeId()) == 0);
     const char *pszState = pMod->bError ? "NOT LOADED"
         : ModManagerIsModActive(pMod)   ? "ACTIVE"
         : bSelected                     ? "ENABLED, NOT LOADED"

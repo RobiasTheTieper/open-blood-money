@@ -83,7 +83,7 @@ Each of these cost a crash, a black screen or a silent failure.
 - `obm.scripts.replace` only replaces a script the module has and the scene names: a scene cannot name a script the module lacks and have Lua run it.
 - Script messages (`M01_ExitPlane`, `CutSequence_StartScene2`, ids 0x800 and up) have no name in `ZEngineDataBase::GetZMsgName`, which answers `""` from 1024. Lua hooks by name now match them by id (`ScriptEngine::GetRegisterZMessageID` of the lower-case name).
 - `ZVideoPlayer` takes `CutSequence_StartScene2` (0x80c) with no data and then sends its end message to its own `m_rEndMessageTarget`, so `obm.scripts.send(EscapeCut, "CutSequence_StartScene2")` is enough to start M01's escape; `CutSequence_End` reaches `ZHM3LevelControlM01::Command`, which calls `MissionCompleted`.
-- Objective bits are a byte (`ZHM3BriefingControl::m_lObjectiveCompletedFlags`): at most 8 objectives. `ZHM3LevelControl::m_arTargets` has 6 slots and `SetTargetNum` does not check the number, so only targets 1 to 6 may be registered. Kills are counted by character type, not by these slots.
+- Objective bits are a byte (`ZHM3BriefingControl::m_lObjectiveCompletedFlags`): only six slots have briefing text and paths, so use at most 6 objectives. `ZHM3LevelControl::m_arTargets` has 6 slots and `SetTargetNum` does not check the number, so only targets 1 to 6 may be registered. Kills are counted by character type, not by these slots.
 - Disc missions' objective types are `T` (target), `E` (exit), `O` (optional), `R` and `P` (M02, M04, M05, M06, M08, M09).
 
 **Textures and meshes**
@@ -101,7 +101,7 @@ Each of these cost a crash, a black screen or a silent failure.
 
 **Hybrid stealth sandbox & hard engine/port caps**
 - Custom missions combine compiled Glacier binary data (rooms, portals, collision, Pathfinder4 navmeshes, native doors/pickups/actors, baked vertex lighting) with a level-scoped Lua 5.5.1 runtime (`tools/port/editor/sandbox.lua`, `triggers.lua`, `lighting.lua`, `sound.lua`, `cameras.lua`, `pickups.lua`) for stealth systems the original PS2 binary builders do not synthesize directly (disguise zones, CCTV cones and VCRs, body containers, climbables, sabotage/accident setups, multi-floor elevators, weather/atmosphere and custom rules).
-- Hard caps to respect when designing levels (verified in `src/` and `port/`): at most **8 objectives** (byte bitmask `m_lObjectiveCompletedFlags`), **6 target slots** (`m_arTargets`), **16 dynamic Lua surface lights** (`MOD_LUA_MAX_DYN_LIGHTS`), **32 custom contextual prompts** (`MOD_LUA_MAX_ACTIONS`), **64 disc overlay files** (`OVERLAY_MAX_FILES` in `cdreadsdl.cpp`), and **500,000 Lua instructions per call** (`MOD_LUA_INSTRUCTION_LIMIT`, 256 MiB Lua heap cap).
+- Hard caps to respect when designing levels (verified in `src/` and `port/`): at most **6 objectives** (briefing text and path slots), **6 target slots** (`m_arTargets`), **16 dynamic Lua surface lights** (`MOD_LUA_MAX_DYN_LIGHTS`), **32 custom contextual prompts** (`MOD_LUA_MAX_ACTIONS`), **64 disc overlay files** (`OVERLAY_MAX_FILES` in `cdreadsdl.cpp`), and **500,000 Lua instructions per call** (`MOD_LUA_INSTRUCTION_LIMIT`, 256 MiB Lua heap cap).
 
 ## Port quirks met on the way
 

@@ -63,6 +63,7 @@ local function sbReset()
     sbHidingPrev = nil
     sbRecordedEvidence = false
     sbActorsApplied = false
+    for _, ov in ipairs(editorSandbox.actorOverrides or {}) do ov.nextMove = nil end
     sbRuleFailed = false
     sbTrespassWarned = 0
     for _, cam in ipairs(editorSandbox.cameras or {}) do
@@ -490,9 +491,8 @@ sbElevatorFloor = {}
 local sbTelemetryTimer = 0
 
 function sbFindNpcNear(x, y, z, radius, onlyName)
-    if not obm.actors or not obm.actors.list then return nil end
     local best, bestD = nil, radius
-    for _, a in ipairs(obm.actors.list()) do
+    for _, a in ipairs(obm.world.actors()) do
         if a.alive ~= false and (not onlyName or onlyName == "" or a.name == onlyName) then
             local dx, dy, dz = (a.x or 0) - x, (a.y or 0) - y, (a.z or 0) - z
             local d = math.sqrt(dx * dx + dz * dz)
@@ -505,12 +505,8 @@ function sbFindNpcNear(x, y, z, radius, onlyName)
 end
 
 function sbAccidentEliminate(actor, msg)
-    if not actor then return end
-    if obm.actors and obm.actors.kill then
-        obm.actors.kill(actor.ref or actor.name, "accident")
-    elseif obm.actors and obm.actors.set_health then
-        obm.actors.set_health(actor.ref or actor.name, 0)
-    end
+    if not actor or not actor.ref or actor.dead then return end
+    obm.api.Zhm3Actor__Die(actor.ref)
     obm.mission.say(msg or "Accident Kill", "info")
     obm.log("editor_event accident_kill " .. tostring(actor.name or "") .. " " .. math.floor(sbElapsed * 1000))
 end
@@ -522,13 +518,11 @@ function sbTriggerAccident(acc)
         if obm.world.explode then
             obm.world.explode(acc.x, acc.y + 30, acc.z, acc.radius or 220, 0, 260)
         end
-        if obm.actors and obm.actors.list then
-            for _, a in ipairs(obm.actors.list()) do
-                if a.alive ~= false then
-                    local dx, dy, dz = (a.x or 0) - acc.x, (a.y or 0) - acc.y, (a.z or 0) - acc.z
-                    if math.sqrt(dx * dx + dz * dz) <= (acc.radius or 220) and math.abs(dy) < 180 then
-                        sbAccidentEliminate(a, acc.name .. " — Accident Kill!")
-                    end
+        for _, a in ipairs(obm.world.actors()) do
+            if a.alive ~= false then
+                local dx, dy, dz = (a.x or 0) - acc.x, (a.y or 0) - acc.y, (a.z or 0) - acc.z
+                if math.sqrt(dx * dx + dz * dz) <= (acc.radius or 220) and math.abs(dy) < 180 then
+                    sbAccidentEliminate(a, acc.name .. " — Accident Kill!")
                 end
             end
         end
@@ -558,17 +552,20 @@ local function sbUpdateAccidents()
     end
 end
 
-local function sbUpdateBehaviors(dt)
-    if not obm.actors or not obm.actors.list then return end
-    local byName = {}
-    for _, a in ipairs(obm.actors.list()) do byName[a.name] = a end
+local function sbUpdateBehaviors()
+    local byName
     for _, ov in ipairs(editorSandbox.actorOverrides or {}) do
-        if ov.behavior == "escort" and ov.escortTarget and byName[ov.name] and byName[ov.escortTarget] then
+        if ov.behavior == "escort" and ov.escortTarget and sbElapsed >= (ov.nextMove or 0) then
+            ov.nextMove = sbElapsed + 0.5
+            if not byName then
+                byName = {}
+                for _, a in ipairs(obm.world.actors()) do byName[a.name] = a end
+            end
             local guard, vip = byName[ov.name], byName[ov.escortTarget]
-            if guard.alive ~= false and vip.alive ~= false and obm.actors.move_to then
+            if guard and vip and guard.alive and vip.alive then
                 local dx, dz = (vip.x or 0) - (guard.x or 0), (vip.z or 0) - (guard.z or 0)
                 if math.sqrt(dx * dx + dz * dz) > 210 then
-                    obm.actors.move_to(guard.ref or guard.name, vip.x - 90, vip.y, vip.z - 90)
+                    obm.ai.go_to(guard.ref, vip.x - 90, vip.y, vip.z - 90)
                 end
             end
         end
@@ -628,7 +625,7 @@ obm.on("frame", function(dt)
         sbEnvironment(editorSandbox.atmosphere,player,false)
     end
     sbUpdateAccidents()
-    sbUpdateBehaviors(dt)
+    sbUpdateBehaviors()
     sbCheckRules()
     if not sbActive then return end
     updateInteractions(dt, player, sbElevatorFloor)

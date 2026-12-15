@@ -726,11 +726,17 @@ static int LuaMissionGameTime(lua_State *L)
     return 1;
 }
 
+static int32 CheckObjectiveIndex(lua_State *L)
+{
+    // Check before narrowing to the index type used by the briefing arrays.
+    const lua_Integer index = luaL_checkinteger(L, 1);
+    luaL_argcheck(L, index >= 1 && index <= 6, 1, "an objective number 1 to 6 expected");
+    return static_cast<int32>(index);
+}
+
 static int LuaMissionSetObjectiveText(lua_State *L)
 {
-    int32 lIndex = static_cast<int32>(luaL_checkinteger(L, 1));
-    // The briefing control keeps 6 objectives (m_aszChangedObjectiveTexts).
-    luaL_argcheck(L, lIndex >= 1 && lIndex <= 6, 1, "an objective number 1 to 6 expected");
+    const int32 lIndex = CheckObjectiveIndex(L);
     // ZHM3BriefingControl::ChangeObjectiveText copies the text (or what the
     // locale gives for it) into a 128-byte buffer unchecked; cut to fit.
     char szText[128];
@@ -743,8 +749,7 @@ static int LuaMissionSetObjectiveText(lua_State *L)
 
 static int LuaMissionCompleteObjective(lua_State *L)
 {
-    int32 lIndex = static_cast<int32>(luaL_checkinteger(L, 1));
-    luaL_argcheck(L, lIndex >= 1 && lIndex <= 6, 1, "an objective number 1 to 6 expected");
+    const int32 lIndex = CheckObjectiveIndex(L);
     bool bTick = lua_isnoneornil(L, 2) ? true : (lua_toboolean(L, 2) != 0);
     ZHM3GameData *pGame = HM3Game();
     if (pGame && pGame->GetLevelControl())

@@ -273,11 +273,11 @@ def validate_custom_scene(context) -> list[dict]:
                     "message": f"Portal {p.name} references unknown room(s) '{ra}', '{rb}' (available: {sorted(room_stems)}).",
                 })
 
-    # Check total objectives (targets + exit + objective triggers <= 8)
+    # Check total objectives (targets + exit + objective triggers <= 6)
     extra_objs = [t for t in triggers_objs if t.obm.trigger_effect in ("optional", "required")]
     total_objs = len(targets) + (1 if exits else 0) + len(extra_objs)
-    if total_objs > 8:
-        issues.append({"severity": "error", "object": "", "message": f"Glacier supports at most 8 objectives total (found {total_objs})."})
+    if total_objs > 6:
+        issues.append({"severity": "error", "object": "", "message": f"Glacier supports at most 6 objectives total (found {total_objs})."})
 
     for o in visible:
         if o.obm.role == "SWITCH":
@@ -473,7 +473,6 @@ def _build_runtime_project_dict(context, include_custom_actors: bool = True) -> 
                 it["recorderId"] = _stable_id(obj.obm.linked_target.name)
             objects.append(it)
         elif role == "DOOR":
-            from mathutils import Vector
             it = base_item(obj, "Panel")
             travel = obj.obm.panel_slide
             if obj.obm.panel_motion != "SLIDE":
@@ -539,6 +538,13 @@ def _build_runtime_project_dict(context, include_custom_actors: bool = True) -> 
         elif role == "TRIGGER":
             lo, hi = _world_aabb_glacier(obj)
             it = base_item(obj, "Trigger")
+            # Lua tests in the yaw-aligned frame. Measure the transformed corners
+            # in that frame too, including parent scale and off-centre origins.
+            angle = math.radians(it["yaw"])
+            c, s = math.cos(angle), math.sin(angle)
+            corners = [coords.blender_to_glacier(obj.matrix_world @ Vector(v)) for v in obj.bound_box]
+            along = [x*c + z*s for x, _, z in corners]
+            across = [z*c - x*s for x, _, z in corners]
             edge = _TRIGGER_EDGE_MAP.get(obj.obm.trigger_activation, "enter")
             effect = _TRIGGER_EFFECT_MAP.get(obj.obm.trigger_effect, "info")
             freq = "once" if (obj.obm.trigger_once or effect in ("optional", "required", "fail")) else "repeat"
@@ -546,8 +552,8 @@ def _build_runtime_project_dict(context, include_custom_actors: bool = True) -> 
                 x=round((lo[0] + hi[0]) * 0.5, 2),
                 y=round(lo[1], 2),
                 z=round((lo[2] + hi[2]) * 0.5, 2),
-                length=max(80.0, min(5000.0, round(hi[0] - lo[0], 1))),
-                width=max(80.0, min(5000.0, round(hi[2] - lo[2], 1))),
+                length=max(80.0, min(5000.0, round(max(along) - min(along), 1))),
+                width=max(80.0, min(5000.0, round(max(across) - min(across), 1))),
                 height=max(120.0, min(5000.0, round(hi[1] - lo[1], 1))),
                 edge=edge,
                 effect=effect,

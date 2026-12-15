@@ -991,6 +991,12 @@ trig_req = ctx.active_object
 trig_req.obm.trigger_activation = 'enter'
 trig_req.obm.trigger_effect = 'required'
 trig_req.obm.trigger_message = 'Collect intel'
+trig_req.dimensions = (4, 1, 2)
+for angle in (0, 45, 90):
+    trig_req.rotation_euler.z = math.radians(angle)
+    runtime = builder_custom._build_runtime_project_dict(ctx)
+    trigger = next(o for o in runtime['objects'] if o.get('effect') == 'required')
+    assert (trigger['length'], trigger['width']) == (400, 100), trigger
 
 bpy.ops.obm.add_entity(role='TRIGGER')
 trig_fail = ctx.active_object
@@ -1006,6 +1012,7 @@ for k in range(4):
     extra_targets.append(ctx.active_object)
 errs_cap = [i for i in builder_custom.validate_custom_scene(ctx) if i['severity'] == 'error']
 assert any('at most 4 targets' in e['message'].lower() for e in errs_cap), errs_cap
+assert any('at most 6 objectives' in e['message'].lower() for e in errs_cap), errs_cap
 for t in extra_targets:
     bpy.data.objects.remove(t, do_unlink=True)
 
@@ -1055,6 +1062,7 @@ print('CUSTOM_OK', res['mod_id'])
             self.assertIn("editorSounds", lua_txt)
             self.assertIn("editorLights", lua_txt)
             self.assertIn("light_toggle", lua_txt)
+            self.assertIn('local editorExitMessage = "WorldExit"', lua_txt)
 
     def test_ps2_campaign_m01_import_and_phase2_build(self):
         self._require_env()

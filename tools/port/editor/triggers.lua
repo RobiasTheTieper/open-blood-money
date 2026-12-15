@@ -190,7 +190,7 @@ obm.on("frame", function(dt)
 end)
 
 if gated then
-    obm.scripts.on_message("M01_ExitPlane", function(event)
+    obm.scripts.on_message(editorExitMessage, function(event)
         if active and remaining == 0 and editorContract.started then
             editorContract:exit_used(event.msg)
         end

@@ -172,8 +172,11 @@ def graph_events(events, graph, *, routines=False, standalone=False, live=False)
                         lines.append(f'  if actor then updates[actor] = patrol({lua_table(points)}, "loop", {run}) end')
                         continue
                 lines.append(f"  if actor then obm.ai.{command} end")
-            elif kind == "objective" and 1 <= int(action["value"]) <= 8:
-                lines.append(f'  m:complete_objective({int(action["value"])})')
+            elif kind == "objective":
+                slot = str(action.get("value", "")).strip()
+                if slot not in ("1", "2", "3", "4", "5", "6"):
+                    raise ValueError("Choose an objective number from 1 to 6.")
+                lines.append(f"  m:complete_objective({slot})")
             elif kind == "fail":
                 lines.append(f"  m:fail({value})")
             else:
@@ -212,16 +215,20 @@ def write_logic(path, targets, gallery, goals=(), required=False, graph=(), *, s
     if standalone:
         mission["exit"] = dict(objects=["Exit"], message="WorldExit")
         events.update(complete=dict(subtitle="Mission complete."), failed=dict(subtitle="Mission failed."))
+    if len(targets) + len(goals) + 1 > 6:
+        raise ValueError("Use up to six objectives including the targets and exit.")
     if goals:
         mission["exit"]["objective"] = len(targets) + len(goals) + 1
+    prefix = ""
     if required:
+        # The trigger handler owns the exit until every required goal is met.
+        prefix = "local editorExitMessage = " + lua_table(mission["exit"]["message"]) + "\n"
         mission["exit"].update(show="never", message=[])
         events["all_targets_killed"]["text" if not gallery else "warning"] = "All targets are down."
-    prefix = ""
     actions = [a for event in graph for a in event["actions"]]
     graph_patrol = standalone and any(a["kind"] in ("patrol", "signal") for a in actions)
     if actors or graph_patrol or stations:
-        prefix = actor_logic(actors, graph_patrol=graph_patrol, live=live, stations=stations) + "\n"
+        prefix += actor_logic(actors, graph_patrol=graph_patrol, live=live, stations=stations) + "\n"
         events["start"] = [_Callback("startActors")]
     use = [e["object"] for e in graph if e["event"]=="use"]
     if len(set(use)) != len(use):

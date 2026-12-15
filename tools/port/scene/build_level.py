@@ -201,8 +201,8 @@ def mission_text(recipe):
             raise RecipeError("An additional objective needs type R, O or P")
         objectives.append({k: entry[k] for k in (*OBJECTIVE_KEYS, "type") if k in entry})
     objectives.append(dict(m.get("exit_objective", {}), type="E"))
-    if len(objectives) > 8:
-        raise RecipeError("A mission can have at most eight objectives")
+    if len(objectives) > 6:
+        raise RecipeError("A mission can have at most six objectives")
     text = {k: m[k] for k in ("briefing", "location", "hints", "strings") if k in m}
     text["objectives"] = objectives
     return text

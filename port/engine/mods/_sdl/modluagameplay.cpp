@@ -363,6 +363,7 @@ static int LuaProjectilesSpawn(lua_State *L)
     SModProjectile P;
     SDL_zero(P);
     P.lOnHitRef = LUA_NOREF;
+    P.bLevel = g_ModLua.bLevelScope;
     P.bActive = true;
     SDL_strlcpy(P.szModId, g_ModLua.szCurrentModId, sizeof(P.szModId));
     lua_getfield(L, 1, "id");

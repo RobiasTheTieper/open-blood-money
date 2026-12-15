@@ -1,5 +1,6 @@
 #include "engine/mods/_sdl/modluastate.h"
 #include "engine/mods/_sdl/modhooks.h"
+#include "engine/mods/_sdl/modworld.h"
 #include "hitman3/gui/gui.h"
 
 enum {
@@ -49,6 +50,7 @@ struct SModEventsState {
     REF rOutfit;
     bool bPauseMenu;
     REF rRoom;
+    const SModWorldZone *pZone;
     bool bTrespassing;
     bool bRecorded;
     bool bPlayerDead;
@@ -453,11 +455,21 @@ static void PollPlayerDeath(ZHitman3 *pHitman)
     FireEvent("player_killed", 1);
 }
 
+static const SModWorldZone *PlayerZone(ZHitman3 *pHitman)
+{
+    if (!ModWorldActive())
+        return 0;
+    float pos[3] = {};
+    pHitman->GetRootPoint(pos);
+    return ModWorldZoneAt(pos);
+}
+
 static void Prime(ZHM3GameData *pGame, ZHitman3 *pHitman, ZOSD *pOsd, ZGui *pGui, ZHM3LevelControl *pLevel)
 {
     s_Events.lTensionLevel = PortOsdTensionLevel(pOsd);
     s_Events.rOutfit = pHitman->GetCurrentSuit() ? pHitman->GetCurrentSuit()->GetRef() : 0;
     s_Events.bPauseMenu = pGui && pGui->IsIngameMenuOpen();
+    s_Events.pZone = PlayerZone(pHitman);
     s_Events.rRoom = pHitman->m_pCurrentRoom ? pHitman->m_pCurrentRoom->GetRef() : 0;
     s_Events.bTrespassing = pHitman->IsInUnallowedZone();
     s_Events.bRecorded = pLevel && PortPlayerCaughtOnTape();
@@ -511,15 +523,18 @@ static void PollRoom(ZHitman3 *pHitman)
 {
     ZROOM *pRoom = pHitman->m_pCurrentRoom;
     const REF rRoom = pRoom ? pRoom->GetRef() : 0;
-    if (rRoom == s_Events.rRoom)
+    const SModWorldZone *pZone = PlayerZone(pHitman);
+    const SModWorldZone *pPreviousZone = s_Events.pZone;
+    if (rRoom == s_Events.rRoom && pZone == pPreviousZone)
         return;
     ZGEOM *pPrevious = ModRefToGeom(s_Events.rRoom);
     s_Events.rRoom = rRoom;
+    s_Events.pZone = pZone;
     if (!pRoom)
         return;
-    PushRoom(g_ModLua.L, pRoom);
+    PushRoom(g_ModLua.L, pRoom, pZone);
     if (pPrevious && IsGeomType<ZROOM>(pPrevious))
-        PushRoom(g_ModLua.L, static_cast<ZROOM *>(pPrevious));
+        PushRoom(g_ModLua.L, static_cast<ZROOM *>(pPrevious), pPreviousZone);
     else
         lua_pushnil(g_ModLua.L);
     FireEvent("room_changed", 2);

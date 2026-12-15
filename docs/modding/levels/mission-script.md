@@ -148,14 +148,14 @@ Every step logs a `[mod:<id>] mission: ...` line, which is the first place to lo
 
 ## Limits the engine sets
 
-- **8 objectives** in all: `ZHM3BriefingControl` keeps the completed and hidden objectives
-  as bits of a byte. Targets, the exit and the optional objectives share them.
+- **6 objectives** in all. Targets, the exit and optional objectives share slots 1–6.
+  The briefing has six text and path entries. Assign shared objectives when necessary.
 - **6 target slots** in `ZHM3LevelControl` (`m_arTargets`): targets 7 and 8 work and count
   as kills, but the debriefing does not record their weapons.
 - The level control is the base mission's C++ class. M01's (`ZHM3LevelControlM01`) starts
   M01's music for objectives 1 and 2 and calls `MissionCompleted` at the end of the escape.
 - Text the menus show comes from the `.LOC`; Lua can change an objective's text at run time
-  (`obm.mission.set_objective_text`) but cannot add objectives.
+  (`obm.mission.set_objective_text`) and add them with `obm.mission.add_objective` within the same limit.
 
 ## Building a level with a Lua mission
 

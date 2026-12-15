@@ -45,7 +45,7 @@ Conventions:
 | Function | Returns and description |
 | --- | --- |
 | `obm.config.get(key [, default])` | The setting's current value: boolean, integer, number, or string for choice and string settings. `default` (or `nil`) when the mod declares no such setting. |
-| `obm.config.set(key, value)` | `true` when the value was stored and saved under `mods.configs.<id>` in `obm.config.json`. The type must match: a boolean for bool, a number for int and float (clamped), a string for string settings, one of the choices for choice. |
+| `obm.config.set(key, value)` | `true` when the value was stored and saved under `mods.configs.<id>` in `obm.config.json`. A failed save returns `false` and restores the previous value. Use a boolean for bool, a number for int and float (clamped), a string for string settings, one of the choices for choice. |
 | `obm.storage.read(key)` | The saved value. If the primary file fails, returns the backup value and `"recovered"`, or `nil` and `"missing"` or `"invalid"`. |
 | `obm.storage.write(key, value)` | `true` when written to `mod_saves/<id>/<key>.json`. A flushed temporary file replaces the old one. The last readable version stays in `.json.bak`. Use distinct keys for save slots. `key`: 1 to 63 characters of letters, digits, `_`, `-`, `.`, no `..`. Raises an error when the value is larger than 1 MB as JSON, holds more than 131,072 values in all (a table that contains itself counts once per path to it), or has a table with more than 1,024 string keys: the limits `obm.storage.read` can read back. |
 | `obm.storage.delete(key)` | `true` when the stored value and backup were removed |
@@ -138,7 +138,7 @@ end)
 | `obm.world.set_prop(ref, name, value)` | `true`, or `false, message`. See below for the types that can be set. |
 | `obm.world.path(x1, y1, z1, x2, y2, z2)` | `points, cost` from the game's pathfinder, or `nil` when either end is off the walkable graph or no route joins them. `points` is an array of `{ x, y, z }`. Reservations by other actors are ignored. |
 | `obm.world.rooms()` | Array of `{ ref, name, outside, bounds }` for every room except backdrops. `bounds` is `{ x, y, z, hx, hy, hz }`: the centre of the room's geometry in world space and its half size along the room's own axes. |
-| `obm.world.room_at(x, y, z)` | The room table for the room holding the point, the one the game picks for an actor standing there, or `nil` |
+| `obm.world.room_at(x, y, z)` | The room table for the room holding the point, or `nil`. In standalone worlds this and `room_changed` report the logical zone name and bounds inside a volume, and the physical room elsewhere. The physical room supplies `ref` and `outside`. `rooms()` lists physical rooms. |
 | `obm.world.ground_height(x, z [, y_from=100000])` | `y, ref` of the first floor below `y_from`, using the line test that bullets fired into the ground use, or `nil` |
 | `obm.world.actors_near(x, y, z, radius)` | Array of actor refs, 47 left out, within `radius` of the point, nearest first; at most 256 |
 

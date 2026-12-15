@@ -2345,7 +2345,7 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
     if (bForSave && s_bHasOneOffModsOverride) {
         pMods = s_pPreOverrideModsJson ? ModJsonClone(s_pPreOverrideModsJson) : 0;
     } else {
-        pMods = s_fnBuildMods ? s_fnBuildMods() : 0;
+        pMods = s_fnBuildMods ? s_fnBuildMods(bForSave) : 0;
         if (!pMods && s_pModsJson)
             pMods = ModJsonClone(s_pModsJson);
     }
@@ -2383,8 +2383,16 @@ static bool SaveConfigTo(const char *pszPath)
     SModJson *pRoot = BuildConfigDocument(Persisted, true);
     if (!pRoot)
         return false;
+    char *pszJson = ModJsonSerialize(pRoot, true);
+    if (!pszJson) {
+        ModJsonFree(pRoot);
+        return false;
+    }
+    const bool bOk = UserWriteFileBackup(pszPath, pszJson, SDL_strlen(pszJson));
+    if (!bOk)
+        SDL_Log("settings: cannot write %s: %s", pszPath, SDL_GetError());
     // Keep cached mods JSON in sync for in-process reloads (e.g. safe-mode tests).
-    if (!s_bHasOneOffModsOverride) {
+    if (bOk && !s_bHasOneOffModsOverride) {
         const SModJson *pMods = ModJsonGet(pRoot, "mods");
         if (pMods && pMods->eType == MOD_JSON_OBJECT) {
             SModJson *pClone = ModJsonClone(pMods);
@@ -2394,15 +2402,14 @@ static bool SaveConfigTo(const char *pszPath)
             }
         }
     }
-    char *pszJson = ModJsonSerialize(pRoot, true);
     ModJsonFree(pRoot);
-    if (!pszJson)
-        return false;
-    const bool bOk = UserWriteFileBackup(pszPath, pszJson, SDL_strlen(pszJson));
-    if (!bOk)
-        SDL_Log("settings: cannot write %s: %s", pszPath, SDL_GetError());
     SDL_free(pszJson);
     return bOk;
+}
+
+bool SettingsSaveMods()
+{
+    return !s_bHasOneOffModsOverride && SettingsSave();
 }
 
 bool SettingsSave()
