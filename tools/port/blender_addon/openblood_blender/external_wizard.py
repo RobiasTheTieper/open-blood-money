@@ -19,6 +19,17 @@ from mathutils import Vector
 
 from . import coords, navigation, ops_create, repo_bridge
 
+# Keep in sync with the standalone world reader in engine/mods/_sdl.
+WORLD_TRIANGLES = 600_000
+WORLD_TEXTURE_MIB = 192
+WORLD_GLB_MIB = 192
+
+
+def world_limits(settings):
+    if getattr(settings, "detailed_surfaces", False):
+        return 4_000_000, 512, 512
+    return WORLD_TRIANGLES, WORLD_TEXTURE_MIB, WORLD_GLB_MIB
+
 
 def _iter_world_meshes(context):
     """Yield visible world geometry mesh objects suitable for map porting."""
@@ -62,28 +73,55 @@ def _collect_world_images(meshes) -> list:
     return result
 
 
+def export_objects(context):
+    """Keep the editor's counts and the GLB selection in sync, including non-colliding scenery."""
+    navs = set(navigation.surfaces(context.scene))
+    for obj in context.view_layer.objects:
+        if obj.name == "OBM_Scale_Agent47" or obj.get("obm_asset") or obj.get("obm_library_drop"):
+            continue
+        role = obj.obm.role
+        if obj.type == "MESH":
+            if obj.data.get("obm_preview") or (role == "NAV" and obj not in navs):
+                continue
+            if role in {"NONE", "MESH", "ROOM", "PORTAL", "NAV", "COL", "DOOR", "SWITCH"} and obj.visible_get():
+                yield obj
+        elif obj.type == "LIGHT" and role in {"NONE", "LIGHT"} and not obj.obm.light_dynamic and obj.visible_get():
+            yield obj
+
+
 def audit_map_budget(context) -> dict:
-    """Measure triangles, meshes, and unique image textures against Glacier's hard limits."""
-    meshes = list(_iter_world_meshes(context))
+    """Estimate the export before the exporter adds sandbox props."""
+    from . import interior
+    with interior.complete_shells(context):
+        context.view_layer.update()
+        meshes = [o for o in export_objects(context) if o.type == "MESH" and o.obm.role not in {"ROOM", "PORTAL"}]
+        graph = context.evaluated_depsgraph_get()
+        evaluated = [o.evaluated_get(graph) for o in meshes]
+        return _measure_meshes(evaluated)
+
+
+def _measure_meshes(meshes):
     total_tris = 0
     over_4k_meshes = 0
     images = set()
     materials = set()
     for obj in meshes:
         mesh = obj.data
+        if obj.obm.lightmap and obj.obm.lightmap.size[0]:
+            images.add(obj.obm.lightmap)
         mesh.calc_loop_triangles()
         ntris = len(mesh.loop_triangles)
         total_tris += ntris
         if ntris > 4000:
             over_4k_meshes += 1
         for mat in mesh.materials:
-            if mat is None:
+            if mat is None or mat.get("obm_preview") or mat.name in materials:
                 continue
             materials.add(mat.name)
             if mat.use_nodes and mat.node_tree:
                 for node in mat.node_tree.nodes:
                     if node.type == "TEX_IMAGE" and node.image is not None:
-                        images.add(node.image.name)
+                        images.add(node.image)
     bounds = compute_world_bounds(meshes)
     size = (bounds[1] - bounds[0]) if bounds else Vector((0.0, 0.0, 0.0))
     return {
@@ -92,6 +130,7 @@ def audit_map_budget(context) -> dict:
         "over_4k_meshes": over_4k_meshes,
         "materials": len(materials),
         "images": len(images),
+        "texture_bytes": sum(4 * image.size[0] * image.size[1] for image in images),
         "size_m": (round(size.x, 2), round(size.y, 2), round(size.z, 2)),
         "texture_budget_ok": len(images) < 1900,
     }

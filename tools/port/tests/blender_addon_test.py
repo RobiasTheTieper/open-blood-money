@@ -179,6 +179,8 @@ class CoordsAndPackagingTest(unittest.TestCase):
             self.assertIn("blender_manifest.toml", names)
             self.assertIn("__init__.py", names)
             self.assertIn("builder_custom.py", names)
+            self.assertIn("lighting.py", names)
+            self.assertIn("lightmaps.py", names)
             self.assertIn("builder_campaign.py", names)
             self.assertIn("external_wizard.py", names)
             blender = _find_blender()
@@ -230,6 +232,376 @@ with zipfile.ZipFile(Path({tmp!r}) / "custom_contract.zip") as archive:
 print("WORLD_OK")
 """
             self.assertIn("WORLD_OK", _run_blender(self.blender, code).stdout)
+
+    def test_indexed_surface_export(self):
+        if not self.blender:
+            self.skipTest("Blender 4.2+ executable not found")
+        with tempfile.TemporaryDirectory(prefix="obm-detail-") as tmp:
+            code = f"""
+import bpy, json, struct
+from pathlib import Path
+bpy.ops.preferences.addon_enable(module='bl_ext.user_default.openblood_blender')
+from bl_ext.user_default import openblood_blender as addon
+addon.repo_bridge.get_prefs(bpy.context).repo_root = {str(ROOT)!r}
+bpy.ops.obm.new_empty_level()
+scene = bpy.context.scene
+scene.obm.detailed_surfaces = True
+bpy.ops.mesh.primitive_cube_add(size=0.5, location=(3, 0, 0.25))
+obj = bpy.context.object
+obj.name = "DisplayCase"
+obj.obm.role = "MESH"
+obj.obm.collide = True
+mod = obj.modifiers.new("Finish", "BEVEL")
+mod.segments = 4
+mod.width = 0.02
+mat = bpy.data.materials.new("Polished")
+mat.use_nodes = True
+bsdf = mat.node_tree.nodes.get("Principled BSDF")
+bsdf.inputs["Metallic"].default_value = 0.8
+bsdf.inputs["Roughness"].default_value = 0.24
+bsdf.inputs["Coat Weight"].default_value = 0.4
+obj.data.materials.append(mat)
+originals = set(scene.objects.keys())
+dest = Path({tmp!r}) / "detail"
+addon.builder_custom.export_level_mod(bpy.context, dest)
+assert set(scene.objects.keys()) == originals and "obm_surface" not in obj and "collide" not in obj
+assert obj.obm.collide and mod.segments == 4
+level, = json.loads((dest / "mod.json").read_text())["levels"]
+raw = (dest / level["world"]).read_bytes()
+doc = json.loads(raw[20:20+struct.unpack_from("<I",raw,12)[0]])
+assert doc["extras"]["obm_surfaces"] == 1
+nodes = {{n["name"]: n for n in doc["nodes"]}}
+visible, proxy = nodes["geo_DisplayCase"], nodes["col_DisplayCase"]
+assert visible["extras"]["obm_surface"] and not visible["extras"]["collide"]
+assert proxy["extras"]["collide"] and not proxy["extras"].get("obm_surface")
+def primitive(n):
+    return doc["meshes"][n["mesh"]]["primitives"][0]
+p = primitive(visible)
+assert "NORMAL" in p["attributes"]
+assert doc["accessors"][p["indices"]]["count"] > doc["accessors"][primitive(proxy)["indices"]]["count"] == 36
+record = doc["materials"][p["material"]]
+assert abs(record["pbrMetallicRoughness"]["metallicFactor"] - .8) < .001
+assert abs(record["extensions"]["KHR_materials_clearcoat"]["clearcoatFactor"] - .4) < .001
+print("DETAIL_OK")
+"""
+            self.assertIn("DETAIL_OK", _run_blender(self.blender, code).stdout)
+
+    def test_prefabs_graph_and_texture_restore(self):
+        if not self.blender:
+            self.skipTest("Blender 4.2+ executable not found")
+        with tempfile.TemporaryDirectory(prefix="obm-studio-") as tmp:
+            code = f"""
+import bpy
+from pathlib import Path
+bpy.ops.preferences.addon_enable(module='bl_ext.user_default.openblood_blender')
+from bl_ext.user_default import openblood_blender as add
+c = bpy.context
+add.repo_bridge.get_prefs(c).repo_root = {str(ROOT)!r}
+add.repo_bridge.ensure_sys_path(c)
+bpy.ops.obm.new_empty_level()
+s = c.scene
+for i, kit in enumerate(add.kits.KITS):
+    s.cursor.location = (i*4,7,0)
+    assert 'FINISHED' in bpy.ops.obm.place_kit(kind=kit)
+    if kit == 'double_door':
+        assert len(list(add.review.parts(c.active_object))) == 2
+    if kit == 'telephone':
+        phone = c.active_object
+bpy.ops.object.select_all(action="DESELECT")
+for obj in s.objects:
+    if obj.obm.role in add.routines.ACTORS:
+        obj.select_set(True)
+assert 'FINISHED' in bpy.ops.obm.cast_routine(kind='conversation')
+tree = bpy.data.node_groups.new('Branch','OBM_MissionTree')
+s.obm_mission = tree
+event = tree.nodes.new('OBM_Event')
+event.event, event.room = 'use', phone
+counter = tree.nodes.new('OBM_Action')
+counter.kind, counter.value = 'add', 'visits'
+branch = tree.nodes.new('OBM_Branch')
+branch.test, branch.value = 'counter_at_least', 'visits'
+timer = tree.nodes.new('OBM_Action')
+timer.kind, timer.duration = 'wait', .5
+warning = tree.nodes.new('OBM_Action')
+warning.kind, warning.value = 'warning', 'wrong branch'
+for a,i,b in [(event,0,counter),(counter,0,branch),(branch,0,timer),(branch,1,warning)]:
+    tree.links.new(a.outputs[i],b.inputs[0])
+room = next(o for o in s.objects if o.obm.role=='ROOM')
+room.obm.room_environment = True
+room.obm.room_haze = .35
+add.studio.select(c,room)
+assert 'FINISHED' in bpy.ops.obm.room_sound()
+s.obm.map_size, s.obm.bake_samples = '256',2
+bpy.ops.mesh.primitive_cube_add(size=.9,location=(.5,0,.5))
+obj = c.active_object
+obj.obm.role = 'MESH'
+source = obj.data
+assert 'FINISHED' in bpy.ops.obm.texture_bake()
+assert obj.obm.source_mesh == source and len(obj.data.uv_layers)==1 and add.lighting.has_bake(obj)
+tex = next(n for n in obj.data.materials[0].node_tree.nodes if n.type=='TEX_IMAGE')
+assert tex.image.packed_file
+root = Path({tmp!r})/'test'
+add.builder_custom.export_level_mod(c,root)
+lua = (root/'levels/custom_contract/mission.lua').read_text(encoding="utf-8")
+assert 'editorUse[id]' in lua and 'coroutine.yield(0.5)' in lua
+assert 'm.counters["visits"]' in lua and 'wrong branch' in lua and '["volumes"]' in lua
+assert '"meet"' in lua and '"await"' in lua and 'rehearse.json' not in lua
+add.studio.select(c,obj)
+assert 'FINISHED' in bpy.ops.obm.restore_materials()
+assert obj.data==source
+print("STUDIO_OK")
+"""
+            self.assertIn("STUDIO_OK", _run_blender(self.blender, code).stdout)
+
+    def test_cycles_lighting(self):
+        if not self.blender:
+            self.skipTest("Blender 4.2+ executable not found")
+        with tempfile.TemporaryDirectory(prefix="obm-lighting-") as tmp:
+            code = f"""
+import bpy, json
+from pathlib import Path
+bpy.ops.preferences.addon_enable(module='bl_ext.user_default.openblood_blender')
+from bl_ext.user_default import openblood_blender as addon
+ctx = bpy.context
+addon.repo_bridge.get_prefs(ctx).repo_root = {str(ROOT)!r}
+addon.repo_bridge.ensure_sys_path(ctx)
+from tools.port.scene.glb import Gltf
+bpy.ops.obm.new_empty_level()
+scene = ctx.scene
+scene.obm.bake_samples = 2
+shell = next(addon.lighting.surfaces(ctx))
+initial = addon.external_wizard.audit_map_budget(ctx)
+shell.obm.collide = False
+assert addon.external_wizard.audit_map_budget(ctx)["triangles"] == initial["triangles"]
+shell.obm.collide = True
+colors = shell.data.color_attributes
+paint = colors.new(name="Paint", type="BYTE_COLOR", domain="POINT")
+paint.data[0].color = (1, 0, 0, 1)
+colors.active_color = paint
+lamp = next(o for o in scene.objects if o.type == 'LIGHT')
+# The contact comparison needs a static light above the ambient floor.
+lamp.obm.light_dynamic = False
+bpy.ops.object.select_all(action="DESELECT")
+shell.select_set(True)
+ctx.view_layer.objects.active = shell
+def state():
+    return (ctx.view_layer.objects.active, set(ctx.selected_objects), scene.render.engine,
+            scene.cycles.samples, scene.render.use_persistent_data, colors.active_color.name,
+            scene.world.light_settings.distance,
+            colors[colors.render_color_index].name, [o.hide_render for o in scene.objects],
+            [m.show_viewport for m in shell.modifiers])
+before = state()
+name = addon.lighting.LAYER
+assert bpy.ops.obm.bake_lighting(selected_only=True) == {{"FINISHED"}}
+assert state() == before and list(colors.keys()).count(name) == 1
+assert [o for o in scene.objects if addon.lighting.has_bake(o)] == [shell]
+assert colors["Paint"].data[0].color[0] == 1
+assert all(0 <= v <= 1 for d in colors[name].data for v in d.color)
+# Contact shadows must leave the configured ambient light in deep recesses.
+assert all(d.color[i] >= scene.obm.default_ambient[i]**2 - .005
+           for d in colors[name].data for i in range(3))
+with_contacts = [d.color[0] for d in colors[name].data]
+strength = scene.obm.bake_contact
+scene.obm.bake_contact = 0
+assert bpy.ops.obm.bake_lighting(selected_only=True) == {{"FINISHED"}}
+assert state() == before
+assert any(d.color[0] > old + .01 for old, d in zip(with_contacts, colors[name].data))
+scene.obm.bake_contact = strength
+lamp.obm.light_dynamic = True
+with addon.lighting.bake_setup(ctx, [shell], {{shell}}):
+    assert lamp.hide_render and all(o.hide_render for o in scene.objects if o.obm.role in ('NAV', 'ROOM'))
+    assert not any(m.show_viewport for m in shell.modifiers if m.type == 'MASK')
+assert state() == before
+lamp.obm.light_dynamic = False
+assert bpy.ops.obm.bake_lighting() == {{"FINISHED"}}
+assert state() == before and len(colors) == 2
+path = Path({tmp!r}) / "mod"
+addon.builder_custom.export_level_mod(ctx, path)
+world, = path.rglob("world.glb")
+g = Gltf.load(world)
+budget = json.loads(scene.obm.budget_cache_json)
+assert budget["exported"] and budget["texture_bytes"] > 0
+assert budget["glb_bytes"] == world.stat().st_size
+assert budget["room_vertices"] >= 0
+assert budget["triangles"] == sum(g.json["accessors"][p["indices"]]["count"] // 3
+    for n in g.json["nodes"] if "mesh" in n and not n["name"].startswith(("room_", "portal_"))
+    for p in g.json["meshes"][n["mesh"]]["primitives"])
+node, = [n for n in g.json["nodes"] if n.get("extras", {{}}).get("obm_baked_light")]
+for prim in g.json['meshes'][node['mesh']]['primitives']:
+    attrs = prim['attributes']
+    assert 'COLOR_1' not in attrs
+    rgb = g.accessor(attrs['COLOR_0'])
+    assert all(min(c[:3]) > 0 for c in rgb), "export used paint instead of light"
+assert state() == before and "obm_baked_light" not in shell
+# A glTF export can raise the mesh ID's user count in Blender 5.3.
+# Only a real linked duplicate should prevent another bake or clear.
+addon.lighting.check_mesh_owners([shell])
+duplicate = shell.copy()
+try:
+    for targets in ([shell], [shell, duplicate]):
+        try:
+            addon.lighting.check_mesh_owners(targets)
+        except ValueError as exc:
+            assert "shares its mesh" in str(exc)
+        else:
+            raise AssertionError("Shared lighting would overwrite another object's colours")
+finally:
+    bpy.data.objects.remove(duplicate)
+assert bpy.ops.obm.clear_lighting(selected_only=True) == {{"FINISHED"}}
+assert state() == before and colors.keys() == ['Paint']
+assert colors["Paint"].data[0].color[0] == 1
+print("LIGHTING_OK")
+"""
+            self.assertIn("LIGHTING_OK", _run_blender(self.blender, code).stdout)
+
+    def test_cycles_lightmap(self):
+        if not self.blender:
+            self.skipTest("Blender 4.2+ executable not found")
+        with tempfile.TemporaryDirectory(prefix="obm-lightmap-") as tmp:
+            code = f"""
+import bpy
+import numpy as np
+from pathlib import Path
+bpy.ops.preferences.addon_enable(module='bl_ext.user_default.openblood_blender')
+from bl_ext.user_default import openblood_blender as addon
+ctx = bpy.context
+addon.repo_bridge.get_prefs(ctx).repo_root = {str(ROOT)!r}
+addon.repo_bridge.ensure_sys_path(ctx)
+from tools.port.scene.glb import Gltf
+bpy.ops.obm.new_empty_level()
+scene = ctx.scene
+settings = scene.obm
+settings.detailed_surfaces = True
+settings.bake_method = 'LIGHTMAP'
+settings.lightmap_size = '256'
+settings.bake_samples = 8
+settings.bake_bounces = 5
+settings.bake_indirect = True
+settings.bake_contact = .25
+for obj in scene.objects:
+    if obj.type == 'LIGHT':
+        obj.hide_render = True
+# With only four vertices, a corner-only bake cannot record this shadow.
+bpy.ops.object.light_add(type='SUN', location=(0,0,15))
+ctx.object.data.energy = 3
+ctx.object.data.angle = .01
+bpy.ops.mesh.primitive_cube_add(size=1, location=(0,0,10.8))
+blocker = ctx.object
+blocker.obm.role = 'MESH'
+bpy.ops.mesh.primitive_plane_add(size=4, location=(0,0,10))
+plane = ctx.object
+plane.name = 'GIReceiver'
+plane.obm.role = 'MESH'
+mat = bpy.data.materials.new('Finish')
+mat.use_nodes = True
+plane.data.materials.append(mat)
+uv = plane.data.uv_layers[0]
+original = [tuple(x.vector) for x in uv.uv]
+bpy.ops.mesh.primitive_plane_add(size=1, location=(3,0,10))
+second = ctx.object
+second.name = 'SecondGI'
+second.obm.role = 'MESH'
+plane.select_set(True)
+before = (set(scene.objects.keys()), scene.render.engine, scene.cycles.diffuse_bounces,
+          scene.cycles.max_bounces, set(ctx.selected_objects), ctx.active_object)
+assert bpy.ops.obm.bake_lighting(selected_only=True) == {{"FINISHED"}}
+assert before == (set(scene.objects.keys()), scene.render.engine, scene.cycles.diffuse_bounces,
+                  scene.cycles.max_bounces, set(ctx.selected_objects), ctx.active_object)
+assert not blocker.obm.lightmap and plane.obm.lightmap == second.obm.lightmap
+assert plane.data.materials[0] == mat and plane.data.uv_layers.active_render_index == 0
+assert [tuple(x.vector) for x in plane.data.uv_layers[0].uv] == original
+image = plane.obm.lightmap
+pixels = np.array(image.pixels[:]).reshape(256,256,4)
+corners = np.array([v.vector[:] for v in plane.data.uv_layers['OBM Baked UV'].uv])
+def intensity(uv):
+    x,y = (uv * 256).astype(int)
+    return pixels[y-1:y+2,x-1:x+2,:3].mean()
+center = corners.mean(axis=0)
+assert intensity(center) + .1 < intensity(center*.4 + corners[0]*.6)
+dest = Path({tmp!r}) / "export"
+meta = addon.builder_custom.export_level_mod(ctx, dest)
+model = Gltf.load(dest / "levels" / meta["level_id"] / "world.glb")
+doc = model.json
+receivers = [n for n in doc['nodes'] if 'obm_lightmap' in n.get('extras', {{}})]
+assert len(receivers) == 2, receivers
+info = receivers[0]['extras']['obm_lightmap']
+assert info == receivers[1]['extras']['obm_lightmap'] and info['texCoord'] == 1
+for obj in receivers:
+    prim = doc['meshes'][obj['mesh']]['primitives'][0]
+    assert 'TEXCOORD_1' in prim['attributes']
+idx = doc['textures'][info['index']]['source']
+view = doc['bufferViews'][doc['images'][idx]['bufferView']]
+start = view['byteOffset']
+assert model.buffers[0][start:start+view['byteLength']] == image.packed_file.data
+second.select_set(False)
+assert bpy.ops.obm.clear_lighting(selected_only=True) == {{"FINISHED"}}
+assert plane.obm.lightmap is None and len(plane.data.uv_layers) == 1
+assert second.obm.lightmap == image and image.packed_file
+# A non-shadow-casting receiver uses a separate atlas, even in one bake.
+second.visible_shadow = False
+second.select_set(True)
+settings.lightmap_denoise = False
+settings.bake_contact = 0
+assert bpy.ops.obm.bake_lighting(selected_only=True) == {{"FINISHED"}}
+assert plane.obm.lightmap and second.obm.lightmap and plane.obm.lightmap != second.obm.lightmap
+assert not second.visible_shadow and not blocker.hide_render
+assert len(plane.data.uv_layers) == len(second.data.uv_layers) == 2
+assert addon.external_wizard.audit_map_budget(ctx)['texture_bytes'] >= 2*256*256*4
+print("GI_OK")
+"""
+            self.assertIn("GI_OK", _run_blender(self.blender, code).stdout)
+
+    def test_world_budget(self):
+        if not self.blender:
+            self.skipTest("Blender 4.2+ executable not found")
+        code = r"""
+import bpy, json, struct
+from types import SimpleNamespace
+bpy.ops.preferences.addon_enable(module='bl_ext.user_default.openblood_blender')
+from bl_ext.user_default.openblood_blender.builder_custom import _check_world_budget
+
+# Three materials sharing a 4K image still need three decoded copies.
+# Use metadata only so testing the caps does not allocate a huge world.
+def check(room_vertices=3, extra_material=False, corners=1_799_997, detailed=False):
+    png = b"\x89PNG\r\n\x1a\n" + bytes(8) + struct.pack(">II", 4096, 4096)
+    materials = [dict(pbrMetallicRoughness=dict(baseColorTexture=dict(index=0)))] * 3
+    if extra_material:
+        materials.append({})  # adds one 8x8 white texture
+    counts = [corners - 3 * (len(materials)-1)] + [3] * (len(materials)-1)
+    geometry = [dict(attributes=dict(POSITION=i), material=i) for i in range(len(counts))]
+    room = dict(attributes=dict(POSITION=len(counts)))
+    doc = dict(nodes=[dict(mesh=0), dict(mesh=1, name="room_A")],
+               meshes=[dict(primitives=geometry), dict(primitives=[room])],
+               accessors=[dict(count=n) for n in counts + [room_vertices]],
+               materials=materials, textures=[dict(source=0)], images=[dict(bufferView=0)], bufferViews=[{}])
+    bpy.context.scene.obm.detailed_surfaces = detailed
+    if detailed:
+        doc["nodes"][0]["extras"] = dict(obm_surface=True, collide=False)
+        materials[0]["normalTexture"] = dict(index=0)
+    _check_world_budget(bpy.context.scene, SimpleNamespace(doc=doc, bin=png))
+
+check()
+budget = json.loads(bpy.context.scene.obm.budget_cache_json)
+assert budget["texture_bytes"] == 192 * 1024**2 and budget["triangles"] == 599_999
+for label, opts in [("triangles", dict(room_vertices=4)), ("textures", dict(extra_material=True))]:
+    try:
+        check(**opts)
+    except ValueError as exc:
+        assert label in str(exc)
+    else:
+        raise AssertionError("Over-budget export accepted")
+check(corners=11_999_997, detailed=True)
+budget = json.loads(bpy.context.scene.obm.budget_cache_json)
+assert budget["texture_bytes"] == 64 * 1024**2 and budget["triangles"] == 3_999_999
+try:
+    check(corners=12_000_000, detailed=True)
+except ValueError as exc:
+    assert "triangles" in str(exc)
+else:
+    raise AssertionError("High-detail export ignored room vertices")
+print("BUDGET_OK")
+"""
+        self.assertIn("BUDGET_OK", _run_blender(self.blender, code).stdout)
 
     def test_steam_prop_and_mission_graph(self):
         pc = os.environ.get("OPENBLOOD_TEST_PC_INSTALL")
@@ -499,6 +871,12 @@ curve.data.splines[0].points[1].co.x += 50
 assert any("cannot reach stop 1" in issue["message"] for issue in navigation.Network(s).inspect(s))
 curve.data.splines[0].points[1].co.x -= 50
 door = ops.spawn_entity("DOOR","Main door", Vector((1,1,0)))
+assert door.obm.panel_motion == "LEFT"
+door.obm.panel_slide = 0
+door.obm.panel_motion = "DOUBLE"
+ctx.view_layer.update()
+assert any("separate left" in issue["message"] for issue in builder.validate_custom_scene(ctx))
+door.obm.panel_motion = "LEFT"
 door.obm.panel_locked = True
 switch = ops.spawn_entity("SWITCH","Button", Vector((1.9,1,1)))
 assert any("compatible target" in issue["message"] for issue in builder.validate_custom_scene(ctx))
@@ -516,6 +894,10 @@ store.obm.container_style = "Closet"
 bpy.ops.obm.regenerate_navmesh()
 net = navigation.Network(s)
 assert net.locate(store.location) is None and net.route(start,end)
+slider = ops.spawn_entity("DOOR","Sliding door", Vector((-2.5,-4,0)))
+slider.obm.panel_motion = "SLIDE"
+slider.obm.panel_slide = -1.8
+ctx.view_layer.update()
 out = Path({str(tmp)!r}) / "example"
 builder.export_level_mod(ctx, out)
 lua = next(out.rglob("mission.lua")).read_text(encoding="utf-8")
@@ -527,8 +909,13 @@ movers = {{n.get("extras", {{}}).get("obm_mover") for n in doc["nodes"]}}
 assert builder._stable_id(door.name) in movers and builder._stable_id(lift.name) in movers
 anchor = next(n for n in doc["nodes"] if n["name"] == "object_Door_" + builder._stable_id(door.name))
 assert anchor["extras"]["door"]["width"] == 150 and anchor["extras"]["door"]["height"] == 235
+assert anchor["extras"]["door"]["hinge"] == "LEFT"
+slide_anchor = next(n for n in doc["nodes"] if n["name"] == "object_Door_" + builder._stable_id(slider.name))
+assert "hinge" not in slide_anchor["extras"]["door"]
 assert all(n["extras"]["role"] for n in doc["nodes"] if n["name"].startswith("actor_"))
+assert any(n.get("extras", {{}}).get("role") == "guard" for n in doc["nodes"])
 assert '["nativeInteractions"] = true' in lua and "obm.world.bind_sliding_door" in lua
+assert "obm.world.bind_hinged_door" in lua and "obm.world.set_trespassing" in lua
 assert len([n for n in doc["nodes"] if n["name"].startswith("nav_")]) == 1
 print("STAIRWELL_OK")
 """

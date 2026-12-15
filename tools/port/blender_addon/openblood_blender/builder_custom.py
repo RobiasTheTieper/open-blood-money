@@ -10,6 +10,7 @@ import math
 import os
 import re
 import shutil
+import struct
 import zipfile
 from pathlib import Path
 
@@ -224,6 +225,15 @@ def validate_custom_scene(context) -> list[dict]:
     triggers_objs = [o for o in visible if o.obm.role == "TRIGGER"]
     sounds = [o for o in visible if o.obm.role == "SOUND"]
     cameras = [o for o in visible if o.obm.role == "CAMERA"]
+    from . import workflow
+    try:
+        graph = workflow.event_chains(scene)
+    except ValueError as exc:
+        issues.append(dict(object="", severity="error", message=str(exc)))
+        graph = []
+    uses = [event["object"] for event in graph if event["event"]=="use"]
+    if len(uses) != len(set(uses)):
+        issues.append(dict(object="", severity="error", message="Connect one Use event per interactable"))
 
     if not starts:
         issues.append({"severity": "error", "object": "", "message": "Missing Player Start (47). Place a START marker."})
@@ -273,16 +283,24 @@ def validate_custom_scene(context) -> list[dict]:
         if o.obm.role == "SWITCH":
             t, action = o.obm.linked_target, o.obm.switch_action
             if action == "script":
-                valid = o.obm.use_script and o.obm.use_script.as_string().strip()
+                valid = _stable_id(o.name) in uses or (o.obm.use_script and o.obm.use_script.as_string().strip())
             else:
                 valid = t and t in visible and (t.obm.role == "DOOR" or (action == "toggle" and (
                     t.obm.role == "ELEVATOR" or t.obm.role == "LIGHT" and t.obm.light_dynamic)))
             if not valid:
                 issues.append(dict(object=o.name, severity="error", message=f"{o.name} needs a compatible target or Lua script."))
-        elif o.obm.role == "DOOR" and (abs(o.obm.panel_slide) < .01 or o.type != "MESH" or o.get("obm_asset")):
+        elif o.obm.role == "DOOR" and (o.type != "MESH" or o.get("obm_asset") or
+                                      (o.obm.panel_motion == "SLIDE" and abs(o.obm.panel_slide) < .01)):
             issues.append(dict(object=o.name, severity="error", message=f"{o.name} needs a custom mesh and nonzero travel."))
         elif o.obm.role == "DOOR" and not (.001 <= o.dimensions.x <= 100 and .001 <= o.dimensions.z <= 100):
             issues.append(dict(object=o.name, severity="error", message=f"{o.name} needs a positive width and height up to 100 m."))
+        elif o.obm.role == "DOOR" and o.obm.panel_motion == "DOUBLE":
+            for face in o.data.polygons:
+                xs = [o.data.vertices[i].co.x for i in face.vertices]
+                if min(xs) < -.0001 and max(xs) > .0001:
+                    issues.append(dict(object=o.name, severity="error",
+                                       message=f"{o.name} needs separate left and right leaves meeting at local X = 0."))
+                    break
 
     # Validate trigger links
     for t in triggers_objs:
@@ -312,9 +330,14 @@ def validate_custom_scene(context) -> list[dict]:
         issues.append({"severity": "error", "object": "", "message": f"Too many unique textures ({budget['images']}; Glacier limit is <2048)."})
 
     # Only the highest-priority routine runs.
-    from . import routines
+    from . import routines, smart_objects
     names = _unique_actor_names([o for o in visible if o.obm.role in routines.ACTORS])
     for obj in visible:
+        if obj.obm.role == "STATION" and obj.obm.station_preset != "point":
+            try:
+                smart_objects.spec(obj)
+            except ValueError as exc:
+                issues.append(dict(object=obj.name, severity="error", message=str(exc)))
         if obj.obm.role not in ("GUARD", "WORKER", "TARGET"):
             continue
         if obj.obm.actor_lua:
@@ -348,6 +371,31 @@ def _find_enclosing_room_name(point_g: tuple[float, float, float], room_boxes: l
                 best_vol = vol
                 best_name = rname
     return best_name
+
+
+def atmosphere(scene):
+    def fog(settings):
+        return dict(distance=max(2,settings.fog_end*100),
+                    color=sum(round(channel*255) << shift for channel,shift in zip(settings.fog_color,(16,8,0))))
+
+    settings = scene.obm
+    result = dict(weather=settings.weather, weatherIntensity=settings.weather_intensity,
+                  timeOfDay=settings.time_of_day, shaderPreset=settings.shader_preset)
+    if settings.haze:
+        result["haze"] = settings.haze
+    if settings.fog_end:
+        result["fog"] = fog(settings)
+    volumes = []
+    for obj in scene.objects:
+        if obj.obm.role != "ROOM" or not obj.obm.room_environment or not obj.visible_get():
+            continue
+        lo, hi = _world_aabb_glacier(obj)
+        volumes.append(dict(lo=list(lo), hi=list(hi), tint=list(obj.obm.room_tint),
+                            fog=fog(obj.obm) if obj.obm.fog_end else False,
+                            haze=obj.obm.room_haze, sheltered=obj.obm.room_sheltered))
+    if volumes:
+        result["volumes"] = sorted(volumes, key=lambda v: math.prod(b-a for a,b in zip(v["lo"], v["hi"])))
+    return result
 
 
 def _build_runtime_project_dict(context, include_custom_actors: bool = True) -> dict:
@@ -427,7 +475,11 @@ def _build_runtime_project_dict(context, include_custom_actors: bool = True) -> 
         elif role == "DOOR":
             from mathutils import Vector
             it = base_item(obj, "Panel")
-            delta = obj.matrix_world.to_quaternion() @ Vector((obj.obm.panel_slide, 0, 0))
+            travel = obj.obm.panel_slide
+            if obj.obm.panel_motion != "SLIDE":
+                it["hinge"] = obj.obm.panel_motion
+                travel = 1.0  # Direction of the panel's local X axis.
+            delta = obj.matrix_world.to_quaternion() @ Vector((travel, 0, 0))
             it.update(delta=list(coords.blender_to_glacier(delta)), locked=obj.obm.panel_locked,
                       width=round(obj.dimensions.x * 100, 2), height=round(obj.dimensions.z * 100, 2),
                       opened=obj.obm.panel_open, delay=obj.obm.panel_delay)
@@ -617,11 +669,7 @@ def _build_runtime_project_dict(context, include_custom_actors: bool = True) -> 
         "intelHints": [h.strip()[:240] for h in (obm_s.intel_hints or "").splitlines() if h.strip()][:12],
         "objects": objects,
         "missionRules": rules,
-        "atmosphere": {
-            "weather": obm_s.weather,
-            "timeOfDay": obm_s.time_of_day,
-            "shaderPreset": obm_s.shader_preset,
-        },
+        "atmosphere": atmosphere(scene),
         "zoneDisguises": zone_rules,
         "customLua": obm_s.custom_lua or "",
         "useScripts": {_stable_id(o.name): o.obm.use_script.as_string() for o in visible
@@ -681,6 +729,110 @@ def _write_pause_map_png(path: Path, rooms: list, actors: list, start_pt, exit_p
     path.write_bytes(c.png())
 
 
+def _surface_materials(doc):
+    """Keep Principled constants when Blender can't export procedural inputs."""
+    for record in doc.get("materials", []):
+        mat = bpy.data.materials.get(record.get("name", ""))
+        if not mat or not mat.node_tree:
+            continue
+        bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if not bsdf:
+            continue
+        pbr = record.setdefault("pbrMetallicRoughness", {})
+        rough = bsdf.inputs["Roughness"]
+        if rough.is_linked and "metallicRoughnessTexture" not in pbr:
+            pbr["roughnessFactor"] = float(rough.default_value)
+        normal = bsdf.inputs["Normal"]
+        if not normal.is_linked:
+            continue
+        bump = normal.links[0].from_node
+        if bump.type != "BUMP":
+            continue
+        # Blender may treat a height input as an RGB tangent-space normal.
+        # Only derive relief from albedo when that exact image drives height.
+        record.pop("normalTexture", None)
+        base = bsdf.inputs["Base Color"]
+        while bump.type == "BUMP":
+            height = bump.inputs["Height"]
+            if (height.is_linked and base.is_linked and height.links[0].from_node.type == "TEX_IMAGE"
+                    and height.links[0].from_node == base.links[0].from_node):
+                record.setdefault("extras", {})["obm_height"] = (
+                    float(bump.inputs["Strength"].default_value) * float(bump.inputs["Distance"].default_value))
+                break
+            if not bump.inputs["Normal"].is_linked:
+                break
+            bump = bump.inputs["Normal"].links[0].from_node
+
+
+def _check_world_budget(scene, writer):
+    """Measure the final GLB using the standalone loader's allocation rules."""
+    doc = writer.doc
+    geometry, textures, _ = external_wizard.world_limits(scene.obm)
+    detailed = getattr(scene.obm, "detailed_surfaces", False)
+    images = set()
+    triangles = room_vertices = texture_bytes = legacy_triangles = 0
+    material_ids = set()
+    atlases = set()
+    for node in doc["nodes"]:
+        name = node.get("name", "")
+        if "mesh" not in node or name.startswith("portal_"):
+            continue
+        for prim in doc["meshes"][node["mesh"]]["primitives"]:
+            positions = prim["attributes"]["POSITION"]
+            if name.startswith("room_"):
+                room_vertices += doc["accessors"][positions]["count"]
+                continue
+            count = doc["accessors"][prim.get("indices", positions)]["count"] // 3
+            triangles += count
+            extras = node.get("extras", {})
+            if "obm_lightmap" in extras:
+                atlases.add(extras["obm_lightmap"]["index"])
+            if not extras.get("obm_surface") or (extras.get("collide", True) and not name.startswith("nocol_")):
+                legacy_triangles += count
+            material_ids.add(prim.get("material"))
+    # Indexed surfaces share images across materials and texture slots.
+    # Legacy meshes use one RGBA allocation per material.
+    for index in atlases:
+        image = doc["images"][doc["textures"][index]["source"]]
+        view = doc["bufferViews"][image["bufferView"]]
+        width, height = struct.unpack_from(">II", writer.bin, view.get("byteOffset", 0) + 16)
+        texture_bytes += width * height * 4
+    for index in material_ids:
+        material = doc["materials"][index] if index is not None else {}
+        if material.get("extras", {}).get("obm_texture_source"):
+            continue
+        pbr = material.get("pbrMetallicRoughness", {})
+        maps = [pbr.get("baseColorTexture")]
+        if detailed:
+            maps += [pbr.get("metallicRoughnessTexture"), material.get("normalTexture")]
+        if not maps[0]:
+            texture_bytes += 8 * 8 * 4
+        for texture in filter(None, maps):
+            image = doc["images"][doc["textures"][texture["index"]]["source"]]
+            if detailed and image["bufferView"] in images:
+                continue
+            images.add(image["bufferView"])
+            view = doc["bufferViews"][image["bufferView"]]
+            start = view.get("byteOffset", 0)
+            if writer.bin[start:start+8] != b"\x89PNG\r\n\x1a\n":
+                raise ValueError(f"Expected an embedded PNG for {material.get('name', 'world material')}")
+            width, height = struct.unpack_from(">II", writer.bin, start + 16)
+            texture_bytes += width * height * 4
+    budget = json.loads(scene.obm.budget_cache_json or "{}")
+    budget.pop("glb_bytes", None)
+    budget.pop("triangle_limit", None)
+    limit = (geometry * 3 - room_vertices) // 3
+    budget.update(triangles=triangles, room_vertices=room_vertices, texture_bytes=texture_bytes, exported=True)
+    scene.obm.budget_cache_json = json.dumps(budget)
+    if triangles > limit:
+        raise ValueError(f"World has {triangles:,} triangles. Reduce by {triangles - limit:,} to fit the room and geometry budget.")
+    if detailed and legacy_triangles > external_wizard.WORLD_TRIANGLES:
+        raise ValueError("Too many collision and legacy triangles. Disable collision on detail meshes and use separate colliders.")
+    if texture_bytes > textures * 1024**2:
+        raise ValueError(f"World textures use {texture_bytes / 1024**2:.2f} MiB. "
+                         f"Reduce decoded textures to {textures} MiB or less.")
+
+
 def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dict, start_override=None):
     """Export visible geometry, rooms, portals, navmesh, collision, and static lights to .glb,
     then inject canonical gltf_level marker nodes (start, exit, actors, routes) and procedural sandbox props.
@@ -699,22 +851,8 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
 
     live = runtime_project.get("live", {})
     movers = live.get("movers", {})
-    # Select only visible geometry, room volumes, portals, navmeshes, extra collision, and baked lights
-    from . import navigation
-    navs = navigation.surfaces(scene)
-    export_objs = []
-    for obj in scene.objects:
-        if obj.obm.role == "NAV" and obj not in navs:
-            continue
-        if obj.get("obm_library_drop") or (obj.type == "MESH" and obj.data.get("obm_preview")):
-            continue
-        if obj.get("obm_asset") or not obj.visible_get() or obj.name == "OBM_Scale_Agent47" or obj.name not in vl_names:
-            continue
-        role = obj.obm.role
-        if obj.type == "MESH" and role in ("NONE", "MESH", "ROOM", "PORTAL", "NAV", "COL", "DOOR", "SWITCH"):
-            export_objs.append(obj)
-        elif obj.type == "LIGHT" and role in ("NONE", "LIGHT") and not obj.obm.light_dynamic:
-            export_objs.append(obj)
+    export_objs = list(external_wizard.export_objects(context))
+    colliders = []
 
     # Tag canonical gltf_level node names via custom properties so we never rename user objects.
     # Preserve any pre-existing custom properties on touched objects so export is non-destructive.
@@ -765,6 +903,21 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
                 _set_temp_prop(obj, "obm_mover", _stable_id(obj.name))
             _set_temp_prop(obj, "_obm_export_name", exp_name)
             _set_temp_prop(obj, "collide", bool(obj.obm.collide) if role in ("NONE", "MESH") else role != "SWITCH")
+            if (scene.obm.detailed_surfaces and obj.type == "MESH"
+                    and role in {"NONE", "MESH", "DOOR", "SWITCH"}):
+                _set_temp_prop(obj, "obm_surface", True)
+                if obj["collide"] and any(m.type == "BEVEL" and m.show_viewport for m in obj.modifiers):
+                    # Preserve the shape, hierarchy and door ID, but keep cosmetic
+                    # edge loops out of the triangle collision tree.
+                    proxy = obj.copy()
+                    colliders.append(proxy)
+                    context.scene.collection.objects.link(proxy)
+                    for modifier in list(proxy.modifiers):
+                        if modifier.type in {"BEVEL", "WEIGHTED_NORMAL"}:
+                            proxy.modifiers.remove(modifier)
+                    del proxy["obm_surface"]
+                    proxy["_obm_export_name"] = _unique_exp(f"col_{clean}")
+                    obj["collide"] = False
             if obj.type == "LIGHT" and obj.data.type in ("POINT", "SPOT"):
                 _set_temp_prop(obj, "range", float(obj.obm.light_range))
 
@@ -789,14 +942,23 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
         bpy.ops.object.select_all(action="DESELECT")
         for obj in export_objs:
             obj.select_set(True)
+        for obj in colliders:
+            obj.select_set(True)
         for p in parent_empties:
             p.select_set(True)
         if export_objs:
             context.view_layer.objects.active = export_objs[0]
 
         # Non-destructively swap any non-PNG textures to packed PNG images for glb.py
-        from . import interior, surfaces
-        with interior.complete_shells(context), surfaces.references(export_objs), temporary_png_textures(export_objs):
+        from . import interior, lighting, lightmaps, surfaces
+        atlases = {}
+        for obj in export_objs:
+            if lighting.visible_geometry(obj) and lighting.has_bake(obj):
+                _set_temp_prop(obj, "obm_baked_light", True)
+                if scene.obm.detailed_surfaces and obj.obm.lightmap and not obj.obm.source_mesh:
+                    atlases[obj["_obm_export_name"]] = (obj.obm.lightmap, obj.data.uv_layers.find(lightmaps.UV_NAME))
+        with (interior.complete_shells(context), surfaces.references(export_objs),
+              lighting.export_layers(export_objs), temporary_png_textures(export_objs)):
             bpy.ops.export_scene.gltf(
                 filepath=str(raw_glb_path),
                 export_format="GLB",
@@ -806,12 +968,16 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
                 export_texcoords=True,
                 export_normals=True,
                 export_vertex_color="ACTIVE",
+                export_active_vertex_color_when_no_material=True,
+                export_all_vertex_colors=False,
                 export_materials="EXPORT",
                 export_image_format="AUTO",
                 export_lights=True,
                 export_extras=True,
             )
     finally:
+        for proxy in colliders:
+            bpy.data.objects.remove(proxy, do_unlink=True)
         for obj, key, existed, old_val in reversed(saved_props):
             try:
                 if existed:
@@ -848,11 +1014,14 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
         if item["kind"] == "Panel":
             dx, _, dz = item["delta"]
             door = dict(width=item["width"], height=item["height"], angle=math.degrees(math.atan2(-dx, dz)))
+            if item.get("hinge"):
+                door["hinge"] = item["hinge"]
             gallery.set_marker(writer, "object_Door_" + item["id"], [item["x"], item["y"], item["z"]],
                                0, dict(door=door))
     if live:
         gallery.set_marker(writer, "object_Session_"+live["token"], [0,0,0], 0)
         gallery.set_marker(writer, "object_EditorPreview", [0,0,0], 0)
+        gallery.set_marker(writer, "object_EditorTrace", [0,0,0], 0)
         for key, pos in live["anchors"].items():
             gallery.set_marker(writer, "object_Edit_"+key, pos, 0)
     refs = workflow.placements(scene, movers)
@@ -860,6 +1029,7 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
         writer.doc.setdefault("extras", {})["obm_assets"] = refs
     for node in writer.doc.get("nodes", []):
         extras = node.get("extras") or {}
+        extras.pop("obm_bake_pose", None)
         if "_obm_export_name" in extras:
             node["name"] = extras.pop("_obm_export_name")
 
@@ -937,7 +1107,20 @@ def _export_scene_geometry_glb(context, raw_glb_path: Path, runtime_project: dic
         mats = {}
         sandbox_meshes.add_gltf_sandbox_meshes(writer, runtime_project, mats)
 
+    if scene.obm.detailed_surfaces:
+        writer.doc.setdefault("extras", {})["obm_surfaces"] = 1
+        lightmaps.embed(writer, atlases)
+        _surface_materials(writer.doc)
+    _check_world_budget(scene, writer)
     writer.write(raw_glb_path)
+    size = raw_glb_path.stat().st_size
+    budget = json.loads(scene.obm.budget_cache_json)
+    budget["glb_bytes"] = size
+    scene.obm.budget_cache_json = json.dumps(budget)
+    glb_limit = external_wizard.world_limits(scene.obm)[2]
+    if size > glb_limit * 1024**2:
+        raise ValueError(f"World GLB is {size / 1024**2:.2f} MiB. "
+                         f"Reduce the file to {glb_limit} MiB or less.")
     return targets_meta, start_obj, exit_obj, actor_objs
 
 
@@ -973,15 +1156,18 @@ def _sound_room_map(runtime_project: dict, rooms: list) -> dict[str, str]:
 
 def write_mission_logic(context, path, level_id, project, rooms):
     """Rebuild only Lua, both for source export and a live logic reload."""
-    from . import workflow
+    from . import workflow, smart_objects
     from tools.port.editor import mission_logic, triggers
     scene = context.scene
     actors = [obj for obj in scene.objects if obj.visible_get() and obj.obm.role in ("GUARD", "WORKER", "TARGET")]
     names = _unique_actor_names(actors)
     targets = [names[obj.name] for obj in actors if obj.obm.role == "TARGET"]
     goals = triggers.objective_rows(project)
+    graph = workflow.event_chains(scene)
+    project["useGraph"] = [e["object"] for e in graph if e["event"]=="use"]
     mission_logic.write_logic(path, targets, False, goals, any(g["type"] == "R" for g in goals),
-                              graph=workflow.event_chains(scene), standalone=True, actors=actor_scripts(actors, names),
+                              graph=graph, standalone=True, actors=actor_scripts(actors, names),
+                              stations=smart_objects.definitions(scene),
                               live=bool(project.get("live")))
     if triggers.needs_script(project):
         script = triggers.trigger_script(project, bool(goals), level_id, rooms=_sound_room_map(project, rooms))

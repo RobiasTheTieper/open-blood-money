@@ -8,21 +8,33 @@ local room=insert(root,node("World",0x100021,0x7200000,
     ..token("ROOT\\World\\_env_ambient")..array(origin).."\126"))
 local parts={}
 for i,m in ipairs(meshes) do
-    local name,flags="Mesh"..i,m.solid and 0x200e2 or 0x20082
+    -- Character line tests use NoWalk (0x10) as well as Sight (0x20).
+    local name,flags="Mesh"..i,m.solid and 0x200f2 or 0x20082
     if m.moving then
         parts[m.moving]=(parts[m.moving] or 0)+1
-        name="Panel_"..m.moving.."_"..parts[m.moving]
+        name=(m.pivot and "Leaf_" or "Panel_")..m.moving.."_"..parts[m.moving]
         flags=flags | 0x40000
     end
     m.node=insert(room,node(name,0x200002,flags,""))
 end
 local lights={}
+-- The character shadow uses the strongest downward Sun, or a slanted
+-- overhead light in interiors and levels with only local lights.
+local function shadowBasis()
+    local x,y,z=table.unpack(shadowAxis)
+    local h=math.sqrt(x*x+z*z)
+    if h<1e-6 then return {0,-1,0, 1,0,0, 0,0,-1} end
+    return {x,y,z, -y*x/h,h,-y*z/h, z/h,0,-x/h}
+end
 for _,directional in ipairs({false,true}) do
     local name=directional and "_env_character" or "_env_ambient"
+    local basis=directional and shadowBasis()
+    local flags=directional and 0x10080 or 0x80 -- BASEGEOM_CastShadow
     local handle=addPrim(zeros(2).."\12"..zeros(9)..word(3)
-        ..(directional and "\141\122\101\255" or "\66\66\66\255")..pack("<f",1)..zeros(8)
+        ..(directional and "\141\122\101\255" or "\66\66\66\255")..pack("<f",1)..zeros(4)
+        ..(directional and "\136\136\136\255" or zeros(4))
         ..(directional and "\63\55\45\255" or "\40\40\40\255")..zeros(28))
-    lights[#lights+1]=insert(room,node(name,0x80000d,0x80,common({0,320,0},0,handle)
+    lights[#lights+1]=insert(room,node(name,0x80000d,flags,common({0,320,0},0,handle,basis)
         .."\6\0"..container(0)..container(0).."\6\1"..(directional and "\6\1\6\1" or "\6\0\6\0")
         .."\6\1"..i32(0)..i32(0)..i32(0)..i32(0).."\126",handle))
 end
@@ -67,13 +79,18 @@ for _,key in ipairs(keys) do
     if name=="Exit" then
         local exit=insert(level,box(name,o.pos,200))
         exit.controls={{"Action","\2"..token("//alllevels/actions/escape").."\6\1"..token("AT_GENERIC",14)
-            ..token("WorldExit")..token("ROOT\\Level\\Controller")..i32(0)..i32(0).."\6\0"
+            ..token("OBMWorldEscape")..token("ROOT\\Level\\Controller")..i32(0)..i32(0).."\6\0"
             ..token("ActionHide")..token("ActionShow")..token("").."\126"}}
+        -- Keep the destination visible while the mission gates the Escape action.
+        exit.controls[2]={"MapObject","\2"..token("ExitPoint",14).."\6\1\126"}
     elseif name and name:match("^Door_%x+$") and o.extra.door then
         local d=o.extra.door
         assert(d.width>0 and d.width<=10000 and d.height>0 and d.height<=10000,"invalid door dimensions")
         local p={o.pos[1],o.pos[2]+d.height/2,o.pos[3]}
-        insert(level,node(name,0x2000e1,0x200000,common(p,d.angle).."\6\0"..float(d.width)..float(d.height)..float(12).."\126"))
+        -- The marker angle describes the width along local +Z. The native
+        -- box uses +X for width and +Z for the face normal. If the normal
+        -- runs along the door, front and back fittings swing opposite ways.
+        o.controller=insert(level,node(name,0x2000e1,0x200000,common(p,d.angle+90).."\6\0"..float(d.width)..float(d.height)..float(12).."\126"))
     elseif name then marker(name,o) end
 end
 local actorTypes={
@@ -84,24 +101,30 @@ local actorTypes={
     guard_hallway="Guards!Hacienda1stFloor!Guard_Patrol_Hallway"
 }
 -- Use only the shared game handlers. The imports follow the Alllevels
--- ScriptC layouts. Routes, equipment and mission references start empty.
+-- ScriptC layouts. The level supplies its own routes and assignments.
 local roles={civilian=0,guard=1,vip=2,target=3,police=5,optional_target=6}
 local function actorController(role)
     local function int(v) return "\1"..word(1)..i32(v).."\124" end
-    -- Guard derives from Civilian but needs a campaign quarters controller.
-    -- Without one it enters DragAmbient and suppresses messages. Keep the
-    -- common character handlers and pass the authored character type.
-    local script="alllevels\\civilian"
     local base=int(1)..int(0)..int(assert(roles[role],"unknown actor role"))..token("")
-    local human=int(0)..int(0)..int(1)
-    return {"ScriptC","\2"..token(script)..base..human.."\125\126"}
+    local security=role=="guard" or role=="police"
+    local human=int(security and 2 or 0)..int(0)..int(security and 0 or 1)
+    -- Armed shares Civilian's idle dispatcher and reacts to crime without
+    -- Guard's campaign-specific quarters controller. Its three extra
+    -- imports are the initial item reference, armed response and profile.
+    local script=security and "alllevels\\armed" or "alllevels\\civilian"
+    local extra=""
+    if security then
+        local item=template("AllLevels/equipment.zip\\AllLevels/weapons.zip\\Weapons\\Guns\\Gun_HKusp_01")
+        extra=token(item.path)..int(1)..int(0)
+    end
+    return {"ScriptC","\2"..token(script)..base..human..extra.."\125\126"}
 end
 local function actor(name,p)
     local kind=p.extra.type or "worker"
     local src=template("Characters!"..assert(actorTypes[kind],"unknown actor type "..kind))
     local a=insert(level,modelNode(src,name))
     move(a,p.pos,p.yaw+180)
-    local ground=insert(a,modelNode(src.children[1],"Ground"))
+    local ground=insert(a,modelNode(src.children[1],"Ground",0x10000)) -- BASEGEOM_CastShadow
     move(ground,origin)
     if p.extra.appearance then appearance(ground,p.extra.appearance) end
     if p.extra.role then ground.controls={actorController(p.extra.role)} end
@@ -121,6 +144,8 @@ local function visit(n,path)
 end
 visit(root,"")
 supply("SGP",zeros(8)..word(#names)..zeros(8+#names*12)..concat(names))
+progress(90)
 physics(root,room,lights,remap)
-serialize(root,navigation())
+progress(95)
+serialize(root,navigation(keys))
 )OBM"

@@ -1,3 +1,5 @@
+#include "clipdistance.hlsli"
+
 struct VSInput
 {
     [[vk::location(0)]] float4 Position : TEXCOORD0;
@@ -11,7 +13,7 @@ struct VSOutput
     float2 UV : TEXCOORD0;
     float4 Color : TEXCOORD1;
     float Fog : TEXCOORD2;
-    float Clip : SV_ClipDistance0;
+    CLIP_DISTANCE_OUTPUT
 };
 
 [[vk::binding(0, 1)]]
@@ -61,7 +63,7 @@ VSOutput VSMain(VSInput Input)
     }
     float fFogDist = FogDepth.w > 0.5 ? length(Material[1].xyz - Input.Position.xyz) : Output.Position.w;
     Output.Fog = saturate(fFogDist * FogDepth.x + FogDepth.y);
-    Output.Clip = dot(Output.Position, ClipPlane);
+    WRITE_CLIP_DISTANCE(Output, dot(Output.Position, ClipPlane));
     return Output;
 }
 

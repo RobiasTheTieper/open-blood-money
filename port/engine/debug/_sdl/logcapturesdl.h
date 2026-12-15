@@ -44,4 +44,20 @@ const SLogCaptureLine &LogCaptureLine(uint32 lIndex);
 uint64 LogCaptureDropped();
 void LogCaptureClear();
 
+// Also writes every line, with its time since start, to the file at pszPath
+// (log.txt in the user directory), starting with the lines kept so far, so a
+// player can attach it to a report. A file already there, the last run's, is
+// first renamed to pszPreviousPath. Each line reaches the system as it is
+// logged, so the file has everything up to a crash. It stops growing at
+// LOG_FILE_LIMIT bytes.
+enum {
+    LOG_FILE_LIMIT = 32 << 20
+};
+bool LogFileOpen(const char *pszPath, const char *pszPreviousPath);
+void LogFileClose();
+
+// For the crash handler: writes the last lLines lines, as log.txt has them, to
+// a file descriptor without taking the lock or allocating.
+void LogCaptureWriteTail(int iFileDescriptor, uint32 lLines);
+
 #endif

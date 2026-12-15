@@ -23,14 +23,9 @@ end
 
 local function sbApplyAtmosphere()
     local atmo = editorSandbox.atmosphere or {}
-    if atmo.weather and atmo.weather ~= "none" and obm.fx and obm.fx.set_weather then
-        obm.fx.set_weather(atmo.weather, atmo.weatherIntensity or 0.6)
-    end
+    sbEnvironment(atmo,nil,true)
     if atmo.shaderPreset and atmo.shaderPreset ~= "none" and obm.shader and obm.shader.set_preset then
         obm.shader.set_preset(atmo.shaderPreset)
-    end
-    if atmo.ambientTint and obm.lights and obm.lights.set_global then
-        obm.lights.set_global(atmo.ambientTint[1], atmo.ambientTint[2], atmo.ambientTint[3])
     end
     if atmo.difficulty and obm.difficulty and obm.difficulty.set then
         obm.difficulty.set(atmo.difficulty)
@@ -179,7 +174,8 @@ end
 
 local function sbUpdateZones(dt, player)
     local zones = editorSandbox.roomZones or {}
-    if #zones == 0 or sbHidingIn then return end
+    if #zones == 0 then return end
+    local native = editorSandbox.nativeInteractions and obm.world.set_trespassing
     local curZone = nil
     for _, z in ipairs(zones) do
         if player.x >= z.x0 and player.x <= z.x1 and player.z >= z.z0 and player.z <= z.z1 and player.y >= z.y0 and player.y <= z.y1 then
@@ -187,7 +183,10 @@ local function sbUpdateZones(dt, player)
             break
         end
     end
-    if not curZone then return end
+    if not curZone or sbHidingIn then
+        if native then native(false) end
+        return
+    end
     local outfit = obm.player.outfit()
     local oname = outfit and outfit.name or "HitmanTemplate"
     local allowed = false
@@ -197,11 +196,13 @@ local function sbUpdateZones(dt, player)
             break
         end
     end
+    if native then native(not allowed) end
     if not allowed then
         if sbElapsed - sbTrespassWarned > 4.0 then
             sbTrespassWarned = sbElapsed
             obm.mission.say("Trespassing: " .. curZone.name .. " (" .. curZone.zone .. " zone)", "warning")
         end
+        if native then return end
         for _, actor in ipairs(obm.world.actors()) do
             if actor.alive and (actor.role == "guard" or actor.role == "police") then
                 local dx, dy, dz = actor.x - player.x, actor.y - player.y, actor.z - player.z
@@ -294,7 +295,8 @@ local function sbOfferNearest(player)
         -- 2. Body Containers & Hiding Spots
         for _, c in ipairs(editorSandbox.containers or {}) do
             local stored = sbContainerBodies[c.id] or 0
-            if obm.draw3d and obm.draw3d.box then
+            -- Standalone worlds already contain the exported container mesh.
+            if not editorSandbox.nativeInteractions and obm.draw3d and obm.draw3d.box then
                 obm.draw3d.box(c.x, c.y + 55, c.z, 65, 55, 42, 0x14b8a6, 0.25, false)
             end
             local body = stored < (c.capacity or 2) and sbFindNearestBody(c.x, c.y, c.z, 260) or nil
@@ -622,6 +624,9 @@ obm.on("frame", function(dt)
     sbUpdateCameras(dt, player)
     if not sbActive then return end
     sbUpdateZones(dt, player)
+    if editorSandbox.atmosphere and editorSandbox.atmosphere.volumes then
+        sbEnvironment(editorSandbox.atmosphere,player,false)
+    end
     sbUpdateAccidents()
     sbUpdateBehaviors(dt)
     sbCheckRules()

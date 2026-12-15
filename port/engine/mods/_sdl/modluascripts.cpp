@@ -2,6 +2,7 @@
 // script engine calls (engine/mods/_sdl/modhooks.h).
 
 #include "engine/mods/_sdl/modluastate.h"
+#include "engine/mods/_sdl/modworld.h"
 
 static bool OnScriptApiCall(const ScriptInterface *pInterface, ScriptCall *pCall);
 
@@ -494,6 +495,16 @@ bool PortModScriptUpdate(ZScriptC *pScript)
     return true;
 }
 
+static bool DispatchMessage(REF rGeom, const char *pszScript, uint16 lMsg, const char *pszMsg);
+
+// Standalone worlds have a native controller. Forward its action to
+// the same observers as a campaign script, once the menu has unwound.
+void ModWorldDispatchExit(REF controller)
+{
+    if (g_ModLua.L && g_pEngineData)
+        DispatchMessage(controller, "ModWorld", g_pEngineData->RegisterZMsg("WorldExit", 0, 0, 0), "WorldExit");
+}
+
 bool PortModScriptOnMessage(ZScriptC *pScript, uint16 lMsg, void *)
 {
     if (!g_ModLua.L || !pScript)
@@ -549,6 +560,11 @@ bool PortModScriptOnMessage(ZScriptC *pScript, uint16 lMsg, void *)
     }
     if (IsScriptDisabled(pszScript, rGeom))
         return false;
+    return DispatchMessage(rGeom, pszScript, lMsg, pszMsg);
+}
+
+static bool DispatchMessage(REF rGeom, const char *pszScript, uint16 lMsg, const char *pszMsg)
+{
     if (g_ModLua.lMsgHookCount == 0)
         return true;
 

@@ -53,10 +53,16 @@ struct SMapIconSDL {
     // item, as the map shows it.
     ZGEOM *pGeom;
     float vPosition[3];
-    // On the map 47 is on (CIngameMap::IsIconVisible against his map), the
-    // only icons Reprisal's minimap shows.
+    // On the player's current floor, including standalone levels without map groups.
     bool bCurrent;
 };
+
+// The minimap falls back to walkable surfaces when no authored map exists.
+// Positions and surface heights are in centimetres.
+inline bool MapFloorHeightVisible(float playerY, float lowest, float highest)
+{
+    return playerY >= lowest - 150.0f && playerY <= highest + 150.0f;
+}
 
 struct SMapFloorTriangle {
     float xz[3][2];

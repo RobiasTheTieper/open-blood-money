@@ -26,6 +26,12 @@ struct SShaderBlobSDL {
     uint32 lFragmentStorageTextures;
     uint32 lFragmentStorageBuffers;
     uint32 lFragmentUniformBuffers;
+    // The SPIR-V again without the clip distance (clipdistance.hlsli), for a
+    // Vulkan device without shaderClipDistance; 0 when the stage writes none.
+    const uint8 *pVertexCodeNoClip;
+    uint32 lVertexSizeNoClip;
+    const uint8 *pFragmentCodeNoClip;
+    uint32 lFragmentSizeNoClip;
 };
 
 extern const SShaderBlobSDL g_aShaderBlobs[];

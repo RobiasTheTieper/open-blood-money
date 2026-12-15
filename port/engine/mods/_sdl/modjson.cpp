@@ -5,6 +5,7 @@ struct SJsonParser {
     const char *pEnd;
     int32 lDepth;
     uint32 lNodes;
+    uint32 maxNodes;
 };
 
 enum {
@@ -499,7 +500,7 @@ static SModJson *ParseNumber(SJsonParser *p)
 
 static SModJson *ParseValue(SJsonParser *p)
 {
-    if (p->lDepth >= MOD_JSON_MAX_DEPTH || ++p->lNodes > MOD_JSON_MAX_NODES)
+    if (p->lDepth >= MOD_JSON_MAX_DEPTH || ++p->lNodes > p->maxNodes)
         return 0;
     SkipSpace(p);
     if (p->pCur >= p->pEnd)
@@ -536,11 +537,11 @@ static SModJson *ParseValue(SJsonParser *p)
     return pResult;
 }
 
-SModJson *ModJsonParse(const char *pszText, size_t lLength)
+SModJson *ModJsonParse(const char *pszText, size_t lLength, uint32 maxNodes)
 {
     if (!pszText)
         return 0;
-    SJsonParser Parser = { pszText, pszText + lLength, 0, 0 };
+    SJsonParser Parser = { pszText, pszText + lLength, 0, 0, maxNodes };
     SModJson *pRoot = ParseValue(&Parser);
     if (!pRoot)
         return 0;

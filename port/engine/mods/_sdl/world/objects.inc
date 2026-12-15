@@ -108,8 +108,9 @@ local function transform(pos,angle)
     local c,s=math.cos(a),math.sin(a)
     return array({-s,0,c,0,1,0,c,0,s})..array(pos)
 end
-local function common(pos,angle,prim)
-    return "\2"..token("BOUNDING_Static",14)..transform(pos,angle).."\6\0"..i32(prim or 0)
+local function common(pos,angle,prim,basis)
+    local pose=basis and array(basis)..array(pos) or transform(pos,angle)
+    return "\2"..token("BOUNDING_Static",14)..pose.."\6\0"..i32(prim or 0)
 end
 
 properties=nil
@@ -175,9 +176,9 @@ local function move(n,pos,yaw)
 end
 -- Retain the model and rig data only. Scene scripts and controllers must
 -- never be inherited from the character or outfit used for appearance.
-local function modelNode(n,name)
+local function modelNode(n,name,extraFlags)
     assert(n,"unknown object resource")
-    return node(name,n.type,n.flags,n.props,nil,n)
+    return node(name,n.type,n.flags | (extraFlags or 0),n.props,nil,n)
 end
 local function serialize(root,nav)
     local counters=assign(root,false)

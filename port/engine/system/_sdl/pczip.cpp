@@ -324,7 +324,7 @@ struct SZipArchiveEntry {
 // The checks an entry has to pass to be listed at all: what can be decided
 // from the central directory alone.
 bool ZipEntrySizesValid(uint16 lFlags, uint16 lMethod, uint32 lCompSize, uint32 lUncompSize, uint32 lLocalOffset,
-    Sint64 lArchiveSize)
+    Sint64 lArchiveSize, const char *name)
 {
     if (lFlags & ZIP_FLAG_ENCRYPTED)
         return false;
@@ -332,7 +332,9 @@ bool ZipEntrySizesValid(uint16 lFlags, uint16 lMethod, uint32 lCompSize, uint32 
         return false;
     if (lCompSize == ZIP64_MARKER_32 || lUncompSize == ZIP64_MARKER_32 || lLocalOffset == ZIP64_MARKER_32)
         return false;
-    if (lUncompSize > static_cast<uint32>(ZIP_ARCHIVE_MAX_ENTRY_SIZE))
+    const size_t n = SDL_strlen(name);
+    const uint32 limit = n >= 4 && !SDL_strcasecmp(name + n - 4, ".glb") ? ZIP_ARCHIVE_MAX_GLB_SIZE : ZIP_ARCHIVE_MAX_ENTRY_SIZE;
+    if (lUncompSize > limit)
         return false;
     const uint64 lDataEnd = static_cast<uint64>(lLocalOffset) + ZIP_LFH_SIZE + lCompSize;
     if (lDataEnd > static_cast<uint64>(lArchiveSize))
@@ -449,7 +451,7 @@ static bool ParseZipIndex(SZipArchive *pZip)
         // refuses (traversal, drive letters, trailing dots) are left out.
         if (!bFits || SDL_strlen(szRawName) != lNameLen || szRawName[0] == '/' || szRawName[0] == '\\' ||
             !ModPackageNormalizePath(szRawName, szName, sizeof(szName)) ||
-            !ZipEntrySizesValid(lFlags, lMethod, lCompSize, lUncompSize, lLocalOffset, lFileSize)) {
+            !ZipEntrySizesValid(lFlags, lMethod, lCompSize, lUncompSize, lLocalOffset, lFileSize, szName)) {
             lSkipped++;
             continue;
         }

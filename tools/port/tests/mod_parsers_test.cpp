@@ -197,6 +197,11 @@ static void TestJson() {
         BytesText(&Doc, i ? ",0" : "0");
     BytesText(&Doc, "]");
     CHECK(!ModJsonParse(reinterpret_cast<const char *>(Doc.pData), Doc.lSize));
+    // The world loader can admit large glTF accessor tables without
+    // changing the default for configuration and mod manifests.
+    pRoot = ModJsonParse(reinterpret_cast<const char *>(Doc.pData), Doc.lSize, MOD_JSON_MAX_NODES + 11);
+    CHECK(pRoot && pRoot->lCount == MOD_JSON_MAX_NODES + 10);
+    ModJsonFree(pRoot);
     BytesFree(&Doc);
 
     // Round trip of escapes through the serializer.

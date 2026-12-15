@@ -137,7 +137,7 @@ class Network:
                 continue
             if obj.obm_routine:
                 for step in obj.obm_routine.nodes:
-                    if step.bl_idname != "OBM_RoutineStep" or step.kind != "visit" or not step.target:
+                    if step.bl_idname != "OBM_RoutineStep" or step.kind not in {"visit", "use_object"} or not step.target:
                         continue
                     point = step.target.matrix_world.translation
                     j = self.locate(point)

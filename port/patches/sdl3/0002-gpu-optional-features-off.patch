@@ -1,0 +1,38 @@
+--- a/src/gpu/SDL_gpu.c
++++ b/src/gpu/SDL_gpu.c
+@@ -1158,6 +1158,18 @@
+         }
+     }
+
++    /* Open Blood Money: on a device made without depth clamping, a pipeline
++     * that asks for it (enable_depth_clip false, the zeroed default, as Dear
++     * ImGui's and the game's do) clips depth instead, rather than enabling
++     * the depthClamp feature the Vulkan device was made without. */
++    SDL_GPUGraphicsPipelineCreateInfo depthClipped;
++    if (device->validate_feature_depth_clamp_disabled &&
++        !graphicsPipelineCreateInfo->rasterizer_state.enable_depth_clip) {
++        depthClipped = *graphicsPipelineCreateInfo;
++        depthClipped.rasterizer_state.enable_depth_clip = true;
++        graphicsPipelineCreateInfo = &depthClipped;
++    }
++
+     return device->CreateGraphicsPipeline(
+         device->driverData,
+         graphicsPipelineCreateInfo);
+@@ -1182,6 +1194,16 @@
+         }
+     }
+
++    /* Open Blood Money: likewise a sampler asking for anisotropy on a device
++     * made without it filters without. */
++    SDL_GPUSamplerCreateInfo isotropic;
++    if (device->validate_feature_anisotropy_disabled && createinfo->enable_anisotropy) {
++        isotropic = *createinfo;
++        isotropic.enable_anisotropy = false;
++        isotropic.max_anisotropy = 1.0f;
++        createinfo = &isotropic;
++    }
++
+     return device->CreateSampler(
+         device->driverData,
+         createinfo);

@@ -1322,6 +1322,19 @@ static SLuaModRecord *CreateModEnvironment(lua_State *L, const char *pszModId)
     lua_pushcclosure(L, LuaStorageKeys, 1);
     lua_setfield(L, -2, "keys");
     lua_pop(L, 2);
+    // Definitions, running jobs and reservations belong to one mod.
+    // Loading this in the shared template would share its Lua upvalues.
+    if (!s_pLauncherMod) {
+        static const char library[] =
+#include "interactions.inc"
+        ;
+        if (LoadModChunk(L, library, sizeof(library) - 1, "=obm.interactions", -1))
+            ProtectedCall(L, 0, 0, pszModId, "interaction library");
+        else {
+            ReportLuaError(pszModId, "interaction library", lua_tostring(L, -1));
+            lua_pop(L, 1);
+        }
+    }
     pRecord->lEnvRef = luaL_ref(L, LUA_REGISTRYINDEX);
     lua_newtable(L);
     pRecord->lModulesRef = luaL_ref(L, LUA_REGISTRYINDEX);

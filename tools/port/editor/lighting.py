@@ -68,12 +68,17 @@ def dynamic(project):
     return [o for o in project["objects"] if o["kind"] == "Light" and o.get("lighting") == "dynamic"]
 
 
-def script(project):
-    from pathlib import Path
+def light_rows(project):
     lamps = {}
     for item in dynamic(project):
         key = "ed_" + base64.b32encode(bytes.fromhex(item["id"])).decode("ascii").rstrip("=")
         row = dict(key=key, spot=item["lamp"] == "spot", on=item.get("enabled", True), x=item["x"], y=item["y"], z=item["z"],
                    color=item["color"], range=item["range"], intensity=item["brightness"], cone=item["cone"], direction=direction(item))
         lamps[item["id"]] = row
+    return lamps
+
+
+def script(project):
+    from pathlib import Path
+    lamps = light_rows(project)
     return "local editorLights = " + lua_table(lamps) + "\n" + Path(__file__).with_name("lighting.lua").read_text(encoding="utf-8")

@@ -232,13 +232,15 @@ def choices(*names):
 class OBM_Event(MissionNode, bpy.types.Node):
     bl_idname = "OBM_Event"
     bl_label = "Mission Event"
-    event: EnumProperty(items=choices("start", "time", "enter_room", "body_found", "target_killed", "all_targets_killed"))
+    event: EnumProperty(items=choices("start", "time", "enter_room", "body_found", "target_killed", "all_targets_killed","use"))
     seconds: FloatProperty(name="Seconds", default=10, min=0)
     room: PointerProperty(type=bpy.types.Object)
     once: BoolProperty(name="First entry only", default=True)
 
     def draw_buttons(self, context, layout):
         layout.prop(self, "event", text="")
+        if self.event == "use":
+            layout.prop(self,"room",text="Interactable")
         if self.event == "enter_room":
             layout.prop(self, "room", text="Room")
             layout.prop(self, "once")
@@ -246,11 +248,42 @@ class OBM_Event(MissionNode, bpy.types.Node):
             layout.prop(self, "seconds")
 
 
+class OBM_Branch(MissionNode, bpy.types.Node):
+    bl_idname = "OBM_Branch"
+    bl_label = "Mission Condition"
+    test: EnumProperty(items=choices("flag", "inventory", "counter_at_least"))
+    value: StringProperty(name="Name")
+    threshold: bpy.props.IntProperty(name="At least", default=1)
+
+    def init(self, context):
+        self.width = 215
+        self.inputs.new("NodeSocketFloat","After").hide_value = True
+        for label in ("True","False"):
+            self.outputs.new("NodeSocketFloat",label).link_limit = 1
+
+    def draw_buttons(self, context, layout):
+        layout.prop(self,"test",text="")
+        layout.prop(self,"value",text="Item" if self.test=="inventory" else "Name")
+        if self.test=="counter_at_least":
+            layout.prop(self,"threshold")
+        trace_node(self, layout)
+
+
+def trace_node(node, layout):
+    from . import live
+    link = live._link
+    if link and getattr(link, "last_step", None) == node.name:
+        layout.label(text=f"Last run · {link.step_value:g}", icon="PLAY")
+
+
 class OBM_Action(MissionNode, bpy.types.Node):
     bl_idname = "OBM_Action"
     bl_label = "Mission Action"
     kind: EnumProperty(items=choices("text", "warning", "flag", "require", "move", "patrol", "stop_patrol",
-                                     "animation", "objective", "fail"))
+                                     "animation", "objective", "fail", "wait", "add", "clear_flag", "dialogue", "door", "signal"))
+    amount: FloatProperty(name="Amount", default=1)
+    duration: FloatProperty(name="Seconds", default=3, min=.05, max=3600)
+    operation: EnumProperty(items=choices("open", "close", "lock", "unlock"))
     value: StringProperty(name="Value")
     actor: PointerProperty(type=bpy.types.Object)
     destination: PointerProperty(type=bpy.types.Object)
@@ -259,7 +292,21 @@ class OBM_Action(MissionNode, bpy.types.Node):
 
     def draw_buttons(self, context, layout):
         layout.prop(self, "kind", text="")
-        if self.kind in ("move", "patrol", "stop_patrol", "animation"):
+        trace_node(self, layout)
+        if self.kind == "door":
+            layout.prop(self,"destination",text="Door")
+            layout.prop(self,"operation",text="")
+        elif self.kind == "wait":
+            layout.prop(self,"duration")
+        elif self.kind in {"add","clear_flag","signal"}:
+            layout.prop(self,"value",text="Name")
+            if self.kind == "add":
+                layout.prop(self,"amount")
+        elif self.kind == "dialogue":
+            layout.prop(self,"actor",text="Speaker")
+            layout.prop(self,"value",text="Line")
+            layout.prop(self,"duration")
+        elif self.kind in ("move", "patrol", "stop_patrol", "animation"):
             layout.prop(self, "actor", text="NPC")
             if self.kind in ("move", "patrol"):
                 layout.prop(self, "destination", text="Curve" if self.kind == "patrol" else "To")
@@ -280,21 +327,40 @@ def event_chains(scene):
     actors = builder_custom._unique_actor_names([o for o in scene.objects if o.visible_get() and
                                                  o.obm.role in ("GUARD", "WORKER", "TARGET")])
     result, visited = [], set()
-    for node in tree.nodes:
-        if node.bl_idname != "OBM_Event":
-            continue
-        event = dict(event=node.event, seconds=node.seconds, once=node.once, actions=[])
-        if node.event == "enter_room":
-            if not node.room or node.room.obm.role != "ROOM" or not node.room.visible_get():
-                raise ValueError(f"{node.name} needs a visible room")
-            event["room"] = builder_custom._room_stem(node.room)
-        while node.outputs[0].links:
-            node = node.outputs[0].links[0].to_node
-            if node.bl_idname != "OBM_Action" or node.name in visited:
-                raise ValueError("Mission events must connect to a chain of actions without cycles")
+    def chain(socket, depth=0):
+        if depth > 24:
+            raise ValueError("Mission conditions exceed 24 nested branches")
+        actions = []
+        while socket.links:
+            node = socket.links[0].to_node
+            if node.bl_idname not in {"OBM_Action","OBM_Branch"} or node.name in visited:
+                raise ValueError("Each mission action needs a single incoming path without cycles")
             visited.add(node.name)
-            action = dict(kind=node.kind, value=node.value)
-            if node.kind in ("move", "patrol", "stop_patrol", "animation"):
+            if node.bl_idname == "OBM_Branch":
+                if not node.value.strip() or not any(out.links for out in node.outputs):
+                    raise ValueError(f"{node.name} needs a name and a connected output")
+                actions.append(dict(kind="branch", test=node.test, threshold=node.threshold, value=node.value, node=node.name))
+                actions.extend(chain(node.outputs[0],depth+1))
+                actions.append(dict(kind="otherwise"))
+                actions.extend(chain(node.outputs[1],depth+1))
+                actions.append(dict(kind="end_branch"))
+                break
+            action = dict(kind=node.kind, value=node.value, node=node.name)
+            if node.kind == "door":
+                if not node.destination or node.destination.obm.role != "DOOR" or not node.destination.visible_get():
+                    raise ValueError(f"{node.name} needs a door")
+                action.update(value=builder_custom._stable_id(node.destination.name), operation=node.operation)
+            elif node.kind == "wait":
+                action["seconds"] = node.duration
+            elif node.kind == "dialogue":
+                if not node.actor or node.actor.name not in actors or not node.value.strip():
+                    raise ValueError(f"{node.name} needs a speaker and a line")
+                action.update(speaker=node.actor.name, seconds=node.duration)
+            elif node.kind == "add":
+                if not node.value.strip():
+                    raise ValueError(f"{node.name} needs a counter name")
+                action["amount"] = node.amount
+            elif node.kind in ("move", "patrol", "stop_patrol", "animation"):
                 if not node.actor or node.actor.name not in actors:
                     raise ValueError(f"{node.name} needs a visible NPC")
                 action.update(value=actors[node.actor.name], run=node.run)
@@ -321,11 +387,27 @@ def event_chains(scene):
                     action["animation"] = node.value
             elif not node.value:
                 raise ValueError(f"{node.name} needs a value")
-            event["actions"].append(action)
+            actions.append(action)
+            socket = node.outputs[0]
+        return actions
+
+    for node in tree.nodes:
+        if node.bl_idname != "OBM_Event":
+            continue
+        event = dict(event=node.event, seconds=node.seconds, once=node.once, actions=chain(node.outputs[0]))
+        if node.event == "enter_room":
+            if not node.room or node.room.obm.role != "ROOM" or not node.room.visible_get():
+                raise ValueError(f"{node.name} needs a visible room")
+            event["room"] = builder_custom._room_stem(node.room)
+        if node.event == "use":
+            obj = node.room
+            if not obj or obj.obm.role not in {"DOOR","SWITCH","CONTAINER","ELEVATOR"} or not obj.visible_get():
+                raise ValueError(f"{node.name} needs a visible door, switch, container or lift")
+            event["object"] = builder_custom._stable_id(obj.name)
         if not event["actions"]:
             raise ValueError("Connect an action to each mission event")
         result.append(event)
-    if any(n.bl_idname == "OBM_Action" and n.name not in visited for n in tree.nodes):
+    if any(n.bl_idname in {"OBM_Action","OBM_Branch"} and n.name not in visited for n in tree.nodes):
         raise ValueError("An action is disconnected or part of a cycle")
     return result
 
@@ -352,7 +434,7 @@ class OBM_OT_edit_mission(bpy.types.Operator):
 
 def add_nodes(self, context):
     if getattr(context.space_data, "tree_type", "") == "OBM_MissionTree":
-        for cls in (OBM_Event, OBM_Action):
+        for cls in (OBM_Event, OBM_Action, OBM_Branch):
             op = self.layout.operator("node.add_node", text=cls.bl_label)
             op.type = cls.bl_idname
             op.use_transform = True
@@ -416,10 +498,13 @@ class OBM_PT_workflow(bpy.types.Panel):
         layout = self.layout
         settings = context.scene.obm
         layout.operator("obm.edit_mission", icon="NODETREE")
+        from . import studio
+        studio.tools(context, layout)
         layout.prop(settings, "live_edit")
         if settings.live_edit:
             from . import live
             layout.prop(settings, "live_port")
+            layout.prop(settings, "live_scope")
             live.controls(context, layout)
             for actions in ((("status", "Status"), ("reload", "Reload Logic")),
                             (("pause", "Pause"), ("resume", "Resume")),
@@ -429,7 +514,7 @@ class OBM_PT_workflow(bpy.types.Panel):
                     row.operator("obm.live", text=title).command = key
 
 
-CLASSES = (OBM_MissionTree, OBM_Event, OBM_Action, OBM_OT_edit_mission, OBM_OT_place_asset, OBM_OT_clear_asset, OBM_OT_create_actor_lua, OBM_OT_live, OBM_PT_workflow)
+CLASSES = (OBM_MissionTree, OBM_Event, OBM_Action, OBM_Branch, OBM_OT_edit_mission, OBM_OT_place_asset, OBM_OT_clear_asset, OBM_OT_create_actor_lua, OBM_OT_live, OBM_PT_workflow)
 
 
 def register():

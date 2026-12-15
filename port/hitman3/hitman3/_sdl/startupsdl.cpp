@@ -13,8 +13,10 @@
 #include "openblood/crt.h"
 #include "engine/drawing/old/_sdl/rendersdl.h"
 #include "engine/system/_sdl/clisdl.h"
+#include "engine/system/_sdl/crashcontext.h"
 #include "engine/system/_sdl/crashsdl.h"
 #include "engine/system/_sdl/pcdata/pcdata.h"
+#include "engine/system/_sdl/userfiles.h"
 #include "engine/debug/_sdl/profilersdl.h"
 #include "engine/debug/_sdl/logcapturesdl.h"
 #include "engine/debug/_sdl/debugserversdl.h"
@@ -327,6 +329,19 @@ int main(int argc, char **argv)
     if (Cli.bListConfig || Cli.bListMissions || Cli.bListMods || Cli.bListProfiles || Cli.bNoRun)
         SDL_SetLogPriorities(SDL_LOG_PRIORITY_ERROR);
     UserLogRootOnce();
+#if !defined(SDL_PLATFORM_EMSCRIPTEN) && !defined(SDL_PLATFORM_ANDROID)
+    // log.txt in the user directory, for a player to attach to a report; a
+    // command that only lists or prints leaves the last game's log alone.
+    if (!Cli.bListConfig && !Cli.bListMissions && !Cli.bListMods && !Cli.bListProfiles && !Cli.bNoRun) {
+        char szLogPath[USER_FILE_MAX_PATH];
+        char szPreviousLogPath[USER_FILE_MAX_PATH];
+        UserFilePath("log.txt", szLogPath);
+        UserFilePath("log.old.txt", szPreviousLogPath);
+        UserFileMakeParent(szLogPath);
+        LogFileOpen(szLogPath, szPreviousLogPath);
+    }
+#endif
+    CrashContextNoteSystem();
     ProfilerStart();
     if (!SDL_getenv("ASAN_OPTIONS"))
         CrashHandlerSetReportPath();
@@ -422,6 +437,8 @@ int main(int argc, char **argv)
     ModManagerShutdown();
     DiscClose();
     PcZipClose();
+    SDL_Log("exit: code %d", lExitCode);
     SDL_Quit();
+    LogFileClose();
     return lExitCode;
 }

@@ -1256,6 +1256,62 @@ void PF4RunTime::ZData::FreePath(PF4::ZPath *path) {
     }
 }
 
+#if !defined(OPENBLOOD_TARGET_PS2)
+// Custom levels have a continuous walk mesh. Test the final segments
+// against the door spans appended by world/navigation.inc, including
+// straight paths that cross several doors without passing a graph exit.
+bool PF4RunTime::InsertDoorActions(PF4::ZPath &path, const ZNode *nodes, int nodeCount, const ZLink *links, int linkCount) {
+    int first = linkCount;
+    while (first > 0 && links[first - 1].m_Type == eDoorSpan)
+        --first;
+    if (first == linkCount)
+        return true;
+    for (int i = 1; i < path.GetSize(); ++i) {
+        V3 a, b;
+        path.GetPosition(i - 1, a);
+        path.GetPosition(i, b);
+        // Use (start,end] so a waypoint on the plane only triggers once.
+        float previous = 0.0f;
+        for (;;) {
+            float nearest = 2.0f;
+            int hit = -1;
+            for (int j = first; j < linkCount; ++j) {
+                const ZLink &link = links[j];
+                int id = link.m_iNode;
+                if (!link.m_rDoorController || id < 0 || id + 1 >= nodeCount)
+                    continue;
+                const ZNode &centre = nodes[id];
+                const ZNode &jamb = nodes[id + 1];
+                float x = centre.m_kPos.x, z = centre.m_kPos.y;
+                float dx = jamb.m_kPos.x - x, dz = jamb.m_kPos.y - z;
+                float sideA = (a[0] - x) * dz - (a[2] - z) * dx;
+                float sideB = (b[0] - x) * dz - (b[2] - z) * dx;
+                if (sideA == sideB)
+                    continue;
+                float t = sideA / (sideA - sideB);
+                if (t <= previous || t > 1.0f || t >= nearest)
+                    continue;
+                float height = a[1] + t * (b[1] - a[1]) - centre.m_fHeight;
+                float along = (a[0] + t * (b[0] - a[0]) - x) * dx + (a[2] + t * (b[2] - a[2]) - z) * dz;
+                float radiusSq = dx * dx + dz * dz;
+                if (height < -50.0f || height > 50.0f || along < -radiusSq || along > radiusSq)
+                    continue;
+                nearest = t;
+                hit = j;
+            }
+            if (hit < 0)
+                break;
+            if (!path.InsertDoor(i, links[hit].m_iNode, hit,
+                    a[0] + nearest * (b[0] - a[0]), a[2] + nearest * (b[2] - a[2])))
+                return false;
+            i += 2;
+            previous = nearest;
+        }
+    }
+    return true;
+}
+#endif
+
 // 0x001705cc: PF4RunTime::ZData::FindPath (1416 bytes)
 bool PF4RunTime::ZData::FindPath(PF4::ZPathRequest *request) {
     ZPathLink aLinks[200];
@@ -1359,6 +1415,12 @@ bool PF4RunTime::ZData::FindPath(PF4::ZPathRequest *request) {
             return false;
         }
     }
+#if !defined(OPENBLOOD_TARGET_PS2)
+    if (request->m_Reservation && !InsertDoorActions(tmpPath, m_pNodes, m_iNodeCount, m_pLinks, m_iLinkCount)) {
+        tmpPath.SetBuffer(0);
+        return false;
+    }
+#endif
     if (AllocateBufferPath(tmpPath, request->m_Path) && request->m_Reservation) {
         RemoveNode(request->m_Reservation);
         AddNode(request->m_Reservation, endLocation);
@@ -2406,13 +2468,22 @@ PF4::ZDataRef PF4::ZPath::GetRef(int lVert) const {
     return *pRef;
 }
 
+// The heap grows from the front, the closed set from the back. ExtractMin
+// writes the closed record before it moves the heap tail, so even a graph
+// with every node queued needs one spare slot. Node indices are signed 16-bit.
+#if defined(OPENBLOOD_TARGET_PS2)
+#define OPEN_NODE_CAPACITY MAX_OPEN_NODES
+#else
+#define OPEN_NODE_CAPACITY (m_iNodeCount + 1)
+#endif
+
 // 0x0043f4e0: PF4RunTime::ZOpenNodeList::ResetUsedNodeData (156 bytes)
 void PF4RunTime::ZOpenNodeList::ResetUsedNodeData() {
     int i;
     for (i = 0; i < m_iOpenNodeCount; i++)
         m_pNodeData[m_aList[i].iNode].iOpenNode = -1;
     for (i = 0; i < m_iClosedNodeCount; i++)
-        m_pNodeData[m_aList[MAX_OPEN_NODES - 1 - i].iNode].iOpenNode = -1;
+        m_pNodeData[m_aList[OPEN_NODE_CAPACITY - 1 - i].iNode].iOpenNode = -1;
     m_iOpenNodeCount = 0;
     m_iClosedNodeCount = 0;
 }
@@ -2424,8 +2495,13 @@ void PF4RunTime::ZOpenNodeList::SetNodeData(ZNodeData *pNodeData, int iNodeCount
     memset(pNodeData, 0, iNodeCount * sizeof(ZNodeData));
     for (int i = 0; i < m_iNodeCount; i++)
         m_pNodeData[i].iOpenNode = -1;
+#if defined(OPENBLOOD_TARGET_PS2)
     memset(m_aList, 0, sizeof(m_aList));
-    for (int c = 0; c < MAX_OPEN_NODES; c++) {
+#else
+    delete[] m_aList;
+    m_aList = new ZOpenNode[OPEN_NODE_CAPACITY]();
+#endif
+    for (int c = 0; c < OPEN_NODE_CAPACITY; c++) {
         m_aList[c].iParent = -1;
         m_aList[c].iNode = -1;
     }
@@ -2467,8 +2543,8 @@ int PF4RunTime::ZOpenNodeList::ExtractMin() {
     int iNode = m_aList[0].iNode;
     m_iClosedNodeCount++;
     m_iOpenNodeCount--;
-    m_aList[MAX_OPEN_NODES - m_iClosedNodeCount] = m_aList[0];
-    m_pNodeData[m_aList[0].iNode].iOpenNode = MAX_OPEN_NODES - m_iClosedNodeCount;
+    m_aList[OPEN_NODE_CAPACITY - m_iClosedNodeCount] = m_aList[0];
+    m_pNodeData[m_aList[0].iNode].iOpenNode = OPEN_NODE_CAPACITY - m_iClosedNodeCount;
     if (m_iOpenNodeCount != 0) {
         m_aList[0] = m_aList[m_iOpenNodeCount];
         m_pNodeData[m_aList[0].iNode].iOpenNode = 0;
@@ -2493,6 +2569,8 @@ int PF4RunTime::ZOpenNodeList::ExtractMin() {
     }
     return iNode;
 }
+
+#undef OPEN_NODE_CAPACITY
 
 // 0x0043f9f0: PF4RunTime::ZData::GraphCount (8 bytes)
 int PF4RunTime::ZData::GraphCount() {

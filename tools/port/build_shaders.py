@@ -3,6 +3,7 @@ import argparse
 import difflib
 import json
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -16,9 +17,9 @@ STAGES = (('vertex', 'vs_6_0'), ('fragment', 'ps_6_0'))
 COUNTS = ('samplers', 'storage_textures', 'storage_buffers', 'uniform_buffers')
 
 
-def compile_stage(dxc, source, entry, profile, output):
+def compile_stage(dxc, source, entry, profile, output, defines=()):
     command = [str(dxc), '-spirv', '-T', profile, '-E', entry, '-fspv-target-env=vulkan1.1',
-               '-O3', '-Fo', str(output), str(source)]
+               '-O3', *(f'-D{define}' for define in defines), '-Fo', str(output), str(source)]
     result = subprocess.run(command, capture_output=True, text=True)
     if result.returncode != 0:
         sys.exit(f'dxc failed for {source} {entry}:\n{result.stderr}')
@@ -50,6 +51,35 @@ def validate_uniform_bindings(spirv_cross, spirv_path, stage, uniform_buffers):
         if buffer['set'] != expected_set or binding >= uniform_buffers:
             sys.exit(f"{spirv_path.name}: {buffer['name']} uses uniform set {buffer['set']}, binding {binding}; "
                      f"SDL GPU expects set {expected_set} with {uniform_buffers} declared uniform buffer(s)")
+
+
+SPIRV_OP_CAPABILITY = 17
+SPIRV_CAPABILITY_CLIP_DISTANCE = 32
+
+
+def uses_clip_distance(spirv):
+    """Whether the SPIR-V module declares the ClipDistance capability, which a
+    Vulkan device without shaderClipDistance cannot run."""
+    words = struct.unpack(f'<{len(spirv) // 4}I', spirv)
+    index = 5
+    while index < len(words):
+        count, opcode = words[index] >> 16, words[index] & 0xffff
+        if opcode == SPIRV_OP_CAPABILITY and words[index + 1] == SPIRV_CAPABILITY_CLIP_DISTANCE:
+            return True
+        index += max(count, 1)
+    return False
+
+
+def compile_no_clip(dxc, spirv_cross, source, entry, profile, work, name, stage, uniform_buffers):
+    # The stage again without its clip distance (clipdistance.hlsli), for
+    # Vulkan devices without shaderClipDistance.
+    spirv_path = work / f'{name}_noclip.spv'
+    data = compile_stage(dxc, source, entry, profile, spirv_path, ('NO_CLIP_DISTANCE',))
+    if uses_clip_distance(data):
+        sys.exit(f'{source} {entry}: still writes a clip distance with NO_CLIP_DISTANCE; '
+                 'declare it with CLIP_DISTANCE_OUTPUT and WRITE_CLIP_DISTANCE (clipdistance.hlsli)')
+    validate_uniform_bindings(spirv_cross, spirv_path, stage, uniform_buffers)
+    return data
 
 
 def convert_msl(spirv_cross, spirv_path, output):
@@ -143,12 +173,17 @@ def generate_shaders(dxc, spirv_cross, manifest, work):
     for shader in shaders:
         source = manifest.parent / shader['source']
         names = []
+        no_clips = []
         for stage, profile in STAGES:
             entry = shader[stage]['entry']
             name = f"{shader['name']}_{stage}"
             spirv_path = work / f'{name}.spv'
             data = compile_stage(dxc, source, entry, profile, spirv_path)
-            validate_uniform_bindings(spirv_cross, spirv_path, stage, shader[stage].get('uniform_buffers', 0))
+            uniform_buffers = shader[stage].get('uniform_buffers', 0)
+            validate_uniform_bindings(spirv_cross, spirv_path, stage, uniform_buffers)
+            no_clip = None
+            if uses_clip_distance(data):
+                no_clip = compile_no_clip(dxc, spirv_cross, source, entry, profile, work, name, stage, uniform_buffers)
             msl = convert_msl(spirv_cross, spirv_path, work / f'{name}.metal')
             dxil = compile_dxil(dxc, source, entry, profile, work / f'{name}.dxil')
             lines.append(f'static const uint8 {name}[] = {{')
@@ -163,14 +198,22 @@ def generate_shaders(dxc, spirv_cross, manifest, work):
             lines.extend(byte_rows(dxil))
             lines.append('};')
             lines.append('')
+            if no_clip:
+                lines.append(f'static const uint8 {name}_noclip[] = {{')
+                lines.extend(byte_rows(no_clip))
+                lines.append('};')
+                lines.append('')
+                no_clips.append(f'{name}_noclip, sizeof({name}_noclip)')
+            else:
+                no_clips.append('0, 0')
             names.append(name)
         vertex, fragment = names
         records.append('    { "%s", "%s", %s, sizeof(%s), %s_msl, %s_dxil, sizeof(%s_dxil), %s, '
-                       '"%s", %s, sizeof(%s), %s_msl, %s_dxil, sizeof(%s_dxil), %s },' % (
+                       '"%s", %s, sizeof(%s), %s_msl, %s_dxil, sizeof(%s_dxil), %s, %s, %s },' % (
                            shader['name'], shader['vertex']['entry'], vertex, vertex, vertex, vertex, vertex,
                            ', '.join(stage_counts(shader, 'vertex')),
                            shader['fragment']['entry'], fragment, fragment, fragment, fragment, fragment,
-                           ', '.join(stage_counts(shader, 'fragment'))))
+                           ', '.join(stage_counts(shader, 'fragment')), no_clips[0], no_clips[1]))
     lines.append('const SShaderBlobSDL g_aShaderBlobs[] = {')
     lines.extend(records)
     lines.append('};')

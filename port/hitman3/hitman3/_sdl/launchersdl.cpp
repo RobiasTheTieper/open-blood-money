@@ -7,12 +7,13 @@
 #include "engine/debug/_sdl/debugserversdl.h"
 #include "engine/drawing/old/_sdl/texturecachesdl.h"
 #include "engine/mods/_sdl/modmanager.h"
-#include "engine/mods/_sdl/modworld.h"
 #include "engine/mods/_sdl/modlua.h"
 #include "engine/mods/_sdl/modjson.h"
 #include "engine/mods/_sdl/modcontracts.h"
 #include "engine/system/_sdl/webfilesdl.h"
 #include "engine/system/_sdl/clisdl.h"
+#include "engine/system/_sdl/crashcontext.h"
+#include "engine/drawing/_sdl/loadersequencesdl.h"
 #include "engine/system/_sdl/disc.h"
 #include "engine/system/_sdl/portstring.h"
 #include "engine/system/_sdl/settingssdl.h"
@@ -291,7 +292,7 @@ const char *LauncherQuickStartScene()
     const SModLevelDef *pCustom = CustomMissionAt(s_iMission);
     if (pCustom) {
         ModManagerSetActiveCustomLevel(pCustom->szId, pCustom->szModId);
-        if (pCustom->szWorld[0] && !ModWorldPrepare()) {
+        if (pCustom->szWorld[0] && !LoaderPrepareWorldSDL()) {
             SDL_Log("quick play: cannot load world for %s", pCustom->szId);
             ModManagerSetActiveCustomLevel("");
             s_bQuickStart = false;
@@ -344,6 +345,16 @@ void LauncherApplyQuickStart(ZLevelLinking *pLevel)
         pLevel->GetProfileHeader()->GetHeader()->nextSceneNameType = BRIEFING;
         pLevel->WriteGlobals();
     }
+    // In a player's log.txt, the line that gives the same start with
+    // --mission and --loadout.
+    char szLoadout[LOADOUT_TEXT_MAX];
+    szLoadout[0] = 0;
+    if (HasLoadout())
+        LoadoutToText(szLoadout, sizeof(szLoadout));
+    SDL_Log("quick play: %s (slot %d), difficulty %d, notoriety %d, loadout %s%s%s",
+        pCustom ? pCustom->szId : ZLevelLinking::s_asLevelname[EffectiveMissionSlot()][NAME],
+        EffectiveMissionSlot(), s_iDifficulty, s_iDifficulty > 0 ? s_iNotoriety : 0, szLoadout[0] ? szLoadout : "none",
+        ModContractsActive() ? ", contract " : "", ModContractsActive() ? ModContractsActive()->szId : "");
     if (HasLoadout())
         ApplyLauncherLoadout(pLevel, s_bBriefingLoadout);
 }
@@ -6447,6 +6458,7 @@ static bool Open()
         GpuReportUnavailable("launcher: SDL_CreateGPUDevice");
         return false;
     }
+    CrashContextNoteGpu(s_Launcher.pDevice);
     s_Launcher.pWindow = GpuCreateWindow();
     if (!s_Launcher.pWindow || !SDL_ClaimWindowForGPUDevice(s_Launcher.pDevice, s_Launcher.pWindow)) {
         SDL_Log("launcher: window: %s", SDL_GetError());

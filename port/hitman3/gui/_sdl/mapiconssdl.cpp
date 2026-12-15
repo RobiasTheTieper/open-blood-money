@@ -1,4 +1,5 @@
 #include "engine/mods/_sdl/modhooks.h"
+#include "engine/mods/_sdl/modworld.h"
 #include "hitman3/gui/_sdl/mapiconssdl.h"
 #include "hitman3/characters/zhitman3.h"
 #include "hitman3/gui/ingamemap.h"
@@ -291,12 +292,34 @@ const SMapFloorTriangle *MapFloorTriangles(int32 *pCount)
     return s_Floor.Data;
 }
 
-// Whether a geom is on the given map (CIngameMap::IsIconVisible).
-static bool OnMapGroup(CIngameMap *pMap, ZGEOM *pGeom, REF rGroup)
-{
-    const SMapGroup *pGroup = (pMap->*OBM_PRIVATE(IngameMapFindGroup))(pGeom);
-    return pGroup && rGroup && pGroup->rMapGroup == rGroup;
-}
+// Standalone worlds lack campaign map groups. Match their minimap's
+// navigation floorplan, including streets outside authored room volumes.
+struct MapFloorFilter {
+    CIngameMap *map;
+    REF group;
+    bool useHeight;
+    float playerY;
+
+    MapFloorFilter(CIngameMap *pMap, ZHitman3 *player)
+        : map(pMap), group(0), useHeight(player && ModWorldActive()), playerY(0)
+    {
+        if (useHeight) {
+            V3 pos;
+            player->GetWorldPosition(pos);
+            playerY = pos[1];
+        } else {
+            group = CurrentMapGroup(pMap, player);
+        }
+    }
+
+    bool Contains(ZGEOM *geom, float y) const
+    {
+        if (useHeight)
+            return MapFloorHeightVisible(playerY, y, y);
+        const SMapGroup *found = (map->*OBM_PRIVATE(IngameMapFindGroup))(geom);
+        return found && group && found->rMapGroup == group;
+    }
+};
 
 int32 MapIconsGather(SMapIconSDL *pIcons, int32 lMax, bool bNavigation, bool bAnimals)
 {
@@ -306,7 +329,7 @@ int32 MapIconsGather(SMapIconSDL *pIcons, int32 lMax, bool bNavigation, bool bAn
     if (!pMap)
         return 0;
     ZHitman3 *pHitman = GetHM3GameData()->GetHitman();
-    const REF rCurrent = CurrentMapGroup(pMap, pHitman);
+    const MapFloorFilter floor(pMap, pHitman);
     const ZGEOM *pLegend = MapLegendRoot(pMap);
     int32 lCount = 0;
     REFTAB &Icons = pMap->*OBM_PRIVATE(IngameMapIcons);
@@ -335,7 +358,7 @@ int32 MapIconsGather(SMapIconSDL *pIcons, int32 lMax, bool bNavigation, bool bAn
         Out.vPosition[1] = 0.0f;
         Out.vPosition[2] = 0.0f;
         pGeom->GetRootPoint(Out.vPosition);
-        Out.bCurrent = OnMapGroup(pMap, pGeom, rCurrent);
+        Out.bCurrent = floor.Contains(pGeom, Out.vPosition[1]);
     }
     return lCount;
 }
@@ -348,7 +371,7 @@ int32 MapLabelsGather(SMapLabelSDL *pLabels, int32 lMax)
     ZHitman3 *pHitman = GetHM3GameData()->GetHitman();
     if (!pMap || !pHitman)
         return 0;
-    const REF rCurrent = CurrentMapGroup(pMap, pHitman);
+    const MapFloorFilter floor(pMap, pHitman);
     const ZGEOM *pLegend = MapLegendRoot(pMap);
     int32 lCount = 0;
     REFTAB &Texts = pMap->*OBM_PRIVATE(IngameMapTexts);
@@ -370,7 +393,7 @@ int32 MapLabelsGather(SMapLabelSDL *pLabels, int32 lMax)
         Out.vPosition[1] = 0.0f;
         Out.vPosition[2] = 0.0f;
         pGeom->GetRootPoint(Out.vPosition);
-        Out.bCurrent = OnMapGroup(pMap, pGeom, rCurrent);
+        Out.bCurrent = floor.Contains(pGeom, Out.vPosition[1]);
     }
     return lCount;
 }

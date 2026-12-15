@@ -574,7 +574,7 @@ void ModLuaMapReset();
 // other objects.
 bool ModSetGeomYaw(ZGEOM *pGeom, float fDegrees);
 // obm.ai.play_anim's lock: the actor's own script does not update.
-bool ModLuaActorLocked(REF rActor);
+bool ModLuaActorLocked(REF rActor, bool anchoredOnly = false);
 // obm.ai.set_patrol with pathfind: false when all patrol slots are taken.
 bool ModLuaSetPathPatrol(REF rActor, const float (*avPoints)[3], const float *afWait, int32 lCount, bool bRun);
 void ModLuaClearPathPatrol(REF rActor);

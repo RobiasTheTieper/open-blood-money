@@ -317,6 +317,12 @@ void ZHM3ActorMovesets::Initialize() {
     Locomotion::ZStates::SetActionMap(PF4::PWA_RAPEL, Locomotion::eTravelInElevator);
 }
 
+#if !defined(OPENBLOOD_TARGET_PS2)
+static bool IsWorldDoor(ZGEOM *geom) {
+    return geom && (geom->FindEvent("WorldSwingDoor") || geom->FindEvent("WorldSlidingDoor"));
+}
+#endif
+
 // 0x00384b7c: Locomotion::ZUseDoor::TakeControl (2716 bytes)
 bool Locomotion::ZUseDoor::TakeControl(ZActor *pEngineActor, bool bForce) {
     static bool bIsM13 = GetHM3GameData()->GetLevelLinking()->GetCurrentLevelNum() == LEVEL_M13;
@@ -351,7 +357,12 @@ bool Locomotion::ZUseDoor::TakeControl(ZActor *pEngineActor, bool bForce) {
     ZGEOM *doorController = pActor->m_UseDoorInfo.m_CurrentDoorGeom;
     int32 timeNow = g_pSysInterface->FrameTime.secs;
     bool canOpenDoors = pActor->CanOpenDoors();
+#if !defined(OPENBLOOD_TARGET_PS2)
+    bool worldDoor = IsWorldDoor(doorController);
+    if (worldDoor || (bIsM13 && pActor->m_UseDoorInfo.bits.m_bDoorIsDouble)) {
+#else
     if (bIsM13 && pActor->m_UseDoorInfo.bits.m_bDoorIsDouble) {
+#endif
         SDoorInfoRequest doorInfo;
         pActor->SendCommand(doorController, m_msgRequestDoorInfo, &doorInfo);
         if (doorInfo.bLocked) {
@@ -380,6 +391,14 @@ bool Locomotion::ZUseDoor::TakeControl(ZActor *pEngineActor, bool bForce) {
         startAnimSecondsBefore = 0.6f;
         openDoorSecondsBefore = 0.5f;
     }
+#if !defined(OPENBLOOD_TARGET_PS2)
+    // The exported threshold is at the centre of the panel. Allow for
+    // the actor's body in front of that point during the half-second swing.
+    if (worldDoor) {
+        startAnimSecondsBefore = 0.9f;
+        openDoorSecondsBefore = 0.8f;
+    }
+#endif
     float startAnimDist = startAnimSecondsBefore * speed;
     float openDoorDist = openDoorSecondsBefore * speed;
     float cannotOpenDist = 100.0f;
@@ -540,7 +559,11 @@ void Locomotion::ZUseDoor::FetchDoorInfo(ZHM3Actor *pActor) {
 // 0x003856a0: Locomotion::ZUseDoor::FindDoorType (96 bytes)
 void Locomotion::ZUseDoor::FindDoorType(ZHM3Actor *pActor) {
     if (pActor->m_UseDoorInfo.m_CurrentDoorGeom) {
-        if (pActor->m_UseDoorInfo.m_CurrentDoorGeom->FindEvent("SingleDoor")) {
+        if (pActor->m_UseDoorInfo.m_CurrentDoorGeom->FindEvent("SingleDoor")
+#if !defined(OPENBLOOD_TARGET_PS2)
+            || IsWorldDoor(pActor->m_UseDoorInfo.m_CurrentDoorGeom)
+#endif
+        ) {
             pActor->m_UseDoorInfo.bits.m_bDoorIsDouble = false;
         } else {
             pActor->m_UseDoorInfo.bits.m_bDoorIsDouble = true;
@@ -681,6 +704,10 @@ bool Locomotion::ZUseDoor::WaitForOtherActor(ZHM3Actor *pActor) {
 
 // 0x00385b60: Locomotion::ZUseDoor::CheckSetDoor (760 bytes)
 bool Locomotion::ZUseDoor::CheckSetDoor(ZActor *pActor, ZGEOM **pDoorGeom) {
+#if !defined(OPENBLOOD_TARGET_PS2)
+    if (IsWorldDoor(*pDoorGeom))
+        return true;
+#endif
     if (IsGeomType<ZGROUP>(*pDoorGeom) && (*pDoorGeom)->FindEvent("MultiDoor")) {
         return true;
     }

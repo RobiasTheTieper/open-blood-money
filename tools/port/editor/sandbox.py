@@ -108,6 +108,7 @@ def needs_script(project):
         or (atmo.get("weather", "none") != "none")
         or (atmo.get("shaderPreset", "none") != "none")
         or (atmo.get("timeOfDay", "day") != "day")
+        or atmo.get("volumes") or atmo.get("haze") or atmo.get("fog")
         or atmo.get("ambientTint")
         or atmo.get("difficulty")
         or (project.get("customLua") or "").strip()
@@ -437,10 +438,20 @@ def script(project, mission_items=None, mission_outfits=None, telemetry_file="")
 
     if project.get("live"):
         config["anchors"] = project["live"]["anchors"]
-    body = Path(__file__).with_name("sandbox.lua").read_text(encoding="utf-8")
+    body = Path(__file__).with_name("environment.lua").read_text(encoding="utf-8") + "\n"
+    body += Path(__file__).with_name("sandbox.lua").read_text(encoding="utf-8")
     hooks = ["local onUse = {}"]
     for key, script in project.get("useScripts", {}).items():
         hooks.append(f"onUse[{lua_table(key)}] = function(item, player, action, state)\n{script}\nend")
+    for key in project.get("useGraph", ()):
+        hooks.append(f"""do
+  local id = {lua_table(key)}
+  local original = onUse[id]
+  onUse[id] = function(item,player,action,state)
+    if original and original(item,player,action,state)==false then return false end
+    if editorUse[id] then editorUse[id]({{item=item,player=player,action=action}}) end
+  end
+end""")
     interactions = Path(__file__).with_name("interactions.lua").read_text(encoding="utf-8")
     out = "\n".join(hooks) + "\nlocal editorSandbox = " + lua_table(config) + "\n" + interactions + "\n" + body
     custom = (project.get("customLua") or "").strip()

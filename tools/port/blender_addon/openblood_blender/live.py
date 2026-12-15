@@ -45,7 +45,8 @@ def export_playtest(context, start_override=None):
         elif role in INTERACTIVE:
             anchors[builder._stable_id(obj.name)] = location(obj)
         elif obj.type == "MESH" and role in {"NONE", "MESH"} and obj.name != "OBM_Scale_Agent47":
-            movers[obj.name] = location(obj)
+            if scene.obm.live_scope == "ALL" or (scene.obm.live_scope == "SELECTED" and obj.select_get()):
+                movers[obj.name] = location(obj)
     data = dict(token=uuid.uuid4().hex, actors=builder._unique_actor_names(actors),
                 movers=movers, anchors=anchors, source=bpy.data.filepath)
     root = folder(context)
@@ -130,8 +131,17 @@ class Link:
         self.player = None
         self.preview = None
         self.retries = 0
+        self.camera = False
+        self.track = None
+        self.props = {}
+        self.bookmark = None
+        self.snapshot = None
+        self.stream = False
+        self.next_frame = 0
 
     def checkpoint(self, scene):
+        self.steps = [a["node"] for e in workflow.event_chains(scene) for a in e["actions"] if "node" in a]
+        self.last_step = None
         self.texts = scripts(scene)
         self.modified = self.path.stat().st_mtime_ns
         self.changed = None
@@ -153,11 +163,20 @@ class Link:
             if obj and location(obj) != pos:
                 moves[name] = location(obj)
         code = [_MOVE] if moves else []
-        code.extend(move_command(name, pos, self.data) for name, pos in moves.items())
+        for name, pos in moves.items():
+            if name in self.props:
+                code.append(f'assert(obm.props.set_transform("{self.props[name]}",{",".join(map(str,pos))},0,0,0,1,false))')
+            else:
+                code.append(move_command(name, pos, self.data))
         code.append("local names="+literal(list(self.names.values()))+_SAMPLE)
         rows = self.call("\n".join(code), timeout)[0] or {}
         self.samples = {name: rows[key] for name,key in self.names.items() if key in rows}
         self.last.update(moves)
+        if self.steps:
+            result = self.call('return obm.world.get_pos(obm.world.ref("EditorTrace"))', timeout)
+            if len(result) >= 2 and result[0] and 1 <= int(result[0]) <= len(self.steps):
+                self.last_step = self.steps[int(result[0])-1]
+                self.step_value = result[1]
 
     def reload(self, context, external=False):
         self.call("return true")
@@ -222,6 +241,13 @@ class Link:
             context.scene.obm.last_status = "World refreshed at player position"
         self.sample(context.scene, .35)
         self.watch(context)
+        if self.track:
+            from . import studio
+            studio.tick_route(self)
+        if self.stream and time.monotonic() >= self.next_frame:
+            from . import studio
+            studio.show_frame(context, self, refresh=True)
+            self.next_frame = time.monotonic()+1
 
     def actor(self, obj):
         if not obj or obj.name not in self.names:
@@ -231,6 +257,8 @@ class Link:
     def pull(self, obj):
         if not obj or obj.name not in self.last:
             raise ValueError("Select a live object first")
+        if obj.name in self.props:
+            raise ValueError("Revert the mesh preview before pulling its position")
         key = builder._stable_id(obj.name)
         if obj.name in self.names:
             ref = self.actor(obj)
@@ -248,6 +276,16 @@ class Link:
 
     def close(self):
         try:
+            from . import studio
+            studio.stop_route(self)
+            if self.props:
+                cmds = [_MOVE]
+                for name,identifier in self.props.items():
+                    cmds.append(f'obm.props.remove("{identifier}")')
+                    cmds.append(move_command(name,self.last[name],self.data))
+                self.call("\n".join(cmds),.5)
+            if self.camera:
+                self.call("obm.camera.clear_override()", .5)
             self.stop_preview()
         except (OSError, RuntimeError, ValueError):
             pass
@@ -324,7 +362,7 @@ def poll():
         _link = None
         return None
     for area in context.screen.areas if context.screen else ():
-        if area.type == "VIEW_3D":
+        if area.type in {"VIEW_3D", "NODE_EDITOR"}:
             area.tag_redraw()
     return .25
 
@@ -377,11 +415,13 @@ class OBM_OT_find_animation(bpy.types.Operator):
     bl_property = "clip"
     clip: EnumProperty(items=lambda self, context: _clips, options={"SKIP_SAVE"})
     node: StringProperty(options={"SKIP_SAVE"})
+    phase: StringProperty(options={"SKIP_SAVE"})
 
     def invoke(self, context, event):
         try:
             link = connected(context)
-            actor = link.actor(context.active_object)
+            obj = context.active_object
+            actor = link.actor(obj.obm.station_actor if self.phase else obj)
             names = link.call(f"return obm.ai.anims({actor})")[0]
             _clips[:] = [(n,n,n) for n in names]
             context.window_manager.invoke_search_popup(self)
@@ -392,7 +432,9 @@ class OBM_OT_find_animation(bpy.types.Operator):
 
     def execute(self, context):
         context.scene.obm.preview_clip = self.clip
-        if self.node:
+        if self.phase in {"enter", "idle", "exit"}:
+            setattr(context.active_object.obm, "station_" + self.phase, self.clip)
+        elif self.node:
             context.space_data.node_tree.nodes[self.node].animation = self.clip
         return {"FINISHED"}
 
@@ -407,6 +449,8 @@ def controls(context, layout):
         layout.label(text="Refreshing geometry and navigation…")
         return
     layout.prop(context.scene.obm, "watch_lua")
+    from . import studio
+    studio.connected_tools(context, layout, _link)
     layout.operator("obm.sync", text="Reload Geometry & Navigation", icon="FILE_REFRESH").command = "world"
     layout.label(text="Scene resets at player position")
     obj = context.active_object

@@ -15,6 +15,9 @@ class ZData;
 enum LinkType {
     eUndefined = 0,
     eExit = 1,
+#if !defined(OPENBLOOD_TARGET_PS2)
+    eDoorSpan = 0x82,
+#endif
     eAction = 2
 };
 
@@ -61,6 +64,10 @@ struct ZLink {
     unsigned short m_iKeyMask;                    // 0x08
     unsigned int m_rDoorController;               // 0x0c
 };
+
+#if !defined(OPENBLOOD_TARGET_PS2)
+bool InsertDoorActions(PF4::ZPath &path, const ZNode *nodes, int nodeCount, const ZLink *links, int linkCount);
+#endif
 
 struct ZComponent {
     unsigned char m_Corners;                      // 0x00
@@ -146,11 +153,21 @@ enum { MAX_OPEN_NODES = 1000 };
 class ZOpenNodeList {
 public:
     ZOpenNodeList() {
+#if !defined(OPENBLOOD_TARGET_PS2)
+        m_aList = 0;
+#endif
         m_pNodeData = 0;
         m_iNodeCount = 0;
         m_iOpenNodeCount = 0;
         m_iClosedNodeCount = 0;
     }
+#if !defined(OPENBLOOD_TARGET_PS2)
+    ~ZOpenNodeList() { delete[] m_aList; }
+private:
+    ZOpenNodeList(const ZOpenNodeList &);
+    ZOpenNodeList &operator=(const ZOpenNodeList &);
+public:
+#endif
     void ResetUsedNodeData();
     void SetNodeData(ZNodeData *pNodeData, int iNodeCount);
     float GetKey(int iNode) {
@@ -197,7 +214,15 @@ private:
     int m_iClosedNodeCount;                       // 0x0c
 
 public:
+#if defined(OPENBLOOD_TARGET_PS2)
     ZOpenNode m_aList[MAX_OPEN_NODES];            // 0x10
+#else
+    // Keep the offsets of the path block allocators in ZData on 32-bit hosts.
+    union {
+        ZOpenNode *m_aList;
+        ZOpenNode m_aOriginalLayout[MAX_OPEN_NODES];
+    };
+#endif
 };
 
 class ZBlockAlocator {

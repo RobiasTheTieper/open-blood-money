@@ -1,4 +1,5 @@
 #include "engine/drawing/old/_sdl/gsstatesdl.h"
+#include "engine/mods/_sdl/modworld.h"
 #include "engine/drawing/old/_sdl/rendermathsdl.h"
 #include "engine/drawing/old/_ps2/zolddrawps2.h"
 #include "engine/enginedata/enginedatabase.h"
@@ -171,6 +172,8 @@ uint32 GsSampler(const SGsStateSDL *pGs, bool bLinear)
 // port's draws once read it the other way, which drew M00's fog blue-grey.
 uint32 GsRoomFogColor()
 {
+    if (const SModWorldFog *fog = ModWorldFog())
+        return fog->color;
     uint32 lColor = g_pEngineData->m_pRoot ? g_pEngineData->m_pRoot->m_lFogColor : 0;
     return (lColor & 0xff00ff00) | ((lColor & 0xff) << 16) | ((lColor >> 16) & 0xff);
 }

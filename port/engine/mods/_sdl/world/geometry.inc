@@ -27,9 +27,15 @@ local function blocks(kind)
         local out,last={header},16
         if relocate then
             local edits={}
+            -- The PC converter writes a packed tree ID at +0x30 in all
+            -- three strip types. Material extensions change the record
+            -- length, not that offset. Other handles can be arbitrary data.
+            local stripBytes={[0]=72,[1]=144,[6]=96}
             for i=1,count-1 do
                 local off,len=unpack("<I4I4",data,offset+i*16+1)
-                if len==80 and off+80<=offset and data:byte(off+3)==0 and data:byte(off+4)==0 then
+                local base=len>=72 and off+len<=offset and stripBytes[unpack("<I2",data,off+3)]
+                if base and (len==(base+15)//16*16 or
+                    (len==(base+320+15)//16*16 and data:sub(off+base+1,off+base+4)=="PMFX")) then
                     local id=at(data,off+48)
                     if relocate[id] then edits[#edits+1]=off+48 end
                 end
@@ -78,7 +84,8 @@ local function textures()
         local w,h,pixels=8,8,("\255"):rep(256)
         if mat.png then w,h,pixels=image(mat.png) end
         total=total+#pixels
-        assert(total<67108864,"texture budget exceeded")
+        assert(total<=192*1024*1024,"world texture budget exceeded")
+        mat.png=nil
         local pctx="PCTX"..pack("<I4I2I2I4",3,w,h,1)..zeros(16)..word(128)..word(#pixels)..zeros(88)..pixels
         local handle=add(pctx)
         handles[#handles+1]=word(add(pack("<I2I2",w,h)..zeros(16)..pack("c24","world"..mat.id)
@@ -95,10 +102,12 @@ local function textures()
         rec=rec:sub(1,64)..pack("<I2",id)..rec:sub(67)
         handles[#handles+1]=word(add(rec))
     end
+    progress(60)
     importAssets(addPrim,updatePrim,copyTexture)
     finish(add(word(#handles)..concat(handles)))
 end
 textures()
+progress(85)
 collectgarbage()
 
 
@@ -112,7 +121,9 @@ local function packet(values,xyz)
     end
     return align(concat(parts)..(xyz and "" or "\0"))
 end
-local function shade(v,mat,tri)
+local function illumination(v,tri,pivot)
+    -- Fully baked vertices already include the static lights and sky.
+    if v[9] then return {1,1,1} end
     -- A soft sky contribution keeps walls, floors and ceilings legible
     -- even when the mesh has no authored texture or vertex colours.
     local a,b,d=tri[1],tri[2],tri[3]
@@ -124,15 +135,24 @@ local function shade(v,mat,tri)
     local c={sky,sky,sky}
     for _,l in ipairs(lamps) do
         local p=l[1]
-        local d=(p[1]-v[1])^2+(p[2]-v[2])^2+(p[3]-v[3])^2
+        local d=(p[1]-v[1]-pivot[1])^2+(p[2]-v[2]-pivot[2])^2+(p[3]-v[3]-pivot[3])^2
         local strength=math.min(1,l[3]*100/(10000+d))
         for i=1,3 do c[i]=c[i]+strength*l[2][i] end
     end
+    return c
+end
+local function shade(v,mat,tri,pivot)
+    local c=illumination(v,tri,pivot)
     local function channel(i)
-        return math.floor(math.max(0,math.min(255,128*math.sqrt(mat.color[i])*c[i])))
+        local diffuse=mat.color[i]*(v[i+5] or 1)
+        local light=mat.emission and math.sqrt(diffuse*c[i]*c[i]+mat.emission[i]) or math.sqrt(diffuse)*c[i]
+        return math.floor(math.max(0,math.min(255,128*light)))
     end
     return string.char(channel(1),channel(2),channel(3),128)
 end
+-- Every generated strip contains exactly three vertices. Share the immutable
+-- strip lengths across chunks so dense scenery only needs 16 such handles.
+local stripCounts={}
 local function meshPrim(mesh)
     local vertices,colors,uvs,chunks={},{},{},{}
     local b=mesh.box
@@ -155,19 +175,21 @@ local function meshPrim(mesh)
             for _,v in ipairs(mesh[k]) do
                 xyz[#xyz+1]={round(v[1]/scale),round(v[2]/scale),round(v[3]/scale)}
                 uv[#uv+1]={round(v[4]/uvScale),round(v[5]/uvScale),0}
-                colors[#colors+1]=shade(v,mesh.mat,mesh[k])
+                colors[#colors+1]=shade(v,mesh.mat,mesh[k],mesh.pivot or origin)
             end
         end
         local pos,tex=packet(xyz,true),packet(uv,false)
         vertices[#vertices+1],uvs[#uvs+1]=pos,tex
-        chunks[#chunks+1]=pack("<BBBBI4fffff",#pos//16,#tex//16,nr,nr*3,addPrim(("\3"):rep(nr)),
+        stripCounts[nr]=stripCounts[nr] or addPrim(("\3"):rep(nr))
+        chunks[#chunks+1]=pack("<BBBBI4fffff",#pos//16,#tex//16,nr,nr*3,stripCounts[nr],
             scale,x,y,z,math.sqrt(a*a+d*d+e*e))
     end
     local temp=addPrim(pack("<ffffffffffffff",1e38,0,0,0,1e38,0,0,0,b[4],b[5],b[6],b[1],b[2],b[3]))
+    if mesh.surface then surface_bind(temp,mesh.surface) end
     local verts,cols,tex,chunk=addPrim(concat(vertices)),addPrim(concat(colors)),addPrim(concat(uvs)),addPrim(concat(chunks))
     local draw=mesh.hidden and 0x800010 or (0x810 | (mesh.mat.draw or 0))
     return addPrim(pack("<BBI2I2I2I4BBI2I4I4I4I2I2",129,0,0,mesh.mat.id,0,0,255,0,0,draw,0xffffffff,temp,#mesh,#mesh*3)
-        ..word(verts)..word(cols)..zeros(8)..word(mesh.collision or 0)..word(mesh.solid and 0x62 or 0)
+        ..word(verts)..word(cols)..zeros(8)..word(mesh.collision or 0)..word(mesh.solid and 0x72 or 0)
         ..word(tex)..word(chunk)..pack("<BBBBf",0,0,mesh.mat.cutoff or 128,#chunks,uvScale)..(mesh.mat.effects or ""))
 end
 
@@ -265,7 +287,7 @@ local function physics(root,room,lights,remap)
         local handle=meshPrim(mesh)
         local n=mesh.node
         n.record=n.record:sub(1,12)..word(handle)..n.record:sub(17)
-        n.props=common(origin,nil,handle).."\6\0\126"
+        n.props=common(mesh.pivot or origin,nil,handle).."\6\0\126"
         if mesh.solid then
             for i=0,#mesh-1 do strips[#strips+1]=word((i//16<<24)|(i%16*3<<16)|3)..word(handle) end
         end

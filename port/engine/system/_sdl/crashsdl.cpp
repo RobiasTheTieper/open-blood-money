@@ -14,6 +14,7 @@ const char *CrashReportPath()
 
 #else
 
+#include "engine/debug/_sdl/logcapturesdl.h"
 #include "engine/system/_sdl/crashcontext.h"
 #include "engine/system/_sdl/userfiles.h"
 #include "openblood/scriptlevel.h"
@@ -26,6 +27,7 @@ const char *CrashReportPath()
 #include <dbghelp.h>
 #include <fcntl.h>
 #include <io.h>
+#include <stdio.h>
 #include <sys/stat.h>
 #else
 #include <execinfo.h>
@@ -35,6 +37,8 @@ const char *CrashReportPath()
 
 static const int CRASH_MAX_FRAMES = 64;
 static const int CRASH_STDERR = 2;
+// The log lines a report ends with: the whole of a usual mission start.
+static const uint32 CRASH_LOG_LINES = 120;
 
 // The report goes to stderr and to a file in the port's user directory, so a
 // crash from a normal Finder or Explorer launch (where stderr is not visible)
@@ -147,16 +151,121 @@ static void WriteGameState()
     WriteScriptMessages();
 }
 
+// The report's end, in the file only (stderr already has the log): the last
+// lines of the log, then where to send the report.
+static void WriteLogTail()
+{
+    if (s_iCrashFile < 0)
+        return;
+    WriteBytes(s_iCrashFile, "last log lines:\n", 16);
+    LogCaptureWriteTail(s_iCrashFile, CRASH_LOG_LINES);
+    static const char s_szReport[] =
+        "\nTo report this crash, open an issue at https://github.com/RobiasTheTieper/open-blood-money/issues\n"
+        "and attach this file (crash.txt) and log.txt from the same folder"
+#if defined(_WIN32)
+        ", and crash.dmp if it is there"
+#endif
+        ".\n";
+    WriteBytes(s_iCrashFile, s_szReport, sizeof(s_szReport) - 1);
+}
+
 #if defined(_WIN32)
 // Windows: aborts (the guest's usage errors, ZDebugBreak) arrive as SIGABRT and
 // faults as structured exceptions. The stack is named from openbloodmoney.pdb, next
 // to the executable, through dbghelp.
 static volatile LONG s_lReporting;
 
+// The report's and the minidump's paths in UTF-16, made before any crash: a
+// user directory under a name outside the ANSI code page opens only that way.
+static wchar_t s_wszCrashPath[USER_FILE_MAX_PATH];
+static wchar_t s_wszDumpPath[USER_FILE_MAX_PATH];
+// Whether a player is there to be told (CrashHandlerSetReportPath).
+static bool s_bCrashDialog;
+// The executable's folder, where the release has openbloodmoney.pdb: dbghelp
+// looks only in the working directory, which a shortcut can set elsewhere.
+static wchar_t s_wszSymbolPath[USER_FILE_MAX_PATH];
+
 static void OpenCrashFile()
 {
-    if (s_szCrashPath[0])
-        s_iCrashFile = _open(s_szCrashPath, _O_WRONLY | _O_CREAT | _O_TRUNC | _O_BINARY, _S_IREAD | _S_IWRITE);
+    if (s_wszCrashPath[0])
+        s_iCrashFile = _wopen(s_wszCrashPath, _O_WRONLY | _O_CREAT | _O_TRUNC | _O_BINARY, _S_IREAD | _S_IWRITE);
+}
+
+// crash.dmp: the threads, their stacks and the memory they point at, for a
+// debugger with the release's openbloodmoney.pdb. A few megabytes; not the
+// game's heap.
+static void WriteMinidump(EXCEPTION_POINTERS *pPointers)
+{
+    if (!s_wszDumpPath[0])
+        return;
+    HANDLE hFile = CreateFileW(s_wszDumpPath, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    if (hFile == INVALID_HANDLE_VALUE)
+        return;
+    MINIDUMP_EXCEPTION_INFORMATION Exception;
+    Exception.ThreadId = GetCurrentThreadId();
+    Exception.ExceptionPointers = pPointers;
+    Exception.ClientPointers = FALSE;
+    const MINIDUMP_TYPE eType = static_cast<MINIDUMP_TYPE>(MiniDumpWithIndirectlyReferencedMemory | MiniDumpScanMemory |
+        MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules);
+    const BOOL bWritten = MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), hFile, eType, pPointers ? &Exception : 0, 0, 0);
+    CloseHandle(hFile);
+    if (!bWritten)
+        DeleteFileW(s_wszDumpPath);
+}
+
+// A full screen game window would cover the box. The crashed thread hides
+// the windows it owns itself (it waits for the box, so a message to it would
+// never be read); another thread's window is asked without waiting.
+static BOOL CALLBACK HideProcessWindow(HWND hWindow, LPARAM)
+{
+    DWORD lProcess = 0;
+    const DWORD lThread = GetWindowThreadProcessId(hWindow, &lProcess);
+    if (lProcess != GetCurrentProcessId() || !IsWindowVisible(hWindow))
+        return TRUE;
+    if (lThread == GetCurrentThreadId())
+        ShowWindow(hWindow, SW_HIDE);
+    else
+        ShowWindowAsync(hWindow, SW_HIDE);
+    return TRUE;
+}
+
+// On its own thread, so the box's message loop does not run the crashed
+// thread's window procedures.
+static DWORD WINAPI CrashDialogThread(void *)
+{
+    static const wchar_t s_wszText[] =
+        L"Open Blood Money has crashed.\n\n"
+        L"A crash report (crash.txt) and the game's log (log.txt) were saved in your Open Blood Money folder. "
+        L"To report the crash, open an issue on the project's GitHub page and attach both files.\n\n"
+        L"Open the folder now?";
+    const int lAnswer = MessageBoxW(0, s_wszText, L"Open Blood Money", MB_YESNO | MB_ICONERROR | MB_TOPMOST | MB_SETFOREGROUND);
+    if (lAnswer == IDYES) {
+        // Explorer, with crash.txt selected.
+        wchar_t wszCommand[USER_FILE_MAX_PATH + 64];
+        _snwprintf(wszCommand, SDL_arraysize(wszCommand), L"explorer.exe /select,\"%ls\"", s_wszCrashPath);
+        wszCommand[SDL_arraysize(wszCommand) - 1] = 0;
+        STARTUPINFOW Startup;
+        memset(&Startup, 0, sizeof(Startup));
+        Startup.cb = sizeof(Startup);
+        PROCESS_INFORMATION Process;
+        if (CreateProcessW(0, wszCommand, 0, 0, FALSE, 0, 0, 0, &Startup, &Process)) {
+            CloseHandle(Process.hThread);
+            CloseHandle(Process.hProcess);
+        }
+    }
+    return 0;
+}
+
+static void ShowCrashDialog()
+{
+    if (!s_bCrashDialog || !s_wszCrashPath[0] || IsDebuggerPresent())
+        return;
+    EnumWindows(HideProcessWindow, 0);
+    HANDLE hThread = CreateThread(0, 0, CrashDialogThread, 0, 0, 0);
+    if (!hThread)
+        return;
+    WaitForSingleObject(hThread, INFINITE);
+    CloseHandle(hThread);
 }
 
 static void CloseCrashFile()
@@ -197,7 +306,7 @@ static void WriteBacktrace()
     USHORT iCount = RtlCaptureStackBackTrace(0, CRASH_MAX_FRAMES, apFrames, 0);
     HANDLE hProcess = GetCurrentProcess();
     SymSetOptions(SYMOPT_UNDNAME | SYMOPT_LOAD_LINES | SYMOPT_DEFERRED_LOADS);
-    bool bSymbols = SymInitialize(hProcess, 0, TRUE) != FALSE;
+    bool bSymbols = SymInitializeW(hProcess, s_wszSymbolPath[0] ? s_wszSymbolPath : 0, TRUE) != FALSE;
     WriteText("backtrace:\n");
     for (USHORT i = 0; i != iCount; i++) {
         const uint64 lAddress = reinterpret_cast<uint64>(apFrames[i]);
@@ -233,10 +342,11 @@ static void WriteBacktrace()
         SymCleanup(hProcess);
 }
 
-static void WriteReport(const char *pszWhat, DWORD lCode, uint64 lAddress, const EXCEPTION_RECORD *pRecord = 0)
+static void WriteReport(const char *pszWhat, DWORD lCode, uint64 lAddress, EXCEPTION_POINTERS *pPointers = 0)
 {
     if (InterlockedExchange(&s_lReporting, 1))
         return;
+    const EXCEPTION_RECORD *pRecord = pPointers ? pPointers->ExceptionRecord : 0;
     OpenCrashFile();
     WriteText(pszWhat);
     if (lCode) {
@@ -253,13 +363,16 @@ static void WriteReport(const char *pszWhat, DWORD lCode, uint64 lAddress, const
     WriteText("\n");
     WriteGameState();
     WriteBacktrace();
+    WriteLogTail();
     CloseCrashFile();
+    WriteMinidump(pPointers);
+    ShowCrashDialog();
 }
 
 static LONG WINAPI ExceptionFilter(EXCEPTION_POINTERS *pPointers)
 {
     const EXCEPTION_RECORD *pRecord = pPointers->ExceptionRecord;
-    WriteReport("fatal exception", pRecord->ExceptionCode, reinterpret_cast<uint64>(pRecord->ExceptionAddress), pRecord);
+    WriteReport("fatal exception", pRecord->ExceptionCode, reinterpret_cast<uint64>(pRecord->ExceptionAddress), pPointers);
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
@@ -296,6 +409,7 @@ static void CrashHandler(int iSignal, siginfo_t *pInfo, void *)
     backtrace_symbols_fd(apFrames, iCount, STDERR_FILENO);
     if (s_iCrashFile >= 0)
         backtrace_symbols_fd(apFrames, iCount, s_iCrashFile);
+    WriteLogTail();
     if (s_iCrashFile >= 0) {
         close(s_iCrashFile);
         s_iCrashFile = -1;
@@ -319,10 +433,47 @@ void InstallCrashHandler()
 }
 #endif
 
+#if defined(_WIN32)
+// A run a tool started, with its output read or a frame limit, or one that
+// asked for no dialog (OPENBLOOD_NO_CRASH_DIALOG), ends without waiting for
+// anyone to answer a box.
+static bool CrashDialogWanted()
+{
+    if (SDL_getenv("OPENBLOOD_NO_CRASH_DIALOG") || SDL_getenv("OPENBLOOD_FRAMES") || SDL_getenv("OPENBLOOD_CAPTURE_DIR"))
+        return false;
+    HANDLE hError = GetStdHandle(STD_ERROR_HANDLE);
+    const DWORD lType = hError && hError != INVALID_HANDLE_VALUE ? GetFileType(hError) : FILE_TYPE_UNKNOWN;
+    return lType != FILE_TYPE_DISK && lType != FILE_TYPE_PIPE;
+}
+
+static void WidePath(const char *pszPath, wchar_t *pwszPath)
+{
+    if (MultiByteToWideChar(CP_UTF8, 0, pszPath, -1, pwszPath, USER_FILE_MAX_PATH) <= 0)
+        pwszPath[0] = 0;
+}
+#endif
+
 void CrashHandlerSetReportPath()
 {
     UserFilePath("crash.txt", s_szCrashPath);
     UserFileMakeParent(s_szCrashPath);
+#if defined(_WIN32)
+    char szDumpPath[USER_FILE_MAX_PATH];
+    UserFilePath("crash.dmp", szDumpPath);
+    WidePath(s_szCrashPath, s_wszCrashPath);
+    WidePath(szDumpPath, s_wszDumpPath);
+    s_bCrashDialog = CrashDialogWanted();
+    DWORD lLength = GetModuleFileNameW(0, s_wszSymbolPath, USER_FILE_MAX_PATH);
+    if (lLength >= USER_FILE_MAX_PATH)
+        lLength = 0;
+    s_wszSymbolPath[lLength] = 0;
+    for (DWORD i = lLength; i-- > 0;) {
+        if (s_wszSymbolPath[i] == L'\\' || s_wszSymbolPath[i] == L'/') {
+            s_wszSymbolPath[i] = 0;
+            break;
+        }
+    }
+#endif
 }
 
 const char *CrashReportPath()

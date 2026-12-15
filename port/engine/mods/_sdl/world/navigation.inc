@@ -131,7 +131,7 @@ local function routes(g,out)
     end
 end
 
-local function navigation()
+local function navigation(keys)
     local y=objects.start.pos[2]
     if #walk==0 then
         local a,b,c,d={limits[1],y,limits[3]},{limits[1],y,limits[6]},{limits[4],y,limits[6]},{limits[4],y,limits[3]}
@@ -212,6 +212,23 @@ local function navigation()
         routes(g,dist)
         graphs[#graphs+1]=pack("<"..("i2"):rep(8).."I2i2i2i2ffffff",#g.nodes,#verts-firstVert,#g,#g.exits,0,
             firstNode,firstVert,firstComp,g.firstDist,firstSplit,firstComp,#walk,b[1],b[2]-100,b[3],b[4],b[5]+100,b[6])
+    end
+    -- A doorway can cut across any walk triangle. Keep its centre and
+    -- jamb outside the search graph and attach the action to the final
+    -- path only if it crosses that span. Graph zero starts at node zero.
+    for _,key in ipairs(keys) do
+        local o=objects[key]
+        if o.controller then
+            assert(#nodes+2<=16384 and #links<16384,"too many navigation references for doors")
+            local x,y,z=table.unpack(o.pos)
+            local d=o.extra.door
+            local a,r=math.rad(d.angle),d.width/2
+            local id=#nodes
+            nodes[id+1]=pack("<fffi2i2i2i2",x,z,y,0,0,0,0)
+            nodes[id+2]=pack("<fffi2i2i2i2",x-math.sin(a)*r,z+math.cos(a)*r,y,0,0,0,0)
+            -- eDoorSpan, PWA_DOOR and the packed controller geometry number.
+            links[#links+1]=pack("<i2i2i2BBI2I2I4",0,id,0,0x82,7,65535,0,at(o.controller.record,48))
+        end
     end
     local header,body={},{}
     for _,a in ipairs({split,heights,planes,comps,graphs,nodes,verts,links,dist,corner,sub,{},{},{}}) do

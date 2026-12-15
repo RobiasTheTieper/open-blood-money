@@ -1,4 +1,5 @@
 #include "engine/drawing/old/_sdl/rendersdl.h"
+#include "engine/mods/_sdl/worldsurfaces.h"
 #include "engine/drawing/old/_sdl/viewportsdl.h"
 #include "engine/debug/_sdl/debugstats.h"
 #include "engine/debug/_sdl/debugui.h"
@@ -13,6 +14,7 @@
 #include "engine/drawing/old/_sdl/highlightsdl.h"
 #include "engine/drawing/old/_sdl/shadowmapsdl.h"
 #include "engine/drawing/old/_sdl/staticprojectionsdl.h"
+#include "engine/system/_sdl/crashcontext.h"
 #include "engine/system/_sdl/framepacingsdl.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/sysinterfacesdl.h"
@@ -61,6 +63,7 @@ void RenderShutdownSDL()
     if (!s_bGpuOpen)
         return;
     PcMaterialCacheClose();
+    WorldSurfacesClear();
     TextureReleaseAll(s_Gpu.pDevice);
     MeshCacheClear(s_Gpu.pDevice);
     // The lit meshes' buffers belong to this device, which GpuClose destroys.
@@ -112,6 +115,8 @@ void ZRenderSDL::Init()
         DrawListReset(&s_DrawList);
     } else {
         s_bGpuOpen = GpuOpen(&s_Gpu) && DrawListOpen(&s_DrawList, &s_Gpu);
+        // Once for a direct start; the launcher noted its device already.
+        CrashContextNoteGpu(s_Gpu.pDevice);
     }
     m_bGpu = s_bGpuOpen;
     if (!m_bGpu) {

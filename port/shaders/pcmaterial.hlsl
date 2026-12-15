@@ -1,3 +1,5 @@
+#include "clipdistance.hlsli"
+
 // The PC materials (PC-data mode with pc_shading): Standard20.fx as the PC
 // release draws a static or rigid Standard mesh, its "Ambient", "Reflection"
 // and "Illuminate" passes in one program, and the other classes' effect files
@@ -40,7 +42,7 @@ struct VSOutput
     float4 RawColor : TEXCOORD10;
     float Fade : TEXCOORD11;
     float4 MatColor : TEXCOORD12;
-    float Clip : SV_ClipDistance0;
+    CLIP_DISTANCE_OUTPUT
 };
 
 [[vk::binding(0, 1)]]
@@ -185,7 +187,7 @@ VSOutput VSPcMaterial(VSInput Input)
     Output.Color = saturate(Input.Color * ColorScale);
     Output.RawColor = Input.Color;
     Output.MatColor = ColorScale;
-    Output.Clip = dot(Output.Position, ClipPlane);
+    WRITE_CLIP_DISTANCE(Output, dot(Output.Position, ClipPlane));
     float3x3 Rotation = (float3x3)ObjectToRoot;
     // Root space is the PC's cube space (m34ObjToCubeSpace, PC 0x00491ea0:
     // the object's world rotation), so the reflection vector indexes the
@@ -535,7 +537,7 @@ struct VSSkinOutput
     float3 Rotation1 : TEXCOORD5;
     float3 Rotation2 : TEXCOORD6;
     float3 EyeDir : TEXCOORD7;
-    float Clip : SV_ClipDistance0;
+    CLIP_DISTANCE_OUTPUT
 };
 
 struct VSSkinInput
@@ -557,7 +559,7 @@ VSSkinOutput VSPcSkin(VSSkinInput Input)
     Output.EyeDir = EyeObject.xyz - Input.Position.xyz;
     float fFogDist = FogDepth.w > 0.5 ? length(Output.EyeDir) : Output.Position.w;
     Output.Fog = saturate(fFogDist * FogDepth.x + FogDepth.y);
-    Output.Clip = dot(Output.Position, ClipPlane);
+    WRITE_CLIP_DISTANCE(Output, dot(Output.Position, ClipPlane));
     Output.ObjectPosition = Input.Position.xyz;
     Output.Rotation0 = ObjectToRoot[0].xyz;
     Output.Rotation1 = ObjectToRoot[1].xyz;

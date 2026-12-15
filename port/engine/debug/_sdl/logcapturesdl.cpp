@@ -5,6 +5,10 @@
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <io.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
 #endif
 
 // The ring of kept lines. A message with line breaks is kept as one line per
@@ -22,6 +26,99 @@ static void *s_pDefaultUserData;
 static HANDLE s_hOutput;
 static bool s_bOutputConsole;
 #endif
+
+// log.txt, and how much of it is written. Lines go to the system as they are
+// logged, with no buffer of the program's own to lose in a crash, and without
+// waiting for the disk (which SDL_FlushIO does).
+#if defined(_WIN32)
+static HANDLE s_hLogFile = INVALID_HANDLE_VALUE;
+#else
+static int s_iLogFile = -1;
+#endif
+static bool s_bLogFileOpen;
+static uint64 s_lLogFileSize;
+
+static bool OpenLogFile(const char *pszPath)
+{
+#if defined(_WIN32)
+    wchar_t szWide[1024];
+    if (MultiByteToWideChar(CP_UTF8, 0, pszPath, -1, szWide, SDL_arraysize(szWide)) <= 0)
+        return false;
+    s_hLogFile = CreateFileW(szWide, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_DELETE, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    return s_hLogFile != INVALID_HANDLE_VALUE;
+#else
+    s_iLogFile = open(pszPath, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    return s_iLogFile >= 0;
+#endif
+}
+
+static void WriteLogFileText(const char *pszText, int lLength)
+{
+#if defined(_WIN32)
+    DWORD lWritten = 0;
+    WriteFile(s_hLogFile, pszText, static_cast<DWORD>(lLength), &lWritten, 0);
+#else
+    while (lLength > 0) {
+        const ssize_t lWritten = write(s_iLogFile, pszText, static_cast<size_t>(lLength));
+        if (lWritten <= 0)
+            return;
+        pszText += lWritten;
+        lLength -= static_cast<int>(lWritten);
+    }
+#endif
+}
+
+static void CloseLogFile()
+{
+#if defined(_WIN32)
+    CloseHandle(s_hLogFile);
+    s_hLogFile = INVALID_HANDLE_VALUE;
+#else
+    close(s_iLogFile);
+    s_iLogFile = -1;
+#endif
+}
+
+// SDL's prefixes (SDL_log.c, GetLogPriorityPrefix), so redirected logs read as
+// they did when SDL wrote them.
+static const char *PriorityPrefix(SDL_LogPriority ePriority)
+{
+    switch (ePriority) {
+    case SDL_LOG_PRIORITY_WARN:
+        return "WARNING: ";
+    case SDL_LOG_PRIORITY_ERROR:
+    case SDL_LOG_PRIORITY_CRITICAL:
+        return "ERROR: ";
+    default:
+        return "";
+    }
+}
+
+// A kept line as log.txt has it: the seconds since start, then the text.
+// Formats without allocating, for the crash handler.
+static int FormatLine(const SLogCaptureLine &Line, char *pszText, size_t lSize)
+{
+    const uint64 lSeconds = Line.lTicksMs / 1000;
+    const uint32 lMilliseconds = static_cast<uint32>(Line.lTicksMs % 1000);
+    const int lLength = SDL_snprintf(pszText, lSize, "[%5llu.%03u] %s%s\n", static_cast<unsigned long long>(lSeconds),
+        lMilliseconds, PriorityPrefix(Line.ePriority), Line.szText);
+    return SDL_min(lLength, static_cast<int>(lSize) - 1);
+}
+
+static void WriteLogFile(const SLogCaptureLine &Line)
+{
+    if (!s_bLogFileOpen || s_lLogFileSize >= LOG_FILE_LIMIT)
+        return;
+    char szText[LOG_CAPTURE_TEXT + 32];
+    int lLength = FormatLine(Line, szText, sizeof(szText));
+    s_lLogFileSize += static_cast<uint64>(lLength);
+    if (s_lLogFileSize >= LOG_FILE_LIMIT) {
+        lLength = SDL_snprintf(szText, sizeof(szText), "log: log.txt is full (%d MB); later lines are only in the Log tab\n",
+            LOG_FILE_LIMIT >> 20);
+    }
+    if (lLength > 0)
+        WriteLogFileText(szText, lLength);
+}
 
 void LogCaptureLock()
 {
@@ -68,6 +165,7 @@ static void KeepLine(int lCategory, SDL_LogPriority ePriority, uint64 lTicksMs, 
         lLength = sizeof(Line.szText) - 1;
     SDL_memcpy(Line.szText, pszText, lLength);
     Line.szText[lLength] = 0;
+    WriteLogFile(Line);
     s_lTotal++;
     if (s_lTotal - s_lFirst > LOG_CAPTURE_LINES) {
         s_lFirst = s_lTotal - LOG_CAPTURE_LINES;
@@ -94,21 +192,6 @@ static void KeepMessage(int lCategory, SDL_LogPriority ePriority, const char *ps
 }
 
 #if defined(_WIN32)
-// SDL's prefixes (SDL_log.c, GetLogPriorityPrefix), so redirected logs read as
-// they did when SDL wrote them.
-static const char *PriorityPrefix(SDL_LogPriority ePriority)
-{
-    switch (ePriority) {
-    case SDL_LOG_PRIORITY_WARN:
-        return "WARNING: ";
-    case SDL_LOG_PRIORITY_ERROR:
-    case SDL_LOG_PRIORITY_CRITICAL:
-        return "ERROR: ";
-    default:
-        return "";
-    }
-}
-
 static void WriteOutput(SDL_LogPriority ePriority, const char *pszMessage)
 {
     const bool bDebugger = IsDebuggerPresent() != 0;
@@ -163,6 +246,63 @@ void LogCaptureInstall()
     s_pMutex = SDL_CreateMutex();
     SDL_GetLogOutputFunction(&s_pDefaultOutput, &s_pDefaultUserData);
     SDL_SetLogOutputFunction(LogOutput, 0);
+}
+
+bool LogFileOpen(const char *pszPath, const char *pszPreviousPath)
+{
+    LogCaptureLock();
+    if (s_bLogFileOpen) {
+        LogCaptureUnlock();
+        return true;
+    }
+    // The last run's log, kept for a crash noticed after starting again.
+    if (pszPreviousPath && pszPreviousPath[0])
+        SDL_RenamePath(pszPath, pszPreviousPath);
+    // Lines logged from here on wait for the file, so none is written twice
+    // or missed while the kept ones are copied in.
+    s_bLogFileOpen = OpenLogFile(pszPath);
+    if (s_bLogFileOpen) {
+        s_lLogFileSize = 0;
+        for (uint64 i = s_lFirst; i != s_lTotal; i++)
+            WriteLogFile(s_aLines[i % LOG_CAPTURE_LINES]);
+    }
+    const bool bOpen = s_bLogFileOpen;
+    LogCaptureUnlock();
+    if (!bOpen)
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "log: cannot write %s", pszPath);
+    return bOpen;
+}
+
+void LogFileClose()
+{
+    LogCaptureLock();
+    if (s_bLogFileOpen)
+        CloseLogFile();
+    s_bLogFileOpen = false;
+    LogCaptureUnlock();
+}
+
+void LogCaptureWriteTail(int iFileDescriptor, uint32 lLines)
+{
+    const uint64 lTotal = s_lTotal;
+    const uint64 lKept = SDL_min(lTotal, static_cast<uint64>(LOG_CAPTURE_LINES - 1));
+    const uint64 lCount = SDL_min(lKept, static_cast<uint64>(lLines));
+    for (uint64 i = lTotal - lCount; i != lTotal; i++) {
+        char szText[LOG_CAPTURE_TEXT + 32];
+        int lLength = FormatLine(s_aLines[i % LOG_CAPTURE_LINES], szText, sizeof(szText));
+        const char *pszText = szText;
+        while (lLength > 0) {
+#if defined(_WIN32)
+            const int lWritten = _write(iFileDescriptor, pszText, static_cast<unsigned>(lLength));
+#else
+            const int lWritten = static_cast<int>(write(iFileDescriptor, pszText, static_cast<size_t>(lLength)));
+#endif
+            if (lWritten <= 0)
+                break;
+            pszText += lWritten;
+            lLength -= lWritten;
+        }
+    }
 }
 
 bool LogConsoleRequested(int argc, char **argv)

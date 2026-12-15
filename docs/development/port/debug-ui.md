@@ -275,6 +275,18 @@ the prompt comes back at once; `start /wait openbloodmoney --console` in `cmd`
 waits for the game. A crash report also goes to `crash.txt` in the user
 directory (Crash reports, below).
 
+On desktop every line also goes to `log.txt` in the user directory, with the
+seconds since start, so a player can attach it to a report
+(`LogFileOpen`). The lines logged before the user directory is known are
+written first. Each line is handed to the system as it is logged, so the file
+holds everything up to a crash. The run before keeps its log as `log.old.txt`.
+The file stops at 32 MB. Commands that only list or print (`--list-missions`,
+`--no-run` and the like) leave the last log alone. The startup lines give the
+build (`build:`, with the PDB signature on Windows), the system (`system:`) and
+the graphics card and driver (`gpu:`), and a quick play start gives its
+mission, difficulty, notoriety and loadout (`quick play:`, in the form
+`--loadout` takes). A run that ends normally ends with `exit: code N`.
+
 ## Environment variables
 
 | Variable | Meaning |
@@ -284,6 +296,8 @@ directory (Crash reports, below).
 | `OPENBLOOD_DEBUG_UI=closed` | Start with the debug window closed, as it does by default. |
 | `OPENBLOOD_DEBUG_UI_TAB=<0-4>` | Tab in front the first time the window is drawn (0 performance, 1 scenarios, 2 save states, 3 mods, 4 log), including when opened with F10 or Shift+F1. |
 | `OPENBLOOD_CONSOLE=1` | Windows: as `--console`, show the log in a terminal (Log, above). |
+| `OPENBLOOD_CRASH_TEST=<frame>` | Write through a null pointer at that game frame, to try the crash report, the minidump and the crash dialog (Crash reports, below). |
+| `OPENBLOOD_NO_CRASH_DIALOG=1` | Windows: end a crash without the message box (Crash reports, below). |
 | `OPENBLOOD_DEBUG_UI_TRACE=1` | Log every action result with `SDL_Log`. Also enables the four test hooks below (scene, state, item, weapon). |
 | `OPENBLOOD_DEBUG_SCENE_TEST=<scene>[,<scene>...]` | With tracing on, load the first scene on frame 60 and the next one every `OPENBLOOD_DEBUG_SCENE_TEST_FRAMES` frames (600 by default), starting over after the last; a single scene is reloaded at that period for as long as the run lasts. |
 | `OPENBLOOD_DEBUG_STATE_TEST=<name>` | With tracing on, save a state named `<name>` on frame 60 and load it back on frame 180. `load:<name>` loads an existing state on frame 60 instead, and `cycle` saves a state named `cycle` every 600 frames from frame 60 and loads it back 120 frames later (`tools/port/stress_port.py` uses it). |
@@ -311,17 +325,34 @@ build/port/cmake/openbloodmoney "Hitman - Blood Money (Europe).iso" \
 ## Crash reports
 
 The port installs handlers for `SIGSEGV`, `SIGBUS`, `SIGILL`, `SIGFPE` and
-`SIGABRT` that write, to stderr and to `<user dir>/crash.txt`:
+`SIGABRT` (on Windows, an unhandled exception filter and `SIGABRT`) that
+write, to stderr and to `<user dir>/crash.txt`:
 
-- the signal and the fault address (`SA_SIGINFO`);
+- the signal or exception and the fault address (`SA_SIGINFO`; on Windows,
+  the address an access violation read or wrote);
+- the build, system and GPU lines from the log's start (Log, above);
 - the current scene, frame and game time;
 - the last 64 user-visible actions (scene loads, state saves and loads, item
   gives) from `engine/system/_sdl/crashcontext.cpp`;
 - the running script and its object, the last script message id and the five
   most frequent message ids;
-- a backtrace with the binary's symbols.
+- a backtrace with the binary's symbols. On Windows dbghelp reads
+  `openbloodmoney.pdb` from the executable's folder, wherever the working
+  directory is;
+- in the file only, the last 120 log lines and where to report the crash.
 
-The Performance tab's **Last crash report** section shows that file's tail, so a
+On Windows the handler then writes `<user dir>/crash.dmp`, a minidump of the
+threads, their stacks and the memory they point at (a few hundred kilobytes,
+not the game's heap), which a debugger opens with the matching
+`openbloodmoney.pdb`. The `build:` line's PDB signature says which build that
+is. Last, it hides the game's windows and shows a message box that offers to
+open the user directory with `crash.txt` selected. The box is left out when a
+tool started the run: with stderr going to a file or pipe, with
+`OPENBLOOD_FRAMES` (`--frames`) or `OPENBLOOD_CAPTURE_DIR` (`--capture-dir`)
+set, under a debugger, or with `OPENBLOOD_NO_CRASH_DIALOG` set.
+`OPENBLOOD_CRASH_TEST=<frame>` crashes on purpose to try all of this.
+
+The Performance tab's **Last crash report** section shows the start of that file, so a
 crash from a normal launch can be read inside the game. The file is overwritten
 by the next crash.
 

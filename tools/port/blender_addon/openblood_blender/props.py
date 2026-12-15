@@ -14,7 +14,7 @@ from bpy.props import (
     StringProperty,
 )
 
-from . import repo_bridge
+from . import repo_bridge, smart_objects
 
 MISSION_ITEMS = [
     ("M00", "M00 — Death of a Showman", "Tutorial / Amusement Park"),
@@ -62,7 +62,7 @@ ROLE_ITEMS = [
     ("PS2_GUARD", "PS2 Campaign Guard", "Imported original PS2 campaign guard"),
     ("PS2_SHELL", "PS2 Building Shell", "Imported PS2 room architecture mesh (editable in Phase 2A)"),
     # Stored enum indices in .blend files must remain stable. Append new roles here.
-    ("DOOR", "Sliding Door", "Interactive sliding door panel"),
+    ("DOOR", "Door", "Interactive hinged or sliding door"),
     ("SWITCH", "Switch", "Operate a door, lift or dynamic light"),
     ("CUTTER", "Opening", "Boolean operand excluded from the level"),
     ("STATION", "Interaction Point", "Position and facing for NPC routines"),
@@ -211,13 +211,39 @@ class OBM_AddonPreferences(bpy.types.AddonPreferences):
 
 
 class OBM_SceneSettings(bpy.types.PropertyGroup):
+    preview_swing: BoolProperty(name="Preview swing and clearance")
+    swing: FloatProperty(name="Opening", min=-1, max=1, default=.65)
+    test_seconds: IntProperty(name="Observe patrols (s)", default=45, min=0, max=3600)
+    test_exit: BoolProperty(name="Simulate target objectives and try escape", default=True)
+    test_path: StringProperty(options={"SKIP_SAVE"})
     texture_limit: EnumProperty(name="Texture quality", default="0", items=[
         ("0", "Classic", "Quantised textures with the standard size limit"),
         ("1024", "RGBA up to 1K", "Keep source dimensions and full colour"),
         ("2048", "RGBA up to 2K", "Keep source dimensions and full colour"),
         ("4096", "RGBA up to 4K", "Use for small scenes with a few high-resolution textures"),
     ])
-    bake_shadows: BoolProperty(name="Bake static shadows", default=False)
+    map_size: EnumProperty(name="Texture size", items=[(str(n), str(n), "") for n in (256,512,1024,2048,4096)], default="1024")
+    live_scope: EnumProperty(name="Movable scenery", items=[("ALL","All",""),("SELECTED","Selected at launch",""),("NONE","None","")], default="ALL")
+    weather_intensity: FloatProperty(name="Intensity", min=0, max=2, default=.6)
+    haze: FloatProperty(name="Atmospheric haze", min=0, max=1)
+    fog_end: FloatProperty(name="Fog distance (0 off)", min=0, max=2000, subtype="DISTANCE")
+    fog_color: FloatVectorProperty(name="Fog colour", subtype="COLOR_GAMMA", min=0, max=1, default=(.61,.68,.76))
+    bake_method: EnumProperty(name="Lighting", items=[
+        ("LIGHTMAP", "GI Lightmap", "Bake static lighting into a separate UV atlas shared by the selected scenery"),
+        ("VERTEX", "Vertex", "Store lighting at face corners for small props and distant scenery")], default="LIGHTMAP")
+    lightmap_size: EnumProperty(name="Atlas Size", items=[(str(n), str(n), "") for n in (256,512,1024,2048,4096)], default="2048")
+    lightmap_denoise: BoolProperty(name="Denoise", default=True,
+                                   description="Filter the diffuse lightmap with Blender's compositor. Replaces Render Result")
+    bake_bounces: IntProperty(name="Diffuse Bounces", default=4, min=1, max=16,
+                              description="Number of diffuse reflections traced for indirect illumination")
+    bake_samples: IntProperty(name="Samples", default=64, min=1, max=4096,
+                              description="Cycles samples per texel or vertex. More samples reduce noise")
+    bake_indirect: BoolProperty(name="Indirect Light", default=True,
+                                description="Include light bounced from other surfaces")
+    bake_contact: FloatProperty(name="Contact Shadows", default=0.55, min=0, max=1, subtype="FACTOR",
+                                description="Darken areas sheltered by nearby surfaces. Zero skips the occlusion pass")
+    bake_distance: FloatProperty(name="Contact Distance", default=1.5, min=0.01, max=100, subtype="DISTANCE",
+                                 description="How far to look for nearby surfaces that block ambient light")
     drop_role: EnumProperty(name="Drop characters as", default="WORKER", items=[
         ("WORKER", "Civilian", "Place a civilian"), ("GUARD", "Guard", "Place a guard"),
         ("TARGET", "Target", "Place a mission target"),
@@ -304,7 +330,7 @@ class OBM_SceneSettings(bpy.types.PropertyGroup):
         size=3,
         min=0.0,
         max=1.0,
-        default=(0.35, 0.35, 0.38),
+        default=(0.24, 0.25, 0.29),
     )
     light_scale: FloatProperty(name="Light Bake Scale", default=50.0, min=1.0, max=500.0)
     external_scale_factor: FloatProperty(
@@ -349,14 +375,29 @@ class OBM_SceneSettings(bpy.types.PropertyGroup):
 
     # Runtime status / diagnostics / cached metadata
     ps2_imported_mission: StringProperty(name="Imported PS2 Mission", default="")
+    detailed_surfaces: BoolProperty(
+        name="High-detail surfaces", default=False,
+        description="Use indexed GPU meshes, baked lighting and metallic/roughness materials. "
+                    "Keep cosmetic bevels out of collision geometry. Requires an updated port")
     budget_cache_json: StringProperty(name="Cached Map Budget JSON", default="")
     diagnostics_json: StringProperty(name="Diagnostics JSON", default="[]")
+    diagnostics_filter: StringProperty(name="Filter", options={"SKIP_SAVE"})
+    diagnostics_page: IntProperty(name="Page", min=1, default=1, options={"SKIP_SAVE"})
     last_build_dir: StringProperty(name="Last Build Dir", default="")
     last_status: StringProperty(name="Status", default="Ready")
 
 
 class OBM_ObjectSettings(bpy.types.PropertyGroup):
     role: EnumProperty(name="Hitman Role", items=ROLE_ITEMS, default="NONE")
+    station_preset: EnumProperty(name="Activity", items=smart_objects.ITEMS, default="point")
+    station_enter: StringProperty(name="Enter")
+    station_idle: StringProperty(name="Idle")
+    station_exit: StringProperty(name="Exit")
+    station_actor: PointerProperty(name="Sample NPC", type=bpy.types.Object,
+                                   poll=lambda self, obj: obj.obm.role in {"WORKER", "GUARD", "TARGET"})
+    station_exclusive: BoolProperty(name="One NPC at a Time", default=True)
+    station_align: BoolProperty(name="Align to Marker on Arrival", default=True)
+    station_radius: FloatProperty(name="Arrival Radius", default=.20, min=.05, max=.75, subtype="DISTANCE")
 
     # Mesh & Room
     nav_obstacle: BoolProperty(name="Furniture / Obstacle", description="Exclude the object's footprint from generated paths")
@@ -366,7 +407,17 @@ class OBM_ObjectSettings(bpy.types.PropertyGroup):
     custom_access: BoolProperty(name="Choose allowed disguises")
     allowed_outfits: StringProperty(default="[]")
     room_zone: EnumProperty(name="Security Zone", items=ZONE_ITEMS, default="Public")
+    source_mesh: PointerProperty(type=bpy.types.Mesh)
+    lightmap: PointerProperty(type=bpy.types.Image)
+    reflection_probe: PointerProperty(name="Reflection viewpoint", type=bpy.types.Object,
+                                      poll=lambda self,obj: obj.type=="LIGHT_PROBE")
     room_outdoor: BoolProperty(name="Outdoor / Open Sky", default=False)
+    room_environment: BoolProperty(name="Local atmosphere")
+    room_tint: FloatVectorProperty(name="Ambient", subtype="COLOR", min=0, max=1, default=(1,1,1))
+    room_haze: FloatProperty(name="Haze", min=0, max=1)
+    fog_end: FloatProperty(name="Fog distance (0 clear)", min=0, max=2000, subtype="DISTANCE")
+    fog_color: FloatVectorProperty(name="Fog colour", subtype="COLOR_GAMMA", min=0, max=1, default=(.61,.68,.76))
+    room_sheltered: BoolProperty(name="Shelter from weather", default=True)
     portal_room_a: StringProperty(name="Room A", default="")
     portal_room_b: StringProperty(name="Room B", default="")
 
@@ -462,11 +513,18 @@ class OBM_ObjectSettings(bpy.types.PropertyGroup):
     panel_locked: BoolProperty(name="Starts Locked")
     panel_open: BoolProperty(name="Starts Open")
     panel_delay: FloatProperty(name="Auto-close (0 = manual)", default=0, min=0, max=120, unit="TIME")
+    # Files saved before hinge support only have a travel distance.
+    panel_motion: EnumProperty(name="Opening", default="SLIDE", items=[
+        ("LEFT", "Left hinge", "Swing away from the operator around the local -X edge"),
+        ("RIGHT", "Right hinge", "Swing away from the operator around the local +X edge"),
+        ("DOUBLE", "Double doors", "Two separate leaves in one mesh, meeting at local X = 0"),
+        ("SLIDE", "Sliding", "Move the entire mesh along local X"),
+    ])
     panel_slide: FloatProperty(name="Local X Travel (m)", default=1.6, min=-20, max=20)
     switch_action: EnumProperty(name="Action", items=[
         ("toggle", "Toggle", "Toggle a door or light, or call a lift"),
-        ("unlock", "Unlock and Open", "Unlock a sliding door and open it"),
-        ("lock", "Close and Lock", "Close a sliding door and lock it"),
+        ("unlock", "Unlock and Open", "Unlock a door and open it"),
+        ("lock", "Close and Lock", "Close a door and lock it"),
         ("script", "Lua Only", "Run the On Use script"),
     ])
     switch_label: StringProperty(name="Prompt", default="Use switch", maxlen=70)

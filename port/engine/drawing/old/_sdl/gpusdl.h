@@ -137,6 +137,22 @@ bool GpuWritePNG(const char *pszPath, const uint8 *pPixels, uint32 lWidth, uint3
 uint8 *GpuReadPicture(SGpuSDL *pGpu, uint32 *pWidth, uint32 *pHeight);
 bool GpuSavePicture(SGpuSDL *pGpu, const char *pszPath);
 
+// The optional Vulkan features the device was made with (GpuCreateDevice).
+// Many phones lack some of them: most Mali and many PowerVR GPUs have no
+// clip distances, and some lack depth clamping or anisotropic filtering.
+// Without clip distances the programs that write one are made from their
+// NO_CLIP_DISTANCE SPIR-V and reflected views clip with an oblique near plane
+// (DrawListAddUniforms). Without depth clamping every pipeline clips depth,
+// and without anisotropy every sampler filters without it: SDL makes them
+// so (port/patches/sdl3/0002-gpu-optional-features-off.patch). All true on
+// Direct3D 12, Metal and WebGPU.
+struct SGpuFeaturesSDL {
+    bool bClipDistance;
+    bool bDepthClamp;
+    bool bAnisotropy;
+};
+const SGpuFeaturesSDL &GpuFeatures();
+
 // SDL_CreateGPUGraphicsPipeline, timed as first-use work for the perf log
 // (DebugStatsAddFirstUse): a driver compiles the pipeline here, which takes
 // long on a phone.

@@ -27,7 +27,7 @@ struct SurfaceVaryings
     float4 Color : TEXCOORD1;
     float Fog : TEXCOORD2;
     float3 World : TEXCOORD3;
-    float Clip : SV_ClipDistance0;
+    CLIP_DISTANCE_OUTPUT
 };
 
 SurfaceVaryings VSSurface(VSInput Input)
@@ -38,7 +38,7 @@ SurfaceVaryings VSSurface(VSInput Input)
     Output.UV = Base.UV;
     Output.Color = Base.Color;
     Output.Fog = Base.Fog;
-    Output.Clip = Base.Clip;
+    WRITE_CLIP_DISTANCE(Output, Base.Clip);
     Output.World = mul(Input.Position, ObjectToWorld).xyz;
     return Output;
 }

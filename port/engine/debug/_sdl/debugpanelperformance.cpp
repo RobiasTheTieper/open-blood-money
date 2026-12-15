@@ -31,8 +31,9 @@ static uint32 GraphSamples(float *pfValues, uint32 lMax, float (*pRead)(const SD
 }
 
 // The crash handler writes its report next to the save states. The overlay
-// shows the file's tail so a crash from a normal launch can be read without a
-// terminal.
+// shows the file's start (the fault, the game's state and the backtrace; the
+// log lines that end it are in log.txt too) so a crash from a normal launch
+// can be read without a terminal.
 static char s_szCrashReport[16384];
 static bool s_bCrashReportLoaded;
 
@@ -43,8 +44,7 @@ static void LoadCrashReport()
     size_t lSize = 0;
     char *pText = pszPath && pszPath[0] ? static_cast<char *>(SDL_LoadFile(pszPath, &lSize)) : 0;
     if (pText) {
-        size_t lOffset = lSize > sizeof(s_szCrashReport) - 1 ? lSize - (sizeof(s_szCrashReport) - 1) : 0;
-        SDL_strlcpy(s_szCrashReport, pText + lOffset, sizeof(s_szCrashReport));
+        SDL_strlcpy(s_szCrashReport, pText, sizeof(s_szCrashReport));
         SDL_free(pText);
     }
     s_bCrashReportLoaded = true;

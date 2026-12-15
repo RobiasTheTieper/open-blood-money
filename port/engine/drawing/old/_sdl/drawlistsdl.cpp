@@ -230,6 +230,41 @@ void DrawListSetTarget(SDrawListSDL *pList, uint32 lTarget)
     pList->lTarget = static_cast<uint8>(lTarget);
 }
 
+// A reflected view's clip plane (SDrawOverrideSDL::ClipPlane), which the
+// shaders write as a clip distance, on a device without clip distances.
+static bool ObliqueClipActive(const SDrawListSDL *pList)
+{
+    const float *pPlane = pList->Override.ClipPlane;
+    return !GpuFeatures().bClipDistance && (pPlane[0] != 0.0f || pPlane[1] != 0.0f || pPlane[2] != 0.0f || pPlane[3] != 0.0f);
+}
+
+// The clip plane (clip space, kept where its dot product d is positive) made
+// the near plane of an oblique projection (Lengyel, "Oblique View Frustum
+// Depth Projection and Clipping"). Depth is reversed, near at z = w, so z
+// becomes w - d / dMax: the near plane is the clip plane, and dMax, the
+// largest d in the view's frustum (|x|, |y| <= w, 0 <= z <= w), keeps all of
+// the frustum in front of it past the far plane, z = 0. Only depth changes,
+// so fog (from w) and the picture keep; the reflected view stays consistent
+// as every draw of it is made here, and its depth is cleared before it and
+// restored after (MIRROR_STEP_CLEAR_DEPTH, MIRROR_STEP_RESTORE). Its
+// pipelines clip depth (DRAW_CULL_DEPTH_CLIP), as clamping would keep what
+// lies behind the plane. pObjectToClip is row-major, a row vector times it.
+// A depth that does not follow the position, the sky's far plane at infinity
+// (SkyPackDepth in zoldviewsdl.cpp), is kept: nothing at infinity lies behind
+// the plane, and the sky must stay behind the reflected scenery.
+static void ObliqueClip(float *pObjectToClip, const float *pPlane)
+{
+    if (pObjectToClip[2] == 0.0f && pObjectToClip[6] == 0.0f && pObjectToClip[10] == 0.0f)
+        return;
+    const float fMax = SDL_fabsf(pPlane[0]) + SDL_fabsf(pPlane[1]) + SDL_max(pPlane[2], 0.0f) + pPlane[3];
+    for (uint32 r = 0; r != 4; r++) {
+        float *pRow = pObjectToClip + r * 4;
+        const float fDistance = pRow[0] * pPlane[0] + pRow[1] * pPlane[1] + pRow[2] * pPlane[2] + pRow[3] * pPlane[3];
+        // The plane keeps none of the frustum: z = -w, past the far plane.
+        pRow[2] = fMax > 0.0f ? pRow[3] - fDistance / fMax : -pRow[3];
+    }
+}
+
 uint32 DrawListAddUniforms(SDrawListSDL *pList, const SDrawUniformsSDL *pVertex, const SFragmentUniformsSDL *pFragment)
 {
     if (pList->lNrUniforms == DRAWLIST_MAX_UNIFORMS) {
@@ -240,6 +275,8 @@ uint32 DrawListAddUniforms(SDrawListSDL *pList, const SDrawUniformsSDL *pVertex,
     pList->pFragmentUniforms[pList->lNrUniforms] = *pFragment;
     const SDrawOverrideSDL *pOverride = &pList->Override;
     SDL_memcpy(pList->pUniforms[pList->lNrUniforms].ClipPlane, pOverride->ClipPlane, sizeof(pOverride->ClipPlane));
+    if (ObliqueClipActive(pList))
+        ObliqueClip(pList->pUniforms[pList->lNrUniforms].ObjectToClip, pOverride->ClipPlane);
     if (pOverride->bFogColor)
         SDL_memcpy(pList->pFragmentUniforms[pList->lNrUniforms].FogColor, pOverride->FogColor, sizeof(pOverride->FogColor));
     return pList->lNrUniforms++;
@@ -287,6 +324,8 @@ static SDrawStateSDL MaskedState(const SDrawListSDL *pList, const SDrawStateSDL 
         else if (State.lCull == DRAW_CULL_FRONT)
             State.lCull = DRAW_CULL_BACK;
     }
+    if (ObliqueClipActive(pList))
+        State.lCull |= DRAW_CULL_DEPTH_CLIP;
     return State;
 }
 
@@ -923,7 +962,12 @@ static SDL_GPUGraphicsPipeline *FindPipeline(SDrawListSDL *pList, const SDrawSta
     SDL_GPUVertexAttribute Attributes[9];
     DrawVertexAttributes(Attributes);
     uint32 lNrAttributes = DRAW_VERTEX_ATTRIBUTES;
-    if (pState->lVertexFormat == DRAW_VERTEX_PC_MATERIAL) {
+    if (pState->lVertexFormat == DRAW_VERTEX_WORLD) {
+        lPitch = sizeof(SDrawWorldVertexSDL);
+        GpuVertexAttribute(&Attributes[3], 3, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(SDrawWorldVertexSDL, normal));
+        GpuVertexAttribute(&Attributes[4], 4, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, offsetof(SDrawWorldVertexSDL, lightUV));
+        lNrAttributes = 5;
+    } else if (pState->lVertexFormat == DRAW_VERTEX_PC_MATERIAL) {
         static const struct {
             SDL_GPUVertexElementFormat Format;
             uint32 lOffset;
@@ -956,20 +1000,22 @@ static SDL_GPUGraphicsPipeline *FindPipeline(SDrawListSDL *pList, const SDrawSta
     // the back of the model is the pipeline's counter-clockwise front face.
     // A reflected camera reverses triangle winding, so DRAW_CULL_FRONT culls
     // the opposite (back) face of the pipeline.
-    if (pState->lCull == DRAW_CULL_BACK)
+    const uint32 lCull = pState->lCull & DRAW_CULL_MASK;
+    if (lCull == DRAW_CULL_BACK)
         Info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_FRONT;
-    else if (pState->lCull == DRAW_CULL_FRONT)
+    else if (lCull == DRAW_CULL_FRONT)
         Info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
     else
         Info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     Info.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
-    // Depth clamping (enable_depth_clip false) where the device has it.
+    // Depth clamping (enable_depth_clip false) where the device has it (SDL
+    // clips on one without, GpuFeatures).
     // OPENBLOOD_DEPTH_CLIP=1 clips at the far plane instead, as GPUs without
     // clamping do (the Retroid Pocket's Adreno drew M02's sky in pieces).
     static int s_lDepthClip = -1;
     if (s_lDepthClip < 0)
         s_lDepthClip = SDL_getenv("OPENBLOOD_DEPTH_CLIP") ? 1 : 0;
-    Info.rasterizer_state.enable_depth_clip = s_lDepthClip != 0;
+    Info.rasterizer_state.enable_depth_clip = s_lDepthClip != 0 || (pState->lCull & DRAW_CULL_DEPTH_CLIP) != 0;
     Info.depth_stencil_state.compare_op = DepthCompare(pState->lDepthTest);
     Info.depth_stencil_state.enable_depth_test = true;
     Info.depth_stencil_state.enable_depth_write = pState->bDepthWrite != 0;
@@ -1217,7 +1263,7 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
                 SDL_memcpy(&BoundVertexUniform, &Vertex, lVertexUniformSize);
                 bHaveVertexUniform = true;
             }
-            if (lSurfaceShader && pCall->State.lShader == lSurfaceShader) {
+            if ((lSurfaceShader && pCall->State.lShader == lSurfaceShader) || pCall->State.lVertexFormat == DRAW_VERTEX_WORLD) {
                 SDL_PushGPUVertexUniformData(pCommands, 1, Vertex.ObjectToWorld, sizeof(Vertex.ObjectToWorld));
                 if (!bLightsBound) {
                     SModSurfaceLights Lights;

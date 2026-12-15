@@ -1,4 +1,5 @@
 #include "engine/system/_sdl/sysfilesdl.h"
+#include "engine/drawing/_sdl/loadersequencesdl.h"
 #include "engine/system/_sdl/memorycardsdl.h"
 #include "engine/system/_sdl/userfiles.h"
 #include "engine/system/_sdl/disc.h"
@@ -243,6 +244,12 @@ bool ZSysFileSDL::FileTimeToSysTime(unsigned long iFileTime, SSystemTime *pSysTi
 
 long int ZSysFileSDL::GetSize(const char *pFileName, bool NoBig)
 {
+    // On PC, the size query itself can unpack and convert the entire member.
+    return LoaderReadSDL([&]() { return GetSizeNow(pFileName, NoBig); });
+}
+
+long int ZSysFileSDL::GetSizeNow(const char *pFileName, bool NoBig)
+{
     if (!NoBig) {
         char szResource[DISC_NAME_SIZE];
         const char *pszPath = ModWorldResource(RemoveSysPath(pFileName), szResource, sizeof(szResource));
@@ -329,6 +336,11 @@ bool ZSysFileSDL::Delete(const char *)
 
 long int ZSysFileSDL::Load(const char *pFileName, void *Ptr, long int Size, long int Offset, bool NoBig)
 {
+    return LoaderReadSDL([&]() { return LoadNow(pFileName, Ptr, Size, Offset, NoBig); });
+}
+
+long int ZSysFileSDL::LoadNow(const char *pFileName, void *Ptr, long int Size, long int Offset, bool NoBig)
+{
     if (!NoBig) {
         char szResource[DISC_NAME_SIZE];
         const char *pszPath = ModWorldResource(RemoveSysPath(pFileName), szResource, sizeof(szResource));
@@ -403,9 +415,11 @@ void ZSysFileSDL::SetFilenameMangling(bool bMangle)
 
 void ZSysFileSDL::LoadWholeSceneZip(const char *pFileName)
 {
-    g_bPartialLoadEnabled = true;
-    g_pSysFile->UseBig(pFileName, false);
-    g_bPartialLoadEnabled = false;
+    LoaderRunSDL([&]() {
+        g_bPartialLoadEnabled = true;
+        g_pSysFile->UseBig(pFileName, false);
+        g_bPartialLoadEnabled = false;
+    });
 }
 
 bool ZSysFileSDL::RemoveBig(const char *pFileName)
@@ -612,6 +626,11 @@ public:
     virtual bool InvalidateFile(const char *pszName) { return m_pArchive->InvalidateFile(pszName); }
 
     virtual IOFSHandle_t *open(const char *pszName, IOFSAccess_t Access)
+    {
+        return LoaderReadSDL([&]() { return OpenNow(pszName, Access); });
+    }
+
+    IOFSHandle_t *OpenNow(const char *pszName, IOFSAccess_t Access)
     {
         size_t lSize = 0;
         char szResource[DISC_NAME_SIZE];

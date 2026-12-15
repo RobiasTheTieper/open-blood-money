@@ -45,9 +45,10 @@ local function resetInteractions()
     for _, p in ipairs(editorSandbox.panels) do
         panels[p.id] = {spec=p, locked=p.locked, opened=p.opened, f=p.opened and 1 or 0, timer=p.delay}
         -- An authored On Use hook may veto interaction before the door moves.
-        if editorSandbox.nativeInteractions and not onUse[p.id] then
+        if editorSandbox.nativeInteractions and (p.hinge or not onUse[p.id]) then
             local ref = obm.world.ref("Door_" .. p.id)
-            if ref and obm.world.bind_sliding_door(ref, p.locked, p.opened) then
+            local bind = p.hinge and obm.world.bind_hinged_door or obm.world.bind_sliding_door
+            if ref and bind(ref, p.locked, p.opened, onUse[p.id] ~= nil) then
                 panels[p.id].door = ref
             else
                 obm.log("Cannot bind door " .. p.name)
@@ -92,15 +93,27 @@ local function syncAnchors()
                 movePanel(id:reverse(),dx,dy,dz)
             end
             item.x,item.y,item.z = x,y,z
-            if item.outfit then
+            if item.hinge then
+                -- Hinges have distinct world-space pivots. A live translation
+                -- changes the pivots while the engine owns their rotations.
+                for i = 1, 2048 do
+                    local ref = obm.world.ref("Leaf_" .. id .. "_" .. i)
+                    if not ref or ref == 0 then break end
+                    local a,b,c = obm.world.get_pos(ref)
+                    obm.world.set_pos(ref, a+dx-(old and old[1] or 0),
+                        b+dy-(old and old[2] or 0), c+dz-(old and old[3] or 0))
+                end
+            elseif item.outfit then
                 if item.bundle and old then obm.world.set_pos(item.bundle,x,y,z) end
             elseif old and old.travel then movePanel(id,table.unpack(old.travel))
             else movePanel(id,0,0,0) end
             if panels[id] then
                 if panels[id].door then obm.world.set_pos(panels[id].door, x,y+item.height/2,z) end
-                local f = panels[id].f
-                local t = f*f*(3-2*f)
-                movePanel(id,item.delta[1]*t,item.delta[2]*t,item.delta[3]*t)
+                if not item.hinge then
+                    local f = panels[id].f
+                    local t = f*f*(3-2*f)
+                    movePanel(id,item.delta[1]*t,item.delta[2]*t,item.delta[3]*t)
+                end
             end
         end
     end
@@ -127,7 +140,9 @@ local function updateInteractions(dt, player, floors)
                 local ai = obm.ai.state(actor)
                 if x and math.abs(y-d.y) < 120 then
                     occupied = occupied or (x-d.x)^2+(z-d.z)^2 < 95^2
-                    if ai and ai.moving and ai.dest_x and
+                    -- Native path actions handle actual crossings. Retain the
+                    -- proximity fallback for scripted panels and older ports.
+                    if not (state and state.npc_path) and ai and ai.moving and ai.dest_x and
                        (ai.dest_x-x)*(d.x-x)+(ai.dest_z-z)*(d.z-z) > 0 then
                         if not p.opened then p.auto = panelCommand(id, "open", actor) end
                         p.timer, occupied = math.max(d.delay, 1), true
@@ -141,7 +156,7 @@ local function updateInteractions(dt, player, floors)
         end
         local f = state and math.abs(state.openness) or
                   (p.opened and math.min(1, p.f+dt*2) or math.max(0, p.f-dt*2))
-        if f ~= p.f or not movers[id] then
+        if not d.hinge and (f ~= p.f or not movers[id]) then
             p.f = f
             local u = f*f*(3-2*f)
             movePanel(id, d.delta[1]*u, d.delta[2]*u, d.delta[3]*u)
@@ -166,7 +181,7 @@ end
 local function offerInteractions(player, consider, floors)
     for id, p in pairs(panels) do
         local d = p.spec
-        if not p.door then
+        if not p.door or onUse[id] then
             local label = (p.locked and "Locked: " or p.opened and "Close " or "Open ") .. d.name
             consider("panel." .. id, label, d.x, d.y, d.z, function()
                 if used(d, player, p.opened and "close" or "open") then panelCommand(id, "toggle") end

@@ -3,6 +3,7 @@
 local updates = {}
 local activeMission, previewMarker
 local signals, playing = {}, {}
+local gatherings, routineClock = {}, 0
 
 local function release(actor)
   if playing[actor] then
@@ -13,6 +14,7 @@ end
 
 local function stopRoutine(actor)
   updates[actor] = nil
+  if obm.interactions then obm.interactions.cancel(actor) end
   release(actor)
   obm.ai.clear_patrol(actor)
   obm.ai.stop(actor)
@@ -64,22 +66,72 @@ local function patrol(points, mode, run)
 end
 
 -- Count signals per listener so actors can rendezvous in either order.
-local function routine(steps, repeatSteps)
+local function routine(steps, repeatSteps, interrupt)
+  local use
   local index, remaining, retry, seen = 1, nil, 0, {}
+  local elapsed, group = 0, nil
   return function(actor, dt, state)
+    if interrupt and interrupt~="continue" and (state.scared or state.searching or (state.awareness or 0)>=30) then
+      if use then obm.interactions.cancel(actor) use = nil end
+      release(actor)
+      if interrupt~="pause" then
+        if group then group.present[actor]=nil end
+        if interrupt=="stop" then updates[actor]=nil return end
+        index,remaining,retry,elapsed,group = 1,nil,0,0,nil
+      end
+      return
+    end
     local step = steps[index]
     if remaining then
       remaining = remaining - dt
       if remaining > 0 then return end
       release(actor)
       index, remaining, retry = index+1, nil, 0
+      elapsed, group = 0, nil
       if index > #steps then
         if not repeatSteps then updates[actor] = nil return end
         index = 1
       end
       return
     end
-    if step.kind == "visit" then
+    elapsed = elapsed + dt
+    if step.kind == "use_object" then
+      if not use then
+        local err
+        use, err = obm.interactions.use(actor, step.object, {
+          duration=step.seconds, timeout=step.timeout, run=step.run, interrupt=interrupt~="continue"
+        })
+        if not use then
+          obm.warn(step.object .. ": " .. err)
+          remaining = 0
+        end
+      elseif use.done then
+        if use.reason and use.reason ~= "interrupted" then obm.warn(step.object .. ": " .. use.reason) end
+        if use.reason ~= "interrupted" then remaining = 0 end
+        use = nil
+      end
+      return
+    elseif step.kind == "at_time" then
+      if routineClock < step.seconds then return end
+      remaining = 0
+      return
+    elseif step.kind == "meet" then
+      if not group then
+        group = gatherings[step.key] or {present={}}
+        gatherings[step.key] = group
+        group.present[actor] = true
+      end
+      if not group.done then
+        local count = 0
+        for ref in pairs(group.present) do
+          local ai = obm.ai.state(ref)
+          if ai and ai.state=="awake" and not ai.moving and not ai.scared and updates[ref] then count=count+1 end
+        end
+        if count < step.participants and elapsed < step.timeout then return end
+        if count < step.participants then obm.warn("Meeting timed out: "..step.key) end
+        group.done, gatherings[step.key] = true, nil
+      end
+    elseif step.kind == "visit" then
       local x, y, z = obm.world.get_pos(actor)
       if not x then return end
       if math.abs(y-step.y) > 65 or (x-step.x)^2+(z-step.z)^2 > step.radius^2 then
@@ -100,12 +152,26 @@ local function routine(steps, repeatSteps)
       seen[step.key] = count+1
     elseif step.kind == "say" then
       local target = obm.mission.actor(step.partner)
-      if target then
-        local x, _, z = obm.world.get_pos(actor)
-        local tx, _, tz = obm.world.get_pos(target)
-        if tx and x then obm.world.set_yaw(actor, math.deg(math.atan(tx-x, tz-z))) end
-        obm.dialogue.say(step.speaker, step.line, "", step.seconds)
+      local ai = target and obm.ai.state(target)
+      local x,y,z = obm.world.get_pos(actor)
+      if ai and ai.state=="awake" and not ai.moving and not ai.scared and not state.moving and not state.scared then
+        local tx,ty,tz = obm.world.get_pos(target)
+        if tx and x and math.abs(ty-y)<150 and (tx-x)^2+(tz-z)^2 <= (step.distance or 400)^2 then
+          local yaw = math.deg(math.atan(tx-x, tz-z))
+          obm.world.set_yaw(actor, yaw)
+          obm.world.set_yaw(target, yaw+180)
+          obm.ai.play_anim(actor,"/Talk_Listen/Talk_01",{upper_body=true})
+          obm.ai.play_anim(target,"/Talk_Listen/Listen_01",{upper_body=true})
+          local p = obm.player.get()
+          if p and (p.x-x)^2+(p.y-y)^2+(p.z-z)^2 < 850^2 then
+            obm.dialogue.say(step.speaker, step.line, "", step.seconds)
+          end
+          remaining = step.seconds
+          return
+        end
       end
+      if elapsed >= (step.timeout or 45) then remaining=0 end
+      return
     end
     if step.animation then
       local ok, err = obm.ai.play_anim(actor, step.animation, {lock=true, loop=true})
@@ -117,6 +183,7 @@ end
 
 obm.on("frame", function(dt)
   if not activeMission or activeMission.ended or dt <= 0 or obm.scene.menu_open() then return end
+  routineClock = routineClock + dt
   local preview = previewMarker and obm.world.get_pos(previewMarker)
   for actor, update in pairs(updates) do
     local state = obm.ai.state(actor)
@@ -128,4 +195,7 @@ obm.on("frame", function(dt)
   end
 end)
 
-obm.on("scene_unload", function() activeMission, updates, signals, playing = nil, {}, {}, {} end)
+obm.on("scene_unload", function()
+  activeMission, updates, signals, playing = nil, {}, {}, {}
+  gatherings, routineClock = {}, 0
+end)

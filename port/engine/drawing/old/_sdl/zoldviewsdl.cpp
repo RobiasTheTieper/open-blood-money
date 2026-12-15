@@ -6,6 +6,8 @@
 #include "engine/drawing/old/_sdl/meshsdl.h"
 #include "engine/mods/_sdl/modglb.h"
 #include "engine/mods/_sdl/modlua.h"
+#include "engine/mods/_sdl/modworld.h"
+#include "engine/mods/_sdl/worldsurfaces.h"
 #include "engine/drawing/old/_sdl/litmeshsdl.h"
 #include "engine/drawing/old/_sdl/postfiltersdl.h"
 #include "engine/drawing/old/_sdl/ptrtablesdl.h"
@@ -247,10 +249,15 @@ void ZCameraViewEntrySDL::UpdateMatrices(ZOldViewBase *pViewBase, const ZCameraS
     const float fFogDistanceScale = PcDataActive() ? 1.0f : m_fDrawDistanceScale;
     float fFogNear = pCameraSpace->GetFogNear() * fFogDistanceScale;
     float fFogFar = pCameraSpace->GetFogFar() * fFogDistanceScale;
+    const SModWorldFog *fog = ModWorldFog();
+    if (fog) {
+        fFogNear = fog->start;
+        fFogFar = fog->end;
+    }
     float fRange = fFogFar - fFogNear;
     m_fFogScale = fRange > 0.0f ? 1.0f / fRange : 0.0f;
     m_fFogAdd = fRange > 0.0f ? -fFogNear / fRange : 0.0f;
-    m_lFogColor = pCameraSpace->m_lFogColor;
+    m_lFogColor = fog ? fog->color : pCameraSpace->m_lFogColor;
     // OPENBLOOD_TRACE_FOG=N: every Nth camera update, its fog.
     static uint32 s_lTraceFogCount;
     const int32 lTraceFog = TraceLevelSDL(TRACE_FOG);
@@ -1380,6 +1387,11 @@ void ZOldViewSDL::DrawStrips(const ZSortEntry *pEntry)
     SDrawStateSDL State;
     uint32 lFixAlpha;
     GsToDrawState(&Gs, &State, &Fragment, &lFixAlpha);
+    if (WorldSurfaceBound(pStrips->lTempHeader)) {
+        mload44(Vertex.ObjectToWorld, pLightMat);
+        DrawWorldSurface(DrawList(), pStrips->lTempHeader, State, Vertex, Fragment, pCamera->m_CameraToRoot.p0, lFixAlpha);
+        return;
+    }
     if (bSurface)
         State.lShader = DrawSurfaceLightShader();
     uint32 lUniforms = DrawListAddUniforms(DrawList(), &Vertex, &Fragment);

@@ -107,6 +107,47 @@ class OBM_OT_draw_route(bpy.types.Operator):
         return {"RUNNING_MODAL"}
 
 
+def routine_plan(actor, network):
+    """Preview authored travel and waits. Runtime signals may delay a stop."""
+    roots = [n for n in actor.obm_routine.nodes if n.bl_idname=="OBM_RoutineStart"]
+    if len(roots)!=1:
+        return None, ([],[])
+    node, seen, plan = roots[0], set(), []
+    while node.outputs[0].links:
+        node = node.outputs[0].links[0].to_node
+        if node in seen or node.bl_idname!="OBM_RoutineStep":
+            return None, ([],[])
+        seen.add(node)
+        if node.kind in {"visit", "use_object"} and not node.target:
+            return None, ([],[])
+        plan.append((node.kind, node.seconds, node.run, tuple(node.target.matrix_world.translation) if node.target else None))
+    key = (tuple(actor.matrix_world.translation),tuple(plan),roots[0].repeat)
+    if actor.name in _plans and _plans[actor.name][0]==key:
+        return _plans[actor.name]
+    pos = actor.matrix_world.translation.copy()
+    segments = []
+    loop = []
+    for pass_no in range(2 if roots[0].repeat else 1):
+        steps = loop if pass_no else segments
+        for kind, seconds, run, xyz in plan:
+            if kind in {"visit", "use_object"}:
+                dest = Vector(xyz)
+                path = network.route(pos,dest)
+                if not path and (dest-pos).length>.45:
+                    return None, ([],[])
+                for a,b in zip(path,path[1:]):
+                    if (a-b).length>.001:
+                        steps.append(((a-b).length/(3.2 if run else 1.45),a,b,0))
+                pos = dest
+            if kind=="at_time":
+                seconds = 0 if pass_no else max(0, seconds-sum(row[0] for row in steps))
+            if seconds and kind not in {"signal","await","meet"}:
+                steps.append((seconds,pos,Vector(xyz) if xyz and kind=="say" else pos,-1))
+    if not loop:
+        loop = [(1,pos,pos,-1)]
+    return key, (segments,loop)
+
+
 def schedule(actor, network):
     """Seconds, segment endpoints and look count. Match Lua's loop and return order."""
     points = stops(actor)
@@ -270,7 +311,13 @@ def draw(context, seconds):
         gpu.state.depth_mask_set(True)
         for obj in context.visible_objects:
             p = obj.obm
-            if p.role not in {"GUARD","TARGET","WORKER"} or not p.patrol_curve or p.actor_lua or obj.obm_routine:
+            if p.role not in {"GUARD","TARGET","WORKER"} or p.actor_lua:
+                continue
+            if obj.obm_routine:
+                _plans[obj.name] = routine_plan(obj,_network)
+                draw_actor(obj,_plans[obj.name][1], seconds)
+                continue
+            if not p.patrol_curve:
                 continue
             key = (tuple(tuple(v) for v in stops(obj)), tuple(obj.matrix_world.translation),
                    p.patrol_mode, p.patrol_pace, p.patrol_stop_actions_json)

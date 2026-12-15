@@ -43,7 +43,7 @@ def _draw_overlays():
     show_cctv = bool(obm_s.show_cctv_cones)
     show_links = bool(obm_s.show_links)
     show_patrols = bool(obm_s.show_patrols)
-    if not (show_cctv or show_links or show_patrols or obm_s.show_collision or obm_s.show_access or obm_s.show_zones):
+    if not (show_cctv or show_links or show_patrols or obm_s.show_collision or obm_s.show_access or obm_s.show_zones or obm_s.preview_swing):
         return
 
     for obj in context.scene.objects:
@@ -128,7 +128,7 @@ def _draw_overlays():
             ghost_lines.extend([pos + Vector((-0.3, 0.0, 0.9)), pos + Vector((0.3, 0.0, 0.9))])
             ghost_lines.extend([pos + Vector((0.0, -0.3, 0.9)), pos + Vector((0.0, 0.3, 0.9))])
 
-    if not (cone_tris or cone_lines or link_lines or ghost_lines or obm_s.show_collision or obm_s.show_access):
+    if not (cone_tris or cone_lines or link_lines or ghost_lines or obm_s.show_collision or obm_s.show_access or obm_s.show_zones or obm_s.preview_swing):
         return
 
     prev_blend = gpu.state.blend_get()
@@ -140,6 +140,8 @@ def _draw_overlays():
         if obm_s.mode == "CUSTOM":
             from . import navigation
             navigation.draw(context, shader, batch_for_shader)
+            from . import review
+            review.draw_door(context, shader, batch_for_shader)
             if obm_s.show_zones:
                 from . import routines
                 routines.draw_zones(context, shader, batch_for_shader)

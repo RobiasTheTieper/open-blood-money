@@ -80,6 +80,13 @@ Back up every `*.obmprofile.json` file from the user directory. Include `mod_sav
 | `contracts/` | Community contracts as JSON files |
 | `mod_saves/` | Mod storage and separate gamemode saves |
 | `crash.txt` | Crash report from the last unexpected exit |
+| `crash.dmp` | Windows: the state of the program at that crash, for a developer's debugger |
+| `log.txt` | The log of the current or last run |
+| `log.old.txt` | The log of the run before it |
+
+### Reporting a crash or a bug
+
+On Windows, a crash shows a message that offers to open the user directory. Open an issue on the [project's GitHub page](https://github.com/RobiasTheTieper/open-blood-money/issues), say what you did just before the problem, and attach `crash.txt` and `log.txt` from the user directory. Attach them before you start the game again: the next run moves `log.txt` to `log.old.txt` and starts a new one. `crash.txt` starts with your build, system and graphics card, and ends with the log's last lines, so it is enough on its own if you can attach only one file. For a problem without a crash, attach `log.txt`.
 
 ## The pages
 

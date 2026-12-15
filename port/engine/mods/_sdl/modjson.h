@@ -47,7 +47,7 @@ struct SModJson {
 // Parses RFC 8259 JSON. Strings must not hold raw control characters or
 // \u0000; a surrogate pair becomes one UTF-8 sequence and a lone surrogate
 // becomes U+FFFD.
-SModJson *ModJsonParse(const char *pszText, size_t lLength);
+SModJson *ModJsonParse(const char *pszText, size_t lLength, uint32 maxNodes = MOD_JSON_MAX_NODES);
 // Reads and parses a file of at most lMaxSize bytes; 0 when it is larger,
 // missing or not valid JSON.
 SModJson *ModJsonLoadFile(const char *pszPath, size_t lMaxSize);

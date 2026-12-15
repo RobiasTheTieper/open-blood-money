@@ -392,6 +392,8 @@ def setup_entity(obj, role):
     elif role == "WORKER":
         obj.obm.actor_role = "civilian"
         obj.obm.actor_template = "worker"
+    elif role == "DOOR":
+        obj.obm.panel_motion = "LEFT"
     elif role == "PICKUP":
         if not obj.obm.pickup_custom_template:
             obj.obm.pickup_custom_template = obj.obm.pickup_template or "Item_Coin_01"

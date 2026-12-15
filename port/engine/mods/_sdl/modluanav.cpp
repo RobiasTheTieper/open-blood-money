@@ -136,6 +136,7 @@ static int LuaAiState(lua_State *L)
     SetIntegerField(L, "target", static_cast<lua_Integer>(pActor->GetAimTarget()));
     SetIntegerField(L, "look_at", static_cast<lua_Integer>(pActor->m_rHeadTarget));
     SetBoolField(L, "moving", bMoving);
+    SetBoolField(L, "locked", ModLuaActorLocked(pActor->GetRef()));
     SetNumberField(L, "speed", pActor->GetBoid() ? pActor->GetBoidSpeed() : 0.0f);
     SetStringField(L, "script", ActorScriptName(pActor->GetRef()));
     if (ModWorldActive()) {
@@ -175,7 +176,8 @@ static int LuaAiGoTo(lua_State *L)
     float vTo[3];
     NavCheckPoint(L, 2, vTo);
     const bool bRun = lua_toboolean(L, 5) != 0;
-    if (!pActor || !NavReady() || pActor->IsDead() || pActor->GetActorState() != ZActor::ACTORSTATE_AWAKE || !pActor->GetBoid()) {
+    if (!pActor || !NavReady() || pActor->IsDead() || pActor->GetActorState() != ZActor::ACTORSTATE_AWAKE ||
+        !pActor->GetBoid() || ModLuaActorLocked(pActor->GetRef(), true)) {
         lua_pushboolean(L, 0);
         return 1;
     }

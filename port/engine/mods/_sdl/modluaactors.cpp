@@ -91,32 +91,40 @@ static int LuaWorldSetYaw(lua_State *L)
 
 // The people obm.ai.play_anim's lock holds: their scripts do not update, and
 // their position is locked (Zactor__Lockmovement).
-static REF s_arLocked[ACTORS_MAX_LOCKS];
+// A seat or bed can be solid. During an authored interaction the feet
+// follow the clip's root motion, not the top surface of the furniture.
+struct ActorLock {
+    REF actor;
+    bool anchored, restoreGround;
+};
+static ActorLock s_locks[ACTORS_MAX_LOCKS];
 
-bool ModLuaActorLocked(REF rActor)
+bool ModLuaActorLocked(REF rActor, bool anchoredOnly)
 {
     if (!rActor)
         return false;
     for (int32 i = 0; i < ACTORS_MAX_LOCKS; i++) {
-        if (s_arLocked[i] == rActor)
-            return true;
+        if (s_locks[i].actor == rActor)
+            return !anchoredOnly || s_locks[i].anchored;
     }
     return false;
 }
 
-static bool LockActor(ZHM3Actor *pActor)
+static bool LockActor(ZHM3Actor *pActor, bool anchor)
 {
     const REF rActor = pActor->GetRef();
     int32 lFree = -1;
     for (int32 i = 0; i < ACTORS_MAX_LOCKS; i++) {
-        if (s_arLocked[i] == rActor)
+        if (s_locks[i].actor == rActor)
             return true;
-        if (!s_arLocked[i] && lFree < 0)
+        if (!s_locks[i].actor && lFree < 0)
             lFree = i;
     }
     if (lFree < 0)
         return false;
-    s_arLocked[lFree] = rActor;
+    s_locks[lFree] = {rActor, anchor, anchor && pActor->ZActor::flags.bits.m_bShootIntoGround};
+    if (s_locks[lFree].restoreGround)
+        pActor->SetShootIntoGround(false);
     pActor->ZActor::flags.bits.m_bPositionLock = true;
     if (pActor->m_Path.GetSize() > 0)
         pActor->CancelPathWhenPossible();
@@ -126,15 +134,21 @@ static bool LockActor(ZHM3Actor *pActor)
 static bool UnlockActor(REF rActor)
 {
     bool bFound = false;
+    bool restoreGround = false;
     for (int32 i = 0; i < ACTORS_MAX_LOCKS; i++) {
-        if (s_arLocked[i] == rActor) {
-            s_arLocked[i] = 0;
+        if (s_locks[i].actor == rActor) {
+            restoreGround = s_locks[i].restoreGround;
+            s_locks[i] = {};
             bFound = true;
+            break;
         }
     }
     ZHM3Actor *pActor = PersonOf(ModRefToGeom(rActor));
-    if (bFound && pActor)
+    if (bFound && pActor) {
         pActor->ZActor::flags.bits.m_bPositionLock = false;
+        if (restoreGround && !pActor->IsDead())
+            pActor->SetShootIntoGround(true);
+    }
     return bFound;
 }
 
@@ -149,6 +163,23 @@ static Animation::Header *FindAnim(ZHM3Actor *pActor, const char *pszName)
     return pActor->GetAnimHeaderFromVariation(Handle);
 }
 
+// The animation clock runs at 25 frames per second, independently of
+// the rendering rate. Use the actual actor's clip for timed transitions.
+static int LuaAiAnimInfo(lua_State *L)
+{
+    ZHM3Actor *actor = PersonOf(ModRefToGeom(luaL_checkinteger(L, 1)));
+    const char *name = luaL_checkstring(L, 2);
+    Animation::Header *clip = actor ? FindAnim(actor, name) : 0;
+    if (!clip)
+        return 0;
+    lua_createtable(L, 0, 2);
+    lua_pushnumber(L, clip->Length() * 0.04);
+    lua_setfield(L, -2, "duration");
+    lua_pushboolean(L, clip->IsUpperBody());
+    lua_setfield(L, -2, "upper_body");
+    return 1;
+}
+
 // play_anim(ref, name [, opts]): true, or false and why.
 static int LuaAiPlayAnim(lua_State *L)
 {
@@ -158,6 +189,7 @@ static int LuaAiPlayAnim(lua_State *L)
     bool bLoop = false;
     bool bMirror = false;
     bool bLock = false;
+    bool anchor = false;
     float fSpeed = 1.0f;
     float fFrom = 0.0f;
     float fTo = -1.0f;
@@ -171,7 +203,9 @@ static int LuaAiPlayAnim(lua_State *L)
         bMirror = lua_toboolean(L, -1) != 0;
         lua_getfield(L, 3, "lock");
         bLock = lua_toboolean(L, -1) != 0;
-        lua_pop(L, 4);
+        lua_getfield(L, 3, "anchor");
+        anchor = lua_toboolean(L, -1) != 0;
+        lua_pop(L, 5);
         ModReadFloatField(L, 3, "speed", &fSpeed);
         ModReadFloatField(L, 3, "from", &fFrom);
         ModReadFloatField(L, 3, "to", &fTo);
@@ -196,9 +230,22 @@ static int LuaAiPlayAnim(lua_State *L)
         lua_pushfstring(L, "from and to must lie in 0..%d", static_cast<int>(fLast));
         return 2;
     }
+    if (ModLuaActorLocked(pActor->GetRef(), true) || (anchor && ModLuaActorLocked(pActor->GetRef()))) {
+        lua_pushboolean(L, 0);
+        lua_pushstring(L, "actor is already using an animation");
+        return 2;
+    }
+    const bool newLock = bLock && !ModLuaActorLocked(pActor->GetRef());
+    if (newLock && !LockActor(pActor, anchor)) {
+        lua_pushboolean(L, 0);
+        lua_pushstring(L, "too many people are locked");
+        return 2;
+    }
     if (bUpperBody) {
         // As Zhm3Actor__Playscriptubanim and Playscriptubanimloop do.
         if (!pActor->SetScriptUBAnimToPlay(pAnim, fSpeed, bMirror)) {
+            if (newLock)
+                UnlockActor(pActor->GetRef());
             lua_pushboolean(L, 0);
             lua_pushstring(L, "not an upper-body animation");
             return 2;
@@ -211,31 +258,39 @@ static int LuaAiPlayAnim(lua_State *L)
         if (bMirror)
             lMode |= ANIMCON_Mirror;
         if (!pActor->PlayAnimSegment(pAnim, lMode, fFrom, fTo, fSpeed > 0.0f ? fSpeed : 1.0f)) {
+            if (newLock)
+                UnlockActor(pActor->GetRef());
             lua_pushboolean(L, 0);
             lua_pushstring(L, "the animation did not start");
             return 2;
         }
     }
-    if (bLock && !LockActor(pActor)) {
-        lua_pushboolean(L, 0);
-        lua_pushstring(L, "too many people are locked");
-        return 2;
-    }
     lua_pushboolean(L, 1);
     return 1;
 }
 
-// release(ref): ends play_anim's lock and a looping upper-body animation.
+// With a clip name, also stop that specific locked animation. Never
+// stop unrelated full-body animations (especially an AI interruption).
 static int LuaAiRelease(lua_State *L)
 {
     const REF rActor = static_cast<REF>(luaL_checkinteger(L, 1));
-    bool bReleased = UnlockActor(rActor);
+    const char *name = luaL_optstring(L, 2, 0);
+    bool bReleased = ModLuaActorLocked(rActor);
     ZHM3Actor *pActor = PersonOf(ModRefToGeom(rActor));
-    if (pActor && pActor->ZActor::flags.bits.m_bScriptUBAnimLoop) {
+    Animation::Header *clip = name && bReleased && pActor ? FindAnim(pActor, name) : 0;
+    if (clip && clip->IsFullBody()) {
+        Animation::Model *model = pActor->GetAnimationModel();
+        if (model && model->m_Valid)
+            for (Animation::ActiveAnimation &anim : model->m_ActiveAnims)
+                if (anim.header == clip && (anim.mode & Animation::ePlayMode))
+                    pActor->StopAnim(&anim);
+    }
+    if (pActor && (!name || (clip && clip->IsUpperBody())) && pActor->ZActor::flags.bits.m_bScriptUBAnimLoop) {
         pActor->ZActor::flags.bits.m_bScriptUBAnimLoop = false;
         pActor->StopScriptUBAnimPlay();
         bReleased = true;
     }
+    UnlockActor(rActor);
     lua_pushboolean(L, bReleased ? 1 : 0);
     return 1;
 }
@@ -422,9 +477,10 @@ void ModLuaActorsFrame(float fDt)
     }
     // A locked person who died is let go.
     for (int32 i = 0; i < ACTORS_MAX_LOCKS; i++) {
-        ZHM3Actor *pActor = s_arLocked[i] ? PersonOf(ModRefToGeom(s_arLocked[i])) : 0;
-        if (s_arLocked[i] && (!pActor || pActor->IsDead()))
-            UnlockActor(s_arLocked[i]);
+        const REF actor = s_locks[i].actor;
+        ZHM3Actor *pActor = actor ? PersonOf(ModRefToGeom(actor)) : 0;
+        if (actor && (!pActor || pActor->IsDead()))
+            UnlockActor(actor);
     }
 }
 
@@ -434,10 +490,10 @@ void ModLuaActorsReset()
     // are let go.
     const bool bLoaded = g_pEngineData && g_pEngineData->m_pScene && g_pEngineData->m_pScene->m_Loaded;
     for (int32 i = 0; i < ACTORS_MAX_LOCKS && bLoaded; i++) {
-        if (s_arLocked[i])
-            UnlockActor(s_arLocked[i]);
+        if (s_locks[i].actor)
+            UnlockActor(s_locks[i].actor);
     }
-    SDL_zeroa(s_arLocked);
+    SDL_zeroa(s_locks);
     SDL_zeroa(s_aPathPatrols);
 }
 
@@ -447,6 +503,7 @@ static const luaL_Reg s_aObmWorldActorFunctions[] = {
 };
 
 static const luaL_Reg s_aObmAiActorFunctions[] = {
+    { "anim_info", LuaAiAnimInfo },
     { "play_anim", LuaAiPlayAnim },
     { "release", LuaAiRelease },
     { "observe", LuaAiObserve },

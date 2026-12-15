@@ -175,6 +175,18 @@ ob_game_flags(openblood_visibility_test)
 target_link_libraries(openblood_visibility_test PRIVATE openblood_port_engine m)
 add_test(NAME openblood_visibility_test COMMAND openblood_visibility_test)
 
+# Only the queue is needed. Drop the rest of PF4 and its game dependencies.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(openblood_pathfinder_queue_test "${OB_ROOT}/tools/port/tests/pathfinder_queue_test.cpp"
+        "${OB_ROOT}/src/engine/zstdlib/_ps2/zmathps2asm.cpp"
+        "${OB_ROOT}/src/engine/pathfinder4/pf4interface.cpp"
+        "${OB_ROOT}/src/engine/pathfinder4/pf4runtime.cpp")
+    ob_game_flags(openblood_pathfinder_queue_test)
+    target_compile_options(openblood_pathfinder_queue_test PRIVATE -ffunction-sections -fdata-sections)
+    target_link_options(openblood_pathfinder_queue_test PRIVATE -Wl,--gc-sections)
+    add_test(NAME openblood_pathfinder_queue_test COMMAND openblood_pathfinder_queue_test)
+endif()
+
 # A host test of the port's own code: tools/port/tests/SOURCE with the port
 # units it needs (SOURCES), built with the port's flags and run with ARGS.
 function(ob_port_host_test name source)
@@ -200,7 +212,6 @@ ob_port_host_test(openblood_mod_parsers_test mod_parsers_test.cpp
         engine/mods/_sdl/modzip.cpp
         engine/mods/_sdl/modglbparse.cpp
         engine/mods/_sdl/modmanager.cpp
-        engine/mods/_sdl/modworld.cpp
         engine/system/_sdl/disc.cpp
         engine/system/_sdl/settingssdl.cpp
         engine/system/_sdl/pczip.cpp

@@ -7,7 +7,7 @@
 // loader_sequence_player_ps2.cpp uploads the pictures to the GS and a vblank
 // handler runs the VU1 program VU_LoaderSeq every frame while the game loads.
 // The port reads the same data, follows the same rules (see Draw) and draws a
-// frame whenever the loader reports progress. Finish keeps drawing until the
+// frame on progress and during background reads. Finish keeps drawing until the
 // sequence has played out, as the PS2 Finish waits for its handler.
 //
 // With pc_loading_screens and a PC install, a disc run shows the PC scene's
@@ -17,6 +17,8 @@
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/sysinterfacesdl.h"
 #include "engine/drawing/_sdl/loadersequencesdl.h"
+#include "engine/mods/_sdl/modworld.h"
+#include "engine/mods/_sdl/worldsurfaces.h"
 #include "engine/drawing/loader_sequence_player_base.h"
 #include "engine/drawing/_ps2/loader_sequence_player_ps2.h"
 #include "engine/drawing/old/_sdl/rendersdl.h"
@@ -98,6 +100,7 @@ public:
     virtual void Start();
     virtual void Finish();
     virtual void Progress(float fProgress);
+    void Refresh();
     virtual void Disable_Render() {}
     virtual void Enable_Render() {}
 
@@ -287,14 +290,130 @@ static const char *FindScript(char *pGeomsData, const char *pPrimBuffer)
     return 0;
 }
 
+// The engine requests members in order and often uses the result immediately.
+// Keep one worker per load, with exactly one outstanding job. Only the worker
+// touches archives and conversion caches while the main thread presents the
+// native loader. The completion semaphore also protects the caller's stack.
+struct SLoaderWorker {
+    SDL_Thread *thread;
+    SDL_Semaphore *ready;
+    SDL_Semaphore *done;
+    void (*job)(void *);
+    void *data;
+    ZLoader_Sequence_SDL *sequence;
+    uint32 jobs;
+    uint32 frames;
+};
+
+static SLoaderWorker s_worker;
+static const float WORLD_PREP_SHARE = 0.8f;
+
+static int SDLCALL LoaderThread(void *)
+{
+    for (;;) {
+        SDL_WaitSemaphore(s_worker.ready);
+        if (!s_worker.job)
+            return 0;
+        s_worker.job(s_worker.data);
+        SDL_SignalSemaphore(s_worker.done);
+    }
+}
+
+static void StopWorker()
+{
+    if (s_worker.thread) {
+        s_worker.job = 0;
+        SDL_SignalSemaphore(s_worker.ready);
+        SDL_WaitThread(s_worker.thread, 0);
+        SDL_Log("loader: %u background tasks, %u frames during reads", s_worker.jobs, s_worker.frames);
+    }
+    if (s_worker.ready)
+        SDL_DestroySemaphore(s_worker.ready);
+    if (s_worker.done)
+        SDL_DestroySemaphore(s_worker.done);
+    SDL_zero(s_worker);
+}
+
+static void StartWorker(ZLoader_Sequence_SDL *sequence)
+{
+    if (DeterministicSDL())
+        return;
+    s_worker.sequence = sequence;
+    s_worker.ready = SDL_CreateSemaphore(0);
+    s_worker.done = SDL_CreateSemaphore(0);
+    if (s_worker.ready && s_worker.done)
+        s_worker.thread = SDL_CreateThread(LoaderThread, "obm-scene", 0);
+    if (!s_worker.thread) {
+        SDL_Log("loader: using synchronous reads: %s", SDL_GetError());
+        StopWorker();
+    }
+}
+
+static void WorldProgress(float progress)
+{
+    g_pSysInterface->WindowFirst->ProgressBar(progress, LOADER_BAR_COLOR, LOADER_BAR_COLOR);
+}
+
+void LoaderDispatchSDL(void (*job)(void *), void *data)
+{
+    if (!SDL_IsMainThread() || !s_worker.thread) {
+        job(data);
+        return;
+    }
+    s_worker.job = job;
+    s_worker.data = data;
+    ++s_worker.jobs;
+    SDL_SignalSemaphore(s_worker.ready);
+    const int frameMs = static_cast<int>(SDL_NS_TO_MS(LOADER_FRAME_NS)) + 1;
+    while (!SDL_WaitSemaphoreTimeout(s_worker.done, frameMs)) {
+        SDL_PumpEvents();
+        if (s_worker.sequence) {
+            s_worker.sequence->Refresh();
+        } else {
+            if (SDL_HasEvent(SDL_EVENT_QUIT) || SDL_HasEvent(SDL_EVENT_WINDOW_CLOSE_REQUESTED))
+                ModWorldCancelPreparation();
+            WorldProgress(0.01f + (WORLD_PREP_SHARE - 0.01f) * ModWorldPreparationPercent() / 100.0f);
+        }
+        ++s_worker.frames;
+    }
+}
+
+bool LoaderPrepareWorldSDL()
+{
+    ZRenderSDL *render = static_cast<ZRenderSDL *>(g_pSysInterface->WindowFirst);
+    if (!render || !render->m_bGpu)
+        return ModWorldPrepare();
+
+    // Standalone scenes have no Loader_Sequence.ZIP. Use the same native
+    // progress bar as the engine, reserving the last part for AllocSequence.
+    WorldProgress(0.01f);
+    StartWorker(0);
+    const bool ok = LoaderReadSDL(ModWorldPrepare);
+    StopWorker();
+    if (!ok)
+        return false;
+    WorldProgress(WORLD_PREP_SHARE);
+    if (WorldSurfacesUpload(render->m_Gpu.pDevice))
+        return true;
+    ModWorldRelease();
+    return false;
+}
+
 void ZLoader_Sequence_SDL::Start()
 {
     m_bSuccess = false;
+    m_fProgress = 0.0f;
+    m_lLastTicks = 0;
     if (!stristr(g_pSysInterface->m_sDefaultScene, "main") && !stristr(g_pSysInterface->m_sDefaultScene, "hideout"))
         return;
     ZRenderSDL *pRender = static_cast<ZRenderSDL *>(g_pSysInterface->WindowFirst);
     if (!pRender || !pRender->m_bGpu)
         return;
+    StartWorker(this);
+    if (ModWorldActive()) {
+        m_fProgress = WORLD_PREP_SHARE;
+        return;
+    }
     // The PS2 disc shortens the archive's name to 8.3; a PC installation does not.
     MYSTR sZipName = LoaderFileName(PcDataActive() ? "Loader_Sequence.ZIP" : "LOADER_S.ZIP");
     char szPcZip[SETTINGS_PATH_MAX + 256];
@@ -648,8 +767,15 @@ void ZLoader_Sequence_SDL::Draw()
 
 void ZLoader_Sequence_SDL::Progress(float fProgress)
 {
+    if (ModWorldActive())
+        fProgress = WORLD_PREP_SHARE + (1.0f - WORLD_PREP_SHARE) * fProgress;
+    m_fProgress = fProgress;
+    Refresh();
+}
+
+void ZLoader_Sequence_SDL::Refresh()
+{
     if (m_bSuccess) {
-        m_fProgress = fProgress;
         // The PS2 handler redraws every vblank; the port redraws when the
         // loader reports progress, at most once per display frame. A
         // deterministic run does not redraw: how often real time allows it
@@ -660,16 +786,27 @@ void ZLoader_Sequence_SDL::Progress(float fProgress)
         }
         return;
     }
-    if (fProgress == 0.0f)
+    if (m_fProgress == 0.0f)
         return;
+    // Custom worlds can report hundreds of small load steps. As with
+    // the campaign sequence, don't wait for a swapchain image per step.
+    if (ModWorldActive() && !DeterministicSDL()) {
+        const uint64 now = SDL_GetTicksNS();
+        if (m_lLastTicks && now - m_lLastTicks < LOADER_FRAME_NS)
+            return;
+        m_lLastTicks = now;
+    }
     ZRender *pRender = g_pSysInterface->WindowFirst;
     if (!pRender)
         return;
-    pRender->ProgressBar(fProgress, LOADER_BAR_COLOR, LOADER_BAR_COLOR);
+    pRender->ProgressBar(m_fProgress, LOADER_BAR_COLOR, LOADER_BAR_COLOR);
 }
 
 void ZLoader_Sequence_SDL::Finish()
 {
+    StopWorker();
+    if (ModWorldActive() && g_pSysInterface->WindowFirst)
+        WorldProgress(1.0f);
     if (!m_bSuccess)
         return;
     m_fProgress = 1.0f;

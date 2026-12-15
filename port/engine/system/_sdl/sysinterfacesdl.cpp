@@ -331,8 +331,6 @@ void ZSysInterfaceSDL::ParseOptions()
     ApplyHostOptions(this);
     if (CliOptions().szScene[0])
         SetOption("DefaultScene", CliOptions().szScene);
-    else if (const char *pszScene = LauncherQuickStartScene())
-        SetOption("DefaultScene", pszScene);
     // On PC, ZHitman3::Initialize leaves auto-aim off by default (the PS2 code
     // asks CConfiguration::GetGenericBool("AutoAim", true), which falls back to
     // GetOption when the profile has no saved entry).
@@ -455,6 +453,14 @@ bool ZSysInterfaceSDL::StartUpMain()
     g_pRenderDll = pRenderDll;
     pRenderDll->Init();
     LoaderSequenceRegisterSDL();
+    // Quick Play may need the renderer to present the native loader while
+    // preparing a world. Keep the configured startup scene if validation fails.
+    if (!m_bAfterNuke && !CliOptions().szScene[0]) {
+        if (const char *scene = LauncherQuickStartScene()) {
+            m_sDefaultScene = scene;
+            pFileName = m_sDefaultScene.AsChar();
+        }
+    }
     if (!strcasecmp(pFileName, "bootmenu.gms") || !strcasecmp(pFileName, "attractmode.gms"))
         g_pSysInterface->WindowFirst->ProgressBar(0.1f, 0xff7f0000, 0xff7f0000);
     CrashContextSetScene(pFileName);

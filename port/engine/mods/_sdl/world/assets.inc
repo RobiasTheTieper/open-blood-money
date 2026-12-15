@@ -356,13 +356,14 @@ local function importAssets(add,update,copyTexture)
         table.insert(bySource[code],mat)
     end
     table.sort(codes)
-    for _,code in ipairs(codes) do
+    for i,code in ipairs(codes) do
         local texture=texturesFrom(code,copyTexture)
         for _,mat in ipairs(bySource[code] or {}) do
             mat.id=texture(mat.texture)
             assert(mat.id~=0 and mat.id<2048,"missing installed texture")
         end
         if groups[code] then importBank(code,groups[code],add,update,texture) end
+        progress(60+25*i/#codes)
         collectgarbage()
     end
 end

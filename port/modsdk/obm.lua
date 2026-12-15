@@ -1203,6 +1203,36 @@ function obm.world.doors() end
 ---@return obm.Door?
 function obm.world.door(ref) end
 
+---Bind an exported sliding panel to the game's door action.
+---@param ref obm.Ref
+---@param locked boolean
+---@param opened boolean
+---@return boolean
+function obm.world.bind_sliding_door(ref, locked, opened) end
+
+---Bind an exported hinged door. Scripted doors supply their own action.
+---@param ref obm.Ref
+---@param locked boolean
+---@param opened boolean
+---@param scripted? boolean
+---@return boolean
+function obm.world.bind_hinged_door(ref, locked, opened, scripted) end
+
+---Apply the current room's outfit restrictions in a standalone world.
+---@param active boolean
+---@return boolean
+function obm.world.set_trespassing(active) end
+
+---Place a clothing bundle after the player has loaded.
+---@param ref_or_name obm.Ref|string
+---@param x number
+---@param y number
+---@param z number
+---@param yaw? number
+---@return obm.Ref? bundle
+---@return string? reason
+function obm.world.place_disguise(ref_or_name, x, y, z, yaw) end
+
 ---@param ref obm.Ref
 ---@param action obm.DoorAction
 ---@param operator? obm.Ref Actor reference for the opening direction. Defaults to the player.
@@ -1306,6 +1336,10 @@ obm.player = {}
 ---The same as `obm.world.player()`.
 ---@return obm.Player?
 function obm.player.get() end
+
+---Actor returned by the game's interaction check.
+---@return obm.Ref?
+function obm.player.front_actor() end
 
 ---47's hitpoints, or 0 without a player.
 ---@return number
@@ -1970,7 +2004,13 @@ obm.atmosphere = {}
 ---@param opts obm.AtmosphereOptions
 function obm.atmosphere.set(opts) end
 
----Ends the grade.
+---Distance fog for standalone levels. Pass no arguments to restore scene fog.
+---@param start? number Start distance in centimetres
+---@param end_distance? number End distance in centimetres
+---@param color? integer RGB colour
+function obm.atmosphere.fog(start, end_distance, color) end
+
+---Ends the grade and restores scene fog.
 function obm.atmosphere.reset() end
 
 ---@class obm.shader

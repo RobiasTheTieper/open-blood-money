@@ -2224,12 +2224,42 @@ static ZROUTCLASSINFO s_SlidingDoorClass("ZGEOM_WorldSlidingDoor", sizeof(WorldS
     "WorldSlidingDoor", "ZGEOM", 0, 0x480 | ZEventBase::ROUTCASE_Command, 0);
 static ZFactoryProducer<WorldSlidingDoor> s_SlidingDoorProducer("ZGEOM_WorldSlidingDoor", s_SlidingDoorClass);
 
+// Keep the interaction box fixed. The native door controller owns the
+// swing animations for the visible and collision batches of both leaves.
+class WorldSwingDoor : public WorldSlidingDoor {
+public:
+    WorldSwingDoor() : scripted(false) { m_eOpenDirection = AWAY; }
+
+    void CreateAnimations(EDoorType) override
+    {
+        const char *name = BaseGeomName(GetBaseGeom().m_pBaseGeom);
+        if (!name || SDL_strlen(name) != 37 || SDL_strncmp(name, "Door_", 5) != 0)
+            return;
+        char prefix[40];
+        SDL_snprintf(prefix, sizeof(prefix), "Leaf_%s_", name + 5);
+        const size_t length = SDL_strlen(prefix);
+        for (const ZBaseGeom *part = g_pEngineData->m_pRoot->m_pBaseGeom; part;
+             g_pEngineData->m_pRoot->RecurGetNext(&part)) {
+            if (part->m_Name && part->m_pExtraGeom && SDL_strncmp(part->m_Name, prefix, length) == 0)
+                AddDoorPart(DT_NORMAL, part->m_pExtraGeom->GetRef());
+        }
+    }
+
+    bool scripted;
+};
+
+static ZROUTCLASSINFO s_SwingDoorClass("ZGEOM_WorldSwingDoor", sizeof(WorldSwingDoor), 0,
+    "WorldSwingDoor", "ZGEOM", 0, 0x480 | ZEventBase::ROUTCASE_Command, 0);
+static ZFactoryProducer<WorldSwingDoor> s_SwingDoorProducer("ZGEOM_WorldSwingDoor", s_SwingDoorClass);
+
 CDoorBase *FindDoorEvent(ZGEOM *pG)
 {
     if (!pG)
         return 0;
     if (ZEventBase *pEvent = pG->FindEvent("WorldSlidingDoor"))
         return static_cast<WorldSlidingDoor *>(pEvent);
+    if (ZEventBase *pEvent = pG->FindEvent("WorldSwingDoor"))
+        return static_cast<WorldSwingDoor *>(pEvent);
     if (ZEventBase *pEvent = pG->FindEvent("SingleDoor"))
         return static_cast<CDoor *>(pEvent);
     if (ZEventBase *pEvent = pG->FindEvent("MultiDoor"))
@@ -2271,6 +2301,8 @@ void PushDoor(lua_State *L, ZGEOM *pG, CDoorBase *pDoor)
     lua_setfield(L, -2, "openness");
     lua_pushboolean(L, pDoor->m_eDoorState == DSOPENING);
     lua_setfield(L, -2, "opening");
+    lua_pushboolean(L, pG->FindEvent("WorldSwingDoor") || pG->FindEvent("WorldSlidingDoor"));
+    lua_setfield(L, -2, "npc_path");
 }
 
 static void SetDoorLocked(ZGEOM *geom, CDoorBase *door, bool locked)
@@ -2281,15 +2313,16 @@ static void SetDoorLocked(ZGEOM *geom, CDoorBase *door, bool locked)
         door->Unlock();
     // A mod panel has no key or lockpick action. Let the linked switch
     // be the primary action until the panel can actually be operated.
-    if (geom->FindEvent("WorldSlidingDoor") && door->m_pAction) {
-        if (locked)
+    WorldSwingDoor *swing = static_cast<WorldSwingDoor *>(geom->FindEvent("WorldSwingDoor"));
+    if ((swing || geom->FindEvent("WorldSlidingDoor")) && door->m_pAction) {
+        if (locked || (swing && swing->scripted))
             door->m_pAction->Hide();
         else
             door->m_pAction->Show();
     }
 }
 
-static int LuaWorldBindSlidingDoor(lua_State *L)
+static int BindWorldDoor(lua_State *L, bool swing)
 {
     ZGEOM *geom = ModRefToGeom(luaL_checkinteger(L, 1));
     if (!ModWorldActive() || !geom || !IsGeomType<ZBoxPrimitive>(geom) ||
@@ -2299,7 +2332,17 @@ static int LuaWorldBindSlidingDoor(lua_State *L)
     }
     CDoorBase *door = FindDoorEvent(geom);
     if (!door) {
-        door = static_cast<WorldSlidingDoor *>(geom->AddEvent("ZGEOM_WorldSlidingDoor"));
+        if (swing) {
+            WorldSwingDoor *panel = static_cast<WorldSwingDoor *>(geom->AddEvent("ZGEOM_WorldSwingDoor"));
+            if (panel) {
+                panel->scripted = lua_toboolean(L, 4) != 0;
+                if (panel->scripted && panel->m_pAction)
+                    panel->m_pAction->Hide();
+            }
+            door = panel;
+        } else {
+            door = static_cast<WorldSlidingDoor *>(geom->AddEvent("ZGEOM_WorldSlidingDoor"));
+        }
         if (door) {
             if (lua_toboolean(L, 2))
                 SetDoorLocked(geom, door, true);
@@ -2310,6 +2353,25 @@ static int LuaWorldBindSlidingDoor(lua_State *L)
         }
     }
     lua_pushboolean(L, door != 0);
+    return 1;
+}
+
+static int LuaWorldBindSlidingDoor(lua_State *L) { return BindWorldDoor(L, false); }
+static int LuaWorldBindHingedDoor(lua_State *L) { return BindWorldDoor(L, true); }
+
+// Blender rooms are permission volumes inside a single engine room.
+// Feed the resolved outfit check into the shared perception scripts.
+static int LuaWorldSetTrespassing(lua_State *L)
+{
+    ZHitman3 *player = ModWorldActive() ? ModHitman() : 0;
+    if (player) {
+        const bool trespassing = lua_toboolean(L, 1) != 0;
+        if (trespassing)
+            player->OnEnterCustomSecurityZone(eZoneMegaForbidden, 0);
+        else if (player->GetCurrentZone() == eZoneMegaForbidden)
+            player->OnLeaveCustomSecurityZone(eZoneMegaForbidden, 0);
+    }
+    lua_pushboolean(L, player != 0);
     return 1;
 }
 
@@ -2534,6 +2596,8 @@ static const luaL_Reg s_aObmWorldFunctions[] = {
     { "raycast", LuaWorldRaycast },
     { "doors", LuaWorldDoors },
     { "bind_sliding_door", LuaWorldBindSlidingDoor },
+    { "bind_hinged_door", LuaWorldBindHingedDoor },
+    { "set_trespassing", LuaWorldSetTrespassing },
     { "door", LuaWorldDoor },
     { "set_door", LuaWorldSetDoor },
     { "cameras", LuaWorldCameras },

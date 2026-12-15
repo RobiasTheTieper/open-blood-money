@@ -9,6 +9,12 @@ struct SModPackage {
     SZipArchive *pZip;
 };
 
+static size_t ModPackageFileLimit(const char *path)
+{
+    const size_t n = SDL_strlen(path);
+    return n >= 4 && !SDL_strcasecmp(path + n - 4, ".glb") ? ZIP_ARCHIVE_MAX_GLB_SIZE : ZIP_ARCHIVE_MAX_ENTRY_SIZE;
+}
+
 bool ModPackageNormalizePath(const char *pszIn, char *pszOut, size_t lOutSize)
 {
     if (!pszIn || !pszOut || lOutSize == 0)
@@ -157,7 +163,7 @@ bool ModPackageFileSize(const SModPackage *pPackage, const char *pszRelativePath
         return false;
     SDL_PathInfo Info;
     if (!SDL_GetPathInfo(szPath, &Info) || Info.type != SDL_PATHTYPE_FILE ||
-        Info.size > static_cast<Uint64>(MOD_PACKAGE_MAX_FILE_SIZE)) {
+        Info.size > ModPackageFileLimit(szPath)) {
         return false;
     }
     if (plSize)
@@ -199,14 +205,14 @@ void *ModPackageReadFile(const SModPackage *pPackage, const char *pszRelativePat
             return 0;
         SDL_PathInfo Info;
         if (!SDL_GetPathInfo(szPath, &Info) || Info.type != SDL_PATHTYPE_FILE ||
-            Info.size > static_cast<Uint64>(MOD_PACKAGE_MAX_FILE_SIZE)) {
+            Info.size > ModPackageFileLimit(szPath)) {
             return 0;
         }
         size_t lSize = 0;
         void *pData = SDL_LoadFile(szPath, &lSize);
         if (!pData)
             return 0;
-        if (lSize > static_cast<size_t>(MOD_PACKAGE_MAX_FILE_SIZE)) {
+        if (lSize > ModPackageFileLimit(szPath)) {
             SDL_free(pData);
             return 0;
         }

@@ -63,6 +63,21 @@ void PF4::ZPath::AddRef(ZDataRef ref) {
     m_Cost += vdist(vLast, vPrevious);
 }
 
+#if !defined(OPENBLOOD_TARGET_PS2)
+// End the approach on the threshold, then start the next walk from
+// the door action at the same point. The route length is unchanged.
+bool PF4::ZPath::InsertDoor(int index, int node, int link, float x, float z) {
+    if (m_Size + 2 > m_iMaxSize || m_Size + 2 > MAX_PATH_NODES)
+        return false;
+    for (int i = m_Size - 1; i >= index; --i)
+        m_PathIdx[i + 2] = m_PathIdx[i];
+    m_PathIdx[index].SetNode(node, x, z);
+    m_PathIdx[index + 1].SetLink(link, x, z);
+    m_Size += 2;
+    return true;
+}
+#endif
+
 // 0x0016b72c: PF4::ZPath::AddVertex (344 bytes)
 PF4::ZDataRef PF4::ZPath::AddVertex(const float *vPos) {
     float *vertex = m_Vertices[m_CustomVertices];

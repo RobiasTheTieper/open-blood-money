@@ -714,6 +714,19 @@ static void TestInteract() {
     CHECK(!P.Frame().abPad[PAD_CROSS]);
     CHECK(P.TakeRequests() == INPUT_MODERN_INTERACT);
 
+    // Keyholes and closets read ActionMenuFast even when normal movement is disabled.
+    P.Context.bCloset = true;
+    P.Context.bActive = false;
+    P.Press(PAD_CROSS);
+    CHECK(!P.Frame().abPad[PAD_CROSS]);
+    P.Let(PAD_CROSS);
+    CHECK(P.Frame().abPad[PAD_CROSS]);
+    CHECK(!P.Out.abPad[PAD_CIRCLE]);
+    CHECK(P.FramesDown(PAD_CROSS) * FRAME_MS < 200);
+    CHECK(P.TakeRequests() == 0);
+    P.Context.bCloset = false;
+    P.Context.bActive = true;
+
     P.Context.bHasAction = false;
     P.Press(PAD_CROSS);
     P.Frames(3);

@@ -2,6 +2,7 @@
 // loaders. Only the trusted reader below sees archive data. The mod supplies
 // data, and its mission.lua runs separately in the normal mod sandbox.
 #include "engine/mods/_sdl/modworld.h"
+#include "engine/mods/_sdl/worldsurfaces.h"
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/mods/_sdl/modjson.h"
 #include "engine/mods/_sdl/modglbparse.h"
@@ -35,7 +36,7 @@ class WorldController;
 WorldController *s_controller;
 class WorldController : public ZHM3LevelControl {
 public:
-    WorldController() : action(0), slot(-1), message(0) {}
+    WorldController() : action(0), slot(-1), message(0), escape(0), escapePending(false) {}
     ~WorldController() override
     {
         if (s_controller == this)
@@ -47,6 +48,7 @@ public:
         ZHM3LevelControl::PostInit2();
         s_controller = this;
         message = g_pEngineData->RegisterZMsg("OBMUseAction", 0, 0, 0);
+        escape = g_pEngineData->RegisterZMsg("OBMWorldEscape", 0, 0, 0);
     }
 
     bool CanHitmanOperateGenericAction(ZAction *candidate, bool &handled) override
@@ -60,12 +62,26 @@ public:
 
     int32 Command(ZMSG msg, void *data) override
     {
+        if (escape && msg == escape) {
+            escapePending = true;
+            return 1;
+        }
         if (message && msg == message) {
             if (slot >= 0)
                 ModWorldQueueAction(slot);
             return 1;
         }
         return ZHM3LevelControl::Command(msg, data);
+    }
+
+    SModWorldFog fog = {};
+
+    void DispatchExit()
+    {
+        if (escapePending) {
+            escapePending = false;
+            ModWorldDispatchExit(GetBaseGeom()->GetRef());
+        }
     }
 
     bool Offer(int index, const char *label, const float *pos)
@@ -100,6 +116,8 @@ private:
     ZAction *action;
     int slot;
     ZMSG message;
+    ZMSG escape;
+    bool escapePending;
 };
 
 // Register the generic controller without any campaign Init, triggers or music callbacks.
@@ -244,8 +262,12 @@ static int ReadModel(lua_State *L)
     const uint8 *json, *bin;
     uint32 jsonSize, binSize;
     SModJson *root = 0;
-    if (file && size <= 64 * 1024 * 1024 && ModGlbSplitChunks(file, size, &json, &jsonSize, &bin, &binSize))
-        root = ModJsonParse(reinterpret_cast<const char *>(json), jsonSize);
+    if (size > 512 * 1024 * 1024) {
+        SDL_free(file);
+        return luaL_error(L, "world GLB exceeds 512 MiB: %s", path);
+    }
+    if (file && ModGlbSplitChunks(file, size, &json, &jsonSize, &bin, &binSize))
+        root = ModJsonParse(reinterpret_cast<const char *>(json), jsonSize, 524288);
     if (!root) {
         SDL_free(file);
         return luaL_error(L, "invalid GLB %s", path);
@@ -302,7 +324,10 @@ static int Supply(lua_State *L)
                 return luaL_error(L, "invalid texture offset");
         }
         const size_t total = size + insertSize + tailSize;
-        if (b.data || !size || total > 256 * 1024 * 1024 || !(b.data = static_cast<uint8 *>(SDL_malloc(total))))
+        // The spliced TEX includes the original resource and the world's
+        // decoded pixels. Keep the existing bound on all other members.
+        const size_t limit = (splice ? 448u : 256u) * 1024 * 1024;
+        if (b.data || !size || total > limit || !(b.data = static_cast<uint8 *>(SDL_malloc(total))))
             return luaL_error(L, "invalid scene buffer %s", name);
         b.size = total;
         SDL_memcpy(b.data, bytes, offset);
@@ -326,6 +351,21 @@ static const char s_reader[] =
 #include "engine/mods/_sdl/world/world.inc"
 ;
 
+SDL_AtomicInt s_cancelPreparation;
+SDL_AtomicInt s_preparationPercent;
+
+int ReportProgress(lua_State *L)
+{
+    SDL_SetAtomicInt(&s_preparationPercent, static_cast<int>(luaL_checknumber(L, 1)));
+    return 0;
+}
+
+void CheckPreparation(lua_State *L, lua_Debug *)
+{
+    if (SDL_GetAtomicInt(&s_cancelPreparation))
+        luaL_error(L, "world preparation cancelled");
+}
+
 bool ReadWorld(const SModLevelDef &level)
 {
     s_zoneCount = 0;
@@ -343,8 +383,11 @@ bool ReadWorld(const SModLevelDef &level)
         return false;
     }
     luaL_openlibs(L);
+    lua_sethook(L, CheckPreparation, LUA_MASKCOUNT, 100000);
     lua_register(L, "resource", ReadResource);
+    lua_register(L, "progress", ReportProgress);
     lua_register(L, "model", ReadModel);
+    WorldSurfacesRegister(L);
     lua_register(L, "image", ReadImage);
     lua_register(L, "zone", RegisterZone);
     lua_register(L, "supply", Supply);
@@ -365,6 +408,17 @@ bool ReadWorld(const SModLevelDef &level)
     return ok;
 }
 } // namespace
+
+void ModWorldSetFog(const SModWorldFog &fog)
+{
+    if (s_controller)
+        s_controller->fog = fog;
+}
+
+const SModWorldFog *ModWorldFog()
+{
+    return s_controller && s_controller->fog.end > s_controller->fog.start ? &s_controller->fog : 0;
+}
 
 bool ModWorldOfferAction(int slot, const char *label, const float *position)
 {
@@ -392,11 +446,23 @@ bool ModWorldActive()
     return level && level->szWorld[0];
 }
 
-// Read the entire mod before handing a scene name to the game. Once the
-// engine enters AllocSequence it assumes that every scene member is valid.
+void ModWorldCancelPreparation()
+{
+    SDL_SetAtomicInt(&s_cancelPreparation, 1);
+}
+
+int ModWorldPreparationPercent()
+{
+    return SDL_GetAtomicInt(&s_preparationPercent);
+}
+
+// Once the engine enters AllocSequence it assumes that every member is valid.
 bool ModWorldPrepare()
 {
+    SDL_SetAtomicInt(&s_preparationPercent, 0);
+    SDL_SetAtomicInt(&s_cancelPreparation, 0);
     ModWorldRelease();
+    WorldSurfacesClear();
     const SModLevelDef *level = ModManagerActiveCustomLevel();
     if (!level || !level->szWorld[0])
         return false;
@@ -411,8 +477,10 @@ bool ModWorldPrepare()
     PcDataReleaseArchive(&archive);
     archive.unloadFS();
     s_archive = 0;
-    if (!ok)
+    if (!ok) {
+        WorldSurfacesClear();
         ModWorldRelease();
+    }
     return ok;
 }
 
@@ -437,6 +505,8 @@ void ModWorldFinish()
 
 void ModWorldFrame()
 {
+    if (s_controller)
+        s_controller->DispatchExit();
     // At the first gameplay frame the renderer and simulation own their
     // copies. Do not retain the full installation archive during play.
     if (s_archive)

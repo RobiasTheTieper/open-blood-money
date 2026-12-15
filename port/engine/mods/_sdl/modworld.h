@@ -14,6 +14,8 @@ void ModWorldRelease();
 bool ModWorldActive();
 bool ModWorldActorIdle(const _ScriptState *state);
 bool ModWorldPrepare();
+int ModWorldPreparationPercent();
+void ModWorldCancelPreparation();
 const char *ModWorldRoom(const float *position, const char *fallback);
 void ModWorldFinish();
 void ModWorldFrame();
@@ -22,3 +24,12 @@ void ModWorldFrame();
 enum { MOD_ACTION_MENU = -2 };
 bool ModWorldOfferAction(int slot, const char *label, const float *position);
 void ModWorldQueueAction(int slot);
+void ModWorldDispatchExit(REF controller);
+
+struct SModWorldFog {
+    float start;
+    float end;
+    uint32 color;
+};
+void ModWorldSetFog(const SModWorldFog &fog);
+const SModWorldFog *ModWorldFog();

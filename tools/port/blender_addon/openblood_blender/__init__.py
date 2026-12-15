@@ -5,10 +5,14 @@ from __future__ import annotations
 from . import (
     architecture,
     interior,
+    lighting,
+    review,
+    kits,
     routines,
     surfaces,
     live,
     builder_campaign,
+    studio,
     builder_custom,
     external_wizard,
     ops_create,
@@ -25,7 +29,7 @@ from . import (
 bl_info = {
     "name": "Open Blood Money Level Editor",
     "author": "Open Blood Money",
-    "version": (0, 5, 2),
+    "version": (0, 7, 0),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar > Open Blood Money",
     "description": "Create, port, and edit Hitman: Blood Money (Glacier) levels directly in Blender",
@@ -46,8 +50,12 @@ MODULES = (
     routines,
     architecture,
     interior,
+    lighting,
     surfaces,
     live,
+    studio,
+    review,
+    kits,
     panels,
 )
 

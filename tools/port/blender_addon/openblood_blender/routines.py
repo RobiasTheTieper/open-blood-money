@@ -21,6 +21,7 @@ class OBM_RoutineStart(bpy.types.Node):
     bl_idname = "OBM_RoutineStart"
     bl_label = "Start Routine"
     repeat: BoolProperty(name="Loop", default=True)
+    interrupt: EnumProperty(name="On alert", items=workflow.choices("pause","restart","stop","continue"))
 
     @classmethod
     def poll(cls, tree):
@@ -31,12 +32,16 @@ class OBM_RoutineStart(bpy.types.Node):
 
     def draw_buttons(self, context, layout):
         layout.prop(self, "repeat")
+        layout.prop(self, "interrupt")
 
 
 class OBM_RoutineStep(bpy.types.Node):
     bl_idname = "OBM_RoutineStep"
     bl_label = "Routine Step"
-    kind: EnumProperty(items=workflow.choices("visit", "wait", "animation", "say", "signal", "await"))
+    kind: EnumProperty(items=workflow.choices("visit", "wait", "animation", "say", "signal", "await", "meet", "at_time", "use_object"))
+    participants: bpy.props.IntProperty(name="People", default=2, min=2, max=64)
+    timeout: FloatProperty(name="Timeout (s)", default=45, min=1, max=600)
+    distance: FloatProperty(name="Talk within", default=4, min=.5, max=15, subtype="DISTANCE")
     target: PointerProperty(type=bpy.types.Object)
     seconds: FloatProperty(name="Seconds", default=3, min=.2, max=3600)
     radius: FloatProperty(name="Arrival", default=.4, min=.1, max=5, subtype="DISTANCE")
@@ -56,6 +61,12 @@ class OBM_RoutineStep(bpy.types.Node):
 
     def draw_buttons(self, context, layout):
         layout.prop(self, "kind", text="")
+        if self.kind == "use_object":
+            layout.prop(self, "target", text="Station")
+            layout.prop(self, "run")
+            layout.prop(self, "seconds", text="Use for (s)")
+            layout.prop(self, "timeout", text="Wait up to (s)")
+            return
         if self.kind == "visit":
             layout.prop(self, "target", text="Station")
             layout.prop(self, "radius")
@@ -68,10 +79,15 @@ class OBM_RoutineStep(bpy.types.Node):
         if self.kind == "say":
             layout.prop(self, "target", text="Listener")
             layout.prop(self, "line")
-        if self.kind in {"signal", "await"}:
+            layout.prop(self, "distance")
+            layout.prop(self, "timeout")
+        if self.kind in {"signal", "await", "meet"}:
             layout.prop(self, "channel")
+            if self.kind == "meet":
+                layout.prop(self,"participants")
+                layout.prop(self,"timeout")
         else:
-            layout.prop(self, "seconds")
+            layout.prop(self, "seconds",text="Mission second" if self.kind=="at_time" else "Seconds")
 
 
 def compile_graph(obj, names):
@@ -88,6 +104,12 @@ def compile_graph(obj, names):
             raise ValueError(f"{obj.name} needs a linear chain of steps. Use Loop on Start")
         seen.add(node)
         step = dict(kind=node.kind)
+        if node.kind == "use_object":
+            target = node.target
+            if (not target or target.obm.role != "STATION" or target.obm.station_preset == "point"
+                    or target.name not in bpy.context.scene.objects or not target.visible_get()):
+                raise ValueError(f"{obj.name} needs a visible station with an activity for {node.name}")
+            step.update(object=target.name, timeout=node.timeout, run=node.run)
         if node.kind == "visit":
             target = node.target
             if not target or target.obm.role != "STATION" or target.name not in bpy.context.scene.objects:
@@ -99,21 +121,24 @@ def compile_graph(obj, names):
         if node.kind == "say":
             if not node.target or node.target == obj or node.target.name not in names or not node.line.strip():
                 raise ValueError(f"{obj.name} needs another actor and a line for {node.name}")
-            step.update(partner=names[node.target.name], speaker=obj.name, line=node.line)
+            step.update(partner=names[node.target.name], speaker=obj.name, line=node.line,
+                        distance=node.distance*100, timeout=node.timeout)
         if node.kind in {"visit", "animation"} and node.animation.strip():
             step["animation"] = node.animation.strip()
         elif node.kind == "animation":
             raise ValueError(f"{obj.name} needs an animation for {node.name}")
-        if node.kind in {"signal", "await"}:
+        if node.kind in {"signal", "await", "meet"}:
             if not node.channel.strip():
                 raise ValueError(f"{obj.name} needs a signal name for {node.name}")
             step["key"] = node.channel.strip()
+            if node.kind=="meet":
+                step.update(participants=node.participants, timeout=node.timeout)
         else:
             step["seconds"] = node.seconds
         steps.append(step)
     if not steps or len(seen) != sum(n.bl_idname == "OBM_RoutineStep" for n in tree.nodes):
         raise ValueError(f"Connect every step in {obj.name}'s routine")
-    return f"return routine({lua_table(steps)}, {lua_table(roots[0].repeat)})"
+    return f"return routine({lua_table(steps)}, {lua_table(roots[0].repeat)}, {lua_table(roots[0].interrupt)})"
 
 
 class OBM_OT_routine(bpy.types.Operator):
@@ -155,6 +180,7 @@ class OBM_OT_station(bpy.types.Operator):
         obj = bpy.data.objects.new(self.kind.title()+" Station", None)
         context.collection.objects.link(obj)
         obj.obm.role = "STATION"
+        obj.obm.station_preset = self.kind
         obj.empty_display_type, obj.empty_display_size = "ARROWS", .55
         obj.location = context.scene.cursor.location
         obj.show_name = True

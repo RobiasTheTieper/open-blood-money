@@ -27,7 +27,40 @@ Set **Open Blood Money Repo** to the source checkout. Standalone export uses the
 * Use **Create & Place → Game Library** to place models from the installed game. The mod only saves references for these assets.
 * **Edit Mission Graph** opens a node editor for the current scene. Use **Shift+A** to add events and actions, and connect **Next** to **After**. Each event starts a single ordered chain. Events include start, elapsed time, entering a room, a body being found, a target going down and all targets going down. **Flag** sets a named value and **Require** stops the chain until that flag has been set. Flags reset on a mission reload.
 * For example, connect **Enter Room** to **Patrol**, pick the room and NPC, and choose a curve with 2 to 64 control points. The game pathfinder handles travel between them. **Move**, **Stop Patrol** and **Animation** give other ways to direct a character. Move, Stop Patrol and Patrol take over from the actor's current routine. Use the editor type selector to return to the 3D viewport.
-* **Point lights** affect vertex colours. Subdivide large surfaces to give lighting more detail. Use embedded PNG images for textures.
+* **Point lights** illuminate static scenery in Cycles. Use GI lightmaps on broad floors and walls to capture shadows between vertices.
+
+### Bake lighting in a custom level
+
+1. In Object Mode, place Blender lights and set their colour and power. Use **Open Blood Money → Bake Lighting**. Cycles uses the scene world and visible static lights. Keep switchable lights marked **Dynamic**.
+2. Enable **High-detail surfaces** and choose **GI Lightmap**. Start with a 2048 atlas, 64 samples, **Indirect Light**, four diffuse bounces and **Denoise**. Denoising runs the Blender compositor and replaces Render Result. **Shadow Fill** lifts dark areas. **Light Scale** controls exposure. **Contact Shadows** adds an ambient occlusion pass with the reach set by **Contact Distance**. Set it to zero for Cycles lighting alone.
+3. Select a room's floors and walls and click **Bake Selected**. Other visible scenery casts shadows and contributes bounced light. **Bake Visible** processes all eligible scenery. The add-on separates non-shadow-casting receivers and splits oversized groups across atlases. Bake separate selections for more detail in large levels. Ceilings hidden by Interior View still participate. Moving doors, navigation, room boxes and character previews stay out of the bake.
+4. Save the Blender file and use **Playtest Mod** to check the full-resolution lighting with the original materials, normal maps and emission. **View Lighting** shows a fast corner-sampled preview. The Image Editor can display the packed `OBM GI` images. **Export Mod** embeds each atlas once in the GLB. A 2048 atlas uses 16 MiB of the decoded texture budget and a 4096 atlas uses 64 MiB. Players need no baking tools.
+
+The add-on unwraps a temporary copy of the editable mesh and stores the result in `OBM Baked UV`. For topology-changing modifiers, apply them to a static copy first. Rebake affected rooms after moving lights or scenery. **Clear** removes the selected objects' lightmap bindings, generated UVs and `OBM Baked Light` colours. Other users of the same atlas keep their lighting.
+
+**Vertex** mode stores lighting at face corners and works with the legacy renderer. It suits small props and distant scenery. Each baked mesh needs local, single-user data because two instances can receive different light. Use **Object → Relations → Make Single User → Object & Data** for linked duplicates.
+
+The game draws moving character shadows separately. Leave shadow detail enabled in the game. The strongest downward-facing Blender Sun sets the direction for the whole level. Levels with only local lights use a fixed overhead direction. Point lights can cast baked shadows on scenery but do not each project a moving shadow.
+
+### Detailed surfaces and rooms
+
+Select one static mesh and choose **Bake Lighting → Bake Active to Texture** for shadows smaller than a face. Start with 512 or 1024 pixels. The operator unwraps a private mesh, runs Cycles and packs one image containing the material and light. Save the Blender project to retain it. Large images count towards the level texture budget. Other vertex bakes skip this mesh.
+
+**Restore Pre-bake Mesh** switches back to the original geometry, materials and UVs. Restore before making further mesh edits. The bake flattens the material into an opaque image. Use vertex lighting for game surface references or surfaces that need transparency. Apply modifiers to a static copy before baking.
+
+* For a wet pavement or window, place the 3D cursor where the reflection will be viewed. Choose **Add Light Probe at Cursor → Reflection viewpoint**, select the surface and assign that probe under **Reflection viewpoint**. Cycles uses a temporary camera at the probe when baking. The reflection stays fixed as the player moves.
+* **Character fill** samples nearby baked vertex colours into an editable dynamic point light. These lights share the level's 16 dynamic light slots.
+* Set the time, weather intensity, haze and fog distance for the level. Haze adjusts contrast and saturation. Distance fog uses the port's camera fog and ramps from 10% of the chosen distance to full fog. A zero distance restores the scene default.
+* On a room, enable **Local atmosphere** for a tint, weather shelter, local haze and fog. The smallest enclosing volume at the player's feet wins. **Add Room Ambience** creates an editable looping emitter at the room centre.
+
+### Playtest diagnostics
+
+Use **Diagnostics → Inspect Scene** for checks in Blender. Select a door and enable **Preview swing and clearance** to scrub both directions. The overlay leaves the original mesh in place. The obstruction check samples the swing against scenery and can flag intentional intersections. Use **Show Collision** to see solid geometry.
+
+**Test Level** exports a disposable copy and launches the configured port with a separate profile and a local debug server. Choose how many seconds to observe NPC patrols. Longer periods help with long routes and can also serve as a stability test. The runner takes inventory and map readings, observes actors, teleports to interaction points, records the available actions and exercises door controllers. Its optional escape check simulates target events inside the test mission only, then tries the real exit. Required extra objectives can prevent escape. These checks do not establish that a normal playthrough can reach each point or complete every objective.
+
+Use the filter or page controls to find a result. The selection icon jumps to its Blender object. **Open Test Report** opens the test folder. `progress.json` indexes screenshots by object and stage. The folder also contains the plan, engine log, runner log and isolated profile with any crash report. Test directories remain available until removed.
+
 ### Live editing
 
 1. Save your project. Enable **Mission & Playtest → Live playtest**, then launch **Playtest Mod**. Use **Connect Live** after the level loads. The [debug server](../../development/port/debug-server.md) accepts Lua from local processes. Keep it off outside playtests. Opening a Blender file does not start a connection.
@@ -37,6 +70,16 @@ Set **Open Blood Money Repo** to the source checkout. Standalone export uses the
 5. For rotation, scale, cutouts, new or renamed objects, and modified meshes, use **Reload Geometry & Navigation**. If the walkable area changed, run **Auto-Generate Walkable Navmesh** first. The game restarts the scene at the current player position. Mission progress and NPC states reset. Move to a safe floor before removing the one beneath the player.
 
 Use **Disconnect** when finished. **Export Mod** always omits editor markers and live-only moving meshes, even with Live playtest checked. A playtest export is separate from the distributable mod.
+
+**Walk from Cursor** starts Blender's walk tool at eye height. **Play from Active** launches the game at the active object's origin. Place a marker on the floor when testing a specific approach.
+
+For large maps choose **Movable scenery → Selected at launch** before starting. Select only the props you intend to move so the other meshes can stay batched. After connecting, the following controls are available.
+
+* **View in Game** sends the current viewport pose. **Show Game Frame** loads an actual game capture into an Image Editor. **Update Frame Every Second** refreshes it while connected. **Release Camera** hands the view back to the player. **Select in Crosshair** picks the actor or object at the camera ray. Combined world meshes use the nearest Blender surface at the hit point.
+* **Push Light** updates a selected dynamic lamp. **Preview Sky** samples the new environment at the current player location. Reload logic to update room transitions permanently for this session.
+* **Push Mesh & Material** replaces one movable decorative object with a temporary GLB. The fast path supports a single material and no collision. Use **Revert Preview** to return to the exported version or reload geometry for edits to solids, multiple materials and navigation.
+* **Mark Position** and **Return to Mark** move just the player. **Save Poses & Doors** captures player position and facing, living NPC positions and door states. These remain session-local. AI can continue moving after restore. Objective state, inventory, elapsed time and arbitrary Lua state continue uninterrupted.
+* **Record Route** samples the player's position until stopped. **Replay Route** moves the player along those samples. It reproduces a path for inspection and skips input and pathfinding. The latest recording is kept in `live/<level>/route.json`.
 
 ### Architecture and materials
 
@@ -49,6 +92,12 @@ Use **Disconnect** when finished. **Export Mod** always omits editor markers and
 * In **Game Materials**, choose an installed mission and optionally filter by texture name or number. Click **Browse Game Materials**, select a mesh and use the button under a thumbnail to replace its active material slot. Use UV-mapped meshes. The local Blender preview may contain textures. The exported mod references the mission and texture ID and loads them from the player's game.
 
 ### NPC routines and room permissions
+
+The **Gameplay Prefabs** buttons place editable fixtures at the cursor. The reception counter includes staff and queue stations, the street lamp includes a switch and the telephone includes an editable Lua response. Select one actor and stations for a job template. For a conversation, choose two actors and optionally two stations close enough for dialogue. Gathering uses one station per participant when stations are selected.
+
+Use **At Time** to wait for an elapsed mission second. **Meet** waits for the specified number of stationary participants on a shared channel, with a timeout. **On alert** on the start node specifies pause, restart, stop or continue when the game permits the routine to run. The timeline estimates walking and timed steps. Live gameplay determines reaction lengths and synchronisation.
+
+Mission graphs can start with **Use** on a door, switch, container or lift. An existing Lua handler can veto the event by returning false. Connect a condition's true and false outputs to separate chains. Conditions read flags, inventory item names and counter thresholds. Actions can change counters, signal actors, operate doors, wait or display dialogue. During live editing the last executed node shows its value before the action ran.
 
 Select the prop that an NPC should use and put the cursor on a reachable spot beside it. **Chair**, **Desk** and **Point** create interaction points. A point attached to a prop follows it. Orient the local +Y axis to set the actor’s facing. Assign an appropriate clip on the Visit step for sitting or working.
 
@@ -86,6 +135,18 @@ Select a room volume to set its **Security Zone**. Enable **Show security zones*
 3. Edit the briefing on the mission card and connect mission events in the node editor. Set patrol curves for moving actors.
 4. Choose **Playtest Mod** or **Play From Cursor**. **Export Mod** saves an editable folder with `mod.json`, GLB, Lua and authored sounds. It optionally writes a ZIP for distribution.
 5. For a live session, edit the mission and use **Reload Logic**. Geometry changes take effect on the next launch.
+
+Use **Refresh Map Budget** for a scene estimate. After **Export Mod**, **Last export** shows the final triangle allowance after room bounds, decoded texture usage and GLB file size. The exporter checks the [standalone world limits](packages.md).
+
+### High-detail surfaces
+
+In **Export & Playtest**, enable **High-detail surfaces** to render evaluated Blender meshes with their normals, baked lighting, metallic and roughness values, clear coat and texture detail. The setting is saved per scene and applies to playtests and exports. Leave it off for older ports.
+
+Use Principled BSDF and the first UV set. Connect PNG textures directly, or use a Normal Map node for a tangent-space normal map. For a subtle relief effect you can also feed the base colour image into a Bump node. Bake procedural patterns to images before exporting. The port approximates reflections with a sky and ground model.
+
+For solid objects the exporter creates a temporary collision copy without Bevel or Weighted Normal modifiers. It keeps the original door controller and pivot. For dense geometry with detail already applied, turn off collision and place simpler **COL** meshes. Check that the player can still walk through doorways and around props in **Test Level**.
+
+For sharper baked shadows on a flat floor, keep a simple copy as collision geometry and disable collision on the detailed visible surface. Subdivide only where the light changes, then bake again. This keeps the collision mesh small.
 
 #### Place assets from the installed PC game
 
@@ -126,19 +187,31 @@ In **Selected Object → Waypoint actions**, click a numbered stop to set a wait
 Under **Create & Place → Interactions**, select a type, then edit it under **Selected Object**.
 
 - Place an **Outfit** from the library to create a clothing bundle. The game supplies its pickup name and change animation. Use `obm.world.place_disguise(outfit, x, y, z)` to place another bundle from Lua. The older `obm.player.set_disguise` applies an immediate costume change.
-- Put a **Sliding Door** in an opening. Set its starting state, local X travel and automatic closing delay. A negative distance reverses travel. The game handles the door action. The generated Lua moves the mesh and collision together, opens the panel for approaching actors and waits for the opening to clear before auto-closing. A door with **On Use Lua** uses a generic action so the hook can cancel it.
+- Place a **Door** in an opening. New doors swing away from whoever opens them. Under **Opening**, choose **Left hinge** (local −X), **Right hinge** (+X) or **Double doors**. Centre the mesh on the opening. For a pair, model both leaves in one mesh with a seam at local X = 0. Keep each handle and panel on its own side. The engine rotates each leaf and its collision together.
+- Existing sliding doors keep **Sliding** and their signed local X travel. All doors support a starting state and automatic closing delay. Approaching actors can open unlocked doors. Closing waits until the doorway clears. Set **On Use Lua** to intercept the action before it starts.
 - Add a **Switch** and use the target eyedropper to connect a door, dynamic light or elevator. **Links** shows the connection in the viewport. For a locked door, select **Unlock and Open**. **One Use** disables the switch after success.
 - Place an **Elevator** at its lowest landing and set the floor count, spacing and travel speed. Leave the shaft clear and provide a walkable landing at each stop. Use the nearest prompt to call or ride the cab.
 - Choose a **Container** style and capacity. A closet also supports player hiding. Use the interaction again to leave.
 - **Create On Use Lua** adds an editable Blender text block. It receives `item`, `player`, `action` and per-object `state`. Return `false` to cancel the default interaction. A **Lua Only** switch runs the script by itself.
 - **Save Preset to Current File** creates a Blender asset with the settings and shared Lua text. Select **Current File** in the Asset Browser to place another copy. Reconnect its target after placement.
 
+#### Let NPCs use furniture
+
+1. In a custom level, place a **Chair** from **Gameplay Prefabs**. The child **Seat approach** marks where the actor begins the turn and sit animation.
+2. Select the chair and one or more NPCs with no assigned Actor Lua or routine. Click **Use Object** under **Gameplay Prefabs**. The generated routine loops by default. Select an NPC and choose **Edit Routine Nodes** to change the timing or turn off **Loop**.
+3. For an existing routine, add a **Routine Step**, choose **Use Object** and assign the station. **Use for** sets the idle duration. **Wait up to** includes queue and walking time. **Visit** still moves to the marker without claiming it.
+4. **Playtest Mod** to watch the actors take turns. The timeline estimates walking and idle time. Queue time and animation transitions depend on the live scene.
+
+To use your own mesh, select it, place the 3D cursor at the approach and add an interaction point. Choose its **NPC Smart Object** activity in the inspector. Place the point on walkable ground with local +Y facing the object. For the seated presets, put it 0.70 m in front of the centre of the seat. Moving the parent moves its marker.
+
+Choose **Custom Animations** for separate **Enter**, **Idle** and **Exit** clips. In a live playtest, choose a **Sample NPC** and search its available clips. Leave unneeded phases blank. The marker's Blender name is its [Lua interaction ID](../api.md#obminteractions). The presets animate characters only. Supply any cups, boxes or other hand props separately.
+
 #### Script an actor
 
 New standalone NPCs start idle. **AI Role** controls game classification and the map icon. The starter room includes one guard with a curve to illustrate how to author movement.
 
 1. Select the actor and use **Edit Spline** to create a route. Choose **Loop** or **Back & Forth**, and **Walk** or **Run**. Use **Stop Action** for a wait, a look around or a closer approach. Stop 0 is the first point, including when it sits at the spawn.
-2. The game initializes health and reactions through its shared `Alllevels_Civilian` script with the selected **AI Role**. Guards use the same base because the campaign guard script requires guard quarters. Give guards their own duties in Lua. Lua routines pause during native reactions. Custom updates can check `obm.ai.state(actor).routine_ready`.
+2. The **AI Role** selects a shared game script. Guards and police use `Alllevels_Armed` and respond to witnessed crimes. Other roles use `Alllevels_Civilian`. Room permissions set the game's trespassing state. Lua controls patrols and pauses them during native reactions. Custom updates can check `obm.ai.state(actor).routine_ready`.
 3. **Export Mod** and **Playtest Mod** generate editable routines in `mission.lua`. An actor without a curve or script stays where placed until given an order. Use the mission graph to change a routine on an event.
 4. For custom code, click **Create Actor Lua**. This copies the current routine into a Blender text block. Open the named block in the **Text Editor**. The linked text takes precedence over future curve edits. Unlink **Actor Lua** to use the curve again.
 4. Save the Blender project to retain your text and use **Reload Logic** during a live playtest to restart mission logic. Keep lasting changes in Blender because exporting again replaces the generated file.

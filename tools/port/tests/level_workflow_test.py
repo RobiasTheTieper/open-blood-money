@@ -123,6 +123,43 @@ class LevelToolsTest(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<4I", block, 32), (128, 2048, 2176, 512))
 
     @unittest.skipUnless(shutil.which("lua"), "requires a Lua interpreter")
+    def test_world_collision_relocation(self):
+        world = Path(__file__).resolve().parents[3] / "port/engine/mods/_sdl/world"
+        # A changed OCT prefix moves every tree, including PC material
+        # variants used by the ground model of a disguise.
+        helpers = (world / "objects.inc").read_text().split("-- Read the packed serializer")[0]
+        blocks = (world / "geometry.inc").read_text().split("local function textures()")[0]
+        fixture = """
+local bytes, directory, expected = {}, {zeros(16)}, {}
+local offset = 16
+local function record(kind, base, fx, id, result)
+    local data = pack("<I2I2",129,kind)..zeros(44)..word(id)..zeros(base-52)
+    if fx then data = data..fx..zeros(316) end
+    data = align(data)
+    bytes[#bytes+1] = data
+    directory[#directory+1] = pack("<I4I4I4I4",offset,#data,1,0)
+    expected[offset+48] = result
+    offset = offset+#data
+end
+for kind,base in pairs({[0]=72,[1]=144,[6]=96}) do
+    record(kind,base,nil,101,53)
+    record(kind,base,"PMFX",101,53)
+    record(kind,base,"DATA",101,101)
+    record(kind,base,nil,0,0)
+end
+record(3,72,nil,101,101)
+function resource()
+    return word(offset)..word(#directory)..zeros(8)..concat(bytes)..concat(directory)
+end
+function supply(kind,data)
+    for pos,id in pairs(expected) do assert(at(data,pos)==id,"bad tree at "..pos) end
+end
+"""
+        program = "\n".join(helpers.splitlines()[1:] + [fixture] + blocks.splitlines()[1:]
+                            + ["finishPrims(nil,{[101]=53})"])
+        subprocess.run(["lua", "-"], input=program.encode(), check=True)
+
+    @unittest.skipUnless(shutil.which("lua"), "requires a Lua interpreter")
     def test_world_reader_stacked_navigation(self):
         from tools.port.scene import navmesh
         reader = Path(__file__).resolve().parents[3] / "port/engine/mods/_sdl/world/navigation.inc"
@@ -147,7 +184,7 @@ tile(600,0,300,300)
 for i=0,3 do tile(i*200,200,300,300) end
 tile(0,0,300,300)
 """
-        program = fixture + "\n".join(reader.read_text().splitlines()[1:-1]) + "\nio.write(navigation())"
+        program = fixture + "\n".join(reader.read_text().splitlines()[1:-1]) + "\nio.write(navigation({}))"
         raw = subprocess.run(["lua", "-"], input=program.encode(), capture_output=True, check=True).stdout
         arrays, offset = {}, 28
         for (name, fmt, _), n in zip(gms.PF4_ARRAYS, struct.unpack_from("<14H", raw)):
@@ -168,6 +205,84 @@ tile(0,0,300,300)
                 first = arrays["components"][source][6]
                 self.assertTrue(any(c >= 0 and arrays["components"][source][5] != arrays["components"][c][5]
                                     for c, _ in arrays["corners"][first:first+3]))
+
+    @unittest.skipUnless(shutil.which("lua"), "requires a Lua interpreter")
+    def test_smart_objects(self):
+        # Exercise the actual embedded runtime and the exported routine together.
+        source = Path(__file__).resolve().parents[3] / "port/engine/mods/_sdl/interactions.inc"
+        library = source.read_text(encoding="utf-8").split('R"OBM(', 1)[1].split(')OBM"', 1)[0]
+        (self.root / "library.lua").write_text(library, encoding="utf-8")
+        seat = dict(approach=dict(x=100, y=0, z=20), yaw=90, enter="sit", idle="read", exit="rise")
+        step = dict(kind="use_object", object="Seat", seconds=2, timeout=10)
+        routine = f'return routine({mission_logic.lua_table([step])}, false, "pause")'
+        actors = [dict(name=name, role="civilian", script=routine) for name in ("A", "B")]
+        mission_logic.write_logic(self.root / "mission.lua", [], False, standalone=True,
+                                  actors=actors, stations={"Seat": seat})
+        harness = """
+local callbacks, def, x, clips, busy = {}, nil, {[1]=-100,[2]=10}, {}, {}
+local function noop() end
+local function emit(event, dt)
+    for _,f in ipairs(callbacks[event] or {}) do f(dt) end
+end
+obm = {
+  on = function(k,f) callbacks[k]=callbacks[k] or {} table.insert(callbacks[k],f) end,
+  off = function(k,f) for i,v in ipairs(callbacks[k]) do if f==v then callbacks[k][i]=noop end end end,
+  warn = error, scene = {menu_open=function() return false end},
+  mission = {define=function(d) def=d end, actor=function(n) return n=="A" and 1 or 2 end},
+  world = {get_pos=function(a) return x[a],0,20 end, set_pos=function(a,p) x[a]=p end,
+           set_actor_role=noop, set_yaw=function(a,yaw) assert(yaw==90) end},
+  ai = {state=function(a) return {state="awake", scared=busy[a]} end,
+        stop=noop, clear_patrol=noop, go_to=function(a,p) x[a]=p return true end,
+        anim_info=function(a,n) if n~="missing" then return {duration=1} end end,
+        play_anim=function(a,n,o)
+          assert(not next(clips) and o.lock and o.anchor and o.loop==(n=="read"))
+          clips[a]=n
+          return true
+        end,
+        release=function(a,n) assert(clips[a]==n) clips[a]=nil end}
+}
+dofile("library.lua")
+dofile("mission.lua")
+def.on.start[1]({})
+local I=obm.interactions
+emit("frame",.1)
+assert(I.status("Seat").users==1 and I.status("Seat").waiting==1)
+local a,b=I.current(1),I.current(2)
+assert(a and b and not a.done and not b.done)
+local seen={}
+for i=1,40 do
+    emit("frame",.5)
+    for actor,clip in pairs(clips) do seen[actor..clip]=true end
+end
+assert(a.done and b.done and not a.reason and not b.reason and not next(clips))
+for i=1,2 do assert(seen[i.."sit"] and seen[i.."read"] and seen[i.."rise"]) end
+local ticket=assert(I.use(1,"Seat"))
+assert(not I.use(1,"Seat") and not I.use(2,"Seat",{wait=false}))
+local second=assert(I.use(2,"Seat",{timeout=.2}))
+emit("frame",.1)
+emit("frame",.2)
+assert(second.reason=="timeout" and not I.current(2))
+busy[1]=true
+emit("frame",.1)
+assert(ticket.reason=="interrupted" and not next(clips))
+busy[1]=false
+assert(I.use(1,"Seat"))
+assert(I.cancel(1) and not I.cancel(1))
+assert(I.use(1,"Seat") and I.use(2,"Seat"))
+I.set_enabled("Seat",false)
+assert(not I.use(1,"Seat") and not I.current(2) and I.status("Seat").waiting==0)
+I.define("Bad",{approach={x=0,y=0,z=0},idle="missing"})
+assert(not I.use(1,"Bad") and I.status("Bad").users==0)
+emit("scene_unload")
+assert(not I.status("Seat"))
+I.define("Shared",{approach={x=100,y=0,z=20},yaw=90,exclusive=false})
+assert(I.use(1,"Shared") and I.use(2,"Shared"))
+emit("frame",.1)
+assert(I.status("Shared").users==2)
+emit("shutdown")
+assert(not I.current(1) and not I.current(2))
+"""
+        subprocess.run(["lua", "-"], cwd=self.root, input=harness, text=True, check=True)
 
     def test_actor_routines(self):
         path = self.root / "mission.lua"

@@ -62,6 +62,10 @@ public:
     virtual IOFilesystem_t *GetZipFile(const char *pName);
 
     bool m_bMangle;
+
+private:
+    long int GetSizeNow(const char *pFileName, bool NoBig);
+    long int LoadNow(const char *pFileName, void *Ptr, long int Size, long int Offset, bool NoBig);
 };
 
 MYSTR DiscFileName(const char *pszFileName);

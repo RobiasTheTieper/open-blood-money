@@ -64,7 +64,12 @@ enum EDrawPrimitiveSDL {
 enum EDrawCullSDL {
     DRAW_CULL_NONE = 0,
     DRAW_CULL_BACK = 1,
-    DRAW_CULL_FRONT = 2
+    DRAW_CULL_FRONT = 2,
+    DRAW_CULL_MASK = 3,
+    // Not a cull mode: the draw list adds it to a reflected view's states on a
+    // device without clip distances, whose oblique near plane
+    // (DrawListAddUniforms) needs depth clipping rather than clamping.
+    DRAW_CULL_DEPTH_CLIP = 0x80
 };
 
 enum EDrawStencilSDL {
@@ -88,7 +93,8 @@ enum {
 // The vertex layout of a call's pipeline (SDrawStateSDL::lVertexFormat).
 enum EDrawVertexFormatSDL {
     DRAW_VERTEX_DEFAULT = 0,        // SDrawVertexSDL
-    DRAW_VERTEX_PC_MATERIAL = 1     // SDrawPcMaterialVertexSDL, from DrawListAddMesh buffers only
+    DRAW_VERTEX_PC_MATERIAL = 1,    // SDrawPcMaterialVertexSDL, from DrawListAddMesh buffers only
+    DRAW_VERTEX_WORLD = 2
 };
 
 enum EDrawAlphaFailSDL {
@@ -131,6 +137,12 @@ struct SDrawVertexSDL {
     float Position[4];
     float UV[2];
     uint8 Color[4];
+};
+
+struct SDrawWorldVertexSDL {
+    SDrawVertexSDL base;
+    uint8 normal[4];
+    float lightUV[2];
 };
 
 // An SDrawVertexSDL's attributes (position, UV, colour: locations 0 to 2), as

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import bpy
 
-from . import ops_create
+from . import external_wizard, ops_create
 
 
 class OBM_OT_select_diagnostic_object(bpy.types.Operator):
@@ -63,6 +63,8 @@ class OBM_PT_main(bpy.types.Panel):
         play_box = layout.box()
         custom = obm_s.mode == "CUSTOM"
         play_box.label(text="Export & Playtest" if custom else "Build & Playtest", icon="PLAY")
+        if custom:
+            play_box.prop(obm_s, "detailed_surfaces")
         row = play_box.row(align=True)
         row.scale_y = 1.35
         op = row.operator("obm.build_and_playtest", text="Playtest Mod" if custom else "Build & Playtest", icon="PLAY")
@@ -102,6 +104,8 @@ class OBM_PT_create(bpy.types.Panel):
             box = layout.box()
             box.label(text="Game Library", icon="ASSET_MANAGER")
             box.prop(obm_s, "drop_role")
+            from . import kits
+            kits.controls(layout)
             row = box.row(align=True)
             row.operator("obm.show_models", text="Preview NPCs", icon="ARMATURE_DATA")
             row.operator("obm.build_library", text="Build Library", icon="ASSET_MANAGER")
@@ -161,7 +165,7 @@ class OBM_PT_create(bpy.types.Panel):
             row.label(text="Interactions", icon="LINKED")
             row.prop(obm_s, "show_links", text="Links", toggle=True)
             grid = box.grid_flow(columns=2, align=True)
-            for role, name in (("DOOR", "Sliding Door"), ("SWITCH", "Switch"), ("ELEVATOR", "Elevator"), ("CONTAINER", "Container")):
+            for role, name in (("DOOR", "Door"), ("SWITCH", "Switch"), ("ELEVATOR", "Elevator"), ("CONTAINER", "Container")):
                 grid.operator("obm.add_entity", text=name).role = role
             box = layout.box()
         row_h = box.row()
@@ -223,8 +227,20 @@ class OBM_PT_inspector(bpy.types.Panel):
             if not obm.use_script:
                 layout.operator("obm.use_script", icon="TEXT")
             layout.operator("obm.save_preset", icon="ASSET_MANAGER")
-        if role == "DOOR":
-            for key in ("panel_locked", "panel_open", "panel_slide", "panel_delay"):
+        if role == "STATION":
+            from . import smart_objects
+            smart_objects.draw(context, layout, obj)
+        elif role == "DOOR":
+            layout.prop(obm, "panel_motion")
+            if obm.panel_motion == "SLIDE":
+                layout.prop(obm, "panel_slide")
+            else:
+                layout.prop(context.scene.obm, "preview_swing")
+                if context.scene.obm.preview_swing:
+                    layout.prop(context.scene.obm, "swing", slider=True)
+                    if not context.scene.obm.show_overlays:
+                        layout.prop(context.scene.obm, "show_overlays")
+            for key in ("panel_locked", "panel_open", "panel_delay"):
                 layout.prop(obm, key)
         elif role == "SWITCH":
             layout.prop(obm, "switch_label")
@@ -242,6 +258,15 @@ class OBM_PT_inspector(bpy.types.Panel):
             layout.prop(obm, "room_zone")
             routines.draw_permissions(context, layout, obm)
             layout.prop(obm, "room_outdoor")
+            layout.prop(obm, "room_environment")
+            if obm.room_environment:
+                layout.prop(obm, "room_tint")
+                layout.prop(obm, "room_haze")
+                layout.prop(obm, "fog_end")
+                if obm.fog_end:
+                    layout.prop(obm, "fog_color")
+                layout.prop(obm, "room_sheltered")
+                layout.operator("obm.room_sound")
             layout.operator("obm.stack_story", icon="SORT_DESC")
         elif role == "PORTAL":
             layout.prop(obm, "portal_room_a")
@@ -250,9 +275,9 @@ class OBM_PT_inspector(bpy.types.Panel):
             if not library and role != "WORKER":
                 layout.prop(obm, "actor_template")
             layout.prop(obm, "actor_role")
+            layout.prop(obj, "obm_routine")
+            layout.operator("obm.routine", icon="NODETREE")
             if library:
-                layout.prop(obj, "obm_routine")
-                layout.operator("obm.routine", icon="NODETREE")
                 layout.prop(obm, "actor_lua")
                 if obm.actor_lua:
                     layout.label(text="Lua overrides nodes and curve", icon="TEXT")
@@ -410,8 +435,17 @@ class OBM_PT_external_wizard(bpy.types.Panel):
                 budget = None
         if isinstance(budget, dict) and "triangles" in budget:
             size_m = budget.get("size_m") or (0, 0, 0)
-            box.label(text=f"Meshes: {budget.get('mesh_count', 0)}  |  Tris: {budget.get('triangles', 0):,}")
-            box.label(text=f"Textures: {budget.get('images', 0)} / 2048  |  Size: {size_m[0]}×{size_m[1]}×{size_m[2]} m")
+            box.label(text="Last export" if budget.get("exported") else "Scene estimate")
+            tris = budget["triangles"]
+            geometry, textures, glb = external_wizard.world_limits(obm_s)
+            limit = (geometry * 3 - budget.get("room_vertices", 0)) // 3
+            box.label(text=f"{tris:,} / {limit:,} triangles", icon="ERROR" if tris > limit else "MESH_DATA")
+            for key, label, cap in (("texture_bytes", "textures", textures), ("glb_bytes", "GLB", glb)):
+                if key in budget:
+                    mib = budget[key] / 1024**2
+                    box.label(text=f"{mib:.2f} / {cap} MiB {label}", icon="ERROR" if mib > cap else "IMAGE_DATA")
+            box.label(text=f"{budget['mesh_count']} meshes • {budget['images']} images")
+            box.label(text=f"{size_m[0]} × {size_m[1]} × {size_m[2]} m")
         else:
             box.label(text="Click Refresh to measure meshes & textures")
 
@@ -425,6 +459,74 @@ class OBM_PT_external_wizard(bpy.types.Panel):
         col.scale_y = 1.2
         col.operator("obm.prepare_external_map", icon="SHADERFX")
         col.operator("obm.regenerate_navmesh", icon="MESH_GRID")
+
+
+class OBM_PT_lighting(bpy.types.Panel):
+    bl_label = "Bake Lighting"
+    bl_idname = "OBM_PT_lighting"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "Open Blood Money"
+    bl_parent_id = "OBM_PT_main"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    @classmethod
+    def poll(cls, context):
+        return context.scene.obm.mode == "CUSTOM"
+
+    def draw(self, context):
+        from . import lighting
+        layout = self.layout
+        settings = context.scene.obm
+        layout.use_property_split = True
+        if settings.detailed_surfaces:
+            layout.prop(settings, "bake_method")
+            if settings.bake_method == "LIGHTMAP":
+                layout.prop(settings, "lightmap_size")
+                layout.prop(settings, "lightmap_denoise")
+        else:
+            layout.prop(settings, "detailed_surfaces", text="Enable GI Lightmaps")
+        layout.prop(settings, "bake_samples")
+        layout.prop(settings, "bake_indirect")
+        if settings.bake_indirect:
+            layout.prop(settings, "bake_bounces")
+        layout.prop(settings, "bake_contact")
+        if settings.bake_contact:
+            layout.prop(settings, "bake_distance")
+        layout.prop(settings, "default_ambient", text="Shadow Fill")
+        layout.prop(settings, "light_scale", text="Light Scale")
+        layout.use_property_split = False
+        if context.mode != 'OBJECT':
+            layout.label(text="Switch to Object Mode", icon="INFO")
+        row = layout.row(align=True)
+        row.operator("obm.bake_lighting", text="Bake Visible", icon="LIGHT").selected_only = False
+        row.operator("obm.bake_lighting", text="Bake Selected").selected_only = True
+        box = layout.box()
+        if context.active_object and context.active_object.obm.source_mesh:
+            box.operator("obm.restore_materials")
+        else:
+            box.prop(settings, "map_size")
+            if context.active_object and context.active_object.type=="MESH":
+                box.prop(context.active_object.obm, "reflection_probe")
+            box.operator("obm.texture_bake")
+        box.operator("obm.add_probe")
+        visible = list(lighting.surfaces(context))
+        count = sum(lighting.has_bake(o) for o in visible)
+        layout.label(text=f"{count} of {len(visible)} visible meshes baked")
+        row = layout.row(align=True)
+        preview = lighting.previewing(context.space_data)
+        row.enabled = bool(count or preview)
+        row.operator("obm.preview_lighting", text="View Textures" if preview else "View Lighting",
+                     icon="SHADING_SOLID", depress=preview)
+        row.operator("obm.clear_lighting", text="Clear…", icon="X")
+        layout.label(text="Rebake after moving lights or scenery.", icon="INFO")
+        if settings.detailed_surfaces and settings.bake_method == "LIGHTMAP":
+            layout.label(text="Large selections split across lightmaps.")
+            layout.label(text="Bake rooms separately for finer shadows.")
+            if context.active_object and context.active_object.obm.lightmap:
+                layout.label(text=context.active_object.obm.lightmap.name, icon="IMAGE_DATA")
+        else:
+            layout.label(text="Shadows are sampled at face corners.")
 
 
 class OBM_PT_studio(bpy.types.Panel):
@@ -454,12 +556,14 @@ class OBM_PT_studio(bpy.types.Panel):
         box = layout.box()
         box.label(text="Atmosphere & Lighting", icon="WORLD_DATA")
         box.prop(obm_s, "weather")
+        box.prop(obm_s, "weather_intensity")
+        box.prop(obm_s, "haze")
+        box.prop(obm_s, "fog_end")
+        if obm_s.fog_end:
+            box.prop(obm_s, "fog_color")
         box.prop(obm_s, "time_of_day")
         box.prop(obm_s, "shader_preset")
         if obm_s.mode == "CUSTOM":
-            box.prop(obm_s, "default_ambient")
-            box.prop(obm_s, "light_scale")
-            box.prop(obm_s, "bake_shadows")
             box.prop(obm_s, "texture_limit")
         box.prop(obm_s, "custom_lua")
 
@@ -485,6 +589,9 @@ class OBM_PT_diagnostics(bpy.types.Panel):
     def draw(self, context):
         layout = self.layout
         layout.operator("obm.validate_scene", icon="CHECKMARK")
+        if context.scene.obm.mode == "CUSTOM":
+            from . import review
+            review.controls(context, layout)
         try:
             issues = json.loads(context.scene.obm.diagnostics_json or "[]")
         except Exception:
@@ -492,7 +599,17 @@ class OBM_PT_diagnostics(bpy.types.Panel):
         if not issues:
             layout.label(text="No issues reported", icon="CHECKMARK")
             return
-        for row in issues[:15]:
+        settings = context.scene.obm
+        layout.prop(settings, "diagnostics_filter", icon="VIEWZOOM")
+        query = settings.diagnostics_filter.casefold()
+        issues = [i for i in issues if query in (i.get("object","")+" "+i["message"]).casefold()]
+        pages = max(1,(len(issues)+14)//15)
+        page = min(pages,settings.diagnostics_page)
+        if pages > 1:
+            layout.prop(settings,"diagnostics_page",text=f"Page {page} of {pages}")
+        for row in issues[(page-1)*15:page*15]:
+            if row.get("object"):
+                layout.label(text=row["object"])
             r = layout.row(align=True)
             icon = "ERROR" if row.get("severity") == "error" else "INFO"
             r.label(text=row.get("message", ""), icon=icon)
@@ -505,6 +622,7 @@ CLASSES = (
     OBM_OT_select_diagnostic_object,
     OBM_PT_main,
     OBM_PT_create,
+    OBM_PT_lighting,
     OBM_PT_inspector,
     OBM_PT_external_wizard,
     OBM_PT_studio,

@@ -21,6 +21,7 @@ void PcZipClose();
 enum {
     // Largest entry an archive hands out, unpacked.
     ZIP_ARCHIVE_MAX_ENTRY_SIZE = 256 << 20,
+    ZIP_ARCHIVE_MAX_GLB_SIZE = 512 << 20,
     // Deflate cannot expand data more than 1032 to 1; an entry declaring a
     // larger ratio is lying about its size.
     ZIP_ARCHIVE_MAX_RATIO = 1032
@@ -32,7 +33,7 @@ struct SZipArchive;
 // zip or is a Zip64 archive. Directory entries are left out, and so are
 // entries whose names are not plain relative paths (ModPackageNormalizePath),
 // that use Zip64 or encryption, that declare sizes past
-// ZIP_ARCHIVE_MAX_ENTRY_SIZE or past the archive, or that use a method other
+// their per-file limit or past the archive, or that use a method other
 // than stored or deflate. The file is opened again for each read.
 SZipArchive *ZipArchiveOpen(const char *pszPath);
 void ZipArchiveClose(SZipArchive *pZip);

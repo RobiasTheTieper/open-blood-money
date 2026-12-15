@@ -8,15 +8,14 @@
 struct SModPackage;
 
 enum {
-    // Largest file a package may hand out, unpacked (archive entries and files
-    // of unpacked mod folders alike).
+    // Default unpacked limit. GLB models use ZIP_ARCHIVE_MAX_GLB_SIZE.
     MOD_PACKAGE_MAX_FILE_SIZE = ZIP_ARCHIVE_MAX_ENTRY_SIZE
 };
 
 // Opens a mod from either a .zip archive or an unpacked directory. Archives
 // are read with ZipArchiveOpen (pczip.h): entries whose names are not plain
 // relative paths, that use Zip64 or encryption, that declare sizes past
-// MOD_PACKAGE_MAX_FILE_SIZE or past the archive, or that use a method other
+// their per-file limit or past the archive, or that use a method other
 // than stored or deflate are left out.
 SModPackage *ModPackageOpen(const char *pszPath);
 void ModPackageClose(SModPackage *pPackage);

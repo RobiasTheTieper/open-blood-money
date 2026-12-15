@@ -84,6 +84,10 @@ The test reports a pair as probably wrong when both its waveform and its envelop
 
 ## Loading screens
 
+During mission loading, one worker mounts the scene archive and handles member size queries, reads and PC conversion in request order. The main thread pumps SDL events and presents the native sequence while it waits. Scene setup, gameplay scripts and GPU uploads stay on the main thread. Deterministic runs keep synchronous reads so redraw timing cannot change the virtual clock.
+
+Standalone GLB levels use the engine's progress bar from the start of world preparation through scene setup. Quick Play starts preparation after the renderer opens, so a separate launcher screen is unnecessary. The reader reports progress as it visits model nodes, imports asset banks and builds the scene. If validation fails, the game loads the startup scene configured by the installation.
+
 Each mission scene has a loader scene beside it, `LOADER_S.ZIP` on the disc and `Loader_Sequence.ZIP` on the PC, whose script fades pictures in and out while the mission loads: the mission title, the target's portrait and name, a background and the progress bar (`loadersequencesdl.cpp`).
 
 | | PS2 | PC |

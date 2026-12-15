@@ -1,4 +1,5 @@
 #include "engine/drawing/old/_sdl/shaderssdl.h"
+#include "engine/drawing/old/_sdl/gpusdl.h"
 
 const SShaderBlobSDL *ShaderBlobSDL(const char *pszName)
 {
@@ -41,6 +42,11 @@ SDL_GPUShader *ShaderCreateSDL(SDL_GPUDevice *pDevice, const SShaderBlobSDL *pBl
 #endif
     } else if (Formats & SDL_GPU_SHADERFORMAT_SPIRV) {
         // Vulkan.
+        const uint8 *pNoClip = bVertex ? pBlob->pVertexCodeNoClip : pBlob->pFragmentCodeNoClip;
+        if (pNoClip && !GpuFeatures().bClipDistance) {
+            Info.code_size = bVertex ? pBlob->lVertexSizeNoClip : pBlob->lFragmentSizeNoClip;
+            Info.code = pNoClip;
+        }
     } else if (Formats & SDL_GPU_SHADERFORMAT_DXIL) {
         // Direct3D 12.
         Info.code_size = bVertex ? pBlob->lVertexDXILSize : pBlob->lFragmentDXILSize;

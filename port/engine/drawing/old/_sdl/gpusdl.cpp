@@ -221,6 +221,13 @@ void GpuScissorRect(int32 lLeft, int32 lTop, int32 lRight, int32 lBottom, bool b
     pRect->h = SDL_max(lY1 - lY0, 0);
 }
 
+static SGpuFeaturesSDL s_Features = { true, true, true };
+
+const SGpuFeaturesSDL &GpuFeatures()
+{
+    return s_Features;
+}
+
 SDL_GPUGraphicsPipeline *GpuCreateGraphicsPipeline(SDL_GPUDevice *pDevice, const SDL_GPUGraphicsPipelineCreateInfo *pInfo)
 {
     const uint64 lStart = SDL_GetPerformanceCounter();
@@ -546,9 +553,80 @@ SDL_GPUDevice *GpuCreateDevice()
     return pDevice;
 }
 #else
+// The optional Vulkan features SDL asks for unless told not to, as bits of
+// the ones a device is made without. GpuCreateDevice drops them in the order
+// of these values: a missing anisotropy only softens distant textures, a
+// missing clip distance moves mirrors to an oblique projection, and a missing
+// depth clamp clips what lies past the far plane. SDL also asks for
+// first-instance indirect draws, which the game never makes, so it never
+// does here.
+enum EGpuWithoutSDL {
+    GPU_WITHOUT_ANISOTROPY = 1,
+    GPU_WITHOUT_CLIP_DISTANCE = 2,
+    GPU_WITHOUT_DEPTH_CLAMP = 4,
+    GPU_WITHOUT_ALL = 7
+};
+
+// OPENBLOOD_GPU_WITHOUT names features to make the device without even where
+// the GPU has them ("anisotropy,clip,clamp"), to try the fallbacks on a PC.
+static uint32 GpuForcedWithout()
+{
+    const char *pszWithout = SDL_getenv("OPENBLOOD_GPU_WITHOUT");
+    uint32 lWithout = 0;
+    if (pszWithout && SDL_strstr(pszWithout, "aniso"))
+        lWithout |= GPU_WITHOUT_ANISOTROPY;
+    if (pszWithout && SDL_strstr(pszWithout, "clip"))
+        lWithout |= GPU_WITHOUT_CLIP_DISTANCE;
+    if (pszWithout && SDL_strstr(pszWithout, "clamp"))
+        lWithout |= GPU_WITHOUT_DEPTH_CLAMP;
+    return lWithout;
+}
+
+// pszDriver 0: the one SDL picks (SDL_GPU_DRIVER, else its own order).
+static SDL_GPUDevice *GpuCreateDeviceWithout(const char *pszDriver, uint32 lWithout)
+{
+    SDL_PropertiesID Props = SDL_CreateProperties();
+    SDL_SetBooleanProperty(Props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, true);
+    SDL_SetBooleanProperty(Props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_DXIL_BOOLEAN, true);
+    SDL_SetBooleanProperty(Props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_MSL_BOOLEAN, true);
+    SDL_SetBooleanProperty(Props, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, false);
+    if (pszDriver)
+        SDL_SetStringProperty(Props, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, pszDriver);
+    SDL_SetBooleanProperty(Props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_ANISOTROPY_BOOLEAN, (lWithout & GPU_WITHOUT_ANISOTROPY) == 0);
+    SDL_SetBooleanProperty(Props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_CLIP_DISTANCE_BOOLEAN, (lWithout & GPU_WITHOUT_CLIP_DISTANCE) == 0);
+    SDL_SetBooleanProperty(Props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_DEPTH_CLAMPING_BOOLEAN, (lWithout & GPU_WITHOUT_DEPTH_CLAMP) == 0);
+    SDL_SetBooleanProperty(Props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_INDIRECT_DRAW_FIRST_INSTANCE_BOOLEAN, false);
+    SDL_GPUDevice *pDevice = SDL_CreateGPUDeviceWithProperties(Props);
+    SDL_DestroyProperties(Props);
+    return pDevice;
+}
+
+// The device with the most optional features the GPU has, and in s_Features
+// the ones it was made with. SDL cannot say which features a GPU lacks
+// without a device, so each combination is tried in turn: a GPU with all of
+// them takes the first.
+static SDL_GPUDevice *GpuCreateDeviceWithFeatures(const char *pszDriver)
+{
+    const uint32 lForced = GpuForcedWithout();
+    for (uint32 lWithout = 0; lWithout <= GPU_WITHOUT_ALL; lWithout++) {
+        if ((lWithout & lForced) != lForced)
+            continue;
+        SDL_GPUDevice *pDevice = GpuCreateDeviceWithout(pszDriver, lWithout);
+        if (!pDevice)
+            continue;
+        s_Features.bAnisotropy = (lWithout & GPU_WITHOUT_ANISOTROPY) == 0;
+        s_Features.bClipDistance = (lWithout & GPU_WITHOUT_CLIP_DISTANCE) == 0;
+        s_Features.bDepthClamp = (lWithout & GPU_WITHOUT_DEPTH_CLAMP) == 0;
+        if (lWithout)
+            SDL_Log("GPU: made without%s%s%s", s_Features.bAnisotropy ? "" : " anisotropic filtering",
+                s_Features.bClipDistance ? "" : " clip distances", s_Features.bDepthClamp ? "" : " depth clamping");
+        return pDevice;
+    }
+    return 0;
+}
+
 SDL_GPUDevice *GpuCreateDevice()
 {
-    static const SDL_GPUShaderFormat s_Formats = SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_MSL;
     // display.graphics_api asks SDL for one API, unless SDL_GPU_DRIVER in the
     // environment already does. Auto asks for Vulkan first (SDL alone would
     // take Direct3D 12 on Windows), then whatever SDL finds: Direct3D 12 on
@@ -558,14 +636,12 @@ SDL_GPUDevice *GpuCreateDevice()
     const int32 lApi = SDL_clamp(Settings().lGraphicsApi, 0, GRAPHICS_API_COUNT - 1);
     SDL_GPUDevice *pDevice = 0;
     if (!SDL_getenv("SDL_GPU_DRIVER")) {
-        SDL_SetHint(SDL_HINT_GPU_DRIVER, s_apszDrivers[lApi]);
-        pDevice = SDL_CreateGPUDevice(s_Formats, false, 0);
-        SDL_ResetHint(SDL_HINT_GPU_DRIVER);
+        pDevice = GpuCreateDeviceWithFeatures(s_apszDrivers[lApi]);
         if (!pDevice)
             SDL_Log("GPU: %s unavailable (%s); choosing automatically", s_apszDrivers[lApi], SDL_GetError());
     }
     if (!pDevice)
-        pDevice = SDL_CreateGPUDevice(s_Formats, false, 0);
+        pDevice = GpuCreateDeviceWithFeatures(0);
     if (pDevice)
         SDL_Log("GPU: %s", SDL_GetGPUDeviceDriver(pDevice));
     return pDevice;

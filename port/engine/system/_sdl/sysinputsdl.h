@@ -498,8 +498,13 @@ inline void SModernPadSDL::Release(int32 lButton, const SModernPadContextSDL &Co
         return;
     switch (lButton) {
     case PAD_CROSS:
-        // A tapped: interact or pick up, as its prompt says (never a drag).
-        if (Context.bGameplay)
+        if (!Context.bGameplay)
+            break;
+        // The keyhole and closet GUI reads ActionMenuFast before the normal
+        // interaction requests are handled. Send the same short tap as B.
+        if (Context.bCloset)
+            Pulse(PAD_CROSS, lNowMs, PULSE_MS);
+        else
             pOut->lRequests |= INPUT_MODERN_INTERACT;
         break;
     case PAD_SELECT:

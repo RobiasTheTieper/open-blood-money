@@ -2,6 +2,7 @@
 // models, props and draw3d, and the queries the port's renderer and audio make.
 
 #include "engine/mods/_sdl/modluastate.h"
+#include "engine/mods/_sdl/modworld.h"
 #include "engine/system/_sdl/sysinputsdl.h"
 #include "hitman3/gui/_sdl/hudanchorsdl.h"
 #include "engine/zstdlib/zmath.h"
@@ -64,8 +65,23 @@ static int LuaAtmosphereSet(lua_State *L)
     return 0;
 }
 
+static int LuaWorldFog(lua_State *L)
+{
+    SModWorldFog fog = {};
+    if (!lua_isnoneornil(L, 1)) {
+        fog.start = ModCheckFinite(L, 1);
+        fog.end = ModCheckFinite(L, 2);
+        fog.color = static_cast<uint32>(luaL_checkinteger(L, 3)) & 0xffffff;
+        if (fog.start < 0 || fog.end < fog.start + 1)
+            return luaL_error(L, "expected a positive fog range");
+    }
+    ModWorldSetFog(fog);
+    return 0;
+}
+
 static int LuaAtmosphereReset(lua_State *)
 {
+    ModWorldSetFog({});
     SDL_zero(g_ModLua.Atmosphere);
     return 0;
 }
@@ -902,7 +918,7 @@ static int LuaHudFloorplan(lua_State *L)
             lowest = SDL_min(lowest, v.m_fHeight);
             highest = SDL_max(highest, v.m_fHeight);
         }
-        if (outside || origin[1] < lowest - 150 || origin[1] > highest + 150)
+        if (outside || !MapFloorHeightVisible(origin[1], lowest, highest))
             continue;
         AddRadarCell(plan, points, cell.m_Corners, disc);
     }
@@ -2611,6 +2627,7 @@ static const luaL_Reg s_aObmUiFunctions[] = {
 };
 
 static const luaL_Reg s_aObmAtmosphereFunctions[] = {
+    { "fog", LuaWorldFog },
     { "set", LuaAtmosphereSet },
     { "reset", LuaAtmosphereReset },
     { 0, 0 }
