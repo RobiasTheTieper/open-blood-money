@@ -19,11 +19,7 @@ uint32 ZGeomBuffer::m_lDeleteGeomType = 0;
 extern const char *g_pGeomName;
 extern ZBaseGeom *g_pBaseGeom;
 
-#if defined(OPENBLOOD_TARGET_PS2)
 enum { EXTRA_GEOM_ALIGNMENT = 4 };
-#else
-enum { EXTRA_GEOM_ALIGNMENT = 16 };
-#endif
 
 // 0x00148fd0: ZGeomBuffer::ZGeomBuffer (56 bytes)
 ZGeomBuffer::ZGeomBuffer(uint32 lBaseGeomBufferSize, uint32 lExtraGeomBufferSize, uint32 lListBufferSize, uint32 lEventBufferSize)
@@ -622,4 +618,3 @@ void SGeomPairRecursion::NextPair() {
         }
     }
 }
-

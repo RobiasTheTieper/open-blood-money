@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_ZSTDLIB_ZBASEGEOM_H
 #define OPENBLOOD_INCLUDE_ENGINE_ZSTDLIB_ZBASEGEOM_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "openblood/eglobaltreetype.h"
 #include "engine/zstdlib/zstring.h"
@@ -342,19 +344,17 @@ typedef char check_zbasegeom_align[(sizeof(void *) != 4 || (__alignof__(ZBaseGeo
 
 // The parent link at 0x50 is the single field written by SetParent. The check
 // struct is a friend because the recovered members are protected.
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZBaseGeomLayoutCheck {
-    typedef char check_zbasegeom_parent_offset[((unsigned int)&(((ZBaseGeom *)0)->m_pParent) == 0x50) ? 1 : -1];
-    typedef char check_zbasegeom_extrageom_offset[((unsigned int)&(((ZBaseGeom *)0)->m_pExtraGeom) == 0x60) ? 1 : -1];
-    typedef char check_zbasegeom_drawid_offset[((unsigned int)&(((ZBaseGeom *)0)->m_lDrawId) == 0x58) ? 1 : -1];
-    typedef char check_zbasegeom_roomlist_offset[((unsigned int)&(((ZBaseGeom *)0)->m_iRoomListNr) == 0x5a) ? 1 : -1];
-    typedef char check_zbasegeom_prev_offset[((unsigned int)&(((ZBaseGeom *)0)->m_iPrev) == 0x5c) ? 1 : -1];
-    typedef char check_zbasegeom_next_offset[((unsigned int)&(((ZBaseGeom *)0)->m_iNext) == 0x5e) ? 1 : -1];
-    typedef char check_zbasegeom_dynid_offset[((unsigned int)&(((ZBaseGeom *)0)->m_pDynId) == 0x64) ? 1 : -1];
-    typedef char check_zbasegeom_prim_offset[((unsigned int)&(((ZBaseGeom *)0)->m_lPrim) == 0x68) ? 1 : -1];
-    typedef char check_zbasegeom_name_offset[((unsigned int)&(((ZBaseGeom *)0)->m_Name) == 0x6c) ? 1 : -1];
-    typedef char check_zbasegeom_size_offset[((unsigned int)&(((ZBaseGeom *)0)->m_vSize) == 0x40) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zbasegeom_parent_offset, ((unsigned int)&(((ZBaseGeom *)0)->m_pParent) == 0x50));
+    OBM_LAYOUT_CHECK(check_zbasegeom_extrageom_offset, ((unsigned int)&(((ZBaseGeom *)0)->m_pExtraGeom) == 0x60));
+    OBM_LAYOUT_CHECK(check_zbasegeom_drawid_offset, ((unsigned int)&(((ZBaseGeom *)0)->m_lDrawId) == 0x58));
+    OBM_LAYOUT_CHECK(check_zbasegeom_roomlist_offset, ((unsigned int)&(((ZBaseGeom *)0)->m_iRoomListNr) == 0x5a));
+    OBM_LAYOUT_CHECK(check_zbasegeom_prev_offset, ((unsigned int)&(((ZBaseGeom *)0)->m_iPrev) == 0x5c));
+    OBM_LAYOUT_CHECK(check_zbasegeom_next_offset, ((unsigned int)&(((ZBaseGeom *)0)->m_iNext) == 0x5e));
+    OBM_LAYOUT_CHECK(check_zbasegeom_dynid_offset, ((unsigned int)&(((ZBaseGeom *)0)->m_pDynId) == 0x64));
+    OBM_LAYOUT_CHECK(check_zbasegeom_prim_offset, ((unsigned int)&(((ZBaseGeom *)0)->m_lPrim) == 0x68));
+    OBM_LAYOUT_CHECK(check_zbasegeom_name_offset, ((unsigned int)&(((ZBaseGeom *)0)->m_Name) == 0x6c));
+    OBM_LAYOUT_CHECK(check_zbasegeom_size_offset, ((unsigned int)&(((ZBaseGeom *)0)->m_vSize) == 0x40));
 };
-#endif
 
 #endif

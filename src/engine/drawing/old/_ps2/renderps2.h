@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_DRAWING_OLD__PS2_RENDERPS2_H
 #define OPENBLOOD_INCLUDE_ENGINE_DRAWING_OLD__PS2_RENDERPS2_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/drawing/renderbase.h"
 #include "engine/drawing/old/_ps2/ZPS2Setup.h"
@@ -117,10 +119,8 @@ public:
     uint32 m_ReceiverPalette[256]; // 0x530
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zrenderps2_mode_offset[((unsigned int)&((ZRenderPS2 *)0)->m_lMode == 0x31c) ? 1 : -1];
-typedef char check_zrenderps2_time_offset[((unsigned int)&((ZRenderPS2 *)0)->m_lVU1EndTime == 0x320) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zrenderps2_mode_offset, ((unsigned int)&((ZRenderPS2 *)0)->m_lMode == 0x31c));
+OBM_LAYOUT_CHECK(check_zrenderps2_time_offset, ((unsigned int)&((ZRenderPS2 *)0)->m_lVU1EndTime == 0x320));
 #if !defined(__wasm__)
 typedef char check_zrenderps2_size[(sizeof(void *) != 4 || (sizeof(ZRenderPS2) == 0x930)) ? 1 : -1];
 #endif

@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_SHARED_VEHICLES_BASEMOVER_H
 #define OPENBLOOD_INCLUDE_ENGINE_SHARED_VEHICLES_BASEMOVER_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/pathfinder4/pf4interface.h"
 #include "engine/shared/vehicles/basemoveraudio.h"
@@ -63,14 +65,12 @@ protected:
 typedef char check_basemover_size[(sizeof(void *) != 4 || (sizeof(BaseMover) == 0x324)) ? 1 : -1];
 typedef char check_basemover_align[(sizeof(void *) != 4 || (__alignof__(BaseMover) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct BaseMoverLayoutCheck {
-    typedef char check_basemover_vehicle_offset[((unsigned int)&(((BaseMover *)0)->m_pVehicle) == 0x4) ? 1 : -1];
-    typedef char check_basemover_warnlookaheadtime_offset[((unsigned int)&(((BaseMover *)0)->m_fWarnLookAheadTime) == 0x8) ? 1 : -1];
-    typedef char check_basemover_dynobstacles_offset[((unsigned int)&(((BaseMover *)0)->m_DynObstacles) == 0xc) ? 1 : -1];
-    typedef char check_basemover_warningboxsize_offset[((unsigned int)&(((BaseMover *)0)->m_vWarningBoxSize) == 0x308) ? 1 : -1];
-    typedef char check_basemover_audio_offset[((unsigned int)&(((BaseMover *)0)->m_Audio) == 0x314) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_basemover_vehicle_offset, ((unsigned int)&(((BaseMover *)0)->m_pVehicle) == 0x4));
+    OBM_LAYOUT_CHECK(check_basemover_warnlookaheadtime_offset, ((unsigned int)&(((BaseMover *)0)->m_fWarnLookAheadTime) == 0x8));
+    OBM_LAYOUT_CHECK(check_basemover_dynobstacles_offset, ((unsigned int)&(((BaseMover *)0)->m_DynObstacles) == 0xc));
+    OBM_LAYOUT_CHECK(check_basemover_warningboxsize_offset, ((unsigned int)&(((BaseMover *)0)->m_vWarningBoxSize) == 0x308));
+    OBM_LAYOUT_CHECK(check_basemover_audio_offset, ((unsigned int)&(((BaseMover *)0)->m_Audio) == 0x314));
 };
-#endif
 
 #endif

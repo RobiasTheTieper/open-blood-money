@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_DRAWING_RENDERDRAWBASE_H
 #define OPENBLOOD_INCLUDE_ENGINE_DRAWING_RENDERDRAWBASE_H
 
+#include "openblood/layout.h"
+
 class ZLNKOBJ;
 class ZRenderViewBase;
 #include "engine/drawing/renderviewbase.h"
@@ -121,18 +123,10 @@ public:
         ZBonesDecal *m_pNextSameLookup; // 0x2c
         ZBonesDecal *m_pNext; // 0x30
         ZBonesDecal *m_pPrev; // 0x34
-#if !defined(OPENBLOOD_TARGET_PS2)
-        REF ownerRef;
-        uint8 lookup;
-#endif
     };
 
     enum { BoneDecalControl = 0x400000 };
     ZDecalMarkControllerBase();
-#if !defined(OPENBLOOD_TARGET_PS2)
-    void ClearBoneDecals();
-    const ZBonesDecal *BoneDecals(uint8 lookup) const { return m_BoneDecalsLookup[lookup]; }
-#endif
     ZBonesDecal *GetAvailBoneDecal();
     void AddBoneDecal(ZLNKOBJ *pLnkObj, const float *vPosition, const float *vDirection, float fRadius, uint32 lBoneId, uint32 lSourcePrim);
 
@@ -143,12 +137,10 @@ protected:
     ZFixedArray<ZBonesDecal, 32> m_BoneDecals; // 0x408
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zdecalmarkcontrollerbase_size[(sizeof(ZDecalMarkControllerBase) == 0xb0c) ? 1 : -1];
+OBM_LAYOUT_CHECK(check_zdecalmarkcontrollerbase_size, (sizeof(ZDecalMarkControllerBase) == 0xb0c));
 
-typedef char check_render_draw_base_size[(sizeof(ZRenderDrawBase) == 0x12c) ? 1 : -1];
-typedef char check_render_draw_base_align[(__alignof__(ZRenderDrawBase) == 4) ? 1 : -1];
-typedef char check_render_draw_base_valid_offset[((unsigned int)&((ZRenderDrawBase *)0)->m_bValid == 0x4) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_render_draw_base_size, (sizeof(ZRenderDrawBase) == 0x12c));
+OBM_LAYOUT_CHECK(check_render_draw_base_align, (__alignof__(ZRenderDrawBase) == 4));
+OBM_LAYOUT_CHECK(check_render_draw_base_valid_offset, ((unsigned int)&((ZRenderDrawBase *)0)->m_bValid == 0x4));
 
 #endif

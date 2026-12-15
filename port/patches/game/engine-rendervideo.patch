@@ -1,0 +1,12 @@
+--- a/engine/rendervideo/video.cpp
++++ b/engine/rendervideo/video.cpp
+@@ -88,8 +88,7 @@
+         }
+         m_bRunning = true;
+     }
+-    if (static_cast<ZSysInputPS2 *>(SysInput::instance)->IsDisconnected()
+-        && SysInput::instance->IsDialogAllowed())
++    if (IsInputDisconnected() && SysInput::instance->IsDialogAllowed())
+         return false;
+     if (!g_pSysInterface->m_pSoundDll
+         || (m_bRunning && g_pSysInterface->m_pSoundDll->IsDVDReady())) {

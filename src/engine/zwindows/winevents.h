@@ -19,10 +19,6 @@ union _evdata {
     operator double() const { return _float; }
     operator bool() const { return _uint != 0; }
     bool operator!=(const _evdata e) const { return _uint != e._uint; }
-#if !defined(OPENBLOOD_TARGET_PS2)
-    _evdata(REF value) { _uint = static_cast<uint32>(value); }
-    operator REF() const { return _uint; }
-#endif
 };
 
 enum ZWM_MESSAGE {

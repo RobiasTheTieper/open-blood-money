@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_ENGINEDATA_MATERIALDESCRIPTIONDB_H
 #define OPENBLOOD_INCLUDE_ENGINE_ENGINEDATA_MATERIALDESCRIPTIONDB_H
 
+#include "openblood/layout.h"
+
 #include "engine/system/zassert.h"
 #include "openblood/engine_types.h"
 
@@ -198,25 +200,23 @@ private:
     const ZStringDB *m_StringDB;
     const ZStream *m_MaterialData;
 };
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_materialroot_size[(sizeof(SRoot) == 0x18) ? 1 : -1];
-typedef char check_materialdefinition_size[(sizeof(SMaterialDef) == 8) ? 1 : -1];
-typedef char check_propertydefinition_size[(sizeof(SPropertyDef) == 16) ? 1 : -1];
-typedef char check_enumdefinition_size[(sizeof(SEnumDef) == 8) ? 1 : -1];
-typedef char check_enumvaluedefinition_size[(sizeof(SEnumValueDef) == 8) ? 1 : -1];
-typedef char check_materialdescriptiondb_size[(sizeof(ZMaterialDescriptionDB) == 0x1c) ? 1 : -1];
+OBM_LAYOUT_CHECK(check_materialroot_size, (sizeof(SRoot) == 0x18));
+OBM_LAYOUT_CHECK(check_materialdefinition_size, (sizeof(SMaterialDef) == 8));
+OBM_LAYOUT_CHECK(check_propertydefinition_size, (sizeof(SPropertyDef) == 16));
+OBM_LAYOUT_CHECK(check_enumdefinition_size, (sizeof(SEnumDef) == 8));
+OBM_LAYOUT_CHECK(check_enumvaluedefinition_size, (sizeof(SEnumValueDef) == 8));
+OBM_LAYOUT_CHECK(check_materialdescriptiondb_size, (sizeof(ZMaterialDescriptionDB) == 0x1c));
 #define OPENBLOOD_MATERIALDB_OFFSET(member) ((unsigned int)&(((ZMaterialDescriptionDB *)0)->member))
 struct ZMaterialDescriptionDBLayoutCheck {
-    typedef char check_stream[(OPENBLOOD_MATERIALDB_OFFSET(m_ByteStream) == 0) ? 1 : -1];
-    typedef char check_materials[(OPENBLOOD_MATERIALDB_OFFSET(m_MaterialDefinition) == 4) ? 1 : -1];
-    typedef char check_properties[(OPENBLOOD_MATERIALDB_OFFSET(m_PropertyDefinition) == 8) ? 1 : -1];
-    typedef char check_enums[(OPENBLOOD_MATERIALDB_OFFSET(m_EnumDefinition) == 12) ? 1 : -1];
-    typedef char check_materialsize[(OPENBLOOD_MATERIALDB_OFFSET(m_MaterialSize) == 16) ? 1 : -1];
-    typedef char check_strings[(OPENBLOOD_MATERIALDB_OFFSET(m_StringDB) == 20) ? 1 : -1];
-    typedef char check_materialdata[(OPENBLOOD_MATERIALDB_OFFSET(m_MaterialData) == 24) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_stream, (OPENBLOOD_MATERIALDB_OFFSET(m_ByteStream) == 0));
+    OBM_LAYOUT_CHECK(check_materials, (OPENBLOOD_MATERIALDB_OFFSET(m_MaterialDefinition) == 4));
+    OBM_LAYOUT_CHECK(check_properties, (OPENBLOOD_MATERIALDB_OFFSET(m_PropertyDefinition) == 8));
+    OBM_LAYOUT_CHECK(check_enums, (OPENBLOOD_MATERIALDB_OFFSET(m_EnumDefinition) == 12));
+    OBM_LAYOUT_CHECK(check_materialsize, (OPENBLOOD_MATERIALDB_OFFSET(m_MaterialSize) == 16));
+    OBM_LAYOUT_CHECK(check_strings, (OPENBLOOD_MATERIALDB_OFFSET(m_StringDB) == 20));
+    OBM_LAYOUT_CHECK(check_materialdata, (OPENBLOOD_MATERIALDB_OFFSET(m_MaterialData) == 24));
 };
 #undef OPENBLOOD_MATERIALDB_OFFSET
-#endif
 
 }
 

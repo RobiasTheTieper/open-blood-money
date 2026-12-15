@@ -391,12 +391,7 @@ REF ZWINDOWS::UpdateMouse() {
 void ZWINDOWS::SetFocusedControl(ZWINGROUP *pControl) {
     if (m_pControlInFocus == pControl)
         return;
-#if defined(OPENBLOOD_TARGET_PS2)
     REF rOld = m_pControlInFocus->GetRef();
-#else
-    // The first focus change has no previous control.
-    REF rOld = m_pControlInFocus ? m_pControlInFocus->GetRef() : 0;
-#endif
     REF rNew = pControl->GetRef();
     m_fFade = 1.0f;
     RestoreAlpha(m_pControlInFocus);
@@ -666,4 +661,3 @@ template ZGEOM *ZFactoryProducer<ZWINDOWS>::Create(ZGEOMCLASSINFO &);
 
 // 0x0044c690: znew_placement<ZWINDOWS, char const*, ZBaseGeom*> (48 bytes)
 template ZWINDOWS *znew_placement<ZWINDOWS, const char *, ZBaseGeom *>(void *, const char *, ZBaseGeom *);
-

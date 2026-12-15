@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_EVENTSBASE_ZPROJECTILE_H
 #define OPENBLOOD_INCLUDE_ENGINE_EVENTSBASE_ZPROJECTILE_H
 
+#include "openblood/layout.h"
+
 #include "engine/geomsbase/cbaseevent.h"
 #include "engine/enginedata/materialdescriptiondb.h"
 #include "engine/eventsbase/coli.h"
@@ -181,11 +183,9 @@ struct SBallisticImpactData {
     REF rHitGeom; // 0x28
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZProjectileBallisticChecks {
-    typedef char check_m_pParticle_offset[((char *)&((ZProjectileBallistic *)0)->m_pParticle - (char *)0) == 0xdc ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_m_pParticle_offset, ((char *)&((ZProjectileBallistic *)0)->m_pParticle - (char *)0) == 0xdc);
 };
-#endif
 
 extern float g_fImpactMirrorFactor;
 extern float g_fImpactRandomFactor;

@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_SYSTEM__PS2_SYSINTERFACEPS2_H
 #define OPENBLOOD_INCLUDE_ENGINE_SYSTEM__PS2_SYSINTERFACEPS2_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/system/sysinterface.h"
 bool IsTimeOutAllowed(const char *pzScene);
@@ -58,11 +60,9 @@ public:
     bool m_bFormatLock;                          // 0xcbe
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_sysinterfaceps2_size[(sizeof(ZSysInterfacePS2) == 0xcc0) ? 1 : -1];
-typedef char check_sysinterfaceps2_videomode_offset[((unsigned int)&((ZSysInterfacePS2 *)0)->m_iVideoMode == 0xb24) ? 1 : -1];
-typedef char check_sysinterfaceps2_stillframe_offset[((unsigned int)&((ZSysInterfacePS2 *)0)->m_bStillFrame == 0xb39) ? 1 : -1];
-typedef char check_sysinterfaceps2_formatlock_offset[((unsigned int)&((ZSysInterfacePS2 *)0)->m_bFormatLock == 0xcbe) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_sysinterfaceps2_size, (sizeof(ZSysInterfacePS2) == 0xcc0));
+OBM_LAYOUT_CHECK(check_sysinterfaceps2_videomode_offset, ((unsigned int)&((ZSysInterfacePS2 *)0)->m_iVideoMode == 0xb24));
+OBM_LAYOUT_CHECK(check_sysinterfaceps2_stillframe_offset, ((unsigned int)&((ZSysInterfacePS2 *)0)->m_bStillFrame == 0xb39));
+OBM_LAYOUT_CHECK(check_sysinterfaceps2_formatlock_offset, ((unsigned int)&((ZSysInterfacePS2 *)0)->m_bFormatLock == 0xcbe));
 
 #endif

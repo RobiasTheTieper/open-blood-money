@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZROOM_H
 #define OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZROOM_H
 
+#include "openblood/layout.h"
+
 #include "engine/geomsbase/ztreegroup.h"
 #include "engine/geomsbase/zrawdata.h"
 #include "engine/zstdlib/reftab.h"
@@ -40,26 +42,7 @@ struct ZNeighborRoom {
     REF *m_pGeomsInExit;              // 0x8
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
 typedef char check_zneighborroom_size[(sizeof(ZNeighborRoom) == 0xc) ? 1 : -1];
-#else
-struct SNeighborRoomFileRecord {
-    endian_uint32 lNeighbor;
-    endian_uint32 lNrGeomsInExit;
-    endian_uint32 lGeomsInExit;
-};
-
-struct SExitFileRecord {
-    V3 p1;
-    V3 p2;
-    V3 p3;
-    V3 p4;
-    endian_uint32 lNeighbor;
-    uint16 lNeighborExitIndex;
-    uint8 lControl;
-    uint8 lType;
-};
-#endif
 
 struct ZROOMLayoutCheck;
 
@@ -195,17 +178,10 @@ public:
     void GetNeighborsOffset(int &NeighborsOffset);
     void SetNeighborsOffset(const int &NeighborsOffset);
     void RemapRefs(uint32 *pRemaps, uint32 lNrPackedGeoms);
-#if !defined(OPENBLOOD_TARGET_PS2)
-    void WidenFileRecords();
-#endif
     void CalcRoomCenSizeRecur();
 
     static V3 DefaultWind;
-#if defined(OPENBLOOD_TARGET_PS2)
     static char s_DynamicGeomsBuffer[0x2000 * sizeof(uintptr)];
-#else
-    static char s_DynamicGeomsBuffer[0x2000 * sizeof(uintptr) * 4];
-#endif
     static ZPoolAllocator s_DynamicGeomsAllocator;
 
     uint32 m_lNrExits;                // 0x6c
@@ -247,14 +223,12 @@ public:
 typedef char check_zroom_exit_size[(sizeof(void *) != 4 || (sizeof(ZROOM::ZExit) == 0x38)) ? 1 : -1];
 typedef char check_zroom_size[(sizeof(void *) != 4 || (sizeof(ZROOM) == 0x13c)) ? 1 : -1];
 typedef char check_zroom_align[(sizeof(void *) != 4 || (__alignof__(ZROOM) == 4)) ? 1 : -1];
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZROOMLayoutCheck {
-    typedef char check_zroom_groupcon_offset[((unsigned int)&(((ZROOM *)0)->m_lGroupCon) == 0x28) ? 1 : -1];
-    typedef char check_zroom_roomcontrol_offset[((unsigned int)&(((ZROOM *)0)->m_lRoomControl) == 0xf0) ? 1 : -1];
-    typedef char check_zroom_environment_offset[((unsigned int)&(((ZROOM *)0)->m_pEnvironment) == 0xf4) ? 1 : -1];
-    typedef char check_zroom_wind_offset[((unsigned int)&(((ZROOM *)0)->m_vWind) == 0x130) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zroom_groupcon_offset, ((unsigned int)&(((ZROOM *)0)->m_lGroupCon) == 0x28));
+    OBM_LAYOUT_CHECK(check_zroom_roomcontrol_offset, ((unsigned int)&(((ZROOM *)0)->m_lRoomControl) == 0xf0));
+    OBM_LAYOUT_CHECK(check_zroom_environment_offset, ((unsigned int)&(((ZROOM *)0)->m_pEnvironment) == 0xf4));
+    OBM_LAYOUT_CHECK(check_zroom_wind_offset, ((unsigned int)&(((ZROOM *)0)->m_vWind) == 0x130));
 };
-#endif
 
 // ZBackdrop adds a stack array of up to 64 groups behind the ZROOM members.
 class ZBackdrop : public ZROOM {

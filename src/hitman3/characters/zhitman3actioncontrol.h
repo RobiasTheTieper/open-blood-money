@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_ZHITMAN3ACTIONCONTROL_H
 #define OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_ZHITMAN3ACTIONCONTROL_H
 
+#include "openblood/layout.h"
+
 enum EHM3ActionType {
     AT_COMBINE = 42
 };
@@ -26,10 +28,8 @@ struct SDoorInfoRequest {
     bool bLockPickable;
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_sdoorinforequest_size[(sizeof(SDoorInfoRequest) == 0x30) ? 1 : -1];
-typedef char check_sdoorinforequest_state_offset[((unsigned int)&(((SDoorInfoRequest *)0)->eDoorState) == 0) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_sdoorinforequest_size, (sizeof(SDoorInfoRequest) == 0x30));
+OBM_LAYOUT_CHECK(check_sdoorinforequest_state_offset, ((unsigned int)&(((SDoorInfoRequest *)0)->eDoorState) == 0));
 
 #include "engine/zstdlib/zstackarray.h"
 #include "common/zstl/zstlstring.h"

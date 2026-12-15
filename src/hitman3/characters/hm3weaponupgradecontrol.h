@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_HM3WEAPONUPGRADECONTROL_H
 #define OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_HM3WEAPONUPGRADECONTROL_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/geomsbase/zpropertyinfo.h"
 #include "engine/geomsbase/zgeomvalidator.h"
@@ -47,10 +49,8 @@ private:
 
 typedef char check_zhm3weaponupgradecontrol_size[(sizeof(void *) != 4 || (sizeof(ZHM3WeaponUpgradeControl) == 0x60)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZHM3WeaponUpgradeControlLayoutCheck {
-    typedef char check_zhm3weaponupgradecontrol_groups_offset[((unsigned int)&(((ZHM3WeaponUpgradeControl *)0)->m_pWeaponUgradeGroups) == 0x4c) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zhm3weaponupgradecontrol_groups_offset, ((unsigned int)&(((ZHM3WeaponUpgradeControl *)0)->m_pWeaponUgradeGroups) == 0x4c));
 };
-#endif
 
 #endif

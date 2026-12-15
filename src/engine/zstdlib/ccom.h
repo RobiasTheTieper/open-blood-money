@@ -59,14 +59,7 @@ struct ComValueInfo {
     const char *Name() const { return reinterpret_cast<const char *>(this + 1); }
     char *Data() { return reinterpret_cast<char *>(this) + lNameLen + sizeof(ComValueInfo); }
     const char *Data() const { return reinterpret_cast<const char *>(this) + lNameLen + sizeof(ComValueInfo); }
-#if !defined(OPENBLOOD_TARGET_PS2)
-    // CCom allocates these records from a byte buffer with four-byte
-    // alignment. The native pointer member would require eight, so the record
-    // is packed; its size shrinks from 24 to 16 and every access stays legal.
-} __attribute__((packed));
-#else
 };
-#endif
 
 struct REFTAB;
 class CSharedCom;
@@ -79,9 +72,6 @@ public:
     operator bool() const;
     operator int32() const;
     operator REF() const;
-#if !defined(OPENBLOOD_TARGET_PS2)
-    operator uint32() const { return static_cast<uint32>(operator REF()); }
-#endif
     operator float() const;
     operator char *() const;
 private:
@@ -100,9 +90,6 @@ public:
     virtual void SetVal(const char *pValName, bool Val, CCOMType CCT);
     virtual void SetVal(const char *pValName, char Val, CCOMType CCT);
     virtual void SetVal(const char *pValName, uint32 Val, CCOMType CCT);
-#if !defined(OPENBLOOD_TARGET_PS2)
-    void SetVal(const char *pValName, REF Val, CCOMType CCT) { SetVal(pValName, static_cast<uint32>(Val), CCT); }
-#endif
     virtual void SetVal(const char *pValName, int32 Val, CCOMType CCT);
     virtual void SetVal(const char *pValName, float Val, CCOMType CCT);
     virtual void SetVal(const char *pValName, bool Val);

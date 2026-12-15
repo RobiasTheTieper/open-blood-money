@@ -117,24 +117,6 @@ SWaterPatchInst *ZWaterManager::CheckInside(float x, float z) {
     return 0;
 }
 
-#if !defined(OPENBLOOD_TARGET_PS2)
-bool ZWaterManager::CrossesSurface(const float *start, const float *end) const {
-    for (int i = 0; i < m_iNumPatches; ++i) {
-        const SWaterPatchInst &patch = *m_pPatches[i];
-        float height = patch.fYPos;
-        if ((start[1] < height && end[1] < height) || (start[1] > height && end[1] > height))
-            continue;
-        float dy = end[1] - start[1];
-        float t = dy != 0.0f ? (height - start[1]) / dy : 1.0f;
-        float x = start[0] + t * (end[0] - start[0]);
-        float z = start[2] + t * (end[2] - start[2]);
-        if (x >= patch.fXPos && x <= patch.fXPos + patch.iXsegs * patch.fSegSizeX && z >= patch.fZPos && z <= patch.fZPos + patch.iZsegs * patch.fSegSizeZ)
-            return true;
-    }
-    return false;
-}
-#endif
-
 // 0x0013ef88: ZWaterManager::AddDefaultRipple (104 bytes)
 void ZWaterManager::AddDefaultRipple(float fCx, float fCy, float fCz, uint32 lGroupID, bool bSlomo) {
     float fAmplitude = bSlomo ? g_wfAmplitude1 : g_wfAmplitude2;
@@ -190,7 +172,6 @@ OBM_FN void ZWaterManager::FrameUpdate(float fTime) {
         p->pSineWaves[1].fR = p->pSineWavesSpeed[1] * p->pSineWavesFreq[1] * fTime;
         p->pSineWaves[2].fR = p->pSineWavesSpeed[2] * p->pSineWavesFreq[2] * fTime;
         p->pSineWaves[3].fR = p->pSineWavesSpeed[3] * p->pSineWavesFreq[3] * fTime;
-#if defined(OPENBLOOD_TARGET_PS2)
         ZVifChain1 Chain(p->pRippleChainStart, p->u32RippleChainSize >> 4);
         Chain.Reset();
         if (p->iRipples) {
@@ -208,7 +189,6 @@ OBM_FN void ZWaterManager::FrameUpdate(float fTime) {
         Chain.Add32(0);
         Chain.Add64(0);
         Chain.EndPacket();
-#endif
     }
 }
 
@@ -238,4 +218,3 @@ int ZWaterManager::UpdateRippleInfo(SWaterPatchInst *p) {
     }
     return p->iRipples;
 }
-

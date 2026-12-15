@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_ZSTDLIB_REFTAB_H
 #define OPENBLOOD_INCLUDE_ENGINE_ZSTDLIB_REFTAB_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 
 struct TabBlk {
@@ -71,13 +73,11 @@ public:
     int32 EleSize;                   // 0x18
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_reftab_size[(sizeof(REFTAB) == 0x1c) ? 1 : -1];
-typedef char check_reftab_align[(__alignof__(REFTAB) == 4) ? 1 : -1];
-typedef char check_reftab_refs_per_block_offset[(((char *)&((REFTAB *)0)->m_lRefsPrBlk - (char *)0) == 0x0c) ? 1 : -1];
-typedef char check_reftab_ele_count_offset[(((char *)&((REFTAB *)0)->EleCount - (char *)0) == 0x14) ? 1 : -1];
-typedef char check_reftab_ele_size_offset[(((char *)&((REFTAB *)0)->EleSize - (char *)0) == 0x18) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_reftab_size, (sizeof(REFTAB) == 0x1c));
+OBM_LAYOUT_CHECK(check_reftab_align, (__alignof__(REFTAB) == 4));
+OBM_LAYOUT_CHECK(check_reftab_refs_per_block_offset, (((char *)&((REFTAB *)0)->m_lRefsPrBlk - (char *)0) == 0x0c));
+OBM_LAYOUT_CHECK(check_reftab_ele_count_offset, (((char *)&((REFTAB *)0)->EleCount - (char *)0) == 0x14));
+OBM_LAYOUT_CHECK(check_reftab_ele_size_offset, (((char *)&((REFTAB *)0)->EleSize - (char *)0) == 0x18));
 
 // Reference table with its first block stored inside the object. The STABS
 // record gives a 0xac-byte object: the 0x1c-byte REFTAB base followed by the
@@ -143,11 +143,9 @@ typedef char check_staticreftab_size[(sizeof(void *) != 4 || (sizeof(STATICREFTA
 typedef char check_staticreftab_align[(sizeof(void *) != 4 || (__alignof__(STATICREFTAB) == 4)) ? 1 : -1];
 
 // Compile-time ABI check for the protected free-stack pointer.
-#if defined(OPENBLOOD_TARGET_PS2)
 struct STATICREFTABChecks {
-    typedef char check_staticreftab_free_stack_offset[(((char *)&((STATICREFTAB *)0)->m_pFreeStack - (char *)0) == 0x1c) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_staticreftab_free_stack_offset, (((char *)&((STATICREFTAB *)0)->m_pFreeStack - (char *)0) == 0x1c));
 };
-#endif
 
 // Doubly linked node header used by the linked reference tables. The
 // LINKREFTAB constructor at 0x0011839c clears the head, tail and free-stack
@@ -172,10 +170,8 @@ typedef char check_refrun_align[(sizeof(void *) != 4 || (__alignof__(RefRun) == 
 
 struct RefRunChecks {
     typedef char check_refrun_run_ptr_offset[(((char *)&((RefRun *)0)->_RunPtr - (char *)0) == 0x00) ? 1 : -1];
-#if defined(OPENBLOOD_TARGET_PS2)
-    typedef char check_refrun_run_cou_offset[(((char *)&((RefRun *)0)->_RunCou - (char *)0) == 0x04) ? 1 : -1];
-    typedef char check_refrun_run_dir_offset[(((char *)&((RefRun *)0)->_RunDir - (char *)0) == 0x08) ? 1 : -1];
-#endif
+    OBM_LAYOUT_CHECK(check_refrun_run_cou_offset, (((char *)&((RefRun *)0)->_RunCou - (char *)0) == 0x04));
+    OBM_LAYOUT_CHECK(check_refrun_run_dir_offset, (((char *)&((RefRun *)0)->_RunDir - (char *)0) == 0x08));
 };
 
 // Fixed trailer at the end of every LINKSORTREFTAB element. The element body
@@ -194,9 +190,7 @@ typedef char check_linksorttail_align[(sizeof(void *) != 4 || (__alignof__(LinkS
 
 struct LinkSortTailChecks {
     typedef char check_linksorttail_sort_offset[(((char *)&((LinkSortTail *)0)->fSort - (char *)0) == 0x00) ? 1 : -1];
-#if defined(OPENBLOOD_TARGET_PS2)
-    typedef char check_linksorttail_links_offset[(((char *)&((LinkSortTail *)0)->Links - (char *)0) == 0x04) ? 1 : -1];
-#endif
+    OBM_LAYOUT_CHECK(check_linksorttail_links_offset, (((char *)&((LinkSortTail *)0)->Links - (char *)0) == 0x04));
 };
 
 struct STRREFTAB : REFTAB {
@@ -270,13 +264,11 @@ protected:
 typedef char check_linkreftab_size[(sizeof(void *) != 4 || (sizeof(LINKREFTAB) == 0x28)) ? 1 : -1];
 typedef char check_linkreftab_align[(sizeof(void *) != 4 || (__alignof__(LINKREFTAB) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct LINKREFTABChecks {
-    typedef char check_linkreftab_first_offset[(((char *)&((LINKREFTAB *)0)->First - (char *)0) == 0x1c) ? 1 : -1];
-    typedef char check_linkreftab_last_offset[(((char *)&((LINKREFTAB *)0)->Last - (char *)0) == 0x20) ? 1 : -1];
-    typedef char check_linkreftab_free_stack_offset[(((char *)&((LINKREFTAB *)0)->FreeStack - (char *)0) == 0x24) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_linkreftab_first_offset, (((char *)&((LINKREFTAB *)0)->First - (char *)0) == 0x1c));
+    OBM_LAYOUT_CHECK(check_linkreftab_last_offset, (((char *)&((LINKREFTAB *)0)->Last - (char *)0) == 0x20));
+    OBM_LAYOUT_CHECK(check_linkreftab_free_stack_offset, (((char *)&((LINKREFTAB *)0)->FreeStack - (char *)0) == 0x24));
 };
-#endif
 
 // Linked table kept in sort order. The constructor at 0x00118dd4 clears the
 // extra cursor at 0x28, which AddSort (0x00118f2c) uses as the element it
@@ -304,11 +296,9 @@ protected:
 typedef char check_linksortreftab_size[(sizeof(void *) != 4 || (sizeof(LINKSORTREFTAB) == 0x2c)) ? 1 : -1];
 typedef char check_linksortreftab_align[(sizeof(void *) != 4 || (__alignof__(LINKSORTREFTAB) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct LINKSORTREFTABChecks {
-    typedef char check_linksortreftab_last_add_sort_offset[(((char *)&((LINKSORTREFTAB *)0)->m_pLastAddSort - (char *)0) == 0x28) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_linksortreftab_last_add_sort_offset, (((char *)&((LINKSORTREFTAB *)0)->m_pLastAddSort - (char *)0) == 0x28));
 };
-#endif
 
 // Allocator of reference values. The virtual methods follow the 12 slots of
 // the ALLOCREF vtable at 0x0054f8b0.
@@ -368,13 +358,11 @@ private:
 typedef char check_zallocindex_size[(sizeof(void *) != 4 || (sizeof(ZAllocIndex) == 0x14)) ? 1 : -1];
 typedef char check_zallocindex_align[(sizeof(void *) != 4 || (__alignof__(ZAllocIndex) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZAllocIndexLayoutCheck {
-    typedef char check_zallocindex_array_offset[((unsigned int)&(((ZAllocIndex *)0)->m_pArray) == 0x04) ? 1 : -1];
-    typedef char check_zallocindex_nr_elements_offset[((unsigned int)&(((ZAllocIndex *)0)->m_lNrElements) == 0x08) ? 1 : -1];
-    typedef char check_zallocindex_first_free_index_offset[((unsigned int)&(((ZAllocIndex *)0)->m_lFirstFreeIndex) == 0x0c) ? 1 : -1];
-    typedef char check_zallocindex_active_count_offset[((unsigned int)&(((ZAllocIndex *)0)->m_lActiveCount) == 0x10) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zallocindex_array_offset, ((unsigned int)&(((ZAllocIndex *)0)->m_pArray) == 0x04));
+    OBM_LAYOUT_CHECK(check_zallocindex_nr_elements_offset, ((unsigned int)&(((ZAllocIndex *)0)->m_lNrElements) == 0x08));
+    OBM_LAYOUT_CHECK(check_zallocindex_first_free_index_offset, ((unsigned int)&(((ZAllocIndex *)0)->m_lFirstFreeIndex) == 0x0c));
+    OBM_LAYOUT_CHECK(check_zallocindex_active_count_offset, ((unsigned int)&(((ZAllocIndex *)0)->m_lActiveCount) == 0x10));
 };
-#endif
 
 #endif

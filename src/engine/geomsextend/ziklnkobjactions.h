@@ -34,11 +34,7 @@ public:
     static void *operator new(size_t size) { return s_LinkActionPool.Alloc(size); }
     static void operator delete(void *pAction) { s_LinkActionPool.Free(pAction); }
 
-#if defined(OPENBLOOD_TARGET_PS2)
     static char s_LinkActionBuffer[0x2000 * sizeof(uintptr)];
-#else
-    static char s_LinkActionBuffer[0x2000 * sizeof(uintptr) * 4];
-#endif
     static ZPoolAllocator s_LinkActionPool;
 
 protected:

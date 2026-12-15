@@ -1,0 +1,128 @@
+--- a/engine/collision/octreecompiled.cpp
++++ b/engine/collision/octreecompiled.cpp
+@@ -5,6 +5,7 @@
+ #include "engine/system/_ps2/mmi.h"
+ 
+ extern "C" void OctreeCompiled_CheckCube(SRecurseInfoCompiled *pInfo, CheckCubeAsm *pCube);
++extern "C" bool CheckLineOct(SRecurseInfoCompiled *pInfo, const float *pA, const float *pB, const int *pBox);
+ 
+ // 0x00156d60: ZNodeCompiled::RemapObjects (200 bytes)
+ void ZNodeCompiled::RemapObjects(SRecurseInfoRemap *pInfo) {
+@@ -284,102 +285,7 @@
+     bbox[4] = imay - OCTREE_COORDINATE_BIAS;
+     bbox[5] = imaz - OCTREE_COORDINATE_BIAS;
+     bool bHit;
+-    __asm__ __volatile__(
+-        ".set noreorder\n\t"
+-        "lwc1 $f0, 0x0(%[pA])\n\t"
+-        "lwc1 $f1, 0x4(%[pA])\n\t"
+-        "lwc1 $f2, 0x8(%[pA])\n\t"
+-        "lwc1 $f3, 0x0(%[pB])\n\t"
+-        "lwc1 $f4, 0x4(%[pB])\n\t"
+-        "lwc1 $f5, 0x8(%[pB])\n\t"
+-        "addiu $29, $29, -0x70\n\t"
+-        "sq $20, 0x0($29)\n\t"
+-        "sq $21, 0x10($29)\n\t"
+-        "sq $22, 0x20($29)\n\t"
+-        "sq $23, 0x30($29)\n\t"
+-        "sq $24, 0x40($29)\n\t"
+-        "sq $25, 0x50($29)\n\t"
+-        "sq $31, 0x60($29)\n\t"
+-        "por $17, $0, %[uArray]\n\t"
+-        "sub.s $f3, $f3, $f0\n\t"
+-        "sub.s $f4, $f4, $f1\n\t"
+-        "sub.s $f5, $f5, $f2\n\t"
+-        "ori $4, $0, 0x8000\n\t"
+-        "ori $5, $0, 0x8000\n\t"
+-        "ori $6, $0, 0x8000\n\t"
+-        "lui $7, 0x1\n\t"
+-        "lui $9, 0xFFFF\n\t"
+-        "ori $9, $9, 0xFFFF\n\t"
+-        "pcpyud $8, $17, $0\n\t"
+-        "and $8, $9, $8\n\t"
+-        "lwc1 $f31, 0x0($8)\n\t"
+-        "lw $8, 0x0(%[pBox])\n\t"
+-        "lw $9, 0x4(%[pBox])\n\t"
+-        "lw $10, 0x8(%[pBox])\n\t"
+-        "lw $11, 0xC(%[pBox])\n\t"
+-        "lw $12, 0x10(%[pBox])\n\t"
+-        "lw $13, 0x14(%[pBox])\n\t"
+-        "daddu $25, %[pNodes], $0\n\t"
+-        "andi $16, $10, 0xFFFF\n\t"
+-        "andi $24, $9, 0xFFFF\n\t"
+-        "dsll32 $16, $16, 0\n\t"
+-        "andi $15, $8, 0xFFFF\n\t"
+-        "dsll $24, $24, 16\n\t"
+-        "or $16, $16, $15\n\t"
+-        "or $16, $16, $24\n\t"
+-        "andi $24, $13, 0xFFFF\n\t"
+-        "andi $15, $12, 0xFFFF\n\t"
+-        "dsll32 $24, $24, 0\n\t"
+-        "dsll $15, $15, 16\n\t"
+-        "or $24, $15, $24\n\t"
+-        "andi $15, $11, 0xFFFF\n\t"
+-        "or $24, $15, $24\n\t"
+-        "dsll $24, $24, 16\n\t"
+-        "pcpyld $16, $24, $16\n\t"
+-        "lui $24, 0xFFFF\n\t"
+-        "dsrl32 $24, $24, 0\n\t"
+-        "ori $18, $0, 0x8000\n\t"
+-        "daddu $20, $9, $18\n\t"
+-        "daddu $15, $8, $18\n\t"
+-        "and $20, $20, $24\n\t"
+-        "and $15, $15, $24\n\t"
+-        "dsll32 $20, $20, 0\n\t"
+-        "or $20, $15, $20\n\t"
+-        "daddu $15, $10, $18\n\t"
+-        "pcpyld $20, $15, $20\n\t"
+-        "daddu $21, $12, $18\n\t"
+-        "daddu $15, $11, $18\n\t"
+-        "and $21, $21, $24\n\t"
+-        "and $15, $15, $24\n\t"
+-        "dsll32 $21, $21, 0\n\t"
+-        "or $21, $15, $21\n\t"
+-        "daddu $15, $13, $18\n\t"
+-        "pcpyld $21, $15, $21\n\t"
+-        "addiu $15, $0, -0x8000\n\t"
+-        "andi $15, $15, 0xFFFF\n\t"
+-        "pcpyh $18, $15\n\t"
+-        "dsll $18, $18, 16\n\t"
+-        "pcpyh $15, $15\n\t"
+-        "pcpyld $18, $15, $18\n\t"
+-        "jal CheckLineOct\n\t"
+-        "mtsah $0, 0x1\n\t"
+-        "lq $20, 0x0($29)\n\t"
+-        "lq $21, 0x10($29)\n\t"
+-        "lq $22, 0x20($29)\n\t"
+-        "lq $23, 0x30($29)\n\t"
+-        "lq $24, 0x40($29)\n\t"
+-        "lq $25, 0x50($29)\n\t"
+-        "lq $31, 0x60($29)\n\t"
+-        "addiu $29, $29, 0x70\n\t"
+-        "andi %[bHit], $18, 0x1\n\t"
+-        ".set reorder"
+-        : [bHit] "=&r"(bHit)
+-        : [pA] "r"(tA), [pB] "r"(tB), [pBox] "r"(bbox), [uArray] "r"(*reinterpret_cast<uint128 *>(Array)), [pNodes] "r"(pInfo->pxBasePtrNodes)
+-        : "memory", "$2", "$3", "$4", "$5", "$6", "$7", "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15",
+-        "$16", "$17", "$18", "$19",
+-        "$f0", "$f1", "$f2", "$f3", "$f4", "$f5", "$f6", "$f7", "$f8", "$f9", "$f10", "$f11",
+-        "$f12", "$f13", "$f14", "$f15", "$f16", "$f17", "$f18", "$f19",
+-        "$f20", "$f21", "$f22", "$f23", "$f24", "$f25", "$f26", "$f27", "$f28", "$f29", "$f30", "$f31");
++    bHit = CheckLineOct(pInfo, tA, tB, bbox);
+     return bHit;
+ }
+ 
+--- a/engine/collision/old/zcollisionbaseold.cpp
++++ b/engine/collision/old/zcollisionbaseold.cpp
+@@ -232,8 +232,10 @@
+     m_bUniqueInfoLoaded = true;
+ }
+ 
++typedef char check_packed_colitree_fits[(sizeof(ZOctreeCompiled) <= 0x20) ? 1 : -1];
++
+ static inline ZOctreeCompiled *PackedColiTree(char *pTreeSlot) {
+-    return reinterpret_cast<ZOctreeCompiled *>(pTreeSlot);
++    return reinterpret_cast<ZOctreeCompiled *>(pTreeSlot - sizeof(endian_uint32));
+ }
+ 
+ static inline ZOctree *GetColiOctree(uint32 lColiId) {

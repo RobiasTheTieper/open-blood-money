@@ -4153,9 +4153,6 @@ void ZActor::SetNumOfTransitions(int iSetNr, int nNum) {
 // 0x001a9308: global destructors keyed to g_lShowPath (28 bytes)
 
 // 0x00443244: ISerializerStream::Exchange<char> (72 bytes)
-#if !defined(OPENBLOOD_TARGET_PS2) && !defined(OPENBLOOD_HOST_TEST)
-template void ISerializerStream::Exchange<char>(const char *, char &);
-#endif
 
 // 0x0044328c: PullToValue<float> (76 bytes)
 template <class T> bool PullToValue(T &ResVal, const T SrcVal, const T DestVal, const T Delta) {
@@ -4528,4 +4525,3 @@ template ZGEOM *ZFactoryProducer<ZActor>::Create(ZGEOMCLASSINFO &);
 #if !defined(OPENBLOOD_HOST_TEST)
 template ZActor *znew_placement<ZActor, const char *, ZBaseGeom *>(void *, const char *, ZBaseGeom *);
 #endif
-

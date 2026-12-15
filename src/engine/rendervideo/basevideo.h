@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_RENDERVIDEO_BASEVIDEO_H
 #define OPENBLOOD_INCLUDE_ENGINE_RENDERVIDEO_BASEVIDEO_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/zstdlib/reftab.h"
 #include "engine/zstdlib/zstring.h"
@@ -87,22 +89,20 @@ typedef char check_zbasevideo_align[(__alignof__(ZBaseVideo) == 8) ? 1 : -1];
 // object address keeps GCC 3.2 from diagnosing the null-member offset idiom.
 #define OPENBLOOD_MEMBER_OFFSET(type, member) \
     (static_cast<unsigned int>((char *)&(((type *)0x1000)->member) - (char *)0x1000))
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZBaseVideoLayoutCheck {
-    typedef char check_zbasevideo_num_subtitles_offset[(OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_iNumSubtitles) == 0x04) ? 1 : -1];
-    typedef char check_zbasevideo_subtitles_offset[(OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_pSubtitles) == 0x0c) ? 1 : -1];
-    typedef char check_zbasevideo_disabled_cameras_offset[(OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_rtDisabledCameras) == 0x10) ? 1 : -1];
-    typedef char check_zbasevideo_folder_offset[(OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_sSubtitleFolder) == 0x2c) ? 1 : -1];
-    typedef char check_zbasevideo_filename_offset[(OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_szFileName) == 0xac) ? 1 : -1];
-    typedef char check_zbasevideo_vmode_offset[(OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_eVMode) == 0x1ac) ? 1 : -1];
-    typedef char check_zbasevideo_initialized_offset[(OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_bInitialized) == 0x1b0) ? 1 : -1];
-    typedef char check_zbasevideo_write_demo_offset[(OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_bWriteDemoOnScreen) == 0x1b1) ? 1 : -1];
-    typedef char check_zbasevideo_eof_offset[(OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_bEOF) == 0x1b2) ? 1 : -1];
-    typedef char check_zbasevideo_frame_interval_offset[(OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_lRemMaxFrameInterval) == 0x1b4) ? 1 : -1];
-    typedef char check_zbasevideo_video_size_offset[(OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_lVideoSize) == 0x1b8) ? 1 : -1];
-    typedef char check_zbasevideo_resolution_offset[(OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_lResolution) == 0x1c8) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zbasevideo_num_subtitles_offset, (OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_iNumSubtitles) == 0x04));
+    OBM_LAYOUT_CHECK(check_zbasevideo_subtitles_offset, (OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_pSubtitles) == 0x0c));
+    OBM_LAYOUT_CHECK(check_zbasevideo_disabled_cameras_offset, (OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_rtDisabledCameras) == 0x10));
+    OBM_LAYOUT_CHECK(check_zbasevideo_folder_offset, (OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_sSubtitleFolder) == 0x2c));
+    OBM_LAYOUT_CHECK(check_zbasevideo_filename_offset, (OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_szFileName) == 0xac));
+    OBM_LAYOUT_CHECK(check_zbasevideo_vmode_offset, (OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_eVMode) == 0x1ac));
+    OBM_LAYOUT_CHECK(check_zbasevideo_initialized_offset, (OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_bInitialized) == 0x1b0));
+    OBM_LAYOUT_CHECK(check_zbasevideo_write_demo_offset, (OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_bWriteDemoOnScreen) == 0x1b1));
+    OBM_LAYOUT_CHECK(check_zbasevideo_eof_offset, (OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_bEOF) == 0x1b2));
+    OBM_LAYOUT_CHECK(check_zbasevideo_frame_interval_offset, (OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_lRemMaxFrameInterval) == 0x1b4));
+    OBM_LAYOUT_CHECK(check_zbasevideo_video_size_offset, (OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_lVideoSize) == 0x1b8));
+    OBM_LAYOUT_CHECK(check_zbasevideo_resolution_offset, (OPENBLOOD_MEMBER_OFFSET(ZBaseVideo, m_lResolution) == 0x1c8));
 };
-#endif
 #undef OPENBLOOD_MEMBER_OFFSET
 
 #endif

@@ -1640,7 +1640,3 @@ template ZBaseConRout *ZFactoryProducer<ZContainerMenu>::Create(ZROUTCLASSINFO &
 // 0x0046a4a0: CWinEvent<ZWINDOW>::~CWinEvent (64 bytes)
 
 // 0x0046a4e0: CWinEvent<ZWINDOW>::~CWinEvent (36 bytes)
-
-#if !defined(OPENBLOOD_TARGET_PS2)
-void ZActionMenuBase::UpdateEntryList() {}
-#endif

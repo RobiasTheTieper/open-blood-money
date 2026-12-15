@@ -2,17 +2,12 @@
 #define OPENBLOOD_INCLUDE_ENGINE_ANIMATION_STREAMPACKER_H
 
 #include "openblood/engine_types.h"
-#include "engine/system/scratchpad.h"
 
 namespace StreamPacker {
 
-#if defined(OPENBLOOD_TARGET_PS2)
 enum EStreamPackerScratchpad {
     SPR_SAMPLE_SINK = 0x70002fd0
 };
-#else
-unsigned char *const SPR_SAMPLE_SINK = g_Scratchpad + 0x2fd0;
-#endif
 
 struct BlockCache {
     int16 m_Block;                                // 0x0

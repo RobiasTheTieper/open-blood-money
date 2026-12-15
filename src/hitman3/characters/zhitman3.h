@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_ZHITMAN3_H
 #define OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_ZHITMAN3_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/geomsbase/zpropertyinfo.h"
 #include "engine/geomsextend/zplayer.h"
@@ -772,11 +774,7 @@ public:
     ESecurityZone GetCurrentZone();
     void GetSpeedModifier(float *v0);
     bool CheckActionQueueForId(uint32 iID);
-#if defined(OPENBLOOD_TARGET_PS2)
     inline bool IsLockpicking();
-#else
-    bool IsLockpicking();
-#endif
     void DeactivateDeathSequencePostFilter();
     void ActivateDeathSequencePostFilter();
     static ZMSG g_msgHitmanAboutToDie;
@@ -1366,29 +1364,25 @@ public:
 typedef char check_zhitman3_size[(sizeof(void *) != 4 || (sizeof(ZHitman3) == 0x1400)) ? 1 : -1];
 
 #define OPENBLOOD_ZHITMAN3_OFFSET(member) ((unsigned int)&(((ZHitman3 *)0)->member))
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zhitman3_turn_offset[(OPENBLOOD_ZHITMAN3_OFFSET(m_vTurn) == 0x73c) ? 1 : -1];
-typedef char check_zhitman3_move_speed_offset[(OPENBLOOD_ZHITMAN3_OFFSET(m_vMoveSpeed) == 0x74c) ? 1 : -1];
-typedef char check_zhitman3_inventory_list_msg_offset[(OPENBLOOD_ZHITMAN3_OFFSET(m_msgGetInventoryListPtr) == 0x788) ? 1 : -1];
-typedef char check_zhitman3_status_extended_offset[(OPENBLOOD_ZHITMAN3_OFFSET(m_CurrentStatusExtended) == 0xb14) ? 1 : -1];
-typedef char check_zhitman3_turn_speed_offset[(OPENBLOOD_ZHITMAN3_OFFSET(m_fTurnSpeed) == 0xf50) ? 1 : -1];
-typedef char check_zhitman3_escort_offset[(OPENBLOOD_ZHITMAN3_OFFSET(m_pEscort) == 0xfd4) ? 1 : -1];
-typedef char check_zhitman3_human_shield_target_offset[(OPENBLOOD_ZHITMAN3_OFFSET(m_pHumanShieldTarget) == 0x1000) ? 1 : -1];
-typedef char check_zhitman3_planted_bombs_offset[(OPENBLOOD_ZHITMAN3_OFFSET(m_PlantedBombs) == 0x1268) ? 1 : -1];
-typedef char check_zhitman3_custom_zone_offset[(OPENBLOOD_ZHITMAN3_OFFSET(m_eCustomZone) == 0x1288) ? 1 : -1];
-typedef char check_zhitman3_post_filter_offset[(OPENBLOOD_ZHITMAN3_OFFSET(m_pPostFilterAnimDeathSequence) == 0x13c4) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zhitman3_turn_offset, (OPENBLOOD_ZHITMAN3_OFFSET(m_vTurn) == 0x73c));
+OBM_LAYOUT_CHECK(check_zhitman3_move_speed_offset, (OPENBLOOD_ZHITMAN3_OFFSET(m_vMoveSpeed) == 0x74c));
+OBM_LAYOUT_CHECK(check_zhitman3_inventory_list_msg_offset, (OPENBLOOD_ZHITMAN3_OFFSET(m_msgGetInventoryListPtr) == 0x788));
+OBM_LAYOUT_CHECK(check_zhitman3_status_extended_offset, (OPENBLOOD_ZHITMAN3_OFFSET(m_CurrentStatusExtended) == 0xb14));
+OBM_LAYOUT_CHECK(check_zhitman3_turn_speed_offset, (OPENBLOOD_ZHITMAN3_OFFSET(m_fTurnSpeed) == 0xf50));
+OBM_LAYOUT_CHECK(check_zhitman3_escort_offset, (OPENBLOOD_ZHITMAN3_OFFSET(m_pEscort) == 0xfd4));
+OBM_LAYOUT_CHECK(check_zhitman3_human_shield_target_offset, (OPENBLOOD_ZHITMAN3_OFFSET(m_pHumanShieldTarget) == 0x1000));
+OBM_LAYOUT_CHECK(check_zhitman3_planted_bombs_offset, (OPENBLOOD_ZHITMAN3_OFFSET(m_PlantedBombs) == 0x1268));
+OBM_LAYOUT_CHECK(check_zhitman3_custom_zone_offset, (OPENBLOOD_ZHITMAN3_OFFSET(m_eCustomZone) == 0x1288));
+OBM_LAYOUT_CHECK(check_zhitman3_post_filter_offset, (OPENBLOOD_ZHITMAN3_OFFSET(m_pPostFilterAnimDeathSequence) == 0x13c4));
 #undef OPENBLOOD_ZHITMAN3_OFFSET
 
 typedef char check_zhitman3_align[(__alignof__(ZHitman3) == 8) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zhm3inputcontrol_size[(sizeof(ZHM3InputControl) == 0x1c) ? 1 : -1];
-typedef char check_zhm3movementcontrol_size[(sizeof(ZHM3MovementControl) == 0x48) ? 1 : -1];
-typedef char check_zhm3weaponscontrol_size[(sizeof(ZHM3WeaponsControl) == 0x50) ? 1 : -1];
-typedef char check_zhm3inventory_size[(sizeof(ZHM3Inventory) == 0xc) ? 1 : -1];
-typedef char check_zhm3actioncontrol_size[(sizeof(ZHM3ActionControl) == 0x324) ? 1 : -1];
-typedef char check_zhm3hmas_dressquality_offset[(((char *)&((ZHM3HmAs *)0)->m_eDressQuality - (char *)0) == 0x70) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zhm3inputcontrol_size, (sizeof(ZHM3InputControl) == 0x1c));
+OBM_LAYOUT_CHECK(check_zhm3movementcontrol_size, (sizeof(ZHM3MovementControl) == 0x48));
+OBM_LAYOUT_CHECK(check_zhm3weaponscontrol_size, (sizeof(ZHM3WeaponsControl) == 0x50));
+OBM_LAYOUT_CHECK(check_zhm3inventory_size, (sizeof(ZHM3Inventory) == 0xc));
+OBM_LAYOUT_CHECK(check_zhm3actioncontrol_size, (sizeof(ZHM3ActionControl) == 0x324));
+OBM_LAYOUT_CHECK(check_zhm3hmas_dressquality_offset, (((char *)&((ZHM3HmAs *)0)->m_eDressQuality - (char *)0) == 0x70));
 
 #endif

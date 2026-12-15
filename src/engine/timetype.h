@@ -10,13 +10,7 @@ struct TIMETYPE {
     int32 secs;
     TIMETYPE() { secs = 0; }
     TIMETYPE(const TIMETYPE &value) { secs = value.secs; }
-#if defined(OPENBLOOD_TARGET_PS2)
     TIMETYPE(int value) { secs = value << 10; }
-#else
-    // Fixed-point seconds; the EE shifts the bit pattern, which is undefined
-    // in C for negative values.
-    TIMETYPE(int value) { secs = static_cast<int32>(static_cast<uint32>(value) << 10); }
-#endif
     TIMETYPE(float value) { secs = convert(value); }
     int32 convert(float value) { return static_cast<int32>(value * 1024.0f); }
     const TIMETYPE operator+(const TIMETYPE &value) const {

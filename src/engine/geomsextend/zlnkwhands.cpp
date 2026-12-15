@@ -931,11 +931,7 @@ int32 ZLNKWHANDS::ClassCommand(ZMSG Msg, void *pData) {
         return 0;
     }
     if (Msg == m_msgUseItem) {
-#if defined(OPENBLOOD_TARGET_PS2)
         REFTAB32 *pItems = reinterpret_cast<REFTAB32 *>(static_cast<int32>(CComRead(static_cast<CSharedCom *>(pData), "lItems")));
-#else
-        REFTAB32 *pItems = reinterpret_cast<REFTAB32 *>(static_cast<REF>(CComRead(static_cast<CSharedCom *>(pData), "lItems")));
-#endif
         int32 lType = static_cast<int32>(CComRead(static_cast<CSharedCom *>(pData), "lItemType"));
         if (pItems && pItems->Count()) {
             REF rUseItem1 = pItems->GetRefNr(0);
@@ -1290,12 +1286,7 @@ void ZLNKWHANDS::UseItem(ZItem *pZItem, int32 lType) {
         Items.Add(pZItem->GetRef());
     else
         Items.Add(0);
-#if defined(OPENBLOOD_TARGET_PS2)
     Com.SetVal("lItems", reinterpret_cast<int32>(&Items));
-#else
-    REFTAB32 *pItems = &Items;
-    Com.CSharedCom::AddValOfType("lItems", CCOM_FORMAT_int32, CCOM_TYPE_INT32, reinterpret_cast<const char *>(&pItems), sizeof(pItems));
-#endif
     Com.SetVal("lItemType", lType);
     ClassCommand(static_cast<ZMSG>(m_msgUseItem.m_MessageID), &Com);
 }
@@ -1889,4 +1880,3 @@ template ZGEOM *ZFactoryProducer<ZLNKWHANDS>::Create(ZGEOMCLASSINFO &);
 
 // 0x00444cfc: znew_placement<ZLNKWHANDS, char const*, ZBaseGeom*> (48 bytes)
 template ZLNKWHANDS *znew_placement<ZLNKWHANDS, const char *, ZBaseGeom *>(void *, const char *, ZBaseGeom *);
-

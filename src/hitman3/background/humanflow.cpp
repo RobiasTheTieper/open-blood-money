@@ -1915,11 +1915,7 @@ void ZHFlow::VisibleUpdateEnd() {
         m_pAnimations[0]->m_bLocked = true;
     if (m_pAnimations[1])
         m_pAnimations[1]->m_bLocked = true;
-#if defined(OPENBLOOD_TARGET_PS2)
     static_cast<ZRenderPS2 *>(g_pSysInterface->WindowFirst)->AddFlipCallBack(FlipCallBack, this);
-#else
-    AddRenderFlipCallBack(FlipCallBack, this);
-#endif
 }
 
 // 0x002c5a38: ZHFlow::ResetBones (88 bytes)
@@ -3445,4 +3441,3 @@ template ZMardiGrassHFlow *znew_placement<ZMardiGrassHFlow, const char *, ZBaseG
 
 // 0x0045cc58: znew_placement<ZHFlowM11, char const*, ZBaseGeom*> (48 bytes)
 template ZHFlowM11 *znew_placement<ZHFlowM11, const char *, ZBaseGeom *>(void *, const char *, ZBaseGeom *);
-

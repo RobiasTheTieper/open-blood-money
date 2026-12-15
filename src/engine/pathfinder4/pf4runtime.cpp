@@ -1,3 +1,4 @@
+#include "openblood/replaceable.h"
 #include "engine/pathfinder4/pf4runtime.h"
 #include "engine/system/sqrt.h"
 #include "engine/system/abs.h"
@@ -623,34 +624,7 @@ PF4RunTime::ZData::~ZData() {
     delete[] m_pNodeData;
     delete[] m_BlockStack;
     delete[] m_DataRefs;
-#if !defined(OPENBLOOD_TARGET_PS2)
-    delete[] m_pComponents;
-#endif
 }
-
-#if !defined(OPENBLOOD_TARGET_PS2)
-static PF4RunTime::ZComponent *WidenComponents(const PF4RunTime::SComponentFileRecord *pRecords, int iCount) {
-    if (!pRecords) {
-        return 0;
-    }
-    PF4RunTime::ZComponent *pComponents = new PF4RunTime::ZComponent[iCount];
-    for (int i = 0; i != iCount; i++) {
-        const PF4RunTime::SComponentFileRecord *pRecord = &pRecords[i];
-        PF4RunTime::ZComponent *pComponent = &pComponents[i];
-        pComponent->m_Corners = pRecord->m_Corners;
-        pComponent->m_SubNodes = pRecord->m_SubNodes;
-        pComponent->m_ObstacleIds = pRecord->m_ObstacleIds;
-        pComponent->PADDING = pRecord->PADDING;
-        pComponent->m_MetaNodes = 0;
-        pComponent->m_Graph = pRecord->m_Graph;
-        pComponent->m_FirstCorner = pRecord->m_FirstCorner;
-        pComponent->m_FirstSubNode = pRecord->m_FirstSubNode;
-        pComponent->m_FirstObstacleId = pRecord->m_FirstObstacleId;
-        pComponent->m_FirstHeightTree = pRecord->m_FirstHeightTree;
-    }
-    return pComponents;
-}
-#endif
 
 enum {
     COMPONENT_VISITED_WORD_BITS = sizeof(uint32) * 8,
@@ -699,11 +673,7 @@ void *PF4RunTime::ZData::LoadDataBlock(void *data) {
     m_pSplitTrees = static_cast<ZSplitTree *>(GetArray(data, m_iSplitTreeCount * sizeof(ZSplitTree)));
     m_pHeightTrees = static_cast<ZSplitTree *>(GetArray(data, m_iHeightTreeCount * sizeof(ZSplitTree)));
     m_pPlaneEquations = static_cast<ZPlaneEquation *>(GetArray(data, m_iPlaneEquationCount * sizeof(ZPlaneEquation)));
-#if defined(OPENBLOOD_TARGET_PS2)
     m_pComponents = static_cast<ZComponent *>(GetArray(data, m_iComponentCount * sizeof(ZComponent)));
-#else
-    m_pComponents = WidenComponents(static_cast<const SComponentFileRecord *>(GetArray(data, m_iComponentCount * sizeof(SComponentFileRecord))), m_iComponentCount);
-#endif
     m_pGraphs = static_cast<ZGraph *>(GetArray(data, m_iGraphCount * sizeof(ZGraph)));
     m_pNodes = static_cast<ZNode *>(GetArray(data, m_iNodeCount * sizeof(ZNode)));
     m_pVertices = static_cast<ZVertex *>(GetArray(data, m_iVertexCount * sizeof(ZVertex)));
@@ -1256,64 +1226,8 @@ void PF4RunTime::ZData::FreePath(PF4::ZPath *path) {
     }
 }
 
-#if !defined(OPENBLOOD_TARGET_PS2)
-// Custom levels have a continuous walk mesh. Test the final segments
-// against the door spans appended by world/navigation.inc, including
-// straight paths that cross several doors without passing a graph exit.
-bool PF4RunTime::InsertDoorActions(PF4::ZPath &path, const ZNode *nodes, int nodeCount, const ZLink *links, int linkCount) {
-    int first = linkCount;
-    while (first > 0 && links[first - 1].m_Type == eDoorSpan)
-        --first;
-    if (first == linkCount)
-        return true;
-    for (int i = 1; i < path.GetSize(); ++i) {
-        V3 a, b;
-        path.GetPosition(i - 1, a);
-        path.GetPosition(i, b);
-        // Use (start,end] so a waypoint on the plane only triggers once.
-        float previous = 0.0f;
-        for (;;) {
-            float nearest = 2.0f;
-            int hit = -1;
-            for (int j = first; j < linkCount; ++j) {
-                const ZLink &link = links[j];
-                int id = link.m_iNode;
-                if (!link.m_rDoorController || id < 0 || id + 1 >= nodeCount)
-                    continue;
-                const ZNode &centre = nodes[id];
-                const ZNode &jamb = nodes[id + 1];
-                float x = centre.m_kPos.x, z = centre.m_kPos.y;
-                float dx = jamb.m_kPos.x - x, dz = jamb.m_kPos.y - z;
-                float sideA = (a[0] - x) * dz - (a[2] - z) * dx;
-                float sideB = (b[0] - x) * dz - (b[2] - z) * dx;
-                if (sideA == sideB)
-                    continue;
-                float t = sideA / (sideA - sideB);
-                if (t <= previous || t > 1.0f || t >= nearest)
-                    continue;
-                float height = a[1] + t * (b[1] - a[1]) - centre.m_fHeight;
-                float along = (a[0] + t * (b[0] - a[0]) - x) * dx + (a[2] + t * (b[2] - a[2]) - z) * dz;
-                float radiusSq = dx * dx + dz * dz;
-                if (height < -50.0f || height > 50.0f || along < -radiusSq || along > radiusSq)
-                    continue;
-                nearest = t;
-                hit = j;
-            }
-            if (hit < 0)
-                break;
-            if (!path.InsertDoor(i, links[hit].m_iNode, hit,
-                    a[0] + nearest * (b[0] - a[0]), a[2] + nearest * (b[2] - a[2])))
-                return false;
-            i += 2;
-            previous = nearest;
-        }
-    }
-    return true;
-}
-#endif
-
 // 0x001705cc: PF4RunTime::ZData::FindPath (1416 bytes)
-bool PF4RunTime::ZData::FindPath(PF4::ZPathRequest *request) {
+OBM_FN bool PF4RunTime::ZData::FindPath(PF4::ZPathRequest *request) {
     ZPathLink aLinks[200];
     int iLength = 0;
     FreePath(request->m_Path);
@@ -1415,12 +1329,6 @@ bool PF4RunTime::ZData::FindPath(PF4::ZPathRequest *request) {
             return false;
         }
     }
-#if !defined(OPENBLOOD_TARGET_PS2)
-    if (request->m_Reservation && !InsertDoorActions(tmpPath, m_pNodes, m_iNodeCount, m_pLinks, m_iLinkCount)) {
-        tmpPath.SetBuffer(0);
-        return false;
-    }
-#endif
     if (AllocateBufferPath(tmpPath, request->m_Path) && request->m_Reservation) {
         RemoveNode(request->m_Reservation);
         AddNode(request->m_Reservation, endLocation);
@@ -2451,12 +2359,8 @@ int PF4RunTime::ZData::GetMetaId() {
 }
 
 // 0x001740dc: PF4RunTime::ZData::RemapDoorRefs (100 bytes)
-void PF4RunTime::ZData::RemapDoorRefs(unsigned int *pRemaps, unsigned int lNrPackedGeoms) {
+OBM_FN void PF4RunTime::ZData::RemapDoorRefs(unsigned int *pRemaps, unsigned int lNrPackedGeoms) {
     for (int i = 0; i < m_iLinkCount; i++) {
-#if !defined(OPENBLOOD_TARGET_PS2)
-        if (!m_pLinks[i].m_rDoorController)
-            continue;
-#endif
         if (m_pLinks[i].m_rDoorController < lNrPackedGeoms)
             m_pLinks[i].m_rDoorController = pRemaps[m_pLinks[i].m_rDoorController - 1];
     }
@@ -2468,22 +2372,13 @@ PF4::ZDataRef PF4::ZPath::GetRef(int lVert) const {
     return *pRef;
 }
 
-// The heap grows from the front, the closed set from the back. ExtractMin
-// writes the closed record before it moves the heap tail, so even a graph
-// with every node queued needs one spare slot. Node indices are signed 16-bit.
-#if defined(OPENBLOOD_TARGET_PS2)
-#define OPEN_NODE_CAPACITY MAX_OPEN_NODES
-#else
-#define OPEN_NODE_CAPACITY (m_iNodeCount + 1)
-#endif
-
 // 0x0043f4e0: PF4RunTime::ZOpenNodeList::ResetUsedNodeData (156 bytes)
 void PF4RunTime::ZOpenNodeList::ResetUsedNodeData() {
     int i;
     for (i = 0; i < m_iOpenNodeCount; i++)
         m_pNodeData[m_aList[i].iNode].iOpenNode = -1;
     for (i = 0; i < m_iClosedNodeCount; i++)
-        m_pNodeData[m_aList[OPEN_NODE_CAPACITY - 1 - i].iNode].iOpenNode = -1;
+        m_pNodeData[m_aList[MAX_OPEN_NODES - 1 - i].iNode].iOpenNode = -1;
     m_iOpenNodeCount = 0;
     m_iClosedNodeCount = 0;
 }
@@ -2495,13 +2390,8 @@ void PF4RunTime::ZOpenNodeList::SetNodeData(ZNodeData *pNodeData, int iNodeCount
     memset(pNodeData, 0, iNodeCount * sizeof(ZNodeData));
     for (int i = 0; i < m_iNodeCount; i++)
         m_pNodeData[i].iOpenNode = -1;
-#if defined(OPENBLOOD_TARGET_PS2)
     memset(m_aList, 0, sizeof(m_aList));
-#else
-    delete[] m_aList;
-    m_aList = new ZOpenNode[OPEN_NODE_CAPACITY]();
-#endif
-    for (int c = 0; c < OPEN_NODE_CAPACITY; c++) {
+    for (int c = 0; c < MAX_OPEN_NODES; c++) {
         m_aList[c].iParent = -1;
         m_aList[c].iNode = -1;
     }
@@ -2543,8 +2433,8 @@ int PF4RunTime::ZOpenNodeList::ExtractMin() {
     int iNode = m_aList[0].iNode;
     m_iClosedNodeCount++;
     m_iOpenNodeCount--;
-    m_aList[OPEN_NODE_CAPACITY - m_iClosedNodeCount] = m_aList[0];
-    m_pNodeData[m_aList[0].iNode].iOpenNode = OPEN_NODE_CAPACITY - m_iClosedNodeCount;
+    m_aList[MAX_OPEN_NODES - m_iClosedNodeCount] = m_aList[0];
+    m_pNodeData[m_aList[0].iNode].iOpenNode = MAX_OPEN_NODES - m_iClosedNodeCount;
     if (m_iOpenNodeCount != 0) {
         m_aList[0] = m_aList[m_iOpenNodeCount];
         m_pNodeData[m_aList[0].iNode].iOpenNode = 0;
@@ -2570,8 +2460,6 @@ int PF4RunTime::ZOpenNodeList::ExtractMin() {
     return iNode;
 }
 
-#undef OPEN_NODE_CAPACITY
-
 // 0x0043f9f0: PF4RunTime::ZData::GraphCount (8 bytes)
 int PF4RunTime::ZData::GraphCount() {
     return m_iGraphCount;
@@ -2581,4 +2469,3 @@ int PF4RunTime::ZData::GraphCount() {
 bool PF4RunTime::ZData::HasObstacles() {
     return m_ObstacleCount > 0;
 }
-

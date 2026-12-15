@@ -1,7 +1,8 @@
 // Runtime worlds use the engine's object, animation, physics and renderer
-// loaders. Only the trusted reader below sees archive data. The mod supplies
-// data, and its mission.lua runs separately in the normal mod sandbox.
+// loaders. The native builder reads the installed archives. The mod supplies
+// scene data and runs its mission.lua separately in the normal mod sandbox.
 #include "engine/mods/_sdl/modworld.h"
+#include "engine/mods/_sdl/world/worldreader.h"
 #include "engine/mods/_sdl/worldsurfaces.h"
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/mods/_sdl/modjson.h"
@@ -20,13 +21,6 @@
 #include "openblood/crt.h"
 #include <SDL3/SDL.h>
 #include <zlib.h>
-extern "C" {
-#include "lua.h"
-#include "lauxlib.h"
-#include "lualib.h"
-}
-
-void PushJsonToLua(lua_State *L, const SModJson *pJson);
 extern ZSysInterface *g_pSysInterface;
 
 namespace {
@@ -140,16 +134,15 @@ SModWorldZone s_zones[256];
 size_t s_zoneCount;
 uint64 s_finishAt;
 
-static int RegisterZone(lua_State *L)
+static bool RegisterZone(const char *name, const double *bounds)
 {
-    const char *name = luaL_checkstring(L, 1);
     if (!name[0] || SDL_strlen(name) >= sizeof(s_zones[0].name) || s_zoneCount >= SDL_arraysize(s_zones))
-        return luaL_error(L, "invalid room name or too many rooms");
+        return false;
     SModWorldZone &zone = s_zones[s_zoneCount++];
     SDL_strlcpy(zone.name, name, sizeof(zone.name));
     for (int i = 0; i < 6; ++i)
-        zone.bounds[i] = static_cast<float>(luaL_checknumber(L, i + 2));
-    return 0;
+        zone.bounds[i] = static_cast<float>(bounds[i]);
+    return true;
 }
 
 static void CloseSource()
@@ -191,13 +184,11 @@ static IOLegacyFilesystem_t *AssetSource(const char *code)
     return 0;
 }
 
-static int ReadResource(lua_State *L)
+static uint8 *ReadResource(const char *ext, const char *code, size_t *resultSize)
 {
-    const char *ext = luaL_checkstring(L, 1);
-    const char *code = luaL_optstring(L, 2, "M01");
     IOLegacyFilesystem_t *source = AssetSource(code);
     if (!source)
-        return luaL_error(L, "missing or invalid installed mission %s", code);
+        return nullptr;
     char path[80];
     SDL_snprintf(path, sizeof(path), "Scenes\\%s\\%s_main.%s", code, code, ext);
     size_t size = 0;
@@ -206,12 +197,12 @@ static int ReadResource(lua_State *L)
     if (!bytes) {
         const long length = source->GetSize(path);
         if (length <= 0 || length > 256 * 1024 * 1024)
-            return luaL_error(L, "missing installed resource %s", path);
+            return nullptr;
         size = length;
         raw = static_cast<uint8 *>(SDL_malloc(size));
         if (!raw || source->Load(path, raw, length, 0) != length) {
             SDL_free(raw);
-            return luaL_error(L, "failed to read %s", path);
+            return nullptr;
         }
         bytes = raw;
     }
@@ -236,130 +227,45 @@ static int ReadResource(lua_State *L)
                 inflateEnd(&stream);
             }
         }
-        if (ok)
-            lua_pushlstring(L, reinterpret_cast<const char *>(out), length);
-        SDL_free(out);
         SDL_free(raw);
-        if (!ok)
-            return luaL_error(L, "invalid object resource table");
-    } else {
-        lua_pushlstring(L, reinterpret_cast<const char *>(bytes), size);
-        SDL_free(raw);
+        raw = out;
+        size = length;
+        if (!ok) {
+            SDL_free(raw);
+            raw = nullptr;
+        }
+    } else if (!raw) {
+        raw = static_cast<uint8 *>(SDL_malloc(size));
+        if (raw)
+            SDL_memcpy(raw, bytes, size);
     }
     PcDataReleaseMember(source, path);
-    return 1;
+    *resultSize = size;
+    return raw;
 }
 
-static int ReadModel(lua_State *L)
+static uint8 *AllocateBuffer(const char *name, size_t size)
 {
-    size_t size = 0;
-    const char *path = luaL_checkstring(L, 1);
-    uint8 *file = static_cast<uint8 *>(ModPackageReadFile(s_package, path, &size));
-    const uint8 *json, *bin;
-    uint32 jsonSize, binSize;
-    SModJson *root = 0;
-    if (size > 512 * 1024 * 1024) {
-        SDL_free(file);
-        return luaL_error(L, "world GLB exceeds 512 MiB: %s", path);
-    }
-    if (file && ModGlbSplitChunks(file, size, &json, &jsonSize, &bin, &binSize))
-        root = ModJsonParse(reinterpret_cast<const char *>(json), jsonSize, 524288);
-    if (!root) {
-        SDL_free(file);
-        return luaL_error(L, "invalid GLB %s", path);
-    }
-    PushJsonToLua(L, root);
-    lua_pushlstring(L, reinterpret_cast<const char *>(bin), binSize);
-    ModJsonFree(root);
-    SDL_free(file);
-    return 2;
-}
-
-static int ReadImage(lua_State *L)
-{
-    size_t size;
-    const char *src = luaL_checklstring(L, 1, &size);
-    uint32 w, h;
-    if (!ModGlbPngSizeAllowed(reinterpret_cast<const uint8 *>(src), size, &w, &h))
-        return luaL_error(L, "expected embedded PNG texture");
-    SDL_Surface *surface = SDL_LoadPNG_IO(SDL_IOFromConstMem(src, size), true);
-    SDL_Surface *rgba = surface ? SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGBA32) : 0;
-    SDL_DestroySurface(surface);
-    if (!rgba)
-        return luaL_error(L, "cannot decode PNG");
-    lua_pushinteger(L, w);
-    lua_pushinteger(L, h);
-    lua_pushlstring(L, static_cast<const char *>(rgba->pixels), w * h * 4);
-    SDL_DestroySurface(rgba);
-    return 3;
-}
-
-static int Supply(lua_State *L)
-{
-    const char *name = luaL_checkstring(L, 1);
     for (WorldBuffer &b : s_buffers) {
         if (SDL_strcmp(name, b.name))
             continue;
-        size_t size;
-        const char *bytes = luaL_checklstring(L, 2, &size);
-        // TEX is the largest member. Splice new pixels before the handle
-        // directory without materialising a second full Lua string.
-        const bool splice = lua_gettop(L) == 5;
-        size_t headerSize = 0, insertSize = 0, tailSize = 0;
-        const char *header = splice ? luaL_checklstring(L, 3, &headerSize) : 0;
-        const char *insert = splice ? luaL_checklstring(L, 4, &insertSize) : 0;
-        const char *tail = splice ? luaL_checklstring(L, 5, &tailSize) : 0;
-        size_t offset = size;
-        if (splice) {
-            uint32 table;
-            if (size < 16 || headerSize != 16)
-                return luaL_error(L, "invalid texture table");
-            SDL_memcpy(&table, bytes + 4, sizeof(table));
-            offset = SDL_Swap32LE(table);
-            if (offset > size || offset < headerSize)
-                return luaL_error(L, "invalid texture offset");
-        }
-        const size_t total = size + insertSize + tailSize;
-        // The spliced TEX includes the original resource and the world's
-        // decoded pixels. Keep the existing bound on all other members.
-        const size_t limit = (splice ? 448u : 256u) * 1024 * 1024;
-        if (b.data || !size || total > limit || !(b.data = static_cast<uint8 *>(SDL_malloc(total))))
-            return luaL_error(L, "invalid scene buffer %s", name);
-        b.size = total;
-        SDL_memcpy(b.data, bytes, offset);
-        if (splice) {
-            SDL_memcpy(b.data, header, headerSize);
-            SDL_memcpy(b.data + offset, insert, insertSize);
-            SDL_memcpy(b.data + offset + insertSize, bytes + offset, size - offset);
-            SDL_memcpy(b.data + size + insertSize, tail, tailSize);
-        }
-        return 0;
+        const size_t limit = (!SDL_strcmp(name, "TEX") ? 448u : 256u) * 1024 * 1024;
+        if (b.data || !size || size > limit)
+            return nullptr;
+        b.size = size;
+        b.data = static_cast<uint8 *>(SDL_malloc(size));
+        return b.data;
     }
-    return luaL_error(L, "unknown scene buffer %s", name);
+    return nullptr;
 }
-
-static const char s_reader[] =
-#include "engine/mods/_sdl/world/objects.inc"
-#include "engine/mods/_sdl/world/model.inc"
-#include "engine/mods/_sdl/world/navigation.inc"
-#include "engine/mods/_sdl/world/assets.inc"
-#include "engine/mods/_sdl/world/geometry.inc"
-#include "engine/mods/_sdl/world/world.inc"
-;
 
 SDL_AtomicInt s_cancelPreparation;
 SDL_AtomicInt s_preparationPercent;
 
-int ReportProgress(lua_State *L)
+bool ReportProgress(int percent)
 {
-    SDL_SetAtomicInt(&s_preparationPercent, static_cast<int>(luaL_checknumber(L, 1)));
-    return 0;
-}
-
-void CheckPreparation(lua_State *L, lua_Debug *)
-{
-    if (SDL_GetAtomicInt(&s_cancelPreparation))
-        luaL_error(L, "world preparation cancelled");
+    SDL_SetAtomicInt(&s_preparationPercent, percent);
+    return !SDL_GetAtomicInt(&s_cancelPreparation);
 }
 
 bool ReadWorld(const SModLevelDef &level)
@@ -372,29 +278,21 @@ bool ReadWorld(const SModLevelDef &level)
         if (mod && !SDL_strcmp(mod->szId, level.szModId))
             s_package = mod->pPackage;
     }
-    lua_State *L = luaL_newstate();
-    if (!L || !s_package) {
-        if (L)
-            lua_close(L);
+    if (!s_package)
         return false;
-    }
-    luaL_openlibs(L);
-    lua_sethook(L, CheckPreparation, LUA_MASKCOUNT, 100000);
-    lua_register(L, "resource", ReadResource);
-    lua_register(L, "progress", ReportProgress);
-    lua_register(L, "model", ReadModel);
-    WorldSurfacesRegister(L);
-    lua_register(L, "image", ReadImage);
-    lua_register(L, "zone", RegisterZone);
-    lua_register(L, "supply", Supply);
-    bool ok = luaL_loadbufferx(L, s_reader, sizeof(s_reader) - 1, "@world", "t") == LUA_OK;
-    if (ok) {
-        lua_pushstring(L, level.szWorld);
-        ok = lua_pcall(L, 1, 0, 0) == LUA_OK;
-    }
+    size_t size = 0;
+    uint8 *file = static_cast<uint8 *>(ModPackageReadFile(s_package, level.szWorld, &size));
+    const uint8 *json = nullptr, *bin = nullptr;
+    uint32 jsonSize = 0, binSize = 0;
+    SModJson *root = nullptr;
+    if (file && size <= 512u * 1024 * 1024 && ModGlbSplitChunks(file, size, &json, &jsonSize, &bin, &binSize))
+        root = ModJsonParse(reinterpret_cast<const char *>(json), jsonSize, 524288);
+    const World::Host host = { ReadResource, AllocateBuffer, RegisterZone, ReportProgress };
+    bool ok = root && World::Build(host, root, bin, binSize);
     if (!ok)
-        SDL_Log("world: %s/%s: %s", level.szModId, level.szId, lua_tostring(L, -1));
-    lua_close(L);
+        SDL_Log("world: %s/%s: %s", level.szModId, level.szId, root ? SDL_GetError() : "invalid or oversized world GLB");
+    ModJsonFree(root);
+    SDL_free(file);
     CloseSource();
     s_package = 0;
     for (const WorldBuffer &b : s_buffers)

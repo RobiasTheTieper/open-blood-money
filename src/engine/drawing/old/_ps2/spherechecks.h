@@ -7,8 +7,6 @@ struct ZExitViewEntry;
 
 void doSpeedCheck(void *pBVols, int32 iNumBVols, const void *pCamPlanes, ZExitViewEntry *pExits, int iNExits, void *pResults, float *m0, float *p0, const char *pRoomName);
 
-#if defined(OPENBLOOD_TARGET_PS2)
-
 // Scratchpad (SPR) area the sphere checks work in. The bounding volumes of one
 // batch are DMA'd into one of two alternating buffers of 83 records; the
 // vector unit writes its per-sphere results into the area above both.
@@ -58,7 +56,5 @@ extern uint64 uGlobBitSet;
 uint64 *SpeedCheck(void *pSheres, int iNumSpheres);
 void speedCheckDBuf(void *pBVols, int32 iNumBVols, uint32 uFlushNum);
 void TransferCamAndExits(const void *pCamPlanes, ZExitViewEntry *pExitViewEntry, int iNExits, float *m0, float *p0);
-
-#endif
 
 #endif

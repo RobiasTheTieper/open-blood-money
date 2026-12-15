@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_SERIALIZERLIB_COMPRESSED_STREAM_H
 #define OPENBLOOD_INCLUDE_ENGINE_SERIALIZERLIB_COMPRESSED_STREAM_H
 
+#include "openblood/layout.h"
+
 #include "engine/serializerlib/streambase.h"
 
 struct internal_state;
@@ -59,10 +61,8 @@ private:
     z_stream m_Parameters;
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char z_stream_size_check[sizeof(z_stream) == 0x48 ? 1 : -1];
-typedef char ZCompressedOutputStream_size_check[sizeof(ZCompressedOutputStream) == 0x50 ? 1 : -1];
-typedef char ZCompressedInputStream_size_check[sizeof(ZCompressedInputStream) == 0x1050 ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(z_stream_size_check, sizeof(z_stream) == 0x48);
+OBM_LAYOUT_CHECK(ZCompressedOutputStream_size_check, sizeof(ZCompressedOutputStream) == 0x50);
+OBM_LAYOUT_CHECK(ZCompressedInputStream_size_check, sizeof(ZCompressedInputStream) == 0x1050);
 
 #endif

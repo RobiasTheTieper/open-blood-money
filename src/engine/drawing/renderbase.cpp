@@ -843,22 +843,14 @@ uint32 ZRenderBaseDll::CompactPrimBuffer(void *pPrimBuffer, uint32 lPrimBufferSi
     for (uint32 lHandle = 0; lHandle < lHandleCount; lHandle++) {
         SHandleTableEntry &Entry = g_pPrimHandleTable[lHandle];
         if (Entry.lRefCount) {
-#if defined(OPENBLOOD_TARGET_PS2)
             memcpy(m_pPrimBuffer + lOffset, m_pPrimBuffer + Entry.lOffset, Entry.lSize);
-#else
-            memmove(m_pPrimBuffer + lOffset, m_pPrimBuffer + Entry.lOffset, Entry.lSize);
-#endif
             Entry.lOffset = lOffset;
             lOffset += Entry.lSize;
         }
     }
     static_cast<SPrimBufferHeader *>(pPrimBuffer)->lHandleTableOffset = lOffset;
     uint32 lHandleTableSize = lHandleCount * sizeof(SHandleTableEntry);
-#if defined(OPENBLOOD_TARGET_PS2)
     memcpy(m_pPrimBuffer + lOffset, g_pPrimHandleTable, lHandleTableSize);
-#else
-    memmove(m_pPrimBuffer + lOffset, g_pPrimHandleTable, lHandleTableSize);
-#endif
     lOffset += lHandleTableSize;
     static_cast<SPrimBufferHeader *>(pPrimBuffer)->lUsedSize = lOffset;
     g_pPrimHandleTable = 0;
@@ -1157,4 +1149,3 @@ void ZRenderBaseDll::UpdateTexture(uint32 lTextureId, const ZBitmap *pBitmap) {}
 
 // 0x0043b6d0: ZRenderBaseDll::CalcRoutsTable (8 bytes)
 void ZRenderBaseDll::CalcRoutsTable() {}
-

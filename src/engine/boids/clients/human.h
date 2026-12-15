@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_BOIDS_CLIENTS_HUMAN_H
 #define OPENBLOOD_INCLUDE_ENGINE_BOIDS_CLIENTS_HUMAN_H
 
+#include "openblood/layout.h"
+
 #include "engine/boids/boid.h"
 #include "engine/pathfinder4/pf4interface.h"
 #include "openblood/engine_types.h"
@@ -90,14 +92,12 @@ public:
 typedef char check_ztarget_size[(sizeof(ZTarget) == 0x34) ? 1 : -1];
 typedef char check_zhumanboid_size[(sizeof(void *) != 4 || (sizeof(ZHumanBoid) == 0xec)) ? 1 : -1];
 typedef char check_zhumanboid_align[(sizeof(void *) != 4 || (__alignof__(ZHumanBoid) == 4)) ? 1 : -1];
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zhumanboid_targets_offset[((unsigned int)&(((ZHumanBoid *)0)->m_Targets) == 0x40) ? 1 : -1];
-typedef char check_zhumanboid_displacement_offset[((unsigned int)&(((ZHumanBoid *)0)->m_Displacement) == 0xa8) ? 1 : -1];
-typedef char check_zhumanboid_actualspeed_offset[((unsigned int)&(((ZHumanBoid *)0)->m_ActualSpeed) == 0xb0) ? 1 : -1];
-typedef char check_zhumanboid_pathremaining_offset[((unsigned int)&(((ZHumanBoid *)0)->m_PathRemaining) == 0xc0) ? 1 : -1];
-typedef char check_zhumanboid_subtarget_offset[((unsigned int)&(((ZHumanBoid *)0)->m_SubTarget) == 0xc4) ? 1 : -1];
-typedef char check_zhumanboid_remaining_offset[((unsigned int)&(((ZHumanBoid *)0)->m_fRemaining) == 0xe0) ? 1 : -1];
-typedef char check_zhumanboid_avoidside_offset[((unsigned int)&(((ZHumanBoid *)0)->m_AvoidSide) == 0xe9) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zhumanboid_targets_offset, ((unsigned int)&(((ZHumanBoid *)0)->m_Targets) == 0x40));
+OBM_LAYOUT_CHECK(check_zhumanboid_displacement_offset, ((unsigned int)&(((ZHumanBoid *)0)->m_Displacement) == 0xa8));
+OBM_LAYOUT_CHECK(check_zhumanboid_actualspeed_offset, ((unsigned int)&(((ZHumanBoid *)0)->m_ActualSpeed) == 0xb0));
+OBM_LAYOUT_CHECK(check_zhumanboid_pathremaining_offset, ((unsigned int)&(((ZHumanBoid *)0)->m_PathRemaining) == 0xc0));
+OBM_LAYOUT_CHECK(check_zhumanboid_subtarget_offset, ((unsigned int)&(((ZHumanBoid *)0)->m_SubTarget) == 0xc4));
+OBM_LAYOUT_CHECK(check_zhumanboid_remaining_offset, ((unsigned int)&(((ZHumanBoid *)0)->m_fRemaining) == 0xe0));
+OBM_LAYOUT_CHECK(check_zhumanboid_avoidside_offset, ((unsigned int)&(((ZHumanBoid *)0)->m_AvoidSide) == 0xe9));
 
 #endif

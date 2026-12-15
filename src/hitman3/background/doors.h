@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_BACKGROUND_DOORS_H
 #define OPENBLOOD_INCLUDE_HITMAN3_BACKGROUND_DOORS_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 
 class IInputSerializerStream;
@@ -134,9 +136,7 @@ protected:
     ZBaseGeom *m_pBaseThis;
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_cdooranim_size[sizeof(CDoorAnim) == 0xc ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_cdooranim_size, sizeof(CDoorAnim) == 0xc);
 
 #include "engine/zstdlib/zrunmatposanim.h"
 class CSwingDoorAnim : public CDoorAnim {
@@ -163,10 +163,8 @@ private:
     ZRunMatPosAnim m_Animation;
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_cswingdooranim_size[sizeof(CSwingDoorAnim) == 0x34 ? 1 : -1];
-typedef char check_cmatposdooranim_size[sizeof(CMatPosDoorAnim) == 0x58 ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_cswingdooranim_size, sizeof(CSwingDoorAnim) == 0x34);
+OBM_LAYOUT_CHECK(check_cmatposdooranim_size, sizeof(CMatPosDoorAnim) == 0x58);
 
 struct SDoorPart {
     REF rGeom;
@@ -181,9 +179,7 @@ struct SDoorPart {
 // separately declared copy of the members would put nHitCount where the door
 // expects pWeapon.
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_sdoorpart_size[sizeof(SDoorPart) == 8 ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_sdoorpart_size, sizeof(SDoorPart) == 8);
 
 // ZOpeningBase: 0x14 bytes, layout from analysis/recovered-types.h.
 class ZOpeningBase {
@@ -355,11 +351,9 @@ public:
     NearbyUser m_NearbyUser[3];      // 0xfc
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_cdoorbase_size[(sizeof(CDoorBase) == 0x120) ? 1 : -1];
-typedef char check_cdoorbase_percentopen_offset[((unsigned int)&((CDoorBase *)0)->m_fPercentOpen == 0x18) ? 1 : -1];
-typedef char check_cdoorbase_state_offset[((unsigned int)&((CDoorBase *)0)->m_eDoorState == 0xd0) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_cdoorbase_size, (sizeof(CDoorBase) == 0x120));
+OBM_LAYOUT_CHECK(check_cdoorbase_percentopen_offset, ((unsigned int)&((CDoorBase *)0)->m_fPercentOpen == 0x18));
+OBM_LAYOUT_CHECK(check_cdoorbase_state_offset, ((unsigned int)&((CDoorBase *)0)->m_eDoorState == 0xd0));
 
 class CDoor : public CBaseEvent<ZGEOM>, public CDoorBase {
 public:
@@ -427,11 +421,9 @@ public:
     void GetKeyHole(bool &bValue);
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_cmultidoor_size[(sizeof(CMultiDoor) == 0x150) ? 1 : -1];
-typedef char check_cmultidoor_align[(__alignof__(CMultiDoor) == 4) ? 1 : -1];
-typedef char check_cmultidoor_basegeom_offset[((unsigned int)&((CMultiDoor *)0)->m_pBaseGeom == 0x24) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_cmultidoor_size, (sizeof(CMultiDoor) == 0x150));
+OBM_LAYOUT_CHECK(check_cmultidoor_align, (__alignof__(CMultiDoor) == 4));
+OBM_LAYOUT_CHECK(check_cmultidoor_basegeom_offset, ((unsigned int)&((CMultiDoor *)0)->m_pBaseGeom == 0x24));
 
 #include "engine/geomsbase/zpropertyinfo.h"
 

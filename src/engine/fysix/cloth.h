@@ -12,7 +12,6 @@ class ZDrawBuffer;
 #include "engine/geomsbase/zgeomvalidator.h"
 #include "engine/geomsbase/zstdobj.h"
 #include "engine/serializerlib/ext_zmsg.h"
-#include "engine/system/scratchpad.h"
 
 class ZGEOMCLASSINFO;
 class ZBaseGeom;
@@ -28,17 +27,6 @@ struct ClothPositionPtr {
     ZCloth *m_pOwner;       // 0x8
     float LastUsedTime;     // 0xc
 };
-
-#if !defined(OPENBLOOD_TARGET_PS2)
-struct SClothPositionFileRecord {
-    endian_uint32 m_lPositionsOffset;
-    endian_uint32 m_Prim;
-    endian_uint32 m_lOwner;
-    float LastUsedTime;
-};
-
-typedef char check_clothpositionfilerecord_size[(sizeof(SClothPositionFileRecord) == 0x10) ? 1 : -1];
-#endif
 
 struct ClothConstraint {
     uint16 ix1;                     // 0x0 particle index
@@ -62,13 +50,9 @@ struct SApplyWind {
     float *pParticlesInvMass;       // 0x8
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
 enum EClothScratchpad {
     SPR_CLOTH_NORMALS = 0x70000000
 };
-#else
-unsigned char *const SPR_CLOTH_NORMALS = g_Scratchpad;
-#endif
 
 class ZCloth : public ZSTDOBJ {
     friend struct cProperties;

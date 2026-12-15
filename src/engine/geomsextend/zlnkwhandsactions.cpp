@@ -168,21 +168,8 @@ bool ZActionPutItem::Execute() {
 
 // 0x001c4914: ZActionPutItem::Update (116 bytes)
 bool ZActionPutItem::Update() {
-#if !defined(OPENBLOOD_TARGET_PS2)
-    // A restored action can carry the hide frame without its active animation,
-    // and the hand can lose the item before the hide frame is reached. Neither
-    // happens on the PS2 ordering, but both fault natively.
-    if (!m_pBoneAnim) {
-        return true;
-    }
-#endif
     if (m_fHideItemFrame != 0.0f && m_pBoneAnim->frame >= m_fHideItemFrame) {
         m_fHideItemFrame = 0.0f;
-#if !defined(OPENBLOOD_TARGET_PS2)
-        if (!m_pHand->GetItem()) {
-            return true;
-        }
-#endif
         m_pHand->GetItem()->SetState(IS_HIDE, 0);
     }
     return true;
@@ -834,4 +821,3 @@ template <> uint32 ISerializerStream::ZREFConverter<Animation::Header>::GetRef()
 template <> void ISerializerStream::ZREFConverter<Animation::Header>::SetRef(uint32 ref) const {
     m_Object = Animation::Header::RefToPtr(ref);
 }
-

@@ -1,0 +1,352 @@
+--- a/engine/drawing/old/_ps2/calclightdot3.h
++++ b/engine/drawing/old/_ps2/calclightdot3.h
+@@ -59,9 +59,30 @@
+ 
+ typedef char check_scircspotlightsetup_size[(sizeof(SCircSpotLightSetup) == 0x80) ? 1 : -1];
+ 
+-enum ELightScratchpad {
+-    SPR_LIGHT_BUFFER = 0x70000000
++#include "engine/system/scratchpad.h"
++static unsigned char *const SPR_LIGHT_BUFFER = g_Scratchpad;
++
++enum EDot3LightShape {
++    DOT3_OMNI,
++    DOT3_CIRCULAR_SPOT,
++    DOT3_SQUARE_SPOT
+ };
++
++struct SDot3Light {
++    EDot3LightShape shape;
++    V3 position;
++    V3 color;
++    float luminance;
++    float rangeScale;
++    float rangeOffset;
++    V3 axis;
++    float coneScale;
++    float coneOffset;
++    M33 projection;
++};
++
++void AddDot3Light(const SDot3Light &light, const float *position, const float *normal, float *direction, float *color);
++void SetDot3Environment(bool directional, const float *axis, const float *ambient, const float *direct, const float *normal, float *direction, float *color);
+ 
+ enum {
+     LIGHT_BUFFER_ENTRIES = 0xc0
+--- a/engine/drawing/old/_ps2/zoldviewps2.h
++++ b/engine/drawing/old/_ps2/zoldviewps2.h
+@@ -161,6 +161,8 @@
+ struct ZTextureSetupPS2;
+ 
+ // ZOldViewPS2 is 0x8e80 bytes.
++bool ClipRenderExit(SRenderExit *pView, const float *pCorners, const SRenderExit &exit);
++bool TransformRenderExit(const float *pFarCorners, float *pPlane, float *pCorners, const float *m0, const float *p0, const ZROOM::ZExit *pExit);
+ 
+ class ZOldViewPS2 : public ZOldViewBase {
+ public:
+--- a/engine/drawing/old/zolddrawbase.cpp
++++ b/engine/drawing/old/zolddrawbase.cpp
+@@ -1,5 +1,6 @@
+ #include "engine/drawing/old/_ps2/zolddrawps2.h"
+ #include "engine/drawing/old/zolddrawbase.h"
++#include "engine/system/scratchpad.h"
+ #include "engine/system/minmax.h"
+ #include "engine/system/debugbreak.h"
+ #include "engine/system/sqrt.h"
+@@ -2313,9 +2314,10 @@
+ }
+ 
+ enum EShadowScratchpad {
+-    SPR_SHADOW_LIST = 0x70000000,
+     SHADOW_LIST_BUFFER_SIZE = 0x1000
+ };
++
++unsigned char *const SPR_SHADOW_LIST = g_Scratchpad;
+ 
+ enum {
+     UNINITIALIZED_MEMORY_FILL = 0xcccccccc
+--- a/engine/drawing/old/zoldgeometrydecal.cpp
++++ b/engine/drawing/old/zoldgeometrydecal.cpp
+@@ -59,6 +59,7 @@
+ 
+ // 0x0028277c: ZGeometryDecal::Init (32 bytes)
+ void ZGeometryDecal::Init() {
++    ClearBoneDecals();
+     m_Active.m_lNrEntries = 0;
+     m_DecalMarks.Reset();
+ }
+@@ -555,3 +556,9 @@
+ 
+ // 0x00459ac8: ZFixedArray<ZDecalMark, 128>::Reset (56 bytes)
+ template void ZFixedArray<ZDecalMark, 128>::Reset();
++
++template uint16 ZFixedArray<ZDecalMark, 128>::Count() const;
++template ZDecalMark *ZFixedArray<ZDecalMark, 128>::Add();
++template void ZFixedArray<ZDecalMark, 128>::Remove(ZDecalMark *pObject);
++template uint32 ZFixedArray<ZDecalMark, 128>::GetIndex(const ZDecalMark *pObject) const;
++template void ZFixedArray<ZDecalMark, 128>::InitializeFreeList();
+--- a/engine/drawing/renderbase.cpp
++++ b/engine/drawing/renderbase.cpp
+@@ -843,14 +843,14 @@
+     for (uint32 lHandle = 0; lHandle < lHandleCount; lHandle++) {
+         SHandleTableEntry &Entry = g_pPrimHandleTable[lHandle];
+         if (Entry.lRefCount) {
+-            memcpy(m_pPrimBuffer + lOffset, m_pPrimBuffer + Entry.lOffset, Entry.lSize);
++            memmove(m_pPrimBuffer + lOffset, m_pPrimBuffer + Entry.lOffset, Entry.lSize);
+             Entry.lOffset = lOffset;
+             lOffset += Entry.lSize;
+         }
+     }
+     static_cast<SPrimBufferHeader *>(pPrimBuffer)->lHandleTableOffset = lOffset;
+     uint32 lHandleTableSize = lHandleCount * sizeof(SHandleTableEntry);
+-    memcpy(m_pPrimBuffer + lOffset, g_pPrimHandleTable, lHandleTableSize);
++    memmove(m_pPrimBuffer + lOffset, g_pPrimHandleTable, lHandleTableSize);
+     lOffset += lHandleTableSize;
+     static_cast<SPrimBufferHeader *>(pPrimBuffer)->lUsedSize = lOffset;
+     g_pPrimHandleTable = 0;
+--- a/engine/drawing/renderbase.h
++++ b/engine/drawing/renderbase.h
+@@ -345,4 +345,6 @@
+ typedef char check_zrenderbasedll_size[(sizeof(void *) != 4 || (sizeof(ZRenderBaseDll) == 0xc0)) ? 1 : -1];
+ typedef char check_zrenderbasedll_align[(sizeof(void *) != 4 || (__alignof__(ZRenderBaseDll) == 4)) ? 1 : -1];
+ 
++void AddRenderFlipCallBack(void (*pCallBack)(void *pData), void *pData);
++
+ #endif
+--- a/engine/drawing/renderdrawbase.cpp
++++ b/engine/drawing/renderdrawbase.cpp
+@@ -245,6 +245,12 @@
+     memset(m_BoneDecalsLookup, 0, sizeof(m_BoneDecalsLookup));
+ }
+ 
++void ZDecalMarkControllerBase::ClearBoneDecals() {
++    m_BoneDecals.Reset();
++    m_pBonesFirst = m_pBonesLast = 0;
++    memset(m_BoneDecalsLookup, 0, sizeof(m_BoneDecalsLookup));
++}
++
+ // 0x001380d8: ZDecalMarkControllerBase::AddBoneDecal (776 bytes)
+ void ZDecalMarkControllerBase::AddBoneDecal(ZLNKOBJ *pLnkObj, const float *vPosition, const float *vDirection, float fRadius, uint32 lBoneId, uint32 lSourcePrim) {
+     if (!pLnkObj->GetBoneModifier()) {
+@@ -257,6 +263,8 @@
+     pLnkObj->GetRootTM(ObjectToWorld.m0[0], ObjectToWorld.p0);
+     const ZBone *pGlobalBones = pLnkObj->m_pBoneModify->GetBones(pLnkObj);
+     const uint8 *pIndexLookup = g_pRenderDll->m_pPrimControl->GetBoneIdToIndexLookup(pLnkObj->PrimHandle());
++    if (!pGlobalBones || !pIndexLookup || !pLnkObj->GetGlobalPrimBones() || lBoneId >= 256 || pIndexLookup[lBoneId] >= pLnkObj->NumActiveBones())
++        return;
+     uint32 lBoneIndex = pIndexLookup[lBoneId];
+     vsub(vLocalPos, vPosition, ObjectToWorld.p0);
+     vmtmul(vLocalPos, ObjectToWorld.m0[0]);
+@@ -278,6 +286,8 @@
+     v3copy(pBonesDecal->m_vPosition, vLocalPos);
+     vnorm(pBonesDecal->m_vDirection, vLocalDir);
+     pBonesDecal->m_pLnkObj = pLnkObj;
++    pBonesDecal->ownerRef = pLnkObj->GetRef();
++    pBonesDecal->lookup = lLookup;
+     pBonesDecal->m_fRadius = fRadius;
+     pBonesDecal->m_lBoneId = lBoneId;
+     pBonesDecal->m_lSourcePrim = lSourcePrim;
+@@ -300,7 +310,7 @@
+ ZDecalMarkControllerBase::ZBonesDecal *ZDecalMarkControllerBase::GetAvailBoneDecal() {
+     ZBonesDecal *pPrevious = 0;
+     ZBonesDecal *pDecal = m_pBonesLast;
+-    uint8 lLookup = pDecal->m_pLnkObj->m_pBoneModify->DecalLookup();
++    uint8 lLookup = pDecal->lookup;
+     ZBonesDecal *pLookup = m_BoneDecalsLookup[lLookup];
+     while (pLookup) {
+         if (pLookup == pDecal) {
+@@ -322,6 +332,7 @@
+         }
+         pLookup = pLookup->m_pNextSameLookup;
+     }
++    bFound = bFound || ZGEOM::RefToPtr(pDecal->ownerRef) != pDecal->m_pLnkObj;
+     if (!bFound)
+         pDecal->m_pLnkObj->m_pBaseGeom->SetControl(0, BoneDecalControl);
+     if (pDecal == m_pBonesLast)
+--- a/engine/drawing/renderdrawbase.h
++++ b/engine/drawing/renderdrawbase.h
+@@ -123,10 +123,14 @@
+         ZBonesDecal *m_pNextSameLookup; // 0x2c
+         ZBonesDecal *m_pNext; // 0x30
+         ZBonesDecal *m_pPrev; // 0x34
++        REF ownerRef;
++        uint8 lookup;
+     };
+ 
+     enum { BoneDecalControl = 0x400000 };
+     ZDecalMarkControllerBase();
++    void ClearBoneDecals();
++    const ZBonesDecal *BoneDecals(uint8 lookup) const { return m_BoneDecalsLookup[lookup]; }
+     ZBonesDecal *GetAvailBoneDecal();
+     void AddBoneDecal(ZLNKOBJ *pLnkObj, const float *vPosition, const float *vDirection, float fRadius, uint32 lBoneId, uint32 lSourcePrim);
+ 
+--- a/engine/drawing/watermanager.cpp
++++ b/engine/drawing/watermanager.cpp
+@@ -117,6 +117,22 @@
+     return 0;
+ }
+ 
++bool ZWaterManager::CrossesSurface(const float *start, const float *end) const {
++    for (int i = 0; i < m_iNumPatches; ++i) {
++        const SWaterPatchInst &patch = *m_pPatches[i];
++        float height = patch.fYPos;
++        if ((start[1] < height && end[1] < height) || (start[1] > height && end[1] > height))
++            continue;
++        float dy = end[1] - start[1];
++        float t = dy != 0.0f ? (height - start[1]) / dy : 1.0f;
++        float x = start[0] + t * (end[0] - start[0]);
++        float z = start[2] + t * (end[2] - start[2]);
++        if (x >= patch.fXPos && x <= patch.fXPos + patch.iXsegs * patch.fSegSizeX && z >= patch.fZPos && z <= patch.fZPos + patch.iZsegs * patch.fSegSizeZ)
++            return true;
++    }
++    return false;
++}
++
+ // 0x0013ef88: ZWaterManager::AddDefaultRipple (104 bytes)
+ void ZWaterManager::AddDefaultRipple(float fCx, float fCy, float fCz, uint32 lGroupID, bool bSlomo) {
+     float fAmplitude = bSlomo ? g_wfAmplitude1 : g_wfAmplitude2;
+@@ -172,23 +188,6 @@
+         p->pSineWaves[1].fR = p->pSineWavesSpeed[1] * p->pSineWavesFreq[1] * fTime;
+         p->pSineWaves[2].fR = p->pSineWavesSpeed[2] * p->pSineWavesFreq[2] * fTime;
+         p->pSineWaves[3].fR = p->pSineWavesSpeed[3] * p->pSineWavesFreq[3] * fTime;
+-        ZVifChain1 Chain(p->pRippleChainStart, p->u32RippleChainSize >> 4);
+-        Chain.Reset();
+-        if (p->iRipples) {
+-            uint32 lVifAddress = RIPPLE_VIF_BASE;
+-            for (int j = 0; j < p->iRipples; j++) {
+-                uint64 llUnpack = (static_cast<uint64>(RIPPLE_VIF_UNPACK | lVifAddress) << 32) | VIF_STCYCL_1_1;
+-                Chain.Add32(DMATAG_REF | RIPPLE_CHAIN_QUADS);
+-                Chain.Add32(reinterpret_cast<uintptr>(p->ripples[j]));
+-                Chain.Add64(llUnpack);
+-                lVifAddress += RIPPLE_CHAIN_QUADS;
+-            }
+-        }
+-        Chain.BeginPacket();
+-        Chain.Add32(DMATAG_RET);
+-        Chain.Add32(0);
+-        Chain.Add64(0);
+-        Chain.EndPacket();
+     }
+ }
+ 
+--- a/engine/drawing/watermanager.h
++++ b/engine/drawing/watermanager.h
+@@ -74,6 +74,7 @@
+     void FrameUpdate(float fTime);
+     const int GetNumPatches();
+     SWaterPatchInst *GetWaterPatch(int iPatch) const;
++    bool CrossesSurface(const float *start, const float *end) const;
+     SWaterPatchInst *CheckInside(float x, float z);
+ 
+ private:
+--- a/engine/drawing/zbonemodifybase.cpp
++++ b/engine/drawing/zbonemodifybase.cpp
+@@ -1,6 +1,7 @@
+ #include "openblood/refcast.h"
+ #include "engine/geomsbase/zgeom.h"
+ #include "engine/drawing/zbonemodifybase.h"
++#include "engine/system/scratchpad.h"
+ #include "engine/drawing/renderbase.h"
+ #include "engine/drawing/renderdrawbase.h"
+ #include "engine/drawing/zprimcontrolbase.h"
+--- a/engine/drawing/zbonemodifybase.h
++++ b/engine/drawing/zbonemodifybase.h
+@@ -16,6 +16,7 @@
+ typedef float Q4[4];
+ 
+ #include "engine/zstdlib/zstackarray.h"
++#include "engine/system/scratchpad.h"
+ 
+ enum eBoneID {
+     NA = 0,
+@@ -71,9 +72,7 @@
+ typedef char check_sbonedefinition_size[(sizeof(void *) != 4 || (sizeof(SBoneDefinition) == 0x40)) ? 1 : -1];
+ typedef char check_zbone_size[(sizeof(void *) != 4 || (sizeof(ZBone) == 0x30)) ? 1 : -1];
+ 
+-enum EBoneShadowProjectScratchpad {
+-    SPR_BONE_SHADOW_PROJECT_PLANE = 0x70001480
+-};
++unsigned char *const SPR_BONE_SHADOW_PROJECT_PLANE = g_Scratchpad + 0x1480;
+ 
+ struct SBoneShadowProjectArgs {
+     const uint8 *pBoundBoneIds;
+--- a/engine/drawing/zpostfilters.h
++++ b/engine/drawing/zpostfilters.h
+@@ -108,6 +108,7 @@
+     friend class ZOldViewBase;
+     friend class ZOldViewPS2;
+     friend class ZPostFilterPS2;
++    friend class ZPostFilterSDL;
+ 
+ private:
+     ZOldDrawSortList<768> m_BloomSortList;
+--- a/engine/drawing/zprimcontrolbase.cpp
++++ b/engine/drawing/zprimcontrolbase.cpp
+@@ -147,6 +147,7 @@
+ 
+ // 0x00139dac: ZPrimControlBase::FreePrimData (88 bytes)
+ void ZPrimControlBase::FreePrimData(uint32 lPrimHandle) {
++    lPrimHandle &= 0x7fffffff;
+     if (lPrimHandle != 0) {
+         if (g_pPrimHandleTable != 0)
+             g_pPrimHandleTable[lPrimHandle].lRefCount--;
+@@ -710,39 +711,11 @@
+ 
+ // 0x0013b3a0: ZPrimControlBase::ColorFVTOIU (108 bytes)
+ void ZPrimControlBase::ColorFVTOIU(uint32 *pDst, const float *pSrc) const {
+-    register uint32 *pColor __asm__("$5") = pDst;
+-    register const float *pComponents __asm__("$6") = pSrc;
+-    __asm__ __volatile__(
+-        ".set noreorder\n\t"
+-        "lwc1 $f0, 0x0(%[pComponents])\n\t"
+-        "lui $8, 0x437f\n\t"
+-        "mtc1 $8, $f4\n\t"
+-        "lwc1 $f1, 0x4(%[pComponents])\n\t"
+-        "lwc1 $f2, 0x8(%[pComponents])\n\t"
+-        "lwc1 $f3, 0xc(%[pComponents])\n\t"
+-        "mul.s $f0, $f0, $f4\n\t"
+-        "mul.s $f1, $f1, $f4\n\t"
+-        "mul.s $f2, $f2, $f4\n\t"
+-        "mul.s $f3, $f3, $f4\n\t"
+-        "cvt.w.s $f0, $f0\n\t"
+-        "cvt.w.s $f1, $f1\n\t"
+-        "cvt.w.s $f2, $f2\n\t"
+-        "cvt.w.s $f3, $f3\n\t"
+-        "mfc1 $8, $f0\n\t"
+-        "mfc1 $9, $f1\n\t"
+-        "mfc1 $10, $f2\n\t"
+-        "sll $8, $8, 0x10\n\t"
+-        "mfc1 $11, $f3\n\t"
+-        "sll $9, $9, 0x8\n\t"
+-        "or $8, $8, $9\n\t"
+-        "sll $11, $11, 0x18\n\t"
+-        "or $11, $11, $10\n\t"
+-        "or $8, $11, $8\n\t"
+-        "sw $8, 0x0(%[pColor])\n\t"
+-        ".set reorder\n\t"
+-        :
+-        : [pColor] "r"(pColor), [pComponents] "r"(pComponents)
+-        : "memory", "$8", "$9", "$10", "$11", "$f0", "$f1", "$f2", "$f3", "$f4");
++    int32 lRed = static_cast<int32>(pSrc[0] * 255.0f);
++    int32 lGreen = static_cast<int32>(pSrc[1] * 255.0f);
++    int32 lBlue = static_cast<int32>(pSrc[2] * 255.0f);
++    int32 lAlpha = static_cast<int32>(pSrc[3] * 255.0f);
++    *pDst = (static_cast<uint32>(lAlpha) << 24) | (static_cast<uint32>(lRed) << 16) | (static_cast<uint32>(lGreen) << 8) | static_cast<uint32>(lBlue);
+ }
+ 
+ // 0x0013b40c: ZPrimControlBase::ColorIUTOFV (276 bytes)
+--- a/engine/drawing/zprimcontrolbase.h
++++ b/engine/drawing/zprimcontrolbase.h
+@@ -264,6 +264,12 @@
+         SSpriteArrayElementRaw *pSpritesRaw;
+         SSpriteArrayElementParticle *pSpritesParticle;
+     };
++};
++
++struct SSpriteArrayFileRecord {
++    endian_uint32 lNumSprites;
++    uint32 lDrawMask;
++    uint32 lFirstSprite;
+ };
+ 
+ class ZRenderMaterialBuffer;

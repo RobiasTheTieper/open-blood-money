@@ -12,11 +12,7 @@
 #include "engine/audio/soundengine/sound.h"
 
 V3 ZROOM::DefaultWind;
-#if defined(OPENBLOOD_TARGET_PS2)
 char ZROOM::s_DynamicGeomsBuffer[0x2000 * sizeof(uintptr)];
-#else
-char __attribute__((aligned(16))) ZROOM::s_DynamicGeomsBuffer[0x2000 * sizeof(uintptr) * 4];
-#endif
 ZPoolAllocator ZROOM::s_DynamicGeomsAllocator(ZROOM::s_DynamicGeomsBuffer, sizeof(ZROOM::s_DynamicGeomsBuffer),
     "ZROOM::s_DynamicGeomsAllocator", false);
 TypeID ZROOM::m_Id = 0;
@@ -540,47 +536,9 @@ ZGEOM *RemapGeom(uint32 lGeomIndex, const uint32 *pRemaps, uint32 lNrPackedGeoms
 }
 
 // 0x001926f4: ZROOM::RemapRefs (548 bytes)
-#if !defined(OPENBLOOD_TARGET_PS2)
-void ZROOM::WidenFileRecords() {
-    if (m_lNrExits && g_pEngineData->IsInStaticBuffer(m_pExits)) {
-        const SExitFileRecord *pRecords = reinterpret_cast<const SExitFileRecord *>(m_pExits);
-        ZExit *pExits = new ZExit[m_lNrExits];
-        for (uint32 a = 0; a != m_lNrExits; a++) {
-            v3copy(pExits[a].p1, pRecords[a].p1);
-            v3copy(pExits[a].p2, pRecords[a].p2);
-            v3copy(pExits[a].p3, pRecords[a].p3);
-            v3copy(pExits[a].p4, pRecords[a].p4);
-            pExits[a].m_pNeighbor = reinterpret_cast<ZROOM *>(static_cast<uintptr>(pRecords[a].lNeighbor));
-            pExits[a].m_lNeighborExitIndex = pRecords[a].lNeighborExitIndex;
-            pExits[a].m_lControl = pRecords[a].lControl;
-            pExits[a].m_lType = pRecords[a].lType;
-        }
-        m_pExits = pExits;
-    }
-    if (m_lNrNeighborRooms && g_pEngineData->IsInStaticBuffer(m_pNeighborRooms)) {
-        const char *pFileBase = reinterpret_cast<const char *>(m_pNeighborRooms);
-        const SNeighborRoomFileRecord *pRecords = reinterpret_cast<const SNeighborRoomFileRecord *>(pFileBase);
-        ZNeighborRoom *pRooms = new ZNeighborRoom[m_lNrNeighborRooms];
-        for (uint32 a = 0; a != m_lNrNeighborRooms; a++) {
-            uint32 lNrGeoms = pRecords[a].lNrGeomsInExit;
-            const endian_uint32 *pFileGeoms = reinterpret_cast<const endian_uint32 *>(pFileBase + pRecords[a].lGeomsInExit);
-            pRooms[a].m_pNeighbor = reinterpret_cast<ZROOM *>(static_cast<uintptr>(pRecords[a].lNeighbor));
-            pRooms[a].m_lNrGeomsInExit = lNrGeoms;
-            pRooms[a].m_pGeomsInExit = new REF[lNrGeoms ? lNrGeoms : 1];
-            for (uint32 b = 0; b != lNrGeoms; b++)
-                pRooms[a].m_pGeomsInExit[b] = pFileGeoms[b];
-        }
-        m_pNeighborRooms = pRooms;
-    }
-}
-#endif
 
 void ZROOM::RemapRefs(uint32 *pRemaps, uint32 lNrPackedGeoms) {
     uint32 a;
-#if !defined(OPENBLOOD_TARGET_PS2)
-    bool bNeighborsInFile = m_lNrNeighborRooms && g_pEngineData->IsInStaticBuffer(m_pNeighborRooms);
-    WidenFileRecords();
-#endif
     if (m_lNrExits != 0) {
         if ((m_pExits[0].m_lControl & ZExit::EXIT_REMAPPED) == 0) {
             m_pExits[0].m_lControl |= ZExit::EXIT_REMAPPED;
@@ -599,20 +557,14 @@ void ZROOM::RemapRefs(uint32 *pRemaps, uint32 lNrPackedGeoms) {
     }
     if (m_lNrNeighborRooms != 0) {
         ZNeighborRoom *pNeighborRoom = m_pNeighborRooms;
-#if defined(OPENBLOOD_TARGET_PS2)
         if (!g_pEngineData->IsInStaticBuffer(pNeighborRoom->m_pGeomsInExit)) {
-#else
-        if (bNeighborsInFile) {
-#endif
             for (a = 0; a != m_lNrNeighborRooms; a++) {
                 uintptr lValue = reinterpret_cast<uintptr>(pNeighborRoom->m_pNeighbor);
                 pNeighborRoom->m_pNeighbor =
                     static_cast<ZROOM *>(RemapGeom(lValue, pRemaps, lNrPackedGeoms));
-#if defined(OPENBLOOD_TARGET_PS2)
                 lValue = reinterpret_cast<uintptr>(pNeighborRoom->m_pGeomsInExit);
                 pNeighborRoom->m_pGeomsInExit =
                     reinterpret_cast<REF *>(lValue + reinterpret_cast<uintptr>(m_pNeighborRooms));
-#endif
                 for (uint32 b = 0; b != pNeighborRoom->m_lNrGeomsInExit; b++) {
                     ZGEOM *pGeom =
                         RemapGeom(pNeighborRoom->m_pGeomsInExit[b], pRemaps, lNrPackedGeoms);
@@ -800,4 +752,3 @@ template ZROOM *znew_placement<ZROOM, const char *, ZBaseGeom *>(void *, const c
 
 // 0x00441fec: znew_placement<ZBackdrop, char const*, ZBaseGeom*> (48 bytes)
 template ZBackdrop *znew_placement<ZBackdrop, const char *, ZBaseGeom *>(void *, const char *, ZBaseGeom *);
-

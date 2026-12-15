@@ -1,8 +1,6 @@
 #ifndef OPENBLOOD_INCLUDE_OPENBLOOD_CRT_H
 #define OPENBLOOD_INCLUDE_OPENBLOOD_CRT_H
 
-#if defined(OPENBLOOD_TARGET_PS2)
-
 typedef unsigned int size_t;
 
 #ifdef __cplusplus
@@ -57,21 +55,6 @@ char *setlocale(int, const char *);
 
 #ifdef __cplusplus
 }
-#endif
-
-#else
-
-#include <ctype.h>
-#include <locale.h>
-#include <math.h>
-#include <stddef.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <strings.h>
-
-#undef MAXFLOAT
-
 #endif
 
 #endif

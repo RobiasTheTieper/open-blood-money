@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_ZSTDLIB_CHUNK_H
 #define OPENBLOOD_INCLUDE_ENGINE_ZSTDLIB_CHUNK_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 
 class CHUNKFILE {
@@ -208,9 +210,7 @@ public:
     virtual void SetPosition(CHUNK *pParent, int lPosition);
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_chunkdata_size[sizeof(CHUNKDATA) == 0x14 ? 1 : -1];
-typedef char check_chunk_size[sizeof(CHUNK) == 0x38 ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_chunkdata_size, sizeof(CHUNKDATA) == 0x14);
+OBM_LAYOUT_CHECK(check_chunk_size, sizeof(CHUNK) == 0x38);
 
 #endif

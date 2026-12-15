@@ -592,9 +592,7 @@ void ModLuaGameShutdown();
 // (0 to 1) under the mods' HUD.
 void ModLuaHoldFrame();
 float ModLuaHoldCover();
-// modluamission.cpp: the mission standard library (obm.mission.define and
-// helpers) and the level mission's lifetime.
-void ModLuaRegisterMissionLibrary(lua_State *L);
+// modluamission.cpp: the level mission lifetime.
 // Loads the active custom level's mission when its scene is the one loading
 // (and unloads a mission whose scene has gone). bSceneLoaded: called as the
 // frame loop fires scene_loaded, so the mission belongs to the loaded scene.

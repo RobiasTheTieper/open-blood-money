@@ -383,22 +383,11 @@ void ZOSD::UpdateCompass() {
         } else if (m_fInitialCornerPosX + 64.0f < m_aCornerPos[i][0]) {
             m_aCornerPos[i][0] -= 128.0f;
         }
-#if defined(OPENBLOOD_TARGET_PS2)
         if (m_aCornerPos[i][0] < m_fInitialCornerPosX - 32.0f) {
             iAlpha = static_cast<uint8>((m_aCornerPos[i][0] - (m_fInitialCornerPosX - 32.0f)) / 32.0f * 254.0f);
         } else if (m_fInitialCornerPosX + 32.0f < m_aCornerPos[i][0]) {
             iAlpha = static_cast<uint8>(((m_fInitialCornerPosX - 32.0f) - m_aCornerPos[i][0]) / 32.0f * 254.0f);
         } else {
-#else
-        // The ramp is negative outside the band and the EE truncates it to the
-        // low byte. Convert through int so the host does not see an
-        // out-of-range float-to-unsigned conversion.
-        if (m_aCornerPos[i][0] < m_fInitialCornerPosX - 32.0f) {
-            iAlpha = static_cast<uint8>(static_cast<int32>((m_aCornerPos[i][0] - (m_fInitialCornerPosX - 32.0f)) / 32.0f * 254.0f));
-        } else if (m_fInitialCornerPosX + 32.0f < m_aCornerPos[i][0]) {
-            iAlpha = static_cast<uint8>(static_cast<int32>(((m_fInitialCornerPosX - 32.0f) - m_aCornerPos[i][0]) / 32.0f * 254.0f));
-        } else {
-#endif
             iAlpha = 0xfe;
         }
         m_aCorners[i]->SetAlpha(iAlpha);

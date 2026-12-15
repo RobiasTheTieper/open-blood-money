@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_BACKGROUND_HUMANFLOW_H
 #define OPENBLOOD_INCLUDE_HITMAN3_BACKGROUND_HUMANFLOW_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 
 namespace ZHFlowState {
@@ -590,10 +592,8 @@ public:
     int32 m_lTime;                              // 0x250
     ZStackArray<64, ZDelayedBlend> m_CmdUpdate; // 0x254
 };
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zanimbuffercontroler_size[(sizeof(ZAnimBufferControler) == 0x658) ? 1 : -1];
-typedef char check_zanimbuffercontroler_state_buffers_offset[((unsigned int)&((ZAnimBufferControler *)0)->m_StateBuffers == 0xc) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zanimbuffercontroler_size, (sizeof(ZAnimBufferControler) == 0x658));
+OBM_LAYOUT_CHECK(check_zanimbuffercontroler_state_buffers_offset, ((unsigned int)&((ZAnimBufferControler *)0)->m_StateBuffers == 0xc));
 
 class ZHFlow::ZFlowInstance {
 public:

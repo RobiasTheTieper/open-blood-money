@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_AUDIO_SOUNDENGINE_USEROPTIONS_H
 #define OPENBLOOD_INCLUDE_ENGINE_AUDIO_SOUNDENGINE_USEROPTIONS_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "audiolib/audiotypes/audiotype_group.h"
 #include "common/zstl/zstlstring.h"
@@ -57,8 +59,6 @@ private:
     IAudioOptionParameters *m_OptionParameters[Last];
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char IAudioUserOptions_size_check[sizeof(IAudioUserOptions) == 0xc ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(IAudioUserOptions_size_check, sizeof(IAudioUserOptions) == 0xc);
 
 #endif

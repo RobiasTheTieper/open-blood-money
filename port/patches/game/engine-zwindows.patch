@@ -1,0 +1,137 @@
+--- a/engine/zwindows/winevents.h
++++ b/engine/zwindows/winevents.h
+@@ -19,6 +19,8 @@
+     operator double() const { return _float; }
+     operator bool() const { return _uint != 0; }
+     bool operator!=(const _evdata e) const { return _uint != e._uint; }
++    _evdata(REF value) { _uint = static_cast<uint32>(value); }
++    operator REF() const { return _uint; }
+ };
+ 
+ enum ZWM_MESSAGE {
+--- a/engine/zwindows/winsys.cpp
++++ b/engine/zwindows/winsys.cpp
+@@ -391,7 +391,8 @@
+ void ZWINDOWS::SetFocusedControl(ZWINGROUP *pControl) {
+     if (m_pControlInFocus == pControl)
+         return;
+-    REF rOld = m_pControlInFocus->GetRef();
++    // The first focus change has no previous control.
++    REF rOld = m_pControlInFocus ? m_pControlInFocus->GetRef() : 0;
+     REF rNew = pControl->GetRef();
+     m_fFade = 1.0f;
+     RestoreAlpha(m_pControlInFocus);
+--- a/engine/zwindows/xmlinterface/elements/_ps2/adjustscreen.cpp
++++ b/engine/zwindows/xmlinterface/elements/_ps2/adjustscreen.cpp
+@@ -15,12 +15,6 @@
+ 
+ // 0x0021beb4: ZAdjustScreen::Update (208 bytes)
+ void ZAdjustScreen::Update(bool bPushed) {
+-    ZRenderPS2 *pRenderPS2 = static_cast<ZRenderPS2 *>(g_pSysInterface->WindowFirst);
+-    int32 iDx, iDy;
+-    pRenderPS2->GetDisplayOffset(iDx, iDy);
+-    iDx = static_cast<int32>(iDx + m_AdjustScreenX.Analog() * m_fSpeed * 3.0f);
+-    iDy = static_cast<int32>(iDy + m_AdjustScreenY.Analog() * m_fSpeed);
+-    pRenderPS2->SetDisplayOffset(iDx, iDy);
+ }
+ 
+ // 0x0021bf84: ZAdjustScreen::readParams (68 bytes)
+@@ -31,15 +25,11 @@
+ 
+ // 0x0021bfc8: ZAdjustScreen::Setup (196 bytes)
+ ZGUIElementLink ZAdjustScreen::Setup(float *v2Pos, ZResourceManager *pResourceManager, ZWINGROUP *pParent) {
+-    ZRenderPS2 *pRenderPS2 = static_cast<ZRenderPS2 *>(g_pSysInterface->WindowFirst);
+-    pRenderPS2->GetDisplayOffset(m_iBackupX, m_iBackupY);
+     return ZTextBlock::Setup(v2Pos, pResourceManager, pParent);
+ }
+ 
+ // 0x0021c08c: ZAdjustScreen::Cancel (56 bytes)
+ void ZAdjustScreen::Cancel() {
+-    ZRenderPS2 *pRenderPS2 = static_cast<ZRenderPS2 *>(g_pSysInterface->WindowFirst);
+-    pRenderPS2->SetDisplayOffset(m_iBackupX, m_iBackupY);
+ }
+ 
+ // 0x0021c0c4: ZResetScreenOffset::Click (64 bytes)
+@@ -47,8 +37,6 @@
+     if (eEvent != m_iActivateButton) {
+         return;
+     }
+-    ZRenderPS2 *pRenderPS2 = static_cast<ZRenderPS2 *>(g_pSysInterface->WindowFirst);
+-    pRenderPS2->SetDisplayOffset(0, 0);
+ }
+ 
+ // 0x0021c104: __static_initialization_and_destruction_0 (64 bytes)
+--- a/engine/zwindows/xmlinterface/elements/_ps2/setpalntsc.cpp
++++ b/engine/zwindows/xmlinterface/elements/_ps2/setpalntsc.cpp
+@@ -17,12 +17,6 @@
+ 
+ // 0x0021bb1c: ZOpenRenderTestTimer::Execute (136 bytes)
+ void ZOpenRenderTestTimer::Execute() {
+-    ZPS2Setup::Mode eMode = m_bNTSC ? ZPS2Setup::NTSC : ZPS2Setup::DTV480p;
+-    if (static_cast<ZSysInterfacePS2 *>(g_pSysInterface)->m_iVideoMode != eMode) {
+-        ZRenderPS2 *pRenderPS2 = static_cast<ZRenderPS2 *>(g_pSysInterface->WindowFirst);
+-        pRenderPS2->ToggleMode(eMode);
+-        g_pGameData->GetMenuElements()->GetGUISystem()->GetSystem()->InvalidateView();
+-    }
+     ZOpenWindow::Execute();
+ }
+ 
+@@ -52,15 +46,6 @@
+ void ZCloseTestWindowTimeout::Click(eZWUserEvents eEvent, int32 iSubCommand, ZXMLGUISystem *pGUI) {
+     char *pData;
+     if (eEvent == eZW_SELECT) {
+-        ZRenderPS2 *pRenderPS2 = static_cast<ZRenderPS2 *>(g_pSysInterface->WindowFirst);
+-        if (g_pSysInterface->GetOption("PS2VideoConfigPAL", &pData)) {
+-            if (atol(pData) == 1)
+-                pRenderPS2->ToggleMode(ZPS2Setup::PAL);
+-            else
+-                pRenderPS2->ToggleMode(ZPS2Setup::NTSC);
+-        } else {
+-            pRenderPS2->ToggleMode(ZPS2Setup::NTSC);
+-        }
+         pGUI->GetSystem()->InvalidateView();
+         ZNavigator::Click(eEvent, iSubCommand, pGUI);
+         if (m_bCancel)
+--- a/engine/zwindows/zcontrol.cpp
++++ b/engine/zwindows/zcontrol.cpp
+@@ -226,6 +226,11 @@
+ 
+ // 0x00209fa8: ZCONTROL::SetNextFocus (132 bytes)
+ void ZCONTROL::SetNextFocus(ZCONTROL *pNext, EFocusMove eFocusMove) {
++    // Laying out a menu can leave a focus direction unset; the original assumes
++    // every direction points at a control.
++    if (!pNext) {
++        return;
++    }
+     switch (eFocusMove) {
+     case Whatever:
+         break;
+--- a/engine/zwindows/zwinpic.cpp
++++ b/engine/zwindows/zwinpic.cpp
+@@ -18,6 +18,16 @@
+     ZDebugBreak();
+ }
+ 
++static SSpriteArray *WidenSpriteArrays(const SSpriteArrayFileRecord *pRecords, uint32 lCount) {
++    SSpriteArray *pArrays = new SSpriteArray[lCount];
++    for (uint32 i = 0; i < lCount; i++) {
++        pArrays[i].lNumSprites = pRecords[i].lNumSprites;
++        pArrays[i].lDrawMask = pRecords[i].lDrawMask;
++        pArrays[i].pSpritesUV = reinterpret_cast<SSpriteArrayElementUV *>(static_cast<uintptr>(pRecords[i].lFirstSprite));
++    }
++    return pArrays;
++}
++
+ // 0x00212a94: ZWINPIC::SetPicResourcePrim (160 bytes)
+ void ZWINPIC::SetPicResourcePrim(const uint32 &lPrimData) {
+     if (!lPrimData) {
+@@ -33,8 +43,8 @@
+     pData++;
+     m_pPrims = pData;
+     pData += m_iNumSpriteArrays;
+-    m_pSpriteArrays = reinterpret_cast<SSpriteArray *>(pData);
++    m_pSpriteArrays = WidenSpriteArrays(reinterpret_cast<const SSpriteArrayFileRecord *>(pData), m_iNumSpriteArrays);
+     ConvertIndicesToPtrs();
+ }
+ 
+ // 0x00212b34: ZWINPIC::PostLoad (76 bytes)

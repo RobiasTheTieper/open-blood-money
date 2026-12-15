@@ -232,17 +232,9 @@ void ZCollisionBase::LoadUniqueSubStripInfo(char *pSubStripInfo, uint32 lSize) {
     m_bUniqueInfoLoaded = true;
 }
 
-#if defined(OPENBLOOD_TARGET_PS2)
 static inline ZOctreeCompiled *PackedColiTree(char *pTreeSlot) {
     return reinterpret_cast<ZOctreeCompiled *>(pTreeSlot);
 }
-#else
-typedef char check_packed_colitree_fits[(sizeof(ZOctreeCompiled) <= 0x20) ? 1 : -1];
-
-static inline ZOctreeCompiled *PackedColiTree(char *pTreeSlot) {
-    return reinterpret_cast<ZOctreeCompiled *>(pTreeSlot - sizeof(endian_uint32));
-}
-#endif
 
 static inline ZOctree *GetColiOctree(uint32 lColiId) {
     if (lColiId & 1) {
@@ -951,4 +943,3 @@ bool TreeGetDynamicCallBackRecur(STreeGetDynamic *pDat2, ZBaseGeom *pBaseGeom) {
     }
     return b;
 }
-

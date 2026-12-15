@@ -223,8 +223,4 @@ private:
 typedef char check_zgamecontroldevice_size[(sizeof(void *) != 4 || (sizeof(ZGameControlDevice) == 0x74)) ? 1 : -1];
 typedef char check_zgamecontroldevice_align[(sizeof(void *) != 4 || (__alignof__(ZGameControlDevice) == 4)) ? 1 : -1];
 
-#if !defined(OPENBLOOD_TARGET_PS2)
-bool IsInputDisconnected();
-#endif
-
 #endif

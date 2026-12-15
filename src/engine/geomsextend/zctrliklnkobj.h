@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GEOMSEXTEND_ZCTRLIKLNKOBJ_H
 #define OPENBLOOD_INCLUDE_ENGINE_GEOMSEXTEND_ZCTRLIKLNKOBJ_H
 
+#include "openblood/layout.h"
+
 class ZBaseGeom;
 struct ZCTRLIKLNKOBJ;
 class ZGEOMCLASSINFO;
@@ -63,24 +65,20 @@ protected:
     CExplodeMolotov *m_pMolotovFireController;   // 0x188
 };
 
-// Size, alignment and member offsets depend on the 32-bit EE pointer layout,
-// so they are enforced only in the target build. Native tests compile this
-// header on a 64-bit host, where a pointer member cannot satisfy them.
+// These offsets describe the 32-bit EE layout.
 typedef char check_zctrliklnkobj_size[(sizeof(void *) != 4 || (sizeof(ZCTRLIKLNKOBJ) == 0x18c)) ? 1 : -1];
 typedef char check_zctrliklnkobj_align[(sizeof(void *) != 4 || (__alignof__(ZCTRLIKLNKOBJ) == 4)) ? 1 : -1];
 typedef char check_controller_size[(sizeof(ZCTRLIKLNKOBJ::CONTROLLER) == 4) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 // The pinned EE toolchain ships no <stddef.h>, so member offsets are checked
 // with the standard null-object address idiom in compile-time array bounds.
 #define OPENBLOOD_MEMBER_OFFSET(type, member) ((unsigned int)&(((type *)0)->member))
 struct ZCTRLIKLNKOBJLayoutCheck {
-    typedef char check_zctrliklnkobj_controller_offset[(OPENBLOOD_MEMBER_OFFSET(ZCTRLIKLNKOBJ, m_eController) == 0x17c) ? 1 : -1];
-    typedef char check_zctrliklnkobj_contact_geom_offset[(OPENBLOOD_MEMBER_OFFSET(ZCTRLIKLNKOBJ, m_rContactGeom) == 0x180) ? 1 : -1];
-    typedef char check_zctrliklnkobj_light_received_offset[(OPENBLOOD_MEMBER_OFFSET(ZCTRLIKLNKOBJ, m_fLightReceived) == 0x184) ? 1 : -1];
-    typedef char check_zctrliklnkobj_molotov_offset[(OPENBLOOD_MEMBER_OFFSET(ZCTRLIKLNKOBJ, m_pMolotovFireController) == 0x188) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zctrliklnkobj_controller_offset, (OPENBLOOD_MEMBER_OFFSET(ZCTRLIKLNKOBJ, m_eController) == 0x17c));
+    OBM_LAYOUT_CHECK(check_zctrliklnkobj_contact_geom_offset, (OPENBLOOD_MEMBER_OFFSET(ZCTRLIKLNKOBJ, m_rContactGeom) == 0x180));
+    OBM_LAYOUT_CHECK(check_zctrliklnkobj_light_received_offset, (OPENBLOOD_MEMBER_OFFSET(ZCTRLIKLNKOBJ, m_fLightReceived) == 0x184));
+    OBM_LAYOUT_CHECK(check_zctrliklnkobj_molotov_offset, (OPENBLOOD_MEMBER_OFFSET(ZCTRLIKLNKOBJ, m_pMolotovFireController) == 0x188));
 };
 #undef OPENBLOOD_MEMBER_OFFSET
-#endif
 
 #endif

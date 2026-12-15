@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_CAMERA_HM3CAMERACLASS_H
 #define OPENBLOOD_INCLUDE_HITMAN3_CAMERA_HM3CAMERACLASS_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/geomsbase/zcamera.h"
 #include "openblood/crt.h"
@@ -82,14 +84,12 @@ typedef char check_zhm3cameraclassbase_align[(sizeof(void *) != 4 || (__alignof_
 typedef char check_zhm3cameraclass_size[(sizeof(void *) != 4 || (sizeof(ZHM3CameraClass) == 0x1ac)) ? 1 : -1];
 typedef char check_zhm3cameraclass_align[(sizeof(void *) != 4 || (__alignof__(ZHM3CameraClass) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZHM3CameraClassLayoutCheck {
-    typedef char check_zhm3cameraclassbase_hitmangeom_offset[((unsigned int)&(((ZHM3CameraClassBase *)0)->m_pHitmanGeom) == 0x18c) ? 1 : -1];
-    typedef char check_zhm3cameraclassbase_viewport_offset[((unsigned int)&(((ZHM3CameraClassBase *)0)->m_ViewPort) == 0x190) ? 1 : -1];
-    typedef char check_zhm3cameraclassbase_origfov_offset[((unsigned int)&(((ZHM3CameraClassBase *)0)->m_fOrigFOV) == 0x1a0) ? 1 : -1];
-    typedef char check_zhm3cameraclassbase_view_offset[((unsigned int)&(((ZHM3CameraClassBase *)0)->m_pView) == 0x1a4) ? 1 : -1];
-    typedef char check_zhm3cameraclass_controller_offset[((unsigned int)&(((ZHM3CameraClass *)0)->m_pHitmanCameraControllerClass) == 0x1a8) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zhm3cameraclassbase_hitmangeom_offset, ((unsigned int)&(((ZHM3CameraClassBase *)0)->m_pHitmanGeom) == 0x18c));
+    OBM_LAYOUT_CHECK(check_zhm3cameraclassbase_viewport_offset, ((unsigned int)&(((ZHM3CameraClassBase *)0)->m_ViewPort) == 0x190));
+    OBM_LAYOUT_CHECK(check_zhm3cameraclassbase_origfov_offset, ((unsigned int)&(((ZHM3CameraClassBase *)0)->m_fOrigFOV) == 0x1a0));
+    OBM_LAYOUT_CHECK(check_zhm3cameraclassbase_view_offset, ((unsigned int)&(((ZHM3CameraClassBase *)0)->m_pView) == 0x1a4));
+    OBM_LAYOUT_CHECK(check_zhm3cameraclass_controller_offset, ((unsigned int)&(((ZHM3CameraClass *)0)->m_pHitmanCameraControllerClass) == 0x1a8));
 };
-#endif
 
 #endif

@@ -53,13 +53,7 @@ void HM3CheckInsideMulti::TimeUpdate() {
     if (!m_bActive) {
         return;
     }
-#if defined(OPENBLOOD_TARGET_PS2)
     REF message = GetBaseGeom()->GetRef();
-#else
-    // A configured enter/leave message can carry both the trigger and actor.
-    // Keep the last transition's actor for the single notification to self.
-    zmsg_checkinsideenter message = { GetBaseGeom()->GetRef(), 0 };
-#endif
     ZMSG msgToSelf = 0;
     if (&m_ActorList) {
         RefRun RRun;
@@ -76,37 +70,23 @@ void HM3CheckInsideMulti::TimeUpdate() {
                 if (GetBaseGeom()->CheckPointInside(TrackPos, -10.0f)) {
                     if (!GetBit(nIndex, m_nInside)) {
                         SetBit(nIndex, m_nInside);
-#if !defined(OPENBLOOD_TARGET_PS2)
-                        message.ractor = rActor;
-#endif
                         if (m_bSendToTrackObjs) {
                             GetBaseGeom()->SendCommand(pGeom, m_msgEnter, &message);
                         }
                         msgToSelf = m_msgEnter;
                         if (m_rReceiver) {
-#if defined(OPENBLOOD_TARGET_PS2)
                             SendCheckInsideEnter(ZGEOM::RefToPtr(m_rReceiver), message, pGeom->GetRef());
-#else
-                            SendCheckInsideEnter(ZGEOM::RefToPtr(m_rReceiver), message.rsender, pGeom->GetRef());
-#endif
                         }
                     }
                 } else {
                     if (GetBit(nIndex, m_nInside)) {
                         ZeroBit(nIndex, m_nInside);
-#if !defined(OPENBLOOD_TARGET_PS2)
-                        message.ractor = rActor;
-#endif
                         if (m_bSendToTrackObjs) {
                             GetBaseGeom()->SendCommand(pGeom, m_msgLeave, &message);
                         }
                         msgToSelf = m_msgLeave;
                         if (m_rReceiver) {
-#if defined(OPENBLOOD_TARGET_PS2)
                             SendCheckInsideLeave(ZGEOM::RefToPtr(m_rReceiver), message, pGeom->GetRef());
-#else
-                            SendCheckInsideLeave(ZGEOM::RefToPtr(m_rReceiver), message.rsender, pGeom->GetRef());
-#endif
                         }
                     }
                 }
@@ -165,4 +145,3 @@ const ZPropertyInfo &HM3CheckInsideMulti::GetProperties() const {
 
 // 0x0045e728: ZFactoryProducer<HM3CheckInsideMulti>::Create (92 bytes)
 template ZBaseConRout *ZFactoryProducer<HM3CheckInsideMulti>::Create(ZROUTCLASSINFO &);
-

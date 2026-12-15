@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_BOIDS_BOID_H
 #define OPENBLOOD_INCLUDE_ENGINE_BOIDS_BOID_H
 
+#include "openblood/layout.h"
+
 #include "common/basic/zvector3.h"
 
 class ZLNKWHANDS;
@@ -74,13 +76,11 @@ public:
 };
 
 typedef char check_zboid_size[(sizeof(void *) != 4 || (sizeof(ZBoid) == 0x40)) ? 1 : -1];
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zboid_state_offset[((unsigned int)&(((ZBoid *)0)->m_eState) == 0x4) ? 1 : -1];
-typedef char check_zboid_speed_offset[((unsigned int)&(((ZBoid *)0)->m_fSpeed) == 0x8) ? 1 : -1];
-typedef char check_zboid_position_offset[((unsigned int)&(((ZBoid *)0)->m_kPosition) == 0x1c) ? 1 : -1];
-typedef char check_zboid_tracker_offset[((unsigned int)&(((ZBoid *)0)->m_Tracker) == 0x28) ? 1 : -1];
-typedef char check_zboid_weight_offset[((unsigned int)&(((ZBoid *)0)->m_Weight) == 0x34) ? 1 : -1];
-typedef char check_zboid_id_offset[((unsigned int)&(((ZBoid *)0)->m_iID) == 0x3c) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zboid_state_offset, ((unsigned int)&(((ZBoid *)0)->m_eState) == 0x4));
+OBM_LAYOUT_CHECK(check_zboid_speed_offset, ((unsigned int)&(((ZBoid *)0)->m_fSpeed) == 0x8));
+OBM_LAYOUT_CHECK(check_zboid_position_offset, ((unsigned int)&(((ZBoid *)0)->m_kPosition) == 0x1c));
+OBM_LAYOUT_CHECK(check_zboid_tracker_offset, ((unsigned int)&(((ZBoid *)0)->m_Tracker) == 0x28));
+OBM_LAYOUT_CHECK(check_zboid_weight_offset, ((unsigned int)&(((ZBoid *)0)->m_Weight) == 0x34));
+OBM_LAYOUT_CHECK(check_zboid_id_offset, ((unsigned int)&(((ZBoid *)0)->m_iID) == 0x3c));
 
 #endif

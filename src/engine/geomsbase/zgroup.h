@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZGROUP_H
 #define OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZGROUP_H
 
+#include "openblood/layout.h"
+
 #include "openblood/eglobaltreetype.h"
 #include "openblood/engine_types.h"
 #include "engine/geomsbase/zgeom.h"
@@ -156,10 +158,8 @@ typedef char check_zgroup_size[(sizeof(void *) != 4 || (sizeof(ZGROUP) == 0x4c))
 typedef char check_zgroup_align[(sizeof(void *) != 4 || (__alignof__(ZGROUP) == 4)) ? 1 : -1];
 
 // GroupControl reads the control mask directly from the object at 0x28.
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZGROUPLayoutCheck {
-    typedef char check_zgroup_groupcon_offset[((unsigned int)&(((ZGROUP *)0)->m_lGroupCon) == 0x28) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zgroup_groupcon_offset, ((unsigned int)&(((ZGROUP *)0)->m_lGroupCon) == 0x28));
 };
-#endif
 
 #endif

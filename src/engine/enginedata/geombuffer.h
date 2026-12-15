@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_ENGINEDATA_GEOMBUFFER_H
 #define OPENBLOOD_INCLUDE_ENGINE_ENGINEDATA_GEOMBUFFER_H
 
+#include "openblood/layout.h"
+
 #include "engine/system/offsetalloc.h"
 #include "openblood/engine_types.h"
 #include "engine/enginedata/enginedatabase.h"
@@ -109,16 +111,9 @@ struct SBaseGeomListHeader {
     uint8 m_cUsedLen;       // 0x8
     uint8 m_cPoolLen;       // 0x9
     uint16 m_sDummy;        // 0xa
-#if !defined(OPENBLOOD_TARGET_PS2)
-    uint32 m_lAlignment;
-#endif
 
     uintptr *Entries() { return reinterpret_cast<uintptr *>(this + 1); }
-#if defined(OPENBLOOD_TARGET_PS2)
     uintptr *EntriesEnd() { return reinterpret_cast<uintptr *>(this) + m_cUsedLen + sizeof(SBaseGeomListHeader) / sizeof(uintptr); }
-#else
-    uintptr *EntriesEnd() { return Entries() + m_cUsedLen; }
-#endif
     SBaseGeomListHeader *NextList() { return reinterpret_cast<SBaseGeomListHeader *>(Entries()[0]); }
 };
 
@@ -230,23 +225,21 @@ inline ZBaseGeom *ZBaseGeom::RefToPtr(REF ref) {
 typedef char check_zgeombuffer_size[(sizeof(void *) != 4 || (sizeof(ZGeomBuffer) == 0x3c)) ? 1 : -1];
 typedef char check_zgeombuffer_align[(sizeof(void *) != 4 || (__alignof__(ZGeomBuffer) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZGeomBufferLayoutCheck {
-    typedef char check_event_buffer_offset[((unsigned int)&(((ZGeomBuffer *)0)->m_pEventBuffer) == 0x04) ? 1 : -1];
-    typedef char check_max_base_geoms_offset[((unsigned int)&(((ZGeomBuffer *)0)->m_MaxNumberOfBaseGeoms) == 0x08) ? 1 : -1];
-    typedef char check_base_geom_manager_offset[((unsigned int)&(((ZGeomBuffer *)0)->m_BaseGeomMemoryManager) == 0x0c) ? 1 : -1];
-    typedef char check_extra_geom_elems_offset[((unsigned int)&(((ZGeomBuffer *)0)->m_pExtraGeomElems) == 0x10) ? 1 : -1];
-    typedef char check_base_geom_lists_offset[((unsigned int)&(((ZGeomBuffer *)0)->m_pBaseGeomLists) == 0x14) ? 1 : -1];
-    typedef char check_geom_resource_headers_offset[((unsigned int)&(((ZGeomBuffer *)0)->m_pGeomResourcesHeaders) == 0x18) ? 1 : -1];
-    typedef char check_geom_resources_offset[((unsigned int)&(((ZGeomBuffer *)0)->m_pGeomResources) == 0x1c) ? 1 : -1];
-    typedef char check_nr_geom_resource_headers_offset[((unsigned int)&(((ZGeomBuffer *)0)->m_lNrGeomResourcesHeaders) == 0x20) ? 1 : -1];
-    typedef char check_nr_resources_offset[((unsigned int)&(((ZGeomBuffer *)0)->m_lNrResources) == 0x24) ? 1 : -1];
-    typedef char check_geom_creation_lock_offset[((unsigned int)&(((ZGeomBuffer *)0)->m_bGeomCreationLock) == 0x28) ? 1 : -1];
-    typedef char check_room_lists_buffer_offset[((unsigned int)&(((ZGeomBuffer *)0)->m_pRoomListsBuffer) == 0x2c) ? 1 : -1];
-    typedef char check_free_room_lists_offset[((unsigned int)&(((ZGeomBuffer *)0)->m_pFreeRoomLists) == 0x30) ? 1 : -1];
-    typedef char check_nr_room_lists_offset[((unsigned int)&(((ZGeomBuffer *)0)->m_lNrRoomLists) == 0x34) ? 1 : -1];
-    typedef char check_max_total_nr_base_geoms_offset[((unsigned int)&(((ZGeomBuffer *)0)->m_lMaxTotalNrBaseGeoms) == 0x38) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_event_buffer_offset, ((unsigned int)&(((ZGeomBuffer *)0)->m_pEventBuffer) == 0x04));
+    OBM_LAYOUT_CHECK(check_max_base_geoms_offset, ((unsigned int)&(((ZGeomBuffer *)0)->m_MaxNumberOfBaseGeoms) == 0x08));
+    OBM_LAYOUT_CHECK(check_base_geom_manager_offset, ((unsigned int)&(((ZGeomBuffer *)0)->m_BaseGeomMemoryManager) == 0x0c));
+    OBM_LAYOUT_CHECK(check_extra_geom_elems_offset, ((unsigned int)&(((ZGeomBuffer *)0)->m_pExtraGeomElems) == 0x10));
+    OBM_LAYOUT_CHECK(check_base_geom_lists_offset, ((unsigned int)&(((ZGeomBuffer *)0)->m_pBaseGeomLists) == 0x14));
+    OBM_LAYOUT_CHECK(check_geom_resource_headers_offset, ((unsigned int)&(((ZGeomBuffer *)0)->m_pGeomResourcesHeaders) == 0x18));
+    OBM_LAYOUT_CHECK(check_geom_resources_offset, ((unsigned int)&(((ZGeomBuffer *)0)->m_pGeomResources) == 0x1c));
+    OBM_LAYOUT_CHECK(check_nr_geom_resource_headers_offset, ((unsigned int)&(((ZGeomBuffer *)0)->m_lNrGeomResourcesHeaders) == 0x20));
+    OBM_LAYOUT_CHECK(check_nr_resources_offset, ((unsigned int)&(((ZGeomBuffer *)0)->m_lNrResources) == 0x24));
+    OBM_LAYOUT_CHECK(check_geom_creation_lock_offset, ((unsigned int)&(((ZGeomBuffer *)0)->m_bGeomCreationLock) == 0x28));
+    OBM_LAYOUT_CHECK(check_room_lists_buffer_offset, ((unsigned int)&(((ZGeomBuffer *)0)->m_pRoomListsBuffer) == 0x2c));
+    OBM_LAYOUT_CHECK(check_free_room_lists_offset, ((unsigned int)&(((ZGeomBuffer *)0)->m_pFreeRoomLists) == 0x30));
+    OBM_LAYOUT_CHECK(check_nr_room_lists_offset, ((unsigned int)&(((ZGeomBuffer *)0)->m_lNrRoomLists) == 0x34));
+    OBM_LAYOUT_CHECK(check_max_total_nr_base_geoms_offset, ((unsigned int)&(((ZGeomBuffer *)0)->m_lMaxTotalNrBaseGeoms) == 0x38));
 };
-#endif
 
 #endif

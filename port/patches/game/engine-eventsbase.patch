@@ -1,0 +1,536 @@
+--- a/engine/eventsbase/checkinside.cpp
++++ b/engine/eventsbase/checkinside.cpp
+@@ -162,7 +162,14 @@
+ void CCheckInside::SendMessage(ZMSG Msg) {
+     ZGEOM *pTarget = ZGEOM::RefToPtr(m_TargetObj);
+     if (pTarget) {
+-        REF rSender = m_pBaseGeom->GetRef();
++        // The check-inside enter and leave messages carry two REFs (the sender
++        // and the actor). The original passes the address of one local, so the
++        // script reads whatever the next stack slot holds; natively that read
++        // crosses the end of the object. Send a complete payload.
++        struct SCheckInsidePayload {
++            REF rSender;
++            REF rActor;
++        } aSender = { m_pBaseGeom->GetRef(), 0 };
+         if (m_bListBroadCast && IsGeomType<ZLIST>(pTarget)) {
+             ZLIST *pList = static_cast<ZLIST *>(pTarget);
+             if (pList->m_pZList) {
+@@ -170,12 +177,12 @@
+                 pList->m_pZList->RunInitNxtRef(&run);
+                 REF rTarget = pList->m_pZList->RunNxtRef(&run);
+                 while (run._RunPtr) {
+-                    m_pBaseGeom->SendCommand(rTarget, Msg, &rSender);
++                    m_pBaseGeom->SendCommand(rTarget, Msg, &aSender);
+                     rTarget = pList->m_pZList->RunNxtRef(&run);
+                 }
+             }
+         } else {
+-            m_pBaseGeom->SendCommand(m_TargetObj, Msg, &rSender);
++            m_pBaseGeom->SendCommand(m_TargetObj, Msg, &aSender);
+         }
+         if (m_bOneShot && !m_bFirstUpdate) {
+             DeactivateTimeUpdate();
+--- a/engine/eventsbase/checkvisible.cpp
++++ b/engine/eventsbase/checkvisible.cpp
+@@ -582,7 +582,7 @@
+         if (iSeer == m_iNumSeers - 1) {
+             m_iNumSeers = iSeer;
+         } else {
+-            memcpy(&m_Seers[iSeer], &m_Seers[iSeer + 1], (m_iNumSeers - iSeer - 1) * sizeof(SSeer));
++            memmove(&m_Seers[iSeer], &m_Seers[iSeer + 1], (m_iNumSeers - iSeer - 1) * sizeof(SSeer));
+             m_iNumSeers--;
+         }
+     }
+--- a/engine/eventsbase/cutsequence.cpp
++++ b/engine/eventsbase/cutsequence.cpp
+@@ -221,7 +221,7 @@
+         pSequence->Start = false;
+         pSequence->Stop = false;
+     }
+-    g_pEngineData->GetSceneCom()->SetVal("16_9_Queue", reinterpret_cast<int32>(m_pQueue), CCOM_TYPE_INT32);
++    g_pEngineData->GetSceneCom()->CSharedCom::AddValOfType("16_9_Queue", CCOM_FORMAT_int32, CCOM_TYPE_INT32, reinterpret_cast<const char *>(&m_pQueue), sizeof(m_pQueue));
+     Action::instance->AddBindings(CutSequenceActionMap);
+ }
+ 
+@@ -1722,3 +1722,7 @@
+ const ZPropertyInfo &ZCutSeqBlood::GetProperties() const {
+     return Info;
+ }
++
++const ZPropertyInfo &CCutSequenceEvent::GetProperties() const {
++    return ZEventBase::GetProperties();
++}
+--- a/engine/eventsbase/cutsequence2.cpp
++++ b/engine/eventsbase/cutsequence2.cpp
+@@ -104,6 +104,7 @@
+ 
+ // 0x001f2530: ZCutSequenceCamera::ZCutSequenceCamera (72 bytes)
+ ZCutSequenceCamera::ZCutSequenceCamera() : m_rtDeactivatedCameras(4, 0), m_iInputState(0), m_pPlayerListener(0) {
++    m_pOwnedCuts = 0;
+ }
+ 
+ // 0x001f2578: ZCutSequenceCamera::Init (736 bytes)
+@@ -123,14 +124,52 @@
+             uint32 lCutVersion = *pInt32++;
+             if (lCutVersion == 2) {
+                 m_iCutNum = *pInt32++;
+-                SCut *pCuts = reinterpret_cast<SCut *>(pInt32);
+-                pInt32 = reinterpret_cast<uint32 *>(pCuts + m_iCutNum);
+-                m_pCuts = pCuts;
+-                SKeyFrame *pKeyFrame = reinterpret_cast<SKeyFrame *>(pInt32);
++                // The records on the disc are PS2-sized (0x34); the native SCut
++                // is 0x38, so the array is copied with the right stride and the
++                // keyframe block that follows it.
++                struct SCutDiskRecord {
++                    endian_uint32 iKeyFrameNum;
++                    endian_uint32 iInLength;
++                    endian_uint32 iOutLength;
++                    endian_uint32 iInColor;
++                    endian_uint32 iOutColor;
++                    endian_uint32 iBackColor;
++                    endian_uint32 iAspectRatio;
++                    float fClipNear;
++                    float fClipFar;
++                    float fFogNear;
++                    float fFogFar;
++                    uint8 bFogEnabled;
++                    uint8 bDisableGates;
++                    uint8 bRenderShadows;
++                    uint8 pad;
++                    uint32 pKeyFrameDisk;
++                };
++                typedef char check_scut_disk_record_size[(sizeof(SCutDiskRecord) == 0x34) ? 1 : -1];
++                const SCutDiskRecord *pRecords = reinterpret_cast<const SCutDiskRecord *>(pInt32);
++                SKeyFrame *pKeyFrame = reinterpret_cast<SKeyFrame *>(const_cast<SCutDiskRecord *>(pRecords + m_iCutNum));
++                m_pOwnedCuts = new SCut[m_iCutNum];
+                 for (uint32 i = 0; i < m_iCutNum; ++i) {
+-                    m_pCuts[i].pKeyFrame = pKeyFrame;
+-                    pKeyFrame += m_pCuts[i].iKeyFrameNum;
++                    const SCutDiskRecord &Record = pRecords[i];
++                    SCut &Cut = m_pOwnedCuts[i];
++                    Cut.iKeyFrameNum = Record.iKeyFrameNum;
++                    Cut.iInLength = Record.iInLength;
++                    Cut.iOutLength = Record.iOutLength;
++                    Cut.iInColor = Record.iInColor;
++                    Cut.iOutColor = Record.iOutColor;
++                    Cut.iBackColor = Record.iBackColor;
++                    Cut.iAspectRatio = Record.iAspectRatio;
++                    Cut.fClipNear = Record.fClipNear;
++                    Cut.fClipFar = Record.fClipFar;
++                    Cut.fFogNear = Record.fFogNear;
++                    Cut.fFogFar = Record.fFogFar;
++                    Cut.bFogEnabled = Record.bFogEnabled != 0;
++                    Cut.bDisableGates = Record.bDisableGates != 0;
++                    Cut.bRenderShadows = Record.bRenderShadows != 0;
++                    Cut.pKeyFrame = pKeyFrame;
++                    pKeyFrame += Cut.iKeyFrameNum;
+                 }
++                m_pCuts = m_pOwnedCuts;
+             }
+         }
+     }
+@@ -484,7 +523,7 @@
+             REF rThis = m_pBaseGeom->GetRef();
+ 
+             CComRead queueCom(g_pEngineData->GetSceneCom(), "16_9_Queue");
+-            int32 lQueue = queueCom;
++            REF lQueue = queueCom;
+             char szDebugText[128];
+             LINKREFTAB *pQueue = reinterpret_cast<LINKREFTAB *>(lQueue);
+             if (pQueue && !pQueue->Find(rThis)) {
+@@ -575,6 +614,7 @@
+ 
+ // 0x00449800: ZCutSequenceCamera::~ZCutSequenceCamera (72 bytes)
+ ZCutSequenceCamera::~ZCutSequenceCamera() {
++    delete[] m_pOwnedCuts;
+ }
+ 
+ // 0x00449848: ZCutSequenceCamera::~ZCutSequenceCamera (88 bytes)
+--- a/engine/eventsbase/cutsequence2.h
++++ b/engine/eventsbase/cutsequence2.h
+@@ -126,6 +126,12 @@
+     ZFadeFullScreen *m_pFadeFullScreen; // 0xac
+     bool m_bMustFinish; // 0xb0
+     unsigned char unknown_0b1[0x3];
++    // The CUTS chunk stores PlayStation 2 SCut records: 0x34 bytes each, with a
++    // four-byte trailing keyframe pointer. The native SCut widens that pointer
++    // to eight bytes, so the record stride would be wrong. Init copies the
++    // records into this array, sets each pKeyFrame from the keyframe block and
++    // points m_pCuts at the copy.
++    SCut *m_pOwnedCuts;
+ };
+ 
+ #if !defined(__wasm__)
+--- a/engine/eventsbase/postfilter.cpp
++++ b/engine/eventsbase/postfilter.cpp
+@@ -298,81 +298,13 @@
+                 }
+                 uint16 lAmount = static_cast<uint16>((m_PaletteCache[b].m_fAmount * PALETTE_BLEND_SCALE) / fStageValue);
+                 uint8 *pPalette = m_CachedPalettes[b];
+-                __asm__ __volatile__(
+-                    ".set noreorder\n\t"
+-                    "addiu $15, %[pPalette], 0x100\n\t"
+-                    "pcpyld $24, %[lAmount], %[lAmount]\n\t"
+-                    "pcpyh $24, $24\n\t"
+-                    "ld $8, 0x0(%[pPalette])\n\t"
+-                    "addiu $3, %[pTempPalette], -0x20\n\t"
+-                    "ld $9, 0x8(%[pPalette])\n\t"
+-                    "addiu $2, %[pPalette], 0x10\n\t"
+-                    "pextlb $10, $0, $8\n\t"
+-                    "lq $13, 0x20($3)\n\t"
+-                    "pmulth $10, $10, $24\n\t"
+-                    "lq $14, 0x30($3)\n\t"
+-                    "pmfhl.lh $10\n\t"
+-                    "pextlb $11, $0, $9\n\t"
+-                    "ld $8, 0x0($2)\n\t"
+-                    "pmulth $11, $11, $24\n\t"
+-                    "mfc1 $0, $f0\n\t"
+-                    "paddh $25, $10, $13\n\t"
+-                    "ld $9, 0x8($2)\n\t"
+-                    "pmfhl.lh $11\n\t"
+-                    "paddh $12, $11, $14\n\t"
+-                    "mfc1 $0, $f0\n\t"
+-                    "nop\n\t"
+-                    "1:\n\t"
+-                    "pextlb $10, $0, $8\n\t"
+-                    "lq $13, 0x40($3)\n\t"
+-                    "pmulth $10, $10, $24\n\t"
+-                    "lq $14, 0x50($3)\n\t"
+-                    "pextlb $11, $0, $9\n\t"
+-                    "ld $8, 0x10($2)\n\t"
+-                    "pmfhl.lh $10\n\t"
+-                    "mfc1 $0, $f0\n\t"
+-                    "pmulth $11, $11, $24\n\t"
+-                    "sq $25, 0x20($3)\n\t"
+-                    "addiu $2, $2, 0x10\n\t"
+-                    "addiu $3, $3, 0x20\n\t"
+-                    "sq $12, 0x10($3)\n\t"
+-                    "nop\n\t"
+-                    "paddh $25, $10, $13\n\t"
+-                    "ld $9, 0x8($2)\n\t"
+-                    "pmfhl.lh $11\n\t"
+-                    "mfc1 $0, $f0\n\t"
+-                    "bne $2, $15, 1b\n\t"
+-                    "paddh $12, $11, $14\n\t"
+-                    "sq $25, 0x20($3)\n\t"
+-                    "sq $12, 0x30($3)\n\t"
+-                    ".set reorder"
+-                    :
+-                    : [pPalette] "r"(pPalette), [lAmount] "r"(lAmount), [pTempPalette] "r"(TempPalette)
+-                    : "$2", "$3", "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15", "$24", "$25", "memory");
+-            }
+-            __asm__ __volatile__(
+-                ".set noreorder\n\t"
+-                "move $8, %[pTempPalette]\n\t"
+-                "move $9, %[pTmpPalette]\n\t"
+-                "addiu $10, %[pTempPalette], 0x200\n\t"
+-                "lq $2, 0x0($8)\n\t"
+-                "lq $3, 0x10($8)\n\t"
+-                "nop\n\t"
+-                "1:\n\t"
+-                "psrlh $4, $2, 8\n\t"
+-                "lq $2, 0x20($8)\n\t"
+-                "psrlh $5, $3, 8\n\t"
+-                "lq $3, 0x30($8)\n\t"
+-                "ppacb $4, $5, $4\n\t"
+-                "mfc1 $0, $f0\n\t"
+-                "addiu $8, $8, 0x20\n\t"
+-                "sq $4, 0x0($9)\n\t"
+-                "bne $8, $10, 1b\n\t"
+-                "addiu $9, $9, 0x10\n\t"
+-                ".set reorder"
+-                :
+-                : [pTempPalette] "r"(TempPalette), [pTmpPalette] "r"(pBlendPalettes + a * PALETTE_ENTRIES)
+-                : "$2", "$3", "$4", "$5", "$8", "$9", "$10", "memory");
++                for (int k = 0; k < PALETTE_ENTRIES; k++) {
++                    TempPalette[k] = static_cast<uint16>(TempPalette[k] + pPalette[k] * lAmount);
++                }
++            }
++            for (int k = 0; k < PALETTE_ENTRIES; k++) {
++                pBlendPalettes[a * PALETTE_ENTRIES + k] = static_cast<uint8>(TempPalette[k] >> PALETTE_BLEND_BITS);
++            }
+         }
+     }
+     return fTotalValue > 1.0f ? 1.0f : fTotalValue;
+@@ -984,8 +916,13 @@
+     }
+ }
+ 
++static const SPostFilterBoxFileRecord *s_pSharedBoxRecords;
++static ZPostFilterBoxEntry *s_pSharedBoxes;
++
+ // 0x001e1ca0: ZPostFilterBoxEvent::Init (128 bytes)
+ void ZPostFilterBoxEvent::Init() {
++    s_pSharedBoxRecords = 0;
++    s_pSharedBoxes = 0;
+     if (g_pRenderDll->m_fPostFilterLOD == 0.0f || m_lDefaultPalette || !m_pPostFilterBoxes) {
+         Remove();
+     } else {
+@@ -1030,6 +967,43 @@
+         stream.Exchange("m_vOuterSize", pPostFilterBoxes->m_vOuterSize);
+         pPostFilterBoxes++;
+     } while (m_pPostFilterBoxes == pPostFilterBoxes || !pPostFilterBoxes[-1].m_bEndMarker);
++}
++
++static ZPostFilterBoxEntry *WidenPostFilterBoxes(const SPostFilterBoxFileRecord *pRecords) {
++    if (!pRecords) {
++        return 0;
++    }
++    uint32 lCount = 1;
++    while (!pRecords[lCount - 1].m_bEndMarker) {
++        lCount++;
++    }
++    ZPostFilterBoxEntry *pBoxes = new ZPostFilterBoxEntry[lCount];
++    for (uint32 i = 0; i != lCount; i++) {
++        const SPostFilterBoxFileRecord *pRecord = &pRecords[i];
++        ZPostFilterBoxEntry *pBox = &pBoxes[i];
++        pBox->m_rPostFilter = pRecord->m_rPostFilter;
++        pBox->m_rReference = pRecord->m_rReference;
++        pBox->m_rGeom = pRecord->m_rGeom;
++        v3copy(pBox->m_vSize, pRecord->m_vSize);
++        v3copy(pBox->m_vInnerSize, pRecord->m_vInnerSize);
++        v3copy(pBox->m_vOuterSize, pRecord->m_vOuterSize);
++        pBox->m_rPrim = pRecord->m_rPrim;
++        pBox->m_pData = 0;
++        pBox->m_Priority = pRecord->m_Priority;
++        pBox->m_bEndMarker = pRecord->m_bEndMarker;
++        pBox->m_bActive = pRecord->m_bActive;
++        pBox->m_bDeleted = pRecord->m_bDeleted;
++        v3copy(pBox->m_vOldReference, pRecord->m_vOldReference);
++    }
++    return pBoxes;
++}
++
++static ZPostFilterBoxEntry *SharedPostFilterBoxes(const SPostFilterBoxFileRecord *pRecords) {
++    if (pRecords != s_pSharedBoxRecords) {
++        s_pSharedBoxRecords = pRecords;
++        s_pSharedBoxes = WidenPostFilterBoxes(pRecords);
++    }
++    return s_pSharedBoxes;
+ }
+ 
+ // 0x001e1f2c: ZPostFilterBoxEvent::PostLoad (688 bytes)
+@@ -1046,7 +1020,7 @@
+         }
+         Reset();
+         uint32 lPrim = CComRead(g_pEngineData->GetSceneCom(), "PostFilterBoxes");
+-        m_pPostFilterBoxes = lPrim ? static_cast<ZPostFilterBoxEntry *>(const_cast<void *>(g_pRenderDll->m_pPrimControl->GetPrimData(lPrim))) : 0;
++        m_pPostFilterBoxes = lPrim ? SharedPostFilterBoxes(static_cast<const SPostFilterBoxFileRecord *>(g_pRenderDll->m_pPrimControl->GetPrimData(lPrim))) : 0;
+         if (!m_pPostFilterBoxes) {
+             return false;
+         }
+--- a/engine/eventsbase/postfilter.h
++++ b/engine/eventsbase/postfilter.h
+@@ -2,6 +2,7 @@
+ #define OPENBLOOD_INCLUDE_ENGINE_EVENTSBASE_POSTFILTER_H
+ 
+ #include "openblood/engine_types.h"
++#include "engine/system/scratchpad.h"
+ #include "engine/camera/basecamera.h"
+ #include "engine/geomsbase/cbaseevent.h"
+ class ZCAMERA;
+@@ -21,14 +22,12 @@
+     CAMERAEFFECT = 3
+ };
+ 
+-enum ZPostFilterScratchpad {
+-    SPR_POSTFILTER_PALETTES = 0x70000000,
+-    SPR_POSTFILTER_DEPTH_PALETTE = 0x70000100,
+-    SPR_POSTFILTER_PALETTE_0 = 0x70000900,
+-    SPR_POSTFILTER_PALETTE_1 = 0x70001200,
+-    SPR_POSTFILTER_PALETTE_2 = 0x70001b00,
+-    SPR_POSTFILTER_PALETTE_3 = 0x70002400
+-};
++unsigned char *const SPR_POSTFILTER_PALETTES = g_Scratchpad;
++unsigned char *const SPR_POSTFILTER_DEPTH_PALETTE = g_Scratchpad + 0x0100;
++unsigned char *const SPR_POSTFILTER_PALETTE_0 = g_Scratchpad + 0x0900;
++unsigned char *const SPR_POSTFILTER_PALETTE_1 = g_Scratchpad + 0x1200;
++unsigned char *const SPR_POSTFILTER_PALETTE_2 = g_Scratchpad + 0x1b00;
++unsigned char *const SPR_POSTFILTER_PALETTE_3 = g_Scratchpad + 0x2400;
+ 
+ enum {
+     POSTFILTER_PALETTES_PER_STAGE = 9,
+@@ -263,7 +262,21 @@
+     V3 m_vOldReference;
+ };
+ 
+-typedef char check_zpostfilterboxentry_size[(sizeof(ZPostFilterBoxEntry) == 0x48) ? 1 : -1];
++struct SPostFilterBoxFileRecord {
++    endian_REF m_rPostFilter;
++    endian_REF m_rReference;
++    endian_REF m_rGeom;
++    V3 m_vSize;
++    V3 m_vInnerSize;
++    V3 m_vOuterSize;
++    endian_REF m_rPrim;
++    uint32 m_lData;
++    uint8 m_Priority;
++    uint8 m_bEndMarker;
++    uint8 m_bActive;
++    uint8 m_bDeleted;
++    V3 m_vOldReference;
++};
+ 
+ class ZPostFilterBoxEvent : public CBaseEvent<ZGEOM> {
+     friend struct cProperties;
+--- a/engine/eventsbase/scriptc.cpp
++++ b/engine/eventsbase/scriptc.cpp
+@@ -41,8 +41,9 @@
+ #endif
+ OBM_STATIC bool s_bLoading = false;
+ extern "C" int GetMessageBodySize(ZMSG msg);
++extern "C" int GetNativeMessageBodySize(ZMSG msg);
++void ScriptDeliverMessage(void (*pProcessMessage)(ScriptState *, ZMSG, void *), ScriptState *pSS, ZMSG msg, void *pData);
+ extern ZOffsetAlloc *g_pMessageAllocator;
+-extern SCRIPTCREATOR **ScriptsPtr;
+ 
+ template <class T, class T0, class T1, class T2, class T3>
+ T *znew_placement(void *pMemory, T0 p0, T1 p1, T2 p2, T3 p3);
+@@ -147,9 +148,11 @@
+                             break;
+                         case SIT_LONG:
+                         case SIT_FLOAT:
+-                        case SIT_STRING:
+                         case SIT_REF:
+                             lOffset += pImport->m_lAmount * sizeof(int32);
++                            break;
++                        case SIT_STRING:
++                            lOffset += pImport->m_lAmount * sizeof(const char *);
+                             break;
+                         default:
+                             ZDebugBreak();
+@@ -202,7 +205,7 @@
+                             lOffset += pImport->m_lAmount * sizeof(int32);
+                             break;
+                         case SIT_STRING: {
+-                            const char **pStrings = reinterpret_cast<const char **>(aValues);
++                            const char *pStrings[lLargestImport];
+                             stream.ExchangeArray(ZToken::Void, pStrings, pImport->m_lAmount);
+                             if (bSaveGame || !m_pInitialScriptStateInfo) {
+                                 break;
+@@ -719,7 +722,7 @@
+     if (lCount == SSF_MAXMESSAGES) {
+         return;
+     }
+-    int lBodySize = GetMessageBodySize(msg);
++    int lBodySize = GetNativeMessageBodySize(msg);
+     if (lBodySize < 0) {
+         return;
+     }
+@@ -749,7 +752,7 @@
+ }
+ 
+ static inline void DeliverScriptMessage(void (*pHandler)(ScriptState *, ZMSG, void *), ScriptState *pState, ZMSG msg, void *pData) {
+-    pHandler(pState, msg, pData);
++    ScriptDeliverMessage(pHandler, pState, msg, pData);
+ }
+ 
+ // 0x001fccd0: ZScriptC::Command (832 bytes)
+@@ -1192,8 +1195,6 @@
+     if (!pBlock || !pFixup) {
+         return;
+     }
+-    // The original queries the allocation size here and discards the result.
+-    ScriptEngine::AllocSize(pBlock);
+     for (;;) {
+         int lCode = *pFixup++;
+         if (lCode == FIXUP_END) {
+@@ -1743,6 +1744,13 @@
+ // only the ones whose event name is "ScriptC" receive the command.
+ 
+ void ScriptSendCommand(ZGEOM *pGeom, ZMSG msg, void *pData) {
++    // A geom without extra data has no event list at all. The expression below
++    // is a pointer to its offset, which is never null, so the original relies on
++    // every command target owning events; natively a bad REF from a script (or a
++    // corrupted payload) must not take the process down.
++    if (!pGeom->pExData) {
++        return;
++    }
+     if (&pGeom->pExData->_Events) {
+         ZGeomEventListBuffers::ValueRun Run;
+         pGeom->pExData->_Events.InitValueRun(Run);
+@@ -1897,6 +1905,9 @@
+ void ScriptEngine::SendScriptCommand(REF Ref, ZMSG msg, void *pData, REF rCaller) {
+     if (Ref) {
+         ZGEOM *pGeom = ZGEOM::RefToPtr(Ref);
++        if (pGeom && !pGeom->pExData) {
++            return;
++        }
+         if (pGeom) {
+             ZGEOM::RefToPtr(rCaller);
+             if (&pGeom->pExData->_Events) {
+--- a/engine/eventsbase/scriptc.h
++++ b/engine/eventsbase/scriptc.h
+@@ -246,7 +246,7 @@
+ struct _ScriptState {
+     void *m_pScriptVariables;
+     const SCRIPTCREATOR *m_pCreator;
+-    REF m_rThis;
++    uint32 m_rThis;
+     LocalVarEntry *m_pVariables;
+     void *m_pStateVariables;
+     const STATECONTROLLER *m_pStateController;
+@@ -268,10 +268,18 @@
+     ScriptState *m_pCurrentScriptState;
+ };
+ 
+-typedef char check_scriptstate_size[(sizeof(_ScriptState) == 0x40) ? 1 : -1];
+-typedef char check_scriptcreator_size[(sizeof(_SCRIPTCREATOR) == 0x38) ? 1 : -1];
+-typedef char check_statecontroller_size[(sizeof(_STATECONTROLLER) == 0x20) ? 1 : -1];
+-typedef char check_localvarentry_size[(sizeof(_LocalVarEntry) == 0x14) ? 1 : -1];
++#if !defined(__wasm__)
++typedef char check_scriptstate_size[(sizeof(_ScriptState) == 0x80) ? 1 : -1];
++#endif
++#if !defined(__wasm__)
++typedef char check_scriptcreator_size[(sizeof(_SCRIPTCREATOR) == 0x68) ? 1 : -1];
++#endif
++#if !defined(__wasm__)
++typedef char check_statecontroller_size[(sizeof(_STATECONTROLLER) == 0x40) ? 1 : -1];
++#endif
++#if !defined(__wasm__)
++typedef char check_localvarentry_size[(sizeof(_LocalVarEntry) == 0x20) ? 1 : -1];
++#endif
+ 
+ #include "engine/zstdlib/zscriptc.h"
+ 
+--- a/engine/eventsbase/zprojectile.cpp
++++ b/engine/eventsbase/zprojectile.cpp
+@@ -21,6 +21,7 @@
+ #include "engine/enginedata/gamestats.h"
+ #include "engine/geomsbase/zprojectmarks.h"
+ #include "engine/eventsbase/coli.h"
++#include "engine/drawing/renderdrawbase.h"
+ #include "engine/enginedata/enginedatabase.h"
+ #include "engine/system/sysinterface.h"
+ #include "engine/serializerlib/serializerstream.h"
+@@ -191,7 +192,7 @@
+     vset(p0, 0.0f, 0.0f, 0.0f);
+     m_pBaseGeom->GetRootPoint(p0);
+     vsub(vDirection, vTarget, p0);
+-    m_pBaseGeom->Parent()->GetLocalPoint(vDirection);
++    m_pBaseGeom->Parent()->GetLocalVect(vDirection);
+     vnorm(vDirection);
+     vneg(vDirection);
+     createmat(m0, vDirection, 0);
+@@ -257,7 +258,9 @@
+     if (pHoleGeom && pHoleGeom->PrimHandle()) {
+         ZGEOM *pColiGeom = ref_cast<ZGEOM>(pColi->ColiRef);
+         if (IsGeomType<ZLNKOBJ>(pColiGeom)) {
+-            pHoleGeom->GetObjectId();
++            if (g_pSysInterface->m_bWantBlood && pColi->m_BoneId < 256)
++                IDraw::Instance().AddBoneMark(pColiGeom->m_pBaseGeom, pColi->cp, pColi->ln, fHoleSize,
++                    pColi->m_BoneId, pHoleGeom->PrimHandle());
+         } else {
+             pBulletMarks->CreateBulletMark(pColi, pHoleGeom->PrimHandle(), fHoleSize, 0.0f);
+         }
+@@ -609,6 +612,9 @@
+     if (pCrowd) {
+         if (m_bOwnerIsPlayer || 0.6f < g_pSysInterface->FRand(0, 0)) {
+             if (pCrowd->ChkLineColi(m_pColi, true)) {
++                if (pLastHitGeom)
++                    pLastHitGeom->m_pBaseGeom->SetControl(lRemColiBits, 0);
++                m_rLastRefHit = 0;
+                 return fDistanceToTravel * m_pColi->t;
+             }
+         }

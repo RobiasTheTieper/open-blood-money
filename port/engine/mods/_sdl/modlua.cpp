@@ -3,6 +3,7 @@
 // the frame loop and the obm table (docs/modding/README.md).
 
 #include "engine/debug/_sdl/debugserversdl.h"
+#include "engine/mods/_sdl/modlualibrary.h"
 #include "engine/mods/_sdl/modluastate.h"
 #include "engine/mods/_sdl/modworld.h"
 #include "engine/system/_sdl/sysinputsdl.h"
@@ -1329,20 +1330,13 @@ static SLuaModRecord *CreateModEnvironment(lua_State *L, const char *pszModId)
     lua_pushstring(L, pszModId);
     lua_pushcclosure(L, LuaStorageKeys, 1);
     lua_setfield(L, -2, "keys");
-    lua_pop(L, 2);
-    // Definitions, running jobs and reservations belong to one mod.
-    // Loading this in the shared template would share its Lua upvalues.
+    lua_pop(L, 1);
+    // Keep callbacks, definitions and reservations local to this mod.
     if (!s_pLauncherMod) {
-        static const char library[] =
-#include "interactions.inc"
-        ;
-        if (LoadModChunk(L, library, sizeof(library) - 1, "=obm.interactions", -1))
-            ProtectedCall(L, 0, 0, pszModId, "interaction library");
-        else {
-            ReportLuaError(pszModId, "interaction library", lua_tostring(L, -1));
-            lua_pop(L, 1);
-        }
+        ModLuaRegisterMissionLibrary(L);
+        ModLuaRegisterInteractions(L);
     }
+    lua_pop(L, 1);
     pRecord->lEnvRef = luaL_ref(L, LUA_REGISTRYINDEX);
     lua_newtable(L);
     pRecord->lModulesRef = luaL_ref(L, LUA_REGISTRYINDEX);
@@ -1401,7 +1395,6 @@ static void BuildTemplateEnvironment(lua_State *L)
         lua_setglobal(L, "obm");
     } else {
         RegisterObmGlobals(L);
-        ModLuaRegisterMissionLibrary(L);
     }
     lua_pop(L, 1);
     lua_pushglobaltable(L);

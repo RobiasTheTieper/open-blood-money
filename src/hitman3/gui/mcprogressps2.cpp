@@ -140,10 +140,8 @@ void SaveProgress_Init(int lTotalBytes, bool bLoad, float advanceSpeed) {
         g_advancespeed = 1.0f;
     ZMCInputStream::m_lTotalRead = 0;
     ZMCOutputStream::m_lTotalWritten = 0;
-#if defined(OPENBLOOD_TARGET_PS2)
     ZRenderPS2 *pRenderDraw = static_cast<ZRenderPS2 *>(g_pSysInterface->WindowFirst);
     pRenderDraw->WaitVU1Done();
-#endif
     sceGsSyncVCallback(ProgressHandler);
 }
 

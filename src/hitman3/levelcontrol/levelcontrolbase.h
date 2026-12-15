@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_LEVELCONTROL_LEVELCONTROLBASE_H
 #define OPENBLOOD_INCLUDE_HITMAN3_LEVELCONTROL_LEVELCONTROLBASE_H
 
+#include "openblood/layout.h"
+
 class ZHM3ItemBomb;
 
 class ZGEOM;
@@ -279,22 +281,20 @@ inline void ZHM3GameData::SetHitmanCameraToggleAllowed(bool bOnOff) {
     m_pHitman->m_bCameraToggleAllowed = bOnOff;
 }
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZHM3GameDataLayoutCheck {
-    typedef char check_zhm3gamedata_hitman_offset[(OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_pHitman) == 0xa40) ? 1 : -1];
-    typedef char check_zhm3gamedata_levelcontrol_offset[(OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_pLevelControl) == 0xa48) ? 1 : -1];
-    typedef char check_zhm3gamedata_briefingcontrol_offset[(OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_briefingControl) == 0x6878) ? 1 : -1];
-    typedef char check_zhm3gamedata_eventcamera_offset[(OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_pEventCamera) == 0x68f4) ? 1 : -1];
-    typedef char check_zhm3gamedata_elevators_offset[(OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_rElevators) == 0x692c) ? 1 : -1];
-    typedef char check_zhm3gamedata_tension_offset[(OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_fTension) == 0x6984) ? 1 : -1];
-    typedef char check_zhm3gamedata_wantedposters_offset[(OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_rWantedPosters) == 0x69b0) ? 1 : -1];
-    typedef char check_zhm3gamedata_loaderror_offset[(OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_bLoadError) == 0x69cc) ? 1 : -1];
-    typedef char check_zhm3gamedata_heartbeat_offset[(OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_fHeartBeatAmplitudeMultiplier) == 0x69d8) ? 1 : -1];
-    typedef char check_zhm3gamedata_coverlist_offset[(OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_rCoverList) == 0x6918) ? 1 : -1];
-    typedef char check_zhm3gamedata_actorfrisking_offset[(OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_rActorFriskingHM) == 0x6920) ? 1 : -1];
-    typedef char check_zhm3gamedata_friskoperation_offset[(OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_eFriskOperation) == 0x6924) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zhm3gamedata_hitman_offset, (OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_pHitman) == 0xa40));
+    OBM_LAYOUT_CHECK(check_zhm3gamedata_levelcontrol_offset, (OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_pLevelControl) == 0xa48));
+    OBM_LAYOUT_CHECK(check_zhm3gamedata_briefingcontrol_offset, (OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_briefingControl) == 0x6878));
+    OBM_LAYOUT_CHECK(check_zhm3gamedata_eventcamera_offset, (OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_pEventCamera) == 0x68f4));
+    OBM_LAYOUT_CHECK(check_zhm3gamedata_elevators_offset, (OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_rElevators) == 0x692c));
+    OBM_LAYOUT_CHECK(check_zhm3gamedata_tension_offset, (OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_fTension) == 0x6984));
+    OBM_LAYOUT_CHECK(check_zhm3gamedata_wantedposters_offset, (OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_rWantedPosters) == 0x69b0));
+    OBM_LAYOUT_CHECK(check_zhm3gamedata_loaderror_offset, (OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_bLoadError) == 0x69cc));
+    OBM_LAYOUT_CHECK(check_zhm3gamedata_heartbeat_offset, (OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_fHeartBeatAmplitudeMultiplier) == 0x69d8));
+    OBM_LAYOUT_CHECK(check_zhm3gamedata_coverlist_offset, (OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_rCoverList) == 0x6918));
+    OBM_LAYOUT_CHECK(check_zhm3gamedata_actorfrisking_offset, (OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_rActorFriskingHM) == 0x6920));
+    OBM_LAYOUT_CHECK(check_zhm3gamedata_friskoperation_offset, (OPENBLOOD_MEMBER_OFFSET(ZHM3GameData, m_eFriskOperation) == 0x6924));
 };
-#endif
 #undef OPENBLOOD_MEMBER_OFFSET
 #endif
 
@@ -490,30 +490,28 @@ private:
     REF m_rWaterSplashParticleSystem;                       // 0x5d4
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zhm3levelcontrol_size[(sizeof(ZHM3LevelControl) == 0x5d8) ? 1 : -1];
-typedef char check_sdifficultysettings_size[(sizeof(sDifficultySettings) == 0xa4) ? 1 : -1];
-typedef char check_sstatstruct_size[(sizeof(sStatStruct) == 0x10c) ? 1 : -1];
+OBM_LAYOUT_CHECK(check_zhm3levelcontrol_size, (sizeof(ZHM3LevelControl) == 0x5d8));
+OBM_LAYOUT_CHECK(check_sdifficultysettings_size, (sizeof(sDifficultySettings) == 0xa4));
+OBM_LAYOUT_CHECK(check_sstatstruct_size, (sizeof(sStatStruct) == 0x10c));
 #define OPENBLOOD_LC_OFFSET(member) ((unsigned int)&(((ZHM3LevelControl *)0)->member))
 struct ZHM3LevelControlLayoutCheck {
-    typedef char check_weapons_used[(OPENBLOOD_LC_OFFSET(m_WeaponsUsedToKill) == 0x68) ? 1 : -1];
-    typedef char check_weapons_fired[(OPENBLOOD_LC_OFFSET(m_WeaponsFired) == 0x88) ? 1 : -1];
-    typedef char check_hitmandiedat[(OPENBLOOD_LC_OFFSET(m_fHitmanDiedAt) == 0x30) ? 1 : -1];
-    typedef char check_tapestolen[(OPENBLOOD_LC_OFFSET(m_bTapeStolen) == 0x1b0) ? 1 : -1];
-    typedef char check_targets[(OPENBLOOD_LC_OFFSET(m_arTargets) == 0x1bc) ? 1 : -1];
-    typedef char check_targetskilledwith[(OPENBLOOD_LC_OFFSET(m_arTargetsKilledWith) == 0x1d4) ? 1 : -1];
-    typedef char check_weaponstorage[(OPENBLOOD_LC_OFFSET(m_pNormalWeaponStorage) == 0x2c4) ? 1 : -1];
-    typedef char check_p1[(OPENBLOOD_LC_OFFSET(m_vP1) == 0x2cc) ? 1 : -1];
-    typedef char check_n[(OPENBLOOD_LC_OFFSET(m_vN) == 0x2f0) ? 1 : -1];
-    typedef char check_syringe[(OPENBLOOD_LC_OFFSET(m_iSyringeUsed_HeartAttack) == 0x2fc) ? 1 : -1];
-    typedef char check_fadedir[(OPENBLOOD_LC_OFFSET(m_PFFadeDir) == 0x318) ? 1 : -1];
-    typedef char check_securitydevice[(OPENBLOOD_LC_OFFSET(m_rSecurityDevice) == 0x520) ? 1 : -1];
-    typedef char check_audiopause[(OPENBLOOD_LC_OFFSET(m_rtAudioPauseObjects) == 0x208) ? 1 : -1];
-    typedef char check_witnesses[(OPENBLOOD_LC_OFFSET(m_rtWitnesses) == 0x474) ? 1 : -1];
-    typedef char check_watersplash[(OPENBLOOD_LC_OFFSET(m_rWaterSplashParticleSystem) == 0x5d4) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_weapons_used, (OPENBLOOD_LC_OFFSET(m_WeaponsUsedToKill) == 0x68));
+    OBM_LAYOUT_CHECK(check_weapons_fired, (OPENBLOOD_LC_OFFSET(m_WeaponsFired) == 0x88));
+    OBM_LAYOUT_CHECK(check_hitmandiedat, (OPENBLOOD_LC_OFFSET(m_fHitmanDiedAt) == 0x30));
+    OBM_LAYOUT_CHECK(check_tapestolen, (OPENBLOOD_LC_OFFSET(m_bTapeStolen) == 0x1b0));
+    OBM_LAYOUT_CHECK(check_targets, (OPENBLOOD_LC_OFFSET(m_arTargets) == 0x1bc));
+    OBM_LAYOUT_CHECK(check_targetskilledwith, (OPENBLOOD_LC_OFFSET(m_arTargetsKilledWith) == 0x1d4));
+    OBM_LAYOUT_CHECK(check_weaponstorage, (OPENBLOOD_LC_OFFSET(m_pNormalWeaponStorage) == 0x2c4));
+    OBM_LAYOUT_CHECK(check_p1, (OPENBLOOD_LC_OFFSET(m_vP1) == 0x2cc));
+    OBM_LAYOUT_CHECK(check_n, (OPENBLOOD_LC_OFFSET(m_vN) == 0x2f0));
+    OBM_LAYOUT_CHECK(check_syringe, (OPENBLOOD_LC_OFFSET(m_iSyringeUsed_HeartAttack) == 0x2fc));
+    OBM_LAYOUT_CHECK(check_fadedir, (OPENBLOOD_LC_OFFSET(m_PFFadeDir) == 0x318));
+    OBM_LAYOUT_CHECK(check_securitydevice, (OPENBLOOD_LC_OFFSET(m_rSecurityDevice) == 0x520));
+    OBM_LAYOUT_CHECK(check_audiopause, (OPENBLOOD_LC_OFFSET(m_rtAudioPauseObjects) == 0x208));
+    OBM_LAYOUT_CHECK(check_witnesses, (OPENBLOOD_LC_OFFSET(m_rtWitnesses) == 0x474));
+    OBM_LAYOUT_CHECK(check_watersplash, (OPENBLOOD_LC_OFFSET(m_rWaterSplashParticleSystem) == 0x5d4));
 };
 #undef OPENBLOOD_LC_OFFSET
-#endif
 
 class ZNotorietyPapers : public CBaseEvent<ZGEOM> {
     friend struct ZNotorietyPapersLayoutCheck;

@@ -1,7 +1,6 @@
 #include "openblood/refcast.h"
 #include "engine/geomsbase/zgeom.h"
 #include "engine/drawing/zbonemodifybase.h"
-#include "engine/system/scratchpad.h"
 #include "engine/drawing/renderbase.h"
 #include "engine/drawing/renderdrawbase.h"
 #include "engine/drawing/zprimcontrolbase.h"
@@ -835,4 +834,3 @@ template <> ZGEOM *geom_cast<ZGEOM>(ZGEOM *pObj) {
     }
     return 0;
 }
-

@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GEOMSEXTEND_ZACTIONARBITER_H
 #define OPENBLOOD_INCLUDE_ENGINE_GEOMSEXTEND_ZACTIONARBITER_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/geomsbase/zpropertyinfo.h"
 
@@ -112,12 +114,10 @@ public:
 };
 
 typedef char check_sactioninfo_size[(sizeof(ZActionArbiter::SActionInfo) == 0x14) ? 1 : -1];
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zactionarbiter_size[(sizeof(ZActionArbiter) == 0x10c) ? 1 : -1];
-typedef char check_zactionarbiter_align[(__alignof__(ZActionArbiter) == 4) ? 1 : -1];
-typedef char check_zactionarbiter_shared_ref_offset[(sizeof(ZActionArbiter) - sizeof(REF) == 0x108) ? 1 : -1];
-typedef char check_zactionarbiter_warn_display_offset[((unsigned int)&((ZActionArbiter *)0)->m_bEnableWarnDisplay == 0x104) ? 1 : -1];
-typedef char check_zactionarbiter_info_display_offset[((unsigned int)&((ZActionArbiter *)0)->m_bEnableInfoDisplay == 0x105) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zactionarbiter_size, (sizeof(ZActionArbiter) == 0x10c));
+OBM_LAYOUT_CHECK(check_zactionarbiter_align, (__alignof__(ZActionArbiter) == 4));
+OBM_LAYOUT_CHECK(check_zactionarbiter_shared_ref_offset, (sizeof(ZActionArbiter) - sizeof(REF) == 0x108));
+OBM_LAYOUT_CHECK(check_zactionarbiter_warn_display_offset, ((unsigned int)&((ZActionArbiter *)0)->m_bEnableWarnDisplay == 0x104));
+OBM_LAYOUT_CHECK(check_zactionarbiter_info_display_offset, ((unsigned int)&((ZActionArbiter *)0)->m_bEnableInfoDisplay == 0x105));
 
 #endif

@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZLIST_H
 #define OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZLIST_H
 
+#include "openblood/layout.h"
+
 #include "engine/geomsbase/zgeom.h"
 
 struct REFTAB;
@@ -56,10 +58,8 @@ public:
 // C++98 compatible compile-time checks for the historical compiler. The
 // static_cast below is valid only when the member has the recovered
 // bool (void) interface; the operand is unevaluated and emits no code.
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zlist_size[(sizeof(ZLIST) == 0x14) ? 1 : -1];
-typedef char check_zlist_align[(__alignof__(ZLIST) == 4) ? 1 : -1];
-typedef char check_zlist_zlist_offset[(((char *)&((ZLIST *)0)->m_pZList - (char *)0) == 0x10) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zlist_size, (sizeof(ZLIST) == 0x14));
+OBM_LAYOUT_CHECK(check_zlist_align, (__alignof__(ZLIST) == 4));
+OBM_LAYOUT_CHECK(check_zlist_zlist_offset, (((char *)&((ZLIST *)0)->m_pZList - (char *)0) == 0x10));
 
 #endif

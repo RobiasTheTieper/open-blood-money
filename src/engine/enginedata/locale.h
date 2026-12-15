@@ -23,13 +23,6 @@ typedef char check_resource_size[(sizeof(void *) != 4 || (sizeof(Resource) == 0x
 class ResourceCollection {
 public:
     ResourceCollection();
-#if !defined(OPENBLOOD_TARGET_PS2)
-    static const char *GetPackedResourceText(char *buffer, const char *key) {
-        ResourceCollection resources;
-        resources.m_pBuffer = buffer;
-        return resources.GetResourceText(key);
-    }
-#endif
     void LoadFile(char *szPackedFile);
     int GetNumElements(const char *folder);
     Resource *GetElementResource(const char *folder, int i, Resource *result);

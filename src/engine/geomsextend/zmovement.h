@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GEOMSEXTEND_ZMOVEMENT_H
 #define OPENBLOOD_INCLUDE_ENGINE_GEOMSEXTEND_ZMOVEMENT_H
 
+#include "openblood/layout.h"
+
 #include "engine/animation/animation.h"
 class ZLNKOBJ;
 
@@ -141,20 +143,18 @@ typedef char check_zmovementbase_align[(sizeof(void *) != 4 || (__alignof__(ZMov
 // The pinned EE toolchain ships no <stddef.h>, so member offsets are checked
 // with the standard null-object address idiom in compile-time array bounds.
 #define OPENBLOOD_MEMBER_OFFSET(type, member) ((unsigned int)&(((type *)0)->member))
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZMovementBaseLayoutCheck {
-    typedef char check_zmovementbase_ground_matrix_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementBase, m_mGroundMovement) == 0x04) ? 1 : -1];
-    typedef char check_zmovementbase_ground_vector_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementBase, m_vGroundMovement) == 0x28) ? 1 : -1];
-    typedef char check_zmovementbase_ground_last_frame_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementBase, m_fGroundMovementLastFrame) == 0x34) ? 1 : -1];
-    typedef char check_zmovementbase_player_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementBase, m_pPlayer) == 0x38) ? 1 : -1];
-    typedef char check_zmovementbase_collision_box_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementBase, m_pCollisionBox) == 0x3c) ? 1 : -1];
-    typedef char check_zmovementbase_anim_prc_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementBase, m_fAnimPrc) == 0x40) ? 1 : -1];
-    typedef char check_zmovementbase_type_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementBase, m_lType) == 0x44) ? 1 : -1];
-    typedef char check_zmovementbase_frame_time_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementBase, m_fFrameTime) == 0x48) ? 1 : -1];
-    typedef char check_zmovementbase_delta_frame_time_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementBase, m_fDeltaFrameTime) == 0x4c) ? 1 : -1];
-    typedef char check_zmovementbase_push_out_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementBase, m_bPushOut) == 0x50) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zmovementbase_ground_matrix_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementBase, m_mGroundMovement) == 0x04));
+    OBM_LAYOUT_CHECK(check_zmovementbase_ground_vector_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementBase, m_vGroundMovement) == 0x28));
+    OBM_LAYOUT_CHECK(check_zmovementbase_ground_last_frame_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementBase, m_fGroundMovementLastFrame) == 0x34));
+    OBM_LAYOUT_CHECK(check_zmovementbase_player_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementBase, m_pPlayer) == 0x38));
+    OBM_LAYOUT_CHECK(check_zmovementbase_collision_box_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementBase, m_pCollisionBox) == 0x3c));
+    OBM_LAYOUT_CHECK(check_zmovementbase_anim_prc_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementBase, m_fAnimPrc) == 0x40));
+    OBM_LAYOUT_CHECK(check_zmovementbase_type_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementBase, m_lType) == 0x44));
+    OBM_LAYOUT_CHECK(check_zmovementbase_frame_time_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementBase, m_fFrameTime) == 0x48));
+    OBM_LAYOUT_CHECK(check_zmovementbase_delta_frame_time_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementBase, m_fDeltaFrameTime) == 0x4c));
+    OBM_LAYOUT_CHECK(check_zmovementbase_push_out_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementBase, m_bPushOut) == 0x50));
 };
-#endif
 #undef OPENBLOOD_MEMBER_OFFSET
 
 class ZMovementBaseMove : public ZMovementBase {
@@ -277,23 +277,21 @@ typedef char check_zmovementguide_size[(sizeof(void *) != 4 || (sizeof(ZMovement
 typedef char check_zmovementguide_align[(sizeof(void *) != 4 || (__alignof__(ZMovementGuide) == 4)) ? 1 : -1];
 
 #define OPENBLOOD_MEMBER_OFFSET(type, member) ((unsigned int)&(((type *)0)->member))
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZMovementGuideLayoutCheck {
-    typedef char check_zmovementguide_active_guide_time_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_fActiveGuideTime) == 0x4d4) ? 1 : -1];
-    typedef char check_zmovementguide_active_guide_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_pActiveGuide) == 0x4d8) ? 1 : -1];
-    typedef char check_zmovementguide_guide_list_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_pGuideList) == 0x4dc) ? 1 : -1];
-    typedef char check_zmovementguide_ladder_top_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_vLadderTop) == 0x4e0) ? 1 : -1];
-    typedef char check_zmovementguide_offset_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_vOffset) == 0x4ec) ? 1 : -1];
-    typedef char check_zmovementguide_ladder_anim_prc_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_fLadderAnimPrc) == 0x518) ? 1 : -1];
-    typedef char check_zmovementguide_on_ladder_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_bOnLadder) == 0x51c) ? 1 : -1];
-    typedef char check_zmovementguide_turn_on_exit_running_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_bTurnOnExitRunning) == 0x51d) ? 1 : -1];
-    typedef char check_zmovementguide_forward_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_vForward) == 0x520) ? 1 : -1];
-    typedef char check_zmovementguide_left_as_forward_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_bLeftAsForward) == 0x52c) ? 1 : -1];
-    typedef char check_zmovementguide_right_as_forward_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_bRightAsForward) == 0x52d) ? 1 : -1];
-    typedef char check_zmovementguide_climb_out_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_bClimbOut) == 0x52e) ? 1 : -1];
-    typedef char check_zmovementguide_rewersed_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_bRewersed) == 0x52f) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zmovementguide_active_guide_time_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_fActiveGuideTime) == 0x4d4));
+    OBM_LAYOUT_CHECK(check_zmovementguide_active_guide_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_pActiveGuide) == 0x4d8));
+    OBM_LAYOUT_CHECK(check_zmovementguide_guide_list_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_pGuideList) == 0x4dc));
+    OBM_LAYOUT_CHECK(check_zmovementguide_ladder_top_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_vLadderTop) == 0x4e0));
+    OBM_LAYOUT_CHECK(check_zmovementguide_offset_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_vOffset) == 0x4ec));
+    OBM_LAYOUT_CHECK(check_zmovementguide_ladder_anim_prc_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_fLadderAnimPrc) == 0x518));
+    OBM_LAYOUT_CHECK(check_zmovementguide_on_ladder_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_bOnLadder) == 0x51c));
+    OBM_LAYOUT_CHECK(check_zmovementguide_turn_on_exit_running_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_bTurnOnExitRunning) == 0x51d));
+    OBM_LAYOUT_CHECK(check_zmovementguide_forward_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_vForward) == 0x520));
+    OBM_LAYOUT_CHECK(check_zmovementguide_left_as_forward_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_bLeftAsForward) == 0x52c));
+    OBM_LAYOUT_CHECK(check_zmovementguide_right_as_forward_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_bRightAsForward) == 0x52d));
+    OBM_LAYOUT_CHECK(check_zmovementguide_climb_out_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_bClimbOut) == 0x52e));
+    OBM_LAYOUT_CHECK(check_zmovementguide_rewersed_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementGuide, m_bRewersed) == 0x52f));
 };
-#endif
 #undef OPENBLOOD_MEMBER_OFFSET
 
 // ZMovementAnimation adds only the collision toggle to ZMovementBase. The
@@ -322,11 +320,9 @@ typedef char check_zmovementanimation_size[(sizeof(void *) != 4 || (sizeof(ZMove
 typedef char check_zmovementanimation_align[(sizeof(void *) != 4 || (__alignof__(ZMovementAnimation) == 4)) ? 1 : -1];
 
 #define OPENBLOOD_MEMBER_OFFSET(type, member) ((unsigned int)&(((type *)0)->member))
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZMovementAnimationLayoutCheck {
-    typedef char check_zmovementanimation_collision_offset[(OPENBLOOD_MEMBER_OFFSET(ZMovementAnimation, m_bCollision) == 0x51) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zmovementanimation_collision_offset, (OPENBLOOD_MEMBER_OFFSET(ZMovementAnimation, m_bCollision) == 0x51));
 };
-#endif
 #undef OPENBLOOD_MEMBER_OFFSET
 
 #endif

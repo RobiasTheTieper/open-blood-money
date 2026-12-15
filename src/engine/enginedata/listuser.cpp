@@ -1,5 +1,4 @@
 #include "engine/enginedata/listuser.h"
-#include "engine/system/scratchpad.h"
 #include "engine/enginedata/geombuffer.h"
 #include "engine/zstdlib/zbasegeom.h"
 
@@ -20,11 +19,9 @@ enum ListLookupStatus {
     LISTUSER_ENTRIES_SHIFTED = 4
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
 enum EListUserScratchpad {
     SPR_LIST_USER = 0x70001800
 };
-#endif
 
 void QuickSort(uintptr *pSortBuffer, int iLeft, int iRight);
 void Merge(uintptr *pOutBuf, uintptr *pList1, unsigned int uLen1, uintptr *pList2, unsigned int uLen2);
@@ -532,28 +529,9 @@ void CListUser::FixMember(uintptr *pWriteTo, uintptr uVal, const unsigned int *p
     }
 }
 
-#if !defined(OPENBLOOD_TARGET_PS2)
-static uintptr *WidenListBuffer(const uint32 *pGenBuf) {
-    if (!pGenBuf) {
-        return 0;
-    }
-    uint32 lWords = pGenBuf[0] + pGenBuf[1] + pGenBuf[2];
-    uintptr *pBuffer = new uintptr[lWords];
-    for (uint32 i = 0; i < lWords; i++) {
-        pBuffer[i] = pGenBuf[i];
-    }
-    delete[] pGenBuf;
-    return pBuffer;
-}
-#endif
-
 // 0x0014c180: CListUser::CListUser (340 bytes)
 CListUser::CListUser(void *pGenBuf) {
-#if defined(OPENBLOOD_TARGET_PS2)
     unsigned int *pBuffer = static_cast<unsigned int *>(pGenBuf);
-#else
-    uintptr *pBuffer = WidenListBuffer(static_cast<const uint32 *>(pGenBuf));
-#endif
     if (!pBuffer) {
         m_pCollidedWith = 0;
         return;
@@ -568,11 +546,7 @@ CListUser::CListUser(void *pGenBuf) {
     m_pGetDynEntryPool->Init(2 * sizeof(*m_pStaticBuf), (m_uSizeOfRuntimeBuf * sizeof(*m_pStaticBuf)) / (2 * sizeof(*m_pStaticBuf)), m_pStaticBuf + m_uSizeOfStaticBuf, 1);
     m_pDynamicBuf = static_cast<SDynBlock *>(GetPoolBase());
     m_uMaxLength = 0x200;
-#if defined(OPENBLOOD_TARGET_PS2)
     m_pCollidedWith = reinterpret_cast<uintptr *>(SPR_LIST_USER);
-#else
-    m_pCollidedWith = new uintptr[3 * m_uMaxLength];
-#endif
     for (int i = 0; i < static_cast<int>(sizeof(Str)); i++) {
         m_pCollidedWith[i] = Str[i];
     }
@@ -584,12 +558,7 @@ CListUser::CListUser(void *pGenBuf) {
 CListUser::~CListUser() {
     if (m_pCollidedWith) {
         delete m_pGetDynEntryPool;
-#if defined(OPENBLOOD_TARGET_PS2)
         delete m_pStaticBuf;
-#else
-        delete[] m_pStaticBuf;
-        delete[] m_pCollidedWith;
-#endif
     }
 }
 
@@ -665,4 +634,3 @@ unsigned int CListUser::QuickStaticDelete(unsigned int uListID, uintptr *pListPo
     }
     return uStatus;
 }
-

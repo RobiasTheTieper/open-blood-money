@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZGEOM_H
 #define OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZGEOM_H
 
+#include "openblood/layout.h"
+
 class CHUNKFILE;
 class SGeomEventListBufferEntity;
 class ZEventBase;
@@ -356,13 +358,11 @@ inline const float *ZGEOM::Pos() const {
     return m_pBaseGeom->Pos();
 }
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zgeom_size[(sizeof(ZGEOM) == 0x10) ? 1 : -1];
-typedef char check_zgeom_align[(__alignof__(ZGEOM) == 4) ? 1 : -1];
-typedef char check_zgeom_basegeom_offset[((unsigned int)&((ZGEOM *)0)->m_pBaseGeom == 0x4) ? 1 : -1];
-typedef char check_zgeom_exdata_offset[((unsigned int)&((ZGEOM *)0)->pExData == 0x8) ? 1 : -1];
-typedef char check_zgeom_control_offset[((unsigned int)&((ZGEOM *)0)->m_lGeomControl == 0xc) ? 1 : -1];
-typedef char check_zgeom_status_offset[((unsigned int)&((ZGEOM *)0)->m_Status == 0xe) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zgeom_size, (sizeof(ZGEOM) == 0x10));
+OBM_LAYOUT_CHECK(check_zgeom_align, (__alignof__(ZGEOM) == 4));
+OBM_LAYOUT_CHECK(check_zgeom_basegeom_offset, ((unsigned int)&((ZGEOM *)0)->m_pBaseGeom == 0x4));
+OBM_LAYOUT_CHECK(check_zgeom_exdata_offset, ((unsigned int)&((ZGEOM *)0)->pExData == 0x8));
+OBM_LAYOUT_CHECK(check_zgeom_control_offset, ((unsigned int)&((ZGEOM *)0)->m_lGeomControl == 0xc));
+OBM_LAYOUT_CHECK(check_zgeom_status_offset, ((unsigned int)&((ZGEOM *)0)->m_Status == 0xe));
 
 #endif

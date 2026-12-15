@@ -227,13 +227,6 @@ ZItem *ZHM3Inventory::AddItemToInventory(const char *szItemName, bool bIgnoreDup
         return 0;
     }
     ZItem *pItem = pItemTemplate->CreateItem(g_pEngineData->m_pRoot, ITEM_RESOURCE_ID, false, false);
-#if !defined(OPENBLOOD_TARGET_PS2)
-    // The name lookup can find a template whose item cannot be created; the
-    // debug overlay's Give button must report that instead of faulting.
-    if (!pItem) {
-        return 0;
-    }
-#endif
     REF rItem = pItem->GetRef();
     Hitman()->SendCommand(s_msgAddItemToInventory, reinterpret_cast<void *>(rItem), 0);
     return pItem;
@@ -245,14 +238,6 @@ ZItem *ZHM3Inventory::AddItemToInventory(ZItemTemplate *pItemTemplate) {
         return 0;
     }
     ZItem *pItem = pItemTemplate->CreateItem(g_pEngineData->m_pRoot, ITEM_RESOURCE_ID, false, false);
-#if !defined(OPENBLOOD_TARGET_PS2)
-    // A template whose item cannot be created (a container without a resource,
-    // a template the debug overlay picked in a scene that lacks it) must not
-    // fault on the null item.
-    if (!pItem) {
-        return 0;
-    }
-#endif
     REF rItem = pItem->GetRef();
     Hitman()->SendCommand(s_msgAddItemToInventory, reinterpret_cast<void *>(rItem), 0);
     return pItem;
@@ -372,4 +357,3 @@ ZHM3ItemAmmo *ZHM3Inventory::CreateAmmoForWeapon(ZHM3ItemWeapon *pWeapon) {
 // 0x0034d030: global constructors keyed to ZHM3Inventory::s_msgGetInventoryListPtr (28 bytes)
 
 // 0x0034d04c: global destructors keyed to ZHM3Inventory::s_msgGetInventoryListPtr (28 bytes)
-

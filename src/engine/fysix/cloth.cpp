@@ -2,7 +2,6 @@
 #include "openblood/replaceable.h"
 #include "engine/system/debugbreak.h"
 #include "engine/fysix/cloth.h"
-#include "engine/system/scratchpad.h"
 #include "engine/geomsextend/zfactoryproducer.h"
 #include "engine/zstdlib/reftab.h"
 #include "openblood/refcast.h"
@@ -234,26 +233,6 @@ void ZCloth::GetClothConstraints(uint32 &cloth) {
     ZDebugBreak();
 }
 
-#if !defined(OPENBLOOD_TARGET_PS2)
-static ClothPositionPtr *SharedClothPositions(SClothPositionFileRecord *pRecords, uint32 lCount, bool bProcess) {
-    ClothPositionPtr *pTable;
-    if (!bProcess) {
-        memcpy(&pTable, pRecords, sizeof(pTable));
-        return pTable;
-    }
-    uint8 *pPositions = reinterpret_cast<uint8 *>(pRecords + lCount);
-    pTable = new ClothPositionPtr[lCount];
-    for (uint32 i = 0; i < lCount; i++) {
-        pTable[i].m_pPositions = reinterpret_cast<float *>(pPositions + pRecords[i].m_lPositionsOffset);
-        pTable[i].m_Prim = pRecords[i].m_Prim;
-        pTable[i].m_pOwner = 0;
-        pTable[i].LastUsedTime = pRecords[i].LastUsedTime;
-    }
-    memcpy(pRecords, &pTable, sizeof(pTable));
-    return pTable;
-}
-#endif
-
 // 0x00258f2c: ZCloth::SetClothConstraints (576 bytes)
 void ZCloth::SetClothConstraints(const uint32 &cloth) {
     if (!cloth)
@@ -292,7 +271,6 @@ void ZCloth::SetClothConstraints(const uint32 &cloth) {
     // The position table starts at the block offset rounded up by the low two
     // bits of its own address, exactly as the shipped build computes it.
     data8 += reinterpret_cast<uintptr>(data8) & 3;
-#if defined(OPENBLOOD_TARGET_PS2)
     m_ppPositions = reinterpret_cast<ClothPositionPtr *>(data8);
     data8 += m_iMaxNrVisible * sizeof(ClothPositionPtr);
     endian_float *pPositions = reinterpret_cast<endian_float *>(data8);
@@ -302,9 +280,6 @@ void ZCloth::SetClothConstraints(const uint32 &cloth) {
             m_ppPositions[i].m_pPositions = reinterpret_cast<endian_float *>(v + reinterpret_cast<uintptr>(pPositions));
         }
     }
-#else
-    m_ppPositions = SharedClothPositions(reinterpret_cast<SClothPositionFileRecord *>(data8), m_iMaxNrVisible, process);
-#endif
     if (m_ppPositions && m_ppPositions->m_Prim)
         m_pBaseGeom->SetPrim(m_ppPositions->m_Prim);
 }
@@ -607,63 +582,6 @@ float ZCloth::PerlinNoise(float *point) {
     return ZAbs(noise3d(point));
 }
 
-#if !defined(OPENBLOOD_TARGET_PS2)
-static float PlaneAxisDistance(const float *pAxis, const float *vOffset) {
-    return vdot(pAxis, vOffset);
-}
-
-static void PlaneOffset(float *vOffset, const SColiPlane *pPlane, const float *pPosition) {
-    vsub(vOffset, pPosition, pPlane->pos);
-}
-
-static bool PlaneContainsParticle(const SColiPlane *pPlane, const float *pPosition, float &fDist) {
-    V3 vOffset;
-    PlaneOffset(vOffset, pPlane, pPosition);
-    fDist = PlaneAxisDistance(&pPlane->mat[3], vOffset);
-    if (!IsNegative(fDist))
-        return false;
-    if (!IsWithinExtent(ZAbs(PlaneAxisDistance(&pPlane->mat[6], vOffset)), pPlane->size[0]))
-        return false;
-    return IsWithinExtent(ZAbs(PlaneAxisDistance(&pPlane->mat[0], vOffset)), pPlane->size[2]);
-}
-
-static void ProjectParticleOntoPlane(const SColiPlane *pPlane, float *pPosition, float *pOldPosition) {
-    const float *pNormal = &pPlane->mat[3];
-    V3 vOffset;
-    V3 vProjected;
-    V3 vOld;
-    PlaneOffset(vOffset, pPlane, pPosition);
-    float fDepth = 0.0f - vOffset[0] * pNormal[0] - vOffset[1] * pNormal[1] - vOffset[2] * pNormal[2];
-    for (int i = 0; i < 3; i++) {
-        vProjected[i] = pPosition[i] + pNormal[i] * fDepth;
-        vOld[i] = pOldPosition[i] - vProjected[i];
-    }
-    for (int i = 0; i < 3; i++) {
-        pPosition[i] = vProjected[i];
-        pOldPosition[i] = vProjected[i] + vOld[i] * 0.5f;
-    }
-}
-
-static void SolveConstraint(const ClothConstraint *pConstraint, float *pPositions, float fElasticity) {
-    float *a = &pPositions[pConstraint->ix1 * 3];
-    float *b = &pPositions[pConstraint->ix2 * 3];
-    V3 vDelta;
-    vsub(vDelta, b, a);
-    float fRatio = pConstraint->m_fDoubleSquare
-        / (vdot(vDelta, vDelta) + pConstraint->m_fSquare);
-    float fWeightA = pConstraint->m_fWeightedInvMassSum * fElasticity;
-    float fWeightB = 0.0f - fElasticity + pConstraint->m_fWeightedInvMassSum * fElasticity;
-    fWeightA = fWeightA - fWeightA * fRatio;
-    fWeightB = fWeightB - fWeightB * fRatio;
-    for (int i = 0; i < 3; i++) {
-        a[i] = a[i] + vDelta[i] * fWeightA;
-    }
-    for (int i = 0; i < 3; i++) {
-        b[i] = b[i] + vDelta[i] * fWeightB;
-    }
-}
-#endif
-
 // 0x00259ed8: ZCloth::CollidePlanes (892 bytes)
 void ZCloth::CollidePlanes() {
     uint32 lPlane = 0;
@@ -685,7 +603,6 @@ void ZCloth::CollidePlanes() {
         for (uint32 k = 0; k < m_lNrCollisionPlanesInAll; k++) {
             float dist;
             bool bRes;
-#if defined(OPENBLOOD_TARGET_PS2)
             __asm__(
                 ".set noreorder\n\t"
                 "lwc1 $f29, 0x0(%[pPos])\n\t"
@@ -737,9 +654,6 @@ void ZCloth::CollidePlanes() {
                 [pSize] "r"(m_pCollisionPlanes2[k].size), [pPositions] "r"(pPositions)
                 : "$8", "$9", "$10", "$11",
                 "$f21", "$f22", "$f23", "$f24", "$f25", "$f26", "$f27", "$f28", "$f29", "$f30", "$f31");
-#else
-            bRes = PlaneContainsParticle(&m_pCollisionPlanes2[k], pPositions, dist);
-#endif
             if (bRes && IsShorterThan(dist, fMinDist)) {
                 fMinDist = dist;
                 min_i = k;
@@ -747,7 +661,6 @@ void ZCloth::CollidePlanes() {
         }
         if (min_i == -1)
             continue;
-#if defined(OPENBLOOD_TARGET_PS2)
         __asm__ __volatile__(
             ".set noreorder\n\t"
             "lwc1 $f29, 0x0(%[pPos])\n\t"
@@ -799,9 +712,6 @@ void ZCloth::CollidePlanes() {
             [pPositions] "r"(pPositions), [pPositions2] "r"(pPositions2)
             : "$8", "$f19", "$f20", "$f21", "$f22", "$f23", "$f24", "$f25", "$f26", "$f27", "$f28", "$f29",
             "$f30", "$f31");
-#else
-        ProjectParticleOntoPlane(&m_pCollisionPlanes2[min_i], pPositions, pPositions2);
-#endif
     }
 }
 
@@ -909,7 +819,6 @@ OBM_FN void ZCloth::DrawIt(const float *m0, const float *p0) {
                 endian_float *myPars;
                 int32 *zeroTest;
                 for (i = 0; i < m_lNrConstraints; i++, pCur3++) {
-#if defined(OPENBLOOD_TARGET_PS2)
                     __asm__ __volatile__(
                         ".set noreorder\n\t"
                         "sll $8, %[ix1], 1\n\t"
@@ -967,9 +876,6 @@ OBM_FN void ZCloth::DrawIt(const float *m0, const float *p0) {
                         : [ix1] "r"(pCur3->ix1), [ix2] "r"(pCur3->ix2), [fDoubleSquare] "f"(pCur3->m_fDoubleSquare), [fSquare] "f"(pCur3->m_fSquare), [fWeightedInvMassSum] "f"(pCur3->m_fWeightedInvMassSum), [pPositions] "r"(pPositions), [fElasticity] "f"(m_fElasticity)
                         : "$8", "$9", "$10", "$f19", "$f20", "$f21", "$f22",
                         "$f23", "$f24", "$f25", "$f26", "$f27", "$f28", "$f29", "$f30", "$f31");
-#else
-                    SolveConstraint(pCur3, pPositions, m_fElasticity);
-#endif
                 }
                 HandleTensions(pPositions);
                 myPos = pPositions;
@@ -1030,12 +936,7 @@ OBM_FN void ZCloth::DrawIt(const float *m0, const float *p0) {
     Cloth_UpdatePrims(pPositions, m_pTriangles, m_lNrTriangles,
         m_lNrParticles, m_pCopyList, m_lCopyListLen);
     uint32 lCurPrim = m_pCurClothPositionPtr->m_Prim;
-#if defined(OPENBLOOD_TARGET_PS2)
     for (uint32 i = 0, lNormals = SPR_CLOTH_NORMALS; i < m_lNrClothPrims; i++) {
-#else
-    const unsigned char *lNormals = SPR_CLOTH_NORMALS;
-    for (uint32 i = 0; i < m_lNrClothPrims; i++) {
-#endif
         g_pRenderDll->m_pPrimControl->SetPrimExtraData(
             lCurPrim, PRIMDATA_VERTICES, &m_pCurClothPositionPtr->m_pPositions[m_pPrimIndex[i * 2]],
             m_pPrimIndex[i * 2 + 1]);
@@ -1177,4 +1078,3 @@ template ZGEOM *ZFactoryProducer<ZTie>::Create(ZGEOMCLASSINFO &);
 template ZCloth *znew_placement<ZCloth, const char *, ZBaseGeom *>(void *, const char *, ZBaseGeom *);
 
 template ZTie *znew_placement<ZTie, const char *, ZBaseGeom *>(void *, const char *, ZBaseGeom *);
-

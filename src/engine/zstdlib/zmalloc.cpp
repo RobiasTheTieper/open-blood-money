@@ -255,16 +255,10 @@ void ZMalloc::AddBlock(char *pBlockStart, uint32 iSize) {
 
 // 0x00120be0: ZMalloc::RemoveBlock (44 bytes)
 void ZMalloc::RemoveBlock(char *pBlockStart) {
-#if defined(OPENBLOOD_TARGET_PS2)
     SMallocHeader *blockHeader = reinterpret_cast<SMallocHeader *>(pBlockStart);
     int32 blockSize = blockHeader->m_lRequestedSize;
     m_lTotalBlockSize -= blockSize;
     RemoveFreeHeaderFromBins(static_cast<SMallocFreeHeader *>(blockHeader + 1), 0);
-#else
-    SMallocBlockHeader *pBlockHeader = reinterpret_cast<SMallocBlockHeader *>(pBlockStart);
-    m_lTotalBlockSize -= pBlockHeader->m_lSize;
-    RemoveFreeHeaderFromBins(reinterpret_cast<SMallocFreeHeader *>(pBlockHeader + 1), 0);
-#endif
 }
 
 // 0x00120c0c: ZMalloc::AddHeaderToBin (168 bytes)
@@ -306,4 +300,3 @@ SMallocBin *ZMalloc::GetFreeBin(int32 lSize) {
 
 // 0x0043a1f0: znew_placement<ZMalloc> (48 bytes)
 template ZMalloc *znew_placement<ZMalloc>(void *pMemory);
-

@@ -6,9 +6,6 @@
 #include "engine/zstdlib/zbasegeom.h"
 #include "engine/system/sqrt.h"
 #include "engine/system/minmax.h"
-#if !defined(OPENBLOOD_TARGET_PS2)
-#include "engine/system/abs.h"
-#endif
 #include "engine/system/_ps2/dot.h"
 #include "engine/system/sysinterface.h"
 #include "engine/drawing/renderbase.h"
@@ -287,88 +284,8 @@ void GetDistAttenuation(const SPrimLight *pPrimLight, float *pDistScale, float *
 // distance with, so a light of a given range reaches zero inside its radius.
 static const float g_fDistAttenuationBias = 0.0001f;
 
-#if !defined(OPENBLOOD_TARGET_PS2)
-struct SDot3Vertex {
-    V4 position;
-    V4 normal;
-    V4 direction;
-    V4 color;
-};
-
-void SetDot3Environment(bool directional, const float *axis, const float *ambient, const float *direct, const float *normal, float *direction, float *color) {
-    float dot = ZDot(axis, normal);
-    float facing = ZMax(dot, 0.0f);
-    if (directional) {
-        float ambientLuminance = GetLuminance(ambient[0], ambient[1], ambient[2]);
-        float directLuminance = GetLuminance(direct[0], direct[1], direct[2]);
-        for (int i = 0; i < 3; i++) {
-            color[i] = ambient[i] + (direct[i] - ambient[i]) * facing;
-            direction[i] = normal[i] * ambientLuminance + (axis[i] * directLuminance) * facing;
-        }
-    } else {
-        for (int i = 0; i < 3; i++) {
-            color[i] = (ambient[i] + direct[i]) * 0.5f + (direct[i] - ambient[i]) * 0.5f * dot;
-            direction[i] = (normal[i] + axis[i] * facing) - normal[i] * facing;
-        }
-        float length = ZSqrt(ZDot(direction, direction));
-        if (length > 0.0f)
-            vscalar(direction, direction, GetLuminance(color[0], color[1], color[2]) / length);
-    }
-}
-
-static float SpotIntensity(const SDot3Light &light, const float *toLight) {
-    float cone;
-    if (light.shape == DOT3_CIRCULAR_SPOT) {
-        cone = fclamp(light.coneOffset - ZDot(light.axis, toLight) * light.coneScale, 0.0f, 1.0f);
-    } else {
-        V3 projected;
-        vmmul(projected, toLight, light.projection);
-        float depth = -projected[2];
-        if (depth <= 0.0f)
-            return 0.0f;
-        float horizontal = fclamp(-light.coneOffset - ZAbs(projected[0] / depth), 0.0f, 1.0f);
-        float vertical = fclamp(-light.coneOffset - ZAbs(projected[1] / depth), 0.0f, 1.0f);
-        cone = horizontal * vertical;
-    }
-    return cone * cone * (3.0f - 2.0f * cone);
-}
-
-void AddDot3Light(const SDot3Light &light, const float *position, const float *normal, float *direction, float *color) {
-    V3 toLight;
-    vsub(toLight, light.position, position);
-    float distance = ZSqrt(ZDot(toLight, toLight));
-    if (distance == 0.0f)
-        return;
-    vscalar(toLight, toLight, 1.0f / distance);
-    float range = fclamp(light.rangeOffset + light.rangeScale * distance, 0.0f, 1.0f);
-    float intensity = range * fclamp(ZDot(normal, toLight), 0.0f, 1.0f);
-    float directionFloor = g_fDistAttenuationBias;
-    if (light.shape != DOT3_OMNI) {
-        intensity *= SpotIntensity(light, toLight);
-        directionFloor *= 2.0f;
-    }
-    float weight = light.luminance * ZMax(intensity, directionFloor);
-    for (int i = 0; i < 3; i++) {
-        color[i] += light.color[i] * intensity;
-        direction[i] += toLight[i] * weight;
-    }
-}
-
-static void ApplyDot3Light(float *vertices, int count, SDot3Light &light, const Vec3 &position, const Vec3 &color, float scale, float offset, float luminance) {
-    v3copy(light.position, &position.x);
-    v3copy(light.color, &color.x);
-    light.rangeScale = scale;
-    light.rangeOffset = offset;
-    light.luminance = luminance;
-    SDot3Vertex *vertex = reinterpret_cast<SDot3Vertex *>(vertices);
-    for (int i = 0; i < count; i++, vertex++)
-        AddDot3Light(light, vertex->position, vertex->normal, vertex->direction, vertex->color);
-}
-#endif
-
 // 0x00289514: ApplyOmniLighting (292 bytes)
 void ApplyOmniLighting(float *pSrc, const int iNumVerts, const Vec3 &vPosLight, const Vec3 &vColLight, const float fDistScale, const float fDistOffset, const float lumi) {
-#if defined(OPENBLOOD_TARGET_PS2)
     SLightSetup Setup;
     Setup.vLumi.x = lumi;
     Setup.vLumi.y = lumi;
@@ -446,16 +363,10 @@ void ApplyOmniLighting(float *pSrc, const int iNumVerts, const Vec3 &vPosLight, 
         : "=&r"(pVertex), "=&r"(pLastVertex)
         : "r"(iNumVerts), "r"(pSrc), "m"(Setup.vLumi), "m"(Setup.vAttenuation), "m"(Setup.vPosition), "m"(Setup.vColor)
         : "memory");
-#else
-    SDot3Light light;
-    light.shape = DOT3_OMNI;
-    ApplyDot3Light(pSrc, iNumVerts, light, vPosLight, vColLight, fDistScale, fDistOffset, lumi);
-#endif
 }
 
 // 0x00289638: ApplyCircSpotLighting (416 bytes)
 void ApplyCircSpotLighting(float *pSrc, const int iNumVerts, const Vec3 &vPosLight, const Vec3 &vColLight, const Vec3 &vDirLight, const float fDistScale, const float fDistOffset, const float fCircSpotScale, const float fCircSpotAdd, const float lumi) {
-#if defined(OPENBLOOD_TARGET_PS2)
     SCircSpotLightSetup Setup;
     const float fDoubleLumi = lumi + lumi;
     Setup.vDirX.x = 0.0f;
@@ -552,19 +463,10 @@ void ApplyCircSpotLighting(float *pSrc, const int iNumVerts, const Vec3 &vPosLig
         : "=&r"(pVertex), "=&r"(pLastVertex)
         : "r"(iNumVerts), "r"(pSrc), "m"(Setup.vDirX), "m"(Setup.vDirY), "m"(Setup.vDirZ), "m"(Setup.vAttenuation), "m"(Setup.vScale), "m"(Setup.vLumi), "m"(Setup.vPosition), "m"(Setup.vColor)
         : "memory");
-#else
-    SDot3Light light;
-    light.shape = DOT3_CIRCULAR_SPOT;
-    v3copy(light.axis, &vDirLight.x);
-    light.coneScale = fCircSpotScale;
-    light.coneOffset = fCircSpotAdd;
-    ApplyDot3Light(pSrc, iNumVerts, light, vPosLight, vColLight, fDistScale, fDistOffset, lumi);
-#endif
 }
 
 // 0x002897d8: ApplySquareSpotLighting (576 bytes)
 void ApplySquareSpotLighting(float *pSrc, const int iNumVerts, const Vec3 &vPosLight, const Vec3 &vColLight, const float *mMatProj, const float fDistScale, const float fDistOffset, const float fSquareAdd, const float lumi) {
-#if defined(OPENBLOOD_TARGET_PS2)
     float pArgs[32] = {
         0.0f, -mMatProj[6], -mMatProj[7], -mMatProj[8],
         0.0f, -mMatProj[3], -mMatProj[4], -mMatProj[5],
@@ -637,18 +539,10 @@ void ApplySquareSpotLighting(float *pSrc, const int iNumVerts, const Vec3 &vPosL
         : "=&r"(pVertex), "=&r"(pLastVertex)
         : "r"(iNumVerts), "r"(pSrc), "m"(pArgs[0]), "m"(pArgs[4]), "m"(pArgs[8]), "m"(pArgs[12]), "m"(pArgs[16]), "m"(pArgs[20]), "m"(pArgs[24]), "m"(pArgs[28])
         : "memory");
-#else
-    SDot3Light light;
-    light.shape = DOT3_SQUARE_SPOT;
-    memcpy(light.projection, mMatProj, sizeof(light.projection));
-    light.coneOffset = fSquareAdd;
-    ApplyDot3Light(pSrc, iNumVerts, light, vPosLight, vColLight, fDistScale, fDistOffset, lumi);
-#endif
 }
 
 // 0x00289a18: ApplyEnvironmentLighting (536 bytes)
 void ApplyEnvironmentLighting(float *pSrc, const int iNumVerts) {
-#if defined(OPENBLOOD_TARGET_PS2)
     const float dx = g_vEnvDir[0];
     const float dy = g_vEnvDir[1];
     const float dz = g_vEnvDir[2];
@@ -709,16 +603,10 @@ void ApplyEnvironmentLighting(float *pSrc, const int iNumVerts) {
         : "=&r"(pVertex), "=&r"(pLastVertex)
         : "r"(iNumVerts), "r"(pSrc), "m"(pArgs[0]), "m"(pArgs[4]), "m"(pArgs[8]), "m"(pArgs[12]), "m"(pArgs[16]), "m"(pArgs[20]), "m"(pArgs[24]), "m"(pArgs[28])
         : "memory");
-#else
-    SDot3Vertex *vertex = reinterpret_cast<SDot3Vertex *>(pSrc);
-    for (int i = 0; i < iNumVerts; i++, vertex++)
-        SetDot3Environment(false, g_vEnvDir, g_vEnvCol1, g_vEnvCol2, vertex->normal, vertex->direction, vertex->color);
-#endif
 }
 
 // 0x00289c30: ApplyDirectionalLighting (384 bytes)
 void ApplyDirectionalLighting(float *pSrc, const int iNumVerts) {
-#if defined(OPENBLOOD_TARGET_PS2)
     SDirectionalLightSetup Setup;
     const float fBrightness1 = (g_vEnvCol1[0] * 76.0f + g_vEnvCol1[1] * 150.0f + g_vEnvCol1[2] * 29.0f) / 255.0f;
     const float fBrightness2 = (g_vEnvCol2[0] * 76.0f + g_vEnvCol2[1] * 150.0f + g_vEnvCol2[2] * 29.0f) / 255.0f;
@@ -789,10 +677,4 @@ void ApplyDirectionalLighting(float *pSrc, const int iNumVerts) {
         : "=&r"(pVertex), "=&r"(pLastVertex)
         : "r"(iNumVerts), "r"(pSrc), "m"(Setup.vDirX), "m"(Setup.vDirY), "m"(Setup.vDirZ), "m"(Setup.vEnvColor), "m"(Setup.vColorDelta), "m"(Setup.vDirectionalColor)
         : "memory");
-#else
-    SDot3Vertex *vertex = reinterpret_cast<SDot3Vertex *>(pSrc);
-    for (int i = 0; i < iNumVerts; i++, vertex++)
-        SetDot3Environment(true, g_vEnvDir, g_vEnvCol1, g_vEnvCol2, vertex->normal, vertex->direction, vertex->color);
-#endif
 }
-

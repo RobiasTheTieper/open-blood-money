@@ -75,7 +75,6 @@ static const uint32 NOISE_RAND_SEED = 0x25bd1ea;
 static const uint32 NOISE_RAND_STEP = 0x36ca3f71;
 static const uint32 VU_RANDOM_ONE = 0x3f800000;
 static const uint32 VU_RANDOM_MANTISSA = 0x7fffff;
-static const uint32 BLUR_PALETTE_LIMIT = 256;
 
 struct SPostUniformsSDL {
     float Pass[4];
@@ -919,18 +918,7 @@ static uint8 ClampByte(int32 lValue)
     return static_cast<uint8>(SDL_clamp(lValue, 0, BYTE_MAX));
 }
 
-static void CalcBlurPalette(uint32 *pPalette, float fNyA, float fInvSelect, float fInvBlend, float fSelect)
-{
-    for (uint32 i = 0; i != POST_PALETTE_SIZE; i++) {
-        float fValue = (fNyA + static_cast<float>(i)) * fInvBlend;
-        uint32 lValue = 0;
-        if (fValue > 0.0f) {
-            int32 lLevel = static_cast<int32>(fValue * fInvSelect + fSelect * 255.0f);
-            lValue = lLevel < static_cast<int32>(BLUR_PALETTE_LIMIT) ? static_cast<uint32>(lLevel) & BYTE_MAX : BYTE_MAX;
-        }
-        pPalette[i] = lValue * 0x01010101u;
-    }
-}
+extern "C" void CalcBlurPalette(uint32 *pPalette, float fNyA, float fInvSelect, float fInvBlend, float fSelect);
 
 static void DrawSortList(ZOldViewSDL *pView, ZOldDrawSortListBase *pSortList)
 {

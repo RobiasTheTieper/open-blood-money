@@ -298,7 +298,6 @@ const float ZPostFilterEvent::BlendPalettes(ZPostFilterPriority prio, uint32 lSt
                 }
                 uint16 lAmount = static_cast<uint16>((m_PaletteCache[b].m_fAmount * PALETTE_BLEND_SCALE) / fStageValue);
                 uint8 *pPalette = m_CachedPalettes[b];
-#if defined(OPENBLOOD_TARGET_PS2)
                 __asm__ __volatile__(
                     ".set noreorder\n\t"
                     "addiu $15, %[pPalette], 0x100\n\t"
@@ -350,13 +349,7 @@ const float ZPostFilterEvent::BlendPalettes(ZPostFilterPriority prio, uint32 lSt
                     :
                     : [pPalette] "r"(pPalette), [lAmount] "r"(lAmount), [pTempPalette] "r"(TempPalette)
                     : "$2", "$3", "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15", "$24", "$25", "memory");
-#else
-                for (int k = 0; k < PALETTE_ENTRIES; k++) {
-                    TempPalette[k] = static_cast<uint16>(TempPalette[k] + pPalette[k] * lAmount);
-                }
-#endif
             }
-#if defined(OPENBLOOD_TARGET_PS2)
             __asm__ __volatile__(
                 ".set noreorder\n\t"
                 "move $8, %[pTempPalette]\n\t"
@@ -380,11 +373,6 @@ const float ZPostFilterEvent::BlendPalettes(ZPostFilterPriority prio, uint32 lSt
                 :
                 : [pTempPalette] "r"(TempPalette), [pTmpPalette] "r"(pBlendPalettes + a * PALETTE_ENTRIES)
                 : "$2", "$3", "$4", "$5", "$8", "$9", "$10", "memory");
-#else
-            for (int k = 0; k < PALETTE_ENTRIES; k++) {
-                pBlendPalettes[a * PALETTE_ENTRIES + k] = static_cast<uint8>(TempPalette[k] >> PALETTE_BLEND_BITS);
-            }
-#endif
         }
     }
     return fTotalValue > 1.0f ? 1.0f : fTotalValue;
@@ -996,17 +984,8 @@ void ZPostFilterBoxEvent::Reset() {
     }
 }
 
-#if !defined(OPENBLOOD_TARGET_PS2)
-static const SPostFilterBoxFileRecord *s_pSharedBoxRecords;
-static ZPostFilterBoxEntry *s_pSharedBoxes;
-#endif
-
 // 0x001e1ca0: ZPostFilterBoxEvent::Init (128 bytes)
 void ZPostFilterBoxEvent::Init() {
-#if !defined(OPENBLOOD_TARGET_PS2)
-    s_pSharedBoxRecords = 0;
-    s_pSharedBoxes = 0;
-#endif
     if (g_pRenderDll->m_fPostFilterLOD == 0.0f || m_lDefaultPalette || !m_pPostFilterBoxes) {
         Remove();
     } else {
@@ -1053,45 +1032,6 @@ void ZPostFilterBoxEvent::SaveLoadBoxes(ISerializerStream &stream) {
     } while (m_pPostFilterBoxes == pPostFilterBoxes || !pPostFilterBoxes[-1].m_bEndMarker);
 }
 
-#if !defined(OPENBLOOD_TARGET_PS2)
-static ZPostFilterBoxEntry *WidenPostFilterBoxes(const SPostFilterBoxFileRecord *pRecords) {
-    if (!pRecords) {
-        return 0;
-    }
-    uint32 lCount = 1;
-    while (!pRecords[lCount - 1].m_bEndMarker) {
-        lCount++;
-    }
-    ZPostFilterBoxEntry *pBoxes = new ZPostFilterBoxEntry[lCount];
-    for (uint32 i = 0; i != lCount; i++) {
-        const SPostFilterBoxFileRecord *pRecord = &pRecords[i];
-        ZPostFilterBoxEntry *pBox = &pBoxes[i];
-        pBox->m_rPostFilter = pRecord->m_rPostFilter;
-        pBox->m_rReference = pRecord->m_rReference;
-        pBox->m_rGeom = pRecord->m_rGeom;
-        v3copy(pBox->m_vSize, pRecord->m_vSize);
-        v3copy(pBox->m_vInnerSize, pRecord->m_vInnerSize);
-        v3copy(pBox->m_vOuterSize, pRecord->m_vOuterSize);
-        pBox->m_rPrim = pRecord->m_rPrim;
-        pBox->m_pData = 0;
-        pBox->m_Priority = pRecord->m_Priority;
-        pBox->m_bEndMarker = pRecord->m_bEndMarker;
-        pBox->m_bActive = pRecord->m_bActive;
-        pBox->m_bDeleted = pRecord->m_bDeleted;
-        v3copy(pBox->m_vOldReference, pRecord->m_vOldReference);
-    }
-    return pBoxes;
-}
-
-static ZPostFilterBoxEntry *SharedPostFilterBoxes(const SPostFilterBoxFileRecord *pRecords) {
-    if (pRecords != s_pSharedBoxRecords) {
-        s_pSharedBoxRecords = pRecords;
-        s_pSharedBoxes = WidenPostFilterBoxes(pRecords);
-    }
-    return s_pSharedBoxes;
-}
-#endif
-
 // 0x001e1f2c: ZPostFilterBoxEvent::PostLoad (688 bytes)
 bool ZPostFilterBoxEvent::PostLoad(ISerializerStream &stream) {
     char szDebugText[128];
@@ -1106,11 +1046,7 @@ bool ZPostFilterBoxEvent::PostLoad(ISerializerStream &stream) {
         }
         Reset();
         uint32 lPrim = CComRead(g_pEngineData->GetSceneCom(), "PostFilterBoxes");
-#if defined(OPENBLOOD_TARGET_PS2)
         m_pPostFilterBoxes = lPrim ? static_cast<ZPostFilterBoxEntry *>(const_cast<void *>(g_pRenderDll->m_pPrimControl->GetPrimData(lPrim))) : 0;
-#else
-        m_pPostFilterBoxes = lPrim ? SharedPostFilterBoxes(static_cast<const SPostFilterBoxFileRecord *>(g_pRenderDll->m_pPrimControl->GetPrimData(lPrim))) : 0;
-#endif
         if (!m_pPostFilterBoxes) {
             return false;
         }
@@ -1759,4 +1695,3 @@ template ZBaseConRout *ZFactoryProducer<ZCutSequencePostFilterCollectionEvent>::
 
 // 0x004482a4: ZPostFilterAnimEvent::ZPostFilterAnimEvent (216 bytes)
 ZPostFilterAnimEvent::ZPostFilterAnimEvent() {}
-

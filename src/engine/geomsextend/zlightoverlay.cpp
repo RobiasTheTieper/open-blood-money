@@ -148,11 +148,7 @@ uint32 ZLightOverlay::Update(ZCameraSpace *pCameraSpace, const float *p0, uint32
     vStart[0] = 0.0f;
     vStart[1] = 0.0f;
     vStart[2] = p0[2];
-#if defined(OPENBLOOD_TARGET_PS2)
     p2 = vStart;
-#else
-    v3copy(p2, vStart);
-#endif
     if (pCameraSpace->m_fFar < p2[2]) {
         p2[2] = pCameraSpace->m_fFar;
     }
@@ -290,4 +286,3 @@ template ZGEOM *ZFactoryProducer<ZLightOverlay>::Create(ZGEOMCLASSINFO &);
 
 // 0x00445958: znew_placement<ZLightOverlay, char const*, ZBaseGeom*> (48 bytes)
 template ZLightOverlay *znew_placement<ZLightOverlay, const char *, ZBaseGeom *>(void *, const char *, ZBaseGeom *);
-

@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_FYSIX_RIGIDBODY_H
 #define OPENBLOOD_INCLUDE_ENGINE_FYSIX_RIGIDBODY_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/geomsbase/cbaseevent.h"
 class ZGEOM;
@@ -192,32 +194,30 @@ private:
 typedef char check_crigidbody_size[(sizeof(void *) != 4 || (sizeof(CRigidBody) == 0xf4)) ? 1 : -1];
 typedef char check_crigidbody_align[(sizeof(void *) != 4 || (__alignof__(CRigidBody) == 4)) ? 1 : -1];
 #define OPENBLOOD_MEMBER_OFFSET(type, member) ((unsigned int)&(((type *)0)->member))
-#if defined(OPENBLOOD_TARGET_PS2)
 struct CRigidBodyLayoutCheck {
-    typedef char check_crigidbody_id_offset[(OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_id) == 0x30) ? 1 : -1];
-    typedef char check_crigidbody_particles_offset[(OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_Particles) == 0x34) ? 1 : -1];
-    typedef char check_crigidbody_centroid_offset[(OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_Centroid) == 0x68) ? 1 : -1];
-    typedef char check_crigidbody_localcentroid_offset[(OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_LocalCentroid) == 0x74) ? 1 : -1];
-    typedef char check_crigidbody_qmat_offset[(OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_QMat) == 0x80) ? 1 : -1];
-    typedef char check_crigidbody_qpos_offset[(OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_QPos) == 0xa4) ? 1 : -1];
-    typedef char check_crigidbody_vertexreps_offset[(OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_pVertexReps) == 0xb0) ? 1 : -1];
-    typedef char check_crigidbody_numvertices_offset[(OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_nNumVertices) == 0xb4) ? 1 : -1];
-    typedef char check_crigidbody_hitanything_offset[(OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_pHitAnything) == 0xb8) ? 1 : -1];
-    typedef char check_crigidbody_colimaterial_offset[(OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_iColiMaterialDescId) == 0xbc) ? 1 : -1];
-    typedef char check_crigidbody_oldpos_offset[(OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_OldPos) == 0xc0) ? 1 : -1];
-    typedef char check_crigidbody_timeout_offset[(OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_nTimeOut) == 0xcc) ? 1 : -1];
-    typedef char check_crigidbody_stopcount_offset[(OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_iStopCount) == 0xce) ? 1 : -1];
-    typedef char check_crigidbody_weightedspeed_offset[(OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_fWeightedSpeed) == 0xd0) ? 1 : -1];
-    typedef char check_crigidbody_threshold_offset[(OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_fThreshold) == 0xd4) ? 1 : -1];
-    typedef char check_crigidbody_lastnrg_offset[(OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_fLastNrg) == 0xd8) ? 1 : -1];
-    typedef char check_crigidbody_lasthittime_offset[(OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_fLastHitTime) == 0xdc) ? 1 : -1];
-    typedef char check_crigidbody_impactnum_offset[(OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_iImpactNum) == 0xe0) ? 1 : -1];
-    typedef char check_crigidbody_material_offset[(OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_rMaterial) == 0xe4) ? 1 : -1];
-    typedef char check_crigidbody_status_offset[(OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_Status) == 0xe8) ? 1 : -1];
-    typedef char check_crigidbody_elevator_offset[(OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_rContainingElevator) == 0xec) ? 1 : -1];
-    typedef char check_crigidbody_soundevent_offset[(OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_bDoNotAddSoundEvent) == 0xf0) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_crigidbody_id_offset, (OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_id) == 0x30));
+    OBM_LAYOUT_CHECK(check_crigidbody_particles_offset, (OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_Particles) == 0x34));
+    OBM_LAYOUT_CHECK(check_crigidbody_centroid_offset, (OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_Centroid) == 0x68));
+    OBM_LAYOUT_CHECK(check_crigidbody_localcentroid_offset, (OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_LocalCentroid) == 0x74));
+    OBM_LAYOUT_CHECK(check_crigidbody_qmat_offset, (OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_QMat) == 0x80));
+    OBM_LAYOUT_CHECK(check_crigidbody_qpos_offset, (OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_QPos) == 0xa4));
+    OBM_LAYOUT_CHECK(check_crigidbody_vertexreps_offset, (OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_pVertexReps) == 0xb0));
+    OBM_LAYOUT_CHECK(check_crigidbody_numvertices_offset, (OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_nNumVertices) == 0xb4));
+    OBM_LAYOUT_CHECK(check_crigidbody_hitanything_offset, (OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_pHitAnything) == 0xb8));
+    OBM_LAYOUT_CHECK(check_crigidbody_colimaterial_offset, (OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_iColiMaterialDescId) == 0xbc));
+    OBM_LAYOUT_CHECK(check_crigidbody_oldpos_offset, (OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_OldPos) == 0xc0));
+    OBM_LAYOUT_CHECK(check_crigidbody_timeout_offset, (OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_nTimeOut) == 0xcc));
+    OBM_LAYOUT_CHECK(check_crigidbody_stopcount_offset, (OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_iStopCount) == 0xce));
+    OBM_LAYOUT_CHECK(check_crigidbody_weightedspeed_offset, (OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_fWeightedSpeed) == 0xd0));
+    OBM_LAYOUT_CHECK(check_crigidbody_threshold_offset, (OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_fThreshold) == 0xd4));
+    OBM_LAYOUT_CHECK(check_crigidbody_lastnrg_offset, (OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_fLastNrg) == 0xd8));
+    OBM_LAYOUT_CHECK(check_crigidbody_lasthittime_offset, (OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_fLastHitTime) == 0xdc));
+    OBM_LAYOUT_CHECK(check_crigidbody_impactnum_offset, (OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_iImpactNum) == 0xe0));
+    OBM_LAYOUT_CHECK(check_crigidbody_material_offset, (OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_rMaterial) == 0xe4));
+    OBM_LAYOUT_CHECK(check_crigidbody_status_offset, (OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_Status) == 0xe8));
+    OBM_LAYOUT_CHECK(check_crigidbody_elevator_offset, (OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_rContainingElevator) == 0xec));
+    OBM_LAYOUT_CHECK(check_crigidbody_soundevent_offset, (OPENBLOOD_MEMBER_OFFSET(CRigidBody, m_bDoNotAddSoundEvent) == 0xf0));
 };
-#endif
 #undef OPENBLOOD_MEMBER_OFFSET
 
 typedef void (CRigidBody::*CRigidBodyInit2Method)();

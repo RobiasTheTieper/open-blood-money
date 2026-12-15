@@ -1,0 +1,384 @@
+--- a/engine/geomsextend/editorspline.cpp
++++ b/engine/geomsextend/editorspline.cpp
+@@ -264,6 +264,28 @@
+     ZDebugBreak();
+ }
+ 
++struct SWayPointFileRecord {
++    endian_uint32 lValues[5];
++    endian_uint32 lNameOffset;
++};
++
++static SWayPoint *WidenWayPoints(const unsigned char *pData, uint32 lNumPoints, uint32 lDataSize) {
++    uint32 lRecordsSize = lNumPoints * sizeof(SWayPointFileRecord);
++    uint32 lTailSize = lDataSize - lRecordsSize;
++    SWayPoint *pPoints = reinterpret_cast<SWayPoint *>(new char[lNumPoints * sizeof(SWayPoint) + lTailSize]);
++    for (uint32 i = 0; i != lNumPoints; i++) {
++        const unsigned char *pSrc = pData + i * sizeof(SWayPointFileRecord);
++        uint32 *pDest = reinterpret_cast<uint32 *>(&pPoints[i]);
++        pDest[0] = ReadBigEndian32(pSrc);
++        pDest[1] = ReadBigEndian32(pSrc + 4);
++        pDest[2] = ReadBigEndian32(pSrc + 8);
++        pDest[3] = ReadBigEndian32(pSrc + 12);
++        pDest[4] = ReadBigEndian32(pSrc + 16);
++    }
++    memcpy(pPoints + lNumPoints, pData + lRecordsSize, lTailSize);
++    return pPoints;
++}
++
+ // 0x001c7474: ZEditorSpline::SetPointData (772 bytes)
+ // The raw data is the editor's on-disk spline image: a big-endian header, one
+ // SWayPoint record per point whose szName is replaced by an offset into the
+@@ -275,17 +297,7 @@
+     SEditorSplineFileHeader *pHeader = static_cast<SEditorSplineFileHeader *>(data.m_Data);
+     const unsigned char *pData = reinterpret_cast<const unsigned char *>(pHeader + 1);
+     m_iNumPoints = ReadBigEndian32(reinterpret_cast<const unsigned char *>(&pHeader->iNumPoints));
+-    m_pPoints = reinterpret_cast<SWayPoint *>(new char[data.m_Size]);
+-    memcpy(m_pPoints, pData, data.m_Size - sizeof(SEditorSplineFileHeader));
+-    for (uint32 i = 0; i != m_iNumPoints; i++) {
+-        const unsigned char *pSrc = reinterpret_cast<const unsigned char *>(i * sizeof(SWayPoint) + reinterpret_cast<uintptr>(pData));
+-        uint32 *pDest = reinterpret_cast<uint32 *>(i * sizeof(SWayPoint) + reinterpret_cast<uintptr>(m_pPoints));
+-        pDest[0] = ReadBigEndian32(pSrc);
+-        pDest[1] = ReadBigEndian32(pSrc + 4);
+-        pDest[2] = ReadBigEndian32(pSrc + 8);
+-        pDest[3] = ReadBigEndian32(pSrc + 12);
+-        pDest[4] = ReadBigEndian32(pSrc + 16);
+-    }
++    m_pPoints = WidenWayPoints(pData, m_iNumPoints, data.m_Size - sizeof(SEditorSplineFileHeader));
+     const char *szNames = reinterpret_cast<const char *>(m_pPoints + m_iNumPoints);
+     for (uint32 i = 0; i < m_iNumPoints; i++) {
+         m_pPoints[i].szName = szNames;
+--- a/engine/geomsextend/zactor.cpp
++++ b/engine/geomsextend/zactor.cpp
+@@ -4153,6 +4153,9 @@
+ // 0x001a9308: global destructors keyed to g_lShowPath (28 bytes)
+ 
+ // 0x00443244: ISerializerStream::Exchange<char> (72 bytes)
++#if !defined(OPENBLOOD_HOST_TEST)
++template void ISerializerStream::Exchange<char>(const char *, char &);
++#endif
+ 
+ // 0x0044328c: PullToValue<float> (76 bytes)
+ template <class T> bool PullToValue(T &ResVal, const T SrcVal, const T DestVal, const T Delta) {
+--- a/engine/geomsextend/ziklnkobjactions.cpp
++++ b/engine/geomsextend/ziklnkobjactions.cpp
+@@ -4,7 +4,7 @@
+ 
+ ZPoolAllocator ZLnkAction::s_LinkActionPool(ZLnkAction::s_LinkActionBuffer, sizeof(ZLnkAction::s_LinkActionBuffer),
+     "ZLnkAction::s_LinkActionPool", false);
+-char ZLnkAction::s_LinkActionBuffer[0x2000 * sizeof(uintptr)];
++char __attribute__((aligned(16))) ZLnkAction::s_LinkActionBuffer[0x2000 * sizeof(uintptr) * 4];
+ 
+ // 0x001ac534: ZLnkAction::GetActionId (8 bytes)
+ uint32 ZLnkAction::GetActionId() const {
+--- a/engine/geomsextend/ziklnkobjactions.h
++++ b/engine/geomsextend/ziklnkobjactions.h
+@@ -34,7 +34,7 @@
+     static void *operator new(size_t size) { return s_LinkActionPool.Alloc(size); }
+     static void operator delete(void *pAction) { s_LinkActionPool.Free(pAction); }
+ 
+-    static char s_LinkActionBuffer[0x2000 * sizeof(uintptr)];
++    static char s_LinkActionBuffer[0x2000 * sizeof(uintptr) * 4];
+     static ZPoolAllocator s_LinkActionPool;
+ 
+ protected:
+--- a/engine/geomsextend/zitem.cpp
++++ b/engine/geomsextend/zitem.cpp
+@@ -108,7 +108,7 @@
+     ZEventBase::ROUTCASE_FrameUpdate | ZEventBase::ROUTCASE_Command, 0);
+ ZFactoryProducer<ZWeaponTest> ZWeaponTest_Producer("ZGROUP_WeaponTest", ZGROUP_WeaponTest_ClassInfo);
+ ZFactoryProducer<ZWeaponTest> ZWeaponTest_Producer2("WeaponTest", ZGROUP_WeaponTest_ClassInfo);
+-char ZItem::s_ItemMemoryBuffer[0x6000 * sizeof(uintptr)];
++char __attribute__((aligned(16))) ZItem::s_ItemMemoryBuffer[0x6000 * sizeof(uintptr) * 2];
+ ZPoolAllocator ZItem::s_ItemMemoryAllocator(ZItem::s_ItemMemoryBuffer, sizeof(ZItem::s_ItemMemoryBuffer),
+     "ZItem::s_ItemMemoryAllocator", false);
+ 
+@@ -443,6 +443,23 @@
+ 
+ // 0x001adb48: ZItem::ZItem (432 bytes)
+ // 0x001adcf8: ZItem::ZItem (432 bytes)
++// The item pool can fill up when a save state brings many runtime items back.
++// The original then skips the placement construction and leaves the member
++// null (the compiler's own null check around it in ZItem::ZItem), and every
++// user tests the member first; do the same instead of writing through null.
++template <class T>
++static T *NewItemStateTable() {
++    void *p = ZItem::s_ItemMemoryAllocator.Alloc(sizeof(T));
++    if (!p) {
++        static bool s_bWarned = false;
++        if (!s_bWarned) {
++            fprintf(stderr, "item pool: no room for state tables, this item has none\n");
++            s_bWarned = true;
++        }
++        return 0;
++    }
++    return new (p) T(&ZItem::s_ItemMemoryAllocator, 8, 0);
++}
+ 
+ OBM_FN ZItem::ZItem(const char *pName, ZBaseGeom *pBaseGeom)
+     : ZGROUP(pName, pBaseGeom) {
+@@ -452,14 +469,10 @@
+     m_rItemOwner = 0;
+     m_rItemTemplate = 0;
+     m_rMain = 0;
+-    void *p = s_ItemMemoryAllocator.Alloc(sizeof(ZPoolAllocLinkSortRefTab));
+-    m_pDeactivateStates = new (p) ZPoolAllocLinkSortRefTab(&s_ItemMemoryAllocator, 8, 0);
+-    p = s_ItemMemoryAllocator.Alloc(sizeof(ZPoolAllocLinkSortRefTab));
+-    m_pActivateStates = new (p) ZPoolAllocLinkSortRefTab(&s_ItemMemoryAllocator, 8, 0);
+-    p = s_ItemMemoryAllocator.Alloc(sizeof(ZPoolAllocRefTab));
+-    m_pStateRemove = new (p) ZPoolAllocRefTab(&s_ItemMemoryAllocator, 8, 0);
+-    p = s_ItemMemoryAllocator.Alloc(sizeof(ZPoolAllocRefTab));
+-    m_pStateReuse = new (p) ZPoolAllocRefTab(&s_ItemMemoryAllocator, 8, 0);
++    m_pDeactivateStates = NewItemStateTable<ZPoolAllocLinkSortRefTab>();
++    m_pActivateStates = NewItemStateTable<ZPoolAllocLinkSortRefTab>();
++    m_pStateRemove = NewItemStateTable<ZPoolAllocRefTab>();
++    m_pStateReuse = NewItemStateTable<ZPoolAllocRefTab>();
+     m_msgSetItemState = g_pEngineData->RegisterZMsg("MSG_ITEMSETSTATE", 0, 0, 0);
+     m_msgGetAvailableStates = g_pEngineData->RegisterZMsg("MSG_GETAVAILABLESTATES", 0, 0, 0);
+     m_msgSetItem = g_pEngineData->RegisterZMsg("MSG_SetItem", 0, 0, 0);
+@@ -536,19 +549,25 @@
+     for (int32 i = 0; i < count; i++) {
+         REF r;
+         stream.Exchange("ref", r);
+-        m_pStateReuse->Add(r);
++        if (m_pStateReuse) {
++            m_pStateReuse->Add(r);
++        }
+     }
+     stream.Exchange("m_pDeactivateStatesCount", count);
+     for (int32 i = 0; i < count; i++) {
+         REF r;
+         stream.Exchange("ref", r);
+-        m_pDeactivateStates->Add(r);
++        if (m_pDeactivateStates) {
++            m_pDeactivateStates->Add(r);
++        }
+     }
+     stream.Exchange("m_pActivateStatesCount", count);
+     for (int32 i = 0; i < count; i++) {
+         REF r;
+         stream.Exchange("ref", r);
+-        m_pActivateStates->Add(r);
++        if (m_pActivateStates) {
++            m_pActivateStates->Add(r);
++        }
+     }
+     return true;
+ }
+@@ -561,7 +580,7 @@
+     int32 count;
+     REF ref;
+ 
+-    count = m_pStateRemove->Count();
++    count = m_pStateRemove ? m_pStateRemove->Count() : 0;
+     stream.Exchange("m_pStateRemoveCount", count);
+     if (m_pStateRemove) {
+         RefRun RRun;
+@@ -573,7 +592,7 @@
+         }
+     }
+ 
+-    count = m_pStateReuse->Count();
++    count = m_pStateReuse ? m_pStateReuse->Count() : 0;
+     stream.Exchange("m_pStateReuseCount", count);
+     if (m_pStateReuse) {
+         RefRun RRun;
+@@ -585,7 +604,7 @@
+         }
+     }
+ 
+-    count = m_pDeactivateStates->Count();
++    count = m_pDeactivateStates ? m_pDeactivateStates->Count() : 0;
+     stream.Exchange("m_pDeactivateStatesCount", count);
+     if (m_pDeactivateStates) {
+         RefRun RRun;
+@@ -597,7 +616,7 @@
+         }
+     }
+ 
+-    count = m_pActivateStates->Count();
++    count = m_pActivateStates ? m_pActivateStates->Count() : 0;
+     stream.Exchange("m_pActivateStatesCount", count);
+     if (m_pActivateStates) {
+         RefRun RRun;
+@@ -1152,7 +1171,9 @@
+                     } else if (!pItemTemplate->CheckStateExists(static_cast<ITEMSTATE>(m_lCurrentState), pZGeom->Name())) {
+                         if (!IsGeomType<ZCAMERA>(pZGeom)
+                             || m_lCurrentState != IS_ACTIVATE) {
+-                            m_pStateReuse->RemoveIfExists(*pRef);
++                            if (m_pStateReuse) {
++                                m_pStateReuse->RemoveIfExists(*pRef);
++                            }
+                             pZGeom->Delete();
+                             m_pStateRemove->RunDelRef(&RRun);
+                         }
+--- a/engine/geomsextend/zitem.h
++++ b/engine/geomsextend/zitem.h
+@@ -328,7 +328,11 @@
+     static TypeID m_Mask;
+     const ZPropertyInfo &GetProperties() const;
+     static ZPropertyInfo Info;
+-    static char s_ItemMemoryBuffer[0x6000 * sizeof(uintptr)];
++    // Native records are wider than the PS2's (64-bit pointers in every table
++    // header, block and element, and a lazily created free stack costs 632 bytes
++    // where the PS2's costs 144). A save state can restore several hundred
++    // runtime items, so this pool holds sixteen times the PS2's bytes.
++    static char s_ItemMemoryBuffer[0x6000 * sizeof(uintptr) * 2];
+     static ZPoolAllocator s_ItemMemoryAllocator;
+     static void NukeIt();
+     void PostClassInit2();
+--- a/engine/geomsextend/zlightoverlay.cpp
++++ b/engine/geomsextend/zlightoverlay.cpp
+@@ -148,7 +148,7 @@
+     vStart[0] = 0.0f;
+     vStart[1] = 0.0f;
+     vStart[2] = p0[2];
+-    p2 = vStart;
++    v3copy(p2, vStart);
+     if (pCameraSpace->m_fFar < p2[2]) {
+         p2[2] = pCameraSpace->m_fFar;
+     }
+--- a/engine/geomsextend/zlnkobj.cpp
++++ b/engine/geomsextend/zlnkobj.cpp
+@@ -418,7 +418,8 @@
+ 
+ // 0x001b81b4: ZLNKOBJ::LoadAnimVariationsBuffer (716 bytes)
+ const char *ZLNKOBJ::LoadAnimVariationsBuffer(const char *pFileName) {
+-    pFileName = g_pSysInterface->ConvertFileName(pFileName);
++    MYSTR ConvertedName = g_pSysInterface->ConvertFileName(pFileName);
++    pFileName = ConvertedName;
+     CHUNKFILE *pChunkFile = g_pEngineData->m_pPackedAnims;
+     if (!pChunkFile)
+         return 0;
+@@ -1810,6 +1811,8 @@
+ 
+     char *pDataPtr;
+     for (int32 nPose = 0; nPose < Count(); nPose++) {
++        if (lEndMetaData - reinterpret_cast<uintptr>(pPoseData) < 4)
++            return false;
+         char dwPoseID = *pPoseData;
+         uint16 dwPoseDataSize = static_cast<uint16>((static_cast<uint8>(pPoseData[3]) << 8) | static_cast<uint8>(pPoseData[2]));
+         pDataPtr = pPoseData + 4;
+@@ -1832,7 +1835,7 @@
+         pPoseData = pDataPtr + dwPoseDataSize * 3;
+         if (reinterpret_cast<uintptr>(pPoseData) < lStartMetaData)
+             return false;
+-        if (reinterpret_cast<uintptr>(pPoseData) >= lEndMetaData)
++        if (reinterpret_cast<uintptr>(pPoseData) > lEndMetaData)
+             return false;
+     }
+     return true;
+@@ -1848,6 +1851,10 @@
+             if (pSound) {
+                 char *pPoseData = pSound->m_pPoseData;
+                 if (pPoseData) {
++                    if (!SoundAdvanceSpeechPose(m_rHost, static_cast<uint32>(m_iUpdate) + 1, Count(), pPoseData)) {
++                        m_fFrameTime = 0.0f;
++                        return true;
++                    }
+                     if (!UpdateData(pPoseData))
+                         return false;
+                     m_fFrameStartTime = g_pSysInterface->RealTime();
+@@ -1923,7 +1930,7 @@
+ // 0x001bc90c: ZPoseModel::~ZPoseModel (52 bytes)
+ ZPoseModel::~ZPoseModel() {
+     if (m_bLoaded) {
+-        delete m_pPoseKeys;
++        delete[] m_pPoseKeys;
+         m_pPoseKeys = 0;
+     }
+ }
+@@ -1943,21 +1950,15 @@
+     if (!pPoseKeys)
+         return fWeight;
+ 
+-    const unsigned stride = 3;
+-    while (m_dwIndex <= m_dwSize) {
+-        if (m_dwSize == 1) {
+-            uint8 *pKey = pPoseKeys + m_dwIndex * stride;
+-            fWeight = pKey[2];
+-            return fWeight / 256.0f;
+-        }
+-
+-        if (m_dwIndex == m_dwSize) {
+-            uint8 *pKey = pPoseKeys + m_dwIndex * stride;
+-            fWeight = pKey[2];
+-            fWeight = fWeight / 256.0f;
+-            break;
+-        }
+-
++    const unsigned stride = m_bLoaded ? sizeof(SPoseKey) : 3;
++    if (m_dwSize == 0 || fFrame < (pPoseKeys[0] | (pPoseKeys[1] << 8)))
++        return 0.0f;
++    if (m_dwSize == 1)
++        return pPoseKeys[2] / 256.0f;
++    const uint8 *last = pPoseKeys + (m_dwSize - 1) * stride;
++    if (fFrame >= (last[0] | (last[1] << 8)))
++        return last[2] / 256.0f;
++    while (m_dwIndex + 1 < m_dwSize) {
+         int8 lModel;
+         if (m_dwSize - m_dwIndex >= 4 && m_dwIndex)
+             lModel = 2;
+@@ -2023,7 +2024,7 @@
+ // 0x001bcc98: ZPoseModel::DeleteKeys (60 bytes)
+ void ZPoseModel::DeleteKeys() {
+     if (m_pPoseKeys) {
+-        delete m_pPoseKeys;
++        delete[] m_pPoseKeys;
+         m_pPoseKeys = 0;
+     }
+     m_bLoaded = false;
+@@ -2048,6 +2049,12 @@
+     }
+     if (bLoaded) {
+         for (uint32 i = 0; i < m_dwSize; i++) {
++            if (stream.IsSaving() && !m_bLoaded) {
++                const uint8 *raw = reinterpret_cast<const uint8 *>(m_pPoseKeys) + i * 3;
++                SPoseKey key = { static_cast<uint16>(raw[0] | (raw[1] << 8)), raw[2] };
++                key.Exchange(stream);
++                continue;
++            }
+             m_pPoseKeys[i].Exchange(stream);
+         }
+     }
+--- a/engine/geomsextend/zlnkwhands.cpp
++++ b/engine/geomsextend/zlnkwhands.cpp
+@@ -931,7 +931,7 @@
+         return 0;
+     }
+     if (Msg == m_msgUseItem) {
+-        REFTAB32 *pItems = reinterpret_cast<REFTAB32 *>(static_cast<int32>(CComRead(static_cast<CSharedCom *>(pData), "lItems")));
++        REFTAB32 *pItems = reinterpret_cast<REFTAB32 *>(static_cast<REF>(CComRead(static_cast<CSharedCom *>(pData), "lItems")));
+         int32 lType = static_cast<int32>(CComRead(static_cast<CSharedCom *>(pData), "lItemType"));
+         if (pItems && pItems->Count()) {
+             REF rUseItem1 = pItems->GetRefNr(0);
+@@ -1286,7 +1286,8 @@
+         Items.Add(pZItem->GetRef());
+     else
+         Items.Add(0);
+-    Com.SetVal("lItems", reinterpret_cast<int32>(&Items));
++    REFTAB32 *pItems = &Items;
++    Com.CSharedCom::AddValOfType("lItems", CCOM_FORMAT_int32, CCOM_TYPE_INT32, reinterpret_cast<const char *>(&pItems), sizeof(pItems));
+     Com.SetVal("lItemType", lType);
+     ClassCommand(static_cast<ZMSG>(m_msgUseItem.m_MessageID), &Com);
+ }
+--- a/engine/geomsextend/zlnkwhandsactions.cpp
++++ b/engine/geomsextend/zlnkwhandsactions.cpp
+@@ -168,8 +168,17 @@
+ 
+ // 0x001c4914: ZActionPutItem::Update (116 bytes)
+ bool ZActionPutItem::Update() {
++    // A restored action can carry the hide frame without its active animation,
++    // and the hand can lose the item before the hide frame is reached. Neither
++    // happens on the PS2 ordering, but both fault natively.
++    if (!m_pBoneAnim) {
++        return true;
++    }
+     if (m_fHideItemFrame != 0.0f && m_pBoneAnim->frame >= m_fHideItemFrame) {
+         m_fHideItemFrame = 0.0f;
++        if (!m_pHand->GetItem()) {
++            return true;
++        }
+         m_pHand->GetItem()->SetState(IS_HIDE, 0);
+     }
+     return true;

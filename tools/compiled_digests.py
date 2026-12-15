@@ -48,7 +48,6 @@ FALLBACK_SECTION = ".text.openblood_asm"
 VERIFIED_OBJECTS = ROOT / "build/source-tree/obj"
 VERIFIED_SCRIPTS = match_scripts.BUILD / "objects"
 VENV_PYTHON = ROOT / "tools/third_party/venv/bin/python"
-SCRIPT_FLAGS = ("-DOPENBLOOD_ORIGINAL_SCRIPT_IMAGE",)
 FLAG_SEPARATOR = "\x1f"
 
 SHF_ALLOC = 0x2
@@ -171,7 +170,7 @@ def compile_scripts(work, jobs):
     objects = {}
     for level in match_scripts.LEVELS:
         paths = script_sources(level)
-        errors = match_scripts.compile_units(paths, work / "scripts" / level, jobs, SCRIPT_FLAGS,
+        errors = match_scripts.compile_units(paths, work / "scripts" / level, jobs,
                                              include_dirs=(match_scripts.SOURCES / level,))
         broken = sorted(stem for stem, found in errors.items() if found)
         if broken:

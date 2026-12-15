@@ -266,14 +266,6 @@ struct SSpriteArray : SDrawArray {
     };
 };
 
-#if !defined(OPENBLOOD_TARGET_PS2)
-struct SSpriteArrayFileRecord {
-    endian_uint32 lNumSprites;
-    uint32 lDrawMask;
-    uint32 lFirstSprite;
-};
-#endif
-
 class ZRenderMaterialBuffer;
 class ZPrimControlBase;
 struct SBoneDefinition;

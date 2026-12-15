@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_BACKGROUND_HITMANGUIDE_H
 #define OPENBLOOD_INCLUDE_HITMAN3_BACKGROUND_HITMANGUIDE_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/geomsbase/zgeom.h"
 #include "engine/geomsbase/zstdobj.h"
@@ -111,15 +113,13 @@ protected:
 
 typedef char check_zhm3hitmanmovementguide_size[(sizeof(void *) != 4 || (sizeof(ZHM3HitmanMovementGuide) == 0xbc)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZHM3HitmanMovementGuideLayoutCheck {
-    typedef char check_mguide_offset[((unsigned int)&(((ZHM3HitmanMovementGuide *)0)->m_mGuide) == 0x10) ? 1 : -1];
-    typedef char check_guidemovemin_offset[((unsigned int)&(((ZHM3HitmanMovementGuide *)0)->m_vGuideMoveMin) == 0x5c) ? 1 : -1];
-    typedef char check_mountdismountmask_offset[((unsigned int)&(((ZHM3HitmanMovementGuide *)0)->m_iMountDismountMask) == 0x84) ? 1 : -1];
-    typedef char check_guidetype_offset[((unsigned int)&(((ZHM3HitmanMovementGuide *)0)->m_eGuideType) == 0x88) ? 1 : -1];
-    typedef char check_vertices_offset[((unsigned int)&(((ZHM3HitmanMovementGuide *)0)->m_Vertices) == 0x8c) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_mguide_offset, ((unsigned int)&(((ZHM3HitmanMovementGuide *)0)->m_mGuide) == 0x10));
+    OBM_LAYOUT_CHECK(check_guidemovemin_offset, ((unsigned int)&(((ZHM3HitmanMovementGuide *)0)->m_vGuideMoveMin) == 0x5c));
+    OBM_LAYOUT_CHECK(check_mountdismountmask_offset, ((unsigned int)&(((ZHM3HitmanMovementGuide *)0)->m_iMountDismountMask) == 0x84));
+    OBM_LAYOUT_CHECK(check_guidetype_offset, ((unsigned int)&(((ZHM3HitmanMovementGuide *)0)->m_eGuideType) == 0x88));
+    OBM_LAYOUT_CHECK(check_vertices_offset, ((unsigned int)&(((ZHM3HitmanMovementGuide *)0)->m_Vertices) == 0x8c));
 };
-#endif
 
 struct SGuideData {
     ZHM3HitmanMovementGuide *m_pGuide;

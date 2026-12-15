@@ -1,0 +1,97 @@
+--- a/engine/animation/animation.cpp
++++ b/engine/animation/animation.cpp
+@@ -118,7 +118,7 @@
+ int g_AnimNoBlend = 0;
+ float g_YCEN = 20.0f;
+ 
+-char Animation::ActiveAnimation::s_AnimationCallbackBuffer[0x2200 * sizeof(uintptr)];
++char __attribute__((aligned(16))) Animation::ActiveAnimation::s_AnimationCallbackBuffer[0x2200 * sizeof(uintptr) * 4];
+ ZPoolAllocator Animation::ActiveAnimation::s_AnimationCallbackAllocator(s_AnimationCallbackBuffer, sizeof(s_AnimationCallbackBuffer), "Animation::ActiveAnimation::s_AnimationCallbackAllocator", false);
+ 
+ typedef unsigned int DWORD;
+@@ -221,7 +221,10 @@
+     GetInt32(data, m_HumanQuatSize);
+     GetInt32(data, m_QuatSize);
+     GetInt32(data, m_PoseSize);
+-    m_Headers = GetArray<Header>(data, m_Animcount);
++    const HeaderFileRecord *pFileHeaders = GetArray<HeaderFileRecord>(data, m_Animcount);
++    m_Headers = new Header[m_Animcount ? m_Animcount : 1];
++    for (int i = 0; i < m_Animcount; i++)
++        memcpy(&m_Headers[i], pFileHeaders[i].m_Fields, sizeof(pFileHeaders[i].m_Fields));
+     m_Data = GetArray<unsigned char>(data, m_Pos);
+     m_BoneNames.m_Names = GetArray<char>(data, m_BoneNames.m_Size);
+     m_AnimNames.m_Names = GetArray<char>(data, m_AnimNames.m_Size);
+--- a/engine/animation/animation.h
++++ b/engine/animation/animation.h
+@@ -4,6 +4,7 @@
+ #include "openblood/layout.h"
+ 
+ #include "openblood/engine_types.h"
++#include "engine/system/scratchpad.h"
+ #include "engine/animation/streampacker.h"
+ #include "engine/fysix/fysix_vector.h"
+ #include "openblood/crt.h"
+@@ -27,11 +28,9 @@
+ typedef char check_bonequat_size[(sizeof(ZBoneQuat) == 0x30) ? 1 : -1];
+ typedef float Q4[4];
+ 
+-enum EAnimationScratchpad {
+-    SPR_ANIM_STATE = 0x70003a50,
+-    SPR_ANIM_STATE_SECOND = 0x70003bf0,
+-    SPR_ANIM_STATE_BLENDING = 0x70003d90
+-};
++unsigned char *const SPR_ANIM_STATE = g_Scratchpad + 0x3a50;
++unsigned char *const SPR_ANIM_STATE_SECOND = g_Scratchpad + 0x3bf0;
++unsigned char *const SPR_ANIM_STATE_BLENDING = g_Scratchpad + 0x3d90;
+ 
+ enum EStates {
+     eTorsoState = 0,
+@@ -326,6 +325,11 @@
+     bool HasBone(Manager *manager, EBoneID boneId);
+ };
+ 
++struct HeaderFileRecord {
++    char m_Fields[0x3c];
++    uint32 m_Name;
++};
++
+ struct ZMetaKey {
+     uint32 lFrame;                                // 0x0
+     uint32 lValue;                                // 0x4
+@@ -363,7 +367,7 @@
+         Create(0);
+     }
+ 
+-    static char s_AnimationCallbackBuffer[0x2200 * sizeof(uintptr)];
++    static char s_AnimationCallbackBuffer[0x2200 * sizeof(uintptr) * 4];
+     static ZPoolAllocator s_AnimationCallbackAllocator;
+ 
+     Header *header;                               // 0x00
+--- a/engine/animation/streampacker.cpp
++++ b/engine/animation/streampacker.cpp
+@@ -151,7 +151,7 @@
+ 
+ #define READ_PACKED_UINT16(p) ((reinterpret_cast<const uint8 *>(p)[1] << 8) | reinterpret_cast<const uint8 *>(p)[0])
+ 
+-#define SIGNEXTEND(value, shift) (((value) << (shift)) >> (shift))
++#define SIGNEXTEND(value, shift) (((value) << ((shift) & 31)) >> ((shift) & 31))
+ 
+ static inline void AlignToHalfword(BitPtr &cursor) {
+     if (cursor.bit & 15)
+--- a/engine/animation/streampacker.h
++++ b/engine/animation/streampacker.h
+@@ -2,12 +2,11 @@
+ #define OPENBLOOD_INCLUDE_ENGINE_ANIMATION_STREAMPACKER_H
+ 
+ #include "openblood/engine_types.h"
++#include "engine/system/scratchpad.h"
+ 
+ namespace StreamPacker {
+ 
+-enum EStreamPackerScratchpad {
+-    SPR_SAMPLE_SINK = 0x70002fd0
+-};
++unsigned char *const SPR_SAMPLE_SINK = g_Scratchpad + 0x2fd0;
+ 
+ struct BlockCache {
+     int16 m_Block;                                // 0x0

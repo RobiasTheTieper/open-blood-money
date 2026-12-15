@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_ZSTDLIB_SAVE_MEMORY_MANAGER_H
 #define OPENBLOOD_INCLUDE_ENGINE_ZSTDLIB_SAVE_MEMORY_MANAGER_H
 
+#include "openblood/layout.h"
+
 #include "common/basic/dynamic_singleton.h"
 
 class ISaveMemoryManager : public IDynamicSingleton<ISaveMemoryManager> {
@@ -22,9 +24,7 @@ public:
     virtual void FreeMemory(void *_address);
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char ISaveMemoryManager_size_check[sizeof(ISaveMemoryManager) == 8 ? 1 : -1];
-typedef char ZSaveMemoryManager_size_check[sizeof(ZSaveMemoryManager) == 8 ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(ISaveMemoryManager_size_check, sizeof(ISaveMemoryManager) == 8);
+OBM_LAYOUT_CHECK(ZSaveMemoryManager_size_check, sizeof(ZSaveMemoryManager) == 8);
 
 #endif

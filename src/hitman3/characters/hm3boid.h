@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_HM3BOID_H
 #define OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_HM3BOID_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/geomsextend/zactor.h"
 #include "engine/geomsbase/zsndobj.h"
@@ -178,11 +180,9 @@ public:
     uint32 m_iSequenceNumber;                    // 0x31c
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zhm3boid_size[(sizeof(ZHM3Boid) == 0x320) ? 1 : -1];
-typedef char check_zhm3boid_align[(__alignof__(ZHM3Boid) == 4) ? 1 : -1];
-typedef char check_zhm3boid_boidstate_offset[(static_cast<unsigned int>((char *)&((ZHM3Boid *)0)->m_eBoidState - (char *)0) == 0x1a4) ? 1 : -1];
-typedef char check_zhm3boid_behaviors_offset[(static_cast<unsigned int>((char *)&((ZHM3Boid *)0)->mask - (char *)0) == 0x248) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zhm3boid_size, (sizeof(ZHM3Boid) == 0x320));
+OBM_LAYOUT_CHECK(check_zhm3boid_align, (__alignof__(ZHM3Boid) == 4));
+OBM_LAYOUT_CHECK(check_zhm3boid_boidstate_offset, (static_cast<unsigned int>((char *)&((ZHM3Boid *)0)->m_eBoidState - (char *)0) == 0x1a4));
+OBM_LAYOUT_CHECK(check_zhm3boid_behaviors_offset, (static_cast<unsigned int>((char *)&((ZHM3Boid *)0)->mask - (char *)0) == 0x248));
 
 #endif

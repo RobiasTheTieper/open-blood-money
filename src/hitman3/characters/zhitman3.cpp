@@ -2188,13 +2188,8 @@ OBM_FN void ZHitman3::UpdateActorAimOffset() {
 
 // 0x0031a054: ZHitman3::UpdateCurrentStatusBuffer (80 bytes)
 void ZHitman3::UpdateCurrentStatusBuffer() {
-#if defined(OPENBLOOD_TARGET_PS2)
     memcpy(m_CurrentStatusBuffer, &m_CurrentStatusBuffer[1], sizeof(m_CurrentStatusBuffer) - 1);
     memcpy(m_CurrentStatusExtendedBuffer, &m_CurrentStatusExtendedBuffer[1], sizeof(m_CurrentStatusExtendedBuffer) - 1);
-#else
-    memmove(m_CurrentStatusBuffer, &m_CurrentStatusBuffer[1], sizeof(m_CurrentStatusBuffer) - 1);
-    memmove(m_CurrentStatusExtendedBuffer, &m_CurrentStatusExtendedBuffer[1], sizeof(m_CurrentStatusExtendedBuffer) - 1);
-#endif
     m_CurrentStatusBuffer[STATUS_BUFFER_Newest] = m_CurrentStatus;
     m_CurrentStatusExtendedBuffer[STATUS_BUFFER_Newest] = m_CurrentStatusExtended;
 }
@@ -6367,9 +6362,7 @@ void ZHitman3::GetCameraOrientation(float *m, float *p) {
 }
 
 // 0x0046276c: ZHitman3::IsLockpicking (32 bytes)
-#if defined(OPENBLOOD_TARGET_PS2)
 inline
-#endif
     bool ZHitman3::IsLockpicking() {
     return CheckActionQueueForId(HITMANACTION_PickLock);
 }

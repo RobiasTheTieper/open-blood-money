@@ -108,11 +108,7 @@ ZROUTCLASSINFO ZGROUP_WeaponTest_ClassInfo("ZGROUP_WeaponTest", sizeof(ZWeaponTe
     ZEventBase::ROUTCASE_FrameUpdate | ZEventBase::ROUTCASE_Command, 0);
 ZFactoryProducer<ZWeaponTest> ZWeaponTest_Producer("ZGROUP_WeaponTest", ZGROUP_WeaponTest_ClassInfo);
 ZFactoryProducer<ZWeaponTest> ZWeaponTest_Producer2("WeaponTest", ZGROUP_WeaponTest_ClassInfo);
-#if defined(OPENBLOOD_TARGET_PS2)
 char ZItem::s_ItemMemoryBuffer[0x6000 * sizeof(uintptr)];
-#else
-char __attribute__((aligned(16))) ZItem::s_ItemMemoryBuffer[0x6000 * sizeof(uintptr) * 2];
-#endif
 ZPoolAllocator ZItem::s_ItemMemoryAllocator(ZItem::s_ItemMemoryBuffer, sizeof(ZItem::s_ItemMemoryBuffer),
     "ZItem::s_ItemMemoryAllocator", false);
 
@@ -447,25 +443,6 @@ OBM_FN void ZItem::NukeIt() {
 
 // 0x001adb48: ZItem::ZItem (432 bytes)
 // 0x001adcf8: ZItem::ZItem (432 bytes)
-#if !defined(OPENBLOOD_TARGET_PS2)
-// The item pool can fill up when a save state brings many runtime items back.
-// The original then skips the placement construction and leaves the member
-// null (the compiler's own null check around it in ZItem::ZItem), and every
-// user tests the member first; do the same instead of writing through null.
-template <class T>
-static T *NewItemStateTable() {
-    void *p = ZItem::s_ItemMemoryAllocator.Alloc(sizeof(T));
-    if (!p) {
-        static bool s_bWarned = false;
-        if (!s_bWarned) {
-            fprintf(stderr, "item pool: no room for state tables, this item has none\n");
-            s_bWarned = true;
-        }
-        return 0;
-    }
-    return new (p) T(&ZItem::s_ItemMemoryAllocator, 8, 0);
-}
-#endif
 
 OBM_FN ZItem::ZItem(const char *pName, ZBaseGeom *pBaseGeom)
     : ZGROUP(pName, pBaseGeom) {
@@ -475,7 +452,6 @@ OBM_FN ZItem::ZItem(const char *pName, ZBaseGeom *pBaseGeom)
     m_rItemOwner = 0;
     m_rItemTemplate = 0;
     m_rMain = 0;
-#if defined(OPENBLOOD_TARGET_PS2)
     void *p = s_ItemMemoryAllocator.Alloc(sizeof(ZPoolAllocLinkSortRefTab));
     m_pDeactivateStates = new (p) ZPoolAllocLinkSortRefTab(&s_ItemMemoryAllocator, 8, 0);
     p = s_ItemMemoryAllocator.Alloc(sizeof(ZPoolAllocLinkSortRefTab));
@@ -484,12 +460,6 @@ OBM_FN ZItem::ZItem(const char *pName, ZBaseGeom *pBaseGeom)
     m_pStateRemove = new (p) ZPoolAllocRefTab(&s_ItemMemoryAllocator, 8, 0);
     p = s_ItemMemoryAllocator.Alloc(sizeof(ZPoolAllocRefTab));
     m_pStateReuse = new (p) ZPoolAllocRefTab(&s_ItemMemoryAllocator, 8, 0);
-#else
-    m_pDeactivateStates = NewItemStateTable<ZPoolAllocLinkSortRefTab>();
-    m_pActivateStates = NewItemStateTable<ZPoolAllocLinkSortRefTab>();
-    m_pStateRemove = NewItemStateTable<ZPoolAllocRefTab>();
-    m_pStateReuse = NewItemStateTable<ZPoolAllocRefTab>();
-#endif
     m_msgSetItemState = g_pEngineData->RegisterZMsg("MSG_ITEMSETSTATE", 0, 0, 0);
     m_msgGetAvailableStates = g_pEngineData->RegisterZMsg("MSG_GETAVAILABLESTATES", 0, 0, 0);
     m_msgSetItem = g_pEngineData->RegisterZMsg("MSG_SetItem", 0, 0, 0);
@@ -566,37 +536,19 @@ OBM_FN bool ZItem::PostLoad(ISerializerStream &stream) {
     for (int32 i = 0; i < count; i++) {
         REF r;
         stream.Exchange("ref", r);
-#if defined(OPENBLOOD_TARGET_PS2)
         m_pStateReuse->Add(r);
-#else
-        if (m_pStateReuse) {
-            m_pStateReuse->Add(r);
-        }
-#endif
     }
     stream.Exchange("m_pDeactivateStatesCount", count);
     for (int32 i = 0; i < count; i++) {
         REF r;
         stream.Exchange("ref", r);
-#if defined(OPENBLOOD_TARGET_PS2)
         m_pDeactivateStates->Add(r);
-#else
-        if (m_pDeactivateStates) {
-            m_pDeactivateStates->Add(r);
-        }
-#endif
     }
     stream.Exchange("m_pActivateStatesCount", count);
     for (int32 i = 0; i < count; i++) {
         REF r;
         stream.Exchange("ref", r);
-#if defined(OPENBLOOD_TARGET_PS2)
         m_pActivateStates->Add(r);
-#else
-        if (m_pActivateStates) {
-            m_pActivateStates->Add(r);
-        }
-#endif
     }
     return true;
 }
@@ -609,11 +561,7 @@ void ZItem::PostSave(ISerializerStream &stream) {
     int32 count;
     REF ref;
 
-#if defined(OPENBLOOD_TARGET_PS2)
     count = m_pStateRemove->Count();
-#else
-    count = m_pStateRemove ? m_pStateRemove->Count() : 0;
-#endif
     stream.Exchange("m_pStateRemoveCount", count);
     if (m_pStateRemove) {
         RefRun RRun;
@@ -625,11 +573,7 @@ void ZItem::PostSave(ISerializerStream &stream) {
         }
     }
 
-#if defined(OPENBLOOD_TARGET_PS2)
     count = m_pStateReuse->Count();
-#else
-    count = m_pStateReuse ? m_pStateReuse->Count() : 0;
-#endif
     stream.Exchange("m_pStateReuseCount", count);
     if (m_pStateReuse) {
         RefRun RRun;
@@ -641,11 +585,7 @@ void ZItem::PostSave(ISerializerStream &stream) {
         }
     }
 
-#if defined(OPENBLOOD_TARGET_PS2)
     count = m_pDeactivateStates->Count();
-#else
-    count = m_pDeactivateStates ? m_pDeactivateStates->Count() : 0;
-#endif
     stream.Exchange("m_pDeactivateStatesCount", count);
     if (m_pDeactivateStates) {
         RefRun RRun;
@@ -657,11 +597,7 @@ void ZItem::PostSave(ISerializerStream &stream) {
         }
     }
 
-#if defined(OPENBLOOD_TARGET_PS2)
     count = m_pActivateStates->Count();
-#else
-    count = m_pActivateStates ? m_pActivateStates->Count() : 0;
-#endif
     stream.Exchange("m_pActivateStatesCount", count);
     if (m_pActivateStates) {
         RefRun RRun;
@@ -1216,13 +1152,7 @@ int32 ZItem::ClassCommand(ZMSG Msg, void *pData) {
                     } else if (!pItemTemplate->CheckStateExists(static_cast<ITEMSTATE>(m_lCurrentState), pZGeom->Name())) {
                         if (!IsGeomType<ZCAMERA>(pZGeom)
                             || m_lCurrentState != IS_ACTIVATE) {
-#if defined(OPENBLOOD_TARGET_PS2)
                             m_pStateReuse->RemoveIfExists(*pRef);
-#else
-                            if (m_pStateReuse) {
-                                m_pStateReuse->RemoveIfExists(*pRef);
-                            }
-#endif
                             pZGeom->Delete();
                             m_pStateRemove->RunDelRef(&RRun);
                         }

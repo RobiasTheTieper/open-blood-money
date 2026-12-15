@@ -21,9 +21,6 @@ inline void vcpy(Dest *v0, const Source *v1) {
 #include "engine/enginedata/gamestats.h"
 #include "engine/geomsbase/zprojectmarks.h"
 #include "engine/eventsbase/coli.h"
-#if !defined(OPENBLOOD_TARGET_PS2)
-#include "engine/drawing/renderdrawbase.h"
-#endif
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/system/sysinterface.h"
 #include "engine/serializerlib/serializerstream.h"
@@ -194,11 +191,7 @@ void ZProjectileBase::SetTarget(const float *vTarget) {
     vset(p0, 0.0f, 0.0f, 0.0f);
     m_pBaseGeom->GetRootPoint(p0);
     vsub(vDirection, vTarget, p0);
-#if defined(OPENBLOOD_TARGET_PS2)
     m_pBaseGeom->Parent()->GetLocalPoint(vDirection);
-#else
-    m_pBaseGeom->Parent()->GetLocalVect(vDirection);
-#endif
     vnorm(vDirection);
     vneg(vDirection);
     createmat(m0, vDirection, 0);
@@ -264,13 +257,7 @@ void ZProjectileBase::CreateBulletMark(COLI *pColi, TMaterialDescID &MaterialDes
     if (pHoleGeom && pHoleGeom->PrimHandle()) {
         ZGEOM *pColiGeom = ref_cast<ZGEOM>(pColi->ColiRef);
         if (IsGeomType<ZLNKOBJ>(pColiGeom)) {
-#if defined(OPENBLOOD_TARGET_PS2)
             pHoleGeom->GetObjectId();
-#else
-            if (g_pSysInterface->m_bWantBlood && pColi->m_BoneId < 256)
-                IDraw::Instance().AddBoneMark(pColiGeom->m_pBaseGeom, pColi->cp, pColi->ln, fHoleSize,
-                    pColi->m_BoneId, pHoleGeom->PrimHandle());
-#endif
         } else {
             pBulletMarks->CreateBulletMark(pColi, pHoleGeom->PrimHandle(), fHoleSize, 0.0f);
         }
@@ -622,11 +609,6 @@ float ZProjectile::CheckHit(float fDistanceToTravel) {
     if (pCrowd) {
         if (m_bOwnerIsPlayer || 0.6f < g_pSysInterface->FRand(0, 0)) {
             if (pCrowd->ChkLineColi(m_pColi, true)) {
-#if !defined(OPENBLOOD_TARGET_PS2)
-                if (pLastHitGeom)
-                    pLastHitGeom->m_pBaseGeom->SetControl(lRemColiBits, 0);
-                m_rLastRefHit = 0;
-#endif
                 return fDistanceToTravel * m_pColi->t;
             }
         }
@@ -972,4 +954,3 @@ template ZBaseConRout *ZFactoryProducer<ZProjectile>::Create(ZROUTCLASSINFO &);
 
 // 0x004491b0: ZFactoryProducer<ZProjectileBallistic>::Create (92 bytes)
 template ZBaseConRout *ZFactoryProducer<ZProjectileBallistic>::Create(ZROUTCLASSINFO &);
-

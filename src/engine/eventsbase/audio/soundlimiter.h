@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_EVENTSBASE_AUDIO_SOUNDLIMITER_H
 #define OPENBLOOD_INCLUDE_ENGINE_EVENTSBASE_AUDIO_SOUNDLIMITER_H
 
+#include "openblood/layout.h"
+
 class ISerializerStream;
 struct ZROOM;
 
@@ -55,27 +57,23 @@ private:
     ZROOM *m_pLastRoom;            // 0x50 last room entered
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_soundlimiterfade_size[(sizeof(ZSoundLimiterFade) == 0x54) ? 1 : -1];
-typedef char check_soundlimiterfade_align[(__alignof__(ZSoundLimiterFade) == 4) ? 1 : -1];
-typedef char check_soundlimiterfade_functor_size[(sizeof(TFunctor<ZSoundLimiterFade, void *, void>) == 0x18) ? 1 : -1];
-#endif
-#if defined(OPENBLOOD_TARGET_PS2)
+OBM_LAYOUT_CHECK(check_soundlimiterfade_size, (sizeof(ZSoundLimiterFade) == 0x54));
+OBM_LAYOUT_CHECK(check_soundlimiterfade_align, (__alignof__(ZSoundLimiterFade) == 4));
+OBM_LAYOUT_CHECK(check_soundlimiterfade_functor_size, (sizeof(TFunctor<ZSoundLimiterFade, void *, void>) == 0x18));
 struct ZSoundLimiterFadeLayoutCheck {
-    typedef char check_soundlimiterfade_playlist_offset[((unsigned int)&(((ZSoundLimiterFade *)0)->m_rPlayList) == 0x30) ? 1 : -1];
-    typedef char check_soundlimiterfade_silencelist_offset[((unsigned int)&(((ZSoundLimiterFade *)0)->m_rSilenceList) == 0x34) ? 1 : -1];
-    typedef char check_soundlimiterfade_fadeintime_offset[((unsigned int)&(((ZSoundLimiterFade *)0)->m_fFadeInTime) == 0x38) ? 1 : -1];
-    typedef char check_soundlimiterfade_fadeouttime_offset[((unsigned int)&(((ZSoundLimiterFade *)0)->m_fFadeOutTime) == 0x3c) ? 1 : -1];
-    typedef char check_soundlimiterfade_usehm3hack_offset[((unsigned int)&(((ZSoundLimiterFade *)0)->m_bUseHm3Hack) == 0x40) ? 1 : -1];
-    typedef char check_soundlimiterfade_volume_offset[((unsigned int)&(((ZSoundLimiterFade *)0)->m_fVolume) == 0x44) ? 1 : -1];
-    typedef char check_soundlimiterfade_resultlast_offset[((unsigned int)&(((ZSoundLimiterFade *)0)->m_bResultLast) == 0x48) ? 1 : -1];
-    typedef char check_soundlimiterfade_running_offset[((unsigned int)&(((ZSoundLimiterFade *)0)->m_bRunning) == 0x49) ? 1 : -1];
-    typedef char check_soundlimiterfade_roombasedonly_offset[((unsigned int)&(((ZSoundLimiterFade *)0)->m_bRoomBasedOnly) == 0x4a) ? 1 : -1];
-    typedef char check_soundlimiterfade_disablesoundgraph_offset[((unsigned int)&(((ZSoundLimiterFade *)0)->m_bDisableSoundGraph) == 0x4b) ? 1 : -1];
-    typedef char check_soundlimiterfade_room_offset[((unsigned int)&(((ZSoundLimiterFade *)0)->m_pRoom) == 0x4c) ? 1 : -1];
-    typedef char check_soundlimiterfade_lastroom_offset[((unsigned int)&(((ZSoundLimiterFade *)0)->m_pLastRoom) == 0x50) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_soundlimiterfade_playlist_offset, ((unsigned int)&(((ZSoundLimiterFade *)0)->m_rPlayList) == 0x30));
+    OBM_LAYOUT_CHECK(check_soundlimiterfade_silencelist_offset, ((unsigned int)&(((ZSoundLimiterFade *)0)->m_rSilenceList) == 0x34));
+    OBM_LAYOUT_CHECK(check_soundlimiterfade_fadeintime_offset, ((unsigned int)&(((ZSoundLimiterFade *)0)->m_fFadeInTime) == 0x38));
+    OBM_LAYOUT_CHECK(check_soundlimiterfade_fadeouttime_offset, ((unsigned int)&(((ZSoundLimiterFade *)0)->m_fFadeOutTime) == 0x3c));
+    OBM_LAYOUT_CHECK(check_soundlimiterfade_usehm3hack_offset, ((unsigned int)&(((ZSoundLimiterFade *)0)->m_bUseHm3Hack) == 0x40));
+    OBM_LAYOUT_CHECK(check_soundlimiterfade_volume_offset, ((unsigned int)&(((ZSoundLimiterFade *)0)->m_fVolume) == 0x44));
+    OBM_LAYOUT_CHECK(check_soundlimiterfade_resultlast_offset, ((unsigned int)&(((ZSoundLimiterFade *)0)->m_bResultLast) == 0x48));
+    OBM_LAYOUT_CHECK(check_soundlimiterfade_running_offset, ((unsigned int)&(((ZSoundLimiterFade *)0)->m_bRunning) == 0x49));
+    OBM_LAYOUT_CHECK(check_soundlimiterfade_roombasedonly_offset, ((unsigned int)&(((ZSoundLimiterFade *)0)->m_bRoomBasedOnly) == 0x4a));
+    OBM_LAYOUT_CHECK(check_soundlimiterfade_disablesoundgraph_offset, ((unsigned int)&(((ZSoundLimiterFade *)0)->m_bDisableSoundGraph) == 0x4b));
+    OBM_LAYOUT_CHECK(check_soundlimiterfade_room_offset, ((unsigned int)&(((ZSoundLimiterFade *)0)->m_pRoom) == 0x4c));
+    OBM_LAYOUT_CHECK(check_soundlimiterfade_lastroom_offset, ((unsigned int)&(((ZSoundLimiterFade *)0)->m_pLastRoom) == 0x50));
 };
-#endif
 
 class ZSoundLimiter : public CBaseEvent<ZSNDOBJ> {
     friend struct cProperties;

@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_HM3SEGMENTEDLINECOLI_H
 #define OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_HM3SEGMENTEDLINECOLI_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 
 class ZGEOM;
@@ -37,15 +39,13 @@ private:
 
 typedef char check_zhm3segmentedlinecoli_size[(sizeof(void *) != 4 || (sizeof(ZHM3SegmentedLineColi) == 0x4c)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZHM3SegmentedLineColiLayoutCheck {
-    typedef char check_zhm3segmentedlinecoli_bworkcolistatic_offset[((unsigned int)&(((ZHM3SegmentedLineColi *)0)->m_bWorkColiStatic) == 0x8) ? 1 : -1];
-    typedef char check_zhm3segmentedlinecoli_tryingtohit_offset[((unsigned int)&(((ZHM3SegmentedLineColi *)0)->m_lTryingToHitCount) == 0xc) ? 1 : -1];
-    typedef char check_zhm3segmentedlinecoli_colilength_offset[((unsigned int)&(((ZHM3SegmentedLineColi *)0)->m_fColiLength) == 0x28) ? 1 : -1];
-    typedef char check_zhm3segmentedlinecoli_colipos_offset[((unsigned int)&(((ZHM3SegmentedLineColi *)0)->m_vColiPos) == 0x2c) ? 1 : -1];
-    typedef char check_zhm3segmentedlinecoli_colinormal_offset[((unsigned int)&(((ZHM3SegmentedLineColi *)0)->m_vColiNormal) == 0x38) ? 1 : -1];
-    typedef char check_zhm3segmentedlinecoli_coligeom_offset[((unsigned int)&(((ZHM3SegmentedLineColi *)0)->m_pColiGeom) == 0x44) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zhm3segmentedlinecoli_bworkcolistatic_offset, ((unsigned int)&(((ZHM3SegmentedLineColi *)0)->m_bWorkColiStatic) == 0x8));
+    OBM_LAYOUT_CHECK(check_zhm3segmentedlinecoli_tryingtohit_offset, ((unsigned int)&(((ZHM3SegmentedLineColi *)0)->m_lTryingToHitCount) == 0xc));
+    OBM_LAYOUT_CHECK(check_zhm3segmentedlinecoli_colilength_offset, ((unsigned int)&(((ZHM3SegmentedLineColi *)0)->m_fColiLength) == 0x28));
+    OBM_LAYOUT_CHECK(check_zhm3segmentedlinecoli_colipos_offset, ((unsigned int)&(((ZHM3SegmentedLineColi *)0)->m_vColiPos) == 0x2c));
+    OBM_LAYOUT_CHECK(check_zhm3segmentedlinecoli_colinormal_offset, ((unsigned int)&(((ZHM3SegmentedLineColi *)0)->m_vColiNormal) == 0x38));
+    OBM_LAYOUT_CHECK(check_zhm3segmentedlinecoli_coligeom_offset, ((unsigned int)&(((ZHM3SegmentedLineColi *)0)->m_pColiGeom) == 0x44));
 };
-#endif
 
 #endif

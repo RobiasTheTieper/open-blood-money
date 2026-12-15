@@ -535,11 +535,7 @@ void CGlobalCom::Append(ComValueInfo *pNewVal) {
         gcmi->size = sz;
         gcmi->used = true;
     }
-#if defined(OPENBLOOD_TARGET_PS2)
     memcpy(gcmi->Value(), pNewVal, sz - sizeof(CGlobalComMemInfo));
-#else
-    memcpy(gcmi->Value(), pNewVal, sizeof(ComValueInfo) + pNewVal->lNameLen + pNewVal->lDataLen);
-#endif
 }
 
 // 0x00110aac: CGlobalCom::Defrag (144 bytes)
@@ -639,4 +635,3 @@ CComRead CSharedCom::operator[](const char *szName) const {
     CComRead read(this, szName);
     return read;
 }
-

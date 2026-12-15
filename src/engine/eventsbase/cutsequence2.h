@@ -126,14 +126,6 @@ private:
     ZFadeFullScreen *m_pFadeFullScreen; // 0xac
     bool m_bMustFinish; // 0xb0
     unsigned char unknown_0b1[0x3];
-#if !defined(OPENBLOOD_TARGET_PS2)
-    // The CUTS chunk stores PlayStation 2 SCut records: 0x34 bytes each, with a
-    // four-byte trailing keyframe pointer. The native SCut widens that pointer
-    // to eight bytes, so the record stride would be wrong. Init copies the
-    // records into this array, sets each pKeyFrame from the keyframe block and
-    // points m_pCuts at the copy.
-    SCut *m_pOwnedCuts;
-#endif
 };
 
 #if !defined(__wasm__)

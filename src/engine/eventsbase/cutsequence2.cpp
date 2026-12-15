@@ -104,9 +104,6 @@ bool ZFadeFullScreen::DrawBufferViewUpdate(ZDrawBuffer *pDrawBuffer, ZCameraSpac
 
 // 0x001f2530: ZCutSequenceCamera::ZCutSequenceCamera (72 bytes)
 ZCutSequenceCamera::ZCutSequenceCamera() : m_rtDeactivatedCameras(4, 0), m_iInputState(0), m_pPlayerListener(0) {
-#if !defined(OPENBLOOD_TARGET_PS2)
-    m_pOwnedCuts = 0;
-#endif
 }
 
 // 0x001f2578: ZCutSequenceCamera::Init (736 bytes)
@@ -126,7 +123,6 @@ void ZCutSequenceCamera::Init() {
             uint32 lCutVersion = *pInt32++;
             if (lCutVersion == 2) {
                 m_iCutNum = *pInt32++;
-#if defined(OPENBLOOD_TARGET_PS2)
                 SCut *pCuts = reinterpret_cast<SCut *>(pInt32);
                 pInt32 = reinterpret_cast<uint32 *>(pCuts + m_iCutNum);
                 m_pCuts = pCuts;
@@ -135,54 +131,6 @@ void ZCutSequenceCamera::Init() {
                     m_pCuts[i].pKeyFrame = pKeyFrame;
                     pKeyFrame += m_pCuts[i].iKeyFrameNum;
                 }
-#else
-                // The records on the disc are PS2-sized (0x34); the native SCut
-                // is 0x38, so the array is copied with the right stride and the
-                // keyframe block that follows it.
-                struct SCutDiskRecord {
-                    endian_uint32 iKeyFrameNum;
-                    endian_uint32 iInLength;
-                    endian_uint32 iOutLength;
-                    endian_uint32 iInColor;
-                    endian_uint32 iOutColor;
-                    endian_uint32 iBackColor;
-                    endian_uint32 iAspectRatio;
-                    float fClipNear;
-                    float fClipFar;
-                    float fFogNear;
-                    float fFogFar;
-                    uint8 bFogEnabled;
-                    uint8 bDisableGates;
-                    uint8 bRenderShadows;
-                    uint8 pad;
-                    uint32 pKeyFrameDisk;
-                };
-                typedef char check_scut_disk_record_size[(sizeof(SCutDiskRecord) == 0x34) ? 1 : -1];
-                const SCutDiskRecord *pRecords = reinterpret_cast<const SCutDiskRecord *>(pInt32);
-                SKeyFrame *pKeyFrame = reinterpret_cast<SKeyFrame *>(const_cast<SCutDiskRecord *>(pRecords + m_iCutNum));
-                m_pOwnedCuts = new SCut[m_iCutNum];
-                for (uint32 i = 0; i < m_iCutNum; ++i) {
-                    const SCutDiskRecord &Record = pRecords[i];
-                    SCut &Cut = m_pOwnedCuts[i];
-                    Cut.iKeyFrameNum = Record.iKeyFrameNum;
-                    Cut.iInLength = Record.iInLength;
-                    Cut.iOutLength = Record.iOutLength;
-                    Cut.iInColor = Record.iInColor;
-                    Cut.iOutColor = Record.iOutColor;
-                    Cut.iBackColor = Record.iBackColor;
-                    Cut.iAspectRatio = Record.iAspectRatio;
-                    Cut.fClipNear = Record.fClipNear;
-                    Cut.fClipFar = Record.fClipFar;
-                    Cut.fFogNear = Record.fFogNear;
-                    Cut.fFogFar = Record.fFogFar;
-                    Cut.bFogEnabled = Record.bFogEnabled != 0;
-                    Cut.bDisableGates = Record.bDisableGates != 0;
-                    Cut.bRenderShadows = Record.bRenderShadows != 0;
-                    Cut.pKeyFrame = pKeyFrame;
-                    pKeyFrame += Cut.iKeyFrameNum;
-                }
-                m_pCuts = m_pOwnedCuts;
-#endif
             }
         }
     }
@@ -536,11 +484,7 @@ int32 ZCutSequencePlayer::Command(ZMSG Msg, void *pData) {
             REF rThis = m_pBaseGeom->GetRef();
 
             CComRead queueCom(g_pEngineData->GetSceneCom(), "16_9_Queue");
-#if defined(OPENBLOOD_TARGET_PS2)
             int32 lQueue = queueCom;
-#else
-            REF lQueue = queueCom;
-#endif
             char szDebugText[128];
             LINKREFTAB *pQueue = reinterpret_cast<LINKREFTAB *>(lQueue);
             if (pQueue && !pQueue->Find(rThis)) {
@@ -631,9 +575,6 @@ ZFadeFullScreen::~ZFadeFullScreen() {}
 
 // 0x00449800: ZCutSequenceCamera::~ZCutSequenceCamera (72 bytes)
 ZCutSequenceCamera::~ZCutSequenceCamera() {
-#if !defined(OPENBLOOD_TARGET_PS2)
-    delete[] m_pOwnedCuts;
-#endif
 }
 
 // 0x00449848: ZCutSequenceCamera::~ZCutSequenceCamera (88 bytes)
@@ -705,4 +646,3 @@ template ZBaseConRout *ZFactoryProducer<ZCutSequencePlayer>::Create(ZROUTCLASSIN
 
 // 0x00449b28: znew_placement<ZFadeFullScreen, char const*, ZBaseGeom*> (68 bytes)
 template ZFadeFullScreen *znew_placement<ZFadeFullScreen, const char *, ZBaseGeom *>(void *, const char *, ZBaseGeom *);
-

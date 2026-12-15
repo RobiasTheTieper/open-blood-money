@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_BACKGROUND_CHECKDISTANCE_H
 #define OPENBLOOD_INCLUDE_HITMAN3_BACKGROUND_CHECKDISTANCE_H
 
+#include "openblood/layout.h"
+
 class ISerializerStream;
 
 #include "engine/geomsbase/cbaseevent.h"
@@ -44,14 +46,12 @@ private:
 
 typedef char check_checkdistance_size[(sizeof(void *) != 4 || (sizeof(ZCheckDistance) == 0x5c)) ? 1 : -1];
 typedef char check_checkdistance_align[(sizeof(void *) != 4 || (__alignof__(ZCheckDistance) == 4)) ? 1 : -1];
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZCheckDistanceLayoutCheck {
-    typedef char check_checkdistance_trackedobjects_offset[((unsigned int)&(((ZCheckDistance *)0)->m_TrackedObjects) == 0x30) ? 1 : -1];
-    typedef char check_checkdistance_xzdistance_offset[((unsigned int)&(((ZCheckDistance *)0)->m_fXZDistance) == 0x4c) ? 1 : -1];
-    typedef char check_checkdistance_ydistance_offset[((unsigned int)&(((ZCheckDistance *)0)->m_fYDistance) == 0x50) ? 1 : -1];
-    typedef char check_checkdistance_inside_offset[((unsigned int)&(((ZCheckDistance *)0)->m_nInside) == 0x54) ? 1 : -1];
-    typedef char check_checkdistance_active_offset[((unsigned int)&(((ZCheckDistance *)0)->m_bActive) == 0x58) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_checkdistance_trackedobjects_offset, ((unsigned int)&(((ZCheckDistance *)0)->m_TrackedObjects) == 0x30));
+    OBM_LAYOUT_CHECK(check_checkdistance_xzdistance_offset, ((unsigned int)&(((ZCheckDistance *)0)->m_fXZDistance) == 0x4c));
+    OBM_LAYOUT_CHECK(check_checkdistance_ydistance_offset, ((unsigned int)&(((ZCheckDistance *)0)->m_fYDistance) == 0x50));
+    OBM_LAYOUT_CHECK(check_checkdistance_inside_offset, ((unsigned int)&(((ZCheckDistance *)0)->m_nInside) == 0x54));
+    OBM_LAYOUT_CHECK(check_checkdistance_active_offset, ((unsigned int)&(((ZCheckDistance *)0)->m_bActive) == 0x58));
 };
-#endif
 
 #endif

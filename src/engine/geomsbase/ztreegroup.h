@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZTREEGROUP_H
 #define OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZTREEGROUP_H
 
+#include "openblood/layout.h"
+
 // Category of bound tree a scene object participates in. The enum is shared
 // engine state; its original common header is not recoverable, so it is
 // declared here for the object that overrides the query.
@@ -124,21 +126,17 @@ public:
 // with the standard null-object address idiom in compile-time array bounds.
 #define OPENBLOOD_MEMBER_OFFSET(type, member) ((unsigned int)&(((type *)0)->member))
 typedef char check_ztreegroup_size[(sizeof(void *) != 4 || (sizeof(ZTreeGroup) == 0x6c)) ? 1 : -1];
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_ztreegroup_private_offset[(OPENBLOOD_MEMBER_OFFSET(ZTreeGroup, m_bPrivate) == 0x4a) ? 1 : -1];
-typedef char check_ztreegroup_globaltrees_offset[(OPENBLOOD_MEMBER_OFFSET(ZTreeGroup, m_pGlobalTrees) == 0x4c) ? 1 : -1];
-typedef char check_ztreegroup_dynamictree_offset[(OPENBLOOD_MEMBER_OFFSET(ZTreeGroup, m_pDynamicTree) == 0x60) ? 1 : -1];
-typedef char check_ztreegroup_staticcontainer_offset[(OPENBLOOD_MEMBER_OFFSET(ZTreeGroup, m_bStaticContainer) == 0x64) ? 1 : -1];
-typedef char check_ztreegroup_dynamiccontainer_offset[(OPENBLOOD_MEMBER_OFFSET(ZTreeGroup, m_bDynamicContainer) == 0x65) ? 1 : -1];
-typedef char check_ztreegroup_childlists_offset[(OPENBLOOD_MEMBER_OFFSET(ZTreeGroup, m_pChildTreeGroupsLists) == 0x68) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_ztreegroup_private_offset, (OPENBLOOD_MEMBER_OFFSET(ZTreeGroup, m_bPrivate) == 0x4a));
+OBM_LAYOUT_CHECK(check_ztreegroup_globaltrees_offset, (OPENBLOOD_MEMBER_OFFSET(ZTreeGroup, m_pGlobalTrees) == 0x4c));
+OBM_LAYOUT_CHECK(check_ztreegroup_dynamictree_offset, (OPENBLOOD_MEMBER_OFFSET(ZTreeGroup, m_pDynamicTree) == 0x60));
+OBM_LAYOUT_CHECK(check_ztreegroup_staticcontainer_offset, (OPENBLOOD_MEMBER_OFFSET(ZTreeGroup, m_bStaticContainer) == 0x64));
+OBM_LAYOUT_CHECK(check_ztreegroup_dynamiccontainer_offset, (OPENBLOOD_MEMBER_OFFSET(ZTreeGroup, m_bDynamicContainer) == 0x65));
+OBM_LAYOUT_CHECK(check_ztreegroup_childlists_offset, (OPENBLOOD_MEMBER_OFFSET(ZTreeGroup, m_pChildTreeGroupsLists) == 0x68));
 struct ZTreeGroupAlignmentProbe {
     unsigned char leading_byte;
     ZTreeGroup value;
 };
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_ztreegroup_alignment[(OPENBLOOD_MEMBER_OFFSET(ZTreeGroupAlignmentProbe, value) == 4) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_ztreegroup_alignment, (OPENBLOOD_MEMBER_OFFSET(ZTreeGroupAlignmentProbe, value) == 4));
 #undef OPENBLOOD_MEMBER_OFFSET
 
 // The save hook takes and returns the geometry ID by value; the cast is

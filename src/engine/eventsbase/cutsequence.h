@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_EVENTSBASE_CUTSEQUENCE_H
 #define OPENBLOOD_INCLUDE_ENGINE_EVENTSBASE_CUTSEQUENCE_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 
 class ZIKLNKOBJ;
@@ -26,10 +28,8 @@ struct ZCutSequenceListSequence : ZStructureBase {
 };
 
 typedef char check_cutsequencelistsequence_size[(sizeof(ZCutSequenceListSequence) == 2) ? 1 : -1];
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_cutsequencelistsequence_start[((unsigned int)&((ZCutSequenceListSequence *)0)->Start == 0) ? 1 : -1];
-typedef char check_cutsequencelistsequence_stop[((unsigned int)&((ZCutSequenceListSequence *)0)->Stop == 1) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_cutsequencelistsequence_start, ((unsigned int)&((ZCutSequenceListSequence *)0)->Start == 0));
+OBM_LAYOUT_CHECK(check_cutsequencelistsequence_stop, ((unsigned int)&((ZCutSequenceListSequence *)0)->Stop == 1));
 
 struct SSequenceData {
     float fStart;
@@ -85,11 +85,9 @@ struct SSequenceInfo {
 
 typedef SSequenceInfo TSequenceInfo;
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_ssequenceinfo_size[(sizeof(SSequenceInfo) == 0xd8) ? 1 : -1];
-typedef char check_ssequenceinfo_animation_offset[((unsigned int)&((SSequenceInfo *)0)->szAnimation == 0x10) ? 1 : -1];
-typedef char check_ssequenceinfo_animnr_offset[((unsigned int)&((SSequenceInfo *)0)->iAnimNr == 0xd0) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_ssequenceinfo_size, (sizeof(SSequenceInfo) == 0xd8));
+OBM_LAYOUT_CHECK(check_ssequenceinfo_animation_offset, ((unsigned int)&((SSequenceInfo *)0)->szAnimation == 0x10));
+OBM_LAYOUT_CHECK(check_ssequenceinfo_animnr_offset, ((unsigned int)&((SSequenceInfo *)0)->iAnimNr == 0xd0));
 
 struct SSequenceInfoRequest {
     const char *szName;

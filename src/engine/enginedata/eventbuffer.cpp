@@ -188,10 +188,6 @@ void ZEventBuffer::SaveObject(IOutputSerializerStream &stream) {
 
 // 0x0043ca24: ISerializerStream::ExchangeArray<unsigned int> (88 bytes)
 template void ISerializerStream::ExchangeArray<unsigned int>(const char *, unsigned int *, uint32);
-#if !defined(OPENBLOOD_TARGET_PS2)
-template void ISerializerStream::ExchangeArray<REF>(const char *, REF *, uint32);
-template void ISerializerStream::ExchangeArray<REF>(ZToken, REF *, uint32);
-#endif
 
 // 0x0043ca7c: ISerializerStream::ExchangeArray<char const*> (88 bytes)
 template void ISerializerStream::ExchangeArray<const char *>(const char *, const char **, uint32);
@@ -201,4 +197,3 @@ template void ISerializerStream::ExchangeArray<unsigned int>(ZToken, unsigned in
 
 // 0x0043cb78: ISerializerStream::ExchangeArray<char const*> (164 bytes)
 template void ISerializerStream::ExchangeArray<const char *>(ZToken, const char **, uint32);
-

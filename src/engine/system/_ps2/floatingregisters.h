@@ -2,7 +2,6 @@
 #define OPENBLOOD_INCLUDE_ENGINE_SYSTEM_PS2_FLOATINGREGISTERS_H
 
 inline void ZSaveFloatRegisters(void *pDest) {
-#if defined(OPENBLOOD_TARGET_PS2)
     float *pFloats = static_cast<float *>(pDest);
     __asm__ __volatile__(
         "swc1 $f0, 0x00(%0)\n\t"
@@ -40,13 +39,9 @@ inline void ZSaveFloatRegisters(void *pDest) {
         :
         : "r"(pFloats)
         : "memory");
-#else
-    (void)pDest;
-#endif
 }
 
 inline void ZRestoreFloatRegisters(const void *pSource) {
-#if defined(OPENBLOOD_TARGET_PS2)
     const float *pFloats = static_cast<const float *>(pSource);
     __asm__ __volatile__(
         "lwc1 $f0, 0x00(%0)\n\t"
@@ -84,9 +79,6 @@ inline void ZRestoreFloatRegisters(const void *pSource) {
         :
         : "r"(pFloats)
         : "memory");
-#else
-    (void)pSource;
-#endif
 }
 
 #endif

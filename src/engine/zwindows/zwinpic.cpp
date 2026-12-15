@@ -18,18 +18,6 @@ void ZWINPIC::GetPicResourcePrim(uint32 &p) {
     ZDebugBreak();
 }
 
-#if !defined(OPENBLOOD_TARGET_PS2)
-static SSpriteArray *WidenSpriteArrays(const SSpriteArrayFileRecord *pRecords, uint32 lCount) {
-    SSpriteArray *pArrays = new SSpriteArray[lCount];
-    for (uint32 i = 0; i < lCount; i++) {
-        pArrays[i].lNumSprites = pRecords[i].lNumSprites;
-        pArrays[i].lDrawMask = pRecords[i].lDrawMask;
-        pArrays[i].pSpritesUV = reinterpret_cast<SSpriteArrayElementUV *>(static_cast<uintptr>(pRecords[i].lFirstSprite));
-    }
-    return pArrays;
-}
-#endif
-
 // 0x00212a94: ZWINPIC::SetPicResourcePrim (160 bytes)
 void ZWINPIC::SetPicResourcePrim(const uint32 &lPrimData) {
     if (!lPrimData) {
@@ -45,11 +33,7 @@ void ZWINPIC::SetPicResourcePrim(const uint32 &lPrimData) {
     pData++;
     m_pPrims = pData;
     pData += m_iNumSpriteArrays;
-#if defined(OPENBLOOD_TARGET_PS2)
     m_pSpriteArrays = reinterpret_cast<SSpriteArray *>(pData);
-#else
-    m_pSpriteArrays = WidenSpriteArrays(reinterpret_cast<const SSpriteArrayFileRecord *>(pData), m_iNumSpriteArrays);
-#endif
     ConvertIndicesToPtrs();
 }
 
@@ -185,4 +169,3 @@ template ZGEOM *ZFactoryProducer<ZWINPIC>::Create(ZGEOMCLASSINFO &);
 
 // 0x0044d938: znew_placement<ZWINPIC, char const*, ZBaseGeom*> (48 bytes)
 template ZWINPIC *znew_placement<ZWINPIC, const char *, ZBaseGeom *>(void *, const char *, ZBaseGeom *);
-

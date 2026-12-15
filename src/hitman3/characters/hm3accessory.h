@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_HM3ACCESSORY_H
 #define OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_HM3ACCESSORY_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/geomsbase/zpropertyinfo.h"
 #include "engine/geomsbase/zgeomvalidator.h"
@@ -35,10 +37,8 @@ private:
 
 typedef char check_zhm3accessorygeom_size[(sizeof(void *) != 4 || (sizeof(ZHM3AccessoryGeom) == 0xf8)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZHM3AccessoryGeomLayoutCheck {
-    typedef char check_zhm3accessorygeom_onhitman_offset[((unsigned int)&(((ZHM3AccessoryGeom *)0)->m_bOnHitman) == 0xf4) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zhm3accessorygeom_onhitman_offset, ((unsigned int)&(((ZHM3AccessoryGeom *)0)->m_bOnHitman) == 0xf4));
 };
-#endif
 
 #endif

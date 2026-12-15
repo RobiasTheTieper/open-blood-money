@@ -1,5 +1,92 @@
-#if defined(OPENBLOOD_TARGET_PS2)
+#ifdef NON_MATCHING
+#include "engine/drawing/old/_ps2/zoldviewps2.h"
+#include "engine/system/abs.h"
 
+static float RowDot(const float *pRow, const float *pNormal) {
+    return pRow[0] * pNormal[0] + pRow[1] * pNormal[1] + pRow[2] * pNormal[2];
+}
+
+static bool SplashInsidePlane(const float *pVertex, const float *pPlane) {
+    // The assembly tests the sign bit, so a negative zero also passes.
+    union { float f; int32 bits; } distance;
+    distance.f = RowDot(pVertex, pPlane) + pPlane[3];
+    return distance.bits < 0;
+}
+
+static bool SplashOutsidePlane(const ZSplashTriangle *pTri, const float *pPlane) {
+    return !SplashInsidePlane(pTri->m_p0, pPlane) && !SplashInsidePlane(pTri->m_p1, pPlane)
+        && !SplashInsidePlane(pTri->m_p2, pPlane);
+}
+
+static void UnpackSplashVertex(float *pOut, const RainArgsAsm *pArgs, uint8 index) {
+    const int16 *pVertex = pArgs->pVertices + 3 * index;
+    for (int k = 0; k < 3; k++)
+        pOut[k] = pVertex[k] * pArgs->pScale[k] + pArgs->pScale[k + 3];
+}
+
+extern "C" int RainSplashCalcVisi(RainArgsAsm *pArgs, uint32 lNrTriangles) {
+    ZSplashTriangle *pTri = static_cast<ZSplashTriangle *>(pArgs->pWorkTri);
+    const SplashSeed *pSeeds = static_cast<const SplashSeed *>(pArgs->pWorkSeed);
+    uint8 *pDest = static_cast<uint8 *>(pArgs->pDestSeed);
+    uint32 lSeed = pArgs->uSeed;
+    int lVisible = 0;
+    for (uint32 i = 0; i < lNrTriangles; i++, pSeeds++, pDest += pArgs->lSeedStep) {
+        uint32 lRotate = (lSeed << (lSeed & 31)) | (lSeed >> ((0u - lSeed) & 31));
+        lSeed += lRotate + 0x36ca3f71u;
+        // Update even rejected triangles. Unless paused the seed arrays alias,
+        // so the triangle receives the shifted history and the new seed.
+        SplashSeed *pNext = reinterpret_cast<SplashSeed *>(pDest);
+        pNext->lSeed0 = pSeeds->lSeed1;
+        pNext->lSeed1 = pSeeds->lSeed2;
+        pNext->lSeed2 = lSeed;
+        const uint8 *pIndices = pArgs->pIndices + 3 * i;
+        UnpackSplashVertex(pTri->m_p0, pArgs, pIndices[0]);
+        UnpackSplashVertex(pTri->m_p1, pArgs, pIndices[1]);
+        UnpackSplashVertex(pTri->m_p2, pArgs, pIndices[2]);
+        int plane = 0;
+        while (plane < 5 && !SplashOutsidePlane(pTri, pArgs->pClipPlanes + 4 * plane))
+            plane++;
+        if (plane != 5)
+            continue;
+        // The last plane is tested after the three seed words have been stored.
+        pTri->m_lSeed0 = pSeeds->lSeed0;
+        pTri->m_lSeed1 = pSeeds->lSeed1;
+        pTri->m_lSeed2 = pSeeds->lSeed2;
+        if (SplashOutsidePlane(pTri, pArgs->pClipPlanes + 20))
+            continue;
+        lVisible++;
+        if (pArgs->lTotal + lVisible == 512)
+            break;
+        pTri++;
+    }
+    pArgs->uSeed = lSeed;
+    return lVisible;
+}
+
+extern "C" void CalculateRainPaletteAsm(uint32 *pPalette, const uint8 *pSwizzle, float fMin, float fMax) {
+    for (int i = 0; i < 256; i++) {
+        int32 lLevel = static_cast<int32>((fMax - fMin) * i + fMin * 255.0f);
+        uint8 nLevel = lLevel < 256 ? static_cast<uint8>(lLevel) : 255;
+        pPalette[pSwizzle[i]] = nLevel * 0x01010101u;
+    }
+}
+
+extern "C" bool RainRoomVisi(const float *pClipPlanes, const float *p0, const float *m0, const float *s0, uint32 lNrClipPlanes, float fRadius) {
+    for (uint32 i = 0; i < lNrClipPlanes; i++) {
+        const float *pPlane = &pClipPlanes[i * 4];
+        float fDistance = pPlane[0] * p0[0] + pPlane[1] * p0[1] + pPlane[2] * p0[2] + pPlane[3];
+        if (fRadius < fDistance) {
+            return false;
+        }
+        float fExtent = ZAbs(RowDot(&m0[6], pPlane) * s0[0]) + ZAbs(RowDot(&m0[3], pPlane) * s0[1])
+            + ZAbs(RowDot(&m0[0], pPlane) * s0[2]);
+        if (fExtent < fDistance) {
+            return false;
+        }
+    }
+    return true;
+}
+#else
 __asm__(
     ".text\n"
     ".set push\n"
@@ -436,30 +523,4 @@ __asm__(
     "    addiu $29, $29, 0x10\n"
     ".size CalculateRainPaletteAsm, . - CalculateRainPaletteAsm\n"
     ".set pop\n");
-
-#else
-
-#include "openblood/engine_types.h"
-#include "engine/system/abs.h"
-
-static float RowDot(const float *pRow, const float *pNormal) {
-    return pRow[0] * pNormal[0] + pRow[1] * pNormal[1] + pRow[2] * pNormal[2];
-}
-
-extern "C" bool RainRoomVisi(const float *pClipPlanes, const float *p0, const float *m0, const float *s0, uint32 lNrClipPlanes, float fRadius) {
-    for (uint32 i = 0; i < lNrClipPlanes; i++) {
-        const float *pPlane = &pClipPlanes[i * 4];
-        float fDistance = pPlane[0] * p0[0] + pPlane[1] * p0[1] + pPlane[2] * p0[2] + pPlane[3];
-        if (fRadius < fDistance) {
-            return false;
-        }
-        float fExtent = ZAbs(RowDot(&m0[6], pPlane) * s0[0]) + ZAbs(RowDot(&m0[3], pPlane) * s0[1])
-            + ZAbs(RowDot(&m0[0], pPlane) * s0[2]);
-        if (fExtent < fDistance) {
-            return false;
-        }
-    }
-    return true;
-}
-
 #endif

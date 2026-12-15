@@ -162,18 +162,7 @@ int32 CCheckInside::Command(ZMSG Msg, void *pData) {
 void CCheckInside::SendMessage(ZMSG Msg) {
     ZGEOM *pTarget = ZGEOM::RefToPtr(m_TargetObj);
     if (pTarget) {
-#if defined(OPENBLOOD_TARGET_PS2)
         REF rSender = m_pBaseGeom->GetRef();
-#else
-        // The check-inside enter and leave messages carry two REFs (the sender
-        // and the actor). The original passes the address of one local, so the
-        // script reads whatever the next stack slot holds; natively that read
-        // crosses the end of the object. Send a complete payload.
-        struct SCheckInsidePayload {
-            REF rSender;
-            REF rActor;
-        } aSender = { m_pBaseGeom->GetRef(), 0 };
-#endif
         if (m_bListBroadCast && IsGeomType<ZLIST>(pTarget)) {
             ZLIST *pList = static_cast<ZLIST *>(pTarget);
             if (pList->m_pZList) {
@@ -181,20 +170,12 @@ void CCheckInside::SendMessage(ZMSG Msg) {
                 pList->m_pZList->RunInitNxtRef(&run);
                 REF rTarget = pList->m_pZList->RunNxtRef(&run);
                 while (run._RunPtr) {
-#if defined(OPENBLOOD_TARGET_PS2)
                     m_pBaseGeom->SendCommand(rTarget, Msg, &rSender);
-#else
-                    m_pBaseGeom->SendCommand(rTarget, Msg, &aSender);
-#endif
                     rTarget = pList->m_pZList->RunNxtRef(&run);
                 }
             }
         } else {
-#if defined(OPENBLOOD_TARGET_PS2)
             m_pBaseGeom->SendCommand(m_TargetObj, Msg, &rSender);
-#else
-            m_pBaseGeom->SendCommand(m_TargetObj, Msg, &aSender);
-#endif
         }
         if (m_bOneShot && !m_bFirstUpdate) {
             DeactivateTimeUpdate();
@@ -212,4 +193,3 @@ void CCheckInside::CopyData(ZEventBase *pSource) {}
 
 // 0x0044974c: ZFactoryProducer<CCheckInside>::Create (92 bytes)
 template ZBaseConRout *ZFactoryProducer<CCheckInside>::Create(ZROUTCLASSINFO &);
-

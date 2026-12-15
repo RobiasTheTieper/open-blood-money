@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_SHARED_MOVEUTILS_MOVEALONGPATH_H
 #define OPENBLOOD_INCLUDE_ENGINE_SHARED_MOVEUTILS_MOVEALONGPATH_H
 
+#include "openblood/layout.h"
+
 #include "engine/serializerlib/rtp.h"
 #include "engine/shared/vehicles/pathmover.h"
 
@@ -49,17 +51,15 @@ private:
     float m_fTurnDetectFac;
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct CMoveAlongPathLayoutCheck {
-    typedef char check_spline_value[((unsigned int)&((CMoveAlongPath *)0)->m_fSplineVal == 0x04) ? 1 : -1];
-    typedef char check_direction_factor[((unsigned int)&((CMoveAlongPath *)0)->m_fDirFactor == 0x20) ? 1 : -1];
-    typedef char check_turn_state[((unsigned int)&((CMoveAlongPath *)0)->m_eTurnState == 0x38) ? 1 : -1];
-    typedef char check_path[((unsigned int)&((CMoveAlongPath *)0)->m_pPath == 0x54) ? 1 : -1];
-    typedef char check_path_length[((unsigned int)&((CMoveAlongPath *)0)->m_fPathLength == 0x5c) ? 1 : -1];
-    typedef char check_turn_detection[((unsigned int)&((CMoveAlongPath *)0)->m_fTurnDetectFac == 0x6c) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_spline_value, ((unsigned int)&((CMoveAlongPath *)0)->m_fSplineVal == 0x04));
+    OBM_LAYOUT_CHECK(check_direction_factor, ((unsigned int)&((CMoveAlongPath *)0)->m_fDirFactor == 0x20));
+    OBM_LAYOUT_CHECK(check_turn_state, ((unsigned int)&((CMoveAlongPath *)0)->m_eTurnState == 0x38));
+    OBM_LAYOUT_CHECK(check_path, ((unsigned int)&((CMoveAlongPath *)0)->m_pPath == 0x54));
+    OBM_LAYOUT_CHECK(check_path_length, ((unsigned int)&((CMoveAlongPath *)0)->m_fPathLength == 0x5c));
+    OBM_LAYOUT_CHECK(check_turn_detection, ((unsigned int)&((CMoveAlongPath *)0)->m_fTurnDetectFac == 0x6c));
 };
 
-typedef char check_cmovealongpath_size[(sizeof(CMoveAlongPath) == 0x70) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_cmovealongpath_size, (sizeof(CMoveAlongPath) == 0x70));
 
 #endif

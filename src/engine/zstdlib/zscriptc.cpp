@@ -12,9 +12,6 @@
 #include "engine/system/sysmem.h"
 #include "openblood/crt.h"
 #include "openblood/replaceable.h"
-#if !defined(OPENBLOOD_TARGET_PS2)
-#include "openblood/scriptlevel.h"
-#endif
 
 SCRIPTCREATOR **ScriptsPtr = 0;
 ee_long g_lCurrentScriptMaxTime = 0;
@@ -1574,7 +1571,6 @@ enum EMipsRelocType {
     R_MIPS_GPREL32 = 12
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
 // The image begins with four 32-bit fields, followed by code and the relocation trailer.
 struct ScriptImageHeader {
     uint32 lScriptTableOffset;
@@ -1745,52 +1741,6 @@ bool ScriptEngine::AttachSceneScripts(const char *pName) {
     lScriptLoadedCount++;
     return true;
 }
-#else
-static char *s_pScriptData;
-
-uint32 ScriptRunningObject() {
-    return ISF.RunningThread ? ISF.RunningThread->m_rThis : 0;
-}
-
-const void *ScriptRunningVariables(uint32 *pSize) {
-    if (!ISF.RunningThread || !ISF.RunningThread->m_pCreator) {
-        *pSize = 0;
-        return 0;
-    }
-    *pSize = ISF.RunningThread->m_pCreator->m_lScriptVariablesSize;
-    return ISF.RunningThread->m_pScriptVariables;
-}
-
-const char *ScriptRunningName() {
-    if (!ISF.RunningThread || !ISF.RunningThread->m_pCreator) {
-        return "-";
-    }
-    return ISF.RunningThread->m_pCreator->m_pName;
-}
-
-bool ScriptEngine::AttachSceneScripts(const char *pName) {
-    if (lScriptLoadedCount) {
-        lScriptLoadedCount++;
-        return true;
-    }
-    ScriptLevel Level;
-    if (!ScriptLevelAttach(pName, &Level)) {
-        return false;
-    }
-    g_pScripts = Level.m_pImage;
-    s_lScriptsSize = Level.m_lImageSize;
-    znew_placement<ZMallocSimple>(&g_ScriptAllocator);
-    const int lExtraSize = GetLevelScriptExtraSize(pName) * 2;
-    s_pScriptData = new char[lExtraSize];
-    g_ScriptAllocator.AddBlock(s_pScriptData, lExtraSize);
-    ScriptsPtr = Level.m_ppCreators;
-    InitializeScriptFunctions(0);
-    InitializeInternalScriptFunctions(0);
-    InitializeScripts();
-    lScriptLoadedCount++;
-    return true;
-}
-#endif
 
 // 0x00127b24: ScriptEngine::DetachSceneScripts (76 bytes)
 void ScriptEngine::DetachSceneScripts() {
@@ -1801,13 +1751,7 @@ void ScriptEngine::DetachSceneScripts() {
         return;
     }
     ScriptsPtr = 0;
-#if defined(OPENBLOOD_TARGET_PS2)
     delete g_pScripts;
-#else
-    delete[] s_pScriptData;
-    s_pScriptData = 0;
-    ScriptLevelDetach();
-#endif
     g_pScripts = 0;
 }
 
@@ -2138,4 +2082,3 @@ ZScriptCComponent::~ZScriptCComponent() {
 }
 
 // 0x0043a66c: ZScriptCComponent::~ZScriptCComponent (80 bytes)
-

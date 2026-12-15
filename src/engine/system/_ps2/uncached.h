@@ -10,14 +10,8 @@ enum {
     Z_EE_UNCACHED_BASE = 0x20000000
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
 inline uint32 ZUncachedAddress(uint32 address) {
     return (address & Z_EE_PHYSICAL_MASK) | Z_EE_UNCACHED_BASE;
 }
-#else
-inline uintptr ZUncachedAddress(uintptr address) {
-    return address;
-}
-#endif
 
 #endif

@@ -32,11 +32,7 @@ struct ZScheduledEvent {
 
     static void *operator new(size_t lSize) { return s_PoolAllocator.Alloc(lSize); }
     static void operator delete(void *pMem) { s_PoolAllocator.Free(pMem); }
-#if defined(OPENBLOOD_TARGET_PS2)
     static char s_PoolAllocatorBuffer[0x1000 * sizeof(uintptr)];
-#else
-    static char s_PoolAllocatorBuffer[0x1000 * sizeof(uintptr) * 4];
-#endif
     static ZPoolAllocator s_PoolAllocator;
     static REF s_rEvent;
 

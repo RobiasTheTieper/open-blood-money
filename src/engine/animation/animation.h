@@ -1,8 +1,9 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_ANIMATION_ANIMATION_H
 #define OPENBLOOD_INCLUDE_ENGINE_ANIMATION_ANIMATION_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
-#include "engine/system/scratchpad.h"
 #include "engine/animation/streampacker.h"
 #include "engine/fysix/fysix_vector.h"
 #include "openblood/crt.h"
@@ -26,17 +27,11 @@ struct ZBoneQuat {
 typedef char check_bonequat_size[(sizeof(ZBoneQuat) == 0x30) ? 1 : -1];
 typedef float Q4[4];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 enum EAnimationScratchpad {
     SPR_ANIM_STATE = 0x70003a50,
     SPR_ANIM_STATE_SECOND = 0x70003bf0,
     SPR_ANIM_STATE_BLENDING = 0x70003d90
 };
-#else
-unsigned char *const SPR_ANIM_STATE = g_Scratchpad + 0x3a50;
-unsigned char *const SPR_ANIM_STATE_SECOND = g_Scratchpad + 0x3bf0;
-unsigned char *const SPR_ANIM_STATE_BLENDING = g_Scratchpad + 0x3d90;
-#endif
 
 enum EStates {
     eTorsoState = 0,
@@ -331,13 +326,6 @@ struct Header {
     bool HasBone(Manager *manager, EBoneID boneId);
 };
 
-#if !defined(OPENBLOOD_TARGET_PS2)
-struct HeaderFileRecord {
-    char m_Fields[0x3c];
-    uint32 m_Name;
-};
-#endif
-
 struct ZMetaKey {
     uint32 lFrame;                                // 0x0
     uint32 lValue;                                // 0x4
@@ -375,11 +363,7 @@ struct ActiveAnimation {
         Create(0);
     }
 
-#if defined(OPENBLOOD_TARGET_PS2)
     static char s_AnimationCallbackBuffer[0x2200 * sizeof(uintptr)];
-#else
-    static char s_AnimationCallbackBuffer[0x2200 * sizeof(uintptr) * 4];
-#endif
     static ZPoolAllocator s_AnimationCallbackAllocator;
 
     Header *header;                               // 0x00
@@ -687,31 +671,25 @@ typedef char check_animation_activeanimation_size[(sizeof(void *) != 4 || (sizeo
 typedef char check_animation_manager_size[(sizeof(void *) != 4 || (sizeof(Animation::Manager) == 0x68)) ? 1 : -1];
 typedef char check_animation_iktarget_size[(sizeof(void *) != 4 || (sizeof(Animation::IKTarget) == 0x28)) ? 1 : -1];
 typedef char check_animation_angelbone_size[(sizeof(void *) != 4 || (sizeof(Animation::ZAngelBone) == 0x1c)) ? 1 : -1];
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_animation_model_m_Valid_offset[((unsigned int)&((Animation::Model *)0)->m_Valid == 0xdb) ? 1 : -1];
-typedef char check_animation_model_m_BoneCount_offset[((unsigned int)&((Animation::Model *)0)->m_BoneCount == 0x1fc) ? 1 : -1];
-typedef char check_animation_model_m_Targets_offset[((unsigned int)&((Animation::Model *)0)->m_Targets == 0xe4) ? 1 : -1];
-typedef char check_animation_model_m_Banking_offset[((unsigned int)&((Animation::Model *)0)->m_Banking == 0x258) ? 1 : -1];
-typedef char check_animation_model_m_PelvisPlacement_offset[((unsigned int)&((Animation::Model *)0)->m_PelvisPlacement == 0x260) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_animation_model_m_Valid_offset, ((unsigned int)&((Animation::Model *)0)->m_Valid == 0xdb));
+OBM_LAYOUT_CHECK(check_animation_model_m_BoneCount_offset, ((unsigned int)&((Animation::Model *)0)->m_BoneCount == 0x1fc));
+OBM_LAYOUT_CHECK(check_animation_model_m_Targets_offset, ((unsigned int)&((Animation::Model *)0)->m_Targets == 0xe4));
+OBM_LAYOUT_CHECK(check_animation_model_m_Banking_offset, ((unsigned int)&((Animation::Model *)0)->m_Banking == 0x258));
+OBM_LAYOUT_CHECK(check_animation_model_m_PelvisPlacement_offset, ((unsigned int)&((Animation::Model *)0)->m_PelvisPlacement == 0x260));
 typedef char check_boneconstraintlookat_size[(sizeof(void *) != 4 || (sizeof(ZBoneConstraintLookAt) == 0x3c)) ? 1 : -1];
 typedef char check_poseboneheader_size[(sizeof(void *) != 4 || (sizeof(ZPoseBoneHeader) == 0x14)) ? 1 : -1];
 typedef char check_animation_posebone_size[(sizeof(void *) != 4 || (sizeof(Animation::ZPoseBone) == 0x2c)) ? 1 : -1];
 typedef char check_animation_posecollection_size[(sizeof(void *) != 4 || (sizeof(Animation::ZPoseCollection) == 4)) ? 1 : -1];
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_animation_model_m_LastFullBody_offset[((unsigned int)&((Animation::Model *)0)->m_LastFullBody == 0xdc) ? 1 : -1];
-typedef char check_animation_model_m_BlendAnim_offset[((unsigned int)&((Animation::Model *)0)->m_BlendAnim == 0x200) ? 1 : -1];
-typedef char check_animation_model_m_AimDir_offset[((unsigned int)&((Animation::Model *)0)->m_AimDir == 0x280) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_animation_model_m_LastFullBody_offset, ((unsigned int)&((Animation::Model *)0)->m_LastFullBody == 0xdc));
+OBM_LAYOUT_CHECK(check_animation_model_m_BlendAnim_offset, ((unsigned int)&((Animation::Model *)0)->m_BlendAnim == 0x200));
+OBM_LAYOUT_CHECK(check_animation_model_m_AimDir_offset, ((unsigned int)&((Animation::Model *)0)->m_AimDir == 0x280));
 typedef char check_animation_blendbone_size[(sizeof(void *) != 4 || (sizeof(Animation::ZBlendBone) == 0x30)) ? 1 : -1];
 typedef char check_animation_animhistory_size[(sizeof(void *) != 4 || (sizeof(Animation::ZAnimHistory) == 4)) ? 1 : -1];
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_animation_model_m_PoseWeights_offset[((unsigned int)&((Animation::Model *)0)->m_PoseWeights == 0x28c) ? 1 : -1];
-typedef char check_animation_model_m_StateBlending_offset[((unsigned int)&((Animation::Model *)0)->m_StateBlending == 0x290) ? 1 : -1];
-typedef char check_animation_model_m_Bones_offset[((unsigned int)&((Animation::Model *)0)->m_Bones == 0x294) ? 1 : -1];
-typedef char check_animation_model_m_State_offset[((unsigned int)&((Animation::Model *)0)->m_State == 0x298) ? 1 : -1];
-typedef char check_animation_model_m_BlendBones_offset[((unsigned int)&((Animation::Model *)0)->m_BlendBones == 0x2a0) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_animation_model_m_PoseWeights_offset, ((unsigned int)&((Animation::Model *)0)->m_PoseWeights == 0x28c));
+OBM_LAYOUT_CHECK(check_animation_model_m_StateBlending_offset, ((unsigned int)&((Animation::Model *)0)->m_StateBlending == 0x290));
+OBM_LAYOUT_CHECK(check_animation_model_m_Bones_offset, ((unsigned int)&((Animation::Model *)0)->m_Bones == 0x294));
+OBM_LAYOUT_CHECK(check_animation_model_m_State_offset, ((unsigned int)&((Animation::Model *)0)->m_State == 0x298));
+OBM_LAYOUT_CHECK(check_animation_model_m_BlendBones_offset, ((unsigned int)&((Animation::Model *)0)->m_BlendBones == 0x2a0));
 typedef char check_animation_model_size[(sizeof(void *) != 4 || (sizeof(Animation::Model) == 0x2a4)) ? 1 : -1];
 
 void CalculateLookAtMatrix(float *m0, const ZBone *pBones, const ZBoneConstraintLookAt *pBoneConstraintLookAt);

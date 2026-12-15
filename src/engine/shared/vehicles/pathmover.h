@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_SHARED_VEHICLES_PATHMOVER_H
 #define OPENBLOOD_INCLUDE_ENGINE_SHARED_VEHICLES_PATHMOVER_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/shared/vehicles/basemover.h"
 
@@ -85,26 +87,24 @@ typedef void (PathMover::*PathMoverTempStopMethod)(float);
 typedef void (PathMover::*PathMoverContinueMethod)();
 
 #define OPENBLOOD_MEMBER_OFFSET(type, member) ((unsigned int)&(((type *)0)->member))
-#if defined(OPENBLOOD_TARGET_PS2)
 struct PathMoverLayoutCheck {
-    typedef char check_pathfinder_offset[(OPENBLOOD_MEMBER_OFFSET(PathMover, m_pPathFinder) == 0x324) ? 1 : -1];
-    typedef char check_spd_offset[(OPENBLOOD_MEMBER_OFFSET(PathMover, m_fSpd) == 0x328) ? 1 : -1];
-    typedef char check_acc_offset[(OPENBLOOD_MEMBER_OFFSET(PathMover, m_fAcc) == 0x32c) ? 1 : -1];
-    typedef char check_targetspd_offset[(OPENBLOOD_MEMBER_OFFSET(PathMover, m_fTargetSpd) == 0x330) ? 1 : -1];
-    typedef char check_disttodest_offset[(OPENBLOOD_MEMBER_OFFSET(PathMover, m_fDistToDest) == 0x334) ? 1 : -1];
-    typedef char check_reacheddest_offset[(OPENBLOOD_MEMBER_OFFSET(PathMover, m_bReachedDest) == 0x338) ? 1 : -1];
-    typedef char check_movestate_offset[(OPENBLOOD_MEMBER_OFFSET(PathMover, m_eMoveState) == 0x33c) ? 1 : -1];
-    typedef char check_turnstate_offset[(OPENBLOOD_MEMBER_OFFSET(PathMover, m_eTurnState) == 0x340) ? 1 : -1];
-    typedef char check_stopatdest_offset[(OPENBLOOD_MEMBER_OFFSET(PathMover, m_bStopAtDest) == 0x344) ? 1 : -1];
-    typedef char check_tempstop_offset[(OPENBLOOD_MEMBER_OFFSET(PathMover, m_bTempStop) == 0x345) ? 1 : -1];
-    typedef char check_tempstopstarttime_offset[(OPENBLOOD_MEMBER_OFFSET(PathMover, m_fTempStopStartTime) == 0x348) ? 1 : -1];
-    typedef char check_defaultspd_offset[(OPENBLOOD_MEMBER_OFFSET(PathMover, m_fDefaultSpd) == 0x34c) ? 1 : -1];
-    typedef char check_defaultturnspd_offset[(OPENBLOOD_MEMBER_OFFSET(PathMover, m_fDefaultTurnSpd) == 0x350) ? 1 : -1];
-    typedef char check_defaultacc_offset[(OPENBLOOD_MEMBER_OFFSET(PathMover, m_fDefaultAcc) == 0x354) ? 1 : -1];
-    typedef char check_defaultdecc_offset[(OPENBLOOD_MEMBER_OFFSET(PathMover, m_fDefaultDecc) == 0x358) ? 1 : -1];
-    typedef char check_pathfinished_offset[(OPENBLOOD_MEMBER_OFFSET(PathMover, m_msgPathFinished) == 0x35c) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_pathfinder_offset, (OPENBLOOD_MEMBER_OFFSET(PathMover, m_pPathFinder) == 0x324));
+    OBM_LAYOUT_CHECK(check_spd_offset, (OPENBLOOD_MEMBER_OFFSET(PathMover, m_fSpd) == 0x328));
+    OBM_LAYOUT_CHECK(check_acc_offset, (OPENBLOOD_MEMBER_OFFSET(PathMover, m_fAcc) == 0x32c));
+    OBM_LAYOUT_CHECK(check_targetspd_offset, (OPENBLOOD_MEMBER_OFFSET(PathMover, m_fTargetSpd) == 0x330));
+    OBM_LAYOUT_CHECK(check_disttodest_offset, (OPENBLOOD_MEMBER_OFFSET(PathMover, m_fDistToDest) == 0x334));
+    OBM_LAYOUT_CHECK(check_reacheddest_offset, (OPENBLOOD_MEMBER_OFFSET(PathMover, m_bReachedDest) == 0x338));
+    OBM_LAYOUT_CHECK(check_movestate_offset, (OPENBLOOD_MEMBER_OFFSET(PathMover, m_eMoveState) == 0x33c));
+    OBM_LAYOUT_CHECK(check_turnstate_offset, (OPENBLOOD_MEMBER_OFFSET(PathMover, m_eTurnState) == 0x340));
+    OBM_LAYOUT_CHECK(check_stopatdest_offset, (OPENBLOOD_MEMBER_OFFSET(PathMover, m_bStopAtDest) == 0x344));
+    OBM_LAYOUT_CHECK(check_tempstop_offset, (OPENBLOOD_MEMBER_OFFSET(PathMover, m_bTempStop) == 0x345));
+    OBM_LAYOUT_CHECK(check_tempstopstarttime_offset, (OPENBLOOD_MEMBER_OFFSET(PathMover, m_fTempStopStartTime) == 0x348));
+    OBM_LAYOUT_CHECK(check_defaultspd_offset, (OPENBLOOD_MEMBER_OFFSET(PathMover, m_fDefaultSpd) == 0x34c));
+    OBM_LAYOUT_CHECK(check_defaultturnspd_offset, (OPENBLOOD_MEMBER_OFFSET(PathMover, m_fDefaultTurnSpd) == 0x350));
+    OBM_LAYOUT_CHECK(check_defaultacc_offset, (OPENBLOOD_MEMBER_OFFSET(PathMover, m_fDefaultAcc) == 0x354));
+    OBM_LAYOUT_CHECK(check_defaultdecc_offset, (OPENBLOOD_MEMBER_OFFSET(PathMover, m_fDefaultDecc) == 0x358));
+    OBM_LAYOUT_CHECK(check_pathfinished_offset, (OPENBLOOD_MEMBER_OFFSET(PathMover, m_msgPathFinished) == 0x35c));
 };
-#endif
 #undef OPENBLOOD_MEMBER_OFFSET
 
 #endif

@@ -1,5 +1,4 @@
 #include "engine/system/sysinterface.h"
-#if defined(OPENBLOOD_TARGET_PS2)
 #include "engine/drawing/old/_ps2/renderps2.h"
 #include "engine/system/debugbreak.h"
 #include "engine/system/sync.h"
@@ -861,4 +860,3 @@ void ZRenderPS2::GetDisplayOffset(int32 &dx, int32 &dy) {
 void ZRenderPS2::SetDisplayOffset(int32 dx, int32 dy) {
     m_Setup.SetDisplayOffset(dx, dy);
 }
-#endif

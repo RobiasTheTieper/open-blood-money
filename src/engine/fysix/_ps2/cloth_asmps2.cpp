@@ -1,5 +1,129 @@
-#if defined(OPENBLOOD_TARGET_PS2)
+#ifdef NON_MATCHING
+#include "engine/fysix/cloth.h"
+#include "engine/system/sqrt.h"
+#include "openblood/crt.h"
 
+static float InvSqrt(float fValue) {
+    if (fValue == 0.0f) {
+        return 3.40282347e+38f;
+    }
+    return 1.0f / ZSqrt(fValue);
+}
+
+static void CopyVector(float *vDest, const float *vSource) {
+    v3copy(vDest, vSource);
+}
+
+static void TriangleNormal(float *vNormal, const float *a, const float *b, const float *c) {
+    V3 e1;
+    V3 e2;
+    vsub(e1, a, b);
+    vsub(e2, b, c);
+    vNormal[0] = e1[2] * e2[1] - e1[1] * e2[2];
+    vNormal[1] = e1[0] * e2[2] - e1[2] * e2[0];
+    vNormal[2] = e1[1] * e2[0] - e1[0] * e2[1];
+}
+
+static float LengthSquared(const float *v) {
+    return vdot(v, v);
+}
+
+static void PushParticle(float *pPosition, const float *vPosition, const float *vPush, float fInvMass) {
+    if (fInvMass == 0.0f) {
+        return;
+    }
+    vsub(pPosition, vPosition, vPush);
+}
+
+extern "C" void Cloth_ApplyWind(SApplyWind *pArgs, uint32 lNrTriangles, const float *windVect) {
+    const uint16 *pTriangle = pArgs->pTriangles;
+    float *pPositions = pArgs->pPositions;
+    const float *pInvMass = pArgs->pParticlesInvMass;
+    for (uint32 i = 0; i < lNrTriangles; i++, pTriangle += 3) {
+        V3 a;
+        V3 b;
+        V3 c;
+        V3 vNormal;
+        CopyVector(a, &pPositions[pTriangle[0] * 3]);
+        CopyVector(b, &pPositions[pTriangle[1] * 3]);
+        CopyVector(c, &pPositions[pTriangle[2] * 3]);
+        TriangleNormal(vNormal, a, b, c);
+        float fInvLength = InvSqrt(LengthSquared(vNormal));
+        vNormal[0] = vNormal[0] * fInvLength;
+        vNormal[1] = vNormal[1] * fInvLength;
+        vNormal[2] = vNormal[2] * fInvLength;
+        float fForce = vdot(vNormal, windVect);
+        fForce = fForce + fForce;
+        V3 vPush;
+        vPush[0] = vNormal[0] * fForce;
+        vPush[1] = vNormal[1] * fForce;
+        vPush[2] = vNormal[2] * fForce;
+        PushParticle(&pPositions[pTriangle[0] * 3], a, vPush, pInvMass[pTriangle[0]]);
+        PushParticle(&pPositions[pTriangle[1] * 3], b, vPush, pInvMass[pTriangle[1]]);
+        PushParticle(&pPositions[pTriangle[2] * 3], c, vPush, pInvMass[pTriangle[2]]);
+    }
+}
+
+extern "C" void Cloth_ApplyGravity(float *pPositions, float *pInvMass, float *gravityVect, uint32 uOffs, float fCoeff) {
+    uint32 lOldOffset = uOffs >> 16;
+    uint32 lNrParticles = uOffs & 0xffff;
+    for (uint32 i = 0; i < lNrParticles; i++, pPositions += 3) {
+        if (pInvMass[i] == 0.0f) {
+            continue;
+        }
+        float *pOldPosition = pPositions + lOldOffset;
+        V3 p;
+        V3 d;
+        CopyVector(p, pPositions);
+        vsub(d, p, pOldPosition);
+        CopyVector(pOldPosition, p);
+        pPositions[0] = p[0] + gravityVect[0] + d[0] * fCoeff;
+        pPositions[1] = p[1] + gravityVect[1] + d[1] * fCoeff;
+        pPositions[2] = p[2] + gravityVect[2] + d[2] * fCoeff;
+    }
+}
+
+static void AddNormal(float *pNormal, const float *vSum, const float *vNormal) {
+    vadd(pNormal, vSum, vNormal);
+}
+
+extern "C" void Cloth_UpdatePrims(float *pPositions, uint16 *pTriangles, uint32 lNrTriangles, uint32 lNrParticles, uint16 *pCopyList, uint32 lCopyListLen) {
+    float *pNormals = reinterpret_cast<float *>(SPR_CLOTH_NORMALS);
+    memset(pNormals, 0, (lNrParticles * 12 + 0x7f) & ~0x7f);
+    const uint16 *pTriangle = pTriangles;
+    for (uint32 i = 0; i < lNrTriangles; i++, pTriangle += 3) {
+        float *pNormal0 = &pNormals[pTriangle[0] * 3];
+        float *pNormal1 = &pNormals[pTriangle[1] * 3];
+        float *pNormal2 = &pNormals[pTriangle[2] * 3];
+        V3 vNormal;
+        V3 vSum0;
+        V3 vSum1;
+        V3 vSum2;
+        TriangleNormal(vNormal, &pPositions[pTriangle[0] * 3], &pPositions[pTriangle[1] * 3], &pPositions[pTriangle[2] * 3]);
+        CopyVector(vSum0, pNormal0);
+        CopyVector(vSum1, pNormal1);
+        CopyVector(vSum2, pNormal2);
+        AddNormal(pNormal0, vSum0, vNormal);
+        AddNormal(pNormal1, vSum1, vNormal);
+        AddNormal(pNormal2, vSum2, vNormal);
+    }
+    for (uint32 k = 0; k < lCopyListLen; k += 2) {
+        float *pSource = &pNormals[pCopyList[k] * 3];
+        float *pDest = &pNormals[pCopyList[k + 1] * 3];
+        V3 vSum;
+        AddNormal(vSum, pSource, pDest);
+        CopyVector(pSource, vSum);
+        CopyVector(pDest, vSum);
+    }
+    for (uint32 i = 0; i < lNrParticles; i++) {
+        float *pNormal = &pNormals[i * 3];
+        float fInvLength = InvSqrt(LengthSquared(pNormal));
+        pNormal[0] = pNormal[0] * fInvLength;
+        pNormal[1] = pNormal[1] * fInvLength;
+        pNormal[2] = pNormal[2] * fInvLength;
+    }
+}
+#else
 __asm__(
     ".text\n"
     ".set push\n"
@@ -385,132 +509,4 @@ __asm__(
     "    addiu $29, $29, 0x40\n"
     ".size Cloth_UpdatePrims, . - Cloth_UpdatePrims\n"
     ".set pop\n");
-
-#else
-
-#include "engine/fysix/cloth.h"
-#include "engine/system/sqrt.h"
-#include "openblood/crt.h"
-
-static float InvSqrt(float fValue) {
-    if (fValue == 0.0f) {
-        return 3.40282347e+38f;
-    }
-    return 1.0f / ZSqrt(fValue);
-}
-
-static void CopyVector(float *vDest, const float *vSource) {
-    v3copy(vDest, vSource);
-}
-
-static void TriangleNormal(float *vNormal, const float *a, const float *b, const float *c) {
-    V3 e1;
-    V3 e2;
-    vsub(e1, a, b);
-    vsub(e2, b, c);
-    vNormal[0] = e1[2] * e2[1] - e1[1] * e2[2];
-    vNormal[1] = e1[0] * e2[2] - e1[2] * e2[0];
-    vNormal[2] = e1[1] * e2[0] - e1[0] * e2[1];
-}
-
-static float LengthSquared(const float *v) {
-    return vdot(v, v);
-}
-
-static void PushParticle(float *pPosition, const float *vPosition, const float *vPush, float fInvMass) {
-    if (fInvMass == 0.0f) {
-        return;
-    }
-    vsub(pPosition, vPosition, vPush);
-}
-
-extern "C" void Cloth_ApplyWind(SApplyWind *pArgs, uint32 lNrTriangles, const float *windVect) {
-    const uint16 *pTriangle = pArgs->pTriangles;
-    float *pPositions = pArgs->pPositions;
-    const float *pInvMass = pArgs->pParticlesInvMass;
-    for (uint32 i = 0; i < lNrTriangles; i++, pTriangle += 3) {
-        V3 a;
-        V3 b;
-        V3 c;
-        V3 vNormal;
-        CopyVector(a, &pPositions[pTriangle[0] * 3]);
-        CopyVector(b, &pPositions[pTriangle[1] * 3]);
-        CopyVector(c, &pPositions[pTriangle[2] * 3]);
-        TriangleNormal(vNormal, a, b, c);
-        float fInvLength = InvSqrt(LengthSquared(vNormal));
-        vNormal[0] = vNormal[0] * fInvLength;
-        vNormal[1] = vNormal[1] * fInvLength;
-        vNormal[2] = vNormal[2] * fInvLength;
-        float fForce = vdot(vNormal, windVect);
-        fForce = fForce + fForce;
-        V3 vPush;
-        vPush[0] = vNormal[0] * fForce;
-        vPush[1] = vNormal[1] * fForce;
-        vPush[2] = vNormal[2] * fForce;
-        PushParticle(&pPositions[pTriangle[0] * 3], a, vPush, pInvMass[pTriangle[0]]);
-        PushParticle(&pPositions[pTriangle[1] * 3], b, vPush, pInvMass[pTriangle[1]]);
-        PushParticle(&pPositions[pTriangle[2] * 3], c, vPush, pInvMass[pTriangle[2]]);
-    }
-}
-
-extern "C" void Cloth_ApplyGravity(float *pPositions, float *pInvMass, float *gravityVect, uint32 uOffs, float fCoeff) {
-    uint32 lOldOffset = uOffs >> 16;
-    uint32 lNrParticles = uOffs & 0xffff;
-    for (uint32 i = 0; i < lNrParticles; i++, pPositions += 3) {
-        if (pInvMass[i] == 0.0f) {
-            continue;
-        }
-        float *pOldPosition = pPositions + lOldOffset;
-        V3 p;
-        V3 d;
-        CopyVector(p, pPositions);
-        vsub(d, p, pOldPosition);
-        CopyVector(pOldPosition, p);
-        pPositions[0] = p[0] + gravityVect[0] + d[0] * fCoeff;
-        pPositions[1] = p[1] + gravityVect[1] + d[1] * fCoeff;
-        pPositions[2] = p[2] + gravityVect[2] + d[2] * fCoeff;
-    }
-}
-
-static void AddNormal(float *pNormal, const float *vSum, const float *vNormal) {
-    vadd(pNormal, vSum, vNormal);
-}
-
-extern "C" void Cloth_UpdatePrims(float *pPositions, uint16 *pTriangles, uint32 lNrTriangles, uint32 lNrParticles, uint16 *pCopyList, uint32 lCopyListLen) {
-    float *pNormals = reinterpret_cast<float *>(SPR_CLOTH_NORMALS);
-    memset(pNormals, 0, (lNrParticles * 12 + 0x7f) & ~0x7f);
-    const uint16 *pTriangle = pTriangles;
-    for (uint32 i = 0; i < lNrTriangles; i++, pTriangle += 3) {
-        float *pNormal0 = &pNormals[pTriangle[0] * 3];
-        float *pNormal1 = &pNormals[pTriangle[1] * 3];
-        float *pNormal2 = &pNormals[pTriangle[2] * 3];
-        V3 vNormal;
-        V3 vSum0;
-        V3 vSum1;
-        V3 vSum2;
-        TriangleNormal(vNormal, &pPositions[pTriangle[0] * 3], &pPositions[pTriangle[1] * 3], &pPositions[pTriangle[2] * 3]);
-        CopyVector(vSum0, pNormal0);
-        CopyVector(vSum1, pNormal1);
-        CopyVector(vSum2, pNormal2);
-        AddNormal(pNormal0, vSum0, vNormal);
-        AddNormal(pNormal1, vSum1, vNormal);
-        AddNormal(pNormal2, vSum2, vNormal);
-    }
-    for (uint32 k = 0; k < lCopyListLen; k += 2) {
-        float *pSource = &pNormals[pCopyList[k] * 3];
-        float *pDest = &pNormals[pCopyList[k + 1] * 3];
-        V3 vSum;
-        AddNormal(vSum, pSource, pDest);
-        CopyVector(pSource, vSum);
-        CopyVector(pDest, vSum);
-    }
-    for (uint32 i = 0; i < lNrParticles; i++) {
-        float *pNormal = &pNormals[i * 3];
-        float fInvLength = InvSqrt(LengthSquared(pNormal));
-        pNormal[0] = pNormal[0] * fInvLength;
-        pNormal[1] = pNormal[1] * fInvLength;
-        pNormal[2] = pNormal[2] * fInvLength;
-    }
-}
-
 #endif

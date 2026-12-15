@@ -9,11 +9,9 @@
 enum { Z_BUF_ERROR = -5 };
 enum { Z_PARTIAL_FLUSH = 1,
     Z_FULL_FLUSH = 3 };
-#if defined(OPENBLOOD_TARGET_PS2)
 enum { SEEK_SET = 0,
     SEEK_CUR = 1,
     SEEK_END = 2 };
-#endif
 
 // Compression methods recorded in a zip entry's body header.
 enum IOZip_Method_t {
@@ -877,4 +875,3 @@ template void DynamicArray_t<long>::init(uint32);
 // 0x00439f00: FileCache_t::~FileCache_t (16 bytes)
 
 // 0x00439f10: FileCache_t::~FileCache_t (32 bytes)
-

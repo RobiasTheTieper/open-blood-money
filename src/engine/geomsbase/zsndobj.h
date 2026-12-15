@@ -1,5 +1,7 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZSNDOBJ_H
 #define OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZSNDOBJ_H
+
+#include "openblood/layout.h"
 #include "openblood/engine_types.h"
 
 enum {
@@ -72,19 +74,15 @@ public:
 // with the standard null-object address idiom in compile-time array bounds.
 #define OPENBLOOD_MEMBER_OFFSET(type, member) ((unsigned int)&(((type *)0)->member))
 typedef char check_zsndobj_size[(sizeof(void *) != 4 || (sizeof(ZSNDOBJ) == 0x1c)) ? 1 : -1];
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zsndobj_audioref_offset[(OPENBLOOD_MEMBER_OFFSET(ZSNDOBJ, m_AudioRef) == 0x10) ? 1 : -1];
-typedef char check_zsndobj_soundref_offset[(OPENBLOOD_MEMBER_OFFSET(ZSNDOBJ, m_rZSoundRef) == 0x14) ? 1 : -1];
-typedef char check_zsndobj_playable_offset[(OPENBLOOD_MEMBER_OFFSET(ZSNDOBJ, m_bPlayable) == 0x18) ? 1 : -1];
-typedef char check_zsndobj_active_offset[(OPENBLOOD_MEMBER_OFFSET(ZSNDOBJ, m_bActive) == 0x19) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zsndobj_audioref_offset, (OPENBLOOD_MEMBER_OFFSET(ZSNDOBJ, m_AudioRef) == 0x10));
+OBM_LAYOUT_CHECK(check_zsndobj_soundref_offset, (OPENBLOOD_MEMBER_OFFSET(ZSNDOBJ, m_rZSoundRef) == 0x14));
+OBM_LAYOUT_CHECK(check_zsndobj_playable_offset, (OPENBLOOD_MEMBER_OFFSET(ZSNDOBJ, m_bPlayable) == 0x18));
+OBM_LAYOUT_CHECK(check_zsndobj_active_offset, (OPENBLOOD_MEMBER_OFFSET(ZSNDOBJ, m_bActive) == 0x19));
 struct ZSNDOBJAlignmentProbe {
     unsigned char leading_byte;
     ZSNDOBJ value;
 };
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zsndobj_alignment[(OPENBLOOD_MEMBER_OFFSET(ZSNDOBJAlignmentProbe, value) == 4) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zsndobj_alignment, (OPENBLOOD_MEMBER_OFFSET(ZSNDOBJAlignmentProbe, value) == 4));
 #undef OPENBLOOD_MEMBER_OFFSET
 
 #endif

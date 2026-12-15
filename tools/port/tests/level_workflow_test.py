@@ -1,5 +1,6 @@
 """Level tool regressions that need neither a game installation nor Blender."""
 import json
+import os
 from pathlib import Path
 import struct
 import shutil
@@ -15,6 +16,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from tools.port.editor import mission_logic, sandbox, triggers
 from tools.port.scene import build_level, build_scene, gms, level_package, shadows, tex
 from tools.port.scene.pc_source import PcInstall
+
+LIBRARY_TEST = os.environ.get("OPENBLOOD_LIBRARY_TEST") or shutil.which("openblood_mod_libraries_test")
+WORLD_TEST = os.environ.get("OPENBLOOD_WORLD_TEST") or shutil.which("openblood_world_test")
 
 
 class LevelToolsTest(unittest.TestCase):
@@ -122,77 +126,13 @@ class LevelToolsTest(unittest.TestCase):
         self.assertEqual(fields["m_lMipLevels"], 2)
         self.assertEqual(struct.unpack_from("<4I", block, 32), (128, 2048, 2176, 512))
 
-    @unittest.skipUnless(shutil.which("lua"), "requires a Lua interpreter")
-    def test_world_collision_relocation(self):
-        world = Path(__file__).resolve().parents[3] / "port/engine/mods/_sdl/world"
-        # A changed OCT prefix moves every tree, including PC material
-        # variants used by the ground model of a disguise.
-        helpers = (world / "objects.inc").read_text().split("-- Read the packed serializer")[0]
-        blocks = (world / "geometry.inc").read_text().split("local function textures()")[0]
-        fixture = """
-local bytes, directory, expected = {}, {zeros(16)}, {}
-local offset = 16
-local function record(kind, base, fx, id, result)
-    local data = pack("<I2I2",129,kind)..zeros(44)..word(id)..zeros(base-52)
-    if fx then data = data..fx..zeros(316) end
-    data = align(data)
-    bytes[#bytes+1] = data
-    directory[#directory+1] = pack("<I4I4I4I4",offset,#data,1,0)
-    expected[offset+48] = result
-    offset = offset+#data
-end
-for kind,base in pairs({[0]=72,[1]=144,[6]=96}) do
-    record(kind,base,nil,101,53)
-    record(kind,base,"PMFX",101,53)
-    record(kind,base,"DATA",101,101)
-    record(kind,base,nil,0,0)
-end
-record(3,72,nil,101,101)
-function resource()
-    return word(offset)..word(#directory)..zeros(8)..concat(bytes)..concat(directory)
-end
-function supply(kind,data)
-    for pos,id in pairs(expected) do assert(at(data,pos)==id,"bad tree at "..pos) end
-end
-"""
-        program = "\n".join(helpers.splitlines()[1:] + [fixture] + blocks.splitlines()[1:]
-                            + ["finishPrims(nil,{[101]=53})"])
-        subprocess.run(["lua", "-"], input=program.encode(), check=True)
-
-    @unittest.skipUnless(shutil.which("lua"), "requires a Lua interpreter")
+    @unittest.skipUnless(WORLD_TEST, "build openblood_world_test")
     def test_world_reader_stacked_navigation(self):
         from tools.port.scene import navmesh
-        reader = Path(__file__).resolve().parents[3] / "port/engine/mods/_sdl/world/navigation.inc"
-        # Run the same reader as the game against two overlapping decks
-        # and a ramp returning to a landing at the upper elevation.
-        fixture = """
-local pack, concat = string.pack, table.concat
-local objects, walk = {start={pos={0,0,0}}}, {}
-local function bounds() return {1e8,1e8,1e8,-1e8,-1e8,-1e8} end
-local function extend(b,p)
-    for i=1,3 do b[i]=math.min(b[i],p[i]); b[i+3]=math.max(b[i+3],p[i]) end
-end
-local function tile(x,z,h,y)
-    local a,b,c,d={x,h,z},{x,h,z+200},{x+200,y,z+200},{x+200,y,z}
-    walk[#walk+1]={a,b,c}
-    walk[#walk+1]={a,c,d}
-end
-tile(0,0,0,0)
-tile(200,0,0,150)
-tile(400,0,150,300)
-tile(600,0,300,300)
-for i=0,3 do tile(i*200,200,300,300) end
-tile(0,0,300,300)
-"""
-        program = fixture + "\n".join(reader.read_text().splitlines()[1:-1]) + """
-local out = assert(io.open("navigation.bin", "wb"))
-assert(out:write(navigation({})))
-assert(out:close())
-"""
-        # Windows text stdout expands embedded LF bytes in packed records.
-        with tempfile.TemporaryDirectory() as tmp:
-            subprocess.run(["lua", "-"], input=program.encode(), cwd=tmp, check=True)
-            raw = (Path(tmp) / "navigation.bin").read_bytes()
+        # The host test also exercises model isolation and collision relocation.
+        output = self.root / "navigation.bin"
+        subprocess.run([WORLD_TEST, str(output)], check=True)
+        raw = output.read_bytes()
         arrays, offset = {}, 28
         for (name, fmt, _), n in zip(gms.PF4_ARRAYS, struct.unpack_from("<14H", raw)):
             row = struct.Struct("<"+fmt)
@@ -213,12 +153,9 @@ assert(out:close())
                 self.assertTrue(any(c >= 0 and arrays["components"][source][5] != arrays["components"][c][5]
                                     for c, _ in arrays["corners"][first:first+3]))
 
-    @unittest.skipUnless(shutil.which("lua"), "requires a Lua interpreter")
+    @unittest.skipUnless(LIBRARY_TEST, "build openblood_mod_libraries_test")
     def test_smart_objects(self):
-        # Exercise the actual embedded runtime and the exported routine together.
-        source = Path(__file__).resolve().parents[3] / "port/engine/mods/_sdl/interactions.inc"
-        library = source.read_text(encoding="utf-8").split('R"OBM(', 1)[1].split(')OBM"', 1)[0]
-        (self.root / "library.lua").write_text(library, encoding="utf-8")
+        # Exercise the native interaction scheduler and the exported routine together.
         seat = dict(approach=dict(x=100, y=0, z=20), yaw=90, enter="sit", idle="read", exit="rise")
         step = dict(kind="use_object", object="Seat", seconds=2, timeout=10)
         routine = f'return routine({mission_logic.lua_table([step])}, false, "pause")'
@@ -248,7 +185,10 @@ obm = {
         end,
         release=function(a,n) assert(clips[a]==n) clips[a]=nil end}
 }
-dofile("library.lua")
+local mock = obm.mission
+obm.mission = {}
+register_libraries(obm)
+obm.mission = mock
 dofile("mission.lua")
 def.on.start[1]({})
 local I=obm.interactions
@@ -289,7 +229,7 @@ assert(I.status("Shared").users==2)
 emit("shutdown")
 assert(not I.current(1) and not I.current(2))
 """
-        subprocess.run(["lua", "-"], cwd=self.root, input=harness, text=True, check=True)
+        subprocess.run([LIBRARY_TEST], cwd=self.root, input=harness, text=True, check=True)
 
     def test_actor_routines(self):
         path = self.root / "mission.lua"
@@ -398,11 +338,83 @@ assert(#moves == 5 and moves[5] == 500)
         self.assertEqual(table.lists[0].entries, [offset(3), offset(9), offset(10) | gms.LISTUSER_END])
         self.assertEqual(table.lists[1:], [gms.LightList(0, [gms.LISTUSER_END])] * 3)
 
-    @unittest.skipUnless(shutil.which("lua"), "requires a Lua interpreter")
+    @unittest.skipUnless(LIBRARY_TEST, "build openblood_mod_libraries_test")
+    def test_native_mission_events(self):
+        harness = r"""
+local callbacks, slots, lines, sounds, completed = {}, {}, {}, {}, 0
+local function noop() end
+local obm = {
+  on=function(name, fn) callbacks[name]=fn end, log=noop, warn=error,
+  level={active=function() return "demo" end, info=function() return {mission="levels/demo/main.lua"} end},
+  scene={name=function() return "Main" end},
+  scripts={on_message=noop, send=noop},
+  world={actors=function() return {{ref=11,name="First"}} end,
+         ref=function(n) if n=="Second" then return 12 elseif n=="Exit" then return 21 end end,
+         actor=function() return {} end,
+         player=function() return {room="hall",x=5,z=2} end,
+         get_pos=function() return 5,0,2 end},
+  api={Silevelcontrol__Settargetnum=noop,Silevelcontrol__Remove_Existing_Eventcam=noop},
+  rating={live=function() return {bodies_found=1,witnesses=0} end},
+  mission={complete_objective=function(n) slots[n]=true end,
+           complete=function() completed=completed+1 end,
+           show_info=function(s) lines[#lines+1]=s end},
+  audio={play=function(path) sounds[#sounds+1]=path return path=="bell.wav" end}
+}
+register_libraries(obm)
+assert(obm.mission.dir()=="levels/demo")
+local long=string.rep("x",10000)
+local m=obm.mission.define{
+  level="DEMO", scene="main",
+  targets={{name="first",objective=1},{name="Second",objective=1}},
+  optional={{type="no_witnesses"},{type="no_bodies_found"}},
+  exit={at="Exit"},
+  on={target_killed={text=long.."{name}: {killed}/{total} {unknown}"},
+      time={at=0.1,sound="bell.wav"}, enter_room={room="HALL",text="room {room}"},
+      body_found={text="found {bodies}"}, complete={run=function(_,ctx) assert(ctx.reason=="done") end}}
+}
+callbacks.frame(0.25)
+assert(m:remaining()==2 and lines[1]=="room hall" and lines[2]=="found 1")
+assert(sounds[1]=="levels/demo/bell.wav" and sounds[2]=="bell.wav")
+callbacks.actor_killed({ref=11})
+assert(not slots[1] and lines[3]==long.."first: 1/2 {unknown}")
+callbacks.actor_killed(12)
+assert(slots[1] and m.exits_shown and m:remaining()==0)
+callbacks.frame(0.25)
+assert(slots[2] and slots[3] and not slots[4] and completed==1)
+callbacks.mission_outcome("complete","done")
+assert(#sounds==2 and #lines==4)
+"""
+        subprocess.run([LIBRARY_TEST], input=harness, text=True, check=True)
+
+    @unittest.skipUnless(LIBRARY_TEST, "build openblood_mod_libraries_test")
+    def test_interactions_are_per_mod(self):
+        harness = """
+local function mod()
+  local callbacks={}
+  local api={on=function(name, fn) callbacks[name]=fn end,
+             off=function(name, fn) assert(callbacks[name]==fn) callbacks[name]=nil end,
+             ai={state=function() return {state="awake"} end}}
+  register_libraries(api)
+  return api.interactions,callbacks
+end
+local a,ca=mod()
+local b,cb=mod()
+local spec={approach={x=0,y=0,z=0}}
+a.define("Seat",spec)
+assert(not b.status("Seat"))
+b.define("Seat",spec)
+local first,second=a.use(1,"Seat"),b.use(1,"Seat")
+assert(first~=second and not first.done and not second.done)
+ca.shutdown()
+assert(first.done and first.reason=="reset" and not next(ca))
+assert(b.current(1)==second and not second.done)
+cb.scene_unload()
+assert(second.done and not next(cb))
+"""
+        subprocess.run([LIBRARY_TEST], input=harness, text=True, check=True)
+
+    @unittest.skipUnless(LIBRARY_TEST, "build openblood_mod_libraries_test")
     def test_required_exit_and_objective_limits(self):
-        source = Path(__file__).resolve().parents[3] / "port/engine/mods/_sdl/modluamission.cpp"
-        library = source.read_text(encoding="utf-8").split('R"LUA(', 1)[1].split(')LUA"', 1)[0]
-        (self.root / "library.lua").write_text(library, encoding="utf-8")
         goal = dict(kind="Trigger", id="b"*32, name="Archive", x=0, y=0, z=0, yaw=0,
                     length=100, width=100, height=200, effect="required", message="Visit")
         project = dict(objects=[dict(kind="Target", id="a"*32), goal])
@@ -429,7 +441,7 @@ obm = {
          ref=function(n) if n=="Exit" then return 2 elseif n=="Controllers!EscapeCut" then return 3 end end},
   player={get=function() return player end}
 }
-obm.mission=dofile("library.lua")
+register_libraries(obm)
 obm.mission.complete_objective=function(i) assert(i>=1 and i<=6) slot=i end
 obm.mission.show_info=noop
 obm.mission.complete=function() done=done+1 end
@@ -466,7 +478,7 @@ obm.mission.complete_objective=complete
 m:exit_used()
 assert(slot==6 and m.escaped)
 """
-            subprocess.run(["lua", "-", message], cwd=self.root, input=harness.encode(), check=True)
+            subprocess.run([LIBRARY_TEST, message], cwd=self.root, input=harness.encode(), check=True)
 
     def test_objective_budget(self):
         path = self.root / "mission.lua"

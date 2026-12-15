@@ -1,0 +1,250 @@
+--- a/hitman3/background/checkinsidemulti.cpp
++++ b/hitman3/background/checkinsidemulti.cpp
+@@ -53,7 +53,9 @@
+     if (!m_bActive) {
+         return;
+     }
+-    REF message = GetBaseGeom()->GetRef();
++    // A configured enter/leave message can carry both the trigger and actor.
++    // Keep the last transition's actor for the single notification to self.
++    zmsg_checkinsideenter message = { GetBaseGeom()->GetRef(), 0 };
+     ZMSG msgToSelf = 0;
+     if (&m_ActorList) {
+         RefRun RRun;
+@@ -70,23 +72,25 @@
+                 if (GetBaseGeom()->CheckPointInside(TrackPos, -10.0f)) {
+                     if (!GetBit(nIndex, m_nInside)) {
+                         SetBit(nIndex, m_nInside);
++                        message.ractor = rActor;
+                         if (m_bSendToTrackObjs) {
+                             GetBaseGeom()->SendCommand(pGeom, m_msgEnter, &message);
+                         }
+                         msgToSelf = m_msgEnter;
+                         if (m_rReceiver) {
+-                            SendCheckInsideEnter(ZGEOM::RefToPtr(m_rReceiver), message, pGeom->GetRef());
++                            SendCheckInsideEnter(ZGEOM::RefToPtr(m_rReceiver), message.rsender, pGeom->GetRef());
+                         }
+                     }
+                 } else {
+                     if (GetBit(nIndex, m_nInside)) {
+                         ZeroBit(nIndex, m_nInside);
++                        message.ractor = rActor;
+                         if (m_bSendToTrackObjs) {
+                             GetBaseGeom()->SendCommand(pGeom, m_msgLeave, &message);
+                         }
+                         msgToSelf = m_msgLeave;
+                         if (m_rReceiver) {
+-                            SendCheckInsideLeave(ZGEOM::RefToPtr(m_rReceiver), message, pGeom->GetRef());
++                            SendCheckInsideLeave(ZGEOM::RefToPtr(m_rReceiver), message.rsender, pGeom->GetRef());
+                         }
+                     }
+                 }
+--- a/hitman3/background/humanflow.cpp
++++ b/hitman3/background/humanflow.cpp
+@@ -1915,7 +1915,7 @@
+         m_pAnimations[0]->m_bLocked = true;
+     if (m_pAnimations[1])
+         m_pAnimations[1]->m_bLocked = true;
+-    static_cast<ZRenderPS2 *>(g_pSysInterface->WindowFirst)->AddFlipCallBack(FlipCallBack, this);
++    AddRenderFlipCallBack(FlipCallBack, this);
+ }
+ 
+ // 0x002c5a38: ZHFlow::ResetBones (88 bytes)
+--- a/hitman3/characters/hm3actormovesets.cpp
++++ b/hitman3/characters/hm3actormovesets.cpp
+@@ -317,6 +317,10 @@
+     Locomotion::ZStates::SetActionMap(PF4::PWA_RAPEL, Locomotion::eTravelInElevator);
+ }
+ 
++static bool IsWorldDoor(ZGEOM *geom) {
++    return geom && (geom->FindEvent("WorldSwingDoor") || geom->FindEvent("WorldSlidingDoor"));
++}
++
+ // 0x00384b7c: Locomotion::ZUseDoor::TakeControl (2716 bytes)
+ bool Locomotion::ZUseDoor::TakeControl(ZActor *pEngineActor, bool bForce) {
+     static bool bIsM13 = GetHM3GameData()->GetLevelLinking()->GetCurrentLevelNum() == LEVEL_M13;
+@@ -351,7 +355,8 @@
+     ZGEOM *doorController = pActor->m_UseDoorInfo.m_CurrentDoorGeom;
+     int32 timeNow = g_pSysInterface->FrameTime.secs;
+     bool canOpenDoors = pActor->CanOpenDoors();
+-    if (bIsM13 && pActor->m_UseDoorInfo.bits.m_bDoorIsDouble) {
++    bool worldDoor = IsWorldDoor(doorController);
++    if (worldDoor || (bIsM13 && pActor->m_UseDoorInfo.bits.m_bDoorIsDouble)) {
+         SDoorInfoRequest doorInfo;
+         pActor->SendCommand(doorController, m_msgRequestDoorInfo, &doorInfo);
+         if (doorInfo.bLocked) {
+@@ -379,6 +384,12 @@
+     } else {
+         startAnimSecondsBefore = 0.6f;
+         openDoorSecondsBefore = 0.5f;
++    }
++    // The exported threshold is at the centre of the panel. Allow for
++    // the actor's body in front of that point during the half-second swing.
++    if (worldDoor) {
++        startAnimSecondsBefore = 0.9f;
++        openDoorSecondsBefore = 0.8f;
+     }
+     float startAnimDist = startAnimSecondsBefore * speed;
+     float openDoorDist = openDoorSecondsBefore * speed;
+@@ -541,6 +552,7 @@
+ void Locomotion::ZUseDoor::FindDoorType(ZHM3Actor *pActor) {
+     if (pActor->m_UseDoorInfo.m_CurrentDoorGeom) {
+         if (pActor->m_UseDoorInfo.m_CurrentDoorGeom->FindEvent("SingleDoor")
++            || IsWorldDoor(pActor->m_UseDoorInfo.m_CurrentDoorGeom)
+         ) {
+             pActor->m_UseDoorInfo.bits.m_bDoorIsDouble = false;
+         } else {
+@@ -682,6 +694,8 @@
+ 
+ // 0x00385b60: Locomotion::ZUseDoor::CheckSetDoor (760 bytes)
+ bool Locomotion::ZUseDoor::CheckSetDoor(ZActor *pActor, ZGEOM **pDoorGeom) {
++    if (IsWorldDoor(*pDoorGeom))
++        return true;
+     if (IsGeomType<ZGROUP>(*pDoorGeom) && (*pDoorGeom)->FindEvent("MultiDoor")) {
+         return true;
+     }
+--- a/hitman3/characters/zhitman3.cpp
++++ b/hitman3/characters/zhitman3.cpp
+@@ -2188,8 +2188,8 @@
+ 
+ // 0x0031a054: ZHitman3::UpdateCurrentStatusBuffer (80 bytes)
+ void ZHitman3::UpdateCurrentStatusBuffer() {
+-    memcpy(m_CurrentStatusBuffer, &m_CurrentStatusBuffer[1], sizeof(m_CurrentStatusBuffer) - 1);
+-    memcpy(m_CurrentStatusExtendedBuffer, &m_CurrentStatusExtendedBuffer[1], sizeof(m_CurrentStatusExtendedBuffer) - 1);
++    memmove(m_CurrentStatusBuffer, &m_CurrentStatusBuffer[1], sizeof(m_CurrentStatusBuffer) - 1);
++    memmove(m_CurrentStatusExtendedBuffer, &m_CurrentStatusExtendedBuffer[1], sizeof(m_CurrentStatusExtendedBuffer) - 1);
+     m_CurrentStatusBuffer[STATUS_BUFFER_Newest] = m_CurrentStatus;
+     m_CurrentStatusExtendedBuffer[STATUS_BUFFER_Newest] = m_CurrentStatusExtended;
+ }
+@@ -6362,7 +6362,6 @@
+ }
+ 
+ // 0x0046276c: ZHitman3::IsLockpicking (32 bytes)
+-inline
+     bool ZHitman3::IsLockpicking() {
+     return CheckActionQueueForId(HITMANACTION_PickLock);
+ }
+--- a/hitman3/characters/zhitman3.h
++++ b/hitman3/characters/zhitman3.h
+@@ -774,7 +774,7 @@
+     ESecurityZone GetCurrentZone();
+     void GetSpeedModifier(float *v0);
+     bool CheckActionQueueForId(uint32 iID);
+-    inline bool IsLockpicking();
++    bool IsLockpicking();
+     void DeactivateDeathSequencePostFilter();
+     void ActivateDeathSequencePostFilter();
+     static ZMSG g_msgHitmanAboutToDie;
+--- a/hitman3/characters/zhitman3inputcontrol.cpp
++++ b/hitman3/characters/zhitman3inputcontrol.cpp
+@@ -46,11 +46,6 @@
+     "BocTest=tap(kb,t);"
+     "Swap=tap(kb,q);"
+     "WeaponStatus=tap(kb,b);"
+-    // Unread debug actions.
+-    "Test1=tap(kb,1);"
+-    "Test2=tap(kb,2);"
+-    "Test3=tap(kb,3);"
+-    "Test4=tap(kb,4);"
+     "};";
+ static const char *HitmanControlDefsDebug =
+     "DebugAlways={};";
+--- a/hitman3/characters/zhitman3inventory.cpp
++++ b/hitman3/characters/zhitman3inventory.cpp
+@@ -227,6 +227,11 @@
+         return 0;
+     }
+     ZItem *pItem = pItemTemplate->CreateItem(g_pEngineData->m_pRoot, ITEM_RESOURCE_ID, false, false);
++    // The name lookup can find a template whose item cannot be created; the
++    // debug overlay's Give button must report that instead of faulting.
++    if (!pItem) {
++        return 0;
++    }
+     REF rItem = pItem->GetRef();
+     Hitman()->SendCommand(s_msgAddItemToInventory, reinterpret_cast<void *>(rItem), 0);
+     return pItem;
+@@ -238,6 +243,12 @@
+         return 0;
+     }
+     ZItem *pItem = pItemTemplate->CreateItem(g_pEngineData->m_pRoot, ITEM_RESOURCE_ID, false, false);
++    // A template whose item cannot be created (a container without a resource,
++    // a template the debug overlay picked in a scene that lacks it) must not
++    // fault on the null item.
++    if (!pItem) {
++        return 0;
++    }
+     REF rItem = pItem->GetRef();
+     Hitman()->SendCommand(s_msgAddItemToInventory, reinterpret_cast<void *>(rItem), 0);
+     return pItem;
+--- a/hitman3/gui/ingamemenus.cpp
++++ b/hitman3/gui/ingamemenus.cpp
+@@ -1640,3 +1640,5 @@
+ // 0x0046a4a0: CWinEvent<ZWINDOW>::~CWinEvent (64 bytes)
+ 
+ // 0x0046a4e0: CWinEvent<ZWINDOW>::~CWinEvent (36 bytes)
++
++void ZActionMenuBase::UpdateEntryList() {}
+--- a/hitman3/gui/osd.cpp
++++ b/hitman3/gui/osd.cpp
+@@ -383,10 +383,13 @@
+         } else if (m_fInitialCornerPosX + 64.0f < m_aCornerPos[i][0]) {
+             m_aCornerPos[i][0] -= 128.0f;
+         }
++        // The ramp is negative outside the band and the EE truncates it to the
++        // low byte. Convert through int so the host does not see an
++        // out-of-range float-to-unsigned conversion.
+         if (m_aCornerPos[i][0] < m_fInitialCornerPosX - 32.0f) {
+-            iAlpha = static_cast<uint8>((m_aCornerPos[i][0] - (m_fInitialCornerPosX - 32.0f)) / 32.0f * 254.0f);
++            iAlpha = static_cast<uint8>(static_cast<int32>((m_aCornerPos[i][0] - (m_fInitialCornerPosX - 32.0f)) / 32.0f * 254.0f));
+         } else if (m_fInitialCornerPosX + 32.0f < m_aCornerPos[i][0]) {
+-            iAlpha = static_cast<uint8>(((m_fInitialCornerPosX - 32.0f) - m_aCornerPos[i][0]) / 32.0f * 254.0f);
++            iAlpha = static_cast<uint8>(static_cast<int32>(((m_fInitialCornerPosX - 32.0f) - m_aCornerPos[i][0]) / 32.0f * 254.0f));
+         } else {
+             iAlpha = 0xfe;
+         }
+--- a/hitman3/interfaces/hm3actor.si.cpp
++++ b/hitman3/interfaces/hm3actor.si.cpp
+@@ -1579,6 +1579,10 @@
+     if (GetHM3GameData()->GetHitman()->IsDead())
+         return;
+     if (pHM3Actor->flags2.bits.m_bInContainer)
++        return;
++    // A pending injury or unconscious-state callback can run after death.
++    // Suppress its voice and the sound event heard by nearby NPCs.
++    if (pHM3Actor->IsDead() && (type == eAudioType_MOANING || type == eAudioType_PAIN || type == eAudioType_PAINSEVERE || type == eAudioType_SUFFERING))
+         return;
+     if (ev)
+         Zhm3Actor__Generateaudioevent(Ref, ev);
+--- a/hitman3/levelcontrol/levellinking.cpp
++++ b/hitman3/levelcontrol/levellinking.cpp
+@@ -245,7 +245,12 @@
+ 
+ // 0x003dfca0: ZLevelLinking::LevelNameToNum (140 bytes)
+ int32 ZLevelLinking::LevelNameToNum(const char *sName) {
+-    for (int32 lNum = 0; s_asLevelname[lNum][NAME] != 0 && lNum < CAMPAIGN_LEVEL_COUNT; ++lNum) {
++    if (!sName) {
++        return -1;
++    }
++    // The table has no empty terminator on the disc, and the original reads the
++    // row before it tests the bound, so it touches s_asLevelname[13] natively.
++    for (int32 lNum = 0; lNum < CAMPAIGN_LEVEL_COUNT && s_asLevelname[lNum][NAME] != 0; ++lNum) {
+         if (strcasecmp(sName, s_asLevelname[lNum][NAME]) == 0) {
+             return lNum;
+         }
+@@ -255,9 +260,15 @@
+ 
+ // 0x003dfd2c: ZLevelLinking::LevelNameToStatNum (172 bytes)
+ int32 ZLevelLinking::LevelNameToStatNum(const char *sName) {
++    // LevelNumToStatNum passes LevelNumToName's null for an unknown level.
++    if (!sName) {
++        return -1;
++    }
+     int32 lNum = 0;
+     int32 lStatNum = 0;
+-    for (; s_asLevelname[lNum][NAME] != 0; ++lNum) {
++    // Every row of the level table names a level, so the original's unterminated
++    // loop walks past s_asLevelname and reads whatever .data follows it.
++    for (; lNum < CAMPAIGN_LEVEL_COUNT && s_asLevelname[lNum][NAME] != 0; ++lNum) {
+         if (strcasecmp(sName, s_asLevelname[lNum][NAME]) == 0) {
+             return lStatNum;
+         }

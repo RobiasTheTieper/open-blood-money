@@ -151,11 +151,7 @@ struct DepackInfo {
 
 #define READ_PACKED_UINT16(p) ((reinterpret_cast<const uint8 *>(p)[1] << 8) | reinterpret_cast<const uint8 *>(p)[0])
 
-#if defined(OPENBLOOD_TARGET_PS2)
 #define SIGNEXTEND(value, shift) (((value) << (shift)) >> (shift))
-#else
-#define SIGNEXTEND(value, shift) (((value) << ((shift) & 31)) >> ((shift) & 31))
-#endif
 
 static inline void AlignToHalfword(BitPtr &cursor) {
     if (cursor.bit & 15)

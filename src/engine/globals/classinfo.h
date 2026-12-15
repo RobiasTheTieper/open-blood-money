@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GLOBALS_CLASSINFO_H
 #define OPENBLOOD_INCLUDE_ENGINE_GLOBALS_CLASSINFO_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 
 // SetTypeIDAndMask forwards its two TypeID arguments to the hook stored at
@@ -92,12 +94,10 @@ typedef char check_znonresourceclassinfo_align[(sizeof(void *) != 4 || (__aligno
 typedef char check_zgeomclassinfo_size[(sizeof(void *) != 4 || (sizeof(ZGEOMCLASSINFO) == 0x3c)) ? 1 : -1];
 typedef char check_zgeomclassinfo_align[(sizeof(void *) != 4 || (__alignof__(ZGEOMCLASSINFO) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZGEOMCLASSINFOLayoutCheck {
-    typedef char check_zgeomclassinfo_settypeidandmask_offset[((unsigned int)&(((ZGEOMCLASSINFO *)0)->m_pSetTypeIDAndMask) == 0x20) ? 1 : -1];
-    typedef char check_zgeomclassinfo_classinfonr_offset[((unsigned int)&(((ZGEOMCLASSINFO *)0)->m_iClassInfoNr) == 0x38) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zgeomclassinfo_settypeidandmask_offset, ((unsigned int)&(((ZGEOMCLASSINFO *)0)->m_pSetTypeIDAndMask) == 0x20));
+    OBM_LAYOUT_CHECK(check_zgeomclassinfo_classinfonr_offset, ((unsigned int)&(((ZGEOMCLASSINFO *)0)->m_iClassInfoNr) == 0x38));
 };
-#endif
 
 typedef void (ZGEOMCLASSINFO::*ZGEOMCLASSINFOSetTypeIDAndMaskMethod)(TypeID id, TypeID mask);
 

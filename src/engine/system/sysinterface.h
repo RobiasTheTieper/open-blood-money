@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_SYSTEM_SYSINTERFACE_H
 #define OPENBLOOD_INCLUDE_ENGINE_SYSTEM_SYSINTERFACE_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/zstdlib/zstring.h"
 #include "engine/globals/classinfo.h"
@@ -397,25 +399,21 @@ public:
 // C++98 compile-time checks against the historical compiler. The pinned
 // toolchain has no <stddef.h>, so member offsets use the unevaluated
 // null-object idiom instead of offsetof.
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_sysinterface_wantblood_offset[((unsigned int)&((ZSysInterface *)0)->m_bWantBlood == 0x57) ? 1 : -1];
-#endif
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_sysinterface_size[(sizeof(ZSysInterface) == 0xb1c) ? 1 : -1];
-typedef char check_sysinterface_align[(__alignof__(ZSysInterface) == 4) ? 1 : -1];
-typedef char check_sysinterface_framecount_offset[((unsigned int)&((ZSysInterface *)0)->m_lFrameCount == 0x24) ? 1 : -1];
-typedef char check_sysinterface_deltaframetime_offset[((unsigned int)&((ZSysInterface *)0)->DeltaFrameTime == 0x30) ? 1 : -1];
-typedef char check_sysinterface_followrealtime_offset[((unsigned int)&((ZSysInterface *)0)->m_bFollowRealTime == 0xb0f) ? 1 : -1];
-typedef char check_sysinterface_timemultiplier_offset[((unsigned int)&((ZSysInterface *)0)->m_fTimeMultiplier == 0xafc) ? 1 : -1];
-typedef char check_sysinterface_configuration_offset[((unsigned int)&((ZSysInterface *)0)->m_pConfiguration == 0xb08) ? 1 : -1];
-typedef char check_sysinterface_runmode_offset[((unsigned int)&((ZSysInterface *)0)->m_RunMode == 0xb14) ? 1 : -1];
-typedef char check_sysinterface_refslocked_offset[((unsigned int)&((ZSysInterface *)0)->m_bRefsLocked == 0x927) ? 1 : -1];
-typedef char check_sysinterface_timemultiplierlocked_offset[((unsigned int)&((ZSysInterface *)0)->m_iTimeMultiplier_Locked == 0xb00) ? 1 : -1];
-typedef char check_sysinterface_cmdline_offset[((unsigned int)&((ZSysInterface *)0)->m_sCmdLine == 0x9d8) ? 1 : -1];
-typedef char check_mystr_size[(sizeof(MYSTR) == 0x80) ? 1 : -1];
-typedef char check_mystr_align[(__alignof__(MYSTR) == 4) ? 1 : -1];
-typedef char check_sysinterface_projectpath_offset[((unsigned int)&((ZSysInterface *)0)->m_sProjectPath == 0x110) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_sysinterface_wantblood_offset, ((unsigned int)&((ZSysInterface *)0)->m_bWantBlood == 0x57));
+OBM_LAYOUT_CHECK(check_sysinterface_size, (sizeof(ZSysInterface) == 0xb1c));
+OBM_LAYOUT_CHECK(check_sysinterface_align, (__alignof__(ZSysInterface) == 4));
+OBM_LAYOUT_CHECK(check_sysinterface_framecount_offset, ((unsigned int)&((ZSysInterface *)0)->m_lFrameCount == 0x24));
+OBM_LAYOUT_CHECK(check_sysinterface_deltaframetime_offset, ((unsigned int)&((ZSysInterface *)0)->DeltaFrameTime == 0x30));
+OBM_LAYOUT_CHECK(check_sysinterface_followrealtime_offset, ((unsigned int)&((ZSysInterface *)0)->m_bFollowRealTime == 0xb0f));
+OBM_LAYOUT_CHECK(check_sysinterface_timemultiplier_offset, ((unsigned int)&((ZSysInterface *)0)->m_fTimeMultiplier == 0xafc));
+OBM_LAYOUT_CHECK(check_sysinterface_configuration_offset, ((unsigned int)&((ZSysInterface *)0)->m_pConfiguration == 0xb08));
+OBM_LAYOUT_CHECK(check_sysinterface_runmode_offset, ((unsigned int)&((ZSysInterface *)0)->m_RunMode == 0xb14));
+OBM_LAYOUT_CHECK(check_sysinterface_refslocked_offset, ((unsigned int)&((ZSysInterface *)0)->m_bRefsLocked == 0x927));
+OBM_LAYOUT_CHECK(check_sysinterface_timemultiplierlocked_offset, ((unsigned int)&((ZSysInterface *)0)->m_iTimeMultiplier_Locked == 0xb00));
+OBM_LAYOUT_CHECK(check_sysinterface_cmdline_offset, ((unsigned int)&((ZSysInterface *)0)->m_sCmdLine == 0x9d8));
+OBM_LAYOUT_CHECK(check_mystr_size, (sizeof(MYSTR) == 0x80));
+OBM_LAYOUT_CHECK(check_mystr_align, (__alignof__(MYSTR) == 4));
+OBM_LAYOUT_CHECK(check_sysinterface_projectpath_offset, ((unsigned int)&((ZSysInterface *)0)->m_sProjectPath == 0x110));
 
 extern ZSysInterface *g_pSysInterface;
 extern ZRenderBaseDll *g_pRenderDll;

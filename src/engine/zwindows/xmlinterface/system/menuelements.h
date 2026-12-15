@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_ZWINDOWS_XMLINTERFACE_SYSTEM_MENUELEMENTS_H
 #define OPENBLOOD_INCLUDE_ENGINE_ZWINDOWS_XMLINTERFACE_SYSTEM_MENUELEMENTS_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 
 struct ZXMLGUISystem;
@@ -88,14 +90,12 @@ typedef ZMenuElements::SGUIBaseType SGUIBaseType;
 #define OPENBLOOD_ZMENUELEMENTS_OFFSET(member) \
     ((unsigned int)&(((ZMenuElements *)0)->member))
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zmenuelements_size[(sizeof(ZMenuElements) == 0x2024) ? 1 : -1];
-typedef char check_zmenuelements_align[(__alignof__(ZMenuElements) == 4) ? 1 : -1];
-typedef char check_zmenuelements_sguibasetype_size[(sizeof(SGUIBaseType) == 0x8) ? 1 : -1];
-typedef char check_zmenuelements_sguibasetype_align[(__alignof__(SGUIBaseType) == 4) ? 1 : -1];
-typedef char check_zmenuelements_sguibasebase_offset[((unsigned int)&((SGUIBaseType *)0)->pGUIBase == 0x0) ? 1 : -1];
-typedef char check_zmenuelements_sguibasetype_offset[((unsigned int)&((SGUIBaseType *)0)->eType == 0x4) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zmenuelements_size, (sizeof(ZMenuElements) == 0x2024));
+OBM_LAYOUT_CHECK(check_zmenuelements_align, (__alignof__(ZMenuElements) == 4));
+OBM_LAYOUT_CHECK(check_zmenuelements_sguibasetype_size, (sizeof(SGUIBaseType) == 0x8));
+OBM_LAYOUT_CHECK(check_zmenuelements_sguibasetype_align, (__alignof__(SGUIBaseType) == 4));
+OBM_LAYOUT_CHECK(check_zmenuelements_sguibasebase_offset, ((unsigned int)&((SGUIBaseType *)0)->pGUIBase == 0x0));
+OBM_LAYOUT_CHECK(check_zmenuelements_sguibasetype_offset, ((unsigned int)&((SGUIBaseType *)0)->eType == 0x4));
 
 // GetGUIBase is protected, so its interface check is expressed through a
 // derived type that can name the member.
@@ -105,16 +105,14 @@ struct ZMenuElementsInterfaceCheck : ZMenuElements {
 };
 
 // Offset and layout checks for the private registry members.
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZMenuElementsLayoutCheck {
-    typedef char check_zmenuelements_xmlguisystem_offset[(OPENBLOOD_ZMENUELEMENTS_OFFSET(m_pXMLGUISystem) == 0x4) ? 1 : -1];
-    typedef char check_zmenuelements_guibasearray_offset[(OPENBLOOD_ZMENUELEMENTS_OFFSET(m_aGUIBaseType) == 0x8) ? 1 : -1];
-    typedef char check_zmenuelements_numguibase_offset[(OPENBLOOD_ZMENUELEMENTS_OFFSET(m_iNumOfGUIBaseType) == 0x2008) ? 1 : -1];
-    typedef char check_zmenuelements_factoryarray_offset[(OPENBLOOD_ZMENUELEMENTS_OFFSET(m_apMenuFactory) == 0x200c) ? 1 : -1];
-    typedef char check_zmenuelements_numfactories_offset[(OPENBLOOD_ZMENUELEMENTS_OFFSET(m_iNumOfMenuFactories) == 0x201c) ? 1 : -1];
-    typedef char check_zmenuelements_standardfactory_offset[(OPENBLOOD_ZMENUELEMENTS_OFFSET(m_pStandardFactory) == 0x2020) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zmenuelements_xmlguisystem_offset, (OPENBLOOD_ZMENUELEMENTS_OFFSET(m_pXMLGUISystem) == 0x4));
+    OBM_LAYOUT_CHECK(check_zmenuelements_guibasearray_offset, (OPENBLOOD_ZMENUELEMENTS_OFFSET(m_aGUIBaseType) == 0x8));
+    OBM_LAYOUT_CHECK(check_zmenuelements_numguibase_offset, (OPENBLOOD_ZMENUELEMENTS_OFFSET(m_iNumOfGUIBaseType) == 0x2008));
+    OBM_LAYOUT_CHECK(check_zmenuelements_factoryarray_offset, (OPENBLOOD_ZMENUELEMENTS_OFFSET(m_apMenuFactory) == 0x200c));
+    OBM_LAYOUT_CHECK(check_zmenuelements_numfactories_offset, (OPENBLOOD_ZMENUELEMENTS_OFFSET(m_iNumOfMenuFactories) == 0x201c));
+    OBM_LAYOUT_CHECK(check_zmenuelements_standardfactory_offset, (OPENBLOOD_ZMENUELEMENTS_OFFSET(m_pStandardFactory) == 0x2020));
 };
-#endif
 
 #undef OPENBLOOD_ZMENUELEMENTS_OFFSET
 

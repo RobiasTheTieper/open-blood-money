@@ -1,5 +1,238 @@
-#if defined(OPENBLOOD_TARGET_PS2)
+#ifdef NON_MATCHING
+#include "engine/collision/octreecompiled.h"
+#include "engine/collision/treecommon.h"
 
+// LineVS_AAbox evaluates the entry point on the other two axes with
+// adda.s/madd.s, which round the product before the sum. A host fused
+// multiply-add rounds once, so a segment entering exactly through a box edge
+// or corner (offset + direction * t == 0) comes out a few ULPs negative instead
+// of 0 and fails the sign-bit test. Keep the product and the sum separate.
+#pragma STDC FP_CONTRACT OFF
+
+struct SLineOct {
+    SRecurseInfoCompiled *pInfo;
+    V3 vStart;
+    V3 vDirection;
+    int aMin[3];
+    int aMax[3];
+    float fBest;
+    bool bHit;
+};
+
+struct SChildHit {
+    float fT;
+    ZNodeCompiled *pNode;
+};
+
+static int32 FloatBits(float fValue) {
+    union {
+        float f;
+        int32 i;
+    } bits = { fValue };
+    return bits.i;
+}
+
+static bool IsWithinExtent(float fOffset, float fExtent) {
+    return FloatBits(fOffset) >= 0 && FloatBits(fOffset) <= FloatBits(fExtent);
+}
+
+static float SlabEntry(float fStart, float fDirection, float fMin, float fMax) {
+    if (FloatBits(fDirection) == 0) {
+        return -1.0f;
+    }
+    if (FloatBits(fDirection) > 0) {
+        return (fMin - fStart) / fDirection;
+    }
+    return (fMax - fStart) / fDirection;
+}
+
+static bool LineHitsBox(const SLineOct *pLine, const float *vMin, const float *vMax, float *pT) {
+    const float *a = pLine->vStart;
+    const float *d = pLine->vDirection;
+    V3 vOffset;
+    V3 vExtent;
+    for (int i = 0; i < 3; i++) {
+        vOffset[i] = a[i] - vMin[i];
+        vExtent[i] = vMax[i] - vMin[i];
+    }
+    if (IsWithinExtent(vOffset[0], vExtent[0]) && IsWithinExtent(vOffset[1], vExtent[1])
+        && IsWithinExtent(vOffset[2], vExtent[2])) {
+        *pT = 0.0f;
+        return true;
+    }
+    float tx = SlabEntry(a[0], d[0], vMin[0], vMax[0]);
+    float ty = SlabEntry(a[1], d[1], vMin[1], vMax[1]);
+    float tz = SlabEntry(a[2], d[2], vMin[2], vMax[2]);
+    float t;
+    if (ty <= tx && tz <= tx) {
+        t = tx;
+        if (!IsWithinExtent(vOffset[1] + d[1] * t, vExtent[1]) || !IsWithinExtent(vOffset[2] + d[2] * t, vExtent[2])) {
+            return false;
+        }
+    } else if (tz <= ty) {
+        t = ty;
+        if (!IsWithinExtent(vOffset[2] + d[2] * t, vExtent[2]) || !IsWithinExtent(vOffset[0] + d[0] * t, vExtent[0])) {
+            return false;
+        }
+    } else {
+        t = tz;
+        if (!IsWithinExtent(vOffset[1] + d[1] * t, vExtent[1]) || !IsWithinExtent(vOffset[0] + d[0] * t, vExtent[0])) {
+            return false;
+        }
+    }
+    *pT = t;
+    return FloatBits(t) >= 0 && FloatBits(t) < FloatBits(pLine->fBest);
+}
+
+static bool ObjectNearLine(const SLineOct *pLine, const CObjectInfo *pObject) {
+    return pObject->iMinX <= pLine->aMax[0] && pObject->iMinY <= pLine->aMax[1] && pObject->iMinZ <= pLine->aMax[2]
+        && pLine->aMin[0] <= pObject->iMaxX && pLine->aMin[1] <= pObject->iMaxY && pLine->aMin[2] <= pObject->iMaxZ;
+}
+
+static bool ChildNearLine(const SLineOct *pLine, const int *aChildMin, const int *aChildMax) {
+    return aChildMin[0] <= pLine->aMax[0] && aChildMin[1] <= pLine->aMax[1]
+        && pLine->aMin[0] <= aChildMax[0] && pLine->aMin[1] <= aChildMax[1];
+}
+
+static void CheckObjects(SLineOct *pLine, const ZNodeCompiled *pNode) {
+    SRecurseInfoCompiled *pInfo = pLine->pInfo;
+    int iNumObjects = pNode->GetNumObjects();
+    CObjectInfo *pObject = pNode->GetFirstObjectPtr(pInfo->pxBasePtrObjects);
+    for (int i = 0; i < iNumObjects; i++, pObject++) {
+        if (!ObjectNearLine(pLine, pObject)) {
+            continue;
+        }
+        V3 vMin;
+        V3 vMax;
+        vMin[0] = static_cast<float>(pObject->iMinX);
+        vMin[1] = static_cast<float>(pObject->iMinY);
+        vMin[2] = static_cast<float>(pObject->iMinZ);
+        vMax[0] = static_cast<float>(pObject->iMaxX);
+        vMax[1] = static_cast<float>(pObject->iMaxY);
+        vMax[2] = static_cast<float>(pObject->iMaxZ);
+        float t;
+        if (!LineHitsBox(pLine, vMin, vMax, &t)) {
+            continue;
+        }
+        if (pInfo->pChkFunc(pObject->iID, pInfo)) {
+            pLine->bHit = true;
+        }
+        pLine->fBest = pInfo->fResT;
+    }
+}
+
+static void PushChildHit(SChildHit *aHeap, int iCount, float fT, ZNodeCompiled *pNode) {
+    int i = iCount;
+    while (i != 0) {
+        int iParent = i >> 1;
+        if (!(fT < aHeap[iParent].fT)) {
+            break;
+        }
+        aHeap[i] = aHeap[iParent];
+        i = iParent;
+    }
+    aHeap[i].fT = fT;
+    aHeap[i].pNode = pNode;
+}
+
+static SChildHit PopChildHit(SChildHit *aHeap, int iCount) {
+    SChildHit tFirst = aHeap[0];
+    int iLast = iCount - 1;
+    aHeap[0] = aHeap[iLast];
+    int iNode = 1;
+    for (;;) {
+        int iLeft = iNode * 2;
+        int iRight = iLeft + 1;
+        int iSmallest = iNode;
+        float fSmallest = aHeap[iNode - 1].fT;
+        if (iLeft <= iLast && !(aHeap[iNode - 1].fT <= aHeap[iLeft - 1].fT)) {
+            iSmallest = iLeft;
+            fSmallest = aHeap[iLeft - 1].fT;
+        }
+        if (iRight <= iLast && !(fSmallest <= aHeap[iRight - 1].fT)) {
+            iSmallest = iRight;
+        }
+        if (iSmallest == iNode) {
+            return tFirst;
+        }
+        SChildHit tSwap = aHeap[iSmallest - 1];
+        aHeap[iSmallest - 1] = aHeap[iNode - 1];
+        aHeap[iNode - 1] = tSwap;
+        iNode = iSmallest;
+    }
+}
+
+static int ChildCenter(int iParentCenter, int iQuarterSize, int bPositive) {
+    return bPositive ? iParentCenter + iQuarterSize : iParentCenter - iQuarterSize;
+}
+
+static void ChildCenters(const ZNodeCompiled *pChild, const int *aCenter, int iQuarterSize, int *aChildCenter) {
+    int iChildIndex = pChild->GetNodeID();
+    aChildCenter[0] = ChildCenter(aCenter[0], iQuarterSize, iChildIndex & ZNodeCompiled::CHILD_POSITIVE_X);
+    aChildCenter[1] = ChildCenter(aCenter[1], iQuarterSize, iChildIndex & ZNodeCompiled::CHILD_POSITIVE_Y);
+    aChildCenter[2] = ChildCenter(aCenter[2], iQuarterSize, iChildIndex & ZNodeCompiled::CHILD_POSITIVE_Z);
+}
+
+static void CheckNode(SLineOct *pLine, const ZNodeCompiled *pNode, const int *aCenter, int iSize) {
+    CheckObjects(pLine, pNode);
+    ZNodeCompiled *pChild = pNode->GetFirstChildPtr(pLine->pInfo->pxBasePtrNodes);
+    if (!pChild) {
+        return;
+    }
+    int iHalfSize = iSize >> 1;
+    int iQuarterSize = iSize >> 2;
+    SChildHit aHeap[ZNodeCompiled::CHILD_COUNT];
+    int iCount = 0;
+    for (;;) {
+        int aChildCenter[3];
+        int aChildMin[3];
+        int aChildMax[3];
+        V3 vMin;
+        V3 vMax;
+        ChildCenters(pChild, aCenter, iQuarterSize, aChildCenter);
+        for (int i = 0; i < 3; i++) {
+            aChildMin[i] = aChildCenter[i] - iHalfSize;
+            aChildMax[i] = aChildCenter[i] + iHalfSize;
+            vMin[i] = static_cast<float>(aChildMin[i]);
+            vMax[i] = static_cast<float>(aChildMax[i]);
+        }
+        float t;
+        if (ChildNearLine(pLine, aChildMin, aChildMax) && LineHitsBox(pLine, vMin, vMax, &t)) {
+            PushChildHit(aHeap, iCount, t, pChild);
+            iCount++;
+        }
+        if (pChild->IsLast()) {
+            break;
+        }
+        pChild++;
+    }
+    for (; iCount > 0; iCount--) {
+        SChildHit tHit = PopChildHit(aHeap, iCount);
+        if (!(tHit.fT < pLine->fBest)) {
+            return;
+        }
+        int aChildCenter[3];
+        ChildCenters(tHit.pNode, aCenter, iQuarterSize, aChildCenter);
+        CheckNode(pLine, tHit.pNode, aChildCenter, iHalfSize);
+    }
+}
+
+extern "C" bool CheckLineOct(SRecurseInfoCompiled *pInfo, const float *pA, const float *pB, const int *pBox) {
+    SLineOct tLine;
+    tLine.pInfo = pInfo;
+    for (int i = 0; i < 3; i++) {
+        tLine.vStart[i] = pA[i];
+        tLine.vDirection[i] = pB[i] - pA[i];
+        tLine.aMin[i] = pBox[i] + OCTREE_COORDINATE_BIAS;
+        tLine.aMax[i] = pBox[i + 3] + OCTREE_COORDINATE_BIAS;
+    }
+    tLine.fBest = pInfo->fResT;
+    tLine.bHit = false;
+    int aCenter[3] = { OCTREE_COORDINATE_BIAS, OCTREE_COORDINATE_BIAS, OCTREE_COORDINATE_BIAS };
+    CheckNode(&tLine, static_cast<ZNodeCompiled *>(pInfo->pxBasePtrNodes), aCenter, 2 * OCTREE_COORDINATE_BIAS);
+    return tLine.bHit;
+}
+#else
 __asm__(
     ".text\n"
     ".set push\n"
@@ -439,241 +672,4 @@ __asm__(
     "    srl $3, $7, 1\n"
     ".size CheckLineOct, . - CheckLineOct\n"
     ".set pop\n");
-
-#else
-
-#include "engine/collision/octreecompiled.h"
-#include "engine/collision/treecommon.h"
-
-// LineVS_AAbox evaluates the entry point on the other two axes with
-// adda.s/madd.s, which round the product before the sum. A host fused
-// multiply-add rounds once, so a segment entering exactly through a box edge
-// or corner (offset + direction * t == 0) comes out a few ULPs negative instead
-// of 0 and fails the sign-bit test. Keep the product and the sum separate.
-#pragma STDC FP_CONTRACT OFF
-
-struct SLineOct {
-    SRecurseInfoCompiled *pInfo;
-    V3 vStart;
-    V3 vDirection;
-    int aMin[3];
-    int aMax[3];
-    float fBest;
-    bool bHit;
-};
-
-struct SChildHit {
-    float fT;
-    ZNodeCompiled *pNode;
-};
-
-static int32 FloatBits(float fValue) {
-    union {
-        float f;
-        int32 i;
-    } bits = { fValue };
-    return bits.i;
-}
-
-static bool IsWithinExtent(float fOffset, float fExtent) {
-    return FloatBits(fOffset) >= 0 && FloatBits(fOffset) <= FloatBits(fExtent);
-}
-
-static float SlabEntry(float fStart, float fDirection, float fMin, float fMax) {
-    if (FloatBits(fDirection) == 0) {
-        return -1.0f;
-    }
-    if (FloatBits(fDirection) > 0) {
-        return (fMin - fStart) / fDirection;
-    }
-    return (fMax - fStart) / fDirection;
-}
-
-static bool LineHitsBox(const SLineOct *pLine, const float *vMin, const float *vMax, float *pT) {
-    const float *a = pLine->vStart;
-    const float *d = pLine->vDirection;
-    V3 vOffset;
-    V3 vExtent;
-    for (int i = 0; i < 3; i++) {
-        vOffset[i] = a[i] - vMin[i];
-        vExtent[i] = vMax[i] - vMin[i];
-    }
-    if (IsWithinExtent(vOffset[0], vExtent[0]) && IsWithinExtent(vOffset[1], vExtent[1])
-        && IsWithinExtent(vOffset[2], vExtent[2])) {
-        *pT = 0.0f;
-        return true;
-    }
-    float tx = SlabEntry(a[0], d[0], vMin[0], vMax[0]);
-    float ty = SlabEntry(a[1], d[1], vMin[1], vMax[1]);
-    float tz = SlabEntry(a[2], d[2], vMin[2], vMax[2]);
-    float t;
-    if (ty <= tx && tz <= tx) {
-        t = tx;
-        if (!IsWithinExtent(vOffset[1] + d[1] * t, vExtent[1]) || !IsWithinExtent(vOffset[2] + d[2] * t, vExtent[2])) {
-            return false;
-        }
-    } else if (tz <= ty) {
-        t = ty;
-        if (!IsWithinExtent(vOffset[2] + d[2] * t, vExtent[2]) || !IsWithinExtent(vOffset[0] + d[0] * t, vExtent[0])) {
-            return false;
-        }
-    } else {
-        t = tz;
-        if (!IsWithinExtent(vOffset[1] + d[1] * t, vExtent[1]) || !IsWithinExtent(vOffset[0] + d[0] * t, vExtent[0])) {
-            return false;
-        }
-    }
-    *pT = t;
-    return FloatBits(t) >= 0 && FloatBits(t) < FloatBits(pLine->fBest);
-}
-
-static bool ObjectNearLine(const SLineOct *pLine, const CObjectInfo *pObject) {
-    return pObject->iMinX <= pLine->aMax[0] && pObject->iMinY <= pLine->aMax[1] && pObject->iMinZ <= pLine->aMax[2]
-        && pLine->aMin[0] <= pObject->iMaxX && pLine->aMin[1] <= pObject->iMaxY && pLine->aMin[2] <= pObject->iMaxZ;
-}
-
-static bool ChildNearLine(const SLineOct *pLine, const int *aChildMin, const int *aChildMax) {
-    return aChildMin[0] <= pLine->aMax[0] && aChildMin[1] <= pLine->aMax[1]
-        && pLine->aMin[0] <= aChildMax[0] && pLine->aMin[1] <= aChildMax[1];
-}
-
-static void CheckObjects(SLineOct *pLine, const ZNodeCompiled *pNode) {
-    SRecurseInfoCompiled *pInfo = pLine->pInfo;
-    int iNumObjects = pNode->GetNumObjects();
-    CObjectInfo *pObject = pNode->GetFirstObjectPtr(pInfo->pxBasePtrObjects);
-    for (int i = 0; i < iNumObjects; i++, pObject++) {
-        if (!ObjectNearLine(pLine, pObject)) {
-            continue;
-        }
-        V3 vMin;
-        V3 vMax;
-        vMin[0] = static_cast<float>(pObject->iMinX);
-        vMin[1] = static_cast<float>(pObject->iMinY);
-        vMin[2] = static_cast<float>(pObject->iMinZ);
-        vMax[0] = static_cast<float>(pObject->iMaxX);
-        vMax[1] = static_cast<float>(pObject->iMaxY);
-        vMax[2] = static_cast<float>(pObject->iMaxZ);
-        float t;
-        if (!LineHitsBox(pLine, vMin, vMax, &t)) {
-            continue;
-        }
-        if (pInfo->pChkFunc(pObject->iID, pInfo)) {
-            pLine->bHit = true;
-        }
-        pLine->fBest = pInfo->fResT;
-    }
-}
-
-static void PushChildHit(SChildHit *aHeap, int iCount, float fT, ZNodeCompiled *pNode) {
-    int i = iCount;
-    while (i != 0) {
-        int iParent = i >> 1;
-        if (!(fT < aHeap[iParent].fT)) {
-            break;
-        }
-        aHeap[i] = aHeap[iParent];
-        i = iParent;
-    }
-    aHeap[i].fT = fT;
-    aHeap[i].pNode = pNode;
-}
-
-static SChildHit PopChildHit(SChildHit *aHeap, int iCount) {
-    SChildHit tFirst = aHeap[0];
-    int iLast = iCount - 1;
-    aHeap[0] = aHeap[iLast];
-    int iNode = 1;
-    for (;;) {
-        int iLeft = iNode * 2;
-        int iRight = iLeft + 1;
-        int iSmallest = iNode;
-        float fSmallest = aHeap[iNode - 1].fT;
-        if (iLeft <= iLast && !(aHeap[iNode - 1].fT <= aHeap[iLeft - 1].fT)) {
-            iSmallest = iLeft;
-            fSmallest = aHeap[iLeft - 1].fT;
-        }
-        if (iRight <= iLast && !(fSmallest <= aHeap[iRight - 1].fT)) {
-            iSmallest = iRight;
-        }
-        if (iSmallest == iNode) {
-            return tFirst;
-        }
-        SChildHit tSwap = aHeap[iSmallest - 1];
-        aHeap[iSmallest - 1] = aHeap[iNode - 1];
-        aHeap[iNode - 1] = tSwap;
-        iNode = iSmallest;
-    }
-}
-
-static int ChildCenter(int iParentCenter, int iQuarterSize, int bPositive) {
-    return bPositive ? iParentCenter + iQuarterSize : iParentCenter - iQuarterSize;
-}
-
-static void ChildCenters(const ZNodeCompiled *pChild, const int *aCenter, int iQuarterSize, int *aChildCenter) {
-    int iChildIndex = pChild->GetNodeID();
-    aChildCenter[0] = ChildCenter(aCenter[0], iQuarterSize, iChildIndex & ZNodeCompiled::CHILD_POSITIVE_X);
-    aChildCenter[1] = ChildCenter(aCenter[1], iQuarterSize, iChildIndex & ZNodeCompiled::CHILD_POSITIVE_Y);
-    aChildCenter[2] = ChildCenter(aCenter[2], iQuarterSize, iChildIndex & ZNodeCompiled::CHILD_POSITIVE_Z);
-}
-
-static void CheckNode(SLineOct *pLine, const ZNodeCompiled *pNode, const int *aCenter, int iSize) {
-    CheckObjects(pLine, pNode);
-    ZNodeCompiled *pChild = pNode->GetFirstChildPtr(pLine->pInfo->pxBasePtrNodes);
-    if (!pChild) {
-        return;
-    }
-    int iHalfSize = iSize >> 1;
-    int iQuarterSize = iSize >> 2;
-    SChildHit aHeap[ZNodeCompiled::CHILD_COUNT];
-    int iCount = 0;
-    for (;;) {
-        int aChildCenter[3];
-        int aChildMin[3];
-        int aChildMax[3];
-        V3 vMin;
-        V3 vMax;
-        ChildCenters(pChild, aCenter, iQuarterSize, aChildCenter);
-        for (int i = 0; i < 3; i++) {
-            aChildMin[i] = aChildCenter[i] - iHalfSize;
-            aChildMax[i] = aChildCenter[i] + iHalfSize;
-            vMin[i] = static_cast<float>(aChildMin[i]);
-            vMax[i] = static_cast<float>(aChildMax[i]);
-        }
-        float t;
-        if (ChildNearLine(pLine, aChildMin, aChildMax) && LineHitsBox(pLine, vMin, vMax, &t)) {
-            PushChildHit(aHeap, iCount, t, pChild);
-            iCount++;
-        }
-        if (pChild->IsLast()) {
-            break;
-        }
-        pChild++;
-    }
-    for (; iCount > 0; iCount--) {
-        SChildHit tHit = PopChildHit(aHeap, iCount);
-        if (!(tHit.fT < pLine->fBest)) {
-            return;
-        }
-        int aChildCenter[3];
-        ChildCenters(tHit.pNode, aCenter, iQuarterSize, aChildCenter);
-        CheckNode(pLine, tHit.pNode, aChildCenter, iHalfSize);
-    }
-}
-
-extern "C" bool CheckLineOct(SRecurseInfoCompiled *pInfo, const float *pA, const float *pB, const int *pBox) {
-    SLineOct tLine;
-    tLine.pInfo = pInfo;
-    for (int i = 0; i < 3; i++) {
-        tLine.vStart[i] = pA[i];
-        tLine.vDirection[i] = pB[i] - pA[i];
-        tLine.aMin[i] = pBox[i] + OCTREE_COORDINATE_BIAS;
-        tLine.aMax[i] = pBox[i + 3] + OCTREE_COORDINATE_BIAS;
-    }
-    tLine.fBest = pInfo->fResT;
-    tLine.bHit = false;
-    int aCenter[3] = { OCTREE_COORDINATE_BIAS, OCTREE_COORDINATE_BIAS, OCTREE_COORDINATE_BIAS };
-    CheckNode(&tLine, static_cast<ZNodeCompiled *>(pInfo->pxBasePtrNodes), aCenter, 2 * OCTREE_COORDINATE_BIAS);
-    return tLine.bHit;
-}
-
 #endif

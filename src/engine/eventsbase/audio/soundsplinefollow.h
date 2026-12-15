@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_EVENTSBASE_AUDIO_SOUNDSPLINEFOLLOW_H
 #define OPENBLOOD_INCLUDE_ENGINE_EVENTSBASE_AUDIO_SOUNDSPLINEFOLLOW_H
 
+#include "openblood/layout.h"
+
 #include "engine/geomsbase/cbaseevent.h"
 #include "engine/geomsextend/editorspline.h"
 
@@ -42,16 +44,14 @@ private:
     unsigned char unknown_095[0x3];
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZSoundSplineFollowLayoutCheck {
-    typedef char mover_offset[((unsigned int)&(((ZSoundSplineFollow *)0)->m_sMove) == 0x30) ? 1 : -1];
-    typedef char step_offset[((unsigned int)&(((ZSoundSplineFollow *)0)->m_fStep) == 0x78) ? 1 : -1];
-    typedef char length_offset[((unsigned int)&(((ZSoundSplineFollow *)0)->m_lLength) == 0x80) ? 1 : -1];
-    typedef char type_offset[((unsigned int)&(((ZSoundSplineFollow *)0)->m_eType) == 0x88) ? 1 : -1];
-    typedef char speed_offset[((unsigned int)&(((ZSoundSplineFollow *)0)->m_fSpeed) == 0x8c) ? 1 : -1];
-    typedef char points_offset[((unsigned int)&(((ZSoundSplineFollow *)0)->m_lPoints) == 0x90) ? 1 : -1];
+    OBM_LAYOUT_CHECK(mover_offset, ((unsigned int)&(((ZSoundSplineFollow *)0)->m_sMove) == 0x30));
+    OBM_LAYOUT_CHECK(step_offset, ((unsigned int)&(((ZSoundSplineFollow *)0)->m_fStep) == 0x78));
+    OBM_LAYOUT_CHECK(length_offset, ((unsigned int)&(((ZSoundSplineFollow *)0)->m_lLength) == 0x80));
+    OBM_LAYOUT_CHECK(type_offset, ((unsigned int)&(((ZSoundSplineFollow *)0)->m_eType) == 0x88));
+    OBM_LAYOUT_CHECK(speed_offset, ((unsigned int)&(((ZSoundSplineFollow *)0)->m_fSpeed) == 0x8c));
+    OBM_LAYOUT_CHECK(points_offset, ((unsigned int)&(((ZSoundSplineFollow *)0)->m_lPoints) == 0x90));
 };
-typedef char check_zsoundsplinefollow_size[(sizeof(ZSoundSplineFollow) == 0x98) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zsoundsplinefollow_size, (sizeof(ZSoundSplineFollow) == 0x98));
 
 #endif

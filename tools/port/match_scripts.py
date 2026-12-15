@@ -641,7 +641,7 @@ class ModuleContext:
 # ---------------------------------------------------------------------------
 # Compilation and matching
 
-def compile_units(paths, objects_dir, jobs=8, flags=(), include_dirs=()):
+def compile_units(paths, objects_dir, jobs=8, *, include_dirs=()):
     """Compile script C files with ee-gcc in one container; returns {stem: errors}."""
     objects_dir.mkdir(parents=True, exist_ok=True)
     commands_dir = objects_dir / 'commands'
@@ -651,7 +651,7 @@ def compile_units(paths, objects_dir, jobs=8, flags=(), include_dirs=()):
     prefix, config = script_sdk.docker_prefix([])
     compiler = f'/work/{config["directory"]}/{config["compiler"]}'
     includes = [f'-I/work/{Path(directory).resolve().relative_to(ROOT).as_posix()}' for directory in include_dirs]
-    options = ' '.join([*script_sdk.CFLAGS, *flags])
+    options = ' '.join(script_sdk.CFLAGS)
     include_flags = ' '.join(['-I/work/port/scriptsdk/include', *includes, '-I/work/src/scripts'])
     for path in paths:
         relative = path.resolve().relative_to(ROOT).as_posix()
@@ -841,8 +841,7 @@ def match_module(module_name, data, arguments, check_data=False, check_image=Fal
             listed_stems = {p.stem for p in listed}
             fail(f'{module_name}: {SHARED_MANIFEST} disagrees with module units '
                  f'(missing: {sorted(expected_stems - listed_stems)}, extra: {sorted(listed_stems - expected_stems)})')
-    flags = ('-DOPENBLOOD_ORIGINAL_SCRIPT_IMAGE',) if check_image else ()
-    errors = compile_units(paths, objects_dir, arguments.jobs, flags, include_dirs=(src_dir,))
+    errors = compile_units(paths, objects_dir, arguments.jobs, include_dirs=(src_dir,))
     metadata = None
     if check_data or check_image:
         saved_starts = (address for address, _ in context.saved_storage.values())

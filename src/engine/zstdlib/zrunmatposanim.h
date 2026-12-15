@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_ZSTDLIB_ZRUNMATPOSANIM_H
 #define OPENBLOOD_INCLUDE_ENGINE_ZSTDLIB_ZRUNMATPOSANIM_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 
 class CHUNKFILE;
@@ -34,17 +36,15 @@ public:
     TIMETYPE GetStartTime() const { return m_fStTime; }
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_runmatposanim_size[sizeof(ZRunMatPosAnim) == 0x1c ? 1 : -1];
+OBM_LAYOUT_CHECK(check_runmatposanim_size, sizeof(ZRunMatPosAnim) == 0x1c);
 
 struct ZRunMatPosAnimChecks {
-    typedef char check_m_fStTime_offset[((char *)&((ZRunMatPosAnim *)0)->m_fStTime - (char *)0) == 0x4 ? 1 : -1];
-    typedef char check_m_fFPS_offset[((char *)&((ZRunMatPosAnim *)0)->m_fFPS - (char *)0) == 0x8 ? 1 : -1];
-    typedef char check_m_bLoop_offset[((char *)&((ZRunMatPosAnim *)0)->m_bLoop - (char *)0) == 0xc ? 1 : -1];
-    typedef char check_m_pChunkFile_offset[((char *)&((ZRunMatPosAnim *)0)->m_pChunkFile - (char *)0) == 0x10 ? 1 : -1];
-    typedef char check_m_fFrameStart_offset[((char *)&((ZRunMatPosAnim *)0)->m_fFrameStart - (char *)0) == 0x14 ? 1 : -1];
-    typedef char check_m_fFrameEnd_offset[((char *)&((ZRunMatPosAnim *)0)->m_fFrameEnd - (char *)0) == 0x18 ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_m_fStTime_offset, ((char *)&((ZRunMatPosAnim *)0)->m_fStTime - (char *)0) == 0x4);
+    OBM_LAYOUT_CHECK(check_m_fFPS_offset, ((char *)&((ZRunMatPosAnim *)0)->m_fFPS - (char *)0) == 0x8);
+    OBM_LAYOUT_CHECK(check_m_bLoop_offset, ((char *)&((ZRunMatPosAnim *)0)->m_bLoop - (char *)0) == 0xc);
+    OBM_LAYOUT_CHECK(check_m_pChunkFile_offset, ((char *)&((ZRunMatPosAnim *)0)->m_pChunkFile - (char *)0) == 0x10);
+    OBM_LAYOUT_CHECK(check_m_fFrameStart_offset, ((char *)&((ZRunMatPosAnim *)0)->m_fFrameStart - (char *)0) == 0x14);
+    OBM_LAYOUT_CHECK(check_m_fFrameEnd_offset, ((char *)&((ZRunMatPosAnim *)0)->m_fFrameEnd - (char *)0) == 0x18);
 };
-#endif
 
 #endif

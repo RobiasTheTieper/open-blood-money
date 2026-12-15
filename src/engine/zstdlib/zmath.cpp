@@ -23,7 +23,6 @@ static inline float ZFrac(float fValue) {
 // 0x00121014: fast_asin (236 bytes)
 float fast_asin(float x) {
     float fResult;
-#if defined(OPENBLOOD_TARGET_PS2)
     __asm__ __volatile__(
         ".set noreorder
         "
@@ -145,18 +144,6 @@ float fast_asin(float x) {
         "
         : "=f"(fResult)
         : [x] "f"(x));
-#else
-    float fSign = x < 0.0f ? -1.0f : 1.0f;
-    float fOffset = 0.0f;
-    float t = ZAbs(x);
-    if (t > 0.707106769f) {
-        fOffset = 1.57079637f * fSign;
-        fSign = -fSign;
-        t = ZSqrt(ZAbs(1.0f - x * x));
-    }
-    float t2 = t * t;
-    fResult = fOffset + fSign * t * (1.0f + t2 * (0.166666672f + t2 * (0.075000003f + t2 * (0.0446428582f + t2 * 0.030381944f))));
-#endif
     return fResult;
 }
 
@@ -168,7 +155,6 @@ float fast_acos(float x) {
 // 0x00121130: fast_cos (212 bytes)
 float fast_cos(float v) {
     float fResult;
-#if defined(OPENBLOOD_TARGET_PS2)
     __asm__ __volatile__(
         ".set noreorder
         "
@@ -277,12 +263,6 @@ float fast_cos(float v) {
         ".set reorder
         "
         : "=f"(fResult), [v] "+f"(v));
-#else
-    float fTurns = ZAbs(v) * 0.159154937f;
-    float y = ZAbs(fTurns - floorf(fTurns) - 0.5f) - 0.25f;
-    float y2 = y * y;
-    fResult = y * (6.28318548f + y2 * (-41.3416786f + y2 * (81.6022339f + y2 * (-76.5749741f + y2 * 39.7106743f))));
-#endif
     return fResult;
 }
 
@@ -294,7 +274,6 @@ float fast_sin(float fAngle) {
 // 0x00121228: fast_mod (84 bytes)
 float fast_mod(const float a, const float b) {
     float r;
-#if defined(OPENBLOOD_TARGET_PS2)
     __asm__ __volatile__(
         ".set noreorder\n\t"
         "div.s $f0, %[a], %[b]\n\t"
@@ -319,9 +298,6 @@ float fast_mod(const float a, const float b) {
         ".set reorder\n\t"
         : "=f"(r)
         : [a] "f"(a), [b] "f"(b));
-#else
-    r = a - b * truncf(a / b);
-#endif
     return r;
 }
 
@@ -371,16 +347,8 @@ void vneg(float *v0) {
     v0[2] = -v0[2];
 }
 
-#if !defined(OPENBLOOD_TARGET_PS2)
-static float SlerpSin(float x) {
-    float x2 = x * x;
-    return x * (1.0f + x2 * (-0.166666567f + x2 * (0.0083330255f + x2 * (-0.000198074136f + x2 * 2.60188699e-06f))));
-}
-#endif
-
 // 0x001214a0: qpul (696 bytes)
 void qpul(float *qres, const float *q0, const float *q1, float t) {
-#if defined(OPENBLOOD_TARGET_PS2)
     register float fT __asm__("$f20");
     fT = t;
     __asm__ __volatile__(
@@ -559,32 +527,6 @@ void qpul(float *qres, const float *q0, const float *q1, float t) {
         :
         : [qres] "r"(qres), [q0] "r"(q0), [q1] "r"(q1), [fT] "f"(fT)
         : "memory");
-#else
-    float fFrom[4] = { q0[0], q0[1], q0[2], q0[3] };
-    float fCosOmega = fFrom[0] * q1[0] + fFrom[1] * q1[1] + fFrom[2] * q1[2] + fFrom[3] * q1[3];
-    if (fCosOmega < 0.0f) {
-        fCosOmega = -fCosOmega;
-        for (int i = 0; i < 4; i++) {
-            fFrom[i] = -fFrom[i];
-        }
-    }
-    float fScaleFrom = 1.0f - t;
-    float fScaleTo = t;
-    if (fCosOmega < 0.899999976f) {
-        float fOmega = fast_acos(fCosOmega);
-        float fInvSin = 1.0f / SlerpSin(fOmega);
-        fScaleTo = SlerpSin(fOmega * t) * fInvSin;
-        fScaleFrom = SlerpSin(fOmega * (1.0f - t)) * fInvSin;
-    }
-    float q[4];
-    for (int i = 0; i < 4; i++) {
-        q[i] = fFrom[i] * fScaleFrom + q1[i] * fScaleTo;
-    }
-    float fInvLength = 1.0f / ZSqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
-    for (int i = 0; i < 4; i++) {
-        qres[i] = q[i] * fInvLength;
-    }
-#endif
 }
 
 // 0x00121768: mpul (520 bytes)
@@ -808,7 +750,6 @@ void mrot(float *m0, const float *a0) {
     }
     fCy = fast_cos(a0[1]);
     fSy = fast_sin(a0[1]);
-#if defined(OPENBLOOD_TARGET_PS2)
     __asm__ __volatile__(
         ".set noreorder\n\t"
         "nop\n\t"
@@ -882,27 +823,6 @@ void mrot(float *m0, const float *a0) {
         : [m] "r"(m0), [cx] "f"(fCx), [sx] "f"(fSx), [cz] "f"(fCz), [sz] "f"(fSz), [cy] "f"(fCy), [sy] "f"(fSy)
         : "memory", "$f0", "$f1", "$f2", "$f3", "$f4", "$f5", "$f6", "$f7", "$f8", "$f9",
         "$f10", "$f11", "$f12", "$f13", "$f14", "$f15", "$f16", "$f17", "$f18", "$f19");
-#else
-    float fSzSx = fSz * fSx;
-    float fCzSx = fCz * fSx;
-    float r00 = fCz * fCy + fSzSx * fSy;
-    float r01 = fCzSx * fSy - fSz * fCy;
-    float r02 = fCx * fSy;
-    float r10 = fSz * fCx;
-    float r11 = fCz * fCx;
-    float r12 = -fSx;
-    float r20 = fSzSx * fCy - fCz * fSy;
-    float r21 = fCzSx * fCy + fSz * fSy;
-    float r22 = fCx * fCy;
-    for (int i = 0; i < 9; i += 3) {
-        float a = m0[i];
-        float b = m0[i + 1];
-        float c = m0[i + 2];
-        m0[i] = r00 * a + r01 * b + r02 * c;
-        m0[i + 1] = r10 * a + r11 * b + r12 * c;
-        m0[i + 2] = r20 * a + r21 * b + r22 * c;
-    }
-#endif
 }
 
 // 0x001222a4: mrotaxis (268 bytes)
@@ -1586,7 +1506,6 @@ int32 RandomRange(int32 _min, int32 _max) {
 
 // 0x00123fb8: vpul (80 bytes)
 void vpul(float *vres, const float *v0, const float *v1, const float t) {
-#if defined(OPENBLOOD_TARGET_PS2)
     __asm__ __volatile__(
         ".set noreorder\n\t"
         "lwc1 $f0, 0x0(%[v1])\n\t"
@@ -1611,10 +1530,4 @@ void vpul(float *vres, const float *v0, const float *v1, const float t) {
         :
         : [vres] "r"(vres), [v0] "r"(v0), [v1] "r"(v1), [t] "f"(t)
         : "memory", "$f0", "$f1", "$f2", "$f3", "$f4", "$f5");
-#else
-    vres[0] = (v1[0] - v0[0]) * t + v0[0];
-    vres[1] = (v1[1] - v0[1]) * t + v0[1];
-    vres[2] = (v1[2] - v0[2]) * t + v0[2];
-#endif
 }
-

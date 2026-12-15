@@ -91,20 +91,10 @@ inline void WriteGifMode(uint32 value) {
     *reinterpret_cast<volatile uint32 *>(GIF_MODE) = value;
 }
 
-#if !defined(OPENBLOOD_TARGET_PS2)
-// The port's count of EE cycles: real time at the EE's rate, or the virtual
-// clock of a deterministic run (port/engine/system/_sdl/sysinterfacesdl.cpp).
-uint32 HostCycleCount();
-#endif
-
 inline uint32 ReadCycleCount() {
-#if defined(OPENBLOOD_TARGET_PS2)
     uint32 value;
     __asm__ __volatile__("mfc0 %0, $9" : "=r"(value));
     return value;
-#else
-    return HostCycleCount();
-#endif
 }
 
 #endif

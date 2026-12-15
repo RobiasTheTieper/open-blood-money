@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZLIGHT_H
 #define OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZLIGHT_H
 
+#include "openblood/layout.h"
+
 #include "engine/geomsbase/zgeom.h"
 #include "engine/zstdlib/reftab.h"
 #include "openblood/eglobaltreetype.h"
@@ -328,20 +330,16 @@ private:
 #define OPENBLOOD_MEMBER_OFFSET(type, member) ((unsigned int)&(((type *)0)->member))
 typedef char check_zlight_size[(sizeof(void *) != 4 || (sizeof(ZLIGHT) == 0x20)) ? 1 : -1];
 typedef char check_zlight_align[(sizeof(void *) != 4 || (__alignof__(ZLIGHT) == 4)) ? 1 : -1];
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zlight_basegeom_offset[(OPENBLOOD_MEMBER_OFFSET(ZLIGHT, m_pBaseGeom) == 0x4) ? 1 : -1];
-typedef char check_zlight_lightcon_offset[(OPENBLOOD_MEMBER_OFFSET(ZLIGHT, m_lLightCon) == 0x10) ? 1 : -1];
-typedef char check_zlight_excludelist_offset[(OPENBLOOD_MEMBER_OFFSET(ZLIGHT, m_pExcludeList) == 0x14) ? 1 : -1];
-typedef char check_zlight_masterlight_offset[(OPENBLOOD_MEMBER_OFFSET(ZLIGHT, m_rMasterLight) == 0x18) ? 1 : -1];
-typedef char check_zlight_shadowlist_offset[(OPENBLOOD_MEMBER_OFFSET(ZLIGHT, m_pStaticShadowList) == 0x1c) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zlight_basegeom_offset, (OPENBLOOD_MEMBER_OFFSET(ZLIGHT, m_pBaseGeom) == 0x4));
+OBM_LAYOUT_CHECK(check_zlight_lightcon_offset, (OPENBLOOD_MEMBER_OFFSET(ZLIGHT, m_lLightCon) == 0x10));
+OBM_LAYOUT_CHECK(check_zlight_excludelist_offset, (OPENBLOOD_MEMBER_OFFSET(ZLIGHT, m_pExcludeList) == 0x14));
+OBM_LAYOUT_CHECK(check_zlight_masterlight_offset, (OPENBLOOD_MEMBER_OFFSET(ZLIGHT, m_rMasterLight) == 0x18));
+OBM_LAYOUT_CHECK(check_zlight_shadowlist_offset, (OPENBLOOD_MEMBER_OFFSET(ZLIGHT, m_pStaticShadowList) == 0x1c));
 struct ZLIGHTAlignmentProbe {
     unsigned char leading_byte;
     ZLIGHT value;
 };
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zlight_alignment[(OPENBLOOD_MEMBER_OFFSET(ZLIGHTAlignmentProbe, value) == 4) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zlight_alignment, (OPENBLOOD_MEMBER_OFFSET(ZLIGHTAlignmentProbe, value) == 4));
 #undef OPENBLOOD_MEMBER_OFFSET
 
 typedef char check_zspotlight_size[(sizeof(void *) != 4 || (sizeof(ZSPOTLIGHT) == 0x20)) ? 1 : -1];

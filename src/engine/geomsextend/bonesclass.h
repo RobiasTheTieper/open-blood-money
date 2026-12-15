@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GEOMSEXTEND_BONESCLASS_H
 #define OPENBLOOD_INCLUDE_ENGINE_GEOMSEXTEND_BONESCLASS_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/geomsbase/cbaseevent.h"
 class ZPlayer;
@@ -53,15 +55,13 @@ protected:
     float m_fSpeed;        // 0x3c
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zstartanim_size[(sizeof(ZStartAnim) == 0x40) ? 1 : -1];
-typedef char check_ztogglestart_size[(sizeof(ZToggleStart) == 0x54) ? 1 : -1];
-typedef char check_ztogglestart_align[(__alignof__(ZToggleStart) == 4) ? 1 : -1];
+OBM_LAYOUT_CHECK(check_zstartanim_size, (sizeof(ZStartAnim) == 0x40));
+OBM_LAYOUT_CHECK(check_ztogglestart_size, (sizeof(ZToggleStart) == 0x54));
+OBM_LAYOUT_CHECK(check_ztogglestart_align, (__alignof__(ZToggleStart) == 4));
 struct ZToggleStartLayoutCheck {
-    typedef char check_ztogglestart_startposes_offset[((unsigned int)&(((ZToggleStart *)0)->m_pStartPoses) == 0x30) ? 1 : -1];
-    typedef char check_ztogglestart_curpos_offset[((unsigned int)&(((ZToggleStart *)0)->m_dwCurPos) == 0x4c) ? 1 : -1];
-    typedef char check_ztogglestart_key_offset[((unsigned int)&(((ZToggleStart *)0)->m_dwKey) == 0x50) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_ztogglestart_startposes_offset, ((unsigned int)&(((ZToggleStart *)0)->m_pStartPoses) == 0x30));
+    OBM_LAYOUT_CHECK(check_ztogglestart_curpos_offset, ((unsigned int)&(((ZToggleStart *)0)->m_dwCurPos) == 0x4c));
+    OBM_LAYOUT_CHECK(check_ztogglestart_key_offset, ((unsigned int)&(((ZToggleStart *)0)->m_dwKey) == 0x50));
 };
-#endif
 
 #endif

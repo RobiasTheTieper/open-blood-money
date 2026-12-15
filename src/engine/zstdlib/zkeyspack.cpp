@@ -60,13 +60,7 @@ int32 ZKeysDepack::ReadOffset(const char *pOffsets, int32 lOffsetNr) const {
     int32 lSourceBit = lPosKeyNr & 7;
     const unsigned char *pSource = reinterpret_cast<const unsigned char *>(pOffsets) + lSourceOffset + 1;
     int32 lBits = pSource[0] << 24 | pSource[1] << 16 | pSource[2] << 8;
-#if defined(OPENBLOOD_TARGET_PS2)
     return (lBits >> (-lNrBits - lSourceBit)) & lAndValue;
-#else
-    // The EE shift masks the count to five bits; the negative count comes from
-    // writing the right-aligned bit field position as a subtraction.
-    return (lBits >> ((-lNrBits - lSourceBit) & 31)) & lAndValue;
-#endif
 }
 
 // 0x00125f9c: ZKeysDepack::DepackQuatKey (96 bytes)
@@ -81,4 +75,3 @@ void ZKeysDepack::DepackQuatKey(float *q0, const int16 *pQuatKey) const {
     q0[1] = y * scale;
     q0[2] = z * scale;
 }
-

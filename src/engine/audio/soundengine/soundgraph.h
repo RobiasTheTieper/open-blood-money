@@ -78,10 +78,6 @@ public:
     virtual bool TestRooms(float *vListenerPos, float *vSourcePos, uint32 lId1, uint32 lId2, uint32 lTestFlags, V1 &vDistance);
     void InstallLoadedGraph(char *pLoadedGraphData, int32 lLoadedGraphDataSize);
     void AddDefaultReverb();
-#if !defined(OPENBLOOD_TARGET_PS2)
-    int32 GetPathOcclusion(int32 lPath) const;
-    float GetPathEaxOcclusion(int32 lPath) const;
-#endif
     uint32 *GetConnections(uint32 lRoomIdx);
     void CopyChain(SPath *pDest, SPath *pSource);
     int32 FindChain(SPath *pArray, int32 lArraySize, SPath *pPath);

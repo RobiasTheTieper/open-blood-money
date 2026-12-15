@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_SERIALIZERLIB__PS2_FILESTREAMPS2_H
 #define OPENBLOOD_INCLUDE_ENGINE_SERIALIZERLIB__PS2_FILESTREAMPS2_H
 
+#include "openblood/layout.h"
+
 #include "engine/serializerlib/streambase.h"
 #include "openblood/crt.h"
 
@@ -38,9 +40,7 @@ private:
     int m_iReadErrorCode;
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char ZMCOutputStream_size_check[sizeof(ZMCOutputStream) == 0x10 ? 1 : -1];
-typedef char ZMCInputStream_size_check[sizeof(ZMCInputStream) == 0x10 ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(ZMCOutputStream_size_check, sizeof(ZMCOutputStream) == 0x10);
+OBM_LAYOUT_CHECK(ZMCInputStream_size_check, sizeof(ZMCInputStream) == 0x10);
 
 #endif

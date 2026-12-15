@@ -2,7 +2,6 @@
 #define OPENBLOOD_INCLUDE_ENGINE_EVENTSBASE_POSTFILTER_H
 
 #include "openblood/engine_types.h"
-#include "engine/system/scratchpad.h"
 #include "engine/camera/basecamera.h"
 #include "engine/geomsbase/cbaseevent.h"
 class ZCAMERA;
@@ -22,7 +21,6 @@ enum ZPostFilterPriority {
     CAMERAEFFECT = 3
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
 enum ZPostFilterScratchpad {
     SPR_POSTFILTER_PALETTES = 0x70000000,
     SPR_POSTFILTER_DEPTH_PALETTE = 0x70000100,
@@ -31,14 +29,6 @@ enum ZPostFilterScratchpad {
     SPR_POSTFILTER_PALETTE_2 = 0x70001b00,
     SPR_POSTFILTER_PALETTE_3 = 0x70002400
 };
-#else
-unsigned char *const SPR_POSTFILTER_PALETTES = g_Scratchpad;
-unsigned char *const SPR_POSTFILTER_DEPTH_PALETTE = g_Scratchpad + 0x0100;
-unsigned char *const SPR_POSTFILTER_PALETTE_0 = g_Scratchpad + 0x0900;
-unsigned char *const SPR_POSTFILTER_PALETTE_1 = g_Scratchpad + 0x1200;
-unsigned char *const SPR_POSTFILTER_PALETTE_2 = g_Scratchpad + 0x1b00;
-unsigned char *const SPR_POSTFILTER_PALETTE_3 = g_Scratchpad + 0x2400;
-#endif
 
 enum {
     POSTFILTER_PALETTES_PER_STAGE = 9,
@@ -273,25 +263,7 @@ struct ZPostFilterBoxEntry {
     V3 m_vOldReference;
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
 typedef char check_zpostfilterboxentry_size[(sizeof(ZPostFilterBoxEntry) == 0x48) ? 1 : -1];
-#else
-struct SPostFilterBoxFileRecord {
-    endian_REF m_rPostFilter;
-    endian_REF m_rReference;
-    endian_REF m_rGeom;
-    V3 m_vSize;
-    V3 m_vInnerSize;
-    V3 m_vOuterSize;
-    endian_REF m_rPrim;
-    uint32 m_lData;
-    uint8 m_Priority;
-    uint8 m_bEndMarker;
-    uint8 m_bActive;
-    uint8 m_bDeleted;
-    V3 m_vOldReference;
-};
-#endif
 
 class ZPostFilterBoxEvent : public CBaseEvent<ZGEOM> {
     friend struct cProperties;

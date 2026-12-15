@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_SHARED_DYNAMICS1D_PARTICLE1D_H
 #define OPENBLOOD_INCLUDE_ENGINE_SHARED_DYNAMICS1D_PARTICLE1D_H
 
+#include "openblood/layout.h"
+
 class ISerializerStream;
 
 struct CParticle1D {
@@ -27,11 +29,9 @@ typedef char check_cparticle1d_size[(sizeof(void *) != 4 || (sizeof(CParticle1D)
 typedef char check_cparticle1d_align[(sizeof(void *) != 4 || (__alignof__(CParticle1D) == 4)) ? 1 : -1];
 
 #define OPENBLOOD_PARTICLE1D_OFFSET(type, member) ((unsigned int)&(((type *)0)->member))
-#if defined(OPENBLOOD_TARGET_PS2)
 struct CParticle1DLayoutCheck {
-    typedef char check_ground_pos_offset[(OPENBLOOD_PARTICLE1D_OFFSET(CParticle1D, m_fMinPos) == 0x10) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_ground_pos_offset, (OPENBLOOD_PARTICLE1D_OFFSET(CParticle1D, m_fMinPos) == 0x10));
 };
-#endif
 #undef OPENBLOOD_PARTICLE1D_OFFSET
 
 typedef float (CParticle1D::*CParticle1DGetGroundPosMethod)();

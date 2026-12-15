@@ -505,9 +505,6 @@ static inline uint32 GetNoiseRand() {
     uint32 rotation = uSeed2 & 31;
     const uint32 shifted = uSeed2 << rotation;
     uint32 rightShift = 32 - rotation;
-#if !defined(OPENBLOOD_TARGET_PS2)
-    rightShift &= 31;
-#endif
     const uint32 wrapped = uSeed2 >> rightShift;
     rotation = shifted | wrapped;
     uSeed2 += rotation + 0x36ca3f71;

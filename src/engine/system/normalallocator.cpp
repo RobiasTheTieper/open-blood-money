@@ -6,14 +6,7 @@
 // 0x0012de40: ZAllocatorNormal::ZAllocatorNormal (116 bytes)
 ZAllocatorNormal::ZAllocatorNormal(char *pBlock, uint32 blockSize)
     : m_pBlock(pBlock), m_blockSize(blockSize) {
-#if defined(OPENBLOOD_TARGET_PS2)
     static char Allocator[sizeof(ZMalloc)];
-#else
-    // The placement storage holds pointer members; a plain char array is only
-    // byte-aligned and the linker happened to place it 4 mod 16, so every tree
-    // node inside the allocator was misaligned.
-    static char Allocator[sizeof(ZMalloc)] __attribute__((aligned(16)));
-#endif
     m_pAlloc = znew_placement<ZMalloc>(Allocator);
     m_pAlloc->AddBlock(pBlock, blockSize);
 }
@@ -78,4 +71,3 @@ void ZAllocatorNormal::AddTemporaryBlock(char *pAddr, uint32 iSize) {
 bool ZAllocatorNormal::ReturnNullOnAllocFail() const {
     return false;
 }
-

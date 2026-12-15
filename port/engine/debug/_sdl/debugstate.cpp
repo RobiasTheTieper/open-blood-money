@@ -194,14 +194,12 @@ bool DebugStateSave(const char *pszName, char *pszMessage, uint32 lMessageSize)
         SetMessage(pszMessage, lMessageSize, "there is no loaded scene to save");
         return false;
     }
-#if !defined(OPENBLOOD_TARGET_PS2)
     if (g_pEngineData->m_pScene->m_Changing) {
         // Half of the previous scene is still alive during a transition; the
         // saved graph would mix objects from both and restore into a mess.
         SetMessage(pszMessage, lMessageSize, "wait for the scene change to finish");
         return false;
     }
-#endif
     if (!g_pEngineData->m_pRoot) {
         SetMessage(pszMessage, lMessageSize, "the scene has no root group to save");
         return false;

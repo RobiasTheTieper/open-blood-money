@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_ZWINDOWS_XMLINTERFACE_WINDOWS_WINDOWINTERFACE_H
 #define OPENBLOOD_INCLUDE_ENGINE_ZWINDOWS_XMLINTERFACE_WINDOWS_WINDOWINTERFACE_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/zwindows/xmlinterface/elements/guiedit.h"
 #include "common/zstl/vectorS"
@@ -107,22 +109,18 @@ private:
     bool m_bPauseEngine; // 0x8e
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_iwindowinterface_size[(sizeof(IWindowInterface) == 0x90) ? 1 : -1];
-typedef char check_iwindowinterface_align[(__alignof__(IWindowInterface) == 4) ? 1 : -1];
-typedef char check_zelementextrainfo_size[(sizeof(IWindowInterface::ZElementExtraInfo) == 0x8) ? 1 : -1];
-typedef char check_zelementextrainfo_align[(__alignof__(IWindowInterface::ZElementExtraInfo) == 4) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_iwindowinterface_size, (sizeof(IWindowInterface) == 0x90));
+OBM_LAYOUT_CHECK(check_iwindowinterface_align, (__alignof__(IWindowInterface) == 4));
+OBM_LAYOUT_CHECK(check_zelementextrainfo_size, (sizeof(IWindowInterface::ZElementExtraInfo) == 0x8));
+OBM_LAYOUT_CHECK(check_zelementextrainfo_align, (__alignof__(IWindowInterface::ZElementExtraInfo) == 4));
 
 // The pinned EE toolchain ships no <stddef.h>, so member offsets are checked
 // with the standard null-object address idiom in compile-time array bounds.
 #define OPENBLOOD_MEMBER_OFFSET(type, member) ((unsigned int)&(((type *)0)->member))
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZElementExtraInfoLayoutCheck {
-    typedef char check_gui_element_offset[(OPENBLOOD_MEMBER_OFFSET(IWindowInterface::ZElementExtraInfo, m_pGUIElement) == 0x0) ? 1 : -1];
-    typedef char check_alignment_override_offset[(OPENBLOOD_MEMBER_OFFSET(IWindowInterface::ZElementExtraInfo, m_iAlignmentOverride) == 0x4) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_gui_element_offset, (OPENBLOOD_MEMBER_OFFSET(IWindowInterface::ZElementExtraInfo, m_pGUIElement) == 0x0));
+    OBM_LAYOUT_CHECK(check_alignment_override_offset, (OPENBLOOD_MEMBER_OFFSET(IWindowInterface::ZElementExtraInfo, m_iAlignmentOverride) == 0x4));
 };
-#endif
 #undef OPENBLOOD_MEMBER_OFFSET
 
 // The reference symbol _ZN16IWindowInterface17ZElementExtraInfo13GetNavigationEv

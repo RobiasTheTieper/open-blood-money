@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_AUDIO_SOUNDENGINE_PACKEDDATA_H
 #define OPENBLOOD_INCLUDE_ENGINE_AUDIO_SOUNDENGINE_PACKEDDATA_H
 
+#include "openblood/layout.h"
+
 #ifndef OPENBLOOD_INCLUDE_ENGINE_AUDIO_SOUNDENGINE_PACKEDDATA_TYPES_H
 #define OPENBLOOD_INCLUDE_ENGINE_AUDIO_SOUNDENGINE_PACKEDDATA_TYPES_H
 
@@ -82,10 +84,8 @@ private:
 
 }
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zpackeddata_size[(sizeof(Audio::ZPackedData) == 0x3e8c) ? 1 : -1];
-typedef char check_zpackeddata_checksum_offset[((unsigned int)&((Audio::ZPackedData *)0)->m_CheckSum == 0x8) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zpackeddata_size, (sizeof(Audio::ZPackedData) == 0x3e8c));
+OBM_LAYOUT_CHECK(check_zpackeddata_checksum_offset, ((unsigned int)&((Audio::ZPackedData *)0)->m_CheckSum == 0x8));
 
 #endif
 

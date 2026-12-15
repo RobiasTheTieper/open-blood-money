@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZCAMERA_H
 #define OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZCAMERA_H
 
+#include "openblood/layout.h"
+
 struct SScreenSelect;
 
 #include "openblood/engine_types.h"
@@ -153,13 +155,11 @@ typedef char check_camera_align[(sizeof(void *) != 4 || (__alignof__(ZCAMERA) ==
 // The pinned EE toolchain ships no <stddef.h>, so member offsets are checked
 // with the standard null-object address idiom in compile-time array bounds.
 #define OPENBLOOD_MEMBER_OFFSET(type, member) ((unsigned int)&(((type *)0)->member))
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_camera_backcol_offset[(OPENBLOOD_MEMBER_OFFSET(ZCAMERA, BackCol) == 0x54) ? 1 : -1];
-typedef char check_camera_cameracon_offset[(OPENBLOOD_MEMBER_OFFSET(ZCAMERA, CameraCon) == 0x2c) ? 1 : -1];
-typedef char check_camera_camera_root_offset[(OPENBLOOD_MEMBER_OFFSET(ZCAMERA, m_rCameraRoot) == 0x160) ? 1 : -1];
-typedef char check_camera_viewaspect_offset[(OPENBLOOD_MEMBER_OFFSET(ZCAMERA, m_fViewAspect) == 0x174) ? 1 : -1];
-typedef char check_camera_room_hint_offset[(OPENBLOOD_MEMBER_OFFSET(ZCAMERA, m_pCurrentRoomHint) == 0x180) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_camera_backcol_offset, (OPENBLOOD_MEMBER_OFFSET(ZCAMERA, BackCol) == 0x54));
+OBM_LAYOUT_CHECK(check_camera_cameracon_offset, (OPENBLOOD_MEMBER_OFFSET(ZCAMERA, CameraCon) == 0x2c));
+OBM_LAYOUT_CHECK(check_camera_camera_root_offset, (OPENBLOOD_MEMBER_OFFSET(ZCAMERA, m_rCameraRoot) == 0x160));
+OBM_LAYOUT_CHECK(check_camera_viewaspect_offset, (OPENBLOOD_MEMBER_OFFSET(ZCAMERA, m_fViewAspect) == 0x174));
+OBM_LAYOUT_CHECK(check_camera_room_hint_offset, (OPENBLOOD_MEMBER_OFFSET(ZCAMERA, m_pCurrentRoomHint) == 0x180));
 #undef OPENBLOOD_MEMBER_OFFSET
 
 typedef char check_camera_active_flag[(CAMERA_ACTIVE == 0x20) ? 1 : -1];

@@ -582,11 +582,7 @@ void ZCheckVisible::RemoveSeer(const ZGEOM *pSeer) {
         if (iSeer == m_iNumSeers - 1) {
             m_iNumSeers = iSeer;
         } else {
-#if defined(OPENBLOOD_TARGET_PS2)
             memcpy(&m_Seers[iSeer], &m_Seers[iSeer + 1], (m_iNumSeers - iSeer - 1) * sizeof(SSeer));
-#else
-            memmove(&m_Seers[iSeer], &m_Seers[iSeer + 1], (m_iNumSeers - iSeer - 1) * sizeof(SSeer));
-#endif
             m_iNumSeers--;
         }
     }
@@ -1058,4 +1054,3 @@ ZCellCoordinate ZCheckVisible::GetDistanceInCells(const float fDist) {
 
 // 0x00446420: ZFactoryProducer<ZCheckVisible>::Create (96 bytes)
 template ZBaseConRout *ZFactoryProducer<ZCheckVisible>::Create(ZROUTCLASSINFO &);
-

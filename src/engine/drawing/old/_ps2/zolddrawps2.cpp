@@ -1,4 +1,3 @@
-#if defined(OPENBLOOD_TARGET_PS2)
 #include "engine/drawing/old/_ps2/zolddrawps2.h"
 #include "engine/drawing/old/_ps2/zoldviewps2.h"
 #include "engine/drawing/old/_ps2/renderps2.h"
@@ -1499,14 +1498,8 @@ void ZOldDrawPS2::PrimInstanceFree(ZPrimInstDrawEntry *pPrimInstDrawEntry) {
     }
 }
 
-#else
-#include "engine/system/minmaxoperator.h"
-#include "openblood/engine_types.h"
-#endif
-
 // 0x0029e09c: memsetuint32 (160 bytes)
 void memsetuint32(uint32 *pDest, uint32 lVal, int lWords) {
-#if defined(OPENBLOOD_TARGET_PS2)
     int lFirst = (-(reinterpret_cast<uint32>(pDest) >> 2)) & 3;
     int lRemain = lWords - lFirst;
     int lQuad4 = lRemain >> 4;
@@ -1532,22 +1525,8 @@ void memsetuint32(uint32 *pDest, uint32 lVal, int lWords) {
     for (int iDst = 0; iDst < lRemain; iDst++) {
         *pDest++ = lVal;
     }
-#else
-    int first = static_cast<int>((-(reinterpret_cast<uintptr>(pDest) / sizeof(uint32))) & 3);
-    int aligned = ZMIN(first, lWords);
-    for (int i = 0; i < aligned; i++)
-        *pDest++ = lVal;
-    int remaining = lWords - aligned;
-    uint32 packed = (lVal & 0xffffu) * 0x10001u;
-    int bulk = remaining / 16 * 16;
-    for (int i = 0; i < bulk; i++)
-        *pDest++ = packed;
-    for (int i = bulk; i < remaining; i++)
-        *pDest++ = lVal;
-#endif
 }
 
-#if defined(OPENBLOOD_TARGET_PS2)
 // 0x0029e13c: ZOldDrawPS2::PrimInstanceCreate (780 bytes)
 bool ZOldDrawPS2::PrimInstanceCreate(ZPrimInstDrawEntry *pPrimInstDrawEntry, const SPrims *pPrim, ZGeomDrawEntry *pGeomDrawEntry) {
     if (!ZOldDrawBase::PrimInstanceCreate(pPrimInstDrawEntry, pPrim, pGeomDrawEntry)) {
@@ -2395,11 +2374,9 @@ uint32 ZOldDrawPS2::CalcByteSizePrimitiveToLightChain(const SPrimStripsPS2 *pStr
     }
     return uLgtChainSize + 0x10;
 }
-#endif
 
 // 0x002a1070: GenQuadruple (124 bytes)
 int32 GenQuadruple(float f1, float f2, float f3, float f4) {
-#if defined(OPENBLOOD_TARGET_PS2)
     register float fHighByte __asm__("$f12") = f1;
     register float fSecondByte __asm__("$f13") = f2;
     register float fThirdByte __asm__("$f14") = f3;
@@ -2442,20 +2419,7 @@ int32 GenQuadruple(float f1, float f2, float f3, float f4) {
         :
         : "$8", "$9", "$10", "$f4", "$f5", "$f6", "$f7");
     return lQuadruple;
-#else
-    f1 = ZMAX(-128.0f, f1);
-    f2 = ZMAX(0.0f, f2);
-    f3 = ZMAX(0.0f, f3);
-    f4 = ZMAX(0.0f, f4);
-    f1 = ZMIN(127.0f, f1);
-    f2 = ZMIN(255.0f, f2);
-    f3 = ZMIN(255.0f, f3);
-    f4 = ZMIN(255.0f, f4);
-    return (static_cast<uint32>(static_cast<int32>(f1)) << 24) | (static_cast<uint32>(f2) << 16) | (static_cast<uint32>(f3) << 8) | static_cast<uint32>(f4);
-#endif
 }
-
-#if defined(OPENBLOOD_TARGET_PS2)
 
 static const uint32 VU0_MICRO_MEMORY = 0x11000000;
 static const uint32 VIFCODE_UNPACK_LIGHTS = 0x6c020000;
@@ -3565,4 +3529,3 @@ template ZOldDrawArray<ZOverrideMatrix, ZMatrix, ZArrayBlock>::ZBlock *ZOldDrawA
 template ZOldDrawArray<ZOverrideMatrix, ZMatrix, ZArrayBlock>::ZBlock *ZOldDrawArray<ZOverrideMatrix, ZMatrix, ZArrayBlock>::AllocBlock();
 template void ZOldDrawArray<ZOverrideMatrix, ZMatrix, ZArrayBlock>::FreeBlock(ZOldDrawArray<ZOverrideMatrix, ZMatrix, ZArrayBlock>::ZBlock *);
 template void ZOldDrawArray<ZOverrideMatrix, ZMatrix, ZArrayBlock>::ClearThis();
-#endif

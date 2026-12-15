@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GEOMSEXTEND_ZPLAYER_H
 #define OPENBLOOD_INCLUDE_ENGINE_GEOMSEXTEND_ZPLAYER_H
 
+#include "openblood/layout.h"
+
 namespace Animation {
 struct Header;
 }
@@ -246,24 +248,20 @@ typedef char check_zplayer_size[(sizeof(void *) != 4 || (sizeof(ZPlayer) == 0x71
 typedef char check_zplayer_align[(__alignof__(ZPlayer) == 8) ? 1 : -1];
 
 #define OPENBLOOD_ZPLAYER_OFFSET(member) ((unsigned int)&(((ZPlayer *)0)->member))
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zplayer_ready_offset[(OPENBLOOD_ZPLAYER_OFFSET(m_bReady) == 0x381) ? 1 : -1];
-#endif
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zplayer_ground_contact_offset[(OPENBLOOD_ZPLAYER_OFFSET(m_bGroundContact) == 0x520) ? 1 : -1];
-typedef char check_zplayer_active_movement_offset[(OPENBLOOD_ZPLAYER_OFFSET(m_pActiveMovement) == 0x604) ? 1 : -1];
-typedef char check_zplayer_current_status_offset[(OPENBLOOD_ZPLAYER_OFFSET(m_CurrentStatus) == 0x388) ? 1 : -1];
-typedef char check_zplayer_center_height_offset[(OPENBLOOD_ZPLAYER_OFFSET(m_fCenterHeight) == 0x54c) ? 1 : -1];
-typedef char check_zplayer_speed_offset[(OPENBLOOD_ZPLAYER_OFFSET(m_fSpeed) == 0x548) ? 1 : -1];
-typedef char check_zplayer_drag_target_offset[(OPENBLOOD_ZPLAYER_OFFSET(m_rDragTarget) == 0x384) ? 1 : -1];
-typedef char check_zplayer_boid_offset[(OPENBLOOD_ZPLAYER_OFFSET(m_pkBoid) == 0x3b4) ? 1 : -1];
-typedef char check_zplayer_center_speed_offset[(OPENBLOOD_ZPLAYER_OFFSET(m_vCenterSpeed) == 0x53c) ? 1 : -1];
-typedef char check_zplayer_movements_offset[(OPENBLOOD_ZPLAYER_OFFSET(m_Movements) == 0x580) ? 1 : -1];
-typedef char check_zplayer_movement_state_pointer_offset[(OPENBLOOD_ZPLAYER_OFFSET(m_pMovements) == 0x600) ? 1 : -1];
-typedef char check_zplayer_collision_lock_offset[(OPENBLOOD_ZPLAYER_OFFSET(m_lCollisionLockCount) == 0x6f8) ? 1 : -1];
-typedef char check_zplayer_last_anim_prc_offset[(OPENBLOOD_ZPLAYER_OFFSET(m_fLastAnimPrc) == 0x700) ? 1 : -1];
-typedef char check_zplayer_t1_disabled_offset[(OPENBLOOD_ZPLAYER_OFFSET(m_bT1Disabled) == 0x6f4) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zplayer_ready_offset, (OPENBLOOD_ZPLAYER_OFFSET(m_bReady) == 0x381));
+OBM_LAYOUT_CHECK(check_zplayer_ground_contact_offset, (OPENBLOOD_ZPLAYER_OFFSET(m_bGroundContact) == 0x520));
+OBM_LAYOUT_CHECK(check_zplayer_active_movement_offset, (OPENBLOOD_ZPLAYER_OFFSET(m_pActiveMovement) == 0x604));
+OBM_LAYOUT_CHECK(check_zplayer_current_status_offset, (OPENBLOOD_ZPLAYER_OFFSET(m_CurrentStatus) == 0x388));
+OBM_LAYOUT_CHECK(check_zplayer_center_height_offset, (OPENBLOOD_ZPLAYER_OFFSET(m_fCenterHeight) == 0x54c));
+OBM_LAYOUT_CHECK(check_zplayer_speed_offset, (OPENBLOOD_ZPLAYER_OFFSET(m_fSpeed) == 0x548));
+OBM_LAYOUT_CHECK(check_zplayer_drag_target_offset, (OPENBLOOD_ZPLAYER_OFFSET(m_rDragTarget) == 0x384));
+OBM_LAYOUT_CHECK(check_zplayer_boid_offset, (OPENBLOOD_ZPLAYER_OFFSET(m_pkBoid) == 0x3b4));
+OBM_LAYOUT_CHECK(check_zplayer_center_speed_offset, (OPENBLOOD_ZPLAYER_OFFSET(m_vCenterSpeed) == 0x53c));
+OBM_LAYOUT_CHECK(check_zplayer_movements_offset, (OPENBLOOD_ZPLAYER_OFFSET(m_Movements) == 0x580));
+OBM_LAYOUT_CHECK(check_zplayer_movement_state_pointer_offset, (OPENBLOOD_ZPLAYER_OFFSET(m_pMovements) == 0x600));
+OBM_LAYOUT_CHECK(check_zplayer_collision_lock_offset, (OPENBLOOD_ZPLAYER_OFFSET(m_lCollisionLockCount) == 0x6f8));
+OBM_LAYOUT_CHECK(check_zplayer_last_anim_prc_offset, (OPENBLOOD_ZPLAYER_OFFSET(m_fLastAnimPrc) == 0x700));
+OBM_LAYOUT_CHECK(check_zplayer_t1_disabled_offset, (OPENBLOOD_ZPLAYER_OFFSET(m_bT1Disabled) == 0x6f4));
 #undef OPENBLOOD_ZPLAYER_OFFSET
 
 void NukeZPlayer();

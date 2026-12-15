@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZENVIRONMENT_H
 #define OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZENVIRONMENT_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/geomsbase/zlight.h"
 
@@ -67,11 +69,9 @@ typedef char check_zenvironment_align[(sizeof(void *) != 4 || (__alignof__(ZENVI
 
 // Access to the private control word is granted to a befriended probe; the
 // check is compile-time only and emits no data or functions.
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZENVIRONMENTLayoutCheck {
-    typedef char check_zenvironment_lightcon_offset[((unsigned int)&(((ZENVIRONMENT *)0)->m_lLightCon) == 0x10) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zenvironment_lightcon_offset, ((unsigned int)&(((ZENVIRONMENT *)0)->m_lLightCon) == 0x10));
 };
-#endif
 
 typedef char check_zenvironment_character_light_bit[(LIGHT_CHARACTER_LIGHT_BIT == 14) ? 1 : -1];
 

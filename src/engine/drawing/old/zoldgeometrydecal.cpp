@@ -59,9 +59,6 @@ void ZGeometryDecal::Flush() {
 
 // 0x0028277c: ZGeometryDecal::Init (32 bytes)
 void ZGeometryDecal::Init() {
-#if !defined(OPENBLOOD_TARGET_PS2)
-    ClearBoneDecals();
-#endif
     m_Active.m_lNrEntries = 0;
     m_DecalMarks.Reset();
 }
@@ -558,12 +555,3 @@ template ZDecalMark *znew_placement<ZDecalMark>(void *pMemory);
 
 // 0x00459ac8: ZFixedArray<ZDecalMark, 128>::Reset (56 bytes)
 template void ZFixedArray<ZDecalMark, 128>::Reset();
-
-#if !defined(OPENBLOOD_TARGET_PS2)
-template uint16 ZFixedArray<ZDecalMark, 128>::Count() const;
-template ZDecalMark *ZFixedArray<ZDecalMark, 128>::Add();
-template void ZFixedArray<ZDecalMark, 128>::Remove(ZDecalMark *pObject);
-template uint32 ZFixedArray<ZDecalMark, 128>::GetIndex(const ZDecalMark *pObject) const;
-template void ZFixedArray<ZDecalMark, 128>::InitializeFreeList();
-#endif
-

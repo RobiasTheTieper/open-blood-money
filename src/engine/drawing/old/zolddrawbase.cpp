@@ -1,6 +1,5 @@
 #include "engine/drawing/old/_ps2/zolddrawps2.h"
 #include "engine/drawing/old/zolddrawbase.h"
-#include "engine/system/scratchpad.h"
 #include "engine/system/minmax.h"
 #include "engine/system/debugbreak.h"
 #include "engine/system/sqrt.h"
@@ -2314,15 +2313,9 @@ float ZOldDrawBase::CalculateShadowIntensity(const ZBaseGeom *pLight, const ZBas
 }
 
 enum EShadowScratchpad {
-#if defined(OPENBLOOD_TARGET_PS2)
     SPR_SHADOW_LIST = 0x70000000,
-#endif
     SHADOW_LIST_BUFFER_SIZE = 0x1000
 };
-
-#if !defined(OPENBLOOD_TARGET_PS2)
-unsigned char *const SPR_SHADOW_LIST = g_Scratchpad;
-#endif
 
 enum {
     UNINITIALIZED_MEMORY_FILL = 0xcccccccc

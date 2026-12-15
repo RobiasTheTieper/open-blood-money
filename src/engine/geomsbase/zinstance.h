@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZINSTANCE_H
 #define OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZINSTANCE_H
 
+#include "openblood/layout.h"
+
 #include "engine/geomsbase/zgroup.h"
 
 struct ZInstanceLayoutCheck;
@@ -53,10 +55,8 @@ private:
 
 typedef char check_zinstance_size[(sizeof(void *) != 4 || (sizeof(ZInstance) == 0x50)) ? 1 : -1];
 typedef char check_zinstance_align[(sizeof(void *) != 4 || (__alignof__(ZInstance) == 4)) ? 1 : -1];
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZInstanceLayoutCheck {
-    typedef char check_zinstance_template_offset[((unsigned int)&(((ZInstance *)0)->m_rTemplate) == 0x4c) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zinstance_template_offset, ((unsigned int)&(((ZInstance *)0)->m_rTemplate) == 0x4c));
 };
-#endif
 
 #endif

@@ -103,14 +103,7 @@ void SClassInfoHolder::Validate(TypeID id, TypeID mask, unsigned int length) {
     uint32 n_required_bits = GetMaskWidth(n_subclasses);
     TypeID inc = 1 << length;
     length += n_required_bits;
-#if defined(OPENBLOOD_TARGET_PS2)
     mask = 0xffffffff >> -length;
-#else
-    // The EE's srl masks the shift count to five bits; the source relies on
-    // that when length is 0 (the count becomes 32). Spell the mask out so the
-    // host compiler cannot treat the shift as undefined.
-    mask = 0xffffffffu >> ((-static_cast<int32>(length)) & 31);
-#endif
     for (SClassInfoHolder *p = m_pFirstChild; p; p = p->m_pNext) {
         id += inc;
         p->Validate(id, mask, length);
@@ -394,14 +387,7 @@ void ZSysInterface::SRand(int32 lSeed, char *pSourceFile, int32 lLineNr) {
 
 // 0x0012cbac: ZSysInterface::Rand (36 bytes)
 int32 ZSysInterface::Rand(char *pSourceFile, int32 lLineNr) {
-#if defined(OPENBLOOD_TARGET_PS2)
     m_lRandSeed = m_lRandSeed * 0x10dcd + 1;
-#else
-    // The generator wraps on purpose; the EE multiplies with mult, whose low
-    // 32 bits are the same as an unsigned multiply. Signed overflow in C is
-    // undefined, so spell the wrap out for the host.
-    m_lRandSeed = static_cast<int32>(static_cast<uint32>(m_lRandSeed) * 0x10dcdu + 1u);
-#endif
     return (m_lRandSeed >> 8) & 0x7fff;
 }
 
@@ -883,4 +869,3 @@ uint32 SClassInfoHolder::GetMaskWidth(TypeID n) {
 
 // 0x0043b008: std::_Rb_tree<int, std::pair<int const, SClassInfoHolder>, std::_Select1st<std::pair<int const, SClassInfoHolder> >, std::less<int>, std::allocator<std::pair<int const, SClassInfoHolder> > >::_M_erase (100 bytes)
 // Emitted from the _Rb_tree/allocator instantiation above.
-

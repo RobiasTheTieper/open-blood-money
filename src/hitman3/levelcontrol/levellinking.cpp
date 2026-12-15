@@ -245,18 +245,7 @@ const char *ZLevelLinking::LevelNumToName(int32 lNum) {
 
 // 0x003dfca0: ZLevelLinking::LevelNameToNum (140 bytes)
 int32 ZLevelLinking::LevelNameToNum(const char *sName) {
-#if !defined(OPENBLOOD_TARGET_PS2)
-    if (!sName) {
-        return -1;
-    }
-#endif
-#if defined(OPENBLOOD_TARGET_PS2)
     for (int32 lNum = 0; s_asLevelname[lNum][NAME] != 0 && lNum < CAMPAIGN_LEVEL_COUNT; ++lNum) {
-#else
-    // The table has no empty terminator on the disc, and the original reads the
-    // row before it tests the bound, so it touches s_asLevelname[13] natively.
-    for (int32 lNum = 0; lNum < CAMPAIGN_LEVEL_COUNT && s_asLevelname[lNum][NAME] != 0; ++lNum) {
-#endif
         if (strcasecmp(sName, s_asLevelname[lNum][NAME]) == 0) {
             return lNum;
         }
@@ -266,21 +255,9 @@ int32 ZLevelLinking::LevelNameToNum(const char *sName) {
 
 // 0x003dfd2c: ZLevelLinking::LevelNameToStatNum (172 bytes)
 int32 ZLevelLinking::LevelNameToStatNum(const char *sName) {
-#if !defined(OPENBLOOD_TARGET_PS2)
-    // LevelNumToStatNum passes LevelNumToName's null for an unknown level.
-    if (!sName) {
-        return -1;
-    }
-#endif
     int32 lNum = 0;
     int32 lStatNum = 0;
-#if defined(OPENBLOOD_TARGET_PS2)
     for (; s_asLevelname[lNum][NAME] != 0; ++lNum) {
-#else
-    // Every row of the level table names a level, so the original's unterminated
-    // loop walks past s_asLevelname and reads whatever .data follows it.
-    for (; lNum < CAMPAIGN_LEVEL_COUNT && s_asLevelname[lNum][NAME] != 0; ++lNum) {
-#endif
         if (strcasecmp(sName, s_asLevelname[lNum][NAME]) == 0) {
             return lStatNum;
         }
@@ -856,4 +833,3 @@ void ZLevelLinking::SetLastCompletedLevelStats(const sStatStruct &stats) {
 void ZLevelLinking::GetLastCompletedLevelStats(sStatStruct &stats) {
     stats = m_Profile.GetHeader()->m_lastCompletedLevelStats;
 }
-

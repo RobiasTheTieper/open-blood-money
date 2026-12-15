@@ -46,14 +46,11 @@ static const char *HitmanControlDefs =
     "BocTest=tap(kb,t);"
     "Swap=tap(kb,q);"
     "WeaponStatus=tap(kb,b);"
-#if defined(OPENBLOOD_TARGET_PS2)
-    // Unread debug actions; the port's weapon quick keys use 1 to 4, as the
-    // PC version's map, which drops them.
+    // Unread debug actions.
     "Test1=tap(kb,1);"
     "Test2=tap(kb,2);"
     "Test3=tap(kb,3);"
     "Test4=tap(kb,4);"
-#endif
     "};";
 static const char *HitmanControlDefsDebug =
     "DebugAlways={};";

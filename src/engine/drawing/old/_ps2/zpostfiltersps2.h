@@ -2,6 +2,7 @@
 #define OPENBLOOD_INCLUDE_ENGINE_DRAWING_OLD__PS2_ZPOSTFILTERSPS2_H
 
 #include "openblood/engine_types.h"
+#include "openblood/layout.h"
 #include "engine/drawing/zpostfilters.h"
 
 class ZVifChain1;
@@ -62,6 +63,6 @@ public:
     unsigned char unknown_af82[0x7e];
 };
 
-typedef char check_zpostfilterps2_size[(sizeof(ZPostFilterPS2) == 0xb000) ? 1 : -1];
+OBM_LAYOUT_CHECK(check_zpostfilterps2_size, sizeof(ZPostFilterPS2) == 0xb000);
 
 #endif

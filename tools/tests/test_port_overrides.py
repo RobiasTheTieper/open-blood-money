@@ -14,17 +14,11 @@ import check_overrides  # noqa: E402
 
 
 class PortOverrides(unittest.TestCase):
-    def test_marked_definition(self):
-        # Of a PS2 definition and a portable one, the marked one is the game's
-        # function; the marker does not count towards its hash.
-        text = ("#if defined(OPENBLOOD_TARGET_PS2)\n"
-                "int F() {\n    return 1;\n}\n"
-                "#else\n"
-                "OBM_FN int F() {\n    return 2;\n}\n"
-                "#endif\n")
-        piece = check_overrides.function_text(text, "F")
-        self.assertIn("return 2;", piece)
-        self.assertEqual(check_overrides.unmarked(piece), "int F() {\n    return 2;\n}")
+    def test_marked_overload(self):
+        text = ("int F(int i) { return i; }\n"
+                "OBM_FN int F(float f) { return int(f); }\n")
+        piece = check_overrides.function_text(text, "F", "float f")
+        self.assertEqual(check_overrides.unmarked(piece), "int F(float f) { return int(f); }")
 
     def test_replacements_are_marked_and_current(self):
         out = io.StringIO()

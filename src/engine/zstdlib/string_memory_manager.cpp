@@ -20,31 +20,11 @@ void ZRTStringObject::operator delete(void *address) {
 // 0x00126c88: ZStringMemoryManager::ZStringMemoryManager (228 bytes)
 ZStringMemoryManager::ZStringMemoryManager(unsigned int buffer_size) {
     const uint32 real_buffer_size = buffer_size & ~m_Alignment;
-#if defined(OPENBLOOD_TARGET_PS2)
     const uint32 header_offset = sizeof(ZFreeFooter);
     m_Buffer = new char[real_buffer_size + header_offset + sizeof(ZFreeFooter)];
-#else
-    // ZFreeHeader (the marker of a free block) holds list pointers and needs
-    // 8-byte alignment natively. The footer itself stays four bytes: its last
-    // byte is m_NonZero, which the string terminator clears to mark the block
-    // as allocated, so the start of the first block is aligned instead and all
-    // block sizes are rounded to eight in Alloc.
-    const uint32 header_offset = 8;
-    // The singleton outlives the game heap when the port returns to the launcher.
-    static char buffer[StringBufferSize + header_offset + sizeof(ZFreeFooter)] __attribute__((aligned(__alignof__(ZFreeHeader))));
-    m_Buffer = buffer;
-#endif
     new (m_Buffer + header_offset + real_buffer_size) ZBufferTerminator;
     m_FreeList.m_Head.AddPrev(new (m_Buffer + header_offset) ZFreeHeader(real_buffer_size));
     new (m_Buffer) ZRTStringHeader(false, 0);
-#if !defined(OPENBLOOD_TARGET_PS2)
-    // Free reads the footer just before a block to find a free block before
-    // it. On the PS2 the zero header above is that footer for the first block;
-    // here the first block starts at 8, so the bytes before it are cleared too,
-    // or freeing the first block (handed out once the pool is nearly full)
-    // merges into garbage.
-    memset(m_Buffer, 0, header_offset);
-#endif
 }
 
 // 0x00126d6c: ZStringMemoryManager::~ZStringMemoryManager (268 bytes)
@@ -58,21 +38,13 @@ ZStringMemoryManager::~ZStringMemoryManager() {
         }
     }
     m_FreeList.UnlinkAll();
-#if defined(OPENBLOOD_TARGET_PS2)
     ::operator delete(m_Buffer);
-#endif
 }
 
 // 0x00126e78: ZStringMemoryManager::Alloc (332 bytes)
 ZRTStringObject *ZStringMemoryManager::Alloc(const char *string) {
     uint32 length = strlen(string) + 1;
-#if defined(OPENBLOOD_TARGET_PS2)
     uint32 size = Max<uint32>((length + sizeof(ZRTStringObject) + 3) & ~3u, 16u);
-#else
-    // ZFreeHeader (the block marker of a freed string) holds list pointers and
-    // needs 8-byte alignment; keep every block a multiple of eight.
-    uint32 size = Max<uint32>((length + sizeof(ZRTStringObject) + 7) & ~7u, 16u);
-#endif
     ZFreeHeader *block = FindFreeBlock(size);
     if (block) {
         void *address = block->Resize(size);
@@ -157,4 +129,3 @@ template const unsigned int &Max<unsigned int>(const unsigned int &, const unsig
 
 // 0x0043a4e8: ZList<ZRTStringObject, true, 0>::DeleteAll (100 bytes)
 template void ZList<ZRTStringObject, true, 0>::DeleteAll();
-

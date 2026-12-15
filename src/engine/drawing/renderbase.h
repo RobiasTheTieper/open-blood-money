@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_DRAWING_RENDERBASE_H
 #define OPENBLOOD_INCLUDE_ENGINE_DRAWING_RENDERBASE_H
 
+#include "openblood/layout.h"
+
 class ZBitmap;
 class ZBaseGeom;
 class ZLNKOBJ;
@@ -225,11 +227,9 @@ public:
 };
 
 // C++98 compatible compile-time checks for the historical compiler.
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zrender_size[(sizeof(ZRender) == 0x320) ? 1 : -1];
-typedef char check_zrender_align[(__alignof__(ZRender) == 8) ? 1 : -1];
-typedef char check_zrender_drawbase_offset[((unsigned int)&((ZRender *)0)->m_pRenderDraw == 0x2fc) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zrender_size, (sizeof(ZRender) == 0x320));
+OBM_LAYOUT_CHECK(check_zrender_align, (__alignof__(ZRender) == 8));
+OBM_LAYOUT_CHECK(check_zrender_drawbase_offset, ((unsigned int)&((ZRender *)0)->m_pRenderDraw == 0x2fc));
 
 class ZRagdollContainer;
 
@@ -344,9 +344,5 @@ public:
 // C++98 compatible compile-time checks against the historical compiler.
 typedef char check_zrenderbasedll_size[(sizeof(void *) != 4 || (sizeof(ZRenderBaseDll) == 0xc0)) ? 1 : -1];
 typedef char check_zrenderbasedll_align[(sizeof(void *) != 4 || (__alignof__(ZRenderBaseDll) == 4)) ? 1 : -1];
-
-#if !defined(OPENBLOOD_TARGET_PS2)
-void AddRenderFlipCallBack(void (*pCallBack)(void *pData), void *pData);
-#endif
 
 #endif

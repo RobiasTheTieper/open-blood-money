@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_BACKGROUND_FRISKBOX_H
 #define OPENBLOOD_INCLUDE_HITMAN3_BACKGROUND_FRISKBOX_H
 
+#include "openblood/layout.h"
+
 class ZAction;
 class ZBaseGeom;
 class ZFriskBox;
@@ -182,20 +184,18 @@ typedef char check_zfriskbox_align[(sizeof(void *) != 4 || (__alignof__(ZFriskBo
 
 // The storage members are private in the recovered class, so their offsets
 // are checked from a befriended probe. The operands are unevaluated.
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZFriskBoxLayoutCheck {
-    typedef char check_zfriskbox_xo_offset[(OPENBLOOD_MEMBER_OFFSET(ZFriskBox, m_vXOOffset) == 0x10) ? 1 : -1];
-    typedef char check_zfriskbox_guards_offset[(OPENBLOOD_MEMBER_OFFSET(ZFriskBox, m_rGuards) == 0x1c) ? 1 : -1];
-    typedef char check_zfriskbox_protecteddoor_offset[(OPENBLOOD_MEMBER_OFFSET(ZFriskBox, m_rProtectedDoor) == 0xc4) ? 1 : -1];
-    typedef char check_zfriskbox_suitcases_offset[(OPENBLOOD_MEMBER_OFFSET(ZFriskBox, m_AConfSuitCases) == 0xc8) ? 1 : -1];
-    typedef char check_zfriskbox_clothtracker_offset[(OPENBLOOD_MEMBER_OFFSET(ZFriskBox, m_rClothBundleTracker) == 0x1bc) ? 1 : -1];
-    typedef char check_zfriskbox_vars_offset[(OPENBLOOD_MEMBER_OFFSET(ZFriskBox, m_nVars) == 0x1d8) ? 1 : -1];
-    typedef char check_zfriskbox_scale_offset[(OPENBLOOD_MEMBER_OFFSET(ZFriskBox, m_vScale) == 0x1dc) ? 1 : -1];
-    typedef char check_zfriskbox_operation_offset[(OPENBLOOD_MEMBER_OFFSET(ZFriskBox, m_eOperation) == 0x1e8) ? 1 : -1];
-    typedef char check_zfriskbox_outerboxsize_offset[(OPENBLOOD_MEMBER_OFFSET(ZFriskBox, m_vOuterBoxSize) == 0x1ec) ? 1 : -1];
-    typedef char check_zfriskbox_bisize_offset[(OPENBLOOD_MEMBER_OFFSET(ZFriskBox, m_vBiSize) == 0x1f8) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zfriskbox_xo_offset, (OPENBLOOD_MEMBER_OFFSET(ZFriskBox, m_vXOOffset) == 0x10));
+    OBM_LAYOUT_CHECK(check_zfriskbox_guards_offset, (OPENBLOOD_MEMBER_OFFSET(ZFriskBox, m_rGuards) == 0x1c));
+    OBM_LAYOUT_CHECK(check_zfriskbox_protecteddoor_offset, (OPENBLOOD_MEMBER_OFFSET(ZFriskBox, m_rProtectedDoor) == 0xc4));
+    OBM_LAYOUT_CHECK(check_zfriskbox_suitcases_offset, (OPENBLOOD_MEMBER_OFFSET(ZFriskBox, m_AConfSuitCases) == 0xc8));
+    OBM_LAYOUT_CHECK(check_zfriskbox_clothtracker_offset, (OPENBLOOD_MEMBER_OFFSET(ZFriskBox, m_rClothBundleTracker) == 0x1bc));
+    OBM_LAYOUT_CHECK(check_zfriskbox_vars_offset, (OPENBLOOD_MEMBER_OFFSET(ZFriskBox, m_nVars) == 0x1d8));
+    OBM_LAYOUT_CHECK(check_zfriskbox_scale_offset, (OPENBLOOD_MEMBER_OFFSET(ZFriskBox, m_vScale) == 0x1dc));
+    OBM_LAYOUT_CHECK(check_zfriskbox_operation_offset, (OPENBLOOD_MEMBER_OFFSET(ZFriskBox, m_eOperation) == 0x1e8));
+    OBM_LAYOUT_CHECK(check_zfriskbox_outerboxsize_offset, (OPENBLOOD_MEMBER_OFFSET(ZFriskBox, m_vOuterBoxSize) == 0x1ec));
+    OBM_LAYOUT_CHECK(check_zfriskbox_bisize_offset, (OPENBLOOD_MEMBER_OFFSET(ZFriskBox, m_vBiSize) == 0x1f8));
 };
-#endif
 #undef OPENBLOOD_MEMBER_OFFSET
 
 class ZModifiableCloth : public ZSTDOBJ {

@@ -59,36 +59,9 @@ struct SCircSpotLightSetup {
 
 typedef char check_scircspotlightsetup_size[(sizeof(SCircSpotLightSetup) == 0x80) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 enum ELightScratchpad {
     SPR_LIGHT_BUFFER = 0x70000000
 };
-#else
-#include "engine/system/scratchpad.h"
-static unsigned char *const SPR_LIGHT_BUFFER = g_Scratchpad;
-
-enum EDot3LightShape {
-    DOT3_OMNI,
-    DOT3_CIRCULAR_SPOT,
-    DOT3_SQUARE_SPOT
-};
-
-struct SDot3Light {
-    EDot3LightShape shape;
-    V3 position;
-    V3 color;
-    float luminance;
-    float rangeScale;
-    float rangeOffset;
-    V3 axis;
-    float coneScale;
-    float coneOffset;
-    M33 projection;
-};
-
-void AddDot3Light(const SDot3Light &light, const float *position, const float *normal, float *direction, float *color);
-void SetDot3Environment(bool directional, const float *axis, const float *ambient, const float *direct, const float *normal, float *direction, float *color);
-#endif
 
 enum {
     LIGHT_BUFFER_ENTRIES = 0xc0

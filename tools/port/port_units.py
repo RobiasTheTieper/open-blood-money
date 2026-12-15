@@ -48,6 +48,7 @@ def port_units(config):
 
 
 def port_engine_sources():
+    # Compile the same NON_MATCHING bodies for the game and engine tests.
     replaced = load_port_config()["replaced_units"]
     sources = [unit["source"] for unit in all_units()
                if unit.get("original_assembly") and unit["source"] not in replaced]

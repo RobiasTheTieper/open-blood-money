@@ -9,8 +9,10 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from native_sources import NATIVE, native_source, prepare
 from port_units import ROOT, load_port_config, port_engine_sources, port_units
 
+PATCHED = ROOT / "build/port/status-patched"
 DIAGNOSTIC = re.compile(r"^(?P<file>[^:\s][^:]*):(?P<line>\d+):\d+: (?P<kind>error|fatal error): (?P<message>.*)$")
 QUOTED = re.compile(r"'[^']*'")
 NUMBER = re.compile(r"\b\d+\b")
@@ -25,12 +27,12 @@ def compile_command(config, source, target, syntax_only):
     command += config["cxx_flags"] if is_cxx else config["c_flags"]
     for define in config["defines"]:
         command.append(f"-D{define}")
-    command += ["-Isrc", "-w", "-ferror-limit=0", "-fno-color-diagnostics", "-fno-caret-diagnostics"]
+    command += [f"-I{NATIVE}", f"-I{PATCHED}", "-Isrc", "-w", "-ferror-limit=0", "-fno-color-diagnostics", "-fno-caret-diagnostics"]
     imgui = ROOT / f"tools/third_party/port/imgui-{config['imgui']['version']}"
     if imgui.exists():
         command += [f"-I{imgui}", f"-I{imgui}/backends"]
     command += ["-fsyntax-only"] if syntax_only else ["-c", "-o", os.devnull]
-    command.append(source)
+    command.append(str(native_source(source, PATCHED)))
     return command
 
 
@@ -130,6 +132,7 @@ def main():
     config = load_port_config()
     sources = arguments.units or port_units(config)
     engine_sources = [] if arguments.units else port_engine_sources()
+    prepare(PATCHED)
     results = run_all(config, sources + engine_sources, arguments.target, arguments.syntax_only, arguments.jobs)
     engine_results = {}
     for source in engine_sources:

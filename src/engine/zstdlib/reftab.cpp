@@ -78,11 +78,6 @@ void REFTAB::DeleteBlock(TabBlk *pTabBlk) {
 // 0x0011750c: REFTAB::NewBlock (32 bytes)
 TabBlk *REFTAB::NewBlock() {
     TabBlk *pBlock = static_cast<TabBlk *>(operator new(sizeof(TabBlk) + BlkSize * sizeof(REF)));
-#if !defined(OPENBLOOD_TARGET_PS2)
-    if (!pBlock) {
-        fprintf(stderr, "reftab: block allocation failed for %p (%d refs)\n", static_cast<const void *>(this), static_cast<int>(BlkSize));
-    }
-#endif
     return pBlock;
 }
 
@@ -367,23 +362,10 @@ void REFTAB::RunDelRef(RefRun *RRun) {
     if (EleCount) {
         void *LastPtr = reinterpret_cast<REF *>(TabBlockPtr + 1) + TabBlockPtr->_Cou;
         void *CurPtr = reinterpret_cast<REF *>(RRun->_RunPtr + 1) + RRun->_RunCou;
-#if defined(OPENBLOOD_TARGET_PS2)
         if (LastPtr != CurPtr)
             memcpy(CurPtr, LastPtr, EleSize << 2);
         else
             memset(CurPtr, 0x55, EleSize << 2);
-#else
-        // An entry is EleSize REF slots (Add, NewBlock); the original's byte
-        // count assumes 4-byte REFs. With 8-byte REFs the last entry moved
-        // into the hole lost the back half of its user data: a map icon kept
-        // the deleted entry's iIconIndex (SIconInstance's sits past the first
-        // 16 bytes), so people killed earlier showed as alive on the map again
-        // once another icon was removed.
-        if (LastPtr != CurPtr)
-            memcpy(CurPtr, LastPtr, EleSize * sizeof(REF));
-        else
-            memset(CurPtr, 0x55, EleSize * sizeof(REF));
-#endif
     }
     if (TabBlockPtr->_Cou == 0) {
         TabBlk *pBlock = TabBlockPtr;
@@ -932,15 +914,7 @@ void LINKREFTAB::DelRefPtr(REF *RefPtr) {
     if (!FreeStack) {
         CreateFreeStack();
     }
-#if defined(OPENBLOOD_TARGET_PS2)
     FreeStack->Add(reinterpret_cast<REF>(links));
-#else
-    // A full pool leaves CreateFreeStack with no stack; the entry is unlinked
-    // and cannot be reused, which is how the original degrades too.
-    if (FreeStack) {
-        FreeStack->Add(reinterpret_cast<REF>(links));
-    }
-#endif
     if (links->Prev) {
         links->Prev->Next = links->Next;
     } else {
@@ -964,13 +938,7 @@ void LINKREFTAB::RunDelRef(RefRun *RRun) {
     if (!FreeStack) {
         CreateFreeStack();
     }
-#if defined(OPENBLOOD_TARGET_PS2)
     FreeStack->Add(reinterpret_cast<REF>(links));
-#else
-    if (FreeStack) {
-        FreeStack->Add(reinterpret_cast<REF>(links));
-    }
-#endif
     if (RRun->_RunCou > 0) {
         RRun->_RunPtr = reinterpret_cast<TabBlk *>(links->Prev);
     } else {
@@ -1404,4 +1372,3 @@ int32 REFTAB::GetEleSize() const {
 REF REFTAB::operator[](int32 iIndex) const {
     return GetRefNr(iIndex);
 }
-

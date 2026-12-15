@@ -1,6 +1,5 @@
 #include "engine/enginedata/exchange_templates.h"
 #include "engine/zstdlib/zbasegeom.h"
-#include "engine/system/scratchpad.h"
 #include "engine/geomsbase/zstdobj.h"
 #include "engine/enginedata/enginegeomcontrol.h"
 #include "engine/enginedata/enginedatabase.h"
@@ -36,9 +35,7 @@ static const float EXIT_BOX_SIZE_SCALE = 2.75f;
 // The light list updates collect the geoms they find in the scratchpad and
 // filter them into the list user's catch buffer afterwards.
 enum ELightGeomScratchpad {
-#if defined(OPENBLOOD_TARGET_PS2)
     SPR_LIGHT_GEOM_LIST = 0x70000000,
-#endif
     LIGHT_GEOM_LIST_SIZE = 0x1000,
     LIGHT_GEOM_LIST_ELEMS = LIGHT_GEOM_LIST_SIZE / sizeof(void *)
 };
@@ -47,10 +44,6 @@ enum ELightGeomScratchpad {
 enum ELightListLimit {
     MAX_LIGHTS_PER_GEOM = 12
 };
-
-#if !defined(OPENBLOOD_TARGET_PS2)
-unsigned char *const SPR_LIGHT_GEOM_LIST = g_Scratchpad;
-#endif
 
 static inline ZBaseGeom **LightGeomScratchpad() {
     return reinterpret_cast<ZBaseGeom **>(SPR_LIGHT_GEOM_LIST);
@@ -73,27 +66,6 @@ template <class T>
 inline bool IsBaseGeomOfType(const ZBaseGeom *pBaseGeom) {
     return IsGeomType<T>(pBaseGeom);
 }
-
-#if !defined(OPENBLOOD_TARGET_PS2)
-// The four point/vector wrappers below are hand-written assembly in the
-// shipped build: they hand these helpers the point and vector components in
-// $f0 upward, park the return address in a $t register across the call, and
-// keep no stack frame (GetRootPoint's 0x10 frame holds only a saved $f30).
-// No parameter list puts a float in $f0, since a plain float list starts at
-// $f12, and no source form makes this compiler skip the $ra spill. The PS2
-// build takes them from fastbgeom.cpp; the bodies below are the C++ equivalent
-// for other targets.
-extern "C" void GetLocPos_Asm(const ZBaseGeom *pGeom, float *pOut, float fX, float fY, float fZ);
-extern "C" void GetLocPosVec_Asm(const ZBaseGeom *pGeom, float *pOut, float *pVec,
-    float fX, float fY, float fZ, float fVX, float fVY, float fVZ);
-extern "C" void GetRootVec_Asm(const ZBaseGeom *pGeom, float *pOut, float fX, float fY, float fZ);
-extern "C" void GetRootPoint_Asm(const ZBaseGeom *pGeom, float *pOut, float fX, float fY, float fZ);
-extern "C" void GetRootPointVect_Asm(const ZBaseGeom *pGeom, float *pOut, float *pVec,
-    float fX, float fY, float fZ, float fVX, float fVY, float fVZ);
-extern "C" void GetRootMatPos_Asm(const ZBaseGeom *pGeom, float *pMat, float *pPos,
-    float m6, float m7, float m8, float m3, float m4, float m5,
-    float m0, float m1, float m2, float p0, float p1, float p2);
-#endif
 
 // 0x0011b25c: ZBaseGeom::GetColiBits (8 bytes)
 uint32 ZBaseGeom::GetColiBits() const {
@@ -1030,24 +1002,6 @@ bool ZBaseGeom::CalcPrimCenSizeAlongMat(float *Cen1, float *Size1, float *mMat) 
     return g_pRenderDll->m_pPrimControl->CalcPrimCenSizeAlongMat(m_lPrim, Cen1, Size1, mMat, false);
 }
 
-// 0x0011d5ac: ZBaseGeom::GetRootMatPos (192 bytes)
-#if !defined(OPENBLOOD_TARGET_PS2)
-void ZBaseGeom::GetRootMatPos(float *m0, float *p0) const {
-    if (m_pParent)
-        GetRootMatPos_Asm(this, m0, p0, m0[6], m0[7], m0[8], m0[3], m0[4], m0[5],
-            m0[0], m0[1], m0[2], p0[0], p0[1], p0[2]);
-}
-#endif
-
-// 0x0011d66c: ZBaseGeom::GetRootTM (184 bytes)
-#if !defined(OPENBLOOD_TARGET_PS2)
-void ZBaseGeom::GetRootTM(float *RTMat, float *RTPos) const {
-    GetRootMatPos_Asm(m_pParent, RTMat, RTPos, m_mMat[6], m_mMat[7], m_mMat[8],
-        m_mMat[3], m_mMat[4], m_mMat[5], m_mMat[0], m_mMat[1], m_mMat[2],
-        m_vPos[0], m_vPos[1], m_vPos[2]);
-}
-#endif
-
 // 0x0011d724: ZBaseGeom::GetLocalMat (76 bytes)
 void ZBaseGeom::GetLocalMat(float *m0) const {
     float rootMat[9];
@@ -1062,16 +1016,6 @@ void ZBaseGeom::GetRootMat(float *m0) const {
     vsetzero(origin);
     GetRootMatPos(m0, origin);
 }
-
-// 0x0011d798: ZBaseGeom::GetLocalPoint (56 bytes)
-#if !defined(OPENBLOOD_TARGET_PS2)
-void ZBaseGeom::GetLocalPoint(float *v0) const {
-    if (!m_pParent)
-        return;
-    GetLocPos_Asm(this, v0, v0[0], v0[1], v0[2]);
-    return;
-}
-#endif
 
 // 0x0011d7d0: ZBaseGeom::GetLocalVect (140 bytes)
 void ZBaseGeom::GetLocalVect(float *v0) const {
@@ -1092,44 +1036,6 @@ void ZBaseGeom::GetLocalVect(float *v0) const {
         vmtmul(v0, pAncestor->m_mMat);
     }
 }
-
-// 0x0011d85c: ZBaseGeom::GetLocalPointVect (76 bytes)
-#if !defined(OPENBLOOD_TARGET_PS2)
-void ZBaseGeom::GetLocalPointVect(float *p0, float *v0) const {
-    if (!m_pParent)
-        return;
-    GetLocPosVec_Asm(this, p0, v0, p0[0], p0[1], p0[2], v0[0], v0[1], v0[2]);
-    return;
-}
-#endif
-
-// 0x0011d8a8: ZBaseGeom::GetRootPoint (68 bytes)
-#if !defined(OPENBLOOD_TARGET_PS2)
-void ZBaseGeom::GetRootPoint(float *v0) const {
-    if (!m_pParent)
-        return;
-    GetRootPoint_Asm(this, v0, v0[0], v0[1], v0[2]);
-    return;
-}
-#endif
-
-// 0x0011d8ec: ZBaseGeom::GetRootVect (56 bytes)
-#if !defined(OPENBLOOD_TARGET_PS2)
-void ZBaseGeom::GetRootVect(float *v0) const {
-    if (!m_pParent)
-        return;
-    GetRootVec_Asm(this, v0, v0[0], v0[1], v0[2]);
-    return;
-}
-#endif
-
-// 0x0011d924: ZBaseGeom::GetRootPointVect (88 bytes)
-#if !defined(OPENBLOOD_TARGET_PS2)
-void ZBaseGeom::GetRootPointVect(float *p0, float *v0) const {
-    if (m_pParent)
-        GetRootPointVect_Asm(this, p0, v0, p0[0], p0[1], p0[2], v0[0], v0[1], v0[2]);
-}
-#endif
 
 // 0x0011d97c: ZBaseGeom::Zvmmul (32 bytes)
 void ZBaseGeom::Zvmmul(float *v0) const {
@@ -2023,14 +1929,3 @@ template void ISerializerStream::Exchange<unsigned int>(const char *, unsigned i
 
 // 0x0043a18c: ISerializerStream::Exchange<unsigned int> (100 bytes)
 template void ISerializerStream::Exchange<unsigned int>(ZToken, unsigned int &);
-
-#if !defined(OPENBLOOD_TARGET_PS2)
-template <> void ISerializerStream::Exchange<REF>(ZToken token, REF &value) {
-    uint32 lValue = static_cast<uint32>(value);
-    Exchange(token, lValue);
-    value = lValue;
-}
-
-template void ISerializerStream::Exchange<REF>(const char *, REF &);
-#endif
-

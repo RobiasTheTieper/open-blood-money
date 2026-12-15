@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_ENGINEDATA_ENGINEDATABASE_H
 #define OPENBLOOD_INCLUDE_ENGINE_ENGINEDATA_ENGINEDATABASE_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/system/sysinterface.h"
 #include "engine/enginedata/enginegeomcontrol.h"
@@ -327,11 +329,9 @@ typedef char check_enginedatabase_align[(sizeof(void *) != 4 || (__alignof__(ZEn
 // with the standard null-object address idiom in compile-time array bounds.
 // The field is private, so the probe struct is a friend of the class.
 #define OPENBLOOD_MEMBER_OFFSET(type, member) ((unsigned int)&(((type *)0)->member))
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZEngineDataBaseLayoutCheck {
-    typedef char check_enginedatabase_runtime_offset[(OPENBLOOD_MEMBER_OFFSET(ZEngineDataBase, m_bRunTime) == 0xc8) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_enginedatabase_runtime_offset, (OPENBLOOD_MEMBER_OFFSET(ZEngineDataBase, m_bRunTime) == 0xc8));
 };
-#endif
 #undef OPENBLOOD_MEMBER_OFFSET
 
 struct ZTweak {

@@ -108,9 +108,6 @@ public:
     friend class ZOldViewBase;
     friend class ZOldViewPS2;
     friend class ZPostFilterPS2;
-#if !defined(OPENBLOOD_TARGET_PS2)
-    friend class ZPostFilterSDL;
-#endif
 
 private:
     ZOldDrawSortList<768> m_BloomSortList;

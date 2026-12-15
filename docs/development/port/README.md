@@ -38,7 +38,7 @@ The mobile builds produce unsigned arm64 packages under `build/release/`. Run `p
 
 - The matching build stays green. `make match` and `make test` pass with every port change.
 - Port-only code lives under `port/`. It mirrors IOI's platform split: where the engine has `system/_ps2/sysinterfaceps2.cpp`, the port adds `port/engine/system/_sdl/sysinterfacesdl.cpp`. The matching tools never see `port/`.
-- Edits to shared `src/` files are portability fixes that do not change PS2 code generation, verified by `make match`. Platform conditionals use one macro, `OPENBLOOD_TARGET_PS2`, which `tools/config/toolchain.json` passes to every matching compile. `OPENBLOOD_HOST_TEST` keeps its one job, the faked 32-bit layouts of the host unit test.
+- Keep the matching game in `src/`. Put native implementations, host ABI changes and behaviour overrides in `port/`. `OPENBLOOD_HOST_TEST` selects the small class substitutes used by the standalone host tests.
 - Where the engine exposes a virtual platform class (`ZSysInterface`, `ZSysFile`, `ZDllSound`, `ZSysInput`, `ZOldDrawBase`, `ZOldViewBase`, `ZRender`), the port adds one subclass, as the `_ps2` code does.
 - Port translation units that include engine headers include no C++ standard library headers. The engine's own containers (`src/common/zstl`) define `namespace std` themselves, and mixing them with libc++ in one translation unit will not compile. Port code uses C headers and SDL.
 - Build steps that need game data read it from the user's ISO or PC installation. The app icon contains a flattened render of the Silverballers. Its source mesh and textures are loaded from the user's game files when capturing the artwork.
@@ -73,11 +73,40 @@ These record how each part was built and what it approximates. They were written
 
 ### Shared source
 
-- `OPENBLOOD_TARGET_PS2`, passed by `tools/config/toolchain.json`, guards PS2-only code. The 32-bit layout checks and inline assembly sit behind it; native fallbacks test its absence; `OPENBLOOD_HOST_TEST` keeps only the host unit test's layout fakes.
+The matching build uses the original assembly by default. The port defines
+`NON_MATCHING` in `port/port.json`. This selects the C++ branches in the twelve
+engine assembly units under `src/` and the C++ bodies at `INCLUDE_ASM` sites.
+`tools/port/port_units.py` puts these twelve units in `openblood_port_engine`
+so the game and native tests link the same code. The host runtime supplies
+startup and exit in place of `crt0.cpp`.
+
+CMake runs `tools/port/native_sources.py` at configure time. Native code and tests
+resolve game files in this order.
+
+1. `port/native/` mirrors paths under `src/` for complete replacements such as
+   EE intrinsics, hardware routines and host C library headers.
+2. `port/patches/game/` contains unified diffs for local changes in shared
+   files, such as widening a pointer or reading a packed record. The script
+   copies only the affected files, normalizes CRLF and runs `git apply` in a
+   temporary directory. Successful copies go into `patched/` under the build
+   directory. CMake watches the patches and their original inputs.
+3. All other game files come directly from `src/`.
+
+For a new local change, edit a copy and create a unified diff with paths
+`a/engine/...` and `b/engine/...` relative to `src/`. Keep the diff with its
+subsystem. Reconfigure to test that the patch still applies. A failed patch
+stops configuration before the script publishes the new files. Whole function
+replacements use the [override mechanism](overrides.md).
+
+`OBM_LAYOUT_CHECK` in `src/openblood/layout.h` checks the original sizes,
+alignments and offsets at compile time. Checks stay alongside the types so
+they can access private fields. The host header under `port/native/openblood/`
+omits those EE-specific assertions. Native checks for host layouts stay active.
+
 - GCC's `<?` and `>?` are `ZMIN` and `ZMAX` (`engine/system/minmaxoperator.h`).
 - `openblood/crt.h` replaces about 550 hand-written C library declarations. Game units compile with `-nostdinc++`, because the game brings its own `namespace std`.
 - Explicit specializations carry `template<>`, dependent-base members are named, `Header`, `ActiveAnimation` and `ScriptEngine` each have one declaration, and read-only `strchr` results are `const char *`.
-- `fast_asin`, `fast_cos`, `fast_mod`, `qpul`, `mrot`, `vpul` and the MMI intrinsics have native C versions next to the EE assembly.
+- `fast_asin`, `fast_cos`, `fast_mod`, `qpul`, `mrot`, `vpul` and the MMI intrinsics use portable implementations from `port/patches/game/engine-zstdlib.patch` and `port/native/engine/system/_ps2/mmi.h`.
 - Release builds pass `-fno-delete-null-pointer-checks`: engine methods test `this` against null (`ZEventBase::Delete`), and clang removed those tests.
 - Plain `char` is signed on the EE and unsigned on Linux arm64, so the port always builds with `-fsigned-char`.
 

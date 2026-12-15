@@ -11,11 +11,7 @@ static char *g_pStoredStack = 0;
 static uint32 g_lStoredStackLength = 0;
 static void (*g_pFunction)();
 
-#if defined(OPENBLOOD_TARGET_PS2)
 char ZScheduledEvent::s_PoolAllocatorBuffer[0x1000 * sizeof(uintptr)];
-#else
-char __attribute__((aligned(16))) ZScheduledEvent::s_PoolAllocatorBuffer[0x1000 * sizeof(uintptr) * 4];
-#endif
 REF ZScheduledEvent::s_rEvent = 0;
 
 ZScheduledUpdate *ZScheduledUpdate::s_pScheduler = 0;
@@ -448,21 +444,6 @@ void ZScheduledUpdate::RemoveEvent(ZEventBase *pEvent) {
 
 // 0x0043d1ac: ZScheduledUpdate::SetEvent (8 bytes)
 void ZScheduledUpdate::SetEvent(ZEventBase *pEvent, ZScheduledEvent *pSchedEvent) {
-#if !defined(OPENBLOOD_TARGET_PS2)
-    // A reaped fork can outlive its event natively: the event buffer has
-    // already cleared the REF (ConvEventRefToPtr returns null), while the
-    // original's teardown order guarantees a live event here. There is nothing
-    // to clear on a dead event, and the null write would fault at
-    // m_pScheduleEvent's offset.
-    if (!pEvent) {
-        static bool s_bReported = false;
-        if (!s_bReported) {
-            s_bReported = true;
-            printf("scheduledevent: a reaped fork outlived its event\n");
-        }
-        return;
-    }
-#endif
     pEvent->m_pScheduleEvent = pSchedEvent;
 }
 
@@ -475,4 +456,3 @@ ZScheduledEvent *ZScheduledEvent::GetNextThread() {
 ZScheduledScript *ZScheduledScript::GetNextThread() {
     return static_cast<ZScheduledScript *>(m_pThread);
 }
-

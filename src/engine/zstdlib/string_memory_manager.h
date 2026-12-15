@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_ZSTDLIB_STRING_MEMORY_MANAGER_H
 #define OPENBLOOD_INCLUDE_ENGINE_ZSTDLIB_STRING_MEMORY_MANAGER_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/zstdlib/zrtstringobject.h"
 
@@ -52,13 +54,7 @@ struct ZBufferTerminator : ZBufferHeader {
 class ZStringMemoryManager {
 public:
     static const uint32 HashKeySize = 4096;
-#if defined(OPENBLOOD_TARGET_PS2)
     static const uint32 StringBufferSize = 65536;
-#else
-    // A string's header is 24 bytes on a 64-bit host against 12 on the PS2,
-    // so the pool doubles to hold as many strings.
-    static const uint32 StringBufferSize = 131072;
-#endif
     static const uint32 m_Alignment = 3;
     static const uint32 m_Mask = 0xfff;
 
@@ -88,17 +84,8 @@ private:
 
         char *Resize(uint32 size) {
             uint32 freeSize = GetSize();
-#if defined(OPENBLOOD_TARGET_PS2)
             if (freeSize < size + 16)
                 return 0;
-#else
-            // The remainder must hold this header and its footer. On a 64-bit
-            // host the header's two list pointers make it 24 bytes, so a
-            // 16-byte remainder would put the footer over the next pointer
-            // and corrupt the free list.
-            if (freeSize < size + ((sizeof(ZFreeHeader) + sizeof(ZFreeFooter) + 7) & ~7u))
-                return 0;
-#endif
             freeSize -= size;
             m_RefOrSize.m_Data = (freeSize & ZRefAndSize::FreeSizeMask) | ZRefAndSize::FreeBit;
             char *end = reinterpret_cast<char *>(this) + freeSize;
@@ -126,15 +113,13 @@ private:
     ZList<ZRTStringObject, true> m_HashTable[HashKeySize];
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZStringMemoryManagerChecks {
-    typedef char free_header_size[(sizeof(ZStringMemoryManager::ZFreeHeader) == 12) ? 1 : -1];
-    typedef char free_list_offset[((char *)&((ZStringMemoryManager *)0)->m_FreeList - (char *)0 == 4) ? 1 : -1];
-    typedef char hash_table_offset[((char *)&((ZStringMemoryManager *)0)->m_HashTable - (char *)0 == 12) ? 1 : -1];
-    typedef char hash_bucket_size[(sizeof(ZList<ZRTStringObject, true>) == 8) ? 1 : -1];
-    typedef char string_iterator_size[(sizeof(ZListIterator<ZRTStringObject>) == 4) ? 1 : -1];
+    OBM_LAYOUT_CHECK(free_header_size, (sizeof(ZStringMemoryManager::ZFreeHeader) == 12));
+    OBM_LAYOUT_CHECK(free_list_offset, ((char *)&((ZStringMemoryManager *)0)->m_FreeList - (char *)0 == 4));
+    OBM_LAYOUT_CHECK(hash_table_offset, ((char *)&((ZStringMemoryManager *)0)->m_HashTable - (char *)0 == 12));
+    OBM_LAYOUT_CHECK(hash_bucket_size, (sizeof(ZList<ZRTStringObject, true>) == 8));
+    OBM_LAYOUT_CHECK(string_iterator_size, (sizeof(ZListIterator<ZRTStringObject>) == 4));
 };
-typedef char check_zstringmemorymanager_size[(sizeof(ZStringMemoryManager) == 0x800c) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zstringmemorymanager_size, (sizeof(ZStringMemoryManager) == 0x800c));
 
 #endif

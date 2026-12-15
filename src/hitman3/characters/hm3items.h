@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_HM3ITEMS_H
 #define OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_HM3ITEMS_H
 
+#include "openblood/layout.h"
+
 #include "engine/serializerlib/ext_zmsg.h"
 #include "engine/zstdlib/zstackarray.h"
 #include "openblood/engine_types.h"
@@ -119,14 +121,12 @@ protected:
 typedef char check_zhm3itemweapon_size[(sizeof(void *) != 4 || (sizeof(ZHM3ItemWeapon) == 0x15c)) ? 1 : -1];
 typedef char check_zhm3itemweapon_align[(sizeof(void *) != 4 || (__alignof__(ZHM3ItemWeapon) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZHM3ItemWeaponLayoutCheck {
-    typedef char check_zhm3itemweapon_recoil_offset[((unsigned int)&(((ZHM3ItemWeapon *)0)->m_fRecoilValues) == 0xdc) ? 1 : -1];
-    typedef char check_zhm3itemweapon_clipbone_offset[((unsigned int)&(((ZHM3ItemWeapon *)0)->m_iClipBoneNr) == 0x10c) ? 1 : -1];
-    typedef char check_zhm3itemweapon_dualweapon_offset[((unsigned int)&(((ZHM3ItemWeapon *)0)->m_bDualWeapon) == 0x120) ? 1 : -1];
-    typedef char check_zhm3itemweapon_metakey_offset[((unsigned int)&(((ZHM3ItemWeapon *)0)->m_MetaKeyEvents) == 0x130) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zhm3itemweapon_recoil_offset, ((unsigned int)&(((ZHM3ItemWeapon *)0)->m_fRecoilValues) == 0xdc));
+    OBM_LAYOUT_CHECK(check_zhm3itemweapon_clipbone_offset, ((unsigned int)&(((ZHM3ItemWeapon *)0)->m_iClipBoneNr) == 0x10c));
+    OBM_LAYOUT_CHECK(check_zhm3itemweapon_dualweapon_offset, ((unsigned int)&(((ZHM3ItemWeapon *)0)->m_bDualWeapon) == 0x120));
+    OBM_LAYOUT_CHECK(check_zhm3itemweapon_metakey_offset, ((unsigned int)&(((ZHM3ItemWeapon *)0)->m_MetaKeyEvents) == 0x130));
 };
-#endif
 
 // ZHM3ItemTemplateWeapon extends the engine weapon template with the HM3
 // presentation and recoil data.
@@ -314,25 +314,23 @@ inline ZHM3ClipParticleControl *ZHM3ItemWeapon::GetReloadClipParticleControl() c
 typedef char check_zhm3itemtemplateweapon_size[(sizeof(void *) != 4 || (sizeof(ZHM3ItemTemplateWeapon) == 0x1a0)) ? 1 : -1];
 typedef char check_zhm3itemtemplateweapon_align[(sizeof(void *) != 4 || (__alignof__(ZHM3ItemTemplateWeapon) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZHM3ItemTemplateWeaponLayoutCheck {
-    typedef char check_zhm3itemtemplateweapon_aim_offset[((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_1stPersonAimId) == 0x15c) ? 1 : -1];
-    typedef char check_zhm3itemtemplateweapon_recoilid_offset[((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_1stPersonRecoilId) == 0x15e) ? 1 : -1];
-    typedef char check_zhm3itemtemplateweapon_itemtype_offset[((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_eHM3ItemType) == 0x160) ? 1 : -1];
-    typedef char check_zhm3itemtemplateweapon_clipparticle_offset[((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_pClipParticleControl) == 0x164) ? 1 : -1];
-    typedef char check_zhm3itemtemplateweapon_fireshell_offset[((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_pFireShellParticleControl) == 0x168) ? 1 : -1];
-    typedef char check_zhm3itemtemplateweapon_recoilrandom_offset[((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_eHM3RecoilRandom) == 0x16c) ? 1 : -1];
-    typedef char check_zhm3itemtemplateweapon_recoilx_offset[((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_fRecoilStrengthX) == 0x170) ? 1 : -1];
-    typedef char check_zhm3itemtemplateweapon_recoily_offset[((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_fRecoilStrengthY) == 0x174) ? 1 : -1];
-    typedef char check_zhm3itemtemplateweapon_scope_offset[((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_eScope) == 0x178) ? 1 : -1];
-    typedef char check_zhm3itemtemplateweapon_animnames_offset[((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_pAnimNameActorReload) == 0x17c) ? 1 : -1];
-    typedef char check_zhm3itemtemplateweapon_recognitiondistance_offset[((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->RecognitionDistance) == 0x18c) ? 1 : -1];
-    typedef char check_zhm3itemtemplateweapon_pelvisupdown_offset[((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_PelvisUpDown) == 0x190) ? 1 : -1];
-    typedef char check_zhm3itemtemplateweapon_pelvisfrontback_offset[((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_PelvisFrontBack) == 0x194) ? 1 : -1];
-    typedef char check_zhm3itemtemplateweapon_pelvisleftright_offset[((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_PelvisLeftRight) == 0x198) ? 1 : -1];
-    typedef char check_zhm3itemtemplateweapon_silencer_offset[((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_eSilencerType) == 0x19c) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplateweapon_aim_offset, ((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_1stPersonAimId) == 0x15c));
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplateweapon_recoilid_offset, ((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_1stPersonRecoilId) == 0x15e));
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplateweapon_itemtype_offset, ((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_eHM3ItemType) == 0x160));
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplateweapon_clipparticle_offset, ((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_pClipParticleControl) == 0x164));
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplateweapon_fireshell_offset, ((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_pFireShellParticleControl) == 0x168));
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplateweapon_recoilrandom_offset, ((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_eHM3RecoilRandom) == 0x16c));
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplateweapon_recoilx_offset, ((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_fRecoilStrengthX) == 0x170));
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplateweapon_recoily_offset, ((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_fRecoilStrengthY) == 0x174));
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplateweapon_scope_offset, ((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_eScope) == 0x178));
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplateweapon_animnames_offset, ((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_pAnimNameActorReload) == 0x17c));
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplateweapon_recognitiondistance_offset, ((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->RecognitionDistance) == 0x18c));
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplateweapon_pelvisupdown_offset, ((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_PelvisUpDown) == 0x190));
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplateweapon_pelvisfrontback_offset, ((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_PelvisFrontBack) == 0x194));
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplateweapon_pelvisleftright_offset, ((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_PelvisLeftRight) == 0x198));
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplateweapon_silencer_offset, ((unsigned int)&(((ZHM3ItemTemplateWeapon *)0)->m_eSilencerType) == 0x19c));
 };
-#endif
 
 enum EProperty {
     eNoProperties = 0,
@@ -399,12 +397,10 @@ protected:
 typedef char check_zhm3itemtemplate_size[(sizeof(void *) != 4 || (sizeof(ZHM3ItemTemplate) == 0x94)) ? 1 : -1];
 typedef char check_zhm3itemtemplate_align[(sizeof(void *) != 4 || (__alignof__(ZHM3ItemTemplate) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZHM3ItemTemplateLayoutCheck {
-    typedef char check_zhm3itemtemplate_itemtype_offset[((unsigned int)&(((ZHM3ItemTemplate *)0)->m_eHM3ItemType) == 0x74) ? 1 : -1];
-    typedef char check_zhm3itemtemplate_numbites_offset[((unsigned int)&(((ZHM3ItemTemplate *)0)->m_iNumBites) == 0x90) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplate_itemtype_offset, ((unsigned int)&(((ZHM3ItemTemplate *)0)->m_eHM3ItemType) == 0x74));
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplate_numbites_offset, ((unsigned int)&(((ZHM3ItemTemplate *)0)->m_iNumBites) == 0x90));
 };
-#endif
 
 struct ZHM3ItemLayoutCheck;
 
@@ -469,13 +465,11 @@ private:
 typedef char check_zhm3item_size[(sizeof(void *) != 4 || (sizeof(ZHM3Item) == 0x9c)) ? 1 : -1];
 typedef char check_zhm3item_align[(sizeof(void *) != 4 || (__alignof__(ZHM3Item) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZHM3ItemLayoutCheck {
-    typedef char check_zhm3item_ground_offset[((unsigned int)&(((ZHM3Item *)0)->m_pGround) == 0x84) ? 1 : -1];
-    typedef char check_zhm3item_properties_offset[((unsigned int)&(((ZHM3Item *)0)->m_ItemProperties) == 0x90) ? 1 : -1];
-    typedef char check_zhm3item_forceunpickable_offset[((unsigned int)&(((ZHM3Item *)0)->m_bForceUnpickable) == 0x98) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zhm3item_ground_offset, ((unsigned int)&(((ZHM3Item *)0)->m_pGround) == 0x84));
+    OBM_LAYOUT_CHECK(check_zhm3item_properties_offset, ((unsigned int)&(((ZHM3Item *)0)->m_ItemProperties) == 0x90));
+    OBM_LAYOUT_CHECK(check_zhm3item_forceunpickable_offset, ((unsigned int)&(((ZHM3Item *)0)->m_bForceUnpickable) == 0x98));
 };
-#endif
 
 struct ZHM3ItemTemplateContainerLayoutCheck;
 
@@ -522,12 +516,10 @@ protected:
 typedef char check_zhm3itemtemplatecontainer_size[(sizeof(void *) != 4 || (sizeof(ZHM3ItemTemplateContainer) == 0xb4)) ? 1 : -1];
 typedef char check_zhm3itemtemplatecontainer_align[(sizeof(void *) != 4 || (__alignof__(ZHM3ItemTemplateContainer) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZHM3ItemTemplateContainerLayoutCheck {
-    typedef char check_zhm3itemtemplatecontainer_itemtype_offset[((unsigned int)&(((ZHM3ItemTemplateContainer *)0)->m_eHM3ItemType) == 0x98) ? 1 : -1];
-    typedef char check_zhm3itemtemplatecontainer_actorholdidx_offset[((unsigned int)&(((ZHM3ItemTemplateContainer *)0)->m_nActorHoldAnimIdx) == 0xb0) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplatecontainer_itemtype_offset, ((unsigned int)&(((ZHM3ItemTemplateContainer *)0)->m_eHM3ItemType) == 0x98));
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplatecontainer_actorholdidx_offset, ((unsigned int)&(((ZHM3ItemTemplateContainer *)0)->m_nActorHoldAnimIdx) == 0xb0));
 };
-#endif
 
 struct ZHM3ItemContainerLayoutCheck;
 
@@ -569,12 +561,10 @@ private:
 typedef char check_zhm3itemcontainer_size[(sizeof(void *) != 4 || (sizeof(ZHM3ItemContainer) == 0xd0)) ? 1 : -1];
 typedef char check_zhm3itemcontainer_align[(sizeof(void *) != 4 || (__alignof__(ZHM3ItemContainer) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZHM3ItemContainerLayoutCheck {
-    typedef char check_zhm3itemcontainer_ground_offset[((unsigned int)&(((ZHM3ItemContainer *)0)->m_pGround) == 0xc8) ? 1 : -1];
-    typedef char check_zhm3itemcontainer_forceunpickable_offset[((unsigned int)&(((ZHM3ItemContainer *)0)->m_bForceUnpickable) == 0xcc) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zhm3itemcontainer_ground_offset, ((unsigned int)&(((ZHM3ItemContainer *)0)->m_pGround) == 0xc8));
+    OBM_LAYOUT_CHECK(check_zhm3itemcontainer_forceunpickable_offset, ((unsigned int)&(((ZHM3ItemContainer *)0)->m_bForceUnpickable) == 0xcc));
 };
-#endif
 
 struct ZHM3ItemTemplateAmmoLayoutCheck;
 
@@ -601,11 +591,9 @@ protected:
 typedef char check_zhm3itemtemplateammo_size[(sizeof(void *) != 4 || (sizeof(ZHM3ItemTemplateAmmo) == 0xa8)) ? 1 : -1];
 typedef char check_zhm3itemtemplateammo_align[(sizeof(void *) != 4 || (__alignof__(ZHM3ItemTemplateAmmo) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZHM3ItemTemplateAmmoLayoutCheck {
-    typedef char check_zhm3itemtemplateammo_itemtype_offset[((unsigned int)&(((ZHM3ItemTemplateAmmo *)0)->m_eHM3ItemType) == 0xa4) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplateammo_itemtype_offset, ((unsigned int)&(((ZHM3ItemTemplateAmmo *)0)->m_eHM3ItemType) == 0xa4));
 };
-#endif
 
 class ZHM3ItemAmmo : public ZItemAmmo {
 public:
@@ -675,12 +663,10 @@ private:
 typedef char check_zhm3itemtemplateammocustom_size[(sizeof(void *) != 4 || (sizeof(ZHM3ItemTemplateAmmoCustom) == 0xc0)) ? 1 : -1];
 typedef char check_zhm3itemtemplateammocustom_align[(sizeof(void *) != 4 || (__alignof__(ZHM3ItemTemplateAmmoCustom) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZHM3ItemTemplateAmmoCustomLayoutCheck {
-    typedef char check_zhm3itemtemplateammocustom_defaults_offset[((unsigned int)&(((ZHM3ItemTemplateAmmoCustom *)0)->m_DefaultValues) == 0xa8) ? 1 : -1];
-    typedef char check_zhm3itemtemplateammocustom_canpenetrate_offset[((unsigned int)&(((ZHM3ItemTemplateAmmoCustom *)0)->m_bCanPenetrate) == 0xbc) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplateammocustom_defaults_offset, ((unsigned int)&(((ZHM3ItemTemplateAmmoCustom *)0)->m_DefaultValues) == 0xa8));
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplateammocustom_canpenetrate_offset, ((unsigned int)&(((ZHM3ItemTemplateAmmoCustom *)0)->m_bCanPenetrate) == 0xbc));
 };
-#endif
 
 struct ZHM3ItemWeaponCustomTemplateLayoutCheck;
 
@@ -814,14 +800,12 @@ typedef char check_scustomweapondata_align[(__alignof__(ZHM3ItemWeaponCustomTemp
 typedef char check_zhm3itemweaponcustomtemplate_size[(sizeof(void *) != 4 || (sizeof(ZHM3ItemWeaponCustomTemplate) == 0x1fc)) ? 1 : -1];
 typedef char check_zhm3itemweaponcustomtemplate_align[(sizeof(void *) != 4 || (__alignof__(ZHM3ItemWeaponCustomTemplate) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZHM3ItemWeaponCustomTemplateLayoutCheck {
-    typedef char check_zhm3itemweaponcustomtemplate_upgrades_offset[((unsigned int)&(((ZHM3ItemWeaponCustomTemplate *)0)->m_pUpgrades) == 0x1a0) ? 1 : -1];
-    typedef char check_zhm3itemweaponcustomtemplate_customdata_offset[((unsigned int)&(((ZHM3ItemWeaponCustomTemplate *)0)->m_CustomData) == 0x1ac) ? 1 : -1];
-    typedef char check_zhm3itemweaponcustomtemplate_defaults_offset[((unsigned int)&(((ZHM3ItemWeaponCustomTemplate *)0)->m_DefaultValues) == 0x1c0) ? 1 : -1];
-    typedef char check_zhm3itemweaponcustomtemplate_hbanim_offset[((unsigned int)&(((ZHM3ItemWeaponCustomTemplate *)0)->m_CustomHBAnimHandle) == 0x1f8) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zhm3itemweaponcustomtemplate_upgrades_offset, ((unsigned int)&(((ZHM3ItemWeaponCustomTemplate *)0)->m_pUpgrades) == 0x1a0));
+    OBM_LAYOUT_CHECK(check_zhm3itemweaponcustomtemplate_customdata_offset, ((unsigned int)&(((ZHM3ItemWeaponCustomTemplate *)0)->m_CustomData) == 0x1ac));
+    OBM_LAYOUT_CHECK(check_zhm3itemweaponcustomtemplate_defaults_offset, ((unsigned int)&(((ZHM3ItemWeaponCustomTemplate *)0)->m_DefaultValues) == 0x1c0));
+    OBM_LAYOUT_CHECK(check_zhm3itemweaponcustomtemplate_hbanim_offset, ((unsigned int)&(((ZHM3ItemWeaponCustomTemplate *)0)->m_CustomHBAnimHandle) == 0x1f8));
 };
-#endif
 
 // The custom weapon's visible bones: entry count followed by the array.
 
@@ -905,15 +889,13 @@ protected:
 typedef char check_zhm3itemweaponcustom_size[(sizeof(void *) != 4 || (sizeof(ZHM3ItemWeaponCustom) == 0x1c0)) ? 1 : -1];
 typedef char check_zhm3itemweaponcustom_align[(sizeof(void *) != 4 || (__alignof__(ZHM3ItemWeaponCustom) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZHM3ItemWeaponCustomLayoutCheck {
-    typedef char check_zhm3itemweaponcustom_visiblebones_offset[((unsigned int)&(((ZHM3ItemWeaponCustom *)0)->m_VisibleBones) == 0x15c) ? 1 : -1];
-    typedef char check_zhm3itemweaponcustom_reloadboltaction_offset[((unsigned int)&(((ZHM3ItemWeaponCustom *)0)->m_pAnimReloadBoltAction) == 0x1b0) ? 1 : -1];
-    typedef char check_zhm3itemweaponcustom_reloaddoublecapmag_offset[((unsigned int)&(((ZHM3ItemWeaponCustom *)0)->m_pAnimReloadDoubleCapMag) == 0x1b4) ? 1 : -1];
-    typedef char check_zhm3itemweaponcustom_reloadbeltfeeding_offset[((unsigned int)&(((ZHM3ItemWeaponCustom *)0)->m_pAnimReloadBeltFeeding) == 0x1b8) ? 1 : -1];
-    typedef char check_zhm3itemweaponcustom_numreloads_offset[((unsigned int)&(((ZHM3ItemWeaponCustom *)0)->m_nNumOfReloads) == 0x1bc) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zhm3itemweaponcustom_visiblebones_offset, ((unsigned int)&(((ZHM3ItemWeaponCustom *)0)->m_VisibleBones) == 0x15c));
+    OBM_LAYOUT_CHECK(check_zhm3itemweaponcustom_reloadboltaction_offset, ((unsigned int)&(((ZHM3ItemWeaponCustom *)0)->m_pAnimReloadBoltAction) == 0x1b0));
+    OBM_LAYOUT_CHECK(check_zhm3itemweaponcustom_reloaddoublecapmag_offset, ((unsigned int)&(((ZHM3ItemWeaponCustom *)0)->m_pAnimReloadDoubleCapMag) == 0x1b4));
+    OBM_LAYOUT_CHECK(check_zhm3itemweaponcustom_reloadbeltfeeding_offset, ((unsigned int)&(((ZHM3ItemWeaponCustom *)0)->m_pAnimReloadBeltFeeding) == 0x1b8));
+    OBM_LAYOUT_CHECK(check_zhm3itemweaponcustom_numreloads_offset, ((unsigned int)&(((ZHM3ItemWeaponCustom *)0)->m_nNumOfReloads) == 0x1bc));
 };
-#endif
 
 struct ZHM3ItemTemplateBombLayoutCheck;
 
@@ -948,12 +930,10 @@ private:
 typedef char check_zhm3itemtemplatebomb_size[(sizeof(void *) != 4 || (sizeof(ZHM3ItemTemplateBomb) == 0x1b4)) ? 1 : -1];
 typedef char check_zhm3itemtemplatebomb_align[(sizeof(void *) != 4 || (__alignof__(ZHM3ItemTemplateBomb) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZHM3ItemTemplateBombLayoutCheck {
-    typedef char check_zhm3itemtemplatebomb_maxdamage_offset[((unsigned int)&(((ZHM3ItemTemplateBomb *)0)->m_fMaxDamage) == 0x1a0) ? 1 : -1];
-    typedef char check_zhm3itemtemplatebomb_effectgroup_offset[((unsigned int)&(((ZHM3ItemTemplateBomb *)0)->m_pEffectGroup) == 0x1b0) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplatebomb_maxdamage_offset, ((unsigned int)&(((ZHM3ItemTemplateBomb *)0)->m_fMaxDamage) == 0x1a0));
+    OBM_LAYOUT_CHECK(check_zhm3itemtemplatebomb_effectgroup_offset, ((unsigned int)&(((ZHM3ItemTemplateBomb *)0)->m_pEffectGroup) == 0x1b0));
 };
-#endif
 
 class ZHM3ItemBomb : public ZHM3ItemWeapon {
     friend struct cProperties;
@@ -1036,11 +1016,9 @@ private:
 typedef char check_zhm3clipparticlecontrol_size[(sizeof(void *) != 4 || (sizeof(ZHM3ClipParticleControl) == 0x6c)) ? 1 : -1];
 typedef char check_zhm3clipparticlecontrol_align[(sizeof(void *) != 4 || (__alignof__(ZHM3ClipParticleControl) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZHM3ClipParticleControlLayoutCheck {
-    typedef char check_zhm3clipparticlecontrol_clipnr_offset[((unsigned int)&(((ZHM3ClipParticleControl *)0)->m_iClipNr) == 0x68) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zhm3clipparticlecontrol_clipnr_offset, ((unsigned int)&(((ZHM3ClipParticleControl *)0)->m_iClipNr) == 0x68));
 };
-#endif
 
 struct ZHM3WeaponScopeLayoutCheck;
 
@@ -1074,12 +1052,10 @@ private:
 typedef char check_zhm3weaponscope_size[(sizeof(void *) != 4 || (sizeof(ZHM3WeaponScope) == 0x40)) ? 1 : -1];
 typedef char check_zhm3weaponscope_align[(sizeof(void *) != 4 || (__alignof__(ZHM3WeaponScope) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZHM3WeaponScopeLayoutCheck {
-    typedef char check_zhm3weaponscope_overlay_offset[((unsigned int)&(((ZHM3WeaponScope *)0)->m_pScopeOverlay) == 0x30) ? 1 : -1];
-    typedef char check_zhm3weaponscope_reddot_offset[((unsigned int)&(((ZHM3WeaponScope *)0)->m_pRedDotSightOverlay) == 0x3c) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zhm3weaponscope_overlay_offset, ((unsigned int)&(((ZHM3WeaponScope *)0)->m_pScopeOverlay) == 0x30));
+    OBM_LAYOUT_CHECK(check_zhm3weaponscope_reddot_offset, ((unsigned int)&(((ZHM3WeaponScope *)0)->m_pRedDotSightOverlay) == 0x3c));
 };
-#endif
 
 struct ZHM3ScopeDescriptorLayoutCheck;
 
@@ -1108,11 +1084,9 @@ private:
 typedef char check_zhm3scopedescriptor_size[(sizeof(void *) != 4 || (sizeof(ZHM3ScopeDescriptor) == 0x48)) ? 1 : -1];
 typedef char check_zhm3scopedescriptor_align[(sizeof(void *) != 4 || (__alignof__(ZHM3ScopeDescriptor) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZHM3ScopeDescriptorLayoutCheck {
-    typedef char check_zhm3scopedescriptor_viewport_offset[((unsigned int)&(((ZHM3ScopeDescriptor *)0)->m_fViewport1X) == 0x30) ? 1 : -1];
-    typedef char check_zhm3scopedescriptor_zoomlevel_offset[((unsigned int)&(((ZHM3ScopeDescriptor *)0)->m_nZoomLevel) == 0x44) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zhm3scopedescriptor_viewport_offset, ((unsigned int)&(((ZHM3ScopeDescriptor *)0)->m_fViewport1X) == 0x30));
+    OBM_LAYOUT_CHECK(check_zhm3scopedescriptor_zoomlevel_offset, ((unsigned int)&(((ZHM3ScopeDescriptor *)0)->m_nZoomLevel) == 0x44));
 };
-#endif
 
 #endif

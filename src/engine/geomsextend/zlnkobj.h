@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GEOMSEXTEND_ZLNKOBJ_H
 #define OPENBLOOD_INCLUDE_ENGINE_GEOMSEXTEND_ZLNKOBJ_H
 
+#include "openblood/layout.h"
+
 class CHUNK;
 class ZBaseGeom;
 class ZCastLnkObj;
@@ -335,25 +337,23 @@ private:
     bool m_bMetaKeyCallBacks;                     // 0x0f3
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zlnkobj_size[(sizeof(ZLNKOBJ) == 0xf4) ? 1 : -1];
-typedef char check_zlnkobj_align[(__alignof__(ZLNKOBJ) == 4) ? 1 : -1];
+OBM_LAYOUT_CHECK(check_zlnkobj_size, (sizeof(ZLNKOBJ) == 0xf4));
+OBM_LAYOUT_CHECK(check_zlnkobj_align, (__alignof__(ZLNKOBJ) == 4));
 
 // The pinned EE toolchain ships no <stddef.h>, so member offsets are checked
 // with the standard null-object address idiom in compile-time array bounds.
 #define OPENBLOOD_MEMBER_OFFSET(type, member) ((unsigned int)&(((type *)0)->member))
 struct ZLNKOBJLayoutCheck {
-    typedef char check_zlnkobj_templatenames_offset[(OPENBLOOD_MEMBER_OFFSET(ZLNKOBJ, m_TemplateNames) == 0x7c) ? 1 : -1];
-    typedef char check_zlnkobj_visionid_offset[(OPENBLOOD_MEMBER_OFFSET(ZLNKOBJ, m_iVisionID) == 0x68) ? 1 : -1];
-    typedef char check_zlnkobj_model_offset[(OPENBLOOD_MEMBER_OFFSET(ZLNKOBJ, m_Model) == 0x6c) ? 1 : -1];
-    typedef char check_zlnkobj_boneModify_offset[(OPENBLOOD_MEMBER_OFFSET(ZLNKOBJ, m_pBoneModify) == 0x84) ? 1 : -1];
-    typedef char check_zlnkobj_pelvisbone_offset[(OPENBLOOD_MEMBER_OFFSET(ZLNKOBJ, m_fPelvisBoneOffset) == 0xe8) ? 1 : -1];
-    typedef char check_zlnkobj_attachedto_offset[(OPENBLOOD_MEMBER_OFFSET(ZLNKOBJ, m_pAttachedTo) == 0xec) ? 1 : -1];
-    typedef char check_zlnkobj_posedanim_offset[(OPENBLOOD_MEMBER_OFFSET(ZLNKOBJ, m_pPoseAnim) == 0x10) ? 1 : -1];
-    typedef char check_zlnkobj_animsound_offset[(OPENBLOOD_MEMBER_OFFSET(ZLNKOBJ, m_AnimSound) == 0x54) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zlnkobj_templatenames_offset, (OPENBLOOD_MEMBER_OFFSET(ZLNKOBJ, m_TemplateNames) == 0x7c));
+    OBM_LAYOUT_CHECK(check_zlnkobj_visionid_offset, (OPENBLOOD_MEMBER_OFFSET(ZLNKOBJ, m_iVisionID) == 0x68));
+    OBM_LAYOUT_CHECK(check_zlnkobj_model_offset, (OPENBLOOD_MEMBER_OFFSET(ZLNKOBJ, m_Model) == 0x6c));
+    OBM_LAYOUT_CHECK(check_zlnkobj_boneModify_offset, (OPENBLOOD_MEMBER_OFFSET(ZLNKOBJ, m_pBoneModify) == 0x84));
+    OBM_LAYOUT_CHECK(check_zlnkobj_pelvisbone_offset, (OPENBLOOD_MEMBER_OFFSET(ZLNKOBJ, m_fPelvisBoneOffset) == 0xe8));
+    OBM_LAYOUT_CHECK(check_zlnkobj_attachedto_offset, (OPENBLOOD_MEMBER_OFFSET(ZLNKOBJ, m_pAttachedTo) == 0xec));
+    OBM_LAYOUT_CHECK(check_zlnkobj_posedanim_offset, (OPENBLOOD_MEMBER_OFFSET(ZLNKOBJ, m_pPoseAnim) == 0x10));
+    OBM_LAYOUT_CHECK(check_zlnkobj_animsound_offset, (OPENBLOOD_MEMBER_OFFSET(ZLNKOBJ, m_AnimSound) == 0x54));
 };
 #undef OPENBLOOD_MEMBER_OFFSET
-#endif
 
 #include "engine/geomsbase/zpropertyinfo.h"
 

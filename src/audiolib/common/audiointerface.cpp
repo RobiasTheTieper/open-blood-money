@@ -38,9 +38,6 @@ uint32 IAudioInterface::GetPackedAsIndex(const IAudioControllerType::ZPacked &_p
 }
 
 // 0x0044ea98: ZComponent<ZStandardComponentBase, ZComponentDescription<0u, ZComponentDefaultAllocator> >::~ZComponent (36 bytes)
-#if !defined(OPENBLOOD_TARGET_PS2)
-template ZComponent<ZStandardComponentBase, ZComponentDescription<0, ZComponentDefaultAllocator> >::~ZComponent();
-#endif
 // 0x0044eabc: ZComponent<ZStandardComponentBase, ZComponentDescription<0u, ZComponentDefaultAllocator> >::InitializeComponent (32 bytes)
 template <> void ZComponent<ZStandardComponentBase, ZComponentDescription<0, ZComponentDefaultAllocator> >::InitializeComponent() {
     ZComponentManager<ZStandardComponentBase>::Instance().Add(this);

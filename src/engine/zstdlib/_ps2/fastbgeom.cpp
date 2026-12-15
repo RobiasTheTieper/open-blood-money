@@ -1,5 +1,212 @@
-#if defined(OPENBLOOD_TARGET_PS2)
+#ifdef NON_MATCHING
+#include "engine/zstdlib/zbasegeom.h"
 
+static void ToParentPoint(const ZBaseGeom *pGeom, float *p) {
+    const float *m = pGeom->Mat();
+    const float *pos = pGeom->Pos();
+    float x = p[0];
+    float y = p[1];
+    float z = p[2];
+    p[0] = pos[0] + x * m[6] + y * m[3] + z * m[0];
+    p[1] = pos[1] + x * m[7] + y * m[4] + z * m[1];
+    p[2] = pos[2] + x * m[8] + y * m[5] + z * m[2];
+}
+
+static void ToParentVector(const ZBaseGeom *pGeom, float *v) {
+    const float *m = pGeom->Mat();
+    float x = v[0];
+    float y = v[1];
+    float z = v[2];
+    v[0] = x * m[6] + y * m[3] + z * m[0];
+    v[1] = x * m[7] + y * m[4] + z * m[1];
+    v[2] = x * m[8] + y * m[5] + z * m[2];
+}
+
+static void ToLocalPoint(const ZBaseGeom *pGeom, float *p) {
+    const float *m = pGeom->Mat();
+    const float *pos = pGeom->Pos();
+    float x = p[0] - pos[0];
+    float y = p[1] - pos[1];
+    float z = p[2] - pos[2];
+    p[0] = x * m[6] + y * m[7] + z * m[8];
+    p[1] = x * m[3] + y * m[4] + z * m[5];
+    p[2] = x * m[0] + y * m[1] + z * m[2];
+}
+
+static void ToLocalVector(const ZBaseGeom *pGeom, float *v) {
+    const float *m = pGeom->Mat();
+    float x = v[0];
+    float y = v[1];
+    float z = v[2];
+    v[0] = x * m[6] + y * m[7] + z * m[8];
+    v[1] = x * m[3] + y * m[4] + z * m[5];
+    v[2] = x * m[0] + y * m[1] + z * m[2];
+}
+
+static void ToParentMatrix(const ZBaseGeom *pGeom, float *mat) {
+    ToParentVector(pGeom, &mat[6]);
+    ToParentVector(pGeom, &mat[3]);
+    ToParentVector(pGeom, &mat[0]);
+}
+
+static void ToParentPosition(const ZBaseGeom *pGeom, float *p) {
+    const float *pos = pGeom->Pos();
+    ToParentVector(pGeom, p);
+    p[0] = pos[0] + p[0];
+    p[1] = pos[1] + p[1];
+    p[2] = pos[2] + p[2];
+}
+
+static void ToLocalPointFromRoot(const ZBaseGeom *pGeom, float *p) {
+    if (!pGeom->Parent()) {
+        return;
+    }
+    ToLocalPointFromRoot(pGeom->Parent(), p);
+    ToLocalPoint(pGeom, p);
+}
+
+static void ToLocalPointVectorFromRoot(const ZBaseGeom *pGeom, float *p, float *v) {
+    if (!pGeom->Parent()) {
+        return;
+    }
+    ToLocalPointVectorFromRoot(pGeom->Parent(), p, v);
+    ToLocalPoint(pGeom, p);
+    ToLocalVector(pGeom, v);
+}
+
+static void SetVector(float *v, float x, float y, float z) {
+    v[0] = x;
+    v[1] = y;
+    v[2] = z;
+}
+
+extern "C" void GetRootPoint_Asm(const ZBaseGeom *pGeom, float *pOut, float fX, float fY, float fZ) {
+    V3 p;
+    SetVector(p, fX, fY, fZ);
+    while (pGeom->Parent()) {
+        ToParentPoint(pGeom, p);
+        pGeom = pGeom->Parent();
+    }
+    SetVector(pOut, p[0], p[1], p[2]);
+}
+
+// The original exports two names for the same entry point.
+extern "C" void FastBGeom(const ZBaseGeom *pGeom, float *pOut, float fX, float fY, float fZ) {
+    GetRootPoint_Asm(pGeom, pOut, fX, fY, fZ);
+}
+
+extern "C" void GetRootVec_Asm(const ZBaseGeom *pGeom, float *pOut, float fX, float fY, float fZ) {
+    V3 v;
+    SetVector(v, fX, fY, fZ);
+    while (pGeom->Parent()) {
+        ToParentVector(pGeom, v);
+        pGeom = pGeom->Parent();
+    }
+    SetVector(pOut, v[0], v[1], v[2]);
+}
+
+extern "C" void GetRootPointVect_Asm(const ZBaseGeom *pGeom, float *pOut, float *pVec,
+    float fX, float fY, float fZ, float fVX, float fVY, float fVZ) {
+    V3 p;
+    V3 v;
+    SetVector(p, fX, fY, fZ);
+    SetVector(v, fVX, fVY, fVZ);
+    while (pGeom->Parent()) {
+        ToParentPoint(pGeom, p);
+        ToParentVector(pGeom, v);
+        pGeom = pGeom->Parent();
+    }
+    SetVector(pOut, p[0], p[1], p[2]);
+    SetVector(pVec, v[0], v[1], v[2]);
+}
+
+extern "C" void GetLocPos_Asm(const ZBaseGeom *pGeom, float *pOut, float fX, float fY, float fZ) {
+    V3 p;
+    SetVector(p, fX, fY, fZ);
+    ToLocalPointFromRoot(pGeom, p);
+    SetVector(pOut, p[0], p[1], p[2]);
+}
+
+extern "C" void GetLocPosVec_Asm(const ZBaseGeom *pGeom, float *pOut, float *pVec,
+    float fX, float fY, float fZ, float fVX, float fVY, float fVZ) {
+    V3 p;
+    V3 v;
+    SetVector(p, fX, fY, fZ);
+    SetVector(v, fVX, fVY, fVZ);
+    ToLocalPointVectorFromRoot(pGeom, p, v);
+    SetVector(pOut, p[0], p[1], p[2]);
+    SetVector(pVec, v[0], v[1], v[2]);
+}
+
+extern "C" void GetRootMatPos_Asm(const ZBaseGeom *pGeom, float *pMat, float *pPos,
+    float m6, float m7, float m8, float m3, float m4, float m5,
+    float m0, float m1, float m2, float p0, float p1, float p2) {
+    M33 mat;
+    V3 pos;
+    SetVector(&mat[6], m6, m7, m8);
+    SetVector(&mat[3], m3, m4, m5);
+    SetVector(&mat[0], m0, m1, m2);
+    SetVector(pos, p0, p1, p2);
+    if (pGeom) {
+        while (pGeom->Parent()) {
+            ToParentPosition(pGeom, pos);
+            ToParentMatrix(pGeom, mat);
+            pGeom = pGeom->Parent();
+        }
+    }
+    for (int i = 0; i < 9; i++) {
+        pMat[i] = mat[i];
+    }
+    SetVector(pPos, pos[0], pos[1], pos[2]);
+}
+
+// The original entry points pass floats in EE registers starting at $f0.
+// Keep the wrappers and their helpers on the same C++ calling convention.
+void ZBaseGeom::GetRootMatPos(float *m0, float *p0) const {
+    if (m_pParent)
+        GetRootMatPos_Asm(this, m0, p0, m0[6], m0[7], m0[8], m0[3], m0[4], m0[5],
+            m0[0], m0[1], m0[2], p0[0], p0[1], p0[2]);
+}
+
+void ZBaseGeom::GetRootTM(float *RTMat, float *RTPos) const {
+    GetRootMatPos_Asm(m_pParent, RTMat, RTPos, m_mMat[6], m_mMat[7], m_mMat[8],
+        m_mMat[3], m_mMat[4], m_mMat[5], m_mMat[0], m_mMat[1], m_mMat[2],
+        m_vPos[0], m_vPos[1], m_vPos[2]);
+}
+
+void ZBaseGeom::GetLocalPoint(float *v0) const {
+    if (!m_pParent)
+        return;
+    GetLocPos_Asm(this, v0, v0[0], v0[1], v0[2]);
+    return;
+}
+
+void ZBaseGeom::GetLocalPointVect(float *p0, float *v0) const {
+    if (!m_pParent)
+        return;
+    GetLocPosVec_Asm(this, p0, v0, p0[0], p0[1], p0[2], v0[0], v0[1], v0[2]);
+    return;
+}
+
+void ZBaseGeom::GetRootPoint(float *v0) const {
+    if (!m_pParent)
+        return;
+    GetRootPoint_Asm(this, v0, v0[0], v0[1], v0[2]);
+    return;
+}
+
+void ZBaseGeom::GetRootVect(float *v0) const {
+    if (!m_pParent)
+        return;
+    GetRootVec_Asm(this, v0, v0[0], v0[1], v0[2]);
+    return;
+}
+
+void ZBaseGeom::GetRootPointVect(float *p0, float *v0) const {
+    if (m_pParent)
+        GetRootPointVect_Asm(this, p0, v0, p0[0], p0[1], p0[2], v0[0], v0[1], v0[2]);
+}
+#else
 __asm__(
     ".text\n"
     ".set push\n"
@@ -564,163 +771,4 @@ __asm__(
     "    addiu $29, $29, 0x10\n"
     ".size _ZNK9ZBaseGeom16GetRootPointVectEPfS0_, . - _ZNK9ZBaseGeom16GetRootPointVectEPfS0_\n"
     ".set pop\n");
-
-#else
-
-#include "engine/zstdlib/zbasegeom.h"
-
-static void ToParentPoint(const ZBaseGeom *pGeom, float *p) {
-    const float *m = pGeom->Mat();
-    const float *pos = pGeom->Pos();
-    float x = p[0];
-    float y = p[1];
-    float z = p[2];
-    p[0] = pos[0] + x * m[6] + y * m[3] + z * m[0];
-    p[1] = pos[1] + x * m[7] + y * m[4] + z * m[1];
-    p[2] = pos[2] + x * m[8] + y * m[5] + z * m[2];
-}
-
-static void ToParentVector(const ZBaseGeom *pGeom, float *v) {
-    const float *m = pGeom->Mat();
-    float x = v[0];
-    float y = v[1];
-    float z = v[2];
-    v[0] = x * m[6] + y * m[3] + z * m[0];
-    v[1] = x * m[7] + y * m[4] + z * m[1];
-    v[2] = x * m[8] + y * m[5] + z * m[2];
-}
-
-static void ToLocalPoint(const ZBaseGeom *pGeom, float *p) {
-    const float *m = pGeom->Mat();
-    const float *pos = pGeom->Pos();
-    float x = p[0] - pos[0];
-    float y = p[1] - pos[1];
-    float z = p[2] - pos[2];
-    p[0] = x * m[6] + y * m[7] + z * m[8];
-    p[1] = x * m[3] + y * m[4] + z * m[5];
-    p[2] = x * m[0] + y * m[1] + z * m[2];
-}
-
-static void ToLocalVector(const ZBaseGeom *pGeom, float *v) {
-    const float *m = pGeom->Mat();
-    float x = v[0];
-    float y = v[1];
-    float z = v[2];
-    v[0] = x * m[6] + y * m[7] + z * m[8];
-    v[1] = x * m[3] + y * m[4] + z * m[5];
-    v[2] = x * m[0] + y * m[1] + z * m[2];
-}
-
-static void ToParentMatrix(const ZBaseGeom *pGeom, float *mat) {
-    ToParentVector(pGeom, &mat[6]);
-    ToParentVector(pGeom, &mat[3]);
-    ToParentVector(pGeom, &mat[0]);
-}
-
-static void ToParentPosition(const ZBaseGeom *pGeom, float *p) {
-    const float *pos = pGeom->Pos();
-    ToParentVector(pGeom, p);
-    p[0] = pos[0] + p[0];
-    p[1] = pos[1] + p[1];
-    p[2] = pos[2] + p[2];
-}
-
-static void ToLocalPointFromRoot(const ZBaseGeom *pGeom, float *p) {
-    if (!pGeom->Parent()) {
-        return;
-    }
-    ToLocalPointFromRoot(pGeom->Parent(), p);
-    ToLocalPoint(pGeom, p);
-}
-
-static void ToLocalPointVectorFromRoot(const ZBaseGeom *pGeom, float *p, float *v) {
-    if (!pGeom->Parent()) {
-        return;
-    }
-    ToLocalPointVectorFromRoot(pGeom->Parent(), p, v);
-    ToLocalPoint(pGeom, p);
-    ToLocalVector(pGeom, v);
-}
-
-static void SetVector(float *v, float x, float y, float z) {
-    v[0] = x;
-    v[1] = y;
-    v[2] = z;
-}
-
-extern "C" void GetRootPoint_Asm(const ZBaseGeom *pGeom, float *pOut, float fX, float fY, float fZ) {
-    V3 p;
-    SetVector(p, fX, fY, fZ);
-    while (pGeom->Parent()) {
-        ToParentPoint(pGeom, p);
-        pGeom = pGeom->Parent();
-    }
-    SetVector(pOut, p[0], p[1], p[2]);
-}
-
-extern "C" void GetRootVec_Asm(const ZBaseGeom *pGeom, float *pOut, float fX, float fY, float fZ) {
-    V3 v;
-    SetVector(v, fX, fY, fZ);
-    while (pGeom->Parent()) {
-        ToParentVector(pGeom, v);
-        pGeom = pGeom->Parent();
-    }
-    SetVector(pOut, v[0], v[1], v[2]);
-}
-
-extern "C" void GetRootPointVect_Asm(const ZBaseGeom *pGeom, float *pOut, float *pVec,
-    float fX, float fY, float fZ, float fVX, float fVY, float fVZ) {
-    V3 p;
-    V3 v;
-    SetVector(p, fX, fY, fZ);
-    SetVector(v, fVX, fVY, fVZ);
-    while (pGeom->Parent()) {
-        ToParentPoint(pGeom, p);
-        ToParentVector(pGeom, v);
-        pGeom = pGeom->Parent();
-    }
-    SetVector(pOut, p[0], p[1], p[2]);
-    SetVector(pVec, v[0], v[1], v[2]);
-}
-
-extern "C" void GetLocPos_Asm(const ZBaseGeom *pGeom, float *pOut, float fX, float fY, float fZ) {
-    V3 p;
-    SetVector(p, fX, fY, fZ);
-    ToLocalPointFromRoot(pGeom, p);
-    SetVector(pOut, p[0], p[1], p[2]);
-}
-
-extern "C" void GetLocPosVec_Asm(const ZBaseGeom *pGeom, float *pOut, float *pVec,
-    float fX, float fY, float fZ, float fVX, float fVY, float fVZ) {
-    V3 p;
-    V3 v;
-    SetVector(p, fX, fY, fZ);
-    SetVector(v, fVX, fVY, fVZ);
-    ToLocalPointVectorFromRoot(pGeom, p, v);
-    SetVector(pOut, p[0], p[1], p[2]);
-    SetVector(pVec, v[0], v[1], v[2]);
-}
-
-extern "C" void GetRootMatPos_Asm(const ZBaseGeom *pGeom, float *pMat, float *pPos,
-    float m6, float m7, float m8, float m3, float m4, float m5,
-    float m0, float m1, float m2, float p0, float p1, float p2) {
-    M33 mat;
-    V3 pos;
-    SetVector(&mat[6], m6, m7, m8);
-    SetVector(&mat[3], m3, m4, m5);
-    SetVector(&mat[0], m0, m1, m2);
-    SetVector(pos, p0, p1, p2);
-    if (pGeom) {
-        while (pGeom->Parent()) {
-            ToParentPosition(pGeom, pos);
-            ToParentMatrix(pGeom, mat);
-            pGeom = pGeom->Parent();
-        }
-    }
-    for (int i = 0; i < 9; i++) {
-        pMat[i] = mat[i];
-    }
-    SetVector(pPos, pos[0], pos[1], pos[2]);
-}
-
 #endif

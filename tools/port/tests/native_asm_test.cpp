@@ -1,4 +1,7 @@
 #include "engine/zstdlib/zmath.h"
+#include "engine/zstdlib/zbasegeom.h"
+#include "engine/drawing/old/_ps2/zoldviewps2.h"
+#include "engine/drawing/old/_ps2/zpostfiltersps2.h"
 #include "engine/drawing/zbonemodifybase.h"
 #include "engine/fysix/cloth.h"
 #include "engine/geomsbase/zparticlebox.h"
@@ -35,6 +38,17 @@ extern "C" void ZBoneModifyBase_CalcShadowProjectPlane(const SBoneShadowProjectA
 extern "C" void OctreeCompiled_CheckCube(SRecurseInfoCompiled *pInfo, CheckCubeAsm *pCube);
 extern "C" bool CheckLineOct(SRecurseInfoCompiled *pInfo, const float *pA, const float *pB, const int *pBox);
 extern "C" const SSpriteArrayElementParticle *ParticleCalc(const SSpriteArrayElementParticle *pSprites, void *pDest, uint32 lNrSprites, uint64 lExtraUnpack);
+
+extern "C" int RainSplashCalcVisi(RainArgsAsm *, uint32);
+extern "C" void CalculateRainPaletteAsm(uint32 *, const uint8 *, float, float);
+extern "C" void MergePalette(uint8 *, uint32 *);
+extern "C" void CopyPalette(uint8 *, const uint8 *);
+extern "C" void PrepareForTransfer(uint32 *, ZPostFilterPS2::ZPalette *, const uint8 *);
+extern "C" void CalcBlurPalette(uint32 *, float, float, float, float);
+extern "C" uint32 IsDefaultPaletteAsm(const uint32 *, const uint32 *, const uint32 *);
+extern "C" void BlendZPaletteAsm(uint16 *, const uint8 *, uint16);
+extern "C" void BlendZPaletteFinish(uint8 *, const uint16 *);
+extern "C" void MixPaletteDepth(uint8 *, const uint8 *, uint32);
 
 static int g_iChecks = 0;
 static int g_iFailures = 0;
@@ -869,7 +883,129 @@ static void TestPackedWords() {
     Check(static_cast<uint32>(GenQuadruple(-200, 256, -10, 1.9f)) == 0x80ff0001u, "signed high byte and saturated unsigned channels");
 }
 
+static void TestPalettes() {
+    uint32 blue[256], green[256], red[256], out[256];
+    uint8 swizzle[256], rgb[256 * 9] = {}, copy[256];
+    ZPostFilterPS2::ZPalette palette;
+    for (uint32 i = 0; i < 256; i++) {
+        red[i] = i;
+        green[i] = i << 8;
+        blue[i] = i << 16;
+        swizzle[i] = (i + 19) & 255;
+        palette.m_Palette[i] = i * 0x01010101u;
+        rgb[i * 9] = i;
+        rgb[i * 9 + 3] = 255 - i;
+        rgb[i * 9 + 6] = 42;
+    }
+    Check(IsDefaultPaletteAsm(blue, green, red) == 1, "identity RGB channels");
+    blue[255]++;
+    Check(!IsDefaultPaletteAsm(blue, green, red), "last blue entry includes low bits");
+    blue[255]--;
+    green[127]--;
+    Check(!IsDefaultPaletteAsm(blue, green, red), "modified green entry");
+    green[127]++;
+    red[0]++;
+    Check(!IsDefaultPaletteAsm(blue, green, red), "first red entry");
+    PrepareForTransfer(out, &palette, swizzle);
+    for (int i = 0; i < 256; i++)
+        Check(out[swizzle[i]] == palette.m_Palette[i], "palette scatters into swizzled slots");
+    MergePalette(rgb, out);
+    Check(out[0] == 0x2aff00 && out[255] == 0x2a00ff, "merge interleaved RGB channels");
+    CopyPalette(copy, swizzle);
+    Check(memcmp(copy, swizzle, sizeof(copy)) == 0, "copy entire palette");
+    CalculateRainPaletteAsm(out, swizzle, 0.0f, 1.5f);
+    Check(out[swizzle[1]] == 0x01010101 && out[swizzle[170]] == 0xffffffffu
+        && out[swizzle[255]] == 0xffffffffu, "rain truncates, saturates and swizzles");
+    CalculateRainPaletteAsm(out, swizzle, 1.0f, 0.0f);
+    Check(out[swizzle[0]] == 0xffffffffu && out[swizzle[255]] == 0, "descending rain ramp");
+    CalcBlurPalette(out, -1.0f, 2.0f, 0.5f, 0.5f);
+    Check(out[0] == 0 && out[1] == 0 && out[2] == 0x80808080u && out[255] == 0xffffffffu,
+        "blur skips zero, truncates and caps bright entries");
+    uint16 temp[256];
+    BlendZPaletteAsm(temp, swizzle, 1025);
+    BlendZPaletteFinish(copy, temp);
+    Check(temp[0] == 19 * 1024 && copy[0] == 76 && temp[100] == 65534 && copy[100] == 255,
+        "depth blend halves odd amounts before signed saturation and doubling");
+    memset(copy, 12, sizeof(copy));
+    MixPaletteDepth(copy, swizzle, 16384);
+    Check(copy[0] == 12 && copy[100] == 59, "depth mix retains larger byte");
+    MixPaletteDepth(copy, swizzle, 0xffff);
+    Check(copy[100] == 59, "depth mix uses signed 16-bit scale");
+}
+
+static void TestSplashVisibility() {
+    float planes[24] = {};
+    for (int i = 0; i < 6; i++)
+        planes[4 * i + 3] = -1;
+    planes[0] = 1;
+    planes[3] = 0;
+    const int16 vertices[] = { 0, 3, 5, 1, 0, 0, -2, 2, 1 };
+    const uint8 indices[] = { 0, 1, 0, 1, 2, 0 };
+    const float scale[] = { 2, 3, 4, 0, -1, 2 };
+    SplashSeed seeds[2] = { { 1, 2, 3 }, { 4, 5, 6 } };
+    ZSplashTriangle tris[2] = {};
+    RainArgsAsm args = { planes, indices, scale, vertices, tris, seeds, 0, 0, seeds, sizeof(SplashSeed) };
+    Check(RainSplashCalcVisi(&args, 2) == 1, "coplanar splash rejected, crossing triangle retained");
+    Check(args.uSeed == 0xec76ec76u && seeds[0].lSeed2 == 0x36ca3f71u, "rejected splashes advance seed");
+    Check(tris[0].m_p0[0] == 2 && tris[0].m_p1[0] == -4 && tris[0].m_p2[2] == 22,
+        "visible splash vertices are unpacked in index order and compacted");
+    Check(tris[0].m_lSeed0 == 5 && tris[0].m_lSeed1 == 6 && tris[0].m_lSeed2 == args.uSeed,
+        "splash uses updated history when output aliases input");
+    SplashSeed paused = {};
+    args.pDestSeed = &paused;
+    args.lSeedStep = 0;
+    args.lTotal = 511;
+    args.uSeed = 32;
+    planes[3] = -10;
+    Check(RainSplashCalcVisi(&args, 2) == 1 && args.uSeed == 0x36ca3fb1u, "stop at 512, rotate by zero");
+    Check(paused.lSeed2 == args.uSeed && tris[0].m_lSeed2 == 0x36ca3f71u && seeds[0].lSeed0 == 2,
+        "paused splash preserves the input history");
+    planes[23] = 1;
+    args.lTotal = 0;
+    Check(RainSplashCalcVisi(&args, 2) == 0 && tris[0].m_lSeed0 == 5,
+        "sixth plane rejects after writing the seeds");
+}
+
+// The assembly test links the geometry routines without the scene manager.
+ZBaseGeom::ZBaseGeom() : m_pParent(0) {
+    SetIdentity(m_mMat);
+    m_vPos[0] = m_vPos[1] = m_vPos[2] = 0;
+}
+ZBaseGeom::~ZBaseGeom() {}
+
+static void TestGeometryChain() {
+    ZBaseGeom root, parent, child;
+    root.m_vPos[0] = 100;
+    parent.m_pParent = &root;
+    parent.m_vPos[0] = 5;
+    parent.m_mMat[6] = parent.m_mMat[4] = 0;
+    parent.m_mMat[7] = 1;
+    parent.m_mMat[3] = -1;
+    child.m_pParent = &parent;
+    child.m_vPos[0] = 2;
+    V3 p = { 4, 1, 0 }, v = { 1, 0, 0 };
+    child.GetRootPointVect(p, v);
+    Check(p[0] == 4 && p[1] == 6 && v[0] == 0 && v[1] == 1, "parent order and root exclusion");
+    child.GetLocalPointVect(p, v);
+    Check(p[0] == 4 && p[1] == 1 && v[0] == 1 && v[1] == 0, "inverse point and vector");
+    child.GetRootPoint(p);
+    child.GetRootVect(v);
+    Check(p[0] == 4 && p[1] == 6 && v[1] == 1, "individual geometry entry points");
+    child.GetLocalPoint(p);
+    Check(p[0] == 4 && p[1] == 1, "inverse point");
+    M33 m;
+    child.GetRootTM(m, p);
+    Check(p[0] == 5 && p[1] == 2 && m[7] == 1, "root transform includes child translation");
+    SetIdentity(m);
+    p[0] = p[1] = 0;
+    child.GetRootMatPos(m, p);
+    Check(p[0] == 5 && p[1] == 2 && m[3] == -1, "root matrix and position");
+}
+
 int main() {
+    TestPalettes();
+    TestSplashVisibility();
+    TestGeometryChain();
     TestBoneMatrices();
     TestDot3Lights();
     TestPackedWords();

@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_COLLISION_OLD_ZCOLLISIONBASEOLD_H
 #define OPENBLOOD_INCLUDE_ENGINE_COLLISION_OLD_ZCOLLISIONBASEOLD_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/collision/old/zcollisionboxold.h"
 #include "openblood/eglobaltreetype.h"
@@ -55,12 +57,10 @@ typedef char check_zrawstrip_align[(__alignof__(ZRawStrip) == 0x8) ? 1 : -1];
 // The pinned EE toolchain ships no <stddef.h>, so member offsets are checked
 // with the standard null-object address idiom in compile-time array bounds.
 #define OPENBLOOD_MEMBER_OFFSET(type, member) ((unsigned int)&(((type *)0)->member))
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zrawstrip_length_offset[(OPENBLOOD_MEMBER_OFFSET(ZRawStrip, m_lLength) == 0x00) ? 1 : -1];
-typedef char check_zrawstrip_trianglestart_offset[(OPENBLOOD_MEMBER_OFFSET(ZRawStrip, m_lTriangleStartNr) == 0x04) ? 1 : -1];
-typedef char check_zrawstrip_hitcache_offset[(OPENBLOOD_MEMBER_OFFSET(ZRawStrip, m_HitCache) == 0x08) ? 1 : -1];
-typedef char check_zrawstrip_basegeom_offset[(OPENBLOOD_MEMBER_OFFSET(ZRawStrip, m_pBaseGeom) == 0x10) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zrawstrip_length_offset, (OPENBLOOD_MEMBER_OFFSET(ZRawStrip, m_lLength) == 0x00));
+OBM_LAYOUT_CHECK(check_zrawstrip_trianglestart_offset, (OPENBLOOD_MEMBER_OFFSET(ZRawStrip, m_lTriangleStartNr) == 0x04));
+OBM_LAYOUT_CHECK(check_zrawstrip_hitcache_offset, (OPENBLOOD_MEMBER_OFFSET(ZRawStrip, m_HitCache) == 0x08));
+OBM_LAYOUT_CHECK(check_zrawstrip_basegeom_offset, (OPENBLOOD_MEMBER_OFFSET(ZRawStrip, m_pBaseGeom) == 0x10));
 #undef OPENBLOOD_MEMBER_OFFSET
 
 struct STempStrips;

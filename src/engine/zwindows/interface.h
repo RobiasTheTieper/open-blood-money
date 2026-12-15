@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_ZWINDOWS_INTERFACE_H
 #define OPENBLOOD_INCLUDE_ENGINE_ZWINDOWS_INTERFACE_H
 
+#include "openblood/layout.h"
+
 #include "engine/geomsbase/zstdobj.h"
 #include "engine/geomsbase/zgroup.h"
 #include "engine/geomsbase/zlist.h"
@@ -182,13 +184,11 @@ private:
 // Compile-time layout checks for the protected recovered fields. The null
 // object address is never evaluated; it only appears in an unevaluated
 // expression, following the layout checks used by the base headers.
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZWINOBJLayoutProbe {
-    typedef char check_size[(sizeof(ZWINOBJ) == 0x88) ? 1 : -1];
-    typedef char check_align[(__alignof__(ZWINOBJ) == 4) ? 1 : -1];
-    typedef char check_priority_offset[((unsigned int)&((ZWINOBJ *)0)->m_iPriority == 0x83) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_size, (sizeof(ZWINOBJ) == 0x88));
+    OBM_LAYOUT_CHECK(check_align, (__alignof__(ZWINOBJ) == 4));
+    OBM_LAYOUT_CHECK(check_priority_offset, ((unsigned int)&((ZWINOBJ *)0)->m_iPriority == 0x83));
 };
-#endif
 
 inline bool IsWinObj(ZBaseGeom *pBase) {
     return IsGeomType<ZWINOBJ>(pBase);

@@ -4,11 +4,7 @@
 
 ZPoolAllocator ZLnkAction::s_LinkActionPool(ZLnkAction::s_LinkActionBuffer, sizeof(ZLnkAction::s_LinkActionBuffer),
     "ZLnkAction::s_LinkActionPool", false);
-#if defined(OPENBLOOD_TARGET_PS2)
 char ZLnkAction::s_LinkActionBuffer[0x2000 * sizeof(uintptr)];
-#else
-char __attribute__((aligned(16))) ZLnkAction::s_LinkActionBuffer[0x2000 * sizeof(uintptr) * 4];
-#endif
 
 // 0x001ac534: ZLnkAction::GetActionId (8 bytes)
 uint32 ZLnkAction::GetActionId() const {
@@ -164,4 +160,3 @@ bool ZLnkAction::AnimEnd(Animation::ActiveAnimation *pBoneAnim) {
 bool ZLnkAction::SupportsLoadSave() const {
     return false;
 }
-

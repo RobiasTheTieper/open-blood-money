@@ -247,9 +247,6 @@ public:
     ~ZPath();
     ZDataRef AddVertex(const float *vPos);
     void AddRef(ZDataRef ref);
-#if !defined(OPENBLOOD_TARGET_PS2)
-    bool InsertDoor(int index, int node, int link, float x, float z);
-#endif
     EPathWayActions GetAction(int i) const;
     void GetPosition(int i, float *vPos) const;
     void GetEndPosition(float *vPos) const;

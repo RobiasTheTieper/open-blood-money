@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZSTDOBJ_H
 #define OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZSTDOBJ_H
 
+#include "openblood/layout.h"
+
 #include "engine/geomsbase/zgeom.h"
 
 // Category of bound tree a scene object participates in. The enum is shared
@@ -58,9 +60,7 @@ struct ZSTDOBJAlignmentProbe {
     unsigned char leading_byte;
     ZSTDOBJ value;
 };
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zstdobj_alignment[(OPENBLOOD_MEMBER_OFFSET(ZSTDOBJAlignmentProbe, value) == 4) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zstdobj_alignment, (OPENBLOOD_MEMBER_OFFSET(ZSTDOBJAlignmentProbe, value) == 4));
 #undef OPENBLOOD_MEMBER_OFFSET
 
 // SetInvisible is private in the recovered class, so its signature check runs

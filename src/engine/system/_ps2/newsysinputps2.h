@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_SYSTEM__PS2_NEWSYSINPUTPS2_H
 #define OPENBLOOD_INCLUDE_ENGINE_SYSTEM__PS2_NEWSYSINPUTPS2_H
 
+#include "openblood/layout.h"
+
 // Recovered header for Z:\code\engine\system\_ps2\newsysinputps2.cpp
 // Layouts come from the HITMAN3.ELF debug type export and agree with the
 // virtual slot order of the reference vtables at 0x569e88 and 0x569f10.
@@ -111,17 +113,15 @@ private:
 typedef char check_newsysinputps2_size[(sizeof(void *) != 4 || (sizeof(ZSysInputPS2) == 0xb0)) ? 1 : -1];
 typedef char check_newsysinputps2_align[(sizeof(void *) != 4 || (__alignof__(ZSysInputPS2) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZSysInputPS2LayoutCheck {
-    typedef char check_newsysinputps2_systemstate_offset[((unsigned int)&(((ZSysInputPS2 *)0)->m_eSystemState) == 0x98) ? 1 : -1];
-    typedef char check_newsysinputps2_connectedcontrollers_offset[((unsigned int)&(((ZSysInputPS2 *)0)->m_pConnectedControllers) == 0x9c) ? 1 : -1];
-    typedef char check_newsysinputps2_inactivetimelimit_offset[((unsigned int)&(((ZSysInputPS2 *)0)->m_iInactiveTimeLimit) == 0xa0) ? 1 : -1];
-    typedef char check_newsysinputps2_timeoutcallback_offset[((unsigned int)&(((ZSysInputPS2 *)0)->m_pTimeoutCallback) == 0xa4) ? 1 : -1];
-    typedef char check_newsysinputps2_nocontroldialog_offset[((unsigned int)&(((ZSysInputPS2 *)0)->m_bNoControlDialog) == 0xa8) ? 1 : -1];
-    typedef char check_newsysinputps2_allowdialog_offset[((unsigned int)&(((ZSysInputPS2 *)0)->m_bAllowDialog) == 0xa9) ? 1 : -1];
-    typedef char check_newsysinputps2_errorlastframe_offset[((unsigned int)&(((ZSysInputPS2 *)0)->m_iErrorLastFrame) == 0xac) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_newsysinputps2_systemstate_offset, ((unsigned int)&(((ZSysInputPS2 *)0)->m_eSystemState) == 0x98));
+    OBM_LAYOUT_CHECK(check_newsysinputps2_connectedcontrollers_offset, ((unsigned int)&(((ZSysInputPS2 *)0)->m_pConnectedControllers) == 0x9c));
+    OBM_LAYOUT_CHECK(check_newsysinputps2_inactivetimelimit_offset, ((unsigned int)&(((ZSysInputPS2 *)0)->m_iInactiveTimeLimit) == 0xa0));
+    OBM_LAYOUT_CHECK(check_newsysinputps2_timeoutcallback_offset, ((unsigned int)&(((ZSysInputPS2 *)0)->m_pTimeoutCallback) == 0xa4));
+    OBM_LAYOUT_CHECK(check_newsysinputps2_nocontroldialog_offset, ((unsigned int)&(((ZSysInputPS2 *)0)->m_bNoControlDialog) == 0xa8));
+    OBM_LAYOUT_CHECK(check_newsysinputps2_allowdialog_offset, ((unsigned int)&(((ZSysInputPS2 *)0)->m_bAllowDialog) == 0xa9));
+    OBM_LAYOUT_CHECK(check_newsysinputps2_errorlastframe_offset, ((unsigned int)&(((ZSysInputPS2 *)0)->m_iErrorLastFrame) == 0xac));
 };
-#endif
 
 namespace SysInput {
 

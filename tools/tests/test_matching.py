@@ -8,6 +8,7 @@ import tempfile
 import unittest
 
 from matching.elf import ELF, compare_functions
+from port.native_sources import NATIVE, native_source, prepare
 
 ROOT = Path(__file__).resolve().parents[2]
 NAME = "_Z5probev"
@@ -101,14 +102,19 @@ class MatchingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "MIPS"):
             ELF(path)
 
+    def host_test_flags(self):
+        patched = self.root / "patched"
+        prepare(patched)
+        return ["-DOPENBLOOD_HOST_TEST", f"-I{NATIVE}", f"-I{patched}", f"-I{ROOT / 'src'}"]
+
     def test_native_class_offsets_and_recovered_behavior(self):
         compiler = shutil.which("clang++") or shutil.which("c++")
         if not compiler:
             self.skipTest("A native C++ compiler is needed for layout and behavior checks")
         binary = self.root / "zactor-test"
         subprocess.run([compiler, "-std=c++98", "-Wall", "-Wextra", "-Werror",
-            "-DOPENBLOOD_HOST_TEST", "-I" + str(ROOT / "src"), str(ROOT / "tools/tests/zactor_behavior.cpp"),
-            str(ROOT / "src/engine/geomsextend/zactor.cpp"), "-o", str(binary)], check=True)
+            *self.host_test_flags(), str(ROOT / "tools/tests/zactor_behavior.cpp"),
+            str(native_source("src/engine/geomsextend/zactor.cpp", self.root / "patched")), "-o", str(binary)], check=True)
         subprocess.run([str(binary)], check=True)
 
 
@@ -118,7 +124,7 @@ class MatchingTests(unittest.TestCase):
             self.skipTest("A native C++ compiler is needed for lifetime checks")
         binary = self.root / "rtstring-test"
         subprocess.run([compiler, "-std=c++98", "-Wall", "-Wextra", "-Werror",
-            "-DOPENBLOOD_HOST_TEST", "-I" + str(ROOT / "src"), str(ROOT / "tools/tests/rtstring_behavior.cpp"),
+            *self.host_test_flags(), str(ROOT / "tools/tests/rtstring_behavior.cpp"),
             str(ROOT / "src/common/basic/list.cpp"), "-o", str(binary)], check=True)
         subprocess.run([str(binary)], check=True)
 

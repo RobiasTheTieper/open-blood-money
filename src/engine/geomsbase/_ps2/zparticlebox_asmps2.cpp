@@ -1,5 +1,154 @@
-#if defined(OPENBLOOD_TARGET_PS2)
+#ifdef NON_MATCHING
+#include "engine/geomsbase/zparticlebox.h"
+#include "engine/geomsbase/_ps2/zparticlebox_asmps2.h"
 
+enum EParticleWrap {
+    WRAP_X_LOW = 0,
+    WRAP_X_HIGH = 1,
+    WRAP_Y_LOW = 2,
+    WRAP_Y_HIGH = 3,
+    WRAP_Z_LOW = 4,
+    WRAP_Z_HIGH = 5
+};
+
+enum EParticleHistory {
+    HISTORY_STEPS = 10,
+    HISTORY_ALL_CELLS = 0x7fffffff
+};
+
+static int32 FloatBits(float fValue) {
+    union {
+        float f;
+        int32 i;
+    } bits = { fValue };
+    return bits.i;
+}
+
+extern "C" void ZParticleBox_UpdateHistory(SSpriteArrayElementBox *pSprite, ZParticle *pParticle, uint32 lWrap) {
+    uint32 lHistory = (pParticle->m_lHistory << 3) | lWrap;
+    pParticle->m_lHistory = lHistory;
+    int aCell[4] = { 1, 1, 1, 0 };
+    uint32 lMask = 0;
+    for (int i = 0; i < HISTORY_STEPS; i++) {
+        uint32 lStep = lHistory & 7;
+        lHistory >>= 3;
+        int iAxis = (lStep & 6) >> 1;
+        aCell[iAxis] = (aCell[iAxis] + ((lStep & 1) ? -1 : 1)) & 0xff;
+        if (aCell[0] == 0xff || aCell[1] == 0xff || aCell[2] == 0xff || aCell[0] == 3 || aCell[1] == 3 || aCell[2] == 3) {
+            break;
+        }
+        lMask |= 1u << (aCell[2] * 9 + aCell[0] + aCell[1] * 3);
+    }
+    if (lMask == 0) {
+        lMask = HISTORY_ALL_CELLS;
+    }
+    pSprite->lMask1 = lMask;
+    pSprite->lMask2 = lMask >> 16;
+}
+
+static float WrapCoordinate(SSpriteArrayElementBox *pSprite, ZParticle *pParticle, float fValue, uint32 lLowWrap) {
+    if (FloatBits(fValue) > FloatBits(1.0f)) {
+        ZParticleBox_UpdateHistory(pSprite, pParticle, lLowWrap + 1);
+        return fValue - 1.0f;
+    }
+    if (FloatBits(fValue) < 0) {
+        ZParticleBox_UpdateHistory(pSprite, pParticle, lLowWrap);
+        return fValue + 1.0f;
+    }
+    return fValue;
+}
+
+static void MoveParticle(SSpriteArrayElementBox *pSprite, ZParticle *pParticle, float fFramesPassed) {
+    float x = pSprite->p[0] + pParticle->m_vSpeed[0] * fFramesPassed;
+    float y = pSprite->p[1] + pParticle->m_vSpeed[1] * fFramesPassed;
+    float z = pSprite->p[2] + pParticle->m_vSpeed[2] * fFramesPassed;
+    x = WrapCoordinate(pSprite, pParticle, x, WRAP_X_LOW);
+    y = WrapCoordinate(pSprite, pParticle, y, WRAP_Y_LOW);
+    z = WrapCoordinate(pSprite, pParticle, z, WRAP_Z_LOW);
+    pSprite->p[0] = x;
+    pSprite->p[1] = y;
+    pSprite->p[2] = z;
+}
+
+extern "C" void ZParticleBox_UpdateParticlePositions(SSpriteArrayElementBox *pSprites, ZParticle *pParticles,
+    uint32 lNrParticles, float fFramesPassed) {
+    for (uint32 i = 0; i < lNrParticles; i++) {
+        MoveParticle(&pSprites[i], &pParticles[i], fFramesPassed);
+    }
+}
+
+extern "C" void ZParticleBox_UpdateParticlePositionsDirScale(SSpriteArrayElementBoxDirection *pSprites, ZParticle *pParticles,
+    uint32 lNrParticles, float fFramesPassed, float fDirectionScale) {
+    for (uint32 i = 0; i < lNrParticles; i++) {
+        SSpriteArrayElementBoxDirection *pSprite = &pSprites[i];
+        ZParticle *pParticle = &pParticles[i];
+        pSprite->vDirection[0] = pParticle->m_vSpeed[0] * fDirectionScale;
+        pSprite->vDirection[1] = pParticle->m_vSpeed[1] * fDirectionScale;
+        pSprite->vDirection[2] = pParticle->m_vSpeed[2] * fDirectionScale;
+        MoveParticle(pSprite, pParticle, fFramesPassed);
+    }
+}
+
+enum EParticleBoxVisibility {
+    BOX_CLIP_PLANES = 6,
+    BOX_CORNERS = 8,
+    MAX_VISIBLE_BOXES = 0x80
+};
+
+static float PlaneDistance(const float *pPlane, float x, float y, float z) {
+    return pPlane[3] + x * pPlane[0] + y * pPlane[1] + z * pPlane[2];
+}
+
+static bool SphereOutsidePlanes(const ZParticleSubBox *pBox, const float *pClipPlanes) {
+    for (int i = 0; i < BOX_CLIP_PLANES; i++) {
+        const float *pPlane = &pClipPlanes[i * 4];
+        float fDistance = PlaneDistance(pPlane, pBox->m_vCenter[0], pBox->m_vCenter[1], pBox->m_vCenter[2]);
+        if (FloatBits(pBox->m_fRadius) < FloatBits(fDistance)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool CornersOutsidePlane(const ZParticleSubBox *pBox, const float *pPlane) {
+    for (int i = 0; i < BOX_CORNERS; i++) {
+        const int16 *pCorner = &pBox->m_vCorners[i * 3];
+        float x = static_cast<float>(pCorner[0]) + pBox->m_vCenter[0];
+        float y = static_cast<float>(pCorner[1]) + pBox->m_vCenter[1];
+        float z = static_cast<float>(pCorner[2]) + pBox->m_vCenter[2];
+        if (FloatBits(PlaneDistance(pPlane, x, y, z)) < 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool BoxOutsidePlanes(const ZParticleSubBox *pBox, const float *pClipPlanes) {
+    for (int i = 0; i < BOX_CLIP_PLANES; i++) {
+        if (CornersOutsidePlane(pBox, &pClipPlanes[i * 4])) {
+            return true;
+        }
+    }
+    return false;
+}
+
+extern "C" uint32 ZParticleBox_CalcVisi(const ZParticleSubBox *pBoxes, const float *pClipPlanes, uint32 lNrBoxes) {
+    uint32 *pVisibleBox = reinterpret_cast<uint32 *>(SPR_VISIBLE_BOX_INDICES);
+    uint32 lNrVisible = 0;
+    for (uint32 i = 0; i < lNrBoxes; i++) {
+        const ZParticleSubBox *pBox = &pBoxes[i];
+        if (SphereOutsidePlanes(pBox, pClipPlanes) || BoxOutsidePlanes(pBox, pClipPlanes)) {
+            continue;
+        }
+        pVisibleBox[lNrVisible] = i;
+        lNrVisible++;
+        if (lNrVisible == MAX_VISIBLE_BOXES) {
+            break;
+        }
+    }
+    return lNrVisible;
+}
+#else
 __asm__(
     ".text\n"
     ".set push\n"
@@ -499,157 +648,4 @@ __asm__(
     "    addiu $29, $29, 0x40\n"
     ".size ZParticleBox_CalcVisi, . - ZParticleBox_CalcVisi\n"
     ".set pop\n");
-
-#else
-
-#include "engine/geomsbase/zparticlebox.h"
-#include "engine/geomsbase/_ps2/zparticlebox_asmps2.h"
-
-enum EParticleWrap {
-    WRAP_X_LOW = 0,
-    WRAP_X_HIGH = 1,
-    WRAP_Y_LOW = 2,
-    WRAP_Y_HIGH = 3,
-    WRAP_Z_LOW = 4,
-    WRAP_Z_HIGH = 5
-};
-
-enum EParticleHistory {
-    HISTORY_STEPS = 10,
-    HISTORY_ALL_CELLS = 0x7fffffff
-};
-
-static int32 FloatBits(float fValue) {
-    union {
-        float f;
-        int32 i;
-    } bits = { fValue };
-    return bits.i;
-}
-
-static void UpdateHistory(SSpriteArrayElementBox *pSprite, ZParticle *pParticle, uint32 lWrap) {
-    uint32 lHistory = (pParticle->m_lHistory << 3) | lWrap;
-    pParticle->m_lHistory = lHistory;
-    int aCell[4] = { 1, 1, 1, 0 };
-    uint32 lMask = 0;
-    for (int i = 0; i < HISTORY_STEPS; i++) {
-        uint32 lStep = lHistory & 7;
-        lHistory >>= 3;
-        int iAxis = (lStep & 6) >> 1;
-        aCell[iAxis] = (aCell[iAxis] + ((lStep & 1) ? -1 : 1)) & 0xff;
-        if (aCell[0] == 0xff || aCell[1] == 0xff || aCell[2] == 0xff || aCell[0] == 3 || aCell[1] == 3 || aCell[2] == 3) {
-            break;
-        }
-        lMask |= 1u << (aCell[2] * 9 + aCell[0] + aCell[1] * 3);
-    }
-    if (lMask == 0) {
-        lMask = HISTORY_ALL_CELLS;
-    }
-    pSprite->lMask1 = lMask;
-    pSprite->lMask2 = lMask >> 16;
-}
-
-static float WrapCoordinate(SSpriteArrayElementBox *pSprite, ZParticle *pParticle, float fValue, uint32 lLowWrap) {
-    if (FloatBits(fValue) > FloatBits(1.0f)) {
-        UpdateHistory(pSprite, pParticle, lLowWrap + 1);
-        return fValue - 1.0f;
-    }
-    if (FloatBits(fValue) < 0) {
-        UpdateHistory(pSprite, pParticle, lLowWrap);
-        return fValue + 1.0f;
-    }
-    return fValue;
-}
-
-static void MoveParticle(SSpriteArrayElementBox *pSprite, ZParticle *pParticle, float fFramesPassed) {
-    float x = pSprite->p[0] + pParticle->m_vSpeed[0] * fFramesPassed;
-    float y = pSprite->p[1] + pParticle->m_vSpeed[1] * fFramesPassed;
-    float z = pSprite->p[2] + pParticle->m_vSpeed[2] * fFramesPassed;
-    x = WrapCoordinate(pSprite, pParticle, x, WRAP_X_LOW);
-    y = WrapCoordinate(pSprite, pParticle, y, WRAP_Y_LOW);
-    z = WrapCoordinate(pSprite, pParticle, z, WRAP_Z_LOW);
-    pSprite->p[0] = x;
-    pSprite->p[1] = y;
-    pSprite->p[2] = z;
-}
-
-extern "C" void ZParticleBox_UpdateParticlePositions(SSpriteArrayElementBox *pSprites, ZParticle *pParticles,
-    uint32 lNrParticles, float fFramesPassed) {
-    for (uint32 i = 0; i < lNrParticles; i++) {
-        MoveParticle(&pSprites[i], &pParticles[i], fFramesPassed);
-    }
-}
-
-extern "C" void ZParticleBox_UpdateParticlePositionsDirScale(SSpriteArrayElementBoxDirection *pSprites, ZParticle *pParticles,
-    uint32 lNrParticles, float fFramesPassed, float fDirectionScale) {
-    for (uint32 i = 0; i < lNrParticles; i++) {
-        SSpriteArrayElementBoxDirection *pSprite = &pSprites[i];
-        ZParticle *pParticle = &pParticles[i];
-        pSprite->vDirection[0] = pParticle->m_vSpeed[0] * fDirectionScale;
-        pSprite->vDirection[1] = pParticle->m_vSpeed[1] * fDirectionScale;
-        pSprite->vDirection[2] = pParticle->m_vSpeed[2] * fDirectionScale;
-        MoveParticle(pSprite, pParticle, fFramesPassed);
-    }
-}
-
-enum EParticleBoxVisibility {
-    BOX_CLIP_PLANES = 6,
-    BOX_CORNERS = 8,
-    MAX_VISIBLE_BOXES = 0x80
-};
-
-static float PlaneDistance(const float *pPlane, float x, float y, float z) {
-    return pPlane[3] + x * pPlane[0] + y * pPlane[1] + z * pPlane[2];
-}
-
-static bool SphereOutsidePlanes(const ZParticleSubBox *pBox, const float *pClipPlanes) {
-    for (int i = 0; i < BOX_CLIP_PLANES; i++) {
-        const float *pPlane = &pClipPlanes[i * 4];
-        float fDistance = PlaneDistance(pPlane, pBox->m_vCenter[0], pBox->m_vCenter[1], pBox->m_vCenter[2]);
-        if (FloatBits(pBox->m_fRadius) < FloatBits(fDistance)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static bool CornersOutsidePlane(const ZParticleSubBox *pBox, const float *pPlane) {
-    for (int i = 0; i < BOX_CORNERS; i++) {
-        const int16 *pCorner = &pBox->m_vCorners[i * 3];
-        float x = static_cast<float>(pCorner[0]) + pBox->m_vCenter[0];
-        float y = static_cast<float>(pCorner[1]) + pBox->m_vCenter[1];
-        float z = static_cast<float>(pCorner[2]) + pBox->m_vCenter[2];
-        if (FloatBits(PlaneDistance(pPlane, x, y, z)) < 0) {
-            return false;
-        }
-    }
-    return true;
-}
-
-static bool BoxOutsidePlanes(const ZParticleSubBox *pBox, const float *pClipPlanes) {
-    for (int i = 0; i < BOX_CLIP_PLANES; i++) {
-        if (CornersOutsidePlane(pBox, &pClipPlanes[i * 4])) {
-            return true;
-        }
-    }
-    return false;
-}
-
-extern "C" uint32 ZParticleBox_CalcVisi(const ZParticleSubBox *pBoxes, const float *pClipPlanes, uint32 lNrBoxes) {
-    uint32 *pVisibleBox = reinterpret_cast<uint32 *>(SPR_VISIBLE_BOX_INDICES);
-    uint32 lNrVisible = 0;
-    for (uint32 i = 0; i < lNrBoxes; i++) {
-        const ZParticleSubBox *pBox = &pBoxes[i];
-        if (SphereOutsidePlanes(pBox, pClipPlanes) || BoxOutsidePlanes(pBox, pClipPlanes)) {
-            continue;
-        }
-        pVisibleBox[lNrVisible] = i;
-        lNrVisible++;
-        if (lNrVisible == MAX_VISIBLE_BOXES) {
-            break;
-        }
-    }
-    return lNrVisible;
-}
-
 #endif

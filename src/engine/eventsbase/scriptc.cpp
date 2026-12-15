@@ -1,3 +1,4 @@
+#include "openblood/layout.h"
 #include "openblood/include_asm.h"
 #include "engine/system/debugbreak.h"
 #include "engine/geomsextend/zfactoryproducer.h"
@@ -19,10 +20,10 @@ typedef std::map<zstring, const char *, std::less<zstring>, std::allocator<std::
     ScriptStringMap;
 OBM_STATIC ScriptStringMap *s_pStringMap = 0;
 
-#if !defined(NON_MATCHING)
 typedef ScriptStringMap::value_type ScriptStringPair;
 typedef std::_Rb_tree_node<ScriptStringPair> ScriptStringNode;
 typedef ScriptStringMap::_Rep_type ScriptStringTree;
+#ifndef NON_MATCHING
 typedef SaveTableMap::value_type SaveTablePair;
 typedef std::_Rb_tree_node<SaveTablePair> SaveTableNode;
 typedef SaveTableMap::_Rep_type SaveTableTree;
@@ -40,14 +41,8 @@ template void SaveTableTree::_M_erase(SaveTableNode *);
 #endif
 OBM_STATIC bool s_bLoading = false;
 extern "C" int GetMessageBodySize(ZMSG msg);
-#if !defined(OPENBLOOD_TARGET_PS2)
-extern "C" int GetNativeMessageBodySize(ZMSG msg);
-void ScriptDeliverMessage(void (*pProcessMessage)(ScriptState *, ZMSG, void *), ScriptState *pSS, ZMSG msg, void *pData);
-#endif
 extern ZOffsetAlloc *g_pMessageAllocator;
-#if defined(OPENBLOOD_TARGET_PS2)
 extern SCRIPTCREATOR **ScriptsPtr;
-#endif
 
 template <class T, class T0, class T1, class T2, class T3>
 T *znew_placement(void *pMemory, T0 p0, T1 p1, T2 p2, T3 p3);
@@ -152,17 +147,10 @@ OBM_FN bool ZScriptC::PostLoad(ISerializerStream &stream) {
                             break;
                         case SIT_LONG:
                         case SIT_FLOAT:
-#if defined(OPENBLOOD_TARGET_PS2)
                         case SIT_STRING:
-#endif
                         case SIT_REF:
                             lOffset += pImport->m_lAmount * sizeof(int32);
                             break;
-#if !defined(OPENBLOOD_TARGET_PS2)
-                        case SIT_STRING:
-                            lOffset += pImport->m_lAmount * sizeof(const char *);
-                            break;
-#endif
                         default:
                             ZDebugBreak();
                             break;
@@ -214,11 +202,7 @@ OBM_FN bool ZScriptC::PostLoad(ISerializerStream &stream) {
                             lOffset += pImport->m_lAmount * sizeof(int32);
                             break;
                         case SIT_STRING: {
-#if defined(OPENBLOOD_TARGET_PS2)
                             const char **pStrings = reinterpret_cast<const char **>(aValues);
-#else
-                            const char *pStrings[lLargestImport];
-#endif
                             stream.ExchangeArray(ZToken::Void, pStrings, pImport->m_lAmount);
                             if (bSaveGame || !m_pInitialScriptStateInfo) {
                                 break;
@@ -735,11 +719,7 @@ static inline __attribute__((always_inline)) void QueueScriptMessage(ScriptState
     if (lCount == SSF_MAXMESSAGES) {
         return;
     }
-#if defined(OPENBLOOD_TARGET_PS2)
     int lBodySize = GetMessageBodySize(msg);
-#else
-    int lBodySize = GetNativeMessageBodySize(msg);
-#endif
     if (lBodySize < 0) {
         return;
     }
@@ -769,11 +749,7 @@ static inline __attribute__((always_inline)) void QueueScriptMessage(ScriptState
 }
 
 static inline void DeliverScriptMessage(void (*pHandler)(ScriptState *, ZMSG, void *), ScriptState *pState, ZMSG msg, void *pData) {
-#if defined(OPENBLOOD_TARGET_PS2)
     pHandler(pState, msg, pData);
-#else
-    ScriptDeliverMessage(pHandler, pState, msg, pData);
-#endif
 }
 
 // 0x001fccd0: ZScriptC::Command (832 bytes)
@@ -1195,13 +1171,11 @@ struct ScriptStateEnters {
     const STATECONTROLLER *m_pPrevious;
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
 #define ENTERS_WORD(member) ((unsigned int)&(((ScriptStateEnters *)0)->member) / sizeof(uintptr))
-typedef char check_enters_block[(ENTERS_WORD(m_ppEnters) == FIXUP_ENTERS_BLOCK) ? 1 : -1];
-typedef char check_enters_target[(ENTERS_WORD(m_pTarget) == FIXUP_ENTERS_FIRSTCODE) ? 1 : -1];
-typedef char check_enters_previous[(ENTERS_WORD(m_pPrevious) == FIXUP_ENTERS_SECONDCODE) ? 1 : -1];
+OBM_LAYOUT_CHECK(check_enters_block, (ENTERS_WORD(m_ppEnters) == FIXUP_ENTERS_BLOCK));
+OBM_LAYOUT_CHECK(check_enters_target, (ENTERS_WORD(m_pTarget) == FIXUP_ENTERS_FIRSTCODE));
+OBM_LAYOUT_CHECK(check_enters_previous, (ENTERS_WORD(m_pPrevious) == FIXUP_ENTERS_SECONDCODE));
 #undef ENTERS_WORD
-#endif
 
 static inline void RestoreController(const STATECONTROLLER *&pController) {
     pController = static_cast<const STATECONTROLLER *>(ScriptEngine::GetAddressInScriptCode(reinterpret_cast<uintptr>(pController)));
@@ -1218,10 +1192,8 @@ static void FixupData(uint16 *pFixup, char *pBlock, bool bUndo, bool bLoading) {
     if (!pBlock || !pFixup) {
         return;
     }
-#if defined(OPENBLOOD_TARGET_PS2)
     // The original queries the allocation size here and discards the result.
     ScriptEngine::AllocSize(pBlock);
-#endif
     for (;;) {
         int lCode = *pFixup++;
         if (lCode == FIXUP_END) {
@@ -1771,15 +1743,6 @@ ScriptState *ZScriptC::GetRootScriptState() {
 // only the ones whose event name is "ScriptC" receive the command.
 
 void ScriptSendCommand(ZGEOM *pGeom, ZMSG msg, void *pData) {
-#if !defined(OPENBLOOD_TARGET_PS2)
-    // A geom without extra data has no event list at all. The expression below
-    // is a pointer to its offset, which is never null, so the original relies on
-    // every command target owning events; natively a bad REF from a script (or a
-    // corrupted payload) must not take the process down.
-    if (!pGeom->pExData) {
-        return;
-    }
-#endif
     if (&pGeom->pExData->_Events) {
         ZGeomEventListBuffers::ValueRun Run;
         pGeom->pExData->_Events.InitValueRun(Run);
@@ -1934,11 +1897,6 @@ void ScriptEngine::SendCommand(REF Ref, ZMSG msg, void *pData, REF rCaller) {
 void ScriptEngine::SendScriptCommand(REF Ref, ZMSG msg, void *pData, REF rCaller) {
     if (Ref) {
         ZGEOM *pGeom = ZGEOM::RefToPtr(Ref);
-#if !defined(OPENBLOOD_TARGET_PS2)
-        if (pGeom && !pGeom->pExData) {
-            return;
-        }
-#endif
         if (pGeom) {
             ZGEOM::RefToPtr(rCaller);
             if (&pGeom->pExData->_Events) {
@@ -1999,11 +1957,19 @@ const ZPropertyInfo &ZScriptC::GetProperties() const {
 
 // 0x0044bb04: std::allocator<std::_Rb_tree_node<std::pair<zstring const, char const*> > >::deallocate (40 bytes)
 // Debug signature: void std::allocator<std::_Rb_tree_node<std::pair<zstring const, char const*> > >::deallocate(/* a0 4 */ const allocator<std::_Rb_tree_node<std::pair<const zstring, const char*> > > *this, /* a1 5 */ _Rb_tree_node<std::pair<const zstring, const char*> > *__p, /* a2 6 */ size_t __n)
+#ifdef NON_MATCHING
+template void std::allocator<ScriptStringNode>::deallocate(ScriptStringNode *, unsigned int);
+#else
 INCLUDE_ASM("asm/nonmatchings/engine/eventsbase/scriptc/0044bb04.s", ob_0044bb04);
+#endif
 
 // 0x0044bb2c: std::_Rb_tree<zstring, std::pair<zstring const, char const*>, std::_Select1st<std::pair<zstring const, char const*> >, std::less<zstring>, std::allocator<std::pair<zstring const, char const*> > >::clear (80 bytes)
 // Debug signature: void std::_Rb_tree<zstring, std::pair<zstring const, char const*>, std::_Select1st<std::pair<zstring const, char const*> >, std::less<zstring>, std::allocator<std::pair<zstring const, char const*> > >::clear(/* s0 16 */ const _Rb_tree<zstring,std::pair<const zstring, const char*>,std::_Select1st<std::pair<const zstring, const char*> >,std::less<zstring>,std::allocator<std::pair<const zstring, const char*> > > *this)
+#ifdef NON_MATCHING
+template void ScriptStringTree::clear();
+#else
 INCLUDE_ASM("asm/nonmatchings/engine/eventsbase/scriptc/0044bb2c.s", ob_0044bb2c);
+#endif
 
 // 0x0044bb7c: std::_Rb_tree<zstring, std::pair<zstring const, char const*>, std::_Select1st<std::pair<zstring const, char const*> >, std::less<zstring>, std::allocator<std::pair<zstring const, char const*> > >::_M_lower_bound (184 bytes)
 
@@ -2036,7 +2002,11 @@ bool strscriptccmp(const char *s1, const char *s2) {
 
 // 0x0044bcd0: std::_Rb_tree<zstring, std::pair<zstring const, char const*>, std::_Select1st<std::pair<zstring const, char const*> >, std::less<zstring>, std::allocator<std::pair<zstring const, char const*> > >::_M_erase (108 bytes)
 // Debug signature: void std::_Rb_tree<zstring, std::pair<zstring const, char const*>, std::_Select1st<std::pair<zstring const, char const*> >, std::less<zstring>, std::allocator<std::pair<zstring const, char const*> > >::_M_erase(/* t7 15 */ const _Rb_tree<zstring,std::pair<const zstring, const char*>,std::_Select1st<std::pair<const zstring, const char*> >,std::less<zstring>,std::allocator<std::pair<const zstring, const char*> > > *this, /* a0 4 */ _Rb_tree_node<std::pair<const zstring, const char*> > *__x)
+#ifdef NON_MATCHING
+template void ScriptStringTree::_M_erase(ScriptStringNode *);
+#else
 INCLUDE_ASM("asm/nonmatchings/engine/eventsbase/scriptc/0044bcd0.s", ob_0044bcd0);
+#endif
 
 // 0x0044bd3c: PrivateAllocator<SaveRefEntry, ISaveMemoryManager>::deallocate (48 bytes)
 template void PrivateAllocator<SaveRefEntry, ISaveMemoryManager>::deallocate(SaveRefEntry *__p,
@@ -2044,4 +2014,3 @@ template void PrivateAllocator<SaveRefEntry, ISaveMemoryManager>::deallocate(Sav
 
 // 0x0044bd6c: ZFactoryProducer<ZScriptC>::Create (92 bytes)
 template ZBaseConRout *ZFactoryProducer<ZScriptC>::Create(ZROUTCLASSINFO &);
-

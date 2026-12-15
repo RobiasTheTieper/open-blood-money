@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_ZWINDOWS_ZBUTTON_H
 #define OPENBLOOD_INCLUDE_ENGINE_ZWINDOWS_ZBUTTON_H
 
+#include "openblood/layout.h"
+
 #include "engine/zwindows/zcontrol.h"
 
 // Button kinds selected by the ZBUTTON "ButtonType" property.
@@ -52,13 +54,11 @@ protected:
     uint32 m_dwButtonState;       // 0x98
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZBUTTONLayoutCheck {
-    typedef char check_controlstate_offset[(((char *)&((ZBUTTON *)0)->m_dwControlState - (char *)0) == 0x60) ? 1 : -1];
-    typedef char check_buttontype_offset[(((char *)&((ZBUTTON *)0)->m_dwButtonType - (char *)0) == 0x94) ? 1 : -1];
-    typedef char check_buttonstate_offset[(((char *)&((ZBUTTON *)0)->m_dwButtonState - (char *)0) == 0x98) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_controlstate_offset, (((char *)&((ZBUTTON *)0)->m_dwControlState - (char *)0) == 0x60));
+    OBM_LAYOUT_CHECK(check_buttontype_offset, (((char *)&((ZBUTTON *)0)->m_dwButtonType - (char *)0) == 0x94));
+    OBM_LAYOUT_CHECK(check_buttonstate_offset, (((char *)&((ZBUTTON *)0)->m_dwButtonState - (char *)0) == 0x98));
 };
-#endif
 
 typedef char check_zbutton_size[(sizeof(void *) != 4 || (sizeof(ZBUTTON) == 0x9c)) ? 1 : -1];
 typedef char check_zbutton_align[(sizeof(void *) != 4 || (__alignof__(ZBUTTON) == 4)) ? 1 : -1];

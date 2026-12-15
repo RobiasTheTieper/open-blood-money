@@ -81,6 +81,7 @@ struct RainArgsAsm {
     uint32 lSeedStep; // 0x24
 };
 
+class ZOldDrawPS2;
 struct ZPackedTriangleMesh;
 
 struct MeshVisi {
@@ -161,10 +162,6 @@ class ZVifChain1;
 struct ZTextureSetupPS2;
 
 // ZOldViewPS2 is 0x8e80 bytes.
-#if !defined(OPENBLOOD_TARGET_PS2)
-bool ClipRenderExit(SRenderExit *pView, const float *pCorners, const SRenderExit &exit);
-bool TransformRenderExit(const float *pFarCorners, float *pPlane, float *pCorners, const float *m0, const float *p0, const ZROOM::ZExit *pExit);
-#endif
 
 class ZOldViewPS2 : public ZOldViewBase {
 public:

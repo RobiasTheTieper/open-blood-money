@@ -125,10 +125,11 @@ Use these helpers only where the original contains the corresponding block. The 
 A few IOI functions use a private calling convention that no compiler produces: arguments
 in `$f0`-`$f2` (the EE o32 ABI starts float arguments at `$f12`) and `$ra` parked in a
 call-clobbered `$t` register across the call. Nine sites in the whole 3.5 MB text have that
-shape. The PS2 branch of
+shape. The matching source in
 `src/engine/zstdlib/_ps2/fastbgeom.cpp` preserves their original entry labels, stack frames
-and returns in file-scope assembly. The portable branch implements the same geometry
-operations in C++. The manifest records these units with `original_assembly: true` so
+and returns in file-scope assembly. Defining `NON_MATCHING` selects C++ for both
+the geometry helpers and their callers in that file so the calling conventions agree.
+The manifest records these units with `original_assembly: true` so
 `make progress` counts their PS2 functions under "Original assembly units".
 
 ## Original inline-assembly blocks
@@ -176,7 +177,22 @@ operands, like the others.
 
 ## Original assembly units and drafts
 
-The 13 original assembly units use file-scope assembly under `OPENBLOOD_TARGET_PS2` in their .cpp files. Twelve also supply portable C++ implementations. The host supplies process startup and exit for crt0.
+Leave `NON_MATCHING` undefined for the matching build. Define it to select the
+C++ implementations in the 13 original assembly units and at all five
+`INCLUDE_ASM` sites. For example, run
+`python3 tools/compile_unit.py -D NON_MATCHING src/engine/zstdlib/_ps2/zmathps2asm.cpp`
+to compile the vector routines with EE GCC. This mode does not need the extracted
+opcode files. The matching build still needs them.
+
+The twelve engine units share their C++ implementations with the native port.
+On PS2, `crt0.cpp` still needs assembly to establish the CPU state, clear BSS,
+set up the stack and heap, and issue kernel calls. Its C++ path takes over
+at runtime initialization. The native port uses the host startup code.
+
+`tools/tests/test_non_matching.py` checks the entry points with EE GCC when
+available. The native assembly tests cover behaviour such as in-place vector
+math, particle history and clipping. Passing them does not establish bit-for-bit
+floating-point equivalence on every host.
 
 A readable body that does not match yet may stay in the tree as
 `#ifdef NON_MATCHING` followed by the body, `#else`, the original

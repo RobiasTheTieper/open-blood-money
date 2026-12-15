@@ -147,9 +147,6 @@ uint32 ZPrimControlBase::AddPrimDataUnique(const void *pData, const uint32 lData
 
 // 0x00139dac: ZPrimControlBase::FreePrimData (88 bytes)
 void ZPrimControlBase::FreePrimData(uint32 lPrimHandle) {
-#if !defined(OPENBLOOD_TARGET_PS2)
-    lPrimHandle &= 0x7fffffff;
-#endif
     if (lPrimHandle != 0) {
         if (g_pPrimHandleTable != 0)
             g_pPrimHandleTable[lPrimHandle].lRefCount--;
@@ -713,7 +710,6 @@ void ZPrimControlBase::ColorIUTOU(uint32 *pDst, const uint32 *pSrc) const {
 
 // 0x0013b3a0: ZPrimControlBase::ColorFVTOIU (108 bytes)
 void ZPrimControlBase::ColorFVTOIU(uint32 *pDst, const float *pSrc) const {
-#if defined(OPENBLOOD_TARGET_PS2)
     register uint32 *pColor __asm__("$5") = pDst;
     register const float *pComponents __asm__("$6") = pSrc;
     __asm__ __volatile__(
@@ -747,13 +743,6 @@ void ZPrimControlBase::ColorFVTOIU(uint32 *pDst, const float *pSrc) const {
         :
         : [pColor] "r"(pColor), [pComponents] "r"(pComponents)
         : "memory", "$8", "$9", "$10", "$11", "$f0", "$f1", "$f2", "$f3", "$f4");
-#else
-    int32 lRed = static_cast<int32>(pSrc[0] * 255.0f);
-    int32 lGreen = static_cast<int32>(pSrc[1] * 255.0f);
-    int32 lBlue = static_cast<int32>(pSrc[2] * 255.0f);
-    int32 lAlpha = static_cast<int32>(pSrc[3] * 255.0f);
-    *pDst = (static_cast<uint32>(lAlpha) << 24) | (static_cast<uint32>(lRed) << 16) | (static_cast<uint32>(lGreen) << 8) | static_cast<uint32>(lBlue);
-#endif
 }
 
 // 0x0013b40c: ZPrimControlBase::ColorIUTOFV (276 bytes)
@@ -993,4 +982,3 @@ uint32 ZPrimControlBase::GetSizeOfLightSpotSquare() const {
 uint32 ZPrimControlBase::GetSizeOfLightEnvironment() {
     return 40;
 }
-

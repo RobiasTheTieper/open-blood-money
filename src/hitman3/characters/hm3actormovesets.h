@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_HM3ACTORMOVESETS_H
 #define OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_HM3ACTORMOVESETS_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/geomsextend/zactor.h"
 
@@ -15,10 +17,8 @@ struct SDoorUserInfo {
     bool keepDoorOpen : 1;
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_sdooruserinfo_size[(sizeof(SDoorUserInfo) == 0x18) ? 1 : -1];
-typedef char check_sdooruserinfo_dist_offset[((unsigned int)&(((SDoorUserInfo *)0)->userToDoorDist) == 0x10) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_sdooruserinfo_size, (sizeof(SDoorUserInfo) == 0x18));
+OBM_LAYOUT_CHECK(check_sdooruserinfo_dist_offset, ((unsigned int)&(((SDoorUserInfo *)0)->userToDoorDist) == 0x10));
 
 struct scellrequest {
     V3 pos;                                      // 0x00

@@ -221,11 +221,7 @@ void CCutSequenceList::LoadInit() {
         pSequence->Start = false;
         pSequence->Stop = false;
     }
-#if defined(OPENBLOOD_TARGET_PS2)
     g_pEngineData->GetSceneCom()->SetVal("16_9_Queue", reinterpret_cast<int32>(m_pQueue), CCOM_TYPE_INT32);
-#else
-    g_pEngineData->GetSceneCom()->CSharedCom::AddValOfType("16_9_Queue", CCOM_FORMAT_int32, CCOM_TYPE_INT32, reinterpret_cast<const char *>(&m_pQueue), sizeof(m_pQueue));
-#endif
     Action::instance->AddBindings(CutSequenceActionMap);
 }
 
@@ -1726,9 +1722,3 @@ ZCutSeqBlood::~ZCutSeqBlood() {}
 const ZPropertyInfo &ZCutSeqBlood::GetProperties() const {
     return Info;
 }
-
-#if !defined(OPENBLOOD_TARGET_PS2)
-const ZPropertyInfo &CCutSequenceEvent::GetProperties() const {
-    return ZEventBase::GetProperties();
-}
-#endif

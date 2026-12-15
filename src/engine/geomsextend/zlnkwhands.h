@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GEOMSEXTEND_ZLNKWHANDS_H
 #define OPENBLOOD_INCLUDE_ENGINE_GEOMSEXTEND_ZLNKWHANDS_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/geomsextend/zctrliklnkobj.h"
 #include "engine/geomsbase/zpropertyinfo.h"
@@ -13,10 +15,7 @@ class ISerializerStream;
 class ZItemWeapon;
 class ZIKHAND;
 
-// ZTARGET and ZIKHAND embed 32-bit engine objects whose header checks cast a
-// null-object address to unsigned int, which the 64-bit native test build
-// cannot evaluate, so the native build keeps padding where the target build
-// uses the recovered members.
+// The host-only class tests use padding in place of the embedded EE objects.
 #if !defined(OPENBLOOD_HOST_TEST)
 #include "engine/geomsextend/ziklnkobj.h"
 #include "engine/geomsextend/zitem.h"
@@ -62,14 +61,12 @@ typedef char check_zikhand_size[(sizeof(void *) != 4 || (sizeof(ZIKHAND) == 0x6c
 typedef char check_zikhand_align[(sizeof(void *) != 4 || (__alignof__(ZIKHAND) == 4)) ? 1 : -1];
 
 #define OPENBLOOD_ZIKHAND_OFFSET(member) ((unsigned int)&(((ZIKHAND *)0)->member))
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZIKHANDLayoutCheck {
-    typedef char check_zikhand_handinfo_offset[(OPENBLOOD_ZIKHAND_OFFSET(m_HandInfo) == 0x50) ? 1 : -1];
-    typedef char check_zikhand_boneid_offset[(OPENBLOOD_ZIKHAND_OFFSET(m_lBoneId) == 0x58) ? 1 : -1];
-    typedef char check_zikhand_itemoffset_offset[(OPENBLOOD_ZIKHAND_OFFSET(m_vItemOffset) == 0x5c) ? 1 : -1];
-    typedef char check_zikhand_inventorymsg_offset[(OPENBLOOD_ZIKHAND_OFFSET(m_msgInventorySetActive) == 0x68) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zikhand_handinfo_offset, (OPENBLOOD_ZIKHAND_OFFSET(m_HandInfo) == 0x50));
+    OBM_LAYOUT_CHECK(check_zikhand_boneid_offset, (OPENBLOOD_ZIKHAND_OFFSET(m_lBoneId) == 0x58));
+    OBM_LAYOUT_CHECK(check_zikhand_itemoffset_offset, (OPENBLOOD_ZIKHAND_OFFSET(m_vItemOffset) == 0x5c));
+    OBM_LAYOUT_CHECK(check_zikhand_inventorymsg_offset, (OPENBLOOD_ZIKHAND_OFFSET(m_msgInventorySetActive) == 0x68));
 };
-#endif
 #undef OPENBLOOD_ZIKHAND_OFFSET
 
 #endif
@@ -407,21 +404,19 @@ typedef char check_zlnkwhands_size[(sizeof(void *) != 4 || (sizeof(ZLNKWHANDS) =
 typedef char check_zlnkwhands_align[(sizeof(void *) != 4 || (__alignof__(ZLNKWHANDS) == 4)) ? 1 : -1];
 
 #define OPENBLOOD_ZLNKWHANDS_OFFSET(member) ((unsigned int)&(((ZLNKWHANDS *)0)->member))
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZLNKWHANDSLayoutCheck {
-    typedef char check_zlnkwhands_last_updated_offset[(OPENBLOOD_ZLNKWHANDS_OFFSET(m_fLastUpdatedPosition) == 0x18c) ? 1 : -1];
-    typedef char check_zlnkwhands_in_motion_offset[(OPENBLOOD_ZLNKWHANDS_OFFSET(m_bInMotion) == 0x190) ? 1 : -1];
-    typedef char check_zlnkwhands_reload_first_offset[(OPENBLOOD_ZLNKWHANDS_OFFSET(m_pReloadRevolverLeft) == 0x242) ? 1 : -1];
-    typedef char check_zlnkwhands_reload_last_offset[(OPENBLOOD_ZLNKWHANDS_OFFSET(m_pReloadGunOneHand) == 0x252) ? 1 : -1];
-    typedef char check_zlnkwhands_speech_offset[(OPENBLOOD_ZLNKWHANDS_OFFSET(m_rSpeechSound) == 0x1f4) ? 1 : -1];
-    typedef char check_zlnkwhands_recoil_offset[(OPENBLOOD_ZLNKWHANDS_OFFSET(m_fRecoil) == 0x230) ? 1 : -1];
-    typedef char check_zlnkwhands_aim_target_offset[(OPENBLOOD_ZLNKWHANDS_OFFSET(m_AimTarget) == 0x254) ? 1 : -1];
-    typedef char check_zlnkwhands_lhand_offset[(OPENBLOOD_ZLNKWHANDS_OFFSET(m_LHand) == 0x2a4) ? 1 : -1];
-    typedef char check_zlnkwhands_rhand_offset[(OPENBLOOD_ZLNKWHANDS_OFFSET(m_RHand) == 0x310) ? 1 : -1];
-    typedef char check_zlnkwhands_near_items_offset[(OPENBLOOD_ZLNKWHANDS_OFFSET(m_pNearItems) == 0x37c) ? 1 : -1];
-    typedef char check_zlnkwhands_flags_offset[(OPENBLOOD_ZLNKWHANDS_OFFSET(flags) == 0x380) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zlnkwhands_last_updated_offset, (OPENBLOOD_ZLNKWHANDS_OFFSET(m_fLastUpdatedPosition) == 0x18c));
+    OBM_LAYOUT_CHECK(check_zlnkwhands_in_motion_offset, (OPENBLOOD_ZLNKWHANDS_OFFSET(m_bInMotion) == 0x190));
+    OBM_LAYOUT_CHECK(check_zlnkwhands_reload_first_offset, (OPENBLOOD_ZLNKWHANDS_OFFSET(m_pReloadRevolverLeft) == 0x242));
+    OBM_LAYOUT_CHECK(check_zlnkwhands_reload_last_offset, (OPENBLOOD_ZLNKWHANDS_OFFSET(m_pReloadGunOneHand) == 0x252));
+    OBM_LAYOUT_CHECK(check_zlnkwhands_speech_offset, (OPENBLOOD_ZLNKWHANDS_OFFSET(m_rSpeechSound) == 0x1f4));
+    OBM_LAYOUT_CHECK(check_zlnkwhands_recoil_offset, (OPENBLOOD_ZLNKWHANDS_OFFSET(m_fRecoil) == 0x230));
+    OBM_LAYOUT_CHECK(check_zlnkwhands_aim_target_offset, (OPENBLOOD_ZLNKWHANDS_OFFSET(m_AimTarget) == 0x254));
+    OBM_LAYOUT_CHECK(check_zlnkwhands_lhand_offset, (OPENBLOOD_ZLNKWHANDS_OFFSET(m_LHand) == 0x2a4));
+    OBM_LAYOUT_CHECK(check_zlnkwhands_rhand_offset, (OPENBLOOD_ZLNKWHANDS_OFFSET(m_RHand) == 0x310));
+    OBM_LAYOUT_CHECK(check_zlnkwhands_near_items_offset, (OPENBLOOD_ZLNKWHANDS_OFFSET(m_pNearItems) == 0x37c));
+    OBM_LAYOUT_CHECK(check_zlnkwhands_flags_offset, (OPENBLOOD_ZLNKWHANDS_OFFSET(flags) == 0x380));
 };
-#endif
 #undef OPENBLOOD_ZLNKWHANDS_OFFSET
 
 #endif

@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZSHAPE_H
 #define OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_ZSHAPE_H
 
+#include "openblood/layout.h"
+
 #include "engine/geomsbase/zgeom.h"
 #include "engine/geomsbase/parametriccurve.h"
 
@@ -85,11 +87,9 @@ public:
     BasicShape m_S;                          // 0x14
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zshape_size[(sizeof(ZSHAPE) == 0x28) ? 1 : -1];
-typedef char check_zshape_align[(__alignof__(ZSHAPE) == 4) ? 1 : -1];
-typedef char check_zshape_shape_segments_offset[((unsigned int)&((ZSHAPE *)0)->m_pShapeSegments == 0x10) ? 1 : -1];
-typedef char check_zshape_basic_shape_offset[((unsigned int)&((ZSHAPE *)0)->m_S == 0x14) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zshape_size, (sizeof(ZSHAPE) == 0x28));
+OBM_LAYOUT_CHECK(check_zshape_align, (__alignof__(ZSHAPE) == 4));
+OBM_LAYOUT_CHECK(check_zshape_shape_segments_offset, ((unsigned int)&((ZSHAPE *)0)->m_pShapeSegments == 0x10));
+OBM_LAYOUT_CHECK(check_zshape_basic_shape_offset, ((unsigned int)&((ZSHAPE *)0)->m_S == 0x14));
 
 #endif

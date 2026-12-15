@@ -10,7 +10,8 @@ set(OB_ICON_DIR "${CMAKE_CURRENT_SOURCE_DIR}/launcher/icons")
 set(OB_PORT_JSON_PATH "${CMAKE_CURRENT_SOURCE_DIR}/port.json")
 file(READ "${OB_PORT_JSON_PATH}" OB_PORT_JSON)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    "${OB_PORT_JSON_PATH}" "${OB_ROOT}/tools/config/source-tree.json")
+    "${OB_PORT_JSON_PATH}" "${OB_ROOT}/tools/config/source-tree.json"
+    "${OB_ROOT}/tools/port/port_units.py")
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 if(ANDROID OR IOS)
@@ -125,8 +126,40 @@ execute_process(
 string(REPLACE "\n" ";" OB_PORT_ENGINE_SOURCES "${OB_PORT_ENGINE_SOURCES}")
 list(TRANSFORM OB_PORT_ENGINE_SOURCES PREPEND "${OB_ROOT}/")
 
+# Keep the disc-matching sources untouched. Prefer whole native replacements,
+# then files with local port patches, then unchanged game sources.
+set(OB_NATIVE "${CMAKE_CURRENT_SOURCE_DIR}/native")
+set(OB_PATCHED "${CMAKE_CURRENT_BINARY_DIR}/patched")
+set(OB_GAME_INCLUDES "${OB_NATIVE}" "${OB_PATCHED}" "${OB_ROOT}/src")
+file(GLOB OB_PATCHES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/patches/game/*.patch")
+file(GLOB_RECURSE OB_NATIVE_FILES CONFIGURE_DEPENDS "${OB_NATIVE}/*.cpp" "${OB_NATIVE}/*.h")
+set(OB_PREPARE "${OB_ROOT}/tools/port/native_sources.py")
+execute_process(
+    COMMAND "${Python3_EXECUTABLE}" "${OB_PREPARE}" "${OB_PATCHED}"
+    OUTPUT_VARIABLE OB_PATCH_INPUTS
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    COMMAND_ERROR_IS_FATAL ANY)
+string(REPLACE "\n" ";" OB_PATCH_INPUTS "${OB_PATCH_INPUTS}")
+list(TRANSFORM OB_PATCH_INPUTS PREPEND "${OB_ROOT}/src/")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${OB_PREPARE}" ${OB_PATCHES} ${OB_PATCH_INPUTS})
+
+function(ob_game_sources output)
+    set(sources)
+    foreach(path IN LISTS ARGN)
+        if(EXISTS "${OB_NATIVE}/${path}")
+            list(APPEND sources "${OB_NATIVE}/${path}")
+        elseif(EXISTS "${OB_PATCHED}/${path}")
+            list(APPEND sources "${OB_PATCHED}/${path}")
+        else()
+            list(APPEND sources "${OB_ROOT}/src/${path}")
+        endif()
+    endforeach()
+    set(${output} "${sources}" PARENT_SCOPE)
+endfunction()
+
 function(ob_game_flags target)
-    target_include_directories(${target} PRIVATE "${OB_ROOT}/src")
+    target_include_directories(${target} PRIVATE ${OB_GAME_INCLUDES})
     target_compile_definitions(${target} PRIVATE ${OB_DEFINES})
     target_compile_options(${target} PRIVATE ${OB_FLAGS} ${OB_PREFIX_MAP_FLAGS} -w
         "$<$<PLATFORM_ID:Windows>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/engine/system/_sdl/mingwmemicmp.h>")
@@ -148,7 +181,8 @@ execute_process(
     OUTPUT_STRIP_TRAILING_WHITESPACE
     COMMAND_ERROR_IS_FATAL ANY)
 string(REPLACE "\n" ";" OB_GAME_UNITS "${OB_GAME_UNITS}")
-list(TRANSFORM OB_GAME_UNITS PREPEND "${OB_ROOT}/")
+list(TRANSFORM OB_GAME_UNITS REPLACE "^src/" "")
+ob_game_sources(OB_GAME_UNITS ${OB_GAME_UNITS})
 
 add_library(openblood_game OBJECT EXCLUDE_FROM_ALL ${OB_GAME_UNITS})
 ob_game_flags(openblood_game)
@@ -158,30 +192,38 @@ ob_game_flags(openblood_port_engine)
 
 if(NOT ANDROID AND NOT IOS AND NOT EMSCRIPTEN)
 enable_testing()
+ob_game_sources(OB_ASM_SOURCES
+    engine/drawing/old/_ps2/BoneMatFixPS2.cpp
+    engine/drawing/old/_ps2/BoneParentMatPS2.cpp
+    engine/drawing/old/_ps2/calclightdot3.cpp
+    engine/drawing/old/_ps2/zolddrawps2.cpp
+    engine/zstdlib/Vec3.cpp)
 add_executable(openblood_native_asm_test "${OB_ROOT}/tools/port/tests/native_asm_test.cpp"
-    "${OB_ROOT}/src/engine/drawing/old/_ps2/BoneMatFixPS2.cpp"
-    "${OB_ROOT}/src/engine/drawing/old/_ps2/BoneParentMatPS2.cpp"
-    "${OB_ROOT}/src/engine/drawing/old/_ps2/calclightdot3.cpp"
-    "${OB_ROOT}/src/engine/drawing/old/_ps2/zolddrawps2.cpp"
-    "${OB_ROOT}/src/engine/zstdlib/Vec3.cpp")
+    ${OB_ASM_SOURCES})
 ob_game_flags(openblood_native_asm_test)
 target_link_libraries(openblood_native_asm_test PRIVATE openblood_port_engine m)
 add_test(NAME openblood_native_asm_test COMMAND openblood_native_asm_test)
 
+ob_game_sources(OB_VISIBILITY_SOURCES
+    engine/drawing/old/_ps2/spherechecks.cpp
+    engine/drawing/old/_ps2/zoldviewps2.cpp)
 add_executable(openblood_visibility_test "${OB_ROOT}/tools/port/tests/visibility_test.cpp"
-    "${OB_ROOT}/src/engine/drawing/old/_ps2/spherechecks.cpp"
-    "${OB_ROOT}/src/engine/drawing/old/_ps2/zoldviewps2.cpp")
+    ${OB_VISIBILITY_SOURCES})
 ob_game_flags(openblood_visibility_test)
 target_link_libraries(openblood_visibility_test PRIVATE openblood_port_engine m)
 add_test(NAME openblood_visibility_test COMMAND openblood_visibility_test)
 
-# Only the queue is needed. Drop the rest of PF4 and its game dependencies.
+# Exercise the path queue and door crossings without linking the rest of the game.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    ob_game_sources(OB_PATHFINDER_SOURCES
+        engine/pathfinder4/pf4interface.cpp
+        engine/pathfinder4/pf4runtime.cpp)
     add_executable(openblood_pathfinder_queue_test "${OB_ROOT}/tools/port/tests/pathfinder_queue_test.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/engine/pathfinder4/_sdl/pathoverridesdl.cpp"
         "${OB_ROOT}/src/engine/zstdlib/_ps2/zmathps2asm.cpp"
-        "${OB_ROOT}/src/engine/pathfinder4/pf4interface.cpp"
-        "${OB_ROOT}/src/engine/pathfinder4/pf4runtime.cpp")
+        ${OB_PATHFINDER_SOURCES})
     ob_game_flags(openblood_pathfinder_queue_test)
+    target_include_directories(openblood_pathfinder_queue_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_compile_options(openblood_pathfinder_queue_test PRIVATE -ffunction-sections -fdata-sections)
     target_link_options(openblood_pathfinder_queue_test PRIVATE -Wl,--gc-sections)
     add_test(NAME openblood_pathfinder_queue_test COMMAND openblood_pathfinder_queue_test)
@@ -193,7 +235,7 @@ function(ob_port_host_test name source)
     cmake_parse_arguments(PARSE_ARGV 2 TEST "" "" "SOURCES;LIBS;ARGS")
     add_executable(${name} "${OB_ROOT}/tools/port/tests/${source}" ${TEST_SOURCES})
     target_include_directories(${name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-    target_include_directories(${name} SYSTEM PRIVATE "${OB_ROOT}/src")
+    target_include_directories(${name} SYSTEM PRIVATE ${OB_GAME_INCLUDES})
     target_compile_definitions(${name} PRIVATE ${OB_DEFINES})
     target_compile_options(${name} PRIVATE ${OB_FLAGS} -Wall -Werror=return-type)
     foreach(flag ${OB_CXX_FLAGS})
@@ -304,7 +346,6 @@ foreach(level ${OB_SCRIPT_LEVELS})
     add_library(openblood_scripts_${level} OBJECT EXCLUDE_FROM_ALL ${OB_LEVEL_SOURCES})
     target_include_directories(openblood_scripts_${level} PRIVATE
         "${OB_ROOT}/port/scriptsdk/include" "${OB_ROOT}/src/scripts/${level}" "${OB_ROOT}/src/scripts" "${CMAKE_CURRENT_SOURCE_DIR}")
-    target_compile_definitions(openblood_scripts_${level} PRIVATE OPENBLOOD_ORIGINAL_SCRIPT_IMAGE)
     target_compile_options(openblood_scripts_${level} PRIVATE ${OB_SCRIPT_C_FLAGS})
     set(ob_level_directory "${CMAKE_CURRENT_BINARY_DIR}/script-objects/${level}")
     set(ob_level_objects)
@@ -385,7 +426,50 @@ add_custom_command(
         "${OB_LAUNCHER_HEADER}" ${OB_LAUNCHER_ASSETS}
     DEPENDS ${OB_LAUNCHER_ASSETS} "${OB_ROOT}/tools/port/embed_launcher_assets.py"
     VERBATIM)
+
+# The native scene builder uses standard containers and catches parse errors
+# at its boundary. Keep the legacy engine's -nostdinc++ and -fno-exceptions
+# flags confined to the targets that need them.
+set(OB_WORLD_DIR "${CMAKE_CURRENT_SOURCE_DIR}/engine/mods/_sdl/world")
+file(GLOB OB_WORLD_SOURCES CONFIGURE_DEPENDS "${OB_WORLD_DIR}/*.cpp")
+list(REMOVE_ITEM OB_PLATFORM_SOURCES ${OB_WORLD_SOURCES})
+add_library(openblood_world OBJECT ${OB_WORLD_SOURCES})
+target_include_directories(openblood_world PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(openblood_world SYSTEM PRIVATE ${OB_GAME_INCLUDES})
+target_compile_definitions(openblood_world PRIVATE ${OB_DEFINES})
+target_compile_options(openblood_world PRIVATE ${OB_FLAGS} ${OB_PREFIX_MAP_FLAGS} -Wall -Werror=return-type -std=gnu++14 -fno-sized-deallocation)
+target_link_libraries(openblood_world PRIVATE ${OB_SDL_TARGET})
+
 add_library(openblood_platform OBJECT ${OB_PLATFORM_SOURCES} "${OB_LAUNCHER_HEADER}")
+if(NOT ANDROID AND NOT IOS AND NOT EMSCRIPTEN)
+    add_executable(openblood_world_test
+        "${OB_ROOT}/tools/port/tests/world_test.cpp"
+        engine/mods/_sdl/modjson.cpp
+        engine/mods/_sdl/modglbparse.cpp
+        engine/mods/_sdl/worldsurfaces.cpp
+        engine/drawing/old/_sdl/texturemipsdl.cpp)
+    target_include_directories(openblood_world_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_include_directories(openblood_world_test SYSTEM PRIVATE ${OB_GAME_INCLUDES})
+    target_compile_definitions(openblood_world_test PRIVATE ${OB_DEFINES})
+    target_compile_options(openblood_world_test PRIVATE ${OB_FLAGS} -std=gnu++14)
+    target_link_libraries(openblood_world_test PRIVATE openblood_world ${OB_SDL_TARGET} m)
+    add_test(NAME openblood_world_test COMMAND openblood_world_test)
+
+    add_executable(openblood_mod_libraries_test
+        "${OB_ROOT}/tools/port/tests/mod_libraries_test.cpp"
+        engine/mods/_sdl/modluainteractions.cpp
+        engine/mods/_sdl/modluamissionlibrary.cpp)
+    target_include_directories(openblood_mod_libraries_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_options(openblood_mod_libraries_test PRIVATE -std=gnu++14)
+    target_link_libraries(openblood_mod_libraries_test PRIVATE openblood_lua m)
+    add_test(NAME openblood_level_workflow_test
+        COMMAND "${CMAKE_COMMAND}" -E env
+            "OPENBLOOD_WORLD_TEST=$<TARGET_FILE:openblood_world_test>"
+            "OPENBLOOD_LIBRARY_TEST=$<TARGET_FILE:openblood_mod_libraries_test>"
+            "${Python3_EXECUTABLE}" -m unittest tools.port.tests.level_workflow_test
+        WORKING_DIRECTORY "${OB_ROOT}")
+endif()
+
 set_property(SOURCE hitman3/hitman3/_sdl/launchersdl.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}")
 if(NOT ANDROID AND NOT IOS)
     set(OB_WINDOW_ICON "${OB_ICON_DIR}/OpenBloodMoneyWindow.png")
@@ -400,7 +484,7 @@ if(NOT ANDROID AND NOT IOS)
     set_property(SOURCE engine/drawing/old/_sdl/gpusdl.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}")
 endif()
 target_include_directories(openblood_platform PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_include_directories(openblood_platform SYSTEM PRIVATE "${OB_ROOT}/src")
+target_include_directories(openblood_platform SYSTEM PRIVATE ${OB_GAME_INCLUDES})
 target_compile_definitions(openblood_platform PRIVATE ${OB_DEFINES} OPENBLOOD_DEV_BUILTIN_MODS=1)
 target_compile_options(openblood_platform PRIVATE ${OB_FLAGS} ${OB_PREFIX_MAP_FLAGS} -Wall -Wno-unused-private-field -Werror=return-type)
 foreach(flag ${OB_CXX_FLAGS})
@@ -491,6 +575,7 @@ if(OB_VERSION_CLEAN MATCHES "^v?([0-9]+)(\\.([0-9]+))?(\\.([0-9]+))?(\\.([0-9]+)
 endif()
 
 set(OB_LINK_OBJECTS
+    $<TARGET_OBJECTS:openblood_world>
     $<TARGET_OBJECTS:openblood_platform>
     $<TARGET_OBJECTS:openblood_port_engine>
     $<TARGET_OBJECTS:openblood_game>

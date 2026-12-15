@@ -116,13 +116,8 @@ struct ZStackArrayInsert : ZStackArray<N, T> {
     void Remove(int32 lIndex) {
         uint32 lMoveEntries = this->m_lNrEntries - lIndex - 1;
         if (lMoveEntries) {
-#if defined(OPENBLOOD_TARGET_PS2)
             memcpy(&this->m_Array[lIndex], &this->m_Array[lIndex + 1], lMoveEntries * sizeof(T));
             memcpy(&m_SortValues[lIndex], &m_SortValues[lIndex + 1], lMoveEntries * sizeof(S));
-#else
-            memmove(&this->m_Array[lIndex], &this->m_Array[lIndex + 1], lMoveEntries * sizeof(T));
-            memmove(&m_SortValues[lIndex], &m_SortValues[lIndex + 1], lMoveEntries * sizeof(S));
-#endif
         }
         this->m_lNrEntries--;
     }

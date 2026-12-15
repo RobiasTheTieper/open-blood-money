@@ -226,13 +226,6 @@ ZCONTROL *ZCONTROL::GetNextFocus(EFocusMove eFocusMove) {
 
 // 0x00209fa8: ZCONTROL::SetNextFocus (132 bytes)
 void ZCONTROL::SetNextFocus(ZCONTROL *pNext, EFocusMove eFocusMove) {
-#if !defined(OPENBLOOD_TARGET_PS2)
-    // Laying out a menu can leave a focus direction unset; the original assumes
-    // every direction points at a control.
-    if (!pNext) {
-        return;
-    }
-#endif
     switch (eFocusMove) {
     case Whatever:
         break;
@@ -695,4 +688,3 @@ template ZCONTROL *znew_placement<ZCONTROL, const char *, ZBaseGeom *>(void *, c
 
 // 0x0044cb20: znew_placement<ZScrollbar, char const*, ZBaseGeom*> (48 bytes)
 template ZScrollbar *znew_placement<ZScrollbar, const char *, ZBaseGeom *>(void *, const char *, ZBaseGeom *);
-

@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_ZSTDLIB_ZHASH_H
 #define OPENBLOOD_INCLUDE_ENGINE_ZSTDLIB_ZHASH_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "openblood/crt.h"
 #include "engine/zstdlib/zstring.h"
@@ -286,8 +288,6 @@ bool ZPStrHash<Value>::Equals(const char *const &k1, const char *const &k2) cons
     return strcmp(k1, k2) == 0;
 }
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zinthash_size[sizeof(ZIntHash<uint32>) == 0x20 ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zinthash_size, sizeof(ZIntHash<uint32>) == 0x20);
 
 #endif

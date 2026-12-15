@@ -95,7 +95,7 @@ SOURCES = ROOT / 'src/scripts'
 WORK = ROOT / 'build/script-views'
 LEVELS = ('HIDEOUT', 'M00', 'M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M08', 'M09', 'M10', 'M11', 'M12', 'M13')
 TARGETS = {32: 'mipsel-linux-gnu', 64: 'x86_64-linux-gnu', 'win': 'x86_64-windows-gnu'}
-FLAGS = ['-fsyntax-only', '-nostdinc', '-std=gnu99', '-fsigned-char', '-w', '-DOPENBLOOD_ORIGINAL_SCRIPT_IMAGE',
+FLAGS = ['-fsyntax-only', '-nostdinc', '-std=gnu99', '-fsigned-char', '-w',
          '-Xclang', '-fdump-record-layouts-canonical']
 PAD_NAME = re.compile(r'pad|unknown|before|gap|skip|unused|reserved|filler|spacer', re.I)
 

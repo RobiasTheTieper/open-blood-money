@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_GUI_INFODISPLAY_H
 #define OPENBLOOD_INCLUDE_HITMAN3_GUI_INFODISPLAY_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/zwindows/winevent.h"
 #include "common/zstl/zstlstring.h"
@@ -89,12 +91,10 @@ private:
 
 typedef char check_zsimpledisplay_size[(sizeof(void *) != 4 || (sizeof(ZSimpleDisplay) == 0x80)) ? 1 : -1];
 typedef char check_zsimpledisplay_align[(sizeof(void *) != 4 || (__alignof__(ZSimpleDisplay) == 4)) ? 1 : -1];
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZSimpleDisplayLayoutCheck {
-    typedef char check_zsimpledisplay_front_offset[((unsigned int)&(((ZSimpleDisplay *)0)->m_pCurrentTextFront) == 0x30) ? 1 : -1];
-    typedef char check_zsimpledisplay_symbol_offset[((unsigned int)&(((ZSimpleDisplay *)0)->m_rSymbol) == 0x54) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zsimpledisplay_front_offset, ((unsigned int)&(((ZSimpleDisplay *)0)->m_pCurrentTextFront) == 0x30));
+    OBM_LAYOUT_CHECK(check_zsimpledisplay_symbol_offset, ((unsigned int)&(((ZSimpleDisplay *)0)->m_rSymbol) == 0x54));
 };
-#endif
 
 class ZWeaponDisplay : public ZSimpleDisplay {
     friend struct cProperties;

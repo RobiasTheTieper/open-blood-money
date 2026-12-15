@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_COLLISION_OCTREECOMPILED_H
 #define OPENBLOOD_INCLUDE_ENGINE_COLLISION_OCTREECOMPILED_H
 
+#include "openblood/layout.h"
+
 #include "engine/collision/octree2.h"
 
 class ZOctreeCompiled;
@@ -147,9 +149,7 @@ typedef char check_zoctreecompiled_align[(sizeof(void *) != 4 || (__alignof__(ZO
 // Compile-time ABI checks for members that are private in the recovered class.
 struct ZOctreeCompiledChecks {
     typedef char check_scompiledtreeheader_objectoffset_offset[(((char *)&((SCompiledTreeHeader *)0)->iObjectOffset - (char *)0) == 0x00) ? 1 : -1];
-#if defined(OPENBLOOD_TARGET_PS2)
-    typedef char check_zoctreecompiled_tree_offset[(((char *)&((ZOctreeCompiled *)0)->m_pxTree - (char *)0) == 0x14) ? 1 : -1];
-#endif
+    OBM_LAYOUT_CHECK(check_zoctreecompiled_tree_offset, (((char *)&((ZOctreeCompiled *)0)->m_pxTree - (char *)0) == 0x14));
 };
 
 #endif

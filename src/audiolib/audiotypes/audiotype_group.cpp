@@ -46,11 +46,7 @@ template <> bool TAudioTypeList<uint32, uint32>::RemoveEntry(uint32 _entry) {
     for (uint8 index = 0; index < m_EntryCount; ++index) {
         if (offsets[index] == _entry) {
             if (index < m_EntryCount - 1)
-#if defined(OPENBLOOD_TARGET_PS2)
                 memcpy(&offsets[index], &offsets[index + 1], m_EntryCount - index - 1);
-#else
-                memmove(&offsets[index], &offsets[index + 1], m_EntryCount - index - 1);
-#endif
             --m_EntryCount;
             return true;
         }
@@ -242,4 +238,3 @@ ZAudioType<ZAudioTypes::Group>::ZPacked *ZAudioType<ZAudioTypes::Group>::ZPacked
     IAudioInterface *pInterface = ZComponentSingleton<IAudioInterface, ZStandardComponentBase>::m_pInstance;
     return pInterface->GetPackedObject<ZAudioType<ZAudioTypes::Group>::ZPacked>(m_MasterOffset);
 }
-

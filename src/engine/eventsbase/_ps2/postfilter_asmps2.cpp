@@ -1,5 +1,70 @@
-#if defined(OPENBLOOD_TARGET_PS2)
+#ifdef NON_MATCHING
+#include "engine/drawing/old/_ps2/zpostfiltersps2.h"
+#include "openblood/crt.h"
 
+extern "C" void MergePalette(uint8 *pPalettes, uint32 *pOut) {
+    for (int i = 0; i < 0x100; i++) {
+        const uint8 *pEntry = pPalettes + i * 9;
+        pOut[i] = pEntry[0] | (pEntry[3] << 8) | (pEntry[6] << 16);
+    }
+}
+
+extern "C" void CopyPalette(uint8 *pDest, const uint8 *pSource) {
+    // Each group of four quadwords is loaded before any of it is stored.
+    for (int i = 0; i < 256; i += 64)
+        memmove(pDest + i, pSource + i, 64);
+}
+
+extern "C" void PrepareForTransfer(uint32 *pTransfer, ZPostFilterPS2::ZPalette *pPalette, const uint8 *pSwizzle) {
+    for (int i = 0; i < 256; i++)
+        pTransfer[pSwizzle[i]] = pPalette->m_Palette[i];
+}
+
+extern "C" void CalcBlurPalette(uint32 *pPalette, float fNyA, float fInvSelect, float fInvBlend, float fSelect) {
+    // The EE increments the input after each product, including skipped entries.
+    for (int i = 0; i < 256; i++, fNyA += 1.0f) {
+        float fValue = fNyA * fInvBlend;
+        int32 lLevel = fValue > 0.0f ? static_cast<int32>(fValue * fInvSelect + fSelect * 255.0f) : 0;
+        uint8 nLevel = lLevel < 256 ? static_cast<uint8>(lLevel) : 255;
+        pPalette[i] = nLevel * 0x01010101u;
+    }
+}
+
+extern "C" uint32 IsDefaultPaletteAsm(const uint32 *pBlue, const uint32 *pGreen, const uint32 *pRed) {
+    for (uint32 i = 0; i < 256; i++) {
+        if (pBlue[i] != (i << 16) || pGreen[i] != (i << 8) || pRed[i] != i)
+            return 0;
+    }
+    return 1;
+}
+
+extern "C" void BlendZPaletteAsm(uint16 *pTempPalette, const uint8 *pPalette, uint16 lAmount) {
+    int32 lScale = lAmount >> 1;
+    for (int i = 0; i < 0x100; i++) {
+        int32 lProduct = pPalette[i] * lScale;
+        if (lProduct > 0x7fff) {
+            lProduct = 0x7fff;
+        }
+        pTempPalette[i] = static_cast<uint16>(lProduct * 2);
+    }
+}
+
+extern "C" void BlendZPaletteFinish(uint8 *pTmpPalette, const uint16 *pTempPalette) {
+    for (int i = 0; i < 0x100; i++) {
+        pTmpPalette[i] = static_cast<uint8>(pTempPalette[i] >> 8);
+    }
+}
+
+extern "C" void MixPaletteDepth(uint8 *pDest, const uint8 *pSource, uint32 lAmount) {
+    int32 lScale = static_cast<int16>(lAmount);
+    for (int i = 0; i < 0x100; i++) {
+        uint32 lProduct = static_cast<uint32>(pSource[i] * lScale);
+        int16 iScaled = static_cast<int16>(lProduct >> 15);
+        int16 iCurrent = pDest[i];
+        pDest[i] = static_cast<uint8>(iScaled > iCurrent ? iScaled : iCurrent);
+    }
+}
+#else
 __asm__(
     ".text\n"
     ".set push\n"
@@ -280,48 +345,4 @@ __asm__(
     "    nop\n"
     ".size MixPaletteDepth, . - MixPaletteDepth\n"
     ".set pop\n");
-
-#else
-
-#include "openblood/engine_types.h"
-#include "openblood/crt.h"
-
-extern "C" void MergePalette(uint8 *pPalettes, uint32 *pOut) {
-    for (int i = 0; i < 0x100; i++) {
-        const uint8 *pEntry = pPalettes + i * 9;
-        pOut[i] = pEntry[0] | (pEntry[3] << 8) | (pEntry[6] << 16);
-    }
-}
-
-extern "C" void CopyPalette(uint8 *pDest, const uint8 *pSource) {
-    memcpy(pDest, pSource, 0x100);
-}
-
-extern "C" void BlendZPaletteAsm(uint16 *pTempPalette, const uint8 *pPalette, uint16 lAmount) {
-    int32 lScale = lAmount >> 1;
-    for (int i = 0; i < 0x100; i++) {
-        int32 lProduct = pPalette[i] * lScale;
-        if (lProduct > 0x7fff) {
-            lProduct = 0x7fff;
-        }
-        pTempPalette[i] = static_cast<uint16>(lProduct * 2);
-    }
-}
-
-extern "C" void BlendZPaletteFinish(uint8 *pTmpPalette, const uint16 *pTempPalette) {
-    for (int i = 0; i < 0x100; i++) {
-        pTmpPalette[i] = static_cast<uint8>(pTempPalette[i] >> 8);
-    }
-}
-
-extern "C" void MixPaletteDepth(uint8 *pDest, const uint8 *pSource, uint32 lAmount) {
-    int32 lScale = static_cast<int16>(lAmount);
-    for (int i = 0; i < 0x100; i++) {
-        uint32 lProduct = static_cast<uint32>(pSource[i] * lScale);
-        int16 iScaled = static_cast<int16>(lProduct >> 15);
-        int16 iCurrent = pDest[i];
-        pDest[i] = static_cast<uint8>(iScaled > iCurrent ? iScaled : iCurrent);
-    }
-}
-
 #endif

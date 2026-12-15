@@ -1,0 +1,21 @@
+--- a/audiolib/audiotypes/audiotype_group.cpp
++++ b/audiolib/audiotypes/audiotype_group.cpp
+@@ -46,7 +46,7 @@
+     for (uint8 index = 0; index < m_EntryCount; ++index) {
+         if (offsets[index] == _entry) {
+             if (index < m_EntryCount - 1)
+-                memcpy(&offsets[index], &offsets[index + 1], m_EntryCount - index - 1);
++                memmove(&offsets[index], &offsets[index + 1], m_EntryCount - index - 1);
+             --m_EntryCount;
+             return true;
+         }
+--- a/audiolib/common/audiointerface.cpp
++++ b/audiolib/common/audiointerface.cpp
+@@ -38,6 +38,7 @@
+ }
+ 
+ // 0x0044ea98: ZComponent<ZStandardComponentBase, ZComponentDescription<0u, ZComponentDefaultAllocator> >::~ZComponent (36 bytes)
++template ZComponent<ZStandardComponentBase, ZComponentDescription<0, ZComponentDefaultAllocator> >::~ZComponent();
+ // 0x0044eabc: ZComponent<ZStandardComponentBase, ZComponentDescription<0u, ZComponentDefaultAllocator> >::InitializeComponent (32 bytes)
+ template <> void ZComponent<ZStandardComponentBase, ZComponentDescription<0, ZComponentDefaultAllocator> >::InitializeComponent() {
+     ZComponentManager<ZStandardComponentBase>::Instance().Add(this);

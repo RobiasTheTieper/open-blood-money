@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_BACKGROUND_SECURITYCAMERA_H
 #define OPENBLOOD_INCLUDE_HITMAN3_BACKGROUND_SECURITYCAMERA_H
 
+#include "openblood/layout.h"
+
 class ZGEOM;
 class ZLNKOBJ;
 #include "engine/geomsbase/baseevent.h"
@@ -94,12 +96,10 @@ public:
     float m_ttLastPictureInPictureActivateTime;
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_securitycamera_bodyinfo_size[(sizeof(ZSecurityCamera::SBodyInfo) == 0xc) ? 1 : -1];
+OBM_LAYOUT_CHECK(check_securitycamera_bodyinfo_size, (sizeof(ZSecurityCamera::SBodyInfo) == 0xc));
 
-typedef char check_zsecuritycamera_size[(sizeof(ZSecurityCamera) == 0x248) ? 1 : -1];
-typedef char check_zsecuritycamera_align[(__alignof__(ZSecurityCamera) == 4) ? 1 : -1];
-typedef char check_zsecuritycamera_fusebox_offset[((unsigned int)&((ZSecurityCamera *)0)->m_rFuseBox == 0xa8) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zsecuritycamera_size, (sizeof(ZSecurityCamera) == 0x248));
+OBM_LAYOUT_CHECK(check_zsecuritycamera_align, (__alignof__(ZSecurityCamera) == 4));
+OBM_LAYOUT_CHECK(check_zsecuritycamera_fusebox_offset, ((unsigned int)&((ZSecurityCamera *)0)->m_rFuseBox == 0xa8));
 
 #endif

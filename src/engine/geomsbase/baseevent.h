@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_BASEEVENT_H
 #define OPENBLOOD_INCLUDE_ENGINE_GEOMSBASE_BASEEVENT_H
 
+#include "openblood/layout.h"
+
 #include "engine/system/debugbreak.h"
 #include "engine/enginedata/eventbuffer.h"
 #include "openblood/engine_types.h"
@@ -127,11 +129,9 @@ struct ZROUTCLASSINFO : ZNonResourceClassInfo {
     uint16 m_iClassInfoNr;
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zroutclassinfo_size[(sizeof(ZROUTCLASSINFO) == 0x34) ? 1 : -1];
-typedef char check_zroutclassinfo_name_offset[((unsigned int)&(((ZROUTCLASSINFO *)0)->m_szRoutName) == 0x20) ? 1 : -1];
-typedef char check_zroutclassinfo_cases_offset[((unsigned int)&(((ZROUTCLASSINFO *)0)->m_lRoutCases) == 0x2c) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zroutclassinfo_size, (sizeof(ZROUTCLASSINFO) == 0x34));
+OBM_LAYOUT_CHECK(check_zroutclassinfo_name_offset, ((unsigned int)&(((ZROUTCLASSINFO *)0)->m_szRoutName) == 0x20));
+OBM_LAYOUT_CHECK(check_zroutclassinfo_cases_offset, ((unsigned int)&(((ZROUTCLASSINFO *)0)->m_lRoutCases) == 0x2c));
 
 class ZBaseConRout : public ZEventBase {
 public:

@@ -1,0 +1,1673 @@
+--- a/engine/zstdlib/ccom.cpp
++++ b/engine/zstdlib/ccom.cpp
+@@ -535,7 +535,7 @@
+         gcmi->size = sz;
+         gcmi->used = true;
+     }
+-    memcpy(gcmi->Value(), pNewVal, sz - sizeof(CGlobalComMemInfo));
++    memcpy(gcmi->Value(), pNewVal, sizeof(ComValueInfo) + pNewVal->lNameLen + pNewVal->lDataLen);
+ }
+ 
+ // 0x00110aac: CGlobalCom::Defrag (144 bytes)
+--- a/engine/zstdlib/ccom.h
++++ b/engine/zstdlib/ccom.h
+@@ -59,7 +59,10 @@
+     const char *Name() const { return reinterpret_cast<const char *>(this + 1); }
+     char *Data() { return reinterpret_cast<char *>(this) + lNameLen + sizeof(ComValueInfo); }
+     const char *Data() const { return reinterpret_cast<const char *>(this) + lNameLen + sizeof(ComValueInfo); }
+-};
++    // CCom allocates these records from a byte buffer with four-byte
++    // alignment. The native pointer member would require eight, so the record
++    // is packed; its size shrinks from 24 to 16 and every access stays legal.
++} __attribute__((packed));
+ 
+ struct REFTAB;
+ class CSharedCom;
+@@ -72,6 +75,7 @@
+     operator bool() const;
+     operator int32() const;
+     operator REF() const;
++    operator uint32() const { return static_cast<uint32>(operator REF()); }
+     operator float() const;
+     operator char *() const;
+ private:
+@@ -90,6 +94,7 @@
+     virtual void SetVal(const char *pValName, bool Val, CCOMType CCT);
+     virtual void SetVal(const char *pValName, char Val, CCOMType CCT);
+     virtual void SetVal(const char *pValName, uint32 Val, CCOMType CCT);
++    void SetVal(const char *pValName, REF Val, CCOMType CCT) { SetVal(pValName, static_cast<uint32>(Val), CCT); }
+     virtual void SetVal(const char *pValName, int32 Val, CCOMType CCT);
+     virtual void SetVal(const char *pValName, float Val, CCOMType CCT);
+     virtual void SetVal(const char *pValName, bool Val);
+--- a/engine/zstdlib/filesystem.cpp
++++ b/engine/zstdlib/filesystem.cpp
+@@ -627,3 +627,53 @@
+ bool ZBigFile::InvalidateFile(const char *filename) {
+     return false;
+ }
++
++bool AsyncFd::IsValid() {
++    return false;
++}
++
++void AsyncFd::Wait() {}
++
++bool AsyncFd::GetStatus() {
++    return false;
++}
++
++void AsyncFd::BeginReading(uint32, uint32) {}
++
++bool AsyncFd::OpenHandle(const char *) {
++    return false;
++}
++
++void AsyncFd::CloseHandle() {}
++
++bool IOFilesystem_t::initFS(const char *, IOFSAccess_t) {
++    return false;
++}
++
++void IOFilesystem_t::unloadFS() {}
++
++IOFSHandle_t *IOFilesystem_t::open(const char *, IOFSAccess_t) {
++    return 0;
++}
++
++int IOFilesystem_t::read(IOFSHandle_t *, void *, unsigned int) {
++    return 0;
++}
++
++int IOFilesystem_t::write(IOFSHandle_t *, void *, unsigned int) {
++    return 0;
++}
++
++void IOFilesystem_t::close(IOFSHandle_t *) {}
++
++bool IOFilesystem_t::eof(IOFSHandle_t *) {
++    return true;
++}
++
++bool IOFilesystem_t::Compare(const char *, const char *) {
++    return false;
++}
++
++bool IOFilesystem_t::InvalidateFile(const char *) {
++    return false;
++}
+--- a/engine/zstdlib/iozip.cpp
++++ b/engine/zstdlib/iozip.cpp
+@@ -9,9 +9,6 @@
+ enum { Z_BUF_ERROR = -5 };
+ enum { Z_PARTIAL_FLUSH = 1,
+     Z_FULL_FLUSH = 3 };
+-enum { SEEK_SET = 0,
+-    SEEK_CUR = 1,
+-    SEEK_END = 2 };
+ 
+ // Compression methods recorded in a zip entry's body header.
+ enum IOZip_Method_t {
+--- a/engine/zstdlib/mempool.cpp
++++ b/engine/zstdlib/mempool.cpp
+@@ -4,6 +4,7 @@
+ CMemPool::CMemPool() {
+     m_pxPool = 0;
+     m_pAllocTable = 0;
++    m_bOwnPool = false;
+ }
+ 
+ // 0x0011689c: CMemPool::CMemPool (12 bytes)
+@@ -52,15 +53,14 @@
+ 
+ // 0x001169d0: CMemPool::DeInit (72 bytes)
+ void CMemPool::DeInit() {
++    // An owned pool includes the allocation table at the end of the same array.
++    // With external storage, only the separately allocated table belongs to us.
+     if (m_bOwnPool) {
+-        if (m_pxPool) {
+-            operator delete(m_pxPool);
+-        }
++        delete[] static_cast<char *>(m_pxPool);
+     } else {
+-        if (m_pAllocTable) {
+-            operator delete(m_pAllocTable);
+-        }
++        delete[] m_pAllocTable;
+     }
++    m_pAllocTable = 0;
+     m_pxPool = 0;
+ }
+ 
+--- a/engine/zstdlib/reftab.cpp
++++ b/engine/zstdlib/reftab.cpp
+@@ -78,6 +78,9 @@
+ // 0x0011750c: REFTAB::NewBlock (32 bytes)
+ TabBlk *REFTAB::NewBlock() {
+     TabBlk *pBlock = static_cast<TabBlk *>(operator new(sizeof(TabBlk) + BlkSize * sizeof(REF)));
++    if (!pBlock) {
++        fprintf(stderr, "reftab: block allocation failed for %p (%d refs)\n", static_cast<const void *>(this), static_cast<int>(BlkSize));
++    }
+     return pBlock;
+ }
+ 
+@@ -362,10 +365,16 @@
+     if (EleCount) {
+         void *LastPtr = reinterpret_cast<REF *>(TabBlockPtr + 1) + TabBlockPtr->_Cou;
+         void *CurPtr = reinterpret_cast<REF *>(RRun->_RunPtr + 1) + RRun->_RunCou;
++        // An entry is EleSize REF slots (Add, NewBlock); the original's byte
++        // count assumes 4-byte REFs. With 8-byte REFs the last entry moved
++        // into the hole lost the back half of its user data: a map icon kept
++        // the deleted entry's iIconIndex (SIconInstance's sits past the first
++        // 16 bytes), so people killed earlier showed as alive on the map again
++        // once another icon was removed.
+         if (LastPtr != CurPtr)
+-            memcpy(CurPtr, LastPtr, EleSize << 2);
++            memcpy(CurPtr, LastPtr, EleSize * sizeof(REF));
+         else
+-            memset(CurPtr, 0x55, EleSize << 2);
++            memset(CurPtr, 0x55, EleSize * sizeof(REF));
+     }
+     if (TabBlockPtr->_Cou == 0) {
+         TabBlk *pBlock = TabBlockPtr;
+@@ -914,7 +923,11 @@
+     if (!FreeStack) {
+         CreateFreeStack();
+     }
+-    FreeStack->Add(reinterpret_cast<REF>(links));
++    // A full pool leaves CreateFreeStack with no stack; the entry is unlinked
++    // and cannot be reused, which is how the original degrades too.
++    if (FreeStack) {
++        FreeStack->Add(reinterpret_cast<REF>(links));
++    }
+     if (links->Prev) {
+         links->Prev->Next = links->Next;
+     } else {
+@@ -938,7 +951,9 @@
+     if (!FreeStack) {
+         CreateFreeStack();
+     }
+-    FreeStack->Add(reinterpret_cast<REF>(links));
++    if (FreeStack) {
++        FreeStack->Add(reinterpret_cast<REF>(links));
++    }
+     if (RRun->_RunCou > 0) {
+         RRun->_RunPtr = reinterpret_cast<TabBlk *>(links->Prev);
+     } else {
+--- a/engine/zstdlib/simplexml.cpp
++++ b/engine/zstdlib/simplexml.cpp
+@@ -138,3 +138,5 @@
+     }
+     return 0;
+ }
++
++void SimpleXML::startElement(const char *, const char **) {}
+--- a/engine/zstdlib/string_memory_manager.cpp
++++ b/engine/zstdlib/string_memory_manager.cpp
+@@ -20,11 +20,24 @@
+ // 0x00126c88: ZStringMemoryManager::ZStringMemoryManager (228 bytes)
+ ZStringMemoryManager::ZStringMemoryManager(unsigned int buffer_size) {
+     const uint32 real_buffer_size = buffer_size & ~m_Alignment;
+-    const uint32 header_offset = sizeof(ZFreeFooter);
+-    m_Buffer = new char[real_buffer_size + header_offset + sizeof(ZFreeFooter)];
++    // ZFreeHeader (the marker of a free block) holds list pointers and needs
++    // 8-byte alignment natively. The footer itself stays four bytes: its last
++    // byte is m_NonZero, which the string terminator clears to mark the block
++    // as allocated, so the start of the first block is aligned instead and all
++    // block sizes are rounded to eight in Alloc.
++    const uint32 header_offset = 8;
++    // The singleton outlives the game heap when the port returns to the launcher.
++    static char buffer[StringBufferSize + header_offset + sizeof(ZFreeFooter)] __attribute__((aligned(__alignof__(ZFreeHeader))));
++    m_Buffer = buffer;
+     new (m_Buffer + header_offset + real_buffer_size) ZBufferTerminator;
+     m_FreeList.m_Head.AddPrev(new (m_Buffer + header_offset) ZFreeHeader(real_buffer_size));
+     new (m_Buffer) ZRTStringHeader(false, 0);
++    // Free reads the footer just before a block to find a free block before
++    // it. On the PS2 the zero header above is that footer for the first block;
++    // here the first block starts at 8, so the bytes before it are cleared too,
++    // or freeing the first block (handed out once the pool is nearly full)
++    // merges into garbage.
++    memset(m_Buffer, 0, header_offset);
+ }
+ 
+ // 0x00126d6c: ZStringMemoryManager::~ZStringMemoryManager (268 bytes)
+@@ -38,13 +51,14 @@
+         }
+     }
+     m_FreeList.UnlinkAll();
+-    ::operator delete(m_Buffer);
+ }
+ 
+ // 0x00126e78: ZStringMemoryManager::Alloc (332 bytes)
+ ZRTStringObject *ZStringMemoryManager::Alloc(const char *string) {
+     uint32 length = strlen(string) + 1;
+-    uint32 size = Max<uint32>((length + sizeof(ZRTStringObject) + 3) & ~3u, 16u);
++    // ZFreeHeader (the block marker of a freed string) holds list pointers and
++    // needs 8-byte alignment; keep every block a multiple of eight.
++    uint32 size = Max<uint32>((length + sizeof(ZRTStringObject) + 7) & ~7u, 16u);
+     ZFreeHeader *block = FindFreeBlock(size);
+     if (block) {
+         void *address = block->Resize(size);
+--- a/engine/zstdlib/string_memory_manager.h
++++ b/engine/zstdlib/string_memory_manager.h
+@@ -54,7 +54,9 @@
+ class ZStringMemoryManager {
+ public:
+     static const uint32 HashKeySize = 4096;
+-    static const uint32 StringBufferSize = 65536;
++    // A string's header is 24 bytes on a 64-bit host against 12 on the PS2,
++    // so the pool doubles to hold as many strings.
++    static const uint32 StringBufferSize = 131072;
+     static const uint32 m_Alignment = 3;
+     static const uint32 m_Mask = 0xfff;
+ 
+@@ -84,7 +86,11 @@
+ 
+         char *Resize(uint32 size) {
+             uint32 freeSize = GetSize();
+-            if (freeSize < size + 16)
++            // The remainder must hold this header and its footer. On a 64-bit
++            // host the header's two list pointers make it 24 bytes, so a
++            // 16-byte remainder would put the footer over the next pointer
++            // and corrupt the free list.
++            if (freeSize < size + ((sizeof(ZFreeHeader) + sizeof(ZFreeFooter) + 7) & ~7u))
+                 return 0;
+             freeSize -= size;
+             m_RefOrSize.m_Data = (freeSize & ZRefAndSize::FreeSizeMask) | ZRefAndSize::FreeBit;
+--- a/engine/zstdlib/zbasegeom.cpp
++++ b/engine/zstdlib/zbasegeom.cpp
+@@ -1,5 +1,6 @@
+ #include "engine/enginedata/exchange_templates.h"
+ #include "engine/zstdlib/zbasegeom.h"
++#include "engine/system/scratchpad.h"
+ #include "engine/geomsbase/zstdobj.h"
+ #include "engine/enginedata/enginegeomcontrol.h"
+ #include "engine/enginedata/enginedatabase.h"
+@@ -35,7 +36,6 @@
+ // The light list updates collect the geoms they find in the scratchpad and
+ // filter them into the list user's catch buffer afterwards.
+ enum ELightGeomScratchpad {
+-    SPR_LIGHT_GEOM_LIST = 0x70000000,
+     LIGHT_GEOM_LIST_SIZE = 0x1000,
+     LIGHT_GEOM_LIST_ELEMS = LIGHT_GEOM_LIST_SIZE / sizeof(void *)
+ };
+@@ -44,6 +44,8 @@
+ enum ELightListLimit {
+     MAX_LIGHTS_PER_GEOM = 12
+ };
++
++unsigned char *const SPR_LIGHT_GEOM_LIST = g_Scratchpad;
+ 
+ static inline ZBaseGeom **LightGeomScratchpad() {
+     return reinterpret_cast<ZBaseGeom **>(SPR_LIGHT_GEOM_LIST);
+@@ -1929,3 +1931,11 @@
+ 
+ // 0x0043a18c: ISerializerStream::Exchange<unsigned int> (100 bytes)
+ template void ISerializerStream::Exchange<unsigned int>(ZToken, unsigned int &);
++
++template <> void ISerializerStream::Exchange<REF>(ZToken token, REF &value) {
++    uint32 lValue = static_cast<uint32>(value);
++    Exchange(token, lValue);
++    value = lValue;
++}
++
++template void ISerializerStream::Exchange<REF>(const char *, REF &);
+--- a/engine/zstdlib/zkeyspack.cpp
++++ b/engine/zstdlib/zkeyspack.cpp
+@@ -60,7 +60,9 @@
+     int32 lSourceBit = lPosKeyNr & 7;
+     const unsigned char *pSource = reinterpret_cast<const unsigned char *>(pOffsets) + lSourceOffset + 1;
+     int32 lBits = pSource[0] << 24 | pSource[1] << 16 | pSource[2] << 8;
+-    return (lBits >> (-lNrBits - lSourceBit)) & lAndValue;
++    // The EE shift masks the count to five bits; the negative count comes from
++    // writing the right-aligned bit field position as a subtraction.
++    return (lBits >> ((-lNrBits - lSourceBit) & 31)) & lAndValue;
+ }
+ 
+ // 0x00125f9c: ZKeysDepack::DepackQuatKey (96 bytes)
+--- a/engine/zstdlib/zmalloc.cpp
++++ b/engine/zstdlib/zmalloc.cpp
+@@ -255,10 +255,9 @@
+ 
+ // 0x00120be0: ZMalloc::RemoveBlock (44 bytes)
+ void ZMalloc::RemoveBlock(char *pBlockStart) {
+-    SMallocHeader *blockHeader = reinterpret_cast<SMallocHeader *>(pBlockStart);
+-    int32 blockSize = blockHeader->m_lRequestedSize;
+-    m_lTotalBlockSize -= blockSize;
+-    RemoveFreeHeaderFromBins(static_cast<SMallocFreeHeader *>(blockHeader + 1), 0);
++    SMallocBlockHeader *pBlockHeader = reinterpret_cast<SMallocBlockHeader *>(pBlockStart);
++    m_lTotalBlockSize -= pBlockHeader->m_lSize;
++    RemoveFreeHeaderFromBins(reinterpret_cast<SMallocFreeHeader *>(pBlockHeader + 1), 0);
+ }
+ 
+ // 0x00120c0c: ZMalloc::AddHeaderToBin (168 bytes)
+--- a/engine/zstdlib/zmalloc.h
++++ b/engine/zstdlib/zmalloc.h
+@@ -84,12 +84,15 @@
+     uint32 m_sAllocColor; // 0x214
+     uint8 m_AllocDirection; // 0x218
+     unsigned char unknown_219[0x220 - 0x219];
+-    char m_SVEDIGALLOC_FREEBUF_BinTreeNodes[1024 * sizeof(SBinTreeNode)]; // 0x220
++    // The node buffers hold SBinTreeNode/SMallocBin objects with pointer
++    // members. Their char array members sit at 4-mod-8 offsets natively, so
++    // every node was misaligned; align the storage itself.
++    char m_SVEDIGALLOC_FREEBUF_BinTreeNodes[1024 * sizeof(SBinTreeNode)] __attribute__((aligned(8))); // 0x220
+     char *m_SVEDIGALLOC_FREEPTRS_BinTreeNodes[1024]; // 0x5220
+     uint32 m_SVEDIGALLOC_NR_USEDPTRS_BinTreeNodes; // 0x6220
+     uint32 m_SVEDIGALLOC_MAX_NR_ELEMS_BinTreeNodes; // 0x6224
+     unsigned char unknown_6228[0x6230 - 0x6228];
+-    char m_SVEDIGALLOC_FREEBUF_MallocBinStruct[768 * sizeof(SMallocBin)]; // 0x6230
++    char m_SVEDIGALLOC_FREEBUF_MallocBinStruct[768 * sizeof(SMallocBin)] __attribute__((aligned(8))); // 0x6230
+     char *m_SVEDIGALLOC_FREEPTRS_MallocBinStruct[768]; // 0xaa30
+     uint32 m_SVEDIGALLOC_NR_USEDPTRS_MallocBinStruct; // 0xb630
+     uint32 m_SVEDIGALLOC_MAX_NR_ELEMS_MallocBinStruct; // 0xb634
+@@ -107,7 +110,10 @@
+     SMallocBlockHeader *m_pNxt;
+     uint32 m_lSize;
+     uint32 lDummy2;
++    uint64 m_lNativePadding;
+ };
+-typedef char check_smallocblockheader_size[(sizeof(SMallocBlockHeader) == 0x10) ? 1 : -1];
++#if !defined(__wasm__)
++typedef char check_smallocblockheader_size[(sizeof(SMallocBlockHeader) == 0x20) ? 1 : -1];
++#endif
+ 
+ #endif
+--- a/engine/zstdlib/zmath.cpp
++++ b/engine/zstdlib/zmath.cpp
+@@ -23,127 +23,16 @@
+ // 0x00121014: fast_asin (236 bytes)
+ float fast_asin(float x) {
+     float fResult;
+-    __asm__ __volatile__(
+-        ".set noreorder
+-        "
+-        "nop
+-        "
+-        "lui $8, 0x3f80
+-        "
+-        "mtc1 $0, $f8
+-        "
+-        "mtc1 $8, $f1
+-        "
+-        "lui $8, 0x3f35
+-        "
+-        "mfc1 $9, %[x]
+-        "
+-        "ori $8, $8, 0x4f3
+-        "
+-        "adda.s $f1, $f8
+-        "
+-        "lui $10, 0x8000
+-        "
+-        "msub.s $f2, %[x], %[x]
+-        "
+-        "not $11, $10
+-        "
+-        "and $11, $9, $11
+-        "
+-        "subu $8, $8, $11
+-        "
+-        "nop
+-        "
+-        "and $9, $9, $10
+-        "
+-        "sqrt.s $f2, $f2
+-        "
+-        "srl $8, $8, 0x1f
+-        "
+-        "abs.s $f0, %[x]
+-        "
+-        "lui $11, 0x3fc9
+-        "
+-        "ori $11, $11, 0xfdb
+-        "
+-        "or $11, $9, $11
+-        "
+-        "movz $11, $0, $8
+-        "
+-        "xor $10, $9, $10
+-        "
+-        "mtc1 $11, $f6
+-        "
+-        "movz $10, $9, $8
+-        "
+-        "min.s $f0, $f2, $f0
+-        "
+-        "lui $9, 0x3e2a
+-        "
+-        "lui $8, 0x3f80
+-        "
+-        "ori $9, $9, 0xaaab
+-        "
+-        "or $8, $10, $8
+-        "
+-        "or $9, $10, $9
+-        "
+-        "mtc1 $8, $f3
+-        "
+-        "lui $8, 0x3d99
+-        "
+-        "mul.s $f7, $f0, $f0
+-        "
+-        "ori $8, $8, 0x999a
+-        "
+-        "mtc1 $9, $f4
+-        "
+-        "lui $9, 0x3d36
+-        "
+-        "or $8, $10, $8
+-        "
+-        "ori $9, $9, 0xdb6e
+-        "
+-        "mtc1 $8, $f5
+-        "
+-        "or $9, $10, $9
+-        "
+-        "mul.s $f1, $f0, $f7
+-        "
+-        "lui $8, 0x3cf8
+-        "
+-        "adda.s $f6, $f8
+-        "
+-        "ori $8, $8, 0xe38e
+-        "
+-        "mul.s $f8, $f7, $f7
+-        "
+-        "or $8, $10, $8
+-        "
+-        "madda.s $f3, $f0
+-        "
+-        "mul.s $f2, $f1, $f7
+-        "
+-        "madda.s $f4, $f1
+-        "
+-        "mtc1 $9, $f6
+-        "
+-        "mul.s $f1, $f1, $f8
+-        "
+-        "mul.s $f0, $f2, $f8
+-        "
+-        "mtc1 $8, $f7
+-        "
+-        "madda.s $f5, $f2
+-        "
+-        "madda.s $f6, $f1
+-        "
+-        "madd.s $f0, $f7, $f0
+-        "
+-        ".set reorder
+-        "
+-        : "=f"(fResult)
+-        : [x] "f"(x));
++    float fSign = x < 0.0f ? -1.0f : 1.0f;
++    float fOffset = 0.0f;
++    float t = ZAbs(x);
++    if (t > 0.707106769f) {
++        fOffset = 1.57079637f * fSign;
++        fSign = -fSign;
++        t = ZSqrt(ZAbs(1.0f - x * x));
++    }
++    float t2 = t * t;
++    fResult = fOffset + fSign * t * (1.0f + t2 * (0.166666672f + t2 * (0.075000003f + t2 * (0.0446428582f + t2 * 0.030381944f))));
+     return fResult;
+ }
+ 
+@@ -155,114 +44,10 @@
+ // 0x00121130: fast_cos (212 bytes)
+ float fast_cos(float v) {
+     float fResult;
+-    __asm__ __volatile__(
+-        ".set noreorder
+-        "
+-        "lui $9, 0x3f00
+-        "
+-        "nop
+-        "
+-        "nop
+-        "
+-        "nop
+-        "
+-        "nop
+-        "
+-        "nop
+-        "
+-        "abs.s %[v], %[v]
+-        "
+-        "lui $8, 0xbe22
+-        "
+-        "mtc1 $9, $f1
+-        "
+-        "ori $8, $8, 0xf983
+-        "
+-        "mtc1 $8, $f8
+-        "
+-        "lui $9, 0x4b00
+-        "
+-        "mtc1 $9, $f3
+-        "
+-        "lui $8, 0x3f80
+-        "
+-        "mtc1 $8, $f2
+-        "
+-        "nop
+-        "
+-        "mula.s %[v], $f8
+-        "
+-        "msuba.s $f3, $f2
+-        "
+-        "nop
+-        "
+-        "madda.s $f3, $f2
+-        "
+-        "lui $8, 0x40c9
+-        "
+-        "msuba.s %[v], $f8
+-        "
+-        "ori $8, $8, 0xfdb
+-        "
+-        "msub.s %[v], $f1, $f2
+-        "
+-        "lui $9, 0xc225
+-        "
+-        "abs.s %[v], %[v]
+-        "
+-        "lui $10, 0x3e80
+-        "
+-        "mtc1 $10, $f7
+-        "
+-        "ori $9, $9, 0x5de1
+-        "
+-        "sub.s %[v], %[v], $f7
+-        "
+-        "lui $10, 0x42a3
+-        "
+-        "mtc1 $8, $f3
+-        "
+-        "ori $10, $10, 0x3458
+-        "
+-        "mtc1 $9, $f4
+-        "
+-        "lui $8, 0xc299
+-        "
+-        "mtc1 $10, $f5
+-        "
+-        "ori $8, $8, 0x2663
+-        "
+-        "mul.s $f8, %[v], %[v]
+-        "
+-        "lui $9, 0x421e
+-        "
+-        "mtc1 $8, $f6
+-        "
+-        "ori $9, $9, 0xd7bb
+-        "
+-        "mtc1 $9, $f7
+-        "
+-        "mul.s $f1, %[v], $f8
+-        "
+-        "mula.s $f3, %[v]
+-        "
+-        "mul.s $f2, $f1, $f8
+-        "
+-        "madda.s $f4, $f1
+-        "
+-        "mul.s $f1, $f2, $f8
+-        "
+-        "madda.s $f5, $f2
+-        "
+-        "mul.s $f2, $f1, $f8
+-        "
+-        "madda.s $f6, $f1
+-        "
+-        "madd.s $f0, $f7, $f2
+-        "
+-        ".set reorder
+-        "
+-        : "=f"(fResult), [v] "+f"(v));
++    float fTurns = ZAbs(v) * 0.159154937f;
++    float y = ZAbs(fTurns - floorf(fTurns) - 0.5f) - 0.25f;
++    float y2 = y * y;
++    fResult = y * (6.28318548f + y2 * (-41.3416786f + y2 * (81.6022339f + y2 * (-76.5749741f + y2 * 39.7106743f))));
+     return fResult;
+ }
+ 
+@@ -274,30 +59,7 @@
+ // 0x00121228: fast_mod (84 bytes)
+ float fast_mod(const float a, const float b) {
+     float r;
+-    __asm__ __volatile__(
+-        ".set noreorder\n\t"
+-        "div.s $f0, %[a], %[b]\n\t"
+-        "mtc1 $0, $f8\n\t"
+-        "mfc1 $10, $f0\n\t"
+-        "srl $8, $10, 0x17\n\t"
+-        "addiu $9, $0, 0x96\n\t"
+-        "andi $8, $8, 0xff\n\t"
+-        "addiu $12, $0, 0x1\n\t"
+-        "addiu $11, $8, -0x7f\n\t"
+-        "subu $8, $9, $8\n\t"
+-        "pmaxw $8, $8, $0\n\t"
+-        "sllv $8, $12, $8\n\t"
+-        "lui $9, 0x8000\n\t"
+-        "negu $8, $8\n\t"
+-        "srl $11, $11, 0x1f\n\t"
+-        "movz $9, $8, $11\n\t"
+-        "and $10, $9, $10\n\t"
+-        "mtc1 $10, $f0\n\t"
+-        "adda.s %[a], $f8\n\t"
+-        "msub.s $f0, %[b], $f0\n\t"
+-        ".set reorder\n\t"
+-        : "=f"(r)
+-        : [a] "f"(a), [b] "f"(b));
++    r = a - b * truncf(a / b);
+     return r;
+ }
+ 
+@@ -347,186 +109,37 @@
+     v0[2] = -v0[2];
+ }
+ 
++static float SlerpSin(float x) {
++    float x2 = x * x;
++    return x * (1.0f + x2 * (-0.166666567f + x2 * (0.0083330255f + x2 * (-0.000198074136f + x2 * 2.60188699e-06f))));
++}
++
+ // 0x001214a0: qpul (696 bytes)
+ void qpul(float *qres, const float *q0, const float *q1, float t) {
+-    register float fT __asm__("$f20");
+-    fT = t;
+-    __asm__ __volatile__(
+-        ".set noreorder\n\t"
+-        "lwc1 $f12, 0x0(%[q0])\n\t"
+-        "lwc1 $f13, 0x4(%[q0])\n\t"
+-        "lwc1 $f14, 0x8(%[q0])\n\t"
+-        "lwc1 $f15, 0xc(%[q0])\n\t"
+-        "lwc1 $f16, 0x0(%[q1])\n\t"
+-        "lwc1 $f17, 0x4(%[q1])\n\t"
+-        "lwc1 $f18, 0x8(%[q1])\n\t"
+-        "lwc1 $f19, 0xc(%[q1])\n\t"
+-        "mov.s $f0, %[fT]\n\t"
+-        "mula.s $f12, $f16\n\t"
+-        "madda.s $f13, $f17\n\t"
+-        "madda.s $f14, $f18\n\t"
+-        "madd.s $f2, $f15, $f19\n\t"
+-        "lui $8, 0x3f80\n\t"
+-        "lui $9, 0x3f66\n\t"
+-        "mtc1 $8, $f1\n\t"
+-        "mfc1 $8, $f2\n\t"
+-        "bgez $8, got_cosom\n\t"
+-        "ori $9, $9, 0x6666\n\t"
+-        "neg.s $f2, $f2\n\t"
+-        "neg.s $f12, $f12\n\t"
+-        "neg.s $f13, $f13\n\t"
+-        "neg.s $f14, $f14\n\t"
+-        "neg.s $f15, $f15\n\t"
+-        "mfc1 $8, $f2\n\t"
+-        "got_cosom:\n\t"
+-        "subu $8, $8, $9\n\t"
+-        "bgez $8, slerp_done\n\t"
+-        "sub.s $f1, $f1, $f0\n\t"
+-        "lui $8, 0x3f80\n\t"
+-        "mtc1 $0, $f8\n\t"
+-        "mtc1 $8, $f9\n\t"
+-        "lui $8, 0x3f35\n\t"
+-        "mfc1 $9, $f2\n\t"
+-        "ori $8, $8, 0x4f3\n\t"
+-        "adda.s $f9, $f8\n\t"
+-        "lui $10, 0x8000\n\t"
+-        "msub.s $f10, $f2, $f2\n\t"
+-        "not $11, $10\n\t"
+-        "and $11, $9, $11\n\t"
+-        "subu $8, $8, $11\n\t"
+-        "nop\n\t"
+-        "and $9, $9, $10\n\t"
+-        "sqrt.s $f10, $f10\n\t"
+-        "srl $8, $8, 0x1f\n\t"
+-        "abs.s $f2, $f2\n\t"
+-        "lui $11, 0x3fc9\n\t"
+-        "ori $11, $11, 0xfdb\n\t"
+-        "or $11, $9, $11\n\t"
+-        "movz $11, $0, $8\n\t"
+-        "xor $10, $9, $10\n\t"
+-        "mtc1 $11, $f6\n\t"
+-        "movz $10, $9, $8\n\t"
+-        "min.s $f2, $f10, $f2\n\t"
+-        "lui $9, 0x3e2a\n\t"
+-        "lui $2, 0x3fc9\n\t"
+-        "lui $8, 0x3f80\n\t"
+-        "ori $2, $2, 0xfdb\n\t"
+-        "ori $9, $9, 0xaaab\n\t"
+-        "mtc1 $2, $f8\n\t"
+-        "or $8, $10, $8\n\t"
+-        "or $9, $10, $9\n\t"
+-        "mtc1 $8, $f3\n\t"
+-        "lui $8, 0x3d99\n\t"
+-        "mul.s $f7, $f2, $f2\n\t"
+-        "ori $8, $8, 0x999a\n\t"
+-        "mtc1 $9, $f4\n\t"
+-        "lui $9, 0x3d36\n\t"
+-        "or $8, $10, $8\n\t"
+-        "ori $9, $9, 0xdb6e\n\t"
+-        "mtc1 $8, $f5\n\t"
+-        "or $9, $10, $9\n\t"
+-        "mul.s $f9, $f2, $f7\n\t"
+-        "lui $8, 0x3cf8\n\t"
+-        "suba.s $f8, $f6\n\t"
+-        "ori $8, $8, 0xe38e\n\t"
+-        "mul.s $f8, $f7, $f7\n\t"
+-        "or $8, $10, $8\n\t"
+-        "msuba.s $f3, $f2\n\t"
+-        "mul.s $f10, $f9, $f7\n\t"
+-        "msuba.s $f4, $f9\n\t"
+-        "mtc1 $9, $f6\n\t"
+-        "mul.s $f9, $f9, $f8\n\t"
+-        "mul.s $f2, $f10, $f8\n\t"
+-        "mtc1 $8, $f7\n\t"
+-        "lui $9, 0xbe2a\n\t"
+-        "msuba.s $f5, $f10\n\t"
+-        "lui $8, 0x3f80\n\t"
+-        "msuba.s $f6, $f9\n\t"
+-        "lui $10, 0x3c08\n\t"
+-        "msub.s $f2, $f7, $f2\n\t"
+-        "ori $9, $9, 0xaaa4\n\t"
+-        "mtc1 $8, $f3\n\t"
+-        "ori $10, $10, 0x873e\n\t"
+-        "mtc1 $9, $f4\n\t"
+-        "lui $11, 0xb94f\n\t"
+-        "mtc1 $10, $f5\n\t"
+-        "lui $12, 0x362e\n\t"
+-        "mul.s $f0, $f2, $f0\n\t"
+-        "ori $11, $11, 0xb21f\n\t"
+-        "mul.s $f1, $f2, $f1\n\t"
+-        "ori $12, $12, 0x9c14\n\t"
+-        "mul.s $f8, $f2, $f2\n\t"
+-        "mul.s $f9, $f2, $f4\n\t"
+-        "mula.s $f2, $f3\n\t"
+-        "mtc1 $11, $f6\n\t"
+-        "mul.s $f10, $f8, $f5\n\t"
+-        "mul.s $f2, $f2, $f8\n\t"
+-        "madda.s $f8, $f9\n\t"
+-        "mul.s $f9, $f8, $f8\n\t"
+-        "mtc1 $12, $f7\n\t"
+-        "madda.s $f2, $f10\n\t"
+-        "mul.s $f10, $f2, $f6\n\t"
+-        "mul.s $f2, $f2, $f8\n\t"
+-        "mul.s $f11, $f9, $f7\n\t"
+-        "mul.s $f8, $f0, $f0\n\t"
+-        "madda.s $f9, $f10\n\t"
+-        "mul.s $f9, $f0, $f4\n\t"
+-        "madd.s $f2, $f2, $f11\n\t"
+-        "mula.s $f0, $f3\n\t"
+-        "mul.s $f10, $f8, $f5\n\t"
+-        "mul.s $f0, $f0, $f8\n\t"
+-        "madda.s $f8, $f9\n\t"
+-        "mul.s $f9, $f8, $f8\n\t"
+-        "madda.s $f0, $f10\n\t"
+-        "mul.s $f10, $f0, $f6\n\t"
+-        "mul.s $f0, $f0, $f8\n\t"
+-        "mul.s $f11, $f9, $f7\n\t"
+-        "mul.s $f8, $f1, $f1\n\t"
+-        "madda.s $f9, $f10\n\t"
+-        "mul.s $f9, $f1, $f4\n\t"
+-        "madd.s $f0, $f0, $f11\n\t"
+-        "mula.s $f1, $f3\n\t"
+-        "mul.s $f10, $f8, $f5\n\t"
+-        "mul.s $f1, $f1, $f8\n\t"
+-        "madda.s $f8, $f9\n\t"
+-        "mul.s $f9, $f8, $f8\n\t"
+-        "div.s $f11, $f3, $f2\n\t"
+-        "madda.s $f1, $f10\n\t"
+-        "mul.s $f10, $f1, $f6\n\t"
+-        "mul.s $f1, $f1, $f8\n\t"
+-        "mul.s $f8, $f9, $f7\n\t"
+-        "madda.s $f9, $f10\n\t"
+-        "madd.s $f1, $f1, $f8\n\t"
+-        "mul.s $f0, $f0, $f11\n\t"
+-        "mul.s $f1, $f1, $f11\n\t"
+-        "slerp_done:\n\t"
+-        "mula.s $f16, $f0\n\t"
+-        "madd.s $f12, $f12, $f1\n\t"
+-        "mula.s $f17, $f0\n\t"
+-        "madd.s $f13, $f13, $f1\n\t"
+-        "mula.s $f18, $f0\n\t"
+-        "madd.s $f14, $f14, $f1\n\t"
+-        "mula.s $f19, $f0\n\t"
+-        "madd.s $f15, $f15, $f1\n\t"
+-        "mula.s $f12, $f12\n\t"
+-        "madda.s $f13, $f13\n\t"
+-        "madda.s $f14, $f14\n\t"
+-        "madd.s $f0, $f15, $f15\n\t"
+-        "lui $8, 0x3f80\n\t"
+-        "mtc1 $8, $f1\n\t"
+-        "rsqrt.s $f0, $f1, $f0\n\t"
+-        "mul.s $f12, $f12, $f0\n\t"
+-        "mul.s $f13, $f13, $f0\n\t"
+-        "mul.s $f14, $f14, $f0\n\t"
+-        "mul.s $f15, $f15, $f0\n\t"
+-        "swc1 $f12, 0x0(%[qres])\n\t"
+-        "swc1 $f13, 0x4(%[qres])\n\t"
+-        "swc1 $f14, 0x8(%[qres])\n\t"
+-        "swc1 $f15, 0xc(%[qres])\n\t"
+-        ".set reorder\n\t"
+-        :
+-        : [qres] "r"(qres), [q0] "r"(q0), [q1] "r"(q1), [fT] "f"(fT)
+-        : "memory");
++    float fFrom[4] = { q0[0], q0[1], q0[2], q0[3] };
++    float fCosOmega = fFrom[0] * q1[0] + fFrom[1] * q1[1] + fFrom[2] * q1[2] + fFrom[3] * q1[3];
++    if (fCosOmega < 0.0f) {
++        fCosOmega = -fCosOmega;
++        for (int i = 0; i < 4; i++) {
++            fFrom[i] = -fFrom[i];
++        }
++    }
++    float fScaleFrom = 1.0f - t;
++    float fScaleTo = t;
++    if (fCosOmega < 0.899999976f) {
++        float fOmega = fast_acos(fCosOmega);
++        float fInvSin = 1.0f / SlerpSin(fOmega);
++        fScaleTo = SlerpSin(fOmega * t) * fInvSin;
++        fScaleFrom = SlerpSin(fOmega * (1.0f - t)) * fInvSin;
++    }
++    float q[4];
++    for (int i = 0; i < 4; i++) {
++        q[i] = fFrom[i] * fScaleFrom + q1[i] * fScaleTo;
++    }
++    float fInvLength = 1.0f / ZSqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
++    for (int i = 0; i < 4; i++) {
++        qres[i] = q[i] * fInvLength;
++    }
+ }
+ 
+ // 0x00121768: mpul (520 bytes)
+@@ -750,79 +363,25 @@
+     }
+     fCy = fast_cos(a0[1]);
+     fSy = fast_sin(a0[1]);
+-    __asm__ __volatile__(
+-        ".set noreorder\n\t"
+-        "nop\n\t"
+-        "nop\n\t"
+-        "nop\n\t"
+-        "nop\n\t"
+-        "nop\n\t"
+-        "lwc1 $f9, 0x18(%[m])\n\t"
+-        "lwc1 $f10, 0x1c(%[m])\n\t"
+-        "lwc1 $f11, 0x20(%[m])\n\t"
+-        "lwc1 $f12, 0xc(%[m])\n\t"
+-        "lwc1 $f13, 0x10(%[m])\n\t"
+-        "lwc1 $f14, 0x14(%[m])\n\t"
+-        "lwc1 $f15, 0x0(%[m])\n\t"
+-        "lwc1 $f16, 0x4(%[m])\n\t"
+-        "lwc1 $f17, 0x8(%[m])\n\t"
+-        "mul.s $f5, %[sz], %[sx]\n\t"
+-        "mul.s $f8, %[cz], %[sx]\n\t"
+-        "mul.s $f2, %[cx], %[sy]\n\t"
+-        "mula.s %[cz], %[cy]\n\t"
+-        "madd.s $f0, $f5, %[sy]\n\t"
+-        "mula.s $f8, %[sy]\n\t"
+-        "msub.s $f1, %[sz], %[cy]\n\t"
+-        "mula.s $f5, %[cy]\n\t"
+-        "msub.s $f6, %[cz], %[sy]\n\t"
+-        "mula.s $f8, %[cy]\n\t"
+-        "madd.s $f7, %[sz], %[sy]\n\t"
+-        "mul.s $f8, %[cx], %[cy]\n\t"
+-        "mtc1 $0, $f5\n\t"
+-        "mul.s $f3, %[sz], %[cx]\n\t"
+-        "mul.s $f4, %[cz], %[cx]\n\t"
+-        "sub.s $f5, $f5, %[sx]\n\t"
+-        "mula.s $f0, $f9\n\t"
+-        "madda.s $f1, $f10\n\t"
+-        "madd.s $f18, $f2, $f11\n\t"
+-        "mula.s $f3, $f9\n\t"
+-        "madda.s $f4, $f10\n\t"
+-        "madd.s $f19, $f5, $f11\n\t"
+-        "mula.s $f6, $f9\n\t"
+-        "madda.s $f7, $f10\n\t"
+-        "madd.s $f11, $f8, $f11\n\t"
+-        "swc1 $f18, 0x18(%[m])\n\t"
+-        "swc1 $f19, 0x1c(%[m])\n\t"
+-        "mula.s $f0, $f12\n\t"
+-        "swc1 $f11, 0x20(%[m])\n\t"
+-        "madda.s $f1, $f13\n\t"
+-        "madd.s $f18, $f2, $f14\n\t"
+-        "mula.s $f3, $f12\n\t"
+-        "madda.s $f4, $f13\n\t"
+-        "madd.s $f19, $f5, $f14\n\t"
+-        "mula.s $f6, $f12\n\t"
+-        "madda.s $f7, $f13\n\t"
+-        "madd.s $f14, $f8, $f14\n\t"
+-        "swc1 $f18, 0xc(%[m])\n\t"
+-        "swc1 $f19, 0x10(%[m])\n\t"
+-        "mula.s $f0, $f15\n\t"
+-        "swc1 $f14, 0x14(%[m])\n\t"
+-        "madda.s $f1, $f16\n\t"
+-        "madd.s $f18, $f2, $f17\n\t"
+-        "mula.s $f3, $f15\n\t"
+-        "madda.s $f4, $f16\n\t"
+-        "madd.s $f19, $f5, $f17\n\t"
+-        "mula.s $f6, $f15\n\t"
+-        "madda.s $f7, $f16\n\t"
+-        "madd.s $f17, $f8, $f17\n\t"
+-        "swc1 $f18, 0x0(%[m])\n\t"
+-        "swc1 $f19, 0x4(%[m])\n\t"
+-        "swc1 $f17, 0x8(%[m])\n\t"
+-        ".set reorder"
+-        :
+-        : [m] "r"(m0), [cx] "f"(fCx), [sx] "f"(fSx), [cz] "f"(fCz), [sz] "f"(fSz), [cy] "f"(fCy), [sy] "f"(fSy)
+-        : "memory", "$f0", "$f1", "$f2", "$f3", "$f4", "$f5", "$f6", "$f7", "$f8", "$f9",
+-        "$f10", "$f11", "$f12", "$f13", "$f14", "$f15", "$f16", "$f17", "$f18", "$f19");
++    float fSzSx = fSz * fSx;
++    float fCzSx = fCz * fSx;
++    float r00 = fCz * fCy + fSzSx * fSy;
++    float r01 = fCzSx * fSy - fSz * fCy;
++    float r02 = fCx * fSy;
++    float r10 = fSz * fCx;
++    float r11 = fCz * fCx;
++    float r12 = -fSx;
++    float r20 = fSzSx * fCy - fCz * fSy;
++    float r21 = fCzSx * fCy + fSz * fSy;
++    float r22 = fCx * fCy;
++    for (int i = 0; i < 9; i += 3) {
++        float a = m0[i];
++        float b = m0[i + 1];
++        float c = m0[i + 2];
++        m0[i] = r00 * a + r01 * b + r02 * c;
++        m0[i + 1] = r10 * a + r11 * b + r12 * c;
++        m0[i + 2] = r20 * a + r21 * b + r22 * c;
++    }
+ }
+ 
+ // 0x001222a4: mrotaxis (268 bytes)
+@@ -1506,28 +1065,7 @@
+ 
+ // 0x00123fb8: vpul (80 bytes)
+ void vpul(float *vres, const float *v0, const float *v1, const float t) {
+-    __asm__ __volatile__(
+-        ".set noreorder\n\t"
+-        "lwc1 $f0, 0x0(%[v1])\n\t"
+-        "lwc1 $f1, 0x4(%[v1])\n\t"
+-        "lwc1 $f2, 0x8(%[v1])\n\t"
+-        "lwc1 $f3, 0x0(%[v0])\n\t"
+-        "lwc1 $f4, 0x4(%[v0])\n\t"
+-        "lwc1 $f5, 0x8(%[v0])\n\t"
+-        "sub.s $f0, $f0, $f3\n\t"
+-        "sub.s $f1, $f1, $f4\n\t"
+-        "sub.s $f2, $f2, $f5\n\t"
+-        "mul.s $f0, $f0, %[t]\n\t"
+-        "mul.s $f1, $f1, %[t]\n\t"
+-        "mul.s $f2, $f2, %[t]\n\t"
+-        "add.s $f0, $f0, $f3\n\t"
+-        "add.s $f1, $f1, $f4\n\t"
+-        "add.s $f2, $f2, $f5\n\t"
+-        "swc1 $f0, 0x0(%[vres])\n\t"
+-        "swc1 $f1, 0x4(%[vres])\n\t"
+-        "swc1 $f2, 0x8(%[vres])\n\t"
+-        ".set reorder"
+-        :
+-        : [vres] "r"(vres), [v0] "r"(v0), [v1] "r"(v1), [t] "f"(t)
+-        : "memory", "$f0", "$f1", "$f2", "$f3", "$f4", "$f5");
+-}
++    vres[0] = (v1[0] - v0[0]) * t + v0[0];
++    vres[1] = (v1[1] - v0[1]) * t + v0[1];
++    vres[2] = (v1[2] - v0[2]) * t + v0[2];
++}
+--- a/engine/zstdlib/zmath.h
++++ b/engine/zstdlib/zmath.h
+@@ -107,361 +107,71 @@
+ template <int iPad> inline void ZMatrixTransform(float *pOutM, float *pOutV, const float *pA,
+     const float *pB, const float *pP1,
+     const float *pP2);
+-template <> inline void ZMatrixTransform<5>(float *pOutM, float *pOutV,
+-    const float *pA, const float *pB,
+-    const float *pP1, const float *pP2) {
+-    __asm__ __volatile__(
+-        ".set push\n\t.set noreorder\n\t"
+-        "nop\n\tnop\n\tnop\n\tnop\n\tnop\n\t"
+-        "lwc1 $f18, 0x0(%[b])\n\t"
+-        "lwc1 $f21, 0x0(%[p2])\n\t"
+-        "lwc1 $f19, 0x4(%[b])\n\t"
+-        "lwc1 $f22, 0x4(%[p2])\n\t"
+-        "lwc1 $f20, 0x8(%[b])\n\t"
+-        "lwc1 $f23, 0x8(%[p2])\n\t"
+-        "lwc1 $f15, 0x18(%[a])\n\t"
+-        "lwc1 $f6, 0x18(%[p1])\n\t"
+-        "lwc1 $f16, 0x1c(%[a])\n\t"
+-        "lwc1 $f7, 0x1c(%[p1])\n\t"
+-        "lwc1 $f17, 0x20(%[a])\n\t"
+-        "lwc1 $f8, 0x20(%[p1])\n\t"
+-        "lwc1 $f3, 0xc(%[p1])\n\t"
+-        "lwc1 $f4, 0x10(%[p1])\n\t"
+-        "lwc1 $f5, 0x14(%[p1])\n\t"
+-        "lwc1 $f0, 0x0(%[p1])\n\t"
+-        "lwc1 $f1, 0x4(%[p1])\n\t"
+-        "lwc1 $f2, 0x8(%[p1])\n\t"
+-        "lwc1 $f9, 0x0(%[a])\n\t"
+-        "lwc1 $f10, 0x4(%[a])\n\t"
+-        "lwc1 $f11, 0x8(%[a])\n\t"
+-        "lwc1 $f12, 0xc(%[a])\n\t"
+-        "lwc1 $f13, 0x10(%[a])\n\t"
+-        "lwc1 $f14, 0x14(%[a])\n\t"
+-        "sub.s $f21, $f18, $f21\n\t"
+-        "sub.s $f22, $f19, $f22\n\t"
+-        "sub.s $f23, $f20, $f23\n\t"
+-        "mula.s $f15, $f6\n\t"
+-        "madda.s $f16, $f7\n\t"
+-        "madd.s $f18, $f17, $f8\n\t"
+-        "mula.s $f15, $f3\n\t"
+-        "madda.s $f16, $f4\n\t"
+-        "madd.s $f19, $f17, $f5\n\t"
+-        "mula.s $f15, $f0\n\t"
+-        "madda.s $f16, $f1\n\t"
+-        "madd.s $f20, $f17, $f2\n\t"
+-        "mula.s $f12, $f6\n\t"
+-        "madda.s $f13, $f7\n\t"
+-        "madd.s $f15, $f14, $f8\n\t"
+-        "mula.s $f12, $f3\n\t"
+-        "madda.s $f13, $f4\n\t"
+-        "madd.s $f16, $f14, $f5\n\t"
+-        "mula.s $f12, $f0\n\t"
+-        "madda.s $f13, $f1\n\t"
+-        "madd.s $f17, $f14, $f2\n\t"
+-        "mula.s $f9, $f6\n\t"
+-        "madda.s $f10, $f7\n\t"
+-        "madd.s $f12, $f11, $f8\n\t"
+-        "mula.s $f9, $f3\n\t"
+-        "madda.s $f10, $f4\n\t"
+-        "madd.s $f13, $f11, $f5\n\t"
+-        "mula.s $f9, $f0\n\t"
+-        "madda.s $f10, $f1\n\t"
+-        "madd.s $f14, $f11, $f2\n\t"
+-        "mula.s $f21, $f6\n\t"
+-        "madda.s $f22, $f7\n\t"
+-        "madd.s $f9, $f23, $f8\n\t"
+-        "mula.s $f21, $f3\n\t"
+-        "madda.s $f22, $f4\n\t"
+-        "madd.s $f10, $f23, $f5\n\t"
+-        "mula.s $f21, $f0\n\t"
+-        "madda.s $f22, $f1\n\t"
+-        "madd.s $f11, $f23, $f2\n\t"
+-        "swc1 $f12, 0x0(%[m])\n\t"
+-        "swc1 $f13, 0x4(%[m])\n\t"
+-        "swc1 $f14, 0x8(%[m])\n\t"
+-        "swc1 $f15, 0xc(%[m])\n\t"
+-        "swc1 $f16, 0x10(%[m])\n\t"
+-        "swc1 $f17, 0x14(%[m])\n\t"
+-        "swc1 $f18, 0x18(%[m])\n\t"
+-        "swc1 $f19, 0x1c(%[m])\n\t"
+-        "swc1 $f20, 0x20(%[m])\n\t"
+-        "swc1 $f9, 0x0(%[v])\n\t"
+-        "swc1 $f10, 0x4(%[v])\n\t"
+-        "swc1 $f11, 0x8(%[v])\n\t"
+-        ".set pop"
+-        :
+-        : [m] "r"(pOutM), [v] "r"(pOutV), [a] "r"(pA), [b] "r"(pB), [p1] "r"(pP1), [p2] "r"(pP2)
+-        : "memory", "$f0", "$f1", "$f2", "$f3", "$f4", "$f5", "$f6", "$f7",
+-        "$f8", "$f9", "$f10", "$f11", "$f12", "$f13", "$f14", "$f15",
+-        "$f16", "$f17", "$f18", "$f19", "$f20", "$f21", "$f22", "$f23");
+-}
+-
+-template <> inline void ZMatrixTransform<6>(float *pOutM, float *pOutV,
+-    const float *pA, const float *pB,
+-    const float *pP1, const float *pP2) {
+-    __asm__ __volatile__(
+-        ".set push\n\t.set noreorder\n\t"
+-        "nop\n\tnop\n\tnop\n\tnop\n\tnop\n\tnop\n\t"
+-        "lwc1 $f18, 0x0(%[b])\n\t"
+-        "lwc1 $f21, 0x0(%[p2])\n\t"
+-        "lwc1 $f19, 0x4(%[b])\n\t"
+-        "lwc1 $f22, 0x4(%[p2])\n\t"
+-        "lwc1 $f20, 0x8(%[b])\n\t"
+-        "lwc1 $f23, 0x8(%[p2])\n\t"
+-        "lwc1 $f15, 0x18(%[a])\n\t"
+-        "lwc1 $f6, 0x18(%[p1])\n\t"
+-        "lwc1 $f16, 0x1c(%[a])\n\t"
+-        "lwc1 $f7, 0x1c(%[p1])\n\t"
+-        "lwc1 $f17, 0x20(%[a])\n\t"
+-        "lwc1 $f8, 0x20(%[p1])\n\t"
+-        "lwc1 $f3, 0xc(%[p1])\n\t"
+-        "lwc1 $f4, 0x10(%[p1])\n\t"
+-        "lwc1 $f5, 0x14(%[p1])\n\t"
+-        "lwc1 $f0, 0x0(%[p1])\n\t"
+-        "lwc1 $f1, 0x4(%[p1])\n\t"
+-        "lwc1 $f2, 0x8(%[p1])\n\t"
+-        "lwc1 $f9, 0x0(%[a])\n\t"
+-        "lwc1 $f10, 0x4(%[a])\n\t"
+-        "lwc1 $f11, 0x8(%[a])\n\t"
+-        "lwc1 $f12, 0xc(%[a])\n\t"
+-        "lwc1 $f13, 0x10(%[a])\n\t"
+-        "lwc1 $f14, 0x14(%[a])\n\t"
+-        "sub.s $f21, $f18, $f21\n\t"
+-        "sub.s $f22, $f19, $f22\n\t"
+-        "sub.s $f23, $f20, $f23\n\t"
+-        "mula.s $f15, $f6\n\t"
+-        "madda.s $f16, $f7\n\t"
+-        "madd.s $f18, $f17, $f8\n\t"
+-        "mula.s $f15, $f3\n\t"
+-        "madda.s $f16, $f4\n\t"
+-        "madd.s $f19, $f17, $f5\n\t"
+-        "mula.s $f15, $f0\n\t"
+-        "madda.s $f16, $f1\n\t"
+-        "madd.s $f20, $f17, $f2\n\t"
+-        "mula.s $f12, $f6\n\t"
+-        "madda.s $f13, $f7\n\t"
+-        "madd.s $f15, $f14, $f8\n\t"
+-        "mula.s $f12, $f3\n\t"
+-        "madda.s $f13, $f4\n\t"
+-        "madd.s $f16, $f14, $f5\n\t"
+-        "mula.s $f12, $f0\n\t"
+-        "madda.s $f13, $f1\n\t"
+-        "madd.s $f17, $f14, $f2\n\t"
+-        "mula.s $f9, $f6\n\t"
+-        "madda.s $f10, $f7\n\t"
+-        "madd.s $f12, $f11, $f8\n\t"
+-        "mula.s $f9, $f3\n\t"
+-        "madda.s $f10, $f4\n\t"
+-        "madd.s $f13, $f11, $f5\n\t"
+-        "mula.s $f9, $f0\n\t"
+-        "madda.s $f10, $f1\n\t"
+-        "madd.s $f14, $f11, $f2\n\t"
+-        "mula.s $f21, $f6\n\t"
+-        "madda.s $f22, $f7\n\t"
+-        "madd.s $f9, $f23, $f8\n\t"
+-        "mula.s $f21, $f3\n\t"
+-        "madda.s $f22, $f4\n\t"
+-        "madd.s $f10, $f23, $f5\n\t"
+-        "mula.s $f21, $f0\n\t"
+-        "madda.s $f22, $f1\n\t"
+-        "madd.s $f11, $f23, $f2\n\t"
+-        "swc1 $f12, 0x0(%[m])\n\t"
+-        "swc1 $f13, 0x4(%[m])\n\t"
+-        "swc1 $f14, 0x8(%[m])\n\t"
+-        "swc1 $f15, 0xc(%[m])\n\t"
+-        "swc1 $f16, 0x10(%[m])\n\t"
+-        "swc1 $f17, 0x14(%[m])\n\t"
+-        "swc1 $f18, 0x18(%[m])\n\t"
+-        "swc1 $f19, 0x1c(%[m])\n\t"
+-        "swc1 $f20, 0x20(%[m])\n\t"
+-        "swc1 $f9, 0x0(%[v])\n\t"
+-        "swc1 $f10, 0x4(%[v])\n\t"
+-        "swc1 $f11, 0x8(%[v])\n\t"
+-        ".set pop"
+-        :
+-        : [m] "r"(pOutM), [v] "r"(pOutV), [a] "r"(pA), [b] "r"(pB), [p1] "r"(pP1), [p2] "r"(pP2)
+-        : "memory", "$f0", "$f1", "$f2", "$f3", "$f4", "$f5", "$f6", "$f7",
+-        "$f8", "$f9", "$f10", "$f11", "$f12", "$f13", "$f14", "$f15",
+-        "$f16", "$f17", "$f18", "$f19", "$f20", "$f21", "$f22", "$f23");
+-}
++template <int iPad> inline void ZMatrixTransform(float *pOutM, float *pOutV, const float *pA,
++    const float *pB, const float *pP1,
++    const float *pP2) {
++    const float v0 = pB[0] - pP2[0];
++    const float v1 = pB[1] - pP2[1];
++    const float v2 = pB[2] - pP2[2];
++    float r[9];
++    for (int i = 0; i < 3; i++) {
++        r[i * 3 + 0] = pA[i * 3 + 0] * pP1[6] + pA[i * 3 + 1] * pP1[7] + pA[i * 3 + 2] * pP1[8];
++        r[i * 3 + 1] = pA[i * 3 + 0] * pP1[3] + pA[i * 3 + 1] * pP1[4] + pA[i * 3 + 2] * pP1[5];
++        r[i * 3 + 2] = pA[i * 3 + 0] * pP1[0] + pA[i * 3 + 1] * pP1[1] + pA[i * 3 + 2] * pP1[2];
++    }
++    const float o0 = v0 * pP1[6] + v1 * pP1[7] + v2 * pP1[8];
++    const float o1 = v0 * pP1[3] + v1 * pP1[4] + v2 * pP1[5];
++    const float o2 = v0 * pP1[0] + v1 * pP1[1] + v2 * pP1[2];
++    for (int i = 0; i < 9; i++) {
++        pOutM[i] = r[i];
++    }
++    pOutV[0] = o0;
++    pOutV[1] = o1;
++    pOutV[2] = o2;
++}
++
+ inline void ZMatrixTransformMul(float *const pOutM, float *const pOutV, const float *const pM, const float *const pV, const float *const pLocalM, const float *const pLocalV) {
+-    __asm__ __volatile__(
+-        ".set push\n\t.set noreorder\n\t"
+-        "nop\n\tnop\n\tnop\n\tnop\n\tnop\n\t"
+-        "lwc1 $f21, 0x0(%[v])\n\t"
+-        "lwc1 $f9, 0x0(%[lv])\n\t"
+-        "lwc1 $f12, 0x18(%[m])\n\t"
+-        "lwc1 $f10, 0x4(%[lv])\n\t"
+-        "lwc1 $f15, 0xc(%[m])\n\t"
+-        "lwc1 $f11, 0x8(%[lv])\n\t"
+-        "lwc1 $f18, 0x0(%[m])\n\t"
+-        "lwc1 $f22, 0x4(%[v])\n\t"
+-        "lwc1 $f13, 0x1c(%[m])\n\t"
+-        "lwc1 $f16, 0x10(%[m])\n\t"
+-        "lwc1 $f19, 0x4(%[m])\n\t"
+-        "lwc1 $f23, 0x8(%[v])\n\t"
+-        "lwc1 $f14, 0x20(%[m])\n\t"
+-        "lwc1 $f17, 0x14(%[m])\n\t"
+-        "lwc1 $f20, 0x8(%[m])\n\t"
+-        "lwc1 $f6, 0x0(%[lm])\n\t"
+-        "lwc1 $f7, 0x4(%[lm])\n\t"
+-        "lwc1 $f8, 0x8(%[lm])\n\t"
+-        "lwc1 $f3, 0xc(%[lm])\n\t"
+-        "lwc1 $f4, 0x10(%[lm])\n\t"
+-        "lwc1 $f5, 0x14(%[lm])\n\t"
+-        "lwc1 $f0, 0x18(%[lm])\n\t"
+-        "lwc1 $f1, 0x1c(%[lm])\n\t"
+-        "mtc1 $0, $f31\n\t"
+-        "lwc1 $f2, 0x20(%[lm])\n\t"
+-        "adda.s $f21, $f31\n\t"
+-        "madda.s $f9, $f12\n\t"
+-        "madda.s $f10, $f15\n\t"
+-        "madd.s $f21, $f11, $f18\n\t"
+-        "adda.s $f22, $f31\n\t"
+-        "madda.s $f9, $f13\n\t"
+-        "madda.s $f10, $f16\n\t"
+-        "madd.s $f22, $f11, $f19\n\t"
+-        "adda.s $f23, $f31\n\t"
+-        "madda.s $f9, $f14\n\t"
+-        "madda.s $f10, $f17\n\t"
+-        "madd.s $f23, $f11, $f20\n\t"
+-        "mula.s $f6, $f12\n\t"
+-        "madda.s $f7, $f15\n\t"
+-        "madd.s $f9, $f8, $f18\n\t"
+-        "mula.s $f6, $f13\n\t"
+-        "madda.s $f7, $f16\n\t"
+-        "madd.s $f10, $f8, $f19\n\t"
+-        "mula.s $f6, $f14\n\t"
+-        "madda.s $f7, $f17\n\t"
+-        "madd.s $f11, $f8, $f20\n\t"
+-        "mula.s $f3, $f12\n\t"
+-        "madda.s $f4, $f15\n\t"
+-        "madd.s $f6, $f5, $f18\n\t"
+-        "mula.s $f3, $f13\n\t"
+-        "madda.s $f4, $f16\n\t"
+-        "madd.s $f7, $f5, $f19\n\t"
+-        "mula.s $f3, $f14\n\t"
+-        "madda.s $f4, $f17\n\t"
+-        "madd.s $f8, $f5, $f20\n\t"
+-        "mula.s $f0, $f12\n\t"
+-        "madda.s $f1, $f15\n\t"
+-        "madd.s $f3, $f2, $f18\n\t"
+-        "mula.s $f0, $f13\n\t"
+-        "madda.s $f1, $f16\n\t"
+-        "madd.s $f4, $f2, $f19\n\t"
+-        "mula.s $f0, $f14\n\t"
+-        "madda.s $f1, $f17\n\t"
+-        "madd.s $f5, $f2, $f20\n\t"
+-        "swc1 $f9, 0x0(%[om])\n\t"
+-        "swc1 $f10, 0x4(%[om])\n\t"
+-        "swc1 $f11, 0x8(%[om])\n\t"
+-        "swc1 $f6, 0xc(%[om])\n\t"
+-        "swc1 $f7, 0x10(%[om])\n\t"
+-        "swc1 $f8, 0x14(%[om])\n\t"
+-        "swc1 $f3, 0x18(%[om])\n\t"
+-        "swc1 $f4, 0x1c(%[om])\n\t"
+-        "swc1 $f5, 0x20(%[om])\n\t"
+-        "swc1 $f21, 0x0(%[ov])\n\t"
+-        "swc1 $f22, 0x4(%[ov])\n\t"
+-        "swc1 $f23, 0x8(%[ov])\n\t"
+-        ".set pop"
+-        :
+-        : [om] "r"(pOutM), [ov] "r"(pOutV), [m] "r"(pM), [v] "r"(pV), [lm] "r"(pLocalM), [lv] "r"(pLocalV)
+-        : "memory", "$f0", "$f1", "$f2", "$f3", "$f4", "$f5", "$f6", "$f7",
+-        "$f8", "$f9", "$f10", "$f11", "$f12", "$f13", "$f14", "$f15",
+-        "$f16", "$f17", "$f18", "$f19", "$f20", "$f21", "$f22", "$f23",
+-        "$f31");
++    const float *m = pM;
++    const float *p = pLocalV;
++    const float *l = pLocalM;
++    float v0 = pV[0] + p[0] * m[6] + p[1] * m[3] + p[2] * m[0];
++    float v1 = pV[1] + p[0] * m[7] + p[1] * m[4] + p[2] * m[1];
++    float v2 = pV[2] + p[0] * m[8] + p[1] * m[5] + p[2] * m[2];
++    float r[9];
++    for (int i = 0; i < 3; i++) {
++        r[i * 3 + 0] = l[i * 3 + 0] * m[6] + l[i * 3 + 1] * m[3] + l[i * 3 + 2] * m[0];
++        r[i * 3 + 1] = l[i * 3 + 0] * m[7] + l[i * 3 + 1] * m[4] + l[i * 3 + 2] * m[1];
++        r[i * 3 + 2] = l[i * 3 + 0] * m[8] + l[i * 3 + 1] * m[5] + l[i * 3 + 2] * m[2];
++    }
++    for (int i = 0; i < 9; i++) {
++        pOutM[i] = r[i];
++    }
++    pOutV[0] = v0;
++    pOutV[1] = v1;
++    pOutV[2] = v2;
+ }
+ 
+ template <int iPad> inline void ZMatrixTransformMul(float *pOutM, float *pOutV, const float *pM, const float *pV, const float *pLocalM, const float *pLocalV);
+ 
+ template <> inline void ZMatrixTransformMul<6>(float *pOutM, float *pOutV, const float *pM, const float *pV, const float *pLocalM, const float *pLocalV) {
+-    __asm__ __volatile__(
+-        ".set push\n\t.set noreorder\n\t"
+-        "nop\n\tnop\n\tnop\n\tnop\n\tnop\n\tnop\n\t"
+-        "lwc1 $f21, 0x0(%[v])\n\t"
+-        "lwc1 $f9, 0x0(%[lv])\n\t"
+-        "lwc1 $f12, 0x18(%[m])\n\t"
+-        "lwc1 $f10, 0x4(%[lv])\n\t"
+-        "lwc1 $f15, 0xc(%[m])\n\t"
+-        "lwc1 $f11, 0x8(%[lv])\n\t"
+-        "lwc1 $f18, 0x0(%[m])\n\t"
+-        "lwc1 $f22, 0x4(%[v])\n\t"
+-        "lwc1 $f13, 0x1c(%[m])\n\t"
+-        "lwc1 $f16, 0x10(%[m])\n\t"
+-        "lwc1 $f19, 0x4(%[m])\n\t"
+-        "lwc1 $f23, 0x8(%[v])\n\t"
+-        "lwc1 $f14, 0x20(%[m])\n\t"
+-        "lwc1 $f17, 0x14(%[m])\n\t"
+-        "lwc1 $f20, 0x8(%[m])\n\t"
+-        "lwc1 $f6, 0x0(%[lm])\n\t"
+-        "lwc1 $f7, 0x4(%[lm])\n\t"
+-        "lwc1 $f8, 0x8(%[lm])\n\t"
+-        "lwc1 $f3, 0xc(%[lm])\n\t"
+-        "lwc1 $f4, 0x10(%[lm])\n\t"
+-        "lwc1 $f5, 0x14(%[lm])\n\t"
+-        "lwc1 $f0, 0x18(%[lm])\n\t"
+-        "lwc1 $f1, 0x1c(%[lm])\n\t"
+-        "mtc1 $0, $f31\n\t"
+-        "lwc1 $f2, 0x20(%[lm])\n\t"
+-        "adda.s $f21, $f31\n\t"
+-        "madda.s $f9, $f12\n\t"
+-        "madda.s $f10, $f15\n\t"
+-        "madd.s $f21, $f11, $f18\n\t"
+-        "adda.s $f22, $f31\n\t"
+-        "madda.s $f9, $f13\n\t"
+-        "madda.s $f10, $f16\n\t"
+-        "madd.s $f22, $f11, $f19\n\t"
+-        "adda.s $f23, $f31\n\t"
+-        "madda.s $f9, $f14\n\t"
+-        "madda.s $f10, $f17\n\t"
+-        "madd.s $f23, $f11, $f20\n\t"
+-        "mula.s $f6, $f12\n\t"
+-        "madda.s $f7, $f15\n\t"
+-        "madd.s $f9, $f8, $f18\n\t"
+-        "mula.s $f6, $f13\n\t"
+-        "madda.s $f7, $f16\n\t"
+-        "madd.s $f10, $f8, $f19\n\t"
+-        "mula.s $f6, $f14\n\t"
+-        "madda.s $f7, $f17\n\t"
+-        "madd.s $f11, $f8, $f20\n\t"
+-        "mula.s $f3, $f12\n\t"
+-        "madda.s $f4, $f15\n\t"
+-        "madd.s $f6, $f5, $f18\n\t"
+-        "mula.s $f3, $f13\n\t"
+-        "madda.s $f4, $f16\n\t"
+-        "madd.s $f7, $f5, $f19\n\t"
+-        "mula.s $f3, $f14\n\t"
+-        "madda.s $f4, $f17\n\t"
+-        "madd.s $f8, $f5, $f20\n\t"
+-        "mula.s $f0, $f12\n\t"
+-        "madda.s $f1, $f15\n\t"
+-        "madd.s $f3, $f2, $f18\n\t"
+-        "mula.s $f0, $f13\n\t"
+-        "madda.s $f1, $f16\n\t"
+-        "madd.s $f4, $f2, $f19\n\t"
+-        "mula.s $f0, $f14\n\t"
+-        "madda.s $f1, $f17\n\t"
+-        "madd.s $f5, $f2, $f20\n\t"
+-        "swc1 $f9, 0x0(%[om])\n\t"
+-        "swc1 $f10, 0x4(%[om])\n\t"
+-        "swc1 $f11, 0x8(%[om])\n\t"
+-        "swc1 $f6, 0xc(%[om])\n\t"
+-        "swc1 $f7, 0x10(%[om])\n\t"
+-        "swc1 $f8, 0x14(%[om])\n\t"
+-        "swc1 $f3, 0x18(%[om])\n\t"
+-        "swc1 $f4, 0x1c(%[om])\n\t"
+-        "swc1 $f5, 0x20(%[om])\n\t"
+-        "swc1 $f21, 0x0(%[ov])\n\t"
+-        "swc1 $f22, 0x4(%[ov])\n\t"
+-        "swc1 $f23, 0x8(%[ov])\n\t"
+-        ".set pop"
+-        :
+-        : [om] "r"(pOutM), [ov] "r"(pOutV), [m] "r"(pM), [v] "r"(pV), [lm] "r"(pLocalM), [lv] "r"(pLocalV)
+-        : "memory", "$f0", "$f1", "$f2", "$f3", "$f4", "$f5", "$f6", "$f7",
+-        "$f8", "$f9", "$f10", "$f11", "$f12", "$f13", "$f14", "$f15",
+-        "$f16", "$f17", "$f18", "$f19", "$f20", "$f21", "$f22", "$f23",
+-        "$f31");
++    const float *m = pM;
++    const float *p = pLocalV;
++    const float *l = pLocalM;
++    float v0 = pV[0] + p[0] * m[6] + p[1] * m[3] + p[2] * m[0];
++    float v1 = pV[1] + p[0] * m[7] + p[1] * m[4] + p[2] * m[1];
++    float v2 = pV[2] + p[0] * m[8] + p[1] * m[5] + p[2] * m[2];
++    float r[9];
++    for (int i = 0; i < 3; i++) {
++        r[i * 3 + 0] = l[i * 3 + 0] * m[6] + l[i * 3 + 1] * m[3] + l[i * 3 + 2] * m[0];
++        r[i * 3 + 1] = l[i * 3 + 0] * m[7] + l[i * 3 + 1] * m[4] + l[i * 3 + 2] * m[1];
++        r[i * 3 + 2] = l[i * 3 + 0] * m[8] + l[i * 3 + 1] * m[5] + l[i * 3 + 2] * m[2];
++    }
++    for (int i = 0; i < 9; i++) {
++        pOutM[i] = r[i];
++    }
++    pOutV[0] = v0;
++    pOutV[1] = v1;
++    pOutV[2] = v2;
+ }
+ 
+ inline void ZMatrixTransformMul(float *pM, float *pV, const float *pLocalM, const float *pLocalV) {
+--- a/engine/zstdlib/zscriptc.cpp
++++ b/engine/zstdlib/zscriptc.cpp
+@@ -12,6 +12,7 @@
+ #include "engine/system/sysmem.h"
+ #include "openblood/crt.h"
+ #include "openblood/replaceable.h"
++#include "openblood/scriptlevel.h"
+ 
+ SCRIPTCREATOR **ScriptsPtr = 0;
+ ee_long g_lCurrentScriptMaxTime = 0;
+@@ -1571,172 +1572,46 @@
+     R_MIPS_GPREL32 = 12
+ };
+ 
+-// The image begins with four 32-bit fields, followed by code and the relocation trailer.
+-struct ScriptImageHeader {
+-    uint32 lScriptTableOffset;
+-    uint32 lCodeSize;
+-    uint32 lGPStart;
+-    uint32 lAlign;
+-};
+-
+-typedef char check_scriptimageheader_size[sizeof(ScriptImageHeader) == 16 ? 1 : -1];
+-typedef char check_relocinfo_size[sizeof(RelocInfo) == 12 ? 1 : -1];
+-
+-static inline uint32 ReadUnalignedLE32(const uint8 *pData) {
+-    return (static_cast<uint32>(pData[3]) << 24)
+-        | ((static_cast<uint32>(pData[1]) << 8) | (static_cast<uint32>(pData[2]) << 16))
+-        | pData[0];
+-}
+-
+-// 0x00127580: ScriptEngine::AttachSceneScripts (1444 bytes)
++static char *s_pScriptData;
++
++uint32 ScriptRunningObject() {
++    return ISF.RunningThread ? ISF.RunningThread->m_rThis : 0;
++}
++
++const void *ScriptRunningVariables(uint32 *pSize) {
++    if (!ISF.RunningThread || !ISF.RunningThread->m_pCreator) {
++        *pSize = 0;
++        return 0;
++    }
++    *pSize = ISF.RunningThread->m_pCreator->m_lScriptVariablesSize;
++    return ISF.RunningThread->m_pScriptVariables;
++}
++
++const char *ScriptRunningName() {
++    if (!ISF.RunningThread || !ISF.RunningThread->m_pCreator) {
++        return "-";
++    }
++    return ISF.RunningThread->m_pCreator->m_pName;
++}
++
+ bool ScriptEngine::AttachSceneScripts(const char *pName) {
+     if (lScriptLoadedCount) {
+         lScriptLoadedCount++;
+         return true;
+     }
+-    Symbols[0].m_pSymbolAddr = static_cast<void *>(ScriptInterfaces);
+-    MYSTR realname = ConvertTo8Chars(pName);
+-    uint32 lSize = g_pSysFile->GetSize(realname, false);
+-    if (!lSize) {
++    ScriptLevel Level;
++    if (!ScriptLevelAttach(pName, &Level)) {
+         return false;
+     }
+-    ScriptImageHeader Header;
+-    if (g_pSysFile->Load(pName, &Header, sizeof(Header), 0, false) != sizeof(Header)) {
+-        return false;
+-    }
+-    const uint32 lAlignmentMask = 0x10000 - 1;
+-    char *pMemory = new char[Header.lCodeSize + lAlignmentMask];
+-    // Round up to a 64 KiB boundary and return the prefix as a temporary block.
+-    g_pScripts = reinterpret_cast<char *>((reinterpret_cast<uintptr>(pMemory) + lAlignmentMask) & ~lAlignmentMask);
+-    ZSysMem *pSysMem = static_cast<ZSysMem *>(ZComponentSingleton<ISysMem, ZGlobalComponentBase>::m_pInstance);
+-    pSysMem->Shrink(pMemory, static_cast<uint32>(g_pScripts + Header.lCodeSize - pMemory));
+-    ZAllocatorNormal *pAllocator = static_cast<ZAllocatorNormal *>(
+-        static_cast<ZSysMem *>(ZComponentSingleton<ISysMem, ZGlobalComponentBase>::m_pInstance)
+-            ->GetAllocator(DEFAULT_MEM));
+-    pAllocator->AddTemporaryBlock(pMemory, static_cast<uint32>(g_pScripts - pMemory));
+-    if (g_pSysFile->Load(pName, g_pScripts, Header.lCodeSize, sizeof(Header), false) != Header.lCodeSize) {
+-        return false;
+-    }
+-    s_lScriptsSize = Header.lCodeSize;
+-    uint32 lLoadPos = Header.lCodeSize + sizeof(Header);
++    g_pScripts = Level.m_pImage;
++    s_lScriptsSize = Level.m_lImageSize;
+     znew_placement<ZMallocSimple>(&g_ScriptAllocator);
+-    const int lExtraSize = GetLevelScriptExtraSize(pName);
+-    char *pDataMemory = new char[lExtraSize];
+-    g_ScriptAllocator.AddBlock(pDataMemory, lExtraSize);
+-    ScriptsPtr = reinterpret_cast<SCRIPTCREATOR **>(g_pScripts + Header.lScriptTableOffset);
+-    const uint32 lTrailerSize = lSize - lLoadPos;
+-    char *pOrgData = new char[lTrailerSize];
+-    if (!pOrgData) {
+-        return false;
+-    }
+-    if (g_pSysFile->Load(pName, pOrgData, lTrailerSize, lLoadPos, false) != lTrailerSize) {
+-        return false;
+-    }
+-    // The import records reference slots in the offset table at the start of the trailer.
+-    // Variable-length names can leave the next 32-bit field unaligned.
+-    const uint8 *pData = reinterpret_cast<const uint8 *>(pOrgData);
+-    int lSymbolCount = static_cast<int>(ReadUnalignedLE32(pData));
+-    uint32 *SymbolOffsets = reinterpret_cast<uint32 *>(pOrgData + sizeof(uint32));
+-    pData = reinterpret_cast<const uint8 *>(SymbolOffsets + lSymbolCount);
+-    int lImportCount = static_cast<int>(ReadUnalignedLE32(pData));
+-    pData += sizeof(uint32);
+-    for (int i = 0; i < lImportCount; i++) {
+-        uint32 lSymbolIndex = ReadUnalignedLE32(pData);
+-        pData += sizeof(uint32);
+-        int lNameLen = static_cast<int>(ReadUnalignedLE32(pData));
+-        pData += sizeof(uint32);
+-        const char *pSymbolName = reinterpret_cast<const char *>(pData);
+-        pData += lNameLen;
+-        const uint32 lExportCount = sizeof(Symbols) / sizeof(Symbols[0]);
+-        uint32 lExport = 0;
+-        for (;;) {
+-            if (!strcmp(pSymbolName, Symbols[lExport].m_pSymbolName)) {
+-                break;
+-            }
+-            if (++lExport >= lExportCount) {
+-                return false;
+-            }
+-        }
+-        SymbolOffsets[lSymbolIndex] = reinterpret_cast<uintptr>(Symbols[lExport].m_pSymbolAddr) - reinterpret_cast<uintptr>(g_pScripts);
+-    }
+-    uint32 lNrRelocs = ReadUnalignedLE32(pData);
+-    pData += sizeof(uint32);
+-    const uint32 lStartAddress = reinterpret_cast<uintptr>(g_pScripts);
+-    uint16 *pPendingHi16 = 0;
+-    uint32 lPendingSymbolIndex = 0;
+-    for (uint32 i = 0; i < lNrRelocs; i++) {
+-        RelocInfo ri;
+-        memcpy(&ri, pData, sizeof(ri));
+-        pData += sizeof(ri);
+-        const uint32 lOffset = ri.m_lOffset;
+-        if (lOffset >= Header.lCodeSize) {
+-            ZDebugBreak();
+-        }
+-        uint16 *p16Bit = reinterpret_cast<uint16 *>(g_pScripts + lOffset);
+-        uint32 lAddr;
+-        switch (ri.m_lType) {
+-        case R_MIPS_NONE:
+-            break;
+-        case R_MIPS_32:
+-            *reinterpret_cast<uint32 *>(p16Bit) += lStartAddress + SymbolOffsets[ri.m_lSymbolIndex];
+-            break;
+-        case R_MIPS_REL32:
+-            *reinterpret_cast<uint32 *>(p16Bit) += SymbolOffsets[ri.m_lSymbolIndex] - lOffset;
+-            break;
+-        case R_MIPS_26: {
+-            lAddr = lStartAddress + SymbolOffsets[ri.m_lSymbolIndex];
+-            // Jump targets use a 26-bit word index below the six-bit opcode.
+-            const uint32 lTargetMask = 0x03ffffff;
+-            uint32 lInstruction = *reinterpret_cast<uint32 *>(p16Bit) & ~lTargetMask;
+-            lInstruction |= (lAddr >> 2) & lTargetMask;
+-            *reinterpret_cast<uint32 *>(p16Bit) = lInstruction;
+-            break;
+-        }
+-        case R_MIPS_HI16:
+-            // Save the upper half until the matching LO16 supplies the rest of the address.
+-            if (pPendingHi16) {
+-                ZDebugBreak();
+-            }
+-            lPendingSymbolIndex = ri.m_lSymbolIndex;
+-            pPendingHi16 = p16Bit;
+-            break;
+-        case R_MIPS_LO16:
+-            if (!pPendingHi16) {
+-                ZDebugBreak();
+-            }
+-            if (ri.m_lSymbolIndex != lPendingSymbolIndex) {
+-                ZDebugBreak();
+-            }
+-            lAddr = lStartAddress + SymbolOffsets[ri.m_lSymbolIndex];
+-            lAddr += (*pPendingHi16 << 16) | *p16Bit;
+-            // The low immediate is sign-extended, so a negative low half needs a carry.
+-            if (lAddr & 0x8000) {
+-                lAddr += 0x10000;
+-            }
+-            *p16Bit = lAddr;
+-            *pPendingHi16 = lAddr >> 16;
+-            pPendingHi16 = 0;
+-            break;
+-        case R_MIPS_GPREL16:
+-        case R_MIPS_LITERAL:
+-            lAddr = *p16Bit + 0x4000;
+-            lAddr += lStartAddress + SymbolOffsets[ri.m_lSymbolIndex];
+-            *p16Bit = lAddr - (Header.lGPStart & 0xffff);
+-            break;
+-        case R_MIPS_16:
+-        case R_MIPS_GOT16:
+-        case R_MIPS_PC16:
+-        case R_MIPS_CALL16:
+-        case R_MIPS_GPREL32:
+-        default:
+-            ZDebugBreak();
+-            break;
+-        }
+-    }
+-    delete[] pOrgData;
++    const int lExtraSize = GetLevelScriptExtraSize(pName) * 2;
++    s_pScriptData = new char[lExtraSize];
++    g_ScriptAllocator.AddBlock(s_pScriptData, lExtraSize);
++    ScriptsPtr = Level.m_ppCreators;
+     InitializeScriptFunctions(0);
+     InitializeInternalScriptFunctions(0);
+-    FlushCache(0);
+     InitializeScripts();
+     lScriptLoadedCount++;
+     return true;
+@@ -1751,7 +1626,9 @@
+         return;
+     }
+     ScriptsPtr = 0;
+-    delete g_pScripts;
++    delete[] s_pScriptData;
++    s_pScriptData = 0;
++    ScriptLevelDetach();
+     g_pScripts = 0;
+ }
+ 
+--- a/engine/zstdlib/zstackarray.h
++++ b/engine/zstdlib/zstackarray.h
+@@ -116,8 +116,8 @@
+     void Remove(int32 lIndex) {
+         uint32 lMoveEntries = this->m_lNrEntries - lIndex - 1;
+         if (lMoveEntries) {
+-            memcpy(&this->m_Array[lIndex], &this->m_Array[lIndex + 1], lMoveEntries * sizeof(T));
+-            memcpy(&m_SortValues[lIndex], &m_SortValues[lIndex + 1], lMoveEntries * sizeof(S));
++            memmove(&this->m_Array[lIndex], &this->m_Array[lIndex + 1], lMoveEntries * sizeof(T));
++            memmove(&m_SortValues[lIndex], &m_SortValues[lIndex + 1], lMoveEntries * sizeof(S));
+         }
+         this->m_lNrEntries--;
+     }

@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GEOMSEXTEND_ZIKLNKOBJ_H
 #define OPENBLOOD_INCLUDE_ENGINE_GEOMSEXTEND_ZIKLNKOBJ_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 class ZBoneModifyBase;
 class ZGEOM;
@@ -89,18 +91,16 @@ typedef char check_ztarget_size[(sizeof(void *) != 4 || (sizeof(ZTARGET) == 0x50
 typedef char check_ztarget_align[(sizeof(void *) != 4 || (__alignof__(ZTARGET) == 4)) ? 1 : -1];
 
 #define OPENBLOOD_ZTARGET_OFFSET(member) ((unsigned int)&(((ZTARGET *)0)->member))
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZTargetLayoutCheck {
-    typedef char check_ztarget_enabled_offset[(OPENBLOOD_ZTARGET_OFFSET(m_bEnabled) == 0x04) ? 1 : -1];
-    typedef char check_ztarget_target_offset[(OPENBLOOD_ZTARGET_OFFSET(m_mTarget) == 0x08) ? 1 : -1];
-    typedef char check_ztarget_target_pos_offset[(OPENBLOOD_ZTARGET_OFFSET(m_vTarget) == 0x2c) ? 1 : -1];
-    typedef char check_ztarget_time_offset[(OPENBLOOD_ZTARGET_OFFSET(m_fTime) == 0x38) ? 1 : -1];
-    typedef char check_ztarget_start_time_offset[(OPENBLOOD_ZTARGET_OFFSET(m_fStartTime) == 0x3c) ? 1 : -1];
-    typedef char check_ztarget_geom_offset[(OPENBLOOD_ZTARGET_OFFSET(m_rGeom) == 0x40) ? 1 : -1];
-    typedef char check_ztarget_bone_id_offset[(OPENBLOOD_ZTARGET_OFFSET(m_lBoneId) == 0x44) ? 1 : -1];
-    typedef char check_ztarget_callback_offset[(OPENBLOOD_ZTARGET_OFFSET(m_CallBack) == 0x48) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_ztarget_enabled_offset, (OPENBLOOD_ZTARGET_OFFSET(m_bEnabled) == 0x04));
+    OBM_LAYOUT_CHECK(check_ztarget_target_offset, (OPENBLOOD_ZTARGET_OFFSET(m_mTarget) == 0x08));
+    OBM_LAYOUT_CHECK(check_ztarget_target_pos_offset, (OPENBLOOD_ZTARGET_OFFSET(m_vTarget) == 0x2c));
+    OBM_LAYOUT_CHECK(check_ztarget_time_offset, (OPENBLOOD_ZTARGET_OFFSET(m_fTime) == 0x38));
+    OBM_LAYOUT_CHECK(check_ztarget_start_time_offset, (OPENBLOOD_ZTARGET_OFFSET(m_fStartTime) == 0x3c));
+    OBM_LAYOUT_CHECK(check_ztarget_geom_offset, (OPENBLOOD_ZTARGET_OFFSET(m_rGeom) == 0x40));
+    OBM_LAYOUT_CHECK(check_ztarget_bone_id_offset, (OPENBLOOD_ZTARGET_OFFSET(m_lBoneId) == 0x44));
+    OBM_LAYOUT_CHECK(check_ztarget_callback_offset, (OPENBLOOD_ZTARGET_OFFSET(m_CallBack) == 0x48));
 };
-#endif
 #undef OPENBLOOD_ZTARGET_OFFSET
 #endif
 

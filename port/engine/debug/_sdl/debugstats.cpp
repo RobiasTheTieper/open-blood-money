@@ -25,13 +25,11 @@ struct SDebugStatBuffer {
 };
 
 extern uint64 g_ScriptCallCount;
-#if !defined(OPENBLOOD_TARGET_PS2)
 extern int g_DebugLiveItems;
 extern int g_DebugLiveFreeStacks;
 extern int g_DebugItemStateRefs;
 extern uint32 g_lLastScriptMessage;
 extern uint32 g_ScriptMessageCounts[0x10000];
-#endif
 
 static SDebugStatBuffer s_Stats;
 SDebugPresentTiming g_DebugPresent;

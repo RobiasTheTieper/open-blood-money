@@ -1,0 +1,148 @@
+--- a/engine/pathfinder4/pf4runtime.cpp
++++ b/engine/pathfinder4/pf4runtime.cpp
+@@ -624,6 +624,29 @@
+     delete[] m_pNodeData;
+     delete[] m_BlockStack;
+     delete[] m_DataRefs;
++    delete[] m_pComponents;
++}
++
++static PF4RunTime::ZComponent *WidenComponents(const PF4RunTime::SComponentFileRecord *pRecords, int iCount) {
++    if (!pRecords) {
++        return 0;
++    }
++    PF4RunTime::ZComponent *pComponents = new PF4RunTime::ZComponent[iCount];
++    for (int i = 0; i != iCount; i++) {
++        const PF4RunTime::SComponentFileRecord *pRecord = &pRecords[i];
++        PF4RunTime::ZComponent *pComponent = &pComponents[i];
++        pComponent->m_Corners = pRecord->m_Corners;
++        pComponent->m_SubNodes = pRecord->m_SubNodes;
++        pComponent->m_ObstacleIds = pRecord->m_ObstacleIds;
++        pComponent->PADDING = pRecord->PADDING;
++        pComponent->m_MetaNodes = 0;
++        pComponent->m_Graph = pRecord->m_Graph;
++        pComponent->m_FirstCorner = pRecord->m_FirstCorner;
++        pComponent->m_FirstSubNode = pRecord->m_FirstSubNode;
++        pComponent->m_FirstObstacleId = pRecord->m_FirstObstacleId;
++        pComponent->m_FirstHeightTree = pRecord->m_FirstHeightTree;
++    }
++    return pComponents;
+ }
+ 
+ enum {
+@@ -673,7 +696,7 @@
+     m_pSplitTrees = static_cast<ZSplitTree *>(GetArray(data, m_iSplitTreeCount * sizeof(ZSplitTree)));
+     m_pHeightTrees = static_cast<ZSplitTree *>(GetArray(data, m_iHeightTreeCount * sizeof(ZSplitTree)));
+     m_pPlaneEquations = static_cast<ZPlaneEquation *>(GetArray(data, m_iPlaneEquationCount * sizeof(ZPlaneEquation)));
+-    m_pComponents = static_cast<ZComponent *>(GetArray(data, m_iComponentCount * sizeof(ZComponent)));
++    m_pComponents = WidenComponents(static_cast<const SComponentFileRecord *>(GetArray(data, m_iComponentCount * sizeof(SComponentFileRecord))), m_iComponentCount);
+     m_pGraphs = static_cast<ZGraph *>(GetArray(data, m_iGraphCount * sizeof(ZGraph)));
+     m_pNodes = static_cast<ZNode *>(GetArray(data, m_iNodeCount * sizeof(ZNode)));
+     m_pVertices = static_cast<ZVertex *>(GetArray(data, m_iVertexCount * sizeof(ZVertex)));
+@@ -2372,13 +2395,18 @@
+     return *pRef;
+ }
+ 
++// The heap grows from the front, the closed set from the back. ExtractMin
++// writes the closed record before it moves the heap tail, so even a graph
++// with every node queued needs one spare slot. Node indices are signed 16-bit.
++#define OPEN_NODE_CAPACITY (m_iNodeCount + 1)
++
+ // 0x0043f4e0: PF4RunTime::ZOpenNodeList::ResetUsedNodeData (156 bytes)
+ void PF4RunTime::ZOpenNodeList::ResetUsedNodeData() {
+     int i;
+     for (i = 0; i < m_iOpenNodeCount; i++)
+         m_pNodeData[m_aList[i].iNode].iOpenNode = -1;
+     for (i = 0; i < m_iClosedNodeCount; i++)
+-        m_pNodeData[m_aList[MAX_OPEN_NODES - 1 - i].iNode].iOpenNode = -1;
++        m_pNodeData[m_aList[OPEN_NODE_CAPACITY - 1 - i].iNode].iOpenNode = -1;
+     m_iOpenNodeCount = 0;
+     m_iClosedNodeCount = 0;
+ }
+@@ -2390,8 +2418,9 @@
+     memset(pNodeData, 0, iNodeCount * sizeof(ZNodeData));
+     for (int i = 0; i < m_iNodeCount; i++)
+         m_pNodeData[i].iOpenNode = -1;
+-    memset(m_aList, 0, sizeof(m_aList));
+-    for (int c = 0; c < MAX_OPEN_NODES; c++) {
++    delete[] m_aList;
++    m_aList = new ZOpenNode[OPEN_NODE_CAPACITY]();
++    for (int c = 0; c < OPEN_NODE_CAPACITY; c++) {
+         m_aList[c].iParent = -1;
+         m_aList[c].iNode = -1;
+     }
+@@ -2433,8 +2462,8 @@
+     int iNode = m_aList[0].iNode;
+     m_iClosedNodeCount++;
+     m_iOpenNodeCount--;
+-    m_aList[MAX_OPEN_NODES - m_iClosedNodeCount] = m_aList[0];
+-    m_pNodeData[m_aList[0].iNode].iOpenNode = MAX_OPEN_NODES - m_iClosedNodeCount;
++    m_aList[OPEN_NODE_CAPACITY - m_iClosedNodeCount] = m_aList[0];
++    m_pNodeData[m_aList[0].iNode].iOpenNode = OPEN_NODE_CAPACITY - m_iClosedNodeCount;
+     if (m_iOpenNodeCount != 0) {
+         m_aList[0] = m_aList[m_iOpenNodeCount];
+         m_pNodeData[m_aList[0].iNode].iOpenNode = 0;
+@@ -2460,6 +2489,8 @@
+     return iNode;
+ }
+ 
++#undef OPEN_NODE_CAPACITY
++
+ // 0x0043f9f0: PF4RunTime::ZData::GraphCount (8 bytes)
+ int PF4RunTime::ZData::GraphCount() {
+     return m_iGraphCount;
+--- a/engine/pathfinder4/pf4runtime.h
++++ b/engine/pathfinder4/pf4runtime.h
+@@ -74,6 +74,21 @@
+     ZIndex m_FirstObstacleId;                     // 0x0e
+     ZIndex m_FirstHeightTree;                     // 0x10
+ };
++
++struct SComponentFileRecord {
++    unsigned char m_Corners;
++    unsigned char m_SubNodes;
++    unsigned char m_ObstacleIds;
++    unsigned char PADDING;
++    endian_uint32 m_lMetaNodes;
++    ZIndex m_Graph;
++    ZIndex m_FirstCorner;
++    ZIndex m_FirstSubNode;
++    ZIndex m_FirstObstacleId;
++    ZIndex m_FirstHeightTree;
++};
++
++typedef char check_componentfilerecord_size[(sizeof(SComponentFileRecord) == 0x14) ? 1 : -1];
+ 
+ struct ZSplitTree {
+     ZIndex m_iSide[2];                            // 0x00
+@@ -129,11 +144,17 @@
+ class ZOpenNodeList {
+ public:
+     ZOpenNodeList() {
++        m_aList = 0;
+         m_pNodeData = 0;
+         m_iNodeCount = 0;
+         m_iOpenNodeCount = 0;
+         m_iClosedNodeCount = 0;
+     }
++    ~ZOpenNodeList() { delete[] m_aList; }
++private:
++    ZOpenNodeList(const ZOpenNodeList &);
++    ZOpenNodeList &operator=(const ZOpenNodeList &);
++public:
+     void ResetUsedNodeData();
+     void SetNodeData(ZNodeData *pNodeData, int iNodeCount);
+     float GetKey(int iNode) {
+@@ -180,7 +201,11 @@
+     int m_iClosedNodeCount;                       // 0x0c
+ 
+ public:
+-    ZOpenNode m_aList[MAX_OPEN_NODES];            // 0x10
++    // Keep the offsets of the path block allocators in ZData on 32-bit hosts.
++    union {
++        ZOpenNode *m_aList;
++        ZOpenNode m_aOriginalLayout[MAX_OPEN_NODES];
++    };
+ };
+ 
+ class ZBlockAlocator {

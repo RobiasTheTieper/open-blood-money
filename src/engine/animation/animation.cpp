@@ -118,11 +118,7 @@ int Animation::Model::m_EyePoseIdOk = 0;
 int g_AnimNoBlend = 0;
 float g_YCEN = 20.0f;
 
-#if defined(OPENBLOOD_TARGET_PS2)
 char Animation::ActiveAnimation::s_AnimationCallbackBuffer[0x2200 * sizeof(uintptr)];
-#else
-char __attribute__((aligned(16))) Animation::ActiveAnimation::s_AnimationCallbackBuffer[0x2200 * sizeof(uintptr) * 4];
-#endif
 ZPoolAllocator Animation::ActiveAnimation::s_AnimationCallbackAllocator(s_AnimationCallbackBuffer, sizeof(s_AnimationCallbackBuffer), "Animation::ActiveAnimation::s_AnimationCallbackAllocator", false);
 
 typedef unsigned int DWORD;
@@ -225,14 +221,7 @@ int Animation::Manager::LoadDataBlock(void *data, int size) {
     GetInt32(data, m_HumanQuatSize);
     GetInt32(data, m_QuatSize);
     GetInt32(data, m_PoseSize);
-#if defined(OPENBLOOD_TARGET_PS2)
     m_Headers = GetArray<Header>(data, m_Animcount);
-#else
-    const HeaderFileRecord *pFileHeaders = GetArray<HeaderFileRecord>(data, m_Animcount);
-    m_Headers = new Header[m_Animcount ? m_Animcount : 1];
-    for (int i = 0; i < m_Animcount; i++)
-        memcpy(&m_Headers[i], pFileHeaders[i].m_Fields, sizeof(pFileHeaders[i].m_Fields));
-#endif
     m_Data = GetArray<unsigned char>(data, m_Pos);
     m_BoneNames.m_Names = GetArray<char>(data, m_BoneNames.m_Size);
     m_AnimNames.m_Names = GetArray<char>(data, m_AnimNames.m_Size);
@@ -2881,4 +2870,3 @@ void Animation::StateCache::Update() {
 }
 
 template ZHumanState *znew_placement<ZHumanState>(void *);
-

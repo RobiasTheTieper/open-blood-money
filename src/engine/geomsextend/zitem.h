@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GEOMSEXTEND_ZITEM_H
 #define OPENBLOOD_INCLUDE_ENGINE_GEOMSEXTEND_ZITEM_H
 
+#include "openblood/layout.h"
+
 class ZItemState;
 
 struct REFTAB;
@@ -267,18 +269,16 @@ typedef char check_zitemtemplateweapon_align[(sizeof(void *) != 4 || (__alignof_
 
 // The sniper flag sits between the other two recovered weapon capabilities.
 // The check struct is a friend because the members are protected.
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZItemTemplateWeaponLayoutCheck {
-    typedef char check_zitemtemplateweapon_fireprojectiles_offset[((unsigned int)&(((ZItemTemplateWeapon *)0)->m_bCanFireProjectiles) == 0xe0) ? 1 : -1];
-    typedef char check_zitemtemplateweapon_magazines_offset[((unsigned int)&(((ZItemTemplateWeapon *)0)->m_bCanHaveMagazines) == 0xe1) ? 1 : -1];
-    typedef char check_zitemtemplateweapon_snipermode_offset[((unsigned int)&(((ZItemTemplateWeapon *)0)->m_bSniperMode) == 0xe2) ? 1 : -1];
-    typedef char check_zitemtemplateweapon_timebetweenshot_offset[((unsigned int)&(((ZItemTemplateWeapon *)0)->m_fTimeBetweenShot) == 0xdc) ? 1 : -1];
-    typedef char check_zitemtemplateweapon_weapontype_offset[((unsigned int)&(((ZItemTemplateWeapon *)0)->m_eWeaponType) == 0xa4) ? 1 : -1];
-    typedef char check_zitemtemplateweapon_weaponoperations_offset[((unsigned int)&(((ZItemTemplateWeapon *)0)->m_WeaponOperations) == 0xa0) ? 1 : -1];
-    typedef char check_zitemtemplateweapon_muzzlevelocity_offset[((unsigned int)&(((ZItemTemplateWeapon *)0)->m_fMuzzleVelocity) == 0xc4) ? 1 : -1];
-    typedef char check_zitemtemplateweapon_nearrange_offset[((unsigned int)&(((ZItemTemplateWeapon *)0)->m_fNearRange) == 0xcc) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zitemtemplateweapon_fireprojectiles_offset, ((unsigned int)&(((ZItemTemplateWeapon *)0)->m_bCanFireProjectiles) == 0xe0));
+    OBM_LAYOUT_CHECK(check_zitemtemplateweapon_magazines_offset, ((unsigned int)&(((ZItemTemplateWeapon *)0)->m_bCanHaveMagazines) == 0xe1));
+    OBM_LAYOUT_CHECK(check_zitemtemplateweapon_snipermode_offset, ((unsigned int)&(((ZItemTemplateWeapon *)0)->m_bSniperMode) == 0xe2));
+    OBM_LAYOUT_CHECK(check_zitemtemplateweapon_timebetweenshot_offset, ((unsigned int)&(((ZItemTemplateWeapon *)0)->m_fTimeBetweenShot) == 0xdc));
+    OBM_LAYOUT_CHECK(check_zitemtemplateweapon_weapontype_offset, ((unsigned int)&(((ZItemTemplateWeapon *)0)->m_eWeaponType) == 0xa4));
+    OBM_LAYOUT_CHECK(check_zitemtemplateweapon_weaponoperations_offset, ((unsigned int)&(((ZItemTemplateWeapon *)0)->m_WeaponOperations) == 0xa0));
+    OBM_LAYOUT_CHECK(check_zitemtemplateweapon_muzzlevelocity_offset, ((unsigned int)&(((ZItemTemplateWeapon *)0)->m_fMuzzleVelocity) == 0xc4));
+    OBM_LAYOUT_CHECK(check_zitemtemplateweapon_nearrange_offset, ((unsigned int)&(((ZItemTemplateWeapon *)0)->m_fNearRange) == 0xcc));
 };
-#endif
 
 class ZItem : public ZGROUP {
     friend struct cProperties;
@@ -328,15 +328,7 @@ public:
     static TypeID m_Mask;
     const ZPropertyInfo &GetProperties() const;
     static ZPropertyInfo Info;
-#if defined(OPENBLOOD_TARGET_PS2)
     static char s_ItemMemoryBuffer[0x6000 * sizeof(uintptr)];
-#else
-    // Native records are wider than the PS2's (64-bit pointers in every table
-    // header, block and element, and a lazily created free stack costs 632 bytes
-    // where the PS2's costs 144). A save state can restore several hundred
-    // runtime items, so this pool holds sixteen times the PS2's bytes.
-    static char s_ItemMemoryBuffer[0x6000 * sizeof(uintptr) * 2];
-#endif
     static ZPoolAllocator s_ItemMemoryAllocator;
     static void NukeIt();
     void PostClassInit2();
@@ -481,21 +473,17 @@ typedef char check_zitem_align[(sizeof(void *) != 4 || (__alignof__(ZItem) == 4)
 typedef char check_zitemweapon_size[(sizeof(void *) != 4 || (sizeof(ZItemWeapon) == 0xdc)) ? 1 : -1];
 typedef char check_zitemweapon_align[(sizeof(void *) != 4 || (__alignof__(ZItemWeapon) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZItemLayoutCheck {
-    typedef char check_zitem_itemtemplate_offset[((unsigned int)&(((ZItem *)0)->m_rItemTemplate) == 0x50) ? 1 : -1];
-    typedef char check_zitem_visionid_offset[((unsigned int)&(((ZItem *)0)->m_iVisionID) == 0x78) ? 1 : -1];
-    typedef char check_zitem_inmotion_offset[((unsigned int)&(((ZItem *)0)->m_bInMotion) == 0x80) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zitem_itemtemplate_offset, ((unsigned int)&(((ZItem *)0)->m_rItemTemplate) == 0x50));
+    OBM_LAYOUT_CHECK(check_zitem_visionid_offset, ((unsigned int)&(((ZItem *)0)->m_iVisionID) == 0x78));
+    OBM_LAYOUT_CHECK(check_zitem_inmotion_offset, ((unsigned int)&(((ZItem *)0)->m_bInMotion) == 0x80));
 };
-#endif
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZItemWeaponLayoutCheck {
-    typedef char check_zitemweapon_target_offset[((unsigned int)&(((ZItemWeapon *)0)->m_vTarget) == 0x84) ? 1 : -1];
-    typedef char check_zitemweapon_operation_offset[((unsigned int)&(((ZItemWeapon *)0)->m_eWeaponOperation) == 0xa8) ? 1 : -1];
-    typedef char check_zitemweapon_clip_offset[((unsigned int)&(((ZItemWeapon *)0)->m_rClip) == 0xd4) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zitemweapon_target_offset, ((unsigned int)&(((ZItemWeapon *)0)->m_vTarget) == 0x84));
+    OBM_LAYOUT_CHECK(check_zitemweapon_operation_offset, ((unsigned int)&(((ZItemWeapon *)0)->m_eWeaponOperation) == 0xa8));
+    OBM_LAYOUT_CHECK(check_zitemweapon_clip_offset, ((unsigned int)&(((ZItemWeapon *)0)->m_rClip) == 0xd4));
 };
-#endif
 
 class ZWeaponTest : public CBaseEvent<ZGROUP> {
     friend struct cProperties;

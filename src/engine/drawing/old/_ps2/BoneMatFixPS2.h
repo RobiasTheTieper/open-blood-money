@@ -2,7 +2,6 @@
 #define OPENBLOOD_INCLUDE_ENGINE_DRAWING_OLD__PS2_BONEMATFIXPS2_H
 
 #include "openblood/engine_types.h"
-#if defined(OPENBLOOD_TARGET_PS2)
 #include "engine/drawing/_ps2/zdmachain.h"
 
 extern uint32 uRestMats[16];
@@ -23,12 +22,5 @@ void ExecDMAbones(uint32 uNumBonesTot, void *pDst, uint32 uFlushNum);
 void FlushBones(uint32 uNumBonesTot, void *pDst);
 bool AddMoreBones(void *pBonesBuf, void *pBoneOrgBuf, uint32 uNumBones);
 void InitBoneDma();
-
-#else
-struct ZBone;
-struct ZMatrix;
-
-void VU0ExecBoneMats(const ZBone *pBones, const float *pInverse, ZMatrix *pDeform, uint32 lNrBones);
-#endif
 
 #endif

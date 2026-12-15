@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_SHARED_DYNAMICS1D_DAMPER_H
 #define OPENBLOOD_INCLUDE_ENGINE_SHARED_DYNAMICS1D_DAMPER_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/eventsbase/coli.h"
 #include "engine/shared/dynamics1d/particle1d.h"
@@ -62,15 +64,13 @@ typedef char check_cdamper_size[(sizeof(void *) != 4 || (sizeof(CDamper) == 0xf8
 typedef char check_cdamper_align[(__alignof__(CDamper) == 8) ? 1 : -1];
 
 #define OPENBLOOD_MEMBER_OFFSET(type, member) ((unsigned int)&(((type *)0)->member))
-#if defined(OPENBLOOD_TARGET_PS2)
 struct CDamperUpperYPosLayoutCheck {
-    typedef char check_upper_particle_offset[(OPENBLOOD_MEMBER_OFFSET(CDamper, m_Wy1) == 0x64) ? 1 : -1];
-    typedef char check_upper_particle_pos_offset[(OPENBLOOD_MEMBER_OFFSET(CParticle1D, m_fPos) == 0x04) ? 1 : -1];
-    typedef char check_bone_wheel_offset[(OPENBLOOD_MEMBER_OFFSET(CDamper, m_iBoneWheelID) == 0xe8) ? 1 : -1];
-    typedef char check_car_end_offset[(OPENBLOOD_MEMBER_OFFSET(CDamper, m_eCarEnd) == 0xec) ? 1 : -1];
-    typedef char check_car_side_offset[(OPENBLOOD_MEMBER_OFFSET(CDamper, m_eCarSide) == 0xf0) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_upper_particle_offset, (OPENBLOOD_MEMBER_OFFSET(CDamper, m_Wy1) == 0x64));
+    OBM_LAYOUT_CHECK(check_upper_particle_pos_offset, (OPENBLOOD_MEMBER_OFFSET(CParticle1D, m_fPos) == 0x04));
+    OBM_LAYOUT_CHECK(check_bone_wheel_offset, (OPENBLOOD_MEMBER_OFFSET(CDamper, m_iBoneWheelID) == 0xe8));
+    OBM_LAYOUT_CHECK(check_car_end_offset, (OPENBLOOD_MEMBER_OFFSET(CDamper, m_eCarEnd) == 0xec));
+    OBM_LAYOUT_CHECK(check_car_side_offset, (OPENBLOOD_MEMBER_OFFSET(CDamper, m_eCarSide) == 0xf0));
 };
-#endif
 #undef OPENBLOOD_MEMBER_OFFSET
 
 typedef float (CDamper::*CDamperGetUpperYPosMethod)();

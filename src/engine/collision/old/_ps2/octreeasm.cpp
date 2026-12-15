@@ -1,5 +1,65 @@
-#if defined(OPENBLOOD_TARGET_PS2)
+#ifdef NON_MATCHING
+#include "engine/collision/octreecompiled.h"
+#include "engine/collision/treecommon.h"
 
+static int16 CenteredCoordinate(uint16 iCoordinate) {
+    return static_cast<int16>(iCoordinate - OCTREE_COORDINATE_BIAS);
+}
+
+static bool ObjectOverlapsCube(const CObjectInfo *pObject, const CheckCubeAsm *pCube) {
+    return CenteredCoordinate(pObject->iMinX) < static_cast<int16>(pCube->iMaxX)
+        && CenteredCoordinate(pObject->iMinY) < static_cast<int16>(pCube->iMaxY)
+        && CenteredCoordinate(pObject->iMinZ) < static_cast<int16>(pCube->iMaxZ)
+        && CenteredCoordinate(pObject->iMaxX) > static_cast<int16>(pCube->iMinX)
+        && CenteredCoordinate(pObject->iMaxY) > static_cast<int16>(pCube->iMinY)
+        && CenteredCoordinate(pObject->iMaxZ) > static_cast<int16>(pCube->iMinZ);
+}
+
+static bool NodeOverlapsCube(int iCenter, int iHalfSize, uint16 iCubeMin, uint16 iCubeMax) {
+    return iCubeMin < iCenter + iHalfSize && iCenter - iHalfSize < iCubeMax;
+}
+
+static int ChildCenter(int iParentCenter, int iQuarterSize, int bPositive) {
+    return bPositive ? iParentCenter + iQuarterSize : iParentCenter - iQuarterSize;
+}
+
+extern "C" void OctreeCompiled_CheckCubeRecur(SRecurseInfoCompiled *pInfo, const CheckCubeAsm *pCube, ZNodeCompiled *pNode,
+    int iCenterX, int iCenterY, int iCenterZ, int iDepth) {
+    int iNumObjects = pNode->GetNumObjects();
+    CObjectInfo *pObject = pNode->GetFirstObjectPtr(pInfo->pxBasePtrObjects);
+    for (int i = 0; i < iNumObjects; i++, pObject++) {
+        if (ObjectOverlapsCube(pObject, pCube)) {
+            pInfo->pChkFunc(pObject->iID, pInfo);
+        }
+    }
+    ZNodeCompiled *pChild = pNode->GetFirstChildPtr(pInfo->pxBasePtrNodes);
+    if (!pChild) {
+        return;
+    }
+    int iQuarterSize = OCTREE_COORDINATE_BIAS >> iDepth;
+    int iHalfSize = iQuarterSize * 2;
+    for (;;) {
+        int iChildIndex = pChild->GetNodeID();
+        int iChildX = ChildCenter(iCenterX, iQuarterSize, iChildIndex & ZNodeCompiled::CHILD_POSITIVE_X);
+        int iChildY = ChildCenter(iCenterY, iQuarterSize, iChildIndex & ZNodeCompiled::CHILD_POSITIVE_Y);
+        int iChildZ = ChildCenter(iCenterZ, iQuarterSize, iChildIndex & ZNodeCompiled::CHILD_POSITIVE_Z);
+        if (NodeOverlapsCube(iChildX, iHalfSize, pCube->iMinXu, pCube->iMaxXu)
+            && NodeOverlapsCube(iChildY, iHalfSize, pCube->iMinYu, pCube->iMaxYu)
+            && NodeOverlapsCube(iChildZ, iHalfSize, pCube->iMinZu, pCube->iMaxZu)) {
+            OctreeCompiled_CheckCubeRecur(pInfo, pCube, pChild, iChildX, iChildY, iChildZ, iDepth + 1);
+        }
+        if (pChild->IsLast()) {
+            return;
+        }
+        pChild++;
+    }
+}
+
+extern "C" void OctreeCompiled_CheckCube(SRecurseInfoCompiled *pInfo, CheckCubeAsm *pCube) {
+    ZNodeCompiled *pRoot = static_cast<ZNodeCompiled *>(pInfo->pxBasePtrNodes);
+    OctreeCompiled_CheckCubeRecur(pInfo, pCube, pRoot, OCTREE_COORDINATE_BIAS, OCTREE_COORDINATE_BIAS, OCTREE_COORDINATE_BIAS, 1);
+}
+#else
 __asm__(
     ".text\n"
     ".set push\n"
@@ -178,68 +238,4 @@ __asm__(
     "    nop\n"
     ".size OctreeCompiled_CheckCubeRecur, . - OctreeCompiled_CheckCubeRecur\n"
     ".set pop\n");
-
-#else
-
-#include "engine/collision/octreecompiled.h"
-#include "engine/collision/treecommon.h"
-
-static int16 CenteredCoordinate(uint16 iCoordinate) {
-    return static_cast<int16>(iCoordinate - OCTREE_COORDINATE_BIAS);
-}
-
-static bool ObjectOverlapsCube(const CObjectInfo *pObject, const CheckCubeAsm *pCube) {
-    return CenteredCoordinate(pObject->iMinX) < static_cast<int16>(pCube->iMaxX)
-        && CenteredCoordinate(pObject->iMinY) < static_cast<int16>(pCube->iMaxY)
-        && CenteredCoordinate(pObject->iMinZ) < static_cast<int16>(pCube->iMaxZ)
-        && CenteredCoordinate(pObject->iMaxX) > static_cast<int16>(pCube->iMinX)
-        && CenteredCoordinate(pObject->iMaxY) > static_cast<int16>(pCube->iMinY)
-        && CenteredCoordinate(pObject->iMaxZ) > static_cast<int16>(pCube->iMinZ);
-}
-
-static bool NodeOverlapsCube(int iCenter, int iHalfSize, uint16 iCubeMin, uint16 iCubeMax) {
-    return iCubeMin < iCenter + iHalfSize && iCenter - iHalfSize < iCubeMax;
-}
-
-static int ChildCenter(int iParentCenter, int iQuarterSize, int bPositive) {
-    return bPositive ? iParentCenter + iQuarterSize : iParentCenter - iQuarterSize;
-}
-
-static void CheckCubeNode(SRecurseInfoCompiled *pInfo, const CheckCubeAsm *pCube, ZNodeCompiled *pNode,
-    int iCenterX, int iCenterY, int iCenterZ, int iDepth) {
-    int iNumObjects = pNode->GetNumObjects();
-    CObjectInfo *pObject = pNode->GetFirstObjectPtr(pInfo->pxBasePtrObjects);
-    for (int i = 0; i < iNumObjects; i++, pObject++) {
-        if (ObjectOverlapsCube(pObject, pCube)) {
-            pInfo->pChkFunc(pObject->iID, pInfo);
-        }
-    }
-    ZNodeCompiled *pChild = pNode->GetFirstChildPtr(pInfo->pxBasePtrNodes);
-    if (!pChild) {
-        return;
-    }
-    int iQuarterSize = OCTREE_COORDINATE_BIAS >> iDepth;
-    int iHalfSize = iQuarterSize * 2;
-    for (;;) {
-        int iChildIndex = pChild->GetNodeID();
-        int iChildX = ChildCenter(iCenterX, iQuarterSize, iChildIndex & ZNodeCompiled::CHILD_POSITIVE_X);
-        int iChildY = ChildCenter(iCenterY, iQuarterSize, iChildIndex & ZNodeCompiled::CHILD_POSITIVE_Y);
-        int iChildZ = ChildCenter(iCenterZ, iQuarterSize, iChildIndex & ZNodeCompiled::CHILD_POSITIVE_Z);
-        if (NodeOverlapsCube(iChildX, iHalfSize, pCube->iMinXu, pCube->iMaxXu)
-            && NodeOverlapsCube(iChildY, iHalfSize, pCube->iMinYu, pCube->iMaxYu)
-            && NodeOverlapsCube(iChildZ, iHalfSize, pCube->iMinZu, pCube->iMaxZu)) {
-            CheckCubeNode(pInfo, pCube, pChild, iChildX, iChildY, iChildZ, iDepth + 1);
-        }
-        if (pChild->IsLast()) {
-            return;
-        }
-        pChild++;
-    }
-}
-
-extern "C" void OctreeCompiled_CheckCube(SRecurseInfoCompiled *pInfo, CheckCubeAsm *pCube) {
-    ZNodeCompiled *pRoot = static_cast<ZNodeCompiled *>(pInfo->pxBasePtrNodes);
-    CheckCubeNode(pInfo, pCube, pRoot, OCTREE_COORDINATE_BIAS, OCTREE_COORDINATE_BIAS, OCTREE_COORDINATE_BIAS, 1);
-}
-
 #endif

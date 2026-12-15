@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_DRAWING_OLD__PS2_ZPS2SETUP_H
 #define OPENBLOOD_INCLUDE_ENGINE_DRAWING_OLD__PS2_ZPS2SETUP_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 
 struct ZPS2SetupLayoutCheck;
@@ -167,15 +169,13 @@ typedef char check_zps2setup_align[(__alignof__(ZPS2Setup) == 8) ? 1 : -1];
 
 #define OPENBLOOD_MEMBER_OFFSET(type, member) ((unsigned int)&(((type *)0)->member))
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZPS2SetupLayoutCheck {
-    typedef char check_zps2setup_zbuffer_enabled_offset[(OPENBLOOD_MEMBER_OFFSET(ZPS2Setup, m_bZBufferEnabled) == 0xb8) ? 1 : -1];
-    typedef char check_zps2setup_texture_start_offset[(OPENBLOOD_MEMBER_OFFSET(ZPS2Setup, m_lTextureStart) == 0xbc) ? 1 : -1];
-    typedef char check_zps2setup_draw_buffer_start_offset[(OPENBLOOD_MEMBER_OFFSET(ZPS2Setup, m_lDrawBufferStart) == 0xc4) ? 1 : -1];
-    typedef char check_zps2setup_display_buffer_start_offset[(OPENBLOOD_MEMBER_OFFSET(ZPS2Setup, m_lDisplayBufferStart) == 0xd4) ? 1 : -1];
-    typedef char check_zps2setup_zbuffer_depth_offset[(OPENBLOOD_MEMBER_OFFSET(ZPS2Setup, m_lDrawZBufferDepth) == 0xe4) ? 1 : -1];
-    typedef char check_zps2setup_texture_end_offset[(OPENBLOOD_MEMBER_OFFSET(ZPS2Setup, m_lDrawZBufferStart) == 0xe8) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zps2setup_zbuffer_enabled_offset, (OPENBLOOD_MEMBER_OFFSET(ZPS2Setup, m_bZBufferEnabled) == 0xb8));
+    OBM_LAYOUT_CHECK(check_zps2setup_texture_start_offset, (OPENBLOOD_MEMBER_OFFSET(ZPS2Setup, m_lTextureStart) == 0xbc));
+    OBM_LAYOUT_CHECK(check_zps2setup_draw_buffer_start_offset, (OPENBLOOD_MEMBER_OFFSET(ZPS2Setup, m_lDrawBufferStart) == 0xc4));
+    OBM_LAYOUT_CHECK(check_zps2setup_display_buffer_start_offset, (OPENBLOOD_MEMBER_OFFSET(ZPS2Setup, m_lDisplayBufferStart) == 0xd4));
+    OBM_LAYOUT_CHECK(check_zps2setup_zbuffer_depth_offset, (OPENBLOOD_MEMBER_OFFSET(ZPS2Setup, m_lDrawZBufferDepth) == 0xe4));
+    OBM_LAYOUT_CHECK(check_zps2setup_texture_end_offset, (OPENBLOOD_MEMBER_OFFSET(ZPS2Setup, m_lDrawZBufferStart) == 0xe8));
 };
-#endif
 
 #endif

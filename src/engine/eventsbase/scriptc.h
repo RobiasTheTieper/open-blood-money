@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_EVENTSBASE_SCRIPTC_H
 #define OPENBLOOD_INCLUDE_ENGINE_EVENTSBASE_SCRIPTC_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/zstdlib/zmessage.h"
 #include "engine/geomsbase/cbaseevent.h"
@@ -29,16 +31,14 @@ struct SaveRefEntry {
     const void *m_pExtra;   // 0xc
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
 #define OPENBLOOD_MEMBER_OFFSET(type, member) ((unsigned int)&(((type *)0)->member))
-typedef char check_saverfentry_size[(sizeof(SaveRefEntry) == 0x10) ? 1 : -1];
-typedef char check_saverfentry_align[(__alignof__(SaveRefEntry) == 4) ? 1 : -1];
-typedef char check_saverfentry_addr_offset[(OPENBLOOD_MEMBER_OFFSET(SaveRefEntry, m_pAddr) == 0x0) ? 1 : -1];
-typedef char check_saverfentry_size_offset[(OPENBLOOD_MEMBER_OFFSET(SaveRefEntry, m_lSize) == 0x4) ? 1 : -1];
-typedef char check_saverfentry_srt_offset[(OPENBLOOD_MEMBER_OFFSET(SaveRefEntry, m_srt) == 0x8) ? 1 : -1];
-typedef char check_saverfentry_extra_offset[(OPENBLOOD_MEMBER_OFFSET(SaveRefEntry, m_pExtra) == 0xc) ? 1 : -1];
+OBM_LAYOUT_CHECK(check_saverfentry_size, (sizeof(SaveRefEntry) == 0x10));
+OBM_LAYOUT_CHECK(check_saverfentry_align, (__alignof__(SaveRefEntry) == 4));
+OBM_LAYOUT_CHECK(check_saverfentry_addr_offset, (OPENBLOOD_MEMBER_OFFSET(SaveRefEntry, m_pAddr) == 0x0));
+OBM_LAYOUT_CHECK(check_saverfentry_size_offset, (OPENBLOOD_MEMBER_OFFSET(SaveRefEntry, m_lSize) == 0x4));
+OBM_LAYOUT_CHECK(check_saverfentry_srt_offset, (OPENBLOOD_MEMBER_OFFSET(SaveRefEntry, m_srt) == 0x8));
+OBM_LAYOUT_CHECK(check_saverfentry_extra_offset, (OPENBLOOD_MEMBER_OFFSET(SaveRefEntry, m_pExtra) == 0xc));
 #undef OPENBLOOD_MEMBER_OFFSET
-#endif
 
 #include "engine/zstdlib/save_memory_manager.h"
 #include "common/zstl/zstltree.h"
@@ -246,11 +246,7 @@ enum {
 struct _ScriptState {
     void *m_pScriptVariables;
     const SCRIPTCREATOR *m_pCreator;
-#if defined(OPENBLOOD_TARGET_PS2)
     REF m_rThis;
-#else
-    uint32 m_rThis;
-#endif
     LocalVarEntry *m_pVariables;
     void *m_pStateVariables;
     const STATECONTROLLER *m_pStateController;
@@ -272,25 +268,10 @@ struct ScriptStateInfo {
     ScriptState *m_pCurrentScriptState;
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
 typedef char check_scriptstate_size[(sizeof(_ScriptState) == 0x40) ? 1 : -1];
 typedef char check_scriptcreator_size[(sizeof(_SCRIPTCREATOR) == 0x38) ? 1 : -1];
 typedef char check_statecontroller_size[(sizeof(_STATECONTROLLER) == 0x20) ? 1 : -1];
 typedef char check_localvarentry_size[(sizeof(_LocalVarEntry) == 0x14) ? 1 : -1];
-#else
-#if !defined(__wasm__)
-typedef char check_scriptstate_size[(sizeof(_ScriptState) == 0x80) ? 1 : -1];
-#endif
-#if !defined(__wasm__)
-typedef char check_scriptcreator_size[(sizeof(_SCRIPTCREATOR) == 0x68) ? 1 : -1];
-#endif
-#if !defined(__wasm__)
-typedef char check_statecontroller_size[(sizeof(_STATECONTROLLER) == 0x40) ? 1 : -1];
-#endif
-#if !defined(__wasm__)
-typedef char check_localvarentry_size[(sizeof(_LocalVarEntry) == 0x20) ? 1 : -1];
-#endif
-#endif
 
 #include "engine/zstdlib/zscriptc.h"
 

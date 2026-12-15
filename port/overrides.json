@@ -76,7 +76,7 @@
       },
       "ZScriptC::PostLoad": {
         "port": "port/engine/eventsbase/_sdl/scriptcoverridesdl.cpp",
-        "source_hash": "29a1d91e7c4c83dd"
+        "source_hash": "5971f8f3e9e016cd"
       },
       "ZScriptC::Command": {
         "port": "port/engine/eventsbase/_sdl/scriptcoverridesdl.cpp",
@@ -122,7 +122,7 @@
       },
       "ZPoolAllocator::Alloc": {
         "port": "port/engine/system/_sdl/diagnosticsoverridesdl.cpp",
-        "source_hash": "b33929753ee4f8b9"
+        "source_hash": "d3aa724daba899b4"
       }
     },
     "src/engine/zstdlib/zscriptc.cpp": {
@@ -395,7 +395,7 @@
     "src/engine/geomsextend/zitem.cpp": {
       "ZItem::ZItem": {
         "port": "port/engine/system/_sdl/diagnosticsoverridesdl.cpp",
-        "source_hash": "09539c7ec0470e6a"
+        "source_hash": "97fdbd6495462073"
       },
       "ZItem::~ZItem": {
         "port": "port/engine/system/_sdl/diagnosticsoverridesdl.cpp",
@@ -407,13 +407,13 @@
       },
       "ZItem::PostLoad": {
         "port": "port/engine/system/_sdl/diagnosticsoverridesdl.cpp",
-        "source_hash": "1a5757d7331802af"
+        "source_hash": "16a8fd783094c74c"
       }
     },
     "src/engine/system/poolallocreftab.cpp": {
       "ZPoolAllocLinkSortRefTab::CreateFreeStack": {
         "port": "port/engine/system/_sdl/diagnosticsoverridesdl.cpp",
-        "source_hash": "4878fb674174f237"
+        "source_hash": "310bdd13e448e912"
       },
       "ZPoolAllocLinkSortRefTab::RemoveFreeStack": {
         "port": "port/engine/system/_sdl/diagnosticsoverridesdl.cpp",
@@ -519,7 +519,7 @@
     "src/engine/fysix/cloth.cpp": {
       "ZCloth::DrawIt": {
         "port": "port/engine/fysix/_sdl/clothoverridesdl.cpp",
-        "source_hash": "c3232d59e4e3d228"
+        "source_hash": "0035e12f68c823e3"
       }
     },
     "src/engine/geomsbase/zenvironment.cpp": {
@@ -699,7 +699,7 @@
     "src/engine/drawing/watermanager.cpp": {
       "ZWaterManager::FrameUpdate": {
         "port": "port/engine/drawing/_sdl/wateroverridesdl.cpp",
-        "source_hash": "e0b9a9f1d09ddfab"
+        "source_hash": "8ad95bb731b81cde"
       }
     },
     "src/engine/enginedata/locale.cpp": {
@@ -917,6 +917,17 @@
       "ZClothTracker::FrameUpdate": {
         "port": "port/hitman3/background/_sdl/clothtrackeroverridesdl.cpp",
         "source_hash": "432e48a7f23c88f1"
+      }
+    },
+    "src/engine/pathfinder4/pf4runtime.cpp": {
+      "PF4RunTime::ZData::FindPath": {
+        "port": "port/engine/pathfinder4/_sdl/pathoverridesdl.cpp",
+        "source_hash": "5b3408361b0d916e",
+        "signature": "PF4::ZPathRequest *request"
+      },
+      "PF4RunTime::ZData::RemapDoorRefs": {
+        "port": "port/engine/pathfinder4/_sdl/pathoverridesdl.cpp",
+        "source_hash": "16149d79bc4301b6"
       }
     }
   }

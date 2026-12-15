@@ -1,5 +1,77 @@
-#if defined(OPENBLOOD_TARGET_PS2)
+#ifdef NON_MATCHING
+#include "engine/drawing/zbonemodifybase.h"
+#include "engine/system/abs.h"
+#include "engine/system/sqrt.h"
 
+static void TransformByParent(float *vres, const float *v0, const float *m0) {
+    float x = v0[0];
+    float y = v0[1];
+    float z = v0[2];
+    vres[0] = x * m0[6] + y * m0[3] + z * m0[0];
+    vres[1] = x * m0[7] + y * m0[4] + z * m0[1];
+    vres[2] = x * m0[8] + y * m0[5] + z * m0[2];
+}
+
+extern "C" void Animation_Transform(ZBone *pBone, const ZBone *pParentBone) {
+    M33 mParent;
+    V3 vParentPos;
+    for (int i = 0; i < 9; i++) {
+        mParent[i] = pParentBone->_Mat[i];
+    }
+    v3copy(vParentPos, pParentBone->_Pos);
+    TransformByParent(&pBone->_Mat[6], &pBone->_Mat[6], mParent);
+    TransformByParent(&pBone->_Mat[3], &pBone->_Mat[3], mParent);
+    TransformByParent(&pBone->_Mat[0], &pBone->_Mat[0], mParent);
+    TransformByParent(pBone->_Pos, pBone->_Pos, mParent);
+    vadd(pBone->_Pos, pBone->_Pos, vParentPos);
+}
+
+extern "C" void Animation_vnorm(float *vector, bool flip) {
+    float fSign = flip ? -1.0f : 1.0f;
+    float fLengthSquared = vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2];
+    float fInvLength = 0.0f;
+    if (fLengthSquared != 0.0f) {
+        fInvLength = 1.0f / ZSqrt(fLengthSquared);
+    }
+    vector[0] = vector[0] * fSign * fInvLength;
+    vector[1] = vector[1] * fSign * fInvLength;
+    vector[2] = vector[2] * fSign * fInvLength;
+}
+
+void Animation_vmmul(float *vres, const float *v0, const float *m0) {
+    TransformByParent(vres, v0, m0);
+}
+
+static float CosSeries(float fAngle) {
+    float fTurns = ZAbs(fAngle) * 0.159154937f;
+    // A positive single-precision value has no fractional bits from 2^23 on.
+    float fWhole = fTurns < 8388608.0f ? static_cast<float>(static_cast<int>(fTurns)) : fTurns;
+    float y = ZAbs(fTurns - fWhole - 0.5f) - 0.25f;
+    float y2 = y * y;
+    float y3 = y * y2;
+    float y5 = y2 * y3;
+    float y7 = y5 * y2;
+    float y9 = y7 * y2;
+    return y * 6.28318548f + y3 * -41.3416786f + y5 * 81.6022339f + y7 * -76.5749741f + y9 * 39.7106743f;
+}
+
+static void CosSin(float *afResult, float fAngle) {
+    afResult[0] = CosSeries(fAngle);
+    afResult[1] = CosSeries(fAngle - 1.57079637f);
+}
+
+extern "C" void CosSin2_Asm(float *afResult, float v0, float v1) {
+    CosSin(&afResult[0], v0);
+    CosSin(&afResult[2], v1);
+}
+
+extern "C" void CosSin4_Asm(float *afResult, float v0, float v1, float v2, float v3) {
+    CosSin(&afResult[0], v0);
+    CosSin(&afResult[2], v1);
+    CosSin(&afResult[4], v2);
+    CosSin(&afResult[6], v3);
+}
+#else
 __asm__(
     ".text\n"
     ".set push\n"
@@ -281,78 +353,4 @@ __asm__(
     "    sq $3, 0x10($4)\n"
     ".size CosSin4_Asm, . - CosSin4_Asm\n"
     ".set pop\n");
-
-#else
-
-#include "engine/drawing/zbonemodifybase.h"
-#include "engine/system/abs.h"
-#include "engine/system/sqrt.h"
-
-static void TransformByParent(float *vres, const float *v0, const float *m0) {
-    float x = v0[0];
-    float y = v0[1];
-    float z = v0[2];
-    vres[0] = x * m0[6] + y * m0[3] + z * m0[0];
-    vres[1] = x * m0[7] + y * m0[4] + z * m0[1];
-    vres[2] = x * m0[8] + y * m0[5] + z * m0[2];
-}
-
-extern "C" void Animation_Transform(ZBone *pBone, const ZBone *pParentBone) {
-    M33 mParent;
-    V3 vParentPos;
-    for (int i = 0; i < 9; i++) {
-        mParent[i] = pParentBone->_Mat[i];
-    }
-    v3copy(vParentPos, pParentBone->_Pos);
-    TransformByParent(&pBone->_Mat[6], &pBone->_Mat[6], mParent);
-    TransformByParent(&pBone->_Mat[3], &pBone->_Mat[3], mParent);
-    TransformByParent(&pBone->_Mat[0], &pBone->_Mat[0], mParent);
-    TransformByParent(pBone->_Pos, pBone->_Pos, mParent);
-    vadd(pBone->_Pos, pBone->_Pos, vParentPos);
-}
-
-extern "C" void Animation_vnorm(float *vector, bool flip) {
-    float fSign = flip ? -1.0f : 1.0f;
-    float fLengthSquared = vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2];
-    float fInvLength = 0.0f;
-    if (fLengthSquared != 0.0f) {
-        fInvLength = 1.0f / ZSqrt(fLengthSquared);
-    }
-    vector[0] = vector[0] * fSign * fInvLength;
-    vector[1] = vector[1] * fSign * fInvLength;
-    vector[2] = vector[2] * fSign * fInvLength;
-}
-
-void Animation_vmmul(float *vres, const float *v0, const float *m0) {
-    TransformByParent(vres, v0, m0);
-}
-
-static float CosSeries(float fAngle) {
-    float fTurns = ZAbs(fAngle) * 0.159154937f;
-    float y = ZAbs(fTurns - __builtin_floorf(fTurns) - 0.5f) - 0.25f;
-    float y2 = y * y;
-    float y3 = y * y2;
-    float y5 = y2 * y3;
-    float y7 = y5 * y2;
-    float y9 = y7 * y2;
-    return y * 6.28318548f + y3 * -41.3416786f + y5 * 81.6022339f + y7 * -76.5749741f + y9 * 39.7106743f;
-}
-
-static void CosSin(float *afResult, float fAngle) {
-    afResult[0] = CosSeries(fAngle);
-    afResult[1] = CosSeries(fAngle - 1.57079637f);
-}
-
-extern "C" void CosSin2_Asm(float *afResult, float v0, float v1) {
-    CosSin(&afResult[0], v0);
-    CosSin(&afResult[2], v1);
-}
-
-extern "C" void CosSin4_Asm(float *afResult, float v0, float v1, float v2, float v3) {
-    CosSin(&afResult[0], v0);
-    CosSin(&afResult[2], v1);
-    CosSin(&afResult[4], v2);
-    CosSin(&afResult[6], v3);
-}
-
 #endif

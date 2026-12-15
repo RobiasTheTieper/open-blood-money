@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_GEOMSEXTEND_WATERBOX_H
 #define OPENBLOOD_INCLUDE_ENGINE_GEOMSEXTEND_WATERBOX_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/geomsbase/zstdobj.h"
 #include "engine/zstdlib/reftab.h"
@@ -33,11 +35,9 @@ private:
 typedef char check_zwaterboxmanager_size[(sizeof(void *) != 4 || (sizeof(ZWaterBoxManager) == 0xbc)) ? 1 : -1];
 
 #include "engine/geomsbase/zprimitive.h"
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zboxprimitive_size[(sizeof(ZBoxPrimitive) == 0x1c) ? 1 : -1];
-typedef char check_zboxprimitive_align[(__alignof__(ZBoxPrimitive) == 4) ? 1 : -1];
-typedef char check_zboxprimitive_scale_offset[(((char *)&((ZBoxPrimitive *)0)->m_vScale - (char *)0) == 0x10) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zboxprimitive_size, (sizeof(ZBoxPrimitive) == 0x1c));
+OBM_LAYOUT_CHECK(check_zboxprimitive_align, (__alignof__(ZBoxPrimitive) == 4));
+OBM_LAYOUT_CHECK(check_zboxprimitive_scale_offset, (((char *)&((ZBoxPrimitive *)0)->m_vScale - (char *)0) == 0x10));
 
 // The geometry reference table at 0x1c and the current-position vector at
 // 0xc8 are the only ZWaterBox members the recovered methods access.
@@ -77,11 +77,9 @@ private:
     void RemoveLostGeoms();
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_waterbox_size[(sizeof(ZWaterBox) == 0xd4) ? 1 : -1];
-typedef char check_waterbox_align[(__alignof__(ZWaterBox) == 4) ? 1 : -1];
-typedef char check_waterbox_geoms_offset[(((char *)&((ZWaterBox *)0)->m_Geoms - (char *)0) == 0x1c) ? 1 : -1];
-typedef char check_waterbox_current_offset[(((char *)&((ZWaterBox *)0)->m_vCurrent - (char *)0) == 0xc8) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_waterbox_size, (sizeof(ZWaterBox) == 0xd4));
+OBM_LAYOUT_CHECK(check_waterbox_align, (__alignof__(ZWaterBox) == 4));
+OBM_LAYOUT_CHECK(check_waterbox_geoms_offset, (((char *)&((ZWaterBox *)0)->m_Geoms - (char *)0) == 0x1c));
+OBM_LAYOUT_CHECK(check_waterbox_current_offset, (((char *)&((ZWaterBox *)0)->m_vCurrent - (char *)0) == 0xc8));
 
 #endif

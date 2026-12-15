@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_ACTORCOMMUNICATION_H
 #define OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_ACTORCOMMUNICATION_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/geomsbase/cbaseevent.h"
 #include "engine/geomsbase/zpropertyinfo.h"
@@ -54,12 +56,10 @@ private:
 
 typedef char check_zactorcommunication_size[(sizeof(void *) != 4 || (sizeof(ZActorCommunication) == 0x358)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZActorCommunicationLayoutCheck {
-    typedef char check_zactorcommunication_radiousers_offset[((unsigned int)&(((ZActorCommunication *)0)->m_aRadioUsers) == 0x30) ? 1 : -1];
-    typedef char check_zactorcommunication_nrofradiousers_offset[((unsigned int)&(((ZActorCommunication *)0)->m_iNrOfRadioUsers) == 0x350) ? 1 : -1];
-    typedef char check_zactorcommunication_actorlist_offset[((unsigned int)&(((ZActorCommunication *)0)->m_pActorList) == 0x354) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zactorcommunication_radiousers_offset, ((unsigned int)&(((ZActorCommunication *)0)->m_aRadioUsers) == 0x30));
+    OBM_LAYOUT_CHECK(check_zactorcommunication_nrofradiousers_offset, ((unsigned int)&(((ZActorCommunication *)0)->m_iNrOfRadioUsers) == 0x350));
+    OBM_LAYOUT_CHECK(check_zactorcommunication_actorlist_offset, ((unsigned int)&(((ZActorCommunication *)0)->m_pActorList) == 0x354));
 };
-#endif
 
 #endif

@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_HM3ACTORPROPERTIES_H
 #define OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_HM3ACTORPROPERTIES_H
 
+#include "openblood/layout.h"
+
 struct REFTAB;
 
 #include "openblood/engine_types.h"
@@ -47,14 +49,12 @@ private:
 typedef char check_zhm3actorproperties_size[(sizeof(void *) != 4 || (sizeof(ZHM3ActorProperties) == 0x24)) ? 1 : -1];
 typedef char check_zhm3actorproperties_align[(sizeof(void *) != 4 || (__alignof__(ZHM3ActorProperties) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZHM3ActorPropertiesLayoutCheck {
-    typedef char check_zhm3actorproperties_knownhitmanases_offset[((unsigned int)&(((ZHM3ActorProperties *)0)->m_prtKnownHitmanAses) == 0x10) ? 1 : -1];
-    typedef char check_zhm3actorproperties_recognizespeed_offset[((unsigned int)&(((ZHM3ActorProperties *)0)->m_fRecognizeSpeedKnown) == 0x14) ? 1 : -1];
-    typedef char check_zhm3actorproperties_forgettime_offset[((unsigned int)&(((ZHM3ActorProperties *)0)->m_iForgetTime) == 0x18) ? 1 : -1];
-    typedef char check_zhm3actorproperties_inspectiondistmin_offset[((unsigned int)&(((ZHM3ActorProperties *)0)->m_fInspectionDistMin) == 0x1c) ? 1 : -1];
-    typedef char check_zhm3actorproperties_inspectiondistmax_offset[((unsigned int)&(((ZHM3ActorProperties *)0)->m_fInspectionDistMax) == 0x20) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zhm3actorproperties_knownhitmanases_offset, ((unsigned int)&(((ZHM3ActorProperties *)0)->m_prtKnownHitmanAses) == 0x10));
+    OBM_LAYOUT_CHECK(check_zhm3actorproperties_recognizespeed_offset, ((unsigned int)&(((ZHM3ActorProperties *)0)->m_fRecognizeSpeedKnown) == 0x14));
+    OBM_LAYOUT_CHECK(check_zhm3actorproperties_forgettime_offset, ((unsigned int)&(((ZHM3ActorProperties *)0)->m_iForgetTime) == 0x18));
+    OBM_LAYOUT_CHECK(check_zhm3actorproperties_inspectiondistmin_offset, ((unsigned int)&(((ZHM3ActorProperties *)0)->m_fInspectionDistMin) == 0x1c));
+    OBM_LAYOUT_CHECK(check_zhm3actorproperties_inspectiondistmax_offset, ((unsigned int)&(((ZHM3ActorProperties *)0)->m_fInspectionDistMax) == 0x20));
 };
-#endif
 
 #endif

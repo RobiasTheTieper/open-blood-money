@@ -138,7 +138,3 @@ const char *SimpleXML::GetAttr(const char **atts, const char *name) {
     }
     return 0;
 }
-
-#if !defined(OPENBLOOD_TARGET_PS2)
-void SimpleXML::startElement(const char *, const char **) {}
-#endif

@@ -16,7 +16,6 @@ class ZDynamicsExtend;
 typedef float Q4[4];
 
 #include "engine/zstdlib/zstackarray.h"
-#include "engine/system/scratchpad.h"
 
 enum eBoneID {
     NA = 0,
@@ -72,13 +71,9 @@ struct ZBone {
 typedef char check_sbonedefinition_size[(sizeof(void *) != 4 || (sizeof(SBoneDefinition) == 0x40)) ? 1 : -1];
 typedef char check_zbone_size[(sizeof(void *) != 4 || (sizeof(ZBone) == 0x30)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 enum EBoneShadowProjectScratchpad {
     SPR_BONE_SHADOW_PROJECT_PLANE = 0x70001480
 };
-#else
-unsigned char *const SPR_BONE_SHADOW_PROJECT_PLANE = g_Scratchpad + 0x1480;
-#endif
 
 struct SBoneShadowProjectArgs {
     const uint8 *pBoundBoneIds;

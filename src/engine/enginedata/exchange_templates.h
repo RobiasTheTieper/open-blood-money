@@ -40,10 +40,6 @@ template <class T> void ISerializerStream::Exchange(ZToken token, T &value) {
     ExchangeFooter(ExchangePropertyType<T>::Value);
 }
 
-#if !defined(OPENBLOOD_TARGET_PS2)
-template <> void ISerializerStream::Exchange<REF>(ZToken token, REF &value);
-#endif
-
 template <class T> void ISerializerStream::Exchange(const char *name, T &value) {
     ZToken token;
     token = GetToken(name);

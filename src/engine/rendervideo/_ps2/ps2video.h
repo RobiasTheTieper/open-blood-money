@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_RENDERVIDEO__PS2_PS2VIDEO_H
 #define OPENBLOOD_INCLUDE_ENGINE_RENDERVIDEO__PS2_PS2VIDEO_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/zstdlib/zstring.h"
 #include "engine/rendervideo/basevideo.h"
@@ -56,9 +58,8 @@ private:
     friend struct ZPS2VideoLayoutCheck;
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zps2video_size[(sizeof(ZPS2Video) == 0x1f0) ? 1 : -1];
-typedef char check_zps2video_align[(__alignof__(ZPS2Video) == 8) ? 1 : -1];
+OBM_LAYOUT_CHECK(check_zps2video_size, (sizeof(ZPS2Video) == 0x1f0));
+OBM_LAYOUT_CHECK(check_zps2video_align, (__alignof__(ZPS2Video) == 8));
 
 // The decoder and timing members are private in the recovered class; their
 // offset checks run in a befriended probe and emit no data or functions. The
@@ -67,14 +68,13 @@ typedef char check_zps2video_align[(__alignof__(ZPS2Video) == 8) ? 1 : -1];
 #define ZPS2VIDEO_MEMBER_OFFSET(type, member) \
     (static_cast<unsigned int>((char *)&(((type *)0x1000)->member) - (char *)0x1000))
 struct ZPS2VideoLayoutCheck {
-    typedef char check_zps2video_decoder_offset[(ZPS2VIDEO_MEMBER_OFFSET(ZPS2Video, m_pDecoder) == 0x1d8) ? 1 : -1];
-    typedef char check_zps2video_start_offset[(ZPS2VIDEO_MEMBER_OFFSET(ZPS2Video, m_tStart) == 0x1dc) ? 1 : -1];
-    typedef char check_zps2video_current_time_offset[(ZPS2VIDEO_MEMBER_OFFSET(ZPS2Video, m_tCurrentTime) == 0x1e0) ? 1 : -1];
-    typedef char check_zps2video_rgb32_offset[(ZPS2VIDEO_MEMBER_OFFSET(ZPS2Video, m_pRGB32) == 0x1e4) ? 1 : -1];
-    typedef char check_zps2video_flip_offset[(ZPS2VIDEO_MEMBER_OFFSET(ZPS2Video, m_bFlipWasDisabled) == 0x1e8) ? 1 : -1];
-    typedef char check_zps2video_first_frame_offset[(ZPS2VIDEO_MEMBER_OFFSET(ZPS2Video, m_bFirstFrame) == 0x1e9) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zps2video_decoder_offset, (ZPS2VIDEO_MEMBER_OFFSET(ZPS2Video, m_pDecoder) == 0x1d8));
+    OBM_LAYOUT_CHECK(check_zps2video_start_offset, (ZPS2VIDEO_MEMBER_OFFSET(ZPS2Video, m_tStart) == 0x1dc));
+    OBM_LAYOUT_CHECK(check_zps2video_current_time_offset, (ZPS2VIDEO_MEMBER_OFFSET(ZPS2Video, m_tCurrentTime) == 0x1e0));
+    OBM_LAYOUT_CHECK(check_zps2video_rgb32_offset, (ZPS2VIDEO_MEMBER_OFFSET(ZPS2Video, m_pRGB32) == 0x1e4));
+    OBM_LAYOUT_CHECK(check_zps2video_flip_offset, (ZPS2VIDEO_MEMBER_OFFSET(ZPS2Video, m_bFlipWasDisabled) == 0x1e8));
+    OBM_LAYOUT_CHECK(check_zps2video_first_frame_offset, (ZPS2VIDEO_MEMBER_OFFSET(ZPS2Video, m_bFirstFrame) == 0x1e9));
 };
 #undef ZPS2VIDEO_MEMBER_OFFSET
-#endif
 
 #endif

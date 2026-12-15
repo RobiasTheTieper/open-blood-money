@@ -11,7 +11,7 @@ TYPES = ROOT / "port/modsdk/obm.lua"
 
 def registration_tables(text):
     tables = {}
-    for match in re.finditer(r"luaL_Reg\s+(\w+)\[\]\s*=\s*\{(.*?)\n\};", text, re.S):
+    for match in re.finditer(r"luaL_Reg\s+(\w+)\[\]\s*=\s*\{(.*?)\}\s*;", text, re.S):
         tables[match.group(1)] = re.findall(r'\{\s*"(\w+)"\s*,\s*\w+\s*\}', match.group(2))
     return tables
 
@@ -27,10 +27,8 @@ def registered_functions():
             names.update(f"obm.{namespace}.{name}" for name in tables[table])
         for table in re.findall(r"luaL_setfuncs\(L,\s*(s_\w+)", text):
             names.update(f"obm.{name}" for name in tables[table])
-    mission = (ROOT / "port/engine/mods/_sdl/modluamission.cpp").read_text()
-    names.update(f"obm.mission.{name}" for name in re.findall(r"^function M\.(\w+)\(", mission, re.M))
-    interactions = (ROOT / "port/engine/mods/_sdl/interactions.inc").read_text()
-    names.update(f"obm.interactions.{name}" for name in re.findall(r"^function I\.(\w+)\(", interactions, re.M))
+    for namespace, table in (("mission", "missionFunctions"), ("interactions", "interactionFunctions")):
+        names.update(f"obm.{namespace}.{name}" for name in tables[table])
     return names
 
 

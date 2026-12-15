@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_HITMAN3__PS2_STARTUP_H
 #define OPENBLOOD_INCLUDE_HITMAN3_HITMAN3__PS2_STARTUP_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 
 typedef unsigned char uint8;
@@ -127,12 +129,10 @@ extern ZTexturePS2 *g_pGlobalTexture;
 
 ZTexturePS2 *GetGlobalTexture();
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_ztexturebase_size[(sizeof(ZTextureBase) == 0x44) ? 1 : -1];
-typedef char check_ztexturebase_align[(__alignof__(ZTextureBase) == 4) ? 1 : -1];
-typedef char check_ztextureps2_size[(sizeof(ZTexturePS2) == 0x60) ? 1 : -1];
-typedef char check_ztextureps2_align[(__alignof__(ZTexturePS2) == 4) ? 1 : -1];
-typedef char check_ztextureps2_tail[((sizeof(ZTexturePS2) - sizeof(ZTextureBase)) == 0x1c) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_ztexturebase_size, (sizeof(ZTextureBase) == 0x44));
+OBM_LAYOUT_CHECK(check_ztexturebase_align, (__alignof__(ZTextureBase) == 4));
+OBM_LAYOUT_CHECK(check_ztextureps2_size, (sizeof(ZTexturePS2) == 0x60));
+OBM_LAYOUT_CHECK(check_ztextureps2_align, (__alignof__(ZTexturePS2) == 4));
+OBM_LAYOUT_CHECK(check_ztextureps2_tail, ((sizeof(ZTexturePS2) - sizeof(ZTextureBase)) == 0x1c));
 
 #endif

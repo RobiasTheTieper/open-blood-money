@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_COMMON_BASIC_ZCOMPONENTPRODUCER_H
 #define OPENBLOOD_INCLUDE_COMMON_BASIC_ZCOMPONENTPRODUCER_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "openblood/crt.h"
 
@@ -79,28 +81,24 @@ struct ZComponentDescription {
     };
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zcomponentproducerdata_size[(sizeof(ZComponentProducerData) == 0x38) ? 1 : -1];
-typedef char check_zcomponentproducerdata_align[(__alignof__(ZComponentProducerData) == 4) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zcomponentproducerdata_size, (sizeof(ZComponentProducerData) == 0x38));
+OBM_LAYOUT_CHECK(check_zcomponentproducerdata_align, (__alignof__(ZComponentProducerData) == 4));
 
 // GetDependency indexes the 5-element id array at 0x08 with a scale of four
 // bytes, and SetParent advances the one-byte count at 0x07. The probe is
 // friended by the class so these checks can name the private members; every
 // operand is unevaluated and emits neither data nor code.
 struct ZComponentProducerDataChecks {
-#if defined(OPENBLOOD_TARGET_PS2)
-    typedef char check_zcomponentproducerdata_dependentids_offset[(((char *)&((ZComponentProducerData *)0)->m_DependentIds - (char *)0) == 0x08) ? 1 : -1];
-    typedef char check_zcomponentproducerdata_dependentid_size[(sizeof(((ZComponentProducerData *)0)->m_DependentIds[0]) == 0x04) ? 1 : -1];
-    typedef char check_zcomponentproducerdata_dependencysize_offset[(((char *)&((ZComponentProducerData *)0)->m_DependencySize - (char *)0) == 0x07) ? 1 : -1];
-    typedef char check_zcomponentproducerdata_dependencysize_size[(sizeof(((ZComponentProducerData *)0)->m_DependencySize) == 0x01) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zcomponentproducerdata_dependentids_offset, (((char *)&((ZComponentProducerData *)0)->m_DependentIds - (char *)0) == 0x08));
+    OBM_LAYOUT_CHECK(check_zcomponentproducerdata_dependentid_size, (sizeof(((ZComponentProducerData *)0)->m_DependentIds[0]) == 0x04));
+    OBM_LAYOUT_CHECK(check_zcomponentproducerdata_dependencysize_offset, (((char *)&((ZComponentProducerData *)0)->m_DependencySize - (char *)0) == 0x07));
+    OBM_LAYOUT_CHECK(check_zcomponentproducerdata_dependencysize_size, (sizeof(((ZComponentProducerData *)0)->m_DependencySize) == 0x01));
 
-    typedef char check_zcomponentproducerdata_isinitialized_offset[(((char *)&((ZComponentProducerData *)0)->m_IsInitialized - (char *)0) == 0x1C) ? 1 : -1];
-    typedef char check_zcomponentproducerdata_next_offset[(((char *)&((ZComponentProducerData *)0)->m_pNext - (char *)0) == 0x28) ? 1 : -1];
-    typedef char check_zcomponentproducerdata_creator_offset[(((char *)&((ZComponentProducerData *)0)->m_pCreator - (char *)0) == 0x2C) ? 1 : -1];
-    typedef char check_zcomponentproducerdata_destructor_offset[(((char *)&((ZComponentProducerData *)0)->m_pDestructor - (char *)0) == 0x30) ? 1 : -1];
-    typedef char check_zcomponentproducerdata_setinstance_offset[(((char *)&((ZComponentProducerData *)0)->m_pSetInstance - (char *)0) == 0x34) ? 1 : -1];
-#endif
+    OBM_LAYOUT_CHECK(check_zcomponentproducerdata_isinitialized_offset, (((char *)&((ZComponentProducerData *)0)->m_IsInitialized - (char *)0) == 0x1C));
+    OBM_LAYOUT_CHECK(check_zcomponentproducerdata_next_offset, (((char *)&((ZComponentProducerData *)0)->m_pNext - (char *)0) == 0x28));
+    OBM_LAYOUT_CHECK(check_zcomponentproducerdata_creator_offset, (((char *)&((ZComponentProducerData *)0)->m_pCreator - (char *)0) == 0x2C));
+    OBM_LAYOUT_CHECK(check_zcomponentproducerdata_destructor_offset, (((char *)&((ZComponentProducerData *)0)->m_pDestructor - (char *)0) == 0x30));
+    OBM_LAYOUT_CHECK(check_zcomponentproducerdata_setinstance_offset, (((char *)&((ZComponentProducerData *)0)->m_pSetInstance - (char *)0) == 0x34));
 };
 
 #endif

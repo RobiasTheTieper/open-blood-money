@@ -7,7 +7,6 @@
  "compiler": "bin/ee-gcc",
  "image": "openblood-ee-runtime:bookworm",
  "flags": [
-  "-DOPENBLOOD_TARGET_PS2",
   "-Os",
   "-G0",
   "-fno-exceptions",

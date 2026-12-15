@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_SHARED_VEHICLES_ZVEHICLE_H
 #define OPENBLOOD_INCLUDE_ENGINE_SHARED_VEHICLES_ZVEHICLE_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/geomsbase/zstdobj.h"
 
@@ -128,32 +130,30 @@ protected:
     REF m_rInputPathFinder;                       // 0x1cc
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zvehicle_size[(sizeof(ZVehicle) == 0x1d0) ? 1 : -1];
-typedef char check_zvehicle_align[(__alignof__(ZVehicle) == 4) ? 1 : -1];
+OBM_LAYOUT_CHECK(check_zvehicle_size, (sizeof(ZVehicle) == 0x1d0));
+OBM_LAYOUT_CHECK(check_zvehicle_align, (__alignof__(ZVehicle) == 4));
 
 // The pinned EE toolchain ships no <stddef.h>, so member offsets are checked
 // with the standard null-object address idiom in compile-time array bounds.
 #define OPENBLOOD_MEMBER_OFFSET(type, member) ((unsigned int)&(((type *)0)->member))
 struct ZVehicleLayoutCheck {
-    typedef char check_zvehicle_sounddef_offset[(OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_SoundDef) == 0x110) ? 1 : -1];
-    typedef char check_zvehicle_pathfinished_offset[(OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_msgPathFinished) == 0x120) ? 1 : -1];
-    typedef char check_zvehicle_projectilehit_offset[(OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_msgProjectileHit) == 0x122) ? 1 : -1];
-    typedef char check_zvehicle_damageinfo_offset[(OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_msgDamageInfo) == 0x124) ? 1 : -1];
-    typedef char check_zvehicle_seatindices_offset[(OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_pSeatIndices) == 0x128) ? 1 : -1];
-    typedef char check_zvehicle_mover_offset[(OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_pMover) == 0x12c) ? 1 : -1];
-    typedef char check_zvehicle_movemodel_offset[(OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_pMoveModel) == 0x130) ? 1 : -1];
-    typedef char check_zvehicle_rootmat_offset[(OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_mRootMat) == 0x134) ? 1 : -1];
-    typedef char check_zvehicle_rootpos_offset[(OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_vRootPos) == 0x158) ? 1 : -1];
-    typedef char check_zvehicle_prerootmat_offset[(OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_mPreRootMat) == 0x164) ? 1 : -1];
-    typedef char check_zvehicle_prerootpos_offset[(OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_vPreRootPos) == 0x188) ? 1 : -1];
-    typedef char check_zvehicle_initialrootmat_offset[(OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_mInitialRootMat) == 0x194) ? 1 : -1];
-    typedef char check_zvehicle_initialrootpos_offset[(OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_vInitialRootPos) == 0x1b8) ? 1 : -1];
-    typedef char check_zvehicle_pfgeom_offset[(OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_rPFGeom) == 0x1c4) ? 1 : -1];
-    typedef char check_zvehicle_pfinstance_offset[(OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_pPFInstance) == 0x1c8) ? 1 : -1];
-    typedef char check_zvehicle_inputpathfinder_offset[(OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_rInputPathFinder) == 0x1cc) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zvehicle_sounddef_offset, (OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_SoundDef) == 0x110));
+    OBM_LAYOUT_CHECK(check_zvehicle_pathfinished_offset, (OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_msgPathFinished) == 0x120));
+    OBM_LAYOUT_CHECK(check_zvehicle_projectilehit_offset, (OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_msgProjectileHit) == 0x122));
+    OBM_LAYOUT_CHECK(check_zvehicle_damageinfo_offset, (OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_msgDamageInfo) == 0x124));
+    OBM_LAYOUT_CHECK(check_zvehicle_seatindices_offset, (OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_pSeatIndices) == 0x128));
+    OBM_LAYOUT_CHECK(check_zvehicle_mover_offset, (OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_pMover) == 0x12c));
+    OBM_LAYOUT_CHECK(check_zvehicle_movemodel_offset, (OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_pMoveModel) == 0x130));
+    OBM_LAYOUT_CHECK(check_zvehicle_rootmat_offset, (OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_mRootMat) == 0x134));
+    OBM_LAYOUT_CHECK(check_zvehicle_rootpos_offset, (OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_vRootPos) == 0x158));
+    OBM_LAYOUT_CHECK(check_zvehicle_prerootmat_offset, (OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_mPreRootMat) == 0x164));
+    OBM_LAYOUT_CHECK(check_zvehicle_prerootpos_offset, (OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_vPreRootPos) == 0x188));
+    OBM_LAYOUT_CHECK(check_zvehicle_initialrootmat_offset, (OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_mInitialRootMat) == 0x194));
+    OBM_LAYOUT_CHECK(check_zvehicle_initialrootpos_offset, (OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_vInitialRootPos) == 0x1b8));
+    OBM_LAYOUT_CHECK(check_zvehicle_pfgeom_offset, (OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_rPFGeom) == 0x1c4));
+    OBM_LAYOUT_CHECK(check_zvehicle_pfinstance_offset, (OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_pPFInstance) == 0x1c8));
+    OBM_LAYOUT_CHECK(check_zvehicle_inputpathfinder_offset, (OPENBLOOD_MEMBER_OFFSET(ZVehicle, m_rInputPathFinder) == 0x1cc));
 };
 #undef OPENBLOOD_MEMBER_OFFSET
-#endif
 
 #endif

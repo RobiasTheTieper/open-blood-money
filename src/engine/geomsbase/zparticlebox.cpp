@@ -206,7 +206,6 @@ bool ZCubeGridParticles::DrawBufferViewUpdate(ZDrawBuffer *pDrawBuffer, ZCameraS
         pCurrentClipPlane[3] = -ZDot(pCurrentClipPlane, p1);
         pCurrentClipPlane[3] *= vnorm(pCurrentClipPlane);
         pCurrentClipPlane += 4;
-#if defined(OPENBLOOD_TARGET_PS2)
         if (a == 1) {
             DIntr();
             while (ReadSpr1Chcr() & DMA_CHCR_STR) {
@@ -218,7 +217,6 @@ bool ZCubeGridParticles::DrawBufferViewUpdate(ZDrawBuffer *pDrawBuffer, ZCameraS
             ZSyncMemory();
             EIntr();
         }
-#endif
     }
     lNrVisibleBoxes = ZParticleBox_CalcVisi(m_pActiveBoxes, m_SpriteClipPlanes.ClipPlanes, m_lNrActiveBoxes);
     GetRootTM(m0, p0);
@@ -436,11 +434,7 @@ void ZParticleBox::Update() {
     uint32 lFrameCount = g_pSysInterface->m_lFrameCount;
     if (m_lRemUpdateFrameCount != lFrameCount) {
         m_lRemUpdateFrameCount = lFrameCount;
-#if defined(OPENBLOOD_TARGET_PS2)
         static_cast<ZRenderPS2 *>(g_pSysInterface->WindowFirst)->AddFlipCallBack(FlipCallBack, this);
-#else
-        AddRenderFlipCallBack(FlipCallBack, this);
-#endif
     }
 }
 
@@ -592,4 +586,3 @@ template ZGEOM *ZFactoryProducer<ZCubeGridParticles>::Create(ZGEOMCLASSINFO &);
 template ZParticleBox *znew_placement<ZParticleBox, const char *, ZBaseGeom *>(void *, const char *, ZBaseGeom *);
 
 template ZCubeGridParticles *znew_placement<ZCubeGridParticles, const char *, ZBaseGeom *>(void *, const char *, ZBaseGeom *);
-

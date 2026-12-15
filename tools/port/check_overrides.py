@@ -22,46 +22,20 @@ ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "port/overrides.json"
 
 
-def _ps2_braces(text):
-    """TEXT with the braces of port-only branches (#if !defined(OPENBLOOD_TARGET_PS2) ...
-    #else) blanked, so that braces balance when both branches open a block."""
-    out = []
-    stack = []   # [is a conditional on OPENBLOOD_TARGET_PS2, in its port-only branch]
-    for line in text.split("\n"):
-        stripped = line.strip()
-        if stripped.startswith("#if"):
-            ps2 = "OPENBLOOD_TARGET_PS2" in stripped
-            port = ps2 and ("!" in stripped or stripped.startswith("#ifndef"))
-            stack.append([ps2, port])
-        elif stripped.startswith("#else") and stack and stack[-1][0]:
-            stack[-1][1] = not stack[-1][1]
-        elif stripped.startswith("#endif") and stack:
-            stack.pop()
-        if any(port for _, port in stack):
-            line = line.replace("{", " ").replace("}", " ")
-        out.append(line)
-    return "\n".join(out)
-
-
 def function_text(source, name, signature=None):
     """The text of the game function NAME ("ZScriptC::SchedUpdate") in SOURCE: from its
     signature line (or the address comment above it) to its closing brace, with line
-    endings normalised. Of several definitions (one for the PS2, one portable) the
-    one marked OBM_FN. SIGNATURE, for an overloaded name, is text only the wanted
+    endings normalised. SIGNATURE, for an overloaded name, is text only the wanted
     overload's declaration contains."""
     text = source.replace("\r\n", "\n")
     pattern = re.compile(r"^[^\n;{}]*\b" + re.escape(name) + r"\s*\([^;{]*\)\s*(const\s*)?\{", re.M)
-    ps2_braces = _ps2_braces(text)
     pieces = []
     for match in pattern.finditer(text):
-        # A definition inside a port-only branch has its braces blanked in the PS2
-        # reading, so it is read as written.
-        braces = ps2_braces if ps2_braces[match.end() - 1] == "{" else text
         depth = 0
         for i in range(match.end() - 1, len(text)):
-            if braces[i] == "{":
+            if text[i] == "{":
                 depth += 1
-            elif braces[i] == "}":
+            elif text[i] == "}":
                 depth -= 1
                 if depth == 0:
                     pieces.append(text[match.start():i + 1])

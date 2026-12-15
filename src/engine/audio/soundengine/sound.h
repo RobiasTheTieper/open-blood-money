@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_AUDIO_SOUNDENGINE_SOUND_H
 #define OPENBLOOD_INCLUDE_ENGINE_AUDIO_SOUNDENGINE_SOUND_H
 
+#include "openblood/layout.h"
+
 class IInputSerializerStream;
 class IOutputSerializerStream;
 class IStructEventCall;
@@ -991,11 +993,7 @@ T *ZDllSound::GetPackedObjectAs(uint32 _packedIndex) {
 typedef char check_zdllsound_size[(sizeof(void *) != 4 || (sizeof(ZDllSound) == 0x90bc)) ? 1 : -1];
 typedef char check_zdllsound_align[(sizeof(void *) != 4 || (__alignof__(ZDllSound) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zdllsound_musiccontroller_offset[(((char *)&((ZDllSound *)0)->m_pMusicController - (char *)0) == 0x50d0)
-        ? 1
-        : -1];
-#endif
+OBM_LAYOUT_CHECK(check_zdllsound_musiccontroller_offset, (((char *)&((ZDllSound *)0)->m_pMusicController - (char *)0) == 0x50d0));
 
 class ZMemStream {
 public:
@@ -1025,8 +1023,5 @@ protected:
 // and animation loaders validate their packed buffers against them.
 extern uintptr lStartMetaData;
 extern uintptr lEndMetaData;
-#if !defined(OPENBLOOD_TARGET_PS2)
-bool SoundAdvanceSpeechPose(uint32 soundRef, uint32 block, uint32 poses, char *buffer);
-#endif
 
 #endif

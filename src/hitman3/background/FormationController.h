@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_BACKGROUND_FORMATIONCONTROLLER_H
 #define OPENBLOOD_INCLUDE_HITMAN3_BACKGROUND_FORMATIONCONTROLLER_H
 
+#include "openblood/layout.h"
+
 class ISerializerStream;
 
 #include "openblood/engine_types.h"
@@ -93,27 +95,17 @@ private:
     sPositions *m_pPositions;           // 0x1d4
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_cformationcontroller_size[(sizeof(CFormationController) == 0x1d8) ? 1 : -1];
-typedef char check_cformationcontroller_align[(__alignof__(CFormationController) == 4) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_cformationcontroller_size, (sizeof(CFormationController) == 0x1d8));
+OBM_LAYOUT_CHECK(check_cformationcontroller_align, (__alignof__(CFormationController) == 4));
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct CFormationControllerLayoutCheck {
-    typedef char check_formation_offset[((unsigned int)&(((CFormationController *)0)->m_Formation) == 0x30) ? 1 : -1];
-    typedef char check_deltax_offset[((unsigned int)&(((CFormationController *)0)->m_fDeltaX) == 0x34) ? 1 : -1];
-    typedef char check_deltaz_offset[((unsigned int)&(((CFormationController *)0)->m_fDeltaZ) == 0x38) ? 1 : -1];
-    typedef char check_waitforreadyformation_offset[((unsigned int)&(((CFormationController *)0)->m_bWaitForReadyFormation) == 0x3c)
-            ? 1
-            : -1];
-    typedef char check_formationinitialized_offset[((unsigned int)&(((CFormationController *)0)->m_bFormationInitialized) == 0x3d)
-            ? 1
-            : -1];
-    typedef char check_starttomovesent_offset[((unsigned int)&(((CFormationController *)0)->m_bStartToMoveSent) == 0x3e)
-            ? 1
-            : -1];
-    typedef char check_positions_offset[((unsigned int)&(((CFormationController *)0)->m_pPositions) == 0x1d4) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_formation_offset, ((unsigned int)&(((CFormationController *)0)->m_Formation) == 0x30));
+    OBM_LAYOUT_CHECK(check_deltax_offset, ((unsigned int)&(((CFormationController *)0)->m_fDeltaX) == 0x34));
+    OBM_LAYOUT_CHECK(check_deltaz_offset, ((unsigned int)&(((CFormationController *)0)->m_fDeltaZ) == 0x38));
+    OBM_LAYOUT_CHECK(check_waitforreadyformation_offset, ((unsigned int)&(((CFormationController *)0)->m_bWaitForReadyFormation) == 0x3c));
+    OBM_LAYOUT_CHECK(check_formationinitialized_offset, ((unsigned int)&(((CFormationController *)0)->m_bFormationInitialized) == 0x3d));
+    OBM_LAYOUT_CHECK(check_starttomovesent_offset, ((unsigned int)&(((CFormationController *)0)->m_bStartToMoveSent) == 0x3e));
+    OBM_LAYOUT_CHECK(check_positions_offset, ((unsigned int)&(((CFormationController *)0)->m_pPositions) == 0x1d4));
 };
-#endif
 
 #endif

@@ -43,7 +43,9 @@ def compile_command(source, output, path=None, defines=(), assembly=False, image
 
 
 def compile_unit(source, output, path=None, defines=(), assembly=False, flags=(), dump=None, compiler=None):
-    absent = missing([path or source])
+    # The C++ branches do not need extracted opcodes. Let the assembler
+    # diagnose any active .include in a custom source or flag configuration.
+    absent = [] if "NON_MATCHING" in defines else missing([path or source])
     if absent:
         return False, f"{absent[0]} is missing; run make extract"
     if typed_build(source, path, defines, assembly, flags, dump, compiler):

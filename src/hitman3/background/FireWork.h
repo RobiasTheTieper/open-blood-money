@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_BACKGROUND_FIREWORK_H
 #define OPENBLOOD_INCLUDE_HITMAN3_BACKGROUND_FIREWORK_H
 
+#include "openblood/layout.h"
+
 class ISerializerStream;
 class ZGEOM;
 
@@ -36,19 +38,15 @@ private:
     float m_fLastActivationTime;    // 0x38
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct CFireworkGroupControllerLayoutCheck {
-    typedef char check_activationperiod_offset[((unsigned int)&(((CFireworkGroupController *)0)->m_fActivationPeriod) == 0x30) ? 1 : -1];
-    typedef char check_runatstartup_offset[((unsigned int)&(((CFireworkGroupController *)0)->m_bRunAtStartup) == 0x34) ? 1 : -1];
-    typedef char check_firstrun_offset[((unsigned int)&(((CFireworkGroupController *)0)->m_bFirstRun) == 0x35) ? 1 : -1];
-    typedef char check_lastactivationtime_offset[((unsigned int)&(((CFireworkGroupController *)0)->m_fLastActivationTime) == 0x38) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_activationperiod_offset, ((unsigned int)&(((CFireworkGroupController *)0)->m_fActivationPeriod) == 0x30));
+    OBM_LAYOUT_CHECK(check_runatstartup_offset, ((unsigned int)&(((CFireworkGroupController *)0)->m_bRunAtStartup) == 0x34));
+    OBM_LAYOUT_CHECK(check_firstrun_offset, ((unsigned int)&(((CFireworkGroupController *)0)->m_bFirstRun) == 0x35));
+    OBM_LAYOUT_CHECK(check_lastactivationtime_offset, ((unsigned int)&(((CFireworkGroupController *)0)->m_fLastActivationTime) == 0x38));
 };
-#endif
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_cfireworkgroupcontroller_size[(sizeof(CFireworkGroupController) == 0x3c) ? 1 : -1];
-typedef char check_cfireworkgroupcontroller_align[(__alignof__(CFireworkGroupController) == 4) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_cfireworkgroupcontroller_size, (sizeof(CFireworkGroupController) == 0x3c));
+OBM_LAYOUT_CHECK(check_cfireworkgroupcontroller_align, (__alignof__(CFireworkGroupController) == 4));
 
 class CFireworkBox : public CBaseEvent<ZGEOM> {
     friend struct cProperties;
@@ -82,19 +80,17 @@ private:
     float m_fLastActivationTime;       // 0x50
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct CFireworkBoxLayoutCheck {
-    typedef char check_visibilitybox_offset[((unsigned int)&(((CFireworkBox *)0)->m_rVisibilityBox) == 0x30) ? 1 : -1];
-    typedef char check_fireworkeffectgroup_offset[((unsigned int)&(((CFireworkBox *)0)->m_rFireWorkEffectGroup) == 0x34) ? 1 : -1];
-    typedef char check_boxactivationperiod_offset[((unsigned int)&(((CFireworkBox *)0)->m_fActivationPeriod) == 0x38) ? 1 : -1];
-    typedef char check_numbeofshots_offset[((unsigned int)&(((CFireworkBox *)0)->m_nNumbeOfShots) == 0x3c) ? 1 : -1];
-    typedef char check_coneangle_offset[((unsigned int)&(((CFireworkBox *)0)->m_fConeAngle) == 0x40) ? 1 : -1];
-    typedef char check_randomheight_offset[((unsigned int)&(((CFireworkBox *)0)->m_fRandomHeight) == 0x44) ? 1 : -1];
-    typedef char check_shootatactivation_offset[((unsigned int)&(((CFireworkBox *)0)->m_bShootAtActivation) == 0x48) ? 1 : -1];
-    typedef char check_shotcounter_offset[((unsigned int)&(((CFireworkBox *)0)->m_nShotCounter) == 0x4c) ? 1 : -1];
-    typedef char check_boxlastactivationtime_offset[((unsigned int)&(((CFireworkBox *)0)->m_fLastActivationTime) == 0x50) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_visibilitybox_offset, ((unsigned int)&(((CFireworkBox *)0)->m_rVisibilityBox) == 0x30));
+    OBM_LAYOUT_CHECK(check_fireworkeffectgroup_offset, ((unsigned int)&(((CFireworkBox *)0)->m_rFireWorkEffectGroup) == 0x34));
+    OBM_LAYOUT_CHECK(check_boxactivationperiod_offset, ((unsigned int)&(((CFireworkBox *)0)->m_fActivationPeriod) == 0x38));
+    OBM_LAYOUT_CHECK(check_numbeofshots_offset, ((unsigned int)&(((CFireworkBox *)0)->m_nNumbeOfShots) == 0x3c));
+    OBM_LAYOUT_CHECK(check_coneangle_offset, ((unsigned int)&(((CFireworkBox *)0)->m_fConeAngle) == 0x40));
+    OBM_LAYOUT_CHECK(check_randomheight_offset, ((unsigned int)&(((CFireworkBox *)0)->m_fRandomHeight) == 0x44));
+    OBM_LAYOUT_CHECK(check_shootatactivation_offset, ((unsigned int)&(((CFireworkBox *)0)->m_bShootAtActivation) == 0x48));
+    OBM_LAYOUT_CHECK(check_shotcounter_offset, ((unsigned int)&(((CFireworkBox *)0)->m_nShotCounter) == 0x4c));
+    OBM_LAYOUT_CHECK(check_boxlastactivationtime_offset, ((unsigned int)&(((CFireworkBox *)0)->m_fLastActivationTime) == 0x50));
 };
-#endif
 
 typedef char check_cfireworkbox_size[(sizeof(void *) != 4 || (sizeof(CFireworkBox) == 0x54)) ? 1 : -1];
 typedef char check_cfireworkbox_align[(sizeof(void *) != 4 || (__alignof__(CFireworkBox) == 4)) ? 1 : -1];

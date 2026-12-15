@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_AUDIO_SOUNDENGINE_EVENTCONTROLLER_H
 #define OPENBLOOD_INCLUDE_ENGINE_AUDIO_SOUNDENGINE_EVENTCONTROLLER_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/zstdlib/zmessage.h"
 struct CEVENTINFO {
@@ -13,9 +15,7 @@ struct CEVENTINFO {
 };
 
 typedef char check_ceventinfo_size[(sizeof(void *) != 4 || (sizeof(CEVENTINFO) == 32)) ? 1 : -1];
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_ceventinfo_event_offset[(((unsigned int)&((CEVENTINFO *)0)->m_dwEvent) == 12) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_ceventinfo_event_offset, (((unsigned int)&((CEVENTINFO *)0)->m_dwEvent) == 12));
 
 // Sound event record. The layout is fixed by ZDllSound::AddEvent, which fills
 // every field through a CEVENT pointer, and by CEVENTCONTROLLER::NotifyReceivers,
@@ -35,9 +35,7 @@ struct CEVENT {
 };
 
 typedef char check_cevent_size[(sizeof(void *) != 4 || (sizeof(CEVENT) == 0x30)) ? 1 : -1];
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_cevent_time_offset[(((unsigned int)&((CEVENT *)0)->m_fTime) == 0x24) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_cevent_time_offset, (((unsigned int)&((CEVENT *)0)->m_fTime) == 0x24));
 
 class ZGEOM;
 class ZROOM;
@@ -62,12 +60,10 @@ struct SActor {
 };
 
 typedef char check_sactor_size[(sizeof(void *) != 4 || (sizeof(SActor) == 20)) ? 1 : -1];
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_sactor_actor_offset[(((unsigned int)&((SActor *)0)->pActor) == 4) ? 1 : -1];
-typedef char check_sactor_time_offset[(((unsigned int)&((SActor *)0)->vLastCheckTime) == 8) ? 1 : -1];
-typedef char check_sactor_next_offset[(((unsigned int)&((SActor *)0)->m_pNext) == 12) ? 1 : -1];
-typedef char check_sactor_prev_offset[(((unsigned int)&((SActor *)0)->m_pPrev) == 16) ? 1 : -1];
-#endif
+OBM_LAYOUT_CHECK(check_sactor_actor_offset, (((unsigned int)&((SActor *)0)->pActor) == 4));
+OBM_LAYOUT_CHECK(check_sactor_time_offset, (((unsigned int)&((SActor *)0)->vLastCheckTime) == 8));
+OBM_LAYOUT_CHECK(check_sactor_next_offset, (((unsigned int)&((SActor *)0)->m_pNext) == 12));
+OBM_LAYOUT_CHECK(check_sactor_prev_offset, (((unsigned int)&((SActor *)0)->m_pPrev) == 16));
 
 class CEVENTCONTROLLER {
 public:

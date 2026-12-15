@@ -107,31 +107,6 @@ inline float FCeil(float a) {
 template <int iPad> inline void ZMatrixTransform(float *pOutM, float *pOutV, const float *pA,
     const float *pB, const float *pP1,
     const float *pP2);
-#if !defined(OPENBLOOD_TARGET_PS2)
-template <int iPad> inline void ZMatrixTransform(float *pOutM, float *pOutV, const float *pA,
-    const float *pB, const float *pP1,
-    const float *pP2) {
-    const float v0 = pB[0] - pP2[0];
-    const float v1 = pB[1] - pP2[1];
-    const float v2 = pB[2] - pP2[2];
-    float r[9];
-    for (int i = 0; i < 3; i++) {
-        r[i * 3 + 0] = pA[i * 3 + 0] * pP1[6] + pA[i * 3 + 1] * pP1[7] + pA[i * 3 + 2] * pP1[8];
-        r[i * 3 + 1] = pA[i * 3 + 0] * pP1[3] + pA[i * 3 + 1] * pP1[4] + pA[i * 3 + 2] * pP1[5];
-        r[i * 3 + 2] = pA[i * 3 + 0] * pP1[0] + pA[i * 3 + 1] * pP1[1] + pA[i * 3 + 2] * pP1[2];
-    }
-    const float o0 = v0 * pP1[6] + v1 * pP1[7] + v2 * pP1[8];
-    const float o1 = v0 * pP1[3] + v1 * pP1[4] + v2 * pP1[5];
-    const float o2 = v0 * pP1[0] + v1 * pP1[1] + v2 * pP1[2];
-    for (int i = 0; i < 9; i++) {
-        pOutM[i] = r[i];
-    }
-    pOutV[0] = o0;
-    pOutV[1] = o1;
-    pOutV[2] = o2;
-}
-#endif
-#if defined(OPENBLOOD_TARGET_PS2)
 template <> inline void ZMatrixTransform<5>(float *pOutM, float *pOutV,
     const float *pA, const float *pB,
     const float *pP1, const float *pP2) {
@@ -220,9 +195,7 @@ template <> inline void ZMatrixTransform<5>(float *pOutM, float *pOutV,
         "$f8", "$f9", "$f10", "$f11", "$f12", "$f13", "$f14", "$f15",
         "$f16", "$f17", "$f18", "$f19", "$f20", "$f21", "$f22", "$f23");
 }
-#endif
 
-#if defined(OPENBLOOD_TARGET_PS2)
 template <> inline void ZMatrixTransform<6>(float *pOutM, float *pOutV,
     const float *pA, const float *pB,
     const float *pP1, const float *pP2) {
@@ -311,28 +284,7 @@ template <> inline void ZMatrixTransform<6>(float *pOutM, float *pOutV,
         "$f8", "$f9", "$f10", "$f11", "$f12", "$f13", "$f14", "$f15",
         "$f16", "$f17", "$f18", "$f19", "$f20", "$f21", "$f22", "$f23");
 }
-#endif
 inline void ZMatrixTransformMul(float *const pOutM, float *const pOutV, const float *const pM, const float *const pV, const float *const pLocalM, const float *const pLocalV) {
-#if !defined(OPENBLOOD_TARGET_PS2)
-    const float *m = pM;
-    const float *p = pLocalV;
-    const float *l = pLocalM;
-    float v0 = pV[0] + p[0] * m[6] + p[1] * m[3] + p[2] * m[0];
-    float v1 = pV[1] + p[0] * m[7] + p[1] * m[4] + p[2] * m[1];
-    float v2 = pV[2] + p[0] * m[8] + p[1] * m[5] + p[2] * m[2];
-    float r[9];
-    for (int i = 0; i < 3; i++) {
-        r[i * 3 + 0] = l[i * 3 + 0] * m[6] + l[i * 3 + 1] * m[3] + l[i * 3 + 2] * m[0];
-        r[i * 3 + 1] = l[i * 3 + 0] * m[7] + l[i * 3 + 1] * m[4] + l[i * 3 + 2] * m[1];
-        r[i * 3 + 2] = l[i * 3 + 0] * m[8] + l[i * 3 + 1] * m[5] + l[i * 3 + 2] * m[2];
-    }
-    for (int i = 0; i < 9; i++) {
-        pOutM[i] = r[i];
-    }
-    pOutV[0] = v0;
-    pOutV[1] = v1;
-    pOutV[2] = v2;
-#else
     __asm__ __volatile__(
         ".set push\n\t.set noreorder\n\t"
         "nop\n\tnop\n\tnop\n\tnop\n\tnop\n\t"
@@ -419,32 +371,11 @@ inline void ZMatrixTransformMul(float *const pOutM, float *const pOutV, const fl
         "$f8", "$f9", "$f10", "$f11", "$f12", "$f13", "$f14", "$f15",
         "$f16", "$f17", "$f18", "$f19", "$f20", "$f21", "$f22", "$f23",
         "$f31");
-#endif
 }
 
 template <int iPad> inline void ZMatrixTransformMul(float *pOutM, float *pOutV, const float *pM, const float *pV, const float *pLocalM, const float *pLocalV);
 
 template <> inline void ZMatrixTransformMul<6>(float *pOutM, float *pOutV, const float *pM, const float *pV, const float *pLocalM, const float *pLocalV) {
-#if !defined(OPENBLOOD_TARGET_PS2)
-    const float *m = pM;
-    const float *p = pLocalV;
-    const float *l = pLocalM;
-    float v0 = pV[0] + p[0] * m[6] + p[1] * m[3] + p[2] * m[0];
-    float v1 = pV[1] + p[0] * m[7] + p[1] * m[4] + p[2] * m[1];
-    float v2 = pV[2] + p[0] * m[8] + p[1] * m[5] + p[2] * m[2];
-    float r[9];
-    for (int i = 0; i < 3; i++) {
-        r[i * 3 + 0] = l[i * 3 + 0] * m[6] + l[i * 3 + 1] * m[3] + l[i * 3 + 2] * m[0];
-        r[i * 3 + 1] = l[i * 3 + 0] * m[7] + l[i * 3 + 1] * m[4] + l[i * 3 + 2] * m[1];
-        r[i * 3 + 2] = l[i * 3 + 0] * m[8] + l[i * 3 + 1] * m[5] + l[i * 3 + 2] * m[2];
-    }
-    for (int i = 0; i < 9; i++) {
-        pOutM[i] = r[i];
-    }
-    pOutV[0] = v0;
-    pOutV[1] = v1;
-    pOutV[2] = v2;
-#else
     __asm__ __volatile__(
         ".set push\n\t.set noreorder\n\t"
         "nop\n\tnop\n\tnop\n\tnop\n\tnop\n\tnop\n\t"
@@ -531,7 +462,6 @@ template <> inline void ZMatrixTransformMul<6>(float *pOutM, float *pOutV, const
         "$f8", "$f9", "$f10", "$f11", "$f12", "$f13", "$f14", "$f15",
         "$f16", "$f17", "$f18", "$f19", "$f20", "$f21", "$f22", "$f23",
         "$f31");
-#endif
 }
 
 inline void ZMatrixTransformMul(float *pM, float *pV, const float *pLocalM, const float *pLocalV) {

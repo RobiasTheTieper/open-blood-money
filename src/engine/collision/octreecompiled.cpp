@@ -5,9 +5,6 @@
 #include "engine/system/_ps2/mmi.h"
 
 extern "C" void OctreeCompiled_CheckCube(SRecurseInfoCompiled *pInfo, CheckCubeAsm *pCube);
-#if !defined(OPENBLOOD_TARGET_PS2)
-extern "C" bool CheckLineOct(SRecurseInfoCompiled *pInfo, const float *pA, const float *pB, const int *pBox);
-#endif
 
 // 0x00156d60: ZNodeCompiled::RemapObjects (200 bytes)
 void ZNodeCompiled::RemapObjects(SRecurseInfoRemap *pInfo) {
@@ -287,7 +284,6 @@ bool ZOctreeCompiled::CheckLinesegment2(SRecurseInfoCompiled *pInfo, V3p pA, V3p
     bbox[4] = imay - OCTREE_COORDINATE_BIAS;
     bbox[5] = imaz - OCTREE_COORDINATE_BIAS;
     bool bHit;
-#if defined(OPENBLOOD_TARGET_PS2)
     __asm__ __volatile__(
         ".set noreorder\n\t"
         "lwc1 $f0, 0x0(%[pA])\n\t"
@@ -384,9 +380,6 @@ bool ZOctreeCompiled::CheckLinesegment2(SRecurseInfoCompiled *pInfo, V3p pA, V3p
         "$f0", "$f1", "$f2", "$f3", "$f4", "$f5", "$f6", "$f7", "$f8", "$f9", "$f10", "$f11",
         "$f12", "$f13", "$f14", "$f15", "$f16", "$f17", "$f18", "$f19",
         "$f20", "$f21", "$f22", "$f23", "$f24", "$f25", "$f26", "$f27", "$f28", "$f29", "$f30", "$f31");
-#else
-    bHit = CheckLineOct(pInfo, tA, tB, bbox);
-#endif
     return bHit;
 }
 
@@ -410,4 +403,3 @@ void ZOctreeCompiled::CheckPoint(SRecurseInfoCompiled *pInfo, const float *vPos)
     pInfo->iDepth = 0;
     static_cast<ZNodeCompiled *>(GetBasePtrNodes())->CheckPoint(pInfo, 0x8000, 0x8000, 0x8000);
 }
-

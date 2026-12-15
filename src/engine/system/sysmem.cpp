@@ -91,13 +91,6 @@ char *ZSysMem::New(EAllocType eType, uint32 iSize) {
         return 0;
     }
     if (!pStart) {
-#if !defined(OPENBLOOD_TARGET_PS2)
-        ZAllocatorBase *pFailed = m_pAllocatorList[eType].m_pAllocator;
-        printf("out of game memory: allocator %d, %u bytes requested, %u free, largest block %u\n", static_cast<int>(eType), iSize,
-            pFailed->GetFreeTotal(), pFailed->GetLargestBlock());
-        fflush(0);
-        abort();
-#endif
         ISysMem::Instance().GetAllocator(DEFAULT_MEM);
         uint32 iColor = 0xffff;
         for (;;) {

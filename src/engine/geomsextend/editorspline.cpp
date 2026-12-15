@@ -264,30 +264,6 @@ void ZEditorSpline::GetPointData(ZRawData &data) {
     ZDebugBreak();
 }
 
-#if !defined(OPENBLOOD_TARGET_PS2)
-struct SWayPointFileRecord {
-    endian_uint32 lValues[5];
-    endian_uint32 lNameOffset;
-};
-
-static SWayPoint *WidenWayPoints(const unsigned char *pData, uint32 lNumPoints, uint32 lDataSize) {
-    uint32 lRecordsSize = lNumPoints * sizeof(SWayPointFileRecord);
-    uint32 lTailSize = lDataSize - lRecordsSize;
-    SWayPoint *pPoints = reinterpret_cast<SWayPoint *>(new char[lNumPoints * sizeof(SWayPoint) + lTailSize]);
-    for (uint32 i = 0; i != lNumPoints; i++) {
-        const unsigned char *pSrc = pData + i * sizeof(SWayPointFileRecord);
-        uint32 *pDest = reinterpret_cast<uint32 *>(&pPoints[i]);
-        pDest[0] = ReadBigEndian32(pSrc);
-        pDest[1] = ReadBigEndian32(pSrc + 4);
-        pDest[2] = ReadBigEndian32(pSrc + 8);
-        pDest[3] = ReadBigEndian32(pSrc + 12);
-        pDest[4] = ReadBigEndian32(pSrc + 16);
-    }
-    memcpy(pPoints + lNumPoints, pData + lRecordsSize, lTailSize);
-    return pPoints;
-}
-#endif
-
 // 0x001c7474: ZEditorSpline::SetPointData (772 bytes)
 // The raw data is the editor's on-disk spline image: a big-endian header, one
 // SWayPoint record per point whose szName is replaced by an offset into the
@@ -299,7 +275,6 @@ void ZEditorSpline::SetPointData(const ZRawData &data) {
     SEditorSplineFileHeader *pHeader = static_cast<SEditorSplineFileHeader *>(data.m_Data);
     const unsigned char *pData = reinterpret_cast<const unsigned char *>(pHeader + 1);
     m_iNumPoints = ReadBigEndian32(reinterpret_cast<const unsigned char *>(&pHeader->iNumPoints));
-#if defined(OPENBLOOD_TARGET_PS2)
     m_pPoints = reinterpret_cast<SWayPoint *>(new char[data.m_Size]);
     memcpy(m_pPoints, pData, data.m_Size - sizeof(SEditorSplineFileHeader));
     for (uint32 i = 0; i != m_iNumPoints; i++) {
@@ -311,9 +286,6 @@ void ZEditorSpline::SetPointData(const ZRawData &data) {
         pDest[3] = ReadBigEndian32(pSrc + 12);
         pDest[4] = ReadBigEndian32(pSrc + 16);
     }
-#else
-    m_pPoints = WidenWayPoints(pData, m_iNumPoints, data.m_Size - sizeof(SEditorSplineFileHeader));
-#endif
     const char *szNames = reinterpret_cast<const char *>(m_pPoints + m_iNumPoints);
     for (uint32 i = 0; i < m_iNumPoints; i++) {
         m_pPoints[i].szName = szNames;
@@ -367,4 +339,3 @@ template ZGEOM *ZFactoryProducer<ZEditorSpline>::Create(ZGEOMCLASSINFO &);
 
 // 0x004455b0: znew_placement<ZEditorSpline, char const*, ZBaseGeom*> (48 bytes)
 template ZEditorSpline *znew_placement<ZEditorSpline, const char *, ZBaseGeom *>(void *, const char *, ZBaseGeom *);
-

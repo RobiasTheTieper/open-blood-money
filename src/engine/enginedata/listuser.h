@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_ENGINEDATA_LISTUSER_H
 #define OPENBLOOD_INCLUDE_ENGINE_ENGINEDATA_LISTUSER_H
 
+#include "openblood/layout.h"
+
 #include "engine/zstdlib/mempool.h"
 class ZBaseGeom;
 
@@ -79,12 +81,10 @@ typedef char check_clistuser_align[(sizeof(void *) != 4 || (__alignof__(CListUse
 // with the standard null-object address idiom in compile-time array bounds.
 // The check struct is a friend because the recovered fields are private.
 #define OPENBLOOD_MEMBER_OFFSET(type, member) ((unsigned int)&(((type *)0)->member))
-#if defined(OPENBLOOD_TARGET_PS2)
 struct CListUserLayoutCheck {
-    typedef char check_clistuser_max_length_offset[(OPENBLOOD_MEMBER_OFFSET(CListUser, m_uMaxLength) == 0x34) ? 1 : -1];
-    typedef char check_clistuser_collided_with_offset[(OPENBLOOD_MEMBER_OFFSET(CListUser, m_pCollidedWith) == 0x38) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_clistuser_max_length_offset, (OPENBLOOD_MEMBER_OFFSET(CListUser, m_uMaxLength) == 0x34));
+    OBM_LAYOUT_CHECK(check_clistuser_collided_with_offset, (OPENBLOOD_MEMBER_OFFSET(CListUser, m_pCollidedWith) == 0x38));
 };
-#endif
 #undef OPENBLOOD_MEMBER_OFFSET
 
 #endif

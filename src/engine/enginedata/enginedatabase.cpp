@@ -130,13 +130,7 @@ void ZEngineDataBase::Initialize(const char *pFileName) {
 
 // 0x00140588: ZEngineDataBase::~ZEngineDataBase (212 bytes)
 ZEngineDataBase::~ZEngineDataBase() {
-#if defined(OPENBLOOD_TARGET_PS2)
     ZDebugBreak();
-#else
-    delete m_pScene;
-    m_pLocaleResources->~ResourceCollection();
-    ::operator delete(m_pLocaleResources);
-#endif
 }
 
 // 0x0014065c: ZEngineDataBase::~ZEngineDataBase (216 bytes)
@@ -549,10 +543,6 @@ bool ZEngineDataBase::ForceExtraGeom() {
     return true;
 }
 
-#if !defined(OPENBLOOD_TARGET_PS2)
-enum { NATIVE_EVENT_GROWTH = 2 };
-#endif
-
 // 0x0014243c: ZEngineDataBase::CreateGeoms (3648 bytes)
 void ZEngineDataBase::CreateGeoms(REFTAB *prtCreatedGeoms, MakeDynArray *pMakeDynArray, const char *pGeomsData, const char *pStaticBuffer, IInputStream &property_in_stream) {
     uint32 lGeomTypeCountOffset;
@@ -626,9 +616,6 @@ void ZEngineDataBase::CreateGeoms(REFTAB *prtCreatedGeoms, MakeDynArray *pMakeDy
     if (stristr(g_pSysInterface->m_sDefaultScene.AsChar(), "m09_main")) {
         lEventsSize = lEventLength + 0x53000;
     }
-#if !defined(OPENBLOOD_TARGET_PS2)
-    lEventsSize *= NATIVE_EVENT_GROWTH;
-#endif
 
     if (!m_pGeomBuffer) {
         m_pGeomBuffer = new ZGeomBuffer(lGeomsSize, lExtraGeomsSize, 0x5000 * sizeof(uintptr), lEventsSize);
@@ -2244,4 +2231,3 @@ template void ZPStrHash<uint32>::IntValue(const char *const &, uint32 &, uint32 
 
 // 0x0043ca00: ZPStrHash<unsigned int>::Equals (36 bytes)
 template bool ZPStrHash<uint32>::Equals(const char *const &, const char *const &) const;
-

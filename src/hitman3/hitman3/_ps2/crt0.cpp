@@ -1,5 +1,3 @@
-#if defined(OPENBLOOD_TARGET_PS2)
-
 __asm__(
     ".text\n"
     ".set push\n"
@@ -136,6 +134,55 @@ __asm__(
     "    addiu $5, $5, -0x1\n"
     "    addiu $3, $0, 0x3D\n"
     "    syscall 0\n"
+#ifdef NON_MATCHING
+    // Registers, BSS and the kernel-provided stack must be ready before
+    // entering a C++ function. Keep that part of _start common to both modes.
+    "    j StartRuntime\n"
+    "    nop\n"
+    ".size _start, . - _start\n"
+    ".set pop\n");
+
+#include "engine/system/_ps2/interrupts.h"
+#include "hitman3/hitman3/_ps2/startup.h"
+
+extern "C" {
+    struct StartupArguments {
+        int argc;
+        char *argv[];
+    };
+    extern StartupArguments _args;
+    void _InitSys();
+    void FlushCache(int);
+    void _init() __attribute__((weak));
+    void _fini() __attribute__((weak));
+    int atexit(void (*)());
+    int main(int, char **);
+    void exit(int) __attribute__((noreturn));
+    void Exit(int) __attribute__((noreturn));
+}
+
+extern "C" void StartRuntime() {
+    _InitSys();
+    FlushCache(0);
+    PreGlobalConstructors();
+    if (_init)
+        _init();
+    if (_fini)
+        atexit(_fini);
+    ZEnableInterrupts();
+    exit(main(_args.argc, _args.argv));
+}
+
+extern "C" void _exit(int status) {
+    Exit(status);
+}
+
+// Kernel callback when the root thread returns. There is no SDK wrapper
+// for this syscall in the linked image.
+extern "C" void _root() {
+    __asm__ __volatile__("addiu $3, $0, 0x23\n\tsyscall 0" : : : "$3", "memory");
+}
+#else
     "    jal _InitSys\n"
     "    nop\n"
     "    jal FlushCache\n"
@@ -182,5 +229,4 @@ __asm__(
     "    syscall 0\n"
     ".size _root, . - _root\n"
     ".set pop\n");
-
 #endif

@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_PATHFOLLOWER_H
 #define OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_PATHFOLLOWER_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/geomsbase/cbaseevent.h"
 #include "engine/geomsbase/zpropertyinfo.h"
@@ -77,14 +79,12 @@ private:
 
 typedef char check_zpathfollower_size[(sizeof(void *) != 4 || (sizeof(ZPathFollower) == 0x6c)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZPathFollowerLayoutCheck {
-    typedef char check_zpathfollower_waypointlists_offset[((unsigned int)&(((ZPathFollower *)0)->m_WayPointLists) == 0x30) ? 1 : -1];
-    typedef char check_zpathfollower_currentlist_offset[((unsigned int)&(((ZPathFollower *)0)->m_pCurrentList) == 0x4c) ? 1 : -1];
-    typedef char check_zpathfollower_type_offset[((unsigned int)&(((ZPathFollower *)0)->m_eType) == 0x58) ? 1 : -1];
-    typedef char check_zpathfollower_direction_offset[((unsigned int)&(((ZPathFollower *)0)->m_iDirection) == 0x60) ? 1 : -1];
-    typedef char check_zpathfollower_valid_offset[((unsigned int)&(((ZPathFollower *)0)->m_bPathFollowerIsValid) == 0x68) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zpathfollower_waypointlists_offset, ((unsigned int)&(((ZPathFollower *)0)->m_WayPointLists) == 0x30));
+    OBM_LAYOUT_CHECK(check_zpathfollower_currentlist_offset, ((unsigned int)&(((ZPathFollower *)0)->m_pCurrentList) == 0x4c));
+    OBM_LAYOUT_CHECK(check_zpathfollower_type_offset, ((unsigned int)&(((ZPathFollower *)0)->m_eType) == 0x58));
+    OBM_LAYOUT_CHECK(check_zpathfollower_direction_offset, ((unsigned int)&(((ZPathFollower *)0)->m_iDirection) == 0x60));
+    OBM_LAYOUT_CHECK(check_zpathfollower_valid_offset, ((unsigned int)&(((ZPathFollower *)0)->m_bPathFollowerIsValid) == 0x68));
 };
-#endif
 
 #endif

@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_HM3DIALOGCONTROL_H
 #define OPENBLOOD_INCLUDE_HITMAN3_CHARACTERS_HM3DIALOGCONTROL_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/geomsbase/baseevent.h"
 #include "engine/geomsbase/cbaseevent.h"
@@ -116,16 +118,14 @@ inline void ZHM3DialogControl::SetHMPositionBeforeDialog(float *vPosition) {
 
 typedef char check_zhm3dialogcontrol_size[(sizeof(void *) != 4 || (sizeof(ZHM3DialogControl) == 0x6b4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZHM3DialogControlLayoutCheck {
-    typedef char check_zhm3dialogcontrol_actor1_offset[((unsigned int)&(((ZHM3DialogControl *)0)->m_pActor1) == 0x30) ? 1 : -1];
-    typedef char check_zhm3dialogcontrol_postfix1_offset[((unsigned int)&(((ZHM3DialogControl *)0)->m_szPostfix1) == 0x3c) ? 1 : -1];
-    typedef char check_zhm3dialogcontrol_counter_offset[((unsigned int)&(((ZHM3DialogControl *)0)->m_iCounter) == 0x48) ? 1 : -1];
-    typedef char check_zhm3dialogcontrol_vars_offset[((unsigned int)&(((ZHM3DialogControl *)0)->m_bVars) == 0x54) ? 1 : -1];
-    typedef char check_zhm3dialogcontrol_hmposition_offset[((unsigned int)&(((ZHM3DialogControl *)0)->m_vHMPosition) == 0x58) ? 1 : -1];
-    typedef char check_zhm3dialogcontrol_msgdialog_offset[((unsigned int)&(((ZHM3DialogControl *)0)->m_msgDialog) == 0x64) ? 1 : -1];
-    typedef char check_zhm3dialogcontrol_lasttimeofspeech_offset[((unsigned int)&(((ZHM3DialogControl *)0)->m_Audio_LastTimeOfSpeech) == 0x70) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zhm3dialogcontrol_actor1_offset, ((unsigned int)&(((ZHM3DialogControl *)0)->m_pActor1) == 0x30));
+    OBM_LAYOUT_CHECK(check_zhm3dialogcontrol_postfix1_offset, ((unsigned int)&(((ZHM3DialogControl *)0)->m_szPostfix1) == 0x3c));
+    OBM_LAYOUT_CHECK(check_zhm3dialogcontrol_counter_offset, ((unsigned int)&(((ZHM3DialogControl *)0)->m_iCounter) == 0x48));
+    OBM_LAYOUT_CHECK(check_zhm3dialogcontrol_vars_offset, ((unsigned int)&(((ZHM3DialogControl *)0)->m_bVars) == 0x54));
+    OBM_LAYOUT_CHECK(check_zhm3dialogcontrol_hmposition_offset, ((unsigned int)&(((ZHM3DialogControl *)0)->m_vHMPosition) == 0x58));
+    OBM_LAYOUT_CHECK(check_zhm3dialogcontrol_msgdialog_offset, ((unsigned int)&(((ZHM3DialogControl *)0)->m_msgDialog) == 0x64));
+    OBM_LAYOUT_CHECK(check_zhm3dialogcontrol_lasttimeofspeech_offset, ((unsigned int)&(((ZHM3DialogControl *)0)->m_Audio_LastTimeOfSpeech) == 0x70));
 };
-#endif
 
 #endif

@@ -1,0 +1,196 @@
+--- a/engine/enginedata/enginedatabase.cpp
++++ b/engine/enginedata/enginedatabase.cpp
+@@ -130,7 +130,9 @@
+ 
+ // 0x00140588: ZEngineDataBase::~ZEngineDataBase (212 bytes)
+ ZEngineDataBase::~ZEngineDataBase() {
+-    ZDebugBreak();
++    delete m_pScene;
++    m_pLocaleResources->~ResourceCollection();
++    ::operator delete(m_pLocaleResources);
+ }
+ 
+ // 0x0014065c: ZEngineDataBase::~ZEngineDataBase (216 bytes)
+@@ -542,6 +544,8 @@
+ bool ZEngineDataBase::ForceExtraGeom() {
+     return true;
+ }
++
++enum { NATIVE_EVENT_GROWTH = 2 };
+ 
+ // 0x0014243c: ZEngineDataBase::CreateGeoms (3648 bytes)
+ void ZEngineDataBase::CreateGeoms(REFTAB *prtCreatedGeoms, MakeDynArray *pMakeDynArray, const char *pGeomsData, const char *pStaticBuffer, IInputStream &property_in_stream) {
+@@ -616,6 +620,7 @@
+     if (stristr(g_pSysInterface->m_sDefaultScene.AsChar(), "m09_main")) {
+         lEventsSize = lEventLength + 0x53000;
+     }
++    lEventsSize *= NATIVE_EVENT_GROWTH;
+ 
+     if (!m_pGeomBuffer) {
+         m_pGeomBuffer = new ZGeomBuffer(lGeomsSize, lExtraGeomsSize, 0x5000 * sizeof(uintptr), lEventsSize);
+--- a/engine/enginedata/eventbuffer.cpp
++++ b/engine/enginedata/eventbuffer.cpp
+@@ -188,6 +188,8 @@
+ 
+ // 0x0043ca24: ISerializerStream::ExchangeArray<unsigned int> (88 bytes)
+ template void ISerializerStream::ExchangeArray<unsigned int>(const char *, unsigned int *, uint32);
++template void ISerializerStream::ExchangeArray<REF>(const char *, REF *, uint32);
++template void ISerializerStream::ExchangeArray<REF>(ZToken, REF *, uint32);
+ 
+ // 0x0043ca7c: ISerializerStream::ExchangeArray<char const*> (88 bytes)
+ template void ISerializerStream::ExchangeArray<const char *>(const char *, const char **, uint32);
+--- a/engine/enginedata/exchange_templates.h
++++ b/engine/enginedata/exchange_templates.h
+@@ -40,6 +40,8 @@
+     ExchangeFooter(ExchangePropertyType<T>::Value);
+ }
+ 
++template <> void ISerializerStream::Exchange<REF>(ZToken token, REF &value);
++
+ template <class T> void ISerializerStream::Exchange(const char *name, T &value) {
+     ZToken token;
+     token = GetToken(name);
+--- a/engine/enginedata/geombuffer.cpp
++++ b/engine/enginedata/geombuffer.cpp
+@@ -19,7 +19,7 @@
+ extern const char *g_pGeomName;
+ extern ZBaseGeom *g_pBaseGeom;
+ 
+-enum { EXTRA_GEOM_ALIGNMENT = 4 };
++enum { EXTRA_GEOM_ALIGNMENT = 16 };
+ 
+ // 0x00148fd0: ZGeomBuffer::ZGeomBuffer (56 bytes)
+ ZGeomBuffer::ZGeomBuffer(uint32 lBaseGeomBufferSize, uint32 lExtraGeomBufferSize, uint32 lListBufferSize, uint32 lEventBufferSize)
+--- a/engine/enginedata/geombuffer.h
++++ b/engine/enginedata/geombuffer.h
+@@ -111,9 +111,10 @@
+     uint8 m_cUsedLen;       // 0x8
+     uint8 m_cPoolLen;       // 0x9
+     uint16 m_sDummy;        // 0xa
++    uint32 m_lAlignment;
+ 
+     uintptr *Entries() { return reinterpret_cast<uintptr *>(this + 1); }
+-    uintptr *EntriesEnd() { return reinterpret_cast<uintptr *>(this) + m_cUsedLen + sizeof(SBaseGeomListHeader) / sizeof(uintptr); }
++    uintptr *EntriesEnd() { return Entries() + m_cUsedLen; }
+     SBaseGeomListHeader *NextList() { return reinterpret_cast<SBaseGeomListHeader *>(Entries()[0]); }
+ };
+ 
+--- a/engine/enginedata/listuser.cpp
++++ b/engine/enginedata/listuser.cpp
+@@ -1,4 +1,5 @@
+ #include "engine/enginedata/listuser.h"
++#include "engine/system/scratchpad.h"
+ #include "engine/enginedata/geombuffer.h"
+ #include "engine/zstdlib/zbasegeom.h"
+ 
+@@ -17,10 +18,6 @@
+     LISTUSER_NOT_FOUND = 1,
+     LISTUSER_RANGE_COLLAPSED = 2,
+     LISTUSER_ENTRIES_SHIFTED = 4
+-};
+-
+-enum EListUserScratchpad {
+-    SPR_LIST_USER = 0x70001800
+ };
+ 
+ void QuickSort(uintptr *pSortBuffer, int iLeft, int iRight);
+@@ -529,9 +526,22 @@
+     }
+ }
+ 
++static uintptr *WidenListBuffer(const uint32 *pGenBuf) {
++    if (!pGenBuf) {
++        return 0;
++    }
++    uint32 lWords = pGenBuf[0] + pGenBuf[1] + pGenBuf[2];
++    uintptr *pBuffer = new uintptr[lWords];
++    for (uint32 i = 0; i < lWords; i++) {
++        pBuffer[i] = pGenBuf[i];
++    }
++    delete[] pGenBuf;
++    return pBuffer;
++}
++
+ // 0x0014c180: CListUser::CListUser (340 bytes)
+ CListUser::CListUser(void *pGenBuf) {
+-    unsigned int *pBuffer = static_cast<unsigned int *>(pGenBuf);
++    uintptr *pBuffer = WidenListBuffer(static_cast<const uint32 *>(pGenBuf));
+     if (!pBuffer) {
+         m_pCollidedWith = 0;
+         return;
+@@ -546,7 +556,7 @@
+     m_pGetDynEntryPool->Init(2 * sizeof(*m_pStaticBuf), (m_uSizeOfRuntimeBuf * sizeof(*m_pStaticBuf)) / (2 * sizeof(*m_pStaticBuf)), m_pStaticBuf + m_uSizeOfStaticBuf, 1);
+     m_pDynamicBuf = static_cast<SDynBlock *>(GetPoolBase());
+     m_uMaxLength = 0x200;
+-    m_pCollidedWith = reinterpret_cast<uintptr *>(SPR_LIST_USER);
++    m_pCollidedWith = new uintptr[3 * m_uMaxLength];
+     for (int i = 0; i < static_cast<int>(sizeof(Str)); i++) {
+         m_pCollidedWith[i] = Str[i];
+     }
+@@ -558,7 +568,8 @@
+ CListUser::~CListUser() {
+     if (m_pCollidedWith) {
+         delete m_pGetDynEntryPool;
+-        delete m_pStaticBuf;
++        delete[] m_pStaticBuf;
++        delete[] m_pCollidedWith;
+     }
+ }
+ 
+--- a/engine/enginedata/locale.h
++++ b/engine/enginedata/locale.h
+@@ -23,6 +23,11 @@
+ class ResourceCollection {
+ public:
+     ResourceCollection();
++    static const char *GetPackedResourceText(char *buffer, const char *key) {
++        ResourceCollection resources;
++        resources.m_pBuffer = buffer;
++        return resources.GetResourceText(key);
++    }
+     void LoadFile(char *szPackedFile);
+     int GetNumElements(const char *folder);
+     Resource *GetElementResource(const char *folder, int i, Resource *result);
+--- a/engine/enginedata/scheduledevent.cpp
++++ b/engine/enginedata/scheduledevent.cpp
+@@ -11,7 +11,7 @@
+ static uint32 g_lStoredStackLength = 0;
+ static void (*g_pFunction)();
+ 
+-char ZScheduledEvent::s_PoolAllocatorBuffer[0x1000 * sizeof(uintptr)];
++char __attribute__((aligned(16))) ZScheduledEvent::s_PoolAllocatorBuffer[0x1000 * sizeof(uintptr) * 4];
+ REF ZScheduledEvent::s_rEvent = 0;
+ 
+ ZScheduledUpdate *ZScheduledUpdate::s_pScheduler = 0;
+@@ -444,6 +444,19 @@
+ 
+ // 0x0043d1ac: ZScheduledUpdate::SetEvent (8 bytes)
+ void ZScheduledUpdate::SetEvent(ZEventBase *pEvent, ZScheduledEvent *pSchedEvent) {
++    // A reaped fork can outlive its event natively: the event buffer has
++    // already cleared the REF (ConvEventRefToPtr returns null), while the
++    // original's teardown order guarantees a live event here. There is nothing
++    // to clear on a dead event, and the null write would fault at
++    // m_pScheduleEvent's offset.
++    if (!pEvent) {
++        static bool s_bReported = false;
++        if (!s_bReported) {
++            s_bReported = true;
++            printf("scheduledevent: a reaped fork outlived its event\n");
++        }
++        return;
++    }
+     pEvent->m_pScheduleEvent = pSchedEvent;
+ }
+ 
+--- a/engine/enginedata/scheduledevent.h
++++ b/engine/enginedata/scheduledevent.h
+@@ -32,8 +32,8 @@
+ 
+     static void *operator new(size_t lSize) { return s_PoolAllocator.Alloc(lSize); }
+     static void operator delete(void *pMem) { s_PoolAllocator.Free(pMem); }
+-    static char s_PoolAllocatorBuffer[0x1000 * sizeof(uintptr)];
++    static char s_PoolAllocatorBuffer[0x1000 * sizeof(uintptr) * 4];
+     static ZPoolAllocator s_PoolAllocator;
+     static REF s_rEvent;
+ 
+     REF m_rEvent;                     // 0x04

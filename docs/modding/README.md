@@ -136,7 +136,9 @@ The code is in `port/engine/mods/_sdl/`. The game reaches it through the functio
 | `modluagame.cpp` | Bindings, gamepad and mouse input, pausing, debug overlay tabs, cheats, quick save, movies, highlights and the other helpers the built-in mods are made of |
 | `modluaworld.cpp`, `modluapresentation.cpp` | World queries, cameras and presentation |
 | `modluagameplay.cpp`, `modluaequipment.cpp` | Gameplay and equipment bindings |
-| `modluascripts.cpp`, `modluamission.cpp` | Scene script hooks and mission helpers |
+| `modluascripts.cpp`, `modluamission.cpp` | Scene script hooks and the mission lifecycle |
+| `modluamissionlibrary.cpp`, `modluainteractions.cpp` | Native mission helpers and per-mod interaction scheduler |
+| `modworld.cpp`, `world/` | Native custom world reader, object serialization, asset imports, geometry and navigation |
 | `modluaconsole.cpp` | Lua console bindings |
 | `modglb.cpp`, `modglbparse.cpp` | `.glb` loading, model replacement, props and `obm.draw3d` |
 | `modcontracts.cpp` | Community contract files |

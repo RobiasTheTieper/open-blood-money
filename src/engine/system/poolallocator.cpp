@@ -76,11 +76,7 @@ void ZPoolAllocator::Reset(void *pBuffer, uint32 iSize, bool bDebug) {
 
 // 0x00134624: ZPoolAllocator::Alloc (144 bytes)
 OBM_FN void *ZPoolAllocator::Alloc(uint32 size) {
-#if defined(OPENBLOOD_TARGET_PS2)
     size = (size + 3) & ~3;
-#else
-    size = (size + 7) & ~7;
-#endif
     uint32 totalSize = size + sizeof(ZAllocHeader);
     ZBlockHeader *pBlockHeader = FindBestBlock(totalSize);
     if (!pBlockHeader) {
@@ -214,4 +210,3 @@ ZPoolAllocator::ZBlockHeader *ZPoolAllocator::FindBestBlock(uint32 size) {
     }
     return 0;
 }
-

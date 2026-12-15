@@ -18,8 +18,9 @@ OBM_FN void ZScriptC::SchedUpdate() {
     ...
 ```
 
-On the PS2 it is empty, so the matching build is unchanged. Everywhere else it is
-`__attribute__((weak))`, and the port file defines the function again as usual:
+On the PS2 the marker expands to nothing. The native build selects
+`port/native/openblood/replaceable.h`, where it expands to
+`__attribute__((weak))`. The port file defines the function again as usual.
 
 ```cpp
 // Port copy of 0x001fc3bc: ZScriptC::SchedUpdate (1344 bytes) (src/engine/eventsbase/scriptc.cpp)
@@ -30,8 +31,7 @@ void ZScriptC::SchedUpdate() {
 
 The linker takes the port's strong definition over the game's weak one, for every
 call and vtable slot, calls inside the game's own file included: the compiler can
-neither inline a weak function nor assume what it does. There is no build step and
-no flag; ELF, Mach-O and COFF all support weak definitions.
+neither inline a weak function nor assume what it does. ELF, Mach-O and COFF all support weak definitions.
 
 - **Variables:** `OBM_VAR` does the same for a variable (`GuiControl`, the action
   map with the PC version's keys).
@@ -39,8 +39,8 @@ no flag; ELF, Mach-O and COFF all support weak definitions.
   `static` on the PS2, external elsewhere, so the port file declares them `extern`.
 - **The game's body cannot be called** from the port's version: a weak definition
   has no second name. The port's version is a copy of the game's text with the
-  port's changes marked `// Port:`, made from the non-PS2 branches of the game
-  function.
+  port's changes marked `// Port:`. Check [native source preparation](README.md#shared-source)
+  for any host adaptations the replacement also needs.
 - **Key functions:** the file that defines a class's key function (its first
   virtual function that is not inline) emits the class's vtable, so the port
   defining one as a member would emit it a second time. The port's version is then
@@ -80,6 +80,7 @@ first block that binds a name owns it. The disc's `HMControl.StatContinue`
 
 | Area | Game functions | Port file |
 | --- | --- | --- |
+| Custom level doors | `PF4RunTime::ZData::FindPath` inserts door actions where a route crosses a doorway. `RemapDoorRefs` skips links without a door controller. | `engine/pathfinder4/_sdl/pathoverridesdl.cpp` |
 | Scene scripts and the Lua mods | `ZScriptC::PostLoad`, `Command`, `SchedUpdate`, `ScriptEngine::RunNoBreak` (replaced); the scripts' `SF.Input` is the port's | `engine/eventsbase/_sdl/scriptcoverridesdl.cpp` |
 | PC script changes (`pc_scripts`; [native-scripts.md](native-scripts.md#script-patches), [pc-data.md](pc-data.md#the-pc-script-changes-in-the-port)) | `ZCheckVisible::UpdateVisible` (replaced: with the setting, a decal that comes into view is sent with the PC's record, which carries the frame time; [payload layouts](../../internals/scripts/payload-layouts.md#the-pc-versions-decal-record)). The script changes themselves are script patches, not overrides | `engine/eventsbase/_sdl/checkvisibleoverridesdl.cpp` |
 | Script lists | `Zlist__Getref` (replaced: a negative index returns 0 instead of reading the list block's header, which in the 64-bit port is no REF a script can hold; [Script thunks](../../internals/scripts/script-thunks.md)) | `engine/ScriptInterfaces/_sdl/listoverridesdl.cpp` |

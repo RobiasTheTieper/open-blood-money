@@ -1,5 +1,130 @@
-#if defined(OPENBLOOD_TARGET_PS2)
+#ifdef NON_MATCHING
+#include "engine/drawing/zbonemodifybase.h"
+#include "engine/system/abs.h"
 
+enum EBoneShadowProject {
+    SHADOW_BOUND_BONES = 10,
+    BOX_CORNERS = 8
+};
+
+static float MinFloat(float a, float b) {
+    return a < b ? a : b;
+}
+
+static float MaxFloat(float a, float b) {
+    return a > b ? a : b;
+}
+
+static int32 FloatBits(float fValue) {
+    union {
+        float f;
+        int32 i;
+    } bits = { fValue };
+    return bits.i;
+}
+
+static void PointToParent(float *vres, const float *vOrigin, const float *v, const float *m) {
+    float x = v[0];
+    float y = v[1];
+    float z = v[2];
+    vres[0] = vOrigin[0] + x * m[6] + y * m[3] + z * m[0];
+    vres[1] = vOrigin[1] + x * m[7] + y * m[4] + z * m[1];
+    vres[2] = vOrigin[2] + x * m[8] + y * m[5] + z * m[2];
+}
+
+static void VectorToParent(float *vres, const float *v, const float *m) {
+    float x = v[0];
+    float y = v[1];
+    float z = v[2];
+    vres[0] = x * m[6] + y * m[3] + z * m[0];
+    vres[1] = x * m[7] + y * m[4] + z * m[1];
+    vres[2] = x * m[8] + y * m[5] + z * m[2];
+}
+
+static void ExtentToParent(float *vres, const float *vSize, const float *m) {
+    vres[0] = vSize[0] * ZAbs(m[6]) + vSize[1] * ZAbs(m[3]) + vSize[2] * ZAbs(m[0]);
+    vres[1] = vSize[0] * ZAbs(m[7]) + vSize[1] * ZAbs(m[4]) + vSize[2] * ZAbs(m[1]);
+    vres[2] = vSize[0] * ZAbs(m[8]) + vSize[1] * ZAbs(m[5]) + vSize[2] * ZAbs(m[2]);
+}
+
+extern "C" void ZBoneModifyBase_CalcCenSize(const ZBone *pBones, const SBoneDefinition *pBoneDefinitions, float *pCenSize, uint32 lNumBones) {
+    V3 vMin = { 1e+38f, 1e+38f, 1e+38f };
+    V3 vMax = { -1e+38f, -1e+38f, -1e+38f };
+    for (uint32 i = 0; i < lNumBones; i++) {
+        V3 vCenter;
+        V3 vExtent;
+        PointToParent(vCenter, pBones[i]._Pos, pBoneDefinitions[i].Center, pBones[i]._Mat);
+        ExtentToParent(vExtent, pBoneDefinitions[i].Size, pBones[i]._Mat);
+        for (int k = 0; k < 3; k++) {
+            vMin[k] = MinFloat(vMin[k], vCenter[k] - vExtent[k]);
+            vMax[k] = MaxFloat(vMax[k], vCenter[k] + vExtent[k]);
+        }
+    }
+    for (int k = 0; k < 3; k++) {
+        float fHalfSize = (vMax[k] - vMin[k]) * 0.5f;
+        pCenSize[k] = fHalfSize;
+        pCenSize[k + 3] = vMax[k] - fHalfSize;
+    }
+}
+
+static void SetCorner(float *vCorner, const float *vSize, float fSignX, float fSignY, float fSignZ) {
+    vCorner[0] = vSize[0] * fSignX;
+    vCorner[1] = vSize[1] * fSignY;
+    vCorner[2] = vSize[2] * fSignZ;
+}
+
+static void BoxCorners(float *aCorners, const float *vSize) {
+    SetCorner(&aCorners[0], vSize, -1.0f, -1.0f, -1.0f);
+    SetCorner(&aCorners[3], vSize, 1.0f, 1.0f, 1.0f);
+    SetCorner(&aCorners[6], vSize, 1.0f, -1.0f, -1.0f);
+    SetCorner(&aCorners[9], vSize, -1.0f, 1.0f, -1.0f);
+    SetCorner(&aCorners[12], vSize, 1.0f, 1.0f, -1.0f);
+    SetCorner(&aCorners[15], vSize, -1.0f, -1.0f, 1.0f);
+    SetCorner(&aCorners[18], vSize, 1.0f, -1.0f, 1.0f);
+    SetCorner(&aCorners[21], vSize, -1.0f, 1.0f, 1.0f);
+}
+
+extern "C" void ZBoneModifyBase_CalcShadowProjectPlane(const SBoneShadowProjectArgs *pArgs) {
+    const float *mLight = pArgs->mObjectToLight;
+    float fMinX = 1e+38f;
+    float fMaxX = -1e+38f;
+    float fMinY = 1e+38f;
+    float fMaxY = -1e+38f;
+    for (int i = 0; i < SHADOW_BOUND_BONES; i++) {
+        uint32 lBone = pArgs->pBoneIdToIndexLookup[pArgs->pBoundBoneIds[i]];
+        const ZBone *pBone = &pArgs->pBones[lBone];
+        const SBoneDefinition *pBoneDefinition = &pArgs->pBoneDefinitions[lBone];
+        V3 vBoneCenter;
+        V3 vLightCenter;
+        M33 mBox;
+        float aCorners[BOX_CORNERS * 3];
+        PointToParent(vBoneCenter, pBone->_Pos, pBoneDefinition->Center, pBone->_Mat);
+        VectorToParent(&mBox[6], &pBone->_Mat[6], mLight);
+        VectorToParent(&mBox[3], &pBone->_Mat[3], mLight);
+        VectorToParent(&mBox[0], &pBone->_Mat[0], mLight);
+        PointToParent(vLightCenter, pArgs->pObjectToLight, vBoneCenter, mLight);
+        BoxCorners(aCorners, pBoneDefinition->Size);
+        for (int k = 0; k < BOX_CORNERS; k++) {
+            const float *vCorner = &aCorners[k * 3];
+            float z = vLightCenter[2] + vCorner[0] * mBox[8] + vCorner[1] * mBox[5] + vCorner[2] * mBox[2];
+            if (FloatBits(z) <= 0) {
+                continue;
+            }
+            float x = vLightCenter[0] + vCorner[0] * mBox[6] + vCorner[1] * mBox[3] + vCorner[2] * mBox[0];
+            float y = vLightCenter[1] + vCorner[0] * mBox[7] + vCorner[1] * mBox[4] + vCorner[2] * mBox[1];
+            float fInvZ = 1.0f / z;
+            x = x * fInvZ;
+            y = y * fInvZ;
+            fMinX = MinFloat(fMinX, x);
+            fMaxX = MaxFloat(fMaxX, x);
+            fMinY = MinFloat(fMinY, y);
+            fMaxY = MaxFloat(fMaxY, y);
+        }
+    }
+    float *pPlane = reinterpret_cast<float *>(SPR_BONE_SHADOW_PROJECT_PLANE);
+    vset4(pPlane, MinFloat(fMinX, 0.0f), MaxFloat(fMaxX, 0.0f), MinFloat(fMinY, 0.0f), MaxFloat(fMaxY, 0.0f));
+}
+#else
 __asm__(
     ".text\n"
     ".set push\n"
@@ -374,133 +499,4 @@ __asm__(
     "    addiu $29, $29, 0x20\n"
     ".size ZBoneModifyBase_CalcCenSize, . - ZBoneModifyBase_CalcCenSize\n"
     ".set pop\n");
-
-#else
-
-#include "engine/drawing/zbonemodifybase.h"
-#include "engine/system/abs.h"
-
-enum EBoneShadowProject {
-    SHADOW_BOUND_BONES = 10,
-    BOX_CORNERS = 8
-};
-
-static float MinFloat(float a, float b) {
-    return a < b ? a : b;
-}
-
-static float MaxFloat(float a, float b) {
-    return a > b ? a : b;
-}
-
-static int32 FloatBits(float fValue) {
-    union {
-        float f;
-        int32 i;
-    } bits = { fValue };
-    return bits.i;
-}
-
-static void PointToParent(float *vres, const float *vOrigin, const float *v, const float *m) {
-    float x = v[0];
-    float y = v[1];
-    float z = v[2];
-    vres[0] = vOrigin[0] + x * m[6] + y * m[3] + z * m[0];
-    vres[1] = vOrigin[1] + x * m[7] + y * m[4] + z * m[1];
-    vres[2] = vOrigin[2] + x * m[8] + y * m[5] + z * m[2];
-}
-
-static void VectorToParent(float *vres, const float *v, const float *m) {
-    float x = v[0];
-    float y = v[1];
-    float z = v[2];
-    vres[0] = x * m[6] + y * m[3] + z * m[0];
-    vres[1] = x * m[7] + y * m[4] + z * m[1];
-    vres[2] = x * m[8] + y * m[5] + z * m[2];
-}
-
-static void ExtentToParent(float *vres, const float *vSize, const float *m) {
-    vres[0] = vSize[0] * ZAbs(m[6]) + vSize[1] * ZAbs(m[3]) + vSize[2] * ZAbs(m[0]);
-    vres[1] = vSize[0] * ZAbs(m[7]) + vSize[1] * ZAbs(m[4]) + vSize[2] * ZAbs(m[1]);
-    vres[2] = vSize[0] * ZAbs(m[8]) + vSize[1] * ZAbs(m[5]) + vSize[2] * ZAbs(m[2]);
-}
-
-extern "C" void ZBoneModifyBase_CalcCenSize(const ZBone *pBones, const SBoneDefinition *pBoneDefinitions, float *pCenSize, uint32 lNumBones) {
-    V3 vMin = { 1e+38f, 1e+38f, 1e+38f };
-    V3 vMax = { -1e+38f, -1e+38f, -1e+38f };
-    for (uint32 i = 0; i < lNumBones; i++) {
-        V3 vCenter;
-        V3 vExtent;
-        PointToParent(vCenter, pBones[i]._Pos, pBoneDefinitions[i].Center, pBones[i]._Mat);
-        ExtentToParent(vExtent, pBoneDefinitions[i].Size, pBones[i]._Mat);
-        for (int k = 0; k < 3; k++) {
-            vMin[k] = MinFloat(vMin[k], vCenter[k] - vExtent[k]);
-            vMax[k] = MaxFloat(vMax[k], vCenter[k] + vExtent[k]);
-        }
-    }
-    for (int k = 0; k < 3; k++) {
-        float fHalfSize = (vMax[k] - vMin[k]) * 0.5f;
-        pCenSize[k] = fHalfSize;
-        pCenSize[k + 3] = vMax[k] - fHalfSize;
-    }
-}
-
-static void SetCorner(float *vCorner, const float *vSize, float fSignX, float fSignY, float fSignZ) {
-    vCorner[0] = vSize[0] * fSignX;
-    vCorner[1] = vSize[1] * fSignY;
-    vCorner[2] = vSize[2] * fSignZ;
-}
-
-static void BoxCorners(float *aCorners, const float *vSize) {
-    SetCorner(&aCorners[0], vSize, -1.0f, -1.0f, -1.0f);
-    SetCorner(&aCorners[3], vSize, 1.0f, 1.0f, 1.0f);
-    SetCorner(&aCorners[6], vSize, 1.0f, -1.0f, -1.0f);
-    SetCorner(&aCorners[9], vSize, -1.0f, 1.0f, -1.0f);
-    SetCorner(&aCorners[12], vSize, 1.0f, 1.0f, -1.0f);
-    SetCorner(&aCorners[15], vSize, -1.0f, -1.0f, 1.0f);
-    SetCorner(&aCorners[18], vSize, 1.0f, -1.0f, 1.0f);
-    SetCorner(&aCorners[21], vSize, -1.0f, 1.0f, 1.0f);
-}
-
-extern "C" void ZBoneModifyBase_CalcShadowProjectPlane(const SBoneShadowProjectArgs *pArgs) {
-    const float *mLight = pArgs->mObjectToLight;
-    float fMinX = 1e+38f;
-    float fMaxX = -1e+38f;
-    float fMinY = 1e+38f;
-    float fMaxY = -1e+38f;
-    for (int i = 0; i < SHADOW_BOUND_BONES; i++) {
-        uint32 lBone = pArgs->pBoneIdToIndexLookup[pArgs->pBoundBoneIds[i]];
-        const ZBone *pBone = &pArgs->pBones[lBone];
-        const SBoneDefinition *pBoneDefinition = &pArgs->pBoneDefinitions[lBone];
-        V3 vBoneCenter;
-        V3 vLightCenter;
-        M33 mBox;
-        float aCorners[BOX_CORNERS * 3];
-        PointToParent(vBoneCenter, pBone->_Pos, pBoneDefinition->Center, pBone->_Mat);
-        VectorToParent(&mBox[6], &pBone->_Mat[6], mLight);
-        VectorToParent(&mBox[3], &pBone->_Mat[3], mLight);
-        VectorToParent(&mBox[0], &pBone->_Mat[0], mLight);
-        PointToParent(vLightCenter, pArgs->pObjectToLight, vBoneCenter, mLight);
-        BoxCorners(aCorners, pBoneDefinition->Size);
-        for (int k = 0; k < BOX_CORNERS; k++) {
-            const float *vCorner = &aCorners[k * 3];
-            float z = vLightCenter[2] + vCorner[0] * mBox[8] + vCorner[1] * mBox[5] + vCorner[2] * mBox[2];
-            if (FloatBits(z) <= 0) {
-                continue;
-            }
-            float x = vLightCenter[0] + vCorner[0] * mBox[6] + vCorner[1] * mBox[3] + vCorner[2] * mBox[0];
-            float y = vLightCenter[1] + vCorner[0] * mBox[7] + vCorner[1] * mBox[4] + vCorner[2] * mBox[1];
-            float fInvZ = 1.0f / z;
-            x = x * fInvZ;
-            y = y * fInvZ;
-            fMinX = MinFloat(fMinX, x);
-            fMaxX = MaxFloat(fMaxX, x);
-            fMinY = MinFloat(fMinY, y);
-            fMaxY = MaxFloat(fMaxY, y);
-        }
-    }
-    float *pPlane = reinterpret_cast<float *>(SPR_BONE_SHADOW_PROJECT_PLANE);
-    vset4(pPlane, MinFloat(fMinX, 0.0f), MaxFloat(fMaxX, 0.0f), MinFloat(fMinY, 0.0f), MaxFloat(fMaxY, 0.0f));
-}
-
 #endif

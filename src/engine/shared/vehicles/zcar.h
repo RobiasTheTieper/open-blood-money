@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_SHARED_VEHICLES_ZCAR_H
 #define OPENBLOOD_INCLUDE_ENGINE_SHARED_VEHICLES_ZCAR_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/geomsbase/zpropertyinfo.h"
 #include "engine/shared/vehicles/zdriving.h"
@@ -42,18 +44,16 @@ private:
     M33 m_mInitialMat;                            // 0x6d8
 };
 
-#if defined(OPENBLOOD_TARGET_PS2)
-typedef char check_zcar_size[(sizeof(ZCar) == 0x6fc) ? 1 : -1];
-typedef char check_zcar_align[(__alignof__(ZCar) == 4) ? 1 : -1];
+OBM_LAYOUT_CHECK(check_zcar_size, (sizeof(ZCar) == 0x6fc));
+OBM_LAYOUT_CHECK(check_zcar_align, (__alignof__(ZCar) == 4));
 
 #define OPENBLOOD_MEMBER_OFFSET(type, member) ((unsigned int)&(((type *)0)->member))
 struct ZCarLayoutCheck {
-    typedef char check_zcar_carmovemodel_offset[(OPENBLOOD_MEMBER_OFFSET(ZCar, m_CarMoveModel) == 0x208) ? 1 : -1];
-    typedef char check_zcar_pathmover_offset[(OPENBLOOD_MEMBER_OFFSET(ZCar, m_PathMover) == 0x36c) ? 1 : -1];
-    typedef char check_zcar_initialpos_offset[(OPENBLOOD_MEMBER_OFFSET(ZCar, m_vInitialPos) == 0x6cc) ? 1 : -1];
-    typedef char check_zcar_initialmat_offset[(OPENBLOOD_MEMBER_OFFSET(ZCar, m_mInitialMat) == 0x6d8) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zcar_carmovemodel_offset, (OPENBLOOD_MEMBER_OFFSET(ZCar, m_CarMoveModel) == 0x208));
+    OBM_LAYOUT_CHECK(check_zcar_pathmover_offset, (OPENBLOOD_MEMBER_OFFSET(ZCar, m_PathMover) == 0x36c));
+    OBM_LAYOUT_CHECK(check_zcar_initialpos_offset, (OPENBLOOD_MEMBER_OFFSET(ZCar, m_vInitialPos) == 0x6cc));
+    OBM_LAYOUT_CHECK(check_zcar_initialmat_offset, (OPENBLOOD_MEMBER_OFFSET(ZCar, m_mInitialMat) == 0x6d8));
 };
 #undef OPENBLOOD_MEMBER_OFFSET
-#endif
 
 #endif

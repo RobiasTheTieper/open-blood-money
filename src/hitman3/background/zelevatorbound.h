@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_HITMAN3_BACKGROUND_ZELEVATORBOUND_H
 #define OPENBLOOD_INCLUDE_HITMAN3_BACKGROUND_ZELEVATORBOUND_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "openblood/eglobaltreetype.h"
 #include "engine/geomsbase/zstdobj.h"
@@ -40,12 +42,10 @@ private:
 typedef char check_zelevatorbound_size[(sizeof(void *) != 4 || (sizeof(ZELEVATORBOUND) == 0x28)) ? 1 : -1];
 typedef char check_zelevatorbound_align[(sizeof(void *) != 4 || (__alignof__(ZELEVATORBOUND) == 4)) ? 1 : -1];
 
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZELEVATORBOUNDLayoutCheck {
-    typedef char check_zelevatorbound_basegeom_offset[((unsigned int)&(((ZELEVATORBOUND *)0)->m_pBaseGeom) == 0x4) ? 1 : -1];
-    typedef char check_zelevatorbound_topboxsize_offset[((unsigned int)&(((ZELEVATORBOUND *)0)->m_vTopBoxSize) == 0x10) ? 1 : -1];
-    typedef char check_zelevatorbound_topboxcenter_offset[((unsigned int)&(((ZELEVATORBOUND *)0)->m_vTopBoxCenter) == 0x1c) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zelevatorbound_basegeom_offset, ((unsigned int)&(((ZELEVATORBOUND *)0)->m_pBaseGeom) == 0x4));
+    OBM_LAYOUT_CHECK(check_zelevatorbound_topboxsize_offset, ((unsigned int)&(((ZELEVATORBOUND *)0)->m_vTopBoxSize) == 0x10));
+    OBM_LAYOUT_CHECK(check_zelevatorbound_topboxcenter_offset, ((unsigned int)&(((ZELEVATORBOUND *)0)->m_vTopBoxCenter) == 0x1c));
 };
-#endif
 
 #endif

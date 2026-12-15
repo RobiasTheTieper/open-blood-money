@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_FYSIX_RAGDOLL_H
 #define OPENBLOOD_INCLUDE_ENGINE_FYSIX_RAGDOLL_H
 
+#include "openblood/layout.h"
+
 #include "engine/drawing/zbonemodifybase.h"
 #include "openblood/engine_types.h"
 #include "engine/fysix/particle.h"
@@ -163,11 +165,9 @@ extern int g_lMaxRagdolls;
 
 #define OPENBLOOD_MEMBER_OFFSET(type, member) ((unsigned int)&(((type *)0)->member))
 struct ZRagdollContainerLayoutCheck {
-#if defined(OPENBLOOD_TARGET_PS2)
-    typedef char check_zragdollcontainer_ragdolls_offset[(OPENBLOOD_MEMBER_OFFSET(ZRagdollContainer, m_pRagdolls) == 0x0) ? 1 : -1];
-    typedef char check_zragdollcontainer_drag_offset[(OPENBLOOD_MEMBER_OFFSET(ZRagdollContainer, m_pDragRagdoll) == 0x4) ? 1 : -1];
-    typedef char check_zragdollcontainer_used_offset[(OPENBLOOD_MEMBER_OFFSET(ZRagdollContainer, m_pUsed) == 0x8) ? 1 : -1];
-#endif
+    OBM_LAYOUT_CHECK(check_zragdollcontainer_ragdolls_offset, (OPENBLOOD_MEMBER_OFFSET(ZRagdollContainer, m_pRagdolls) == 0x0));
+    OBM_LAYOUT_CHECK(check_zragdollcontainer_drag_offset, (OPENBLOOD_MEMBER_OFFSET(ZRagdollContainer, m_pDragRagdoll) == 0x4));
+    OBM_LAYOUT_CHECK(check_zragdollcontainer_used_offset, (OPENBLOOD_MEMBER_OFFSET(ZRagdollContainer, m_pUsed) == 0x8));
 };
 #undef OPENBLOOD_MEMBER_OFFSET
 

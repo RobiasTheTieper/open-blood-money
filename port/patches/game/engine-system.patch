@@ -1,0 +1,244 @@
+--- a/engine/system/_ps2/ps2registers.h
++++ b/engine/system/_ps2/ps2registers.h
+@@ -91,10 +91,12 @@
+     *reinterpret_cast<volatile uint32 *>(GIF_MODE) = value;
+ }
+ 
++// The port's count of EE cycles: real time at the EE's rate, or the virtual
++// clock of a deterministic run (port/engine/system/_sdl/sysinterfacesdl.cpp).
++uint32 HostCycleCount();
++
+ inline uint32 ReadCycleCount() {
+-    uint32 value;
+-    __asm__ __volatile__("mfc0 %0, $9" : "=r"(value));
+-    return value;
++    return HostCycleCount();
+ }
+ 
+ #endif
+--- a/engine/system/normalallocator.cpp
++++ b/engine/system/normalallocator.cpp
+@@ -6,7 +6,10 @@
+ // 0x0012de40: ZAllocatorNormal::ZAllocatorNormal (116 bytes)
+ ZAllocatorNormal::ZAllocatorNormal(char *pBlock, uint32 blockSize)
+     : m_pBlock(pBlock), m_blockSize(blockSize) {
+-    static char Allocator[sizeof(ZMalloc)];
++    // The placement storage holds pointer members; a plain char array is only
++    // byte-aligned and the linker happened to place it 4 mod 16, so every tree
++    // node inside the allocator was misaligned.
++    static char Allocator[sizeof(ZMalloc)] __attribute__((aligned(16)));
+     m_pAlloc = znew_placement<ZMalloc>(Allocator);
+     m_pAlloc->AddBlock(pBlock, blockSize);
+ }
+--- a/engine/system/poolallocator.cpp
++++ b/engine/system/poolallocator.cpp
+@@ -76,7 +76,7 @@
+ 
+ // 0x00134624: ZPoolAllocator::Alloc (144 bytes)
+ OBM_FN void *ZPoolAllocator::Alloc(uint32 size) {
+-    size = (size + 3) & ~3;
++    size = (size + 7) & ~7;
+     uint32 totalSize = size + sizeof(ZAllocHeader);
+     ZBlockHeader *pBlockHeader = FindBestBlock(totalSize);
+     if (!pBlockHeader) {
+--- a/engine/system/poolallocator.h
++++ b/engine/system/poolallocator.h
+@@ -7,10 +7,20 @@
+     struct ZBlockHeader {
+         uint32 size;
+         char *pointer;
+-    };
++        // The header array starts at m_pBuffer + m_iSize, which is only 4-byte
++        // aligned for pools whose size comes from the PS2 (for example
++        // 0x2004). A pointer member would require 8-byte alignment there, so
++        // the host struct is packed; its stride becomes 12 instead of 16 and
++        // the allocator's arithmetic uses sizeof consistently.
++    } __attribute__((packed));
+ 
+     struct ZAllocHeader {
+         uint32 size;
++        // The data handed to the caller follows this header. Native pool
++        // clients (REFTABs, event lists) contain pointers and need eight-byte
++        // alignment, so the header is padded and allocation sizes are rounded
++        // to eight in Alloc.
++        uint32 m_Pad;
+     };
+ 
+     ZPoolAllocator(void *pBuffer, uint32 iSize, const char *pName, bool bDebug);
+@@ -23,6 +33,13 @@
+     void CheckPool();
+     void ReportHighWaterMark();
+     static void ResetAll();
++
++    // True when a pointer was handed out by Alloc (and so belongs to this pool).
++    // The pool-backed reference tables fall back to the heap when their pool is
++    // full and use this to pick the matching release.
++    bool Owns(const void *p) const {
++        return p >= m_pBuffer && p < m_pBuffer + m_iSize;
++    }
+ 
+     uint32 m_iAllocated; // 0x0
+     uint32 m_iHighWaterMark; // 0x4
+--- a/engine/system/poolallocreftab.cpp
++++ b/engine/system/poolallocreftab.cpp
+@@ -16,14 +16,30 @@
+ 
+ // 0x0013425c: ZPoolAllocRefTab::NewBlock (92 bytes)
+ TabBlk *ZPoolAllocRefTab::NewBlock() {
+-    TabBlk *pBlock = static_cast<TabBlk *>(m_pAllocator->Alloc(BlkSize * sizeof(REF) + sizeof(TabBlk)));
+-    memset(pBlock, 0x22, BlkSize * sizeof(REF) + sizeof(TabBlk));
++    uint32 lSize = BlkSize * sizeof(REF) + sizeof(TabBlk);
++    TabBlk *pBlock = static_cast<TabBlk *>(m_pAllocator->Alloc(lSize));
++    if (!pBlock) {
++        // The original has no room to fail: a null block is written through.
++        // A full pool must not take the process down, so this one block comes
++        // from the heap; DeleteBlock picks the matching release.
++        static bool s_bWarned = false;
++        if (!s_bWarned) {
++            fprintf(stderr, "reftab: pool is full, a block comes from the heap\n");
++            s_bWarned = true;
++        }
++        pBlock = static_cast<TabBlk *>(operator new(lSize));
++    }
++    memset(pBlock, 0x22, lSize);
+     return pBlock;
+ }
+ 
+ // 0x001342b8: ZPoolAllocRefTab::DeleteBlock (24 bytes)
+ void ZPoolAllocRefTab::DeleteBlock(TabBlk *pTabBlk) {
+-    m_pAllocator->Free(pTabBlk);
++    if (m_pAllocator->Owns(pTabBlk)) {
++        m_pAllocator->Free(pTabBlk);
++    } else {
++        operator delete(pTabBlk);
++    }
+ }
+ 
+ // 0x001342d0: ZPoolAllocLinkSortRefTab::ZPoolAllocLinkSortRefTab (72 bytes)
+@@ -34,12 +50,26 @@
+ 
+ // 0x00134318: ZPoolAllocLinkSortRefTab::NewBlock (36 bytes)
+ TabBlk *ZPoolAllocLinkSortRefTab::NewBlock() {
+-    return static_cast<TabBlk *>(m_pAllocator->Alloc(BlkSize * sizeof(REF) + sizeof(TabBlk)));
++    uint32 lSize = BlkSize * sizeof(REF) + sizeof(TabBlk);
++    TabBlk *pBlock = static_cast<TabBlk *>(m_pAllocator->Alloc(lSize));
++    if (!pBlock) {
++        static bool s_bWarned = false;
++        if (!s_bWarned) {
++            fprintf(stderr, "reftab: pool is full, a block comes from the heap\n");
++            s_bWarned = true;
++        }
++        pBlock = static_cast<TabBlk *>(operator new(lSize));
++    }
++    return pBlock;
+ }
+ 
+ // 0x0013433c: ZPoolAllocLinkSortRefTab::DeleteBlock (24 bytes)
+ void ZPoolAllocLinkSortRefTab::DeleteBlock(TabBlk *pTabBlk) {
+-    m_pAllocator->Free(pTabBlk);
++    if (m_pAllocator->Owns(pTabBlk)) {
++        m_pAllocator->Free(pTabBlk);
++    } else {
++        operator delete(pTabBlk);
++    }
+ }
+ 
+ // 0x00134354: ZPoolAllocLinkSortRefTab::RemoveFreeStack (60 bytes)
+@@ -50,7 +80,18 @@
+ 
+ // 0x00134390: ZPoolAllocLinkSortRefTab::CreateFreeStack (84 bytes)
+ OBM_FN void ZPoolAllocLinkSortRefTab::CreateFreeStack() {
+-    FreeStack = new (m_pAllocator->Alloc(sizeof(ZPoolAllocRefTab))) ZPoolAllocRefTab(m_pAllocator, 8, 0);
++    // The original skips the construction when the pool is full and leaves the
++    // free stack null; LINKREFTAB then drops a removed entry instead of writing
++    // through the null table (see RunDelRef and DelRefPtr).
++    void *p = m_pAllocator->Alloc(sizeof(ZPoolAllocRefTab));
++    FreeStack = p ? new (p) ZPoolAllocRefTab(m_pAllocator, 8, 0) : 0;
++    if (!FreeStack) {
++        static bool s_bWarned = false;
++        if (!s_bWarned) {
++            fprintf(stderr, "reftab: no room for a free stack, removed entries are dropped\n");
++            s_bWarned = true;
++        }
++    }
+ }
+ 
+ // 0x0043b470: ZPoolAllocRefTab::~ZPoolAllocRefTab (36 bytes)
+@@ -60,6 +101,15 @@
+ 
+ // 0x0043b4c8: ZPoolAllocLinkSortRefTab::~ZPoolAllocLinkSortRefTab (36 bytes)
+ ZPoolAllocLinkSortRefTab::~ZPoolAllocLinkSortRefTab() {
++    // The free stack is allocated lazily from the same pool as the table. The
++    // original leaks it and relies on the per-scene pool reset; a natively
++    // longer scene that creates and destroys many items exhausts the pool, so
++    // return it here.
++    if (FreeStack) {
++        FreeStack->Clear();
++        m_pAllocator->Free(FreeStack);
++        FreeStack = 0;
++    }
+ }
+ 
+ // 0x0043b4ec: ZPoolAllocLinkSortRefTab::~ZPoolAllocLinkSortRefTab (52 bytes)
+--- a/engine/system/sysinput.h
++++ b/engine/system/sysinput.h
+@@ -223,4 +223,6 @@
+ typedef char check_zgamecontroldevice_size[(sizeof(void *) != 4 || (sizeof(ZGameControlDevice) == 0x74)) ? 1 : -1];
+ typedef char check_zgamecontroldevice_align[(sizeof(void *) != 4 || (__alignof__(ZGameControlDevice) == 4)) ? 1 : -1];
+ 
++bool IsInputDisconnected();
++
+ #endif
+--- a/engine/system/sysinterface.cpp
++++ b/engine/system/sysinterface.cpp
+@@ -103,7 +103,10 @@
+     uint32 n_required_bits = GetMaskWidth(n_subclasses);
+     TypeID inc = 1 << length;
+     length += n_required_bits;
+-    mask = 0xffffffff >> -length;
++    // The EE's srl masks the shift count to five bits; the source relies on
++    // that when length is 0 (the count becomes 32). Spell the mask out so the
++    // host compiler cannot treat the shift as undefined.
++    mask = 0xffffffffu >> ((-static_cast<int32>(length)) & 31);
+     for (SClassInfoHolder *p = m_pFirstChild; p; p = p->m_pNext) {
+         id += inc;
+         p->Validate(id, mask, length);
+@@ -387,7 +390,10 @@
+ 
+ // 0x0012cbac: ZSysInterface::Rand (36 bytes)
+ int32 ZSysInterface::Rand(char *pSourceFile, int32 lLineNr) {
+-    m_lRandSeed = m_lRandSeed * 0x10dcd + 1;
++    // The generator wraps on purpose; the EE multiplies with mult, whose low
++    // 32 bits are the same as an unsigned multiply. Signed overflow in C is
++    // undefined, so spell the wrap out for the host.
++    m_lRandSeed = static_cast<int32>(static_cast<uint32>(m_lRandSeed) * 0x10dcdu + 1u);
+     return (m_lRandSeed >> 8) & 0x7fff;
+ }
+ 
+--- a/engine/system/sysmem.cpp
++++ b/engine/system/sysmem.cpp
+@@ -91,6 +91,11 @@
+         return 0;
+     }
+     if (!pStart) {
++        ZAllocatorBase *pFailed = m_pAllocatorList[eType].m_pAllocator;
++        printf("out of game memory: allocator %d, %u bytes requested, %u free, largest block %u\n", static_cast<int>(eType), iSize,
++            pFailed->GetFreeTotal(), pFailed->GetLargestBlock());
++        fflush(0);
++        abort();
+         ISysMem::Instance().GetAllocator(DEFAULT_MEM);
+         uint32 iColor = 0xffff;
+         for (;;) {
+--- a/engine/timetype.h
++++ b/engine/timetype.h
+@@ -10,7 +10,9 @@
+     int32 secs;
+     TIMETYPE() { secs = 0; }
+     TIMETYPE(const TIMETYPE &value) { secs = value.secs; }
+-    TIMETYPE(int value) { secs = value << 10; }
++    // Fixed-point seconds; the EE shifts the bit pattern, which is undefined
++    // in C for negative values.
++    TIMETYPE(int value) { secs = static_cast<int32>(static_cast<uint32>(value) << 10); }
+     TIMETYPE(float value) { secs = convert(value); }
+     int32 convert(float value) { return static_cast<int32>(value * 1024.0f); }
+     const TIMETYPE operator+(const TIMETYPE &value) const {

@@ -1,5 +1,48 @@
-#if defined(OPENBLOOD_TARGET_PS2)
+#ifdef NON_MATCHING
+#include "engine/drawing/_ps2/packedstrip.h"
 
+extern "C" void UnpackVerticesFromStrip8Asm(const char *pPackedVertices, float *pDest, uint32 lNrDeltas, uint32 lNrEntries, float fScale) {
+    const SPackedStreamHeader *pHeader = reinterpret_cast<const SPackedStreamHeader *>(pPackedVertices);
+    int32 x = pHeader->initial.x;
+    int32 y = pHeader->initial.y;
+    int32 z = pHeader->initial.z;
+    const SPackedStripDelta8 *pDelta = reinterpret_cast<const SPackedStripDelta8 *>(pHeader + 1);
+    for (uint32 i = 0; i < lNrDeltas; i++, ++pDelta) {
+        x += pDelta->x;
+        y += pDelta->y;
+        z += pDelta->z;
+    }
+    for (uint32 i = 0; i < lNrEntries; i++, ++pDelta, pDest += 4) {
+        x += pDelta->x;
+        y += pDelta->y;
+        z += pDelta->z;
+        pDest[0] = static_cast<float>(x) * fScale;
+        pDest[1] = static_cast<float>(y) * fScale;
+        pDest[2] = static_cast<float>(z) * fScale;
+    }
+}
+
+extern "C" void UnpackVerticesFromStrip16Asm(const char *pPackedVertices, float *pDest, uint32 lNrDeltas, uint32 lNrEntries, float fScale) {
+    const SPackedStreamHeader *pHeader = reinterpret_cast<const SPackedStreamHeader *>(pPackedVertices);
+    int32 x = pHeader->initial.x;
+    int32 y = pHeader->initial.y;
+    int32 z = pHeader->initial.z;
+    const SPackedStripDelta16 *pDelta = reinterpret_cast<const SPackedStripDelta16 *>(pHeader + 1);
+    for (uint32 i = 0; i < lNrDeltas; i++, ++pDelta) {
+        x += pDelta->x;
+        y += pDelta->y;
+        z += pDelta->z;
+    }
+    for (uint32 i = 0; i < lNrEntries; i++, ++pDelta, pDest += 4) {
+        x += pDelta->x;
+        y += pDelta->y;
+        z += pDelta->z;
+        pDest[0] = static_cast<float>(x) * fScale;
+        pDest[1] = static_cast<float>(y) * fScale;
+        pDest[2] = static_cast<float>(z) * fScale;
+    }
+}
+#else
 __asm__(
     ".text\n"
     ".set push\n"
@@ -120,51 +163,4 @@ __asm__(
     "    nop\n"
     ".size UnpackVerticesFromStrip16Asm, . - UnpackVerticesFromStrip16Asm\n"
     ".set pop\n");
-
-#else
-
-#include "engine/drawing/_ps2/packedstrip.h"
-
-extern "C" void UnpackVerticesFromStrip8Asm(const char *pPackedVertices, float *pDest, uint32 lNrDeltas, uint32 lNrEntries, float fScale) {
-    const SPackedStreamHeader *pHeader = reinterpret_cast<const SPackedStreamHeader *>(pPackedVertices);
-    int32 x = pHeader->initial.x;
-    int32 y = pHeader->initial.y;
-    int32 z = pHeader->initial.z;
-    const SPackedStripDelta8 *pDelta = reinterpret_cast<const SPackedStripDelta8 *>(pHeader + 1);
-    for (uint32 i = 0; i < lNrDeltas; i++, ++pDelta) {
-        x += pDelta->x;
-        y += pDelta->y;
-        z += pDelta->z;
-    }
-    for (uint32 i = 0; i < lNrEntries; i++, ++pDelta, pDest += 4) {
-        x += pDelta->x;
-        y += pDelta->y;
-        z += pDelta->z;
-        pDest[0] = static_cast<float>(x) * fScale;
-        pDest[1] = static_cast<float>(y) * fScale;
-        pDest[2] = static_cast<float>(z) * fScale;
-    }
-}
-
-extern "C" void UnpackVerticesFromStrip16Asm(const char *pPackedVertices, float *pDest, uint32 lNrDeltas, uint32 lNrEntries, float fScale) {
-    const SPackedStreamHeader *pHeader = reinterpret_cast<const SPackedStreamHeader *>(pPackedVertices);
-    int32 x = pHeader->initial.x;
-    int32 y = pHeader->initial.y;
-    int32 z = pHeader->initial.z;
-    const SPackedStripDelta16 *pDelta = reinterpret_cast<const SPackedStripDelta16 *>(pHeader + 1);
-    for (uint32 i = 0; i < lNrDeltas; i++, ++pDelta) {
-        x += pDelta->x;
-        y += pDelta->y;
-        z += pDelta->z;
-    }
-    for (uint32 i = 0; i < lNrEntries; i++, ++pDelta, pDest += 4) {
-        x += pDelta->x;
-        y += pDelta->y;
-        z += pDelta->z;
-        pDest[0] = static_cast<float>(x) * fScale;
-        pDest[1] = static_cast<float>(y) * fScale;
-        pDest[2] = static_cast<float>(z) * fScale;
-    }
-}
-
 #endif

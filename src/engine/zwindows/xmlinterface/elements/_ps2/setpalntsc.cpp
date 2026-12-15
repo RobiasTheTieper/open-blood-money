@@ -17,14 +17,12 @@ ZOpenRenderTestTimer::ZOpenRenderTestTimer() {
 
 // 0x0021bb1c: ZOpenRenderTestTimer::Execute (136 bytes)
 void ZOpenRenderTestTimer::Execute() {
-#if defined(OPENBLOOD_TARGET_PS2)
     ZPS2Setup::Mode eMode = m_bNTSC ? ZPS2Setup::NTSC : ZPS2Setup::DTV480p;
     if (static_cast<ZSysInterfacePS2 *>(g_pSysInterface)->m_iVideoMode != eMode) {
         ZRenderPS2 *pRenderPS2 = static_cast<ZRenderPS2 *>(g_pSysInterface->WindowFirst);
         pRenderPS2->ToggleMode(eMode);
         g_pGameData->GetMenuElements()->GetGUISystem()->GetSystem()->InvalidateView();
     }
-#endif
     ZOpenWindow::Execute();
 }
 
@@ -54,7 +52,6 @@ void ZCloseTestWindowTimeout::Update(bool) {
 void ZCloseTestWindowTimeout::Click(eZWUserEvents eEvent, int32 iSubCommand, ZXMLGUISystem *pGUI) {
     char *pData;
     if (eEvent == eZW_SELECT) {
-#if defined(OPENBLOOD_TARGET_PS2)
         ZRenderPS2 *pRenderPS2 = static_cast<ZRenderPS2 *>(g_pSysInterface->WindowFirst);
         if (g_pSysInterface->GetOption("PS2VideoConfigPAL", &pData)) {
             if (atol(pData) == 1)
@@ -64,7 +61,6 @@ void ZCloseTestWindowTimeout::Click(eZWUserEvents eEvent, int32 iSubCommand, ZXM
         } else {
             pRenderPS2->ToggleMode(ZPS2Setup::NTSC);
         }
-#endif
         pGUI->GetSystem()->InvalidateView();
         ZNavigator::Click(eEvent, iSubCommand, pGUI);
         if (m_bCancel)
@@ -82,4 +78,3 @@ void ZCloseTestWindowTimeout::readParams(const char **atts, ZMenuElements *pMenu
     ReadBool(m_bCloseAll, atts, "CloseAll", false);
     ReadBool(m_bCancel, atts, "Cancel", false);
 }
-

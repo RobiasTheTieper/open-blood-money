@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_ZWINDOWS_WINSYS_H
 #define OPENBLOOD_INCLUDE_ENGINE_ZWINDOWS_WINSYS_H
 
+#include "openblood/layout.h"
+
 #include "openblood/engine_types.h"
 #include "engine/zwindows/winevents.h"
 #include "engine/zwindows/wininput.h"
@@ -153,38 +155,28 @@ typedef char check_zwindows_size[(sizeof(void *) != 4 || (sizeof(ZWINDOWS) == 0x
 typedef char check_zwindows_align[(sizeof(void *) != 4 || (__alignof__(ZWINDOWS) == 4)) ? 1 : -1];
 
 // GetFocusedControl reads the focused control reference at 0x50.
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZWINDOWSControlLayoutCheck {
-    typedef char check_zwindows_control_offset[((unsigned int)&(((ZWINDOWS *)0)->m_pControlInFocus) == 0x50) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zwindows_control_offset, ((unsigned int)&(((ZWINDOWS *)0)->m_pControlInFocus) == 0x50));
 };
-#endif
 
 // SetMouseSpeed stores the mouse sensitivity at 0x7c.
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZWINDOWSMouseSpeedLayoutCheck {
-    typedef char check_zwindows_mousespeed_offset[((unsigned int)&(((ZWINDOWS *)0)->m_fMouseSpeed) == 0x7c) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zwindows_mousespeed_offset, ((unsigned int)&(((ZWINDOWS *)0)->m_fMouseSpeed) == 0x7c));
 };
-#endif
 
 // GetMouseGeom reads the mouse geometry reference at 0x58.
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZWINDOWSMouseGeomLayoutCheck {
-    typedef char check_zwindows_mousegeom_offset[((unsigned int)&(((ZWINDOWS *)0)->m_rMouse) == 0x58) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zwindows_mousegeom_offset, ((unsigned int)&(((ZWINDOWS *)0)->m_rMouse) == 0x58));
 };
-#endif
 
 // GetGfxHandler reads the handler reference at 0x1bc.
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZWINDOWSGfxHandlerLayoutCheck {
-    typedef char check_zwindows_gfxhandler_offset[((unsigned int)&(((ZWINDOWS *)0)->m_pGfxHandler) == 0x1bc) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zwindows_gfxhandler_offset, ((unsigned int)&(((ZWINDOWS *)0)->m_pGfxHandler) == 0x1bc));
 };
-#endif
 
 // ForceUpdateMouse sets the pending mouse-focus flag at 0x1dd.
-#if defined(OPENBLOOD_TARGET_PS2)
 struct ZWINDOWSMouseFocusLayoutCheck {
-    typedef char check_zwindows_mousefocus_offset[((unsigned int)&(((ZWINDOWS *)0)->m_bUpdateMouseFocus) == 0x1dd) ? 1 : -1];
+    OBM_LAYOUT_CHECK(check_zwindows_mousefocus_offset, ((unsigned int)&(((ZWINDOWS *)0)->m_bUpdateMouseFocus) == 0x1dd));
 };
-#endif
 
 #endif
