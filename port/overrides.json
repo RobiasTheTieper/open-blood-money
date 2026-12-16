@@ -4,931 +4,1256 @@
     "src/hitman3/characters/hm3items.cpp": {
       "ZHM3ItemWeapon::FireRound": {
         "port": "port/hitman3/characters/_sdl/weaponsoverridesdl.cpp",
-        "source_hash": "cd021c3559eb626d"
+        "source_hash": "240fa086ac11a62a",
+        "port_hash": "221b6b953a306951"
       },
       "ZHM3ItemBomb::Explode": {
         "port": "port/hitman3/characters/_sdl/weaponsoverridesdl.cpp",
-        "source_hash": "a1c30d06fb0aed61"
+        "source_hash": "9955db6f720658f7",
+        "port_hash": "5f79d98c8ffb522d"
       }
     },
     "src/hitman3/background/explosioncontroller.cpp": {
       "CExplosionController::Explode": {
         "port": "port/hitman3/background/_sdl/explosionoverridesdl.cpp",
-        "source_hash": "c85b02dc883794e8"
+        "source_hash": "37b809b2b35914c3",
+        "port_hash": "a1abe68fe813f400"
       }
     },
     "src/engine/drawing/old/zolddrawbase.cpp": {
       "ZOldDrawBase::HandleShadows": {
         "port": "port/engine/drawing/old/_sdl/drawoverridesdl.cpp",
-        "source_hash": "34dddda86487dde9"
+        "source_hash": "1ad68bfd4fd0946e",
+        "port_hash": "fb515f0d572c479b"
       }
     },
     "src/engine/drawing/old/zoldviewbase.cpp": {
       "ZOldViewBase::Update": {
         "port": "port/engine/drawing/old/_sdl/viewoverridesdl.cpp",
-        "source_hash": "5ce7c98c3a510f9e"
+        "source_hash": "8696769ee912427e",
+        "port_hash": "36812d671805cba1"
       },
       "ZOldViewBase::AllocatePrimInstances": {
         "port": "port/engine/drawing/old/_sdl/viewoverridesdl.cpp",
-        "source_hash": "6ad5a9d594a893b4"
+        "source_hash": "381964a85ab8ddc7",
+        "port_hash": "a77d2441d255f977"
       },
       "ZOldViewBase::UpdateCamera": {
         "port": "port/engine/drawing/old/_sdl/viewoverridesdl.cpp",
-        "source_hash": "5c9ce19236cbe4f3"
+        "source_hash": "4c5d8957fda386e8",
+        "port_hash": "ceef5730475b605f"
       },
       "ZOldViewBase::FindVisibleAndAddResourcesToView": {
         "port": "port/engine/drawing/old/_sdl/viewoverridesdl.cpp",
-        "source_hash": "47438f5adcb50cce"
+        "source_hash": "89b9a6e2d985520b",
+        "port_hash": "b32f2313b120bf49"
       },
       "ZOldViewBase::GetVisibleGeomsRecur": {
         "port": "port/engine/drawing/old/_sdl/viewoverridesdl.cpp",
-        "source_hash": "3e1f4fdf37a5583b"
+        "source_hash": "69e1999ddb2e89a2",
+        "port_hash": "5014be58119cf909"
       },
       "ZOldViewBase::CalcCameraExit": {
         "port": "port/engine/drawing/old/_sdl/viewoverridesdl.cpp",
-        "source_hash": "354bad390eac58e7"
+        "source_hash": "b1ee3a535ffa6b65",
+        "port_hash": "be9829b2f2f0b7f5"
       },
       "ZOldViewBase::CalcTexturePrioity": {
         "port": "port/engine/drawing/old/_sdl/viewoverridesdl.cpp",
-        "source_hash": "c358ae8021819673"
+        "source_hash": "78d5e0c808802150",
+        "port_hash": "e781e1af4ffdb293"
       }
     },
     "src/engine/enginedata/gamedata.cpp": {
       "ZGameData::GetIcon": {
         "port": "port/engine/enginedata/_sdl/gamedataoverridesdl.cpp",
-        "source_hash": "890f325c53c1e97d"
+        "source_hash": "eff042d1fbbfc244",
+        "port_hash": "8133ae4c7e21cb20"
       },
       "ZGameData::ZStringToUpper": {
         "port": "port/engine/zstdlib/_sdl/zstringoverridesdl.cpp",
-        "source_hash": "21247062250c9f9c"
+        "source_hash": "9468e91ba05fb502",
+        "port_hash": "365b01d6d0d1d8f3"
       }
     },
     "src/engine/eventsbase/checkvisible.cpp": {
       "ZCheckVisible::UpdateVisible": {
         "port": "port/engine/eventsbase/_sdl/checkvisibleoverridesdl.cpp",
-        "source_hash": "c184d2ee1ae84d31"
+        "source_hash": "2e9793ff4aaed756",
+        "port_hash": "1aeb9ff2639d26ce"
       }
     },
     "src/engine/eventsbase/scriptc.cpp": {
       "ZScriptC::SchedUpdate": {
         "port": "port/engine/eventsbase/_sdl/scriptcoverridesdl.cpp",
-        "source_hash": "abb7edc5ffa35592"
+        "source_hash": "4c2c66433b4ec2c2",
+        "port_hash": "ed3276c4909269e2"
       },
       "ZScriptC::PostLoad": {
         "port": "port/engine/eventsbase/_sdl/scriptcoverridesdl.cpp",
-        "source_hash": "5971f8f3e9e016cd"
+        "source_hash": "70c897b51e236511",
+        "port_hash": "a66a51231aec2fd4"
       },
       "ZScriptC::Command": {
         "port": "port/engine/eventsbase/_sdl/scriptcoverridesdl.cpp",
-        "source_hash": "de742ed8d2a21e28"
+        "source_hash": "bf491aa56455248d",
+        "port_hash": "08d9245000a0b025"
       }
     },
     "src/engine/rendervideo/video.cpp": {
       "ZVideoPlayer::FrameUpdate": {
         "port": "port/engine/rendervideo/_sdl/videooverridesdl.cpp",
-        "source_hash": "a626980428f0b111"
+        "source_hash": "4d9410d7a6c44210",
+        "port_hash": "b0fab186a90ad71c"
       }
     },
     "src/engine/system/actions_new.cpp": {
       "ZActionManager::ParseExp": {
         "port": "port/engine/system/_sdl/actionsoverridesdl.cpp",
-        "source_hash": "8ff3be5ede3b0ead"
+        "source_hash": "a2161ea4b5dabd20",
+        "port_hash": "d3ae8d7ade9826bf"
       },
       "ZActionManager::ParseAsignment": {
         "port": "port/engine/system/_sdl/actionsoverridesdl.cpp",
-        "source_hash": "729444157811b6ef"
+        "source_hash": "21dd79768b1c2781",
+        "port_hash": "ac996cff0e16f816"
       },
       "ZActionManager::LoadBindings": {
         "port": "port/engine/system/_sdl/actionsoverridesdl.cpp",
-        "source_hash": "6eccf305764e160c"
+        "source_hash": "72a9e039ba5082ee",
+        "port_hash": "7522629a6121f7ff"
       },
       "ZActionMapTree::Digital": {
         "port": "port/engine/system/_sdl/actionsoverridesdl.cpp",
-        "source_hash": "240b250a8ebed2bf"
+        "source_hash": "33a5a8c8b4ed576e",
+        "port_hash": "d0144a8dc75f86c2"
       }
     },
     "src/engine/system/poolallocator.cpp": {
       "ZPoolAllocator::ReportHighWaterMarks": {
         "port": "port/engine/system/_sdl/diagnosticsoverridesdl.cpp",
-        "source_hash": "6768fc6ca72713de"
+        "source_hash": "0f7e451992e5006a",
+        "port_hash": "afb355d3a203f48f"
       },
       "ZPoolAllocator::ReportHighWaterMark": {
         "port": "port/engine/system/_sdl/diagnosticsoverridesdl.cpp",
-        "source_hash": "0853c04506136b70"
+        "source_hash": "148b08ad539fb3b5",
+        "port_hash": "f46ae9ae0f55a138"
       },
       "ZPoolAllocator::CheckAllPools": {
         "port": "port/engine/system/_sdl/diagnosticsoverridesdl.cpp",
-        "source_hash": "b34a24a6c2d911dd"
+        "source_hash": "d0414998480db65b",
+        "port_hash": "97cb875f8ffa01e6"
       },
       "ZPoolAllocator::Alloc": {
         "port": "port/engine/system/_sdl/diagnosticsoverridesdl.cpp",
-        "source_hash": "d3aa724daba899b4"
+        "source_hash": "bafa91229aa5c596",
+        "port_hash": "15b29d3996532921"
       }
     },
     "src/engine/zstdlib/zscriptc.cpp": {
       "ScriptEngine::RunNoBreak": {
         "port": "port/engine/eventsbase/_sdl/scriptcoverridesdl.cpp",
-        "source_hash": "97cb002fb2b237ba"
+        "source_hash": "8f394bd7d5ac764b",
+        "port_hash": "90fe9f3048c75d13"
       }
     },
     "src/engine/zwindows/xmlinterface/readers/guixmlreader2.cpp": {
       "ZGUIXMLReader2::XMLParse": {
         "port": "port/engine/zwindows/xmlinterface/readers/_sdl/guixmlreaderoverridesdl.cpp",
-        "source_hash": "9461ec5c02cf8278"
+        "source_hash": "157fa90808286e5d",
+        "port_hash": "0053c475526baafa"
       },
       "ZGUIXMLReader2::startElement": {
         "port": "port/engine/zwindows/xmlinterface/readers/_sdl/guixmlreaderoverridesdl.cpp",
-        "source_hash": "ddda492d11408549"
+        "source_hash": "bd4edf6e8dc6e35f",
+        "port_name": "PortGUIXMLReader2::PortStartElement",
+        "port_hash": "442c62b8c9f65edd"
       },
       "ZGUIXMLReader2::endElement": {
         "port": "port/engine/zwindows/xmlinterface/readers/_sdl/guixmlreaderoverridesdl.cpp",
-        "source_hash": "a1f6cb2db535d3b6"
+        "source_hash": "1946082ebf14d9ed",
+        "port_hash": "605db9a24abf8025"
       }
     },
     "src/hitman3/background/humanflow.cpp": {
       "ZHFlow::DrawBufferViewUpdate": {
         "port": "port/hitman3/background/_sdl/humanflowoverridesdl.cpp",
-        "source_hash": "900594425b50a749"
+        "source_hash": "4230e53ae9f89d9e",
+        "port_hash": "dd5a27bdbc0d078e"
       }
     },
     "src/hitman3/camera/hm3camerabinocular.cpp": {
       "ZHM3CameraBinocular::UpdatePerturbation": {
         "port": "port/hitman3/camera/_sdl/swayoverridesdl.cpp",
-        "source_hash": "726363a1d77600b8"
+        "source_hash": "f8514a1fc88cdc0d",
+        "port_hash": "aae7d5d36ca9cf50"
       }
     },
     "src/hitman3/camera/hm3cameraeventcameraclass.cpp": {
       "ZHM3CameraEventCameraClass::UpdateViewportSize": {
         "port": "port/hitman3/camera/_sdl/eventcameraoverridesdl.cpp",
-        "source_hash": "db560d8a17220eee"
+        "source_hash": "fdfc9f44b5a6cc68",
+        "port_hash": "f88a3a3491f4fa12"
       },
       "ZHM3CameraEventCameraClass::PushEvent": {
         "port": "port/hitman3/camera/_sdl/pctuningcameraoverridesdl.cpp",
-        "source_hash": "ebf9568ee6d5bee9"
+        "source_hash": "c9ae6bc61ef20c92",
+        "port_hash": "81abb83424593ab7"
       }
     },
     "src/hitman3/camera/hm3camerascope.cpp": {
       "ZHM3CameraScope::UpdatePerturbation": {
         "port": "port/hitman3/camera/_sdl/swayoverridesdl.cpp",
-        "source_hash": "443684e0d0032564"
+        "source_hash": "37ec8cd853263961",
+        "port_hash": "5d3b37abfb75f467"
       }
     },
     "src/hitman3/characters/zhitman3inputcontrol.cpp": {
       "ZHM3InputControl::Update": {
         "port": "port/hitman3/characters/_sdl/inputcontroloverridesdl.cpp",
-        "source_hash": "155c072628b92ff4"
+        "source_hash": "61c6d2bf5f9249b1",
+        "port_hash": "b7df53eb839610a6"
       },
       "ZHM3InputControl::UpdateBaseMovementsConsole": {
         "port": "port/hitman3/characters/_sdl/inputcontroloverridesdl.cpp",
-        "source_hash": "01f475e265740d43"
+        "source_hash": "1ccf00c46a2ad19c",
+        "port_hash": "5b1de32fc0feef7e"
       }
     },
     "src/hitman3/characters/zhitman3movementcontrol.cpp": {
       "ZHM3MovementControl::Update": {
         "port": "port/hitman3/characters/_sdl/movementoverridesdl.cpp",
-        "source_hash": "e9d6bee03ce9825d"
+        "source_hash": "48e5117c3dce7d20",
+        "port_hash": "ebdf2cc2e72e91f0"
       },
       "ZHM3MovementControl::SetTurn": {
         "port": "port/hitman3/characters/_sdl/movementoverridesdl.cpp",
-        "source_hash": "ab6407c1c6466de0"
+        "source_hash": "47903a73154be8fd",
+        "port_hash": "2b94f16ab15d6e71"
       },
       "ZHM3MovementControl::SetMovementControlType": {
         "port": "port/hitman3/characters/_sdl/movementoverridesdl.cpp",
-        "source_hash": "d9152cc09e659d64"
+        "source_hash": "3f732ccb27f039f0",
+        "port_hash": "c7122c9b7a4b4eca"
       },
       "ZHitman3ControlBase::SetTurn": {
         "port": "port/hitman3/characters/_sdl/movementoverridesdl.cpp",
-        "source_hash": "ac7232174c6a465c"
+        "source_hash": "756db2dae3115663",
+        "port_hash": "0dbb7e2cd7a94eed"
       },
       "ZHitman3ControlMouseStrafe::UpdateTurn": {
         "port": "port/hitman3/characters/_sdl/mouseturnoverridesdl.cpp",
-        "source_hash": "63d8fec84c68b668"
+        "source_hash": "761efb6db2f8d0a7",
+        "port_hash": "0ba3a7157943ab5d"
       }
     },
     "src/hitman3/gui/gui.cpp": {
       "ZGui::ClassFrameUpdate": {
         "port": "port/hitman3/gui/_sdl/guioverridesdl.cpp",
-        "source_hash": "c8dbf3c64ad81a84"
+        "source_hash": "9981105ddc54b1bf",
+        "port_hash": "1d034dffb0020391"
       }
     },
     "src/hitman3/gui/infodisplay.cpp": {
       "ZInfoDisplay::Draw": {
         "port": "port/hitman3/gui/_sdl/infodisplayoverridesdl.cpp",
-        "source_hash": "6d76be03afeac8c2"
+        "source_hash": "b31f0607fc664ae1",
+        "port_hash": "55c6a2fc50cc958f"
       },
       "ZInfoDisplay::Add": {
         "port": "port/hitman3/gui/_sdl/infodisplayoverridesdl.cpp",
-        "source_hash": "8005a0c829edfcf5"
+        "source_hash": "84bd685882210daf",
+        "port_hash": "facf6b2a1db060da"
       },
       "ZSimpleDisplay::UpdateFades": {
         "port": "port/hitman3/gui/_sdl/infodisplayfadesoverridesdl.cpp",
-        "source_hash": "dc55dfa459339b4c"
+        "source_hash": "f6e788b633f89cc2",
+        "port_hash": "feb7101822ba6b1f"
       },
       "ZWeaponDisplay::Draw": {
         "port": "port/hitman3/gui/_sdl/hudlayoutoverridesdl.cpp",
-        "source_hash": "c307d6260c307c81"
+        "source_hash": "2d13ac477df02205",
+        "port_hash": "f787745a6f3abf48"
       }
     },
     "src/hitman3/gui/ingamemenus.cpp": {
       "ZActionMenuBase::Draw": {
         "port": "port/hitman3/gui/_sdl/ingamemenusoverridesdl.cpp",
-        "source_hash": "7e1e39be4ef5efc1"
+        "source_hash": "b1faad196a402cb1",
+        "port_hash": "7a3c316e587bd117"
       },
       "ZActionMenuBase::ConvertInputRefs": {
         "port": "port/hitman3/gui/_sdl/ingamemenusoverridesdl.cpp",
-        "source_hash": "586a899ee5c09362"
+        "source_hash": "16b69c6a2dfa1d05",
+        "port_hash": "fd0de122cb0fb955"
       },
       "ZActionMenu::Init": {
         "port": "port/hitman3/gui/_sdl/ingamemenusoverridesdl.cpp",
-        "source_hash": "9a3135297a782ded"
+        "source_hash": "ba3c490bf7410835",
+        "port_hash": "161fe3f02556ee9a"
       },
       "ZPickupMenu::Init": {
         "port": "port/hitman3/gui/_sdl/ingamemenusoverridesdl.cpp",
-        "source_hash": "660eeadfb77fd987"
+        "source_hash": "7aa653e7ae89eb0a",
+        "port_hash": "bbfcaa1bce590953"
       },
       "ZDropDisplay::Init": {
         "port": "port/hitman3/gui/_sdl/ingamemenusoverridesdl.cpp",
-        "source_hash": "033dbd4b74ec9f0f"
+        "source_hash": "1e79001a05cbc3de",
+        "port_hash": "ab12d867759f2c99"
       },
       "ZDropDisplay::Draw": {
         "port": "port/hitman3/gui/_sdl/ingamemenusoverridesdl.cpp",
-        "source_hash": "2665f25c781ed6db"
+        "source_hash": "5f1cd95663b52fe3",
+        "port_hash": "90713350effaabc2"
       },
       "ZDropDisplay::ConvertInputRefs": {
         "port": "port/hitman3/gui/_sdl/ingamemenusoverridesdl.cpp",
-        "source_hash": "5109fea9818d2764"
+        "source_hash": "b93e3f1119191316",
+        "port_hash": "9ff778e8a6105698"
       },
       "ZContainerMenu::Draw": {
         "port": "port/hitman3/gui/_sdl/hudlayoutoverridesdl.cpp",
-        "source_hash": "b0f1e39aa62781d5"
+        "source_hash": "911c6af55d78c8ca",
+        "port_hash": "161ed06036a28d4e"
       },
       "ZContainerMenu::UpdateAllEntryPos": {
         "port": "port/hitman3/gui/_sdl/hudlayoutoverridesdl.cpp",
-        "source_hash": "5db7742f8ec47cb3"
+        "source_hash": "df3d949868563484",
+        "port_hash": "d7bc078590955517"
       }
     },
     "src/hitman3/gui/menu/elements/hm3navigators.cpp": {
       "ZPressStart::Setup": {
         "port": "port/hitman3/gui/_sdl/navigatorsoverridesdl.cpp",
-        "source_hash": "40a08c5e8ebf5964"
+        "source_hash": "968f0d6fcbc36bea",
+        "port_name": "PortPressStart::PortSetup",
+        "port_hash": "735e38af3e4722e9"
       }
     },
     "src/hitman3/gui/menu/elements/loadsave.cpp": {
       "ZBootCheck::Update": {
         "port": "port/hitman3/gui/_sdl/navigatorsoverridesdl.cpp",
-        "source_hash": "7f725cf17b74f56d"
+        "source_hash": "32a5fb9405851946",
+        "port_hash": "68855516cbb8cba7"
       },
       "ZBootCheck2::DoStateAction": {
         "port": "port/hitman3/gui/_sdl/navigatorsoverridesdl.cpp",
-        "source_hash": "1ec29149ae987bc5"
+        "source_hash": "9f68b674be7b61df",
+        "port_name": "PortBootCheck2::PortDoStateAction",
+        "port_hash": "f30c2002e2fe4551"
       }
     },
     "src/hitman3/gui/menu/elements/optionsinterfaces.cpp": {
       "ZDefaultButton::Click": {
         "port": "port/hitman3/gui/_sdl/navigatorsoverridesdl.cpp",
-        "source_hash": "f2c8dfe2f6b518cd"
+        "source_hash": "ffa58605fe7e850d",
+        "port_name": "PortDefaultButton::PortClick",
+        "port_hash": "8bc22a346e71610f"
       },
       "ZNewButton::Update": {
         "port": "port/hitman3/gui/_sdl/pcmouseoverridesdl.cpp",
-        "source_hash": "e26ba6dde0d58926"
+        "source_hash": "5b1bfff465112fd2",
+        "port_name": "PortNewButton::PortUpdate",
+        "port_hash": "0a481c2279181cee"
       },
       "ZButtonConfigurationList::Setup": {
         "port": "port/hitman3/gui/_sdl/pcmouseoverridesdl.cpp",
-        "source_hash": "ee68dd5737fedfdc"
+        "source_hash": "b0b6e8fdd914c626",
+        "port_hash": "24db1c1c700c7086"
       }
     },
     "src/hitman3/gui/osd.cpp": {
       "ZOSD::DrawBufferViewUpdate": {
         "port": "port/hitman3/gui/_sdl/osdoverridesdl.cpp",
-        "source_hash": "7c930dbd245bad24"
+        "source_hash": "97bd5bc3585b33b1",
+        "port_hash": "09651f40c96a2f43"
       },
       "ZOSD::UpdateDisguiseBar": {
         "port": "port/hitman3/gui/_sdl/osdmetersoverridesdl.cpp",
-        "source_hash": "f38bc6e7ebd5bc88"
+        "source_hash": "38fe86d53a4d3d6b",
+        "port_hash": "653acf9694a59d27"
       },
       "ZOSD::UpdateVisibilityBar": {
         "port": "port/hitman3/gui/_sdl/osdmetersoverridesdl.cpp",
-        "source_hash": "b56947f279f973cc"
+        "source_hash": "e6a3411c4ea099a7",
+        "port_hash": "c8456a29f5132607"
       },
       "ZOSD::UpdateTension": {
         "port": "port/hitman3/gui/_sdl/osdmetersoverridesdl.cpp",
-        "source_hash": "2f5bb7b10374632c"
+        "source_hash": "8310c5ffd60f28a9",
+        "port_hash": "a072b698fda7dfbf"
       },
       "ZOSD::InitElementPositions": {
         "port": "port/hitman3/gui/_sdl/hudlayoutoverridesdl.cpp",
-        "source_hash": "b306f982a897dd38"
+        "source_hash": "0d7d4ca9f2d7124e",
+        "port_hash": "15ca01a5736acbd4"
       },
       "ZOSD::ActionGetItem": {
         "port": "port/hitman3/gui/_sdl/hudlayoutoverridesdl.cpp",
-        "source_hash": "cc7cfec0623c74cc"
+        "source_hash": "df71a904a3e33c66",
+        "port_hash": "609aa827500312cf"
       },
       "ZOSD::EnableOSDElement": {
         "port": "port/hitman3/gui/_sdl/hudlayoutoverridesdl.cpp",
-        "source_hash": "3b96400354b5df53"
+        "source_hash": "2e83f769c945d224",
+        "port_hash": "0741fc189bf476b5"
       },
       "ZOSD::DrawDisguiseBar": {
         "port": "port/hitman3/gui/_sdl/hudlayoutoverridesdl.cpp",
-        "source_hash": "42c08986c4b482d3"
+        "source_hash": "75946dbd7ac9a11b",
+        "port_hash": "d877471481416c63"
       },
       "ZOSD::SetHitpoints": {
         "port": "port/hitman3/gui/_sdl/hudlayoutoverridesdl.cpp",
-        "source_hash": "50632f6f90b97494"
+        "source_hash": "6a62298a93b5a5b2",
+        "port_hash": "95a727d63a5880e8"
       },
       "ZOSD::PIPTriedToStartUp": {
         "port": "port/hitman3/gui/_sdl/pctuningguioverridesdl.cpp",
-        "source_hash": "16ef15b56f891f3c"
+        "source_hash": "962f355947fbef05",
+        "port_hash": "8fcafc2a51636b38"
       }
     },
     "src/hitman3/gui/zguiinputcontrol.cpp": {
       "GuiControl": {
         "port": "port/hitman3/gui/_sdl/guioverridesdl.cpp",
         "variable": true,
-        "source_hash": "eef97864fa73c775"
+        "source_hash": "eef97864fa73c775",
+        "port_hash": "a55d96700ce28daa"
       }
     },
     "src/hitman3/hitman3/hm3difficultysettings.cpp": {
       "ZHM3DifficultySettings::GetDifficultySettings": {
         "port": "port/hitman3/hitman3/_sdl/difficultyoverridesdl.cpp",
-        "source_hash": "8c5ada0e2e773f33"
+        "source_hash": "357d9490a3464bc7",
+        "port_hash": "56d485a8206a2274"
       }
     },
     "src/hitman3/hitman3/hm3gamedata.cpp": {
       "ZHM3GameData::GiveDefaultWeapons": {
         "port": "port/hitman3/hitman3/_sdl/gamedataoverridesdl.cpp",
-        "source_hash": "3b9446fc22466cae"
+        "source_hash": "1b36ef53d21c3825",
+        "port_hash": "40068f9dac7289de"
       }
     },
     "src/hitman3/levelcontrol/levelcontrolm00.cpp": {
       "ZHM3LevelControlM00::GetLocalisedText": {
         "port": "port/hitman3/levelcontrol/_sdl/levelcontrolm00overridesdl.cpp",
-        "source_hash": "300dd74fef14f4fb"
+        "source_hash": "14516a01b234fadb",
+        "port_hash": "aba3b7ee43615671"
       },
       "ZHM3LevelControlM00::CaseFirstBriefing": {
         "port": "port/hitman3/gui/_sdl/pctuningguioverridesdl.cpp",
-        "source_hash": "62df74839f57c71c"
+        "source_hash": "ca60cface60e6b16",
+        "port_hash": "ddcdd66f19d2cdb7"
       }
     },
     "src/hitman3/levelcontrol/levellinking.cpp": {
       "ZLevelLinking::ReassignButtons": {
         "port": "port/hitman3/gui/_sdl/navigatorsoverridesdl.cpp",
-        "source_hash": "f4027db2d7f2cdcc"
+        "source_hash": "6e2ea63062f678ff",
+        "port_hash": "dd7943e99408fa74"
       }
     },
     "src/engine/drawing/old/zdrawbuffer.cpp": {
       "ZDrawBuffer::DrawSpriteArray": {
         "port": "port/engine/drawing/old/_sdl/drawbufferoverridesdl.cpp",
-        "source_hash": "1f30db0197495641"
+        "source_hash": "3253213d997c5947",
+        "port_hash": "f2a484dd057a9a6e"
       }
     },
     "src/engine/enginedata/enginedatabase.cpp": {
       "ZEngineDataBase::PurgePrimBuffer": {
         "port": "port/engine/enginedata/_sdl/gamedataoverridesdl.cpp",
-        "source_hash": "838b04c8662ed0e7"
+        "source_hash": "2cce57da9f123739",
+        "port_hash": "62435ec194eb3b91"
       }
     },
     "src/engine/geomsextend/zplayer.cpp": {
       "ZPlayer::GetNearestEnemy": {
         "port": "port/hitman3/characters/_sdl/reprisalhandlingsdl.cpp",
-        "source_hash": "61025a745241c2c1"
+        "source_hash": "e5f087d09b99adfa",
+        "port_hash": "0e44afcf847fa304"
       }
     },
     "src/engine/geomsextend/zitem.cpp": {
       "ZItem::ZItem": {
         "port": "port/engine/system/_sdl/diagnosticsoverridesdl.cpp",
-        "source_hash": "97fdbd6495462073"
+        "source_hash": "ae690fc088e7366e",
+        "port_hash": "ff92447d0be87ff5"
       },
       "ZItem::~ZItem": {
         "port": "port/engine/system/_sdl/diagnosticsoverridesdl.cpp",
-        "source_hash": "578e25fe6c4e0bc6"
+        "source_hash": "674615ae34a46f51",
+        "port_name": "PortItem::PortDestruct",
+        "port_hash": "bdd98c22e6e060fb"
       },
       "ZItem::NukeIt": {
         "port": "port/engine/system/_sdl/diagnosticsoverridesdl.cpp",
-        "source_hash": "7a2e20a039360d41"
+        "source_hash": "52353e10d0634b57",
+        "port_hash": "2f590a5100f45347"
       },
       "ZItem::PostLoad": {
         "port": "port/engine/system/_sdl/diagnosticsoverridesdl.cpp",
-        "source_hash": "16a8fd783094c74c"
+        "source_hash": "3a3b25094b3b7ebd",
+        "port_hash": "1d5d276e437f53b7"
       }
     },
     "src/engine/system/poolallocreftab.cpp": {
       "ZPoolAllocLinkSortRefTab::CreateFreeStack": {
         "port": "port/engine/system/_sdl/diagnosticsoverridesdl.cpp",
-        "source_hash": "310bdd13e448e912"
+        "source_hash": "a08a8bc79d3a8d46",
+        "port_hash": "d7d0d23a8d776de5"
       },
       "ZPoolAllocLinkSortRefTab::RemoveFreeStack": {
         "port": "port/engine/system/_sdl/diagnosticsoverridesdl.cpp",
-        "source_hash": "c20bb85913e4707d"
+        "source_hash": "a672ceb9049f0d81",
+        "port_hash": "de73a2c483ceef4a"
       }
     },
     "src/engine/zwindows/xmlinterface/elements/navigators.cpp": {
       "ZOpenWindow::Click": {
         "port": "port/hitman3/gui/_sdl/navigatorsoverridesdl.cpp",
-        "source_hash": "bd98150616311ec1"
+        "source_hash": "8c7c44311e401508",
+        "port_name": "PortOpenWindow::PortClick",
+        "port_hash": "07308af4990d6854"
       }
     },
     "src/hitman3/characters/zhitman3weaponscontrol.cpp": {
       "ZHM3WeaponsControl::WeaponRoundFire": {
         "port": "port/hitman3/characters/_sdl/weaponsoverridesdl.cpp",
-        "source_hash": "dda13a0a1c1b9469"
+        "source_hash": "361bb43449137aca",
+        "port_hash": "8699b928db184fb0"
       },
       "ZHM3WeaponsControl::CheckReloadWeapon": {
         "port": "port/hitman3/characters/_sdl/weaponsoverridesdl.cpp",
-        "source_hash": "0bf17e70ebb9a663"
+        "source_hash": "94b5e25226e0d7e3",
+        "port_hash": "92c380eb86a03fcc"
       }
     },
     "src/hitman3/levelcontrol/levelcontrolbase.cpp": {
       "ZHM3LevelControl::MissionCompleted": {
         "port": "port/hitman3/levelcontrol/_sdl/levelcontroloverridesdl.cpp",
-        "source_hash": "8fd56819ff703383"
+        "source_hash": "9b4480c434a357a3",
+        "port_hash": "0ad83e0d9797efa1"
       },
       "ZHM3LevelControl::MissionFailed": {
         "port": "port/hitman3/levelcontrol/_sdl/levelcontroloverridesdl.cpp",
-        "source_hash": "ba1627d7b082f75e"
+        "source_hash": "7e3117dbcf34eb81",
+        "port_hash": "982df208e49ae3a9"
       },
       "ZHM3LevelControl::CharacterKilled": {
         "port": "port/hitman3/levelcontrol/_sdl/levelcontroloverridesdl.cpp",
-        "source_hash": "b13967b361b0ed5a"
+        "source_hash": "d559719da4216dbe",
+        "port_hash": "7fb213f9749a4a11"
       },
       "ZHM3LevelControl::WeaponUsed": {
         "port": "port/hitman3/levelcontrol/_sdl/levelcontroloverridesdl.cpp",
-        "source_hash": "578366991177e3af"
+        "source_hash": "ad8e07a1d9db3b11",
+        "port_hash": "10c25f215b9c08c9"
       },
       "ZHM3LevelControl::PostInit2": {
         "port": "port/hitman3/levelcontrol/_sdl/levelcontroloverridesdl.cpp",
-        "source_hash": "69b2c7a77f22d97e"
+        "source_hash": "fffbdbcc90995c10",
+        "port_hash": "6354528c8883b372"
       },
       "ZHM3LevelControl::IncBodiesFound": {
         "port": "port/hitman3/characters/_sdl/eventsoverridesdl.cpp",
-        "source_hash": "94bb6ff9cbdf77c5"
+        "source_hash": "3a7bd0362002ab5e",
+        "port_hash": "8b2d948b8cb0211d"
       }
     },
     "src/engine/fysix/ragdoll.cpp": {
       "CRagdoll2::Activate": {
         "port": "port/engine/fysix/_sdl/ragdolloverridesdl.cpp",
-        "source_hash": "6f405f3c654990ef"
+        "source_hash": "848501caf99bb27a",
+        "port_hash": "70b02a8e3be32eae"
       },
       "CRagdoll2::Move": {
         "port": "port/engine/fysix/_sdl/ragdolloverridesdl.cpp",
-        "source_hash": "b7d20d84195454f3"
+        "source_hash": "9decaccf88a0d990",
+        "port_hash": "80c4538505746d38"
       },
       "ZRagdollContainer::ZRagdollContainer": {
         "port": "port/engine/fysix/_sdl/ragdolloverridesdl.cpp",
-        "source_hash": "e382ba0d5b725f10"
+        "source_hash": "3825fc0375dce6ae",
+        "port_hash": "ab91c2a8b1659b38"
       },
       "ZRagdollContainer::MaxNumberOfRagdolls": {
         "port": "port/engine/fysix/_sdl/ragdolloverridesdl.cpp",
-        "source_hash": "bc94310d9d5dd2ff"
+        "source_hash": "3eac86b75d6225d8",
+        "port_hash": "a8895ef40e3a8964"
       },
       "ZRagdollContainer::DeactivateRagdoll": {
         "port": "port/engine/fysix/_sdl/ragdolloverridesdl.cpp",
-        "source_hash": "1f76b4c89e1aa24f"
+        "source_hash": "64b3ac605bf1efbf",
+        "port_hash": "477617b1a2febe46"
       }
     },
     "src/engine/fysix/particle.cpp": {
       "ConstrainedParticleSystem::MoveRagdoll": {
         "port": "port/engine/fysix/_sdl/ragdolloverridesdl.cpp",
-        "source_hash": "99e6ede08f8e6dae"
+        "source_hash": "db24e149ba4ecc87",
+        "port_hash": "d5ec7df2552517fe"
       }
     },
     "src/engine/fysix/rigidbody.cpp": {
       "CRigidBody::Setup2": {
         "port": "port/engine/fysix/_sdl/rigidbodyoverridesdl.cpp",
-        "source_hash": "4951b578fb31918e"
+        "source_hash": "933d47640e99fbfd",
+        "port_hash": "4cf524cf8544a5cc"
       },
       "CRigidBody::AddVertex": {
         "port": "port/engine/fysix/_sdl/rigidbodyoverridesdl.cpp",
-        "source_hash": "2650869e77c40074"
+        "source_hash": "f168e3dbafbfcc5d",
+        "port_hash": "dcb08b1b972c883c"
       },
       "CRigidBody::GetVertices": {
         "port": "port/engine/fysix/_sdl/rigidbodyoverridesdl.cpp",
-        "source_hash": "58638113b23b41f0"
+        "source_hash": "3524d82eaf4de44a",
+        "port_hash": "c944a05e49cf2189"
       },
       "CRigidBody::FrameUpdate": {
         "port": "port/engine/fysix/_sdl/rigidbodyoverridesdl.cpp",
-        "source_hash": "1b546b4f02a2cb42"
+        "source_hash": "2532aec420d7b4f2",
+        "port_hash": "aa7dcafdc4a8a8b6"
       },
       "CRigidBody::Move": {
         "port": "port/engine/fysix/_sdl/rigidbodyoverridesdl.cpp",
-        "source_hash": "10c7a02130e60b13"
+        "source_hash": "79eafbdc8de6baa6",
+        "port_hash": "f6ba4bb17f3585dc"
       },
       "CRigidBody::AddVertices": {
         "port": "port/engine/fysix/_sdl/rigidbodyoverridesdl.cpp",
-        "source_hash": "d197b77b98257ee8"
+        "source_hash": "5d3f8e49a0b333ac",
+        "port_hash": "af896165be0b0488"
       }
     },
     "src/engine/fysix/cloth.cpp": {
       "ZCloth::DrawIt": {
         "port": "port/engine/fysix/_sdl/clothoverridesdl.cpp",
-        "source_hash": "0035e12f68c823e3"
+        "source_hash": "68f410de17bf1ba7",
+        "port_hash": "db020d2663d6f1c4"
       }
     },
     "src/engine/geomsbase/zenvironment.cpp": {
       "ZENVIRONMENT::ClassInit": {
         "port": "port/engine/geomsbase/_sdl/environmentoverridesdl.cpp",
-        "source_hash": "a6c12cd5a2c58435"
+        "source_hash": "97e2d2bb007182cb",
+        "port_hash": "9fffb38e3ad829d4"
       }
     },
     "src/engine/geomsbase/zprojectmarks.cpp": {
       "ZBloodSplatters::ClassFrameUpdate": {
         "port": "port/engine/geomsbase/_sdl/bloodoverridesdl.cpp",
-        "source_hash": "40e3d8caade18c1e"
+        "source_hash": "8f76b244a7244b27",
+        "port_hash": "f022180e7fcbab56"
       }
     },
     "src/hitman3/gui/ingamemap.cpp": {
       "CIngameMap::FrameUpdate": {
         "port": "port/hitman3/gui/_sdl/ingamemapoverridesdl.cpp",
-        "source_hash": "f643df0a764ddcec"
+        "source_hash": "560f8a0d2cf40e53",
+        "port_hash": "2d3b30800e1d50b7"
       },
       "CIngameMap::UpdateMapPosition": {
         "port": "port/hitman3/gui/_sdl/ingamemapoverridesdl.cpp",
-        "source_hash": "629af3dbb27829e4"
+        "source_hash": "f3f74b26e10c6a0e",
+        "port_hash": "7fc826ea460a5ee9"
       },
       "CIngameMap::UpdateIconPositions": {
         "port": "port/hitman3/gui/_sdl/ingamemapoverridesdl.cpp",
-        "source_hash": "6f06d4d29bb275e6"
+        "source_hash": "67f65313e33a7292",
+        "port_hash": "89695a59b8042337"
       },
       "CMapIconDraw::DrawText": {
         "port": "port/hitman3/gui/_sdl/ingamemapoverridesdl.cpp",
-        "source_hash": "ed38dd0c444a91e0"
+        "source_hash": "a6fcd708b19b8644",
+        "port_hash": "4dd432673493b8e4"
       }
     },
     "src/hitman3/camera/hm3camerabase.cpp": {
       "ZHM3CameraBase::AddPoseOffset": {
         "port": "port/hitman3/camera/_sdl/poseoffsetoverridesdl.cpp",
-        "source_hash": "12b7ce412e5a4283"
+        "source_hash": "964fae710ae2617f",
+        "port_hash": "316eda2045a3e514"
       }
     },
     "src/hitman3/camera/hm3camera1stperson.cpp": {
       "ZHM3Camera1stPerson::AddPoseOffset": {
         "port": "port/hitman3/camera/_sdl/poseoffsetoverridesdl.cpp",
-        "source_hash": "47fab80af2d5d2bd"
+        "source_hash": "8f2edf0e6aef07ee",
+        "port_hash": "b66c23879269991f"
       }
     },
     "src/hitman3/characters/hm3actor.cpp": {
       "ZHM3Actor::ClassFrameUpdate": {
         "port": "port/hitman3/characters/_sdl/actorframerateoverridesdl.cpp",
-        "source_hash": "f628c7968afdea05"
+        "source_hash": "f5437436aca85b85",
+        "port_hash": "e30aca6b46e282e7"
       },
       "ZHM3Actor::ManageDamage": {
         "port": "port/hitman3/characters/_sdl/eventsoverridesdl.cpp",
-        "source_hash": "d9f3f2f2bcfbb98b"
+        "source_hash": "411c9dcb291e15b6",
+        "port_hash": "911cc2194e0cd79f"
       },
       "ZHM3Actor::TakeDamage": {
         "port": "port/hitman3/characters/_sdl/eventsoverridesdl.cpp",
-        "source_hash": "12185c7de6ccf9e2"
+        "source_hash": "a00280947a222c90",
+        "port_hash": "adbff2dec116e101"
       },
       "ZHM3Actor::PickupItem": {
         "port": "port/hitman3/characters/_sdl/pickupoverridesdl.cpp",
-        "source_hash": "5051f57ab8493957"
+        "source_hash": "db4d58ebdbea1f02",
+        "port_hash": "66c7147df64bb072"
       }
     },
     "src/hitman3/characters/zhitman3.cpp": {
       "ZHitman3::UpdateActorAimOffset": {
         "port": "port/hitman3/characters/_sdl/actorframerateoverridesdl.cpp",
-        "source_hash": "c59840421e65672c"
+        "source_hash": "afd368e4787853f6",
+        "port_hash": "dc45537a3276cb54"
       },
       "ZHitman3::IsItemActionInRange": {
         "port": "port/hitman3/characters/_sdl/pcfixesoverridesdl.cpp",
-        "source_hash": "9178f22adc3e559e"
+        "source_hash": "73cd5574646b2ad1",
+        "port_hash": "8b0c3034347820c1"
       },
       "ZHitman3::CanPullOutFromInventory": {
         "port": "port/hitman3/characters/_sdl/pcfixesoverridesdl.cpp",
-        "source_hash": "38e29baf9f0a0a2b"
+        "source_hash": "ce73609b79efdc5a",
+        "port_hash": "304d97b743361dbc"
       },
       "ZHitman3::CanUnpackSniper": {
         "port": "port/hitman3/characters/_sdl/pcfixesoverridesdl.cpp",
-        "source_hash": "b5947c910bc06796"
+        "source_hash": "ac24e05970860633",
+        "port_hash": "b343bb8005335b8a"
       },
       "ZHitman3::LocalStateIK": {
         "port": "port/hitman3/characters/_sdl/pctuningoverridesdl.cpp",
-        "source_hash": "9d03cacd0a2548d6"
+        "source_hash": "fc29bf14b98e7d0e",
+        "port_hash": "f0ff27024e4e144f"
       },
       "ZHitman3::IsAutoAimEnabled": {
         "port": "port/hitman3/characters/_sdl/weaponsoverridesdl.cpp",
-        "source_hash": "04d64eed912df440"
+        "source_hash": "264aef537a4389be",
+        "port_hash": "b3f0297a466a888a"
       },
       "ZHitman3::UpdateDeathSequence": {
         "port": "port/hitman3/characters/_sdl/reprisaloverridesdl.cpp",
-        "source_hash": "9f741f018ee2477d"
+        "source_hash": "ba11087459a95425",
+        "port_hash": "fd44231497183d84"
       },
       "ZHitman3::UpdateBloodTrails": {
         "port": "port/hitman3/characters/_sdl/reprisaloverridesdl.cpp",
-        "source_hash": "6d36b777c8995a25"
+        "source_hash": "039193503ccc7cef",
+        "port_hash": "dc14c7360017af09"
       },
       "ZHitman3::OnZHM3Damage": {
         "port": "port/hitman3/characters/_sdl/eventsoverridesdl.cpp",
-        "source_hash": "c1ee5d393fc4d7b7"
+        "source_hash": "12f8049219a9eeae",
+        "port_hash": "3c334adc1b18f26a"
       },
       "ZHitman3::OnProjectileHit": {
         "port": "port/hitman3/characters/_sdl/eventsoverridesdl.cpp",
-        "source_hash": "6747af19aeb8d535"
+        "source_hash": "9433e5b4a9b3189a",
+        "port_hash": "1f5b32235c14a92e"
       },
       "ZHitman3::TakeDamageBase": {
         "port": "port/hitman3/characters/_sdl/eventsoverridesdl.cpp",
-        "source_hash": "f9eb78c5cd31808c"
+        "source_hash": "35a66ff3c0330bd4",
+        "port_hash": "145da7124f306c12"
       },
       "ZHitman3::ActionChangeUsingClothbundle": {
         "port": "port/hitman3/characters/_sdl/pickupoverridesdl.cpp",
-        "source_hash": "b877dd65965fdb15"
+        "source_hash": "b0770151702300da",
+        "port_hash": "ae10e0f87285a09d"
       },
       "ZHitman3::ActionChangeUsingBody": {
         "port": "port/hitman3/characters/_sdl/pickupoverridesdl.cpp",
-        "source_hash": "663e625fbb43d771"
+        "source_hash": "a2e99872a4ef32f4",
+        "port_hash": "8afae2a48638b3ee"
       }
     },
     "src/hitman3/levelcontrol/levelcontrolm13.cpp": {
       "ZHM3LevelControlM13::FrameUpdate": {
         "port": "port/hitman3/levelcontrol/_sdl/levelcontrolm13overridesdl.cpp",
-        "source_hash": "244fe7e92a62c66e"
+        "source_hash": "8272637b594c793f",
+        "port_hash": "5330bde2ac1f084d"
       }
     },
     "src/engine/zwindows/zttfont.cpp": {
       "ZTTFONT::GetCharInfo": {
         "port": "port/engine/zwindows/_sdl/zttfontoverridesdl.cpp",
-        "source_hash": "e750cd7ed1786f0a"
+        "source_hash": "149121294108d445",
+        "port_hash": "b84c402d291e69d9"
       }
     },
     "src/hitman3/levelcontrol/levelcontrolm05.cpp": {
       "ZHM3LevelControlM05::Init2": {
         "port": "port/hitman3/levelcontrol/_sdl/levelcontrolm05overridesdl.cpp",
-        "source_hash": "b08cf1d28cf5cfab"
+        "source_hash": "75e3b18f93a80453",
+        "port_hash": "fbc9468e8fa2ceaf"
       },
       "ZHM3LevelControlM05::OpenGarage": {
         "port": "port/hitman3/levelcontrol/_sdl/levelcontrolm05overridesdl.cpp",
-        "source_hash": "81cfad919b70211a"
+        "source_hash": "2c7f15ccba10199f",
+        "port_hash": "94802eb324a17d2f"
       },
       "ZHM3LevelControlM05::CloseGarage": {
         "port": "port/hitman3/levelcontrol/_sdl/levelcontrolm05overridesdl.cpp",
-        "source_hash": "64db4938beb36bd0"
+        "source_hash": "1f39a45f7f806e3c",
+        "port_hash": "f7b0e10b1f156c98"
       }
     },
     "src/engine/zwindows/xmlinterface/system/defaultoptions.cpp": {
       "ZDefaultOptions::Init": {
         "port": "port/engine/zwindows/xmlinterface/system/_sdl/defaultoptionsoverridesdl.cpp",
-        "source_hash": "69a0bbfa85ec6df0"
+        "source_hash": "c9b6d5d9805a3b1e",
+        "port_hash": "d2bfea401c09965c"
       },
       "ZDefaultOptions::GetOption": {
         "port": "port/engine/zwindows/xmlinterface/system/_sdl/defaultoptionsoverridesdl.cpp",
-        "source_hash": "05d04e9da023b485"
+        "source_hash": "53025764d0c99a35",
+        "port_hash": "3db5fd2cc963013d"
       },
       "ZDefaultOptions::GetOptionValue": {
         "port": "port/engine/zwindows/xmlinterface/system/_sdl/defaultoptionsoverridesdl.cpp",
-        "source_hash": "83fa868b709151cf"
+        "source_hash": "2fe719ec7df503b5",
+        "port_hash": "956b847a9800e516"
       },
       "ZDefaultOptions::SetOptionValue": {
         "port": "port/engine/zwindows/xmlinterface/system/_sdl/defaultoptionsoverridesdl.cpp",
-        "source_hash": "495b75bb45c6534b"
+        "source_hash": "6a144027dad9c415",
+        "port_hash": "4002886e6b3d9515"
       },
       "ZDefaultOptions::SetOption": {
         "port": "port/engine/zwindows/xmlinterface/system/_sdl/defaultoptionsoverridesdl.cpp",
-        "source_hash": "e70aa16fb5a0e175"
+        "source_hash": "5f0cdef930d7d1c5",
+        "port_hash": "47fe80f5e39341d9"
       }
     },
     "src/common/zstl/zstlstring.cpp": {
       "zstring::to_upper": {
         "port": "port/engine/zstdlib/_sdl/zstringoverridesdl.cpp",
-        "source_hash": "0dddd4185cfb8a17"
+        "source_hash": "051827e874cfe542",
+        "port_hash": "eb198b88de81f2f3"
       }
     },
     "src/engine/geomsbase/zsndobj.cpp": {
       "ZSoundObject::GetCurrentRoom": {
         "port": "port/engine/audio/soundengine/_sdl/soundroomoverridesdl.cpp",
-        "source_hash": "b1b693030e4f555f"
+        "source_hash": "a280e1b4c9b94b3d",
+        "port_hash": "d956f4562d855ec6"
       }
     },
     "src/engine/drawing/watermanager.cpp": {
       "ZWaterManager::FrameUpdate": {
         "port": "port/engine/drawing/_sdl/wateroverridesdl.cpp",
-        "source_hash": "8ad95bb731b81cde"
+        "source_hash": "7561c910ca410761",
+        "port_hash": "820e08bbef465346"
       }
     },
     "src/engine/enginedata/locale.cpp": {
       "ResourceCollection::LoadFile": {
         "port": "port/engine/enginedata/_sdl/localeoverridesdl.cpp",
-        "source_hash": "43353e57399c1b65"
+        "source_hash": "9646bfb146811b55",
+        "port_hash": "333476e682d54e1f"
       },
       "ResourceCollection::Lookup": {
         "port": "port/engine/enginedata/_sdl/localeoverridesdl.cpp",
-        "source_hash": "123fc4d4789ee202"
+        "source_hash": "dbf2f4492ad7d407",
+        "port_hash": "7b4345ca2b88803a"
       }
     },
     "src/hitman3/gui/menu/elements/briefingmenu.cpp": {
       "ZHM3Objectives::Setup": {
         "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
-        "source_hash": "581107129043b5f0"
+        "source_hash": "eb0978692a1088cd",
+        "port_name": "PortHM3Objectives::PortSetup",
+        "port_hash": "e9c6262bf8498e89"
       },
       "ZHM3ObjectivesBrief::Setup": {
         "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
-        "source_hash": "76697f3a361c2037"
+        "source_hash": "93a6037d21f96dc8",
+        "port_name": "PortHM3ObjectivesBrief::PortSetup",
+        "port_hash": "1ef17db3dcd8a7c0"
       },
       "ZHM3InfoList::Setup": {
         "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
-        "source_hash": "601aba52872c191d"
+        "source_hash": "c7ba4476d5d8ae8a",
+        "port_hash": "53af68be538e1876"
       },
       "ZHM3TrainingPrev::Click": {
         "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
-        "source_hash": "1379604480bc8694"
+        "source_hash": "32f5425bba51a9b7",
+        "port_hash": "dccfeecbefdd4fdb"
       },
       "ZHM3TrainingNext::Click": {
         "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
-        "source_hash": "be8f0788a3df4d4f"
+        "source_hash": "ffdd73f0d9c16d2f",
+        "port_hash": "2f2b2fc377ff499f"
       }
     },
     "src/hitman3/gui/menu/elements/inventorymenu.cpp": {
       "ZHM3InventoryMenu::UpdateItemInfo": {
         "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
-        "source_hash": "e6277451db839f74"
+        "source_hash": "6356d8cd7aab3953",
+        "port_hash": "5f98ba084df81ee3"
       }
     },
     "src/engine/zwindows/xmlinterface/elements/xmlslider.cpp": {
       "ZGUISlider::SetValue": {
         "port": "port/engine/zwindows/xmlinterface/elements/_sdl/slideroverridesdl.cpp",
-        "source_hash": "fe8081650cb374b3"
+        "source_hash": "9ce804cd4bef44b5",
+        "port_name": "PortGUISlider::PortSetValue",
+        "port_hash": "ceb34f6dcbcfafeb"
       },
       "ZGUISlider::readParams": {
         "port": "port/engine/zwindows/xmlinterface/elements/_sdl/slideroverridesdl.cpp",
-        "source_hash": "77ceaeca7e545bc0"
+        "source_hash": "e1fcde3fff720ffa",
+        "port_hash": "0ed55a79c7030c7e"
       }
     },
     "src/hitman3/gui/menu/elements/weapondetails.cpp": {
       "ZWeaponDetails::Update": {
         "port": "port/hitman3/gui/_sdl/pcmouseoverridesdl.cpp",
-        "source_hash": "c4169f57f6610c01"
+        "source_hash": "25849f1d28ce3fb0",
+        "port_hash": "2e73af8895417ff5"
       }
     },
     "src/hitman3/gui/menu/elements/weaponselector.cpp": {
       "ZWeaponSelector::SetupGraphics": {
         "port": "port/hitman3/gui/_sdl/pcmouseoverridesdl.cpp",
-        "source_hash": "da7855e4ac03098e"
+        "source_hash": "15956ab2b0f79c1f",
+        "port_hash": "156176bb5855b459"
       },
       "ZWeaponSelector::Update": {
         "port": "port/hitman3/gui/_sdl/pcmouseoverridesdl.cpp",
-        "source_hash": "97d244d6954633ae"
+        "source_hash": "032ab686eed8622e",
+        "port_hash": "c2da702d26ea9f1f"
       }
     },
     "src/hitman3/gui/menu/elements/weaponupgradeselector.cpp": {
       "ZUpgradeSelector::Setup": {
         "port": "port/hitman3/gui/_sdl/pcmouseoverridesdl.cpp",
-        "source_hash": "bc2f3d730d72345b"
+        "source_hash": "e9d1f240a9fade08",
+        "port_hash": "ef2bb3eb17f2200f"
       },
       "ZUpgradeSelector::Click": {
         "port": "port/hitman3/gui/_sdl/pcmouseoverridesdl.cpp",
-        "source_hash": "6a3ca1894849c040"
+        "source_hash": "f266e9f86158cc64",
+        "port_hash": "245c072dea746a10"
       }
     },
     "src/engine/zwindows/xmlinterface/elements/navigator.cpp": {
       "ZNavigator::readParams": {
         "port": "port/hitman3/gui/_sdl/pcmouseoverridesdl.cpp",
-        "source_hash": "2247e71b6fb60d3d"
+        "source_hash": "322f05bdbc6448d1",
+        "port_hash": "c92009659afef9fb"
       }
     },
     "src/hitman3/background/hitmanguide.cpp": {
       "ZHM3HitmanMovementGuide::InitializeClimbWindowGuide": {
         "port": "port/hitman3/characters/_sdl/pctuningoverridesdl.cpp",
-        "source_hash": "966d27ebce42e76b"
+        "source_hash": "7fbb5994ffb13215",
+        "port_hash": "9ef524c47966aadb"
       }
     },
     "src/hitman3/characters/zhitman3movement.cpp": {
       "ZHM3MovementClimbThroughWindow::GotControl": {
         "port": "port/hitman3/characters/_sdl/pctuningoverridesdl.cpp",
-        "source_hash": "425513bcc1f779e5"
+        "source_hash": "d4c15829247a45e3",
+        "port_hash": "094a4961483b74d0"
       },
       "ZHM3MovementClimbThroughWindow::TerminateControl": {
         "port": "port/hitman3/characters/_sdl/pctuningoverridesdl.cpp",
-        "source_hash": "1dc2e969ceb14af5"
+        "source_hash": "849a6b778ff319aa",
+        "port_hash": "3998875c3840df97"
       }
     },
     "src/hitman3/characters/hm3weapons.cpp": {
       "ZLaserAim::DrawBufferViewUpdate": {
         "port": "port/hitman3/characters/_sdl/pctuningoverridesdl.cpp",
-        "source_hash": "c5284f5a663434f8"
+        "source_hash": "ad96aaee51bf1954",
+        "port_hash": "97ac67199318d2d5"
       }
     },
     "src/hitman3/camera/hm3camera.cpp": {
       "ZHM3Camera::ActivateCurrentCameraMode": {
         "port": "port/hitman3/camera/_sdl/pctuningcameraoverridesdl.cpp",
-        "source_hash": "bc73a163018094e5"
+        "source_hash": "edd054c96b72f457",
+        "port_hash": "791b1403817ab74a"
       },
       "ZHM3Camera::DeactivateCurrentCameraMode": {
         "port": "port/hitman3/camera/_sdl/pctuningcameraoverridesdl.cpp",
-        "source_hash": "b7effd9bfed07202"
+        "source_hash": "b8637086ef7ef232",
+        "port_hash": "667a7786c3d00fde"
       }
     },
     "src/hitman3/gui/statisticsscreen.cpp": {
       "ZStatisticsTest::ControlMoveSmooth": {
         "port": "port/hitman3/gui/_sdl/pctuningguioverridesdl.cpp",
-        "source_hash": "0e23837d0596c5aa"
+        "source_hash": "7c8239b1465718ad",
+        "port_hash": "a3dba172e05bc752"
       }
     },
     "src/engine/drawing/renderstaticshadowsampling.cpp": {
       "ComputeStaticShadowMultiplier": {
         "port": "port/engine/drawing/_sdl/staticshadowoverridesdl.cpp",
-        "source_hash": "959d0d6292593f1c"
+        "source_hash": "d84ba4224975a9e3",
+        "port_hash": "65f7c2e83e46fe90"
       }
     },
     "src/engine/audio/soundengine/soundgraph.cpp": {
       "ZSoundGraph::TestRooms": {
         "port": "port/engine/audio/soundengine/_sdl/soundgraphoverridesdl.cpp",
         "signature": "uint32 lId1, uint32 lId2, bool bProbe",
-        "source_hash": "270be668e21bb3b5"
+        "source_hash": "d2d9799ab0f26c08",
+        "port_hash": "2d98bbda1a65e3e7"
       },
       "ZSoundGraph::TestRooms#2": {
         "port": "port/engine/audio/soundengine/_sdl/soundgraphoverridesdl.cpp",
         "signature": "float *vListenerPos",
-        "source_hash": "ebe87d6978d74975"
+        "source_hash": "7721fb3621564d29",
+        "port_hash": "bae13947e8750411"
       }
     },
     "src/engine/audio/soundengine/sound.cpp": {
       "ZDllSound::GetMapping": {
         "port": "port/engine/audio/soundengine/_sdl/soundmappingoverridesdl.cpp",
-        "source_hash": "019ced2f72b6e406"
+        "source_hash": "06fb1509ead79778",
+        "port_hash": "522e7a2ee35496a3"
       }
     },
     "src/engine/zwindows/xmlinterface/windows/windowinterface.cpp": {
       "IWindowInterface::OpenWindow": {
         "port": "port/engine/zwindows/xmlinterface/windows/_sdl/windowinterfaceoverridesdl.cpp",
-        "source_hash": "03915b51c5f510d0"
+        "source_hash": "e20af65cfe0da6ba",
+        "port_hash": "dbcc034df75d3b95"
       }
     },
     "src/engine/zwindows/xmlinterface/system/resourcemanager.cpp": {
       "ZResourceManager::SetupResourceGroups": {
         "port": "port/engine/zwindows/xmlinterface/system/_sdl/resourcemanageroverridesdl.cpp",
-        "source_hash": "16e47092495ce4eb"
+        "source_hash": "34ed3fae306e217a",
+        "port_hash": "74d38ed05016d8ee"
       }
     },
     "src/engine/ScriptInterfaces/list.si.cpp": {
       "Zlist__Getref": {
         "port": "port/engine/ScriptInterfaces/_sdl/listoverridesdl.cpp",
-        "source_hash": "adc1fe1cbab9929f"
+        "source_hash": "32913fe685bebc05",
+        "port_hash": "3b505f9a0b5f3657"
       }
     },
     "src/hitman3/gui/menu/elements/textcredits.cpp": {
       "ZTextCredits::Update": {
         "port": "port/hitman3/gui/_sdl/textcreditsoverridesdl.cpp",
-        "source_hash": "8b3ab321c872a082"
+        "source_hash": "75a74399b0b441bb",
+        "port_hash": "25c0da6e33b71c8c"
       },
       "ZTextCredits::ReleaseResources": {
         "port": "port/hitman3/gui/_sdl/textcreditsoverridesdl.cpp",
-        "source_hash": "9722b52070560139"
+        "source_hash": "b8f685d3b6dda9ce",
+        "port_hash": "71a9e40e26eb586b"
       }
     },
     "src/engine/collision/quadtree.cpp": {
       "CQuadtree::Move": {
         "port": "port/engine/collision/_sdl/quadtreeoverridesdl.cpp",
         "signature": "LV3p pMin, LV3p pMax",
-        "source_hash": "bbb015a0186be364"
+        "source_hash": "432f8fd992baf5e2",
+        "port_hash": "abf15a1313017bfc"
       }
     },
     "src/engine/collision/old/zcollisionbaseold.cpp": {
       "ZCollisionBase::FindMaterialDescriptor": {
         "port": "port/engine/collision/_sdl/collisionoverridesdl.cpp",
-        "source_hash": "933ff49bc8471171"
+        "source_hash": "01a28ff1ee7d5f8a",
+        "port_hash": "cc490d438a2c61d0"
       }
     },
     "src/engine/zwindows/interface.cpp": {
       "ZWINOBJ::CalcPosScale": {
         "port": "port/engine/zwindows/_sdl/interfaceoverridesdl.cpp",
-        "source_hash": "0c8a0603416c2a7b"
+        "source_hash": "f7e8a64f32a2b339",
+        "port_hash": "78ff2ac5712b6c94"
       }
     },
     "src/hitman3/characters/zhitman3actions.cpp": {
       "ZHitmanActionStrangulate::Update": {
         "port": "port/hitman3/characters/_sdl/strangleoverridesdl.cpp",
-        "source_hash": "d891fd273b6eba5c"
+        "source_hash": "509afeacc276110a",
+        "port_hash": "72d02fd5055c624f"
       },
       "ZHitmanActionThrowItem::Update": {
         "port": "port/hitman3/characters/_sdl/throwoverridesdl.cpp",
-        "source_hash": "4289bef776a3ae37"
+        "source_hash": "85e5462c506cfa52",
+        "port_hash": "9a41c40a1184fcb3"
       }
     },
     "src/hitman3/camera/hm3cameraconsole.cpp": {
       "ZHM3CameraConsole::UpdateCameraPosition": {
         "port": "port/hitman3/camera/_sdl/poseoffsetoverridesdl.cpp",
-        "source_hash": "d8a54e08b44e46b2"
+        "source_hash": "c272355b7b749809",
+        "port_hash": "aaf7ebf374eb0bb9"
       }
     },
     "src/engine/boids/boidsystem/boidsystem.cpp": {
       "ZBoidSystem::FrameUpdate": {
         "port": "port/engine/boids/_sdl/boidsystemoverridesdl.cpp",
-        "source_hash": "2233fc7fb82aa59c"
+        "source_hash": "70d6319a72a160ea",
+        "port_hash": "d8f04aac45f79210"
       }
     },
     "src/hitman3/background/clothtracker.cpp": {
       "ZClothTracker::FrameUpdate": {
         "port": "port/hitman3/background/_sdl/clothtrackeroverridesdl.cpp",
-        "source_hash": "432e48a7f23c88f1"
+        "source_hash": "8e9ecc84151e2b9d",
+        "port_hash": "84a654d1fc228bf3"
       }
     },
     "src/engine/pathfinder4/pf4runtime.cpp": {
       "PF4RunTime::ZData::FindPath": {
         "port": "port/engine/pathfinder4/_sdl/pathoverridesdl.cpp",
-        "source_hash": "5b3408361b0d916e",
-        "signature": "PF4::ZPathRequest *request"
+        "source_hash": "f9bd6265041da94e",
+        "signature": "PF4::ZPathRequest *request",
+        "port_hash": "68b513a4f5703bb2"
       },
       "PF4RunTime::ZData::RemapDoorRefs": {
         "port": "port/engine/pathfinder4/_sdl/pathoverridesdl.cpp",
-        "source_hash": "16149d79bc4301b6"
+        "source_hash": "56c72b91f191f77e",
+        "port_hash": "33b8ad9150eef4f1"
       }
+    }
+  },
+  "native": {
+    "engine/drawing/old/_ps2/BoneMatFixPS2.cpp": {
+      "source_hash": "210ede21feefe0bd",
+      "port_hash": "9d0abf469ff9a42e"
+    },
+    "engine/drawing/old/_ps2/BoneMatFixPS2.h": {
+      "source_hash": "3bc2503615664cf3",
+      "port_hash": "ab35692d126b3e89"
+    },
+    "engine/drawing/old/_ps2/BoneParentMatPS2.cpp": {
+      "source_hash": "bf710034fd283a41",
+      "port_hash": "0c9bedf27db5224a"
+    },
+    "engine/drawing/old/_ps2/BoneParentMatPS2.h": {
+      "source_hash": "5fd1130c709ee887",
+      "port_hash": "99d82fba68f157ae"
+    },
+    "engine/drawing/old/_ps2/calclightdot3.cpp": {
+      "source_hash": "635aab8f64ce0315",
+      "port_hash": "c75dfaa4ee25f60e"
+    },
+    "engine/drawing/old/_ps2/spherechecks.cpp": {
+      "source_hash": "174699f197f43aad",
+      "port_hash": "947fda71782cf305"
+    },
+    "engine/drawing/old/_ps2/spherechecks.h": {
+      "source_hash": "f466bd4ed07f4938",
+      "port_hash": "b8bd17f00ed76079"
+    },
+    "engine/drawing/old/_ps2/zolddrawps2.cpp": {
+      "source_hash": "f0270fd640378952",
+      "port_hash": "9c399733d43fa680"
+    },
+    "engine/drawing/old/_ps2/zoldviewps2.cpp": {
+      "source_hash": "1a37b37894930f86",
+      "port_hash": "5a84ab76f0a112da"
+    },
+    "engine/system/_ps2/addscaled.h": {
+      "source_hash": "be12e7bb5a4b1e6f",
+      "port_hash": "48f17262b658cdfc"
+    },
+    "engine/system/_ps2/cross.h": {
+      "source_hash": "31b2a305739d7286",
+      "port_hash": "bcb4e352b198bed7"
+    },
+    "engine/system/_ps2/dot.h": {
+      "source_hash": "b4ae402e75b96930",
+      "port_hash": "0943e3655e1e0e82"
+    },
+    "engine/system/_ps2/exit.h": {
+      "source_hash": "7ebab552a1e67f6c",
+      "port_hash": "4ca71999ecd231f7"
+    },
+    "engine/system/_ps2/floatingregisters.h": {
+      "source_hash": "6fdc5351a584e7e9",
+      "port_hash": "df501207316508ff"
+    },
+    "engine/system/_ps2/interrupts.h": {
+      "source_hash": "4b3aa218e0fc72d9",
+      "port_hash": "312aadea56fea1ce"
+    },
+    "engine/system/_ps2/leadingbits.h": {
+      "source_hash": "304f2ea698839c32",
+      "port_hash": "9d2732424b1ff5d8"
+    },
+    "engine/system/_ps2/mmi.h": {
+      "source_hash": "a535c8126bba486d",
+      "port_hash": "530fd8ed149d5ba5"
+    },
+    "engine/system/_ps2/packunitcolor.h": {
+      "source_hash": "b64c141cd0a0368f",
+      "port_hash": "2d9c1e150781031d"
+    },
+    "engine/system/_ps2/prefetch.h": {
+      "source_hash": "b83c9d71845e7708",
+      "port_hash": "84985119289caeae"
+    },
+    "engine/system/_ps2/stackpointer.h": {
+      "source_hash": "bd1aa65babd7cf1b",
+      "port_hash": "950d2e691a0b7680"
+    },
+    "engine/system/_ps2/uncached.h": {
+      "source_hash": "f6ffeb19d80681da",
+      "port_hash": "bbdd4a289ca7525d"
+    },
+    "engine/system/_ps2/vu0wait.h": {
+      "source_hash": "f441dd095e005a47",
+      "port_hash": "cc313da0706c04ca"
+    },
+    "engine/system/abs.h": {
+      "source_hash": "2bf798e826425862",
+      "port_hash": "3ecafd75cfe53db1"
+    },
+    "engine/system/debugbreak.h": {
+      "source_hash": "a6102719ad85fc2f",
+      "port_hash": "0ec5c50a79ba8e79"
+    },
+    "engine/system/minmax.h": {
+      "source_hash": "8d6cc7920c069f83",
+      "port_hash": "22b221d131edb969"
+    },
+    "engine/system/sqrt.h": {
+      "source_hash": "0f9de9d028e0771b",
+      "port_hash": "c37e95d12ff10d9e"
+    },
+    "engine/system/sync.h": {
+      "source_hash": "154f979c7cbc3c5d",
+      "port_hash": "dc11f244381cae31"
+    },
+    "engine/zstdlib/_ps2/ps2_optimize.h": {
+      "source_hash": "63e604e007854bbb",
+      "port_hash": "a7aa56da6e59aa94"
+    },
+    "openblood/crt.h": {
+      "source_hash": "8fd216b1089737bf",
+      "port_hash": "dd92c376a824b31a"
+    },
+    "openblood/layout.h": {
+      "source_hash": "d4ca031b54219a9b",
+      "port_hash": "973d7bdc615db978"
+    },
+    "openblood/replaceable.h": {
+      "source_hash": "dd938060b3066685",
+      "port_hash": "55dddb59fa803150"
     }
   }
 }

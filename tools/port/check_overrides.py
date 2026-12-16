@@ -10,7 +10,8 @@ src/openblood/replaceable.h), and every marked definition in src/ must be listed
 A port version records the hash of the game's text it was made from (source_hash,
 without the marker): when someone changes the function in src/, the hash no longer
 matches and the port's version has to be looked at again, so this check fails and
-names it.
+names it. Check the reviewed port body too, including port subclasses with
+a different port_name, and both files of each native replacement pair.
 """
 import hashlib
 import json
@@ -24,11 +25,11 @@ MANIFEST = ROOT / "port/overrides.json"
 
 def function_text(source, name, signature=None):
     """The text of the game function NAME ("ZScriptC::SchedUpdate") in SOURCE: from its
-    signature line (or the address comment above it) to its closing brace, with line
+    signature line to its closing brace, with line
     endings normalised. SIGNATURE, for an overloaded name, is text only the wanted
     overload's declaration contains."""
     text = source.replace("\r\n", "\n")
-    pattern = re.compile(r"^[^\n;{}]*\b" + re.escape(name) + r"\s*\([^;{]*\)\s*(const\s*)?\{", re.M)
+    pattern = re.compile(r"^[^/\n;{}]*\b" + re.escape(name) + r"\s*\([^;{]*\)\s*(const\s*)?\{", re.M)
     pieces = []
     for match in pattern.finditer(text):
         depth = 0
@@ -66,6 +67,34 @@ def unmarked(piece):
     return piece
 
 
+def digest(text):
+    return hashlib.sha1(text.replace("\r\n", "\n").encode()).hexdigest()[:16]
+
+
+def native_pairs(root):
+    """Only native files that shadow a matching source have two sides to review."""
+    native = root / "port/native"
+    pairs = {}
+    for port in sorted(native.rglob("*")):
+        if port.suffix not in (".h", ".cpp"):
+            continue
+        path = port.relative_to(native)
+        original = root / "src" / path
+        if original.is_file():
+            pairs[path.as_posix()] = {
+                "source_hash": digest(original.read_text(encoding="utf-8")),
+                "port_hash": digest(port.read_text(encoding="utf-8")),
+            }
+    return pairs
+
+
+def replacement_text(source, name, entry):
+    symbol = entry.get("port_name", name.split("#", 1)[0])
+    if entry.get("variable"):
+        return variable_text(source, symbol)
+    return function_text(source, symbol, entry.get("signature"))
+
+
 def main(argv):
     update = argv == ["--update"]
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
@@ -77,6 +106,19 @@ def main(argv):
             checked += 1
             if not (ROOT / entry["port"]).is_file():
                 print(f"{unit}: {name}: no port source {entry['port']}")
+                problems += 1
+                continue
+            port = (ROOT / entry["port"]).read_text(encoding="utf-8")
+            try:
+                current_port = digest(replacement_text(port, name, entry))
+            except (KeyError, ValueError):
+                print(f"{entry['port']}: no replacement definition for {name}")
+                problems += 1
+                continue
+            if update:
+                entry["port_hash"] = current_port
+            elif current_port != entry.get("port_hash"):
+                print(f"{entry['port']}: {name} changed, review against {unit} before --update")
                 problems += 1
             try:
                 # An overloaded function's entries are "Name#2" and so on, each with
@@ -91,7 +133,7 @@ def main(argv):
             if marker not in piece.split("{", 1)[0].split("=", 1)[0]:
                 print(f"{unit}: {name} is replaced in {entry['port']} but its definition has no {marker.strip()}")
                 problems += 1
-            current = hashlib.sha1(unmarked(piece).encode()).hexdigest()[:16]
+            current = digest(unmarked(piece))
             if current != entry.get("source_hash"):
                 if update:
                     entry["source_hash"] = current
@@ -109,11 +151,19 @@ def main(argv):
         if marked != listed:
             print(f"{unit}: {marked} definitions marked OBM_FN or OBM_VAR, {listed} listed in port/overrides.json")
             problems += 1
-    if update:
+    native = native_pairs(ROOT)
+    recorded = manifest.get("native", {})
+    if not update:
+        for path in sorted(native.keys() | recorded.keys()):
+            if native.get(path) != recorded.get(path):
+                print(f"port/native/{path}: replacement pair changed, review against src/{path} before --update")
+                problems += 1
+    if update and not problems:
+        manifest["native"] = native
         MANIFEST.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         print("recorded the hashes of the port's versions")
         return 0
-    print(f"{checked} replacements checked, {problems} problems")
+    print(f"{checked} replacements and {len(native)} native pairs checked, {problems} problems")
     return 1 if problems else 0
 
 

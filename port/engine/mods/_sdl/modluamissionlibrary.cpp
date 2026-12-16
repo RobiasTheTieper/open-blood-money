@@ -415,7 +415,7 @@ int start(lua_State *L)
     });
     if (exit["show"].is("always"))
         m.method("show_exits");
-    else
+    else if (!exit["show"].is("never"))
         m.method("send_exits", "ActionHide");
     message(L, "log", "started: %d targets, exit objective %d, %d exits", targets.length(), exitSlot, exits.length());
     act(m, def["on"]["start"], Value::table(L));
@@ -582,9 +582,10 @@ int frame(lua_State *L)
         if (auto ref = object(exit["at"])) {
             if (auto pos = api["world"]["get_pos"].callN(3, ref)) {
                 double dx = player["x"].number() - pos.number(),
+                       dy = player["y"].number() - Value(L, pos.index + 1).number(),
                        dz = player["z"].number() - Value(L, pos.index + 2).number(),
                        radius = exit["radius"].number(150);
-                if (dx * dx + dz * dz <= radius * radius)
+                if (dx * dx + dy * dy + dz * dz <= radius * radius)
                     m.method("exit_used", exit["at"]);
             }
         }

@@ -2388,7 +2388,15 @@ static bool SaveConfigTo(const char *pszPath)
         ModJsonFree(pRoot);
         return false;
     }
-    const bool bOk = UserWriteFileBackup(pszPath, pszJson, SDL_strlen(pszJson));
+    const size_t size = SDL_strlen(pszJson);
+    if (size > MOD_JSON_MAX_FILE_SIZE) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "settings: refusing to write %s (%llu bytes exceeds the %d-byte limit)",
+            pszPath, static_cast<unsigned long long>(size), MOD_JSON_MAX_FILE_SIZE);
+        ModJsonFree(pRoot);
+        SDL_free(pszJson);
+        return false;
+    }
+    const bool bOk = UserWriteFileBackup(pszPath, pszJson, size);
     if (!bOk)
         SDL_Log("settings: cannot write %s: %s", pszPath, SDL_GetError());
     // Keep cached mods JSON in sync for in-process reloads (e.g. safe-mode tests).

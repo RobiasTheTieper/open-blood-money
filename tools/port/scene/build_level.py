@@ -22,7 +22,7 @@ Steam installation or PAL ISO and writes, under OUT_DIR:
 That is what the port will build into its level cache (phase C); until then OUT_DIR is
 itself a playable mod, the disc overlay serving raw/. <code> is the recipe's scene_code:
 the port's launcher gives the level that row of the level table (port/hitman3/hitman3/
-_sdl/launchersdl.cpp, SetCustomLevelRow).
+_sdl/launcherstate.cpp, SetCustomLevelRow).
 
 The main scene is gltf_level's build (build_scene's order) through RecipeBuilder, which
 adds the pause map, the target photos and the level's LOC folder. The front-end scenes

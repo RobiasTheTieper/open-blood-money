@@ -33,7 +33,7 @@ The disc overlay (`cdreadsdl.cpp`) serves a mod's `raw/` file only where the dis
 file, so a mod cannot replace `M01_POST.ZIP`, and that stays so. Instead a custom level
 gets names the disc does not have. `mod.json`'s level entry gives a `scene_code` (`GC1`)
 and a `mission_slot` (`M01`). When the launcher starts that level
-(`port/hitman3/hitman3/_sdl/launchersdl.cpp`, `SetCustomLevelRow`):
+(`port/hitman3/hitman3/_sdl/launcherstate.cpp`, `SetCustomLevelRow`):
 
 - the slot's row keeps its number (loadout, statistics, the profile), but column 0 becomes
   the code and column 2 `<code>/<code>_Premission`. The old pointers are kept and put back

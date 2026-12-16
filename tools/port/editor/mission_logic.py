@@ -224,12 +224,13 @@ def write_logic(path, targets, gallery, goals=(), required=False, graph=(), *, s
         # The trigger handler owns the exit until every required goal is met.
         prefix = "local editorExitMessage = " + lua_table(mission["exit"]["message"]) + "\n"
         mission["exit"].update(show="never", message=[])
+        events["start"] = [_Callback('function(m) m:send_exits("ActionHide") end')]
         events["all_targets_killed"]["text" if not gallery else "warning"] = "All targets are down."
     actions = [a for event in graph for a in event["actions"]]
     graph_patrol = standalone and any(a["kind"] in ("patrol", "signal") for a in actions)
     if actors or graph_patrol or stations:
         prefix += actor_logic(actors, graph_patrol=graph_patrol, live=live, stations=stations) + "\n"
-        events["start"] = [_Callback("startActors")]
+        events.setdefault("start", []).append(_Callback("startActors"))
     use = [e["object"] for e in graph if e["event"]=="use"]
     if len(set(use)) != len(use):
         raise ValueError("Connect one Use event per interactable")

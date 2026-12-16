@@ -387,6 +387,81 @@ assert(#sounds==2 and #lines==4)
         subprocess.run([LIBRARY_TEST], input=harness, text=True, check=True)
 
     @unittest.skipUnless(LIBRARY_TEST, "build openblood_mod_libraries_test")
+    def test_mission_exit_lifecycle(self):
+        harness = r"""
+local events, messages, completed, y = {}, {}, 0, 1000
+local function noop() end
+local obm = {
+  on=function(name, fn) events[name]=fn end, log=noop, warn=error,
+  scripts={on_message=noop, send=function(ref,msg)
+    assert(ref==2)
+    messages[#messages+1]=msg
+  end},
+  world={actor=function() return {} end,
+         player=function() return {x=3,y=y,z=4} end,
+         get_pos=function() return 0,10,0 end},
+  api={Silevelcontrol__Settargetnum=noop,Silevelcontrol__Remove_Existing_Eventcam=noop},
+  mission={complete_objective=noop, complete=function() completed=completed+1 end}
+}
+register_libraries(obm)
+for _,mode in ipairs({"never","always","default"}) do
+  messages={}
+  local m=obm.mission.define{targets={1},exit={objects={2},show=mode}}
+  for cycle=1,2 do
+    events.scene_loaded()
+    assert(m:remaining()==1 and not m.ended)
+    if mode=="default" then assert(messages[1]=="ActionHide") end
+    events.actor_killed(1)
+    events.actor_killed(1)
+    assert(m:remaining()==0)
+    local expected=({never="",always="ActionShow",default="ActionHide,ActionShow"})[mode]
+    assert(table.concat(messages,",")==expected)
+    messages={}
+  end
+end
+local m=obm.mission.define{targets={1},exit={at=2,radius=13}}
+events.scene_loaded()
+events.actor_killed(1)
+events.frame(.25)
+assert(not m.escaped and completed==0)
+y=23
+events.frame(.25)
+assert(not m.escaped and completed==0)
+y=22 -- exactly on the sphere, 5 horizontal and 12 vertical
+events.frame(.25)
+events.frame(.25)
+assert(m.escaped and completed==1)
+events.scene_loaded()
+assert(not m.escaped and not m.exits_shown and not m.ended)
+events.frame(.25)
+assert(completed==1)
+events.actor_killed(1)
+events.frame(.25)
+assert(completed==2)
+
+-- A failed attempt ends once. Re-entering the scene resets its timer and
+-- objectives, and an outcome from another level must leave it alone.
+local failures, active = 0, "demo"
+obm.level={active=function() return active end}
+obm.mission.fail=function(reason) assert(reason=="timeout") failures=failures+1 end
+m=obm.mission.define{level="demo",targets={1},exit=false,fail={time_limit=1,reason="timeout"}}
+events.scene_loaded()
+events.frame(1)
+events.frame(1)
+assert(m.ended and failures==1)
+events.scene_loaded()
+active="other"
+events.mission_outcome("failed","elsewhere")
+events.frame(2)
+events.actor_killed(1)
+assert(not m.ended and m.time==0 and m:remaining()==1)
+active="demo"
+events.actor_killed(1)
+assert(m.ended and completed==3 and failures==1)
+"""
+        subprocess.run([LIBRARY_TEST], input=harness, text=True, check=True)
+
+    @unittest.skipUnless(LIBRARY_TEST, "build openblood_mod_libraries_test")
     def test_interactions_are_per_mod(self):
         harness = """
 local function mod()

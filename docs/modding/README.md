@@ -131,7 +131,11 @@ The code is in `port/engine/mods/_sdl/`. The game reaches it through the functio
 
 | File | What it does |
 | --- | --- |
-| `modmanager.cpp` | Finds mods, reads `mod.json`, keeps the list, enabled flags and load order, settings, gamemodes and custom levels, and resolves file overrides (the mod file system) |
+| `modmanager.cpp` | Owns the mod list, refresh and command-line overrides, gamemode selection and active level |
+| `moddiscovery.cpp` | Scans package directories and reads manifests |
+| `modactivation.cpp` | Checks dependencies, conflicts, toggles and activation order |
+| `modsettings.cpp` | Parses and persists settings, load order and input bindings |
+| `modvfs.cpp` | Resolves file overrides and caches streamed data |
 | `modlua.cpp` | The Lua runtime: sandbox, `obm` table, events, the runtime systems behind the API (patrols, projectiles, ghosts, lights, actions), the `.c` script bridge and the F12 console |
 | `modluagame.cpp` | Bindings, gamepad and mouse input, pausing, debug overlay tabs, cheats, quick save, movies, highlights and the other helpers the built-in mods are made of |
 | `modluaworld.cpp`, `modluapresentation.cpp` | World queries, cameras and presentation |

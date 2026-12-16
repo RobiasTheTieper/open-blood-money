@@ -2659,21 +2659,19 @@ void LauncherModelEnsureLoaded(const char *pszGamePath, bool bSync)
         return;
     }
 
-    if (bSync) {
-        RunLoadJob(pJob);
-        if (pJob->Result.bOk)
-            UploadCpuModelToGpu(pJob->Result);
-        UploadArmoury(pJob);
-        FreeLoadJob(pJob);
-    } else {
-        s_Model.pJob = pJob;
+    if (!bSync) {
         SDL_SetAtomicInt(&s_Model.lWorkerDone, 0);
         s_Model.pWorker = SDL_CreateThread(LoadWorkerThread, "obm_model", pJob);
-        if (!s_Model.pWorker) {
-            FreeLoadJob(pJob);
-            s_Model.pJob = 0;
+        if (s_Model.pWorker) {
+            s_Model.pJob = pJob;
+            return;
         }
     }
+    RunLoadJob(pJob);
+    if (pJob->Result.bOk)
+        UploadCpuModelToGpu(pJob->Result);
+    UploadArmoury(pJob);
+    FreeLoadJob(pJob);
 }
 
 SDL_GPUTexture *LauncherModelWeaponPicture(const char *pszModel, uint64 lUpgrades, bool bTurning, float *pfAspect, float *pfLength)

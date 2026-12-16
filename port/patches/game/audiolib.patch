@@ -1,3 +1,15 @@
+--- a/audiolib/audiocontrollertypes/audiocontrollertype.cpp
++++ b/audiolib/audiocontrollertypes/audiocontrollertype.cpp
+@@ -480,9 +480,6 @@
+     return new IAudioControllerType::ZUpdater;
+ }
+ 
+-template <>
+-IAudioControllerType::ZUpdater *ZAudioControllerType<ZAudioControllerTypes::GroupModifier>::GetNewUpdater();
+-
+ template class ZAudioControllerType<ZAudioControllerTypes::BindToRoom>;
+ template class ZAudioControllerType<ZAudioControllerTypes::Delay>;
+ template class ZAudioControllerType<ZAudioControllerTypes::DisableAutoCull>;
 --- a/audiolib/audiotypes/audiotype_group.cpp
 +++ b/audiolib/audiotypes/audiotype_group.cpp
 @@ -46,7 +46,7 @@

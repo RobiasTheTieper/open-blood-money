@@ -863,6 +863,23 @@ static void TestLaunchOverrides() {
     CHECK(ActivePosition("obmtest.mode") < 0 && !ModManagerActiveGamemodeId()[0]);
     CHECK(ModManagerGamemodeChoiceCount() == 1);
 
+    // A rescan replaces the entire previous set, including packages removed on disk.
+    char rescan[USER_FILE_MAX_PATH];
+    ScratchPath("mods/m_rescan/mod.json", rescan, sizeof(rescan));
+    SDL_RemovePath(rescan);
+    ModManagerRefresh();
+    const int32 count = ModManagerCount();
+    WriteManifest("m_rescan", R"({"id":"obmtest.rescan","name":"Rescan"})");
+    ModManagerRefresh();
+    CHECK(ModManagerCount() == count + 1 && FindTestMod("obmtest.rescan", false));
+    WriteManifest("m_rescan", R"({"id":"obmtest.replaced","name":"Replacement"})");
+    ModManagerRefresh();
+    CHECK(ModManagerCount() == count + 1 && !FindTestMod("obmtest.rescan", false) && FindTestMod("obmtest.replaced", false));
+
+    CHECK(SDL_RemovePath(rescan));
+    ModManagerRefresh();
+    CHECK(ModManagerCount() == count && !FindTestMod("obmtest.replaced", false));
+
     // A real preference edit while CLI overrides are present saves just the edit.
     ModManagerAddCliDisableMod("obmtest.off");
     ModManagerAddCliEnableMod("obmtest.child");

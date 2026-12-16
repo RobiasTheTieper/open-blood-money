@@ -92,6 +92,11 @@ resolve game files in this order.
    directory. CMake watches the patches and their original inputs.
 3. All other game files come directly from `src/`.
 
+The GCC build maps the EE varargs builtin to its modern spelling. Three
+game units use `-fpermissive` on GCC for explicit specializations outside the
+template namespace. The native audio patch removes a redundant declaration
+after the definition of `GroupModifier::GetNewUpdater` so GCC emits its body.
+
 For a new local change, edit a copy and create a unified diff with paths
 `a/engine/...` and `b/engine/...` relative to `src/`. Keep the diff with its
 subsystem. Reconfigure to test that the patch still applies. A failed patch
@@ -190,3 +195,31 @@ omits those EE-specific assertions. Native checks for host layouts stay active.
 ### Animation streams
 
 - The dark upright shape on Hitman, and characters or birds that vanish for a few frames, came from the animation decoder, not the renderer. `StreamPacker::DePackVector` and `DePackBlock` sign-extend each delta with `(delta << (32 - bits)) >> (32 - bits)`, and a delta band of 0 bits gives a shift of 32. The EE's `sllv`/`srav` use the shift modulo 32, so the PS2 adds 0; in C++ the shift is undefined, and clang -O2 turns it into garbage. The decoded human state then carried pelvis positions that grew by thousands of units per frame and wrong arm states, `StateFit` built the skeleton from them, and the deform bones placed the jacket's shoulder vertices above the head or moved the whole body out of view. `SIGNEXTEND` in `streampacker.cpp` masks the shift to five bits natively and expands to the original expression on the PS2 (`make match` exact). A differential test of the decoder at -O2 against -O0 on 200,000 random streams now agrees, and UBSan reports nothing.
+
+## Launcher and save storage
+
+The launcher's SDL window, rendering loop and game overlay live in
+`hitman3/hitman3/_sdl/launchersdl.cpp`. The screen implementations are
+`launchermain.cpp`, `launcherquickplay.cpp`, `launchersettings.cpp`,
+`launchercontrols.cpp`, `launcherdefaults.cpp` and `launchermods.cpp`.
+They share navigation and mission selection in `launcherstate.cpp`, input
+and file dialogs in `launcherinput.cpp`, and controls in `launcherwidgets.cpp`.
+When SDL cannot start a worker thread, the launcher decodes mission covers
+and loadout previews on the main thread. The web build uses this fallback.
+
+In `hitman3/gui/_sdl/`, `savesdl.cpp` connects the game interfaces to storage.
+`profilefiles.cpp` manages profile names, listing and imports. `profilejson.cpp`
+serializes the campaign header and `savecodec.cpp` encodes the game and mod
+streams. `profilerecovery.cpp` selects the same valid document for reads and
+updates. Writing after recovery preserves the backup. A backup alone does
+not add a deleted profile back to the launcher.
+
+Without an active campaign profile, Quick Play stores numbered slots and
+quicksaves together in `quicksave.obmprofile.json`. Its standalone header
+has a name but no campaign progression, so Play skips it for automatic loading.
+
+`savecompatibility.cpp` checks the campaign and level before a slot or
+quicksave loads. A custom mission also needs matching `mod_id` and `level_id`,
+even with `DisableSaveGameFilter`. Older saves without these IDs remain
+available to the stock campaign. Their original custom world cannot be
+determined reliably.

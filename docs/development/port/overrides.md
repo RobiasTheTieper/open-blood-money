@@ -59,12 +59,18 @@ neither inline a weak function nor assume what it does. ELF, Mach-O and COFF all
   (a global, or a table keyed by the object, as the scenery LOD does in
   `engine/drawing/old/_sdl/viewoverridesdl.cpp`).
 
-`port/overrides.json` lists every replaced function and variable with the port file
-that defines it and the hash of the game's text its version was made from.
-`tools/port/check_overrides.py` fails when a listed definition lacks its marker,
-when a marked definition in `src/` is not listed, and when the game's text changed
-since the port's version was made, so the port's is brought up to date; `--update`
-records the new hashes (`tools/tests/test_port_overrides.py` runs it). Overloads of
+`port/overrides.json` records a `source_hash` for the matching definition
+and a `port_hash` for the reviewed port body. A replacement with a different
+C++ name records it as `port_name`. The `native` section tracks both files
+when a whole header or source in `port/native/` shadows a file in `src/`.
+
+Run `python -I tools/port/check_overrides.py` or the `openblood_override_test`
+CTest to check for changed, missing and unlisted replacements. Review each
+reported pair before recording changes with `--update`. Check the resulting
+manifest diff before committing. The hashes track edits on either side.
+Behavioural equivalence needs separate tests.
+
+Overloads of
 one name are listed as `Name`, `Name#2` and so on, each with a `signature`: text only
 that overload's declaration contains (`ZSoundGraph::TestRooms`'s
 `"uint32 lId1, uint32 lId2, bool bProbe"` and `"float *vListenerPos"`).

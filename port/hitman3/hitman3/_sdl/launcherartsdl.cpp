@@ -426,19 +426,18 @@ void LauncherArtEnsureLoaded(const char *pszGamePath, const char *const *apszFol
     DiscClose();
     if (!pJob)
         return;
-    if (bSync) {
-        RunJob(pJob);
-        UploadJob(pJob);
-        FreeJob(pJob);
-        return;
+    if (!bSync) {
+        SDL_SetAtomicInt(&s_Art.lWorkerDone, 0);
+        s_Art.pWorker = SDL_CreateThread(WorkerThread, "obm_art", pJob);
+        if (s_Art.pWorker) {
+            s_Art.pJob = pJob;
+            return;
+        }
     }
-    s_Art.pJob = pJob;
-    SDL_SetAtomicInt(&s_Art.lWorkerDone, 0);
-    s_Art.pWorker = SDL_CreateThread(WorkerThread, "obm_art", pJob);
-    if (!s_Art.pWorker) {
-        FreeJob(pJob);
-        s_Art.pJob = 0;
-    }
+    // Captures and single-threaded builds (including WebAssembly).
+    RunJob(pJob);
+    UploadJob(pJob);
+    FreeJob(pJob);
 }
 
 bool LauncherArtMission(int32 lSlot, SLauncherImage *pImage)

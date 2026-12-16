@@ -186,12 +186,25 @@ ob_game_sources(OB_GAME_UNITS ${OB_GAME_UNITS})
 
 add_library(openblood_game OBJECT EXCLUDE_FROM_ALL ${OB_GAME_UNITS})
 ob_game_flags(openblood_game)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    # Modern GCC dropped the spelling used by the original EE compiler.
+    target_compile_definitions(openblood_game PRIVATE __builtin_stdarg_start=__builtin_va_start)
+    # These three matching units declare explicit specializations outside the
+    # template namespace, which GCC only accepts in compatibility mode.
+    ob_game_sources(OB_GNU_SPECIALIZATIONS
+        hitman3/gui/hm3savebase.cpp
+        hitman3/hitman3/hm3properties.cpp
+        hitman3/levelcontrol/levellinking.cpp)
+    set_property(SOURCE ${OB_GNU_SPECIALIZATIONS} APPEND PROPERTY COMPILE_OPTIONS -fpermissive)
+endif()
 
 add_library(openblood_port_engine OBJECT ${OB_PORT_ENGINE_SOURCES})
 ob_game_flags(openblood_port_engine)
 
 if(NOT ANDROID AND NOT IOS AND NOT EMSCRIPTEN)
 enable_testing()
+add_test(NAME openblood_override_test
+    COMMAND "${Python3_EXECUTABLE}" -I "${OB_ROOT}/tools/port/check_overrides.py")
 ob_game_sources(OB_ASM_SOURCES
     engine/drawing/old/_ps2/BoneMatFixPS2.cpp
     engine/drawing/old/_ps2/BoneParentMatPS2.cpp
@@ -254,6 +267,10 @@ ob_port_host_test(openblood_mod_parsers_test mod_parsers_test.cpp
         engine/mods/_sdl/modzip.cpp
         engine/mods/_sdl/modglbparse.cpp
         engine/mods/_sdl/modmanager.cpp
+        engine/mods/_sdl/moddiscovery.cpp
+        engine/mods/_sdl/modactivation.cpp
+        engine/mods/_sdl/modsettings.cpp
+        engine/mods/_sdl/modvfs.cpp
         engine/system/_sdl/disc.cpp
         engine/system/_sdl/settingssdl.cpp
         engine/system/_sdl/pczip.cpp
@@ -288,6 +305,11 @@ endif()
 ob_port_host_test(openblood_save_settings_test save_settings_test.cpp
     SOURCES
         hitman3/gui/_sdl/savesdl.cpp
+        hitman3/gui/_sdl/savecodec.cpp
+        hitman3/gui/_sdl/savecompatibility.cpp
+        hitman3/gui/_sdl/profilefiles.cpp
+        hitman3/gui/_sdl/profilejson.cpp
+        hitman3/gui/_sdl/profilerecovery.cpp
         hitman3/gui/_sdl/saveimportsdl.cpp
         engine/mods/_sdl/modjson.cpp
         engine/system/_sdl/disc.cpp

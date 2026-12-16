@@ -114,7 +114,8 @@ class MatchingTests(unittest.TestCase):
         binary = self.root / "zactor-test"
         subprocess.run([compiler, "-std=c++98", "-Wall", "-Wextra", "-Werror",
             *self.host_test_flags(), str(ROOT / "tools/tests/zactor_behavior.cpp"),
-            str(native_source("src/engine/geomsextend/zactor.cpp", self.root / "patched")), "-o", str(binary)], check=True)
+            str(native_source("src/engine/geomsextend/zactor.cpp", self.root / "patched")),
+            str(ROOT / "port/engine/system/scratchpad.cpp"), "-o", str(binary)], check=True)
         subprocess.run([str(binary)], check=True)
 
 

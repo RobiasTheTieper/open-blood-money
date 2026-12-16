@@ -49,6 +49,12 @@ const char *ZLevelLinking::s_asLevelname[13][8] = {
     { "M13", "", "", "", "", "", "", "" }
 };
 
+static SModLevelDef s_CustomLevel;
+
+const SModLevelDef *ModManagerActiveCustomLevel() {
+    return s_CustomLevel.szId[0] ? &s_CustomLevel : nullptr;
+}
+
 const char *ModManagerSaveFolder() {
     return s_szStubSaveDir;
 }
@@ -197,7 +203,10 @@ void ZHM3SaveBase::RenewKeepSave() {
 }
 
 void ZHM3SaveBase::ClearEnumeratedGames() {
-    SDL_zero(s_aGameInfo);
+    for (int i = 0; i < 3; ++i) {
+        s_aGameInfo[i].iSaveSlot = i;
+        s_aGameInfo[i].bEmpty = true;
+    }
 }
 
 void ZHM3SaveBase::AddProfile(const SProfileInfo &ProfileInfo) {
@@ -669,6 +678,137 @@ static void StopStubGame() {
     g_pGameData = 0;
     s_pStubGlobalCom = 0;
     s_lStubExtraControlBytes = 0;
+}
+
+static void TestQuickPlayWithoutProfile() {
+    char dir[USER_FILE_MAX_PATH], path[USER_FILE_MAX_PATH];
+    SubDir("standalone_slots", dir, sizeof(dir));
+    UserSetRoot(dir);
+    sProfileHeader *header = StartStubGame("Campaign");
+    CHECK(SaveProfileWriteHeader(header));
+    ZHM3SavePS2 session;
+    CHECK(session.EnumerateProfiles(true) == ZHM3SavePS2::SUCCESS);
+    // Quick Play can start without a name while slot zero still refers to
+    // the profile selected in the campaign menu.
+    header->sProfileName[0] = 0;
+    header->lSaveID = 0;
+    CHECK(session.SaveProfile(false) == ZHM3SavePS2::SUCCESS);
+    session.SetSaveGameSlot(0);
+    CHECK(session.SaveGame(false) == ZHM3SavePS2::SUCCESS);
+    CHECK(!header->sProfileName[0]);
+    CHECK(!SaveProfileAutoLoad(StubGame()->GetLevelLinking(), "quicksave.obmprofile.json"));
+    CHECK(SaveQuickSaveWrite("CTRL", 4, "DATA", 4, 1, "M01"));
+    session.SetSaveGameSlot(1);
+    CHECK(session.SaveGame(false) == ZHM3SavePS2::SUCCESS);
+    SDL_snprintf(path, sizeof(path), "%s/quicksave.obmprofile.json.damaged", dir);
+    CHECK(!SDL_GetPathInfo(path, 0));
+
+    SObmProfileSummary profiles[3];
+    CHECK(SaveProfileList(profiles, 3) == 2);
+    CHECK(!profiles[0].bCorrupt && !profiles[0].bHasQuickSave && profiles[0].lSaveSlotsUsed == 0);
+    CHECK(!profiles[1].bCorrupt && profiles[1].bQuickSaveOnly && profiles[1].bHasQuickSave && profiles[1].lSaveSlotsUsed == 2);
+    header->lSaveID = -1;
+    ZHM3SavePS2 reopened;
+    CHECK(reopened.EnumerateGames(false) == ZHM3SavePS2::SUCCESS);
+    CHECK(!reopened.GetGameInfo(0)->bEmpty && !reopened.GetGameInfo(1)->bEmpty);
+    char control[128], data[128];
+    CHECK(SaveQuickSaveLoad(control, sizeof(control), data, sizeof(data)));
+    reopened.SetSaveGameSlot(0);
+    CHECK(reopened.LoadGame(false) == ZHM3SavePS2::SUCCESS);
+    IInputStream *stream = ZLoadGameInfoBase::CreateControlStream();
+    CHECK(stream && stream->Read(control, 4) == 4 && !SDL_memcmp(control, "CTRL", 4));
+    delete stream;
+    ZLoadGameInfoBase::Destroy();
+    StopStubGame();
+}
+
+static void TestProfileRecoveryAndWorldIdentity() {
+    char dir[USER_FILE_MAX_PATH], path[USER_FILE_MAX_PATH], backup[USER_FILE_MAX_PATH];
+    SubDir("world_identity", dir, sizeof(dir));
+    UserSetRoot(dir);
+    SDL_snprintf(path, sizeof(path), "%s/World47.obmprofile.json", dir);
+    SDL_snprintf(backup, sizeof(backup), "%s.bak", path);
+    sProfileHeader *header = StartStubGame("World47");
+    CHECK(SaveProfileWriteHeader(header));
+    ZHM3SavePS2 session;
+    session.SetSaveGameSlot(0);
+    CHECK(session.SaveGame(false) == ZHM3SavePS2::SUCCESS);
+    CHECK(SaveQuickSaveWrite("CTRL", 4, "DATA", 4, 1, "M01"));
+    char control[128], data[128];
+    SObmSaveSlotInfo slots[3];
+    auto checkWorld = [&](bool allowed) {
+        CHECK(SaveSlotList(slots, 3) == 3 && !slots[0].bEmpty && slots[0].bLoadable == allowed);
+        CHECK(session.EnumerateGames(false) == ZHM3SavePS2::SUCCESS);
+        CHECK(session.GetGameInfo(0)->bEmpty == !allowed);
+        CHECK(SaveQuickSaveLoad(control, sizeof(control), data, sizeof(data)) == allowed);
+        if (!allowed)
+            CHECK(session.LoadGame(false) == ZHM3SavePS2::LOAD_ERROR);
+    };
+    checkWorld(true);
+    SDL_strlcpy(s_CustomLevel.szModId, "first", sizeof(s_CustomLevel.szModId));
+    SDL_strlcpy(s_CustomLevel.szId, "hall", sizeof(s_CustomLevel.szId));
+    checkWorld(false);
+    CHECK(session.SaveGame(false) == ZHM3SavePS2::SUCCESS);
+    CHECK(SaveQuickSaveWrite("CTRL", 4, "DATA", 4, 1, "M01"));
+    checkWorld(true);
+    SDL_strlcpy(s_CustomLevel.szId, "roof", sizeof(s_CustomLevel.szId));
+    checkWorld(false);
+    SDL_strlcpy(s_CustomLevel.szId, "hall", sizeof(s_CustomLevel.szId));
+    SDL_strlcpy(s_CustomLevel.szModId, "second", sizeof(s_CustomLevel.szModId));
+    checkWorld(false);
+    SDL_strlcpy(s_CustomLevel.szModId, "first", sizeof(s_CustomLevel.szModId));
+    CHECK(SaveProfileWriteHeader(header));
+    char *before = ReadTextFile(backup);
+    CHECK(before != nullptr);
+    for (int missing = 0; missing <= 1; ++missing) {
+        if (missing)
+            CHECK(SDL_RemovePath(path));
+        else
+            CHECK(SDL_SaveFile(path, "{}", 2));
+        SObmProfileSummary profiles[2];
+        if (!missing) {
+            CHECK(SaveProfileList(profiles, 2) == 1 && !profiles[0].bCorrupt && profiles[0].lSaveSlotsUsed == 1 &&
+                profiles[0].bHasQuickSave && SDL_strcmp(profiles[0].szFilePath, path) == 0);
+        }
+        CHECK(SaveProfileLoadByName("World47", header));
+        checkWorld(true);
+        CHECK(SaveProfileWriteHeader(header));
+        char *after = ReadTextFile(backup);
+        CHECK(before && after && SDL_strcmp(before, after) == 0);
+        SDL_free(after);
+        checkWorld(true);
+    }
+    SDL_free(before);
+    CHECK(session.LoadGame(false) == ZHM3SavePS2::SUCCESS);
+    SDL_zero(s_CustomLevel);
+    checkWorld(false);
+    StopStubGame();
+}
+
+static void TestSettingsWriteLimit() {
+    char dir[USER_FILE_MAX_PATH], path[USER_FILE_MAX_PATH];
+    SubDir("settings_limit", dir, sizeof(dir));
+    UserSetRoot(dir);
+    UserSetConfigPath(0);
+    UserConfigPath(path);
+    const char prefix[] = "{\"mods\":{\"configs\":{\"old.mod\":{\"data\":\"";
+    const char suffix[] = "\"}}}}";
+    const size_t size = MOD_JSON_MAX_FILE_SIZE - 128;
+    char *input = static_cast<char *>(SDL_malloc(size + 1));
+    CHECK(input != nullptr);
+    if (!input)
+        return;
+    SDL_memset(input, 'x', size);
+    SDL_memcpy(input, prefix, sizeof(prefix) - 1);
+    SDL_memcpy(input + size + 1 - sizeof(suffix), suffix, sizeof(suffix));
+    CHECK(SDL_SaveFile(path, input, size));
+    CHECK(SettingsLoad());
+    CHECK(!SettingsSave());
+    char *after = ReadTextFile(path);
+    CHECK(after && SDL_strcmp(input, after) == 0);
+    CHECK(SettingsLoad());
+    SDL_free(after);
+    SDL_free(input);
 }
 
 // A save the reader would refuse must never replace the file: not one larger
@@ -1590,9 +1730,12 @@ int main(int argc, char **argv) {
     TestTruncatedProfileAndBackup();
     TestProfileClamping();
     TestQuickLoadChecksAndCollisions();
+    TestQuickPlayWithoutProfile();
+    TestProfileRecoveryAndWorldIdentity();
     TestSaveSizeLimits();
     TestRenamedProfileFile();
     TestAutoLoadProfile();
+    TestSettingsWriteLimit();
     TestDamagedConfigAndSchemaVersion();
     TestAllKeysRoundTripAndOneOffOverrides();
     TestTouchPresets();

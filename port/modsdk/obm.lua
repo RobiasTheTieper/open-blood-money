@@ -655,7 +655,7 @@ function ScriptSelf:wait(seconds) end
 ---@field cutsequence? string The escape sequence to start.
 ---@field cutsequence_message? string Default `"CutSequence_StartScene2"`.
 ---@field objective? integer Default: the highest target objective + 1.
----@field show? "always"|"never" Default: shown when the last target dies.
+---@field show? "always"|"never" By default the last kill shows the exits. "never" leaves visibility to the script.
 ---@field at? string An object; 47 coming within `radius` of it uses the exit.
 ---@field radius? number Default 150.
 
