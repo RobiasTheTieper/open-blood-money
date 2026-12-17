@@ -25,7 +25,7 @@ make docs           # build this site into build/site (make docs-serve serves it
 make progress       # the last verified recovery figures
 ```
 
-The compiler runs locally in Docker with networking disabled, so the Docker engine must be running. The original ISO goes in the repository root. CI checks formatting, runs the host tests and verifies the compiled digests on every push to `main`. A separate workflow publishes the documentation. Pushing a `v*` tag builds the release packages ([CI and Releases](ci.md)). After changing `src/`, commit the digests `make digests` records.
+The compiler runs locally in Docker with networking disabled, so the Docker engine must be running. The original ISO goes in the repository root. Every push to `main` checks formatting, runs the Python and host tests, and publishes the documentation. Run **Validate** manually to check the compiled digests as well. Pushing a `v*` tag builds the release packages ([CI and Releases](ci.md)). After changing `src/`, commit the digests `make digests` records.
 
 ## Working on a function
 

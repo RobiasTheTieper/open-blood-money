@@ -2,17 +2,19 @@
 
 Three GitHub Actions workflows live in `.github/workflows/`. None of them has the game: no disc image, extracted executable, assembly fallback or scene module is in the repository or reachable from a runner.
 
-## Validation on pushes to main in `ci.yml`
+## Validation in `ci.yml`
 
-`ci.yml` runs on every push to `main`. A newer run on the same ref cancels the one before it (`ci-<ref>`), so the latest commit is the one tested.
+**Validate** checks formatting and runs the Python and host tests on Linux for pull requests and pushes to `main`. New pushes cancel earlier push runs on the same branch. Manual runs are independent and also check the compiled digests.
 
 **clang-format (`format`).** `make format-check CLANG_FORMAT=clang-format` with the clang-format version `tools/config/helpers.json` pins (`make helpers` installs the same one locally). It fails on any tracked C or C++ file that `make format` would change.
 
-**Python and host tests (`tests`).** `make helpers` installs the Python 3.12 helper venv (`tools/third_party/venv`, cached by runner image and helper config/setup files) and runs `make test PYTHON=tools/third_party/venv/bin/python`. Running with the helper venv ensures `rabbitizer` is present so no test skips.
+**Python and host tests (`tests`).** `make helpers` installs the cached Python 3.12 environment with `rabbitizer`. The job runs `make test PYTHON=tools/third_party/venv/bin/python`, including the Lua API and type checks. Tests that require the game disc, extracted files or the EE GCC toolchain skip when those inputs are unavailable.
 
-**Compiles to the verified matching build (`byte-match`).** `make setup` installs the pinned EE GCC compilers and their Docker runtime, and `make check-digests` compiles all 818 unit objects (the 813 units and 5 function-flag variants) and the 707 scene-script objects of the 14 levels with them. It then compares each object with `tools/config/compiled-digests.json`.
+## Manual digest verification
 
-That file comes from `make digests` (`tools/compiled_digests.py record`), which only a machine with the disc can run. It runs `tools/build_sources.py --strict-data` (complete `.text` EXACT, no referenced data differing) and `tools/port/match_scripts.py match all --data --image` (14 byte-identical `.PS2` modules), and refuses to write unless both pass. It then digests the objects those two builds compiled, and checks that the disc-free compile CI runs reproduces every one of them. So a green CI run means the sources still compile to objects that were checked byte for byte against the disc: the game's `.text`, which is what `make iso` writes into both executables on the disc, its placed data, and the 14 script modules.
+Choose **Actions → Validate → Run workflow** to include the `byte-match` job. `make setup` installs the pinned EE GCC compilers and their Docker runtime, and `make check-digests` compiles all 818 unit objects (the 813 units and 5 function-flag variants) and the 707 scene-script objects of the 14 levels with them. It then compares each object with `tools/config/compiled-digests.json`.
+
+That file comes from `make digests` (`tools/compiled_digests.py record`), which only a machine with the disc can run. It runs `tools/build_sources.py --strict-data` (complete `.text` EXACT, no referenced data differing) and `tools/port/match_scripts.py match all --data --image` (14 byte-identical `.PS2` modules), and refuses to write unless both pass. It then records the digests of the objects from both builds and checks that a disc-free build reproduces them. A passing `byte-match` job confirms that the sources still compile to those verified objects.
 
 A digest covers what the matcher places and compares: each allocated section's contents, its relocations (target by name, or by section and offset for local labels), and the named symbols. Anonymous-namespace names are reduced to the function part, as the matcher reads them, because GCC 3.2 derives the rest from the file. Debug sections are left out, so a comment, a blank line or a reformat keeps an object's digest, while any change to code, data, relocations or symbols changes it.
 
@@ -22,7 +24,7 @@ The assembly fallbacks are the exception. The five files under `asm/` hold the d
 
 `tools/runtime/Dockerfile` pins `libc6-i386=2.36-9+deb12u14`, which is Debian bookworm's current version on 24 November 2026. The Debian archive keeps only the latest point release, so when bookworm moves on, `make setup` on a fresh runner fails until the pin is updated; `make check-digests` then shows whether the new runtime still compiles the same objects.
 
-After changing `src/`: run `make match` and `make match-scripts` while working, then `make digests`, and commit `tools/config/compiled-digests.json` with the change. A commit that changes an object without new digests fails CI with the list of objects that differ.
+After changing `src/`, run `make match` and `make match-scripts` while working, then `make digests`, and commit `tools/config/compiled-digests.json` with the change. The manual check lists any objects that differ from the recorded digests.
 
 ## Formatting
 
