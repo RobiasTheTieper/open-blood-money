@@ -145,7 +145,8 @@ void Xbox360WaveHeaders(uint8 *data, uint32 size)
     PortWriteU32LE(data + 4, PortReadU32BE(data + 4));
     for (size_t pos = 16; pos + 12 <= size;) {
         const uint8 flags = data[pos + 11];
-        const size_t stride = flags == 0x82 ? 52 : flags == 1 ? 60 : 64;
+        const size_t stride = flags == 0x82 ? 52 : flags == 1 ? 60
+                                                              : 64;
         if (pos + stride > size)
             break;
         std::swap(data[pos + 8], data[pos + 9]);

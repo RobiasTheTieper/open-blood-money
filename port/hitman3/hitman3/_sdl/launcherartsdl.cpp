@@ -219,8 +219,7 @@ static void BuildMission(SZipArchive *pArchive, const SArtLayout &Layout, SCpuIm
     uint32 lPortraits = 0;
     for (uint32 i = 0; i + lPerLayer <= lTiles;) {
         const STile *pLayer = aTiles + i;
-        if (!Layout.bXbox && (pLayer[0].lHeight != 512 || pLayer[1].lHeight != 512 ||
-                pLayer[2].lHeight != 256 || pLayer[3].lHeight != 256)) {
+        if (!Layout.bXbox && (pLayer[0].lHeight != 512 || pLayer[1].lHeight != 512 || pLayer[2].lHeight != 256 || pLayer[3].lHeight != 256)) {
             ++i;
             continue;
         }

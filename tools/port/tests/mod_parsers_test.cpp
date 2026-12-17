@@ -366,27 +366,36 @@ static void WriteXboxFile(SDL_IOStream *image, uint64 offset, const void *data, 
 }
 
 static void WriteXboxStreams(SDL_IOStream *image, uint64 offset) {
-    uint8 audio[8192 + 6000] = {};
+    const struct {
+        const char *name;
+        uint32 start, samples, channels, rate, lip, track;
+    } streams[] = {
+        { "music.wav", 4096, 2400, 2, 44100, 0, 1 },
+        { "radio.wav", 4096, 600, 1, 22050, 4, 2 },
+        { "movie.wav", 16384, 2400, 6, 48000, 0, 0 },
+    };
+    uint8 audio[16384 + 4800] = {};
     SDL_memcpy(audio, "IOISNDSTREAM", 12);
-    PortWriteU32LE(audio + 16, 128);
-    PortWriteU32LE(audio + 20, 2);
-    for (uint32 i = 0; i < 2; ++i) {
+    PortWriteU32LE(audio + 16, 160);
+    PortWriteU32LE(audio + 20, SDL_arraysize(streams));
+    for (uint32 i = 0; i < SDL_arraysize(streams); ++i) {
+        const auto &stream = streams[i];
         uint8 *format = audio + 48 + i * 32;
-        uint8 *entry = audio + 128 + i * 72;
+        uint8 *entry = audio + 160 + i * 72;
         PortWriteU32LE(format, 13);
-        PortWriteU32LE(format + 4, i ? 600 : 2400);
-        PortWriteU32LE(format + 8, i ? 1 : 2);
-        PortWriteU32LE(format + 12, i ? 22050 : 44100);
+        PortWriteU32LE(format + 4, stream.samples);
+        PortWriteU32LE(format + 8, stream.channels);
+        PortWriteU32LE(format + 12, stream.rate);
         PortWriteU32LE(format + 16, 16);
-        SDL_memcpy(format + 20, i ? "radio.wav" : "music.wav", 9);
-        PortWriteU32LE(entry + 8, 4096);
-        PortWriteU32LE(entry + 16, i ? 1200 : 4800);
+        SDL_memcpy(format + 20, stream.name, 9);
+        PortWriteU32LE(entry + 8, stream.start);
+        PortWriteU32LE(entry + 16, stream.samples * 2);
         PortWriteU32LE(entry + 24, format - audio);
         PortWriteU32LE(entry + 32, 20);
         PortWriteU32LE(entry + 40, 9);
         PortWriteU32LE(entry + 48, format + 20 - audio);
-        PortWriteU32LE(entry + 56, i ? 4 : 0);
-        PortWriteU32LE(entry + 64, i + 1);
+        PortWriteU32LE(entry + 56, stream.lip);
+        PortWriteU32LE(entry + 64, stream.track);
     }
     SDL_memcpy(audio + 4096, "LIP ", 4);
     PortWriteU16LE(audio + 4104, 1);
@@ -395,6 +404,11 @@ static void WriteXboxStreams(SDL_IOStream *image, uint64 offset) {
         audio[8192 + 2 * i] = sample >> 8;
         audio[8193 + 2 * i] = static_cast<uint8>(sample);
     }
+    // Frame 341 straddles the 4096-byte block boundary after its front pair.
+    uint8 *movie = audio + 16384;
+    movie[341 * 12] = 0x40; // left
+    movie[342 * 12 + 2] = 0x40; // right
+    movie[399 * 12 + 4] = 0x40; // centre
     WriteXboxFile(image, offset, audio, sizeof(audio));
 }
 
@@ -412,6 +426,16 @@ static void TestXboxStreams() {
     CHECK(reader && PcStreamRead(reader, samples, 600, &end) == 600 && end);
     CHECK(samples[0] == -2 && samples[599] == -2);
     CHECK(radio && PcStreamReadLipBlock(*radio, 0, 0, samples) && !SDL_memcmp(samples, "LIP ", 4));
+    PcStreamClose(reader);
+    const SPcStreamEntry *movie = PcStreamsFind(16384, 6, 48000);
+    CHECK(movie && movie->lChannels == 2 && movie->lFrames == 400);
+    reader = PcStreamOpen(movie);
+    SDL_zeroa(samples);
+    CHECK(reader && PcStreamRead(reader, samples, 341, &end) == 341 && !end);
+    CHECK(reader && PcStreamRead(reader, samples, 59, &end) == 59 && end);
+    CHECK(samples[0] > 0 && samples[1] == 0);
+    CHECK(samples[2] == 0 && samples[3] > 0);
+    CHECK(samples[116] > 0 && samples[116] == samples[117]);
     PcStreamClose(reader);
     PcStreamsShutdown();
 }

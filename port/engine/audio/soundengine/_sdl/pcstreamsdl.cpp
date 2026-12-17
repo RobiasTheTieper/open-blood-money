@@ -694,7 +694,9 @@ bool InstallNative(const char *pszStreamFile, const uint8 *pHeader)
             lPlayable++;
     }
     SDL_Log("audio: %s (%s), %u entries, %u playable by this build", pszStreamFile,
-        s_bXbox ? "Xbox 360 ISO" : s_pPcFile ? "read on the host" : "read through the file system", s_PcIndex.lCount, lPlayable);
+        s_bXbox ? "Xbox 360 ISO" : s_pPcFile ? "read on the host"
+                                             : "read through the file system",
+        s_PcIndex.lCount, lPlayable);
     return true;
 }
 
