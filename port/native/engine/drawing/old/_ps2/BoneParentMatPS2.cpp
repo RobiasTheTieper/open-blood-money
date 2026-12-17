@@ -3,7 +3,8 @@
 #include "engine/drawing/zbonemodifybase.h"
 #include "engine/zstdlib/zmath.h"
 
-static void BoneFromQuatAndParent(ZBone *pBone, const ZBone *pParent) {
+static void BoneFromQuatAndParent(ZBone *pBone, const ZBone *pParent)
+{
     ZBoneQuat local;
     memcpy(&local, pBone, sizeof(local));
     const float *pQuat = local.m_vQuat;
@@ -39,7 +40,8 @@ static void BoneFromQuatAndParent(ZBone *pBone, const ZBone *pParent) {
     *pBone = Result;
 }
 
-void VU0ExecParentBoneMatsSafe(ZBone *pBones, const uint32 *pParentOffsets, uint32 lNrBones) {
+void VU0ExecParentBoneMatsSafe(ZBone *pBones, const uint32 *pParentOffsets, uint32 lNrBones)
+{
     for (uint32 i = 0; i != lNrBones; i++) {
         const ZBone *pParent = pBones + pParentOffsets[i] / sizeof(ZBone);
         BoneFromQuatAndParent(&pBones[i + 1], pParent);

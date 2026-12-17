@@ -3,7 +3,8 @@
 #include "engine/drawing/zbonemodifybase.h"
 #include "engine/zstdlib/zmath.h"
 
-void VU0ExecBoneMats(const ZBone *pBones, const float *pInverse, ZMatrix *pDeform, uint32 lNrBones) {
+void VU0ExecBoneMats(const ZBone *pBones, const float *pInverse, ZMatrix *pDeform, uint32 lNrBones)
+{
     for (uint32 i = 0; i < lNrBones; i++, pInverse += 12) {
         ZMatrix result;
         vmmul(result.m0[0], pInverse + 6, pBones[i]._Mat);

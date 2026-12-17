@@ -8,7 +8,8 @@
 #include "engine/zstdlib/zcameraspace.h"
 #include "openblood/crt.h"
 
-static float OffsetDot(float fOffset, const float *pVector, const float *pColumn) {
+static float OffsetDot(float fOffset, const float *pVector, const float *pColumn)
+{
     float fSum = 0.0f;
     fSum += fOffset;
     fSum += pVector[0] * pColumn[0];
@@ -17,14 +18,16 @@ static float OffsetDot(float fOffset, const float *pVector, const float *pColumn
     return fSum;
 }
 
-static void TransformPoint(float *pOut, const float *pPoint, const float *pMatrix, const float *pOffset) {
+static void TransformPoint(float *pOut, const float *pPoint, const float *pMatrix, const float *pOffset)
+{
     for (int32 j = 0; j < 3; j++) {
         float Column[3] = { pMatrix[6 + j], pMatrix[3 + j], pMatrix[j] };
         pOut[j] = OffsetDot(pOffset[j], pPoint, Column);
     }
 }
 
-bool ClipRenderExit(SRenderExit *pView, const float *pCorners, const SRenderExit &exit) {
+bool ClipRenderExit(SRenderExit *pView, const float *pCorners, const SRenderExit &exit)
+{
     const Vec3 planes[] = { exit.pl1, exit.pl2, exit.pl3, exit.pl4 };
     unsigned outside[4] = {};
     for (int plane = 0; plane < 4; plane++) {
@@ -53,7 +56,8 @@ bool ClipRenderExit(SRenderExit *pView, const float *pCorners, const SRenderExit
     return true;
 }
 
-bool TransformRenderExit(const float *pFarCorners, float *pPlane, float *pCorners, const float *m0, const float *p0, const ZROOM::ZExit *pExit) {
+bool TransformRenderExit(const float *pFarCorners, float *pPlane, float *pCorners, const float *m0, const float *p0, const ZROOM::ZExit *pExit)
+{
     V3 edge1, edge2, normal, first;
     vsub(edge1, pExit->p2, pExit->p1);
     vsub(edge2, pExit->p3, pExit->p1);
@@ -82,7 +86,8 @@ bool TransformRenderExit(const float *pFarCorners, float *pPlane, float *pCorner
     return true;
 }
 
-void ZOldViewBase::CreateBoundElement(ZBoundElement *pBoundElement, ZBaseGeom *pBaseGeom, ZMatrix *pRoomToRoot) {
+void ZOldViewBase::CreateBoundElement(ZBoundElement *pBoundElement, ZBaseGeom *pBaseGeom, ZMatrix *pRoomToRoot)
+{
     float Matrix[9];
     float Position[3];
     memcpy(Matrix, pBaseGeom->m_mMat, sizeof(Matrix));

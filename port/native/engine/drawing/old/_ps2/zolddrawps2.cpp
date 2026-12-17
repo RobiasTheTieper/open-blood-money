@@ -2,7 +2,8 @@
 #include "openblood/engine_types.h"
 
 // 0x0029e09c: memsetuint32 (160 bytes)
-void memsetuint32(uint32 *pDest, uint32 lVal, int lWords) {
+void memsetuint32(uint32 *pDest, uint32 lVal, int lWords)
+{
     int first = static_cast<int>((-(reinterpret_cast<uintptr>(pDest) / sizeof(uint32))) & 3);
     int aligned = ZMIN(first, lWords);
     for (int i = 0; i < aligned; i++)
@@ -17,7 +18,8 @@ void memsetuint32(uint32 *pDest, uint32 lVal, int lWords) {
 }
 
 // 0x002a1070: GenQuadruple (124 bytes)
-int32 GenQuadruple(float f1, float f2, float f3, float f4) {
+int32 GenQuadruple(float f1, float f2, float f3, float f4)
+{
     f1 = ZMAX(-128.0f, f1);
     f2 = ZMAX(0.0f, f2);
     f3 = ZMAX(0.0f, f3);

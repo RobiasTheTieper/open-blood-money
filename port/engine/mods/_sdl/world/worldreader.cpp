@@ -5,7 +5,8 @@ namespace World {
 static Control actorController(Library &lib, Node *cast, const string &role)
 {
     const map<string, int> roles = {
-        {"civilian", 0}, {"guard", 1}, {"vip", 2}, {"target", 3}, {"police", 5}, {"optional_target", 6}};
+        { "civilian", 0 }, { "guard", 1 }, { "vip", 2 }, { "target", 3 }, { "police", 5 }, { "optional_target", 6 }
+    };
     auto integer = [](int v) { return tag(1) + word(1) + i32(v) + tag(124); };
     check(roles.count(role), "unknown actor role");
     bool security = role == "guard" || role == "police";
@@ -16,8 +17,8 @@ static Control actorController(Library &lib, Node *cast, const string &role)
             lib.find(cast->path + "\\AllLevels/equipment.zip\\AllLevels/weapons.zip\\Weapons\\Guns\\Gun_HKusp_01");
         args += lib.token(item->path) + integer(1) + integer(0);
     }
-    return {"ScriptC",
-        tag(2) + lib.token(security ? "alllevels\\armed" : "alllevels\\civilian") + args + tag(125) + endObject()};
+    return { "ScriptC",
+        tag(2) + lib.token(security ? "alllevels\\armed" : "alllevels\\civilian") + args + tag(125) + endObject() };
 }
 // Only named shared resources are inherited. Campaign controllers, scripts
 // and mission roots must stay in their original scenes.
@@ -46,16 +47,16 @@ void Builder::instantiate()
     }
     vector<Node *> lights;
     double x = scene.shadowAxis[0], y = scene.shadowAxis[1], z = scene.shadowAxis[2], h = sqrt(x * x + z * z);
-    Vec basis[] = {{0, -1, 0}, {1, 0, 0}, {0, 0, -1}};
+    Vec basis[] = { { 0, -1, 0 }, { 1, 0, 0 }, { 0, 0, -1 } };
     if (h >= 1e-6) {
         basis[0] = scene.shadowAxis;
-        basis[1] = {-y * x / h, h, -y * z / h};
-        basis[2] = {z / h, 0, -x / h};
+        basis[1] = { -y * x / h, h, -y * z / h };
+        basis[2] = { z / h, 0, -x / h };
     }
-    for (bool sun : {false, true}) {
+    for (bool sun : { false, true }) {
         uint32 handle = prim.add(zeros(2) + tag(12) + zeros(9) + word(3) + word(sun ? 0xff657a8d : 0xff424242) +
             f32(1) + zeros(4) + word(sun ? 0xff888888 : 0) + word(sun ? 0xff2d373f : 0xff282828) + zeros(28));
-        Bytes light = lib.common({0, 320, 0}, 0, handle, sun ? basis : nullptr) + flag(false) + count(0) + count(0) +
+        Bytes light = lib.common({ 0, 320, 0 }, 0, handle, sun ? basis : nullptr) + flag(false) + count(0) + count(0) +
             flag(true) + flag(sun) + flag(sun) + flag(true) + i32(0) + i32(0) + i32(0) + i32(0) + endObject();
         lights.push_back(room->insert(
             lib.node(sun ? "_env_character" : "_env_ambient", 0x80000d, sun ? 0x10080 : 0x80, light, handle)));
@@ -92,8 +93,8 @@ void Builder::instantiate()
     };
     box("Interaction", {}, 10);
     auto controller = box("Controller", {}, 10);
-    controller->controls = {{"ModWorld", tag(2) + token("") + endObject()},
-        {"ScriptC", tag(2) + token("alllevels\\levelcontrol") + tag(125) + endObject()}};
+    controller->controls = { { "ModWorld", tag(2) + token("") + endObject() },
+        { "ScriptC", tag(2) + token("alllevels\\levelcontrol") + tag(125) + endObject() } };
     for (auto &entry : scene.objects) {
         if (!starts(entry.first, "object_") || entry.first.size() == 7)
             continue;
@@ -110,23 +111,24 @@ void Builder::instantiate()
             action += token("ActionShow");
             action += token("") + endObject();
             exit->controls = {
-                {"Action", action}, {"MapObject", tag(2) + token("ExitPoint", 14) + flag(true) + endObject()}};
+                { "Action", action }, { "MapObject", tag(2) + token("ExitPoint", 14) + flag(true) + endObject() }
+            };
         } else if (door && starts(name, "Door_") && name.size() > 5 &&
             name.find_first_not_of("0123456789abcdefABCDEF", 5) == string::npos) {
             double w = door["width"].number(), h = door["height"].number();
             check(w > 0 && w <= 10000 && h > 0 && h <= 10000 && bool(door["angle"]), "invalid door dimensions");
-            Bytes pose = lib.common(o.pos + Vec{0, h / 2, 0}, door["angle"].number() + 90);
+            Bytes pose = lib.common(o.pos + Vec{ 0, h / 2, 0 }, door["angle"].number() + 90);
             o.controller = level->insert(
                 lib.node(name, 0x2000e1, 0x200000, pose + flag(false) + real(w) + real(h) + real(12) + endObject()));
         } else
             level->insert(
                 lib.node(name, 0x200002, 0x200000, lib.common(o.pos, o.yaw + 180) + flag(false) + endObject()));
     }
-    const map<string, string> actors = {{"worker", "Civilians!Workers!LoadingYardWorkers!LoadingYardWorker_02"},
-        {"target_don", "Special_characters!DonChilean"}, {"target_agent", "Special_characters!MovieStarAgent"},
-        {"target_son", "Special_characters!DonChileanSon"},
-        {"guard_patrol", "Guards!Hacienda1stFloor!Guard_Patrol_Hallway"},
-        {"guard_hallway", "Guards!Hacienda1stFloor!Guard_Patrol_Hallway"}};
+    const map<string, string> actors = { { "worker", "Civilians!Workers!LoadingYardWorkers!LoadingYardWorker_02" },
+        { "target_don", "Special_characters!DonChilean" }, { "target_agent", "Special_characters!MovieStarAgent" },
+        { "target_son", "Special_characters!DonChileanSon" },
+        { "guard_patrol", "Guards!Hacienda1stFloor!Guard_Patrol_Hallway" },
+        { "guard_hallway", "Guards!Hacienda1stFloor!Guard_Patrol_Hallway" } };
     for (auto &entry : scene.objects) {
         if (!starts(entry.first, "actor_") || entry.first.size() == 6)
             continue;
@@ -141,9 +143,9 @@ void Builder::instantiate()
         if (o.extra["appearance"])
             appearance(ground, o.appearance);
         if (o.extra["role"])
-            ground->controls = {actorController(lib, cast, o.extra["role"].str())};
+            ground->controls = { actorController(lib, cast, o.extra["role"].str()) };
     }
-    IdMap remap = {{1, 1}};
+    IdMap remap = { { 1, 1 } };
     Bytes counters = assign(&root, false), names;
     uint32 rooms = 0;
     auto visit = [&](auto &self, Node *n, const string &path) -> void {
@@ -167,7 +169,7 @@ bool Build(const Host &host, const SModJson *document, const uint8 *binary, size
     try {
         report(host, 0);
         Builder builder(host);
-        loadModel(host, builder.scene, {document}, binary, size);
+        loadModel(host, builder.scene, { document }, binary, size);
         report(host, 55);
         builder.textures();
         report(host, 85);

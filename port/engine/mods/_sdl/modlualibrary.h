@@ -17,7 +17,7 @@ struct Value {
     lua_State *L;
     int index;
     Value(lua_State *state, int i) : L(state), index(lua_absindex(state, i)) {}
-    static Value top(lua_State *L) { return {L, -1}; }
+    static Value top(lua_State *L) { return { L, -1 }; }
     static Value table(lua_State *L)
     {
         luaL_checkstack(L, 4, nullptr);
@@ -104,7 +104,7 @@ struct Value {
         luaL_checkstack(L, 8 + sizeof...(args) + results, nullptr);
         int base = lua_gettop(L);
         push();
-        int pushed[] = {0, (add(args), 0)...};
+        int pushed[] = { 0, (add(args), 0)... };
         (void)pushed;
         lua_call(L, sizeof...(args), results);
         return Value(L, base + 1);
@@ -128,7 +128,7 @@ struct Value {
 };
 inline Value obm(lua_State *L)
 {
-    return {L, lua_upvalueindex(1)};
+    return { L, lua_upvalueindex(1) };
 }
 inline int boolean(lua_State *L, bool b)
 {

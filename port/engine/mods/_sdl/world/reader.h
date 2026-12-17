@@ -150,7 +150,7 @@ inline double length(Vec a)
 }
 inline Vec cross(Vec a, Vec b)
 {
-    return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+    return { a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0] };
 }
 inline Bytes floats(Vec p)
 {
@@ -158,10 +158,10 @@ inline Bytes floats(Vec p)
 }
 inline Bytes identity()
 {
-    return floats({0, 0, 1}) + floats({0, 1, 0}) + floats({1, 0, 0});
+    return floats({ 0, 0, 1 }) + floats({ 0, 1, 0 }) + floats({ 1, 0, 0 });
 }
 struct Box {
-    Vec lo = {1e6, 1e6, 1e6}, hi = {-1e6, -1e6, -1e6};
+    Vec lo = { 1e6, 1e6, 1e6 }, hi = { -1e6, -1e6, -1e6 };
     void add(const Vec &v)
     {
         for (int i = 0; i < 3; i++) {
@@ -175,18 +175,18 @@ struct Box {
     double extent() const
     {
         Vec r = radius();
-        return std::max({1., r[0], r[1], r[2]});
+        return std::max({ 1., r[0], r[1], r[2] });
     }
 };
 struct Json {
     const SModJson *p = nullptr;
     explicit operator bool() const { return p && p->eType != MOD_JSON_NULL; }
-    Json operator[](const char *key) const { return {p ? ModJsonGet(p, key) : nullptr}; }
+    Json operator[](const char *key) const { return { p ? ModJsonGet(p, key) : nullptr }; }
     size_t size() const { return p && p->eType == MOD_JSON_ARRAY ? p->lCount : 0; }
     Json item(size_t i) const
     {
         check(i < size(), "invalid glTF array index");
-        return {p->ppItems[i]};
+        return { p->ppItems[i] };
     }
     double number(double fallback = 0) const
     {
@@ -219,7 +219,7 @@ struct Json {
     {
         if (!*this)
             return fallback;
-        return {item(0).number(), item(1).number(), item(2).number()};
+        return { item(0).number(), item(1).number(), item(2).number() };
     }
 };
 inline void report(const Host &host, int progress)
@@ -283,7 +283,7 @@ Bytes assign(Node *root, bool old);
 void containers(Node *n, vector<Node *> &out);
 Bytes vectorProperty(const Vec &p);
 struct Material {
-    Vec color = {1, 1, 1}, emission = {};
+    Vec color = { 1, 1, 1 }, emission = {};
     bool emissive = false;
     uint32 id = 0, draw = 0, cutoff = 128, texture = 0;
     string source;
@@ -295,7 +295,7 @@ struct Material {
 struct Vertex {
     Vec pos = {};
     double u = 0, v = 0;
-    Vec color = {1, 1, 1};
+    Vec color = { 1, 1, 1 };
     bool baked = false;
 };
 using Triangle = array<Vertex, 3>;
@@ -331,18 +331,18 @@ struct Marker {
     Vec axis() const
     {
         double a = rad(extra["door"]["angle"].number());
-        return {-sin(a), 0, cos(a)};
+        return { -sin(a), 0, cos(a) };
     }
 };
 struct Scene {
     map<string, Marker> objects;
     vector<Mesh> meshes;
-    vector<array<Vec, 3>> walk;
+    vector<array<Vec, 3> > walk;
     map<int, Material> materials;
     std::deque<Material> props;
     Box limits;
     vector<Lamp> lamps;
-    Vec shadowAxis = {.48, -.8, .36};
+    Vec shadowAxis = { .48, -.8, .36 };
     Json refs;
     map<string, Node *> imported;
 };

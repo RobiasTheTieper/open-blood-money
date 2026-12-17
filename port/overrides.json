@@ -1121,19 +1121,19 @@
         "port": "port/engine/pathfinder4/_sdl/pathoverridesdl.cpp",
         "source_hash": "f9bd6265041da94e",
         "signature": "PF4::ZPathRequest *request",
-        "port_hash": "68b513a4f5703bb2"
+        "port_hash": "2864d8fbd130bf96"
       },
       "PF4RunTime::ZData::RemapDoorRefs": {
         "port": "port/engine/pathfinder4/_sdl/pathoverridesdl.cpp",
         "source_hash": "56c72b91f191f77e",
-        "port_hash": "33b8ad9150eef4f1"
+        "port_hash": "eb3a704c006351b1"
       }
     }
   },
   "native": {
     "engine/drawing/old/_ps2/BoneMatFixPS2.cpp": {
       "source_hash": "210ede21feefe0bd",
-      "port_hash": "9d0abf469ff9a42e"
+      "port_hash": "56dd06ccba3e71ff"
     },
     "engine/drawing/old/_ps2/BoneMatFixPS2.h": {
       "source_hash": "3bc2503615664cf3",
@@ -1141,7 +1141,7 @@
     },
     "engine/drawing/old/_ps2/BoneParentMatPS2.cpp": {
       "source_hash": "bf710034fd283a41",
-      "port_hash": "0c9bedf27db5224a"
+      "port_hash": "b84f4525d5b407c2"
     },
     "engine/drawing/old/_ps2/BoneParentMatPS2.h": {
       "source_hash": "5fd1130c709ee887",
@@ -1149,11 +1149,11 @@
     },
     "engine/drawing/old/_ps2/calclightdot3.cpp": {
       "source_hash": "635aab8f64ce0315",
-      "port_hash": "c75dfaa4ee25f60e"
+      "port_hash": "7515a7ebf76dd5a9"
     },
     "engine/drawing/old/_ps2/spherechecks.cpp": {
       "source_hash": "174699f197f43aad",
-      "port_hash": "947fda71782cf305"
+      "port_hash": "ac3d70d8d4ce73eb"
     },
     "engine/drawing/old/_ps2/spherechecks.h": {
       "source_hash": "f466bd4ed07f4938",
@@ -1161,11 +1161,11 @@
     },
     "engine/drawing/old/_ps2/zolddrawps2.cpp": {
       "source_hash": "f0270fd640378952",
-      "port_hash": "9c399733d43fa680"
+      "port_hash": "3753851c024c115b"
     },
     "engine/drawing/old/_ps2/zoldviewps2.cpp": {
       "source_hash": "1a37b37894930f86",
-      "port_hash": "5a84ab76f0a112da"
+      "port_hash": "d9b75f2fec1d3756"
     },
     "engine/system/_ps2/addscaled.h": {
       "source_hash": "be12e7bb5a4b1e6f",
@@ -1173,35 +1173,35 @@
     },
     "engine/system/_ps2/cross.h": {
       "source_hash": "31b2a305739d7286",
-      "port_hash": "bcb4e352b198bed7"
+      "port_hash": "8b33971641b85195"
     },
     "engine/system/_ps2/dot.h": {
       "source_hash": "b4ae402e75b96930",
-      "port_hash": "0943e3655e1e0e82"
+      "port_hash": "4414726bf7903194"
     },
     "engine/system/_ps2/exit.h": {
       "source_hash": "7ebab552a1e67f6c",
-      "port_hash": "4ca71999ecd231f7"
+      "port_hash": "1baf08d20b315740"
     },
     "engine/system/_ps2/floatingregisters.h": {
       "source_hash": "6fdc5351a584e7e9",
-      "port_hash": "df501207316508ff"
+      "port_hash": "c48eb3a201b2aab0"
     },
     "engine/system/_ps2/interrupts.h": {
       "source_hash": "4b3aa218e0fc72d9",
-      "port_hash": "312aadea56fea1ce"
+      "port_hash": "0433b028244b33f2"
     },
     "engine/system/_ps2/leadingbits.h": {
       "source_hash": "304f2ea698839c32",
-      "port_hash": "9d2732424b1ff5d8"
+      "port_hash": "cc406eb20f1caeda"
     },
     "engine/system/_ps2/mmi.h": {
       "source_hash": "a535c8126bba486d",
-      "port_hash": "530fd8ed149d5ba5"
+      "port_hash": "6493657a0eb60774"
     },
     "engine/system/_ps2/packunitcolor.h": {
       "source_hash": "b64c141cd0a0368f",
-      "port_hash": "2d9c1e150781031d"
+      "port_hash": "6992873131db97cd"
     },
     "engine/system/_ps2/prefetch.h": {
       "source_hash": "b83c9d71845e7708",
@@ -1209,39 +1209,39 @@
     },
     "engine/system/_ps2/stackpointer.h": {
       "source_hash": "bd1aa65babd7cf1b",
-      "port_hash": "950d2e691a0b7680"
+      "port_hash": "6fb8cacdc1611f59"
     },
     "engine/system/_ps2/uncached.h": {
       "source_hash": "f6ffeb19d80681da",
-      "port_hash": "bbdd4a289ca7525d"
+      "port_hash": "f327b7c74c1d62d5"
     },
     "engine/system/_ps2/vu0wait.h": {
       "source_hash": "f441dd095e005a47",
-      "port_hash": "cc313da0706c04ca"
+      "port_hash": "f6474f0a2cb96149"
     },
     "engine/system/abs.h": {
       "source_hash": "2bf798e826425862",
-      "port_hash": "3ecafd75cfe53db1"
+      "port_hash": "9af7cf6928139235"
     },
     "engine/system/debugbreak.h": {
       "source_hash": "a6102719ad85fc2f",
-      "port_hash": "0ec5c50a79ba8e79"
+      "port_hash": "5ef05e0927bdaa9e"
     },
     "engine/system/minmax.h": {
       "source_hash": "8d6cc7920c069f83",
-      "port_hash": "22b221d131edb969"
+      "port_hash": "d57bb8ea799d2e7e"
     },
     "engine/system/sqrt.h": {
       "source_hash": "0f9de9d028e0771b",
-      "port_hash": "c37e95d12ff10d9e"
+      "port_hash": "e19a6a1d484b81f3"
     },
     "engine/system/sync.h": {
       "source_hash": "154f979c7cbc3c5d",
-      "port_hash": "dc11f244381cae31"
+      "port_hash": "5983786d4d1c117d"
     },
     "engine/zstdlib/_ps2/ps2_optimize.h": {
       "source_hash": "63e604e007854bbb",
-      "port_hash": "a7aa56da6e59aa94"
+      "port_hash": "910f7693e2d0211d"
     },
     "openblood/crt.h": {
       "source_hash": "8fd216b1089737bf",

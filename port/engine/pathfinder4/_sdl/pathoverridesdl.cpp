@@ -29,7 +29,8 @@ static bool InsertDoor(PF4::ZPath &path, int index, int node, int link, float x,
 // Custom levels have a continuous walk mesh. Test the final segments
 // against the door spans appended by mods/_sdl/world/navigation.cpp, including
 // straight paths that cross several doors without passing a graph exit.
-bool PF4RunTime::InsertDoorActions(PF4::ZPath &path, const ZNode *nodes, int nodeCount, const ZLink *links, int linkCount) {
+bool PF4RunTime::InsertDoorActions(PF4::ZPath &path, const ZNode *nodes, int nodeCount, const ZLink *links, int linkCount)
+{
     int first = linkCount;
     while (first > 0 && links[first - 1].m_Type == eDoorSpan)
         --first;
@@ -81,7 +82,8 @@ bool PF4RunTime::InsertDoorActions(PF4::ZPath &path, const ZNode *nodes, int nod
 }
 
 // Port copy of 0x001705cc: PF4RunTime::ZData::FindPath (1416 bytes) (src/engine/pathfinder4/pf4runtime.cpp)
-bool PF4RunTime::ZData::FindPath(PF4::ZPathRequest *request) {
+bool PF4RunTime::ZData::FindPath(PF4::ZPathRequest *request)
+{
     ZPathLink aLinks[200];
     int iLength = 0;
     FreePath(request->m_Path);
@@ -197,9 +199,10 @@ bool PF4RunTime::ZData::FindPath(PF4::ZPathRequest *request) {
 }
 
 // Port copy of 0x001740dc: PF4RunTime::ZData::RemapDoorRefs (100 bytes) (src/engine/pathfinder4/pf4runtime.cpp)
-void PF4RunTime::ZData::RemapDoorRefs(unsigned int *pRemaps, unsigned int lNrPackedGeoms) {
+void PF4RunTime::ZData::RemapDoorRefs(unsigned int *pRemaps, unsigned int lNrPackedGeoms)
+{
     for (int i = 0; i < m_iLinkCount; i++) {
-    // Port: A link with no door controller has no one-based index to remap.
+        // Port: A link with no door controller has no one-based index to remap.
         if (!m_pLinks[i].m_rDoorController)
             continue;
         if (m_pLinks[i].m_rDoorController < lNrPackedGeoms)

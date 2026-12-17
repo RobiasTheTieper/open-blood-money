@@ -371,7 +371,7 @@ void DrawWorldSurface(SDrawListSDL *list, uint32 tempHeader, SDrawStateSDL &stat
     const uint32 sampler = DRAW_SAMPLER_LINEAR_REPEAT;
     if (DrawListAddMesh(list, &state, scene.images[b.maps[0]].texture, sampler, u, fixAlpha, b.vb, b.ib, false, 0, b.indexCount, 0)) {
         SDL_GPUTexture *maps[] = { scene.images[b.maps[1]].texture, scene.images[b.maps[2]].texture,
-                                  scene.images[b.maps[3]].texture };
+            scene.images[b.maps[3]].texture };
         uint32 samplers[] = { sampler, sampler, DRAW_SAMPLER_LINEAR_CLAMP };
         DrawListSetExtraTextures(list, 3, maps, samplers);
     }

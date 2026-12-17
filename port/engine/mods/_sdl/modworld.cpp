@@ -100,8 +100,8 @@ public:
             slot = index;
             action->Show();
         }
-        float v[3] = {pos[0], pos[1], pos[2]};
-        float matrix[9] = {1,0,0, 0,1,0, 0,0,1};
+        float v[3] = { pos[0], pos[1], pos[2] };
+        float matrix[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
         action->GetBaseGeom()->SetRootTM(matrix, v);
         return true;
     }
@@ -125,7 +125,7 @@ struct WorldBuffer {
     uint8 *data;
     size_t size;
 };
-WorldBuffer s_buffers[] = { {"GMS"}, {"BUF"}, {"PRP"}, {"PRM"}, {"TEX"}, {"OCT"}, {"RMC"}, {"RMI"}, {"SGP"} };
+WorldBuffer s_buffers[] = { { "GMS" }, { "BUF" }, { "PRP" }, { "PRM" }, { "TEX" }, { "OCT" }, { "RMC" }, { "RMI" }, { "SGP" } };
 IOLegacyFilesystem_t *s_archive;
 FsZip_t *s_source;
 char s_sourceName[16];
@@ -331,7 +331,7 @@ bool ModWorldActorIdle(const ScriptState *state)
         return false;
     const STATECONTROLLER *current = state->m_pStateController;
     return current == &__obm_M01_Alllevels_Civilian_IdleState ||
-           current == &__obm_M01_Alllevels_Civilian_WalkToSuitcasePlaceState;
+        current == &__obm_M01_Alllevels_Civilian_WalkToSuitcasePlaceState;
 }
 
 bool ModWorldActive()

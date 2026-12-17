@@ -5,8 +5,7 @@ extern "C" {
 }
 #include <stdio.h>
 
-static int registerLibraries(lua_State *L)
-{
+static int registerLibraries(lua_State *L) {
     luaL_checktype(L, 1, LUA_TTABLE);
     lua_settop(L, 1);
     ModLuaRegisterMissionLibrary(L);
@@ -15,8 +14,7 @@ static int registerLibraries(lua_State *L)
         return luaL_error(L, "unbalanced registration stack");
     return 0;
 }
-int main(int argc, char **argv)
-{
+int main(int argc, char **argv) {
     auto L = luaL_newstate();
     if (!L)
         return 1;

@@ -1,7 +1,8 @@
 #ifndef OPENBLOOD_INCLUDE_ENGINE_SYSTEM_PS2_VU0WAIT_H
 #define OPENBLOOD_INCLUDE_ENGINE_SYSTEM_PS2_VU0WAIT_H
 
-inline void ZWaitVU0Microprogram() {
+inline void ZWaitVU0Microprogram()
+{
 }
 
 #endif

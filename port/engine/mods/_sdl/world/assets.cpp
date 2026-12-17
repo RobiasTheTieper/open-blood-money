@@ -76,8 +76,8 @@ struct Importer {
     string code;
     std::unique_ptr<Blocks> tex, prm;
     map<uint32, Bytes> entries;
-    IdMap ids, mapped = {{0, 0}}, skip;
-    map<uint32, set<uint32>> arrays;
+    IdMap ids, mapped = { { 0, 0 } }, skip;
+    map<uint32, set<uint32> > arrays;
     int depth = 0;
     Importer(Builder &b, Textures &d, const string &mission) : builder(b), dest(d), code(mission)
     {
@@ -119,11 +119,12 @@ struct Importer {
     }
     Bytes effects(const Bytes &r, int kind)
     {
-        size_t base = kind == 1 ? 144 : kind == 6 ? 96 : 72;
+        size_t base = kind == 1 ? 144 : kind == 6 ? 96
+                                                  : 72;
         if (r.size() < base + 4 || r.compare(base, 4, "PMFX"))
             return {};
         Bytes fx = slice(r, base, 320);
-        for (int k : {8, 10, 12, 14, 16, 18, 20, 22, 140, 228, 230, 232, 234, 236}) {
+        for (int k : { 8, 10, 12, 14, 16, 18, 20, 22, 140, 228, 230, 232, 234, 236 }) {
             auto id = half(fx, k);
             if (id)
                 put(fx, k, uint16(texture(id)));
@@ -159,7 +160,7 @@ struct Importer {
         if (id && id != 65535)
             put(s, k, uint16(texture(id)));
     }
-    void select(const map<uint32, set<uint32>> &selected)
+    void select(const map<uint32, set<uint32> > &selected)
     {
         if (!prm)
             return;
@@ -171,7 +172,7 @@ struct Importer {
                 continue;
             uint32 arrayId = at(root, 120);
             Bytes variants = prm->get(arrayId);
-            set<uint32> keep = {h};
+            set<uint32> keep = { h };
             for (auto id : wanted) {
                 check(id < byte(root, 76) && at(variants, id * 8), "unavailable costume variant");
                 Bytes list = prm->get(at(variants, id * 8 + 4));
@@ -228,7 +229,7 @@ struct Importer {
         int kind = half(r, 2);
         check(kind == 0 || kind == 1 || kind == 6, "unsupported installed model type");
         setup(r);
-        for (int k : {32, 40, 44, 56})
+        for (int k : { 32, 40, 44, 56 })
             link(r, k);
         uint32 colors = at(r, 36);
         put(r, 36, (colors & 0x80000000u) | relocate(colors & 0x7fffffff));
@@ -258,7 +259,9 @@ struct Importer {
         }
         Bytes fx = effects(r, kind);
         if (!fx.empty())
-            r.replace(kind == 1 ? 144 : kind == 6 ? 96 : 72, 320, fx);
+            r.replace(kind == 1 ? 144 : kind == 6 ? 96
+                                                  : 72,
+                320, fx);
     }
     uint32 copy(uint32 h)
     {
@@ -269,7 +272,7 @@ struct Importer {
         check(n && byte(n->props, 87) == 9, "unsupported appearance");
         auto h = at(n->record, 12);
         check(h && half(source().get(h), 2) == 1, "expected a character rig");
-        return {copy(h), at(n->props, 88)};
+        return { copy(h), at(n->props, 88) };
     }
     static vector<Vec> stream(const Bytes &data, size_t pos, int count)
     {
@@ -327,7 +330,7 @@ struct Importer {
                 b += byte(chunks, off + 1) * 16;
                 vector<Vertex> points;
                 for (int j = 0; j < n; j++) {
-                    points.push_back({pos[j] * scale, coords[j][0] * scaleUV, coords[j][1] * scaleUV});
+                    points.push_back({ pos[j] * scale, coords[j][0] * scaleUV, coords[j][1] * scaleUV });
                     box.add(points.back().pos);
                 }
                 int base = 0;
@@ -337,7 +340,7 @@ struct Importer {
                     for (int k = 0; k < length - 2; k++) {
                         int v = base + k, swap = k % 2;
                         check(++triangles <= 2047 * 192, "prop geometry budget exceeded");
-                        part.triangles.push_back({points[v], points[v + 2 - swap], points[v + 1 + swap]});
+                        part.triangles.push_back({ points[v], points[v + 2 - swap], points[v + 1 + swap] });
                     }
                     base += length;
                 }
@@ -364,9 +367,9 @@ struct Importer {
                     Vec p = v.pos - pivot;
                     auto row = [&](int i) {
                         Json r = matrix.item(i);
-                        return dot(r.vec(), {p[0], p[2], p[1]}) + 100 * r.item(3).number();
+                        return dot(r.vec(), { p[0], p[2], p[1] }) + 100 * r.item(3).number();
                     };
-                    v.pos = {row(0), row(2), row(1)};
+                    v.pos = { row(0), row(2), row(1) };
                     scene.limits.add(v.pos);
                 }
                 mesh->add(tri);
@@ -383,7 +386,7 @@ struct Importer {
             prm.reset(new Blocks(resource(builder.host, "PRM", code), false));
         }
         auto &bank = other ? *other : lib;
-        map<uint32, set<uint32>> selected;
+        map<uint32, set<uint32> > selected;
         auto selectNode = [&](Node *n) {
             auto h = at(n->record, 12);
             if (h && n->props.size() > 87 && byte(n->props, 87) == 9)
@@ -484,14 +487,14 @@ void Builder::textures()
         auto ref = refs.item(i);
         string kind = ref["kind"].str();
         check(kind == "prop" || kind == "outfit" || kind == "pickup", "unknown object reference");
-        groups[ref["mission"].str()].requests.push_back({ref, nullptr});
+        groups[ref["mission"].str()].requests.push_back({ ref, nullptr });
     }
     for (auto &entry : scene.objects) {
         Json ref = entry.second.extra["appearance"];
         if (!ref)
             continue;
         check(ref["kind"].str() == "actor", "invalid actor reference");
-        groups[ref["mission"].str()].requests.push_back({ref, &entry.second.appearance});
+        groups[ref["mission"].str()].requests.push_back({ ref, &entry.second.appearance });
     }
     size_t i = 0;
     for (auto &entry : groups) {

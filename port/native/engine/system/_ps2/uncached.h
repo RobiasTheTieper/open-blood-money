@@ -10,7 +10,8 @@ enum {
     Z_EE_UNCACHED_BASE = 0x20000000
 };
 
-inline uintptr ZUncachedAddress(uintptr address) {
+inline uintptr ZUncachedAddress(uintptr address)
+{
     return address;
 }
 

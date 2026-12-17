@@ -86,15 +86,18 @@
      }
      float startAnimDist = startAnimSecondsBefore * speed;
      float openDoorDist = openDoorSecondsBefore * speed;
-@@ -541,6 +552,7 @@
+@@ -540,7 +551,9 @@
+ // 0x003856a0: Locomotion::ZUseDoor::FindDoorType (96 bytes)
  void Locomotion::ZUseDoor::FindDoorType(ZHM3Actor *pActor) {
      if (pActor->m_UseDoorInfo.m_CurrentDoorGeom) {
-         if (pActor->m_UseDoorInfo.m_CurrentDoorGeom->FindEvent("SingleDoor")
+-        if (pActor->m_UseDoorInfo.m_CurrentDoorGeom->FindEvent("SingleDoor")) {
++        if (pActor->m_UseDoorInfo.m_CurrentDoorGeom->FindEvent("SingleDoor")
 +            || IsWorldDoor(pActor->m_UseDoorInfo.m_CurrentDoorGeom)
-         ) {
++        ) {
              pActor->m_UseDoorInfo.bits.m_bDoorIsDouble = false;
          } else {
-@@ -682,6 +694,8 @@
+             pActor->m_UseDoorInfo.bits.m_bDoorIsDouble = true;
+@@ -681,6 +694,8 @@
  
  // 0x00385b60: Locomotion::ZUseDoor::CheckSetDoor (760 bytes)
  bool Locomotion::ZUseDoor::CheckSetDoor(ZActor *pActor, ZGEOM **pDoorGeom) {
@@ -116,14 +119,15 @@
      m_CurrentStatusBuffer[STATUS_BUFFER_Newest] = m_CurrentStatus;
      m_CurrentStatusExtendedBuffer[STATUS_BUFFER_Newest] = m_CurrentStatusExtended;
  }
-@@ -6362,7 +6362,6 @@
+@@ -6362,7 +6362,7 @@
  }
  
  // 0x0046276c: ZHitman3::IsLockpicking (32 bytes)
--inline
-     bool ZHitman3::IsLockpicking() {
+-inline bool ZHitman3::IsLockpicking() {
++    bool ZHitman3::IsLockpicking() {
      return CheckActionQueueForId(HITMANACTION_PickLock);
  }
+ 
 --- a/hitman3/characters/zhitman3.h
 +++ b/hitman3/characters/zhitman3.h
 @@ -774,7 +774,7 @@

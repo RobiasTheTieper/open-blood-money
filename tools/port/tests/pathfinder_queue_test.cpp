@@ -4,8 +4,7 @@ using namespace PF4RunTime;
 
 // Fill the queue completely, then consume the heap while retaining every
 // predecessor for reconstruction. The closed set must never overwrite the tail.
-static bool CheckQueue(ZOpenNodeList &queue, ZNodeData *nodes, int count)
-{
+static bool CheckQueue(ZOpenNodeList &queue, ZNodeData *nodes, int count) {
     queue.SetNodeData(nodes, count);
     for (int pass = 0; pass < 3; ++pass) {
         for (int i = count - 1; i >= 0; --i) {
@@ -32,8 +31,7 @@ static bool CheckQueue(ZOpenNodeList &queue, ZNodeData *nodes, int count)
 
 // The final route can cross several doors in a different order from
 // their records. Half-open segments must not double an action at a bend.
-static bool CheckDoors()
-{
+static bool CheckDoors() {
     ZNode nodes[4] = {};
     ZLink links[3] = {};
     links[0].m_Type = eExit;
@@ -49,8 +47,8 @@ static bool CheckDoors()
     PF4::ZDataRef refs[8];
     for (int direction = -1; direction <= 1; direction += 2) {
         PF4::ZPath path(refs, 8);
-        float a[] = {50, 0, -200.0f * direction};
-        float b[] = {50, 0, 200.0f * direction};
+        float a[] = { 50, 0, -200.0f * direction };
+        float b[] = { 50, 0, 200.0f * direction };
         path.AddVertex(a);
         path.AddVertex(b);
         if (!InsertDoorActions(path, nodes, 4, links, 3) || path.GetSize() != 6 || path.GetCost() != 400)
@@ -58,21 +56,19 @@ static bool CheckDoors()
         for (int i = 0; i < 2; ++i) {
             const PF4::ZDataRef &before = refs[1 + 2 * i], &action = refs[2 + 2 * i];
             int link = direction > 0 ? 2 - i : 1 + i;
-            if (before.Type() != PF4::eNode || before.Id() != links[link].m_iNode ||
-                action.Type() != PF4::eLink || action.Id() != link || action.m_Pos[0] != 50 ||
-                action.m_Pos[1] != nodes[before.Id()].m_kPos.y)
+            if (before.Type() != PF4::eNode || before.Id() != links[link].m_iNode || action.Type() != PF4::eLink || action.Id() != link || action.m_Pos[0] != 50 || action.m_Pos[1] != nodes[before.Id()].m_kPos.y)
                 return false;
         }
     }
     PF4::ZPath path(refs, 8);
-    float start[] = {0, 0, 0}, bend[] = {0, 0, 100}, end[] = {30, 0, 200};
+    float start[] = { 0, 0, 0 }, bend[] = { 0, 0, 100 }, end[] = { 30, 0, 200 };
     path.AddVertex(start);
     path.AddVertex(bend);
     path.AddVertex(end);
     if (!InsertDoorActions(path, nodes, 4, links, 3) || path.GetSize() != 5)
         return false;
     // Outside the jamb, directly upstairs, and parallel to the panel.
-    float misses[][6] = {{90,0,0,90,0,200}, {0,350,0,0,350,200}, {-80,0,90,80,0,90}};
+    float misses[][6] = { { 90, 0, 0, 90, 0, 200 }, { 0, 350, 0, 0, 350, 200 }, { -80, 0, 90, 80, 0, 90 } };
     for (int i = 0; i < 3; ++i) {
         path.Clear();
         path.AddVertex(misses[i]);
@@ -86,13 +82,12 @@ static bool CheckDoors()
     return !InsertDoorActions(small, nodes, 4, links, 3) && small.GetSize() == 2;
 }
 
-int main()
-{
+int main() {
     if (!CheckDoors())
         return 2;
     ZOpenNodeList queue;
     static ZNodeData nodes[32767];
-    const int sizes[] = {1, 2, 999, 1000, 1001, 8192, 32767, 25};
+    const int sizes[] = { 1, 2, 999, 1000, 1001, 8192, 32767, 25 };
     for (unsigned i = 0; i < sizeof(sizes) / sizeof(sizes[0]); ++i)
         if (!CheckQueue(queue, nodes, sizes[i]))
             return 1;

@@ -52,7 +52,7 @@ struct Floor {
 // A surface may fold back over itself. Partition connected triangles into
 // single-valued XZ graphs, linking the two sides at each cut.
 struct Grid {
-    map<int, vector<Face *>> cells;
+    map<int, vector<Face *> > cells;
     vector<Face *> large;
     bool insert(Floor &g, Face &t)
     {
@@ -111,7 +111,7 @@ vector<Floor> floors(vector<Face> &faces, const Host &host)
         double d = u[0] * w[2] - u[2] * w[0];
         check(std::abs(d) > .001, "vertical or degenerate nav triangle");
         double x = (u[1] * w[2] - w[1] * u[2]) / d, z = (u[0] * w[1] - w[0] * u[1]) / d;
-        t.plane = floats({x, z, a[1] - x * a[0] - z * a[2]});
+        t.plane = floats({ x, z, a[1] - x * a[0] - z * a[2] });
         if (d > 0)
             std::swap(v[1], v[2]);
         for (int i = 0; i < 3; i++) {
@@ -125,7 +125,7 @@ vector<Floor> floors(vector<Face> &faces, const Host &host)
             e.x = dx / len;
             e.z = dz / len;
             e.offset = (dx * p[0] + dz * p[2]) / len;
-            auto other = edges.find({to, from});
+            auto other = edges.find({ to, from });
             if (other != edges.end()) {
                 e.other = other->second;
                 e.other->other = &e;
@@ -141,7 +141,7 @@ vector<Floor> floors(vector<Face> &faces, const Host &host)
             groups.emplace_back();
             auto &g = groups.back();
             Grid grid;
-            vector<Face *> queue = {start};
+            vector<Face *> queue = { start };
             start->seen = id;
             for (size_t i = 0; i < queue.size(); i++) {
                 if (!(i % 256))
@@ -172,7 +172,7 @@ void routes(Floor &g, Bytes &out)
         vector<double> dist(n, 1e100);
         vector<int> parent(n, -1);
         vector<bool> active(n);
-        vector<Waypoint *> queue = {g.nodes[exit]};
+        vector<Waypoint *> queue = { g.nodes[exit] };
         dist[exit] = 0;
         active[exit] = true;
         for (size_t k = 0; k < queue.size(); k++) {
@@ -206,10 +206,10 @@ Bytes navigation(const Scene &scene, const Host &host)
     if (scene.walk.empty()) {
         auto &box = scene.limits;
         double y = scene.objects.at("start").pos[1];
-        Vec a = {box.lo[0], y, box.lo[2]}, b = {box.lo[0], y, box.hi[2]}, c = {box.hi[0], y, box.hi[2]},
-            d = {box.hi[0], y, box.lo[2]};
-        faces[0].points = {a, b, c};
-        faces[1].points = {a, c, d};
+        Vec a = { box.lo[0], y, box.lo[2] }, b = { box.lo[0], y, box.hi[2] }, c = { box.hi[0], y, box.hi[2] },
+            d = { box.hi[0], y, box.lo[2] };
+        faces[0].points = { a, b, c };
+        faces[1].points = { a, c, d };
     } else
         for (size_t i = 0; i < faces.size(); i++)
             faces[i].points = scene.walk[i];
@@ -238,7 +238,7 @@ Bytes navigation(const Scene &scene, const Host &host)
             }
         }
     Bytes split, heights, planes, comps, graphs, nodes, verts, links, dist, corner, sub;
-    auto position = [](Vec p) { return floats({p[0], p[2], p[1]}); };
+    auto position = [](Vec p) { return floats({ p[0], p[2], p[1] }); };
     for (auto &g : groups) {
         size_t firstNode = nodes.size() / 20, firstComp = comps.size() / 20, firstSplit = split.size() / 16,
                firstVert = verts.size() / 20;
@@ -264,7 +264,7 @@ Bytes navigation(const Scene &scene, const Host &host)
                 auto &e = t->edges[k];
                 auto n = e.node;
                 int next = k < 2 ? int(split.size() / 16) + 1 : -2 - t->id;
-                split += u16(fail) + u16(next) + floats({e.x, e.z, e.offset - .01});
+                split += u16(fail) + u16(next) + floats({ e.x, e.z, e.offset - .01 });
                 corner += u16(e.other ? e.other->face->id : -1) + u16(verts.size() / 20);
                 auto &prev = t->edges[(k + 2) % 3];
                 double x = prev.x + e.x, z = prev.z + e.z, len = sqrt(x * x + z * z);
@@ -280,7 +280,7 @@ Bytes navigation(const Scene &scene, const Host &host)
                 for (auto &a : t->edges)
                     for (auto &b : t->edges)
                         if (a.node && b.node && a.node != b.node)
-                            a.node->paths.push_back({b.node, length(a.node->pos - b.node->pos), a.divider});
+                            a.node->paths.push_back({ b.node, length(a.node->pos - b.node->pos), a.divider });
             heights += u16(-1 - t->id) + u16(-1 - t->id) + zeros(12);
             planes += t->plane;
             comps += tag(3) + tag(sub.size() / 8 - first) + zeros(6) + u16(t->group) + u16(corner.size() / 4 - 3) +
@@ -290,7 +290,7 @@ Bytes navigation(const Scene &scene, const Host &host)
         routes(g, dist);
         graphs += u16(g.nodes.size()) + u16(verts.size() / 20 - firstVert) + u16(g.faces.size()) + u16(g.exits.size()) +
             u16(0) + u16(firstNode) + u16(firstVert) + u16(firstComp) + u16(firstDist) + u16(firstSplit) +
-            u16(firstComp) + u16(faces.size()) + floats(g.box.lo - Vec{0, 100, 0}) + floats(g.box.hi + Vec{0, 100, 0});
+            u16(firstComp) + u16(faces.size()) + floats(g.box.lo - Vec{ 0, 100, 0 }) + floats(g.box.hi + Vec{ 0, 100, 0 });
     }
     for (auto &entry : scene.objects) {
         auto &o = entry.second;
@@ -304,9 +304,9 @@ Bytes navigation(const Scene &scene, const Host &host)
             u16(0) + u16(i) + u16(0) + tag(0x82) + tag(7) + u16(65535) + u16(0) + word(at(o.controller->record, 48));
     }
     Bytes header;
-    for (auto n : {split.size() / 16, heights.size() / 16, planes.size() / 12, comps.size() / 20, graphs.size() / 48,
+    for (auto n : { split.size() / 16, heights.size() / 16, planes.size() / 12, comps.size() / 20, graphs.size() / 48,
              nodes.size() / 20, verts.size() / 20, links.size() / 16, dist.size() / 2, corner.size() / 4,
-             sub.size() / 8}) {
+             sub.size() / 8 }) {
         check(n <= 65535, "navigation table too large");
         header += u16(n);
     }

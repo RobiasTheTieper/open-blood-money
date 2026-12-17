@@ -9,7 +9,8 @@ inline uint128 ZPor(uint128 a, uint128 b) { return a | b; }
 
 inline uint128 ZPxor(uint128 a, uint128 b) { return a ^ b; }
 
-inline uint128 ZPceqh(uint128 a, uint128 b) {
+inline uint128 ZPceqh(uint128 a, uint128 b)
+{
     uint128 res = 0;
     for (int i = 0; i < 128; i += 16) {
         if (static_cast<uint16>(a >> i) == static_cast<uint16>(b >> i)) {
@@ -19,7 +20,8 @@ inline uint128 ZPceqh(uint128 a, uint128 b) {
     return res;
 }
 
-inline uint128 ZPpacb(uint128 a, uint128 b) {
+inline uint128 ZPpacb(uint128 a, uint128 b)
+{
     uint128 res = 0;
     for (int i = 0; i < 8; i++) {
         res |= static_cast<uint128>(static_cast<uint8>(b >> (i * 16))) << (i * 8);
@@ -32,13 +34,15 @@ inline uint64 ZPcpyud(uint128 a) { return static_cast<uint64>(a >> 64); }
 
 inline uint128 ZPcpyld(uint64 a, uint64 b) { return (static_cast<uint128>(a) << 64) | b; }
 
-inline void ZMovz(int64 &dst, int64 value, uint64 tst) {
+inline void ZMovz(int64 &dst, int64 value, uint64 tst)
+{
     if (tst == 0) {
         dst = value;
     }
 }
 
-inline void ZMovz(uint64 &dst, uint64 value, uint64 tst) {
+inline void ZMovz(uint64 &dst, uint64 value, uint64 tst)
+{
     if (tst == 0) {
         dst = value;
     }

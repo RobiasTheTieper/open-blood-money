@@ -883,8 +883,7 @@ static void DrawPillTouchButton(ImDrawList *pList, const STouchButtonRectSDL &B,
     const float fH = Max.y - Min.y;
     const float fRound = 4.0f;
     if (reprisal && (B.eId == TOUCH_BTN_PAUSE || B.eId == TOUCH_BTN_BRIEFING || B.eId == TOUCH_BTN_MAP)) {
-        const auto icon = B.eId == TOUCH_BTN_PAUSE ? TouchIcons::Pause :
-            (B.eId == TOUCH_BTN_MAP ? TouchIcons::Map : TouchIcons::Journal);
+        const auto icon = B.eId == TOUCH_BTN_PAUSE ? TouchIcons::Pause : (B.eId == TOUCH_BTN_MAP ? TouchIcons::Map : TouchIcons::Journal);
         if (TouchIcons::Draw(pList, icon, C, fH * .5f, HudColor(0xffffff, fAlpha)))
             return;
     }

@@ -3,11 +3,13 @@
 
 #include <stdlib.h>
 
-inline void ZJumpToExit() {
+inline void ZJumpToExit()
+{
     _Exit(EXIT_SUCCESS);
 }
 
-inline void ZJumpToFunction(void (*pFunction)(const char *), const char *pArgument) {
+inline void ZJumpToFunction(void (*pFunction)(const char *), const char *pArgument)
+{
     pFunction(pArgument);
 }
 

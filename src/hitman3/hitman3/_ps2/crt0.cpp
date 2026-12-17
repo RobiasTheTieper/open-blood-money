@@ -146,19 +146,19 @@ __asm__(
 #include "hitman3/hitman3/_ps2/startup.h"
 
 extern "C" {
-    struct StartupArguments {
-        int argc;
-        char *argv[];
-    };
-    extern StartupArguments _args;
-    void _InitSys();
-    void FlushCache(int);
-    void _init() __attribute__((weak));
-    void _fini() __attribute__((weak));
-    int atexit(void (*)());
-    int main(int, char **);
-    void exit(int) __attribute__((noreturn));
-    void Exit(int) __attribute__((noreturn));
+struct StartupArguments {
+    int argc;
+    char *argv[];
+};
+extern StartupArguments _args;
+void _InitSys();
+void FlushCache(int);
+void _init() __attribute__((weak));
+void _fini() __attribute__((weak));
+int atexit(void (*)());
+int main(int, char **);
+void exit(int) __attribute__((noreturn));
+void Exit(int) __attribute__((noreturn));
 }
 
 extern "C" void StartRuntime() {

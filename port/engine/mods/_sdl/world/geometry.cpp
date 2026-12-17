@@ -49,7 +49,9 @@ void Blocks::finish(const Host &host, uint32 handle, const IdMap &relocate)
             if (off < 16 || off > offset || len < 72 || len > offset - off)
                 continue;
             uint16 kind = half(data, off + 2);
-            uint32 base = kind == 0 ? 72 : kind == 1 ? 144 : kind == 6 ? 96 : 0;
+            uint32 base = kind == 0 ? 72 : kind == 1 ? 144
+                : kind == 6                          ? 96
+                                                     : 0;
             if (!base)
                 continue;
             uint32 rounded = (base + 15) & ~15u;
@@ -93,11 +95,11 @@ static Bytes packet(const vector<Point> &values, bool xyz)
 }
 static Bytes shade(const vector<Lamp> &lamps, const Vertex &v, const Triangle &tri, const Mesh &mesh)
 {
-    Vec c = {1, 1, 1};
+    Vec c = { 1, 1, 1 };
     if (!v.baked) {
         Vec n = cross(tri[1].pos - tri[0].pos, tri[2].pos - tri[0].pos);
-        double sky = .46 + dot({.08, .16, .04}, n) / std::max(1e-8, length(n));
-        c = {sky, sky, sky};
+        double sky = .46 + dot({ .08, .16, .04 }, n) / std::max(1e-8, length(n));
+        c = { sky, sky, sky };
         for (auto &l : lamps) {
             Vec d = l.pos - v.pos - mesh.pivot;
             c = c + l.color * std::min(1., l.intensity * 100 / (10000 + dot(d, d)));
@@ -139,8 +141,8 @@ uint32 Builder::meshPrim(const Mesh &mesh)
         vector<Point> xyz, uv;
         for (size_t k = j; k < j + nr; k++)
             for (auto &v : mesh.triangles[k]) {
-                xyz.push_back({round(v.pos[0] / scale), round(v.pos[1] / scale), round(v.pos[2] / scale)});
-                uv.push_back({round(v.u / uvScale), round(v.v / uvScale), 0});
+                xyz.push_back({ round(v.pos[0] / scale), round(v.pos[1] / scale), round(v.pos[2] / scale) });
+                uv.push_back({ round(v.u / uvScale), round(v.v / uvScale), 0 });
                 colors += shade(scene.lamps, v, mesh.triangles[k], mesh);
             }
         Bytes p = packet(xyz, true), t = packet(uv, false);
@@ -161,7 +163,7 @@ uint32 Builder::meshPrim(const Mesh &mesh)
         u16(n) + u16(n * 3) + word(verts) + word(cols) + zeros(8) + word(mesh.collision) + word(mesh.solid ? 0x72 : 0) +
         word(tex) + word(chunk) + u16(0) + tag(mat.cutoff) + tag((n + 15) / 16) + f32(uvScale) + mat.effects);
 }
-using Items = vector<std::pair<uint32, Box>>;
+using Items = vector<std::pair<uint32, Box> >;
 static Bytes leaf(const Items &items, const Box &box)
 {
     Vec center = box.center();
@@ -182,7 +184,7 @@ void Builder::physics(Node *root, Node *room, const vector<Node *> &lights, cons
 {
     Bytes oct = resource(host, "OCT");
     size_t offset = 16;
-    map<Node *, array<Bytes, 5>> slots;
+    map<Node *, array<Bytes, 5> > slots;
     for (auto n : lib.oldStatic)
         for (auto &tree : slots[n]) {
             uint32 len = at(oct, offset);
@@ -193,7 +195,7 @@ void Builder::physics(Node *root, Node *room, const vector<Node *> &lights, cons
                 offset += 16;
         }
     slots[root] = std::move(slots[lib.root]);
-    Box box = {scene.limits.lo - Vec{50, 100, 50}, scene.limits.hi + Vec{50, 200, 50}};
+    Box box = { scene.limits.lo - Vec{ 50, 100, 50 }, scene.limits.hi + Vec{ 50, 200, 50 } };
     vector<Node *> ordered;
     containers(root, ordered);
     Bytes prefix = oct.substr(0, 16);
@@ -204,10 +206,10 @@ void Builder::physics(Node *root, Node *room, const vector<Node *> &lights, cons
                 Items items;
                 if (j == 0)
                     for (auto &m : scene.meshes)
-                        items.push_back({m.node->ref, m.moving.empty() ? m.box : box});
+                        items.push_back({ m.node->ref, m.moving.empty() ? m.box : box });
                 if (j == 1)
                     for (auto l : lights)
-                        items.push_back({l->ref, box});
+                        items.push_back({ l->ref, box });
                 if (!items.empty())
                     tree = leaf(items, box);
             } else {
@@ -224,7 +226,7 @@ void Builder::physics(Node *root, Node *room, const vector<Node *> &lights, cons
                         tree = word(32) + slice(orig, 4, 16) + u16(entries.size() / 2) + zeros(10) + entries;
                 }
                 if (n == root && j == 4)
-                    tree = leaf({{room->ref, box}}, box);
+                    tree = leaf({ { room->ref, box } }, box);
             }
             prefix += tree.empty() ? zeros(16)
                                    : word(tree.size()) + tree.substr(16, 4) + tree.substr(4, 12) + zeros(12) + tree;
@@ -251,7 +253,7 @@ void Builder::physics(Node *root, Node *room, const vector<Node *> &lights, cons
                 Box b;
                 for (auto &v : tri)
                     b.add(v.pos);
-                items.push_back({stripBase, b});
+                items.push_back({ stripBase, b });
                 stripBase += 8;
             }
             Bytes tree = leaf(items, mesh.box);
@@ -266,7 +268,7 @@ void Builder::physics(Node *root, Node *room, const vector<Node *> &lights, cons
     }
     supply(host, "OCT", prefix + oct.substr(offset) + strips);
     prim.finish(host, 0, relocate);
-    Bytes spatial = leaf({{48, box}}, box) + word(1) + identity() + floats(box.center()) + zeros(12) +
+    Bytes spatial = leaf({ { 48, box } }, box) + word(1) + identity() + floats(box.center()) + zeros(12) +
         floats(box.radius()) + word(room->ref) + word(0);
     supply(host, "RMI", spatial);
     supply(host, "RMC", spatial);

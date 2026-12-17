@@ -239,7 +239,10 @@ void tmat44(float *mres, const float *m0) {
 
 float fast_atanf(float x) {
     // The EE transfers the sign bit even for negative zero.
-    union { float value; uint32 bits; } input = { x };
+    union {
+        float value;
+        uint32 bits;
+    } input = { x };
     float fSign = (input.bits >> 31) ? -1.0f : 1.0f;
     float fAbs = ZAbs(x);
     float t = (fAbs - 1.0f) / (fAbs + 1.0f);

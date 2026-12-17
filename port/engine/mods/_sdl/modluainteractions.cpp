@@ -4,10 +4,10 @@
 
 namespace {
 using namespace ModLibrary;
-const char *const phases[] = {"enter", "idle", "exit"};
+const char *const phases[] = { "enter", "idle", "exit" };
 Value scheduler(lua_State *L)
 {
-    return {L, lua_upvalueindex(2)};
+    return { L, lua_upvalueindex(2) };
 }
 double parameter(Value value, double fallback, double min, double max)
 {
@@ -242,7 +242,7 @@ int define(lua_State *L)
     auto o = Value::table(L), a = spec["approach"];
     if (a.type() == LUA_TTABLE) {
         Value pos = Value::table(L);
-        const char *coords[] = {"x", "y", "z"};
+        const char *coords[] = { "x", "y", "z" };
         for (auto k : coords) {
             auto v = a[k];
             if (v.type() == LUA_TNIL)
@@ -257,7 +257,7 @@ int define(lua_State *L)
     o.set("yaw", parameter(spec["yaw"], 0, -3600, 3600));
     o.set("radius", parameter(spec["radius"], 20, 1, 150));
     o.set("duration", parameter(spec["duration"], 5, 0, 86400));
-    const char *flags[] = {"exclusive", "enabled", "align"};
+    const char *flags[] = { "exclusive", "enabled", "align" };
     for (auto k : flags)
         o.set(k, !spec[k].isFalse());
     o.set("users", 0);

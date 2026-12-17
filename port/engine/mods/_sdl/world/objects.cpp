@@ -105,7 +105,7 @@ struct Parser {
         lib.paths[lower(n->path)] = n;
         n->props = object();
         for (uint32 i = take(4); i; i--)
-            n->controls.push_back({name(), object()});
+            n->controls.push_back({ name(), object() });
         for (uint32 i = take(4); i; i--)
             n->insert(node(n, depth + 1));
         return n;
@@ -143,7 +143,7 @@ struct Parser {
 Library::Library(const Host &host, const string &mission)
     : bank(resource(host, "GMS", mission)), names(resource(host, "BUF", mission))
 {
-    Parser{*this, resource(host, "PRP", mission), 0, 0}.parse();
+    Parser{ *this, resource(host, "PRP", mission), 0, 0 }.parse();
     if (mission == "M01") {
         assign(root, true);
         containers(root, oldStatic);
@@ -170,7 +170,7 @@ Bytes vectorProperty(const Vec &p)
 static Bytes transform(Vec pos, double angle, const Vec *basis = nullptr)
 {
     double a = rad(angle), c = cos(a), s = sin(a);
-    Vec rows[] = {{-s, 0, c}, {0, 1, 0}, {c, 0, s}};
+    Vec rows[] = { { -s, 0, c }, { 0, 1, 0 }, { c, 0, s } };
     if (!basis)
         basis = rows;
     Bytes pose = tag(1) + word(9);

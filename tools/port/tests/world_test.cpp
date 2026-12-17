@@ -5,47 +5,38 @@
 #include <cstdio>
 
 // Preparation is CPU-only. No render device or draw list is needed.
-uint8 ShaderIndexSDL(const char *)
-{
+uint8 ShaderIndexSDL(const char *) {
     return 0;
 }
-uint32 DrawListAddUniforms(SDrawListSDL *, const SDrawUniformsSDL *, const SFragmentUniformsSDL *)
-{
+uint32 DrawListAddUniforms(SDrawListSDL *, const SDrawUniformsSDL *, const SFragmentUniformsSDL *) {
     return 0;
 }
 bool DrawListAddMesh(SDrawListSDL *, const SDrawStateSDL *, SDL_GPUTexture *, uint32, uint32, uint32, SDL_GPUBuffer *,
-    SDL_GPUBuffer *, bool, uint32, uint32, uint32)
-{
+    SDL_GPUBuffer *, bool, uint32, uint32, uint32) {
     return false;
 }
-void DrawListSetExtraTextures(SDrawListSDL *, uint32, SDL_GPUTexture *const *, const uint32 *)
-{
+void DrawListSetExtraTextures(SDrawListSDL *, uint32, SDL_GPUTexture *const *, const uint32 *) {
 }
 using namespace World;
-SDL_GPUTexture *GpuCreateTexture2D(SDL_GPUDevice *, uint32, uint32, uint32)
-{
+SDL_GPUTexture *GpuCreateTexture2D(SDL_GPUDevice *, uint32, uint32, uint32) {
     return nullptr;
 }
-SDL_GPUTransferBuffer *GpuCreateUploadBuffer(SDL_GPUDevice *, const void *, uint32)
-{
+SDL_GPUTransferBuffer *GpuCreateUploadBuffer(SDL_GPUDevice *, const void *, uint32) {
     return nullptr;
 }
 void GpuUploadTextureLevel(SDL_GPUCopyPass *, SDL_GPUTransferBuffer *, uint32, SDL_GPUTexture *, uint32, uint32, uint32,
-    uint32, uint32, uint32)
-{
+    uint32, uint32, uint32) {
 }
 
 namespace {
 Bytes output;
-uint8 *allocate(const char *, size_t n)
-{
+uint8 *allocate(const char *, size_t n) {
     output.resize(n);
     return reinterpret_cast<uint8 *>(&output[0]);
 }
-Host host = {nullptr, allocate, nullptr, [](int) { return true; }};
+Host host = { nullptr, allocate, nullptr, [](int) { return true; } };
 
-void collision()
-{
+void collision() {
     // The OCT prefix changes when a room is inserted. Relocate all three
     // strip kinds and their PC material variants, leaving unrelated data alone.
     Bytes data = zeros(16), directory = zeros(16);
@@ -59,8 +50,9 @@ void collision()
         expected[data.size() + 48] = result;
         data += bytes;
     };
-    for (int kind : {0, 1, 6}) {
-        int base = kind == 0 ? 72 : kind == 1 ? 144 : 96;
+    for (int kind : { 0, 1, 6 }) {
+        int base = kind == 0 ? 72 : kind == 1 ? 144
+                                              : 96;
         record(kind, base, nullptr, 101, 53);
         record(kind, base, "PMFX", 101, 53);
         record(kind, base, "DATA", 101, 101);
@@ -70,7 +62,7 @@ void collision()
     put(data, 0, uint32(data.size()));
     put(data, 4, uint32(directory.size() / 16));
     Blocks blocks(data + directory, false);
-    blocks.finish(host, 0, {{101, 53}});
+    blocks.finish(host, 0, { { 101, 53 } });
     for (auto &entry : expected)
         check(at(output, entry.first) == entry.second, "bad collision tree");
 }
@@ -78,8 +70,7 @@ void collision()
 // A minimal installed library: one empty character group, an empty texture
 // list and no static collision trees. Exercise the full archive round trip.
 map<string, Bytes> source, built;
-void buildScene(SModJson *doc, const uint8 *bin, size_t size)
-{
+void buildScene(SModJson *doc, const uint8 *bin, size_t size) {
     Bytes bank = zeros(176);
     put(bank, 0, 80u);
     put(bank, 16, 172u);
@@ -95,7 +86,7 @@ void buildScene(SModJson *doc, const uint8 *bin, size_t size)
     source["PRM"] = word(16) + word(1) + zeros(24);
     source["TEX"] = word(1) + word(32) + word(64) + word(2) + zeros(32) + word(16) + word(16) + word(1) + word(0);
     source["OCT"] = zeros(96) + word(0xffffffff);
-    Host fixture = {[](const char *name, const char *, size_t *length) {
+    Host fixture = { [](const char *name, const char *, size_t *length) {
                         const auto &data = source.at(name);
                         *length = data.size();
                         auto copy = static_cast<uint8 *>(SDL_malloc(*length));
@@ -108,10 +99,10 @@ void buildScene(SModJson *doc, const uint8 *bin, size_t size)
             buffer.resize(n);
             return reinterpret_cast<uint8 *>(&buffer[0]);
         },
-        nullptr, host.progress};
+        nullptr, host.progress };
     if (!Build(fixture, doc, bin, size))
         throw string(SDL_GetError());
-    for (auto key : {"PRM", "TEX", "GMS", "BUF", "PRP", "RMI", "RMC", "SGP", "OCT"})
+    for (auto key : { "PRM", "TEX", "GMS", "BUF", "PRP", "RMI", "RMC", "SGP", "OCT" })
         check(!built.at(key).empty(), "missing output buffer");
     const auto &gms = built.at("GMS");
     check(at(gms, 0) == gms.size() - 9 && byte(gms, 8) == 1, "invalid GMS header");
@@ -125,19 +116,18 @@ void buildScene(SModJson *doc, const uint8 *bin, size_t size)
     fixture.progress = [](int percent) { return percent < 55; };
     check(!Build(fixture, doc, bin, size) && built.empty(), "ignored cancellation");
 }
-void model()
-{
+void model() {
     const char *json = R"({
  "scenes":[{"nodes":[0,1]}],"nodes":[{"name":"start","translation":[2,0,0]},{"mesh":0}],
  "meshes":[{"primitives":[{"attributes":{"POSITION":0,"NORMAL":1}}]}],
  "bufferViews":[{"buffer":0,"byteLength":72}],
  "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},
  {"bufferView":0,"byteOffset":36,"componentType":5126,"count":3,"type":"VEC3"}]})";
-    float data[] = {0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0};
+    float data[] = { 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0 };
     std::unique_ptr<SModJson, decltype(&ModJsonFree)> root(ModJsonParse(json, strlen(json)), ModJsonFree);
     check(bool(root), "fixture parse");
     buildScene(root.get(), reinterpret_cast<uint8 *>(data), sizeof data);
-    Json doc{root.get()};
+    Json doc{ root.get() };
     Scene a, b;
     auto load = [&](Scene &s, size_t size) { loadModel(host, s, doc, reinterpret_cast<uint8 *>(data), size); };
     load(a, sizeof data);
@@ -169,14 +159,13 @@ void model()
     WorldSurfacesClear();
 }
 
-Bytes stacked()
-{
+Bytes stacked() {
     Scene s;
     s.objects["start"] = {};
     auto tile = [&](double x, double z, double h, double y) {
-        Vec a = {x, h, z}, b = {x, h, z + 200}, c = {x + 200, y, z + 200}, d = {x + 200, y, z};
-        s.walk.push_back({a, b, c});
-        s.walk.push_back({a, c, d});
+        Vec a = { x, h, z }, b = { x, h, z + 200 }, c = { x + 200, y, z + 200 }, d = { x + 200, y, z };
+        s.walk.push_back({ a, b, c });
+        s.walk.push_back({ a, c, d });
     };
     tile(0, 0, 0, 0);
     tile(200, 0, 0, 150);
@@ -190,8 +179,7 @@ Bytes stacked()
     return result;
 }
 } // namespace
-int main(int argc, char **argv)
-{
+int main(int argc, char **argv) {
     try {
         collision();
         model();

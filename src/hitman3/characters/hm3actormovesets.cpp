@@ -540,8 +540,7 @@ void Locomotion::ZUseDoor::FetchDoorInfo(ZHM3Actor *pActor) {
 // 0x003856a0: Locomotion::ZUseDoor::FindDoorType (96 bytes)
 void Locomotion::ZUseDoor::FindDoorType(ZHM3Actor *pActor) {
     if (pActor->m_UseDoorInfo.m_CurrentDoorGeom) {
-        if (pActor->m_UseDoorInfo.m_CurrentDoorGeom->FindEvent("SingleDoor")
-        ) {
+        if (pActor->m_UseDoorInfo.m_CurrentDoorGeom->FindEvent("SingleDoor")) {
             pActor->m_UseDoorInfo.bits.m_bDoorIsDouble = false;
         } else {
             pActor->m_UseDoorInfo.bits.m_bDoorIsDouble = true;

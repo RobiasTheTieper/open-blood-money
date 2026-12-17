@@ -12,7 +12,7 @@ string moverId(Json id)
 }
 namespace {
 struct Matrix {
-    Vec x = {100, 0, 0}, y = {0, 100, 0}, z = {0, 0, -100}, pos = {};
+    Vec x = { 100, 0, 0 }, y = { 0, 100, 0 }, z = { 0, 0, -100 }, pos = {};
     Vec direction(Vec p) const { return x * p[0] + y * p[1] + z * p[2]; }
     Vec point(Vec p) const { return direction(p) + pos; }
     Matrix child(Json n) const
@@ -20,18 +20,18 @@ struct Matrix {
         Json m = n["matrix"];
         if (m) {
             auto column = [&](int i) -> Vec {
-                return {m.item(i).number(), m.item(i + 1).number(), m.item(i + 2).number()};
+                return { m.item(i).number(), m.item(i + 1).number(), m.item(i + 2).number() };
             };
-            return {direction(column(0)), direction(column(4)), direction(column(8)), point(column(12))};
+            return { direction(column(0)), direction(column(4)), direction(column(8)), point(column(12)) };
         }
-        Vec s = n["scale"].vec({1, 1, 1});
+        Vec s = n["scale"].vec({ 1, 1, 1 });
         Json q = n["rotation"];
         Vec v = q.vec();
         double a = v[0], b = v[1], c = v[2], d = q ? q.item(3).number() : 1;
-        return {direction(Vec{1 - 2 * (b * b + c * c), 2 * (a * b + c * d), 2 * (a * c - b * d)} * s[0]),
-            direction(Vec{2 * (a * b - c * d), 1 - 2 * (a * a + c * c), 2 * (b * c + a * d)} * s[1]),
-            direction(Vec{2 * (a * c + b * d), 2 * (b * c - a * d), 1 - 2 * (a * a + b * b)} * s[2]),
-            point(n["translation"].vec())};
+        return { direction(Vec{ 1 - 2 * (b * b + c * c), 2 * (a * b + c * d), 2 * (a * c - b * d) } * s[0]),
+            direction(Vec{ 2 * (a * b - c * d), 1 - 2 * (a * a + c * c), 2 * (b * c + a * d) } * s[1]),
+            direction(Vec{ 2 * (a * c + b * d), 2 * (b * c - a * d), 1 - 2 * (a * a + b * b) } * s[2]),
+            point(n["translation"].vec()) };
     }
 };
 struct Accessor : WorldStream {
@@ -39,7 +39,7 @@ struct Accessor : WorldStream {
     Vec xyz(uint32 i) const
     {
         check(i < count, "invalid vertex index");
-        return {get(i, 0), get(i, 1), get(i, 2)};
+        return { get(i, 0), get(i, 1), get(i, 2) };
     }
     Vec rgb(uint32 i) const
     {
@@ -91,7 +91,7 @@ struct Reader {
         Json v = doc["bufferViews"].item(id);
         uint32 off = v["byteOffset"] ? v["byteOffset"].index() : 0, len = v["byteLength"].index();
         check(v["buffer"].index() == 0 && len && off <= size && len <= size - off, "invalid buffer view");
-        return {binary + off, len, v["byteStride"] ? v["byteStride"].index() : 0};
+        return { binary + off, len, v["byteStride"] ? v["byteStride"].index() : 0 };
     }
     // Validate every interleaved element, including the final one, before
     // exposing a stream to either the renderer or the collision builder.
@@ -105,12 +105,15 @@ struct Reader {
         uint32 component = a["componentType"].index();
         bool color = kind == "COLOR", scalar = kind == "SCALAR";
         check(!a["sparse"] && (color ? (type == "VEC3" || type == "VEC4") : type == kind), "unsupported GLB accessor");
-        uint32 unit = component == 5121 ? 1 : component == 5123 ? 2 : 4;
+        uint32 unit = component == 5121 ? 1 : component == 5123 ? 2
+                                                                : 4;
         if (scalar)
             check(component == 5121 || component == 5123 || component == 5125, "invalid index type");
         else
             check(component == 5126 || (color && unit < 4 && a["normalized"].boolean()), "invalid vertex type");
-        uint32 width = unit * (scalar ? 1 : type == "VEC2" ? 2 : type == "VEC3" ? 3 : 4);
+        uint32 width = unit * (scalar ? 1 : type == "VEC2" ? 2
+                                      : type == "VEC3"     ? 3
+                                                           : 4);
         uint32 stride = v.stride ? v.stride : width, off = a["byteOffset"] ? a["byteOffset"].index() : 0,
                count = a["count"].index();
         check(count && count <= budget && stride >= width && stride <= 252 &&
@@ -157,7 +160,7 @@ struct Reader {
         if (!entry.second || key == -1)
             return &mat;
         Json pbr = source["pbrMetallicRoughness"], base = pbr["baseColorTexture"], extra = source["extras"];
-        mat.color = pbr["baseColorFactor"].vec({1, 1, 1});
+        mat.color = pbr["baseColorFactor"].vec({ 1, 1, 1 });
         if (source["emissiveFactor"] && sameTexture(base, source["emissiveTexture"])) {
             mat.emissive = true;
             mat.emission = source["emissiveFactor"].vec() *
@@ -190,17 +193,17 @@ struct Reader {
             g.moving = moving;
             Json pbr = source["pbrMetallicRoughness"], ext = source["extensions"],
                  coat = ext["KHR_materials_clearcoat"], normal = source["normalTexture"];
-            Vec albedo = pbr["baseColorFactor"].vec({1, 1, 1}),
+            Vec albedo = pbr["baseColorFactor"].vec({ 1, 1, 1 }),
                 glow = source["emissiveFactor"].vec() *
                 ext["KHR_materials_emissive_strength"]["emissiveStrength"].number(1);
             g.maps[0] = image(pbr["baseColorTexture"]);
             g.maps[1] = image(normal);
             g.maps[2] = image(pbr["metallicRoughnessTexture"]);
             g.maps[3] = light;
-            double params[] = {pbr["metallicFactor"].number(1), pbr["roughnessFactor"].number(1),
+            double params[] = { pbr["metallicFactor"].number(1), pbr["roughnessFactor"].number(1),
                 coat["clearcoatFactor"].number(), coat["clearcoatRoughnessFactor"].number(),
                 normal ? normal["scale"].number(1) : 0, 100 * source["extras"]["obm_height"].number(), baked ? 1. : 0.,
-                0, albedo[0], albedo[1], albedo[2], 1, glow[0], glow[1], glow[2], 0};
+                0, albedo[0], albedo[1], albedo[2], 1, glow[0], glow[1], glow[2], 0 };
             std::copy(params, params + 16, g.props);
         }
         Batch &g = batches[entry.first->second];
@@ -217,7 +220,7 @@ struct Reader {
             part.lightUV = access(
                 p["attributes"][("TEXCOORD_" + std::to_string(atlas["texCoord"].index())).c_str()], "VEC2", part.nv);
         int i = 0;
-        for (auto v : {m.x, m.y, m.z, m.pos})
+        for (auto v : { m.x, m.y, m.z, m.pos })
             for (double a : v)
                 part.transform[i++] = a;
         g.nv += part.nv;
@@ -273,16 +276,17 @@ struct Reader {
         for (uint32 i = 0; i < count; i += 3) {
             if (i % 12288 == 0 && i)
                 report(host, currentProgress);
-            Triangle tri = {vertex(i), vertex(i + 2), vertex(i + 1)};
+            Triangle tri = { vertex(i), vertex(i + 2), vertex(i + 1) };
             if (nav) {
                 check(scene.walk.size() < 10000, "navigation mesh too large");
-                scene.walk.push_back({tri[0].pos, tri[1].pos, tri[2].pos});
+                scene.walk.push_back({ tri[0].pos, tri[1].pos, tri[2].pos });
                 continue;
             }
             Mesh *mesh = meshes.empty() ? nullptr : &meshes.back();
             if (batch)
                 mesh = decoration.count(mat) ? &meshes[decoration.at(mat)] : nullptr;
-            size_t capacity = solid ? 192 : batch ? 255 * 16 : 768;
+            size_t capacity = solid ? 192 : batch ? 255 * 16
+                                                  : 768;
             if (!mesh || mesh->moving != moving || mesh->mat != mat || mesh->solid != solid || mesh->hidden != hidden ||
                 mesh->triangles.size() >= capacity) {
                 check(meshes.size() < 2047, "too many world mesh batches");
@@ -315,14 +319,14 @@ struct Reader {
             auto &o = scene.objects[name];
             o.pos = m.pos;
             o.extra = extra;
-            Vec front = m.point({0, 0, -1});
+            Vec front = m.point({ 0, 0, -1 });
             o.yaw = extra["yaw"].number(atan2(front[0] - m.pos[0], front[2] - m.pos[2]) / rad(1));
             scene.limits.add(m.pos);
         } else if (punctual) {
             Json light = doc["extensions"]["KHR_lights_punctual"]["lights"].item(punctual["light"].index());
             double intensity = light["intensity"].number(1);
             if (light["type"].str() == "point" && scene.lamps.size() < 64)
-                scene.lamps.push_back({m.pos, light["color"].vec({1, 1, 1}), intensity});
+                scene.lamps.push_back({ m.pos, light["color"].vec({ 1, 1, 1 }), intensity });
             else if (light["type"].str() == "directional" && intensity > sun) {
                 double len = length(m.z);
                 if (m.z[1] > .1 * len) {
@@ -340,7 +344,7 @@ struct Reader {
                     for (uint32 j = 0; j < xyz.count; j++)
                         box.add(m.point(xyz.xyz(j)));
                 }
-                double bounds[] = {box.lo[0], box.lo[1], box.lo[2], box.hi[0], box.hi[1], box.hi[2]};
+                double bounds[] = { box.lo[0], box.lo[1], box.lo[2], box.hi[0], box.hi[1], box.hi[2] };
                 check(parts.size() && host.zone(name.c_str() + 5, bounds), "invalid room name or too many rooms");
             } else
                 for (size_t i = 0; i < parts.size(); i++)
@@ -373,11 +377,11 @@ struct Reader {
         float b[6];
         if (!WorldSurfaceFinish(b))
             return;
-        Vec lo = {b[0], b[1], b[2]}, hi = {b[3], b[4], b[5]};
+        Vec lo = { b[0], b[1], b[2] }, hi = { b[3], b[4], b[5] };
         scene.limits.add(lo + mesh.pivot);
         scene.limits.add(hi + mesh.pivot);
         // A bounds proxy keeps native visibility and door controllers intact.
-        mesh.add({Vertex{lo}, Vertex{hi}, Vertex{Vec{lo[0], hi[1], hi[2]}}});
+        mesh.add({ Vertex{ lo }, Vertex{ hi }, Vertex{ Vec{ lo[0], hi[1], hi[2] } } });
         scene.meshes.push_back(std::move(mesh));
     }
     void finish()
@@ -434,9 +438,9 @@ struct Reader {
             Json spec = d->extra["door"];
             string hinge = spec["hinge"].str();
             Vec axis = d->axis();
-            for (int side : {-1, 1})
+            for (int side : { -1, 1 })
                 if (hinge == "DOUBLE" || side == (hinge == "RIGHT" ? 1 : -1)) {
-                    double off = side * spec["width"].number() / 2, plane[] = {axis[0], 0, axis[2], -off};
+                    double off = side * spec["width"].number() / 2, plane[] = { axis[0], 0, axis[2], -off };
                     mesh.hinged = true;
                     mesh.pivot = d->pos + axis * off;
                     emit(batch, mesh, hinge == "DOUBLE" ? plane : nullptr);

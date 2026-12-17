@@ -8,7 +8,10 @@ static float RowDot(const float *pRow, const float *pNormal) {
 
 static bool SplashInsidePlane(const float *pVertex, const float *pPlane) {
     // The assembly tests the sign bit, so a negative zero also passes.
-    union { float f; int32 bits; } distance;
+    union {
+        float f;
+        int32 bits;
+    } distance;
     distance.f = RowDot(pVertex, pPlane) + pPlane[3];
     return distance.bits < 0;
 }

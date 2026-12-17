@@ -29,17 +29,20 @@ struct SViewPlanes {
     int32 lNrExits;
 };
 
-static bool IsNegative(float fValue) {
+static bool IsNegative(float fValue)
+{
     uint32 lBits;
     memcpy(&lBits, &fValue, sizeof(lBits));
     return (lBits >> 31) != 0;
 }
 
-static float RowDot(const float *pRow, const float *pVector) {
+static float RowDot(const float *pRow, const float *pVector)
+{
     return pRow[0] * pVector[0] + pRow[1] * pVector[1] + pRow[2] * pVector[2];
 }
 
-static float OffsetDot(float fOffset, const float *pVector, const float *pColumn) {
+static float OffsetDot(float fOffset, const float *pVector, const float *pColumn)
+{
     float fSum = 0.0f;
     fSum += fOffset;
     fSum += pVector[0] * pColumn[0];
@@ -48,25 +51,29 @@ static float OffsetDot(float fOffset, const float *pVector, const float *pColumn
     return fSum;
 }
 
-static void RowTimesTranspose(float *pOut, const float *pRow, const float *pMatrix) {
+static void RowTimesTranspose(float *pOut, const float *pRow, const float *pMatrix)
+{
     pOut[0] = RowDot(&pMatrix[6], pRow);
     pOut[1] = RowDot(&pMatrix[3], pRow);
     pOut[2] = RowDot(&pMatrix[0], pRow);
 }
 
-static void TransferCameraPlane(float *pOut, const float *pPlane, const float *m0, const float *p0) {
+static void TransferCameraPlane(float *pOut, const float *pPlane, const float *m0, const float *p0)
+{
     RowTimesTranspose(pOut, pPlane, m0);
     pOut[3] = OffsetDot(pPlane[3], p0, pPlane);
 }
 
-static void TransferExitPlane(float *pOut, const Vec3 *pNormal, const float *m0, const float *p0) {
+static void TransferExitPlane(float *pOut, const Vec3 *pNormal, const float *m0, const float *p0)
+{
     float Normal[3] = { pNormal->x, pNormal->y, pNormal->z };
     RowTimesTranspose(pOut, Normal, m0);
     pOut[3] = RowDot(p0, Normal);
 }
 
 static void TransferCamAndExits(SViewPlanes *pPlanes, const float *pCameraPlanes, const ZExitViewEntry *pExit, int32 lNrExits,
-    const float *m0, const float *p0) {
+    const float *m0, const float *p0)
+{
     for (int32 i = 0; i < CAMERA_PLANE_COUNT; i++) {
         TransferCameraPlane(pPlanes->Camera[i], &pCameraPlanes[i * 4], m0, p0);
     }
@@ -86,7 +93,8 @@ static void TransferCamAndExits(SViewPlanes *pPlanes, const float *pCameraPlanes
     } while (lExit < lNrExits);
 }
 
-static float SphereMargin(const float *pPlane, const ZBoundElement *pBound) {
+static float SphereMargin(const float *pPlane, const ZBoundElement *pBound)
+{
     float fMargin = pBound->fRadius - pPlane[3];
     fMargin -= pPlane[0] * pBound->vCenter[0];
     fMargin -= pPlane[1] * pBound->vCenter[1];
@@ -94,7 +102,8 @@ static float SphereMargin(const float *pPlane, const ZBoundElement *pBound) {
     return fMargin;
 }
 
-static float BoxMargin(const float *pPlane, const ZBoundElement *pBound, float fSphereMargin) {
+static float BoxMargin(const float *pPlane, const ZBoundElement *pBound, float fSphereMargin)
+{
     float fMargin = fSphereMargin - pBound->fRadius;
     fMargin += ZAbs(pBound->vSize[0] * RowDot(&pBound->mMatrix[6], pPlane));
     fMargin += ZAbs(pBound->vSize[1] * RowDot(&pBound->mMatrix[3], pPlane));
@@ -102,7 +111,8 @@ static float BoxMargin(const float *pPlane, const ZBoundElement *pBound, float f
     return fMargin;
 }
 
-static bool SphereOutside(const float *pPlanes, int32 lNrPlanes, const ZBoundElement *pBound, float *pMargins) {
+static bool SphereOutside(const float *pPlanes, int32 lNrPlanes, const ZBoundElement *pBound, float *pMargins)
+{
     for (int32 i = 0; i < lNrPlanes; i++) {
         pMargins[i] = SphereMargin(&pPlanes[i * 4], pBound);
         if (IsNegative(pMargins[i])) {
@@ -112,7 +122,8 @@ static bool SphereOutside(const float *pPlanes, int32 lNrPlanes, const ZBoundEle
     return false;
 }
 
-static bool BoxOutside(const float *pPlanes, int32 lNrPlanes, const ZBoundElement *pBound, const float *pMargins) {
+static bool BoxOutside(const float *pPlanes, int32 lNrPlanes, const ZBoundElement *pBound, const float *pMargins)
+{
     for (int32 i = 0; i < lNrPlanes; i++) {
         if (IsNegative(BoxMargin(&pPlanes[i * 4], pBound, pMargins[i]))) {
             return true;
@@ -121,7 +132,8 @@ static bool BoxOutside(const float *pPlanes, int32 lNrPlanes, const ZBoundElemen
     return false;
 }
 
-static uint32 CameraVisibility(const SViewPlanes *pPlanes, const ZBoundElement *pBound) {
+static uint32 CameraVisibility(const SViewPlanes *pPlanes, const ZBoundElement *pBound)
+{
     float Margins[CAMERA_PLANE_COUNT];
     if (SphereOutside(pPlanes->Camera[0], CAMERA_PLANE_COUNT, pBound, Margins)) {
         return VOLUME_SPHERE_OUTSIDE | VOLUME_HIDDEN;
@@ -132,7 +144,8 @@ static uint32 CameraVisibility(const SViewPlanes *pPlanes, const ZBoundElement *
     return VOLUME_VISIBLE;
 }
 
-static uint32 ExitVisibility(const SViewPlanes *pPlanes, const ZBoundElement *pBound, uint32 lCameraVisibility) {
+static uint32 ExitVisibility(const SViewPlanes *pPlanes, const ZBoundElement *pBound, uint32 lCameraVisibility)
+{
     if (lCameraVisibility & VOLUME_SPHERE_OUTSIDE) {
         return lCameraVisibility;
     }
@@ -155,7 +168,8 @@ static uint32 ExitVisibility(const SViewPlanes *pPlanes, const ZBoundElement *pB
     return lCameraVisibility | lExitVisibility;
 }
 
-static uint32 VolumeVisibility(const SViewPlanes *pPlanes, const ZBoundElement *pBound) {
+static uint32 VolumeVisibility(const SViewPlanes *pPlanes, const ZBoundElement *pBound)
+{
     uint32 lVisibility = CameraVisibility(pPlanes, pBound);
     if (pPlanes->lNrExits == 0) {
         return lVisibility;
@@ -163,7 +177,8 @@ static uint32 VolumeVisibility(const SViewPlanes *pPlanes, const ZBoundElement *
     return ExitVisibility(pPlanes, pBound, lVisibility);
 }
 
-static void SpeedCheck(uint32 *pResults, const SViewPlanes *pPlanes, const ZBoundElement *pBounds, int32 lNrBounds) {
+static void SpeedCheck(uint32 *pResults, const SViewPlanes *pPlanes, const ZBoundElement *pBounds, int32 lNrBounds)
+{
     for (int32 lFirst = 0; lFirst < lNrBounds; lFirst += VOLUMES_PER_RESULT_WORD) {
         uint64 llWord = 0;
         for (int32 lSlot = 0; lSlot < VOLUMES_PER_RESULT_WORD && lFirst + lSlot < lNrBounds; lSlot++) {
@@ -177,7 +192,8 @@ static void SpeedCheck(uint32 *pResults, const SViewPlanes *pPlanes, const ZBoun
 }
 
 void doSpeedCheck(void *pBVols, int32 iNumBVols, const void *pCamPlanes, ZExitViewEntry *pExits, int iNExits, void *pResults,
-    float *m0, float *p0, const char *) {
+    float *m0, float *p0, const char *)
+{
     if (iNExits > MAX_TRANSFERRED_EXITS) {
         iNExits = MAX_TRANSFERRED_EXITS;
     }

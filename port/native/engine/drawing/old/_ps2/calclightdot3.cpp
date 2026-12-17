@@ -20,12 +20,14 @@ static V3 g_vEnvCol2;
 
 static V3 g_vEnvDir;
 
-static inline float GetLuminance(const float red, const float green, const float blue) {
+static inline float GetLuminance(const float red, const float green, const float blue)
+{
     return (red * 76.0f + green * 150.0f + blue * 29.0f) / 255.0f;
 }
 
 // 0x00288858: ComputeDot3Lighting (1308 bytes)
-void ComputeDot3Lighting(const SPrimStripsDot3PS2 &Prim, const ZMatrix &RootToObj, const ZMatrix &ObjToRoot, ZBaseGeom **pLightsFromListUser, const int lNrLights, uint32 *pDstCol, uint32 *pDstDir, float *vEnvCol1, float *vEnvCol2, float *vEnvDir, const bool bIsDirectional) {
+void ComputeDot3Lighting(const SPrimStripsDot3PS2 &Prim, const ZMatrix &RootToObj, const ZMatrix &ObjToRoot, ZBaseGeom **pLightsFromListUser, const int lNrLights, uint32 *pDstCol, uint32 *pDstDir, float *vEnvCol1, float *vEnvCol2, float *vEnvDir, const bool bIsDirectional)
+{
     const bool bGotNormMap = Prim.lNormalMapId != 0;
 
     vmmul(g_vEnvDir, vEnvDir, RootToObj.m0[0]);
@@ -148,23 +150,27 @@ void ComputeDot3Lighting(const SPrimStripsDot3PS2 &Prim, const ZMatrix &RootToOb
         pLightsFromListUser[i] = Lights[i];
 }
 
-static inline int32 FloatBits(float value) {
+static inline int32 FloatBits(float value)
+{
     return *reinterpret_cast<int32 *>(&value);
 }
 
-static inline void TransformPoint(float *vres, const float *vSrc, const ZMatrix &mat) {
+static inline void TransformPoint(float *vres, const float *vSrc, const ZMatrix &mat)
+{
     vmmul(vres, vSrc, mat.m0[0]);
     vadd(vres, mat.p0);
 }
 
-static inline uint32 PackColor(const Vec3 &v) {
+static inline uint32 PackColor(const Vec3 &v)
+{
     uint32 uRes;
     ZPackUnitColor(uRes, v.x, v.y, v.z, 255.0f, 0.0f, 0.5f, 1.0f);
     return uRes;
 }
 
 // 0x00288d74: FlushLightBuffer (1856 bytes)
-void FlushLightBuffer(uint32 *pOutDirs, uint32 *pOutCols, float *pSrc, const int iNumEntries, const ZMatrix &RootToObj, const ZMatrix &ObjToRoot, const int iNrLights, const bool bGotNormMap, const bool bIsDirectional) {
+void FlushLightBuffer(uint32 *pOutDirs, uint32 *pOutCols, float *pSrc, const int iNumEntries, const ZMatrix &RootToObj, const ZMatrix &ObjToRoot, const int iNrLights, const bool bGotNormMap, const bool bIsDirectional)
+{
     if (bIsDirectional)
         ApplyDirectionalLighting(pSrc, iNumEntries);
     else
@@ -261,7 +267,8 @@ void FlushLightBuffer(uint32 *pOutDirs, uint32 *pOutCols, float *pSrc, const int
 }
 
 // 0x002894b4: GetDistAttenuation (96 bytes)
-void GetDistAttenuation(const SPrimLight *pPrimLight, float *pDistScale, float *pDistOffset) {
+void GetDistAttenuation(const SPrimLight *pPrimLight, float *pDistScale, float *pDistOffset)
+{
     switch (pPrimLight->lLightType) {
     case LIGHTTYPE_SPOT:
         *pDistOffset = static_cast<const SPrimLightOmniPS2 *>(pPrimLight)->fLightConst1;
@@ -292,7 +299,8 @@ struct SDot3Vertex {
     V4 color;
 };
 
-void SetDot3Environment(bool directional, const float *axis, const float *ambient, const float *direct, const float *normal, float *direction, float *color) {
+void SetDot3Environment(bool directional, const float *axis, const float *ambient, const float *direct, const float *normal, float *direction, float *color)
+{
     float dot = ZDot(axis, normal);
     float facing = ZMax(dot, 0.0f);
     if (directional) {
@@ -313,7 +321,8 @@ void SetDot3Environment(bool directional, const float *axis, const float *ambien
     }
 }
 
-static float SpotIntensity(const SDot3Light &light, const float *toLight) {
+static float SpotIntensity(const SDot3Light &light, const float *toLight)
+{
     float cone;
     if (light.shape == DOT3_CIRCULAR_SPOT) {
         cone = fclamp(light.coneOffset - ZDot(light.axis, toLight) * light.coneScale, 0.0f, 1.0f);
@@ -330,7 +339,8 @@ static float SpotIntensity(const SDot3Light &light, const float *toLight) {
     return cone * cone * (3.0f - 2.0f * cone);
 }
 
-void AddDot3Light(const SDot3Light &light, const float *position, const float *normal, float *direction, float *color) {
+void AddDot3Light(const SDot3Light &light, const float *position, const float *normal, float *direction, float *color)
+{
     V3 toLight;
     vsub(toLight, light.position, position);
     float distance = ZSqrt(ZDot(toLight, toLight));
@@ -351,7 +361,8 @@ void AddDot3Light(const SDot3Light &light, const float *position, const float *n
     }
 }
 
-static void ApplyDot3Light(float *vertices, int count, SDot3Light &light, const Vec3 &position, const Vec3 &color, float scale, float offset, float luminance) {
+static void ApplyDot3Light(float *vertices, int count, SDot3Light &light, const Vec3 &position, const Vec3 &color, float scale, float offset, float luminance)
+{
     v3copy(light.position, &position.x);
     v3copy(light.color, &color.x);
     light.rangeScale = scale;
@@ -363,14 +374,16 @@ static void ApplyDot3Light(float *vertices, int count, SDot3Light &light, const 
 }
 
 // 0x00289514: ApplyOmniLighting (292 bytes)
-void ApplyOmniLighting(float *pSrc, const int iNumVerts, const Vec3 &vPosLight, const Vec3 &vColLight, const float fDistScale, const float fDistOffset, const float lumi) {
+void ApplyOmniLighting(float *pSrc, const int iNumVerts, const Vec3 &vPosLight, const Vec3 &vColLight, const float fDistScale, const float fDistOffset, const float lumi)
+{
     SDot3Light light;
     light.shape = DOT3_OMNI;
     ApplyDot3Light(pSrc, iNumVerts, light, vPosLight, vColLight, fDistScale, fDistOffset, lumi);
 }
 
 // 0x00289638: ApplyCircSpotLighting (416 bytes)
-void ApplyCircSpotLighting(float *pSrc, const int iNumVerts, const Vec3 &vPosLight, const Vec3 &vColLight, const Vec3 &vDirLight, const float fDistScale, const float fDistOffset, const float fCircSpotScale, const float fCircSpotAdd, const float lumi) {
+void ApplyCircSpotLighting(float *pSrc, const int iNumVerts, const Vec3 &vPosLight, const Vec3 &vColLight, const Vec3 &vDirLight, const float fDistScale, const float fDistOffset, const float fCircSpotScale, const float fCircSpotAdd, const float lumi)
+{
     SDot3Light light;
     light.shape = DOT3_CIRCULAR_SPOT;
     v3copy(light.axis, &vDirLight.x);
@@ -380,7 +393,8 @@ void ApplyCircSpotLighting(float *pSrc, const int iNumVerts, const Vec3 &vPosLig
 }
 
 // 0x002897d8: ApplySquareSpotLighting (576 bytes)
-void ApplySquareSpotLighting(float *pSrc, const int iNumVerts, const Vec3 &vPosLight, const Vec3 &vColLight, const float *mMatProj, const float fDistScale, const float fDistOffset, const float fSquareAdd, const float lumi) {
+void ApplySquareSpotLighting(float *pSrc, const int iNumVerts, const Vec3 &vPosLight, const Vec3 &vColLight, const float *mMatProj, const float fDistScale, const float fDistOffset, const float fSquareAdd, const float lumi)
+{
     SDot3Light light;
     light.shape = DOT3_SQUARE_SPOT;
     memcpy(light.projection, mMatProj, sizeof(light.projection));
@@ -389,14 +403,16 @@ void ApplySquareSpotLighting(float *pSrc, const int iNumVerts, const Vec3 &vPosL
 }
 
 // 0x00289a18: ApplyEnvironmentLighting (536 bytes)
-void ApplyEnvironmentLighting(float *pSrc, const int iNumVerts) {
+void ApplyEnvironmentLighting(float *pSrc, const int iNumVerts)
+{
     SDot3Vertex *vertex = reinterpret_cast<SDot3Vertex *>(pSrc);
     for (int i = 0; i < iNumVerts; i++, vertex++)
         SetDot3Environment(false, g_vEnvDir, g_vEnvCol1, g_vEnvCol2, vertex->normal, vertex->direction, vertex->color);
 }
 
 // 0x00289c30: ApplyDirectionalLighting (384 bytes)
-void ApplyDirectionalLighting(float *pSrc, const int iNumVerts) {
+void ApplyDirectionalLighting(float *pSrc, const int iNumVerts)
+{
     SDot3Vertex *vertex = reinterpret_cast<SDot3Vertex *>(pSrc);
     for (int i = 0; i < iNumVerts; i++, vertex++)
         SetDot3Environment(true, g_vEnvDir, g_vEnvCol1, g_vEnvCol2, vertex->normal, vertex->direction, vertex->color);

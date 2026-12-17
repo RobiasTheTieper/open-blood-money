@@ -6362,8 +6362,7 @@ void ZHitman3::GetCameraOrientation(float *m, float *p) {
 }
 
 // 0x0046276c: ZHitman3::IsLockpicking (32 bytes)
-inline
-    bool ZHitman3::IsLockpicking() {
+inline bool ZHitman3::IsLockpicking() {
     return CheckActionQueueForId(HITMANACTION_PickLock);
 }
 

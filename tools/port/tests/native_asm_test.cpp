@@ -915,7 +915,8 @@ static void TestPalettes() {
     Check(memcmp(copy, swizzle, sizeof(copy)) == 0, "copy entire palette");
     CalculateRainPaletteAsm(out, swizzle, 0.0f, 1.5f);
     Check(out[swizzle[1]] == 0x01010101 && out[swizzle[170]] == 0xffffffffu
-        && out[swizzle[255]] == 0xffffffffu, "rain truncates, saturates and swizzles");
+            && out[swizzle[255]] == 0xffffffffu,
+        "rain truncates, saturates and swizzles");
     CalculateRainPaletteAsm(out, swizzle, 1.0f, 0.0f);
     Check(out[swizzle[0]] == 0xffffffffu && out[swizzle[255]] == 0, "descending rain ramp");
     CalcBlurPalette(out, -1.0f, 2.0f, 0.5f, 0.5f);
