@@ -222,7 +222,7 @@ static void PrintHelp()
         "  --gamemode <id|campaign>     Select active gamemode for this run\n"
         "\n"
         "Config Shortcuts (also editable via --set):\n"
-        "  --pc-install <path>          PC install, PC ZIP or Xbox 360 retail ISO (desktop)\n"
+        "  --pc-install <path>          PC install, PC ZIP or Xbox 360 retail ISO\n"
         "  --texture-pack <path>        --width <px>\n"
         "  --hd-fonts <path>            Use the Xbox 360 demo for menu and HUD fonts\n"
         "  --height <px>                --window-mode <mode>       --fps <30..240|display>\n"

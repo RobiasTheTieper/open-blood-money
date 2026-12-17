@@ -360,7 +360,7 @@ int OpenBloodMain(int argc, char **argv)
     if (!Settings().szPcInstallPath[0])
         SettingsDetectPcInstall();
 #if defined(SDL_PLATFORM_EMSCRIPTEN)
-    // A picked ZIP lasts only for the page: open the one from the last visit again.
+    // Reopen the game file selected on the last visit.
     if (WebRestoreGameFile(Settings().szPcInstallPath))
         SDL_Log("web: reopened %s", Settings().szPcInstallPath);
 #endif

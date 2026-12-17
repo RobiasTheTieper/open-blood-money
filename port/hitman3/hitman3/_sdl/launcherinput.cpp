@@ -5,6 +5,7 @@
 #include "engine/system/_sdl/webfilesdl.h"
 #include "engine/system/_sdl/disc.h"
 #include "engine/system/_sdl/pcdata/pchdfonts.h"
+#include "engine/system/_sdl/pczip.h"
 #include "engine/system/_sdl/portstring.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
 #include "engine/system/_sdl/userfiles.h"
@@ -19,7 +20,7 @@ namespace LauncherUI {
 static const float TRIGGER_CAPTURE = 0.6f;
 static const float AXIS_SCALE = 1.0f / 32768.0f;
 
-// True when the path is a valid Blood Money PC installation (folder or ZIP).
+// True for a supported installation folder, PC ZIP or Xbox 360 ISO.
 static bool CheckPcInstall(const char *pszPath)
 {
     if (!pszPath || !pszPath[0] || !DiscOpen(pszPath))
@@ -75,6 +76,36 @@ void SelectSharedSaveFolder()
 }
 #endif
 
+#if defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_EMSCRIPTEN)
+// Validate the selected stream before replacing the previous import. A new
+// pick can reuse a document ID or browser filename with different contents.
+static void ImportGameFile(const char *picked)
+{
+    SSettingsSDL &paths = Settings();
+    char previous[SETTINGS_PATH_MAX];
+    SDL_strlcpy(previous, paths.szPcInstallPath, sizeof(previous));
+    SDL_strlcpy(paths.szPcInstallPath, picked, sizeof(paths.szPcInstallPath));
+    PcZipClose();
+    s_Launcher.szCheckedPcPath[0] = 0;
+    const bool valid = PcGameAvailable();
+    const bool saved = valid && SettingsSave();
+#if defined(SDL_PLATFORM_EMSCRIPTEN)
+    WebFinishGamePick(saved);
+#endif
+    if (saved) {
+        UserRemoveContainerImport(previous, picked);
+        return;
+    }
+    PcZipClose();
+    s_Launcher.szCheckedPcPath[0] = 0;
+    SDL_strlcpy(paths.szPcInstallPath, previous, sizeof(paths.szPcInstallPath));
+    UserRemoveContainerImport(picked, previous);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Game data",
+        valid ? "Unable to save the new game data location." : "Choose a Blood Money PC installation ZIP or an English Xbox 360 retail ISO.",
+        s_Launcher.pWindow);
+}
+#endif
+
 void SelectGameFile(EDialogTarget eTarget)
 {
     if (s_Launcher.dialogOpen)
@@ -90,19 +121,20 @@ void SelectGameFile(EDialogTarget eTarget)
     ShowIosGameFile(s_Launcher.pWindow, DialogDone);
 #elif defined(SDL_PLATFORM_EMSCRIPTEN)
     WebShowOpenGameDialog(DialogDone);
-#else
-#if defined(SDL_PLATFORM_ANDROID)
-    static const SDL_DialogFileFilter s_aFilters[] = { { "ZIP archives", "zip" } };
+#elif defined(SDL_PLATFORM_ANDROID)
+    // Providers often report ISOs as generic binary data. SDL converts
+    // extension filters to MIME types, which would hide those documents.
+    SDL_ShowOpenFileDialog(DialogDone, 0, s_Launcher.pWindow, nullptr, 0, nullptr, false);
 #else
     // A system picker chooses files or folders, not both: an installation
     // folder is chosen by its HitmanBloodMoney.exe (or any file in it).
     static const SDL_DialogFileFilter s_aFilters[] = { { "PC ZIP, HitmanBloodMoney.exe or Xbox 360 ISO", "zip;exe;iso" }, { "All files", "*" } };
-#endif
     const char *pszStart = Settings().szPcInstallPath;
     SDL_ShowOpenFileDialog(DialogDone, 0, s_Launcher.pWindow, s_aFilters, SDL_arraysize(s_aFilters), pszStart[0] ? pszStart : 0, false);
 #endif
 }
 
+#if !defined(SDL_PLATFORM_IOS) && !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_EMSCRIPTEN)
 // Cuts the path's last component off, in place; false when there is none.
 static bool StripLastComponent(char *pszPath)
 {
@@ -118,9 +150,8 @@ static bool StripLastComponent(char *pszPath)
     return true;
 }
 
-// What the PC data picker's answer means: a folder or a game ZIP stays as it
-// is; the installation's own Scenes/HitmanBloodMoney.zip, or any other file
-// (the game's executable), stands for the installation folder it is in.
+// Keep a folder, game ZIP or disc image as selected. A file inside a PC
+// installation (including Scenes/HitmanBloodMoney.zip) identifies its folder.
 static void ResolvePcDataPick(char *pszPath)
 {
     SDL_PathInfo Info;
@@ -132,12 +163,11 @@ static void ResolvePcDataPick(char *pszPath)
         if (!PortEndsWithNoCase(pszPath, "Scenes/HitmanBloodMoney.zip") && !PortEndsWithNoCase(pszPath, "Scenes\\HitmanBloodMoney.zip"))
             return;
         StripLastComponent(pszPath);
-    }
-    // Only real files: an Android content:// pick is used as it is.
-    else if (!(SDL_GetPathInfo(pszPath, &Info) && Info.type == SDL_PATHTYPE_FILE))
+    } else if (!(SDL_GetPathInfo(pszPath, &Info) && Info.type == SDL_PATHTYPE_FILE))
         return;
     StripLastComponent(pszPath);
 }
+#endif
 
 // A save of the original game: a PCSX2 memory card, a .psu, a PS2 save's
 // files or the PC version's Profile.pro (the PS2 profile file has no
@@ -190,10 +220,14 @@ void PollDialog()
         return;
     }
     if (s_Launcher.lDialogTarget == DIALOG_PC_DATA) {
+#if defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_EMSCRIPTEN)
+        ImportGameFile(s_Launcher.szDialogPath);
+        return;
+#else
         ResolvePcDataPick(s_Launcher.szDialogPath);
-        UserRemoveContainerImport(Paths.szPcInstallPath, s_Launcher.szDialogPath);
         SDL_strlcpy(Paths.szPcInstallPath, s_Launcher.szDialogPath, sizeof(Paths.szPcInstallPath));
         s_Launcher.szCheckedPcPath[0] = 0;
+#endif
     } else if (s_Launcher.lDialogTarget == DIALOG_HD_FONTS) {
         if (!PcHdFontsLoad(s_Launcher.szDialogPath)) {
             s_pszPathError = "Choose the Blood Money Xbox 360 demo package.";

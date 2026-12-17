@@ -511,6 +511,7 @@ static void TestXbox360(uint64 partition) {
     SettingsResetAll();
     CHECK(SettingsDetectPcInstallInDir(s_szScratch));
     CHECK(Xbox360Source(Settings().szPcInstallPath));
+    CHECK(Xbox360Probe(path));
     CHECK(DiscOpen(path) && DiscIsPcInstall() && DiscIsXbox360());
     TestXboxStreams();
     CHECK(SDL_strcmp(PcZipRoot(path), path) == 0);
@@ -633,6 +634,7 @@ static void TestPcZip() {
     BytesFree(&Zip);
     char szSource[USER_FILE_MAX_PATH];
     ScratchPath("pc-game.zip", szSource, sizeof(szSource));
+    CHECK(!Xbox360Probe(szSource));
     CHECK(DiscOpen(szSource) && DiscIsPcInstall());
     int lDirectories = 0;
     CHECK(DiscListDirectory("ScEnEs", CountPcScene, &lDirectories) && lDirectories == 1);
@@ -1508,6 +1510,14 @@ int main(int argc, char **argv) {
     ScratchPath("user", szUser, sizeof(szUser));
     SetEnv("OPENBLOOD_USER_DIR", szUser);
     if (argc == 3 && !SDL_strcmp(argv[2], "--xbox360")) {
+        // Files keeps the original filename under a per-import directory on iOS.
+        CHECK(Xbox360Source("Imports/first/Blood Money.ISO"));
+        CHECK(PcZipSource("Imports/first/Blood Money.ISO"));
+        CHECK(PcZipSource("Imports/second/Game.ZIP"));
+        CHECK(!Xbox360Source("Imports/second/Game.iso.zip"));
+        CHECK(!PcZipSource("Imports/third/Game.iso.part"));
+        CHECK(Xbox360Source("/web/Disc.ISO"));
+        CHECK(PcZipSource("content://com.android.providers.downloads.documents/document/1234"));
         // Full disc images and a standalone game partition.
         TestXbox360(0xfd90000);
         TestXbox360(0x2080000);

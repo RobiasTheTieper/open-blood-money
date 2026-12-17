@@ -1,9 +1,10 @@
 addToLibrary({
   $ObmWeb: {
     files: new Map(),
+    filePath: (file) => '/web/' + file.name.replace(/[\/\\]/g, '_'),
     register(file) {
       FS.mkdirTree('/web');
-      const path = '/web/' + file.name.replace(/[\/\\]/g, '_');
+      const path = ObmWeb.filePath(file);
       try { FS.unlink(path); } catch (e) {}
       FS.writeFile(path, new Uint8Array(0));
       const node = FS.lookupPath(path).node;
@@ -12,18 +13,25 @@ addToLibrary({
       ObmWeb.files.set(path, file);
       return path;
     },
-    // Calls back with the picked file's path under /web, or '' when nothing was picked.
+    // Keep a same-name file available for rollback until the launcher validates the pick.
+    pendingGame: null,
+    stageGame(file, handle) {
+      const previous = ObmWeb.files.get(ObmWeb.filePath(file));
+      const path = ObmWeb.register(file);
+      ObmWeb.pendingGame = { path, previous, handle };
+      return path;
+    },
     pickWithInput: (accept, finish) => {
       const input = document.createElement('input');
       input.type = 'file';
       if (accept)
         input.accept = accept;
-      input.addEventListener('change', () => finish(input.files[0] ? ObmWeb.register(input.files[0]) : ''));
-      input.addEventListener('cancel', () => finish(''));
+      input.addEventListener('change', () => finish(input.files[0]));
+      input.addEventListener('cancel', () => finish(null));
       input.click();
     },
     // A picked File lasts only as long as the page. Where the browser has the
-    // File System Access API, the game ZIP's handle is kept in IndexedDB with
+    // File System Access API, the game file's handle is kept in IndexedDB with
     // its /web path, so a reload opens the same file without picking it again.
     database: () => new Promise((resolve, reject) => {
       const request = indexedDB.open('obm-web-files', 1);
@@ -96,37 +104,54 @@ addToLibrary({
         _free(pointer);
     };
     if (!window.showOpenFilePicker || !window.indexedDB) {
-      ObmWeb.pickWithInput('.zip', finish);
+      ObmWeb.pickWithInput('.zip,.iso', (file) => finish(file ? ObmWeb.stageGame(file, null) : ''));
       return;
     }
-    window.showOpenFilePicker({ types: [{ description: 'ZIP archive', accept: { 'application/zip': ['.zip'] } }] })
-      .then(async ([handle]) => {
-        const path = ObmWeb.register(await handle.getFile());
-        ObmWeb.storeGame({ path, handle }).catch((error) => console.error('keeping the game ZIP failed', error));
-        finish(path);
-      })
+    window.showOpenFilePicker({ types: [{
+      description: 'PC ZIP or Xbox 360 ISO',
+      accept: { 'application/zip': ['.zip'], 'application/x-iso9660-image': ['.iso'] }
+    }] })
+      .then(async ([handle]) => finish(ObmWeb.stageGame(await handle.getFile(), handle)))
       .catch((error) => {
         if (error.name !== 'AbortError')
-          console.error('choosing the game ZIP failed', error);
+          console.error('choosing the game file failed', error);
         finish('');
       });
+  },
+
+  obm_web_finish_game_pick__deps: ['$ObmWeb', '$FS'],
+  obm_web_finish_game_pick: (saved) => {
+    if (!ObmWeb.pendingGame)
+      return;
+    const { path, previous, handle } = ObmWeb.pendingGame;
+    ObmWeb.pendingGame = null;
+    if (!saved) {
+      if (previous)
+        ObmWeb.register(previous);
+      else {
+        ObmWeb.files.delete(path);
+        FS.unlink(path);
+      }
+    } else if (handle) {
+      ObmWeb.storeGame({ path, handle }).catch((error) => console.error('keeping the game file failed', error));
+    }
   },
 
   obm_web_pick_file__deps: ['$ObmWeb', '$FS', '$stringToNewUTF8', '$UTF8ToString', 'free', 'ObmWebPickDone'],
   obm_web_pick_file: (accept) => {
     let settled = false;
-    ObmWeb.pickWithInput(UTF8ToString(accept), (path) => {
+    ObmWeb.pickWithInput(UTF8ToString(accept), (file) => {
       if (settled)
         return;
       settled = true;
-      const pointer = path ? stringToNewUTF8(path) : 0;
+      const pointer = file ? stringToNewUTF8(ObmWeb.register(file)) : 0;
       _ObmWebPickDone(pointer);
       if (pointer)
         _free(pointer);
     });
   },
 
-  // Reopens the game ZIP kept from an earlier visit when the settings still
+  // Reopens the game file kept from an earlier visit when the settings still
   // name it (its /web path); 1 when it is open again.
   obm_web_restore_game__async: true,
   obm_web_restore_game__deps: ['$ObmWeb', '$FS', '$UTF8ToString'],
@@ -144,7 +169,7 @@ addToLibrary({
         return 0;
       return ObmWeb.register(await record.handle.getFile()) === record.path ? 1 : 0;
     } catch (error) {
-      console.error('reopening the game ZIP failed', error);
+      console.error('reopening the game file failed', error);
       return 0;
     }
   },
@@ -164,8 +189,13 @@ addToLibrary({
     const file = ObmWeb.files.get(UTF8ToString(path));
     if (!file)
       return -1;
-    const bytes = new Uint8Array(await file.slice(offset, offset + size).arrayBuffer());
-    HEAPU8.set(bytes, destination);
-    return bytes.length;
+    try {
+      const bytes = new Uint8Array(await file.slice(offset, offset + size).arrayBuffer());
+      HEAPU8.set(bytes, destination);
+      return bytes.length;
+    } catch (error) {
+      // The file may have moved or been modified since the user picked it.
+      return -1;
+    }
   }
 });

@@ -1,7 +1,7 @@
 # Xbox 360 Differences
 
-The desktop port can use the [English retail Xbox 360 ISO](../guide/launcher.md#game-files-and-storage)
-as its only game data. The comparison below uses the demo for the detailed M00
+The desktop, iOS, Android and Web ports can use the [English retail Xbox 360 ISO](../guide/launcher.md#game-files-and-storage)
+as their only game data. The comparison below uses the demo for the detailed M00
 measurements. The retail image supplied the full set of scenes for the disc reader tests.
 
 For [issue #29](https://github.com/RobiasTheTieper/open-blood-money/issues/29), the
@@ -78,7 +78,7 @@ python3 tools/port/compare_xbox360.py "Hitman Blood Money.zip" "/path/to/360/Sce
 
 ## Using a retail Xbox 360 disc instead of Steam
 
-The [desktop disc reader](../../port/engine/system/_sdl/xboxdisc.cpp) opens the ISO
+The [disc reader](../../port/engine/system/_sdl/xboxdisc.cpp) opens the ISO
 read-only, checks the XDVDFS partition and game signatures, and indexes file offsets
 in memory. The port runs its own [mission scripts](port/native-scripts.md).
 

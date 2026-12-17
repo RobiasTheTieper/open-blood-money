@@ -9,6 +9,7 @@ int obm_web_file_known(const char *pszPath);
 double obm_web_file_size(const char *pszPath);
 int obm_web_file_read(const char *pszPath, double dOffset, int lSize, void *pDest);
 void obm_web_pick_game(void);
+void obm_web_finish_game_pick(int saved);
 void obm_web_pick_file(const char *pszAccept);
 int obm_web_restore_game(const char *pszPath);
 SDL_IOStream *__real_SDL_IOFromFile(const char *pszFile, const char *pszMode);
@@ -42,11 +43,12 @@ Sint64 SDLCALL WebFileSeek(void *pUser, Sint64 lOffset, SDL_IOWhence eWhence)
         lBase = pFile->lPosition;
     else if (eWhence == SDL_IO_SEEK_END)
         lBase = pFile->lSize;
-    const Sint64 lPosition = lBase + lOffset;
-    if (lPosition < 0)
-        return SDL_SetError("web file: seek before the start");
-    pFile->lPosition = lPosition;
-    return lPosition;
+    if (lOffset < -lBase || lOffset > SDL_MAX_SINT64 - lBase) {
+        SDL_SetError("web file: invalid seek");
+        return -1;
+    }
+    pFile->lPosition = lBase + lOffset;
+    return pFile->lPosition;
 }
 
 bool FillBuffer(SWebFile *pFile)
@@ -141,6 +143,11 @@ void WebShowOpenGameDialog(SDL_DialogFileCallback pDone)
 {
     s_pPickDone = pDone;
     obm_web_pick_game();
+}
+
+void WebFinishGamePick(bool saved)
+{
+    obm_web_finish_game_pick(saved);
 }
 
 void WebShowOpenFileDialog(SDL_DialogFileCallback pDone, const char *pszAccept)

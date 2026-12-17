@@ -11,6 +11,8 @@ struct SXboxEntry {
 
 struct SXboxScene;
 
+// Recognize an Xbox volume on a stream without a usable filename.
+bool Xbox360Probe(const char *path);
 bool Xbox360Index(const char *path, SXboxEntry *files, size_t capacity, size_t *count);
 void Xbox360WaveHeaders(uint8 *data, uint32 size);
 void Xbox360SwapSamples(uint8 *data, uint32 size);

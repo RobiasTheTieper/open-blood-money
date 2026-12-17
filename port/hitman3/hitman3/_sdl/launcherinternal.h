@@ -41,8 +41,7 @@ enum {
 
 // What the open dialog is choosing; its answer goes to that setting.
 enum EDialogTarget {
-    // The PC game data: a ZIP, or an installation folder chosen by its game
-    // executable (ResolvePcDataPick).
+    // Game data from a PC ZIP, installation folder or Xbox 360 ISO.
     DIALOG_PC_DATA = 1,
     DIALOG_HD_FONTS,
     DIALOG_TEXTURE_PACK,

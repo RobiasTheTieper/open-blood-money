@@ -5,12 +5,14 @@
 
 #if defined(SDL_PLATFORM_EMSCRIPTEN)
 // The browser's file picker. The picked file is read through SDL_IOFromFile at
-// the /web path pDone is given. The game ZIP is kept for later visits where the
+// the /web path pDone is given. The game file is kept for later visits where the
 // browser allows it (WebRestoreGameFile); other files last only for the page.
 void WebShowOpenGameDialog(SDL_DialogFileCallback pDone);
+// Commit a validated file or restore the previous file at the same path.
+void WebFinishGamePick(bool saved);
 // pszAccept is an <input accept> list, or "" for any file.
 void WebShowOpenFileDialog(SDL_DialogFileCallback pDone, const char *pszAccept);
-// Opens the game ZIP picked on an earlier visit when pszPath is its /web path,
+// Opens the game file picked on an earlier visit when pszPath is its /web path,
 // first asking for access with a click if the browser wants one.
 bool WebRestoreGameFile(const char *pszPath);
 // Whether pszPath is a picked file that is open in this page.

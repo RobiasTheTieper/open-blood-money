@@ -528,9 +528,9 @@ static void FileRow(const char *pszLabel, const char *pszHelp, char *pszPath, in
         // Which kind of source it is, before its name.
         SDL_PathInfo Info;
         const bool bFolder = SDL_GetPathInfo(pszPath, &Info) && Info.type == SDL_PATHTYPE_DIRECTORY;
-        SDL_snprintf(szValue, sizeof(szValue), "%s: %s", bFolder ? "FOLDER" : PortEndsWithNoCase(pszPath, ".iso") ? "ISO"
-                                                                                                                  : "ZIP",
-            pszValue);
+        const bool bIso = PcGameAvailable() ? Xbox360Source(pszPath) : PortEndsWithNoCase(pszPath, ".iso");
+        const char *kind = bFolder ? "FOLDER" : (bIso ? "ISO" : "ZIP");
+        SDL_snprintf(szValue, sizeof(szValue), "%s: %s", kind, pszValue);
         pszValue = szValue;
     }
     RowValue(Row, pszValue, -1.0f, false);
@@ -574,18 +574,20 @@ static void DrawFilesTab()
 #if !defined(SDL_PLATFORM_IOS) && !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_EMSCRIPTEN)
     const char *pszPcHelp = "Choose a PC ZIP, HitmanBloodMoney.exe or an Xbox 360 retail ISO. "
                             "Delete or Triangle / Y clears it.";
+#elif defined(SDL_PLATFORM_IOS)
+    const char *pszPcHelp = "Choose a PC installation ZIP or an English Xbox 360 retail ISO. The app copies it into Documents.";
 #else
-    const char *pszPcHelp = "A ZIP of the Steam or retail installation. Delete or Triangle / Y clears it.";
+    const char *pszPcHelp = "Choose a PC installation ZIP or an English Xbox 360 retail ISO from local storage.";
 #endif
     FileRow("Game data location", pszPcHelp, S.szPcInstallPath, DIALOG_PC_DATA);
     const char *pszPcState = 0;
 #if defined(SDL_PLATFORM_EMSCRIPTEN)
-    // The ZIP from an earlier visit that the browser did not open again.
+    // The browser could not reopen the file from an earlier visit.
     if (S.szPcInstallPath[0] && !WebFileKnown(S.szPcInstallPath))
-        pszPcState = "CHOOSE THE ZIP AGAIN";
+        pszPcState = "CHOOSE THE FILE AGAIN";
 #endif
     if (!pszPcState && !PcGameAvailable()) {
-        if (Xbox360Source(S.szPcInstallPath))
+        if (PortEndsWithNoCase(S.szPcInstallPath, ".iso"))
             pszPcState = "CHECK ENGLISH RETAIL ISO";
         else
             pszPcState = S.szPcInstallPath[0] ? "NOT A BLOOD MONEY INSTALLATION" : "NO INSTALLATION CHOSEN";

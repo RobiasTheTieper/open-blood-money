@@ -30,21 +30,24 @@ bool GameFile(const char *name)
     return !SDL_strncasecmp(name, "Movies/", 7) && PortEndsWithNoCase(name, ".wmv");
 }
 
-bool ReadIndex(SDL_IOStream *image, SXboxEntry *files, size_t capacity, size_t *count)
+bool ReadVolume(SDL_IOStream *image, uint64 &base, uint8 (&header)[28])
 {
-    const Sint64 size = SDL_GetIOSize(image);
-    if (size < 0)
-        return false;
-    uint8 header[28];
-    uint64 base = 0;
     for (uint32 partition : { 0xfd90000, 0x2080000, 0 }) {
         base = partition;
         if (Read(image, base + 32 * DISC_SECTOR_SIZE, header, sizeof(header)) &&
             !SDL_memcmp(header, "MICROSOFT*XBOX*MEDIA", 20))
-            break;
-        if (!partition)
-            return false;
+            return true;
     }
+    return false;
+}
+
+bool ReadIndex(SDL_IOStream *image, SXboxEntry *files, size_t capacity, size_t *count)
+{
+    const Sint64 size = SDL_GetIOSize(image);
+    uint8 header[28];
+    uint64 base;
+    if (size < 0 || !ReadVolume(image, base, header))
+        return false;
     const char *names[] = { "default.xex", "Scenes/HitmanBloodMoney.zip", "Scenes/M00/M00_main.zip", "Xbox2_Eng.str" };
     const char *signatures[] = { "XEX2", "PK\003\004", "PK\003\004", "IOISNDSTREAM" };
     unsigned found = 0;
@@ -119,6 +122,18 @@ bool ReadIndex(SDL_IOStream *image, SXboxEntry *files, size_t capacity, size_t *
     return found == 15 && audio == 1023;
 }
 
+}
+
+bool Xbox360Probe(const char *path)
+{
+    SDL_IOStream *image = SDL_IOFromFile(path, "rb");
+    if (!image)
+        return false;
+    uint8 header[28];
+    uint64 base;
+    const bool found = ReadVolume(image, base, header);
+    SDL_CloseIO(image);
+    return found;
 }
 
 bool Xbox360Index(const char *path, SXboxEntry *files, size_t capacity, size_t *count)

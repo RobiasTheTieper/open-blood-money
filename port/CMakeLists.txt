@@ -221,6 +221,11 @@ target_link_libraries(openblood_xbox PRIVATE ${OB_SDL_TARGET} ZLIB::ZLIB)
 
 if(NOT ANDROID AND NOT IOS AND NOT EMSCRIPTEN)
 enable_testing()
+find_program(OB_NODE_EXECUTABLE NAMES node nodejs)
+if(OB_NODE_EXECUTABLE)
+    add_test(NAME openblood_web_files_test
+        COMMAND "${OB_NODE_EXECUTABLE}" "${OB_ROOT}/tools/port/tests/web_files_test.js")
+endif()
 add_test(NAME openblood_override_test
     COMMAND "${Python3_EXECUTABLE}" -I "${OB_ROOT}/tools/port/check_overrides.py")
 ob_game_sources(OB_ASM_SOURCES

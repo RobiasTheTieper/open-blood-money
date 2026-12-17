@@ -214,11 +214,15 @@ bool Matches(const char *pszName, const char *pszPattern)
 
 bool Xbox360Source(const char *pszPath)
 {
-#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_EMSCRIPTEN)
-    return false;
-#else
-    return pszPath && PortEndsWithNoCase(pszPath, ".iso");
-#endif
+    if (!pszPath)
+        return false;
+    if (SDL_strncmp(pszPath, "content://", 10) != 0)
+        return PortEndsWithNoCase(pszPath, ".iso");
+    // Android document IDs need not contain the original filename. Once
+    // indexed, use the mounted source instead of reopening the provider.
+    if (SDL_strcmp(pszPath, s_szSource) == 0)
+        return s_pEntries && !s_pZip;
+    return Xbox360Probe(pszPath);
 }
 
 static bool IndexXbox360(const char *pszSource)
@@ -281,8 +285,9 @@ const char *PcZipRoot(const char *pszSource)
         (!bSourceInfo || (s_SourceInfo.size == Info.size && s_SourceInfo.modify_time == Info.modify_time)))
         return s_szRoot;
     PcZipClose();
+    // A provider can supply a seekable stream without filesystem metadata.
     if (SDL_strlen(szResolved) >= sizeof(s_szSource) ||
-        !(Xbox360Source(szResolved) ? bSourceInfo && IndexXbox360(szResolved) : Index(szResolved))) {
+        !(Xbox360Source(szResolved) ? IndexXbox360(szResolved) : Index(szResolved))) {
         PcZipClose();
         return "";
     }

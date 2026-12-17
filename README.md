@@ -22,13 +22,13 @@ The decomp works by:
 - Create a SDL3 based multi-platform port on top of the decomp with it's own renderer, modding api and audio system.
 - Diff the PS2 version with the PC version and impliment all the PC features in our port.
 
-> **No game data files are included.** This repository contains no models, textures, audio, video, level archives or original executables. Use your own PC installation of Hitman: Blood Money or, on desktop, an English Xbox 360 retail disc image.
+> **No game data files are included.** This repository contains no models, textures, audio, video, level archives or original executables. Use your own PC installation of Hitman: Blood Money or an English Xbox 360 retail disc image.
 
 ## Quick Start
 
 - Download the latest release from the releases page.
 - For PC data, the launcher detects Steam installations. To use the files on another machine, zip the game folder and choose the ZIP in the launcher.
-- For Xbox 360 data on desktop, choose your English retail ISO in **Settings → Files → Game data location**. The port reads game data directly from the ISO. [First launch and storage](docs/guide/launcher.md#game-files-and-storage)
+- For Xbox 360 data, choose your English retail ISO in **Settings → Files → Game data location**. On iOS, allow space for a local copy. [First launch and storage](docs/guide/launcher.md#game-files-and-storage)
 
 ## Legal
 

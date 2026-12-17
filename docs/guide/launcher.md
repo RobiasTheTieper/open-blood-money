@@ -50,7 +50,7 @@ The launcher uses Inter, a pale background and a crimson selection bar. The in-g
 In **Settings → Files → Game data location**, choose one source.
 
 - **PC**. Select a ZIP of your Steam or retail installation with `Scenes/HitmanBloodMoney.zip` at the root or inside one top-level folder. On desktop you can also select `HitmanBloodMoney.exe` or `Scenes/HitmanBloodMoney.zip` inside the installation. The port caches files from a ZIP under `pc-zip-cache/`.
-- **Xbox 360 (experimental, desktop)**. Select the English retail ISO and press **Play**. The World release was tested. Keep the ISO in place. The port reads scenes, HD fonts, sound and movies directly from the disc image, including on first launch. You can play without Python, a PC installation or a demo package.
+- **Xbox 360 (experimental)**. Select the English retail ISO and press **Play**. The World release was tested on desktop. The port reads scenes, HD fonts, sound and movies directly from the disc image. Keep the file in place unless the app has made its own copy.
 
 To launch the Xbox 360 version from the directory containing the ISO, run
 
@@ -64,7 +64,11 @@ The port decodes Xbox 360 files in memory as you play. It keeps Xbox 360 profile
 
 **Import save** adds the campaign progress of a save from the original game as a new profile: the completed missions and their ratings, money, notoriety, weapons and upgrades, and the difficulty. It opens a file picker and accepts a PCSX2 memory card (`.ps2`, every Blood Money profile on it), a save exported as `.psu`, a PS2 save's profile file (such as `BESLES-53028Hitman0` from a PCSX2 folder memory card or a copied save folder; any file in that folder also works) or the PC version's `Profiles/<name>/Profile.pro`. A profile whose name is taken is added as `<name> (2)` and so on. Saved games in progress are not carried over, and the profile keeps your current options and bindings rather than the original's. The row is not shown on iOS. From the command line, `openbloodmoney --import-save <file>` does the same and quits.
 
-The Android APK is signed with the project's release key and the iOS IPA is unsigned; neither contains game data. iOS imports the selected game ZIP into its Documents folder (visible in Files), stores its path relative to Documents so it survives app updates, and deletes the previous import when you pick a new file. Android opens the selected file through the system picker.
+The Android APK is signed with the project's release key and the iOS IPA is unsigned. Neither contains game data.
+
+- **iOS** copies the selected ZIP or ISO into its Documents folder (visible in Files). Allow space for a full copy. The app stores a relative path so it survives updates and removes the previous import once the new file opens and the launcher saves its location.
+- **Android** opens the ZIP or ISO in place through the system picker. If a cloud provider only supports sequential reads, download the file to local storage and select that copy.
+- **Web** reads the selected ZIP or ISO in chunks. If your browser remembers the file, grant access when prompted on your next visit. Otherwise, select the file again.
 
 On Android and iOS, set touch controls to **Auto**, **On** or **Off** under **Settings → Controls**. **Auto** hides the controls after keyboard or mouse input or when a controller connects. Choose **On** to keep using the on-screen controls, including the fire buttons, alongside a controller. Tapping elsewhere on the screen won't fire. You can adjust opacity, button size, camera look sensitivity, look inversion, floating stick, left-side fire button and haptics in the same menu.
 

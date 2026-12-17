@@ -77,7 +77,14 @@ static void ShowPicker(SDL_Window *pWindow, SDL_DialogFileCallback pCallback, BO
         pCallback(NULL, NULL, -1);
         return;
     }
-    UIDocumentPickerViewController *dialog = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[ folder ? UTTypeFolder : UTTypeZIP ] asCopy:!folder];
+    NSArray<UTType *> *types = @[ UTTypeFolder ];
+    if (!folder) {
+        // Some Files providers use a generic data type for unregistered extensions.
+        // The launcher checks the imported game before replacing the previous one.
+        UTType *iso = [UTType typeWithFilenameExtension:@"iso"];
+        types = iso && !iso.isDynamic ? @[ UTTypeZIP, iso ] : @[ UTTypeData ];
+    }
+    UIDocumentPickerViewController *dialog = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:types asCopy:!folder];
     s_picker = [[OBGameFilePicker alloc] init];
     s_picker.folder = folder;
     s_picker.callback = pCallback;
