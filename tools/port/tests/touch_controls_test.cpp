@@ -406,8 +406,7 @@ static void TestReprisalLayout() {
     CHECK(NearPoint(layout.aButtons[TOUCH_BTN_MAP], 2088, 30));
     CHECK(layout.Stick.bVisible && SDL_fabsf(layout.Stick.fHomeX - 440) < 0.5f && SDL_fabsf(layout.Stick.fHomeY - 770) < 0.5f);
     CHECK(SDL_fabsf(layout.Stick.fRadius - 150) < 0.01f);
-    // The port's own action and items buttons are not in Reprisal's layout.
-    CHECK(!layout.aButtons[TOUCH_BTN_ACTION].bVisible && !layout.aButtons[TOUCH_BTN_INVENTORY].bVisible);
+    CHECK(layout.aButtons[TOUCH_BTN_ACTION].bVisible && !layout.aButtons[TOUCH_BTN_INVENTORY].bVisible);
 
     // Left-handed mirrors all but the top row.
     Settings().bTouchLeftHanded = true;
@@ -993,6 +992,54 @@ static void TestReprisalPickupMenu() {
     CHECK(!tablet.Stick.bVisible && tablet.aButtons[TOUCH_BTN_LIST_UP].bVisible && tablet.aButtons[TOUCH_BTN_LIST_DOWN].bVisible);
 }
 
+static void TestCoinAndAction() {
+    SettingsResetAll();
+    const STouchViewportSDL view = VcpPhone();
+    bool buttons[PAD_BUTTON_COUNT];
+    float axes[PAD_AXIS_COUNT];
+    for (int layout = 0; layout < 2; ++layout) {
+        TouchControlsCoreReset();
+        STouchContextSDL c = layout ? ReprisalContext() : GameplayContext();
+        c.bHasCoin = c.bFireRelease = true;
+        c.bHasFirearm = c.bHasWeapon = c.bMultiAction = false;
+        auto snap = LayoutFor(view, c);
+        const auto fire = snap.aButtons[TOUCH_BTN_FIRE];
+        Tap(1, fire, 1000, 1050);
+        for (int frame = 0; frame < 45; ++frame) {
+            SampleFrame(view, c, buttons, axes);
+            CHECK(buttons[PAD_LEFTSTICK] && !buttons[PAD_RIGHT1]);
+        }
+        c.bIsThrowing = true;
+        const int windup = FramesHeld(view, c, PAD_LEFTSTICK, 60);
+        CHECK(windup >= 17 && windup <= 20);
+        SampleFrame(view, c, buttons, axes);
+        CHECK(!buttons[PAD_LEFTSTICK] && !buttons[PAD_RIGHT1]);
+        c.bIsThrowing = false;
+        Tap(2, fire, 1800, 1850);
+        CHECK(FramesHeld(view, c, PAD_LEFTSTICK, 120) < 100);
+        Tap(2, fire, 2000, 2050);
+        c.bHasCoin = false;
+        SampleFrame(view, c, buttons, axes);
+        CHECK(!buttons[PAD_LEFTSTICK]);
+        const auto action = snap.aButtons[TOUCH_BTN_ACTION];
+        CHECK(action.bVisible);
+        Tap(3, action, 3000, 3050);
+        const int frames = FramesHeld(view, c, PAD_CROSS);
+        CHECK(frames > 0 && frames < 12);
+        if (layout) {
+            c.bMultiAction = true;
+            SampleFrame(view, c, buttons, axes);
+            Tap(4, action, 4000, 4050);
+            CHECK(FramesHeld(view, c, PAD_CROSS, 60) >= 30);
+            Settings().touchHidden[TOUCH_BTN_PLACE] = true;
+            CHECK(!LayoutFor(view, c).aButtons[TOUCH_BTN_ACTION].bVisible);
+            Settings().touchHidden[TOUCH_BTN_PLACE] = false;
+            c.bCanPlace = true;
+            CHECK(!LayoutFor(view, c).aButtons[TOUCH_BTN_ACTION].bVisible);
+        }
+    }
+}
+
 static void TestReprisalActionArea() {
     SettingsResetAll();
     TouchControlsCoreReset();
@@ -1390,6 +1437,7 @@ int main() {
     TestReprisalTrackpad();
     TestReprisalButtons();
     TestReprisalPickupMenu();
+    TestCoinAndAction();
     TestReprisalActionArea();
     TestReprisalFeralClaw();
     TestReprisalButtonScaleAndOpacity();

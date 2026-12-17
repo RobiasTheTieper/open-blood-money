@@ -28,6 +28,8 @@ static const float VCP_CROUCH_HOLD_SECONDS = 1.0f;
 // The pickup button holds Circle to open the list when there are several
 // pickups; it lets go if the list has not opened by then.
 static const float VCP_PICKUP_LATCH_SECONDS = 0.65f;
+static const float COIN_THROW_TIMEOUT = 1.5f;
+static const float COIN_TAP_WINDUP = 0.3f;
 // Feral's gesture recogniser defaults, in pixels and seconds: a tap moves at
 // most PanThresholdDefault (20) and lifts within 0.5 s; a pan begins once its
 // centroid has moved 20 and is a swipe when it lasted at most 0.2 s and moved
@@ -149,11 +151,13 @@ struct STouchCoreState {
     float fInventoryLatchAge;
     bool bInventorySeenOpen;
     bool bActionListLatched;
+    float fActionLatchAge;
     bool bPickupListLatched;
     bool bContainerListLatched;
 
     // Throw hold progress (0..1 over 0.7s).
     float fThrowCharge;
+    float fCoinThrowRemaining;
 
     // Movie/cutscene tap-to-reveal skip prompt timer.
     float fSkipPromptTimer;
@@ -581,10 +585,12 @@ static void ApplyVcpCustomisation()
 {
     const STouchViewportSDL &V = s_Touch.Viewport;
     const SSettingsSDL &S = Settings();
-    for (int32 i = 0; i <= TOUCH_BTN_LAYOUT_LAST; i++) {
-        STouchButtonRectSDL &B = s_Touch.aButtons[i];
+    for (int32 button = 0; button <= TOUCH_BTN_LAYOUT_LAST; button++) {
+        STouchButtonRectSDL &B = s_Touch.aButtons[button];
         if (!B.bVisible)
             continue;
+        // The context button shares one editable slot across all three actions.
+        const int32 i = button == TOUCH_BTN_ACTION ? TOUCH_BTN_PLACE : button;
         if (S.touchHidden[i] && i != TOUCH_BTN_PAUSE) {
             B.bVisible = false;
             continue;
@@ -669,6 +675,8 @@ static void ComputeReprisalLayout()
             VcpCircle(TOUCH_BTN_DROP, VCP_DROP, "DROP");
         if (C.bCanPlace || C.bCanRetrieve)
             VcpCircle(TOUCH_BTN_PLACE, VCP_PLACE_RETRIEVE, C.bCanRetrieve ? "RETRIEVE" : "PLACE");
+        else if (C.bHasAction && !C.bCanDisguise)
+            VcpCircle(TOUCH_BTN_ACTION, VCP_PLACE_RETRIEVE, "ACTION", true);
         // A throwable item, not a coin (Fire throws those) and not a gun.
         if (C.bCanThrow && !C.bHasCoin && !C.bHasFirearm && !C.bDragging) {
             VcpCircle(TOUCH_BTN_THROW, VCP_THROW, "THROW", C.bIsThrowing || s_Touch.fThrowCharge > 0.0f,
@@ -1491,6 +1499,11 @@ static void HandleButtonRelease(const SFingerTrack &F, uint64 lNowMs, bool bCanc
 {
     const uint64 lHeldMs = lNowMs >= F.lDownMs ? lNowMs - F.lDownMs : 0;
     switch (F.eButton) {
+    case TOUCH_BTN_FIRE:
+    case TOUCH_BTN_FIRE_LEFT:
+        if (!bCanceled && s_Touch.Context.bHasCoin && !s_Touch.Context.bIsThrowing)
+            s_Touch.fCoinThrowRemaining = COIN_THROW_TIMEOUT;
+        break;
     case TOUCH_BTN_INSTINCT:
         s_Touch.bInstinctHeldFinger = false;
         // Hybrid tap-toggle / hold: quick tap (< 220 ms) toggles Instinct;
@@ -1841,8 +1854,18 @@ static void VcpButtonRelease(const SFingerTrack &F, float fX, float fY, bool bCa
         return;
     case TOUCH_BTN_FIRE:
     case TOUCH_BTN_FIRE_LEFT:
-        if (C.bFireRelease)
+        if (C.bHasCoin && !C.bIsThrowing)
+            s_Touch.fCoinThrowRemaining = COIN_THROW_TIMEOUT;
+        else if (C.bFireRelease && !C.bHasCoin)
             VcpPulse(PAD_RIGHT1);
+        return;
+    case TOUCH_BTN_ACTION:
+        if (C.bMultiAction) {
+            s_Touch.bActionListLatched = true;
+            s_Touch.fActionLatchAge = 0.0f;
+        } else {
+            VcpPulse(PAD_CROSS);
+        }
         return;
     case TOUCH_BTN_THROW:
     case TOUCH_BTN_ZOOM_OUT:
@@ -1976,6 +1999,7 @@ static void ReleaseForOtherInput()
     s_Touch.bPickupListLatched = false;
     s_Touch.bContainerListLatched = false;
     s_Touch.fThrowCharge = 0.0f;
+    s_Touch.fCoinThrowRemaining = 0.0f;
     s_Touch.fLookAccumX = 0.0f;
     s_Touch.fLookAccumY = 0.0f;
     s_Touch.fLatchedLookX = 0.0f;
@@ -2051,6 +2075,20 @@ void TouchControlsCoreStepFrame(const STouchViewportSDL &Viewport, const STouchC
             s_Touch.aFingers[i].fHeldSeconds += fDt;
     }
 
+    // ThrowItem waits for a held stick click, then builds force during the
+    // wind-up. Give a tap some range even when it ended before either step.
+    if (Context.eMode != TOUCH_MODE_GAMEPLAY || !Context.bHasCoin)
+        s_Touch.fCoinThrowRemaining = 0.0f;
+    else if (s_Touch.fCoinThrowRemaining > 0.0f) {
+        s_Touch.fCoinThrowRemaining -= fDt;
+        if (Context.bIsThrowing && s_Touch.fCoinThrowRemaining > COIN_TAP_WINDUP)
+            s_Touch.fCoinThrowRemaining = COIN_TAP_WINDUP;
+    }
+    if (s_Touch.bActionListLatched && Context.eMode != TOUCH_MODE_ACTION_LIST) {
+        s_Touch.fActionLatchAge += fDt;
+        if (s_Touch.fActionLatchAge > VCP_PICKUP_LATCH_SECONDS)
+            s_Touch.bActionListLatched = false;
+    }
     // The Reprisal pickup button's held Circle lets go when the list does not
     // open; the list keeps it until Confirm or Cancel.
     if (s_Touch.bPickupListLatched && Context.eMode != TOUCH_MODE_ACTION_LIST) {
@@ -2665,7 +2703,10 @@ void TouchControlsCoreSample(bool *pbButtons, float *pfAxes, bool *pbDirectLook,
     }
 
     // 2. Continuously held buttons & toggles.
-    if (IsButtonHeldByFinger(TOUCH_BTN_FIRE, HELD_BY_PORT) || IsButtonHeldByFinger(TOUCH_BTN_FIRE_LEFT, HELD_BY_PORT))
+    const bool coin = eMode == TOUCH_MODE_GAMEPLAY && s_Touch.Context.bHasCoin;
+    if (coin && (s_Touch.fCoinThrowRemaining > 0.0f || IsButtonHeldByFinger(TOUCH_BTN_FIRE) || IsButtonHeldByFinger(TOUCH_BTN_FIRE_LEFT)))
+        pbButtons[PAD_LEFTSTICK] = true;
+    if (!coin && (IsButtonHeldByFinger(TOUCH_BTN_FIRE, HELD_BY_PORT) || IsButtonHeldByFinger(TOUCH_BTN_FIRE_LEFT, HELD_BY_PORT)))
         pbButtons[PAD_RIGHT1] = true;
     if (IsButtonHeldByFinger(TOUCH_BTN_ACTION, HELD_BY_PORT) || s_Touch.bActionListLatched || s_Touch.bContainerListLatched)
         pbButtons[PAD_CROSS] = true;
@@ -2681,7 +2722,7 @@ void TouchControlsCoreSample(bool *pbButtons, float *pfAxes, bool *pbDirectLook,
     // wire, the binocular zooms too, and a held crouch button crouches.
     if (eMode == TOUCH_MODE_GAMEPLAY) {
         const STouchContextSDL &C = s_Touch.Context;
-        if (!C.bFireRelease &&
+        if (!coin && !C.bFireRelease &&
             (IsButtonHeldByFinger(TOUCH_BTN_FIRE, HELD_BY_VCP) || IsButtonHeldByFinger(TOUCH_BTN_FIRE_LEFT, HELD_BY_VCP)))
             pbButtons[PAD_RIGHT1] = true;
         if (C.bBinoculars && IsButtonHeldByFinger(TOUCH_BTN_ZOOM_IN, HELD_BY_VCP))

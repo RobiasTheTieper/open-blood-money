@@ -83,8 +83,9 @@ local function suspicion_value()
 end
 
 local function suspicion_rgb(value)
-  if value > 75 then return SUSPICION_HIGH end
-  if value > 50 then return SUSPICION_MID end
+  local band = Rules.suspicion_band(value, state.alerts.target)
+  if band == Rules.ALERTED then return SUSPICION_HIGH end
+  if band == Rules.SUSPICIOUS then return SUSPICION_MID end
   return SUSPICION_LOW
 end
 

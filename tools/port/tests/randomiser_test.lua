@@ -124,6 +124,7 @@ for id, level in pairs(Levels) do
             check(dx * dx + dz * dz >= 1500 * 1500, "start near a target")
           end
           check(c.start.beside > 2, "start beside a story target")
+          check(c.start.beside % 3 ~= 0, "start beside an armed guard")
           check(c2.start.beside == c.start.beside and c2.start.angle == c.start.angle, "start deterministic")
         end
         if s.loadout then check(c.loadout and #c.loadout >= 1, "a loadout") else check(c.loadout == nil, "no loadout") end
@@ -152,6 +153,80 @@ for id, level in pairs(Levels) do
 end
 
 check(disguised > 0, "some starts in disguise")
+
+-- A suit-safe spot can still be dangerous. Screen even off-map actors.
+do
+  local snap = scene()
+  for _, a in ipairs(snap.actors) do a.outfit = "" end
+  local spot = { x = -5000, y = 0, z = 0, room = "Outside" }
+  local level = { starts = { spot } }
+  local function start()
+    return Generate.build("M06", level, snap, 42, Codes.settings("normal", 1), "test").start
+  end
+  check(start() == spot, "safe suit start")
+  local hazard = { ref = 99, x = -3600, y = 0, z = 0, alive = true, role = "civilian",
+    name = "Targets!AssassinCostumeMale_01!AssassinMale_01" }
+  snap.actors[#snap.actors + 1] = hazard
+  check(not start(), "reject nearby assassin even without a weapon")
+  hazard.name, hazard.x, hazard.role = "Officer", -4400, "police"
+  check(not start(), "reject nearby police")
+  hazard.role, hazard.weapon_class = "civilian", "pistol"
+  check(not start(), "reject nearby firearm")
+  hazard.alive = false
+  check(start() == spot, "dead actors pose no threat")
+  snap.cameras = { { online = true, x = -5000, y = 0, z = 0 } }
+  check(not start(), "no unsafe fallback in view of a camera")
+end
+
+-- Exercise the actual start, report and scene callbacks with a small host.
+do
+  local Apply = require("apply")
+  local events, state, moves = {}, nil, {}
+  local osd, paused, floor, outfit = true, false, false, false
+  local player = { ref = 1, x = 70, y = 0, z = 0, alive = true }
+  local function noop() end
+  obm = {
+    on = function(name, callback) events[name] = callback end,
+    log = noop, scripts = { hook_api = noop, on_message = noop }, actions = { clear = noop },
+    mission = { set_custom_rules = noop, hold = noop, release = noop, level_time = function() return 1 end },
+    world = {
+      player = function() return player end,
+      raycast = function(_, y, _, _, y2) if floor and y > y2 then return { y = 0 } end end,
+      set_pos = function(_, x) moves[#moves + 1] = x return true end,
+    },
+    player = { set_disguise = function() return outfit end },
+    time = { pause = function(value) paused = value end, now = function() return 1 end },
+    hud = { osd_visible = function() return osd end, set_osd_visible = function(value) osd = value end },
+    camera = { clear_override = noop }, task = { run = noop }, input = { binding_pressed = noop },
+    rating = { live = noop },
+  }
+  local contract = { start = { x = 0, y = 0, z = 0, angle = 0, outfit = "Waiter" }, extras = {}, code = "test" }
+  local function apply() return Apply.start(contract, {}, "custom") end
+  check(not apply().original_start and #moves == 0, "no move without a floor")
+  floor = true
+  check(not apply().original_start and #moves == 0, "no move when disguise fails")
+  outfit = true
+  local result = apply()
+  check(result.original_start == player and moves[1] == 220, "valid start on open floor")
+  package.loaded.ui = {}
+  package.loaded.dev = { register = function(s) state = s end }
+  dofile("port/builtin_mods/randomiser/scripts/main.lua")
+  events.init()
+  state.phase, state.contract, state.photos = "playing", contract, { active = true }
+  state.original_start, player.trespassing = result.original_start, true
+  state.pending_finish = "test failure"
+  events.frame(0.01)
+  check(moves[2] == player.x and not state.original_start, "leave a restricted start during the cover")
+  check(paused and not osd and state.phase == "report", "report hides OSD")
+  events.scene_unload()
+  check(osd and not paused, "leaving report restores HUD and time")
+  state.dossier = false
+  events.scene_loaded("m06_Main")
+  check(state.dossier and state.phase == "pending", "restart opens the dossier")
+  state.photos = { active = true, osd = false }
+  events.shutdown()
+  check(not osd and not state.photos, "interrupted photos restore the prior hidden OSD")
+end
 -- Extreme gives a disguise too, short of the few contracts that leave none.
 check(extreme_both >= extreme_all * 0.8, string.format("Extreme disguises: %d of %d", extreme_both, extreme_all))
 if failures > 0 then

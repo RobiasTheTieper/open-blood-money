@@ -1005,7 +1005,10 @@ static void TestManager() {
     // Folder names sort the child before its dependency, so the activation
     // order has to differ from the list order.
     WriteManifest("a_child", "{\"id\":\"obmtest.child\",\"name\":\"Child\",\"dependencies\":[\"obmtest.base\"],"
+                             "\"levels\":[{\"id\":\"room\",\"title\":\"Room\",\"base_scene\":\"NewRoom/NewRoom_main\"},"
+                             "{\"id\":\"stock\",\"title\":\"Stock\",\"base_scene\":\"M01/M01_Main\"}],"
                              "\"category\":\"camera\",\"schema_version\":1}");
+    CHECK(WriteScratchText("mods/a_child/raw/SCENES/NEWROOM/NEWROOM_.ZIP", "disc archive"));
     WriteManifest("b_base", "{\"id\":\"obmtest.base\",\"name\":\"Base\",\"category\":\"multiplayer\","
                             "\"settings\":[{\"key\":\"peer\",\"type\":\"string\",\"default\":\"127.0.0.1\",\"max_length\":5}]}");
     WriteScratchText("mods/b_base/assets/textures/1.png", "png");
@@ -1033,6 +1036,15 @@ static void TestManager() {
     ModManagerInit(false);
 
     const SModInfo *pChild = FindTestMod("obmtest.child", false);
+    ModManagerSetActiveCustomLevel("room", "obmtest.child");
+    CHECK(ModManagerIsCustomSceneFile("Scenes/NewRoom/NewRoom_main.zip"));
+    CHECK(ModManagerIsCustomSceneFile("cdrom0:\\SCENES\\NEWROOM\\NEWROOM_.WHD;1"));
+    CHECK(ModManagerIsCustomSceneFile("SCENES/NEWROOM/NEWROOM_MAIN.SUP"));
+    CHECK(!ModManagerIsCustomSceneFile("Scenes/NewRoom/NewRoom_other.zip"));
+    CHECK(!ModManagerIsCustomSceneFile("Scenes/M01/NewRoom_main.zip"));
+    ModManagerSetActiveCustomLevel("stock", "obmtest.child");
+    CHECK(!ModManagerIsCustomSceneFile("Scenes/M01/M01_Main.zip"));
+    ModManagerSetActiveCustomLevel("");
     const SModInfo *pBase = FindTestMod("obmtest.base", false);
     CHECK(pChild && pBase);
     CHECK(ModManagerIsModActive(pChild) && ModManagerIsModActive(pBase));

@@ -268,32 +268,42 @@ local function build_conditions(rng, settings, pool, targets, complications, hav
   end
 end
 
--- Whether a start at s is fair: away from the targets and out of the online
--- cameras' sight.
-local function fair_start(s, targets, cameras)
+-- Include people omitted from the map. A scripted assassin can be dangerous
+-- before the mission gives them a gun or changes their role.
+local function danger_radius(a)
+  if not a.alive or a.sedated then return end
+  local name = a.name:lower()
+  if is_story_target(a) or a.role == "vip" or name:find("assassin") or name:find("sniper") then return 1800 end
+  if a.role == "guard" or a.role == "police" or (a.weapon_class or "") ~= "" then return 800 end
+end
+
+local function fair_start(s, targets, cameras, hazards, offset)
   for _, t in ipairs(targets) do
-    if dist(s, t) < 1500 then return false end
+    if dist(s, t) < 1500 + offset then return false end
+  end
+  for _, h in ipairs(hazards) do
+    if dist(s, h.actor) < h.radius + offset then return false end
   end
   for _, cam in ipairs(cameras) do
-    if cam.online and math.abs(cam.y - s.y) < 400 and dist(s, cam) < math.max(cam.range or 0, 1200) then
+    if cam.online and math.abs(cam.y - s.y) < 400 and dist(s, cam) < math.max(cam.range or 0, 1200) + offset then
       return false
     end
   end
   return true
 end
 
--- The start: 47 in the clothes of someone in play, beside them where they
--- work (a waiter in the kitchen, a guard at his post), so the start decides
--- where he may go. An outfit is picked first, so that the many guards do not
--- crowd out the rest, then one of its wearers. Without anyone to stand in
--- for, one of the level's start spots in his suit.
+-- Pick an outfit first, then a wearer. Allow for the distance beside_point
+-- can move 47 from that wearer when looking for open floor.
 local function build_start(rng, level, snap, pool, targets)
-  local on_contract = {}
-  for _, t in ipairs(targets) do on_contract[t.ref] = true end
+  local hazards = {}
+  for _, a in ipairs(snap.actors) do
+    local radius = danger_radius(a)
+    if radius then hazards[#hazards + 1] = { actor = a, radius = radius } end
+  end
   local wearers, outfits = {}, {}
   for _, a in ipairs(pool) do
-    if a.outfit ~= "" and a.outfit ~= "HitmanTemplate" and not on_contract[a.ref] and not is_story_target(a)
-      and fair_start(a, targets, snap.cameras) then
+    if a.outfit ~= "" and a.outfit ~= "HitmanTemplate" and not a.sedated
+      and fair_start(a, targets, snap.cameras, hazards, 220) then
       if not wearers[a.outfit] then
         wearers[a.outfit] = {}
         outfits[#outfits + 1] = a.outfit
@@ -311,12 +321,13 @@ local function build_start(rng, level, snap, pool, targets)
       outfit = outfit, outfit_label = Names.outfit(outfit), area = Names.area(a.room),
     }
   end
-  if #(level.starts or {}) == 0 then return nil end
+  -- The level's tested suit locations still need screening for this run.
+  -- No safe alternative means leaving 47 at the mission's normal start.
   local options = {}
-  for _, s in ipairs(level.starts) do
-    if fair_start(s, targets, snap.cameras) then options[#options + 1] = s end
+  for _, s in ipairs(level.starts or {}) do
+    if fair_start(s, targets, snap.cameras, hazards, 0) then options[#options + 1] = s end
   end
-  return rng:pick(#options > 0 and options or level.starts)
+  if #options > 0 then return rng:pick(options) end
 end
 
 function Generate.build(level_id, level, snap, seed, settings, code)

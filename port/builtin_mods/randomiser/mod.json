@@ -16,7 +16,7 @@
       "help": "A code such as BM-M05-7F3A9C-N5 plays that contract on its mission. Empty makes a new contract on a random mission." },
 
     { "key": "random_start", "label": "Random start", "type": "bool", "default": true, "choices": ["Disabled", "Enabled"], "group": "Options",
-      "help": "Start disguised as someone in the level, beside them, not in 47's suit at the mission's start." },
+      "help": "Start in disguise near someone in the level. If no suitable spot is available, use a safe suit location or the normal start." },
     { "key": "random_exit", "label": "Random exit", "type": "bool", "default": true, "choices": ["Disabled", "Enabled"], "group": "Options",
       "help": "Leave by one set exit, away from the start, not by any exit." },
     { "key": "random_loadout", "label": "Random loadout", "type": "bool", "default": true, "choices": ["Disabled", "Enabled"], "group": "Options",

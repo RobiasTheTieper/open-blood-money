@@ -113,6 +113,7 @@ struct SModLevelDef {
     // _postmission and _News, and its text sits under <code>/ in their LOCs
     // (docs/modding/levels/front-end-scenes.md). "" keeps the campaign slot's row.
     char szSceneCode[8];
+    bool bRawBaseScene;
     int32 lMissionIndex;
 };
 

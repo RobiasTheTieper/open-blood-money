@@ -30,8 +30,7 @@ end
 
 -- Where 47 stands beside the person whose clothes he starts in: a couple of
 -- metres away, so that they do not see through him at once, on open floor
--- at their height. Eight directions are tried from the contract's angle;
--- without room in any, he stands at arm's length.
+-- at their height. Leave him at the mission start if all eight directions fail.
 local function beside_point(start)
   local eye = start.y + 40
   for k = 0, 7 do
@@ -46,7 +45,6 @@ local function beside_point(start)
       if down and not down.is_actor and math.abs(down.y - start.y) < 50 then return x, down.y + 2, z end
     end
   end
-  return start.x + math.cos(start.angle) * 60, start.y, start.z + math.sin(start.angle) * 60
 end
 
 -- The item shuffle: a random permutation of where the loose weapons and tools
@@ -92,11 +90,13 @@ function Apply.start(contract, level, markers, rng)
   local player = obm.world.player()
   if contract.start and player then
     local s = contract.start
+    local x, y, z = s.x, s.y, s.z
     if s.outfit then
-      result.disguised = obm.player.set_disguise(s.outfit)
-      obm.world.set_pos(player.ref, beside_point(s))
-    else
-      obm.world.set_pos(player.ref, s.x, s.y, s.z)
+      x, y, z = beside_point(s)
+      result.disguised = x and obm.player.set_disguise(s.outfit)
+    end
+    if x and (not s.outfit or result.disguised) and obm.world.set_pos(player.ref, x, y, z) then
+      result.original_start = player
     end
   end
 

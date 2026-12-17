@@ -299,6 +299,18 @@ check(Rules.update_alerts(s, true, 10, 0, 0.016) == Rules.SOUND_CLEAR, "clear so
 check(s.text == nil, "cleared text")
 Rules.update_alerts(s, true, 10, 0, 0.06)
 check(s.colour == 0 and s.flash == 0, "ring and flash out")
+for _, threshold in ipairs({ 50, 75 }) do
+  local alert = Rules.new_alerts()
+  check(Rules.update_alerts(alert, true, threshold + 0.1, 0, 0.016) == Rules.SOUND_SUSPICION, "initial crossing")
+  local band = alert.target
+  for i = 1, 120 do
+    local value = threshold + (i % 2 == 0 and 0.1 or -1)
+    check(not Rules.update_alerts(alert, true, value, 0, 0.016) and alert.target == band, "stable alert")
+  end
+  check(alert.flash_time > 1.8, "jitter does not restart flash")
+  Rules.update_alerts(alert, true, threshold - 2, 0, 0.016)
+  check(alert.target ~= band, "alert clears after a real drop")
+end
 -- The flash: in over 0.05 s, held to 1.85 s, out by 2.65 s.
 s = Rules.new_alerts()
 Rules.update_alerts(s, true, 0, T, 0)

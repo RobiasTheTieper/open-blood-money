@@ -314,6 +314,16 @@ static bool ParseManifest(SModPackage *pPackage, SModInfo *pOut, char *pszError,
             const char *pszCode = ModJsonString(pItem, "scene_code", "");
             if (SDL_strlen(pszCode) < sizeof(Lvl.szSceneCode))
                 SDL_strlcpy(Lvl.szSceneCode, pszCode, sizeof(Lvl.szSceneCode));
+            // build_scene.py can supply a disc-format archive without a mission
+            // row. A level referring to a stock PC scene still needs conversion.
+            const char *separator = SDL_strpbrk(Lvl.szBaseScene, "/\\");
+            if (!Lvl.szSceneCode[0] && separator && separator[1]) {
+                char path[64];
+                SDL_snprintf(path, sizeof(path), "raw/SCENES/%.*s/%.8s.ZIP",
+                    SDL_min(8, static_cast<int>(separator - Lvl.szBaseScene)), Lvl.szBaseScene, separator + 1);
+                SDL_strupr(path + 4);
+                Lvl.bRawBaseScene = ModPackageHasFile(pPackage, path);
+            }
             const char *pszSlot = ModJsonString(pItem, "mission_slot", "");
             Lvl.lMissionIndex = MissionIndexFromScene(pszSlot[0] ? pszSlot : pszBase);
         }

@@ -331,10 +331,13 @@ static void QueryGameContext(STouchContextSDL *pCtx)
     if (pRHand) {
         const auto type = ZHM3ItemTool::GetHM3Type(pRHand);
         pCtx->bHasSyringe = ZHM3ItemTool::GetItemCategory(type) == SYRINGE;
-        pCtx->bHasCoin = type == eHM3ItemCoin;
         pCtx->bHasFibreWire = type == eHM3CC_FiberWire_01;
         pCtx->bHasRemote = type == eHM3RemoteControl && pHitman->IsThereAnyPlantedBomb();
     }
+    // The coin normally occupies the left hand. A right-hand weapon still
+    // takes priority, just as it does in ControlDropThrow.
+    ZItem *pHeld = pRHand ? pRHand : pLHand;
+    pCtx->bHasCoin = pHeld && ZHM3ItemTool::GetHM3Type(pHeld) == eHM3ItemCoin;
     // Reprisal's Fire (0x14ed568) is held to fire a ready firearm or with the
     // fibre wire (item type 38) in hand; it acts on release to throw a coin,
     // inject, detonate and punch, with bare hands or any other item.
@@ -1194,7 +1197,7 @@ bool TouchControlsModBindingHeld(const char *pszModId, const char *pszBindingId)
 // Layout editor names, indexed by ETouchButtonIdSDL up to TOUCH_BTN_LAYOUT_LAST.
 static const char *const s_apszLayoutNames[TOUCH_BTN_LAYOUT_LAST + 1] = { "Fire", "Extra fire", "Action", "Pick up", "Holster",
     "Items", "Reload", "Drop", "Throw", "Sneak", "Instinct", "Camera", "Zoom in", "Zoom out", "Map", "Briefing", "Pause", "Disguise",
-    "Place / retrieve" };
+    "Action / place / retrieve" };
 
 // The editor's selection beyond the buttons: the move and camera sticks.
 enum {
@@ -1607,8 +1610,8 @@ bool TouchControlsEditLayout(SDL_Window *window)
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(2);
 
-    // Every control (the Reprisal layout has no action or items button): tap
-    // to select, double-tap to add or delete.
+    // Action shares the Place / Retrieve slot. Tap to select, double-tap to
+    // add or delete.
     if (palette) {
         ImGui::SetCursorScreenPos(ImVec2(view.fSafeLeft, trayTop));
         ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(15, 15, 16, 240));

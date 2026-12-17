@@ -1478,8 +1478,12 @@ void ZMouseDeviceSDL::SampleFrame(bool enabled)
     // Always drain the relative state, so motion made while the overlay was
     // open or the window was in the background does not arrive later.
     SDL_MouseButtonFlags lButtons = TouchControlsCoreGameplayMouse(SDL_GetRelativeMouseState(&fX, &fY), DebugUiIsOpen());
+    // An overlay can release relative mode while the game keeps focus.
+    SDL_Window *pFocus = SDL_GetKeyboardFocus();
+    if (pFocus && pFocus == m_pCaptureWindow && !SDL_GetWindowRelativeMouseMode(pFocus))
+        m_pCaptureWindow = nullptr;
     SDL_Window *pWasCaptured = m_pCaptureWindow;
-    SetCaptured(enabled ? SDL_GetKeyboardFocus() : 0);
+    SetCaptured(enabled && pFocus == GpuWindow() ? pFocus : nullptr);
     bool bLive = m_pCaptureWindow != 0;
     // The free cursor's motion, for the PC version's drags in the weapon
     // details (pc_mouse); scripts move it with mousex and mousey lines.
@@ -1899,6 +1903,9 @@ void InputHandleEvent(const SDL_Event &Event)
     SDL_Window *pWindow = GpuWindow();
     if (!pWindow)
         pWindow = SDL_GetKeyboardFocus();
+    // Alt-tab can lose and regain focus between two input samples.
+    if (Event.type == SDL_EVENT_WINDOW_FOCUS_LOST && pWindow && Event.window.windowID == SDL_GetWindowID(pWindow))
+        pInput->m_pMouse->SetCaptured(nullptr);
     if (TouchControlsHandleEvent(Event, pWindow)) {
         g_pSysInterface->m_bUseGameController = true;
         return;

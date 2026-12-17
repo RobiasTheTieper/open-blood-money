@@ -134,11 +134,18 @@ local function replay_pressed()
   return obm.input.just_pressed("R") or obm.input.pad_pressed("y")
 end
 
+local function close_report()
+  if state.report_osd == nil then return end
+  obm.hud.set_osd_visible(state.report_osd)
+  state.report_osd = nil
+  obm.time.pause(false)
+end
+
 -- The same contract again: the mission restarts held, and state.last (kept
 -- for this session) gives it the same seed and settings.
 local function replay()
+  close_report()
   state.phase = "restarting"
-  obm.hud.set_osd_visible(true)
   obm.mission.hold()
   if not obm.mission.restart() then
     obm.mission.release(0)
@@ -162,11 +169,13 @@ local function finish(success, reason)
   obm.mission.release(0)
   obm.actions.clear()
   obm.time.pause(true)
+  state.report_osd = obm.hud.osd_visible()
   obm.hud.set_osd_visible(false)
   obm.task.run(function()
     obm.task.wait_real(REPORT_LOCK)
     while state.phase == "report" do
       if confirm_pressed() then
+        close_report()
         obm.gamemode.quit_to_launcher()
         return
       end
@@ -220,11 +229,12 @@ local function start_contract()
     Rng.stream(state.contract.seed, "apply"))
   obm.log(string.format("contract started: %d items moved, %d placed", result.shuffled, result.spawned))
   local start = state.contract.start
+  state.original_start = result.original_start
   if start and start.outfit then
     if result.disguised then
       obm.mission.show_info("YOU START AS " .. string.upper(start.outfit_label), true)
     else
-      obm.log("could not put 47 in " .. start.outfit)
+      obm.log("no safe start in " .. start.outfit)
     end
   end
   state.phase = "playing"
@@ -308,8 +318,10 @@ end)
 
 obm.on("scene_loaded", function(scene)
   state.scene = scene
-  state.level = scene:match("^(M%d%d)_[Mm]ain$")
+  state.level = scene:upper():match("^(M%d%d)_MAIN$")
   state.phase = "idle"
+  state.dossier = true
+  state.check_timer = 0
   state.notice_shown = false
   if state.level and Levels[state.level] then
     state.phase = "pending"
@@ -321,10 +333,17 @@ obm.on("scene_loaded", function(scene)
 end)
 
 -- The next scene (a restart from the pause menu, say) opens held.
-obm.on("scene_unload", function()
+local function cleanup()
+  close_report()
   Apply.stop()
   Photos.stop(state)
+  state.original_start = nil
   state.phase = "idle"
+end
+
+obm.on("shutdown", cleanup)
+obm.on("scene_unload", function()
+  cleanup()
   obm.mission.hold()
 end)
 
@@ -366,6 +385,17 @@ obm.on("frame", function(dt)
   if obm.input.binding_pressed("dossier") then state.dossier = not state.dossier end
   state.elapsed = obm.mission.level_time() - state.start_time
   local player = obm.world.player()
+  -- Zone permissions update after the teleport. Only intervene while the
+  -- opening card still has control, never after the player starts moving.
+  if state.original_start then
+    if not state.photos.active then
+      state.original_start = nil
+    elseif player and player.trespassing then
+      local p = state.original_start
+      obm.world.set_pos(player.ref, p.x, p.y, p.z)
+      state.original_start = nil
+    end
+  end
   if player and not player.alive then
     finish(false, "Agent 47 died")
     return

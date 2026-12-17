@@ -284,12 +284,23 @@ function Rules.new_alerts()
   }
 end
 
+function Rules.suspicion_band(value, previous)
+  -- Keep the rising thresholds. Clear two points lower so small changes
+  -- around a boundary cannot restart the flash and sound every frame.
+  if value > 75 or (previous == Rules.ALERTED and value > 73) then return Rules.ALERTED end
+  if value > 50 or ((previous == Rules.SUSPICIOUS or previous == Rules.ALERTED) and value > 48) then
+    return Rules.SUSPICIOUS
+  end
+  return 0
+end
+
 -- What the state asks for: colour, text, sound and whether a change of flags
 -- forces a new alert.
-function Rules.alert_choice(enabled, suspicion, flags, prev_flags)
+function Rules.alert_choice(enabled, suspicion, flags, prev_flags, previous)
   if not enabled then return 0, nil, nil, false end
-  if suspicion > 75 then return Rules.ALERTED, "alerted", Rules.SOUND_SUSPICION, false end
-  if suspicion > 50 then return Rules.SUSPICIOUS, "suspicious", Rules.SOUND_SUSPICION, false end
+  local band = Rules.suspicion_band(suspicion, previous)
+  if band == Rules.ALERTED then return band, "alerted", Rules.SOUND_SUSPICION, false end
+  if band == Rules.SUSPICIOUS then return band, "suspicious", Rules.SOUND_SUSPICION, false end
   if flags == 0 then return 0, nil, Rules.SOUND_CLEAR, false end
   local text = "trespassing"
   if flags & Rules.FLAG_CAMERA ~= 0 then
@@ -327,9 +338,9 @@ function Rules.update_alerts(s, enabled, suspicion, flags, dt)
   s.flash_time = math.min(Rules.FLASH_END, s.flash_time + dt)
   s.flash = flash_colour(s)
 
-  local colour, text, sound, forced = Rules.alert_choice(enabled, suspicion, flags, s.prev_flags)
+  local colour, text, sound, forced = Rules.alert_choice(enabled, suspicion, flags, s.prev_flags, s.target)
   s.prev_flags = flags
-  if not forced and (colour == s.target or colour == s.colour) then return nil end
+  if not forced and colour == s.target then return nil end
 
   local was = s.colour
   s.from, s.target, s.blend = was, colour, 0

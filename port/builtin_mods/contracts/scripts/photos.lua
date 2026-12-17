@@ -72,7 +72,7 @@ function Photos.take(state)
   local targets = state.contract.targets
   state.photos = { active = true, index = 0, count = #targets, finished = nil }
   obm.task.run(function()
-    local osd = obm.hud.osd_visible()
+    state.photos.osd = obm.hud.osd_visible()
     obm.hud.set_osd_visible(false)
     for i, t in ipairs(targets) do
       state.photos.index = i
@@ -109,7 +109,8 @@ function Photos.take(state)
       obm.task.wait_real(math.max(0, MIN_PER_TARGET - (obm.time.now() - began)))
     end
     obm.camera.clear_override()
-    obm.hud.set_osd_visible(osd)
+    obm.hud.set_osd_visible(state.photos.osd)
+    state.photos.osd = nil
     -- The game camera back behind 47 before the card lifts.
     obm.task.wait_frames(3)
     state.photos.index = #targets + 1
@@ -135,7 +136,7 @@ end
 function Photos.stop(state)
   if state.photos and state.photos.active then
     obm.camera.clear_override()
-    obm.hud.set_osd_visible(true)
+    if state.photos.osd ~= nil then obm.hud.set_osd_visible(state.photos.osd) end
   end
   state.photos = nil
 end

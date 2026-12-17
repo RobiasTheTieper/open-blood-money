@@ -465,7 +465,7 @@ const SModLevelDef *ModManagerActiveCustomLevel()
 bool ModManagerIsCustomSceneFile(const char *pszPath)
 {
     const SModLevelDef *pLevel = ModManagerActiveCustomLevel();
-    if (!pLevel || !pLevel->szSceneCode[0] || !pszPath)
+    if (!pLevel || (!pLevel->szSceneCode[0] && !pLevel->bRawBaseScene) || !pszPath)
         return false;
     const char *pszName = pszPath;
     const char *pszDir = 0;
@@ -474,6 +474,19 @@ bool ModManagerIsCustomSceneFile(const char *pszPath)
             pszDir = pszName;
             pszName = p + 1;
         }
+    }
+    if (pLevel->bRawBaseScene) {
+        const char *separator = SDL_strpbrk(pLevel->szBaseScene, "/\\");
+        if (!separator || !pszDir)
+            return false;
+        const size_t dir = separator - pLevel->szBaseScene;
+        const size_t pathDir = pszName - pszDir - 1;
+        const size_t stem = SDL_strlen(separator + 1);
+        if ((pathDir != dir && !(pathDir == 8 && dir > 8)) || SDL_strncasecmp(pszDir, pLevel->szBaseScene, pathDir))
+            return false;
+        const char *end = SDL_strpbrk(pszName, ".;");
+        const size_t len = end ? end - pszName : SDL_strlen(pszName);
+        return (len == stem || (len == 8 && stem > 8)) && !SDL_strncasecmp(pszName, separator + 1, len);
     }
     const size_t n = SDL_strlen(pLevel->szSceneCode);
     return pszDir && pszName - pszDir == static_cast<ptrdiff_t>(n + 1) &&
