@@ -94,7 +94,7 @@ bool Project(const float *point, ImVec2 &out)
     if (!HighlightProject(point, &x, &y, &depth))
         return false;
     auto &view = g_ModLua.HudPicture;
-    out = ImVec2(view.fX + x * view.fWidth, view.fY + y * view.fHeight);
+    out = ImVec2(view.fX + view.ProjectX(x), view.fY + view.ProjectY(y));
     return true;
 }
 // Screen-space drag handles projected from the selected point. Keep the

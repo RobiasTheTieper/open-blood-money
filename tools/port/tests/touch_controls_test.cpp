@@ -3,6 +3,8 @@
 // controller handoff (touchcontrolscore.cpp).
 
 #include "engine/system/_sdl/settingssdl.h"
+#include "engine/system/_sdl/safeareasdl.h"
+#include "hitman3/hitman3/_sdl/launchertouch.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
 #include "mobile/haptics.h"
 #include <SDL3/SDL.h>
@@ -255,6 +257,70 @@ static void TestControllerTouchFire() {
     TouchControlsCoreSetGamepadConnected(false);
 }
 
+static void TestMobileSafeArea() {
+    const SDL_FRect screen = { 0, 0, 900, 420 };
+    const SDL_FRect safe = { 60, 8, 820, 390 };
+    auto menu = SafeContentRect(screen, safe);
+    CHECK(menu.x == 60 && menu.y == 8 && menu.w == 820 && menu.h == 390);
+    auto hud = SafeContentRect(screen, safe, true);
+    CHECK(hud.x == 60 && hud.y == 22 && hud.w == 780 && hud.h == 376);
+    CHECK(hud.x + hud.w / 2 == 450 && hud.y + hud.h / 2 == 210);
+    // Letterboxing already protects the picture on three sides.
+    auto picture = SafeContentRect({ 40, 30, 820, 360 }, safe, true);
+    CHECK(picture.x == 60 && picture.w == 780 && picture.y == 30 && picture.h == 360);
+    CHECK(SafeContentRect(screen, {}).w == 900);
+    CHECK(SafeContentRect(screen, { 1000, 0, 50, 50 }).h == 420);
+    CHECK(SafeContentRect(screen, { 20, 0, 820, 420 }).x == 20);
+}
+
+static void TestLauncherListTouch() {
+    using LauncherUI::SListTouch;
+    SListTouch list = {};
+    list.bounds = { 100, 50, 400, 200 };
+    list.threshold = 6;
+    auto send = [&](Uint32 type, float x, float y, SDL_MouseID which = SDL_TOUCH_MOUSEID) {
+        SDL_Event event = {};
+        event.type = type;
+        if (type == SDL_EVENT_MOUSE_MOTION) {
+            event.motion.which = which;
+            event.motion.x = x;
+            event.motion.y = y;
+        } else {
+            event.button.which = which;
+            event.button.button = SDL_BUTTON_LEFT;
+            event.button.x = x;
+            event.button.y = y;
+        }
+        return list.Handle(event);
+    };
+    CHECK(!send(SDL_EVENT_MOUSE_BUTTON_DOWN, 180, 90, 1));
+    CHECK(!send(SDL_EVENT_MOUSE_BUTTON_DOWN, 50, 90));
+    CHECK(send(SDL_EVENT_MOUSE_BUTTON_DOWN, 180, 90));
+    CHECK(send(SDL_EVENT_MOUSE_MOTION, 181, 87));
+    CHECK(send(SDL_EVENT_MOUSE_BUTTON_UP, 182, 91) && list.Tapped());
+    list.EndFrame();
+    CHECK(list.gesture == SListTouch::Idle);
+    send(SDL_EVENT_MOUSE_BUTTON_DOWN, 200, 200);
+    send(SDL_EVENT_MOUSE_MOTION, 200, 197);
+    send(SDL_EVENT_MOUSE_MOTION, 202, 180);
+    CHECK(list.gesture == SListTouch::Scroll && list.scroll == 20);
+    list.EndFrame();
+    send(SDL_EVENT_MOUSE_MOTION, 510, 100);
+    CHECK(list.gesture == SListTouch::Scroll && list.scroll == 80);
+    CHECK(send(SDL_EVENT_MOUSE_BUTTON_UP, 200, 200) && !list.Tapped());
+    CHECK(list.scroll == -20);
+    list.EndFrame();
+    send(SDL_EVENT_MOUSE_BUTTON_DOWN, 250, 140);
+    send(SDL_EVENT_MOUSE_MOTION, 300, 137);
+    CHECK(send(SDL_EVENT_MOUSE_BUTTON_UP, 330, 50) && !list.Tapped());
+    CHECK(list.gesture == SListTouch::Horizontal && list.scroll == 0 && list.last.x == 330);
+    list.EndFrame();
+    send(SDL_EVENT_MOUSE_BUTTON_DOWN, 250, 140);
+    send(SDL_EVENT_MOUSE_BUTTON_UP, 250, 140);
+    send(SDL_EVENT_FINGER_CANCELED, 0, 0);
+    CHECK(list.gesture == SListTouch::Idle && !list.Tapped());
+}
+
 static void TestSafeAreaAndLayout() {
     SettingsResetAll();
     TouchControlsCoreReset();
@@ -438,6 +504,35 @@ static void TestReprisalLayout() {
     context.bReprisalLayout = false;
     layout = LayoutFor(phone, context);
     CHECK(layout.aButtons[TOUCH_BTN_FIRE].bVisible && !layout.aButtons[TOUCH_BTN_DISGUISE].bVisible);
+}
+
+static void TestReprisalInsets() {
+    SettingsResetAll();
+    TouchControlsCoreReset();
+    STouchViewportSDL view = VcpPhone();
+    const STouchContextSDL context = ReprisalContext();
+    const auto full = LayoutFor(view, context);
+    // Keep the usable size fixed and add a notch and navigation bar.
+    view.fSafeLeft = 120;
+    view.fSafeRight = 30;
+    view.fSafeTop = 15;
+    view.fSafeBottom = 65;
+    view.fWidth += view.fSafeLeft + view.fSafeRight;
+    view.fHeight += view.fSafeTop + view.fSafeBottom;
+    const auto safe = LayoutFor(view, context);
+    for (int i = 0; i < TOUCH_BTN_COUNT; ++i) {
+        const auto &button = safe.aButtons[i];
+        if (!button.bVisible || i == TOUCH_BTN_MAP)
+            continue;
+        const auto &old = full.aButtons[i];
+        CHECK(NearPoint(button, old.fX + view.fSafeLeft, old.fY + view.fSafeTop));
+    }
+    CHECK(safe.Stick.fHomeX == full.Stick.fHomeX + view.fSafeLeft);
+    CHECK(safe.Stick.fHomeY == full.Stick.fHomeY + view.fSafeTop);
+    Settings().bTouchLeftHanded = true;
+    const auto mirror = LayoutFor(view, context);
+    CHECK(mirror.Stick.fHomeX == view.fWidth - view.fSafeRight - full.Stick.fHomeX);
+    SettingsResetAll();
 }
 
 static void TestReprisalMapButton() {
@@ -990,6 +1085,14 @@ static void TestReprisalPickupMenu() {
     menu.bActionListOpen = true;
     tablet = LayoutFor(VcpTablet(), menu);
     CHECK(!tablet.Stick.bVisible && tablet.aButtons[TOUCH_BTN_LIST_UP].bVisible && tablet.aButtons[TOUCH_BTN_LIST_DOWN].bVisible);
+    const auto &up = tablet.aButtons[TOUCH_BTN_LIST_UP];
+    const auto &down = tablet.aButtons[TOUCH_BTN_LIST_DOWN];
+    CHECK(!up.bCircle && !down.bCircle && up.fW == up.fH && down.fW == down.fH);
+    // Rectangular controls store their top left. The centres stay 1.3 radii either side of the stick.
+    CHECK(NearPoint(up, 205, 730 - 35 * 2.3f) && NearPoint(down, 205, 730 + 35 * .3f));
+    Tap(3, down, 500, 550);
+    SampleFrame(VcpTablet(), menu, buttons, axes);
+    CHECK(buttons[PAD_DOWN] && !buttons[PAD_UP]);
 }
 
 static void TestCoinAndAction() {
@@ -1426,12 +1529,15 @@ int main() {
     TestControllerAutoHandoff();
     TestControllerMouseSources();
     TestControllerTouchFire();
+    TestMobileSafeArea();
+    TestLauncherListTouch();
     TestSafeAreaAndLayout();
     TestMirroredLayoutAndLookStick();
     TestReprisalLayout();
     TestReprisalContextRules();
     TestReprisalMovementChanges();
     TestReprisalFeedback();
+    TestReprisalInsets();
     TestReprisalMapButton();
     TestReprisalStick();
     TestReprisalTrackpad();

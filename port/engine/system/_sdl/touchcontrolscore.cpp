@@ -497,7 +497,9 @@ static int32 VcpMirrorPoint(int32 lPoint)
 // Feral's canvas (0x1ffe468): 1920 wide up to 16:9, otherwise 1080 tall.
 static void VcpCanvas(const STouchViewportSDL &V, float *pfWidth, float *pfHeight)
 {
-    const float fAspect = V.fHeight > 1.0f ? V.fWidth / V.fHeight : 16.0f / 9.0f;
+    const float w = V.fWidth - V.fSafeLeft - V.fSafeRight;
+    const float h = V.fHeight - V.fSafeTop - V.fSafeBottom;
+    const float fAspect = w > 1.0f && h > 1.0f ? w / h : 16.0f / 9.0f;
     if (fAspect <= 16.0f / 9.0f) {
         *pfWidth = 1920.0f;
         *pfHeight = 1920.0f / fAspect;
@@ -531,8 +533,8 @@ static void VcpPlace(EVcpControl eControl, float *pfX, float *pfY, float *pfW, f
     const float fPointX = (lAnchor % 3) * 0.5f * s_Touch.fCanvasW + fX;
     const float fPointY = (lAnchor / 3) * 0.5f * s_Touch.fCanvasH + fY;
     const float k = s_Touch.fCanvasScale;
-    *pfX = (fPointX + (0.5f - (lAlign % 3) * 0.5f) * fW) * k;
-    *pfY = (fPointY + (0.5f - (lAlign / 3) * 0.5f) * fH) * k;
+    *pfX = V.fSafeLeft + (fPointX + (0.5f - (lAlign % 3) * 0.5f) * fW) * k;
+    *pfY = V.fSafeTop + (fPointY + (0.5f - (lAlign / 3) * 0.5f) * fH) * k;
     *pfW = fW * k;
     *pfH = fH * k;
 }
@@ -561,15 +563,17 @@ static void VcpPlaceStick(STouchStickStateSDL &St, EVcpControl eControl, bool bV
     float fX, fY, fW, fH;
     VcpPlace(eControl, &fX, &fY, &fW, &fH);
     St.bVisible = bVisible;
+    const STouchViewportSDL &V = s_Touch.Viewport;
+    St.fRadius = fW * 0.5f * Clampf(Settings().fTouchScale, 0.7f, 1.4f);
+    fX = Clampf(fX, V.fSafeLeft + St.fRadius, V.fWidth - V.fSafeRight - St.fRadius);
+    fY = Clampf(fY, V.fSafeTop + St.fRadius, V.fHeight - V.fSafeBottom - St.fRadius);
     St.fHomeX = fX;
     St.fHomeY = fY;
-    St.fRadius = fW * 0.5f * Clampf(Settings().fTouchScale, 0.7f, 1.4f);
     if (!St.bActive) {
         St.fOriginX = St.fThumbX = fX;
         St.fOriginY = St.fThumbY = fY;
     }
     if (eControl == VCP_MOVE_STICK || eControl == VCP_MENU_STICK) {
-        const STouchViewportSDL &V = s_Touch.Viewport;
         const bool bMirror = eControl == VCP_MOVE_STICK && Settings().bTouchLeftHanded;
         const float fHome = bMirror ? V.fWidth - fX : fX;
         const float fLeft = fHome + (V.bTablet ? VCP_STICK_ZONE_X : VCP_STICK_ZONE_X_PHONE) * s_Touch.fCanvasScale;
@@ -738,8 +742,8 @@ static void ComputeVcpListLayout()
         float fX, fY, fW, fH;
         VcpPlace(VCP_MENU_STICK, &fX, &fY, &fW, &fH);
         const float fR = (V.bTablet ? 35.0f : 56.0f) * s_Touch.fCanvasScale * Clampf(Settings().fTouchScale, 0.7f, 1.4f);
-        SetCircleButton(TOUCH_BTN_LIST_UP, fX, fY - fR * 1.3f, fR, 0.95f, "UP");
-        SetCircleButton(TOUCH_BTN_LIST_DOWN, fX, fY + fR * 1.3f, fR, 0.95f, "DOWN");
+        SetPillButton(TOUCH_BTN_LIST_UP, fX - fR, fY - fR * 2.3f, 2 * fR, 2 * fR, 0.95f, "UP");
+        SetPillButton(TOUCH_BTN_LIST_DOWN, fX - fR, fY + fR * 0.3f, 2 * fR, 2 * fR, 0.95f, "DOWN");
     }
     ClampButtonsToSafeArea(V.fSafeLeft, V.fSafeTop, V.fWidth - V.fSafeRight, V.fHeight - V.fSafeBottom);
 }
@@ -764,7 +768,7 @@ static void ComputeLayout()
     const float u = fBaseUnit * Clampf(S.fTouchScale, 0.7f, 1.4f);
     s_Touch.fUnit = u;
     VcpCanvas(V, &s_Touch.fCanvasW, &s_Touch.fCanvasH);
-    s_Touch.fCanvasScale = V.fWidth / s_Touch.fCanvasW;
+    s_Touch.fCanvasScale = (V.fWidth - V.fSafeLeft - V.fSafeRight) / s_Touch.fCanvasW;
     if (C.bReprisalLayout && C.eMode == TOUCH_MODE_GAMEPLAY) {
         ComputeReprisalLayout();
         return;

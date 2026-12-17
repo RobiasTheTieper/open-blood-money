@@ -454,8 +454,8 @@ static int LuaHudWorldToScreen(lua_State *L)
         lua_pushboolean(L, 0);
         return 3;
     }
-    lua_pushnumber(L, fU * g_ModLua.HudPicture.fWidth);
-    lua_pushnumber(L, fV * g_ModLua.HudPicture.fHeight);
+    lua_pushnumber(L, g_ModLua.HudPicture.ProjectX(fU));
+    lua_pushnumber(L, g_ModLua.HudPicture.ProjectY(fV));
     lua_pushboolean(L, 1);
     return 3;
 }
@@ -973,10 +973,10 @@ static int LuaHudSnapshot(lua_State *L)
         New.bSnapshot = true;
     }
     SLuaHudImage &Image = g_ModLua.aHudImages[lIdx];
-    Image.afSnapRect[0] = SDL_clamp(x / Picture.fWidth, 0.0f, 1.0f);
-    Image.afSnapRect[1] = SDL_clamp(y / Picture.fHeight, 0.0f, 1.0f);
-    Image.afSnapRect[2] = SDL_clamp((x + w) / Picture.fWidth, 0.0f, 1.0f);
-    Image.afSnapRect[3] = SDL_clamp((y + h) / Picture.fHeight, 0.0f, 1.0f);
+    Image.afSnapRect[0] = SDL_clamp((x + Picture.fInsetX) / Picture.FullWidth(), 0.0f, 1.0f);
+    Image.afSnapRect[1] = SDL_clamp((y + Picture.fInsetY) / Picture.FullHeight(), 0.0f, 1.0f);
+    Image.afSnapRect[2] = SDL_clamp((x + w + Picture.fInsetX) / Picture.FullWidth(), 0.0f, 1.0f);
+    Image.afSnapRect[3] = SDL_clamp((y + h + Picture.fInsetY) / Picture.FullHeight(), 0.0f, 1.0f);
     Image.lSnapMaxWidth = SDL_max(0, lMaxW);
     Image.lSnapMaxHeight = SDL_max(0, lMaxH);
     Image.bSnapLevels = bLevels;
@@ -986,8 +986,8 @@ static int LuaHudSnapshot(lua_State *L)
         return 1;
     }
     // Until the copy is taken: the size it will have, at most the limits.
-    const float fPixW = w / Picture.fWidth * static_cast<float>(SDL_max(1u, GpuView().lWidth));
-    const float fPixH = h / Picture.fHeight * static_cast<float>(SDL_max(1u, GpuView().lHeight));
+    const float fPixW = w / Picture.FullWidth() * static_cast<float>(SDL_max(1u, GpuView().lWidth));
+    const float fPixH = h / Picture.FullHeight() * static_cast<float>(SDL_max(1u, GpuView().lHeight));
     float fScale = 1.0f;
     if (lMaxW > 0 && fPixW > lMaxW)
         fScale = SDL_min(fScale, lMaxW / fPixW);
@@ -1195,8 +1195,8 @@ void ModRuntimeHudDraw()
         const int32 lCount = static_cast<int32>(SDL_clamp(g_ModLua.fWeatherIntensity, 0.1f, 1.0f) * MOD_LUA_WEATHER_PARTICLES);
         for (int32 i = 0; i < lCount; i++) {
             const SWeatherParticle &P = g_ModLua.aParticles[i];
-            float sx = Picture.fX + P.x * Picture.fWidth;
-            float sy = Picture.fY + P.y * Picture.fHeight;
+            float sx = Picture.fX + Picture.ProjectX(P.x);
+            float sy = Picture.fY + Picture.ProjectY(P.y);
             if (g_ModLua.lWeatherType == 1) {
                 pList->AddLine(ImVec2(sx, sy), ImVec2(sx + P.drift * 45.0f, sy + P.len * Picture.fScale * 0.55f),
                     HudColor(0xc8dcff, 0.42f), 1.3f);
@@ -1237,8 +1237,8 @@ void ModRuntimeHudDraw()
         float vHead[3] = { G.vPos[0], G.vPos[1] + 190.0f, G.vPos[2] };
         float u1 = 0, v1 = 0, d1 = 0;
         if (HighlightProject(vHead, &u1, &v1, &d1) && u1 >= 0.0f && u1 <= 1.0f && v1 >= 0.0f && v1 <= 1.0f) {
-            float sx = Picture.fX + u1 * Picture.fWidth;
-            float sy = Picture.fY + v1 * Picture.fHeight;
+            float sx = Picture.fX + Picture.ProjectX(u1);
+            float sy = Picture.fY + Picture.ProjectY(v1);
             float fSz = Picture.fHeight * 0.017f;
             ImVec2 TSz = HudTextSize(HudCondensed(), fSz, G.szLabel);
             pList->AddRectFilled(ImVec2(sx - TSz.x * 0.5f - 6.0f, sy - TSz.y - 4.0f),
@@ -1260,8 +1260,8 @@ void ModRuntimeHudDraw()
         vHead[1] += 195.0f;
         float u = 0, v = 0, d = 0;
         if (HighlightProject(vHead, &u, &v, &d) && u >= 0.0f && u <= 1.0f && v >= 0.0f && v <= 1.0f) {
-            float sx = Picture.fX + u * Picture.fWidth;
-            float sy = Picture.fY + v * Picture.fHeight;
+            float sx = Picture.fX + Picture.ProjectX(u);
+            float sy = Picture.fY + Picture.ProjectY(v);
             if (T.bEnforcer) {
                 uint32 lCol = T.fSuspicion > 0.65f ? 0xe02828 : (T.fSuspicion > 0.15f ? 0xf0b020 : 0xffffff);
                 pList->AddCircleFilled(ImVec2(sx, sy), 6.0f, HudColor(0x060607, 0.85f));

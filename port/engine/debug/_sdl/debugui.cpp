@@ -52,7 +52,6 @@ struct SDebugUi {
     bool bInitialized;
     bool bOverlay;
     bool bOpen;
-    bool bPositioned;
     bool bFrameReady;
     bool bReadRatingLocale;
     char *pRatingLocale;
@@ -115,7 +114,6 @@ bool DebugUiInitialize(SDL_GPUDevice *pDevice, SDL_Window *pWindow, SDL_GPUTextu
     s_Ui.bInitialized = true;
     s_Ui.bOverlay = false;
     s_Ui.bOpen = false;
-    s_Ui.bPositioned = false;
     s_Ui.lNrActions = 0;
     s_Ui.szStatus[0] = 0;
     s_Ui.bShowDemo = false;
@@ -394,11 +392,7 @@ void DebugUiBeginFrame()
     ModRuntimeUiDraw();
     TouchControlsDraw();
     if (s_Ui.bOpen) {
-        if (!s_Ui.bPositioned) {
-            ImGui::SetNextWindowPos(ImVec2(24.0f, 24.0f), ImGuiCond_Once);
-            ImGui::SetNextWindowSize(ImVec2(DEBUG_WINDOW_INITIAL_WIDTH, DEBUG_WINDOW_INITIAL_HEIGHT), ImGuiCond_Once);
-            s_Ui.bPositioned = true;
-        }
+        HudSetNextWindow(ImVec2(24.0f, 24.0f), ImVec2(DEBUG_WINDOW_INITIAL_WIDTH, DEBUG_WINDOW_INITIAL_HEIGHT), ImGuiCond_Once);
         ImGui::Begin("Open Blood Money Debug", &s_Ui.bOpen, ImGuiWindowFlags_MenuBar);
         DrawMenuBar();
         if (s_Ui.bShowDemo)

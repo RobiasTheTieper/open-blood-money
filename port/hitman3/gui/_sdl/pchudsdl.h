@@ -28,15 +28,15 @@ void PortPcHudPlaced(float fWidth, float fHeight);
 bool PortPcHudPlacedFor(float fWidth, float fHeight, float *pfOldWidth, float *pfOldHeight);
 // The HUD camera (ZOSD's OsdCamera), registered by ZOSD every frame.
 void PortPcHudSetCamera(const ZCAMERA *pCamera);
-// For the HUD camera with the setting on: the HUD area's left edge in logical
-// screen pixels and the logical pixels per HUD unit across and down, so its
-// projection can be scaled about the screen's top left. False otherwise.
-bool PortPcHudCameraScale(const ZCAMERA *pCamera, float *pfLeft, float *pfScaleX, float *pfScaleY);
+// The HUD camera's safe origin and logical pixels per HUD unit. Applies to
+// the original HUD too when it would otherwise extend under a cutout.
+bool PortPcHudCameraScale(const ZCAMERA *pCamera, float *pfLeft, float *pfTop, float *pfScaleX, float *pfScaleY);
 // For the XML menu cameras (MenuCam, DialogCam, TRCCam, and BackgroundCam
 // under a 2D background) with pc_hud_size on: the logical-to-window-pixel
 // scale so 2D menus draw at 1:1 PC pixel size centred in the picture instead
 // of stretched across the whole window. Skipped while the top window shows 3D
-// items (the inventory and the weapon and upgrade screens).
+// items (the inventory and the weapon and upgrade screens). All layouts are
+// additionally constrained to the safe area.
 bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfScaleY);
 // The scale PortPcMenuCameraScale gives the menus' camera (MenuCam) now, for a
 // menu element that places itself in window pixels (the credits). False while

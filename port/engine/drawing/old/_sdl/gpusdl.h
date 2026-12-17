@@ -27,6 +27,8 @@ struct SGpuViewSDL {
 
 const SGpuViewSDL &GpuView();
 SDL_Window *GpuWindow();
+// Centred fraction of the game picture available to menus and HUD elements.
+SDL_FPoint GpuSafeUiScale();
 // The area the HUD is placed in: its left edge and width in logical screen
 // pixels (the 4:3 picture, or the whole widescreen picture with the HUD at the
 // screen edges) and its size in window pixels at the display's scale (Windows

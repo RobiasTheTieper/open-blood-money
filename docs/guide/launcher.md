@@ -4,6 +4,8 @@ Started without a game path argument, `openbloodmoney` opens a launcher. Started
 
 Use the arrow keys, D-pad or left stick to move between rows. Left and Right change a value, Enter or the bottom face button selects it, and Escape or the right face button goes back. You can also click a row or tap it on a touch screen.
 
+On a touch screen, drag up or down to scroll long lists. Drag sideways on a slider to change its value or swipe across the Quick Play mission cards to browse missions. On iOS and Android the launcher and HUD keep controls clear of display cutouts and system gesture areas.
+
 The first time the launcher opens, it asks you to **Choose default settings**: **Classic** (the vanilla PC settings: the original HUD, controls, aiming and weapon handling, with no Instinct or highlighted objects) or **Modern** (the Reprisal release's HUD and minimap, modern controls with the shoulder camera and lock-on aim assist for a controller, Instinct, highlighted interactions, ammo hot-swap and the scaled last stand). Classic is chosen first on a desktop and Modern on Android and iOS; move between them with the arrows or the mouse and confirm with Enter, a click or a tap. The answer sets the HUD and the other Reprisal options as that version has them. **Choose default settings** at the top of **Settings → Gameplay** opens the picker again (Escape leaves everything as it is), and every setting can still be changed on its own. It is stored as `launcher.defaults_chosen` in `obm.config.json`; a config from an earlier version counts as answered. `--launcher defaults` shows the choice again (with `--launcher-row 0` or `1` choosing the card focused first).
 
 ## Main menu

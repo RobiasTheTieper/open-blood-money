@@ -80,8 +80,7 @@ static int LuaUiBeginWindow(lua_State *L)
     float y = static_cast<float>(ModOptFinite(L, 3, 32.0));
     float w = static_cast<float>(ModOptFinite(L, 4, 380.0));
     float h = static_cast<float>(ModOptFinite(L, 5, 420.0));
-    ImGui::SetNextWindowPos(ImVec2(x, y), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(w, h), ImGuiCond_FirstUseEver);
+    HudSetNextWindow(ImVec2(x, y), ImVec2(w, h), ImGuiCond_FirstUseEver);
     ModUiScopeBegin(L, MOD_UI_WINDOW);
     bool bOpen = ImGui::Begin(pszTitle);
     lua_pushboolean(L, bOpen ? 1 : 0);

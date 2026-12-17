@@ -6,6 +6,8 @@
 // Reprisal-styled custom vector ImDrawList overlay rendered at native DPI.
 
 #include "engine/system/_sdl/touchcontrolssdl.h"
+#include "engine/system/_sdl/portoverride.h"
+#include "engine/system/_sdl/safeareasdl.h"
 #include "engine/system/_sdl/touchicons.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/debug/_sdl/debugui.h"
@@ -44,6 +46,8 @@
 extern ZSysInterface *g_pSysInterface;
 extern ZEngineDataBase *g_pEngineData;
 extern ZGameData *g_pGameData;
+
+OBM_PRIVATE_MEMBER(TouchJournalMark, ZInfoDisplay, float, m_fExclamationVisibility);
 
 namespace {
 
@@ -167,7 +171,6 @@ static bool IsInstinctModActive()
     return false;
 }
 
-// Whether a mod's choice setting is set to pszChoice.
 static void QueryViewport(SDL_Window *pWindow, STouchViewportSDL *pOut)
 {
     SDL_zero(*pOut);
@@ -197,14 +200,11 @@ static void QueryViewport(SDL_Window *pWindow, STouchViewportSDL *pOut)
             pOut->bTablet = true;
     }
 
-    SDL_Rect Safe;
-    SDL_zero(Safe);
-    if (SDL_GetWindowSafeArea(pWindow, &Safe) && Safe.w > 0 && Safe.h > 0) {
-        pOut->fSafeLeft = static_cast<float>(SDL_max(0, Safe.x));
-        pOut->fSafeTop = static_cast<float>(SDL_max(0, Safe.y));
-        pOut->fSafeRight = static_cast<float>(SDL_max(0, lW - (Safe.x + Safe.w)));
-        pOut->fSafeBottom = static_cast<float>(SDL_max(0, lH - (Safe.y + Safe.h)));
-    }
+    const SDL_FRect Safe = SafeContentRect({ 0, 0, pOut->fWidth, pOut->fHeight }, WindowSafeArea(pWindow));
+    pOut->fSafeLeft = Safe.x;
+    pOut->fSafeTop = Safe.y;
+    pOut->fSafeRight = pOut->fWidth - (Safe.x + Safe.w);
+    pOut->fSafeBottom = pOut->fHeight - (Safe.y + Safe.h);
 }
 
 static void QueryGameContext(STouchContextSDL *pCtx)
@@ -348,6 +348,9 @@ static void QueryGameContext(STouchContextSDL *pCtx)
     pCtx->bLockon = ModManagerSettingChoiceIs("openblood.reprisal_aim", "controller_aim_assist", "Lock-on");
 
     if (pOsd) {
+        // The game's own mark covers tutorial prompts and timed notifications.
+        if (ZInfoDisplay *info = pOsd->GetInfoDisplay())
+            pCtx->bJournalAlert = info->*OBM_PRIVATE(TouchJournalMark) > 0;
         if (ZActionMenu *pActionMenu = pOsd->GetActionMenu()) {
             const uint32 lCount = pActionMenu->m_ActionEntrys.Count();
             if (!pActionMenu->m_bDisabled && lCount >= 2) {
@@ -393,9 +396,10 @@ static void QueryReprisalHud(SDL_Window *pWindow, const STouchViewportSDL &V, ST
     if (ImGui::GetCurrentContext())
         HudGetPicture(&Picture);
     if (Picture.fWidth <= 1.0f || Picture.fHeight <= 1.0f) {
-        Picture.fX = Picture.fY = 0.0f;
-        Picture.fWidth = V.fWidth;
-        Picture.fHeight = V.fHeight;
+        Picture.fX = SDL_max(V.fSafeLeft, V.fSafeRight);
+        Picture.fY = SDL_max(V.fSafeTop, V.fSafeBottom);
+        Picture.fWidth = V.fWidth - 2.0f * Picture.fX;
+        Picture.fHeight = V.fHeight - 2.0f * Picture.fY;
     }
     const float w = Picture.fWidth;
     const float h = Picture.fHeight;
@@ -706,7 +710,7 @@ static void DrawCircleTouchButton(ImDrawList *pList, const STouchButtonRectSDL &
     if (fAlpha < 1.0f / 255.0f)
         return;
 
-    const bool bVcp = Snap.Context.bReprisalLayout && Snap.eMode == TOUCH_MODE_GAMEPLAY;
+    const bool bVcp = Snap.Context.bReprisalLayout;
     const float fScale = 1.0f - (bVcp ? 0.10f : 0.06f) * fPress;
     const float fR = B.fW * fScale;
     const ImVec2 C(B.fX, B.fY);
@@ -722,9 +726,6 @@ static void DrawCircleTouchButton(ImDrawList *pList, const STouchButtonRectSDL &
         const float fRim = SDL_max(1.0f, fR / 14.0f);
         pList->AddCircleFilled(C, fR - fRim, HudColor(0, 87.0f / 255.0f * fAlpha), 48);
         pList->AddCircle(C, fR, HudColor(0xffffff, fAlpha), 48, fRim, ImDrawFlags_StrokeInside);
-    } else if (Snap.Context.bReprisalLayout) {
-        pList->AddCircleFilled(C, fR, HudColor(HUD_BLACK, (0.15f + fPress * 0.22f) * fAlpha), 48);
-        pList->AddCircle(C, fR, HudColor(HUD_WHITE, (0.5f + fPress * 0.45f) * fAlpha), 48, SDL_max(1.5f, fR * .064f));
     } else {
         // Soft outer drop shadow for contrast on bright daylight levels.
         pList->AddCircleFilled(C, fR + 2.0f, HudColor(HUD_BLACK, 0.28f * fAlpha), 36);
@@ -857,40 +858,43 @@ static void DrawCircleTouchButton(ImDrawList *pList, const STouchButtonRectSDL &
     }
 }
 
-static void DrawPillTouchButton(ImDrawList *pList, const STouchButtonRectSDL &B, float fPress, float fGlobalOpacity, bool reprisal)
+static void DrawPillTouchButton(ImDrawList *pList, const STouchButtonRectSDL &B, float fPress, float fGlobalOpacity, const STouchContextSDL &context)
 {
     const float fAlpha = SDL_clamp(B.fAlpha * fGlobalOpacity, 0.0f, 1.0f);
     if (fAlpha < 1.0f / 255.0f)
         return;
 
-    if (reprisal && (B.eId == TOUCH_BTN_LIST_CONFIRM || B.eId == TOUCH_BTN_LIST_CANCEL)) {
-        // The pickup menu uses a black panel with two inset grey rules.
+    if (context.bReprisalLayout) {
         const ImVec2 min(B.fX, B.fY), max(B.fX + B.fW, B.fY + B.fH);
-        const float unit = B.fH / 140.0f;
-        pList->AddRectFilled(min, max, HudColor(0, fAlpha), unit * 12);
-        pList->AddRect(min, max, HudColor(0x707070, fAlpha), unit * 12, unit * 5);
-        pList->AddRect(ImVec2(min.x + unit * 10, min.y + unit * 10), ImVec2(max.x - unit * 10, max.y - unit * 10),
-            HudColor(0x464646, fAlpha), unit * 6, unit * 5);
-        ImFont *font = HudCondensed();
-        const float size = B.fH * .53f;
-        const ImVec2 text = HudTextSize(font, size, B.pszLabel);
-        HudText(pList, font, size, ImVec2(min.x + (B.fW - text.x) * .5f, min.y + (B.fH - text.y) * .5f),
-            HudColor(0xffffff, fAlpha), B.pszLabel);
+        const ImVec2 center(B.fX + B.fW * .5f, B.fY + B.fH * .5f);
+        const auto icon = TouchIcons::Button(B.eId, context, false);
+        if (icon != TouchIcons::Count) {
+            const float radius = B.fH * (.5f - 19.f / 256.f * fPress);
+            if (TouchIcons::Draw(pList, icon, center, radius, HudColor(0xffffff, fAlpha)))
+                return;
+        }
+        const auto arrow = TouchIcons::Navigation(B.eId);
+        TouchIcons::DrawPanel(pList, min, max, arrow, fPress > .1f, fAlpha);
+        if (arrow == TouchIcons::MenuIcon::Label && B.pszLabel && B.pszLabel[0]) {
+            ImFont *font = HudCondensed();
+            float size = B.fH * .53f;
+            const float width = HudTextSize(font, size, B.pszLabel).x;
+            const float available = B.fW - B.fH * .3f;
+            if (width > available && available > 0)
+                size *= available / width;
+            const ImVec2 text = HudTextSize(font, size, B.pszLabel);
+            HudText(pList, font, size, ImVec2(center.x - text.x * .5f, center.y - text.y * .5f),
+                HudColor(0xffffff, fAlpha), B.pszLabel);
+        }
         return;
     }
 
-    const float fShrink = reprisal ? B.fH * (19.0f / 256.0f) * fPress : 1.5f * fPress;
+    const float fShrink = 1.5f * fPress;
     const ImVec2 Min(B.fX + fShrink, B.fY + fShrink);
     const ImVec2 Max(B.fX + B.fW - fShrink, B.fY + B.fH - fShrink);
     const ImVec2 C((Min.x + Max.x) * 0.5f, (Min.y + Max.y) * 0.5f);
     const float fH = Max.y - Min.y;
     const float fRound = 4.0f;
-    if (reprisal && (B.eId == TOUCH_BTN_PAUSE || B.eId == TOUCH_BTN_BRIEFING || B.eId == TOUCH_BTN_MAP)) {
-        const auto icon = B.eId == TOUCH_BTN_PAUSE ? TouchIcons::Pause : (B.eId == TOUCH_BTN_MAP ? TouchIcons::Map : TouchIcons::Journal);
-        if (TouchIcons::Draw(pList, icon, C, fH * .5f, HudColor(0xffffff, fAlpha)))
-            return;
-    }
-
     pList->AddRectFilled(ImVec2(Min.x - 1.0f, Min.y - 1.0f), ImVec2(Max.x + 1.0f, Max.y + 1.0f),
         HudColor(HUD_BLACK, 0.25f * fAlpha), fRound + 1.0f);
     pList->AddRectFilled(Min, Max, HudColor(HUD_BLACK, (0.58f + 0.26f * fPress) * fAlpha), fRound);
@@ -937,7 +941,8 @@ static void DrawPillTouchButton(ImDrawList *pList, const STouchButtonRectSDL &B,
     }
 }
 
-static void DrawThumbstick(ImDrawList *pList, const STouchStickStateSDL &St, float fGlobalOpacity, bool reprisal)
+static void DrawThumbstick(ImDrawList *pList, const STouchStickStateSDL &St, float fGlobalOpacity, bool reprisal,
+    TouchIcons::Icon thumb = TouchIcons::StickThumb)
 {
     if (!St.bVisible)
         return;
@@ -954,7 +959,7 @@ static void DrawThumbstick(ImDrawList *pList, const STouchStickStateSDL &St, flo
             return;
         const ImU32 tint = HudColor(0xffffff, alpha);
         if (TouchIcons::Draw(pList, TouchIcons::StickBase, Origin, fR, tint) &&
-            TouchIcons::Draw(pList, TouchIcons::StickThumb, Thumb, fR, tint))
+            TouchIcons::Draw(pList, thumb, Thumb, fR, tint))
             return;
     }
     // Outer base disc & walk/run boundary rings.
@@ -1205,83 +1210,16 @@ enum {
     EDIT_SELECT_CAMERA_STICK
 };
 
-enum EEditIconSDL {
-    EDIT_ICON_LEFT,
-    EDIT_ICON_RIGHT,
-    EDIT_ICON_UP,
-    EDIT_ICON_DOWN,
-    EDIT_ICON_PLUS,
-    EDIT_ICON_MINUS,
-    EDIT_ICON_MENU,
-    EDIT_ICON_TRASH
-};
+using TouchIcons::MenuIcon;
 
-static ImU32 Brighten(ImU32 lCol, float fAmount)
+static bool EditIconButton(const char *id, ImVec2 size, MenuIcon icon)
 {
-    ImVec4 V = ImGui::ColorConvertU32ToFloat4(lCol);
-    V.x = SDL_min(1.0f, V.x + fAmount);
-    V.y = SDL_min(1.0f, V.y + fAmount);
-    V.z = SDL_min(1.0f, V.z + fAmount);
-    return ImGui::ColorConvertFloat4ToU32(V);
+    const bool clicked = ImGui::InvisibleButton(id, size, ImGuiButtonFlags_EnableNav);
+    TouchIcons::DrawPanel(ImGui::GetWindowDrawList(), ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), icon,
+        ImGui::IsItemActive(), ImGui::GetStyle().Alpha);
+    return clicked;
 }
 
-// A button with a drawn icon, so the editor needs no symbol glyphs in the font.
-static bool EditIconButton(const char *pszId, ImVec2 Size, int32 lIcon, ImU32 lBackground = 0)
-{
-    if (lBackground) {
-        ImGui::PushStyleColor(ImGuiCol_Button, lBackground);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Brighten(lBackground, 0.1f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, Brighten(lBackground, 0.2f));
-    }
-    const bool bPressed = ImGui::Button(pszId, Size);
-    if (lBackground)
-        ImGui::PopStyleColor(3);
-    const ImVec2 Min = ImGui::GetItemRectMin();
-    const ImVec2 Max = ImGui::GetItemRectMax();
-    const ImVec2 C((Min.x + Max.x) * 0.5f, (Min.y + Max.y) * 0.5f);
-    const float s = SDL_min(Max.x - Min.x, Max.y - Min.y) * 0.28f;
-    const float t = SDL_max(1.5f, s * 0.32f);
-    const ImU32 lCol = ImGui::GetColorU32(ImGuiCol_Text);
-    ImDrawList *pDraw = ImGui::GetWindowDrawList();
-    auto P = [&](float x, float y) { return ImVec2(C.x + x * s, C.y + y * s); };
-    switch (lIcon) {
-    case EDIT_ICON_LEFT:
-        pDraw->AddTriangleFilled(P(-0.8f, 0.0f), P(0.6f, -1.0f), P(0.6f, 1.0f), lCol);
-        break;
-    case EDIT_ICON_RIGHT:
-        pDraw->AddTriangleFilled(P(0.8f, 0.0f), P(-0.6f, 1.0f), P(-0.6f, -1.0f), lCol);
-        break;
-    case EDIT_ICON_UP:
-        pDraw->AddTriangleFilled(P(0.0f, -0.8f), P(1.0f, 0.6f), P(-1.0f, 0.6f), lCol);
-        break;
-    case EDIT_ICON_DOWN:
-        pDraw->AddTriangleFilled(P(0.0f, 0.8f), P(-1.0f, -0.6f), P(1.0f, -0.6f), lCol);
-        break;
-    case EDIT_ICON_PLUS:
-        pDraw->AddRectFilled(P(-1.0f, -0.16f), P(1.0f, 0.16f), lCol);
-        pDraw->AddRectFilled(P(-0.16f, -1.0f), P(0.16f, 1.0f), lCol);
-        break;
-    case EDIT_ICON_MINUS:
-        pDraw->AddRectFilled(P(-1.0f, -0.16f), P(1.0f, 0.16f), lCol);
-        break;
-    case EDIT_ICON_MENU:
-        for (int32 i = -1; i <= 1; i++)
-            pDraw->AddRectFilled(P(-1.0f, i * 0.6f - 0.12f), P(1.0f, i * 0.6f + 0.12f), lCol, s * 0.1f);
-        break;
-    case EDIT_ICON_TRASH:
-        pDraw->AddRectFilled(P(-0.9f, -0.78f), P(0.9f, -0.6f), lCol);
-        pDraw->AddRect(P(-0.3f, -1.0f), P(0.3f, -0.74f), lCol, 0.0f, 0, t * 0.8f);
-        pDraw->AddRect(P(-0.68f, -0.46f), P(0.68f, 1.0f), lCol, s * 0.12f, 0, t);
-        for (int32 i = -1; i <= 1; i++)
-            pDraw->AddLine(P(i * 0.3f, -0.24f), P(i * 0.3f, 0.78f), lCol, t * 0.8f);
-        break;
-    default:
-        break;
-    }
-    return bPressed;
-}
-
-// Text vertically centred in a row lHeight tall.
 static void EditLabel(const char *pszText, float fHeight, ImU32 lCol)
 {
     const ImVec2 Size = ImGui::CalcTextSize(pszText);
@@ -1316,10 +1254,10 @@ static bool EditStepper(const char *pszId, const char *pszLabel, const char *psz
     ImGui::SameLine();
     ImGui::PushID(pszId);
     const int32 lOld = *plValue;
-    if (EditIconButton("##less", ImVec2(fRow, fRow), EDIT_ICON_MINUS))
+    if (EditIconButton("##less", ImVec2(fRow, fRow), MenuIcon::Decrease))
         *plValue = SDL_clamp(*plValue - lStep, lMin, lMax);
     ImGui::SameLine();
-    if (EditIconButton("##more", ImVec2(fRow, fRow), EDIT_ICON_PLUS))
+    if (EditIconButton("##more", ImVec2(fRow, fRow), MenuIcon::Increase))
         *plValue = SDL_clamp(*plValue + lStep, lMin, lMax);
     ImGui::PopID();
     return *plValue != lOld;
@@ -1348,11 +1286,13 @@ bool TouchControlsEditLayout(SDL_Window *window)
     TouchControlsCoreStepFrame(view, context, 0, nullptr);
     STouchRenderSnapshotSDL snap;
     TouchControlsCoreGetSnapshot(&snap, true);
+    // Lay out Throw with a throwable, then preview Fire with its default bullet.
+    snap.Context.bHasFirearm = true;
     ImDrawList *draw = ImGui::GetWindowDrawList();
     draw->AddRectFilled(ImVec2(0, 0), ImVec2(view.fWidth, view.fHeight), IM_COL32(53, 55, 57, 255));
-    DrawThumbstick(draw, snap.Stick, 1, snap.Context.bReprisalLayout);
+    DrawThumbstick(draw, snap.Stick, 1, snap.Context.bReprisalLayout, TouchIcons::MoveThumb);
     if (snap.Context.bReprisalLayout)
-        DrawThumbstick(draw, snap.LookStick, 1, true);
+        DrawThumbstick(draw, snap.LookStick, 1, true, TouchIcons::CameraThumb);
     static int dragging = TOUCH_BTN_NONE;
     static bool palette = true;
     static int selected = TOUCH_BTN_NONE;
@@ -1384,11 +1324,11 @@ bool TouchControlsEditLayout(SDL_Window *window)
             if (reprisal)
                 selected = i;
         }
-        if (!reprisal || !TouchIcons::DrawEditor(draw, b, context)) {
+        if (!reprisal || !TouchIcons::DrawEditor(draw, b, snap.Context)) {
             if (b.bCircle)
                 DrawCircleTouchButton(draw, b, dragging == i ? 1 : 0, 1, snap);
             else
-                DrawPillTouchButton(draw, b, dragging == i ? 1 : 0, 1, reprisal);
+                DrawPillTouchButton(draw, b, dragging == i ? 1 : 0, 1, snap.Context);
         }
         if (reprisal && selected == i) {
             const ImU32 mark = HudColor(HUD_YELLOW, 0.95f);
@@ -1445,12 +1385,13 @@ bool TouchControlsEditLayout(SDL_Window *window)
 
     // Preset carousel: < name >, Done; then new, the control tray, delete.
     const float panelW = SDL_min(row * 9.5f, view.fWidth - view.fSafeLeft - view.fSafeRight - 16);
-    ImGui::SetCursorScreenPos(ImVec2((view.fWidth - panelW) * 0.5f, view.fSafeTop + 6));
+    const float centerX = (view.fSafeLeft + view.fWidth - view.fSafeRight) * 0.5f;
+    ImGui::SetCursorScreenPos(ImVec2(centerX - panelW * 0.5f, view.fSafeTop + 6));
     ImGui::BeginChild("##touch_presets", ImVec2(panelW, 0), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
         ImGuiWindowFlags_NoScrollbar);
     const float inner = ImGui::GetContentRegionAvail().x;
     const int32 count = SDL_max(S.lTouchPresetCount, 1);
-    if (EditIconButton("##previous", ImVec2(row, row), EDIT_ICON_LEFT))
+    if (EditIconButton("##previous", ImVec2(row, row), MenuIcon::Left))
         SettingsSelectTouchPreset(&S, (S.lTouchPreset + count - 1) % count);
     ImGui::SameLine();
     const float doneW = ImGui::CalcTextSize("Done").x + row;
@@ -1474,24 +1415,24 @@ bool TouchControlsEditLayout(SDL_Window *window)
         }
     }
     ImGui::SameLine();
-    if (EditIconButton("##next", ImVec2(row, row), EDIT_ICON_RIGHT))
+    if (EditIconButton("##next", ImVec2(row, row), MenuIcon::Right))
         SettingsSelectTouchPreset(&S, (S.lTouchPreset + 1) % count);
     ImGui::SameLine();
     const bool done = ImGui::Button("Done", ImVec2(doneW, row));
     const ImVec2 tool((inner - gap * 2) / 3, row * 0.8f);
     ImGui::BeginDisabled(count >= TOUCH_PRESET_MAX);
-    if (EditIconButton("##add", tool, EDIT_ICON_PLUS, IM_COL32(52, 146, 86, 255)))
+    if (EditIconButton("##add", tool, MenuIcon::Add))
         SettingsAddTouchPreset(&S);
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ImGui::SetTooltip("New preset from this layout");
     ImGui::SameLine();
-    if (EditIconButton("##tray", tool, EDIT_ICON_MENU, IM_COL32(118, 118, 118, 255)))
+    if (EditIconButton("##tray", tool, MenuIcon::Tray))
         palette = !palette;
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", palette ? "Hide the controls" : "Show all controls");
     ImGui::SameLine();
-    if (EditIconButton("##delete", tool, EDIT_ICON_TRASH, IM_COL32(170, 22, 18, 255)))
+    if (EditIconButton("##delete", tool, MenuIcon::DeletePreset))
         SettingsDeleteTouchPreset(&S);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", S.lTouchPreset > 0 ? "Delete this preset" : "Reset the default layout");
@@ -1516,7 +1457,7 @@ bool TouchControlsEditLayout(SDL_Window *window)
         }
         const float bottom = palette ? trayTop : view.fHeight - view.fSafeBottom;
         const float y = centreY > view.fHeight * 0.5f ? toolMax[0].y + gap : bottom - stripSize.y - gap;
-        ImGui::SetCursorScreenPos(ImVec2(SDL_max(view.fSafeLeft, (view.fWidth - stripSize.x) * 0.5f), y));
+        ImGui::SetCursorScreenPos(ImVec2(SDL_max(view.fSafeLeft, centerX - stripSize.x * 0.5f), y));
         ImGui::BeginChild("##touch_button", ImVec2(0, 0),
             ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding,
             ImGuiWindowFlags_NoScrollbar);
@@ -1556,10 +1497,10 @@ bool TouchControlsEditLayout(SDL_Window *window)
             SDL_snprintf(label, sizeof(label), "%d%%", static_cast<int>(SDL_roundf(scale * 100)));
             EditLabel(label, row, value);
             ImGui::SameLine();
-            if (EditIconButton("##smaller", square, EDIT_ICON_MINUS))
+            if (EditIconButton("##smaller", square, MenuIcon::Decrease))
                 scale = StepTenth(scale, -0.1f, TOUCH_BUTTON_SCALE_MIN, TOUCH_BUTTON_SCALE_MAX);
             ImGui::SameLine();
-            if (EditIconButton("##larger", square, EDIT_ICON_PLUS))
+            if (EditIconButton("##larger", square, MenuIcon::Increase))
                 scale = StepTenth(scale, 0.1f, TOUCH_BUTTON_SCALE_MIN, TOUCH_BUTTON_SCALE_MAX);
             ImGui::SameLine(0, gap * 4);
             EditLabel("Opacity:", row, text);
@@ -1567,10 +1508,10 @@ bool TouchControlsEditLayout(SDL_Window *window)
             SDL_snprintf(label, sizeof(label), "%d%%", static_cast<int>(SDL_roundf(opacity * 100)));
             EditLabel(label, row, value);
             ImGui::SameLine();
-            if (EditIconButton("##fainter", square, EDIT_ICON_MINUS))
+            if (EditIconButton("##fainter", square, MenuIcon::Decrease))
                 opacity = StepOpacity(opacity, false);
             ImGui::SameLine();
-            if (EditIconButton("##stronger", square, EDIT_ICON_PLUS))
+            if (EditIconButton("##stronger", square, MenuIcon::Increase))
                 opacity = StepOpacity(opacity, true);
             ImGui::SameLine(0, gap * 4);
             EditLabel("Position:", row, text);
@@ -1578,12 +1519,12 @@ bool TouchControlsEditLayout(SDL_Window *window)
             ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
             const struct {
                 const char *id;
-                int32 icon;
+                MenuIcon icon;
                 int axis;
                 float step;
             } nudges[] = {
-                { "##left", EDIT_ICON_LEFT, 0, -2.0f / canvasW }, { "##up", EDIT_ICON_UP, 1, -2.0f / canvasH },
-                { "##down", EDIT_ICON_DOWN, 1, 2.0f / canvasH }, { "##right", EDIT_ICON_RIGHT, 0, 2.0f / canvasW }
+                { "##left", MenuIcon::Left, 0, -2.0f / canvasW }, { "##up", MenuIcon::Up, 1, -2.0f / canvasH },
+                { "##down", MenuIcon::Down, 1, 2.0f / canvasH }, { "##right", MenuIcon::Right, 0, 2.0f / canvasW }
             };
             for (const auto &nudge : nudges) {
                 ImGui::SameLine();
@@ -1594,7 +1535,7 @@ bool TouchControlsEditLayout(SDL_Window *window)
             // Delete: the control leaves the layout; the tray adds it back.
             if (selected != TOUCH_BTN_PAUSE) {
                 ImGui::SameLine(0, gap * 4);
-                if (EditIconButton("##remove", square, EDIT_ICON_TRASH, IM_COL32(170, 22, 18, 255))) {
+                if (EditIconButton("##remove", square, MenuIcon::DeletePreset)) {
                     S.touchHidden[selected] = true;
                     selected = TOUCH_BTN_NONE;
                 }
@@ -1637,7 +1578,7 @@ bool TouchControlsEditLayout(SDL_Window *window)
             item.fX = pos.x + iconSize * (utility ? .075f : .5f);
             item.fY = pos.y + iconSize * (utility ? .075f : .5f);
             if (utility)
-                DrawPillTouchButton(ImGui::GetWindowDrawList(), item, 0, 1, true);
+                DrawPillTouchButton(ImGui::GetWindowDrawList(), item, 0, 1, snap.Context);
             else
                 DrawCircleTouchButton(ImGui::GetWindowDrawList(), item, 0, 1, snap);
             if (selected == i)
@@ -1676,7 +1617,7 @@ void TouchControlsDraw()
 
     // At the default slider position retain the layout's own alpha range.
     const bool bVcp = Snap.Context.bReprisalLayout &&
-        (Snap.eMode == TOUCH_MODE_GAMEPLAY || (Snap.eMode == TOUCH_MODE_ACTION_LIST && Snap.Context.bPickupListOpen));
+        (Snap.eMode == TOUCH_MODE_GAMEPLAY || Snap.eMode == TOUCH_MODE_ACTION_LIST);
     const float fOpacity = SDL_clamp(Settings().fTouchOpacity, 0.2f, 1.0f) / (bVcp ? DEFAULT_TOUCH_OPACITY : 1.0f);
 
     // 1. Movement thumbstick (gameplay).
@@ -1695,7 +1636,7 @@ void TouchControlsDraw()
         if (B.bCircle)
             DrawCircleTouchButton(pList, B, Snap.afButtonPress[i], fOpacity, Snap);
         else
-            DrawPillTouchButton(pList, B, Snap.afButtonPress[i], fOpacity, bVcp);
+            DrawPillTouchButton(pList, B, Snap.afButtonPress[i], fOpacity, Snap.Context);
     }
 
     // 3. Subtle mode guidance headers for Inventory and Pause Map.

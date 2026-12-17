@@ -469,6 +469,28 @@ bool CaptureEvent(const SDL_Event &Event)
     }
 }
 
+void ProcessMenuEvent(const SDL_Event &Event)
+{
+    if (!CaptureEvent(Event) && !s_Page.touch.Handle(Event))
+        ImGui_ImplSDL3_ProcessEvent(&Event);
+}
+
+void BeginMenuInputFrame()
+{
+    // SDL can send the synthetic mouse-up before a finger cancellation.
+    // Wait until the event queue is drained before committing a tap.
+    if (s_Page.touch.Tapped()) {
+        // Use the original point even if the finger drifted across a row
+        // boundary. ImGui queues the press and release for successive frames.
+        ImGuiIO &io = ImGui::GetIO();
+        io.AddMouseSourceEvent(ImGuiMouseSource_TouchScreen);
+        io.AddMousePosEvent(s_Page.touch.start.x, s_Page.touch.start.y);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    }
+    ImGui_ImplSDL3_NewFrame();
+}
+
 void ProcessEvents()
 {
     SDL_Event Event;
@@ -485,9 +507,7 @@ void ProcessEvents()
             s_Launcher.activePad = Event.gaxis.which;
         if (Event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN)
             s_Launcher.activePad = Event.gbutton.which;
-        if (CaptureEvent(Event))
-            continue;
-        ImGui_ImplSDL3_ProcessEvent(&Event);
+        ProcessMenuEvent(Event);
     }
 }
 

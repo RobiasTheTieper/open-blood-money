@@ -23,17 +23,25 @@ enum {
     HUD_BLACK = 0x060607
 };
 
-// The game's picture in ImGui's coordinates (window points), the bars left
-// out; fScale is its height over the PS2's 448 lines.
+// The safe HUD in window points. World projections and snapshots still use
+// the whole game picture, including the margins under display cutouts.
 struct SHudPicture {
     float fX;
     float fY;
     float fWidth;
     float fHeight;
     float fScale;
+    float fInsetX;
+    float fInsetY;
+
+    float FullWidth() const { return fWidth + 2.0f * fInsetX; }
+    float FullHeight() const { return fHeight + 2.0f * fInsetY; }
+    float ProjectX(float u) const { return u * FullWidth() - fInsetX; }
+    float ProjectY(float v) const { return v * FullHeight() - fInsetY; }
 };
 
 void HudGetPicture(SHudPicture *pPicture);
+void HudSetNextWindow(ImVec2 pos, ImVec2 size, ImGuiCond condition);
 // Whether the game drew its own HUD in the last frames (ZOSD calls
 // PortGameHudDrawn outside cutscenes), 47 is in the scene and the game is not
 // paused: when the port's and the mods' HUD additions may show.

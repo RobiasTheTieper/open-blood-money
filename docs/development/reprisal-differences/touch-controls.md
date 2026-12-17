@@ -813,6 +813,9 @@ gestures. The Reprisal layout matches as follows.
   are loaded or distributed. The circular rim is 5/140 of the diameter, and
   pressing shrinks the artwork to 90% without shrinking the hit area. Square utility buttons
   shrink to 218/256 of their size. The global opacity slider scales the fades described above.
+  The map and newspaper use the binoculars' plus and minus symbols. Last Stand uses the
+  cartridge for Fire and a text button for Skip. The inventory, lists and menus share the
+  editor's framed arrows. The Original HUD keeps its own controls.
   `OPENBLOOD_TOUCH_FORM=phone` (or `tablet`)
   forces the variant, to check a phone's layout on a desktop; the layouts were checked in the
   game at 2400×1080, 1920×1080 and 1440×1080 in both variants.
@@ -858,6 +861,9 @@ gestures. The Reprisal layout matches as follows.
   clip. Both Fire buttons use the same icon. A coin takes precedence over throw aim
   (`IsThrowingStuff`), then the syringe, active remote, firearm, wire and fist follow.
   The inventory arrow follows the right hand, including when only the left hand is occupied.
+  The journal shows a red badge while the game's exclamation mark is visible. This includes
+  training prompts and timed notifications. The port's extra Action button shows a tapping
+  finger, with three dots when there are several actions.
   Disguise and Place/Retrieve have their buttons when the action is a disguise, a place or a
   retrieve; Throw needs a throwable that is neither a coin nor a gun; dragging a body hides the
   inventory, crouch and view buttons; with Lock-on aim assist the left Fire button shows only in
@@ -866,6 +872,8 @@ gestures. The Reprisal layout matches as follows.
   button's opacity), nudges of 2 canvas units, a delete button for the selected control, the tray
   to add controls back, and for either stick the Joystick Options: inner and outer deadzones in
   10 % steps to 40 %, sensitivity 0–10, invert X and Y (`touch_move_stick`, `touch_look_stick`).
+  Both Fire previews show the cartridge even though the editor also shows Throw. The fixed
+  sticks show the walking and aiming symbols in the editor and plain knobs during play.
 
 What still differs:
 
@@ -897,8 +905,9 @@ What still differs:
   the pad still works alongside. Reprisal's touch mode clears the "pad game" flag; the port keeps
   it set, since its virtual stick reaches 47 through the pad.
 - Rules that need flags the port does not have include Instinct's block, the zoom flag of the
-  binoculars, the new-intel journal icon, the skip-death button (the port's death screen keeps
-  its own). The port infers Fire's contextual variants from the current action and items.
+  binoculars and the skip-death button (the port's death screen keeps its own). The journal
+  badge can differ where Reprisal tracks unread entries separately from the exclamation mark.
+  The port infers Fire's contextual variants from the current action and items.
   The remote checks for a planted bomb. The syringe and wire use the held item, so
   target-dependent changes may still differ.
 - Both sticks give feedback on contact and on crossing 90% of the radius outwards. The port

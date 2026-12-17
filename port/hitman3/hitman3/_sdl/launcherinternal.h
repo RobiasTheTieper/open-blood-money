@@ -2,6 +2,7 @@
 
 // Private interface shared by the launcher's screens and game overlay.
 #include "hitman3/hitman3/_sdl/launchersdl.h"
+#include "hitman3/hitman3/_sdl/launchertouch.h"
 #include "hitman3/hitman3/_sdl/launcherartsdl.h"
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/mods/_sdl/modjson.h"
@@ -223,6 +224,7 @@ struct SPage {
     bool bInScroll;
     ImVec2 ScrollMin;
     ImVec2 ScrollMax;
+    SListTouch touch;
 };
 
 // Persistent animated crimson highlight block shared across the main menu,
@@ -411,6 +413,8 @@ void StopCapture();
 bool CaptureEvent(const SDL_Event &Event);
 void ProcessEvents();
 void ReadMenuInput();
+void ProcessMenuEvent(const SDL_Event &Event);
+void BeginMenuInputFrame();
 
 // launcherwidgets.cpp
 const char *RestartHelp(const char *pszHelp);

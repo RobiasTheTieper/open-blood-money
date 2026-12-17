@@ -123,6 +123,7 @@ struct STouchContextSDL {
     bool bMultiPickup;
     bool bHasDrop;
     bool bHasInstinct;
+    bool bJournalAlert;
     bool bCompassVisible;
     bool bReprisalLayout;
     bool bActionListOpen;

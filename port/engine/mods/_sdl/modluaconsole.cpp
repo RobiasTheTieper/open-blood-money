@@ -120,8 +120,7 @@ void DrawBuiltinModConsole()
 {
     if (!g_ModLua.bConsoleOpen)
         return;
-    ImGui::SetNextWindowPos(ImVec2(48.0f, 64.0f), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(520.0f, 460.0f), ImGuiCond_FirstUseEver);
+    HudSetNextWindow(ImVec2(48.0f, 64.0f), ImVec2(520.0f, 460.0f), ImGuiCond_FirstUseEver);
     if (ImGui::Begin("Open Blood Money Mod Console & Inspector  [F12]", &g_ModLua.bConsoleOpen)) {
         if (ImGui::Button("Hot-Reload All Mods")) {
             g_ModLua.bPendingHotReload = true;

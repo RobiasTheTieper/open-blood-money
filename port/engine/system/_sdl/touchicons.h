@@ -34,11 +34,16 @@ enum Icon {
     FiveX,
     ZoomIn,
     ZoomOut,
+    Action,
+    ActionList,
     Pause,
     Journal,
+    JournalAlert,
     Map,
     StickBase,
     StickThumb,
+    MoveThumb,
+    CameraThumb,
     Count
 };
 
@@ -47,6 +52,8 @@ enum Icon {
 static Icon Button(ETouchButtonIdSDL id, const STouchContextSDL &context, bool zoomed)
 {
     switch (id) {
+    case TOUCH_BTN_ACTION:
+        return context.bMultiAction ? ActionList : Action;
     case TOUCH_BTN_FIRE:
     case TOUCH_BTN_FIRE_LEFT:
         if (context.bHasCoin)
@@ -81,15 +88,24 @@ static Icon Button(ETouchButtonIdSDL id, const STouchContextSDL &context, bool z
     case TOUCH_BTN_CAMERA:
         return context.bBinoculars ? CloseBinoculars : Scope;
     case TOUCH_BTN_ZOOM_IN:
-        return context.bScoped ? (zoomed ? TwoX : FiveX) : ZoomIn;
+        // Binoculars also set the scope flag, but use continuous zoom.
+        if (context.bBinoculars || !context.bScoped)
+            return ZoomIn;
+        return zoomed ? TwoX : FiveX;
     case TOUCH_BTN_ZOOM_OUT:
+    case TOUCH_BTN_MAP_ZOOM_OUT:
+    case TOUCH_BTN_NEWS_ZOOM_OUT:
         return ZoomOut;
+    case TOUCH_BTN_MAP_ZOOM_IN:
+    case TOUCH_BTN_NEWS_ZOOM_IN:
+        return ZoomIn;
     case TOUCH_BTN_MAP:
         return Map;
     case TOUCH_BTN_PAUSE:
-        return Pause;
+        // Last Stand reuses the Pause input for a text button labelled Skip.
+        return context.bLastStand ? Count : Pause;
     case TOUCH_BTN_BRIEFING:
-        return Journal;
+        return context.bJournalAlert ? JournalAlert : Journal;
     default:
         return Count;
     }
@@ -250,20 +266,38 @@ struct Canvas {
         }
     }
 
+    // The port also exposes Reprisal's tap-anywhere action as a button.
+    // Keep the tap distinct from Pickup and show an ellipsis for a list.
+    void Tap(bool list)
+    {
+        Disc(55, 39, 23);
+        Disc(55, 39, 17, Panel);
+        Disc(55, 39, 11, Red);
+        Path({ { 48, 80 }, { 48, 39 }, Q(55, 27), { 62, 39 }, { 62, 68 }, Q(64, 56), { 76, 62 },
+            { 77, 71 }, Q(81, 60), { 90, 67 }, { 92, 76 }, Q(95, 68), { 104, 76 }, { 104, 90 },
+            Q(103, 99), { 95, 109 }, { 54, 109 }, { 29, 79 }, Q(30, 66), { 42, 75 }, { 48, 82 } });
+        if (list) {
+            for (int i = 0; i < 3; ++i)
+                Disc(89 + i * 12, 45, 4);
+        }
+    }
+
     void Case(bool retrieve)
     {
         Path({ { 16, 47 }, { 25, 44 }, { 25, 47 }, { 36, 49 }, { 41, 47 }, { 41, 51 }, { 47, 53 }, { 47, 47 }, { 55, 49 }, { 55, 54 }, { 61, 56 },
             { 63, 52 }, { 65, 53 }, { 65, 57 }, { 76, 60 }, { 84, 57 }, { 94, 61 }, { 80, 67 } });
-        Path({ { 16, 47 }, { 79, 69 }, { 80, 123 }, { 81, 69 }, { 95, 63 }, { 94, 120 }, Q(94, 124), { 80, 127 }, Q(39, 110), { 18, 96 } });
-        Path({ { 42, 49 }, { 42, 37 }, { 61, 41 }, { 61, 54 }, { 57, 53 }, { 57, 45 }, { 46, 42 }, { 46, 50 } });
+        Path({ { 16, 47 }, { 78, 69 }, { 80, 123 }, { 82, 69 }, { 95, 63 }, { 94, 120 }, Q(94, 124), { 80, 127 },
+            Q(39, 110), { 18, 96 }, Q(15, 93), { 16, 47 } });
+        Path({ { 42, 49 }, { 42, 40 }, Q(42, 36), { 46, 37 }, { 59, 40 }, Q(62, 40), { 61, 44 }, { 61, 54 },
+            { 57, 53 }, { 57, 45 }, { 46, 42 }, { 46, 50 } });
         Path({ { 26, 45 }, { 33, 43 }, { 40, 45 }, { 35, 47 } });
         Path({ { 66, 55 }, { 74, 53 }, { 82, 56 }, { 75, 58 } });
         if (retrieve) {
             Path({ { 106, 22 }, { 116, 41 }, { 94, 45 }, { 99, 37 }, Q(79, 35), { 62, 43 }, Q(78, 19), { 103, 30 } });
-            Fade(60, 22, 93, 44, .032f, .004f);
+            Fade(60, 22, 93, 42, .032f, .004f);
         } else {
             Path({ { 72, 24 }, { 78, 30 }, Q(99, 13), { 119, 39 }, Q(103, 31), { 85, 36 }, { 92, 43 }, { 69, 46 } });
-            Fade(87, 21, 117, 45, -.032f, 0);
+            Fade(87, 21, 120, 45, -.030f, 0);
         }
     }
 
@@ -298,11 +332,11 @@ struct Canvas {
         Path({ { 32, 108 }, { 34, 106 }, Q(37, 115), { 48, 113 }, { 55, 118 }, Q(41, 127), { 32, 108 } }, Grey);
         Path({ { 72, 64 }, { 84, 54 }, { 88, 46 }, { 90, 49 }, { 85, 55 }, { 74, 64 } }, Red);
         Path({ { 69, 61 }, { 86, 46 }, { 84, 52 }, { 72, 62 } }, Grey);
-        Path({ { 84, 57 }, Q(92, 52), { 100, 60 }, { 95, 60 }, { 98, 63 } });
+        Path({ { 83, 56 }, Q(91, 52), { 101, 61 }, { 96, 60 }, { 99, 64 }, { 93, 61 }, { 95, 63 } });
         Path({ { 72, 65 }, { 88, 73 }, Q(94, 76), { 81, 89 }, { 75, 80 }, { 77, 78 } }, Grey);
         Path(
             { { 67, 82 }, { 73, 79 }, Q(82, 88), { 81, 94 }, { 76, 88 }, { 77, 96 }, { 74, 89 }, { 73, 97 }, { 71, 90 }, { 70, 96 }, { 68, 88 } });
-        Path({ { 72, 100 }, { 77, 96 }, { 81, 96 }, { 86, 98 }, Q(87, 101), { 72, 100 } }, Grey);
+        Path({ { 66, 100 }, { 74, 96 }, { 80, 96 }, { 85, 98 }, Q(87, 101), { 66, 100 } }, Grey);
     }
 
     void Emblem()
@@ -316,11 +350,11 @@ struct Canvas {
 
     void Clothes()
     {
-        Path({ { 19, 39 }, { 33, 25 }, { 35, 46 }, { 41, 68 }, { 48, 86 }, { 30, 68 }, { 19, 51 }, { 25, 45 } }, Grey);
+        Path({ { 19, 39 }, { 33, 25 }, { 35, 46 }, { 41, 68 }, { 48, 86 }, Q(30, 69), { 19, 51 }, { 25, 45 } }, Grey);
         Path({ { 33, 25 }, { 45, 21 }, { 34, 38 } });
-        Path({ { 34, 40 }, { 44, 26 }, { 46, 33 }, Q(39, 53), { 41, 69 } });
+        Path({ { 34, 40 }, { 44, 26 }, { 46, 33 }, Q(40, 47), { 42, 70 }, Q(36, 57), { 34, 40 } });
         Path({ { 52, 21 }, { 64, 25 }, { 63, 37 } });
-        Path({ { 53, 27 }, { 63, 40 }, { 56, 70 }, Q(58, 50), { 51, 33 } });
+        Path({ { 53, 27 }, { 63, 40 }, Q(61, 59), { 55, 70 }, Q(57, 46), { 51, 33 } });
         Path({ { 64, 25 }, { 78, 39 }, { 72, 45 }, { 78, 51 }, Q(67, 72), { 48, 86 }, { 56, 67 }, { 62, 42 } }, Grey);
         Path({ { 76, 25 }, { 96, 15 }, { 93, 24 }, Q(112, 29), { 116, 46 }, { 105, 51 }, Q(99, 36), { 91, 35 }, { 89, 43 } });
         Fade(91, 24, 116, 51, -.017f, -.027f);
@@ -340,7 +374,7 @@ struct Canvas {
 
     void Fist()
     {
-        Path({ { 22, 61 }, Q(21, 44), { 39, 44 }, Q(46, 34), { 58, 38 }, Q(68, 26), { 85, 32 }, { 97, 34 }, Q(109, 32), { 109, 47 },
+        Path({ { 22, 61 }, Q(21, 42), { 41, 44 }, Q(46, 34), { 58, 38 }, Q(68, 26), { 85, 32 }, { 97, 34 }, Q(109, 32), { 109, 47 },
             Q(111, 72), { 107, 91 }, Q(102, 96), { 88, 93 }, { 84, 58 }, { 83, 94 }, Q(75, 101), { 65, 96 }, { 61, 63 }, { 61, 96 },
             Q(57, 101), { 46, 97 }, { 41, 70 }, { 41, 96 }, Q(35, 100), { 29, 97 }, Q(22, 81), { 22, 61 } });
         Path({ { 74, 100 }, { 84, 97 }, Q(109, 101), { 109, 93 }, { 112, 79 }, Q(115, 106), { 106, 109 }, Q(94, 112), { 78, 108 },
@@ -373,12 +407,13 @@ struct Canvas {
         Path({ { 24, 30 }, { 45, 29 }, { 43, 51 } });
         for (int i = -1; i <= 1; ++i) {
             const float x = 69.5f + i * 18;
-            const float w = i ? 5.4f : 8.6f;
+            const float w = i ? 5.8f : 8.6f;
             const float y = i ? 64 : 60.5f;
             const float end = i ? 92.5f : 97;
             const ImU32 ink = i ? Grey : White;
-            Path({ { x - w + 1 - i * 2, y - 2.5f }, Q(x - w + 1 - i * 2, y - 17), { x - i * 2, y - 16 - w * .8f },
-                     Q(x + w - 1 - i * 2, y - 17), { x + w - 1 - i * 2, y - 2.5f } },
+            const float tip = x - i * 1.5f;
+            Path({ { tip - w + 1, y - 2.5f }, Q(tip - w + 1, y - 15), { tip, y - 16 - w * .8f },
+                     Q(tip + w - 1, y - 15), { tip + w - 1, y - 2.5f } },
                 ink);
             Path({ { x - w, y + 3 }, { x - w + 2, y }, { x + w - 2, y }, { x + w, y + 3 }, { x + w, end }, { x - w, end } }, ink);
             Box(x - w - 2 + i, end + 2, x + w + 2 + i, end + 5, ink);
@@ -387,8 +422,8 @@ struct Canvas {
 
     void ThrowPose()
     {
-        Path({ { 17, 66 }, Q(11, 27), { 41, 26 }, Q(73, 27), { 73, 40 }, { 54, 43 }, { 55, 52 }, { 33, 57 }, Q(22, 52), { 21, 70 },
-                 { 71, 60 }, { 76, 63 }, { 77, 76 }, { 73, 78 }, { 69, 94 }, Q(55, 96), { 42, 87 }, Q(31, 79), { 21, 78 } },
+        Path({ { 16, 68 }, Q(11, 26), { 41, 26 }, Q(73, 27), { 73, 40 }, { 54, 43 }, { 55, 52 }, { 33, 57 }, Q(22, 52), { 21, 70 },
+                 { 71, 60 }, { 76, 63 }, { 78, 76 }, { 73, 77 }, { 70, 91 }, Q(68, 96), { 59, 93 }, { 42, 87 }, Q(31, 79), { 19, 78 } },
             Grey);
         Path({ { 24, 67 }, Q(25, 57), { 34, 59 }, { 58, 54 }, { 57, 45 }, { 75, 43 }, { 65, 55 }, { 68, 58 } });
         Path({ { 69, 53 }, { 76, 43 }, Q(106, 37), { 120, 42 }, { 105, 47 }, { 101, 42 }, { 91, 41 }, { 79, 44 }, { 74, 51 } });
@@ -400,7 +435,7 @@ struct Canvas {
         Path({ { 106, 72 }, Q(119, 84), { 132, 63 }, { 136, 70 }, Q(128, 81), { 110, 85 } });
         Disc(128, 73, 2, Red);
         Path({ { 17, 79 }, Q(31, 80), { 51, 94 }, { 46, 96 }, { 16, 83 } });
-        Path({ { 4, 89 }, { 18, 80 }, Q(35, 87), { 51, 96 }, Q(79, 106), { 112, 133 }, { 21, 138 } }, Grey);
+        Path({ { 2, 91 }, { 18, 80 }, Q(35, 87), { 51, 96 }, Q(79, 106), { 112, 133 }, { 21, 138 } }, Grey);
     }
 
     void Toss(bool coin)
@@ -424,13 +459,14 @@ struct Canvas {
             Path({ { 2, 88 }, { 16, 86 }, { 23, 119 }, { 12, 113 } }, Grey);
             Path({ { 15, 86 }, { 23, 85 }, Q(26, 105), { 35, 117 }, { 26, 121 }, Q(15, 102), { 15, 86 } });
             Disc(27, 114, 2, Red);
-            Path({ { 26, 85 }, { 41, 75 }, Q(54, 51), { 52, 70 }, Q(49, 77), { 42, 78 }, Q(62, 71), { 80, 64 }, Q(98, 60), { 59, 82 },
+            Path({ { 26, 85 }, { 41, 75 }, Q(54, 51), { 52, 70 }, Q(49, 77), { 42, 78 }, Q(62, 71), { 80, 64 },
+                     Q(91, 60), { 86, 68 }, { 59, 82 },
                      Q(74, 78), { 94, 81 }, Q(103, 87), { 94, 87 }, { 78, 87 }, { 66, 91 }, { 86, 96 }, Q(95, 104), { 83, 102 },
                      { 62, 99 }, Q(56, 102), { 68, 110 }, Q(75, 121), { 52, 107 }, { 33, 110 }, Q(27, 100), { 26, 85 } },
                 Grey);
             Path({ { 23, 53 }, Q(28, 33), { 51, 29 }, { 50, 19 }, { 69, 32 }, { 52, 50 }, { 51, 41 }, Q(39, 42), { 31, 55 } });
             Fade(23, 22, 47, 56, .027f, -.025f);
-            Path({ { 72, 15 }, Q(78, 11), { 82, 17 }, { 83, 23 }, { 94, 43 }, { 101, 40 }, Q(120, 76), { 121, 102 }, { 92, 53 } });
+            Path({ { 72, 15 }, Q(78, 11), { 82, 17 }, { 83, 23 }, { 94, 43 }, { 101, 40 }, Q(124, 84), { 120, 102 }, { 92, 53 } });
         }
     }
 
@@ -455,7 +491,7 @@ struct Canvas {
     {
         Path({ { 19, 43 }, Q(27, 25), { 58, 27 }, Q(82, 27), { 81, 59 }, { 38, 100 }, Q(30, 101), { 29, 92 }, { 28, 90 }, { 38, 88 },
             { 27, 88 }, { 26, 81 }, { 20, 81 }, { 25, 66 }, { 21, 63 }, { 22, 45 } });
-        Path({ { 31, 122 }, { 85, 85 }, Q(94, 111), { 95, 140 }, { 38, 133 } }, Grey);
+        Path({ { 26, 125 }, { 83, 85 }, Q(93, 111), { 95, 140 }, { 38, 138 } }, Grey);
         Path({ { 48, 98 }, { 80, 69 }, { 82, 81 }, { 53, 101 } });
         Path({ { 89, 55 }, Q(89, 49), { 95, 43 }, Q(93, 36), { 102, 35 }, Q(100, 27), { 111, 33 } }, Grey);
         Path({ { 95, 62 }, { 116, 40 }, { 120, 60 }, Q(112, 71), { 105, 74 } }, Grey);
@@ -471,10 +507,11 @@ struct Canvas {
         Path({ { 0, 64 }, { 22, 57 }, Q(19, 81), { 33, 114 }, { 29, 133 }, { 3, 104 } }, Grey);
         Path({ { 32, 113 }, { 46, 111 }, { 41, 129 }, { 36, 123 } }, Grey);
         Path({ { 22, 60 }, { 32, 56 }, Q(25, 71), { 36, 92 }, Q(18, 107), { 45, 116 }, { 34, 123 }, Q(20, 102), { 22, 60 } });
-        Path({ { 32, 66 }, { 50, 46 }, Q(65, 39), { 90, 29 }, { 112, 36 }, Q(120, 39), { 105, 43 }, { 90, 43 }, Q(65, 52), { 37, 90 } },
+        Path({ { 32, 66 }, { 50, 46 }, Q(65, 39), { 90, 29 }, { 112, 36 }, Q(120, 39), { 105, 43 }, { 90, 43 },
+                 Q(65, 52), { 37, 90 }, Q(32, 78), { 32, 66 } },
             Grey);
         Path({ { 33, 106 }, Q(58, 61), { 85, 51 }, { 92, 61 }, Q(80, 59), { 81, 69 }, Q(72, 67), { 70, 77 }, Q(65, 82), { 69, 90 },
-            Q(64, 99), { 76, 101 }, { 43, 111 }, Q(38, 114), { 33, 106 } });
+            Q(64, 99), { 76, 101 }, { 43, 111 }, Q(37, 114), { 33, 106 } });
         Path({ { 45, 116 }, { 72, 104 }, { 83, 106 }, { 62, 108 } }, Grey);
         Path({ { 87, 51 }, { 94, 48 }, { 102, 57 }, { 95, 60 } }, Red);
         Path({ { 95, 48 }, { 100, 47 }, { 107, 54 }, { 103, 56 } }, Red);
@@ -558,10 +595,43 @@ struct Canvas {
         Path({ { 162, 166 }, { 187, 153 }, { 212, 171 }, { 188, 184 } }, Panel);
     }
 
+    // The editor's fixed sticks open options when tapped. Identify them
+    // with the move and camera symbols instead of a drag handle.
+    void Thumb(Icon icon)
+    {
+        Disc(128, 128, 88);
+        const ImU32 black = IM_COL32(0, 0, 0, 255);
+        if (icon == CameraThumb) {
+            Disc(128, 128, 62, black);
+            Disc(128, 128, 54);
+            Path({ { 128, 116 }, { 140, 128 }, { 128, 140 }, { 116, 128 } }, black);
+            Path({ { 114, 55 }, { 142, 55 }, { 128, 100 } }, black);
+            Path({ { 114, 201 }, { 142, 201 }, { 128, 156 } }, black);
+            Path({ { 55, 114 }, { 55, 142 }, { 100, 128 } }, black);
+            Path({ { 201, 114 }, { 201, 142 }, { 156, 128 } }, black);
+        } else if (icon == MoveThumb) {
+            // Walking figure, with the far arm and trailing leg behind the suit.
+            Path({ { 129, 83 }, { 139, 76 }, { 147, 95 }, { 161, 108 }, { 156, 117 }, { 135, 105 } }, black);
+            Path({ { 158, 115 }, { 162, 109 }, Q(172, 113), { 170, 120 } }, Grey);
+            Path({ { 106, 126 }, { 127, 134 }, { 110, 156 }, { 93, 177 }, { 106, 185 }, Q(99, 191), { 79, 181 },
+                     { 91, 156 }, { 102, 143 } },
+                black);
+            Path({ { 127, 68 }, Q(108, 79), { 97, 101 }, { 89, 131 }, { 99, 134 }, { 110, 109 }, { 103, 138 },
+                     { 122, 141 }, { 137, 158 }, { 148, 193 }, Q(170, 195), { 175, 186 }, { 159, 185 }, { 151, 149 },
+                     { 130, 124 }, { 138, 88 } },
+                black);
+            Path({ { 89, 131 }, { 98, 134 }, { 96, 142 }, { 87, 140 } }, Grey);
+            Path({ { 127, 70 }, { 139, 75 }, { 137, 95 } });
+            Path({ { 133, 80 }, { 137, 79 }, { 137, 95 } }, Red);
+            Disc(135, 62, 10, Grey);
+            Path({ { 126, 62 }, { 144, 60 }, { 146, 70 }, { 140, 70 }, { 137, 79 }, Q(126, 77), { 126, 62 } }, Grey);
+        }
+    }
+
     void Paint(Icon icon)
     {
-        if (icon == StickThumb) {
-            Disc(128, 128, 88);
+        if (icon == StickThumb || icon == MoveThumb || icon == CameraThumb) {
+            Thumb(icon);
             return;
         }
         if (icon == StickBase) {
@@ -578,6 +648,10 @@ struct Canvas {
             Box(12, 11, 244, 244, Panel, 10);
         }
         switch (icon) {
+        case Action:
+        case ActionList:
+            Tap(icon == ActionList);
+            break;
         case Pickup:
         case Drop:
             Hand(icon == Pickup);
@@ -645,7 +719,14 @@ struct Canvas {
             Box(149, 47, 195, 207, White, 5);
             break;
         case Journal:
+        case JournalAlert:
             Folder();
+            if (icon == JournalAlert) {
+                Disc(170, 172, 65, Panel);
+                Disc(170, 172, 62, Red);
+                Path({ { 157, 131 }, { 183, 131 }, { 176, 185 }, { 164, 185 } });
+                Box(161, 197, 179, 214);
+            }
             break;
         case Map:
             Location();
@@ -667,6 +748,101 @@ struct Canvas {
         }
     }
 };
+
+enum class MenuIcon {
+    Label,
+    Left,
+    Right,
+    Up,
+    Down,
+    Increase,
+    Decrease,
+    Add,
+    Tray,
+    DeletePreset
+};
+
+static MenuIcon Navigation(ETouchButtonIdSDL id)
+{
+    switch (id) {
+    case TOUCH_BTN_LIST_UP:
+    case TOUCH_BTN_MENU_UP:
+        return MenuIcon::Up;
+    case TOUCH_BTN_LIST_DOWN:
+    case TOUCH_BTN_MENU_DOWN:
+        return MenuIcon::Down;
+    case TOUCH_BTN_INV_PREV:
+    case TOUCH_BTN_MENU_LEFT:
+        return MenuIcon::Left;
+    case TOUCH_BTN_INV_NEXT:
+    case TOUCH_BTN_MENU_RIGHT:
+        return MenuIcon::Right;
+    default:
+        return MenuIcon::Label;
+    }
+}
+
+// The same framed controls appear in the preset editor and on menu overlays.
+// Size the glyph from the shorter edge so wide toolbars don't stretch it.
+static void DrawPanel(ImDrawList *draw, ImVec2 min, ImVec2 max, MenuIcon icon, bool pressed, float alpha)
+{
+    const int a = int(alpha * 255 + .5f);
+    const float size = SDL_min(max.x - min.x, max.y - min.y);
+    const float s = size * .30f;
+    const ImVec2 c((min.x + max.x) * .5f, (min.y + max.y) * .5f);
+    auto point = [=](float x, float y) { return ImVec2(c.x + x * s, c.y + y * s); };
+    const bool tool = icon == MenuIcon::Add || icon == MenuIcon::Tray || icon == MenuIcon::DeletePreset;
+    const ImU32 white = IM_COL32(255, 255, 255, a);
+    const ImU32 ink = tool && pressed ? IM_COL32(0, 0, 0, a) : white;
+    if (tool) {
+        const ImU32 color = icon == MenuIcon::Add ? IM_COL32(60, 142, 89, a) : icon == MenuIcon::Tray ? IM_COL32(110, 110, 110, a)
+                                                                                                      : IM_COL32(166, 0, 0, a);
+        draw->AddRectFilled(min, max, pressed ? white : color, size * .06f);
+    } else {
+        const float u = size / 140;
+        const ImU32 outer = pressed ? IM_COL32(250, 32, 24, a) : IM_COL32(112, 112, 112, a);
+        const ImU32 inner = pressed ? IM_COL32(171, 13, 11, a) : IM_COL32(70, 70, 70, a);
+        draw->AddRectFilled(min, max, IM_COL32(pressed ? 95 : 0, 0, 0, a), 12 * u);
+        draw->AddRect(min, max, outer, 12 * u, 5 * u, ImDrawFlags_StrokeInside);
+        draw->AddRect(ImVec2(min.x + 10 * u, min.y + 10 * u), ImVec2(max.x - 10 * u, max.y - 10 * u), inner, 6 * u,
+            5 * u, ImDrawFlags_StrokeInside);
+    }
+    switch (icon) {
+    case MenuIcon::Left:
+        draw->AddTriangleFilled(point(-.7f, 0), point(.6f, -1), point(.6f, 1), ink);
+        break;
+    case MenuIcon::Right:
+        draw->AddTriangleFilled(point(.7f, 0), point(-.6f, 1), point(-.6f, -1), ink);
+        break;
+    case MenuIcon::Up:
+        draw->AddTriangleFilled(point(0, -.7f), point(1, .6f), point(-1, .6f), ink);
+        break;
+    case MenuIcon::Down:
+        draw->AddTriangleFilled(point(0, .7f), point(-1, -.6f), point(1, -.6f), ink);
+        break;
+    case MenuIcon::Add:
+    case MenuIcon::Increase:
+    case MenuIcon::Decrease:
+        if (icon != MenuIcon::Decrease)
+            draw->AddRectFilled(point(-.24f, -1), point(.24f, 1), ink, .08f * s);
+        draw->AddRectFilled(point(-1, -.24f), point(1, .24f), ink, .08f * s);
+        break;
+    case MenuIcon::Tray:
+        for (int i = -1; i <= 1; ++i)
+            draw->AddRectFilled(point(-1, i * .8f - .19f), point(1, i * .8f + .19f), ink, s * .12f);
+        break;
+    case MenuIcon::DeletePreset:
+        draw->AddRectFilled(point(-.35f, -1.2f), point(.35f, -.8f), ink);
+        draw->AddRectFilled(point(-.98f, -.89f), point(.98f, -.63f), ink);
+        for (int i = -1; i <= 1; ++i)
+            draw->AddLine(point(i * .6f, -.43f), point(i * .36f, 1.11f), ink, s * .27f);
+        draw->AddRectFilled(point(-.72f, -.48f), point(.72f, -.28f), ink);
+        draw->AddRectFilled(point(-.5f, .98f), point(.5f, 1.16f), ink);
+        break;
+    case MenuIcon::Label:
+        break;
+    }
+}
 
 // The launcher and gameplay use separate ImGui contexts. Keep rectangle IDs
 // with the window using them, and resolve UVs again after every atlas repack.

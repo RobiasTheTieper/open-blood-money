@@ -425,7 +425,27 @@ static void DrawMissionStrip(ImDrawList *pDraw, float fLeft, float fRight, float
     const float fGap = Scaled(14.0f);
     if (nav.fCarousel < 0.0f)
         nav.fCarousel = static_cast<float>(s_iMission);
-    nav.fCarousel = EaseTo(nav.fCarousel, static_cast<float>(s_iMission), 13.0f);
+    // Let the strip follow the finger, then snap to a mission on release.
+    // Only the final choice is saved, just as for a tap on a card.
+    SListTouch &touch = s_Page.touch;
+    if (bLive) {
+        touch.bounds = { fLeft, fTop, fRight - fLeft, fHeight };
+        touch.threshold = SDL_max(4.0f, Scaled(12.0f));
+    }
+    if (bLive && touch.gesture == SListTouch::Horizontal) {
+        const float pitch = fCardW + fGap;
+        const float margin = SDL_clamp((fRight - fLeft - fCardW) / (2.0f * pitch), 0.0f, (lEnd - 1 - lFirst) * 0.5f);
+        const float start = SDL_clamp(static_cast<float>(s_iMission), lFirst + margin, lEnd - 1 - margin);
+        const float delta = (touch.start.x - touch.last.x) / pitch;
+        nav.fCarousel = SDL_clamp(start + delta, static_cast<float>(lFirst), static_cast<float>(lEnd - 1));
+        if (touch.released && SDL_fabsf(delta) >= 0.25f) {
+            const int32 mission = static_cast<int32>(SDL_roundf(nav.fCarousel));
+            SetQuickMission(delta > 0 ? SDL_max(s_iMission + 1, mission) : SDL_min(s_iMission - 1, mission));
+            nav.lQuickFocus = QUICK_MISSION;
+        }
+    } else {
+        nav.fCarousel = EaseTo(nav.fCarousel, static_cast<float>(s_iMission), 13.0f);
+    }
     float afCentre[QUICK_MAX_MISSIONS];
     float afW[QUICK_MAX_MISSIONS];
     float afChosen[QUICK_MAX_MISSIONS];

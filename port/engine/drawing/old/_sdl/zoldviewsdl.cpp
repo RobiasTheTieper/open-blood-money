@@ -197,8 +197,8 @@ void ZCameraViewEntrySDL::UpdateMatrices(ZOldViewBase *pViewBase, const ZCameraS
             pRow[1] = fGrowY * pRow[1] + (1.0f - fGrowY) * GS_SCREEN_CENTER * pRow[3];
         }
     }
-    float fHudLeft, fHudScaleX, fHudScaleY;
-    if (PortPcHudCameraScale(pCam, &fHudLeft, &fHudScaleX, &fHudScaleY)) {
+    float fHudLeft, fHudTop, fHudScaleX, fHudScaleY;
+    if (PortPcHudCameraScale(pCam, &fHudLeft, &fHudTop, &fHudScaleX, &fHudScaleY)) {
         // The PC version's HUD size (pchudsdl.h): the HUD camera's unit becomes
         // one window pixel, counted from the HUD area's top left.
         // The game places its HUD half a pixel up and left (ZWINOBJ::Draw,
@@ -208,7 +208,7 @@ void ZCameraViewEntrySDL::UpdateMatrices(ZOldViewBase *pViewBase, const ZCameraS
         // pictures and the text sharp.
         const float fTop = GS_SCREEN_CENTER - GPU_TARGET_HEIGHT / 2;
         const float fAddX = GS_SCREEN_LEFT + fHudLeft - fHudScaleX * GS_SCREEN_LEFT + 0.5f * fHudScaleX;
-        const float fAddY = fTop - fHudScaleY * fTop + 0.5f * fHudScaleY;
+        const float fAddY = fTop + fHudTop - fHudScaleY * fTop + 0.5f * fHudScaleY;
         for (uint32 k = 0; k != 4; k++) {
             float *pRow = &m_CameraToScreen[k * 4];
             pRow[0] = fHudScaleX * pRow[0] + fAddX * pRow[3];

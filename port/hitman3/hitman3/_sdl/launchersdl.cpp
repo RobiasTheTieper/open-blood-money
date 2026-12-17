@@ -1,4 +1,5 @@
 #include "hitman3/hitman3/_sdl/launcherinternal.h"
+#include "engine/system/_sdl/safeareasdl.h"
 #include "hitman3/hitman3/_sdl/launcherartsdl.h"
 #include "hitman3/hitman3/_sdl/launchermodelsdl.h"
 #include "engine/drawing/old/_sdl/gpusdl.h"
@@ -320,14 +321,22 @@ static void DrawFooter(const ImVec2 &Origin, const ImVec2 &Area, float fMargin, 
     }
 }
 
+static SDL_FRect LauncherBounds()
+{
+    const ImGuiViewport *pViewport = ImGui::GetMainViewport();
+    return SafeContentRect({ pViewport->WorkPos.x, pViewport->WorkPos.y, pViewport->WorkSize.x, pViewport->WorkSize.y },
+        WindowSafeArea(s_Launcher.pWindow));
+}
+
 static void DrawFrame()
 {
     const ImGuiViewport *pViewport = ImGui::GetMainViewport();
-    const ImVec2 area = pViewport->WorkSize;
-    const ImVec2 origin = pViewport->WorkPos;
+    const SDL_FRect bounds = LauncherBounds();
+    const ImVec2 area(bounds.w, bounds.h);
+    const ImVec2 origin(bounds.x, bounds.y);
     const ELauncherScreen screen = s_Launcher.eScreen;
-    s_Page.fScale = SDL_clamp(area.y / 900.0f, 0.40f, 1.5f);
-    DrawBackdrop(origin, area);
+    s_Page.fScale = SDL_clamp(area.y / 900.0f, DISPLAY_FULLSCREEN_ONLY ? 0.25f : 0.40f, 1.5f);
+    DrawBackdrop(pViewport->Pos, pViewport->Size);
     const float fMargin = SDL_clamp(area.x * 0.048f, Scaled(28.0f), Scaled(92.0f));
     const float fSidebarW = SDL_clamp(area.x * 0.255f, Scaled(220.0f), Scaled(420.0f));
     const float fTableLeft = origin.x + SDL_max(fMargin + fSidebarW + Scaled(48.0f), area.x * 0.355f);
@@ -344,11 +353,15 @@ static void DrawFrame()
     ImGui::Begin("##launcher", 0, lFlags);
     s_Launcher.entering = screen != s_Launcher.lastDrawn || ImGui::GetFrameCount() == 1;
     if (s_Launcher.entering) {
+        s_Page.touch = {};
         s_Launcher.lastDrawn = screen;
         s_Page.bScrollToFocus = true;
     }
     ReadMenuInput();
+    // The visible list publishes its hit area again each frame.
+    s_Page.touch.bounds = {};
     if (nav.editingTouchLayout) {
+        s_Page.touch.EndFrame();
         if (TouchControlsEditLayout(s_Launcher.pWindow) || s_Input.bBack || s_Input.bAccept) {
             nav.editingTouchLayout = false;
             TouchControlsCoreReset();
@@ -359,6 +372,7 @@ static void DrawFrame()
         return;
     }
     if (nav.bChooseDefaults) {
+        s_Page.touch.EndFrame();
         DrawDefaultsChoice(origin, area);
         ImGui::End();
         ImGui::PopStyleVar(2);
@@ -422,15 +436,18 @@ static void DrawFrame()
         }
     }
 
+    s_Page.touch.EndFrame();
     if (s_FocusAnim.bHasTarget) {
         ImDrawList *pBg = ImGui::GetBackgroundDrawList();
+        pBg->PushClipRect(origin, ImVec2(origin.x + area.x, origin.y + area.y), true);
         const bool bApplyClip = s_FocusAnim.bHasClip && s_FocusAnim.fX >= s_FocusAnim.ClipMin.x - Scaled(4.0f);
         if (bApplyClip)
-            pBg->PushClipRect(s_FocusAnim.ClipMin, s_FocusAnim.ClipMax, false);
+            pBg->PushClipRect(s_FocusAnim.ClipMin, s_FocusAnim.ClipMax, true);
         pBg->AddRectFilled(ImVec2(s_FocusAnim.fX, s_FocusAnim.fY),
             ImVec2(s_FocusAnim.fX + s_FocusAnim.fW, s_FocusAnim.fY + s_FocusAnim.fH), COLOR_RED);
         if (bApplyClip)
             pBg->PopClipRect();
+        pBg->PopClipRect();
     }
 
     DrawFooter(origin, area, fMargin, screen == LAUNCHER_SCREEN_QUICK_START ? origin.x + fMargin : fTableLeft);
@@ -485,11 +502,11 @@ static void DrawFpsCounter()
                                          : IM_COL32(0xe8, 0x34, 0x3c, 0xff);
     char szText[32];
     SDL_snprintf(szText, sizeof(szText), "%d FPS", static_cast<int>(s_fRate + 0.5f));
-    const ImVec2 Display = ImGui::GetIO().DisplaySize;
-    const float fSize = Display.y * 0.02f;
+    const SDL_FRect bounds = LauncherBounds();
+    const float fSize = bounds.h * 0.02f;
     const ImVec2 Text = TextSize(BoldFont(), fSize, szText);
     const float fPad = fSize * 0.3f;
-    const ImVec2 Corner(Display.y * 0.01f, Display.y * 0.01f);
+    const ImVec2 Corner(bounds.x + bounds.h * 0.01f, bounds.y + bounds.h * 0.01f);
     ImDrawList *pDraw = ImGui::GetForegroundDrawList();
     pDraw->AddRectFilled(Corner, ImVec2(Corner.x + Text.x + fPad * 2.0f, Corner.y + Text.y + fPad), IM_COL32(6, 6, 7, 140));
     TextAt(pDraw, BoldFont(), fSize, ImVec2(Corner.x + fPad, Corner.y + fPad * 0.5f), lColor, szText);
@@ -498,7 +515,7 @@ static void DrawFpsCounter()
 static void RenderFrame()
 {
     ImGui_ImplSDLGPU3_NewFrame();
-    ImGui_ImplSDL3_NewFrame();
+    BeginMenuInputFrame();
     UpdateMenuGamepad();
     UpdateTheme(false);
     ImGui::NewFrame();
@@ -799,6 +816,7 @@ static void Close(bool bKeepWindow)
 bool LauncherRun()
 {
     SDL_zero(s_Launcher);
+    s_Page.touch = {};
     s_FocusAnim = SFocusHighlightAnim();
     nav.bSettingsInOptions = false;
     StopCapture();
@@ -1086,6 +1104,7 @@ bool LauncherSettingsOpen()
     nav.editingTouchLayout = false;
     s_lDraggingSliderRow = -1;
     s_Overlay.bOpen = true;
+    s_Page.touch = {};
     s_Overlay.bWaitRelease = false;
     s_Overlay.bVSyncAtOpen = Settings().bVSync;
     if (nav.lTab >= SettingsTabCount())
@@ -1139,8 +1158,7 @@ bool LauncherSettingsProcessEvent(const SDL_Event &Event)
         s_Launcher.activePad = Event.gaxis.which;
     if (Event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN)
         s_Launcher.activePad = Event.gbutton.which;
-    if (!CaptureEvent(Event))
-        ImGui_ImplSDL3_ProcessEvent(&Event);
+    ProcessMenuEvent(Event);
     // The input is the settings'; window, display and device events still
     // reach the game.
     switch (Event.type) {
@@ -1186,7 +1204,7 @@ void LauncherSettingsBeginFrame()
     if (bCapturing && SDL_GetTicks() >= s_Launcher.captureDeadline)
         StopCapture();
     ImGui_ImplSDLGPU3_NewFrame();
-    ImGui_ImplSDL3_NewFrame();
+    BeginMenuInputFrame();
     UpdateMenuGamepad();
     UpdateTheme(false);
     ImGui::NewFrame();

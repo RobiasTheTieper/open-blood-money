@@ -8,6 +8,7 @@
 #include "engine/drawing/old/zdrawbuffer.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/system/sysinterface.h"
+#include "engine/system/_sdl/safeareasdl.h"
 #include <SDL3/SDL.h>
 
 enum {
@@ -42,11 +43,29 @@ void HudGetPicture(SHudPicture *pPicture)
     const float fScaleY = Io.DisplayFramebufferScale.y > 0.0f ? Io.DisplayFramebufferScale.y : 1.0f;
     float Rect[4];
     GpuPictureRect(Io.DisplaySize.x * fScaleX, Io.DisplaySize.y * fScaleY, Rect);
-    pPicture->fX = Rect[0] / fScaleX;
-    pPicture->fY = Rect[1] / fScaleY;
-    pPicture->fWidth = Rect[2] / fScaleX;
-    pPicture->fHeight = Rect[3] / fScaleY;
+    const SDL_FPoint safe = GpuSafeUiScale();
+    pPicture->fWidth = Rect[2] / fScaleX * safe.x;
+    pPicture->fHeight = Rect[3] / fScaleY * safe.y;
+    pPicture->fInsetX = (Rect[2] / fScaleX - pPicture->fWidth) * 0.5f;
+    pPicture->fInsetY = (Rect[3] / fScaleY - pPicture->fHeight) * 0.5f;
+    pPicture->fX = Rect[0] / fScaleX + pPicture->fInsetX;
+    pPicture->fY = Rect[1] / fScaleY + pPicture->fInsetY;
     pPicture->fScale = pPicture->fHeight / 448.0f;
+}
+
+void HudSetNextWindow(ImVec2 pos, ImVec2 size, ImGuiCond condition)
+{
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    const SDL_FRect safe = SafeContentRect({ 0, 0, display.x, display.y }, WindowSafeArea(GpuWindow()));
+    if (safe.w < display.x || safe.h < display.y) {
+        ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(safe.w, safe.h));
+        size.x = SDL_min(size.x, safe.w);
+        size.y = SDL_min(size.y, safe.h);
+        pos.x = SDL_clamp(pos.x, safe.x, safe.x + safe.w - size.x);
+        pos.y = SDL_clamp(pos.y, safe.y, safe.y + safe.h - size.y);
+    }
+    ImGui::SetNextWindowPos(pos, condition);
+    ImGui::SetNextWindowSize(size, condition);
 }
 
 ImVec2 HudLogicalToScreen(const SHudPicture &Picture, float fX, float fY)

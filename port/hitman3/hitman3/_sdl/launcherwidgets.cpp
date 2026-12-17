@@ -384,6 +384,13 @@ int32 RowValue(const SRow &Row, const char *pszValue, float fFraction, bool bArr
         const float fMouseX = ImGui::GetIO().MousePos.x;
         const bool bOverTrack = Row.bHovered && fMouseX >= fTrackLeft - Scaled(12.0f) && fMouseX <= fTrackRight + Scaled(12.0f);
         if (Row.bEnabled && pfDragFraction) {
+            const SListTouch &touch = s_Page.touch;
+            if (touch.gesture == SListTouch::Horizontal && touch.start.y >= Row.Min.y && touch.start.y < Row.Max.y &&
+                touch.start.x >= fTrackLeft - Scaled(12.0f) && touch.start.x <= fTrackRight + Scaled(12.0f)) {
+                s_Page.lFocus = Row.lIndex;
+                fFraction = *pfDragFraction = SDL_clamp((touch.last.x - fTrackLeft) / fTrackW, 0.0f, 1.0f);
+                bDraggedThisFrame = true;
+            }
             if (bOverTrack && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
                 s_lDraggingSliderRow = Row.lIndex;
                 s_lDraggingSliderPage = lPageKey;
@@ -720,6 +727,15 @@ void BeginScrollList(const char *pszId, float fHeight)
     s_Page.ScrollMin = ImGui::GetWindowPos();
     const ImVec2 Size = ImGui::GetWindowSize();
     s_Page.ScrollMax = ImVec2(s_Page.ScrollMin.x + Size.x, s_Page.ScrollMin.y + Size.y);
+    if (ImGui::GetScrollMaxY() > 0.0f) {
+        SListTouch &touch = s_Page.touch;
+        touch.bounds = { s_Page.ScrollMin.x, s_Page.ScrollMin.y, Size.x, Size.y };
+        touch.threshold = SDL_max(4.0f, Scaled(12.0f));
+        if (touch.gesture == SListTouch::Scroll) {
+            s_Page.bScrollToFocus = false;
+            ImGui::SetScrollY(SDL_clamp(ImGui::GetScrollY() + touch.scroll, 0.0f, ImGui::GetScrollMaxY()));
+        }
+    }
 }
 
 void EndScrollList()

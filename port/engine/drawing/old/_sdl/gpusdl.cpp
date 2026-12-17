@@ -5,6 +5,7 @@
 #include "hitman3/hitman3/_sdl/launchersdl.h"
 #include "engine/debug/_sdl/debugstats.h"
 #include "engine/system/_sdl/settingssdl.h"
+#include "engine/system/_sdl/safeareasdl.h"
 #include "engine/system/_sdl/sysinterfacesdl.h"
 #include <zlib.h>
 #if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
@@ -63,6 +64,31 @@ static const uint32 TARGET_WIDTH_MAX = DISPLAY_FILLS_PAGE ? 8192 : 16384;
 
 // The window the picture is shown in, for the PC version's HUD size.
 static SDL_Window *s_pViewWindow;
+static SDL_FPoint s_SafeUiScale = { 1.0f, 1.0f };
+
+SDL_FPoint GpuSafeUiScale()
+{
+    return s_SafeUiScale;
+}
+
+static SDL_FPoint SafeUiScale(SDL_Window *window, int width, int height)
+{
+    int w, h;
+    if (!window || width <= 0 || height <= 0 || !SDL_GetWindowSize(window, &w, &h) || w <= 0 || h <= 0)
+        return { 1.0f, 1.0f };
+    const SDL_FRect area = WindowSafeArea(window);
+    if (area.x == 0 && area.y == 0 && area.w == w && area.h == h)
+        return { 1.0f, 1.0f };
+    float rect[4];
+    GpuPictureRect(static_cast<float>(width), static_cast<float>(height), rect);
+    const float x = static_cast<float>(w) / width;
+    const float y = static_cast<float>(h) / height;
+    const SDL_FRect picture = { rect[0] * x, rect[1] * y, rect[2] * x, rect[3] * y };
+    if (picture.w <= 0 || picture.h <= 0)
+        return { 1.0f, 1.0f };
+    const SDL_FRect safe = SafeContentRect(picture, area, true);
+    return { safe.w / picture.w, safe.h / picture.h };
+}
 
 SDL_Window *GpuWindow()
 {
@@ -85,6 +111,8 @@ static void ComputeView(SDL_Window *pWindow)
     if (iRefWidth > 0 && iRefHeight > 0)
         fAspect = SDL_clamp(static_cast<float>(iRefWidth) / static_cast<float>(iRefHeight), 0.5f, 4.0f);
     s_View.fDisplayAspect = fAspect;
+    // Insets can change without a resize (e.g. transient Android system bars).
+    s_SafeUiScale = SafeUiScale(pWindow, iWindowWidth, iWindowHeight);
     s_View.bWide = fAspect > 1.45f;
     s_View.fWidth = GPU_TARGET_WIDTH * s_View.fDisplayAspect / ASPECT_4_3;
     s_View.fLeft = (GPU_TARGET_WIDTH - s_View.fWidth) * 0.5f;
