@@ -89,8 +89,14 @@ in memory. The port runs its own [mission scripts](port/native-scripts.md).
   and texture references together. Packed animation streams, text and some offsets
   retain their original byte order. The [mesh converter](../../port/engine/system/_sdl/pcdata/pcprims.cpp)
   accepts up to 64 bone slots per batch.
+- [Quick Play](../../port/hitman3/hitman3/_sdl/launcherartsdl.cpp) builds each
+  1280×720 mission image from a five-by-three grid of 256×256 tiles per layer.
+  The last row contains 208 visible lines. The PC images use four tiles per layer.
 - The [disc reader](../../port/engine/system/_sdl/disc.cpp) reads the ten audio
-  segments as a single stream. It swaps each 16-bit sample on read. The [movie player](../../port/engine/rendervideo/_sdl/videosdl.cpp)
+  segments as a single stream. The [audio decoder](../../port/engine/audio/soundengine/_sdl/pcstreamsdl.cpp)
+  separates lip-sync blocks and interleaved tracks, then decodes big-endian
+  16-bit PCM at each track's original sample rate. SDL mixes the three 5.1
+  cutscene tracks down to stereo. The [movie player](../../port/engine/rendervideo/_sdl/videosdl.cpp)
   reads WMV video and audio through separate, seekable streams over the same ISO.
 - Profiles and saves are kept separate from PC saves. The port uses its own
   controls and renderer. Xbox Live services and console achievements are unavailable.

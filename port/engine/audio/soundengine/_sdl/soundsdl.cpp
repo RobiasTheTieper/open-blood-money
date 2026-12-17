@@ -968,9 +968,9 @@ SDecodedWave *StartPcStreamedWave(uint32 lHeaderOffset, const SWaveHeaderRecord 
     pWave->pPcReader = pReader;
     pWave->pLipEntry = pEntry->bLip ? pEntry : 0;
     if (SoundLogEnabled())
-        SDL_Log("sound: wave %06x from pc_eng.str: %s (codec %u, %u Hz, %u ch, %u frames; PS2 %u Hz, %u ch)",
-            lHeaderOffset, pEntry->pszName, pEntry->lCodec, pEntry->lRate, pEntry->lChannels, pEntry->lFrames,
-            pRecord->lRate, pRecord->lChannels);
+        SDL_Log("sound: wave %06x from %s: %s (codec %u, %u Hz, %u ch, %u frames)",
+            lHeaderOffset, PcStreamsNative() ? s_szStreamFile : "pc_eng.str", pEntry->pszName,
+            pEntry->lCodec, pEntry->lRate, pEntry->lChannels, pEntry->lFrames);
     PumpPcStreamedWave(pWave, PC_STREAM_PUMP_FRAMES);
     if (pWave->bComplete && !pWave->lFrames) {
         DiscardNewWave(pWave);
@@ -1094,8 +1094,11 @@ SDecodedWave *FindOrDecodeWave(uint32 lHeaderOffset)
                 pRecord->lSize, pRecord->lRate, pRecord->lBits, pRecord->lChannels);
         return 0;
     }
-    if (pRecord->lChannels == 0 || pRecord->lChannels > 2)
-        return 0;
+    const bool bStreamedRecord = (pRecord->wDataInStreams & WAVE_HEADER_IN_STREAM) != 0;
+    if (pRecord->lChannels == 0 || pRecord->lChannels > 2) {
+        if (pRecord->lChannels != 6 || !bStreamedRecord || !DiscIsXbox360() || !PcStreamsNative())
+            return 0;
+    }
     if (SoundLogEnabled())
         SDL_Log("sound: rec %06x bits=%u ch=%u rate=%u size=%u flags=%x", lHeaderOffset, pRecord->lBits,
             pRecord->lChannels, pRecord->lRate, pRecord->lSize, pRecord->lFlags);
@@ -1133,7 +1136,6 @@ SDecodedWave *FindOrDecodeWave(uint32 lHeaderOffset)
     // A streamed record whose line or track the PC install has plays the PC
     // entry; the PS2 data remains the fallback. With PC scene data the record
     // is the PC's own and names its pc_eng.str entry directly.
-    const bool bStreamedRecord = (pRecord->wDataInStreams & WAVE_HEADER_IN_STREAM) != 0;
     // A legacy disc-built level can be mounted over Steam. Its stream
     // offsets have no meaning in pc_eng.str and the disc file is absent.
     if (bStreamedRecord && DiscIsPcInstall() && SDL_strncasecmp(s_szStreamFile, "PS2_", 4) == 0)
@@ -1146,8 +1148,8 @@ SDecodedWave *FindOrDecodeWave(uint32 lHeaderOffset)
             return pWave;
         if (PcStreamsNative()) {
             if (SoundLogEnabled())
-                SDL_Log("sound: wave %06x (%s) has no playable entry at %u of the PC stream file", lHeaderOffset,
-                    pszName ? pszName : "?", pRecord->lOffset);
+                SDL_Log("sound: wave %06x (%s) has no playable entry at %u of %s", lHeaderOffset,
+                    pszName ? pszName : "?", pRecord->lOffset, s_szStreamFile);
             return 0;
         }
     }
@@ -2335,8 +2337,7 @@ bool ZDllSoundSDL::InstallWaveHeaders(int32 lSize, const char *pszFilename)
     if (PcStreamsNative()) {
         uint32 lStreamed = 0;
         const uint32 lMapped = CountNativePcStreams(this, s_pWaveHeaderData, s_lWaveHeaderDataSize, &lStreamed);
-        SDL_Log("pc audio: %u of %u streamed waves of %s playable from the PC stream file", lMapped, lStreamed,
-            pszFilename);
+        SDL_Log("audio: %u of %u streamed waves of %s playable from %s", lMapped, lStreamed, pszFilename, s_szStreamFile);
     } else if (PcStreamsActive()) {
         uint32 lStreamed = 0;
         const uint32 lMapped = CountPcStreams(s_pWaveHeaderData, s_lWaveHeaderDataSize, &lStreamed);

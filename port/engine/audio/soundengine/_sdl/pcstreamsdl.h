@@ -16,7 +16,8 @@ enum EPcStreamCodec {
     // Microsoft IMA ADPCM, mono, 0x400-byte blocks of 2041 samples.
     PC_STREAM_CODEC_IMA_ADPCM = 3,
     // A complete Ogg Vorbis stream.
-    PC_STREAM_CODEC_VORBIS = 4
+    PC_STREAM_CODEC_VORBIS = 4,
+    PC_STREAM_CODEC_XBOX_PCM16 = 13
 };
 
 struct SPcStreamEntry {
@@ -25,12 +26,16 @@ struct SPcStreamEntry {
     uint32 lCodec;      // EPcStreamCodec
     uint32 lFrames;     // samples per channel
     uint32 lChannels;
+    uint32 lSourceChannels;
     uint32 lRate;
     // A voice entry starts with a 0x1000-byte LIP block and has another after
     // every lLipSpacing audio blocks of 0x1000 bytes (0: only the first).
     bool bLip;
     uint32 lLipSpacing;
     const char *pszName;
+    uint32 lPairWidth;
+    bool bSecondary;
+    bool bPartnerLip;
 };
 
 // pszStreamFile is the container the engine installed (the name its .SND

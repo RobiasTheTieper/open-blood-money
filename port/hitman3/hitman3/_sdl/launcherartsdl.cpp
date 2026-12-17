@@ -1,20 +1,3 @@
-// Quick Play's pictures from the player's Blood Money PC data
-// (launcherartsdl.h).
-//
-// A mission's loading screen is a stack of 1024x768 layers, each stored as
-// four tiles in texture id order (512x512, 512x512, 512x256 and 512x256: top
-// left, top right, bottom left, bottom right). The stack holds the word
-// LOADING, the mission's title, the briefing background (opaque), each target
-// in colour and as a dark silhouette (the screen fades from one to the other),
-// and the targets' names. The card keeps the first opaque layer and the colour
-// portraits: partly transparent layers whose opaque texels are not dark (a
-// silhouette's average under 20 of 255, a portrait's over 30). Text layers
-// cover under 3% of the screen.
-//
-// The ZIPs are found on the main thread (a ZIP source extracts them first);
-// a worker reads them, decodes the textures and builds the pictures with
-// their mip chains; the main thread uploads them.
-
 #include "hitman3/hitman3/_sdl/launcherartsdl.h"
 #include "engine/drawing/old/_sdl/renderdllsdl.h"
 #include "engine/drawing/zprimcontrolbase.h"
@@ -29,10 +12,8 @@
 namespace {
 
 enum {
-    ART_WIDTH = 1024,
-    ART_HEIGHT = 768,
     ART_MIPS = 6,
-    ART_MAX_TILES = 96
+    ART_MAX_TILES = 240
 };
 
 struct SCpuImage {
@@ -44,8 +25,16 @@ struct SCpuImage {
     uint32 lBytes;
 };
 
+struct SArtLayout {
+    uint32 lWidth;
+    uint32 lHeight;
+    uint32 lTileSize;
+    bool bXbox;
+};
+
 struct SArtJob {
-    char aszMissionZip[LAUNCHER_ART_MISSIONS][SETTINGS_PATH_MAX];
+    SArtLayout Layout;
+    SZipArchive *apArchives[LAUNCHER_ART_MISSIONS];
     SCpuImage aMissions[LAUNCHER_ART_MISSIONS];
 };
 
@@ -60,11 +49,8 @@ struct SArtState {
 
 static SArtState s_Art;
 
-// One decoded texture of a scene: its id, name (the PC name's last 23
-// characters), size and RGBA texels.
 struct STile {
     uint32 lId;
-    char szName[24];
     uint32 lWidth;
     uint32 lHeight;
     uint8 *pPixels;
@@ -77,10 +63,7 @@ static int CompareTiles(const void *pA, const void *pB)
     return a < b ? -1 : (a > b ? 1 : 0);
 }
 
-// Decodes level 0 of the scene textures that pWant accepts (by name), up to
-// lMax, sorted by id. Returns how many.
-static uint32 DecodeTiles(const uint8 *pTex, uint32 lTexSize, bool (*pWant)(const char *pszName, uint32 lWidth, uint32 lHeight), STile *pTiles,
-    uint32 lMax)
+static uint32 DecodeTiles(const uint8 *pTex, size_t lTexSize, const SArtLayout &Layout, STile *pTiles)
 {
     uint8 *pBuffer = 0;
     size_t lSize = 0;
@@ -93,7 +76,7 @@ static uint32 DecodeTiles(const uint8 *pTex, uint32 lTexSize, bool (*pWant)(cons
     const SHandleTableEntry *pHandles = reinterpret_cast<const SHandleTableEntry *>(pBuffer + pHeader->lHandleTableOffset);
     const uint32 *pList = reinterpret_cast<const uint32 *>(pBuffer + static_cast<uint32>(pHandles[pHeader->lTextureOffsets].lOffset));
     uint32 lCount = 0;
-    for (uint32 i = 0; i != pList[0] && lCount != lMax; i++) {
+    for (uint32 i = 0; i != pList[0] && lCount != ART_MAX_TILES; i++) {
         if (!pList[1 + i])
             continue;
         const STextureRecordPS2 *pRecord =
@@ -106,13 +89,12 @@ static uint32 DecodeTiles(const uint8 *pTex, uint32 lTexSize, bool (*pWant)(cons
         const SPcTextureBlock *pBlock = PcTextureBlock(pRecord->lFormat, pBuffer + lData, lSize - lData);
         if (!pBlock || PcTextureIsNormalMap(pBlock))
             continue;
-        char szName[24];
-        SDL_strlcpy(szName, pRecord->szName, sizeof(szName));
-        if (!pWant(szName, pBlock->usWidth, pBlock->usHeight))
+        if (pBlock->usWidth != Layout.lTileSize)
+            continue;
+        if (pBlock->usHeight != Layout.lTileSize && (Layout.bXbox || pBlock->usHeight != Layout.lHeight % Layout.lTileSize))
             continue;
         STile &Tile = pTiles[lCount];
         Tile.lId = pRecord->lTextureId;
-        SDL_strlcpy(Tile.szName, szName, sizeof(Tile.szName));
         Tile.lWidth = pBlock->usWidth;
         Tile.lHeight = pBlock->usHeight;
         Tile.pPixels = static_cast<uint8 *>(malloc(static_cast<size_t>(Tile.lWidth) * Tile.lHeight * 4));
@@ -185,25 +167,19 @@ static bool BuildImage(SCpuImage *pImage, const uint8 *pLevel0, uint32 lWidth, u
     return true;
 }
 
-static bool WantLoaderTile(const char *, uint32 lWidth, uint32 lHeight)
+static void Layer(const SArtLayout &Layout, const STile *pTiles, uint32 lCount, uint8 *pOut, float *pfCoverage, float *pfLuma)
 {
-    return lWidth == 512 && (lHeight == 512 || lHeight == 256);
-}
-
-// Draws the layer whose four tiles start at pTiles over pOut with straight
-// alpha, or, with no pOut, measures it: the share of texels with alpha >= 128
-// and their mean luma.
-static void Layer(const STile *pTiles, uint8 *pOut, float *pfCoverage, float *pfLuma)
-{
-    static const uint32 s_alX[4] = { 0, 512, 0, 512 };
-    static const uint32 s_alY[4] = { 0, 0, 512, 512 };
     uint64 lCovered = 0;
     uint64 lLuma = 0;
-    for (uint32 t = 0; t != 4; t++) {
+    const uint32 lColumns = Layout.lWidth / Layout.lTileSize;
+    for (uint32 t = 0; t != lCount; t++) {
         const STile &Tile = pTiles[t];
-        for (uint32 y = 0; y != Tile.lHeight; y++) {
+        const uint32 lLeft = t % lColumns * Layout.lTileSize;
+        const uint32 lTop = t / lColumns * Layout.lTileSize;
+        const uint32 lRows = SDL_min(Tile.lHeight, Layout.lHeight - lTop);
+        for (uint32 y = 0; y != lRows; y++) {
             const uint8 *pSrc = Tile.pPixels + y * Tile.lWidth * 4;
-            uint8 *pDst = pOut ? pOut + ((s_alY[t] + y) * ART_WIDTH + s_alX[t]) * 4 : 0;
+            uint8 *pDst = pOut ? pOut + ((lTop + y) * Layout.lWidth + lLeft) * 4 : 0;
             for (uint32 x = 0; x != Tile.lWidth; x++, pSrc += 4) {
                 if (pDst) {
                     const uint32 a = pSrc[3];
@@ -219,63 +195,73 @@ static void Layer(const STile *pTiles, uint8 *pOut, float *pfCoverage, float *pf
         }
     }
     if (pfCoverage) {
-        *pfCoverage = static_cast<float>(lCovered) / static_cast<float>(ART_WIDTH * ART_HEIGHT);
+        *pfCoverage = static_cast<float>(lCovered) / static_cast<float>(Layout.lWidth * Layout.lHeight);
         *pfLuma = lCovered ? static_cast<float>(lLuma) / static_cast<float>(lCovered) : 0.0f;
     }
 }
 
-static bool IsLayer(const STile *pTiles, uint32 lLeft)
+static void BuildMission(SZipArchive *pArchive, const SArtLayout &Layout, SCpuImage *pImage)
 {
-    return lLeft >= 4 && pTiles[0].lHeight == 512 && pTiles[1].lHeight == 512 && pTiles[2].lHeight == 256 && pTiles[3].lHeight == 256;
-}
-
-static void BuildMission(const char *pszZip, SCpuImage *pImage)
-{
-    uint32 lTexSize = 0;
-    uint8 *pTex = ZipReadMember(pszZip, ".TEX", &lTexSize);
+    const int32 lIndex = ZipArchiveFindSuffix(pArchive, ".TEX");
+    if (lIndex < 0)
+        return;
+    size_t lTexSize = 0;
+    uint8 *pTex = static_cast<uint8 *>(ZipArchiveRead(pArchive, lIndex, &lTexSize));
     if (!pTex)
         return;
     STile aTiles[ART_MAX_TILES];
-    const uint32 lTiles = DecodeTiles(pTex, lTexSize, WantLoaderTile, aTiles, ART_MAX_TILES);
+    const uint32 lTiles = DecodeTiles(pTex, lTexSize, Layout, aTiles);
     SDL_free(pTex);
-    uint8 *pCard = static_cast<uint8 *>(calloc(ART_WIDTH * ART_HEIGHT, 4));
-    bool bBackground = false;
+    const uint32 lColumns = Layout.lWidth / Layout.lTileSize;
+    const uint32 lPerLayer = lColumns * ((Layout.lHeight + Layout.lTileSize - 1) / Layout.lTileSize);
+    const STile *pBackground = nullptr;
+    const STile *apPortraits[ART_MAX_TILES / 4];
     uint32 lPortraits = 0;
-    for (uint32 i = 0; pCard && i < lTiles;) {
-        if (!IsLayer(aTiles + i, lTiles - i)) {
-            i++;
+    for (uint32 i = 0; i + lPerLayer <= lTiles;) {
+        const STile *pLayer = aTiles + i;
+        if (!Layout.bXbox && (pLayer[0].lHeight != 512 || pLayer[1].lHeight != 512 ||
+                pLayer[2].lHeight != 256 || pLayer[3].lHeight != 256)) {
+            ++i;
             continue;
         }
-        float fCoverage = 0.0f, fLuma = 0.0f;
-        Layer(aTiles + i, 0, &fCoverage, &fLuma);
-        const bool bOpaque = fCoverage > 0.95f;
-        if ((bOpaque && !bBackground) || (!bOpaque && fCoverage > 0.03f && fLuma > 25.0f)) {
-            Layer(aTiles + i, pCard, 0, 0);
-            bBackground = bBackground || bOpaque;
-            lPortraits += bOpaque ? 0 : 1;
+        float fCoverage, fLuma;
+        Layer(Layout, pLayer, lPerLayer, nullptr, &fCoverage, &fLuma);
+        if (fCoverage > 0.95f) {
+            if (!pBackground || (Layout.bXbox && fCoverage < 1.0f))
+                pBackground = pLayer;
+        } else if (fCoverage > 0.03f && fLuma > 25.0f) {
+            apPortraits[lPortraits++] = pLayer;
         }
-        i += 4;
+        i += lPerLayer;
+    }
+    uint8 *pCard = pBackground ? static_cast<uint8 *>(calloc(Layout.lWidth * Layout.lHeight, 4)) : nullptr;
+    if (pCard) {
+        Layer(Layout, pBackground, lPerLayer, pCard, nullptr, nullptr);
+        for (uint32 i = 0; i < lPortraits; ++i)
+            Layer(Layout, apPortraits[i], lPerLayer, pCard, nullptr, nullptr);
+        if (BuildImage(pImage, pCard, Layout.lWidth, Layout.lHeight, ART_MIPS))
+            SDL_Log("launcher art: %s: background and %u portrait%s", ZipArchiveName(pArchive, lIndex), lPortraits, lPortraits == 1 ? "" : "s");
+        free(pCard);
     }
     FreeTiles(aTiles, lTiles);
-    if (pCard && bBackground && BuildImage(pImage, pCard, ART_WIDTH, ART_HEIGHT, ART_MIPS))
-        SDL_Log("launcher art: %s: background and %u portrait%s", pszZip, lPortraits, lPortraits == 1 ? "" : "s");
-    free(pCard);
 }
 
 static void FreeJob(SArtJob *pJob)
 {
     if (!pJob)
         return;
-    for (uint32 i = 0; i != LAUNCHER_ART_MISSIONS; i++)
+    for (uint32 i = 0; i != LAUNCHER_ART_MISSIONS; i++) {
+        ZipArchiveClose(pJob->apArchives[i]);
         free(pJob->aMissions[i].pPixels);
+    }
     free(pJob);
 }
 
 static void RunJob(SArtJob *pJob)
 {
     for (uint32 i = 0; i != LAUNCHER_ART_MISSIONS; i++) {
-        if (pJob->aszMissionZip[i][0])
-            BuildMission(pJob->aszMissionZip[i], &pJob->aMissions[i]);
+        if (pJob->apArchives[i])
+            BuildMission(pJob->apArchives[i], pJob->Layout, &pJob->aMissions[i]);
     }
 }
 
@@ -416,11 +402,12 @@ void LauncherArtEnsureLoaded(const char *pszGamePath, const char *const *apszFol
     SArtJob *pJob = static_cast<SArtJob *>(calloc(1, sizeof(SArtJob)));
     char szScenes[SETTINGS_PATH_MAX];
     if (pJob && PcInstallFind(DiscDirectory(), "Scenes", szScenes, sizeof(szScenes))) {
-        char szFolder[SETTINGS_PATH_MAX];
+        pJob->Layout = DiscIsXbox360() ? SArtLayout{ 1280, 720, 256, true } : SArtLayout{ 1024, 768, 512, false };
+        char szFolder[SETTINGS_PATH_MAX], szZip[SETTINGS_PATH_MAX];
         for (int32 i = 0; i < lCount && i < LAUNCHER_ART_MISSIONS; i++) {
             if (apszFolders[i] && apszFolders[i][0] && PcInstallFind(szScenes, apszFolders[i], szFolder, sizeof(szFolder)) &&
-                !PcInstallFind(szFolder, "Loader_Sequence.zip", pJob->aszMissionZip[i], sizeof(pJob->aszMissionZip[i])))
-                pJob->aszMissionZip[i][0] = 0;
+                PcInstallFind(szFolder, "Loader_Sequence.zip", szZip, sizeof(szZip)))
+                pJob->apArchives[i] = ZipArchiveOpen(szZip);
         }
     }
     DiscClose();

@@ -281,6 +281,8 @@ endfunction()
 # rules, against hostile inputs. No GPU device, game data or user files.
 ob_port_host_test(openblood_mod_parsers_test mod_parsers_test.cpp
     SOURCES
+        engine/audio/soundengine/_sdl/pcstreamsdl.cpp
+        engine/system/_sdl/pcdata/pcsound.cpp
         engine/mods/_sdl/modjson.cpp
         engine/mods/_sdl/modzip.cpp
         engine/mods/_sdl/modglbparse.cpp

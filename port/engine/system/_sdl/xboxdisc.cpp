@@ -131,29 +131,27 @@ bool Xbox360Index(const char *path, SXboxEntry *files, size_t capacity, size_t *
     return ok;
 }
 
-void Xbox360Bank(const char *path, uint8 *data, uint32 offset, uint32 size, uint32 total)
+void Xbox360SwapSamples(uint8 *data, uint32 size)
 {
-    if (PortEndsWithNoCase(path, ".wav")) {
-        for (size_t i = offset ? 0 : 16; i + 2 <= size; i += 2)
-            std::swap(data[i], data[i + 1]);
-    } else if (PortEndsWithNoCase(path, ".whd")) {
-        for (size_t i = 0; i + 4 <= size; i += 4) {
-            size_t pos = offset + i;
-            if (pos < 8) {
-                PortWriteU32LE(data + i, PortReadU32BE(data + i));
-                continue;
-            }
-            if (pos < 16)
-                continue;
-            size_t field = (pos - 16) % 64;
-            if (pos - field + 64 > total)
-                break;
-            if (field == 8) {
-                std::swap(data[i], data[i + 1]);
-                data[i + 3] = 0;
-            } else if (field >= 12) {
-                PortWriteU32LE(data + i, PortReadU32BE(data + i));
-            }
-        }
+    for (size_t i = 0; i + 2 <= size; i += 2)
+        std::swap(data[i], data[i + 1]);
+}
+
+void Xbox360WaveHeaders(uint8 *data, uint32 size)
+{
+    if (size < 16)
+        return;
+    PortWriteU32LE(data, PortReadU32BE(data));
+    PortWriteU32LE(data + 4, PortReadU32BE(data + 4));
+    for (size_t pos = 16; pos + 12 <= size;) {
+        const uint8 flags = data[pos + 11];
+        const size_t stride = flags == 0x82 ? 52 : flags == 1 ? 60 : 64;
+        if (pos + stride > size)
+            break;
+        std::swap(data[pos + 8], data[pos + 9]);
+        data[pos + 11] = 0;
+        for (size_t field = 12; field < stride; field += 4)
+            PortWriteU32LE(data + pos + field, PortReadU32BE(data + pos + field));
+        pos += stride;
     }
 }

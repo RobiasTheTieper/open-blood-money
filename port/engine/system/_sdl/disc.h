@@ -21,6 +21,8 @@ void DiscClose();
 // (it has Scenes/HitmanBloodMoney.ZIP and no HITMAN3.ELF).
 bool DiscIsPcInstall();
 bool DiscIsXbox360();
+struct SDL_IOStream;
+size_t DiscReadXboxAudio(SDL_IOStream *image, uint64 offset, void *buffer, uint32 size);
 struct SZipArchive;
 SZipArchive *DiscOpenArchive(const char *pszArchive);
 // The opened PC installation root directory.

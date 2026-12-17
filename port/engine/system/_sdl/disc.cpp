@@ -257,29 +257,25 @@ static bool ReadAt(SDL_IOStream *pStream, int64 lOffset, void *pBuffer, uint32 l
     return true;
 }
 
-static bool ReadXboxAudio(SDL_IOStream *pStream, int64 offset, void *pBuffer, uint32 size)
+size_t DiscReadXboxAudio(SDL_IOStream *pStream, uint64 offset, void *pBuffer, uint32 size)
 {
+    if (!pStream || !pBuffer || !s_Disc.pXboxAudio)
+        return 0;
     const uint32 segmentSize = 256000000;
     uint8 *out = static_cast<uint8 *>(pBuffer);
-    const int64 length = s_Disc.pXboxAudio->lSize;
+    const uint64 length = s_Disc.pXboxAudio->lSize;
     while (size && offset < length) {
         const uint32 segment = static_cast<uint32>(offset / segmentSize);
         const uint32 within = static_cast<uint32>(offset % segmentSize);
         const uint32 count = SDL_min(size, SDL_min(segmentSize - within, static_cast<uint32>(length - offset)));
         const int64 start = static_cast<int64>(s_Disc.aXboxAudioSectors[segment]) * DISC_SECTOR_SIZE;
         if (SDL_SeekIO(pStream, start + within, SDL_IO_SEEK_SET) < 0 || SDL_ReadIO(pStream, out, count) != count)
-            return false;
-        for (uint32 i = 0; i < count; i += 2) {
-            uint8 high = out[i];
-            out[i] = out[i + 1];
-            out[i + 1] = high;
-        }
+            return 0;
         out += count;
         offset += count;
         size -= count;
     }
-    memset(out, 0, size);
-    return true;
+    return out - static_cast<uint8 *>(pBuffer);
 }
 
 static bool HostReadSectors(uint32 lSector, uint32 lNumSectors, void *pBuffer)
@@ -289,12 +285,26 @@ static bool HostReadSectors(uint32 lSector, uint32 lNumSectors, void *pBuffer)
         uint32 lEnd = pHostFile->lSector + SectorCount(pHostFile->lSize) + 1;
         if (lSector < pHostFile->lSector || lSector >= lEnd)
             continue;
+        if (DiscIsXbox360() && !pHostFile->pMemory && PortEndsWithNoCase(pHostFile->szPath, ".whd")) {
+            if (pHostFile->lSize > 16 * 1024 * 1024)
+                return false;
+            SDL_IOStream *stream = HostStream(i);
+            uint8 *headers = static_cast<uint8 *>(SDL_malloc(pHostFile->lSize));
+            if (!stream || !headers || SDL_SeekIO(stream, pHostFile->lBase, SDL_IO_SEEK_SET) < 0 ||
+                SDL_ReadIO(stream, headers, pHostFile->lSize) != pHostFile->lSize) {
+                SDL_free(headers);
+                return false;
+            }
+            Xbox360WaveHeaders(headers, pHostFile->lSize);
+            pHostFile->pMemory = headers;
+        }
         if (pHostFile->pMemory) {
             const uint32 lOffset = (lSector - pHostFile->lSector) * DISC_SECTOR_SIZE;
             const uint32 lWant = lNumSectors * DISC_SECTOR_SIZE;
             const uint32 lAvail = lOffset < pHostFile->lSize ? pHostFile->lSize - lOffset : 0;
             const uint32 lCopy = lWant < lAvail ? lWant : lAvail;
-            memcpy(pBuffer, pHostFile->pMemory + lOffset, lCopy);
+            if (lCopy)
+                memcpy(pBuffer, pHostFile->pMemory + lOffset, lCopy);
             memset(static_cast<char *>(pBuffer) + lCopy, 0, lWant - lCopy);
             return true;
         }
@@ -302,17 +312,25 @@ static bool HostReadSectors(uint32 lSector, uint32 lNumSectors, void *pBuffer)
         if (!pStream)
             return false;
         int64 lOffset = static_cast<int64>(lSector - pHostFile->lSector) * DISC_SECTOR_SIZE;
-        if (pHostFile == s_Disc.pXboxAudio)
-            return ReadXboxAudio(pStream, lOffset, pBuffer, lNumSectors * DISC_SECTOR_SIZE);
         uint32 want = lNumSectors * DISC_SECTOR_SIZE;
         if (!DiscIsXbox360())
             return ReadAt(pStream, lOffset, pBuffer, want);
         uint32 bytes = lOffset < pHostFile->lSize ? SDL_min(want, pHostFile->lSize - uint32(lOffset)) : 0;
-        if (SDL_SeekIO(pStream, pHostFile->lBase + lOffset, SDL_IO_SEEK_SET) < 0 ||
-            SDL_ReadIO(pStream, pBuffer, bytes) != bytes)
-            return false;
         uint8 *data = static_cast<uint8 *>(pBuffer);
-        Xbox360Bank(pHostFile->szPath, data, lOffset, bytes, pHostFile->lSize);
+        if (pHostFile == s_Disc.pXboxAudio) {
+            if (DiscReadXboxAudio(pStream, lOffset, data, bytes) != bytes)
+                return false;
+            Xbox360SwapSamples(data, bytes);
+        } else {
+            if (SDL_SeekIO(pStream, pHostFile->lBase + lOffset, SDL_IO_SEEK_SET) < 0 ||
+                SDL_ReadIO(pStream, data, bytes) != bytes)
+                return false;
+            if (PortEndsWithNoCase(pHostFile->szPath, ".wav")) {
+                uint32 skip = lOffset ? 0 : 16;
+                if (bytes > skip)
+                    Xbox360SwapSamples(data + skip, bytes - skip);
+            }
+        }
         memset(data + bytes, 0, want - bytes);
         return true;
     }

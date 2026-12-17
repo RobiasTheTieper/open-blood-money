@@ -8,6 +8,7 @@
 // receives the test archives and mod folders. The manager part scans it
 // through OPENBLOOD_MODS_DIR and only enables mods whose ids start with
 // "obmtest"; it never saves obm.config.json.
+#include "engine/audio/soundengine/_sdl/pcstreamsdl.h"
 #include "engine/mods/_sdl/modglbparse.h"
 #include "engine/mods/_sdl/modjson.h"
 #include "engine/mods/_sdl/modmanager.h"
@@ -17,9 +18,13 @@
 #include "engine/system/_sdl/portbytes.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/userfiles.h"
+#include "engine/system/_sdl/xbox360.h"
+#include "engine/system/sysfile.h"
 #include "hitman3/levelcontrol/levellinking.h"
 #include <SDL3/SDL.h>
 #include <zlib.h>
+
+ZSysFile *g_pSysFile = nullptr;
 
 // The game's level table (levellinking.cpp), which the manager reads to find a
 // level's campaign slot from its base scene. Only the mission folders matter here.
@@ -360,6 +365,57 @@ static void WriteXboxFile(SDL_IOStream *image, uint64 offset, const void *data, 
     CHECK(SDL_WriteIO(image, data, size) == size);
 }
 
+static void WriteXboxStreams(SDL_IOStream *image, uint64 offset) {
+    uint8 audio[8192 + 6000] = {};
+    SDL_memcpy(audio, "IOISNDSTREAM", 12);
+    PortWriteU32LE(audio + 16, 128);
+    PortWriteU32LE(audio + 20, 2);
+    for (uint32 i = 0; i < 2; ++i) {
+        uint8 *format = audio + 48 + i * 32;
+        uint8 *entry = audio + 128 + i * 72;
+        PortWriteU32LE(format, 13);
+        PortWriteU32LE(format + 4, i ? 600 : 2400);
+        PortWriteU32LE(format + 8, i ? 1 : 2);
+        PortWriteU32LE(format + 12, i ? 22050 : 44100);
+        PortWriteU32LE(format + 16, 16);
+        SDL_memcpy(format + 20, i ? "radio.wav" : "music.wav", 9);
+        PortWriteU32LE(entry + 8, 4096);
+        PortWriteU32LE(entry + 16, i ? 1200 : 4800);
+        PortWriteU32LE(entry + 24, format - audio);
+        PortWriteU32LE(entry + 32, 20);
+        PortWriteU32LE(entry + 40, 9);
+        PortWriteU32LE(entry + 48, format + 20 - audio);
+        PortWriteU32LE(entry + 56, i ? 4 : 0);
+        PortWriteU32LE(entry + 64, i + 1);
+    }
+    SDL_memcpy(audio + 4096, "LIP ", 4);
+    PortWriteU16LE(audio + 4104, 1);
+    for (uint32 i = 0; i < 3000; ++i) {
+        const uint16 sample = i % 5 == 4 ? 0xfffe : i - i / 5;
+        audio[8192 + 2 * i] = sample >> 8;
+        audio[8193 + 2 * i] = static_cast<uint8>(sample);
+    }
+    WriteXboxFile(image, offset, audio, sizeof(audio));
+}
+
+static void TestXboxStreams() {
+    CHECK(PcStreamsInstall("XBox2_Eng.str") && PcStreamsNative());
+    int16 samples[2400] = {};
+    bool end = false;
+    const SPcStreamEntry *music = PcStreamsFind(4096, 2, 44100);
+    SPcStreamReader *reader = PcStreamOpen(music);
+    CHECK(reader && PcStreamRead(reader, samples, 1200, &end) == 1200 && end);
+    CHECK(samples[0] == 0 && samples[1] == 1 && samples[1638] == 1638 && samples[2399] == 2399);
+    PcStreamClose(reader);
+    const SPcStreamEntry *radio = PcStreamsFind(4096, 1, 22050);
+    reader = PcStreamOpen(radio);
+    CHECK(reader && PcStreamRead(reader, samples, 600, &end) == 600 && end);
+    CHECK(samples[0] == -2 && samples[599] == -2);
+    CHECK(radio && PcStreamReadLipBlock(*radio, 0, 0, samples) && !SDL_memcmp(samples, "LIP ", 4));
+    PcStreamClose(reader);
+    PcStreamsShutdown();
+}
+
 static void TestXbox360(uint64 partition) {
     char path[USER_FILE_MAX_PATH];
     ScratchPath("Hitman - Blood Money (World).iso", path, sizeof(path));
@@ -424,7 +480,7 @@ static void TestXbox360(uint64 partition) {
     WriteXboxFile(image, partition + 39 * 2048 + 24, "\1\2\3\4\5\6\7\10", 8);
     WriteXboxFile(image, partition + 40 * 2048, "\5\6\7\10", 4);
     WriteXboxFile(image, partition + 41 * 2048, "\3\4\5\6", 4);
-    WriteXboxFile(image, partition + 42 * 2048, "IOISNDSTREAM", 12);
+    WriteXboxStreams(image, partition + 42 * 2048);
     WriteXboxFile(image, partition + 42 * 2048 + 256000000 - 2, "\1\2", 2);
     SDL_CloseIO(image);
 
@@ -432,6 +488,7 @@ static void TestXbox360(uint64 partition) {
     CHECK(SettingsDetectPcInstallInDir(s_szScratch));
     CHECK(Xbox360Source(Settings().szPcInstallPath));
     CHECK(DiscOpen(path) && DiscIsPcInstall() && DiscIsXbox360());
+    TestXboxStreams();
     CHECK(SDL_strcmp(PcZipRoot(path), path) == 0);
     SDiscFile file = {};
     uint8 data[2 * DISC_SECTOR_SIZE] = {};
@@ -477,6 +534,30 @@ static void TestXbox360(uint64 partition) {
     CHECK(data[2046] == 2 && data[2047] == 1 && data[2048] == 4 && data[2049] == 3);
     CHECK(DiscReadSectors(file.lSector + 9 * 125000, 1, data));
     CHECK(data[0] == 4 && data[1] == 3 && data[2] == 6 && data[3] == 5 && data[4] == 0);
+
+    uint8 headers[16 + 52 + 60 + 64] = {};
+    uint8 *song = headers + 16;
+    uint8 *radio = song + 52;
+    uint8 *next = radio + 60;
+    song[11] = 0x82;
+    radio[11] = 1;
+    PortWriteU32BE(song + 12, 44100);
+    PortWriteU32BE(radio + 12, 11025);
+    PortWriteU32BE(next + 32, 2304000000u);
+    Xbox360WaveHeaders(headers, sizeof(headers));
+    CHECK(!song[11] && PortReadU32LE(song + 12) == 44100);
+    CHECK(!radio[11] && PortReadU32LE(radio + 12) == 11025);
+    CHECK(PortReadU32LE(next + 32) == 2304000000u);
+
+    SDL_IOStream *raw = SDL_IOFromFile(path, "rb");
+    CHECK(raw);
+    CHECK(DiscReadXboxAudio(raw, 256000000 - 2, data, 6) == 6);
+    CHECK(!SDL_memcmp(data, "\1\2\3\4\5\6", 6));
+    CHECK(DiscReadXboxAudio(raw, 2304000000u, data, 6) == 4);
+    CHECK(!SDL_memcmp(data, "\3\4\5\6", 4));
+    CHECK(DiscReadXboxAudio(raw, 2304000004u, data, 2) == 0);
+    if (raw)
+        SDL_CloseIO(raw);
     DiscClose();
     PcZipClose();
 

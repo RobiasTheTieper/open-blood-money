@@ -79,6 +79,7 @@ char s_szSysPcFile[260];
 // The engine's own stream file is the PC container (PC scene data): the PC
 // index is sorted by offset and there is no PS2 index.
 bool s_bNative;
+bool s_bXbox;
 char s_szInstalledFor[260];
 bool s_bInstallTried;
 
@@ -108,6 +109,8 @@ bool ReadPs2At(void *pContext, uint64 lOffset, void *pBuffer, uint32 lSize)
 bool ReadHostAt(void *pContext, uint64 lOffset, void *pBuffer, uint32 lSize)
 {
     SDL_IOStream *pFile = static_cast<SDL_IOStream *>(pContext);
+    if (s_bXbox)
+        return DiscReadXboxAudio(pFile, lOffset, pBuffer, lSize) == lSize;
     if (SDL_SeekIO(pFile, static_cast<Sint64>(lOffset), SDL_IO_SEEK_SET) < 0)
         return false;
     return SDL_ReadIO(pFile, pBuffer, lSize) == lSize;
@@ -116,6 +119,8 @@ bool ReadHostAt(void *pContext, uint64 lOffset, void *pBuffer, uint32 lSize)
 // Up to lSize bytes of the PC container at lOffset; fewer at its end.
 size_t ReadPcData(uint64 lOffset, void *pBuffer, uint32 lSize)
 {
+    if (s_bXbox)
+        return DiscReadXboxAudio(s_pPcFile, lOffset, pBuffer, lSize);
     if (s_pPcFile) {
         if (SDL_SeekIO(s_pPcFile, static_cast<Sint64>(lOffset), SDL_IO_SEEK_SET) < 0)
             return 0;
@@ -205,9 +210,16 @@ bool ReadIndex(FReadAt pfnRead, void *pContext, SStreamIndex *pIndex)
         if (lFormatSize >= 5 * 4 && lFormat + lFormatSize <= lMetaSize) {
             const uint8 *pRecord = pMeta + lFormat;
             Entry.lCodec = PortReadU32LE(pRecord);
-            Entry.lChannels = PortReadU32LE(pRecord + 8);
+            Entry.lSourceChannels = PortReadU32LE(pRecord + 8);
+            Entry.lChannels = Entry.lSourceChannels;
             Entry.lRate = PortReadU32LE(pRecord + 12);
             Entry.lFrames = Entry.lChannels ? PortReadU32LE(pRecord + 4) / Entry.lChannels : 0;
+            if (s_bXbox && Entry.lCodec == PC_STREAM_CODEC_XBOX_PCM16 && Entry.lChannels) {
+                Entry.bSecondary = PortReadU32LE(pEntry + 0x40) == 2;
+                Entry.lFrames = static_cast<uint32>(SDL_min(Entry.lFrames, Entry.lSize / 2 / Entry.lChannels));
+                if (Entry.lSourceChannels == 6)
+                    Entry.lChannels = 2;
+            }
         }
         pIndex->ppSorted[i] = &Entry;
     }
@@ -267,6 +279,8 @@ bool IsPlayable(const SPcStreamEntry *pEntry)
         pEntry->lRate < 1000 || pEntry->lRate > MAX_STREAM_RATE)
         return false;
     switch (pEntry->lCodec) {
+    case PC_STREAM_CODEC_XBOX_PCM16:
+        return s_bXbox;
     case PC_STREAM_CODEC_PCM16:
         return true;
     case PC_STREAM_CODEC_IMA_ADPCM:
@@ -300,6 +314,10 @@ struct SPcStreamReader {
     uint64 lRawOffset;
     uint64 lAudioLeft;
     uint32 lBlockIndex;
+    uint32 lPairPos;
+    SDL_AudioStream *pDownmix;
+    uint32 lPending;
+    int16 aPending[6];
     int16 aCarry[CARRY_FRAMES * 2];
     uint32 lCarryPos;
     uint32 lCarryFrames;
@@ -329,7 +347,7 @@ uint32 DecodeImaBlock(const uint8 *pBlock, uint32 lBytes, int16 *pOut)
 // audio blocks, so the reader walks past the LIP blocks it skips.
 bool IsLipBlock(const SPcStreamEntry *pEntry, uint32 lBlockIndex)
 {
-    if (!pEntry->bLip)
+    if (!pEntry->bLip && !pEntry->bPartnerLip)
         return false;
     if (lBlockIndex == 0)
         return true;
@@ -375,7 +393,30 @@ bool FillCarryFromBlocks(SPcStreamReader *pReader)
         return false;
     const SPcStreamEntry *pEntry = pReader->pEntry;
     uint32 lFrames = 0;
-    if (pEntry->lCodec == PC_STREAM_CODEC_IMA_ADPCM) {
+    if (pEntry->lCodec == PC_STREAM_CODEC_XBOX_PCM16) {
+        uint32 count = pReader->lPending;
+        SDL_memcpy(pReader->aCarry, pReader->aPending, count * sizeof(int16));
+        for (uint32 i = 0; i + 1 < lBytes; i += 2) {
+            if (pEntry->lPairWidth) {
+                const bool secondary = ++pReader->lPairPos == pEntry->lPairWidth;
+                if (secondary)
+                    pReader->lPairPos = 0;
+                if (secondary != pEntry->bSecondary)
+                    continue;
+            }
+            pReader->aCarry[count++] = static_cast<int16>((pBlock[i] << 8) | pBlock[i + 1]);
+        }
+        lFrames = count / pEntry->lSourceChannels;
+        pReader->lPending = count % pEntry->lSourceChannels;
+        SDL_memcpy(pReader->aPending, pReader->aCarry + count - pReader->lPending, pReader->lPending * sizeof(int16));
+        if (pReader->pDownmix && lFrames) {
+            const int input = lFrames * pEntry->lSourceChannels * sizeof(int16);
+            const int output = lFrames * pEntry->lChannels * sizeof(int16);
+            if (!SDL_PutAudioStreamData(pReader->pDownmix, pReader->aCarry, input) ||
+                SDL_GetAudioStreamData(pReader->pDownmix, pReader->aCarry, output) != output)
+                return false;
+        }
+    } else if (pEntry->lCodec == PC_STREAM_CODEC_IMA_ADPCM) {
         // A 0x1000-byte block holds four IMA blocks; the last one of the
         // entry may be short.
         for (uint32 lPos = 0; lPos < lBytes; lPos += IMA_BLOCK_SIZE) {
@@ -587,6 +628,35 @@ bool IsPcStreamName(const char *pszStreamFile)
     return SDL_strncasecmp(pszBase, "pc_eng.str", 10) == 0 && (pszBase[10] == 0 || pszBase[10] == ';');
 }
 
+static void PairXboxStreams()
+{
+    for (uint32 i = 0; i < s_PcIndex.lCount;) {
+        const uint64 offset = s_PcIndex.ppSorted[i]->lOffset;
+        SPcStreamEntry *primary = nullptr, *secondary = nullptr;
+        while (i < s_PcIndex.lCount && s_PcIndex.ppSorted[i]->lOffset == offset) {
+            SPcStreamEntry *entry = s_PcIndex.ppSorted[i++];
+            if (entry->lCodec != PC_STREAM_CODEC_XBOX_PCM16)
+                continue;
+            if (entry->bSecondary)
+                secondary = entry;
+            else
+                primary = entry;
+        }
+        if (!primary || !secondary || !secondary->lSize || primary->lSize > UINT32_MAX ||
+            secondary->lSize > primary->lSize || primary->lSize % secondary->lSize)
+            continue;
+        const uint64 samples = primary->lSize / secondary->lSize;
+        if (samples > 8 || secondary->lChannels != 1)
+            continue;
+        primary->lPairWidth = secondary->lPairWidth = static_cast<uint32>(samples + 1);
+        primary->lSize += secondary->lSize;
+        secondary->lSize = primary->lSize;
+        primary->bPartnerLip = secondary->bLip;
+        secondary->bPartnerLip = primary->bLip;
+        primary->lLipSpacing = secondary->lLipSpacing = SDL_max(primary->lLipSpacing, secondary->lLipSpacing);
+    }
+}
+
 // The engine's stream file is the PC container: the scene data is the PC's,
 // and every streamed wave header names a PC entry by its offset. The file is
 // read on the host when the PC install has it (one handle, 64-bit offsets),
@@ -595,7 +665,9 @@ bool InstallNative(const char *pszStreamFile, const uint8 *pHeader)
 {
     s_bNative = true;
     char szPcFile[SETTINGS_PATH_MAX + 32];
-    if (SettingsPcInstall()[0] && FindPcStreamFile(szPcFile, sizeof(szPcFile))) {
+    if (s_bXbox) {
+        s_pPcFile = SDL_IOFromFile(DiscDirectory(), "rb");
+    } else if (SettingsPcInstall()[0] && FindPcStreamFile(szPcFile, sizeof(szPcFile))) {
         s_pPcFile = SDL_IOFromFile(szPcFile, "rb");
         uint8 aHostHeader[STREAM_HEADER_SIZE];
         if (s_pPcFile && (!ReadHostAt(s_pPcFile, 0, aHostHeader, sizeof(aHostHeader)) || SDL_memcmp(aHostHeader, pHeader, STREAM_HEADER_SIZE) != 0)) {
@@ -604,23 +676,25 @@ bool InstallNative(const char *pszStreamFile, const uint8 *pHeader)
             s_pPcFile = 0;
         }
     }
-    if (!s_pPcFile)
+    if (!s_pPcFile && !s_bXbox)
         SDL_strlcpy(s_szSysPcFile, pszStreamFile, sizeof(s_szSysPcFile));
     const bool bRead = s_pPcFile ? ReadIndex(ReadHostAt, s_pPcFile, &s_PcIndex)
-                                 : ReadIndex(ReadPs2At, s_szSysPcFile, &s_PcIndex);
+                                 : !s_bXbox && ReadIndex(ReadPs2At, s_szSysPcFile, &s_PcIndex);
     if (!bRead) {
         SDL_Log("pc audio: cannot read the stream index of %s", pszStreamFile);
         PcStreamsShutdown();
         return false;
     }
     SDL_qsort(s_PcIndex.ppSorted, s_PcIndex.lCount, sizeof(SPcStreamEntry *), CompareByOffset);
+    if (s_bXbox)
+        PairXboxStreams();
     uint32 lPlayable = 0;
     for (uint32 i = 0; i != s_PcIndex.lCount; i++) {
         if (IsPlayable(&s_PcIndex.pEntries[i]))
             lPlayable++;
     }
-    SDL_Log("pc audio: %s is the PC stream container (%s), %u entries, %u playable by this build", pszStreamFile,
-        s_pPcFile ? "read on the host" : "read through the file system", s_PcIndex.lCount, lPlayable);
+    SDL_Log("audio: %s (%s), %u entries, %u playable by this build", pszStreamFile,
+        s_bXbox ? "Xbox 360 ISO" : s_pPcFile ? "read on the host" : "read through the file system", s_PcIndex.lCount, lPlayable);
     return true;
 }
 
@@ -636,8 +710,10 @@ bool PcStreamsInstall(const char *pszStreamFile)
     PcStreamsShutdown();
     s_bInstallTried = true;
     SDL_strlcpy(s_szInstalledFor, pszStreamFile, sizeof(s_szInstalledFor));
-    if (SDL_strcasecmp(PortBaseName(pszStreamFile), "XBox2_Eng.str") == 0)
-        return false;
+    if (DiscIsXbox360() && SDL_strcasecmp(PortBaseName(pszStreamFile), "XBox2_Eng.str") == 0) {
+        s_bXbox = true;
+        return InstallNative(pszStreamFile, nullptr);
+    }
     // Which container the engine installed decides the mode, not a setting:
     // the PS2 SND names PS2_Eng.str, the PC SND pc_Eng.str.
     uint8 aHeader[STREAM_HEADER_SIZE];
@@ -709,6 +785,7 @@ void PcStreamsShutdown()
     }
     s_szSysPcFile[0] = 0;
     s_bNative = false;
+    s_bXbox = false;
     s_bInstallTried = false;
     s_szInstalledFor[0] = 0;
 }
@@ -728,7 +805,7 @@ const SPcStreamEntry *PcStreamsFind(uint32 lOffset, uint32 lChannels, uint32 lRa
             const SPcStreamEntry *pEntry = s_PcIndex.ppSorted[i];
             if (pszName && SDL_strcasecmp(pEntry->pszName, pszName) == 0)
                 return IsPlayable(pEntry) ? pEntry : 0;
-            if (!pBest && HasWavSuffix(pEntry->pszName) && pEntry->lChannels == lChannels && pEntry->lRate == lRate)
+            if (!pBest && HasWavSuffix(pEntry->pszName) && pEntry->lSourceChannels == lChannels && pEntry->lRate == lRate)
                 pBest = pEntry;
         }
         return pBest && IsPlayable(pBest) ? pBest : 0;
@@ -790,6 +867,15 @@ SPcStreamReader *PcStreamOpen(const SPcStreamEntry *pEntry)
         return 0;
     pReader->pEntry = pEntry;
     pReader->lAudioLeft = pEntry->lSize;
+    if (pEntry->lSourceChannels != pEntry->lChannels) {
+        const SDL_AudioSpec source = { SDL_AUDIO_S16, static_cast<int>(pEntry->lSourceChannels), static_cast<int>(pEntry->lRate) };
+        const SDL_AudioSpec output = { SDL_AUDIO_S16, static_cast<int>(pEntry->lChannels), source.freq };
+        pReader->pDownmix = SDL_CreateAudioStream(&source, &output);
+        if (!pReader->pDownmix) {
+            PcStreamClose(pReader);
+            return 0;
+        }
+    }
 #if defined(OPENBLOOD_HAVE_FFMPEG)
     if (pEntry->lCodec == PC_STREAM_CODEC_VORBIS) {
         if (!OpenVorbis(pReader)) {
@@ -848,5 +934,7 @@ void PcStreamClose(SPcStreamReader *pReader)
     CloseVorbis(pReader);
 #endif
     SDL_free(pReader->pRaw);
+    if (pReader->pDownmix)
+        SDL_DestroyAudioStream(pReader->pDownmix);
     SDL_free(pReader);
 }
