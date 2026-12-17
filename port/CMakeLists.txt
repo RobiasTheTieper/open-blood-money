@@ -106,7 +106,11 @@ file(GLOB OB_ASTCENC_SOURCES "${OB_ASTCENC_DIR}/astcenc_*.cpp")
 # which the platform code is built without.
 add_library(openblood_astcenc STATIC ${OB_ASTCENC_SOURCES} astcwrap/astcwrap.cpp)
 target_include_directories(openblood_astcenc SYSTEM PUBLIC "${OB_ASTCENC_DIR}")
-target_compile_options(openblood_astcenc PRIVATE -w -O2 -std=c++14 ${OB_PREFIX_MAP_FLAGS})
+target_include_directories(openblood_astcenc PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+# The texture worker runs alongside the game. Redirect allocations in every
+# encoder translation unit, including its C++ standard library templates.
+target_compile_options(openblood_astcenc PRIVATE -w -O2 -std=c++14 -fno-sized-deallocation
+    -include "${CMAKE_CURRENT_SOURCE_DIR}/astcwrap/astcheap.h" ${OB_PREFIX_MAP_FLAGS})
 
 function(ob_json_list output key)
     string(JSON count LENGTH "${OB_PORT_JSON}" ${key})
@@ -228,6 +232,12 @@ if(OB_NODE_EXECUTABLE)
 endif()
 add_test(NAME openblood_override_test
     COMMAND "${Python3_EXECUTABLE}" -I "${OB_ROOT}/tools/port/check_overrides.py")
+add_executable(openblood_astc_heap_test "${OB_ROOT}/tools/port/tests/astc_heap_test.cpp")
+target_include_directories(openblood_astc_heap_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(openblood_astc_heap_test PRIVATE -std=c++14 -fno-sized-deallocation)
+target_link_libraries(openblood_astc_heap_test PRIVATE openblood_astcenc)
+add_test(NAME openblood_astc_heap_test COMMAND openblood_astc_heap_test)
+
 ob_game_sources(OB_ASM_SOURCES
     engine/drawing/old/_ps2/BoneMatFixPS2.cpp
     engine/drawing/old/_ps2/BoneParentMatPS2.cpp

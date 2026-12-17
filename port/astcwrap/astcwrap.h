@@ -14,19 +14,19 @@
 extern "C" {
 #endif
 
-struct SAstcCoder;
+typedef struct astcenc_context SAstcCoder;
 
 // A coder that compresses (and decompresses), or only decompresses; 0 if it
 // could not be made.
-struct SAstcCoder *AstcCoderCreate(int bDecompressOnly);
-void AstcCoderFree(struct SAstcCoder *pCoder);
+SAstcCoder *AstcCoderCreate(int bDecompressOnly);
+void AstcCoderFree(SAstcCoder *pCoder);
 // Compresses a lWidth x lHeight RGBA8 image into pOut (lOutSize bytes: 16 for
 // each 4 x 4 block). Nonzero on success.
-int AstcCompress(struct SAstcCoder *pCoder, const uint8_t *pPixels, uint32_t lWidth, uint32_t lHeight, uint8_t *pOut, size_t lOutSize);
+int AstcCompress(SAstcCoder *pCoder, const uint8_t *pPixels, uint32_t lWidth, uint32_t lHeight, uint8_t *pOut, size_t lOutSize);
 // Makes a Compress on another thread return early (it then fails).
-void AstcCancel(struct SAstcCoder *pCoder);
+void AstcCancel(SAstcCoder *pCoder);
 // Decompresses lSize bytes of blocks into a lWidth x lHeight RGBA8 image.
-int AstcDecompress(struct SAstcCoder *pCoder, const uint8_t *pData, size_t lSize, uint32_t lWidth, uint32_t lHeight, uint8_t *pPixels);
+int AstcDecompress(SAstcCoder *pCoder, const uint8_t *pData, size_t lSize, uint32_t lWidth, uint32_t lHeight, uint8_t *pPixels);
 
 #ifdef __cplusplus
 }
