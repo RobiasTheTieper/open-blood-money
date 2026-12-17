@@ -1,6 +1,7 @@
 #include "engine/system/_sdl/pcdata/pcdata.h"
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/system/_sdl/pcdata/pcanimations.h"
+#include "engine/system/_sdl/pcdata/pchdfonts.h"
 #include "engine/system/_sdl/pcdata/pctexture.h"
 #include "engine/system/_sdl/pcdata/pcmaterials.h"
 #include "engine/system/_sdl/pcdata/pcprims.h"
@@ -10,8 +11,10 @@
 #include "engine/system/_sdl/pcdata/pcpadbindings.h"
 #include "engine/system/_sdl/pcdata/pcmenus.h"
 #include "engine/system/_sdl/portbytes.h"
+#include "engine/system/_sdl/portstring.h"
 #include "engine/audio/soundengine/_sdl/roomeffectsdl.h"
 #include "engine/system/_sdl/disc.h"
+#include "engine/system/_sdl/xbox360.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/zstdlib/filesystem.h"
 #include "openblood/crt.h"
@@ -116,7 +119,7 @@ static bool ConvertTextures(const uint8 *pData, size_t lSize, PcReadSibling pRea
 {
     SPcTexturesReport Report;
     SDL_zero(Report);
-    if (PcConvertTextures(pData, lSize, ppOut, plOut, &Report)) {
+    if (PcConvertTextures(pData, lSize, ppOut, plOut, &Report, PcHdFontPages())) {
         size_t lMatSize = 0;
         uint8 *pMat = pRead(pContext, "MAT", &lMatSize);
         if (pMat) {
@@ -522,6 +525,8 @@ bool PcDataConvertLevel(const char *pszDirectory)
 static SPcCacheEntry s_aCache[PC_CACHE_ENTRIES];
 static uint32 s_lCacheAge;
 static SDL_Mutex *s_pCacheMutex;
+static IOLegacyFilesystem_t *s_pXboxOwner;
+static SZipArchive *s_pXboxArchive;
 
 bool PcDataActive()
 {
@@ -552,12 +557,15 @@ void PcDataStart(const char *pszSource)
     // pc_shading: the PC material terms in the converted prims
     // (pcmaterialfx.h); read once, so the prim and collision conversions agree.
     PcPrimsSetPcShading(S.bPcShading);
-    SDL_Log("pc data: playing from the PC installation at %s", pszSource);
+    PcHdFontsLoad(Xbox360Source(pszSource) ? "" : S.szHdFontsPath);
+    SDL_Log("Playing from %s at %s", Xbox360Source(pszSource) ? "Xbox 360 disc" : "PC installation", pszSource);
 }
 
 const char *PcDataSaveFolder()
 {
-    return PcDataActive() ? "pc/" : "";
+    if (!PcDataActive())
+        return "";
+    return Xbox360Source(Settings().szPcInstallPath) ? "xbox360/" : "pc/";
 }
 
 static const char *Extension(const char *pszName)
@@ -579,6 +587,25 @@ static uint8 *ReadMember(IOLegacyFilesystem_t *pFs, const char *pszName, size_t 
     const long int lSize = pFs->GetSize(pszName);
     if (lSize <= 0)
         return 0;
+    if (DiscIsXbox360() && Xbox360SceneMember(pszName)) {
+        if (pFs != s_pXboxOwner) {
+            ZipArchiveClose(s_pXboxArchive);
+            s_pXboxArchive = DiscOpenArchive(static_cast<IOFilesystem_t *>(pFs)->fsName);
+            s_pXboxOwner = pFs;
+        }
+        const char *name = PortBaseName(pszName);
+        int32 index = ZipArchiveFindSuffix(s_pXboxArchive, name[0] == '*' ? name + 1 : name);
+        if (index < 0)
+            return nullptr;
+        void *bytes = ZipArchiveRead(s_pXboxArchive, index, plSize);
+        if (!bytes)
+            return nullptr;
+        uint8 *data = static_cast<uint8 *>(malloc(*plSize));
+        if (data)
+            memcpy(data, bytes, *plSize);
+        SDL_free(bytes);
+        return data;
+    }
     uint8 *pData = static_cast<uint8 *>(malloc(static_cast<size_t>(lSize)));
     if (!pData)
         return 0;
@@ -643,8 +670,12 @@ const uint8 *PcDataMember(IOLegacyFilesystem_t *pFs, const char *pszName, size_t
     uint32 lConverter = 0;
     while (lConverter < SDL_arraysize(s_aConverters) && SDL_strcasecmp(s_aConverters[lConverter].pszExtension, pszExtension) != 0)
         lConverter++;
-    if (lConverter == SDL_arraysize(s_aConverters))
+    if (lConverter == SDL_arraysize(s_aConverters)) {
+        static const SPcConverter xbox = { nullptr, nullptr };
+        if (DiscIsXbox360() && Xbox360SceneMember(pszName))
+            return ConvertedMember(pFs, pszName, xbox, plSize);
         return 0;
+    }
     return ConvertedMember(pFs, pszName, s_aConverters[lConverter], plSize);
 }
 
@@ -660,7 +691,10 @@ static const uint8 *ConvertedMember(IOLegacyFilesystem_t *pFs, const char *pszNa
         uint8 *pRaw = ReadMember(pFs, pszName, &lRawSize);
         uint8 *pOut = 0;
         size_t lOutSize = 0;
-        if (pRaw) {
+        if (pRaw && !Converter.pConvert) {
+            pOut = pRaw;
+            lOutSize = lRawSize;
+        } else if (pRaw) {
             SPcSiblingContext Context = { pFs, pszName };
             const uint64 lStart = SDL_GetTicksNS();
             if (Converter.pConvert(pRaw, lRawSize, ReadSibling, &Context, &pOut, &lOutSize))
@@ -668,7 +702,12 @@ static const uint8 *ConvertedMember(IOLegacyFilesystem_t *pFs, const char *pszNa
                     static_cast<uint32>(lOutSize), (SDL_GetTicksNS() - lStart) / 1e6);
             else
                 SDL_Log("pc data: cannot convert %s; the member is used as it is", pszName);
-            free(pRaw);
+            if (!pOut && DiscIsXbox360()) {
+                pOut = pRaw;
+                lOutSize = lRawSize;
+            } else {
+                free(pRaw);
+            }
         }
         if (pOut) {
             pEntry = CacheSlot();
@@ -704,6 +743,11 @@ void PcDataReleaseMember(IOLegacyFilesystem_t *pFs, const char *pszName)
 void PcDataReleaseArchive(IOLegacyFilesystem_t *pFs)
 {
     SDL_LockMutex(s_pCacheMutex);
+    if (!pFs || pFs == s_pXboxOwner) {
+        ZipArchiveClose(s_pXboxArchive);
+        s_pXboxArchive = nullptr;
+        s_pXboxOwner = nullptr;
+    }
     for (uint32 i = 0; i < PC_CACHE_ENTRIES; i++) {
         if (s_aCache[i].pData && (!pFs || s_aCache[i].pFs == pFs)) {
             free(s_aCache[i].pData);

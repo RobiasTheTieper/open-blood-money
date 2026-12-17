@@ -14,6 +14,7 @@
 #include "engine/mods/_sdl/modzip.h"
 #include "engine/system/_sdl/disc.h"
 #include "engine/system/_sdl/pczip.h"
+#include "engine/system/_sdl/portbytes.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/userfiles.h"
 #include "hitman3/levelcontrol/levellinking.h"
@@ -228,16 +229,17 @@ struct SZipSpec {
     uint32 lDeclaredOffset;
     // Added to the local header's extra-field length (pushes the data out).
     uint16 lLocalExtraLie;
+    uint32 lBinarySize = 0;
 };
 
-static void Deflate(const char *pszData, SBytes *pOut) {
+static void Deflate(const char *pszData, uint32 size, SBytes *pOut) {
     z_stream Zs;
     SDL_zero(Zs);
     SDL_assert_always(deflateInit2(&Zs, Z_BEST_COMPRESSION, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY) == Z_OK);
-    const uLong lBound = deflateBound(&Zs, static_cast<uLong>(SDL_strlen(pszData)));
+    const uLong lBound = deflateBound(&Zs, size);
     uint8 *pTmp = static_cast<uint8 *>(SDL_malloc(lBound));
     Zs.next_in = reinterpret_cast<Bytef *>(const_cast<char *>(pszData));
-    Zs.avail_in = static_cast<uInt>(SDL_strlen(pszData));
+    Zs.avail_in = size;
     Zs.next_out = pTmp;
     Zs.avail_out = static_cast<uInt>(lBound);
     SDL_assert_always(deflate(&Zs, Z_FINISH) == Z_STREAM_END);
@@ -254,9 +256,9 @@ static void BuildZip(const SZipSpec *pSpecs, int32 lCount, SBytes *pZip, bool bZ
         const SZipSpec &S = pSpecs[i];
         SBytes Data;
         SDL_zero(Data);
-        const uint32 lRawSize = static_cast<uint32>(SDL_strlen(S.pszData));
+        const uint32 lRawSize = S.lBinarySize ? S.lBinarySize : static_cast<uint32>(SDL_strlen(S.pszData));
         if (S.bDeflate)
-            Deflate(S.pszData, &Data);
+            Deflate(S.pszData, lRawSize, &Data);
         else
             BytesAppend(&Data, S.pszData, lRawSize);
         const uint32 lCrc = static_cast<uint32>(crc32(0, reinterpret_cast<const Bytef *>(S.pszData), lRawSize));
@@ -340,6 +342,176 @@ static SModPackage *OpenZip(const char *pszName, const SZipSpec *pSpecs, int32 l
 static void CountPcScene(void *pUserData, const char *pszName, bool bDirectory) {
     if (bDirectory && SDL_strcasecmp(pszName, "HideOut") == 0)
         ++*static_cast<int *>(pUserData);
+}
+
+static void XboxNode(uint8 *directory, uint16 index, const char *name, uint32 sector, uint32 size, bool folder = false) {
+    if (index)
+        PortWriteU16LE(directory + (index - 1) * 64 + 2, index * 16);
+    uint8 *p = directory + index * 64;
+    PortWriteU32LE(p + 4, sector);
+    PortWriteU32LE(p + 8, size);
+    p[12] = folder ? 16 : 0;
+    p[13] = SDL_strlen(name);
+    SDL_memcpy(p + 14, name, p[13]);
+}
+
+static void WriteXboxFile(SDL_IOStream *image, uint64 offset, const void *data, size_t size) {
+    CHECK(SDL_SeekIO(image, offset, SDL_IO_SEEK_SET) == static_cast<Sint64>(offset));
+    CHECK(SDL_WriteIO(image, data, size) == size);
+}
+
+static void TestXbox360(uint64 partition) {
+    char path[USER_FILE_MAX_PATH];
+    ScratchPath("Hitman - Blood Money (World).iso", path, sizeof(path));
+    SDL_IOStream *image = SDL_IOFromFile(path, "wb");
+    CHECK(image);
+    if (!image)
+        return;
+
+    uint8 animation[28] = {};
+    PortWriteU32LE(animation + 16, 8);
+    PortWriteU32LE(animation + 20, 12);
+    PortWriteU32BE(animation + 24, 123);
+    uint8 texture[256 + 2 * 8192] = {};
+    PortWriteU32BE(texture, 256);
+    PortWriteU32BE(texture + 4, 256 + 8192);
+    PortWriteU32BE(texture + 256, 16);
+    SDL_memcpy(texture + 20, "DXT1", 4);
+    PortWriteU32BE(texture + 36, 2);
+    SDL_memcpy(texture + 52, "A\0\0\0\0\4abcd\0\0\0\2ef", 16);
+    SZipSpec entries[] = {
+        { "scene.loc", "fixture", true },
+        { "scene.anm", reinterpret_cast<const char *>(animation), true },
+        { "scene.tex", reinterpret_cast<const char *>(texture), true },
+        { "truncated.anm", "invalid animation chunk", false },
+    };
+    entries[1].lBinarySize = sizeof(animation);
+    entries[2].lBinarySize = sizeof(texture);
+    SBytes zip;
+    BuildZip(entries, SDL_arraysize(entries), &zip);
+    CHECK(zip.lSize <= DISC_SECTOR_SIZE);
+
+    uint8 descriptor[28] = {};
+    SDL_memcpy(descriptor, "MICROSOFT*XBOX*MEDIA", 20);
+    PortWriteU32LE(descriptor + 20, 33);
+    PortWriteU32LE(descriptor + 24, 2048);
+    uint8 root[2048] = {}, scenes[2048] = {}, mission[2048] = {};
+    XboxNode(root, 0, "default.xex", 36, 4);
+    XboxNode(root, 1, "Scenes", 34, 2048, true);
+    XboxNode(root, 2, "XBox2_Eng.str", 42, 256000000);
+    for (int i = 1; i < 10; ++i) {
+        char name[32];
+        SDL_snprintf(name, sizeof(name), "XBox2_Eng.s%02d", i);
+        XboxNode(root, i + 2, name, 41, i == 9 ? 4 : 256000000);
+    }
+    XboxNode(scenes, 0, "HitmanBloodMoney.ZIP", 37, zip.lSize);
+    XboxNode(scenes, 1, "M00", 35, 2048, true);
+    XboxNode(mission, 0, "M00_main.ZIP", 37, zip.lSize);
+    XboxNode(mission, 1, "M00_main.WAV", 38, 20);
+    XboxNode(mission, 2, "M00_main.WHD", 39, 2064);
+    WriteXboxFile(image, partition + 32 * 2048, descriptor, sizeof(descriptor));
+    WriteXboxFile(image, partition + 33 * 2048, root, sizeof(root));
+    WriteXboxFile(image, partition + 34 * 2048, scenes, sizeof(scenes));
+    WriteXboxFile(image, partition + 35 * 2048, mission, sizeof(mission));
+    WriteXboxFile(image, partition + 36 * 2048, "XEX2", 4);
+    WriteXboxFile(image, partition + 37 * 2048, zip.pData, zip.lSize);
+    CHECK(WriteScratch("audio-mod.zip", zip.pData, zip.lSize));
+    SZipArchive *memory = ZipArchiveOpenMemory(zip.pData, zip.lSize);
+    CHECK(memory && !ZipArchiveStream(memory, 0));
+    ZipArchiveClose(memory);
+    BytesFree(&zip);
+    WriteXboxFile(image, partition + 38 * 2048 + 16, "\1\2\3\4BAD", 7);
+    WriteXboxFile(image, partition + 39 * 2048 + 24, "\1\2\3\4\5\6\7\10", 8);
+    WriteXboxFile(image, partition + 40 * 2048, "\5\6\7\10", 4);
+    WriteXboxFile(image, partition + 41 * 2048, "\3\4\5\6", 4);
+    WriteXboxFile(image, partition + 42 * 2048, "IOISNDSTREAM", 12);
+    WriteXboxFile(image, partition + 42 * 2048 + 256000000 - 2, "\1\2", 2);
+    SDL_CloseIO(image);
+
+    SettingsResetAll();
+    CHECK(SettingsDetectPcInstallInDir(s_szScratch));
+    CHECK(Xbox360Source(Settings().szPcInstallPath));
+    CHECK(DiscOpen(path) && DiscIsPcInstall() && DiscIsXbox360());
+    CHECK(SDL_strcmp(PcZipRoot(path), path) == 0);
+    SDiscFile file = {};
+    uint8 data[2 * DISC_SECTOR_SIZE] = {};
+    CHECK(!DiscFind("default.xex", &file));
+    CHECK(DiscFind("cdrom0:\\SCENES\\HitmanBloodMoney.ZIP;1", &file));
+    CHECK(DiscReadSectors(file.lSector, 1, data) && data[0] == 'P' && data[1] == 'K');
+    SZipArchive *archive = DiscOpenArchive("host0:scenes/m00/m00_main.zip");
+    CHECK(archive && ZipArchiveCount(archive) == 4);
+    CHECK(!ZipArchiveStream(archive, 0));
+    // A mod voice keeps its own cursor while the game reads the disc's scene archive.
+    char modPath[USER_FILE_MAX_PATH];
+    ScratchPath("audio-mod.zip", modPath, sizeof(modPath));
+    SZipArchive *mod = ZipArchiveOpen(modPath);
+    SDL_IOStream *voice = ZipArchiveStream(mod, 0);
+    CHECK(voice && SDL_ReadIO(voice, data, 3) == 3 && !SDL_memcmp(data, "fix", 3));
+    size_t size = 0;
+    uint8 *bytes = static_cast<uint8 *>(ZipArchiveRead(archive, 0, &size));
+    CHECK(bytes && size == 7 && !SDL_memcmp(bytes, "fixture", 7));
+    SDL_free(bytes);
+    bytes = static_cast<uint8 *>(ZipArchiveRead(archive, 1, &size));
+    CHECK(bytes && size == 28 && PortReadU32LE(bytes + 16) == 8 && PortReadU32LE(bytes + 24) == 123);
+    SDL_free(bytes);
+    bytes = static_cast<uint8 *>(ZipArchiveRead(archive, 2, &size));
+    CHECK(bytes && size == sizeof(texture) && !SDL_memcmp(bytes + 52, "A\0\4\0\0\0badc\2\0\0\0fe", 16));
+    SDL_free(bytes);
+    CHECK(!ZipArchiveRead(archive, 3, &size));
+    ZipArchiveClose(archive);
+    CHECK(voice && SDL_ReadIO(voice, data, 4) == 4 && !SDL_memcmp(data, "ture", 4));
+    CHECK(voice && SDL_SeekIO(voice, 0, SDL_IO_SEEK_SET) == 0 && SDL_ReadIO(voice, data, 7) == 7 && !SDL_memcmp(data, "fixture", 7));
+    if (voice)
+        SDL_CloseIO(voice);
+    ZipArchiveClose(mod);
+    CHECK(DiscFind("Scenes/M00/M00_main.wav", &file));
+    CHECK(DiscReadSectors(file.lSector, 1, data));
+    CHECK(!SDL_memcmp(data + 16, "\2\1\4\3\0", 5));
+    CHECK(DiscFind("Scenes/M00/M00_main.whd", &file));
+    CHECK(DiscReadSectors(file.lSector, 1, data));
+    CHECK(!SDL_memcmp(data + 24, "\2\1\3\0\10\7\6\5", 8));
+    CHECK(DiscReadSectors(file.lSector + 1, 1, data));
+    CHECK(!SDL_memcmp(data, "\10\7\6\5", 4));
+    CHECK(DiscFind("XBox2_Eng.str", &file) && file.lSize == 2304000004u);
+    CHECK(DiscReadSectors(file.lSector + 125000 - 1, 2, data));
+    CHECK(data[2046] == 2 && data[2047] == 1 && data[2048] == 4 && data[2049] == 3);
+    CHECK(DiscReadSectors(file.lSector + 9 * 125000, 1, data));
+    CHECK(data[0] == 4 && data[1] == 3 && data[2] == 6 && data[3] == 5 && data[4] == 0);
+    DiscClose();
+    PcZipClose();
+
+#ifdef SDL_PLATFORM_WINDOWS
+    char nativePath[USER_FILE_MAX_PATH];
+    SDL_strlcpy(nativePath, path, sizeof(nativePath));
+    for (char *p = nativePath; *p; ++p)
+        if (*p == '/')
+            *p = '\\';
+    CHECK(DiscOpen(nativePath) && DiscIsXbox360());
+    CHECK(DiscFind("Scenes/M00/M00_main.zip", &file));
+    DiscClose();
+    PcZipClose();
+#endif
+
+    const size_t badOffsets[] = { 14, 66, 8, 2 * 64 + 8 };
+    for (size_t i = 0; i < SDL_arraysize(badOffsets); ++i) {
+        SDL_memcpy(data, root, sizeof(root));
+        size_t pos = badOffsets[i];
+        if (i == 0)
+            data[pos] = '/';
+        else if (i == 1)
+            PortWriteU16LE(data + pos, 16);
+        else
+            PortWriteU32LE(data + pos, i == 2 ? UINT32_MAX : 1);
+        image = SDL_IOFromFile(path, "r+b");
+        CHECK(image);
+        if (!image)
+            break;
+        WriteXboxFile(image, partition + 33 * 2048, data, sizeof(root));
+        SDL_CloseIO(image);
+        CHECK(!DiscOpen(path));
+        PcZipClose();
+    }
+    SDL_RemovePath(path);
 }
 
 static void TestPcZip() {
@@ -1218,6 +1390,14 @@ int main(int argc, char **argv) {
     char szUser[1024];
     ScratchPath("user", szUser, sizeof(szUser));
     SetEnv("OPENBLOOD_USER_DIR", szUser);
+    if (argc == 3 && !SDL_strcmp(argv[2], "--xbox360")) {
+        // Full disc images and a standalone game partition.
+        TestXbox360(0xfd90000);
+        TestXbox360(0x2080000);
+        TestXbox360(0);
+        SDL_Log("xbox360: %d checks, %d failures", static_cast<int>(s_lChecks), static_cast<int>(s_lFailures));
+        return s_lFailures ? 1 : 0;
+    }
     TestJson();
     TestZip();
     TestGlb();

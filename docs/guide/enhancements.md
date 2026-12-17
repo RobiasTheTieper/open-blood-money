@@ -39,6 +39,24 @@ Quick save and load are always enabled, use the active profile, and bypass the d
 | Ragdoll limit | `graphics.ragdoll_limit` | 4–32, default 4 as in the game. How many bodies fall as ragdolls at once. The game has 4; in a big shootout the rest fall in one of its canned death poses (forward or backward) and lie stiffly in it. Each ragdoll costs about 2 ms of processor time a second while it moves. |
 | Photo mode | `mods.configs.openblood.photo_mode.enabled` | F8 pauses the game and releases the camera. Move with WASD or the left stick, look with the mouse or right stick, rise with Space and descend with left Ctrl. Press F8 again to resume. |
 
+## HD fonts
+
+With an [Xbox 360 retail ISO](launcher.md#game-files-and-storage), the port uses the HD fonts on the disc automatically.
+
+With PC data on desktop, open **Settings → Files → HD fonts**.
+Choose your copy of the [2006 Xbox 360 demo](../development/xbox-360-differences.md#what-matches-in-death-of-a-showman).
+The port can read the demo ZIP directly. For faster startup, unzip it once and choose
+the long, extensionless file inside `534387DC/00080000` instead. Keep the chosen file
+in place. You don't need a retail Xbox disc or ISO.
+
+The original menus, HUD and subtitles use the higher resolution letters at every
+aspect ratio. Text keeps its PC size, spacing and line breaks. Characters missing
+from the demo still use the PC font. Button icons and the newspaper typefaces stay
+as they were. If the demo is missing or unreadable, the game uses the PC fonts.
+
+To switch back, highlight **HD fonts** and press Delete or Triangle / Y. The setting
+is `game.hd_fonts`. For one run, pass `--hd-fonts "/path/to/HitmanBloodMoneyDemo.zip"`.
+
 ## Reprisal features and HUD styles
 
 The launcher exposes each Reprisal-inspired feature separately. New installations use the original HUD and controls. Enable the features you want in **Settings**.

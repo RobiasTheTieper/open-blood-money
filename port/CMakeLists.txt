@@ -209,6 +209,16 @@ endif()
 add_library(openblood_port_engine OBJECT ${OB_PORT_ENGINE_SOURCES})
 ob_game_flags(openblood_port_engine)
 
+set(OB_XBOX_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/system/_sdl/xboxdisc.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/engine/system/_sdl/xboxscene.cpp")
+add_library(openblood_xbox OBJECT ${OB_XBOX_SOURCES})
+target_include_directories(openblood_xbox PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(openblood_xbox SYSTEM PRIVATE "${OB_ROOT}/src")
+target_compile_definitions(openblood_xbox PRIVATE ${OB_DEFINES})
+target_compile_options(openblood_xbox PRIVATE ${OB_FLAGS} ${OB_PREFIX_MAP_FLAGS} -Wall -Werror=return-type -std=gnu++14 -fno-sized-deallocation)
+target_link_libraries(openblood_xbox PRIVATE ${OB_SDL_TARGET} ZLIB::ZLIB)
+
 if(NOT ANDROID AND NOT IOS AND NOT EMSCRIPTEN)
 enable_testing()
 add_test(NAME openblood_override_test
@@ -282,9 +292,12 @@ ob_port_host_test(openblood_mod_parsers_test mod_parsers_test.cpp
         engine/system/_sdl/disc.cpp
         engine/system/_sdl/settingssdl.cpp
         engine/system/_sdl/pczip.cpp
+        $<TARGET_OBJECTS:openblood_xbox>
         engine/system/_sdl/userfiles.cpp
     LIBS openblood_minizip ZLIB::ZLIB m
     ARGS "${CMAKE_CURRENT_BINARY_DIR}/mod_parsers_test")
+add_test(NAME openblood_xbox360_test
+    COMMAND openblood_mod_parsers_test "${CMAKE_CURRENT_BINARY_DIR}/xbox360_test" --xbox360)
 
 add_test(NAME openblood_blender_addon_test
     COMMAND "${Python3_EXECUTABLE}" -m unittest tools.port.tests.blender_addon_test.CoordsAndPackagingTest
@@ -323,9 +336,23 @@ ob_port_host_test(openblood_save_settings_test save_settings_test.cpp
         engine/system/_sdl/disc.cpp
         engine/system/_sdl/settingssdl.cpp
         engine/system/_sdl/pczip.cpp
+        $<TARGET_OBJECTS:openblood_xbox>
         engine/system/_sdl/userfiles.cpp
     LIBS openblood_minizip ZLIB::ZLIB m
     ARGS "${CMAKE_CURRENT_BINARY_DIR}/save_settings_test")
+
+ob_port_host_test(openblood_hd_fonts_test pc_hd_fonts_test.cpp
+    SOURCES
+        engine/system/_sdl/pcdata/pchdfonts.cpp
+        engine/system/_sdl/pcdata/pctexture.cpp
+        engine/mods/_sdl/modjson.cpp
+        engine/mods/_sdl/modzip.cpp
+        engine/system/_sdl/disc.cpp
+        engine/system/_sdl/settingssdl.cpp
+        engine/system/_sdl/pczip.cpp
+        $<TARGET_OBJECTS:openblood_xbox>
+        engine/system/_sdl/userfiles.cpp
+    LIBS openblood_minizip ZLIB::ZLIB m)
 
 ob_port_host_test(openblood_touch_controls_test touch_controls_test.cpp
     SOURCES
@@ -334,6 +361,7 @@ ob_port_host_test(openblood_touch_controls_test touch_controls_test.cpp
         engine/system/_sdl/disc.cpp
         engine/system/_sdl/settingssdl.cpp
         engine/system/_sdl/pczip.cpp
+        $<TARGET_OBJECTS:openblood_xbox>
         engine/system/_sdl/userfiles.cpp
     LIBS openblood_minizip ZLIB::ZLIB m)
 
@@ -474,7 +502,7 @@ add_custom_command(
 # flags confined to the targets that need them.
 set(OB_WORLD_DIR "${CMAKE_CURRENT_SOURCE_DIR}/engine/mods/_sdl/world")
 file(GLOB OB_WORLD_SOURCES CONFIGURE_DEPENDS "${OB_WORLD_DIR}/*.cpp")
-list(REMOVE_ITEM OB_PLATFORM_SOURCES ${OB_WORLD_SOURCES})
+list(REMOVE_ITEM OB_PLATFORM_SOURCES ${OB_WORLD_SOURCES} ${OB_XBOX_SOURCES})
 add_library(openblood_world OBJECT ${OB_WORLD_SOURCES})
 target_include_directories(openblood_world PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_include_directories(openblood_world SYSTEM PRIVATE ${OB_GAME_INCLUDES})
@@ -618,6 +646,7 @@ endif()
 
 set(OB_LINK_OBJECTS
     $<TARGET_OBJECTS:openblood_world>
+    $<TARGET_OBJECTS:openblood_xbox>
     $<TARGET_OBJECTS:openblood_platform>
     $<TARGET_OBJECTS:openblood_port_engine>
     $<TARGET_OBJECTS:openblood_game>

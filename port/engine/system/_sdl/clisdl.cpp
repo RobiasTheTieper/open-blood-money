@@ -222,7 +222,9 @@ static void PrintHelp()
         "  --gamemode <id|campaign>     Select active gamemode for this run\n"
         "\n"
         "Config Shortcuts (also editable via --set):\n"
-        "  --pc-install <path>          --texture-pack <path>      --width <px>\n"
+        "  --pc-install <path>          PC install, PC ZIP or Xbox 360 retail ISO (desktop)\n"
+        "  --texture-pack <path>        --width <px>\n"
+        "  --hd-fonts <path>            Use the Xbox 360 demo for menu and HUD fonts\n"
         "  --height <px>                --window-mode <mode>       --fps <30..240|display>\n"
         "  --scale <0.5..4>             --ao <0..100>              --aa <off|fxaa>\n"
         "  --vsync <0|1|on|off>         --fov <60..120>            --brightness <50..150>\n"
@@ -483,6 +485,7 @@ bool CliParse(int argc, char **argv)
             const char *pszPath;
         } s_aShortcuts[] = {
             { "--pc-install", "game.pc_install" },
+            { "--hd-fonts", "game.hd_fonts" },
             { "--texture-pack", "game.texture_pack" },
             { "--reverb", "game.reverb" },
             { "--width", "display.window_width" },

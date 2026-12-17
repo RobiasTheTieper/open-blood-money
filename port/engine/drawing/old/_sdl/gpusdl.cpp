@@ -1001,8 +1001,8 @@ static void BlitPicture(SGpuSDL *pGpu, SDL_GPUTexture *pDestination, uint32 lWid
     Blit.source.w = bMovie ? s_lMovieTextureWidth : s_View.lWidth;
     Blit.source.h = bMovie ? s_lMovieTextureHeight : s_View.lHeight;
     Blit.destination.texture = pDestination;
-    // Movies are 4:3 on both discs, whatever the picture's shape.
-    PillarboxRect(lWidth, lHeight, bMovie ? ASPECT_4_3 : s_View.fDisplayAspect, &Blit.destination);
+    const float movieAspect = s_lMovieTextureWidth == 1280 && s_lMovieTextureHeight == 720 ? ASPECT_16_9 : ASPECT_4_3;
+    PillarboxRect(lWidth, lHeight, bMovie ? movieAspect : s_View.fDisplayAspect, &Blit.destination);
     Blit.load_op = SDL_GPU_LOADOP_CLEAR;
     Blit.clear_color.a = 1.0f;
     Blit.filter = SDL_GPU_FILTER_LINEAR;

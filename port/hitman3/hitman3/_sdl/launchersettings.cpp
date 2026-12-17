@@ -10,6 +10,7 @@
 #include "engine/system/_sdl/clisdl.h"
 #include "engine/drawing/_sdl/loadersequencesdl.h"
 #include "engine/system/_sdl/disc.h"
+#include "engine/system/_sdl/pczip.h"
 #include "engine/system/_sdl/portstring.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
 #include "engine/system/_sdl/userfiles.h"
@@ -527,14 +528,16 @@ static void FileRow(const char *pszLabel, const char *pszHelp, char *pszPath, in
         // Which kind of source it is, before its name.
         SDL_PathInfo Info;
         const bool bFolder = SDL_GetPathInfo(pszPath, &Info) && Info.type == SDL_PATHTYPE_DIRECTORY;
-        SDL_snprintf(szValue, sizeof(szValue), "%s: %s", bFolder ? "FOLDER" : "ZIP", pszValue);
+        SDL_snprintf(szValue, sizeof(szValue), "%s: %s", bFolder ? "FOLDER" : PortEndsWithNoCase(pszPath, ".iso") ? "ISO"
+                                                                                                                  : "ZIP",
+            pszValue);
         pszValue = szValue;
     }
     RowValue(Row, pszValue, -1.0f, false);
     ChevronRight(ImGui::GetWindowDrawList(), ValueRight(Row) - Scaled(4.0f), (Row.Min.y + Row.Max.y) * 0.5f, Scaled(6.5f),
         Row.bFocused ? COLOR_ON_RED : COLOR_MUTED, 1.7f);
     if (Row.bClicked || (Row.bFocused && s_Input.bAccept)) {
-        if (lTarget == DIALOG_PC_DATA)
+        if (lTarget == DIALOG_PC_DATA || lTarget == DIALOG_HD_FONTS)
             SelectGameFile(static_cast<EDialogTarget>(lTarget));
         else
             SelectFolder(lTarget, pszPath);
@@ -569,25 +572,34 @@ static void DrawFilesTab()
 {
     SSettingsSDL &S = Settings();
 #if !defined(SDL_PLATFORM_IOS) && !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_EMSCRIPTEN)
-    const char *pszPcHelp = "A ZIP of the Steam or retail installation, or the installation itself: choose its HitmanBloodMoney.exe. "
+    const char *pszPcHelp = "Choose a PC ZIP, HitmanBloodMoney.exe or an Xbox 360 retail ISO. "
                             "Delete or Triangle / Y clears it.";
 #else
     const char *pszPcHelp = "A ZIP of the Steam or retail installation. Delete or Triangle / Y clears it.";
 #endif
-    FileRow("PC data location", pszPcHelp, S.szPcInstallPath, DIALOG_PC_DATA);
+    FileRow("Game data location", pszPcHelp, S.szPcInstallPath, DIALOG_PC_DATA);
     const char *pszPcState = 0;
 #if defined(SDL_PLATFORM_EMSCRIPTEN)
     // The ZIP from an earlier visit that the browser did not open again.
     if (S.szPcInstallPath[0] && !WebFileKnown(S.szPcInstallPath))
         pszPcState = "CHOOSE THE ZIP AGAIN";
 #endif
-    if (!pszPcState && !PcGameAvailable())
-        pszPcState = S.szPcInstallPath[0] ? "NOT A BLOOD MONEY INSTALLATION" : "NO INSTALLATION CHOSEN";
+    if (!pszPcState && !PcGameAvailable()) {
+        if (Xbox360Source(S.szPcInstallPath))
+            pszPcState = "CHECK ENGLISH RETAIL ISO";
+        else
+            pszPcState = S.szPcInstallPath[0] ? "NOT A BLOOD MONEY INSTALLATION" : "NO INSTALLATION CHOSEN";
+    }
     if (pszPcState)
         InfoRow("", pszPcState);
     // A browser has no folders to choose: the texture pack, save and settings
     // folders are the desktop's.
 #if !defined(SDL_PLATFORM_IOS) && !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_EMSCRIPTEN)
+    if (Xbox360Source(S.szPcInstallPath))
+        InfoRow("HD fonts", "FROM DISC");
+    else
+        FileRow("HD fonts", "Choose the Xbox 360 demo package for sharper text at any aspect ratio. Delete or Triangle / Y restores the PC fonts.",
+            S.szHdFontsPath, DIALOG_HD_FONTS);
     FileRow("Texture pack", "A folder of replacement textures by scene and texture ID. Enter to choose, Delete or Triangle / Y to clear.",
         S.szTexturePackPath, DIALOG_TEXTURE_PACK);
 #endif

@@ -43,6 +43,7 @@ enum EDialogTarget {
     // The PC game data: a ZIP, or an installation folder chosen by its game
     // executable (ResolvePcDataPick).
     DIALOG_PC_DATA = 1,
+    DIALOG_HD_FONTS,
     DIALOG_TEXTURE_PACK,
     DIALOG_SAVE_FOLDER,
     DIALOG_SETTINGS_FOLDER,

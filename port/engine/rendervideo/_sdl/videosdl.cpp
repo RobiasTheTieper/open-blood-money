@@ -50,6 +50,14 @@ enum {
 
 const double MOVIE_DEFAULT_FRAME_TIME = 1.0 / 25.0;
 
+#if defined(OPENBLOOD_HAVE_FFMPEG)
+struct SMovieRange {
+    SDL_IOStream *file;
+    AVIOContext *io;
+    int64_t start, size, position;
+};
+#endif
+
 // The PS2 decoder object is only referenced through a pointer in ZPS2Video,
 // so the port can own its own state there. The name keeps the recovered field
 // unchanged while the port implementation lives in this unit.
@@ -77,6 +85,7 @@ struct ZPssDecoder {
     double dEndTime;
 
 #if defined(OPENBLOOD_HAVE_FFMPEG)
+    SMovieRange videoRange, audioRange;
     AVFormatContext *pFormat;
     AVCodecContext *pCodec;
     AVIOContext *pIo;
@@ -373,6 +382,74 @@ bool DecodeNextFrame(ZPssDecoder *pMovie)
     }
 }
 
+int ReadMovieRange(void *context, uint8 *buffer, int count)
+{
+    SMovieRange *range = static_cast<SMovieRange *>(context);
+    if (range->position == range->size)
+        return AVERROR_EOF;
+    size_t bytes = SDL_min(count, range->size - range->position);
+    size_t got = SDL_ReadIO(range->file, buffer, bytes);
+    range->position += got;
+    return got ? static_cast<int>(got) : AVERROR(EIO);
+}
+
+int64_t SeekMovieRange(void *context, int64_t offset, int mode)
+{
+    SMovieRange *range = static_cast<SMovieRange *>(context);
+    mode &= ~AVSEEK_FORCE;
+    if (mode == AVSEEK_SIZE)
+        return range->size;
+    if (mode != SEEK_SET && mode != SEEK_CUR && mode != SEEK_END)
+        return AVERROR(EINVAL);
+    int64_t base = mode == SEEK_CUR ? range->position : mode == SEEK_END ? range->size
+                                                                         : 0;
+    if (offset < -base || offset > range->size - base)
+        return AVERROR(EINVAL);
+    if (SDL_SeekIO(range->file, range->start + base + offset, SDL_IO_SEEK_SET) < 0)
+        return AVERROR(EIO);
+    range->position = base + offset;
+    return range->position;
+}
+
+bool OpenMovieFile(AVFormatContext **format, SMovieRange *range, const char *path)
+{
+    uint64 offset;
+    uint32 length;
+    const char *image = Xbox360File(path, &offset, &length);
+    if (!image)
+        return avformat_open_input(format, path, nullptr, nullptr) >= 0;
+    range->start = offset;
+    range->size = length;
+    range->file = SDL_IOFromFile(image, "rb");
+    if (!range->file || SeekMovieRange(range, 0, SEEK_SET) < 0)
+        return false;
+    *format = avformat_alloc_context();
+    if (!*format)
+        return false;
+    uint8 *buffer = static_cast<uint8 *>(av_malloc(MOVIE_READ_BLOCK));
+    if (!buffer)
+        return false;
+    range->io = avio_alloc_context(buffer, MOVIE_READ_BLOCK, 0, range, ReadMovieRange, nullptr, SeekMovieRange);
+    if (!range->io) {
+        av_free(buffer);
+        return false;
+    }
+    (*format)->pb = range->io;
+    (*format)->flags |= AVFMT_FLAG_CUSTOM_IO;
+    return avformat_open_input(format, nullptr, nullptr, nullptr) >= 0;
+}
+
+void CloseMovieRange(SMovieRange *range)
+{
+    if (range->io) {
+        av_freep(&range->io->buffer);
+        avio_context_free(&range->io);
+    }
+    if (range->file)
+        SDL_CloseIO(range->file);
+    SDL_zerop(range);
+}
+
 // Frees what the FFmpeg paths opened, leaving the file data. Init calls it
 // when a PC movie fails half-way, before it tries the PSS.
 void CloseMovieStreams(ZPssDecoder *pMovie)
@@ -402,6 +479,8 @@ void CloseMovieStreams(ZPssDecoder *pMovie)
         avcodec_free_context(&pMovie->pAudioCodec);
     if (pMovie->pAudioFormat)
         avformat_close_input(&pMovie->pAudioFormat);
+    CloseMovieRange(&pMovie->audioRange);
+    CloseMovieRange(&pMovie->videoRange);
     SDL_free(pMovie->pAudioSamples);
     pMovie->pAudioSamples = 0;
     pMovie->lAudioSamplesSize = 0;
@@ -418,7 +497,7 @@ void CloseMovieStreams(ZPssDecoder *pMovie)
 bool FindPcMovieIn(const char *pszFolder, const char *pszName, char *pszPath)
 {
     char szPattern[MOVIE_NAME_MAX];
-    SDL_snprintf(szPattern, sizeof(szPattern), "%s.bik", pszName);
+    SDL_snprintf(szPattern, sizeof(szPattern), "%s.%s", pszName, Xbox360Source(Settings().szPcInstallPath) ? "wmv" : "bik");
     return PcInstallFind(pszFolder, szPattern, pszPath, MOVIE_PATH_MAX);
 }
 
@@ -465,13 +544,13 @@ bool FindPcMovie(const char *pszPssPath, char *pszPath, bool replacement)
         if (SDL_strcmp(szShort, szName) != 0 && FindPcMovieIn(szFolder, szShort, pszPath))
             return true;
     }
-    SDL_Log("movie %s: no PC movie for \"%s\" under %s", pszPssPath, szName, pszInstall);
+    SDL_Log("movie %s: no movie for \"%s\" under %s", pszPssPath, szName, pszInstall);
     return false;
 }
 
 bool OpenPcMovie(ZPssDecoder *pMovie, const char *pszPath)
 {
-    if (avformat_open_input(&pMovie->pFormat, pszPath, 0, 0) < 0)
+    if (!OpenMovieFile(&pMovie->pFormat, &pMovie->videoRange, pszPath))
         return false;
     return OpenVideoDecoder(pMovie);
 }
@@ -480,7 +559,7 @@ bool OpenPcMovie(ZPssDecoder *pMovie, const char *pszPath)
 // without sound plays silent.
 bool OpenPcMovieAudio(ZPssDecoder *pMovie, const char *pszPath)
 {
-    if (avformat_open_input(&pMovie->pAudioFormat, pszPath, 0, 0) < 0)
+    if (!OpenMovieFile(&pMovie->pAudioFormat, &pMovie->audioRange, pszPath))
         return false;
     if (avformat_find_stream_info(pMovie->pAudioFormat, 0) < 0)
         return false;
@@ -616,7 +695,7 @@ bool InitPcMovie(ZPssDecoder *pMovie, const char *pszPssPath)
     if (!opened)
         return false;
     pMovie->bPcMovie = true;
-    SDL_Log("movie %s: PC movie %s", pszPssPath, szPath);
+    SDL_Log("movie %s: playing %s", pszPssPath, szPath);
     if (!OpenPcMovieAudio(pMovie, szPath)) {
         SDL_Log("movie %s: no decodable sound, playing silent", szPath);
         return true;

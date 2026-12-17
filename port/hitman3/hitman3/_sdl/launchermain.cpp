@@ -43,18 +43,18 @@ void DrawMainScreen()
     BeginPage(LAUNCHER_SCREEN_MAIN);
     const bool bReady = CanPlay();
     const bool bContracts = ModManagerContractsEnabled();
-    const char *pszChoose = "Choose a Blood Money PC installation first.";
+    const char *pszChoose = "Choose your Blood Money game data first.";
 
     SMainMenuItem aItems[8];
     int32 lItemCount = 0;
 
-    SDL_strlcpy(aItems[lItemCount].szLabel, bReady ? "PLAY" : "SELECT PC DATA", sizeof(aItems[0].szLabel));
+    SDL_strlcpy(aItems[lItemCount].szLabel, bReady ? "PLAY" : "SELECT GAME DATA", sizeof(aItems[0].szLabel));
     const char *pszPlayHelp = Settings().szAutoLoadProfile[0]
         ? "Load the profile selected in Settings > Gameplay and open the main menu."
         : "Start the game from the title screen, with your profile and saves.";
     aItems[lItemCount].pszHelp = bReady
         ? pszPlayHelp
-        : "Choose a ZIP of your Blood Money PC installation (or pick an install folder under Settings -> Files).";
+        : "Choose your Blood Money game data under Settings > Files.";
     aItems[lItemCount].bEnabled = true;
     aItems[lItemCount].lAction = MAIN_ACT_PLAY;
     lItemCount++;

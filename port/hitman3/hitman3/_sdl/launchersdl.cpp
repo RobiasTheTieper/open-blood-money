@@ -306,8 +306,8 @@ static void DrawFooter(const ImVec2 &Origin, const ImVec2 &Area, float fMargin, 
         pDraw->AddText(BodyFont(), fHelpSize, ImVec2(fTableLeft, fCentreY - HelpSize.y * 0.5f), COLOR_BODY, s_Page.pszHelp, 0, fHelpMaxW);
     } else if (screen == LAUNCHER_SCREEN_MAIN && !CanPlay()) {
         const char *pszWarn = Settings().szPcInstallPath[0]
-            ? "Selected source is not a Blood Money PC installation."
-            : "No Blood Money PC installation found.";
+            ? "Could not open the selected game data."
+            : "No Blood Money game data found.";
         TextAt(pDraw, BodyFont(), Scaled(16.0f), ImVec2(Origin.x + fMargin, fCentreY - Scaled(8.0f)), COLOR_RED, pszWarn);
     }
 

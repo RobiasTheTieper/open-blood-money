@@ -106,7 +106,7 @@ enum {
     MAX_CHUNK_STRIPS = 16,
     MAX_BONE_CHUNK_ELEMS = 62,
     MAX_WEIGHT_BLOCK = 352,             // largest PS2 weight block; it is unpacked below the vertices at 0x5d
-    MAX_BONE_SLOTS = 30,                // VU1 matrices at 0x388
+    MAX_BONE_SLOTS = 64,
     MAX_KEYS = 255
 };
 

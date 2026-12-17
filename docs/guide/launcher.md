@@ -7,7 +7,7 @@ Use the arrow keys, D-pad or left stick to move between rows. Left and Right cha
 The first time the launcher opens, it asks you to **Choose default settings**: **Classic** (the vanilla PC settings: the original HUD, controls, aiming and weapon handling, with no Instinct or highlighted objects) or **Modern** (the Reprisal release's HUD and minimap, modern controls with the shoulder camera and lock-on aim assist for a controller, Instinct, highlighted interactions, ammo hot-swap and the scaled last stand). Classic is chosen first on a desktop and Modern on Android and iOS; move between them with the arrows or the mouse and confirm with Enter, a click or a tap. The answer sets the HUD and the other Reprisal options as that version has them. **Choose default settings** at the top of **Settings → Gameplay** opens the picker again (Escape leaves everything as it is), and every setting can still be changed on its own. It is stored as `launcher.defaults_chosen` in `obm.config.json`; a config from an earlier version counts as answered. `--launcher defaults` shows the choice again (with `--launcher-row 0` or `1` choosing the card focused first).
 
 ## Main menu
-- **Play** starts the game from the configured PC installation and keeps the launcher window and GPU device. When no usable installation is configured yet, the row reads **Select PC Data** and opens the same picker as **Settings → Files → PC data location**.
+- **Play** starts the game from the selected game data and keeps the launcher window and GPU device. When no usable installation is configured yet, the row reads **Select Game Data** and opens the same picker as **Settings → Files → Game data location**.
   - To skip the profile menu, open **Settings → Gameplay → Auto-load profile** in the launcher. Use the arrows to choose an existing profile from the current save directory. **Play** opens the main menu with that profile loaded. Choose **Off** to pick a profile each time. If the file is missing or unreadable, the game opens the usual profile menu. Quick Play and other game modes keep their own startup behaviour.
 - **Quick Play** has its own screen:
   - **Missions** run across the top as cards of one size; the chosen one is bright and marked in red. Each card shows the mission's loading screen (the briefing background and the targets), read from your own PC data. A card stays plain until its picture has loaded, and mod levels always have plain cards. Choose a mission with Left and Right, a click or the mouse wheel. Quick Play starts with A Vintage Year; **Play** starts the campaign tutorial, Death of a Showman.
@@ -33,7 +33,7 @@ The first time the launcher opens, it asks you to **Choose default settings**: *
   - **Gameplay** starts with **Choose default settings**, which opens the first-run picker below, and includes Fast loads, Skip game intro movies, Skip level intros, Ragdoll limit, **HUD style** (Original or Reprisal) with its style-specific options, Instinct, Photo mode, Show blood, PIP camera, the weapon options and **Movement style** (Classic or Reprisal). Replacement PC movies in `Movies/4K` inside the user directory, with the original movie’s basename and a `.bik` or `.mpg` extension, always play in place of the stock ones; the game falls back to the stock movie when there is none or it cannot be opened.
   - **Controls**: mouse sensitivity, stick dead zone, independent vertical look inversion for each, the controller button icons, **Mouse aim assist** and **Controller aim assist** (each None, Classic or Lock-on), **Camera mode** (Classic or Modern), gyro aim, **Rumble** (Classic or Reprisal) with its strength, and a reset (R), which leaves the bindings as they are. The game's Controls menu shows the look sensitivity and inversion of the device in use (mouse, controller or touch) as its Mouse Sensitivity slider and Invert Vertical toggle, and changing them there changes these settings.
   - **Buttons**: **Reset to defaults** (or R) first, which asks for **Classic** or **Modern**: it sets the keyboard and mouse layout and the controller layout to match and puts every key and controller button, the mods' as well, back to its default. With the modern keyboard and mouse layout, its actions come next under **Modern keyboard and mouse** (Fire, Aim / throw, Holster, Interact, Melee / place, Back / drag, Reload / disguise, Drop, Crouch, Instinct, Inventory), each with two cells that take a key, a mouse button or a wheel direction; these come before the game's keys while that layout is on. Then one row per control, named by what it does in play, with its key, alternate key and controller button (named for the pad family Button icons gives) under pinned column heads. Left and Right choose the cell, Enter (or a click on it) waits for the new input for five seconds, and Delete or the top face button (Triangle or Y) clears it. Assigning an input to a new action clears its previous assignment. Under the game's controls come the bindings of the built-in mods and of every active mod (`"bindings"` in its manifest), each mod under its name.
-  - **Files** selects the PC data location (a ZIP archive or, on desktop, an installation folder), a desktop texture pack folder, the save and settings directories, and **Import save** for profiles from the original game. See [Game files and storage](#game-files-and-storage).
+  - **Files** selects the game data location, the save and settings directories, and **Import save** for profiles from the original game. On desktop you can also choose [HD fonts](enhancements.md#hd-fonts) and a texture pack folder. See [Game files and storage](#game-files-and-storage).
   - On Android and iOS, **Display** shows the native fullscreen resolution. The VSync toggle appears when the graphics driver offers another presentation mode. **Controls** and **Buttons** show mouse and keyboard options when those peripherals are connected.
 - **Quit** closes the launcher.
 
@@ -45,7 +45,18 @@ The launcher uses Inter, a pale background and a crimson selection bar. The in-g
 
 ## Game files and storage
 
-In **Settings → Files**, set **PC data location** to a ZIP of your Steam or retail Hitman: Blood Money PC installation. The ZIP can contain the install files directly or inside one top-level folder, and must include `Scenes/HitmanBloodMoney.zip`. On desktop it also accepts the installation itself: choose its `HitmanBloodMoney.exe` (or its `Scenes/HitmanBloodMoney.zip`) and the folder it is in is used. The row shows which it is, such as **FOLDER: HITMAN BLOOD MONEY** or **ZIP: BLOODMONEY.ZIP**. Open Blood Money indexes the ZIP and caches the files it reads under `pc-zip-cache/` in the user directory (or in the app's cache directory on Android so backups skip it). You can delete that cache while Open Blood Money is closed.
+In **Settings → Files → Game data location**, choose one source.
+
+- **PC**. Select a ZIP of your Steam or retail installation with `Scenes/HitmanBloodMoney.zip` at the root or inside one top-level folder. On desktop you can also select `HitmanBloodMoney.exe` or `Scenes/HitmanBloodMoney.zip` inside the installation. The port caches files from a ZIP under `pc-zip-cache/`.
+- **Xbox 360 (experimental, desktop)**. Select the English retail ISO and press **Play**. The World release was tested. Keep the ISO in place. The port reads scenes, HD fonts, sound and movies directly from the disc image, including on first launch. You can play without Python, a PC installation or a demo package.
+
+To launch the Xbox 360 version from the directory containing the ISO, run
+
+```sh
+openbloodmoney --pc-install "Hitman - Blood Money (World).iso" --play
+```
+
+The port decodes Xbox 360 files in memory as you play. It keeps Xbox 360 profiles and saves under `xbox360/` in the save directory because scene IDs differ from PC. If you used an earlier build, you can delete its `xbox360-cache/` directory while the game is closed. Keep `xbox360/` for your saves.
 
 **Save directory** changes where Open Blood Money looks for profiles and saved games. Existing saves stay in their current directory. **Settings directory** copies the current `obm.config.json` to the selected location and remembers it for the next launch. On desktop, both rows open a folder picker and show the chosen folder's name, or **DEFAULT**; press **Delete** (or Y / Triangle on a controller) on either row to restore its default. On Android both are text fields that accept absolute paths or paths relative to the default user directory; clear a field to restore its default. The `--config` startup option and `OPENBLOOD_CONFIG` environment variable override the Settings directory row.
 
@@ -69,7 +80,7 @@ Android Back returns to the previous menu or pauses play. Touch controls default
 
 ## Version
 
-Open Blood Money plays a Steam or retail PC installation of Hitman: Blood Money ([PC data](../development/port/pc-data.md)), enabling the PC feature set by default (`SettingsApplyVersion`, `port/engine/system/_sdl/settingssdl.cpp`):
+Open Blood Money uses the [PC feature set](../development/port/pc-data.md) by default with either data source (`SettingsApplyVersion`, `port/engine/system/_sdl/settingssdl.cpp`):
 
 | Setting | Key | Default |
 | --- | --- | --- |
@@ -87,7 +98,7 @@ Open Blood Money plays a Steam or retail PC installation of Hitman: Blood Money 
 | Self-shadowing | `self_shadows` | off |
 | PC speech and music, sound effects, loading screens, character models, text, animations | `pc_audio`, `pc_sound_effects`, `pc_loading_screens`, `pc_models`, `pc_text`, `pc_animations` | on |
 
-On desktop, if no PC installation is configured yet, startup checks first for `Hitman Blood Money.zip` or a `Hitman Blood Money` folder beside the executable (or in the current working directory), and then checks Steam installation records and library folders, including secondary drives on Windows and Steam’s Linux and macOS locations. To choose a different ZIP or folder, use **Settings → Files**.
+On desktop, if no game data is configured yet, startup checks for `Hitman Blood Money.zip`, a `Hitman Blood Money` folder or `Hitman - Blood Money (World).iso` beside the executable (or in the current working directory), and then checks Steam installation records and library folders, including secondary drives on Windows and Steam’s Linux and macOS locations. To choose a different source, use **Settings → Files**.
 
 For testing, these keys can still be overridden per run through `OPENBLOOD_SETTINGS` or `--set`.
 

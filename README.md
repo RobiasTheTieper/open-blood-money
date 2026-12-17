@@ -22,17 +22,18 @@ The decomp works by:
 - Create a SDL3 based multi-platform port on top of the decomp with it's own renderer, modding api and audio system.
 - Diff the PS2 version with the PC version and impliment all the PC features in our port.
 
-> **No game data files are included.** This repository contains no models, textures, audio, video, level archives or original executables. You need your own purchased Steam version of Hitman: Blood Money to run the port.
+> **No game data files are included.** This repository contains no models, textures, audio, video, level archives or original executables. Use your own PC installation of Hitman: Blood Money or, on desktop, an English Xbox 360 retail disc image.
 
 ## Quick Start
 
 - Download the latest release from the releases page.
-- Purchase and download Blood Money on steam. If you are running this on the same PC then it should detect your steam files automatically. If running on another system you need to zip up the steam files at `C:/Program Files (x86)/Steam/common/Hitman Blood Money` into a zip file, copy it to the machine where you want to play and then select it from the Open Blood Money launcher.
+- For PC data, the launcher detects Steam installations. To use the files on another machine, zip the game folder and choose the ZIP in the launcher.
+- For Xbox 360 data on desktop, choose your English retail ISO in **Settings → Files → Game data location**. The port reads game data directly from the ISO. [First launch and storage](docs/guide/launcher.md#game-files-and-storage)
 
 ## Legal
 
 Open Blood Money is not affiliated with, endorsed by or sponsored by IO Interactive, Eidos, Square Enix, Feral Interactive or Sony. "Hitman" and "Hitman: Blood Money" are trademarks of their owner.
 
-No game data files are included in this repository or in any release package; you need your own PC installation of Hitman: Blood Money to play.
+This repository and its release packages contain no game data. You need your own copy of Hitman: Blood Money to play.
 
 The clean-room reimplementation and port codebase (`src/`, `port/`, `tools/`, build files and code samples in `docs/`) is licensed under the [MIT License](LICENSE), and documentation prose under `docs/` is licensed under CC BY 4.0. No licence is granted by this project over the game-derived renders and screenshots. Every release package carries `LICENSE`, `LICENSE-SCOPE.md`, `THIRD-PARTY-NOTICES.md` and the licences of SDL3 (zlib), Dear ImGui (MIT), Lua (MIT), zlib and minizip (zlib), the Barlow and Inter fonts (OFL) and FFmpeg (LGPL 2.1, with its source published beside each release so you can relink it) in `licences/` (`assets/licences/` in the APK, `OpenBloodMoney.app/licences/` in the IPA). See [LICENSE-SCOPE.md](LICENSE-SCOPE.md), [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and [Legal and Licensing](docs/legal.md) for the full terms, FFmpeg relinking details and contribution rules.

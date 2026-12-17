@@ -352,6 +352,25 @@ static char *ReadTextFile(const char *pszPath) {
     return pszText;
 }
 
+static void TestDiscProfiles() {
+    char szDir[USER_FILE_MAX_PATH];
+    SubDir("disc_profiles", szDir, sizeof(szDir));
+    UserSetRoot(szDir);
+    SettingsResetAll();
+    sProfileHeader profile = {};
+    SDL_strlcpy(profile.sProfileName, "Disc", sizeof(profile.sProfileName));
+    auto &source = Settings().szPcInstallPath;
+    SDL_strlcpy(source, "retail.iso", sizeof(source));
+    CHECK(SaveProfileWriteHeader(&profile));
+    SObmProfileSummary saved = {};
+    CHECK(SaveProfileList(&saved, 1) == 1);
+    CHECK(SDL_strstr(saved.szFilePath, "/xbox360/Disc.obmprofile.json") != nullptr);
+    SDL_strlcpy(source, "game.zip", sizeof(source));
+    CHECK(SaveProfileList(&saved, 1) == 0);
+    SettingsResetAll();
+    UserSetRoot(nullptr);
+}
+
 static void TestTruncatedProfileAndBackup() {
     char szDir[USER_FILE_MAX_PATH];
     SubDir("profile_backup", szDir, sizeof(szDir));
@@ -767,8 +786,7 @@ static void TestProfileRecoveryAndWorldIdentity() {
             CHECK(SDL_SaveFile(path, "{}", 2));
         SObmProfileSummary profiles[2];
         if (!missing) {
-            CHECK(SaveProfileList(profiles, 2) == 1 && !profiles[0].bCorrupt && profiles[0].lSaveSlotsUsed == 1 &&
-                profiles[0].bHasQuickSave && SDL_strcmp(profiles[0].szFilePath, path) == 0);
+            CHECK(SaveProfileList(profiles, 2) == 1 && !profiles[0].bCorrupt && profiles[0].lSaveSlotsUsed == 1 && profiles[0].bHasQuickSave && SDL_strcmp(profiles[0].szFilePath, path) == 0);
         }
         CHECK(SaveProfileLoadByName("World47", header));
         checkWorld(true);
@@ -1046,6 +1064,7 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
         "    \"version\": \"ps2\",\n"
         "    \"disc\": \"build/legacy.iso\",\n"
         "    \"pc_install\": \"build/pc\",\n"
+        "    \"hd_fonts\": \"build/demo.live\",\n"
         "    \"save_directory\": \"custom_saves\",\n"
         "    \"texture_pack\": \"build/tex\",\n"
         "    \"fast_loads\": false,\n"
@@ -1150,6 +1169,7 @@ static void TestAllKeysRoundTripAndOneOffOverrides() {
     // Legacy "version": "ps2" and "disc" fields are ignored; the port always uses PC.
     CHECK(Loaded2.lVersion == GAME_VERSION_PC && Loaded2.lVersion == Loaded1.lVersion);
     CHECK(SDL_strcmp(Loaded2.szPcInstallPath, "build/pc") == 0);
+    CHECK(SDL_strcmp(Loaded2.szHdFontsPath, "build/demo.live") == 0);
     CHECK(SDL_strcmp(Loaded2.szSaveDirectory, "custom_saves") == 0);
     CHECK(SDL_strcmp(Loaded2.szTexturePackPath, "build/tex") == 0);
     CHECK(!Loaded2.bFastLoads);
@@ -1725,8 +1745,12 @@ int main(int argc, char **argv) {
         SDL_strlcpy(s_szScratch, argv[1], sizeof(s_szScratch));
     else
         SDL_strlcpy(s_szScratch, "build/save_settings_test", sizeof(s_szScratch));
+    for (char *p = s_szScratch; *p; ++p)
+        if (*p == '\\')
+            *p = '/';
     SDL_CreateDirectory(s_szScratch);
 
+    TestDiscProfiles();
     TestTruncatedProfileAndBackup();
     TestProfileClamping();
     TestQuickLoadChecksAndCollisions();

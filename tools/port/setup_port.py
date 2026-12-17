@@ -265,9 +265,9 @@ FFMPEG_OPTIONS = [
     "--enable-static", "--disable-shared", "--disable-programs", "--disable-doc", "--disable-network",
     "--disable-autodetect", "--disable-avdevice", "--disable-avfilter", "--disable-swresample", "--disable-x86asm",
     "--disable-everything",
-    "--enable-demuxer=mpegps,mpegvideo,bink,ogg",
-    "--enable-decoder=mpeg1video,mpeg2video,bink,binkaudio_rdft,binkaudio_dct,vorbis",
-    "--enable-parser=mpegvideo,vorbis",
+    "--enable-demuxer=mpegps,mpegvideo,bink,ogg,asf",
+    "--enable-decoder=mpeg1video,mpeg2video,bink,binkaudio_rdft,binkaudio_dct,vorbis,wmv3,wmav2,wmapro",
+    "--enable-parser=mpegvideo,vorbis,vc1",
     "--enable-protocol=file",
 ]
 
@@ -303,7 +303,9 @@ def make_tool(config):
 
 
 def build_ffmpeg(config, prefix, build, options, environment=None):
-    if (prefix / "lib/libavformat.a").exists():
+    stamp = prefix / ".openblood-ffmpeg-options"
+    settings = "\n".join([*FFMPEG_OPTIONS, *options])
+    if (prefix / "lib/libavformat.a").exists() and stamp.exists() and stamp.read_text() == settings:
         return prefix
     make = make_tool(config)
     source = ffmpeg_source(config)
@@ -313,6 +315,7 @@ def build_ffmpeg(config, prefix, build, options, environment=None):
                    env=environment)
     subprocess.run([make, f"-j{os.cpu_count() or 4}"], cwd=build, check=True, env=environment)
     subprocess.run([make, "install"], cwd=build, check=True, env=environment)
+    stamp.write_text(settings)
     return prefix
 
 

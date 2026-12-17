@@ -636,6 +636,8 @@ bool PcStreamsInstall(const char *pszStreamFile)
     PcStreamsShutdown();
     s_bInstallTried = true;
     SDL_strlcpy(s_szInstalledFor, pszStreamFile, sizeof(s_szInstalledFor));
+    if (SDL_strcasecmp(PortBaseName(pszStreamFile), "XBox2_Eng.str") == 0)
+        return false;
     // Which container the engine installed decides the mode, not a setting:
     // the PS2 SND names PS2_Eng.str, the PC SND pc_Eng.str.
     uint8 aHeader[STREAM_HEADER_SIZE];

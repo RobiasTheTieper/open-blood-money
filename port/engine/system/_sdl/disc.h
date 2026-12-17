@@ -20,6 +20,9 @@ void DiscClose();
 // True when DiscOpen opened a valid PC installation folder or ZIP
 // (it has Scenes/HitmanBloodMoney.ZIP and no HITMAN3.ELF).
 bool DiscIsPcInstall();
+bool DiscIsXbox360();
+struct SZipArchive;
+SZipArchive *DiscOpenArchive(const char *pszArchive);
 // The opened PC installation root directory.
 const char *DiscDirectory();
 // Serves pData under pszName (a virtual path such as "MAIN.INI") in directory

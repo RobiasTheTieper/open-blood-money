@@ -135,3 +135,15 @@
  }
  
  // 0x00212b34: ZWINPIC::PostLoad (76 bytes)
+--- a/engine/zwindows/zpanel.cpp
++++ b/engine/zwindows/zpanel.cpp
+@@ -286,4 +286,9 @@
+     fTextureSize[0] = static_cast<float>(pTexture->GetSizeX());
+     fTextureSize[1] = static_cast<float>(pTexture->GetSizeY());
++    if (m_lTextSize > 0 && fTextureSize[0] == 2.0f * m_lTextSize &&
++        m_lTextSize == m_aWidths[0] + m_aWidths[1] + m_aWidths[2]) {
++        fTextureSize[0] *= 0.5f;
++        fTextureSize[1] *= 0.5f;
++    }
+     if (fTextureSize[0] == 0.0f)
+         fTextureSize[0] = 1.0f;

@@ -1,4 +1,4 @@
-#include "engine/system/_sdl/pczip.h"
+#include "engine/system/_sdl/xbox360.h"
 #include "engine/mods/_sdl/modzip.h"
 #include "engine/system/_sdl/portbytes.h"
 #include "engine/system/_sdl/portstring.h"
@@ -13,6 +13,7 @@ struct SPcZipEntry {
     char *pszName;
     unz64_file_pos Position;
     uint64 lSize;
+    uint64 lOffset;
 };
 
 unzFile s_pZip;
@@ -24,6 +25,16 @@ char s_szSource[USER_FILE_MAX_PATH];
 char s_szRoot[USER_FILE_MAX_PATH];
 SDL_PathInfo s_SourceInfo;
 bool s_bSourceInfo;
+
+int CompareEntries(const void *a, const void *b)
+{
+    return SDL_strcasecmp(static_cast<const SPcZipEntry *>(a)->pszName, static_cast<const SPcZipEntry *>(b)->pszName);
+}
+
+void SortEntries()
+{
+    SDL_qsort(s_pEntries, s_lCount, sizeof(*s_pEntries), CompareEntries);
+}
 
 voidpf ZCALLBACK Open(voidpf, const void *pPath, int)
 {
@@ -60,10 +71,15 @@ int ZCALLBACK Error(voidpf, voidpf pStream)
     return SDL_GetIOStatus(static_cast<SDL_IOStream *>(pStream)) == SDL_IO_STATUS_ERROR;
 }
 
-bool Index(const char *pszPath)
+unzFile OpenZip(const char *pszPath)
 {
     zlib_filefunc64_def Io = { Open, Read, nullptr, Tell, Seek, Close, Error, nullptr };
-    s_pZip = unzOpen2_64(pszPath, &Io);
+    return unzOpen2_64(pszPath, &Io);
+}
+
+bool Index(const char *pszPath)
+{
+    s_pZip = OpenZip(pszPath);
     unz_global_info64 Info;
     if (!s_pZip || unzGetGlobalInfo64(s_pZip, &Info) != UNZ_OK || !Info.number_entry || Info.number_entry > 16000)
         return false;
@@ -114,9 +130,7 @@ bool Index(const char *pszPath)
             SDL_strcasecmp(pszName + s_lPrefix, "HITMAN3.ELF") == 0)
             return false;
     }
-    SDL_qsort(s_pEntries, s_lCount, sizeof(*s_pEntries), [](const void *pA, const void *pB) {
-        return SDL_strcasecmp(static_cast<const SPcZipEntry *>(pA)->pszName, static_cast<const SPcZipEntry *>(pB)->pszName);
-    });
+    SortEntries();
     char szCache[USER_FILE_MAX_PATH];
     UserCachePath("pc-zip-cache", szCache);
     const int lRoot = SDL_snprintf(s_szRoot, sizeof(s_szRoot), "%s/%08lx", szCache, lFingerprint);
@@ -198,11 +212,62 @@ bool Matches(const char *pszName, const char *pszPattern)
 
 } // namespace
 
+bool Xbox360Source(const char *pszPath)
+{
+#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_EMSCRIPTEN)
+    return false;
+#else
+    return pszPath && PortEndsWithNoCase(pszPath, ".iso");
+#endif
+}
+
+static bool IndexXbox360(const char *pszSource)
+{
+    size_t count = 0;
+    SXboxEntry *files = static_cast<SXboxEntry *>(SDL_calloc(4096, sizeof(SXboxEntry)));
+    bool ok = files && Xbox360Index(pszSource, files, 4096, &count);
+    if (ok)
+        s_pEntries = static_cast<SPcZipEntry *>(SDL_calloc(count, sizeof(SPcZipEntry)));
+    while (ok && s_pEntries && s_lCount < count) {
+        const SXboxEntry &file = files[s_lCount];
+        SPcZipEntry &entry = s_pEntries[s_lCount++];
+        entry.pszName = SDL_strdup(file.name);
+        entry.lOffset = file.offset;
+        entry.lSize = file.size;
+        ok = entry.pszName != nullptr;
+    }
+    SDL_free(files);
+    if (!ok || !s_pEntries)
+        return false;
+    SortEntries();
+    for (size_t i = 1; i < count; ++i) {
+        if (!CompareEntries(&s_pEntries[i - 1], &s_pEntries[i]))
+            return false;
+    }
+    SDL_strlcpy(s_szRoot, pszSource, sizeof(s_szRoot));
+    return true;
+}
+
+const char *Xbox360File(const char *pszPath, uint64 *offset, uint32 *size)
+{
+    const char *relative = !s_pZip && s_pEntries ? RelativePath(pszPath) : nullptr;
+    if (!relative)
+        return nullptr;
+    for (size_t i = 0; i < s_lCount; ++i) {
+        if (SDL_strcasecmp(s_pEntries[i].pszName, relative) == 0) {
+            *offset = s_pEntries[i].lOffset;
+            *size = static_cast<uint32>(s_pEntries[i].lSize);
+            return s_szSource;
+        }
+    }
+    return nullptr;
+}
+
 bool PcZipSource(const char *pszPath)
 {
     if (!pszPath)
         return false;
-    return SDL_strncmp(pszPath, "content://", 10) == 0 || PortEndsWithNoCase(pszPath, ".zip");
+    return SDL_strncmp(pszPath, "content://", 10) == 0 || PortEndsWithNoCase(pszPath, ".zip") || Xbox360Source(pszPath);
 }
 
 const char *PcZipRoot(const char *pszSource)
@@ -212,11 +277,12 @@ const char *PcZipRoot(const char *pszSource)
         return "";
     SDL_PathInfo Info;
     const bool bSourceInfo = SDL_GetPathInfo(szResolved, &Info);
-    if (s_pZip && SDL_strcmp(s_szSource, szResolved) == 0 && bSourceInfo == s_bSourceInfo &&
+    if (s_szRoot[0] && SDL_strcmp(s_szSource, szResolved) == 0 && bSourceInfo == s_bSourceInfo &&
         (!bSourceInfo || (s_SourceInfo.size == Info.size && s_SourceInfo.modify_time == Info.modify_time)))
         return s_szRoot;
     PcZipClose();
-    if (SDL_strlen(szResolved) >= sizeof(s_szSource) || !Index(szResolved)) {
+    if (SDL_strlen(szResolved) >= sizeof(s_szSource) ||
+        !(Xbox360Source(szResolved) ? bSourceInfo && IndexXbox360(szResolved) : Index(szResolved))) {
         PcZipClose();
         return "";
     }
@@ -264,7 +330,7 @@ bool PcInstallFind(const char *pszFolder, const char *pszPattern, char *pszPath,
                 continue;
             const int lLength = SDL_snprintf(pszPath, lPathSize, "%s/%s", pszFolder, szChild);
             return lLength >= 0 && static_cast<size_t>(lLength) < lPathSize &&
-                (pszSlash || Materialize(s_pEntries[i], pszPath));
+                (pszSlash || !s_pZip || Materialize(s_pEntries[i], pszPath));
         }
         return false;
     }
@@ -275,6 +341,34 @@ bool PcInstallFind(const char *pszFolder, const char *pszPattern, char *pszPath,
         lLength = SDL_snprintf(pszPath, lPathSize, "%s/%s", pszFolder, ppMatches[0]);
     SDL_free(ppMatches);
     return lLength >= 0 && static_cast<size_t>(lLength) < lPathSize;
+}
+
+bool ZipReadRange(const char *pszPath, uint32 lCrc, uint32 lOffset, void *pData, uint32 lSize)
+{
+    unzFile pZip = OpenZip(pszPath);
+    if (!pZip)
+        return false;
+    bool bRead = false;
+    int iStatus = unzGoToFirstFile(pZip);
+    for (uint32 i = 0; i < 16000 && iStatus == UNZ_OK; ++i, iStatus = unzGoToNextFile(pZip)) {
+        unz_file_info64 File;
+        if (unzGetCurrentFileInfo64(pZip, &File, nullptr, 0, nullptr, 0, nullptr, 0) != UNZ_OK ||
+            File.crc != lCrc || File.uncompressed_size < static_cast<uint64>(lOffset) + lSize ||
+            (File.flag & 1) || unzOpenCurrentFile(pZip) != UNZ_OK)
+            continue;
+        uint8 aSkip[65536];
+        while (lOffset) {
+            const uint32 lChunk = SDL_min(lOffset, sizeof(aSkip));
+            if (unzReadCurrentFile(pZip, aSkip, lChunk) != static_cast<int>(lChunk))
+                break;
+            lOffset -= lChunk;
+        }
+        bRead = !lOffset && unzReadCurrentFile(pZip, pData, lSize) == static_cast<int>(lSize);
+        unzCloseCurrentFile(pZip);
+        break;
+    }
+    unzClose(pZip);
+    return bRead;
 }
 
 void PcZipClose()
@@ -348,7 +442,11 @@ bool ZipEntrySizesValid(uint16 lFlags, uint16 lMethod, uint32 lCompSize, uint32 
 
 struct SZipArchive {
     char szPath[USER_FILE_MAX_PATH];
+    const void *pData;
     Sint64 lArchiveSize;
+    uint64 lBase;
+    mutable SXboxScene *pScene;
+    bool bXbox;
     SZipArchiveEntry *pEntries;
     uint32 lEntryCount;
 };
@@ -410,7 +508,7 @@ bool SDLCALL EntryClose(void *data)
 
 SDL_IOStream *ZipArchiveStream(const SZipArchive *archive, uint32 index)
 {
-    if (!archive || index >= archive->lEntryCount)
+    if (!archive || archive->bXbox || archive->pData || index >= archive->lEntryCount)
         return nullptr;
     auto &entry = archive->pEntries[index];
     zlib_filefunc64_def io = { Open, Read, nullptr, Tell, Seek, Close, Error, nullptr };
@@ -443,12 +541,19 @@ SDL_IOStream *ZipArchiveStream(const SZipArchive *archive, uint32 index)
     return result;
 }
 
+static SDL_IOStream *ZipStream(const SZipArchive *pZip)
+{
+    if (pZip->pData)
+        return SDL_IOFromConstMem(pZip->pData, static_cast<size_t>(pZip->lArchiveSize));
+    return SDL_IOFromFile(pZip->szPath, "rb");
+}
+
 static bool ParseZipIndex(SZipArchive *pZip)
 {
-    SDL_IOStream *pIo = SDL_IOFromFile(pZip->szPath, "rb");
+    SDL_IOStream *pIo = ZipStream(pZip);
     if (!pIo)
         return false;
-    const Sint64 lFileSize = SDL_GetIOSize(pIo);
+    const Sint64 lFileSize = pZip->bXbox ? pZip->lArchiveSize : SDL_GetIOSize(pIo);
     if (lFileSize < ZIP_EOCD_SIZE) {
         SDL_CloseIO(pIo);
         return false;
@@ -460,7 +565,7 @@ static bool ParseZipIndex(SZipArchive *pZip)
         SDL_CloseIO(pIo);
         return false;
     }
-    if (SDL_SeekIO(pIo, lFileSize - static_cast<Sint64>(lTailSize), SDL_IO_SEEK_SET) < 0 ||
+    if (SDL_SeekIO(pIo, pZip->lBase + lFileSize - static_cast<Sint64>(lTailSize), SDL_IO_SEEK_SET) < 0 ||
         SDL_ReadIO(pIo, pTail, lTailSize) != lTailSize) {
         SDL_free(pTail);
         SDL_CloseIO(pIo);
@@ -497,7 +602,7 @@ static bool ParseZipIndex(SZipArchive *pZip)
         SDL_CloseIO(pIo);
         return false;
     }
-    if (SDL_SeekIO(pIo, lCdOffset, SDL_IO_SEEK_SET) < 0 || SDL_ReadIO(pIo, pCd, lCdSize) != lCdSize) {
+    if (SDL_SeekIO(pIo, pZip->lBase + lCdOffset, SDL_IO_SEEK_SET) < 0 || SDL_ReadIO(pIo, pCd, lCdSize) != lCdSize) {
         SDL_free(pCd);
         SDL_CloseIO(pIo);
         return false;
@@ -570,7 +675,29 @@ SZipArchive *ZipArchiveOpen(const char *pszPath)
     SZipArchive *pZip = static_cast<SZipArchive *>(SDL_calloc(1, sizeof(SZipArchive)));
     if (!pZip)
         return 0;
+    uint32 size;
+    if (const char *image = Xbox360File(pszPath, &pZip->lBase, &size)) {
+        pZip->bXbox = true;
+        pZip->lArchiveSize = size;
+        pszPath = image;
+    }
     SDL_strlcpy(pZip->szPath, pszPath, sizeof(pZip->szPath));
+    if (!ParseZipIndex(pZip)) {
+        ZipArchiveClose(pZip);
+        return 0;
+    }
+    return pZip;
+}
+
+SZipArchive *ZipArchiveOpenMemory(const void *pData, size_t lSize)
+{
+    if (!pData || !lSize)
+        return 0;
+    SZipArchive *pZip = static_cast<SZipArchive *>(SDL_calloc(1, sizeof(SZipArchive)));
+    if (!pZip)
+        return 0;
+    pZip->pData = pData;
+    pZip->lArchiveSize = lSize;
     if (!ParseZipIndex(pZip)) {
         ZipArchiveClose(pZip);
         return 0;
@@ -584,6 +711,7 @@ void ZipArchiveClose(SZipArchive *pZip)
         return;
     for (uint32 i = 0; i < pZip->lEntryCount; i++)
         SDL_free(pZip->pEntries[i].pszName);
+    Xbox360Close(pZip->pScene);
     SDL_free(pZip->pEntries);
     SDL_free(pZip);
 }
@@ -624,17 +752,38 @@ int32 ZipArchiveFindSuffix(const SZipArchive *pZip, const char *pszSuffix)
 void *ZipArchiveRead(const SZipArchive *pZip, uint32 lIndex, size_t *plSize)
 {
     if (!pZip || lIndex >= pZip->lEntryCount)
-        return 0;
+        return nullptr;
+    size_t size = ZipArchiveSize(pZip, lIndex);
+    if (pZip->bXbox && size && Xbox360SceneMember(pZip->pEntries[lIndex].pszName))
+        return Xbox360Read(pZip, &pZip->pScene, lIndex, plSize);
+    uint8 *out = static_cast<uint8 *>(SDL_malloc(size + 1));
+    if (!out || !ZipArchiveReadInto(pZip, lIndex, out, size + 1)) {
+        SDL_free(out);
+        return nullptr;
+    }
+    out[size] = 0;
+    if (plSize)
+        *plSize = size;
+    return out;
+}
+
+bool ZipArchiveReadInto(const SZipArchive *pZip, uint32 lIndex, uint8 *pOut, size_t capacity)
+{
+    if (!pZip || lIndex >= pZip->lEntryCount || !pOut)
+        return false;
     const SZipArchiveEntry *pEntry = &pZip->pEntries[lIndex];
-    SDL_IOStream *pIo = SDL_IOFromFile(pZip->szPath, "rb");
+    const size_t lUncompressed = pEntry->lUncompressedSize;
+    if (capacity <= lUncompressed)
+        return false;
+    SDL_IOStream *pIo = ZipStream(pZip);
     if (!pIo)
-        return 0;
+        return false;
     uint8 aLfh[ZIP_LFH_SIZE];
-    if (SDL_SeekIO(pIo, pEntry->lLocalHeaderOffset, SDL_IO_SEEK_SET) < 0 ||
+    if (SDL_SeekIO(pIo, pZip->lBase + pEntry->lLocalHeaderOffset, SDL_IO_SEEK_SET) < 0 ||
         SDL_ReadIO(pIo, aLfh, sizeof(aLfh)) != sizeof(aLfh) ||
         PortReadU32LE(aLfh) != ZIP_LFH_SIG) {
         SDL_CloseIO(pIo);
-        return 0;
+        return false;
     }
     // The local header's own name and extra lengths may differ from the
     // central directory's; the data has to fit in the archive after them.
@@ -642,43 +791,26 @@ void *ZipArchiveRead(const SZipArchive *pZip, uint32 lIndex, size_t *plSize)
     const uint16 lExtraLen = PortReadU16LE(aLfh + 28);
     const uint64 lDataStart = static_cast<uint64>(pEntry->lLocalHeaderOffset) + ZIP_LFH_SIZE + lNameLen + lExtraLen;
     if (lDataStart + pEntry->lCompressedSize > static_cast<uint64>(pZip->lArchiveSize) ||
-        SDL_SeekIO(pIo, static_cast<Sint64>(lDataStart), SDL_IO_SEEK_SET) < 0) {
+        SDL_SeekIO(pIo, pZip->lBase + static_cast<Sint64>(lDataStart), SDL_IO_SEEK_SET) < 0) {
         SDL_CloseIO(pIo);
-        return 0;
-    }
-    const size_t lUncompressed = pEntry->lUncompressedSize;
-    // One spare byte holds the trailing NUL and, while inflating, catches a
-    // stream that produces more than it declared.
-    uint8 *pOut = static_cast<uint8 *>(SDL_malloc(lUncompressed + 1));
-    if (!pOut) {
-        SDL_CloseIO(pIo);
-        return 0;
+        return false;
     }
     if (pEntry->lMethod == ZIP_METHOD_STORED) {
         const bool bRead = !lUncompressed || SDL_ReadIO(pIo, pOut, lUncompressed) == lUncompressed;
         SDL_CloseIO(pIo);
-        if (!bRead) {
-            SDL_free(pOut);
-            return 0;
-        }
-        pOut[lUncompressed] = 0;
-        if (plSize)
-            *plSize = lUncompressed;
-        return pOut;
+        return bRead;
     }
     const size_t lCompressed = pEntry->lCompressedSize;
     uint8 *pComp = static_cast<uint8 *>(SDL_malloc(lCompressed ? lCompressed : 1));
     if (!pComp) {
-        SDL_free(pOut);
         SDL_CloseIO(pIo);
-        return 0;
+        return false;
     }
     const bool bRead = !lCompressed || SDL_ReadIO(pIo, pComp, lCompressed) == lCompressed;
     SDL_CloseIO(pIo);
     if (!bRead) {
         SDL_free(pComp);
-        SDL_free(pOut);
-        return 0;
+        return false;
     }
     z_stream Zs;
     SDL_zero(Zs);
@@ -688,23 +820,13 @@ void *ZipArchiveRead(const SZipArchive *pZip, uint32 lIndex, size_t *plSize)
     Zs.avail_out = static_cast<uInt>(lUncompressed + 1);
     if (inflateInit2(&Zs, -MAX_WBITS) != Z_OK) {
         SDL_free(pComp);
-        SDL_free(pOut);
-        return 0;
+        return false;
     }
     const int lErr = inflate(&Zs, Z_FINISH);
     const uLong lProduced = Zs.total_out;
     inflateEnd(&Zs);
     SDL_free(pComp);
-    // Exactly the declared size, and a complete stream: a short stream would
-    // leave uninitialised bytes, a long one is not the file the index names.
-    if (lErr != Z_STREAM_END || lProduced != static_cast<uLong>(lUncompressed)) {
-        SDL_free(pOut);
-        return 0;
-    }
-    pOut[lUncompressed] = 0;
-    if (plSize)
-        *plSize = lUncompressed;
-    return pOut;
+    return lErr == Z_STREAM_END && lProduced == static_cast<uLong>(lUncompressed);
 }
 
 uint8 *ZipReadMember(const char *pszPath, const char *pszSuffix, uint32 *plSize)

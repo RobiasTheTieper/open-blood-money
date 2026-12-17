@@ -4,14 +4,15 @@
 #include "engine/system/_sdl/disc.h"
 #include <stddef.h>
 
+bool Xbox360Source(const char *pszPath);
+const char *Xbox360File(const char *pszPath, uint64 *offset, uint32 *size);
 bool PcZipSource(const char *pszPath);
-// Indexes the archive and returns its cache root, or "" for an invalid archive.
 const char *PcZipRoot(const char *pszSource);
 bool PcZipList(const char *pszFolder, DiscDirectoryCallback pCallback, void *pUserData);
 // Finds a path (including virtual directories) under the active archive.
-// File paths returned to a caller have been materialized and CRC-checked.
 bool PcInstallFind(const char *pszFolder, const char *pszPattern, char *pszPath, size_t lPathSize);
 void PcZipClose();
+bool ZipReadRange(const char *pszPath, uint32 lCrc, uint32 lOffset, void *pData, uint32 lSize);
 
 // The port's own zip reader, for the archives it opens by path: mod packages
 // (modzip.h), the scene zips of a PC installation (a folder, or the files
@@ -36,6 +37,7 @@ struct SZipArchive;
 // their per-file limit or past the archive, or that use a method other
 // than stored or deflate. The file is opened again for each read.
 SZipArchive *ZipArchiveOpen(const char *pszPath);
+SZipArchive *ZipArchiveOpenMemory(const void *pData, size_t lSize);
 void ZipArchiveClose(SZipArchive *pZip);
 uint32 ZipArchiveCount(const SZipArchive *pZip);
 // An entry's name, normalised to '/' separators, and its unpacked size.

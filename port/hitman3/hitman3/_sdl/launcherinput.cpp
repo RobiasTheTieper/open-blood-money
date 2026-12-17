@@ -4,6 +4,7 @@
 #include "engine/mods/_sdl/modcontracts.h"
 #include "engine/system/_sdl/webfilesdl.h"
 #include "engine/system/_sdl/disc.h"
+#include "engine/system/_sdl/pcdata/pchdfonts.h"
 #include "engine/system/_sdl/portstring.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
 #include "engine/system/_sdl/userfiles.h"
@@ -80,6 +81,11 @@ void SelectGameFile(EDialogTarget eTarget)
         return;
     s_Launcher.dialogOpen = true;
     s_Launcher.lDialogTarget = eTarget;
+    if (eTarget == DIALOG_HD_FONTS) {
+        const char *pszPath = Settings().szHdFontsPath;
+        SDL_ShowOpenFileDialog(DialogDone, 0, s_Launcher.pWindow, nullptr, 0, pszPath[0] ? pszPath : nullptr, false);
+        return;
+    }
 #if defined(SDL_PLATFORM_IOS)
     ShowIosGameFile(s_Launcher.pWindow, DialogDone);
 #elif defined(SDL_PLATFORM_EMSCRIPTEN)
@@ -90,7 +96,7 @@ void SelectGameFile(EDialogTarget eTarget)
 #else
     // A system picker chooses files or folders, not both: an installation
     // folder is chosen by its HitmanBloodMoney.exe (or any file in it).
-    static const SDL_DialogFileFilter s_aFilters[] = { { "Blood Money ZIP or HitmanBloodMoney.exe", "zip;exe" }, { "All files", "*" } };
+    static const SDL_DialogFileFilter s_aFilters[] = { { "PC ZIP, HitmanBloodMoney.exe or Xbox 360 ISO", "zip;exe;iso" }, { "All files", "*" } };
 #endif
     const char *pszStart = Settings().szPcInstallPath;
     SDL_ShowOpenFileDialog(DialogDone, 0, s_Launcher.pWindow, s_aFilters, SDL_arraysize(s_aFilters), pszStart[0] ? pszStart : 0, false);
@@ -119,6 +125,8 @@ static void ResolvePcDataPick(char *pszPath)
 {
     SDL_PathInfo Info;
     if (SDL_GetPathInfo(pszPath, &Info) && Info.type == SDL_PATHTYPE_DIRECTORY)
+        return;
+    if (PortEndsWithNoCase(pszPath, ".iso"))
         return;
     if (PortEndsWithNoCase(pszPath, ".zip")) {
         if (!PortEndsWithNoCase(pszPath, "Scenes/HitmanBloodMoney.zip") && !PortEndsWithNoCase(pszPath, "Scenes\\HitmanBloodMoney.zip"))
@@ -186,6 +194,13 @@ void PollDialog()
         UserRemoveContainerImport(Paths.szPcInstallPath, s_Launcher.szDialogPath);
         SDL_strlcpy(Paths.szPcInstallPath, s_Launcher.szDialogPath, sizeof(Paths.szPcInstallPath));
         s_Launcher.szCheckedPcPath[0] = 0;
+    } else if (s_Launcher.lDialogTarget == DIALOG_HD_FONTS) {
+        if (!PcHdFontsLoad(s_Launcher.szDialogPath)) {
+            s_pszPathError = "Choose the Blood Money Xbox 360 demo package.";
+            return;
+        }
+        SDL_strlcpy(Paths.szHdFontsPath, s_Launcher.szDialogPath, sizeof(Paths.szHdFontsPath));
+        s_pszPathError = 0;
     } else if (s_Launcher.lDialogTarget == DIALOG_SAVE_FOLDER) {
         SDL_strlcpy(Paths.szSaveDirectory, s_Launcher.szDialogPath, sizeof(Paths.szSaveDirectory));
         s_pszPathError = 0;

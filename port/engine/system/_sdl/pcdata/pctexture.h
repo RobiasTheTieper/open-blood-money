@@ -97,10 +97,18 @@ struct SPcTexturesReport {
     char szError[160];          // why the member was rejected
 };
 
+struct SPcFontPages {
+    enum { FIRST_ID = 2000,
+        COUNT = 16,
+        SIDE = 128 };
+    uint8 aRgba[COUNT][SIDE * SIDE * 4];
+};
+
 // Converts a PC .TEX member into a malloc'd PS2-layout texture buffer
 // (*ppOut, *plOut). pReport may be 0. Returns false, with nothing allocated,
 // when the member is malformed.
-bool PcConvertTextures(const uint8 *pData, size_t lSize, uint8 **ppOut, size_t *plOut, SPcTexturesReport *pReport);
+bool PcConvertTextures(const uint8 *pData, size_t lSize, uint8 **ppOut, size_t *plOut, SPcTexturesReport *pReport,
+    const SPcFontPages *pFonts = 0);
 
 // Byte size of one PC level of a texture, as the PC member stores it.
 uint32 PcTextureLevelSize(uint32 lFormat, uint32 lWidth, uint32 lHeight);

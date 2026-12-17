@@ -413,6 +413,7 @@ struct SSettingsSDL {
     // A PC (Steam) install of the game: its Movies folder replaces the PS2
     // movies when a file of the same name exists. Empty for none.
     char szPcInstallPath[SETTINGS_PATH_MAX];
+    char szHdFontsPath[SETTINGS_PATH_MAX];
     // A folder of replacement textures (docs/development/port/textures.md). Empty for none.
     char szTexturePackPath[SETTINGS_PATH_MAX];
     SDL_Scancode aKeys[INPUT_ACTION_COUNT][SETTINGS_KEYS_PER_ACTION];

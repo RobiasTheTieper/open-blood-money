@@ -5,6 +5,7 @@
 #include "engine/drawing/old/_sdl/texturepacksdl.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/mods/_sdl/modlua.h"
+#include "engine/system/_sdl/pcdata/pchdfonts.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
 #include "hitman3/gui/_sdl/menumousesdl.h"
 #include "engine/drawing/old/_sdl/meshsdl.h"
@@ -285,6 +286,8 @@ void ZRenderDllSDL::InstallTextureBuffer(void *pTextureBuffer, uint32 lTextureBu
         pTexture->Load(reinterpret_cast<const STextureRecordPS2 *>(pBuffer + pTextureOffsets[i]), pBuffer);
         SetTexture(pTexture, pTexture->GetTextureId());
     }
+    if (m_pPrimBuffer)
+        PcHdFontsApply(m_pPrimBuffer, m_pPrimBufferEnd - m_pPrimBuffer, m_apTextures);
     TextureCacheBeginScene(RenderDeviceSDL(), g_pEngineData ? g_pEngineData->GetSceneName() : 0, m_pTextureBuffer,
         static_cast<uint32>(m_pCurrentTextureBuffer - m_pTextureBuffer), m_pInstalledTextures, lNrTextures);
 }

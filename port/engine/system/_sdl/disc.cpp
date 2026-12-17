@@ -1,5 +1,5 @@
 #include "engine/system/_sdl/disc.h"
-#include "engine/system/_sdl/pczip.h"
+#include "engine/system/_sdl/xbox360.h"
 #include "engine/system/_sdl/portstring.h"
 #include "engine/system/_sdl/userfiles.h"
 #include "openblood/crt.h"
@@ -16,6 +16,7 @@ struct SDiscHostFile {
     char szPath[DISC_MAX_PATH];
     uint32 lSector;
     uint32 lSize;
+    uint64 lBase;
     // An in-memory file (DiscAddMemoryFile): szPath is its virtual name.
     uint8 *pMemory;
 };
@@ -30,6 +31,8 @@ struct SDisc {
     uint32 lHostStreamIndex;
     bool bPcInstall;
     bool bPcZip;
+    SDiscHostFile *pXboxAudio;
+    uint32 aXboxAudioSectors[10];
 };
 
 struct SDirectoryMatch {
@@ -209,12 +212,26 @@ static bool HostFind(const char *pszName, SDiscFile *pFile)
     char szPath[DISC_MAX_PATH];
     if (!HostResolvePath(pszName, szPath))
         return false;
-    SDL_PathInfo Info;
-    if (!SDL_GetPathInfo(szPath, &Info) || Info.type != SDL_PATHTYPE_FILE || Info.size > UINT32_MAX)
-        return false;
-    SDiscHostFile *pHostFile = HostRegister(szPath, static_cast<uint32>(Info.size));
+    if (s_Disc.pXboxAudio && SDL_strcasecmp(PortBaseName(szPath), "XBox2_Eng.str") == 0) {
+        pFile->lSector = s_Disc.pXboxAudio->lSector;
+        pFile->lSize = s_Disc.pXboxAudio->lSize;
+        return true;
+    }
+    uint64 base = 0;
+    uint32 size;
+    if (DiscIsXbox360()) {
+        if (!Xbox360File(szPath, &base, &size))
+            return false;
+    } else {
+        SDL_PathInfo Info;
+        if (!SDL_GetPathInfo(szPath, &Info) || Info.type != SDL_PATHTYPE_FILE || Info.size > UINT32_MAX)
+            return false;
+        size = static_cast<uint32>(Info.size);
+    }
+    SDiscHostFile *pHostFile = HostRegister(szPath, size);
     if (!pHostFile)
         return false;
+    pHostFile->lBase = base;
     pFile->lSector = pHostFile->lSector;
     pFile->lSize = pHostFile->lSize;
     return true;
@@ -222,11 +239,11 @@ static bool HostFind(const char *pszName, SDiscFile *pFile)
 
 static SDL_IOStream *HostStream(uint32 lIndex)
 {
-    if (s_Disc.pHostStream && s_Disc.lHostStreamIndex == lIndex)
+    if (s_Disc.pHostStream && (DiscIsXbox360() || s_Disc.lHostStreamIndex == lIndex))
         return s_Disc.pHostStream;
     if (s_Disc.pHostStream)
         SDL_CloseIO(s_Disc.pHostStream);
-    s_Disc.pHostStream = SDL_IOFromFile(s_Disc.pHostFiles[lIndex].szPath, "rb");
+    s_Disc.pHostStream = SDL_IOFromFile(DiscIsXbox360() ? s_Disc.szDirectory : s_Disc.pHostFiles[lIndex].szPath, "rb");
     s_Disc.lHostStreamIndex = lIndex;
     return s_Disc.pHostStream;
 }
@@ -237,6 +254,31 @@ static bool ReadAt(SDL_IOStream *pStream, int64 lOffset, void *pBuffer, uint32 l
         return false;
     size_t lRead = SDL_ReadIO(pStream, pBuffer, lSize);
     memset(static_cast<char *>(pBuffer) + lRead, 0, lSize - lRead);
+    return true;
+}
+
+static bool ReadXboxAudio(SDL_IOStream *pStream, int64 offset, void *pBuffer, uint32 size)
+{
+    const uint32 segmentSize = 256000000;
+    uint8 *out = static_cast<uint8 *>(pBuffer);
+    const int64 length = s_Disc.pXboxAudio->lSize;
+    while (size && offset < length) {
+        const uint32 segment = static_cast<uint32>(offset / segmentSize);
+        const uint32 within = static_cast<uint32>(offset % segmentSize);
+        const uint32 count = SDL_min(size, SDL_min(segmentSize - within, static_cast<uint32>(length - offset)));
+        const int64 start = static_cast<int64>(s_Disc.aXboxAudioSectors[segment]) * DISC_SECTOR_SIZE;
+        if (SDL_SeekIO(pStream, start + within, SDL_IO_SEEK_SET) < 0 || SDL_ReadIO(pStream, out, count) != count)
+            return false;
+        for (uint32 i = 0; i < count; i += 2) {
+            uint8 high = out[i];
+            out[i] = out[i + 1];
+            out[i + 1] = high;
+        }
+        out += count;
+        offset += count;
+        size -= count;
+    }
+    memset(out, 0, size);
     return true;
 }
 
@@ -260,9 +302,40 @@ static bool HostReadSectors(uint32 lSector, uint32 lNumSectors, void *pBuffer)
         if (!pStream)
             return false;
         int64 lOffset = static_cast<int64>(lSector - pHostFile->lSector) * DISC_SECTOR_SIZE;
-        return ReadAt(pStream, lOffset, pBuffer, lNumSectors * DISC_SECTOR_SIZE);
+        if (pHostFile == s_Disc.pXboxAudio)
+            return ReadXboxAudio(pStream, lOffset, pBuffer, lNumSectors * DISC_SECTOR_SIZE);
+        uint32 want = lNumSectors * DISC_SECTOR_SIZE;
+        if (!DiscIsXbox360())
+            return ReadAt(pStream, lOffset, pBuffer, want);
+        uint32 bytes = lOffset < pHostFile->lSize ? SDL_min(want, pHostFile->lSize - uint32(lOffset)) : 0;
+        if (SDL_SeekIO(pStream, pHostFile->lBase + lOffset, SDL_IO_SEEK_SET) < 0 ||
+            SDL_ReadIO(pStream, pBuffer, bytes) != bytes)
+            return false;
+        uint8 *data = static_cast<uint8 *>(pBuffer);
+        Xbox360Bank(pHostFile->szPath, data, lOffset, bytes, pHostFile->lSize);
+        memset(data + bytes, 0, want - bytes);
+        return true;
     }
     return false;
+}
+
+static bool OpenXboxAudio()
+{
+    uint32 total = 0;
+    for (unsigned i = 0; i < SDL_arraysize(s_Disc.aXboxAudioSectors); ++i) {
+        char name[32] = "XBox2_Eng.str";
+        if (i)
+            SDL_snprintf(name, sizeof(name), "XBox2_Eng.s%02u", i);
+        char path[DISC_MAX_PATH];
+        uint64 offset;
+        uint32 size;
+        if (!HostResolvePath(name, path) || !Xbox360File(path, &offset, &size))
+            return false;
+        s_Disc.aXboxAudioSectors[i] = offset / DISC_SECTOR_SIZE;
+        total += size;
+    }
+    s_Disc.pXboxAudio = HostRegister(s_Disc.szDirectory, total);
+    return s_Disc.pXboxAudio != nullptr;
 }
 
 static bool HostOpen(const char *pszPath, bool bPcZip = false)
@@ -277,9 +350,8 @@ static bool HostOpen(const char *pszPath, bool bPcZip = false)
         DiscClose();
         return false;
     }
-    // Only accept a valid Blood Money PC installation (folder or ZIP).
     SDiscFile File;
-    s_Disc.bPcInstall = bPcZip || (HostFind("Scenes/HitmanBloodMoney.ZIP", &File) && !HostFind("HITMAN3.ELF", &File));
+    s_Disc.bPcInstall = bPcZip && Xbox360Source(pszPath) ? OpenXboxAudio() : bPcZip || (HostFind("Scenes/HitmanBloodMoney.ZIP", &File) && !HostFind("HITMAN3.ELF", &File));
     if (!s_Disc.bPcInstall) {
         DiscClose();
         return false;
@@ -373,15 +445,24 @@ bool DiscListDirectory(const char *pszPath, DiscDirectoryCallback pCallback, voi
     return false;
 }
 
+bool DiscIsXbox360()
+{
+    return s_Disc.pXboxAudio != nullptr;
+}
+
+SZipArchive *DiscOpenArchive(const char *pszArchive)
+{
+    char szPath[DISC_MAX_PATH];
+    if (!pszArchive || !s_Disc.bDirectory || HostFindMemoryFile(pszArchive) || !HostResolvePath(pszArchive, szPath))
+        return nullptr;
+    return ZipArchiveOpen(szPath);
+}
+
 bool DiscArchiveSceneName(const char *pszArchive, char *pszName, uint32 lNameSize)
 {
-    // Scene archives are host files (an extracted one, for a PC installation
-    // ZIP), never in-memory files.
-    char szPath[DISC_MAX_PATH];
-    if (!pszArchive || !pszName || lNameSize < 2 || !s_Disc.bDirectory || HostFindMemoryFile(pszArchive) ||
-        !HostResolvePath(pszArchive, szPath))
+    if (!pszName || lNameSize < 2)
         return false;
-    SZipArchive *pZip = ZipArchiveOpen(szPath);
+    SZipArchive *pZip = DiscOpenArchive(pszArchive);
     bool bFound = false;
     const uint32 lCount = ZipArchiveCount(pZip);
     for (uint32 i = 0; i < lCount && !bFound; i++) {

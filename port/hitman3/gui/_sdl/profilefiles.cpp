@@ -1,7 +1,8 @@
 #include "hitman3/gui/_sdl/saveinternal.h"
+#include "engine/system/_sdl/pczip.h"
+#include "engine/system/_sdl/settingssdl.h"
 #if defined(__APPLE__)
 #include "mobile/filepicker.h"
-#include "engine/system/_sdl/settingssdl.h"
 #endif
 #include "hitman3/levelcontrol/levellinking.h"
 #include "engine/mods/_sdl/modmanager.h"
@@ -32,6 +33,8 @@ void SaveRootDir(char *pszDir, size_t lDirSize)
         pszDir[lLen] = '/';
         pszDir[lLen + 1] = 0;
     }
+    if (Xbox360Source(Settings().szPcInstallPath))
+        SDL_strlcat(pszDir, "xbox360/", lDirSize);
 }
 
 static void SanitizeProfileName(const char *pszName, char *pszOut, size_t lOutSize)

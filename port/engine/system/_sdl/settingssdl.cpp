@@ -457,7 +457,7 @@ static bool TryPcInstallCandidate(const char *pszPath)
     return true;
 }
 
-static bool TryPcInstallZipCandidate(const char *pszPath)
+static bool TryGameArchive(const char *pszPath)
 {
     if (!pszPath || !pszPath[0])
         return false;
@@ -471,7 +471,7 @@ static bool TryPcInstallZipCandidate(const char *pszPath)
     if (!pszRoot || !pszRoot[0])
         return false;
     SDL_strlcpy(s_Settings.szPcInstallPath, szClean, sizeof(s_Settings.szPcInstallPath));
-    SDL_Log("settings: auto-detected PC installation ZIP at %s", s_Settings.szPcInstallPath);
+    SDL_Log("settings: auto-detected game data at %s", s_Settings.szPcInstallPath);
     return true;
 }
 
@@ -487,14 +487,14 @@ bool SettingsDetectPcInstallInDir(const char *pszDir)
 
     char szCandidate[SETTINGS_PATH_MAX];
     const int lZip = SDL_snprintf(szCandidate, sizeof(szCandidate), "%s/Hitman Blood Money.zip", szDir);
-    if (lZip > 0 && static_cast<size_t>(lZip) < sizeof(szCandidate) && TryPcInstallZipCandidate(szCandidate))
+    if (lZip > 0 && static_cast<size_t>(lZip) < sizeof(szCandidate) && TryGameArchive(szCandidate))
         return true;
     int iCount = 0;
     char **ppZipMatches = SDL_GlobDirectory(szDir, "Hitman Blood Money.zip", SDL_GLOB_CASEINSENSITIVE, &iCount);
     bool bFound = false;
     for (int i = 0; ppZipMatches && i < iCount && !bFound; ++i) {
         const int lLen = SDL_snprintf(szCandidate, sizeof(szCandidate), "%s/%s", szDir, ppZipMatches[i]);
-        if (lLen > 0 && static_cast<size_t>(lLen) < sizeof(szCandidate) && TryPcInstallZipCandidate(szCandidate))
+        if (lLen > 0 && static_cast<size_t>(lLen) < sizeof(szCandidate) && TryGameArchive(szCandidate))
             bFound = true;
     }
     SDL_free(ppZipMatches);
@@ -512,6 +512,11 @@ bool SettingsDetectPcInstallInDir(const char *pszDir)
             bFound = true;
     }
     SDL_free(ppFolderMatches);
+    if (!bFound) {
+        const int length = SDL_snprintf(szCandidate, sizeof(szCandidate), "%s/Hitman - Blood Money (World).iso", szDir);
+        if (length > 0 && static_cast<size_t>(length) < sizeof(szCandidate) && Xbox360Source(szCandidate))
+            return TryGameArchive(szCandidate);
+    }
     return bFound;
 }
 
@@ -1098,6 +1103,10 @@ static bool ApplyLeafKey(SSettingsSDL *pSettings, const char *pszKey, const char
         SDL_strlcpy(pSettings->szSaveDirectory, pszValue, sizeof(pSettings->szSaveDirectory));
         return true;
     }
+    if (SDL_strcasecmp(pszKey, "hd_fonts") == 0) {
+        SDL_strlcpy(pSettings->szHdFontsPath, pszValue, sizeof(pSettings->szHdFontsPath));
+        return true;
+    }
     if (SDL_strcasecmp(pszKey, "texture_pack") == 0) {
         SDL_strlcpy(pSettings->szTexturePackPath, pszValue, sizeof(pSettings->szTexturePackPath));
         return true;
@@ -1561,6 +1570,7 @@ static void ClampWindowSize()
     F(szAutoLoadProfile) \
     F(szSaveDirectory) \
     F(szPcInstallPath) \
+    F(szHdFontsPath) \
     F(szTexturePackPath)
 
 static bool TouchStickEqual(const STouchStickSDL &A, const STouchStickSDL &B)
@@ -2164,6 +2174,7 @@ static SModJson *BuildConfigDocument(const SSettingsSDL &S, bool bForSave)
     ModJsonObjectSet(pGame, "version", ModJsonNewString(s_Versions[GAME_VERSION_PC]));
     ModJsonObjectSet(pGame, "save_directory", ModJsonNewString(S.szSaveDirectory));
     ModJsonObjectSet(pGame, "pc_install", ModJsonNewString(S.szPcInstallPath));
+    ModJsonObjectSet(pGame, "hd_fonts", ModJsonNewString(S.szHdFontsPath));
     ModJsonObjectSet(pGame, "texture_pack", ModJsonNewString(S.szTexturePackPath));
     ModJsonObjectSet(pGame, "fast_loads", ModJsonNewBool(S.bFastLoads));
     ModJsonObjectSet(pGame, "skip_intros", ModJsonNewBool(S.bSkipIntros));

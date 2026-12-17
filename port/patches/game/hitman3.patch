@@ -176,6 +176,122 @@
      REF rItem = pItem->GetRef();
      Hitman()->SendCommand(s_msgAddItemToInventory, reinterpret_cast<void *>(rItem), 0);
      return pItem;
+--- a/hitman3/gui/ingamemap.cpp
++++ b/hitman3/gui/ingamemap.cpp
+@@ -4,4 +4,6 @@
+ #include "engine/zwindows/winevent.h"
+ #include "hitman3/gui/ingamemap.h"
++#include "hitman3/characters/hm3actor.h"
++#include "hitman3/characters/guardquartercontroller.h"
+ #include "engine/system/debugbreak.h"
+ #include "engine/system/sysinterface.h"
+@@ -61,5 +63,5 @@
+ static ZSoundDllBase::EMode g_eAudio_OldListenerMode;
+ extern const char *IngameMap;
+-void ExchangeReftabWithData(ISerializerStream &stream, const bool bSaving, REFTAB *pReftab);
++extern bool DiscIsXbox360();
+ ZMessageResolver CMapObject::s_msgShowIcon("ShowMapIcon");
+ ZMessageResolver CMapObject::s_msgDeactivateIcon("DeactivateMapIcon");
+@@ -423,5 +425,6 @@
+     memset(countsByType, 0, sizeof(countsByType));
+     for (i = 0; i < m_Icons.Count(); i++) {
+-        countsByType[m_Icons[i].m_iIcon]++;
++        if (m_Icons[i].m_iIcon < MAP_ICON_TYPE_COUNT)
++            countsByType[m_Icons[i].m_iIcon]++;
+     }
+     vreset(c0);
+@@ -864,29 +867,43 @@
+ }
+ 
+-// 0x003a89ac: ExchangeReftabWithData (460 bytes)
+-void ExchangeReftabWithData(ISerializerStream &stream, const bool bSaving, REFTAB *pReftab) {
+-    if (bSaving) {
+-        int32 iSize = pReftab->GetEleSize() * 4;
+-        int32 iCount = pReftab->Count();
+-        stream.Exchange("Size", iSize);
+-        stream.Exchange("Count", iCount);
++static uint32 RestoreLegacyMapIcon(REF ref) {
++    ZGEOM *geom = ZGEOM::RefToPtr(ref);
++    if (!geom)
++        return CMapObject::None;
++    if (geom == GetHM3GameData()->GetHitman())
++        return CMapObject::Hitman;
++    if (IsGeomType<ZHM3Actor>(geom)) {
++        ZHM3Actor *actor = static_cast<ZHM3Actor *>(geom);
++        return actor->IsDead() ? actor->GetDeadIcon() : actor->GetNormalIcon();
++    }
++    if (ZHitmanWeaponStorage *storage = static_cast<ZHitmanWeaponStorage *>(geom->FindEvent("ZHitmanWeaponStorage")))
++        return storage->IsNormalStorage() ? CMapObject::ICA : CMapObject::InterestPoint;
++    CMapObject::EIconType type = CMapObject::None;
++    if (CMapObject *obj = static_cast<CMapObject *>(geom->FindEvent("MapObject")))
++        obj->GetIcon(type);
++    return type;
++}
++
++static void ExchangeMapEntries(ISerializerStream &stream, bool saving, REFTAB &table, int32 entrySize) {
++    int32 size = entrySize;
++    int32 count = table.Count();
++    stream.Exchange("Size", size);
++    stream.Exchange("Count", count);
++    if (saving) {
+         RefRun run;
+-        pReftab->RunInitNxtRef(&run);
+-        for (REF *p = pReftab->RunNxtRefPtr(&run); p; p = pReftab->RunNxtRefPtr(&run)) {
+-            int32 iBytes = iSize;
+-            stream.ExchangeRaw(stream.GetToken("Data"), p, iBytes);
+-        }
+-    } else {
+-        int32 iSize;
+-        int32 iCount;
+-        char szBfr[256];
+-        stream.Exchange("Size", iSize);
+-        stream.Exchange("Count", iCount);
+-        pReftab->Clear();
+-        for (int32 i = 0; i < iCount; i++) {
+-            int32 iBytes = iSize;
+-            stream.ExchangeRaw(stream.GetToken("Data"), szBfr, iBytes);
+-            memcpy(pReftab->Add(0) - 1, szBfr, iSize);
+-        }
++        table.RunInitNxtRef(&run);
++        while (REF *entry = table.RunNxtRefPtr(&run))
++            stream.ExchangeRaw("Data", entry, size);
++        return;
++    }
++    table.Clear();
++    if (size != entrySize && size != table.GetEleSize() * 4)
++        return;
++    for (int32 i = 0; i < count; ++i) {
++        REF *entry = table.Add(0) - 1;
++        memset(entry, 0, entrySize);
++        stream.ExchangeRaw("Data", entry, size);
++        if (size < entrySize && entrySize == sizeof(SIconInstance))
++            reinterpret_cast<SIconInstance *>(entry)->iIconIndex = RestoreLegacyMapIcon(*entry);
+     }
+ }
+@@ -894,6 +911,6 @@
+ // 0x003a8b78: CIngameMap::LoadSaveSelfOnly (232 bytes)
+ void CIngameMap::LoadSaveSelfOnly(ISerializerStream &stream, bool bSaving) {
+-    ExchangeReftabWithData(stream, bSaving, &m_rtIcons);
+-    ExchangeReftabWithData(stream, bSaving, &m_rtTexts);
++    ExchangeMapEntries(stream, bSaving, m_rtIcons, sizeof(SIconInstance));
++    ExchangeMapEntries(stream, bSaving, m_rtTexts, sizeof(SMapText));
+     if (bSaving) {
+         if (m_pCurrentMap) {
+@@ -1183,5 +1200,5 @@
+         m_bLMouseDown = false;
+         ActivateFrameUpdate(false);
+-        if (g_pSysInterface->m_bUseGameController) {
++        if (g_pSysInterface->m_bUseGameController || DiscIsXbox360()) {
+             for (ZBaseGeom *pBase = static_cast<ZGROUP *>(m_pBaseGeom)->m_pGroupFirst; pBase; pBase = pBase->Next()) {
+                 if (IsGeomType<ZBUTTON>(pBase)) {
+--- a/hitman3/gui/ingamemap.h
++++ b/hitman3/gui/ingamemap.h
+@@ -321,5 +321,4 @@
+ 
+ class ZGEOMCLASSINFO;
+-void ExchangeReftabWithData(ISerializerStream &stream, const bool bSaving, REFTAB *pReftab);
+ void InsertIcons(ZGROUP *pParent, const char *szText);
+ class ZDrawBuffer;
 --- a/hitman3/gui/ingamemenus.cpp
 +++ b/hitman3/gui/ingamemenus.cpp
 @@ -1640,3 +1640,5 @@

@@ -137,6 +137,7 @@ nav:
           - Game and Characters: development/pc-differences/game-and-characters.md
           - Engine Core: development/pc-differences/engine-core.md
           - Platform and Audio: development/pc-differences/platform-and-audio.md
+      - Xbox 360 Differences: development/xbox-360-differences.md
       - Reprisal Differences:
           - development/reprisal-differences/README.md
           - Controls, Camera and Aiming: development/reprisal-differences/controls-camera-aim.md

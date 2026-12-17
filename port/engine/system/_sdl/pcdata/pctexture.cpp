@@ -290,7 +290,8 @@ static void WriteBlock(uint8 *p, const SPcRecord &Record, const uint8 *pData, co
     memcpy(p, &Block, sizeof(Block));
 }
 
-bool PcConvertTextures(const uint8 *pData, size_t lSize, uint8 **ppOut, size_t *plOut, SPcTexturesReport *pReport)
+bool PcConvertTextures(const uint8 *pData, size_t lSize, uint8 **ppOut, size_t *plOut, SPcTexturesReport *pReport,
+    const SPcFontPages *pFonts)
 {
     if (pReport)
         memset(pReport, 0, sizeof(*pReport));
@@ -307,6 +308,7 @@ bool PcConvertTextures(const uint8 *pData, size_t lSize, uint8 **ppOut, size_t *
     if (!pRecords)
         return Fail(pReport, "out of memory", 0, 0);
     bool abPresent[PC_TABLE_ENTRIES];
+    bool bHasFonts = false;
     uint32 lNrTextures = 0;
     uint32 lNrAnimations = 0;
     for (uint32 lSlot = 0; lSlot != PC_TABLE_ENTRIES; lSlot++) {
@@ -319,6 +321,8 @@ bool PcConvertTextures(const uint8 *pData, size_t lSize, uint8 **ppOut, size_t *
             free(pRecords);
             return false;
         }
+        if (pFonts && !strncmp(Record.pszName, "Fonts/", 6))
+            bHasFonts = true;
         uint32 lExtra = PortReadU32LE(pData + lExtraTable + lSlot * 4);
         if ((Record.lFlags & PCTEXTURE_FLAG_ANIMATED) && lExtra) {
             if (!ParseAnimation(pData, lSize, lExtra, &Record, pReport)) {
@@ -331,6 +335,26 @@ bool PcConvertTextures(const uint8 *pData, size_t lSize, uint8 **ppOut, size_t *
             PortReadU32LE(pData + lExtra) == PCTEXTURE_CUBE_FACES)
             Record.lCubeOffset = lExtra;
         lNrTextures++;
+    }
+
+    const uint32 lSceneTextures = lNrTextures;
+    if (bHasFonts) {
+        for (uint32 i = 0; i < SPcFontPages::COUNT; ++i)
+            if (abPresent[SPcFontPages::FIRST_ID + i])
+                bHasFonts = false;
+    }
+    if (bHasFonts) {
+        for (uint32 i = 0; i < SPcFontPages::COUNT; ++i) {
+            SPcRecord &Page = pRecords[lNrTextures++];
+            memset(&Page, 0, sizeof(Page));
+            Page.lId = SPcFontPages::FIRST_ID + i;
+            Page.lFormat = PCTEXTURE_RGBA;
+            Page.lWidth = Page.lHeight = SPcFontPages::SIDE;
+            Page.lLevels = 1;
+            Page.pszName = "openblood_hd_font";
+            Page.lNameLength = strlen(Page.pszName);
+            Page.alLevelSize[0] = Page.lPayload = sizeof(pFonts->aRgba[i]);
+        }
     }
 
     // Handles: 0 the header, then per texture its texel block and its record
@@ -371,7 +395,7 @@ bool PcConvertTextures(const uint8 *pData, size_t lSize, uint8 **ppOut, size_t *
         const SPcRecord &Record = pRecords[i];
         uint32 lDataHandle = lHandle++;
         uint32 lDataSize = BlockSize(Record);
-        WriteBlock(pOut + lCursor, Record, pData, abPresent);
+        WriteBlock(pOut + lCursor, Record, i < lSceneTextures ? pData : pFonts->aRgba[i - lSceneTextures], abPresent);
         PutHandle(pTable, lDataHandle, lCursor, lDataSize);
         lCursor += lDataSize;
         uint32 lAnimHandle = 0;

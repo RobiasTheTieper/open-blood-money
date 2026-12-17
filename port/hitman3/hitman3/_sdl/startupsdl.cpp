@@ -401,12 +401,12 @@ int OpenBloodMain(int argc, char **argv)
             break;
         const char *pszGamePath = bFirstLaunch && Cli.szGamePathArg[0] ? Cli.szGamePathArg : LauncherGameSource();
         if (!pszGamePath || !pszGamePath[0]) {
-            SDL_Log("no PC installation configured; set game.pc_install in obm.config.json or pass --pc-install");
+            SDL_Log("no game data configured; set game.pc_install in obm.config.json or pass --pc-install");
             lExitCode = 1;
             break;
         }
         if (!DiscOpen(pszGamePath)) {
-            SDL_Log("cannot open the Blood Money PC installation at %s", pszGamePath);
+            SDL_Log("cannot open Blood Money game data at %s", pszGamePath);
             lExitCode = 1;
             break;
         }

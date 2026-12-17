@@ -28,6 +28,12 @@
  
      if (!m_pGeomBuffer) {
          m_pGeomBuffer = new ZGeomBuffer(lGeomsSize, lExtraGeomsSize, 0x5000 * sizeof(uintptr), lEventsSize);
+@@ -1899,5 +1904,4 @@
+ void ZEngineDataBase::DoUnloadScene() {
+-    g_pSysInterface->WindowFirst->Flip();
+     g_pSysInterface->WindowFirst->InvalidateDraw();
+     if (g_pSysInterface->m_pSoundDll) {
+         g_pSysInterface->m_pSoundDll->MuteAllWaves(1.0f);
 --- a/engine/enginedata/eventbuffer.cpp
 +++ b/engine/enginedata/eventbuffer.cpp
 @@ -188,6 +188,8 @@

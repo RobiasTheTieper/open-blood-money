@@ -15,6 +15,7 @@
 // the texels, converted by the PC data converters as in a PC-data run
 // (docs/development/port/pc-assets.md, "Loading screens").
 #include "engine/system/_sdl/settingssdl.h"
+#include "engine/system/_sdl/pczip.h"
 #include "engine/system/_sdl/sysinterfacesdl.h"
 #include "engine/drawing/_sdl/loadersequencesdl.h"
 #include "engine/mods/_sdl/modworld.h"
@@ -79,6 +80,7 @@ struct SLoaderTile {
     float fY;
     float fWidth;
     float fHeight;
+    float fMaxV;
 };
 
 struct SLoaderPicture {
@@ -632,6 +634,7 @@ bool ZLoader_Sequence_SDL::Install(SLoaderArchive &Archive, const char *pPicture
             pTile->fY = -pSprites[i].p[1] - pSprites[i].fScale[1] * 0.5f;
             pTile->fWidth = pSprites[i].fScale[0];
             pTile->fHeight = pSprites[i].fScale[1];
+            pTile->fMaxV = SDL_fabsf(pSprites[i].v[1] - pSprites[i].v[0]);
             pPicture->lNrTiles++;
             if (SDL_getenv("OPENBLOOD_LOADER_LOG"))
                 SDL_Log("loader: picture %u %s tile %u: %.1f,%.1f %.1fx%.1f texture %u", iPic, pName, i, pTile->fX,
@@ -686,10 +689,22 @@ void ZLoader_Sequence_SDL::Draw()
     DrawListReset(pList);
     SDrawUniformsSDL Vertex;
     DrawUniformsDefault(&Vertex);
-    // Screen pixels: in widescreen the loading pictures stay 4:3 in the middle,
-    // clipped to it, as some of their tiles start off-screen at the sides.
-    GpuScreenToClip(Vertex.ObjectToClip, 0.0f, 0.0f);
-    DrawListSetScissorExact(pList, 0, 0, GPU_TARGET_WIDTH, GPU_TARGET_HEIGHT);
+    if (Xbox360Source(Settings().szPcInstallPath)) {
+        const float fit = SDL_min(GpuView().fDisplayAspect * 9.0f / 16.0f, 1.0f);
+        const float width = GPU_TARGET_WIDTH * (4.0f / 3.0f) * fit;
+        const float height = GPU_TARGET_HEIGHT * fit;
+        const float left = (GPU_TARGET_WIDTH - width) * 0.5f;
+        const float top = (GPU_TARGET_HEIGHT - height) * 0.5f;
+        m_fScaleX = width / 1280.0f;
+        m_fScaleY = height / 720.0f;
+        GpuScreenToClip(Vertex.ObjectToClip, -left, -top);
+        DrawListSetScissorExact(pList, 0, static_cast<int32>(top), GPU_TARGET_WIDTH, static_cast<int32>(top + height));
+        pList->Scissor[0] = static_cast<int32>(SDL_floorf(left));
+        pList->Scissor[2] = static_cast<int32>(SDL_ceilf(left + width));
+    } else {
+        GpuScreenToClip(Vertex.ObjectToClip, 0.0f, 0.0f);
+        DrawListSetScissorExact(pList, 0, 0, GPU_TARGET_WIDTH, GPU_TARGET_HEIGHT);
+    }
     SFragmentUniformsSDL Fragment;
     SDL_zero(Fragment);
     Fragment.Modulate[0] = 1.0f;
@@ -753,7 +768,7 @@ void ZLoader_Sequence_SDL::Draw()
                 pVertices[v].Position[2] = 0.0f;
                 pVertices[v].Position[3] = 1.0f;
                 pVertices[v].UV[0] = Corners[v][2];
-                pVertices[v].UV[1] = Corners[v][3];
+                pVertices[v].UV[1] = Corners[v][3] * pTile->fMaxV;
                 pVertices[v].Color[0] = lColor;
                 pVertices[v].Color[1] = lColor;
                 pVertices[v].Color[2] = lColor;
