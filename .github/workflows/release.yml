@@ -160,7 +160,14 @@ jobs:
       - name: Build and package
         run: python3 tools/port/build_mobile.py ios --version "$GITHUB_REF_NAME"
       - name: Verify iOS device executable
-        run: lipo build/port/mobile/ios/OpenBloodMoney.app/OpenBloodMoney -verify_arch arm64
+        run: |
+          executable=build/port/mobile/ios/OpenBloodMoney.app/OpenBloodMoney
+          lipo "$executable" -verify_arch arm64
+          nm -gjU "$executable" > "$RUNNER_TEMP/ios-exports.txt"
+          if grep -E '^__Z(n[wa]|d[la])' "$RUNNER_TEMP/ios-exports.txt"; then
+            echo "::error::The iOS executable exports the game's C++ new/delete operators"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: ios-arm64-unsigned

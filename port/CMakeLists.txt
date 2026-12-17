@@ -720,7 +720,9 @@ if(WIN32)
     target_sources(openbloodmoney PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/OpenBloodMoney.rc")
     target_link_libraries(openbloodmoney PRIVATE ws2_32 dbghelp)
 endif()
-if(APPLE AND NOT IOS)
+# Keep the game's single-threaded new/delete private. Otherwise Apple's
+# frameworks (including Core Audio on iOS) can use them on worker threads.
+if(APPLE)
     target_link_options(openbloodmoney PRIVATE "-Wl,-unexported_symbols_list,${CMAKE_CURRENT_SOURCE_DIR}/openbloodmoney.exp")
     set_property(TARGET openbloodmoney APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/openbloodmoney.exp")
 elseif(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
