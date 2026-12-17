@@ -31,7 +31,7 @@ function Equipment.deliver(names, templates, remaining)
     if templates[name] then
       local ref, error = obm.player.grant_item(name, remaining)
       if ref then return ref end
-      reason = error
+      reason = error or reason
     end
   end
   return nil, reason

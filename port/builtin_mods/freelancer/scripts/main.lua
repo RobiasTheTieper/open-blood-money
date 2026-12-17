@@ -169,6 +169,7 @@ local function check_bonus(at_exit)
   local bonus = state.contract.complications[1]
   if not bonus or bonus.state == "broken" then return false end
   local rule = Rules.complication(job.bonus)
+  if not rule then return false end
   local live = obm.rating.live()
   local reason
   if bonus.seconds and state.elapsed >= bonus.seconds then

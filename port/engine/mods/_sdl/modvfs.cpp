@@ -39,6 +39,13 @@ static const SModInfo *VfsOwner(const char *pszRelativePath, size_t *plSize)
     return 0;
 }
 
+SDL_IOStream *ModVfsStream(const char *path)
+{
+    size_t size = 0;
+    auto owner = VfsOwner(path, &size);
+    return owner ? ModPackageOpenStream(owner->pPackage, path) : nullptr;
+}
+
 bool ModVfsExists(const char *pszRelativePath)
 {
     size_t lSize = 0;

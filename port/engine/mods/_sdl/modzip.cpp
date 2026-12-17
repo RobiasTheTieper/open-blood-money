@@ -146,6 +146,18 @@ bool ModPackageHasFile(const SModPackage *pPackage, const char *pszRelativePath)
     return ModPackageFileSize(pPackage, pszRelativePath, &lSize);
 }
 
+SDL_IOStream *ModPackageOpenStream(const SModPackage *package, const char *path)
+{
+    char full[USER_FILE_MAX_PATH];
+    if (package && package->bArchive) {
+        const int index = FindZipEntry(package, path);
+        return index < 0 ? nullptr : ZipArchiveStream(package->pZip, index);
+    }
+    if (!package || !DiskFilePath(package, path, full, sizeof(full)))
+        return nullptr;
+    return SDL_IOFromFile(full, "rb");
+}
+
 bool ModPackageFileSize(const SModPackage *pPackage, const char *pszRelativePath, size_t *plSize)
 {
     if (!pPackage || !pszRelativePath)
@@ -224,4 +236,35 @@ void *ModPackageReadFile(const SModPackage *pPackage, const char *pszRelativePat
     if (lEntry < 0)
         return 0;
     return ZipArchiveRead(pPackage->pZip, static_cast<uint32>(lEntry), plSize);
+}
+
+void ModPackageFiles(const SModPackage *package, const char *folder, void (*visit)(void *, const char *), void *user)
+{
+    char dir[USER_FILE_MAX_PATH] = {};
+    if (!package || (*folder && !ModPackageNormalizePath(folder, dir, sizeof(dir))))
+        return;
+    if (package->bArchive) {
+        char prefix[USER_FILE_MAX_PATH];
+        int n = SDL_snprintf(prefix, sizeof(prefix), "%s%s%s", package->szPrefix, dir, *dir ? "/" : "");
+        if (n < 0 || size_t(n) >= sizeof(prefix))
+            return;
+        for (uint32 i = 0; i < ZipArchiveCount(package->pZip); ++i) {
+            const char *path = ZipArchiveName(package->pZip, i);
+            if (!SDL_strncasecmp(path, prefix, n) && path[n] && !SDL_strchr(path + n, '/'))
+                visit(user, path + n);
+        }
+        return;
+    }
+    char path[USER_FILE_MAX_PATH];
+    if (*dir && !DiskFilePath(package, dir, path, sizeof(path)))
+        return;
+    int count = 0;
+    auto names = SDL_GlobDirectory(*dir ? path : package->szPath, "*", 0, &count);
+    for (int i = 0; i < count; ++i) {
+        char key[USER_FILE_MAX_PATH];
+        SDL_snprintf(key, sizeof(key), "%s%s%s", dir, *dir ? "/" : "", names[i]);
+        if (ModPackageHasFile(package, key))
+            visit(user, names[i]);
+    }
+    SDL_free(names);
 }

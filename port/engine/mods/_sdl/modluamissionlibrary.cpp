@@ -1,3 +1,4 @@
+#include "engine/mods/_sdl/lua/bindings.h"
 // Public mission helpers and event adapters. Mission definitions, callbacks
 // and observable fields remain regular Lua values owned by the mod.
 #include "engine/mods/_sdl/modlualibrary.h"
@@ -281,9 +282,10 @@ int complete(lua_State *L)
 {
     Value m(L, 1);
     if (!m["ended"]) {
-        m.set("ended", true);
-        message(L, "log", "mission complete");
         obm(L)["mission"]["complete"].run();
+        m.set("ended", true);
+        m.set("state", "complete");
+        message(L, "log", "mission complete");
     }
     return 0;
 }
@@ -292,9 +294,10 @@ int fail(lua_State *L)
     lua_settop(L, 2);
     Value m(L, 1), reason(L, 2);
     if (!m["ended"]) {
-        m.set("ended", true);
-        message(L, "log", "mission failed (%s)", reason ? reason.text() : "Mission Failed");
         obm(L)["mission"]["fail"].run(reason);
+        m.set("ended", true);
+        m.set("state", "failed");
+        message(L, "log", "mission failed (%s)", reason ? reason.text() : "Mission Failed");
     }
     return 0;
 }
@@ -308,7 +311,7 @@ int sendExits(lua_State *L)
 int showExits(lua_State *L)
 {
     Value m(L, 1);
-    if (m["exits_shown"])
+    if (m["ended"] || m["escaped"] || m["exits_shown"])
         return 0;
     m.set("exits_shown", true);
     m.method("send_exits", "ActionShow");
@@ -328,6 +331,8 @@ int remaining(lua_State *L)
 int checkTargets(lua_State *L)
 {
     Value m(L, 1), targets = m["targets"];
+    if (m["ended"] || m["escaped"])
+        return boolean(L, false);
     targets.each([&](Value t, int) {
         if (!t["dead"])
             return;
@@ -350,36 +355,50 @@ int checkTargets(lua_State *L)
     }
     return boolean(L, false);
 }
-int start(lua_State *L)
+// Inspect the whole definition before publishing state or touching level control.
+int validateDefinition(Value def)
 {
-    Value m(L, 1), def = m["def"], exit = def["exit"], entries = list(def["targets"]), api = obm(L);
+    auto L = def.L;
+    luaL_checktype(L, def.index, LUA_TTABLE);
+    auto exit = def["exit"], entries = list(def["targets"]);
     // Validate every slot before changing level control or marking the mission started.
     if (entries.length() > MaxTargets)
         return luaL_error(L, "a mission has at most %d targets", MaxTargets);
     int last = 0;
     entries.each([&](Value entry, int i) {
+        auto id = entry;
+        if (entry.type() == LUA_TTABLE)
+            id = entry["actor"] ? entry["actor"] : entry["name"];
+        if (!((id.type() == LUA_TSTRING && !id.is("")) || (lua_isinteger(L, id.index) && id.number() > 0)))
+            luaL_error(L, "target %d needs an actor name or positive ref", i);
         int slot = objective(entry.type() == LUA_TTABLE ? entry["objective"] : Value::nil(L), i);
         if (slot > last)
             last = slot;
     });
+    if (exit && exit.type() != LUA_TTABLE)
+        luaL_error(L, "exit must be a table or false");
+    auto show = exit["show"], radius = exit["radius"];
+    if (show && !show.is("always") && !show.is("never") && !show.is("default"))
+        luaL_error(L, "unknown exit visibility mode");
+    if (radius.type() != LUA_TNIL && (radius.type() != LUA_TNUMBER || !(radius.number() > 0 && radius.number() < HUGE_VAL)))
+        luaL_error(L, "exit radius must be positive and finite");
     int exitSlot = exit.isFalse() ? last + 1 : objective(exit["objective"], last + 1);
-    list(def["optional"]).each([&](Value opt, int i) { objective(opt["objective"], exitSlot + i); });
-    m.set("exit_objective", exitSlot);
-    m.set("started", true);
-    m.set("ended", false);
-    m.set("escaped", false);
-    m.set("exits_shown", false);
-    m.set("all_dead", false);
-    m.set("time", 0);
-    m.set("poll", 0);
-    m.set("room", Value::nil(L));
-    m.set("bodies", 0);
-    auto targets = Value::table(L), byRef = Value::table(L), exits = Value::table(L);
-    m.set("targets", targets);
-    m.set("by_ref", byRef);
-    m.set("objectives_done", Value::table(L));
-    m.set("rooms_done", Value::table(L));
-    m.set("times_done", Value::table(L));
+    list(def["optional"]).each([&](Value opt, int i) {
+        objective(opt["objective"], exitSlot + i);
+        auto kind = opt["type"], check = opt["check"];
+        if (kind.type() != LUA_TNIL) {
+            if (!kind.is("no_bodies_found") && !kind.is("no_witnesses") && !kind.is("suit_only"))
+                luaL_error(L, "optional objective %d has unknown type %s", i, kind.text());
+        } else if (check.type() != LUA_TFUNCTION)
+            luaL_error(L, "optional objective %d needs a type or check function", i);
+    });
+    return exitSlot;
+}
+
+void resolveTargets(Value entries, Value targets, Value byRef)
+{
+    auto L = entries.L;
+
     entries.each([&](Value e, int i) {
         if (e.type() != LUA_TTABLE) {
             auto entry = Value::table(L);
@@ -394,18 +413,73 @@ int start(lua_State *L)
         target.set("name", name);
         target.set("ref", ref);
         target.set("objective", objective(e["objective"], i));
-        target.set("dead", false);
         target.set("on_killed", e["on_killed"]);
         targets.set(i, target);
-        if (ref) {
-            byRef.set(ref, target);
-            if (i <= TargetSlots)
-                api["api"]["Silevelcontrol__Settargetnum"].run(ref, i);
-            if (api["world"]["actor"].call(ref)["dead"])
-                target.set("dead", true);
-        } else
-            message(L, "warn", "target %s not found", name.text());
+        auto person = ref && ref.number() > 0 ? obm(L)["world"]["actor"].call(ref) : Value::nil(L);
+        if (!person)
+            luaL_error(L, "target %d (%s) not found", i, name.text());
+        target.set("dead", bool(person["dead"]));
+        if (auto previous = byRef.get(ref))
+            luaL_error(L, "targets %d and %d refer to the same actor", int(previous["index"].number()), i);
+        byRef.set(ref, target);
     });
+}
+
+int checkDefinition(lua_State *L)
+{
+    Value def(L, 1);
+    validateDefinition(def);
+    if (lua_toboolean(L, 2))
+        resolveTargets(list(def["targets"]), Value::table(L), Value::table(L));
+    return 0;
+}
+
+int validate(lua_State *L)
+{
+    lua_settop(L, 2);
+    obm(L).push();
+    lua_pushcclosure(L, checkDefinition, 1);
+    lua_insert(L, 1);
+    if (lua_pcall(L, 2, 0, 0) == LUA_OK)
+        return boolean(L, true);
+    lua_pushboolean(L, 0);
+    lua_insert(L, -2);
+    return 2;
+}
+
+int start(lua_State *L)
+{
+    Value m(L, 1), def = m["def"], exit = def["exit"], api = obm(L);
+    m.set("started", false);
+    int exitSlot = validateDefinition(def);
+    auto targets = Value::table(L), byRef = Value::table(L);
+    resolveTargets(list(def["targets"]), targets, byRef);
+    targets.each([&](Value target, int i) {
+        auto ref = target["ref"];
+        if (i <= TargetSlots) {
+            if (auto set = api["mission"]["set_target"])
+                set.run(ref, i);
+            else
+                api["api"]["Silevelcontrol__Settargetnum"].run(ref, i);
+        }
+    });
+    m.set("exit_objective", exitSlot);
+    m.set("state", "active");
+    m.set("started", true);
+    m.set("ended", false);
+    m.set("escaped", false);
+    m.set("exits_shown", false);
+    m.set("all_dead", false);
+    m.set("time", 0);
+    m.set("poll", 0);
+    m.set("room", Value::nil(L));
+    m.set("bodies", 0);
+    auto exits = Value::table(L);
+    m.set("targets", targets);
+    m.set("by_ref", byRef);
+    m.set("objectives_done", Value::table(L));
+    m.set("rooms_done", Value::table(L));
+    m.set("times_done", Value::table(L));
     m.set("exits", exits);
     list(exit["objects"]).each([&](Value name, int) {
         if (auto ref = object(name))
@@ -427,6 +501,8 @@ int killed(lua_State *L)
     lua_settop(L, 2);
     Value m(L, 1), who(L, 2), def = m["def"], on = def["on"];
     bool table = who.type() == LUA_TTABLE;
+    if (!m["started"] || m["ended"] || m["escaped"])
+        return 0;
     auto ref = table ? who["ref"] : who;
     Value name = table ? who["name"] : Value::nil(L);
     if (!name) {
@@ -471,18 +547,10 @@ int killed(lua_State *L)
     }
     return 0;
 }
-int exitUsed(lua_State *L)
+int performExit(lua_State *L)
 {
     lua_settop(L, 2);
     Value m(L, 1), source(L, 2), api = obm(L);
-    if (m["escaped"] || m["ended"])
-        return 0;
-    int left = int(m.method("remaining").number());
-    if (left) {
-        int total = m["targets"].length();
-        message(L, "log", "exit used with %d of %d targets down; ignored", total - left, total);
-        return 0;
-    }
     Value def = m["def"], exit = def["exit"];
     int slot = objective(m["exit_objective"]);
     list(def["optional"]).each([&](Value opt, int i) {
@@ -502,37 +570,67 @@ int exitUsed(lua_State *L)
             m.method("complete_objective", n);
     });
     m.method("complete_objective", slot);
-    m.set("escaped", true);
     api["api"]["Silevelcontrol__Remove_Existing_Eventcam"].run();
     auto ctx = Value::table(L);
     ctx.set("source", source);
     act(m, def["on"]["exit"], ctx);
+    if (m["ended"])
+        return 0;
     auto sequence = exit["cutsequence"], cut = object(sequence);
     if (sequence && !cut)
         message(L, "warn", "no cut sequence %s", sequence.text());
     if (cut) {
         message(L, "log", "escape: objective %d complete, starting %s", slot, sequence.text());
         auto msg = exit["cutsequence_message"];
-        if (msg)
-            api["scripts"]["send"].run(cut, msg);
-        else
-            api["scripts"]["send"].run(cut, "CutSequence_StartScene2");
+        auto send = api["scripts"]["send"];
+        auto sent = msg ? send.call(cut, msg) : send.call(cut, "CutSequence_StartScene2");
+        if (sent.isFalse())
+            return luaL_error(L, "failed to start cut sequence %s", sequence.text());
     } else {
         message(L, "log", "escape: objective %d complete", slot);
         m.method("complete");
     }
     return 0;
 }
+int exitUsed(lua_State *L)
+{
+    lua_settop(L, 2);
+    Value m(L, 1);
+    if (!m["started"] || m["ended"] || m["escaped"] || m["state"].is("exiting") || m.method("remaining").number())
+        return 0;
+    // Block recursive exit messages. A failing script must leave a retryable exit.
+    m.set("state", "exiting");
+    obm(L).push();
+    lua_pushcclosure(L, performExit, 1);
+    m.push();
+    lua_pushvalue(L, 2);
+    if (lua_pcall(L, 2, 0, 0) != LUA_OK) {
+        Value error = Value::top(L);
+        if (!m["ended"])
+            m.set("state", "active");
+        error.push();
+        return lua_error(L);
+    }
+    if (!m["state"].is("failed")) {
+        m.set("escaped", true);
+        if (!m["ended"])
+            m.set("state", "escaped");
+    }
+    return 0;
+}
+
 int frame(lua_State *L)
 {
     lua_settop(L, 2);
     Value m(L, 1), api = obm(L);
-    if (m["ended"])
+    if (m["ended"] || m["escaped"] || m["state"].is("exiting"))
         return 0;
     auto def = m["def"], on = def["on"];
     double dt = Value(L, 2).number(), time = m["time"].number() + dt;
     m.set("time", time);
     list(on["time"]).each([&](Value entry, int i) {
+        if (m["ended"] || m["escaped"])
+            return;
         auto done = m["times_done"];
         if (!done.item(i) && time >= entry["at"].number()) {
             done.set(i, true);
@@ -541,6 +639,8 @@ int frame(lua_State *L)
             act(m, entry, ctx);
         }
     });
+    if (m["ended"] || m["escaped"])
+        return 0;
     auto limit = def["fail"]["time_limit"];
     if (limit && time >= limit.number()) {
         message(L, "log", "time limit %s s reached", limit.text());
@@ -558,6 +658,8 @@ int frame(lua_State *L)
     if (!room.same(m["room"])) {
         m.set("room", room);
         list(on["enter_room"]).each([&](Value entry, int i) {
+            if (m["ended"] || m["escaped"])
+                return;
             auto done = m["rooms_done"];
             if (equalName(entry["room"], room) && (entry["once"].isFalse() || !done.item(i))) {
                 done.set(i, true);
@@ -568,6 +670,8 @@ int frame(lua_State *L)
             }
         });
     }
+    if (m["ended"] || m["escaped"])
+        return 0;
     if (auto action = on["body_found"]) {
         auto found = api["rating"]["live"].call()["bodies_found"];
         if (found.number() > m["bodies"].number()) {
@@ -594,7 +698,7 @@ int frame(lua_State *L)
 }
 Value mission(lua_State *L)
 {
-    return {L, lua_upvalueindex(2)};
+    return { L, lua_upvalueindex(2) };
 }
 int sceneLoaded(lua_State *L)
 {
@@ -634,24 +738,26 @@ int outcome(lua_State *L)
 {
     lua_settop(L, 2);
     auto m = mission(L);
-    if (!m["started"] || !m.method("active"))
+    if (!m["started"] || m["ended"] || !m.method("active"))
         return 0;
     Value kind(L, 1), reason(L, 2);
     message(L, "log", "outcome %s %s", kind.text(), reason.text());
     m.set("ended", true);
+    m.set("state", kind.is("complete") ? "complete" : "failed");
     auto ctx = Value::table(L);
     ctx.set("reason", reason);
     act(m, m["def"]["on"][kind.is("complete") ? "complete" : "failed"], ctx);
     return 0;
 }
-const luaL_Reg methods[] = {{"active", active}, {"complete_objective", completeObjective}, {"complete", complete},
-    {"fail", fail}, {"send_exits", sendExits}, {"show_exits", showExits}, {"start", start}, {"remaining", remaining},
-    {"check_targets", checkTargets}, {"killed", killed}, {"exit_used", exitUsed}, {"frame", frame}, {nullptr, nullptr}};
+const luaL_Reg methods[] = { { "active", active }, { "complete_objective", completeObjective }, { "complete", complete },
+    { "fail", fail }, { "send_exits", sendExits }, { "show_exits", showExits }, { "start", start }, { "remaining", remaining },
+    { "check_targets", checkTargets }, { "killed", killed }, { "exit_used", exitUsed }, { "frame", frame }, { nullptr, nullptr } };
 int define(lua_State *L)
 {
     luaL_checktype(L, 1, LUA_TTABLE);
     Value def(L, 1), m = Value::table(L), api = obm(L);
     m.set("def", def);
+    m.set("state", "idle");
     m.set("started", false);
     m.set("targets", Value::table(L));
     m.set("exits", Value::table(L));
@@ -661,7 +767,7 @@ int define(lua_State *L)
     on.run("scene_loaded", closure(L, sceneLoaded, m));
     on.run("frame", closure(L, onFrame, m));
     on.run("actor_killed", closure(L, onKilled, m));
-    on.run("mission_outcome", closure(L, outcome, m));
+    on.run("mission_ended", closure(L, outcome, m));
     auto exit = def["exit"];
     if (!exit.isFalse()) {
         auto messages = exit["message"];
@@ -674,8 +780,7 @@ int define(lua_State *L)
     }
     return m.result();
 }
-const luaL_Reg missionFunctions[] = {{"actor", missionActor}, {"object", missionObject}, {"dir", missionDir},
-    {"play", missionPlay}, {"say", missionSay}, {"define", define}, {nullptr, nullptr}};
+const luaL_Reg missionFunctions[] = OBM_REG_missionFunctions;
 } // namespace
 void ModLuaRegisterMissionLibrary(lua_State *L)
 {

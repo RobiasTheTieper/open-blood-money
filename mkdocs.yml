@@ -75,7 +75,9 @@ nav:
       - The Manifest (mod.json): modding/manifest.md
       - Assets and Models: modding/assets.md
       - The Lua Runtime: modding/lua.md
+      - Lua mod framework: modding/framework.md
       - API Reference: modding/api.md
+      - Function index: modding/functions.md
       - Console, Testing and Hotkeys: modding/tools.md
       - Example Mods: modding/examples.md
       - The Randomiser: modding/randomiser.md

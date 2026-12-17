@@ -205,6 +205,19 @@ static bool ParseManifest(SModPackage *pPackage, SModInfo *pOut, char *pszError,
     pOut->eCategory = ParseCategory(ModJsonString(pRoot, "category", ""), pOut->bHasGamemode, pOut);
     pOut->bContracts = ModJsonBool(pRoot, "contracts", false);
 
+    auto readOrder = [&](const char *key, int32 &count, char names[][64]) {
+        auto list = ModJsonGet(pRoot, key);
+        if (!list || list->eType != MOD_JSON_ARRAY)
+            return;
+        for (uint32 i = 0; i < list->lCount && count < MOD_MAX_REFS; ++i) {
+            auto item = list->ppItems[i];
+            if (item->eType == MOD_JSON_STRING && ModIdIsValid(item->pszValue))
+                SDL_strlcpy(names[count++], item->pszValue, 64);
+        }
+    };
+    readOrder("optional_dependencies", pOut->lOptionalCount, pOut->aszOptional);
+    readOrder("load_before", pOut->lBeforeCount, pOut->aszBefore);
+    readOrder("load_after", pOut->lAfterCount, pOut->aszAfter);
     const SModJson *pDeps = ModJsonGet(pRoot, "dependencies");
     if (pDeps && pDeps->eType == MOD_JSON_ARRAY) {
         for (uint32 i = 0; i < pDeps->lCount && pOut->lDependencyCount < MOD_MAX_REFS; i++) {

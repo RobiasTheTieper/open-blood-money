@@ -142,23 +142,25 @@ static const float s_aQuadCorners[POST_QUAD_VERTICES][2] = { { 0, 0 }, { 1, 0 },
 
 // A mod's custom post-process shader: its pipeline and fragment shader, the
 // device they were made on and the shader paths they were made from.
-static char s_szCustomShaderKey[384];
-static SDL_GPUShader *s_pCustomFrag;
-static SDL_GPUGraphicsPipeline *s_pCustomPipe;
-static SDL_GPUDevice *s_pCustomDev;
-
+struct CustomPass {
+    char key[384];
+    SDL_GPUShader *frag;
+    SDL_GPUGraphicsPipeline *pipe;
+    SDL_GPUDevice *dev;
+    void close()
+    {
+        if (dev && pipe)
+            SDL_ReleaseGPUGraphicsPipeline(dev, pipe);
+        if (dev && frag)
+            SDL_ReleaseGPUShader(dev, frag);
+        *this = {};
+    }
+};
+static CustomPass customPasses[MOD_POST_PASSES];
 void PostFilterCustomShaderClose()
 {
-    if (s_pCustomDev) {
-        if (s_pCustomPipe)
-            SDL_ReleaseGPUGraphicsPipeline(s_pCustomDev, s_pCustomPipe);
-        if (s_pCustomFrag)
-            SDL_ReleaseGPUShader(s_pCustomDev, s_pCustomFrag);
-    }
-    s_pCustomPipe = 0;
-    s_pCustomFrag = 0;
-    s_pCustomDev = 0;
-    s_szCustomShaderKey[0] = 0;
+    for (auto &pass : customPasses)
+        pass.close();
 }
 
 static SDL_GPUSampler *CreatePostSampler(SDL_GPUDevice *pDevice, SDL_GPUSamplerAddressMode Mode)
@@ -806,15 +808,21 @@ static void RunMain(void *pData, SDL_GPUCommandBuffer *pCommands)
     }
     // Optional custom mod-supplied SPIR-V / MSL post-process fragment shader (#7).
     SModShaderConfig ShaderCfg;
-    if (PortModGetShader(&ShaderCfg) && ShaderCfg.bCustom && (ShaderCfg.szSpvPath[0] || ShaderCfg.szMslPath[0])) {
+    for (int i = 0; i < MOD_POST_PASSES; i++) {
+        auto &stage = customPasses[i];
+        if (!PortModGetPass(i, &ShaderCfg)) {
+            if (stage.dev)
+                stage.close();
+            continue;
+        }
         char szKey[384];
         SDL_snprintf(szKey, sizeof(szKey), "%s|%s", ShaderCfg.szSpvPath, ShaderCfg.szMslPath);
-        if (s_pCustomDev != pPost->pGpu->pDevice || SDL_strcmp(szKey, s_szCustomShaderKey) != 0) {
-            PostFilterCustomShaderClose();
-            s_pCustomDev = pPost->pGpu->pDevice;
-            SDL_strlcpy(s_szCustomShaderKey, szKey, sizeof(s_szCustomShaderKey));
+        if (stage.dev != pPost->pGpu->pDevice || SDL_strcmp(szKey, stage.key) != 0) {
+            stage.close();
+            stage.dev = pPost->pGpu->pDevice;
+            SDL_strlcpy(stage.key, szKey, sizeof(stage.key));
             // SPIR-V on Vulkan, MSL on Metal; Direct3D 12 has no custom shader.
-            const SDL_GPUShaderFormat Formats = SDL_GetGPUShaderFormats(s_pCustomDev);
+            const SDL_GPUShaderFormat Formats = SDL_GetGPUShaderFormats(stage.dev);
             const bool bSpirv = (Formats & SDL_GPU_SHADERFORMAT_SPIRV) != 0;
             const char *pszPath = "";
             if (bSpirv)
@@ -833,14 +841,14 @@ static void RunMain(void *pData, SDL_GPUCommandBuffer *pCommands)
                 SInfo.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
                 SInfo.num_samplers = POST_SAMPLERS;
                 SInfo.num_uniform_buffers = 1;
-                s_pCustomFrag = SDL_CreateGPUShader(s_pCustomDev, &SInfo);
+                stage.frag = SDL_CreateGPUShader(stage.dev, &SInfo);
                 // The post filter's own vertex stage and layout, writing RGB.
-                if (s_pCustomFrag)
-                    s_pCustomPipe = CreatePostPipeline(pPost, s_pCustomFrag, &s_aPostBlends[POST_BLEND_REPLACE_RGB], pPost->pGpu->ColorFormat);
+                if (stage.frag)
+                    stage.pipe = CreatePostPipeline(pPost, stage.frag, &s_aPostBlends[POST_BLEND_REPLACE_RGB], pPost->pGpu->ColorFormat);
             }
             SDL_free(pCode);
         }
-        if (s_pCustomPipe) {
+        if (stage.pipe) {
             PostCopy(pPost, pCommands, ppTextures[POST_TEXTURE_FRAME], pMain, POST_BLEND_REPLACE);
             SDL_GPUColorTargetInfo Color;
             SDL_zero(Color);
@@ -849,7 +857,7 @@ static void RunMain(void *pData, SDL_GPUCommandBuffer *pCommands)
             Color.store_op = SDL_GPU_STOREOP_STORE;
             SDL_GPURenderPass *pRp = SDL_BeginGPURenderPass(pCommands, &Color, 1, 0);
             if (pRp) {
-                SDL_BindGPUGraphicsPipeline(pRp, s_pCustomPipe);
+                SDL_BindGPUGraphicsPipeline(pRp, stage.pipe);
                 SPostUniformsSDL Uni;
                 SDL_zero(Uni);
                 for (int k = 0; k < 4; k++)

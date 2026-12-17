@@ -1,15 +1,12 @@
 #include "engine/mods/_sdl/modluastate.h"
-
-enum {
-    MOD_LUA_MAX_TASKS = 128,
-    MOD_LUA_MAX_TASKS_PER_MOD = 32
-};
+#include "engine/mods/_sdl/modluaswap.h"
 
 enum ETaskWait {
     TASK_WAIT_NONE = 0,
     TASK_WAIT_GAME = 1,
     TASK_WAIT_REAL = 2,
-    TASK_WAIT_FRAMES = 3
+    TASK_WAIT_FRAMES = 3,
+    TASK_WAIT_EVENT = 4
 };
 
 struct SLuaTask {
@@ -18,8 +15,11 @@ struct SLuaTask {
     lua_State *pThread;
     int lThreadRef;
     ETaskWait eWait;
+    char szEvent[32];
+    int nResumeArgs;
     double fWake;
     uint64 lResumedFrame;
+    bool bPaused;
     bool bRunning;
     bool bLevel;
     bool bStarted;
@@ -29,6 +29,7 @@ static SLuaTask s_aTasks[MOD_LUA_MAX_TASKS];
 static uint32 s_lNextTaskId = 1;
 static uint64 s_lTaskFrame = 1;
 static double s_fTaskGameTime = 0.0;
+static int32 s_waiting;
 
 static double TaskClock(ETaskWait eWait)
 {
@@ -49,6 +50,8 @@ static const char *TaskWaitName(ETaskWait eWait)
         return "real_seconds";
     if (eWait == TASK_WAIT_FRAMES)
         return "frames";
+    if (eWait == TASK_WAIT_EVENT)
+        return "event";
     return "none";
 }
 
@@ -61,6 +64,17 @@ static SLuaTask *FindTaskByThread(lua_State *pThread)
     return 0;
 }
 
+bool ModLuaBreakTask(lua_State *L, bool pause)
+{
+    auto task = FindTaskByThread(L);
+    if (!task || task->bRunning != pause)
+        return false;
+    task->bPaused = pause;
+    if (!pause)
+        task->fWake = 0;
+    return true;
+}
+
 static SLuaTask *FindModTask(uint32 lId, const char *pszModId)
 {
     for (int32 i = 0; i < MOD_LUA_MAX_TASKS; i++) {
@@ -70,11 +84,11 @@ static SLuaTask *FindModTask(uint32 lId, const char *pszModId)
     return 0;
 }
 
-static int32 CountModTasks(const char *pszModId)
+int32 ModLuaTaskCount(const char *pszModId)
 {
     int32 lCount = 0;
     for (int32 i = 0; i < MOD_LUA_MAX_TASKS; i++) {
-        if (s_aTasks[i].lId && SDL_strcmp(s_aTasks[i].szModId, pszModId) == 0)
+        if (s_aTasks[i].lId && (!pszModId || SDL_strcmp(s_aTasks[i].szModId, pszModId) == 0))
             lCount++;
     }
     return lCount;
@@ -91,8 +105,11 @@ static SLuaTask *FreeTaskSlot()
 
 static void ReleaseTask(SLuaTask *pTask)
 {
+    ModLuaDebugForget(pTask->pThread);
     if (g_ModLua.L && pTask->lThreadRef != LUA_NOREF && pTask->lThreadRef != LUA_REFNIL)
         luaL_unref(g_ModLua.L, LUA_REGISTRYINDEX, pTask->lThreadRef);
+    if (pTask->eWait == TASK_WAIT_EVENT)
+        --s_waiting;
     SDL_zerop(pTask);
     pTask->lThreadRef = LUA_NOREF;
 }
@@ -114,7 +131,8 @@ static void ResumeTask(SLuaTask *pTask, lua_State *pFrom)
         ReleaseTask(pTask);
         return;
     }
-    const int nArgs = lua_status(pThread) == LUA_OK ? lua_gettop(pThread) - 1 : 0;
+    const int nArgs = lua_status(pThread) == LUA_OK ? lua_gettop(pThread) - 1 : pTask->nResumeArgs;
+    pTask->nResumeArgs = 0;
     char szOuterMod[sizeof(g_ModLua.szCurrentModId)];
     SDL_strlcpy(szOuterMod, g_ModLua.szCurrentModId, sizeof(szOuterMod));
     const int32 lOuterModIndex = g_ModLua.lCurrentMod;
@@ -129,6 +147,7 @@ static void ResumeTask(SLuaTask *pTask, lua_State *pFrom)
     int nResults = 0;
     ModLuaProfileEnter(g_ModLua.lCurrentMod, "tasks");
     LuaCallBegin();
+    ModLuaWatchLines(pThread);
     const int lStatus = lua_resume(pThread, pFrom, nArgs, &nResults);
     LuaCallEnd();
     ModLuaProfileLeave();
@@ -142,7 +161,7 @@ static void ResumeTask(SLuaTask *pTask, lua_State *pFrom)
         lua_pop(pThread, nResults);
         if (pTask->eWait == TASK_WAIT_NONE) {
             pTask->eWait = TASK_WAIT_FRAMES;
-            pTask->fWake = TaskClock(TASK_WAIT_FRAMES) + 1.0;
+            pTask->fWake = pTask->bPaused ? 0.0 : TaskClock(TASK_WAIT_FRAMES) + 1.0;
         }
         return;
     }
@@ -164,9 +183,9 @@ void ModLuaTasksFrame()
         return;
     for (int32 i = 0; i < MOD_LUA_MAX_TASKS; i++) {
         SLuaTask *pTask = &s_aTasks[i];
-        if (!pTask->lId || pTask->bRunning || pTask->lResumedFrame == s_lTaskFrame)
+        if (!pTask->lId || pTask->bPaused || pTask->bRunning || pTask->lResumedFrame == s_lTaskFrame)
             continue;
-        if (TaskClock(pTask->eWait) >= pTask->fWake)
+        if (pTask->eWait != TASK_WAIT_EVENT && TaskClock(pTask->eWait) >= pTask->fWake)
             ResumeTask(pTask, g_ModLua.L);
     }
 }
@@ -178,6 +197,14 @@ void ModLuaTasksClear()
             ReleaseTask(&s_aTasks[i]);
     }
     s_fTaskGameTime = 0.0;
+}
+
+void ModLuaClearTasks(const char *owner)
+{
+    for (auto &task : s_aTasks) {
+        if (task.lId && !SDL_strcmp(task.szModId, owner) && !task.bRunning)
+            ReleaseTask(&task);
+    }
 }
 
 void ModLuaTasksClearLevel()
@@ -195,7 +222,7 @@ static int LuaTaskRun(lua_State *L)
     const char *pszModId = g_ModLua.szCurrentModId;
     if (!pszModId[0])
         return luaL_error(L, "obm.task.run needs a mod's code to be running");
-    if (CountModTasks(pszModId) >= MOD_LUA_MAX_TASKS_PER_MOD)
+    if (ModLuaTaskCount(pszModId) >= MOD_LUA_MAX_TASKS_PER_MOD)
         return luaL_error(L, "too many tasks for this mod (limit %d)", static_cast<int>(MOD_LUA_MAX_TASKS_PER_MOD));
     SLuaTask *pTask = FreeTaskSlot();
     if (!pTask)
@@ -243,6 +270,55 @@ static int LuaTaskWaitFrames(lua_State *L)
     return YieldTask(L, TASK_WAIT_FRAMES, static_cast<double>(SDL_clamp(lFrames, static_cast<lua_Integer>(1), static_cast<lua_Integer>(1) << 40)), "wait_frames");
 }
 
+static int LuaTaskWaitEvent(lua_State *L)
+{
+    auto task = FindTaskByThread(L);
+    if (!task || !lua_isyieldable(L))
+        return luaL_error(L, "obm.task.wait_event works only inside a task");
+    const char *event = ModLuaCheckEvent(L, 1);
+    SDL_strlcpy(task->szEvent, event, sizeof(task->szEvent));
+    task->eWait = TASK_WAIT_EVENT;
+    task->fWake = 0;
+    ++s_waiting;
+    return lua_yield(L, 0);
+}
+
+bool ModLuaTaskWaiting(const char *name)
+{
+    if (s_waiting) {
+        for (auto &task : s_aTasks)
+            if (task.eWait == TASK_WAIT_EVENT && (!SDL_strcmp(task.szEvent, "*") || !SDL_strcmp(task.szEvent, name)))
+                return true;
+    }
+    return false;
+}
+
+void ModLuaWakeEvent(lua_State *L, const char *name, int first, int count, const char *owner)
+{
+    if (!s_waiting)
+        return;
+    for (auto &task : s_aTasks) {
+        if (task.eWait != TASK_WAIT_EVENT || !SDL_strcmp(task.szModId, "@parked") || (owner && SDL_strcmp(owner, task.szModId)))
+            continue;
+        bool all = !SDL_strcmp(task.szEvent, "*");
+        if (!all && SDL_strcmp(task.szEvent, name))
+            continue;
+        if (!lua_checkstack(task.pThread, count + all)) {
+            ReportLuaError(task.szModId, "wait_event", "cannot resume task");
+            ReleaseTask(&task);
+            continue;
+        }
+        if (all)
+            lua_pushstring(L, name);
+        for (int i = 0; i < count; ++i)
+            ModLuaCopyArg(L, first + i);
+        task.nResumeArgs = count + all;
+        lua_xmove(L, task.pThread, task.nResumeArgs);
+        task.eWait = TASK_WAIT_NONE;
+        --s_waiting;
+    }
+}
+
 static int LuaTaskCancel(lua_State *L)
 {
     const lua_Integer lId = luaL_checkinteger(L, 1);
@@ -255,39 +331,80 @@ static int LuaTaskCancel(lua_State *L)
     return 1;
 }
 
+void ModLuaTaskDetails(const char *owner)
+{
+    for (const auto &task : s_aTasks) {
+        if (task.lId && !SDL_strcmp(task.szModId, owner)) {
+            ImGui::TextDisabled("Task %u: %s %s", task.lId, TaskWaitName(task.eWait),
+                task.eWait == TASK_WAIT_EVENT ? task.szEvent : "");
+        }
+    }
+}
+
+static int LuaTaskPause(lua_State *L)
+{
+    auto id = luaL_checkinteger(L, 1);
+    auto task = id > 0 && id <= 0xffffffff ? FindModTask(uint32(id), luaL_optstring(L, 3, g_ModLua.szCurrentModId)) : nullptr;
+    if (task && task->bRunning)
+        return luaL_error(L, "cannot suspend a running task");
+    if (task) {
+        bool pause = lua_toboolean(L, 2) != 0;
+        if (pause != task->bPaused && task->eWait != TASK_WAIT_EVENT && task->eWait != TASK_WAIT_NONE)
+            task->fWake += (pause ? -1 : 1) * TaskClock(task->eWait);
+        if (!pause)
+            ModLuaDebugForget(task->pThread);
+        task->bPaused = pause;
+    }
+    lua_pushboolean(L, task != nullptr);
+    return 1;
+}
+
 static int LuaTaskList(lua_State *L)
 {
+    auto owner = ModLuaOwnerArg(L);
     lua_newtable(L);
     lua_Integer lIndex = 1;
     for (int32 i = 0; i < MOD_LUA_MAX_TASKS; i++) {
         const SLuaTask &Task = s_aTasks[i];
-        if (!Task.lId || SDL_strcmp(Task.szModId, g_ModLua.szCurrentModId) != 0)
+        if (!Task.lId || (owner && SDL_strcmp(Task.szModId, owner)))
             continue;
         lua_createtable(L, 0, 4);
+        lua_pushboolean(L, Task.bPaused);
+        lua_setfield(L, -2, "paused");
+        lua_pushstring(L, Task.szModId);
+        lua_setfield(L, -2, "owner");
+        if (!Task.bRunning) {
+            luaL_traceback(L, Task.pThread, nullptr, 0);
+            lua_setfield(L, -2, "stack");
+        }
         lua_pushinteger(L, Task.lId);
         lua_setfield(L, -2, "id");
         lua_pushboolean(L, Task.bRunning ? 1 : 0);
         lua_setfield(L, -2, "running");
         lua_pushstring(L, TaskWaitName(Task.eWait));
         lua_setfield(L, -2, "wait");
-        lua_pushnumber(L, Task.eWait == TASK_WAIT_NONE ? 0.0 : SDL_max(Task.fWake - TaskClock(Task.eWait), 0.0));
+        if (Task.eWait == TASK_WAIT_EVENT) {
+            lua_pushstring(L, Task.szEvent);
+            lua_setfield(L, -2, "event");
+        }
+        lua_pushnumber(L, Task.eWait == TASK_WAIT_NONE ? 0.0 : SDL_max(Task.fWake - (Task.bPaused ? 0.0 : TaskClock(Task.eWait)), 0.0));
         lua_setfield(L, -2, "left");
         lua_rawseti(L, -2, lIndex++);
     }
     return 1;
 }
 
-static const luaL_Reg s_aTaskFunctions[] = {
-    { "run", LuaTaskRun },
-    { "wait", LuaTaskWait },
-    { "wait_real", LuaTaskWaitReal },
-    { "wait_frames", LuaTaskWaitFrames },
-    { "cancel", LuaTaskCancel },
-    { "list", LuaTaskList },
-    { 0, 0 }
-};
+static const luaL_Reg s_aTaskFunctions[] = OBM_REG_s_aTaskFunctions;
 
 void ModLuaRegisterTask(lua_State *L)
 {
     ModLuaAddNamespace(L, "task", s_aTaskFunctions);
+}
+
+void ModLuaSwapTasks(const char *id)
+{
+    auto swap = [id](auto &field) { SwapLuaOwner(field, sizeof(field), id); };
+    for (auto &t : s_aTasks)
+        if (t.lId)
+            swap(t.szModId);
 }

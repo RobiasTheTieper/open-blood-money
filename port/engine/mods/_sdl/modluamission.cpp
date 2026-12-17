@@ -10,20 +10,27 @@
 
 #include "engine/mods/_sdl/modluastate.h"
 
-// Removes the entries a level mission registered from one of the runtime's tables.
-template <class T, class F> static void RemoveLevelEntries(T *pEntries, int32 *plCount, F IsLevel, int32 *plRemoved)
+void ModLuaClearCoroutines(const char *owner, bool level)
 {
-    int32 lKept = 0;
-    for (int32 i = 0; i < *plCount; i++) {
-        if (IsLevel(pEntries[i])) {
-            (*plRemoved)++;
-            continue;
-        }
-        if (lKept != i)
-            pEntries[lKept] = pEntries[i];
-        lKept++;
+    int32 kept = 0;
+    for (int32 i = 0; i < g_ModLua.lCoroutineCount; ++i) {
+        auto &entry = g_ModLua.aCoroutines[i];
+        if ((level && entry.bLevel) || (owner && !SDL_strcmp(owner, entry.szModId))) {
+            luaL_unref(g_ModLua.L, LUA_REGISTRYINDEX, entry.lThreadRef);
+            luaL_unref(g_ModLua.L, LUA_REGISTRYINDEX, entry.lSelfRef);
+            luaL_unref(g_ModLua.L, LUA_REGISTRYINDEX, entry.lDefRef);
+        } else
+            g_ModLua.aCoroutines[kept++] = entry;
     }
-    *plCount = lKept;
+    g_ModLua.lCoroutineCount = kept;
+}
+
+static void ClearLevelRegistrations()
+{
+    ModLuaTasksClearLevel();
+    ModLuaClearDevTasks(nullptr);
+    ModLuaClearCoroutines(nullptr, true);
+    ModLuaSweep(nullptr, false, true);
 }
 
 void ModLuaLevelMissionUnload()
@@ -37,39 +44,10 @@ void ModLuaLevelMissionUnload()
         Mission.bUnloadPending = true;
         return;
     }
-    ModLuaTasksClearLevel();
-    int32 lRemoved = 0;
-    RemoveLevelEntries(g_ModLua.aListeners, &g_ModLua.lListenerCount, [L](SLuaListener &E) {
-        if (E.Callback.bLevel)
-            ReleaseCallback(L, &E.Callback);
-        return E.Callback.bLevel; }, &lRemoved);
-    RemoveLevelEntries(g_ModLua.aMsgHooks, &g_ModLua.lMsgHookCount, [L](SLuaMessageHook &E) {
-        if (E.Callback.bLevel)
-            ReleaseCallback(L, &E.Callback);
-        return E.Callback.bLevel; }, &lRemoved);
-    RemoveLevelEntries(g_ModLua.aApiHooks, &g_ModLua.lApiHookCount, [L](SLuaApiHook &E) {
-        if (E.Callback.bLevel)
-            ReleaseCallback(L, &E.Callback);
-        return E.Callback.bLevel; }, &lRemoved);
-    RemoveLevelEntries(g_ModLua.aCoroutines, &g_ModLua.lCoroutineCount, [L](SLuaCoroutineInstance &E) {
-        if (E.bLevel) {
-            luaL_unref(L, LUA_REGISTRYINDEX, E.lThreadRef);
-            luaL_unref(L, LUA_REGISTRYINDEX, E.lSelfRef);
-        }
-        return E.bLevel; }, &lRemoved);
-    RemoveLevelEntries(g_ModLua.aReplacements, &g_ModLua.lReplacementCount, [L](SLuaScriptReplacement &E) {
-        if (E.Table.bLevel)
-            ReleaseCallback(L, &E.Table);
-        return E.Table.bLevel; }, &lRemoved);
-    RemoveLevelEntries(g_ModLua.aDisabled, &g_ModLua.lDisabledCount, [](SLuaDisabledScript &E) { return E.bLevel; }, &lRemoved);
-    RemoveLevelEntries(g_ModLua.aDebugTabs, &g_ModLua.lDebugTabCount, [L](SLuaDebugTab &E) {
-        if (E.Callback.bLevel)
-            ReleaseCallback(L, &E.Callback);
-        return E.Callback.bLevel; }, &lRemoved);
+    ClearLevelRegistrations();
     if (Mission.lEnvRef != LUA_NOREF && Mission.lEnvRef != LUA_REFNIL)
         luaL_unref(L, LUA_REGISTRYINDEX, Mission.lEnvRef);
-    SDL_Log("mods: level mission %s of '%s' unloaded (%d registrations removed)", Mission.szFile, Mission.szLevelId,
-        lRemoved);
+    SDL_Log("mods: level mission %s of '%s' unloaded", Mission.szFile, Mission.szLevelId);
     SDL_zero(Mission);
     Mission.lEnvRef = LUA_NOREF;
 }
@@ -138,16 +116,26 @@ void ModLuaLevelMissionEnsure(bool bSceneLoaded)
         ReportLuaError(pLevel->szModId, "level mission", "the level's mod is not active");
         return;
     }
-    SLuaModRecord *pRecord = ModLuaCreateModEnvironment(L, pMod->szId);
+    if (!ModLuaStageMission(*pMod, Mission))
+        ClearLevelRegistrations();
+}
+
+// During reload keep the current mission and its registry entry rooted until
+// the replacement entry, init and mission have all completed successfully.
+bool ModLuaStageMission(const SModInfo &info, SLuaLevelMission &Mission)
+{
+    auto L = g_ModLua.L;
+    auto pMod = &info;
+    ModContext *pRecord = ModLuaCreateModEnvironment(L, pMod->szId);
     if (!pRecord) {
         ReportLuaError(pMod->szId, "level mission", "too many Lua environments");
-        return;
+        return false;
     }
     size_t lSize = 0;
-    void *pCode = ModPackageReadFile(pMod->pPackage, pLevel->szMission, &lSize);
+    void *pCode = ModPackageReadFile(pMod->pPackage, Mission.szFile, &lSize);
     if (!pCode) {
         ReportLuaError(pMod->szId, "level mission", "the mission file is missing from the mod");
-        return;
+        return false;
     }
     // The mission's globals are its own; reads fall back to the mod's.
     lua_newtable(L);
@@ -158,19 +146,26 @@ void ModLuaLevelMissionEnsure(bool bSceneLoaded)
     lua_pushvalue(L, -1);
     Mission.lEnvRef = luaL_ref(L, LUA_REGISTRYINDEX);
     char szChunk[256];
-    SDL_snprintf(szChunk, sizeof(szChunk), "@%s/%s", pMod->szId, pLevel->szMission);
+    SDL_snprintf(szChunk, sizeof(szChunk), "@%s/%s", pMod->szId, Mission.szFile);
     const bool bLoaded = LoadModChunk(L, static_cast<const char *>(pCode), lSize, szChunk, -1);
     SDL_free(pCode);
     lua_remove(L, -2);
     if (!bLoaded) {
         ReportLuaError(pMod->szId, "level mission", lua_tostring(L, -1));
         lua_pop(L, 1);
-        return;
+        luaL_unref(L, LUA_REGISTRYINDEX, Mission.lEnvRef);
+        Mission.lEnvRef = LUA_NOREF;
+        return false;
     }
     const bool bOuterScope = g_ModLua.bLevelScope;
     g_ModLua.bLevelScope = true;
     const bool bOk = ProtectedCall(L, 0, 0, pMod->szId, "level mission");
     g_ModLua.bLevelScope = bOuterScope;
-    SDL_Log("mods: level mission %s of '%s' %s for scene %s", pLevel->szMission, pLevel->szId,
-        bOk ? "loaded" : "failed", szScene);
+    SDL_Log("mods: level mission %s of '%s' %s for scene %s", Mission.szFile, Mission.szLevelId,
+        bOk ? "loaded" : "failed", Mission.szScene);
+    if (!bOk) {
+        luaL_unref(L, LUA_REGISTRYINDEX, Mission.lEnvRef);
+        Mission.lEnvRef = LUA_NOREF;
+    }
+    return bOk;
 }

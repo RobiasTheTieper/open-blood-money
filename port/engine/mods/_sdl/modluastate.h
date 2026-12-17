@@ -1,17 +1,12 @@
+#include "engine/mods/_sdl/lua/bindings.h"
 #ifndef OPENBLOOD_PORT_ENGINE_MODS__SDL_MODLUASTATE_H
 #define OPENBLOOD_PORT_ENGINE_MODS__SDL_MODLUASTATE_H
 
-// The Lua mod runtime's shared state and helpers, for its own source files:
-// modlua.cpp (state, sandbox, loading, events, the frame loop),
-// modluaworld.cpp (scene, world, player, mission, AI), modluapresentation.cpp
-// (HUD, UI, camera, lights, audio, shaders, 3D drawing), modluagameplay.cpp
-// (actions, ghosts, networking, projectiles, contracts), modluascripts.cpp
-// (the scene script bridge and obm.api), modluagame.cpp, modluaequipment.cpp
-// and modluamission.cpp (described below), modluainstinct.cpp and
-// modluaconsole.cpp (the F12 console). docs/modding/README.md documents the
-// Lua side.
+// Shared engine-facing state. The VM, environments, registrations and bindings
+// have separate implementations. Per-mod lifetime data lives in modluacontext.h.
 
 #include "engine/mods/_sdl/modlua.h"
+#include "engine/mods/_sdl/modluacontext.h"
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/mods/_sdl/modjson.h"
 #include "engine/mods/_sdl/modglb.h"
@@ -60,6 +55,7 @@
 #include "imgui.h"
 #include "openblood/crt.h"
 #include <SDL3/SDL.h>
+#include <float.h>
 
 extern "C" {
 #include "lua.h"
@@ -73,6 +69,11 @@ class ZSoundObject;
 extern ZEngineDataBase *g_pEngineData;
 extern ZGameData *g_pGameData;
 extern ZSysInterface *g_pSysInterface;
+
+enum {
+    MOD_LUA_MAX_TASKS = 128,
+    MOD_LUA_MAX_TASKS_PER_MOD = 32
+};
 
 enum {
     MOD_LUA_MAX_MODS = MOD_MAX_COUNT + 1, // the mods plus the F12 console
@@ -108,10 +109,6 @@ enum {
     MOD_LUA_UI_SCOPE_DEPTH = 32,
     // Debug overlay tabs mods add (obm.debug.add_tab).
     MOD_LUA_MAX_DEBUG_TABS = 16,
-    // Frames of per-mod timings the debug overlay's Mods tab averages.
-    MOD_LUA_PROFILE_FRAMES = 120,
-    // Named callers (events, hooks) timed separately per mod.
-    MOD_LUA_PROFILE_CONTEXTS = 12,
     MOD_LUA_PROFILE_DEPTH = 32,
     // The heap owner of allocations made outside any mod's code.
     MOD_LUA_HEAP_RUNTIME = MOD_LUA_MAX_MODS
@@ -120,265 +117,23 @@ enum {
 // The Lua heap of all mods together.
 const size_t MOD_LUA_HEAP_LIMIT = 256u * 1024u * 1024u;
 
-// A Lua function the engine calls back, with the mod it belongs to. lRef is
-// LUA_NOREF once the callback has been switched off.
-struct SLuaCallback {
-    char szModId[64];
-    int lRef;
-    int32 lErrors;
-    // Registered by a level's mission (or by a callback of one): removed when
-    // the mission unloads (modluamission.cpp).
-    bool bLevel;
-};
-
-struct SModDynamicLight {
-    bool bActive;
-    bool bSurface;
-    bool bSpot;
-    char szId[32];
-    float vPos[3];
-    float vDir[3];
-    float vColor[3];
-    float fRadius;
-    float fIntensity;
-    float fConeCos;
-};
-
-struct SModAiTag {
-    bool bActive;
-    REF rActor;
-    bool bEnforcer;
-    bool bAlly;
-    float fSuspicion;
-};
-
-struct SModProjectile {
-    bool bActive;
-    char szId[32];
-    char szGlb[128];
-    char szModId[64];
-    float vPos[3];
-    float vVel[3];
-    float fGravity;
-    float fBounce;
-    float fRadius;
-    float fLife;
-    uint32 lRgb;
-    int lOnHitRef;
-    bool bLevel;
-    // Tells a slot's projectile from one spawned into it by its own on_hit.
-    uint32 lSerial;
-};
-
-struct SModContextAction {
-    bool bActive;
-    char szId[48];
-    char szLabel[96];
-    char szModId[64];
-    REF rGeom;
-    float vPos[3];
-    float fRadius;
-    bool bEnabled;
-    int32 lPriority;
-    int32 lMod;
-    int32 lBinding;
-    float fHold;
-    float fHeld;
-    bool bFired;
-    SDL_Scancode Key;
-    SLuaCallback Callback;
-};
-
-bool ModFindBinding(lua_State *L, int lArg, int32 *plMod, int32 *plBinding);
-const char *ModActionButton(const SModContextAction &A, bool *pbPad);
-
-struct SGhostFrame {
-    float fTime;
-    float x, y, z;
-};
-
-struct SModGhost {
-    bool bActive;
-    char szId[48];
-    char szLabel[64];
-    uint32 lRgb;
-    float vPos[3];
-    float vPrevPos[3];
-    float fYaw;
-    float fStride;
-    bool bHoldingGun;
-    float fPlayTime;
-    bool bLoop;
-    bool bPlayback;
-    SGhostFrame *pFrames;
-    int32 lFrameCount;
-};
-
-struct SModPatrol {
-    bool bActive;
-    REF rActor;
-    float avPoints[MOD_LUA_MAX_PATROL_PTS][3];
-    float afWait[MOD_LUA_MAX_PATROL_PTS];
-    int32 lPointCount;
-    int32 lCurrent;
-    float fWaitTimer;
-    float fSpeed;
-};
-
-struct SWeatherParticle {
-    float x;
-    float y;
-    float speed;
-    float drift;
-    float len;
-};
-
-struct SLuaHudImage {
-    char szKey[192];
-    SDL_GPUTexture *pTexture;
-    int32 lWidth;
-    int32 lHeight;
-    // obm.hud.snapshot: the part of the game picture to copy (0 to 1 of its
-    // width and height), taken at the start of the next frame.
-    bool bSnapshot;
-    bool bSnapPending;
-    bool bSnapLevels;
-    float afSnapRect[4];
-    int32 lSnapMaxWidth;
-    int32 lSnapMaxHeight;
-};
-
-struct SDifficultyOverride {
-    bool bActive;
-    bool bHas[36];
-    sDifficultySettings Values;
-};
-
-struct SLuaListener {
-    char szEvent[32];
-    SLuaCallback Callback;
-};
-
-struct SLuaMessageHook {
-    char szMsgName[64];
-    // The message's id, resolved from the name when the table that has it is
-    // installed: GetZMsgName knows no names of script messages (ids from 1024).
-    ZMSG lMsgId;
-    SLuaCallback Callback;
-};
-
-struct SLuaApiHook {
-    const ScriptInterface *pInterface;
-    char szScriptFilter[64];
-    SLuaCallback Callback;
-};
-
-struct SLuaScriptReplacement {
-    char szScriptName[96];
-    SLuaCallback Table;
-};
-
-// Time spent in one named caller of a mod (an event, a hook), for the debug
-// overlay's breakdown.
-struct SLuaProfileContext {
-    char szName[32];
-    uint64 lFrameTicks;
-    float fAverageMs;
-};
-
-// One mod's Lua side: its global environment, its require() cache and what
-// it costs (the debug overlay's Mods tab).
-struct SLuaModRecord {
-    char szId[64];
-    int lEnvRef;
-    int lModulesRef;
-    // This frame so far: performance-counter ticks spent in the mod's own Lua
-    // (nested calls into other mods excluded) and calls from the engine.
-    uint64 lFrameTicks;
-    int32 lFrameCalls;
-    float afHistoryMs[MOD_LUA_PROFILE_FRAMES];
-    int32 alHistoryCalls[MOD_LUA_PROFILE_FRAMES];
-    SLuaProfileContext aContexts[MOD_LUA_PROFILE_CONTEXTS];
-    int32 lContextCount;
-    int32 lErrors;
-    // What the mod asks of game time and of the look input
-    // (obm.time.set_scale, obm.input.set_look_scale): every mod's factor
-    // multiplies the others'. bTimeScalePitch: the audio pitch follows its
-    // time scale.
-    float fTimeScale;
-    bool bTimeScalePitch;
-    float fLookScale;
-};
-
-// A tab of the debug overlay (F1) a mod draws with obm.ui (obm.debug.add_tab).
-struct SLuaDebugTab {
-    char szTitle[48];
-    SLuaCallback Callback;
-};
-
-// Timing of nested calls: the mod and caller each level charges.
-struct SLuaProfileLevel {
-    int32 lMod;
-    int32 lContext;
-};
-
-struct SLuaApiString {
-    char *pszText;
-};
-
-struct SLuaDisabledScript {
-    char szScriptName[96];
-    REF rObject;
-    bool bLevel;
-};
-
-struct SLuaCoroutineInstance {
-    ZScriptC *pScript;
-    REF rGeom;
-    char szScriptName[96];
-    char szModId[64];
-    int lThreadRef;
-    int lSelfRef;
-    int lDefRef;
-    float fWakeTime;
-    bool bFinished;
-    bool bLevel;
-};
-
-struct SLuaSceneScriptRecord {
-    ZScriptC *pScript;
-    REF rGeom;
-    char szScriptName[96];
-};
-
-// The mission of the custom level being played: a Lua file named by the
-// level's "mission" in mod.json, run in an environment of its own (whose
-// globals fall back to the mod's) while the level's scene is loaded.
-struct SLuaLevelMission {
-    bool bLoaded;
-    // The scene's scripts unloaded (a restart): the next load starts afresh.
-    bool bScriptsUnloaded;
-    // An unload asked for while Lua code was running.
-    bool bUnloadPending;
-    // The frame loop has fired scene_loaded for the mission's scene.
-    bool bSceneSeen;
-    char szLevelId[64];
-    char szModId[64];
-    char szScene[128];
-    char szFile[160];
-    int lEnvRef;
-};
+#include "engine/mods/_sdl/modluarecords.h"
 
 struct SModLuaState {
     lua_State *L;
     bool bInitialized;
+    int lSharedRef;
+    bool bStagedPause;
+    bool bProfileSources;
+    bool bWatchFiles;
+    uint64 lNextFilePoll;
     bool bInHudDraw;
     bool bCustomMissionRules;
     bool bSceneLoadedFired;
     char szLastScene[128];
     // The mod whose Lua code is running (set by ProtectedCall).
     char szCurrentModId[64];
-    SLuaModRecord aMods[MOD_LUA_MAX_MODS];
+    ModContext aMods[MOD_LUA_MAX_MODS];
     int32 lModCount;
     // The record of the mod whose code runs, or -1.
     int32 lCurrentMod;
@@ -406,6 +161,11 @@ struct SModLuaState {
     SLuaApiString aApiStrings[MOD_LUA_MAX_API_STRINGS];
     int32 lApiStringCount;
     char szWarning[256];
+    uint64 lNextRegistration;
+    bool bSweepPending;
+    uint32 lDroppedEvents;
+    // Hash chains are one-based so zero-initialization gives empty buckets.
+    int32 aEventHeads[128];
     SLuaListener aListeners[MOD_LUA_MAX_LISTENERS];
     int32 lListenerCount;
     SLuaMessageHook aMsgHooks[MOD_LUA_MAX_MSG_HOOKS];
@@ -434,6 +194,7 @@ struct SModLuaState {
     SDifficultyOverride Difficulty;
     SModAtmosphere Atmosphere;
     SModShaderConfig Shader;
+    SModShaderConfig Passes[MOD_POST_PASSES];
     float fTimeScale;
     float fFovScale;
     float fShakeIntensity;
@@ -453,11 +214,6 @@ struct SModLuaState {
     SModContextAction aActions[MOD_LUA_MAX_ACTIONS];
     int32 lNearestAction;
     SModGhost aGhosts[MOD_LUA_MAX_GHOSTS];
-    bool bRecordingGhost;
-    SGhostFrame *pRecFrames;
-    int32 lRecCount;
-    float fRecTimer;
-    float fRecAccum;
     SModPatrol aPatrols[MOD_LUA_MAX_PATROLS];
     bool bUiVisible;
     bool bInUiDraw;
@@ -491,6 +247,7 @@ struct SModLuaState {
     bool bSkipMovie;
     bool bInventoryReady;
     bool bMissionReady;
+    bool bReadyPeople;
     bool bReloading;
     int32 lReadyFrames;
     float fSceneElapsed;
@@ -538,7 +295,11 @@ extern SDL_GPUDevice *g_pModLuaGpuDevice;
 
 void ModLuaAddNamespace(lua_State *L, const char *pszName, const luaL_Reg *pFunctions);
 void ModLuaRegisterWorld(lua_State *L);
+void ModLuaRegisterCamera(lua_State *L);
+void ModLuaRegisterAudio(lua_State *L);
 void ModLuaRegisterPresentation(lua_State *L);
+void ModLuaRegisterHud(lua_State *L);
+void ModLuaRegisterLevel(lua_State *L);
 void ModLuaRegisterGameplay(lua_State *L);
 void ModLuaRegisterScripts(lua_State *L);
 // modluagame.cpp: bindings, pad and mouse input, pausing, the debug overlay's
@@ -547,6 +308,25 @@ void ModLuaRegisterScripts(lua_State *L);
 void ModLuaRegisterGame(lua_State *L);
 // obm.world and obm.player items, outfits and weapons (modluaequipment.cpp).
 void ModLuaRegisterEquipment(lua_State *L);
+ImFont *ModLuaFont(lua_Integer id);
+void ModLuaReleaseFonts(const char *owner);
+void ModLuaSwapFonts(const char *owner);
+void ModLuaRegisterVisual(lua_State *L);
+void ModLuaRegisterDebugger(lua_State *L);
+void ModLuaDebugPanel();
+bool ModLuaLineEnabled();
+void ModLuaCollectStack(lua_State *L);
+void ModLuaFlamePanel();
+void ModLuaDebugLine(lua_State *L, lua_Debug *frame);
+void ModLuaWatchLines(lua_State *L);
+void ModLuaDebugForget(lua_State *L);
+bool ModLuaBreakTask(lua_State *L, bool pause);
+void ModLuaRegisterDynamics(lua_State *L);
+void ModLuaDynamicsFrame();
+void ModLuaDynamicsReset();
+int ModLuaObserve(lua_State *L);
+void ModLuaPropertiesReset();
+void ModLuaPropertiesFrame();
 void ModLuaRegisterObject(lua_State *L);
 void ModLuaRegisterNav(lua_State *L);
 const char *ModItemClassName(EHM3ItemType eType);
@@ -564,8 +344,11 @@ void ModLuaEquipmentReset();
 void ModLuaRegisterActors(lua_State *L);
 void ModLuaRegisterMusic(lua_State *L);
 void ModLuaRegisterMap(lua_State *L);
+void ModLuaReleaseObstacles(const char *owner, bool swap);
 void ModLuaRegisterObjectives(lua_State *L);
 void ModLuaObjectivesReset();
+void ModLuaReleaseLocks(const char *id, bool swap);
+void ModLuaReleaseObjectives(const char *id, bool swap);
 void ModLuaActorsFrame(float fDt);
 void ModLuaActorsReset();
 void ModLuaMusicFrame();
@@ -581,6 +364,8 @@ bool ModLuaSetPathPatrol(REF rActor, const float (*avPoints)[3], const float *af
 void ModLuaClearPathPatrol(REF rActor);
 // Recomputes the time and look scales from every mod's factors.
 void ModLuaUpdateScales();
+void ModLuaUpdateVisibility();
+void ModLuaReleasePause(ModContext &mod);
 // Once a frame before the events: binding and pad edges, the frame's
 // highlights cleared, the look scale applied.
 void ModLuaGameFrameBegin();
@@ -598,11 +383,12 @@ float ModLuaHoldCover();
 // frame loop fires scene_loaded, so the mission belongs to the loaded scene.
 void ModLuaLevelMissionEnsure(bool bSceneLoaded);
 void ModLuaLevelMissionUnload();
+bool ModLuaStageMission(const SModInfo &info, SLuaLevelMission &mission);
 // The loaded scene went away (after scene_unload): its mission goes with it.
 void ModLuaLevelMissionSceneUnloaded();
 // The scene's script module unloaded.
 void ModLuaLevelMissionScriptsUnloaded();
-SLuaModRecord *ModLuaCreateModEnvironment(lua_State *L, const char *pszModId);
+ModContext *ModLuaCreateModEnvironment(lua_State *L, const char *pszModId);
 
 ZHM3GameData *HM3Game();
 // 47 (0 before the level has him).
@@ -610,7 +396,7 @@ ZHitman3 *ModHitman();
 // The mod of this id when it is active (loaded and switched on), else 0.
 const SModInfo *ModLuaFindActiveMod(const char *pszModId);
 // The record of the mod whose Lua code is running, or 0.
-inline SLuaModRecord *ModLuaCallerRecord()
+inline ModContext *ModLuaCallerRecord()
 {
     return g_ModLua.lCurrentMod >= 0 && g_ModLua.lCurrentMod < g_ModLua.lModCount ? &g_ModLua.aMods[g_ModLua.lCurrentMod] : 0;
 }
@@ -659,8 +445,11 @@ inline bool ModReadFloatField(lua_State *L, int lIndex, const char *pszKey, floa
 {
     lua_Number fValue = 0.0;
     const bool bOk = ModReadNumberField(L, lIndex, pszKey, &fValue);
-    if (bOk)
+    if (bOk) {
+        if (!ModIsFinite(fValue) || SDL_fabs(fValue) > FLT_MAX)
+            luaL_error(L, "expected a finite number in %s", pszKey);
         *pfOut = static_cast<float>(fValue);
+    }
     return bOk;
 }
 // luaL_checknumber and luaL_optnumber for values the engine keeps (scales,
@@ -680,7 +469,24 @@ bool ModLuaDevFreeCamHoldsPause();
 void ModLuaRegisterText(lua_State *L);
 void ModLuaRegisterSave(lua_State *L);
 void ModLuaSaveFrame(bool bSceneLoaded);
-void ModLuaRegisterDev(lua_State *L, SLuaModRecord *pConsole);
+void ModLuaRegisterDev(lua_State *L);
+void ModLuaRegisterPlatform(lua_State *L);
+struct SLuaUsage {
+    int listeners, messages, hooks, tasks, lights, actions, ghosts, projectiles, props;
+};
+SLuaUsage ModLuaUsage(const char *owner);
+void ModLuaTaskDetails(const char *owner);
+void ModLuaRegisterStorage(lua_State *L, bool launcher);
+void ModLuaBindStorage(lua_State *L, const char *pszModId);
+void BuildTemplateEnvironment(lua_State *L);
+void ModLuaProfileEndFrame();
+lua_State *ModLuaNewState();
+bool CallScoped(lua_State *L, int nArgs, int nResults, const char *pszModId, const char *pszContext, bool bLevel);
+int LuaObmOn(lua_State *L);
+int LuaObmOnce(lua_State *L);
+int LuaObmOff(lua_State *L);
+int LuaObmIntercept(lua_State *L);
+int LuaObmUnintercept(lua_State *L);
 void ModLuaRegisterMenu(lua_State *L);
 void ModLuaMenuFrame();
 void ModLuaMenuSceneUnload();
@@ -693,10 +499,42 @@ const char *ActionTypeName(int32 eType);
 void PromptText(const char *pszRaw, char *pszOut, size_t lOutSize);
 void ModLuaDevFrame();
 void ModLuaDevSceneUnload();
-SLuaModRecord *FindModRecord(const char *pszModId);
+ModContext *FindModRecord(const char *pszModId);
 bool LoadModChunk(lua_State *L, const char *pBuffer, size_t lSize, const char *pszChunkName, int lEnvIndex);
 int LuaDevModSave(lua_State *L);
-void FireEvent(const char *pszEvent, int nArgs);
+void FireEvent(const char *pszEvent, int nArgs, const char *owner = nullptr, lua_State *thread = nullptr);
+int ModLuaSubscription(lua_State *L, const SLuaCallback &callback);
+bool ModLuaHasListeners(const char *event);
+void ModLuaIndexListeners();
+void ModLuaSweep(const char *owner = nullptr, bool scene = false, bool level = false);
+void ModLuaRegisterEvents(lua_State *L);
+const char *ModLuaCheckEvent(lua_State *L, int index);
+void ModLuaCopyArg(lua_State *L, int index);
+void ModLuaWakeEvent(lua_State *L, const char *name, int first, int count, const char *owner);
+bool ModLuaTaskWaiting(const char *name);
+void ModLuaClearOwner(const char *owner);
+void ModLuaResetLibrary(ModContext &mod, bool closing);
+void ModLuaResetLibraries(bool closing);
+void ModLuaInitializeEntries();
+void ModLuaRegisterWidgets(lua_State *L);
+void ModLuaRegisterUi(lua_State *L);
+void ModLuaRegisterDoors(lua_State *L);
+void ModLuaStepSystems(float fDt, ZHitman3 *pHitman);
+void ModLuaRegisterServices(lua_State *L);
+void ModLuaSwapMap(const char *id);
+void ModLuaRemoveMap(const char *owner);
+void ModLuaSwapTasks(const char *owner);
+void ModLuaSwapDevTasks(const char *owner);
+void ModLuaSwapBindings(const char *owner);
+void ModLuaSwapModels(const char *owner);
+void ModLuaSwapSockets(const char *owner);
+void ModLuaValidateData(lua_State *L, int index);
+void ModLuaWatchFiles();
+void ModLuaClearDevTasks(const char *owner);
+int ModLuaTaskCount(const char *owner);
+void ModLuaClearTasks(const char *owner);
+void ModLuaReloadPending();
+void ModLuaClearCoroutines(const char *owner, bool level);
 // obm.intercept: whether any mod intercepts `pszName` in a loaded scene, and
 // the call of each interceptor with the nArgs values on the stack. pfnResult
 // sees each one's result at the top, with the arguments from lFirstArg below
@@ -741,7 +579,11 @@ struct SModLuaRuntimeTimer {
     SModLuaRuntimeTimer();
     ~SModLuaRuntimeTimer();
 };
-void ClearProjectiles(lua_State *L);
+void ClearProjectiles(lua_State *L, const char *owner = nullptr);
+const char *ModLuaResourceId(lua_State *L, int index, size_t capacity);
+const char *ModLuaOwnerArg(lua_State *L);
+void ModLuaClearGhosts(const char *owner);
+void ModLuaClearLights(const char *owner);
 // The model replacements changed: drop the built meshes (now, or at the next
 // frame start when called while the frame is drawn).
 void ModLuaModelsChanged();

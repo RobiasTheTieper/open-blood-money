@@ -6,6 +6,8 @@
 #include <SDL3/SDL.h>
 
 struct SModPackage;
+SDL_IOStream *ZipArchiveStream(const SZipArchive *archive, uint32 index);
+SDL_IOStream *ModPackageOpenStream(const SModPackage *package, const char *path);
 
 enum {
     // Default unpacked limit. GLB models use ZIP_ARCHIVE_MAX_GLB_SIZE.
@@ -18,6 +20,7 @@ enum {
 // their per-file limit or past the archive, or that use a method other
 // than stored or deflate are left out.
 SModPackage *ModPackageOpen(const char *pszPath);
+void ModPackageFiles(const SModPackage *package, const char *folder, void (*visit)(void *, const char *), void *user);
 void ModPackageClose(SModPackage *pPackage);
 
 bool ModPackageIsArchive(const SModPackage *pPackage);

@@ -83,6 +83,14 @@ target_include_directories(openblood_lua SYSTEM PUBLIC "${OB_LUA_DIR}")
 target_compile_options(openblood_lua PRIVATE -w -O2 ${OB_PREFIX_MAP_FLAGS})
 if(IOS)
     target_compile_definitions(openblood_lua PRIVATE LUA_USE_IOS)
+elseif(NOT ANDROID)
+    # Optional interpreter for the authoring CLI, linked against the same
+    # language implementation as the game. It is not part of game releases.
+    add_executable(obm-lua EXCLUDE_FROM_ALL "${OB_LUA_DIR}/lua.c")
+    target_link_libraries(obm-lua PRIVATE openblood_lua)
+    if(UNIX)
+        target_link_libraries(obm-lua PRIVATE m)
+    endif()
 endif()
 
 # ARM's ASTC encoder: converts the textures once for GPUs that read ASTC but
@@ -388,6 +396,18 @@ foreach(level ${OB_SCRIPT_LEVELS})
     list(APPEND OB_SCRIPT_OBJECTS ${ob_level_objects})
 endforeach()
 
+# Ship the standard library with the runtime on every platform, including
+# packages without a filesystem. A source change regenerates the header.
+set(OB_LUA_STANDARD "")
+foreach(module standard persistence ownership gameplay scene routes presentation toolkit systems content directing lifetime contract cleanup)
+    set(source "${CMAKE_CURRENT_SOURCE_DIR}/engine/mods/_sdl/lua/${module}.lua")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${source}")
+    file(READ "${source}" contents)
+    string(APPEND OB_LUA_STANDARD "\n${contents}\n")
+endforeach()
+configure_file(engine/mods/_sdl/lua/standard.h.in modlua_standard.h @ONLY)
+set_property(SOURCE engine/mods/_sdl/modluaenvironment.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}")
+
 file(GLOB_RECURSE OB_PLATFORM_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/engine/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/hitman3/*.cpp")
@@ -645,7 +665,7 @@ elseif(IOS)
             "${CMAKE_CURRENT_SOURCE_DIR}/bundled_mods" "$<TARGET_BUNDLE_DIR:openbloodmoney>/bundled_mods"
         VERBATIM)
 else()
-    add_executable(openbloodmoney EXCLUDE_FROM_ALL ${OB_LINK_OBJECTS})
+    add_executable(openbloodmoney EXCLUDE_FROM_ALL desktopmain.cpp ${OB_LINK_OBJECTS})
 endif()
 target_link_libraries(openbloodmoney PRIVATE ${OB_SDL_TARGET} openblood_imgui openblood_lua openblood_astcenc openblood_minizip ZLIB::ZLIB m ${OB_FFMPEG_LIBRARIES})
 if(IOS)
@@ -670,4 +690,27 @@ if(APPLE AND NOT IOS)
 elseif(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
     target_link_options(openbloodmoney PRIVATE "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/openbloodmoney.map")
     set_property(TARGET openbloodmoney APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/openbloodmoney.map")
+endif()
+
+# Reuse the production objects with a headless desktop entry.
+if(NOT IOS AND NOT ANDROID AND NOT EMSCRIPTEN)
+    add_executable(openblood_mod_runtime_test "${OB_ROOT}/tools/port/tests/mod_runtime_test.cpp" ${OB_LINK_OBJECTS})
+    if(WIN32)
+        target_link_libraries(openblood_mod_runtime_test PRIVATE ws2_32 dbghelp)
+    endif()
+    target_link_libraries(openblood_mod_runtime_test PRIVATE ${OB_SDL_TARGET} openblood_imgui openblood_lua
+        openblood_astcenc openblood_minizip ZLIB::ZLIB m ${OB_FFMPEG_LIBRARIES})
+    target_include_directories(openblood_mod_runtime_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_include_directories(openblood_mod_runtime_test SYSTEM PRIVATE ${OB_GAME_INCLUDES})
+    target_compile_definitions(openblood_mod_runtime_test PRIVATE ${OB_DEFINES})
+    target_compile_options(openblood_mod_runtime_test PRIVATE ${OB_FLAGS} ${OB_CXX_FLAGS} -std=gnu++14 -fno-sized-deallocation)
+    add_test(NAME openblood_mod_runtime_test
+        COMMAND "${Python3_EXECUTABLE}" "${OB_ROOT}/tools/port/tests/mod_runtime_test.py"
+            "$<TARGET_FILE:openblood_mod_runtime_test>")
+    if(OB_LUA54_INTERPRETER)
+        add_test(NAME openblood_mod_cli_test
+            COMMAND "${CMAKE_COMMAND}" -E env "OBM_LUA=${OB_LUA54_INTERPRETER}"
+                "${Python3_EXECUTABLE}" -B "${OB_ROOT}/tools/port/tests/mod_cli_test.py"
+                "$<TARGET_FILE:openblood_mod_runtime_test>")
+    endif()
 endif()

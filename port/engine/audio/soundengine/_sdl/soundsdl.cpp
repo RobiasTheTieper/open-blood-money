@@ -55,6 +55,9 @@ enum {
 };
 
 struct SModSoundVoice {
+    SDL_IOStream *stream;
+    Sint64 offset;
+    uint32 first, buffered;
     int16 *pPcm;
     uint32 lFrames;
     uint32 lChannels;
@@ -69,11 +72,42 @@ struct SModSoundVoice {
     float vPos[3];
     float fRange;
     char szLayer[32];
+    Uint32 layerHash;
     char szEmitter[64];
     bool bStopping;
 };
 
 SModSoundVoice s_aModVoices[MOD_SOUND_VOICES];
+static char completed[MOD_SOUND_VOICES][64];
+static int completionCount;
+static void NotifyModVoiceEnd(const SModSoundVoice &voice)
+{
+    if (voice.szEmitter[0] && completionCount < MOD_SOUND_VOICES)
+        SDL_strlcpy(completed[completionCount++], voice.szEmitter, sizeof(voice.szEmitter));
+}
+static void ReleaseModVoice(SModSoundVoice &voice)
+{
+    if (voice.stream)
+        SDL_CloseIO(voice.stream);
+    SDL_free(voice.pPcm);
+    SDL_zero(voice);
+}
+static bool ReadModBlock(SModSoundVoice &voice, uint32 frame)
+{
+    const uint32 stride = 2 * voice.lChannels;
+    const uint32 count = SDL_min(4096u, voice.lFrames - frame);
+    if (SDL_SeekIO(voice.stream, voice.offset + static_cast<Sint64>(stride) * frame, SDL_IO_SEEK_SET) < 0 ||
+        SDL_ReadIO(voice.stream, voice.pPcm, count * stride) != count * stride)
+        return false;
+    voice.first = frame;
+    voice.buffered = count;
+#if SDL_BYTEORDER == SDL_BIG_ENDIAN
+    for (uint32 i = 0; i < count * voice.lChannels; ++i)
+        voice.pPcm[i] = SDL_Swap16(voice.pPcm[i]);
+#endif
+    return true;
+}
+
 float s_fModPitchScale = 1.0f;
 // SoundModSetHighGain: the target, the gain now, and the low band's state.
 static float s_fHighGainTarget = 1.0f;
@@ -1747,8 +1781,8 @@ void MixVoices(int16 *pOut, uint32 lFrames)
                 V.fVolume = SDL_max(V.fTargetVolume, V.fVolume - fStepVol);
         }
         if (V.bStopping && V.fVolume <= 0) {
-            SDL_free(V.pPcm);
-            SDL_zero(V);
+            NotifyModVoiceEnd(V);
+            ReleaseModVoice(V);
             continue;
         }
         float fGainL = V.fVolume * s_fMasterVolume;
@@ -1777,12 +1811,20 @@ void MixVoices(int16 *pOut, uint32 lFrames)
                 if (V.bLoop) {
                     V.dPos = fmod(V.dPos, static_cast<double>(V.lFrames));
                 } else {
-                    SDL_free(V.pPcm);
-                    SDL_zero(V);
+                    NotifyModVoiceEnd(V);
+                    ReleaseModVoice(V);
                     break;
                 }
             }
-            const uint32 lIdx = static_cast<uint32>(V.dPos);
+            uint32 lIdx = static_cast<uint32>(V.dPos);
+            if (V.stream) {
+                if ((lIdx < V.first || lIdx - V.first >= V.buffered) && !ReadModBlock(V, lIdx)) {
+                    NotifyModVoiceEnd(V);
+                    ReleaseModVoice(V);
+                    break;
+                }
+                lIdx -= V.first;
+            }
             const int32 lL = V.lChannels == 1 ? V.pPcm[lIdx] : V.pPcm[lIdx * 2];
             const int32 lR = V.lChannels == 1 ? lL : V.pPcm[lIdx * 2 + 1];
             aMix[i * 2] += static_cast<int32>(lL * fGainL);
@@ -1867,6 +1909,14 @@ void RenderAudio()
 
 } // namespace
 
+bool SoundModComplete(char *id, size_t size)
+{
+    if (!completionCount)
+        return false;
+    SDL_strlcpy(id, completed[--completionCount], size);
+    return true;
+}
+
 bool SoundWriteWaveFile(const char *pszPath, const void *pPcm, uint32 lDataSize, uint32 lChannels, uint32 lRate)
 {
     SDL_IOStream *pFile = SDL_IOFromFile(pszPath, "wb");
@@ -1932,8 +1982,7 @@ static SModSoundVoice *StartModSound(const void *pWavData, size_t lSize, float f
     uint32 lFrames = 0, lRate = 0, lChannels = 0;
     if (!DecodeWavToS16(pWavData, lSize, &pPcm, &lFrames, &lRate, &lChannels))
         return 0;
-    SDL_free(pVoice->pPcm);
-    SDL_zerop(pVoice);
+    ReleaseModVoice(*pVoice);
     pVoice->pPcm = pPcm;
     pVoice->lFrames = lFrames;
     pVoice->lChannels = lChannels;
@@ -1977,8 +2026,7 @@ bool SoundModEmitterGain(const char *pszEmitter, float fVolume, float fSeconds, 
         if (fSeconds > 0 && Voice.fTargetVolume != Voice.fVolume)
             Voice.fFadePerSec = SDL_fabsf(Voice.fTargetVolume - Voice.fVolume) / fSeconds;
         else if (bStop) {
-            SDL_free(Voice.pPcm);
-            SDL_zero(Voice);
+            ReleaseModVoice(Voice);
         } else {
             Voice.fFadePerSec = 0;
             Voice.fVolume = Voice.fTargetVolume;
@@ -1988,7 +2036,7 @@ bool SoundModEmitterGain(const char *pszEmitter, float fVolume, float fSeconds, 
     return false;
 }
 
-bool SoundModSetEmitterPos(const char *pszEmitter, float x, float y, float z)
+bool SoundModSetEmitterPos(const char *pszEmitter, float x, float y, float z, float range)
 {
     if (!pszEmitter || !pszEmitter[0])
         return false;
@@ -2001,6 +2049,8 @@ bool SoundModSetEmitterPos(const char *pszEmitter, float x, float y, float z)
             Voice.bPositional = true;
             Voice.fRange = 1200.0f;
         }
+        if (range > 0)
+            Voice.fRange = range;
         Voice.vPos[0] = x;
         Voice.vPos[1] = y;
         Voice.vPos[2] = z;
@@ -2009,12 +2059,89 @@ bool SoundModSetEmitterPos(const char *pszEmitter, float x, float y, float z)
     return false;
 }
 
+bool SoundModTime(const char *emitter, double *position, double *length, double seek)
+{
+    for (auto &voice : s_aModVoices) {
+        if (!voice.bActive || !*emitter || SDL_strcmp(emitter, voice.szEmitter))
+            continue;
+        double rate = voice.dStep * MIX_OUTPUT_RATE;
+        if (seek >= 0)
+            voice.dPos = SDL_min(seek * rate, static_cast<double>(voice.lFrames));
+        *position = voice.dPos / rate;
+        *length = voice.lFrames / rate;
+        return true;
+    }
+    return false;
+}
+
+// Uncompressed PCM is read in fixed-size pages by the frame mixer.
+static bool OpenModWave(SModSoundVoice &voice)
+{
+    auto io = voice.stream;
+    Uint32 riff, size, wave, id, rate = 0;
+    Uint16 format = 0, channels = 0, bits = 0;
+    const Sint64 length = SDL_GetIOSize(io);
+    if (!SDL_ReadU32LE(io, &riff) || riff != 0x46464952 || !SDL_ReadU32LE(io, &size) ||
+        !SDL_ReadU32LE(io, &wave) || wave != 0x45564157)
+        return false;
+    while (SDL_ReadU32LE(io, &id) && SDL_ReadU32LE(io, &size)) {
+        auto pos = SDL_TellIO(io);
+        if (pos < 0 || length - pos < size)
+            return false;
+        if (id == 0x20746d66 && size >= 16) {
+            Uint32 bytes;
+            Uint16 align;
+            if (!SDL_ReadU16LE(io, &format) || !SDL_ReadU16LE(io, &channels) || !SDL_ReadU32LE(io, &rate) ||
+                !SDL_ReadU32LE(io, &bytes) || !SDL_ReadU16LE(io, &align) || !SDL_ReadU16LE(io, &bits))
+                return false;
+        } else if (id == 0x61746164) {
+            if (format != 1 || !rate || (channels != 1 && channels != 2) || bits != 16)
+                return false;
+            voice.lFrames = size / (2 * channels);
+            voice.lChannels = channels;
+            voice.offset = pos;
+            voice.dStep = double(rate) / MIX_OUTPUT_RATE;
+            voice.pPcm = static_cast<int16 *>(SDL_malloc(4096 * channels * sizeof(int16)));
+            return voice.lFrames && voice.pPcm && ReadModBlock(voice, 0);
+        }
+        if (SDL_SeekIO(io, pos + size + (size & 1), SDL_IO_SEEK_SET) < 0)
+            return false;
+    }
+    return false;
+}
+bool SoundModStream(const char *path, float gain, bool loop, const char *id)
+{
+    if (!*id || SDL_strlen(id) >= sizeof(s_aModVoices[0].szEmitter) || SoundModEmitterPlaying(id))
+        return false;
+    for (auto &voice : s_aModVoices)
+        if (!voice.bActive) {
+            voice.stream = ModVfsStream(path);
+            if (!voice.stream || !OpenModWave(voice)) {
+                ReleaseModVoice(voice);
+                return false;
+            }
+            voice.fTargetVolume = voice.fVolume = SDL_clamp(gain, 0.0f, 2.0f);
+            voice.bLoop = loop;
+            voice.bActive = true;
+            SDL_strlcpy(voice.szEmitter, id, sizeof(voice.szEmitter));
+            return true;
+        }
+    return false;
+}
+bool SoundModEmitterPlaying(const char *pszEmitter)
+{
+    for (const SModSoundVoice &Voice : s_aModVoices) {
+        if (Voice.bActive && Voice.szEmitter[0] && SDL_strcmp(Voice.szEmitter, pszEmitter) == 0)
+            return true;
+    }
+    return false;
+}
+
 void SoundModStopEmitters()
 {
     for (SModSoundVoice &Voice : s_aModVoices) {
         if (Voice.szEmitter[0]) {
-            SDL_free(Voice.pPcm);
-            SDL_zero(Voice);
+            ReleaseModVoice(Voice);
         }
     }
 }
@@ -2025,13 +2152,27 @@ bool SoundModSetMusicLayer(const char *pszLayer, const void *pWavData, size_t lS
         return false;
     const float fTarget = SDL_clamp(fTargetVolume, 0.0f, 2.0f);
     const float fFadeRate = fFadeSeconds > 0.05f ? (1.0f / fFadeSeconds) : 20.0f;
+    const auto hash = pWavData ? SDL_crc32(0, pWavData, lSize) : 0;
+    int32 lSlot = -1;
     for (int32 i = 0; i < MOD_SOUND_VOICES; i++) {
-        if (s_aModVoices[i].bActive && s_aModVoices[i].szLayer[0] &&
-            SDL_strcasecmp(s_aModVoices[i].szLayer, pszLayer) == 0) {
-            s_aModVoices[i].fTargetVolume = fTarget;
-            s_aModVoices[i].fFadePerSec = fFadeRate;
+        auto &voice = s_aModVoices[i];
+        if (!voice.bActive || !voice.szLayer[0] || SDL_strcasecmp(voice.szLayer, pszLayer))
+            continue;
+        if (!pWavData && fTarget == 0 && fFadeSeconds <= 0) {
+            ReleaseModVoice(voice);
             return true;
         }
+        if (!pWavData || voice.layerHash == hash) {
+            voice.bStopping = !pWavData && fTarget == 0;
+            voice.fTargetVolume = fTarget;
+            voice.fFadePerSec = fFadeSeconds > 0 ? SDL_fabsf(fTarget - voice.fVolume) / fFadeSeconds : 0;
+            if (fFadeSeconds <= 0)
+                voice.fVolume = fTarget;
+            return true;
+        }
+        // Decode before replacing a live layer. A bad candidate leaves the old audio untouched.
+        lSlot = i;
+        break;
     }
     if (!pWavData || !lSize)
         return false;
@@ -2039,8 +2180,7 @@ bool SoundModSetMusicLayer(const char *pszLayer, const void *pWavData, size_t lS
     uint32 lFrames = 0, lRate = 0, lChannels = 0;
     if (!DecodeWavToS16(pWavData, lSize, &pPcm, &lFrames, &lRate, &lChannels))
         return false;
-    int32 lSlot = -1;
-    for (int32 i = 0; i < MOD_SOUND_VOICES; i++) {
+    for (int32 i = 0; lSlot < 0 && i < MOD_SOUND_VOICES; i++) {
         if (!s_aModVoices[i].bActive) {
             lSlot = i;
             break;
@@ -2051,7 +2191,8 @@ bool SoundModSetMusicLayer(const char *pszLayer, const void *pWavData, size_t lS
         return false;
     }
     SModSoundVoice &V = s_aModVoices[lSlot];
-    SDL_zero(V);
+    ReleaseModVoice(V);
+    V.layerHash = hash;
     V.pPcm = pPcm;
     V.lFrames = lFrames;
     V.lChannels = lChannels;
@@ -2078,12 +2219,12 @@ void SoundModSetHighGain(float fGainHF)
 
 void SoundModStopAll()
 {
+    completionCount = 0;
     // The mods are going: their filter on the game's sounds ends with them.
     s_fHighGainTarget = 1.0f;
     s_fModPitchScale = 1.0f;
     for (int32 i = 0; i < MOD_SOUND_VOICES; i++) {
-        SDL_free(s_aModVoices[i].pPcm);
-        SDL_zero(s_aModVoices[i]);
+        ReleaseModVoice(s_aModVoices[i]);
     }
 }
 

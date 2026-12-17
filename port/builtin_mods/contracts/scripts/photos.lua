@@ -83,7 +83,7 @@ function Photos.take(state)
         for _ = 1, SETTLE_FRAMES do
           -- Again each frame, as the target may walk.
           local px, py, pz, tx, ty, tz = camera_for(t.ref)
-          if px then
+          if px and py and pz and tx and ty and tz then
             pose = true
             obm.camera.set_override(px, py, pz, tx, ty, tz, 1.0, { render_only = true, horizontal_fov = FOV })
           end

@@ -1,0 +1,68 @@
+name: Lua mod SDK
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lua-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux x86-64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install the build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build lua5.4 zlib1g-dev \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libibus-1.0-dev libudev-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libdrm-dev libgbm-dev \
+            libgl1-mesa-dev libegl1-mesa-dev
+      - uses: actions/cache@v6
+        with:
+          path: tools/third_party/port
+          key: port-linux-ubuntu-24.04-${{ hashFiles('port/port.json', 'port/patches/**', 'tools/port/setup_port.py') }}
+      - name: Install SDL3, FFmpeg, Dear ImGui, Lua and the shader tools
+        run: make port-setup
+
+      - name: Check generated bindings, documentation and examples
+        run: |
+          python3 tools/port/lua_api.py --check
+          python3 tools/tests/test_lua_types.py
+          python3 -m pip install -r tools/docs-requirements.txt
+          mkdocs build --strict
+          for package in port/{builtin_mods,bundled_mods,mods/examples}/*/mod.json; do
+            python3 tools/port/obm_mod.py lint "${package%/*}"
+          done
+      - name: Run runtime, authoring, performance and reload checks
+        env:
+          SDL_VIDEO_DRIVER: offscreen
+          OBM_RELOAD_CYCLES: "512"
+          OBM_STRESS_STEPS: "1500000"
+        run: make port-test
+
+  macos:
+    name: macOS Lua runtime
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: brew install ninja lua
+      - run: make port-setup
+      - name: Run native tests
+        run: make port-test

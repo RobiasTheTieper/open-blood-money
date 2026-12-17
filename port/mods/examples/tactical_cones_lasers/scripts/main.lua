@@ -54,8 +54,8 @@ obm.on("frame", function(dt)
   end
 
   -- 2. The tripwire.
-  if state.laser then
-    local L = state.laser
+  local L = state.laser
+  if L then
     local col = state.tripped and 0xffaa00 or 0xff1e24
     obm.draw3d.line(L.x1, L.y1, L.z1, L.x2, L.y2, L.z2, col, 1.0, false)
     obm.draw3d.line(L.x1, L.y1 - 24, L.z1, L.x2, L.y2 - 24, L.z2, col, 0.7, false)

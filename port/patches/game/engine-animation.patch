@@ -21,6 +21,34 @@
      m_Data = GetArray<unsigned char>(data, m_Pos);
      m_BoneNames.m_Names = GetArray<char>(data, m_BoneNames.m_Size);
      m_AnimNames.m_Names = GetArray<char>(data, m_AnimNames.m_Size);
+@@ -1451,6 +1454,11 @@
+         } else {
+             int states;
+             float blendin;
++            extern bool ModHasMix(int);
++            extern int ModBlendState(int, ZHumanState *, ZHumanState *, int);
++            const int modSequence=m_ActiveAnims[c].sequenceId;
++            const bool mixLayer=ModHasMix(modSequence) && !(m_ActiveAnims[c].mode & eDualFrame);
++            if(mixLayer) blendstate=*ikstate;
+             ikanim->DePackState(ikstate, frame, manager, bailAt);
+             if (bailAt != 0x22 && ikanim->m_PoseDataOffset != -1 && m_Poses.m_PoseIdx) {
+                 m_FaceAnimated = true;
+@@ -1459,6 +1467,7 @@
+             states = ikanim->m_States;
+             if (m_ActiveAnims[c].mode & eMirror)
+                 states = ikstate->Mirror(states);
++            if(mixLayer) states=ModBlendState(modSequence,&blendstate,ikstate,states);
+             blendmask |= states;
+             blendin = m_ActiveAnims[c].blend;
+             uint32 seqNumber = GetSequenceNumber(m_ActiveAnims[c]);
+@@ -2667,4 +2676,7 @@
+ // 0x002364dc: Animation::ActiveAnimation::Destroy (340 bytes)
+ void Animation::ActiveAnimation::Destroy(bool bUpdateAlways) {
++    extern void ModNotifyAnimation(int32, bool);
++    if (sequenceId > 0)
++        ModNotifyAnimation(sequenceId, bUpdateAlways);
+     if (!m_prtCallBacks)
+         return;
 --- a/engine/animation/animation.h
 +++ b/engine/animation/animation.h
 @@ -4,6 +4,7 @@

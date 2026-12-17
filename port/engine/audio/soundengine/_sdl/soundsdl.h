@@ -55,8 +55,12 @@ void SoundModSetHighGain(float fGainHF);
 bool SoundModEmitterGain(const char *pszEmitter, float fVolume, float fSeconds, bool bStop);
 // Moves the named voice to a world position (obm.audio.attach); a voice that
 // was not positional becomes so. False when no such voice plays.
-bool SoundModSetEmitterPos(const char *pszEmitter, float x, float y, float z);
+bool SoundModSetEmitterPos(const char *pszEmitter, float x, float y, float z, float range = 0);
 void SoundModStopEmitters();
+bool SoundModTime(const char *emitter, double *position, double *length, double seek);
+bool SoundModStream(const char *path, float gain, bool loop, const char *id);
+bool SoundModComplete(char *id, size_t size);
+bool SoundModEmitterPlaying(const char *pszEmitter);
 void SoundModStopAll();
 
 #endif

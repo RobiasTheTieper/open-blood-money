@@ -265,7 +265,7 @@ local function check_rules()
   if live then
     for _, comp in ipairs(state.contract.complications) do
       local def = Rules.complication(comp.id)
-      local reason = def.watch and comp.state ~= "broken" and def.watch(live, state.base_live or live)
+      local reason = def and def.watch and comp.state ~= "broken" and def.watch(live, state.base_live or live)
       if reason then break_rule(comp.id, reason) end
     end
   end
@@ -288,7 +288,7 @@ local function leave()
   local live = obm.rating.live() or {}
   for _, comp in ipairs(state.contract.complications) do
     local def = Rules.complication(comp.id)
-    local reason = def.at_exit and comp.state ~= "broken" and def.at_exit(live)
+    local reason = def and def.at_exit and comp.state ~= "broken" and def.at_exit(live)
     if reason then break_rule(comp.id, reason) end
   end
   local reason = state.pending_finish

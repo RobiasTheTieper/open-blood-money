@@ -945,6 +945,9 @@ static void TestBuiltins() {
         "\"preset\":{\"obmtest.hud\":{\"style\":\"Reprisal\"},\"obmtest.pair\":{\"one\":true,\"extra\":true},"
         "\"obmtest.bmode\":{\"preset\":\"B\",\"only_b\":5},\"obmtest.user\":{\"x\":true}}}]}");
     WriteManifest("a_user", "{\"id\":\"obmtest.user\",\"name\":\"User\","
+                            "\"settings\":[{\"key\":\"x\",\"type\":\"bool\"},"
+                            "{\"key\":\"reset\",\"type\":\"action\",\"preset\":{\"obmtest.user\":{\"x\":false},"
+                            "\"obmtest.pair\":{\"extra\":false}}}],"
                             "\"bindings\":[{\"id\":\"fire\",\"key\":\"F8\",\"key2\":\"G\"}]}");
     // Mods shipped with the port for the MODS page: one of its own, and a copy
     // of one the player installed, which the installed one replaces.
@@ -1045,9 +1048,7 @@ static void TestBuiltins() {
     CHECK(ModManagerSettingSetChoice(lHud, 0, 0));
     CHECK(!ModManagerIsModActive(pHud) && !ModManagerSettingVisible(lHud, 1));
 
-    // Picking a choice changes only that setting. An action's "preset" sets
-    // built-in mods' settings (its own mod's too) when pressed, also while its
-    // mod is off; the player's later changes stand, and user mods are left alone.
+    // Presets work in both directions across installation folders.
     const int32 lOne = SettingIndex(lPair, "one");
     const int32 lExtra = SettingIndex(lPair, "extra");
     const int32 lPcDefaults = SettingIndex(lHud, "pc_defaults");
@@ -1065,7 +1066,9 @@ static void TestBuiltins() {
     CHECK(ModManagerSettingGet(lHud, 0)->lValueChoice == 1 && ModManagerIsModActive(pHud));
     CHECK(ModManagerSettingGet(lPair, lOne)->bValueBool && ModManagerSettingGet(lPair, lExtra)->bValueBool);
     CHECK(ModManagerSettingGet(lMode, 0)->lValueChoice == 1 && ModManagerSettingGet(lMode, 1)->dValueNum == 5.0);
-    CHECK(ModManagerSettingSetBool(lPair, lExtra, false));
+    CHECK(ModManagerSettingGet(lUserMod, 0)->bValueBool);
+    CHECK(ModManagerActivateByKey("obmtest.user", "reset"));
+    CHECK(!ModManagerSettingGet(lUserMod, 0)->bValueBool && !ModManagerSettingGet(lPair, lExtra)->bValueBool);
     CHECK(!ModManagerActivateByKey("obmtest.hud", "style"));
     CHECK(ModManagerActivateByKey("obmtest.hud", "pc_defaults"));
     CHECK(ModManagerSettingGet(lHud, 0)->lValueChoice == 0 && !ModManagerIsModActive(pHud));

@@ -1,3 +1,4 @@
+#include "engine/mods/_sdl/lua/catalogue.h"
 // The F12 mod console (log, Lua prompt, aim-to-inspect and the contract
 // creator) and the F1 debug overlay's Mods tab.
 
@@ -49,12 +50,26 @@ static int ConsoleRunChunk(lua_State *L)
 // is one, otherwise as a statement.
 static void RunConsoleLine(lua_State *L, const char *pszLine)
 {
-    SLuaModRecord *pConsole = FindModRecord("console");
+    ModContext *pConsole = FindModRecord(MOD_LUA_CONSOLE_ID);
     if (!pConsole)
         return;
     const int lTop = lua_gettop(L);
     lua_rawgeti(L, LUA_REGISTRYINDEX, pConsole->lEnvRef);
     char szExpr[320];
+    if (pszLine[0] == '/') {
+        lua_getfield(L, -1, "obm");
+        lua_getfield(L, -1, "commands");
+        lua_getfield(L, -1, "run");
+        lua_pushstring(L, pszLine);
+        int start = lua_gettop(L) - 2;
+        if (ProtectedCall(L, 1, LUA_MULTRET, MOD_LUA_CONSOLE_ID, "command")) {
+            lua_pushcfunction(L, ConsolePrintResults);
+            lua_insert(L, start + 1);
+            ProtectedCall(L, lua_gettop(L) - start - 1, 0, MOD_LUA_CONSOLE_ID, "result");
+        }
+        lua_settop(L, lTop);
+        return;
+    }
     SDL_snprintf(szExpr, sizeof(szExpr), "return %s", pszLine);
     bool bLoaded = LoadModChunk(L, szExpr, SDL_strlen(szExpr), "=console", -1);
     if (!bLoaded) {
@@ -68,8 +83,37 @@ static void RunConsoleLine(lua_State *L, const char *pszLine)
     }
     lua_pushcfunction(L, ConsoleRunChunk);
     lua_insert(L, -2);
-    ProtectedCall(L, 1, 0, "console", "console");
+    ProtectedCall(L, 1, 0, MOD_LUA_CONSOLE_ID, MOD_LUA_CONSOLE_ID);
     lua_settop(L, lTop);
+}
+
+static int CompleteInput(ImGuiInputTextCallbackData *input)
+{
+    auto L = g_ModLua.L;
+    auto mod = FindModRecord(MOD_LUA_CONSOLE_ID);
+    if (!L || !mod || input->CursorPos != input->BufTextLen)
+        return 0;
+    int top = lua_gettop(L);
+    lua_rawgeti(L, LUA_REGISTRYINDEX, mod->lEnvRef);
+    lua_getfield(L, -1, "obm");
+    lua_getfield(L, -1, "commands");
+    lua_getfield(L, -1, "complete");
+    lua_pushstring(L, input->Buf);
+    if (ProtectedCall(L, 1, 1, MOD_LUA_CONSOLE_ID, "completion") && lua_istable(L, -1)) {
+        auto count = lua_rawlen(L, -1);
+        for (size_t i = 1; i <= count; ++i) {
+            lua_rawgeti(L, -1, i);
+            const char *name = lua_tostring(L, -1);
+            if (name && count == 1) {
+                input->DeleteChars(0, input->BufTextLen);
+                input->InsertChars(0, name);
+            } else if (name)
+                ConsoleAddLog("%s", name);
+            lua_pop(L, 1);
+        }
+    }
+    lua_settop(L, top);
+    return 0;
 }
 
 void DrawBuiltinModConsole()
@@ -89,12 +133,13 @@ void DrawBuiltinModConsole()
 
         if (ImGui::BeginTabBar("##obm_console_tabs")) {
             if (ImGui::BeginTabItem("Lua REPL")) {
+                ImGui::TextDisabled("Tab completes obm. paths and /commands");
                 ImGui::BeginChild("##repl_log", ImVec2(0, -40), ImGuiChildFlags_Borders);
                 for (int32 i = 0; i < g_ModLua.lConsoleLogCount; i++)
                     ImGui::TextWrapped("%s", g_ModLua.aszConsoleLog[i]);
                 ImGui::EndChild();
                 bool bExec = ImGui::InputText("##repl_in", g_ModLua.szReplInput, sizeof(g_ModLua.szReplInput),
-                    ImGuiInputTextFlags_EnterReturnsTrue);
+                    ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackCompletion, CompleteInput);
                 ImGui::SameLine();
                 if (ImGui::Button("Run") || bExec) {
                     if (g_ModLua.L && g_ModLua.szReplInput[0]) {
@@ -102,6 +147,71 @@ void DrawBuiltinModConsole()
                         RunConsoleLine(g_ModLua.L, g_ModLua.szReplInput);
                         g_ModLua.szReplInput[0] = 0;
                     }
+                }
+                ImGui::EndTabItem();
+            }
+
+            if (ImGui::BeginTabItem("Flame graph")) {
+                ModLuaFlamePanel();
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("Debugger")) {
+                ModLuaDebugPanel();
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("API explorer")) {
+                static char filter[100], expression[512] = "obm.world.player()";
+                static int selected = -1;
+                ImGui::InputText("Find", filter, sizeof(filter));
+                ImGui::BeginChild("##functions", ImVec2(0, 200));
+                for (int i = 0; i < int(SDL_arraysize(s_apiSignatures)); ++i) {
+                    const char *entry = s_apiSignatures[i];
+                    if (*filter && !SDL_strcasestr(entry, filter) && !SDL_strcasestr(s_apiHelp[i], filter))
+                        continue;
+                    if (ImGui::Selectable(entry, i == selected)) {
+                        selected = i;
+                        const char *args = SDL_strchr(entry, '(');
+                        SDL_snprintf(expression, sizeof(expression), "%.*s()", int(args - entry), entry);
+                    }
+                }
+                ImGui::EndChild();
+                if (selected >= 0)
+                    ImGui::TextWrapped("%s", s_apiHelp[selected]);
+                else
+                    ImGui::TextDisabled("Select a function, fill its arguments or choose an example");
+                if (ImGui::BeginCombo("Examples", "Choose a namespace example")) {
+                    for (const char *sample : s_apiExamples) {
+                        if (*filter && !SDL_strcasestr(sample, filter))
+                            continue;
+                        if (ImGui::Selectable(sample))
+                            SDL_strlcpy(expression, sample, sizeof(expression));
+                    }
+                    ImGui::EndCombo();
+                }
+                ImGui::InputText("Expression", expression, sizeof(expression));
+                if (ImGui::Button("Run in Lua REPL") && g_ModLua.L)
+                    RunConsoleLine(g_ModLua.L, expression);
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("Lua Mods")) {
+                ImGui::Checkbox("Watch unpacked Lua sources", &g_ModLua.bWatchFiles);
+                ImGui::TextDisabled("Reload a package and its dependents.");
+                for (int32 i = 0; i < g_ModLua.lModCount; ++i) {
+                    auto &mod = g_ModLua.aMods[i];
+                    if (!ModLuaFindActiveMod(mod.szId))
+                        continue;
+                    ImGui::PushID(i);
+                    if (ImGui::SmallButton(mod.bReloadRequested ? "Queued" : "Reload"))
+                        mod.bReloadRequested = true;
+                    ImGui::SameLine();
+                    ImGui::TextUnformatted(mod.szId);
+                    if (mod.bFailed) {
+                        ImGui::SameLine();
+                        ImGui::TextDisabled("Failed");
+                    }
+                    if (mod.szLastError[0])
+                        ImGui::TextWrapped("%s", mod.szLastError);
+                    ImGui::PopID();
                 }
                 ImGui::EndTabItem();
             }
@@ -246,7 +356,7 @@ static const char *ModDisplayName(const char *pszModId)
         if (pMod && SDL_strcmp(pMod->szId, pszModId) == 0)
             return pMod->szName;
     }
-    return SDL_strcmp(pszModId, "console") == 0 ? "F12 console" : pszModId;
+    return SDL_strcmp(pszModId, MOD_LUA_CONSOLE_ID) == 0 ? "F12 console" : pszModId;
 }
 
 // The last MOD_LUA_PROFILE_FRAMES frames, oldest first, scaled to fMax.
@@ -317,23 +427,38 @@ void ModRuntimeDebugPanel()
     for (int32 f = 0; f < MOD_LUA_PROFILE_FRAMES; f++)
         afTotalHistory[f] = g_ModLua.afRuntimeHistoryMs[f];
     for (int32 i = 0; i < g_ModLua.lModCount; i++) {
-        const SLuaModRecord &Mod = g_ModLua.aMods[i];
+        const ModContext &Mod = g_ModLua.aMods[i];
         fTotalMs += aCosts[i].fAverageMs;
         for (int32 f = 0; f < MOD_LUA_PROFILE_FRAMES; f++)
             afTotalHistory[f] += Mod.afHistoryMs[f];
         // The console's row only once it has been used.
-        if (SDL_strcmp(Mod.szId, "console") == 0 && aCosts[i].fPeakMs <= 0.0f && !Mod.lErrors)
+        if (SDL_strcmp(Mod.szId, MOD_LUA_CONSOLE_ID) == 0 && aCosts[i].fPeakMs <= 0.0f && !Mod.lErrors)
             continue;
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         ImGui::PushID(i);
-        const bool bOpen = ImGui::TreeNodeEx(ModDisplayName(Mod.szId), Mod.lContextCount ? 0 : ImGuiTreeNodeFlags_Leaf);
+        const bool bOpen = ImGui::TreeNodeEx(ModDisplayName(Mod.szId), 0);
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", Mod.szId);
         CostCells(aCosts[i], g_ModLua.alHeapByMod[i], Mod.lErrors, true);
         ImGui::TableNextColumn();
         HistoryPlot("##history", Mod.afHistoryMs, fPlotMax);
         if (bOpen) {
+            const auto used = ModLuaUsage(Mod.szId);
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextDisabled("%s | %d listeners, %d hooks, %d tasks", Mod.bFailed ? "Failed" : "Loaded",
+                used.listeners, used.messages + used.hooks, used.tasks);
+            ImGui::TextDisabled("%d lights, %d actions, %d ghosts, %d props, %d projectiles",
+                used.lights, used.actions, used.ghosts, used.props, used.projectiles);
+            for (int32 j = 0; j < g_ModLua.lListenerCount; ++j) {
+                const auto &listener = g_ModLua.aListeners[j];
+                if (listener.Callback.lRef != LUA_NOREF && !SDL_strcmp(listener.Callback.szModId, Mod.szId))
+                    ImGui::TextDisabled("%s (priority %d)", listener.szEvent, listener.lPriority);
+            }
+            ModLuaTaskDetails(Mod.szId);
+            if (Mod.szLastError[0])
+                ImGui::TextWrapped("%s", Mod.szLastError);
             // Each caller's moving average, largest first.
             int32 alOrder[MOD_LUA_PROFILE_CONTEXTS];
             for (int32 c = 0; c < Mod.lContextCount; c++)
@@ -365,6 +490,8 @@ void ModRuntimeDebugPanel()
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
     ImGui::TextUnformatted("Mod runtime (C++)");
+    if (g_ModLua.lDroppedEvents)
+        ImGui::Text("Dropped events: %u", g_ModLua.lDroppedEvents);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("The runtime's own work each frame around the mods' Lua: the frame loop, ghosts, projectiles, patrols,\n"
                           "weather and the HUD and UI passes. Mod models, props and lights drawn by the renderer are not included.");

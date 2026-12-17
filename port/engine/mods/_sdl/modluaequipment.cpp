@@ -397,8 +397,8 @@ static int LuaWorldPlaceDisguise(lua_State *L)
         else if (obj && IsGeomType<ZHM3HmAs>(obj))
             outfit = static_cast<ZHM3HmAs *>(obj);
     }
-    float pos[3] = {static_cast<float>(ModCheckFinite(L, 2)), static_cast<float>(ModCheckFinite(L, 3)),
-                    static_cast<float>(ModCheckFinite(L, 4))};
+    float pos[3] = { static_cast<float>(ModCheckFinite(L, 2)), static_cast<float>(ModCheckFinite(L, 3)),
+        static_cast<float>(ModCheckFinite(L, 4)) };
     const float yaw = static_cast<float>(ModOptFinite(L, 5, 0.0)) * (3.14159265f / 180.0f);
     ZGEOM *pool = outfit ? ModRefToGeom(outfit->*OBM_PRIVATE(OutfitBundles)) : 0;
     ZHM3ClothBundle *available = 0;
@@ -411,9 +411,9 @@ static int LuaWorldPlaceDisguise(lua_State *L)
             if (!bundle->m_rHitmanAs && !available)
                 available = bundle;
             if (bundle->m_rHitmanAs == outfit->GetRef()) {
-                float old[3];
+                float old[3] = {};
                 bundle->GetRootPoint(old);
-                if (SDL_fabsf(pos[0]-old[0]) < 1 && SDL_fabsf(pos[1]-old[1]) < 1 && SDL_fabsf(pos[2]-old[2]) < 1) {
+                if (SDL_fabsf(pos[0] - old[0]) < 1 && SDL_fabsf(pos[1] - old[1]) < 1 && SDL_fabsf(pos[2] - old[2]) < 1) {
                     lua_pushinteger(L, bundle->GetRef());
                     return 1;
                 }
@@ -426,7 +426,7 @@ static int LuaWorldPlaceDisguise(lua_State *L)
         return 2;
     }
     float c = SDL_cosf(yaw), s = SDL_sinf(yaw);
-    float matrix[9] = {c,0,-s, 0,1,0, s,0,c};
+    float matrix[9] = { c, 0, -s, 0, 1, 0, s, 0, c };
     available->m_rHitmanAs = outfit->GetRef();
     available->m_bBloody = false;
     available->SetNumAccessoryGeoms(0);
@@ -955,33 +955,11 @@ void ModPushKillInfo(lua_State *L, ZHM3Actor *pActor)
     lua_setfield(L, -2, "disguise_suit");
 }
 
-static const luaL_Reg s_aObmWorldEquipmentFunctions[] = {
-    { "outfits", LuaWorldOutfits },
-    { "place_disguise", LuaWorldPlaceDisguise },
-    { "item_templates", LuaWorldItemTemplates },
-    { "spawn_item", LuaWorldSpawnItem },
-    { "set_actor_weapon", LuaWorldSetActorWeapon },
-    { "set_actor_outfit", LuaWorldSetActorOutfit },
-    { "give_actor_item", LuaWorldGiveActorItem },
-    { "take_actor_item", LuaWorldTakeActorItem },
-    { "actor_items", LuaWorldActorItems },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmWorldEquipmentFunctions[] = OBM_REG_s_aObmWorldEquipmentFunctions;
 
-static const luaL_Reg s_aObmPlayerEquipmentFunctions[] = {
-    { "outfit", LuaPlayerOutfit },
-    { "set_disguise", LuaPlayerSetDisguise },
-    { "grant_item", LuaPlayerGrantItem },
-    { "inventory", LuaPlayerInventory },
-    { "remove_item", LuaPlayerRemoveItem },
-    { "set_ammo", LuaPlayerSetAmmo },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmPlayerEquipmentFunctions[] = OBM_REG_s_aObmPlayerEquipmentFunctions;
 
-static const luaL_Reg s_aObmAiEquipmentFunctions[] = {
-    { "drop_weapon", LuaAiDropWeapon },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmAiEquipmentFunctions[] = OBM_REG_s_aObmAiEquipmentFunctions;
 
 void ModLuaRegisterEquipment(lua_State *L)
 {

@@ -295,7 +295,11 @@ static SDL_AssertState SDLCALL LogAssertion(const SDL_AssertData *pData, void *)
 }
 #endif
 
+#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS) || defined(__EMSCRIPTEN__)
 int main(int argc, char **argv)
+#else
+int OpenBloodMain(int argc, char **argv)
+#endif
 {
     if (argc == 3 && SDL_strcmp(argv[1], "--convert-level-scene") == 0)
         return PcDataConvertLevel(argv[2]) ? 0 : 1;

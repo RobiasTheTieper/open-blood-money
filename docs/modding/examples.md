@@ -5,7 +5,8 @@ The built-in mods in `port/builtin_mods/` are worked examples of bindings, Setti
 | Folder | What it shows |
 | --- | --- |
 | `freelancer` | Gamemode with the Hideout as a hub: an `obm.ui` contract board, Merces earned per contract, gear bought with them and handed out at mission start, a Showdown contract at tier 4 with an unmarked leader, and its own mission endings |
-| `speedrun_hud` | Timer, splits and best times per level in `obm.storage`, live rating checklist |
+| `return_route` | Timed practice route using two sphere triggers, dependent objectives, a state machine, a timeline, a batch of HUD commands and a per-scene record. |
+| `speedrun_hud` | Timer, splits and best times per level in `obm.storage`, live rating checklist. Provides `split` and emits `openblood.speedrun_hud.split` with the split name, scene and seconds. |
 | `roulette` | Random kill method, disguise and rule per target |
 | `woa_hud` | Hides stock HUD elements and draws a different HUD with a PNG image |
 | `realism_mode` | Settings-driven `obm.difficulty` overrides |

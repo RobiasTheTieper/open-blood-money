@@ -5,6 +5,7 @@
 
 #include "engine/mods/_sdl/modluastate.h"
 #include "engine/mods/_sdl/modhooks.h"
+#include "engine/mods/_sdl/modluaswap.h"
 #include "engine/collision/old/zcollisionbaseold.h"
 
 enum {
@@ -51,6 +52,7 @@ static const SMapIconKind s_aIconKinds[] = {
 };
 
 static SModMapEntry s_aEntries[MAP_MAX_ENTRIES];
+static char s_owners[MAP_MAX_ENTRIES][64];
 static char s_aszIds[MAP_MAX_ENTRIES][MAP_MAX_ID];
 static int32 s_lEntryCount;
 
@@ -69,12 +71,13 @@ uint32 PortModMapIcon(REF rGeom, uint32 lIcon)
     return lIcon;
 }
 
-static bool RemoveEntry(const char *pszId)
+static bool RemoveEntry(const char *pszId, const char *owner = g_ModLua.szCurrentModId)
 {
     for (int32 i = 0; i < s_lEntryCount; i++) {
-        if (SDL_strcmp(s_aszIds[i], pszId) != 0)
+        if (SDL_strcmp(s_owners[i], owner) || SDL_strcmp(s_aszIds[i], pszId) != 0)
             continue;
         for (int32 j = i + 1; j < s_lEntryCount; j++) {
+            SDL_memcpy(s_owners[j - 1], s_owners[j], sizeof(s_owners[j]));
             s_aEntries[j - 1] = s_aEntries[j];
             SDL_memcpy(s_aszIds[j - 1], s_aszIds[j], sizeof(s_aszIds[j]));
         }
@@ -93,6 +96,7 @@ static bool StoreEntry(const char *pszId, const SModMapEntry &Entry)
     RemoveEntry(pszId);
     if (s_lEntryCount >= MAP_MAX_ENTRIES)
         return false;
+    SDL_strlcpy(s_owners[s_lEntryCount], g_ModLua.szCurrentModId, sizeof(s_owners[0]));
     s_aEntries[s_lEntryCount] = Entry;
     SDL_strlcpy(s_aszIds[s_lEntryCount], pszId, MAP_MAX_ID);
     s_lEntryCount++;
@@ -207,9 +211,16 @@ static int LuaMapRemove(lua_State *L)
     return 1;
 }
 
-static int LuaMapClear(lua_State *)
+void ModLuaRemoveMap(const char *owner)
 {
-    ModLuaMapReset();
+    for (int i = s_lEntryCount - 1; i >= 0; --i)
+        if (!owner || !SDL_strcmp(s_owners[i], owner))
+            RemoveEntry(s_aszIds[i], s_owners[i]);
+}
+
+static int LuaMapClear(lua_State *L)
+{
+    ModLuaRemoveMap(ModLuaOwnerArg(L));
     return 0;
 }
 
@@ -220,15 +231,15 @@ void ModLuaMapReset()
     s_lEntryCount = 0;
 }
 
-static const luaL_Reg s_aObmMapFunctions[] = {
-    { "add_icon", LuaMapAddIcon },
-    { "add_label", LuaMapAddLabel },
-    { "remove", LuaMapRemove },
-    { "clear", LuaMapClear },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmMapFunctions[] = OBM_REG_s_aObmMapFunctions;
 
 void ModLuaRegisterMap(lua_State *L)
 {
     ModLuaAddNamespace(L, "map", s_aObmMapFunctions);
+}
+
+void ModLuaSwapMap(const char *id)
+{
+    for (int i = 0; i < s_lEntryCount; ++i)
+        SwapLuaOwner(s_owners[i], sizeof(s_owners[i]), id);
 }

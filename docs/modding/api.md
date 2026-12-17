@@ -2,6 +2,8 @@
 
 [`port/modsdk/obm.lua`](../../port/modsdk/obm.lua) declares everything on this page for the Lua language server; [Editor support](README.md#editor-support) sets it up.
 
+See the [function index](functions.md) for all signatures and [Lua mod framework](framework.md) for mod discovery, custom topics, queries, vectors, storage and reload.
+
 Conventions:
 
 - Positions and distances are in world units, which are centimetres; Y is up. Speeds are units per second, accelerations units per second squared.
@@ -16,12 +18,13 @@ Conventions:
 
 | Function | Description |
 | --- | --- |
-| `obm.log(text)` | Writes `[mod:<id>] text` to the SDL log |
+| `obm.log(...)` | Writes `[mod:<id>] text` to the SDL log |
 | `obm.warn(text)` | The same as a warning |
-| `obm.on(event, fn)` | Registers a listener (see [Lifecycle and event order](lua.md#lifecycle-and-event-order)) |
+| `obm.on(event, fn [, opts])`, `obm.once(event, fn [, opts])` | Returns a subscription with `:disconnect()` for a repeating or single listener (see [Lifecycle and event order](lua.md#lifecycle-and-event-order)) |
 | `obm.off(event, fn)` | Removes a listener this mod registered with that event and function; `true` when one was found |
-| `obm.intercept(name, fn)` | Asks `fn` before the game applies damage (`"damage"`, `"player_damage"`), lets a person see through 47's disguise (`"suspicion"`), picks up (`"pickup"`), changes clothes (`"disguise"`) or credits a kill (`"kill"`), and does what it answers; see [Intercepts](lua.md#intercepts) |
+| `obm.intercept(name, fn [, opts])` | Asks `fn` before the game applies damage (`"damage"`, `"player_damage"`), lets a person see through 47's disguise (`"suspicion"`), picks up (`"pickup"`), changes clothes (`"disguise"`) or credits a kill (`"kill"`), and does what it answers; see [Intercepts](lua.md#intercepts) |
 | `obm.unintercept(name, fn)` | Removes an interceptor this mod registered; `true` when one was found |
+| `obm.mods.reload([id])` | Queues a reload of one environment. Returns `true` or `false, reason`. |
 | `obm.reload()` | Reloads all mods at the start of the next frame |
 | `require(name)` | Loads a module from the mod's package (see [The Lua environment](lua.md#the-lua-environment)) |
 
@@ -46,12 +49,15 @@ Conventions:
 | --- | --- |
 | `obm.config.get(key [, default])` | The setting's current value: boolean, integer, number, or string for choice and string settings. `default` (or `nil`) when the mod declares no such setting. |
 | `obm.config.set(key, value)` | `true` when the value was stored and saved under `mods.configs.<id>` in `obm.config.json`. A failed save returns `false` and restores the previous value. Use a boolean for bool, a number for int and float (clamped), a string for string settings, one of the choices for choice. |
+| `obm.storage.exists(key)`, `obm.storage.size(key)` | Whether a readable value is available, and the primary file size in bytes or `nil, reason`. |
+| `obm.storage.update(key, transform [, default])`, `obm.storage.open(key, opts)` | [Transactions, scopes and recovery](framework.md#storage) |
+| `obm.storage.flush()` | Returns true. Writes already complete synchronously. |
 | `obm.storage.read(key)` | The saved value. If the primary file fails, returns the backup value and `"recovered"`, or `nil` and `"missing"` or `"invalid"`. |
-| `obm.storage.write(key, value)` | `true` when written to `mod_saves/<id>/<key>.json`. A flushed temporary file replaces the old one. The last readable version stays in `.json.bak`. Use distinct keys for save slots. `key`: 1 to 63 characters of letters, digits, `_`, `-`, `.`, no `..`. Raises an error when the value is larger than 1 MB as JSON, holds more than 131,072 values in all (a table that contains itself counts once per path to it), or has a table with more than 1,024 string keys: the limits `obm.storage.read` can read back. |
-| `obm.storage.delete(key)` | `true` when the stored value and backup were removed |
+| `obm.storage.write(key, value [, compress])` | `true` when written to `mod_saves/<id>/<key>.json`. A flushed temporary file replaces the old one. Three previous readable copies are retained. Use distinct keys for save slots. `key`: 1 to 63 characters of letters, digits, `_`, `-`, `.`, no `..`. Raises an error when the value is larger than 1 MB as JSON, holds more than 131,072 values in all (a table that contains itself counts once per path to it), or has a table with more than 1,024 string keys: the limits `obm.storage.read` can read back. |
+| `obm.storage.delete(key)` | `true` when the stored value and backups were removed |
 | `obm.storage.keys()` | The keys this mod has stored, sorted |
 
-`obm.config` and `obm.storage` always act for the mod whose environment they belong to, whichever mod's callback is running. Storage converts values to JSON: a table whose keys are 1..n is an array, any other table an object with its string keys (other keys are dropped), to a depth of 32. Functions and other non-JSON values become `null`. Whole numbers read back as integers.
+`obm.config` and `obm.storage` always act for the mod whose environment they belong to, whichever mod's callback is running. Storage accepts JSON data with dense arrays and string-keyed objects, up to 32 levels deep. Invalid values raise errors before any write.
 
 ## obm.task
 
@@ -60,6 +66,9 @@ A task is a function that runs across frames: it can wait for game time, real ti
 | Function | Returns and description |
 | --- | --- |
 | `obm.task.run(fn, ...)` | The new task's id. Calls `fn(...)` as a task at once; the call returns when the task first waits or ends. A mod has at most 32 tasks and all mods 128; past that it raises an error. |
+| `obm.task.after(seconds, fn, ...)`, `obm.task.every(seconds, fn, ...)` | Schedule a delayed or repeating call. Returns a task ID. Return `false` from `fn` to stop repeating. |
+| `obm.task.wait_event(name)` | Wait for the next engine event and return its arguments. `"*"` also returns its name first. |
+| `obm.task.wait_until(predicate [, timeout])` | Return the first truthy result or `nil, "timeout"` after the given number of real seconds. |
 | `obm.task.wait([seconds=0])` | Inside a task: waits for that much game time. Game time stops while the game is paused and follows the time scale, as the `frame` event's `dt` does. `wait()` waits for the next frame. |
 | `obm.task.wait_real([seconds=0])` | Inside a task: waits for that much real time |
 | `obm.task.wait_frames([n=1])` | Inside a task: waits for `n` frames, counting frames while the game is paused |
@@ -110,8 +119,8 @@ end)
 | `obm.world.interactables([max_dist=1000])` | The objects with an action 47 could use, wherever he stands, within `max_dist` of him: an array of `{ ref, x, y, z, dist, pickup }`. Doors, switches, elevator panels, the places to put a bomb or an item, items to pick up (`pickup` true) and the like; people, 47 and items someone carries are left out. `x, y, z` is the object's centre. |
 | `obm.world.traversal_guides()` | The active climbable windows and drainpipes: an array of `{ kind, x, y, z, corners, models }`, `kind` `"window"` or `"drainpipe"`, `x, y, z` the centre, `corners` the four world-space corners of the face 47 climbs, and `models` the refs of the drainpipe's or window's own meshes (pipe; frame, glass and shutters), for `obm.fx.highlight_overlay`; empty where the level draws the window as part of a wall. A window's face and models are its opening, above the guide's box (which is the wall under the sill). |
 | `obm.world.get_pos(ref)` | `x, y, z`, or nothing for an unknown ref |
-| `obm.world.set_pos(ref, x, y, z [, yaw])` | `true` when the object exists; moves it. A NaN or infinite coordinate raises an error. Actors and 47 are moved with their path-following state, as the game's own teleports do, so they stay where they are put. With `yaw`, 47 or a person is also turned, as `set_yaw` does. |
-| `obm.world.set_yaw(ref, degrees)` | `true` when 47 or the person was turned; `false` for other objects. The yaw is the ground direction they face, in degrees: 0 faces +Z, 90 faces +X, so they face `(sin yaw, cos yaw)` as `fx, fz`. A person's own script may turn them again. |
+| `obm.world.set_pos(ref, x, y, z [, yaw])` | `true` when the object exists; moves it. A NaN or infinite coordinate raises an error. Actors and 47 are moved with their path-following state, as the game's own teleports do, so they stay where they are put. Pass `yaw` to turn the object as well. |
+| `obm.world.set_yaw(ref, degrees)` | Returns `true` when the actor or scene object turned. A heading of 0 degrees faces +Z and 90 faces +X. A person's own script may turn them again. |
 | `obm.world.set_actor_outfit(ref, outfit)` | `true` when the person's model changed, or `false` and a message. `outfit` is an outfit's ref or name (`obm.world.outfits()`) or another person's ref. Only the model changes: the person's role, disguise group and behaviour stay. An outfit is 47's disguise model, so the person also gets 47's head; another person's ref copies that person's whole look, their head included. A body in a bag is refused. |
 | `obm.world.give_actor_item(ref, template)` | The new item's ref, or `nil`. Puts an item of a template the scene loads (`obm.world.item_templates()`) in the person's inventory. |
 | `obm.world.take_actor_item(ref, item)` | `true` when the person carried the item; it leaves them and lies at their feet. Their gun is taken as `obm.ai.drop_weapon` takes it. |
@@ -224,6 +233,8 @@ The control functions drive 47 through his own controls, so the game decides wha
 | `obm.mission.set_custom_rules(on)` | While on, the stock mission completion and failure are suppressed (the level's scripts and the engine can no longer end the mission), so the mod must end it with `complete` or `fail`. Reset to off at every scene unload; call it in `scene_loaded`. |
 | `obm.mission.complete()` | Completes the mission, even with custom rules on |
 | `obm.mission.complete_all()` | Completes every open objective and then the mission, as the PC version's cheat does; `true` in a mission |
+| `obm.mission.validate(def [, resolve])` | Check a [mission definition](levels/mission-script.md). Returns `true` or `false, reason`. |
+| `obm.mission.set_target(ref, slot)` | Register a live actor ref in level control slot 1 to 6. Returns `true` or `false, reason`. |
 | `obm.mission.hold([opts])` | Holds the mission: from the next frame drawn, black covers the gameplay scene, under what the mods draw on the HUD (so a mod can show its own card over it), and 47's controls are locked as the game's dialogues lock them, while the game runs on. Use it to set a mission up unseen: teleport 47, change his outfit or loadout, move the camera. The hold outlasts a scene load, so a mod can hold before `restart` or `obm.scene.load`, or in `init` for the first mission of a gamemode's game (a scene can draw its first frame before `scene_loaded`); it covers only gameplay scenes, not menus or the loading screen, and the fade-out when a held scene changes goes straight to black. It steps aside while a movie plays in the mission (such as A Dance with the Devil's opening), and its timeout waits for the movie. It ends with `release`, when the mods stop, or after `opts.timeout` seconds in a gameplay scene (default 15, at most 120). Calling it again starts the timeout over. Pair it with `obm.time.pause` to stop the game too. |
 | `obm.mission.release([fade=0.35])` | Ends a hold: 47's controls come back, and the black fades out over `fade` seconds (0 at once) |
 | `obm.mission.held()` | `true` while a hold is on |
@@ -325,7 +336,7 @@ The scheduler checks clip availability before queuing. It plays transitions at t
 | `obm.time.set_scale(scale [, follow_pitch=true])` | Sets this mod's game time scale, clamped to 0.02..4. Each mod has its own; the game runs at their product (at most 10). Below 0.98, and until `obm.audio.set_pitch` is called, the audio pitch follows the product of the scales set with `follow_pitch` (0.48 + 0.52 × scale, at least 0.45); pass `false` for a slowdown that should not deepen the sound. `set_scale(1)` takes this mod's scale back. |
 | `obm.time.set_scale_cap([scale=1])` | Sets a ceiling on the game time scale, clamped to 0.02..1: the game runs at the lower of it and the product of the scales, so a slow-motion mod slower still is not slowed further. The audio pitch does not follow it. `set_scale_cap(1)` takes it back; it also ends at scene unload. |
 | `obm.time.get_scale()` | The scale in effect, every mod's together |
-| `obm.time.pause(on)` | Pauses the game and its sound without the pause menu, or releases this pause (the game stays paused if it already was). Released at scene unload. |
+| `obm.time.pause(on)` | Pauses the game and its sound without the pause menu, or releases this caller’s pause request. Other active requests keep the game paused. Released at scene unload. |
 | `obm.time.is_paused()` | `true` while the game is paused, by a mod or by the game |
 | `obm.time.real_dt()` | Seconds since the last frame in real time, at most 0.25: unlike `dt`, it runs while the game is paused or slowed |
 | `obm.time.now()` | Seconds since the port started, in real time |
@@ -347,7 +358,7 @@ The scheduler checks clip availability before queuing. It plays transitions at t
 | `obm.lights.add_point(id, x, y, z [, r=1.0, g=0.92, b=0.75, radius=650, intensity=2.2, surface=false])` | `true` when placed or updated. Lights world geometry within `radius` (at least 20). Pass `surface=true` for per-pixel lighting of static strips without a source marker. |
 | `obm.lights.add_spot(id, x, y, z, dx, dy, dz [, r=1.0, g=0.95, b=0.85, radius=1100, angle=32, intensity=3.0, surface=false])` | `true` when placed or updated. A cone along `(dx, dy, dz)`; `angle` is the half-angle in degrees, clamped to 5..85; `radius` at least 40. Pass `surface=true` for per-pixel lighting of static strips without a source marker. |
 | `obm.lights.remove(id)` | Removes a dynamic light |
-| `obm.lights.clear()` | Removes all dynamic lights |
+| `obm.lights.clear([owner])` | Removes the caller’s dynamic lights by default. Pass an ID or `"*"` for all mods. |
 | `obm.lights.reset()` | Ends the tint, blackout and flashlight; dynamic lights stay |
 | `obm.fx.highlight(ref, rgb [, opts])` | Outlines and tints a character this frame; call it from `frame` every frame. `opts`: `through_walls` (draw the outline over geometry), `outline_only` (no tint), `fill` (tint the visible parts with the colour over their own shading, inside a solid outline). `true` when the object has a model. |
 | `obm.fx.set_highlight_style(opts)` | For this frame: `dim` (0..1, darkens everything that is not highlighted), `vignette` (0..1), `pulse` (0..1, the outline's brightness), `occluder` (a ref, usually 47, whose model hides the outlines behind it), `saturation` (0..1, the colour left in the scene; the highlights, drawn after it, keep theirs), `fill` (0..1, default 1, how strongly `fill` highlights show, tint and outline: fade them with it rather than with a darker colour) |
@@ -405,12 +416,13 @@ Reprisal's Instinct tracker and gaze interaction, for the built-in `instinct` an
 | Function | Returns and description |
 | --- | --- |
 | `obm.models.replace(ref_or_pattern, glb_path)` | Number of meshes now drawn with the `.glb`: those of the object `ref`, or of every object whose name contains `pattern` |
-| `obm.models.clear()` | Ends all replacements |
+| `obm.models.clear([owner])` | Removes the caller’s model replacements by default. Pass an ID or `"*"` for all mods. |
 | `obm.models.stats()` | `{ registered, overridden }` |
 | `obm.props.spawn(id, glb_path, x, y, z [, rx=0, ry=0, rz=0, scale=1, solid=true])` | `true` when placed (or updated, for an existing `id`). Rotations in degrees. |
 | `obm.props.set_transform(id, x, y, z [, rx=0, ry=0, rz=0, scale=1, solid=true])` | `true` for an existing prop. Omitted values take the defaults, not the prop's old ones. |
 | `obm.props.remove(id)` | `true` when removed |
-| `obm.props.list()` | Array of `{ id, glb, x, y, z, rx, ry, rz, scale, solid }` for every prop in the scene: all mods' props, and projectiles drawn with a model |
+| `obm.props.clear([owner])` | Removes the caller’s props by default. Pass an ID or `"*"` for all mods. |
+| `obm.props.list()` | Array of `{ owner, id, glb, x, y, z, rx, ry, rz, scale, solid }` for every prop in the scene: all mods' props, and projectiles drawn with a model |
 | `obm.draw3d.line(x1, y1, z1, x2, y2, z2 [, rgb=0xff3030, alpha=1.0, xray=false])` | Draws a line this frame. With `xray`, it is drawn over geometry. |
 | `obm.draw3d.box(cx, cy, cz, hx, hy, hz [, rgb=0x38d0ff, alpha=0.75, xray=false])` | A box with half-extents `hx, hy, hz` |
 | `obm.draw3d.sphere(cx, cy, cz, radius [, rgb=0xffaa20, alpha=0.85, xray=false])` | A sphere |
@@ -418,7 +430,7 @@ Reprisal's Instinct tracker and gaze interaction, for the built-in `instinct` an
 | `obm.draw3d.circle(cx, cy, cz, radius [, rgb=0x38d0ff, alpha=0.9, xray=false])` | A horizontal ring |
 | `obm.draw3d.avatar(x, y, z [, yaw=0, stride=0, suit_rgb=0x1c1e24, tie_rgb=0xc81822, gun=false])` | A simple 175-unit figure; `yaw` in radians, `stride` is the walk phase |
 | `obm.projectiles.spawn(opts)` | `true` when spawned. `opts`: `id` (`"proj"`), `glb` (model, else a sphere), `x, y, z`, `vx, vy, vz` (0), `gravity` (-680), `bounce` (0.35, clamped to 0..0.95), `radius` (14), `life` (5 s), `color` (0xffaa20), `on_hit`. On each hit `on_hit({ id, x, y, z, ref, name, is_actor })` runs; the projectile bounces off geometry and ends on an actor or when `bounce` is near 0. |
-| `obm.projectiles.clear()` | Removes all projectiles |
+| `obm.projectiles.clear([owner])` | Removes the caller’s projectiles by default. Pass an ID or `"*"` for all mods. |
 
 `draw3d` shapes last one frame; draw them from `frame`.
 
@@ -499,8 +511,8 @@ Dear ImGui windows. The widgets work only inside `ui_draw` and in [debug overlay
 
 | Function | Returns and description |
 | --- | --- |
-| `obm.ui.set_visible(on)` | Shows or hides the mod UI (one switch for all mods) |
-| `obm.ui.is_visible()` | Boolean |
+| `obm.ui.set_visible(on)` | Sets this mod’s request for the shared UI. `is_visible()` stays true while any mod requests it. |
+| `obm.ui.is_visible([owner])` | Shared visibility or a single mod’s request when given its ID |
 | `obm.ui.begin_window(title [, x=32, y=32, w=380, h=420])` | `true` when the window is open and not collapsed. Position and size apply the first time the window appears. A window left open is closed at the end of the callback. Returns `false` outside `ui_draw`. |
 | `obm.ui.end_window()` | Ends the window, and the disabled blocks begun inside it; a call when the innermost open window or popup is not a window is ignored. Call it whatever `begin_window` returned. |
 | `obm.ui.text(text)` | A line of text |
@@ -551,15 +563,15 @@ Tabs in the F10 or Shift+F1 debug overlay. The overlay works with the debug UI s
 
 | Function | Returns and description |
 | --- | --- |
-| `obm.debug.add_tab(title, fn)` | Adds a tab, before the Mods tab, whose contents `fn()` draws each frame it is shown. The same title from the same mod replaces the function. At most 16 tabs. |
+| `obm.debug.add_tab(title, fn)` | Returns a subscription. Adds a tab, before the Mods tab, whose contents `fn()` draws each frame it is shown. The same title from the same mod replaces the function. At most 16 tabs. |
 | `obm.debug.open([title])` | Opens the overlay, on the mod tab named `title` if given |
 | `obm.debug.close()`, `obm.debug.is_open()` | Closes the overlay; whether it is open, which is also true while the launcher's settings are open over the game (the game takes no input then) |
 
 ## obm.dev
 
-Tools for testing the game from a script. `obm.dev` exists only in the F12 console and the [debug server](../development/port/debug-server.md)'s `/lua`; mods do not get it. With `--debug-server` the Lua state starts even with `--no-mods`, so the console and `/lua` work there too.
+Every in-game mod, the F12 console and the [debug server](../development/port/debug-server.md) share these testing tools. Frame control requires the server to be running. With `--debug-server` the Lua state starts even with `--no-mods`, so the console and `/lua` work there too.
 
-A task is a coroutine that the game resumes at the start of each frame. Inside a task, `wait` and `step` hold the script until the frame they name and then carry on. Each `/lua` request runs as a task, and so does a function passed to `obm.dev.run`. Errors in a background task go to the log as `[mod:console] task <id>: ...`.
+A task is a coroutine that the game resumes at the start of each frame. Inside a task, `wait` and `step` hold the script until the frame they name and then carry on. Each `/lua` request runs as a task, and so does a function passed to `obm.dev.run`. A task keeps the identity of its caller across waits. The log attributes errors to that owner.
 
 | Function | Returns and description |
 | --- | --- |
@@ -567,7 +579,7 @@ A task is a coroutine that the game resumes at the start of each frame. Inside a
 | `obm.dev.wait([n=1])` | Inside a task: waits until `n` more frames have completed. `wait(0)` waits for the start of the next frame, and also works while paused. |
 | `obm.dev.wait_until(fn [, max_frames=600])` | Inside a task: calls `fn()` now and then at the start of each frame until it returns a truthy first value, and returns what it returned. `nil` when `max_frames` frames pass first. `fn` cannot wait itself. |
 | `obm.dev.run(fn, ...)` | Starts `fn(...)` as a background task and returns its id. It runs up to its first wait at once. At most 64 tasks. |
-| `obm.dev.tasks()` | Array of `{ id, wake_frame, running, source }` for the unfinished tasks; `source` is `"eval"` for a `/lua` request and `"run"` for `obm.dev.run` |
+| `obm.dev.tasks()` | Array of `{ id, owner, wake_frame, running, source }` for the unfinished tasks; `source` is `"eval"` for a `/lua` request and `"run"` for `obm.dev.run` |
 | `obm.dev.cancel(id)` | `true` when a task with that id was stopped. A task cannot cancel itself. |
 | `obm.dev.pause()`, `obm.dev.resume()`, `obm.dev.is_paused()` | Holds the game at the start of its next frame, or lets it run; whether it is held. Tasks and server requests keep running while it is held. Needs `--debug-server`. |
 | `obm.dev.step([n=1])` | Pauses and lets `n` frames run. Inside a task it waits until they have run; elsewhere it returns the frame the steps end on. Needs `--debug-server`. |
@@ -579,7 +591,7 @@ A task is a coroutine that the game resumes at the start of each frame. Inside a
 | `obm.dev.pixel(x, y)` | `r, g, b` (0 to 255) of a pixel of the last presented frame, `x, y` counted from its top-left corner in the picture's pixels, or `nil, message` (the message gives the picture's size when the point is outside it). The picture is read back once a frame. Call it from a task, as `screenshot`. |
 | `obm.dev.compare(png_a, png_b)` | `{ mean, max, differing, width, height }` for two PNGs of the same size: the mean and the largest difference of a colour channel (0 to 255) and the number of pixels that differ at all; `nil, message` when a file cannot be read or the sizes differ |
 | `obm.dev.log([opts])` | `{ lines, next }` from the captured log. `opts`: `since`, `tail`, `limit` (1000) and `contains`, as for `/log`. |
-| `obm.dev.mod_save(mod_id [, key])` | Console only. Lists a mod's save keys or reads one key with the same recovery status as `storage.read`. |
+| `obm.dev.mod_save(mod_id [, key])` | Lists a mod's save keys or reads one key with the same recovery status as `storage.read`. |
 | `obm.dev.stats([frames=60])` | Frame-time average and worst, and the last frame's timings and draw counts |
 | `obm.dev.status()` | The table `/status` returns |
 | `obm.dev.states()` | The debug save states |
@@ -628,6 +640,7 @@ return obm.world.get_pos(obm.world.player().ref)
 | `obm.ghost.stop_record()` | Stops and returns the array of `{ t, x, y, z }` frames (`t` in seconds from the start) |
 | `obm.ghost.play(id, frames [, opts])` | `true` on success. Plays `frames` as a figure with a name plate. `opts`: `label` (default `id`), `color` (0x38d0ff), `loop` (true), `armed` (false: draws the figure holding a gun). Frames without `t` are 0.1 s apart. |
 | `obm.ghost.set_pose(id, x, y, z [, label=id, rgb=0x38d0ff, armed=false])` | `true` on success. Places a figure; its facing and walk follow its movement between calls. |
+| `obm.ghost.clear([owner])` | Removes the caller’s figures by default. Pass an ID or `"*"` for all mods. |
 | `obm.ghost.remove(id)` | Removes a figure |
 | `obm.net.allowed()` | `true` when the player allowed mod networking |
 | `obm.net.open([port=0])` | `true` when this mod's UDP socket is bound to `port` on all interfaces; 0 lets the system choose a free port. Opening again replaces the mod's socket. At most 8 mods can have a socket at once. |
@@ -666,7 +679,7 @@ These reach the compiled mission scripts (the `.c` scripts of each level, see [s
 | `obm.scripts.send(ref, msg [, sender=0])` | `true` when sent. Sends the message named `msg` to the object. A name the game does not know is registered for the rest of the session; the game's table holds 1,024 names, and once it is full a new name returns `false`. |
 | `obm.scripts.on_message(msg, fn)` | Calls `fn(ev)` for each message named `msg` (case-insensitive; `"*"` for all) delivered to a script, with `ev = { target, script, msg, msg_id }`. Returning `false` blocks the message; later handlers are then not called. Script messages (ids from 1024, such as `M01_ExitPlane`) have no name in the engine's message table: a hook by name matches them by id, and a `"*"` hook sees `msg` as `""` with the id in `msg_id`. |
 | `obm.scripts.hook_api(name [, { script = "..." }], fn)` | Calls `fn(call)` each time a scene script calls the interface `name` (only scripts named `script`, if given), with `call = { api, script, object, args }`. Calls a mod makes through `obm.api` are not offered to hooks. An unknown interface name raises an error. `args` holds the arguments: numbers for float parameters, strings for string parameters, unsigned 32-bit integers for integer and REF parameters, and addresses for the rest (an event gives its message number). Return `nil` to let the call run, `obm.scripts.BLOCK` to skip it with a result of 0, or a value to skip it and use the value as its result. The first handler that returns something wins. |
-| `obm.scripts.disable(name_or_ref)` | Stops scripts with that name, or the script of that object: they no longer update or receive messages, until the mods reload |
+| `obm.scripts.disable(name_or_ref)` | Stops scripts with that name, or the script of that object: they stop updating and receiving messages until the subscription is disconnected or the mod reloads |
 | `obm.scripts.replace(name, def)` | Runs Lua in place of each script with that name loaded from now on. `def.run(self)` runs as a coroutine resumed at every script update; `self:wait(seconds)` pauses it for that much game time. `def.on_message` is a table of `MessageName = function(self, msg)` handlers. `self` is `{ ref, script, imports, wait }`, with `imports` the script's scene properties in order. Register at the top level of the entry file to catch the first scene's scripts. |
 | `obm.scripts.signature(name)` | `letters, callable` for an interface, or `nil` for an unknown name. `letters` is the result type followed by one letter per parameter; `callable` says whether `obm.api` can call it. `Hm3Gui__Displaysubtitletimed` is `"vsf"`: no result, a string and a float. |
 | `obm.api.<Name>(...)` | Calls a script interface directly. `nil` when no interface has that name or Lua cannot call it. |

@@ -353,6 +353,96 @@ struct SZipArchive {
     uint32 lEntryCount;
 };
 
+namespace {
+// An independent minizip cursor per voice. Forward reads use a bounded buffer,
+// backwards seeks restart just the selected entry, including for looped WAVs.
+struct EntryStream {
+    unzFile zip;
+    Sint64 length, cursor;
+};
+Sint64 SDLCALL EntrySize(void *data) { return static_cast<EntryStream *>(data)->length; }
+size_t SDLCALL EntryRead(void *data, void *target, size_t count, SDL_IOStatus *status)
+{
+    auto &s = *static_cast<EntryStream *>(data);
+    size_t bytes = SDL_min(count, static_cast<size_t>(s.length - s.cursor));
+    if (!bytes) {
+        *status = SDL_IO_STATUS_EOF;
+        return 0;
+    }
+    int got = unzReadCurrentFile(s.zip, target, static_cast<unsigned>(bytes));
+    if (got <= 0) {
+        *status = SDL_IO_STATUS_ERROR;
+        return 0;
+    }
+    s.cursor += got;
+    return got;
+}
+Sint64 SDLCALL EntrySeek(void *data, Sint64 offset, SDL_IOWhence whence)
+{
+    auto &s = *static_cast<EntryStream *>(data);
+    Sint64 base = whence == SDL_IO_SEEK_SET ? 0 : whence == SDL_IO_SEEK_CUR ? s.cursor
+                                                                            : s.length;
+    if (offset < -base || offset > s.length - base)
+        return -1;
+    const Sint64 target = base + offset;
+    if (target < s.cursor) {
+        if (unzCloseCurrentFile(s.zip) != UNZ_OK || unzOpenCurrentFile(s.zip) != UNZ_OK)
+            return -1;
+        s.cursor = 0;
+    }
+    unsigned char skip[8192];
+    while (s.cursor < target) {
+        SDL_IOStatus status = SDL_IO_STATUS_READY;
+        if (!EntryRead(data, skip, SDL_min(sizeof(skip), size_t(target - s.cursor)), &status))
+            return -1;
+    }
+    return s.cursor;
+}
+bool SDLCALL EntryClose(void *data)
+{
+    auto s = static_cast<EntryStream *>(data);
+    bool ok = unzCloseCurrentFile(s->zip) == UNZ_OK;
+    int result = unzClose(s->zip);
+    SDL_free(s);
+    return ok && result == UNZ_OK;
+}
+} // namespace
+
+SDL_IOStream *ZipArchiveStream(const SZipArchive *archive, uint32 index)
+{
+    if (!archive || index >= archive->lEntryCount)
+        return nullptr;
+    auto &entry = archive->pEntries[index];
+    zlib_filefunc64_def io = { Open, Read, nullptr, Tell, Seek, Close, Error, nullptr };
+    auto zip = unzOpen2_64(archive->szPath, &io);
+    if (!zip)
+        return nullptr;
+    unz_file_info64 info;
+    if (unzLocateFile(zip, entry.pszName, 2) != UNZ_OK || unzGetCurrentFileInfo64(zip, &info, nullptr, 0, nullptr, 0, nullptr, 0) != UNZ_OK ||
+        info.uncompressed_size != entry.lUncompressedSize || unzOpenCurrentFile(zip) != UNZ_OK) {
+        unzClose(zip);
+        return nullptr;
+    }
+    auto data = static_cast<EntryStream *>(SDL_calloc(1, sizeof(EntryStream)));
+    if (!data) {
+        unzCloseCurrentFile(zip);
+        unzClose(zip);
+        return nullptr;
+    }
+    data->zip = zip;
+    data->length = entry.lUncompressedSize;
+    SDL_IOStreamInterface iface;
+    SDL_INIT_INTERFACE(&iface);
+    iface.size = EntrySize;
+    iface.seek = EntrySeek;
+    iface.read = EntryRead;
+    iface.close = EntryClose;
+    auto result = SDL_OpenIO(&iface, data);
+    if (!result)
+        EntryClose(data);
+    return result;
+}
+
 static bool ParseZipIndex(SZipArchive *pZip)
 {
     SDL_IOStream *pIo = SDL_IOFromFile(pZip->szPath, "rb");

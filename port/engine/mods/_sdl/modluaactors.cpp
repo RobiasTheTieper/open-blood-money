@@ -3,6 +3,7 @@
 // walk with the game's pathfinder (obm.ai.set_patrol with pathfind).
 
 #include "engine/mods/_sdl/modluastate.h"
+#include "engine/mods/_sdl/modluaswap.h"
 #include "engine/animation/animation.h"
 #include "engine/zstdlib/zanimtemplatenames.h"
 #include "engine/ScriptInterfaces/moveset.h"
@@ -48,8 +49,10 @@ bool ModSetGeomYaw(ZGEOM *pGeom, float fDegrees)
     } else if (IsGeomType<ZActor>(pGeom) && pGeom->m_pBaseGeom->ParentGroup() && static_cast<ZActor *>(pGeom)->GetBoid()) {
         pActor = static_cast<ZActor *>(pGeom);
         pActor->GetActorRootTM(m0, p0);
-    } else {
+    } else if (IsGeomType<ZActor>(pGeom)) {
         return false;
+    } else {
+        pGeom->GetRootTM(m0, p0);
     }
     // The ground direction the body faces now, as the pause map draws it
     // (the model's -Z): the turn is the difference to the heading asked for,
@@ -73,12 +76,14 @@ bool ModSetGeomYaw(ZGEOM *pGeom, float fDegrees)
     }
     if (pActor)
         pActor->MoveToMatPos(m1, p0);
-    else
+    else if (IsGeomType<ZHitman3>(pGeom))
         static_cast<ZHitman3 *>(pGeom)->MoveToMatPos(m1, p0);
+    else
+        pGeom->SetRootTM(m1, p0);
     return true;
 }
 
-// set_yaw(ref, degrees): 47 or a person faces that heading.
+// Set world heading without discarding the object's existing tilt or scale.
 static int LuaWorldSetYaw(lua_State *L)
 {
     ZGEOM *pGeom = ModRefToGeom(luaL_checkinteger(L, 1));
@@ -94,6 +99,7 @@ static int LuaWorldSetYaw(lua_State *L)
 // A seat or bed can be solid. During an authored interaction the feet
 // follow the clip's root motion, not the top surface of the furniture.
 struct ActorLock {
+    char owner[64];
     REF actor;
     bool anchored, restoreGround;
 };
@@ -122,7 +128,11 @@ static bool LockActor(ZHM3Actor *pActor, bool anchor)
     }
     if (lFree < 0)
         return false;
-    s_locks[lFree] = {rActor, anchor, anchor && pActor->ZActor::flags.bits.m_bShootIntoGround};
+    auto &slot = s_locks[lFree];
+    SDL_strlcpy(slot.owner, g_ModLua.szCurrentModId, sizeof(slot.owner));
+    slot.actor = rActor;
+    slot.anchored = anchor;
+    slot.restoreGround = anchor && pActor->ZActor::flags.bits.m_bShootIntoGround;
     if (s_locks[lFree].restoreGround)
         pActor->SetShootIntoGround(false);
     pActor->ZActor::flags.bits.m_bPositionLock = true;
@@ -211,7 +221,7 @@ static int LuaAiPlayAnim(lua_State *L)
         ModReadFloatField(L, 3, "to", &fTo);
         luaL_argcheck(L, ModIsFinite(fSpeed) && ModIsFinite(fFrom) && ModIsFinite(fTo), 3, "speed, from and to must be finite");
     }
-    if (!pActor || pActor->IsDead()) {
+    if (!pActor || pActor->IsDead() || !pActor->GetAnimationModel()) {
         lua_pushboolean(L, 0);
         lua_pushstring(L, "not a living person");
         return 2;
@@ -241,6 +251,7 @@ static int LuaAiPlayAnim(lua_State *L)
         lua_pushstring(L, "too many people are locked");
         return 2;
     }
+    int32 sequence = 0;
     if (bUpperBody) {
         // As Zhm3Actor__Playscriptubanim and Playscriptubanimloop do.
         if (!pActor->SetScriptUBAnimToPlay(pAnim, fSpeed, bMirror)) {
@@ -257,7 +268,8 @@ static int LuaAiPlayAnim(lua_State *L)
             lMode |= ANIMCON_Loop;
         if (bMirror)
             lMode |= ANIMCON_Mirror;
-        if (!pActor->PlayAnimSegment(pAnim, lMode, fFrom, fTo, fSpeed > 0.0f ? fSpeed : 1.0f)) {
+        sequence = pActor->PlayAnimSegment(pAnim, lMode, fFrom, fTo, fSpeed > 0.0f ? fSpeed : 1.0f);
+        if (!sequence) {
             if (newLock)
                 UnlockActor(pActor->GetRef());
             lua_pushboolean(L, 0);
@@ -265,8 +277,129 @@ static int LuaAiPlayAnim(lua_State *L)
             return 2;
         }
     }
+    // Transfer an existing lock only after its replacement actually started.
+    if (bLock && !newLock)
+        for (auto &slot : s_locks)
+            if (slot.actor == pActor->GetRef())
+                SDL_strlcpy(slot.owner, g_ModLua.szCurrentModId, sizeof(slot.owner));
     lua_pushboolean(L, 1);
-    return 1;
+    if (!sequence)
+        return 1;
+    lua_pushnil(L);
+    lua_pushinteger(L, sequence);
+    return 3;
+}
+
+// A mixer applies only to its exact engine sequence. The animation updater
+// runs outside Lua, so keep copies of validated scalar settings here.
+namespace {
+struct StateMix {
+    int sequence;
+    float weight;
+    int mask;
+    uint64 changed;
+    float pose[64];
+};
+StateMix mixes[128];
+int mixCount;
+StateMix *FindMix(int sequence)
+{
+    for (int i = 0; i < mixCount; i++)
+        if (mixes[i].sequence == sequence)
+            return &mixes[i];
+    return nullptr;
+}
+}
+void ModLuaEndMix(int sequence)
+{
+    if (!sequence) {
+        mixCount = 0;
+        return;
+    }
+    if (auto mix = FindMix(sequence))
+        *mix = mixes[--mixCount];
+}
+namespace Animation {
+bool ModHasMix(int sequence) { return mixCount && FindMix(sequence); }
+int ModBlendState(int sequence, ZHumanState *before, ZHumanState *state, int states)
+{
+    auto mix = FindMix(sequence);
+    if (!mix)
+        return states;
+    int selected = states & mix->mask;
+    for (int i = 0; i < eStates; ++i) {
+        if (!((states >> i) & 1))
+            continue;
+        int first = ZHumanState::m_FloatStart[i];
+        for (int j = first; j < first + ZHumanState::m_FloatCount[i] && j < 64; ++j)
+            if (j >= 0 && (mix->changed & (uint64(1) << j)))
+                state->m_Floats[j] = mix->pose[j];
+        if (!(selected & (1 << i)) || mix->weight == 0) {
+            int start = ZHumanState::m_QuatStart[i];
+            if (ZHumanState::m_QuatCount[i] > 0)
+                SDL_memcpy(state->m_Quats + start, before->m_Quats + start, sizeof(Q4) * ZHumanState::m_QuatCount[i]);
+            if (ZHumanState::m_FloatCount[i] > 0)
+                SDL_memcpy(state->m_Floats + first, before->m_Floats + first, sizeof(float) * ZHumanState::m_FloatCount[i]);
+        }
+    }
+    if (mix->weight > 0 && mix->weight < 1)
+        state->Blend(before, mix->weight, selected);
+    return mix->weight > 0 ? selected : 0;
+}
+}
+
+// Read the actual engine clip rather than estimating completion from wall time.
+static int LuaAnimationClip(lua_State *L)
+{
+    auto actor = PersonOf(ModRefToGeom(luaL_checkinteger(L, 1)));
+    const bool byId = lua_isinteger(L, 2);
+    const auto id = byId ? lua_tointeger(L, 2) : 0;
+    const char *name = byId ? nullptr : luaL_checkstring(L, 2);
+    const bool set = !lua_isnoneornil(L, 3);
+    const float seconds = static_cast<float>(ModOptFinite(L, 3, 0));
+    luaL_argcheck(L, seconds >= 0 && seconds <= FLT_MAX / 25, 3, "invalid transition duration");
+    auto model = actor ? actor->GetAnimationModel() : nullptr;
+    if (model) {
+        auto header = name ? FindAnim(actor, name) : nullptr;
+        for (auto &clip : model->m_ActiveAnims) {
+            if ((clip.mode & Animation::ePlayMode) && clip.header && (byId ? clip.sequenceId == id : clip.header == header)) {
+                if (!lua_isnoneornil(L, 4)) {
+                    StateMix next = {};
+                    next.sequence = clip.sequenceId;
+                    next.weight = static_cast<float>(ModCheckFinite(L, 4));
+                    luaL_argcheck(L, next.weight >= 0 && next.weight <= 1, 4, "expected weight in [0,1]");
+                    lua_Integer mask = luaL_optinteger(L, 5, 511);
+                    luaL_argcheck(L, mask >= 0 && mask <= 511, 5, "invalid state mask");
+                    next.mask = int(mask);
+                    if (!lua_isnoneornil(L, 6)) {
+                        luaL_checktype(L, 6, LUA_TTABLE);
+                        lua_pushnil(L);
+                        while (lua_next(L, 6)) {
+                            auto k = luaL_checkinteger(L, -2);
+                            luaL_argcheck(L, k >= 1 && k <= 64, 6, "pose channel out of bounds");
+                            next.changed |= uint64(1) << (k - 1);
+                            next.pose[k - 1] = static_cast<float>(ModCheckFinite(L, -1));
+                            lua_pop(L, 1);
+                        }
+                    }
+                    StateMix *slot = FindMix(next.sequence);
+                    if (!slot && mixCount < int(SDL_arraysize(mixes)))
+                        slot = &mixes[mixCount++];
+                    if (!slot)
+                        return luaL_error(L, "animation mixer full");
+                    *slot = next;
+                }
+                if (set)
+                    clip.blend = seconds * 25.0f;
+                lua_pushnumber(L, clip.frame);
+                lua_pushnumber(L, clip.blend / 25.0f);
+                lua_pushinteger(L, clip.sequenceId);
+                lua_pushinteger(L, clip.header->m_Frames - 1);
+                return 4;
+            }
+        }
+    }
+    return 0;
 }
 
 // With a clip name, also stop that specific locked animation. Never
@@ -275,9 +408,36 @@ static int LuaAiRelease(lua_State *L)
 {
     const REF rActor = static_cast<REF>(luaL_checkinteger(L, 1));
     const char *name = luaL_optstring(L, 2, 0);
+    // A replacement may need to drop only the shared movement lock while
+    // preserving the newly started upper-body animation.
+    if (!name && lua_toboolean(L, 4)) {
+        lua_pushboolean(L, UnlockActor(rActor));
+        return 1;
+    }
     bool bReleased = ModLuaActorLocked(rActor);
     ZHM3Actor *pActor = PersonOf(ModRefToGeom(rActor));
-    Animation::Header *clip = name && bReleased && pActor ? FindAnim(pActor, name) : 0;
+    const auto sequence = luaL_optinteger(L, 3, 0);
+    Animation::Header *clip = !sequence && name && pActor ? FindAnim(pActor, name) : 0;
+    if (sequence) {
+        auto model = pActor ? pActor->GetAnimationModel() : nullptr;
+        bool found = false;
+        if (model)
+            for (auto &anim : model->m_ActiveAnims)
+                if (anim.sequenceId == sequence && (anim.mode & Animation::ePlayMode)) {
+                    clip = anim.header;
+                    pActor->StopAnim(&anim);
+                    found = true;
+                    break;
+                }
+        if (found && clip && clip->IsUpperBody()) {
+            pActor->ZActor::flags.bits.m_bScriptUBAnimLoop = false;
+            pActor->StopScriptUBAnimPlay();
+        }
+        if (found && lua_toboolean(L, 4))
+            UnlockActor(rActor);
+        lua_pushboolean(L, found);
+        return 1;
+    }
     if (clip && clip->IsFullBody()) {
         Animation::Model *model = pActor->GetAnimationModel();
         if (model && model->m_Valid)
@@ -497,22 +657,24 @@ void ModLuaActorsReset()
     SDL_zeroa(s_aPathPatrols);
 }
 
-static const luaL_Reg s_aObmWorldActorFunctions[] = {
-    { "set_yaw", LuaWorldSetYaw },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmWorldActorFunctions[] = OBM_REG_s_aObmWorldActorFunctions;
 
-static const luaL_Reg s_aObmAiActorFunctions[] = {
-    { "anim_info", LuaAiAnimInfo },
-    { "play_anim", LuaAiPlayAnim },
-    { "release", LuaAiRelease },
-    { "observe", LuaAiObserve },
-    { "anims", LuaAiAnims },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmAiActorFunctions[] = OBM_REG_s_aObmAiActorFunctions;
 
 void ModLuaRegisterActors(lua_State *L)
 {
     ModLuaAddNamespace(L, "world", s_aObmWorldActorFunctions);
     ModLuaAddNamespace(L, "ai", s_aObmAiActorFunctions);
+}
+
+void ModLuaReleaseLocks(const char *id, bool swap)
+{
+    for (auto &slot : s_locks) {
+        if (!slot.actor)
+            continue;
+        if (swap)
+            SwapLuaOwner(slot.owner, sizeof(slot.owner), id);
+        else if (!SDL_strcmp(slot.owner, id))
+            UnlockActor(slot.actor);
+    }
 }

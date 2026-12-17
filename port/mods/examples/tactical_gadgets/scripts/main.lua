@@ -16,8 +16,6 @@ obm.on("scene_loaded", function(scene_name)
   state.active = obm.scene.is_gameplay()
   state.traps = {}
   state.orbs_thrown = 0
-  obm.lights.clear()
-  obm.projectiles.clear()
   if not state.active then return end
   local p = obm.world.player()
   if p then

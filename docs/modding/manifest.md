@@ -4,7 +4,7 @@
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `schema_version` | integer | `1` | The manifest format the mod was written for (see [API versioning](lua.md#api-versioning)) |
+| `schema_version` | integer | `1` | The manifest format the mod was written for |
 | `id` | string | required | 1 to 63 characters of `a-z`, `0-9`, `_`, `.` and `-`, starting with a letter or digit, with no `..` and not ending in `.`. The id names the mod's settings and storage files. A package with an invalid id is rejected. |
 | `name` | string | required | Title on the MODS screen |
 | `version` | string | `"0.1.0"` | Shown on the card |
@@ -13,6 +13,8 @@
 | `icon` | string | `""` | Path of an image in the mod |
 | `category` | string | see below | `gameplay`, `gamemode`, `ui`, `assets`, `scripts`, `level`, `camera` or `multiplayer`. An unknown value becomes `gameplay` with a warning on the card. Without the field, a mod with a `gamemode` block is `gamemode` and any other is `gameplay`. |
 | `entry` | string or object | `"scripts/main.lua"` if that file exists | A Lua file or an object with `lua` for the game, [`launcher`](#lua-launcher-pages) for menu pages and an optional `library` for shared modules. |
+| `optional_dependencies` | array | `[]` | Integration IDs to load first when present. Up to 8. |
+| `load_before`, `load_after` | array | `[]` | Ordering preferences among active mods. Up to 8 IDs each. Required dependencies take precedence. |
 | `dependencies` | array | `[]` | Ids of mods this one needs, as strings or `{ "id": "..." }` objects. At most 8. |
 | `conflicts` | array of strings | `[]` | Ids of mods this one cannot run with. At most 8. |
 | `gamemode` | object | none | Makes the mod a gamemode; fields below |
@@ -40,7 +42,7 @@
 | `key` | Name passed to `obm.config.get`. Entries without a key are skipped. |
 | `label` | Text on the card (default: the key) |
 | `help` | Help line on the card |
-| `type` | `"bool"` (the default), `"int"`, `"float"`, `"choice"`, `"string"` or `"action"` (a button with no value; built-in mods only, see [Built-in mods](builtin.md)) |
+| `type` | `"bool"` (the default), `"int"`, `"float"`, `"choice"`, `"string"` or `"action"` (a button with a `preset` mapping installed mod IDs to setting values, as in [HUD style](builtin.md)) |
 | `default` | Initial value. Defaults: `false` for bool, `0` for int, `1.0` for float, the first choice, and `""` for string. |
 | `min`, `max`, `step` | For int (defaults 0, 100, 1) and float (0, 10, 0.1). Values are clamped to `min`..`max`. |
 | `choices` | For choice: up to 8 strings. `obm.config.get` returns the chosen string. For bool: two strings, the names of off and on (`["Classic", "Modern"]`), which the launcher shows as a choice instead of ON and OFF; the value stays a bool. |
@@ -174,4 +176,4 @@ A page `id` keeps keyboard focus and the scroll position across actions returnin
 
 On a button press, returning `mission` starts the mission named by its code, numeric index as a string, or custom level id. Quick Play supplies the default loadout and notoriety. Set `quick_loadout = false` to skip the saved kit or `notoriety` to override the value for that launch (0 to 100).
 
-The [Freelancer menu](../../port/builtin_mods/freelancer/scripts/launcher.lua) uses the same storage as the mission script. Its `entry.library` names a built-in mod whose `scripts/` folder supplies missing [Lua modules](lua.md#the-lua-environment). Each module runs in the caller's sandbox. Freelancer and Randomiser use `"library": "openblood.contracts.lua"`. The [Workbench guide](builtin.md#mod-workbench) covers the shared modules and launcher preview.
+The [Freelancer menu](../../port/builtin_mods/freelancer/scripts/launcher.lua) uses the same storage as the mission script. Its `entry.library` names an installed package whose `scripts/` folder supplies missing [Lua modules](lua.md#the-lua-environment). Each module runs in the caller's sandbox. Freelancer and Randomiser use `"library": "openblood.contracts.lua"`. The [Workbench guide](builtin.md#mod-workbench) covers the shared modules and launcher preview.

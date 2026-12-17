@@ -2,3 +2,7 @@
 cmake = "latest"
 ninja = "latest"
 uv = "latest"
+
+[tasks.obm-mod]
+description = "Create, check, run or package a Lua mod"
+run = "uv run --no-project python tools/port/obm_mod.py"

@@ -169,7 +169,7 @@ local function build_complications(rng, settings, level, snap, targets, disguise
     end
     for _, prev in ipairs(list) do
       local def = Rules.complication(prev.id)
-      if def.clashes and def.clashes[c.id] then clash = true end
+      if def and def.clashes and def.clashes[c.id] then clash = true end
     end
     if not clash then
       chosen[c.id] = true

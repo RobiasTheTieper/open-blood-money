@@ -33,6 +33,7 @@ enum EModShaderPreset {
     MOD_SHADER_COMIC = 6
 };
 
+enum { MOD_POST_PASSES = 8 };
 struct SModShaderConfig {
     int32 ePreset;
     float afParams[4];
@@ -73,6 +74,7 @@ void PortModHudShutdownGpu();
 // Port renderer and audio -> Lua runtime queries (the game's hooks are in engine/mods/_sdl/modhooks.h).
 bool PortModGetAtmosphere(SModAtmosphere *pOut);
 bool PortModGetShader(SModShaderConfig *pOut);
+bool PortModGetPass(int index, SModShaderConfig *out);
 float PortModTimeScale();
 float PortModCameraFovScale();
 bool PortModLightTint(float *pRgb);

@@ -1,0 +1,2 @@
+#pragma once
+static const char s_modStandard[] = R"obmlua(@OB_LUA_STANDARD@)obmlua";

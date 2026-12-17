@@ -140,17 +140,9 @@ static int LuaLocaleLanguage(lua_State *L)
     return 1;
 }
 
-static const luaL_Reg s_aJsonFunctions[] = {
-    { "encode", LuaJsonEncode },
-    { "decode", LuaJsonDecode },
-    { 0, 0 }
-};
+static const luaL_Reg s_aJsonFunctions[] = OBM_REG_s_aJsonFunctions;
 
-static const luaL_Reg s_aLocaleFunctions[] = {
-    { "get", LuaLocaleGet },
-    { "language", LuaLocaleLanguage },
-    { 0, 0 }
-};
+static const luaL_Reg s_aLocaleFunctions[] = OBM_REG_s_aLocaleFunctions;
 
 void ModLuaRegisterText(lua_State *L)
 {

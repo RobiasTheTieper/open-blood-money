@@ -1,7 +1,7 @@
 -- Blackout and weather.
 --
 -- Starts the mission in a power cut (obm.lights.set_blackout) with rain,
--- snow or ash (obm.fx.set_weather), places a power breaker action where 47
+-- snow or ash (obm.effects.environment), places a power breaker action where 47
 -- starts (obm.actions, key J) that switches the blackout, and toggles a
 -- flashlight with L. The flashlight is a screen glow drawn only during the
 -- blackout.
@@ -32,6 +32,7 @@ end
 -- can update its own label.
 local function register_breaker()
   local b = state.breaker
+  if not b then return end
   obm.actions.register(ACTION_ID, {
     label = state.blackout and "RESTORE POWER" or "CUT POWER",
     x = b.x, y = b.y, z = b.z,
@@ -52,7 +53,7 @@ obm.on("scene_loaded", function(scene)
   state.weather = obm.config.get("weather", "rain")
   state.blackout = obm.config.get("start_blackout", true)
   state.flashlight = true
-  obm.fx.set_weather(state.weather, 1.0)
+  obm.effects.environment{weather=state.weather}
   apply_lighting()
 
   local p = obm.world.player()

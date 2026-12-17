@@ -140,7 +140,7 @@ void ModInternal::RecomputeActivation()
     SDL_zeroa(abPlaced);
     s_Mods.lActiveOrderCount = 0;
     for (;;) {
-        int32 lNext = -1;
+        int32 lNext = -1, fallback = -1;
         for (int32 i = 0; i < lCount && lNext < 0; i++) {
             if (!abActive[i] || abPlaced[i])
                 continue;
@@ -150,9 +150,26 @@ void ModInternal::RecomputeActivation()
                 const int32 j = FindModIndex(Mod.aszDependencies[d]);
                 bReady = j >= 0 && abPlaced[j];
             }
+            if (bReady && fallback < 0)
+                fallback = i;
+            for (int32 j = 0; bReady && j < lCount; ++j) {
+                if (!abActive[j] || abPlaced[j] || j == i)
+                    continue;
+                const auto &other = s_Mods.aMods[j];
+                bReady &= SDL_strcmp(other.szId, Mod.szLuaLibrary) != 0;
+                for (int32 k = 0; k < other.lBeforeCount; ++k)
+                    bReady &= SDL_strcmp(other.aszBefore[k], Mod.szId) != 0;
+                for (int32 k = 0; k < Mod.lAfterCount; ++k)
+                    bReady &= SDL_strcmp(Mod.aszAfter[k], other.szId) != 0;
+                for (int32 k = 0; k < Mod.lOptionalCount; ++k)
+                    bReady &= SDL_strcmp(Mod.aszOptional[k], other.szId) != 0;
+            }
             if (bReady)
                 lNext = i;
         }
+        // A cycle of soft ordering preferences cannot disable a valid mod.
+        if (lNext < 0)
+            lNext = fallback;
         if (lNext < 0)
             break;
         abPlaced[lNext] = true;

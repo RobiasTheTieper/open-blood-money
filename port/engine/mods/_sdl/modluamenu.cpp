@@ -479,30 +479,13 @@ void ModLuaMenuSceneUnload()
         s_Outcome.bActive = false;
 }
 
-static const luaL_Reg s_aObmMenuFunctions[] = {
-    { "current", LuaMenuCurrent },
-    { "select", LuaMenuSelect },
-    { "back", LuaMenuBack },
-    { "pause", LuaMenuPause },
-    { "resume", LuaMenuResume },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmMenuFunctions[] = OBM_REG_s_aObmMenuFunctions;
 
-static const luaL_Reg s_aObmCutsceneFunctions[] = {
-    { "playing", LuaCutscenePlaying },
-    { "skip", LuaCutsceneSkip },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmCutsceneFunctions[] = OBM_REG_s_aObmCutsceneFunctions;
 
-static const luaL_Reg s_aObmSceneLoadingFunctions[] = {
-    { "loading", LuaSceneLoading },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmSceneLoadingFunctions[] = OBM_REG_s_aObmSceneLoadingFunctions;
 
-static const luaL_Reg s_aObmMissionOutcomeFunctions[] = {
-    { "outcome", LuaMissionOutcome },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmMissionOutcomeFunctions[] = OBM_REG_s_aObmMissionOutcomeFunctions;
 
 void ModLuaRegisterMenu(lua_State *L)
 {

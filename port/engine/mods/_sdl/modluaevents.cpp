@@ -46,6 +46,7 @@ struct SModQueuedEvent {
 
 struct SModEventsState {
     bool bPrimed;
+    bool watchActors, watchDoors, watchItems, watchObjectives;
     int32 lTensionLevel;
     REF rOutfit;
     bool bPauseMenu;
@@ -77,8 +78,12 @@ static SModEventsState s_Events;
 
 static void QueueEvent(int32 eType, REF rSubject, REF rSource, float fAmount)
 {
-    if (!g_ModLua.L || !g_ModLua.bSceneLoadedFired || s_Events.lQueueCount >= MOD_EVENTS_MAX_QUEUED)
+    if (!g_ModLua.L || !g_ModLua.bSceneLoadedFired)
         return;
+    if (s_Events.lQueueCount >= MOD_EVENTS_MAX_QUEUED) {
+        ++g_ModLua.lDroppedEvents;
+        return;
+    }
     SModQueuedEvent &Event = s_Events.aQueue[s_Events.lQueueCount++];
     Event.eType = eType;
     Event.rSubject = rSubject;
@@ -464,6 +469,32 @@ static const SModWorldZone *PlayerZone(ZHitman3 *pHitman)
     return ModWorldZoneAt(pos);
 }
 
+// Start each expensive poll with a fresh baseline. A mid-scene subscription
+// must not replay changes from the period when nobody was listening.
+static void UpdateWatchers(ZHitman3 *player, ZHM3LevelControl *level, bool prime)
+{
+    auto &s = s_Events;
+    bool actors = ModLuaHasListeners("spotted") || ModLuaHasListeners("lost_sight") ||
+        ModLuaHasListeners("actor_knocked_out") || ModLuaHasListeners("actor_woke");
+    bool doors = ModLuaHasListeners("door_changed");
+    bool items = ModLuaHasListeners("item_picked_up") || ModLuaHasListeners("item_dropped");
+    bool objectives = ModLuaHasListeners("objective_changed");
+    if (actors && (!s.watchActors || prime))
+        ListActors();
+    if (doors && (!s.watchDoors || prime))
+        ListDoors();
+    if (items && (!s.watchItems || prime))
+        s.lItemCount = ReadInventory(player, s.arItems);
+    if (objectives && (!s.watchObjectives || prime)) {
+        for (int32 i = MOD_EVENTS_FIRST_OBJECTIVE; i <= MOD_EVENTS_LAST_OBJECTIVE; ++i)
+            s.alObjectives[i] = level ? ObjectiveState(level, i) : MOD_OBJECTIVE_UNKNOWN;
+    }
+    s.watchActors = actors;
+    s.watchDoors = doors;
+    s.watchItems = items;
+    s.watchObjectives = objectives;
+}
+
 static void Prime(ZHM3GameData *pGame, ZHitman3 *pHitman, ZOSD *pOsd, ZGui *pGui, ZHM3LevelControl *pLevel)
 {
     s_Events.lTensionLevel = PortOsdTensionLevel(pOsd);
@@ -473,11 +504,6 @@ static void Prime(ZHM3GameData *pGame, ZHitman3 *pHitman, ZOSD *pOsd, ZGui *pGui
     s_Events.rRoom = pHitman->m_pCurrentRoom ? pHitman->m_pCurrentRoom->GetRef() : 0;
     s_Events.bTrespassing = pHitman->IsInUnallowedZone();
     s_Events.bRecorded = pLevel && PortPlayerCaughtOnTape();
-    for (int32 i = MOD_EVENTS_FIRST_OBJECTIVE; i <= MOD_EVENTS_LAST_OBJECTIVE; i++)
-        s_Events.alObjectives[i] = pLevel ? ObjectiveState(pLevel, i) : MOD_OBJECTIVE_UNKNOWN;
-    s_Events.lItemCount = ReadInventory(pHitman, s_Events.arItems);
-    ListDoors();
-    ListActors();
     s_Events.bPlayerDead = pHitman->m_bDeathSequenceActive || pHitman->IsDead();
     s_Events.rFrisker = pGame ? pGame->m_rActorFriskingHM : 0;
     s_Events.lFriskFailed = FriskFailures(pLevel);
@@ -630,6 +656,7 @@ void ModLuaEventsFrame()
         return;
     ZGui *pGui = pGame->GetGUI();
     ZHM3LevelControl *pLevel = pGame->GetLevelControl();
+    UpdateWatchers(pHitman, pLevel, !s_Events.bPrimed);
     if (!s_Events.bPrimed) {
         Prime(pGame, pHitman, pOsd, pGui, pLevel);
         s_Events.lQueueCount = 0;
@@ -641,9 +668,12 @@ void ModLuaEventsFrame()
     PollTension(pOsd);
     PollOutfit(pHitman);
     PollPauseMenu(pGui);
-    PollObjectives(pLevel);
-    PollInventory(pHitman);
-    PollDoors();
+    if (s_Events.watchObjectives)
+        PollObjectives(pLevel);
+    if (s_Events.watchItems)
+        PollInventory(pHitman);
+    if (s_Events.watchDoors)
+        PollDoors();
     if (!g_ModLua.L || !ModHitman())
         return;
     PollRoom(pHitman);
@@ -653,7 +683,8 @@ void ModLuaEventsFrame()
         FireEvent("recorded_changed", 1);
     if (!g_ModLua.L || !ModHitman())
         return;
-    PollActors();
+    if (s_Events.watchActors)
+        PollActors();
     PollFrisk(pGame, pLevel);
     if (g_ModLua.L && ModHitman())
         PollPlayerDeath(pHitman);

@@ -1,4 +1,5 @@
 #include "engine/mods/_sdl/modglb.h"
+#include "engine/mods/_sdl/modluaswap.h"
 #include "engine/mods/_sdl/modglbparse.h"
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/drawing/old/_sdl/drawlistsdl.h"
@@ -10,11 +11,11 @@
 
 enum {
     MOD_GLB_MAX_OVERRIDES = 256,
-    MOD_GLB_MAX_TEXTURES = 64,
-    MOD_GLB_MAX_PROPS = 128
+    MOD_GLB_MAX_TEXTURES = 64
 };
 
 struct SModModelOverride {
+    char szOwner[64];
     const SPrims *pPrim;
     char szGlbPath[192];
 };
@@ -90,6 +91,25 @@ void ModModelsClear()
     s_lOverriddenMeshes = 0;
 }
 
+bool ModModelsClearOwner(const char *owner)
+{
+    if (!owner) {
+        bool changed = s_lOverrideCount != 0;
+        ModModelsClear();
+        return changed;
+    }
+    int32 kept = 0;
+    for (int32 i = 0; i < s_lOverrideCount; ++i) {
+        if (SDL_strcmp(owner, s_aOverrides[i].szOwner))
+            s_aOverrides[kept++] = s_aOverrides[i];
+    }
+    if (kept == s_lOverrideCount)
+        return false;
+    s_lOverrideCount = kept;
+    s_lOverriddenMeshes = 0;
+    return true;
+}
+
 void ModModelsShutdownGpu()
 {
     ModGlbReleaseDeferred();
@@ -130,14 +150,17 @@ int32 ModModelsOverriddenCount()
     return s_lOverriddenMeshes;
 }
 
-bool ModModelsRegisterPrim(const SPrims *pPrim, const char *pszGlbPath)
+bool ModModelsRegisterPrim(const SPrims *pPrim, const char *pszGlbPath, const char *owner)
 {
     if (!pPrim || !pszGlbPath || !pszGlbPath[0])
         return false;
     for (int32 i = 0; i < s_lOverrideCount; i++) {
-        if (s_aOverrides[i].pPrim == pPrim) {
-            SDL_strlcpy(s_aOverrides[i].szGlbPath, pszGlbPath, sizeof(s_aOverrides[i].szGlbPath));
-            return true;
+        if (s_aOverrides[i].pPrim == pPrim && !SDL_strcmp(s_aOverrides[i].szOwner, owner)) {
+            // Most recent assignment wins. Removing that owner reveals the previous one.
+            for (int32 j = i + 1; j < s_lOverrideCount; ++j)
+                s_aOverrides[j - 1] = s_aOverrides[j];
+            --s_lOverrideCount;
+            break;
         }
     }
     if (s_lOverrideCount >= MOD_GLB_MAX_OVERRIDES)
@@ -145,6 +168,7 @@ bool ModModelsRegisterPrim(const SPrims *pPrim, const char *pszGlbPath)
     SModModelOverride &O = s_aOverrides[s_lOverrideCount++];
     SDL_zero(O);
     O.pPrim = pPrim;
+    SDL_strlcpy(O.szOwner, owner, sizeof(O.szOwner));
     SDL_strlcpy(O.szGlbPath, pszGlbPath, sizeof(O.szGlbPath));
     return true;
 }
@@ -326,21 +350,21 @@ bool ModModelsTryOverrideSkin(SDL_GPUDevice *pDevice, const SPrimStripsPS2 *pPri
 
 // --- Standalone 3D World Prop Spawner (#9) ---
 
-static int32 FindPropIndex(const char *pszId)
+static int32 FindPropIndex(const char *pszId, const char *owner)
 {
     for (int32 i = 0; i < s_lPropCount; i++) {
-        if (s_aProps[i].bActive && SDL_strcasecmp(s_aProps[i].Info.szId, pszId) == 0)
+        if (s_aProps[i].bActive && !SDL_strcmp(s_aProps[i].Info.szOwner, owner) && SDL_strcasecmp(s_aProps[i].Info.szId, pszId) == 0)
             return i;
     }
     return -1;
 }
 
 bool ModPropsSpawn(const char *pszId, const char *pszGlbPath, float x, float y, float z,
-    float rx, float ry, float rz, float fScale, bool bSolid)
+    float rx, float ry, float rz, float fScale, bool bSolid, const char *owner)
 {
     if (!pszId || !pszId[0] || !pszGlbPath || !pszGlbPath[0])
         return false;
-    int32 lIdx = FindPropIndex(pszId);
+    int32 lIdx = FindPropIndex(pszId, owner);
     if (lIdx < 0) {
         if (s_lPropCount >= MOD_GLB_MAX_PROPS)
             return false;
@@ -357,6 +381,7 @@ bool ModPropsSpawn(const char *pszId, const char *pszGlbPath, float x, float y, 
     }
     SModPropRuntime &P = s_aProps[lIdx];
     P.bActive = true;
+    SDL_strlcpy(P.Info.szOwner, owner, sizeof(P.Info.szOwner));
     SDL_strlcpy(P.Info.szId, pszId, sizeof(P.Info.szId));
     SDL_strlcpy(P.Info.szGlbPath, pszGlbPath, sizeof(P.Info.szGlbPath));
     P.Info.vPos[0] = x;
@@ -371,9 +396,9 @@ bool ModPropsSpawn(const char *pszId, const char *pszGlbPath, float x, float y, 
 }
 
 bool ModPropsSetTransform(const char *pszId, float x, float y, float z,
-    float rx, float ry, float rz, float fScale, bool bSolid)
+    float rx, float ry, float rz, float fScale, bool bSolid, const char *owner)
 {
-    int32 lIdx = FindPropIndex(pszId);
+    int32 lIdx = FindPropIndex(pszId, owner);
     if (lIdx < 0)
         return false;
     SModPropInfo &I = s_aProps[lIdx].Info;
@@ -388,9 +413,9 @@ bool ModPropsSetTransform(const char *pszId, float x, float y, float z,
     return true;
 }
 
-bool ModPropsRemove(const char *pszId)
+bool ModPropsRemove(const char *pszId, const char *owner)
 {
-    int32 lIdx = FindPropIndex(pszId);
+    int32 lIdx = FindPropIndex(pszId, owner);
     if (lIdx < 0)
         return false;
     DeferReleasePropBuffers(s_aProps[lIdx]);
@@ -398,6 +423,16 @@ bool ModPropsRemove(const char *pszId)
     SDL_zero(s_aProps[s_lPropCount - 1]);
     s_lPropCount--;
     return true;
+}
+
+void ModPropsClearOwner(const char *owner)
+{
+    for (int32 i = s_lPropCount - 1; i >= 0; --i) {
+        const auto &info = s_aProps[i].Info;
+        // An empty owner marks engine render proxies.
+        if (info.szOwner[0] && (!owner || !SDL_strcmp(info.szOwner, owner)))
+            ModPropsRemove(info.szId, info.szOwner);
+    }
 }
 
 void ModPropsClear()
@@ -742,8 +777,74 @@ void Flush3DBatch(SDrawListSDL *pList, const float *pRootToClip, const SMod3DVer
 
 } // namespace
 
+namespace {
+struct Decal {
+    SDL_GPUTexture *texture;
+    float points[4][3];
+    uint8 alpha;
+};
+Decal decals[512];
+int decalCount;
+void FlushDecals(SDrawListSDL *list, const float *transform)
+{
+    if (!decalCount)
+        return;
+    SDrawUniformsSDL vertex;
+    DrawUniformsDefault(&vertex);
+    SDL_memcpy(vertex.ObjectToClip, transform, 64);
+    SDrawStateSDL state;
+    DrawStateOpaque(&state);
+    state.bBlend = 1;
+    state.lBlendA = GS_BLEND_SOURCE;
+    state.lBlendB = GS_BLEND_DEST;
+    state.lBlendC = GS_BLEND_SOURCE_ALPHA;
+    state.lBlendD = GS_BLEND_DEST;
+    state.lDepthTest = DRAW_DEPTH_GEQUAL;
+    state.bDepthWrite = 0;
+    state.lCull = DRAW_CULL_NONE;
+    state.lPrimitive = DRAW_TRIANGLES;
+    SFragmentUniformsSDL fragment = {};
+    fragment.Modulate[0] = 1;
+    uint32 uniforms = DrawListAddUniforms(list, &vertex, &fragment);
+    const int indices[] = { 0, 1, 2, 0, 2, 3 };
+    for (int i = 0; i < decalCount; i++) {
+        const auto &d = decals[i];
+        if (!d.texture)
+            continue;
+        auto verts = DrawListAddVertices(list, &state, d.texture, DRAW_SAMPLER_LINEAR_CLAMP, uniforms, 0, 6);
+        if (!verts)
+            return;
+        for (int j = 0; j < 6; j++) {
+            const int k = indices[j];
+            SDL_memcpy(verts[j].Position, d.points[k], sizeof(d.points[k]));
+            verts[j].Position[3] = 1;
+            verts[j].UV[0] = float(k == 1 || k == 2);
+            verts[j].UV[1] = float(k >= 2);
+            verts[j].Color[0] = verts[j].Color[1] = verts[j].Color[2] = 255;
+            verts[j].Color[3] = d.alpha;
+        }
+    }
+}
+}
+void ModDrawDecal(SDL_GPUTexture *texture, const float points[4][3], float alpha)
+{
+    if (decalCount == int(SDL_arraysize(decals)) || !texture)
+        return;
+    auto &d = decals[decalCount++];
+    d.texture = texture;
+    d.alpha = static_cast<uint8>(SDL_clamp(alpha, 0.0f, 1.0f) * 255);
+    SDL_memcpy(d.points, points, sizeof(d.points));
+}
+void ModDropDecals(SDL_GPUTexture *texture)
+{
+    for (int i = 0; i < decalCount; i++)
+        if (decals[i].texture == texture)
+            decals[i].texture = nullptr;
+}
+
 static void Draw3DPrimitives(SDrawListSDL *pList, const float *pRootToClip)
 {
+    FlushDecals(pList, pRootToClip);
     Flush3DBatch(pList, pRootToClip, s_aTrisDepth, s_lTrisDepthCount * 3, false, false);
     Flush3DBatch(pList, pRootToClip, s_aLinesDepth, s_lLinesDepthCount * 2, true, false);
     Flush3DBatch(pList, pRootToClip, s_aTrisXray, s_lTrisXrayCount * 3, false, true);
@@ -752,6 +853,7 @@ static void Draw3DPrimitives(SDrawListSDL *pList, const float *pRootToClip)
 
 void ModDraw3DClear()
 {
+    decalCount = 0;
     s_lLinesDepthCount = 0;
     s_lLinesXrayCount = 0;
     s_lTrisDepthCount = 0;
@@ -918,4 +1020,14 @@ bool ModPropsResolveCollision(float *pPos, float fRadius)
         }
     }
     return bPushed;
+}
+
+void ModLuaSwapModels(const char *id)
+{
+    auto swap = [id](auto &field) { SwapLuaOwner(field, sizeof(field), id); };
+    for (auto &prop : s_aProps)
+        if (prop.bActive)
+            swap(prop.Info.szOwner);
+    for (int32 i = 0; i < s_lOverrideCount; ++i)
+        swap(s_aOverrides[i].szOwner);
 }

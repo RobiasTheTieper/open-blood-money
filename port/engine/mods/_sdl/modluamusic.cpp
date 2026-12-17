@@ -94,7 +94,7 @@ static int32 TrackArg(lua_State *L, int lArg)
 
 // play(track): the level plays the track as event music, as its scripts start
 // one (ZHM3LevelControl::StartEventMusic).
-static int LuaMusicPlay(lua_State *L)
+static int PlayTrack(lua_State *L, bool start)
 {
     const int32 lTrack = TrackArg(L, 1);
     ZMusicController *pMusic = Music();
@@ -115,7 +115,7 @@ static int LuaMusicPlay(lua_State *L)
         lua_pushstring(L, "the level has no such music");
         return 2;
     }
-    if (!pMusic->EventMusic(static_cast<EType>(lTrack), 0)) {
+    if (start && !pMusic->EventMusic(static_cast<EType>(lTrack), 0)) {
         lua_pushboolean(L, 0);
         lua_pushstring(L, "the event playlist is full");
         return 2;
@@ -124,7 +124,16 @@ static int LuaMusicPlay(lua_State *L)
     return 1;
 }
 
-// stop([fade=2]): ends the music playing; the level chooses its next as usual.
+static int LuaMusicPlay(lua_State *L)
+{
+    return PlayTrack(L, true);
+}
+
+static int LuaMusicAvailable(lua_State *L)
+{
+    return PlayTrack(L, false);
+}
+
 static int LuaMusicStop(lua_State *L)
 {
     const float fFade = static_cast<float>(ModOptFinite(L, 1, 2.0));
@@ -249,19 +258,9 @@ void ModLuaMusicReset()
     s_pPreventedMusic = 0;
 }
 
-static const luaL_Reg s_aObmMusicFunctions[] = {
-    { "state", LuaMusicState },
-    { "play", LuaMusicPlay },
-    { "stop", LuaMusicStop },
-    { "prevent_action", LuaMusicPreventAction },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmMusicFunctions[] = OBM_REG_s_aObmMusicFunctions;
 
-static const luaL_Reg s_aObmAudioAttachFunctions[] = {
-    { "attach", LuaAudioAttach },
-    { "detach", LuaAudioDetach },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmAudioAttachFunctions[] = OBM_REG_s_aObmAudioAttachFunctions;
 
 void ModLuaRegisterMusic(lua_State *L)
 {

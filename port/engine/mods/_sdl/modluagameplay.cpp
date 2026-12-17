@@ -19,19 +19,19 @@ static int LuaActionsRegister(lua_State *L)
     SDL_strlcpy(A.szLabel, luaL_optstring(L, -1, pszId), sizeof(A.szLabel));
     lua_pop(L, 1);
     lua_getfield(L, 2, "x");
-    A.vPos[0] = static_cast<float>(luaL_optnumber(L, -1, 0.0));
+    A.vPos[0] = static_cast<float>(ModOptFinite(L, -1, 0.0));
     lua_pop(L, 1);
     lua_getfield(L, 2, "y");
-    A.vPos[1] = static_cast<float>(luaL_optnumber(L, -1, 0.0));
+    A.vPos[1] = static_cast<float>(ModOptFinite(L, -1, 0.0));
     lua_pop(L, 1);
     lua_getfield(L, 2, "z");
-    A.vPos[2] = static_cast<float>(luaL_optnumber(L, -1, 0.0));
+    A.vPos[2] = static_cast<float>(ModOptFinite(L, -1, 0.0));
     lua_pop(L, 1);
     lua_getfield(L, 2, "geom_ref");
     A.rGeom = static_cast<REF>(luaL_optinteger(L, -1, 0));
     lua_pop(L, 1);
     lua_getfield(L, 2, "radius");
-    A.fRadius = static_cast<float>(luaL_optnumber(L, -1, 220.0));
+    A.fRadius = static_cast<float>(ModOptFinite(L, -1, 220.0));
     lua_pop(L, 1);
     lua_getfield(L, 2, "key");
     A.Key = SDL_GetScancodeFromName(luaL_optstring(L, -1, "E"));
@@ -134,29 +134,31 @@ static int LuaActionsClear(lua_State *L)
 
 static int LuaGhostStartRecord(lua_State *)
 {
-    if (!g_ModLua.pRecFrames)
-        g_ModLua.pRecFrames = static_cast<SGhostFrame *>(SDL_calloc(MOD_LUA_MAX_GHOST_FRAMES, sizeof(SGhostFrame)));
-    g_ModLua.lRecCount = 0;
-    g_ModLua.fRecTimer = 0.0f;
-    g_ModLua.fRecAccum = 0.0f;
-    g_ModLua.bRecordingGhost = g_ModLua.pRecFrames != 0;
+    auto &mod = *ModLuaCallerRecord();
+    if (!mod.pRecFrames)
+        mod.pRecFrames = static_cast<SGhostFrame *>(SDL_calloc(MOD_LUA_MAX_GHOST_FRAMES, sizeof(SGhostFrame)));
+    mod.lRecCount = 0;
+    mod.fRecTimer = 0.0f;
+    mod.fRecAccum = 0.0f;
+    mod.bRecordingGhost = mod.pRecFrames != 0;
     return 0;
 }
 
 static int LuaGhostStopRecord(lua_State *L)
 {
-    g_ModLua.bRecordingGhost = false;
-    const int32 lCount = g_ModLua.pRecFrames ? SDL_clamp(g_ModLua.lRecCount, 0, MOD_LUA_MAX_GHOST_FRAMES) : 0;
+    auto &mod = *ModLuaCallerRecord();
+    mod.bRecordingGhost = false;
+    const int32 lCount = mod.pRecFrames ? SDL_clamp(mod.lRecCount, 0, MOD_LUA_MAX_GHOST_FRAMES) : 0;
     lua_createtable(L, lCount, 0);
     for (int32 i = 0; i < lCount; i++) {
         lua_createtable(L, 0, 4);
-        lua_pushnumber(L, g_ModLua.pRecFrames[i].fTime);
+        lua_pushnumber(L, mod.pRecFrames[i].fTime);
         lua_setfield(L, -2, "t");
-        lua_pushnumber(L, g_ModLua.pRecFrames[i].x);
+        lua_pushnumber(L, mod.pRecFrames[i].x);
         lua_setfield(L, -2, "x");
-        lua_pushnumber(L, g_ModLua.pRecFrames[i].y);
+        lua_pushnumber(L, mod.pRecFrames[i].y);
         lua_setfield(L, -2, "y");
-        lua_pushnumber(L, g_ModLua.pRecFrames[i].z);
+        lua_pushnumber(L, mod.pRecFrames[i].z);
         lua_setfield(L, -2, "z");
         lua_rawseti(L, -2, i + 1);
     }
@@ -167,7 +169,7 @@ static SModGhost *FindOrAllocGhost(const char *pszId)
 {
     int32 lFree = -1;
     for (int32 i = 0; i < MOD_LUA_MAX_GHOSTS; i++) {
-        if (g_ModLua.aGhosts[i].bActive && SDL_strcasecmp(g_ModLua.aGhosts[i].szId, pszId) == 0)
+        if (g_ModLua.aGhosts[i].bActive && !SDL_strcmp(g_ModLua.aGhosts[i].szOwner, g_ModLua.szCurrentModId) && SDL_strcasecmp(g_ModLua.aGhosts[i].szId, pszId) == 0)
             return &g_ModLua.aGhosts[i];
         if (!g_ModLua.aGhosts[i].bActive && lFree < 0)
             lFree = i;
@@ -176,6 +178,7 @@ static SModGhost *FindOrAllocGhost(const char *pszId)
         return 0;
     SDL_zero(g_ModLua.aGhosts[lFree]);
     g_ModLua.aGhosts[lFree].bActive = true;
+    SDL_strlcpy(g_ModLua.aGhosts[lFree].szOwner, g_ModLua.szCurrentModId, sizeof(g_ModLua.aGhosts[lFree].szOwner));
     SDL_strlcpy(g_ModLua.aGhosts[lFree].szId, pszId, sizeof(g_ModLua.aGhosts[lFree].szId));
     return &g_ModLua.aGhosts[lFree];
 }
@@ -183,7 +186,7 @@ static SModGhost *FindOrAllocGhost(const char *pszId)
 static int LuaGhostPlay(lua_State *L)
 {
     char szId[sizeof(g_ModLua.aGhosts[0].szId)];
-    SDL_strlcpy(szId, luaL_checkstring(L, 1), sizeof(szId));
+    SDL_strlcpy(szId, ModLuaResourceId(L, 1, sizeof(szId)), sizeof(szId));
     luaL_checktype(L, 2, LUA_TTABLE);
     SGhostFrame *pStage = 0;
     int32 lFrameCount = 0;
@@ -198,16 +201,16 @@ static int LuaGhostPlay(lua_State *L)
                 SGhostFrame F;
                 SDL_zero(F);
                 lua_getfield(L, -1, "t");
-                F.fTime = static_cast<float>(luaL_optnumber(L, -1, i * 0.1));
+                F.fTime = static_cast<float>(ModOptFinite(L, -1, i * 0.1));
                 lua_pop(L, 1);
                 lua_getfield(L, -1, "x");
-                F.x = static_cast<float>(luaL_optnumber(L, -1, 0));
+                F.x = static_cast<float>(ModOptFinite(L, -1, 0));
                 lua_pop(L, 1);
                 lua_getfield(L, -1, "y");
-                F.y = static_cast<float>(luaL_optnumber(L, -1, 0));
+                F.y = static_cast<float>(ModOptFinite(L, -1, 0));
                 lua_pop(L, 1);
                 lua_getfield(L, -1, "z");
-                F.z = static_cast<float>(luaL_optnumber(L, -1, 0));
+                F.z = static_cast<float>(ModOptFinite(L, -1, 0));
                 lua_pop(L, 1);
                 pStage[lFrameCount++] = F;
             }
@@ -271,10 +274,10 @@ static int LuaGhostPlay(lua_State *L)
 static int LuaGhostSetPose(lua_State *L)
 {
     char szId[sizeof(g_ModLua.aGhosts[0].szId)];
-    SDL_strlcpy(szId, luaL_checkstring(L, 1), sizeof(szId));
-    const float fX = static_cast<float>(luaL_checknumber(L, 2));
-    const float fY = static_cast<float>(luaL_checknumber(L, 3));
-    const float fZ = static_cast<float>(luaL_checknumber(L, 4));
+    SDL_strlcpy(szId, ModLuaResourceId(L, 1, sizeof(szId)), sizeof(szId));
+    const float fX = static_cast<float>(ModCheckFinite(L, 2));
+    const float fY = static_cast<float>(ModCheckFinite(L, 3));
+    const float fZ = static_cast<float>(ModCheckFinite(L, 4));
     char szLabel[sizeof(g_ModLua.aGhosts[0].szLabel)];
     SDL_strlcpy(szLabel, luaL_optstring(L, 5, szId), sizeof(szLabel));
     const uint32 lRgb = static_cast<uint32>(luaL_optinteger(L, 6, 0x38d0ff));
@@ -295,11 +298,17 @@ static int LuaGhostSetPose(lua_State *L)
     return 1;
 }
 
+static int LuaGhostClear(lua_State *L)
+{
+    ModLuaClearGhosts(ModLuaOwnerArg(L));
+    return 0;
+}
+
 static int LuaGhostRemove(lua_State *L)
 {
     const char *pszId = luaL_checkstring(L, 1);
     for (int32 i = 0; i < MOD_LUA_MAX_GHOSTS; i++) {
-        if (g_ModLua.aGhosts[i].bActive && SDL_strcasecmp(g_ModLua.aGhosts[i].szId, pszId) == 0) {
+        if (g_ModLua.aGhosts[i].bActive && !SDL_strcmp(g_ModLua.aGhosts[i].szOwner, g_ModLua.szCurrentModId) && SDL_strcasecmp(g_ModLua.aGhosts[i].szId, pszId) == 0) {
             SDL_free(g_ModLua.aGhosts[i].pFrames);
             SDL_zero(g_ModLua.aGhosts[i]);
             break;
@@ -373,34 +382,34 @@ static int LuaProjectilesSpawn(lua_State *L)
     SDL_strlcpy(P.szGlb, luaL_optstring(L, -1, ""), sizeof(P.szGlb));
     lua_pop(L, 1);
     lua_getfield(L, 1, "x");
-    P.vPos[0] = static_cast<float>(luaL_optnumber(L, -1, 0));
+    P.vPos[0] = static_cast<float>(ModOptFinite(L, -1, 0));
     lua_pop(L, 1);
     lua_getfield(L, 1, "y");
-    P.vPos[1] = static_cast<float>(luaL_optnumber(L, -1, 0));
+    P.vPos[1] = static_cast<float>(ModOptFinite(L, -1, 0));
     lua_pop(L, 1);
     lua_getfield(L, 1, "z");
-    P.vPos[2] = static_cast<float>(luaL_optnumber(L, -1, 0));
+    P.vPos[2] = static_cast<float>(ModOptFinite(L, -1, 0));
     lua_pop(L, 1);
     lua_getfield(L, 1, "vx");
-    P.vVel[0] = static_cast<float>(luaL_optnumber(L, -1, 0));
+    P.vVel[0] = static_cast<float>(ModOptFinite(L, -1, 0));
     lua_pop(L, 1);
     lua_getfield(L, 1, "vy");
-    P.vVel[1] = static_cast<float>(luaL_optnumber(L, -1, 0));
+    P.vVel[1] = static_cast<float>(ModOptFinite(L, -1, 0));
     lua_pop(L, 1);
     lua_getfield(L, 1, "vz");
-    P.vVel[2] = static_cast<float>(luaL_optnumber(L, -1, 0));
+    P.vVel[2] = static_cast<float>(ModOptFinite(L, -1, 0));
     lua_pop(L, 1);
     lua_getfield(L, 1, "gravity");
-    P.fGravity = static_cast<float>(luaL_optnumber(L, -1, -680.0));
+    P.fGravity = static_cast<float>(ModOptFinite(L, -1, -680.0));
     lua_pop(L, 1);
     lua_getfield(L, 1, "bounce");
-    P.fBounce = SDL_clamp(static_cast<float>(luaL_optnumber(L, -1, 0.35)), 0.0f, 0.95f);
+    P.fBounce = SDL_clamp(static_cast<float>(ModOptFinite(L, -1, 0.35)), 0.0f, 0.95f);
     lua_pop(L, 1);
     lua_getfield(L, 1, "radius");
-    P.fRadius = static_cast<float>(luaL_optnumber(L, -1, 14.0));
+    P.fRadius = static_cast<float>(ModOptFinite(L, -1, 14.0));
     lua_pop(L, 1);
     lua_getfield(L, 1, "life");
-    P.fLife = static_cast<float>(luaL_optnumber(L, -1, 5.0));
+    P.fLife = static_cast<float>(ModOptFinite(L, -1, 5.0));
     lua_pop(L, 1);
     lua_getfield(L, 1, "color");
     P.lRgb = static_cast<uint32>(luaL_optinteger(L, -1, 0xffaa20));
@@ -434,10 +443,12 @@ void ModProjectilePropId(int32 lSlot, char *pszOut, size_t lSize)
     SDL_snprintf(pszOut, lSize, "projectile%d", static_cast<int>(lSlot));
 }
 
-void ClearProjectiles(lua_State *L)
+void ClearProjectiles(lua_State *L, const char *owner)
 {
     for (int32 i = 0; i < MOD_LUA_MAX_PROJECTILES; i++) {
         SModProjectile &P = g_ModLua.aProjectiles[i];
+        if (owner && SDL_strcmp(P.szModId, owner))
+            continue;
         if (P.bActive && P.lOnHitRef != LUA_NOREF && L)
             luaL_unref(L, LUA_REGISTRYINDEX, P.lOnHitRef);
         if (P.bActive && P.szGlb[0]) {
@@ -452,7 +463,7 @@ void ClearProjectiles(lua_State *L)
 
 static int LuaProjectilesClear(lua_State *L)
 {
-    ClearProjectiles(L);
+    ClearProjectiles(L, ModLuaOwnerArg(L));
     return 0;
 }
 
@@ -593,47 +604,15 @@ static int LuaContractsDelete(lua_State *L)
     return 1;
 }
 
-static const luaL_Reg s_aObmProjectilesFunctions[] = {
-    { "spawn", LuaProjectilesSpawn },
-    { "clear", LuaProjectilesClear },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmProjectilesFunctions[] = OBM_REG_s_aObmProjectilesFunctions;
 
-static const luaL_Reg s_aObmContractsFunctions[] = {
-    { "list", LuaContractsList },
-    { "active", LuaContractsActive },
-    { "start", LuaContractsStart },
-    { "clear", LuaContractsClear },
-    { "save", LuaContractsSave },
-    { "delete", LuaContractsDelete },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmContractsFunctions[] = OBM_REG_s_aObmContractsFunctions;
 
-static const luaL_Reg s_aObmActionsFunctions[] = {
-    { "set_enabled", LuaActionsEnable },
-    { "register", LuaActionsRegister },
-    { "unregister", LuaActionsUnregister },
-    { "clear", LuaActionsClear },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmActionsFunctions[] = OBM_REG_s_aObmActionsFunctions;
 
-static const luaL_Reg s_aObmGhostFunctions[] = {
-    { "start_record", LuaGhostStartRecord },
-    { "stop_record", LuaGhostStopRecord },
-    { "play", LuaGhostPlay },
-    { "set_pose", LuaGhostSetPose },
-    { "remove", LuaGhostRemove },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmGhostFunctions[] = OBM_REG_s_aObmGhostFunctions;
 
-static const luaL_Reg s_aObmNetFunctions[] = {
-    { "allowed", LuaNetAllowed },
-    { "open", LuaNetOpen },
-    { "close", LuaNetClose },
-    { "send", LuaNetSend },
-    { "poll", LuaNetPoll },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmNetFunctions[] = OBM_REG_s_aObmNetFunctions;
 
 // Adds this file's namespaces to the obm table on top of the stack.
 void ModLuaRegisterGameplay(lua_State *L)

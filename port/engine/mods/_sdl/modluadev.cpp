@@ -1,4 +1,5 @@
 #include "engine/mods/_sdl/modluastate.h"
+#include "engine/mods/_sdl/modluaswap.h"
 #include "engine/debug/_sdl/debugserversdl.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/sysinputsdl.h"
@@ -24,6 +25,8 @@ const float MOD_DEV_PAD_LOOK = 2.0f;
 const float MOD_DEV_MAX_PITCH = 0.98f;
 
 struct SDevTask {
+    char szOwner[64];
+    bool bLevel;
     uint32 lId;
     lua_State *pThread;
     int lThreadRef;
@@ -151,7 +154,7 @@ static SModJson *TaskResults(lua_State *L, lua_State *pThread, int nResults)
     lua_pushlightuserdata(L, pResults);
     lua_xmove(pThread, L, nResults);
     char szError[MOD_DEV_ERROR_SIZE];
-    if (!ProtectedCallError(L, nResults + 1, 0, "console", "task results", szError, sizeof(szError))) {
+    if (!ProtectedCallError(L, nResults + 1, 0, MOD_LUA_CONSOLE_ID, "task results", szError, sizeof(szError))) {
         ModJsonFree(pResults);
         return DevFailure(szError);
     }
@@ -172,7 +175,7 @@ static void FinishTask(SDevTask *pTask, lua_State *L, int lStatus, int nResults)
         char szContext[32];
         SDL_snprintf(szContext, sizeof(szContext), "task %u", static_cast<unsigned>(pTask->lId));
         luaL_traceback(L, pTask->pThread, lua_tostring(pTask->pThread, -1), 0);
-        ReportLuaError("console", szContext, lua_tostring(L, -1));
+        ReportLuaError(pTask->szOwner, szContext, lua_tostring(L, -1));
         if (pTask->bKeepResult)
             pResult = DevFailure(lua_tostring(L, -1));
         lua_pop(L, 1);
@@ -208,15 +211,20 @@ static void ResumeTask(SDevTask *pTask, lua_State *pFrom)
     char szOuterMod[sizeof(g_ModLua.szCurrentModId)];
     SDL_strlcpy(szOuterMod, g_ModLua.szCurrentModId, sizeof(szOuterMod));
     const int32 lOuterModIndex = g_ModLua.lCurrentMod;
-    SDL_strlcpy(g_ModLua.szCurrentModId, "console", sizeof(g_ModLua.szCurrentModId));
-    g_ModLua.lCurrentMod = ModLuaFindModIndex("console");
+    const bool bOuterLevel = g_ModLua.bLevelScope;
+    g_ModLua.bLevelScope = pTask->bLevel;
+    SDL_strlcpy(g_ModLua.szCurrentModId, pTask->szOwner, sizeof(g_ModLua.szCurrentModId));
+    g_ModLua.lCurrentMod = ModLuaFindModIndex(pTask->szOwner);
     pTask->bRunning = true;
     pTask->bStarted = true;
     int nResults = 0;
+    ModLuaProfileEnter(g_ModLua.lCurrentMod, "dev tasks");
     LuaCallBegin();
     const int lStatus = lua_resume(pThread, pFrom, nArgs, &nResults);
     LuaCallEnd();
+    ModLuaProfileLeave();
     pTask->bRunning = false;
+    g_ModLua.bLevelScope = bOuterLevel;
     g_ModLua.lCurrentMod = lOuterModIndex;
     SDL_strlcpy(g_ModLua.szCurrentModId, szOuterMod, sizeof(g_ModLua.szCurrentModId));
     if (lStatus == LUA_YIELD) {
@@ -234,11 +242,17 @@ static uint32 StartTask(lua_State *L, int nArgs, bool bKeepResult)
         return 0;
     }
     lua_State *pThread = lua_newthread(L);
+    if (!lua_checkstack(pThread, nArgs + 1)) {
+        lua_pop(L, nArgs + 2);
+        return 0;
+    }
     pTask->lThreadRef = luaL_ref(L, LUA_REGISTRYINDEX);
     lua_xmove(L, pThread, nArgs + 1);
     pTask->pThread = pThread;
     pTask->lId = s_lNextTaskId++;
     pTask->bKeepResult = bKeepResult;
+    pTask->bLevel = g_ModLua.bLevelScope;
+    SDL_strlcpy(pTask->szOwner, bKeepResult ? MOD_LUA_CONSOLE_ID : g_ModLua.szCurrentModId, sizeof(pTask->szOwner));
     pTask->lWakeFrame = DebugServerFrame();
     const uint32 lId = pTask->lId;
     ResumeTask(pTask, L);
@@ -293,7 +307,7 @@ static bool LoadEvalChunk(lua_State *L, const char *pszCode, size_t lLength)
 SModJson *ModRuntimeEval(const char *pszCode, size_t lLength)
 {
     lua_State *L = g_ModLua.L;
-    SLuaModRecord *pConsole = L ? FindModRecord("console") : 0;
+    ModContext *pConsole = L ? FindModRecord(MOD_LUA_CONSOLE_ID) : 0;
     if (!pConsole)
         return DevFailure("the Lua runtime is not running");
     const int lTop = lua_gettop(L);
@@ -408,6 +422,8 @@ static int LuaDevTasks(lua_State *L)
         lua_setfield(L, -2, "running");
         lua_pushstring(L, Task.bKeepResult ? "eval" : "run");
         lua_setfield(L, -2, "source");
+        lua_pushstring(L, Task.szOwner);
+        lua_setfield(L, -2, "owner");
         lua_rawseti(L, -2, lIndex++);
     }
     return 1;
@@ -475,7 +491,7 @@ static int LuaDevPress(lua_State *L)
 {
     const char *pszName = luaL_checkstring(L, 1);
     const lua_Integer lFrames = SDL_max(luaL_optinteger(L, 2, 1), static_cast<lua_Integer>(1));
-    const lua_Number fValue = luaL_optnumber(L, 3, 1.0);
+    const lua_Number fValue = ModOptFinite(L, 3, 1.0);
     luaL_argcheck(L, pszName[0] && !SDL_strchr(pszName, ' ') && !SDL_strchr(pszName, '\n'), 1, "an input name without spaces");
     char szLine[128];
     SDL_snprintf(szLine, sizeof(szLine), "0 %lld %s %g", static_cast<long long>(lFrames), pszName, static_cast<double>(fValue));
@@ -1087,6 +1103,14 @@ void ModLuaDevSceneUnload()
     s_Seed.bReseed = s_Seed.bKeep;
 }
 
+void ModLuaClearDevTasks(const char *owner)
+{
+    for (auto &task : s_aTasks) {
+        if (task.lId && !task.bRunning && (owner ? !SDL_strcmp(task.szOwner, owner) : task.bLevel))
+            ReleaseTask(&task);
+    }
+}
+
 void ModLuaDevShutdown()
 {
     SwitchesOff();
@@ -1097,52 +1121,17 @@ void ModLuaDevShutdown()
     SDL_zero(s_Picture);
 }
 
-static const luaL_Reg s_aDevFunctions[] = {
-    { "frame", LuaDevFrame },
-    { "wait", LuaDevWait },
-    { "wait_until", LuaDevWaitUntil },
-    { "run", LuaDevRun },
-    { "tasks", LuaDevTasks },
-    { "cancel", LuaDevCancel },
-    { "pause", LuaDevPause },
-    { "resume", LuaDevResume },
-    { "is_paused", LuaDevIsPaused },
-    { "step", LuaDevStep },
-    { "input", LuaDevInput },
-    { "press", LuaDevPress },
-    { "key", LuaDevKey },
-    { "clear_input", LuaDevClearInput },
-    { "input_tick", LuaDevInputTick },
-    { "screenshot", LuaDevScreenshot },
-    { "pixel", LuaDevPixel },
-    { "compare", LuaDevCompare },
-    { "log", LuaDevLog },
-    { "stats", LuaDevStats },
-    { "status", LuaDevStatus },
-    { "mod_save", LuaDevModSave },
-    { "states", LuaDevStates },
-    { "save_state", LuaDevSaveState },
-    { "load_state", LuaDevLoadState },
-    { "delete_state", LuaDevDeleteState },
-    { "settings", LuaDevSettings },
-    { "set_setting", LuaDevSetSetting },
-    { "trace", LuaDevTrace },
-    { "traces", LuaDevTraces },
-    { "freeze_ai", LuaDevFreezeAi },
-    { "noclip", LuaDevNoclip },
-    { "freecam", LuaDevFreeCam },
-    { "restart_mission", LuaDevRestartMission },
-    { "seed", LuaDevSeed },
-    { "memory", LuaDevMemory },
-    { "dump", LuaDevDump },
-    { "quit", LuaDevQuit },
-    { 0, 0 }
-};
+static const luaL_Reg s_aDevFunctions[] = OBM_REG_s_aDevFunctions;
 
-void ModLuaRegisterDev(lua_State *L, SLuaModRecord *pConsole)
+void ModLuaRegisterDev(lua_State *L)
 {
-    lua_rawgeti(L, LUA_REGISTRYINDEX, pConsole->lEnvRef);
-    lua_getfield(L, -1, "obm");
     ModLuaAddNamespace(L, "dev", s_aDevFunctions);
-    lua_pop(L, 2);
+}
+
+void ModLuaSwapDevTasks(const char *id)
+{
+    auto swap = [id](auto &field) { SwapLuaOwner(field, sizeof(field), id); };
+    for (auto &t : s_aTasks)
+        if (t.lId)
+            swap(t.szOwner);
 }

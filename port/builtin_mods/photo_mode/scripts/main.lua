@@ -11,7 +11,6 @@ local STICK_TURN = 2
 local PITCH_LIMIT = 1.5
 
 local active = false
-local saved_osd = true
 local x, y, z, yaw, pitch = 0, 0, 0, 0, 0
 
 local function key(name)
@@ -27,7 +26,7 @@ local function leave()
   active = false
   obm.camera.clear_override()
   obm.time.pause(false)
-  obm.hud.set_osd_visible(saved_osd)
+  obm.resources.clear("hud.osd")
 end
 
 local function enter()
@@ -38,7 +37,6 @@ local function enter()
   x, y, z = pose.x, pose.y, pose.z
   yaw = math.atan(pose.fx, pose.fz)
   pitch = math.asin(math.max(-1, math.min(1, pose.fy)))
-  saved_osd = obm.hud.osd_visible()
   obm.hud.set_osd_visible(false)
   obm.time.pause(true)
 end
@@ -77,6 +75,5 @@ obm.on("frame", function()
   end
 end)
 
-obm.on("scene_unload", function()
-  leave()
-end)
+obm.on("scene_unload", leave)
+obm.on("shutdown", leave)

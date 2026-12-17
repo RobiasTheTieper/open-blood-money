@@ -7,6 +7,7 @@
 
 #include "engine/mods/_sdl/modluastate.h"
 #include "engine/mods/_sdl/modhooks.h"
+#include "engine/mods/_sdl/modluaswap.h"
 
 enum {
     OBJECTIVES_FIRST = 1,
@@ -20,6 +21,8 @@ enum {
 };
 
 struct SModLocaleString {
+    char owner[64];
+    int32 slot;
     char szKey[OBJECTIVES_KEY_SIZE];
     // As the table stores an entry: the flags byte, then the text.
     char aData[1 + OBJECTIVES_TEXT_SIZE];
@@ -55,7 +58,7 @@ char *PortModLocaleLookup(const char *pszKey)
     return 0;
 }
 
-static bool SetString(const char *pszKey, const char *pszText)
+static bool SetString(int32 slot, const char *pszKey, const char *pszText)
 {
     char szKey[OBJECTIVES_KEY_SIZE];
     NormalizeKey(pszKey, szKey, sizeof(szKey));
@@ -70,6 +73,8 @@ static bool SetString(const char *pszKey, const char *pszText)
         pString = &s_aStrings[s_lStringCount++];
         SDL_strlcpy(pString->szKey, szKey, sizeof(pString->szKey));
     }
+    SDL_strlcpy(pString->owner, g_ModLua.szCurrentModId, sizeof(pString->owner));
+    pString->slot = slot;
     pString->aData[0] = OBJECTIVES_MASK_TEXT;
     SDL_strlcpy(pString->aData + 1, pszText, sizeof(pString->aData) - 1);
     return true;
@@ -95,13 +100,13 @@ static int LuaMissionAddObjective(lua_State *L)
         char szKey[OBJECTIVES_KEY_SIZE];
         bool bOk = true;
         SDL_snprintf(szKey, sizeof(szKey), "/%s/MissionObjectives/%d/Objective", pszLevel, i);
-        bOk = bOk && SetString(szKey, pszText);
+        bOk = bOk && SetString(i, szKey, pszText);
         SDL_snprintf(szKey, sizeof(szKey), "/%s/MissionObjectives/%d/ObjectiveDetail", pszLevel, i);
-        bOk = bOk && SetString(szKey, pszText);
+        bOk = bOk && SetString(i, szKey, pszText);
         // The Type key makes the objective exist; T counts it among the
         // mission's targets (GetNumberOfTargetObjectives), O as optional.
         SDL_snprintf(szKey, sizeof(szKey), "/%s/MissionObjectives/%d/Type", pszLevel, i);
-        bOk = bOk && SetString(szKey, bTarget ? "T" : "O");
+        bOk = bOk && SetString(i, szKey, bTarget ? "T" : "O");
         if (!bOk || !pLevel->ObjectiveExists(i, true))
             break;
         pLevel->UnHideObjective(i);
@@ -115,16 +120,36 @@ static int LuaMissionAddObjective(lua_State *L)
     return 1;
 }
 
+void ModLuaReleaseObjectives(const char *id, bool swap)
+{
+    auto game = HM3Game();
+    auto level = game ? game->GetLevelControl() : nullptr;
+    bool cleared[OBJECTIVES_LAST + 1] = {};
+    for (int i = s_lStringCount - 1; i >= 0; --i) {
+        auto &item = s_aStrings[i];
+        if (swap) {
+            SwapLuaOwner(item.owner, sizeof(item.owner), id);
+            continue;
+        }
+        if (SDL_strcmp(item.owner, id))
+            continue;
+        if (level && !cleared[item.slot]) {
+            cleared[item.slot] = true;
+            level->ClearChangedObjectiveText(item.slot);
+            level->ClearChangedObjectivePath(item.slot);
+            level->UnCompleteObjective(item.slot);
+        }
+        item = s_aStrings[--s_lStringCount];
+    }
+}
+
 void ModLuaObjectivesReset()
 {
     SDL_zeroa(s_aStrings);
     s_lStringCount = 0;
 }
 
-static const luaL_Reg s_aObmMissionObjectiveFunctions[] = {
-    { "add_objective", LuaMissionAddObjective },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmMissionObjectiveFunctions[] = OBM_REG_s_aObmMissionObjectiveFunctions;
 
 void ModLuaRegisterObjectives(lua_State *L)
 {

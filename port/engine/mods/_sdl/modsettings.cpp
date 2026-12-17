@@ -401,14 +401,10 @@ bool ModManagerSettingSetNumber(int32 lModIndex, int32 lSettingIndex, double dVa
     return true;
 }
 
-// A built-in mod's action setting carries a "preset": the values it gives
-// built-in mods' settings ({ mod id: { key: value } }). Pressing it applies
-// them once; the player can change any of them after. Read from mod.json
-// again, as it happens only on a player's press.
+// Apply the preset once on a player's press. Any installed package can
+// supply a preset or be named in one, regardless of its install folder.
 static bool ApplyActionPreset(const SModInfo *pMod, const SModSettingDef *pDef)
 {
-    if (!pMod->bBuiltin)
-        return false;
     SModPackage *pPackage = ModPackageOpen(pMod->szPath);
     if (!pPackage)
         return false;
@@ -431,7 +427,7 @@ static bool ApplyActionPreset(const SModInfo *pMod, const SModSettingDef *pDef)
         const char *pszModId = pPreset->pMembers[m].pszKey;
         const SModJson *pValues = pPreset->pMembers[m].pValue;
         const int32 lTarget = FindModIndex(pszModId);
-        if (lTarget < 0 || !s_Mods.aMods[lTarget].bBuiltin || pValues->eType != MOD_JSON_OBJECT)
+        if (lTarget < 0 || s_Mods.aMods[lTarget].bError || pValues->eType != MOD_JSON_OBJECT)
             continue;
         for (uint32 v = 0; v < pValues->lCount; v++) {
             const char *pszKey = pValues->pMembers[v].pszKey;

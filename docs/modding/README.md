@@ -12,7 +12,9 @@ Several features of the port are mods written against the same API. The live rat
 | [Built-in Mods](builtin.md) | The seven mods the port ships, their settings and bindings, and how they differ from user mods |
 | [The Manifest](manifest.md) | `mod.json`: the id and card, the entry script, dependencies and conflicts, settings, key bindings, gamemodes and custom levels |
 | [Assets and Models](assets.md) | Replacing textures, sounds and disc files, and adding or replacing `.glb` models |
-| [The Lua Runtime](lua.md) | Events and the order they run in, the sandbox, instruction and memory budgets, errors, limits, API versions and the security model |
+| [The Lua Runtime](lua.md) | Events and the order they run in, the sandbox, instruction and memory budgets, errors, limits and the trust model |
+| [Lua mod framework](framework.md) | Gameplay helpers, communication between mods, resource ownership, scheduling, queries and diagnostics |
+| [Function index](functions.md) | Searchable signatures generated from the LuaLS annotations |
 | [API Reference](api.md) | Every table and function of `obm`, from `obm.world` and `obm.player` to `obm.hud`, `obm.ui`, `obm.debug` and `obm.net` |
 | [Console, Testing and Hotkeys](tools.md) | The F12 console, test runs from a working folder, environment variables, hotkeys and community contracts |
 | [Example Mods](examples.md) | The 20 example mods in [`port/mods/examples/`](../../port/mods/examples/) and what each shows |
@@ -136,7 +138,13 @@ The code is in `port/engine/mods/_sdl/`. The game reaches it through the functio
 | `modactivation.cpp` | Checks dependencies, conflicts, toggles and activation order |
 | `modsettings.cpp` | Parses and persists settings, load order and input bindings |
 | `modvfs.cpp` | Resolves file overrides and caches streamed data |
-| `modlua.cpp` | The Lua runtime: sandbox, `obm` table, events, the runtime systems behind the API (patrols, projectiles, ghosts, lights, actions), the `.c` script bridge and the F12 console |
+| `modlua.cpp` | VM startup, frame updates, scene transitions and shutdown |
+| `modluacontext.h`, `modluaenvironment.cpp`, `modluavm.cpp` | Per-mod state, imports, loading, protected calls, profiling and the instruction budget |
+| `modluadispatch.cpp`, `modluaevents.cpp`, `modluatask.cpp` | Subscription order and cleanup, engine observations and cooperative tasks |
+| `modluaresources.cpp`, `modluaplatform.cpp` | Owner cleanup, diagnostics, discovery and version queries |
+| `modluastorage.cpp`, `modluajson.cpp`, `modluarefs.cpp` | Persistent data, JSON conversion and engine references |
+| `modluascripts.cpp`, `modluaconsole.cpp`, `modluadev.cpp` | Script bridge, F12 and developer tools |
+| `lua/standard.lua` | Helpers embedded in each in-game environment by CMake |
 | `modluagame.cpp` | Bindings, gamepad and mouse input, pausing, debug overlay tabs, cheats, quick save, movies, highlights and the other helpers the built-in mods are made of |
 | `modluaworld.cpp`, `modluapresentation.cpp` | World queries, cameras and presentation |
 | `modluagameplay.cpp`, `modluaequipment.cpp` | Gameplay and equipment bindings |

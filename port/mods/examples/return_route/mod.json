@@ -1,0 +1,7 @@
+{
+  "id": "openblood.return_route",
+  "name": "Return Route",
+  "category": "gameplay",
+  "description": "A timed walk from the mission start and back. Reach ten metres away, then return to the start marker.",
+  "entry": {"lua": "scripts/main.lua"}
+}

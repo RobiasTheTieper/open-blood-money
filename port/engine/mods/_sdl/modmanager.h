@@ -132,6 +132,8 @@ struct SModInfo {
     char szGamemodeSubtitle[160];
     char szGamemodeStartScene[96];
     char aszDependencies[MOD_MAX_REFS][64];
+    int32 lAfterCount, lBeforeCount, lOptionalCount;
+    char aszAfter[MOD_MAX_REFS][64], aszBefore[MOD_MAX_REFS][64], aszOptional[MOD_MAX_REFS][64];
     int32 lDependencyCount;
     char aszConflicts[MOD_MAX_REFS][64];
     int32 lConflictCount;
@@ -254,6 +256,7 @@ void ModManagerModsFolder(char *pszPath, size_t lSize);
 const char *ModCategoryName(EModCategory eCategory);
 
 // Mod VFS overlay lookups across active mods (the last in activation order wins).
+SDL_IOStream *ModVfsStream(const char *path);
 bool ModVfsExists(const char *pszRelativePath);
 bool ModVfsSize(const char *pszRelativePath, size_t *plSize);
 void *ModVfsReadFile(const char *pszRelativePath, size_t *plSize);
@@ -274,8 +277,7 @@ bool ModManagerSettingSetBool(int32 lModIndex, int32 lSettingIndex, bool bValue)
 bool ModManagerSettingSetNumber(int32 lModIndex, int32 lSettingIndex, double dValue);
 bool ModManagerSettingSetChoice(int32 lModIndex, int32 lSettingIndex, int32 lChoice);
 bool ModManagerSettingSetString(int32 lModIndex, int32 lSettingIndex, const char *pszValue);
-// Presses an action setting: a built-in mod's action sets the values its
-// "preset" gives other built-in mods' settings ({ mod id: { key: value } }).
+// An action preset can update settings in any installed package.
 bool ModManagerSettingActivate(int32 lModIndex, int32 lSettingIndex);
 bool ModManagerActivateByKey(const char *pszModId, const char *pszKey);
 const SModSettingDef *ModManagerFindSetting(const char *pszModId, const char *pszKey);

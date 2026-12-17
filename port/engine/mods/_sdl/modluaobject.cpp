@@ -64,6 +64,43 @@ static ZGROUP *GroupOf(ZBaseGeom *pBase)
     return static_cast<ZGROUP *>(pBase->m_pExtraGeom);
 }
 
+// A ref can be reused after the engine's generation counter wraps. Only
+// allocate identities for objects actually exposed to Lua, and retire them
+// at free time, before a queued removal notification reaches any script.
+namespace {
+struct Identity {
+    REF ref;
+    lua_Integer serial;
+    Identity *next;
+};
+Identity *identities[4096];
+lua_Integer lastIdentity;
+Identity **FindIdentity(REF ref)
+{
+    auto link = &identities[ref % SDL_arraysize(identities)];
+    while (*link && (*link)->ref != ref)
+        link = &(*link)->next;
+    return link;
+}
+}
+void ModLuaRetireEntity(REF ref)
+{
+    if (ref) {
+        Identity **link = FindIdentity(ref);
+        auto item = *link;
+        if (item) {
+            *link = item->next;
+            SDL_free(item);
+        }
+        return;
+    }
+    for (auto &bucket : identities)
+        while (bucket) {
+            auto item = bucket;
+            bucket = item->next;
+            SDL_free(item);
+        }
+}
 static int LuaWorldObject(lua_State *L)
 {
     ZBaseGeom *pBase = ArgBaseGeom(L, 1);
@@ -80,7 +117,17 @@ static int LuaWorldObject(lua_State *L)
     const float vMin[3] = { vCen[0] - vSize[0], vCen[1] - vSize[1], vCen[2] - vSize[2] };
     const float vMax[3] = { vCen[0] + vSize[0], vCen[1] + vSize[1], vCen[2] + vSize[2] };
     const uint32 lControl = pBase->Control();
-    lua_createtable(L, 0, 20);
+    auto &slot = *FindIdentity(pBase->GetRef());
+    if (!slot) {
+        slot = static_cast<Identity *>(SDL_malloc(sizeof(Identity)));
+        if (!slot)
+            return luaL_error(L, "cannot allocate object identity");
+        *slot = { pBase->GetRef(), ++lastIdentity, nullptr };
+    }
+    auto identity = slot->serial;
+    lua_createtable(L, 0, 21);
+    lua_pushinteger(L, identity);
+    lua_setfield(L, -2, "identity");
     lua_pushinteger(L, static_cast<lua_Integer>(pBase->GetRef()));
     lua_setfield(L, -2, "ref");
     lua_pushstring(L, pBase->Name());
@@ -823,10 +870,25 @@ static int LuaWorldProps(lua_State *L)
     return 1;
 }
 
+// A null descriptor inside an observation denotes the derived world
+// position. It changes when an ancestor moves, even with no local edit.
+static bool PushObserved(lua_State *L, ZGEOM *object, const SModProperty *property)
+{
+    if (property)
+        return PushPropertyValue(L, object, property);
+    float p[3] = {};
+    object->GetRootPoint(p);
+    PushVector(L, p, 3);
+    return true;
+}
 static int LuaWorldGetProp(lua_State *L)
 {
     ZGEOM *pGeom = ArgObject(L, 1);
     const char *pszName = luaL_checkstring(L, 2);
+    if (pGeom && !SDL_strcmp(pszName, "$position")) {
+        PushObserved(L, pGeom, nullptr);
+        return 1;
+    }
     const SModProperty *pProp = pGeom ? FindNamedProperty(pGeom, pszName) : 0;
     if (!pProp) {
         lua_pushnil(L);
@@ -841,6 +903,113 @@ static int LuaWorldGetProp(lua_State *L)
     return 1;
 }
 
+// A property descriptor is immutable. Resolve it once, share the cached
+// snapshot across listeners and never hold a pointer to a scene object.
+namespace {
+struct Observation {
+    REF ref;
+    const SModProperty *property;
+    const ZPropertyInfo *type;
+    int count, value;
+};
+Observation observations[256];
+
+bool SameValue(lua_State *L)
+{
+    if (lua_rawequal(L, -1, -2))
+        return true;
+    if (!lua_istable(L, -1) || !lua_istable(L, -2))
+        return false;
+    auto n = lua_rawlen(L, -1);
+    if (n != lua_rawlen(L, -2))
+        return false;
+    for (size_t i = 1; i <= n; ++i) {
+        lua_rawgeti(L, -2, i);
+        lua_rawgeti(L, -2, i);
+        bool match = lua_rawequal(L, -1, -2);
+        lua_pop(L, 2);
+        if (!match)
+            return false;
+    }
+    return true;
+}
+void Forget(lua_State *L, Observation &watch)
+{
+    if (watch.count)
+        luaL_unref(L, LUA_REGISTRYINDEX, watch.value);
+    watch = {};
+}
+void ObserveValue(lua_State *L, Observation &watch, ZGEOM *object, bool notify)
+{
+    if (!object || watch.type != &object->GetProperties() || !PushObserved(L, object, watch.property)) {
+        Forget(L, watch);
+        return;
+    }
+    lua_rawgeti(L, LUA_REGISTRYINDEX, watch.value);
+    const bool match = SameValue(L);
+    lua_pop(L, 1);
+    if (match) {
+        lua_pop(L, 1);
+        return;
+    }
+    luaL_unref(L, LUA_REGISTRYINDEX, watch.value);
+    watch.value = luaL_ref(L, LUA_REGISTRYINDEX);
+    if (notify) {
+        lua_pushinteger(L, watch.ref);
+        lua_pushstring(L, watch.property ? watch.property->pszName : "$position");
+        lua_pushliteral(L, "engine");
+        FireEvent("property_changed", 3, nullptr, L);
+    }
+}
+} // namespace
+
+int ModLuaObserve(lua_State *L)
+{
+    auto object = ArgObject(L, 1);
+    auto name = luaL_checkstring(L, 2);
+    auto property = object ? FindNamedProperty(object, name) : nullptr;
+    if (!object || (!property && SDL_strcmp(name, "$position")))
+        return 0;
+    auto ref = object->GetRef();
+    Observation *empty = nullptr;
+    bool add = lua_toboolean(L, 3);
+    for (auto &watch : observations) {
+        if (!watch.count)
+            empty = &watch;
+        else if (watch.ref == ref && watch.property == property) {
+            watch.count += add ? 1 : -1;
+            if (!watch.count) {
+                luaL_unref(L, LUA_REGISTRYINDEX, watch.value);
+                watch = {};
+            }
+            lua_pushstring(L, property ? property->pszName : "$position");
+            return 1;
+        }
+    }
+    if (!add || !empty || !PushObserved(L, object, property))
+        return 0;
+    *empty = { ref, property, &object->GetProperties(), 1, luaL_ref(L, LUA_REGISTRYINDEX) };
+    lua_pushstring(L, property ? property->pszName : "$position");
+    return 1;
+}
+
+void ModLuaPropertiesFrame()
+{
+    auto L = g_ModLua.L;
+    for (auto &watch : observations) {
+        if (!watch.count)
+            continue;
+        auto base = ModRefToBaseGeom(watch.ref);
+        ObserveValue(L, watch, base ? base->m_pExtraGeom : nullptr, true);
+    }
+}
+
+void ModLuaPropertiesReset()
+{
+    for (auto &watch : observations)
+        Forget(g_ModLua.L, watch);
+}
+
 static int LuaWorldSetProp(lua_State *L)
 {
     ZGEOM *pGeom = ArgObject(L, 1);
@@ -852,6 +1021,15 @@ static int LuaWorldSetProp(lua_State *L)
         pszError = "the property cannot be set";
     if (!pszError)
         pszError = SetPropertyValue(L, pGeom, pProp, 3);
+    if (!pszError && ModLuaHasListeners("property_changed")) {
+        for (auto &watch : observations)
+            if (watch.count && watch.ref == pGeom->GetRef() && watch.property == pProp)
+                ObserveValue(L, watch, pGeom, false);
+        lua_pushvalue(L, 1);
+        lua_pushstring(L, pszName);
+        lua_pushstring(L, g_ModLua.szCurrentModId);
+        FireEvent("property_changed", 3, nullptr, L);
+    }
     lua_pushboolean(L, pszError ? 0 : 1);
     if (!pszError)
         return 1;
@@ -859,16 +1037,7 @@ static int LuaWorldSetProp(lua_State *L)
     return 2;
 }
 
-static const luaL_Reg s_aObmObjectFunctions[] = {
-    { "object", LuaWorldObject },
-    { "root", LuaWorldRoot },
-    { "children", LuaWorldChildren },
-    { "scene_path", LuaWorldScenePath },
-    { "props", LuaWorldProps },
-    { "get_prop", LuaWorldGetProp },
-    { "set_prop", LuaWorldSetProp },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmObjectFunctions[] = OBM_REG_s_aObmObjectFunctions;
 
 void ModLuaRegisterObject(lua_State *L)
 {

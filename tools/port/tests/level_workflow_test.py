@@ -381,8 +381,59 @@ callbacks.actor_killed(12)
 assert(slots[1] and m.exits_shown and m:remaining()==0)
 callbacks.frame(0.25)
 assert(slots[2] and slots[3] and not slots[4] and completed==1)
-callbacks.mission_outcome("complete","done")
+callbacks.mission_ended("complete","done")
 assert(#sounds==2 and #lines==4)
+"""
+        subprocess.run([LIBRARY_TEST], input=harness, text=True, check=True)
+
+    @unittest.skipUnless(LIBRARY_TEST, "build openblood_mod_libraries_test")
+    def test_mission_errors_are_recoverable(self):
+        harness = r"""
+local callbacks, wins, attempts = {}, 0, 0
+local function noop() end
+local obm = {
+  on=function(name, fn) callbacks[name]=fn end, log=noop, warn=error,
+  scripts={on_message=noop, send=noop},
+  world={actor=function() return {} end, actors=function() return {{ref=11,name="First"}} end, ref=noop},
+  api={Silevelcontrol__Settargetnum=noop, Silevelcontrol__Remove_Existing_Eventcam=noop},
+  mission={complete_objective=noop, complete=function() wins=wins+1 end}
+}
+register_libraries(obm)
+local m=obm.mission.define{targets={"First"},on={exit=function(m)
+    attempts=attempts+1
+    m:exit_used("recursive")
+    if attempts==1 then error("failed exit") end
+end}}
+assert(obm.mission.validate(m.def,true) and not m.started)
+callbacks.scene_loaded()
+callbacks.actor_killed(11)
+assert(not pcall(m.exit_used,m,"exit"))
+assert(m.state=="active" and not m.escaped and wins==0)
+m:exit_used("retry")
+m:exit_used("again")
+assert(m.escaped and m.ended and m.state=="complete" and attempts==2 and wins==1)
+for _,def in ipairs({{targets={"First","first"}},{targets={"missing"}},{targets={{}}},{targets={-1}},
+                     {exit={show="nevr"}},{exit={radius=-3}},
+                     {optional={{type="no_witneses"}}},{optional={{}}}}) do
+    local ok,reason=obm.mission.validate(def,true)
+    assert(not ok and type(reason)=="string")
+    local bad=obm.mission.define(def)
+    assert(not pcall(bad.start,bad) and not bad.started)
+end
+m=obm.mission.define{targets={"First"}}
+callbacks.scene_loaded()
+callbacks.mission_ended("fail","test")
+callbacks.actor_killed(11)
+callbacks.mission_ended("complete")
+m:show_exits()
+assert(m.ended and m.state=="failed" and m:remaining()==1 and not m.exits_shown)
+obm.scripts.send=function() return false end
+m=obm.mission.define{exit={cutsequence=4}}
+callbacks.scene_loaded()
+assert(not pcall(m.exit_used,m,"exit") and m.state=="active" and not m.escaped)
+obm.scripts.send=function() return true end
+m:exit_used("retry")
+assert(m.escaped and m.state=="escaped" and not m.ended)
 """
         subprocess.run([LIBRARY_TEST], input=harness, text=True, check=True)
 
@@ -451,7 +502,7 @@ events.frame(1)
 assert(m.ended and failures==1)
 events.scene_loaded()
 active="other"
-events.mission_outcome("failed","elsewhere")
+events.mission_ended("failed","elsewhere")
 events.frame(2)
 events.actor_killed(1)
 assert(not m.ended and m.time==0 and m:remaining()==1)

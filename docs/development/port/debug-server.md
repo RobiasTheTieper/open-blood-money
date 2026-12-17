@@ -75,7 +75,7 @@ obm.dev.resume()
 return { before = before, after = after, shot = shot }
 ```
 
-`obm.dev.run(fn)` starts a script that carries on after the request has replied, for example one that logs 47's position every second; `obm.dev.tasks()` and `obm.dev.cancel(id)` manage them. The F12 console has `obm.dev` too, without `pause` and `step` unless the server is on. With `--debug-server` the Lua state starts even with `--no-mods`.
+`obm.dev.run(fn)` starts a script that carries on after the request has replied, for example one that logs 47's position every second; `obm.dev.tasks()` and `obm.dev.cancel(id)` manage them. The F12 console and all in-game mods have `obm.dev` too. Pausing and stepping the server require `--debug-server`. With `--debug-server` the Lua state starts even with `--no-mods`.
 
 ## Examples
 

@@ -1,5 +1,6 @@
-#include "engine/mods/_sdl/modluastate.h"
+#include "engine/mods/_sdl/modluavalues.h"
 #include "engine/mods/_sdl/modworld.h"
+#include "engine/mods/_sdl/modluaswap.h"
 #include "engine/collision/old/zcollisionbaseold.h"
 #include "engine/collision/old/zcollisionboxold.h"
 #include "engine/eventsbase/checkvisible.h"
@@ -31,37 +32,6 @@ static ZHM3Actor *NavActor(lua_State *L, int lArg)
 static bool NavReady()
 {
     return g_pEngineData && g_pEngineData->m_pRoot && g_pEngineData->m_pPathfinder4Data;
-}
-
-static void NavCheckPoint(lua_State *L, int lArg, float *vOut)
-{
-    vOut[0] = static_cast<float>(ModCheckFinite(L, lArg));
-    vOut[1] = static_cast<float>(ModCheckFinite(L, lArg + 1));
-    vOut[2] = static_cast<float>(ModCheckFinite(L, lArg + 2));
-}
-
-static void SetNumberField(lua_State *L, const char *pszKey, lua_Number fValue)
-{
-    lua_pushnumber(L, fValue);
-    lua_setfield(L, -2, pszKey);
-}
-
-static void SetIntegerField(lua_State *L, const char *pszKey, lua_Integer lValue)
-{
-    lua_pushinteger(L, lValue);
-    lua_setfield(L, -2, pszKey);
-}
-
-static void SetBoolField(lua_State *L, const char *pszKey, bool bValue)
-{
-    lua_pushboolean(L, bValue ? 1 : 0);
-    lua_setfield(L, -2, pszKey);
-}
-
-static void SetStringField(lua_State *L, const char *pszKey, const char *pszValue)
-{
-    lua_pushstring(L, pszValue);
-    lua_setfield(L, -2, pszKey);
 }
 
 static const char *ActorStateName(ZHM3Actor *pActor)
@@ -174,7 +144,7 @@ static int LuaAiGoTo(lua_State *L)
 {
     ZHM3Actor *pActor = NavActor(L, 1);
     float vTo[3];
-    NavCheckPoint(L, 2, vTo);
+    ModCheckPoint(L, 2, vTo);
     const bool bRun = lua_toboolean(L, 5) != 0;
     if (!pActor || !NavReady() || pActor->IsDead() || pActor->GetActorState() != ZActor::ACTORSTATE_AWAKE ||
         !pActor->GetBoid() || ModLuaActorLocked(pActor->GetRef(), true)) {
@@ -268,12 +238,157 @@ static void MapNavLocation(PF4::ZInterface *pPathfinder, const float *vPos, PF4:
 
 static float s_avPathPoints[NAV_MAX_PATH_POINTS][3];
 
+namespace {
+struct NavBlock {
+    PF4::ZDynamicObstacle *shape;
+    PF4::ZInterface *mesh;
+    lua_Integer id;
+    char owner[64];
+};
+NavBlock blocks[128];
+// Affect searches without overwriting links changed by mission scripts.
+// Sorted by priority then registration. A later rule only replaces selected bits.
+struct LinkGate {
+    float lo[3], hi[3];
+    unsigned mask;
+    bool open;
+    double priority;
+    lua_Integer id;
+    char owner[64];
+};
+LinkGate gates[128];
+int gateCount;
+void EraseGate(int index)
+{
+    --gateCount;
+    for (int i = index; i < gateCount; ++i)
+        gates[i] = gates[i + 1];
+}
+lua_Integer nextBlock;
+void RemoveBlock(NavBlock &slot)
+{
+    if (NavReady() && slot.mesh == g_pEngineData->m_pPathfinder4Data)
+        slot.mesh->RemoveObstacle(slot.shape);
+    delete slot.shape;
+    slot = {};
+}
+}
+void ModLuaReleaseObstacles(const char *owner, bool swap)
+{
+    for (int i = gateCount - 1; i >= 0; i--) {
+        auto &slot = gates[i];
+        if (swap)
+            SwapLuaOwner(slot.owner, sizeof(slot.owner), owner);
+        else if (!owner || !SDL_strcmp(slot.owner, owner))
+            EraseGate(i);
+    }
+    for (auto &slot : blocks) {
+        if (!slot.shape)
+            continue;
+        if (swap)
+            SwapLuaOwner(slot.owner, sizeof(slot.owner), owner);
+        else if (!owner || !SDL_strcmp(slot.owner, owner))
+            RemoveBlock(slot);
+    }
+}
+namespace PF4RunTime {
+unsigned ModLinkMask(unsigned current, float x, float y, float z)
+{
+    for (int i = 0; i < gateCount; i++) {
+        const LinkGate &g = gates[i];
+        if (x >= g.lo[0] && y >= g.lo[1] && z >= g.lo[2] && x <= g.hi[0] && y <= g.hi[1] && z <= g.hi[2])
+            current = g.open ? (current | g.mask) : (current & ~g.mask);
+    }
+    return current;
+}
+}
+
+static int LuaNavGate(lua_State *L)
+{
+    auto id = luaL_optinteger(L, 1, 0);
+    if (id) {
+        for (int i = 0; i < gateCount; i++)
+            if (gates[i].id == id) {
+                EraseGate(i);
+                lua_pushboolean(L, true);
+                return 1;
+            }
+        return 0;
+    }
+    LinkGate gate = {};
+    ModCheckPoint(L, 2, gate.lo);
+    ModCheckPoint(L, 5, gate.hi);
+    for (int i = 0; i < 3; i++)
+        luaL_argcheck(L, gate.lo[i] <= gate.hi[i], 2, "expected ordered bounds");
+    luaL_checktype(L, 8, LUA_TBOOLEAN);
+    gate.open = lua_toboolean(L, 8);
+    auto mask = luaL_optinteger(L, 9, 0xffffffff);
+    luaL_argcheck(L, mask > 0 && mask <= 0xffffffff, 9, "expected nonzero 32-bit mask");
+    gate.mask = static_cast<unsigned>(mask);
+    gate.priority = ModOptFinite(L, 10, 0);
+    if (!NavReady() || gateCount == int(SDL_arraysize(gates)))
+        return 0;
+    gate.id = ++nextBlock;
+    SDL_strlcpy(gate.owner, g_ModLua.szCurrentModId, sizeof(gate.owner));
+    int pos = gateCount++;
+    while (pos && gates[pos - 1].priority > gate.priority) {
+        gates[pos] = gates[pos - 1];
+        --pos;
+    }
+    gates[pos] = gate;
+    lua_pushinteger(L, gate.id);
+    return 1;
+}
+
+static int LuaNavBlock(lua_State *L)
+{
+    const auto id = luaL_optinteger(L, 1, 0);
+    NavBlock *slot = nullptr;
+    for (auto &entry : blocks)
+        if (entry.id == id) {
+            slot = &entry;
+            break;
+        }
+    if (!slot)
+        return 0;
+    if (id && lua_isnoneornil(L, 2)) {
+        RemoveBlock(*slot);
+        lua_pushboolean(L, true);
+        return 1;
+    }
+    float p[3];
+    ModCheckPoint(L, 2, p);
+    float radius = static_cast<float>(ModOptFinite(L, 5, 0));
+    luaL_argcheck(L, id || (radius > 0 && radius < 1e10f), 5, "expected positive obstacle size");
+    if (!NavReady())
+        return 0;
+    auto mesh = g_pEngineData->m_pPathfinder4Data;
+    PF4::ZLocation location;
+    if (!mesh->MapValidLocation(p, location) || location.Component() < 0)
+        return 0;
+    if (!id) {
+        const float extents[] = { radius, radius, radius };
+        slot->shape = new PF4::ZDynamicObstacle(extents, 1);
+        slot->shape->m_Dir[0] = 1;
+        slot->shape->m_Dir[1] = 0;
+        slot->mesh = mesh;
+        slot->id = ++nextBlock;
+        SDL_strlcpy(slot->owner, g_ModLua.szCurrentModId, sizeof(slot->owner));
+        mesh->AddObstacle(slot->shape, location);
+    } else if (slot->mesh == mesh)
+        mesh->MoveObstacle(slot->shape, location);
+    else
+        return 0;
+    lua_pushinteger(L, slot->id);
+    return 1;
+}
+
 static int LuaWorldPath(lua_State *L)
 {
     float vFrom[3];
     float vTo[3];
-    NavCheckPoint(L, 1, vFrom);
-    NavCheckPoint(L, 4, vTo);
+    ModCheckPoint(L, 1, vFrom);
+    ModCheckPoint(L, 4, vTo);
     if (!NavReady()) {
         lua_pushnil(L);
         return 1;
@@ -293,6 +408,17 @@ static int LuaWorldPath(lua_State *L)
     Request.m_Dest = &To;
     Request.m_Path = &Path;
     Request.m_IgnoreReservation = true;
+    if (!lua_isnoneornil(L, 7)) {
+        luaL_checktype(L, 7, LUA_TTABLE);
+        lua_getfield(L, 7, "keymask");
+        Request.m_ActorKeymask = static_cast<unsigned>(luaL_optinteger(L, -1, 0xffffffff));
+        lua_getfield(L, 7, "respect_reservations");
+        Request.m_IgnoreReservation = !lua_toboolean(L, -1);
+        lua_getfield(L, 7, "stopping_distance");
+        Request.m_StoppingDistance = static_cast<float>(ModOptFinite(L, -1, 0));
+        luaL_argcheck(L, Request.m_StoppingDistance >= 0, 7, "negative stopping distance");
+        lua_pop(L, 3);
+    }
     const bool bFound = pPathfinder->FindPath(&Request);
     if (!bFound || !Path.GetBuffer() || Path.GetSize() <= 0) {
         pPathfinder->FreePath(&Path);
@@ -366,7 +492,7 @@ static int LuaWorldRooms(lua_State *L)
 static int LuaWorldRoomAt(lua_State *L)
 {
     float vPos[3];
-    NavCheckPoint(L, 1, vPos);
+    ModCheckPoint(L, 1, vPos);
     if (!g_pEngineData || !g_pEngineData->m_pRoot || !ZCollisionBase::s_pCollisionBase) {
         lua_pushnil(L);
         return 1;
@@ -409,7 +535,7 @@ static int LuaWorldGroundHeight(lua_State *L)
 static int LuaWorldActorsNear(lua_State *L)
 {
     float vPos[3];
-    NavCheckPoint(L, 1, vPos);
+    ModCheckPoint(L, 1, vPos);
     const float fRadius = static_cast<float>(ModCheckFinite(L, 4));
     REF arActors[NAV_MAX_ACTORS];
     float afDist[NAV_MAX_ACTORS];
@@ -446,24 +572,9 @@ static int LuaWorldActorsNear(lua_State *L)
     return 1;
 }
 
-static const luaL_Reg s_aNavAiFunctions[] = {
-    { "state", LuaAiState },
-    { "can_see", LuaAiCanSee },
-    { "go_to", LuaAiGoTo },
-    { "stop", LuaAiStop },
-    { "alert", LuaAiAlert },
-    { "knock_out", LuaAiKnockOut },
-    { 0, 0 }
-};
+static const luaL_Reg s_aNavAiFunctions[] = OBM_REG_s_aNavAiFunctions;
 
-static const luaL_Reg s_aNavWorldFunctions[] = {
-    { "path", LuaWorldPath },
-    { "rooms", LuaWorldRooms },
-    { "room_at", LuaWorldRoomAt },
-    { "ground_height", LuaWorldGroundHeight },
-    { "actors_near", LuaWorldActorsNear },
-    { 0, 0 }
-};
+static const luaL_Reg s_aNavWorldFunctions[] = OBM_REG_s_aNavWorldFunctions;
 
 void ModLuaRegisterNav(lua_State *L)
 {

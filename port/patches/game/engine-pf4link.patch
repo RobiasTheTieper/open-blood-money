@@ -1,0 +1,15 @@
+--- a/engine/pathfinder4/pf4runtime.cpp
++++ b/engine/pathfinder4/pf4runtime.cpp
+@@ -1596,7 +1596,11 @@
+                 float cost = fNodeCost + pLink->m_fCost;
+                 float goal = (kEndPos - m_pNodes[iDestNode].m_kPos).Length();
+                 int iLink = pLink - m_pLinks;
+-                if ((pLink->m_iKeyMask & iActorKeymask) == 0)
++                extern unsigned ModLinkMask(unsigned, float, float, float);
++                const unsigned mask = ModLinkMask(pLink->m_iKeyMask,
++                    m_pNodes[iDestNode].m_kPos.x, m_pNodes[iDestNode].m_fHeight,
++                    m_pNodes[iDestNode].m_kPos.y);
++                if ((mask & iActorKeymask) == 0)
+                     continue;
+                 switch (pLink->m_Type) {
+                 case eExit:

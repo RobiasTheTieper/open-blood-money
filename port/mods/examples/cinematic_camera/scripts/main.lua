@@ -43,10 +43,10 @@ obm.on("frame", function(dt)
     obm.mission.show_info("CAMERA: " .. MODES[state.mode], false)
   end
 
-  if state.killcam_timer > 0 and state.killcam_pos then
+  local k = state.killcam_pos
+  if state.killcam_timer > 0 and k then
     state.killcam_timer = state.killcam_timer - d
     state.killcam_angle = state.killcam_angle + d * 1.65
-    local k = state.killcam_pos
     local r = 210.0
     local cx = k.x + math.cos(state.killcam_angle) * r
     local cy = k.y + 55.0

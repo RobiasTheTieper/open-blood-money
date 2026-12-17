@@ -4,16 +4,23 @@ When the port runs a mod's scripts, what a script may do, and what happens when 
 
 ## Lifecycle and event order
 
-`obm.on(event, fn)` registers a listener, and `obm.off(event, fn)` removes it. Use `obm.on("*", fn)` to receive the event name followed by its usual arguments. This includes per-frame events.
+`obm.on(event, fn [, options])` returns a subscription. Remove it with `subscription:disconnect()` or `obm.off(event, fn)`. Use `obm.once` for one delivery. Use `obm.on("*", fn)` to receive the event name followed by its usual arguments. This includes per-frame events.
 
 | Event | Arguments | When |
 | --- | --- | --- |
-| `init` | none | After every active mod's entry file has run, at startup and after each reload |
+| `init` | none | After this mod's entry returns, before its dependents run |
+| `mod_loaded`, `mod_failed`, `mod_reloaded` | package ID | Initial load, failed attempt or committed reload |
+| `property_changed` | ref, property name, writer ID | After `world.set_prop` succeeds, or with writer `"engine"` for changes detected on a field registered with `world.watch`. |
+| `entity_removed` | ref | A scene node was removed. Its ref can already be invalid. |
+| `animation_ended` | sequence ID, interrupted | An engine clip ended. Use the clip callbacks for per-actor handling. |
+| `collision` | ref, other ref, x, y, z | The physics update reported a rigid-body contact. |
+| `audio_complete` | emitter ID | The mixer reached the end of a voice or its stop fade. |
+| `mission_ended` | outcome, reason | After `mission_outcome` when the stock result is accepted |
 | `shutdown` | none | Before the Lua state is closed, at exit and at the start of each reload |
 | `hot_reload` | scene name | After a reload (F6, `obm.reload()` or the console button), when a scene is loaded, before `scene_loaded` |
 | `scene_loaded` | scene name | The first frame a scene is loaded: menus, the Hideout and missions alike |
 | `inventory_ready` | scene name | Once the mission player has an inventory |
-| `mission_ready` | scene name, people on map | After inventory setup and the first map update with people. After four seconds without people, the second argument is false. |
+| `mission_ready` | scene name, people on map | After inventory setup and the first map update with people. After four seconds of game time without people, the second argument is false. |
 | `mission_restarting` | scene name | A reload of the same mission was requested |
 | `mission_leaving` | reason, scene name | Before scene cleanup or shutdown. Reasons are `restart`, `transition` and `quit`. A Lua hot reload skips this event. A forced process exit cannot send it. |
 | `scene_unload` | scene name | When the loaded scene goes away or changes, before the next `scene_loaded` |
@@ -67,13 +74,13 @@ The kill table of `actor_killed` says how the person died, from what the game it
 
 Scene names are base names, such as `"M05_Main"` or `"Hideout_Main"`. `dt` is the engine's frame time in seconds: 0 while the game is paused, and at most 0.25.
 
-Listeners of one event run in the order they were registered, which is the load order of the mods. `obm.off` removes a listener of the calling mod, so a listener can remove itself. Removals take effect immediately. Listeners and interceptors added during dispatch begin with the next dispatch.
+Higher `priority` runs first. Equal priorities run in registration order, including wildcard listeners. Each callback receives its own copy of table arguments. Unknown event names raise an error at registration. Use [custom topics](framework.md#communicating-between-mods) for messages between mods. `obm.off` removes a listener of the calling mod, so a listener can remove itself. Removals take effect immediately. Listeners and interceptors added during dispatch begin with the next dispatch.
 
 `player_damaged`, `actor_damaged`, `body_found`, `action_performed` and `explosion` are recorded while the engine updates the world and fire at the start of the next frame, with tables read then. `actor_fired` and `movie_end` fire at once, while the engine updates the world. `menu_changed`, `cutscene_start` and `cutscene_end` fire at the very start of a frame, also with no scene loaded. The other events compare the game's state with the last frame's: none of them fires for what is already so when a scene loads, such as 47's starting outfit and inventory, the room he starts in or the people who already see him.
 
 ### Intercepts
 
-Events only report. An intercept lets a mod change what the game is about to do: `obm.intercept(name, fn)` registers `fn`, the game calls it at that moment and does what it answers, and `obm.unintercept(name, fn)` removes it. Interceptors of one name run in the mods' load order; each is passed the answer of the one before it in place of the game's value, and a `false` answer ends the round. They run only once a scene has loaded (after `scene_loaded`), and an intercept nothing registers for costs nothing.
+Events only report. An intercept lets a mod change what the game is about to do: `obm.intercept(name, fn)` registers `fn`, the game calls it at that moment and does what it answers, and `obm.unintercept(name, fn)` removes it. Interceptors use the same priority order as listeners. Each receives the answer of the one before it in place of the game's value, and a `false` answer ends the round. They run only once a scene has loaded (after `scene_loaded`), and an intercept nothing registers for costs nothing.
 
 | Name | Arguments | Answer |
 | --- | --- | --- |
@@ -102,7 +109,7 @@ An interceptor that raises an error is skipped, and like any callback it is swit
 
 1. The mod manager scans the mods folders and reads the `mods` section of `obm.config.json` (before the launcher opens).
 2. When the game starts, the runtime creates the Lua state and runs the entry file of each active mod, in load order. Code at the top level of an entry file runs here, before any scene exists: `obm.world` functions return nothing useful yet.
-3. `init` fires.
+3. Each mod's `init` runs immediately after its entry. Once initialization finishes, package notifications fire.
 
 ### Each frame
 
@@ -121,7 +128,7 @@ An interceptor that raises an error is skipped, and like any callback it is swit
 
 `scene_unload` fires first. Then the runtime resets, for every mod: tasks, custom mission rules, a pause from `obm.time.pause`, the time and look scales, the FOV scale, camera shake and the camera override, the light tint, blackout and flashlight, weather, the dialogue line, actions, ghosts and the ghost recording, patrols, the atmosphere grade, the shader, model replacements, props, projectiles, `draw3d` shapes, dynamic lights, enforcer and ally tags, invulnerability (`obm.ai.set_invulnerable`), `obm.ai.play_anim` locks, sound emitters attached with `obm.audio.attach`, `obm.music.prevent_action` (the level's own setting comes back), the pause map's icons and labels (`obm.map`), and added objectives (`obm.mission.add_objective`). The coroutines of replaced scripts, the `obm.scripts.list()` records and the copies of strings passed to `obm.api` go when the scene's script module unloads, which the engine does before the next scene's scripts load.
 
-These stay until the mod changes them or the mods reload: difficulty overrides, hidden vanilla HUD elements, `obm.ui` visibility, audio voices, music layers and the pitch, the network socket, the active contract, disabled-script entries, script replacements, message and API hooks, and every listener and interceptor.
+These stay until the mod changes them or the mods reload: difficulty overrides, hidden vanilla HUD elements, `obm.ui` visibility, the network socket, the active contract, disabled-script entries, script replacements, message and API hooks, and mod-scoped listeners and interceptors. Use `{scope = "scene"}` for a registration that should expire on scene unload. The runtime also clears scene tags, query snapshots and property watches.
 
 ### Reloading
 
@@ -129,12 +136,14 @@ F6 reloads at once: `shutdown` fires, the Lua state is closed, the mods folders 
 
 `obm.reload()` and the console's Hot-Reload All Mods button do the same at the start of the next frame.
 
+`obm.mods.reload(id)` queues a package and its dependents. It stages the replacement through `init` before releasing the old environment. Omit the ID to reload the caller. In a loaded scene it replays `hot_reload`, `scene_loaded` and any readiness events already reached. See [reload and cleanup](framework.md#reload-and-cleanup).
+
 ### Level missions
 
 A custom level's `mission` (in its `levels` entry) is a Lua file that runs only while that level is played. The runtime loads it with the first script of the level's scene, when the active custom level (`obm.level.active()`) has a mission and the scene loading is its `base_scene`, so the mission is in place before `scene_loaded` and before the scene's scripts start, and an `obm.scripts.replace` it makes applies to them. A level mod needs no `entry` for this.
 
 - It runs in an environment of its own: its globals are its own, and reading a name it has not set falls back to the mod's environment (`obm`, `require`, the mod's own globals).
-- Everything it registers, and everything its callbacks register later (listeners, `obm.scripts.on_message` and `hook_api` hooks, script replacements, disabled scripts), belongs to the mission. When the level's scene goes (after its `scene_unload`), or another scene's scripts load, the runtime removes all of it and logs `mods: level mission <file> of '<level>' unloaded (N registrations removed)`.
+- Everything it registers, and everything its callbacks register later (listeners, `obm.scripts.on_message` and `hook_api` hooks, script replacements, disabled scripts), belongs to the mission. When the level's scene goes (after its `scene_unload`), or another scene's scripts load, the runtime removes all of it.
 - A restart loads it afresh. A hot reload (F6) runs it again in the new state, before `hot_reload` and `scene_loaded` fire; as for any replacement, a script it replaces stays the original until the scene loads again.
 - `require` from a mission loads the module into the mod's environment, where it stays cached: register listeners in the mission file or in functions it calls, not at a module's top level.
 
@@ -144,7 +153,7 @@ The mission library (`obm.mission.define`) is written for these files; [Mission 
 
 Mods run in Lua 5.5.1, in one Lua state shared by all mods, created at game start and kept across scene loads (it is not part of the game heap).
 
-Each mod has its own global environment: its own `_G`, its own copies of the standard library tables and its own `obm` table. A mod cannot read or change another mod's globals or replace another mod's functions, and there is no supported way to pass Lua values between mods. Mods can still affect each other through shared game state (two mods setting the time scale, or the difficulty overrides, see below).
+Each mod has its own `_G`, copies of the standard library tables, `obm` and a module cache. Use `obm.events` for data exchange. Mods also share game state, including the scene and difficulty overrides.
 
 Libraries:
 
@@ -157,7 +166,7 @@ Libraries:
 
 Entry files and required files must be Lua source; precompiled files are refused.
 
-`require(name)` loads a module from the calling mod's own package. Dots in the name become `/` and `.lua` is added; the file is looked up as `scripts/<path>.lua` first and then `<path>.lua`, both relative to the folder that holds `mod.json`. `require("ai.patrols")` loads `scripts/ai/patrols.lua`. A name containing `..` is refused. If both paths miss and [`entry.library`](manifest.md#lua-launcher-pages) names a built-in mod, the runtime also tries that package’s `scripts/<path>.lua`. The module's result is cached per mod, so a second `require` of the same name returns the same value.
+`require(name)` loads a module from the calling mod's own package. Dots in the name become `/` and `.lua` is added; the file is looked up as `scripts/<path>.lua` first and then `<path>.lua`, both relative to the folder that holds `mod.json`. `require("ai.patrols")` loads `scripts/ai/patrols.lua`. A name containing `..` is refused. If both paths miss and [`entry.library`](manifest.md#lua-launcher-pages) names an installed package, the runtime also tries that package’s `scripts/<path>.lua`. The module's result is cached per mod, so a second `require` of the same name returns the same value. A circular import raises an error naming the module. A failed import can be retried.
 
 ### Instruction budget
 
@@ -176,7 +185,7 @@ All mods share one Lua heap of at most 256 MB. An allocation beyond it raises `n
 ## Error behaviour
 
 - A syntax error in an entry file stops that mod's file from running; other mods load normally.
-- An error while an entry file runs stops the rest of that file. Listeners it registered before the error stay registered.
+- An error in an entry file or `init` marks the mod as failed. The runtime drops its environment, callbacks, tasks and tracked resources. Check `obm.mods.list()` for `failed` and `last_error`. After fixing the file, use `obm.mods.reload(id)` to retry. Completed file writes and direct game changes persist.
 - An error in a callback ends that call. The error is logged with the mod id and the context (the event name, `action`, `hook_api` and so on): the SDL log gets the message with a stack traceback, the F12 console its first line. The next call runs normally.
 - A listener, hook, action or coroutine that raises 5 errors is switched off until the next reload, with a message in the console. Other callbacks of the same mod keep running.
 - A replaced script whose coroutine raises an error, or returns, stays stopped for the rest of the scene; the original script does not run in its place.
@@ -234,30 +243,11 @@ All mods share one Lua heap of at most 256 MB. An allocation beyond it raises `n
 
 Functions that would go over a limit return `false` (`obm.props.spawn`, `obm.lights.add_point`, `obm.actions.register`, `obm.projectiles.spawn`, `obm.ghost.play`) or raise an error (`obm.on`, `obm.intercept`, `obm.task.run`, `obm.scripts.on_message`, `hook_api`, `replace`, `disable`).
 
-## API versioning
-
-`schema_version` in `mod.json` says which manifest format and API the mod was written for. The current version is 1, and a mod without the field is treated as version 1. A mod with a higher version than the port knows still loads, with a warning on its card, since it may use fields or functions this build does not have.
-
-There is no version number to query from Lua. A mod that wants to run on builds with and without a function can test for it: `if obm.ui.same_line then ... end`.
-
 ## Security model
 
-What a mod can do:
+Install verified packages. All in-game mods have the same trusted API, including `obm.dev`, developer tasks, settings, save inspection and the raw engine interfaces. The console runs as `@console`. Package location affects discovery, default activation and launcher presentation. It grants no extra Lua functions. The launcher evaluates pages before the game exists, with the same small storage and module environment for all packages.
 
-- Read and change the running game through `obm`, including any of the 716 script interfaces through `obm.api`. A mod can kill characters, change money on the profile, end missions, and block the mission scripts' messages and calls. Install mods you trust.
-- Read files of active mods (its own and others') through the API functions that take a path.
-- Write files only through `obm.storage`, into `mod_saves/<its id>/`, and its settings through `obm.config.set`. The key becomes a file name, so it is limited to letters, digits, `_`, `-` and `.`, with no `..`.
-
-What a mod cannot do:
-
-- Open, list or write other files: `io`, `os`, `package`, `debug`, `dofile` and `loadfile` are missing, `load` takes only text, and paths given to the API are looked up inside mod packages only.
-- Run bytecode, which could bypass the VM's checks.
-- Change another mod's Lua state, or the string metatable.
-- Pass raw memory addresses to the engine: `obm.api` only calls interfaces whose parameters are integers, floats and strings, and a ref given to `obm.world`, `obm.ai` and the other tables is looked up in the game's object table before it is used.
-- Freeze the game with a Lua loop (the instruction budget; a C library function such as pattern matching is not covered, see [Instruction budget](#instruction-budget)) or use unbounded memory (the 256 MB heap).
-- Use the network unless the player allows it.
-
-`obm.api` is the exception to the checks above: it calls the script interfaces as the compiled mission scripts do, and they trust their arguments. An integer that an interface takes as an object ref is not checked against the object's class, and an index is not checked against the table it indexes, so a wrong call can crash the game or corrupt its state (`obm.api.Silevelcontrol__Settargetnum(ref, 100000)` writes past the level's target table). Use the `obm` tables where they cover what you need.
+The VM exposes the [libraries listed above](#the-lua-environment). The instruction budget and shared heap protect against mistakes. Raw `obm.api` interfaces assume valid game data and may corrupt the running game when called with incorrect arguments. Prefer a typed helper where one exists. Use `obm.storage` for per-mod JSON files. Keys allow letters, digits, `_`, `-` and `.`. Leading dots and `..` are invalid.
 
 Networking is off by default. Set `game.allow_mod_networking` to true in the configuration or set `OPENBLOOD_ALLOW_NET=1` for a run to enable UDP. Even then, each mod has at most one UDP socket; `obm.net.send` accepts only numeric IPv4 addresses or `localhost`, and only loopback (127.0.0.0/8), private (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16) and link-local (169.254.0.0/16) destinations; packets from other sources, and packets longer than 1,400 bytes, are dropped; there is no DNS. Mods can reach machines on the local network only.
 

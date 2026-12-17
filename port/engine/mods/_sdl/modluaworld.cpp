@@ -1,4 +1,4 @@
-// obm.scene, gamemode, world, player, mission, rating, level, difficulty,
+// obm.scene, gamemode, world, player, mission,
 // weapons, ai, dialogue and physics, and the game hooks that feed their events.
 
 #include "engine/mods/_sdl/modluastate.h"
@@ -203,6 +203,24 @@ static int LuaGamemodeQuitToLauncher(lua_State *)
 
 static int LuaWorldActors(lua_State *L)
 {
+    const char *role = nullptr, *name = nullptr;
+    int alive = -1;
+    lua_Integer limit = LUA_MAXINTEGER;
+    if (!lua_isnoneornil(L, 1)) {
+        luaL_checktype(L, 1, LUA_TTABLE);
+        lua_getfield(L, 1, "role");
+        role = luaL_optstring(L, -1, nullptr);
+        lua_getfield(L, 1, "name");
+        name = luaL_optstring(L, -1, nullptr);
+        lua_getfield(L, 1, "alive");
+        if (!lua_isnil(L, -1)) {
+            luaL_checktype(L, -1, LUA_TBOOLEAN);
+            alive = lua_toboolean(L, -1);
+        }
+        lua_getfield(L, 1, "limit");
+        limit = luaL_optinteger(L, -1, LUA_MAXINTEGER);
+        luaL_argcheck(L, limit >= 0, 1, "negative limit");
+    }
     lua_newtable(L);
     if (!g_pEngineData || !g_pEngineData->m_pRoot)
         return 1;
@@ -213,6 +231,14 @@ static int LuaWorldActors(lua_State *L)
         if (!pGeom || IsGeomType<ZHitman3>(pGeom) || !IsGeomType<ZHM3Actor>(pGeom))
             continue;
         ZHM3Actor *pActor = static_cast<ZHM3Actor *>(pGeom);
+        if (lIndex > limit)
+            break;
+        if (role && SDL_strcmp(role, ActorRoleName(pActor->m_eCharacterType)))
+            continue;
+        if (name && SDL_strcmp(name, ActorDisplayName(pActor)))
+            continue;
+        if (alive >= 0 && alive == (pActor->GetActorState() == ZActor::ACTORSTATE_DEAD || pActor->IsDead()))
+            continue;
         PushActorTable(L, pActor);
         lua_rawseti(L, -2, lIndex++);
     }
@@ -667,10 +693,11 @@ static int LuaWorldSetPos(lua_State *L)
         lua_pushboolean(L, 0);
         return 1;
     }
+    const bool turn = !lua_isnoneornil(L, 5);
+    const float degrees = turn ? static_cast<float>(ModCheckFinite(L, 5)) : 0;
     MoveGeomWorldPos(pGeom, vPos);
-    // An optional yaw in degrees turns the object too (obm.world.set_yaw).
-    if (!lua_isnoneornil(L, 5))
-        ModSetGeomYaw(pGeom, static_cast<float>(ModCheckFinite(L, 5)));
+    if (turn)
+        ModSetGeomYaw(pGeom, degrees);
     lua_pushboolean(L, 1);
     return 1;
 }
@@ -755,92 +782,6 @@ static int LuaMissionCompleteObjective(lua_State *L)
     if (pGame && pGame->GetLevelControl())
         pGame->GetLevelControl()->CompleteObjective(lIndex, bTick);
     return 0;
-}
-
-static int LuaRatingLive(lua_State *L)
-{
-    ZHM3GameData *pGame = HM3Game();
-    if (!pGame || !pGame->GetLevelControl()) {
-        lua_pushnil(L);
-        return 1;
-    }
-    char szRating[64] = "";
-    bool bSuitLost = false;
-    bool bValid = DebugUiMissionRating(szRating, sizeof(szRating), &bSuitLost);
-    sStatStruct Stats;
-    PortLiveRatingStats(pGame->GetLevelControl(), Stats);
-    SRatingReasonSDL aReasons[RATING_REASON_MAX];
-    int32 lReasons = DebugUiRatingReasons(aReasons, RATING_REASON_MAX);
-    lua_createtable(L, 0, 32);
-    lua_pushstring(L, bValid ? szRating : "N/A");
-    lua_setfield(L, -2, "rating");
-    lua_pushboolean(L, bSuitLost ? 1 : 0);
-    lua_setfield(L, -2, "suit_lost");
-    lua_pushboolean(L, (bValid && lReasons == 0 && SDL_strcasecmp(szRating, "SILENT ASSASSIN") == 0) ? 1 : 0);
-    lua_setfield(L, -2, "silent_assassin");
-    lua_pushinteger(L, Stats.lWitnesses);
-    lua_setfield(L, -2, "witnesses");
-    lua_pushinteger(L, Stats.lBodiesFound);
-    lua_setfield(L, -2, "bodies_found");
-    lua_pushinteger(L, Stats.lTargetBodiesFound);
-    lua_setfield(L, -2, "target_bodies_found");
-    lua_pushinteger(L, Stats.lSedatedBodiesFound);
-    lua_setfield(L, -2, "sedated_bodies_found");
-    lua_pushinteger(L, Stats.lCaughtOnTape);
-    lua_setfield(L, -2, "caught_on_tape");
-    lua_pushinteger(L, Stats.lCoverBlown);
-    lua_setfield(L, -2, "cover_blown");
-    lua_pushinteger(L, Stats.lAlarms);
-    lua_setfield(L, -2, "alarms");
-    lua_pushinteger(L, Stats.lInnocentsKilled);
-    lua_setfield(L, -2, "innocents_killed");
-    lua_pushinteger(L, Stats.lEnemiesKilled);
-    lua_setfield(L, -2, "enemies_killed");
-    lua_pushinteger(L, Stats.lPoliceMenKilled);
-    lua_setfield(L, -2, "police_killed");
-    lua_pushinteger(L, Stats.lTargetsKilled);
-    lua_setfield(L, -2, "targets_killed");
-    lua_pushinteger(L, Stats.lAccidentKills);
-    lua_setfield(L, -2, "accident_kills");
-    lua_pushinteger(L, Stats.lFiberwireKills);
-    lua_setfield(L, -2, "fiberwire_kills");
-    lua_pushinteger(L, Stats.lShotsFired);
-    lua_setfield(L, -2, "shots_fired");
-    lua_pushinteger(L, Stats.lDisguisesUsed);
-    lua_setfield(L, -2, "disguises_used");
-    lua_pushinteger(L, Stats.lNotoriety);
-    lua_setfield(L, -2, "notoriety");
-    lua_pushinteger(L, Stats.lEnemiesWounded);
-    lua_setfield(L, -2, "enemies_wounded");
-    lua_pushinteger(L, Stats.lEnemiesSedated);
-    lua_setfield(L, -2, "enemies_sedated");
-    lua_pushinteger(L, Stats.lPoliceMenWounded);
-    lua_setfield(L, -2, "police_wounded");
-    lua_pushinteger(L, Stats.lInnocentsWounded);
-    lua_setfield(L, -2, "innocents_wounded");
-    lua_pushinteger(L, Stats.lTargetsWounded);
-    lua_setfield(L, -2, "targets_wounded");
-    lua_pushinteger(L, Stats.lFriskFailed);
-    lua_setfield(L, -2, "frisk_failed");
-    lua_pushinteger(L, Stats.lCustomWeaponsLeftOnLevel);
-    lua_setfield(L, -2, "items_left");
-    lua_pushboolean(L, Stats.lSuitLeftOnLevel ? 1 : 0);
-    lua_setfield(L, -2, "suit_left");
-    lua_pushinteger(L, Stats.lHeadShots);
-    lua_setfield(L, -2, "headshots");
-    lua_pushinteger(L, Stats.lBodiesHidden);
-    lua_setfield(L, -2, "bodies_hidden");
-    lua_createtable(L, lReasons, 0);
-    for (int32 i = 0; i < lReasons; i++) {
-        lua_createtable(L, 0, 2);
-        lua_pushstring(L, aReasons[i].pszName);
-        lua_setfield(L, -2, "name");
-        lua_pushinteger(L, aReasons[i].lCount);
-        lua_setfield(L, -2, "count");
-        lua_rawseti(L, -2, i + 1);
-    }
-    lua_setfield(L, -2, "reasons");
-    return 1;
 }
 
 enum {
@@ -1127,7 +1068,7 @@ OBM_PRIVATE_MEMBER(LuaActionArray, ZAction, ActionArray, m_ActionArray);
 // { ref, x, y, z, dist, pickup }, the position the object's centre.
 static int LuaWorldInteractables(lua_State *L)
 {
-    const float fMaxDist = static_cast<float>(luaL_optnumber(L, 1, 1000.0));
+    const float fMaxDist = static_cast<float>(ModOptFinite(L, 1, 1000.0));
     lua_newtable(L);
     ZHitman3 *pHitman = ModHitman();
     ZActionController *pController = pHitman && g_pEngineData ? ZActionController::GetCurrentController(false) : 0;
@@ -1285,270 +1226,9 @@ static int LuaWorldMapLabels(lua_State *L)
     return 1;
 }
 
-// obm.rating.display(): the built-in rating mod's settings
-// (port/builtin_mods/rating), whether the live rating shows and its details,
-// so a HUD mod that draws the rating itself follows them.
-static int LuaRatingDisplay(lua_State *L)
-{
-    const SModSettingDef *pShow = ModManagerFindSetting("openblood.rating", "show");
-    const SModSettingDef *pDetails = ModManagerFindSetting("openblood.rating", "details");
-    const bool bShow = pShow && pShow->bValueBool;
-    lua_pushboolean(L, bShow ? 1 : 0);
-    lua_pushboolean(L, bShow && pDetails && pDetails->bValueBool ? 1 : 0);
-    return 2;
-}
-
-// --- Custom Levels & JSON Loading ---
-
-static int LuaLevelActive(lua_State *L)
-{
-    const SModLevelDef *pLvl = ModManagerActiveCustomLevel();
-    if (pLvl)
-        lua_pushstring(L, pLvl->szId);
-    else
-        lua_pushnil(L);
-    return 1;
-}
-
-static int LuaLevelInfo(lua_State *L)
-{
-    const SModLevelDef *pLvl = ModManagerActiveCustomLevel();
-    if (!pLvl) {
-        lua_pushnil(L);
-        return 1;
-    }
-    lua_createtable(L, 0, 6);
-    lua_pushstring(L, pLvl->szId);
-    lua_setfield(L, -2, "id");
-    lua_pushstring(L, pLvl->szMission);
-    lua_setfield(L, -2, "mission");
-    lua_pushstring(L, pLvl->szTitle);
-    lua_setfield(L, -2, "title");
-    if (pLvl->szWorld[0]) {
-        lua_pushstring(L, pLvl->szWorld);
-        lua_setfield(L, -2, "world");
-    } else {
-        lua_pushstring(L, pLvl->szBaseScene);
-        lua_setfield(L, -2, "base_scene");
-    }
-    lua_pushstring(L, pLvl->szBriefing);
-    lua_setfield(L, -2, "briefing");
-    lua_pushstring(L, pLvl->szModId);
-    lua_setfield(L, -2, "mod_id");
-    return 1;
-}
-
-static int LuaLevelLoadJson(lua_State *L)
-{
-    const char *pszRel = luaL_checkstring(L, 1);
-    size_t lSize = 0;
-    const SModLevelDef *level = ModManagerActiveCustomLevel();
-    void *pData = 0;
-    if (level && level->szWorld[0]) {
-        const SModInfo *mod = ModLuaFindActiveMod(level->szModId);
-        char path[512];
-        if (mod && mod->pPackage && ModPackageNormalizePath(pszRel, path, sizeof(path)))
-            pData = ModPackageReadFile(mod->pPackage, path, &lSize);
-    } else {
-        pData = ModVfsReadFile(pszRel, &lSize);
-    }
-    if (!pData) {
-        lua_pushnil(L);
-        return 1;
-    }
-    SModJson *pJson = ModJsonParse(static_cast<const char *>(pData), lSize);
-    SDL_free(pData);
-    if (!pJson) {
-        lua_pushnil(L);
-        return 1;
-    }
-    PushJsonToLua(L, pJson);
-    ModJsonFree(pJson);
-    return 1;
-}
-
-// --- Difficulty / AI Rebalance API ---
-
-static int LuaDifficultyGet(lua_State *L)
-{
-    ZHM3GameData *pGame = HM3Game();
-    if (!pGame || !pGame->GetLevelLinking()) {
-        lua_pushnil(L);
-        return 1;
-    }
-    int32 lDiff = pGame->GetLevelLinking()->GetDifficulty();
-    sDifficultySettings S = pGame->GetDifficultySettings();
-    lua_createtable(L, 0, 24);
-    lua_pushinteger(L, lDiff);
-    lua_setfield(L, -2, "level");
-    lua_pushnumber(L, S.fstanddowntime);
-    lua_setfield(L, -2, "stand_down_time");
-    lua_pushnumber(L, S.fseethroughdisguisedistance);
-    lua_setfield(L, -2, "see_through_disguise_distance");
-    lua_pushnumber(L, S.fseethroughdisguisespeed);
-    lua_setfield(L, -2, "see_through_disguise_speed");
-    lua_pushnumber(L, S.frunsuspiciousrange);
-    lua_setfield(L, -2, "run_suspicious_range");
-    lua_pushnumber(L, S.faccuracymodifier);
-    lua_setfield(L, -2, "accuracy_modifier");
-    lua_pushnumber(L, S.frofmultiplier);
-    lua_setfield(L, -2, "rof_multiplier");
-    lua_pushnumber(L, S.faimspeed);
-    lua_setfield(L, -2, "aim_speed");
-    lua_pushnumber(L, S.fshothearingrange);
-    lua_setfield(L, -2, "shot_hearing_range");
-    lua_pushnumber(L, S.fscreamhearingrange);
-    lua_setfield(L, -2, "scream_hearing_range");
-    lua_pushnumber(L, S.fcheckfootstepsbehindrange);
-    lua_setfield(L, -2, "footsteps_behind_range");
-    lua_pushnumber(L, S.factorrelaxedvisionrange);
-    lua_setfield(L, -2, "relaxed_vision_range");
-    lua_pushnumber(L, S.factorrelaxedfov);
-    lua_setfield(L, -2, "relaxed_fov");
-    lua_pushnumber(L, S.factoralertvisionrange);
-    lua_setfield(L, -2, "alert_vision_range");
-    lua_pushnumber(L, S.factoralertfov);
-    lua_setfield(L, -2, "alert_fov");
-    lua_pushnumber(L, S.flockpicktimemultiplier);
-    lua_setfield(L, -2, "lockpick_time_multiplier");
-    lua_pushinteger(L, S.ihitmanhitpoints);
-    lua_setfield(L, -2, "hitman_hp");
-    lua_pushinteger(L, S.iguardhitpoints);
-    lua_setfield(L, -2, "guard_hp");
-    lua_pushinteger(L, S.icivilianhitpoints);
-    lua_setfield(L, -2, "civilian_hp");
-    lua_pushinteger(L, S.itargethitpoints);
-    lua_setfield(L, -2, "target_hp");
-    lua_pushboolean(L, S.bheadshotsagainsthitman != 0 ? 1 : 0);
-    lua_setfield(L, -2, "headshots_against_hitman");
-    lua_pushnumber(L, S.fmoneymultiplier);
-    lua_setfield(L, -2, "money_multiplier");
-    return 1;
-}
-
-static void ReadDiffFloat(lua_State *L, const char *pszKey, int32 lSlot, SDifficultyOverride *pOut, float *pDst)
-{
-    lua_Number fValue = 0.0;
-    if (ModReadNumberField(L, 1, pszKey, &fValue) && ModIsFinite(fValue)) {
-        *pDst = static_cast<float>(fValue);
-        pOut->bHas[lSlot] = true;
-    }
-}
-
-static void ReadDiffInt(lua_State *L, const char *pszKey, int32 lSlot, SDifficultyOverride *pOut, int *pDst)
-{
-    // A number with a fraction (100.5) is floored, where lua_tointeger gave 0;
-    // the value is kept in the int range.
-    lua_Number fValue = 0.0;
-    if (ModReadNumberField(L, 1, pszKey, &fValue) && ModIsFinite(fValue)) {
-        *pDst = static_cast<int>(SDL_clamp(SDL_floor(fValue), -2147483648.0, 2147483647.0));
-        pOut->bHas[lSlot] = true;
-    }
-}
-
-static void ReadDiffBool(lua_State *L, const char *pszKey, int32 lSlot, SDifficultyOverride *pOut, unsigned char *pDst)
-{
-    lua_getfield(L, 1, pszKey);
-    if (lua_isboolean(L, -1)) {
-        *pDst = lua_toboolean(L, -1) ? 1 : 0;
-        pOut->bHas[lSlot] = true;
-    }
-    lua_pop(L, 1);
-}
-
-// Copies the fields of Src that pbHas marks (in obm.difficulty.set's slot
-// order) into pDst.
-static void CopyDifficultyFields(sDifficultySettings *pDst, const sDifficultySettings &Src, const bool *pbHas)
-{
-    if (pbHas[0])
-        pDst->fstanddowntime = Src.fstanddowntime;
-    if (pbHas[1])
-        pDst->fseethroughdisguisedistance = Src.fseethroughdisguisedistance;
-    if (pbHas[2])
-        pDst->fseethroughdisguisespeed = Src.fseethroughdisguisespeed;
-    if (pbHas[3])
-        pDst->frunsuspiciousrange = Src.frunsuspiciousrange;
-    if (pbHas[4])
-        pDst->faccuracymodifier = Src.faccuracymodifier;
-    if (pbHas[5])
-        pDst->frofmultiplier = Src.frofmultiplier;
-    if (pbHas[6])
-        pDst->faimspeed = Src.faimspeed;
-    if (pbHas[7])
-        pDst->fshothearingrange = Src.fshothearingrange;
-    if (pbHas[8])
-        pDst->fscreamhearingrange = Src.fscreamhearingrange;
-    if (pbHas[9])
-        pDst->fcheckfootstepsbehindrange = Src.fcheckfootstepsbehindrange;
-    if (pbHas[10])
-        pDst->factorrelaxedvisionrange = Src.factorrelaxedvisionrange;
-    if (pbHas[11])
-        pDst->factorrelaxedfov = Src.factorrelaxedfov;
-    if (pbHas[12])
-        pDst->factoralertvisionrange = Src.factoralertvisionrange;
-    if (pbHas[13])
-        pDst->factoralertfov = Src.factoralertfov;
-    if (pbHas[14])
-        pDst->flockpicktimemultiplier = Src.flockpicktimemultiplier;
-    if (pbHas[15])
-        pDst->ihitmanhitpoints = Src.ihitmanhitpoints;
-    if (pbHas[16])
-        pDst->iguardhitpoints = Src.iguardhitpoints;
-    if (pbHas[17])
-        pDst->icivilianhitpoints = Src.icivilianhitpoints;
-    if (pbHas[18])
-        pDst->itargethitpoints = Src.itargethitpoints;
-    if (pbHas[19])
-        pDst->bheadshotsagainsthitman = Src.bheadshotsagainsthitman;
-    if (pbHas[20])
-        pDst->fmoneymultiplier = Src.fmoneymultiplier;
-}
-
-static int LuaDifficultySet(lua_State *L)
-{
-    luaL_checktype(L, 1, LUA_TTABLE);
-    SDifficultyOverride Staged;
-    SDL_zero(Staged);
-    sDifficultySettings &V = Staged.Values;
-    ReadDiffFloat(L, "stand_down_time", 0, &Staged, &V.fstanddowntime);
-    ReadDiffFloat(L, "see_through_disguise_distance", 1, &Staged, &V.fseethroughdisguisedistance);
-    ReadDiffFloat(L, "see_through_disguise_speed", 2, &Staged, &V.fseethroughdisguisespeed);
-    ReadDiffFloat(L, "run_suspicious_range", 3, &Staged, &V.frunsuspiciousrange);
-    ReadDiffFloat(L, "accuracy_modifier", 4, &Staged, &V.faccuracymodifier);
-    ReadDiffFloat(L, "rof_multiplier", 5, &Staged, &V.frofmultiplier);
-    ReadDiffFloat(L, "aim_speed", 6, &Staged, &V.faimspeed);
-    ReadDiffFloat(L, "shot_hearing_range", 7, &Staged, &V.fshothearingrange);
-    ReadDiffFloat(L, "scream_hearing_range", 8, &Staged, &V.fscreamhearingrange);
-    ReadDiffFloat(L, "footsteps_behind_range", 9, &Staged, &V.fcheckfootstepsbehindrange);
-    ReadDiffFloat(L, "relaxed_vision_range", 10, &Staged, &V.factorrelaxedvisionrange);
-    ReadDiffFloat(L, "relaxed_fov", 11, &Staged, &V.factorrelaxedfov);
-    ReadDiffFloat(L, "alert_vision_range", 12, &Staged, &V.factoralertvisionrange);
-    ReadDiffFloat(L, "alert_fov", 13, &Staged, &V.factoralertfov);
-    ReadDiffFloat(L, "lockpick_time_multiplier", 14, &Staged, &V.flockpicktimemultiplier);
-    ReadDiffInt(L, "hitman_hp", 15, &Staged, &V.ihitmanhitpoints);
-    ReadDiffInt(L, "guard_hp", 16, &Staged, &V.iguardhitpoints);
-    ReadDiffInt(L, "civilian_hp", 17, &Staged, &V.icivilianhitpoints);
-    ReadDiffInt(L, "target_hp", 18, &Staged, &V.itargethitpoints);
-    ReadDiffBool(L, "headshots_against_hitman", 19, &Staged, &V.bheadshotsagainsthitman);
-    ReadDiffFloat(L, "money_multiplier", 20, &Staged, &V.fmoneymultiplier);
-    g_ModLua.Difficulty.bActive = true;
-    CopyDifficultyFields(&g_ModLua.Difficulty.Values, V, Staged.bHas);
-    for (int32 i = 0; i < 21; i++) {
-        if (Staged.bHas[i])
-            g_ModLua.Difficulty.bHas[i] = true;
-    }
-    return 0;
-}
-
-static int LuaDifficultyReset(lua_State *)
-{
-    SDL_zero(g_ModLua.Difficulty);
-    return 0;
-}
-
 static int LuaWorldNearbyGeoms(lua_State *L)
 {
-    float fMaxDist = static_cast<float>(luaL_optnumber(L, 1, 1500.0));
+    float fMaxDist = static_cast<float>(ModOptFinite(L, 1, 1500.0));
     lua_newtable(L);
     ZHitman3 *pHitman = ModHitman();
     if (!pHitman || !g_pEngineData || !g_pEngineData->m_pRoot)
@@ -1738,10 +1418,10 @@ static int LuaWorldExplode(lua_State *L)
 
 static int LuaWorldDistract(lua_State *L)
 {
-    float x = static_cast<float>(luaL_checknumber(L, 1));
-    float y = static_cast<float>(luaL_checknumber(L, 2));
-    float z = static_cast<float>(luaL_checknumber(L, 3));
-    float fRadius = static_cast<float>(luaL_optnumber(L, 4, 800.0));
+    float x = static_cast<float>(ModCheckFinite(L, 1));
+    float y = static_cast<float>(ModCheckFinite(L, 2));
+    float z = static_cast<float>(ModCheckFinite(L, 3));
+    float fRadius = static_cast<float>(ModOptFinite(L, 4, 800.0));
     int32 lAlerted = 0;
     if (g_pEngineData && g_pEngineData->m_pRoot) {
         ZMSG lMsg = ScriptEngine::GetRegisterZMessageID("Investigate");
@@ -1791,7 +1471,7 @@ static int LuaAiSetPatrol(lua_State *L)
 {
     REF rActor = static_cast<REF>(luaL_checkinteger(L, 1));
     luaL_checktype(L, 2, LUA_TTABLE);
-    float fSpeed = static_cast<float>(luaL_optnumber(L, 3, 140.0));
+    float fSpeed = static_cast<float>(ModOptFinite(L, 3, 140.0));
     SModPatrol P;
     SDL_zero(P);
     P.rActor = rActor;
@@ -1801,16 +1481,16 @@ static int LuaAiSetPatrol(lua_State *L)
         lua_rawgeti(L, 2, i);
         if (lua_istable(L, -1)) {
             lua_getfield(L, -1, "x");
-            float x = static_cast<float>(luaL_optnumber(L, -1, 0));
+            float x = static_cast<float>(ModOptFinite(L, -1, 0));
             lua_pop(L, 1);
             lua_getfield(L, -1, "y");
-            float y = static_cast<float>(luaL_optnumber(L, -1, 0));
+            float y = static_cast<float>(ModOptFinite(L, -1, 0));
             lua_pop(L, 1);
             lua_getfield(L, -1, "z");
-            float z = static_cast<float>(luaL_optnumber(L, -1, 0));
+            float z = static_cast<float>(ModOptFinite(L, -1, 0));
             lua_pop(L, 1);
             lua_getfield(L, -1, "wait");
-            float w = static_cast<float>(luaL_optnumber(L, -1, 1.5));
+            float w = static_cast<float>(ModOptFinite(L, -1, 1.5));
             lua_pop(L, 1);
             P.avPoints[P.lPointCount][0] = x;
             P.avPoints[P.lPointCount][1] = y;
@@ -1878,7 +1558,7 @@ static int LuaDialogueSay(lua_State *L)
     const char *pszSpeaker = luaL_checkstring(L, 1);
     const char *pszText = luaL_checkstring(L, 2);
     const char *pszWav = luaL_optstring(L, 3, "");
-    float fDur = static_cast<float>(luaL_optnumber(L, 4, 4.5));
+    float fDur = static_cast<float>(ModOptFinite(L, 4, 4.5));
     SDL_strlcpy(g_ModLua.szDialogSpeaker, pszSpeaker, sizeof(g_ModLua.szDialogSpeaker));
     SDL_strlcpy(g_ModLua.szDialogText, pszText, sizeof(g_ModLua.szDialogText));
     g_ModLua.fDialogTimer = fDur > 0.2f ? fDur : 3.0f;
@@ -2036,14 +1716,14 @@ bool PerformWorldRaycast(const float vStart[3], const float vEnd[3],
 static int LuaWorldRaycast(lua_State *L)
 {
     float vStart[3] = {
-        static_cast<float>(luaL_checknumber(L, 1)),
-        static_cast<float>(luaL_checknumber(L, 2)),
-        static_cast<float>(luaL_checknumber(L, 3))
+        static_cast<float>(ModCheckFinite(L, 1)),
+        static_cast<float>(ModCheckFinite(L, 2)),
+        static_cast<float>(ModCheckFinite(L, 3))
     };
     float vEnd[3] = {
-        static_cast<float>(luaL_checknumber(L, 4)),
-        static_cast<float>(luaL_checknumber(L, 5)),
-        static_cast<float>(luaL_checknumber(L, 6))
+        static_cast<float>(ModCheckFinite(L, 4)),
+        static_cast<float>(ModCheckFinite(L, 5)),
+        static_cast<float>(ModCheckFinite(L, 6))
     };
     float vHit[3], vNorm[3], fDist = 0.0f;
     REF rGeom = 0;
@@ -2196,335 +1876,12 @@ static int LuaPlayerGetHealth(lua_State *L)
     return 1;
 }
 
-// --- Interactive World Objects: Doors, Security Cameras & Alarms ---
-
-// Keep the native door state machine, prompts, operator checks and input.
-// The level script translates its mesh batches from m_fPercentOpen. There
-// is no swinging collision mesh or portal to animate on this fixed handle.
-class WorldSlidingDoor : public CDoor {
-public:
-    WorldSlidingDoor()
-    {
-        m_bNotifyGate = false;
-        m_nReferenceAxis = 2;
-        m_eDoorType = DT_NORMAL;
-        m_eOpenDirection = _IN;
-        m_eLockPickable = IMPOSSIBLE;
-        m_eShotResponse = NOTHING;
-        m_ePenetrableBy = PNOTHING;
-        flags.m_bHideAction = false;
-        flags.m_bKeyHole = false;
-        flags.m_bAutoClose = false;
-        flags.m_bIgnoreBlockingObject = true;
-        m_fNormalOpenTime = m_fOpenTime = .5f;
-        m_fSlowOpenTime = .75f;
-        m_lOpenedDirection = 1;
-    }
-
-    void CreateAnimations(EDoorType) override {}
-    void FindGates() override {}
-};
-
-static ZROUTCLASSINFO s_SlidingDoorClass("ZGEOM_WorldSlidingDoor", sizeof(WorldSlidingDoor), 0,
-    "WorldSlidingDoor", "ZGEOM", 0, 0x480 | ZEventBase::ROUTCASE_Command, 0);
-static ZFactoryProducer<WorldSlidingDoor> s_SlidingDoorProducer("ZGEOM_WorldSlidingDoor", s_SlidingDoorClass);
-
-// Keep the interaction box fixed. The native door controller owns the
-// swing animations for the visible and collision batches of both leaves.
-class WorldSwingDoor : public WorldSlidingDoor {
-public:
-    WorldSwingDoor() : scripted(false) { m_eOpenDirection = AWAY; }
-
-    void CreateAnimations(EDoorType) override
-    {
-        const char *name = BaseGeomName(GetBaseGeom().m_pBaseGeom);
-        if (!name || SDL_strlen(name) != 37 || SDL_strncmp(name, "Door_", 5) != 0)
-            return;
-        char prefix[40];
-        SDL_snprintf(prefix, sizeof(prefix), "Leaf_%s_", name + 5);
-        const size_t length = SDL_strlen(prefix);
-        for (const ZBaseGeom *part = g_pEngineData->m_pRoot->m_pBaseGeom; part;
-             g_pEngineData->m_pRoot->RecurGetNext(&part)) {
-            if (part->m_Name && part->m_pExtraGeom && SDL_strncmp(part->m_Name, prefix, length) == 0)
-                AddDoorPart(DT_NORMAL, part->m_pExtraGeom->GetRef());
-        }
-    }
-
-    bool scripted;
-};
-
-static ZROUTCLASSINFO s_SwingDoorClass("ZGEOM_WorldSwingDoor", sizeof(WorldSwingDoor), 0,
-    "WorldSwingDoor", "ZGEOM", 0, 0x480 | ZEventBase::ROUTCASE_Command, 0);
-static ZFactoryProducer<WorldSwingDoor> s_SwingDoorProducer("ZGEOM_WorldSwingDoor", s_SwingDoorClass);
-
-CDoorBase *FindDoorEvent(ZGEOM *pG)
-{
-    if (!pG)
-        return 0;
-    if (ZEventBase *pEvent = pG->FindEvent("WorldSlidingDoor"))
-        return static_cast<WorldSlidingDoor *>(pEvent);
-    if (ZEventBase *pEvent = pG->FindEvent("WorldSwingDoor"))
-        return static_cast<WorldSwingDoor *>(pEvent);
-    if (ZEventBase *pEvent = pG->FindEvent("SingleDoor"))
-        return static_cast<CDoor *>(pEvent);
-    if (ZEventBase *pEvent = pG->FindEvent("MultiDoor"))
-        return static_cast<CMultiDoor *>(pEvent);
-    return 0;
-}
-
-ZSecurityCamera *FindCameraEvent(ZGEOM *pG)
-{
-    if (!pG)
-        return 0;
-    if (ZEventBase *pEv = pG->FindEvent("ZSecurityCamera"))
-        return static_cast<ZSecurityCamera *>(pEv);
-    if (ZEventBase *pEv = pG->FindEvent("SecurityCamera"))
-        return static_cast<ZSecurityCamera *>(pEv);
-    return 0;
-}
-
-void PushDoor(lua_State *L, ZGEOM *pG, CDoorBase *pDoor)
-{
-    float vP[3] = { 0, 0, 0 };
-    pG->GetRootPoint(vP);
-    lua_createtable(L, 0, 8);
-    lua_pushinteger(L, static_cast<lua_Integer>(pG->GetRef()));
-    lua_setfield(L, -2, "ref");
-    lua_pushstring(L, pG->m_pBaseGeom->Name() ? pG->m_pBaseGeom->Name() : "Door");
-    lua_setfield(L, -2, "name");
-    lua_pushnumber(L, vP[0]);
-    lua_setfield(L, -2, "x");
-    lua_pushnumber(L, vP[1]);
-    lua_setfield(L, -2, "y");
-    lua_pushnumber(L, vP[2]);
-    lua_setfield(L, -2, "z");
-    lua_pushboolean(L, pDoor->IsLocked() ? 1 : 0);
-    lua_setfield(L, -2, "locked");
-    lua_pushboolean(L, SDL_fabsf(pDoor->m_fPercentOpen) >= 0.999f);
-    lua_setfield(L, -2, "open");
-    lua_pushnumber(L, pDoor->m_fPercentOpen);
-    lua_setfield(L, -2, "openness");
-    lua_pushboolean(L, pDoor->m_eDoorState == DSOPENING);
-    lua_setfield(L, -2, "opening");
-    lua_pushboolean(L, pG->FindEvent("WorldSwingDoor") || pG->FindEvent("WorldSlidingDoor"));
-    lua_setfield(L, -2, "npc_path");
-}
-
-static void SetDoorLocked(ZGEOM *geom, CDoorBase *door, bool locked)
-{
-    if (locked)
-        door->Lock();
-    else
-        door->Unlock();
-    // A mod panel has no key or lockpick action. Let the linked switch
-    // be the primary action until the panel can actually be operated.
-    WorldSwingDoor *swing = static_cast<WorldSwingDoor *>(geom->FindEvent("WorldSwingDoor"));
-    if ((swing || geom->FindEvent("WorldSlidingDoor")) && door->m_pAction) {
-        if (locked || (swing && swing->scripted))
-            door->m_pAction->Hide();
-        else
-            door->m_pAction->Show();
-    }
-}
-
-static int BindWorldDoor(lua_State *L, bool swing)
-{
-    ZGEOM *geom = ModRefToGeom(luaL_checkinteger(L, 1));
-    if (!ModWorldActive() || !geom || !IsGeomType<ZBoxPrimitive>(geom) ||
-        SDL_strncmp(BaseGeomName(geom->m_pBaseGeom), "Door_", 5) != 0) {
-        lua_pushboolean(L, 0);
-        return 1;
-    }
-    CDoorBase *door = FindDoorEvent(geom);
-    if (!door) {
-        if (swing) {
-            WorldSwingDoor *panel = static_cast<WorldSwingDoor *>(geom->AddEvent("ZGEOM_WorldSwingDoor"));
-            if (panel) {
-                panel->scripted = lua_toboolean(L, 4) != 0;
-                if (panel->scripted && panel->m_pAction)
-                    panel->m_pAction->Hide();
-            }
-            door = panel;
-        } else {
-            door = static_cast<WorldSlidingDoor *>(geom->AddEvent("ZGEOM_WorldSlidingDoor"));
-        }
-        if (door) {
-            if (lua_toboolean(L, 2))
-                SetDoorLocked(geom, door, true);
-            if (lua_toboolean(L, 3)) {
-                door->m_eDoorState = DSOPEN;
-                door->SetPercentOpen(1);
-            }
-        }
-    }
-    lua_pushboolean(L, door != 0);
-    return 1;
-}
-
-static int LuaWorldBindSlidingDoor(lua_State *L) { return BindWorldDoor(L, false); }
-static int LuaWorldBindHingedDoor(lua_State *L) { return BindWorldDoor(L, true); }
-
-// Blender rooms are permission volumes inside a single engine room.
-// Feed the resolved outfit check into the shared perception scripts.
-static int LuaWorldSetTrespassing(lua_State *L)
-{
-    ZHitman3 *player = ModWorldActive() ? ModHitman() : 0;
-    if (player) {
-        const bool trespassing = lua_toboolean(L, 1) != 0;
-        if (trespassing)
-            player->OnEnterCustomSecurityZone(eZoneMegaForbidden, 0);
-        else if (player->GetCurrentZone() == eZoneMegaForbidden)
-            player->OnLeaveCustomSecurityZone(eZoneMegaForbidden, 0);
-    }
-    lua_pushboolean(L, player != 0);
-    return 1;
-}
-
-static int LuaWorldDoor(lua_State *L)
-{
-    ZGEOM *pG = ModRefToGeom(luaL_checkinteger(L, 1));
-    CDoorBase *pDoor = FindDoorEvent(pG);
-    if (!pDoor)
-        return 0;
-    PushDoor(L, pG, pDoor);
-    return 1;
-}
-
-static int LuaWorldDoors(lua_State *L)
-{
-    lua_newtable(L);
-    if (!g_pEngineData || !g_pEngineData->m_pRoot)
-        return 1;
-    int lIdx = 1;
-    for (const ZBaseGeom *pBase = g_pEngineData->m_pRoot->m_pBaseGeom; pBase;
-        g_pEngineData->m_pRoot->RecurGetNext(&pBase)) {
-        ZGEOM *pG = pBase->m_pExtraGeom;
-        CDoorBase *pDoor = FindDoorEvent(pG);
-        if (!pDoor)
-            continue;
-        PushDoor(L, pG, pDoor);
-        lua_rawseti(L, -2, lIdx++);
-    }
-    return 1;
-}
-
-static int LuaWorldSetDoor(lua_State *L)
-{
-    ZGEOM *pG = ModRefToGeom(luaL_checkinteger(L, 1));
-    const char *pszAct = luaL_checkstring(L, 2);
-    CDoorBase *pDoor = FindDoorEvent(pG);
-    if (!pDoor) {
-        lua_pushboolean(L, 0);
-        return 1;
-    }
-    if (SDL_strcasecmp(pszAct, "open") == 0) {
-        ZGEOM *pOperator = lua_isnoneornil(L, 3) ? ModHitman() : ModRefToGeom(luaL_checkinteger(L, 3));
-        if (!pOperator) {
-            lua_pushboolean(L, 0);
-            return 1;
-        }
-        SetDoorLocked(pG, pDoor, false);
-        lua_pushboolean(L, pDoor->RequestOpen(pOperator));
-        return 1;
-    } else if (SDL_strcasecmp(pszAct, "close") == 0) {
-        pDoor->Close();
-    } else if (SDL_strcasecmp(pszAct, "lock") == 0) {
-        pDoor->Close();
-        SetDoorLocked(pG, pDoor, true);
-    } else if (SDL_strcasecmp(pszAct, "unlock") == 0) {
-        SetDoorLocked(pG, pDoor, false);
-    } else {
-        lua_pushboolean(L, 0);
-        return 1;
-    }
-    lua_pushboolean(L, 1);
-    return 1;
-}
-
-static int LuaWorldCameras(lua_State *L)
-{
-    lua_newtable(L);
-    if (!g_pEngineData || !g_pEngineData->m_pRoot)
-        return 1;
-    int lIdx = 1;
-    for (const ZBaseGeom *pBase = g_pEngineData->m_pRoot->m_pBaseGeom; pBase;
-        g_pEngineData->m_pRoot->RecurGetNext(&pBase)) {
-        ZGEOM *pG = pBase->m_pExtraGeom;
-        ZSecurityCamera *pCam = FindCameraEvent(pG);
-        if (!pCam)
-            continue;
-        float vP[3] = { 0, 0, 0 };
-        pG->GetRootPoint(vP);
-        lua_createtable(L, 0, 7);
-        lua_pushinteger(L, static_cast<lua_Integer>(pG->GetRef()));
-        lua_setfield(L, -2, "ref");
-        lua_pushstring(L, pBase->Name() ? pBase->Name() : "Camera");
-        lua_setfield(L, -2, "name");
-        lua_pushnumber(L, vP[0]);
-        lua_setfield(L, -2, "x");
-        lua_pushnumber(L, vP[1]);
-        lua_setfield(L, -2, "y");
-        lua_pushnumber(L, vP[2]);
-        lua_setfield(L, -2, "z");
-        lua_pushboolean(L, pCam->m_eCurrentState != CS_OFFLINE ? 1 : 0);
-        lua_setfield(L, -2, "online");
-        lua_pushnumber(L, pCam->m_fRange);
-        lua_setfield(L, -2, "range");
-        lua_rawseti(L, -2, lIdx++);
-    }
-    return 1;
-}
-
-static int LuaWorldSetCameraDisabled(lua_State *L)
-{
-    ZGEOM *pG = ModRefToGeom(luaL_checkinteger(L, 1));
-    bool bDisable = lua_toboolean(L, 2) != 0;
-    ZSecurityCamera *pCam = FindCameraEvent(pG);
-    if (!pCam) {
-        lua_pushboolean(L, 0);
-        return 1;
-    }
-    pCam->Command(bDisable ? pCam->m_msgDeactivate : pCam->m_msgActivate, 0);
-    if (bDisable)
-        pCam->m_eCurrentState = CS_OFFLINE;
-    lua_pushboolean(L, 1);
-    return 1;
-}
-
-static int LuaWorldTriggerAlarm(lua_State *L)
-{
-    bool bOn = lua_toboolean(L, 1) != 0;
-    ZMSG lMsg = ScriptEngine::GetRegisterZMessageID(bOn ? "FireAlarmOn" : "FireAlarmOff");
-    int32 lSent = 0;
-    if (lMsg && g_pEngineData && g_pEngineData->m_pRoot) {
-        for (const ZBaseGeom *pBase = g_pEngineData->m_pRoot->m_pBaseGeom; pBase;
-            g_pEngineData->m_pRoot->RecurGetNext(&pBase)) {
-            ZGEOM *pG = pBase->m_pExtraGeom;
-            if (!pG || !pBase->Name())
-                continue;
-            if (SDL_strcasestr(pBase->Name(), "alarm") || SDL_strcasestr(pBase->Name(), "siren")) {
-                ScriptEngine::SendCommand(pG->GetRef(), lMsg, 0, 0);
-                lSent++;
-            }
-        }
-    }
-    lua_pushinteger(L, lSent);
-    return 1;
-}
-
 void PortModOnWeaponFired(REF rWeapon)
 {
     if (!g_ModLua.L)
         return;
     lua_pushinteger(g_ModLua.L, static_cast<lua_Integer>(rWeapon));
     FireEvent("weapon_fired", 1);
-}
-
-void PortModApplyDifficulty(sDifficultySettings *pSettings)
-{
-    if (!pSettings || !g_ModLua.Difficulty.bActive)
-        return;
-    CopyDifficultyFields(pSettings, g_ModLua.Difficulty.Values, g_ModLua.Difficulty.bHas);
 }
 
 void PortModOnActorKilled(REF rActor)
@@ -2552,6 +1909,11 @@ bool PortModSuppressMissionOutcome(bool bFailed, const char *pszReason)
     lua_pushstring(g_ModLua.L, bFailed ? "fail" : "complete");
     lua_pushstring(g_ModLua.L, pszReason ? pszReason : "");
     FireEvent("mission_outcome", 2);
+    if (!g_ModLua.bCustomMissionRules) {
+        lua_pushstring(g_ModLua.L, bFailed ? "fail" : "complete");
+        lua_pushstring(g_ModLua.L, pszReason ? pszReason : "");
+        FireEvent("mission_ended", 2);
+    }
     if (ModWorldActive() && !g_ModLua.bCustomMissionRules) {
         // A standalone world has no campaign debrief or next mission.
         ModWorldFinish();
@@ -2565,128 +1927,23 @@ bool PortModSuppressMissionOutcome(bool bFailed, const char *pszReason)
     return true;
 }
 
-static const luaL_Reg s_aObmSceneFunctions[] = {
-    { "name", LuaSceneName },
-    { "is_gameplay", LuaSceneIsGameplay },
-    { "load", LuaSceneLoad },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmSceneFunctions[] = OBM_REG_s_aObmSceneFunctions;
 
-static const luaL_Reg s_aObmGamemodeFunctions[] = {
-    { "active", LuaGamemodeActive },
-    { "quit_to_launcher", LuaGamemodeQuitToLauncher },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmGamemodeFunctions[] = OBM_REG_s_aObmGamemodeFunctions;
 
-static const luaL_Reg s_aObmWorldFunctions[] = {
-    { "actors", LuaWorldActors },
-    { "light_links", LuaWorldLightLinks },
-    { "map_icons", LuaWorldMapIcons },
-    { "map_labels", LuaWorldMapLabels },
-    { "traversal_guides", LuaWorldTraversalGuides },
-    { "interactables", LuaWorldInteractables },
-    { "actor", LuaWorldActor },
-    { "set_actor_role", LuaWorldSetActorRole },
-    { "set_actor_hp", LuaWorldSetActorHp },
-    { "items", LuaWorldItems },
-    { "swap_items", LuaWorldSwapItems },
-    { "player", LuaWorldPlayer },
-    { "find_geom", LuaWorldFindGeom },
-    { "ref", LuaWorldRef },
-    { "nearby_geoms", LuaWorldNearbyGeoms },
-    { "get_pos", LuaWorldGetPos },
-    { "set_pos", LuaWorldSetPos },
-    { "explode", LuaWorldExplode },
-    { "distract", LuaWorldDistract },
-    { "raycast", LuaWorldRaycast },
-    { "doors", LuaWorldDoors },
-    { "bind_sliding_door", LuaWorldBindSlidingDoor },
-    { "bind_hinged_door", LuaWorldBindHingedDoor },
-    { "set_trespassing", LuaWorldSetTrespassing },
-    { "door", LuaWorldDoor },
-    { "set_door", LuaWorldSetDoor },
-    { "cameras", LuaWorldCameras },
-    { "set_camera_disabled", LuaWorldSetCameraDisabled },
-    { "trigger_alarm", LuaWorldTriggerAlarm },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmWorldFunctions[] = OBM_REG_s_aObmWorldFunctions;
 
-static const luaL_Reg s_aObmWeaponsFunctions[] = {
-    { "list", LuaWeaponsList },
-    { "set_stats", LuaWeaponsSetStats },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmWeaponsFunctions[] = OBM_REG_s_aObmWeaponsFunctions;
 
-static const luaL_Reg s_aObmAiFunctions[] = {
-    { "teleport", LuaAiTeleport },
-    { "set_patrol", LuaAiSetPatrol },
-    { "clear_patrol", LuaAiClearPatrol },
-    { "set_enforcer", LuaAiSetEnforcer },
-    { "is_enforcer", LuaAiIsEnforcer },
-    { "make_ally", LuaAiMakeAlly },
-    { "is_ally", LuaAiIsAlly },
-    { "set_suspicion", LuaAiSetSuspicion },
-    { "get_suspicion", LuaAiGetSuspicion },
-    { "set_invulnerable", LuaAiSetInvulnerable },
-    { "is_invulnerable", LuaAiIsInvulnerable },
-    { "get_forward", LuaAiGetForward },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmAiFunctions[] = OBM_REG_s_aObmAiFunctions;
 
-static const luaL_Reg s_aObmDialogueFunctions[] = {
-    { "say", LuaDialogueSay },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmDialogueFunctions[] = OBM_REG_s_aObmDialogueFunctions;
 
-static const luaL_Reg s_aObmPhysicsFunctions[] = {
-    { "ragdoll", LuaPhysicsRagdoll },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmPhysicsFunctions[] = OBM_REG_s_aObmPhysicsFunctions;
 
-static const luaL_Reg s_aObmPlayerFunctions[] = {
-    { "get", LuaWorldPlayer },
-    { "give_money", LuaPlayerGiveMoney },
-    { "set_health", LuaPlayerSetHealth },
-    { "heal", LuaPlayerHeal },
-    { "give_item", LuaPlayerGiveItem },
-    { "front_actor", LuaPlayerFrontActor },
-    { "get_forward", LuaPlayerGetForward },
-    { "get_health", LuaPlayerGetHealth },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmPlayerFunctions[] = OBM_REG_s_aObmPlayerFunctions;
 
-static const luaL_Reg s_aObmMissionFunctions[] = {
-    { "set_custom_rules", LuaMissionSetCustomRules },
-    { "complete", LuaMissionComplete },
-    { "fail", LuaMissionFail },
-    { "level_time", LuaMissionLevelTime },
-    { "game_time", LuaMissionGameTime },
-    { "set_objective_text", LuaMissionSetObjectiveText },
-    { "complete_objective", LuaMissionCompleteObjective },
-    { "show_info", LuaMissionShowInfo },
-    { "show_warning", LuaMissionShowWarning },
-    { 0, 0 }
-};
-
-static const luaL_Reg s_aObmRatingFunctions[] = {
-    { "live", LuaRatingLive },
-    { "display", LuaRatingDisplay },
-    { 0, 0 }
-};
-
-static const luaL_Reg s_aObmLevelFunctions[] = {
-    { "active", LuaLevelActive },
-    { "info", LuaLevelInfo },
-    { "load_json", LuaLevelLoadJson },
-    { 0, 0 }
-};
-
-static const luaL_Reg s_aObmDifficultyFunctions[] = {
-    { "get", LuaDifficultyGet },
-    { "set", LuaDifficultySet },
-    { "reset", LuaDifficultyReset },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmMissionFunctions[] = OBM_REG_s_aObmMissionFunctions;
 
 // Adds this file's namespaces to the obm table on top of the stack.
 void ModLuaRegisterWorld(lua_State *L)
@@ -2700,7 +1957,5 @@ void ModLuaRegisterWorld(lua_State *L)
     ModLuaAddNamespace(L, "physics", s_aObmPhysicsFunctions);
     ModLuaAddNamespace(L, "player", s_aObmPlayerFunctions);
     ModLuaAddNamespace(L, "mission", s_aObmMissionFunctions);
-    ModLuaAddNamespace(L, "rating", s_aObmRatingFunctions);
-    ModLuaAddNamespace(L, "level", s_aObmLevelFunctions);
-    ModLuaAddNamespace(L, "difficulty", s_aObmDifficultyFunctions);
+    ModLuaRegisterLevel(L);
 }

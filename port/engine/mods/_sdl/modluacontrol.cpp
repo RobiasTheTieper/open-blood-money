@@ -1,4 +1,4 @@
-#include "engine/mods/_sdl/modluastate.h"
+#include "engine/mods/_sdl/modluavalues.h"
 #include "engine/mods/_sdl/modcontrol.h"
 #include "engine/pathfinder4/pf4interface.h"
 #include "hitman3/camera/hm3camerabase.h"
@@ -833,24 +833,6 @@ static const char *CommandName(int32 lCommand)
     return "";
 }
 
-static void SetBoolField(lua_State *L, const char *pszName, bool bValue)
-{
-    lua_pushboolean(L, bValue ? 1 : 0);
-    lua_setfield(L, -2, pszName);
-}
-
-static void SetNumberField(lua_State *L, const char *pszName, lua_Number fValue)
-{
-    lua_pushnumber(L, fValue);
-    lua_setfield(L, -2, pszName);
-}
-
-static void SetStringField(lua_State *L, const char *pszName, const char *pszValue)
-{
-    lua_pushstring(L, pszValue);
-    lua_setfield(L, -2, pszName);
-}
-
 static void PushHeldItem(lua_State *L, ZItem *pItem, const char *pszField)
 {
     if (!pItem)
@@ -907,22 +889,7 @@ static int LuaPlayerState(lua_State *L)
     return 1;
 }
 
-static const luaL_Reg s_aControlFunctions[] = {
-    { "walk_to", LuaPlayerWalkTo },
-    { "stop", LuaPlayerStop },
-    { "is_walking", LuaPlayerIsWalking },
-    { "face", LuaPlayerFace },
-    { "aim_at", LuaPlayerAimAt },
-    { "actions", LuaPlayerActions },
-    { "use", LuaPlayerUse },
-    { "do_action", LuaPlayerDoAction },
-    { "equip", LuaPlayerEquip },
-    { "holster", LuaPlayerHolster },
-    { "crouch", LuaPlayerCrouch },
-    { "fire", LuaPlayerFire },
-    { "state", LuaPlayerState },
-    { 0, 0 }
-};
+static const luaL_Reg s_aControlFunctions[] = OBM_REG_s_aControlFunctions;
 
 void ModLuaRegisterControl(lua_State *L)
 {

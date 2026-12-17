@@ -790,20 +790,14 @@ static int LuaInstinctDuckEmitters(lua_State *L)
             continue;
         lua_rawgeti(L, 1, s_Emitters.alEntry[i]);
         lua_getfield(L, -1, "volume");
-        const float fVolume = SDL_clamp(static_cast<float>(luaL_optnumber(L, -1, 1.0)), 0.0f, 1.0f);
+        const float fVolume = SDL_clamp(static_cast<float>(ModOptFinite(L, -1, 1.0)), 0.0f, 1.0f);
         lua_pop(L, 2);
         pSound->SetVolumeAttenuation(DuckedBase(pSound, fMusic, fEmitters) * fVolume, 1);
     }
     return 0;
 }
 
-static const luaL_Reg s_aObmInstinctFunctions[] = {
-    { "objects", LuaInstinctObjects },
-    { "state", LuaInstinctState },
-    { "sound", LuaInstinctSound },
-    { "duck_emitters", LuaInstinctDuckEmitters },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmInstinctFunctions[] = OBM_REG_s_aObmInstinctFunctions;
 
 // --- Gaze ---
 
@@ -1177,11 +1171,7 @@ static int LuaGazePickup(lua_State *L)
     return 1;
 }
 
-static const luaL_Reg s_aObmGazeFunctions[] = {
-    { "target", LuaGazeTarget },
-    { "pickup", LuaGazePickup },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmGazeFunctions[] = OBM_REG_s_aObmGazeFunctions;
 
 void ModLuaRegisterInstinct(lua_State *L)
 {

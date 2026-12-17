@@ -1,4 +1,5 @@
 #include "engine/mods/_sdl/modnet.h"
+#include "engine/mods/_sdl/modluaswap.h"
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/system/_sdl/settingssdl.h"
 #include <SDL3/SDL.h>
@@ -283,4 +284,11 @@ int32 ModNetRecv(const char *pszModId, char *pszFromHost, size_t lHostSize, uint
         return static_cast<int32>(lGot);
     }
     return 0;
+}
+
+void ModLuaSwapSockets(const char *id)
+{
+    auto swap = [id](auto &field) { SwapLuaOwner(field, sizeof(field), id); };
+    for (auto &socket : s_aSockets)
+        swap(socket.szModId);
 }

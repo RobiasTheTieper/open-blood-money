@@ -52,15 +52,16 @@ static int LuaScriptsSend(lua_State *L)
 
 static int LuaScriptsOnMessage(lua_State *L)
 {
-    const char *pszMsg = luaL_checkstring(L, 1);
+    const char *pszMsg = ModLuaResourceId(L, 1, sizeof(SLuaMessageHook::szMsgName));
     luaL_checktype(L, 2, LUA_TFUNCTION);
     if (g_ModLua.lMsgHookCount >= MOD_LUA_MAX_MSG_HOOKS)
         return luaL_error(L, "too many script message hooks (limit %d)", MOD_LUA_MAX_MSG_HOOKS);
-    SLuaMessageHook &Hook = g_ModLua.aMsgHooks[g_ModLua.lMsgHookCount++];
+    SLuaMessageHook &Hook = g_ModLua.aMsgHooks[g_ModLua.lMsgHookCount];
     SDL_strlcpy(Hook.szMsgName, pszMsg, sizeof(Hook.szMsgName));
     Hook.lMsgId = 0;
     StoreCallback(L, 2, &Hook.Callback);
-    return 0;
+    ++g_ModLua.lMsgHookCount;
+    return ModLuaSubscription(L, Hook.Callback);
 }
 
 // The id of a message by name, without registering a new one: the script
@@ -90,7 +91,7 @@ static int LuaScriptsHookApi(lua_State *L)
     if (lua_istable(L, 2)) {
         lua_getfield(L, 2, "script");
         if (lua_isstring(L, -1))
-            pszFilter = lua_tostring(L, -1);
+            pszFilter = ModLuaResourceId(L, -1, sizeof(SLuaApiHook::szScriptFilter));
         lFnIdx = 3;
     }
     luaL_checktype(L, lFnIdx, LUA_TFUNCTION);
@@ -99,12 +100,13 @@ static int LuaScriptsHookApi(lua_State *L)
         return luaL_error(L, "unknown script interface '%s'", pszApi);
     if (g_ModLua.lApiHookCount >= MOD_LUA_MAX_API_HOOKS)
         return luaL_error(L, "too many script API hooks (limit %d)", MOD_LUA_MAX_API_HOOKS);
-    SLuaApiHook &Hook = g_ModLua.aApiHooks[g_ModLua.lApiHookCount++];
+    SLuaApiHook &Hook = g_ModLua.aApiHooks[g_ModLua.lApiHookCount];
     Hook.pInterface = pInterface;
     SDL_strlcpy(Hook.szScriptFilter, pszFilter, sizeof(Hook.szScriptFilter));
     StoreCallback(L, lFnIdx, &Hook.Callback);
+    ++g_ModLua.lApiHookCount;
     g_pScriptCallHook = OnScriptApiCall;
-    return 0;
+    return ModLuaSubscription(L, Hook.Callback);
 }
 
 static int LuaScriptsDisable(lua_State *L)
@@ -116,22 +118,23 @@ static int LuaScriptsDisable(lua_State *L)
     if (lua_isinteger(L, 1))
         Entry.rObject = static_cast<REF>(lua_tointeger(L, 1));
     else
-        SDL_strlcpy(Entry.szScriptName, luaL_checkstring(L, 1), sizeof(Entry.szScriptName));
-    Entry.bLevel = g_ModLua.bLevelScope;
+        SDL_strlcpy(Entry.szScriptName, ModLuaResourceId(L, 1, sizeof(Entry.szScriptName)), sizeof(Entry.szScriptName));
+    StoreCallback(L, 1, &Entry.Callback);
     g_ModLua.aDisabled[g_ModLua.lDisabledCount++] = Entry;
-    return 0;
+    return ModLuaSubscription(L, Entry.Callback);
 }
 
 static int LuaScriptsReplace(lua_State *L)
 {
-    const char *pszScript = luaL_checkstring(L, 1);
+    const char *pszScript = ModLuaResourceId(L, 1, sizeof(SLuaScriptReplacement::szScriptName));
     luaL_checktype(L, 2, LUA_TTABLE);
     if (g_ModLua.lReplacementCount >= MOD_LUA_MAX_REPLACED_SCRIPTS)
         return luaL_error(L, "too many script replacements (limit %d)", MOD_LUA_MAX_REPLACED_SCRIPTS);
-    SLuaScriptReplacement &Rep = g_ModLua.aReplacements[g_ModLua.lReplacementCount++];
+    SLuaScriptReplacement &Rep = g_ModLua.aReplacements[g_ModLua.lReplacementCount];
     SDL_strlcpy(Rep.szScriptName, pszScript, sizeof(Rep.szScriptName));
     StoreCallback(L, 2, &Rep.Table);
-    return 0;
+    ++g_ModLua.lReplacementCount;
+    return ModLuaSubscription(L, Rep.Table);
 }
 
 // --- obm.api: the scene scripts' interfaces, called from Lua ---
@@ -207,7 +210,7 @@ static int LuaApiCallTrampoline(lua_State *L)
     int lArg = 1;
     for (const char *p = pszSignature + 1; *p; p++, lArg++) {
         if (*p == 'f') {
-            Call.m_aFloats[lFltIdx++] = static_cast<float>(luaL_checknumber(L, lArg));
+            Call.m_aFloats[lFltIdx++] = static_cast<float>(ModCheckFinite(L, lArg));
         } else if (*p == 's') {
             const char *pszText = 0;
             if (!lua_isnoneornil(L, lArg))
@@ -257,7 +260,7 @@ static int LuaApiSignature(lua_State *L)
 
 static int LuaScriptSelfWait(lua_State *L)
 {
-    lua_Number fSec = luaL_optnumber(L, 2, 0.0);
+    lua_Number fSec = ModOptFinite(L, 2, 0.0);
     lua_pushnumber(L, fSec);
     return lua_yield(L, 1);
 }
@@ -265,6 +268,8 @@ static int LuaScriptSelfWait(lua_State *L)
 static bool IsScriptDisabled(const char *pszScriptName, REF rGeom)
 {
     for (int32 i = 0; i < g_ModLua.lDisabledCount; i++) {
+        if (g_ModLua.aDisabled[i].Callback.lRef == LUA_NOREF)
+            continue;
         if (g_ModLua.aDisabled[i].rObject && g_ModLua.aDisabled[i].rObject == rGeom)
             return true;
         if (pszScriptName && g_ModLua.aDisabled[i].szScriptName[0] &&
@@ -379,7 +384,10 @@ void PortModScriptLoaded(ZScriptC *pScript, const char *pszScriptName, const SCR
     Inst.rGeom = rGeom;
     SDL_strlcpy(Inst.szScriptName, pszScriptName, sizeof(Inst.szScriptName));
     SDL_strlcpy(Inst.szModId, pRep->Table.szModId, sizeof(Inst.szModId));
-    Inst.lDefRef = pRep->Table.lRef;
+    // A disconnected replacement stops new instances. Live coroutines keep
+    // their own reference until they unload.
+    lua_rawgeti(L, LUA_REGISTRYINDEX, pRep->Table.lRef);
+    Inst.lDefRef = luaL_ref(L, LUA_REGISTRYINDEX);
     Inst.bLevel = pRep->Table.bLevel;
 
     // self: the object, the script name, wait() and the imported properties.
@@ -570,7 +578,7 @@ static bool DispatchMessage(REF rGeom, const char *pszScript, uint16 lMsg, const
 
     lua_State *L = g_ModLua.L;
     bool bAllow = true;
-    for (int32 i = 0; i < g_ModLua.lMsgHookCount && bAllow; i++) {
+    for (int32 i = 0, count = g_ModLua.lMsgHookCount; i < count && bAllow; i++) {
         SLuaMessageHook &Hook = g_ModLua.aMsgHooks[i];
         const bool bAll = SDL_strcmp(Hook.szMsgName, "*") == 0;
         if (!bAll && !Hook.lMsgId)
@@ -616,7 +624,7 @@ static bool OnScriptApiCall(const ScriptInterface *pInterface, ScriptCall *pCall
     uint32 lRunningObject = ScriptRunningObject();
 
     lua_State *L = g_ModLua.L;
-    for (int32 i = 0; i < g_ModLua.lApiHookCount; i++) {
+    for (int32 i = 0, count = g_ModLua.lApiHookCount; i < count; i++) {
         SLuaApiHook &Hook = g_ModLua.aApiHooks[i];
         if (Hook.pInterface != pInterface)
             continue;
@@ -681,16 +689,7 @@ static bool OnScriptApiCall(const ScriptInterface *pInterface, ScriptCall *pCall
     return false;
 }
 
-static const luaL_Reg s_aObmScriptsFunctions[] = {
-    { "list", LuaScriptsList },
-    { "send", LuaScriptsSend },
-    { "on_message", LuaScriptsOnMessage },
-    { "hook_api", LuaScriptsHookApi },
-    { "disable", LuaScriptsDisable },
-    { "replace", LuaScriptsReplace },
-    { "signature", LuaApiSignature },
-    { 0, 0 }
-};
+static const luaL_Reg s_aObmScriptsFunctions[] = OBM_REG_s_aObmScriptsFunctions;
 
 // Adds this file's namespaces to the obm table on top of the stack.
 void ModLuaRegisterScripts(lua_State *L)

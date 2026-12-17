@@ -1114,7 +1114,8 @@ local function draw_prompts(hud)
     -- The modern keyboard and mouse layout's is Ctrl, a key cap.
     local button, is_key = obm.input.fast_descend_prompt()
     if not button then return end
-    entries = { { text = "JUMP DOWN", button = not is_key and button or nil, key = is_key and button or nil, verb = "HOLD",
+    entries = { { text = "JUMP DOWN", kind = "action", action = "action", selected = false, open = false, more = false,
+       button = not is_key and button or nil, key = is_key and button or nil, verb = "HOLD",
       touch_verb = "HOLD" } }
   end
   local h = hud.ui
@@ -1133,11 +1134,12 @@ local function draw_prompts(hud)
   -- The modern layout's prompts in Reprisal's order: the disguise (Y), the
   -- drag (B), placing (X), then A's.
   local RANK = { change_clothes = 1, drag_body = 2, drop_body = 2, place = 3, retrieve = 3 }
-  for i, e in ipairs(entries) do e.order = i end
+  local order = {}
+  for i, e in ipairs(entries) do order[e] = i end
   table.sort(entries, function(a, b)
     local ra, rb = RANK[a.action] or 4, RANK[b.action] or 4
     if ra ~= rb then return ra < rb end
-    return a.order < b.order
+    return order[a] < order[b]
   end)
   local pitch = h * PROMPT_TEXT * 1.5
   local cx, cy, on_object = prompt_anchor(hud, entries[1])
@@ -1307,6 +1309,7 @@ function Reprisal.hud_draw()
   if not player or not player.alive then return end
   local hud = obm.hud.size()
   local L = layout(hud)
+  ---@cast hud +{ui:number}
   hud.ui = L.ui
   local hideout = in_hideout()
   draw_view_reticle(hud, L.s)

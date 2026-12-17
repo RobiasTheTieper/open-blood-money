@@ -41,20 +41,39 @@ local function load_pbs()
   end
 end
 
-local function save_pbs()
-  obm.storage.write("pbs", state.pbs)
+local function save_pb()
+  local ok, saved = obm.storage.update("pbs", function(previous)
+    if type(previous) ~= "table" then return nil end
+    previous[state.scene] = state.pb
+    return previous
+  end, {})
+  if ok then
+    state.pbs = saved
+  else
+    obm.log.warn("Could not save best time", saved)
+  end
+end
+
+local function split(name)
+  obm.events.emit("openblood.speedrun_hud.split", {
+    name = name, scene = state.scene, seconds = state.timer,
+  })
 end
 
 -- The living targets; actor_killed counts kills of the same role.
 local function count_targets()
-  local n = 0
-  for _, a in ipairs(obm.world.actors()) do
-    if a.role == "target" and a.alive then n = n + 1 end
-  end
-  return n
+  return #obm.world.actors({role="target", alive=true})
 end
 
-obm.on("init", function()
+obm.mods.provide("split")
+obm.exports.register("get_best_time", function(scene)
+  return state.pbs[scene or state.scene]
+end)
+obm.commands.register("timer", function()
+  return state.scene .. " " .. fmt_time(state.timer)
+end)
+
+obm.once("init", function()
   load_pbs()
   obm.log("speedrun timer ready (F2 resets the timer)")
 end)
@@ -70,14 +89,16 @@ obm.on("scene_loaded", function(scene_name)
   state.pb = state.pbs[state.scene]
   if not state.active then return end
   state.total_targets = count_targets()
+  -- Some scenes populate their actors after scene_loaded. Recount at
+  -- readiness, without scanning every frame in a scene with no targets.
+  obm.once("mission_ready", function()
+    state.total_targets = state.killed_targets + count_targets()
+  end, {scope = "scene"})
 end)
 
 obm.on("frame", function(dt)
   if not state.active then return end
   state.timer = state.timer + (dt or 0.0)
-  if state.total_targets == 0 and state.timer >= 0.25 then
-    state.total_targets = count_targets()
-  end
   if obm.input.just_pressed("F2") then
     state.timer = 0.0
     state.first_kill_time = nil
@@ -92,14 +113,15 @@ obm.on("actor_killed", function(actor)
     state.killed_targets = state.killed_targets + 1
     if not state.first_kill_time then
       state.first_kill_time = state.timer
+      split("first")
     end
     if state.total_targets > 0 and state.killed_targets >= state.total_targets and not state.all_targets_time then
       state.all_targets_time = state.timer
       if not state.pb or state.all_targets_time < state.pb then
         state.pb = state.all_targets_time
-        state.pbs[state.scene] = state.pb
-        save_pbs()
+        save_pb()
       end
+      split("last")
     end
   end
 end)

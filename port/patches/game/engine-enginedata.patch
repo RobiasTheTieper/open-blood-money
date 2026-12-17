@@ -61,6 +61,13 @@
  
  // 0x00148fd0: ZGeomBuffer::ZGeomBuffer (56 bytes)
  ZGeomBuffer::ZGeomBuffer(uint32 lBaseGeomBufferSize, uint32 lExtraGeomBufferSize, uint32 lListBufferSize, uint32 lEventBufferSize)
+@@ -93,4 +93,6 @@
+ // 0x001493e0: ZGeomBuffer::FreeBaseGeom (24 bytes)
+ void ZGeomBuffer::FreeBaseGeom(ZBaseGeom *pBaseGeom) {
++    extern void ModNotifyRemoval(REF);
++    ModNotifyRemoval(GeomPtrToRef(pBaseGeom));
+     m_BaseGeomMemoryManager->Free(pBaseGeom);
+ }
 --- a/engine/enginedata/geombuffer.h
 +++ b/engine/enginedata/geombuffer.h
 @@ -111,9 +111,10 @@

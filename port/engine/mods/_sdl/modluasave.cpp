@@ -284,6 +284,7 @@ static int LuaSaveSetData(lua_State *L)
         StoreSaveData(pszModId, 0);
         return 0;
     }
+    ModLuaValidateData(L, 1);
     bool bTooLarge = false;
     SModJson *pJson = ModLuaToJson(L, 1, &bTooLarge);
     char *pszText = bTooLarge ? 0 : ModJsonSerialize(pJson, false);
@@ -315,14 +316,17 @@ static int LuaSaveGetData(lua_State *L)
     return 1;
 }
 
-static const luaL_Reg s_aSaveFunctions[] = {
-    { "slots", LuaSaveSlots },
-    { "save", LuaSaveSave },
-    { "load", LuaSaveLoad },
-    { "set_data", LuaSaveSetData },
-    { "get_data", LuaSaveGetData },
-    { 0, 0 }
-};
+static int LuaSaveScope(lua_State *L)
+{
+    if (ProfileActive())
+        lua_pushstring(L, LevelLinking()->GetProfileHeader()->sProfileName);
+    else
+        lua_pushnil(L);
+    lua_pushstring(L, SaveCampaignKey());
+    return 2;
+}
+
+static const luaL_Reg s_aSaveFunctions[] = OBM_REG_s_aSaveFunctions;
 
 void ModLuaRegisterSave(lua_State *L)
 {

@@ -12,6 +12,7 @@ struct SDrawListSDL;
 // Binary glTF 2.0 (.glb) model override registry (rigid + skinned + embedded PNG textures)
 // and standalone 3D world prop spawner (#1, #9).
 void ModModelsClear();
+bool ModModelsClearOwner(const char *owner);
 void ModModelsShutdownGpu();
 // Releases the prop buffers dropped during the last frame (modglb.cpp); called
 // at the start of a frame, once the last one has been submitted.
@@ -23,7 +24,7 @@ SDL_GPUTexture *ModUploadPngTexture(SDL_GPUDevice *pDevice, const void *pBytes, 
 // Straight RGBA pixels (lPitch bytes a row) as a sampled texture, 0 when the
 // size is out of range or the upload fails.
 SDL_GPUTexture *ModUploadRgbaTexture(SDL_GPUDevice *pDevice, const void *pPixels, int32 lPitch, int32 lWidth, int32 lHeight);
-bool ModModelsRegisterPrim(const SPrims *pPrim, const char *pszGlbPath);
+bool ModModelsRegisterPrim(const SPrims *pPrim, const char *pszGlbPath, const char *owner);
 bool ModModelsHasOverride(const SPrims *pPrim);
 SDL_GPUTexture *ModModelsTextureForPrim(SDL_GPUDevice *pDevice, const SPrims *pPrim);
 bool ModModelsTryOverride(SDL_GPUDevice *pDevice, const SPrims *pPrim, const SPrimDecodeSubMesh *pFallbackSub, SPrimDecodeMesh *pOut);
@@ -32,7 +33,9 @@ int32 ModModelsRegisteredCount();
 int32 ModModelsOverriddenCount();
 
 // Standalone 3D world prop spawner (renders directly in ZOldViewSDL with depth test + optional AABB collision).
+constexpr int MOD_GLB_MAX_PROPS = 128;
 struct SModPropInfo {
+    char szOwner[64];
     char szId[64];
     char szGlbPath[192];
     float vPos[3];
@@ -44,10 +47,11 @@ struct SModPropInfo {
 };
 
 bool ModPropsSpawn(const char *pszId, const char *pszGlbPath, float x, float y, float z,
-    float rx, float ry, float rz, float fScale, bool bSolid);
+    float rx, float ry, float rz, float fScale, bool bSolid, const char *owner = "");
 bool ModPropsSetTransform(const char *pszId, float x, float y, float z,
-    float rx, float ry, float rz, float fScale, bool bSolid);
-bool ModPropsRemove(const char *pszId);
+    float rx, float ry, float rz, float fScale, bool bSolid, const char *owner = "");
+bool ModPropsRemove(const char *pszId, const char *owner = "");
+void ModPropsClearOwner(const char *owner);
 void ModPropsClear();
 int32 ModPropsCount();
 const SModPropInfo *ModPropsGet(int32 lIndex);
@@ -58,6 +62,8 @@ bool ModPropsRaycast(const float *pOrigin, const float *pDir, float fMaxDist,
 
 // Depth-tested (or X-ray) 3D debug/FX geometry & articulated 3D Agent 47/17 avatars (#1, #6, #9).
 void ModDraw3DClear();
+void ModDrawDecal(SDL_GPUTexture *texture, const float points[4][3], float alpha);
+void ModDropDecals(SDL_GPUTexture *texture);
 void ModDraw3DLine(float x1, float y1, float z1, float x2, float y2, float z2, uint32 lRgb, float fAlpha, bool bXray);
 void ModDraw3DBox(float cx, float cy, float cz, float hx, float hy, float hz, uint32 lRgb, float fAlpha, bool bXray);
 void ModDraw3DSphere(float cx, float cy, float cz, float fRadius, uint32 lRgb, float fAlpha, bool bXray);

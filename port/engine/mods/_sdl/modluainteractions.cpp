@@ -1,3 +1,4 @@
+#include "engine/mods/_sdl/lua/bindings.h"
 #include "engine/mods/_sdl/modlualibrary.h"
 #include <math.h>
 
@@ -382,8 +383,7 @@ int setEnabled(lua_State *L)
         });
     return boolean(L, true);
 }
-const luaL_Reg interactionFunctions[] = {{"define", define}, {"use", use}, {"current", current},
-    {"cancel", cancelActor}, {"status", status}, {"set_enabled", setEnabled}, {nullptr, nullptr}};
+const luaL_Reg interactionFunctions[] = OBM_REG_interactionFunctions;
 } // namespace
 void ModLuaRegisterInteractions(lua_State *L)
 {
