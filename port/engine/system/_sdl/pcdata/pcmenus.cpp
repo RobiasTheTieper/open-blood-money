@@ -9,6 +9,10 @@ static const char s_szPcDefaultColorSet[] =
     "<!-- ColorSetDefinition Name=\"Default\" NormalColor=\"0xffececec\" FocusColor=\"0xffffffff\" DisableColor=\"0xffffffff\" /-->";
 static const char s_szPs2DefaultColorSet[] = "<ColorSetDefinition Name=\"Default\" NormalColor=\"0xffececec\" FocusColor=\"0xffffffff\" />";
 
+// Xbox 360 postmiss.xml uses lowercase "true" on the shared results panels.
+// Both the menu block selector and the engine's ReadBool expect "True".
+static const char s_szLowercasePlatform[] = "<Platform PS2=\"true\"";
+
 struct SBuilder {
     char *pData;
     size_t lSize;
@@ -64,6 +68,12 @@ bool PcConvertMenuXml(const uint8 *pData, size_t lSize, uint8 **ppOut, size_t *p
     const char *pEnd = p + lSize;
     SBuilder Out = { 0, 0, 0, false };
     while (p < pEnd) {
+        if (StartsWith(p, pEnd, s_szLowercasePlatform)) {
+            AppendText(&Out, "<Platform PS2=\"True\"");
+            p += sizeof(s_szLowercasePlatform) - 1;
+            Report.lRestored++;
+            continue;
+        }
         if (StartsWith(p, pEnd, s_szPcDefaultColorSet)) {
             AppendText(&Out, s_szPs2DefaultColorSet);
             p += strlen(s_szPcDefaultColorSet);

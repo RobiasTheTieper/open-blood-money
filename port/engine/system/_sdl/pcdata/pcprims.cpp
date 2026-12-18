@@ -3548,17 +3548,20 @@ static bool ConvertPrimsOnce(const uint8 *pPrm, size_t lPrmSize, const uint8 *pM
         // A header holding one scatter field becomes the field's PS2 record.
         if (Header.lNumObjects == 1) {
             uint32 o = Read32(Pc.Block(Header.lObjectTable));
-            if (o < Pc.lNumHandles && Pc.Type(o) == PRIMTYPE_SCATTER && Pc.Size(o) == PC_SCATTER_SIZE &&
-                EncodeScatter(Out, Pc, Materials, o, Header.lHandle, Pc.Refs(Header.lHandle))) {
+            if (o < Pc.lNumHandles && Pc.Type(o) == PRIMTYPE_SCATTER) {
+                // ZScatterObj reads the bounds at 0x78. The generic empty-mesh
+                // fallback is shorter and cannot stand in for a scatter field.
+                if (!EncodeScatter(Out, Pc, Materials, o, Header.lHandle, Pc.Refs(Header.lHandle))) {
+                    if (!Out.bFailed)
+                        SetError(pReport, "invalid scatter field");
+                    bFailed = true;
+                    break;
+                }
                 pReport->lHeaders++;
                 pReport->lScatterConverted++;
                 if (pReport->lObjectsScatter)
                     pReport->lObjectsScatter--;
                 continue;
-            }
-            if (Out.bFailed) {
-                bFailed = true;
-                break;
             }
         }
         bool bRigid = false, bWeighted = false;

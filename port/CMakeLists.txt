@@ -333,6 +333,7 @@ endforeach()
 ob_port_host_test(openblood_mod_parsers_test mod_parsers_test.cpp
     SOURCES
         engine/audio/soundengine/_sdl/pcstreamsdl.cpp
+        engine/system/_sdl/pcdata/pcmenus.cpp
         engine/system/_sdl/pcdata/pcsound.cpp
         engine/mods/_sdl/modjson.cpp
         engine/mods/_sdl/modzip.cpp

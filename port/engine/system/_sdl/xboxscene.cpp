@@ -14,7 +14,10 @@ using Handles = std::set<std::pair<size_t, size_t> >;
 
 struct SXboxScene {
     Bytes geometry, properties, buffer;
-    std::set<size_t> pictures;
+    std::map<size_t, float> pictureScaleY;
+    bool postMission = false;
+    bool newspaper = false;
+    std::set<size_t> filters, filterCollections;
     Handles cloth;
     size_t palettes = 0;
     size_t boxes = 0;
@@ -225,6 +228,7 @@ void Properties(SXboxScene &scene, const Geometry &geometry, const Bytes &raw)
     data[14] = 0;
     size_t pos = 31 + Word(data, 27);
     Range(data, pos, 4);
+    std::map<size_t, std::set<size_t> *> filterControllers;
     size_t index = 0;
     for (size_t i = 31; i < pos; ++index) {
         size_t end = StringEnd(data, i);
@@ -233,12 +237,17 @@ void Properties(SXboxScene &scene, const Geometry &geometry, const Bytes &raw)
             scene.boxes = Resource(data, index, pos + 4);
         if (!SDL_strcmp(name, "PostFilterPalettes"))
             scene.palettes = Resource(data, index, pos + 4);
+        if (!SDL_strcmp(name, "PostFilter") || !SDL_strcmp(name, "PostFilterSet"))
+            filterControllers[index] = &scene.filters;
+        if (!SDL_strcmp(name, "PostFilterCollection") || !SDL_strcmp(name, "CutSequencePostFilterCollection"))
+            filterControllers[index] = &scene.filterCollections;
         i = end;
     }
     Swap(data, 15, 31);
     Swap(data, pos, pos + 4);
     pos += 4;
     size_t geom = 0, kind = 0, depth = 0, arrays = 0, drop = 0;
+    std::set<size_t> *filterHandles = nullptr;
     uint8 tag = 0;
     Handles crowds;
     std::set<size_t> planes;
@@ -271,10 +280,17 @@ void Properties(SXboxScene &scene, const Geometry &geometry, const Bytes &raw)
                 size_t width = values.at(1), height = values.at(2), handle = values.at(3);
                 if (geometry.keyboards.count(geom - 1) && width == 726 && height == 574)
                     scene.keyboard = handle;
-                if (handle && (width != 1280 || height != 720)) {
-                    scene.pictures.insert(handle);
+                // The newspaper page and photographs already use the PC
+                // page coordinates. Only its dialog icon is doubled.
+                const bool page = scene.newspaper && (width != 128 || height != 128);
+                if (handle && !page && (width != 1280 || height != 720)) {
+                    // The results panels and noise/violence meters use the
+                    // 1280x720 layout. Their 640x480 counterparts keep
+                    // two thirds of the height. Other icons are 2x assets.
+                    const bool panel = scene.postMission && ((width == 860 && height == 465) || (width == 836 && (height == 444 || height == 443)) || (width == 54 && height == 42));
+                    scene.pictureScaleY[handle] = panel ? 2.0f / 3.0f : 0.5f;
                     Put(data, fields[1], (width + 1) / 2);
-                    Put(data, fields[2], (height + 1) / 2);
+                    Put(data, fields[2], panel ? (height * 2 + 2) / 3 : (height + 1) / 2);
                 }
             } else if (kind == 0x200458 || kind == 0x2000f6 || kind == 0x20011c) {
                 Check(values.size() >= 2);
@@ -291,6 +307,7 @@ void Properties(SXboxScene &scene, const Geometry &geometry, const Bytes &raw)
             } else if ((kind == 0x200457 || kind == 0x20045c) && values.at(1)) {
                 planes.insert(values[1]);
             }
+            filterHandles = nullptr;
             kind = 0;
             if (drop) {
                 data.erase(data.begin() + drop, data.begin() + pos - 1);
@@ -307,6 +324,17 @@ void Properties(SXboxScene &scene, const Geometry &geometry, const Bytes &raw)
         if (tag >= 5 && tag <= 7) {
             ++pos;
             continue;
+        }
+        // A controller name precedes its object. These four controllers each
+        // serialize one integer, the handle of a filter or a collection.
+        if (tag == 12 && !depth && geom) {
+            auto controller = filterControllers.find(Word(data, pos));
+            filterHandles = controller == filterControllers.end() ? nullptr : controller->second;
+        }
+        if (tag == 9 && depth == 1 && filterHandles) {
+            size_t handle = Word(data, pos);
+            if (handle)
+                filterHandles->insert(handle);
         }
         if (tag == 9 && kind) {
             fields.push_back(pos);
@@ -585,7 +613,9 @@ void Pathfinder(Bytes &data, const Bytes &raw, size_t start)
 {
     size_t end = start + 4 + Little(raw, start);
     Restore(data, raw, start, end);
-    const char *layouts[] = { "2H3I", "2H3I", "3I", "4BI6H", "12H6I", "3I4H", "5I", "IH2B2HI", "H", "2H", "4H", "H", "2H" };
+    // ZLink starts with three separate 16-bit fields (cost, destination
+    // node and graph). A word swap would exchange the cost and node.
+    const char *layouts[] = { "2H3I", "2H3I", "3I", "4BI6H", "12H6I", "3I4H", "5I", "3H2B2HI", "H", "2H", "4H", "H", "2H" };
     size_t pos = Records(data, start + 4, "14H", 1);
     for (size_t i = 0; i < SDL_arraysize(layouts); ++i)
         pos = Records(data, pos, layouts[i], Short(raw, start + 4 + i * 2));
@@ -746,20 +776,25 @@ void DecodeGeometry(SXboxScene &scene, const Bytes &original)
     Properties(scene, geometry, original);
 }
 
-void Font(Bytes &data, const Bytes &raw, size_t pos)
+void Font(Bytes &data, const Bytes &raw, size_t pos, size_t size, bool halfSize)
 {
     size_t count = Word(raw, pos + 16), pairs = Word(raw, pos + 24);
-    Put(data, pos + 8, Word(raw, pos + 8) / 2);
-    Put(data, pos + 20, (Word(raw, pos + 20) + 1) / 2);
+    Check(count <= (size - 32) / 20 && pairs <= (size - 32 - count * 20) / 8);
+    if (halfSize) {
+        Put(data, pos + 8, Word(raw, pos + 8) / 2);
+        Put(data, pos + 20, (Word(raw, pos + 20) + 1) / 2);
+    }
     pos += 32;
     for (size_t i = 0; i < count; ++i, pos += 20) {
         Restore(data, raw, pos + 8, pos + 20);
+        if (!halfSize)
+            continue;
         for (size_t j = 12; j < 18; ++j) {
             int v = j < 14 ? raw[pos + j] : static_cast<signed char>(raw[pos + j]);
             data[pos + j] = (v + (v > 0)) / 2;
         }
     }
-    for (size_t i = 0; i < pairs; ++i, pos += 8) {
+    for (size_t i = 0; halfSize && i < pairs; ++i, pos += 8) {
         int32 adjust = static_cast<int32>(Word(raw, pos + 4));
         Put(data, pos + 4, adjust >> 1);
     }
@@ -808,33 +843,74 @@ void Cloth(Bytes &data, const Bytes &raw, Block b, size_t visible)
         Restore(data, raw, p, p + 4);
 }
 
-void Pictures(Bytes &data, const Bytes &raw, const Blocks &blocks, const SXboxScene &scene)
+void Pictures(Bytes &data, const Blocks &blocks, const SXboxScene &scene)
 {
-    for (size_t handle : scene.pictures) {
-        Block b = blocks.at(handle);
+    for (const auto &picture : scene.pictureScaleY) {
+        Block b = blocks.at(picture.first);
+        const float scaleY = picture.second;
         size_t count = LittleShort(data, b.start);
         Check(4 + 40 * count <= b.size);
         Range(data, b.start, 4 + 40 * count);
         for (size_t pos = b.start + 4; pos < b.start + 4 + 40 * count; pos += 40) {
             for (size_t field : { 0, 4, 28, 32 }) {
                 uint8 *p = data.data() + pos + field;
-                PortWriteF32LE(p, PortReadF32LE(p) * 0.5f);
+                PortWriteF32LE(p, PortReadF32LE(p) * (field == 4 || field == 32 ? scaleY : 0.5f));
             }
         }
     }
+}
+
+void PostFilters(Bytes &data, const Bytes &raw, const Blocks &blocks, const SXboxScene &scene)
+{
     if (scene.palettes) {
         Block b = blocks.at(scene.palettes);
         Restore(data, raw, b.start, b.start + b.size, Short(raw, b.start) / 2);
+    }
+    // The inventory and cutscenes select filters from a count-prefixed list of handles.
+    auto filters = scene.filters;
+    for (size_t handle : scene.filterCollections) {
+        Block b = blocks.at(handle);
+        Check(b.size >= 4);
+        size_t count = Word(raw, b.start);
+        Check(count <= (b.size - 4) / 4);
+        for (size_t i = 0; i < count; ++i)
+            filters.insert(Word(raw, b.start + 4 + 4 * i));
     }
     if (scene.boxes) {
         Block b = blocks.at(scene.boxes);
         for (size_t p = b.start; p + 72 <= b.start + b.size; p += 72) {
             Restore(data, raw, p + 56, p + 60);
-            Block palette = blocks.at(Word(raw, p + 48));
-            if (palette.size == 176)
-                Restore(data, raw, palette.start + 100, palette.start + 176, 38);
+            filters.insert(Word(raw, p + 48));
         }
     }
+    // ZPostFilterData ends in 37 uint16 palette indices and a padding halfword.
+    // The initial 32-bit swap reverses adjacent indices across the RGB channels.
+    for (size_t handle : filters) {
+        if (!handle)
+            continue;
+        Block b = blocks.at(handle);
+        if (b.size == 176)
+            Restore(data, raw, b.start + 100, b.start + 176, 38);
+    }
+}
+
+// EncodeScatter reads a byte grid interleaved with 32-bit positions. Swapping
+// the dimensions as a word can turn a valid field into an empty one, leaving
+// ZScatterObj to read its bounds from an ordinary mesh header.
+void Scatter(Bytes &data, const Bytes &raw, const Blocks &blocks, size_t handle)
+{
+    Block field = blocks.at(handle);
+    Check(field.size == 128);
+    size_t grid = field.start + 40;
+    Restore(data, raw, grid, grid + 4);
+    size_t count = (raw[grid] + 1) * (raw[grid + 1] + 1);
+    Block vertices = blocks.at(handle + 1);
+    Check(count * 20 <= vertices.size);
+    for (size_t p = vertices.start; p < vertices.start + count * 20; p += 20)
+        Restore(data, raw, p, p + 8); // tile, size, RGB, padding
+    Block distribution = blocks.at(Word(raw, field.start + 52));
+    Check(Word(raw, field.start + 56) <= distribution.size);
+    Restore(data, raw, distribution.start, distribution.start + distribution.size);
 }
 
 void Primitives(Bytes &data, const SXboxScene &scene)
@@ -844,7 +920,8 @@ void Primitives(Bytes &data, const SXboxScene &scene)
     Swap(data, 0, data.size());
     for (auto pair : scene.cloth)
         Cloth(data, raw, blocks.at(pair.second), pair.first);
-    Pictures(data, raw, blocks, scene);
+    Pictures(data, blocks, scene);
+    PostFilters(data, raw, blocks, scene);
     std::set<size_t> indices, objects;
     for (size_t i = 1; i < blocks.size(); ++i) {
         size_t pos = blocks[i].start, size = blocks[i].size;
@@ -873,9 +950,13 @@ void Primitives(Bytes &data, const SXboxScene &scene)
         } else if (size == 32 && Short(raw, pos + 2) == 2 && Word(raw, pos + 12) >= 1 && Word(raw, pos + 12) < 8) {
             Restore(data, raw, pos, pos + 8);
             Swap(data, pos + 2, pos + 8, 2);
-        } else if (size > 32 && Word(raw, pos) == 1 && Word(raw, pos + 4) == 8 &&
-            (Word(raw, pos + 8) == 28 || Word(raw, pos + 8) == 32 || Word(raw, pos + 8) == 40)) {
-            Font(data, raw, pos);
+        } else if (size > 32 && Word(raw, pos) == 1 && Word(raw, pos + 4) == 8) {
+            size_t points = Word(raw, pos + 8);
+            bool hud = points == 28 || points == 32 || points == 40;
+            // Newspaper type is authored at page resolution. Its packed
+            // glyph bytes still need restoring after the word swap.
+            if (hud || (scene.newspaper && (points == 12 || points == 14 || points == 24 || points == 58)))
+                Font(data, raw, pos, size, hud);
         } else if (size >= 24 && !SDL_memcmp(raw.data() + pos, "<Loader_Sequence_Script>", 24)) {
             Restore(data, raw, pos, pos + size);
         }
@@ -886,6 +967,8 @@ void Primitives(Bytes &data, const SXboxScene &scene)
         Swap(data, pos + 2, pos + 4, 2);
         Restore(data, raw, pos + 12, pos + 20);
         Swap(data, pos + 16, pos + 20, 2);
+        if (Short(raw, pos + 2) == 9)
+            Scatter(data, raw, blocks, handle);
         if (Short(raw, pos + 2) != 8)
             continue;
         if (raw[pos + 12] == 1)
@@ -900,12 +983,88 @@ void Primitives(Bytes &data, const SXboxScene &scene)
     }
 }
 
+// LOC folder offsets are little-endian on both platforms. Only the sound
+// references in the leaf payloads need conversion. Scripts can wait for
+// speech to finish, so a missing reference also changes NPC timing.
+void LocaleSounds(Bytes &data, size_t pos, size_t end, unsigned depth)
+{
+    Check(depth <= 32 && pos < end);
+    size_t count = data.at(pos++);
+    if (!count)
+        return;
+    size_t base = pos + 4 * (count - 1);
+    Check(base <= end);
+    size_t start = base;
+    for (size_t i = 0; i < count; ++i) {
+        size_t offset = i + 1 == count ? end - base : Little(data, pos + 4 * i);
+        Check(offset <= end - base);
+        size_t limit = base + offset;
+        Check(start <= limit);
+        if (start == limit)
+            continue; // repeated offsets share one entry
+        size_t p = start;
+        auto skipString = [&]() {
+            auto nul = std::find(data.begin() + p, data.begin() + limit, 0);
+            Check(nul != data.begin() + limit);
+            p = nul - data.begin() + 1;
+        };
+        skipString(); // key
+        Check(p < limit);
+        uint8 mask = data[p++];
+        if (mask & 0x10) {
+            LocaleSounds(data, p, limit, depth + 1);
+        } else if (mask & 0x20) {
+            if (mask & 1)
+                skipString();
+            if (mask & 2)
+                skipString();
+            Check(limit - p >= 4);
+            Swap(data, p, p + 4);
+        }
+        start = limit;
+    }
+}
+
+// SSoundDataInfo has a separate table for each controller type. The bulk
+// word swap handles floats and indices, but reverses byte flags and exchanges
+// adjacent shorts (notably RandomLoop's probability and settings).
+void SoundControllers(Bytes &data, const Bytes &raw, size_t info)
+{
+    for (size_t kind : { 16, 19, 25, 27, 28, 30 }) {
+        size_t descriptor = info + 0xd4 + kind * 8;
+        size_t count = Word(raw, descriptor);
+        size_t table = Word(raw, descriptor + 4);
+        for (size_t i = 0; i < count; ++i) {
+            size_t pos = Word(raw, table + i * 4);
+            Check(Word(raw, pos) == kind);
+            switch (kind) {
+            case 16: // ActivateUponActorsState: comparison, count, state
+            case 30: // RoomControlled: outside
+                Restore(data, raw, pos + 4, pos + 8);
+                break;
+            case 19: // GroupModifier: fade volume, fade pitch
+                Restore(data, raw, pos + 32, pos + 36);
+                break;
+            case 25: // RandomPlay
+            case 28: // RandomStartOffset (chance followed by padding)
+                Restore(data, raw, pos + 12, pos + 16, kind == 25 ? 2 : 1);
+                break;
+            case 27: // RandomLoop: loop bounds, two floats, probability, settings
+                Restore(data, raw, pos + 4, pos + 8);
+                Restore(data, raw, pos + 16, pos + 20, 2);
+                break;
+            }
+        }
+    }
+}
+
 void Sounds(Bytes &data)
 {
     Bytes raw = data;
     size_t info = Word(raw, 0);
     Swap(data, 0, 8);
     Swap(data, 32, data.size());
+    SoundControllers(data, raw, info);
     for (size_t kind = 0; kind < 25; ++kind) {
         size_t count = Word(raw, info + 12 + kind * 4);
         size_t table = Word(raw, info + 112 + kind * 4);
@@ -958,6 +1117,8 @@ void LoadScene(const SZipArchive *archive, SXboxScene &scene)
     int32 gms = ZipArchiveFindSuffix(archive, ".gms");
     if (gms < 0)
         return;
+    scene.postMission = PortEndsWithNoCase(ZipArchiveName(archive, gms), "_postmission.gms");
+    scene.newspaper = PortEndsWithNoCase(ZipArchiveName(archive, gms), "_news.gms");
     scene.geometry = ReadRaw(archive, gms);
     scene.properties = ReadRaw(archive, ZipArchiveFindSuffix(archive, ".prp"));
     scene.buffer = ReadRaw(archive, ZipArchiveFindSuffix(archive, ".buf"));
@@ -972,7 +1133,7 @@ bool Xbox360SceneMember(const char *name)
     const char *ext = SDL_strrchr(name, '.');
     if (!ext)
         return false;
-    for (const char *type : { ".gms", ".prp", ".buf", ".prm", ".tex", ".anm", ".mat", ".oct", ".sgp", ".rmi", ".rmc", ".snd" }) {
+    for (const char *type : { ".gms", ".prp", ".buf", ".prm", ".tex", ".anm", ".mat", ".oct", ".sgp", ".rmi", ".rmc", ".snd", ".loc" }) {
         if (!SDL_strcasecmp(ext, type))
             return true;
     }
@@ -1015,6 +1176,8 @@ void *Xbox360Read(const SZipArchive *archive, SXboxScene **scene, uint32 index, 
             Swap(data, Tree(data, 0), data.size());
         else if (!SDL_strcasecmp(ext, ".snd"))
             Sounds(data);
+        else if (!SDL_strcasecmp(ext, ".loc"))
+            LocaleSounds(data, 0, data.size(), 0);
         return Copy(data, size);
     } catch (...) {
         Xbox360Close(*scene);

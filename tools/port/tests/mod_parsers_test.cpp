@@ -15,6 +15,7 @@
 #include "engine/mods/_sdl/modzip.h"
 #include "engine/rendervideo/_sdl/pssaudio.h"
 #include "engine/system/_sdl/disc.h"
+#include "engine/system/_sdl/pcdata/pcmenus.h"
 #include "engine/system/_sdl/pczip.h"
 #include "engine/system/_sdl/portbytes.h"
 #include "engine/system/_sdl/settingssdl.h"
@@ -23,6 +24,7 @@
 #include "engine/system/sysfile.h"
 #include "hitman3/levelcontrol/levellinking.h"
 #include <SDL3/SDL.h>
+#include <stdlib.h>
 #include <zlib.h>
 
 ZSysFile *g_pSysFile = nullptr;
@@ -441,6 +443,279 @@ static void TestXboxStreams() {
     PcStreamsShutdown();
 }
 
+static void TestXboxPostMissionMenu() {
+    const char xml[] =
+        "<!-- <Platform PS2=\"true\"> -->"
+        "<Platform PS2=\"true\" XBOX=\"True\" PC=\"True\"><Template Name=\"_THeader\"/></Platform>"
+        "<Platform XENON=\"True\"><Template Name=\"_THeader\"/></Platform>";
+    const char expected[] =
+        "<!-- <Platform PS2=\"true\"> -->"
+        "<Platform PS2=\"True\" XBOX=\"True\" PC=\"True\"><Template Name=\"_THeader\"/></Platform>"
+        "<Platform XENON=\"True\"><Template Name=\"_THeader\"/></Platform>";
+    uint8 *out = nullptr;
+    size_t size = 0;
+    SPcMenusReport report = {};
+    CHECK(PcConvertMenuXml(reinterpret_cast<const uint8 *>(xml), sizeof(xml) - 1, &out, &size, &report));
+    CHECK(report.lRestored == 1);
+    CHECK(out && size == sizeof(expected) - 1 && !SDL_memcmp(out, expected, size));
+    free(out);
+}
+
+static void TestXboxScene() {
+    // One PF4 link. The section length is little-endian even on Xbox.
+    constexpr uint32 pathfinder = 80, link = pathfinder + 4 + 28;
+    uint8 geometry[link + 16] = {}, buffer[16] = {};
+    PortWriteU32BE(geometry + 52, pathfinder);
+    PortWriteU32BE(geometry + 56, 0xffffffff); // no physics
+    PortWriteU32LE(geometry + pathfinder, sizeof(geometry) - pathfinder - 4);
+    geometry[pathfinder + 4 + 7 * 2 + 1] = 1; // link count, eighth big-endian short
+    PortWriteU32BE(geometry + link, 0x00110002); // cost 17, node 2
+    PortWriteU32BE(geometry + link + 4, 0x00030104); // graph 3, type 1, action 4
+    PortWriteU32BE(geometry + link + 8, 0xabcd0000);
+    PortWriteU32BE(geometry + link + 12, 0x12345678);
+    SBytes gms = {};
+    BytesU32(&gms, sizeof(geometry));
+    BytesAppend(&gms, buffer, 5);
+    Deflate(reinterpret_cast<const char *>(geometry), sizeof(geometry), &gms);
+
+    // Two entries share an inventory filter. A same-sized, unrelated
+    // PRM block must keep the normal 32-bit conversion.
+    const char names[] = "PostFilterCollection";
+    const uint8 records[] = {
+        2, 9, 0, 0, 0, 0, 9, 0, 0, 0, 0, 9, 0, 0, 0, 0, 9, 0, 0, 0, 0, 126, // root
+        1, 0, 0, 0, 1, 12, 0, 0, 0, 0, // one controller, name token 0
+        2, 12, 0, 0, 0, 0, 12, 0, 0, 0, 0, 9, 0, 0, 0, 1, 126, // collection handle 1
+        124, 127
+    };
+    uint8 prp[35 + sizeof(names) + sizeof(records)] = {};
+    SDL_memcpy(prp, "IOPacked v0.1\0\1", 15);
+    PortWriteU32BE(prp + 15, 13);
+    PortWriteU32BE(prp + 27, sizeof(names));
+    SDL_memcpy(prp + 31, names, sizeof(names));
+    PortWriteU32BE(prp + 31 + sizeof(names), 2);
+    SDL_memcpy(prp + 35 + sizeof(names), records, sizeof(records));
+
+    constexpr uint32 filter = 32, other = filter + 176, font = other + 176, table = font + 64;
+    uint8 prm[table + 5 * 16] = {};
+    PortWriteU32BE(prm, table);
+    PortWriteU32BE(prm + 4, 5);
+    PortWriteU32BE(prm + table + 16, 16);
+    PortWriteU32BE(prm + table + 20, 16);
+    PortWriteU32BE(prm + 16, 2);
+    PortWriteU32BE(prm + 20, 2);
+    PortWriteU32BE(prm + 24, 2);
+    for (uint32 i = 2; i < 4; ++i) {
+        uint32 pos = i == 2 ? filter : other;
+        PortWriteU32BE(prm + table + i * 16, pos);
+        PortWriteU32BE(prm + table + i * 16 + 4, 176);
+        PortWriteU32BE(prm + pos + 96, 0x3f800000);
+        PortWriteU32BE(prm + pos + 100, 0x00010002);
+        PortWriteU32BE(prm + pos + 172, 0xffff0000);
+    }
+    // A newspaper glyph has big-endian IDs followed by byte-sized
+    // texture coordinates and metrics in the page's original units.
+    PortWriteU32BE(prm + table + 64, font);
+    PortWriteU32BE(prm + table + 68, 64);
+    PortWriteU32BE(prm + font, 1);
+    PortWriteU32BE(prm + font + 4, 8);
+    PortWriteU32BE(prm + font + 8, 14);
+    PortWriteU32BE(prm + font + 16, 1);
+    PortWriteU32BE(prm + font + 32, 'A');
+    PortWriteU32BE(prm + font + 40, 0x01020304);
+    PortWriteU32BE(prm + font + 44, 0x080e00ff);
+    SZipSpec entries[] = {
+        { "scene_News.gms", reinterpret_cast<const char *>(gms.pData), true },
+        { "scene.buf", reinterpret_cast<const char *>(buffer), true },
+        { "scene.prp", reinterpret_cast<const char *>(prp), true },
+        { "scene.prm", reinterpret_cast<const char *>(prm), true },
+    };
+    entries[0].lBinarySize = static_cast<uint32>(gms.lSize);
+    entries[1].lBinarySize = sizeof(buffer);
+    entries[2].lBinarySize = sizeof(prp);
+    entries[3].lBinarySize = sizeof(prm);
+    SBytes zip;
+    BuildZip(entries, SDL_arraysize(entries), &zip);
+    SZipArchive *archive = ZipArchiveOpenMemory(zip.pData, zip.lSize);
+    SXboxScene *scene = nullptr;
+    size_t size = 0;
+    uint8 *data = archive ? static_cast<uint8 *>(Xbox360Read(archive, &scene, 3, &size)) : nullptr;
+    CHECK(data && size == sizeof(prm));
+    if (data && size == sizeof(prm)) {
+        CHECK(PortReadU32LE(data + filter + 96) == 0x3f800000);
+        CHECK(PortReadU16LE(data + filter + 100) == 1);
+        CHECK(PortReadU16LE(data + filter + 102) == 2);
+        CHECK(PortReadU16LE(data + filter + 172) == 0xffff);
+        CHECK(PortReadU32LE(data + other + 100) == 0x00010002);
+        CHECK(PortReadU32LE(data + font + 8) == 14);
+        CHECK(PortReadU32LE(data + font + 32) == 'A');
+        CHECK(!SDL_memcmp(data + font + 40, prm + font + 40, 12));
+    }
+    SDL_free(data);
+    data = archive ? static_cast<uint8 *>(Xbox360Read(archive, &scene, 0, &size)) : nullptr;
+    CHECK(data && size > 9);
+    if (data && size > 9) {
+        uint8 decoded[sizeof(geometry) + 1] = {};
+        z_stream stream = {};
+        stream.next_in = data + 9; // GMS header, then raw deflate
+        stream.avail_in = static_cast<uInt>(size - 9);
+        stream.next_out = decoded;
+        stream.avail_out = sizeof(decoded);
+        int status = inflateInit2(&stream, -MAX_WBITS);
+        CHECK(status == Z_OK);
+        if (status == Z_OK) {
+            CHECK(inflate(&stream, Z_FINISH) == Z_STREAM_END);
+            CHECK(stream.total_out == sizeof(geometry));
+            inflateEnd(&stream);
+        }
+        CHECK(PortReadU16LE(decoded + link) == 17);
+        CHECK(PortReadU16LE(decoded + link + 2) == 2);
+        CHECK(PortReadU16LE(decoded + link + 4) == 3);
+        CHECK(decoded[link + 6] == 1 && decoded[link + 7] == 4);
+        CHECK(PortReadU16LE(decoded + link + 8) == 0xabcd);
+        CHECK(PortReadU32LE(decoded + link + 12) == 0x12345678);
+    }
+    SDL_free(data);
+    Xbox360Close(scene);
+    ZipArchiveClose(archive);
+    BytesFree(&zip);
+    BytesFree(&gms);
+}
+
+static void TestXboxLocaleSounds() {
+    // A folder with a repeated speech key, a second string before its
+    // sound ID, and a sound-only entry. Offsets stay little-endian.
+    const uint8 loc[] = {
+        1, 'F', 0, 0x10,
+        3, 0, 0, 0, 0, 15, 0, 0, 0,
+        'A', 0, 0x2b, 'X', 0, 'Y', 0, 0, 3, 0x3d, 0x20, 1, 2, 3, 4,
+        'B', 0, 0x28, 0, 1, 2, 3
+    };
+    SZipSpec entries[] = {
+        { "scene.LOC", reinterpret_cast<const char *>(loc), true },
+        { "truncated.loc", reinterpret_cast<const char *>(loc), true },
+    };
+    entries[0].lBinarySize = sizeof(loc);
+    entries[1].lBinarySize = sizeof(loc) - 1;
+    CHECK(Xbox360SceneMember(entries[0].pszName));
+    SBytes zip;
+    BuildZip(entries, SDL_arraysize(entries), &zip);
+    SZipArchive *archive = ZipArchiveOpenMemory(zip.pData, zip.lSize);
+    SXboxScene *scene = nullptr;
+    size_t size = 0;
+    uint8 *data = archive ? static_cast<uint8 *>(Xbox360Read(archive, &scene, 0, &size)) : nullptr;
+    CHECK(data && size == sizeof(loc));
+    if (data && size == sizeof(loc)) {
+        CHECK(!SDL_memcmp(data, loc, 20));
+        CHECK(PortReadU32LE(data + 20) == 0x33d20);
+        CHECK(!SDL_memcmp(data + 24, loc + 24, 7));
+        CHECK(PortReadU32LE(data + 31) == 0x10203);
+    }
+    SDL_free(data);
+    data = archive ? static_cast<uint8 *>(Xbox360Read(archive, &scene, 1, &size)) : nullptr;
+    CHECK(!data);
+    SDL_free(data);
+    Xbox360Close(scene);
+    ZipArchiveClose(archive);
+    BytesFree(&zip);
+}
+
+static void TestXboxSoundControllers() {
+    constexpr uint32 info = 384;
+    uint8 snd[info + 480] = {};
+    PortWriteU32BE(snd, info);
+    PortWriteU32BE(snd + 4, sizeof(snd));
+    const uint32 kinds[] = { 16, 19, 25, 27, 28, 30 };
+    for (uint32 i = 0; i < SDL_arraysize(kinds); ++i) {
+        uint8 *descriptor = snd + info + 0xd4 + kinds[i] * 8;
+        PortWriteU32BE(descriptor, 1);
+        PortWriteU32BE(descriptor + 4, 32 + 4 * i);
+        PortWriteU32BE(snd + 32 + 4 * i, 64 + 48 * i);
+        PortWriteU32BE(snd + 64 + 48 * i, kinds[i]);
+    }
+    PortWriteU32BE(snd + 64 + 4, 0x02050100); // actor comparison, count, state
+    PortWriteU32BE(snd + 112 + 32, 0x01000000); // fade volume only
+    PortWriteU32BE(snd + 160 + 12, 0x00500001);
+    PortWriteU32BE(snd + 208 + 4, 0x02040000); // two to four loops
+    PortWriteU32BE(snd + 208 + 8, 0x40400000); // three seconds
+    PortWriteU32BE(snd + 208 + 16, 0x00460001); // 70%, silence from start
+    PortWriteU32BE(snd + 256 + 12, 0x00320000);
+    PortWriteU32BE(snd + 304 + 4, 0x01000000); // outside
+
+    SZipSpec entry = { "scene.snd", reinterpret_cast<const char *>(snd), true };
+    entry.lBinarySize = sizeof(snd);
+    SBytes zip;
+    BuildZip(&entry, 1, &zip);
+    SZipArchive *archive = ZipArchiveOpenMemory(zip.pData, zip.lSize);
+    SXboxScene *scene = nullptr;
+    size_t size = 0;
+    uint8 *data = archive ? static_cast<uint8 *>(Xbox360Read(archive, &scene, 0, &size)) : nullptr;
+    CHECK(data && size == sizeof(snd));
+    if (data && size == sizeof(snd)) {
+        CHECK(!SDL_memcmp(data + 68, snd + 68, 3));
+        CHECK(data[144] == 1 && data[145] == 0);
+        CHECK(PortReadU16LE(data + 172) == 80 && PortReadU16LE(data + 174) == 1);
+        CHECK(data[212] == 2 && data[213] == 4);
+        CHECK(PortReadU32LE(data + 216) == 0x40400000);
+        CHECK(PortReadU16LE(data + 224) == 70 && PortReadU16LE(data + 226) == 1);
+        CHECK(PortReadU16LE(data + 268) == 50);
+        CHECK(data[308] == 1);
+    }
+    SDL_free(data);
+    Xbox360Close(scene);
+    ZipArchiveClose(archive);
+    BytesFree(&zip);
+}
+
+static void TestXboxScatter() {
+    // One field, two tiles across and one deep. Swapping the four grid
+    // bytes as an integer would give it zero rows, as in M05's pool area.
+    constexpr uint32 header = 16, objects = 80, field = 96, vertices = 224;
+    constexpr uint32 distribution = 352, table = 368;
+    uint8 prm[table + 6 * 16] = {};
+    PortWriteU32BE(prm, table);
+    PortWriteU32BE(prm + 4, 6);
+    const uint32 offsets[] = { 0, header, objects, field, vertices, distribution, table };
+    for (uint32 i = 1; i <= 5; ++i) {
+        PortWriteU32BE(prm + table + 16 * i, offsets[i]);
+        PortWriteU32BE(prm + table + 16 * i + 4, offsets[i + 1] - offsets[i]);
+    }
+    PortWriteU32BE(prm + header, 0x00010007);
+    PortWriteU32BE(prm + header + 20, 1);
+    PortWriteU32BE(prm + header + 24, 2);
+    PortWriteU32BE(prm + objects, 3);
+    PortWriteU32BE(prm + field, 0x01010009);
+    PortWriteU32BE(prm + field + 40, 0x02010003);
+    PortWriteU32BE(prm + field + 52, 5);
+    PortWriteU32BE(prm + field + 56, 4);
+    PortWriteU32BE(prm + field + 76, 0x43dbda22); // float extent
+    uint8 *last = prm + vertices + 5 * 20;
+    PortWriteU32BE(last, 0x03001122);
+    PortWriteU32BE(last + 4, 0x33cdcdcd);
+    PortWriteU32BE(last + 8, 0xc4536e15);
+    PortWriteU32BE(prm + distribution, 0x00010203);
+
+    SZipSpec entry = { "scene.prm", reinterpret_cast<const char *>(prm), true };
+    entry.lBinarySize = sizeof(prm);
+    SBytes zip;
+    BuildZip(&entry, 1, &zip);
+    SZipArchive *archive = ZipArchiveOpenMemory(zip.pData, zip.lSize);
+    SXboxScene *scene = nullptr;
+    size_t size = 0;
+    uint8 *data = archive ? static_cast<uint8 *>(Xbox360Read(archive, &scene, 0, &size)) : nullptr;
+    CHECK(data && size == sizeof(prm));
+    if (data && size == sizeof(prm)) {
+        CHECK(!SDL_memcmp(data + field + 40, prm + field + 40, 4));
+        CHECK(PortReadU32LE(data + field + 76) == 0x43dbda22);
+        CHECK(!SDL_memcmp(data + vertices + 5 * 20, last, 8));
+        CHECK(PortReadU32LE(data + vertices + 5 * 20 + 8) == 0xc4536e15);
+        CHECK(!SDL_memcmp(data + distribution, prm + distribution, 4));
+    }
+    SDL_free(data);
+    Xbox360Close(scene);
+    ZipArchiveClose(archive);
+    BytesFree(&zip);
+}
+
 static void TestXbox360(uint64 partition) {
     char path[USER_FILE_MAX_PATH];
     ScratchPath("Hitman - Blood Money (World).iso", path, sizeof(path));
@@ -461,7 +736,7 @@ static void TestXbox360(uint64 partition) {
     PortWriteU32BE(texture + 36, 2);
     SDL_memcpy(texture + 52, "A\0\0\0\0\4abcd\0\0\0\2ef", 16);
     SZipSpec entries[] = {
-        { "scene.loc", "fixture", true },
+        { "scene.bin", "fixture", true },
         { "scene.anm", reinterpret_cast<const char *>(animation), true },
         { "scene.tex", reinterpret_cast<const char *>(texture), true },
         { "truncated.anm", "invalid animation chunk", false },
@@ -1532,6 +1807,11 @@ int main(int argc, char **argv) {
         CHECK(!PcZipSource("Imports/third/Game.iso.part"));
         CHECK(Xbox360Source("/web/Disc.ISO"));
         CHECK(PcZipSource("content://com.android.providers.downloads.documents/document/1234"));
+        TestXboxPostMissionMenu();
+        TestXboxScene();
+        TestXboxLocaleSounds();
+        TestXboxSoundControllers();
+        TestXboxScatter();
         // Full disc images and a standalone game partition.
         TestXbox360(0xfd90000);
         TestXbox360(0x2080000);

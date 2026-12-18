@@ -446,3 +446,58 @@ These checks used an instrumented macOS build with isolated profiles and Xbox 36
 | Save with Simplify strangle set to Disabled and auto-crouch enabled in Controls, then restart with the override Off | Loading the old save preserves the current Controls preference. |
 
 `make port-test` covers the accessory count, wire modes, cosmetic rotation, wall slide at 30, 60 and 120 fps, and splat queue selection for saves. The scene checks above require game data.
+
+## M05 pool skylight with Xbox 360 data (18 December 2026)
+
+The skylight shattered and its `KillPlane` descended through the pool, but the wife survived. The dynamic collision tree covered a half-size of about 2.56 × 10²⁷ game units. Distant objects mapped to the same cell as the pool and filled the 64 candidate slots in `ZCollisionDamage::FrameUpdate` before the query reached her.
+
+The Xbox loader had reversed the four grid bytes in a vegetation field. `EncodeScatter` saw zero rows and the converter substituted a 0x50-byte mesh placeholder. `ZScatterObj::CalcCenSize` then read past it looking for bounds at offset 0x78. The loader now preserves the grid bytes, packed vertex attributes and distribution bytes while converting the floats. The shared PC and Xbox converter rejects a scatter field it cannot encode. M05's tree half-size is now about 38,291 units.
+
+`TestXboxScatter` checks the byte layout without game data. For the mission check, let the wife reach `Waypoint_InDoorPool` alone, then activate `Glass_Skylight`. She should take 100 damage. The guard and pool cleaner outside the falling glass should survive.
+
+## NPC routes with Xbox 360 data (18 December 2026)
+
+The Xbox scene loader swapped the first four bytes of each `PF4RunTime::ZLink` as a single integer. The engine reads two 16-bit fields there, travel cost and destination node. In A New Life all costs are zero, so every link pointed to node zero in its destination graph. This changed 102 of 162 destinations. With separate 16-bit conversions all 162 links have a reverse connection. Across 25 scenes with links on the World disc, the conversion corrects 2,261 of 3,806 destinations, including 48 outside their destination graph.
+
+`TestXboxScene` checks a link with distinct cost and node values through the archive reader. For a gameplay check, skip the M05 intro on difficulty 0 and stay at spawn. Vinnie should climb the stairs into `M05_MH_Hallway_201`. With gunfire at the hedge, check separately whether he receives the alert and whether he reaches `Pos_HidingPlace` in `M05_MH_Storage_101` once he starts fleeing. The guards can react without Vinnie starting to flee.
+
+## Dialogue timing with Xbox 360 data (18 December 2026)
+
+In the Xbox 360 [localization table](../../internals/formats/loc.md), folder offsets are little-endian and sound IDs are big-endian. Reading both as little-endian left Vinnie's opening speech without a valid handle. The M05 script called `Zhm3Actor__Playlocaleresourceasspeech` and skipped `Audio__Setnotifytarget`. This brought his departure from the couch forward and changed where he was when the guards reacted.
+
+`TestXboxLocaleSounds` covers nested folders, repeated offsets, optional strings, sound-only entries and a truncated ID. On the World ISO, 42,931 nonzero IDs failed the sound table lookup before conversion. After reading all 55 LOC files through the port's Xbox archive reader, all 42,942 nonzero IDs refer to records in their own scene's SND table.
+
+### Steam and Xbox scene comparison
+
+The macOS port ran both data sets with difficulty 0, the same loadout and seed 47. The stock `--deterministic` option disables the sound engine and suppresses gunshot reactions. For the controlled comparisons a local test build kept the sound engine running against SDL's dummy audio device with the virtual frame clock. Audio playback still has its own clock. These are first observations sampled roughly five times per simulated second, not guaranteed frame numbers for a retail run.
+
+- **A New Life.** At 30 fps, equip the SMG at frame 24, aim at the hedge at (−3850, 45, −1940) and fire at frames 54, 59, 64, 69 and 74. Before conversion, Vinnie started moving at frame 114 on Xbox data and 264 on Steam data. Only the Steam run reached the panic room. After conversion he started moving at 264 and reached the room at 654 on both. In a separate run, activating `Glass_Skylight` at frame 1170 killed his wife by sample 1212 on both.
+- **Timing sensitivity.** With five shots spaced a quarter second apart starting 1.8 seconds in, both data sets sent Vinnie to the panic room at 30 fps and neither did at 120 fps. A later burst at 120 fps sent him there on both. In two pairs of real-time runs with the standard build, each data set reached the room once. Some guard paths still diverged after the alert.
+- **Other openings.** All 13 missions loaded on both data sets. A Vintage Year had nine additional PC tourists marked `PC_ONLY`. Till Death Do Us Part had 19 additional PC characters marked `NO_PS2`. In A Dance with the Devil, `PartyGuardBehindTank` chose different first destinations with seeds 47 and 2 and the same destination with seeds 1 and 23. This remains a difference to investigate.
+
+## Xbox 360 mission results (18 December 2026)
+
+The iPhone displayed the pool backdrop and the Restart and Continue buttons after M05. The shared menu reader skipped eight blocks in the disc's `postmiss.xml` because `ReadBool` expects `True` and the file uses `PS2="true"`. The menu converter now normalizes those platform selectors. `TestXboxPostMissionMenu` checks that comments and other platforms stay intact.
+
+The 11 post-mission scenes use 1280 × 720 panels and meters inside a layout the port renders at 640 × 480. Halving both axes left the last rows below the panel. The converter now scales those graphics to half width and two-thirds height. All 13 newspaper scenes already have page and photo sizes matching the PC data. Their article fonts also use page units. The converter preserves these sizes and the glyphs' byte fields. `TestXboxScene` checks the font conversion.
+
+To reproduce, complete Quick Play in M05 or M03. Check the statistics through the last row, then the noise and violence meters, rating and earnings. Continue to the newspaper and check the headline, photograph and article columns.
+
+## Steam and Xbox 360 mission comparisons (18 December 2026)
+
+The macOS port ran the Steam archive and World Xbox 360 ISO in separate user directories. The sweep covered 116 paired gameplay runs and 11 paired Quick Play results checks. These are short scenarios with the same engine on both sides. They cannot establish how the original executables behave or how a physical iPhone schedules frames.
+
+### Sound controller conversion
+
+The Xbox loader reversed whole 32-bit words in the packed sound graph. Some controllers store separate bytes or two 16-bit fields in a word. In Flatline a RandomLoop with two to four loops, 70 percent probability and settings 1 became zero to zero loops, probability 1 and settings 70. This matters for gameplay because sound controllers, AI and effects all draw from the same random generator. In a trace of The Murder of Crows, the first different call followed RandomPlay. Steam selected a sound entry while Xbox went straight to a script random call.
+
+`SoundControllers` now restores byte flags and converts the shorts independently. Across 70 disc sound graphs the six affected controller types had 320 entries. Decoding the original fields as big-endian and checking the converted fields as little-endian showed 308 changed entries in 39 scenes, including all 13 main missions. All 320 agreed after conversion. `TestXboxSoundControllers` reproduced seven failed checks before the change. Run `ctest --test-dir build/port/cmake -R openblood_xbox360_test --output-on-failure` for the synthetic regression test.
+
+### Scenarios and remaining differences
+
+- **Openings.** At 30 fps on Professional, seed 153, match actors by full name and compare positions every 15 frames through frame 540. The 1,026 shared actors started at the same positions within 0.01 game units. Door names, positions and lock states matched for 789 doors at frame 60. The two crowd differences described above remained. M01, M09, M10 and M11 had shared actors more than 100 units apart at some point. In M11, a trace first split at a random waypoint selection before the player took any action.
+- **Movement.** On Normal, seed 42, pause and resume, change disguise, run toward a shared actor's initial coordinates for up to ten seconds, stop, and restore the suit. All 11 main contracts accepted the path request and produced matching sampled player positions. Several walks were still in progress at the cutoff. These tests used the Lua disguise command and did not exercise the change animation.
+- **Results.** Force completion with `obm.mission.complete_all()` at frame 40. In all 11 contracts on both sources, Continue advanced through LevelPerformance, LevelPerformance2 and MissionBreakdown to the mission's newspaper. This bypasses normal exit conditions.
+- **Gunfire.** On Rookie at 30 fps, seed 47, equip the MP7 at frame 75, aim 620 units forward and 80 below the player's origin at 99, fire at 120, 129, 138, 147 and 156, verify 20 of 25 rounds remain, then holster at 210. Sample through frame 570, counting each shared actor once if positions differ by more than 100 units. For the controlled run a local diagnostic build kept audio enabled with the virtual clock and mixed 1,600 stereo frames per audio update at 48 kHz. At 120 fps it mixed 400. These changes were confined to the test executable.
+- **Interpretation.** The controlled 30 fps count went from 32 to zero in M06 and 19 to two in M12. M03 still had 15 and M11 had 19 on two runs after conversion. In M02 and M04 even the Steam runs differed on repeat. A short real-time check with the regular build still gave different alert counts in M06 and M12. Matching a controlled run does not imply identical damage, timing or patrols in normal play.
+- **A New Life.** The same hedge burst starting 1.8 seconds in sent Vinnie to the panic room on both sources at 30 fps and neither at 120 fps within the 26-second test window. Moving the first shot to 2.2 seconds at 120 fps sent him there on both. Activating the skylight at frame 1170 at 30 fps registered one accident kill on each source, with the wife dead by the sample at 1215.
