@@ -1,8 +1,8 @@
 // The PC version's mouse in the weapon screens and its key rebinding (pc_mouse,
 // docs/guide/enhancements.md#pc-mouse-controls), kept out of the game source
-// (port/overrides.json, docs/development/port/overrides.md). Each change acts only
-// while the keyboard and mouse are in use (!m_bUseGameController), as on the PC;
-// with a pad these are the game's own functions.
+// (port/overrides.json, docs/development/port/overrides.md). Mouse controls
+// apply with !m_bUseGameController. Weapon inspection also scales held pad
+// inputs in the variable-rate front end.
 //
 // - ZWeaponDetails::Update (PC 0x689f30): the weapon turns while the left button
 //   is dragged and pans while the middle one is, and the wheel zooms.
@@ -42,6 +42,7 @@
 #include "engine/zwindows/xmlinterface/elements/navigator.h"
 #include "engine/zwindows/xmlinterface/elements/xmlattributes.h"
 #include "engine/zwindows/xmlinterface/system/xmlguisystem.h"
+#include "engine/system/_sdl/frameratesdl.h"
 #include "engine/system/_sdl/inputportsdl.h"
 #include "engine/system/_sdl/portoverride.h"
 #include "engine/system/_sdl/settingssdl.h"
@@ -101,8 +102,11 @@ void ZWeaponDetails::Update(bool bPushed)
     if (m_RotateX.Analog() != 0.0f || m_RotateY.Analog() != 0.0f) {
         m_fLastMoveTime = 0.0f;
     }
-    fDeltaX += m_RotateX.Analog();
-    fDeltaY += m_RotateY.Analog();
+    // A held stick is a rate. Mouse motion and wheel notches already
+    // represent the distance travelled since the previous sample.
+    const float step = PS2FrameFraction();
+    fDeltaX += m_RotateX.Analog() * step;
+    fDeltaY += m_RotateY.Analog() * step;
     if (bMouseRotate) {
         if (fMouseX != 0.0f || fMouseY != 0.0f) {
             m_fLastMoveTime = 0.0f;
@@ -125,8 +129,8 @@ void ZWeaponDetails::Update(bool bPushed)
     if (m_PanX.Analog() != 0.0f || m_PanY.Analog() != 0.0f) {
         m_fLastMoveTime = 0.0f;
     }
-    float fPanX = m_PanX.Analog();
-    float fPanY = m_PanY.Analog();
+    float fPanX = m_PanX.Analog() * step;
+    float fPanY = m_PanY.Analog() * step;
     if (bMousePan) {
         if (fMouseX != 0.0f || fMouseY != 0.0f) {
             m_fLastMoveTime = 0.0f;
@@ -144,11 +148,11 @@ void ZWeaponDetails::Update(bool bPushed)
     }
     if (m_ZoomIn.Digital() || lMouseWheel > 0) {
         m_fLastMoveTime = 0.0f;
-        v3Pos[2] -= 2.0f;
+        v3Pos[2] -= 2.0f * (lMouseWheel > 0 ? 1.0f : step);
     }
     if (m_ZoonOut.Digital() || lMouseWheel < 0) {
         if (v3Pos[2] < m_fMaxZoomOut) {
-            v3Pos[2] += 2.0f;
+            v3Pos[2] += 2.0f * (lMouseWheel < 0 ? 1.0f : step);
         }
         m_fLastMoveTime = 0.0f;
     }

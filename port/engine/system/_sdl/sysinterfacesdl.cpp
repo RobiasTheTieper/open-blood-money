@@ -114,8 +114,8 @@ static float s_fRealFrameSeconds = 1.0f / FRAME_RATE_PS2;
 
 float PS2FrameFraction()
 {
-    if (FrameRateSDL() == FRAME_RATE_PS2)
-        return 1.0f;
+    // A cap of 30 does not guarantee a 33 ms frame. Use the same
+    // unscaled delta as StepTime, including frames that missed their slot.
     return s_fRealFrameSeconds * FRAME_RATE_PS2;
 }
 
@@ -144,16 +144,12 @@ bool PS2FrameTick()
 
 float PS2FrameDecay(float fFactor)
 {
-    if (FrameRateSDL() == FRAME_RATE_PS2)
-        return fFactor;
-    return powf(fFactor, PS2FrameFraction());
+    return FrameDecay(fFactor, PS2FrameFraction());
 }
 
 float PS2FrameLerp(float fFraction)
 {
-    if (FrameRateSDL() == FRAME_RATE_PS2)
-        return fFraction;
-    return 1.0f - powf(1.0f - fFraction, PS2FrameFraction());
+    return FrameBlend(fFraction, PS2FrameFraction());
 }
 
 float PS2FieldFraction()

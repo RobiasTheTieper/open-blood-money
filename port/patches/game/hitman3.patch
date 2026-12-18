@@ -930,3 +930,116 @@
 +typedef char check_zm02_partycontroller_size[(sizeof(void *) != 4 || (sizeof(ZM02_PartyController) == 0x23c + sizeof(float))) ? 1 : -1];
  
  #endif
+--- a/hitman3/characters/hm3boid.h
++++ b/hitman3/characters/hm3boid.h
+@@ -157,7 +157,8 @@
+     V3 m_vBoxSize;                               // 0x27c
+     V3 m_vWallMemory;                            // 0x288
+     uint8 m_iWallDecay;                          // 0x294
+-    unsigned char unknown_295[3];
++    unsigned char unknown_295;
++    uint16 m_steeringPhase;                      // 0x296, transient
+     M33 m_mBoxMat;                               // 0x298
+     ZLIST *m_pWpList;                            // 0x2bc
+     ZGEOM *m_pTargetWp;                          // 0x2c0
+--- a/hitman3/characters/hm3boid.cpp
++++ b/hitman3/characters/hm3boid.cpp
+@@ -1,4 +1,5 @@
+ #include "engine/system/_ps2/dot.h"
++#include "openblood/framedelta.h"
+ #include "hitman3/characters/hm3boid.h"
+ #include "hitman3/characters/hm3actor.h"
+ #include "hitman3/characters/damage.h"
+@@ -58,6 +59,7 @@
+     m_fMinSpeed = 50.0f;
+     m_fMinForce = 0.0f;
+     m_fTheta = 0.0f;
++    m_steeringPhase = 0;
+     m_fWanderRadius = 50.0f;
+     m_fWanderOffsetX = 0.0f;
+     m_fWanderOffsetZ = 100.0f;
+@@ -457,8 +459,14 @@
+                 StayInBox(m_vForce);
+             if (m_bFleeEnabled)
+                 Flee(m_vForce);
+-            if (m_bWander2DEnabled && m_iWallDecay >= 30)
++            const float frames = PS2FrameFraction();
++            const float wallAge = m_iWallDecay + m_steeringPhase / 65536.0f;
++            const unsigned turns = AdvanceFramePhase(m_steeringPhase, frames);
++            if (m_bWander2DEnabled && m_iWallDecay >= 30) {
++                for (unsigned i = 0; i < turns; ++i)
++                    m_fTheta += (g_pSysInterface->FRand(0, 0) - 0.5f) * m_fDTheta;
+                 Wander2D(m_vForce);
++            }
+             if (m_bSeparationEnabled && m_bCohesionEnabled && m_bAllignmentEnabled) {
+                 Flocking(m_vForce);
+             } else {
+@@ -480,8 +488,9 @@
+             if (m_bSeekEnabled)
+                 Seek(m_vForce);
+             if (m_iWallDecay < 30) {
+-                vscalar(m_vWallMemory, 0.99f);
+-                m_iWallDecay++;
++                const float remaining = 30.0f - wallAge;
++                vscalar(m_vWallMemory, FrameDecay(0.99f, frames < remaining ? frames : remaining));
++                m_iWallDecay += turns;
+             }
+             vadd(m_vForce, m_vWallMemory);
+             vmul(m_vForce, m_vForceConstraint);
+@@ -496,8 +505,9 @@
+                 vneg(m_vFacing);
+                 m_pGroup->SetMat(m_mMat);
+             }
+-            vscalar(m_vOldForce, 0.5f);
+-            vscalar(m_vForce, 0.5f);
++            const float retention = PS2FrameDecay(0.5f);
++            vscalar(m_vOldForce, retention);
++            vscalar(m_vForce, 1.0f - retention);
+             vadd(m_vOldForce, m_vForce);
+         }
+         if (m_pDragTarget)
+@@ -651,7 +661,7 @@
+         vscalar(xforce, ZDot(&mat[6], force));
+         vaddscalar(m_vBankingGoal, xforce, &mat[3], m_fMaxForce);
+         vnorm(m_vBankingGoal);
+-        vpul(&mat[3], vCurrentUp, m_vBankingGoal, 0.01f);
++        vpul(&mat[3], vCurrentUp, m_vBankingGoal, PS2FrameLerp(0.01f));
+         vnorm(&mat[3]);
+         vcross(&mat[6], &mat[3], mat);
+         vnorm(&mat[6]);
+@@ -856,7 +866,6 @@
+ 
+ // 0x0039cc78: ZHM3Boid::Wander2D (288 bytes)
+ void ZHM3Boid::Wander2D(float *force) {
+-    m_fTheta = m_fTheta + (g_pSysInterface->FRand(0, 0) - 0.5f) * m_fDTheta;
+     V3 forward;
+     V3 side;
+     V3 spare;
+@@ -910,8 +919,9 @@
+         SendCommand(MSG_GroundHit, 0, static_cast<ZGEOM *>(0));
+         return true;
+     }
+-    vscalar(m_vVelocity, 0.99f);
+-    m_fSpeed *= 0.99f;
++    const float drag = PS2FrameDecay(0.99f);
++    vscalar(m_vVelocity, drag);
++    m_fSpeed *= drag;
+     vadd(force, m_vGravity);
+     return false;
+ }
+@@ -990,6 +1000,7 @@
+         vcopy(m_vWallMemory, res);
+         vadd(force, res);
+         m_iWallDecay = 0;
++        m_steeringPhase = 0;
+     }
+     return bBehaviorActive;
+ }
+@@ -1104,6 +1115,6 @@
+         force[1] += memory[1];
+         force[2] += memory[2];
+     }
+-    vscalar(m_vSphereMemory, 0.6f);
++    vscalar(m_vSphereMemory, PS2FrameDecay(0.6f));
+     return outside;
+ }

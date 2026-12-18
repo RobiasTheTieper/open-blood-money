@@ -65,7 +65,19 @@
      if (!m_pMetaNode->GetLocation().Inside())
          return;
      Collision(kBoids, fTimeStep);
-@@ -877,6 +889,8 @@
+@@ -812,7 +824,10 @@
+             m_AvoidSide = 1;
+         else if (boundBlocked[1])
+             m_AvoidSide = -1;
+-        else if (dist1 < dist2)
++        // Each candidate sums two world-space distances. Splitting motion
++        // into more steps can reverse their order by a few float ULPs.
++        // Keep the first open candidate for a tie within 0.001 world units.
++        else if (dist1 <= dist2 + 0.001f)
+             m_AvoidSide = -1;
+         else
+             m_AvoidSide = 1;
+@@ -877,6 +892,8 @@
  // 0x0022c8a0: ZHumanBoid::LoadSave (364 bytes)
  void ZHumanBoid::LoadSave(ISerializerStream &stream, bool isSaving) {
      ZBoid::LoadSave(stream, isSaving);

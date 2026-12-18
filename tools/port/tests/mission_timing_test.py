@@ -61,6 +61,9 @@ def mission_session(executable, data, directory, fps, seed, mission, *, audio):
             "--window-mode", "windowed", "--width", "512", "--height", "288",
             "--user-dir", directory, "--pc-install", data, "--difficulty", "0",
             "--fps", str(fps), "--debug-server", "0", "--deterministic"]
+    if mission == "M00":
+        index = args.index("--mission")
+        args[index:index + 2] = ["--scene", "M00/M00_Main"]
     log = directory / "timing.log"
     port = None
 
@@ -154,6 +157,37 @@ def replay(executable, data, directory, fps, seed, idle):
         return milestones, path
 
 
+def check_motion(executable, data, directory, fps):
+    # A sequence of different pictures is not sufficient. Check that the
+    # game itself advances the player and clock on each rendered frame.
+    with mission_session(executable, data, directory, fps, 47, "M05", audio=False) as (request, lua):
+        request(f"/step?frames={2 * fps}")
+        started, start_x, start_z = lua("local p = obm.world.player() "
+                                       "return obm.player.walk_to(p.x + p.fx * 800, p.y, p.z + p.fz * 800, true), p.x, p.z")
+        if not started:
+            raise RuntimeError(f"Could not start walking at {fps} fps")
+        warmup = fps // 2
+        request(f"/step?frames={warmup}")
+        mid_x, mid_z = lua("local p = obm.world.player() return p.x, p.z")
+        request(f"/step?frames={fps - warmup}")
+        previous = None
+        for offset in range(fps // 5 + 1):
+            if offset:
+                request("/step?frames=1")
+            clock, x, z = lua("local p = obm.world.player() return obm.mission.game_time(), p.x, p.z")
+            # The end-of-mission clock reports 1/1024 s ticks as milliseconds.
+            expected = (3 + offset / fps) * 1024
+            if abs(clock * 1000 - expected) > 1 or previous == (x, z):
+                raise RuntimeError(f"Gameplay stalled or clock drifted at {fps} fps, frame {offset}: {clock}, {x}, {z}")
+            if offset == 0:
+                distance = math.hypot(x - start_x, z - start_z)
+                speed = math.hypot(x - mid_x, z - mid_z) * fps / (fps - warmup)
+            previous = (x, z)
+        print(f"{fps} fps: {distance:.2f} units in first second, {speed:.2f} units/s after warmup, "
+              "player and clock advanced every frame", flush=True)
+        return distance, speed
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
@@ -161,11 +195,24 @@ def main():
     parser.add_argument("--seed", action="append", type=int, choices=(8, 23, 47, 153))
     parser.add_argument("--idle", action="store_true", help="Stay at spawn and track the jogger and Vinnie")
     parser.add_argument("--fps", type=int, action="append", help="Comparison rate, repeatable (default 120)")
+    parser.add_argument("--motion", action="store_true", help="Check per-frame player movement and game time instead")
     args = parser.parse_args()
     rates = args.fps or [120]
     if any(not 30 < rate <= 240 for rate in rates):
         parser.error("Comparison rates must be between 31 and 240 fps")
     with tempfile.TemporaryDirectory(prefix="mission-timing-") as directory:
+        if args.motion:
+            session = args.executable.resolve(), args.data.resolve(), Path(directory)
+            reference, reference_speed = check_motion(*session, 30)
+            for rate in rates:
+                distance, speed = check_motion(*session, rate)
+                # The command can begin up to one 30 Hz input sample apart.
+                # Once moving, allow two clock ticks of distance for rounding.
+                if (abs(distance - reference) > reference_speed / 30 or
+                        abs(speed - reference_speed) > reference_speed * 4 / 1024):
+                    raise SystemExit(f"Player speed changed at {rate} fps")
+            return
+
         def run(rate, seed):
             return replay(args.executable.resolve(), args.data.resolve(), Path(directory), rate, seed, args.idle)
 

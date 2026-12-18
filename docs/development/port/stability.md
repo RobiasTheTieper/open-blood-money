@@ -718,3 +718,17 @@ Across Steam seeds 8, 23, 47 and 153, the number of actor runs over 100 units ap
 With Xbox 360 data and seed 47, M06 gunfire gaps over 100 units fell from two to zero and AI state differences fell from eleven to one. M03 still produced eight gunfire gaps over 100 units. The largest was 1,997 units for `TouristMale3`. Health ended at 158.005 at 30 fps and 162.009 at 120 fps. These measurements compare frame rates in the port using each data set. They do not measure original Xbox hardware.
 
 All six M05 scenarios on both data sets retained the same milestone times and maximum opening separations as `be75fb5`. Steam seed 47 also passed at 43, 44 and 45 fps.
+
+### Per-frame movement and mission timing
+
+Run these checks with the desktop port. Set `GAME` to the executable and `DATA` to the Steam installation directory or Xbox 360 ISO. Each test starts with a 30 fps reference run.
+
+```sh
+python3 tools/port/tests/mission_timing_test.py "$GAME" "$DATA" --motion --fps 44 --fps 60 --fps 120 --fps 144 --fps 240
+python3 tools/port/tests/mission_timing_test.py "$GAME" "$DATA" --seed 47 --fps 120
+python3 tools/port/tests/mission_openings.py "$GAME" "$DATA" --mission M03 --mission M08 --extended --fps 120
+```
+
+The movement check samples the actual player coordinates and mission clock on consecutive frames during a run in A New Life. It checks the first second of travel separately from steady speed. The first sample after issuing `walk_to` still reports the starting position. That one frame costs more time at lower rates. Steady speed was 501.87–501.88 units/s at all six rates on both data sets. The clock advanced within one tick of the expected time throughout the sampling window.
+
+In the seed 47 hedge replay on both data sets, Vinnie reached the panic room at 22.67 s at 30 and 120 fps. Steam M08's largest idle position difference dropped from 115 to 28 units after stabilizing near-equal path choices. In Steam M03, three idle actors and eight actors under gunfire still differed by more than 100 units. Under gunfire, `TouristFemale2` was 1,586 units apart at 12 s. Use `--strict` to stop on the first different sample, including animation, player or clock differences. These are deterministic port runs. They do not measure display performance or establish retail parity.

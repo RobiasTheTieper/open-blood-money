@@ -9,11 +9,14 @@
 enum {
     CONTROL_MAX_WAYPOINTS = 64,
     CONTROL_MAX_REPATHS = 8,
-    CONTROL_MAX_FORCED = 4,
-    CONTROL_FACE_FRAMES = 90,
-    CONTROL_AIM_FRAMES = 60,
-    CONTROL_REQUEST_FRAMES = 30
+    CONTROL_MAX_FORCED = 4
 };
+
+// Use gameplay seconds so pausing and changing the render cap cannot
+// shorten a command. These are the original durations at 30 updates/s.
+static const float CONTROL_FACE_SECONDS = 3.0f;
+static const float CONTROL_AIM_SECONDS = 2.0f;
+static const float CONTROL_REQUEST_SECONDS = 1.0f;
 
 enum EControlCommand {
     CONTROL_NONE = 0,
@@ -37,7 +40,7 @@ struct SControlForced {
     bool bHeld;
     bool bRead;
     int32 lReadTime;
-    int32 lAge;
+    float fAge;
 };
 
 struct SControlState {
@@ -53,15 +56,15 @@ struct SControlState {
     float fBestDist;
     float fStuckTime;
     SControlTarget Face;
-    int32 lFaceFrames;
+    float fFaceTime;
     bool bAiming;
     SControlTarget Aim;
-    int32 lAimFrames;
+    float fAimTime;
     float afStick[2];
     bool bStick;
     char szLastResult[32];
     SModControlRequest Request;
-    int32 lRequestFrames;
+    float fRequestTime;
     char szRequestResult[16];
     SControlForced aForced[CONTROL_MAX_FORCED];
     bool bHasLastPos;
@@ -288,7 +291,7 @@ static void UpdateWalk(ZHitman3 *pHitman, const float *pPos, float fDt)
     SetStick(fX / SDL_max(fDist, 0.001f), fZ / SDL_max(fDist, 0.001f), s_Control.bRun ? 1.0f : 0.8f);
 }
 
-static void UpdateFace(ZHitman3 *pHitman, const float *pPos)
+static void UpdateFace(ZHitman3 *pHitman, const float *pPos, float fDt)
 {
     float vTarget[3];
     if (!TargetPosition(s_Control.Face, 0.0f, vTarget)) {
@@ -307,11 +310,12 @@ static void UpdateFace(ZHitman3 *pHitman, const float *pPos)
     HitmanFacing(pHitman, pPos, &fFacingX, &fFacingZ);
     const bool bAligned = fX * fFacingX + fZ * fFacingZ > 0.99f;
     const bool bWalking = (pHitman->m_CurrentStatus & PLAYER_STATUS_Walking) != 0;
-    if (bAligned || (bWalking && s_Control.lFaceFrames < CONTROL_FACE_FRAMES - 2)) {
+    if (bAligned || (bWalking && s_Control.fFaceTime <= CONTROL_FACE_SECONDS - 0.1f)) {
         FinishCommand("facing");
         return;
     }
-    if (--s_Control.lFaceFrames <= 0) {
+    s_Control.fFaceTime -= fDt;
+    if (s_Control.fFaceTime <= 0.0f) {
         FinishCommand("timeout");
         return;
     }
@@ -353,7 +357,7 @@ static void StopAim(const char *pszResult)
     SDL_strlcpy(s_Control.szLastResult, pszResult, sizeof(s_Control.szLastResult));
 }
 
-static void UpdateAim(ZHitman3 *pHitman)
+static void UpdateAim(ZHitman3 *pHitman, float fDt)
 {
     ZHM3Camera *pMain = pHitman->CameraControl();
     ZHM3CameraBase *pCamera = pMain ? pMain->GetCurrentCamera() : 0;
@@ -377,7 +381,8 @@ static void UpdateAim(ZHitman3 *pHitman)
         StopAim("aimed");
         return;
     }
-    if (--s_Control.lAimFrames <= 0) {
+    s_Control.fAimTime -= fDt;
+    if (s_Control.fAimTime <= 0.0f) {
         StopAim("timeout");
         return;
     }
@@ -410,23 +415,27 @@ static void UpdateVelocity(ZHitman3 *pHitman, float fDt)
     s_Control.bHasLastPos = true;
 }
 
-static void ExpireForced()
+static void ExpireForced(float fDt)
 {
     const int32 lNow = g_pSysInterface ? g_pSysInterface->m_fRealTime.secs : 0;
     for (int32 i = 0; i < CONTROL_MAX_FORCED; i++) {
         SControlForced &Forced = s_Control.aForced[i];
         if (Forced.szName[0] && !Forced.bHeld && Forced.bRead && Forced.lReadTime != lNow)
             SDL_zero(Forced);
-        else if (Forced.szName[0] && !Forced.bHeld && !Forced.bRead && ++Forced.lAge > 2)
-            SDL_zero(Forced);
+        else if (Forced.szName[0] && !Forced.bHeld && !Forced.bRead) {
+            Forced.fAge += fDt;
+            if (Forced.fAge >= 0.1f)
+                SDL_zero(Forced);
+        }
     }
 }
 
-static void ExpireRequest()
+static void ExpireRequest(float fDt)
 {
     if (s_Control.Request.lType == MOD_CONTROL_REQUEST_NONE)
         return;
-    if (--s_Control.lRequestFrames <= 0) {
+    s_Control.fRequestTime -= fDt;
+    if (s_Control.fRequestTime <= 0.0f) {
         s_Control.Request.lType = MOD_CONTROL_REQUEST_NONE;
         SDL_strlcpy(s_Control.szRequestResult, "expired", sizeof(s_Control.szRequestResult));
     }
@@ -434,8 +443,8 @@ static void ExpireRequest()
 
 void ModLuaControlFrame(float fDt)
 {
-    ExpireForced();
-    ExpireRequest();
+    ExpireForced(fDt);
+    ExpireRequest(fDt);
     if (!g_pEngineData || !g_pEngineData->IsPaused()) {
         ModLuaActorsFrame(fDt);
         ModLuaMusicFrame();
@@ -451,7 +460,7 @@ void ModLuaControlFrame(float fDt)
         return;
     if (s_Control.bAiming) {
         if (ControllableHitman())
-            UpdateAim(pHitman);
+            UpdateAim(pHitman, fDt);
         else
             StopAim("interrupted");
     }
@@ -466,7 +475,7 @@ void ModLuaControlFrame(float fDt)
     if (s_Control.lCommand == CONTROL_WALK)
         UpdateWalk(pHitman, vPos, fDt);
     else
-        UpdateFace(pHitman, vPos);
+        UpdateFace(pHitman, vPos, fDt);
 }
 
 void ModLuaControlReset()
@@ -597,7 +606,7 @@ static int LuaPlayerFace(lua_State *L)
     if (!ControllableHitman())
         return PushFailure(L, "47 cannot be controlled now");
     s_Control.Face = Target;
-    s_Control.lFaceFrames = CONTROL_FACE_FRAMES;
+    s_Control.fFaceTime = CONTROL_FACE_SECONDS;
     s_Control.lCommand = CONTROL_FACE;
     lua_pushboolean(L, 1);
     return 1;
@@ -615,7 +624,7 @@ static int LuaPlayerAimAt(lua_State *L)
     if (!pMain || pMain->GetCurrentCameraMode() != ZHM3Camera::e3rdPersonCamera)
         return PushFailure(L, "aim_at works in the third-person camera");
     s_Control.Aim = Target;
-    s_Control.lAimFrames = CONTROL_AIM_FRAMES;
+    s_Control.fAimTime = CONTROL_AIM_SECONDS;
     s_Control.bAiming = true;
     lua_pushboolean(L, 1);
     return 1;
@@ -629,7 +638,7 @@ static int QueueRequest(lua_State *L, int32 lType, int32 lMenu, int32 lActionTyp
     s_Control.Request.lMenu = lMenu;
     s_Control.Request.lActionType = lActionType;
     s_Control.Request.rObject = rObject;
-    s_Control.lRequestFrames = CONTROL_REQUEST_FRAMES;
+    s_Control.fRequestTime = CONTROL_REQUEST_SECONDS;
     s_Control.szRequestResult[0] = 0;
     lua_pushboolean(L, 1);
     return 1;

@@ -612,3 +612,25 @@
          return fElapsed / m_fTime;
      }
      return 1.0f;
+--- a/engine/geomsextend/zplayer.cpp
++++ b/engine/geomsextend/zplayer.cpp
+@@ -1,4 +1,5 @@
+ #include "openblood/replaceable.h"
++#include "openblood/framedelta.h"
+ #include "engine/geomsextend/zmovement.h"
+ #include "engine/geomsextend/zlnkwhandsactions.h"
+ #include "engine/shared/vehicles/zvehicle.h"
+@@ -689,10 +690,11 @@
+         m_StrideLength = g_PelvisBobStrideLength;
+         m_PelvisBob = g_PelvisBob;
+         if (g_PelvisBob > 0.0f && g_PelvisBobStrideLength > 0.0f) {
+-            m_PelvisBobAmplitude = m_PelvisBobAmplitude * 0.9f + speed * g_PelvisBob * 0.1f;
++            const float blend = PS2FrameLerp(0.1f);
++            m_PelvisBobAmplitude = m_PelvisBobAmplitude * (1.0f - blend) + speed * g_PelvisBob * blend;
+             m_PelvisBobPhase += m_PelvisBobAmplitude * (2.0f * 3.1415927f / m_StrideLength) * (g_pSysInterface->DeltaFrameTime / g_PelvisBob);
+         } else {
+-            m_PelvisBobAmplitude *= 0.9f;
++            m_PelvisBobAmplitude *= PS2FrameDecay(0.9f);
+         }
+     }
+     {

@@ -921,7 +921,7 @@
       "ZWeaponDetails::Update": {
         "port": "port/hitman3/gui/_sdl/pcmouseoverridesdl.cpp",
         "source_hash": "25849f1d28ce3fb0",
-        "port_hash": "2e73af8895417ff5"
+        "port_hash": "0e141ebdda33bfe8"
       }
     },
     "src/hitman3/gui/menu/elements/weaponselector.cpp": {

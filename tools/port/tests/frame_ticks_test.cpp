@@ -1,12 +1,44 @@
 #include "engine/system/_sdl/frameticks.h"
 #include "openblood/frameclock.h"
+#include "openblood/framedelta.h"
 #include <stdio.h>
 #include <stdlib.h>
 
+static bool CheckCoefficients(const float *seconds, int count, float frames)
+{
+    float velocity = 1.0f;
+    float amplitude = 0.0f;
+    unsigned turns = 0;
+    unsigned short phase = 0;
+    for (int i = 0; i < count; ++i) {
+        const float step = seconds[i] * 30.0f;
+        velocity *= FrameDecay(0.99f, step);
+        amplitude += (1.0f - amplitude) * FrameBlend(0.1f, step);
+        turns += AdvanceFramePhase(phase, step);
+    }
+    return fabsf(velocity - powf(0.99f, frames)) < 2e-5f
+        && fabsf(amplitude - (1.0f - powf(0.9f, frames))) < 2e-5f
+        && fabsf(turns + phase / 65536.0f - frames) <= count / 131072.0f;
+}
+
 int main()
 {
+    if (FrameDecay(0.99f, 1) != 0.99f || FrameBlend(0.1f, 1) != 0.1f
+        || FrameDecay(0.99f, 0) != 1.0f || FrameBlend(0.1f, 0) != 0.0f)
+        return 1;
+    const float uneven[] = {1.0f / 120, 1.0f / 40, 0.0f, 1.0f / 15};
+    if (!CheckCoefficients(uneven, 4, 3.0f))
+        return 1;
+
     const int rates[] = { 30, 43, 44, 45, 50, 59, 60, 75, 90, 120, 144, 165, 240 };
     for (int rate : rates) {
+        float seconds[240];
+        for (int i = 0; i < rate; ++i)
+            seconds[i] = 1.0f / rate;
+        if (!CheckCoefficients(seconds, rate, 30.0f)) {
+            fprintf(stderr, "Frame coefficients drifted at %d Hz\n", rate);
+            return 1;
+        }
         FrameTicks clock;
         int elapsed = 0;
         for (int frame = 1; frame <= 60 * rate; ++frame) {

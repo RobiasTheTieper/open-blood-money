@@ -24,24 +24,31 @@ Almost all game logic scales with `DeltaFrameTime` or reads `FrameTime`: animati
 
 ## Per-frame code
 
-Code that moves, decays or counts by a fixed amount each frame runs that much more often at a higher rate. The port's versions of such functions (`docs/development/port/overrides.md`) go through the helpers in `port/engine/system/_sdl/frameratesdl.h`, implemented in `sysinterfacesdl.cpp`. Each gives exactly the PS2's own value at 30 fps, so at 30 the port runs these functions exactly as the PS2 does:
+Input, the player and visible actors update on each game frame. The renderer draws the current state directly. Individual systems such as scripts, hearing and physics have their own schedules. A frame-rate limit controls presentation and does not guarantee a frame length.
+
+The helpers in `port/native/openblood/framedelta.h` and `port/engine/system/_sdl/frameratesdl.h` convert coefficients authored for a 1/30 s update. They use the actual unscaled step even under the 30 fps cap. A step of exactly 1/30 s retains the original coefficients.
 
 | Helper | Value |
 |---|---|
-| `PS2FrameFraction()` | the part of a 1/30 s frame the current frame covers: 1 at 30 fps, otherwise the real frame time times 30 (about 0.21 at 144). A step made each frame is multiplied by it. |
-| `PS2FieldFraction()` | the same for a 1/60 s field: 2 at 30 fps. For code the PS2 ran at 60 fps. |
-| `PS2FrameDecay(k)` | `k` to the power of the frame fraction: a value the PS2 multiplies by `k` each frame. `k` itself at 30 fps. |
-| `PS2FrameLerp(t)` | `1 - (1 - t)` to the power of the frame fraction: a value the PS2 moves `t` of the way to its target each frame. `t` itself at 30 fps. |
+| `PS2FrameFraction()` | Elapsed seconds times 30. Multiply a held input or movement rate by this fraction. |
+| `PS2FieldFraction()` | Elapsed seconds times 60 for code originally timed in fields. |
+| `PS2FrameDecay(k)` | Retain `k^(30 * dt)` of the previous value. |
+| `PS2FrameLerp(t)` | Move `1 - (1 - t)^(30 * dt)` of the remaining distance toward a target during the update. |
 | `PS2FrameTick()` | whether this frame completes another 1/30 s of real time; always at 30 fps, about one frame in 4.8 at 144. A counter the PS2 steps each frame steps on these frames. |
 | `ScriptFrameTick()` | first render frame of a 30 Hz interval, including the first after clearing the mission clock. |
 | `PS2FrameRate()` | whether the port runs at 30 fps. |
 
-They use real time, not game time: the PS2 runs this code once per frame whatever the time multiplier is, so in slow motion (M13's ending, the cheat menu's time multiplier, Instinct) the port matches it too.
+The time multiplier affects gameplay movement and animation. The original per-frame coefficients continue to use real time during slow motion.
 
 ### Fixes
 
 | Function (game file → port file) | What was per frame | Fix |
 |---|---|---|
+| `ZWeaponDetails::Update` | Held controls turned, panned and zoomed faster at high fps. | Scale held inputs with elapsed time using the hideout's 30 fps baseline. Mouse travel and wheel steps already represent distances. |
+| `ZHM3Boid` | Flight steering, random turns, wall avoidance, banking and fall drag depended on the number of updates. | Scale the continuous effects with elapsed time. Accumulate fractional time for random choices and the saved wall counter in existing padding. Off-screen birds retain the original one-in-eight update policy. |
+| `ZPlayer` | Pelvis bob reached full amplitude earlier at high fps. | Apply the elapsed-time equivalent of the original 0.9 decay. |
+| `ModLuaControlFrame` | Scripted face, aim and action requests timed out sooner at high fps. | Count gameplay seconds and keep a consumed button press confined to its input sample. |
+| `ZHumanBoid::AvoidBoids` | Tiny rounding changes could send an NPC around a symmetric obstacle on opposite sides. | Keep the first open candidate when path lengths differ by at most 0.001 world units. Blocked sides still take precedence. |
 | The cameras add the right stick's turn once a frame (`ZHM3CameraConsole`, `Camera1stPerson`, `CameraScope`, `CameraBinocular`, `CameraObservation` through `ZHitman3::ReadTurnInput`) | the turn | `ZHM3MovementControl::SetTurn` scales the stored turn by the fraction when the pad drives movement (`movementoverridesdl.cpp`). The mouse's turn is the motion during the frame already. |
 | `ZHM3CameraBinocular::UpdatePerturbation`, `ZHM3CameraScope::UpdatePerturbation` (`swayoverridesdl.cpp`) | scope and binocular sway grows with the turn input and decays by 0.995 | the growth follows the scaled turn; the decay is `PS2FrameDecay`. |
 | `ZScheduledUpdate::ScheduleEvents` and `ZScriptC::FrameUpdate` | Dividing the script budget across render frames changed startup order, sleep times and decisions. | Both run on `ScriptFrameTick()` with the original 1,000,000-cycle scheduler budget. This can concentrate up to 3.4 ms of script work on one frame. |
@@ -91,9 +98,6 @@ The PC build was written for variable frame rates; `docs/development/pc-differen
 | `checkvisible.cpp`: work every 10th frame | runs more often (CPU only) |
 | draw-cache cleanup by frame count (`zolddrawbase.cpp`, frame count − 8) | entries are dropped sooner (memory only) |
 | `ZHashTable`'s load average (`zhash.h:129`) | per lookup, not per frame |
-| `ZWeaponDetails::Update` (`weapondetails.cpp`), the rotating weapon in the hideout's and the planning screen's weapon menus | the stick turns, pans and zooms it a fixed amount each frame, so faster above 30. The rate the PS2 ran it at is not known (the hideout's level control sets 30 fps, the front end runs at 60), so it is unchanged. |
-| `ZHM3Boid` (`hm3boid.cpp`): a shot bird's fall drag (0.99 a frame, `Fall`), the banking ease (0.01 a frame, `UpdateLocalSpace`) and the force smoothing | birds bank and slow down faster above 30; their flight itself integrates `DeltaFrameTime` |
-| `ZPlayer`'s pelvis bob amplitude (`zplayer.cpp`, an average of 0.9 a frame) | reaches the same amplitude, sooner; only with `g_PelvisBob` above 0 |
 | Tension that scene scripts add each time they run (`hm3actor.si.cpp`) | a script that adds tension every update adds it as often as the scheduler runs it |
 
 ## Verification
@@ -104,7 +108,7 @@ The PC build was written for variable frame rates; `docs/development/pc-differen
 - Ragdoll, A Vintage Year: at 30 fps the body lands after about 1 s, slides and rests at 10.0 s. Without the fixes at 144 fps it moved 57 units in the first 0.5 s and rested at 3.0 s; with them it moves 25, lands after about 1 s, slides at 4 to 5 units a second (5.5 at 30), steps 39 to 40 times a second (about 105 frames a second skipped) and rests at 8.1 s.
 - Cloth, A Vintage Year: 40 steps a second at 30 fps, 66 at 144 before the double-draw fix, 39 to 42 after it.
 - Map: 1.93 map scales a second at 30 fps (29 frames held), 2.000 at 144.
-- The HUD meters, the tension and aim lag, the camera offsets, the text fades and M13's revival are exact by construction: at 30 fps the helpers return the PS2's own numbers, and above it a decay per second, a lerp per second or a step per second equals the PS2's. They were not measured in play.
+- `openblood_frame_ticks_test` checks the coefficients at 13 rates between 30 and 240 fps and with uneven frame times, including a zero delta and a missed frame.
 
 ## What is still unverified
 
@@ -112,9 +116,8 @@ The engine's per-frame code above was searched for systematically: every PC func
 
 - Scene scripts may count frames in their own loops. That is not visible from the engine; each level would have to be played through at these rates.
 - No level was played through above 30 fps. The fixes for the meters, actors' tension and aim, the camera offsets, the text fades and the Requiem revival are checked by construction, not in play.
-- The weapon details screen and the birds are unchanged (above).
-
-The rates above 30 therefore stay experimental for whole missions, but ragdolls, rigid bodies, cloth, blood, the map, the HUD meters and actors' tension and aim are now frame-rate independent.
+- The weapon inspection controls and bird motion still need visual checks in play.
+- Crowd routes, animation transitions and combat can diverge. See the [mission comparisons](stability.md) for reproduction steps and known differences.
 
 ## Cost
 
