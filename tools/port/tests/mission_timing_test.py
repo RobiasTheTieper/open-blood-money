@@ -1,6 +1,7 @@
 """Compare A New Life's hedge burst or idle opening against a 30 fps replay."""
 
 import argparse
+from contextlib import contextmanager
 import http.client
 import json
 import math
@@ -50,12 +51,13 @@ def hedge_burst(fps):
     return events
 
 
-def replay(executable, data, directory, fps, seed, idle):
+@contextmanager
+def mission_session(executable, data, directory, fps, seed, mission, *, audio):
     config = {"schema_version": 1, "game": {"version": "pc", "fast_loads": True},
               "launcher": {"defaults_chosen": True, "loadout_slot": 1,
                            "loadouts": ["v2,2,5,0,0,0,0,0,0,0", "", "", "", ""]}}
     (directory / "obm.config.json").write_text(json.dumps(config))
-    args = [executable, "--play", "--skip-intros", "--mission", "M05", "--no-movies",
+    args = [executable, "--play", "--skip-intros", "--mission", mission, "--no-movies",
             "--window-mode", "windowed", "--width", "512", "--height", "288",
             "--user-dir", directory, "--pc-install", data, "--difficulty", "0",
             "--fps", str(fps), "--debug-server", "0", "--deterministic"]
@@ -80,9 +82,14 @@ def replay(executable, data, directory, fps, seed, idle):
             raise RuntimeError(response)
         return response["results"]
 
+    env = os.environ.copy()
+    if audio:
+        env["OPENBLOOD_DETERMINISTIC_AUDIO"] = "1"
+    else:
+        env.pop("OPENBLOOD_DETERMINISTIC_AUDIO", None)
     with log.open("w") as stream:
         process = subprocess.Popen(args, stdout=stream, stderr=subprocess.STDOUT,
-                                   env=dict(os.environ, OPENBLOOD_DETERMINISTIC_AUDIO="1"))
+                                   env=env)
     try:
         deadline = time.monotonic() + 90
         while process.poll() is None and time.monotonic() < deadline:
@@ -96,6 +103,22 @@ def replay(executable, data, directory, fps, seed, idle):
         if request("/pause")["frame"] != 0:
             raise RuntimeError("Missed the first gameplay frame")
         lua(f"obm.dev.seed({seed}) return true")
+        yield request, lua
+    finally:
+        if process.poll() is None and port:
+            try:
+                request("/quit")
+            except (OSError, http.client.HTTPException):
+                pass
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+def replay(executable, data, directory, fps, seed, idle):
+    with mission_session(executable, data, directory, fps, seed, "M05", audio=True) as (request, lua):
         events = {} if idle else hedge_burst(fps)
         # Retail shows both routes. A fixed port seed should reproduce its
         # own route whether the game renders one or four frames per tick.
@@ -129,17 +152,6 @@ def replay(executable, data, directory, fps, seed, idle):
         if missing := required - milestones.keys():
             raise RuntimeError(f"Missing mission milestones for {seed=} {fps=}: {sorted(missing)}")
         return milestones, path
-    finally:
-        if process.poll() is None and port:
-            try:
-                request("/quit")
-            except (OSError, http.client.HTTPException):
-                pass
-        try:
-            process.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
 
 
 def main():

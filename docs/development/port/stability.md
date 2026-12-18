@@ -683,9 +683,38 @@ The Xbox 360 data gave the same 30 and 44 fps measurements. Both data sets passe
 
 The same seed 47 comparison over 12 seconds produced these counts. Each character counts at most once per column.
 
-| Replay | Characters | Over 100 units at `2a74999` | Now | Different AI state at `2a74999` | Now |
+| Replay | Characters | Over 100 units at `2a74999` | At `be75fb5` | Different AI state at `2a74999` | At `be75fb5` |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Eleven idle openings | 1,001 | 22 | 12 | 31 | 18 |
 | Four gunfire openings | 461 | 13 | 11 | 20 | 16 |
 
 Idle differences above 100 units remained in M02 (5), M03 (3), M08 (2) and M12 (2). Under gunfire M11 went from three to zero, M06 stayed at three and M03 went from seven to eight. M03's TouristFemale2 reached the lobby at 30 fps and remained in the auditorium corridor at 120 fps, 1,586 units apart at 12 seconds. Player health ended at 122.329 and 122.332, although damage arrived at different times. This sample covers opening behaviour with one seed. It cannot establish full mission parity.
+
+### Guest assignments, door waits and weapon draws
+
+Run the opening comparison with a PC directory, Steam ZIP or Xbox 360 ISO as `<data>`. Omit the mission switches for all 15 scenarios.
+
+```sh
+python3 tools/port/tests/mission_openings.py build/port/cmake/openbloodmoney <data> --mission M02 --mission M03 --mission M06 --mission M08 --mission M12
+```
+
+The report compares 30 fps with `--fps` (default 120) in temporary Rookie profiles with audio disabled. It samples every half second from 0 to 12 seconds, counting each actor once per measure. The gunfire replay equips the MP7 at 2.5 seconds, aims forward at 3.3, fires five shots from 4.0 to 5.2, checks the magazine and holsters at 7.0. Use the separate M05 test above for the hedge burst with audio enabled.
+
+All 15 Steam replays with seed 47 preserved the recorded 30 fps samples from `be75fb5`. The table counts differences between rates within each build.
+
+| Replay | Characters | Over 100 units before | After | Different AI state before | After |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Eleven idle openings | 1,001 | 12 | 4 | 18 | 4 |
+| Four gunfire openings | 461 | 11 | 8 | 16 | 9 |
+
+M02 assigned waiting guests once per render frame. M08 and M12 counted only one render delta while waiting at a door off screen. In M06 the MP7 became visible roughly 41 ms earlier at 120 fps, changing when nearby NPCs reacted. See [Frame timing](frame-timing.md) for the fixes.
+
+Three idle gaps above 100 units remained in M03 and one in M08 (`TouristFemale_06`, 114.82 units at 1.5 s). M03 accounted for all eight gunfire gaps. In M10, `RoulettePlayer_04` now reports idle at 120 fps and moving at 30 fps at the 3.0 s sample. The positions agree to the nearest unit and the states agree again at 3.5 s.
+
+An experimental change to steer visible actors once per gameplay interval reduced the largest M03 gunfire gap for seed 47, but changed final health at 120 fps from 122.33 to 118.33. With seed 153 it moved final health from 78 to 150 against 98 at 30 fps. The change was discarded. Check multiple seeds and damage as well as positions when investigating crowd avoidance.
+
+Across Steam seeds 8, 23, 47 and 153, the number of actor runs over 100 units apart fell from 28 to zero for M02 idle, seven to zero for M06 gunfire, seven to one for M08 idle and six to zero for M12 idle. M03 stayed at 12 idle and 34 under gunfire. The seed 47 trace recorded 14 NPC shots at each rate. `BodyGuardSentry1` fired first at game tick 9,181 at 30 fps and 9,053 at 120 fps, a 125 ms difference. At four seconds he was already 16 units farther along the auditorium corridor at 120 fps.
+
+With Xbox 360 data and seed 47, M06 gunfire gaps over 100 units fell from two to zero and AI state differences fell from eleven to one. M03 still produced eight gunfire gaps over 100 units. The largest was 1,997 units for `TouristMale3`. Health ended at 158.005 at 30 fps and 162.009 at 120 fps. These measurements compare frame rates in the port using each data set. They do not measure original Xbox hardware.
+
+All six M05 scenarios on both data sets retained the same milestone times and maximum opening separations as `be75fb5`. Steam seed 47 also passed at 43, 44 and 45 fps.

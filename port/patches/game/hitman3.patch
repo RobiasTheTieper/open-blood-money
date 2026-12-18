@@ -230,7 +230,17 @@
      }
      float startAnimDist = startAnimSecondsBefore * speed;
      float openDoorDist = openDoorSecondsBefore * speed;
-@@ -540,7 +551,9 @@
+@@ -410,7 +421,8 @@
+         }
+     }
+     if (pActor->GetBoid()->IsMovementPausing()) {
+-        pActor->m_UseDoorInfo.m_HasPausedSecs += g_pSysInterface->DeltaFrameTime;
++        // Hidden actors check the door once per grouped movement step.
++        pActor->m_UseDoorInfo.m_HasPausedSecs += pActor->GetBoid()->m_pathClock.step;
+     }
+     float pauseForOpenSecondsBefore = 3.0f;
+     float pauseForOpenDist = preferredSpeed * pauseForOpenSecondsBefore;
+@@ -540,7 +552,9 @@
  // 0x003856a0: Locomotion::ZUseDoor::FindDoorType (96 bytes)
  void Locomotion::ZUseDoor::FindDoorType(ZHM3Actor *pActor) {
      if (pActor->m_UseDoorInfo.m_CurrentDoorGeom) {
@@ -241,7 +251,7 @@
              pActor->m_UseDoorInfo.bits.m_bDoorIsDouble = false;
          } else {
              pActor->m_UseDoorInfo.bits.m_bDoorIsDouble = true;
-@@ -681,6 +694,8 @@
+@@ -681,6 +695,8 @@
  
  // 0x00385b60: Locomotion::ZUseDoor::CheckSetDoor (760 bytes)
  bool Locomotion::ZUseDoor::CheckSetDoor(ZActor *pActor, ZGEOM **pDoorGeom) {
@@ -819,15 +829,24 @@
  }
 --- a/hitman3/background/M02_PartyController.cpp
 +++ b/hitman3/background/M02_PartyController.cpp
-@@ -9,6 +9,7 @@
+@@ -9,6 +9,8 @@
  #include "engine/serializerlib/serializerstream.h"
  #include "engine/zstdlib/zmath.h"
  #include "openblood/crt.h"
 +#include "openblood/scriptrandom.h"
++#include "openblood/frameclock.h"
  
  struct SPartyLapdance {
      REF rPos;
-@@ -292,7 +293,7 @@
+@@ -43,6 +45,7 @@
+     m_fTimer_Control = 0.5f;
+     m_fTimer_RemoveDead = 3.0f;
+     m_fTimer_Init = 1.0f;
++    m_pendingTime = 0.0f;
+ }
+ 
+ // 0x002faccc: ZM02_PartyController::Init (4236 bytes)
+@@ -292,7 +295,7 @@
              aValues.Add(i);
          }
          for (int i = 0; i < m_PartyWaypoints.Count(); i++) {
@@ -836,7 +855,7 @@
              aIndices.Add(aValues.Get(iPick));
              aValues.RemoveByIdx(iPick);
          }
-@@ -478,7 +479,7 @@
+@@ -478,7 +481,7 @@
      case eNeed_Sex:
          if (pe->eEntity == eParty_Guest || pe->eEntity == eParty_VIPGuest) {
              pw = GetCustomWaypoint(eParty_Idle_SlapGirl, 0, eParty_Girl, true);
@@ -845,3 +864,69 @@
                  SPartyEntity *peGirl = pw->pUsedBy;
                  r = peGirl->rMyRef;
                  LockWaypointForEntityCouple(pw, pe, peGirl);
+@@ -696,8 +699,15 @@
+ 
+ // 0x002fda20: ZM02_PartyController::FrameUpdate (580 bytes)
+ void ZM02_PartyController::FrameUpdate() {
++    // ControlGuests resets its timer to zero while guests are waiting.
++    // Dispatch one guest per gameplay interval, including during startup.
++    m_pendingTime += g_pSysInterface->DeltaFrameTime;
++    if (!PS2FrameTick())
++        return;
++    const float elapsed = m_pendingTime;
++    m_pendingTime = 0.0f;
+     if (m_fTimer_Init > 0.0f) {
+-        m_fTimer_Init -= g_pSysInterface->DeltaFrameTime;
++        m_fTimer_Init -= elapsed;
+         if (m_fTimer_Init > 0.0f) {
+             return;
+         }
+@@ -710,22 +720,22 @@
+             pGeom->SendCommand(m_PartyEntities.Get(i).rMyRef, msg_evM02_PartyController_Init, &message);
+         }
+     }
+-    m_fTimer_Needs -= g_pSysInterface->DeltaFrameTime;
++    m_fTimer_Needs -= elapsed;
+     if (m_fTimer_Needs <= 0.0f) {
+         m_fTimer_Needs = 0.5f;
+         UpdateEntityNeeds();
+     }
+-    m_fTimer_Distance -= g_pSysInterface->DeltaFrameTime;
++    m_fTimer_Distance -= elapsed;
+     if (m_fTimer_Distance <= 0.0f) {
+         m_fTimer_Distance = 1.0f;
+         CheckEntityDistances();
+     }
+-    m_fTimer_Control -= g_pSysInterface->DeltaFrameTime;
++    m_fTimer_Control -= elapsed;
+     if (m_fTimer_Control <= 0.0f) {
+         m_fTimer_Control = 0.5f;
+         ControlGuests();
+     }
+-    m_fTimer_RemoveDead -= g_pSysInterface->DeltaFrameTime;
++    m_fTimer_RemoveDead -= elapsed;
+     if (m_fTimer_RemoveDead <= 0.0f) {
+         m_fTimer_RemoveDead = 3.0f;
+         RemoveDeadEntities();
+@@ -750,6 +760,8 @@
+ 
+ // 0x002fdcc8: ZM02_PartyController::LoadSave (720 bytes)
+ void ZM02_PartyController::LoadSave(ISerializerStream &stream, const bool isSaving) {
++    if (!isSaving)
++        m_pendingTime = 0.0f;
+     int id;
+     for (int i = 0; i < m_PartyEntities.Count(); i++) {
+         m_PartyEntities.Get(i).iID = i;
+--- a/hitman3/background/M02_PartyController.h
++++ b/hitman3/background/M02_PartyController.h
+@@ -176,8 +176,9 @@
+     ZMSG msg_evM02_ActionFinished;
+     ZArray<SPartyEntity> m_PartyEntities;
+     ZArray<SPartyWaypoint> m_PartyWaypoints;
++    float m_pendingTime;
+ };
+ 
+-typedef char check_zm02_partycontroller_size[(sizeof(void *) != 4 || (sizeof(ZM02_PartyController) == 0x23c)) ? 1 : -1];
++typedef char check_zm02_partycontroller_size[(sizeof(void *) != 4 || (sizeof(ZM02_PartyController) == 0x23c + sizeof(float))) ? 1 : -1];
+ 
+ #endif
