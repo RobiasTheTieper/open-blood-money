@@ -17,6 +17,7 @@ enum {
 };
 
 void PcMaterialCacheClose();
+bool PcMaterialRefractionMask(const SFragmentUniformsSDL &Fragment);
 EDrawAlphaFailSDL PcMaterialOpaqueVariant(const SFragmentUniformsSDL &Fragment);
 
 // A prim's strips were rewritten after it was decoded (the cloth's

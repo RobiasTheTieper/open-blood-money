@@ -12,6 +12,11 @@
 #include "engine/system/_sdl/userfiles.h"
 #include "engine/debug/_sdl/tracesdl.h"
 
+#if defined(SDL_PLATFORM_IOS) && !TARGET_OS_SIMULATOR
+#define OB_TILE_METAL
+#include "engine/drawing/old/_sdl/tilemetal.h"
+#endif
+
 static const float GS_ALPHA_ONE = 128.0f;
 static const uint32 WHITE_PIXEL = 0xffffffff;
 
@@ -156,6 +161,23 @@ bool DrawListOpen(SDrawListSDL *pList, SGpuSDL *pGpu)
         pList->pBumpSpecularReflection = ShaderCreateMetalFragmentSDL(pDevice, pMaterial, "BUMP_SPECULAR_REFLECTION");
     }
 #endif
+#if defined(OB_TILE_METAL)
+    if (SDL_GetGPUShaderFormats(pDevice) & SDL_GPU_SHADERFORMAT_MSL) {
+        const char *const apNames[] = { "shadow", "shadowmerge", "water", "general", "pcmaterial" };
+        pList->bTileSupported = true;
+        for (const char *pszName : apNames) {
+            const uint8 lShader = ShaderIndexSDL(pszName);
+            SShaderBlobSDL Variant = g_aShaderBlobs[lShader];
+            Variant.pszFragmentMSL = s_szTilesMetal;
+            pList->apTileShaders[lShader] = ShaderCreateSDL(pDevice, &Variant, SDL_GPU_SHADERSTAGE_FRAGMENT);
+            if (!pList->apTileShaders[lShader]) {
+                pList->bTileSupported = false;
+                SDL_Log("Metal tile shader %s unavailable: %s", pszName, SDL_GetError());
+                break;
+            }
+        }
+    }
+#endif
     pList->pWhiteTexture = CreateWhiteTexture(pDevice);
     for (uint32 lAddrU = 0; lAddrU != DRAW_ADDR_COUNT; lAddrU++) {
         for (uint32 lAddrV = 0; lAddrV != DRAW_ADDR_COUNT; lAddrV++) {
@@ -183,6 +205,8 @@ void DrawListClose(SDrawListSDL *pList)
             SDL_ReleaseGPUShader(pDevice, pList->apVertexShaders[i]);
         if (pList->apFragmentShaders[i])
             SDL_ReleaseGPUShader(pDevice, pList->apFragmentShaders[i]);
+        if (pList->apTileShaders[i])
+            SDL_ReleaseGPUShader(pDevice, pList->apTileShaders[i]);
         if (pList->apNoAlphaTestShaders[i])
             SDL_ReleaseGPUShader(pDevice, pList->apNoAlphaTestShaders[i]);
     }
@@ -451,7 +475,7 @@ void DrawListSetExtraTextures(SDrawListSDL *pList, uint32 lNrTextures, SDL_GPUTe
 }
 
 void DrawListAddPass(SDrawListSDL *pList, void (*pRun)(void *pData, SDL_GPUCommandBuffer *pCommands), void *pData,
-    SDL_GPUTexture *pColorTarget, bool bClearColor)
+    SDL_GPUTexture *pColorTarget, bool bClearColor, bool bReadsDepth)
 {
     if (pList->lNrPasses == DRAWLIST_MAX_PASSES || pList->lNrCalls == DRAWLIST_MAX_CALLS) {
         pList->bOverflow = true;
@@ -467,6 +491,7 @@ void DrawListAddPass(SDrawListSDL *pList, void (*pRun)(void *pData, SDL_GPUComma
     pPass->pDepthTarget = 0;
     pPass->bClearDepth = false;
     pPass->bSkipCalls = false;
+    pPass->bReadsDepth = bReadsDepth;
     SDrawCallSDL *pCall = &pList->pCalls[pList->lNrCalls++];
     SDL_zerop(pCall);
     pCall->pPass = pPass;
@@ -901,21 +926,41 @@ static void PrewarmLine(SDrawListSDL *pList, const char *pszLine, uint32 *plCoun
     SDrawStateSDL State;
     if (!ParsePipelineState(pszLine, &State) || State.lShader >= SDL_arraysize(pList->apVertexShaders) || !pList->apVertexShaders[State.lShader])
         return;
+    if ((State.lCull & DRAW_TILE_SCENE) && !pList->bTileSupported)
+        return;
     const uint32 lBefore = pList->lNrPipelines;
-    FindPipeline(pList, &State);
+    auto Warm = [&](const SDrawStateSDL &Key) {
+        FindPipeline(pList, &Key);
+        if (!pList->bTileSupported || (Key.lCull & DRAW_TILE_SCENE))
+            return;
+        SDrawStateSDL Tile = Key;
+        Tile.lCull |= DRAW_TILE_SCENE;
+        FindPipeline(pList, &Tile);
+    };
+    Warm(State);
+    // Warm the attachment reads/writes too. They have their own fragment
+    // stages, independent of the regular material variants.
+    if (pList->bTileSupported && !(State.lCull & DRAW_TILE_SCENE) && pList->apTileShaders[State.lShader] &&
+        (State.lBlendFactors == DRAW_BLEND_MAX || State.lBlendFactors == DRAW_BLEND_INVERSE_COLOR ||
+            (!State.bBlend && !State.bDepthWrite && (State.lDepthTest == DRAW_DEPTH_ALWAYS || State.lColorMask == SDL_GPU_COLORCOMPONENT_A || State.lShader == ShaderIndexSDL("water"))))) {
+        SDrawStateSDL Tile = State;
+        Tile.lCull |= DRAW_TILE_SPECIAL;
+        FindPipeline(pList, &Tile);
+    }
     // The seed has no uniform data. Warm both paths so the first
     // draw with the alpha test disabled doesn't compile a new pipeline.
-    if (pList->apNoAlphaTestShaders[State.lShader] && State.lAlphaFail == DRAW_ALPHA_FAIL_NONE) {
+    if (pList->apNoAlphaTestShaders[State.lShader] && State.lAlphaFail == DRAW_ALPHA_FAIL_NONE &&
+        (State.lCull & DRAW_TILE_SPECIAL) != DRAW_TILE_SPECIAL) {
         State.lAlphaFail = DRAW_ALPHA_NO_TEST;
-        FindPipeline(pList, &State);
+        Warm(State);
         if (State.lVertexFormat == DRAW_VERTEX_PC_MATERIAL && !State.bBlend) {
             if (pList->pBumpSpecular) {
                 State.lAlphaFail = DRAW_BUMP_SPECULAR;
-                FindPipeline(pList, &State);
+                Warm(State);
             }
             if (pList->pBumpSpecularReflection) {
                 State.lAlphaFail = DRAW_BUMP_SPECULAR_REFLECTION;
-                FindPipeline(pList, &State);
+                Warm(State);
             }
         }
     }
@@ -1080,8 +1125,34 @@ static SDL_GPUGraphicsPipeline *FindPipeline(SDrawListSDL *pList, const SDrawSta
     Info.target_info.num_color_targets = 1;
     Info.target_info.depth_stencil_format = pList->pGpu->DepthFormat;
     Info.target_info.has_depth_stencil_target = true;
+    const bool bTile = (pState->lCull & DRAW_TILE_SCENE) != 0;
+    SDL_GPUColorTargetDescription Targets[3] = {};
+    if (bTile) {
+        if (!pList->bTileSupported)
+            return 0;
+        uint32 lOutput = 0;
+        if ((pState->lCull & DRAW_TILE_SPECIAL) == DRAW_TILE_SPECIAL) {
+            Info.fragment_shader = pList->apTileShaders[pState->lShader];
+            if (!Info.fragment_shader)
+                return 0;
+            if (pState->lShader == ShaderIndexSDL("shadow")) {
+                lOutput = 1;
+                // PSShadow discards the front faces of these meshes.
+                Info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_FRONT;
+            } else if (pState->lShader != ShaderIndexSDL("shadowmerge")) {
+                lOutput = 2;
+            }
+        }
+        for (auto &Attachment : Targets) {
+            Attachment.format = Target.format;
+            Attachment.blend_state.enable_color_write_mask = true;
+        }
+        Targets[lOutput] = Target;
+        Info.target_info.num_color_targets = SDL_arraysize(Targets);
+        Info.target_info.color_target_descriptions = Targets;
+    }
     SDL_GPUGraphicsPipeline *pPipeline = GpuCreateGraphicsPipeline(pList->pGpu->pDevice, &Info);
-    if (!pPipeline && Info.fragment_shader != pList->apFragmentShaders[pState->lShader]) {
+    if (!pPipeline && !bTile && Info.fragment_shader != pList->apFragmentShaders[pState->lShader]) {
         Info.fragment_shader = pList->apFragmentShaders[pState->lShader];
         pPipeline = GpuCreateGraphicsPipeline(pList->pGpu->pDevice, &Info);
     }
@@ -1153,8 +1224,140 @@ static void Upload(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
     SDL_EndGPUCopyPass(pCopy);
 }
 
+// On iOS the initial scene can stay in tile memory through the PC static
+// shadows and first refraction mask. The glass/water itself needs a separate
+// pass since it samples the copy at displaced coordinates.
+struct STilePassSDL {
+    SDL_GPUTexture *pShadow;
+    uint32 lClear;
+    uint32 lMerge;
+    uint32 lRefraction;
+    uint32 lEnd;
+
+    bool Skip(uint32 i) const { return i == lClear || i == lRefraction; }
+    bool Special(uint32 i) const { return (i > lClear && i <= lMerge) || i > lRefraction; }
+};
+
+static SDrawStateSDL PipelineState(const SDrawListSDL *pList, const SDrawCallSDL *pCall)
+{
+    SDrawStateSDL Key = pCall->State;
+    Key.lAlphaFail = DRAW_ALPHA_FAIL_NONE;
+#if defined(SDL_PLATFORM_IOS)
+    // Let tile GPUs remove hidden surfaces before running the material
+    // shader. Masked draws and their inverse passes still need discard.
+    if (!pCall->State.lAlphaFail && pList->apNoAlphaTestShaders[Key.lShader]) {
+        const SFragmentUniformsSDL &Fragment = pList->pFragmentUniforms[pCall->lUniforms];
+        if (Fragment.AlphaTest[0] == 0.0f)
+            Key.lAlphaFail = Key.lVertexFormat == DRAW_VERTEX_PC_MATERIAL ? PcMaterialOpaqueVariant(Fragment) : DRAW_ALPHA_NO_TEST;
+    }
+#else
+    (void)pList;
+#endif
+    return Key;
+}
+
+#if defined(OB_TILE_METAL)
+static bool TileBoundary(const SDrawPassSDL *pPass, SDL_GPUTexture *pColor)
+{
+    return pPass && !pPass->pRun && !pPass->bSkipCalls && !pPass->pDepthTarget && !pPass->bClearDepth &&
+        pPass->pColorTarget == pColor && pPass->bClearColor == (pColor != 0);
+}
+
+static STilePassSDL PlanTiles(SDrawListSDL *pList, SDL_GPUTexture *pRecordedPicture)
+{
+    if (!pList->bTileSupported || pList->bOverflow)
+        return {};
+    static const uint8 lShadow = ShaderIndexSDL("shadow");
+    static const uint8 lMerge = ShaderIndexSDL("shadowmerge");
+    static const uint8 lWater = ShaderIndexSDL("water");
+    static const uint8 lGeneral = ShaderIndexSDL("general");
+    static const uint8 lMaterial = ShaderIndexSDL("pcmaterial");
+    const SDrawCallSDL *pCalls = pList->pCalls;
+    const uint32 n = pList->lNrCalls;
+    uint32 i = 0;
+    while (i < n && !pCalls[i].pPass && !pCalls[i].pTarget)
+        ++i;
+    if (i == n || !pCalls[i].bClearTarget || !pCalls[i].pTarget)
+        return {};
+    STilePassSDL Plan = {};
+    Plan.pShadow = pCalls[i].pTarget;
+    Plan.lClear = i++;
+    // Only the PC's MAX shadow meshes and single RGB merge, not a GS mask.
+    while (i < n && pCalls[i].pTarget == Plan.pShadow && pCalls[i].State.lShader == lShadow &&
+        pCalls[i].State.lBlendFactors == DRAW_BLEND_MAX && pList->pFragmentUniforms[pCalls[i].lUniforms].AlphaTest[0] < 0.0f)
+        ++i;
+    if (i == n || pCalls[i].State.lShader != lMerge || pCalls[i].pTexture != Plan.pShadow || pCalls[i].pTarget ||
+        pCalls[i].State.lBlendFactors != DRAW_BLEND_INVERSE_COLOR || pList->pFragmentUniforms[pCalls[i].lUniforms].FogColor[3] == 0.0f)
+        return {};
+    Plan.lMerge = i++;
+    while (i < n && !pCalls[i].pPass && !pCalls[i].pTarget)
+        ++i;
+    SDL_GPUTexture *pCopy = pList->pGpu->pCopyTarget;
+    if (i + 1 >= n || !pCopy || Plan.pShadow == pCopy || !TileBoundary(pCalls[i].pPass, pCopy))
+        return {};
+    Plan.lRefraction = i++;
+    if (pCalls[i].State.lShader == lWater) {
+        while (i < n && pCalls[i].State.lShader == lWater && pCalls[i].pTexture == pRecordedPicture &&
+            pList->pFragmentUniforms[pCalls[i].lUniforms].Modulate[0] == 0.0f)
+            ++i;
+    } else {
+        if (pCalls[i].State.lShader != lGeneral || pCalls[i].pTexture != pRecordedPicture || pCalls[i].lCount != 3 ||
+            pCalls[i].State.lDepthTest != DRAW_DEPTH_ALWAYS || pCalls[i].State.bDepthWrite || pCalls[i].State.bBlend ||
+            pCalls[i].lSampler != DRAW_SAMPLER_POINT_CLAMP)
+            return {};
+        ++i;
+        while (i < n && pCalls[i].State.lShader == lMaterial && pCalls[i].State.lColorMask == SDL_GPU_COLORCOMPONENT_A &&
+            !pCalls[i].State.bBlend && !pCalls[i].State.bDepthWrite &&
+            PcMaterialRefractionMask(pList->pFragmentUniforms[pCalls[i].lUniforms]))
+            ++i;
+    }
+    if (i == n || i == Plan.lRefraction + 1 || !TileBoundary(pCalls[i].pPass, 0))
+        return {};
+    Plan.lEnd = i;
+
+    // Check the whole batch before opening the encoder. Any unsupported
+    // pipeline or ordinary sampler reading an attachment needs the old path.
+    for (uint32 j = 0; j < Plan.lEnd; ++j) {
+        if (Plan.Skip(j))
+            continue;
+        SDrawCallSDL *pCall = &pList->pCalls[j];
+        if (pCall->pPass || pCall->bClearTarget || (j > Plan.lRefraction && pCall->pTarget))
+            return {};
+        const bool bSpecial = Plan.Special(j);
+        if (!bSpecial || j < Plan.lMerge) {
+            if (pCall->pTexture == Plan.pShadow || pCall->pTexture == pCopy || pCall->pTexture == pRecordedPicture || pCall->pTexture == pList->pGpu->pColorTarget)
+                return {};
+            for (uint32 t = 0; t < pCall->lNrExtraTextures; ++t) {
+                if (pCall->apExtraTextures[t] == Plan.pShadow || pCall->apExtraTextures[t] == pCopy ||
+                    pCall->apExtraTextures[t] == pList->pGpu->pColorTarget)
+                    return {};
+            }
+        }
+        SDrawStateSDL Key = PipelineState(pList, pCall);
+        Key.lCull |= bSpecial ? DRAW_TILE_SPECIAL : DRAW_TILE_SCENE;
+        pCall->pTilePipeline = FindPipeline(pList, &Key);
+        if (!pCall->pTilePipeline) {
+            pList->bTileSupported = false;
+            return {};
+        }
+        if (pCall->State.lAlphaFail) {
+            if (bSpecial)
+                return {};
+            AlphaFailState(&pCall->State, &Key);
+            Key.lCull |= DRAW_TILE_SCENE;
+            pCall->pTileFail = FindPipeline(pList, &Key);
+            if (!pCall->pTileFail) {
+                pList->bTileSupported = false;
+                return {};
+            }
+        }
+    }
+    return Plan;
+}
+#endif
+
 static SDL_GPURenderPass *BeginTarget(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pColorTarget, bool bClearColor,
-    bool bClearDepth, SDL_GPUTexture *pDepthTarget = 0)
+    bool bClearDepth, SDL_GPUTexture *pDepthTarget = 0, SDL_GPUTexture *pShadow = 0, bool bStoreDepth = true)
 {
     SDL_GPUColorTargetInfo Color;
     SDL_zero(Color);
@@ -1168,10 +1371,20 @@ static SDL_GPURenderPass *BeginTarget(SDrawListSDL *pList, SDL_GPUCommandBuffer 
     Depth.texture = pDepthTarget ? pDepthTarget : pList->pGpu->pDepthTarget;
     Depth.clear_depth = 0.0f;
     Depth.load_op = bClearDepth ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
-    Depth.store_op = SDL_GPU_STOREOP_STORE;
+    Depth.store_op = bStoreDepth ? SDL_GPU_STOREOP_STORE : SDL_GPU_STOREOP_DONT_CARE;
     Depth.stencil_load_op = bClearDepth ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
-    Depth.stencil_store_op = SDL_GPU_STOREOP_STORE;
-    SDL_GPURenderPass *pPass = SDL_BeginGPURenderPass(pCommands, &Color, 1, &Depth);
+    Depth.stencil_store_op = Depth.store_op;
+    SDL_GPUColorTargetInfo Colors[3] = { Color, {}, {} };
+    if (pShadow) {
+        Colors[1].texture = pShadow;
+        Colors[1].clear_color.a = 1.0f;
+        Colors[2].texture = pList->pGpu->pCopyTarget;
+        for (uint32 t = 1; t != 3; ++t) {
+            Colors[t].load_op = SDL_GPU_LOADOP_CLEAR;
+            Colors[t].store_op = SDL_GPU_STOREOP_STORE;
+        }
+    }
+    SDL_GPURenderPass *pPass = SDL_BeginGPURenderPass(pCommands, Colors, pShadow ? 3 : 1, &Depth);
     if (pPass && pList->pGpu->bStencil)
         SDL_SetGPUStencilReference(pPass, 1);
     return pPass;
@@ -1242,9 +1455,27 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
         bPendingClearColor = false;
         bPendingClearDepth = false;
     };
+#if defined(OB_TILE_METAL)
+    const STilePassSDL Tile = PlanTiles(pList, pRecordedPicture);
+#else
+    const STilePassSDL Tile = {};
+#endif
+    // Discard the frame depth only in the final uninterrupted run of
+    // draws. Mirrors, shadow callbacks, depth effects and custom shaders
+    // can all consume depth, whereas the final colour grade and FXAA cannot.
+    uint32 lLastBatch = pList->lNrCalls;
+#if defined(SDL_PLATFORM_IOS)
+    while (lLastBatch && pList->pCalls[lLastBatch - 1].pPass && !pList->pCalls[lLastBatch - 1].pPass->bReadsDepth)
+        --lLastBatch;
+    while (lLastBatch && !pList->pCalls[lLastBatch - 1].pPass && !pList->pCalls[lLastBatch - 1].pTarget && !pList->pCalls[lLastBatch - 1].bClearTarget)
+        --lLastBatch;
+#endif
     bool bSkipping = false;
     for (uint32 i = 0; i != pList->lNrCalls; i++) {
         const SDrawCallSDL *pCall = &pList->pCalls[i];
+        const bool bTile = i < Tile.lEnd;
+        if (bTile && Tile.Skip(i))
+            continue;
         if (pCall->pPass && pCall->pPass->bSkipCalls) {
             bSkipping = true;
             continue;
@@ -1282,21 +1513,19 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
             lBoundUniforms = 0xffffffff;
             continue;
         }
-        SDrawStateSDL Key = pCall->State;
-        Key.lAlphaFail = DRAW_ALPHA_FAIL_NONE;
-#if defined(SDL_PLATFORM_IOS)
-        // Let tile GPUs remove hidden surfaces before running the material
-        // shader. Masked draws and their inverse passes still need discard.
-        if (!pCall->State.lAlphaFail && pList->apNoAlphaTestShaders[Key.lShader]) {
-            const SFragmentUniformsSDL &Fragment = pList->pFragmentUniforms[pCall->lUniforms];
-            if (Fragment.AlphaTest[0] == 0.0f)
-                Key.lAlphaFail = Key.lVertexFormat == DRAW_VERTEX_PC_MATERIAL ? PcMaterialOpaqueVariant(Fragment) : DRAW_ALPHA_NO_TEST;
-        }
+        SDL_GPUGraphicsPipeline *pPipeline;
+#if defined(OB_TILE_METAL)
+        if (bTile)
+            pPipeline = pCall->pTilePipeline;
+        else
 #endif
-        SDL_GPUGraphicsPipeline *pPipeline = FindPipeline(pList, &Key);
+        {
+            const SDrawStateSDL Key = PipelineState(pList, pCall);
+            pPipeline = FindPipeline(pList, &Key);
+        }
         if (!pPipeline || !pCall->lCount)
             continue;
-        SDL_GPUTexture *pTarget = pCall->pTarget ? pCall->pTarget : pMainTarget;
+        SDL_GPUTexture *pTarget = !bTile && pCall->pTarget ? pCall->pTarget : pMainTarget;
         if (pTarget != pOpenTarget) {
             ClosePass();
             pOpenTarget = pTarget;
@@ -1304,7 +1533,7 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
             lBoundUniforms = 0xffffffff;
         }
         if (!pPass) {
-            pPass = BeginTarget(pList, pCommands, pOpenTarget, bPendingClearColor, bPendingClearDepth, pMainDepth);
+            pPass = BeginTarget(pList, pCommands, pOpenTarget, bPendingClearColor, bPendingClearDepth, pMainDepth, bTile ? Tile.pShadow : 0, pMainDepth || i < lLastBatch);
             bPendingClearColor = false;
             bPendingClearDepth = false;
             if (!pPass)
@@ -1360,12 +1589,15 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
             lBoundUniforms = pCall->lUniforms;
         }
         SDL_GPUTextureSamplerBinding Samplers[1 + DRAW_MAX_EXTRA_TEXTURES];
-        const uint32 lNrSamplers = 1 + pCall->lNrExtraTextures;
+        // The merge and refraction shaders read the colour attachments
+        // locally. Do not bind an active render target as a texture.
+        const bool bLocalRead = bTile && (i == Tile.lMerge || i > Tile.lRefraction);
+        const uint32 lNrSamplers = bLocalRead ? 0 : 1 + pCall->lNrExtraTextures;
         // FXAA may have exchanged the picture and scratch target since
         // a refraction pass recorded the frame texture.
         Samplers[0].texture = pCall->pTexture == pRecordedPicture ? pList->pGpu->pColorTarget : pCall->pTexture;
         Samplers[0].sampler = pList->apSamplers[pCall->lSampler];
-        for (uint32 t = 0; t != pCall->lNrExtraTextures; t++) {
+        for (uint32 t = 0; t + 1 < lNrSamplers; t++) {
             Samplers[1 + t].texture = pCall->apExtraTextures[t];
             Samplers[1 + t].sampler = pList->apSamplers[pCall->aExtraSamplers[t]];
         }
@@ -1404,9 +1636,17 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
         DrawCallPrimitives(pPass, pCall);
         if (!pCall->State.lAlphaFail)
             continue;
-        SDrawStateSDL FailState;
-        AlphaFailState(&pCall->State, &FailState);
-        SDL_GPUGraphicsPipeline *pFailPipeline = FindPipeline(pList, &FailState);
+        SDL_GPUGraphicsPipeline *pFailPipeline;
+#if defined(OB_TILE_METAL)
+        if (bTile)
+            pFailPipeline = pCall->pTileFail;
+        else
+#endif
+        {
+            SDrawStateSDL FailState;
+            AlphaFailState(&pCall->State, &FailState);
+            pFailPipeline = FindPipeline(pList, &FailState);
+        }
         if (!pFailPipeline)
             continue;
         SFragmentUniformsSDL Fragment = pList->pFragmentUniforms[pCall->lUniforms];

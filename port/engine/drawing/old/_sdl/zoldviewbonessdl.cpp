@@ -25,6 +25,8 @@
 #include "engine/drawing/old/_sdl/staticprojectionsdl.h"
 #if defined(__SSE2__)
 #include <emmintrin.h>
+#elif defined(__aarch64__) && defined(__ARM_NEON)
+#include <arm_neon.h>
 #endif
 
 enum {
@@ -175,6 +177,35 @@ static void RigidVertex(float *pPosition, float *pNormal, const SPrimDecodeVerte
 
 static void SkinVertex(float *pPosition, float *pNormal, const SPrimDecodeVertex *pVertex, const float *pBones, uint32 lNrBones)
 {
+#if defined(__aarch64__) && defined(__ARM_NEON)
+    // Each lane accumulates one component, in the same order as the scalar
+    // loop. The packed 3x4 bone ends with xyz translation, so load the last
+    // four floats and rotate instead of reading beyond the final matrix.
+    float32x4_t Position = vdupq_n_f32(0.0f);
+    float32x4_t Normal = vdupq_n_f32(0.0f);
+    const float nx = pVertex->vNormal[0] * BONE_NORMAL_SCALE;
+    const float ny = pVertex->vNormal[1] * BONE_NORMAL_SCALE;
+    const float nz = pVertex->vNormal[2] * BONE_NORMAL_SCALE;
+    for (uint32 i = 0; i != BONE_MAX_INFLUENCES; i++) {
+        const uint32 lWeight = pVertex->aBoneWeight[i];
+        const uint32 lBone = pVertex->aBoneIndex[i];
+        if (!lWeight || lBone >= lNrBones)
+            continue;
+        const float *pBone = pBones + lBone * BONE_MATRIX_FLOATS;
+        const float32x4_t X = vld1q_f32(pBone);
+        const float32x4_t Y = vld1q_f32(pBone + 3);
+        const float32x4_t Z = vld1q_f32(pBone + 6);
+        const float32x4_t Tail = vld1q_f32(pBone + 8);
+        const float32x4_t Offset = vextq_f32(Tail, Tail, 1);
+        const float fWeight = static_cast<float>(lWeight) * BONE_WEIGHT_SCALE;
+        Position += (Offset + X * pVertex->vPosition[0] + Y * pVertex->vPosition[1] + Z * pVertex->vPosition[2]) * fWeight;
+        Normal += (X * nx + Y * ny + Z * nz) * fWeight;
+    }
+    vst1_f32(pPosition, vget_low_f32(Position));
+    vst1q_lane_f32(pPosition + 2, Position, 2);
+    vst1_f32(pNormal, vget_low_f32(Normal));
+    vst1q_lane_f32(pNormal + 2, Normal, 2);
+#else
     float vNormal[3];
     for (uint32 c = 0; c != 3; c++) {
         pPosition[c] = 0.0f;
@@ -195,6 +226,7 @@ static void SkinVertex(float *pPosition, float *pNormal, const SPrimDecodeVertex
             pNormal[c] += fWeight * fNormal;
         }
     }
+#endif
 }
 
 static void LightVertex(uint8 *pColor, const float *pNormal, const SBoneLightingSDL *pLighting)
@@ -281,6 +313,23 @@ static void EncodeNormals4(SDrawVertexSDL *pVertices, const float *pNx, const fl
     _mm_storeu_si128(reinterpret_cast<__m128i *>(alColors), Packed);
     for (uint32 i = 0; i != 4; i++)
         SDL_memcpy(pVertices[i].Color, &alColors[i], sizeof(alColors[i]));
+#elif defined(__aarch64__) && defined(__ARM_NEON)
+    const float32x4_t nx = vld1q_f32(pNx);
+    const float32x4_t ny = vld1q_f32(pNy);
+    const float32x4_t nz = vld1q_f32(pNz);
+    const float32x4_t Half = vdupq_n_f32(127.5f);
+    const float32x4_t Zero = vdupq_n_f32(0.0f);
+    const float32x4_t Max = vdupq_n_f32(255.0f);
+    const float32x4_t Length = vsqrtq_f32(nx * nx + ny * ny + nz * nz);
+    const float32x4_t Scale = vbslq_f32(vcgtq_f32(Length, Zero), vdivq_f32(Half, Length), Zero);
+    const uint32x4_t Red = vcvtq_u32_f32(vmaxq_f32(vminq_f32(nx * Scale + Half, Max), Zero));
+    const uint32x4_t Green = vcvtq_u32_f32(vmaxq_f32(vminq_f32(ny * Scale + Half, Max), Zero));
+    const uint32x4_t Blue = vcvtq_u32_f32(vmaxq_f32(vminq_f32(nz * Scale + Half, Max), Zero));
+    const uint32x4_t Packed = Red | vshlq_n_u32(Green, 8) | vshlq_n_u32(Blue, 16) | vdupq_n_u32(static_cast<uint32>(lAlpha) << 24);
+    for (uint32 i = 0; i != 4; i++) {
+        const uint32 lColor = Packed[i];
+        __builtin_memcpy(pVertices[i].Color, &lColor, sizeof(lColor));
+    }
 #else
     for (uint32 i = 0; i != 4; i++) {
         const float vNormal[3] = { pNx[i], pNy[i], pNz[i] };

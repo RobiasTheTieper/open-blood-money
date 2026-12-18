@@ -8,7 +8,12 @@ enum {
     DRAWLIST_MAX_INDICES = 393216,
     DRAWLIST_MAX_CALLS = 16384,
     DRAWLIST_MAX_UNIFORMS = 8192,
+#if defined(SDL_PLATFORM_IOS)
+    // The Metal scene pass can need both single-target and MRT pipelines.
+    DRAWLIST_MAX_PIPELINES = 1024,
+#else
     DRAWLIST_MAX_PIPELINES = 512,
+#endif
     // Open-addressed index into the pipelines by draw state (a power of two
     // above DRAWLIST_MAX_PIPELINES, so a probe always ends at an empty slot).
     DRAWLIST_PIPELINE_HASH = 2048,
@@ -69,7 +74,10 @@ enum EDrawCullSDL {
     // Not a cull mode: the draw list adds it to a reflected view's states on a
     // device without clip distances, whose oblique near plane
     // (DrawListAddUniforms) needs depth clipping rather than clamping.
-    DRAW_CULL_DEPTH_CLIP = 0x80
+    DRAW_CULL_DEPTH_CLIP = 0x80,
+    // Pipeline key flags only. The tile pass binds two extra render targets.
+    DRAW_TILE_SCENE = 0x40,
+    DRAW_TILE_SPECIAL = 0x60
 };
 
 enum EDrawStencilSDL {
@@ -230,10 +238,17 @@ struct SDrawPassSDL {
     // Cancelled (DrawListCancelPasses) while it drew into a target of its
     // owner's: the calls up to the next pass are left out.
     bool bSkipCalls;
+    // Keep depth across callbacks unless they explicitly only use colour.
+    bool bReadsDepth;
 };
 
 struct SDrawCallSDL {
     SDrawStateSDL State;
+#if defined(SDL_PLATFORM_IOS)
+    // Resolved together before opening a multi-target pass.
+    SDL_GPUGraphicsPipeline *pTilePipeline;
+    SDL_GPUGraphicsPipeline *pTileFail;
+#endif
     SDrawPassSDL *pPass;
     SDL_GPUTexture *pTexture;
     uint32 lSampler;
@@ -294,6 +309,8 @@ struct SDrawListSDL {
     SDL_GPUShader *apVertexShaders[DRAWLIST_MAX_SHADERS];
     SDL_GPUShader *apFragmentShaders[DRAWLIST_MAX_SHADERS];
     SDL_GPUShader *apNoAlphaTestShaders[DRAWLIST_MAX_SHADERS];
+    SDL_GPUShader *apTileShaders[DRAWLIST_MAX_SHADERS];
+    bool bTileSupported;
     SDL_GPUShader *pBumpSpecular;
     SDL_GPUShader *pBumpSpecularReflection;
     SDrawStateSDL aPipelineStates[DRAWLIST_MAX_PIPELINES];
@@ -340,7 +357,7 @@ bool DrawListAddMesh(SDrawListSDL *pList, const SDrawStateSDL *pState, SDL_GPUTe
 // (a texture of 0 binds the white texture).
 void DrawListSetExtraTextures(SDrawListSDL *pList, uint32 lNrTextures, SDL_GPUTexture *const *ppTextures, const uint32 *pSamplers);
 void DrawListAddPass(SDrawListSDL *pList, void (*pRun)(void *pData, SDL_GPUCommandBuffer *pCommands), void *pData,
-    SDL_GPUTexture *pColorTarget, bool bClearColor);
+    SDL_GPUTexture *pColorTarget, bool bClearColor, bool bReadsDepth = true);
 // Draws the calls that follow into pColorTarget with pDepthTarget as their
 // depth (each optionally cleared), until the next pass returns to the frame
 // (DrawListAddPass with no target). The PC-data water reflection renders the

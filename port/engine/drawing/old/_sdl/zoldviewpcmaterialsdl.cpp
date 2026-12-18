@@ -150,6 +150,11 @@ static uint32 s_lFrameDraws;
 static uint32 s_lFrameRebuilds;
 static uint32 s_lStatsFrame;
 
+bool PcMaterialRefractionMask(const SFragmentUniformsSDL &Fragment)
+{
+    return Fragment.Material[PCMAT_U_TECHNIQUE][0] == PCMAT_TECH_REFRACTION_MASK;
+}
+
 EDrawAlphaFailSDL PcMaterialOpaqueVariant(const SFragmentUniformsSDL &Fragment)
 {
     if (Fragment.Material[PCMAT_U_TECHNIQUE][0] != PCMATFX_TECH_STANDARD)

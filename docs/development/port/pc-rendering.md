@@ -51,7 +51,13 @@ The shadow atlas can use just one row for up to four tiles. Each tile remains 51
 
 The water mask copies the scene only at visible water pixels. At edges, the water shader divides the filtered colour by its coverage to account for the transparent texels outside the mask. Glass still uses the full scene copy.
 
+On physical iOS devices, Metal can keep the scene, static shadow mask and first refraction mask in tile memory during a single render pass. The shadow merge and refraction mask read the pixel at the current position. Water and glass can sample neighbouring pixels, so those draws run after Metal stores the textures. The draw list checks the targets, shader variants and texture dependencies before opening the pass. Other draw sequences and the simulator use separate passes.
+
 ### Full-screen filters on iOS
+
+The last group of draws can discard depth and stencil when only colour filters follow. This often saves a full-resolution depth write at the end of bloom. Pass callbacks retain depth by default. The grade can release it when there is no depth key or custom shader, and FXAA only needs colour.
+
+Some scenes, including the opening view of M06, use colour correction and film grain without the PC finish effect. For a full view, Metal draws the grain over the corrected colours in the same pass, then uses that texture as the new picture. This keeps the original grain blend and avoids copying the full frame back.
 
 When the whole view can go straight from bloom to colour correction, the grade shader adds the blurred bloom before looking up the palette. A depth blend, a previous-frame effect or a partial view can require a separate intermediate picture. The PC finish on iOS can pack the luminance key into the alpha of the corrected half-size picture. Only the key needs blurring, so its first pass leaves the original RGB available for the final mix. With film grain enabled, that mix can use the grain mesh and its texture in the same draw. The scene and final picture stay at the selected resolution.
 

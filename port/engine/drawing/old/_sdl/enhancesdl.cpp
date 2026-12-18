@@ -290,7 +290,7 @@ static bool Draw(SDL_GPUCommandBuffer *pCommands, EEnhanceProgramSDL eProgram, S
     Samplers[0].sampler = s_Enhance.pSampler;
     // Passes that read no depth still bind slot 1; a depth target that
     // cannot be sampled is replaced by the source.
-    Samplers[1].texture = s_Enhance.pGpu->bDepthSampler ? s_Enhance.pGpu->pDepthTarget : pSource;
+    Samplers[1].texture = eProgram != ENHANCE_FXAA && eProgram != ENHANCE_GAMMA && s_Enhance.pGpu->bDepthSampler ? s_Enhance.pGpu->pDepthTarget : pSource;
     Samplers[1].sampler = s_Enhance.pSampler;
     SDL_BindGPUFragmentSamplers(pRenderPass, 0, Samplers, ENHANCE_SAMPLERS);
     SDL_DrawGPUPrimitives(pRenderPass, 3, 1, 0, 0);
@@ -411,7 +411,7 @@ void EnhanceAfterPostFilter(SDrawListSDL *pList, const uint32 *pViewport)
         return;
     SEnhancePassSDL *pPass = NewPass(pViewport);
     if (pPass) {
-        DrawListAddPass(pList, RunFxaa, pPass, pList->pGpu->pColorTarget, false);
+        DrawListAddPass(pList, RunFxaa, pPass, pList->pGpu->pColorTarget, false, false);
         pPass->pList = pList;
         pPass->lEnd = pList->lNrCalls;
     }
