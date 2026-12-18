@@ -28,6 +28,7 @@
 #include "engine/audio/soundengine/_sdl/roomeffectsdl.h"
 #include "engine/system/_sdl/pcdata/pcsound.h"
 #include "engine/system/_sdl/disc.h"
+#include "engine/system/_sdl/frameratesdl.h"
 #include "audiolib/audiotypes/audiotype_wave.h"
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/system/_sdl/portbytes.h"
@@ -2477,6 +2478,16 @@ bool ZDllSoundSDL::SendCmdFrameBuffer()
         UpdateRoomReverb(static_cast<ZROOM *>(GetCurrentRoom(GetListener())), m_vListener);
     RenderAudio();
     return true;
+}
+
+void ZDllSoundSDL::DispatchSoundEvents()
+{
+    // NotifyReceivers advances one visible and one offscreen listener per
+    // call. Keep that rotation at the original gameplay rate so a burst
+    // doesn't alert the same guard four times as often at 120 fps.
+    // RenderFrame still mixes the player's audio every frame.
+    if (PS2FrameTick())
+        ZDllSound::DispatchSoundEvents();
 }
 
 void ZDllSoundSDL::MuteAllWaves(float)

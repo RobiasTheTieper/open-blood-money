@@ -604,7 +604,7 @@ TIMETYPE ZSysInterfaceSDL::StepTime()
     m_lActualTime += lTimePassed;
     m_fRealPreTime = m_fActualTime;
     m_fRealTimeDelta = m_fActualTimeDelta;
-    m_fActualTime += m_fActualTimeDelta;
+    m_fActualTime.secs += m_frameTicks.Advance(m_fActualTimeDelta);
     m_fRealTime = m_fActualTime;
     return m_fActualTime;
 }
@@ -619,6 +619,7 @@ void ZSysInterfaceSDL::ClearTime()
     m_fRealTime = 0;
     PreFrameTime = 0;
     m_fActualTime = 0;
+    m_frameTicks = FrameTicks();
     m_lActualTime = 0;
     FrameTime = 0;
     DeltaFrameTime = 0;

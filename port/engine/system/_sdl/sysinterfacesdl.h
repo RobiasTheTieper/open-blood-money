@@ -2,6 +2,7 @@
 #define OPENBLOOD_PORT_ENGINE_SYSTEM__SDL_SYSINTERFACESDL_H
 
 #include "engine/system/sysinterface.h"
+#include "engine/system/_sdl/frameticks.h"
 
 class ZSysInterfaceSDL : public ZSysInterface {
 public:
@@ -32,6 +33,7 @@ public:
 
     int64 m_lTimeOffset;
     int64 m_lActualTime;
+    FrameTicks m_frameTicks;
     bool m_bAfterNuke;
     bool m_bStillFrame;
     bool m_bRestartEngineFlag;

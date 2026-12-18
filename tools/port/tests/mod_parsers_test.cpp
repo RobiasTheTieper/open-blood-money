@@ -619,6 +619,46 @@ static void TestXboxLocaleSounds() {
     BytesFree(&zip);
 }
 
+static void TestXboxSoundGraph() {
+    uint8 graph[20 + 2 * 92] = {};
+    PortWriteU32BE(graph, 2);
+    // Two translated portals with opposite winding. One stored normal is
+    // NaN, the other is a unit vector pointing along the wrong axis.
+    for (int i = 0; i < 2; ++i) {
+        uint8 *exit = graph + 20 + i * 92;
+        PortWriteU32BE(exit + 32, i ? 0x3f800000 : 0x7fc00000);
+        for (int corner = 0; corner < 4; ++corner) {
+            uint8 *p = exit + 44 + 12 * corner;
+            bool right = corner == 1 || corner == 2;
+            PortWriteU32BE(p, right != (i == 1) ? 0x40400000 : 0x3f800000);
+            PortWriteU32BE(p + 4, corner >= 2 ? 0x40800000 : 0x3f800000);
+            PortWriteU32BE(p + 8, 0x40000000);
+        }
+    }
+    SZipSpec entry = { "scene.sgp", reinterpret_cast<const char *>(graph), true };
+    entry.lBinarySize = sizeof(graph);
+    SBytes zip;
+    BuildZip(&entry, 1, &zip);
+    SZipArchive *archive = ZipArchiveOpenMemory(zip.pData, zip.lSize);
+    SXboxScene *scene = nullptr;
+    size_t size = 0;
+    uint8 *data = archive ? static_cast<uint8 *>(Xbox360Read(archive, &scene, 0, &size)) : nullptr;
+    CHECK(data && size == sizeof(graph));
+    if (data && size == sizeof(graph)) {
+        for (int i = 0; i < 2; ++i) {
+            const uint8 *exit = data + 20 + i * 92;
+            CHECK(PortReadF32LE(exit + 32) == 0.0f);
+            CHECK(PortReadF32LE(exit + 36) == 0.0f);
+            CHECK(PortReadF32LE(exit + 40) == (i ? -1.0f : 1.0f));
+            CHECK(PortReadF32LE(exit + 52) == 2.0f);
+        }
+    }
+    SDL_free(data);
+    Xbox360Close(scene);
+    ZipArchiveClose(archive);
+    BytesFree(&zip);
+}
+
 static void TestXboxSoundControllers() {
     constexpr uint32 info = 384;
     uint8 snd[info + 480] = {};
@@ -1810,6 +1850,7 @@ int main(int argc, char **argv) {
         TestXboxPostMissionMenu();
         TestXboxScene();
         TestXboxLocaleSounds();
+        TestXboxSoundGraph();
         TestXboxSoundControllers();
         TestXboxScatter();
         // Full disc images and a standalone game partition.

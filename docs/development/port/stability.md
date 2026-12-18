@@ -501,3 +501,33 @@ The Xbox loader reversed whole 32-bit words in the packed sound graph. Some cont
 - **Gunfire.** On Rookie at 30 fps, seed 47, equip the MP7 at frame 75, aim 620 units forward and 80 below the player's origin at 99, fire at 120, 129, 138, 147 and 156, verify 20 of 25 rounds remain, then holster at 210. Sample through frame 570, counting each shared actor once if positions differ by more than 100 units. For the controlled run a local diagnostic build kept audio enabled with the virtual clock and mixed 1,600 stereo frames per audio update at 48 kHz. At 120 fps it mixed 400. These changes were confined to the test executable.
 - **Interpretation.** The controlled 30 fps count went from 32 to zero in M06 and 19 to two in M12. M03 still had 15 and M11 had 19 on two runs after conversion. In M02 and M04 even the Steam runs differed on repeat. A short real-time check with the regular build still gave different alert counts in M06 and M12. Matching a controlled run does not imply identical damage, timing or patrols in normal play.
 - **A New Life.** The same hedge burst starting 1.8 seconds in sent Vinnie to the panic room on both sources at 30 fps and neither at 120 fps within the 26-second test window. Moving the first shot to 2.2 seconds at 120 fps sent him there on both. Activating the skylight at frame 1170 at 30 fps registered one accident kill on each source, with the wife dead by the sample at 1215.
+
+## Follow-up on patrols, sound propagation and frame timing
+
+The two data sets specify different routes for the guard behind the tank in A Dance with the Devil. The original M11 property stream gives `Hell!Guards!PartyGuardBehindTank!Waypoints!List` the mode `LOOPING` on Steam and `RANDOM` on Xbox 360. Comparing the 448 Steam and 439 Xbox PathFollower records across the main missions found 438 matching records. Steam also has nine extra entries in M01. Forcing the M11 guard to loop in a diagnostic build moved the first difference in random calls from index 741 to 788 at seed 153. Other characters still diverged. The loader respects the source patrol mode.
+
+### A New Life
+
+Use the five-shot hedge test above with seeds 23 and 47. For each run, equip at 0.8 seconds, aim at 1.45 seconds and fire every quarter second from 1.8 seconds, rounding each action to the nearest frame. Sample actor positions twice a second for 26 seconds. Use `obm.mission.level_time()` for elapsed simulation seconds. The results screen and `obm.mission.game_time()` interpret the same 1,024 ticks per second as milliseconds.
+
+1. **Clock.** At 120 fps, 3,120 frames used to advance the simulation by 24.375 seconds. Carrying fractional ticks between frames gave 26 seconds at 30, 60 and 120 fps. The clock fix alone restored the seed 47 panic-room outcome at 120 fps.
+2. **Doors.** In four pairs with seed 23 at 30 fps, only the Steam run sent Vinnie to the panic room. The outside guards heard the same shots. The first different sound notification was a door heard only by `FBI_Patrol01` at tick 3447. Its script then requested a random position. Reconstructing the Xbox sound graph planes restored the notification at the same tick and distance (175.7 units). All 111 notifications in the replay agreed on tick, listener, event type and distance.
+3. **Hearing.** At 120 fps the first two outdoor guards checked the gunshots at ticks 2022 and 2030 in the seed 23 run. Advancing the listener rotation at the original rate moved those checks to ticks 2116 and 2150, as at 30 fps. This only changes NPC sound processing. It does not force any guard or target to take a particular action.
+
+After all three changes, the controlled Rookie runs used 48,000 audio samples per second divided evenly between frames. All 12 runs fired five shots (25 rounds down to 20) and sent Vinnie to the panic room. In every pair both sources gave the same first sample in the room and no shared actor exceeded 100 units of separation. The front guard received gunshot notifications at ticks 2116 and 3140 and the back guard at 2150 and 3174 throughout. Arrival still varied with frame rate. With seed 47 the first sample in the room was at 21.5 seconds at all three rates. With seed 23 it was at 21.5, 22 and 16.5 seconds at 30, 60 and 120 fps respectively.
+
+### Replaying variable frame times in A New Life
+
+With the standard macOS build, a 120 fps cap, dummy audio and seed 47, Vinnie reached the room twice in four Steam runs and once in four Xbox runs. The debugger stepped 3,120 frames per run. These took 31.6 to 45.9 simulation seconds, so firing on the same frame numbers did not reproduce the controlled shot times. All eight runs spent five rounds.
+
+A separate diagnostic build recorded the cycle delta at each `StepTime` and the queue depth at each mixer update in a live pair. Replaying both frame sequences against both data sets with both audio queue sequences gave eight runs. With the Steam frame sequence (first shot at 2.219 seconds) Vinnie was in the room by 22.4 seconds in all four. With the Xbox sequence (first shot at 2.153 seconds) he stayed out through 31.38 seconds in all four. Swapping the audio queues had no effect on that outcome. Each Steam/Xbox replay pair agreed on Vinnie's sampled rooms and all 32 actors stayed within 100 units of their counterparts.
+
+The replays reproduced the live outcomes but some paths changed even on the same data. The live Steam capture first showed Vinnie in the room at 18.12 seconds. The diagnostic replay uses a virtual clock for script and pathfinding budgets. Those budgets remain a possible source of variation. This test varied the whole frame sequence, so it cannot isolate the first shot or reproduce a player's precise speedrun.
+
+### Other missions
+
+Repeating the 30 fps gunfire test after the clock and sound graph fixes still showed shared actors more than 100 units apart in M03 (26), M11 (21), M10 (12), M12 (4) and M04 (3). M02, M06 and M08 had none, although the player's final health differed in M08. These are counts from a single pair per mission. They do not distinguish a data difference from variation between runs.
+
+### Xbox sound graph audit
+
+Across 70 World ISO sound graphs, 1,102 of 1,510 exit normals differed from the plane defined by the corners by at least 0.0001 or were invalid. This included 48 non-finite normals. `SoundExitNormal` uses the normalised cross product of the first two edges from the first corner. After loading through the archive reader, all 1,510 normals agreed with `tools/port/scene/sgp.py` and all 1,509 exits with matching corners on Steam agreed with the Steam normals within 0.0001. `TestXboxSoundGraph` checks opposite winding, a non-finite value and a finite but incorrect direction.

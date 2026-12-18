@@ -13,6 +13,7 @@ public:
     virtual void SendDVDReadyRequest();
     virtual void SendDVDUnlockRequest();
     virtual bool SendCmdFrameBuffer();
+    virtual void DispatchSoundEvents();
     virtual void MuteAllWaves(float fFadeTime);
     virtual void AddSourceCommand(ZSoundObject *pSndObj, SStartSoundBase *pCmd);
     virtual void BuildFrame(LINKSORTREFTAB &rtPrioritized, REFTAB32 &rtStoppedSources, REFTAB32 &rtDeletedSources);

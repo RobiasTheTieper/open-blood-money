@@ -597,11 +597,38 @@ void Collision(Bytes &data)
     Swap(data, pos, data.size());
 }
 
+// Some disc SExit normals point away from the portal, and some contain
+// NaNs. Both NPC hearing and the mixer use these planes. Rebuild them
+// from the intact corners in the same order as ZROOM::CalcExitNormal.
+void SoundExitNormal(uint8 *exit)
+{
+    double a[3], b[3];
+    for (int i = 0; i < 3; ++i) {
+        const uint8 *p = exit + 44 + 4 * i;
+        const double origin = PortReadF32LE(p);
+        a[i] = PortReadF32LE(p + 12) - origin;
+        b[i] = PortReadF32LE(p + 24) - origin;
+    }
+    const double n[] = {
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    };
+    const double length = SDL_sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    Check(length > 0 && !SDL_isinf(length));
+    for (int i = 0; i < 3; ++i)
+        PortWriteF32LE(exit + 32 + 4 * i, static_cast<float>(n[i] / length));
+}
+
 void SoundGraph(Bytes &data)
 {
-    size_t pos = 20 + Word(data, 0) * 92 + (Word(data, 4) + Word(data, 8)) * 12 +
+    const size_t exits = Word(data, 0);
+    Check(data.size() >= 20 && exits <= (data.size() - 20) / 92);
+    size_t pos = 20 + exits * 92 + (Word(data, 4) + Word(data, 8)) * 12 +
         (Word(data, 12) + Word(data, 16)) * 4;
     Swap(data, 0, pos);
+    for (size_t i = 0; i < exits; ++i)
+        SoundExitNormal(data.data() + 20 + 92 * i);
     while (pos < data.size()) {
         pos = StringEnd(data, pos);
         Swap(data, pos, pos + 4);

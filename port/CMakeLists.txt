@@ -328,6 +328,8 @@ foreach(driver IN LISTS OB_CORPUS_DRIVERS)
     target_link_libraries(${driver}_driver PRIVATE ${OB_SDL_TARGET} ZLIB::ZLIB)
 endforeach()
 
+ob_port_host_test(openblood_frame_ticks_test frame_ticks_test.cpp)
+
 # The mod system's parsers (JSON, zip packages, glTF meshes) and activation
 # rules, against hostile inputs. No GPU device, game data or user files.
 ob_port_host_test(openblood_mod_parsers_test mod_parsers_test.cpp
