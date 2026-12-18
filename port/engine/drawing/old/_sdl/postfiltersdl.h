@@ -55,6 +55,20 @@ struct SPostRangeSDL {
     uint32 lCount;
 };
 
+enum EPostModeSDL {
+    POST_MODE_COPY = 0,
+    POST_MODE_BLUR = 1,
+    POST_MODE_CURVES = 2,
+    POST_MODE_DEPTH_KEY = 3,
+    POST_MODE_LUMA_KEY = 4,
+    POST_MODE_FINISH = 5,
+    POST_MODE_NOISE = 6,
+    POST_MODE_BLUR_PC = 7,
+    POST_MODE_BLOOM_CURVES = 8,
+    POST_MODE_FINISH_INPUT = 9,
+    POST_MODE_COUNT = 10
+};
+
 struct SPostGpuSDL {
     SGpuSDL *pGpu;
     SDL_GPUShader *pVertexShader;
@@ -64,6 +78,11 @@ struct SPostGpuSDL {
     // size and scratch) are 16-bit float, drawn with these pipelines.
     SDL_GPUGraphicsPipeline *apFloatPipelines[POST_BLEND_COUNT];
     bool bFloatBlur;
+    // The luminance key is scalar. On iOS keep it in R8 throughout the blur.
+    SDL_GPUGraphicsPipeline *pKeyPipeline;
+    // Optional Metal variants for the common RGBA8 replace passes.
+    SDL_GPUGraphicsPipeline *apModePipelines[POST_MODE_COUNT];
+    SDL_GPUTexture *apKey[2];
     SDL_GPUSampler *pClampSampler;
     SDL_GPUSampler *pRepeatSampler;
     SDL_GPUTexture *apTextures[POST_TEXTURE_COUNT];
@@ -83,6 +102,7 @@ struct SPostGpuSDL {
 
 struct SPostFrameSDL {
     bool bBloom;
+    bool bBloomWithGrade;
     bool bZBufBlend;
     bool bDepthKey;
     bool bLast;

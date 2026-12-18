@@ -208,12 +208,33 @@ def generate_shaders(dxc, spirv_cross, manifest, work):
                 no_clips.append('0, 0')
             names.append(name)
         vertex, fragment = names
+        # Specialize only the Metal fragment stage. Keep the same entry point
+        # and resource layout so a failed variant can use the regular pipeline.
+        variants = shader.get('metal_fragment_variants', [])
+        for define in variants:
+            name = f'{fragment}_{define.lower()}'
+            spirv_path = work / f'{name}.spv'
+            compile_stage(dxc, source, shader['fragment']['entry'], 'ps_6_0', spirv_path, (define,))
+            msl = convert_msl(spirv_cross, spirv_path, work / f'{name}.metal')
+            if 'discard_fragment(' in msl:
+                sys.exit(f'{source}: {define} still discards fragments')
+            lines.append(f'static const char {name}_msl[] =')
+            lines.extend(string_rows(msl))
+            lines.append('    ;')
+            lines.append('')
+        variant = ''
+        if variants:
+            lines.append(f'static const SMetalFragmentSDL {fragment}_variants[] = {{')
+            for define in variants:
+                lines.append(f'    {{ "{define}", {fragment}_{define.lower()}_msl }},')
+            lines.extend(['    { 0, 0 }', '};', ''])
+            variant = f', {fragment}_variants'
         records.append('    { "%s", "%s", %s, sizeof(%s), %s_msl, %s_dxil, sizeof(%s_dxil), %s, '
-                       '"%s", %s, sizeof(%s), %s_msl, %s_dxil, sizeof(%s_dxil), %s, %s, %s },' % (
+                       '"%s", %s, sizeof(%s), %s_msl, %s_dxil, sizeof(%s_dxil), %s, %s, %s%s },' % (
                            shader['name'], shader['vertex']['entry'], vertex, vertex, vertex, vertex, vertex,
                            ', '.join(stage_counts(shader, 'vertex')),
                            shader['fragment']['entry'], fragment, fragment, fragment, fragment, fragment,
-                           ', '.join(stage_counts(shader, 'fragment')), no_clips[0], no_clips[1]))
+                           ', '.join(stage_counts(shader, 'fragment')), no_clips[0], no_clips[1], variant))
     lines.append('const SShaderBlobSDL g_aShaderBlobs[] = {')
     lines.extend(records)
     lines.append('};')

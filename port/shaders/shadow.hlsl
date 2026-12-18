@@ -67,6 +67,11 @@ VSOutput VSShadowMerge(VSInput Input)
 
 float4 PSShadowMerge(VSOutput Input) : SV_Target0
 {
-    float Amount = dot(Source.Sample(SourceSampler, Input.Projection.xy), Channel);
+    float4 Shadow = Source.Sample(SourceSampler, Input.Projection.xy);
+    // The PC uses RGB attenuation. The GS mixes one colour at a time,
+    // selecting its coverage with Channel.xyz.
+    if (Channel.w != 0.0)
+        return float4(Shadow.rgb * GS_ALPHA_SCALE, 0.0);
+    float Amount = dot(Shadow, Channel);
     return float4(Input.Color.rgb, Amount * GS_ALPHA_SCALE);
 }

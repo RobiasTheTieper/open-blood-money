@@ -150,6 +150,7 @@ struct SArmouryWeapon {
 
 // The hideout's scene ZIP and its members, read by the worker.
 struct SLoadJob {
+    SDL_AtomicInt lCancel;
     char szHostZip[SETTINGS_PATH_MAX];
     uint8 *pGms;
     uint32 lGmsSize;
@@ -415,6 +416,8 @@ static bool ExtractZipMembers(const char *pszZip, bool bNeedMat, SLoadJob *pJob)
         { ".MAT", bNeedMat ? &pJob->pMat : 0, &pJob->lMatSize },
     };
     for (uint32 i = 0; i < SDL_arraysize(aMembers); i++) {
+        if (SDL_GetAtomicInt(&pJob->lCancel))
+            break;
         const SMember &Member = aMembers[i];
         if (!Member.ppOut || *Member.ppOut)
             continue;
@@ -1059,6 +1062,8 @@ static void BuildArmoury(SLoadJob *pJob, const uint8 *pPs2Tex)
     FindArmouryInGms(pJob->pGms, pJob->lGmsSize, pJob->pBuf, pJob->lBufSize, alPrims);
     uint32 lBuilt = 0;
     for (uint32 w = 0; w != ARMOURY_COUNT; w++) {
+        if (SDL_GetAtomicInt(&pJob->lCancel))
+            return;
         BuildArmouryWeapon(w, alPrims[w], pPs2Tex, &pJob->Armoury, &pJob->aArmoury[w]);
         lBuilt += pJob->aArmoury[w].bOk ? 1 : 0;
     }
@@ -1073,7 +1078,10 @@ static void BuildArmoury(SLoadJob *pJob, const uint8 *pPs2Tex)
 static void RunLoadJob(SLoadJob *pJob)
 {
     if (pJob->szHostZip[0]) {
-        if (!ExtractZipMembers(pJob->szHostZip, true, pJob)) {
+        const bool bLoaded = ExtractZipMembers(pJob->szHostZip, true, pJob);
+        if (SDL_GetAtomicInt(&pJob->lCancel))
+            return;
+        if (!bLoaded) {
             SDL_Log("launcher model: missing scene members in %s", pJob->szHostZip);
             return;
         }
@@ -1093,7 +1101,7 @@ static void RunLoadJob(SLoadJob *pJob)
 
     // The PC scene's prims and textures, converted to the PS2 layouts the
     // decoders read.
-    if (!pJob->pMat)
+    if (!pJob->pMat || SDL_GetAtomicInt(&pJob->lCancel))
         return;
     PcPrimsSetPcShading(true);
     uint8 *pConvPrm = 0;
@@ -1102,6 +1110,10 @@ static void RunLoadJob(SLoadJob *pJob)
     SDL_zero(PrimsRep);
     if (!PcConvertPrims(pJob->pPrm, pJob->lPrmSize, pJob->pMat, pJob->lMatSize, 0, 0, 0, 0, &pConvPrm, &lConvPrmSize, &PrimsRep)) {
         SDL_Log("launcher model: PcConvertPrims failed: %s", PrimsRep.szError);
+        return;
+    }
+    if (SDL_GetAtomicInt(&pJob->lCancel)) {
+        free(pConvPrm);
         return;
     }
     uint8 *pConvTex = 0;
@@ -1757,6 +1769,7 @@ static void PollWorker()
 static void WaitAndClearWorker()
 {
     if (s_Model.pWorker) {
+        SDL_SetAtomicInt(&s_Model.pJob->lCancel, 1);
         SDL_WaitThread(s_Model.pWorker, 0);
         s_Model.pWorker = 0;
     }

@@ -45,6 +45,8 @@ static const float MODE_DEPTH_KEY = 3.0;
 static const float MODE_LUMA_KEY = 4.0;
 static const float MODE_FINISH = 5.0;
 static const float MODE_BLUR_PC = 7.0;
+static const float MODE_BLOOM_CURVES = 8.0;
+static const float MODE_FINISH_INPUT = 9.0;
 static const float Z24_MAX = 16777215.0;
 static const float Z24_PALETTE_RANGE = 65535.0;
 
@@ -91,7 +93,8 @@ float4 BlurPc(float2 UV)
 {
     float4 Sum = Source.SampleLevel(SourceSampler, UV + float2(-Step.x, -Step.y), 0) + Source.SampleLevel(SourceSampler, UV + float2(Step.x, -Step.y), 0) +
         Source.SampleLevel(SourceSampler, UV + float2(-Step.x, Step.y), 0) + Source.SampleLevel(SourceSampler, UV + float2(Step.x, Step.y), 0);
-    return saturate(Sum * Step.z);
+    // The first pass of a packed key blur reads alpha into a red-only target.
+    return saturate((Step.w != 0.0 ? Sum.aaaa : Sum) * Step.z);
 }
 
 float4 Curves(float4 Color)
@@ -109,38 +112,77 @@ float DepthKey(float Depth)
 
 // Pass.z 1: the PC's key (ZPostFilterWintelD3D, PC 0x4a94c0): the luminance
 // is the pixel shader's dp3 of the colour with itself, saturated.
-float4 LumaKey(float4 Color)
+float4 LumaKey(float4 Color, float Row)
 {
     uint Luma = ((ToByte(Color.r) * 38) >> 7) + ((ToByte(Color.g) * 75) >> 7) + ((ToByte(Color.b) * 15) >> 7);
     if (Pass.z > 0.5)
         Luma = ToByte(dot(Color.rgb, Color.rgb));
-    return LutEntry(min(Luma, 255u), Pass.y).rrrr;
+    return LutEntry(min(Luma, 255u), Row).rrrr;
 }
 
 float4 PSMain(VSOutput Input) : SV_Target0
 {
     int3 Pixel = int3(Input.Position.xy, 0);
     float4 Color = Input.Color * Tint;
-    if (Pass.x == MODE_BLUR)
+    // On Metal, specialize the common full-screen passes at compile time so
+    // the blur loop and unrelated texture reads do not occupy registers.
+#if defined(POST_FINISH_GRAIN)
+    const float4 Options = float4(MODE_FINISH, 0.0, 1.0, 1.0);
+#elif defined(POST_BLOOM_CURVES)
+    float4 Options = float4(MODE_BLOOM_CURVES, Pass.yzw);
+#elif defined(POST_FINISH_INPUT)
+    float4 Options = float4(MODE_FINISH_INPUT, Pass.yzw);
+#elif defined(POST_BLUR_PC)
+    float4 Options = float4(MODE_BLUR_PC, Pass.yzw);
+#elif defined(POST_COPY)
+    float4 Options = float4(MODE_COPY, Pass.yzw);
+#else
+    float4 Options = Pass;
+#endif
+    if (Options.x == MODE_BLUR)
         return saturate(Blur(Input.UV) * Color * GS_COLOR_SCALE);
-    if (Pass.x == MODE_BLUR_PC)
+    if (Options.x == MODE_BLUR_PC)
         return BlurPc(Input.UV);
-    if (Pass.x == MODE_CURVES)
+    if (Options.x == MODE_CURVES)
         return Curves(Source.Load(Pixel));
-    if (Pass.x == MODE_DEPTH_KEY)
-        return float4(0.0, 0.0, 0.0, saturate(DepthKey(Source.Load(Pixel).r)));
-    if (Pass.x == MODE_LUMA_KEY)
-        return LumaKey(Source.Load(Pixel));
-    if (Pass.x == MODE_FINISH) {
+    if (Options.x == MODE_BLOOM_CURVES) {
+        // The separate additive draw writes only RGB to an 8-bit target.
+        // Curves indexes by rounded byte, so it can do that conversion here.
         float4 Frame = Source.Load(Pixel);
-        float3 Curved = Second.SampleLevel(SecondSampler, Input.UV, 0).rgb;
+        Frame.rgb += Second.SampleLevel(SecondSampler, Input.UV, 0).rgb;
+        return Curves(Frame);
+    }
+    if (Options.x == MODE_DEPTH_KEY)
+        return float4(0.0, 0.0, 0.0, saturate(DepthKey(Source.Load(Pixel).r)));
+    if (Options.x == MODE_LUMA_KEY)
+        return LumaKey(Source.Load(Pixel), Options.y);
+    if (Options.x == MODE_FINISH_INPUT) {
+        // Match the intermediate UNORM8 downsample. The colour correction
+        // and the unblurred key both read it, so write them together.
+        float4 Frame = round(saturate(Source.SampleLevel(SourceSampler, Input.UV, 0) * Color * GS_COLOR_SCALE) * 255.0) / 255.0;
+        return float4(Curves(Frame).rgb, LumaKey(Frame, Options.w).r);
+    }
+    if (Options.x == MODE_FINISH) {
+        float4 Frame = Source.Load(Pixel);
+        float2 FrameUV = Options.w != 0.0 ? Input.Position.xy * Step.xy : Input.UV;
+        float3 Curved = Second.SampleLevel(SecondSampler, FrameUV, 0).rgb;
         // The GS takes the key's 0x80 as 1.0; the PC writes half the key into
         // the frame's alpha (mov_d2) and blends by it.
-        float Key = Third.SampleLevel(ThirdSampler, Input.UV, 0).r * (Pass.z > 0.5 ? 0.5 : GS_COLOR_SCALE);
-        return float4(saturate(Frame.rgb + (Curved - Frame.rgb) * Key), Frame.a);
+        float4 Blurred = Third.SampleLevel(ThirdSampler, FrameUV, 0);
+        float Key = (Options.y != 0.0 ? Blurred.a : Blurred.r) * (Options.z > 0.5 ? 0.5 : GS_COLOR_SCALE);
+        float3 Result = saturate(Frame.rgb + (Curved - Frame.rgb) * Key);
+        if (Options.w != 0.0) {
+            // The input vertices are the grain mesh. Slot 3 is free here
+            // because this pass never samples a colour palette.
+            float4 Grain = Lut.SampleLevel(LutSampler, Input.UV, 0);
+            float3 RGB = saturate(Grain.rgb * Color.rgb * GS_COLOR_SCALE);
+            float A = saturate(Grain.a * Color.a * GS_COLOR_SCALE * GS_COLOR_SCALE);
+            Result = lerp(round(Result * 255.0) / 255.0, RGB, A);
+        }
+        return float4(Result, Frame.a);
     }
     float4 Texel = Source.SampleLevel(SourceSampler, Input.UV, 0);
-    if (Pass.x == MODE_COPY)
+    if (Options.x == MODE_COPY)
         return saturate(Texel * Color * GS_COLOR_SCALE);
     return saturate(float4(Texel.rgb * Color.rgb * GS_COLOR_SCALE, Texel.a * Color.a * GS_COLOR_SCALE * GS_COLOR_SCALE));
 }

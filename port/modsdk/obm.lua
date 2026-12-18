@@ -488,6 +488,8 @@
 ---@field pad? string The gamepad button's name.
 
 ---@class obm.HudSize
+---@field inset_x number Distance from either side of the safe HUD to the picture edge, in HUD units.
+---@field inset_y number Distance from the top or bottom of the safe HUD to the picture edge, in HUD units.
 ---@field touch boolean Touch overlay is active.
 ---@field left_handed boolean Touch layout is mirrored.
 ---@field w number
@@ -3369,7 +3371,8 @@ function obm.hud.polygon(points, rgb, alpha, filled, thickness) end
 ---@param rgb obm.Rgb
 ---@param left_alpha number
 ---@param right_alpha number
-function obm.hud.gradient_rect(x, y, w, h, rgb, left_alpha, right_alpha) end
+---@param vertical? boolean When true, use the two opacities at the top and bottom instead.
+function obm.hud.gradient_rect(x, y, w, h, rgb, left_alpha, right_alpha, vertical) end
 
 -- @bind s_aObmHudFunctions LuaHudRadialGradient
 ---A ring between two radii whose opacity runs from the inner edge to the outer one; `inner` 0 fills the disc.

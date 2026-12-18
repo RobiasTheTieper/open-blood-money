@@ -70,6 +70,9 @@ VSOutput VSWater(VSInput Input)
 
 float4 PSWater(VSOutput Input) : SV_Target0
 {
+    // A zero scale requests an unmodified scene texel for the PC water mask.
+    if (ScreenScale.x == 0.0)
+        return float4(Frame.Load(int3(Input.Position.xy, 0)).rgb, 1.0);
     float2 UV = Input.Position.xy * ScreenScale.xy + Input.Offset * ScreenScale.zw;
     float4 Texel = Frame.Sample(FrameSampler, UV);
     float4 Color = saturate(float4(Texel.rgb * Input.Color.rgb * GS_COLOR_SCALE, Input.Color.a * GS_COLOR_SCALE));
@@ -177,6 +180,10 @@ float4 PSWaterPc(VSWaterPcOutput Input) : SV_Target0
     if (RefractionColor.w != 0.0) {
         float4 Distort = Frame.Sample(FrameSampler, Coords - Bump.xy * FresnelScales.w);
         Refract = Distort.a > 0.9 ? Distort : Frame.Sample(FrameSampler, Coords);
+        // When only covered texels were copied, undo the contribution
+        // of transparent black at a bilinearly filtered silhouette.
+        if (WaterDebug.y != 0.0 && Distort.a > 0.9)
+            Refract.rgb /= Distort.a;
         Refract.rgb *= RefractionColor.rgb;
     }
     float3 Color;

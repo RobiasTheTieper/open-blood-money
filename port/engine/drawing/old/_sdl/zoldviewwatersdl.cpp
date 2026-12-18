@@ -404,11 +404,52 @@ static void RunWaterReflectCopy(void *pData, SDL_GPUCommandBuffer *pCommands)
         RunWaterCopyTo(pGpu, pGpu->pReflectTarget, pCommands);
 }
 
-void WaterCopyFrame(SDrawListSDL *pList, bool bReflection)
+void WaterCopyReflection(SDrawListSDL *pList)
 {
-    if (bReflection && !GpuReflectTarget(pList->pGpu))
+    if (!GpuReflectTarget(pList->pGpu))
         return;
-    DrawListAddPass(pList, bReflection ? RunWaterReflectCopy : RunWaterCopy, pList->pGpu, 0, false);
+    DrawListAddPass(pList, RunWaterReflectCopy, pList->pGpu, 0, false);
+}
+
+void BeginRefractionMask(SDrawListSDL *pList)
+{
+    // Copy RGB and initialise the mask in the same render pass as the
+    // geometry that marks visible surfaces. The general shader's texture
+    // modulation uses 0x80 as white, with a vertex alpha of zero.
+    const SDrawOverrideSDL Saved = pList->Override;
+    const uint8 lSavedMask = pList->lColorMaskOverride;
+    int32 Scissor[DRAW_SCISSOR_WORDS];
+    SDL_memcpy(Scissor, pList->Scissor, sizeof(Scissor));
+    SDL_zero(pList->Override);
+    DrawListSetColorMaskOverride(pList, 0);
+    DrawListSetScissor(pList, 0, 0, GPU_TARGET_WIDTH, GPU_TARGET_HEIGHT);
+    DrawListAddPass(pList, 0, 0, pList->pGpu->pCopyTarget, true);
+    SDrawUniformsSDL Vertex;
+    DrawUniformsDefault(&Vertex);
+    DrawPixelToClip(Vertex.ObjectToClip, 1.0f, 1.0f);
+    SFragmentUniformsSDL Fragment;
+    SDL_zero(Fragment);
+    Fragment.Modulate[0] = 1.0f;
+    const uint32 lUniforms = DrawListAddUniforms(pList, &Vertex, &Fragment);
+    SDrawStateSDL State;
+    DrawStateOpaque(&State);
+    State.bDepthWrite = 0;
+    State.lDepthTest = DRAW_DEPTH_ALWAYS;
+    SDrawVertexSDL *pOut = DrawListAddVertices(pList, &State, pList->pGpu->pColorTarget, DRAW_SAMPLER_POINT_CLAMP, lUniforms, 0, 3);
+    if (pOut) {
+        for (uint32 i = 0; i != 3; i++) {
+            SDrawVertexSDL &V = pOut[i];
+            V.Position[0] = V.UV[0] = i == 1 ? 2.0f : 0.0f;
+            V.Position[1] = V.UV[1] = i == 2 ? 2.0f : 0.0f;
+            V.Position[2] = 0.0f;
+            V.Position[3] = 1.0f;
+            V.Color[0] = V.Color[1] = V.Color[2] = 0x80;
+            V.Color[3] = 0;
+        }
+    }
+    SDL_memcpy(pList->Scissor, Scissor, sizeof(Scissor));
+    DrawListSetColorMaskOverride(pList, lSavedMask);
+    pList->Override = Saved;
 }
 
 static void WaterReflectState(SGsStateSDL *pGs, bool bTextured, uint32 lFrameMask)
@@ -637,6 +678,7 @@ void ZOldViewSDL::DrawWaterSurfaces(const ZSortEntry *pWater, uint32 lNrWater, u
         SFragmentUniformsSDL Fragment;
         SDL_zero(Fragment);
         SDrawStateSDL State;
+        SDL_GPUTexture *pSource = 0;
         if (lStep == MIRROR_STEP_MASK) {
             MirrorSurfaceState(&State, lStep);
             Vertex.FogDepth[0] = 0.0f;
@@ -653,11 +695,18 @@ void ZOldViewSDL::DrawWaterSurfaces(const ZSortEntry *pWater, uint32 lNrWater, u
             // The refraction mask: alpha 1 where the water is visible.
             DrawStateOpaque(&State);
             State.bDepthWrite = 0;
+#if defined(SDL_PLATFORM_IOS)
+            // Sample the scene only at the depth-tested water pixels. The
+            // untouched area stays transparent after the attachment clear.
+            State.lShader = WaterShader();
+            pSource = pList->pGpu->pColorTarget;
+#else
             State.lColorMask = WATER_COLOR_MASK_ALPHA;
+#endif
         }
         uint32 lUniforms = DrawListAddUniforms(pList, &Vertex, &Fragment);
         uint32 *pIndices = 0;
-        SDrawVertexSDL *pOut = DrawListAddIndexed(pList, &State, 0, DRAW_SAMPLER_POINT_CLAMP, lUniforms, 0, lNrVertices, lNrIndices, &pIndices);
+        SDrawVertexSDL *pOut = DrawListAddIndexed(pList, &State, pSource, DRAW_SAMPLER_POINT_CLAMP, lUniforms, 0, lNrVertices, lNrIndices, &pIndices);
         if (!pOut)
             return;
         WaterGridVertices(pOut, lNrVertices);
@@ -799,6 +848,9 @@ void ZOldViewSDL::DrawWaterPatchPc(const ZSortEntry *pEntry, SDL_GPUTexture *pRe
     if (s_lWaterDebug < 0)
         s_lWaterDebug = SDL_getenv("OPENBLOOD_WATER_DEBUG") ? SDL_atoi(SDL_getenv("OPENBLOOD_WATER_DEBUG")) : 0;
     Water.WaterDebug[0] = static_cast<float>(s_lWaterDebug);
+#if defined(SDL_PLATFORM_IOS)
+    Water.WaterDebug[1] = 1.0f;
+#endif
     SFragmentUniformsSDL WaterFragment;
     SDL_zero(WaterFragment);
     SDL_memcpy(&WaterFragment, &Water, sizeof(Water));
@@ -840,16 +892,11 @@ uint32 ZOldViewSDL::DrawWaterPc(const ZSortEntry *pDrawEntries, uint32 lNrWater)
         ZGeomViewEntry *pGeomViewEntry = pDrawEntries[i].m_pPrimInstViewEntry ? pDrawEntries[i].m_pPrimInstViewEntry->m_pGeomViewEntry : 0;
         pCamera = pGeomViewEntry ? static_cast<ZCameraViewEntrySDL *>(pGeomViewEntry->m_pCameraViewEntry) : 0;
     }
-    // The frame behind the water, then the RefractionMask technique: the
-    // copy's alpha is 1 where a PC patch is visible and 0 elsewhere. The clear
-    // needs a vertex alpha of 0: the fill's default 0x80 is 1.0 in GS units,
-    // which left the whole copy at alpha 1, so every distorted sample was
-    // taken, the bridge and railings over M02's sea included.
-    WaterCopyFrame(pList, false);
-    DrawListAddPass(pList, 0, 0, pList->pGpu->pCopyTarget, false);
-    DrawListSetColorMaskOverride(pList, WATER_COLOR_MASK_ALPHA);
-    DrawListFillRect(pList, 0.0f, 0.0f, static_cast<float>(GPU_TARGET_WIDTH), static_cast<float>(GPU_TARGET_HEIGHT), 0, true, false, 0);
-    DrawListSetColorMaskOverride(pList, 0);
+#if defined(SDL_PLATFORM_IOS)
+    DrawListAddPass(pList, 0, 0, pList->pGpu->pCopyTarget, true);
+#else
+    BeginRefractionMask(pList);
+#endif
     DrawWaterSurfaces(pDrawEntries, lNrWater, 0, MIRROR_STEP_RESTORE + 1, 0);
     DrawListAddPass(pList, 0, 0, 0, false);
     // Each mirror group's reflected view, then its patches.

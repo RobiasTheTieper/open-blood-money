@@ -43,6 +43,8 @@
 #include "openblood/crt.h"
 #include "engine/system/_sdl/portoverride.h"
 #include "hitman3/gui/_sdl/pclayoutsdl.h"
+#include "engine/system/_sdl/disc.h"
+#include "engine/system/_sdl/touchcontrolssdl.h"
 
 // The copied game code below switches on enums without every value, as the game does.
 #pragma GCC diagnostic ignored "-Wswitch"
@@ -68,6 +70,16 @@ struct PortHM3ObjectivesBrief : ZHM3ObjectivesBrief {
         OBM_SYMBOL(_ZN19ZHM3ObjectivesBrief5SetupEPfP16ZResourceManagerP9ZWINGROUP);
 };
 
+// The PC fonts need slightly tighter spacing to fit the 325-unit briefing
+// panel. GetLineObj resets this on reuse, including for the shadow.
+static void FitBriefingColumn(ZWINGROUP *group)
+{
+    for (ZBaseGeom *child = group->m_pGroupFirst; child; child = child->Next()) {
+        if (IsGeomType<ZCHAROBJ>(child))
+            static_cast<ZCHAROBJ *>(child->m_pExtraGeom)->SetSpacingAdd(-1);
+    }
+}
+
 // Port copy of 0x003cd754: ZHM3Objectives::Setup (1448 bytes) (src/hitman3/gui/menu/elements/briefingmenu.cpp)
 //
 // PC 0x00684b40: rows 18 apart (PS2 16), the objectives 8 to the right and the
@@ -86,6 +98,7 @@ ZGUIElementLink PortHM3Objectives::PortSetup(float *v2Pos, ZResourceManager *pRe
     float *m_v2DefaultPos = this->*OBM_PRIVATE(ObjectivesDefaultPos);
     // Port: the PC layout's row spacing, indent and column.
     const bool bPcLayout = PortPcLayout();
+    const bool fitColumns = bPcLayout && (DiscIsXbox360() || TouchControlsActive());
     const int32 lRowSpacing = bPcLayout ? 18 : 16;
     zstring szLocaleKey;
     zstring szTmp;
@@ -100,14 +113,18 @@ ZGUIElementLink PortHM3Objectives::PortSetup(float *v2Pos, ZResourceManager *pRe
     int j = 0;
     for (int i = 0; i < 6; i++) {
         if (pControl->ObjectiveExists(i + 1, false)) {
-            v2OffsetPos[0] = bPcLayout ? 8.0f : 0.0f;
+            v2OffsetPos[0] = bPcLayout && !fitColumns ? 8.0f : 0.0f;
             v2OffsetPos[1] = fYOffset + static_cast<float>(j * lRowSpacing);
             j++;
             V2 v2LocalPos;
             v2add(v2LocalPos, v2Pos, v2OffsetPos);
             m_apObjectiveText[i] = pResourceManager->GetTextGroup(v2LocalPos, pColorSetGreen, m_pParent, 1 << ZWINOBJ::TYPE_Background, ZResourceManager::FT_MENU, true, ZResourceManager::ELEFT);
-            v2LocalPos[0] += bPcLayout ? 220.0f : 205.0f;
+            v2LocalPos[0] += bPcLayout && !fitColumns ? 220.0f : 205.0f;
             m_apCompletedText[i] = pResourceManager->GetTextGroup(v2LocalPos, pColorSetWhite, m_pParent, 1 << ZWINOBJ::TYPE_Background, ZResourceManager::FT_MENU, true, ZResourceManager::ELEFT);
+            if (fitColumns) {
+                FitBriefingColumn(m_apObjectiveText[i]);
+                FitBriefingColumn(m_apCompletedText[i]);
+            }
             if (!*pControl->GetChangedObjectivePath(i + 1) && !*pControl->GetChangedObjectiveText(i + 1)) {
                 szLocaleKey.format("/%s/MissionObjectives/%d/Objective", pLevelLinking->GetCurrentLevelName(), i + 1);
                 szTmp = g_pEngineData->m_pLocaleResources->GetResourceText("", szLocaleKey.c_str());

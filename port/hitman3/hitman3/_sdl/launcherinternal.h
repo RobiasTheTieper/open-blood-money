@@ -217,6 +217,7 @@ struct SPage {
     // The chosen row's name, for the settings help card.
     char szFocusLabel[96];
     float fScale;
+    bool bPhoneMenu;
     float fRowWidth;
     float fTableLeft;
     bool bPageActive;
@@ -423,6 +424,9 @@ void SetFocusTarget(const ImVec2 &Min, const ImVec2 &Max, bool bClip = false, co
     const ImVec2 &ClipMax = ImVec2(0.0f, 0.0f));
 float FocusItemCoverage(const ImVec2 &Min, const ImVec2 &Max, bool bFocused);
 float Scaled(float fSize);
+float MenuSize(float fSize, float fPhoneSize);
+const char *EllipsizeLines(ImFont *pFont, float fSize, const char *pszText, float fMaxW, int32 lLines);
+const char *Ellipsize(ImFont *pFont, float fSize, const char *pszText, float fMaxW);
 ImFont *BodyFont();
 ImFont *BoldFont();
 ImFont *HeavyFont();
@@ -437,7 +441,7 @@ void TrackedTextAt(ImDrawList *pDraw, float fSize, const ImVec2 &Pos, ImU32 lCol
 void ChevronLeft(ImDrawList *pDraw, float x, float y, float s, ImU32 lColor, float fThick = 1.6f);
 void ChevronRight(ImDrawList *pDraw, float x, float y, float s, ImU32 lColor, float fThick = 1.6f);
 const char *SentenceCase(const char *pszText);
-SRow BeginRow(const char *pszLabel, const char *pszHelp, float fHeight, float fFontSize, bool bEnabled, const char *pszSubLabel = 0);
+SRow BeginRow(const char *pszLabel, const char *pszHelp, float fHeight, float fFontSize, bool bEnabled, const char *pszSubLabel = 0, bool bHasValue = true);
 float SettingRowHeight();
 float SettingFontSize();
 float ValueRight(const SRow &Row);
@@ -458,7 +462,7 @@ void DrawSubpageHeader(const ImVec2 &Origin, float fMargin, const char *pszTitle
 const char *Upper(const char *pszText);
 void BeginScrollList(const char *pszId, float fHeight);
 void EndScrollList();
-void DrawHelpCard(const ImVec2 &Min, float fWidth, const char *pszTitle, const char *pszHelp);
+float DrawHelpCard(const ImVec2 &Min, float fWidth, const char *pszTitle, const char *pszHelp);
 
 // launchermain.cpp
 void DrawMainEyebrow(const ImVec2 &Origin, const ImVec2 &Area, float fMargin);
@@ -490,13 +494,13 @@ int32 FindActiveGamemodeModIndex();
 bool HasCardSettings(const SModInfo *pMod);
 void OpenModPage(int32 lMod);
 void DrawModsPage(float fListBottom);
-void DrawModCard(const ImVec2 &Min, float fWidth);
+float DrawModCard(const ImVec2 &Min, float fWidth);
 void DrawContractsPage(float fListBottom);
-void DrawContractCard(const ImVec2 &Min, float fWidth);
+float DrawContractCard(const ImVec2 &Min, float fWidth);
 bool StartRandomiser(bool bSave);
 bool RandomiserCanStart();
 void DrawRandomiserPage(float fListBottom);
-void DrawRandomiserCard(const ImVec2 &Min, float fWidth);
+float DrawRandomiserCard(const ImVec2 &Min, float fWidth);
 void DrawLuaPage(float fListBottom);
 
 // launcherdefaults.cpp

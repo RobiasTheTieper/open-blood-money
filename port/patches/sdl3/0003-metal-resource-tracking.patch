@@ -1,0 +1,64 @@
+--- a/src/gpu/metal/SDL_gpu_metal.m
++++ b/src/gpu/metal/SDL_gpu_metal.m
+@@ -34,16 +34,35 @@
+ #define WINDOW_PROPERTY_DATA           "SDL.internal.gpu.metal.data"
+ #define SDL_GPU_SHADERSTAGE_COMPUTE    2
+
+-#define TRACK_RESOURCE(resource, type, array, count, capacity)   \
+-    do {                                                         \
+-        Uint32 i;                                                \
+-                                                                 \
+-        for (i = 0; i < commandBuffer->count; i += 1) {          \
+-            if (commandBuffer->array[i] == (resource)) {         \
+-                return;                                          \
+-            }                                                    \
+-        }                                                        \
+-                                                                 \
++// Open Blood Money: hundreds of mesh buffers can be bound per pass. Use a
++// command-local set for the usual case, keeping the original arrays for
++// releases and as an exact fallback on long probe chains. Slots are never
++// removed until completion, so a failed insertion always takes the fallback.
++#define METAL_RESOURCE_SET_BITS 11
++#define METAL_RESOURCE_SET_SIZE (1u << METAL_RESOURCE_SET_BITS)
++
++#define TRACK_RESOURCE(resource, type, array, count, capacity)             \
++    do {                                                                   \
++        Uint32 i;                                                          \
++        Uint32 hash = (Uint32)((uintptr_t)(resource) >> 4) * 2654435761u;  \
++        Uint32 slot = hash >> (32 - METAL_RESOURCE_SET_BITS);              \
++        for (i = 0; i < 8; ++i) {                                          \
++            if (commandBuffer->resourceSet[slot] == (resource)) {          \
++                return;                                                    \
++            }                                                              \
++            if (!commandBuffer->resourceSet[slot]) {                       \
++                commandBuffer->resourceSet[slot] = (resource);             \
++                break;                                                     \
++            }                                                              \
++            slot = (slot + 1) & (METAL_RESOURCE_SET_SIZE - 1);             \
++        }                                                                  \
++        if (i == 8) {                                                      \
++            for (i = 0; i < commandBuffer->count; i += 1) {                \
++                if (commandBuffer->array[i] == (resource)) {               \
++                    return;                                                \
++                }                                                          \
++            }                                                              \
++        }                                                                  \
+         if (commandBuffer->count == commandBuffer->capacity) {   \
+             commandBuffer->capacity += 1;                        \
+             commandBuffer->array = SDL_realloc(                  \
+@@ -604,6 +623,7 @@
+     MetalFence *fence;
+
+     // Reference Counting
++    void *resourceSet[METAL_RESOURCE_SET_SIZE];
+     MetalBuffer **usedBuffers;
+     Uint32 usedBufferCount;
+     Uint32 usedBufferCapacity;
+@@ -3453,6 +3473,7 @@
+         (void)SDL_AtomicDecRef(&commandBuffer->usedTextures[i]->referenceCount);
+     }
+     commandBuffer->usedTextureCount = 0;
++    SDL_zeroa(commandBuffer->resourceSet);
+
+     // Reset presentation
+     commandBuffer->windowDataCount = 0;

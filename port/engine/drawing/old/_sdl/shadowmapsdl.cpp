@@ -4,8 +4,8 @@
 // hard edges, self-shadowing).
 //
 // The port does not redraw the receivers. Each caster goes into a tile of a
-// float atlas holding, per texel, its nearest (colour, MIN blend) and farthest
-// (alpha, MAX blend) depth along the light, relative to its centre. A
+// float atlas. A MIN blend stores the nearest and negated farthest depths
+// along the light, relative to the caster centre, in red and green. A
 // screen pass per caster rebuilds each pixel's root position from the depth
 // buffer, projects it into the light and shades it when it lies behind the
 // whole caster (the drop shadow) or, with self-shadows on, behind the
@@ -14,7 +14,7 @@
 // its shadows through destination alpha.
 //
 // A flush draws all its casters in one render pass on the atlas and all their
-// shadows in one on the mask (MIN, MAX and MAX blends, so the order does not
+// shadows in one on the mask (MIN and MAX blends, so the order does not
 // matter), and each shadow covers only the part of the picture its light's
 // frustum through the caster reaches (ShadowScreenRect): the pass would leave
 // every other pixel as it is.
@@ -145,8 +145,10 @@ struct SShadowGpuSDL {
     SDL_GPUShader *apFragment[SHADOW_PROGRAM_COUNT];
     SDL_GPUGraphicsPipeline *apPipelines[SHADOW_PROGRAM_COUNT];
     SDL_GPUTexture *pAtlas;
+    SDL_GPUTexture *pAtlasRow;
+    SDL_GPUGraphicsPipeline *pDirect;
     SDL_GPUTexture *pMask;
-    // A copy of the PC static shadows' buffer (ShadowMapKeepStaticShadows).
+    // The PC static shadow buffer (ShadowMapStaticTarget).
     SDL_GPUTexture *pStatic;
     SDL_GPUSampler *pPointSampler;
     uint32 lViewWidth;
@@ -178,8 +180,7 @@ static uint32 s_ApplyViewport[4];
 static SDL_Rect s_ApplyRect;
 static bool s_bApplyWholeView;
 static bool s_bRecordingSuspended;
-// Passes for this frame not yet run (the first clears the atlas and mask).
-static bool s_bAtlasCleared;
+// Only the first batch contributing to the shared mask clears it.
 static bool s_bMaskCleared;
 
 static void NewFrame(SDrawListSDL *pList)
@@ -195,22 +196,22 @@ static void NewFrame(SDrawListSDL *pList)
     s_bHaveCamera = false;
 }
 
-static SDL_GPUGraphicsPipeline *CreatePipeline(SDL_GPUDevice *pDevice, uint32 lProgram, SDL_GPUTextureFormat Format)
+static SDL_GPUGraphicsPipeline *CreatePipeline(SDL_GPUDevice *pDevice, uint32 lProgram, SDL_GPUTextureFormat Format, bool bDirect = false)
 {
     SDL_GPUColorTargetDescription Target;
     SDL_zero(Target);
     Target.format = Format;
     Target.blend_state.enable_blend = true;
     Target.blend_state.enable_color_write_mask = true;
-    Target.blend_state.color_write_mask = lProgram == SHADOW_APPLY ? COLOR_WRITE_RGB : COLOR_WRITE_ALL;
+    Target.blend_state.color_write_mask = lProgram == SHADOW_APPLY || bDirect ? COLOR_WRITE_RGB : COLOR_WRITE_ALL;
     if (lProgram == SHADOW_CASTER) {
         Target.blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
         Target.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
         Target.blend_state.color_blend_op = SDL_GPU_BLENDOP_MIN;
         Target.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
         Target.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
-        Target.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_MAX;
-    } else if (lProgram == SHADOW_MASK) {
+        Target.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_MIN;
+    } else if (lProgram == SHADOW_MASK && !bDirect) {
         Target.blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
         Target.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
         Target.blend_state.color_blend_op = SDL_GPU_BLENDOP_MAX;
@@ -218,9 +219,9 @@ static SDL_GPUGraphicsPipeline *CreatePipeline(SDL_GPUDevice *pDevice, uint32 lP
         Target.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
         Target.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_MAX;
     } else {
-        // Destination times source colour.
+        // Multiply by the transmittance or by one minus the raw mask.
         Target.blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
-        Target.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_COLOR;
+        Target.blend_state.dst_color_blendfactor = bDirect ? SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_COLOR : SDL_GPU_BLENDFACTOR_SRC_COLOR;
         Target.blend_state.color_blend_op = SDL_GPU_BLENDOP_ADD;
         Target.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
         Target.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
@@ -269,8 +270,12 @@ void ShadowMapClose(SDL_GPUDevice *pDevice)
         if (s_Gpu.apFragment[i])
             SDL_ReleaseGPUShader(pDevice, s_Gpu.apFragment[i]);
     }
+    if (s_Gpu.pDirect)
+        SDL_ReleaseGPUGraphicsPipeline(pDevice, s_Gpu.pDirect);
     if (s_Gpu.pAtlas)
         SDL_ReleaseGPUTexture(pDevice, s_Gpu.pAtlas);
+    if (s_Gpu.pAtlasRow)
+        SDL_ReleaseGPUTexture(pDevice, s_Gpu.pAtlasRow);
     if (s_Gpu.pMask)
         SDL_ReleaseGPUTexture(pDevice, s_Gpu.pMask);
     if (s_Gpu.pStatic)
@@ -324,7 +329,9 @@ static bool ShadowOpen(SGpuSDL *pGpu)
         return false;
     SDL_GPUDevice *pDevice = pGpu->pDevice;
     s_Gpu.pGpu = pGpu;
-    const SDL_GPUTextureFormat AtlasFormat = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+    SDL_GPUTextureFormat AtlasFormat = SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT;
+    if (!SDL_GPUTextureSupportsFormat(pDevice, AtlasFormat, SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET))
+        AtlasFormat = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
     bool bReady = SDL_GPUTextureSupportsFormat(pDevice, AtlasFormat, SDL_GPU_TEXTURETYPE_2D,
         SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
     for (uint32 i = 0; bReady && i != SHADOW_PROGRAM_COUNT; i++) {
@@ -344,6 +351,12 @@ static bool ShadowOpen(SGpuSDL *pGpu)
     if (bReady) {
         s_Gpu.pAtlas = CreateTexture(pDevice, AtlasFormat, SHADOW_TILES_X * SHADOW_TILE_SIZE, SHADOW_TILES_Y * SHADOW_TILE_SIZE);
         bReady = ShadowViewTextures(pGpu) && s_Gpu.pAtlas;
+#if defined(SDL_PLATFORM_IOS)
+        if (bReady) {
+            s_Gpu.pAtlasRow = CreateTexture(pDevice, AtlasFormat, SHADOW_TILES_X * SHADOW_TILE_SIZE, SHADOW_TILE_SIZE);
+            s_Gpu.pDirect = CreatePipeline(pDevice, SHADOW_MASK, pGpu->ColorFormat, true);
+        }
+#endif
     }
     if (bReady) {
         SDL_GPUSamplerCreateInfo Info;
@@ -388,29 +401,13 @@ void ShadowMapRecordMesh(SDrawListSDL *pList, const void *pKey, const float *pOb
     pMesh->lNrVertices = lNrVertices;
 }
 
-static void RunKeepStatic(void *pData, SDL_GPUCommandBuffer *pCommands)
+SDL_GPUTexture *ShadowMapStaticTarget(SDrawListSDL *pList, const float *pRootToClip)
 {
-    (void)pData;
-    SDL_GPUCopyPass *pCopy = SDL_BeginGPUCopyPass(pCommands);
-    if (!pCopy)
-        return;
-    SDL_GPUTextureLocation Source;
-    SDL_zero(Source);
-    Source.texture = s_Gpu.pGpu->pTempTarget;
-    SDL_GPUTextureLocation Destination;
-    SDL_zero(Destination);
-    Destination.texture = s_Gpu.pStatic;
-    SDL_CopyGPUTextureToTexture(pCopy, &Source, &Destination, GpuView().lWidth, GpuView().lHeight, 1, false);
-    SDL_EndGPUCopyPass(pCopy);
-}
-
-void ShadowMapKeepStaticShadows(SDrawListSDL *pList, const float *pRootToClip)
-{
-    if (Settings().lShadowDetail == SHADOW_DETAIL_NONE || !PcLightingActive() || !ShadowOpen(pList->pGpu))
-        return;
+    if (!pRootToClip || Settings().lShadowDetail == SHADOW_DETAIL_NONE || !PcLightingActive() || !ShadowOpen(pList->pGpu))
+        return pList->pGpu->pTempTarget;
     s_lStaticFrame = pList->pGpu->lFrame;
     SDL_memcpy(s_StaticRootToClip, pRootToClip, sizeof(s_StaticRootToClip));
-    DrawListAddPass(pList, RunKeepStatic, 0, pList->pGpu->pColorTarget, false);
+    return s_Gpu.pStatic;
 }
 
 void ShadowMapSuspendRecording(bool bSuspend)
@@ -426,14 +423,17 @@ static void RunShadows(void *pData, SDL_GPUCommandBuffer *pCommands)
     SDrawListSDL *pList = s_aPasses[pBatch->lFirst].pList;
     SDL_GPUColorTargetInfo Color;
     SDL_zero(Color);
-    Color.texture = s_Gpu.pAtlas;
-    Color.load_op = s_bAtlasCleared ? SDL_GPU_LOADOP_LOAD : SDL_GPU_LOADOP_CLEAR;
+    // A small first batch only occupies the first row. Keep the 512 x
+    // 512 tiles, but avoid clearing and storing the other three rows.
+    const bool bOneRow = s_Gpu.pAtlasRow && pBatch->lEnd <= SHADOW_TILES_X;
+    SDL_GPUTexture *pAtlas = bOneRow ? s_Gpu.pAtlasRow : s_Gpu.pAtlas;
+    Color.texture = pAtlas;
+    // Each batch projects its own tiles before returning. Only the mask
+    // needs to survive across batches.
+    Color.load_op = SDL_GPU_LOADOP_CLEAR;
     Color.store_op = SDL_GPU_STOREOP_STORE;
     Color.clear_color.r = EMPTY_NEAR;
-    Color.clear_color.g = EMPTY_NEAR;
-    Color.clear_color.b = EMPTY_NEAR;
-    Color.clear_color.a = EMPTY_FAR;
-    s_bAtlasCleared = true;
+    Color.clear_color.g = -EMPTY_FAR;
     SDL_GPURenderPass *pRenderPass = SDL_BeginGPURenderPass(pCommands, &Color, 1, 0);
     if (!pRenderPass)
         return;
@@ -474,27 +474,37 @@ static void RunShadows(void *pData, SDL_GPUCommandBuffer *pCommands)
         }
     }
     SDL_EndGPURenderPass(pRenderPass);
-    // Their shadows, into the mask.
+    // A single shadow with no projected or earlier shadows has no MAX
+    // blend to do. Apply it directly in its scissor bands. RunApply skips
+    // an empty mask, and overlapping casters still share the normal mask.
+    const bool bDirect = s_Gpu.pDirect && s_lNrPasses == 1 && !s_bApplyWholeView && !s_bMaskCleared &&
+        SDL_memcmp(s_Viewport, s_ApplyViewport, sizeof(s_Viewport)) == 0;
     SDL_zero(Color);
-    Color.texture = s_Gpu.pMask;
-    Color.load_op = s_bMaskCleared ? SDL_GPU_LOADOP_LOAD : SDL_GPU_LOADOP_CLEAR;
+    Color.texture = bDirect ? s_Gpu.pGpu->pColorTarget : s_Gpu.pMask;
+    Color.load_op = bDirect || s_bMaskCleared ? SDL_GPU_LOADOP_LOAD : SDL_GPU_LOADOP_CLEAR;
     Color.store_op = SDL_GPU_STOREOP_STORE;
-    s_bMaskCleared = true;
+    if (!bDirect)
+        s_bMaskCleared = true;
     pRenderPass = SDL_BeginGPURenderPass(pCommands, &Color, 1, 0);
     if (!pRenderPass)
         return;
-    SDL_BindGPUGraphicsPipeline(pRenderPass, s_Gpu.apPipelines[SHADOW_MASK]);
+    SDL_BindGPUGraphicsPipeline(pRenderPass, bDirect ? s_Gpu.pDirect : s_Gpu.apPipelines[SHADOW_MASK]);
     SDL_GPUTextureSamplerBinding Samplers[3];
     Samplers[0].texture = s_Gpu.pGpu->pDepthTarget;
     Samplers[0].sampler = s_Gpu.pPointSampler;
-    Samplers[1].texture = s_Gpu.pAtlas;
+    Samplers[1].texture = pAtlas;
     Samplers[1].sampler = s_Gpu.pPointSampler;
     Samplers[2].texture = s_Gpu.pStatic;
     Samplers[2].sampler = s_Gpu.pPointSampler;
     SDL_BindGPUFragmentSamplers(pRenderPass, 0, Samplers, 3);
     for (uint32 p = pBatch->lFirst; p != pBatch->lEnd; p++) {
         const SShadowPassSDL *pPass = &s_aPasses[p];
-        SDL_PushGPUFragmentUniformData(pCommands, 0, &pPass->Mask, sizeof(pPass->Mask));
+        SMaskUniformsSDL Mask = pPass->Mask;
+        if (bOneRow) {
+            Mask.Tile[3] = 1.0f;
+            Mask.AtlasSize[1] = 1.0f / SHADOW_TILE_SIZE;
+        }
+        SDL_PushGPUFragmentUniformData(pCommands, 0, &Mask, sizeof(Mask));
         for (uint32 b = 0; b != pPass->lNrBands; b++) {
             SDL_SetGPUScissor(pRenderPass, &pPass->aBands[b]);
             SDL_DrawGPUPrimitives(pRenderPass, 3, 1, 0, 0);
@@ -503,32 +513,44 @@ static void RunShadows(void *pData, SDL_GPUCommandBuffer *pCommands)
     SDL_EndGPURenderPass(pRenderPass);
 }
 
-// The nearest and farthest of the caster's vertices along the light,
-// relative to its centre (the depths PSCaster writes to the atlas).
-static bool CasterDepthRange(const SDrawListSDL *pList, uint32 lFirstMesh, uint32 lNrMeshes, const float *pRootToLight, float fCasterDepth,
-    float *pfNearest, float *pfFarthest)
+// The caster only fills part of its square tile. Bound its projected
+// triangles while finding the depth range, using the same transform as
+// the caster shader. If a vertex crosses the light, keep the full scissor.
+static bool CasterBounds(const SDrawListSDL *pList, uint32 lFirstMesh, uint32 lNrMeshes, const float *pRootToLight, float fCasterDepth,
+    float *pfNearest, float *pfFarthest, float *pBounds)
 {
     float fNearest = DEPTH_NONE;
     float fFarthest = -DEPTH_NONE;
+    float fLeft = 1.0f, fRight = -1.0f, fBottom = 1.0f, fTop = -1.0f;
     for (uint32 m = 0; m != lNrMeshes; m++) {
         const SCasterMeshSDL *pMesh = &s_aMeshes[lFirstMesh + m];
         if (pMesh->lFirstVertex + pMesh->lNrVertices > pList->lNrVertices)
             return false;
-        // The w column of ObjectToRoot x RootToLight (row vectors).
-        float Column[4];
-        for (uint32 r = 0; r != 4; r++) {
-            Column[r] = 0.0f;
-            for (uint32 k = 0; k != 4; k++)
-                Column[r] += pMesh->ObjectToRoot[r * 4 + k] * pRootToLight[k * 4 + 3];
-        }
+        float M[16];
+        mmmul44(M, pMesh->ObjectToRoot, pRootToLight);
         const SDrawVertexSDL *pVertex = pList->pVertices + pMesh->lFirstVertex;
         for (uint32 v = 0; v != pMesh->lNrVertices; v++, pVertex++) {
             const float *p = pVertex->Position;
-            const float fDepth = p[0] * Column[0] + p[1] * Column[1] + p[2] * Column[2] + p[3] * Column[3] - fCasterDepth;
-            fNearest = SDL_min(fNearest, fDepth);
-            fFarthest = SDL_max(fFarthest, fDepth);
+            const float w = p[0] * M[3] + p[1] * M[7] + p[2] * M[11] + p[3] * M[15];
+            if (!(w > 1.0f))
+                return false;
+            const float x = (p[0] * M[0] + p[1] * M[4] + p[2] * M[8] + p[3] * M[12]) / w;
+            const float y = (p[0] * M[1] + p[1] * M[5] + p[2] * M[9] + p[3] * M[13]) / w;
+            fLeft = SDL_min(fLeft, x);
+            fRight = SDL_max(fRight, x);
+            fBottom = SDL_min(fBottom, y);
+            fTop = SDL_max(fTop, y);
+            fNearest = SDL_min(fNearest, w - fCasterDepth);
+            fFarthest = SDL_max(fFarthest, w - fCasterDepth);
         }
     }
+    // Include the complete soft-shadow kernel, point-sample rounding and
+    // transform error. A light-space tile spans two clip units.
+    const float fMargin = (SOFT_RADIUS_TEXELS + 2.0f) * 2.0f / SHADOW_TILE_SIZE;
+    pBounds[0] = SDL_max(-1.0f, fLeft - fMargin);
+    pBounds[1] = SDL_max(-1.0f, fBottom - fMargin);
+    pBounds[2] = SDL_min(1.0f, fRight + fMargin);
+    pBounds[3] = SDL_min(1.0f, fTop + fMargin);
     *pfNearest = fNearest;
     *pfFarthest = fFarthest;
     return fNearest <= fFarthest;
@@ -605,13 +627,13 @@ static uint32 ConvexHull(SClipPoint2SDL *pPoints, uint32 lCount, SClipPoint2SDL 
 // long shadow crosses the picture diagonally). False when the frustum is out
 // of sight.
 static bool ShadowScreenRect(const float *vLight, const float *vAxis, const float *vSide, const float *vUp, float fTan, double dNear,
-    double dFar, const SDL_Rect *pView, SDL_Rect *pRect, SDL_Rect *pBands, uint32 *pNrBands)
+    double dFar, const float *pBounds, const SDL_Rect *pView, SDL_Rect *pRect, SDL_Rect *pBands, uint32 *pNrBands)
 {
     // Corners 0-3 at dNear, 4-7 at dFar (or the edges' directions).
     double aCorners[8][4];
     for (uint32 i = 0; i != 4; i++) {
-        const double dX = (i & 1) ? fTan : -fTan;
-        const double dY = (i & 2) ? fTan : -fTan;
+        const double dX = pBounds[(i & 1) ? 2 : 0] * fTan;
+        const double dY = pBounds[(i & 2) ? 3 : 1] * fTan;
         double Root[4];
         double Direction[3];
         for (uint32 c = 0; c != 3; c++)
@@ -912,7 +934,8 @@ static void DrawPair(SDrawListSDL *pList, const ZBaseGeom *pLight, const ZBaseGe
         static_cast<int32>(s_Viewport[3]), true, &ViewRect);
     float fNearest;
     float fFarthest;
-    if (CasterDepthRange(pList, lFirst, lCount, M, fDistance, &fNearest, &fFarthest)) {
+    float Bounds[4];
+    if (CasterBounds(pList, lFirst, lCount, M, fDistance, &fNearest, &fFarthest, Bounds)) {
         const double dNear = SDL_max(fDistance + fNearest - RANGE_MARGIN - RANGE_MARGIN_SCALE * (fDistance + SDL_fabsf(fNearest)), 1.0f);
         double dFar = 0.0;
         if (pMask->Fade[2] > 0.0f)
@@ -923,7 +946,9 @@ static void DrawPair(SDrawListSDL *pList, const ZBaseGeom *pLight, const ZBaseGe
             dFar += RANGE_MARGIN + RANGE_MARGIN_SCALE * dFar;
         if (dFar > 0.0 && dFar <= dNear)
             return;
-        if (!ShadowScreenRect(vLight, vAxis, vSide, vUp2, fTan, dNear, dFar, &ViewRect, &pPass->MaskRect, pPass->aBands, &pPass->lNrBands))
+        pMask->AtlasSize[2] = static_cast<float>(dNear);
+        pMask->AtlasSize[3] = static_cast<float>(dFar);
+        if (!ShadowScreenRect(vLight, vAxis, vSide, vUp2, fTan, dNear, dFar, Bounds, &ViewRect, &pPass->MaskRect, pPass->aBands, &pPass->lNrBands))
             return;
     } else {
         pPass->MaskRect = ViewRect;
@@ -1001,7 +1026,6 @@ void ShadowMapFlush(SDrawListSDL *pList, const float *pRootToClip, const uint32 
         return;
     NewFrame(pList);
     if (s_lNrPasses == 0) {
-        s_bAtlasCleared = false;
         s_bMaskCleared = false;
         SDL_zero(s_ApplyRect);
         s_bApplyWholeView = false;

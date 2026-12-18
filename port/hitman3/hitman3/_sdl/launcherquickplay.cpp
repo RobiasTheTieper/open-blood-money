@@ -169,45 +169,6 @@ static void QuickTrackHover(int32 lItem, bool bHovered)
         nav.lQuickFocus = lItem;
 }
 
-static const char *Ellipsize(ImFont *pFont, float fSize, const char *pszText, float fMaxW)
-{
-    static char s_szOut[160];
-    if (pFont->CalcTextSizeA(fSize, FLT_MAX, 0.0f, pszText).x <= fMaxW)
-        return pszText;
-    size_t lLen = SDL_min(SDL_strlen(pszText), sizeof(s_szOut) - 4);
-    for (; lLen; lLen--) {
-        SDL_memcpy(s_szOut, pszText, lLen);
-        while (lLen && s_szOut[lLen - 1] == ' ')
-            lLen--;
-        SDL_memcpy(s_szOut + lLen, "...", 4);
-        if (pFont->CalcTextSizeA(fSize, FLT_MAX, 0.0f, s_szOut).x <= fMaxW)
-            return s_szOut;
-    }
-    return "...";
-}
-
-// The text, shortened with "..." where needed, so wrapped at fMaxW it takes
-// at most lLines lines.
-static const char *EllipsizeLines(ImFont *pFont, float fSize, const char *pszText, float fMaxW, int32 lLines)
-{
-    static char s_szOut[256];
-    const float fLineH = pFont->CalcTextSizeA(fSize, FLT_MAX, 0.0f, "Ag").y;
-    const float fLimit = fLineH * static_cast<float>(lLines) + fLineH * 0.5f;
-    if (pFont->CalcTextSizeA(fSize, FLT_MAX, fMaxW, pszText).y <= fLimit)
-        return pszText;
-    size_t lLen = SDL_min(SDL_strlen(pszText), sizeof(s_szOut) - 4);
-    for (; lLen; lLen--) {
-        SDL_memcpy(s_szOut, pszText, lLen);
-        size_t lEnd = lLen;
-        while (lEnd && (s_szOut[lEnd - 1] == ' ' || s_szOut[lEnd - 1] == ','))
-            lEnd--;
-        SDL_memcpy(s_szOut + lEnd, "...", 4);
-        if (pFont->CalcTextSizeA(fSize, FLT_MAX, fMaxW, s_szOut).y <= fLimit)
-            return s_szOut;
-    }
-    return "...";
-}
-
 static ImTextureID ArtTexture(const SLauncherImage &Image)
 {
     return static_cast<ImTextureID>(reinterpret_cast<intptr_t>(Image.pTexture));
@@ -385,7 +346,7 @@ static void DrawMissionTile(ImDrawList *pDraw, int32 lMission, const ImVec2 &Min
         SDL_strlcpy(szNumber, "MOD", sizeof(szNumber));
     else
         SDL_snprintf(szNumber, sizeof(szNumber), "%02d", static_cast<int>(lMission));
-    const float fNumberSize = Scaled(14.0f);
+    const float fNumberSize = MenuSize(14.0f, 21.0f);
     pDraw->PushClipRect(Min, Max, true);
     TrackedTextAt(pDraw, fNumberSize, ImVec2(Min.x + fPad, Min.y + fPad - Scaled(2.0f)), IM_COL32(255, 255, 255, 225), szNumber, Scaled(2.4f),
         WEIGHT_BOLD);
@@ -398,7 +359,7 @@ static void DrawMissionTile(ImDrawList *pDraw, int32 lMission, const ImVec2 &Min
         const ImVec2 End(Max.x - fPad, Max.y - fPad - TitleSize.y - Scaled(10.0f));
         if (End.y > Start.y) {
             pDraw->PushClipRect(Start, End, true);
-            pDraw->AddText(BodyFont(), Scaled(15.0f), Start, COLOR_BODY, pCustom->szBriefing, 0, fWrap);
+            pDraw->AddText(BodyFont(), MenuSize(15.0f, 22.0f), Start, COLOR_BODY, pCustom->szBriefing, 0, fWrap);
             pDraw->PopClipRect();
         }
     }
@@ -528,7 +489,7 @@ static float DrawControlLabel(ImDrawList *pDraw, const char *pszLabel, float x, 
 {
     if (!pszLabel)
         return x;
-    const float fLabelSize = Scaled(13.0f);
+    const float fLabelSize = MenuSize(13.0f, 23.0f);
     if (s_bQuickLabelsAbove) {
         TrackedTextAt(pDraw, fLabelSize, ImVec2(x, y - fLabelSize - Scaled(9.0f)), COLOR_MUTED, pszLabel, Scaled(2.2f), WEIGHT_BOLD);
         return x;
@@ -537,14 +498,25 @@ static float DrawControlLabel(ImDrawList *pDraw, const char *pszLabel, float x, 
     return x + ControlLabelWidth(pszLabel);
 }
 
-// The width DrawSegments takes.
-static float SegmentsWidth(const char *pszLabel, const char *const *apszNames, int32 lCount)
-{
-    float w = ControlLabelWidth(pszLabel);
-    for (int32 i = 0; i != lCount; i++)
-        w += TrackedTextWidth(Scaled(15.0f), apszNames[i], Scaled(2.0f)) + Scaled(36.0f);
-    return w;
-}
+// Measure and draw with the same padding so the touch targets follow the text.
+struct SSegmentStyle {
+    float fSize = MenuSize(15.0f, 24.0f);
+    float fTrack = MenuSize(2.0f, 0.8f);
+    float fPad = Scaled(18.0f);
+
+    float Width(const char *pszName) const
+    {
+        return TrackedTextWidth(fSize, pszName, fTrack) + fPad * 2.0f;
+    }
+
+    float GroupWidth(const char *pszLabel, const char *const *apszNames, int32 lCount) const
+    {
+        float w = ControlLabelWidth(pszLabel);
+        for (int32 i = 0; i != lCount; i++)
+            w += Width(apszNames[i]);
+        return w;
+    }
+};
 
 // The choices of the difficulty and the loadout slot are items of their own:
 // the arrows move between them, and only Enter (A) or a click chooses.
@@ -567,18 +539,16 @@ static int32 FocusedSegment(int32 lItem)
 
 // A label, then choices side by side: the chosen one filled black, the
 // focused one red. A click chooses. Returns the right edge.
-static float DrawSegments(ImDrawList *pDraw, int32 lItem, const char *pszLabel, const char *const *apszNames, int32 lCount, int32 *plValue,
+static float DrawSegments(ImDrawList *pDraw, const SSegmentStyle &Style, int32 lItem, const char *pszLabel, const char *const *apszNames, int32 lCount, int32 *plValue,
     const ImVec2 &Pos, float fHeight, bool bLive)
 {
     const float fCentreY = Pos.y + fHeight * 0.5f;
     float x = DrawControlLabel(pDraw, pszLabel, Pos.x, Pos.y, fHeight);
-    const float fTextSize = Scaled(15.0f);
-    const float fTrack = Scaled(2.0f);
     const ImVec2 GroupMin(x, Pos.y);
     const int32 lBase = SegmentBase(lItem);
     for (int32 i = 0; i != lCount && i != QUICK_SEGMENT_MAX; i++) {
         const int32 lId = lBase + i;
-        const float w = TrackedTextWidth(fTextSize, apszNames[i], fTrack) + Scaled(36.0f);
+        const float w = Style.Width(apszNames[i]);
         const ImVec2 Min(x, Pos.y);
         const ImVec2 Max(x + w, Pos.y + fHeight);
         const float fCover = QuickCover(Min, Max, bLive && nav.lQuickFocus == lId);
@@ -596,8 +566,8 @@ static float DrawSegments(ImDrawList *pDraw, int32 lItem, const char *pszLabel, 
         if (i && !bChosen && i - 1 != *plValue)
             pDraw->AddLine(ImVec2(x, Pos.y + Scaled(10.0f)), ImVec2(x, Max.y - Scaled(10.0f)), COLOR_TRACK, 1.0f);
         QuickFront(pDraw);
-        TrackedTextAt(pDraw, fTextSize, ImVec2(x + Scaled(18.0f), fCentreY - fTextSize * 0.55f),
-            bChosen ? LerpColor(COLOR_ON_INK, COLOR_ON_RED, fCover) : LerpColor(COLOR_TEXT, COLOR_ON_RED, fCover), apszNames[i], fTrack, WEIGHT_BOLD);
+        TrackedTextAt(pDraw, Style.fSize, ImVec2(x + Style.fPad, fCentreY - Style.fSize * 0.55f),
+            bChosen ? LerpColor(COLOR_ON_INK, COLOR_ON_RED, fCover) : LerpColor(COLOR_TEXT, COLOR_ON_RED, fCover), apszNames[i], Style.fTrack, WEIGHT_BOLD);
         x += w;
     }
     pDraw->AddRect(GroupMin, ImVec2(x, Pos.y + fHeight), COLOR_TEXT, 0.0f, 0, Scaled(1.6f));
@@ -623,7 +593,7 @@ static float DrawCycler(ImDrawList *pDraw, int32 lItem, const char *pszLabel, co
     const float fArrow = Scaled(34.0f);
     ChevronLeft(pDraw, Min.x + fArrow * 0.5f, fCentreY, Scaled(5.5f), lInk, 1.7f);
     ChevronRight(pDraw, Max.x - fArrow * 0.5f, fCentreY, Scaled(5.5f), lInk, 1.7f);
-    const float fTextSize = Scaled(15.0f);
+    const float fTextSize = MenuSize(15.0f, 24.0f);
     const char *pszShown = Ellipsize(BoldFont(), fTextSize, pszValue, fWidth - fArrow * 2.0f);
     const float fTextW = TextSize(BoldFont(), fTextSize, pszShown).x;
     StyledTextAt(pDraw, fTextSize, ImVec2((Min.x + Max.x - fTextW) * 0.5f, fCentreY - fTextSize * 0.58f), lInk, pszShown, WEIGHT_BOLD);
@@ -638,7 +608,7 @@ static float DrawCycler(ImDrawList *pDraw, int32 lItem, const char *pszLabel, co
 // The width of the notoriety's box.
 static float NotorietyBoxWidth()
 {
-    return Scaled(96.0f);
+    return MenuSize(96.0f, 140.0f);
 }
 
 // The notoriety: its label, then a box with the value and a chevron that opens
@@ -661,7 +631,7 @@ static bool DrawNotoriety(ImDrawList *pDraw, const ImVec2 &Pos, float fHeight, b
     const float fCentreY = (Min.y + Max.y) * 0.5f;
     char szValue[8];
     SDL_snprintf(szValue, sizeof(szValue), "%d", s_iNotoriety);
-    const float fTextSize = Scaled(15.0f);
+    const float fTextSize = MenuSize(15.0f, 24.0f);
     TrackedTextAt(pDraw, fTextSize, ImVec2(Min.x + Scaled(18.0f), fCentreY - fTextSize * 0.55f), lInk, szValue, Scaled(2.0f), WEIGHT_BOLD);
     ChevronRight(pDraw, Max.x - Scaled(18.0f), fCentreY, Scaled(4.5f), LerpColor(COLOR_TEXT, COLOR_ON_RED, fCover), 1.6f);
     *pfRight = Max.x;
@@ -691,19 +661,19 @@ static void DrawLoadoutCard(ImDrawList *pDraw, const ImVec2 &Min, const ImVec2 &
     // further across.
     if (bWide && !pszModel)
         fInnerW = Max.x - Min.x - fPad * 2.0f - (pszFigure ? TextSize(HeavyFont(), Scaled(52.0f), pszFigure).x + Scaled(64.0f) : Scaled(24.0f));
-    const float fEyebrow = Scaled(12.5f);
+    const float fEyebrow = MenuSize(12.5f, 23.0f);
     TrackedTextAt(pDraw, fEyebrow, ImVec2(Min.x + fPad, Min.y + fPad - Scaled(2.0f)), lMuted, pszEyebrow, Scaled(2.2f), WEIGHT_BOLD);
     if (bEnabled)
         ChevronRight(pDraw, Max.x - fPad - Scaled(2.0f), Min.y + fPad + Scaled(5.0f), Scaled(4.5f), lMuted, 1.6f);
     float yBottom = Max.y - fPad + Scaled(2.0f);
     if (pszDetail && pszDetail[0]) {
-        const float fDetail = Scaled(14.5f);
-        const char *pszShown = EllipsizeLines(BodyFont(), fDetail, pszDetail, fInnerW, 2);
+        const float fDetail = MenuSize(14.5f, 22.0f);
+        const char *pszShown = EllipsizeLines(BodyFont(), fDetail, pszDetail, fInnerW, s_Page.bPhoneMenu ? 1 : 2);
         const float h = BodyFont()->CalcTextSizeA(fDetail, FLT_MAX, fInnerW, pszShown).y;
         pDraw->AddText(BodyFont(), fDetail, ImVec2(Min.x + fPad, yBottom - h), lMuted, pszShown, 0, fInnerW);
         yBottom -= h + Scaled(3.0f);
     }
-    const float fName = Scaled(19.0f);
+    const float fName = MenuSize(19.0f, 28.0f);
     const char *pszName2 = Ellipsize(BoldFont(), fName, pszName, fInnerW);
     const float fNameH = TextSize(BoldFont(), fName, pszName2).y;
     StyledTextAt(pDraw, fName, ImVec2(Min.x + fPad, yBottom - fNameH), lInk, pszName2, WEIGHT_BOLD);
@@ -791,11 +761,11 @@ static bool PanelOption(ImDrawList *pDraw, const ImVec2 &Min, const ImVec2 &Max,
         pDraw->AddLine(ImVec2(TMin.x + s * 0.24f, Min.y + s * 0.52f), ImVec2(TMin.x + s * 0.43f, Min.y + s * 0.70f), lTick, t);
         pDraw->AddLine(ImVec2(TMin.x + s * 0.43f, Min.y + s * 0.70f), ImVec2(TMin.x + s * 0.76f, Min.y + s * 0.32f), lTick, t);
     }
-    const float fPad = Scaled(12.0f);
-    float fName = Scaled(15.0f);
+    const float fPad = MenuSize(12.0f, 8.0f);
+    float fName = MenuSize(15.0f, 23.0f);
     const float fNameRoom = Max.x - Min.x - fPad * 2.0f;
     // Widths round to whole pixels, so step down until it fits.
-    while (fName > Scaled(10.0f) && TextSize(BoldFont(), fName, Upper(pszName)).x > fNameRoom)
+    while (fName > MenuSize(10.0f, 18.0f) && TextSize(BoldFont(), fName, Upper(pszName)).x > fNameRoom)
         fName -= Scaled(0.5f);
     const char *pszShown = Ellipsize(BoldFont(), fName, Upper(pszName), fNameRoom);
     const ImVec2 NameSize = TextSize(BoldFont(), fName, pszShown);
@@ -843,7 +813,7 @@ static bool PanelChip(ImDrawList *pDraw, const ImVec2 &Min, const ImVec2 &Max, c
         }
     }
     const float fRight = Max.x - Scaled(12.0f);
-    const float fText = Scaled(15.5f);
+    const float fText = MenuSize(15.5f, 23.0f);
     const float fTextX = BoxMax.x + Scaled(12.0f);
     const char *pszShown = Ellipsize(BoldFont(), fText, pszName, fRight - fTextX);
     StyledTextAt(pDraw, fText, ImVec2(fTextX, fCentreY - TextSize(BoldFont(), fText, pszShown).y * 0.5f), lInk, pszShown, WEIGHT_BOLD);
@@ -857,7 +827,7 @@ static bool PanelBar(ImDrawList *pDraw, const ImVec2 &Min, const ImVec2 &Max, co
     QuickBack(pDraw);
     pDraw->AddRectFilled(Min, Max, COLOR_TEXT);
     QuickFront(pDraw);
-    const float fSize = Scaled(17.0f);
+    const float fSize = MenuSize(17.0f, 26.0f);
     const float fTrack = Scaled(3.0f);
     const float w = TrackedTextWidth(fSize, pszLabel, fTrack);
     TrackedTextAt(pDraw, fSize, ImVec2((Min.x + Max.x - w) * 0.5f, (Min.y + Max.y) * 0.5f - fSize * 0.55f), LerpColor(COLOR_ON_INK, COLOR_ON_RED, Item.fCover), pszLabel, fTrack, WEIGHT_BOLD);
@@ -875,7 +845,7 @@ static bool PanelButton(ImDrawList *pDraw, const ImVec2 &Min, const ImVec2 &Max,
         QuickFront(pDraw);
     }
     pDraw->AddRect(Min, Max, !bEnabled ? COLOR_RULE : LerpColor(COLOR_TEXT, COLOR_RED, c), 0.0f, 0, Scaled(1.4f));
-    const float fSize = Scaled(13.5f);
+    const float fSize = MenuSize(13.5f, 22.0f);
     const float fTrack = Scaled(2.0f);
     const float w = TrackedTextWidth(fSize, pszLabel, fTrack);
     TrackedTextAt(pDraw, fSize, ImVec2((Min.x + Max.x - w) * 0.5f, (Min.y + Max.y) * 0.5f - fSize * 0.55f),
@@ -889,7 +859,7 @@ static int32 PanelSection(ImDrawList *pDraw, float fLeft, float fRight, float *p
 {
     const float fH = Scaled(34.0f);
     const float fCentreY = *pfY + fH * 0.5f;
-    const float fSize = Scaled(13.5f);
+    const float fSize = MenuSize(13.5f, 22.0f);
     TrackedTextAt(pDraw, fSize, ImVec2(fLeft, fCentreY - fSize * 0.55f), bEnabled ? COLOR_TEXT : COLOR_DISABLED, pszLabel, Scaled(2.4f), WEIGHT_BOLD);
     int32 lResult = 0;
     if (bActions) {
@@ -946,7 +916,7 @@ static bool PanelUpgrades(ImDrawList *pDraw, int32 lWeapon, float fLeft, float f
         LoadoutSetAllUpgrades(lWeapon, lAll > 0);
         bChanged = true;
     }
-    const SChipGrid Grid = ChipGrid(fLeft, fRight, *pfY, Scaled(230.0f));
+    const SChipGrid Grid = ChipGrid(fLeft, fRight, *pfY, MenuSize(230.0f, 270.0f));
     const int32 lCount = LoadoutUpgradeCount(lWeapon);
     for (int32 i = 0; i != lCount; i++) {
         const ImVec2 Min = ChipMin(Grid, i);
@@ -988,10 +958,10 @@ static void DrawQuickPanel(ImDrawList *pDraw, const ImVec2 &Origin, const ImVec2
     pDraw->AddRectFilled(Origin, ImVec2(Origin.x + Area.x, Origin.y + Area.y), WithAlpha(COLOR_BG, 228));
     s_lQuickLayerBase = QUICK_LAYER_PANEL;
     QuickFront(pDraw);
-    const float fW = SDL_min(fRight - fLeft, Scaled(1120.0f));
+    const float fW = s_Page.bPhoneMenu ? fRight - fLeft : SDL_min(fRight - fLeft, Scaled(1120.0f));
     const ImVec2 Min((fLeft + fRight - fW) * 0.5f, fTop);
     ImVec2 Max(Min.x + fW, fBottom);
-    const float fPad = Scaled(34.0f);
+    const float fPad = MenuSize(34.0f, 20.0f);
     const float x0 = Min.x + fPad;
     const float x1 = Max.x - fPad;
     float y = Min.y + fPad - Scaled(6.0f);
@@ -1040,7 +1010,7 @@ static void DrawQuickPanel(ImDrawList *pDraw, const ImVec2 &Origin, const ImVec2
             LoadoutSetAllEquipment(lAll > 0);
             bChanged = true;
         }
-        const SChipGrid Grid = ChipGrid(x0, x1, y, Scaled(250.0f));
+        const SChipGrid Grid = ChipGrid(x0, x1, y, MenuSize(250.0f, 300.0f));
         for (int32 i = 0; i != LoadoutEquipmentCount(); i++) {
             const ImVec2 CMin = ChipMin(Grid, i);
             const bool bOn = LoadoutEquipmentOn(i);
@@ -1053,7 +1023,7 @@ static void DrawQuickPanel(ImDrawList *pDraw, const ImVec2 &Origin, const ImVec2
     } else if (nav.lQuickPanel == QUICK_NOTORIETY) {
         // The values in tens on one row (two when narrow), and what the
         // focused one does.
-        const float fBody = Scaled(17.0f);
+        const float fBody = MenuSize(17.0f, 24.0f);
         const int32 lCount = 11;
         SChipGrid Grid = ChipGrid(x0, x1, y, Scaled(64.0f));
         if (Grid.lColumns < lCount)
@@ -1184,7 +1154,7 @@ void DrawQuickPlay(const ImVec2 &Origin, const ImVec2 &Area, float fMargin, floa
     // The header: BACK, the cursor's stop above the missions, and the title.
     bool bGoBack = false;
     {
-        const ImVec2 Min(Origin.x + fMargin, Origin.y + Scaled(52.0f));
+        const ImVec2 Min(Origin.x + fMargin, Origin.y + MenuSize(52.0f, 26.0f));
         const ImVec2 Max(Min.x + Scaled(118.0f), Min.y + Scaled(44.0f));
         const bool bHovered = QuickHovered(Min, Max, bLive);
         QuickTrackHover(QUICK_BACK, bHovered);
@@ -1199,21 +1169,21 @@ void DrawQuickPlay(const ImVec2 &Origin, const ImVec2 &Area, float fMargin, floa
         pDraw->AddRect(Min, Max, LerpColor(COLOR_TEXT, COLOR_RED, fCover), 0.0f, 0, Scaled(1.6f));
         const ImU32 lInk = LerpColor(COLOR_TEXT, COLOR_ON_RED, fCover);
         const float fCentreY = (Min.y + Max.y) * 0.5f;
-        const float fBackSize = Scaled(15.0f);
+        const float fBackSize = MenuSize(15.0f, 22.0f);
         const float fBackTrack = Scaled(2.2f);
         const float fBackW = TrackedTextWidth(fBackSize, "BACK", fBackTrack);
         const float fStartX = Min.x + (Max.x - Min.x - (Scaled(22.0f) + fBackW)) * 0.5f;
         ChevronLeft(pDraw, fStartX + Scaled(5.0f), fCentreY, Scaled(5.5f), lInk, 1.7f);
         TrackedTextAt(pDraw, fBackSize, ImVec2(fStartX + Scaled(22.0f), fCentreY - fBackSize * 0.52f), lInk, "BACK", fBackTrack, WEIGHT_BOLD);
-        const float fTitleSize = Scaled(18.0f);
+        const float fTitleSize = MenuSize(18.0f, 24.0f);
         TrackedTextAt(pDraw, fTitleSize, ImVec2(Max.x + Scaled(24.0f), fCentreY - fTitleSize * 0.52f), COLOR_TEXT, "QUICK PLAY", Scaled(3.6f),
             WEIGHT_BOLD);
     }
 
     const float fLeft = Origin.x + fMargin;
     const float fRight = Origin.x + Area.x - fMargin;
-    const float fTop = Origin.y + Scaled(124.0f);
-    const float fControlsH = Scaled(44.0f);
+    const float fTop = Origin.y + MenuSize(124.0f, 96.0f);
+    const float fControlsH = MenuSize(44.0f, 50.0f);
     const float fCardH = Scaled(112.0f);
     const float fStartH = Scaled(62.0f);
     // The loadout's cards, two to a row: Pistol and SMG, then Large weapon and
@@ -1227,20 +1197,26 @@ void DrawQuickPlay(const ImVec2 &Origin, const ImVec2 &Area, float fMargin, floa
     const float fCardsH = fCardH * static_cast<float>(lRows) + fGap * static_cast<float>(lRows - 1);
     static const char *const s_apszSlots[LOADOUT_SLOTS] = { "1", "2", "3", "4", "5" };
     const int32 lModes = SDL_min(ModManagerGamemodeChoiceCount(), static_cast<int32>(MOD_MAX_COUNT));
-    const float fControlGap = Scaled(44.0f);
+    SSegmentStyle Segments;
+    float fControlGap = MenuSize(44.0f, 32.0f);
     float fModeW = Scaled(240.0f);
-    s_bQuickLabelsAbove = false;
+    s_bQuickLabelsAbove = s_Page.bPhoneMenu;
     for (int32 lTry = 0; lTry != 2; lTry++) {
-        float fRow = SegmentsWidth("DIFFICULTY", s_Difficulties, IM_ARRAYSIZE(s_Difficulties)) + fControlGap + ControlLabelWidth("NOTORIETY") +
-            NotorietyBoxWidth() + fControlGap + SegmentsWidth("LOADOUT SLOT", s_apszSlots, LOADOUT_SLOTS);
+        float fRow = Segments.GroupWidth("DIFFICULTY", s_Difficulties, IM_ARRAYSIZE(s_Difficulties)) + fControlGap + ControlLabelWidth("NOTORIETY") +
+            NotorietyBoxWidth() + fControlGap + Segments.GroupWidth("LOADOUT SLOT", s_apszSlots, LOADOUT_SLOTS);
         if (lModes > 1)
             fRow += fControlGap + ControlLabelWidth("GAMEMODE") + fModeW;
-        if (fRow <= fRight - fLeft)
+        if (fRow <= fRight - fLeft) {
+            if (s_Page.bPhoneMenu)
+                fControlGap += (fRight - fLeft - fRow) / (lModes > 1 ? 3.0f : 2.0f);
             break;
+        }
+        if (s_Page.bPhoneMenu)
+            Segments.fPad = Scaled(12.0f);
         s_bQuickLabelsAbove = true;
         fModeW = Scaled(170.0f);
     }
-    const float fLabelsAboveH = s_bQuickLabelsAbove ? Scaled(22.0f) : 0.0f;
+    const float fLabelsAboveH = s_bQuickLabelsAbove ? MenuSize(22.0f, 32.0f) : 0.0f;
     const float fStripH = SDL_clamp(fBottom - fTop - Scaled(22.0f) - fLabelsAboveH - fControlsH - Scaled(30.0f) - fCardsH - Scaled(16.0f) - fStartH,
         Scaled(120.0f), Scaled(220.0f));
     float y = fTop;
@@ -1249,7 +1225,7 @@ void DrawQuickPlay(const ImVec2 &Origin, const ImVec2 &Area, float fMargin, floa
 
     // The difficulty, the loadout's slot and the gamemode on one row, and where
     // the mission sits.
-    float x = DrawSegments(pDraw, QUICK_DIFFICULTY, "DIFFICULTY", s_Difficulties, IM_ARRAYSIZE(s_Difficulties), &s_iDifficulty, ImVec2(fLeft, y),
+    float x = DrawSegments(pDraw, Segments, QUICK_DIFFICULTY, "DIFFICULTY", s_Difficulties, IM_ARRAYSIZE(s_Difficulties), &s_iDifficulty, ImVec2(fLeft, y),
         fControlsH, bLive);
     if (s_iDifficulty != S.lLastDifficulty) {
         S.lLastDifficulty = s_iDifficulty;
@@ -1259,8 +1235,8 @@ void DrawQuickPlay(const ImVec2 &Origin, const ImVec2 &Area, float fMargin, floa
     {
         // At the right of the row.
         int32 lSlot = S.lLoadoutSlot;
-        const float fSlotW = SegmentsWidth("LOADOUT SLOT", s_apszSlots, LOADOUT_SLOTS);
-        DrawSegments(pDraw, QUICK_SLOT, "LOADOUT SLOT", s_apszSlots, LOADOUT_SLOTS, &lSlot, ImVec2(SDL_max(fRight - fSlotW, x + Scaled(44.0f)), y),
+        const float fSlotW = Segments.GroupWidth("LOADOUT SLOT", s_apszSlots, LOADOUT_SLOTS);
+        DrawSegments(pDraw, Segments, QUICK_SLOT, "LOADOUT SLOT", s_apszSlots, LOADOUT_SLOTS, &lSlot, ImVec2(SDL_max(fRight - fSlotW, x + fControlGap), y),
             fControlsH, bLive);
         if (lSlot != S.lLoadoutSlot)
             SetLoadoutSlot(lSlot);
@@ -1283,7 +1259,7 @@ void DrawQuickPlay(const ImVec2 &Origin, const ImVec2 &Area, float fMargin, floa
         const ImVec2 Max(fRight, y + fCardH * 2.0f + fGap);
         pDraw->AddRect(Min, Max, COLOR_TRACK, 0.0f, 0, Scaled(1.6f));
         const char *pszFixed = "This mission has a fixed loadout.";
-        const float fSize = Scaled(18.0f);
+        const float fSize = MenuSize(18.0f, 26.0f);
         const ImVec2 Size = TextSize(BodyFont(), fSize, pszFixed);
         TextAt(pDraw, BodyFont(), fSize, ImVec2((Min.x + Max.x - Size.x) * 0.5f, (Min.y + Max.y - Size.y) * 0.5f), COLOR_MUTED, pszFixed);
     }
@@ -1359,7 +1335,7 @@ void DrawQuickPlay(const ImVec2 &Origin, const ImVec2 &Area, float fMargin, floa
         pDraw->AddRectFilled(Min, Max, bCan ? COLOR_TEXT : COLOR_TRACK);
         QuickFront(pDraw);
         const char *pszStart = "START MISSION";
-        const float fSize = Scaled(19.0f);
+        const float fSize = MenuSize(19.0f, 28.0f);
         const float fTrack = Scaled(3.2f);
         const float w = TrackedTextWidth(fSize, pszStart, fTrack);
         const float fCentreY = (Min.y + Max.y) * 0.5f;
@@ -1367,7 +1343,8 @@ void DrawQuickPlay(const ImVec2 &Origin, const ImVec2 &Area, float fMargin, floa
     }
 
     if (!bLive) {
-        DrawQuickPanel(pDraw, Origin, Area, fLeft, fRight, fTop, fBottom);
+        // Leave room for four rows of upgrades below the weapon choices.
+        DrawQuickPanel(pDraw, Origin, Area, fLeft, fRight, s_Page.bPhoneMenu ? Origin.y + Scaled(28.0f) : fTop, fBottom);
         QuickFinishLayers(pDraw, true);
         return;
     }

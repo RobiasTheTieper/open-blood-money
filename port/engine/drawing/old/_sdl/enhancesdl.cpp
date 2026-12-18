@@ -2,6 +2,9 @@
 #include "engine/drawing/old/_sdl/rendermathsdl.h"
 #include "engine/drawing/old/_sdl/shaderssdl.h"
 #include "engine/system/_sdl/settingssdl.h"
+#if defined(SDL_PLATFORM_IOS)
+#include "engine/drawing/old/_sdl/fxaametal.h"
+#endif
 
 enum EEnhanceProgramSDL {
     ENHANCE_OCCLUSION = 0,
@@ -45,6 +48,8 @@ struct SEnhanceGpuSDL {
     SDL_GPUGraphicsPipeline *apPipelines[ENHANCE_PROGRAM_COUNT];
     SDL_GPUTexture *apTextures[ENHANCE_TEXTURE_COUNT];
     SDL_GPUSampler *pSampler;
+    SDL_GPUGraphicsPipeline *pPresent;
+    bool bFxaaPending;
     uint32 lViewWidth;
     uint32 lViewHeight;
     bool bOpen;
@@ -54,6 +59,8 @@ struct SEnhanceGpuSDL {
 struct SEnhancePassSDL {
     SEnhanceUniformsSDL Uniforms;
     SDL_Rect Scissor;
+    const SDrawListSDL *pList;
+    uint32 lEnd;
 };
 
 static SEnhanceGpuSDL s_Enhance;
@@ -120,6 +127,8 @@ void EnhanceClose(SDL_GPUDevice *pDevice)
         if (s_Enhance.apTextures[i])
             SDL_ReleaseGPUTexture(pDevice, s_Enhance.apTextures[i]);
     }
+    if (s_Enhance.pPresent)
+        SDL_ReleaseGPUGraphicsPipeline(pDevice, s_Enhance.pPresent);
     if (s_Enhance.pSampler)
         SDL_ReleaseGPUSampler(pDevice, s_Enhance.pSampler);
     SDL_zero(s_Enhance);
@@ -163,11 +172,22 @@ static bool EnhanceOpen(SGpuSDL *pGpu)
             break;
         }
         s_Enhance.apVertex[i] = ShaderCreateSDL(pDevice, pBlob, SDL_GPU_SHADERSTAGE_VERTEX);
-        s_Enhance.apFragment[i] = ShaderCreateSDL(pDevice, pBlob, SDL_GPU_SHADERSTAGE_FRAGMENT);
+#if defined(SDL_PLATFORM_IOS)
+        if (i == ENHANCE_FXAA && (SDL_GetGPUShaderFormats(pDevice) & SDL_GPU_SHADERFORMAT_MSL)) {
+            SShaderBlobSDL Variant = *pBlob;
+            Variant.pszFragmentMSL = s_szQuadFxaa;
+            s_Enhance.apFragment[i] = ShaderCreateSDL(pDevice, &Variant, SDL_GPU_SHADERSTAGE_FRAGMENT);
+            if (!s_Enhance.apFragment[i])
+                SDL_Log("FXAA quad shader: %s", SDL_GetError());
+        }
+#endif
+        if (!s_Enhance.apFragment[i])
+            s_Enhance.apFragment[i] = ShaderCreateSDL(pDevice, pBlob, SDL_GPU_SHADERSTAGE_FRAGMENT);
         bReady = s_Enhance.apVertex[i] && s_Enhance.apFragment[i];
         if (bReady) {
             bool bApply = i == ENHANCE_APPLY;
-            uint8 lMask = bApply || i == ENHANCE_FXAA ? COLOR_WRITE_RGB : COLOR_WRITE_ALL;
+            // FXAA and gamma both return the centre pixel's original alpha.
+            uint8 lMask = bApply ? COLOR_WRITE_RGB : COLOR_WRITE_ALL;
             // The occlusion and its blur draw into the half-size occlusion texture.
             const bool bOcclusion = i == ENHANCE_OCCLUSION || i == ENHANCE_BLUR;
             s_Enhance.apPipelines[i] = CreatePipeline(pDevice, s_Enhance.apVertex[i], s_Enhance.apFragment[i],
@@ -196,6 +216,11 @@ static bool EnhanceOpen(SGpuSDL *pGpu)
         s_Enhance.bFailed = true;
         return false;
     }
+#if defined(SDL_PLATFORM_IOS)
+    if (pGpu->bSwapchain)
+        s_Enhance.pPresent = CreatePipeline(pDevice, s_Enhance.apVertex[ENHANCE_FXAA], s_Enhance.apFragment[ENHANCE_FXAA],
+            pGpu->SwapchainFormat, false, COLOR_WRITE_ALL);
+#endif
     s_Enhance.bOpen = true;
     return true;
 }
@@ -239,17 +264,17 @@ static SEnhancePassSDL *NewPass(const uint32 *pViewport)
 }
 
 // bHalf: the target is half-size (the occlusion), and so is the scissor.
-static void Draw(SDL_GPUCommandBuffer *pCommands, EEnhanceProgramSDL eProgram, SDL_GPUTexture *pTarget, SDL_GPUTexture *pSource,
-    const SEnhancePassSDL *pPass, bool bHalf = false)
+static bool Draw(SDL_GPUCommandBuffer *pCommands, EEnhanceProgramSDL eProgram, SDL_GPUTexture *pTarget, SDL_GPUTexture *pSource,
+    const SEnhancePassSDL *pPass, bool bHalf = false, bool bReplace = false, SDL_GPUGraphicsPipeline *pPipeline = 0)
 {
     SDL_GPUColorTargetInfo Color;
     SDL_zero(Color);
     Color.texture = pTarget;
-    Color.load_op = SDL_GPU_LOADOP_LOAD;
+    Color.load_op = bReplace ? SDL_GPU_LOADOP_DONT_CARE : SDL_GPU_LOADOP_LOAD;
     Color.store_op = SDL_GPU_STOREOP_STORE;
     SDL_GPURenderPass *pRenderPass = SDL_BeginGPURenderPass(pCommands, &Color, 1, 0);
     if (!pRenderPass)
-        return;
+        return false;
     SDL_Rect Scissor = pPass->Scissor;
     if (bHalf) {
         Scissor.w = (Scissor.x + Scissor.w + 1) / 2 - Scissor.x / 2;
@@ -258,7 +283,7 @@ static void Draw(SDL_GPUCommandBuffer *pCommands, EEnhanceProgramSDL eProgram, S
         Scissor.y /= 2;
     }
     SDL_SetGPUScissor(pRenderPass, &Scissor);
-    SDL_BindGPUGraphicsPipeline(pRenderPass, s_Enhance.apPipelines[eProgram]);
+    SDL_BindGPUGraphicsPipeline(pRenderPass, pPipeline ? pPipeline : s_Enhance.apPipelines[eProgram]);
     SDL_PushGPUFragmentUniformData(pCommands, 0, &pPass->Uniforms, sizeof(pPass->Uniforms));
     SDL_GPUTextureSamplerBinding Samplers[ENHANCE_SAMPLERS];
     Samplers[0].texture = pSource;
@@ -270,6 +295,7 @@ static void Draw(SDL_GPUCommandBuffer *pCommands, EEnhanceProgramSDL eProgram, S
     SDL_BindGPUFragmentSamplers(pRenderPass, 0, Samplers, ENHANCE_SAMPLERS);
     SDL_DrawGPUPrimitives(pRenderPass, 3, 1, 0, 0);
     SDL_EndGPURenderPass(pRenderPass);
+    return true;
 }
 
 static void RunOcclusion(void *pData, SDL_GPUCommandBuffer *pCommands)
@@ -289,12 +315,20 @@ static void RunOcclusion(void *pData, SDL_GPUCommandBuffer *pCommands)
     Draw(pCommands, ENHANCE_APPLY, pColor, pAo, pPass);
 }
 
-// Copies the picture to the scratch texture and draws a program reading it
-// back into the picture.
 static void Refilter(SDL_GPUCommandBuffer *pCommands, EEnhanceProgramSDL eProgram, const SEnhancePassSDL *pPass)
 {
     SDL_GPUTexture *pColor = s_Enhance.pGpu->pColorTarget;
     SDL_GPUTexture *pCopy = s_Enhance.apTextures[ENHANCE_TEXTURE_COLOR];
+    // A full view can become the new picture directly. A partial view must
+    // keep the pixels outside its scissor, including any earlier views.
+    const SDL_Rect &Rect = pPass->Scissor;
+    if (Rect.x == 0 && Rect.y == 0 && Rect.w == static_cast<int>(GpuView().lWidth) && Rect.h == static_cast<int>(GpuView().lHeight)) {
+        if (Draw(pCommands, eProgram, pCopy, pColor, pPass, false, true)) {
+            s_Enhance.pGpu->pColorTarget = pCopy;
+            s_Enhance.apTextures[ENHANCE_TEXTURE_COLOR] = pColor;
+        }
+        return;
+    }
     SDL_GPUCopyPass *pCopyPass = SDL_BeginGPUCopyPass(pCommands);
     SDL_GPUTextureLocation Source;
     SDL_zero(Source);
@@ -309,7 +343,45 @@ static void Refilter(SDL_GPUCommandBuffer *pCommands, EEnhanceProgramSDL eProgra
 
 static void RunFxaa(void *pData, SDL_GPUCommandBuffer *pCommands)
 {
-    Refilter(pCommands, ENHANCE_FXAA, static_cast<SEnhancePassSDL *>(pData));
+    SEnhancePassSDL *pPass = static_cast<SEnhancePassSDL *>(pData);
+    const SDL_Rect &Rect = pPass->Scissor;
+    // A native-sized view ending the draw list needs no intermediate FXAA
+    // image. Game HUD geometry, partial views and gamma must stay in order.
+    if (s_Enhance.pPresent && pPass->lEnd == pPass->pList->lNrCalls && Settings().lBrightness == BRIGHTNESS_DEFAULT &&
+        !Rect.x && !Rect.y && Rect.w == static_cast<int>(GpuView().lWidth) && Rect.h == static_cast<int>(GpuView().lHeight)) {
+        s_Enhance.bFxaaPending = true;
+        return;
+    }
+    Refilter(pCommands, ENHANCE_FXAA, pPass);
+}
+
+static SEnhancePassSDL FullView()
+{
+    SEnhancePassSDL Pass;
+    SDL_zero(Pass);
+    Pass.Scissor.w = static_cast<int>(GpuView().lWidth);
+    Pass.Scissor.h = static_cast<int>(GpuView().lHeight);
+    SetTarget(&Pass.Uniforms);
+    return Pass;
+}
+
+bool EnhancePresentFxaa(SGpuSDL *pGpu, SDL_GPUTexture *pDestination)
+{
+    if (!s_Enhance.bFxaaPending)
+        return false;
+    const SEnhancePassSDL Pass = FullView();
+    return Draw(pGpu->pCommands, ENHANCE_FXAA, pDestination, pGpu->pColorTarget, &Pass, false, true, s_Enhance.pPresent);
+}
+
+void EnhanceResolveFxaa(SGpuSDL *pGpu, bool bDiscard)
+{
+    if (!s_Enhance.bFxaaPending)
+        return;
+    s_Enhance.bFxaaPending = false;
+    if (!bDiscard) {
+        const SEnhancePassSDL Pass = FullView();
+        Refilter(pGpu->pCommands, ENHANCE_FXAA, &Pass);
+    }
 }
 
 void EnhanceBeforePostFilter(SDrawListSDL *pList, const float *pCameraToClip, float fFogScale, float fFogAdd, const uint32 *pViewport)
@@ -338,8 +410,11 @@ void EnhanceAfterPostFilter(SDrawListSDL *pList, const uint32 *pViewport)
     if (Settings().lAntiAliasing != ANTI_ALIASING_FXAA || !EnhanceOpen(pList->pGpu))
         return;
     SEnhancePassSDL *pPass = NewPass(pViewport);
-    if (pPass)
+    if (pPass) {
         DrawListAddPass(pList, RunFxaa, pPass, pList->pGpu->pColorTarget, false);
+        pPass->pList = pList;
+        pPass->lEnd = pList->lNrCalls;
+    }
 }
 
 void EnhanceFinishFrame(SGpuSDL *pGpu)
@@ -347,12 +422,7 @@ void EnhanceFinishFrame(SGpuSDL *pGpu)
     const int32 lBrightness = Settings().lBrightness;
     if (lBrightness == BRIGHTNESS_DEFAULT || !pGpu->pCommands || !EnhanceOpen(pGpu))
         return;
-    SEnhancePassSDL Pass;
-    SDL_zero(Pass);
-    const SGpuViewSDL &View = GpuView();
-    Pass.Scissor.w = static_cast<int>(View.lWidth);
-    Pass.Scissor.h = static_cast<int>(View.lHeight);
-    SetTarget(&Pass.Uniforms);
+    SEnhancePassSDL Pass = FullView();
     // Gamma g brightens with out = in ^ (1 / g).
     Pass.Uniforms.Grade[0] = static_cast<float>(BRIGHTNESS_DEFAULT) / static_cast<float>(lBrightness);
     Refilter(pGpu->pCommands, ENHANCE_GAMMA, &Pass);

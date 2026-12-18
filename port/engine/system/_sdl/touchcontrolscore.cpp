@@ -611,6 +611,16 @@ static void ApplyVcpCustomisation()
         B.fAlpha *= fOpacity;
         B.fX += S.touchOffset[i][0] * V.fWidth;
         B.fY += S.touchOffset[i][1] * V.fHeight;
+        // The radar uses the safe HUD rectangle, while the fire button is
+        // anchored to the control canvas. Keep the default hit box clear
+        // of the radar on either hand, including after resizing the button.
+        const STouchContextSDL &C = s_Touch.Context;
+        if (IsTouchFireButton(B.eId) && !C.bCompassVisible && !C.bHideout && C.afMinimap[2] > 0.0f &&
+            !S.touchOffset[i][0] && !S.touchOffset[i][1] && B.fX + B.fW > C.afMinimap[0] &&
+            B.fX - B.fW < C.afMinimap[0] + C.afMinimap[2]) {
+            const float bottom = C.afMinimap[1] + C.afMinimap[3];
+            B.fY = SDL_max(B.fY, bottom + B.fH + V.fHeight * 0.02f);
+        }
     }
     ClampButtonsToSafeArea(V.fSafeLeft, V.fSafeTop, V.fWidth - V.fSafeRight, V.fHeight - V.fSafeBottom);
 }
@@ -942,6 +952,8 @@ static void ComputeLayout()
         const float fPillW = 72.0f * u;
         const float fRightColX = fRight - fPillW;
         SetPillButton(TOUCH_BTN_MAP_CLOSE, fRightColX, fTopY, fPillW, fPillH, 0.96f, "CLOSE", true);
+        if (C.bDirectMenu)
+            break;
         SetPillButton(TOUCH_BTN_MAP_LEGEND, fRightColX, fTopY + fPillH + fGap, fPillW, fPillH, 0.90f, "LEGEND");
         SetPillButton(TOUCH_BTN_MAP_LIST, fRightColX, fTopY + (fPillH + fGap) * 2.0f, fPillW, fPillH, 0.90f, "AREAS");
 
@@ -961,6 +973,9 @@ static void ComputeLayout()
     }
 
     case TOUCH_MODE_MENU: {
+        // The pause and ICA screens have tappable rows and their own Back.
+        if (C.bDirectMenu)
+            break;
         // Compact bottom-right primary actions + compact bottom-left D-pad for
         // menus, sliders, and PS2-mode screens without covering centered text.
         const float fPillH = 32.0f * u;
@@ -2254,7 +2269,8 @@ void TouchControlsCoreStepFrame(const STouchViewportSDL &Viewport, const STouchC
         fMapZoom = 1.0f;
     else if (IsButtonHeldByFinger(TOUCH_BTN_MAP_ZOOM_OUT))
         fMapZoom = -1.0f;
-    s_Touch.fLatchedMapZoom = fMapZoom;
+    // Stick up (negative Y) moves the map camera closer.
+    s_Touch.fLatchedMapZoom = -fMapZoom;
     if (Context.eMode == TOUCH_MODE_MAP)
         s_Touch.fPinchZoomAccum = 0.0f;
 
@@ -2408,6 +2424,12 @@ bool TouchControlsCoreFingerDown(SDL_FingerID FingerId, float fX, float fY, uint
         return true;
 
     case TOUCH_MODE_MAP:
+        if (s_Touch.Context.bDirectMenu) {
+            pF->eRole = FINGER_ROLE_MENU_TOUCH;
+            SpawnRipple(fX, fY);
+            return true;
+        }
+        [[fallthrough]];
     case TOUCH_MODE_NEWSPAPER:
         if (!FindFingerByRole(FINGER_ROLE_LOOK)) {
             pF->eRole = FINGER_ROLE_LOOK;

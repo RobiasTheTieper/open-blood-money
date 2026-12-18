@@ -68,7 +68,7 @@
       "ZGameData::GetIcon": {
         "port": "port/engine/enginedata/_sdl/gamedataoverridesdl.cpp",
         "source_hash": "eff042d1fbbfc244",
-        "port_hash": "8133ae4c7e21cb20"
+        "port_hash": "f453ecb63af4fede"
       },
       "ZGameData::ZStringToUpper": {
         "port": "port/engine/zstdlib/_sdl/zstringoverridesdl.cpp",
@@ -656,12 +656,12 @@
       "CIngameMap::FrameUpdate": {
         "port": "port/hitman3/gui/_sdl/ingamemapoverridesdl.cpp",
         "source_hash": "560f8a0d2cf40e53",
-        "port_hash": "2d3b30800e1d50b7"
+        "port_hash": "2cc5fd2d5d04f1ff"
       },
       "CIngameMap::UpdateMapPosition": {
         "port": "port/hitman3/gui/_sdl/ingamemapoverridesdl.cpp",
         "source_hash": "f3f74b26e10c6a0e",
-        "port_hash": "7fc826ea460a5ee9"
+        "port_hash": "50cbe86ce0a9e972"
       },
       "CIngameMap::UpdateIconPositions": {
         "port": "port/hitman3/gui/_sdl/ingamemapoverridesdl.cpp",
@@ -671,7 +671,7 @@
       "CMapIconDraw::DrawText": {
         "port": "port/hitman3/gui/_sdl/ingamemapoverridesdl.cpp",
         "source_hash": "a6fcd708b19b8644",
-        "port_hash": "4dd432673493b8e4"
+        "port_hash": "59abcf13852d23e6"
       }
     },
     "src/hitman3/camera/hm3camerabase.cpp": {
@@ -873,7 +873,7 @@
         "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",
         "source_hash": "eb0978692a1088cd",
         "port_name": "PortHM3Objectives::PortSetup",
-        "port_hash": "e9c6262bf8498e89"
+        "port_hash": "17f59e4e60802119"
       },
       "ZHM3ObjectivesBrief::Setup": {
         "port": "port/hitman3/gui/_sdl/menulayoutoverridesdl.cpp",

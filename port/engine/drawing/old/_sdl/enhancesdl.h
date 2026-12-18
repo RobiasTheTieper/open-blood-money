@@ -34,6 +34,11 @@ void EnhanceAfterPostFilter(SDrawListSDL *pList, const uint32 *pViewport);
 // the frame's command buffer before it is presented.
 void EnhanceFinishFrame(SGpuSDL *pGpu);
 
+// Full-view FXAA can draw directly to the drawable. Keep the unfiltered
+// source until a capture, fade or the next frame needs the picture.
+bool EnhancePresentFxaa(SGpuSDL *pGpu, SDL_GPUTexture *pDestination);
+void EnhanceResolveFxaa(SGpuSDL *pGpu, bool bDiscard);
+
 void EnhanceClose(SDL_GPUDevice *pDevice);
 
 #endif

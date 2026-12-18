@@ -226,8 +226,18 @@ float3 SafeNormalize(float3 v)
     return v * rsqrt(max(dot(v, v), 1e-12));
 }
 
+// PcMaterialOpaqueVariant selects these only for textured Standard draws
+// without alpha testing, parallax, detail, blending, rim or illumination.
+#if defined(BUMP_SPECULAR) || defined(BUMP_SPECULAR_REFLECTION)
+#define NO_ALPHA_TEST
+#define FIXED_BUMP_SPECULAR
+#endif
+
 bool AlphaPasses(float Alpha)
 {
+#ifdef NO_ALPHA_TEST
+    return true;
+#else
     float Reference = AlphaTest.y;
     if (AlphaTest.x == 2.0)
         return Alpha < Reference;
@@ -242,17 +252,18 @@ bool AlphaPasses(float Alpha)
     if (AlphaTest.x == 7.0)
         return abs(Alpha - Reference) >= 0.5 / 255.0;
     return true;
+#endif
 }
 
 // Common.fx CalculateBumpNormalPS: x and y of the normal map (the port
 // decodes the PC's .ag to .rg) times v4BumpScale, plus the detail map's, and
 // z rebuilt.
-float3 BumpNormal(float2 UV)
+float3 BumpNormal(float2 UV, bool bBump, bool bDetail)
 {
-    if (Switches.x == 0.0)
+    if (!bBump)
         return float3(0.0, 0.0, 1.0);
     float2 Bump = (NormalMap.Sample(NormalMapSampler, UV).rg * NORMAL_SCALE - NORMAL_BIAS) * BumpScale.xy;
-    if (Switches2.y != 0.0)
+    if (bDetail)
         Bump += (NormalDetail.Sample(NormalDetailSampler, UV * ParallaxTerms.xy).rg * NORMAL_SCALE - NORMAL_BIAS) * BumpScale.zw;
     return float3(Bump, sqrt(saturate(1.0 - dot(Bump, Bump))));
 }
@@ -295,10 +306,42 @@ float4 Finish(float3 Color, float3 Added, float Alpha, float FogAmount, bool bBl
 
 float4 PSPcMaterial(VSOutput Input) : SV_Target0
 {
+#ifdef NO_ALPHA_TEST
+    // DrawListSubmit selects this Metal variant only for opaque Standard
+    // materials. Keep the glass, glow and mirror paths out of that pipeline.
+    const float fTechnique = TECH_STANDARD;
+#else
+    float fTechnique = TechniquePS.x;
     // Glass.fx and GlassSurface.fx RefractionMask: alpha 1 in the frame copy
     // where a refracting surface is (only alpha is written).
-    if (TechniquePS.x >= TECH_REFRACTION_MASK)
+    if (fTechnique >= TECH_REFRACTION_MASK)
         return float4(0.0, 0.0, 0.0, 1.0);
+    // Glow without reflection never needs the tangent frame, normal map,
+    // or specular calculation.
+    if (fTechnique == TECH_GLOW && Switches.z == 0.0) {
+        float4 Base = Modulate.x != 0.0 ? Diffuse.Sample(DiffuseSampler, Input.UV) : float4(1.0, 1.0, 1.0, 1.0);
+        float Opacity = Modulate.x != 0.0 ? Base.a * Input.Color.a * GS_COLOR_SCALE * GS_COLOR_SCALE : Input.Color.a * GS_COLOR_SCALE;
+        Opacity = saturate(Opacity) * Input.Fade;
+        if (!AlphaPasses(Opacity))
+            discard;
+        return Finish(Input.Color.rgb * GS_COLOR_SCALE * Base.rgb, float3(0.0, 0.0, 0.0), Opacity, Input.Fog * FogColor.a, Switches2.z != 0.0);
+    }
+#endif
+#ifdef FIXED_BUMP_SPECULAR
+#ifdef BUMP_SPECULAR_REFLECTION
+    const float4 Features = float4(1, 1, 1, 0);
+#else
+    const float4 Features = float4(1, 1, 0, 0);
+#endif
+    const float3 Extras = float3(0, 0, 0);
+    const bool bTextured = true;
+    const bool bRim = false;
+#else
+    float4 Features = Switches;
+    float3 Extras = Switches2.xyz;
+    bool bTextured = Modulate.x != 0.0;
+    bool bRim = fmod(Terms.w, 2.0) != 0.0;
+#endif
     float3 Tangent = Input.Tangent;
     float3 Binormal = Input.Binormal;
     float3 Normal = Input.Normal;
@@ -329,17 +372,24 @@ float4 PSPcMaterial(VSOutput Input) : SV_Target0
     // Common.fx CalculateTangentSpace and the tangent-space eye vector.
     float3 EyeTangent = SafeNormalize(float3(dot(Tangent, Input.EyeDir), dot(Binormal, Input.EyeDir), dot(Normal, Input.EyeDir)));
     float2 UV = Input.UV;
-    float fTechnique = TechniquePS.x;
     // CalculateTexCoordsPS: the parallax offset, eye.xy times the height
     // scaled and biased, times the vertex's 4 / vParallax.
-    if (Switches2.x != 0.0 && fTechnique == TECH_STANDARD)
+    if (Extras.x != 0.0 && fTechnique == TECH_STANDARD)
         UV += EyeTangent.xy * (Parallax.Sample(ParallaxSampler, UV).r * ParallaxTerms.z - ParallaxTerms.w) * Terms.x;
-    float3 Bump = BumpNormal(UV);
+    float4 Texel = Diffuse.Sample(DiffuseSampler, UV);
+    if (!bTextured)
+        Texel = float4(1.0, 1.0, 1.0, 1.0);
+    float Alpha = Texel.a * Input.Color.a * GS_COLOR_SCALE * GS_COLOR_SCALE;
+    if (!bTextured)
+        Alpha = Input.Color.a * GS_COLOR_SCALE;
+    Alpha = saturate(Alpha);
+    // The Standard pass and its inverse depth-write pass need the same
+    // diffuse alpha. Reject the other half before fetching material maps.
+    if (fTechnique == TECH_STANDARD && !AlphaPasses(Alpha * Input.Fade))
+        discard;
+    float3 Bump = BumpNormal(UV, Features.x != 0.0, Extras.y != 0.0);
     float3 BumpRaw = Tangent * Bump.x + Binormal * Bump.y + Normal * Bump.z;
     float3 BumpWorld = dot(BumpRaw, BumpRaw) > 1e-12 ? SafeNormalize(BumpRaw) : SafeNormalize(Normal);
-    float4 Texel = Diffuse.Sample(DiffuseSampler, UV);
-    if (Modulate.x == 0.0)
-        Texel = float4(1.0, 1.0, 1.0, 1.0);
     float3 Tint = Input.Color.rgb * GS_COLOR_SCALE;
     float3 VertexColor = Input.RawColor.rgb * GS_COLOR_SCALE;
     float3 DiffuseColor = Input.MatColor.rgb;
@@ -350,16 +400,16 @@ float4 PSPcMaterial(VSOutput Input) : SV_Target0
     float3 StreamAmbient = Input.Ambient * GS_COLOR_SCALE * VertexColor;
     float3 StreamLight = Input.LightColor * GS_COLOR_SCALE * VertexColor;
     float FogAmount = Input.Fog * FogColor.a;
-    float Alpha = Texel.a * Input.Color.a * GS_COLOR_SCALE * GS_COLOR_SCALE;
-    if (Modulate.x == 0.0)
-        Alpha = Input.Color.a * GS_COLOR_SCALE;
-    Alpha = saturate(Alpha);
-    bool bBlended = Switches2.z != 0.0;
+    bool bBlended = Extras.z != 0.0;
     float2 ScreenCoords = Input.Position.xy * TechniquePS.zw;
     float3 LightUnit = SafeNormalize(Input.LightDir);
     float3 Half = SafeNormalize(LightUnit + SafeNormalize(Input.EyeDir));
-    float3 SpecMask = SpecularMask.Sample(SpecularMaskSampler, UV).rgb;
-    float fSpecular = SafePow(saturate(dot(BumpWorld, Half)), SpecularColor.w) * Switches2.w;
+    float3 SpecMask = float3(0.0, 0.0, 0.0);
+    float fSpecular = 0.0;
+    if (Features.y != 0.0) {
+        SpecMask = SpecularMask.Sample(SpecularMaskSampler, UV).rgb;
+        fSpecular = SafePow(saturate(dot(BumpWorld, Half)), SpecularColor.w) * Switches2.w;
+    }
 
     // Glow20.fx: unlit, the vertex colour times v4DiffuseColor times the
     // texture, its alpha faded (Ambient_PS10); its Reflection pass adds the
@@ -369,7 +419,7 @@ float4 PSPcMaterial(VSOutput Input) : SV_Target0
         if (!AlphaPasses(Alpha))
             discard;
         float3 Added = float3(0.0, 0.0, 0.0);
-        if (Switches.z != 0.0) {
+        if (Features.z != 0.0) {
             float3 Cube = Environment.Sample(EnvironmentSampler, reflect(-Input.EyeDir, BumpWorld)).rgb;
             float3 Mask = ReflectionMask.Sample(ReflectionMaskSampler, UV).rgb;
             float FallOffU = 1.0 - saturate(EyeTangent.z);
@@ -387,7 +437,7 @@ float4 PSPcMaterial(VSOutput Input) : SV_Target0
         float3 EyeUnit = SafeNormalize(Input.EyeDir);
         if (fTechnique == TECH_GLASS) {
             float3 Lit = saturate(dot(LightUnit, BumpWorld)) * StreamLight * DiffuseColor * Texel.rgb;
-            if (Switches.y != 0.0)
+            if (Features.y != 0.0)
                 Color += fSpecular * StreamLight * SpecularColor.rgb * SpecMask;
             if (Fresnel.w != 0.0) {
                 float3 RefractMask = TechniqueMap.Sample(TechniqueMapSampler, UV).rgb;
@@ -397,13 +447,13 @@ float4 PSPcMaterial(VSOutput Input) : SV_Target0
             // GlassSurface.fx: the specular in v4SpecularColor alone (no light
             // colour), plus the refracted frame (Reflection2D, the planar
             // reflection, is not drawn: no shipped GlassSurface enables it).
-            if (Switches.y != 0.0)
+            if (Features.y != 0.0)
                 Color += 2.0 * fSpecular * SpecularColor.rgb * SpecMask;
             if (Fresnel.w != 0.0)
                 Color += RefractedFrame(ScreenCoords, Bump) * Refraction.rgb;
         }
         float3 Added = float3(0.0, 0.0, 0.0);
-        if (Switches.z != 0.0) {
+        if (Features.z != 0.0) {
             float3 Cube = Environment.Sample(EnvironmentSampler, reflect(-Input.EyeDir, BumpWorld)).rgb;
             float3 Mask = ReflectionMask.Sample(ReflectionMaskSampler, UV).rgb;
             float FallOffU = 1.0 - saturate(EyeTangent.z);
@@ -441,7 +491,7 @@ float4 PSPcMaterial(VSOutput Input) : SV_Target0
             Source = float3(0.0, 0.0, 0.0);
             fKeep = 1.0;
         }
-        if (Switches.y != 0.0)
+        if (Features.y != 0.0)
             Source += fSpecular * StreamLight * SpecularColor.rgb * SpecMask;
         // The fog over the whole mix: the reflection keeps fKeep of the
         // frame less the fog's share.
@@ -469,11 +519,11 @@ float4 PSPcMaterial(VSOutput Input) : SV_Target0
     // the specular term (OUT.Specular = v4LightCol * v4SpecularColor, without
     // v4DiffuseColor), doubled (the doubling is in the units).
     float3 Color = (Ambient + saturate(dot(Input.LightDir, BumpWorld)) * LightColor) * Texel.rgb;
-    if (Switches.y != 0.0)
+    if (Features.y != 0.0)
         Color += fSpecular * StreamLight * SpecularColor.rgb * SpecMask;
     // Cloth20.fx AmbientHQ_PS20: view/light dependent rim lighting for static
     // and rigid SkinCloth meshes (doubled to match Color's post-*2 units).
-    if (fmod(Terms.w, 2.0) != 0.0) {
+    if (bRim) {
         float3 EyeUnit = SafeNormalize(Input.EyeDir);
         float fCosViewNormal = dot(BumpWorld, EyeUnit);
         float fSinViewNormal = saturate(1.0 - fCosViewNormal * fCosViewNormal);
@@ -482,8 +532,6 @@ float4 PSPcMaterial(VSOutput Input) : SV_Target0
     }
     // Standard20.fx's Ambient alpha carries CalculateAlphaFade too.
     Alpha *= Input.Fade;
-    if (!AlphaPasses(Alpha))
-        discard;
 
     // Reflection_PS20, added (One, One; black fog): the cube map in the
     // direction reflect(-eye, bump normal), times the mask, the fall-off at
@@ -492,7 +540,7 @@ float4 PSPcMaterial(VSOutput Input) : SV_Target0
     // the Ambient pass's scale, as Reflection_VS20 computes it from the
     // D3DCOLORs.
     float3 Added = float3(0.0, 0.0, 0.0);
-    if (Switches.z != 0.0) {
+    if (Features.z != 0.0) {
         float3 Reflected = reflect(-Input.EyeDir, BumpWorld);
         float3 Cube = Environment.Sample(EnvironmentSampler, Reflected).rgb;
         float3 Mask = ReflectionMask.Sample(ReflectionMaskSampler, UV).rgb;
@@ -505,7 +553,7 @@ float4 PSPcMaterial(VSOutput Input) : SV_Target0
     // illumination map, vertex colour and v4IlluminationColor, with alpha
     // cBase.a * cIllum.a * IN.vVertexCol.a * v4Opacity.a (Alpha carries
     // cBase.a * IN.vVertexCol.a * v4Opacity.a * Input.Fade).
-    if (Switches.w != 0.0) {
+    if (Features.w != 0.0) {
         float4 Glow = Illumination.Sample(IlluminationSampler, UV);
         float GlowAlpha = Alpha * Glow.a;
         Added += Texel.rgb * Glow.rgb * VertexColor * IlluminationColor.rgb * GlowAlpha;
@@ -590,7 +638,7 @@ float4 PSPcSkin(VSSkinOutput Input) : SV_Target0
         Tangent = float3(0.0, 0.0, 0.0);
         Binormal = float3(0.0, 0.0, 0.0);
     }
-    float3 Bump = BumpNormal(UV);
+    float3 Bump = BumpNormal(UV, Switches.x != 0.0, Switches2.y != 0.0);
     float3 BumpRaw = Tangent * Bump.x + Binormal * Bump.y + Normal * Bump.z;
     float3 BumpObject = dot(BumpRaw, BumpRaw) > 1e-12 ? SafeNormalize(BumpRaw) : Normal;
     float3 Eye = SafeNormalize(Input.EyeDir);

@@ -580,6 +580,18 @@ static void TestReprisalMapButton() {
     TouchControlsCoreFingerUp(2, 1954, 50, false, 2100);
     SampleFrame(phone, context, buttons, axes);
     CHECK(!buttons[PAD_LEFT2] && buttons[PAD_CROSS]);
+
+    // The safe HUD is inset on both sides and vertically centred. The
+    // fire button and its hit box must clear the full disc on either hand.
+    const STouchViewportSDL iphone = PhoneViewport();
+    for (int hand = 0; hand < 2; ++hand) {
+        Settings().bTouchLeftHanded = hand != 0;
+        TouchControlsCoreMapRect(&context, 59, 21, 734, 351, 1, false, hand != 0);
+        layout = LayoutFor(iphone, context);
+        const auto &fire = layout.aButtons[TOUCH_BTN_FIRE];
+        CHECK(fire.bVisible && fire.fY - fire.fH > context.afMinimap[1] + context.afMinimap[3]);
+        CHECK(fire.fY + fire.fH <= iphone.fHeight - iphone.fSafeBottom);
+    }
 }
 
 static void TestReprisalContextRules() {
@@ -1479,10 +1491,34 @@ static void TestMapPanAndPinchZoom() {
     TouchControlsCoreFingerDown(2, 500.0f, 220.0f, 132);
     TouchControlsCoreFingerMotion(2, 560.0f, 220.0f, 60.0f, 0.0f, 148);
     SampleFrame(V, C, abButtons, afAxes);
-    CHECK(afAxes[PAD_LEFTY] > 0.5f);
+    CHECK(afAxes[PAD_LEFTY] < -0.5f);
 
     TouchControlsCoreFingerUp(2, 560.0f, 220.0f, false, 164);
     TouchControlsCoreFingerUp(1, 450.0f, 220.0f, false, 164);
+
+    STouchRenderSnapshotSDL layout = LayoutFor(V, C);
+    for (int step = 0; step < 2; ++step) {
+        const auto &zoom = layout.aButtons[step ? TOUCH_BTN_MAP_ZOOM_OUT : TOUCH_BTN_MAP_ZOOM_IN];
+        CHECK(zoom.bVisible);
+        TouchControlsCoreFingerDown(3, zoom.fX, zoom.fY, 200 + 100 * step);
+        SampleFrame(V, C, abButtons, afAxes);
+        CHECK(afAxes[PAD_LEFTY] == (step ? 1.0f : -1.0f));
+        TouchControlsCoreFingerUp(3, zoom.fX, zoom.fY, false, 260 + 100 * step);
+        SampleFrame(V, C, abButtons, afAxes);
+        CHECK(afAxes[PAD_LEFTY] == 0.0f);
+    }
+
+    // The area chooser consumes row taps without panning the underlying map.
+    C.bDirectMenu = true;
+    layout = LayoutFor(V, C);
+    CHECK(layout.aButtons[TOUCH_BTN_MAP_CLOSE].bVisible);
+    CHECK(!layout.aButtons[TOUCH_BTN_MAP_ZOOM_IN].bVisible);
+    STouchMenuTapSDL tap = {};
+    TouchControlsCoreFingerDown(4, 420, 180, 400);
+    TouchControlsCoreFingerUp(4, 420, 180, false, 450);
+    SampleFrame(V, C, abButtons, afAxes, 0, 0, &tap);
+    CHECK(tap.bPending && !tap.bFocusOnly && tap.fWindowX == 420 && tap.fWindowY == 180);
+    CHECK(afAxes[PAD_RIGHTX] == 0.0f && afAxes[PAD_RIGHTY] == 0.0f);
 }
 
 static void TestActionHoldAndSlideAndMenuTap() {
@@ -1513,6 +1549,10 @@ static void TestActionHoldAndSlideAndMenuTap() {
     // Menu direct tap produces pending menu tap on finger up.
     SDL_zero(C);
     C.eMode = TOUCH_MODE_MENU;
+    C.bDirectMenu = true;
+    Snap = LayoutFor(V, C);
+    for (const auto &button : Snap.aButtons)
+        CHECK(!button.bVisible);
     STouchMenuTapSDL MenuTap;
     SDL_zero(MenuTap);
     SampleFrame(V, C, abButtons, afAxes, 0, 0, &MenuTap);

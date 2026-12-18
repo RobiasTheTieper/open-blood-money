@@ -198,6 +198,7 @@ void ZCameraViewEntrySDL::UpdateMatrices(ZOldViewBase *pViewBase, const ZCameraS
         }
     }
     float fHudLeft, fHudTop, fHudScaleX, fHudScaleY;
+    float fOffsetY = 0.0f;
     if (PortPcHudCameraScale(pCam, &fHudLeft, &fHudTop, &fHudScaleX, &fHudScaleY)) {
         // The PC version's HUD size (pchudsdl.h): the HUD camera's unit becomes
         // one window pixel, counted from the HUD area's top left.
@@ -214,13 +215,13 @@ void ZCameraViewEntrySDL::UpdateMatrices(ZOldViewBase *pViewBase, const ZCameraS
             pRow[0] = fHudScaleX * pRow[0] + fAddX * pRow[3];
             pRow[1] = fHudScaleY * pRow[1] + fAddY * pRow[3];
         }
-    } else if (PortPcMenuCameraScale(pCam, &fHudScaleX, &fHudScaleY)) {
+    } else if (PortPcMenuCameraScale(pCam, &fHudScaleX, &fHudScaleY) || PortMapCameraTransform(pCam, &fHudScaleX, &fHudScaleY, &fOffsetY)) {
         // PC-sized 2D menus: 1 menu unit = 1 square window pixel, centred about
         // the screen centre (GS_SCREEN_CENTER, GS_SCREEN_CENTER).
         const float fCx = GS_SCREEN_CENTER;
         const float fCy = GS_SCREEN_CENTER;
         const float fAddX = fCx * (1.0f - fHudScaleX) + 0.5f * fHudScaleX;
-        const float fAddY = fCy * (1.0f - fHudScaleY) + 0.5f * fHudScaleY;
+        const float fAddY = fCy * (1.0f - fHudScaleY) + 0.5f * fHudScaleY + fOffsetY;
         for (uint32 k = 0; k != 4; k++) {
             float *pRow = &m_CameraToScreen[k * 4];
             pRow[0] = fHudScaleX * pRow[0] + fAddX * pRow[3];
@@ -339,6 +340,12 @@ void ZOldViewSDL::UpdateDynamic()
 
 void ZOldViewSDL::SetCameraScissor(ZCameraViewEntrySDL *pCamera)
 {
+    // The map's masked viewport must not spill past the surround on phones.
+    if (pCamera->DrawEntry() && PortMapContentCamera(pCamera->DrawEntry()->m_pCamera)) {
+        DrawListSetScissorExact(DrawList(), pCamera->m_lScissor[0], pCamera->m_lScissor[2], pCamera->m_lScissor[1] + 1,
+            pCamera->m_lScissor[3] + 1);
+        return;
+    }
     DrawListSetScissor(DrawList(), pCamera->m_lScissor[0], pCamera->m_lScissor[2], pCamera->m_lScissor[1] + 1, pCamera->m_lScissor[3] + 1);
 }
 

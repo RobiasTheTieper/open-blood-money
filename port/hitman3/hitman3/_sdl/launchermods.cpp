@@ -145,8 +145,10 @@ void DrawModsPage(float fListBottom)
         GroupLabel("INSTALLED MODS");
         ImGui::Dummy(ImVec2(0.0f, Scaled(14.0f)));
         ImGui::SetCursorPosX(Scaled(18.0f));
-        ImGui::PushFont(0, Scaled(17.5f));
+        ImGui::PushFont(0, MenuSize(17.5f, 25.0f));
+        ImGui::PushTextWrapPos(s_Page.fRowWidth - Scaled(18.0f));
         ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(COLOR_MUTED), "No mods found. Drop .zip archives or mod folders into the mods folder.");
+        ImGui::PopTextWrapPos();
         ImGui::PopFont();
     } else {
         GroupLabel("INSTALLED MODS");
@@ -202,7 +204,23 @@ void DrawModsPage(float fListBottom)
         OpenModPage(lOpenMod);
 }
 
-void DrawModCard(const ImVec2 &Min, float fWidth)
+// A phone sidebar can wrap the category, author and status onto several lines.
+static float SidebarLine(ImDrawList *pDraw, const ImVec2 &Pos, float fWidth, const char *pszText, ImU32 lColor, float fSize, float fAdvance,
+    float fTrack = 0.0f)
+{
+    if (s_Page.bPhoneMenu) {
+        const float fPhoneSize = Scaled(fTrack ? 21.0f : 24.0f);
+        pDraw->AddText(BoldFont(), fPhoneSize, Pos, lColor, pszText, 0, fWidth);
+        return BoldFont()->CalcTextSizeA(fPhoneSize, FLT_MAX, fWidth, pszText).y + Scaled(8.0f);
+    }
+    if (fTrack)
+        TrackedTextAt(pDraw, Scaled(fSize), Pos, lColor, pszText, Scaled(fTrack), WEIGHT_BOLD);
+    else
+        StyledTextAt(pDraw, Scaled(fSize), Pos, lColor, pszText, WEIGHT_BOLD);
+    return Scaled(fAdvance);
+}
+
+float DrawModCard(const ImVec2 &Min, float fWidth)
 {
     const SModInfo *pMod = nav.lSelectedMod >= 0 ? ModManagerGet(nav.lSelectedMod) : 0;
     if (!pMod) {
@@ -212,9 +230,11 @@ void DrawModCard(const ImVec2 &Min, float fWidth)
         SDL_snprintf(szSummary, sizeof(szSummary),
             "%s\n\nMods folder:\n%s\n\nHot-reload unpacked mods in game with F6.",
             s_Page.pszHelp ? s_Page.pszHelp : "Manage Lua gameplay, HUD, and asset mods.", szFolder);
-        DrawHelpCard(Min, fWidth, "MODS", szSummary);
-        return;
+        return DrawHelpCard(Min, fWidth, "MODS", szSummary);
     }
+    // The phone footer runs under this column. Avoid repeating the same paragraph.
+    if (s_Page.bPhoneMenu && (s_Page.pszHelp == pMod->szDescription || s_Page.pszHelp == pMod->szWarning))
+        s_Page.pszHelp = 0;
     ImDrawList *pDraw = ImGui::GetWindowDrawList();
     float y = Min.y;
 
@@ -231,8 +251,7 @@ void DrawModCard(const ImVec2 &Min, float fWidth)
     else
         SDL_snprintf(szBadge, sizeof(szBadge), "%s  \xC2\xB7  ORDER #%d  \xC2\xB7  %s",
             ModCategoryName(pMod->eCategory), lUserOrder, pszSource);
-    TrackedTextAt(pDraw, Scaled(13.0f), ImVec2(Min.x, y), COLOR_RED, szBadge, Scaled(2.0f), WEIGHT_BOLD);
-    y += Scaled(26.0f);
+    y += SidebarLine(pDraw, ImVec2(Min.x, y), fWidth, szBadge, COLOR_RED, 13.0f, 26.0f, 2.0f);
 
     const char *pszName = Upper(pMod->szName);
     const float fTitle = Scaled(28.0f);
@@ -241,34 +260,36 @@ void DrawModCard(const ImVec2 &Min, float fWidth)
     y += TitleSize.y + Scaled(12.0f);
 
     char szLine[160];
-    SDL_snprintf(szLine, sizeof(szLine), "Version %s  \xC2\xB7  by %s", pMod->szVersion, pMod->szAuthor);
-    StyledTextAt(pDraw, Scaled(16.5f), ImVec2(Min.x, y), COLOR_BODY, szLine, WEIGHT_BOLD);
-    y += Scaled(26.0f);
+    const char *pszSeparator = s_Page.bPhoneMenu ? "\n" : "  \xC2\xB7  ";
+    SDL_snprintf(szLine, sizeof(szLine), "Version %s%sby %s", pMod->szVersion, pszSeparator, pMod->szAuthor);
+    y += SidebarLine(pDraw, ImVec2(Min.x, y), fWidth, szLine, COLOR_BODY, 16.5f, 26.0f);
 
     const bool bSelected = pMod->bEnabled && (!pMod->bHasGamemode || SDL_strcasecmp(pMod->szGamemodeId, ModManagerSelectedGamemodeId()) == 0);
     const char *pszState = pMod->bError ? "NOT LOADED"
         : ModManagerIsModActive(pMod)   ? "ACTIVE"
         : bSelected                     ? "ENABLED, NOT LOADED"
                                         : (pMod->bHasGamemode && pMod->bEnabled ? "ENABLED (SELECT IN GAMEMODE)" : "DISABLED");
-    SDL_snprintf(szLine, sizeof(szLine), "%s  \xC2\xB7  %s", pszState, pMod->szId);
-    StyledTextAt(pDraw, Scaled(14.5f), ImVec2(Min.x, y), ModManagerIsModActive(pMod) ? s_pPalette->lModActive : COLOR_MUTED, szLine, WEIGHT_BOLD);
-    y += Scaled(28.0f);
+    SDL_snprintf(szLine, sizeof(szLine), "%s%s%s", pszState, pszSeparator, pMod->szId);
+    y += SidebarLine(pDraw, ImVec2(Min.x, y), fWidth, szLine, ModManagerIsModActive(pMod) ? s_pPalette->lModActive : COLOR_MUTED, 14.5f, 28.0f);
 
     pDraw->AddLine(ImVec2(Min.x, y), ImVec2(Min.x + fWidth, y), COLOR_RULE, 1.0f);
     y += Scaled(18.0f);
 
     const char *pszDesc = pMod->szDescription[0] ? pMod->szDescription : "No description provided.";
-    const ImVec2 DescSize = BodyFont()->CalcTextSizeA(Scaled(17.0f), FLT_MAX, fWidth, pszDesc);
-    pDraw->AddText(BodyFont(), Scaled(17.0f), ImVec2(Min.x, y), COLOR_BODY, pszDesc, 0, fWidth);
+    const float fBody = MenuSize(17.0f, 24.0f);
+    const ImVec2 DescSize = BodyFont()->CalcTextSizeA(fBody, FLT_MAX, fWidth, pszDesc);
+    pDraw->AddText(BodyFont(), fBody, ImVec2(Min.x, y), COLOR_BODY, pszDesc, 0, fWidth);
     y += DescSize.y + Scaled(18.0f);
 
     if (pMod->szWarning[0]) {
-        const float fWarnFont = Scaled(15.5f);
+        const float fWarnFont = MenuSize(15.5f, 23.0f);
         const float fWarnWrap = fWidth - Scaled(20.0f);
         const float fWarnH = BodyFont()->CalcTextSizeA(fWarnFont, FLT_MAX, fWarnWrap, pMod->szWarning).y;
         pDraw->AddRectFilled(ImVec2(Min.x, y), ImVec2(Min.x + fWidth, y + fWarnH + Scaled(16.0f)), COLOR_RED);
         pDraw->AddText(BodyFont(), fWarnFont, ImVec2(Min.x + Scaled(10.0f), y + Scaled(8.0f)), COLOR_ON_RED, pMod->szWarning, 0, fWarnWrap);
+        y += fWarnH + Scaled(16.0f);
     }
+    return y - Min.y;
 }
 
 void DrawContractsPage(float fListBottom)
@@ -306,20 +327,20 @@ void DrawContractsPage(float fListBottom)
     EndPage(LAUNCHER_SCREEN_CONTRACTS);
 }
 
-void DrawContractCard(const ImVec2 &Min, float fWidth)
+float DrawContractCard(const ImVec2 &Min, float fWidth)
 {
     const SModContract *pC = nav.lSelectedContract >= 0 ? ModContractsGet(nav.lSelectedContract) : 0;
     if (!pC) {
-        DrawHelpCard(Min, fWidth, "CONTRACTS", "Browse and launch custom Hitman: Blood Money contracts.\n\nCreate new contracts in-game by opening the [F12] Mod Inspector and clicking 'Add to Contract' on any NPC.");
-        return;
+        return DrawHelpCard(Min, fWidth, "CONTRACTS", "Browse and launch custom Hitman: Blood Money contracts.\n\nCreate new contracts in-game by opening the [F12] Mod Inspector and clicking 'Add to Contract' on any NPC.");
     }
+    if (s_Page.bPhoneMenu && s_Page.pszHelp == pC->szBriefing)
+        s_Page.pszHelp = 0;
     ImDrawList *pDraw = ImGui::GetWindowDrawList();
     float y = Min.y;
 
     char szMeta[128];
     SDL_snprintf(szMeta, sizeof(szMeta), "CONTRACT  \xC2\xB7  %s  \xC2\xB7  BY %s", pC->szScene, Upper(pC->szAuthor));
-    TrackedTextAt(pDraw, Scaled(13.0f), ImVec2(Min.x, y), COLOR_RED, szMeta, Scaled(2.0f), WEIGHT_BOLD);
-    y += Scaled(26.0f);
+    y += SidebarLine(pDraw, ImVec2(Min.x, y), fWidth, szMeta, COLOR_RED, 13.0f, 26.0f, 2.0f);
 
     const char *pszTitle = Upper(pC->szTitle);
     const float fTitle = Scaled(28.0f);
@@ -329,21 +350,20 @@ void DrawContractCard(const ImVec2 &Min, float fWidth)
 
     char szRules[160];
     SDL_snprintf(szRules, sizeof(szRules), "Kill: %s  \xC2\xB7  Disguise: %s", pC->szKillMethod, pC->szDisguise);
-    StyledTextAt(pDraw, Scaled(16.5f), ImVec2(Min.x, y), COLOR_BODY, szRules, WEIGHT_BOLD);
-    y += Scaled(32.0f);
+    y += SidebarLine(pDraw, ImVec2(Min.x, y), fWidth, szRules, COLOR_BODY, 16.5f, 32.0f);
 
-    TrackedTextAt(pDraw, Scaled(13.0f), ImVec2(Min.x, y), COLOR_MUTED, "TARGETS", Scaled(2.2f), WEIGHT_BOLD);
-    y += Scaled(22.0f);
+    y += SidebarLine(pDraw, ImVec2(Min.x, y), fWidth, "TARGETS", COLOR_MUTED, 13.0f, 22.0f, 2.2f);
     for (int32 i = 0; i < pC->lTargetCount; i++) {
         char szT[128];
         SDL_snprintf(szT, sizeof(szT), "\xE2\x80\xA2  %s", pC->aszTargets[i]);
-        StyledTextAt(pDraw, Scaled(17.5f), ImVec2(Min.x, y), COLOR_TEXT, szT, WEIGHT_BOLD);
-        y += Scaled(25.0f);
+        y += SidebarLine(pDraw, ImVec2(Min.x, y), fWidth, szT, COLOR_TEXT, 17.5f, 25.0f);
     }
     y += Scaled(12.0f);
     pDraw->AddLine(ImVec2(Min.x, y), ImVec2(Min.x + fWidth, y), COLOR_RULE, 1.0f);
     y += Scaled(16.0f);
-    pDraw->AddText(BodyFont(), Scaled(17.0f), ImVec2(Min.x, y), COLOR_BODY, pC->szBriefing, 0, fWidth);
+    const float fBody = MenuSize(17.0f, 24.0f);
+    pDraw->AddText(BodyFont(), fBody, ImVec2(Min.x, y), COLOR_BODY, pC->szBriefing, 0, fWidth);
+    return y - Min.y + BodyFont()->CalcTextSizeA(fBody, FLT_MAX, fWidth, pC->szBriefing).y;
 }
 
 // The Randomiser's page. The main page holds the contract's difficulty, the
@@ -480,14 +500,14 @@ static bool StartMissionRow(const char *pszHelp, const char *pszCaption, bool bE
     const ImU32 lFill = bEnabled ? COLOR_TEXT : COLOR_TRACK;
     pDraw->AddRectFilled(Row.Min, Row.Max, WithAlpha(lFill, static_cast<int32>(255.0f * (1.0f - fCover))));
     const char *pszStart = "START MISSION";
-    const float fSize = Scaled(19.0f);
+    const float fSize = MenuSize(19.0f, 28.0f);
     const float fTrack = Scaled(3.2f);
     const float w = TrackedTextWidth(fSize, pszStart, fTrack);
     const float fCentreY = (Row.Min.y + Row.Max.y) * 0.5f;
     TrackedTextAt(pDraw, fSize, ImVec2((Row.Min.x + Row.Max.x - w) * 0.5f, fCentreY - fSize * 0.55f),
         LerpColor(COLOR_ON_INK, COLOR_ON_RED, fCover), pszStart, fTrack, WEIGHT_BOLD);
     if (pszCaption && pszCaption[0]) {
-        const float fCaption = Scaled(13.5f);
+        const float fCaption = MenuSize(13.5f, 22.0f);
         const float fCaptionTrack = Scaled(2.4f);
         const float fCaptionW = TrackedTextWidth(fCaption, pszCaption, fCaptionTrack);
         TrackedTextAt(pDraw, fCaption, ImVec2((Row.Min.x + Row.Max.x - fCaptionW) * 0.5f, Row.Max.y + Scaled(12.0f)), COLOR_MUTED,
@@ -575,17 +595,16 @@ void DrawRandomiserPage(float fListBottom)
 }
 
 // What the page does.
-void DrawRandomiserCard(const ImVec2 &Min, float fWidth)
+float DrawRandomiserCard(const ImVec2 &Min, float fWidth)
 {
     if (nav.bRandomiserCustomise) {
-        DrawHelpCard(Min, fWidth, "CUSTOMISE",
+        return DrawHelpCard(Min, fWidth, "CUSTOMISE",
             "Options change how each contract plays.\n\n"
             "Start picks a random mission among those enabled under Missions, and new contracts draw their "
             "complications from those enabled under Complications.\n\n"
             "A seed keeps its own complications, so a shared seed plays the same whatever is disabled here.");
-        return;
     }
-    DrawHelpCard(Min, fWidth, "RANDOMISER",
+    return DrawHelpCard(Min, fWidth, "RANDOMISER",
         "Start plays a random mission with new targets, kill conditions and complications.\n\n"
         "Every contract has a seed, shown in the dossier and in its report. Type one in Seed to play that "
         "contract again, or share it so others can race it.\n\n"
@@ -608,7 +627,7 @@ static bool LuaCard(const SModJson *pRow, float fHeight)
     pDraw->PushClipRect(Row.Min, Row.Max, true);
     if (pszLevel[0] || pszModel[0]) {
         EnsureQuickArt();
-        const float w = SDL_min(Scaled(132), s_Page.fRowWidth * 0.32f);
+        const float w = SDL_min(Scaled(132), s_Page.fRowWidth * (s_Page.bPhoneMenu ? 0.25f : 0.32f));
         SLauncherImage Image;
         const int32 lMission = pszLevel[0] ? CliResolveMissionIndex(pszLevel) : -1;
         if (lMission >= 0 && LauncherArtMission(lMission, &Image)) {
@@ -621,14 +640,32 @@ static bool LuaCard(const SModJson *pRow, float fHeight)
     const ImU32 lColor = !bEnabled ? COLOR_DISABLED : Row.bFocused ? COLOR_ON_RED
                                                                    : COLOR_LABEL;
     const ImU32 lDetail = Row.bFocused ? COLOR_ON_RED : COLOR_MUTED;
-    const float fTextY = y - Scaled(pszValue[0] || pszDetail[0] ? 22 : 10);
-    const float fFont = SDL_clamp((Row.Max.x - x - fPad) / SDL_max(1.0f, TextSize(BoldFont(), Scaled(19), pszLabel).x), 0.7f, 1.0f);
-    StyledTextAt(pDraw, Scaled(19) * fFont, ImVec2(x, fTextY), lColor, pszLabel, WEIGHT_BOLD);
+    // On phones the exit count shares the title line. Give the payout and
+    // bonus the full width underneath, including space for a second line.
+    const float fWidth = Row.Max.x - x - fPad;
+    const float fBody = MenuSize(16.0f, 24.0f);
+    const float fDetailMaxW = fWidth * 0.4f;
+    const float fDetailW = SDL_min(TextSize(BodyFont(), fBody, pszDetail).x, s_Page.bPhoneMenu ? fDetailMaxW : FLT_MAX);
+    const float fLabelW = s_Page.bPhoneMenu && pszDetail[0] ? fWidth - fDetailW - fPad : fWidth;
+    const float fLabel = MenuSize(19.0f, 28.0f);
+    const float fFont = fLabel * SDL_clamp(fLabelW / SDL_max(1.0f, TextSize(BoldFont(), fLabel, pszLabel).x), s_Page.bPhoneMenu ? 0.85f : 0.7f, 1.0f);
+    float fTextY = y - Scaled(pszValue[0] || pszDetail[0] ? 22 : 10);
+    float fValueY = y + Scaled(3);
+    if (s_Page.bPhoneMenu) {
+        pszValue = EllipsizeLines(BodyFont(), fBody, pszValue, fWidth, 2);
+        const float fValueH = pszValue[0] ? BodyFont()->CalcTextSizeA(fBody, FLT_MAX, fWidth, pszValue).y + Scaled(4) : 0.0f;
+        fTextY = y - (fFont + fValueH) * 0.5f;
+        fValueY = fTextY + fFont + Scaled(4);
+    }
+    const char *pszShown = s_Page.bPhoneMenu ? Ellipsize(BoldFont(), fFont, pszLabel, fLabelW) : pszLabel;
+    StyledTextAt(pDraw, fFont, ImVec2(x, fTextY), lColor, pszShown, WEIGHT_BOLD);
     if (pszValue[0])
-        TextAt(pDraw, BodyFont(), Scaled(16), ImVec2(x, y + Scaled(3)), lDetail, pszValue);
+        pDraw->AddText(BodyFont(), fBody, ImVec2(x, fValueY), lDetail, pszValue, 0, s_Page.bPhoneMenu ? fWidth : 0.0f);
     if (pszDetail[0]) {
-        const float fWidth = TextSize(BodyFont(), Scaled(16), pszDetail).x;
-        TextAt(pDraw, BodyFont(), Scaled(16), ImVec2(Row.Max.x - fWidth - fPad, y - Scaled(9)), lDetail, pszDetail);
+        const float fDetailY = s_Page.bPhoneMenu ? fTextY + (fFont - fBody) * 0.5f : y - Scaled(9);
+        if (s_Page.bPhoneMenu)
+            pszDetail = Ellipsize(BodyFont(), fBody, pszDetail, fDetailMaxW);
+        TextAt(pDraw, BodyFont(), fBody, ImVec2(Row.Max.x - fDetailW - fPad, fDetailY), lDetail, pszDetail);
     }
     if (ModJsonBool(pRow, "selected", false))
         pDraw->AddRectFilled(Row.Min, ImVec2(Row.Min.x + Scaled(4), Row.Max.y), COLOR_RED);
@@ -674,7 +711,7 @@ void DrawLuaPage(float fListBottom)
             const char *pszLabel = ModJsonString(pRow, "label", "");
             const char *pszValue = ModJsonString(pRow, "value", 0);
             const char *pszId = ModJsonString(pRow, "action", "");
-            const int32 lColumns = static_cast<int32>(SDL_clamp(ModJsonNumber(pRow, "columns", 1), 1.0, 4.0));
+            const int32 lColumns = static_cast<int32>(SDL_clamp(ModJsonNumber(pRow, "columns", 1), 1.0, s_Page.bPhoneMenu ? 2.0 : 4.0));
             if (!pszId[0]) {
                 lColumn = 0;
                 if (pszValue)
@@ -692,7 +729,7 @@ void DrawLuaPage(float fListBottom)
                 s_Page.fRowWidth = (fWidth - fGap * (lGrid - 1)) / lGrid;
                 const bool bTab = ModJsonBool(pRow, "tab", false);
                 const bool bCard = lGrid > 1 || ModJsonGet(pRow, "model") || ModJsonGet(pRow, "image") || bTab;
-                const bool bChosen = bCard ? LuaCard(pRow, Scaled(bTab ? 46 : 84)) : ActionRow(pszLabel, ModJsonString(pRow, "help", ""), pszValue, ModJsonBool(pRow, "enabled", true));
+                const bool bChosen = bCard ? LuaCard(pRow, bTab ? MenuSize(46, 58) : MenuSize(84, 100)) : ActionRow(pszLabel, ModJsonString(pRow, "help", ""), pszValue, ModJsonBool(pRow, "enabled", true));
                 s_Page.fRowWidth = fWidth;
                 lColumn = (lColumn + 1) % lGrid;
                 if (bChosen) {

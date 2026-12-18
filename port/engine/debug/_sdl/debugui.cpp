@@ -388,6 +388,15 @@ void DebugUiBeginFrame()
     ImGui_ImplSDLGPU3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
+#if defined(SDL_PLATFORM_IOS)
+    // HUD draw lists use these fonts directly. Activate each first so ImGui
+    // rasterizes glyphs at the display density, as it does in the launcher.
+    ImFont *const hudFonts[] = { s_pHudFont, s_pHudCondensedFont, s_pHudHeavyFont };
+    for (ImFont *pFont : hudFonts) {
+        ImGui::PushFont(pFont, 0.0f);
+        ImGui::PopFont();
+    }
+#endif
     ModRuntimeHudDraw();
     ModRuntimeUiDraw();
     TouchControlsDraw();

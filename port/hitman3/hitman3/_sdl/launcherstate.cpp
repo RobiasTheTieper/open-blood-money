@@ -354,8 +354,6 @@ void Back()
 void StartGame(bool bQuickStart, const char *pszGamemode)
 {
     ModManagerSetLaunchGamemode(pszGamemode);
-    if (bQuickStart)
-        SettingsSave();
     s_bQuickStart = bQuickStart;
     s_bAutoLoadProfile = !bQuickStart && Settings().szAutoLoadProfile[0];
     s_Launcher.bPlay = true;

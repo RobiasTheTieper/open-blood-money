@@ -91,6 +91,54 @@ float Scaled(float fSize)
     return fSize * s_Page.fScale;
 }
 
+float MenuSize(float fSize, float fPhoneSize)
+{
+    return Scaled(s_Page.bPhoneMenu ? fPhoneSize : fSize);
+}
+
+const char *Ellipsize(ImFont *pFont, float fSize, const char *pszText, float fMaxW)
+{
+    static char s_szOut[160];
+    if (pFont->CalcTextSizeA(fSize, FLT_MAX, 0.0f, pszText).x <= fMaxW)
+        return pszText;
+    size_t lLen = SDL_min(SDL_strlen(pszText), sizeof(s_szOut) - 4);
+    for (; lLen; lLen--) {
+        if ((pszText[lLen] & 0xc0) == 0x80)
+            continue;
+        SDL_memcpy(s_szOut, pszText, lLen);
+        while (lLen && s_szOut[lLen - 1] == ' ')
+            lLen--;
+        SDL_memcpy(s_szOut + lLen, "...", 4);
+        if (pFont->CalcTextSizeA(fSize, FLT_MAX, 0.0f, s_szOut).x <= fMaxW)
+            return s_szOut;
+    }
+    return "...";
+}
+
+// The text, shortened with "..." where needed, so wrapped at fMaxW it takes
+// at most lLines lines.
+const char *EllipsizeLines(ImFont *pFont, float fSize, const char *pszText, float fMaxW, int32 lLines)
+{
+    static char s_szOut[256];
+    const float fLineH = pFont->CalcTextSizeA(fSize, FLT_MAX, 0.0f, "Ag").y;
+    const float fLimit = fLineH * static_cast<float>(lLines) + fLineH * 0.5f;
+    if (pFont->CalcTextSizeA(fSize, FLT_MAX, fMaxW, pszText).y <= fLimit)
+        return pszText;
+    size_t lLen = SDL_min(SDL_strlen(pszText), sizeof(s_szOut) - 4);
+    for (; lLen; lLen--) {
+        if ((pszText[lLen] & 0xc0) == 0x80)
+            continue;
+        SDL_memcpy(s_szOut, pszText, lLen);
+        size_t lEnd = lLen;
+        while (lEnd && (s_szOut[lEnd - 1] == ' ' || s_szOut[lEnd - 1] == ','))
+            lEnd--;
+        SDL_memcpy(s_szOut + lEnd, "...", 4);
+        if (pFont->CalcTextSizeA(fSize, FLT_MAX, fMaxW, s_szOut).y <= fLimit)
+            return s_szOut;
+    }
+    return "...";
+}
+
 ImFont *BodyFont()
 {
     return ImGui::GetFont();
@@ -268,7 +316,20 @@ const char *SentenceCase(const char *pszText)
     return pszOut;
 }
 
-SRow BeginRow(const char *pszLabel, const char *pszHelp, float fHeight, float fFontSize, bool bEnabled, const char *pszSubLabel)
+static float ValueHalfSpan()
+{
+    return MenuSize(138.0f, 156.0f);
+}
+
+// Mod names and custom option labels can be wider than the space before a value.
+static float RowLabelWrap(bool bHasValue)
+{
+    if (!s_Page.bPhoneMenu || s_Launcher.eScreen == LAUNCHER_SCREEN_SETTINGS)
+        return 0.0f;
+    return s_Page.fRowWidth - Scaled(58.0f) - (bHasValue ? ValueHalfSpan() * 2.0f : 0.0f);
+}
+
+SRow BeginRow(const char *pszLabel, const char *pszHelp, float fHeight, float fFontSize, bool bEnabled, const char *pszSubLabel, bool bHasValue)
 {
     SRow Row;
     const int32 lIndex = s_Page.lCount++;
@@ -276,6 +337,10 @@ SRow BeginRow(const char *pszLabel, const char *pszHelp, float fHeight, float fF
     if (lIndex < PAGE_MAX_ROWS)
         s_Page.abEnabled[lIndex] = bEnabled;
     const float fWidth = s_Page.fRowWidth;
+    const float fWrap = RowLabelWrap(bHasValue);
+    const ImVec2 Size = BoldFont()->CalcTextSizeA(fFontSize, FLT_MAX, fWrap, pszLabel);
+    if (fWrap > 0.0f)
+        fHeight = SDL_max(fHeight, Size.y + Scaled(18.0f));
     Row.Min = ImGui::GetCursorScreenPos();
     Row.Max = ImVec2(Row.Min.x + fWidth, Row.Min.y + fHeight);
     Row.bEnabled = bEnabled;
@@ -316,13 +381,12 @@ SRow BeginRow(const char *pszLabel, const char *pszHelp, float fHeight, float fF
             pDraw->AddRectFilled(Row.Min, Row.Max, COLOR_HOVER);
         pDraw->AddLine(ImVec2(Row.Min.x, Row.Max.y), ImVec2(Row.Max.x, Row.Max.y), COLOR_RULE, 1.0f);
     }
-    const ImVec2 Size = TextSize(BoldFont(), fFontSize, pszLabel);
     const float fTextY = Row.Min.y + (fHeight - Size.y) * 0.5f;
     const ImVec2 LabelPos(Row.Min.x + Scaled(18.0f), fTextY);
     const float fLabelCover = FocusItemCoverage(LabelPos, ImVec2(LabelPos.x + Size.x, LabelPos.y + Size.y), Row.bFocused);
     const ImU32 lBaseColor = !bEnabled ? COLOR_DISABLED : COLOR_LABEL;
     const ImU32 lColor = LerpColor(lBaseColor, COLOR_ON_RED, fLabelCover);
-    StyledTextAt(pDraw, fFontSize, LabelPos, lColor, pszLabel, WEIGHT_BOLD);
+    pDraw->AddText(BoldFont(), fFontSize, LabelPos, lColor, pszLabel, 0, fWrap);
     if (pszSubLabel) {
         const float fSub = fFontSize * 0.78f;
         const ImVec2 SubSize = TextSize(BodyFont(), fSub, pszSubLabel);
@@ -335,12 +399,15 @@ SRow BeginRow(const char *pszLabel, const char *pszHelp, float fHeight, float fF
 
 float SettingRowHeight()
 {
-    return Scaled(52.0f);
+    // Keep the first two Freelancer offers and the campaign slots together.
+    if (s_Page.bPhoneMenu && s_Launcher.eScreen == LAUNCHER_SCREEN_LUA)
+        return Scaled(54.0f);
+    return MenuSize(52.0f, 60.0f);
 }
 
 float SettingFontSize()
 {
-    return Scaled(19.0f);
+    return MenuSize(19.0f, 30.0f);
 }
 
 // Right-aligned value column inside the table.
@@ -350,8 +417,11 @@ float ValueRight(const SRow &Row)
 }
 
 static const float SLIDER_TRACK = 160.0f;
-static const float SLIDER_FIELD = 68.0f;
-static const float VALUE_HALF_SPAN = 138.0f;
+
+static float SliderFieldWidth()
+{
+    return MenuSize(68.0f, 96.0f);
+}
 
 // The value on the right of a setting row: fixed-width centered column flanked
 // by < and > chevrons so arrows never jump, or a mouse-draggable minimalist
@@ -364,7 +434,7 @@ int32 RowValue(const SRow &Row, const char *pszValue, float fFraction, bool bArr
     ImDrawList *pDraw = ImGui::GetWindowDrawList();
     if (SDL_strcmp(pszValue, "OFF") == 0 || SDL_strcmp(pszValue, "NONE") == 0 || SDL_strcmp(pszValue, "DISABLED") == 0)
         bOff = true;
-    const float fFont = Scaled(17.5f);
+    const float fFont = MenuSize(17.5f, 28.0f);
     const ImVec2 Size = TextSize(BoldFont(), fFont, pszValue);
     const float fCentreY = (Row.Min.y + Row.Max.y) * 0.5f;
     const float fRight = ValueRight(Row);
@@ -379,7 +449,7 @@ int32 RowValue(const SRow &Row, const char *pszValue, float fFraction, bool bArr
         const float fValCover = FocusItemCoverage(ValPos, ImVec2(ValPos.x + Size.x, ValPos.y + Size.y), Row.bFocused);
         StyledTextAt(pDraw, fFont, ValPos, LerpColor(lIdleColor, COLOR_ON_RED, fValCover), pszValue, WEIGHT_BOLD);
         const float fTrackW = Scaled(SLIDER_TRACK);
-        const float fTrackRight = fRight - Scaled(SLIDER_FIELD) - Scaled(14.0f);
+        const float fTrackRight = fRight - SliderFieldWidth() - Scaled(14.0f);
         const float fTrackLeft = fTrackRight - fTrackW;
         const float fMouseX = ImGui::GetIO().MousePos.x;
         const bool bOverTrack = Row.bHovered && fMouseX >= fTrackLeft - Scaled(12.0f) && fMouseX <= fTrackRight + Scaled(12.0f);
@@ -427,13 +497,15 @@ int32 RowValue(const SRow &Row, const char *pszValue, float fFraction, bool bArr
         }
     } else {
         // Fixed-width centered value column so < and > chevrons always sit in the exact same position.
-        const float fHalfSpan = Scaled(VALUE_HALF_SPAN);
+        const float fHalfSpan = ValueHalfSpan();
         const float fValCentre = fRight - fHalfSpan;
         const float fMaxTextW = fHalfSpan * 2.0f - Scaled(44.0f);
         float fUseFont = fFont;
         ImVec2 DrawSize = Size;
         if (DrawSize.x > fMaxTextW && DrawSize.x > 1.0f) {
-            fUseFont = SDL_max(Scaled(12.0f), fFont * (fMaxTextW / DrawSize.x));
+            fUseFont = SDL_max(MenuSize(12.0f, 22.0f), fFont * (fMaxTextW / DrawSize.x));
+            if (s_Page.bPhoneMenu)
+                pszValue = Ellipsize(BoldFont(), fUseFont, pszValue, fMaxTextW);
             DrawSize = TextSize(BoldFont(), fUseFont, pszValue);
         }
         const ImVec2 ValPos(fValCentre - DrawSize.x * 0.5f, fCentreY - DrawSize.y * 0.5f);
@@ -449,9 +521,9 @@ int32 RowValue(const SRow &Row, const char *pszValue, float fFraction, bool bArr
         return 0;
     if (Row.bClicked) {
         const float fMouseX = ImGui::GetIO().MousePos.x;
-        float fSplit = fRight - Scaled(VALUE_HALF_SPAN);
+        float fSplit = fRight - ValueHalfSpan();
         if (fFraction >= 0.0f) {
-            const float fTrackLeft = fRight - Scaled(SLIDER_FIELD) - Scaled(14.0f) - Scaled(SLIDER_TRACK);
+            const float fTrackLeft = fRight - SliderFieldWidth() - Scaled(14.0f) - Scaled(SLIDER_TRACK);
             fSplit = fTrackLeft + Scaled(SLIDER_TRACK) * SDL_clamp(fFraction, 0.0f, 1.0f);
         }
         if (bArrows && fMouseX < fSplit)
@@ -564,7 +636,7 @@ bool TextRow(const char *pszLabel, const char *pszHelp, const char *pszValue, in
     static ImGuiID s_FocusId = 0;
     const ImVec2 Start = ImGui::GetCursorScreenPos();
     const float fHeight = SettingRowHeight();
-    const float fFieldWidth = Scaled(250.0f);
+    const float fFieldWidth = MenuSize(250.0f, 272.0f);
     const float fRight = Start.x + s_Page.fRowWidth - Scaled(42.0f);
     ImGui::PushID(s_Page.lCount);
     const ImGuiID Id = ImGui::GetID("##text");
@@ -581,12 +653,16 @@ bool TextRow(const char *pszLabel, const char *pszHelp, const char *pszValue, in
     }
     // The field comes before the row's button so that it, not the row, takes
     // the mouse.
+    if (s_Page.bPhoneMenu)
+        ImGui::PushFont(BodyFont(), Scaled(26.0f));
     ImGui::SetCursorScreenPos(ImVec2(fRight - fFieldWidth, Start.y + (fHeight - ImGui::GetFrameHeight()) * 0.5f));
     ImGui::SetNextItemWidth(fFieldWidth);
     ImGui::BeginDisabled(!bEnabled);
     const size_t lBufferSize = SDL_min(static_cast<size_t>(lMaxBytes) + 1, sizeof(szShown));
     ImGui::InputText("##text", pszBuffer, lBufferSize);
     ImGui::EndDisabled();
+    if (s_Page.bPhoneMenu)
+        ImGui::PopFont();
     if (ImGui::IsItemActivated() && Id != s_EditId) {
         SDL_strlcpy(s_szEdit, pszBuffer, sizeof(s_szEdit));
         s_EditId = Id;
@@ -610,7 +686,7 @@ bool TextRow(const char *pszLabel, const char *pszHelp, const char *pszValue, in
 // A row that does something (a file dialog, a reset).
 bool ActionRow(const char *pszLabel, const char *pszHelp, const char *pszValue, bool bEnabled)
 {
-    SRow Row = BeginRow(pszLabel, pszHelp, SettingRowHeight(), SettingFontSize(), bEnabled);
+    SRow Row = BeginRow(pszLabel, pszHelp, SettingRowHeight(), SettingFontSize(), bEnabled, 0, pszValue != 0);
     if (pszValue) {
         RowValue(Row, pszValue, -1.0f, false);
     } else {
@@ -620,21 +696,28 @@ bool ActionRow(const char *pszLabel, const char *pszHelp, const char *pszValue, 
     return Row.bEnabled && (Row.bClicked || (Row.bFocused && s_Input.bAccept));
 }
 
-// A row that only shows something (the connected controller).
+// Read-only rows can use the space between the label and the value column
+// for longer values such as the list of items packed for a contract.
 void InfoRow(const char *pszLabel, const char *pszValue)
 {
     ImDrawList *pDraw = ImGui::GetWindowDrawList();
     const ImVec2 Min = ImGui::GetCursorScreenPos();
-    const float fHeight = SettingRowHeight();
+    const float fLabelWrap = RowLabelWrap(true);
+    const ImVec2 LabelSize = BoldFont()->CalcTextSizeA(SettingFontSize(), FLT_MAX, fLabelWrap, pszLabel);
+    const float fValFont = MenuSize(17.5f, 28.0f);
+    const float fRight = Min.x + s_Page.fRowWidth - Scaled(22.0f);
+    const float fValueWrap = s_Page.bPhoneMenu ? s_Page.fRowWidth - LabelSize.x - Scaled(58.0f) : 0.0f;
+    const ImVec2 ValueSize = BoldFont()->CalcTextSizeA(fValFont, FLT_MAX, fValueWrap, pszValue);
+    float fValueX = fRight - ValueHalfSpan() - ValueSize.x * 0.5f;
+    float fHeight = SettingRowHeight();
+    if (s_Page.bPhoneMenu) {
+        fValueX = pszLabel[0] ? SDL_min(fValueX, fRight - ValueSize.x) : Min.x + (s_Page.fRowWidth - ValueSize.x) * 0.5f;
+        fHeight = SDL_max(fHeight, SDL_max(LabelSize.y, ValueSize.y) + Scaled(18.0f));
+    }
     ImGui::Dummy(ImVec2(s_Page.fRowWidth, fHeight));
     pDraw->AddLine(ImVec2(Min.x, Min.y + fHeight), ImVec2(Min.x + s_Page.fRowWidth, Min.y + fHeight), COLOR_RULE, 1.0f);
-    const ImVec2 LabelSize = TextSize(BoldFont(), SettingFontSize(), pszLabel);
-    StyledTextAt(pDraw, SettingFontSize(), ImVec2(Min.x + Scaled(18.0f), Min.y + (fHeight - LabelSize.y) * 0.5f), COLOR_MUTED, pszLabel, WEIGHT_BOLD);
-    const float fValFont = Scaled(17.5f);
-    const ImVec2 ValueSize = TextSize(BoldFont(), fValFont, pszValue);
-    const float fValCentre = Min.x + s_Page.fRowWidth - Scaled(22.0f) - Scaled(VALUE_HALF_SPAN);
-    StyledTextAt(pDraw, fValFont, ImVec2(fValCentre - ValueSize.x * 0.5f, Min.y + (fHeight - ValueSize.y) * 0.5f),
-        COLOR_MUTED, pszValue, WEIGHT_BOLD);
+    pDraw->AddText(BoldFont(), SettingFontSize(), ImVec2(Min.x + Scaled(18.0f), Min.y + (fHeight - LabelSize.y) * 0.5f), COLOR_MUTED, pszLabel, 0, fLabelWrap);
+    pDraw->AddText(BoldFont(), fValFont, ImVec2(fValueX, Min.y + (fHeight - ValueSize.y) * 0.5f), COLOR_MUTED, pszValue, 0, fValueWrap);
 }
 
 // Prominent tracked uppercase section heading above right-column groups
@@ -644,11 +727,19 @@ void GroupLabel(const char *pszLabel)
     ImGui::Dummy(ImVec2(0.0f, s_Page.lCount == 0 ? Scaled(8.0f) : Scaled(34.0f)));
     const ImVec2 Position = ImGui::GetCursorScreenPos();
     ImDrawList *pDraw = ImGui::GetWindowDrawList();
-    const float fSize = Scaled(17.5f);
-    TrackedTextAt(pDraw, fSize, ImVec2(Position.x + Scaled(18.0f), Position.y), COLOR_TEXT, pszLabel, Scaled(2.2f), WEIGHT_HEAVY);
-    const float fRuleY = Position.y + fSize + Scaled(10.0f);
+    const float fSize = MenuSize(17.5f, 28.0f);
+    const ImVec2 LabelPos(Position.x + Scaled(18.0f), Position.y);
+    const float fWrap = s_Page.fRowWidth - Scaled(36.0f);
+    float fHeight = fSize;
+    if (s_Page.bPhoneMenu && TrackedTextWidth(fSize, pszLabel, Scaled(2.2f), WEIGHT_HEAVY) > fWrap) {
+        pDraw->AddText(HeavyFont(), fSize, LabelPos, COLOR_TEXT, pszLabel, 0, fWrap);
+        fHeight = HeavyFont()->CalcTextSizeA(fSize, FLT_MAX, fWrap, pszLabel).y;
+    } else {
+        TrackedTextAt(pDraw, fSize, LabelPos, COLOR_TEXT, pszLabel, Scaled(2.2f), WEIGHT_HEAVY);
+    }
+    const float fRuleY = Position.y + fHeight + Scaled(10.0f);
     pDraw->AddLine(ImVec2(Position.x, fRuleY), ImVec2(Position.x + s_Page.fRowWidth, fRuleY), WithAlpha(COLOR_TEXT, 64), 1.5f);
-    ImGui::Dummy(ImVec2(0.0f, fSize + Scaled(12.0f)));
+    ImGui::Dummy(ImVec2(0.0f, fHeight + Scaled(12.0f)));
 }
 
 // White Room subpage top bar: clickable bordered "< BACK" box + wide-tracked page title.
@@ -690,7 +781,7 @@ void DrawSubpageHeader(const ImVec2 &Origin, float fMargin, const char *pszTitle
     pDraw->AddRect(Min, Max, LerpColor(COLOR_TEXT, COLOR_RED, fCover), 0.0f, 0, Scaled(1.6f));
     const ImU32 lInk = LerpColor(COLOR_TEXT, COLOR_ON_RED, fCover);
     const float fCentreY = (Min.y + Max.y) * 0.5f;
-    const float fBackSize = Scaled(15.0f);
+    const float fBackSize = MenuSize(15.0f, 22.0f);
     const float fBackTrack = Scaled(2.2f);
     const float fBackW = TrackedTextWidth(fBackSize, "BACK", fBackTrack);
     const float fChevronGap = Scaled(12.0f);
@@ -700,7 +791,7 @@ void DrawSubpageHeader(const ImVec2 &Origin, float fMargin, const char *pszTitle
     TrackedTextAt(pDraw, fBackSize, ImVec2(fStartX + Scaled(10.0f) + fChevronGap, fCentreY - fBackSize * 0.52f), lInk, "BACK", fBackTrack, WEIGHT_BOLD);
     if (bClick)
         Back();
-    const float fTitleSize = Scaled(18.0f);
+    const float fTitleSize = MenuSize(18.0f, 24.0f);
     TrackedTextAt(pDraw, fTitleSize, ImVec2(Max.x + Scaled(24.0f), fCentreY - fTitleSize * 0.52f), COLOR_TEXT, pszTitle, Scaled(3.6f), WEIGHT_BOLD);
 }
 
@@ -774,16 +865,19 @@ void EndScrollList()
 }
 
 // Left sidebar text block for Mods/Contracts fallback info.
-void DrawHelpCard(const ImVec2 &Min, float fWidth, const char *pszTitle, const char *pszHelp)
+float DrawHelpCard(const ImVec2 &Min, float fWidth, const char *pszTitle, const char *pszHelp)
 {
     ImDrawList *pDraw = ImGui::GetWindowDrawList();
     float y = Min.y;
     const float fTitle = Scaled(32.0f);
-    StyledTextAt(pDraw, fTitle, ImVec2(Min.x, y), COLOR_TEXT, pszTitle, WEIGHT_HEAVY);
-    y += fTitle + Scaled(18.0f);
+    const float fWrap = s_Page.bPhoneMenu ? fWidth : 0.0f;
+    pDraw->AddText(HeavyFont(), fTitle, ImVec2(Min.x, y), COLOR_TEXT, pszTitle, 0, fWrap);
+    y += HeavyFont()->CalcTextSizeA(fTitle, FLT_MAX, fWrap, pszTitle).y + Scaled(18.0f);
     pDraw->AddLine(ImVec2(Min.x, y), ImVec2(Min.x + fWidth, y), COLOR_RULE, 1.0f);
     y += Scaled(18.0f);
-    pDraw->AddText(BodyFont(), Scaled(17.0f), ImVec2(Min.x, y), COLOR_BODY, pszHelp, 0, fWidth);
+    const float fBody = MenuSize(17.0f, 24.0f);
+    pDraw->AddText(BodyFont(), fBody, ImVec2(Min.x, y), COLOR_BODY, pszHelp, 0, fWidth);
+    return y - Min.y + BodyFont()->CalcTextSizeA(fBody, FLT_MAX, fWidth, pszHelp).y;
 }
 
 } // namespace LauncherUI

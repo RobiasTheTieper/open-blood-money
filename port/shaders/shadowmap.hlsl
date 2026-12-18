@@ -69,7 +69,7 @@ cbuffer MaskUniforms : register(b0, space3)
     float4 Fade;
     // The camera position.
     float4 Camera;
-    // 1 / atlas width, 1 / atlas height.
+    // 1 / atlas width, 1 / atlas height, light-space near and far bounds (0 for unbounded).
     float4 AtlasSize;
     // The share of each channel the shadow takes: 1 for the PS2's grey
     // shadows; with pc_lighting, one minus the light's static shadow colour
@@ -89,11 +89,11 @@ CasterOutput VSCaster(CasterInput Input)
     return Output;
 }
 
-// Colour blends with MIN, alpha with MAX: rgb keeps the nearest depth, alpha
-// the farthest.
+// A MIN blend on (depth, -depth) keeps the nearest and negated
+// farthest depths in two half-float channels.
 float4 PSCaster(CasterOutput Input) : SV_Target0
 {
-    return Input.Depth.xxxx;
+    return float4(Input.Depth, -Input.Depth, 0.0, 0.0);
 }
 
 FullOutput VSFull(uint Id : SV_VertexID)
@@ -109,12 +109,13 @@ FullOutput VSFull(uint Id : SV_VertexID)
 // the self-shadow strength inside its depth range, 0 in front or off it.
 float ShadowTap(float2 UV, float Depth)
 {
-    float4 Stored = Atlas.SampleLevel(AtlasSampler, UV, 0.0);
+    float2 Stored = Atlas.SampleLevel(AtlasSampler, UV, 0.0).rg;
+    float Farthest = -Stored.g;
     if (Stored.r > EMPTY_DEPTH)
         return 0.0;
     float Bias = Shadow.y;
-    if (Depth > Stored.a + Bias)
-        return Fade.z > 0.0 ? saturate(1.0 - (Depth - Stored.a) / Fade.z) : 1.0;
+    if (Depth > Farthest + Bias)
+        return Fade.z > 0.0 ? saturate(1.0 - (Depth - Farthest) / Fade.z) : 1.0;
     if (Shadow.w > 0.0 && Depth > Stored.r + Bias * 3.0)
         return Shadow.w;
     return 0.0;
@@ -167,7 +168,9 @@ float4 PSMask(FullOutput Input) : SV_Target0
         return float4(0.0, 0.0, 0.0, 0.0);
     float3 Position = RootAt(Pixel, D);
     float4 Projected = mul(float4(Position, 1.0), RootToLight);
-    if (Projected.w <= 1.0)
+    // A receiver in front of every caster vertex (or beyond the end of
+    // its shadow) cannot contribute any taps, even inside the scissor.
+    if (Projected.w <= max(1.0, AtlasSize.z) || (AtlasSize.w > 0.0 && Projected.w > AtlasSize.w))
         return float4(0.0, 0.0, 0.0, 0.0);
     float2 Clip = Projected.xy / Projected.w;
     if (abs(Clip.x) >= 1.0 || abs(Clip.y) >= 1.0)
@@ -185,6 +188,9 @@ float4 PSMask(FullOutput Input) : SV_Target0
         Sum += ShadowTap(UV + float2(0.5, 0.5) * Texel, Depth);
         Taps = 4.0;
     } else {
+        // Fold the fixed ring angles at compile time. The tap count,
+        // positions and their accumulation order are unchanged.
+        [unroll]
         for (int i = 0; i < 12; i++) {
             float Angle = float(i) * 0.5235988 + (i >= 6 ? 0.2617994 : 0.0);
             float Radius = Shadow.z * (i >= 6 ? 1.0 : 0.5);

@@ -69,6 +69,9 @@ VSOutput VSMain(VSInput Input)
 
 bool AlphaPasses(float Alpha)
 {
+#ifdef NO_ALPHA_TEST
+    return true;
+#else
     float Reference = AlphaTest.y;
     if (AlphaTest.x == 2.0)
         return Alpha < Reference;
@@ -83,6 +86,7 @@ bool AlphaPasses(float Alpha)
     if (AlphaTest.x == 7.0)
         return abs(Alpha - Reference) >= 0.5 / 255.0;
     return true;
+#endif
 }
 
 float4 PSMain(VSOutput Input) : SV_Target0

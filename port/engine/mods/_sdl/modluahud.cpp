@@ -28,11 +28,15 @@ static int LuaHudSize(lua_State *L)
 {
     const float fPixels = ImGui::GetCurrentContext() ? ImGui::GetIO().DisplayFramebufferScale.y : 1.0f;
     const bool bTouch = TouchControlsActive();
-    lua_createtable(L, 0, bTouch ? 8 : 7);
+    lua_createtable(L, 0, bTouch ? 10 : 9);
     lua_pushnumber(L, g_ModLua.HudPicture.fWidth);
     lua_setfield(L, -2, "w");
     lua_pushnumber(L, g_ModLua.HudPicture.fHeight);
     lua_setfield(L, -2, "h");
+    lua_pushnumber(L, g_ModLua.HudPicture.fInsetX);
+    lua_setfield(L, -2, "inset_x");
+    lua_pushnumber(L, g_ModLua.HudPicture.fInsetY);
+    lua_setfield(L, -2, "inset_y");
     lua_pushnumber(L, g_ModLua.HudPicture.fScale);
     lua_setfield(L, -2, "scale");
     lua_pushboolean(L, bTouch);
@@ -687,8 +691,7 @@ static int LuaHudPolygon(lua_State *L)
     return 0;
 }
 
-// obm.hud.gradient_rect(x, y, w, h, rgb, left_alpha, right_alpha): a
-// rectangle whose opacity runs from left to right.
+// obm.hud.gradient_rect(x, y, w, h, rgb, left_alpha, right_alpha [, vertical])
 static int LuaHudGradientRect(lua_State *L)
 {
     if (!HudDrawing())
@@ -696,9 +699,10 @@ static int LuaHudGradientRect(lua_State *L)
     const ImVec2 Min = HudPoint(L, 1);
     const ImVec2 Max(Min.x + static_cast<float>(ModCheckFinite(L, 3)), Min.y + static_cast<float>(ModCheckFinite(L, 4)));
     const uint32 lRgb = static_cast<uint32>(luaL_checkinteger(L, 5));
-    const ImU32 lLeft = HudColor(lRgb, static_cast<float>(ModCheckFinite(L, 6)));
-    const ImU32 lRight = HudColor(lRgb, static_cast<float>(ModCheckFinite(L, 7)));
-    g_ModLua.pHudDrawList->AddRectFilledMultiColor(Min, Max, lLeft, lRight, lRight, lLeft);
+    const ImU32 start = HudColor(lRgb, static_cast<float>(ModCheckFinite(L, 6)));
+    const ImU32 end = HudColor(lRgb, static_cast<float>(ModCheckFinite(L, 7)));
+    const bool vertical = lua_toboolean(L, 8);
+    g_ModLua.pHudDrawList->AddRectFilledMultiColor(Min, Max, start, vertical ? start : end, end, vertical ? end : start);
     return 0;
 }
 

@@ -66,3 +66,20 @@ SDL_GPUShader *ShaderCreateSDL(SDL_GPUDevice *pDevice, const SShaderBlobSDL *pBl
     Info.num_uniform_buffers = bVertex ? pBlob->lVertexUniformBuffers : pBlob->lFragmentUniformBuffers;
     return SDL_CreateGPUShader(pDevice, &Info);
 }
+
+SDL_GPUShader *ShaderCreateMetalFragmentSDL(SDL_GPUDevice *pDevice, const SShaderBlobSDL *pBlob, const char *pszDefine)
+{
+    if (!pBlob->pMetalFragments || !(SDL_GetGPUShaderFormats(pDevice) & SDL_GPU_SHADERFORMAT_MSL))
+        return 0;
+    for (const SMetalFragmentSDL *p = pBlob->pMetalFragments; p->pszDefine; ++p) {
+        if (SDL_strcmp(p->pszDefine, pszDefine) != 0)
+            continue;
+        SShaderBlobSDL Variant = *pBlob;
+        Variant.pszFragmentMSL = p->pszSource;
+        SDL_GPUShader *pShader = ShaderCreateSDL(pDevice, &Variant, SDL_GPU_SHADERSTAGE_FRAGMENT);
+        if (!pShader)
+            SDL_Log("shader %s (%s) failed, using regular shader: %s", pBlob->pszName, pszDefine, SDL_GetError());
+        return pShader;
+    }
+    return 0;
+}

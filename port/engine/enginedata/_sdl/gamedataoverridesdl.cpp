@@ -18,6 +18,7 @@
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/enginedata/gamestats.h"
 #include "engine/system/sysinput.h"
+#include "engine/system/_sdl/touchcontrolssdl.h"
 #include "engine/system/sysinterface.h"
 #include "engine/zstdlib/zstring.h"
 #include "engine/zwindows/xmlinterface/system/menuelements.h"
@@ -52,7 +53,7 @@ const char *ZGameData::GetIcon(const char *pszIcon, bool bUpperCase)
     // (PC 0x00463b30), leaving clean clickable labels like "ACCEPT", "BACK", "CANCEL".
     // Prompt strings passed with bUpperCase=true (such as the newspaper's
     // "PRESS {ZW_SELECT} TO CONTINUE") keep a visible key label instead.
-    if (!bUpperCase && PcDataActive() && Settings().lVersion == GAME_VERSION_PC && InputKeyboardPrompts() &&
+    if (!bUpperCase && PcDataActive() && Settings().lVersion == GAME_VERSION_PC && (TouchControlsActive() || InputKeyboardPrompts()) &&
         pszIcon && strncmp(pszIcon, "ZW_", 3) == 0)
         return "";
     if (bUpperCase && InputKeyboardPrompts() && pszIcon && strcmp(pszIcon, "ZW_SELECT") == 0) {

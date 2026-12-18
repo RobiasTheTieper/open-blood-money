@@ -4,6 +4,11 @@
 #include "openblood/engine_types.h"
 #include <SDL3/SDL.h>
 
+struct SMetalFragmentSDL {
+    const char *pszDefine;
+    const char *pszSource;
+};
+
 struct SShaderBlobSDL {
     const char *pszName;
     const char *pszVertexEntry;
@@ -32,6 +37,7 @@ struct SShaderBlobSDL {
     uint32 lVertexSizeNoClip;
     const uint8 *pFragmentCodeNoClip;
     uint32 lFragmentSizeNoClip;
+    const SMetalFragmentSDL *pMetalFragments = 0;
 };
 
 extern const SShaderBlobSDL g_aShaderBlobs[];
@@ -52,5 +58,8 @@ uint8 ShaderIndexSDL(const char *pszName);
 // The program's vertex or fragment stage, as SPIR-V, DXIL or MSL for the device,
 // with the resource counts the manifest gives.
 SDL_GPUShader *ShaderCreateSDL(SDL_GPUDevice *pDevice, const SShaderBlobSDL *pBlob, SDL_GPUShaderStage Stage);
+
+// Optional specialized fragment shader. Fall back to the default on failure.
+SDL_GPUShader *ShaderCreateMetalFragmentSDL(SDL_GPUDevice *pDevice, const SShaderBlobSDL *pBlob, const char *pszDefine);
 
 #endif

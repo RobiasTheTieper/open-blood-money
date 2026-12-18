@@ -544,7 +544,7 @@ obm.hud.size()
 | `obm.hud.edge_shift()` | `number` |
 | `obm.hud.floorplan(x, y, radius, range, color, alpha?, offset_x?, offset_y?, use_map?)` | — |
 | `obm.hud.game_hud_shown()` | `boolean` |
-| `obm.hud.gradient_rect(x, y, w, h, rgb, left_alpha, right_alpha)` | — |
+| `obm.hud.gradient_rect(x, y, w, h, rgb, left_alpha, right_alpha, vertical?)` | — |
 | `obm.hud.icon(name, x, y, size, options?)` | — |
 | `obm.hud.icon_target(x, y, size, alpha?)` | — |
 | `obm.hud.image(id, x, y, w, h, alpha?)` | — |

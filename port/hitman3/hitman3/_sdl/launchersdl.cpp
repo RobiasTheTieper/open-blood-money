@@ -9,7 +9,6 @@
 #include "engine/system/_sdl/webfilesdl.h"
 #include "engine/system/_sdl/clisdl.h"
 #include "engine/system/_sdl/crashcontext.h"
-#include "engine/drawing/_sdl/loadersequencesdl.h"
 #include "engine/system/_sdl/disc.h"
 #include "engine/system/_sdl/portstring.h"
 #include "engine/system/_sdl/touchcontrolssdl.h"
@@ -130,16 +129,16 @@ static const char *PageTitle(ELauncherScreen screen)
 // The footer's key caps: a label in a rounded box, or drawn arrows.
 static float KeyCapWidth(const char *pszKey)
 {
-    const float fKeySize = Scaled(14.0f);
+    const float fKeySize = MenuSize(14.0f, 20.0f);
     const float fPad = Scaled(8.0f);
-    const float fCapHeight = Scaled(28.0f);
+    const float fCapHeight = MenuSize(28.0f, 34.0f);
     return SDL_max(fCapHeight, TextSize(BoldFont(), fKeySize, pszKey).x + fPad * 2.0f);
 }
 
 static float DrawKeyCap(ImDrawList *pDraw, float x, float fCentreY, const char *pszKey, int32 lArrow)
 {
-    const float fKeySize = Scaled(14.0f);
-    const float fCapHeight = Scaled(28.0f);
+    const float fKeySize = MenuSize(14.0f, 20.0f);
+    const float fCapHeight = MenuSize(28.0f, 34.0f);
     const float fCapWidth = lArrow ? fCapHeight : KeyCapWidth(pszKey);
     pDraw->AddRect(ImVec2(x, fCentreY - fCapHeight * 0.5f), ImVec2(x + fCapWidth, fCentreY + fCapHeight * 0.5f), COLOR_TEXT, Scaled(4.0f), 0,
         Scaled(1.5f));
@@ -158,7 +157,7 @@ static float DrawKeyCap(ImDrawList *pDraw, float x, float fCentreY, const char *
 
 float PromptWidth(const SPrompt &Prompt)
 {
-    const float fActionSize = Scaled(15.0f);
+    const float fActionSize = MenuSize(15.0f, 22.0f);
     const float fTrack = Scaled(2.0f);
     const float fGap = Scaled(5.0f);
     float fCapW = 0.0f;
@@ -180,7 +179,7 @@ float PromptWidth(const SPrompt &Prompt)
 
 float DrawPrompt(ImDrawList *pDraw, float x, float fCentreY, const SPrompt &Prompt)
 {
-    const float fActionSize = Scaled(15.0f);
+    const float fActionSize = MenuSize(15.0f, 22.0f);
     const float fTrack = Scaled(2.0f);
     const float fGap = Scaled(5.0f);
     char szKeys[32];
@@ -299,12 +298,14 @@ static void DrawFooter(const ImVec2 &Origin, const ImVec2 &Area, float fMargin, 
         x += fW + fPromptGap;
     }
 
-    // Bottom-left help line aligned directly under the right table on subpages.
+    // On phones use the space below the sidebar for wrapped help text.
     if (screen != LAUNCHER_SCREEN_MAIN && s_Page.pszHelp && s_Page.pszHelp[0]) {
-        const float fHelpMaxW = SDL_max(Scaled(200.0f), fRightEdge - fPromptsW - Scaled(32.0f) - fTableLeft);
-        const float fHelpSize = Scaled(16.5f);
-        const ImVec2 HelpSize = BodyFont()->CalcTextSizeA(fHelpSize, FLT_MAX, fHelpMaxW, s_Page.pszHelp);
-        pDraw->AddText(BodyFont(), fHelpSize, ImVec2(fTableLeft, fCentreY - HelpSize.y * 0.5f), COLOR_BODY, s_Page.pszHelp, 0, fHelpMaxW);
+        const float fHelpLeft = s_Page.bPhoneMenu ? Origin.x + fMargin : fTableLeft;
+        const float fHelpMaxW = SDL_max(Scaled(200.0f), fRightEdge - fPromptsW - Scaled(32.0f) - fHelpLeft);
+        const float fHelpSize = MenuSize(16.5f, 24.0f);
+        const char *pszHelp = s_Page.bPhoneMenu ? EllipsizeLines(BodyFont(), fHelpSize, s_Page.pszHelp, fHelpMaxW, 4) : s_Page.pszHelp;
+        const ImVec2 HelpSize = BodyFont()->CalcTextSizeA(fHelpSize, FLT_MAX, fHelpMaxW, pszHelp);
+        pDraw->AddText(BodyFont(), fHelpSize, ImVec2(fHelpLeft, fCentreY - HelpSize.y * 0.5f), COLOR_BODY, pszHelp, 0, fHelpMaxW);
     } else if (screen == LAUNCHER_SCREEN_MAIN && !CanPlay()) {
         const char *pszWarn = Settings().szPcInstallPath[0]
             ? "Could not open the selected game data."
@@ -328,6 +329,40 @@ static SDL_FRect LauncherBounds()
         WindowSafeArea(s_Launcher.pWindow));
 }
 
+// User-supplied descriptions can run past the footer at phone text sizes.
+// This column has no buttons, so a drag can scroll it independently of the list.
+static void DrawPageSidebar(ELauncherScreen screen, ImVec2 Min, float fWidth, float fBottom)
+{
+    if (s_Page.bPhoneMenu) {
+        ImGui::SetCursorScreenPos(Min);
+        ImGui::PushID(screen);
+        ImGui::BeginChild("Sidebar", ImVec2(fWidth + Scaled(14.0f), fBottom - Min.y), ImGuiChildFlags_None,
+            ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
+        const ImGuiIO &io = ImGui::GetIO();
+        const ImVec2 start = io.MouseClickedPos[ImGuiMouseButton_Left];
+        if (s_Launcher.entering)
+            ImGui::SetScrollY(0.0f);
+        else if (ImGui::IsMouseDragging(ImGuiMouseButton_Left) && start.x >= Min.x && start.x < Min.x + fWidth && start.y >= Min.y && start.y < fBottom)
+            ImGui::SetScrollY(ImGui::GetScrollY() - io.MouseDelta.y);
+        Min = ImGui::GetCursorScreenPos();
+    }
+    float fHeight = 0.0f;
+    if (screen == LAUNCHER_SCREEN_CONTRACTS)
+        fHeight = DrawContractCard(Min, fWidth);
+    else if (screen == LAUNCHER_SCREEN_RANDOMISER)
+        fHeight = DrawRandomiserCard(Min, fWidth);
+    else if (screen == LAUNCHER_SCREEN_LUA)
+        fHeight = DrawHelpCard(Min, fWidth, ModJsonString(nav.pLuaPage, "heading", "GAME MODES"),
+            ModJsonString(nav.pLuaPage, "description", "Choose a game mode."));
+    else if (screen == LAUNCHER_SCREEN_MODS)
+        fHeight = DrawModCard(Min, fWidth);
+    if (s_Page.bPhoneMenu) {
+        ImGui::Dummy(ImVec2(fWidth, fHeight));
+        EndScrollList();
+        ImGui::PopID();
+    }
+}
+
 static void DrawFrame()
 {
     const ImGuiViewport *pViewport = ImGui::GetMainViewport();
@@ -335,7 +370,17 @@ static void DrawFrame()
     const ImVec2 area(bounds.w, bounds.h);
     const ImVec2 origin(bounds.x, bounds.y);
     const ELauncherScreen screen = s_Launcher.eScreen;
-    s_Page.fScale = SDL_clamp(area.y / 900.0f, DISPLAY_FULLSCREEN_ONLY ? 0.25f : 0.40f, 1.5f);
+    // Phone windows can be in points (iOS) or pixels (Android). Use the
+    // display scale to choose a layout, then draw in ImGui window units.
+    const int height = static_cast<int>(area.y * ImGui::GetIO().DisplayFramebufferScale.y);
+    const bool phone = DISPLAY_FULLSCREEN_ONLY && !STouchViewportSDL::IsTablet(height, SDL_GetWindowDisplayScale(s_Launcher.pWindow));
+    const bool phoneQuickPlay = phone && screen == LAUNCHER_SCREEN_QUICK_START;
+    // Enlarge secondary text and its controls without rescaling the titles.
+    s_Page.bPhoneMenu = phone && screen != LAUNCHER_SCREEN_MAIN;
+    // A gamemode can add a third row of loadout cards.
+    const float phoneHeight = phoneQuickPlay && HasCardSettings(ModManagerActiveGamemodeMod()) ? 840.0f : 720.0f;
+    s_Page.fScale = SDL_clamp(phone ? SDL_min(area.y / phoneHeight, area.x / 1280.0f) : area.y / 900.0f,
+        DISPLAY_FULLSCREEN_ONLY ? 0.25f : 0.40f, DISPLAY_FULLSCREEN_ONLY ? 4.0f : 1.5f);
     DrawBackdrop(pViewport->Pos, pViewport->Size);
     const float fMargin = SDL_clamp(area.x * 0.048f, Scaled(28.0f), Scaled(92.0f));
     const float fSidebarW = SDL_clamp(area.x * 0.255f, Scaled(220.0f), Scaled(420.0f));
@@ -388,7 +433,9 @@ static void DrawFrame()
         s_Input.bBack = false;
     }
 
-    const float fListBottom = origin.y + area.y - Scaled(104.0f);
+    // Quick Play already has its own Back, Done and Start buttons. Omit
+    // the duplicate footer and its hit boxes on the phone layout.
+    const float fListBottom = origin.y + area.y - Scaled(phoneQuickPlay ? 28.0f : 104.0f);
     if (screen == LAUNCHER_SCREEN_MAIN) {
         LauncherModelEnsureLoaded(CanPlay() ? LauncherGameSource() : 0, s_Launcher.pszCapturePath != 0);
         DrawMainEyebrow(origin, area, fMargin);
@@ -424,15 +471,7 @@ static void DrawFrame()
             else if (screen == LAUNCHER_SCREEN_LUA)
                 DrawLuaPage(fListBottom);
             ImGui::EndGroup();
-            if (screen == LAUNCHER_SCREEN_CONTRACTS)
-                DrawContractCard(ImVec2(origin.x + fMargin, fSidebarTop), fSidebarW);
-            else if (screen == LAUNCHER_SCREEN_RANDOMISER)
-                DrawRandomiserCard(ImVec2(origin.x + fMargin, fSidebarTop), fSidebarW);
-            else if (screen == LAUNCHER_SCREEN_LUA)
-                DrawHelpCard(ImVec2(origin.x + fMargin, fSidebarTop), fSidebarW, ModJsonString(nav.pLuaPage, "heading", "GAME MODES"),
-                    ModJsonString(nav.pLuaPage, "description", "Choose a game mode."));
-            else if (screen == LAUNCHER_SCREEN_MODS)
-                DrawModCard(ImVec2(origin.x + fMargin, fSidebarTop), fSidebarW);
+            DrawPageSidebar(screen, ImVec2(origin.x + fMargin, fSidebarTop), fSidebarW, fListBottom);
         }
     }
 
@@ -450,7 +489,8 @@ static void DrawFrame()
         pBg->PopClipRect();
     }
 
-    DrawFooter(origin, area, fMargin, screen == LAUNCHER_SCREEN_QUICK_START ? origin.x + fMargin : fTableLeft);
+    if (!phoneQuickPlay)
+        DrawFooter(origin, area, fMargin, screen == LAUNCHER_SCREEN_QUICK_START ? origin.x + fMargin : fTableLeft);
     if (screen != LAUNCHER_SCREEN_MAIN && s_Input.bBack) {
         StopCapture();
         Back();
@@ -503,7 +543,11 @@ static void DrawFpsCounter()
     char szText[32];
     SDL_snprintf(szText, sizeof(szText), "%d FPS", static_cast<int>(s_fRate + 0.5f));
     const SDL_FRect bounds = LauncherBounds();
-    const float fSize = bounds.h * 0.02f;
+    float fSize = bounds.h * 0.02f;
+#if defined(SDL_PLATFORM_IOS)
+    // Match the built-in mod's minimum in iOS points, including on the main menu.
+    fSize = SDL_max(fSize, 17.0f);
+#endif
     const ImVec2 Text = TextSize(BoldFont(), fSize, szText);
     const float fPad = fSize * 0.3f;
     const ImVec2 Corner(bounds.x + bounds.h * 0.01f, bounds.y + bounds.h * 0.01f);
@@ -512,13 +556,26 @@ static void DrawFpsCounter()
     TextAt(pDraw, BoldFont(), fSize, ImVec2(Corner.x + fPad, Corner.y + fPad * 0.5f), lColor, szText);
 }
 
-static void RenderFrame()
+static void BeginLauncherFrame()
 {
     ImGui_ImplSDLGPU3_NewFrame();
     BeginMenuInputFrame();
     UpdateMenuGamepad();
     UpdateTheme(false);
     ImGui::NewFrame();
+
+    // ImGui applies the current display density when a font becomes active.
+    // Our draw lists measure and draw these weights directly, so activate
+    // each before layout without changing the menu's logical font sizes.
+    ImGui::PushFont(BoldFont(), 0.0f);
+    ImGui::PopFont();
+    ImGui::PushFont(HeavyFont(), 0.0f);
+    ImGui::PopFont();
+}
+
+static void RenderFrame()
+{
+    BeginLauncherFrame();
     DrawFrame();
     DrawFpsCounter();
     ImGui::Render();
@@ -1203,11 +1260,7 @@ void LauncherSettingsBeginFrame()
         ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup);
     if (bCapturing && SDL_GetTicks() >= s_Launcher.captureDeadline)
         StopCapture();
-    ImGui_ImplSDLGPU3_NewFrame();
-    BeginMenuInputFrame();
-    UpdateMenuGamepad();
-    UpdateTheme(false);
-    ImGui::NewFrame();
+    BeginLauncherFrame();
     DrawFrame();
     ImGui::Render();
     s_Overlay.bFrameReady = true;

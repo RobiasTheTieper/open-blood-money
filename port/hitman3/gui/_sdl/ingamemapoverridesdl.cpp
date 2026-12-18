@@ -41,12 +41,118 @@
 #include "openblood/crt.h"
 #include "engine/zstdlib/zscriptc_messages.h"
 #include "engine/system/_sdl/settingssdl.h"
+#include "engine/system/_sdl/touchcontrolssdl.h"
+#include "engine/system/_sdl/disc.h"
+#include "engine/drawing/old/_sdl/gpusdl.h"
+#include "hitman3/gui/_sdl/pchudsdl.h"
+#include "hitman3/gui/_sdl/menuportsdl.h"
 #include "engine/system/_sdl/frameratesdl.h"
 #include "engine/fysix/_sdl/physicsportsdl.h"
 #include "hitman3/gui/_sdl/menumousesdl.h"
 #include "engine/mods/_sdl/modhooks.h"
 #include "engine/system/_sdl/portoverride.h"
 #include <SDL3/SDL.h>
+
+OBM_PRIVATE_MEMBER(MapBackgroundCamera, CIngameMap, REF, m_rBackgroundCamera);
+OBM_PRIVATE_MEMBER(MapOverlayCamera, CIngameMap, REF, m_rOverlayCamera);
+OBM_PRIVATE_MEMBER(MapGeometryCamera, CIngameMap, REF, m_rMapCamera);
+OBM_PRIVATE_MEMBER(MapIconCamera, CIngameMap, REF, m_rIconCamera);
+OBM_PRIVATE_MEMBER(MapReferenceCamera, CIngameMap, REF, m_rReferenceCamera);
+OBM_PRIVATE_MEMBER(MapShowingLegend, CIngameMap, bool, m_bShowingLegend);
+OBM_PRIVATE_MEMBER(MapListOpen, CIngameMap, bool, m_bMapListOpen);
+OBM_PRIVATE_MEMBER(MapAreaButtons, CIngameMap, REFTAB32, m_rtButtons);
+
+enum {
+    MAP_TOGGLE_LIST = 1,
+    MAP_TOGGLE_LEGEND = 2,
+    MAP_CLOSE = 4
+};
+
+bool PortMapAreasOpen()
+{
+    CIngameMap *map = GetHM3GameData()->GetIngameMap();
+    return map && map->*OBM_PRIVATE(MapListOpen);
+}
+
+// The original list spaces rows 12 units apart, less than the height of
+// the 360 font. Use the same centred rows for the buttons and hit testing.
+static void TouchMapAreas(CIngameMap *map, const V2 tap)
+{
+    REFTAB32 &buttons = map->*OBM_PRIVATE(MapAreaButtons);
+    int rows = 0;
+    for (int i = 0; i < buttons.Count(); ++i) {
+        ZBUTTON *button = static_cast<ZBUTTON *>(ZGEOM::RefToPtr(buttons.GetRefNr(i)));
+        if (button && button->IsEnabled())
+            ++rows;
+    }
+    const float step = SDL_min(36.0f, 288.0f / SDL_max(rows, 1));
+    float y = (GPU_TARGET_HEIGHT - (rows - 1) * step) * 0.5f;
+    for (int i = 0; i < buttons.Count(); ++i) {
+        ZBUTTON *button = static_cast<ZBUTTON *>(ZGEOM::RefToPtr(buttons.GetRefNr(i)));
+        if (!button || !button->IsEnabled())
+            continue;
+        if (!tap) {
+            V3 pos, world = {};
+            button->GetPos(pos);
+            button->GetRootPoint(world);
+            // Text baseline is five units below the row centre.
+            button->SetPos(pos[0], pos[1] + y + 5.0f - world[1], pos[2]);
+        } else if (SDL_fabsf(tap[0] - GPU_TARGET_WIDTH * 0.5f) <= 120.0f && SDL_fabsf(tap[1] - y) <= step * 0.5f) {
+            map->OnCommand(button->GetControlId());
+            return;
+        }
+        y += step;
+    }
+    if (tap)
+        map->OnCommand(MAP_TOGGLE_LIST);
+}
+
+void PortMapAreaTap(float x, float y)
+{
+    const V2 tap = { x, y };
+    TouchMapAreas(GetHM3GameData()->GetIngameMap(), tap);
+}
+
+static CIngameMap *OpenMapForCamera()
+{
+    if (!g_pGameData || !GpuView().bWide)
+        return 0;
+    ZGui *gui = GetHM3GameData()->GetGUI();
+    return gui && gui->IsMapOpen() && (DiscIsXbox360() || TouchControlsActive()) ? GetHM3GameData()->GetIngameMap() : 0;
+}
+
+bool PortMapCameraTransform(const ZCAMERA *camera, float *scaleX, float *scaleY, float *offsetY)
+{
+    CIngameMap *map = OpenMapForCamera();
+    if (!camera || !map)
+        return false;
+    const REF ref = camera->GetRef();
+    // The eight legend rows sit about one row above the centre of the
+    // masked opening. Centre them without moving the map itself.
+    if (map->*OBM_PRIVATE(MapShowingLegend) &&
+        (ref == map->*OBM_PRIVATE(MapGeometryCamera) || ref == map->*OBM_PRIVATE(MapIconCamera))) {
+        *offsetY = 24.0f;
+        *scaleX = *scaleY = 1.0f;
+        return true;
+    }
+    if (ref != map->*OBM_PRIVATE(MapBackgroundCamera) && ref != map->*OBM_PRIVATE(MapOverlayCamera))
+        return false;
+    // Widen the surround while leaving the map, markers and labels at
+    // their original projection. The frame mesh already has 10% overscan.
+    *scaleX = SDL_max(1.0f, SDL_min(GpuView().fDisplayAspect, 16.0f / 9.0f) / (1.1f * 4.0f / 3.0f));
+    *scaleY = 1.0f;
+    return true;
+}
+
+bool PortMapContentCamera(const ZCAMERA *camera)
+{
+    CIngameMap *map = OpenMapForCamera();
+    if (!camera || !map)
+        return false;
+    const REF ref = camera->GetRef();
+    return ref == map->*OBM_PRIVATE(MapGeometryCamera) || ref == map->*OBM_PRIVATE(MapIconCamera) ||
+        ref == map->*OBM_PRIVATE(MapReferenceCamera);
+}
 
 // The PC version's mouse in the map (pc_mouse): the window system and the
 // frame (MenuMouseFrameCount) of the map's last FrameUpdate, and whether the
@@ -126,6 +232,23 @@ static void CentreMapMouse()
 // Port copy of CIngameMap::FrameUpdate (src/hitman3/gui/ingamemap.cpp, 0x003a8d18).
 void CIngameMap::FrameUpdate()
 {
+    // The touch overlay supplies all three commands. Keep the area list
+    // and its buttons intact, and restore the legends on a device switch.
+    const bool touch = TouchControlsActive();
+    static bool hidden;
+    if (touch || hidden) {
+        for (ZBaseGeom *base = static_cast<ZGROUP *>(m_pBaseGeom)->m_pGroupFirst; base; base = base->Next()) {
+            if (!IsGeomType<ZBUTTON>(base))
+                continue;
+            ZBUTTON *button = static_cast<ZBUTTON *>(base->m_pExtraGeom);
+            const int32 id = button->GetControlId();
+            if (id == MAP_TOGGLE_LIST || id == MAP_TOGGLE_LEGEND || id == MAP_CLOSE)
+                button->Hide(touch);
+        }
+        if (ZGEOM *compass = ZGEOM::RefToPtr(m_rCompass))
+            compass->Hide(touch && (m_bShowingLegend || m_bMapListOpen));
+        hidden = touch;
+    }
     if (m_ahMenu.Digital()) {
         CloseMapList();
         GetSystem()->PopWindow();
@@ -171,6 +294,8 @@ void CIngameMap::FrameUpdate()
         } else if (m_ahSelect.Digital() && !m_bCrossHack) {
             if (!m_bMapListOpen) {
                 OpenMapList();
+                if (touch)
+                    TouchMapAreas(this, 0);
                 m_bCrossHack = true;
             }
         } else {
@@ -298,7 +423,8 @@ void CIngameMap::UpdateMapPosition(float fx, float fy, float fScale, bool bReset
     // every call that changes the scale: no pan sound (OSDSND_Inventory_Scroll),
     // no OSDSND_Scroll when panning or zooming stops, and no looped
     // OSDSND_Binocular_ZoomIn/ZoomOut moving sound.
-    const bool bPcMapSounds = Settings().bPcTuning;
+    const bool touch = TouchControlsActive();
+    const bool bPcMapSounds = Settings().bPcTuning || touch;
     if (bPcMapSounds) {
     } else if (m_v2MapPosition[0] != fx || m_v2MapPosition[1] != fy) {
         if (!m_bPan_Pressed) {
@@ -352,7 +478,12 @@ void CIngameMap::UpdateMapPosition(float fx, float fy, float fScale, bool bReset
             m_fZoomBoxEndScale = fPrevStartScale;
         }
         m_fCurrentScale = fScale;
-        if (bPcMapSounds) {
+        if (touch) {
+            // A held zoom or pinch can change scale every frame.
+            if (bResetMouse && !m_bZoom_Pressed && !m_bShowingLegend)
+                g_pGameData->GetAudioOSDInterface().PlaySound(OSDSND_Map_Zoom);
+            m_bZoom_Pressed = true;
+        } else if (bPcMapSounds) {
             g_pGameData->GetAudioOSDInterface().PlaySound(OSDSND_Map_Zoom);
         } else if (!m_bZoom_Pressed) {
             m_bZoom_Pressed = true;
@@ -371,7 +502,9 @@ void CIngameMap::UpdateMapPosition(float fx, float fy, float fScale, bool bReset
             pRefCam->SetPos(p0);
         }
         m_fScalePul = 1.0f;
-        if (!bPcMapSounds && m_bZoom_Pressed) {
+        if (bPcMapSounds)
+            m_bZoom_Pressed = false;
+        else if (m_bZoom_Pressed) {
             m_bZoom_Pressed = false;
             if (!m_bPan_Pressed) {
                 g_pGameData->GetAudioOSDInterface().PlaySound(OSDSND_Scroll);
@@ -523,6 +656,10 @@ void CMapIconDraw::DrawText(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraSpace
     M33 m1;
     V3 p1;
     vreset(c0);
+    // Keep the fixed two-column key at its authored size. Location names
+    // on the map otherwise shrink to a few points when zoomed out.
+    CIngameMap *map = OpenMapForCamera();
+    const bool phone = map && !(map->*OBM_PRIVATE(MapShowingLegend)) && TouchControlsActive() && !TouchControlsTablet();
     for (uint32 i = 0; i < m_Texts.Count(); i++) {
         ZCHAROBJ *pCharObj = m_TextObjects[i];
         SMapText *pText = &m_Texts[i];
@@ -538,7 +675,7 @@ void CMapIconDraw::DrawText(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCameraSpace
             pGeom->GetRootPoint(p1);
             mreset(m1);
         }
-        float fScale = m_fScale * pText->fSize;
+        float fScale = m_fScale * pText->fSize * (phone ? 1.4f : 1.0f);
         float fOffset = 0.0f;
         uint32 iColor = pText->iColor | 0xff000000;
         switch (pText->iAlignment) {

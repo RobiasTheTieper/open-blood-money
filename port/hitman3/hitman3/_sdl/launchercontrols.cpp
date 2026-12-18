@@ -94,8 +94,8 @@ void BindingHeader()
     ImDrawList *pDraw = ImGui::GetWindowDrawList();
     const ImVec2 Position = ImGui::GetCursorScreenPos();
     const float fValueRight = Position.x + s_Page.fRowWidth - Scaled(22.0f);
-    const float fHeadSize = Scaled(13.0f);
-    const float fTrack = Scaled(2.0f);
+    const float fHeadSize = MenuSize(13.0f, 20.0f);
+    const float fTrack = MenuSize(2.0f, 0.6f);
     static const char *const s_apszHeads[3] = { "KEY", "ALTERNATE", "CONTROLLER" };
     const int32 lFirst = InputHasKeyboard() ? CAPTURE_KEY_PRIMARY : CAPTURE_GAMEPAD;
     for (int32 i = lFirst; i <= CAPTURE_GAMEPAD; i++) {
@@ -113,8 +113,8 @@ void BindingHeader()
 // dashed one with a dash in it for an empty slot.
 static void BindingCap(ImDrawList *pDraw, float fCentreX, float fCentreY, const char *pszText, ImU32 lColor, ImU32 lOutline, bool bEmpty, bool bBox, bool bChosen)
 {
-    const float fSize = pszText[0] && !pszText[1] ? Scaled(16.0f) : Scaled(14.0f);
-    const float fHeight = Scaled(26.0f);
+    const float fSize = pszText[0] && !pszText[1] ? MenuSize(16.0f, 24.0f) : MenuSize(14.0f, 20.0f);
+    const float fHeight = MenuSize(26.0f, 34.0f);
     const ImVec2 Size = TextSize(BoldFont(), fSize, pszText);
     const float fWidth = SDL_max(Scaled(42.0f), Size.x + Scaled(16.0f));
     const ImVec2 Min(fCentreX - fWidth * 0.5f, fCentreY - fHeight * 0.5f);
@@ -207,8 +207,8 @@ static int32 BindingRowCells(int32 lId, const char *pszLabel, const char *pszHel
             lOutline = lColor;
         }
         if (bEmpty && i == CAPTURE_KEY_PRIMARY && pszPcMouse && !bChosen) {
-            const ImVec2 HintSize = TextSize(BodyFont(), Scaled(13.5f), pszPcMouse);
-            TextAt(pDraw, BodyFont(), Scaled(13.5f), ImVec2(fCellRight - Scaled(64.0f) - HintSize.x * 0.5f, fCentreY - HintSize.y * 0.5f),
+            const ImVec2 HintSize = TextSize(BodyFont(), MenuSize(13.5f, 20.0f), pszPcMouse);
+            TextAt(pDraw, BodyFont(), MenuSize(13.5f, 20.0f), ImVec2(fCellRight - Scaled(64.0f) - HintSize.x * 0.5f, fCentreY - HintSize.y * 0.5f),
                 Row.bFocused ? IM_COL32(255, 255, 255, 190) : COLOR_MUTED, pszPcMouse);
             continue;
         }

@@ -8,6 +8,7 @@ local YELLOW = 0xf0c838
 local RED = 0xe8343c
 local BLACK = 0x060607
 local WINDOW = 0.5
+local IOS = obm.platform() == "iOS"
 
 local frames = 0
 local started = nil
@@ -38,12 +39,17 @@ obm.on("hud_draw", function()
   end
 
   local hud = obm.hud.size()
+  -- Match the launcher's DrawFpsCounter minimum in iOS points.
   local size = hud.h * 0.02
+  if IOS then size = math.max(size, 17) end
   local text = string.format("%d FPS", math.floor(rate + 0.5))
   local w, h = obm.hud.text_size(size, text)
-  local pad = size * 0.3
-  local x = hud.h * 0.01
+  -- Leave space for the pause button even when the rate has three digits.
+  local compact = IOS and hud.touch and not hud.touch_tablet
+  local pad_y = size * 0.15
+  local pad_x = compact and pad_y or size * 0.3
+  local x = compact and 0 or hud.h * 0.01
   local y = hud.h * 0.01
-  obm.hud.rect(x, y, w + pad * 2, h + pad, BLACK, 0.55)
-  obm.hud.text(x + pad, y + pad * 0.5, size, color, 1, text, true, false)
+  obm.hud.rect(x, y, w + pad_x * 2, h + pad_y * 2, BLACK, 0.55)
+  obm.hud.text(x + pad_x, y + pad_y, size, color, 1, text, true, false)
 end)

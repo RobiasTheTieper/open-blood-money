@@ -101,12 +101,12 @@ enum EDrawAlphaFailSDL {
     DRAW_ALPHA_FAIL_NONE = 0,
     DRAW_ALPHA_FAIL_FRAME = 1,
     DRAW_ALPHA_FAIL_DEPTH = 2,
-    DRAW_ALPHA_FAIL_RGB = 3
-};
-
-enum EDrawTargetSDL {
-    DRAW_TARGET_FRAME = 0,
-    DRAW_TARGET_TEMP = 1
+    DRAW_ALPHA_FAIL_RGB = 3,
+    // Pipeline key only. Alpha failure actions are resolved into separate
+    // draws before selecting the shader, so their byte is free in the key.
+    DRAW_ALPHA_NO_TEST = 4,
+    DRAW_BUMP_SPECULAR = 5,
+    DRAW_BUMP_SPECULAR_REFLECTION = 6
 };
 
 // Texture address modes (matching PC D3DTEXTUREADDRESS WRAP/CLAMP/MIRROR).
@@ -241,13 +241,14 @@ struct SDrawCallSDL {
     SDL_GPUBuffer *pIndexBuffer;
     bool bIndexed;
     bool bIndex16;
+    bool bClearTarget;
     uint32 lFirstVertex;
     uint32 lFirstIndex;
     uint32 lCount;
     uint32 lUniforms;
     uint32 lFixAlpha;
     int32 Scissor[DRAW_SCISSOR_WORDS];
-    uint8 lTarget;
+    SDL_GPUTexture *pTarget;
     uint8 lNrExtraTextures;
     uint8 aExtraSamplers[DRAW_MAX_EXTRA_TEXTURES];
     SDL_GPUTexture *apExtraTextures[DRAW_MAX_EXTRA_TEXTURES];
@@ -279,7 +280,7 @@ struct SDrawListSDL {
     SFragmentUniformsSDL *pFragmentUniforms;
     uint32 lNrUniforms;
     int32 Scissor[DRAW_SCISSOR_WORDS];
-    uint8 lTarget;
+    SDL_GPUTexture *pTarget;
     bool bOverflow;
     // Vertex and index capacity: DRAWLIST_MAX_VERTICES and _INDICES, doubled
     // (up to DRAWLIST_GROWTH times) at the next reset after a frame ran out.
@@ -292,6 +293,9 @@ struct SDrawListSDL {
     SDL_GPUTransferBuffer *pTransfer;
     SDL_GPUShader *apVertexShaders[DRAWLIST_MAX_SHADERS];
     SDL_GPUShader *apFragmentShaders[DRAWLIST_MAX_SHADERS];
+    SDL_GPUShader *apNoAlphaTestShaders[DRAWLIST_MAX_SHADERS];
+    SDL_GPUShader *pBumpSpecular;
+    SDL_GPUShader *pBumpSpecularReflection;
     SDrawStateSDL aPipelineStates[DRAWLIST_MAX_PIPELINES];
     SDL_GPUGraphicsPipeline *apPipelines[DRAWLIST_MAX_PIPELINES];
     uint32 lNrPipelines;
@@ -315,7 +319,9 @@ void DrawListSetScissor(SDrawListSDL *pList, int32 lLeft, int32 lTop, int32 lRig
 // The same, but never widened in widescreen: for 2D that must stay inside the
 // 4:3 picture (the loading screens, whose elements start off-screen).
 void DrawListSetScissorExact(SDrawListSDL *pList, int32 lLeft, int32 lTop, int32 lRight, int32 lBottom);
-void DrawListSetTarget(SDrawListSDL *pList, uint32 lTarget);
+// A temporary colour target sharing the current pass's depth. Null restores
+// the pass's own target, including when rendering a reflection.
+void DrawListSetShadowTarget(SDrawListSDL *pList, SDL_GPUTexture *pTarget);
 uint32 DrawListAddUniforms(SDrawListSDL *pList, const SDrawUniformsSDL *pVertex, const SFragmentUniformsSDL *pFragment);
 SDrawVertexSDL *DrawListAddVertices(SDrawListSDL *pList, const SDrawStateSDL *pState, SDL_GPUTexture *pTexture, uint32 lSampler,
     uint32 lUniforms, uint32 lFixAlpha, uint32 lNrVertices);
@@ -354,8 +360,7 @@ void DrawListSetColorMaskOverride(SDrawListSDL *pList, uint8 lColorMask);
 void DrawListSetOverride(SDrawListSDL *pList, const SDrawOverrideSDL *pOverride);
 void DrawListClearOverride(SDrawListSDL *pList);
 void DrawListKeepColor(SDrawListSDL *pList);
-// lAlpha is the vertex alpha in GS units (0x80 is 1.0): the refraction masks
-// clear the copy's alpha with 0.
+// lAlpha is the vertex alpha in GS units (0x80 is 1.0).
 void DrawListFillRect(SDrawListSDL *pList, float fLeft, float fTop, float fRight, float fBottom, uint32 lColor, bool bColor, bool bDepth,
     uint8 lAlpha = 0x80);
 void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands);

@@ -468,6 +468,7 @@ bool GpuFollowWindow(SGpuSDL *pGpu)
         return false;
     }
     s_bHaveFailedView = false;
+    EnhanceResolveFxaa(pGpu, true);
     SDL_WaitForGPUIdle(pGpu->pDevice);
     for (SDL_GPUTexture *&pOld : apOld)
         ReleaseTarget(pGpu, &pOld);
@@ -1031,6 +1032,13 @@ static void BlitPicture(SGpuSDL *pGpu, SDL_GPUTexture *pDestination, uint32 lWid
     Blit.destination.texture = pDestination;
     const float movieAspect = s_lMovieTextureWidth == 1280 && s_lMovieTextureHeight == 720 ? ASPECT_16_9 : ASPECT_4_3;
     PillarboxRect(lWidth, lHeight, bMovie ? movieAspect : s_View.fDisplayAspect, &Blit.destination);
+    if (!bMovie) {
+        if (lWidth == s_View.lWidth && lHeight == s_View.lHeight && Blit.destination.w == lWidth && Blit.destination.h == lHeight &&
+            EnhancePresentFxaa(pGpu, pDestination))
+            return;
+        EnhanceResolveFxaa(pGpu, false);
+        Blit.source.texture = pGpu->pColorTarget;
+    }
     Blit.load_op = SDL_GPU_LOADOP_CLEAR;
     Blit.clear_color.a = 1.0f;
     Blit.filter = SDL_GPU_FILTER_LINEAR;
@@ -1205,6 +1213,7 @@ uint8 *GpuReadPicture(SGpuSDL *pGpu, uint32 *pWidth, uint32 *pHeight)
         return 0;
     const uint32 lWidth = s_View.lWidth;
     const uint32 lHeight = s_View.lHeight;
+    EnhanceResolveFxaa(pGpu, false);
     SDL_GPUTransferBuffer *pReadback = Download(pGpu, pGpu->pColorTarget, lWidth, lHeight);
     pGpu->pCommands = 0;
     if (!pReadback)
@@ -1258,6 +1267,8 @@ void GpuEndFrame(SGpuSDL *pGpu)
     if (!pGpu->pCommands)
         return;
     const bool bCapture = CaptureDue(pGpu);
+    if (bCapture)
+        EnhanceResolveFxaa(pGpu, false);
     SDL_GPUTexture *pComposed = bCapture ? OverlayCaptureTarget(pGpu) : 0;
     if (pComposed) {
         BlitPicture(pGpu, pComposed, s_lOverlayWidth, s_lOverlayHeight);

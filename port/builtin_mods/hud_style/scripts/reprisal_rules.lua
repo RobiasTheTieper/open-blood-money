@@ -134,7 +134,7 @@ end
 
 -- TabletTargetUIWidth and PhoneTargetUIWidth from specifications.xml.
 Rules.TARGET_UI_WIDTH = 1920
-local PHONE_UI_WIDTH = 1366
+Rules.PHONE_UI_WIDTH = 1366
 -- DisableUIScaling (registered off).
 Rules.DISABLE_UI_SCALING = false
 -- Reprisal works this out in single precision: (int)(1920.0f / 1.7777778f)
@@ -171,7 +171,7 @@ function Rules.layout(w, h, s, dp, touch, mirror, touch_tablet)
   -- The touch layout follows the whole window, even with a letterboxed picture.
   local phone = dp > 0 and h / dp <= 480
   if touch and touch_tablet ~= nil then phone = not touch_tablet end
-  local inset = 40 * (phone and Rules.ui_scale(w, h, PHONE_UI_WIDTH) or s)
+  local inset = 40 * (phone and Rules.ui_scale(w, h, Rules.PHONE_UI_WIDTH) or s)
   if touch then
     local x = mirror and inset or w - inset - d
     L.minimap = { x = x, y = inset, w = d, h = d }

@@ -111,7 +111,6 @@ public:
     void DrawShadowsOfType(const SShadowEntrySDL *pEntries, int32 iNrEntries, uint32 lBlend, uint32 lColorMask, bool bLerp);
     void MergeShadows(uint32 lColor, uint32 lChannel);
     int32 DrawPcStaticShadows(SShadowEntrySDL *pEntries, int32 iNrShadows);
-    void MergePcShadows(uint32 lChannel);
     void DrawNormalMapped(const ZSortEntry *pEntry);
     bool DrawPcMaterial(const ZSortEntry *pEntry);
     uint32 DrawPcMaterialStrips(const ZSortEntry *pEntry, uint32 lNrLeft);

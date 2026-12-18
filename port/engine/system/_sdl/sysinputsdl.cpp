@@ -1480,6 +1480,12 @@ void ZMouseDeviceSDL::SampleFrame(bool enabled)
     SDL_MouseButtonFlags lButtons = TouchControlsCoreGameplayMouse(SDL_GetRelativeMouseState(&fX, &fY), DebugUiIsOpen());
     // An overlay can release relative mode while the game keeps focus.
     SDL_Window *pFocus = SDL_GetKeyboardFocus();
+#if defined(SDL_PLATFORM_IOS)
+    // UIKit gives the touch window focus even without a mouse. Retrying
+    // unsupported pointer capture here would log a failure every frame.
+    if (!SDL_HasMouse())
+        pFocus = nullptr;
+#endif
     if (pFocus && pFocus == m_pCaptureWindow && !SDL_GetWindowRelativeMouseMode(pFocus))
         m_pCaptureWindow = nullptr;
     SDL_Window *pWasCaptured = m_pCaptureWindow;

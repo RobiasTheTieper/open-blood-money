@@ -37,12 +37,9 @@ void ShadowMapFlush(SDrawListSDL *pList, const float *pRootToClip, const uint32 
 // applied: the PC's projected static shadows (staticprojectionsdl.cpp).
 SDL_GPURenderPass *ShadowMapBeginMask(SDL_GPUCommandBuffer *pCommands, const uint32 *pViewport);
 
-// The PC data's static shadows (ZOldViewSDL::DrawPcStaticShadows): the frame
-// was just multiplied by one minus the temp target, drawn for the camera
-// pRootToClip. The PC draws them into the shadow buffer with the drop
-// shadows (MAX), so the character shadows of that camera take only what
-// they add to them (pc_lighting).
-void ShadowMapKeepStaticShadows(SDrawListSDL *pList, const float *pRootToClip);
+// Draw the PC's static shadows into the texture the character shadow pass
+// reads for this camera. Fall back to the temporary target when unused.
+SDL_GPUTexture *ShadowMapStaticTarget(SDrawListSDL *pList, const float *pRootToClip);
 
 // Mirror reflections draw characters through the same path with the
 // reflected camera; they are not recorded.

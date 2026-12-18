@@ -31,6 +31,9 @@ ZButtonConfigurationList *PortButtonConfigurationList();
 // The menus that show 3D items: the inventory and the weapon and upgrade screens
 // (pchudsdl.cpp).
 bool PortMenuShows3DItems(const char *pszWindowName);
+bool PortMenuIsBriefing(const char *pszWindowName);
+bool PortMapAreasOpen();
+void PortMapAreaTap(float x, float y);
 // The menu mouse: the geom under a position in screen pixels.
 REF PortMouseHit(ZWINDOWS *pWindows, const float *v2MousePos);
 // The PC version's MouseColiOnHiddenObjects (pc_mouse, pcmouseoverridesdl.cpp):

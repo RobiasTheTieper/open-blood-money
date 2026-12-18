@@ -16,17 +16,6 @@
 #include "hitman3/hitman3/_sdl/reprisaloptionssdl.h"
 #include "engine/debug/_sdl/tracesdl.h"
 
-enum EPostModeSDL {
-    POST_MODE_COPY = 0,
-    POST_MODE_BLUR = 1,
-    POST_MODE_CURVES = 2,
-    POST_MODE_DEPTH_KEY = 3,
-    POST_MODE_LUMA_KEY = 4,
-    POST_MODE_FINISH = 5,
-    POST_MODE_NOISE = 6,
-    POST_MODE_BLUR_PC = 7
-};
-
 enum {
     POST_SOURCES = 3,
     POST_SAMPLERS = 4,
@@ -280,6 +269,16 @@ static void PostGpuClose(SPostGpuSDL *pPost)
         if (pPost->apTextures[i])
             SDL_ReleaseGPUTexture(pDevice, pPost->apTextures[i]);
     }
+    for (SDL_GPUGraphicsPipeline *pMode : pPost->apModePipelines) {
+        if (pMode)
+            SDL_ReleaseGPUGraphicsPipeline(pDevice, pMode);
+    }
+    if (pPost->pKeyPipeline)
+        SDL_ReleaseGPUGraphicsPipeline(pDevice, pPost->pKeyPipeline);
+    for (SDL_GPUTexture *pKey : pPost->apKey) {
+        if (pKey)
+            SDL_ReleaseGPUTexture(pDevice, pKey);
+    }
     if (pPost->pVertexShader)
         SDL_ReleaseGPUShader(pDevice, pPost->pVertexShader);
     if (pPost->pFragmentShader)
@@ -314,6 +313,19 @@ static bool PostViewTextures(SPostGpuSDL *pPost)
 {
     SDL_GPUDevice *pDevice = pPost->pGpu->pDevice;
     const SDL_GPUTextureFormat FloatFormat = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+    if (pPost->pKeyPipeline) {
+        SPostTextureInfoSDL KeyInfo = s_aPostTextures[POST_TEXTURE_KEY];
+        // The multi-pass blur only needs a smooth scalar weight. At 1080p
+        // and above use a quarter-size key, keeping the colour at half size
+        // and all tap offsets in the original normalized coordinates.
+        if (GpuView().lHeight >= 1080)
+            KeyInfo.lDivisor = 4;
+        for (SDL_GPUTexture *&pKey : pPost->apKey) {
+            if (pKey)
+                SDL_ReleaseGPUTexture(pDevice, pKey);
+            pKey = CreatePostTexture(pDevice, SDL_GPU_TEXTUREFORMAT_R8_UNORM, &KeyInfo);
+        }
+    }
     bool bReady = true;
     for (uint32 i = 0; i != POST_TEXTURE_COUNT; i++) {
         if (!s_aPostTextures[i].lDivisor)
@@ -366,6 +378,23 @@ static bool PostGpuOpen(SPostGpuSDL *pPost, SGpuSDL *pGpu)
             bReady = pPost->apTextures[i] != 0;
         }
     }
+#if defined(SDL_PLATFORM_IOS)
+    if (bReady && !pPost->bFloatBlur) {
+        auto Specialize = [&](EPostModeSDL Mode, const char *pszDefine) {
+            SDL_GPUShader *pShader = ShaderCreateMetalFragmentSDL(pDevice, pBlob, pszDefine);
+            if (!pShader)
+                return;
+            pPost->apModePipelines[Mode] = CreatePostPipeline(pPost, pShader, &s_aPostBlends[POST_BLEND_REPLACE], pGpu->ColorFormat);
+            SDL_ReleaseGPUShader(pDevice, pShader);
+        };
+        Specialize(POST_MODE_COPY, "POST_COPY");
+        Specialize(POST_MODE_BLUR_PC, "POST_BLUR_PC");
+        Specialize(POST_MODE_BLOOM_CURVES, "POST_BLOOM_CURVES");
+        Specialize(POST_MODE_FINISH_INPUT, "POST_FINISH_INPUT");
+        Specialize(POST_MODE_FINISH, "POST_FINISH_GRAIN");
+        pPost->pKeyPipeline = CreatePostPipeline(pPost, pPost->pFragmentShader, &s_aPostBlends[POST_BLEND_REPLACE], SDL_GPU_TEXTUREFORMAT_R8_UNORM);
+    }
+#endif
     bReady = bReady && PostViewTextures(pPost);
     pPost->pClampSampler = CreatePostSampler(pDevice, SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE);
     pPost->pRepeatSampler = CreatePostSampler(pDevice, SDL_GPU_SAMPLERADDRESSMODE_REPEAT);
@@ -411,31 +440,35 @@ void ZPostFilterSDL::SetViewport(uint32 x, uint32 y, uint32 w, uint32 h)
     m_Gpu.Viewport[3] = y + h;
 }
 
-static void PostRun(const SPostGpuSDL *pPost, SDL_GPUCommandBuffer *pCommands, const SPostPassSDL *pPass)
+static SDL_Rect PostScissor(const SPostGpuSDL *pPost)
 {
-    if (!pPass->Range.lCount)
-        return;
-    SDL_GPUColorTargetInfo Color;
-    SDL_zero(Color);
-    Color.texture = pPass->pTarget;
-    Color.load_op = SDL_GPU_LOADOP_LOAD;
-    Color.store_op = SDL_GPU_STOREOP_STORE;
-    SDL_GPURenderPass *pRenderPass = SDL_BeginGPURenderPass(pCommands, &Color, 1, 0);
-    if (!pRenderPass) {
-        SDL_Log("post pass: %s", SDL_GetError());
-        return;
-    }
-    // The PS2 clips the effect with the GS scissor set from the view viewport.
-    // Without it a secondary view's pass paints the whole picture.
-    if (pPass->pTarget == pPost->pGpu->pColorTarget) {
-        SDL_Rect Scissor;
-        GpuScissorRect(static_cast<int32>(pPost->Viewport[0]), static_cast<int32>(pPost->Viewport[1]), static_cast<int32>(pPost->Viewport[2]),
-            static_cast<int32>(pPost->Viewport[3]), true, &Scissor);
-        if (Scissor.w > 0 && Scissor.h > 0)
-            SDL_SetGPUScissor(pRenderPass, &Scissor);
-    }
+    SDL_Rect Scissor;
+    GpuScissorRect(static_cast<int32>(pPost->Viewport[0]), static_cast<int32>(pPost->Viewport[1]), static_cast<int32>(pPost->Viewport[2]),
+        static_cast<int32>(pPost->Viewport[3]), true, &Scissor);
+    return Scissor;
+}
+
+static bool CoversPicture(const SPostGpuSDL *pPost, const SDL_Rect &Rect)
+{
+    return Rect.x == 0 && Rect.y == 0 && Rect.w == static_cast<int>(pPost->lViewWidth) && Rect.h == static_cast<int>(pPost->lViewHeight);
+}
+
+static void PostDraw(const SPostGpuSDL *pPost, SDL_GPUCommandBuffer *pCommands, SDL_GPURenderPass *pRenderPass, const SPostPassSDL *pPass)
+{
     bool bFloatTarget = pPost->bFloatBlur && (pPass->pTarget == pPost->apTextures[POST_TEXTURE_HALF] || pPass->pTarget == pPost->apTextures[POST_TEXTURE_SCRATCH]);
-    SDL_BindGPUGraphicsPipeline(pRenderPass, bFloatTarget ? pPost->apFloatPipelines[pPass->lBlend] : pPost->apPipelines[pPass->lBlend]);
+    const bool bKey = pPass->pTarget == pPost->apKey[0] || pPass->pTarget == pPost->apKey[1];
+    SDL_GPUGraphicsPipeline *pPipeline = bFloatTarget ? pPost->apFloatPipelines[pPass->lBlend] : pPost->apPipelines[pPass->lBlend];
+#if defined(SDL_PLATFORM_IOS)
+    if (pPass->lBlend == POST_BLEND_REPLACE && !bKey && !bFloatTarget) {
+        const float *pOptions = pPass->Uniforms.Pass;
+        const uint32 lMode = static_cast<uint32>(pOptions[0]);
+        // The finish variant takes the PC key from red and uses the grain mesh.
+        const bool bMatch = lMode != POST_MODE_FINISH || (pOptions[1] == 0.0f && pOptions[2] == 1.0f && pOptions[3] == 1.0f);
+        if (bMatch && lMode < POST_MODE_COUNT && pPost->apModePipelines[lMode])
+            pPipeline = pPost->apModePipelines[lMode];
+    }
+#endif
+    SDL_BindGPUGraphicsPipeline(pRenderPass, bKey ? pPost->pKeyPipeline : pPipeline);
     SDL_FColor Constant;
     Constant.r = pPass->fConstant;
     Constant.g = pPass->fConstant;
@@ -448,14 +481,47 @@ static void PostRun(const SPostGpuSDL *pPost, SDL_GPUCommandBuffer *pCommands, c
         Samplers[i].texture = pPass->apSources[i] ? pPass->apSources[i] : pPost->apTextures[POST_TEXTURE_LUT];
         Samplers[i].sampler = pPass->bRepeat ? pPost->pRepeatSampler : pPost->pClampSampler;
     }
-    Samplers[POST_SOURCES].texture = pPost->apTextures[POST_TEXTURE_LUT];
-    Samplers[POST_SOURCES].sampler = pPost->pClampSampler;
+    const bool bFinishNoise = pPass->Uniforms.Pass[0] == POST_MODE_FINISH && pPass->Uniforms.Pass[3] != 0.0f;
+    Samplers[POST_SOURCES].texture = pPost->apTextures[bFinishNoise ? POST_TEXTURE_NOISE : POST_TEXTURE_LUT];
+    Samplers[POST_SOURCES].sampler = bFinishNoise ? pPost->pRepeatSampler : pPost->pClampSampler;
     SDL_BindGPUFragmentSamplers(pRenderPass, 0, Samplers, POST_SAMPLERS);
     SDL_GPUBufferBinding Vertices;
     Vertices.buffer = pPass->pVertices;
     Vertices.offset = 0;
     SDL_BindGPUVertexBuffers(pRenderPass, 0, &Vertices, 1);
     SDL_DrawGPUPrimitives(pRenderPass, pPass->Range.lCount, 1, pPass->Range.lFirst, 0);
+}
+
+static void PostRun(const SPostGpuSDL *pPost, SDL_GPUCommandBuffer *pCommands, const SPostPassSDL *pPass, const SPostPassSDL *pOverlay = 0)
+{
+    if (!pPass->Range.lCount)
+        return;
+    SDL_GPUColorTargetInfo Color;
+    SDL_zero(Color);
+    Color.texture = pPass->pTarget;
+    const bool bPicture = pPass->pTarget == pPost->pGpu->pColorTarget;
+    const SDL_Rect Scissor = bPicture ? PostScissor(pPost) : SDL_Rect{};
+    // A full replacement needs no tile loads. Preserve
+    // the destination for blending, masked channels, clipped and rotated draws.
+    const bool bReplace = pPass->lBlend == POST_BLEND_REPLACE &&
+        (pPass->pVertices == pPost->pQuadBuffer || pPass->Uniforms.Pass[0] == POST_MODE_FINISH) &&
+        (!bPicture || CoversPicture(pPost, Scissor));
+    Color.load_op = bReplace ? SDL_GPU_LOADOP_DONT_CARE : SDL_GPU_LOADOP_LOAD;
+    Color.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPURenderPass *pRenderPass = SDL_BeginGPURenderPass(pCommands, &Color, 1, 0);
+    if (!pRenderPass) {
+        SDL_Log("post pass: %s", SDL_GetError());
+        return;
+    }
+    // The PS2 clips the effect with the GS scissor set from the view viewport.
+    // Without it a secondary view's pass paints the whole picture.
+    if (bPicture && Scissor.w > 0 && Scissor.h > 0)
+        SDL_SetGPUScissor(pRenderPass, &Scissor);
+    PostDraw(pPost, pCommands, pRenderPass, pPass);
+    // Finish and film grain draw into the same view. Keep the colour on
+    // the tile between them, including the original fixed-function blend.
+    if (pOverlay && pOverlay->Range.lCount)
+        PostDraw(pPost, pCommands, pRenderPass, pOverlay);
     SDL_EndGPURenderPass(pRenderPass);
 }
 
@@ -627,8 +693,8 @@ static void PcBlurLevel(SPcBlurStateSDL *pState, int32 lLevel, float fAmount)
     PcBlurPass(pState, lLevel + 1, fRest, 1.0f);
 }
 
-static void PostBlurPc(const SPostGpuSDL *pPost, SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pTexture, float fAmount, int32 lBloom,
-    float fScale)
+static SDL_GPUTexture *PostBlurPc(const SPostGpuSDL *pPost, SDL_GPUCommandBuffer *pCommands, SDL_GPUTexture *pTexture, float fAmount, int32 lBloom,
+    float fScale, SDL_GPUTexture *pInput = 0)
 {
     SPcBlurStateSDL State;
     SDL_zero(State);
@@ -637,8 +703,12 @@ static void PostBlurPc(const SPostGpuSDL *pPost, SDL_GPUCommandBuffer *pCommands
     const SPcBlurTextureSDL *pChain = &State.aTextures[State.lResult];
     float fWidth = static_cast<float>(SDL_max(GpuView().lWidth / 2, 1u));
     float fHeight = static_cast<float>(SDL_max(GpuView().lHeight / 2, 1u));
-    SDL_GPUTexture *pScratch = pPost->apTextures[POST_TEXTURE_SCRATCH];
-    SDL_GPUTexture *pSource = pTexture;
+    // Short chains can still contain sharp detail. Leave those in alpha.
+    const bool bScalar = pInput && pChain->lCount >= 3 && pPost->apKey[0] && pPost->apKey[1];
+    if (bScalar)
+        pTexture = pPost->apKey[0];
+    SDL_GPUTexture *pScratch = bScalar ? pPost->apKey[1] : pPost->apTextures[POST_TEXTURE_SCRATCH];
+    SDL_GPUTexture *pSource = pInput ? pInput : pTexture;
     for (uint32 i = 0; i != pChain->lCount; i++) {
         SDL_GPUTexture *pTarget = pSource == pTexture ? pScratch : pTexture;
         SPostPassSDL Pass;
@@ -646,22 +716,28 @@ static void PostBlurPc(const SPostGpuSDL *pPost, SDL_GPUCommandBuffer *pCommands
         Pass.Uniforms.Step[0] = pChain->aPasses[i].fOffset * fScale / fWidth;
         Pass.Uniforms.Step[1] = pChain->aPasses[i].fOffset * fScale / fHeight;
         Pass.Uniforms.Step[2] = pChain->aPasses[i].fWeight;
+        Pass.Uniforms.Step[3] = bScalar && pSource == pInput ? 1.0f : 0.0f;
         PostRun(pPost, pCommands, &Pass);
         pSource = pTarget;
     }
-    if (pSource != pTexture)
+    // The following pass can read either end of the ping-pong chain. Keep
+    // the copy when it also rounds the floating-point scratch to RGBA8.
+    if (pSource != pTexture && pPost->bFloatBlur && pTexture != pPost->apTextures[POST_TEXTURE_HALF]) {
         PostCopy(pPost, pCommands, pTexture, pSource, POST_BLEND_REPLACE);
+        return pTexture;
+    }
+    return pSource;
 }
 
 // The PC's or the PS2's blur. lBloom is the PC's bloom byte (0 but for the
 // bloom); fGain the PS2's.
-static void PostBlurAny(const SPostGpuSDL *pPost, SDL_GPUCommandBuffer *pCommands, const SPostFrameSDL *pFrame, SDL_GPUTexture *pTexture,
+static SDL_GPUTexture *PostBlurAny(const SPostGpuSDL *pPost, SDL_GPUCommandBuffer *pCommands, const SPostFrameSDL *pFrame, SDL_GPUTexture *pTexture,
     float fAmount, float fGain, int32 lBloom)
 {
     if (pFrame->bPcBlur)
-        PostBlurPc(pPost, pCommands, pTexture, fAmount, lBloom, pFrame->fPcBlurScale);
-    else
-        PostBlur(pPost, pCommands, pTexture, fAmount, fGain);
+        return PostBlurPc(pPost, pCommands, pTexture, fAmount, lBloom, pFrame->fPcBlurScale);
+    PostBlur(pPost, pCommands, pTexture, fAmount, fGain);
+    return pTexture;
 }
 
 static void UploadFrame(const SPostGpuSDL *pPost, SDL_GPUCommandBuffer *pCommands, const SPostFrameSDL *pFrame)
@@ -711,7 +787,13 @@ static void UploadFrame(const SPostGpuSDL *pPost, SDL_GPUCommandBuffer *pCommand
     SDL_EndGPUCopyPass(pCopy);
 }
 
-static void RunBloom(void *pData, SDL_GPUCommandBuffer *pCommands)
+static const char *BloomDebug()
+{
+    static const char *s_pszBloomDebug = SDL_getenv("OPENBLOOD_BLOOM_DEBUG");
+    return s_pszBloomDebug;
+}
+
+static SDL_GPUTexture *PrepareBloom(void *pData, SDL_GPUCommandBuffer *pCommands)
 {
     ZPostFilterSDL *pFilter = static_cast<ZPostFilterSDL *>(pData);
     const SPostGpuSDL *pPost = &pFilter->m_Gpu;
@@ -720,15 +802,23 @@ static void RunBloom(void *pData, SDL_GPUCommandBuffer *pCommands)
     PostCopy(pPost, pCommands, pHalf, pPost->apTextures[POST_TEXTURE_BLOOM], POST_BLEND_REPLACE);
     // OPENBLOOD_BLOOM_DEBUG=1 shows the bloom list's picture in place of the
     // frame, 2 the blurred picture that is added.
-    static const char *s_pszBloomDebug = SDL_getenv("OPENBLOOD_BLOOM_DEBUG");
-    if (s_pszBloomDebug && SDL_atoi(s_pszBloomDebug) == 1) {
-        PostCopy(pPost, pCommands, pPost->pGpu->pColorTarget, pHalf, POST_BLEND_REPLACE);
-        return;
-    }
+    if (BloomDebug() && SDL_atoi(BloomDebug()) == 1)
+        return pHalf;
     // The PC's bloom byte (PC 0x4aab3f): amount * 128 - 64 as a signed char.
     int32 lBloom = static_cast<int8>(static_cast<int32>(pFrame->fBloomAmount * GS_ONE - PC_BLUR_TAP_BASE));
-    PostBlurAny(pPost, pCommands, pFrame, pHalf, pFrame->fBloomBlur, pFrame->fBloomAmount * 2.0f, lBloom);
-    PostCopy(pPost, pCommands, pPost->pGpu->pColorTarget, pHalf, s_pszBloomDebug ? POST_BLEND_REPLACE : POST_BLEND_ADD);
+    return PostBlurAny(pPost, pCommands, pFrame, pHalf, pFrame->fBloomBlur, pFrame->fBloomAmount * 2.0f, lBloom);
+}
+
+static void RunBloom(void *pData, SDL_GPUCommandBuffer *pCommands)
+{
+    const SPostGpuSDL *pPost = &static_cast<ZPostFilterSDL *>(pData)->m_Gpu;
+    SDL_GPUTexture *pBloom = PrepareBloom(pData, pCommands);
+    PostCopy(pPost, pCommands, pPost->pGpu->pColorTarget, pBloom, BloomDebug() ? POST_BLEND_REPLACE : POST_BLEND_ADD);
+}
+
+static bool GradeForFinish(const SPostGpuSDL *pPost, const SPostFrameSDL *pFrame)
+{
+    return pFrame->bCurves[0] && pFrame->bFinish && !pFrame->bZBufBlend && !pFrame->bLast && CoversPicture(pPost, PostScissor(pPost));
 }
 
 static void RunMain(void *pData, SDL_GPUCommandBuffer *pCommands)
@@ -746,31 +836,43 @@ static void RunMain(void *pData, SDL_GPUCommandBuffer *pCommands)
         PostRun(pPost, pCommands, &Pass);
     }
     bool bHalfMatchesMain = false;
-    if (pFrame->bZBufBlend || pFrame->bLast)
-        PostCopy(pPost, pCommands, ppTextures[POST_TEXTURE_HALF], pMain, POST_BLEND_REPLACE);
+    SDL_GPUTexture *pDepthBlur = ppTextures[POST_TEXTURE_DEPTH_BLUR];
     if (pFrame->bZBufBlend) {
-        PostCurvesOrCopy(pPost, pCommands, ppTextures[POST_TEXTURE_DEPTH_BLUR], ppTextures[POST_TEXTURE_HALF], 1, pFrame->bCurves[1]);
-        PostBlurAny(pPost, pCommands, pFrame, ppTextures[POST_TEXTURE_DEPTH_BLUR], pFrame->fDepthBlur, 1.0f, 0);
+        PostCopy(pPost, pCommands, ppTextures[POST_TEXTURE_HALF], pMain, POST_BLEND_REPLACE);
+        PostCurvesOrCopy(pPost, pCommands, pDepthBlur, ppTextures[POST_TEXTURE_HALF], 1, pFrame->bCurves[1]);
+        pDepthBlur = PostBlurAny(pPost, pCommands, pFrame, pDepthBlur, pFrame->fDepthBlur, 1.0f, 0);
     }
-    if (pFrame->bCurves[0]) {
+    // When the finish follows the grade directly, grade into its source
+    // texture. This saves two full-resolution copies. A secondary view must
+    // still grade only its own rectangle before the picture is downsampled.
+    const bool bGradeForFinish = GradeForFinish(pPost, pFrame);
+    if (pFrame->bBloomWithGrade) {
+        PostPassInit(&Pass, pPost, ppTextures[POST_TEXTURE_FRAME], POST_BLEND_REPLACE, POST_MODE_BLOOM_CURVES, pMain);
+        Pass.apSources[1] = PrepareBloom(pData, pCommands);
+        PostRun(pPost, pCommands, &Pass);
+    } else if (bGradeForFinish) {
+        PostCurves(pPost, pCommands, ppTextures[POST_TEXTURE_FRAME], pMain, 0, POST_BLEND_REPLACE);
+    } else if (pFrame->bCurves[0]) {
         PostCopy(pPost, pCommands, ppTextures[POST_TEXTURE_FRAME], pMain, POST_BLEND_REPLACE);
         PostCurves(pPost, pCommands, pMain, ppTextures[POST_TEXTURE_FRAME], 0, POST_BLEND_REPLACE_RGB);
     }
     if (pFrame->bZBufBlend) {
-        PostPassInit(&Pass, pPost, pMain, POST_BLEND_DEST_ALPHA, POST_MODE_COPY, ppTextures[POST_TEXTURE_DEPTH_BLUR]);
+        PostPassInit(&Pass, pPost, pMain, POST_BLEND_DEST_ALPHA, POST_MODE_COPY, pDepthBlur);
         if (pFrame->Shimmer.lCount) {
             Pass.pVertices = pPost->pVertexBuffer;
             Pass.Range = pFrame->Shimmer;
         }
         PostRun(pPost, pCommands, &Pass);
-        PostCopy(pPost, pCommands, ppTextures[POST_TEXTURE_HALF], pMain, POST_BLEND_REPLACE);
-        bHalfMatchesMain = true;
+        if (pFrame->bFinish) {
+            PostCopy(pPost, pCommands, ppTextures[POST_TEXTURE_HALF], pMain, POST_BLEND_REPLACE);
+            bHalfMatchesMain = true;
+        }
     }
     if (pFrame->bLast) {
         if (pFrame->bLastValid) {
             PostCurvesOrCopy(pPost, pCommands, ppTextures[POST_TEXTURE_LAST_BLUR], ppTextures[POST_TEXTURE_LAST], 2, pFrame->bCurves[2]);
-            PostBlurAny(pPost, pCommands, pFrame, ppTextures[POST_TEXTURE_LAST_BLUR], pFrame->fLastBlur, 1.0f, 0);
-            PostPassInit(&Pass, pPost, pMain, POST_BLEND_CONSTANT, POST_MODE_COPY, ppTextures[POST_TEXTURE_LAST_BLUR]);
+            SDL_GPUTexture *pLast = PostBlurAny(pPost, pCommands, pFrame, ppTextures[POST_TEXTURE_LAST_BLUR], pFrame->fLastBlur, 1.0f, 0);
+            PostPassInit(&Pass, pPost, pMain, POST_BLEND_CONSTANT, POST_MODE_COPY, pLast);
             for (uint32 i = 0; i != 3; i++)
                 Pass.Uniforms.Tint[i] = static_cast<float>(pFrame->lLastFrameAlpha) / GS_ONE;
             Pass.fConstant = SDL_clamp(static_cast<float>(pFrame->lDrawFrameAlpha) / GS_ONE, 0.0f, 1.0f);
@@ -783,28 +885,63 @@ static void RunMain(void *pData, SDL_GPUCommandBuffer *pCommands)
         }
         PostRun(pPost, pCommands, &Pass);
     }
-    if (pFrame->bFinish) {
-        if (!bHalfMatchesMain)
-            PostCopy(pPost, pCommands, ppTextures[POST_TEXTURE_HALF], pMain, POST_BLEND_REPLACE);
-        PostPassInit(&Pass, pPost, ppTextures[POST_TEXTURE_KEY], POST_BLEND_REPLACE, POST_MODE_LUMA_KEY, ppTextures[POST_TEXTURE_HALF]);
-        Pass.Uniforms.Pass[1] = POST_LUT_BLUR;
-        Pass.Uniforms.Pass[2] = pFrame->bPcFinish ? 1.0f : 0.0f;
-        PostRun(pPost, pCommands, &Pass);
-        PostBlurAny(pPost, pCommands, pFrame, ppTextures[POST_TEXTURE_KEY], pFrame->fFinishBlur, 1.0f, 0);
-        PostCurves(pPost, pCommands, ppTextures[POST_TEXTURE_CURVED], ppTextures[POST_TEXTURE_HALF], 3, POST_BLEND_REPLACE);
-        PostCopy(pPost, pCommands, ppTextures[POST_TEXTURE_FRAME], pMain, POST_BLEND_REPLACE);
-        PostPassInit(&Pass, pPost, pMain, POST_BLEND_REPLACE_RGB, POST_MODE_FINISH, ppTextures[POST_TEXTURE_FRAME]);
-        Pass.apSources[1] = ppTextures[POST_TEXTURE_CURVED];
-        Pass.apSources[2] = ppTextures[POST_TEXTURE_KEY];
-        Pass.Uniforms.Pass[2] = pFrame->bPcFinish ? 1.0f : 0.0f;
-        PostRun(pPost, pCommands, &Pass);
-    }
+    SPostPassSDL Noise;
     if (pFrame->bNoise) {
-        PostPassInit(&Pass, pPost, pMain, POST_BLEND_SOURCE_ALPHA, POST_MODE_NOISE, ppTextures[POST_TEXTURE_NOISE]);
-        Pass.bRepeat = true;
-        Pass.pVertices = pPost->pVertexBuffer;
-        Pass.Range = pFrame->Noise;
-        PostRun(pPost, pCommands, &Pass);
+        PostPassInit(&Noise, pPost, pMain, POST_BLEND_SOURCE_ALPHA, POST_MODE_NOISE, ppTextures[POST_TEXTURE_NOISE]);
+        Noise.bRepeat = true;
+        Noise.pVertices = pPost->pVertexBuffer;
+        Noise.Range = pFrame->Noise;
+    }
+    if (pFrame->bFinish) {
+        SDL_GPUTexture *pKey;
+#if defined(SDL_PLATFORM_IOS)
+        const bool bPackedKey = pFrame->bPcBlur && !pPost->bFloatBlur && !bHalfMatchesMain;
+#else
+        const bool bPackedKey = false;
+#endif
+        if (bPackedKey) {
+            // The PC blur treats channels independently. Pack the key in
+            // the unused alpha of CURVED, leaving its RGB intact for Finish.
+            SDL_GPUTexture *pCurved = ppTextures[POST_TEXTURE_CURVED];
+            PostPassInit(&Pass, pPost, pCurved, POST_BLEND_REPLACE, POST_MODE_FINISH_INPUT, bGradeForFinish ? ppTextures[POST_TEXTURE_FRAME] : pMain);
+            Pass.Uniforms.Pass[1] = 3 * POST_CHANNELS;
+            Pass.Uniforms.Pass[2] = pFrame->bPcFinish ? 1.0f : 0.0f;
+            Pass.Uniforms.Pass[3] = POST_LUT_BLUR;
+            PostRun(pPost, pCommands, &Pass);
+            pKey = PostBlurPc(pPost, pCommands, ppTextures[POST_TEXTURE_KEY], pFrame->fFinishBlur, 0, pFrame->fPcBlurScale, pCurved);
+        } else {
+            if (!bHalfMatchesMain)
+                PostCopy(pPost, pCommands, ppTextures[POST_TEXTURE_HALF], bGradeForFinish ? ppTextures[POST_TEXTURE_FRAME] : pMain, POST_BLEND_REPLACE);
+            PostPassInit(&Pass, pPost, ppTextures[POST_TEXTURE_KEY], POST_BLEND_REPLACE, POST_MODE_LUMA_KEY, ppTextures[POST_TEXTURE_HALF]);
+            Pass.Uniforms.Pass[1] = POST_LUT_BLUR;
+            Pass.Uniforms.Pass[2] = pFrame->bPcFinish ? 1.0f : 0.0f;
+            PostRun(pPost, pCommands, &Pass);
+            pKey = PostBlurAny(pPost, pCommands, pFrame, ppTextures[POST_TEXTURE_KEY], pFrame->fFinishBlur, 1.0f, 0);
+            PostCurves(pPost, pCommands, ppTextures[POST_TEXTURE_CURVED], ppTextures[POST_TEXTURE_HALF], 3, POST_BLEND_REPLACE);
+        }
+        if (!bGradeForFinish)
+            PostCopy(pPost, pCommands, ppTextures[POST_TEXTURE_FRAME], pMain, POST_BLEND_REPLACE);
+        // Curves and Finish preserve the frame's alpha, so a direct grade
+        // can also replace it without loading the old picture.
+        PostPassInit(&Pass, pPost, pMain, bGradeForFinish ? POST_BLEND_REPLACE : POST_BLEND_REPLACE_RGB, POST_MODE_FINISH, ppTextures[POST_TEXTURE_FRAME]);
+        Pass.apSources[1] = ppTextures[POST_TEXTURE_CURVED];
+        Pass.apSources[2] = pKey;
+        Pass.Uniforms.Pass[1] = bPackedKey && pKey != pPost->apKey[0] && pKey != pPost->apKey[1] ? 1.0f : 0.0f;
+        Pass.Uniforms.Pass[2] = pFrame->bPcFinish ? 1.0f : 0.0f;
+        bool bOverlay = pFrame->bNoise;
+#if defined(SDL_PLATFORM_IOS)
+        if (bOverlay && Noise.Range.lCount && GPU_TARGET_WIDTH % NOISE_CELL == 0) {
+            Pass.pVertices = Noise.pVertices;
+            Pass.Range = Noise.Range;
+            Pass.Uniforms.Pass[3] = 1.0f;
+            Pass.Uniforms.Step[0] = 1.0f / GpuView().lWidth;
+            Pass.Uniforms.Step[1] = 1.0f / GpuView().lHeight;
+            bOverlay = false;
+        }
+#endif
+        PostRun(pPost, pCommands, &Pass, bOverlay ? &Noise : 0);
+    } else if (pFrame->bNoise) {
+        PostRun(pPost, pCommands, &Noise);
     }
     // Optional custom mod-supplied SPIR-V / MSL post-process fragment shader (#7).
     SModShaderConfig ShaderCfg;
@@ -1529,6 +1666,9 @@ void ZPostFilterSDL::Update(ZRenderViewBase *pViewBase)
 {
     ZOldViewSDL *pView = static_cast<ZOldViewSDL *>(pViewBase);
     SDrawListSDL *pList = pView->DrawList();
+    // Resizing replaces the texture holding the previous picture.
+    if (m_Gpu.lViewWidth != GpuView().lWidth || m_Gpu.lViewHeight != GpuView().lHeight)
+        m_bLastFrameOk = false;
     if (!PostGpuOpen(&m_Gpu, pList->pGpu))
         return;
     m_pList = pList;
@@ -1557,12 +1697,17 @@ void ZPostFilterSDL::Update(ZRenderViewBase *pViewBase)
                 pGeomDraw ? pGeomDraw->m_RootMatrix.p0[2] : 0.0f);
         }
     }
+    // Add bloom while sampling the full-resolution frame for its grade.
+    // First-person geometry or a depth pass between them needs the old order.
+    pFrame->bBloomWithGrade = pFrame->bBloom && !bOff && !m_1stPersonEndLayer.Count() && !pFrame->bDepthKey &&
+        GradeForFinish(&m_Gpu, pFrame) && !BloomDebug();
     if (pFrame->bBloom && !bOff) {
         // The pass carries this filter, so that ~ZPostFilterSDL cancels it
         // with the others before it releases the bloom target.
         DrawListAddPass(pList, 0, this, m_Gpu.apTextures[POST_TEXTURE_BLOOM], true);
         DrawSortList(pView, &m_BloomSortList);
-        DrawListAddPass(pList, RunBloom, this, 0, false);
+        if (!pFrame->bBloomWithGrade)
+            DrawListAddPass(pList, RunBloom, this, 0, false);
     }
     if (m_1stPersonEndLayer.Count()) {
         if (!m_bFirstPersonOnlyInBuffer1)

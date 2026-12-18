@@ -456,7 +456,7 @@ bool ZOldViewSDL::DrawWaterMirrorGroup(ZOldDrawIdListMirrorGroup *pGroup, ZCamer
     DrawWaterSurfaces(pWater, lNrWater, lGroup, MIRROR_STEP_MASK, lFogColor);
     DrawWaterSurfaces(pWater, lNrWater, lGroup, MIRROR_STEP_CLEAR_DEPTH, 0);
     DrawWaterReflectedView(pGroup, pCamera, &CameraSpace, pDrawEntries, lNrEntries, DRAW_STENCIL_EQUAL, pPc);
-    WaterCopyFrame(pList, true);
+    WaterCopyReflection(pList);
     DrawWaterSurfaces(pWater, lNrWater, lGroup, MIRROR_STEP_RESTORE, 0);
     return true;
 }

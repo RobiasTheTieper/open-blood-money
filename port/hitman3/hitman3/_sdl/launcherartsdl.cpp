@@ -33,6 +33,7 @@ struct SArtLayout {
 };
 
 struct SArtJob {
+    SDL_AtomicInt lCancel;
     SArtLayout Layout;
     SZipArchive *apArchives[LAUNCHER_ART_MISSIONS];
     SCpuImage aMissions[LAUNCHER_ART_MISSIONS];
@@ -259,6 +260,8 @@ static void FreeJob(SArtJob *pJob)
 static void RunJob(SArtJob *pJob)
 {
     for (uint32 i = 0; i != LAUNCHER_ART_MISSIONS; i++) {
+        if (SDL_GetAtomicInt(&pJob->lCancel))
+            break;
         if (pJob->apArchives[i])
             BuildMission(pJob->apArchives[i], pJob->Layout, &pJob->aMissions[i]);
     }
@@ -359,8 +362,11 @@ static void PollWorker()
 
 static void WaitAndClear()
 {
-    if (s_Art.pWorker)
+    if (s_Art.pWorker) {
+        // Don't hold up mission launch decoding the remaining thumbnails.
+        SDL_SetAtomicInt(&s_Art.pJob->lCancel, 1);
         SDL_WaitThread(s_Art.pWorker, 0);
+    }
     s_Art.pWorker = 0;
     FreeJob(s_Art.pJob);
     s_Art.pJob = 0;

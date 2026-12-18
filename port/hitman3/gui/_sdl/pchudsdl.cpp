@@ -6,6 +6,8 @@
 #include "engine/enginedata/gamedata.h"
 #include "engine/system/_sdl/portoverride.h"
 #include "engine/system/_sdl/settingssdl.h"
+#include "engine/system/_sdl/disc.h"
+#include "engine/system/_sdl/touchcontrolssdl.h"
 #include "engine/system/sysinterface.h"
 #include "engine/globals/globals.h"
 #include "engine/zwindows/xmlinterface/system/menuelements.h"
@@ -128,11 +130,26 @@ bool PortMenuShows3DItems(const char *pszName)
         strcmp(pszName, "ItemUpgradeMenu") == 0;
 }
 
+bool PortMenuIsBriefing(const char *name)
+{
+    static const char *const windows[] = {
+        "MissionBriefing", "BriefingStandalone", "ObjectiveDetails", "ObjectiveDetailsStandalone",
+        "HintDetails", "InfoList", "ReplayBriefingWindow"
+    };
+    if (!name)
+        return false;
+    for (const char *window : windows) {
+        if (!strcmp(name, window))
+            return true;
+    }
+    return false;
+}
+
 bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfScaleY)
 {
     const SDL_FPoint safe = GpuSafeUiScale();
     const bool inset = safe.x < 1.0f || safe.y < 1.0f;
-    if (!pCamera || (!Settings().bPcHudSize && !inset) || !g_pGameData || !g_pGameData->GetMenuElements())
+    if (!pCamera || !g_pGameData || !g_pGameData->GetMenuElements())
         return false;
     ZXMLGUISystem *pMenus = g_pGameData->GetMenuElements()->GetXMLGUISystem();
     if (!pMenus || pMenus->GetNumOfWindows() <= 0)
@@ -145,12 +162,31 @@ bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfSca
         pCamera != pMenus->*OBM_PRIVATE(XmlGuiTrcCam))
         return false;
     IWindowInterface *pTop = pMenus->GetTopWindow();
+    const char *name = pTop ? pTop->GetName() : 0;
+    // The Xbox 360 briefing uses a 1280x720 canvas. Fit the shared 512x448
+    // template into that aspect, including the background and tap transform.
+    const float safeWidth = GpuView().fWidth * safe.x / GPU_TARGET_WIDTH;
+    if (PortMenuIsBriefing(name) && GpuView().bWide && (DiscIsXbox360() || TouchControlsActive())) {
+        // Only the artwork fills the outer margin. Back is at y=401 of 448.
+        const float wide = (16.0f / 9.0f) / (4.0f / 3.0f);
+        *pfScaleY = SDL_min(1.0f, SDL_min(safe.y / 0.875f, safeWidth / wide));
+        *pfScaleX = *pfScaleY * wide;
+        return true;
+    }
+    // This centred panel occupies only 400x300 of the template. Use the
+    // spare height for larger type and touch targets on phones.
+    const bool phone = TouchControlsActive() && !TouchControlsTablet() && Settings().lUiScale == UI_SCALE_AUTO;
+    if (phone && name && !strcmp(name, "IngameMenu")) {
+        *pfScaleY = safe.y * 1.25f;
+        *pfScaleX = SDL_min(safeWidth, *pfScaleY);
+        return true;
+    }
     const bool items = pTop && PortMenuShows3DItems(pTop->GetName());
     if (items && !inset)
         return false;
     float fLeft, fWidth, fPixelsW, fPixelsH;
     float fScaleX = 1.0f, fScaleY = 1.0f;
-    if (!items && Settings().bPcHudSize && GpuHudArea(&fLeft, &fWidth, &fPixelsW, &fPixelsH) && fPixelsW > 0 && fPixelsH > 0) {
+    if (!items && !phone && Settings().bPcHudSize && GpuHudArea(&fLeft, &fWidth, &fPixelsW, &fPixelsH) && fPixelsW > 0 && fPixelsH > 0) {
         fScaleX = SDL_min(fWidth / fPixelsW, 1.0f);
         fScaleY = SDL_min(static_cast<float>(g_pSysInterface->m_lResolution[1]) / fPixelsH, 1.0f);
     }

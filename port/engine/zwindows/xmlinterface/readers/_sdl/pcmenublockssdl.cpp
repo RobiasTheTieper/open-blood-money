@@ -700,8 +700,23 @@ static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
         return pCur;
     }
     if (FindText(pCur, pEnd, "Name=\"HM3Briefing\"") != 0) {
-        return ReplaceInPs2Platform(pCur, piSize, "<Template Name=\"Legend1\">", "<Template Name=\"Legend4\">", "</Template>",
+        pCur = ReplaceInPs2Platform(pCur, piSize, "<Template Name=\"Legend1\">", "<Template Name=\"Legend4\">", "</Template>",
             s_szPcBriefingLegends, pCur != pBuffer);
+        // Buy Intel and Target Info share a 512-unit layout. The PC/360
+        // panel is 140 wide, so leave a 3-unit gap to the centre (154..365)
+        // on both sides. Shift its title too. Edit only the owned XML copy.
+        if (pCur != pBuffer) {
+            const auto move = [pCur, piSize](const char *from, const char *to) {
+                const char *hit = pCur;
+                while ((hit = FindText(hit, pCur + *piSize, from)) != 0) {
+                    SDL_memcpy(pCur + (hit - pCur), to, SDL_strlen(to));
+                    hit += SDL_strlen(from);
+                }
+            };
+            move("X=\"32\" Y=\"121\"", "X=\"11\" Y=\"121\"");
+            move("X=\"54\" Y=\"135\"", "X=\"33\" Y=\"135\"");
+        }
+        return pCur;
     }
     if (FindText(pCur, pEnd, "Name=\"WeaponSelectMenu\"") != 0) {
         pCur = ReplaceInPs2Platform(pCur, piSize, "<GuiElement Text=\"Buttons/Back\" Type=\"TextBlock\"",

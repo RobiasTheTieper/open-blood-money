@@ -150,6 +150,20 @@ static uint32 s_lFrameDraws;
 static uint32 s_lFrameRebuilds;
 static uint32 s_lStatsFrame;
 
+EDrawAlphaFailSDL PcMaterialOpaqueVariant(const SFragmentUniformsSDL &Fragment)
+{
+    if (Fragment.Material[PCMAT_U_TECHNIQUE][0] != PCMATFX_TECH_STANDARD)
+        return DRAW_ALPHA_FAIL_NONE;
+    // Keep the generic Standard path for untextured, illuminated, parallax,
+    // detail, blended and cloth materials. See FIXED_BUMP_SPECULAR in pcmaterial.hlsl.
+    const float *pFeatures = Fragment.Material[PCMAT_U_SWITCHES];
+    const float *pExtras = Fragment.Material[PCMAT_U_SWITCHES2];
+    if (Fragment.Modulate[0] == 0.0f || pFeatures[0] == 0.0f || pFeatures[1] == 0.0f || pFeatures[3] != 0.0f ||
+        pExtras[0] != 0.0f || pExtras[1] != 0.0f || pExtras[2] != 0.0f || Fragment.Material[PCMAT_U_TERMS][3] != 0.0f)
+        return DRAW_ALPHA_NO_TEST;
+    return pFeatures[2] != 0.0f ? DRAW_BUMP_SPECULAR_REFLECTION : DRAW_BUMP_SPECULAR;
+}
+
 static uint8 PcMaterialShader()
 {
     static const uint8 s_lShader = ShaderIndexSDL("pcmaterial");
@@ -1040,12 +1054,7 @@ uint32 ZOldViewSDL::DrawPcMaterialStrips(const ZSortEntry *pEntry, uint32 lNrLef
     while (lRun != lNrLeft && pEntry[lRun].SubListId() == pEntry->SubListId() && Refracts(&pEntry[lRun]))
         lRun++;
     SDrawListSDL *pList = DrawList();
-    WaterCopyFrame(pList, false);
-    DrawListAddPass(pList, 0, 0, pList->pGpu->pCopyTarget, false);
-    DrawListSetColorMaskOverride(pList, PCMAT_COLOR_MASK_ALPHA);
-    // Alpha 0 (the fill's default vertex alpha is 1.0 in GS units).
-    DrawListFillRect(pList, 0.0f, 0.0f, static_cast<float>(GPU_TARGET_WIDTH), static_cast<float>(GPU_TARGET_HEIGHT), 0, true, false, 0);
-    DrawListSetColorMaskOverride(pList, 0);
+    BeginRefractionMask(pList);
     s_pFrameCopy = 0;
     for (uint32 i = 0; i != lRun; i++)
         DrawPcMaterialEntry(this, &pEntry[i], PCMAT_DRAW_REFRACTION_MASK);

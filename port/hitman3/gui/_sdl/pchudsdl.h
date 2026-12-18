@@ -38,6 +38,9 @@ bool PortPcHudCameraScale(const ZCAMERA *pCamera, float *pfLeft, float *pfTop, f
 // items (the inventory and the weapon and upgrade screens). All layouts are
 // additionally constrained to the safe area.
 bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfScaleY);
+// The frame around the map and the map geometry use separate cameras.
+bool PortMapCameraTransform(const ZCAMERA *camera, float *scaleX, float *scaleY, float *offsetY);
+bool PortMapContentCamera(const ZCAMERA *camera);
 // The scale PortPcMenuCameraScale gives the menus' camera (MenuCam) now, for a
 // menu element that places itself in window pixels (the credits). False while
 // the menus are drawn at the game's size.

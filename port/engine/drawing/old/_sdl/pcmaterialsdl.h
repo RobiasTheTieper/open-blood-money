@@ -17,6 +17,7 @@ enum {
 };
 
 void PcMaterialCacheClose();
+EDrawAlphaFailSDL PcMaterialOpaqueVariant(const SFragmentUniformsSDL &Fragment);
 
 // A prim's strips were rewritten after it was decoded (the cloth's
 // SetPrimExtraData, MeshChanged): its next draw decodes them again.

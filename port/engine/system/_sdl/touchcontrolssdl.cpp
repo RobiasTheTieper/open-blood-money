@@ -31,6 +31,7 @@
 #include "hitman3/characters/zhitman3.h"
 #include "hitman3/gui/_sdl/hudstylesdl.h"
 #include "hitman3/gui/_sdl/menuportsdl.h"
+#include "engine/system/_sdl/pcdata/pcdata.h"
 #include "hitman3/gui/gui.h"
 #include "hitman3/gui/ingamemenus.h"
 #include "hitman3/gui/osd.h"
@@ -240,6 +241,7 @@ static void QueryGameContext(STouchContextSDL *pCtx)
     // 4. Pause Map open.
     if (pGui && pGui->IsMapOpen()) {
         pCtx->eMode = TOUCH_MODE_MAP;
+        pCtx->bDirectMenu = PortMapAreasOpen();
         pCtx->bCompassVisible = !PortModHudElementHidden(MOD_HUD_COMPASS);
         return;
     }
@@ -259,6 +261,9 @@ static void QueryGameContext(STouchContextSDL *pCtx)
     if (pMenus && pMenus->GetNumOfWindows() > 0) {
         pCtx->eMode = TOUCH_MODE_MENU;
         if (pszTopName) {
+            // Only the PC menu templates supply clickable briefing legends.
+            pCtx->bDirectMenu = !SDL_strcmp(pszTopName, "IngameMenu") ||
+                (PcDataActive() && Settings().lVersion == GAME_VERSION_PC && PortMenuIsBriefing(pszTopName));
             pCtx->bTitleScreen = SDL_strcasestr(pszTopName, "Title") != 0 || SDL_strcasestr(pszTopName, "PressStart") != 0 ||
                 SDL_strcasestr(pszTopName, "Attract") != 0;
             pCtx->bCanTabNav = SDL_strcasestr(pszTopName, "Briefing") != 0 || SDL_strcasestr(pszTopName, "Weapon") != 0 ||
@@ -439,13 +444,19 @@ static void DispatchMenuTap(SDL_Window *pWindow, const STouchMenuTapSDL &Tap)
 {
     if (!Tap.bPending || !pWindow || !g_pGameData || !g_pGameData->GetMenuElements())
         return;
-    ZXMLGUISystem *pMenus = g_pGameData->GetMenuElements()->GetXMLGUISystem();
-    ZWINDOWS *pWindows = pMenus && pMenus->GetNumOfWindows() > 0 ? pMenus->GetSystem() : 0;
-    if (!pWindows)
-        return;
     float fLogicalX = 0.0f;
     float fLogicalY = 0.0f;
     if (!GpuWindowToLogical(pWindow, Tap.fWindowX, Tap.fWindowY, &fLogicalX, &fLogicalY))
+        return;
+    ZGui *gui = GetHM3GameData()->GetGUI();
+    if (gui && gui->IsMapOpen() && PortMapAreasOpen()) {
+        if (!Tap.bFocusOnly)
+            PortMapAreaTap(fLogicalX, fLogicalY);
+        return;
+    }
+    ZXMLGUISystem *pMenus = g_pGameData->GetMenuElements()->GetXMLGUISystem();
+    ZWINDOWS *pWindows = pMenus && pMenus->GetNumOfWindows() > 0 ? pMenus->GetSystem() : 0;
+    if (!pWindows)
         return;
     ZCONTROL *pControl = MenuControlAt(pWindows, fLogicalX, fLogicalY);
     if (!pControl)
@@ -877,7 +888,7 @@ static void DrawPillTouchButton(ImDrawList *pList, const STouchButtonRectSDL &B,
         TouchIcons::DrawPanel(pList, min, max, arrow, fPress > .1f, fAlpha);
         if (arrow == TouchIcons::MenuIcon::Label && B.pszLabel && B.pszLabel[0]) {
             ImFont *font = HudCondensed();
-            float size = B.fH * .53f;
+            float size = B.fH * (TouchControlsTablet() ? .53f : .65f);
             const float width = HudTextSize(font, size, B.pszLabel).x;
             const float available = B.fW - B.fH * .3f;
             if (width > available && available > 0)
@@ -935,7 +946,7 @@ static void DrawPillTouchButton(ImDrawList *pList, const STouchButtonRectSDL &B,
 
     if (B.pszLabel && B.pszLabel[0]) {
         ImFont *pFont = HudCondensed();
-        const float fFontSize = SDL_clamp(fH * 0.54f, 11.0f, 22.0f);
+        const float fFontSize = fH * (TouchControlsTablet() ? 0.54f : 0.65f);
         const ImVec2 Size = HudTextSize(pFont, fFontSize, B.pszLabel);
         HudText(pList, pFont, fFontSize, ImVec2(C.x - Size.x * 0.5f, C.y - Size.y * 0.5f), lCol, B.pszLabel);
     }
@@ -993,22 +1004,6 @@ static void DrawThumbstick(ImDrawList *pList, const STouchStickStateSDL &St, flo
         HudColor(St.bActive && St.fMagnitude > 0.58f ? HUD_RED : HUD_WHITE, (St.bActive ? 0.92f : 0.55f) * fAlpha), 28,
         St.bActive ? 2.0f : 1.4f);
     pList->AddCircleFilled(Thumb, fPuckR * 0.28f, HudColor(HUD_WHITE, (St.bActive ? 0.75f : 0.35f) * fAlpha), 16);
-}
-
-static void DrawModeBannerHint(ImDrawList *pList, const STouchViewportSDL &V, const char *pszText, float fAlpha)
-{
-    if (!pszText || !pszText[0] || fAlpha <= 0.02f)
-        return;
-    const float fFontSize = SDL_clamp(V.fHeight * 0.032f, 11.0f, 18.0f);
-    ImFont *pFont = HudCondensed();
-    const ImVec2 Size = HudTextSize(pFont, fFontSize, pszText);
-    const float fPadX = fFontSize * 0.8f;
-    const float fPadY = fFontSize * 0.28f;
-    const float fY = SDL_max(V.fSafeTop + 8.0f, 10.0f);
-    const ImVec2 Min((V.fWidth - Size.x) * 0.5f - fPadX, fY);
-    const ImVec2 Max((V.fWidth + Size.x) * 0.5f + fPadX, fY + Size.y + fPadY * 2.0f);
-    HudBand(pList, Min, Max, SDL_max(1.5f, fFontSize * 0.12f), 0.78f * fAlpha);
-    HudText(pList, pFont, fFontSize, ImVec2(Min.x + fPadX, Min.y + fPadY), HudColor(HUD_WHITE, 0.92f * fAlpha), pszText);
 }
 
 } // namespace
@@ -1639,13 +1634,7 @@ void TouchControlsDraw()
             DrawPillTouchButton(pList, B, Snap.afButtonPress[i], fOpacity, Snap.Context);
     }
 
-    // 3. Subtle mode guidance headers for Inventory and Pause Map.
-    if (Snap.eMode == TOUCH_MODE_INVENTORY)
-        DrawModeBannerHint(pList, Snap.Viewport, "SWIPE TO BROWSE   |   TAP EQUIP", fOpacity);
-    else if (Snap.eMode == TOUCH_MODE_MAP)
-        DrawModeBannerHint(pList, Snap.Viewport, "DRAG TO PAN   |   PINCH TO ZOOM", fOpacity);
-
-    // 4. Tactile expanding tap ripples (menus).
+    // 3. Tactile expanding tap ripples (menus).
     for (int32 i = 0; i < static_cast<int32>(SDL_arraysize(Snap.aRipples)); i++) {
         const STouchRippleSDL &R = Snap.aRipples[i];
         if (!R.bActive)

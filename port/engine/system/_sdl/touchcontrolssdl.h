@@ -130,6 +130,7 @@ struct STouchContextSDL {
     bool bPickupListOpen;
     bool bContainerListOpen;
     bool bTitleScreen;
+    bool bDirectMenu;
     bool bCanTabNav;
     bool bLastStand;
     char szActionLabel[48];

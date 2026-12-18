@@ -120,9 +120,11 @@ end
 -- The screen's UI scale and osd.xml layout, with ui, the size of one pixel
 -- of the 1080-line screen the HUD was measured on.
 local function layout(hud)
+  -- Keep the compass, bars and minimap aligned with TouchControlsCoreMapRect.
   local s = Rules.ui_scale(hud.w, hud.h)
   local L = Rules.layout(hud.w, hud.h, s, hud.dp or 1, hud.touch, hud.touch and hud.left_handed, hud.touch_tablet)
-  L.s, L.ui = s, s * REF_H
+  local phone = hud.touch and not hud.touch_tablet
+  L.s, L.ui = s, (phone and Rules.ui_scale(hud.w, hud.h, Rules.PHONE_UI_WIDTH) or s) * REF_H
   return L
 end
 
@@ -778,7 +780,7 @@ local function weapon_layout(hud, ui)
       w = w, x = (hud.w - w) * 0.5, y = h * (0.795 + 0.009 * phone_width(hud)), upper = upper, lower = lower,
       icon_y = upper * 0.562, icon_w = w * 0.424, icon_h = upper * 0.768,
       badge = lower * 0.5485, badge_top = lower * 0.2428, badge_right = lower * 0.2102, badge_pitch = lower * 0.8069,
-      ammo_x = lower * 0.347, digits = lower * 0.4118, digits_y = lower * 0.5209,
+      ammo_x = lower * 0.347, digits = lower * (hud.touch_tablet and 0.4118 or 0.54), digits_y = lower * 0.5209,
     }
   end
   local w = ui * 0.3454
@@ -1175,23 +1177,21 @@ local function update_alerts(player, dt)
   if sound then obm.hud.osd_sound(sound) end
 end
 
--- The screen-edge flash: strips stepping down in opacity from each edge.
+-- The screen-edge flash fades inwards from each edge.
 -- Reprisal flashes its full-screen StatusHighlightFrame picture (in its
 -- packed data, so the port draws this gradient in its place). The window
 -- is placed 8 units down, but on Reprisal the glow still reaches the top
 -- edge, so it is drawn from the top here; drawn 8 units down it left the top
 -- rows (five pixels on a 960-line handheld) without it.
 local function draw_edge_glow(hud, rgb, alpha)
-  local depth_x, depth_y = hud.w * 0.11, hud.h * 0.14
-  obm.hud.gradient_rect(0, 0, depth_x, hud.h, rgb, alpha, 0)
-  obm.hud.gradient_rect(hud.w - depth_x, 0, depth_x, hud.h, rgb, 0, alpha)
-  local strips = 14
-  for i = 0, strips - 1 do
-    local a = alpha * (1 - (i + 0.5) / strips) ^ 1.6
-    local hgt = depth_y / strips
-    obm.hud.rect(0, i * hgt, hud.w, hgt + 0.5, rgb, a)
-    obm.hud.rect(0, hud.h - (i + 1) * hgt, hud.w, hgt + 0.5, rgb, a)
-  end
+  -- The safe area is for text and controls. The flash covers the picture.
+  local x, y = -(hud.inset_x or 0), -(hud.inset_y or 0)
+  local w, h = hud.w - 2 * x, hud.h - 2 * y
+  local depth_x, depth_y = w * 0.11, h * 0.14
+  obm.hud.gradient_rect(x, y, depth_x, h, rgb, alpha, 0)
+  obm.hud.gradient_rect(x + w - depth_x, y, depth_x, h, rgb, 0, alpha)
+  obm.hud.gradient_rect(x, y, w, depth_y, rgb, alpha, 0, true)
+  obm.hud.gradient_rect(x, y + h - depth_y, w, depth_y, rgb, 0, alpha, true)
 end
 
 -- A red triangle with a dark red fill and a red mark, filling the box from
