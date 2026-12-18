@@ -1,4 +1,6 @@
 #include "engine/eventsbase/scriptc.h"
+#include "engine/system/sysinterface.h"
+#include "engine/zstdlib/_sdl/scriptrandomsdl.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/zstdlib/_sdl/scriptmessagessdl.h"
 #include "engine/zstdlib/_sdl/scriptcallsdl.h"
@@ -18,6 +20,34 @@ void SF_Pack(void *pData, unsigned int length);
 void SF_GetZDefine(const char *pStr, void *pData, unsigned int length);
 void ScriptTraceMessage(ZMSG msg);
 extern uint64 g_ScriptCallCount;
+
+static ScriptRandomStreams s_streams;
+static const ScriptState *s_receiver;
+
+void ResetScriptRandom(uint32_t seed)
+{
+    s_streams.Reset(seed);
+}
+
+int ScriptRandom(ScriptRoll kind)
+{
+    const uint32 ref = s_receiver ? s_receiver->m_rThis : ScriptRunningObject();
+    return ScriptRandomFor(ref, kind);
+}
+
+int ScriptRandomFor(uint32_t ref, ScriptRoll kind)
+{
+    int roll = s_streams.Next(ref, kind);
+    return roll < 0 ? g_pSysInterface->Rand(0, 0) : roll;
+}
+
+// Synchronous messages run on the sender's script thread. A recipient can
+// send another message before returning, so restore the enclosing receiver.
+struct ScriptReceiver {
+    const ScriptState *previous;
+    explicit ScriptReceiver(const ScriptState *receiver) : previous(s_receiver) { s_receiver = receiver; }
+    ~ScriptReceiver() { s_receiver = previous; }
+};
 
 enum {
     SCRIPT_HOST_HANDLE_COUNT = 4096,
@@ -246,6 +276,7 @@ void ScriptPayloadBackToScript(const ScriptPayload *pPayload)
 
 void ScriptDeliverMessage(void (*pProcessMessage)(ScriptState *, ZMSG, void *), ScriptState *pSS, ZMSG msg, void *pData)
 {
+    ScriptReceiver receiver(pSS);
     g_ScriptMessageCounts[msg]++;
     g_lLastScriptMessage = msg;
     const SScriptMessageLayout *pLayout = pData ? FindScriptMessageLayout(msg) : 0;

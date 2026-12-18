@@ -531,3 +531,39 @@ Repeating the 30 fps gunfire test after the clock and sound graph fixes still sh
 ### Xbox sound graph audit
 
 Across 70 World ISO sound graphs, 1,102 of 1,510 exit normals differed from the plane defined by the corners by at least 0.0001 or were invalid. This included 48 non-finite normals. `SoundExitNormal` uses the normalised cross product of the first two edges from the first corner. After loading through the archive reader, all 1,510 normals agreed with `tools/port/scene/sgp.py` and all 1,509 exits with matching corners on Steam agreed with the Steam normals within 0.0001. `TestXboxSoundGraph` checks opposite winding, a non-finite value and a finite but incorrect direction.
+
+## Comparing 30 and 120 fps with sound
+
+Run `python3 tools/port/tests/mission_timing_test.py build/port/cmake/openbloodmoney <data>` with a Steam ZIP, PC directory or Xbox 360 ISO. This runs the port twice per seed in temporary profiles, checks that the MP7 fired five times, and samples the guards and Vinnie at each common 1/30 second. It needs the local game content and a working graphics backend. It never writes to the player's profile.
+
+The test sets `OPENBLOOD_DETERMINISTIC_AUDIO=1` alongside `--deterministic`. Normally deterministic runs have sound disabled. The opt-in mixer consumes 48,000 sample frames per simulated second without opening a device, so guards can hear shots and dialogue can finish even when the debugger stops between frames. Live sessions continue to use the device clock.
+
+### What changed
+
+- In the first frame of M05, draw 81 from the shared random sequence went to a script at 30 fps and to a particle emitter at 120 fps. Each script owner now gets separate sequences for decisions, destination searches, list and waypoint choices, speech and actions. Gait, gaze, aim, draw speed, weapon spread and recoil use the actor or weapon reference. A synchronous message can run on the sender's thread, so nested calls use the recipient until the handler returns.
+- These streams keep the game's 15-bit generator and change the order of its draws, including at 30 fps. A seed from an older build can now produce another route. A mission restart or explicit developer seed resets the streams. Loading a save restarts them from the saved engine seed. The save layout is unchanged and does not contain the individual stream positions.
+- Splitting scheduled work over four frames changed the ordering of startup scripts and off-screen priority messages. These now run together at the start of each original gameplay interval. Visibility and hearing budgets advance at the end. See [Frame timing](frame-timing.md) for the other per-frame systems.
+- In the opening of M06 the PS2 path pools ran out of blocks. Instrumenting the no-buffer branch of `ZActor::MoveToPosition` counted 2,547 retries at 30 fps and 2,627 at 120 fps over four seconds of the Steam scene. Raising each of the three block counts to 128 removed those failures. Off-screen NPCs accumulate their own elapsed time for avoidance, collision and position updates. Becoming visible immediately consumes the pending time.
+
+### A New Life regression
+
+The first off-screen steering pass must still run immediately. Deferring it to the fourth render frame left the target at his authored height 15.7 units above the floor for two samples. `ZHumanBoid::FrameUpdate` now recognises the actor's first full update and grounds its tracker before the actor uses it.
+
+On macOS, the two frame rates and both game data sets gave the same first observations on the 30 Hz sample grid. All eight replays saw the first FBI alert at step 62 (2.067 s) and Vinnie moving at step 283 (9.433 s). His first sample in the panic room was step 464 (15.467 s) for seed 23 and step 643 (21.433 s) for seed 47. Through the first 12 seconds the largest 30 vs 120 fps separation was 0.0 units to one decimal place for Vinnie, 37.0 for his escort and 46.4 for the outside guard. The test allows one sample of timing variation and checks the opening positions within one unit for Vinnie and half a metre for the guards.
+
+With a third seed (153), Vinnie instead went to the entrance hall and then the hall. He did not reach the panic room in 24 seconds on either data set at either rate. The room sequence matched at half-second resolution. The 60 fps runs for seeds 23 and 47 also matched the room sequences at that resolution.
+
+These measurements cover the scripted burst in this port. Live input, device frame pacing, later combat and the original retail executables are separate tests.
+
+### Gunfire in other missions
+
+With the same virtual mixer, repeat the Rookie MP7 test above at 30 and 120 fps, seed 47. Compare NPC positions by full name at matching times over 12 seconds. Each name was unique within its scene. The table counts a character once if the separation ever exceeded 100 world units. Each column compares frame rates within the same data source.
+
+| Mission | Actors per run | Steam | Xbox 360 |
+| --- | ---: | ---: | ---: |
+| M03 | 79 | 12 | 9 |
+| M06 | 130 | 6 | 9 |
+| M10 | 129 | 1 | 2 |
+| M11 | 123 | 4 | 6 |
+
+The M03 Steam run ended with 150 health at 30 fps and 61 at 120 fps. The Xbox data gave 77 and 128 respectively. The direction of that difference changes with the scene data. This sample does not establish a general damage multiplier. It does show that combat outcomes can still diverge. In M11 the player took no damage in any of the four runs.

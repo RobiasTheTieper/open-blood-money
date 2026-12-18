@@ -466,3 +466,25 @@
      static ZPoolAllocator s_DynamicGeomsAllocator;
  
      uint32 m_lNrExits;                // 0x6c
+--- a/engine/geomsbase/zprimitive.cpp
++++ b/engine/geomsbase/zprimitive.cpp
+@@ -1,5 +1,6 @@
+ #include "engine/geomsextend/zfactoryproducer.h"
+ #include "engine/geomsbase/zprimitive.h"
++#include "openblood/scriptrandom.h"
+ #include "engine/zstdlib/zmath.h"
+ #include "engine/system/abs.h"
+ #include "engine/fysix/fysix_vector.h"
+@@ -85,9 +86,9 @@
+ 
+ // 0x0018dc9c: ZBoxPrimitive::CalcPositionInBox (260 bytes)
+ void ZBoxPrimitive::CalcPositionInBox(V3 &pos) {
+-    float x = 2.0f * g_pSysInterface->FRand(0, 0) - 1.0f;
+-    float y = 2.0f * g_pSysInterface->FRand(0, 0) - 1.0f;
+-    float z = 2.0f * g_pSysInterface->FRand(0, 0) - 1.0f;
++    float x = 2.0f * ScriptFRand(SCRIPT_POSITION) - 1.0f;
++    float y = 2.0f * ScriptFRand(SCRIPT_POSITION) - 1.0f;
++    float z = 2.0f * ScriptFRand(SCRIPT_POSITION) - 1.0f;
+     V3 randomPosition;
+     randomPosition[0] = x;
+     randomPosition[1] = y;

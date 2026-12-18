@@ -119,8 +119,9 @@ void ZHM3Actor::ClassFrameUpdate()
     if (DebugFreezeAi())
         return;
     // Port: an off-screen actor's script priority is refreshed every 100 PS2
-    // frames; the count steps once per 1/30 s.
-    if (!(m_pBaseGeom->Control() & BASEGEOM_InDrawList) && PS2FrameTick()) {
+    // frames. Refresh it on the scheduler pass, before intervening views
+    // can change which actors are on screen.
+    if (!(m_pBaseGeom->Control() & BASEGEOM_InDrawList) && ScriptFrameTick()) {
         m_iScriptPriorityUpdate += static_cast<int32>(30.0f / g_pSysInterface->m_fFramesPerSecond + 0.5f);
         if (m_iScriptPriorityUpdate > 100) {
             m_iScriptPriorityUpdate = 0;

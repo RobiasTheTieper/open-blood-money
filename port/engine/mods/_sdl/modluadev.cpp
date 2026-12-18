@@ -1,4 +1,5 @@
 #include "engine/mods/_sdl/modluastate.h"
+#include "openblood/scriptrandom.h"
 #include "engine/mods/_sdl/modluaswap.h"
 #include "engine/debug/_sdl/debugserversdl.h"
 #include "engine/system/_sdl/settingssdl.h"
@@ -1000,6 +1001,7 @@ static void ApplySeed()
 {
     if (g_pSysInterface)
         g_pSysInterface->SRand(s_Seed.lSeed, 0, 0);
+    ResetScriptRandom(s_Seed.lSeed);
     srand(static_cast<unsigned int>(s_Seed.lSeed));
 }
 

@@ -1,0 +1,76 @@
+--- a/engine/boids/clients/human.h
++++ b/engine/boids/clients/human.h
+@@ -2,6 +2,7 @@
+ #define OPENBLOOD_INCLUDE_ENGINE_BOIDS_CLIENTS_HUMAN_H
+ 
+ #include "openblood/layout.h"
++#include "openblood/frameclock.h"
+ 
+ #include "engine/boids/boid.h"
+ #include "engine/pathfinder4/pf4interface.h"
+@@ -87,10 +88,11 @@
+     bool m_PathEndsInObstacle : 1;
+     int8 m_AvoidSide;
+     unsigned char unknown_0ea[0x2];
++    PathClock m_pathClock;
+ };
+ 
+ typedef char check_ztarget_size[(sizeof(ZTarget) == 0x34) ? 1 : -1];
+-typedef char check_zhumanboid_size[(sizeof(void *) != 4 || (sizeof(ZHumanBoid) == 0xec)) ? 1 : -1];
++typedef char check_zhumanboid_size[(sizeof(void *) != 4 || (sizeof(ZHumanBoid) == 0xec + sizeof(PathClock))) ? 1 : -1];
+ typedef char check_zhumanboid_align[(sizeof(void *) != 4 || (__alignof__(ZHumanBoid) == 4)) ? 1 : -1];
+ OBM_LAYOUT_CHECK(check_zhumanboid_targets_offset, ((unsigned int)&(((ZHumanBoid *)0)->m_Targets) == 0x40));
+ OBM_LAYOUT_CHECK(check_zhumanboid_displacement_offset, ((unsigned int)&(((ZHumanBoid *)0)->m_Displacement) == 0xa8));
+--- a/engine/boids/clients/human.cpp
++++ b/engine/boids/clients/human.cpp
+@@ -8,6 +8,8 @@
+ #include "engine/zstdlib/zmessage.h"
+ #include "engine/serializerlib/serializerstream.h"
+ #include "engine/geomsextend/zlnkwhands.h"
++#include "engine/geomsextend/zactor.h"
++#include "engine/geomsextend/zfactoryproducer.h"
+ #include "engine/zstdlib/extpolymath.h"
+ #include "engine/system/minmaxoperator.h"
+ #include "openblood/crt.h"
+@@ -299,13 +301,20 @@
+ 
+ // 0x0022aac0: ZHumanBoid::FrameUpdate (448 bytes)
+ void ZHumanBoid::FrameUpdate(const ZBoidList &kBoids, float fTimeStep) {
++    // PreFrameUpdate runs before ZActor::UpdatePosition. Only group
++    // off-screen NPC movement. The player and visible actors step every frame.
++    // The first actor update needs a grounded tracker even before the first tick.
++    bool defer = m_pActor && !m_pActor->m_pBaseGeom->IsInDrawList() && IsGeomType<ZActor>(m_pActor)
++        && static_cast<ZActor *>(m_pActor)->m_FrameTimeAccumulatorBound != -1.0f;
++    m_pathClock.Advance(fTimeStep, !defer, PS2FrameTick());
++    fTimeStep = m_pathClock.step;
++    if (fTimeStep == 0.0f)
++        return;
+     m_Displacement[0] = 0.0f;
+     m_Displacement[1] = 0.0f;
+     m_Mask &= ~(eBeingPushed | ePushable);
+     if (m_eState == ePassivePushable)
+         m_Mask |= ePushable;
+-    if (fTimeStep == 0.0f)
+-        return;
+     if (!m_pMetaNode->GetLocation().Inside())
+         return;
+     if (m_eState != eFollowPath) {
+@@ -547,6 +556,9 @@
+ 
+ // 0x0022b4b0: ZHumanBoid::Move (260 bytes)
+ void ZHumanBoid::Move(const ZBoidList &kBoids, float fTimeStep) {
++    fTimeStep = m_pathClock.step;
++    if (fTimeStep == 0.0f)
++        return;
+     if (!m_pMetaNode->GetLocation().Inside())
+         return;
+     Collision(kBoids, fTimeStep);
+@@ -877,6 +889,8 @@
+ // 0x0022c8a0: ZHumanBoid::LoadSave (364 bytes)
+ void ZHumanBoid::LoadSave(ISerializerStream &stream, bool isSaving) {
+     ZBoid::LoadSave(stream, isSaving);
++    if (!isSaving)
++        m_pathClock = PathClock();
+     stream.Exchange("m_ActualSpeed", m_ActualSpeed);
+     stream.Exchange("m_fMaxSpeed", m_fMaxSpeed);
+     stream.Exchange("m_PathRemaining", m_PathRemaining);

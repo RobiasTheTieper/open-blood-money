@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_PORT_FRAMERATESDL_H
 #define OPENBLOOD_PORT_FRAMERATESDL_H
 
+#include "openblood/frameclock.h"
+
 // The port can run faster than the PS2's 30 gameplay frames a second
 // (docs/guide/frame-rate.md). Game code that changes something by a fixed
 // amount each frame goes through these, so that it changes as much per second
@@ -29,10 +31,5 @@ float PS2FrameDecay(float fFactor);
 // the PS2 moves it FRACTION of the way each frame: 1 - (1 - FRACTION) ^ frame
 // fraction (FRACTION itself at 30 frames a second).
 float PS2FrameLerp(float fFraction);
-
-// Whether this frame completes one more 1/30 s of real time. Always true at 30
-// frames a second; at 144 about one frame in 4.8. A counter the PS2 steps once
-// a frame steps only on these frames.
-bool PS2FrameTick();
 
 #endif

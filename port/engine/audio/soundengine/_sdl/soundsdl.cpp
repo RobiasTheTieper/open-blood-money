@@ -29,6 +29,7 @@
 #include "engine/system/_sdl/pcdata/pcsound.h"
 #include "engine/system/_sdl/disc.h"
 #include "engine/system/_sdl/frameratesdl.h"
+#include "engine/system/_sdl/sysinterfacesdl.h"
 #include "audiolib/audiotypes/audiotype_wave.h"
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/system/_sdl/portbytes.h"
@@ -394,6 +395,7 @@ SDL_AudioStream *s_pAudioStream;
 int16 *s_pMixBuffer;
 float s_fMasterVolume = 1.0f;
 uint32 s_lPlayingMovies;
+uint32 s_lSampleRemainder;
 SDL_IOStream *s_pDump;
 uint32 s_lDumpFrames;
 uint32 s_lDecodedWaves;
@@ -1841,7 +1843,8 @@ void MixVoices(int16 *pOut, uint32 lFrames)
 
 void RenderAudio()
 {
-    if (!EnsureAudioStream())
+    const bool bOffline = DeterministicSDL();
+    if (!bOffline && !EnsureAudioStream())
         return;
     if (SoundLogEnabled()) {
         static uint64 s_lClockLog;
@@ -1852,29 +1855,40 @@ void RenderAudio()
             SDL_Log("clock: calls=%u mult=%.3f realDelta=%.4f engine=%.2f queued=%d", s_lCalls,
                 g_pSysInterface->m_fTimeMultiplier, g_pSysInterface->m_fRealTimeDelta,
                 static_cast<double>(g_pSysInterface->m_fRealTime.secs) / 1024.0,
-                SDL_GetAudioStreamQueued(s_pAudioStream));
+                bOffline ? 0 : SDL_GetAudioStreamQueued(s_pAudioStream));
             s_lClockLog = lNow;
             s_lCalls = 0;
         }
     }
     if (s_lPlayingMovies)
         return;
-    // Top the queue up to MIX_TARGET_FRAMES. The voices then advance at the
-    // rate the device plays, and a frame that runs long only costs the part of
-    // its delay beyond the queued 60 ms.
-    const int lQueuedBytes = SDL_GetAudioStreamQueued(s_pAudioStream);
-    if (lQueuedBytes < 0)
-        return;
-    const uint32 lQueued = static_cast<uint32>(lQueuedBytes) / (2 * sizeof(int16));
-    if (lQueued >= MIX_TARGET_FRAMES)
-        return;
-    const uint32 lFrames = MIX_TARGET_FRAMES - lQueued;
+    uint32 lFrames;
+    if (bOffline) {
+        // Keep voices and their gameplay notifications on the virtual
+        // clock even when the host takes several seconds to render a frame.
+        const uint32 rate = FrameRateSDL();
+        s_lSampleRemainder += MIX_OUTPUT_RATE;
+        lFrames = s_lSampleRemainder / rate;
+        s_lSampleRemainder %= rate;
+    } else {
+        // Top the queue up to MIX_TARGET_FRAMES. The voices then advance at the
+        // rate the device plays, and a frame that runs long only costs the part of
+        // its delay beyond the queued 60 ms.
+        const int lQueuedBytes = SDL_GetAudioStreamQueued(s_pAudioStream);
+        if (lQueuedBytes < 0)
+            return;
+        const uint32 lQueued = static_cast<uint32>(lQueuedBytes) / (2 * sizeof(int16));
+        if (lQueued >= MIX_TARGET_FRAMES)
+            return;
+        lFrames = MIX_TARGET_FRAMES - lQueued;
+    }
     if (!s_pMixBuffer)
         s_pMixBuffer = static_cast<int16 *>(SDL_malloc(MIX_TARGET_FRAMES * 2 * sizeof(int16)));
     if (!s_pMixBuffer)
         return;
     MixVoices(s_pMixBuffer, lFrames);
-    SDL_PutAudioStreamData(s_pAudioStream, s_pMixBuffer, lFrames * 2 * sizeof(int16));
+    if (!bOffline)
+        SDL_PutAudioStreamData(s_pAudioStream, s_pMixBuffer, lFrames * 2 * sizeof(int16));
     if (!s_bDumpChecked) {
         s_bDumpChecked = true;
         s_lDumpAppStart = SDL_GetTicksNS();
@@ -2254,6 +2268,7 @@ ZDllSoundSDL::~ZDllSoundSDL()
         SDL_DestroyAudioStream(s_pAudioStream);
         s_pAudioStream = 0;
     }
+    s_lSampleRemainder = 0;
     SDL_free(s_pMixBuffer);
     s_pMixBuffer = 0;
     SDL_free(s_pStreamScratch);

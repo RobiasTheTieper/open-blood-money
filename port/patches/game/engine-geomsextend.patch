@@ -50,6 +50,91 @@
          m_pPoints[i].szName = szNames;
 --- a/engine/geomsextend/zactor.cpp
 +++ b/engine/geomsextend/zactor.cpp
+@@ -2,6 +2,8 @@
+ 
+ #if !defined(OPENBLOOD_HOST_TEST)
+ #include "engine/geomsextend/zfactoryproducer.h"
++#include "openblood/frameclock.h"
++#include "openblood/scriptrandom.h"
+ #include "engine/geomsbase/zroom.h"
+ #include "engine/geomsbase/zgroup.h"
+ #include "engine/enginedata/geombuffer.h"
+@@ -766,7 +766,7 @@
+     flags.bits.m_bPerformedFullUpdateLastFrame = false;
+     m_FrameTimeAccumulator += g_pSysInterface->DeltaFrameTime;
+     if (bOnScreen || firstFrame || IsRagdollActive()
+-        || m_FrameTimeAccumulator >= m_FrameTimeAccumulatorBound) {
++        || (PS2FrameTick() && m_FrameTimeAccumulator >= m_FrameTimeAccumulatorBound)) {
+         g_PerformFullUpdate = true;
+         flags.bits.m_bPerformedFullUpdateLastFrame = true;
+     }
+@@ -1316,13 +1316,19 @@
+ float ZActor::UpdatePosition() {
+     if (!flags.bits.m_bUpdatePosition)
+         return 0.0f;
++    float positionStep = g_pSysInterface->DeltaFrameTime;
++    if (positionStep > 0.0f && GetActorState() == ACTORSTATE_AWAKE && !IsInCutSequence()) {
++        positionStep = m_pkBoid->m_pathClock.step;
++        if (positionStep == 0.0f)
++            return 0.0f;
++    }
+     V3 p;
+     GetActorWorldPosition(p);
+     p[0] = m_pkBoid->GetTrackerPosition().x;
+     p[2] = m_pkBoid->GetTrackerPosition().z;
+     SetActorWorldPosition(p);
+-    FadeOutLookAt(g_pSysInterface->DeltaFrameTime);
+-    FadeOutBanking(g_pSysInterface->DeltaFrameTime);
++    FadeOutLookAt(positionStep);
++    FadeOutBanking(positionStep);
+     m_Locomotion.bits.m_InControlThisFrame = false;
+     if (!g_PerformFullUpdate) {
+         if (m_Path.GetSize() > 0) {
+@@ -1336,7 +1342,7 @@
+             if (flags.bits.m_bCancelPathWhenPossible && m_Path.GetSize() > 0)
+                 RemovePath(PATH_CANCELED, eUNSPECIFIED, false);
+             if (m_Path.GetSize() > 0)
+-                Locomotion::ZStates::m_States[m_Action[0]]->UpdatePosition(this, g_pSysInterface->DeltaFrameTime);
++                Locomotion::ZStates::m_States[m_Action[0]]->UpdatePosition(this, positionStep);
+         }
+         return 0.0f;
+     }
+@@ -1345,7 +1351,7 @@
+     CheckForProgramSwitch();
+     if (m_Action[0] != Locomotion::eNone) {
+         if (m_Action[0] == Locomotion::eFollowPath)
+-            Locomotion::ZStates::m_States[Locomotion::eFollowPath]->UpdatePosition(this, g_pSysInterface->DeltaFrameTime);
++            Locomotion::ZStates::m_States[Locomotion::eFollowPath]->UpdatePosition(this, positionStep);
+         else
+             Locomotion::ZStates::m_States[m_Action[0]]->UpdatePosition(this, fDeltaTime);
+     }
+@@ -1936,7 +1936,7 @@
+     }
+     m_Locomotion.m_PreferredState = iPreferredState;
+     if (changingMoveSet && !bKeepVariations) {
+-        m_MoveSetBindings.m_VariationSeed = g_pSysInterface->FRand(0, 0);
++        m_MoveSetBindings.m_VariationSeed = ScriptFRandFor(GetRef(), SCRIPT_GAIT);
+         m_MoveSetBindings.m_VariationMask = m_iAnimVariationFlags;
+     }
+     m_MoveSetBindings.m_MoveSpeed = 170.0f;
+@@ -3029,7 +3030,7 @@
+         }
+         if (m_Locomotion.m_LookAtTarget) {
+             vsub(dir, m_Locomotion.m_LookAtTarget->GetPosition(), vNewPos);
+-            if (ZDot(dir, vCurDir) < 0.3f || (g_pSysInterface->Rand(0, 0) & 0x3ff) >= 0x3f3 || vlen(dir) >= 1000.0f) {
++            if (ZDot(dir, vCurDir) < 0.3f || (PS2FrameTick() && (ScriptRandomFor(GetRef(), SCRIPT_LOOK) & 0x3ff) >= 0x3f3) || vlen(dir) >= 1000.0f) {
+                 m_Locomotion.m_LookAtTarget = 0;
+                 m_Locomotion.m_LookMode = ZLocomotionState::Path;
+             }
+@@ -3041,7 +3042,7 @@
+     case ZLocomotionState::Path:
+         if (m_Path.GetSize() > 0) {
+             float distToNextWaypoint = vdist(vNewPos, m_pkBoid->m_Targets[0].m_vPos);
+-            if (distToNextWaypoint > 300.0f && (g_pSysInterface->Rand(0, 0) & 0x3ff) >= 0x3e9) {
++            if (distToNextWaypoint > 300.0f && PS2FrameTick() && (ScriptRandomFor(GetRef(), SCRIPT_LOOK) & 0x3ff) >= 0x3e9) {
+                 m_Locomotion.m_LookAtTarget = 0;
+                 m_Locomotion.m_LookMode = ZLocomotionState::Actor;
+             }
 @@ -4153,6 +4153,9 @@
  // 0x001a9308: global destructors keyed to g_lShowPath (28 bytes)
  
@@ -60,6 +145,15 @@
  
  // 0x0044328c: PullToValue<float> (76 bytes)
  template <class T> bool PullToValue(T &ResVal, const T SrcVal, const T DestVal, const T Delta) {
+@@ -4289,7 +4289,7 @@
+ // 0x00443410: ZLNKWHANDS::GetDrawWeaponSpeed (80 bytes)
+ #if !defined(OPENBLOOD_HOST_TEST)
+ float ZLNKWHANDS::GetDrawWeaponSpeed() {
+-    return g_pSysInterface->FRand(0, 0) * 0.4f + 0.8f;
++    return ScriptFRandFor(GetRef(), SCRIPT_DRAW) * 0.4f + 0.8f;
+ }
+ #endif
+ 
 --- a/engine/geomsextend/ziklnkobjactions.cpp
 +++ b/engine/geomsextend/ziklnkobjactions.cpp
 @@ -4,7 +4,7 @@

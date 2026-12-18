@@ -1,10 +1,11 @@
 --- a/engine/enginedata/enginedatabase.cpp
 +++ b/engine/enginedata/enginedatabase.cpp
-@@ -7,6 +7,7 @@
+@@ -7,6 +7,8 @@
  #include "engine/system/mallocallocator.h"
  #include "engine/globals/globals.h"
  #include "engine/geomsbase/baseevent.h"
 +#include "engine/geomsbase/bloodlimit.h"
++#include "openblood/scriptrandom.h"
  #include "engine/audio/soundengine/sound.h"
  #include "engine/enginedata/exchange_templates.h"
  #include "engine/enginedata/geombuffer.h"
@@ -45,6 +46,15 @@
      char *pPrimsData = new char[lPrimsSize + lPrimBufferPadding];
      char *pStaticBuffer = new char[lStaticSize];
      GetStaticData(pStaticBuffer, lStaticSize);
+@@ -1213,6 +1213,8 @@
+         EngineGeomControl.SetChangeDetection(false);
+         input.Exchange<ZEngineDataBase>("EngineDataBase", *this);
+         input.End();
++        // The original save contains the engine seed, not per-script rolls.
++        ResetScriptRandom(g_pSysInterface->m_lRandSeed);
+         EngineGeomControl.SetChangeDetection(true);
+         for (const ZBaseGeom *pBaseGeom = m_pRoot->m_pBaseGeom; pBaseGeom; m_pRoot->RecurGetNext(&pBaseGeom)) {
+             if (strcmp(pBaseGeom->Name(), "MOVETOCREATION"))
 @@ -1897,7 +1903,6 @@
  
  // 0x0014745c: ZEngineDataBase::DoUnloadScene (272 bytes)
@@ -185,6 +195,12 @@
      Resource *GetElementResource(const char *folder, int i, Resource *result);
 --- a/engine/enginedata/scheduledevent.cpp
 +++ b/engine/enginedata/scheduledevent.cpp
+@@ -1,4 +1,5 @@
+ #include "engine/enginedata/scheduledevent.h"
++#include "openblood/frameclock.h"
+ #include "engine/geomsbase/baseevent.h"
+ #include "engine/enginedata/eventbuffer.h"
+ #include "engine/globals/globals.h"
 @@ -11,7 +11,7 @@
  static uint32 g_lStoredStackLength = 0;
  static void (*g_pFunction)();
@@ -194,6 +210,15 @@
  REF ZScheduledEvent::s_rEvent = 0;
  
  ZScheduledUpdate *ZScheduledUpdate::s_pScheduler = 0;
+@@ -320,7 +321,7 @@
+ 
+ // 0x0014dd20: ZScheduledUpdate::ScheduleEvents (548 bytes)
+ void ZScheduledUpdate::ScheduleEvents() {
+-    if (g_bBlockSchedUpdate || g_pEngineData->m_bPause) {
++    if (!ScriptFrameTick() || g_bBlockSchedUpdate || g_pEngineData->m_bPause) {
+         return;
+     }
+     TIMETYPE tFrameTime = g_pSysInterface->FrameTime;
 @@ -444,6 +444,19 @@
  
  // 0x0043d1ac: ZScheduledUpdate::SetEvent (8 bytes)

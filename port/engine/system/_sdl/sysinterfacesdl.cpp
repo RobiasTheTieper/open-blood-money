@@ -1,6 +1,7 @@
 #include "hitman3/hitman3/_sdl/launchersdl.h"
 #include "engine/system/_sdl/inputportsdl.h"
 #include "engine/system/_sdl/frameratesdl.h"
+#include "openblood/scriptrandom.h"
 #include "hitman3/gui/_sdl/savetestsdl.h"
 #include "hitman3/gui/_sdl/quicksavesdl.h"
 #include "hitman3/gui/_sdl/savesdl.h"
@@ -23,7 +24,6 @@
 #include "engine/system/cconfiguration.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/enginedata/gamedata.h"
-#include "engine/enginedata/scheduledevent.h"
 #include "engine/zwindows/xmlinterface/system/menuelements.h"
 #include "engine/zwindows/xmlinterface/system/xmlguisystem.h"
 #include "engine/zwindows/xmlinterface/windows/windowinterface.h"
@@ -45,8 +45,6 @@ int g_lDemoGameplayTimeOutMS = 0;
 int g_lDemoFinalTimeOutMS = 0;
 
 static const float MAX_FRAME_STEP_SECONDS = 0.1f;
-// ZScheduledUpdate::m_lMaxCyclesToRun as the PS2 sets it, for 30 frames a second.
-static const uint32 SCRIPT_CYCLES_PER_PS2_FRAME = 1000000;
 // The engine's cycle budgets are in EE cycles: ZScheduledUpdate runs scripts
 // for up to 1,000,000 of them a frame (3.4 ms) and a script yields after
 // 5,000 (17 us). The time stamp counter therefore ticks at the EE clock, not
@@ -60,8 +58,8 @@ static const uint64 EE_CYCLES_PER_SECOND = 294912000;
 // counter on the main thread moves it on by a fixed step: the translator's
 // loops still time out and yield (SF_CheckTimeout), after the same number of
 // reads every run. Reads from other threads see the clock without moving it.
-// The game also runs without sound, whose device plays in real time. For
-// comparing script traces between two runs.
+// By default traces omit audio. OPENBLOOD_DETERMINISTIC_AUDIO enables
+// voice processing on this same clock without opening a playback device.
 static int s_lDeterministic = -1;
 static uint64 s_lVirtualFrame = 0;
 static uint64 s_lVirtualCycles = 0;
@@ -121,26 +119,11 @@ float PS2FrameFraction()
     return s_fRealFrameSeconds * FRAME_RATE_PS2;
 }
 
-// Real time not yet counted in whole PS2 frames, and whether the last step
-// completed one (frameratesdl.h).
-static float s_fPS2TickSeconds = 0.0f;
-static bool s_bPS2FrameTick = true;
+static GameplayCadence s_cadence;
 
-static void StepPS2FrameTick()
+bool ScriptFrameTick()
 {
-    if (FrameRateSDL() == FRAME_RATE_PS2) {
-        s_bPS2FrameTick = true;
-        return;
-    }
-    s_fPS2TickSeconds += s_fRealFrameSeconds;
-    s_bPS2FrameTick = s_fPS2TickSeconds >= 1.0f / FRAME_RATE_PS2;
-    if (s_bPS2FrameTick) {
-        s_fPS2TickSeconds -= 1.0f / FRAME_RATE_PS2;
-        // A long frame counts once; the rest of it is dropped, as the PS2
-        // drops what one of its long frames covers.
-        if (s_fPS2TickSeconds >= 1.0f / FRAME_RATE_PS2)
-            s_fPS2TickSeconds = 0.0f;
-    }
+    return s_cadence.startsFrame;
 }
 
 bool PS2FrameRate()
@@ -150,7 +133,7 @@ bool PS2FrameRate()
 
 bool PS2FrameTick()
 {
-    return s_bPS2FrameTick;
+    return s_cadence.endsFrame;
 }
 
 float PS2FrameDecay(float fFactor)
@@ -185,7 +168,6 @@ void FrameRateApplySettings()
     if (g_pSysInterface && g_pSysInterface->GetOption("FrameRate", &pData))
         return;
     s_lFrameRate = 0;
-    ZScheduledUpdate::m_lMaxCyclesToRun = SCRIPT_CYCLES_PER_PS2_FRAME * FRAME_RATE_PS2 / FrameRateSDL();
 }
 
 void SetHostOptions(int lCount, char **ppOptions)
@@ -353,10 +335,6 @@ void ZSysInterfaceSDL::ParseOptions()
     // test scripts.
     if (GetOption("FrameRate", &pData))
         s_lFrameRate = FrameRateFromValue(SettingsParseFrameRate(pData));
-    // The scheduler gives scripts a slice of EE time every frame (3.4 ms on
-    // the PS2's 30). Faster frames get a smaller slice, so scripts take the
-    // same share of each second.
-    ZScheduledUpdate::m_lMaxCyclesToRun = SCRIPT_CYCLES_PER_PS2_FRAME * FRAME_RATE_PS2 / FrameRateSDL();
     if (FrameRateSDL() != FRAME_RATE_PS2)
         SDL_Log("frame rate: %u fps", FrameRateSDL());
 }
@@ -468,8 +446,9 @@ bool ZSysInterfaceSDL::StartUpMain()
     m_pEngineData = pEngineData;
     g_pEngineData = pEngineData;
     m_pSoundDll = 0;
-    // The sound device plays at its own pace, which a deterministic run cannot follow.
-    if (!GetOption("DisableAudio", 0) && !DeterministicSDL())
+    // Script traces normally omit sound. AI replays can opt into a silent
+    // mixer whose sample clock advances with the deterministic frame.
+    if (!GetOption("DisableAudio", 0) && (!DeterministicSDL() || SDL_getenv("OPENBLOOD_DETERMINISTIC_AUDIO")))
         m_pSoundDll = new ZDllSoundSDL;
     m_pEngineData->StartUp();
     ResetTime();
@@ -598,7 +577,9 @@ TIMETYPE ZSysInterfaceSDL::StepTime()
     if (fTimePassed > fMaxTimePassed)
         fTimePassed = fMaxTimePassed;
     s_fRealFrameSeconds = fTimePassed / fCycSec;
-    StepPS2FrameTick();
+    // Give the scheduler one full budget at the start of each 30 Hz
+    // interval. The very first pass must run before any actor can move.
+    s_cadence.Advance(s_fRealFrameSeconds, PS2FrameRate());
     // Instinct mode and Lua time-dilation mods can scale gameplay time.
     m_fActualTimeDelta = m_fTimeMultiplier * PortModTimeScale() * fTimePassed / fCycSec;
     m_lActualTime += lTimePassed;
@@ -620,6 +601,8 @@ void ZSysInterfaceSDL::ClearTime()
     PreFrameTime = 0;
     m_fActualTime = 0;
     m_frameTicks = FrameTicks();
+    s_cadence = GameplayCadence();
+    ResetScriptRandom(m_bSRandDone ? m_lRandSeed : 0);
     m_lActualTime = 0;
     FrameTime = 0;
     DeltaFrameTime = 0;

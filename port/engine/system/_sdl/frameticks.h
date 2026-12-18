@@ -19,4 +19,37 @@ private:
     double m_remainder;
 };
 
+// Group render frames into the original 30 Hz gameplay intervals. Scripts
+// run on the first frame in a group and counters on the last. At 30 Hz
+// both run every frame, even when the frame arrives a little early.
+class GameplayCadence {
+public:
+    GameplayCadence() : startsFrame(true), endsFrame(true), m_elapsed(0.0f) {}
+
+    void Advance(float seconds, bool originalRate)
+    {
+        startsFrame = endsFrame || originalRate;
+        if (originalRate) {
+            endsFrame = true;
+            m_elapsed = 0.0f;
+            return;
+        }
+        const float interval = 1.0f / 30.0f;
+        m_elapsed += seconds;
+        endsFrame = m_elapsed >= interval;
+        if (endsFrame) {
+            m_elapsed -= interval;
+            // Do not catch up missed updates in a burst after a stall.
+            if (m_elapsed >= interval)
+                m_elapsed = 0.0f;
+        }
+    }
+
+    bool startsFrame;
+    bool endsFrame;
+
+private:
+    float m_elapsed;
+};
+
 #endif

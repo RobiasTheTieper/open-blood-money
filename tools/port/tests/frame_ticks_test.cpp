@@ -1,4 +1,5 @@
 #include "engine/system/_sdl/frameticks.h"
+#include "openblood/frameclock.h"
 #include <stdio.h>
 
 int main()
@@ -16,6 +17,53 @@ int main()
                 return 1;
             }
         }
+    }
+
+    for (int rate = 30; rate <= 240; rate *= 2) {
+        GameplayCadence cadence;
+        const int group = rate / 30;
+        for (int frame = 0; frame < 60 * rate; ++frame) {
+            cadence.Advance(1.0f / rate, rate == 30);
+            if (cadence.startsFrame != (frame % group == 0) ||
+                cadence.endsFrame != ((frame + 1) % group == 0)) {
+                fprintf(stderr, "Bad gameplay interval at %d Hz, frame %d\n", rate, frame);
+                return 1;
+            }
+        }
+    }
+    GameplayCadence cadence;
+    cadence.Advance(0.010f, false);
+    cadence.Advance(0.025f, false);
+    if (cadence.startsFrame || !cadence.endsFrame)
+        return 1;
+    cadence.Advance(0.100f, false);
+    if (!cadence.startsFrame || !cadence.endsFrame)
+        return 1;
+    cadence.Advance(0.010f, false);
+    if (!cadence.startsFrame || cadence.endsFrame)
+        return 1;
+    cadence.Advance(0.028f, true);
+    if (!cadence.startsFrame || !cadence.endsFrame)
+        return 1;
+
+    // A guard can appear in the middle of a group and leave again.
+    PathClock path;
+    path.Advance(8, false, false);
+    if (path.step != 0)
+        return 1;
+    path.Advance(9, true, false);
+    if (path.step != 17)
+        return 1;
+    path.Advance(8, true, false);
+    if (path.step != 8)
+        return 1;
+    path.Advance(9, false, true);
+    if (path.step != 9 || path.pending != 0)
+        return 1;
+    for (int i = 1; i <= 4; ++i) {
+        path.Advance(8, false, i == 4);
+        if (path.step != (i == 4 ? 32 : 0))
+            return 1;
     }
 
     // Fractional ticks survive pauses and changes in playback speed.

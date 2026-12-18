@@ -1,5 +1,16 @@
 --- a/engine/pathfinder4/pf4runtime.cpp
 +++ b/engine/pathfinder4/pf4runtime.cpp
+@@ -595,7 +595,9 @@
+     m_pNodeData = 0;
+     m_pDynamicObstacles = 0;
+     m_ObstacleCount = 0;
+-    int aPathBlocks[PATH_BLOCK_ALLOCATOR_COUNT] = { 20, 20, 10 };
++    // Crowded PC and Xbox scenes can exhaust all 50 PS2 path slots.
++    // Failed allocations make actors retry in render-dependent order.
++    int aPathBlocks[PATH_BLOCK_ALLOCATOR_COUNT] = { 128, 128, 128 };
+     int aRefsPerBlock[PATH_BLOCK_ALLOCATOR_COUNT] = { 10, 30, 200 };
+     int iStackEntries = 0;
+     int iRefEntries = 0;
 @@ -624,6 +624,29 @@
      delete[] m_pNodeData;
      delete[] m_BlockStack;

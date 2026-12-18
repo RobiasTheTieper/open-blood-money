@@ -692,7 +692,7 @@
       "ZHM3Actor::ClassFrameUpdate": {
         "port": "port/hitman3/characters/_sdl/actorframerateoverridesdl.cpp",
         "source_hash": "f5437436aca85b85",
-        "port_hash": "e30aca6b46e282e7"
+        "port_hash": "6d0b654cdd7a7737"
       },
       "ZHM3Actor::ManageDamage": {
         "port": "port/hitman3/characters/_sdl/eventsoverridesdl.cpp",

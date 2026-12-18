@@ -117,12 +117,31 @@
      ZBloodTrail *GetNextElementInTrail();
 --- a/hitman3/characters/hm3actor.cpp
 +++ b/hitman3/characters/hm3actor.cpp
-@@ -1,4 +1,5 @@
+@@ -1,4 +1,6 @@
  #include "engine/geomsextend/zlnkwhandsactions.h"
 +#include "engine/geomsbase/bloodeffects.h"
++#include "openblood/scriptrandom.h"
  #include "openblood/replaceable.h"
  #include "hitman3/characters/hm3actor.h"
  #include "hitman3/characters/hm3items.h"
+@@ -1586,14 +1586,14 @@
+     } else {
+         vaddscalar(vTargetPos, p0, &m0[6], -100.0f);
+     }
+-    vscalar(vErrorVector, m0, 2.0f * g_pSysInterface->FRand(0, 0) - 1.0f);
+-    vaddscalar(vErrorVector, vErrorVector, &m0[3], 2.0f * g_pSysInterface->FRand(0, 0) - 1.0f);
++    vscalar(vErrorVector, m0, 2.0f * ScriptFRandFor(GetRef(), SCRIPT_AIM) - 1.0f);
++    vaddscalar(vErrorVector, vErrorVector, &m0[3], 2.0f * ScriptFRandFor(GetRef(), SCRIPT_AIM) - 1.0f);
+     vsub(dist, vTargetPos, p0);
+     d = vlen(dist);
+     error = d * precision * 0.01f;
+     if (error > 120.0f) {
+         error = 120.0f;
+-        float offset = (2.0f * g_pSysInterface->FRand(0, 0) - 1.0f) * 3.0f;
++        float offset = (2.0f * ScriptFRandFor(GetRef(), SCRIPT_AIM) - 1.0f) * 3.0f;
+         if (offset < 0.0f) {
+             offset -= 1.0f;
+             error = 140.0f;
 @@ -1928,6 +1929,7 @@
          EnableDrag(false);
      }
@@ -166,6 +185,15 @@
          return;
      if (!flags2.bits.m_bWantBloodOnHit)
          return;
+@@ -3587,7 +3587,7 @@
+ 
+ // 0x00375e28: ZHM3Actor::GetDrawWeaponSpeed (120 bytes)
+ float ZHM3Actor::GetDrawWeaponSpeed() {
+-    float fSpeed = g_pSysInterface->FRand(0, 0) * 0.4f + 0.8f;
++    float fSpeed = ScriptFRandFor(GetRef(), SCRIPT_DRAW) * 0.4f + 0.8f;
+     return fSpeed * GetHM3GameData()->GetDifficultySettings().fdrawspeedmultiplier;
+ }
+ 
 --- a/hitman3/characters/hm3actormovesets.cpp
 +++ b/hitman3/characters/hm3actormovesets.cpp
 @@ -317,6 +317,10 @@
@@ -626,8 +654,49 @@
      m_pTrailControl->OnDecalRemoval(index);
  }
  
+--- a/hitman3/characters/pathfollower.cpp
++++ b/hitman3/characters/pathfollower.cpp
+@@ -1,4 +1,5 @@
+ #include "hitman3/characters/pathfollower.h"
++#include "openblood/scriptrandom.h"
+ #include "engine/geomsextend/zfactoryproducer.h"
+ #include "engine/geomsbase/zlist.h"
+ #include "hitman3/background/usepoint.h"
+@@ -210,7 +211,7 @@
+     if (iCount == 1) {
+         return m_UsePointSelectList[0].rUsePoint;
+     }
+-    float fRnd = g_pSysInterface->FRand(0, 0);
++    float fRnd = ScriptFRandFor(GetRef(), SCRIPT_WAYPOINT);
+     float fCurrPr = 0.0f;
+     for (i = 0; i < iCount; i++) {
+         fCurrPr += m_UsePointSelectList[i].fProbability / fProbabilitySum;
 --- a/hitman3/interfaces/hm3actor.si.cpp
 +++ b/hitman3/interfaces/hm3actor.si.cpp
+@@ -1,4 +1,5 @@
+ #include "hitman3/interfaces/hm3actor.si.h"
++#include "openblood/scriptrandom.h"
+ #include "engine/geomsbase/zgeom.h"
+ #include "engine/eventsbase/checkvisible.h"
+ #include "engine/geomsextend/zlnkobj.h"
+@@ -1092,7 +1093,7 @@
+     ZHM3Actor *pActor = GetZHM3Actor(Ref);
+     if (pActor) {
+         int32 lType;
+-        if (g_pSysInterface->FRand(0, 0) < 0.5f)
++        if (ScriptFRand(SCRIPT_ACTION) < 0.5f)
+             lType = 0;
+         else
+             lType = 1;
+@@ -1105,7 +1106,7 @@
+     ZHM3Actor *pActor = GetZHM3Actor(Ref);
+     if (pActor) {
+         int32 lType;
+-        if (g_pSysInterface->FRand(0, 0) < 0.5f)
++        if (ScriptFRand(SCRIPT_ACTION) < 0.5f)
+             lType = 0;
+         else
+             lType = 1;
 @@ -1579,6 +1579,10 @@
      if (GetHM3GameData()->GetHitman()->IsDead())
          return;
@@ -639,6 +708,24 @@
          return;
      if (ev)
          Zhm3Actor__Generateaudioevent(Ref, ev);
+@@ -1745,7 +1746,7 @@
+     int count = g_pEngineData->m_pLocaleResources->GetNumElements(sLocaleId);
+     if (!count)
+         return 0;
+-    int index = int(g_pSysInterface->FRand(0, 0) * count);
++    int index = int(ScriptFRand(SCRIPT_SPEECH) * count);
+     g_pEngineData->m_pLocaleResources->GetElementResource(sLocaleId, index, &resource);
+     uint32 soundResourceId = resource.GetSoundResourceId();
+     if (soundResourceId)
+@@ -1782,7 +1783,7 @@
+ void Zhm3Actor__Punch(REF Ref) {
+     ZHM3Actor *pActor = RefToHM3Actor(Ref);
+     if (pActor)
+-        pActor->Punch(g_pSysInterface->FRand(0, 0) > 0.5f);
++        pActor->Punch(ScriptFRand(SCRIPT_ACTION) > 0.5f);
+ }
+ 
+ // 0x0040c178: Zhm3Actor__Stungunattack (52 bytes)
 --- a/hitman3/levelcontrol/levelcontrolbase.h
 +++ b/hitman3/levelcontrol/levelcontrolbase.h
 @@ -145,7 +145,7 @@
@@ -683,3 +770,50 @@
          if (strcasecmp(sName, s_asLevelname[lNum][NAME]) == 0) {
              return lStatNum;
          }
+--- a/hitman3/characters/hm3items.cpp
++++ b/hitman3/characters/hm3items.cpp
+@@ -2,12 +2,14 @@
+ #include "hitman3/background/humanflow.h"
+ #include "hitman3/characters/zhitman3actions.h"
+ #include "hitman3/characters/hm3items.h"
++#include "openblood/scriptrandom.h"
+ #include "engine/geomsextend/zfactoryproducer.h"
+ #include "openblood/refcast.h"
+ #include "hitman3/characters/hm3weaponupgradecontrol.h"
+ #include "hitman3/levelcontrol/levelcontrolbase.h"
+ #include "engine/enginedata/enginedatabase.h"
+ #include "engine/system/sysinterface.h"
++#include "openblood/frameclock.h"
+ #include "engine/system/abs.h"
+ #include "engine/geomsextend/zlnkobj.h"
+ #include "hitman3/characters/zhitman3.h"
+@@ -1491,6 +1493,8 @@
+ 
+ // 0x0038b68c: ZHM3ItemWeapon::UpdateRecoil (80 bytes)
+ void ZHM3ItemWeapon::UpdateRecoil() {
++    if (!PS2FrameTick())
++        return;
+     float lastValue = m_fRecoilValues[4];
+     m_fRecoilMasterValue *= m_fRecoilDamping;
+     for (int i = 0; i < 4; i++) {
+@@ -1512,7 +1516,7 @@
+     float fZero = 0.0f;
+     v0[1] = fZero;
+     v0[0] = fZero;
+-    if (m_fRecoilValues[4] < 0.0001220703125f) {
++    if (!PS2FrameTick() || m_fRecoilValues[4] < 0.0001220703125f) {
+         return;
+     }
+     float fRecoilX = GetHM3WeaponTemplate()->GetRecoilStrengthX();
+@@ -1522,9 +1526,9 @@
+     v0[1] = fRecoilScale * fRecoilY;
+     ZHM3ItemTemplateWeapon::EHM3RecoilRandom eRandom = GetHM3WeaponTemplate()->GetRecoilRandom();
+     if (eRandom == ZHM3ItemTemplateWeapon::eXRandom || eRandom == ZHM3ItemTemplateWeapon::eXYRandom) {
+-        v0[0] = (g_pSysInterface->FRand(0, 0) - 0.5f) * 2.0f * ZAbs(v0[0]);
++        v0[0] = (ScriptFRandFor(GetRef(), SCRIPT_RECOIL) - 0.5f) * 2.0f * ZAbs(v0[0]);
+     }
+     if (eRandom == ZHM3ItemTemplateWeapon::eYRandom || eRandom == ZHM3ItemTemplateWeapon::eXYRandom) {
+-        v0[1] = v0[1] * ((g_pSysInterface->FRand(0, 0) - 0.5f) * 2.0f * ZAbs(v0[1]));
++        v0[1] = v0[1] * ((ScriptFRandFor(GetRef(), SCRIPT_RECOIL) - 0.5f) * 2.0f * ZAbs(v0[1]));
+     }
+ }

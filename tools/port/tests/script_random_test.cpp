@@ -1,0 +1,37 @@
+#include "engine/zstdlib/_sdl/scriptrandomsdl.h"
+#include <stdio.h>
+
+int main()
+{
+    ScriptRandomStreams baseline, busy;
+    baseline.Reset(23);
+    busy.Reset(23);
+    // Insert owners out of order across several allocations. Full scene
+    // references sharing a low half must still identify different records.
+    for (unsigned i = 0; i < 1024; ++i) {
+        const uint32_t owner = i & 1 ? i : 0x40000000u + 1024 - i;
+        for (int kind = 0; kind < SCRIPT_ROLL_COUNT; ++kind)
+            busy.Next(owner, static_cast<ScriptRoll>(kind));
+    }
+    const uint32_t actor = 0x10001u;
+    int first = -1;
+    for (int i = 0; i < 1000; ++i) {
+        int expected = baseline.Next(actor, SCRIPT_DECISION);
+        if (!i)
+            first = expected;
+        busy.Next(1, SCRIPT_DECISION);
+        busy.Next(actor, SCRIPT_POSITION);
+        busy.Next(actor, SCRIPT_WAYPOINT);
+        if (expected < 0 || expected > 32767 || busy.Next(actor, SCRIPT_DECISION) != expected) {
+            fprintf(stderr, "Script decision changed at roll %d\n", i);
+            return 1;
+        }
+    }
+    busy.Reset(23);
+    if (busy.Next(actor, SCRIPT_DECISION) != first)
+        return 1;
+    busy.Reset(47);
+    if (busy.Next(actor, SCRIPT_DECISION) == first)
+        return 1;
+    return 0;
+}

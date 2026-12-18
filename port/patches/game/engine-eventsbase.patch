@@ -33,6 +33,12 @@
              DeactivateTimeUpdate();
 --- a/engine/eventsbase/checkvisible.cpp
 +++ b/engine/eventsbase/checkvisible.cpp
+@@ -1,4 +1,5 @@
+ #include "engine/geomsextend/zfactoryproducer.h"
++#include "openblood/frameclock.h"
+ #include "engine/geomsbase/zgeom.h"
+ #include "engine/geomsbase/zroom.h"
+ #include "engine/enginedata/enginedatabase.h"
 @@ -582,7 +582,7 @@
          if (iSeer == m_iNumSeers - 1) {
              m_iNumSeers = iSeer;
@@ -42,6 +48,17 @@
              m_iNumSeers--;
          }
      }
+@@ -686,6 +687,10 @@
+     if (g_pSysInterface->m_lFrameCount % 10 == 0) {
+         PruneSeeableDecals();
+     }
++    // A pass has a fixed budget of 20 seers and five line tests.
++    // Keep decal expiry above on its own elapsed-time clock.
++    if (!PS2FrameTick())
++        return;
+     static TIMETYPE fLastUpdateTime = 0;
+     int iCheckCount = 0;
+     for (uint32 iMaxActorsPerFrame = 20; iMaxActorsPerFrame != 0; m_iCurrentSeer++, iMaxActorsPerFrame--) {
 --- a/engine/eventsbase/cutsequence.cpp
 +++ b/engine/eventsbase/cutsequence.cpp
 @@ -1,4 +1,5 @@
@@ -391,6 +408,12 @@
      friend struct cProperties;
 --- a/engine/eventsbase/scriptc.cpp
 +++ b/engine/eventsbase/scriptc.cpp
+@@ -1,4 +1,5 @@
+ #include "openblood/layout.h"
++#include "openblood/frameclock.h"
+ #include "openblood/include_asm.h"
+ #include "engine/system/debugbreak.h"
+ #include "engine/geomsextend/zfactoryproducer.h"
 @@ -41,8 +41,9 @@
  #endif
  OBM_STATIC bool s_bLoading = false;
@@ -424,6 +447,16 @@
                              stream.ExchangeArray(ZToken::Void, pStrings, pImport->m_lAmount);
                              if (bSaveGame || !m_pInitialScriptStateInfo) {
                                  break;
+@@ -357,6 +358,9 @@
+ 
+ // 0x001fc38c: ZScriptC::FrameUpdate (48 bytes)
+ void ZScriptC::FrameUpdate() {
++    // Bootstrap on the same pass as the regular scheduled scripts.
++    if (!ScriptFrameTick())
++        return;
+     SchedUpdate();
+     DeactivateFrameUpdate();
+ }
 @@ -719,7 +722,7 @@
      if (lCount == SSF_MAXMESSAGES) {
          return;
@@ -511,11 +544,12 @@
  
 --- a/engine/eventsbase/zprojectile.cpp
 +++ b/engine/eventsbase/zprojectile.cpp
-@@ -9,6 +9,7 @@
+@@ -9,6 +9,8 @@
  }
  
  #include "engine/system/_ps2/dot.h"
 +#include "engine/geomsbase/bloodeffects.h"
++#include "openblood/scriptrandom.h"
  #include "engine/system/debugbreak.h"
  #include "engine/geomsextend/zfactoryproducer.h"
  #include "engine/eventsbase/zprojectile.h"
@@ -536,6 +570,19 @@
      vnorm(vDirection);
      vneg(vDirection);
      createmat(m0, vDirection, 0);
+@@ -206,10 +206,10 @@
+     M33 precMat;
+     m_pBaseGeom->GetMat(m0);
+     mreset(precMat);
+-    mrotaxis(fPrecisionDegree * g_pSysInterface->FRand1(0, 0), m0[0], m0[1], m0[2], precMat);
++    mrotaxis(fPrecisionDegree * (2.0f * ScriptFRandFor(m_rWeaponOwner, SCRIPT_SPREAD) - 1.0f), m0[0], m0[1], m0[2], precMat);
+     mmmul(m0, precMat);
+     mreset(precMat);
+-    mrotaxis(fPrecisionDegree * g_pSysInterface->FRand1(0, 0), m0[3], m0[4], m0[5], precMat);
++    mrotaxis(fPrecisionDegree * (2.0f * ScriptFRandFor(m_rWeaponOwner, SCRIPT_SPREAD) - 1.0f), m0[3], m0[4], m0[5], precMat);
+     mmmul(m0, precMat);
+     m_pBaseGeom->SetMat(m0);
+ }
 @@ -256,8 +258,12 @@
      }
      if (pHoleGeom && pHoleGeom->PrimHandle()) {
