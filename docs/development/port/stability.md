@@ -567,3 +567,45 @@ With the same virtual mixer, repeat the Rookie MP7 test above at 30 and 120 fps,
 | M11 | 123 | 4 | 6 |
 
 The M03 Steam run ended with 150 health at 30 fps and 61 at 120 fps. The Xbox data gave 77 and 128 respectively. The direction of that difference changes with the scene data. This sample does not establish a general damage multiplier. It does show that combat outcomes can still diverge. In M11 the player took no damage in any of the four runs.
+
+## Steam files on two port revisions (18 December 2026)
+
+The macOS builds of v0.1.16 (`a953a3b`) and `79516db` used the same extracted Steam installation, separate profiles, Rookie difficulty and the deterministic clock. Times below are frame number divided by the requested frame rate. This keeps the old clock drift in the comparison. The Windows executable was not part of these runs.
+
+### A New Life with sound
+
+The unmodified v0.1.16 port disables sound under `--deterministic`. With sound disabled on both revisions, all five shots fired but no FBI agent entered alert or combat in any of the 12 hedge replays. Those runs cannot test the response to gunfire.
+
+For the sound test, a separate build of v0.1.16 used only the offline mixer from `79516db` and the opt-in switch in `ZDllSoundSDL` startup. It kept the old listener rotation, clock, random sequence and movement code. To reproduce that build, apply the `soundsdl.cpp` changes through the mixer cleanup, omit the `DispatchSoundEvents` override and enable sound creation with `OPENBLOOD_DETERMINISTIC_AUDIO=1` in `sysinterfacesdl.cpp`.
+
+Replay the M05 hedge burst described above for 26 seconds. Sample Vinnie's room every 0.1 seconds. Each time below is the first observation in the panic room. Hall means he was still in the hall at the cutoff and had never entered the panic room.
+
+| Seed | v0.1.16 with mixer, 30 fps | v0.1.16 with mixer, 120 fps | `79516db`, 30 fps | `79516db`, 120 fps |
+| ---: | ---: | ---: | ---: | ---: |
+| 23 | 21.6 s | Hall | 15.5 s | 15.5 s |
+| 47 | 16.4 s | Hall | 21.5 s | 21.5 s |
+| 153 | 21.8 s | 23.3 s | Hall | Hall |
+
+On `79516db` the destination matched across rates for each seed. The same seed can produce a different route across revisions because the allocation of random draws changed. These three samples cannot establish the probability of taking either route. Later guard movement still varied. For seed 47 the escort's largest separation between rates was 37 units over the first 12 seconds and 432 units over the full 26 seconds.
+
+### Unmodified builds with deterministic sound disabled
+
+With seed 47, compare positions by full actor name every half second from the first gameplay frame through 12 seconds. Count each actor once per mission if the distance between its 30 and 120 fps positions ever exceeds 100 units. The opening runs leave 47 stationary. The gunfire runs use the five-shot MP7 sequence starting at 4 seconds in M03, M06, M10 and M11. These runs exclude reactions that require the sound system.
+
+| Mission | Actors | Opening v0.1.16 | Opening `79516db` | Gunfire v0.1.16 | Gunfire `79516db` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| M01 | 71 | 18 | 3 | — | — |
+| M02 | 99 | 43 | 20 | — | — |
+| M03 | 79 | 17 | 3 | 20 | 7 |
+| M04 | 47 | 12 | 1 | — | — |
+| M05 | 32 | 9 | 0 | — | — |
+| M06 | 130 | 70 | 7 | 69 | 4 |
+| M08 | 111 | 77 | 3 | — | — |
+| M09 | 104 | 31 | 1 | — | — |
+| M10 | 129 | 33 | 1 | 34 | 1 |
+| M11 | 123 | 30 | 6 | 30 | 6 |
+| M12 | 76 | 19 | 3 | — | — |
+
+Across 1,001 actors in 11 openings, 359 exceeded the threshold in v0.1.16 and 48 in `79516db`. In the four gunfire tests the counts were 153 and 18 out of 461. M13 was tested separately because its opening advanced the game clock by less than three seconds over the same frame budget.
+
+M02 accounted for 20 of the 48 remaining opening differences. Repeating all four M02 runs reproduced the recorded actor and player samples exactly at each revision and rate. Comparing **between revisions** at a fixed 30 fps also showed 307 of the 1,001 actors exceeding the threshold. Improved consistency across rates does not imply identical patrols across versions.
