@@ -1,11 +1,12 @@
 --- a/engine/enginedata/enginedatabase.cpp
 +++ b/engine/enginedata/enginedatabase.cpp
-@@ -7,6 +7,8 @@
+@@ -7,6 +7,9 @@
  #include "engine/system/mallocallocator.h"
  #include "engine/globals/globals.h"
  #include "engine/geomsbase/baseevent.h"
 +#include "engine/geomsbase/bloodlimit.h"
 +#include "openblood/scriptrandom.h"
++#include "openblood/frameclock.h"
  #include "engine/audio/soundengine/sound.h"
  #include "engine/enginedata/exchange_templates.h"
  #include "engine/enginedata/geombuffer.h"
@@ -63,6 +64,18 @@
      g_pSysInterface->WindowFirst->InvalidateDraw();
      if (g_pSysInterface->m_pSoundDll) {
          g_pSysInterface->m_pSoundDll->MuteAllWaves(1.0f);
+@@ -1974,7 +1982,10 @@
+         FrameUpdate();
+     }
+     if (m_lDontDrawFrame > 0) {
+-        m_lDontDrawFrame--;
++        // The first view sends camera-enter messages that promote visible
++        // scripts. Count the startup delay in gameplay frames at every rate.
++        if (PS2FrameTick())
++            m_lDontDrawFrame--;
+         bUpdateViews = false;
+     }
+     if (m_lDontDrawFrame == 0) {
 --- a/engine/enginedata/eventbuffer.cpp
 +++ b/engine/enginedata/eventbuffer.cpp
 @@ -188,6 +188,8 @@

@@ -817,3 +817,31 @@
 +        v0[1] = v0[1] * ((ScriptFRandFor(GetRef(), SCRIPT_RECOIL) - 0.5f) * 2.0f * ZAbs(v0[1]));
      }
  }
+--- a/hitman3/background/M02_PartyController.cpp
++++ b/hitman3/background/M02_PartyController.cpp
+@@ -9,6 +9,7 @@
+ #include "engine/serializerlib/serializerstream.h"
+ #include "engine/zstdlib/zmath.h"
+ #include "openblood/crt.h"
++#include "openblood/scriptrandom.h"
+ 
+ struct SPartyLapdance {
+     REF rPos;
+@@ -292,7 +293,7 @@
+             aValues.Add(i);
+         }
+         for (int i = 0; i < m_PartyWaypoints.Count(); i++) {
+-            uint32 iPick = g_pSysInterface->Rand(0, 0) % aValues.Count();
++            uint32 iPick = ScriptRandomFor(m_pBaseGeom->GetRef(), SCRIPT_WAYPOINT) % aValues.Count();
+             aIndices.Add(aValues.Get(iPick));
+             aValues.RemoveByIdx(iPick);
+         }
+@@ -478,7 +479,7 @@
+     case eNeed_Sex:
+         if (pe->eEntity == eParty_Guest || pe->eEntity == eParty_VIPGuest) {
+             pw = GetCustomWaypoint(eParty_Idle_SlapGirl, 0, eParty_Girl, true);
+-            if (g_pSysInterface->FRand(0, 0) < 0.3f && pw) {
++            if (ScriptFRandFor(m_pBaseGeom->GetRef(), SCRIPT_ACTION) < 0.3f && pw) {
+                 SPartyEntity *peGirl = pw->pUsedBy;
+                 r = peGirl->rMyRef;
+                 LockWaypointForEntityCouple(pw, pe, peGirl);

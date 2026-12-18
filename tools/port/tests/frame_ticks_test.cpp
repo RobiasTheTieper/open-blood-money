@@ -4,7 +4,7 @@
 
 int main()
 {
-    const int rates[] = { 30, 60, 90, 120, 144, 165, 240 };
+    const int rates[] = { 30, 43, 44, 50, 59, 60, 75, 90, 120, 144, 165, 240 };
     for (int rate : rates) {
         FrameTicks clock;
         int elapsed = 0;
@@ -19,16 +19,18 @@ int main()
         }
     }
 
-    for (int rate = 30; rate <= 240; rate *= 2) {
+    for (int rate : rates) {
         GameplayCadence cadence;
-        const int group = rate / 30;
+        int ticks = 0;
+        bool start = true;
         for (int frame = 0; frame < 60 * rate; ++frame) {
             cadence.Advance(1.0f / rate, rate == 30);
-            if (cadence.startsFrame != (frame % group == 0) ||
-                cadence.endsFrame != ((frame + 1) % group == 0)) {
+            ticks += cadence.endsFrame;
+            if (cadence.startsFrame != start || ticks != (frame + 1) * 30 / rate) {
                 fprintf(stderr, "Bad gameplay interval at %d Hz, frame %d\n", rate, frame);
                 return 1;
             }
+            start = cadence.endsFrame;
         }
     }
     GameplayCadence cadence;
@@ -65,6 +67,13 @@ int main()
         if (path.step != (i == 4 ? 32 : 0))
             return 1;
     }
+
+    if (!FrameDeadlineReached(0, 0) || FrameDeadlineReached(0, 0.0005f)
+        || FrameDeadlineReached(101.0f / 1024, 0.1f)
+        || !FrameDeadlineReached(102.0f / 1024, 0.1f)
+        || !FrameDeadlineReached(103.0f / 1024, 0.1f)
+        || FrameDeadlineReached(511.0f / 1024, 0.5f))
+        return 1;
 
     // Fractional ticks survive pauses and changes in playback speed.
     FrameTicks clock;

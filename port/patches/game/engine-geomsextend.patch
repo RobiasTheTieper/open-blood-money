@@ -59,7 +59,34 @@
  #include "engine/geomsbase/zroom.h"
  #include "engine/geomsbase/zgroup.h"
  #include "engine/enginedata/geombuffer.h"
-@@ -766,7 +766,7 @@
+@@ -737,7 +739,6 @@
+ // 0x001a0344: ZActor::ClassFrameUpdate (1768 bytes)
+ #if !defined(OPENBLOOD_HOST_TEST)
+ void ZActor::ClassFrameUpdate() {
+-    static float timeSliceSpread = 0.0f;
+     if (flags.bits.m_bForceOnScreen) {
+         if (!IsRagdollActive())
+             flags.bits.m_bForceOnScreen = false;
+@@ -753,13 +754,11 @@
+             if (m_FrameTimeAccumulatorBound <= 0.0f)
+                 m_FrameTimeAccumulatorBound += 0.5f;
+         } else {
+-            m_FrameTimeAccumulatorBound = g_pSysInterface->DeltaFrameTime + 0.5f - timeSliceSpread;
+-            float fSpreadStep = 0.05f;
+-            float variation = g_pSysInterface->FRand(0, 0) * fSpreadStep - 0.025f;
+-            m_FrameTimeAccumulatorBound += variation;
+-            timeSliceSpread += fSpreadStep;
+-            if (0.5f <= timeSliceSpread)
+-                timeSliceSpread = 0.0f;
++            // Keep the ten staggered animation slots and their jitter. Pick the
++            // slot by actor so restarts and the first render delta cannot shift it.
++            float spread = (GetRef() % 10) * 0.05f;
++            float variation = ScriptFRandFor(GetRef(), SCRIPT_UPDATE_SPREAD) * 0.05f - 0.025f;
++            m_FrameTimeAccumulatorBound = 1.0f / 30.0f + 0.5f - spread + variation;
+         }
+         m_FrameTimeAccumulator = 0.0f;
+     }
+@@ -766,7 +765,7 @@
      flags.bits.m_bPerformedFullUpdateLastFrame = false;
      m_FrameTimeAccumulator += g_pSysInterface->DeltaFrameTime;
      if (bOnScreen || firstFrame || IsRagdollActive()
@@ -68,7 +95,7 @@
          g_PerformFullUpdate = true;
          flags.bits.m_bPerformedFullUpdateLastFrame = true;
      }
-@@ -1316,13 +1316,19 @@
+@@ -1316,13 +1315,19 @@
  float ZActor::UpdatePosition() {
      if (!flags.bits.m_bUpdatePosition)
          return 0.0f;
@@ -90,7 +117,7 @@
      m_Locomotion.bits.m_InControlThisFrame = false;
      if (!g_PerformFullUpdate) {
          if (m_Path.GetSize() > 0) {
-@@ -1336,7 +1342,7 @@
+@@ -1336,7 +1341,7 @@
              if (flags.bits.m_bCancelPathWhenPossible && m_Path.GetSize() > 0)
                  RemovePath(PATH_CANCELED, eUNSPECIFIED, false);
              if (m_Path.GetSize() > 0)
@@ -99,7 +126,7 @@
          }
          return 0.0f;
      }
-@@ -1345,7 +1351,7 @@
+@@ -1345,7 +1350,7 @@
      CheckForProgramSwitch();
      if (m_Action[0] != Locomotion::eNone) {
          if (m_Action[0] == Locomotion::eFollowPath)
@@ -108,7 +135,7 @@
          else
              Locomotion::ZStates::m_States[m_Action[0]]->UpdatePosition(this, fDeltaTime);
      }
-@@ -1936,7 +1936,7 @@
+@@ -1936,7 +1941,7 @@
      }
      m_Locomotion.m_PreferredState = iPreferredState;
      if (changingMoveSet && !bKeepVariations) {
@@ -117,7 +144,7 @@
          m_MoveSetBindings.m_VariationMask = m_iAnimVariationFlags;
      }
      m_MoveSetBindings.m_MoveSpeed = 170.0f;
-@@ -3029,7 +3030,7 @@
+@@ -3029,7 +3034,7 @@
          }
          if (m_Locomotion.m_LookAtTarget) {
              vsub(dir, m_Locomotion.m_LookAtTarget->GetPosition(), vNewPos);
@@ -126,7 +153,7 @@
                  m_Locomotion.m_LookAtTarget = 0;
                  m_Locomotion.m_LookMode = ZLocomotionState::Path;
              }
-@@ -3041,7 +3042,7 @@
+@@ -3041,7 +3046,7 @@
      case ZLocomotionState::Path:
          if (m_Path.GetSize() > 0) {
              float distToNextWaypoint = vdist(vNewPos, m_pkBoid->m_Targets[0].m_vPos);
@@ -135,7 +162,25 @@
                  m_Locomotion.m_LookAtTarget = 0;
                  m_Locomotion.m_LookMode = ZLocomotionState::Actor;
              }
-@@ -4153,6 +4153,9 @@
+@@ -3075,7 +3080,7 @@
+         }
+         m_Model->m_Targets[Animation::eLookAt].m_LookAt.m_Mode = Animation::eLookAtHead;
+         m_Model->m_Targets[Animation::eLookAt].m_LookAt.m_Speed = headTurnSpeed * 0.009999999f + 1.0f;
+-        f = m_Model->m_Targets[Animation::eLookAt].m_Weight + g_pSysInterface->DeltaFrameTime * 4.0f;
++        f = m_Model->m_Targets[Animation::eLookAt].m_Weight + info->fDeltaTime * 4.0f;
+         if (f > 1.0f) {
+             f = 1.0f;
+         }
+@@ -3923,7 +3928,7 @@
+                 }
+                 v3copy(vNewPos, pActor->m_pkBoid->m_Tracker.v);
+                 if (bOnScreen) {
+-                    pActor->LocoFromMotion(vCurPos, vCurDir, vNewPos, vNewDir, fDeltaTime != 0.0f, -1.0f);
++                    pActor->LocoFromMotion(vCurPos, vCurDir, vNewPos, vNewDir, fDeltaTime != 0.0f, fDeltaTime);
+                 } else {
+                     pActor->LocoFromMotionOffScreen(fDeltaTime);
+                 }
+@@ -4153,6 +4158,9 @@
  // 0x001a9308: global destructors keyed to g_lShowPath (28 bytes)
  
  // 0x00443244: ISerializerStream::Exchange<char> (72 bytes)
@@ -145,7 +190,7 @@
  
  // 0x0044328c: PullToValue<float> (76 bytes)
  template <class T> bool PullToValue(T &ResVal, const T SrcVal, const T DestVal, const T Delta) {
-@@ -4289,7 +4289,7 @@
+@@ -4289,7 +4297,7 @@
  // 0x00443410: ZLNKWHANDS::GetDrawWeaponSpeed (80 bytes)
  #if !defined(OPENBLOOD_HOST_TEST)
  float ZLNKWHANDS::GetDrawWeaponSpeed() {
@@ -334,13 +379,15 @@
      }
 --- a/engine/geomsextend/zlnkobj.cpp
 +++ b/engine/geomsextend/zlnkobj.cpp
-@@ -1,4 +1,5 @@
+@@ -1,4 +1,7 @@
  #include "engine/system/debugbreak.h"
++#include "openblood/frameclock.h"
++#include "openblood/scriptrandom.h"
 +#include "engine/drawing/renderdrawbase.h"
  #include "engine/system/abs.h"
  #include "engine/eventsbase/checkvisible.h"
  #include "engine/geomsextend/zfactoryproducer.h"
-@@ -418,7 +419,8 @@
+@@ -418,7 +421,8 @@
  
  // 0x001b81b4: ZLNKOBJ::LoadAnimVariationsBuffer (716 bytes)
  const char *ZLNKOBJ::LoadAnimVariationsBuffer(const char *pFileName) {
@@ -350,7 +397,19 @@
      CHUNKFILE *pChunkFile = g_pEngineData->m_pPackedAnims;
      if (!pChunkFile)
          return 0;
-@@ -1203,6 +1205,9 @@
+@@ -718,6 +722,11 @@
+                 if (frame > m_Model->m_ActiveAnims[c].endFrame)
+                     m_Model->m_ActiveAnims[c].frame = m_Model->m_ActiveAnims[c].endFrame;
+             } else {
++                // A one-shot stays on its last pose until the next gameplay
++                // frame. Off-screen actors already advance in grouped steps.
++                if (pmode == Animation::eOnce && !ScriptFrameTick()
++                    && m_pBaseGeom->IsInDrawList() && IsGeomType<ZActor>(this))
++                    continue;
+                 m_Model->m_ActiveAnims[c].frame = m_Model->m_ActiveAnims[c].frame
+                     + m_Model->m_ActiveAnims[c].deltaframe * deltaFrameTime;
+             }
+@@ -1203,6 +1212,9 @@
          if (lOldIndex != eBoneIndexNA)
              m_pMotions2[lNewIndex].m_PackedQuat = pOldMotions2[lOldIndex].m_PackedQuat;
      }
@@ -360,7 +419,18 @@
      m_pBaseGeom->SetPrim(lNewPrim);
      m_pBoneModify->PrimChanged(lNewPrim);
      m_Model->m_Valid = false;
-@@ -1810,6 +1815,8 @@
+@@ -1506,7 +1518,9 @@
+ Animation::Header *ZLNKOBJ::GetAnimHeaderFromVariation(ZAnimVariationHandle animVariationHandle) const {
+     ZAnimVariationHandle handle;
+     handle = animVariationHandle;
+-    return GetAnimHeaderFromVariation(handle, m_iAnimVariationFlags, g_pSysInterface->FRand(0, 0));
++    // Scripts wait for the chosen clip to finish. Draws by other actors or
++    // render effects must not change the duration of this actor's actions.
++    return GetAnimHeaderFromVariation(handle, m_iAnimVariationFlags, ScriptFRandFor(GetRef(), SCRIPT_ANIMATION));
+ }
+ 
+ // 0x001bb57c: ZLNKOBJ::GetAnimHeaderFromVariation (156 bytes)
+@@ -1810,6 +1824,8 @@
  
      char *pDataPtr;
      for (int32 nPose = 0; nPose < Count(); nPose++) {
@@ -369,7 +439,7 @@
          char dwPoseID = *pPoseData;
          uint16 dwPoseDataSize = static_cast<uint16>((static_cast<uint8>(pPoseData[3]) << 8) | static_cast<uint8>(pPoseData[2]));
          pDataPtr = pPoseData + 4;
-@@ -1832,7 +1839,7 @@
+@@ -1832,7 +1848,7 @@
          pPoseData = pDataPtr + dwPoseDataSize * 3;
          if (reinterpret_cast<uintptr>(pPoseData) < lStartMetaData)
              return false;
@@ -378,7 +448,7 @@
              return false;
      }
      return true;
-@@ -1848,6 +1855,10 @@
+@@ -1848,6 +1864,10 @@
              if (pSound) {
                  char *pPoseData = pSound->m_pPoseData;
                  if (pPoseData) {
@@ -389,7 +459,7 @@
                      if (!UpdateData(pPoseData))
                          return false;
                      m_fFrameStartTime = g_pSysInterface->RealTime();
-@@ -1923,7 +1934,7 @@
+@@ -1923,7 +1943,7 @@
  // 0x001bc90c: ZPoseModel::~ZPoseModel (52 bytes)
  ZPoseModel::~ZPoseModel() {
      if (m_bLoaded) {
@@ -398,7 +468,7 @@
          m_pPoseKeys = 0;
      }
  }
-@@ -1943,21 +1954,15 @@
+@@ -1943,21 +1963,15 @@
      if (!pPoseKeys)
          return fWeight;
  
@@ -429,7 +499,7 @@
          int8 lModel;
          if (m_dwSize - m_dwIndex >= 4 && m_dwIndex)
              lModel = 2;
-@@ -2023,7 +2028,7 @@
+@@ -2023,7 +2037,7 @@
  // 0x001bcc98: ZPoseModel::DeleteKeys (60 bytes)
  void ZPoseModel::DeleteKeys() {
      if (m_pPoseKeys) {
@@ -438,7 +508,7 @@
          m_pPoseKeys = 0;
      }
      m_bLoaded = false;
-@@ -2048,6 +2053,12 @@
+@@ -2048,6 +2062,12 @@
      }
      if (bLoaded) {
          for (uint32 i = 0; i < m_dwSize; i++) {
@@ -492,3 +562,20 @@
          m_pHand->GetItem()->SetState(IS_HIDE, 0);
      }
      return true;
+--- a/engine/geomsextend/ziklnkobj.cpp
++++ b/engine/geomsextend/ziklnkobj.cpp
+@@ -1,4 +1,5 @@
+ #include "engine/geomsextend/zfactoryproducer.h"
++#include "openblood/frameclock.h"
+ #include "engine/geomsextend/zactor.h"
+ #include "engine/geomsextend/ziklnkobj.h"
+ #include "engine/zstdlib/zbasegeom.h"
+@@ -132,7 +133,7 @@
+         }
+         return 1.0f - fElapsed / m_fTime;
+     }
+-    if (fElapsed < m_fTime) {
++    if (!FrameDeadlineReached(fElapsed, m_fTime)) {
+         return fElapsed / m_fTime;
+     }
+     return 1.0f;

@@ -22,6 +22,12 @@ int main()
         busy.Next(1, SCRIPT_DECISION);
         busy.Next(actor, SCRIPT_POSITION);
         busy.Next(actor, SCRIPT_WAYPOINT);
+        busy.Next(actor, SCRIPT_UPDATE_SPREAD);
+        busy.Next(actor + 1, SCRIPT_ANIMATION);
+        if (busy.Next(actor, SCRIPT_ANIMATION) != baseline.Next(actor, SCRIPT_ANIMATION)) {
+            fprintf(stderr, "Animation selection changed at roll %d\n", i);
+            return 1;
+        }
         if (expected < 0 || expected > 32767 || busy.Next(actor, SCRIPT_DECISION) != expected) {
             fprintf(stderr, "Script decision changed at roll %d\n", i);
             return 1;

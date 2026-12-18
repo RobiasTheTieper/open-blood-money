@@ -572,16 +572,16 @@ TIMETYPE ZSysInterfaceSDL::StepTime()
     // Not CycSec: save states carry it, and one written before the counter
     // ran at the EE clock would scale time by the old host rate.
     const float fCycSec = static_cast<float>(EE_CYCLES_PER_SECOND);
-    float fTimePassed = static_cast<float>(lTimePassed);
-    float fMaxTimePassed = fCycSec * MAX_FRAME_STEP_SECONDS;
-    if (fTimePassed > fMaxTimePassed)
-        fTimePassed = fMaxTimePassed;
-    s_fRealFrameSeconds = fTimePassed / fCycSec;
+    // A replay advances exactly one frame. The integer EE cycle count
+    // above truncates at rates that don't divide the counter frequency.
+    s_fRealFrameSeconds = DeterministicSDL() ? 1.0f / FrameRateSDL() : static_cast<float>(lTimePassed) / fCycSec;
+    if (s_fRealFrameSeconds > MAX_FRAME_STEP_SECONDS)
+        s_fRealFrameSeconds = MAX_FRAME_STEP_SECONDS;
     // Give the scheduler one full budget at the start of each 30 Hz
     // interval. The very first pass must run before any actor can move.
     s_cadence.Advance(s_fRealFrameSeconds, PS2FrameRate());
     // Instinct mode and Lua time-dilation mods can scale gameplay time.
-    m_fActualTimeDelta = m_fTimeMultiplier * PortModTimeScale() * fTimePassed / fCycSec;
+    m_fActualTimeDelta = m_fTimeMultiplier * PortModTimeScale() * s_fRealFrameSeconds;
     m_lActualTime += lTimePassed;
     m_fRealPreTime = m_fActualTime;
     m_fRealTimeDelta = m_fActualTimeDelta;

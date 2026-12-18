@@ -34,13 +34,17 @@ public:
             m_elapsed = 0.0f;
             return;
         }
-        const float interval = 1.0f / 30.0f;
+        // A whole second at e.g. 44 or 144 Hz can sum to just under 30
+        // intervals. Snap float input roundoff at shared boundaries so the
+        // last update isn't delayed until the following render frame.
+        const double interval = 1.0 / 30.0;
+        const double tolerance = 1e-7;
         m_elapsed += seconds;
-        endsFrame = m_elapsed >= interval;
+        endsFrame = m_elapsed >= interval - tolerance;
         if (endsFrame) {
             m_elapsed -= interval;
             // Do not catch up missed updates in a burst after a stall.
-            if (m_elapsed >= interval)
+            if (m_elapsed < tolerance || m_elapsed >= interval - tolerance)
                 m_elapsed = 0.0f;
         }
     }
@@ -49,7 +53,7 @@ public:
     bool endsFrame;
 
 private:
-    float m_elapsed;
+    double m_elapsed;
 };
 
 #endif

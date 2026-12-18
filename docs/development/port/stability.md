@@ -545,7 +545,7 @@ The test sets `OPENBLOOD_DETERMINISTIC_AUDIO=1` alongside `--deterministic`. Nor
 - Splitting scheduled work over four frames changed the ordering of startup scripts and off-screen priority messages. These now run together at the start of each original gameplay interval. Visibility and hearing budgets advance at the end. See [Frame timing](frame-timing.md) for the other per-frame systems.
 - In the opening of M06 the PS2 path pools ran out of blocks. Instrumenting the no-buffer branch of `ZActor::MoveToPosition` counted 2,547 retries at 30 fps and 2,627 at 120 fps over four seconds of the Steam scene. Raising each of the three block counts to 128 removed those failures. Off-screen NPCs accumulate their own elapsed time for avoidance, collision and position updates. Becoming visible immediately consumes the pending time.
 
-### A New Life regression
+### A New Life regression at `79516db`
 
 The first off-screen steering pass must still run immediately. Deferring it to the fourth render frame left the target at his authored height 15.7 units above the floor for two samples. `ZHumanBoid::FrameUpdate` now recognises the actor's first full update and grounds its tracker before the actor uses it.
 
@@ -609,3 +609,45 @@ With seed 47, compare positions by full actor name every half second from the fi
 Across 1,001 actors in 11 openings, 359 exceeded the threshold in v0.1.16 and 48 in `79516db`. In the four gunfire tests the counts were 153 and 18 out of 461. M13 was tested separately because its opening advanced the game clock by less than three seconds over the same frame budget.
 
 M02 accounted for 20 of the 48 remaining opening differences. Repeating all four M02 runs reproduced the recorded actor and player samples exactly at each revision and rate. Comparing **between revisions** at a fixed 30 fps also showed 307 of the 1,001 actors exceeding the threshold. Improved consistency across rates does not imply identical patrols across versions.
+
+## Steam retail and high frame rates (18 December 2026)
+
+### A New Life, Rookie
+
+The Windows reference was the original Steam executable, build 251797, at 1600×1200 and roughly 43–44 fps. Six idle starts and three five-shot MP7 trials used a temporary profile. Positions were sampled about every 16 ms. Times from the first visible gameplay frame have about 0.05–0.10 s uncertainty. The macOS port replays start at simulation frame zero. The fade, the unknown retail seed and the precise location of bullet strikes limit direct comparisons.
+
+Run `python3 tools/port/tests/mission_timing_test.py build/port/cmake/openbloodmoney <data>` for the hedge burst. Add `--idle` to leave 47 at spawn. Use `--seed` to select an individual case. The tests use deterministic audio and compare the two render rates at each common gameplay tick. They check the first 12 seconds of movement and the destination, allowing one tick of timing error. The values below are seconds from simulation start.
+
+| Scenario | Seed | First walk | Jogger starts | Destination | Steam files, 30 and 120 fps | Xbox 360 files, 30 and 120 fps |
+| --- | ---: | ---: | ---: | --- | ---: | ---: |
+| Idle | 47 | 9.333 | 21.900 | Upstairs | 29.033 | 29.033 |
+| Idle | 153 | 6.167 | 29.000 | Upstairs | 25.800 | 25.800 |
+| Burst | 8 | 9.333 | — | Upstairs | 26.933 | 26.933 |
+| Burst | 23 | 9.367 | — | Panic room | 16.467 | 16.433 |
+| Burst | 47 | 9.333 | — | Panic room | 22.667 | 22.667 |
+| Burst | 153 | 6.167 | — | Upstairs | 25.833 | 25.833 |
+
+Upstairs means Vinnie's Y reached 399. Panic room means he entered `M05_MH_Storage_101`. Every burst in the table first registered an FBI alert at 2.067 s. Seed 8 previously split between destinations. Both branches occurred in retail, where two bursts sent Vinnie upstairs and one sent him to storage 20.52 s after the first shot. The port's table uses a different time origin. The exact hedge impacts in retail could not be verified.
+
+The retail jogger started at 21.39–21.50 s or 28.59 s. His moving speed was about 217 units/s, which the port also reproduced. Previously a shared animation roll could change his routine by seven seconds. Even with the same clips, holding each last pose for one render frame moved seed 47's start from 21.900 s to 21.733 s at 120 fps. We now hold the last pose through the gameplay interval.
+
+The retail target began walking at 5.70–5.97 s and reached the upper floor at 25.23–25.51 s. His elapsed travel time was 19.53–19.55 s, compared with 19.63–19.70 s in these idle port runs. The port selected different opening speech clips across seeds. In a separate trace, line 01 preceded a roughly six-second start and line 03 a roughly nine-second start. None of the six retail idle samples showed the longer delay. The retail line IDs are unknown. Matching travel speed alone does not establish a match for the dialogue wait.
+
+In the seed 153 idle replay, the first camera view promoted scripts after three render frames. At 120 fps this changed the order of the escort's seated animation and Vinnie's instruction to follow. The escort used the 13-frame fast get-up instead of the 39-frame one. The camera countdown now follows gameplay ticks. Sound stop notifications also wait until the tick's actor pass finishes. The escort's maximum opening separation fell from 211.9 to 3.8 units on both data sets. See [Frame timing](frame-timing.md) for the engine changes.
+
+### Intermediate rates
+
+The four Steam-data hedge replays at 44, 60 and 120 fps agreed on the destination for each seed. Seeds 8 and 153 went upstairs. Seeds 23 and 47 reached storage. The exact timing still varies. For seed 47 the first storage sample came at 21.82 s at 44 fps, compared with 22.67 s on the 30 and 120 fps test grid. At 43, 45, 60, 90 and 144 fps the first storage sample fell between 22.70 and 22.80 s. These extra runs sampled about ten times a second and rounded each input to a render frame. A second 44 fps run reproduced the same actor samples through 25 seconds.
+
+### Wider sample
+
+Repeat the 12-second Steam comparisons above with seed 47 and deterministic audio disabled. Count each character once for each measure if any half-second sample differs. The baseline is the port at `0131a35`.
+
+| Replay | Characters | Over 100 units before | After | Different AI state before | After |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Eleven idle openings | 1,001 | 48 | 22 | 114 | 31 |
+| Four gunfire openings | 461 | 18 | 13 | 46 | 20 |
+
+The remaining idle differences over 100 units were in M02 (10), M03 (3), M08 (2), M10 (1), M11 (3) and M12 (3). Gunfire differences remained in M03 (7), M06 (3) and M11 (3). In M03 the player's final health was 122.33 at 30 fps and 128.33 at 120 fps. This is a fixed-seed comparison within the port. Only M05 has a live retail timing reference here.
+
+The build before aligning the initial camera countdown and sound notifications had 16 idle outliers and 12 under gunfire. It failed the M05 escort test on both data sets. The final build keeps the corrected startup order despite the increase in those counts. The remaining crowd and combat differences need separate investigation.

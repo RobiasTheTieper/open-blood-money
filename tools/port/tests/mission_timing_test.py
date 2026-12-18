@@ -1,4 +1,4 @@
-"""Replay the A New Life hedge burst at 30 and 120 fps using local game data."""
+"""Compare A New Life's hedge burst or idle opening at 30 and 120 fps."""
 
 import argparse
 import http.client
@@ -14,6 +14,7 @@ import time
 
 OBSERVE = """
 local alert, moving, safe = false, false, false
+local upstairs, jogging = false, false
 local positions = {}
 for _, actor in ipairs(obm.world.actors()) do
     local name = actor.name:match("!([^!]+)$")
@@ -28,13 +29,28 @@ for _, actor in ipairs(obm.world.actors()) do
     elseif actor.name == "Characters!Specials!Witness" then
         moving = obm.ai.state(actor.ref).moving
         safe = actor.room == "M05_MH_Storage_101"
+        upstairs = actor.y >= 399
+    elseif name == "JoggerMale" then
+        jogging = obm.ai.state(actor.ref).moving
     end
 end
-return alert, moving, safe, positions
+return alert, moving, safe, upstairs, jogging, positions
 """
 
 
-def replay(executable, data, directory, fps, seed):
+def hedge_burst(fps):
+    events = {
+        round(fps * 0.8): 'for _, a in ipairs(obm.player.inventory()) do '
+                          'if a.class == "smg" then return obm.player.equip(a.ref) end end return false',
+        round(fps * 1.45): 'return obm.player.aim_at(-3850,45,-1940)',
+    }
+    for shot in range(5):
+        events[round(fps * (1.8 + shot / 4))] = "return obm.player.fire()"
+    events[round(fps * 3.4)] = "return obm.player.weapon_state().magazine == 20"
+    return events
+
+
+def replay(executable, data, directory, fps, seed, idle):
     config = {"schema_version": 1, "game": {"version": "pc", "fast_loads": True},
               "launcher": {"defaults_chosen": True, "loadout_slot": 1,
                            "loadouts": ["v2,2,5,0,0,0,0,0,0,0", "", "", "", ""]}}
@@ -80,18 +96,17 @@ def replay(executable, data, directory, fps, seed):
         if request("/pause")["frame"] != 0:
             raise RuntimeError("Missed the first gameplay frame")
         lua(f"obm.dev.seed({seed}) return true")
-        events = {
-            round(fps * 0.8): 'for _, a in ipairs(obm.player.inventory()) do '
-                              'if a.class == "smg" then return obm.player.equip(a.ref) end end return false',
-            round(fps * 1.45): 'return obm.player.aim_at(-3850,45,-1940)',
-        }
-        for shot in range(5):
-            events[round(fps * (1.8 + shot / 4))] = "return obm.player.fire()"
-        events[round(fps * 3.4)] = "return obm.player.weapon_state().magazine == 20"
+        events = {} if idle else hedge_burst(fps)
+        # Retail shows both routes. A fixed port seed should reproduce its
+        # own route whether the game renders one or four frames per tick.
+        if idle:
+            required = {"movement", "upstairs", "jogger"}
+        else:
+            required = {"alert", "movement", "panic room" if seed in (23, 47) else "upstairs"}
         milestones, path = {}, {}
         previous = 0
         # Sample only at times common to both rates. Round inputs to the nearest frame.
-        samples = set(range(fps // 30, fps * 24 + 1, fps // 30))
+        samples = set(range(fps // 30, fps * 32 + 1, fps // 30))
         for frame in sorted(samples | events.keys()):
             if request(f"/step?frames={frame - previous}")["frame"] != frame:
                 raise RuntimeError(f"Missed frame {frame}")
@@ -104,12 +119,14 @@ def replay(executable, data, directory, fps, seed):
                     if len(positions) != 3:
                         raise RuntimeError(f"Missing actors at frame {frame}")
                     path[frame / fps] = positions
-                for name, seen in zip(("alert", "movement", "panic room"), flags):
-                    if seen:
+                for name, seen in zip(("alert", "movement", "panic room", "upstairs", "jogger"), flags):
+                    if seen and name in required:
                         milestones.setdefault(name, frame / fps)
-                if len(milestones) == 3:
+                if milestones.keys() == required:
                     break
         print(f"{seed=} {fps=} {milestones}", flush=True)
+        if missing := required - milestones.keys():
+            raise RuntimeError(f"Missing mission milestones for {seed=} {fps=}: {sorted(missing)}")
         return milestones, path
     finally:
         if process.poll() is None and port:
@@ -128,16 +145,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
     parser.add_argument("data", type=Path, help="PC install, Steam ZIP or Xbox 360 ISO")
-    parser.add_argument("--seed", action="append", type=int, choices=(23, 47))
+    parser.add_argument("--seed", action="append", type=int, choices=(8, 23, 47, 153))
+    parser.add_argument("--idle", action="store_true", help="Stay at spawn and track the jogger and Vinnie")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="mission-timing-") as directory:
-        for seed in args.seed or (23, 47):
+        for seed in args.seed or ((47, 153) if args.idle else (23, 47, 8)):
             (low, path30), (high, path120) = [
-                replay(args.executable.resolve(), args.data.resolve(), Path(directory), rate, seed)
+                replay(args.executable.resolve(), args.data.resolve(), Path(directory), rate, seed, args.idle)
                 for rate in (30, 120)
             ]
             # A room transfer can be reported on the following simulation step.
-            if (len(low) != 3 or len(high) != 3 or path30.keys() != path120.keys()
+            if (low.keys() != high.keys() or path30.keys() != path120.keys()
                     or any(abs(round(low[k] * 30) - round(high[k] * 30)) > 1 for k in low)):
                 raise SystemExit(f"Mission timing diverged for seed {seed}")
             for name in path30[1 / 30]:
