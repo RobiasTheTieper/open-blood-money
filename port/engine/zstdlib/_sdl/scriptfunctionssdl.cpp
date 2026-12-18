@@ -385,7 +385,7 @@ static bool RedZoneEnabled()
 static ScriptRedZoneBlock *RedZoneSlot(const void *pBlock)
 {
     // open addressing on the block address
-    uintptr lHash = (reinterpret_cast<uintptr>(pBlock) >> 2) * 0x9e3779b97f4a7c15ull;
+    uint64 lHash = (reinterpret_cast<uintptr>(pBlock) >> 2) * 0x9e3779b97f4a7c15ull;
     uint32 lIndex = static_cast<uint32>(lHash >> 48) & (SCRIPT_REDZONE_BLOCKS - 1);
     for (uint32 i = 0; i < SCRIPT_REDZONE_BLOCKS; i++) {
         ScriptRedZoneBlock *pSlot = &s_aRedZoneBlocks[(lIndex + i) & (SCRIPT_REDZONE_BLOCKS - 1)];

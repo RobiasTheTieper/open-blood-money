@@ -70,12 +70,13 @@ If the chosen directory is not writable, Open Blood Money logs one error line an
 
 ### Backing up saves
 
-Back up every `*.obmprofile.json` file from the user directory. Include `mod_saves/` if you use gamemodes with separate saves, and `obm.config.json` if you want to keep your settings and bindings. On iOS, copy those files from the Open Blood Money folder in the Files app.
+Back up every `*.obmprofile.json` file from the user directory, plus `quicksave.obmquick.json` and `quicksave.obmcampaign.json` if present. Include `mod_saves/` if you use gamemodes with separate saves, and `obm.config.json` if you want to keep your settings and bindings. On iOS, copy those files from the Open Blood Money folder in the Files app.
 
 | File or folder | Contents |
 | --- | --- |
 | `obm.config.json` | Launcher settings, bindings, and mod configuration |
-| `*.obmprofile.json` | Profiles, campaign progress, and saves |
+| `*.obmprofile.json`, `quicksave.obmcampaign.json` | Profiles, campaign progress, and saves |
+| `quicksave.obmquick.json` | Quick Play saves made without a campaign profile |
 | `mods/` | Installed mods ([Creating Mods](../modding/README.md)) |
 | `contracts/` | Community contracts as JSON files |
 | `mod_saves/` | Mod storage and separate gamemode saves |

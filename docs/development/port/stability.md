@@ -429,3 +429,20 @@ The port renders through Vulkan or Direct3D 12 on Windows and Metal on Apple dev
 ## Collision tree overflow with the Randomiser (8 December 2026)
 
 M05 crashed a second into a Randomiser contract, writing to address 8 in `CNodeQuad::Init`, called from `CQuadtree::Move` through `ZTreeGroup::MoveDynamicGeom` while `ZEngineGeomControl::UpdateMovedGeoms` moved the frame's moved geoms. Each tree group keeps its dynamic geoms in a quadtree of 0x2800 nodes, and `Move` gave a node from the pool without asking whether one was left. The pool runs dry because `Move` clamps only a box's low corner up to 0 and its high corner down to 0xffff: a box wholly outside the tree (a position that is not a number, or one far out of the group's area on every axis, which the Randomiser's item swap and placed items can produce and the game itself never does) gets a negative size, `GetDepth` of it is below 0, and `CNodeQuad::Add` descends past the deepest level until the pool is empty. The port's `CQuadtree::Move` (`port/engine/collision/_sdl/quadtreeoverridesdl.cpp`) clamps both corners into the tree, as `AddMinMax` keeps such a box at its edge, and puts the geom in the parent node when no node is left, as `Add` does.
+
+## Outfit changes and restored state (18 December 2026)
+
+The native projectile code attaches a mark to a bone. Changing clothes can replace the surface while keeping the character, its reference and its skeleton alive. That is why checking the actor reference at draw time still let marks appear on a new outfit. See [Decal prims](prim-decode.md#decal-prims) for the renderer changes.
+
+These checks used an instrumented macOS build with isolated profiles and Xbox 360 and PC data. Counts are renderer and game-state observations. The mission sweep covered loading each of the 13 missions and returning to M08 in the same process.
+
+| Regression check | Expected result |
+| --- | --- |
+| M08, distribute 32 marks equally between 47 and another actor, change clothes, then repeat with the same model | Both the bone lookup and the age list keep the other actor's 16 marks. 47 has none. |
+| M08, load a save containing eight splats and eight drag marks with Show Blood off | All 16 records load. None project during the initial pause or after resuming. |
+| M08, toggle Show Blood with eight splats, eight drag marks, one pool and one scenery bullet hole | The projection count goes from 18 to 1 and back to 18 once the renderer processes the pending marks. |
+| Create 23 trail marks and reload with one surface unavailable | The first eight trail slots are retired. The missing slot maps to −1 and later records follow the compacted slots with either visibility setting. |
+| M03, call the mission projectile's mark routine against the actor running `M03_M03_Operasinger` | Both tested ammunition material IDs (0 and 1) respect the actor's blood switch. This checks the impact routine separately from the timing of the staged shot. |
+| Save with Simplify strangle set to Disabled and auto-crouch enabled in Controls, then restart with the override Off | Loading the old save preserves the current Controls preference. |
+
+`make port-test` covers the accessory count, wire modes, cosmetic rotation, wall slide at 30, 60 and 120 fps, and splat queue selection for saves. The scene checks above require game data.

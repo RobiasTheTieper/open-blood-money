@@ -12,6 +12,7 @@
 #include "engine/drawing/old/zolddrawbase.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/geomsbase/zroom.h"
+#include "engine/geomsbase/bloodeffects.h"
 #include "engine/zstdlib/zmath.h"
 #include "engine/drawing/old/_sdl/shaderssdl.h"
 #include "engine/drawing/old/_sdl/blobshadowsdl.h"
@@ -805,7 +806,7 @@ static void RecordProjected(SDrawListSDL *pList, const ZGeomDrawEntry *pEntry, c
 static void DrawBoneMarks(SDrawListSDL *list, const SBoneDrawSDL &draw, uint32 firstVertex,
     ZLNKOBJ *actor, const ZDecalMarkControllerBase &decals)
 {
-    if (!actor->GetBoneModifier())
+    if (!actor->GetBoneModifier() || !BloodEffectsVisible())
         return;
     const auto *mark = decals.BoneDecals(actor->GetBoneModifier()->DecalLookup());
     const SPrimDecodeSubMesh &mesh = draw.pMesh->SubMesh;

@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "35 4 * * 1"
 
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
@@ -19,8 +21,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
       - name: Install the pinned clang-format
@@ -35,11 +37,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             tools/third_party/helpers
@@ -50,17 +52,62 @@ jobs:
       - name: Run the test suite
         run: make test PYTHON=tools/third_party/venv/bin/python
 
+      - name: Check override hashes and stage native patches
+        run: |
+          python3 -I tools/port/check_overrides.py
+          python3 tools/port/native_sources.py "$RUNNER_TEMP/obm-patched"
+
+  native:
+    name: Native port (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: Install the build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build zlib1g-dev \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libibus-1.0-dev libudev-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libdrm-dev libgbm-dev \
+            libgl1-mesa-dev libegl1-mesa-dev
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: tools/third_party/port
+          key: port-linux-ubuntu-24.04-${{ hashFiles('port/port.json', 'port/patches/**', 'tools/port/setup_port.py') }}
+      - name: Install SDL3, FFmpeg, Dear ImGui, Lua and the shader tools
+        run: make port-setup
+      - name: Check that the generated shader blob is up to date
+        run: make check-shaders
+      - name: Compile the port and run native and Lua tests
+        env:
+          SDL_VIDEO_DRIVER: offscreen
+          OPENBLOOD_CHECK_HEAP: "1"
+        run: |
+          make port
+          make port-test
+      - name: Check parsers and persistence with ASan and UBSan
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        env:
+          UBSAN_OPTIONS: halt_on_error=1
+        run: |
+          python3 tools/port/build_port.py -D OB_SANITIZE_HOST_TESTS=ON openblood_save_settings_test openblood_mod_parsers_test
+          ctest --test-dir build/port/cmake --output-on-failure -R 'openblood_(save_settings|mod_parsers|xbox360)_test'
+
   byte-match:
     if: github.event_name == 'workflow_dispatch'
     name: Compiles to the verified matching build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: tools/third_party/downloads
           key: ee-gcc-ubuntu-24.04-${{ hashFiles('tools/config/toolchain.json', 'tools/setup_toolchain.py') }}

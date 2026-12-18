@@ -33,8 +33,7 @@ static const SDebugMcpTool s_aTools[] = {
         "\"required\":[\"code\"]}" },
     { "screenshot", "/screenshot", 0,
         "The last presented frame as a PNG image. With path, saves it there instead and replies with the path.",
-        "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"File to save, relative to "
-        "the game's working directory\"}}}" },
+        "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"PNG filename in the user directory (debugserver subfolder)\"}}}" },
     { "status", "/status", 0, "Whether the launcher or a game runs, the frame, pause state, scene and frame rate.",
         "{\"type\":\"object\",\"properties\":{}}" },
     { "log", "/log", 0,

@@ -33,6 +33,7 @@
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/mods/_sdl/modlua.h"
 #include "hitman3/hitman3/_sdl/launchersdl.h"
+#include "hitman3/hitman3/_sdl/reprisaloptionssdl.h"
 #include "hitman3/gui/_sdl/savesdl.h"
 #include "hitman3/gui/saveps2.h"
 #include <SDL3/SDL.h>
@@ -127,6 +128,8 @@ void ZGameDataFactory::CreateGameData()
 
 void ZGameDataFactory::DestroyGameData()
 {
+    // The next player can reuse the same address, even on a different mission.
+    ReprisalLastStandReset();
     if (g_pGameData) {
         delete g_pGameData;
         g_pGameData = 0;

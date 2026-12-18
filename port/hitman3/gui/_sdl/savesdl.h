@@ -62,12 +62,14 @@ bool SaveProfileAutoLoad(ZLevelLinking *pLevel, const char *pszFileName);
 void SaveProfileFrame();
 
 // Quick-save (F5/F9) stored inside the active profile's .obmprofile.json
-// (or quicksave.obmprofile.json if playing without an active profile).
+// (or quicksave.obmquick.json for new standalone Quick Play saves).
 bool SaveQuickSaveWrite(const void *pControl, size_t lControlSize, const void *pData, size_t lDataSize, int32 lLevelNum, const char *pszLevelName);
 bool SaveQuickSaveLoad(char *pszControlUri, size_t lControlSize, char *pszDataUri, size_t lDataSize);
 
 int32 SaveSlotCount();
 const char *SaveCampaignKey();
+// Changes on a fresh game, but survives KeepSave and a Lua hot reload.
+uint64 SaveSessionId();
 int32 SaveSlotList(SObmSaveSlotInfo *pOut, int32 lMaxCount);
 void SaveSetNextSlotName(const char *pszName);
 

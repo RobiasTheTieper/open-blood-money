@@ -649,7 +649,7 @@
       "ZBloodSplatters::ClassFrameUpdate": {
         "port": "port/engine/geomsbase/_sdl/bloodoverridesdl.cpp",
         "source_hash": "8f76b244a7244b27",
-        "port_hash": "f022180e7fcbab56"
+        "port_hash": "0091d9b95a2d2221"
       }
     },
     "src/hitman3/gui/ingamemap.cpp": {
@@ -749,7 +749,7 @@
       "ZHitman3::UpdateBloodTrails": {
         "port": "port/hitman3/characters/_sdl/reprisaloverridesdl.cpp",
         "source_hash": "039193503ccc7cef",
-        "port_hash": "dc14c7360017af09"
+        "port_hash": "d1d90f927d2636b7"
       },
       "ZHitman3::OnZHM3Damage": {
         "port": "port/hitman3/characters/_sdl/eventsoverridesdl.cpp",
@@ -1092,7 +1092,7 @@
       "ZHitmanActionThrowItem::Update": {
         "port": "port/hitman3/characters/_sdl/throwoverridesdl.cpp",
         "source_hash": "85e5462c506cfa52",
-        "port_hash": "9a41c40a1184fcb3"
+        "port_hash": "7fbbe3a5a26e9b44"
       }
     },
     "src/hitman3/camera/hm3cameraconsole.cpp": {

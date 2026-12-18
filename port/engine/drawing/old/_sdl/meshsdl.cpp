@@ -97,6 +97,10 @@ bool MeshQueueUpdate(SDrawListSDL *pList, SDL_GPUBuffer *pBuffer, const void *pD
         DrawTraceReason("mesh: upload queue full");
         return false;
     }
+    // Bound a retry queue during sustained GPU memory pressure and leave
+    // room for rounding the transfer buffer up to a power of two.
+    if (static_cast<uint64>(pUploads->lStagingUsed) + 15 + lSize > (1u << 30))
+        return false;
     const uint32 lOffset = (pUploads->lStagingUsed + 15u) & ~15u;
     if (lOffset + lSize > pUploads->lStagingCapacity && !GrowStaging(pUploads, lOffset + lSize)) {
         DrawTraceReason("mesh: staging full");
@@ -282,11 +286,11 @@ const SMeshSDL *MeshForDraw(SDrawListSDL *pList, const SPrims *pPrim)
     return pMesh->lState == MESH_STATE_READY ? pMesh : 0;
 }
 
-void MeshPreparePending(SDrawListSDL *pList)
+bool MeshPreparePending(SDrawListSDL *pList)
 {
     SBufferUploadsSDL *pUploads = pList->pBufferUploads;
     if (!pUploads->lNrPending || !pUploads->lStagingUsed)
-        return;
+        return true;
     SDL_GPUDevice *pDevice = pList->pGpu->pDevice;
     if (!pUploads->pTransfer || pUploads->lTransferCapacity < pUploads->lStagingUsed) {
         if (pUploads->pTransfer) {
@@ -304,20 +308,16 @@ void MeshPreparePending(SDrawListSDL *pList)
         pUploads->pTransfer = SDL_CreateGPUTransferBuffer(pDevice, &TransferInfo);
         if (!pUploads->pTransfer) {
             SDL_Log("mesh: transfer buffer (%u bytes): %s", lCapacity, SDL_GetError());
-            pUploads->lNrPending = 0;
-            pUploads->lStagingUsed = 0;
-            return;
+            return false;
         }
         pUploads->lTransferCapacity = lCapacity;
     }
     void *pMapped = SDL_MapGPUTransferBuffer(pDevice, pUploads->pTransfer, true);
-    if (!pMapped) {
-        pUploads->lNrPending = 0;
-        pUploads->lStagingUsed = 0;
-        return;
-    }
+    if (!pMapped)
+        return false;
     SDL_memcpy(pMapped, pUploads->pStaging, pUploads->lStagingUsed);
     SDL_UnmapGPUTransferBuffer(pDevice, pUploads->pTransfer);
+    return true;
 }
 
 void MeshUploadPending(SDrawListSDL *pList, SDL_GPUCopyPass *pCopy)

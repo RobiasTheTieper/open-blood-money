@@ -56,10 +56,12 @@ static void TestSelection() {
     checkBoth(Detonate);
     c.bHasSyringe = true;
     checkBoth(Inject);
+    CHECK(Button(TOUCH_BTN_THROW, c, false) == ThrowStart);
     c.bIsThrowing = true;
     checkBoth(ThrowAttack);
     c.bHasCoin = true;
     checkBoth(Coin);
+    CHECK(Button(TOUCH_BTN_THROW, c, false) == Coin);
 
     c = {};
     c.bScoped = true;

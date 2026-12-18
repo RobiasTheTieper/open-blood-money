@@ -1,6 +1,14 @@
 --- a/engine/enginedata/enginedatabase.cpp
 +++ b/engine/enginedata/enginedatabase.cpp
-@@ -130,7 +130,9 @@
+@@ -7,6 +7,7 @@
+ #include "engine/system/mallocallocator.h"
+ #include "engine/globals/globals.h"
+ #include "engine/geomsbase/baseevent.h"
++#include "engine/geomsbase/bloodlimit.h"
+ #include "engine/audio/soundengine/sound.h"
+ #include "engine/enginedata/exchange_templates.h"
+ #include "engine/enginedata/geombuffer.h"
+@@ -130,7 +131,9 @@
  
  // 0x00140588: ZEngineDataBase::~ZEngineDataBase (212 bytes)
  ZEngineDataBase::~ZEngineDataBase() {
@@ -11,7 +19,7 @@
  }
  
  // 0x0014065c: ZEngineDataBase::~ZEngineDataBase (216 bytes)
-@@ -542,6 +544,8 @@
+@@ -542,6 +545,8 @@
  bool ZEngineDataBase::ForceExtraGeom() {
      return true;
  }
@@ -20,7 +28,7 @@
  
  // 0x0014243c: ZEngineDataBase::CreateGeoms (3648 bytes)
  void ZEngineDataBase::CreateGeoms(REFTAB *prtCreatedGeoms, MakeDynArray *pMakeDynArray, const char *pGeomsData, const char *pStaticBuffer, IInputStream &property_in_stream) {
-@@ -616,6 +620,7 @@
+@@ -616,6 +621,7 @@
      if (stristr(g_pSysInterface->m_sDefaultScene.AsChar(), "m09_main")) {
          lEventsSize = lEventLength + 0x53000;
      }
@@ -28,7 +36,18 @@
  
      if (!m_pGeomBuffer) {
          m_pGeomBuffer = new ZGeomBuffer(lGeomsSize, lExtraGeomsSize, 0x5000 * sizeof(uintptr), lEventsSize);
-@@ -1899,5 +1904,4 @@
+@@ -1028,7 +1034,7 @@
+         }
+     }
+     SetupMemoryBuffers(m_FileName);
+-    int32 lPrimBufferPadding = 0x10000;
++    int32 lPrimBufferPadding = 0x10000 + BloodLimit::ExtraPrimBytes();
+     char *pPrimsData = new char[lPrimsSize + lPrimBufferPadding];
+     char *pStaticBuffer = new char[lStaticSize];
+     GetStaticData(pStaticBuffer, lStaticSize);
+@@ -1897,7 +1903,6 @@
+ 
+ // 0x0014745c: ZEngineDataBase::DoUnloadScene (272 bytes)
  void ZEngineDataBase::DoUnloadScene() {
 -    g_pSysInterface->WindowFirst->Flip();
      g_pSysInterface->WindowFirst->InvalidateDraw();

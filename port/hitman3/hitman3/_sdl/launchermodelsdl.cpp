@@ -152,6 +152,7 @@ struct SArmouryWeapon {
 struct SLoadJob {
     SDL_AtomicInt lCancel;
     char szHostZip[SETTINGS_PATH_MAX];
+    SZipArchive *archive; // Resolved on the main thread before the source can change.
     uint8 *pGms;
     uint32 lGmsSize;
     uint8 *pBuf;
@@ -304,6 +305,8 @@ static void FreeLoadJob(SLoadJob *pJob)
 {
     if (!pJob)
         return;
+    if (pJob->archive)
+        ZipArchiveClose(pJob->archive);
     SDL_free(pJob->pGms);
     SDL_free(pJob->pBuf);
     SDL_free(pJob->pPrm);
@@ -398,9 +401,9 @@ static uint8 *UnpackGms(const uint8 *pGmsRaw, uint32 lGmsRawSize, uint32 *plSize
 
 // Reads the first .GMS, .BUF, .PRM and .TEX of the scene ZIP, and its first
 // .MAT when bNeedMat; free them with SDL_free.
-static bool ExtractZipMembers(const char *pszZip, bool bNeedMat, SLoadJob *pJob)
+static bool ExtractZipMembers(bool bNeedMat, SLoadJob *pJob)
 {
-    SZipArchive *pZip = ZipArchiveOpen(pszZip);
+    SZipArchive *pZip = pJob->archive;
     if (!pZip)
         return false;
     struct SMember {
@@ -431,7 +434,6 @@ static bool ExtractZipMembers(const char *pszZip, bool bNeedMat, SLoadJob *pJob)
             SDL_free(pData);
         }
     }
-    ZipArchiveClose(pZip);
     return pJob->pGms && pJob->pBuf && pJob->pPrm && pJob->pTex && (!bNeedMat || pJob->pMat);
 }
 
@@ -1078,7 +1080,7 @@ static void BuildArmoury(SLoadJob *pJob, const uint8 *pPs2Tex)
 static void RunLoadJob(SLoadJob *pJob)
 {
     if (pJob->szHostZip[0]) {
-        const bool bLoaded = ExtractZipMembers(pJob->szHostZip, true, pJob);
+        const bool bLoaded = ExtractZipMembers(true, pJob);
         if (SDL_GetAtomicInt(&pJob->lCancel))
             return;
         if (!bLoaded) {
@@ -2667,7 +2669,9 @@ void LauncherModelEnsureLoaded(const char *pszGamePath, bool bSync)
         PcInstallFind(szHideout, Search.szZipName, pJob->szHostZip, sizeof(pJob->szHostZip));
     DiscClose();
 
-    if (!bPrepared) {
+    if (bPrepared)
+        pJob->archive = ZipArchiveOpen(pJob->szHostZip);
+    if (!pJob->archive) {
         FreeLoadJob(pJob);
         return;
     }

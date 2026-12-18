@@ -65,9 +65,34 @@
  
  enum {
      UNINITIALIZED_MEMORY_FILL = 0xcccccccc
+--- a/engine/drawing/old/zolddrawbase.h
++++ b/engine/drawing/old/zolddrawbase.h
+@@ -455,6 +455,7 @@
+     virtual void Invalidate();
+     virtual uintptr AddMark(const float *vPosition, const float *vDirection, uint32 lArrayIndex, uint32 lSourcePrim, float fRadiusX, float fRadiusY, const float *fExtraTextureSize, bool bStoreUV, float fRotation);
+     virtual void AddBoneMark(ZBaseGeom *pBaseGeom, const float *vPosition, const float *vDirection, float fRadius, uint32 lBoneId, uint32 lSourcePrim);
++    virtual void RemoveBoneMarks(ZLNKOBJ *actor) { m_GeometryDecal.RemoveBoneDecals(actor); }
+     virtual void RemoveMark(uintptr lHandle);
+     virtual void ModifyMark(uintptr lHandle, float fOpacity);
+     virtual void SetMarkCallBack(uintptr lHandle, void (*CallBackDecal)(ZDecalCallBack *, void *, uint32), void *pCallBackData, uint32 lCallBackValue);
 --- a/engine/drawing/old/zoldgeometrydecal.cpp
 +++ b/engine/drawing/old/zoldgeometrydecal.cpp
-@@ -59,6 +59,7 @@
+@@ -1,4 +1,5 @@
+ #include "engine/drawing/old/zoldgeometrydecal.h"
++#include "engine/geomsbase/bloodeffects.h"
+ #include "engine/collision/old/zcollisionbaseold.h"
+ #include "engine/drawing/old/_ps2/zolddrawps2.h"
+ #include "engine/drawing/old/zolddrawarray.h"
+@@ -46,7 +47,7 @@
+             m_DecalMarks.Remove(pDecalMark);
+             m_Active.RemoveAt(a--);
+         } else {
+-            pDecalMark->m_lControl = (pDecalMark->m_lControl & (DECALMARK_StoreUV | DECALMARK_CallBackChanged)) | DECALMARK_DeferredCreate;
++            pDecalMark->m_lControl = (pDecalMark->m_lControl & (DECALMARK_StoreUV | DECALMARK_CallBackChanged | DECALMARK_Blood)) | DECALMARK_DeferredCreate;
+         }
+     }
+     for (a = 0; a != m_lNrPrimArrays; a++) {
+@@ -59,6 +60,7 @@
  
  // 0x0028277c: ZGeometryDecal::Init (32 bytes)
  void ZGeometryDecal::Init() {
@@ -75,16 +100,65 @@
      m_Active.m_lNrEntries = 0;
      m_DecalMarks.Reset();
  }
-@@ -555,3 +556,9 @@
+@@ -79,10 +81,20 @@
+ void ZGeometryDecal::Update() {
+     if (!m_lNrPrimArrays)
+         return;
++    const bool showBlood = BloodEffectsVisible();
+     int32 lMaxCreatedPerFrame = m_lMaxCreatedPerFrame;
+     uint32 lFrameCount = g_pSysInterface->m_lFrameCount;
+     for (uint32 a = 0; a != m_Active.Count(); a++) {
+         ZDecalMark *pDecalMark = m_Active[a];
++        // Hide the projection, keeping the logical mark and its lifetime. Removed
++        // marks must still reach the normal reclamation path while hidden.
++        if (!showBlood && (pDecalMark->m_lControl & (DECALMARK_Blood | DECALMARK_Removed)) == DECALMARK_Blood) {
++            if (pDecalMark->m_lNumEntries) {
++                Destroy(pDecalMark);
++                pDecalMark->m_lControl |= DECALMARK_Create;
++            }
++            continue;
++        }
+         for (uint32 b = 0; b != pDecalMark->m_lNumEntries; b++) {
+             ZBaseGeom *pBaseGeom = ZBaseGeom::RefToPtr(pDecalMark->m_Entries[b].m_rBaseGeom);
+             if (!pBaseGeom) {
+@@ -554,4 +566,4 @@
+ template ZDecalMark *znew_placement<ZDecalMark>(void *pMemory);
  
  // 0x00459ac8: ZFixedArray<ZDecalMark, 128>::Reset (56 bytes)
- template void ZFixedArray<ZDecalMark, 128>::Reset();
-+
-+template uint16 ZFixedArray<ZDecalMark, 128>::Count() const;
-+template ZDecalMark *ZFixedArray<ZDecalMark, 128>::Add();
-+template void ZFixedArray<ZDecalMark, 128>::Remove(ZDecalMark *pObject);
-+template uint32 ZFixedArray<ZDecalMark, 128>::GetIndex(const ZDecalMark *pObject) const;
-+template void ZFixedArray<ZDecalMark, 128>::InitializeFreeList();
+-template void ZFixedArray<ZDecalMark, 128>::Reset();
++template class ZFixedArray<ZDecalMark, WorldDecalCapacity>;
+--- a/engine/drawing/old/zoldgeometrydecal.h
++++ b/engine/drawing/old/zoldgeometrydecal.h
+@@ -75,6 +75,7 @@
+ 
+ enum DECALMARKCONTROL {
+     DECALMARK_OpacityChanged = 0x1,
++    DECALMARK_Blood = 0x40,
+     DECALMARK_Create = 0x2,
+     DECALMARK_DeferredCreate = 0x4,
+     DECALMARK_StoreUV = 0x20,
+@@ -123,7 +124,9 @@
+ 
+ typedef char check_zarrayprimalloc_size[(sizeof(void *) != 4 || (sizeof(ZArrayPrimAlloc) == 0x18)) ? 1 : -1];
+ 
+-extern template class ZFixedArray<ZDecalMark, 128>;
++// Leave room for bullet marks, pools, trails and pending removals alongside splatters.
++enum { WorldDecalCapacity = 256 };
++extern template class ZFixedArray<ZDecalMark, WorldDecalCapacity>;
+ 
+ extern uint16 g_zoffset;
+ extern uint8 g_bias;
+@@ -151,8 +154,8 @@
+     ZArrayPrimAlloc m_PrimArrays[16];
+     uint32 m_lNrPrimArrays;
+     int32 m_lMaxCreatedPerFrame;
+-    ZStackArray<128, ZDecalMark *> m_Active;
+-    ZFixedArray<ZDecalMark, 128> m_DecalMarks;
++    ZStackArray<WorldDecalCapacity, ZDecalMark *> m_Active;
++    ZFixedArray<ZDecalMark, WorldDecalCapacity> m_DecalMarks;
+     uint32 m_lTotalDrawBaseAlloc;
+ };
+ 
 --- a/engine/drawing/renderbase.cpp
 +++ b/engine/drawing/renderbase.cpp
 @@ -843,14 +843,14 @@
@@ -115,7 +189,13 @@
  #endif
 --- a/engine/drawing/renderdrawbase.cpp
 +++ b/engine/drawing/renderdrawbase.cpp
-@@ -245,6 +245,12 @@
+@@ -1,4 +1,5 @@
+ #include "engine/drawing/renderdrawbase.h"
++#include "engine/geomsbase/bloodeffects.h"
+ #include "engine/drawing/zbonemodifybase.h"
+ #include "engine/drawing/zprimcontrolbase.h"
+ #include "engine/geomsbase/zgeom.h"
+@@ -245,6 +246,12 @@
      memset(m_BoneDecalsLookup, 0, sizeof(m_BoneDecalsLookup));
  }
  
@@ -128,7 +208,7 @@
  // 0x001380d8: ZDecalMarkControllerBase::AddBoneDecal (776 bytes)
  void ZDecalMarkControllerBase::AddBoneDecal(ZLNKOBJ *pLnkObj, const float *vPosition, const float *vDirection, float fRadius, uint32 lBoneId, uint32 lSourcePrim) {
      if (!pLnkObj->GetBoneModifier()) {
-@@ -257,6 +263,8 @@
+@@ -257,6 +264,8 @@
      pLnkObj->GetRootTM(ObjectToWorld.m0[0], ObjectToWorld.p0);
      const ZBone *pGlobalBones = pLnkObj->m_pBoneModify->GetBones(pLnkObj);
      const uint8 *pIndexLookup = g_pRenderDll->m_pPrimControl->GetBoneIdToIndexLookup(pLnkObj->PrimHandle());
@@ -137,7 +217,7 @@
      uint32 lBoneIndex = pIndexLookup[lBoneId];
      vsub(vLocalPos, vPosition, ObjectToWorld.p0);
      vmtmul(vLocalPos, ObjectToWorld.m0[0]);
-@@ -278,6 +286,8 @@
+@@ -278,10 +287,12 @@
      v3copy(pBonesDecal->m_vPosition, vLocalPos);
      vnorm(pBonesDecal->m_vDirection, vLocalDir);
      pBonesDecal->m_pLnkObj = pLnkObj;
@@ -146,16 +226,42 @@
      pBonesDecal->m_fRadius = fRadius;
      pBonesDecal->m_lBoneId = lBoneId;
      pBonesDecal->m_lSourcePrim = lSourcePrim;
-@@ -300,7 +310,7 @@
+-    pBonesDecal->m_fRandomAngle = g_pSysInterface->FRand(0, 0) * 6.2831845f;
++    pBonesDecal->m_fRandomAngle = BoneMarkAngle(g_pSysInterface->m_lFrameCount, lBoneId, lSourcePrim);
+     pBonesDecal->m_pNextSameLookup = m_BoneDecalsLookup[lLookup];
+     pBonesDecal->m_pNext = m_pBonesFirst;
+     if (m_pBonesFirst) {
+@@ -298,9 +309,20 @@
+ 
+ // 0x001383e0: ZDecalMarkControllerBase::GetAvailBoneDecal (284 bytes)
  ZDecalMarkControllerBase::ZBonesDecal *ZDecalMarkControllerBase::GetAvailBoneDecal() {
++    return UnlinkBoneDecal(m_pBonesLast);
++}
++
++void ZDecalMarkControllerBase::RemoveBoneDecals(ZLNKOBJ *actor) {
++    for (ZBonesDecal *mark = m_pBonesFirst, *next; mark; mark = next) {
++        next = mark->m_pNext;
++        if (mark->m_pLnkObj == actor && mark->ownerRef == actor->GetRef())
++            m_BoneDecals.Remove(UnlinkBoneDecal(mark));
++    }
++}
++
++ZDecalMarkControllerBase::ZBonesDecal *ZDecalMarkControllerBase::UnlinkBoneDecal(ZBonesDecal *pDecal) {
      ZBonesDecal *pPrevious = 0;
-     ZBonesDecal *pDecal = m_pBonesLast;
+-    ZBonesDecal *pDecal = m_pBonesLast;
 -    uint8 lLookup = pDecal->m_pLnkObj->m_pBoneModify->DecalLookup();
 +    uint8 lLookup = pDecal->lookup;
      ZBonesDecal *pLookup = m_BoneDecalsLookup[lLookup];
      while (pLookup) {
          if (pLookup == pDecal) {
-@@ -322,6 +332,7 @@
+@@ -316,12 +338,13 @@
+     bool bFound = false;
+     pLookup = m_BoneDecalsLookup[lLookup];
+     while (pLookup) {
+-        if (pLookup->m_pLnkObj == pDecal->m_pLnkObj) {
++        if (pLookup->m_pLnkObj == pDecal->m_pLnkObj && pLookup->ownerRef == pDecal->ownerRef) {
+             bFound = true;
+             break;
          }
          pLookup = pLookup->m_pNextSameLookup;
      }
@@ -165,7 +271,15 @@
      if (pDecal == m_pBonesLast)
 --- a/engine/drawing/renderdrawbase.h
 +++ b/engine/drawing/renderdrawbase.h
-@@ -123,10 +123,14 @@
+@@ -60,6 +60,7 @@
+     virtual void CreateDefaultBones(ZBone *pBones, ZLNKOBJ *pLnkObj) = 0;
+     virtual ZPostFilter *FindPostFilterForCamera(ZBaseGeom *pBaseCamera) const = 0;
+     virtual uint32 AddPrimArray(uint32 *pPrimArray, uint32 lNrPrims) { return 0; }
++    virtual void RemoveBoneMarks(ZLNKOBJ *actor) {}
+ };
+ 
+ class ZRenderDrawBase : public IDraw {
+@@ -123,14 +124,20 @@
          ZBonesDecal *m_pNextSameLookup; // 0x2c
          ZBonesDecal *m_pNext; // 0x30
          ZBonesDecal *m_pPrev; // 0x34
@@ -176,10 +290,16 @@
      enum { BoneDecalControl = 0x400000 };
      ZDecalMarkControllerBase();
 +    void ClearBoneDecals();
++    void RemoveBoneDecals(ZLNKOBJ *actor);
 +    const ZBonesDecal *BoneDecals(uint8 lookup) const { return m_BoneDecalsLookup[lookup]; }
      ZBonesDecal *GetAvailBoneDecal();
      void AddBoneDecal(ZLNKOBJ *pLnkObj, const float *vPosition, const float *vDirection, float fRadius, uint32 lBoneId, uint32 lSourcePrim);
  
+ protected:
++    ZBonesDecal *UnlinkBoneDecal(ZBonesDecal *pDecal);
+     ZBonesDecal *m_pBonesFirst; // 0x000
+     ZBonesDecal *m_pBonesLast; // 0x004
+     ZBonesDecal *m_BoneDecalsLookup[256]; // 0x008
 --- a/engine/drawing/watermanager.cpp
 +++ b/engine/drawing/watermanager.cpp
 @@ -117,6 +117,22 @@

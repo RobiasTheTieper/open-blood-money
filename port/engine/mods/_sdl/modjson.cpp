@@ -695,6 +695,10 @@ static void WriteQuoted(SJsonWriter *w, const char *psz)
 
 static void WriteNode(SJsonWriter *w, const SModJson *pNode, int32 lIndent)
 {
+    if (pNode && pNode->bIncomplete) {
+        w->bFailed = true;
+        return;
+    }
     if (!pNode || pNode->eType == MOD_JSON_NULL) {
         WriteStr(w, "null");
         return;

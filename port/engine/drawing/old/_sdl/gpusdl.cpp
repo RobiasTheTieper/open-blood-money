@@ -939,6 +939,7 @@ void GpuClose(SGpuSDL *pGpu)
 
 SDL_GPUCommandBuffer *GpuBeginFrame(SGpuSDL *pGpu)
 {
+    SDL_assert(SDL_IsMainThread());
     pGpu->pCommands = SDL_AcquireGPUCommandBuffer(pGpu->pDevice);
     return pGpu->pCommands;
 }
@@ -1258,6 +1259,7 @@ void GpuSubmitScene(SGpuSDL *pGpu)
 
 void GpuEndFrame(SGpuSDL *pGpu)
 {
+    SDL_assert(SDL_IsMainThread());
     if (pGpu->pCommands)
         GpuSubmitScene(pGpu);
     if (!pGpu->bSceneSubmitted)

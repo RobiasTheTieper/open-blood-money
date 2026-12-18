@@ -36,6 +36,7 @@ struct SModJsonMember {
 struct SModJson {
     EModJsonType eType;
     bool bValue;
+    bool bIncomplete; // A required child could not be attached. Never serialize a partial tree.
     double fValue;
     char *pszValue;
     SModJson **ppItems;

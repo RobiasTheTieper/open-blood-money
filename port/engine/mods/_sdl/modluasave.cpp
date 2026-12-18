@@ -20,7 +20,10 @@ struct SModSaveData {
 };
 
 static SModSaveData s_aSaveData[MOD_SAVE_MAX_ENTRIES];
-static char s_szDataCampaign[160];
+static uint64 s_DataSession;
+static uint64 s_StagedSession;
+static char s_DataProfile[OBM_PROFILE_NAME_MAX];
+static char s_StagedProfile[OBM_PROFILE_NAME_MAX];
 static SModJson *s_pStagedLoad;
 static bool s_bLoadStaged;
 static int32 s_lStagedSlot;
@@ -56,13 +59,19 @@ static void ClearAllSaveData()
         ClearSaveData(&s_aSaveData[i]);
 }
 
+static const char *CurrentProfile()
+{
+    ZLevelLinking *level = g_pGameData ? GetHM3GameData()->GetLevelLinking() : nullptr;
+    return level ? level->GetProfileHeader()->sProfileName : "";
+}
+
 static void FollowCampaign()
 {
-    const char *pszCampaign = SaveCampaignKey();
-    if (SDL_strcmp(pszCampaign, s_szDataCampaign) == 0)
+    if (SaveSessionId() == s_DataSession && !SDL_strcmp(CurrentProfile(), s_DataProfile))
         return;
     ClearAllSaveData();
-    SDL_strlcpy(s_szDataCampaign, pszCampaign, sizeof(s_szDataCampaign));
+    s_DataSession = SaveSessionId();
+    SDL_strlcpy(s_DataProfile, CurrentProfile(), sizeof(s_DataProfile));
 }
 
 static size_t SaveDataTotal(const SModSaveData *pSkip)
@@ -100,26 +109,36 @@ static void PushSlot(lua_State *L, int32 lSlot)
         lua_pushinteger(L, lSlot + 1);
 }
 
-char *PortModSaveDataText()
+bool PortModSaveDataText(char *&text)
 {
     FollowCampaign();
-    SModJson *pRoot = ModJsonNewObject();
-    bool bAny = false;
-    for (int32 i = 0; i < MOD_SAVE_MAX_ENTRIES; i++) {
-        if (!s_aSaveData[i].pszText)
+    text = nullptr;
+    SModJson *root = nullptr;
+    for (const auto &entry : s_aSaveData) {
+        if (!entry.pszText)
             continue;
-        ModJsonObjectSet(pRoot, s_aSaveData[i].szModId, ModJsonNewString(s_aSaveData[i].pszText));
-        bAny = true;
+        if (!root)
+            root = ModJsonNewObject();
+        auto *value = ModJsonNewString(entry.pszText);
+        if (!ModJsonObjectSet(root, entry.szModId, value)) {
+            ModJsonFree(value);
+            ModJsonFree(root);
+            return false;
+        }
     }
-    char *pszText = bAny ? ModJsonSerialize(pRoot, false) : 0;
-    ModJsonFree(pRoot);
-    return pszText;
+    if (!root)
+        return true;
+    text = ModJsonSerialize(root, false);
+    ModJsonFree(root);
+    return text != nullptr;
 }
 
-void PortModOnGameLoading(int32 lSlot, const char *pText, size_t lSize)
+void PortModOnGameLoading(int32 lSlot, SModJson *data)
 {
     ModJsonFree(s_pStagedLoad);
-    s_pStagedLoad = (pText && lSize) ? ModJsonParse(pText, lSize) : 0;
+    s_pStagedLoad = data;
+    s_StagedSession = SaveSessionId();
+    SDL_strlcpy(s_StagedProfile, CurrentProfile(), sizeof(s_StagedProfile));
     s_bLoadStaged = true;
     s_lStagedSlot = lSlot;
     s_lStagedFrames = 0;
@@ -128,12 +147,16 @@ void PortModOnGameLoading(int32 lSlot, const char *pText, size_t lSize)
 static void ApplyStagedLoad()
 {
     ClearAllSaveData();
-    SDL_strlcpy(s_szDataCampaign, SaveCampaignKey(), sizeof(s_szDataCampaign));
+    s_DataSession = s_StagedSession;
+    SDL_strlcpy(s_DataProfile, s_StagedProfile, sizeof(s_DataProfile));
     if (s_pStagedLoad && s_pStagedLoad->eType == MOD_JSON_OBJECT) {
         for (uint32 i = 0; i < s_pStagedLoad->lCount; i++) {
             const SModJsonMember &Member = s_pStagedLoad->pMembers[i];
-            if (Member.pValue && Member.pValue->eType == MOD_JSON_STRING && Member.pValue->pszValue)
-                StoreSaveData(Member.pszKey, SDL_strdup(Member.pValue->pszValue));
+            if (Member.pValue && Member.pValue->eType == MOD_JSON_STRING && Member.pValue->pszValue) {
+                // Transfer the parsed value without a second allocation during scene load.
+                StoreSaveData(Member.pszKey, Member.pValue->pszValue);
+                Member.pValue->pszValue = nullptr;
+            }
         }
     }
     ModJsonFree(s_pStagedLoad);
@@ -163,6 +186,10 @@ void ModLuaSaveFrame(bool bSceneLoaded)
     if (!bSceneLoaded) {
         if (++s_lStagedFrames > MOD_SAVE_LOAD_FRAMES)
             DropStagedLoad();
+        return;
+    }
+    if (SaveSessionId() != s_StagedSession || SDL_strcmp(CurrentProfile(), s_StagedProfile)) {
+        DropStagedLoad();
         return;
     }
     ApplyStagedLoad();

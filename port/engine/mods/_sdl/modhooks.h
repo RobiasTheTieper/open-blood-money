@@ -70,8 +70,10 @@ void PortModOnActionPerformed(int32 eAction, int32 eActionType, REF rObject);
 // True when a gamemode with custom mission rules takes over the outcome.
 bool PortModSuppressMissionOutcome(bool bFailed, const char *pszReason);
 void PortModApplyDifficulty(_sDifficultySettings *pSettings);
-char *PortModSaveDataText();
-void PortModOnGameLoading(int32 lSlot, const char *pText, size_t lSize);
+// A successful save with no mod data returns a null string.
+bool PortModSaveDataText(char *&text);
+// Takes ownership of the validated mod data until the scene loads.
+void PortModOnGameLoading(int32 lSlot, struct SModJson *data);
 void PortModOnGameSaved(int32 lSlot);
 
 // The scene scripts: a script finished loading, its scheduled update is due

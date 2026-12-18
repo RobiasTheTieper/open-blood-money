@@ -34,8 +34,8 @@ public class OpenBloodActivity extends SDLActivity {
     @Override
     protected void onCreate(Bundle state) {
         try {
-            copyAssets("builtin_mods", new File(getFilesDir(), "builtin_mods"));
-            copyAssets("bundled_mods", new File(getFilesDir(), "bundled_mods"));
+            installShippedMods("builtin_mods");
+            installShippedMods("bundled_mods");
         } catch (IOException e) {
             Log.e("Open Blood Money", "Could not install bundled mods", e);
         }
@@ -96,6 +96,51 @@ public class OpenBloodActivity extends SDLActivity {
             }
         }
         return types;
+    }
+
+    // Only private copies of APK assets are replaced. User mods live elsewhere.
+    private void installShippedMods(String name) throws IOException {
+        File live = new File(getFilesDir(), name);
+        File stage = new File(getFilesDir(), name + ".new");
+        File old = new File(getFilesDir(), name + ".old");
+        if (!live.exists() && old.exists() && !old.renameTo(live)) {
+            throw new IOException("Cannot restore " + name);
+        }
+        removeTree(old);
+        String apk = getApplicationInfo().sourceDir;
+        String revision = new File(apk).lastModified() + ":" + apk;
+        android.content.SharedPreferences prefs = getSharedPreferences("shippedMods", MODE_PRIVATE);
+        if (live.isDirectory() && revision.equals(prefs.getString(name, ""))) {
+            return;
+        }
+        removeTree(stage);
+        copyAssets(name, stage);
+        if (live.exists() && !live.renameTo(old)) {
+            throw new IOException("Cannot stage previous " + name);
+        }
+        if (!stage.renameTo(live)) {
+            if (old.exists() && !old.renameTo(live)) {
+                throw new IOException("Cannot restore previous " + name);
+            }
+            throw new IOException("Cannot install " + name);
+        }
+        prefs.edit().putString(name, revision).apply();
+        removeTree(old);
+    }
+
+    private void removeTree(File path) throws IOException {
+        if (!path.exists()) {
+            return;
+        }
+        File[] children = path.listFiles();
+        if (children != null) {
+            for (File child : children) {
+                removeTree(child);
+            }
+        }
+        if (!path.delete()) {
+            throw new IOException("Cannot remove " + path);
+        }
     }
 
     private void copyAssets(String path, File destination) throws IOException {

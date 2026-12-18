@@ -192,7 +192,10 @@ static uint8 *ReadResource(const char *ext, const char *code, size_t *resultSize
     char path[80];
     SDL_snprintf(path, sizeof(path), "Scenes\\%s\\%s_main.%s", code, code, ext);
     size_t size = 0;
-    const uint8 *bytes = PcDataMember(source, path, &size);
+    PcMember member;
+    const uint8 *bytes = member.Read(source, path, &size);
+    if (member.Failed())
+        return nullptr;
     uint8 *raw = 0;
     if (!bytes) {
         const long length = source->GetSize(path);

@@ -26,13 +26,21 @@ bool PcDataConvertLevel(const char *pszDirectory);
 // stream and reverb lookups at the installation.
 void PcDataStart(const char *pszSource);
 
-// A converted member of a scene archive. pFs is the mounted archive the
-// member is read from; pszName is the name the engine asked for. Returns the
-// converted bytes (owned by the cache, valid until the next scene's archive
-// is mounted or PcDataReleaseArchive) or 0 when the member needs no
-// conversion or PC mode is off. A member that fails to convert also returns
-// 0 after logging, so the raw member is used.
-const uint8 *PcDataMember(IOLegacyFilesystem_t *pFs, const char *pszName, size_t *plSize);
+// Keep the cache entry alive through the caller's copy, even when another
+// reader evicts a member. Null without Failed() means use the normal source.
+class PcMember {
+public:
+    PcMember() = default;
+    PcMember(const PcMember &) = delete;
+    PcMember &operator=(const PcMember &) = delete;
+    ~PcMember();
+    const uint8 *Read(IOLegacyFilesystem_t *archive, const char *name, size_t *size);
+    bool Failed() const { return failed; }
+
+private:
+    bool locked = false;
+    bool failed = false;
+};
 
 // The memory card and save game folder prefix: games played on PC data are
 // kept apart from games played on the PS2 disc, whose geom and animation

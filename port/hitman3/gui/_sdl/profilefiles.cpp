@@ -66,6 +66,32 @@ bool ProfileNamesCollide(const char *pszA, const char *pszB)
     return SDL_strcasecmp(szSafeA, szSafeB) == 0;
 }
 
+// Keep legacy anonymous saves and their backups in place. If one already
+// occupies the campaign filename, remember the alternate path across restarts.
+static const char QUICK_FILE[] = "quicksave.obmquick.json";
+static const char QUICK_CAMPAIGN[] = "quicksave.obmcampaign.json";
+
+static bool ProfileOrBackupExists(const char *path)
+{
+#if defined(SDL_PLATFORM_IOS)
+    if (IosSharedPath(path)) {
+        bool missing = false;
+        ModJsonFree(LoadProfileDocWithBackup(path, &missing));
+        return !missing;
+    }
+#endif
+    char backup[USER_FILE_MAX_PATH];
+    return SDL_GetPathInfo(path, nullptr) || (ProfileBackupPath(path, backup, sizeof(backup)) && SDL_GetPathInfo(backup, nullptr));
+}
+
+static bool LegacyStandalone(const char *path)
+{
+    SModJson *old = LoadProfileDocWithBackup(path);
+    const bool standalone = old && QuickSaveOnly(old);
+    ModJsonFree(old);
+    return standalone;
+}
+
 void SaveProfilePath(const char *pszProfileName, char *pszPath, size_t lPathSize)
 {
     char szDir[USER_FILE_MAX_PATH];
@@ -73,6 +99,25 @@ void SaveProfilePath(const char *pszProfileName, char *pszPath, size_t lPathSize
     char szSafe[OBM_PROFILE_NAME_MAX];
     SanitizeProfileName(pszProfileName, szSafe, sizeof(szSafe));
     SDL_snprintf(pszPath, lPathSize, "%s%s%s", szDir, szSafe, PROFILE_SUFFIX);
+    if (!SDL_strcasecmp(szSafe, STANDALONE_PROFILE)) {
+        char alternate[USER_FILE_MAX_PATH];
+        SDL_snprintf(alternate, sizeof(alternate), "%s%s", szDir, QUICK_CAMPAIGN);
+        if (ProfileOrBackupExists(alternate) || LegacyStandalone(pszPath))
+            SDL_strlcpy(pszPath, alternate, lPathSize);
+    }
+}
+
+void StandalonePath(char *path, size_t size)
+{
+    char dir[USER_FILE_MAX_PATH];
+    SaveRootDir(dir, sizeof(dir));
+    SDL_snprintf(path, size, "%s%s", dir, QUICK_FILE);
+    if (ProfileOrBackupExists(path))
+        return;
+    char legacy[USER_FILE_MAX_PATH];
+    SDL_snprintf(legacy, sizeof(legacy), "%s%s%s", dir, STANDALONE_PROFILE, PROFILE_SUFFIX);
+    if (LegacyStandalone(legacy))
+        SDL_strlcpy(path, legacy, size);
 }
 
 static bool EndsWithProfileSuffix(const char *pszName)
@@ -87,7 +132,7 @@ static bool EndsWithProfileSuffix(const char *pszName)
 bool WriteProfileFile(const char *pszPath, const sProfileHeader &P)
 {
     bool bRecoveredFromBackup = false;
-    SModJson *pDoc = LoadOrCreateProfileDoc(pszPath, &bRecoveredFromBackup);
+    SModJson *pDoc = LoadOrCreateProfileDoc(pszPath, P.sProfileName, &bRecoveredFromBackup);
     if (!pDoc)
         return false;
     WriteProfileHeaderFields(pDoc, P);
@@ -104,7 +149,7 @@ static SDL_EnumerationResult SDLCALL CollectProfileFile(void *pUser, const char 
     SScanProfiles *pList = static_cast<SScanProfiles *>(pUser);
     // A backup can recover a selected profile, but is never a separate
     // launcher entry after the player moves or deletes the primary.
-    if (!pszName || !EndsWithProfileSuffix(pszName))
+    if (!pszName || (!EndsWithProfileSuffix(pszName) && SDL_strcasecmp(pszName, QUICK_FILE) && SDL_strcasecmp(pszName, QUICK_CAMPAIGN)))
         return SDL_ENUM_CONTINUE;
     if (pList->lCount >= OBM_MAX_PROFILES)
         return SDL_ENUM_SUCCESS;
@@ -182,7 +227,7 @@ int32 SaveProfileList(SObmProfileSummary *pOut, int32 lMaxCount)
                 S.bCorrupt = false;
             } else {
                 // Strip suffix for display of corrupt entry.
-                size_t lBase = SDL_strlen(Scan.apszNames[i]) - (sizeof(PROFILE_SUFFIX) - 1);
+                size_t lBase = EndsWithProfileSuffix(Scan.apszNames[i]) ? SDL_strlen(Scan.apszNames[i]) - (sizeof(PROFILE_SUFFIX) - 1) : SDL_strlen(STANDALONE_PROFILE);
                 if (lBase >= sizeof(S.szName))
                     lBase = sizeof(S.szName) - 1;
                 SDL_memcpy(S.szName, Scan.apszNames[i], lBase);
@@ -204,7 +249,7 @@ bool SaveProfileLoadByName(const char *pszProfileName, sProfileHeader *pHeader)
     char szPath[USER_FILE_MAX_PATH];
     SaveProfilePath(pszProfileName, szPath, sizeof(szPath));
     SModJson *pDoc = LoadProfileHeaderWithBackup(szPath, pHeader);
-    const bool bOk = pDoc != 0;
+    const bool bOk = pDoc && !QuickSaveOnly(pDoc) && ProfileNamesCollide(pszProfileName, pHeader->sProfileName);
     ModJsonFree(pDoc);
     return bOk;
 }
@@ -245,7 +290,7 @@ bool SaveProfileImport(const sProfileHeader *pHeader, char *pszName, size_t lNam
                 static_cast<int>(n));
         bool bTaken = false;
         for (int32 i = 0; i < lCount && !bTaken; i++)
-            bTaken = ProfileNamesCollide(aList[i].szName, P.sProfileName);
+            bTaken = !aList[i].bQuickSaveOnly && ProfileNamesCollide(aList[i].szName, P.sProfileName);
         char szPath[USER_FILE_MAX_PATH];
         SaveProfilePath(P.sProfileName, szPath, sizeof(szPath));
         bool bMissing = false;

@@ -50,6 +50,122 @@
  }
  
  // 0x002c5a38: ZHFlow::ResetBones (88 bytes)
+--- a/hitman3/background/trailcontrol.cpp
++++ b/hitman3/background/trailcontrol.cpp
+@@ -12,7 +12,7 @@
+     for (int i = 0; i < 5; i++) {
+         for (int j = 0; j < 5; j++) {
+             m_bActiveElements[i][j] = false;
+-            m_bDecalIndex[i][j] = 0;
++            m_bDecalIndex[i][j] = -1;
+             m_pTrails[i][j] = 0;
+         }
+         m_bActiveTrails[i] = false;
+@@ -46,19 +46,20 @@
+ 
+ // 0x003011e8: ZTrailControl::OnDecalRemoval (120 bytes)
+ void ZTrailControl::OnDecalRemoval(uint32 index) {
+-    int trail;
+-    int element;
+-    bool found = false;
+-    for (trail = 0; trail < 5; trail++) {
+-        for (element = 0; element < 5; element++) {
+-            if (m_bDecalIndex[trail][element] == index) {
+-                found = true;
+-                break;
+-            }
+-        }
+-    }
+-    if (found) {
+-        DeactivateElement(trail, element);
++    for (int trail = 0; trail < 5; trail++) {
++        for (int element = 0; element < 5; element++) {
++            if (m_bActiveElements[trail][element] && m_bDecalIndex[trail][element] == static_cast<int>(index))
++                DeactivateElement(trail, element);
++        }
++    }
++}
++
++void ZTrailControl::RemapDecals(const int *indices, uint32 count) {
++    for (int trail = 0; trail < 5; trail++) {
++        for (int element = 0; element < 5; element++) {
++            int &index = m_bDecalIndex[trail][element];
++            index = static_cast<uint32>(index) < count ? indices[index] : -1;
++        }
+     }
+ }
+ 
+@@ -147,6 +148,9 @@
+ void ZTrailControl::DeactivateElement(int32 TrailNr, int32 ElementNr) {
+     ZBloodTrail *pTrail = m_pTrails[TrailNr][ElementNr];
+     m_bActiveElements[TrailNr][ElementNr] = false;
++    m_bDecalIndex[TrailNr][ElementNr] = -1;
++    if (!pTrail)
++        return;
+     ZCheckVisible *pCheckVisible = ZCheckVisible::m_pCheckVisible;
+     SeeableID id = pCheckVisible->FindSeeableID(pTrail);
+     if (id != ZCheckVisible::NOID) {
+--- a/hitman3/background/trailcontrol.h
++++ b/hitman3/background/trailcontrol.h
+@@ -11,6 +11,7 @@
+     void RegisterItem(ZBloodTrail *pElement);
+     void NextTrail();
+     void OnDecalRemoval(uint32 index);
++    void RemapDecals(const int *indices, uint32 count);
+     int GetElementByPointer(ZBloodTrail *pObject);
+     int GetTrailByPointer(ZBloodTrail *pObject);
+     ZBloodTrail *GetNextElementInTrail();
+--- a/hitman3/characters/hm3actor.cpp
++++ b/hitman3/characters/hm3actor.cpp
+@@ -1,4 +1,5 @@
+ #include "engine/geomsextend/zlnkwhandsactions.h"
++#include "engine/geomsbase/bloodeffects.h"
+ #include "openblood/replaceable.h"
+ #include "hitman3/characters/hm3actor.h"
+ #include "hitman3/characters/hm3items.h"
+@@ -1928,6 +1929,7 @@
+         EnableDrag(false);
+     }
+     if (m_iNumVariants) {
++        IDraw::Instance().RemoveBoneMarks(this);
+         SetVariantId(GetVariantId() + 1);
+         IDraw::Instance().RemoveBaseGeom(m_pBaseGeom, true);
+     }
+@@ -1938,6 +1940,7 @@
+     DisablePickupClothes();
+     flags.bits.m_bWearingClothes = true;
+     if (!flags.bits.m_bIsBodyBag && m_iNumVariants) {
++        IDraw::Instance().RemoveBoneMarks(this);
+         SetVariantId(GetVariantId() - 1);
+         IDraw::Instance().RemoveBaseGeom(m_pBaseGeom, true);
+     }
+@@ -2209,7 +2212,7 @@
+ 
+ // 0x003717c8: ZHM3Actor::CreateBloodSplatter (876 bytes)
+ void ZHM3Actor::CreateBloodSplatter(float *vPos, float *vDir, uint8 lBoneId) {
+-    if (!g_pSysInterface->m_bWantBlood)
++    if (!BloodEffectsVisible())
+         return;
+     TScenePropertyID sceneProperty = BS_Runtime::ZMaterialDescriptionDB::Instance().GetScenePropertyId("BloodSplatter");
+     REF m_rBloodSplatters = CComRead(g_pEngineData->GetSceneCom(), "rBloodSplatters");
+@@ -2290,7 +2293,7 @@
+ 
+ // 0x00371d24: ZHM3Actor::ActivateBloodSpurt (512 bytes)
+ void ZHM3Actor::ActivateBloodSpurt(uint32 iBoneIndex, const float (&vSpurtDir)[3], const EBloodSpurtType eSpurtType) {
+-    if (!g_pSysInterface->m_bWantBlood)
++    if (!BloodEffectsVisible())
+         return;
+     if (!flags2.bits.m_bWantBloodOnHit)
+         return;
+@@ -2324,7 +2327,7 @@
+ 
+ // 0x00371f24: ZHM3Actor::ActivateBloodSpurt (516 bytes)
+ void ZHM3Actor::ActivateBloodSpurt(const float (&vLocation)[3], const float (&vSpurtDir)[3], const EBloodSpurtType eSpurtType) {
+-    if (!g_pSysInterface->m_bWantBlood)
++    if (!BloodEffectsVisible())
+         return;
+     if (!flags2.bits.m_bWantBloodOnHit)
+         return;
 --- a/hitman3/characters/hm3actormovesets.cpp
 +++ b/hitman3/characters/hm3actormovesets.cpp
 @@ -317,6 +317,10 @@
@@ -108,7 +224,23 @@
      }
 --- a/hitman3/characters/zhitman3.cpp
 +++ b/hitman3/characters/zhitman3.cpp
-@@ -2188,8 +2188,8 @@
+@@ -1,4 +1,5 @@
+ #include "engine/system/zassert.h"
++#include "hitman3/characters/characterstate.h"
+ #include "openblood/replaceable.h"
+ #include "engine/geomsextend/zfactoryproducer.h"
+ #include "hitman3/characters/zhitman3actions.h"
+@@ -335,6 +336,9 @@
+ void ZHitman3::LoadObject(IInputSerializerStream &stream) {
+     ZPlayer::LoadObject(stream);
+     if (stream.IsSavedGame()) {
++        // Old saves may include the temporary Simplify Strangle value.
++        m_bAutoCrouchWhenTighteningFiberWire = g_pSysInterface->GetConfiguration()->GetGenericBool("AutoCrouchWhenTighteningFiberWire", true);
++        m_iNumAccessoryGeoms = OutfitAccessoryCount(m_aAccessoryGeoms, m_iNumAccessoryGeoms);
+         bool bAction;
+         bool bEnabled;
+         bool bMovement;
+@@ -2188,8 +2192,8 @@
  
  // 0x0031a054: ZHitman3::UpdateCurrentStatusBuffer (80 bytes)
  void ZHitman3::UpdateCurrentStatusBuffer() {
@@ -119,13 +251,111 @@
      m_CurrentStatusBuffer[STATUS_BUFFER_Newest] = m_CurrentStatus;
      m_CurrentStatusExtendedBuffer[STATUS_BUFFER_Newest] = m_CurrentStatusExtended;
  }
-@@ -6362,7 +6362,7 @@
+@@ -4604,32 +4608,45 @@
+     *pAnimTarget = pTarget->GetAnimHeaderFromHandleName(szAnimActor);
+ }
+ 
++ZLNKOBJ *OutfitGround(ZHM3HmAs *outfit) {
++    if (!outfit || !IsGeomType<ZGROUP>(outfit))
++        return 0;
++    ZGEOM *ground = outfit->FindGeom("Ground", 0);
++    return ground && IsGeomType<ZLNKOBJ>(ground) ? static_cast<ZLNKOBJ *>(ground) : 0;
++}
++
+ // 0x00321a08: ZHitman3::ChangeIntoNewClothes (544 bytes)
+ void ZHitman3::ChangeIntoNewClothes(ZHM3HmAs *pNewClothes, ZGEOM *pSourceGeom, bool bDressIsBloody, SAccessoryGeom *pAccessoryGeoms, char iNumAccessoryGeoms) {
+-    if (pNewClothes) {
+-        ZGEOM *pGround = pNewClothes->FindGeom("Ground", 0);
++    if (ZLNKOBJ *pGround = OutfitGround(pNewClothes)) {
+         for (int i = 0; i < m_iNumAccessoryGeoms; i++) {
+-            ZHM3AccessoryGeom *pAccessory = static_cast<ZHM3AccessoryGeom *>(ZGEOM::RefToPtr(m_aAccessoryGeoms[i].rGeom));
++            ZGEOM *geom = ZGEOM::RefToPtr(m_aAccessoryGeoms[i].rGeom);
++            if (!geom || !IsGeomType<ZHM3AccessoryGeom>(geom))
++                continue;
++            ZHM3AccessoryGeom *pAccessory = static_cast<ZHM3AccessoryGeom *>(geom);
+             ZBaseGeom *pBaseGeom = pAccessory->m_pBaseGeom;
+             pAccessory->SetOnHitman(false);
+             pAccessory->Hide(true);
+             pBaseGeom->SetOwnerDraw(false);
+             DetachBaseGeomFromBone(pBaseGeom, m_aAccessoryGeoms[i].iBoneId);
+         }
++        // The skeleton survives the swap. Its impact decals belong to the outgoing clothes.
++        IDraw::Instance().RemoveBoneMarks(this);
+         ChangeMesh(pNewClothes);
+-        m_iNumAccessoryGeoms = iNumAccessoryGeoms;
+-        if (iNumAccessoryGeoms) {
+-            SetAccessoryGeoms(pAccessoryGeoms);
+-            for (int i = 0; i < m_iNumAccessoryGeoms; i++) {
+-                ZHM3AccessoryGeom *pAccessory = static_cast<ZHM3AccessoryGeom *>(ZGEOM::RefToPtr(m_aAccessoryGeoms[i].rGeom));
+-                ZBaseGeom *pBaseGeom = pAccessory->m_pBaseGeom;
+-                pAccessory->SetOnHitman(true);
+-                pAccessory->Hide(false);
+-                pBaseGeom->SetOwnerDraw(true);
+-                AttachBaseGeomToBone(pBaseGeom, m_aAccessoryGeoms[i].iBoneId, 0, 0);
+-            }
+-        }
+-        SetVariantId(static_cast<ZLNKOBJ *>(pGround)->GetVariantId());
++        m_iNumAccessoryGeoms = 0;
++        memset(m_aAccessoryGeoms, 0, sizeof(m_aAccessoryGeoms));
++        for (int i = 0; pAccessoryGeoms && i < OutfitAccessoryCount(m_aAccessoryGeoms, iNumAccessoryGeoms); i++) {
++            ZGEOM *geom = ZGEOM::RefToPtr(pAccessoryGeoms[i].rGeom);
++            if (!geom || !IsGeomType<ZHM3AccessoryGeom>(geom))
++                continue;
++            m_aAccessoryGeoms[m_iNumAccessoryGeoms++] = pAccessoryGeoms[i];
++            ZHM3AccessoryGeom *pAccessory = static_cast<ZHM3AccessoryGeom *>(geom);
++            ZBaseGeom *pBaseGeom = pAccessory->m_pBaseGeom;
++            pAccessory->SetOnHitman(true);
++            pAccessory->Hide(false);
++            pBaseGeom->SetOwnerDraw(true);
++            AttachBaseGeomToBone(pBaseGeom, pAccessoryGeoms[i].iBoneId, 0, 0);
++        }
++        SetVariantId(pGround->GetVariantId());
+         IDraw::Instance().RemoveBaseGeom(m_pBaseGeom, true);
+         SetSoundMappingMaterial(pNewClothes->m_FootwearMaterial);
+         m_bBloodyDress = bDressIsBloody;
+@@ -6362,7 +6379,7 @@
  }
  
  // 0x0046276c: ZHitman3::IsLockpicking (32 bytes)
 -inline bool ZHitman3::IsLockpicking() {
 +    bool ZHitman3::IsLockpicking() {
      return CheckActionQueueForId(HITMANACTION_PickLock);
+ }
+ 
+@@ -7690,21 +7707,22 @@
+         ZHM3MovementControl::Update();
+         if (ControlsEnabled() && !(m_CurrentStatus & PLAYER_STATUS_ControlsLocked)) {
+             UpdateMovementStatus();
++            const bool wireAutoCrouch = m_bTighteningFiberWire && ReprisalWireAutoCrouch(m_bAutoCrouchWhenTighteningFiberWire);
+             bool bCrouchSneak = false;
+             if (ActionCrouchSneak()) {
+                 if (!GetHumanShieldTarget()) {
+                     bCrouchSneak = !IsDragging();
+                 }
+-            } else if (m_bTighteningFiberWire && m_bAutoCrouchWhenTighteningFiberWire && !GetHumanShieldTarget()) {
++            } else if (wireAutoCrouch && !GetHumanShieldTarget()) {
+                 bCrouchSneak = !IsDragging();
+             }
+             bool bCrouchModeBehindTarget = false;
+-            if (m_bTighteningFiberWire && m_bAutoCrouchWhenTighteningFiberWire) {
++            if (wireAutoCrouch) {
+                 bCrouchModeBehindTarget = GetNearestFrontEnemy() && GetNearestEnemyFaceHitmanAngle() > 135.0f;
+             }
+             g_pGameData->GetStats().GetIntensity();
+             if (bCrouchSneak) {
+-                if (m_bTighteningFiberWire && m_bAutoCrouchWhenTighteningFiberWire && !g_pSysInterface->m_bUseGameController && (m_CurrentStatus & PLAYER_STATUS_MASK_Locomotion)) {
++                if (wireAutoCrouch && !g_pSysInterface->m_bUseGameController && (m_CurrentStatus & PLAYER_STATUS_MASK_Locomotion)) {
+                     if (GetMovementSpeedPrc() > 1.0f) {
+                         SetMovementSpeedPrc(1.0f);
+                     } else if (GetMovementSpeedPrc() < 0.8f) {
+@@ -8513,7 +8531,8 @@
+     }
+     for (int i = 0; i < m_iNumAccessoryGeoms; i++) {
+         ZGEOM *pGeom = ZGEOM::RefToPtr(m_aAccessoryGeoms[i].rGeom);
+-        IDraw::Instance().RemoveBaseGeom(pGeom->m_pBaseGeom, true);
++        if (pGeom && IsGeomType<ZHM3AccessoryGeom>(pGeom))
++            IDraw::Instance().RemoveBaseGeom(pGeom->m_pBaseGeom, true);
+     }
  }
  
 --- a/hitman3/characters/zhitman3.h
@@ -139,6 +369,69 @@
      void DeactivateDeathSequencePostFilter();
      void ActivateDeathSequencePostFilter();
      static ZMSG g_msgHitmanAboutToDie;
+--- a/hitman3/characters/zhitman3actions.cpp
++++ b/hitman3/characters/zhitman3actions.cpp
+@@ -1,4 +1,5 @@
+ #include "openblood/replaceable.h"
++#include "hitman3/characters/characterstate.h"
+ #include "hitman3/characters/zhitman3actions.h"
+ #include "hitman3/characters/zhitman3.h"
+ #include "hitman3/characters/zhitman3movement.h"
+@@ -195,7 +196,7 @@
+ // 0x00334334: ZHitmanActionChangeClothesFromBody::CallBack (1028 bytes)
+ bool ZHitmanActionChangeClothesFromBody::CallBack() {
+     if (m_nCounter == 0) {
+-        if (!IsGeomType<ZGROUP>(m_pSuitGeom)) {
++        if (!m_pActor || !OutfitGround(m_pSuitGeom)) {
+             m_pHitman->EnableControls();
+             return false;
+         }
+@@ -206,17 +207,18 @@
+             CreateNewClothBundle(m_pHitman);
+             memset(AccessoryGeoms, 0, sizeof(AccessoryGeoms));
+             if (m_pActor->ChkEvents()) {
+-                if (&m_pActor->pExData->_Events) {
++                if (m_pActor->pExData) {
+                     ZGeomEventListBuffers::ValueRun RRun;
+                     m_pActor->pExData->_Events.InitValueRun(RRun);
+                     REF rGeom = m_pActor->pExData->_Events.GetValueFromValueRun(RRun);
+                     while (RRun.m_bFin != true) {
+                         ZEventBase *pEvent = ZEventBuffer::Instance().ConvEventRefToPtr(rGeom);
+                         if (pEvent && pEvent->EventName() && !strcasecmp(pEvent->EventName(), "AttachGeomToBone")) {
+-                            if (iAccessoryGeomCount >= 4)
++                            if (iAccessoryGeomCount >= static_cast<int>(sizeof(AccessoryGeoms) / sizeof(AccessoryGeoms[0])))
+                                 break;
+                             ZAttachGeomToBone *pAttach = static_cast<ZAttachGeomToBone *>(pEvent);
+-                            if (IsGeomType<ZHM3AccessoryGeom>(ZGEOM::RefToPtr(pAttach->GetGeomToAttachRef()))) {
++                            ZGEOM *accessory = ZGEOM::RefToPtr(pAttach->GetGeomToAttachRef());
++                            if (accessory && IsGeomType<ZHM3AccessoryGeom>(accessory)) {
+                                 pAttach->Detach();
+                                 AccessoryGeoms[iAccessoryGeomCount].rGeom = pAttach->GetGeomToAttachRef();
+                                 AccessoryGeoms[iAccessoryGeomCount].iBoneId = pAttach->GetBoneID();
+@@ -299,11 +301,7 @@
+ 
+ // 0x0033496c: ZHitmanActionChangeClothesFromBundle::CallBack (292 bytes)
+ bool ZHitmanActionChangeClothesFromBundle::CallBack() {
+-    if (!m_pClothBundle) {
+-        m_pHitman->EnableControls();
+-        return false;
+-    }
+-    if (!m_pSuitGeom) {
++    if (!m_pClothBundle || !OutfitGround(m_pSuitGeom)) {
+         m_pHitman->EnableControls();
+         return false;
+     }
+@@ -428,7 +426,9 @@
+     m_fAnimPrc = 0.0f;
+     m_iNrFrames = m_pAnimThrowTighten->m_Frames - 1;
+     m_fTimeThrowStart = fTime;
+-    m_fTimeThrowEnd = fTime;
++    // Cancellation belongs to this throw, even when action storage is reused.
++    m_fTimeThrowEnd = -1.0f;
++    m_bThrowCheckedForColi = false;
+     m_fTimeThrow = fTime;
+     if (!m_bLeftHandThrow) {
+         m_pItem = m_pHitman->GetRHandItem();
 --- a/hitman3/characters/zhitman3inputcontrol.cpp
 +++ b/hitman3/characters/zhitman3inputcontrol.cpp
 @@ -46,11 +46,6 @@
@@ -322,6 +615,17 @@
          } else {
              iAlpha = 0xfe;
          }
+--- a/hitman3/hitman3/hm3gamedata.cpp
++++ b/hitman3/hitman3/hm3gamedata.cpp
+@@ -352,7 +352,7 @@
+ }
+ 
+ // 0x003d9d74: ZHM3GameData::OnDecalRemoval (24 bytes)
+-void ZHM3GameData::OnDecalRemoval(uint32 index) {
++void ZHM3GameData::OnDecalRemoval(uint32 index) const {
+     m_pTrailControl->OnDecalRemoval(index);
+ }
+ 
 --- a/hitman3/interfaces/hm3actor.si.cpp
 +++ b/hitman3/interfaces/hm3actor.si.cpp
 @@ -1579,6 +1579,10 @@
@@ -335,6 +639,17 @@
          return;
      if (ev)
          Zhm3Actor__Generateaudioevent(Ref, ev);
+--- a/hitman3/levelcontrol/levelcontrolbase.h
++++ b/hitman3/levelcontrol/levelcontrolbase.h
+@@ -145,7 +145,7 @@
+     virtual const char *LoadGameFailureScene();
+     virtual void Save(ZSaveGame *pSaveGame);
+     virtual void Load(ZLoadGame *pLoadGame);
+-    virtual void OnDecalRemoval(uint32 index);
++    virtual void OnDecalRemoval(uint32 index) const;
+     ZHM3BriefingControl *GetBriefingControl() { return &m_briefingControl; }
+     ZHitman3 *GetHitman() { return m_pHitman; }
+     void SetHitman(ZHitman3 *pHitman) {
 --- a/hitman3/levelcontrol/levellinking.cpp
 +++ b/hitman3/levelcontrol/levellinking.cpp
 @@ -245,7 +245,12 @@

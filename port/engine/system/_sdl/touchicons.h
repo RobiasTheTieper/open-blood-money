@@ -82,7 +82,7 @@ static Icon Button(ETouchButtonIdSDL id, const STouchContextSDL &context, bool z
     case TOUCH_BTN_RELOAD:
         return Reload;
     case TOUCH_BTN_THROW:
-        return ThrowStart;
+        return context.bHasCoin ? Coin : ThrowStart;
     case TOUCH_BTN_DISGUISE:
         return Disguise;
     case TOUCH_BTN_CAMERA:

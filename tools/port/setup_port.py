@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import urllib.request
 import zipfile
 
@@ -506,10 +507,13 @@ def emsdk_root(config):
 def install_emsdk(config):
     root = emsdk_root(config)
     version = config["emsdk"]["version"]
-    if (root / "upstream/emscripten/emcc").exists() and (root / ".emscripten").exists():
-        return root
     if not (root / "emsdk").exists():
         subprocess.run(["git", "clone", "--depth", "1", "--branch", version, config["emsdk"]["url"], str(root)], check=True)
+    commit = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
+    if commit != config["emsdk"]["commit"]:
+        sys.exit(f"Unexpected emsdk commit {commit}")
+    if (root / "upstream/emscripten/emcc").exists() and (root / ".emscripten").exists():
+        return root
     subprocess.run([str(root / "emsdk"), "install", version], check=True)
     subprocess.run([str(root / "emsdk"), "activate", version], check=True)
     return root
@@ -664,16 +668,25 @@ def install_naga(config):
     environment["RUSTUP_HOME"] = str(rust / "rustup")
     environment["CARGO_HOME"] = str(rust / "cargo")
     cargo = rust / "cargo/bin/cargo"
+    naga = config["naga"]
     if not cargo.exists():
-        installer = PORT_TOOLS / "downloads" / "rustup-init.sh"
-        installer.parent.mkdir(parents=True, exist_ok=True)
-        request = urllib.request.Request("https://sh.rustup.rs", headers={"User-Agent": "OpenBloodMoney"})
-        with urllib.request.urlopen(request, timeout=120) as source, installer.open("wb") as target:
-            shutil.copyfileobj(source, target)
-        subprocess.run(["sh", str(installer), "-y", "--no-modify-path", "--profile", "minimal",
-                        "--default-toolchain", config["naga"]["rust"]], check=True, env=environment)
-    subprocess.run([str(cargo), "install", "naga-cli", "--version", config["naga"]["version"], "--locked",
-                    "--root", str(prefix)], check=True, env=environment)
+        machine = os.uname().machine.replace("arm64", "aarch64")
+        host = machine + ("-apple-darwin" if sys.platform == "darwin" else "-unknown-linux-gnu")
+        if host not in naga["rustup_sha256"]:
+            sys.exit(f"No pinned rustup bootstrap for {host}")
+        installer = PORT_TOOLS / "downloads" / host / "rustup-init"
+        download(f"https://static.rust-lang.org/rustup/archive/{naga['rustup']}/{host}/rustup-init",
+                 installer, naga["rustup_sha256"][host])
+        installer.chmod(0o755)
+        subprocess.run([str(installer), "-y", "--no-modify-path", "--profile", "minimal",
+                        "--default-toolchain", naga["rust"]], check=True, env=environment)
+    name = f"naga-cli-{naga['version']}"
+    crate = PORT_TOOLS / "downloads" / f"{name}.crate"
+    download(f"https://static.crates.io/crates/naga-cli/{crate.name}", crate, naga["sha256"])
+    with tempfile.TemporaryDirectory(dir=PORT_TOOLS) as tmp:
+        extract_archive(crate, tmp)
+        subprocess.run([str(cargo), "install", "--path", str(Path(tmp) / name), "--locked",
+                        "--root", str(prefix)], check=True, env=environment)
     return prefix
 
 

@@ -50,7 +50,9 @@
  
 --- a/engine/geomsbase/zprojectmarks.cpp
 +++ b/engine/geomsbase/zprojectmarks.cpp
-@@ -2,6 +2,7 @@
+@@ -1,7 +1,9 @@
+ #include "engine/geomsextend/zfactoryproducer.h"
++#include "engine/geomsbase/bloodeffects.h"
  #include "openblood/replaceable.h"
  #include "engine/geomsbase/zprojectmarks.h"
  #include "engine/drawing/renderdrawbase.h"
@@ -58,7 +60,52 @@
  #include "engine/fysix/fysix_vector.h"
  #include "engine/system/debugbreak.h"
  #include "engine/system/abs.h"
-@@ -300,6 +301,8 @@
+@@ -59,6 +61,7 @@
+     m_lReadCount = 0;
+     m_lNrRemove = 0;
+     m_lNrActive = 0;
++    m_lActiveLimit = 0;
+     m_lFrameCount = 0;
+     m_lMaxNrMarks = 0;
+     m_lMaxNrMarksTypes = 0;
+@@ -103,6 +106,8 @@
+     uintptr lMark = IDraw::Instance().AddMark(pColi->cp, pColi->ln, m_lArrayIndex, lSourcePrim, fRadiusX, fRadiusY, fExtraTextureSize, m_bStoreUV, fRotation);
+     if (!lMark)
+         return -1;
++    if (IsGeomType<ZBloodSplatters>(this) || IsGeomType<ZBloodStains>(this) || IsGeomType<ZBloodTrails>(this))
++        reinterpret_cast<ZDecalMark *>(lMark)->m_lControl |= DECALMARK_Blood;
+     uint32 lIndex = AddActive();
+     m_pProjectMarksIds[lIndex] = lMark;
+     return lIndex;
+@@ -184,7 +189,7 @@
+         lIndex = m_pRemovePrims[0];
+         m_pRemovePrims[0] = m_pRemovePrims[--m_lNrRemove];
+     } else {
+-        if (m_lNrActive == m_lMaxNrMarks - 1) {
++        if (BloodLimit::EvictOldest(m_lNrActive, m_lActiveLimit, m_lMaxNrMarks)) {
+             lIndex = m_pActivePrims[m_lReadCount++];
+             RemoveMark(lIndex);
+             m_lReadCount &= m_lMaxNrMarks - 1;
+@@ -265,6 +270,7 @@
+ 
+ // 0x0018ee94: ZBloodSplatters::ClassInit (160 bytes)
+ void ZBloodSplatters::ClassInit() {
++    ConfigureSplatterLimit();
+     REF rPrevious = CComRead(g_pEngineData->GetSceneCom(), "rBloodSplatters");
+     char szDebugText[128];
+     g_pEngineData->GetSceneCom()->SetVal("rBloodSplatters", GetRef(), CCOM_TYPE_GEOMREF);
+@@ -273,8 +279,8 @@
+ 
+ // 0x0018ef34: ZBloodSplatters::CreateBloodSplatter (916 bytes)
+ uint32 ZBloodSplatters::CreateBloodSplatter(const COLI *pColi, uint32 lSourcePrim, float fSize, bool fadeDown, bool bSlide, bool bOverrideVisibility) {
+-    if (!g_pSysInterface->m_bWantBlood)
+-        return 0;
++    if (m_bLoadedDecalsRestored && !BloodEffectsVisible())
++        return static_cast<uint32>(-1);
+     uint32 oldWriteCount = m_lWriteCount;
+     float fSplatterSize = fSize < 15.0f ? 15.0f : fSize;
+     V3 norm;
+@@ -300,6 +306,8 @@
          if (m_lWriteCount != oldWriteCount)
              m_fSlideCount[m_pActivePrims[oldWriteCount]] = 0.0f;
      }
@@ -67,7 +114,7 @@
      float fSlideCount = m_fSlideCount[m_pActivePrims[oldWriteCount]];
      SBloodSplatterData &data = m_BloodSplatterData[lIndex];
      data = SBloodSplatterData(pColi->lp, pColi->ln, lSourcePrim, fSplatterSize, fSlideCount, fadeDown, bSlide, bOverrideVisibility);
-@@ -313,11 +316,17 @@
+@@ -313,11 +321,17 @@
      return lIndex;
  }
  
@@ -86,8 +133,89 @@
  }
  
  // 0x0018f34c: ZBloodSplatters::FadeMark (92 bytes)
-@@ -489,6 +498,8 @@
-         return 0;
+@@ -339,17 +353,19 @@
+ // 0x0018f3f8: ZBloodSplatters::CallBack (392 bytes)
+ void ZBloodSplatters::CallBack(ZDecalCallBack *pDecalCallBack, uint32 lIndex) {
+     float *pStoredUV = pDecalCallBack->m_pStoredUV;
++    if (!pStoredUV)
++        return;
++    // A splat crossing several surfaces advances only once per frame.
++    const float previous = m_fSlideCount[lIndex];
++    m_fSlideCount[lIndex] *= m_fRunMarkMultiplier;
++    m_BloodSplatterData[lIndex].m_fSlideCount = m_fSlideCount[lIndex];
++    const float fScale = (m_fSlideCount[lIndex] + 1.0f) / (previous + 1.0f);
+     for (uint32 i = 0; i != pDecalCallBack->m_lNumEntries; i++) {
+         ZBaseGeom *pBaseGeom = ZGeomBuffer::m_Instance->GeomRefToBasePtr(pDecalCallBack->m_Entries[i].m_rBaseGeom);
+-        if (!pBaseGeom->m_lDrawId)
++        uint32 lPrim = pDecalCallBack->m_Entries[i].m_lPrim;
++        uint32 lNrTriangles = BloodMarkTriangles(g_pRenderDll->m_pPrimControl, lPrim, pBaseGeom && pBaseGeom->m_lDrawId, pStoredUV);
++        if (!lNrTriangles)
+             continue;
+-        uint32 lPrim = pDecalCallBack->m_Entries[i].m_lPrim;
+-        uint32 lNrTriangles = g_pRenderDll->m_pPrimControl->GetActiveNrTriangles(lPrim);
+-        float fSlideCount = m_fSlideCount[lIndex];
+-        // Each frame the slide distance decays towards zero by the run mark multiplier.
+-        float fScale = fSlideCount + 1.0f;
+-        fScale = (fSlideCount * m_fRunMarkMultiplier + 1.0f) / fScale;
+-        m_fSlideCount[lIndex] = fSlideCount * m_fRunMarkMultiplier;
+         float *pUV = pStoredUV;
+         for (uint32 t = 0; t != lNrTriangles; t++) {
+             for (int k = 0; k < 6; k += 2)
+@@ -357,7 +373,6 @@
+             pUV += 6;
+         }
+         g_pRenderDll->m_pPrimControl->SetPrimExtraData(lPrim, PRIMDATA_UVS, pStoredUV, 3 * lNrTriangles);
+-        m_BloodSplatterData[lIndex].m_fSlideCount = m_fSlideCount[lIndex];
+         pStoredUV += 6 * lNrTriangles;
+     }
+ }
+@@ -406,21 +421,26 @@
+ // 0x0018f830: ZBloodSplatters::LoadSave (440 bytes)
+ void ZBloodSplatters::LoadSave(ISerializerStream &stream, const bool isSaving) {
+     ZGEOM::LoadSave(stream, isSaving);
+-    for (int i = 0; i < 16; i++) {
+-        stream.Exchange("m_vStartPos", m_BloodSplatterData[i].m_vStartPos);
+-        stream.Exchange("m_vDirAndLength", m_BloodSplatterData[i].m_vDirAndLength);
+-        stream.Exchange("m_lSourcePrim", m_BloodSplatterData[i].m_lSourcePrim);
+-        stream.Exchange("m_fSize", m_BloodSplatterData[i].m_fSize);
+-        stream.Exchange("m_fSlideCount", m_BloodSplatterData[i].m_fSlideCount);
+-        bool bVal = m_BloodSplatterData[i].m_bFadeDown;
++    // Keep the original save format. Export the newest visible marks in creation order.
++    SBloodSplatterData empty;
++    for (uint32 i = 0; i < BloodLimit::SaveSlots; i++) {
++        const int index = isSaving && m_lActiveLimit
++            ? BloodLimit::SaveIndex(i, m_lReadCount, m_lWriteCount, m_lMaxNrMarks, m_pActivePrims) : int(i);
++        SBloodSplatterData &data = index < 0 ? empty : m_BloodSplatterData[index];
++        stream.Exchange("m_vStartPos", data.m_vStartPos);
++        stream.Exchange("m_vDirAndLength", data.m_vDirAndLength);
++        stream.Exchange("m_lSourcePrim", data.m_lSourcePrim);
++        stream.Exchange("m_fSize", data.m_fSize);
++        stream.Exchange("m_fSlideCount", data.m_fSlideCount);
++        bool bVal = data.m_bFadeDown;
+         stream.Exchange("m_bFadeDown", bVal);
+-        m_BloodSplatterData[i].m_bFadeDown = bVal;
+-        bVal = m_BloodSplatterData[i].m_bSlide;
++        data.m_bFadeDown = bVal;
++        bVal = data.m_bSlide;
+         stream.Exchange("m_bSlide", bVal);
+-        m_BloodSplatterData[i].m_bSlide = bVal;
+-        bVal = m_BloodSplatterData[i].m_bOverrideVisibility;
++        data.m_bSlide = bVal;
++        bVal = data.m_bOverrideVisibility;
+         stream.Exchange("m_bOverrideVisibility", bVal);
+-        m_BloodSplatterData[i].m_bOverrideVisibility = bVal;
++        data.m_bOverrideVisibility = bVal;
+     }
+     if (!isSaving) {
+         EnableClassCall(ZEventBase::ROUTCASE_FrameUpdateWhenPaused);
+@@ -485,10 +505,12 @@
+ 
+ // 0x0018fc70: ZBloodStains::CreateBloodStain (420 bytes)
+ uint32 ZBloodStains::CreateBloodStain(const COLI *pColi, uint32 lSourcePrim, float fSize, bool bOverrideVisibility) {
+-    if (!g_pSysInterface->m_bWantBlood)
+-        return 0;
++    if (m_bLoadedDecalsRestored && !BloodEffectsVisible())
++        return static_cast<uint32>(-1);
      uint32 oldWriteCount = m_lWriteCount;
      uint32 lIndex = CreateMark(pColi, lSourcePrim, fSize, 0.0f, 0.0f);
 +    if (lIndex >= m_lMaxNrMarks)
@@ -95,7 +223,7 @@
      if (lIndex != static_cast<uint32>(-1))
          IDraw::Instance().SetMarkCallBack(m_pProjectMarksIds[lIndex], MarkCallBack, this, lIndex);
      if (m_bMakeVisible && IsTimeForSeeableDecal() && !bOverrideVisibility)
-@@ -505,7 +516,7 @@
+@@ -505,7 +527,7 @@
      vcopy(coli.lp, pos);
      float *pDir = coli.ln;
      zmath::vset(pDir, 0.0f, -200.0f, 0.0f);
@@ -104,7 +232,27 @@
  }
  
  // 0x0018fe98: ZBloodStains::ClassFrameUpdate (64 bytes)
-@@ -668,6 +679,8 @@
+@@ -526,10 +548,10 @@
+     for (uint32 a = 0; a != pDecalCallBack->m_lNumEntries; a++) {
+         uint32 lPrim;
+         ZBaseGeom *pBaseGeom = ZGeomBuffer::m_Instance->GeomRefToBasePtr(pDecalCallBack->m_Entries[a].m_rBaseGeom);
+-        if (!pBaseGeom->m_lDrawId)
++        lPrim = pDecalCallBack->m_Entries[a].m_lPrim;
++        uint32 lNrTrisInMark = BloodMarkTriangles(g_pRenderDll->m_pPrimControl, lPrim, pBaseGeom && pBaseGeom->m_lDrawId, pUVCds);
++        if (!lNrTrisInMark)
+             continue;
+-        lPrim = pDecalCallBack->m_Entries[a].m_lPrim;
+-        uint32 lNrTrisInMark = g_pRenderDll->m_pPrimControl->GetActiveNrTriangles(lPrim);
+         float *pNewUVCds = static_cast<float *>(__builtin_alloca(6 * lNrTrisInMark * sizeof(float)));
+         for (uint32 t = 0; t != 6 * lNrTrisInMark; t++)
+             pNewUVCds[t] = (pUVCds[t] - 0.5f) * fMult + 0.5f;
+@@ -663,17 +685,20 @@
+     if (rGeom) {
+         ZGEOM *geom = g_pEngineData->GeomRefToPtr(rGeom);
+         if (!geom)
+-            return 0;
++            return static_cast<uint32>(-1);
+         float fExtraTextureSize[4] = { 0.0f, -0.5f, -0.5f, 0.0f };
          uint32 lIndex = CreateMark(pColi, geom->m_pBaseGeom->GetPrimHandle(), fSize, fSize, fExtraTextureSize, fRot);
          if (m_lWriteCount != oldWriteCount)
              m_fRunFrameTime[m_pActivePrims[oldWriteCount]] = 15.0f;
@@ -113,7 +261,15 @@
          vcopy(m_vTrailMarkPosition[lIndex], pColi->lp);
          m_fTrailMarkAngle[lIndex] = fRot;
          m_fTrailMarkSize[lIndex] = fSize;
-@@ -681,7 +694,7 @@
+         return lIndex;
+     }
+-    return 0;
++    // Slot zero is a valid trail. Use a distinct value for evidence without a mark.
++    return static_cast<uint32>(-1);
+ }
+ 
+ // 0x00190830: ZBloodTrails::MakeBloodTrailColiCheck (132 bytes)
+@@ -681,7 +706,7 @@
      vcopy(coli.lp, pos);
      float *pDir = coli.ln;
      zmath::vset(pDir, 0.0f, -200.0f, 0.0f);
@@ -122,6 +278,84 @@
  }
  
  // 0x001908b4: ZBloodTrails::RestoreLoadedMarks (312 bytes)
+@@ -697,14 +722,17 @@
+         m_fTrailMarkAngle[i] = 0.0f;
+         m_fTrailMarkSize[i] = 0.0f;
+     }
++    int indices[16];
+     for (int i = 0; i < 16; i++) {
++        indices[i] = -1;
+         if (fTrailMarkSize[i] > 0.0f) {
+             COLI coli;
+             if (MakeBloodTrailColiCheck(vTrailMarkPosition[i], coli)) {
+-                CreateBloodTrail(&coli, fTrailMarkSize[i], fTrailMarkAngle[i]);
++                indices[i] = static_cast<int>(CreateBloodTrail(&coli, fTrailMarkSize[i], fTrailMarkAngle[i]));
+             }
+         }
+     }
++    RemapBloodTrailDecals(indices, 16);
+     EnableClassCall(ZEventBase::ROUTCASE_FrameUpdate)->ActivateFrameUpdate(false);
+     m_bLoadedDecalsRestored = true;
+ }
+--- a/engine/geomsbase/zprojectmarks.h
++++ b/engine/geomsbase/zprojectmarks.h
+@@ -3,6 +3,7 @@
+ 
+ #include "openblood/engine_types.h"
+ #include "engine/geomsbase/zstdobj.h"
++#include "engine/geomsbase/bloodlimit.h"
+ #include "engine/geomsbase/zgeomvalidator.h"
+ #include "engine/geomsbase/zpropertyinfo.h"
+ #include "engine/enginedata/materialdescriptiondb.h"
+@@ -30,6 +31,7 @@
+     void RemoveActive(uint32 lIndex);
+     uint32 AddActive();
+ 
++    uint32 m_lActiveLimit; // Zero uses the original ring capacity.
+     uint32 m_lMaxPersistentMarks; // 0x10
+     uint32 m_lMaxNrMarks; // 0x14
+     uint32 m_lMaxNrMarksTypes; // 0x18
+@@ -114,14 +116,16 @@
+     bool MakeBloodSplatterColiCheck(const float *startPos, const float *dirAndLength, COLI &coli) const;
+     uint32 CreateBloodSplatter(const COLI *pColi, uint32 lSourcePrim, float fSize, bool fadeDown, bool bSlide, bool bOverrideVisibility);
+ protected:
++    void ConfigureSplatterLimit();
++    uint32 m_SplatterPrims[BloodLimit::MaxPrims];
+     void RestoreLoadedMarks();
+-    float m_fRadius[16]; // 0x064
+-    float m_fSlideCount[16]; // 0x0a4
+-    uintptr m_ProjectMarksIds[16]; // 0x0e4
+-    uint8 m_ActivePrims[16]; // 0x124
+-    uint32 m_RemovePrims[16]; // 0x134
+-    int32 m_StartFrame[16]; // 0x174
+-    SBloodSplatterData m_BloodSplatterData[16]; // 0x1b4
++    float m_fRadius[BloodLimit::MaxSplats]; // 0x064
++    float m_fSlideCount[BloodLimit::MaxSplats]; // 0x0a4
++    uintptr m_ProjectMarksIds[BloodLimit::MaxSplats]; // 0x0e4
++    uint8 m_ActivePrims[BloodLimit::MaxPrims]; // 0x124
++    uint32 m_RemovePrims[BloodLimit::MaxSplats]; // 0x134
++    int32 m_StartFrame[BloodLimit::MaxSplats]; // 0x174
++    SBloodSplatterData m_BloodSplatterData[BloodLimit::MaxSplats]; // 0x1b4
+     bool m_bLoadedDecalsRestored; // 0x434
+     float m_fRunMarkMultiplier; // 0x438
+     uint32 m_PreCalcPrims[32]; // 0x43c
+@@ -209,10 +213,11 @@
+     uint32 m_PreCalcPrims[32]; // 0x2c0
+ };
+ 
+-typedef char check_zprojectmarks_size[(sizeof(void *) != 4 || (sizeof(ZProjectMarks) == 0x64)) ? 1 : -1];
+-typedef char check_zbulletmarks_size[(sizeof(void *) != 4 || (sizeof(ZBulletMarks) == 0x304)) ? 1 : -1];
+-typedef char check_zbloodsplatters_size[(sizeof(void *) != 4 || (sizeof(ZBloodSplatters) == 0x4bc)) ? 1 : -1];
+-typedef char check_zbloodstains_size[(sizeof(void *) != 4 || (sizeof(ZBloodStains) == 0x3bc)) ? 1 : -1];
+-typedef char check_zbloodtrails_size[(sizeof(void *) != 4 || (sizeof(ZBloodTrails) == 0x340)) ? 1 : -1];
++// Native 32-bit layouts include the active limit and extended runtime arrays.
++typedef char check_zprojectmarks_size[(sizeof(void *) != 4 || (sizeof(ZProjectMarks) == 0x68)) ? 1 : -1];
++typedef char check_zbulletmarks_size[(sizeof(void *) != 4 || (sizeof(ZBulletMarks) == 0x308)) ? 1 : -1];
++typedef char check_zbloodsplatters_size[(sizeof(void *) != 4 || (sizeof(ZBloodSplatters) == 0x23f0)) ? 1 : -1];
++typedef char check_zbloodstains_size[(sizeof(void *) != 4 || (sizeof(ZBloodStains) == 0x3c0)) ? 1 : -1];
++typedef char check_zbloodtrails_size[(sizeof(void *) != 4 || (sizeof(ZBloodTrails) == 0x344)) ? 1 : -1];
+ 
+ #endif
 --- a/engine/geomsbase/zroom.cpp
 +++ b/engine/geomsbase/zroom.cpp
 @@ -12,7 +12,7 @@

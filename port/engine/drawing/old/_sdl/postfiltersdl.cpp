@@ -166,8 +166,8 @@ static SDL_GPUTexture *CreatePostTexture(SDL_GPUDevice *pDevice, SDL_GPUTextureF
     Info.type = SDL_GPU_TEXTURETYPE_2D;
     Info.format = Format;
     Info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | (pInfo->bTarget ? SDL_GPU_TEXTUREUSAGE_COLOR_TARGET : 0);
-    Info.width = pInfo->lDivisor ? GpuView().lWidth / pInfo->lDivisor : pInfo->lWidth;
-    Info.height = pInfo->lDivisor ? GpuView().lHeight / pInfo->lDivisor : pInfo->lHeight;
+    Info.width = pInfo->lDivisor ? SDL_max(1u, GpuView().lWidth / pInfo->lDivisor) : pInfo->lWidth;
+    Info.height = pInfo->lDivisor ? SDL_max(1u, GpuView().lHeight / pInfo->lDivisor) : pInfo->lHeight;
     Info.layer_count_or_depth = 1;
     Info.num_levels = 1;
     return SDL_CreateGPUTexture(pDevice, &Info);

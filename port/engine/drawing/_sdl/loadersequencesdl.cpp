@@ -236,7 +236,10 @@ static char *LoadZipMember(SLoaderArchive &Archive, const char *pszName, int32 *
     FsZip_t &zip = *Archive.pZip;
     // A PC installation's prims and textures are converted to the PS2 layout.
     size_t lPcSize = 0;
-    const uint8 *pPcData = PcDataMember(&zip, pszName, &lPcSize);
+    PcMember member;
+    const uint8 *pPcData = member.Read(&zip, pszName, &lPcSize);
+    if (member.Failed())
+        return nullptr;
     if (pPcData) {
         *pSize = static_cast<int32>(lPcSize);
         char *pBuffer = new char[(lPcSize + 0xf) & ~static_cast<size_t>(0xf)];
@@ -307,11 +310,15 @@ struct SLoaderWorker {
     uint32 frames;
 };
 
+extern void GameHeapOwnerSDL(SDL_Thread *thread);
 static SLoaderWorker s_worker;
 static const float WORLD_PREP_SHARE = 0.8f;
 
 static int SDLCALL LoaderThread(void *)
 {
+    // SDL publishes its thread ID asynchronously. Wait for this handshake
+    // before assigning the game heap to the worker for the first job.
+    SDL_SignalSemaphore(s_worker.done);
     for (;;) {
         SDL_WaitSemaphore(s_worker.ready);
         if (!s_worker.job)
@@ -345,7 +352,9 @@ static void StartWorker(ZLoader_Sequence_SDL *sequence)
     s_worker.done = SDL_CreateSemaphore(0);
     if (s_worker.ready && s_worker.done)
         s_worker.thread = SDL_CreateThread(LoaderThread, "obm-scene", 0);
-    if (!s_worker.thread) {
+    if (s_worker.thread)
+        SDL_WaitSemaphore(s_worker.done);
+    else {
         SDL_Log("loader: using synchronous reads: %s", SDL_GetError());
         StopWorker();
     }
@@ -365,6 +374,7 @@ void LoaderDispatchSDL(void (*job)(void *), void *data)
     s_worker.job = job;
     s_worker.data = data;
     ++s_worker.jobs;
+    GameHeapOwnerSDL(s_worker.thread);
     SDL_SignalSemaphore(s_worker.ready);
     const int frameMs = static_cast<int>(SDL_NS_TO_MS(LOADER_FRAME_NS)) + 1;
     while (!SDL_WaitSemaphoreTimeout(s_worker.done, frameMs)) {
@@ -378,6 +388,7 @@ void LoaderDispatchSDL(void (*job)(void *), void *data)
         }
         ++s_worker.frames;
     }
+    GameHeapOwnerSDL(nullptr);
 }
 
 bool LoaderPrepareWorldSDL()

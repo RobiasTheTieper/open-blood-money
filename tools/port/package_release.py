@@ -164,6 +164,13 @@ def stage(directory, executable, extra, config, target, version, start=None, not
                                                         ffmpeg=config["ffmpeg"]["version"], notes=notes))
 
 
+def verify_version(binary, version):
+    """Refuse to ship a stale executable from a previous configure."""
+    label = "v" + version if version[:1].isdigit() else version
+    if label.encode() + b"\0" not in binary.read_bytes():
+        raise SystemExit(f"{binary} does not contain the requested launcher version {label}")
+
+
 def package_linux(config, version, output):
     name = f"openbloodmoney-{version}-linux-x86_64"
     directory = output / name
@@ -278,6 +285,9 @@ def main():
     arguments.output.mkdir(parents=True, exist_ok=True)
     config = load_port_config()
     version = arguments.version or f"v{config['version']}"
+    binaries = {"linux": "cmake/openbloodmoney", "macos": "cmake/openbloodmoney",
+                "windows": "windows/openbloodmoney.exe", "web": "web/openbloodmoney.wasm"}
+    verify_version(ROOT / "build/port" / binaries[arguments.target], version)
     if arguments.target == "linux":
         packages = package_linux(config, version, arguments.output)
     elif arguments.target == "macos":

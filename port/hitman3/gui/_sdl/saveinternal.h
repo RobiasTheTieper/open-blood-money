@@ -21,6 +21,28 @@ enum {
     OBM_OPTIONS_COUNT = 32
 };
 
+// Save builders transfer ownership even on failure. Mark the containing
+// document so a partial object can never replace a complete profile.
+inline bool SaveSet(SModJson *object, const char *key, SModJson *child)
+{
+    if (ModJsonObjectSet(object, key, child))
+        return true;
+    ModJsonFree(child);
+    if (object)
+        object->bIncomplete = true;
+    return false;
+}
+
+inline bool SavePush(SModJson *array, SModJson *child)
+{
+    if (ModJsonArrayPush(array, child))
+        return true;
+    ModJsonFree(child);
+    if (array)
+        array->bIncomplete = true;
+    return false;
+}
+
 // Profile fields and lossless JSON numbers.
 SModJson *JsonNewU64Dec(uint64 value);
 uint64 JsonReadU64(const SModJson *object, const char *key, uint64 fallback);
@@ -34,7 +56,9 @@ void WriteProfileHeaderFields(SModJson *root, const sProfileHeader &profile, boo
 // Save streams.
 bool SaveStreamSizesReadable(const char *action, size_t controlSize, size_t dataSize);
 SModJson *EncodeSaveStreams(const void *control, size_t controlSize, const void *data, size_t dataSize);
-IInputStream *DecodeSaveStream(const SModJson *entry, bool data, int32 slot);
+bool PrepareSaveStreams(const SModJson *entry, int32 slot);
+IInputStream *TakeSaveStream(int32 slot, bool data);
+void ClearSaveStreams();
 
 // Campaign and level compatibility.
 void BeginCampaign(const sProfileHeader &profile, uint32 crc, uint64 fileTime);
@@ -48,7 +72,7 @@ bool CanLoadSlot(const SModJson *entry, const SModJson *doc, ZLevelLinking *leve
 bool ProfileBackupPath(const char *path, char *out, size_t size);
 SModJson *LoadProfileDocWithBackup(const char *path, bool *missing = nullptr);
 SModJson *LoadProfileHeaderWithBackup(const char *path, sProfileHeader *header, bool *missing = nullptr);
-SModJson *LoadOrCreateProfileDoc(const char *path, bool *recovered);
+SModJson *LoadOrCreateProfileDoc(const char *path, const char *owner, bool *recovered);
 bool WriteJsonAtomic(const char *path, const SModJson *root, bool backup);
 void AddMissingSaveEntries(SModJson *root);
 SModJson *NewEmptyProfileDoc();
@@ -61,6 +85,7 @@ struct SScanProfiles {
 };
 
 void SaveRootDir(char *dir, size_t size);
+void StandalonePath(char *path, size_t size);
 void SaveProfilePath(const char *name, char *path, size_t size);
 bool ProfileNamesCollide(const char *a, const char *b);
 void ScanProfileFiles(const char *dir, SScanProfiles &scan);

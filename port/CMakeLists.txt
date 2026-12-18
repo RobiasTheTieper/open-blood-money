@@ -86,7 +86,7 @@ if(IOS)
 elseif(NOT ANDROID)
     # Optional interpreter for the authoring CLI, linked against the same
     # language implementation as the game. It is not part of game releases.
-    add_executable(obm-lua EXCLUDE_FROM_ALL "${OB_LUA_DIR}/lua.c")
+    add_executable(obm-lua "${OB_LUA_DIR}/lua.c")
     target_link_libraries(obm-lua PRIVATE openblood_lua)
     if(UNIX)
         target_link_libraries(obm-lua PRIVATE m)
@@ -152,6 +152,15 @@ execute_process(
     OUTPUT_STRIP_TRAILING_WHITESPACE
     COMMAND_ERROR_IS_FATAL ANY)
 string(REPLACE "\n" ";" OB_PATCH_INPUTS "${OB_PATCH_INPUTS}")
+# A newly patched header shadows src/ without changing the old header's
+# timestamp. Make that switch invalidate objects compiled with the old layout.
+set(OB_PATCH_HEADERS ${OB_PATCH_INPUTS})
+list(FILTER OB_PATCH_HEADERS INCLUDE REGEX "\\.h$")
+set(OB_NATIVE_HEADERS ${OB_NATIVE_FILES})
+list(FILTER OB_NATIVE_HEADERS INCLUDE REGEX "\\.h$")
+list(TRANSFORM OB_NATIVE_HEADERS REPLACE "^.*/port/native/" "native/")
+string(MD5 OB_PATCH_HEADER_SET "${OB_PATCH_HEADERS};${OB_NATIVE_HEADERS}")
+list(APPEND OB_DEFINES "OPENBLOOD_PATCH_HEADERS_${OB_PATCH_HEADER_SET}")
 list(TRANSFORM OB_PATCH_INPUTS PREPEND "${OB_ROOT}/src/")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${OB_PREPARE}" ${OB_PATCHES} ${OB_PATCH_INPUTS})
@@ -232,6 +241,10 @@ if(OB_NODE_EXECUTABLE)
 endif()
 add_test(NAME openblood_override_test
     COMMAND "${Python3_EXECUTABLE}" -I "${OB_ROOT}/tools/port/check_overrides.py")
+if(UNIX AND CMAKE_GENERATOR STREQUAL "Ninja")
+    add_test(NAME openblood_override_symbols
+        COMMAND "${Python3_EXECUTABLE}" "${OB_ROOT}/tools/port/check_linked_overrides.py" "${CMAKE_CURRENT_BINARY_DIR}")
+endif()
 add_executable(openblood_astc_heap_test "${OB_ROOT}/tools/port/tests/astc_heap_test.cpp")
 target_include_directories(openblood_astc_heap_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(openblood_astc_heap_test PRIVATE -std=c++14 -fno-sized-deallocation)
@@ -275,6 +288,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME openblood_pathfinder_queue_test COMMAND openblood_pathfinder_queue_test)
 endif()
 
+option(OB_SANITIZE_HOST_TESTS "Instrument host parser and persistence tests" OFF)
 # A host test of the port's own code: tools/port/tests/SOURCE with the port
 # units it needs (SOURCES), built with the port's flags and run with ARGS.
 function(ob_port_host_test name source)
@@ -288,9 +302,31 @@ function(ob_port_host_test name source)
         target_compile_options(${name} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${flag}>")
     endforeach()
     target_compile_options(${name} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-std=gnu++14>")
-    target_link_libraries(${name} PRIVATE ${OB_SDL_TARGET} ${TEST_LIBS})
+    if(OB_SANITIZE_HOST_TESTS)
+        target_compile_options(${name} PRIVATE -fsanitize=address,undefined -fno-sanitize=vptr -fno-omit-frame-pointer)
+        target_link_options(${name} PRIVATE -fsanitize=address,undefined)
+    endif()
+    target_link_libraries(${name} PRIVATE ${OB_SDL_TARGET} openblood_astcenc ${TEST_LIBS})
     add_test(NAME ${name} COMMAND ${name} ${TEST_ARGS})
 endfunction()
+
+# The converter drivers require the player's data to run. At least compile
+# each driver with its real headers on every host test build.
+set(OB_CORPUS_DRIVERS pc_animations pc_loc pc_models pc_pad_glyphs pc_prims pc_sound_map pc_sound
+    pc_texture prim_decode shadow_decode texture_decode)
+foreach(driver IN LISTS OB_CORPUS_DRIVERS)
+    add_library(${driver}_driver OBJECT "${OB_ROOT}/tools/port/tests/${driver}_test.cpp")
+    target_include_directories(${driver}_driver PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_include_directories(${driver}_driver SYSTEM PRIVATE ${OB_GAME_INCLUDES})
+    target_compile_definitions(${driver}_driver PRIVATE ${OB_DEFINES})
+    target_compile_options(${driver}_driver PRIVATE ${OB_FLAGS})
+    if(driver MATCHES "^pc_sound")
+        target_compile_features(${driver}_driver PRIVATE cxx_std_17)
+    else()
+        target_compile_options(${driver}_driver PRIVATE ${OB_CXX_FLAGS} -std=gnu++14)
+    endif()
+    target_link_libraries(${driver}_driver PRIVATE ${OB_SDL_TARGET} ZLIB::ZLIB)
+endforeach()
 
 # The mod system's parsers (JSON, zip packages, glTF meshes) and activation
 # rules, against hostile inputs. No GPU device, game data or user files.
@@ -320,29 +356,28 @@ add_test(NAME openblood_blender_addon_test
     COMMAND "${Python3_EXECUTABLE}" -m unittest tools.port.tests.blender_addon_test.CoordsAndPackagingTest
     WORKING_DIRECTORY "${OB_ROOT}")
 
-# The Reprisal HUD style's rules (port/builtin_mods/hud_style), with a Lua 5.4
-# interpreter when one is installed.
-find_program(OB_LUA54_INTERPRETER NAMES lua5.4 lua54 lua5.5 lua55)
-if(OB_LUA54_INTERPRETER)
+# Always run the bundled mods against the interpreter linked to this build.
+if(TARGET obm-lua AND NOT CMAKE_CROSSCOMPILING)
     add_test(NAME openblood_hud_style_rules_test
-        COMMAND "${OB_LUA54_INTERPRETER}" tools/port/tests/hud_style_rules_test.lua
+        COMMAND "$<TARGET_FILE:obm-lua>" tools/port/tests/hud_style_rules_test.lua
         WORKING_DIRECTORY "${OB_ROOT}")
     # The Instinct mod's switch and fade (port/builtin_mods/instinct).
     add_test(NAME openblood_instinct_state_test
-        COMMAND "${OB_LUA54_INTERPRETER}" tools/port/tests/instinct_state_test.lua
+        COMMAND "$<TARGET_FILE:obm-lua>" tools/port/tests/instinct_state_test.lua
         WORKING_DIRECTORY "${OB_ROOT}")
     add_test(NAME openblood_freelancer_test
-        COMMAND "${OB_LUA54_INTERPRETER}" tools/port/tests/freelancer_test.lua
+        COMMAND "$<TARGET_FILE:obm-lua>" tools/port/tests/freelancer_test.lua
         WORKING_DIRECTORY "${OB_ROOT}")
     # The Randomiser's codes and contracts (port/builtin_mods/randomiser).
     add_test(NAME openblood_randomiser_test
-        COMMAND "${OB_LUA54_INTERPRETER}" tools/port/tests/randomiser_test.lua
+        COMMAND "$<TARGET_FILE:obm-lua>" tools/port/tests/randomiser_test.lua
         WORKING_DIRECTORY "${OB_ROOT}")
 endif()
 
 ob_port_host_test(openblood_save_settings_test save_settings_test.cpp
     SOURCES
         hitman3/gui/_sdl/savesdl.cpp
+        "${OB_PATCHED}/engine/serializerlib/crcstream.cpp"
         hitman3/gui/_sdl/savecodec.cpp
         hitman3/gui/_sdl/savecompatibility.cpp
         hitman3/gui/_sdl/profilefiles.cpp
@@ -466,6 +501,7 @@ file(GLOB OB_SHADER_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shade
 set(OB_SHADER_MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/shaders/shaders.json")
 set(OB_SHADER_OUTPUT "${CMAKE_CURRENT_SOURCE_DIR}/shaders/generated/shaderssdl_generated.cpp")
 if(EXISTS "${OB_DXC}" AND EXISTS "${OB_SPIRV_CROSS}")
+    set(OB_SHADER_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/shaders/shaderssdl_generated.cpp")
     add_custom_command(
         OUTPUT "${OB_SHADER_OUTPUT}"
         COMMAND "${Python3_EXECUTABLE}" "${OB_ROOT}/tools/port/build_shaders.py"
@@ -480,6 +516,7 @@ if(EMSCRIPTEN)
     set(OB_NAGA "${OB_ROOT}/tools/third_party/port/naga-${OB_NAGA_VERSION}/bin/naga" CACHE FILEPATH "naga shader translator")
     set(OB_WGSL_OUTPUT "${CMAKE_CURRENT_SOURCE_DIR}/shaders/generated/shaderswgsl_generated.cpp")
     if(EXISTS "${OB_DXC}" AND EXISTS "${OB_NAGA}")
+        set(OB_WGSL_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/shaders/shaderswgsl_generated.cpp")
         add_custom_command(
             OUTPUT "${OB_WGSL_OUTPUT}"
             COMMAND "${Python3_EXECUTABLE}" "${OB_ROOT}/tools/port/build_shaders.py" --wgsl
@@ -525,6 +562,11 @@ target_include_directories(openblood_world PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
 target_include_directories(openblood_world SYSTEM PRIVATE ${OB_GAME_INCLUDES})
 target_compile_definitions(openblood_world PRIVATE ${OB_DEFINES})
 target_compile_options(openblood_world PRIVATE ${OB_FLAGS} ${OB_PREFIX_MAP_FLAGS} -Wall -Werror=return-type -std=gnu++14 -fno-sized-deallocation)
+# Containers in these helpers can be used before the game heap exists
+# and on workers while the main thread owns it.
+foreach(helper openblood_world openblood_xbox)
+    target_compile_options(${helper} PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/astcwrap/astcheap.h")
+endforeach()
 target_link_libraries(openblood_world PRIVATE ${OB_SDL_TARGET})
 
 add_library(openblood_platform OBJECT ${OB_PLATFORM_SOURCES} "${OB_LAUNCHER_HEADER}")
@@ -539,7 +581,7 @@ if(NOT ANDROID AND NOT IOS AND NOT EMSCRIPTEN)
     target_include_directories(openblood_world_test SYSTEM PRIVATE ${OB_GAME_INCLUDES})
     target_compile_definitions(openblood_world_test PRIVATE ${OB_DEFINES})
     target_compile_options(openblood_world_test PRIVATE ${OB_FLAGS} -std=gnu++14)
-    target_link_libraries(openblood_world_test PRIVATE openblood_world ${OB_SDL_TARGET} m)
+    target_link_libraries(openblood_world_test PRIVATE openblood_world openblood_astcenc ${OB_SDL_TARGET} m)
     add_test(NAME openblood_world_test COMMAND openblood_world_test)
 
     add_executable(openblood_mod_libraries_test
@@ -572,7 +614,11 @@ if(NOT ANDROID AND NOT IOS)
 endif()
 target_include_directories(openblood_platform PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_include_directories(openblood_platform SYSTEM PRIVATE ${OB_GAME_INCLUDES})
-target_compile_definitions(openblood_platform PRIVATE ${OB_DEFINES} OPENBLOOD_DEV_BUILTIN_MODS=1)
+target_compile_definitions(openblood_platform PRIVATE ${OB_DEFINES})
+option(OB_DEV_MODS "Allow development lookup paths for bundled mods" OFF)
+if(OB_DEV_MODS)
+    target_compile_definitions(openblood_platform PRIVATE OPENBLOOD_DEV_BUILTIN_MODS=1)
+endif()
 target_compile_options(openblood_platform PRIVATE ${OB_FLAGS} ${OB_PREFIX_MAP_FLAGS} -Wall -Wno-unused-private-field -Werror=return-type)
 foreach(flag ${OB_CXX_FLAGS})
     target_compile_options(openblood_platform PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${flag}>")
@@ -636,7 +682,8 @@ if(OB_VERSION_STRING MATCHES "^[0-9]")
 else()
     set(OB_VERSION_DISPLAY "${OB_VERSION_STRING}")
 endif()
-target_compile_definitions(openblood_platform PRIVATE "OPENBLOOD_VERSION=\"${OB_VERSION_DISPLAY}\"")
+set_property(SOURCE hitman3/hitman3/_sdl/launchersdl.cpp engine/debug/_sdl/debugmcpsdl.cpp
+    engine/system/_sdl/crashcontext.cpp engine/mods/_sdl/modluaplatform.cpp APPEND PROPERTY COMPILE_DEFINITIONS "OPENBLOOD_VERSION=\"${OB_VERSION_DISPLAY}\"")
 string(REPLACE "\\" "\\\\" OB_VERSION_RC_STRING "${OB_VERSION_STRING}")
 string(REPLACE "\"" "\\\"" OB_VERSION_RC_STRING "${OB_VERSION_RC_STRING}")
 if(OB_VERSION_CLEAN MATCHES "^v?([0-9]+)(\\.([0-9]+))?(\\.([0-9]+))?(\\.([0-9]+))?([-+].*)?$")
@@ -755,9 +802,9 @@ if(NOT IOS AND NOT ANDROID AND NOT EMSCRIPTEN)
     add_test(NAME openblood_mod_runtime_test
         COMMAND "${Python3_EXECUTABLE}" "${OB_ROOT}/tools/port/tests/mod_runtime_test.py"
             "$<TARGET_FILE:openblood_mod_runtime_test>")
-    if(OB_LUA54_INTERPRETER)
+    if(TARGET obm-lua AND NOT CMAKE_CROSSCOMPILING)
         add_test(NAME openblood_mod_cli_test
-            COMMAND "${CMAKE_COMMAND}" -E env "OBM_LUA=${OB_LUA54_INTERPRETER}"
+            COMMAND "${CMAKE_COMMAND}" -E env "OBM_LUA=$<TARGET_FILE:obm-lua>"
                 "${Python3_EXECUTABLE}" -B "${OB_ROOT}/tools/port/tests/mod_cli_test.py"
                 "$<TARGET_FILE:openblood_mod_runtime_test>")
     endif()

@@ -29,6 +29,7 @@ float ReprisalLastStandGrace(float fGameGrace);
 // HUD's draining health (ZHitman3::UpdateDeathSequence,
 // reprisaloverridesdl.cpp).
 void ReprisalLastStandTrack(ZHitman3 *pHitman);
+void ReprisalLastStandReset();
 // The skip input (Start, or Esc on the keyboard; ZGui::ClassFrameUpdate) during
 // the last stand, and whether it was given since the last call.
 void ReprisalLastStandRequestSkip();
@@ -62,16 +63,7 @@ class ZPlayer;
 // STRANGLE's Disabled and Classic, whatever REPRISAL HANDLING widens.
 REF PortNearestFrontEnemyGameBox(ZPlayer *pPlayer);
 
-// The options that live in the game's own flags, set again every frame
-// (ZHitman3::UpdateDeathSequence, reprisaloverridesdl.cpp), so that a loaded
-// game, the menus or the command line do not undo them:
-// - SIMPLIFY STRANGLE sets 47's auto crouch with the fibre wire
-//   (m_bAutoCrouchWhenTighteningFiberWire, saved with the game): off in
-//   Disabled, on in Classic and Enhanced;
-// - REPRISAL HANDLING sets his forward crouch and sneak speeds;
-// - SHOW BLOOD off keeps g_pSysInterface->m_bWantBlood off and, turned on
-//   again, gives back what the Graphics menu's Show Blood or the NoBlood
-//   option chose.
+// Reapply the movement animation speeds as their variations change.
 void ReprisalApplyFrameOptions(ZHitman3 *pHitman);
 
 #endif

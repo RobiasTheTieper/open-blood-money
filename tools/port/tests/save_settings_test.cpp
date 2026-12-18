@@ -7,6 +7,8 @@
 #include "engine/system/sysfile.h"
 #include "engine/system/sysinterface.h"
 #include "hitman3/gui/_sdl/savesdl.h"
+#include "hitman3/gui/_sdl/savestreamsdl.h"
+#include "engine/serializerlib/crcstream.h"
 #include "hitman3/gui/_sdl/saveimportsdl.h"
 #include "hitman3/gui/saveps2.h"
 #include "hitman3/hitman3/hm3gamedata.h"
@@ -70,15 +72,19 @@ static char s_szStubModDataLoaded[64] = "";
 static int32 s_lStubModDataLoadedSlot = -2;
 static int32 s_lStubSavedSlot = -2;
 
-char *PortModSaveDataText() {
-    return s_pszStubModData ? SDL_strdup(s_pszStubModData) : 0;
+static bool s_FailModSave = false;
+
+bool PortModSaveDataText(char *&text) {
+    text = s_pszStubModData ? SDL_strdup(s_pszStubModData) : 0;
+    return !s_FailModSave && (!s_pszStubModData || text);
 }
 
-void PortModOnGameLoading(int32 lSlot, const char *pText, size_t lSize) {
+void PortModOnGameLoading(int32 lSlot, SModJson *data) {
     s_lStubModDataLoadedSlot = lSlot;
-    SDL_strlcpy(s_szStubModDataLoaded, "", sizeof(s_szStubModDataLoaded));
-    if (pText && lSize < sizeof(s_szStubModDataLoaded))
-        SDL_memcpy(s_szStubModDataLoaded, pText, lSize);
+    char *text = data ? ModJsonSerialize(data, false) : nullptr;
+    SDL_strlcpy(s_szStubModDataLoaded, text ? text : "", sizeof(s_szStubModDataLoaded));
+    SDL_free(text);
+    ModJsonFree(data);
 }
 
 void PortModOnGameSaved(int32 lSlot) {
@@ -299,15 +305,29 @@ bool ZEngineDataBase::SaveGame(IOutputStream &Control, IOutputStream &Data) {
     s_lStubSaveGameCalls++;
     static const char s_szCtrl[] = "CTRL_PAYLOAD_1234";
     static const char s_szData[] = "DATA_PAYLOAD_567890";
-    Control.Write(s_szCtrl, static_cast<uint32>(SDL_strlen(s_szCtrl)));
+    {
+        ZCRCOutputStream block(Control);
+        block.Write(s_szCtrl, SDL_strlen(s_szCtrl));
+    }
     static const char s_aZeros[256] = { 0 };
     for (size_t lLeft = s_lStubExtraControlBytes; lLeft > 0;) {
         const size_t lChunk = lLeft < sizeof(s_aZeros) ? lLeft : sizeof(s_aZeros);
         Control.Write(s_aZeros, lChunk);
         lLeft -= lChunk;
     }
-    Data.Write(s_szData, static_cast<uint32>(SDL_strlen(s_szData)));
+    ZCRCOutputStream block(Data);
+    block.Write(s_szData, SDL_strlen(s_szData));
     return s_bStubSaveGameOk;
+}
+
+static bool WriteQuickFixture() {
+    ZMemOutputStream control, data;
+    {
+        ZCRCOutputStream a(control), b(data);
+        a.Write("CTRL", 4);
+        b.Write("DATA", 4);
+    }
+    return SaveQuickSaveWrite(control.Data(), control.Size(), data.Data(), data.Size(), 1, "M01");
 }
 
 static int32 s_lChecks = 0;
@@ -601,8 +621,11 @@ static void TestQuickLoadChecksAndCollisions() {
     SDL_strlcpy(s_szStubLevelName, "M01", sizeof(s_szStubLevelName));
     ZHM3SavePS2 SaveSession;
     s_pszStubModData = "{\"mod.a\":\"[1,2]\"}";
-    CHECK(SaveQuickSaveWrite("CTRL", 4, "DATA", 4, 1, "M01"));
+    CHECK(WriteQuickFixture());
     s_pszStubModData = 0;
+    s_FailModSave = true;
+    CHECK(!WriteQuickFixture());
+    s_FailModSave = false;
     CHECK(s_lStubSavedSlot == -1);
 
     char szCtrlUri[128];
@@ -625,8 +648,8 @@ static void TestQuickLoadChecksAndCollisions() {
     IInputStream *pCtrlStream = ZLoadGameInfoBase::CreateControlStream();
     char szCtrlRead[8];
     SDL_zeroa(szCtrlRead);
-    CHECK(pCtrlStream && pCtrlStream->Read(szCtrlRead, 4) == 4);
-    CHECK(SDL_memcmp(szCtrlRead, "CTRL", 4) == 0);
+    CHECK(pCtrlStream && pCtrlStream->Read(szCtrlRead, 8) == 8);
+    CHECK(SDL_memcmp(szCtrlRead + 4, "CTRL", 4) == 0);
     delete pCtrlStream;
     CHECK(s_lStubModDataLoadedSlot == -1);
     CHECK(SDL_strcmp(s_szStubModDataLoaded, "{\"mod.a\":\"[1,2]\"}") == 0);
@@ -699,11 +722,26 @@ static void StopStubGame() {
     s_lStubExtraControlBytes = 0;
 }
 
+static void TestSaveBlocks() {
+    ZMemOutputStream stream;
+    uint8 bytes[SCRCBlock::CRC_DATA_SIZE];
+    SDL_memset(bytes, 0x55, sizeof(bytes));
+    {
+        ZCRCOutputStream block(stream);
+        block.Write(bytes, sizeof(bytes));
+        block.Write("x", 1);
+    }
+    CHECK(stream.Size() == 2 * sizeof(SCRCBlock));
+    const uint8 *last = stream.Data() + sizeof(SCRCBlock) + sizeof(uint32);
+    SDL_zeroa(bytes);
+    CHECK(last[0] == 'x' && !SDL_memcmp(last + 1, bytes, sizeof(bytes) - 1));
+}
+
 static void TestQuickPlayWithoutProfile() {
     char dir[USER_FILE_MAX_PATH], path[USER_FILE_MAX_PATH];
     SubDir("standalone_slots", dir, sizeof(dir));
     UserSetRoot(dir);
-    sProfileHeader *header = StartStubGame("Campaign");
+    sProfileHeader *header = StartStubGame("quicksave");
     CHECK(SaveProfileWriteHeader(header));
     ZHM3SavePS2 session;
     CHECK(session.EnumerateProfiles(true) == ZHM3SavePS2::SUCCESS);
@@ -715,11 +753,11 @@ static void TestQuickPlayWithoutProfile() {
     session.SetSaveGameSlot(0);
     CHECK(session.SaveGame(false) == ZHM3SavePS2::SUCCESS);
     CHECK(!header->sProfileName[0]);
-    CHECK(!SaveProfileAutoLoad(StubGame()->GetLevelLinking(), "quicksave.obmprofile.json"));
-    CHECK(SaveQuickSaveWrite("CTRL", 4, "DATA", 4, 1, "M01"));
+    CHECK(!SaveProfileAutoLoad(StubGame()->GetLevelLinking(), "quicksave.obmquick.json"));
+    CHECK(WriteQuickFixture());
     session.SetSaveGameSlot(1);
     CHECK(session.SaveGame(false) == ZHM3SavePS2::SUCCESS);
-    SDL_snprintf(path, sizeof(path), "%s/quicksave.obmprofile.json.damaged", dir);
+    SDL_snprintf(path, sizeof(path), "%s/quicksave.obmquick.json.damaged", dir);
     CHECK(!SDL_GetPathInfo(path, 0));
 
     SObmProfileSummary profiles[3];
@@ -734,10 +772,62 @@ static void TestQuickPlayWithoutProfile() {
     CHECK(SaveQuickSaveLoad(control, sizeof(control), data, sizeof(data)));
     reopened.SetSaveGameSlot(0);
     CHECK(reopened.LoadGame(false) == ZHM3SavePS2::SUCCESS);
+    // The restart must consume the validated bytes even if a sync service
+    // replaces the file between selecting the slot and opening its streams.
+    SDL_snprintf(path, sizeof(path), "%s/quicksave.obmquick.json", dir);
+    CHECK(SDL_SaveFile(path, "{}", 2));
     IInputStream *stream = ZLoadGameInfoBase::CreateControlStream();
-    CHECK(stream && stream->Read(control, 4) == 4 && !SDL_memcmp(control, "CTRL", 4));
+    CHECK(stream && stream->Read(control, 8) == 8 && !SDL_memcmp(control + 4, "CTRL", 4));
+    delete stream;
+    stream = ZLoadGameInfoBase::CreateDataStream();
+    CHECK(stream && stream->Read(data, 8) == 8 && !SDL_memcmp(data + 4, "DATA", 4));
     delete stream;
     ZLoadGameInfoBase::Destroy();
+    StopStubGame();
+}
+
+static void TestStandaloneFirst(bool legacy) {
+    char dir[USER_FILE_MAX_PATH], path[USER_FILE_MAX_PATH], original[USER_FILE_MAX_PATH];
+    SubDir(legacy ? "legacy_first" : "anonymous_first", dir, sizeof(dir));
+    UserSetRoot(dir);
+    sProfileHeader *header = StartStubGame("");
+    header->lSaveID = -1;
+    ZHM3SavePS2 session;
+    CHECK(WriteQuickFixture());
+    SDL_snprintf(path, sizeof(path), "%s/quicksave.obmquick.json", dir);
+    if (legacy) {
+        SDL_snprintf(original, sizeof(original), "%s/quicksave.obmprofile.json", dir);
+        CHECK(SDL_RenamePath(path, original));
+        SDL_strlcpy(path, original, sizeof(path));
+    }
+    SDL_strlcpy(header->sProfileName, "quicksave", sizeof(header->sProfileName));
+    CHECK(SaveProfileWriteHeader(header));
+    sProfileHeader read;
+    CHECK(SaveProfileLoadByName("quicksave", &read));
+    header->sProfileName[0] = 0;
+    char control[128], data[128];
+    CHECK(SaveQuickSaveLoad(control, sizeof(control), data, sizeof(data)));
+    session.SetSaveGameSlot(0);
+    CHECK(session.SaveGame(false) == ZHM3SavePS2::SUCCESS);
+    SObmProfileSummary profiles[3];
+    CHECK(SaveProfileList(profiles, 3) == 2);
+
+    // Keep every metadata field and the control stream intact.
+    SModJson *doc = ModJsonLoadFile(path, MOD_JSON_MAX_FILE_SIZE);
+    SModJson *slots = ModJsonGetMut(doc, "saves");
+    CHECK(slots && slots->lCount && slots->ppItems[0]);
+    if (slots && slots->lCount) {
+        CHECK(ModJsonObjectSet(slots->ppItems[0], "data_zlib_b64", ModJsonNewString("eA==")));
+        CHECK(ModJsonObjectSet(ModJsonGetMut(doc, "quicksave"), "data_zlib_b64", ModJsonNewString("eA==")));
+        char *json = ModJsonSerialize(doc, false);
+        CHECK(json && SDL_SaveFile(path, json, SDL_strlen(json)));
+        SDL_free(json);
+        const int before = s_lStubLoadGameCalls;
+        CHECK(!SaveQuickSaveLoad(control, sizeof(control), data, sizeof(data)));
+        CHECK(session.LoadGame(false) == ZHM3SavePS2::LOAD_ERROR);
+        CHECK(s_lStubLoadGameCalls == before);
+    }
+    ModJsonFree(doc);
     StopStubGame();
 }
 
@@ -752,7 +842,7 @@ static void TestProfileRecoveryAndWorldIdentity() {
     ZHM3SavePS2 session;
     session.SetSaveGameSlot(0);
     CHECK(session.SaveGame(false) == ZHM3SavePS2::SUCCESS);
-    CHECK(SaveQuickSaveWrite("CTRL", 4, "DATA", 4, 1, "M01"));
+    CHECK(WriteQuickFixture());
     char control[128], data[128];
     SObmSaveSlotInfo slots[3];
     auto checkWorld = [&](bool allowed) {
@@ -768,7 +858,7 @@ static void TestProfileRecoveryAndWorldIdentity() {
     SDL_strlcpy(s_CustomLevel.szId, "hall", sizeof(s_CustomLevel.szId));
     checkWorld(false);
     CHECK(session.SaveGame(false) == ZHM3SavePS2::SUCCESS);
-    CHECK(SaveQuickSaveWrite("CTRL", 4, "DATA", 4, 1, "M01"));
+    CHECK(WriteQuickFixture());
     checkWorld(true);
     SDL_strlcpy(s_CustomLevel.szId, "roof", sizeof(s_CustomLevel.szId));
     checkWorld(false);
@@ -842,9 +932,9 @@ static void TestSaveSizeLimits() {
     SDL_snprintf(szPath, sizeof(szPath), "%s/Big47.obmprofile.json", szDir);
 
     ZHM3SavePS2 Session;
-    CHECK(SaveQuickSaveWrite("CTRL", 4, "DATA", 4, 1, "M01"));
+    CHECK(WriteQuickFixture());
     // A control stream exactly as large as the load buffer still saves.
-    s_lStubExtraControlBytes = 0x6400 - SDL_strlen("CTRL_PAYLOAD_1234");
+    s_lStubExtraControlBytes = 0x6400 - sizeof(SCRCBlock);
     Session.SetSaveGameSlot(0);
     CHECK(Session.SaveGame(false) == ZHM3SavePS2::SUCCESS);
     char *pszBefore = ReadTextFile(szPath);
@@ -931,8 +1021,8 @@ static void TestRenamedProfileFile() {
     IInputStream *pCtrlStream = ZLoadGameInfoBase::CreateControlStream();
     char szCtrlRead[8];
     SDL_zeroa(szCtrlRead);
-    CHECK(pCtrlStream && pCtrlStream->Read(szCtrlRead, 4) == 4);
-    CHECK(SDL_memcmp(szCtrlRead, "CTRL", 4) == 0);
+    CHECK(pCtrlStream && pCtrlStream->Read(szCtrlRead, 8) == 8);
+    CHECK(SDL_memcmp(szCtrlRead + 4, "CTRL", 4) == 0);
     delete pCtrlStream;
     ZLoadGameInfoBase::Destroy();
 
@@ -971,7 +1061,7 @@ static void TestAutoLoadProfile() {
     CHECK(SDL_strcmp(pHeader->sProfileName, "Player") == 0);
     CHECK(pHeader->lSaveID == 2 && pHeader->GetHeader()->lMoney == 100);
     ZHM3SavePS2 Session;
-    CHECK(SaveQuickSaveWrite("CTRL", 4, "DATA", 4, 1, "M01"));
+    CHECK(WriteQuickFixture());
     SObmProfileSummary aProfiles[4];
     CHECK(SaveProfileList(aProfiles, 4) == 3);
     CHECK(aProfiles[0].bCorrupt && !aProfiles[1].bHasQuickSave && aProfiles[2].bHasQuickSave);
@@ -979,7 +1069,7 @@ static void TestAutoLoadProfile() {
     CHECK(!SaveProfileAutoLoad(pLevel, "Second.obmprofile.json"));
     // A standalone Quick Play save cannot supply a campaign profile.
     *pHeader = sProfileHeader();
-    CHECK(SaveQuickSaveWrite("CTRL", 4, "DATA", 4, 1, "M01"));
+    CHECK(WriteQuickFixture());
     CHECK(SaveProfileList(aProfiles, 4) == 3 && aProfiles[2].bQuickSaveOnly);
     CHECK(!SaveProfileAutoLoad(pLevel, "quicksave.obmprofile.json"));
     CHECK(!pHeader->sProfileName[0]);
@@ -1754,7 +1844,10 @@ int main(int argc, char **argv) {
     TestTruncatedProfileAndBackup();
     TestProfileClamping();
     TestQuickLoadChecksAndCollisions();
+    TestSaveBlocks();
     TestQuickPlayWithoutProfile();
+    TestStandaloneFirst(false);
+    TestStandaloneFirst(true);
     TestProfileRecoveryAndWorldIdentity();
     TestSaveSizeLimits();
     TestRenamedProfileFile();

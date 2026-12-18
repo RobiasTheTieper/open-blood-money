@@ -55,7 +55,6 @@ struct SProfileSlotEntry {
 };
 
 static SProfileSlotEntry s_aProfileSlots[OBM_MAX_PROFILES];
-static char s_szPendingLoadPath[USER_FILE_MAX_PATH];
 static bool s_bPendingLoadOptions;
 
 static void ActivateLoadedProfile(ZLevelLinking *pLevel, int32 lSaveID)
@@ -139,7 +138,7 @@ static void ProfileFilePath(int32 lSaveID, const char *pszName, char *pszPath, s
     // An unnamed Quick Play session can still have an index from the last
     // profile enumeration. Never use that index to select a campaign file.
     if (!pszName[0])
-        SaveProfilePath(STANDALONE_PROFILE, pszPath, lPathSize);
+        StandalonePath(pszPath, lPathSize);
     else if (!RegisteredProfilePath(lSaveID, pszName, pszPath, lPathSize))
         SaveProfilePath(pszName, pszPath, lPathSize);
 }
@@ -204,13 +203,13 @@ bool SaveQuickSaveWrite(const void *pControl, size_t lControlSize, const void *p
     char szPath[USER_FILE_MAX_PATH];
     ResolveProfilePathForHeader(pHeader, szPath, sizeof(szPath));
     bool bRecoveredFromBackup = false;
-    SModJson *pDoc = LoadOrCreateProfileDoc(szPath, &bRecoveredFromBackup);
+    SModJson *pDoc = LoadOrCreateProfileDoc(szPath, pHeader ? pHeader->sProfileName : nullptr, &bRecoveredFromBackup);
     if (!pDoc)
         return false;
     if (pHeader)
         WriteProfileHeaderFields(pDoc, *pHeader);
     else if (!ModJsonGet(pDoc, "profile_name"))
-        ModJsonObjectSet(pDoc, "profile_name", ModJsonNewString(STANDALONE_PROFILE));
+        SaveSet(pDoc, "profile_name", ModJsonNewString(STANDALONE_PROFILE));
 
     SModJson *pQuick = EncodeSaveStreams(pControl, lControlSize, pData, lDataSize);
     if (!pQuick) {
@@ -218,7 +217,7 @@ bool SaveQuickSaveWrite(const void *pControl, size_t lControlSize, const void *p
         return false;
     }
     WriteSaveIdentity(pQuick, lLevelNum, pszLevelName, g_pSysFile ? g_pSysFile->GetCurrentFileTime() : 0);
-    ModJsonObjectSet(pDoc, "quicksave", pQuick);
+    SaveSet(pDoc, "quicksave", pQuick);
     const bool bOk = WriteJsonAtomic(szPath, pDoc, !bRecoveredFromBackup);
     ModJsonFree(pDoc);
     if (bOk)
@@ -276,13 +275,12 @@ bool SaveQuickSaveLoad(char *pszControlUri, size_t lControlSize, char *pszDataUr
     ResolveProfilePathForHeader(pHeader, szPath, sizeof(szPath));
     SModJson *pDoc = LoadProfileDocWithBackup(szPath);
     const SModJson *pQuick = pDoc ? ModJsonGet(pDoc, "quicksave") : 0;
-    if (!CanLoadSlot(pQuick, pDoc, pLevelLinking, true)) {
+    if (!CanLoadSlot(pQuick, pDoc, pLevelLinking, true) || !PrepareSaveStreams(pQuick, -1)) {
         SDL_Log("quick load: no compatible quick save for this mission");
         ModJsonFree(pDoc);
         return false;
     }
     ModJsonFree(pDoc);
-    SDL_strlcpy(s_szPendingLoadPath, szPath, sizeof(s_szPendingLoadPath));
     SDL_snprintf(pszControlUri, lControlSize, "%squicksave:control", URI_PREFIX);
     SDL_snprintf(pszDataUri, lDataSize, "%squicksave:data", URI_PREFIX);
     return true;
@@ -290,7 +288,10 @@ bool SaveQuickSaveLoad(char *pszControlUri, size_t lControlSize, char *pszDataUr
 
 // --- ZLoadGameInfoPS2 ---
 
-ZLoadGameInfoPS2::~ZLoadGameInfoPS2() {}
+ZLoadGameInfoPS2::~ZLoadGameInfoPS2()
+{
+    ClearSaveStreams();
+}
 
 IInputStream *ZLoadGameInfoPS2::CreateStream(const char *filename)
 {
@@ -298,26 +299,12 @@ IInputStream *ZLoadGameInfoPS2::CreateStream(const char *filename)
         return new ZMCInputStream(0, 0, filename);
 
     const char *pSpec = filename + (sizeof(URI_PREFIX) - 1);
-    SModJson *pDoc = LoadProfileDocWithBackup(s_szPendingLoadPath);
-
-    const SModJson *pEntry = 0;
-    bool bData = false;
-    int32 lEntrySlot = -1;
-    if (SDL_strncmp(pSpec, "quicksave:", 10) == 0) {
-        pEntry = pDoc ? ModJsonGet(pDoc, "quicksave") : nullptr;
-        bData = SDL_strcmp(pSpec + 10, "data") == 0;
-    } else if (SDL_strncmp(pSpec, "slot:", 5) == 0) {
-        const int32 lSlot = SDL_atoi(pSpec + 5);
-        const char *pColon = SDL_strchr(pSpec + 5, ':');
-        bData = pColon && SDL_strcmp(pColon + 1, "data") == 0;
-        const SModJson *pSaves = pDoc ? ModJsonGet(pDoc, "saves") : nullptr;
-        if (pSaves && pSaves->eType == MOD_JSON_ARRAY && lSlot >= 0 && lSlot < OBM_SAVE_SLOTS && static_cast<uint32>(lSlot) < pSaves->lCount)
-            pEntry = pSaves->ppItems[lSlot];
-        lEntrySlot = lSlot;
-    }
-    IInputStream *stream = DecodeSaveStream(pEntry && MatchesWorld(pEntry) ? pEntry : nullptr, bData, lEntrySlot);
-    ModJsonFree(pDoc);
-    return stream;
+    if (SDL_strncmp(pSpec, "quicksave:", 10) == 0)
+        return TakeSaveStream(-1, SDL_strcmp(pSpec + 10, "data") == 0);
+    if (SDL_strncmp(pSpec, "slot:", 5) != 0)
+        return nullptr;
+    const char *part = SDL_strchr(pSpec + 5, ':');
+    return part ? TakeSaveStream(SDL_atoi(pSpec + 5), SDL_strcmp(part + 1, "data") == 0) : nullptr;
 }
 
 // --- ZHM3SavePS2 ---
@@ -484,6 +471,8 @@ int ZHM3SavePS2::EnumerateProfiles(bool bCheck)
         SObmProfileSummary aProfiles[OBM_MAX_PROFILES];
         const int32 lCount = SaveProfileList(aProfiles, OBM_MAX_PROFILES);
         for (int32 i = 0; i < lCount; i++) {
+            if (aProfiles[i].bQuickSaveOnly)
+                continue;
             RegisterSlot(i, aProfiles[i].szName, aProfiles[i].szFilePath);
             SProfileInfo Info;
             Info.iProfileId = i;
@@ -692,8 +681,7 @@ int ZHM3SavePS2::SaveGame(bool bCheck)
 
     ZMemOutputStream ControlStream;
     ZMemOutputStream DataStream;
-    g_pEngineData->SaveGame(ControlStream, DataStream);
-    if (ControlStream.Error() || DataStream.Error()) {
+    if (!g_pEngineData->SaveGame(ControlStream, DataStream) || ControlStream.Error() || DataStream.Error()) {
         SaveProgress_End();
         return SAVE_ERROR;
     }
@@ -719,7 +707,7 @@ int ZHM3SavePS2::SaveGame(bool bCheck)
     const bool bSamePath = SDL_strcmp(szPath, szProfilePath) == 0;
 
     bool bRecoveredFromBackup = false;
-    SModJson *pDoc = LoadOrCreateProfileDoc(szPath, &bRecoveredFromBackup);
+    SModJson *pDoc = LoadOrCreateProfileDoc(szPath, pProfileHeader->sProfileName, &bRecoveredFromBackup);
     if (!pDoc) {
         SaveProgress_End();
         return SAVE_ERROR;
@@ -735,24 +723,33 @@ int ZHM3SavePS2::SaveGame(bool bCheck)
         SaveProgress_End();
         return SAVE_ERROR;
     }
-    ModJsonObjectSet(pSlot, "slot", ModJsonNewNumber(iGameSlot));
+    SaveSet(pSlot, "slot", ModJsonNewNumber(iGameSlot));
     WriteSaveIdentity(pSlot, lLevelNum, pszLevelName, lFileTime);
     if (szSlotName[0])
-        ModJsonObjectSet(pSlot, "name", ModJsonNewString(szSlotName));
+        SaveSet(pSlot, "name", ModJsonNewString(szSlotName));
 
     if (bSamePath) {
         WriteProfileHeaderFields(pDoc, *pToWrite);
         if (!ModJsonGet(pDoc, "quicksave"))
-            ModJsonObjectSet(pDoc, "quicksave", ModJsonNewNull());
+            SaveSet(pDoc, "quicksave", ModJsonNewNull());
     }
 
     SModJson *pSaves = ModJsonGetMut(pDoc, "saves");
     if (!pSaves || pSaves->eType != MOD_JSON_ARRAY) {
         pSaves = ModJsonNewArray();
-        ModJsonObjectSet(pDoc, "saves", pSaves);
+        if (!SaveSet(pDoc, "saves", pSaves))
+            pSaves = nullptr;
     }
-    while (pSaves->lCount < static_cast<uint32>(OBM_SAVE_SLOTS))
-        ModJsonArrayPush(pSaves, ModJsonNewNull());
+    while (pSaves && pSaves->lCount < OBM_SAVE_SLOTS) {
+        if (!SavePush(pSaves, ModJsonNewNull()))
+            break;
+    }
+    if (!pSaves || pSaves->lCount < OBM_SAVE_SLOTS) {
+        ModJsonFree(pSlot);
+        ModJsonFree(pDoc);
+        SaveProgress_End();
+        return SAVE_ERROR;
+    }
     ModJsonFree(pSaves->ppItems[iGameSlot]);
     pSaves->ppItems[iGameSlot] = pSlot;
 
@@ -799,13 +796,14 @@ int ZHM3SavePS2::LoadGame(bool bCheck)
     if (iSlot < 0 || iSlot >= OBM_SAVE_SLOTS)
         return LOAD_ERROR;
     sProfileHeader *pProfileHeader = GetHM3GameData()->GetLevelLinking()->GetProfileHeader();
-    ResolveProfilePathForHeader(pProfileHeader, s_szPendingLoadPath, sizeof(s_szPendingLoadPath));
-    SModJson *doc = LoadProfileDocWithBackup(s_szPendingLoadPath);
+    char path[USER_FILE_MAX_PATH];
+    ResolveProfilePathForHeader(pProfileHeader, path, sizeof(path));
+    SModJson *doc = LoadProfileDocWithBackup(path);
     const SModJson *slots = doc ? ModJsonGet(doc, "saves") : nullptr;
     const SModJson *entry = slots && slots->eType == MOD_JSON_ARRAY && static_cast<uint32>(iSlot) < slots->lCount
         ? slots->ppItems[iSlot]
         : nullptr;
-    const bool loadable = CanLoadSlot(entry, doc, GetHM3GameData()->GetLevelLinking(), false);
+    const bool loadable = CanLoadSlot(entry, doc, GetHM3GameData()->GetLevelLinking(), false) && PrepareSaveStreams(entry, iSlot);
     ModJsonFree(doc);
     if (!loadable)
         return LOAD_ERROR;

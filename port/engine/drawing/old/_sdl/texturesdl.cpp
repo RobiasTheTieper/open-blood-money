@@ -12,17 +12,61 @@ static SDL_GPUTexture **s_apLiveTextures;
 static uint32 s_lNrLiveTextures;
 static uint32 s_lLiveTextureCapacity;
 
-static void TrackTexture(SDL_GPUTexture *pTexture)
+enum {
+    // The staging buffer grows in steps of this, and one grown past
+    // TEXTURE_STAGING_KEEP by a burst (a scene's first frames) is released
+    // after it, so that it does not hold that memory for the rest of the run.
+    TEXTURE_STAGING_MIN = 4 << 20,
+    TEXTURE_STAGING_KEEP = 16 << 20,
+    // The GPU wants each upload's offset aligned (SDL's texel block size and
+    // the APIs' copy alignment); 512 covers Direct3D 12's.
+    TEXTURE_STAGING_ALIGN = 512,
+    TEXTURE_STAGING_MAX = 1 << 30
+};
+
+static uint64 UploadSize(uint64 bytes)
+{
+    return (bytes + TEXTURE_STAGING_ALIGN - 1) & ~uint64(TEXTURE_STAGING_ALIGN - 1);
+}
+
+static bool TrackTexture(SDL_GPUTexture *pTexture)
 {
     if (s_lNrLiveTextures == s_lLiveTextureCapacity) {
-        s_lLiveTextureCapacity = s_lLiveTextureCapacity ? s_lLiveTextureCapacity * 2 : 256;
-        s_apLiveTextures = static_cast<SDL_GPUTexture **>(SDL_realloc(s_apLiveTextures, s_lLiveTextureCapacity * sizeof(SDL_GPUTexture *)));
+        const uint32 capacity = s_lLiveTextureCapacity ? s_lLiveTextureCapacity * 2 : 256;
+        if (capacity <= s_lLiveTextureCapacity || capacity > SDL_MAX_UINT32 / sizeof(*s_apLiveTextures))
+            return false;
+        auto **textures = static_cast<SDL_GPUTexture **>(SDL_realloc(s_apLiveTextures, capacity * sizeof(*s_apLiveTextures)));
+        if (!textures)
+            return false;
+        s_apLiveTextures = textures;
+        s_lLiveTextureCapacity = capacity;
     }
     s_apLiveTextures[s_lNrLiveTextures++] = pTexture;
+    return true;
+}
+
+// The renderer has one live draw list. A queued upload owns its pixels
+// until encoded and must be canceled before its destination is released.
+static STextureUploadsSDL *s_PendingTextures;
+
+static void CancelTextureUploads(SDL_GPUTexture *texture)
+{
+    auto *uploads = s_PendingTextures;
+    if (!uploads)
+        return;
+    for (uint32 i = uploads->lNrPending; i > 0; --i) {
+        auto &item = uploads->Pending[i - 1];
+        if (!texture || item.pTexture == texture) {
+            uploads->lPendingBytes -= static_cast<uint32>(UploadSize(item.Image.lSize));
+            SDL_free(item.pPixels);
+            item = uploads->Pending[--uploads->lNrPending];
+        }
+    }
 }
 
 static void UntrackTexture(SDL_GPUTexture *pTexture)
 {
+    CancelTextureUploads(pTexture);
     for (uint32 i = 0; i != s_lNrLiveTextures; i++) {
         if (s_apLiveTextures[i] == pTexture) {
             s_apLiveTextures[i] = s_apLiveTextures[--s_lNrLiveTextures];
@@ -218,7 +262,9 @@ static uint8 *CachedOrDecoded(const ZTextureSDL *pTexture, STextureImageSDL *pIm
 static SDL_GPUTexture *QueueUpload(SDrawListSDL *pList, ZTextureSDL *pTexture, uint8 *pPixels, const STextureImageSDL &Image)
 {
     STextureUploadsSDL *pUploads = pList->pTextureUploads;
-    if (pUploads->lNrPending == TEXTURE_MAX_UPLOADS) {
+    s_PendingTextures = pUploads;
+    const uint64 bytes = UploadSize(Image.lSize);
+    if (pUploads->lNrPending == TEXTURE_MAX_UPLOADS || !bytes || bytes > TEXTURE_STAGING_MAX - pUploads->lPendingBytes) {
         SDL_free(pPixels);
         return 0;
     }
@@ -231,10 +277,15 @@ static SDL_GPUTexture *QueueUpload(SDrawListSDL *pList, ZTextureSDL *pTexture, u
         SDL_free(pPixels);
         return 0;
     }
+    if (!TrackTexture(pUpload->pTexture)) {
+        SDL_ReleaseGPUTexture(pList->pGpu->pDevice, pUpload->pTexture);
+        SDL_free(pPixels);
+        return nullptr;
+    }
+    pUploads->lPendingBytes += static_cast<uint32>(bytes);
     pUpload->pPixels = pPixels;
     pUpload->lOffset = 0;
     pUploads->lNrPending++;
-    TrackTexture(pUpload->pTexture);
     return pUpload->pTexture;
 }
 
@@ -491,6 +542,7 @@ void TextureStreamCancel()
 void TextureReleaseAll(SDL_GPUDevice *pDevice)
 {
     TextureStreamCancel();
+    CancelTextureUploads(nullptr);
     for (uint32 i = 0; i != s_lNrLiveTextures; i++)
         SDL_ReleaseGPUTexture(pDevice, s_apLiveTextures[i]);
     s_lNrLiveTextures = 0;
@@ -547,17 +599,6 @@ void TextureRelease(SDL_GPUDevice *pDevice, ZTextureSDL *pTexture)
     pTexture->m_lGpuState = TEXTURE_STATE_NONE;
 }
 
-enum {
-    // The staging buffer grows in steps of this, and one grown past
-    // TEXTURE_STAGING_KEEP by a burst (a scene's first frames) is released
-    // after it, so that it does not hold that memory for the rest of the run.
-    TEXTURE_STAGING_MIN = 4 << 20,
-    TEXTURE_STAGING_KEEP = 16 << 20,
-    // The GPU wants each upload's offset aligned (SDL's texel block size and
-    // the APIs' copy alignment); 512 covers Direct3D 12's.
-    TEXTURE_STAGING_ALIGN = 512
-};
-
 static void FreePending(STextureUploadsSDL *pUploads)
 {
     for (uint32 i = 0; i != pUploads->lNrPending; i++) {
@@ -566,17 +607,17 @@ static void FreePending(STextureUploadsSDL *pUploads)
     }
 }
 
-void TexturePrepareUploads(SDrawListSDL *pList)
+bool TexturePrepareUploads(SDrawListSDL *pList)
 {
     STextureUploadsSDL *pUploads = pList->pTextureUploads;
     if (!pUploads->lNrPending)
-        return;
+        return true;
     const uint64 lStart = SDL_GetPerformanceCounter();
     SDL_GPUDevice *pDevice = pList->pGpu->pDevice;
     uint32 lTotal = 0;
     for (uint32 i = 0; i != pUploads->lNrPending; i++) {
         pUploads->Pending[i].lOffset = lTotal;
-        lTotal += (pUploads->Pending[i].Image.lSize + TEXTURE_STAGING_ALIGN - 1) & ~(TEXTURE_STAGING_ALIGN - 1u);
+        lTotal += static_cast<uint32>(UploadSize(pUploads->Pending[i].Image.lSize));
     }
     if (pUploads->lTransferCapacity < lTotal) {
         if (pUploads->pTransfer)
@@ -593,17 +634,14 @@ void TexturePrepareUploads(SDrawListSDL *pList)
     }
     uint8 *pMapped = pUploads->pTransfer ? static_cast<uint8 *>(SDL_MapGPUTransferBuffer(pDevice, pUploads->pTransfer, true)) : 0;
     if (!pMapped) {
-        // The textures stay blank; better than stopping the game.
         SDL_Log("textures: staging %u bytes: %s", lTotal, SDL_GetError());
-        FreePending(pUploads);
-        pUploads->lNrPending = 0;
-        return;
+        return false;
     }
     for (uint32 i = 0; i != pUploads->lNrPending; i++)
         SDL_memcpy(pMapped + pUploads->Pending[i].lOffset, pUploads->Pending[i].pPixels, pUploads->Pending[i].Image.lSize);
     SDL_UnmapGPUTransferBuffer(pDevice, pUploads->pTransfer);
-    FreePending(pUploads);
     DebugStatsAddFirstUseTime(DEBUG_FIRST_USE_TEXTURE, lStart);
+    return true;
 }
 
 void TextureUploadPending(SDrawListSDL *pList, SDL_GPUCopyPass *pCopy)
@@ -621,7 +659,9 @@ void TextureUploadPending(SDrawListSDL *pList, SDL_GPUCopyPass *pCopy)
                 lLevel, 0, lWidth, lHeight, (lWidth + lBlock - 1) / lBlock * lBlock, (lHeight + lBlock - 1) / lBlock * lBlock);
         }
     }
+    FreePending(pUploads);
     pUploads->lNrPending = 0;
+    pUploads->lPendingBytes = 0;
     // Released now, the buffer lives until the copy is done.
     if (pUploads->lTransferCapacity > TEXTURE_STAGING_KEEP) {
         SDL_ReleaseGPUTransferBuffer(pList->pGpu->pDevice, pUploads->pTransfer);
@@ -632,8 +672,11 @@ void TextureUploadPending(SDrawListSDL *pList, SDL_GPUCopyPass *pCopy)
 
 void TextureUploadsFree(SDL_GPUDevice *pDevice, STextureUploadsSDL *pUploads)
 {
+    if (pUploads == s_PendingTextures)
+        s_PendingTextures = nullptr;
     FreePending(pUploads);
     pUploads->lNrPending = 0;
+    pUploads->lPendingBytes = 0;
     if (pUploads->pTransfer && pDevice)
         SDL_ReleaseGPUTransferBuffer(pDevice, pUploads->pTransfer);
     pUploads->pTransfer = 0;

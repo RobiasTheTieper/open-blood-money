@@ -34,6 +34,8 @@ static const char DISC_DEVICE[] = "cdrom0:\\";
 
 void SetLoadPercent(uint32 lCurrentSize, uint32 lTotalSize)
 {
+    if (!SDL_IsMainThread() || !lTotalSize)
+        return;
     if (g_pEngineData)
         g_pEngineData->SetAllocSequencePercent(AS_ZIPLOAD, 0, static_cast<float>(lCurrentSize) / static_cast<float>(lTotalSize));
     SDL_PumpEvents();
@@ -230,8 +232,9 @@ uint64 ZSysFileSDL::GetCurrentFileTime()
 
 bool ZSysFileSDL::FileTimeToSysTime(unsigned long iFileTime, SSystemTime *pSysTime)
 {
-    sceCdCLOCK Clock;
-    memcpy(&Clock, &iFileTime, sizeof(Clock));
+    sceCdCLOCK Clock = {};
+    static_assert(sizeof(iFileTime) <= sizeof(Clock), "unexpected file time width");
+    memcpy(&Clock, &iFileTime, sizeof(iFileTime));
     memset(pSysTime, 0, sizeof(*pSysTime));
     pSysTime->wYear = static_cast<uint16>(FromBCD(Clock.year) + RTC_YEAR_BASE);
     pSysTime->wMonth = static_cast<uint16>(FromBCD(Clock.month));
@@ -258,9 +261,12 @@ long int ZSysFileSDL::GetSizeNow(const char *pFileName, bool NoBig)
         if (DiscModRawPath(pszPath ? pszPath : pFileName, szModPath, sizeof(szModPath)) && ModVfsSize(szModPath, &lModSize))
             return static_cast<long int>(lModSize);
         IOFilesystem_t *pZipFile = ZSysFile::GetZipFile(pszPath);
+        PcMember member;
         size_t lPcSize = 0;
-        if (pZipFile && (ModWorldMember(pZipFile, pszPath, &lPcSize) || PcDataMember(pZipFile, pszPath, &lPcSize)))
+        if (pZipFile && (ModWorldMember(pZipFile, pszPath, &lPcSize) || member.Read(pZipFile, pszPath, &lPcSize)))
             return static_cast<long int>(lPcSize);
+        if (member.Failed())
+            return -1;
         if (pZipFile && PcModelsMember(pZipFile, pszPath, &lPcSize))
             return static_cast<long int>(lPcSize);
         if (pZipFile) {
@@ -356,10 +362,13 @@ long int ZSysFileSDL::LoadNow(const char *pFileName, void *Ptr, long int Size, l
                 return -1;
         }
         IOFilesystem_t *pZipFile = ZSysFile::GetZipFile(pszPath);
+        PcMember member;
         size_t lPcSize = 0;
         const uint8 *pPcData = pZipFile ? ModWorldMember(pZipFile, pszPath, &lPcSize) : 0;
         if (!pPcData && pZipFile)
-            pPcData = PcDataMember(pZipFile, pszPath, &lPcSize);
+            pPcData = member.Read(pZipFile, pszPath, &lPcSize);
+        if (member.Failed())
+            return -1;
         // pc_models: a disc scene's prims with the PC LOD 0 character meshes.
         bool bModels = false;
         if (!pPcData && pZipFile) {
@@ -635,17 +644,20 @@ public:
         size_t lSize = 0;
         char szResource[DISC_NAME_SIZE];
         pszName = ModWorldResource(pszName, szResource, sizeof(szResource));
+        PcMember member;
         const uint8 *pConverted = ModWorldMember(m_pArchive, pszName, &lSize);
         if (!pConverted)
-            pConverted = PcDataMember(m_pArchive, pszName, &lSize);
-        if (!pConverted || s_lNrHandles == PC_STREAM_HANDLES)
+            pConverted = member.Read(m_pArchive, pszName, &lSize);
+        if (member.Failed() || (pConverted && s_lNrHandles == PC_STREAM_HANDLES))
+            return nullptr;
+        if (!pConverted)
             return m_pArchive->open(pszName, Access);
         SPcStreamHandle *pHandle = static_cast<SPcStreamHandle *>(calloc(1, sizeof(SPcStreamHandle)));
         uint8 *pData = static_cast<uint8 *>(malloc(lSize ? lSize : 1));
         if (!pHandle || !pData) {
             free(pHandle);
             free(pData);
-            return m_pArchive->open(pszName, Access);
+            return nullptr;
         }
         memcpy(pData, pConverted, lSize);
         PcDataReleaseMember(m_pArchive, pszName);

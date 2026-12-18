@@ -10,6 +10,13 @@ Three GitHub Actions workflows live in `.github/workflows/`. None of them has th
 
 **Python and host tests (`tests`).** `make helpers` installs the cached Python 3.12 environment with `rabbitizer`. The job runs `make test PYTHON=tools/third_party/venv/bin/python`, including the Lua API and type checks. Tests that require the game disc, extracted files or the EE GCC toolchain skip when those inputs are unavailable.
 
+**Native port.** The Linux job checks generated shaders, builds the game and
+runs `make port-test` with the build's Lua interpreter. Tests check the weak
+and strong definitions in compiled objects and the allocator references in
+Xbox and world helpers. The host build also compiles test drivers that need
+external game assets. A separate step checks patch application and override
+hashes. Weekly and manual runs add ASan and UBSan to selected host tests.
+
 ## Manual digest verification
 
 Choose **Actions → Validate → Run workflow** to include the `byte-match` job. `make setup` installs the pinned EE GCC compilers and their Docker runtime, and `make check-digests` compiles all 818 unit objects (the 813 units and 5 function-flag variants) and the 707 scene-script objects of the 14 levels with them. It then compares each object with `tools/config/compiled-digests.json`.
@@ -42,7 +49,9 @@ The tree was reformatted once on 24 November 2026. The pre-format commit compile
 
 ## On a tag: `release.yml`
 
-Pushing a tag that starts with `v` (`git tag v0.1.0 && git push origin v0.1.0`) starts six release jobs for Windows, Linux, macOS, the web, iOS and Android. Each job uses the tag as its package version. Runs on the same tag are serialized (`release-<ref>`, `cancel-in-progress: false`). After every build succeeds, the `publish` job downloads all artifacts, writes `SHA256SUMS` over them, and creates the GitHub release with generated notes; if the release already exists (for instance on a re-run after a partial publish), it uploads every asset with `gh release upload --clobber` instead.
+Before tagging, set the top-level `version` in `port/port.json` to the release number without the leading `v` so local builds show the same version as the release. Include the notes for players in `.github/releases/<tag>.md` in the tagged commit. For example, `v0.1.16` uses `.github/releases/v0.1.16.md`. Review the commits since the previous published release when writing the notes.
+
+Pushing a tag that starts with `v` runs `tools/port/check_release.py`. A mismatched launcher version or missing or empty notes file stops the release. A successful check starts six release jobs for Windows, Linux, macOS, the web, iOS and Android. Each job uses the tag as its package version. Runs on the same tag are serialized (`release-<ref>`, `cancel-in-progress: false`). After every build succeeds, the `publish` job downloads all artifacts, writes `SHA256SUMS` over them and creates the GitHub release using the tagged notes. For an existing release the job replaces assets with `gh release upload --clobber` and preserves the published text.
 
 | Asset | Contents |
 |---|---|
@@ -63,7 +72,7 @@ All desktop and mobile setups build the same FFmpeg 9.0.2 from source as static 
 Limits:
 
 - The macOS release runs on Apple silicon only. `OpenBloodMoney.app` is not signed with a Developer ID or notarized, so macOS blocks its first start after a download; the README in the archive says how to open it (Control-click, Open, or `xattr -dr com.apple.quarantine OpenBloodMoney.app`).
-- Android will not install an unsigned APK (it reports the package as invalid), so the Android job signs the APK with `apksigner` (`zipalign -P 16`, then the v3 scheme, which covers Android 11 and later). The key comes from four repository secrets: `OB_ANDROID_KEYSTORE_BASE64` (the keystore file, base64-encoded), `OB_ANDROID_KEYSTORE_PASSWORD`, `OB_ANDROID_KEY_ALIAS` and, when it differs from the keystore password, `OB_ANDROID_KEY_PASSWORD`. Without them the job fails rather than publish an APK that cannot be installed. Every release must be signed with the same key: Android installs an update only over an app signed with the same key, and a lost key means players have to uninstall (losing their settings) to install the next release. Keep a copy of the keystore and its passwords outside GitHub.
+- Android will not install an unsigned APK (it reports the package as invalid), so the Android job signs the APK with `apksigner` (`zipalign -P 16`, then the v3 scheme, which covers Android 11 and later). Gradle builds the unsigned APK before the runner writes the keystore. A separate signing step verifies the signature and checks both version fields. The version code reserves three digits each for minor and patch and one for the fourth component. The key comes from four repository secrets, `OB_ANDROID_KEYSTORE_BASE64` (the keystore file, base64-encoded), `OB_ANDROID_KEYSTORE_PASSWORD`, `OB_ANDROID_KEY_ALIAS` and, when it differs from the keystore password, `OB_ANDROID_KEY_PASSWORD`. Without them the job fails rather than publish an APK that cannot be installed. Every release must be signed with the same key: Android installs an update only over an app signed with the same key, and a lost key means players have to uninstall (losing their settings) to install the next release. Keep a copy of the keystore and its passwords outside GitHub.
 - The Windows executable is compiled and linked in CI, and each level's script data lies between its markers in it, but no runner starts it. Its game units are force-included with `port/engine/system/_sdl/mingwmemicmp.h`, which keeps MinGW's `memicmp(const void *, const void *, size_t)` out of them. With it in scope, a call to the game's `memicmp(..., int)` with an unsigned length is ambiguous.
 
 ## Documentation: `docs.yml`

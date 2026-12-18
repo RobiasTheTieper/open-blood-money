@@ -20,6 +20,7 @@ struct SDebugSaveState {
     char szScene[DEBUG_STATE_SCENE_SIZE];
     uint32 lFrame;
     uint64 lTime;
+    uint32 generation; // 0 reads legacy .control and .data files.
     uint32 lControlSize;
     uint32 lDataSize;
 };

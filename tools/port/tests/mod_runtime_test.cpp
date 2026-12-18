@@ -2,6 +2,9 @@
 // mod roots, user data and manifests and supplies the Lua assertions.
 #include "engine/mods/_sdl/modluastate.h"
 #include "engine/mods/_sdl/modhooks.h"
+#include "hitman3/gui/_sdl/saveinternal.h"
+#include "hitman3/levelcontrol/levellinking.h"
+#include "engine/system/actions_new.h"
 #include <stdio.h>
 
 static bool Run(const char *id, const char *path) {
@@ -26,12 +29,12 @@ static bool Exercise() {
     auto L = g_ModLua.L;
     if (!L || !Run("alpha", "before.lua"))
         return false;
-    char *saved = PortModSaveDataText();
-    if (!saved || !Run("alpha", "mutate.lua")) {
+    char *saved = nullptr;
+    if (!PortModSaveDataText(saved) || !saved || !Run("alpha", "mutate.lua")) {
         SDL_free(saved);
         return false;
     }
-    PortModOnGameLoading(2, saved, SDL_strlen(saved));
+    PortModOnGameLoading(2, ModJsonParse(saved, SDL_strlen(saved)));
     SDL_free(saved);
     ModLuaSaveFrame(false);
     if (!Run("alpha", "pending.lua"))
@@ -121,10 +124,27 @@ static bool Exercise() {
         return false;
     }
     ModRuntimeSceneUnload();
-    return Run("alpha", "unloaded.lua") && !lua_gettop(L);
+    if (!Run("alpha", "unloaded.lua") || lua_gettop(L))
+        return false;
+    // A fresh campaign with identical progression invalidates pending and live data.
+    static const char snapshot[] = "{\"alpha\":\"123\"}";
+    sProfileHeader header = {};
+    SaveStorage::BeginCampaign(header, 0, 0);
+    PortModOnGameLoading(2, ModJsonParse(snapshot, sizeof(snapshot) - 1));
+    SaveStorage::BeginCampaign(header, 0, 0);
+    ModLuaSaveFrame(true);
+    char *stale = nullptr;
+    bool ok = PortModSaveDataText(stale) && !stale;
+    SDL_free(stale);
+    return ok;
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !SDL_strcmp(argv[1], "--bindings")) {
+        for (auto *block = Action::ZStaticBinds::GetFirst(); block; block = block->GetNext())
+            printf("%s\n", block->GetBinds());
+        return 0;
+    }
     if (!SDL_Init(SDL_INIT_EVENTS))
         return 2;
     ModManagerInit(false);

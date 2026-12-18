@@ -20,7 +20,10 @@ The server runs on its own threads. `/`, `/log` and `/quit` answer from there, a
 
 In the launcher, `/status`, `/config`, `/memory` and `/trace` answer, and the in-game endpoints reply 409. The server keeps running across Quit to launcher and a new session.
 
-Every endpoint accepts GET or POST. Query values are URL-encoded; bodies are plain text. Replies are JSON with `"ok": true` or `"ok": false` and an `"error"`, except `/` (text) and `/screenshot` (PNG).
+Use POST for commands, screenshots and trace changes. GET is available for
+`/`, `/help`, `/status`, `/stats`, `/log`, `/config`, `/memory`, `/states` and
+`/trace` without arguments. Other GETs return 405. Query values are URL-encoded
+and bodies are plain text. Replies are JSON with `"ok": true` or `"ok": false` and an `"error"`, except `/` (text) and `/screenshot` (PNG).
 
 ## Endpoints
 
@@ -33,7 +36,7 @@ Every endpoint accepts GET or POST. Query values are URL-encoded; bodies are pla
 | `/memory` | The Lua heap by mod, the engine heap and its pool allocators, as [`obm.dev.memory()`](../../modding/api.md#obmdev). |
 | `/trace` | The `OPENBLOOD_TRACE_*` logs that switch while the game runs, with their values. `name=<trace>` switches one on, `value=<level>` gives it a level and `value=off` switches it off: `/trace?name=modern`, `/trace?name=fog&value=30`. |
 | `/lua` | Runs the body in the F12 console's Lua environment, with the whole `obm` API and [`obm.dev`](../../modding/api.md#obmdev). It runs as an expression when it is one (`obm.player.get_health()`), otherwise as statements (`local p = obm.world.player() return obm.world.get_pos(p.ref)`). Globals persist between calls. The body runs as a task, so `obm.dev.wait(n)` and `obm.dev.step(n)` hold it across frames and the reply comes when it returns; a task still running at the timeout is cancelled. `results` holds the returned values; tables become JSON, and userdata and functions their `tostring`. An error replies 400 with the message and traceback. |
-| `/screenshot` | The last presented frame of the game's picture as a PNG, without the overlay. `path=<file>` writes the PNG there and replies with JSON instead. |
+| `/screenshot` | The last presented frame of the game's picture as a PNG, without the overlay. `path=<file>` saves a PNG under `debugserver/` in the user directory and returns JSON. Use a simple filename ending in `.png`, up to 128 characters, with letters, digits, dots, underscores or hyphens. |
 | `/input` | Adds the body's lines to the input script ([Test hooks](debug-ui.md#test-hooks)): `FROM TO NAME [VALUE [PERIOD PULSE]]`, with FROM and TO counted from the current tick. `0 5 cross` presses Cross for five ticks from now. `clear=1` drops lines that are still queued. The script holds 128 lines; lines that have finished are dropped to make room. |
 | `/pause` | Holds the game at the start of its next frame. The window stays open and responsive, and every other endpoint keeps working, so a paused game can be inspected with `/lua` and `/screenshot`. |
 | `/resume` | Runs freely again. |
@@ -88,9 +91,9 @@ curl -s -X POST localhost:7878/pause
 curl -s -X POST localhost:7878/input --data '0 30 lefty -1'
 curl -s -X POST localhost:7878/step?frames=30
 curl -s -X POST localhost:7878/lua --data 'obm.dev.press("cross") obm.dev.wait(10) return obm.dev.screenshot()'
-curl -s -o shot.png localhost:7878/screenshot
+curl -s -X POST -o shot.png localhost:7878/screenshot
 curl -s 'localhost:7878/log?tail=50&contains=mod:'
-curl -s 'localhost:7878/trace?name=script_runs'
+curl -s -X POST 'localhost:7878/trace?name=script_runs'
 curl -s localhost:7878/memory
 curl -s -X POST localhost:7878/quit
 ```

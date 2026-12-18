@@ -44,7 +44,13 @@
      }
 --- a/engine/eventsbase/cutsequence.cpp
 +++ b/engine/eventsbase/cutsequence.cpp
-@@ -221,7 +221,7 @@
+@@ -1,4 +1,5 @@
+ #include "engine/geomsextend/zfactoryproducer.h"
++#include "engine/geomsbase/bloodeffects.h"
+ #include "engine/eventsbase/cutsequence.h"
+ #include "engine/eventsbase/cutsequence2.h"
+ #include "engine/geomsbase/zlist.h"
+@@ -221,7 +222,7 @@
          pSequence->Start = false;
          pSequence->Stop = false;
      }
@@ -53,7 +59,16 @@
      Action::instance->AddBindings(CutSequenceActionMap);
  }
  
-@@ -1722,3 +1722,7 @@
+@@ -386,7 +387,7 @@
+         for (rSequenceObject = RefTab->RunNxtRef(&RRun); RRun._RunPtr; rSequenceObject = RefTab->RunNxtRef(&RRun)) {
+             ZBaseGeom *pBaseGeom = ZGeomBuffer::m_Instance->GeomRefToBasePtr(rSequenceObject);
+             if (pBaseGeom && !stricmpend(pBaseGeom->Name(), name)) {
+-                if (!g_pSysInterface->m_bWantBlood && pBaseGeom->GetGeom()->FindEvent("CutSeqBlood"))
++                if (!BloodEffectsVisible() && pBaseGeom->GetGeom()->FindEvent("CutSeqBlood"))
+                     return 0;
+                 REF rHideGeom = SearchInHideList(rSequenceObject);
+                 ZBaseGeom *pHideGeom = ZGeomBuffer::m_Instance->GeomRefToBasePtr(rHideGeom);
+@@ -1722,3 +1723,7 @@
  const ZPropertyInfo &ZCutSeqBlood::GetProperties() const {
      return Info;
  }
@@ -496,7 +511,15 @@
  
 --- a/engine/eventsbase/zprojectile.cpp
 +++ b/engine/eventsbase/zprojectile.cpp
-@@ -21,6 +21,7 @@
+@@ -9,6 +9,7 @@
+ }
+ 
+ #include "engine/system/_ps2/dot.h"
++#include "engine/geomsbase/bloodeffects.h"
+ #include "engine/system/debugbreak.h"
+ #include "engine/geomsextend/zfactoryproducer.h"
+ #include "engine/eventsbase/zprojectile.h"
+@@ -21,6 +22,7 @@
  #include "engine/enginedata/gamestats.h"
  #include "engine/geomsbase/zprojectmarks.h"
  #include "engine/eventsbase/coli.h"
@@ -504,7 +527,7 @@
  #include "engine/enginedata/enginedatabase.h"
  #include "engine/system/sysinterface.h"
  #include "engine/serializerlib/serializerstream.h"
-@@ -191,7 +192,7 @@
+@@ -191,7 +193,7 @@
      vset(p0, 0.0f, 0.0f, 0.0f);
      m_pBaseGeom->GetRootPoint(p0);
      vsub(vDirection, vTarget, p0);
@@ -513,18 +536,30 @@
      vnorm(vDirection);
      vneg(vDirection);
      createmat(m0, vDirection, 0);
-@@ -257,7 +258,9 @@
+@@ -256,8 +258,12 @@
+     }
      if (pHoleGeom && pHoleGeom->PrimHandle()) {
          ZGEOM *pColiGeom = ref_cast<ZGEOM>(pColi->ColiRef);
++        if (!pColiGeom)
++            return;
          if (IsGeomType<ZLNKOBJ>(pColiGeom)) {
 -            pHoleGeom->GetObjectId();
-+            if (g_pSysInterface->m_bWantBlood && pColi->m_BoneId < 256)
++            if (pColi->m_BoneId < 256 && BloodEffectsVisible() && static_cast<ZLNKOBJ *>(pColiGeom)->WantBloodOnHit())
 +                IDraw::Instance().AddBoneMark(pColiGeom->m_pBaseGeom, pColi->cp, pColi->ln, fHoleSize,
 +                    pColi->m_BoneId, pHoleGeom->PrimHandle());
          } else {
              pBulletMarks->CreateBulletMark(pColi, pHoleGeom->PrimHandle(), fHoleSize, 0.0f);
          }
-@@ -609,6 +612,9 @@
+@@ -293,7 +299,7 @@
+             pSound->ChangeCon(0, SOUNDCON_Bit2);
+     }
+     CreateBulletMark(pColi, MaterialDescID, MaterialAmmoTypeEnum);
+-    if (!g_pSysInterface->m_bWantBlood && IsGeomType<ZLNKOBJ>(pHitGeom))
++    if (IsGeomType<ZLNKOBJ>(pHitGeom) && !BloodEffectsVisible())
+         return;
+     if (IsGeomType<ZActor>(pHitGeom) || IsGeomType<ZPlayer>(pHitGeom)) {
+         float bloodLeft = 1.0f;
+@@ -609,6 +615,9 @@
      if (pCrowd) {
          if (m_bOwnerIsPlayer || 0.6f < g_pSysInterface->FRand(0, 0)) {
              if (pCrowd->ChkLineColi(m_pColi, true)) {

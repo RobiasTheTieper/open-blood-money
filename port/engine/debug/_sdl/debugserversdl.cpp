@@ -80,7 +80,12 @@ struct SDebugRequest {
 static debug_socket_t s_ListenSocket = DEBUG_INVALID_SOCKET;
 static SDL_Thread *s_pAcceptThread;
 static SDL_AtomicInt s_Running;
-static SDL_AtomicInt s_Connections;
+struct Connection {
+    SDL_Thread *thread;
+    debug_socket_t socket;
+    SDL_AtomicInt done;
+};
+static Connection s_Clients[DEBUG_SERVER_MAX_CONNECTIONS];
 static SDL_Mutex *s_pLock;
 static SDL_Condition *s_pDone;
 static SDebugRequest *s_apQueue[DEBUG_SERVER_MAX_CONNECTIONS];
@@ -94,7 +99,7 @@ static bool s_bFrameReleased;
 static bool s_bFreezeAi;
 
 static const char s_szHelp[] =
-    "Open Blood Money debug server. Every endpoint takes GET or POST; query values\n"
+    "Open Blood Money debug server. Use POST for commands, GET for queries, query values\n"
     "are URL-encoded and bodies are plain text. Replies are JSON unless noted.\n"
     "\n"
     "Any time:\n"
@@ -616,19 +621,27 @@ static void ServeMcp(SDebugRequest *pReq)
 
 static int SDLCALL ConnectionThread(void *pData)
 {
-    const debug_socket_t Sock = static_cast<debug_socket_t>(reinterpret_cast<uintptr_t>(pData));
+    Connection *client = static_cast<Connection *>(pData);
+    const debug_socket_t Sock = client->socket;
     SDebugRequest Req;
     SDL_zero(Req);
     const bool bRead = ReadRequest(Sock, &Req);
-    if (bRead && PathIs(&Req, "/mcp"))
+    const bool query = PathIs(&Req, "/") || PathIs(&Req, "/help") || PathIs(&Req, "/log") ||
+        PathIs(&Req, "/status") || PathIs(&Req, "/stats") || PathIs(&Req, "/config") ||
+        PathIs(&Req, "/memory") || PathIs(&Req, "/states") || (PathIs(&Req, "/trace") && !Req.szQuery[0]);
+    if (bRead && SDL_strcmp(Req.szMethod, "POST") && (!query || SDL_strcmp(Req.szMethod, "GET")))
+        RespondError(&Req, 405, "use POST for commands");
+    else if (bRead && PathIs(&Req, "/mcp"))
         ServeMcp(&Req);
     else if (bRead && !ServeOffThread(&Req))
         RunOnMainThread(&Req);
     WriteResponse(Sock, &Req);
-    CloseSocket(Sock);
     SDL_free(Req.pBody);
     SDL_free(Req.pResponse);
-    SDL_AddAtomicInt(&s_Connections, -1);
+    SDL_LockMutex(s_pLock);
+    CloseSocket(Sock);
+    SDL_SetAtomicInt(&client->done, 1);
+    SDL_UnlockMutex(s_pLock);
     return 0;
 }
 
@@ -646,19 +659,25 @@ static int SDLCALL AcceptThread(void *)
         const debug_socket_t Sock = accept(s_ListenSocket, 0, 0);
         if (Sock == DEBUG_INVALID_SOCKET)
             continue;
-        if (SDL_AddAtomicInt(&s_Connections, 1) >= DEBUG_SERVER_MAX_CONNECTIONS) {
-            SDL_AddAtomicInt(&s_Connections, -1);
+        Connection *client = nullptr;
+        for (auto &slot : s_Clients) {
+            if (slot.thread && !SDL_GetAtomicInt(&slot.done))
+                continue;
+            if (slot.thread)
+                SDL_WaitThread(slot.thread, nullptr);
+            client = &slot;
+            break;
+        }
+        if (!client) {
             CloseSocket(Sock);
             continue;
         }
         PrepareSocket(Sock);
-        SDL_Thread *pThread = SDL_CreateThread(ConnectionThread, "debugserver", reinterpret_cast<void *>(static_cast<uintptr_t>(Sock)));
-        if (!pThread) {
-            SDL_AddAtomicInt(&s_Connections, -1);
+        client->socket = Sock;
+        SDL_SetAtomicInt(&client->done, 0);
+        client->thread = SDL_CreateThread(ConnectionThread, "debugserver", client);
+        if (!client->thread)
             CloseSocket(Sock);
-            continue;
-        }
-        SDL_DetachThread(pThread);
     }
     return 0;
 }
@@ -748,11 +767,19 @@ static void RespondLua(SDebugRequest *pReq)
 bool DebugServerSaveScreenshot(const char *pszPath, char *pszWritten, size_t lWrittenSize)
 {
     char szPath[USER_FILE_MAX_PATH];
-    if (pszPath && pszPath[0])
-        SDL_strlcpy(szPath, pszPath, sizeof(szPath));
-    else
-        UserFilePath("debugserver/screenshot.png", szPath);
-    UserFileMakeParent(szPath);
+    const char *name = pszPath && *pszPath ? pszPath : "screenshot.png";
+    const size_t length = SDL_strlen(name);
+    if (length <= 4 || length > 128 || SDL_strcasecmp(name + length - 4, ".png"))
+        return false;
+    for (const char *p = name; *p; ++p) {
+        if (!SDL_isalnum(*p) && *p != '-' && *p != '_' && *p != '.')
+            return false;
+    }
+    char relative[160];
+    SDL_snprintf(relative, sizeof(relative), "debugserver/%s", name);
+    UserFilePath(relative, szPath);
+    if (!UserFileMakeParent(szPath))
+        return false;
     SDL_strlcpy(pszWritten, szPath, lWrittenSize);
     return RenderSavePictureSDL(szPath);
 }
@@ -1085,6 +1112,11 @@ bool DebugServerStart()
         s_pLock = SDL_CreateMutex();
     if (!s_pDone)
         s_pDone = SDL_CreateCondition();
+    if (!s_pLock || !s_pDone) {
+        CloseSocket(s_ListenSocket);
+        s_ListenSocket = DEBUG_INVALID_SOCKET;
+        return false;
+    }
     SDL_SetAtomicInt(&s_Running, 1);
     s_pAcceptThread = SDL_CreateThread(AcceptThread, "debugserver-accept", 0);
     if (!s_pAcceptThread) {
@@ -1118,7 +1150,23 @@ void DebugServerStop()
     }
     s_lWaitingCount = 0;
     SDL_BroadcastCondition(s_pDone);
+    // Interrupt blocked reads and writes while the socket still belongs to
+    // this worker. Join outside the lock so it can finish closing the socket.
+    for (auto &client : s_Clients) {
+        if (client.thread && !SDL_GetAtomicInt(&client.done)) {
+#if defined(_WIN32)
+            shutdown(client.socket, SD_BOTH);
+#else
+            shutdown(client.socket, SHUT_RDWR);
+#endif
+        }
+    }
     SDL_UnlockMutex(s_pLock);
+    for (auto &client : s_Clients) {
+        if (client.thread)
+            SDL_WaitThread(client.thread, nullptr);
+        client.thread = nullptr;
+    }
 }
 
 bool DebugServerHoldFrame()

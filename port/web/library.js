@@ -2,9 +2,10 @@ addToLibrary({
   $ObmWeb: {
     files: new Map(),
     filePath: (file) => '/web/' + file.name.replace(/[\/\\]/g, '_'),
-    register(file) {
-      FS.mkdirTree('/web');
-      const path = ObmWeb.filePath(file);
+    register(file, imported = false) {
+      const dir = imported ? '/web/imports' : '/web';
+      FS.mkdirTree(dir);
+      const path = imported ? dir + '/' + ObmWeb.filePath(file).slice(5) : ObmWeb.filePath(file);
       try { FS.unlink(path); } catch (e) {}
       FS.writeFile(path, new Uint8Array(0));
       const node = FS.lookupPath(path).node;
@@ -144,7 +145,7 @@ addToLibrary({
       if (settled)
         return;
       settled = true;
-      const pointer = file ? stringToNewUTF8(ObmWeb.register(file)) : 0;
+      const pointer = file ? stringToNewUTF8(ObmWeb.register(file, true)) : 0;
       _ObmWebPickDone(pointer);
       if (pointer)
         _free(pointer);
@@ -191,7 +192,7 @@ addToLibrary({
       return -1;
     try {
       const bytes = new Uint8Array(await file.slice(offset, offset + size).arrayBuffer());
-      HEAPU8.set(bytes, destination);
+      HEAPU8.set(bytes, destination >>> 0);
       return bytes.length;
     } catch (error) {
       // The file may have moved or been modified since the user picked it.

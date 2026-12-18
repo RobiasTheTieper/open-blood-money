@@ -62,6 +62,7 @@ struct STextureUploadSDL {
 struct STextureUploadsSDL {
     STextureUploadSDL Pending[TEXTURE_MAX_UPLOADS];
     uint32 lNrPending;
+    uint32 lPendingBytes;
     // One staging buffer for all of a frame's uploads, cycled each frame:
     // a transfer buffer made for each texture cost as much as decoding a
     // small one.
@@ -81,9 +82,9 @@ uint8 *TextureDecodeLevels(const ZTextureSDL *pTexture, STextureImageSDL *pImage
 // decoding (so the cache leaves it out).
 bool TextureDrawnAsDxt(SDL_GPUDevice *pDevice, const ZTextureSDL *pTexture);
 void TextureRelease(SDL_GPUDevice *pDevice, ZTextureSDL *pTexture);
-// Before the frame's copy pass: copies the pending uploads' pixels into the
-// staging buffer and frees them.
-void TexturePrepareUploads(SDrawListSDL *pList);
+// Keep CPU data until TextureUploadPending records the copies. Staging
+// failures skip this submission and leave the queue available for retry.
+bool TexturePrepareUploads(SDrawListSDL *pList);
 void TextureUploadPending(SDrawListSDL *pList, SDL_GPUCopyPass *pCopy);
 // Frees what a draw list's uploads hold, when the list is freed.
 void TextureUploadsFree(SDL_GPUDevice *pDevice, STextureUploadsSDL *pUploads);

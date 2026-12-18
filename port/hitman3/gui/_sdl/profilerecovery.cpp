@@ -23,11 +23,11 @@ void AddMissingSaveEntries(SModJson *pRoot)
     if (!ModJsonGet(pRoot, "saves")) {
         SModJson *pSaves = ModJsonNewArray();
         for (int32 i = 0; i < OBM_SAVE_SLOTS; i++)
-            ModJsonArrayPush(pSaves, ModJsonNewNull());
-        ModJsonObjectSet(pRoot, "saves", pSaves);
+            SavePush(pSaves, ModJsonNewNull());
+        SaveSet(pRoot, "saves", pSaves);
     }
     if (!ModJsonGet(pRoot, "quicksave"))
-        ModJsonObjectSet(pRoot, "quicksave", ModJsonNewNull());
+        SaveSet(pRoot, "quicksave", ModJsonNewNull());
 }
 
 SModJson *NewEmptyProfileDoc()
@@ -39,7 +39,7 @@ SModJson *NewEmptyProfileDoc()
     return pRoot;
 }
 
-static SModJson *LoadProfileDocFromFile(const char *pszPath, bool *missing, bool forUpdate)
+static SModJson *LoadProfileDocFromFile(const char *pszPath, bool *missing, bool forUpdate, bool *unavailable)
 {
     SModJson *pRoot;
 #if defined(SDL_PLATFORM_IOS)
@@ -53,7 +53,22 @@ static SModJson *LoadProfileDocFromFile(const char *pszPath, bool *missing, bool
     {
         if (missing)
             *missing = !SDL_GetPathInfo(pszPath, 0);
-        pRoot = ModJsonLoadFile(pszPath, OBM_PROFILE_MAX_FILE_SIZE);
+        SDL_PathInfo info;
+        if (!SDL_GetPathInfo(pszPath, &info))
+            return nullptr;
+        if (info.type != SDL_PATHTYPE_FILE || info.size > OBM_PROFILE_MAX_FILE_SIZE) {
+            *unavailable = true;
+            return nullptr;
+        }
+        size_t size = 0;
+        char *bytes = static_cast<char *>(SDL_LoadFile(pszPath, &size));
+        if (!bytes || size != info.size) {
+            SDL_free(bytes);
+            *unavailable = true;
+            return nullptr;
+        }
+        pRoot = ModJsonParse(bytes, size);
+        SDL_free(bytes);
     }
     if (pRoot && pRoot->eType == MOD_JSON_OBJECT) {
         IdentifyLegacyCampaign(pRoot);
@@ -79,7 +94,12 @@ static SModJson *SelectDocument(const char *path, bool forUpdate, bool *missing,
             return nullptr;
         bool fileMissing = false;
         const char *candidate = attempt ? backup : path;
-        SModJson *doc = LoadProfileDocFromFile(candidate, &fileMissing, forUpdate && !attempt);
+        bool unavailable = false;
+        SModJson *doc = LoadProfileDocFromFile(candidate, &fileMissing, forUpdate && !attempt, &unavailable);
+        if (forUpdate && unavailable) {
+            SDL_Log("save: refusing to replace unreadable profile %s", candidate);
+            return nullptr;
+        }
         int32 version = 0;
         if (forUpdate && doc && IsProfileSchemaTooNew(doc, &version)) {
             SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "save: refusing to overwrite %s (unsupported schema_version %d)", candidate, version);
@@ -131,9 +151,18 @@ SModJson *LoadProfileHeaderWithBackup(const char *path, sProfileHeader *header, 
     return doc;
 }
 
-SModJson *LoadOrCreateProfileDoc(const char *path, bool *recovered)
+SModJson *LoadOrCreateProfileDoc(const char *path, const char *owner, bool *recovered)
 {
-    return SelectDocument(path, true, nullptr, recovered);
+    SModJson *doc = SelectDocument(path, true, nullptr, recovered);
+    if (doc && HasProfileHeader(doc)) {
+        const bool standalone = !owner || !*owner;
+        if (standalone != QuickSaveOnly(doc) || (!standalone && !ProfileNamesCollide(owner, ModJsonString(doc, "profile_name", "")))) {
+            SDL_Log("save: refusing to replace another profile at %s", path);
+            ModJsonFree(doc);
+            return nullptr;
+        }
+    }
+    return doc;
 }
 
 bool WriteJsonAtomic(const char *pszPath, const SModJson *pRoot, bool bBackupExisting)

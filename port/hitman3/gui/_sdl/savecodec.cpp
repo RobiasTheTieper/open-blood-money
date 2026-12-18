@@ -1,6 +1,7 @@
 #include "hitman3/gui/_sdl/saveinternal.h"
 #include "hitman3/gui/_sdl/savestreamsdl.h"
 #include "engine/mods/_sdl/modhooks.h"
+#include "engine/serializerlib/crcstream.h"
 #include <zlib.h>
 
 namespace SaveStorage {
@@ -173,22 +174,20 @@ static uint8 *DecompressFromBase64(const char *pszB64, size_t lExpectedSize, siz
 
 static void WriteModData(SModJson *pEntry)
 {
-    char *pszText = PortModSaveDataText();
+    char *pszText = nullptr;
+    if (!PortModSaveDataText(pszText)) {
+        pEntry->bIncomplete = true;
+        return;
+    }
     char *pszB64 = pszText ? CompressToBase64(pszText, SDL_strlen(pszText)) : 0;
+    if (pszText && !pszB64)
+        pEntry->bIncomplete = true;
     if (pszB64) {
-        ModJsonObjectSet(pEntry, "mod_data_size", ModJsonNewNumber(static_cast<double>(SDL_strlen(pszText))));
-        ModJsonObjectSet(pEntry, "mod_data_zlib_b64", ModJsonNewString(pszB64));
+        SaveSet(pEntry, "mod_data_size", ModJsonNewNumber(static_cast<double>(SDL_strlen(pszText))));
+        SaveSet(pEntry, "mod_data_zlib_b64", ModJsonNewString(pszB64));
     }
     SDL_free(pszB64);
     SDL_free(pszText);
-}
-
-static void ReadModData(const SModJson *pEntry, int32 lSlot)
-{
-    size_t lSize = 0;
-    uint8 *pText = DecompressFromBase64(ModJsonString(pEntry, "mod_data_zlib_b64", ""), JsonReadU32(pEntry, "mod_data_size", 0), &lSize);
-    PortModOnGameLoading(lSlot, reinterpret_cast<const char *>(pText), lSize);
-    SDL_free(pText);
 }
 
 SModJson *EncodeSaveStreams(const void *control, size_t controlSize, const void *data, size_t dataSize)
@@ -198,28 +197,98 @@ SModJson *EncodeSaveStreams(const void *control, size_t controlSize, const void 
     SModJson *entry = ctrl && body ? ModJsonNewObject() : nullptr;
     if (entry) {
         WriteModData(entry);
-        ModJsonObjectSet(entry, "control_size", ModJsonNewNumber(static_cast<double>(controlSize)));
-        ModJsonObjectSet(entry, "data_size", ModJsonNewNumber(static_cast<double>(dataSize)));
-        ModJsonObjectSet(entry, "control_zlib_b64", ModJsonNewString(ctrl));
-        ModJsonObjectSet(entry, "data_zlib_b64", ModJsonNewString(body));
+        SaveSet(entry, "control_size", ModJsonNewNumber(static_cast<double>(controlSize)));
+        SaveSet(entry, "data_size", ModJsonNewNumber(static_cast<double>(dataSize)));
+        SaveSet(entry, "control_zlib_b64", ModJsonNewString(ctrl));
+        SaveSet(entry, "data_zlib_b64", ModJsonNewString(body));
     }
     SDL_free(ctrl);
     SDL_free(body);
     return entry;
 }
 
-IInputStream *DecodeSaveStream(const SModJson *pEntry, bool bData, int32 lEntrySlot)
+// Own the decoded bytes outside the game heap across NukeAndRestart.
+// The two streams must come from the same document even if the file changes.
+struct PendingSave {
+    uint8 *bytes[2];
+    size_t sizes[2];
+    SModJson *mods;
+    int32 slot;
+};
+static PendingSave s_Pending;
+
+void ClearSaveStreams()
 {
-    uint8 *pBytes = 0;
-    size_t lSize = 0;
-    if (pEntry && pEntry->eType == MOD_JSON_OBJECT) {
-        const char *pszB64 = ModJsonString(pEntry, bData ? "data_zlib_b64" : "control_zlib_b64", "");
-        const size_t lExpected = static_cast<size_t>(JsonReadU32(pEntry, bData ? "data_size" : "control_size", 0));
-        pBytes = DecompressFromBase64(pszB64, lExpected, &lSize);
+    SDL_free(s_Pending.bytes[0]);
+    SDL_free(s_Pending.bytes[1]);
+    ModJsonFree(s_Pending.mods);
+    SDL_zero(s_Pending);
+}
+
+static bool ValidBlocks(const uint8 *bytes, size_t size)
+{
+    const size_t payload = SCRCBlock::CRC_DATA_SIZE;
+    const size_t block = payload + 2 * sizeof(uint32);
+    if (!bytes || !size || size % block)
+        return false;
+    while (size) {
+        uint32 expected, used;
+        SDL_memcpy(&expected, bytes, sizeof(expected));
+        SDL_memcpy(&used, bytes + block - sizeof(used), sizeof(used));
+        if (used > payload || (used < payload) != (size == block) ||
+            crc32(0, bytes + sizeof(expected), block - sizeof(expected)) != expected)
+            return false;
+        bytes += block;
+        size -= block;
     }
-    if (!bData && pBytes)
-        ReadModData(pEntry, lEntrySlot);
-    return new ZMemInputStream(pBytes, lSize);
+    return true;
+}
+
+bool PrepareSaveStreams(const SModJson *entry, int32 slot)
+{
+    ClearSaveStreams();
+    const size_t control = JsonReadU32(entry, "control_size", 0);
+    const size_t data = JsonReadU32(entry, "data_size", 0);
+    if (!SaveStreamsFitLoadBuffers(control, data))
+        return false;
+    s_Pending.slot = slot;
+    for (int i = 0; i < 2; ++i) {
+        const char *encoded = ModJsonString(entry, i ? "data_zlib_b64" : "control_zlib_b64", "");
+        s_Pending.bytes[i] = DecompressFromBase64(encoded, i ? data : control, &s_Pending.sizes[i]);
+        if (!ValidBlocks(s_Pending.bytes[i], s_Pending.sizes[i])) {
+            ClearSaveStreams();
+            return false;
+        }
+    }
+    if (ModJsonGet(entry, "mod_data_size") || ModJsonGet(entry, "mod_data_zlib_b64")) {
+        size_t size = 0;
+        char *text = reinterpret_cast<char *>(DecompressFromBase64(ModJsonString(entry, "mod_data_zlib_b64", ""),
+            JsonReadU32(entry, "mod_data_size", 0), &size));
+        SModJson *mods = text ? ModJsonParse(text, size) : nullptr;
+        SDL_free(text);
+        s_Pending.mods = mods;
+        bool valid = mods && mods->eType == MOD_JSON_OBJECT;
+        for (uint32 i = 0; valid && i < mods->lCount; ++i)
+            valid = mods->pMembers[i].pValue->eType == MOD_JSON_STRING;
+        if (!valid) {
+            ClearSaveStreams();
+            return false;
+        }
+    }
+    return true;
+}
+
+IInputStream *TakeSaveStream(int32 slot, bool data)
+{
+    uint8 *bytes = s_Pending.bytes[data];
+    if (!bytes || slot != s_Pending.slot)
+        return nullptr;
+    s_Pending.bytes[data] = nullptr;
+    if (!data) {
+        PortModOnGameLoading(slot, s_Pending.mods);
+        s_Pending.mods = nullptr;
+    }
+    return new ZMemInputStream(bytes, s_Pending.sizes[data]);
 }
 
 } // namespace SaveStorage

@@ -13,6 +13,7 @@
 #include "engine/mods/_sdl/modjson.h"
 #include "engine/mods/_sdl/modmanager.h"
 #include "engine/mods/_sdl/modzip.h"
+#include "engine/rendervideo/_sdl/pssaudio.h"
 #include "engine/system/_sdl/disc.h"
 #include "engine/system/_sdl/pczip.h"
 #include "engine/system/_sdl/portbytes.h"
@@ -1495,6 +1496,19 @@ static void TestDefaultControls() {
 }
 
 int main(int argc, char **argv) {
+    uint8_t packet[24] = { 'S', 'S', 'h', 'd', 16 };
+    for (int n = 4; n < 24; ++n)
+        CHECK(PssAudioHeaderSize(packet, n) == -1);
+    CHECK(PssAudioHeaderSize(packet, 24) == 24);
+    packet[4] = 15;
+    CHECK(PssAudioHeaderSize(packet, 24) == -1);
+    SDL_memset(packet + 4, 0xff, 4);
+    CHECK(PssAudioHeaderSize(packet, 24) == -1);
+    packet[2] = 'b';
+    CHECK(PssAudioHeaderSize(packet, 8) == 8);
+    CHECK(PssAudioHeaderSize(packet, 7) == -1);
+    CHECK(PssAudioHeaderSize(packet + 4, 8) == 0);
+
     if (argc > 1) {
         SDL_strlcpy(s_szScratch, argv[1], sizeof(s_szScratch));
     } else {

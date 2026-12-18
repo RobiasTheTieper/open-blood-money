@@ -1166,11 +1166,11 @@ static SDL_GPUGraphicsPipeline *FindPipeline(SDrawListSDL *pList, const SDrawSta
     return pPipeline;
 }
 
-static void Upload(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
+static bool Upload(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
 {
     TextureStreamCollect(pList);
     if (!pList->lNrVertices && !pList->lNrIndices && !pList->pTextureUploads->lNrPending && !pList->pBufferUploads->lNrPending)
-        return;
+        return true;
     SDL_GPUDevice *pDevice = pList->pGpu->pDevice;
     uint32 lVertexBytes = pList->lNrVertices * sizeof(SDrawVertexSDL);
     uint32 lIndexBytes = pList->lNrIndices * sizeof(uint32);
@@ -1183,16 +1183,17 @@ static void Upload(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
                 SDL_memcpy(pMapped + lVertexBytes, pList->pIndices, lIndexBytes);
             SDL_UnmapGPUTransferBuffer(pDevice, pList->pTransfer);
         } else {
-            lVertexBytes = 0;
-            lIndexBytes = 0;
+            return false;
         }
     }
     g_DebugPresent.lTextureUploads = pList->pTextureUploads->lNrPending;
     g_DebugPresent.lMeshUploads = pList->pBufferUploads->lNrPending;
     uint64 lT0 = SDL_GetPerformanceCounter();
-    MeshPreparePending(pList);
-    TexturePrepareUploads(pList);
+    if (!MeshPreparePending(pList) || !TexturePrepareUploads(pList))
+        return false;
     SDL_GPUCopyPass *pCopy = SDL_BeginGPUCopyPass(pCommands);
+    if (!pCopy)
+        return false;
     TextureUploadPending(pList, pCopy);
     uint64 lT1 = SDL_GetPerformanceCounter();
     MeshUploadPending(pList, pCopy);
@@ -1217,6 +1218,7 @@ static void Upload(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
         SDL_UploadToGPUBuffer(pCopy, &Source, &Destination, true);
     }
     SDL_EndGPUCopyPass(pCopy);
+    return true;
 }
 
 // On Apple GPUs the scene can stay in tile memory through the PC static
@@ -1406,7 +1408,10 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
     g_DebugPresent.lTextureUploads = 0;
     g_DebugPresent.lMeshUploads = 0;
     g_DebugPresent.lPassRuns = 0;
-    Upload(pList, pCommands);
+    // Cached handles may still be awaiting their first upload. Retain the
+    // CPU payloads for retry and never submit draws using stale buffer data.
+    if (!Upload(pList, pCommands))
+        return;
     const uint64 lCallsStart = SDL_GetPerformanceCounter();
     g_DebugPresent.lUpload = lCallsStart - lUploadStart;
     SDL_GPUTexture *const pRecordedPicture = pList->pGpu->pColorTarget;

@@ -41,6 +41,14 @@ async function test() {
   library.obm_web_finish_game_pick(1);
   assert.equal(ObmWeb.files.get('/web/PC.zip'), zip);
 
+  library.obm_web_pick_file('.zip');
+  const imported = { name: 'PC.zip', size: 77, lastModified: 2 };
+  input.files = [imported];
+  input.change();
+  assert.equal(picks.pop(), '/web/imports/PC.zip');
+  assert.equal(ObmWeb.files.get('/web/PC.zip'), zip);
+  assert.equal(nodes.get('/web/PC.zip').usedBytes, zip.size);
+
   const offset = 2 ** 32 + 123;
   const iso = {
     name: 'Game.ISO', size: 7 * 2 ** 30, lastModified: 2,

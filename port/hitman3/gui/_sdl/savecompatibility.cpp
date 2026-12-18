@@ -9,6 +9,7 @@ namespace SaveStorage {
 static uint32 s_lSessionProfileCRC;
 static uint64 s_lSessionProfileFileTime;
 static char s_szCampaignKey[160];
+static uint64 s_Session;
 
 // A slot belongs to a profile, difficulty and campaign starting point. Only
 // stable progression fields belong in its key: save counts, options and the
@@ -23,6 +24,7 @@ static void CampaignKey(const sProfileHeader &profile, char (&key)[160])
 
 void BeginCampaign(const sProfileHeader &profile, uint32 crc, uint64 fileTime)
 {
+    ++s_Session;
     CampaignKey(profile, s_szCampaignKey);
     s_lSessionProfileCRC = crc;
     s_lSessionProfileFileTime = fileTime;
@@ -51,8 +53,8 @@ void IdentifyLegacyCampaign(SModJson *doc)
         return;
     char key[160];
     CampaignKey(stored, key);
-    ModJsonObjectSet(doc, "legacy_campaign_key", ModJsonNewString(key));
-    ModJsonObjectSet(doc, "legacy_profile_crc", ModJsonNewNumber(JsonReadU32(latest, "profile_crc", 0)));
+    SaveSet(doc, "legacy_campaign_key", ModJsonNewString(key));
+    SaveSet(doc, "legacy_profile_crc", ModJsonNewNumber(JsonReadU32(latest, "profile_crc", 0)));
 }
 
 bool SlotEntryValid(const SModJson *pSlot)
@@ -83,15 +85,15 @@ static bool SlotMatchesCampaign(const SModJson *slot, const SModJson *profileDoc
 
 void WriteSaveIdentity(SModJson *entry, int32 number, const char *name, uint64 fileTime)
 {
-    ModJsonObjectSet(entry, "file_time", JsonNewU64Dec(fileTime));
-    ModJsonObjectSet(entry, "campaign_key", ModJsonNewString(s_szCampaignKey));
-    ModJsonObjectSet(entry, "profile_crc", ModJsonNewNumber(static_cast<double>(s_lSessionProfileCRC)));
-    ModJsonObjectSet(entry, "profile_file_time", JsonNewU64Dec(s_lSessionProfileFileTime));
-    ModJsonObjectSet(entry, "level", ModJsonNewNumber(number));
-    ModJsonObjectSet(entry, "level_name", ModJsonNewString(name ? name : ""));
+    SaveSet(entry, "file_time", JsonNewU64Dec(fileTime));
+    SaveSet(entry, "campaign_key", ModJsonNewString(s_szCampaignKey));
+    SaveSet(entry, "profile_crc", ModJsonNewNumber(static_cast<double>(s_lSessionProfileCRC)));
+    SaveSet(entry, "profile_file_time", JsonNewU64Dec(s_lSessionProfileFileTime));
+    SaveSet(entry, "level", ModJsonNewNumber(number));
+    SaveSet(entry, "level_name", ModJsonNewString(name ? name : ""));
     if (const SModLevelDef *custom = ModManagerActiveCustomLevel()) {
-        ModJsonObjectSet(entry, "mod_id", ModJsonNewString(custom->szModId));
-        ModJsonObjectSet(entry, "level_id", ModJsonNewString(custom->szId));
+        SaveSet(entry, "mod_id", ModJsonNewString(custom->szModId));
+        SaveSet(entry, "level_id", ModJsonNewString(custom->szId));
     }
 }
 
@@ -110,6 +112,11 @@ bool CanLoadSlot(const SModJson *entry, const SModJson *doc, ZLevelLinking *leve
 {
     if (!SlotEntryValid(entry) || !MatchesWorld(entry))
         return false;
+    if (level && level->GetProfileHeader()) {
+        const char *owner = level->GetProfileHeader()->sProfileName;
+        if ((!*owner) != QuickSaveOnly(doc) || (*owner && !ProfileNamesCollide(owner, ModJsonString(doc, "profile_name", ""))))
+            return false;
+    }
     const bool disabled = g_pSysInterface && g_pSysInterface->GetOption("DisableSaveGameFilter", 0);
     if (!quick && disabled)
         return true;
@@ -125,6 +132,11 @@ bool CanLoadSlot(const SModJson *entry, const SModJson *doc, ZLevelLinking *leve
 }
 
 } // namespace SaveStorage
+
+uint64 SaveSessionId()
+{
+    return SaveStorage::s_Session;
+}
 
 const char *SaveCampaignKey()
 {

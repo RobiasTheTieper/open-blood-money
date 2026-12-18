@@ -114,6 +114,7 @@ struct STouchContextSDL {
     bool bHasFirearm;
     bool bHasItem;
     bool bCanThrow;
+    uint32 lThrowItem; // Item reference, to cancel a pending throw on an equipment change.
     bool bIsThrowing;
     bool bDragging;
     bool bHumanShield;

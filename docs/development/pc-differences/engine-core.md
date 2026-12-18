@@ -58,11 +58,10 @@ By category: `constants` 17 real out of 40, `strings` 8 out of 27, `calls` 3 out
 The SDL3 port takes these differences over through its replaced functions
 (`docs/development/port/overrides.md`):
 
-- **Always, above 30 frames a second:** the ragdoll frame guard of `CRagdoll2::Move` (with
-  the counter zeroed in `Activate`) and the blood-mark decay of
-  `ZBloodSplatters::ClassFrameUpdate`, the latter per 1/30 s rather than the PC's 1/60 s
-  ([Frame rate](../../guide/frame-rate.md)). At 30 frames a second the port runs the PS2
-  code.
+- At all frame rates, `ZBloodSplatters::ClassFrameUpdate` uses the PC blood-mark decay
+  of 0.99 per 1/60 s of game time ([Frame timing](../port/frame-timing.md)).
+- Above 30 frames a second, the port applies the ragdoll frame guard of
+  `CRagdoll2::Move` and zeroes the counter in `Activate` ([Frame rate](../../guide/frame-rate.md)).
 - **With the launcher's PC physics (`pc_physics`):** the 4 ragdoll sub-steps of
   `MoveRagdoll`, the 4 relaxation passes of `CRigidBody::Move`, the 500-vertex limit and real
   mesh vertices of `GetVertices` and `Setup2`, and the cloth's 1/50 s step and radius-30

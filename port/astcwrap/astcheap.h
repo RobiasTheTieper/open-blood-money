@@ -1,8 +1,8 @@
 #ifndef OPENBLOOD_PORT_ASTCWRAP_ASTCHEAP_H
 #define OPENBLOOD_PORT_ASTCWRAP_ASTCHEAP_H
 
-// Only openblood_astcenc includes this file. Hiding the game's operators
-// from shared libraries does not isolate a statically linked encoder.
+// Route the statically linked encoder, Xbox and world helpers to the host
+// allocator. All translation units sharing their STL types must use this.
 #if defined(__GNUC__) && !defined(__clang__)
 // GCC 13 crashes in its allocation checker on asm labels for operator
 // new/delete. Rename the references at assembly time on Linux (LP64).

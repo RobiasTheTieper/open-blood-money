@@ -526,8 +526,11 @@ def check_render(directory):
         if all(rgb(x, y) == expected for x, expected in [(40, (255,0,255)), (80, (0,255,255))]
                for y in (28, 38, 48)):
             hud = True
-        panel |= sum(rgb(x, y) == (68, 255, 136) for y in range(120, 250)
-                     for x in range(480, 720)) > 8
+        # The panel uses ImGui window coordinates. Cover its title at both
+        # standard and double pixel density, while keeping it inside the frame.
+        panel |= any(sum(rgb(x, y) == (68, 255, 136)
+                         for y in range(105 * scale, 145 * scale)
+                         for x in range(208 * scale, 376 * scale)) > 8 for scale in (1, 2))
         fade |= all(rgb(x, 40) == (19, 51, 87) for x in (40, 80))
         marker = [x for x in range(120, 350) if rgb(x, 40) == (129, 250, 49)]
         if marker:
@@ -538,7 +541,20 @@ def check_render(directory):
     print("HUD, panel, full-screen effect and animated clip cursor passed")
 
 
-def live(executable, mission, transitions=0):
+def check_bindings(executable):
+    """Observe the linked registration list, including duplicate action owners."""
+    blocks = subprocess.check_output([executable, "--bindings"], text=True).splitlines()
+    bindings = {}
+    for block in blocks:
+        owner = block.partition("=")[0]
+        for name, value in re.findall(r"(\w+)=([^;{}]+);", block):
+            bindings.setdefault(name, []).append((owner, value.strip()))
+    duplicates = {key: values for key, values in bindings.items() if len(values) > 1}
+    expected = {"CycleInventory": "tap(kb,i)", "Stick1h": "ana(gc,leftx)", "Stick1v": "ana(gc,lefty)"}
+    assert duplicates == {key: [("HMControl", value)] * 2 for key, value in expected.items()}, duplicates
+
+
+def live(executable, mission, transitions=0, pc_install=None):
     """Optional real-scene check using an installed game and private saves."""
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
@@ -550,8 +566,10 @@ local iteration = (obm.storage.read("iteration") or 0) + 1
 assert(obm.storage.write("iteration",iteration))
 assert(obm.dev and obm.mods.current()=="test.smoke")
 obm.on("hud_draw", function()
-    obm.hud.rect(20,20,40,40,0xff00ff,1)
-    obm.hud.rect(60,20,40,40,0x00ffff,1)
+    -- check_render samples framebuffer pixels, including on Retina displays.
+    local px=obm.hud.size().pixel
+    obm.hud.rect(20*px,20*px,40*px,40*px,0xff00ff,1)
+    obm.hud.rect(60*px,20*px,40*px,40*px,0x00ffff,1)
     obm.hud.batch{{"rect",0,0,1,1,0,0},{"line",1,1,2,2,0,0}}
 end)
 obm.on("mission_ready",function(scene,people)
@@ -606,7 +624,7 @@ obm.on("mission_ready",function(scene,people)
         local image=assert(obm.assets.preload("sample.png"))
         obm.effects.decal(image,player,60,1,obm.vec3(0,1,0))
         obm.effects.emitter(player,{obm.vec3(0,20,1),obm.vec3(0,10,5)},{lifetime=0.1,duration=0.5})
-        panel=obm.ui.panel("probe",{title="Probe",x=500,y=130,width=200,height=100,
+        panel=obm.ui.panel("probe",{title="Probe",x=208,y=105,width=180,height=110,
             style={text=0x44ff88,button=0x333333,rounding=3}},function(state)
             assert(not pcall(obm.ui.styled,{text=0xffffff},function() error("style unwind") end))
             obm.ui.text("Preview")
@@ -632,7 +650,8 @@ obm.on("mission_ready",function(scene,people)
         obm.on("hud_draw",function()
             if clip.done then return end
             local frame=obm.ai.clip(clip.ref,clip.sequence or clip.name)
-            if frame then obm.hud.rect(120+math.floor((frame*10)%200),25,16,30,0x81fa31,1) end
+            local px=obm.hud.size().pixel
+            if frame then obm.hud.rect((120+math.floor((frame*10)%200))*px,25*px,16*px,30*px,0x81fa31,1) end
         end,{scope="scene"})
     end
     local node=assert(obm.entity.create("LuaSceneProbe",{position=player}))
@@ -831,6 +850,8 @@ end)
         if transitions:
             args[args.index("--enable-mod")+1] += ",test.travel"
             args[-1] = str(440 + transitions * 60)
+        if pc_install:
+            args += ["--pc-install", str(pc_install.resolve())]
         if not mixer:
             args.append("--deterministic")
         game = subprocess.run(args, cwd=root, env=env, startupinfo=startup, timeout=90 + transitions * 10,
@@ -865,6 +886,7 @@ if __name__ == "__main__":
                         help="Write a standalone on-device smoke test package")
     parser.add_argument("--live", nargs="+", metavar="MISSION",
                         help="Use the actual game binary and installed assets for the listed scene codes (e.g. M01)")
+    parser.add_argument("--pc-install", type=Path, help="Game installation or Xbox 360 ISO for live tests")
     parser.add_argument("--transitions", type=int, default=0,
                         help="Also alternate M03 and M04 this many times in one process")
     args = parser.parse_args()
@@ -876,11 +898,12 @@ if __name__ == "__main__":
         parser.error("provide a test executable or --device-package")
     binary = args.executable.resolve()
     if args.transitions:
-        live(binary, "M03", args.transitions)
+        live(binary, "M03", args.transitions, args.pc_install)
     if args.live:
         for code in args.live:
-            live(binary, code)
+            live(binary, code, pc_install=args.pc_install)
     elif not args.transitions:
+        check_bindings(binary)
         run(binary)
         public_calls(binary)
         shipped(binary)

@@ -183,14 +183,21 @@ nearly all of it the GPU's. The settings pages, without the model, took 0.5 ms.
 
 ## Save states
 
-A debug save state is the engine's own save game plus a small text record:
+A debug save state combines the engine's save game with a small text record.
+The files use the active gamemode's save directory and game source.
+For example, the Xbox 360 campaign uses `<user dir>/xbox360/` as its save root.
 
 ```
-<user dir>/mc0/savestates/<name>.control   fixed 0x6400 bytes, zero padded
-<user dir>/mc0/savestates/<name>.data      fixed 0xa8400 bytes, zero padded
-<user dir>/mc0/savestates/<name>.txt       openblood-savestate 1, name, label,
-                                           scene, frame, time
+<save root>/mc0/savestates/<name>.controlN  fixed 0x6400 bytes, zero padded
+<save root>/mc0/savestates/<name>.dataN     fixed 0xa8400 bytes, zero padded
+<save root>/mc0/savestates/<name>.txt       scene, frame, time and generation
 ```
+
+Saving alternates between generations 1 and 2. The writer finishes both
+streams before replacing the text record that selects the current pair.
+A failed write leaves the previous pair available. Copy the text record and
+both matching streams together. Legacy records without a generation use the
+unnumbered `.control` and `.data` files.
 
 The fixed block sizes come from the engine's loader (`AllocSequence` reads the
 whole control and data blocks), so the streams are padded exactly as the

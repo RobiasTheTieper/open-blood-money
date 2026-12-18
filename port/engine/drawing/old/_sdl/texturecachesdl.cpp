@@ -120,7 +120,7 @@ static bool OpenCache()
         return false;
     SCacheHeader Header;
     const Sint64 lFileSize = SDL_GetIOSize(pFile);
-    bool bValid = SDL_ReadIO(pFile, &Header, sizeof(Header)) == sizeof(Header) && Header.lMagic == CACHE_MAGIC &&
+    bool bValid = lFileSize >= 0 && SDL_ReadIO(pFile, &Header, sizeof(Header)) == sizeof(Header) && Header.lMagic == CACHE_MAGIC &&
         Header.lVersion == CACHE_VERSION && Header.lKey == s_Cache.lKey && Header.lCount == s_Cache.lCount &&
         Header.lCodec == TEXTURE_CODEC_ASTC_4X4;
     SCacheEntry *pEntries = 0;
@@ -129,7 +129,7 @@ static bool OpenCache()
         bValid = pEntries && SDL_ReadIO(pFile, pEntries, s_Cache.lCount * sizeof(SCacheEntry)) == s_Cache.lCount * sizeof(SCacheEntry);
         for (uint32 i = 0; bValid && i != s_Cache.lCount; i++) {
             const SCacheEntry &Entry = pEntries[i];
-            bValid = !Entry.bPresent || (Entry.lLevels && Entry.lLevels <= TEXTURE_MAX_MIPS && Entry.lOffset + Entry.lSize <= static_cast<uint64>(lFileSize));
+            bValid = !Entry.bPresent || (Entry.lLevels && Entry.lLevels <= TEXTURE_MAX_MIPS && Entry.usWidth && Entry.usHeight && Entry.usWidth <= 16384 && Entry.usHeight <= 16384 && Entry.lOffset <= static_cast<uint64>(lFileSize) && Entry.lSize <= static_cast<uint64>(lFileSize) - Entry.lOffset);
         }
     }
     if (!bValid) {
@@ -443,6 +443,8 @@ static SDL_EnumerationResult SDLCALL WalkFile(void *pUser, const char *pszDir, c
 
 void TextureCacheClear()
 {
+    // Do not unlink the encoder's active .part file or the cache being read.
+    TextureCacheEndScene();
     char szFolder[USER_FILE_MAX_PATH];
     CacheFolder(szFolder);
     SCacheWalk Walk = { 0, true };

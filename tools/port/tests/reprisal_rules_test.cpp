@@ -1,9 +1,12 @@
 // Unit tests for the arithmetic of Reprisal's gameplay rules
 // (port/hitman3/hitman3/_sdl/reprisalrulessdl.h): the fibre wire's facing angle
 // and rear sector, the last stand's head shots and draining health, the
-// hot-swap's last round, the busy movements and the ammunition warnings.
+// hot-swap's last round, busy movements, ammunition warnings and blood splats.
 
 #include "hitman3/hitman3/_sdl/reprisalrulessdl.h"
+#include "hitman3/characters/characterstate.h"
+#include "engine/geomsbase/bloodeffects.h"
+#include "engine/geomsbase/bloodlimit.h"
 #include <SDL3/SDL.h>
 
 static int32 s_lChecks = 0;
@@ -101,6 +104,90 @@ static void TestAmmoWarning() {
     CHECK(ReprisalAmmoWarningRule(true, false, 4, 1, true, true, &bPulse) && !bPulse);
 }
 
+static void TestBloodSplatLimit() {
+    CHECK(BloodLimit::FromChoice(0) == 0);
+    CHECK(BloodLimit::FromChoice(1) == 32);
+    CHECK(BloodLimit::FromChoice(2) == 64);
+    CHECK(BloodLimit::FromChoice(3) == BloodLimit::MaxSplats);
+    CHECK(BloodLimit::FromChoice(4) == 0);
+
+    struct MockPrims {
+        uint32 calls;
+        uint32 GetActiveNrTriangles(uint32 prim) {
+            ++calls;
+            CHECK(prim != 0);
+            return prim;
+        }
+    } control = {};
+    float coordinates[24] = {};
+    float *uv = coordinates;
+    CHECK(BloodMarkTriangles(&control, 1, true, uv) == 1);
+    uv += 6;
+    CHECK(BloodMarkTriangles(&control, 0, false, uv) == 0);
+    CHECK(uv == coordinates + 6 && control.calls == 1);
+    CHECK(BloodMarkTriangles(&control, 2, false, uv) == 0);
+    CHECK(uv == coordinates + 18 && control.calls == 2);
+    CHECK(BloodMarkTriangles(&control, 1, true, uv) == 1);
+    uv = nullptr;
+    CHECK(BloodMarkTriangles(&control, 0, false, uv) == 0 && control.calls == 3);
+    CHECK(BloodLimit::EvictOldest(15, 0, 16));
+    CHECK(!BloodLimit::EvictOldest(14, 0, 16));
+
+    // Saving a partially filled queue must not bring back expired splats.
+    uint8 active[BloodLimit::MaxPrims] = {};
+    active[63] = 17;
+    active[0] = 3;
+    CHECK(BloodLimit::SaveIndex(0, 63, 1, 64, active) == 17);
+    CHECK(BloodLimit::SaveIndex(1, 63, 1, 64, active) == 3);
+    CHECK(BloodLimit::SaveIndex(2, 63, 1, 64, active) == -1);
+    CHECK(BloodLimit::SaveIndex(0, 4, 4, 64, active) == -1);
+
+    // A full queue wraps through zero. The save gets only the newest 16,
+    // in creation order even when their storage slots were recycled.
+    for (int choice = 1; choice <= 3; ++choice) {
+        const uint32 limit = BloodLimit::FromChoice(choice);
+        const uint32 capacity = limit * 2;
+        CHECK(!BloodLimit::EvictOldest(limit - 1, limit, capacity));
+        CHECK(BloodLimit::EvictOldest(limit, limit, capacity));
+        const uint32 read = limit + 5;
+        for (uint32 i = 0; i < limit; ++i)
+            active[(read + i) % capacity] = static_cast<uint8>(limit - 1 - i);
+        for (int i = 0; i < 16; ++i)
+            CHECK(BloodLimit::SaveIndex(i, read, 5, capacity, active) == 15 - i);
+    }
+}
+
+static void TestCharacterState() {
+    const int slots[3] = {};
+    CHECK(OutfitAccessoryCount(slots, -1) == 0);
+    CHECK(OutfitAccessoryCount(slots, 0) == 0);
+    CHECK(OutfitAccessoryCount(slots, 1) == 1);
+    CHECK(OutfitAccessoryCount(slots, 3) == 3);
+    CHECK(OutfitAccessoryCount(slots, 4) == 3);
+    CHECK(OutfitAccessoryCount(slots, 127) == 3);
+    for (int i = 0; i <= 1; ++i) {
+        const bool preference = i != 0;
+        CHECK(WireAutoCrouch(-1, preference) == preference);
+        CHECK(!WireAutoCrouch(0, preference));
+        CHECK(WireAutoCrouch(1, preference));
+        CHECK(WireAutoCrouch(2, preference));
+    }
+}
+
+static void TestBloodEffects() {
+    const float angle = BoneMarkAngle(123, 2, 4);
+    CHECK(angle >= 0.0f && angle < 6.2831853f);
+    CHECK(BoneMarkAngle(123, 2, 4) == angle);
+    CHECK(BoneMarkAngle(124, 2, 4) != angle);
+    CHECK(BloodSlideMultiplier(0.0f) == 1.0f);
+    for (int fps = 30; fps <= 120; fps *= 2) {
+        float slide = 1.0f;
+        for (int frame = 0; frame < fps; ++frame)
+            slide *= BloodSlideMultiplier(1.0f / fps);
+        CHECK(Near(slide, powf(0.99f, 60.0f), 1e-5f));
+    }
+}
+
 int main(int, char **) {
     TestFacing();
     TestRearSector();
@@ -108,6 +195,9 @@ int main(int, char **) {
     TestHotSwap();
     TestBusy();
     TestAmmoWarning();
+    TestBloodSplatLimit();
+    TestCharacterState();
+    TestBloodEffects();
     SDL_Log("reprisal rules: %d checks, %d failures", static_cast<int>(s_lChecks), static_cast<int>(s_lFailures));
     return s_lFailures ? 1 : 0;
 }

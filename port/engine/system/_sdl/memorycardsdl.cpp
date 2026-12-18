@@ -22,9 +22,7 @@ enum {
 static SDL_IOStream *s_apFiles[MC_MAX_FILES];
 static int s_iLastResult;
 
-// <user>/mc<port>/, or <user>/mod_saves/<gamemode id>/mc<port>/ while a
-// gamemode mod with "separate_save": true is active (ModManagerSaveFolder).
-static void McPath(int iPort, const char *pszName, char *pszPath)
+void McPath(int iPort, const char *pszName, char *pszPath)
 {
     char szName[USER_FILE_MAX_PATH];
     SDL_snprintf(szName, sizeof(szName), "%s%smc%d/%s", ModManagerSaveFolder(), PcDataSaveFolder(), iPort, pszName);

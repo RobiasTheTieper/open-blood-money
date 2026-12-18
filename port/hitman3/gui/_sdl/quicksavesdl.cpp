@@ -84,8 +84,7 @@ static void QuickSave()
     ZLevelLinking *pLevelLinking = GetHM3GameData()->GetLevelLinking();
     ZMemOutputStream Control;
     ZMemOutputStream Data;
-    g_pEngineData->SaveGame(Control, Data);
-    const bool bFits = !Control.Error() && !Data.Error() && SaveStreamsFitLoadBuffers(Control.Size(), Data.Size());
+    const bool bFits = g_pEngineData->SaveGame(Control, Data) && !Control.Error() && !Data.Error() && SaveStreamsFitLoadBuffers(Control.Size(), Data.Size());
     const bool bSaved = bFits &&
         SaveQuickSaveWrite(Control.Data(), Control.Size(), Data.Data(), Data.Size(), pLevelLinking->GetCurrentLevelNum(),
             pLevelLinking->GetCurrentLevelName());

@@ -11,7 +11,7 @@
 // through FFmpeg; the PSS stays the fallback.
 #include "engine/rendervideo/_ps2/ps2video.h"
 #include "engine/system/_sdl/pczip.h"
-#include "engine/system/_sdl/portbytes.h"
+#include "engine/rendervideo/_sdl/pssaudio.h"
 #include "engine/system/_sdl/portstring.h"
 #include "engine/audio/soundengine/_sdl/soundsdl.h"
 #include "engine/system/_sdl/settingssdl.h"
@@ -185,9 +185,15 @@ bool ParsePssAudio(ZPssDecoder *pMovie)
                 pEs += 4;
                 lEsSize -= 4;
             }
-            while (lEsSize >= 8 && (memcmp(pEs, "SShd", 4) == 0 || memcmp(pEs, "SSbd", 4) == 0)) {
-                const uint32 lChunk = PortReadU32LE(pEs + 4);
-                if (memcmp(pEs, "SShd", 4) == 0 && lChunk >= 16) {
+            while (lEsSize > 0) {
+                const int lSkip = PssAudioHeaderSize(pEs, static_cast<int>(lEsSize));
+                if (lSkip < 0) {
+                    lEsSize = 0;
+                    break;
+                }
+                if (!lSkip)
+                    break;
+                if (lSkip > 8) {
                     pMovie->lAudioRate = static_cast<int32>(PortReadU32LE(pEs + 12));
                     pMovie->lAudioChannels = static_cast<int32>(PortReadU32LE(pEs + 16));
                     pMovie->lAudioInterleave = PortReadU32LE(pEs + 20);
@@ -196,17 +202,6 @@ bool ParsePssAudio(ZPssDecoder *pMovie)
                     if (pMovie->lAudioChannels <= 0 || pMovie->lAudioChannels > 8)
                         pMovie->lAudioChannels = MOVIE_DEFAULT_CHANNELS;
                 }
-                // "SShd" is a normal chunk: its size counts the fields that
-                // follow. "SSbd" announces the sample stream and carries the
-                // length of that entire stream, so only its 8-byte header
-                // belongs here; treating the value as a chunk length would
-                // leave the header in the PCM and shift every interleave
-                // block by 8 bytes, which scrambles the stereo image.
-                long lSkip = 8;
-                if (memcmp(pEs, "SShd", 4) == 0)
-                    lSkip += static_cast<long>(lChunk);
-                if (lSkip > lEsSize)
-                    break;
                 pEs += lSkip;
                 lEsSize -= lSkip;
             }

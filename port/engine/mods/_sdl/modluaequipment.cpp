@@ -693,6 +693,7 @@ static int LuaWorldSetActorOutfit(lua_State *L)
         lua_pushboolean(L, 1);
         return 1;
     }
+    const uint32 oldVariant = pActor->GetVariantId();
     if (pSource) {
         // As ZHM3Actor::OnChangeNude puts the original model back on a body
         // taken out of its bag.
@@ -712,6 +713,8 @@ static int LuaWorldSetActorOutfit(lua_State *L)
         pActor->SetVariantId(static_cast<ZLNKOBJ *>(pGround)->GetVariantId());
         pActor->m_iNumVariants = g_pRenderDll->m_pPrimControl->GetNumVariants(pActor->m_pBaseGeom->GetPrimHandle());
     }
+    if (pActor->GetVariantId() != oldVariant)
+        IDraw::Instance().RemoveBoneMarks(pActor);
     IDraw::Instance().RemoveBaseGeom(pActor->m_pBaseGeom, true);
     lua_pushboolean(L, 1);
     return 1;

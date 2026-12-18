@@ -133,71 +133,71 @@ static SModJson *StatToJson(const sStatStruct &S)
     SModJson *pObj = ModJsonNewObject();
     if (IsStatStructZero(S))
         return pObj;
-    ModJsonObjectSet(pObj, "rating_score", ModJsonNewNumber(S.lRatingScore));
-    ModJsonObjectSet(pObj, "noise_rating", ModJsonNewNumber(S.eNoise));
-    ModJsonObjectSet(pObj, "violence_rating", ModJsonNewNumber(S.eViolence));
-    ModJsonObjectSet(pObj, "special_rating", ModJsonNewNumber(S.eSpecial));
-    ModJsonObjectSet(pObj, "noise", ModJsonNewNumber(S.lNoise));
-    ModJsonObjectSet(pObj, "violence", ModJsonNewNumber(S.lViolence));
-    ModJsonObjectSet(pObj, "current_level", ModJsonNewNumber(S.lCurrentLevel));
-    ModJsonObjectSet(pObj, "shots_fired", ModJsonNewNumber(S.lShotsFired));
-    ModJsonObjectSet(pObj, "shots_hit", ModJsonNewNumber(S.lShotsHit));
-    ModJsonObjectSet(pObj, "shots_missed", ModJsonNewNumber(S.lShotsMissed));
-    ModJsonObjectSet(pObj, "head_shots", ModJsonNewNumber(S.lHeadShots));
-    ModJsonObjectSet(pObj, "clean_kills", ModJsonNewNumber(S.lCleanKills));
-    ModJsonObjectSet(pObj, "target_clean_kills", ModJsonNewNumber(S.lTargetCleanKills));
-    ModJsonObjectSet(pObj, "accident_kills", ModJsonNewNumber(S.lAccidentKills));
-    ModJsonObjectSet(pObj, "alarms", ModJsonNewNumber(S.lAlarms));
-    ModJsonObjectSet(pObj, "witnesses", ModJsonNewNumber(S.lWitnesses));
-    ModJsonObjectSet(pObj, "enemies_killed", ModJsonNewNumber(S.lEnemiesKilled));
-    ModJsonObjectSet(pObj, "enemies_sedated", ModJsonNewNumber(S.lEnemiesSedated));
-    ModJsonObjectSet(pObj, "enemies_wounded", ModJsonNewNumber(S.lEnemiesWounded));
-    ModJsonObjectSet(pObj, "enemies_pushed_to_death", ModJsonNewNumber(S.lEnemiesPushedToDeath));
-    ModJsonObjectSet(pObj, "policemen_killed", ModJsonNewNumber(S.lPoliceMenKilled));
-    ModJsonObjectSet(pObj, "policemen_wounded", ModJsonNewNumber(S.lPoliceMenWounded));
-    ModJsonObjectSet(pObj, "innocents_killed", ModJsonNewNumber(S.lInnocentsKilled));
-    ModJsonObjectSet(pObj, "innocents_wounded", ModJsonNewNumber(S.lInnocentsWounded));
-    ModJsonObjectSet(pObj, "vips_killed", ModJsonNewNumber(S.lVIPsKilled));
-    ModJsonObjectSet(pObj, "vips_wounded", ModJsonNewNumber(S.lVIPsWounded));
-    ModJsonObjectSet(pObj, "targets_sniped", ModJsonNewNumber(S.lTargetsSniped));
-    ModJsonObjectSet(pObj, "targets_killed", ModJsonNewNumber(S.lTargetsKilled));
-    ModJsonObjectSet(pObj, "targets_wounded", ModJsonNewNumber(S.lTargetsWounded));
-    ModJsonObjectSet(pObj, "fiberwire_kills", ModJsonNewNumber(S.lFiberwireKills));
-    ModJsonObjectSet(pObj, "close_combat_kills", ModJsonNewNumber(S.lCloseCombatKills));
-    ModJsonObjectSet(pObj, "preferred_weapon", ModJsonNewNumber(static_cast<int32>(S.ePreferredWeapon)));
-    ModJsonObjectSet(pObj, "preferred_weapon_kills", ModJsonNewNumber(S.lPreferredWeaponKills));
-    ModJsonObjectSet(pObj, "noisy_shots", ModJsonNewNumber(S.lNoisyShots));
-    ModJsonObjectSet(pObj, "num_saves", ModJsonNewNumber(S.lNumSaves));
-    ModJsonObjectSet(pObj, "bodies_hidden", ModJsonNewNumber(S.lBodiesHidden));
-    ModJsonObjectSet(pObj, "disguises_used", ModJsonNewNumber(S.lDisguisesUsed));
-    ModJsonObjectSet(pObj, "impersonations", ModJsonNewNumber(S.lImpersonations));
-    ModJsonObjectSet(pObj, "agency_pickups", ModJsonNewNumber(S.lAgencyPickups));
-    ModJsonObjectSet(pObj, "time", ModJsonNewNumber(S.lTime));
-    ModJsonObjectSet(pObj, "money", ModJsonNewNumber(S.lMoney));
-    ModJsonObjectSet(pObj, "suit_left_on_level", ModJsonNewNumber(S.lSuitLeftOnLevel));
+    SaveSet(pObj, "rating_score", ModJsonNewNumber(S.lRatingScore));
+    SaveSet(pObj, "noise_rating", ModJsonNewNumber(S.eNoise));
+    SaveSet(pObj, "violence_rating", ModJsonNewNumber(S.eViolence));
+    SaveSet(pObj, "special_rating", ModJsonNewNumber(S.eSpecial));
+    SaveSet(pObj, "noise", ModJsonNewNumber(S.lNoise));
+    SaveSet(pObj, "violence", ModJsonNewNumber(S.lViolence));
+    SaveSet(pObj, "current_level", ModJsonNewNumber(S.lCurrentLevel));
+    SaveSet(pObj, "shots_fired", ModJsonNewNumber(S.lShotsFired));
+    SaveSet(pObj, "shots_hit", ModJsonNewNumber(S.lShotsHit));
+    SaveSet(pObj, "shots_missed", ModJsonNewNumber(S.lShotsMissed));
+    SaveSet(pObj, "head_shots", ModJsonNewNumber(S.lHeadShots));
+    SaveSet(pObj, "clean_kills", ModJsonNewNumber(S.lCleanKills));
+    SaveSet(pObj, "target_clean_kills", ModJsonNewNumber(S.lTargetCleanKills));
+    SaveSet(pObj, "accident_kills", ModJsonNewNumber(S.lAccidentKills));
+    SaveSet(pObj, "alarms", ModJsonNewNumber(S.lAlarms));
+    SaveSet(pObj, "witnesses", ModJsonNewNumber(S.lWitnesses));
+    SaveSet(pObj, "enemies_killed", ModJsonNewNumber(S.lEnemiesKilled));
+    SaveSet(pObj, "enemies_sedated", ModJsonNewNumber(S.lEnemiesSedated));
+    SaveSet(pObj, "enemies_wounded", ModJsonNewNumber(S.lEnemiesWounded));
+    SaveSet(pObj, "enemies_pushed_to_death", ModJsonNewNumber(S.lEnemiesPushedToDeath));
+    SaveSet(pObj, "policemen_killed", ModJsonNewNumber(S.lPoliceMenKilled));
+    SaveSet(pObj, "policemen_wounded", ModJsonNewNumber(S.lPoliceMenWounded));
+    SaveSet(pObj, "innocents_killed", ModJsonNewNumber(S.lInnocentsKilled));
+    SaveSet(pObj, "innocents_wounded", ModJsonNewNumber(S.lInnocentsWounded));
+    SaveSet(pObj, "vips_killed", ModJsonNewNumber(S.lVIPsKilled));
+    SaveSet(pObj, "vips_wounded", ModJsonNewNumber(S.lVIPsWounded));
+    SaveSet(pObj, "targets_sniped", ModJsonNewNumber(S.lTargetsSniped));
+    SaveSet(pObj, "targets_killed", ModJsonNewNumber(S.lTargetsKilled));
+    SaveSet(pObj, "targets_wounded", ModJsonNewNumber(S.lTargetsWounded));
+    SaveSet(pObj, "fiberwire_kills", ModJsonNewNumber(S.lFiberwireKills));
+    SaveSet(pObj, "close_combat_kills", ModJsonNewNumber(S.lCloseCombatKills));
+    SaveSet(pObj, "preferred_weapon", ModJsonNewNumber(static_cast<int32>(S.ePreferredWeapon)));
+    SaveSet(pObj, "preferred_weapon_kills", ModJsonNewNumber(S.lPreferredWeaponKills));
+    SaveSet(pObj, "noisy_shots", ModJsonNewNumber(S.lNoisyShots));
+    SaveSet(pObj, "num_saves", ModJsonNewNumber(S.lNumSaves));
+    SaveSet(pObj, "bodies_hidden", ModJsonNewNumber(S.lBodiesHidden));
+    SaveSet(pObj, "disguises_used", ModJsonNewNumber(S.lDisguisesUsed));
+    SaveSet(pObj, "impersonations", ModJsonNewNumber(S.lImpersonations));
+    SaveSet(pObj, "agency_pickups", ModJsonNewNumber(S.lAgencyPickups));
+    SaveSet(pObj, "time", ModJsonNewNumber(S.lTime));
+    SaveSet(pObj, "money", ModJsonNewNumber(S.lMoney));
+    SaveSet(pObj, "suit_left_on_level", ModJsonNewNumber(S.lSuitLeftOnLevel));
     SModJson *pKilledWith = ModJsonNewArray();
     for (int32 i = 0; i < 6; i++)
-        ModJsonArrayPush(pKilledWith, ModJsonNewNumber(static_cast<int32>(S.alTargetKilledWith[i])));
-    ModJsonObjectSet(pObj, "target_killed_with", pKilledWith);
-    ModJsonObjectSet(pObj, "main_target_number", ModJsonNewNumber(S.lMainTargetNumber));
-    ModJsonObjectSet(pObj, "targets_poisoned", ModJsonNewNumber(S.lTargetsPoisoned));
-    ModJsonObjectSet(pObj, "frisk_failed", ModJsonNewNumber(S.lFriskFailed));
-    ModJsonObjectSet(pObj, "ghost_failed", ModJsonNewNumber(S.bGhostFailed));
-    ModJsonObjectSet(pObj, "bodies_found", ModJsonNewNumber(S.lBodiesFound));
-    ModJsonObjectSet(pObj, "target_bodies_found", ModJsonNewNumber(S.lTargetBodiesFound));
-    ModJsonObjectSet(pObj, "sedated_bodies_found", ModJsonNewNumber(S.lSedatedBodiesFound));
-    ModJsonObjectSet(pObj, "cover_blown", ModJsonNewNumber(S.lCoverBlown));
-    ModJsonObjectSet(pObj, "blood_trails_found", ModJsonNewNumber(S.lBloodTrailsFound));
-    ModJsonObjectSet(pObj, "notoriety", ModJsonNewNumber(S.lNotoriety));
-    ModJsonObjectSet(pObj, "total_notoriety", ModJsonNewNumber(S.lTotalNotoriety));
-    ModJsonObjectSet(pObj, "caught_on_tape", ModJsonNewNumber(S.lCaughtOnTape));
-    ModJsonObjectSet(pObj, "bribes_bought", ModJsonNewNumber(S.lBribesBought));
-    ModJsonObjectSet(pObj, "custom_weapons_left_on_level", ModJsonNewNumber(S.lCustomWeaponsLeftOnLevel));
-    ModJsonObjectSet(pObj, "custom_sniper_silenced", ModJsonNewNumber(S.lCustomSniperSilenced));
-    ModJsonObjectSet(pObj, "custom_hardballer_silenced", ModJsonNewNumber(S.lCustomHardballerSilenced));
-    ModJsonObjectSet(pObj, "custom_sg_silenced", ModJsonNewNumber(S.lCustomSGSilenced));
-    ModJsonObjectSet(pObj, "custom_mg_silenced", ModJsonNewNumber(S.lCustomMGSilenced));
-    ModJsonObjectSet(pObj, "custom_smg_silenced", ModJsonNewNumber(S.lCustomSMGSilenced));
+        SavePush(pKilledWith, ModJsonNewNumber(static_cast<int32>(S.alTargetKilledWith[i])));
+    SaveSet(pObj, "target_killed_with", pKilledWith);
+    SaveSet(pObj, "main_target_number", ModJsonNewNumber(S.lMainTargetNumber));
+    SaveSet(pObj, "targets_poisoned", ModJsonNewNumber(S.lTargetsPoisoned));
+    SaveSet(pObj, "frisk_failed", ModJsonNewNumber(S.lFriskFailed));
+    SaveSet(pObj, "ghost_failed", ModJsonNewNumber(S.bGhostFailed));
+    SaveSet(pObj, "bodies_found", ModJsonNewNumber(S.lBodiesFound));
+    SaveSet(pObj, "target_bodies_found", ModJsonNewNumber(S.lTargetBodiesFound));
+    SaveSet(pObj, "sedated_bodies_found", ModJsonNewNumber(S.lSedatedBodiesFound));
+    SaveSet(pObj, "cover_blown", ModJsonNewNumber(S.lCoverBlown));
+    SaveSet(pObj, "blood_trails_found", ModJsonNewNumber(S.lBloodTrailsFound));
+    SaveSet(pObj, "notoriety", ModJsonNewNumber(S.lNotoriety));
+    SaveSet(pObj, "total_notoriety", ModJsonNewNumber(S.lTotalNotoriety));
+    SaveSet(pObj, "caught_on_tape", ModJsonNewNumber(S.lCaughtOnTape));
+    SaveSet(pObj, "bribes_bought", ModJsonNewNumber(S.lBribesBought));
+    SaveSet(pObj, "custom_weapons_left_on_level", ModJsonNewNumber(S.lCustomWeaponsLeftOnLevel));
+    SaveSet(pObj, "custom_sniper_silenced", ModJsonNewNumber(S.lCustomSniperSilenced));
+    SaveSet(pObj, "custom_hardballer_silenced", ModJsonNewNumber(S.lCustomHardballerSilenced));
+    SaveSet(pObj, "custom_sg_silenced", ModJsonNewNumber(S.lCustomSGSilenced));
+    SaveSet(pObj, "custom_mg_silenced", ModJsonNewNumber(S.lCustomMGSilenced));
+    SaveSet(pObj, "custom_smg_silenced", ModJsonNewNumber(S.lCustomSMGSilenced));
     return pObj;
 }
 
@@ -280,45 +280,45 @@ static void StatFromJson(const SModJson *pObj, sStatStruct &S)
 static SModJson *DifficultyHeaderToJson(const sHeader &H, int32 lDiffIndex)
 {
     SModJson *pObj = ModJsonNewObject();
-    ModJsonObjectSet(pObj, "difficulty", ModJsonNewString(s_apszDifficultyNames[SDL_clamp(lDiffIndex, 0, OBM_DIFFICULTY_COUNT - 1)]));
-    ModJsonObjectSet(pObj, "time", JsonNewI64Dec(H.lTime));
-    ModJsonObjectSet(pObj, "completed_levels_flags", ModJsonNewNumber(H.lCompletedLevelsFlags));
-    ModJsonObjectSet(pObj, "unlocked_levels_flags", ModJsonNewNumber(H.lUnlockedLevelsFlags));
+    SaveSet(pObj, "difficulty", ModJsonNewString(s_apszDifficultyNames[SDL_clamp(lDiffIndex, 0, OBM_DIFFICULTY_COUNT - 1)]));
+    SaveSet(pObj, "time", JsonNewI64Dec(H.lTime));
+    SaveSet(pObj, "completed_levels_flags", ModJsonNewNumber(H.lCompletedLevelsFlags));
+    SaveSet(pObj, "unlocked_levels_flags", ModJsonNewNumber(H.lUnlockedLevelsFlags));
     SModJson *pIntels = ModJsonNewArray();
     for (int32 i = 0; i < CAMPAIGN_LEVEL_COUNT; i++)
-        ModJsonArrayPush(pIntels, ModJsonNewNumber(H.lBoughtIntels[i]));
-    ModJsonObjectSet(pObj, "bought_intels", pIntels);
-    ModJsonObjectSet(pObj, "ingame_save", ModJsonNewBool(H.bIngameSave));
-    ModJsonObjectSet(pObj, "enable_level_menu", ModJsonNewBool(H.bEnableLevelMenu));
-    ModJsonObjectSet(pObj, "last_completed_level", ModJsonNewNumber(H.lLastCompletedLevel));
-    ModJsonObjectSet(pObj, "current_level", ModJsonNewNumber(H.lCurrentLevel));
-    ModJsonObjectSet(pObj, "num_stats", ModJsonNewNumber(H.lNumStats));
-    ModJsonObjectSet(pObj, "num_suitcase_items", ModJsonNewNumber(H.lNumSuitcaseItems));
-    ModJsonObjectSet(pObj, "num_available_items", ModJsonNewNumber(H.lNumAvailableItems));
-    ModJsonObjectSet(pObj, "money", ModJsonNewNumber(H.lMoney));
-    ModJsonObjectSet(pObj, "notoriety", ModJsonNewNumber(H.lNotoriety));
-    ModJsonObjectSet(pObj, "next_scene_name_type", ModJsonNewNumber(static_cast<int32>(H.nextSceneNameType)));
-    ModJsonObjectSet(pObj, "current_level_completed_before", ModJsonNewBool(H.m_bCurrentLevelCompletedBefore));
+        SavePush(pIntels, ModJsonNewNumber(H.lBoughtIntels[i]));
+    SaveSet(pObj, "bought_intels", pIntels);
+    SaveSet(pObj, "ingame_save", ModJsonNewBool(H.bIngameSave));
+    SaveSet(pObj, "enable_level_menu", ModJsonNewBool(H.bEnableLevelMenu));
+    SaveSet(pObj, "last_completed_level", ModJsonNewNumber(H.lLastCompletedLevel));
+    SaveSet(pObj, "current_level", ModJsonNewNumber(H.lCurrentLevel));
+    SaveSet(pObj, "num_stats", ModJsonNewNumber(H.lNumStats));
+    SaveSet(pObj, "num_suitcase_items", ModJsonNewNumber(H.lNumSuitcaseItems));
+    SaveSet(pObj, "num_available_items", ModJsonNewNumber(H.lNumAvailableItems));
+    SaveSet(pObj, "money", ModJsonNewNumber(H.lMoney));
+    SaveSet(pObj, "notoriety", ModJsonNewNumber(H.lNotoriety));
+    SaveSet(pObj, "next_scene_name_type", ModJsonNewNumber(static_cast<int32>(H.nextSceneNameType)));
+    SaveSet(pObj, "current_level_completed_before", ModJsonNewBool(H.m_bCurrentLevelCompletedBefore));
 
     SModJson *pStats = ModJsonNewArray();
     for (int32 i = 0; i < CAMPAIGN_LEVEL_COUNT; i++)
-        ModJsonArrayPush(pStats, StatToJson(H.aStats[i]));
-    ModJsonObjectSet(pObj, "stats", pStats);
-    ModJsonObjectSet(pObj, "last_completed_level_stats", StatToJson(H.m_lastCompletedLevelStats));
+        SavePush(pStats, StatToJson(H.aStats[i]));
+    SaveSet(pObj, "stats", pStats);
+    SaveSet(pObj, "last_completed_level_stats", StatToJson(H.m_lastCompletedLevelStats));
 
     SModJson *pItems = ModJsonNewArray();
     const int32 lItemCount = SDL_clamp(H.lNumAvailableItems, 0, static_cast<int32>(OBM_AVAILABLE_ITEMS_MAX));
     for (int32 i = 0; i < lItemCount; i++) {
         const sSuitcaseItem &It = H.aAvailableItems[i];
         SModJson *pItem = ModJsonNewObject();
-        ModJsonObjectSet(pItem, "item_type", ModJsonNewNumber(static_cast<int32>(It.ItemType)));
-        ModJsonObjectSet(pItem, "num_ammo", ModJsonNewNumber(It.lNumAmmo));
-        ModJsonObjectSet(pItem, "upgrade_mask", JsonNewU64Hex(It.lUpgradeMask));
-        ModJsonObjectSet(pItem, "upgrades_available", JsonNewU64Hex(It.lUpgradesAvailable));
-        ModJsonObjectSet(pItem, "in_suitcase", ModJsonNewBool(It.bInSuitcase));
-        ModJsonArrayPush(pItems, pItem);
+        SaveSet(pItem, "item_type", ModJsonNewNumber(static_cast<int32>(It.ItemType)));
+        SaveSet(pItem, "num_ammo", ModJsonNewNumber(It.lNumAmmo));
+        SaveSet(pItem, "upgrade_mask", JsonNewU64Hex(It.lUpgradeMask));
+        SaveSet(pItem, "upgrades_available", JsonNewU64Hex(It.lUpgradesAvailable));
+        SaveSet(pItem, "in_suitcase", ModJsonNewBool(It.bInSuitcase));
+        SavePush(pItems, pItem);
     }
-    ModJsonObjectSet(pObj, "available_items", pItems);
+    SaveSet(pObj, "available_items", pItems);
     return pObj;
 }
 
@@ -381,37 +381,37 @@ void WriteProfileHeaderFields(SModJson *pRoot, const sProfileHeader &P, bool bSe
     // Keep a standalone save readable without inventing campaign progress.
     if (!P.sProfileName[0]) {
         if (!HasProfileHeader(pRoot))
-            ModJsonObjectSet(pRoot, "profile_name", ModJsonNewString(STANDALONE_PROFILE));
+            SaveSet(pRoot, "profile_name", ModJsonNewString(STANDALONE_PROFILE));
         return;
     }
-    ModJsonObjectSet(pRoot, "schema_version", ModJsonNewNumber(OBM_PROFILE_SCHEMA_VERSION));
-    ModJsonObjectSet(pRoot, "profile_name", ModJsonNewString(P.sProfileName));
-    ModJsonObjectSet(pRoot, "difficulty", ModJsonNewNumber(P.lDifficulty));
-    ModJsonObjectSet(pRoot, "difficulty_name", ModJsonNewString(s_apszDifficultyNames[SDL_clamp(P.lDifficulty, 0, OBM_DIFFICULTY_COUNT - 1)]));
-    ModJsonObjectSet(pRoot, "training_completed", ModJsonNewBool(P.bTrainingCompleted));
-    ModJsonObjectSet(pRoot, "next_scene_hideout", ModJsonNewBool(P.bNextSceneHideout));
-    ModJsonObjectSet(pRoot, "latest_savegame", ModJsonNewString(P.sLatestSavegame));
+    SaveSet(pRoot, "schema_version", ModJsonNewNumber(OBM_PROFILE_SCHEMA_VERSION));
+    SaveSet(pRoot, "profile_name", ModJsonNewString(P.sProfileName));
+    SaveSet(pRoot, "difficulty", ModJsonNewNumber(P.lDifficulty));
+    SaveSet(pRoot, "difficulty_name", ModJsonNewString(s_apszDifficultyNames[SDL_clamp(P.lDifficulty, 0, OBM_DIFFICULTY_COUNT - 1)]));
+    SaveSet(pRoot, "training_completed", ModJsonNewBool(P.bTrainingCompleted));
+    SaveSet(pRoot, "next_scene_hideout", ModJsonNewBool(P.bNextSceneHideout));
+    SaveSet(pRoot, "latest_savegame", ModJsonNewString(P.sLatestSavegame));
 
     SModJson *pDiffs = ModJsonNewArray();
     for (int32 i = 0; i < OBM_DIFFICULTY_COUNT; i++)
-        ModJsonArrayPush(pDiffs, DifficultyHeaderToJson(P.aHeaders[i], i));
-    ModJsonObjectSet(pRoot, "difficulties", pDiffs);
+        SavePush(pDiffs, DifficultyHeaderToJson(P.aHeaders[i], i));
+    SaveSet(pRoot, "difficulties", pDiffs);
     if (!bSettings)
         return;
 
     SModJson *pButtons = ModJsonNewArray();
     for (int32 i = 0; i < OBM_BUTTON_CONFIG_COUNT; i++) {
         SModJson *pBtn = ModJsonNewObject();
-        ModJsonObjectSet(pBtn, "device", ModJsonNewNumber(P.aButtonConfigInfo[i].iDevice));
-        ModJsonObjectSet(pBtn, "control_id", ModJsonNewNumber(P.aButtonConfigInfo[i].iControlid));
-        ModJsonArrayPush(pButtons, pBtn);
+        SaveSet(pBtn, "device", ModJsonNewNumber(P.aButtonConfigInfo[i].iDevice));
+        SaveSet(pBtn, "control_id", ModJsonNewNumber(P.aButtonConfigInfo[i].iControlid));
+        SavePush(pButtons, pBtn);
     }
-    ModJsonObjectSet(pRoot, "button_config", pButtons);
+    SaveSet(pRoot, "button_config", pButtons);
 
     SModJson *pOptions = ModJsonNewArray();
     for (int32 i = 0; i < OBM_OPTIONS_COUNT; i++)
-        ModJsonArrayPush(pOptions, ModJsonNewNumber(P.m_aiOptions[i]));
-    ModJsonObjectSet(pRoot, "options", pOptions);
+        SavePush(pOptions, ModJsonNewNumber(P.m_aiOptions[i]));
+    SaveSet(pRoot, "options", pOptions);
 }
 
 bool IsProfileSchemaTooNew(const SModJson *pRoot, int32 *plVersion)

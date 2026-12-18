@@ -655,10 +655,23 @@ static SPcCacheEntry *CacheSlot()
 
 static const uint8 *ConvertedMember(IOLegacyFilesystem_t *pFs, const char *pszName, const SPcConverter &Converter, size_t *plSize);
 
-const uint8 *PcDataMember(IOLegacyFilesystem_t *pFs, const char *pszName, size_t *plSize)
+PcMember::~PcMember()
 {
+    if (locked)
+        SDL_UnlockMutex(s_pCacheMutex);
+}
+
+const uint8 *PcMember::Read(IOLegacyFilesystem_t *pFs, const char *pszName, size_t *plSize)
+{
+    failed = false;
     if (!pFs || !pszName || ModManagerIsCustomSceneFile(pszName))
         return 0;
+    // SDL mutexes are recursive. ReleaseMember may drop the cache copy
+    // after the caller has finished copying its bytes.
+    if (!locked) {
+        SDL_LockMutex(s_pCacheMutex);
+        locked = true;
+    }
     const char *pszExtension = Extension(pszName);
     if (!PcDataActive()) {
         uint32 lDisc = 0;
@@ -672,11 +685,19 @@ const uint8 *PcDataMember(IOLegacyFilesystem_t *pFs, const char *pszName, size_t
         lConverter++;
     if (lConverter == SDL_arraysize(s_aConverters)) {
         static const SPcConverter xbox = { nullptr, nullptr };
-        if (DiscIsXbox360() && Xbox360SceneMember(pszName))
-            return ConvertedMember(pFs, pszName, xbox, plSize);
+        if (DiscIsXbox360() && Xbox360SceneMember(pszName)) {
+            const uint8 *result = ConvertedMember(pFs, pszName, xbox, plSize);
+            failed = !result && pFs->GetSize(pszName) > 0;
+            return result;
+        }
         return 0;
     }
-    return ConvertedMember(pFs, pszName, s_aConverters[lConverter], plSize);
+    const SPcConverter &converter = s_aConverters[lConverter];
+    const uint8 *result = ConvertedMember(pFs, pszName, converter, plSize);
+    // PS2 animation enhancement and menu XML can use the original member.
+    // A failed binary conversion must never expose an incompatible layout.
+    failed = !result && converter.pConvert != ConvertMenus && pFs->GetSize(pszName) > 0;
+    return result;
 }
 
 // The member converted by Converter, from the cache or converted now.
@@ -684,7 +705,6 @@ static const uint8 *ConvertedMember(IOLegacyFilesystem_t *pFs, const char *pszNa
 {
     char szKey[PC_MAX_NAME];
     NormaliseName(pszName, szKey);
-    SDL_LockMutex(s_pCacheMutex);
     SPcCacheEntry *pEntry = CacheFind(pFs, szKey);
     if (!pEntry) {
         size_t lRawSize = 0;
@@ -701,8 +721,8 @@ static const uint8 *ConvertedMember(IOLegacyFilesystem_t *pFs, const char *pszNa
                 SDL_Log("pc data: converted %s (%u to %u bytes, %.0f ms)", pszName, static_cast<uint32>(lRawSize),
                     static_cast<uint32>(lOutSize), (SDL_GetTicksNS() - lStart) / 1e6);
             else
-                SDL_Log("pc data: cannot convert %s; the member is used as it is", pszName);
-            if (!pOut && DiscIsXbox360()) {
+                SDL_Log("pc data: cannot convert %s", pszName);
+            if (!pOut && DiscIsXbox360() && Converter.pConvert == ConvertMenus) {
                 pOut = pRaw;
                 lOutSize = lRawSize;
             } else {
@@ -723,7 +743,6 @@ static const uint8 *ConvertedMember(IOLegacyFilesystem_t *pFs, const char *pszNa
         pData = pEntry->pData;
         *plSize = pEntry->lSize;
     }
-    SDL_UnlockMutex(s_pCacheMutex);
     return pData;
 }
 

@@ -76,11 +76,14 @@ that overload's declaration contains (`ZSoundGraph::TestRooms`'s
 `"uint32 lId1, uint32 lId2, bool bProbe"` and `"float *vListenerPos"`).
 
 **Link order.** The game units link in the order `tools/port/port_units.py` prints.
-The game depends on it, because static initializers run in link order: the
-`Action::ZStaticBinds` of each unit add their action blocks in that order, and the
-first block that binds a name owns it. The disc's `HMControl.StatContinue`
-(`tap(gc,cross)`) must come before the newspaper's own `StatisticsTestActions` one
-(`tap(gc,a)`, a name the pad does not have), or Cross no longer leaves the newspaper.
+The action manager traverses the list built by `Action::ZStaticBinds` during
+static initialization. The first block to bind a name owns it. The linked
+headless test driver exposes the list via `--bindings`. The runtime test checks
+the three duplicate actions in `HMControl` and their default bindings.
+
+The newspaper also has bindings loaded at runtime. The port applies
+`StatContinue` to both `HMControl` and `StatisticsTestActions` in
+`engine/system/_sdl/actionsoverridesdl.cpp` so Cross works with either owner.
 
 ## What the port changes
 
@@ -131,3 +134,13 @@ show each PC fix with the setting off and on; `DebugUiApplyPending` runs them, a
 `pclayouttestsdl.cpp`'s `OPENBLOOD_PCLAYOUT_TEST` scenario for the PC layout.
 `engine/debug/_sdl/pctuningtestsdl.cpp` does the same for `pc_tuning` (`OPENBLOOD_PCTUNING_TEST`:
 `firstperson`, `binoculars`, `laser`, `window`, `climb`, `map`, `pip`).
+
+## Native patch regression checks
+
+The game patches apply to the build copy of the matching files. Keep the
+reference behaviour and the regression check together when changing a patch.
+
+| Patch under `port/patches/game/` | Behaviour to preserve | Check |
+| --- | --- | --- |
+| `engine-geomsbase.patch` | A projection placeholder has no UVs. Hidden real surfaces retain theirs. PC slide decay uses elapsed time. The game selects the count and visibility through `bloodeffects.h`. | `openblood_reprisal_rules_test` covers mixed surfaces, eviction and decay at 30, 60 and 120 Hz. Check the last surface and a changed disguise in a mission. |
+| `engine-serializerlib.patch` | The writer clears unused payload bytes before computing the CRC. Block lengths and the reader's checksum still include padding. | `openblood_save_settings_test` writes a full block followed by a short one and checks the tail. It also checks a damaged second stream before restart. |

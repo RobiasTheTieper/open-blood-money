@@ -1,0 +1,11 @@
+--- a/engine/serializerlib/crcstream.cpp
++++ b/engine/serializerlib/crcstream.cpp
+@@ -12,7 +12,7 @@
+ // 0x001658e8: ZCRCOutputStream::~ZCRCOutputStream (248 bytes)
+ // 0x001659e0: ZCRCOutputStream::~ZCRCOutputStream (252 bytes)
+ ZCRCOutputStream::~ZCRCOutputStream() {
+-    memset(&m_sCRCBlock.aData[m_iBufferedBytes], SCRCBlock::CRC_DATA_SIZE - m_iBufferedBytes, 0);
++    memset(&m_sCRCBlock.aData[m_iBufferedBytes], 0, SCRCBlock::CRC_DATA_SIZE - m_iBufferedBytes);
+     m_sCRCBlock.iSize = m_iBufferedBytes;
+ 
+     m_sCRCBlock.iCRC = crc32(0, m_sCRCBlock.aData, SCRCBlock::CRC_DATA_SIZE);

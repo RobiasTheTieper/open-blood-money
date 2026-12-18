@@ -10,9 +10,30 @@ char *g_pGlacierMem = 0;
 uint32 g_lGlacierMemSize = 0;
 static ZAllocatorNormal *s_pNormalAllocator;
 
-void ZSysMem::InitializeCriticalSection() {}
+// The loader's semaphores transfer exclusive ownership while a job runs.
+// Keep diagnostics opt-in on release builds, with no locks on allocations.
+static SDL_ThreadID s_HeapOwner;
+static bool s_CheckHeap;
 
-void ZSysMem::EnterCriticalSection() {}
+void GameHeapOwnerSDL(SDL_Thread *thread)
+{
+    if (s_CheckHeap)
+        s_HeapOwner = thread ? SDL_GetThreadID(thread) : SDL_GetCurrentThreadID();
+}
+
+void ZSysMem::InitializeCriticalSection()
+{
+    s_CheckHeap = SDL_getenv("OPENBLOOD_CHECK_HEAP") != nullptr || SDL_ASSERT_LEVEL >= 2;
+    GameHeapOwnerSDL(nullptr);
+}
+
+void ZSysMem::EnterCriticalSection()
+{
+    if (s_CheckHeap && s_HeapOwner != SDL_GetCurrentThreadID()) {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "game heap accessed from a non-owner thread");
+        SDL_TriggerBreakpoint();
+    }
+}
 
 void ZSysMem::LeaveCriticalSection() {}
 

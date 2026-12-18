@@ -1,6 +1,7 @@
 #include "hitman3/hitman3/_sdl/reprisaloptionssdl.h"
 #include "hitman3/hitman3/_sdl/reprisalrulessdl.h"
 #include "hitman3/characters/zhitman3.h"
+#include "hitman3/characters/characterstate.h"
 #include "hitman3/characters/zhitman3actions.h"
 #include "hitman3/hitman3/hm3gamedata.h"
 #include "hitman3/levelcontrol/levelcontrolbase.h"
@@ -9,7 +10,8 @@
 #include "hitman3/gui/infodisplay.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/system/sysinterface.h"
-#include "engine/system/cconfiguration.h"
+#include "engine/geomsbase/bloodeffects.h"
+#include "engine/geomsbase/bloodlimit.h"
 #include "engine/mods/_sdl/modmanager.h"
 #include "hitman3/characters/zhitman3movement.h"
 #include "engine/geomsextend/zmovement.h"
@@ -95,6 +97,11 @@ struct SReprisalLastStand {
 };
 static SReprisalLastStand s_LastStand;
 
+void ReprisalLastStandReset()
+{
+    s_LastStand = {};
+}
+
 static int32 LastStandNeeded(ZHitman3 *pHitman)
 {
     return static_cast<int32>(ReprisalLastStandKills(pHitman->m_fDeathSequenceNrKillsAbortSequence));
@@ -132,12 +139,13 @@ void ReprisalLastStandTrack(ZHitman3 *pHitman)
     if (!pHitman)
         return;
     if (pHitman != s_LastStand.pHitman) {
-        s_LastStand = SReprisalLastStand();
+        ReprisalLastStandReset();
         s_LastStand.pHitman = pHitman;
     }
     if (!ReprisalLastStand()) {
         HideLastStandObjective();
         s_LastStand.bActive = false;
+        s_LastStand.bSkip = false;
         return;
     }
     if (pHitman->m_bDeathSequenceActive && (!s_LastStand.bActive || pHitman->m_ttDeathSequenceStartTime != s_LastStand.ttStart)) {
@@ -222,15 +230,20 @@ const char *ReprisalAmmoWarning(ZHitman3 *pHitman, bool *pbPulsing)
         bAutoReload, pbPulsing);
 }
 
-// What the game itself would have m_bWantBlood be: on, off with the NoBlood
-// option (ZSysInterface's start-up), and then what the Graphics menu's Show
-// Blood saved (ZDefaultOptions).
-static bool GameWantsBlood()
+uint32 BloodSplatterLimit()
 {
-    CConfiguration *pConfig = g_pSysInterface->GetConfiguration();
-    if (pConfig && pConfig->GetGenericOption("WantBlood"))
-        return pConfig->GetGenericBool("WantBlood", true);
-    return !g_pSysInterface->GetOption("NoBlood", 0);
+    const SModSettingDef *setting = ModManagerFindSetting("openblood.reprisal_graphics", "blood_splat_limit");
+    return setting && setting->eType == MOD_SETTING_CHOICE ? BloodLimit::FromChoice(setting->lValueChoice) : 0;
+}
+
+bool BloodEffectsVisible()
+{
+    return g_pSysInterface->m_bWantBlood && ReprisalGraphicsOption("show_blood");
+}
+
+bool ReprisalWireAutoCrouch(bool preference)
+{
+    return WireAutoCrouch(ReprisalStrangleMode(), preference);
 }
 
 bool ReprisalHandling()
@@ -261,32 +274,5 @@ void ReprisalApplyFrameOptions(ZHitman3 *pHitman)
             ScaleMoveSpeed(pMove->*OBM_PRIVATE(ReprisalSneakForward), fScale);
             ScaleMoveSpeed(pMove->*OBM_PRIVATE(ReprisalCrouchForward), fScale);
         }
-    }
-    // SIMPLIFY STRANGLE sets the game's own auto-crouch, off in Disabled and on
-    // otherwise; Off gives back the player's Controls menu choice.
-    static bool s_bCrouchForced = false;
-    static bool s_bCrouchBefore = true;
-    if (pHitman) {
-        const int32 lStrangle = ReprisalStrangleMode();
-        if (lStrangle >= 0) {
-            if (!s_bCrouchForced) {
-                s_bCrouchBefore = pHitman->m_bAutoCrouchWhenTighteningFiberWire;
-                s_bCrouchForced = true;
-            }
-            pHitman->m_bAutoCrouchWhenTighteningFiberWire = lStrangle != 0;
-        } else if (s_bCrouchForced) {
-            s_bCrouchForced = false;
-            pHitman->m_bAutoCrouchWhenTighteningFiberWire = s_bCrouchBefore;
-        }
-    }
-    if (!g_pSysInterface)
-        return;
-    static bool s_bBloodForcedOff = false;
-    if (!ReprisalGraphicsOption("show_blood")) {
-        s_bBloodForcedOff = true;
-        g_pSysInterface->m_bWantBlood = false;
-    } else if (s_bBloodForcedOff) {
-        s_bBloodForcedOff = false;
-        g_pSysInterface->m_bWantBlood = GameWantsBlood();
     }
 }

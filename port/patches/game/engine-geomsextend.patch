@@ -240,7 +240,13 @@
      }
 --- a/engine/geomsextend/zlnkobj.cpp
 +++ b/engine/geomsextend/zlnkobj.cpp
-@@ -418,7 +418,8 @@
+@@ -1,4 +1,5 @@
+ #include "engine/system/debugbreak.h"
++#include "engine/drawing/renderdrawbase.h"
+ #include "engine/system/abs.h"
+ #include "engine/eventsbase/checkvisible.h"
+ #include "engine/geomsextend/zfactoryproducer.h"
+@@ -418,7 +419,8 @@
  
  // 0x001b81b4: ZLNKOBJ::LoadAnimVariationsBuffer (716 bytes)
  const char *ZLNKOBJ::LoadAnimVariationsBuffer(const char *pFileName) {
@@ -250,7 +256,17 @@
      CHUNKFILE *pChunkFile = g_pEngineData->m_pPackedAnims;
      if (!pChunkFile)
          return 0;
-@@ -1810,6 +1811,8 @@
+@@ -1203,6 +1205,9 @@
+         if (lOldIndex != eBoneIndexNA)
+             m_pMotions2[lNewIndex].m_PackedQuat = pOldMotions2[lOldIndex].m_PackedQuat;
+     }
++    // A replacement body keeps the object and skeleton, but has a new surface.
++    if (PrimHandle() != lNewPrim && (m_pBaseGeom->m_lControl & ZDecalMarkControllerBase::BoneDecalControl))
++        IDraw::Instance().RemoveBoneMarks(this);
+     m_pBaseGeom->SetPrim(lNewPrim);
+     m_pBoneModify->PrimChanged(lNewPrim);
+     m_Model->m_Valid = false;
+@@ -1810,6 +1815,8 @@
  
      char *pDataPtr;
      for (int32 nPose = 0; nPose < Count(); nPose++) {
@@ -259,7 +275,7 @@
          char dwPoseID = *pPoseData;
          uint16 dwPoseDataSize = static_cast<uint16>((static_cast<uint8>(pPoseData[3]) << 8) | static_cast<uint8>(pPoseData[2]));
          pDataPtr = pPoseData + 4;
-@@ -1832,7 +1835,7 @@
+@@ -1832,7 +1839,7 @@
          pPoseData = pDataPtr + dwPoseDataSize * 3;
          if (reinterpret_cast<uintptr>(pPoseData) < lStartMetaData)
              return false;
@@ -268,7 +284,7 @@
              return false;
      }
      return true;
-@@ -1848,6 +1851,10 @@
+@@ -1848,6 +1855,10 @@
              if (pSound) {
                  char *pPoseData = pSound->m_pPoseData;
                  if (pPoseData) {
@@ -279,7 +295,7 @@
                      if (!UpdateData(pPoseData))
                          return false;
                      m_fFrameStartTime = g_pSysInterface->RealTime();
-@@ -1923,7 +1930,7 @@
+@@ -1923,7 +1934,7 @@
  // 0x001bc90c: ZPoseModel::~ZPoseModel (52 bytes)
  ZPoseModel::~ZPoseModel() {
      if (m_bLoaded) {
@@ -288,7 +304,7 @@
          m_pPoseKeys = 0;
      }
  }
-@@ -1943,21 +1950,15 @@
+@@ -1943,21 +1954,15 @@
      if (!pPoseKeys)
          return fWeight;
  
@@ -319,7 +335,7 @@
          int8 lModel;
          if (m_dwSize - m_dwIndex >= 4 && m_dwIndex)
              lModel = 2;
-@@ -2023,7 +2024,7 @@
+@@ -2023,7 +2028,7 @@
  // 0x001bcc98: ZPoseModel::DeleteKeys (60 bytes)
  void ZPoseModel::DeleteKeys() {
      if (m_pPoseKeys) {
@@ -328,7 +344,7 @@
          m_pPoseKeys = 0;
      }
      m_bLoaded = false;
-@@ -2048,6 +2049,12 @@
+@@ -2048,6 +2053,12 @@
      }
      if (bLoaded) {
          for (uint32 i = 0; i < m_dwSize; i++) {

@@ -61,7 +61,7 @@ python3 tools/port/make_app_icons.py --model build/app-icons/Silverballers.png
 1. **Pointer width.** The port is a true 64-bit build. Engine code keeps native pointers. Every loader that patches file offsets into pointers in place gets a port path: either it resolves offsets at use, or it copies into a host-layout struct. File layouts are declared as separate fixed-width structs used only by loaders. A 32-bit build is impossible on current macOS, and a low-4 GB arena does not help because native pointer fields stay 8 bytes wide.
 2. **Renderer boundary.** New `ZRenderSDL`, `ZRenderDllSDL`, `ZOldDrawSDL`, `ZOldViewSDL`, `ZPostFilterSDL` and `Z2DFunctionsSDL` classes sit beside the PS2 ones. Rooms, portals, sorting, decals, shadow lists and the post-filter API stay engine code. Emulating the GS, VIF and VU1 is rejected; it would make a PS2 emulator, and the result would not be a native renderer.
 3. **Scripts.** The decompiled sources in `src/scripts/` compile for the host into the port's executable and run as native 64-bit code ([native-scripts.md](native-scripts.md)). The engine's script core uses real pointers; interface adapters and payload tables convert the scripts' 32-bit `REF`s.
-4. **Audio.** An in-process synthesizer replaces the IOP. `ZDllSound` keeps producing its per-frame `SYNTH_CMD_*` frame, and a new `ZDllSoundSDL` hands that frame to a synth on the SDL audio thread instead of DMAing it to the IOP. The synth's behaviour comes from analysing `SYNTHCD.IRX`, which is IOI code.
+4. **Audio.** An in-process synthesizer replaces the IOP. `ZDllSound` keeps producing its per-frame `SYNTH_CMD_*` frame, and `ZDllSoundSDL` mixes it on the main thread and queues PCM samples for SDL audio. The synth's behaviour comes from analysing `SYNTHCD.IRX`, which is IOI code.
 5. **Shaders.** Shaders are written in HLSL under `port/shaders/` and compiled offline (`tools/port/build_shaders.py`) with DXC to SPIR-V (Vulkan) and signed DXIL (Direct3D 12), and from SPIR-V with SPIRV-Cross to MSL (Metal). Each resource carries a Vulkan binding and the matching D3D register in SDL GPU's layout (vertex textures and samplers in set/space 0, uniforms in 1; fragment in 2 and 3). Windows uses Vulkan, or Direct3D 12 where Vulkan is missing or `display.graphics_api` asks for it; both give the same picture (a mean difference of 0.01 in 255 over 39 frames of M01).
 6. **Movies.** FFmpeg decodes the MPEG-2 streams; `make port-setup` builds a pinned minimal FFmpeg and links it statically ([sound-and-movies.md](sound-and-movies.md)).
 7. **Build.** CMake builds the port only. `tools/port/port_units.py` reads `tools/config/source-tree.json` and lists the game translation units, excluding the `_ps2` units the port replaces and the `.s` units. Linked SDK, runtime and library code has no unit; the port uses the host's C library, SDL3 and zlib instead. Game units compile as `-std=gnu++98 -fsigned-char -fno-exceptions -fno-rtti -fno-strict-aliasing -DNON_MATCHING`; `port/port.json` holds the flags and the pinned dependencies.
@@ -216,8 +216,16 @@ updates. Writing after recovery preserves the backup. A backup alone does
 not add a deleted profile back to the launcher.
 
 Without an active campaign profile, Quick Play stores numbered slots and
-quicksaves together in `quicksave.obmprofile.json`. Its standalone header
-has a name but no campaign progression, so Play skips it for automatic loading.
+quicksaves together in `quicksave.obmquick.json`. Older standalone files named
+`quicksave.obmprofile.json` remain in place with their backups. The reader
+recognises them by the standalone name and absence of campaign progression.
+A new campaign called `quicksave` uses `quicksave.obmcampaign.json` when the
+older standalone file occupies its usual path. Play skips standalone files
+for automatic loading.
+
+Before restarting a mission, the loader decodes the control and data streams
+from one document and checks their sizes and CRC blocks. The restart consumes
+the validated bytes even if a sync service replaces the file meanwhile.
 
 `savecompatibility.cpp` checks the campaign and level before a slot or
 quicksave loads. A custom mission also needs matching `mod_id` and `level_id`,

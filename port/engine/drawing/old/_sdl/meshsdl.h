@@ -67,7 +67,7 @@ void MeshRetireBuffer(SDL_GPUDevice *pDevice, SDL_GPUBuffer *pBuffer);
 void MeshCacheClear(SDL_GPUDevice *pDevice);
 uint32 MeshCacheGeneration();
 uint32 MeshCacheCount();
-void MeshPreparePending(SDrawListSDL *pList);
+bool MeshPreparePending(SDrawListSDL *pList);
 void MeshUploadPending(SDrawListSDL *pList, SDL_GPUCopyPass *pCopy);
 void MeshUploadsFree(SDL_GPUDevice *pDevice, SBufferUploadsSDL *pUploads);
 

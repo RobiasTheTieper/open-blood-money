@@ -842,13 +842,19 @@ gestures. The Reprisal layout matches as follows.
   made each move's speed jump by up to a quarter on a 120 Hz touch panel). **Virtual look stick** gives
   Joystick-Style: the fixed camera stick at `rightstickmove`, with the stick response above.
 - **Buttons.** Every release button presses its pad button for 0.1 s on lifting over the button,
-  whatever the time held; Throw and the binocular zooms are held. Fire follows the behaviour rule
-  of `0x14ed568`: held with a ready firearm or the fibre wire (item type 38) in the right hand,
-  otherwise a release pulse (coin, syringe, detonator, bare hands and other melee items). Crouch toggles the port's sneak on release and after 1.0 s
+  whatever the time held. The binocular zooms work while held. Hold Fire with a ready firearm or
+  the fibre wire (item type 38) in the right hand. Fire sends a release pulse for syringes,
+  detonators, bare hands and other melee items. With a coin, Fire works like Throw.
+  Crouch toggles the port's sneak on release and after 1.0 s
   holds crouch instead (`ex3`, cancels the tap). The inventory button holsters on release and
   after 0.3 s holds Square for the inventory; leaving the button first calls the hold off. The
   Instinct button is a release toggle of the Instinct mod's binding, kept through the pause menu,
   the inventory and the lists, and dropped for the map, cut sequences and death.
+- **Throw.** Both port layouts put Throw on the left by default. Tap for a short toss or hold
+  to aim and build force, then lift to throw. A tap holds L3 through the game's initial delay
+  and up to 0.3 s of wind-up. The hold times out after 1.5 s if the action never starts.
+  Switching items or leaving gameplay cancels a pending tap. A coin uses the toss icon on both
+  sides, with Throw replacing the extra left Fire button. Syringes retain a separate Inject action.
 - **Action Area.** A touch that no button took (trackpad, stick or neither), which moves at most
   20 pixels and lifts within 0.5 s, performs Hitman's action (Cross), or, when his action is none,
   place or retrieve, picks up (Circle). With gaze interactions enabled, pickup requires a
@@ -865,9 +871,10 @@ gestures. The Reprisal layout matches as follows.
   training prompts and timed notifications. The port's extra Action button shows a tapping
   finger, with three dots when there are several actions.
   Disguise and Place/Retrieve have their buttons when the action is a disguise, a place or a
-  retrieve; Throw needs a throwable that is neither a coin nor a gun; dragging a body hides the
-  inventory, crouch and view buttons; with Lock-on aim assist the left Fire button shows only in
-  first person and the scope; the map button shows only without the minimap.
+  retrieve. The Reprisal layout shows Throw for throwable items including coins and syringes,
+  except for firearms. Dragging a body hides Throw, inventory, crouch and view. With Lock-on aim
+  assist the left Fire button shows only in first person and the scope. The map button shows only
+  without the minimap.
 - **Editor.** Scale ±10 % in 50–200 %, opacity in 5 % steps from 5 % (as a multiple of the
   button's opacity), nudges of 2 canvas units, a delete button for the selected control, the tray
   to add controls back, and for either stick the Joystick Options: inner and outer deadzones in

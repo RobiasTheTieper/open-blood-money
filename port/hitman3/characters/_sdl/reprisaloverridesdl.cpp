@@ -13,6 +13,7 @@
 #include "hitman3/hitman3/_sdl/reprisaloptionssdl.h"
 #include "hitman3/hitman3/_sdl/reprisalrulessdl.h"
 #include "engine/geomsbase/zprojectmarks.h"
+#include "engine/geomsbase/bloodeffects.h"
 #include "engine/system/sysinterface.h"
 #include "engine/zstdlib/zmath.h"
 #include "openblood/refcast.h"
@@ -69,10 +70,16 @@ void ZHitman3::UpdateDeathSequence()
     }
 }
 
+void RemapBloodTrailDecals(const int *indices, uint32 count)
+{
+    if (g_pGameData && GetHM3GameData()->GetTrailControl())
+        GetHM3GameData()->GetTrailControl()->RemapDecals(indices, count);
+}
+
 // Port copy of 0x0032a11c: ZHitman3::UpdateBloodTrails (604 bytes) (src/hitman3/characters/zhitman3.cpp)
 void ZHitman3::UpdateBloodTrails()
 {
-    if (!m_iNumTrailsInCurrentTrail) {
+    if (!m_pBloodTrails || !m_iNumTrailsInCurrentTrail) {
         return;
     }
     if (!IsDragging()) {
@@ -113,12 +120,9 @@ void ZHitman3::UpdateBloodTrails()
             if (!m_pBloodTrails->MakeBloodTrailColiCheck(bleeding_guy_pos, Coli)) {
                 return;
             }
-            // Port: with SHOW BLOOD off no mark is made, but the trail is kept as
-            // before (with decal index 0, as when the floor has no blood trail
-            // material), so that the guards who follow it are not changed.
-            const uint32 index = ReprisalGraphicsOption("show_blood")
-                ? m_pBloodTrails->CreateBloodTrail(&Coli, m_fCurrentTrailSize, bleeding_guy_direction_in_deg)
-                : 0;
+            // Port: the renderer hides blood. Keeping the trail slot active
+            // gives guards the same evidence lifetime with either setting.
+            const uint32 index = m_pBloodTrails->CreateBloodTrail(&Coli, m_fCurrentTrailSize, bleeding_guy_direction_in_deg);
             GetHM3GameData()->GetTrailControl()->SetCurrentElementDecalIndex(index);
             GetHM3GameData()->GetTrailControl()->SetCurrentElementPos(Coli.cp);
             GetHM3GameData()->GetTrailControl()->NextElement();

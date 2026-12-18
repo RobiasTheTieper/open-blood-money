@@ -67,7 +67,7 @@ def main():
         environment = emscripten_environment(config)
     configure = [cmake, "-S", str(ROOT / "port"), "-B", str(directory), "-G", "Ninja",
                  f"-DCMAKE_MAKE_PROGRAM={ninja}", f"-DCMAKE_BUILD_TYPE={arguments.config}",
-                 f"-DOB_VERSION={version}", *configure,
+                 f"-DOB_VERSION={version}", f"-DOB_DEV_MODS={'OFF' if arguments.version else 'ON'}", *configure,
                  *(f"-D{definition}" for definition in arguments.definitions)]
     subprocess.run(configure, check=True, env=environment)
     build = [cmake, "--build", str(directory)]

@@ -14,13 +14,6 @@
 #include "engine/system/_sdl/sysinputsdl.h"
 #include <SDL3/SDL.h>
 
-// The throw whose call-off has begun, and the start time that tells it from a
-// later throw at the same address. Reprisal keeps this in the action (a flag set
-// by Execute and Terminate); the call-off's start is m_fTimeThrowEnd, which
-// Reprisal uses for it and the game does not read.
-static const ZHitmanActionThrowItem *s_pCallOffAction;
-static float s_fCallOffActionStart;
-
 // Port copy of 0x00334fe0: ZHitmanActionThrowItem::Update (1496 bytes) (src/hitman3/characters/zhitman3actions.cpp)
 bool ZHitmanActionThrowItem::Update()
 {
@@ -57,9 +50,8 @@ bool ZHitmanActionThrowItem::Update()
         if (m_pHitman->IsOnMovementGuide()) {
             return false;
         }
-        if (s_pCallOffAction != this || s_fCallOffActionStart != m_fTimeThrowStart) {
-            s_pCallOffAction = this;
-            s_fCallOffActionStart = m_fTimeThrowStart;
+        // Execute resets this on every throw, including after a mission restart.
+        if (m_fTimeThrowEnd < 0.0f) {
             m_fTimeThrowEnd = g_pSysInterface->FrameTime;
             if (PortTraceModern())
                 SDL_Log("modern throw: called off");

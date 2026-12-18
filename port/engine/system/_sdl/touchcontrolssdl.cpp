@@ -330,22 +330,31 @@ static void QueryGameContext(STouchContextSDL *pCtx)
     pCtx->bHasFirearm = IsFirearmWeapon(pRWeapon);
     pCtx->bRightHandOccupied = pRHand != 0;
     pCtx->bHasItem = pCtx->bRightHandOccupied || pLHand != 0;
-    pCtx->bCanThrow = (pRHand && pHitman->IsDropThrowItemAllowed(pRHand)) ||
-        (pLHand && pHitman->IsDropThrowItemAllowed(pLHand));
-    pCtx->bHasDrop = pCtx->bHasItem || pCtx->bDragging || pCtx->bHumanShield;
+    // Match ControlActions and HideRHItemFast. A droppable right-hand item
+    // takes priority even when the game would only drop it at 47's feet.
+    ZItem *pThrow = nullptr;
+    if (pRHand && pHitman->IsDropThrowItemAllowed(pRHand)) {
+        pThrow = pRHand;
+    } else if (pLHand && pHitman->IsDropThrowItemAllowed(pLHand) &&
+        (!pRHand || (pRHand->GetItemTemplate() && pRHand->GetItemTemplate()->GetItemSize() == ITEMSIZE_SMALL))) {
+        pThrow = pLHand;
+    }
+    if (pThrow && pHitman->IsItemThrowable(pThrow)) {
+        pCtx->bCanThrow = true;
+        pCtx->lThrowItem = pThrow->GetRef();
+    }
     if (pRHand) {
         const auto type = ZHM3ItemTool::GetHM3Type(pRHand);
         pCtx->bHasSyringe = ZHM3ItemTool::GetItemCategory(type) == SYRINGE;
         pCtx->bHasFibreWire = type == eHM3CC_FiberWire_01;
         pCtx->bHasRemote = type == eHM3RemoteControl && pHitman->IsThereAnyPlantedBomb();
     }
-    // The coin normally occupies the left hand. A right-hand weapon still
-    // takes priority, just as it does in ControlDropThrow.
+    // Fire still uses the right hand first. A lone left-hand coin can't be dropped.
     ZItem *pHeld = pRHand ? pRHand : pLHand;
     pCtx->bHasCoin = pHeld && ZHM3ItemTool::GetHM3Type(pHeld) == eHM3ItemCoin;
-    // Reprisal's Fire (0x14ed568) is held to fire a ready firearm or with the
-    // fibre wire (item type 38) in hand; it acts on release to throw a coin,
-    // inject, detonate and punch, with bare hands or any other item.
+    pCtx->bHasDrop = pRHand || (pLHand && !pCtx->bHasCoin) || pCtx->bDragging || pCtx->bHumanShield;
+    // Reprisal's Fire (0x14ed568) is held for a firearm or the fibre wire.
+    // The port handles coin taps and holds through the same path as Throw.
     pCtx->bFireRelease = !pCtx->bScoped && (pCtx->bHasCoin || pCtx->bHasSyringe || !(pCtx->bHasFirearm || pCtx->bHasFibreWire));
     // Reload shows with a firearm ready, spare ammunition and room in the clip.
     pCtx->bCanReload = pCtx->bHasFirearm && pRWeapon->GetProjectilesInMagazine() < pRWeapon->GetProjectilesPerMagazine() &&
@@ -600,6 +609,17 @@ static void DrawIconDrop(ImDrawList *pList, ImVec2 C, float r, ImU32 lCol, float
     pList->AddLine(ImVec2(C.x - s * 0.72f, C.y + s * 0.80f), ImVec2(C.x + s * 0.72f, C.y + s * 0.80f), lCol, fThick);
 }
 
+static void DrawIconInject(ImDrawList *pList, ImVec2 C, float r, ImU32 lCol, float fThick)
+{
+    // Barrel, finger rest, plunger and needle along a diagonal.
+    const auto point = [=](float x, float y) { return ImVec2(C.x + x * r, C.y + y * r); };
+    pList->AddQuad(point(-.45f, .15f), point(.12f, -.42f), point(.42f, -.12f), point(-.15f, .45f), lCol, fThick);
+    pList->AddLine(point(.02f, -.52f), point(.52f, -.02f), lCol, fThick);
+    pList->AddLine(point(.27f, -.27f), point(.53f, -.53f), lCol, fThick);
+    pList->AddLine(point(.39f, -.67f), point(.67f, -.39f), lCol, fThick);
+    pList->AddLine(point(-.30f, .30f), point(-.71f, .71f), lCol, fThick * .75f);
+}
+
 static void DrawIconThrow(ImDrawList *pList, ImVec2 C, float r, ImU32 lCol, float fThick)
 {
     // Parabolic throw trajectory arc with arrowhead.
@@ -788,7 +808,11 @@ static void DrawCircleTouchButton(ImDrawList *pList, const STouchButtonRectSDL &
     switch (B.eId) {
     case TOUCH_BTN_FIRE:
     case TOUCH_BTN_FIRE_LEFT:
-        if (Snap.Context.bHasFirearm || Snap.Context.bScoped || Snap.Context.bLastStand)
+        if (Snap.Context.bHasCoin)
+            DrawIconThrow(pList, C, fIconR, lGlyphCol, fIconThick);
+        else if (Snap.Context.bHasSyringe)
+            DrawIconInject(pList, C, fIconR, lGlyphCol, fIconThick);
+        else if (Snap.Context.bHasFirearm || Snap.Context.bScoped || Snap.Context.bLastStand)
             DrawIconReticle(pList, C, fIconR, lGlyphCol, fIconThick);
         else
             DrawIconStrike(pList, C, fIconR, lGlyphCol, fIconThick);

@@ -95,7 +95,7 @@ port:
 	$(PYTHON) tools/port/build_port.py $(if $(VERSION),--version "$(VERSION)")
 
 port-test:
-	$(PYTHON) tools/port/build_port.py --tests
+	$(PYTHON) tools/port/build_port.py --tests $(if $(VERSION),--version "$(VERSION)")
 
 check-shaders:
 	$(PYTHON) tools/port/build_shaders.py --check

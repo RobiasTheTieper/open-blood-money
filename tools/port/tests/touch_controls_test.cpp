@@ -607,13 +607,15 @@ static void TestReprisalContextRules() {
     context.bCanReload = false;
     layout = LayoutFor(view, context);
     CHECK(!b[TOUCH_BTN_RELOAD].bVisible);
-    // A throwable item shows Throw, a coin does not (Fire throws it).
+    // A coin keeps its own left-side Throw even when Lock-on hides left Fire.
     context.bHasFirearm = false;
     layout = LayoutFor(view, context);
     CHECK(b[TOUCH_BTN_THROW].bVisible);
     context.bHasCoin = true;
+    context.bLockon = true;
     layout = LayoutFor(view, context);
-    CHECK(!b[TOUCH_BTN_THROW].bVisible);
+    CHECK(b[TOUCH_BTN_THROW].bVisible && NearPoint(b[TOUCH_BTN_THROW], 350, 370));
+    CHECK(b[TOUCH_BTN_FIRE].bVisible && !b[TOUCH_BTN_FIRE_LEFT].bVisible);
     context = ReprisalContext();
     // Disguise and place have their buttons.
     CHECK(!b[TOUCH_BTN_DISGUISE].bVisible && !b[TOUCH_BTN_PLACE].bVisible);
@@ -1107,6 +1109,96 @@ static void TestReprisalPickupMenu() {
     CHECK(buttons[PAD_DOWN] && !buttons[PAD_UP]);
 }
 
+static void TestTouchThrow() {
+    SettingsResetAll();
+    Settings().bTouchLeftFire = true;
+    const STouchViewportSDL view = PhoneViewport();
+    bool buttons[PAD_BUTTON_COUNT];
+    float axes[PAD_AXIS_COUNT];
+    for (int layout = 0; layout < 2; ++layout) {
+        TouchControlsCoreReset();
+        STouchContextSDL c = layout ? ReprisalContext() : GameplayContext();
+        c.bHasFirearm = c.bCanReload = c.bHasWeapon = false;
+        c.bHasSyringe = c.bFireRelease = true;
+        c.lThrowItem = 42;
+        const auto snap = LayoutFor(view, c);
+        const auto &toss = snap.aButtons[TOUCH_BTN_THROW];
+        const auto &inject = snap.aButtons[TOUCH_BTN_FIRE];
+        CHECK(toss.bVisible && toss.fX < view.fWidth / 2);
+        CHECK(inject.bVisible && inject.fX > view.fWidth / 2);
+
+        // A tap can begin and end between frames. Keep L3 through the game's
+        // hold threshold and release after a short wind-up, without R1 or Drop.
+        for (int hz = 30; hz <= 120; hz *= 2) {
+            TouchControlsCoreReset();
+            c.bIsThrowing = false;
+            LayoutFor(view, c);
+            Tap(1, toss, 100, 140);
+            const float dt = 1.0f / hz;
+            for (int frame = 0; frame < hz / 2; ++frame) {
+                SampleFrame(view, c, buttons, axes, nullptr, nullptr, nullptr, dt);
+                CHECK(buttons[PAD_LEFTSTICK] && !buttons[PAD_RIGHT1] && !buttons[PAD_TRIANGLE]);
+            }
+            c.bIsThrowing = true;
+            int held = 0;
+            while (held < hz) {
+                SampleFrame(view, c, buttons, axes, nullptr, nullptr, nullptr, dt);
+                if (!buttons[PAD_LEFTSTICK])
+                    break;
+                ++held;
+            }
+            CHECK(SDL_fabsf(held * dt - 0.3f) <= dt + 0.0001f);
+        }
+        c.bIsThrowing = false;
+        TouchControlsCoreFingerDown(2, inject.fX, inject.fY, 1200);
+        SampleFrame(view, c, buttons, axes);
+        CHECK(!buttons[PAD_LEFTSTICK] && buttons[PAD_RIGHT1] == !layout);
+        TouchControlsCoreFingerUp(2, inject.fX, inject.fY, false, 1250);
+        SampleFrame(view, c, buttons, axes);
+        CHECK(!buttons[PAD_LEFTSTICK] && buttons[PAD_RIGHT1] == bool(layout));
+
+        // Holding Throw leaves the release time to the player.
+        TouchControlsCoreReset();
+        c.bHasSyringe = false;
+        c.bHasCoin = true;
+        const auto coin = LayoutFor(view, c);
+        CHECK(!coin.aButtons[TOUCH_BTN_FIRE_LEFT].bVisible);
+        CHECK(coin.aButtons[TOUCH_BTN_THROW].bVisible);
+        TouchControlsCoreFingerDown(3, toss.fX, toss.fY, 2000);
+        CHECK(FramesHeld(view, c, PAD_LEFTSTICK, 40) == 40);
+        c.bIsThrowing = true;
+        CHECK(FramesHeld(view, c, PAD_LEFTSTICK, 45) == 45);
+        TouchControlsCoreFingerUp(3, toss.fX, toss.fY, false, 3500);
+        SampleFrame(view, c, buttons, axes);
+        CHECK(!buttons[PAD_LEFTSTICK] && !buttons[PAD_RIGHT1]);
+        c.bIsThrowing = c.bHasCoin = false;
+
+        // Cancelled gestures, equipment changes and blocked actions cannot
+        // queue a throw of the next item or a body release.
+        LayoutFor(view, c);
+        TouchControlsCoreFingerDown(4, toss.fX, toss.fY, 4000);
+        TouchControlsCoreFingerUp(4, toss.fX, toss.fY, true, 4040);
+        CHECK(FramesHeld(view, c, PAD_LEFTSTICK) == 0);
+        Tap(5, toss, 4200, 4240);
+        CHECK(FramesHeld(view, c, PAD_LEFTSTICK, 1) == 1);
+        ++c.lThrowItem;
+        CHECK(FramesHeld(view, c, PAD_LEFTSTICK) == 0);
+        TouchControlsCoreFingerDown(6, toss.fX, toss.fY, 4400);
+        c.bDragging = true;
+        CHECK(!LayoutFor(view, c).aButtons[TOUCH_BTN_THROW].bVisible);
+        c.bDragging = false;
+        SampleFrame(view, c, buttons, axes);
+        CHECK(!buttons[PAD_LEFTSTICK]);
+        TouchControlsCoreFingerUp(6, toss.fX, toss.fY, false, 4500);
+        CHECK(FramesHeld(view, c, PAD_LEFTSTICK) == 0);
+
+        Settings().bTouchLeftHanded = true;
+        const auto mirrored = LayoutFor(view, c).aButtons[TOUCH_BTN_THROW];
+        CHECK(mirrored.bVisible && mirrored.fX > view.fWidth / 2);
+        Settings().bTouchLeftHanded = false;
+    }
+}
+
 static void TestCoinAndAction() {
     SettingsResetAll();
     const STouchViewportSDL view = VcpPhone();
@@ -1583,6 +1675,7 @@ int main() {
     TestReprisalTrackpad();
     TestReprisalButtons();
     TestReprisalPickupMenu();
+    TestTouchThrow();
     TestCoinAndAction();
     TestReprisalActionArea();
     TestReprisalFeralClaw();

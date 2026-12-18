@@ -454,7 +454,7 @@ static bool ScriptHeapPointer(const void *pPointer, uintptr lHeapHigh)
 {
     const uintptr lValue = reinterpret_cast<uintptr>(pPointer);
     const uintptr lMessage = reinterpret_cast<uintptr>(g_pMessageAllocator);
-    return !pPointer || (lValue >> 32) == lHeapHigh ||
+    return !pPointer || (static_cast<uint64>(lValue) >> 32) == lHeapHigh ||
         (lMessage && lValue >= lMessage && lValue < lMessage + MESSAGE_MEMORY_SIZE);
 }
 
@@ -560,7 +560,7 @@ static void ScriptCheckAll(ZScriptC *pRan, const char *pszWhen, const FUNCTIONCO
         for (int iThread = 0; pThread && iThread < 64; iThread++) {
             const ScriptStateInfo *pInfo = static_cast<const ScriptStateInfo *>(pThread->m_pStoredStack);
             if (pInfo) {
-                const uintptr lHeapHigh = reinterpret_cast<uintptr>(pInfo) >> 32;
+                const uintptr lHeapHigh = static_cast<uint64>(reinterpret_cast<uintptr>(pInfo)) >> 32;
                 const void *pBad = 0;
                 const char *pszField = ScriptCheckState(pInfo->m_pRootScriptState, lHeapHigh, &pBad, 0);
                 if (!pszField && pInfo->m_pCurrentScriptState != pInfo->m_pRootScriptState)

@@ -9,6 +9,7 @@ use the same key, or Android refuses to install it over the previous one.
 """
 import argparse
 import os
+import plistlib
 from pathlib import Path
 import re
 import shutil
@@ -16,7 +17,7 @@ import subprocess
 import tempfile
 
 from app_icons import ICONS, install_apple_icon
-from package_release import copy_shipped_mods, licences
+from package_release import copy_shipped_mods, licences, verify_version
 from setup_port import (
     PORT_TOOLS, ROOT, build_ffmpeg, build_tools, ffmpeg_source, install_astcenc, install_imgui, install_lua,
     load_port_config, sdl_source, zlib_source,
@@ -141,11 +142,16 @@ def android_version(version):
     numbers = parse_version_numbers(version)
     if not numbers:
         return cleaned, 1
-    code = max(1, numbers[0] * 10000 + numbers[1] * 100 + numbers[2])
+    major, minor, patch, tweak = numbers
+    if minor >= 1000 or patch >= 1000 or tweak >= 10:
+        raise ValueError(f"Android version out of range: {version}")
+    code = max(1, ((major * 1000 + minor) * 1000 + patch) * 10 + tweak)
+    if code > 2_100_000_000:
+        raise ValueError(f"Android version code exceeds Play limit: {version}")
     return cleaned, code
 
 
-def package_android(build, sdl, destination, ndk_version, version, require_release_key):
+def package_android(build, sdl, ndk_version, version):
     project = build / "apk"
     main = project / "src/main"
     sdl_project = sdl / "android-project"
@@ -186,7 +192,15 @@ def package_android(build, sdl, destination, ndk_version, version, require_relea
         "assembleRelease",
     ], cwd=project, check=True)
     apk, = (project / "build/outputs/apk/release").glob("*-unsigned.apk")
+    return apk
+
+
+def sign_and_verify_android(apk, destination, version, require_release_key):
+    version_name, version_code = android_version(version)
     sign_android(apk, destination, require_release_key)
+    package = subprocess.check_output([android_build_tools() / "aapt", "dump", "badging", destination], text=True)
+    if f"versionCode='{version_code}'" not in package or f"versionName='{version_name}'" not in package:
+        raise SystemExit("Signed APK version differs from the requested version")
 
 
 def main():
@@ -197,17 +211,34 @@ def main():
     parser.add_argument("--build-only", action="store_true", help="Compile the native target and skip packaging")
     parser.add_argument("--require-release-key", action="store_true",
                         help="android: fail instead of signing with the debug key when no release key is set")
+    stages = parser.add_mutually_exclusive_group()
+    stages.add_argument("--unsigned-apk", type=Path, help="Copy the unsigned APK here and skip signing")
+    stages.add_argument("--sign-apk", type=Path, help="Sign an existing APK without invoking the build")
     args = parser.parse_args()
+    if (args.unsigned_apk or args.sign_apk) and (args.platform != "android" or args.build_only):
+        parser.error("APK stages require Android packaging")
+    if args.unsigned_apk and args.require_release_key:
+        parser.error("An unsigned build cannot require a signing key")
 
     config = load_port_config()
     raw_version = args.version or config["version"]
+    ios = args.platform == "ios"
+    output = ROOT / "build/release"
+    output.mkdir(parents=True, exist_ok=True)
+    extension = "ipa" if ios else "apk"
+    version = re.sub(r"[^A-Za-z0-9._-]", "-", raw_version)
+    suffix = "-unsigned" if ios else ""
+    destination = output / f"openbloodmoney-{version}-{args.platform}-arm64{suffix}.{extension}"
+    if args.sign_apk:
+        sign_and_verify_android(args.sign_apk, destination, raw_version, args.require_release_key)
+        print(destination)
+        return
     cmake, ninja = build_tools(config)
     sdl = sdl_source(config)
     zlib_source(config)
     install_imgui(config)
     install_lua(config)
     install_astcenc(config)
-    ios = args.platform == "ios"
     if not ios and not args.build_only:
         # Fail before the long native build when the APK could not be signed.
         android_build_tools()
@@ -224,19 +255,27 @@ def main():
         "-DOB_REQUIRE_FFMPEG=ON", f"-DOB_FFMPEG_ROOT={prefix}", f"-DOB_VERSION={raw_version}", *cmake_flags,
     ], check=True)
     subprocess.run([cmake, "--build", str(build), "--target", "openbloodmoney"], check=True)
+    if ios:
+        app = build / "OpenBloodMoney.app"
+        info = plistlib.loads((app / "Info.plist").read_bytes())
+        verify_version(app / info["CFBundleExecutable"], raw_version)
+        numbers = parse_version_numbers(raw_version)
+        if numbers and info["CFBundleShortVersionString"] != ".".join(map(str, numbers[:3])):
+            raise SystemExit("iOS bundle version differs from the requested version")
+    else:
+        verify_version(build / "libopenbloodmoney.so", raw_version)
     if args.build_only:
         return
 
-    output = ROOT / "build/release"
-    output.mkdir(parents=True, exist_ok=True)
-    extension = "ipa" if ios else "apk"
-    version = re.sub(r"[^A-Za-z0-9._-]", "-", raw_version)
-    suffix = "-unsigned" if ios else ""
-    destination = output / f"openbloodmoney-{version}-{args.platform}-arm64{suffix}.{extension}"
     if ios:
         package_ios(build, destination)
     else:
-        package_android(build, sdl, destination, target.removeprefix("android-"), raw_version, args.require_release_key)
+        apk = package_android(build, sdl, target.removeprefix("android-"), raw_version)
+        if args.unsigned_apk:
+            shutil.copyfile(apk, args.unsigned_apk)
+            print(args.unsigned_apk)
+            return
+        sign_and_verify_android(apk, destination, raw_version, args.require_release_key)
     print(destination)
 
 

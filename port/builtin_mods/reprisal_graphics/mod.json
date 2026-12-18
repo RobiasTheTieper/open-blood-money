@@ -21,6 +21,16 @@
       "tab": "gameplay"
     },
     {
+      "key": "blood_splat_limit",
+      "label": "Blood splat limit",
+      "type": "choice",
+      "requires": "show_blood",
+      "choices": ["Original", "32", "64", "128"],
+      "default": "Original",
+      "help": "Maximum blood splats on walls and floors before the oldest are replaced. Original keeps up to 15. Applies on the next mission load. Splats still fade over time.",
+      "tab": "gameplay"
+    },
+    {
       "key": "colour_correction",
       "label": "COLOUR CORRECTION",
       "type": "bool",
