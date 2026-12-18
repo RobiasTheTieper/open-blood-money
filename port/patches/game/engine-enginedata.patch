@@ -64,18 +64,34 @@
      g_pSysInterface->WindowFirst->InvalidateDraw();
      if (g_pSysInterface->m_pSoundDll) {
          g_pSysInterface->m_pSoundDll->MuteAllWaves(1.0f);
-@@ -1974,7 +1982,10 @@
+@@ -1973,12 +1982,24 @@
+         ScheduledUpdate();
          FrameUpdate();
      }
-     if (m_lDontDrawFrame > 0) {
+-    if (m_lDontDrawFrame > 0) {
 -        m_lDontDrawFrame--;
-+        // The first view sends camera-enter messages that promote visible
-+        // scripts. Count the startup delay in gameplay frames at every rate.
++    // The first view sends camera-enter messages that promote visible
++    // scripts. Notify after the countdown, then draw after the next full
++    // gameplay interval. A render between those ticks is too early.
++    const int waitingForFirstView = -2;
++    if (m_lDontDrawFrame == waitingForFirstView) {
++        if (PS2FrameTick())
++            m_lDontDrawFrame = -1;
++        else
++            bUpdateViews = false;
++    }
++    bool countingDown = m_lDontDrawFrame > 0;
++    if (countingDown) {
 +        if (PS2FrameTick())
 +            m_lDontDrawFrame--;
          bUpdateViews = false;
      }
      if (m_lDontDrawFrame == 0) {
+-        m_lDontDrawFrame = -1;
++        m_lDontDrawFrame = countingDown ? waitingForFirstView : -1;
+         EngineNotifyGameFirstFrameUpdate();
+     }
+     if (bUpdateViews) {
 --- a/engine/enginedata/eventbuffer.cpp
 +++ b/engine/enginedata/eventbuffer.cpp
 @@ -188,6 +188,8 @@
@@ -223,7 +239,7 @@
  REF ZScheduledEvent::s_rEvent = 0;
  
  ZScheduledUpdate *ZScheduledUpdate::s_pScheduler = 0;
-@@ -320,7 +321,7 @@
+@@ -320,10 +321,11 @@
  
  // 0x0014dd20: ZScheduledUpdate::ScheduleEvents (548 bytes)
  void ZScheduledUpdate::ScheduleEvents() {
@@ -232,7 +248,11 @@
          return;
      }
      TIMETYPE tFrameTime = g_pSysInterface->FrameTime;
-@@ -444,6 +444,19 @@
++    tFrameTime.secs += GameplayBoundaryTicks();
+     uint64 lCyclesStart = g_pSysInterface->TimeStampCounter(0, 0);
+     WakeSleepingThreads(tFrameTime);
+     uint32 lEmptyPriorities = 0;
+@@ -444,6 +445,19 @@
  
  // 0x0043d1ac: ZScheduledUpdate::SetEvent (8 bytes)
  void ZScheduledUpdate::SetEvent(ZEventBase *pEvent, ZScheduledEvent *pSchedEvent) {

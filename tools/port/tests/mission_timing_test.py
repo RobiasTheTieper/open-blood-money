@@ -1,4 +1,4 @@
-"""Compare A New Life's hedge burst or idle opening at 30 and 120 fps."""
+"""Compare A New Life's hedge burst or idle opening against a 30 fps replay."""
 
 import argparse
 import http.client
@@ -105,8 +105,9 @@ def replay(executable, data, directory, fps, seed, idle):
             required = {"alert", "movement", "panic room" if seed in (23, 47) else "upstairs"}
         milestones, path = {}, {}
         previous = 0
-        # Sample only at times common to both rates. Round inputs to the nearest frame.
-        samples = set(range(fps // 30, fps * 32 + 1, fps // 30))
+        # Sample the first render frame to complete each gameplay interval.
+        # Rates like 44 Hz alternate between one and two frames per interval.
+        samples = {(tick * fps + 29) // 30: tick / 30 for tick in range(1, 32 * 30 + 1)}
         for frame in sorted(samples | events.keys()):
             if request(f"/step?frames={frame - previous}")["frame"] != frame:
                 raise RuntimeError(f"Missed frame {frame}")
@@ -118,7 +119,7 @@ def replay(executable, data, directory, fps, seed, idle):
                 if frame <= fps * 12:
                     if len(positions) != 3:
                         raise RuntimeError(f"Missing actors at frame {frame}")
-                    path[frame / fps] = positions
+                    path[samples[frame]] = positions
                 for name, seen in zip(("alert", "movement", "panic room", "upstairs", "jogger"), flags):
                     if seen and name in required:
                         milestones.setdefault(name, frame / fps)
@@ -147,23 +148,33 @@ def main():
     parser.add_argument("data", type=Path, help="PC install, Steam ZIP or Xbox 360 ISO")
     parser.add_argument("--seed", action="append", type=int, choices=(8, 23, 47, 153))
     parser.add_argument("--idle", action="store_true", help="Stay at spawn and track the jogger and Vinnie")
+    parser.add_argument("--fps", type=int, action="append", help="Comparison rate, repeatable (default 120)")
     args = parser.parse_args()
+    rates = args.fps or [120]
+    if any(not 30 < rate <= 240 for rate in rates):
+        parser.error("Comparison rates must be between 31 and 240 fps")
     with tempfile.TemporaryDirectory(prefix="mission-timing-") as directory:
+        def run(rate, seed):
+            return replay(args.executable.resolve(), args.data.resolve(), Path(directory), rate, seed, args.idle)
+
         for seed in args.seed or ((47, 153) if args.idle else (23, 47, 8)):
-            (low, path30), (high, path120) = [
-                replay(args.executable.resolve(), args.data.resolve(), Path(directory), rate, seed, args.idle)
-                for rate in (30, 120)
-            ]
-            # A room transfer can be reported on the following simulation step.
-            if (low.keys() != high.keys() or path30.keys() != path120.keys()
-                    or any(abs(round(low[k] * 30) - round(high[k] * 30)) > 1 for k in low)):
-                raise SystemExit(f"Mission timing diverged for seed {seed}")
-            for name in path30[1 / 30]:
-                gap, when = max((math.dist(path30[t][name], path120[t][name]), t) for t in path30)
-                print(f"{name} maximum opening separation {gap:.1f} units at {when:.3f}s", flush=True)
-                # Allow small steering differences but catch route changes.
-                if gap > (1 if name == "Witness" else 50):
-                    raise SystemExit(f"{name} left the opening route for seed {seed}")
+            low, path30 = run(30, seed)
+            for rate in rates:
+                high, path = run(rate, seed)
+                # A room transfer can take one tick. For uneven intervals also
+                # allow input and observation to land on adjacent frames.
+                tolerance = 3 if rate % 30 else 1
+                if (low.keys() != high.keys() or path30.keys() != path.keys()
+                        or any(abs(round(low[k] * 30) - round(high[k] * 30)) > tolerance for k in low)):
+                    raise SystemExit(f"Mission timing diverged for seed {seed} at {rate} fps")
+                for name in path30[1 / 30]:
+                    gap, when = max((math.dist(path30[t][name], path[t][name]), t) for t in path30)
+                    print(f"{name} maximum opening separation {gap:.1f} units at {when:.3f}s", flush=True)
+                    limit = 50
+                    if name == "Witness":
+                        limit = 20 if rate % 30 else 1
+                    if gap > limit:
+                        raise SystemExit(f"{name} left the opening route for seed {seed} at {rate} fps")
 
 
 if __name__ == "__main__":

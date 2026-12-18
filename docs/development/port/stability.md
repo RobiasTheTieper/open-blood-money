@@ -614,9 +614,9 @@ M02 accounted for 20 of the 48 remaining opening differences. Repeating all four
 
 ### A New Life, Rookie
 
-The Windows reference was the original Steam executable, build 251797, at 1600×1200 and roughly 43–44 fps. Six idle starts and three five-shot MP7 trials used a temporary profile. Positions were sampled about every 16 ms. Times from the first visible gameplay frame have about 0.05–0.10 s uncertainty. The macOS port replays start at simulation frame zero. The fade, the unknown retail seed and the precise location of bullet strikes limit direct comparisons.
+The Windows reference was the original Steam executable, build 251797, at 1600×1200 and roughly 43–44 fps. The first group of six idle starts and three five-shot MP7 trials used a temporary profile. Positions were sampled about every 16 ms. Times from the first visible gameplay frame have about 0.05–0.10 s uncertainty. The macOS port replays start at simulation frame zero. The fade, the unknown retail seed and the precise location of bullet strikes limit direct comparisons.
 
-Run `python3 tools/port/tests/mission_timing_test.py build/port/cmake/openbloodmoney <data>` for the hedge burst. Add `--idle` to leave 47 at spawn. Use `--seed` to select an individual case. The tests use deterministic audio and compare the two render rates at each common gameplay tick. They check the first 12 seconds of movement and the destination, allowing one tick of timing error. The values below are seconds from simulation start.
+Run `python3 tools/port/tests/mission_timing_test.py build/port/cmake/openbloodmoney <data>` for the hedge burst. Add `--idle` to leave 47 at spawn. Use `--seed` to select an individual case. The tests use deterministic audio and compare the two render rates at each common gameplay tick. They check the first 12 seconds of movement and the destination, allowing one tick of timing error. The values below are seconds from simulation start at `2a74999`.
 
 | Scenario | Seed | First walk | Jogger starts | Destination | Steam files, 30 and 120 fps | Xbox 360 files, 30 and 120 fps |
 | --- | ---: | ---: | ---: | --- | ---: | ---: |
@@ -637,7 +637,7 @@ In the seed 153 idle replay, the first camera view promoted scripts after three 
 
 ### Intermediate rates
 
-The four Steam-data hedge replays at 44, 60 and 120 fps agreed on the destination for each seed. Seeds 8 and 153 went upstairs. Seeds 23 and 47 reached storage. The exact timing still varies. For seed 47 the first storage sample came at 21.82 s at 44 fps, compared with 22.67 s on the 30 and 120 fps test grid. At 43, 45, 60, 90 and 144 fps the first storage sample fell between 22.70 and 22.80 s. These extra runs sampled about ten times a second and rounded each input to a render frame. A second 44 fps run reproduced the same actor samples through 25 seconds.
+At `2a74999`, the four Steam-data hedge replays at 44, 60 and 120 fps agreed on the destination for each seed. Seeds 8 and 153 went upstairs. Seeds 23 and 47 reached storage. The exact timing still varies. For seed 47 the first storage sample came at 21.82 s at 44 fps, compared with 22.67 s on the 30 and 120 fps test grid. At 43, 45, 60, 90 and 144 fps the first storage sample fell between 22.70 and 22.80 s. These extra runs sampled about ten times a second and rounded each input to a render frame. A second 44 fps run reproduced the same actor samples through 25 seconds.
 
 ### Wider sample
 
@@ -650,4 +650,42 @@ Repeat the 12-second Steam comparisons above with seed 47 and deterministic audi
 
 The remaining idle differences over 100 units were in M02 (10), M03 (3), M08 (2), M10 (1), M11 (3) and M12 (3). Gunfire differences remained in M03 (7), M06 (3) and M11 (3). In M03 the player's final health was 122.33 at 30 fps and 128.33 at 120 fps. This is a fixed-seed comparison within the port. Only M05 has a live retail timing reference here.
 
-The build before aligning the initial camera countdown and sound notifications had 16 idle outliers and 12 under gunfire. It failed the M05 escort test on both data sets. The final build keeps the corrected startup order despite the increase in those counts. The remaining crowd and combat differences need separate investigation.
+The build before aligning the initial camera countdown and sound notifications had 16 idle outliers and 12 under gunfire. It failed the M05 escort test on both data sets. The build at `2a74999` kept the corrected startup order despite the increase in those counts.
+
+### Follow-up on retail dialogue and intermediate rates
+
+Five more idle trials on the same retail Steam build used standard equipment. Vinnie started walking at 8.37 s on a fresh launch, then 8.24, 6.99, 7.38 and 8.42 s on four restarts. Together with the six earlier samples this establishes multiple start times. The stationary periods after turning are consistent with three speech durations. The retail M05 script contains four choices with the same selection thresholds as the port. No playback ID was confirmed and none of the eleven starts took nine seconds. Keep the four choices and the wait for speech completion.
+
+In the 44 fps port trace for seed 47, Vinnie heard the front guard's first shot at 17.48 s and turned in the entrance hall. At 30 fps he heard a shot at 18.43 s after entering the hall. Moving just the scheduler to the interval boundary moved the early reaction to 45 fps. Aligning the vision checks as well fixed both cases. See [Frame timing](frame-timing.md) for the clock and first-view changes.
+
+Run the following with a Steam install or Xbox 360 ISO as `<data>`.
+
+```sh
+python3 tools/port/tests/mission_timing_test.py build/port/cmake/openbloodmoney <data> --seed 47 --fps 43 --fps 44 --fps 45 --fps 60 --fps 90 --fps 120 --fps 144
+```
+
+The test samples the first render frame that completes each gameplay interval. Inputs round to the nearest render frame. At rates divisible by 30 the original one-tick timing limit and one-unit witness limit still apply. At other rates the test allows three ticks and 20 units for Vinnie to account for input and sample rounding. The guard limit is 50 units. These checks compare two runs of the port. Retail did not use this scripted input sequence.
+
+| Steam data, seed 47 | First walk (s) | First storage sample (s) |
+| --- | ---: | ---: |
+| 30 fps | 9.333 | 22.667 |
+| 43 fps | 9.349 | 22.721 |
+| 44 fps | 9.318 | 22.682 |
+| 45 fps | 9.333 | 22.667 |
+| 60 fps | 9.333 | 22.667 |
+| 90 fps | 9.333 | 22.667 |
+| 120 fps | 9.333 | 22.667 |
+| 144 fps | 9.333 | 22.701 |
+
+The Xbox 360 data gave the same 30 and 44 fps measurements. Both data sets passed all six 30 and 120 fps scenarios. The burst with seed 8 reached the upper floor at 26.933 s at 30 fps and 26.900 s at 120 fps. With seed 23 the first panic-room sample was at 16.467 s on Steam data and 16.433 s on Xbox 360 data at both rates. The two idle replays on both data sets matched all sampled positions of Vinnie, the escort and the front guard during the first 12 seconds at 30 and 120 fps.
+
+### Follow-up across missions
+
+The same seed 47 comparison over 12 seconds produced these counts. Each character counts at most once per column.
+
+| Replay | Characters | Over 100 units at `2a74999` | Now | Different AI state at `2a74999` | Now |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Eleven idle openings | 1,001 | 22 | 12 | 31 | 18 |
+| Four gunfire openings | 461 | 13 | 11 | 20 | 16 |
+
+Idle differences above 100 units remained in M02 (5), M03 (3), M08 (2) and M12 (2). Under gunfire M11 went from three to zero, M06 stayed at three and M03 went from seven to eight. M03's TouristFemale2 reached the lobby at 30 fps and remained in the auditorium corridor at 120 fps, 1,586 units apart at 12 seconds. Player health ended at 122.329 and 122.332, although damage arrived at different times. This sample covers opening behaviour with one seed. It cannot establish full mission parity.

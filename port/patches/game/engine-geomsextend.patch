@@ -91,7 +91,7 @@
      m_FrameTimeAccumulator += g_pSysInterface->DeltaFrameTime;
      if (bOnScreen || firstFrame || IsRagdollActive()
 -        || m_FrameTimeAccumulator >= m_FrameTimeAccumulatorBound) {
-+        || (PS2FrameTick() && m_FrameTimeAccumulator >= m_FrameTimeAccumulatorBound)) {
++        || (PS2FrameTick() && m_FrameTimeAccumulator + GameplayBoundaryTicks() / 1024.0f >= m_FrameTimeAccumulatorBound)) {
          g_PerformFullUpdate = true;
          flags.bits.m_bPerformedFullUpdateLastFrame = true;
      }

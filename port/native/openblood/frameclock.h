@@ -5,6 +5,8 @@
 // before any actor updates. Counters advance at its end.
 bool ScriptFrameTick();
 bool PS2FrameTick();
+// Signed adjustment to FrameTime.secs for the current 30 Hz interval.
+int GameplayBoundaryTicks();
 
 // FrameTime has 1/1024 s precision. A 100 ms aim can span 102 or 103
 // ticks depending on when it starts. Allow the fractional tick at the end,
@@ -20,14 +22,24 @@ inline bool FrameDeadlineReached(float elapsed, float duration)
 struct PathClock {
     float pending;
     float step;
+    bool grounded;
 
-    PathClock() : pending(0.0f), step(0.0f) {}
+    PathClock() : pending(0.0f), step(0.0f), grounded(false) {}
 
-    void Advance(float dt, bool visible, bool tick)
+    void Advance(float dt, bool visible, bool tick, bool initializeInactive = false)
     {
+        // An inactive NPC still needs a first step to ground the tracker.
+        // If a script then assigns a path, don't steer a second time in the
+        // same interval. Coming on screen resumes per-render movement.
+        if (grounded && !visible) {
+            step = 0.0f;
+            grounded = !tick;
+            return;
+        }
+        grounded = initializeInactive && !tick;
         pending += dt;
         step = 0.0f;
-        if (visible || tick) {
+        if (visible || initializeInactive || tick) {
             step = pending;
             pending = 0.0f;
         }

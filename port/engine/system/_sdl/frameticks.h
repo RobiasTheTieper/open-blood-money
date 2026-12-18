@@ -1,6 +1,8 @@
 #ifndef OPENBLOOD_PORT_FRAME_TICKS_H
 #define OPENBLOOD_PORT_FRAME_TICKS_H
 
+#include <math.h>
+
 // TIMETYPE stores whole 1/1024 s ticks. Converting each delta separately
 // drops 0.533 ticks per frame at 120 Hz, or one second every 16 seconds.
 class FrameTicks {
@@ -13,6 +15,15 @@ public:
         const int whole = static_cast<int>(ticks);
         m_remainder = ticks - whole;
         return whole;
+    }
+
+    // Measure from the same fractional tick as Advance, without consuming it.
+    // Floor negative offsets too. The tolerance is about 100 ns in clock ticks.
+    int Offset(double seconds) const
+    {
+        if (seconds == 0.0)
+            return 0;
+        return static_cast<int>(floor(m_remainder + seconds * 1024.0 + 0.0001));
     }
 
 private:
@@ -47,6 +58,14 @@ public:
             if (m_elapsed < tolerance || m_elapsed >= interval - tolerance)
                 m_elapsed = 0.0f;
         }
+    }
+
+    // The scheduler runs at the start of an interval, vision at its end.
+    // Both need the timestamp of the same 30 Hz update. A render frame can
+    // straddle the boundary, in which case we have already passed it.
+    double BoundaryOffset() const
+    {
+        return endsFrame ? -m_elapsed : 1.0 / 30.0 - m_elapsed;
     }
 
     bool startsFrame;

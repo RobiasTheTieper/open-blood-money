@@ -39,9 +39,9 @@
 +    // PreFrameUpdate runs before ZActor::UpdatePosition. Only group
 +    // off-screen NPC movement. The player and visible actors step every frame.
 +    // The first actor update needs a grounded tracker even before the first tick.
-+    bool defer = m_pActor && !m_pActor->m_pBaseGeom->IsInDrawList() && IsGeomType<ZActor>(m_pActor)
-+        && static_cast<ZActor *>(m_pActor)->m_FrameTimeAccumulatorBound != -1.0f;
-+    m_pathClock.Advance(fTimeStep, !defer, PS2FrameTick());
++    bool hidden = m_pActor && !m_pActor->m_pBaseGeom->IsInDrawList() && IsGeomType<ZActor>(m_pActor);
++    bool first = hidden && static_cast<ZActor *>(m_pActor)->m_FrameTimeAccumulatorBound == -1.0f;
++    m_pathClock.Advance(fTimeStep, !hidden || first, PS2FrameTick(), first && m_eState == eInActive);
 +    fTimeStep = m_pathClock.step;
 +    if (fTimeStep == 0.0f)
 +        return;

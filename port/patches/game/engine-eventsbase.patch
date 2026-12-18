@@ -48,7 +48,7 @@
              m_iNumSeers--;
          }
      }
-@@ -686,6 +687,10 @@
+@@ -686,6 +687,11 @@
      if (g_pSysInterface->m_lFrameCount % 10 == 0) {
          PruneSeeableDecals();
      }
@@ -56,6 +56,7 @@
 +    // Keep decal expiry above on its own elapsed-time clock.
 +    if (!PS2FrameTick())
 +        return;
++    ttCurrentTime.secs += GameplayBoundaryTicks();
      static TIMETYPE fLastUpdateTime = 0;
      int iCheckCount = 0;
      for (uint32 iMaxActorsPerFrame = 20; iMaxActorsPerFrame != 0; m_iCurrentSeer++, iMaxActorsPerFrame--) {

@@ -1,10 +1,11 @@
 #include "engine/system/_sdl/frameticks.h"
 #include "openblood/frameclock.h"
 #include <stdio.h>
+#include <stdlib.h>
 
 int main()
 {
-    const int rates[] = { 30, 43, 44, 50, 59, 60, 75, 90, 120, 144, 165, 240 };
+    const int rates[] = { 30, 43, 44, 45, 50, 59, 60, 75, 90, 120, 144, 165, 240 };
     for (int rate : rates) {
         FrameTicks clock;
         int elapsed = 0;
@@ -21,11 +22,24 @@ int main()
 
     for (int rate : rates) {
         GameplayCadence cadence;
+        FrameTicks clock;
+        int elapsed = 0;
+        int scheduled = 0;
         int ticks = 0;
         bool start = true;
         for (int frame = 0; frame < 60 * rate; ++frame) {
             cadence.Advance(1.0f / rate, rate == 30);
+            elapsed += clock.Advance(1.0f / rate);
+            const int boundary = elapsed + clock.Offset(cadence.BoundaryOffset());
+            if (cadence.startsFrame)
+                scheduled = boundary;
             ticks += cadence.endsFrame;
+            if (cadence.endsFrame && (abs(boundary - scheduled) > 1
+                    || abs(boundary - ticks * 1024 / 30) > 1)) {
+                fprintf(stderr, "%d Hz, interval %d: scheduled %d, vision %d\n",
+                    rate, ticks, scheduled, boundary);
+                return 1;
+            }
             if (cadence.startsFrame != start || ticks != (frame + 1) * 30 / rate) {
                 fprintf(stderr, "Bad gameplay interval at %d Hz, frame %d\n", rate, frame);
                 return 1;
@@ -45,7 +59,19 @@ int main()
     if (!cadence.startsFrame || cadence.endsFrame)
         return 1;
     cadence.Advance(0.028f, true);
-    if (!cadence.startsFrame || !cadence.endsFrame)
+    if (!cadence.startsFrame || !cadence.endsFrame || cadence.BoundaryOffset() != 0.0)
+        return 1;
+
+    // Two uneven frames at half speed still refer to the same scaled tick.
+    FrameTicks scaled;
+    cadence.Advance(0.020f, false);
+    int current = scaled.Advance(0.010f);
+    if (current + scaled.Offset(0.5 * cadence.BoundaryOffset()) != 17)
+        return 1;
+    cadence.Advance(0.016f, false);
+    current += scaled.Advance(0.008f);
+    if (current + scaled.Offset(0.5 * cadence.BoundaryOffset()) != 17
+        || scaled.Offset(0.0) != 0)
         return 1;
 
     // A guard can appear in the middle of a group and leave again.
@@ -67,6 +93,22 @@ int main()
         if (path.step != (i == 4 ? 32 : 0))
             return 1;
     }
+
+    PathClock spawn;
+    spawn.Advance(8, false, false, true);
+    if (spawn.step != 8)
+        return 1;
+    spawn.Advance(9, false, false);
+    spawn.Advance(17, false, true);
+    if (spawn.step != 0)
+        return 1;
+    spawn.Advance(34, false, true);
+    if (spawn.step != 34)
+        return 1;
+    spawn.Advance(8, false, false, true);
+    spawn.Advance(9, true, false);
+    if (spawn.step != 9)
+        return 1;
 
     if (!FrameDeadlineReached(0, 0) || FrameDeadlineReached(0, 0.0005f)
         || FrameDeadlineReached(101.0f / 1024, 0.1f)
