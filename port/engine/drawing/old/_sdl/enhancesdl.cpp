@@ -216,11 +216,9 @@ static bool EnhanceOpen(SGpuSDL *pGpu)
         s_Enhance.bFailed = true;
         return false;
     }
-#if defined(SDL_PLATFORM_IOS)
     if (pGpu->bSwapchain)
         s_Enhance.pPresent = CreatePipeline(pDevice, s_Enhance.apVertex[ENHANCE_FXAA], s_Enhance.apFragment[ENHANCE_FXAA],
             pGpu->SwapchainFormat, false, COLOR_WRITE_ALL);
-#endif
     s_Enhance.bOpen = true;
     return true;
 }

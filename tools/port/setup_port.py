@@ -90,7 +90,10 @@ def zlib_prefix(config):
 
 
 def patch_files(name):
-    return sorted((PATCHES / name).glob("*.patch"))
+    patches = sorted((PATCHES / name).glob("*.patch"))
+    if name in ("sdl3", "sdl3_web"):
+        patches = sorted((PATCHES / "sdl3_common").glob("*.patch")) + patches
+    return patches
 
 
 def patch_stamp(name):

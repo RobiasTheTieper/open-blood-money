@@ -43,7 +43,7 @@ void WaterRecordMirrorGroup(ZOldDrawIdListMirrorGroup *pGroup, const ZSortEntry 
 uint32 WaterPcRunLength(const ZSortEntry *pEntries, uint32 lNrEntries);
 // Copies the colour target to the reflection target.
 void WaterCopyReflection(SDrawListSDL *pList);
-// Begin the PC water/glass mask with a copy of the picture and zero alpha.
+// Begin the PC glass mask with a copy of the picture and zero alpha.
 void BeginRefractionMask(SDrawListSDL *pList);
 // The colour the PC clears its reflection target with: the camera's
 // background colour (zoldviewmirrorsdl.cpp).

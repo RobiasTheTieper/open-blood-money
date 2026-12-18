@@ -26,12 +26,13 @@ def compile_stage(dxc, source, entry, profile, output, defines=()):
     return output.read_bytes()
 
 
-def compile_dxil(dxc, source, entry, profile, output):
+def compile_dxil(dxc, source, entry, profile, output, defines=()):
     # Direct3D 12: the same HLSL, whose registers follow SDL GPU's spaces (the
     # vertex stage's textures and samplers in space0 and uniforms in space1, the
     # fragment stage's in space2 and space3). dxc validates and signs it with
     # the libdxil beside it.
-    command = [str(dxc), '-T', profile, '-E', entry, '-O3', '-Fo', str(output), str(source)]
+    command = [str(dxc), '-T', profile, '-E', entry, '-O3',
+               *(f'-D{define}' for define in defines), '-Fo', str(output), str(source)]
     result = subprocess.run(command, capture_output=True, text=True)
     if result.returncode != 0:
         sys.exit(f'dxc (DXIL) failed for {source} {entry}:\n{result.stderr}')
@@ -70,11 +71,11 @@ def uses_clip_distance(spirv):
     return False
 
 
-def compile_no_clip(dxc, spirv_cross, source, entry, profile, work, name, stage, uniform_buffers):
+def compile_no_clip(dxc, spirv_cross, source, entry, profile, work, name, stage, uniform_buffers, defines):
     # The stage again without its clip distance (clipdistance.hlsli), for
     # Vulkan devices without shaderClipDistance.
     spirv_path = work / f'{name}_noclip.spv'
-    data = compile_stage(dxc, source, entry, profile, spirv_path, ('NO_CLIP_DISTANCE',))
+    data = compile_stage(dxc, source, entry, profile, spirv_path, (*defines, 'NO_CLIP_DISTANCE'))
     if uses_clip_distance(data):
         sys.exit(f'{source} {entry}: still writes a clip distance with NO_CLIP_DISTANCE; '
                  'declare it with CLIP_DISTANCE_OUTPUT and WRITE_CLIP_DISTANCE (clipdistance.hlsli)')
@@ -118,6 +119,15 @@ def convert_wgsl(naga, spirv_path, output):
     return 'diagnostic(off, derivative_uniformity);\n' + output.read_text()
 
 
+def shader_stages(shader):
+    for stage, profile in STAGES:
+        name = f"{shader['name']}_{stage}"
+        yield stage, profile, name, ()
+        if stage == 'fragment':
+            for define in shader.get('fragment_variants', []):
+                yield stage, profile, f'{name}_{define.lower()}', (define,)
+
+
 def generate_wgsl(dxc, naga, manifest, work):
     shaders = json.loads(manifest.read_text())
     sources = work / 'wgsl'
@@ -126,25 +136,29 @@ def generate_wgsl(dxc, naga, manifest, work):
         (sources / header.name).write_text(header.read_text())
     lines = ['#include "engine/drawing/old/_sdl/shaderssdl.h"', '']
     records = []
+    # Keep manifest indices stable. Both tables append the specialized programs
+    # in the same order, sharing each program's original vertex stage.
+    variants = []
     for shader in shaders:
         # Rewritten on every run: the work directory outlives a build, and a copy
         # left from an earlier one would compile the shader as it was then.
         source = sources / shader['source']
         write_if_changed(source, wgsl_hlsl((manifest.parent / shader['source']).read_text()))
         names = []
-        for stage, profile in STAGES:
-            name = f"{shader['name']}_{stage}"
+        for stage, profile, name, defines in shader_stages(shader):
             spirv_path = sources / f'{name}.spv'
-            compile_stage(dxc, source, shader[stage]['entry'], profile, spirv_path)
+            compile_stage(dxc, source, shader[stage]['entry'], profile, spirv_path, defines)
             wgsl = convert_wgsl(naga, spirv_path, sources / f'{name}.wgsl')
             lines.append(f'static const char {name}_wgsl[] =')
             lines.extend(string_rows(wgsl))
             lines.append('    ;')
             lines.append('')
             names.append(f'{name}_wgsl')
-        records.append('    { %s, %s },' % tuple(names))
+        records.append(f'    {{ {names[0]}, {names[1]} }},')
+        variants.extend(f'    {{ {names[0]}, {name} }},' for name in names[2:])
     lines.append('const SShaderWgslSDL g_aShaderWgsl[] = {')
     lines.extend(records)
+    lines.extend(variants)
     lines.append('};')
     return '\n'.join(lines) + '\n'
 
@@ -170,22 +184,26 @@ def generate_shaders(dxc, spirv_cross, manifest, work):
     work.mkdir(parents=True, exist_ok=True)
     lines = ['#include "engine/drawing/old/_sdl/shaderssdl.h"', '']
     records = []
+    # Keep manifest indices stable. Both tables append the specialized programs
+    # in the same order, sharing each program's original vertex stage.
+    variants = []
     for shader in shaders:
         source = manifest.parent / shader['source']
         names = []
         no_clips = []
-        for stage, profile in STAGES:
+        for stage, profile, name, defines in shader_stages(shader):
             entry = shader[stage]['entry']
-            name = f"{shader['name']}_{stage}"
             spirv_path = work / f'{name}.spv'
-            data = compile_stage(dxc, source, entry, profile, spirv_path)
+            data = compile_stage(dxc, source, entry, profile, spirv_path, defines)
             uniform_buffers = shader[stage].get('uniform_buffers', 0)
             validate_uniform_bindings(spirv_cross, spirv_path, stage, uniform_buffers)
             no_clip = None
             if uses_clip_distance(data):
-                no_clip = compile_no_clip(dxc, spirv_cross, source, entry, profile, work, name, stage, uniform_buffers)
+                no_clip = compile_no_clip(dxc, spirv_cross, source, entry, profile, work, name, stage, uniform_buffers, defines)
             msl = convert_msl(spirv_cross, spirv_path, work / f'{name}.metal')
-            dxil = compile_dxil(dxc, source, entry, profile, work / f'{name}.dxil')
+            if defines and 'discard_fragment(' in msl:
+                sys.exit(f'{source}: {defines[0]} still discards fragments')
+            dxil = compile_dxil(dxc, source, entry, profile, work / f'{name}.dxil', defines)
             lines.append(f'static const uint8 {name}[] = {{')
             lines.extend(byte_rows(data))
             lines.append('};')
@@ -207,36 +225,22 @@ def generate_shaders(dxc, spirv_cross, manifest, work):
             else:
                 no_clips.append('0, 0')
             names.append(name)
-        vertex, fragment = names
-        # Specialize only the Metal fragment stage. Keep the same entry point
-        # and resource layout so a failed variant can use the regular pipeline.
-        variants = shader.get('metal_fragment_variants', [])
-        for define in variants:
-            name = f'{fragment}_{define.lower()}'
-            spirv_path = work / f'{name}.spv'
-            compile_stage(dxc, source, shader['fragment']['entry'], 'ps_6_0', spirv_path, (define,))
-            msl = convert_msl(spirv_cross, spirv_path, work / f'{name}.metal')
-            if 'discard_fragment(' in msl:
-                sys.exit(f'{source}: {define} still discards fragments')
-            lines.append(f'static const char {name}_msl[] =')
-            lines.extend(string_rows(msl))
-            lines.append('    ;')
-            lines.append('')
-        variant = ''
-        if variants:
-            lines.append(f'static const SMetalFragmentSDL {fragment}_variants[] = {{')
-            for define in variants:
-                lines.append(f'    {{ "{define}", {fragment}_{define.lower()}_msl }},')
-            lines.extend(['    { 0, 0 }', '};', ''])
-            variant = f', {fragment}_variants'
-        records.append('    { "%s", "%s", %s, sizeof(%s), %s_msl, %s_dxil, sizeof(%s_dxil), %s, '
-                       '"%s", %s, sizeof(%s), %s_msl, %s_dxil, sizeof(%s_dxil), %s, %s, %s%s },' % (
-                           shader['name'], shader['vertex']['entry'], vertex, vertex, vertex, vertex, vertex,
-                           ', '.join(stage_counts(shader, 'vertex')),
-                           shader['fragment']['entry'], fragment, fragment, fragment, fragment, fragment,
-                           ', '.join(stage_counts(shader, 'fragment')), no_clips[0], no_clips[1], variant))
+        def program(label, index, extra=''):
+            vertex, fragment = names[0], names[index]
+            return ('    { "%s", "%s", %s, sizeof(%s), %s_msl, %s_dxil, sizeof(%s_dxil), %s, '
+                    '"%s", %s, sizeof(%s), %s_msl, %s_dxil, sizeof(%s_dxil), %s, %s, %s%s },' % (
+                        label, shader['vertex']['entry'], vertex, vertex, vertex, vertex, vertex,
+                        ', '.join(stage_counts(shader, 'vertex')),
+                        shader['fragment']['entry'], fragment, fragment, fragment, fragment, fragment,
+                        ', '.join(stage_counts(shader, 'fragment')), no_clips[0], no_clips[index], extra))
+
+        defines = shader.get('fragment_variants', [])
+        extra = f', &g_aShaderBlobs[{len(shaders) + len(variants)}], {len(defines)}' if defines else ''
+        records.append(program(shader['name'], 1, extra))
+        variants.extend(program(define, index) for index, define in enumerate(defines, 2))
     lines.append('const SShaderBlobSDL g_aShaderBlobs[] = {')
     lines.extend(records)
+    lines.extend(variants)
     lines.append('};')
     lines.append('')
     lines.append(f'const uint32 g_lNrShaderBlobs = {len(records)};')

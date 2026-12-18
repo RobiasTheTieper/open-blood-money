@@ -179,10 +179,10 @@ float4 PSWaterPc(VSWaterPcOutput Input) : SV_Target0
     float4 Refract = 0.0;
     if (RefractionColor.w != 0.0) {
         float4 Distort = Frame.Sample(FrameSampler, Coords - Bump.xy * FresnelScales.w);
+        // The mask contains transparent black outside the water. Divide
+        // by coverage at filtered edges and reject samples beyond the edge.
         Refract = Distort.a > 0.9 ? Distort : Frame.Sample(FrameSampler, Coords);
-        // When only covered texels were copied, undo the contribution
-        // of transparent black at a bilinearly filtered silhouette.
-        if (WaterDebug.y != 0.0 && Distort.a > 0.9)
+        if (Distort.a > 0.9)
             Refract.rgb /= Distort.a;
         Refract.rgb *= RefractionColor.rgb;
     }

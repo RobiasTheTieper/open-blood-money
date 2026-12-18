@@ -315,11 +315,13 @@ static bool PostViewTextures(SPostGpuSDL *pPost)
     const SDL_GPUTextureFormat FloatFormat = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
     if (pPost->pKeyPipeline) {
         SPostTextureInfoSDL KeyInfo = s_aPostTextures[POST_TEXTURE_KEY];
+#if defined(SDL_PLATFORM_IOS)
         // The multi-pass blur only needs a smooth scalar weight. At 1080p
         // and above use a quarter-size key, keeping the colour at half size
         // and all tap offsets in the original normalized coordinates.
         if (GpuView().lHeight >= 1080)
             KeyInfo.lDivisor = 4;
+#endif
         for (SDL_GPUTexture *&pKey : pPost->apKey) {
             if (pKey)
                 SDL_ReleaseGPUTexture(pDevice, pKey);
@@ -378,13 +380,17 @@ static bool PostGpuOpen(SPostGpuSDL *pPost, SGpuSDL *pGpu)
             bReady = pPost->apTextures[i] != 0;
         }
     }
-#if defined(SDL_PLATFORM_IOS)
     if (bReady && !pPost->bFloatBlur) {
+        const bool bKeyTarget = SDL_GPUTextureSupportsFormat(pDevice, SDL_GPU_TEXTUREFORMAT_R8_UNORM, SDL_GPU_TEXTURETYPE_2D,
+            SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
+        const SPostBlendSDL *pReplace = &s_aPostBlends[POST_BLEND_REPLACE];
         auto Specialize = [&](EPostModeSDL Mode, const char *pszDefine) {
-            SDL_GPUShader *pShader = ShaderCreateMetalFragmentSDL(pDevice, pBlob, pszDefine);
+            SDL_GPUShader *pShader = ShaderCreateFragmentVariantSDL(pDevice, pBlob, pszDefine);
             if (!pShader)
                 return;
-            pPost->apModePipelines[Mode] = CreatePostPipeline(pPost, pShader, &s_aPostBlends[POST_BLEND_REPLACE], pGpu->ColorFormat);
+            pPost->apModePipelines[Mode] = CreatePostPipeline(pPost, pShader, pReplace, pGpu->ColorFormat);
+            if (Mode == POST_MODE_BLUR_PC && bKeyTarget)
+                pPost->pKeyPipeline = CreatePostPipeline(pPost, pShader, pReplace, SDL_GPU_TEXTUREFORMAT_R8_UNORM);
             SDL_ReleaseGPUShader(pDevice, pShader);
         };
         Specialize(POST_MODE_COPY, "POST_COPY");
@@ -392,9 +398,9 @@ static bool PostGpuOpen(SPostGpuSDL *pPost, SGpuSDL *pGpu)
         Specialize(POST_MODE_BLOOM_CURVES, "POST_BLOOM_CURVES");
         Specialize(POST_MODE_FINISH_INPUT, "POST_FINISH_INPUT");
         Specialize(POST_MODE_FINISH, "POST_FINISH_GRAIN");
-        pPost->pKeyPipeline = CreatePostPipeline(pPost, pPost->pFragmentShader, &s_aPostBlends[POST_BLEND_REPLACE], SDL_GPU_TEXTUREFORMAT_R8_UNORM);
+        if (bKeyTarget && !pPost->pKeyPipeline)
+            pPost->pKeyPipeline = CreatePostPipeline(pPost, pPost->pFragmentShader, pReplace, SDL_GPU_TEXTUREFORMAT_R8_UNORM);
     }
-#endif
     bReady = bReady && PostViewTextures(pPost);
     pPost->pClampSampler = CreatePostSampler(pDevice, SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE);
     pPost->pRepeatSampler = CreatePostSampler(pDevice, SDL_GPU_SAMPLERADDRESSMODE_REPEAT);
@@ -458,7 +464,6 @@ static void PostDraw(const SPostGpuSDL *pPost, SDL_GPUCommandBuffer *pCommands, 
     bool bFloatTarget = pPost->bFloatBlur && (pPass->pTarget == pPost->apTextures[POST_TEXTURE_HALF] || pPass->pTarget == pPost->apTextures[POST_TEXTURE_SCRATCH]);
     const bool bKey = pPass->pTarget == pPost->apKey[0] || pPass->pTarget == pPost->apKey[1];
     SDL_GPUGraphicsPipeline *pPipeline = bFloatTarget ? pPost->apFloatPipelines[pPass->lBlend] : pPost->apPipelines[pPass->lBlend];
-#if defined(SDL_PLATFORM_IOS)
     if (pPass->lBlend == POST_BLEND_REPLACE && !bKey && !bFloatTarget) {
         const float *pOptions = pPass->Uniforms.Pass;
         const uint32 lMode = static_cast<uint32>(pOptions[0]);
@@ -467,7 +472,6 @@ static void PostDraw(const SPostGpuSDL *pPost, SDL_GPUCommandBuffer *pCommands, 
         if (bMatch && lMode < POST_MODE_COUNT && pPost->apModePipelines[lMode])
             pPipeline = pPost->apModePipelines[lMode];
     }
-#endif
     SDL_BindGPUGraphicsPipeline(pRenderPass, bKey ? pPost->pKeyPipeline : pPipeline);
     SDL_FColor Constant;
     Constant.r = pPass->fConstant;
@@ -819,10 +823,6 @@ static void RunBloom(void *pData, SDL_GPUCommandBuffer *pCommands)
 
 static bool DirectGrade(const SPostGpuSDL *pPost, const SPostFrameSDL *pFrame)
 {
-#if !defined(SDL_PLATFORM_IOS)
-    if (!pFrame->bFinish)
-        return false;
-#endif
     return pFrame->bCurves[0] && !pFrame->bZBufBlend && !pFrame->bLast && CoversPicture(pPost, PostScissor(pPost));
 }
 
@@ -910,11 +910,7 @@ static void RunMain(void *pData, SDL_GPUCommandBuffer *pCommands)
     }
     if (pFrame->bFinish) {
         SDL_GPUTexture *pKey;
-#if defined(SDL_PLATFORM_IOS)
         const bool bPackedKey = pFrame->bPcBlur && !pPost->bFloatBlur && !bHalfMatchesMain;
-#else
-        const bool bPackedKey = false;
-#endif
         if (bPackedKey) {
             // The PC blur treats channels independently. Pack the key in
             // the unused alpha of CURVED, leaving its RGB intact for Finish.
@@ -945,7 +941,6 @@ static void RunMain(void *pData, SDL_GPUCommandBuffer *pCommands)
         Pass.Uniforms.Pass[1] = bPackedKey && pKey != pPost->apKey[0] && pKey != pPost->apKey[1] ? 1.0f : 0.0f;
         Pass.Uniforms.Pass[2] = pFrame->bPcFinish ? 1.0f : 0.0f;
         bool bOverlay = pFrame->bNoise;
-#if defined(SDL_PLATFORM_IOS)
         if (bOverlay && Noise.Range.lCount && GPU_TARGET_WIDTH % NOISE_CELL == 0) {
             Pass.pVertices = Noise.pVertices;
             Pass.Range = Noise.Range;
@@ -954,7 +949,6 @@ static void RunMain(void *pData, SDL_GPUCommandBuffer *pCommands)
             Pass.Uniforms.Step[1] = 1.0f / GpuView().lHeight;
             bOverlay = false;
         }
-#endif
         PostRun(pPost, pCommands, &Pass, bOverlay ? &Noise : 0);
     } else if (pFrame->bNoise && !bDirectGrade) {
         PostRun(pPost, pCommands, &Noise);
@@ -1739,11 +1733,9 @@ void ZPostFilterSDL::Update(ZRenderViewBase *pViewBase)
     }
     if (!bOff && (pFrame->bZBufBlend || pFrame->bCurves[0] || pFrame->bLast || pFrame->bFinish || pFrame->bNoise)) {
         bool bReadsDepth = pFrame->bDepthKey;
-#if defined(SDL_PLATFORM_IOS)
         SModShaderConfig Config;
         for (int i = 0; !bReadsDepth && i < MOD_POST_PASSES; ++i)
             bReadsDepth = PortModGetPass(i, &Config);
-#endif
         DrawListAddPass(pList, RunMain, this, 0, false, bReadsDepth);
     }
 }

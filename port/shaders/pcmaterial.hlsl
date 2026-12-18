@@ -307,7 +307,7 @@ float4 Finish(float3 Color, float3 Added, float Alpha, float FogAmount, bool bBl
 float4 PSPcMaterial(VSOutput Input) : SV_Target0
 {
 #ifdef NO_ALPHA_TEST
-    // DrawListSubmit selects this Metal variant only for opaque Standard
+    // DrawListSubmit selects this variant only for opaque Standard
     // materials. Keep the glass, glow and mirror paths out of that pipeline.
     const float fTechnique = TECH_STANDARD;
 #else

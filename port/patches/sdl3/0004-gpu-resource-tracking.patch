@@ -1,0 +1,110 @@
+--- a/src/gpu/vulkan/SDL_gpu_vulkan.c
++++ b/src/gpu/vulkan/SDL_gpu_vulkan.c
+@@ -1041,6 +1041,7 @@
+
+     // Track used resources
+
++    GPUResourceSet resourceSet;
+     VulkanBuffer **usedBuffers;
+     Sint32 usedBufferCount;
+     Sint32 usedBufferCapacity;
+@@ -2398,13 +2399,12 @@
+
+ // Resource tracking
+
+-#define TRACK_RESOURCE(resource, type, array, count, capacity, refcountvar)  \
+-    for (Sint32 i = commandBuffer->count - 1; i >= 0; i -= 1) { \
+-        if (commandBuffer->array[i] == resource) {              \
+-            return;                                             \
+-        }                                                       \
+-    }                                                           \
+-                                                                \
++// Transfers retain the allocation separately from the resource. Keep
++// their original array checks independent of regular buffer/texture binds.
++#define TRACK_RESOURCE(...) TRACK_RESOURCE_IMPL(&commandBuffer->resourceSet, __VA_ARGS__)
++#define TRACK_TRANSFER_RESOURCE(...) TRACK_RESOURCE_IMPL(NULL, __VA_ARGS__)
++#define TRACK_RESOURCE_IMPL(set, resource, type, array, count, capacity, refcountvar)\
++    GPU_TRACK_ONCE(set, resource, commandBuffer->array, commandBuffer->count);       \
+     if (commandBuffer->count == commandBuffer->capacity) {      \
+         commandBuffer->capacity += 1;                           \
+         commandBuffer->array = SDL_realloc(                     \
+@@ -2435,7 +2435,7 @@
+     VulkanCommandBuffer *commandBuffer,
+     VulkanBuffer *buffer)
+ {
+-    TRACK_RESOURCE(
++    TRACK_TRANSFER_RESOURCE(
+         buffer,
+         VulkanBuffer *,
+         buffersUsedInPendingTransfers,
+@@ -2467,7 +2467,7 @@
+         return;
+     }
+
+-    TRACK_RESOURCE(
++    TRACK_TRANSFER_RESOURCE(
+         texture,
+         VulkanTexture *,
+         texturesUsedInPendingTransfers,
+@@ -2553,6 +2553,8 @@
+ }
+
+ #undef TRACK_RESOURCE
++#undef TRACK_TRANSFER_RESOURCE
++#undef TRACK_RESOURCE_IMPL
+
+ // Memory Barriers
+
+@@ -9536,6 +9538,7 @@
+
+     commandBuffer->usedBufferCapacity = 4;
+     commandBuffer->usedBufferCount = 0;
++    SDL_zero(commandBuffer->resourceSet);
+     commandBuffer->usedBuffers = SDL_malloc(
+         commandBuffer->usedBufferCapacity * sizeof(VulkanBuffer *));
+
+@@ -10628,6 +10631,7 @@
+         (void)SDL_AtomicDecRef(&commandBuffer->usedBuffers[i]->referenceCount);
+     }
+     commandBuffer->usedBufferCount = 0;
++    SDL_zero(commandBuffer->resourceSet);
+
+     for (Sint32 i = 0; i < commandBuffer->buffersUsedInPendingTransfersCount; i += 1) {
+         (void)SDL_AtomicDecRef(&commandBuffer->buffersUsedInPendingTransfers[i]->usedRegion->allocation->referenceCount);
+--- a/src/gpu/d3d12/SDL_gpu_d3d12.c
++++ b/src/gpu/d3d12/SDL_gpu_d3d12.c
+@@ -1085,6 +1085,7 @@
+     Uint32 usedTextureCount;
+     Uint32 usedTextureCapacity;
+
++    GPUResourceSet resourceSet;
+     D3D12Buffer **usedBuffers;
+     Uint32 usedBufferCount;
+     Uint32 usedBufferCapacity;
+@@ -2042,15 +2043,9 @@
+
+ // Resource tracking
+
+-#define TRACK_RESOURCE(resource, type, array, count, capacity) \
+-    Uint32 i;                                                  \
+-                                                               \
+-    for (i = 0; i < commandBuffer->count; i += 1) {            \
+-        if (commandBuffer->array[i] == resource) {             \
+-            return;                                            \
+-        }                                                      \
+-    }                                                          \
+-                                                               \
++#define TRACK_RESOURCE(resource, type, array, count, capacity)            \
++    GPU_TRACK_ONCE(&commandBuffer->resourceSet, resource,                 \
++                   commandBuffer->array, commandBuffer->count);           \
+     if (commandBuffer->count == commandBuffer->capacity) {     \
+         commandBuffer->capacity += 1;                          \
+         commandBuffer->array = (type *)SDL_realloc(            \
+@@ -7917,6 +7912,7 @@
+         (void)SDL_AtomicDecRef(&commandBuffer->usedBuffers[i]->referenceCount);
+     }
+     commandBuffer->usedBufferCount = 0;
++    SDL_zero(commandBuffer->resourceSet);
+
+     for (i = 0; i < commandBuffer->usedSamplerCount; i += 1) {
+         (void)SDL_AtomicDecRef(&commandBuffer->usedSamplers[i]->referenceCount);

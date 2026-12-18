@@ -1,0 +1,26 @@
+--- a/src/gpu/webgpu/SDL_gpu_webgpu.c
++++ b/src/gpu/webgpu/SDL_gpu_webgpu.c
+@@ -63,12 +63,8 @@
+ #define ALIGN_VALUE(value, alignment) (value % alignment != 0 ? value + (alignment - (value % alignment)) : value)
+
+ #define TRACK_RESOURCE(resource, type, array, count, capacity, refcountvar)                                                                       \
+-    for (Sint32 totallyUniqueVariableName = commandBuffer->submitted.count - 1; totallyUniqueVariableName >= 0; totallyUniqueVariableName -= 1) { \
+-        if (commandBuffer->submitted.array[totallyUniqueVariableName] == resource) {                                                              \
+-            return;                                                                                                                               \
+-        }                                                                                                                                         \
+-    }                                                                                                                                             \
+-                                                                                                                                                  \
++    GPU_TRACK_ONCE(&commandBuffer->resourceSet, resource,                 \
++                   commandBuffer->submitted.array, commandBuffer->submitted.count);\
+     WEBGPU_INTERNAL_InsertElementIntoArray(commandBuffer->submitted.array,                                                                        \
+                                            commandBuffer->submitted.capacity,                                                                     \
+                                            commandBuffer->submitted.count,                                                                        \
+@@ -1182,7 +1178,8 @@
+ typedef struct WebGPUCommandBuffer
+ {
+     CommandBufferCommonHeader common;
++    GPUResourceSet resourceSet;
+
+     WebGPURenderer *renderer;
+
+     WGPUCommandEncoder encoder;

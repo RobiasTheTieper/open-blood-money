@@ -4,11 +4,6 @@
 #include "openblood/engine_types.h"
 #include <SDL3/SDL.h>
 
-struct SMetalFragmentSDL {
-    const char *pszDefine;
-    const char *pszSource;
-};
-
 struct SShaderBlobSDL {
     const char *pszName;
     const char *pszVertexEntry;
@@ -37,7 +32,10 @@ struct SShaderBlobSDL {
     uint32 lVertexSizeNoClip;
     const uint8 *pFragmentCodeNoClip;
     uint32 lFragmentSizeNoClip;
-    const SMetalFragmentSDL *pMetalFragments = 0;
+    // Specialized programs follow the manifest entries in both generated
+    // tables. Each uses the original vertex stage and the define as its name.
+    const SShaderBlobSDL *pFragmentVariants = 0;
+    uint32 lNrFragmentVariants = 0;
 };
 
 extern const SShaderBlobSDL g_aShaderBlobs[];
@@ -60,6 +58,6 @@ uint8 ShaderIndexSDL(const char *pszName);
 SDL_GPUShader *ShaderCreateSDL(SDL_GPUDevice *pDevice, const SShaderBlobSDL *pBlob, SDL_GPUShaderStage Stage);
 
 // Optional specialized fragment shader. Fall back to the default on failure.
-SDL_GPUShader *ShaderCreateMetalFragmentSDL(SDL_GPUDevice *pDevice, const SShaderBlobSDL *pBlob, const char *pszDefine);
+SDL_GPUShader *ShaderCreateFragmentVariantSDL(SDL_GPUDevice *pDevice, const SShaderBlobSDL *pBlob, const char *pszDefine);
 
 #endif

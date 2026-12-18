@@ -3,12 +3,18 @@
 
 #include "engine/drawing/old/_sdl/gpusdl.h"
 
+// Only Apple GPUs can use the scene pass with Metal framebuffer fetch.
+// Check the active SDL driver as well before creating the shaders.
+#if (defined(SDL_PLATFORM_IOS) && !TARGET_OS_SIMULATOR) || (defined(SDL_PLATFORM_MACOS) && defined(__aarch64__))
+#define OB_TILE_METAL
+#endif
+
 enum {
     DRAWLIST_MAX_VERTICES = 262144,
     DRAWLIST_MAX_INDICES = 393216,
     DRAWLIST_MAX_CALLS = 16384,
     DRAWLIST_MAX_UNIFORMS = 8192,
-#if defined(SDL_PLATFORM_IOS)
+#if defined(OB_TILE_METAL)
     // The Metal scene pass can need both single-target and MRT pipelines.
     DRAWLIST_MAX_PIPELINES = 1024,
 #else
@@ -244,7 +250,7 @@ struct SDrawPassSDL {
 
 struct SDrawCallSDL {
     SDrawStateSDL State;
-#if defined(SDL_PLATFORM_IOS)
+#if defined(OB_TILE_METAL)
     // Resolved together before opening a multi-target pass.
     SDL_GPUGraphicsPipeline *pTilePipeline;
     SDL_GPUGraphicsPipeline *pTileFail;

@@ -78,9 +78,9 @@ struct SPostGpuSDL {
     // size and scratch) are 16-bit float, drawn with these pipelines.
     SDL_GPUGraphicsPipeline *apFloatPipelines[POST_BLEND_COUNT];
     bool bFloatBlur;
-    // The luminance key is scalar. On iOS keep it in R8 throughout the blur.
+    // Optional R8 textures for the scalar luminance key blur.
     SDL_GPUGraphicsPipeline *pKeyPipeline;
-    // Optional Metal variants for the common RGBA8 replace passes.
+    // Optional shader variants for the common RGBA8 replace passes.
     SDL_GPUGraphicsPipeline *apModePipelines[POST_MODE_COUNT];
     SDL_GPUTexture *apKey[2];
     SDL_GPUSampler *pClampSampler;

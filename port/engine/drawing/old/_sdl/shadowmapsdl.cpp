@@ -351,12 +351,10 @@ static bool ShadowOpen(SGpuSDL *pGpu)
     if (bReady) {
         s_Gpu.pAtlas = CreateTexture(pDevice, AtlasFormat, SHADOW_TILES_X * SHADOW_TILE_SIZE, SHADOW_TILES_Y * SHADOW_TILE_SIZE);
         bReady = ShadowViewTextures(pGpu) && s_Gpu.pAtlas;
-#if defined(SDL_PLATFORM_IOS)
         if (bReady) {
             s_Gpu.pAtlasRow = CreateTexture(pDevice, AtlasFormat, SHADOW_TILES_X * SHADOW_TILE_SIZE, SHADOW_TILE_SIZE);
             s_Gpu.pDirect = CreatePipeline(pDevice, SHADOW_MASK, pGpu->ColorFormat, true);
         }
-#endif
     }
     if (bReady) {
         SDL_GPUSamplerCreateInfo Info;

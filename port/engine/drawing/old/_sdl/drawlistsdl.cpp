@@ -12,8 +12,7 @@
 #include "engine/system/_sdl/userfiles.h"
 #include "engine/debug/_sdl/tracesdl.h"
 
-#if defined(SDL_PLATFORM_IOS) && !TARGET_OS_SIMULATOR
-#define OB_TILE_METAL
+#if defined(OB_TILE_METAL)
 #include "engine/drawing/old/_sdl/tilemetal.h"
 #endif
 
@@ -147,20 +146,16 @@ bool DrawListOpen(SDrawListSDL *pList, SGpuSDL *pGpu)
         const SShaderBlobSDL *pBlob = &g_aShaderBlobs[i];
         pList->apVertexShaders[i] = ShaderCreateSDL(pDevice, pBlob, SDL_GPU_SHADERSTAGE_VERTEX);
         pList->apFragmentShaders[i] = ShaderCreateSDL(pDevice, pBlob, SDL_GPU_SHADERSTAGE_FRAGMENT);
-#if defined(SDL_PLATFORM_IOS)
-        pList->apNoAlphaTestShaders[i] = ShaderCreateMetalFragmentSDL(pDevice, pBlob, "NO_ALPHA_TEST");
-#endif
+        pList->apNoAlphaTestShaders[i] = ShaderCreateFragmentVariantSDL(pDevice, pBlob, "NO_ALPHA_TEST");
         if (!pList->apVertexShaders[i] || !pList->apFragmentShaders[i]) {
             SDL_Log("shader %s: %s", pBlob->pszName, SDL_GetError());
             return false;
         }
     }
-#if defined(SDL_PLATFORM_IOS)
     if (const SShaderBlobSDL *pMaterial = ShaderBlobSDL("pcmaterial")) {
-        pList->pBumpSpecular = ShaderCreateMetalFragmentSDL(pDevice, pMaterial, "BUMP_SPECULAR");
-        pList->pBumpSpecularReflection = ShaderCreateMetalFragmentSDL(pDevice, pMaterial, "BUMP_SPECULAR_REFLECTION");
+        pList->pBumpSpecular = ShaderCreateFragmentVariantSDL(pDevice, pMaterial, "BUMP_SPECULAR");
+        pList->pBumpSpecularReflection = ShaderCreateFragmentVariantSDL(pDevice, pMaterial, "BUMP_SPECULAR_REFLECTION");
     }
-#endif
 #if defined(OB_TILE_METAL)
     if (SDL_GetGPUShaderFormats(pDevice) & SDL_GPU_SHADERFORMAT_MSL) {
         const char *const apNames[] = { "shadow", "shadowmerge", "water", "general", "pcmaterial" };
@@ -1224,7 +1219,7 @@ static void Upload(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
     SDL_EndGPUCopyPass(pCopy);
 }
 
-// On iOS the initial scene can stay in tile memory through the PC static
+// On Apple GPUs the scene can stay in tile memory through the PC static
 // shadows and first refraction mask. The glass/water itself needs a separate
 // pass since it samples the copy at displaced coordinates.
 struct STilePassSDL {
@@ -1242,17 +1237,13 @@ static SDrawStateSDL PipelineState(const SDrawListSDL *pList, const SDrawCallSDL
 {
     SDrawStateSDL Key = pCall->State;
     Key.lAlphaFail = DRAW_ALPHA_FAIL_NONE;
-#if defined(SDL_PLATFORM_IOS)
-    // Let tile GPUs remove hidden surfaces before running the material
+    // Let GPUs remove hidden surfaces before running the material
     // shader. Masked draws and their inverse passes still need discard.
     if (!pCall->State.lAlphaFail && pList->apNoAlphaTestShaders[Key.lShader]) {
         const SFragmentUniformsSDL &Fragment = pList->pFragmentUniforms[pCall->lUniforms];
         if (Fragment.AlphaTest[0] == 0.0f)
             Key.lAlphaFail = Key.lVertexFormat == DRAW_VERTEX_PC_MATERIAL ? PcMaterialOpaqueVariant(Fragment) : DRAW_ALPHA_NO_TEST;
     }
-#else
-    (void)pList;
-#endif
     return Key;
 }
 
@@ -1440,10 +1431,8 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
     bool bLightsBound = false;
     const uint8 lSurfaceShader = DrawSurfaceLightShader();
     int32 BoundScissor[DRAW_SCISSOR_WORDS] = { -1, -1, -1, -1, -1 };
-    // What the open render pass has bound. SDL's backends track every buffer
-    // and texture a command buffer uses with a linear search, and Metal's
-    // index buffer bind does not skip a repeat, so binding only what changes
-    // saves most of the submission's driver time.
+    // Bind only what changes within the pass. Even a repeated bind can
+    // trigger resource tracking or an encoder call in the driver.
     SBoundResourcesSDL Bound;
     Bound.Reset();
     auto ClosePass = [&]() {
@@ -1464,12 +1453,10 @@ void DrawListSubmit(SDrawListSDL *pList, SDL_GPUCommandBuffer *pCommands)
     // draws. Mirrors, shadow callbacks, depth effects and custom shaders
     // can all consume depth, whereas the final colour grade and FXAA cannot.
     uint32 lLastBatch = pList->lNrCalls;
-#if defined(SDL_PLATFORM_IOS)
     while (lLastBatch && pList->pCalls[lLastBatch - 1].pPass && !pList->pCalls[lLastBatch - 1].pPass->bReadsDepth)
         --lLastBatch;
     while (lLastBatch && !pList->pCalls[lLastBatch - 1].pPass && !pList->pCalls[lLastBatch - 1].pTarget && !pList->pCalls[lLastBatch - 1].bClearTarget)
         --lLastBatch;
-#endif
     bool bSkipping = false;
     for (uint32 i = 0; i != pList->lNrCalls; i++) {
         const SDrawCallSDL *pCall = &pList->pCalls[i];

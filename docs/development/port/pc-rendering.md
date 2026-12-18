@@ -45,25 +45,35 @@ How it was found: `OPENBLOOD_NO_POSTFILTER=1` draws the frame without the bloom 
 
 **The disc.** The disc's draws read the room colour the same way, so the port's disc fog has red and blue exchanged as well (M00: blue-grey where the GS draws the scene's brown 0x7d, 0x62, 0x43). Reading it in the GS order on the disc as well (a test build only) turns M00's hotel wall from (52, 54, 43) to (61, 54, 36) and the frame from (94, 91, 72) to (99, 91, 69): the same sepia shift, with the sky, which has its own fog switch on the disc, unchanged at (243, 239, 209). On 25 November 2026 the owner chose to fix it for the disc too: `GsRoomFogColor()` now returns the GS order from both data sets, and the disc's M00 shows the scene's brown fog (`build/pc-real/disc-m00-fix/`).
 
-### Shadows and water on iOS
+### Shared rendering optimizations
+
+Metal, Vulkan, Direct3D 12 and WebGPU use the same material and full-screen shader variants. The shader generator appends variants after the regular programs so the draw list and its pipeline cache keep their shader indices. Each variant uses the original vertex shader and resource layout. Opaque surfaces can skip the alpha test. Masked draws and their inverse passes still run the full shader. If a variant fails to compile, the renderer can use the regular shader.
+
+The SDL patches keep a small lookup table per command buffer to avoid repeatedly scanning the resources already bound. The original arrays handle collisions that exceed the probe limit and still own the release order. Vulkan tracks references to allocations used in transfers separately. After changing these patches, rerun the dependency setup for each target before rebuilding.
+
+Character skinning accumulates the three components of a vertex in parallel on Arm64, SSE2 and builds with WebAssembly SIMD enabled. Other builds use the scalar loop.
+
+### Shadows and water
 
 The shadow atlas can use just one row for up to four tiles. Each tile remains 512 × 512. A single character shadow can blend directly into the scene when there are no other shadows to combine with it in the mask. Larger batches and projected shadows use the shared mask. Each caster’s projected bounds include the soft-shadow kernel.
 
 The water mask copies the scene only at visible water pixels. At edges, the water shader divides the filtered colour by its coverage to account for the transparent texels outside the mask. Glass still uses the full scene copy.
 
-On physical iOS devices, Metal can keep the scene, static shadow mask and first refraction mask in tile memory during a single render pass. The shadow merge and refraction mask read the pixel at the current position. Water and glass can sample neighbouring pixels, so those draws run after Metal stores the textures. The draw list checks the targets, shader variants and texture dependencies before opening the pass. Other draw sequences and the simulator use separate passes.
+On physical iOS devices and Apple silicon Macs, Metal can keep the scene, static shadow mask and first refraction mask in tile memory during a single render pass. The shadow merge and refraction mask read the pixel at the current position. Water and glass can sample neighbouring pixels, so those draws run after Metal stores the textures. The draw list checks the targets, shader variants and texture dependencies before opening the pass. Other draw sequences, the simulator and other graphics backends use separate passes.
 
-### Full-screen filters on iOS
+### Full-screen filters
 
 The last group of draws can discard depth and stencil when only colour filters follow. This often saves a full-resolution depth write at the end of bloom. Pass callbacks retain depth by default. The grade can release it when there is no depth key or custom shader, and FXAA only needs colour.
 
-Some scenes, including the opening view of M06, use colour correction and film grain without the PC finish effect. For a full view, Metal draws the grain over the corrected colours in the same pass, then uses that texture as the new picture. This keeps the original grain blend and avoids copying the full frame back.
+Some scenes, including the opening view of M06, use colour correction and film grain without the PC finish effect. For a full view, the renderer draws the grain over the corrected colours in the same pass, then uses that texture as the new picture. This keeps the original grain blend and avoids copying the full frame back.
 
-When the whole view can go straight from bloom to colour correction, the grade shader adds the blurred bloom before looking up the palette. A depth blend, a previous-frame effect or a partial view can require a separate intermediate picture. The PC finish on iOS can pack the luminance key into the alpha of the corrected half-size picture. Only the key needs blurring, so its first pass leaves the original RGB available for the final mix. With film grain enabled, that mix can use the grain mesh and its texture in the same draw. The scene and final picture stay at the selected resolution.
+When the whole view can go straight from bloom to colour correction, the grade shader adds the blurred bloom before looking up the palette. A depth blend, a previous-frame effect or a partial view can require a separate intermediate picture. The PC finish can pack the luminance key into the alpha of the corrected half-size picture. Only the key needs blurring, so its first pass leaves the original RGB available for the final mix. With film grain enabled, that mix can use the grain mesh and its texture in the same draw. The scene and final picture stay at the selected resolution.
 
-On iOS, a PC luminance key blurred with at least three passes can use two single-channel R8 textures. At picture heights of 1080 pixels or more, these textures are a quarter of the picture width and height. The sampling distances still use the original half-size dimensions. This changes the interpolation of the blurred key slightly. The frame, the colour curves and the final picture keep their original sizes.
+With at least three blur passes and a supported R8 render target, the PC finish can blur the luminance key in two single-channel textures. They keep the original half-size dimensions on desktop, Android and web. On iOS at picture heights of 1080 pixels or more, the key uses a quarter of the picture width and height with the original sampling distances. HDR bloom retains its floating-point blur path.
 
-The iOS Metal FXAA shader shares half-precision luminance values between four adjacent pixels. It tests five distances along the edge in each direction (1, 2.5, 4.5, 8.5 and 20.5 pixels). This shortens the search and can change the blend near an edge. If FXAA is the last operation on a native-size view at default brightness, it can write to the display texture before the touch controls are drawn. A capture, a readback, or a later draw that keeps the old picture first resolves the filtered image into an offscreen texture. To check changes, compare deterministic captures of the same gameplay frames and measure frame times separately on the device with capture disabled.
+When FXAA ends a native-size, full-screen view at default brightness, it can write to the display texture before the overlay. A capture, a readback or a later draw that keeps the picture first resolves the filtered image into an offscreen texture. Only iOS Metal uses half-precision luminance shared between four adjacent pixels and a shorter edge search at 1, 2.5, 4.5, 8.5 and 20.5 pixels in each direction.
+
+Combining passes can change rounding in the colour and luminance calculations. To check changes, compare deterministic captures of the same gameplay frames and measure frame times separately with capture disabled.
 
 ## Surfaces
 

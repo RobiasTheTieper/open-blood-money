@@ -569,7 +569,6 @@ void ZOldViewSDL::DrawWaterPatch(const ZSortEntry *pEntry)
 
 enum {
     WATER_MAX_GROUPS = 16,
-    WATER_COLOR_MASK_ALPHA = 0x8,
     WATER_SLOPE_ONE = 127
 };
 
@@ -695,14 +694,10 @@ void ZOldViewSDL::DrawWaterSurfaces(const ZSortEntry *pWater, uint32 lNrWater, u
             // The refraction mask: alpha 1 where the water is visible.
             DrawStateOpaque(&State);
             State.bDepthWrite = 0;
-#if defined(SDL_PLATFORM_IOS)
             // Sample the scene only at the depth-tested water pixels. The
             // untouched area stays transparent after the attachment clear.
             State.lShader = WaterShader();
             pSource = pList->pGpu->pColorTarget;
-#else
-            State.lColorMask = WATER_COLOR_MASK_ALPHA;
-#endif
         }
         uint32 lUniforms = DrawListAddUniforms(pList, &Vertex, &Fragment);
         uint32 *pIndices = 0;
@@ -848,9 +843,6 @@ void ZOldViewSDL::DrawWaterPatchPc(const ZSortEntry *pEntry, SDL_GPUTexture *pRe
     if (s_lWaterDebug < 0)
         s_lWaterDebug = SDL_getenv("OPENBLOOD_WATER_DEBUG") ? SDL_atoi(SDL_getenv("OPENBLOOD_WATER_DEBUG")) : 0;
     Water.WaterDebug[0] = static_cast<float>(s_lWaterDebug);
-#if defined(SDL_PLATFORM_IOS)
-    Water.WaterDebug[1] = 1.0f;
-#endif
     SFragmentUniformsSDL WaterFragment;
     SDL_zero(WaterFragment);
     SDL_memcpy(&WaterFragment, &Water, sizeof(Water));
@@ -892,11 +884,7 @@ uint32 ZOldViewSDL::DrawWaterPc(const ZSortEntry *pDrawEntries, uint32 lNrWater)
         ZGeomViewEntry *pGeomViewEntry = pDrawEntries[i].m_pPrimInstViewEntry ? pDrawEntries[i].m_pPrimInstViewEntry->m_pGeomViewEntry : 0;
         pCamera = pGeomViewEntry ? static_cast<ZCameraViewEntrySDL *>(pGeomViewEntry->m_pCameraViewEntry) : 0;
     }
-#if defined(SDL_PLATFORM_IOS)
     DrawListAddPass(pList, 0, 0, pList->pGpu->pCopyTarget, true);
-#else
-    BeginRefractionMask(pList);
-#endif
     DrawWaterSurfaces(pDrawEntries, lNrWater, 0, MIRROR_STEP_RESTORE + 1, 0);
     DrawListAddPass(pList, 0, 0, 0, false);
     // Each mirror group's reflected view, then its patches.

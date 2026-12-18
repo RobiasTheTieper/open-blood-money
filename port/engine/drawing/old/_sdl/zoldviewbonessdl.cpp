@@ -177,12 +177,18 @@ static void RigidVertex(float *pPosition, float *pNormal, const SPrimDecodeVerte
 
 static void SkinVertex(float *pPosition, float *pNormal, const SPrimDecodeVertex *pVertex, const float *pBones, uint32 lNrBones)
 {
-#if defined(__aarch64__) && defined(__ARM_NEON)
+#if defined(__SSE2__) || (defined(__aarch64__) && defined(__ARM_NEON)) || defined(__wasm_simd128__)
     // Each lane accumulates one component, in the same order as the scalar
     // loop. The packed 3x4 bone ends with xyz translation, so load the last
     // four floats and rotate instead of reading beyond the final matrix.
-    float32x4_t Position = vdupq_n_f32(0.0f);
-    float32x4_t Normal = vdupq_n_f32(0.0f);
+    using Float4 = float __attribute__((vector_size(16)));
+    auto Load = [](const float *p) {
+        Float4 v;
+        __builtin_memcpy(&v, p, sizeof(v));
+        return v;
+    };
+    Float4 Position = {};
+    Float4 Normal = {};
     const float nx = pVertex->vNormal[0] * BONE_NORMAL_SCALE;
     const float ny = pVertex->vNormal[1] * BONE_NORMAL_SCALE;
     const float nz = pVertex->vNormal[2] * BONE_NORMAL_SCALE;
@@ -192,19 +198,17 @@ static void SkinVertex(float *pPosition, float *pNormal, const SPrimDecodeVertex
         if (!lWeight || lBone >= lNrBones)
             continue;
         const float *pBone = pBones + lBone * BONE_MATRIX_FLOATS;
-        const float32x4_t X = vld1q_f32(pBone);
-        const float32x4_t Y = vld1q_f32(pBone + 3);
-        const float32x4_t Z = vld1q_f32(pBone + 6);
-        const float32x4_t Tail = vld1q_f32(pBone + 8);
-        const float32x4_t Offset = vextq_f32(Tail, Tail, 1);
+        const Float4 X = Load(pBone);
+        const Float4 Y = Load(pBone + 3);
+        const Float4 Z = Load(pBone + 6);
+        const Float4 Tail = Load(pBone + 8);
+        const Float4 Offset = { Tail[1], Tail[2], Tail[3], Tail[0] };
         const float fWeight = static_cast<float>(lWeight) * BONE_WEIGHT_SCALE;
         Position += (Offset + X * pVertex->vPosition[0] + Y * pVertex->vPosition[1] + Z * pVertex->vPosition[2]) * fWeight;
         Normal += (X * nx + Y * ny + Z * nz) * fWeight;
     }
-    vst1_f32(pPosition, vget_low_f32(Position));
-    vst1q_lane_f32(pPosition + 2, Position, 2);
-    vst1_f32(pNormal, vget_low_f32(Normal));
-    vst1q_lane_f32(pNormal + 2, Normal, 2);
+    __builtin_memcpy(pPosition, &Position, 3 * sizeof(float));
+    __builtin_memcpy(pNormal, &Normal, 3 * sizeof(float));
 #else
     float vNormal[3];
     for (uint32 c = 0; c != 3; c++) {

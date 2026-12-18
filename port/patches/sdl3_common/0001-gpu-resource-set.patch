@@ -1,0 +1,61 @@
+--- a/src/gpu/SDL_sysgpu.h
++++ b/src/gpu/SDL_sysgpu.h
+@@ -38,7 +38,58 @@
+ #define MAX_COLOR_TARGET_BINDINGS      8
+ #define MAX_PRESENT_COUNT              16
+ #define MAX_FRAMES_IN_FLIGHT           3
++
++// Open Blood Money: a pass can bind hundreds of meshes. Keep SDL's arrays
++// for release and use a command-local set to avoid re-scanning them on bind.
++// No deletion until completion: once a probe chain overflows, the same key
++// always takes the exact array fallback, even if the table fills up.
++#define GPU_RESOURCE_SET_BITS 11
++typedef struct GPUResourceSet
++{
++    const void *slots[1u << GPU_RESOURCE_SET_BITS];
++} GPUResourceSet;
++
++typedef enum GPUResourceLookup
++{
++    GPU_RESOURCE_ADDED,
++    GPU_RESOURCE_PRESENT,
++    GPU_RESOURCE_SCAN
++} GPUResourceLookup;
++
++static inline GPUResourceLookup GPU_InsertResource(GPUResourceSet *set, const void *resource)
++{
++    if (set) {
++        Uint32 hash = (Uint32)((uintptr_t)resource >> 4) * 2654435761u;
++        Uint32 slot = hash >> (32 - GPU_RESOURCE_SET_BITS);
++        for (Uint32 i = 0; i < 8; ++i) {
++            if (set->slots[slot] == resource) {
++                return GPU_RESOURCE_PRESENT;
++            }
++            if (!set->slots[slot]) {
++                set->slots[slot] = resource;
++                return GPU_RESOURCE_ADDED;
++            }
++            slot = (slot + 1) & (SDL_arraysize(set->slots) - 1);
++        }
++    }
++    return GPU_RESOURCE_SCAN;
++}
++
++#define GPU_TRACK_ONCE(set, resource, list, length)                       \
++    do {                                                                  \
++        GPUResourceLookup lookup = GPU_InsertResource(set, resource);     \
++        if (lookup == GPU_RESOURCE_PRESENT) {                             \
++            return;                                                       \
++        }                                                                 \
++        if (lookup == GPU_RESOURCE_SCAN) {                                \
++            for (Uint32 j = (Uint32)(length); j > 0; --j) {               \
++                if ((list)[j - 1] == (resource)) {                        \
++                    return;                                               \
++                }                                                         \
++            }                                                             \
++        }                                                                 \
++    } while (0)
+
+ // Common Structs
+
+ typedef struct Pass

@@ -124,7 +124,7 @@ float4 PSMain(VSOutput Input) : SV_Target0
 {
     int3 Pixel = int3(Input.Position.xy, 0);
     float4 Color = Input.Color * Tint;
-    // On Metal, specialize the common full-screen passes at compile time so
+    // Specialize common full-screen passes at compile time so
     // the blur loop and unrelated texture reads do not occupy registers.
 #if defined(POST_FINISH_GRAIN)
     const float4 Options = float4(MODE_FINISH, 0.0, 1.0, 1.0);
