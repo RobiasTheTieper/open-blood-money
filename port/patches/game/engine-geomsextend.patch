@@ -553,7 +553,21 @@
  
  template <> uint32 ISerializerStream::ZREFConverter<Animation::Header>::GetRef() const;
  template <> void ISerializerStream::Exchange<Animation::Header *>(const char *, Animation::Header *&);
-@@ -68,7 +70,8 @@
+@@ -56,11 +58,12 @@
+ // 0x001c42ec: ZActionGetItem::ZActionGetItem (56 bytes)
+ 
+ // 0x001c4324: ZActionGetItem::ZActionGetItem (56 bytes)
+-ZActionGetItem::ZActionGetItem(const uint32 lActionId, ZLNKWHANDS *pActor, ZIKHAND *pHand, Header *pAnimGetItem, Header *pAnimGetWeapon, bool bMirrorLHandAnims) : ZLnkAction(lActionId), m_pItem(0), m_pActor(pActor), m_pHand(pHand), m_bMirrorLHandAnims(bMirrorLHandAnims), m_pAnimGetItem(pAnimGetItem), m_pAnimGetWeapon(pAnimGetWeapon), m_SequenceID(-1) {
++ZActionGetItem::ZActionGetItem(const uint32 lActionId, ZLNKWHANDS *pActor, ZIKHAND *pHand, Header *pAnimGetItem, Header *pAnimGetWeapon, bool bMirrorLHandAnims) : ZLnkAction(lActionId), m_pItem(0), m_pActor(pActor), m_pHand(pHand), m_bMirrorLHandAnims(bMirrorLHandAnims), m_pAnimGetItem(pAnimGetItem), m_pAnimGetWeapon(pAnimGetWeapon), m_SequenceID(-1), m_drawStartTick(-1) {
+ }
+ 
+ // 0x001c435c: ZActionGetItem::SetItem (8 bytes)
+ void ZActionGetItem::SetItem(ZItem *pItem) {
++    m_drawStartTick = g_pSysInterface->PreFrameTime.secs;
+     m_pItem = pItem;
+ }
+ 
+@@ -68,7 +71,8 @@
  bool ZActionGetItem::Execute() {
      ZItemTemplate *pItemTemplate = m_pItem->GetItemTemplate();
      Header *pAnim;
@@ -563,21 +577,31 @@
          pAnim = m_pAnimGetWeapon;
      else
          pAnim = m_pAnimGetItem;
-@@ -88,6 +91,13 @@
+@@ -88,6 +92,14 @@
              float fFrameNr = GetMetaFrameNr(pAnim, 12);
              if (fFrameNr == -1.0f)
                  fFrameNr = 12.0f;
-+            // Player input can begin a draw between gameplay ticks. Keep
-+            // the reveal and the resulting alert in the same interval.
-+            const int remaining = GameplayBoundaryTicks();
-+            if (weapon && fFrameNr > 0.0f && remaining > 0 && !IsGeomType<ZActor>(m_pActor)) {
-+                const float offset = pActiveAnim->deltaframe * (remaining / 1024.0f);
-+                fFrameNr = ZMIN(fFrameNr + offset, pActiveAnim->endFrame);
++            // The input update queues the draw. A second update starts
++            // the animation. Preserve the elapsed lead-in before guards
++            // can see the weapon, even if those updates have different dt.
++            if (weapon && fFrameNr > 0.0f && !IsGeomType<ZActor>(m_pActor)) {
++                const float delay = WeaponRevealDelay(m_drawStartTick, g_pSysInterface->FrameTime.secs);
++                if (delay > 0.0f)
++                    fFrameNr = ZMIN(fFrameNr + pActiveAnim->deltaframe * delay, pActiveAnim->endFrame);
 +            }
              pActiveAnim->AddCallBackAlways(fFrameNr, static_cast<Animation::ActiveAnimation::ActiveAnimCB>(&ZIKLNKOBJ::CallBackLnkActionBone), 0);
              m_SequenceID = pActiveAnim->sequenceId;
          } else {
-@@ -168,8 +178,17 @@
+@@ -116,6 +128,8 @@
+ 
+ // 0x001c4658: ZActionGetItem::LoadSave (236 bytes)
+ void ZActionGetItem::LoadSave(ISerializerStream &stream, bool saving) {
++    if (!saving)
++        m_drawStartTick = -1;
+     ZLnkAction::LoadSave(stream, saving);
+     ZGEOM *pActor = m_pActor;
+     stream.Exchange("pActor", pActor);
+@@ -168,8 +182,17 @@
  
  // 0x001c4914: ZActionPutItem::Update (116 bytes)
  bool ZActionPutItem::Update() {
@@ -634,3 +658,22 @@
          }
      }
      {
+--- a/engine/geomsextend/zlnkwhandsactions.h
++++ b/engine/geomsextend/zlnkwhandsactions.h
+@@ -71,6 +71,7 @@
+     Header *m_pAnimGetItem; // 0x18
+     Header *m_pAnimGetWeapon; // 0x1c
+     int32 m_SequenceID; // 0x20
++    int32 m_drawStartTick; // transient, no change to the save stream
+ };
+ 
+ class ZActionPutItem : public ZLnkAction {
+@@ -207,7 +208,7 @@
+     float m_fChamberStartTime; // 0x2c
+ };
+ 
+-typedef char check_zactiongetitem_size[(sizeof(void *) != 4 || (sizeof(ZActionGetItem) == 0x24)) ? 1 : -1];
++typedef char check_zactiongetitem_size[(sizeof(void *) != 4 || (sizeof(ZActionGetItem) == 0x28)) ? 1 : -1];
+ typedef char check_zactionputitem_size[(sizeof(void *) != 4 || (sizeof(ZActionPutItem) == 0x24)) ? 1 : -1];
+ typedef char check_zactionpickupitem_size[(sizeof(void *) != 4 || (sizeof(ZActionPickupItem) == 0x18)) ? 1 : -1];
+ typedef char check_zactiondropitem_size[(sizeof(void *) != 4 || (sizeof(ZActionDropItem) == 0x14)) ? 1 : -1];

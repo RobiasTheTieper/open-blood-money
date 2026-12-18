@@ -8,6 +8,17 @@ bool PS2FrameTick();
 // Signed adjustment to FrameTime.secs for the current 30 Hz interval.
 int GameplayBoundaryTicks();
 
+// A weapon draw crosses two updates before its animation starts. Subtract
+// the actual queue time from the original lead-in. Restored actions have
+// no pending timestamp and a busy queue may already have used all of it.
+inline float WeaponRevealDelay(int startTick, int currentTick)
+{
+    const int lead = 2 * 1024 / 30;
+    if (startTick < 0 || currentTick < startTick || currentTick - startTick >= lead)
+        return 0.0f;
+    return (lead - (currentTick - startTick)) / 1024.0f;
+}
+
 // FrameTime has 1/1024 s precision. A 100 ms aim can span 102 or 103
 // ticks depending on when it starts. Allow the fractional tick at the end,
 // but never complete a positive interval on the frame that started it.

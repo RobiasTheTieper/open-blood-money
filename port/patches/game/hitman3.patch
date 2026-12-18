@@ -1043,3 +1043,14 @@
 +    vscalar(m_vSphereMemory, PS2FrameDecay(0.6f));
      return outside;
  }
+--- a/hitman3/characters/zhitman3actions.h
++++ b/hitman3/characters/zhitman3actions.h
+@@ -1008,7 +1008,7 @@
+ typedef char check_zhitmanactionplayanim_size[(sizeof(void *) != 4 || (sizeof(ZHitmanActionPlayAnim) == 0x1c)) ? 1 : -1];
+ typedef char check_zhitmanactionsyringe_size[(sizeof(void *) != 4 || (sizeof(ZHitmanActionSyringe) == 0x58)) ? 1 : -1];
+ typedef char check_zhitmanactiondropdeadbody_size[(sizeof(void *) != 4 || (sizeof(ZHitmanActionDropDeadBody) == 0x58)) ? 1 : -1];
+-typedef char check_zhitmanactiongetitem_size[(sizeof(void *) != 4 || (sizeof(ZHitmanActionGetItem) == 0x24)) ? 1 : -1];
++typedef char check_zhitmanactiongetitem_size[(sizeof(void *) != 4 || (sizeof(ZHitmanActionGetItem) == 0x28)) ? 1 : -1];
+ typedef char check_zhitmanactionputitem_size[(sizeof(void *) != 4 || (sizeof(ZHitmanActionPutItem) == 0x24)) ? 1 : -1];
+ typedef char check_zhitmanactionpickupitem_size[(sizeof(void *) != 4 || (sizeof(ZHitmanActionPickupItem) == 0x18)) ? 1 : -1];
+ typedef char check_zhitmanactiondropitem_size[(sizeof(void *) != 4 || (sizeof(ZHitmanActionDropItem) == 0x14)) ? 1 : -1];

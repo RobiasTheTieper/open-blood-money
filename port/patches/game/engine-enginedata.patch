@@ -92,6 +92,17 @@
          EngineNotifyGameFirstFrameUpdate();
      }
      if (bUpdateViews) {
+@@ -1986,9 +2007,7 @@
+             pWindow->Update();
+         }
+     }
+-    if (SysInput::instance) {
+-        SysInput::instance->Update();
+-    }
++    // SDL takes this poll in BeginFrame, before selecting the active device.
+     SoundUpdate();
+     g_pSysInterface->LockRefs();
+     if (m_pLoadCallBack) {
 --- a/engine/enginedata/eventbuffer.cpp
 +++ b/engine/enginedata/eventbuffer.cpp
 @@ -188,6 +188,8 @@

@@ -1,4 +1,4 @@
-"""Compare A New Life's hedge burst or idle opening against a 30 fps replay."""
+"""Compare A New Life openings, player movement or an M03 weapon draw against 30 fps."""
 
 import argparse
 from contextlib import contextmanager
@@ -166,8 +166,11 @@ def check_motion(executable, data, directory, fps):
                                        "return obm.player.walk_to(p.x + p.fx * 800, p.y, p.z + p.fz * 800, true), p.x, p.z")
         if not started:
             raise RuntimeError(f"Could not start walking at {fps} fps")
+        request("/step?frames=1")
+        first_x, first_z = lua("local p = obm.world.player() return p.x, p.z")
+        first = math.hypot(first_x - start_x, first_z - start_z)
         warmup = fps // 2
-        request(f"/step?frames={warmup}")
+        request(f"/step?frames={warmup - 1}")
         mid_x, mid_z = lua("local p = obm.world.player() return p.x, p.z")
         request(f"/step?frames={fps - warmup}")
         previous = None
@@ -183,9 +186,43 @@ def check_motion(executable, data, directory, fps):
                 distance = math.hypot(x - start_x, z - start_z)
                 speed = math.hypot(x - mid_x, z - mid_z) * fps / (fps - warmup)
             previous = (x, z)
-        print(f"{fps} fps: {distance:.2f} units in first second, {speed:.2f} units/s after warmup, "
+        # A fresh stick sample must take effect before movement, including
+        # switching from mouse to controller. Allow one tick of quantization.
+        if abs(first - speed / fps) > speed / 1024:
+            raise RuntimeError(f"Incorrect first movement step at {fps} fps: {first:.3f} units")
+        # A pulse lasting just one input poll must reach exactly one update.
+        lua("obm.player.stop() return true")
+        request(f"/step?frames={warmup}")
+        position = "local p = obm.world.player() return p.x, p.z"
+        origin = lua(position)
+        request("/input", "0 1 lefty -1")
+        request("/step?frames=1")
+        moved = lua(position)
+        request("/step?frames=2")
+        if abs(math.dist(origin, moved) - speed / fps) > speed / 1024 or math.dist(moved, lua(position)) > 0.01:
+            raise RuntimeError(f"Single stick sample was lost or repeated at {fps} fps")
+        print(f"{fps} fps: {first:.2f} units on first frame, {distance:.2f} units in first second, "
+              f"{speed:.2f} units/s after warmup, "
               "player and clock advanced every frame", flush=True)
         return distance, speed
+
+
+def check_draw(executable, data, directory, fps):
+    with mission_session(executable, data, directory, fps, 47, "M03", audio=False) as (request, lua):
+        skip, equip = round(0.5 * fps), round(2.5 * fps)
+        request(f"/step?frames={skip}")
+        lua("return obm.cutscene.skip()")
+        request(f"/step?frames={equip - skip}")
+        if lua('for _, item in ipairs(obm.player.inventory()) do '
+               'if item.class == "smg" then return obm.player.equip(item.ref) end end') != [True]:
+            raise RuntimeError("Could not equip the MP7")
+        # The right-hand weapon becomes available at the reveal callback.
+        for frame in range(1, fps + 1):
+            request("/step?frames=1")
+            if lua("return obm.player.weapon_state() ~= nil") == [True]:
+                print(f"{fps} fps: MP7 revealed after {frame / fps:.4f} s", flush=True)
+                return frame / fps
+        raise RuntimeError(f"No MP7 in hand after one second at {fps} fps")
 
 
 def main():
@@ -193,22 +230,33 @@ def main():
     parser.add_argument("executable", type=Path)
     parser.add_argument("data", type=Path, help="PC install, Steam ZIP or Xbox 360 ISO")
     parser.add_argument("--seed", action="append", type=int, choices=(8, 23, 47, 153))
-    parser.add_argument("--idle", action="store_true", help="Stay at spawn and track the jogger and Vinnie")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--idle", action="store_true", help="Stay at spawn and track the jogger and Vinnie")
     parser.add_argument("--fps", type=int, action="append", help="Comparison rate, repeatable (default 120)")
-    parser.add_argument("--motion", action="store_true", help="Check per-frame player movement and game time instead")
+    mode.add_argument("--motion", action="store_true", help="Check per-frame player movement and game time instead")
+    mode.add_argument("--draw", action="store_true", help="Check the time from equipping the MP7 to its reveal in M03")
     args = parser.parse_args()
     rates = args.fps or [120]
     if any(not 30 < rate <= 240 for rate in rates):
         parser.error("Comparison rates must be between 31 and 240 fps")
     with tempfile.TemporaryDirectory(prefix="mission-timing-") as directory:
+        session = args.executable.resolve(), args.data.resolve(), Path(directory)
+        if args.draw:
+            reference = check_draw(*session, 30)
+            for rate in rates:
+                reveal = check_draw(*session, rate)
+                # The event must fall inside both observed frame intervals,
+                # allowing one game clock tick of quantization.
+                if reveal < reference - 1 / 30 - 1 / 1024 or reveal > reference + 1 / rate + 1 / 1024:
+                    raise SystemExit(f"MP7 reveal timing changed at {rate} fps")
+            return
         if args.motion:
-            session = args.executable.resolve(), args.data.resolve(), Path(directory)
             reference, reference_speed = check_motion(*session, 30)
             for rate in rates:
                 distance, speed = check_motion(*session, rate)
-                # The command can begin up to one 30 Hz input sample apart.
-                # Once moving, allow two clock ticks of distance for rounding.
-                if (abs(distance - reference) > reference_speed / 30 or
+                # Allow one tick of travel over a second and two clock ticks
+                # of rounding when measuring a partial second.
+                if (abs(distance - reference) > reference_speed / 1024 or
                         abs(speed - reference_speed) > reference_speed * 4 / 1024):
                     raise SystemExit(f"Player speed changed at {rate} fps")
             return

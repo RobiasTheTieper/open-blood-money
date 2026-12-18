@@ -1739,6 +1739,10 @@ void ZSysInputSDL::BeginFrame()
     if (!pWindow)
         pWindow = SDL_GetKeyboardFocus();
     TouchControlsBeginFrame(pWindow);
+    // Take MainLoop's post-render poll here. Device selection and gameplay
+    // must both see this frame's stick, keys and touch input. Picking the
+    // device first can use walk speed for the first frame of a run.
+    Update();
     const bool bTouchActive = TouchControlsActive();
     if (bTouchActive)
         g_pSysInterface->m_bUseGameController = true;

@@ -725,10 +725,19 @@ Run these checks with the desktop port. Set `GAME` to the executable and `DATA` 
 
 ```sh
 python3 tools/port/tests/mission_timing_test.py "$GAME" "$DATA" --motion --fps 44 --fps 60 --fps 120 --fps 144 --fps 240
+python3 tools/port/tests/mission_timing_test.py "$GAME" "$DATA" --draw --fps 44 --fps 60 --fps 120 --fps 144 --fps 240
 python3 tools/port/tests/mission_timing_test.py "$GAME" "$DATA" --seed 47 --fps 120
 python3 tools/port/tests/mission_openings.py "$GAME" "$DATA" --mission M03 --mission M08 --extended --fps 120
 ```
 
-The movement check samples the actual player coordinates and mission clock on consecutive frames during a run in A New Life. It checks the first second of travel separately from steady speed. The first sample after issuing `walk_to` still reports the starting position. That one frame costs more time at lower rates. Steady speed was 501.87–501.88 units/s at all six rates on both data sets. The clock advanced within one tick of the expected time throughout the sampling window.
+The movement check samples player coordinates and the mission clock in A New Life. It verifies that the first movement step uses the current input and that a one-poll stick press moves 47 exactly once. Across all six rates on both data sets, 47 ran 501.86–501.88 units in the first second. The clock stayed within one tick of the expected time.
 
-In the seed 47 hedge replay on both data sets, Vinnie reached the panic room at 22.67 s at 30 and 120 fps. Steam M08's largest idle position difference dropped from 115 to 28 units after stabilizing near-equal path choices. In Steam M03, three idle actors and eight actors under gunfire still differed by more than 100 units. Under gunfire, `TouristFemale2` was 1,586 units apart at 12 s. Use `--strict` to stop on the first different sample, including animation, player or clock differences. These are deterministic port runs. They do not measure display performance or establish retail parity.
+The draw check measures the time from the equip command in M03 to the first frame with the MP7 in hand. The observed frame intervals must overlap the 30 fps reference within one clock tick. The Steam data gave 0.486–0.500 s and the Xbox 360 data gave 0.521–0.533 s. Compare each data set against its own reference.
+
+In the seed 47 hedge replay on both data sets, Vinnie reached the panic room at 22.67 s at 30 and 120 fps. Steam M08's largest idle position difference dropped from 115 to 28 units after stabilizing near-equal path choices.
+
+M03 still shows differences. In Steam seed 47, three idle actors and seven actors under gunfire differed by more than 100 units. The largest gap under gunfire fell from 1,586 to 213 units after correcting the draw timing. Run the opening check with `--mission M03 --seed 23` to reproduce a case where a second guard fired at 120 fps. At 12 s, 47 had 150 health at 30 fps and 106 at 120 fps. Before the draw change he had 130 at 120 fps. Use `--strict` to stop on the first different sample, including animation, player or clock differences.
+
+In that seed 23 replay, `BodyGuardSentry1` began the run animation at clock tick 3993 at 30 fps and 3976 at 120 fps. The initial animation speed was about 320.5 units/s in both runs. Waiting for the first 34 ticks of a path before running aligned the initial steps, but the routes diverged again and the extra damage remained. That experiment is excluded from the port.
+
+These are deterministic desktop port replays. They do not measure display performance or establish retail parity.

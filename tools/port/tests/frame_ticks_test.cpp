@@ -23,6 +23,15 @@ static bool CheckCoefficients(const float *seconds, int count, float frames)
 
 int main()
 {
+    // Both the input frame and dispatch frame count toward the draw.
+    // 8 + 26 ticks leaves the same delay as 17 + 17.
+    if (WeaponRevealDelay(100, 100 + 8 + 26) != 34.0f / 1024
+        || WeaponRevealDelay(100, 100 + 17 + 17) != 34.0f / 1024
+        || WeaponRevealDelay(100, 117) != 51.0f / 1024
+        || WeaponRevealDelay(100, 168) != 0 || WeaponRevealDelay(100, 300) != 0
+        || WeaponRevealDelay(-1, 0) != 0 || WeaponRevealDelay(100, 0) != 0)
+        return 1;
+
     if (FrameDecay(0.99f, 1) != 0.99f || FrameBlend(0.1f, 1) != 0.1f
         || FrameDecay(0.99f, 0) != 1.0f || FrameBlend(0.1f, 0) != 0.0f)
         return 1;
