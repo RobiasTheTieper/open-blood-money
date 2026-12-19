@@ -49,7 +49,7 @@ and bodies are plain text. Replies are JSON with `"ok": true` or `"ok": false` a
 
 Pausing holds the main loop before the frame starts, so the game's clock does not run. In real time the frame after a pause or step is timed as one frame at the frame rate, so a step moves the game as far as an ordinary frame. With `--deterministic` the clock is virtual and a paused run plays the same frames as one that never paused.
 
-The input script counts ticks of the pad update, about one per game frame in play. `/status` gives `input_tick`. Lines that name pad buttons drive the pad; send `0 1000000 pad` first to make the game read pad controls when no controller is connected, as the [test hooks](debug-ui.md#test-hooks) describe.
+The input script counts pad updates. There can be several polls per game frame, including during rendering. `/status` gives `input_tick`. For an exact hold in a paused replay, send a long press, advance the required gameplay frames with `/step`, then clear the input script before the next frame. Lines that name pad buttons drive the pad; send `0 1000000 pad` first to make the game read pad controls when no controller is connected, as the [test hooks](debug-ui.md#test-hooks) describe.
 
 ## MCP
 

@@ -124,6 +124,7 @@ static FrameTicks s_pauseTicks;
 static bool s_gameplayPaused;
 static int s_boundaryTicks;
 static int s_previousBoundaryTicks;
+static int s_intervalTicks;
 static TimeScaleStep s_timeScale;
 
 void HoldTimeScaleUntilBoundary(float scale)
@@ -164,6 +165,11 @@ int GameplayBoundaryTicks()
 int GameplayStepStartTick()
 {
     return g_pSysInterface->PreFrameTime.secs + (s_cadence.startsFrame ? s_previousBoundaryTicks : 0);
+}
+
+int GameplayIntervalStartTick()
+{
+    return g_pSysInterface->FrameTime.secs - s_intervalTicks;
 }
 
 bool ScriptFrameTick()
@@ -640,7 +646,11 @@ TIMETYPE ZSysInterfaceSDL::StepTime()
     m_lActualTime += lTimePassed;
     m_fRealPreTime = m_fActualTime;
     m_fRealTimeDelta = m_fActualTimeDelta;
-    m_fActualTime.secs += m_frameTicks.Advance(m_fActualTimeDelta);
+    const int deltaTicks = m_frameTicks.Advance(m_fActualTimeDelta);
+    m_fActualTime.secs += deltaTicks;
+    // Keep the scaled ticks from the last boundary, including the part
+    // of the previous render step that crossed it. Pauses add no time.
+    s_intervalTicks = (s_cadence.startsFrame ? -s_boundaryTicks : s_intervalTicks) + deltaTicks;
     s_previousBoundaryTicks = s_boundaryTicks;
     s_boundaryTicks = m_frameTicks.Offset(s_cadence.BoundaryOffset() * scale);
     m_fRealTime = m_fActualTime;
@@ -663,6 +673,7 @@ void ZSysInterfaceSDL::ClearTime()
     s_gameplayPaused = false;
     s_timeScale = TimeScaleStep();
     s_previousBoundaryTicks = 0;
+    s_intervalTicks = 0;
     s_boundaryTicks = 0;
     ResetScriptRandom(m_bSRandDone ? m_lRandSeed : 0);
     m_lActualTime = 0;

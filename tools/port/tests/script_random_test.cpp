@@ -79,5 +79,24 @@ int main()
     busy.Reset(47);
     if (busy.Next(actor, SCRIPT_DECISION) == first)
         return 1;
+    // Repeated actions, even on the same actor, must not advance the
+    // explosion location, drop spin or timing of another interaction.
+    const ScriptRoll interactions[] = {
+        SCRIPT_EXPLOSION, SCRIPT_BLOOD_TRAIL, SCRIPT_DISARM, SCRIPT_DROP, SCRIPT_IDLE_LOOK
+    };
+    for (ScriptRoll kind : interactions) {
+        busy.Reset(23);
+        baseline.Reset(23);
+        for (int i = 0; i < 32; ++i) {
+            for (ScriptRoll other : interactions) {
+                busy.Next(actor + 1, other);
+                if (other != kind)
+                    busy.Next(actor, other);
+            }
+            if (busy.Next(actor, kind) != baseline.Next(actor, kind))
+                return 1;
+        }
+    }
+
     return 0;
 }

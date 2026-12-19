@@ -506,10 +506,11 @@
  // 0x0024ef24: ZShatter::PrepareShards (376 bytes)
 --- a/engine/fysix/particle.h
 +++ b/engine/fysix/particle.h
-@@ -91,5 +91,6 @@
+@@ -91,5 +91,7 @@
      bool HandleCollision(SRagdollCollisionInfo &rColiInfo);
      float MoveRagdoll(SRagdollCollisionInfo &rColiInfo, float fTimeStep, bool bDragged);
      void MoveRigidBody(float fTimeStep);
++    float VelocityStep(float fallback) const { return m_fPrevTimeStep > 0.0f ? m_fPrevTimeStep : fallback; }
 +    void SetVelocityStep(float seconds) { m_fPrevTimeStep = seconds; }
      void ProjectConstraints2(int iters);
      void ZeroOut(const int iIters);

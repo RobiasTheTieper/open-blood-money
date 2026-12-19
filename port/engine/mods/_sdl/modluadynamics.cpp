@@ -129,7 +129,6 @@ void ModLuaDynamicsFrame()
     }
 }
 
-OBM_PRIVATE_MEMBER(ParticleStep, ConstrainedParticleSystem, float, m_fPrevTimeStep);
 OBM_PRIVATE_MEMBER(BodyParticles, CRigidBody, ConstrainedParticleSystem, m_Particles);
 OBM_PRIVATE_MEMBER(ContactMaterial, CRigidBody, uint32, m_iColiMaterialDescId);
 OBM_PRIVATE_MEMBER(BodyStatus, CRigidBody, uint8, m_Status);
@@ -211,8 +210,7 @@ static int LuaRigidMotion(lua_State *L)
     if (!body)
         return 0;
     auto &particles = body->*OBM_PRIVATE(BodyParticles);
-    const float previous = particles.*OBM_PRIVATE(ParticleStep);
-    const float step = previous > 0 ? previous : 0.02f;
+    const float step = particles.VelocityStep(0.02f);
     float velocity[3] = {}, mass = 0;
     for (int i = 1; i <= 4; ++i) {
         float x[3], v[3], old[3], m;
@@ -230,18 +228,7 @@ static int LuaRigidMotion(lua_State *L)
             float n = static_cast<float>(ModCheckFinite(L, j + 2));
             delta[j] = impulse ? n / mass : n - velocity[j];
         }
-        SRigidBodyVelocity motion = {};
-        motion.m_mMat[0] = motion.m_mMat[4] = motion.m_mMat[8] = 1;
-        SDL_memcpy(motion.m_mOldMat, motion.m_mMat, sizeof(motion.m_mMat));
-        float old[4][3];
-        for (int i = 0; i < 4; i++)
-            particles.GetParticleOldPos(i + 1, old[i]);
-        body->SetVelocity(motion);
-        for (int i = 0; i < 4; i++) {
-            for (int j = 0; j < 3; ++j)
-                old[i][j] -= delta[j] * step;
-            particles.SetParticleOldPos(i + 1, old[i]);
-        }
+        body->AddVelocity(delta);
         for (int j = 0; j < 3; ++j)
             velocity[j] += delta[j];
     }

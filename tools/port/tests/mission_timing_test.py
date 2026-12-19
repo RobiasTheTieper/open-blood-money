@@ -365,7 +365,7 @@ def check_handling(executable, data, directory, fps):
     return (x, y, z), release, distance
 
 
-def check_throw(executable, data, directory, fps, device, key, hold, kind):
+def check_throw(executable, data, directory, fps, device, key, hold, kind, *, impulse=False):
     with mission_session(executable, data, directory, fps, 47, "M05", audio=False) as (request, lua):
         ref = equip_m05(request, lua, fps, kind)
         # Match the level Steam M05 throw from spawn. aim_at measures
@@ -399,6 +399,19 @@ def check_throw(executable, data, directory, fps, device, key, hold, kind):
         request(f"/step?frames={samples}")
         px, pz, _ = lua(position)
         speed = math.hypot(px - x, pz - z) * fps / samples
+        if impulse:
+            # Read back the stored velocity on the same frame so gravity
+            # and drag cannot hide a change to an unrelated axis.
+            delta = lua(f"""
+                local ref = {ref}
+                local v, mass = obm.physics.velocity(ref)
+                assert(v and mass > 0 and not first_hit)
+                assert(obm.physics.impulse(ref, obm.vec3(mass * 100, 0, 0)))
+                local u = obm.physics.velocity(ref)
+                return u.x - v.x, u.y - v.y, u.z - v.z
+            """)
+            if math.dist(delta, (100, 0, 0)) > 0.1:
+                raise SystemExit(f"M05 airborne impulse changed velocity by {delta} at {fps} fps")
         request(f"/step?frames={round(0.6 * fps)}")
         hit, = lua("return first_hit or false")
         if not hit:
@@ -451,6 +464,42 @@ def check_requiem(executable, data, directory, fps):
             samples.append(round(clock * 1000))
         print(f"{fps} fps: Requiem game ticks at one-second intervals {samples}", flush=True)
         return samples
+
+
+def check_blast(executable, data, directory, fps, seed):
+    # Use the mission bomb. obm.world.explode bypasses its damage and
+    # hit location calculations and calls DieByForce directly.
+    with mission_session(executable, data, directory, fps, seed, "M05", audio=False) as (request, lua):
+        skip = (fps + 1) // 2
+        request(f"/step?frames={skip}")
+        lua("return obm.cutscene.skip()")
+        request(f"/step?frames={2 * fps - skip}")
+        sample = """
+            for _, actor in ipairs(obm.world.actors()) do
+                if actor.name:match("!FBI_LeftFrontSide$") then
+                    return actor.x, actor.y, actor.z, obm.ai.state(actor.ref).state
+                end
+            end
+        """
+        x, y, z, state = lua(sample)
+        if state != "awake" or lua(f"""
+            local bomb = obm.world.spawn_item("Equip_Bomb_01", {x + 100}, {y + 60}, {z})
+            return bomb and obm.scripts.send(bomb, "HM3ExplodeBombNoDelay")
+        """) != [True]:
+            raise SystemExit(f"M05 blast setup failed at {fps} fps")
+        path = []
+        frame = 0
+        for interval in (1, 2, 3, 4, 6, 9, 12, 15, 20, 30, 45, 60):
+            end = (interval * fps + 29) // 30
+            request(f"/step?frames={end - frame}")
+            frame = end
+            *pos, state = lua(sample)
+            if interval >= 2 and state != "dead":
+                raise SystemExit(f"M05 blast failed to kill the guard at {fps} fps")
+            path.append(pos)
+        if math.dist((x, y, z), path[-1]) < 100:
+            raise SystemExit(f"M05 blast did not move the guard at {fps} fps")
+        return path
 
 
 def check_fall(executable, data, directory, fps, seed):
@@ -511,8 +560,10 @@ def main():
     mode.add_argument("--crowd", action="store_true", help="Compare M06 crowd motion and panic after one MP7 shot")
     mode.add_argument("--lockpick", action="store_true", help="Time the M05 double door lock from the action prompt")
     mode.add_argument("--throws", action="store_true", help="Check M05 poison syringe and Silverballer throws")
+    mode.add_argument("--impulse", action="store_true", help="Apply a lateral impulse to a flying coin in M05")
     mode.add_argument("--coins", action="store_true", help="Check M05 keyboard and pad coin throws")
     mode.add_argument("--draw", action="store_true", help="Check MP7 draw and holster timing in M03")
+    mode.add_argument("--blast", action="store_true", help="Compare M05 bomb damage reaction and landing")
     mode.add_argument("--fall", action="store_true", help="Check the scripted off-screen fall in M02")
     mode.add_argument("--requiem", action="store_true", help="Check M13 slow motion through two heartbeats")
     args = parser.parse_args()
@@ -552,6 +603,10 @@ def main():
                             or not 0.94 * low <= travel <= 1.06 * high):
                         raise SystemExit(f"M05 {kind} held {hold}s diverged at {rate} fps")
             return
+        if args.impulse:
+            for rate in [30, *rates]:
+                check_throw(*session, rate, "keyboard", "G", 2, "coin", impulse=True)
+            return
         if args.coins:
             # Steam build 251797 at 144 Hz, Rookie. Pad has an extra
             # half-second gate before the same wind-up begins.
@@ -575,6 +630,16 @@ def main():
                 angle = math.degrees(2 * math.asin(min(1, math.dist(direction, other) / 2)))
                 if angle > 0.03 or abs(when - release) > 2 / 30 or abs(distance - travel) > 0.05 * distance:
                     raise SystemExit(f"M05 handling diverged at {rate} fps, angle difference {angle:.4f} degrees")
+            return
+        if args.blast:
+            for seed in args.seed or [47]:
+                reference = check_blast(*session, 30, seed)
+                for rate in rates:
+                    path = check_blast(*session, rate, seed)
+                    gap = max(math.dist(a, b) for a, b in zip(reference, path))
+                    print(f"M05 blast seed {seed}, {rate} fps, maximum separation {gap:.3f}", flush=True)
+                    if gap > 1:
+                        raise SystemExit(f"M05 blast diverged at {rate} fps for seed {seed}")
             return
         if args.fall:
             for seed in args.seed or [47]:

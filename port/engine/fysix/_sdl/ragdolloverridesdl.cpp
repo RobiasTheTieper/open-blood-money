@@ -144,10 +144,11 @@ bool CRagdoll2::Move(float *mGroundOffset, float *vGroundOffset, float fTimeStep
     // solve. A fractional frame beyond the boundary stays on this body.
     const bool direct = m_bDragdoll || m_nFixedPars != 0 || g_pSysInterface->Get_TimeMultiplier() < 1.0f;
     const int now = g_pSysInterface->FrameTime.secs + (direct ? 0 : GameplayBoundaryTicks());
-    // Activation can happen between frames. Start with the first update
-    // of the bones, never the frame that already finished before activation.
+    // A hit processed at the end of the gameplay interval uses the same
+    // first solve as a hit on its first render. Direct bodies still use
+    // the current render delta.
     if (m_clock.tick < 0) {
-        const int start = direct ? g_pSysInterface->PreFrameTime.secs : GameplayStepStartTick();
+        const int start = direct ? g_pSysInterface->PreFrameTime.secs : GameplayIntervalStartTick();
         m_clock.tick = start > 0 ? start : 0;
         m_fStartTime.secs = now;
     }

@@ -8,41 +8,59 @@
  #include "engine/globals/globals.h"
  #include "hitman3/characters/hm3actor.h"
  #include "engine/geomsextend/zitem.h"
-@@ -65,4 +66,6 @@
+@@ -64,6 +65,8 @@
+ CRigidBody::CRigidBody()
      : m_id(0xFFFF), m_Particles(3, 5), m_fLastHitTime(0) {
      m_Status = RIGIDBODY_RemoveAfterUse | RIGIDBODY_SendImpactEvent;
 +    m_bSmallThrow = false;
 +    m_ThrowPhase = 0;
      m_rMaterial = 0;
      m_nNumVertices = 0;
-@@ -613,7 +616,8 @@ void CRigidBody::HandleExplodeBomb(const SExplosion *pData) {
+     m_nTimeOut = 1000;
+@@ -556,6 +559,8 @@
+ 
+ // 0x0024a7c4: CRigidBody::InitParticles (580 bytes)
+ void CRigidBody::InitParticles() {
++    m_bSmallThrow = false;
++    m_Particles.SetVelocityStep(-1.0f);
+     V3 x1;
+     V3 x2;
+     V3 x3;
+@@ -592,7 +597,9 @@
+     }
+     V3 force;
+     vnorm(force, pData->pColi->ln);
+-    const float dt = g_pSysInterface->DeltaFrameTime;
++    // Impact adds to the stored displacement, measured over the previous
++    // physics step. The current display delta may be a different length.
++    const float dt = m_Particles.VelocityStep(g_pSysInterface->DeltaFrameTime);
+     const float fStrength = dt * fForce * 128.0f;
+     vscalar(force, fStrength);
+     Impact(pData->pColi->cp, force);
+@@ -613,7 +620,9 @@
      if (len2 > fBlowDist2) {
          return;
      }
 -    m_Particles.BlowBomb(pData->poi, fBombStrength * pData->strength);
-+    const float fScale = ScaledPS2Frames(g_pSysInterface->DeltaFrameTime, PS2FrameRate());
++    const float dt = m_Particles.VelocityStep(g_pSysInterface->DeltaFrameTime);
++    const float fScale = ScaledPS2Frames(dt, PS2FrameRate() && !m_bSmallThrow);
 +    m_Particles.BlowBomb(pData->poi, fBombStrength * pData->strength * fScale);
      Enable();
  }
  
-@@ -625,4 +629,5 @@
-     }
-     m_Status |= RIGIDBODY_Enabled;
-+    m_bSmallThrow = false;
-     m_nTimeOut = 1000;
-     m_fWeightedSpeed = 1600.0f;
-@@ -857,6 +862,10 @@
+@@ -857,6 +866,11 @@
  // 0x0024b844: CRigidBody::SetVelocity (368 bytes)
  void CRigidBody::SetVelocity(const SRigidBodyVelocity &rVel) {
      V3 diff;
 +    // The incoming Verlet displacement spans the launch step. The first
 +    // MoveRigidBody can have a different dt, even at a steady refresh rate.
-+    if (!PS2FrameRate())
++    if (m_bSmallThrow || !PS2FrameRate())
 +        m_Particles.SetVelocityStep(g_pSysInterface->DeltaFrameTime);
++    m_bSmallThrow = false;
      vsub(diff, rVel.m_vOldPos, rVel.m_vPos);
      vadd(diff, m_Centroid);
      for (uint16 n = 1; n < 5; n++) {
-@@ -1121,6 +1130,18 @@ void CRigidBody::AdjustFace2(float *x1, float *v1, float m1, float *x2, float *v
+@@ -1121,6 +1135,18 @@
      vaddscalar(v5, v4, c4);
      diff_v_proj = -ZDot(proj_global_norm, v5);
      if (diff_v_proj > 0.0f) {
@@ -61,7 +79,7 @@
          vaddscalar(v1, proj_global_norm, diff_v_proj * c1 / fQuadSum);
          vaddscalar(v2, proj_global_norm, diff_v_proj * c2 / fQuadSum);
          vaddscalar(v3, proj_global_norm, diff_v_proj * c3 / fQuadSum);
-@@ -1129,7 +1150,9 @@ void CRigidBody::AdjustFace2(float *x1, float *v1, float m1, float *x2, float *v
+@@ -1129,7 +1155,9 @@
          vaddscalar(v5, v2, c2);
          vaddscalar(v5, v3, c3);
          vaddscalar(v5, v4, c4);
@@ -74,13 +92,14 @@
          vaddscalar(v3, v5_norm, v5len * c3 / fQuadSum);
 --- a/engine/fysix/rigidbody.h
 +++ b/engine/fysix/rigidbody.h
-@@ -102,4 +102,5 @@
+@@ -102,4 +102,6 @@
      int32 Command(ZMSG Msg, void *pData);
      virtual void SetVelocity(const SRigidBodyVelocity &rVel);
++    void AddVelocity(const float *delta);
 +    void SetSmallThrowVelocity(const SRigidBodyVelocity &rVel);
      const ZPropertyInfo &GetProperties() const;
      static ZPropertyInfo Info;
-@@ -143,5 +144,6 @@
+@@ -143,5 +145,6 @@
      AUDIOREF m_rMaterial;                   // 0xe4 material sound reference
      uint8 m_Status;                         // 0xe8 body status flags
 -    unsigned char unknown_0e9[3];           // 0xe9 alignment

@@ -553,6 +553,15 @@
          sVelocity.m_fTime = 0.018f;
      }
      pEvent->Call(ZEventBase::ROUTCASE_Command, &sVelocity, g_pEngineData->RegisterZMsg("SetVelocity", 0, 0, 0));
+@@ -4946,7 +4954,7 @@
+ 
+ // 0x0037a074: ZHM3Actor::IdleLookAt (152 bytes)
+ void ZHM3Actor::IdleLookAt(REF rLookAt) {
+-    flags2.bits.m_iLookAtTime = static_cast<int>(g_pSysInterface->FRand(0, 0) * 4.0f + 3.0f);
++    flags2.bits.m_iLookAtTime = static_cast<int>(ScriptFRandFor(GetRef(), SCRIPT_IDLE_LOOK) * 4.0f + 3.0f);
+     ZActor::LookAt(rLookAt);
+ }
+ 
 @@ -5132,9 +5140,9 @@ Animation::Header *ZHM3Actor::GetAimAnim(Animation::Header **pRecoil, uint32 &ex
      case WT_REVOLVER: {
          ZItemWeapon *pLWeapon = GetLHandWeapon();
@@ -681,16 +690,17 @@
  #include "openblood/replaceable.h"
  #include "engine/geomsextend/zfactoryproducer.h"
  #include "hitman3/characters/zhitman3actions.h"
-@@ -8,6 +9,8 @@
+@@ -8,6 +9,9 @@
  #include "engine/audio/soundengine/sound.h"
  #include "engine/ScriptInterfaces/audioevent.h"
  #include "engine/system/sysinterface.h"
 +#include "openblood/frameclock.h"
++#include "openblood/scriptrandom.h"
 +#include "openblood/framedelta.h"
  #include "engine/system/cconfiguration.h"
  #include "engine/drawing/renderbase.h"
  #include "hitman3/camera/hm3camera.h"
-@@ -335,6 +338,9 @@ bool ZHitman3::GetHideInThisView() const {
+@@ -335,6 +339,9 @@ bool ZHitman3::GetHideInThisView() const {
  void ZHitman3::LoadObject(IInputSerializerStream &stream) {
      ZPlayer::LoadObject(stream);
      if (stream.IsSavedGame()) {
@@ -700,7 +710,7 @@
          bool bAction;
          bool bEnabled;
          bool bMovement;
-@@ -2188,8 +2194,10 @@ OBM_FN void ZHitman3::UpdateActorAimOffset() {
+@@ -2188,8 +2195,10 @@ OBM_FN void ZHitman3::UpdateActorAimOffset() {
  
  // 0x0031a054: ZHitman3::UpdateCurrentStatusBuffer (80 bytes)
  void ZHitman3::UpdateCurrentStatusBuffer() {
@@ -713,7 +723,7 @@
      m_CurrentStatusBuffer[STATUS_BUFFER_Newest] = m_CurrentStatus;
      m_CurrentStatusExtendedBuffer[STATUS_BUFFER_Newest] = m_CurrentStatusExtended;
  }
-@@ -4604,32 +4612,45 @@ void ZHitman3::GetAnimKnifeKillHeaders(Animation::Header **pAnimHero, Animation:
+@@ -4604,32 +4613,45 @@ void ZHitman3::GetAnimKnifeKillHeaders(Animation::Header **pAnimHero, Animation:
      *pAnimTarget = pTarget->GetAnimHeaderFromHandleName(szAnimActor);
  }
  
@@ -775,7 +785,7 @@
          IDraw::Instance().RemoveBaseGeom(m_pBaseGeom, true);
          SetSoundMappingMaterial(pNewClothes->m_FootwearMaterial);
          m_bBloodyDress = bDressIsBloody;
-@@ -6342,11 +6363,11 @@ Animation::Header *ZHitman3::GetAimAnim(Animation::Header **pRecoil, uint32 &ext
+@@ -6342,11 +6364,11 @@ Animation::Header *ZHitman3::GetAimAnim(Animation::Header **pRecoil, uint32 &ext
      ZHM3ItemTemplateWeapon *wt = static_cast<ZHM3ItemTemplateWeapon *>(pWeapon->GetWeaponTemplate());
      ZAnimVariationHandle ah = wt->Get1stPersonRecoilId();
      if (ah.IsValid()) {
@@ -789,7 +799,7 @@
      }
      return ZLNKWHANDS::GetAimAnim(pRecoil, extraFlags);
  }
-@@ -6362,7 +6383,7 @@ void ZHitman3::GetCameraOrientation(float *m, float *p) {
+@@ -6362,7 +6384,7 @@ void ZHitman3::GetCameraOrientation(float *m, float *p) {
  }
  
  // 0x0046276c: ZHitman3::IsLockpicking (32 bytes)
@@ -798,7 +808,7 @@
      return CheckActionQueueForId(HITMANACTION_PickLock);
  }
  
-@@ -7289,8 +7310,10 @@ OBM_FN bool ZHitman3::CanUnpackSniper(bool bCustom, bool bAxisAlligned) {
+@@ -7289,8 +7311,10 @@ OBM_FN bool ZHitman3::CanUnpackSniper(bool bCustom, bool bAxisAlligned) {
  // 0x00329a40: ZHitman3::UpdateVisionRangeMultiplier (360 bytes)
  void ZHitman3::UpdateVisionRangeMultiplier() {
      float fNewVisionRangeMultiplier = 1.0f;
@@ -810,7 +820,7 @@
      if (m_fLightMultiplier < 0.4f) {
          fNewVisionRangeMultiplier = m_fLightMultiplier * 2.4999998f;
          if (IsCrouching()) {
-@@ -7305,7 +7328,7 @@ void ZHitman3::UpdateVisionRangeMultiplier() {
+@@ -7305,7 +7329,7 @@ void ZHitman3::UpdateVisionRangeMultiplier() {
          fNewVisionRangeMultiplier = ZMIN(fNewVisionRangeMultiplier, 1.0f);
      }
      float fRangeDiff = fNewVisionRangeMultiplier - m_fVisionRangeMultiplier;
@@ -819,7 +829,16 @@
      if (GetHM3GameData()->GetOSD()) {
          GetHM3GameData()->GetOSD()->SetVisibilityValue(m_fVisionRangeMultiplier * 100.0f);
      }
-@@ -7690,21 +7713,22 @@ void ZHitman3::ControlBody() {
+@@ -7412,7 +7436,7 @@
+     if (bleeding_guy->GetLeaveBloodTrail()) {
+         GetHM3GameData()->GetTrailControl()->NextTrail();
+         m_LastUpdateBloodTrails = g_pSysInterface->FrameTime;
+-        m_NextWaitTimeBloodTrails = g_pSysInterface->FRand(0, 0) * 3.0f + 2.0f;
++        m_NextWaitTimeBloodTrails = ScriptFRandFor(m_rDragTarget, SCRIPT_BLOOD_TRAIL) * 3.0f + 2.0f;
+         m_iNumTrailsInCurrentTrail = 5;
+         m_fCurrentTrailSize = 45.0f;
+         m_BloodTrailStartFlag = true;
+@@ -7690,21 +7714,22 @@ void ZHitman3::ControlBody() {
          ZHM3MovementControl::Update();
          if (ControlsEnabled() && !(m_CurrentStatus & PLAYER_STATUS_ControlsLocked)) {
              UpdateMovementStatus();
@@ -845,7 +864,7 @@
                      if (GetMovementSpeedPrc() > 1.0f) {
                          SetMovementSpeedPrc(1.0f);
                      } else if (GetMovementSpeedPrc() < 0.8f) {
-@@ -8513,7 +8537,8 @@ void ZHitman3::InvalidateAttachedItems() {
+@@ -8513,7 +8538,8 @@ void ZHitman3::InvalidateAttachedItems() {
      }
      for (int i = 0; i < m_iNumAccessoryGeoms; i++) {
          ZGEOM *pGeom = ZGEOM::RefToPtr(m_aAccessoryGeoms[i].rGeom);
@@ -868,15 +887,16 @@
      static ZMSG g_msgHitmanAboutToDie;
 --- a/hitman3/characters/zhitman3actions.cpp
 +++ b/hitman3/characters/zhitman3actions.cpp
-@@ -1,4 +1,7 @@
+@@ -1,4 +1,8 @@
  #include "openblood/replaceable.h"
 +#include "openblood/elevatortiming.h"
 +#include "openblood/frameclock.h"
++#include "openblood/scriptrandom.h"
 +#include "hitman3/characters/characterstate.h"
  #include "hitman3/characters/zhitman3actions.h"
  #include "hitman3/characters/zhitman3.h"
  #include "hitman3/characters/zhitman3movement.h"
-@@ -195,7 +198,7 @@
+@@ -195,7 +199,7 @@
  // 0x00334334: ZHitmanActionChangeClothesFromBody::CallBack (1028 bytes)
  bool ZHitmanActionChangeClothesFromBody::CallBack() {
      if (m_nCounter == 0) {
@@ -885,7 +905,7 @@
              m_pHitman->EnableControls();
              return false;
          }
-@@ -206,17 +209,18 @@
+@@ -206,17 +210,18 @@
              CreateNewClothBundle(m_pHitman);
              memset(AccessoryGeoms, 0, sizeof(AccessoryGeoms));
              if (m_pActor->ChkEvents()) {
@@ -907,7 +927,7 @@
                                  pAttach->Detach();
                                  AccessoryGeoms[iAccessoryGeomCount].rGeom = pAttach->GetGeomToAttachRef();
                                  AccessoryGeoms[iAccessoryGeomCount].iBoneId = pAttach->GetBoneID();
-@@ -299,11 +303,7 @@
+@@ -299,11 +304,7 @@
  
  // 0x0033496c: ZHitmanActionChangeClothesFromBundle::CallBack (292 bytes)
  bool ZHitmanActionChangeClothesFromBundle::CallBack() {
@@ -920,7 +940,7 @@
          m_pHitman->EnableControls();
          return false;
      }
-@@ -428,7 +428,9 @@
+@@ -428,7 +429,9 @@
      m_fAnimPrc = 0.0f;
      m_iNrFrames = m_pAnimThrowTighten->m_Frames - 1;
      m_fTimeThrowStart = fTime;
@@ -931,7 +951,7 @@
      m_fTimeThrow = fTime;
      if (!m_bLeftHandThrow) {
          m_pItem = m_pHitman->GetRHandItem();
-@@ -612,5 +614,8 @@
+@@ -612,5 +615,8 @@
                  v3copy(vel.m_vPos, v0);
                  vreset(vel.m_vOldPos);
 -                pEvent->Call(ZEventBase::ROUTCASE_Command, &vel, g_pEngineData->RegisterZMsg("SetVelocity", 0, 0, 0));
@@ -941,7 +961,7 @@
 +                    pEvent->Call(ZEventBase::ROUTCASE_Command, &vel, g_pEngineData->RegisterZMsg("SetVelocity", 0, 0, 0));
                  Material[0] = m_pItem->GetItemTemplate()->GetMaterial();
                  pEvent->Call(ZEventBase::ROUTCASE_Command, Material, g_pEngineData->RegisterZMsg("SetMaterial", 0, 0, 0));
-@@ -778,8 +783,14 @@
+@@ -778,8 +784,14 @@
              return false;
          }
      } else {
@@ -958,7 +978,7 @@
              if (bDone || fPercent >= 1.0f) {
                  fPercent = 0.0f;
                  m_fTimePickLockStartLoop = g_pSysInterface->FrameTime;
-@@ -3314,12 +3325,8 @@
+@@ -3314,12 +3326,8 @@
      : ZHitmanAction(lActionId) {
      m_pHitman = static_cast<ZHitman3 *>(pActor);
      m_pHatch = pHatch;
@@ -973,7 +993,7 @@
  }
  
  // 0x0033eddc: ZHitmanActionClimbHatch::Execute (660 bytes)
-@@ -3346,9 +3353,11 @@
+@@ -3346,9 +3354,11 @@
      vscalar(v, 10.0f);
      vadd(v0, v);
      m_pHitman->SetForcedMatPos(m0, v0);
@@ -988,7 +1008,7 @@
      }
      m_pBoneAnim = m_pHitman->ActivateAnimSegment(m_pAnimClimbHatch, ANIMCON_StopMatching, 0.0f, m_pAnimClimbHatch->m_Frames - 1, 1.0f);
      return true;
-@@ -3356,13 +3365,8 @@
+@@ -3356,13 +3366,8 @@
  
  // 0x0033f070: ZHitmanActionClimbHatch::Update (328 bytes)
  bool ZHitmanActionClimbHatch::Update() {
@@ -1004,7 +1024,7 @@
      V3 v0;
      V3 v1;
      vset(v0, 0.0f, 0.0f, 0.0f);
-@@ -3381,13 +3385,20 @@
+@@ -3381,13 +3386,20 @@
  // 0x0033f1c8: ZHitmanActionClimbHatch::CallBack (8 bytes)
  bool ZHitmanActionClimbHatch::CallBack() { return false; }
  
@@ -1028,7 +1048,7 @@
      m_pHitman->CameraControl()->PopCameraMode(ZHM3Camera::eNoCamera);
      m_pHitman->EnableCollision();
      m_pHitman->EnableControls();
-@@ -3461,13 +3472,16 @@
+@@ -3461,13 +3473,16 @@
      createmat(mHM, vv, vUp);
      zmath::vset(&m0[3], 0.0f, 1.0f, 0.0f);
      mmmul(mHM, m0);
@@ -1047,6 +1067,15 @@
          vsub(m_vCamOffset, v1, v0);
          return;
      }
+@@ -5209,7 +5224,7 @@
+     if (!pWeapon) {
+         return false;
+     }
+-    if (0.65f < g_pSysInterface->FRand(0, 0)) {
++    if (0.65f < ScriptFRandFor(m_pTarget->GetRef(), SCRIPT_DISARM)) {
+         if (pWeapon->GetWeaponTemplate()->CanFireProjectiles()) {
+             static_cast<ZHM3ItemWeapon *>(pWeapon)->PlaySound(ZItemTemplateWeapon::eShot, eAudioEvent_SHOT);
+         }
 --- a/hitman3/characters/zhitman3inputcontrol.cpp
 +++ b/hitman3/characters/zhitman3inputcontrol.cpp
 @@ -4,5 +4,6 @@
@@ -1464,6 +1493,15 @@
      M33 mBomb;
      V3 vBomb;
      ZROOM *InnerRoomListBomb[4];
+@@ -2814,7 +2834,7 @@
+     if (pGeom && IsGeomType<ZIKLNKOBJ>(pGeom)) {
+         ZIKLNKOBJ *pActor = static_cast<ZIKLNKOBJ *>(pGeom);
+         V3 bonePosition;
+-        int32 boneChoice = static_cast<int32>(g_pSysInterface->FRand(0, 0) * 5.0f);
++        int32 boneChoice = static_cast<int32>(ScriptFRandFor(pColi->ColiRef, SCRIPT_EXPLOSION) * 5.0f);
+         switch (boneChoice) {
+         case 0:
+             pActor->GetIKBonePos(pActor->HeadBoneIndex(), bonePosition);
 @@ -2914,10 +2934,11 @@ void ZHM3ClipParticleControl::SpawnClipAtMatPosSpeed(M33 &m0, V3 &p0, V3 &v0, ZH
      mcpy(Velocity.m_mOldMat, m0);
      v3copy(Velocity.m_vPos, p0);
@@ -1902,15 +1940,16 @@
      V3 s0;
 --- a/hitman3/background/explosioncontroller.cpp
 +++ b/hitman3/background/explosioncontroller.cpp
-@@ -1,6 +1,7 @@
+@@ -1,6 +1,8 @@
  #include "openblood/replaceable.h"
  #include "engine/geomsextend/zfactoryproducer.h"
  #include "hitman3/background/explosioncontroller.h"
 +#include "openblood/frameclock.h"
++#include "openblood/scriptrandom.h"
  #include "engine/geomsbase/zgeom.h"
  #include "engine/eventsbase/coli.h"
  #include "engine/geomsextend/zitem.h"
-@@ -222,6 +223,8 @@ void CExplosionController::ActivateEffect() {
+@@ -222,6 +224,8 @@ void CExplosionController::ActivateEffect() {
  
  // 0x00302188: CExplosionController::UpdateExplosion (1060 bytes)
  void CExplosionController::UpdateExplosion() {
@@ -1919,6 +1958,15 @@
      M33 mBomb;
      V3 vBomb;
      ZROOM *InnerRoomListBomb[4];
+@@ -316,7 +320,7 @@
+     if (pGeom && IsGeomType<ZIKLNKOBJ>(pGeom)) {
+         ZIKLNKOBJ *pActor = static_cast<ZIKLNKOBJ *>(pGeom);
+         V3 p0;
+-        int32 i = static_cast<int32>(g_pSysInterface->FRand(0, 0) * 5.0f);
++        int32 i = static_cast<int32>(ScriptFRandFor(pColi->ColiRef, SCRIPT_EXPLOSION) * 5.0f);
+         switch (i) {
+         case 0:
+             pActor->GetIKBonePos(pActor->HeadBoneIndex(), p0);
 --- a/hitman3/background/knifethrower.cpp
 +++ b/hitman3/background/knifethrower.cpp
 @@ -1,6 +1,7 @@

@@ -804,15 +804,16 @@
      Animation::Header *GetAnimHeaderFromHandleName(const char *szAnimName) const;
 --- a/engine/geomsextend/zlnkwhands.cpp
 +++ b/engine/geomsextend/zlnkwhands.cpp
-@@ -20,6 +20,7 @@
+@@ -20,6 +20,8 @@
  #include "engine/fysix/rigidbody.h"
  #include "engine/geomsbase/zroom.h"
  #include "engine/audio/soundengine/sound.h"
 +#include "openblood/framedelta.h"
++#include "openblood/scriptrandom.h"
  
  TypeID ZLNKWHANDS::m_Id = 0;
  float ZLNKWHANDS::m_fDmgMultFace = 15.0f;
-@@ -801,17 +802,8 @@ bool ZLNKWHANDS::UpdateAimTarget() {
+@@ -801,17 +803,8 @@ bool ZLNKWHANDS::UpdateAimTarget() {
              ZItemTemplateWeapon *pRItemTemplate = pRHandItem->GetWeaponTemplate();
              recoil = pRItemTemplate->GetRecoil() * m_fRecoil * 0.1f;
          }
@@ -832,7 +833,7 @@
      }
      if (!IsInCutSequence()) {
          V3 p0;
-@@ -852,8 +844,9 @@ bool ZLNKWHANDS::UpdateAimTarget() {
+@@ -852,8 +845,9 @@ bool ZLNKWHANDS::UpdateAimTarget() {
          } else {
              GetAnimationModel()->m_Targets[Animation::eAim].m_Aim.m_Mode = Animation::eAimNormal;
          }
@@ -844,7 +845,7 @@
              GetAnimationModel()->m_ActiveAnims[slot].header = pRecoil;
              GetAnimationModel()->m_ActiveAnims[slot].frame =
                  (1.0f - m_fRecoil) * static_cast<float>(pRecoil->m_Frames - 1);
-@@ -878,7 +871,7 @@ Animation::Header *ZLNKWHANDS::GetAimAnim(Animation::Header **pRecoil, uint32 &e
+@@ -878,7 +872,7 @@ Animation::Header *ZLNKWHANDS::GetAimAnim(Animation::Header **pRecoil, uint32 &e
          if (!pLWeapon) {
              break;
          }
@@ -853,7 +854,7 @@
      }
      case WT_SUBMACHINEGUN:
          return 0;
-@@ -931,7 +924,7 @@ int32 ZLNKWHANDS::ClassCommand(ZMSG Msg, void *pData) {
+@@ -931,7 +925,7 @@ int32 ZLNKWHANDS::ClassCommand(ZMSG Msg, void *pData) {
          return 0;
      }
      if (Msg == m_msgUseItem) {
@@ -862,16 +863,22 @@
          int32 lType = static_cast<int32>(CComRead(static_cast<CSharedCom *>(pData), "lItemType"));
          if (pItems && pItems->Count()) {
              REF rUseItem1 = pItems->GetRefNr(0);
-@@ -1262,7 +1255,7 @@ void ZLNKWHANDS::PerformDrop(ZItem *pItem, bool bAddRigidBody, bool bSilent) {
+@@ -1262,7 +1256,12 @@ void ZLNKWHANDS::PerformDrop(ZItem *pItem, bool bAddRigidBody, bool bSilent) {
              pItem->GetRootTM(sVelocity.m_mOldMat, sVelocity.m_vOldPos);
              mcpy(sVelocity.m_mMat, sVelocity.m_mOldMat);
-             vrand(vrnd);
+-            vrand(vrnd);
++            // Same distribution and fallback as vrand. Other actors and
++            // effects must not pick the spin axis of this hand's drop.
++            for (int i = 0; i < 3; ++i)
++                vrnd[i] = ScriptFRandFor(GetRef(), SCRIPT_DROP) * 2.0f - 1.0f;
++            if (vnorm(vrnd) < 0.0001220703125f)
++                zmath::vset(vrnd, 1.0f, 0.0f, 0.0f);
 -            mrotaxis(5.0f, vrnd[0], vrnd[1], vrnd[2], mRot);
 +            mrotaxis(5.0f * ScaledPS2Frames(g_pSysInterface->DeltaFrameTime, PS2FrameRate()), vrnd[0], vrnd[1], vrnd[2], mRot);
              mmmul(sVelocity.m_mMat, mRot);
              v3copy(sVelocity.m_vPos, sVelocity.m_vOldPos);
              sVelocity.m_fTime = 0.018f;
-@@ -1286,7 +1279,8 @@ void ZLNKWHANDS::UseItem(ZItem *pZItem, int32 lType) {
+@@ -1286,7 +1285,8 @@ void ZLNKWHANDS::UseItem(ZItem *pZItem, int32 lType) {
          Items.Add(pZItem->GetRef());
      else
          Items.Add(0);

@@ -369,6 +369,22 @@ uint32 CRigidBody::GetVertices(V3 *pVertices, bool bUseBBox) const
     return nNumVertices <= lMaxVertices ? nNumVertices : 0;
 }
 
+// Translate every particle equally without restarting the solver, contact
+// sounds or the fractional step of an item already in flight.
+void CRigidBody::AddVelocity(const float *delta)
+{
+    const float step = m_Particles.VelocityStep(0.02f);
+    m_Particles.SetVelocityStep(step);
+    for (int i = 1; i <= 4; ++i) {
+        V3 old;
+        m_Particles.GetParticleOldPos(i, old);
+        vaddscalar(old, delta, -step);
+        m_Particles.SetParticleOldPos(i, old);
+    }
+    if (!Activated())
+        Enable();
+}
+
 void CRigidBody::SetSmallThrowVelocity(const SRigidBodyVelocity &vel)
 {
     SetVelocity(vel);
