@@ -208,6 +208,19 @@ static void QueryViewport(SDL_Window *pWindow, STouchViewportSDL *pOut)
     pOut->fSafeBottom = pOut->fHeight - (Safe.y + Safe.h);
 }
 
+// The pre-mission weapon pages, whose PC legends and rows take taps.
+static bool PremissionWeaponWindow(const char *pszName)
+{
+    static const char *const s_apszWindows[] = {
+        "WeaponSelectMenu", "CustomWeaponMenu", "WeaponUpgradeMenu", "ItemUpgradeMenu", "WeaponDetailsMenu"
+    };
+    for (const char *pszWindow : s_apszWindows) {
+        if (!SDL_strcmp(pszName, pszWindow))
+            return true;
+    }
+    return false;
+}
+
 static void QueryGameContext(STouchContextSDL *pCtx)
 {
     SDL_zero(*pCtx);
@@ -261,9 +274,11 @@ static void QueryGameContext(STouchContextSDL *pCtx)
     if (pMenus && pMenus->GetNumOfWindows() > 0) {
         pCtx->eMode = TOUCH_MODE_MENU;
         if (pszTopName) {
-            // Only the PC menu templates supply clickable briefing legends.
+            // Only the PC menu templates supply clickable briefing and weapon
+            // selection legends; the pills covered the Xbox 360 legends.
             pCtx->bDirectMenu = !SDL_strcmp(pszTopName, "IngameMenu") ||
-                (PcDataActive() && Settings().lVersion == GAME_VERSION_PC && PortMenuIsBriefing(pszTopName));
+                (PcDataActive() && Settings().lVersion == GAME_VERSION_PC &&
+                    (PortMenuIsBriefing(pszTopName) || PremissionWeaponWindow(pszTopName)));
             pCtx->bTitleScreen = SDL_strcasestr(pszTopName, "Title") != 0 || SDL_strcasestr(pszTopName, "PressStart") != 0 ||
                 SDL_strcasestr(pszTopName, "Attract") != 0;
             pCtx->bCanTabNav = SDL_strcasestr(pszTopName, "Briefing") != 0 || SDL_strcasestr(pszTopName, "Weapon") != 0 ||

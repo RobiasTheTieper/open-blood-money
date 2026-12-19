@@ -26,6 +26,9 @@ struct SGpuViewSDL {
 };
 
 const SGpuViewSDL &GpuView();
+// The narrowest picture shape to use (0: the window's). A narrower window
+// shows the picture letterboxed; GpuFollowWindow applies a change.
+void GpuSetMinimumAspect(float fAspect);
 SDL_Window *GpuWindow();
 // Centred fraction of the game picture available to menus and HUD elements.
 SDL_FPoint GpuSafeUiScale();

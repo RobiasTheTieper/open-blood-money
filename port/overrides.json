@@ -68,7 +68,7 @@
       "ZGameData::GetIcon": {
         "port": "port/engine/enginedata/_sdl/gamedataoverridesdl.cpp",
         "source_hash": "eff042d1fbbfc244",
-        "port_hash": "c6f43062fbd3baea"
+        "port_hash": "5269ba6f606ee52c"
       },
       "ZGameData::ZStringToUpper": {
         "port": "port/engine/zstdlib/_sdl/zstringoverridesdl.cpp",

@@ -118,6 +118,24 @@ OBM_PRIVATE_MEMBER(XmlGuiMenuCam, ZXMLGUISystem, ZCAMERA *, m_pMenuCam);
 OBM_PRIVATE_MEMBER(XmlGuiDialogCam, ZXMLGUISystem, ZCAMERA *, m_pDialogCam);
 OBM_PRIVATE_MEMBER(XmlGuiTrcCam, ZXMLGUISystem, ZCAMERA *, m_pTRCCam);
 OBM_PRIVATE_MEMBER(XmlGuiGot3dBackground, ZXMLGUISystem, bool, m_bGot3dBackground);
+typedef IWindowInterface *XmlGuiWindowArray[32];
+OBM_PRIVATE_MEMBER(XmlGuiWindowStack, ZXMLGUISystem, XmlGuiWindowArray, m_apWindowStack);
+
+// The window a menu camera shows: the top window for the dialog and TRC
+// cameras, the top window that is neither for the others. A page under a
+// dialog kept the dialog's scale, so the weapon pages shrank behind it.
+static IWindowInterface *CameraWindow(ZXMLGUISystem *pMenus, const ZCAMERA *pCamera)
+{
+    if (pCamera == pMenus->*OBM_PRIVATE(XmlGuiDialogCam) || pCamera == pMenus->*OBM_PRIVATE(XmlGuiTrcCam))
+        return pMenus->GetTopWindow();
+    const int32 lCount = SDL_min(pMenus->GetNumOfWindows(), 32);
+    for (int32 i = lCount - 1; i >= 0; i--) {
+        IWindowInterface *pWindow = (pMenus->*OBM_PRIVATE(XmlGuiWindowStack))[i];
+        if (pWindow && !pWindow->IsDialog() && !pWindow->IsTRC())
+            return pWindow;
+    }
+    return pMenus->GetTopWindow();
+}
 
 bool PortMenuShows3DItems(const char *pszName)
 {
@@ -162,7 +180,7 @@ bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfSca
         pCamera != pMenus->*OBM_PRIVATE(XmlGuiDialogCam) &&
         pCamera != pMenus->*OBM_PRIVATE(XmlGuiTrcCam))
         return false;
-    IWindowInterface *pTop = pMenus->GetTopWindow();
+    IWindowInterface *pTop = CameraWindow(pMenus, pCamera);
     const char *name = pTop ? pTop->GetName() : 0;
     // The Xbox 360 briefing uses a 1280x720 canvas. Fit the shared 512x448
     // template into that aspect, including the background and tap transform.

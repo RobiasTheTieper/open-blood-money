@@ -63,6 +63,10 @@ const char *ZGameData::GetIcon(const char *pszIcon, bool bUpperCase)
     }
     if (const char *pszKey = InputPromptKeyText(pszIcon))
         return pszKey;
+    // The map's buttons are clicked with the mouse. One whose action has no
+    // key (MapLegend) showed a pad button beside the keys of the others.
+    if (InputKeyboardPrompts() && pszIcon && strncmp(pszIcon, "Map", 3) == 0)
+        return "";
     const char *pszName = InputPromptPadName(pszIcon);
     static char szBuffer[5];
     if (const char *pszLabel = InputPromptPadLabel(pszName && *pszName ? pszName : pszIcon)) {

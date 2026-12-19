@@ -227,6 +227,8 @@ struct SXenonPremissEdit {
     const char *pszReplace;
 };
 static const SXenonPremissEdit s_aXenonPremissEdits[] = {
+    // The Kruger Schmidt header (XENON X="81" Y="26").
+    { "<Template Name=\"GraphicTierPos\"", "<Template Name=\"GraphicTierPos\" Template=\"GraphicTier\" X=\"-42\" Y=\"16\" />" },
     { "<Template Name=\"HeaderLeftPos\"", "<Template Name=\"HeaderLeftPos\" X=\"32\" Y=\"85\" Template=\"HeaderGeneral\" />" },
     { "<Template Name=\"LegendPosY\"", "<Template Name=\"LegendPosY\" Y=\"408\" />" },
     { "<GuiElement Text=\"HitmanMoney\"", "<GuiElement Text=\"HitmanMoney\" Type=\"ShowVar\" X=\"281\" Template=\"HeaderLeftPos\" />" },

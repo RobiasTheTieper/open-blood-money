@@ -96,6 +96,15 @@ SDL_Window *GpuWindow()
     return s_pViewWindow;
 }
 
+// The narrowest picture shape the window gets; a narrower window letterboxes
+// it (GpuSetMinimumAspect).
+static float s_fMinimumAspect;
+
+void GpuSetMinimumAspect(float fAspect)
+{
+    s_fMinimumAspect = fAspect;
+}
+
 static void ComputeView(SDL_Window *pWindow)
 {
     s_pViewWindow = pWindow;
@@ -113,6 +122,8 @@ static void ComputeView(SDL_Window *pWindow)
     float fAspect = ASPECT_16_9;
     if (iRefWidth > 0 && iRefHeight > 0)
         fAspect = SDL_clamp(static_cast<float>(iRefWidth) / static_cast<float>(iRefHeight), 0.5f, 4.0f);
+    if (fAspect < s_fMinimumAspect)
+        fAspect = s_fMinimumAspect;
     s_View.fDisplayAspect = fAspect;
     // Insets can change without a resize (e.g. transient Android system bars).
     s_SafeUiScale = SafeUiScale(pWindow, iWindowWidth, iWindowHeight);

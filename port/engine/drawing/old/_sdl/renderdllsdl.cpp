@@ -3,6 +3,9 @@
 #include "engine/drawing/old/_sdl/texturesdl.h"
 #include "engine/drawing/old/_sdl/texturecachesdl.h"
 #include "engine/drawing/old/_sdl/texturepacksdl.h"
+#include "engine/drawing/old/_sdl/gpusdl.h"
+#include "engine/system/_sdl/disc.h"
+#include "engine/system/_sdl/portstring.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/mods/_sdl/modlua.h"
 #include "engine/system/_sdl/pcdata/pchdfonts.h"
@@ -261,6 +264,25 @@ uint32 ZRenderDllSDL::CompactTextureBuffer(void *pTextureBuffer, uint32)
     return lUsedSize;
 }
 
+// The Xbox 360 briefing, weapon selection and results screens are 1280x720
+// art with their XENON layout, some of it outside the 4:3 area, so a window
+// narrower than 16:9 shows them letterboxed, as a 4:3 television showed them.
+static bool WideMenuScene(const char *pszScene)
+{
+    if (!pszScene || !DiscIsXbox360())
+        return false;
+    const char *pszFile = PortBaseName(pszScene);
+    const char *pszDot = SDL_strrchr(pszFile, '.');
+    const size_t lLength = pszDot ? static_cast<size_t>(pszDot - pszFile) : SDL_strlen(pszFile);
+    static const char *const s_apszSuffixes[] = { "_premission", "_postmission" };
+    for (const char *pszSuffix : s_apszSuffixes) {
+        const size_t lSuffix = SDL_strlen(pszSuffix);
+        if (lLength >= lSuffix && SDL_strncasecmp(pszFile + lLength - lSuffix, pszSuffix, lSuffix) == 0)
+            return true;
+    }
+    return false;
+}
+
 void ZRenderDllSDL::InstallTextureBuffer(void *pTextureBuffer, uint32 lTextureBufferSize)
 {
     // The base frees the old buffer, which the streaming and cache threads read.
@@ -271,6 +293,7 @@ void ZRenderDllSDL::InstallTextureBuffer(void *pTextureBuffer, uint32 lTextureBu
     // The buffer is the scene's .TEX (ZEngineDataBase::GetTextureData), so
     // the scene's name keys its replacement textures.
     TexturePackBeginScene(g_pEngineData ? g_pEngineData->GetSceneName() : 0);
+    GpuSetMinimumAspect(WideMenuScene(g_pEngineData ? g_pEngineData->GetSceneName() : 0) ? 16.0f / 9.0f : 0.0f);
     char *pBuffer = m_pTextureBuffer;
     const STextureBufferHeaderPS2 *pHeader = reinterpret_cast<const STextureBufferHeaderPS2 *>(pBuffer);
     const uint32 *pTextureOffsets = reinterpret_cast<const uint32 *>(pBuffer + pHeader->lTextureOffsets);
