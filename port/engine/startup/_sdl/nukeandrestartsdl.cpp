@@ -16,12 +16,14 @@
 #include "hitman3/hitman3/_ps2/startup.h"
 #include "common/basic/zcomponentgloballist.h"
 #include "engine/system/_sdl/placementnewsdl.h"
+#include "engine/rendervideo/video.h"
 #include "openblood/crt.h"
 #include <SDL3/SDL.h>
 
 extern ZSysFile *g_pSysFile;
 extern ZSysInterface *g_pSysInterface;
 extern void *g_pGlobalCom;
+extern ZDVDSync g_DVDSync;
 
 jmp_buf g_NukeRestart;
 char AfterNukeStartScene[64];
@@ -76,6 +78,9 @@ void BackupValues(const char *pAfterNukeStartScene)
 
 void RestoreAndRestart(const char *pAfterNukeStartScene)
 {
+    // The nuke frees the scene without running its destructors, so a movie
+    // player that was playing would stay the movie owner (ZDVDSync::Start).
+    g_DVDSync = ZDVDSync();
     ZComponentGlobalList::Instance().DestroyComponents(0);
     ZComponentSingleton<ISysMem, ZGlobalComponentBase>::Instance().Reset();
     g_pSysInterface = 0;

@@ -10,3 +10,14 @@
          return false;
      if (!g_pSysInterface->m_pSoundDll
          || (m_bRunning && g_pSysInterface->m_pSoundDll->IsDVDReady())) {
+@@ -120,5 +119,10 @@
+ // 0x0023f958: ZVideoPlayer::~ZVideoPlayer (352 bytes)
+ ZVideoPlayer::~ZVideoPlayer() {
++    // A scene unloaded during its movie leaves the player as the owner, and
++    // the next scene's player then hits ZDVDSync::Start's ZDebugBreak (the PS2
++    // build ignores it). Give the sound back and release the owner.
++    if (g_DVDSync.m_pOwner == this)
++        g_DVDSync.Reset(false);
+     delete m_pPlayer;
+ }
+ 
