@@ -12,6 +12,7 @@
 #include "engine/system/_sdl/pcdata/pcdata.h"
 #include "engine/system/_sdl/portoverride.h"
 #include "engine/eventsbase/postfilter.h"
+#include "engine/enginedata/gamedata.h"
 #include "engine/geomsbase/zcamera.h"
 #include "hitman3/hitman3/_sdl/reprisaloptionssdl.h"
 #include "engine/debug/_sdl/tracesdl.h"
@@ -1485,7 +1486,9 @@ void ZPostFilterSDL::PrepareFrame(SPostFrameSDL *pFrame)
     // goes and its curves become the identity. The scripted looks keep their
     // share, so 47's dying look still fades in. The atmosphere and saturation
     // below work on the result.
-    if (!m_bCurveMenuOverride && !ReprisalGraphicsOption("colour_correction")) {
+    // The front end has its own palette. Applying the mission colour
+    // correction there turns the white flowers and the room purple.
+    if (!m_bCurveMenuOverride && ((g_pGameData && g_pGameData->IsFrontEnd()) || !ReprisalGraphicsOption("colour_correction"))) {
         float afShares[POST_PALETTE_COUNT];
         ScriptedLookShares(s_pPrepareView, afShares);
         for (uint32 p = 0; p != POST_PALETTE_COUNT; p++) {
