@@ -317,8 +317,7 @@ struct SSettingsSDL {
     int32 lFieldOfView;
     bool bHudToEdges;
     // The HUD and menus' size in percent of the PC version's pixel size
-    // (UI_SCALE_MIN to UI_SCALE_MAX), or UI_SCALE_AUTO for the display's scale
-    // and at least as at 1080p (GpuHudArea).
+    // (UI_SCALE_MIN to UI_SCALE_MAX), or UI_SCALE_AUTO for resolution-independent sizing (GpuHudArea).
     int32 lUiScale;
     bool bPixelLighting;
     bool bCharacterShadows;
