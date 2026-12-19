@@ -38,6 +38,11 @@ bool PortPcHudCameraScale(const ZCAMERA *pCamera, float *pfLeft, float *pfTop, f
 // items (the inventory and the weapon and upgrade screens). All layouts are
 // additionally constrained to the safe area.
 bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfScaleY);
+// The dimmer a dialog puts over the layer under it (ZXMLGUISystem::AddOverlayFrame)
+// is the size of the window under it. For that layer's camera, stretch it over
+// the whole picture, wide windows and the menu scale included, and return true
+// so the camera's view is not clipped to the 512x448 screen.
+bool PortMenuOverlayCover(const ZCAMERA *pCamera);
 // The frame around the map and the map geometry use separate cameras.
 bool PortMapCameraTransform(const ZCAMERA *camera, float *scaleX, float *scaleY, float *offsetY);
 bool PortMapContentCamera(const ZCAMERA *camera);

@@ -42,6 +42,8 @@
 #include "engine/zwindows/xmlinterface/elements/navigator.h"
 #include "engine/zwindows/xmlinterface/elements/xmlattributes.h"
 #include "engine/zwindows/xmlinterface/system/xmlguisystem.h"
+#include "engine/zwindows/xmlinterface/elements/buttongraphic.h"
+#include "engine/zwindows/xmlinterface/readers/_sdl/pcmenublockssdl.h"
 #include "engine/system/_sdl/frameratesdl.h"
 #include "engine/system/_sdl/inputportsdl.h"
 #include "engine/system/_sdl/portoverride.h"
@@ -257,8 +259,13 @@ OBM_PRIVATE_MEMBER(ControlRight, ZCONTROL, REF, m_rRightControl);
 // 0x683680, +const 290) in its own, wider layout (the selector at x 41 and the
 // selected weapons at 430); in the PS2 layout the port uses (21 and 348) that
 // is inside the selected-weapons panel, so the eye goes 247 right of the row,
-// between the weapon names and the panel.
+// between the weapon names and the panel. The Xbox 360 art's left panel is
+// wider (s_szXenonPremissWeaponSelect), so the eye goes right of the names.
 static const float WEAPON_DETAIL_BUTTON_X = 247.0f;
+static const float WEAPON_DETAIL_BUTTON_X_XENON = 325.0f;
+// The eye graphic is 11 above its button and the name is TextOffsetY below
+// the row. This centres the eye on the name.
+static const float WEAPON_DETAIL_BUTTON_Y = -2.0f;
 static const int32 WEAPON_DETAIL_BUTTON_ID = 1000;
 
 // The selector whose detail buttons were last shown or hidden, and how.
@@ -315,7 +322,11 @@ void ZWeaponSelector::SetupGraphics()
                     g_pEngineData->m_pLocaleResources->GetResourceText(LocalePath.c_str(), "Shortname"));
                 // Port: the PC version's detail button (PC 0x683680).
                 if (pDetailGraphic) {
-                    V2 v2DetailPos = { m_v2CurrentPos[0] + WEAPON_DETAIL_BUTTON_X, v2Pos[1] };
+                    V2 v2TextOffset = { 0.0f, 0.0f };
+                    if (m_pButtonGraphic)
+                        m_pButtonGraphic->GetTextOffSet(v2TextOffset);
+                    const float fDetailX = PortPcMenuXenonWeaponSelect() ? WEAPON_DETAIL_BUTTON_X_XENON : WEAPON_DETAIL_BUTTON_X;
+                    V2 v2DetailPos = { m_v2CurrentPos[0] + fDetailX, v2Pos[1] + v2TextOffset[1] + WEAPON_DETAIL_BUTTON_Y };
                     m_apDetailButtons[m_iNumOfButtonsDisplayed] = m_pResourceManager->GetButton(v2DetailPos, m_pColorSet,
                         m_pParent, GenerateSubId(eItem + WEAPON_DETAIL_BUTTON_ID), 0, 0, ZResourceManager::ERIGHT,
                         pDetailGraphic, CONTROLSTATE_NORMAL | CONTROLSTATE_FOCUS, ZResourceManager::FT_MENU, true, false);

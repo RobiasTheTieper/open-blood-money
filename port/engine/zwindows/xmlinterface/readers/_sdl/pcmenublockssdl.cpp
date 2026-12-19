@@ -13,6 +13,7 @@
 #include "engine/system/_sdl/settingssdl.h"
 #include "engine/system/_sdl/sysinputsdl.h"
 #include "engine/system/_sdl/pcdata/pcdata.h"
+#include "engine/system/_sdl/disc.h"
 #include <SDL3/SDL.h>
 
 enum {
@@ -31,7 +32,11 @@ static const char *const s_apszKeyboardBlockMarkers[] = {
 // QuitGameMenu, Mouse Sensitivity slider, ControlsMenu's Accept/Cancel row
 // (matched by SaveOptions="True" Cancel="True" so it does not match the
 // 1024x768 / 640x480 top-level template block), and the premiss/postmiss/
-// saveandc PC dialog/navigation blocks that share PS2 coordinates.
+// saveandc PC dialog/navigation blocks that share PS2 coordinates. The
+// inventory bar's PC block places its left arrow for the PC and Xbox 360
+// arrow art (X=-25); the PS2 block's X=-121 suits only the disc's. The
+// tutorial hints' NEXT arrow sits 4 further right (27) for the PC font, which
+// is wider than the disc's and ran into the arrow.
 static const char *const s_apszPcDataBlockMarkers[] = {
     "Window=\"QuitGameMenu\"",
     "SaveOptions=\"True\" Cancel=\"True\"",
@@ -43,12 +48,15 @@ static const char *const s_apszPcDataBlockMarkers[] = {
     "Type=\"ZBribesNavigator\" Alignment=\"Right\"",
     "Window=\"SC_SaveProfileMenu\" Template=\"SaveLoadButtonTop\"",
     "Window=\"SaveGameCheckMenu\" LimitSaveDialog=\"LimitSaveDialog\"",
+    "Name=\"InventoryRightArrow*\" MirrorY=\"True\" X=\"-25\"",
+    "Name=\"NextButton\" Name=\"RightArrow\" Priority=\"10\" X=\"27\"",
 };
 
 // PS2-only blocks skipped when playing PC data (version=pc): Extras (Urban Chaos
 // demo), Adjust Screen, Vibration / AutoAim / Controller Layout, Turn Speed,
-// ControlsMenu's PS2 Legend4, ProfileMenu's PS2 SaveLoadLegend, and the PS2
-// text-only / non-clickable blocks replaced above in premiss/postmiss/saveandc.
+// ControlsMenu's PS2 Legend4, ProfileMenu's PS2 SaveLoadLegend, the inventory
+// bar's and the NEXT arrow's PS2 blocks, and the PS2 text-only / non-clickable
+// blocks replaced above in premiss/postmiss/saveandc.
 static const char *const s_apszPcDataSkipPs2Markers[] = {
     "Window=\"ExtrasMenu\"",
     "Window=\"AdjustScreenMenu\"",
@@ -65,6 +73,8 @@ static const char *const s_apszPcDataSkipPs2Markers[] = {
     "Type=\"TextBlock\" Text=\"Buttons/Select2\" Font=\"Menu\" Y=\"243\" X=\"10\"",
     "Window=\"SaveConfirmationMenu\" Template=\"SaveLoadButtonTop\"",
     "Window=\"SaveConfirmationMenu\" LimitSaveDialog=\"LimitSaveDialog\"",
+    "Name=\"InventoryRightArrow*\" MirrorY=\"True\" X=\"-121\"",
+    "Name=\"NextButton\" Name=\"RightArrow\" Priority=\"10\" X=\"23\"",
 };
 
 // PC templates the taken blocks use, defined in the PC block of templates
@@ -190,6 +200,40 @@ static const char s_szPcPremissWsLegend[] =
     "<GuiElement Text=\"Buttons/Upgrade\" Type=\"OpenWindow\" Name=\"Upgrade\" MoveButton=\"Left\" MoveFocus=\"WeaponSelector\" Window=\"CustomWeaponMenu\" Y=\"380\" Template=\"WSLegend\" />"
     "<GuiElement Text=\"Buttons/StartMissionPC\" Type=\"CheckForNonConcealableWeapons\" Window=\"NonConcealableDialog\" Name=\"StartMission\" MoveButton=\"Left\" MoveFocus=\"WeaponSelector\" Template=\"WSLegend\" Scene=\"NextScene\" />";
 
+// The Xbox 360 weapon selection art (1280x720) places its panels further
+// apart than the PS2 art. Its XENON layout in 512x448 units, as the art is
+// fitted at 16:9 (x * 0.533 - 85, y * 0.622): the selector starts left of
+// the 4:3 area, the legend sits under the selected-weapons panel.
+static const char s_szXenonPremissWeaponSelect[] =
+    "<ButtonGraphicDefinition Name=\"WeaponIcon\" TextOffsetX=\"208\" TextOffsetY=\"16\">"
+    "<GraphicElement Name=\"WeaponIcon\" AnimateAlpha=\"True\" Priority=\"13\" X=\"102\" Y=\"-6\"><Type Value=\"Focus\" /></GraphicElement>"
+    "<GraphicElement Name=\"WeaponSelected\" AnimateAlpha=\"True\" Priority=\"14\" X=\"97\" Y=\"-7\"><Type Value=\"Focus\" /></GraphicElement>"
+    "<GraphicElement Name=\"WeaponIcon\" AnimateAlpha=\"False\" Priority=\"12\" X=\"102\" Y=\"-6\"><Type Value=\"Normal\" /></GraphicElement>"
+    "</ButtonGraphicDefinition>"
+    "<Template Name=\"WSLegend\" Alignment=\"Right\" X=\"512\" />"
+    "<Window Name=\"WeaponSelectMenu\" Background=\"WSBackground\" Template=\"PreMission_WT\" >"
+    "<GuiElement Type=\"Header\" Font=\"Header\" X=\"71\" Y=\"49\" />"
+    "<GuiElement Type=\"TextBlock\" Text=\"Weapons\" ColorSet=\"Green\" X=\"166\" Y=\"68\" />"
+    "<GuiElement Type=\"TextBlock\" Text=\"SelectedWeapons\" ColorSet=\"Green\" X=\"374\" Y=\"93\" />"
+    "<GuiElement Type=\"SelectedWeapons\" X=\"365\" Y=\"118\" LineSpace=\"-4\"/>"
+    "<GuiElement Type=\"WeaponSelector\" Name=\"WeaponSelector\" RightFocus=\"StartMission\" X=\"-38\" Y=\"85\" ColorSet=\"Green\" ButtonGraphic=\"WeaponIcon\" ButtonGraphicUp=\"ButtonGraphicUp\" ButtonGraphicDown=\"ButtonGraphicDown\" ActivateDetails=\"Circle\" HeaderOffset=\"208\" ArrowX=\"277\" ArrowY=\"305\" />"
+    "<GuiElement Text=\"Buttons/Back\" Type=\"CloseWindow\" MoveButton=\"Left\" MoveFocus=\"WeaponSelector\" Y=\"314\" Template=\"WSLegend\" />"
+    "<GuiElement Text=\"Buttons/Upgrade\" Type=\"OpenWindow\" Name=\"Upgrade\" MoveButton=\"Left\" MoveFocus=\"WeaponSelector\" Window=\"CustomWeaponMenu\" Y=\"334\" Template=\"WSLegend\" />"
+    "<GuiElement Text=\"Buttons/StartMissionPC\" Type=\"CheckForNonConcealableWeapons\" Window=\"NonConcealableDialog\" Name=\"StartMission\" MoveButton=\"Left\" MoveFocus=\"WeaponSelector\" Template=\"WSLegend\" Scene=\"NextScene\" />"
+    "</Window>";
+
+struct SXenonPremissEdit {
+    const char *pszFind;
+    const char *pszReplace;
+};
+static const SXenonPremissEdit s_aXenonPremissEdits[] = {
+    { "<Template Name=\"HeaderLeftPos\"", "<Template Name=\"HeaderLeftPos\" X=\"32\" Y=\"85\" Template=\"HeaderGeneral\" />" },
+    { "<Template Name=\"LegendPosY\"", "<Template Name=\"LegendPosY\" Y=\"408\" />" },
+    { "<GuiElement Text=\"HitmanMoney\"", "<GuiElement Text=\"HitmanMoney\" Type=\"ShowVar\" X=\"281\" Template=\"HeaderLeftPos\" />" },
+    { "<GuiElement Template=\"OpenUpgradeScreen\" UpgradeType=\"Custom_Pistol\"",
+        "<GuiElement Template=\"OpenUpgradeScreen\" UpgradeType=\"Custom_Pistol\" Text=\"HandGun\" Y=\"88\" ButtonGraphic=\"Custom_Pistol\" />" },
+};
+
 static const char s_szPcPremissDetailsLegend[] =
     "<Template Name=\"WeaponDetailsLegend\">"
     "<Navigation Navigation=\"Horizontal\">"
@@ -217,8 +261,8 @@ static const char s_szPcPremissUpgradeLegends[] =
     "<Template Name=\"CustomUpgradeLegend\">"
     "<Navigation Navigation=\"Horizontal\">"
     "<GuiElement Text=\"Buttons/Back\" Type=\"CloseWindow\" X=\"65\" Template=\"LegendPosY\" />"
-    "<GuiElement Text=\"Buttons/Discard2\" Cancel=\"True\" Type=\"CloseWindow\" X=\"196\" Template=\"LegendPosY\" Alignment=\"Center\" />"
-    "<GuiElement Text=\"Buttons/Details\" Type=\"OpenWindow\" Window=\"WeaponDetailsMenu\" X=\"328\" Template=\"LegendPosY\" Alignment=\"Center\" />"
+    "<GuiElement Text=\"Buttons/Discard2\" Cancel=\"True\" Type=\"CloseWindow\" X=\"182\" Template=\"LegendPosY\" Alignment=\"Center\" />"
+    "<GuiElement Text=\"Buttons/Details\" Type=\"OpenWindow\" Window=\"WeaponDetailsMenu\" X=\"290\" Template=\"LegendPosY\" Alignment=\"Center\" />"
     "<GuiElement Text=\"Buttons/StartMissionPC\" Type=\"CheckForNonConcealableWeapons\" Window=\"NonConcealableDialog\" Scene=\"NextScene\" X=\"457\" Template=\"LegendPosY\" Alignment=\"Right\" />"
     "</Navigation>"
     "</Template>"
@@ -290,6 +334,7 @@ static char *PortPcMenuPrepareBlocks(char *pBuffer, int32 *piSize);
 static int32 s_lBlock;
 static int32 s_lForcedDepth;
 static bool s_bPcDataMenus;
+static bool s_bXenonWeaponSelect;
 
 static bool StartsWith(const char *p, const char *pEnd, const char *pszText)
 {
@@ -719,6 +764,16 @@ static char *ReplacePs2Legends(char *pBuffer, int32 *piSize)
         return pCur;
     }
     if (FindText(pCur, pEnd, "Name=\"WeaponSelectMenu\"") != 0) {
+        if (DiscIsXbox360()) {
+            char *pXenon = ReplaceInPs2Platform(pCur, piSize, "<ButtonGraphicDefinition Name=\"WeaponIcon\"",
+                "<Window Name=\"WeaponSelectMenu\"", "</Window>", s_szXenonPremissWeaponSelect, pCur != pBuffer);
+            s_bXenonWeaponSelect = pXenon != pCur;
+            pCur = pXenon;
+            // The other screens' titles, funds, first custom weapon and
+            // legends, in the bars of the Xbox 360 art (its XENON positions).
+            for (const SXenonPremissEdit &Edit : s_aXenonPremissEdits)
+                pCur = ReplaceInPs2Platform(pCur, piSize, Edit.pszFind, Edit.pszFind, "/>", Edit.pszReplace, pCur != pBuffer);
+        }
         pCur = ReplaceInPs2Platform(pCur, piSize, "<GuiElement Text=\"Buttons/Back\" Type=\"TextBlock\"",
             "Type=\"CheckForNonConcealableWeapons\"", "/>", s_szPcPremissWsLegend, pCur != pBuffer);
         pCur = ReplaceInPs2Platform(pCur, piSize, "<Template Name=\"WeaponDetailsLegend\">",
@@ -824,4 +879,9 @@ bool PortPcMenuElementEnd()
         return false;
     s_lForcedDepth--;
     return true;
+}
+
+bool PortPcMenuXenonWeaponSelect()
+{
+    return s_bXenonWeaponSelect;
 }

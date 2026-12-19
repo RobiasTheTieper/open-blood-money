@@ -21,5 +21,8 @@ int32 PortPcMenuBlock();
 bool PortPcMenuElementStart(const char *pszName, const char *pszNameAttribute);
 // At the matching element end: true if that element was included this way.
 bool PortPcMenuElementEnd();
+// True when premiss.xml's weapon selection took the Xbox 360 art's layout
+// (s_szXenonPremissWeaponSelect).
+bool PortPcMenuXenonWeaponSelect();
 
 #endif

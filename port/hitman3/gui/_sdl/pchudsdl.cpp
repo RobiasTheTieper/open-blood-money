@@ -13,6 +13,7 @@
 #include "engine/zwindows/xmlinterface/system/menuelements.h"
 #include "engine/zwindows/xmlinterface/system/xmlguisystem.h"
 #include "engine/zwindows/xmlinterface/windows/windowinterface.h"
+#include "engine/zwindows/zpanel.h"
 #include "openblood/crt.h"
 #include <SDL3/SDL.h>
 
@@ -200,6 +201,49 @@ bool PortPcMenuCameraScale(const ZCAMERA *pCamera, float *pfScaleX, float *pfSca
         return false;
     *pfScaleX = fScaleX;
     *pfScaleY = fScaleY;
+    return true;
+}
+
+typedef ZXMLGUISystem::SMenuLayer XmlGuiMenuLayerArray[ZXMLGUISystem::NUM_OF_LAYERS];
+OBM_PRIVATE_MEMBER(XmlGuiMenuLayers, ZXMLGUISystem, XmlGuiMenuLayerArray, m_aMenuLayer);
+
+bool PortMenuOverlayCover(const ZCAMERA *pCamera)
+{
+    if (!pCamera || !g_pGameData || !g_pGameData->GetMenuElements())
+        return false;
+    ZXMLGUISystem *pMenus = g_pGameData->GetMenuElements()->GetXMLGUISystem();
+    if (!pMenus)
+        return false;
+    int32 lLayer;
+    if (pCamera == pMenus->*OBM_PRIVATE(XmlGuiMenuCam))
+        lLayer = ZXMLGUISystem::EMENU;
+    else if (pCamera == pMenus->*OBM_PRIVATE(XmlGuiDialogCam))
+        lLayer = ZXMLGUISystem::EDIALOG;
+    else if (pCamera == pMenus->*OBM_PRIVATE(XmlGuiTrcCam))
+        lLayer = ZXMLGUISystem::ETRC;
+    else
+        return false;
+    ZXMLGUISystem::SMenuLayer &Layer = (pMenus->*OBM_PRIVATE(XmlGuiMenuLayers))[lLayer];
+    if (!Layer.pOverlayFrame || !Layer.pParent)
+        return false;
+    // The visible picture in the camera's logical units: the full width of a
+    // wide window, and the menu scale undone around the screen's centre.
+    float fScaleX = 1.0f, fScaleY = 1.0f;
+    if (!PortPcMenuCameraScale(pCamera, &fScaleX, &fScaleY) || !(fScaleX > 0.0f) || !(fScaleY > 0.0f))
+        fScaleX = fScaleY = 1.0f;
+    const float fResX = static_cast<float>(g_pSysInterface->m_lResolution[0]);
+    const float fResY = static_cast<float>(g_pSysInterface->m_lResolution[1]);
+    const float fLeft = GpuView().fLeft;
+    const float fRight = GpuView().fLeft + GpuView().fWidth;
+    const float fMargin = 8.0f;
+    const float x0 = fResX * 0.5f + (fLeft - fResX * 0.5f) / fScaleX - fMargin;
+    const float x1 = fResX * 0.5f + (fRight - fResX * 0.5f) / fScaleX + fMargin;
+    const float y0 = fResY * 0.5f - fResY * 0.5f / fScaleY - fMargin;
+    const float y1 = fResY * 0.5f + fResY * 0.5f / fScaleY + fMargin;
+    float v3Parent[3];
+    Layer.pParent->GetPos(v3Parent);
+    Layer.pOverlayFrame->SetPos(x0 - v3Parent[0], y0 - v3Parent[1], 0.0f);
+    Layer.pOverlayFrame->SetOuterSize(static_cast<int32>(SDL_ceilf(x1 - x0)), static_cast<int32>(SDL_ceilf(y1 - y0)));
     return true;
 }
 

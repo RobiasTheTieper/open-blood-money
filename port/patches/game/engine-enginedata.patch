@@ -64,7 +64,7 @@
      g_pSysInterface->WindowFirst->InvalidateDraw();
      if (g_pSysInterface->m_pSoundDll) {
          g_pSysInterface->m_pSoundDll->MuteAllWaves(1.0f);
-@@ -1973,12 +1982,24 @@
+@@ -1973,12 +1982,25 @@
          ScheduledUpdate();
          FrameUpdate();
      }
@@ -72,10 +72,11 @@
 -        m_lDontDrawFrame--;
 +    // The first view sends camera-enter messages that promote visible
 +    // scripts. Notify after the countdown, then draw after the next full
-+    // gameplay interval. A render between those ticks is too early.
++    // gameplay interval. A render between those ticks is too early. A scene
++    // that starts paused (save and continue) gets no tick, so it draws now.
 +    const int waitingForFirstView = -2;
 +    if (m_lDontDrawFrame == waitingForFirstView) {
-+        if (PS2FrameTick())
++        if (PS2FrameTick() || IsPaused())
 +            m_lDontDrawFrame = -1;
 +        else
 +            bUpdateViews = false;
@@ -92,7 +93,7 @@
          EngineNotifyGameFirstFrameUpdate();
      }
      if (bUpdateViews) {
-@@ -1986,9 +2007,7 @@
+@@ -1986,9 +2008,7 @@
              pWindow->Update();
          }
      }
