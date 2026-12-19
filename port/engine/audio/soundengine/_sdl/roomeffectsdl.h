@@ -4,7 +4,8 @@
 #include "engine/audio/soundengine/_sdl/reverbsdl.h"
 #include <stddef.h>
 
-// The PC release's per-room reverb settings. Every PC scene zip holds the
+// Xbox 360 scenes use unnamed I3DL2 effects referenced by packed offset.
+// The PC release uses named effects. Every PC scene zip holds the
 // scene's packed sound data (.SND), whose RoomEffect objects carry an EAX 3
 // environment and, just before each object, its resource name
 // ("audio:roomeffects/m00/m00_loc_ins_centrebuilding/m00_poker_room_01#roomeffect").
@@ -17,6 +18,8 @@
 void RoomEffectsSetScene(const char *pszWaveHeaderFile);
 // The PC room effect named like the room, or 0.
 const SRoomEffectSDL *RoomEffectsFind(const char *pszRoomName);
+// Resolve an Xbox 360 room reference only if it names a valid type 7 object.
+const SRoomEffectSDL *RoomEffectsFindByOffset(uint32 lOffset);
 // The table position of the first entry named like the room, or -1.
 int32 RoomEffectsIndexOf(const char *pszRoomName);
 // The scene's RoomEffect table in its own order: about one entry per room

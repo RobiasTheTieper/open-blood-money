@@ -215,8 +215,13 @@ When the port runs from a PC installation, the scenes' own `.SND`, `.WHD` and `.
 
 ### Room reverb
 
+Run `python3 tools/port/tests/mission_timing_test.py "$GAME" "$DATA" --inventory`
+to check M06 with room reverb enabled. The replay verifies that all 74
+environments resolve and that a scroll during inventory pause changes
+the equipped item while mission time stays frozen.
+
 The PS2 game has no reverb: `SYNTHCD.IRX` leaves the SPU2 effect volume at
-zero. The PC gives every room an EAX 3 listener environment. With `reverb=room`
+zero. PC scenes use EAX 3 and Xbox 360 scenes use I3DL2. With `reverb=room`
 the mixer runs an algorithmic reverb with those settings
 (`reverbsdl.cpp`, `roomeffectsdl.cpp`):
 
@@ -231,7 +236,15 @@ the mixer runs an algorithmic reverb with those settings
   string just before it
   (`audio:roomeffects/m00/m00_loc_ins_centrebuilding/m00_poker_room_01#roomeffect`);
   the last part is the PS2 ZROOM's name;
-- the table has about one entry per room with an audio environment (a ZROOM
+- Xbox 360 RoomEffects have 12 words starting at +0x18. The scene converter
+  already swaps the words. The mixer uses its reference room size of 7.5 m
+  because I3DL2 supplies density instead of size. The objects have no names.
+  Each room's `m_dwRoomRef` points to a packed offset in the type 7 table.
+  Matching offsets allows rooms to share an effect even when the room and
+  entry counts differ. M06 has 74 environments and 73 table entries.
+  The Xbox 360 mission sweep matched all 676 environments across 13 scenes,
+  including M13 which has no environments.
+- the PC table has about one entry per room with an audio environment (a ZROOM
   with a RoomRef; on the PS2 every RoomRef points to one stub object, so it
   cannot tell the rooms apart), in descending `m_lSoundGraphId` order. Rooms
   that share an effect point to one object, named after the first of them.
@@ -380,7 +393,7 @@ XML, so the game never shows it.
   (`wave <offset> from pc_eng.str: <name> (codec, rate, channels, frames)`)
   and any PC decode step over 2 ms, every room's reverb source
   (`reverb: room <name> (graph <id>, inside): PC | PC, by table order |
-  default | dry`) and each room the listener enters.
+  Xbox 360, by offset | default | dry`) and each room the listener enters.
 - `OPENBLOOD_WAVE_DUMP_DIR=<dir>` writes each decoded wave as a WAV, which is
   how the mu-law and interleave bugs were found.
 - `OPENBLOOD_MOVIE_DUMP=<path>` writes a cutscene's decoded PCM as a WAV.

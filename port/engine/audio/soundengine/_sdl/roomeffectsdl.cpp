@@ -1,5 +1,6 @@
-// Reads the RoomEffect objects of the PC scene that matches the PS2 scene.
+// Reads RoomEffect objects from PC and Xbox 360 scenes.
 #include "engine/audio/soundengine/_sdl/roomeffectsdl.h"
+#include "engine/system/_sdl/disc.h"
 #include "engine/system/_sdl/pczip.h"
 #include "engine/system/_sdl/portbytes.h"
 #include "engine/system/_sdl/settingssdl.h"
@@ -18,9 +19,10 @@ enum {
     SND_INFO_OFFSETS = 0x70,
     SND_TYPE_COUNT = 25,
     SND_TYPE_ROOM_EFFECT = 7,
-    // A RoomEffect's EAX properties start at +0x18: 22 words.
+    // Both layouts start at +0x18, with EAX on PC and I3DL2 on Xbox 360.
     SND_ROOM_EFFECT_PROPERTIES = 0x18,
-    SND_ROOM_EFFECT_WORDS = 22
+    SND_ROOM_EFFECT_WORDS = 22,
+    SND_XBOX_ROOM_EFFECT_WORDS = 12
 };
 
 // One entry of the RoomEffect table, in table order. Several entries can
@@ -28,6 +30,7 @@ enum {
 struct SNamedRoomEffect {
     char szRoom[ROOM_NAME_MAX];
     SRoomEffectSDL Effect;
+    uint32 lOffset;
     bool bValid;
 };
 
@@ -130,16 +133,38 @@ void ParseRoomEffects(const uint8 *pData, uint32 lSize)
     if (!s_pEffects)
         return;
     s_lEffectCount = lCount;
+    const bool xbox = DiscIsXbox360();
+    const uint32 words = xbox ? SND_XBOX_ROOM_EFFECT_WORDS : SND_ROOM_EFFECT_WORDS;
     for (uint32 i = 0; i != lCount; i++) {
         const uint32 lObject = PortReadU32LE(pData + lTable + i * 4);
-        if (static_cast<uint64>(lObject) + SND_ROOM_EFFECT_PROPERTIES + SND_ROOM_EFFECT_WORDS * 4 > lSize)
+        if (!lObject || static_cast<uint64>(lObject) + SND_ROOM_EFFECT_PROPERTIES + words * 4 > lSize)
             continue;
         SNamedRoomEffect &Named = s_pEffects[i];
-        if (!RoomNameBefore(pData, lObject, Named.szRoom))
+        if (xbox || !RoomNameBefore(pData, lObject, Named.szRoom))
             Named.szRoom[0] = 0;
+        Named.lOffset = lObject;
         Named.bValid = true;
         const uint8 *p = pData + lObject + SND_ROOM_EFFECT_PROPERTIES;
         SRoomEffectSDL &E = Named.Effect;
+        if (xbox) {
+            // Xbox scene conversion already swapped the words. Room names
+            // are absent, but each room references its packed effect offset.
+            E.lRoom = PortReadS32LE(p);
+            E.lRoomHF = PortReadS32LE(p + 0x04);
+            E.fRoomRolloffFactor = PortReadF32LE(p + 0x08);
+            E.fDecayTime = PortReadF32LE(p + 0x0c);
+            E.fDecayHFRatio = PortReadF32LE(p + 0x10);
+            E.lReflections = PortReadS32LE(p + 0x14);
+            E.fReflectionsDelay = PortReadF32LE(p + 0x18);
+            E.lReverb = PortReadS32LE(p + 0x1c);
+            E.fReverbDelay = PortReadF32LE(p + 0x20);
+            E.fEnvironmentDiffusion = PortReadF32LE(p + 0x24);
+            E.fHFReference = PortReadF32LE(p + 0x2c);
+            // I3DL2 has density instead of room size. Keep the mixer's
+            // reference spacing for early reflections.
+            E.fEnvironmentSize = 7.5f;
+            continue;
+        }
         E.lEnvironment = PortReadS32LE(p + 0x00);
         E.fEnvironmentSize = PortReadF32LE(p + 0x04);
         E.fEnvironmentDiffusion = PortReadF32LE(p + 0x08);
@@ -241,6 +266,17 @@ const SRoomEffectSDL *RoomEffectsFind(const char *pszRoomName)
 {
     const int32 lIndex = RoomEffectsIndexOf(pszRoomName);
     return lIndex >= 0 ? &s_pEffects[lIndex].Effect : 0;
+}
+
+const SRoomEffectSDL *RoomEffectsFindByOffset(uint32 lOffset)
+{
+    if (!s_bLoaded)
+        Load();
+    for (uint32 i = 0; i != s_lEffectCount; i++) {
+        if (s_pEffects[i].bValid && s_pEffects[i].lOffset == lOffset)
+            return &s_pEffects[i].Effect;
+    }
+    return 0;
 }
 
 uint32 RoomEffectsCount()

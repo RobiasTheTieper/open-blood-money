@@ -52,10 +52,12 @@ def hedge_burst(fps):
 
 
 @contextmanager
-def mission_session(executable, data, directory, fps, seed, mission, *, audio, difficulty=0):
+def mission_session(executable, data, directory, fps, seed, mission, *, audio, difficulty=0, room_reverb=False):
     config = {"schema_version": 1, "game": {"version": "pc", "fast_loads": True},
               "launcher": {"defaults_chosen": True, "loadout_slot": 1,
                            "loadouts": ["v2,2,5,0,0,0,0,0,0,0", "", "", "", ""]}}
+    if room_reverb:
+        config["audio"] = {"reverb": "room"}
     (directory / "obm.config.json").write_text(json.dumps(config))
     args = [executable, "--play", "--skip-intros", "--mission", mission, "--no-movies",
             "--window-mode", "windowed", "--width", "512", "--height", "288",
@@ -207,6 +209,40 @@ def check_motion(executable, data, directory, fps):
         return distance, speed
 
 
+def check_inventory(executable, data, directory, fps):
+    # M06 has more audio environments than table entries. It also starts
+    # with a known item order for this loadout.
+    with mission_session(executable, data, directory, fps, 47, "M06", audio=True, room_reverb=True) as (request, lua):
+        skip = round(0.5 * fps)
+        request(f"/step?frames={skip}")
+        lua("return obm.cutscene.skip()")
+        request(f"/step?frames={3 * fps - skip}")
+        hold = f"0 {fps * 20} keyboard\n0 {fps * 20} mouseright"
+        request("/input", hold)
+        request(f"/step?frames={fps}")
+        observe = 'local m=obm.menu.current() or {} return obm.mission.game_time(),m.window or ""'
+        paused, window = lua(observe)
+        if window != "InventoryMenu":
+            raise RuntimeError(f"Inventory did not open at {fps} fps")
+        # A frozen menu clock never clears the 100 ms input guard, so the
+        # wheel is ignored and releasing the button equips the fiber wire.
+        request("/input", hold + "\n0 4 mousewheel 1")
+        request(f"/step?frames={fps}")
+        if lua(observe) != [paused, window]:
+            raise RuntimeError(f"Inventory closed or gameplay advanced at {fps} fps")
+        lua("obm.dev.clear_input()")
+        request("/input", f"0 {fps * 20} keyboard")
+        request(f"/step?frames={fps}")
+        resumed, window = lua(observe)
+        item, = lua("return obm.world.player().weapon")
+        if window or resumed <= paused or item != "Equip_BombRemote_01":
+            raise RuntimeError(f"Inventory release at {fps} fps left {window=} {resumed=} {item=}")
+    log = (directory / "timing.log").read_text(errors="replace")
+    if not re.search(r"reverb: .*?74 of 74 with an environment, 73 table entries", log):
+        raise RuntimeError(f"M06 room effects did not cover all environments at {fps} fps")
+    print(f"{fps} fps: inventory selected {item}, gameplay resumed, 74 room effects matched", flush=True)
+
+
 def check_handling(executable, data, directory, fps):
     def prepare(request, lua, kind):
         skip = round(0.5 * fps)
@@ -354,6 +390,7 @@ def main():
     mode.add_argument("--idle", action="store_true", help="Stay at spawn and track the jogger and Vinnie")
     parser.add_argument("--fps", type=int, action="append", help="Comparison rate, repeatable (default 120)")
     mode.add_argument("--motion", action="store_true", help="Check per-frame player movement and game time instead")
+    mode.add_argument("--inventory", action="store_true", help="Check M06 inventory selection, pause and room audio")
     mode.add_argument("--handling", action="store_true", help="Check M05 MP7 recoil and charged syringe throw")
     mode.add_argument("--draw", action="store_true", help="Check MP7 draw and holster timing in M03")
     mode.add_argument("--fall", action="store_true", help="Check the scripted off-screen fall in M02")
@@ -364,6 +401,10 @@ def main():
         parser.error("Comparison rates must be between 31 and 240 fps")
     with tempfile.TemporaryDirectory(prefix="mission-timing-") as directory:
         session = args.executable.resolve(), args.data.resolve(), Path(directory)
+        if args.inventory:
+            for rate in [30, *rates]:
+                check_inventory(*session, rate)
+            return
         if args.handling:
             direction, release, distance = check_handling(*session, 30)
             for rate in rates:

@@ -1442,6 +1442,15 @@ bool HasAudioEnvironment(const ZROOM *pRoom)
     return pRoom != g_pEngineData->m_pRoot && pRoom->GetAudioFilter();
 }
 
+// Xbox 360 scenes keep the packed offset in each room. Several rooms can
+// share one table entry (M06 has 74 environments and 73 entries).
+const SRoomEffectSDL *DirectRoomEffect(const ZROOM *pRoom, bool xbox)
+{
+    if (xbox)
+        return HasAudioEnvironment(pRoom) ? RoomEffectsFindByOffset(pRoom->m_dwRoomRef) : 0;
+    return RoomEffectsFind(pRoom->Name());
+}
+
 // Works out every room's reverb for the scene. The rooms are those reachable
 // through exits from the root and from the listener's room.
 //
@@ -1481,7 +1490,8 @@ void PrepareRoomReverbs(const ZROOM *pListenerRoom)
         }
     }
 
-    // The rooms with an audio environment, in table order.
+    // Only the PC table needs sorting and name anchors.
+    const bool xbox = DiscIsXbox360();
     static uint32 s_alOrdered[SCENE_ROOM_MAX];
     uint32 lOrdered = 0;
     for (uint32 i = 0; i != s_lRoomReverbs; i++) {
@@ -1489,6 +1499,8 @@ void PrepareRoomReverbs(const ZROOM *pListenerRoom)
         if (!HasAudioEnvironment(s_aRoomReverbs[i].pRoom))
             continue;
         uint32 lAt = lOrdered++;
+        if (xbox)
+            continue;
         while (lAt && s_aRoomReverbs[s_alOrdered[lAt - 1]].pRoom->m_lSoundGraphId < s_aRoomReverbs[i].pRoom->m_lSoundGraphId) {
             s_alOrdered[lAt] = s_alOrdered[lAt - 1];
             lAt--;
@@ -1503,7 +1515,7 @@ void PrepareRoomReverbs(const ZROOM *pListenerRoom)
     int32 lLastRoom = -1;
     int32 lLastEntry = -1;
     uint32 lConflicts = 0;
-    for (uint32 i = 0; i <= lOrdered; i++) {
+    for (uint32 i = 0; !xbox && i <= lOrdered; i++) {
         int32 lEntry = static_cast<int32>(lTable);
         if (i != lOrdered) {
             lEntry = RoomEffectsIndexOf(s_aRoomReverbs[s_alOrdered[i]].pRoom->Name());
@@ -1528,21 +1540,21 @@ void PrepareRoomReverbs(const ZROOM *pListenerRoom)
         lLastRoom = static_cast<int32>(i);
         lLastEntry = lEntry;
     }
-    uint32 lByName = 0;
+    uint32 lDirect = 0;
     uint32 lFromOrder = 0;
     uint32 lDefault = 0;
     const bool bLog = SoundLogEnabled();
     for (uint32 i = 0; i != s_lRoomReverbs; i++) {
         SRoomReverb &Room = s_aRoomReverbs[i];
-        const char *pszSource = "PC, by table order";
-        if (Room.pEffect && RoomEffectsFind(Room.pRoom->Name()) == Room.pEffect) {
-            pszSource = "PC";
-            lByName++;
-        } else if (Room.pEffect) {
+        const SRoomEffectSDL *pDirect = DirectRoomEffect(Room.pRoom, xbox);
+        const char *pszSource;
+        if (Room.pEffect && Room.pEffect != pDirect) {
+            pszSource = "PC, by table order";
             lFromOrder++;
-        } else if ((Room.pEffect = RoomEffectsFind(Room.pRoom->Name())) != 0) {
-            pszSource = "PC";
-            lByName++;
+        } else if (pDirect) {
+            Room.pEffect = pDirect;
+            pszSource = xbox ? "Xbox 360, by offset" : "PC";
+            lDirect++;
         } else if (HasAudioEnvironment(Room.pRoom) && !Room.pRoom->IsOutside()) {
             Room.pEffect = &ReverbDefaultIndoorRoom();
             pszSource = "default";
@@ -1554,10 +1566,11 @@ void PrepareRoomReverbs(const ZROOM *pListenerRoom)
             SDL_Log("reverb: room %s (graph %d, %s): %s", Room.pRoom->Name(), Room.pRoom->m_lSoundGraphId,
                 Room.pRoom->IsOutside() ? "outside" : "inside", pszSource);
     }
-    SDL_Log("reverb: %u rooms: %u with PC room effects (%u by name, %u by table order; %u of %u with an "
+    SDL_Log("reverb: %u rooms: %u with %s room effects (%u by %s, %u by table order; %u of %u with an "
             "environment, %u table entries, %u names out of order), %u default, %u dry",
-        s_lRoomReverbs, lByName + lFromOrder, lByName, lFromOrder, lByName + lFromOrder, lOrdered, lTable,
-        lConflicts, lDefault, s_lRoomReverbs - lByName - lFromOrder - lDefault);
+        s_lRoomReverbs, lDirect + lFromOrder, xbox ? "Xbox 360" : "PC", lDirect, xbox ? "offset" : "name",
+        lFromOrder, lDirect + lFromOrder, lOrdered, lTable, lConflicts, lDefault,
+        s_lRoomReverbs - lDirect - lFromOrder - lDefault);
 }
 
 // The reverb a room gets; 0 for none.
@@ -1572,7 +1585,7 @@ const SRoomEffectSDL *RoomReverb(const ZROOM *pRoom)
             return s_aRoomReverbs[i].pEffect;
     }
     // A room no exit leads to.
-    const SRoomEffectSDL *pEffect = RoomEffectsFind(pRoom->Name());
+    const SRoomEffectSDL *pEffect = DirectRoomEffect(pRoom, DiscIsXbox360());
     if (!pEffect && HasAudioEnvironment(pRoom) && !pRoom->IsOutside())
         pEffect = &ReverbDefaultIndoorRoom();
     if (s_lRoomReverbs < SCENE_ROOM_MAX) {
