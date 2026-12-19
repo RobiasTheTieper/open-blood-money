@@ -24,6 +24,8 @@ static const debug_socket_t DEBUG_INVALID_SOCKET = -1;
 #include "engine/drawing/old/_sdl/rendersdl.h"
 #include "engine/enginedata/enginedatabase.h"
 #include "engine/enginedata/scene.h"
+#include "engine/zstdlib/ccom.h"
+#include "hitman3/background/humanflow.h"
 #include "engine/mods/_sdl/modjson.h"
 #include "engine/mods/_sdl/modlua.h"
 #include "engine/system/_sdl/settingssdl.h"
@@ -134,6 +136,7 @@ static const char s_szHelp[] =
     "                         frame until it is truthy\n"
     "  /stats                 frame timings over frames=<n> (60) and the last\n"
     "                         frame's draw counts\n"
+    "  /crowd                 crowd states and map coordinates in member order\n"
     "  /states                debug save states\n"
     "  /state/save            name=<state>\n"
     "  /state/load            name=<state>\n"
@@ -628,7 +631,7 @@ static int SDLCALL ConnectionThread(void *pData)
     const bool bRead = ReadRequest(Sock, &Req);
     const bool query = PathIs(&Req, "/") || PathIs(&Req, "/help") || PathIs(&Req, "/log") ||
         PathIs(&Req, "/status") || PathIs(&Req, "/stats") || PathIs(&Req, "/config") ||
-        PathIs(&Req, "/memory") || PathIs(&Req, "/states") || (PathIs(&Req, "/trace") && !Req.szQuery[0]);
+        PathIs(&Req, "/memory") || PathIs(&Req, "/crowd") || PathIs(&Req, "/states") || (PathIs(&Req, "/trace") && !Req.szQuery[0]);
     if (bRead && SDL_strcmp(Req.szMethod, "POST") && (!query || SDL_strcmp(Req.szMethod, "GET")))
         RespondError(&Req, 405, "use POST for commands");
     else if (bRead && PathIs(&Req, "/mcp"))
@@ -680,6 +683,28 @@ static int SDLCALL AcceptThread(void *)
             CloseSocket(Sock);
     }
     return 0;
+}
+
+// The large crowds are individual map entries, absent from world.actors().
+static SModJson *CrowdSnapshot()
+{
+    SModJson *pMembers = ModJsonNewArray();
+    if (!g_pEngineData || !g_pEngineData->m_pScene || !g_pEngineData->m_pScene->m_Loaded)
+        return pMembers;
+    REF rCrowd = CComRead(g_pEngineData->GetSceneCom(), "rCrowd");
+    ZGEOM *pGeom = rCrowd ? ZGEOM::RefToPtr(rCrowd) : 0;
+    if (!pGeom || !IsGeomType<ZHFlow>(pGeom))
+        return pMembers;
+    const ZHFlow *pFlow = static_cast<const ZHFlow *>(pGeom);
+    for (uint32 i = 0; pFlow->m_pFlowInstances && i < pFlow->m_lNumFlowInstances; ++i) {
+        const ZHFlow::ZFlowInstance &member = pFlow->m_pFlowInstances[i];
+        SModJson *pRow = ModJsonNewObject();
+        ModJsonObjectSet(pRow, "state", ModJsonNewNumber(member.m_lState));
+        ModJsonObjectSet(pRow, "x", ModJsonNewNumber(member.m_vMapPosition[0]));
+        ModJsonObjectSet(pRow, "y", ModJsonNewNumber(member.m_vMapPosition[1]));
+        ModJsonArrayPush(pMembers, pRow);
+    }
+    return pMembers;
 }
 
 SModJson *DebugServerStatusJson(bool bGame)
@@ -933,7 +958,7 @@ static void Handle(SDebugRequest *pReq, bool bGame)
         return;
     }
     const bool bKnown = PathIs(pReq, "/lua") || PathIs(pReq, "/screenshot") || PathIs(pReq, "/input") || PathIs(pReq, "/pause") ||
-        PathIs(pReq, "/resume") || PathIs(pReq, "/step") || PathIs(pReq, "/wait") || PathIs(pReq, "/stats") || PathIs(pReq, "/states") ||
+        PathIs(pReq, "/resume") || PathIs(pReq, "/step") || PathIs(pReq, "/wait") || PathIs(pReq, "/stats") || PathIs(pReq, "/crowd") || PathIs(pReq, "/states") ||
         PathIs(pReq, "/state/save") || PathIs(pReq, "/state/load") || PathIs(pReq, "/state/delete") || PathIs(pReq, "/scene/load");
     if (!bKnown) {
         RespondError(pReq, 404, "unknown endpoint; GET / lists them");
@@ -951,6 +976,8 @@ static void Handle(SDebugRequest *pReq, bool bGame)
         RespondInput(pReq);
     else if (PathIs(pReq, "/stats"))
         RespondJson(pReq, 200, DebugServerStatsJson(QueryNumber(pReq->szQuery, "frames", DEBUG_SERVER_STATS_FRAMES)));
+    else if (PathIs(pReq, "/crowd"))
+        RespondJson(pReq, 200, CrowdSnapshot());
     else if (PathIs(pReq, "/states"))
         RespondJson(pReq, 200, DebugServerStatesJson());
     else if (PathIs(pReq, "/state/save"))

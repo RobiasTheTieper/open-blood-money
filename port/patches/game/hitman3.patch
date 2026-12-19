@@ -134,7 +134,66 @@
              message.y = m_Followers[i].vNextPos[1];
 --- a/hitman3/background/humanflow.cpp
 +++ b/hitman3/background/humanflow.cpp
-@@ -1915,7 +1915,7 @@
+@@ -1,3 +1,5 @@
++#include "openblood/frameclock.h"
++#include "openblood/scriptrandom.h"
+ #include "engine/serializerlib/serializerstream.h"
+ #include "engine/geomsextend/zfactoryproducer.h"
+ #include "hitman3/background/humanflow.h"
+@@ -1201,8 +1203,7 @@
+     int16 lFlowInstancesIndex = m_pFlowInstancesIndexLookupMap[ly * m_pFlowData->DistancePlane()->SizeX() + lx];
+     if (lFlowInstancesIndex == 0)
+         return 0;
+-    int32 lFlowInstancesOffset = lFlowInstancesIndex - 1;
+-    return reinterpret_cast<const ZFlowInstance *>(reinterpret_cast<const uint32 *>(m_pFlowInstances) + lFlowInstancesOffset);
++    return &m_pFlowInstances[lFlowInstancesIndex - 1];
+ }
+ 
+ // 0x002c3480: ZHFlow::UpdateLookupMap (264 bytes)
+@@ -1224,12 +1225,10 @@
+             lx = 0;
+         int32 lOffset = ly * lSizeX + lx;
+         int16 lFlowInstancesIndex = m_pFlowInstancesIndexLookupMap[lOffset];
+-        if (lFlowInstancesIndex != 0) {
+-            int32 lFlowInstancesOffset = lFlowInstancesIndex - 1;
+-            pFlowInstance->m_pNextSameLookup = reinterpret_cast<ZFlowInstance *>(reinterpret_cast<uint32 *>(m_pFlowInstances) + lFlowInstancesOffset);
+-        } else
+-            pFlowInstance->m_pNextSameLookup = 0;
+-        m_pFlowInstancesIndexLookupMap[lOffset] = reinterpret_cast<uint32 *>(pFlowInstance) - reinterpret_cast<uint32 *>(m_pFlowInstances) + 1;
++        // A 16-bit word offset can overflow for larger native instances.
++        // Store a one-based member index as the save format does.
++        pFlowInstance->m_pNextSameLookup = lFlowInstancesIndex ? &m_pFlowInstances[lFlowInstancesIndex - 1] : 0;
++        m_pFlowInstancesIndexLookupMap[lOffset] = static_cast<int16>(a + 1);
+         pFlowInstance++;
+     }
+ }
+@@ -1492,8 +1491,12 @@
+     }
+     m_pStateScheduler->Update(this);
+     UpdateMovingFlowInstances();
+-    FlowInstanceCollision();
+-    UpdateLookupMap();
++    // Every contact also turns or pushes a neighbour. Resolve the group
++    // once at the end of the steering interval, after everyone has moved.
++    if (PS2FrameTick()) {
++        FlowInstanceCollision();
++        UpdateLookupMap();
++    }
+ }
+ 
+ // 0x002c44d8: ZHFlow::CalculateNewState (24 bytes)
+@@ -1510,6 +1513,10 @@
+             return;
+         m_States[pFlowInstance->m_lState]->StateLeave(this, pFlowInstance);
+     }
++    // A panic can arrive during a stride. Finish that decision once,
++    // unless the member has died and must stop immediately.
++    if (NewState == ZHFlowState::DEAD)
++        pFlowInstance->m_fStrideSpeed = -1.0f;
+     pFlowInstance->m_lState = NewState;
+     m_States[static_cast<uint8>(NewState)]->StateEnter(this, pFlowInstance);
+ }
+@@ -1915,7 +1922,7 @@
          m_pAnimations[0]->m_bLocked = true;
      if (m_pAnimations[1])
          m_pAnimations[1]->m_bLocked = true;
@@ -143,6 +202,177 @@
  }
  
  // 0x002c5a38: ZHFlow::ResetBones (88 bytes)
+@@ -2332,22 +2339,44 @@
+ 
+ // 0x002c6f40: ZHFlow::ZStateScheduler::Update (492 bytes)
+ void ZHFlow::ZStateScheduler::Update(ZHFlow *pOwner) {
+-    float fFrameMultiplier = g_pSysInterface->DeltaFrameTime * 30.0f;
++    // Steer once per scheduler interval. Keep the current slot linked
++    // across short steps so its walkers can move on every display update.
++    const bool first = ScriptFrameTick();
++    const bool last = PS2FrameTick();
++    const int start = GameplayStepStartTick();
++    const int now = g_pSysInterface->FrameTime.secs + (last ? GameplayBoundaryTicks() : 0);
+     ZFlowInstance *pFlowInstance = m_FrameFlowInstance[m_lFrameCurrent];
+-    m_FrameFlowInstance[m_lFrameCurrent] = 0;
++    if (last)
++        m_FrameFlowInstance[m_lFrameCurrent] = 0;
+     while (pFlowInstance) {
+-        const uint8 *pRandom = m_Random;
+-        uint8 lInstanceRandom = pRandom[static_cast<uint8>(pFlowInstance - pOwner->m_pFlowInstances)];
+-        int8 lFramesToNextUpdate = pOwner->m_States[pFlowInstance->m_lState]->ScheduledUpdate(pOwner, pFlowInstance, lInstanceRandom, fFrameMultiplier);
+-        ZFlowInstance *pNextFlowInstance = pFlowInstance->m_pNextSameScheduleFrame;
+-        uint32 lNextUpdate = (m_lFrameCurrent + lFramesToNextUpdate) & 0xff;
+-        pFlowInstance->m_pNextSameScheduleFrame = m_FrameFlowInstance[lNextUpdate];
+-        m_FrameFlowInstance[lNextUpdate] = pFlowInstance;
+-        pFlowInstance = pNextFlowInstance;
++        ZFlowInstance *pNext = pFlowInstance->m_pNextSameScheduleFrame;
++        ZStateBase *state = pOwner->GetState(pFlowInstance);
++        if (first || !pFlowInstance->m_lNextUpdate) {
++            const uint8 random = m_Random[static_cast<uint8>(pFlowInstance - pOwner->m_pFlowInstances)];
++            pFlowInstance->m_fStrideSpeed = -1.0f;
++            pFlowInstance->m_lStrideTick = start;
++            v3copy(pFlowInstance->m_vStrideStart, pFlowInstance->m_vMapPosition);
++            pFlowInstance->m_lNextUpdate = state->ScheduledUpdate(pOwner, pFlowInstance, random, 1.0f);
++        }
++        if (pFlowInstance->m_fStrideSpeed >= 0.0f) {
++            // Integrate from the last steering point. Summing short float
++            // deltas can put a walker on the opposite side of a cell edge.
++            const float frames = (now - pFlowInstance->m_lStrideTick) * (30.0f / 1024.0f);
++            v3copy(pFlowInstance->m_vMapPosition, pFlowInstance->m_vStrideStart);
++            state->Move(pFlowInstance, pFlowInstance->m_fStrideSpeed * frames,
++                pOwner->m_pFlowData->DistancePlane(), pFlowInstance->m_fStrideHeight);
++        }
++        if (last) {
++            uint32 slot = (m_lFrameCurrent + pFlowInstance->m_lNextUpdate) & 0xff;
++            pFlowInstance->m_pNextSameScheduleFrame = m_FrameFlowInstance[slot];
++            m_FrameFlowInstance[slot] = pFlowInstance;
++        }
++        pFlowInstance = pNext;
+     }
+     int32 lNumFlowInstances = pOwner->m_lNumFlowInstances;
+-    float fNumInstancesFrame = ZMIN(g_pSysInterface->DeltaFrameTime, 1.0f) * static_cast<float>(lNumFlowInstances);
+-    m_fNumSecondUpdate += fNumInstancesFrame;
++    m_fNumSecondUpdate += (now - start) * (1.0f / 1024.0f) * lNumFlowInstances;
++    if (!last)
++        return;
+     int32 lCount = static_cast<int32>(m_fNumSecondUpdate);
+     m_fNumSecondUpdate -= static_cast<float>(lCount);
+     while (lCount--) {
+@@ -2380,9 +2409,17 @@
+     return GetAnimControler(pOwner, pFlowInstance)->GetBones(lState, lMode, lInstanceIndex & 7, const_cast<ZAnimHistory *>(&pFlowInstance->m_AnimHistory));
+ }
+ 
++static float CrowdRoll(const ZHFlow *owner, const ZHFlow::ZFlowInstance *member) {
++    // Preserve the original placement sequence while building the scene.
++    if (!owner->m_pFlowInstancesIndexLookupMap)
++        return g_pSysInterface->FRand(0, 0);
++    const uint32 index = static_cast<uint32>(member - owner->m_pFlowInstances);
++    return ScriptFRandFor(owner->GetRef() * 4096u + index, SCRIPT_CROWD);
++}
++
+ // 0x002c71f4: ZHFlow::ZStateBase::StateEnter (104 bytes)
+ void ZHFlow::ZStateBase::StateEnter(const ZHFlow *pOwner, ZFlowInstance *pFlowInstance) {
+-    pFlowInstance->m_lChangeInSeconds = static_cast<uint8>(g_pSysInterface->FRand(0, 0) * 4.0f + 1.0f);
++    pFlowInstance->m_lChangeInSeconds = static_cast<uint8>(CrowdRoll(pOwner, pFlowInstance) * 4.0f + 1.0f);
+ }
+ 
+ // 0x002c725c: ZHFlow::ZStateBase::StateLeave (8 bytes)
+@@ -2450,7 +2487,7 @@
+     v2add(v0, pFlowInstance->m_vMapPosition);
+     int32 lx = static_cast<int32>(v0[0]);
+     int32 ly = static_cast<int32>(v0[1]);
+-    uint16 lDistance = pDistancePlane->Map()[pDistancePlane->SizeX() * ly + lx];
++    uint16 lDistance = pDistancePlane->Inside(lx, ly) ? pDistancePlane->Get(lx, ly) : 0;
+     if (lDistance != 0) {
+         pFlowInstance->m_vMapPosition[0] = v0[0];
+         pFlowInstance->m_vMapPosition[1] = v0[1];
+@@ -2527,7 +2564,7 @@
+     pFlowInstance->m_lControl &= ~FLOWCTRL_NOT_PANICKED;
+     pFlowInstance->m_lDirection = lDirection;
+     float fHeight = static_cast<uint8>(lValue >> 24);
+-    Move(pFlowInstance, fSpeed, pDistancePlane, fHeight);
++    pFlowInstance->BeginStride(fSpeed, fHeight);
+     return 1;
+ }
+ 
+@@ -2569,7 +2606,7 @@
+             pFlowInstance->m_lDirection = TurnTowardsDirection(pFlowInstance->m_lDirection, lNewDirection, 0x100);
+     }
+     float fHeight = static_cast<float>(static_cast<int32>(static_cast<uint32>(lValue) >> 24));
+-    Move(pFlowInstance, fSpeed, pDistancePlane, fHeight);
++    pFlowInstance->BeginStride(fSpeed, fHeight);
+     return 1;
+ }
+ // 0x002c7de4: ZHFlow::ZStateParade::Bones (36 bytes)
+@@ -2610,7 +2647,7 @@
+         }
+     }
+     float fHeight = static_cast<float>(static_cast<int32>(static_cast<uint32>(lValue) >> 24));
+-    Move(pFlowInstance, fSpeed, pDistancePlane, fHeight);
++    pFlowInstance->BeginStride(fSpeed, fHeight);
+     return 1;
+ }
+ 
+@@ -2662,7 +2699,7 @@
+             return 1;
+         }
+     }
+-    Move(pFlowInstance, fSpeed, pDistancePlane, fHeight);
++    pFlowInstance->BeginStride(fSpeed, fHeight);
+     return 1;
+ }
+ 
+@@ -2978,7 +3015,7 @@
+         ChangeState(pFlowInstance, ZHFlowState::DRINK);
+         return;
+     }
+-    if (OldState != ZHFlowState::STAND && g_pSysInterface->FRand(0, 0) > 0.5f) {
++    if (OldState != ZHFlowState::STAND && CrowdRoll(this, pFlowInstance) > 0.5f) {
+         ChangeState(pFlowInstance, ZHFlowState::STAND);
+         return;
+     }
+@@ -2986,7 +3023,7 @@
+     int32 lyscaled = static_cast<int32>(pFlowInstance->m_vMapPosition[1] * m_pFlowData->DirectionPlane()->SizeY() / m_pFlowData->DistancePlane()->SizeY());
+     uint8 lDirectionPlaneAngle = m_pFlowData->DirectionPlane()->Get(lxscaled, lyscaled);
+     if (!(lDirectionPlaneAngle & 0x80)) {
+-        if (OldState != ZHFlowState::PARADE && g_pSysInterface->FRand(0, 0) > 0.5f)
++        if (OldState != ZHFlowState::PARADE && CrowdRoll(this, pFlowInstance) > 0.5f)
+             ChangeState(pFlowInstance, ZHFlowState::PARADE);
+         else
+             ChangeState(pFlowInstance, ZHFlowState::WALK);
+--- a/hitman3/background/humanflow.h
++++ b/hitman3/background/humanflow.h
+@@ -604,17 +604,27 @@
+     uint8 m_lChangeInSeconds;           // 0x08
+     uint8 m_lControl;                   // 0x09
+     uint8 m_lAttachedLODPrimIndex;      // 0x0a
+-    uint8 unknown_00b[0x1];
++    uint8 m_lNextUpdate;               // cached scheduler delay, zero before the first decision
+     float m_vMapPosition[3];            // 0x0c
+     int16 m_lDirection;                 // 0x18
+     uint8 m_lState;                     // 0x1a
+     uint8 m_lBaseGeomTypeAndPushedIndex; // 0x1b
+     ZFlowInstance *m_pNextSameLookup;   // 0x1c
+     ZFlowInstance *m_pNextSameScheduleFrame; // 0x20
++    // Runtime motion only. ZSaveFlowInstance stores the current position.
++    V3 m_vStrideStart;
++    float m_fStrideSpeed;
++    float m_fStrideHeight;
++    int32 m_lStrideTick;
++
++    void BeginStride(float speed, float height) {
++        m_fStrideSpeed = speed;
++        m_fStrideHeight = height;
++    }
+ };
+ typedef char check_zstatescheduler_size[(sizeof(void *) != 4 || (sizeof(ZHFlow::ZStateScheduler) == 0x50c)) ? 1 : -1];
+ typedef char check_zvisibleflowinstances_size[(sizeof(void *) != 4 || (sizeof(ZHFlow::ZVisibleFlowInstances) == 0x8108)) ? 1 : -1];
+-typedef char check_zflowinstance_size[(sizeof(void *) != 4 || (sizeof(ZHFlow::ZFlowInstance) == 0x24)) ? 1 : -1];
++typedef char check_zflowinstance_size[(sizeof(void *) != 4 || (sizeof(ZHFlow::ZFlowInstance) == 0x3c)) ? 1 : -1];
+ 
+ inline ZHFlow::ZStateBase *ZHFlow::GetState(const ZFlowInstance *pFlowInstance) const {
+     return m_States[pFlowInstance->m_lState];
 --- a/hitman3/background/trailcontrol.cpp
 +++ b/hitman3/background/trailcontrol.cpp
 @@ -12,7 +12,7 @@

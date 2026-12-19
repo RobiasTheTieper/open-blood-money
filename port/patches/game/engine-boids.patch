@@ -48,7 +48,7 @@
      m_bFollowSubTarget = false;
      m_PathEndsInObstacle = false;
      m_Targets[0] = m_Targets[1];
-@@ -299,16 +303,32 @@
+@@ -299,16 +303,35 @@
  
  // 0x0022aac0: ZHumanBoid::FrameUpdate (448 bytes)
  void ZHumanBoid::FrameUpdate(const ZBoidList &kBoids, float fTimeStep) {
@@ -62,9 +62,12 @@
 +        m_pathClock.stopDistance = -1.0f;
 +    if (first || ScriptFrameTick())
 +        m_pathClock.initialPath = first && !tick && m_eState == eFollowPath;
-+    // A queue can come on screen between two steering decisions. Keep
-+    // the part beyond the decision time for the next path step.
-+    const float overrun = (hidden || m_pathClock.queued) && tick ? -GameplayBoundaryTicks() / 1024.0f : 0.0f;
++    const bool running = m_eState == eFollowPath &&
++        m_fMaxSpeed > 5.0f * 30.0f &&
++        m_pActor && IsGeomType<ZActor>(m_pActor);
++    // Queues and runners steer to interval boundaries. Carry the time
++    // beyond the deadline, including on a visible runner's first turn.
++    const float overrun = (hidden || running || m_pathClock.queued) && tick ? -GameplayBoundaryTicks() / 1024.0f : 0.0f;
 +    m_pathClock.Advance(fTimeStep, !hidden || first, tick, first && m_eState == eInActive, overrun);
 +    fTimeStep = m_pathClock.step;
 +    if (fTimeStep == 0.0f)
@@ -83,7 +86,7 @@
          m_fLookAheadDistance = 0.0f;
      } else {
          m_fLookAheadDistance = m_fMaxSpeed;
-@@ -317,9 +337,27 @@
+@@ -317,9 +340,24 @@
          float rem = m_Targets[0].m_fRemaining + dist;
          m_fLookAheadDistance = rem < m_fLookAheadDistance ? rem : m_fLookAheadDistance;
      }
@@ -97,14 +100,11 @@
 +    // planning interval through that handoff, up to the final approach.
 +    if (m_eState != eFollowPath || (m_Targets[0].m_bEndPoint && !m_bFollowSubTarget))
 +        m_pathClock.passingGroup = false;
-+    // A runner can pass a corner while choosing a stopping clip.
-+    // Once the destination is within look-ahead range, plan up to
-+    // the same steering deadline as the other actors. The tracker
-+    // still consumes the actual elapsed distance on every step.
-+    const bool runningToStop = m_eState == eFollowPath && m_fEndSpeed == 0.0f &&
-+        m_fMaxSpeed > 5.0f * 30.0f && m_fLookAheadDistance < m_fMaxSpeed &&
-+        m_pActor && IsGeomType<ZActor>(m_pActor);
-+    if (runningToStop || m_pathClock.queued || m_pathClock.passingGroup || m_pathClock.steeringLead > 0.0f)
++    // A runner can choose a different side of a corner long before
++    // the final approach. A small route change can push a bystander
++    // in the opposite direction. Keep one steering deadline across
++    // the entire run while the tracker consumes the actual step.
++    if (running || m_pathClock.queued || m_pathClock.passingGroup || m_pathClock.steeringLead > 0.0f)
 +        fTimeStep = m_pathClock.SteeringStep(hidden || tick ? 0 : GameplayBoundaryTicks());
 +    if (fTimeStep > 0.0f) {
 +        m_fSpeedMultiplier = 1.0f;

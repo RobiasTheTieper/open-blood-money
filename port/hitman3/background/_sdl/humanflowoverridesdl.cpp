@@ -2,6 +2,7 @@
 // docs/development/port/overrides.md): the launcher's character detail distance keeps crowd
 // members on their detailed meshes farther out, and in widescreen the crowd is
 // chosen over the whole screen's width, not the 4:3 picture's.
+#include "openblood/frameclock.h"
 #include "engine/serializerlib/serializerstream.h"
 #include "engine/geomsextend/zfactoryproducer.h"
 #include "hitman3/background/humanflow.h"
@@ -133,7 +134,11 @@ bool ZHFlow::DrawBufferViewUpdate(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCamer
     ZAttachPrimType AttachPrimTypes[96];
     memset(AttachPrimTypes, 0, sizeof(AttachPrimTypes));
     uint32 lCurrentLevel = 0;
-    m_lNumPushFlowInstances = 0;
+    // The next collision pass uses the members visible at this boundary.
+    // Extra draws between passes must leave that list intact.
+    const bool collectPushes = PS2FrameTick();
+    if (collectPushes)
+        m_lNumPushFlowInstances = 0;
     uint32 lNumVisibleAttachedPrims = 0;
     for (a = 0; a != 3; a++) {
         for (; lCurrentLevel != LODLevelsEnd[a]; lCurrentLevel++) {
@@ -142,7 +147,7 @@ bool ZHFlow::DrawBufferViewUpdate(ZDrawBuffer *pDrawBuffer, ZCameraSpace *pCamer
                 const ZFlowInstance *pFlowInstance = pEntry->m_pFirstFlowInstance;
                 while (pFlowInstance) {
                     BaseGeomTypes[static_cast<uint8>(pFlowInstance->BaseGeomType())].m_LOD[a].m_lCount++;
-                    if (m_lNumPushFlowInstances < 64)
+                    if (collectPushes && m_lNumPushFlowInstances < MAX_PUSH_INSTANCES)
                         m_pPushFlowInstances[m_lNumPushFlowInstances++] = pFlowInstance;
                     if (pFlowInstance->m_lAttachedLODPrimIndex != 0xff && lNumVisibleAttachedPrims < 100) {
                         ZAttachedLODPrims *pAttachedLODPrims = &m_AttachedLODPrims[pFlowInstance->m_lAttachedLODPrimIndex];

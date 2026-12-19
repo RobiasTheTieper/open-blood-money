@@ -256,6 +256,51 @@ def equip_m05(request, lua, fps, kind):
     return ref
 
 
+def check_crowd(executable, data, directory, fps, seed, fire):
+    with mission_session(executable, data, directory, fps, seed, "M06", audio=False) as (request, lua):
+        skip = round(0.5 * fps)
+        request(f"/step?frames={skip}")
+        lua("return obm.cutscene.skip()")
+        request(f"/step?frames={2 * fps - skip}")
+        if fire and lua('for _, a in ipairs(obm.player.inventory()) do '
+                        'if a.class == "smg" then return obm.player.equip(a.ref) end end return false') != [True]:
+            raise RuntimeError("Could not equip M06 MP7")
+        request(f"/step?frames={fps}")
+        before = request("/crowd")
+        if not before or any(m["state"] == 4 for m in before):
+            raise RuntimeError("Expected a calm M06 crowd")
+        if fire and lua("return obm.player.fire()") != [True]:
+            raise RuntimeError("Could not fire M06 MP7")
+        request("/step?frames=1")
+        during = request("/crowd")
+        if not any(a["x"] != b["x"] or a["y"] != b["y"] for a, b in zip(before, during)):
+            raise RuntimeError("Crowd movement stalled between decisions")
+        request(f"/step?frames={2 * fps - 1}")
+        after = request("/crowd")
+        if any(m["state"] == 4 for m in after) != fire:
+            raise RuntimeError("Unexpected M06 panic response")
+        return before, after
+
+
+def compare_crowd(session, rates, seed, fire):
+    reference = check_crowd(*session, 30, seed, fire)
+    for rate in rates:
+        observed = check_crowd(*session, rate, seed, fire)
+        for seconds, base, current in zip((3, 5), reference, observed):
+            if len(current) != len(base):
+                raise SystemExit("M06 crowd size changed")
+            changed = sum(a["state"] != b["state"] for a, b in zip(base, current))
+            gaps = [math.hypot(a["x"] - b["x"], a["y"] - b["y"]) for a, b in zip(base, current)]
+            print(f"{rate} fps M06 {seconds}s {'MP7' if fire else 'idle'}: {changed}/{len(base)} states differ, "
+                  f"mean gap {sum(gaps) / len(gaps):.6f}, max {max(gaps):.4f} cells", flush=True)
+            # Equipping the MP7 changes the camera and its visible push
+            # list. Allow two 30 Hz strides on the 100-unit M06 grid,
+            # walking at 150 units/s before firing and running at 390 after.
+            limit = (0.10 if seconds == 3 else 0.26) if fire else 0.01
+            if changed or max(gaps) > limit:
+                raise SystemExit("M06 crowd diverged")
+
+
 def check_lockpick(executable, data, directory, fps, seed):
     with mission_session(executable, data, directory, fps, seed, "M05", audio=False) as (request, lua):
         skip = round(0.5 * fps)
@@ -463,6 +508,7 @@ def main():
     mode.add_argument("--motion", action="store_true", help="Check per-frame player movement and game time instead")
     mode.add_argument("--inventory", action="store_true", help="Check M06 inventory selection, pause and room audio")
     mode.add_argument("--handling", action="store_true", help="Check M05 MP7 recoil and charged syringe throw")
+    mode.add_argument("--crowd", action="store_true", help="Compare M06 crowd motion and panic after one MP7 shot")
     mode.add_argument("--lockpick", action="store_true", help="Time the M05 double door lock from the action prompt")
     mode.add_argument("--throws", action="store_true", help="Check M05 poison syringe and Silverballer throws")
     mode.add_argument("--coins", action="store_true", help="Check M05 keyboard and pad coin throws")
@@ -478,6 +524,11 @@ def main():
         if args.inventory:
             for rate in [30, *rates]:
                 check_inventory(*session, rate)
+            return
+        if args.crowd:
+            for seed in args.seed or [47]:
+                for fire in (False, True):
+                    compare_crowd(session, rates, seed, fire)
             return
         if args.lockpick:
             for seed in args.seed or [8, 23, 47, 153]:
