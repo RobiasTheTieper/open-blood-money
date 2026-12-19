@@ -44,6 +44,8 @@
 #include "engine/geomsextend/zlnkobj.h"
 #include <SDL3/SDL.h>
 
+extern void ModNotifyContact(REF, REF, const float *);
+
 namespace {
 // CRigidBody::AddVertex and GetVertices keep at most 80 vertices on the PS2 and
 // 500 on the PC (0x5728a0, 0x5740b0).
@@ -367,6 +369,14 @@ uint32 CRigidBody::GetVertices(V3 *pVertices, bool bUseBBox) const
     return nNumVertices <= lMaxVertices ? nNumVertices : 0;
 }
 
+void CRigidBody::SetSmallThrowVelocity(const SRigidBodyVelocity &vel)
+{
+    SetVelocity(vel);
+    m_Particles.SetVelocityStep(SmallThrowStep);
+    m_bSmallThrow = true;
+    m_ThrowPhase = 512; // Round cumulative gameplay time to the nearest step.
+}
+
 // Port copy of CRigidBody::FrameUpdate (src/engine/fysix/rigidbody.cpp, 0x0024a0f0).
 void CRigidBody::FrameUpdate()
 {
@@ -375,72 +385,16 @@ void CRigidBody::FrameUpdate()
     UpdateElevatorState();
     if (!m_nNumVertices)
         return;
-    float fMaxStep = 0.05f;
-    float fTimeStep = g_pSysInterface->DeltaFrameTime;
-    float fTimeLeft = fTimeStep > fMaxStep ? fMaxStep : fTimeStep;
-    float fSpeed = 0.0f;
-    while (fTimeLeft > 0.0f) {
-        if (fTimeLeft > fMaxStep) {
-            fSpeed = Move(fMaxStep);
-            fTimeLeft -= fMaxStep;
-            if (fTimeLeft < 0.025f)
-                break;
-        } else {
-            fSpeed = Move(fTimeLeft);
-            break;
-        }
-    }
-    // Port: the PS2 averages the speed once a frame, and Move's speed is the
-    // distance of a step over its length squared, so it grows with the frame
-    // rate. Above 30 frames a second the sample is scaled back to a 1/30 s frame
-    // using the scaled physics step and decays by 0.925 per 1/30 s, so it settles
-    // where the PS2's does. The rest check compares kinetic energy once per 1/30 s
-    // so sub-frame jitter does not reset m_iStopCount.
-    const float fFrames = fTimeStep * 30.0f;
-    if (PS2FrameRate()) {
-        m_fWeightedSpeed *= 0.925f;
-        m_fWeightedSpeed += fSpeed;
-    } else if (fFrames > 0.0f) {
-        const float fDecay = FrameDecay(0.925f, fFrames);
-        m_fWeightedSpeed = m_fWeightedSpeed * fDecay + fSpeed * fFrames * ((1.0f - fDecay) / (1.0f - 0.925f));
-    }
-    if (PS2FrameTick()) {
-        const float nrg = KineticEnergy(0);
-        if (ZAbs(m_fLastNrg - nrg) < 0.05f) {
-            if (nrg < 2.0f) {
-                if (++m_iStopCount >= 17) {
-                    m_Status &= ~RIGIDBODY_Enabled;
-                    PhysicsTraceCount(PHYSICS_TRACE_RIGIDBODY_REST);
-                }
-            } else {
-                m_iStopCount = 0;
-            }
-        } else {
-            m_iStopCount = 0;
-        }
-        m_fLastNrg = nrg;
-    }
-    if (!Activated() || m_fWeightedSpeed < m_fThreshold)
-        DisableRemove(false);
-    m_fThreshold *= powf(1.002f, fTimeStep / 0.05f);
-    if (!m_pHitAnything)
+    const float fTimeStep = g_pSysInterface->DeltaFrameTime;
+    if (fTimeStep <= 0.0f)
         return;
-    COLI coli;
-    coli.ColiRef = ZGeomBuffer::m_Instance->GeomPtrToRef(m_pHitAnything);
-    coli.t = KineticEnergy(coli.lp);
-    vsub(coli.ln, m_QPos, m_OldPos);
-    coli.m_iColiMaterialDescId = m_iColiMaterialDescId;
-    vcopy(coli.cp, m_QPos);
-    m_pHitAnything->SendCommand(m_msgCollision, &coli, 0);
-    m_pBaseGeom->SendCommand(m_msgCollision, &coli, 0);
-}
-
-// Port copy of CRigidBody::Move (src/engine/fysix/rigidbody.cpp, 0x0024ad50).
-float CRigidBody::Move(float fTimeStep)
-{
-    const unsigned long long lTraceStart = PhysicsTraceBegin();
-    if (!Activated())
-        return 0.0f;
+    // The timeout is in reference frames, independent of solver iterations.
+    if (m_nTimeOut && PS2FrameTick() && !--m_nTimeOut) {
+        m_Status &= ~RIGIDBODY_Enabled;
+        DisableRemove(false);
+        return;
+    }
+    // The elevator reports one translation for the entire frame.
     float fDeltaY = 0.0f;
     if (m_rContainingElevator)
         fDeltaY = GetElevatorDeltaY();
@@ -460,15 +414,69 @@ float CRigidBody::Move(float fTimeStep)
                 m_Centroid[1] += fDeltaY;
         }
     }
-    if (m_nTimeOut) {
-        // Port: the timeout (1000 PS2 frames, 33 s) counts once per 1/30 s.
-        if (PS2FrameTick())
-            m_nTimeOut--;
-        if (!m_nTimeOut) {
-            m_Status &= ~RIGIDBODY_Enabled;
-            return 0.0f;
+
+    const float dt = fTimeStep > 0.05f ? 0.05f : fTimeStep;
+    const float step = m_bSmallThrow ? SmallThrowStep : dt;
+    const int steps = m_bSmallThrow ? SmallThrowSteps(m_ThrowPhase, static_cast<int>(dt * 1024.0f + 0.5f)) : 1;
+    if (!steps)
+        return;
+
+    ZBaseGeom *hit = 0;
+    COLI coli;
+    // Move returns displacement divided by step squared. Normalize each
+    // sample to the 30 Hz sleep threshold and decay over the same interval.
+    const bool reference = !m_bSmallThrow && PS2FrameRate();
+    const float frames = (m_bSmallThrow ? step : fTimeStep) * 30.0f;
+    const float decay = reference ? 0.925f : FrameDecay(0.925f, frames);
+    const float weight = reference ? 1.0f : frames * ((1.0f - decay) / (1.0f - 0.925f));
+    for (int i = 0; i < steps && Activated(); ++i) {
+        const float speed = Move(step);
+        m_fWeightedSpeed = m_fWeightedSpeed * decay + speed * weight;
+        // Keep the first contact even if a later step has already bounced.
+        if (!hit && m_pHitAnything) {
+            hit = m_pHitAnything;
+            coli.ColiRef = ZGeomBuffer::m_Instance->GeomPtrToRef(hit);
+            coli.t = KineticEnergy(coli.lp);
+            vsub(coli.ln, m_QPos, m_OldPos);
+            coli.m_iColiMaterialDescId = m_iColiMaterialDescId;
+            vcopy(coli.cp, m_QPos);
         }
     }
+    // Sample energy once per reference frame so jitter does not reset the count.
+    if (PS2FrameTick()) {
+        const float nrg = KineticEnergy(0);
+        if (ZAbs(m_fLastNrg - nrg) < 0.05f) {
+            if (nrg < 2.0f) {
+                if (++m_iStopCount >= 17) {
+                    m_Status &= ~RIGIDBODY_Enabled;
+                    PhysicsTraceCount(PHYSICS_TRACE_RIGIDBODY_REST);
+                }
+            } else {
+                m_iStopCount = 0;
+            }
+        } else {
+            m_iStopCount = 0;
+        }
+        m_fLastNrg = nrg;
+    }
+    if (!Activated() || m_fWeightedSpeed < m_fThreshold)
+        DisableRemove(false);
+    const float advanced = m_bSmallThrow ? steps * step : fTimeStep;
+    m_fThreshold *= powf(1.002f, advanced / 0.05f);
+    if (!hit)
+        return;
+    // Queue the values before either collision handler can remove a body.
+    ModNotifyContact(m_pBaseGeom->GetRef(), coli.ColiRef, coli.cp);
+    hit->SendCommand(m_msgCollision, &coli, 0);
+    m_pBaseGeom->SendCommand(m_msgCollision, &coli, 0);
+}
+
+// Port copy of CRigidBody::Move (src/engine/fysix/rigidbody.cpp, 0x0024ad50).
+float CRigidBody::Move(float fTimeStep)
+{
+    const unsigned long long lTraceStart = PhysicsTraceBegin();
+    if (!Activated())
+        return 0.0f;
 
     V3 x1;
     V3 v1;

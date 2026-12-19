@@ -8,15 +8,13 @@
  #include "engine/globals/globals.h"
  #include "hitman3/characters/hm3actor.h"
  #include "engine/geomsextend/zitem.h"
-@@ -491,6 +492,8 @@ OBM_FN void CRigidBody::FrameUpdate() {
-     vsub(coli.ln, m_QPos, m_OldPos);
-     coli.m_iColiMaterialDescId = m_iColiMaterialDescId;
-     vcopy(coli.cp, m_QPos);
-+    extern void ModNotifyContact(REF, REF, const float *);
-+    ModNotifyContact(m_pBaseGeom->GetRef(), coli.ColiRef, coli.cp);
-     m_pHitAnything->SendCommand(m_msgCollision, &coli, 0);
-     m_pBaseGeom->SendCommand(m_msgCollision, &coli, 0);
- }
+@@ -65,4 +66,6 @@
+     : m_id(0xFFFF), m_Particles(3, 5), m_fLastHitTime(0) {
+     m_Status = RIGIDBODY_RemoveAfterUse | RIGIDBODY_SendImpactEvent;
++    m_bSmallThrow = false;
++    m_ThrowPhase = 0;
+     m_rMaterial = 0;
+     m_nNumVertices = 0;
 @@ -613,7 +616,8 @@ void CRigidBody::HandleExplodeBomb(const SExplosion *pData) {
      if (len2 > fBlowDist2) {
          return;
@@ -27,7 +25,13 @@
      Enable();
  }
  
-@@ -857,6 +861,10 @@
+@@ -625,4 +629,5 @@
+     }
+     m_Status |= RIGIDBODY_Enabled;
++    m_bSmallThrow = false;
+     m_nTimeOut = 1000;
+     m_fWeightedSpeed = 1600.0f;
+@@ -857,6 +862,10 @@
  // 0x0024b844: CRigidBody::SetVelocity (368 bytes)
  void CRigidBody::SetVelocity(const SRigidBodyVelocity &rVel) {
      V3 diff;
@@ -38,7 +42,7 @@
      vsub(diff, rVel.m_vOldPos, rVel.m_vPos);
      vadd(diff, m_Centroid);
      for (uint16 n = 1; n < 5; n++) {
-@@ -1121,6 +1129,16 @@ void CRigidBody::AdjustFace2(float *x1, float *v1, float m1, float *x2, float *v
+@@ -1121,6 +1130,18 @@ void CRigidBody::AdjustFace2(float *x1, float *v1, float m1, float *x2, float *v
      vaddscalar(v5, v4, c4);
      diff_v_proj = -ZDot(proj_global_norm, v5);
      if (diff_v_proj > 0.0f) {
@@ -48,14 +52,16 @@
 +        // An impact removes tangential momentum once. Only persistent
 +        // contact (normal motion within two gravity steps) is drag over time.
 +        extern int g_lGravity;
-+        if (!PS2FrameRate())
-+            friction = ContactFriction(friction, diff_v_proj, g_pSysInterface->DeltaFrameTime, g_lGravity);
++        if (m_bSmallThrow || !PS2FrameRate()) {
++            const float dt = m_bSmallThrow ? SmallThrowStep : g_pSysInterface->DeltaFrameTime;
++            friction = ContactFriction(friction, diff_v_proj, dt, g_lGravity);
++        }
 +        const float rebound = diff_v_proj * restitution;
 +        diff_v_proj += rebound;
          vaddscalar(v1, proj_global_norm, diff_v_proj * c1 / fQuadSum);
          vaddscalar(v2, proj_global_norm, diff_v_proj * c2 / fQuadSum);
          vaddscalar(v3, proj_global_norm, diff_v_proj * c3 / fQuadSum);
-@@ -1129,7 +1147,9 @@ void CRigidBody::AdjustFace2(float *x1, float *v1, float m1, float *x2, float *v
+@@ -1129,7 +1150,9 @@ void CRigidBody::AdjustFace2(float *x1, float *v1, float m1, float *x2, float *v
          vaddscalar(v5, v2, c2);
          vaddscalar(v5, v3, c3);
          vaddscalar(v5, v4, c4);
@@ -66,3 +72,19 @@
          vaddscalar(v1, v5_norm, v5len * c1 / fQuadSum);
          vaddscalar(v2, v5_norm, v5len * c2 / fQuadSum);
          vaddscalar(v3, v5_norm, v5len * c3 / fQuadSum);
+--- a/engine/fysix/rigidbody.h
++++ b/engine/fysix/rigidbody.h
+@@ -102,4 +102,5 @@
+     int32 Command(ZMSG Msg, void *pData);
+     virtual void SetVelocity(const SRigidBodyVelocity &rVel);
++    void SetSmallThrowVelocity(const SRigidBodyVelocity &rVel);
+     const ZPropertyInfo &GetProperties() const;
+     static ZPropertyInfo Info;
+@@ -143,5 +144,6 @@
+     AUDIOREF m_rMaterial;                   // 0xe4 material sound reference
+     uint8 m_Status;                         // 0xe8 body status flags
+-    unsigned char unknown_0e9[3];           // 0xe9 alignment
++    bool m_bSmallThrow;                     // 0xe9 thrown by 47
++    uint16 m_ThrowPhase;                    // 0xea fractional solver step
+     REF m_rContainingElevator;              // 0xec elevator this body rides, if any
+     bool m_bDoNotAddSoundEvent;             // 0xf0 suppress automatic impact sounds

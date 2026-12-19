@@ -436,7 +436,13 @@ int main()
     if (clock.Advance(0.25f / 1024) != 0)
         return 1;
 
-    // Throw force keeps the 30 fps Verlet launch velocity (33.75/s) at every rate.
+    if (LockpickAttempts(-1) || LockpickAttempts(1023) ||
+        LockpickAttempts(1024) != 1 || LockpickAttempts(1057) != 1 ||
+        LockpickAttempts(1058) != 2 || LockpickAttempts(2047) != 30 ||
+        LockpickAttempts(3071) != 30 || LockpickAttempts(3072) != 31)
+        return 1;
+
+    // Large throws keep the 30 fps velocity. Small items use the measured PC impulse.
     const float throw30 = ThrowForceAdjust(1.0f / 30.0f, true);
     if (fabsf(throw30 - 1.125f) > 1e-6f)
         return 1;
@@ -444,7 +450,15 @@ int main()
     for (int i = 0; i < 6; ++i) {
         const float dt = 1.0f / testRates[i];
         // The small-item multiplier is 6.5 and ReleaseItem scales by 10.
-        if (fabsf(65.0f * CoinThrowForceAdjust(dt) / dt - 3120.0f) > 0.001f)
+        unsigned short phase = 512;
+        int steps = 0;
+        const int fps = static_cast<int>(testRates[i]);
+        for (int frame = 1; frame <= fps; ++frame) {
+            const int ticks = frame * 1024 / fps - (frame - 1) * 1024 / fps;
+            steps += SmallThrowSteps(phase, ticks);
+        }
+        if (phase != 512 || steps != 144 || SmallThrowSteps(phase, 0) != 0 ||
+            fabsf(65.0f * SmallThrowForceAdjust() * steps - 3120.0f) > 0.001f)
             return 1;
         const float vel = ThrowForceAdjust(dt, false) / dt;
         if (fabsf(vel - 33.75f) > 1e-4f)

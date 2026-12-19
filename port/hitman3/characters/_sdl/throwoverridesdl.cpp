@@ -27,7 +27,9 @@ bool ZHitmanActionThrowItem::Update()
     // throw off (LT let go, D-down); a throw already under way is called off too
     // when 47's input stops or the state changes.
     const bool bModern = InputModernDrives();
-    const bool coin = !m_bThrown && ZHM3ItemTool::GetHM3Type(m_pItem) == eHM3ItemCoin;
+    // ReleaseItem uses this impulse for ordinary rigid bodies. Knives
+    // and hammers have their own targeted flight in ZKnifeThrower.
+    const bool small = !m_bThrown && m_pItem->GetItemTemplate()->GetItemSize() != ITEMSIZE_LARGE;
     const bool bActive = m_pHitman->m_bActive;
     const int32 lState = InputModernThrowState();
     bool bCallOff = false;
@@ -44,7 +46,7 @@ bool ZHitmanActionThrowItem::Update()
         const float elapsed = g_pSysInterface->FrameTime - m_fTimeThrowStart;
         // The retail press-to-action and last-held samples cost two
         // updates. Retain their duration at the measured PC reference.
-        const float delay = coin && !bModern ? 2.0f / CoinReferenceRate : 0.0f;
+        const float delay = small && !bModern ? 2.0f / SmallThrowReferenceRate : 0.0f;
         const float charge = (elapsed > delay ? elapsed - delay : 0.0f) / (static_cast<float>(m_iNrFrames) * 0.04f);
         m_fForce = charge < 8191.0f / 8192.0f ? charge : 8191.0f / 8192.0f;
         if (bWind || (first && lead == 0.0f)) {
@@ -81,8 +83,8 @@ bool ZHitmanActionThrowItem::Update()
             SDL_Log("modern throw: release after %.2f s", static_cast<float>(g_pSysInterface->FrameTime - m_fTimeThrowStart));
         V3 v0;
         // The first step with the button up already belongs to the PC
-        // coin release. Other items retain the gameplay interval deadline.
-        m_fTimeThrow = coin ? static_cast<float>(g_pSysInterface->PreFrameTime)
+        // small-item release. Large items retain the gameplay interval deadline.
+        m_fTimeThrow = small ? static_cast<float>(g_pSysInterface->PreFrameTime)
                             : static_cast<float>(g_pSysInterface->FrameTime) + GameplayBoundaryTicks() / 1024.0f;
         m_fAnimPrc = 0.0f;
         m_bThrowing = true;
@@ -124,8 +126,8 @@ bool ZHitmanActionThrowItem::Update()
     const float duration = static_cast<float>(m_iNrFrames) * 0.04f;
     const float fPercent = (elapsed > 0.0f ? elapsed : 0.0f) / duration;
     const float dt = g_pSysInterface->DeltaFrameTime;
-    const float fForceAdjust = coin ? CoinThrowForceAdjust(dt) : ThrowForceAdjust(dt, PS2FrameRate());
-    const float fForceMul = m_pItem->GetItemTemplate()->GetItemSize() == ITEMSIZE_LARGE ? 4.5f : 6.5f;
+    const float fForceAdjust = small ? SmallThrowForceAdjust() : ThrowForceAdjust(dt, PS2FrameRate());
+    const float fForceMul = small ? 6.5f : 4.5f;
     const float fThrowStrength = m_fForce * fForceMul * fForceAdjust;
     if (m_fThrowReleaseCheckPrc <= fPercent && !m_bThrowCheckedForColi && !m_bItemSlippedInElevator) {
         m_bThrowCheckedForColi = true;
@@ -138,9 +140,13 @@ bool ZHitmanActionThrowItem::Update()
         // ReleaseItem reads the previously evaluated hand. Sample the last
         // retail pose before CONTACT once, even if a long step crosses both.
         const int contact = static_cast<int>(m_fThrowReleasePrc * m_iNrFrames + 0.5f);
-        const float handTime = (contact * CoinReferenceRate / 25) / static_cast<float>(CoinReferenceRate);
-        if (coin && FrameDeadlineReached(elapsed, handTime) && !FrameDeadlineReached(elapsed - dt, handTime))
+        const float handTime = (contact * SmallThrowReferenceRate / 25) / static_cast<float>(SmallThrowReferenceRate);
+        if (small && FrameDeadlineReached(elapsed, handTime) && !FrameDeadlineReached(elapsed - dt, handTime))
             pose = handTime / duration;
+        // The two hand matrices also encode the spin in SetVelocity.
+        // Match their separation to the displacement's solver interval.
+        else if (small && elapsed < handTime && FrameDeadlineReached(elapsed + dt, handTime))
+            pose = (handTime - SmallThrowStep) / duration;
         else if (fPercent >= m_fThrowReleasePrc)
             ReleaseItem(fThrowStrength);
     }

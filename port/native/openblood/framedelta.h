@@ -89,14 +89,25 @@ inline float ScaledPS2Frames(float dt, bool originalRate)
     return originalRate ? 1.0f : dt * 30.0f;
 }
 
-// Steam build 251797 at 144 Hz launched a fully charged coin at about
+// Steam build 251797 at 144 Hz launched coins, syringes and pistols at about
 // 3100 units/s. The original additive 0.125 displacement gives 3120
 // (65 * (30 + 0.125 * 144)). Keep that speed independent of render dt.
-enum { CoinReferenceRate = 144 };
+enum { SmallThrowReferenceRate = 144 };
 
-inline float CoinThrowForceAdjust(float dt)
+const float SmallThrowStep = 1.0f / SmallThrowReferenceRate;
+
+// Integrate the rotating collision mesh in equal intervals. Carry the
+// fractional step on the body across short or uneven gameplay updates.
+inline int SmallThrowSteps(unsigned short &phase, int ticks)
 {
-    return dt * (30.0f + 0.125f * CoinReferenceRate);
+    const int total = phase + ticks * SmallThrowReferenceRate;
+    phase = static_cast<unsigned short>(total % 1024);
+    return total / 1024;
+}
+
+inline float SmallThrowForceAdjust()
+{
+    return SmallThrowStep * (30.0f + 0.125f * SmallThrowReferenceRate);
 }
 
 // ZHitmanActionThrowItem computes a 1-frame Verlet displacement. At 30 fps

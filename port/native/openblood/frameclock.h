@@ -75,6 +75,20 @@ inline bool FrameDeadlineReached(float elapsed, float duration)
     return elapsed >= duration || (elapsed > 0.0f && duration - elapsed < 1.0f / 1024.0f);
 }
 
+// The pick animation only works the lock during odd-numbered seconds.
+// Count original attempts crossed by the gameplay clock, including the
+// first at 1 s. Several short steps must share a roll, not average new ones.
+inline int LockpickAttempts(int ticks)
+{
+    if (ticks < 1024)
+        return 0;
+    const int active = ticks % 2048 - 1024;
+    // Round each deadline down to a clock tick (1/30 s starts at
+    // tick 34, not 35), just as FrameTime does at the reference rate.
+    const int completed = (ticks / 2048) * 30;
+    return active < 0 ? completed : completed + 1 + (active * 30 + 29) / 1024;
+}
+
 // A one-shot showed its last pose for one 30 Hz update. Count that time
 // in game ticks, crediting any part of the step beyond the end marker.
 inline unsigned char FinalPoseTicks(float overshootSeconds)

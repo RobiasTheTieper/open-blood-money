@@ -43,7 +43,7 @@
 +++ b/hitman3/background/doors.cpp
 @@ -1,3 +1,5 @@
 +#include "openblood/frameclock.h"
-+#include "openblood/framedelta.h"
++#include "openblood/scriptrandom.h"
  #include "engine/geomsextend/zfactoryproducer.h"
  #include "hitman3/background/doors.h"
  #include "engine/eventsbase/zshotactivate.h"
@@ -86,7 +86,7 @@
      float fLockDifficulty;
      sSuitcaseItem suitcaseItem;
 -    m_fPickLockProgress += g_pSysInterface->FRand(0, 0);
-+    m_fPickLockProgress += g_pSysInterface->FRand(0, 0) * ScaledPS2Frames(g_pSysInterface->DeltaFrameTime, PS2FrameRate());
++    m_fPickLockProgress += ScriptFRandFor(GetBaseGeom().GetRef(), SCRIPT_LOCKPICK);
      switch (m_eLockPickable) {
      case EASY:
          fLockDifficulty = static_cast<ZHitman3 *>(pOperator)->GetLockPickTimeMultiplier() * 0.3f;
@@ -628,14 +628,15 @@
      static ZMSG g_msgHitmanAboutToDie;
 --- a/hitman3/characters/zhitman3actions.cpp
 +++ b/hitman3/characters/zhitman3actions.cpp
-@@ -1,4 +1,6 @@
+@@ -1,4 +1,7 @@
  #include "openblood/replaceable.h"
 +#include "openblood/elevatortiming.h"
++#include "openblood/frameclock.h"
 +#include "hitman3/characters/characterstate.h"
  #include "hitman3/characters/zhitman3actions.h"
  #include "hitman3/characters/zhitman3.h"
  #include "hitman3/characters/zhitman3movement.h"
-@@ -195,7 +197,7 @@
+@@ -195,7 +198,7 @@
  // 0x00334334: ZHitmanActionChangeClothesFromBody::CallBack (1028 bytes)
  bool ZHitmanActionChangeClothesFromBody::CallBack() {
      if (m_nCounter == 0) {
@@ -644,7 +645,7 @@
              m_pHitman->EnableControls();
              return false;
          }
-@@ -206,17 +208,18 @@
+@@ -206,17 +209,18 @@
              CreateNewClothBundle(m_pHitman);
              memset(AccessoryGeoms, 0, sizeof(AccessoryGeoms));
              if (m_pActor->ChkEvents()) {
@@ -666,7 +667,7 @@
                                  pAttach->Detach();
                                  AccessoryGeoms[iAccessoryGeomCount].rGeom = pAttach->GetGeomToAttachRef();
                                  AccessoryGeoms[iAccessoryGeomCount].iBoneId = pAttach->GetBoneID();
-@@ -299,11 +302,7 @@
+@@ -299,11 +303,7 @@
  
  // 0x0033496c: ZHitmanActionChangeClothesFromBundle::CallBack (292 bytes)
  bool ZHitmanActionChangeClothesFromBundle::CallBack() {
@@ -679,7 +680,7 @@
          m_pHitman->EnableControls();
          return false;
      }
-@@ -428,7 +427,9 @@
+@@ -428,7 +428,9 @@
      m_fAnimPrc = 0.0f;
      m_iNrFrames = m_pAnimThrowTighten->m_Frames - 1;
      m_fTimeThrowStart = fTime;
@@ -690,7 +691,34 @@
      m_fTimeThrow = fTime;
      if (!m_bLeftHandThrow) {
          m_pItem = m_pHitman->GetRHandItem();
-@@ -3314,12 +3315,8 @@
+@@ -612,5 +614,8 @@
+                 v3copy(vel.m_vPos, v0);
+                 vreset(vel.m_vOldPos);
+-                pEvent->Call(ZEventBase::ROUTCASE_Command, &vel, g_pEngineData->RegisterZMsg("SetVelocity", 0, 0, 0));
++                if (m_pItem->GetItemTemplate()->GetItemSize() != ITEMSIZE_LARGE)
++                    static_cast<CRigidBody *>(pEvent)->SetSmallThrowVelocity(vel);
++                else
++                    pEvent->Call(ZEventBase::ROUTCASE_Command, &vel, g_pEngineData->RegisterZMsg("SetVelocity", 0, 0, 0));
+                 Material[0] = m_pItem->GetItemTemplate()->GetMaterial();
+                 pEvent->Call(ZEventBase::ROUTCASE_Command, Material, g_pEngineData->RegisterZMsg("SetMaterial", 0, 0, 0));
+@@ -778,8 +783,14 @@
+             return false;
+         }
+     } else {
+-        if ((static_cast<int32>(fSeconds) & 1) == 1) {
+-            bool bDone = RequestPickLock();
++        const int start = m_fTimePickLockStartLoop.secs;
++        const int now = g_pSysInterface->FrameTime.secs - start;
++        const int before = g_pSysInterface->PreFrameTime.secs - start;
++        int attempts = LockpickAttempts(now) - LockpickAttempts(before);
++        if (attempts > 0) {
++            bool bDone = false;
++            while (attempts-- > 0 && !bDone)
++                bDone = RequestPickLock();
+             if (bDone || fPercent >= 1.0f) {
+                 fPercent = 0.0f;
+                 m_fTimePickLockStartLoop = g_pSysInterface->FrameTime;
+@@ -3314,12 +3325,8 @@
      : ZHitmanAction(lActionId) {
      m_pHitman = static_cast<ZHitman3 *>(pActor);
      m_pHatch = pHatch;
@@ -705,7 +733,7 @@
  }
  
  // 0x0033eddc: ZHitmanActionClimbHatch::Execute (660 bytes)
-@@ -3346,9 +3343,11 @@
+@@ -3346,9 +3353,11 @@
      vscalar(v, 10.0f);
      vadd(v0, v);
      m_pHitman->SetForcedMatPos(m0, v0);
@@ -720,7 +748,7 @@
      }
      m_pBoneAnim = m_pHitman->ActivateAnimSegment(m_pAnimClimbHatch, ANIMCON_StopMatching, 0.0f, m_pAnimClimbHatch->m_Frames - 1, 1.0f);
      return true;
-@@ -3356,13 +3355,8 @@
+@@ -3356,13 +3365,8 @@
  
  // 0x0033f070: ZHitmanActionClimbHatch::Update (328 bytes)
  bool ZHitmanActionClimbHatch::Update() {
@@ -736,7 +764,7 @@
      V3 v0;
      V3 v1;
      vset(v0, 0.0f, 0.0f, 0.0f);
-@@ -3381,13 +3375,20 @@
+@@ -3381,13 +3385,20 @@
  // 0x0033f1c8: ZHitmanActionClimbHatch::CallBack (8 bytes)
  bool ZHitmanActionClimbHatch::CallBack() { return false; }
  
@@ -760,7 +788,7 @@
      m_pHitman->CameraControl()->PopCameraMode(ZHM3Camera::eNoCamera);
      m_pHitman->EnableCollision();
      m_pHitman->EnableControls();
-@@ -3461,13 +3462,16 @@
+@@ -3461,13 +3472,16 @@
      createmat(mHM, vv, vUp);
      zmath::vset(&m0[3], 0.0f, 1.0f, 0.0f);
      mmmul(mHM, m0);
